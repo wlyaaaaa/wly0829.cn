@@ -407589,7 +407589,7 @@
     },
     "content_verification": {
       "status": "pass",
-      "checker_sha256": "1906e89eaa7da58e201a038dae42f2050ec249e69871924dc9186821282623b5",
+      "checker_sha256": "f158aaa5c477f7004e4c3a79252218f8333659a70318fa58adecc5b5aa44e378",
       "checked_at_beijing": "2026-10-07T10:47:43.430136+08:00",
       "output_files": {
         "404/assets/b2-live-596a4d1cf321.css": {
@@ -435817,7 +435817,32 @@
           "bytes": 224670
         }
       },
-      "sealed_release_id": "f7c513a694ffa81658024f44ba5cc12d1773fd92d17d2940817ed9a5045d3d7a"
+      "sealed_release_id": "f7c513a694ffa81658024f44ba5cc12d1773fd92d17d2940817ed9a5045d3d7a",
+      "release_id": "f7c513a694ffa81658024f44ba5cc12d1773fd92d17d2940817ed9a5045d3d7a",
+      "verified_at_beijing": "2026-10-07T13:42:01.805262+08:00",
+      "public_repositories": [
+        "wlyaaaaa/ai-cli-profile-manager",
+        "wlyaaaaa/chineseasr",
+        "wlyaaaaa/codex-local-remote",
+        "wlyaaaaa/devconfig-backup",
+        "wlyaaaaa/emerald-veil",
+        "wlyaaaaa/localocr",
+        "wlyaaaaa/md-triple-tactics-talent-solver",
+        "wlyaaaaa/meshclip-kit",
+        "wlyaaaaa/openclawgateway",
+        "wlyaaaaa/pc-panel-hub",
+        "wlyaaaaa/proxyclean",
+        "wlyaaaaa/ramdiskguardian",
+        "wlyaaaaa/steam-millennium-config-backup",
+        "wlyaaaaa/timeaudit",
+        "wlyaaaaa/typora-theme-pack",
+        "wlyaaaaa/vault-tool",
+        "wlyaaaaa/video-scaffold",
+        "wlyaaaaa/wechat-history-ai-bridge",
+        "wlyaaaaa/wechatdirect",
+        "wlyaaaaa/wly0829.cn",
+        "wlyaaaaa/wlyaaaaa"
+      ]
     }
   }
 }
