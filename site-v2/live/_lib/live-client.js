@@ -228,7 +228,7 @@
     later(() => refresh(false), 0);
     Promise.all([loadedRelease, releaseId()]).then(([was, now]) => { if (was && now && was !== now) reloadPage(); });
   }
-  let mainResource = null;
+  let mainResource = null, pageFailSince = 0;
   // 翻页取的一批（带 cursor）只管它自己那一处：读不到不算整页连不上，也不当本页主数据（M553）
   const paged = e => new URLSearchParams(e.query).has('cursor');
   const isMain = e => !paged(e) && (!mainResource || e.resource === mainResource);
@@ -272,11 +272,14 @@
     return (main.length ? main : answered).sort((a, b) => b.receivedAt - a.receivedAt)[0]?.validatedLink;
   };
   const offline = () => !publicPaused && latestConnection()?.state === 'offline';
-  // 实况和授权只认明确的 Windows 关机证明；根首页的副屏仍沿用自己的读法。
+  // 实况和授权只认边缘确认的 Windows 关机或两路外探；根首页的副屏仍沿用自己的读法。
   const hostOffline = link => link?.reason === 'host-off';
+  const BACKUP_WAIT_MS = 10 * 60_000;
+  const backupAllowed = () => backupPages && offline() &&
+    (hostOffline(latestConnection()) || pageFailSince && Date.now() - pageFailSince >= BACKUP_WAIT_MS);
   const stampOf = value => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
   const heartbeatStopped = link => link?.basis === 'heartbeat' && link.heartbeat === 'stopped';
-  const connectionTitle = link => hostOffline(link) ? '电脑关机了' : '连不上电脑';
+  const connectionTitle = link => hostOffline(link) ? '电脑关机了' : '连不上电脑，正在重连';
   function linkReason(link) {
     if (offlinePage) return connectionTitle(link);
     const seen = link?.basis === 'heartbeat' && (link.seen || link.since);
@@ -323,6 +326,15 @@
   const shortStamp = at => dateFormat.format(new Date(at)) === dateFormat.format(new Date(clock())) ? time(at) : stamp(at);
   // 这一份从几点起读不到（换成后台钟）；只有这个窗口里先读到过、之后才读不到的才算（M982，同 M918 首访不写“自几点起”）
   const failingStamp = e => e.failSince && e.freshAt && e.freshAt < e.failSince ? new Date(e.failSince + clockOffset).toISOString() : null;
+  function noteReadFailure(e) {
+    const now = Date.now();
+    e.failSince ||= now;
+    if (backupPages && isMain(e)) pageFailSince ||= now;
+  }
+  function noteReadSuccess(e) {
+    e.freshAt = Date.now(); e.failSince = 0;
+    if (backupPages && isMain(e)) pageFailSince = 0;
+  }
   const staleNote = e => { const since = failingStamp(e); return since ? `自 ${shortStamp(since)} 起读不到新的，这是 ${shortStamp(e.at)} 的旧数。` : `这是 ${shortStamp(e.at)} 的旧数，现在读不到新的。`; };
   function markOld(e) {
     if (!e.fallbackNote && e.data !== null && e.source !== 'fallback' && stampOf(e.at)) e.fallbackNote = staleNote(e);
@@ -493,10 +505,12 @@
     const compactHome = liveHome && !!visibleMain && visibleMain.data === null;
     if (offlinePage && offline()) {
       const link = latestConnection();
+      const off = hostOffline(link);
       const at = visibleMain && bannerDataAt(visibleMain);
       const shownAt = at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => dataAt(visibleEntry(e))));
-      const suffix = shownAt ? `，这是 ${backupStamp(shownAt)} 的数据` : fallbackFile ? '，这页的数据没存下来' : '';
-      return { stage: hostOffline(link) ? 'off' : 'lost', say: connectionTitle(link) + suffix, emptyHome: compactHome };
+      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${backupStamp(shownAt)} 的数据`
+        : backupAllowed() && fallbackFile ? '，这页的数据没存下来' : '';
+      return { stage: off ? 'off' : 'lost', say: connectionTitle(link) + suffix, emptyHome: compactHome };
     }
     if (compactHome && main.publicationRevoked) {
       return { stage: 'online', emptyHome: true, homeSummary: true, homePublication: true,
@@ -523,7 +537,7 @@
       meta: { ...state.meta, fallbackNote: note } };
   }
   function emit(e, onlyPhase = false) {
-    if (backupPages && offline()) loadFallback();
+    if (backupAllowed()) loadFallback();
     const state = present(e);
     if (connectionOffline && !state.offline && !publicPaused) reconnected();
     const offSince = state.hostOff ? state.link.offSince || true : null;
@@ -599,7 +613,7 @@
     e.status = status; e.warming = false;
     e.publicationRevoked = status === 503 && body?.error === 'live_publication_revoked';
     // 从几点起读不到：这一串失败里第一次的时刻，读到新的就清（M982）；撤回、无权照旧不记
-    if (!e.failSince && ![403, 410].includes(status) && !(status === 404 && body?.error === 'live_missing')) e.failSince = Date.now();
+    if (![403, 410].includes(status) && !(status === 404 && body?.error === 'live_missing')) noteReadFailure(e);
     if (status === 403 || status === 410 || status === 404 && body?.error === 'live_missing') {
       e.withdrawn = true;
       forgetData(e);
@@ -611,7 +625,8 @@
     e.error = status === 403 ? '这部分只对本人开放' : e.publicationRevoked ? '这块正在更新访客版，稍后自动补上。'
       : [404, 410, 503].includes(status) ? '暂时读不到' : body?.text || '';
     markOld(e);
-    const mark = status >= 500 && body?.host_off_basis === 'windows_poweroff' && typeof body.host_off_at === 'string' ? stampOf(body.host_off_at) : null;
+    const mark = status >= 500 && ['windows_poweroff', 'external_dual_probe'].includes(body?.host_off_basis) &&
+      typeof body.host_off_at === 'string' ? stampOf(body.host_off_at) : null;
     const link = offlinePage && hostOffline(body?.link) ? null : body?.link;
     // 明确关机连翻页读口也可证实，普通翻页失败仍只管自己这一块。
     const off = offlinePage ? !!mark : via === 'host-off' || hostOffline(link);
@@ -663,7 +678,10 @@
       let ticks = 0;
       timer = setInterval(() => {
         ticks++;
-        if (!document.hidden) refresh(ticks % (DEFAULT_POLL_SECONDS / TICK_SECONDS) ? 'due' : true);
+        if (!document.hidden) {
+          if (backupAllowed()) loadFallback();
+          refresh(ticks % (DEFAULT_POLL_SECONDS / TICK_SECONDS) ? 'due' : true);
+        }
       }, TICK_SECONDS * 1000);
     }
   }
@@ -676,12 +694,13 @@
     stopPolling();
     fallback = fallbackFile = null;
     confirmedHostOff = null;
+    pageFailSince = 0;
     const all = currentEntries();
     for (const item of all) {
       forgetData(item);
       clearFailure(item);
       end(item);
-      Object.assign(item, { status: 503, warming: false, error: '', answered: true, now: null, receivedAt: null, source: 'net',
+      Object.assign(item, { status: 503, warming: false, error: '', answered: true, now: null, receivedAt: null, failSince: 0, source: 'net',
         link: { state: 'unknown', basis: 'browser' }, validatedLink: null });
     }
     window.LiveUI?.publicPause?.(true, publicPauseText);
@@ -708,7 +727,7 @@
     const delay = f.tries < delays.length ? delays[f.tries] : RETRY_MS;
     f.tries++;
     f.retry = later(() => { if (!document.hidden && e.token === device() && e.failure === f) read(e); }, delay);
-    if (backupPages && offline()) { emit(e); await fallback; }
+    if (backupPages && offline()) { emit(e); if (backupAllowed()) await fallback; }
   }
   function loadFallback() {
     if (!backupPages || fallback) return fallback;
@@ -724,16 +743,17 @@
         return;
       }
       fallbackFile = file;
-      if (offline()) for (const item of connectionEntries()) if (item.listeners.size) emit(item);
+      if (backupAllowed()) for (const item of connectionEntries()) if (item.listeners.size) emit(item);
     });
     return fallback = request;
   }
   function visibleEntry(e) {
-    if (!backupPages || !offline() || e.withdrawn) return e;
+    if (e.withdrawn || !backupAllowed()) return e;
     const file = fallbackFile, block = file?.resources?.[e.path];
     const at = block && Number.isInteger(file.seq) && block.seq === file.seq ? stampOf(block.at) : null;
     const available = !itemDetail(e) && (file?.metadata_only === false || e.path === 'tasks?scope=scheduled') && at &&
       block.viewer?.kind === 'public' && block.data && typeof block.data === 'object' && !Array.isArray(block.data) && Object.keys(block.data).length;
+    if (!hostOffline(latestConnection()) && e.data !== null && (!available || Date.parse(e.at) >= Date.parse(at))) return e;
     if (!available) return { ...e, data: null, at: null, fallbackNote: '' };
     return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.publication.audience}:${block.seq}`,
       source: 'fallback', viewer: block.viewer, fallbackNote: '' };
@@ -810,7 +830,7 @@
       }
       e.status = response.status; e.error = ''; e.publicationRevoked = false;
       if (response.status === 304) {
-        clearFailure(e); freshArrived(e); e.freshAt = Date.now(); e.failSince = 0; e.missCount = 0; e.fallbackNote = ''; e.lagging = false;
+        clearFailure(e); freshArrived(e); noteReadSuccess(e); e.missCount = 0; e.fallbackNote = ''; e.lagging = false;
         observedConnection(e, via === 'host-off' ? { state: 'offline', basis: 'response', reason: via, offSince }
           : e.validatedLink?.basis === 'heartbeat' && !hostOffline(e.validatedLink) ? e.validatedLink : { state: 'online', basis: 'response' }, e.data !== null);
         e.source = fixture === null ? 'net' : 'fixture';
@@ -818,8 +838,8 @@
         freshArrived(e); e.missCount = 0;
         e.warming = response.status === 202 || body?.q === 'warming';
         const waitingOnData = e.warming && body?.data == null;
-        if (waitingOnData) e.failSince ||= Date.now();
-        else { e.freshAt = Date.now(); e.failSince = 0; }
+        if (waitingOnData) noteReadFailure(e);
+        else noteReadSuccess(e);
         e.lagging = waitingOnData && e.data !== null && isMain(e);
         if (!loadedRelease && fixture === null && isMain(e)) loadedRelease = releaseId();
         let renewed = false;
