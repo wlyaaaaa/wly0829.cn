@@ -112,22 +112,23 @@ test('conversation wait labels require an explicit visible waiting state', () =>
   assert.equal(progress('asking', {...question, visibility: 'owner'}, 'public'), 'asking');
 });
 
-test('live home uses the site package only after consecutive failures and then reads the computer again', async () => {
+test('live home keeps its reading through ten minutes of failures before using the site package', async () => {
   const at = '2026-11-26T21:44:00Z', packedAt = '2026-11-26T22:23:00Z', now = '2026-11-27T14:00:00Z';
   const viewer = {kind: 'public', device: 'none'};
   const packet = (text, seq) => ({seq, rev: String(seq), at, now, viewer, data: {text}});
   const waits = new Map();
   let nextTimer = 0;
-  let failures = 0, mode = 'online';
+  let failures = 0, mode = 'online', time = Date.parse(now);
   const window = {};
-  vm.runInNewContext(source, {window, location: new URL('https://example.test/live/'), URLSearchParams, Intl, Date, AbortSignal,
+  vm.runInNewContext(source, {window, location: new URL('https://example.test/live/'), URLSearchParams, Intl,
+    Date: class extends Date { static now() { return time; } }, AbortSignal,
     document: {hidden: false, addEventListener() {}}, localStorage: {getItem() {return null;}, setItem() {}},
     setInterval: () => 0, setTimeout(fn, ms) { const id = ++nextTimer; if (ms === 10000) waits.set(id, fn); return id; },
     clearTimeout(id) { waits.delete(id); },
     fetch: async url => {
       if (url.startsWith('/release-identity.json')) return Response.json({live_fallback: {path: '/live/_fallback.json'}});
       if (url === '/live/_fallback.json') return Response.json({at: packedAt, seq: 1, metadata_only: false,
-        publication: {policy: 'policy-11', audience: 'a'.repeat(64)}, resources: {home: packet('随站内容', 1)}});
+        publication: {policy: 'policy-11', audience: 'a'.repeat(64)}, resources: {home: {...packet('随站内容', 1), at: packedAt}}});
       if (mode === 'online') return Response.json(packet('实时内容', 2));
       if (mode === 'recovered') return Response.json(packet('新内容', 3));
       failures++;
@@ -144,10 +145,15 @@ test('live home uses the site package only after consecutive failures and then r
     assert.equal(state.offline, false);
   }
   waits.values().next().value();
+  time += 599_999;
+  const reconnecting = await live.get('home');
+  assert.equal(reconnecting.conn.say, '连不上电脑，正在重连 · 这是 27日 05:44 的数据');
+  assert.equal(reconnecting.data.text, '实时内容');
+  time += 1;
   const saved = await live.get('home');
   assert.equal(saved.conn.stage, 'lost');
-  assert.equal(saved.conn.say, '连不上电脑，这是 27日 05:44 的数据');
-  assert.equal(saved.shownAt, at.replace('Z', '.000Z'));
+  assert.equal(saved.conn.say, '连不上电脑，正在重连 · 这是 27日 06:23 的数据');
+  assert.equal(saved.shownAt, packedAt.replace('Z', '.000Z'));
   assert.equal(saved.data.text, '随站内容');
   assert.ok(!shown.includes('边缘旧内容'));
   mode = 'recovered';
@@ -262,9 +268,10 @@ test('only a validated site package paints an offline subpage, and public pause 
   const localStorage = {get length() {return stored.size;}, key: i => [...stored.keys()][i], getItem: key => stored.get(key),
     setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key)};
   const audience = 'a'.repeat(64);
-  let paused = false, offline = false, hostOff = false, packagedPolicy = 'policy-9', metadataOnly = true;
+  let paused = false, offline = false, hostOff = false, packagedPolicy = 'policy-9', metadataOnly = true, time = Date.parse(at);
   const requested = [];
-  const sandbox = {window: {}, location: new URL('https://wly0829.cn/live/backups/'), URLSearchParams, Intl, Date, AbortSignal, clearTimeout,
+  const sandbox = {window: {}, location: new URL('https://wly0829.cn/live/backups/'), URLSearchParams, Intl,
+    Date: class extends Date { static now() { return time; } }, AbortSignal, clearTimeout,
     setTimeout: () => 0, setInterval: () => 0, document: {addEventListener() {}}, localStorage,
     fetch: async url => {
       requested.push(url);
@@ -290,13 +297,16 @@ test('only a validated site package paints an offline subpage, and public pause 
   offline = true;
   sandbox.navigator = {onLine: false};
   const unverified = await client.get('backups');
-  assert.equal(unverified.data, null);
-  assert.equal(unverified.conn.say, '连不上电脑');
+  assert.equal(unverified.data.text, 'from computer');
+  assert.equal(unverified.conn.say, '连不上电脑，正在重连 · 这是 27日 06:00 的数据');
+  assert.ok(!requested.includes('https://assets.example.test/policy-9.json'));
+  time += 600_000;
+  await client.get('backups');
   packagedPolicy = 'policy-11';
   const metadata = await client.get('backups');
-  assert.equal(metadata.data, null);
-  assert.equal(metadata.shownAt, null);
-  assert.equal(metadata.conn.say, '连不上电脑，这页的数据没存下来');
+  assert.equal(metadata.data.text, 'from computer');
+  assert.equal(metadata.shownAt, at);
+  assert.equal(metadata.conn.say, '连不上电脑，正在重连 · 这是 27日 06:00 的数据');
   assert.ok(requested.includes('https://assets.example.test/policy-9.json'));
   assert.ok(requested.includes('https://assets.example.test/policy-11.json'));
   delete sandbox.navigator;
@@ -311,7 +321,7 @@ test('only a validated site package paints an offline subpage, and public pause 
   assert.equal(off.link.offSince, '2026-11-27T08:00:00.000Z');
   hostOff = false;
   const noMarker = await reopened.window.Live.get('backups');
-  assert.equal(noMarker.conn.say, '连不上电脑，这是 27日 06:00 的数据');
+  assert.equal(noMarker.conn.say, '连不上电脑，正在重连');
   paused = true;
   assert.equal((await reopened.window.Live.get('backups')).data, null);
   assert.equal((await client.get('backups')).publicPaused, true);
