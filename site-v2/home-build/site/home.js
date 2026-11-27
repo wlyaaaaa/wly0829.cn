@@ -212,7 +212,7 @@ function cellView(id, facts, owner, pending, down) {
   // 实况暂停对外：没有数可等，四格照常出字，写明暂不公开（M414）。
   const missing = pending ? '' : down.paused ? '暂不公开' : down.offline ? '—' : '还没读到';
   if (id === 'computer') {
-    if (down.hostOff) return { title: '电脑', num: '', unit: '', sub: '', note: '没开机', off: true, label: '电脑没开机' };
+    if (down.hostOff) return { title: '电脑', num: '', unit: '', sub: '', note: '关机了', off: true, label: '电脑关机了' };
     const cpu = Number.isFinite(facts.cpu) ? String(Math.round(facts.cpu)) : '';
     // 心跳停了但没确认关机：有上一份读数就照写（带“截至”），没有就照实说没回应，不说没开机。
     if (down.silent && !cpu && !pending) return { title: 'CPU', num: '', unit: '', sub: '', note: '没回应', label: '电脑没回应' };
@@ -870,7 +870,7 @@ const watchScreen = () => window.Live?.watch('screen', {}, {
       const { hasReading, cutoff } = paint();
       const offSince = state.link?.offSince;
       const offAt = state.hostOff && Number.isFinite(Date.parse(offSince)) ? cutoffText(offSince, null, '').trim() : '';
-      const reason = offAt ? `电脑 ${offAt} 关机了` : state.hostOff ? '电脑关机了' : '电脑不在线';
+      const reason = offAt ? `电脑 ${offAt} 关机了` : state.hostOff ? '电脑关机了' : '连不上电脑，正在重连';
       connectionTip(true, reason, cutoff, state.hostOff ? '开机后换成最新的' : '连上就换成最新的', '', hasReading);
       return;
     }
