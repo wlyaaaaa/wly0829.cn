@@ -116,7 +116,7 @@
     if (n == null) return '';
     if (n < 1e4) return `${num(n)} ${unit}`;
     const v = n / 1e4;
-    return `${v >= 100 ? Math.round(v) : +v.toFixed(1)} 万${unit}`;
+    return `${num(v >= 100 ? Math.round(v) : +v.toFixed(1))} 万${unit}`;
   }
   function dateOnly(at, now = Date.now()) {
     if (!/^\d{4}-\d\d-\d\d$/.test(at || '')) return '';
@@ -648,6 +648,11 @@
     if (artifactVersion || range === 'all') return -Infinity;
     return Date.now() - parseInt(range, 10) * 86400000;
   }
+  const artifactAt = it => Date.parse(it.at?.length === 10 ? it.at + 'T23:59:59+08:00' : it.at) || -Infinity;
+  function defaultArtifactRange(items) {
+    const latest = items.reduce((newest, item) => Math.max(newest, artifactAt(item)), -Infinity);
+    return historyRanges.find(([range]) => latest >= artifactStart(range))[0];
+  }
   const additions = {};
   const additionWatches = [];
   function readSoftware(save, watch) {
@@ -1124,7 +1129,7 @@
     if (proj) {
       if (custom?.board) {
         const graph = id === 'pcconfig' ? (key, title) => graphBlock(key === 'artifacts' ? 'pc-artifacts-legacy' : key, title) : graphBlock;
-        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp }).filter(b => b.key !== 'pc-artifacts-legacy'));
+        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, historyRange, artifactAt, artifactStart, defaultArtifactRange }).filter(b => b.key !== 'pc-artifacts-legacy'));
       }
       for (const card of custom?.ownsSections ? [] : window.ProjectAdditions?.cards(id, proj, projectViewer, additions, stamp) || []) { const b = graphBlock(card.key, card.title); b.group = card.key; window.ProjectAdditions.render(card, b, (el, h, ...rest) => U.html(el, keepWords(h), ...rest), window.LiveViz.bars); left.push(b); }
       if (id === 'pcconfig' && !custom?.ownsSections && additions.softwareRead) left.push(softwareUnavailable(additions.softwareRead));
@@ -1211,7 +1216,6 @@
           into.push(b);
         }
       }
-      custom?.lists?.({ blocks, left, right, block, arts, changeLog, changeIssue, viewer: projectViewer, artifactRow, loadArtifacts, loadChanges, keepWords });
       const artifactsTarget = location.hash === '#artifacts';
       // 电脑心电图把“最近产物”并进了自己的看板清单（timeaudit.js，那张卡的 id 就叫 artifacts），这里不再画通用的那张
       if ((id === 'pcconfig' || !custom?.noArtifacts) && (artifactsTarget || proj.artifacts || arts)) {
@@ -1221,16 +1225,14 @@
         // 默认仍逐批展开。项目自己指定每页大小时，用前后页。
         b.step = 5;
         const missingArts = !Array.isArray(arts?.items) && !(arts?.hidden || proj.artifacts?.hidden);
-        const itemAt = it => Date.parse(it.at?.length === 10 ? it.at + 'T23:59:59+08:00' : it.at) || -Infinity;
         const complete = Array.isArray(arts?.items) && !arts.next && !arts.hidden && !proj.artifacts?.hidden && (!arts.q || ['ok', 'stale'].includes(arts.q));
         if (autoArtifacts && !artifactVersion && (complete || arts?.items?.length)) {
-          const latest = arts.items.reduce((newest, item) => Math.max(newest, itemAt(item)), -Infinity);
-          artifactRange = historyRanges.find(([range]) => latest >= artifactStart(range))[0];
+          artifactRange = defaultArtifactRange(arts.items);
           autoArtifacts = false;
         }
         const start = artifactStart();
-        const loadedItems = (arts?.items || []).filter(it => artifactVersion ? versionHit(it) : itemAt(it) >= start);
-        if (!artifactVersion) loadedItems.sort((a, b) => itemAt(b) - itemAt(a));
+        const loadedItems = (arts?.items || []).filter(it => artifactVersion ? versionHit(it) : artifactAt(it) >= start);
+        if (!artifactVersion) loadedItems.sort((a, b) => artifactAt(b) - artifactAt(a));
         b.artifactCount = loadedItems.length;
         b.artifactNext = !!arts?.next;
         b.hasNext = !artifactVersion && (!pageSize || !loadedItems.length) && b.artifactNext;
@@ -1300,11 +1302,11 @@
         left.push(b);
       }
     }
-    if (proj) custom?.lists?.({ blocks, left, right, block, arts, changeLog, changeIssue, viewer: projectViewer, artifactRow, loadArtifacts, loadChanges, keepWords: typeof keepWords === 'function' ? keepWords : null });
+    if (proj) custom?.orderSections?.(left, right);
     const history = id === 'career-development' ? [] : ['changes', 'unpushed', 'artifacts']
       .map(key => blocks.get(key))
       .filter(b => b && (b.key !== 'artifacts' || b.artifacts) && (left.includes(b) || right.includes(b)));
-    for (const b of history) { b.group = 'project-history'; b.siteNav?.remove(); }
+    for (const b of history) b.group = 'project-history';
     arrange(left.filter(b => !history.includes(b)), right.filter(b => !history.includes(b)).concat(history));
     const gallery = custom?.interfaceCard && blocks.get(custom.interfaceCard)?.viz;
     if (gallery && !interfaceLoad) {

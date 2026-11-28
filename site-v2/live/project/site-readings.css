@@ -2,12 +2,10 @@
 #pj-board[data-site-project] #pj-main { grid-template-columns: repeat(24, minmax(0, 1fr)); align-items: stretch; }
 #pj-board[data-site-project] .pj-card { grid-column: 1 / -1; min-width: 0; }
 #pj-board[data-site-project] [data-card="scale"] { grid-column: span 11; align-self: start; }
-#pj-board[data-site-project] [data-card="artifacts"] { grid-column: span 13; }
-#pj-board[data-site-project] [data-card="changes"] { grid-column: span 10; }
 #pj-board[data-site-project] :is([data-card="website-gallery"], [data-card="website-links"]) { grid-column: span 7; }
+#pj-board[data-site-project] [data-card="website-visitors"]:not(:has(.site-documents :is(iframe, .row__sub))) { display: none; }
 #pj-board[data-site-project] .pj-card > .pj-sec > .pj-part { padding-right: 0; }
 #pj-board[data-site-project] .pj-viz p { margin: 0 0 8px; }
-#pj-board[data-site-project] .pj-sec--flat .fold { display: none; }
 #pj-board[data-site-project] #artifacts .pj-item { padding: 10px 12px; margin-bottom: 5px; border: 1px solid var(--hair); border-radius: 12px; background: rgb(255 255 255 / .26); }
 #pj-board[data-site-project] #artifacts .acts .btn { background: #008746; color: #fff; }
 .stage:has(#pj-board[data-site-project]) .pj-strip .pj-cell:first-child .pj-cell__k { white-space: nowrap; letter-spacing: 0; }
@@ -86,8 +84,8 @@
 .site-gallery .pj-interface-zoom::after { display: none; }
 .site-documents iframe { margin: 0 !important; }
 @media (max-width: 1100px) {
-  #pj-board[data-site-project] :is([data-card="scale"], [data-card="artifacts"], [data-card="website-links"]) { grid-column: 1 / -1; }
-  #pj-board[data-site-project] :is([data-card="changes"], [data-card="website-gallery"]) { grid-column: span 12; }
+  #pj-board[data-site-project] :is([data-card="scale"], [data-card="website-links"]) { grid-column: 1 / -1; }
+  #pj-board[data-site-project] [data-card="website-gallery"] { grid-column: span 12; }
   .site-visit-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
   .site-visit-grid > section:last-child { grid-column: 1 / -1; border: 0; padding: 0; }
 }

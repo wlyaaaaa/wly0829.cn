@@ -227,7 +227,7 @@
       <div class="acts"><a class="btn btn--sm" href="${bubbleImage}" target="_blank" rel="noopener" data-mo-press>打开画面</a></div></div>
       <time class="pj-at" datetime="2026-11-28T04:54:53+08:00">11-28 04:54</time></li>`);
     const note = board.querySelector('#artifacts [data-p="note"]')?.firstChild;
-    const label = note?.data?.replace(/^共 ([\d,]+) 条/, '成品 $1 条，另有屏保画面 1 张');
+    const label = note?.data?.replace(/^共 ([\d,]+) 条/, '成品 $1 份，另有屏保画面 1 张');
     if (label && label !== note.data) note.data = label;
     observeImages(list);
   }

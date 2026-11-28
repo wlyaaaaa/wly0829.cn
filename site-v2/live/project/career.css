@@ -5,7 +5,8 @@
 .pj-board--career .pj-sec, .pj-board--career .pj-viz { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .pj-board--career .pj-card:has(#career-goal[hidden]) { display: none; }
 .pj-board--career .pj-card[data-card^="career-"] > .pj-sec > .pj-part,
-.pj-board--career .pj-card[data-card="artifacts"] > .pj-sec > .pj-part { flex-direction: row; align-items: center; gap: 10px; padding: 0; }
+.pj-board--career .pj-card:is([data-card="artifacts"], [data-card="changes"]) > .pj-sec > .pj-part { flex-direction: row; align-items: center; gap: 10px; padding: 0; }
+#pj-board.pj-board--career .pj-part > .pj-history-range { display: inline-flex; flex: none; margin-inline-start: auto; white-space: nowrap; }
 .pj-board--career :is([data-card="career-line"], [data-card="career-goal"], [data-card="career-more"], [data-card="pj-hidden"]) { grid-column: 1 / -1; }
 .pj-board--career [data-card="career-line"] { order: 0; padding-block: 12px; }
 .pj-board--career [data-card="career-line"] #career-line { flex-direction: row; align-items: center; gap: 24px; }
