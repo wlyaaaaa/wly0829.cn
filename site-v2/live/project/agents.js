@@ -109,7 +109,10 @@
       const page = block.weeklyPage = Math.min(block.weeklyPage || 0, editions.length - 1), edition = editions[page];
       const dates = `${day(stamp(edition.week.from))}—${day(stamp(edition.week.to))}`;
       U.html(block.head, `<b>新能办的事 <small>${esc(dates)}</small></b>`);
-      const items = edition.items.map(it => `<li>${it.href ? link(it.href, it.change, false) : `<b>${esc(it.change)}</b>`}<small>可以这样说：${esc(it.say)}</small></li>`).join('');
+      const items = edition.items.map(it => {
+        const href = it.href || (it.skill === 'cockpit' ? '/wly0829-cn/project.html#project-15' : '');
+        return `<li>${href ? link(href, it.change, false) : `<b>${esc(it.change)}</b>`}<small>可以这样说：${esc(it.say)}</small></li>`;
+      }).join('');
       U.html(block.viz, `<ul class="ab-new">${items}</ul>${footer(
         page < editions.length - 1 && '<button type="button" data-week-step="1">‹ 更早</button>',
         page > 0 && '<button type="button" data-week-step="-1">较新 ›</button>')}`);
@@ -131,7 +134,7 @@
       const b = graphBlock(key, name); b.group = key; blocks.push(b); return b;
     };
     const note = str => str ? `<p class="ab-muted">${esc(str)}</p>` : '';
-    const cutoff = (at, data) => at ? `<small>截止 ${esc(stamp(at))} ${old(data)}</small>` : '';
+    const cutoff = (at, data, caption = '截止') => at ? `<small>${caption} ${esc(stamp(at))} ${old(data)}</small>` : '';
     const recordLink = (m, title) => {
       const section = typeof m?.section === 'string' ? m.section : m?.section?.value;
       return section ? link(records(section), title) : '';
@@ -206,12 +209,20 @@
     const parts = [['tools', '工具'], ['tests', '测试'], ['skills_plugins', '技能及插件'], ['other', '其他']];
     const lines = parts.every(([key]) => Number.isFinite(groups[key])) ? parts.reduce((sum, [key]) => sum + groups[key], 0) : null;
     const characters = repo.code_lines === lines ? repo.code_characters : d.size?.code_lines === lines ? d.size.code_chars : null;
+    const shownParts = parts.filter(([key]) => groups[key] > 0);
+    const shownLines = shownParts.reduce((sum, [key]) => sum + groups[key], 0);
+    let angle = 0;
+    const bands = shownParts.map(([key]) => {
+      const start = angle;
+      angle += (groups[key] / shownLines) * 360;
+      return `var(--ab-${key}) ${start}deg ${angle}deg`;
+    });
     card('code', '仓库长什么样', `
-      <div><div class="ab-codebar" aria-hidden="true">${parts.filter(([key]) => groups[key] > 0).map(([key]) => `<i class="is-${key}" style="flex-grow:${groups[key]}"></i>`).join('')}</div>
-      <div class="ab-composition"><dl>${parts.map(([key, name]) => `<dt><i class="is-${key}"></i>${name}</dt><dd>${num(groups[key])} 行</dd>`).join('')}</dl>
-      ${lines == null ? '' : `<div>代码合计<br>${Number.isFinite(characters) ? `${number(characters, '字')}<small>${num(lines)} 行</small>` : number(lines, '行')}</div>`}</div></div>
+      <div class="ab-codebar"${bands.length ? ` style="--ab-code-ring:conic-gradient(${bands.join(',')})"` : ''}>
+        ${lines == null ? '' : `<div>代码合计<br>${Number.isFinite(characters) ? `${number(characters, '字')}<small>${num(lines)} 行</small>` : number(lines, '行')}</div>`}</div>
+      <div class="ab-composition"><dl>${parts.map(([key, name]) => `<dt><i class="is-${key}"></i>${name}</dt><dd>${num(groups[key])} 行</dd>`).join('')}</dl></div>
       <div class="ab-tiles">${tile('文档', `${num(repo.doc_files)} 份`)}${tile('代码', `${num(repo.code_files)} 份`)}${tile('配置', `${num(repo.config_files)} 份`)}</div>
-      ${footer(cutoff(atOf(composition) || d.size?.at, composition || d.size))}`);
+      ${footer(cutoff(atOf(composition) || d.size?.at, composition || d.size, '数据截至'))}`);
     U.html(make('usage-screenshots', '').head, '<b>10 月 8 日那时的用量截图</b>');
     const destinations = [
       [route(AGENTS + '#settings'), '三家读到哪版', '各家入口版本和现行版对齐情况', 'versions'],
