@@ -64,15 +64,31 @@
   };
   // 一行写两句：上面这一轮干的是哪件事（自动修理写那件活的名字，别的写结果），下面一句交代、谁做的、用了多久
   function runRow(r) {
-    const t = tag(r), thing = r.subject ? F(r.subject.title, '这件活') : '';
+    const thing = r.subject ? F(r.subject.title, '这件活') : '';
     const summary = R.oneVersion(F(r.summary, '这一轮做了什么')), reason = F(r.statusReason || r.reason, '原因');
+    const failedTranslation = id === 'translator' && r.status === 'incomplete' && ['failed', 'error'].includes(r.outcome);
+    const emptyTranslation = id === 'translator' && r.outcome === 'no_new';
+    const lockedTranslation = id === 'translator' && r.outcome === 'personal_access_unavailable';
+    const t = lockedTranslation ? { text: '等解锁', tone: 'off' } : emptyTranslation ? { text: '空查', tone: 'off' } : tag(r);
+    const failurePrefix = /^((?:[^。]+? · )?)(?:这一轮)?没做成[：:]\s*/u;
+    const failure = failedTranslation ? (reason || summary).replace(failurePrefix, '') : '';
+    const headline = failure.split('。', 1)[0];
+    const translationTitle = failedTranslation ? headline : emptyTranslation ? '程序查过，没有要翻的' : lockedTranslation ? '资料锁着，没能查' : '';
     // 没有那件活的名字时：结果的第一句当标题，其余放下面小字；第一句太长就截一段当标题，整句照放小字里，不丢字
     const plain = R.oneVersion(U.fieldText(r.summary, viewer).trim()), first = plain.split(/(?<=[。；！？])/)[0] || '';
     const short = !thing && first && first !== plain ? (first.length > 46 ? esc(first.slice(0, 44)) + '…' : esc(first)) : '';
-    const title = r.emptyCheck ? '查过，没有新消息' : r.excerptFallback ? '这次用了原来的回复。' : F(R.shortTitle(r.subject?.title), '这件活') || (r.status === 'incomplete' && reason ? F(R.shortTitle(r.statusReason || r.reason), '原因') : short || F(R.shortTitle(R.oneVersion(r.summary)), '这一轮做了什么')) || (r.status === 'running' ? F(R.shortTitle(r.activity), '正在干什么') || '正在跑' : '跑完了');
+    const title = translationTitle || (r.emptyCheck ? '查过，没有新消息' : r.excerptFallback ? '这次用了原来的回复。' : F(R.shortTitle(r.subject?.title), '这件活') || (r.status === 'incomplete' && reason ? F(R.shortTitle(r.statusReason || r.reason), '原因') : short || F(R.shortTitle(R.oneVersion(r.summary)), '这一轮做了什么')) || (r.status === 'running' ? F(R.shortTitle(r.activity), '正在干什么') || '正在跑' : '跑完了'));
     const subjectPrefix = thing.replace(/[。！？；]+$/u, '') || thing;
-    const detail = r.emptyCheck || r.excerptFallback ? '' : thing ? R.withoutSubject(summary, subjectPrefix) || R.withoutSubject(reason, subjectPrefix)
+    let detail = r.emptyCheck || r.excerptFallback ? '' : thing ? R.withoutSubject(summary, subjectPrefix) || R.withoutSubject(reason, subjectPrefix)
       : r.status === 'incomplete' && reason && reason !== title ? reason : short ? (first.length > 46 ? summary : esc(plain.slice(first.length).trim())) : '';
+    if (failedTranslation) {
+      const rest = failure.slice(headline.length).replace(/^。\s*/u, '');
+      const beforeAI = r.who.program && headline === '准备翻译时，翻译进程已退出';
+      const project = viewer === 'owner' ? summary.match(failurePrefix)?.[1].replace(/ · $/u, '') : '';
+      detail = [[beforeAI && '还没叫 AI', rest].filter(Boolean).join('；'), project].filter(Boolean).join(' · ');
+    } else if (lockedTranslation) {
+      detail = reason.replace(/^((?:[^。]+? · )?)(?:工程材料|资料)锁着[，、]\s*/u, '$1');
+    }
     const labelPrefix = `${t.text} · `, titlePrefix = `${title} · `;
     const originalNote = detail.startsWith(labelPrefix) ? detail.slice(labelPrefix.length) : detail;
     let note = originalNote.startsWith(titlePrefix) ? originalNote.slice(titlePrefix.length) : originalNote;
@@ -93,7 +109,8 @@
     const why = (T.path(r.statusHref) ? ` ${link(r.statusHref, '去那张卡 ›')}` : '') + R.roundTag(r, viewer);
     // 下面那句几段（交代、第几轮、谁做的、用了多久）用“·”隔开，放不下时只在段与段之间折，短的几段整段走；
     // 点画在每段左边让开的那一截里（page.css 的 .ak-seg），折到行首那个点被裁掉，行尾不悬“·”；段与段之间零宽空格，能在这里折（和账本列表第二行同一个办法，主控 11-26）
-    const who = !r.emptyCheck && r.who?.text ? esc(r.who.text) : '';
+    const showWorker = !r.emptyCheck && !emptyTranslation && !lockedTranslation && !(failedTranslation && r.who.program);
+    const who = showWorker ? esc(r.who?.text || '') : '';
     const segs = [[repeated ? '' : note, false], [nth, true], [who, true], [ran, true]].filter(([s]) => s);
     const noteHtml = wordsIn(note);
     const parts = segs.map(([s, keep], i) => `<span class="ak-seg${keep ? ' is-keep' : ''}${/[。！？；]$/u.test(segs[i - 1]?.[0]) ? ' is-after-stop' : ''}">${keep ? s : noteHtml}</span>`);
@@ -167,11 +184,14 @@
     const repair = id === 'auto-repair';
     const cell = (label, value, unit, tail, tone) => `<div class="ak-stat" data-tone="${tone}"><p>${label}</p><p class="tp-big">${T.big(value, `ak-${label}`)}${unit ? `<small>${unit}</small>` : ''}</p>${tail ? `<p class="ak-stat__tail">${tail}</p>` : ''}</div>`;
     const basis = s.basis ? U.fieldText(s.basis.text, viewer) : '';
+    const month = known(s.success) && known(s.failed) ? (id === 'translator'
+      ? `近 30 天有结果的 ${int(s.success + s.failed)} 轮：成 ${int(s.success)}、坏 ${int(s.failed)}`
+      : `近 30 天成 ${int(s.success)} · 坏 ${int(s.failed)}`) : '';
     return `<section class="ak-stats">${cell(late ? `${esc(T.day(w.from))} 起` : '近 7 天', w.runs, '轮', known(w.average_seconds) ? `平均每轮 ${minutes(w.average_seconds)}` : w.runs > 0 ? '每轮多久没记下' : '', 'plain')}
       ${cell('做成', w.completed, '', repair ? '修好或核实已恢复' : '跑完、交出了结果', 'ok')}
       ${cell('没做成', w.incomplete, '', '报错、超时或没交回结论', 'bad')}
       ${cell('等下次检查', w.waiting, '', '', 'plain')}</section>
-      <p class="tp-small ak-basis">三格加起来就是${late ? '这几天' : '近 7 天'}的轮数。等下次检查只算实际跑过、还要等下次检查的轮次；登录过期、额度用完或暂停期间，没叫 AI 的检查不算一轮。转给${you()}的那一轮，交接办完算做成。${known(w.checks) && w.checks > 0 ? `另外程序自己看了 ${int(w.checks)} 次，没叫 AI，不算一轮。` : ''}${known(s.success) ? `近 30 天成 ${int(s.success)} · 坏 ${int(s.failed)}${basis ? `：${esc(basis)}` : ''}` : ''}</p>`;
+      <p class="tp-small ak-basis">三格加起来就是${late ? '这几天' : '近 7 天'}的轮数。等下次检查只算实际跑过、还要等下次检查的轮次；登录过期、额度用完或暂停期间，没叫 AI 的检查不算一轮。转给${you()}的那一轮，交接办完算做成。${known(w.checks) && w.checks > 0 ? `另外程序自己看了 ${int(w.checks)} 次，没叫 AI，不算一轮。` : ''}${month}${month && basis ? `：${esc(basis)}` : ''}</p>`;
   }
 
   // —— 最近几轮 ——
@@ -179,14 +199,20 @@
     // 右上角的总数：列表里除了叫 AI 跑的轮次，还有程序自己空查的、程序直接办没叫 AI 的；后台给了 counts 就分开写，免得和上面四个数里的“几轮”对不上
     const n = info.counts || {}, ai = known(n.runs) ? n.runs : null, checks = known(n.checks) ? n.checks : 0;
     const other = known(info.total) && ai != null ? info.total - ai - checks : 0;
-    const total = !known(info.total) ? '' : ai == null || ai === info.total ? `共 ${int(info.total)} ${ai == null ? '条' : '轮'}`
-      : `共 ${int(info.total)} 条：AI 跑的 ${int(ai)} 轮${checks ? `，程序空查 ${int(checks)} 次` : ''}${other > 0 ? `，程序直接办、没叫 AI 的 ${int(other)} 次` : ''}`;
     const old = P.staleAt(runs) || (pageRetry ? runs?.meta?.at : '');
     const shownRunning = rows.filter(r => r.status === 'running').length;
     const running = runningRuns?.data?.at === runs?.data?.at ? runningRuns?.data?.counts?.runs : null;
     const active = known(running) ? running : info.more ? null : shownRunning;
     const included = active > 0 ? `（含正在跑的 ${int(active)} 轮）` : active == null && shownRunning ? '（含正在跑）' : '';
-    const scope = total && `${known(info.days) ? `近 ${int(info.days)} 天` : '这段历史'}${total}${included}`;
+    const waiting = known(n.waiting_for_access) ? n.waiting_for_access : 0;
+    const uncounted = other - waiting;
+    const translation = [`翻译 ${int(ai)} 轮${included}`, checks > 0 && `程序查过、没有要翻的 ${int(checks)} 次`,
+      waiting > 0 && `资料锁着、没能查的 ${int(waiting)} 次`, uncounted > 0 && `不计入翻译轮次的记录 ${int(uncounted)} 条`].filter(Boolean).join('，');
+    const total = !known(info.total) ? '' : id === 'translator' && ai === info.total ? translation
+      : ai == null || ai === info.total ? `共 ${int(info.total)} ${ai == null ? '条' : '轮'}${included}`
+      : `共 ${int(info.total)} 条：${id === 'translator' ? translation
+        : `AI 跑的 ${int(ai)} 轮${included}${checks ? `，程序空查 ${int(checks)} 次` : ''}${other > 0 ? `，程序直接办、没叫 AI 的 ${int(other)} 次` : ''}`}`;
+    const scope = total && `${known(info.days) ? `近 ${int(info.days)} 天` : '这段历史'}${total}`;
     const hint = [scope, when(old) && `${esc(when(old))} 的数`].filter(Boolean).join(' · ');
     const head = `<div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">≡</span><h2>最近几轮</h2>${hint ? `<small>${wordsIn(hint)}</small>` : ''}</div>`;
     if (!runs?.data && (P.retrying(runs) || !runs || ['idle', 'wait', 'slow'].includes(runs.phase))) return `<section class="tp-panel ak-panel ak-recent">${head}<p class="au-empty">加载中</p></section>`;
@@ -233,9 +259,10 @@
       return `<span class="ak-sub" data-mode="${esc(m || '')}"><b>${F(sub.title, '小类')} · ${m === 'on' ? '开' : m === 'off' ? '关' : m === 'paused' ? '暂停' : '状态暂缺'}</b>${off ? '' : `<button type="button" class="au-mini" data-toggle="${esc(sub.id)}" data-mode="${esc(m)}"${waitingOn(sub.id)}${ownerOnly('开关自动修理小类')}>${m === 'on' ? '关掉' : '打开'}</button>`}</span>`;
     }).join('')}</div>`]);
     if (id === 'translator' && list(c.projects).length) rows.push(['各工程', `<ul class="ak-list">${list(c.projects).map(p => `<li>${F(p.name, '工程')}：${[
-      known(p.version) ? `第 ${int(p.version)} 版` : '版本暂缺', when(p.published_at) ? esc(when(p.published_at)) : '发布时间暂缺',
-      known(p.uncertain_count) ? p.uncertain_count ? `${int(p.uncertain_count)} 条拿不准` : '没有拿不准的' : '拿不准的条数暂缺',
-    ].join(' · ')}</li>`).join('')}</ul>`]);
+      p.version === 0 ? '还没有发过第一版' : known(p.version) ? `第 ${int(p.version)} 版` : '版本暂缺',
+      p.version !== 0 && esc(when(p.published_at)),
+      p.version !== 0 && (known(p.uncertain_count) ? p.uncertain_count ? `${int(p.uncertain_count)} 条拿不准` : '没有拿不准的' : '拿不准的条数暂缺'),
+    ].filter(Boolean).join(' · ')}</li>`).join('')}</ul>`]);
     if (list(c.weekly_runs).length) rows.push(['每周一行', `<ul class="ak-list">${list(c.weekly_runs).map(w => {
       const sep = /[。！？；]$/u.test(U.fieldText(w.summary, viewer).trim()) ? ' ' : ' · ';
       return `<li>${esc(T.day(w.scheduled_at))} · ${F(w.summary, '这周结论')}${known(w.elapsed_seconds) ? sep + esc(minutes(w.elapsed_seconds)) : ''}</li>`;

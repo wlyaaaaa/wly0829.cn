@@ -37,6 +37,7 @@
   const T = window.LiveTape, U = window.LiveUI, Live = window.Live, { esc } = U;
   const { list, known, int, dec, link, when, big, clock } = T;
   let state, viewer = 'public', busy = false, failedPause = null, landed = false, pausing = null, olderOpen = false;
+  let lastDispatch = {};
   // 长列表全站一个规则（本人 11-26 02:12）：先摆一部分，点一次再多摆一批，一直能摆到底
   const STEP = 20;
   let doneShown = STEP;
@@ -324,14 +325,17 @@
   };
   // —— 页头右边：派活程序几点转过一圈 ——
   function dispatchText(d) {
-    const x = d.dispatch;
-    if (!x) return '<span class="au-warn">派活程序状态暂缺</span>';
-    const interval = x.interval_seconds;
-    const every = known(interval) && interval > 0 ? interval % 60 === 0 ? `${int(interval / 60)} 分钟` : `${int(interval)} 秒` : '';
+    const x = d.dispatch || {}, at = P.staleAt(state) || d.at;
+    const interval = x.interval_seconds > 0 && known(x.interval_seconds) ? x.interval_seconds : null;
     const tick = x.last_tick_at || x.heartbeat_at;
+    const tickAt = T.stamp(tick);
+    if (T.stamp(at) != null) {
+      if (tickAt != null) lastDispatch.tick = { value: tick, at };
+      if (interval != null) lastDispatch.interval = { value: interval, at };
+    }
     const pass = x.active_pass, now = T.stamp(P.staleAt(state)) ?? Date.now();
     if (pass && T.stamp(pass.started_at) != null) {
-      const start = esc(when(pass.started_at)), progress = tick || pass.started_at;
+      const start = esc(when(pass.started_at)), progress = tickAt != null ? tick : pass.started_at;
       const deadline = T.stamp(pass.deadline_at);
       if (deadline != null && now >= deadline) {
         const elapsed = Math.max(0, Math.floor((now - T.stamp(progress)) / 60000));
@@ -339,10 +343,17 @@
       }
       return `派活程序这一轮 ${start} 开始，还在跑（最后一次进展 ${esc(when(progress))}）`;
     }
-    if (!T.stamp(tick)) return '<span class="au-warn"><span class="au-nobr">派活程序</span><wbr><span class="au-nobr">尚未报上次运行时间</span></span>';
-    const late = every && now - T.stamp(tick) > 2.5 * x.interval_seconds * 1000;
-    return late ? `<span class="au-warn">派活程序 ${esc(when(tick))} 以后没再转（该每 ${every}一次）</span>`
-      : `派活程序 ${esc(when(tick))} 转过一圈${every ? `，每 ${every}一次` : '，运行间隔暂缺'}`;
+    const old = reading => reading ? `（${esc(T.clock(reading.at))} 的数）` : '';
+    const priorTick = tickAt == null ? lastDispatch.tick : null;
+    const priorInterval = interval == null ? lastDispatch.interval : null;
+    const seconds = interval ?? priorInterval?.value;
+    const every = seconds ? (seconds % 60 === 0 ? `${int(seconds / 60)} 分钟` : `${int(seconds)} 秒`) : '';
+    const late = tickAt != null && interval != null && now - tickAt > 2.5 * interval * 1000;
+    if (late) return `<span class="au-warn">派活程序 ${esc(when(tick))} 以后没再转（该每 ${every}一次）</span>`;
+    const lastTick = priorTick?.value ?? (tickAt != null ? tick : null);
+    const turns = lastTick ? `${esc(when(lastTick))} 转过一圈${priorTick?.at === priorInterval?.at ? '' : old(priorTick)}` : '';
+    const plan = every ? `每 ${every}一次${old(priorInterval)}` : '';
+    return turns || plan ? `派活程序 ${[turns, plan].filter(Boolean).join('，')}` : '';
   }
 
   // —— 上半部 ——
@@ -367,10 +378,26 @@
   // 北京日期写成“11 月 24 日 周二”，今天的前面加“今天 · ”
   const zhDay = key => { const x = new Date(key + 'T12:00:00Z'); return `${key === today() ? '今天 · ' : ''}${x.getUTCMonth() + 1} 月 ${x.getUTCDate()} 日 周${'日一二三四五六'[x.getUTCDay()]}`; };
   // 出毛病的：按天排一长列（本人 11-24 选的 03 那种）：几点、哪一类、坏了什么、谁在处理、看这一轮
-  const problemTitle = (d, p) => {
+  const problemCopy = (d, p, category = p.category) => {
+    if (category === 'translator') {
+      const text = U.fieldText(p.text, viewer).trim();
+      const match = /^(?:(.*?)\s*·\s*)?这一轮没做成[：:]\s*(.+)$/u.exec(text);
+      if (match && match[2].split('。').some(Boolean)) {
+        const [, project, body] = match;
+        const [first, ...rest] = body.split('。').filter(Boolean);
+        const reason = '没留下错误说明';
+        const hasReason = first.endsWith('，' + reason);
+        const title = hasReason ? first.slice(0, -reason.length - 1).replace(/时，(?=AI 中途退出)/u, '时 ') : first;
+        const version = rest.find(part => /^仍用第\s*\d+\s*版$/u.test(part));
+        const detail = [project === '翻译官' ? '' : project, hasReason && reason, ...rest.filter(part => part !== version)].filter(Boolean);
+        return { title, detail, version };
+      }
+    }
     const href = T.path(p.href), work = href && list(d.works).find(w => T.path(w.href) === href);
-    return R.shortTitle(work?.title || p.title || p.headline || p.text);
+    return { title: R.shortTitle(work?.title || p.title || p.headline || p.text) };
   };
+  const problemHandler = (d, p) => p.handler || p.repairing
+    ? F(p.handler_text, '谁在处理') || (p.handler ? `已交${catLabel(d, p.handler)}` : '') : '';
   function problemList(d, v) {
     if (!v.problems.length) return '<p class="au-empty">现在没有挂着的毛病。</p>';
     const days = new Map();
@@ -381,12 +408,12 @@
     }
     const row = p => {
       const run = p.run_id ? R.runPath(p.category, p.run_id) : T.path(p.href);
-      const handler = U.fieldText(p.handler_text, viewer).trim();
-      const who = [p.repairing === true ? '<b class="au-ok">AI 在修</b>' : '',
-        !/^(还)?没人(修|接手)[。.]?$/.test(handler) && F(p.handler_text, '谁在处理') || (p.handler ? `已交${catLabel(d, p.handler)}` : '')].filter(Boolean).join(' · ');
+      const { title, detail = [], version } = problemCopy(d, p);
+      const who = [[version, ...detail].filter(Boolean).map(esc).join(' · '), p.repairing === true ? '<b class="au-ok">AI 在修</b>' : '',
+        problemHandler(d, p)].filter(Boolean).join(' · ');
       const go = run ? `<a class="au-prob__go" href="${esc(run)}">${known(p.round) && p.round > 0 ? `看第 ${int(p.round)} 轮` : '看这一轮'} <span aria-hidden="true">›</span></a>` : '';
       return `<li class="au-prob"><span class="au-prob__dot" aria-hidden="true"></span><time>${esc(T.clock(p.at) || '')}</time><span class="au-prob__cat">${link(catPath(p.category), catLabel(d, p.category))}</span>
-        <b class="au-prob__what">${F(problemTitle(d, p), '哪里坏了')}</b><span class="au-prob__who">${who}</span>${go}</li>`;
+        <b class="au-prob__what">${F(title, '哪里坏了')}</b><span class="au-prob__who">${who}</span>${go}</li>`;
     };
     return `${[...days.entries()].map(([key, ps]) => `<div class="au-probday"><h3>${key ? zhDay(key) : '时间没记下'}</h3><ul>${ps.map(row).join('')}</ul></div>`).join('')}
       <p class="tp-small au-probnote">只列现在还挂着的；修好了的在“近 72 小时跑完的”里，按“全部”回到${kinds(d)}表。</p>`;
@@ -580,11 +607,13 @@
     let tone = 'idle', main, sub = F(c.schedule_text, '排期说明');
     if (p) { tone = 'warn'; main = `停着：${pauseText(p)}${checks(p.check_count)}`; }
     else if (pr && (pr.headline || pr.title || pr.text)) {
-      const headline = F(problemTitle(d, pr), '哪里坏了');
+      const { title, detail = [], version } = problemCopy(d, pr, c.id);
+      const headline = F(title, '哪里坏了');
       const name = F(c.title, '类别'), prefix = `${name} · `;
       const problem = name && headline.startsWith(prefix) ? headline.slice(prefix.length) : headline;
       tone = 'warn'; main = `出毛病：${problem || headline}`;
-      sub = [pr.repairing === true ? 'AI 在修' : F(pr.handler_text, '谁在处理'), known(pr.round) && pr.round > 0 ? `第 ${int(pr.round)} 轮` : ''].filter(Boolean).join('，') || sub;
+      sub = [[...detail, version].filter(Boolean).map(esc).join(' · '), pr.repairing === true ? 'AI 在修' : '', problemHandler(d, pr),
+        (pr.handler || pr.repairing) && known(pr.round) && pr.round > 0 ? `第 ${int(pr.round)} 轮` : ''].filter(Boolean).join('，');
     } else if (c.running || st.kind === 'running' || live) {
       tone = 'run';
       const elapsed = elapsedRun(live) || (known(st.elapsed_seconds) ? minutes(st.elapsed_seconds) : '');
@@ -748,15 +777,18 @@
   let drawn = false;
   function heading(d) {
     const old = P.staleAt(state);
-    const shownAt = state?.shownAt || d?.at;
-    const side = d ? [old ? `${esc(when(old))} 的数` : shownAt && `截至 ${esc(when(shownAt))}`, dispatchText(d)].filter(Boolean).join(' · ') : '';
+    const whenRead = when(old || state?.shownAt || d?.at);
+    const side = d ? [whenRead && (old ? `${esc(whenRead)} 的数` : `截至 ${esc(whenRead)}`), dispatchText(d)].filter(Boolean).join(' · ')
+      : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? '加载中' : '';
     return `<div class="tp-head"><div><h1>自动任务</h1><p>${wordsIn(`后台 AI 替${you()}干的${kinds(d)}活。在干什么、刚干完什么、几点跑、用谁、开没开。`)}</p>
       <p class="au-crosslinks">也看：${link('/live/chats/', 'AI 对话 ›')} · ${link('/live/agents/', '智能体 ›')}</p></div>
       ${side ? `<p class="tp-head__side"><span>${side}</span></p>` : ''}</div>`;
   }
   function draw() {
     const d = state?.data;
-    viewer = T.viewerOf(state);
+    const kind = T.viewerOf(state);
+    if (kind !== viewer) lastDispatch = {};
+    viewer = kind;
     if (!d) {
       T.paint(page.root, heading(null) + buttons({}, { counts: {} }) + T.placeholder(null, '自动任务'));
       page.tick.set([{ text: '加载中' }], { off: true });

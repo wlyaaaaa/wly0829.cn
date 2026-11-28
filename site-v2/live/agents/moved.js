@@ -6,7 +6,7 @@
   const PERIODS = [['all', '全部'], ['d7', '近 7 天'], ['d30', '近 30 天']], TOP = 5;
   const period = { talk: 'all', skills: 'all' };
   const drawn = new Set();
-  let viewer = 'public', only = null, chips = () => '', skillsOpen = false, asof = at => `截至 ${T.when(at)}`;
+  let viewer = 'public', only = null, chips = () => '', skillsOpen = false, lastRefresh, asof = at => `截至 ${T.when(at)}`;
   const fam = id => HOSTS.find(h => h.id === id);
   const hostOf = v => HOSTS.find(h => h.id === String(v || '').toLowerCase() || h.name === v);
   const num = v => known(v) ? v : null;
@@ -58,13 +58,14 @@
         for (const t of items) { (rows.get(t.label) || rows.set(t.label, { name: t.label, v: {} }).get(t.label)).v[p.fam.id] = num(t.count); keepLabel(labels, t); }
         if (full) list(w?.top).forEach(t => keepLabel(labels, t));
       }
-      win[id] = { start: earliest(providers.map(p => dateKey(p.windows?.[id]?.start))), v, own, rows, complete, onlyTop, starts: startsOf(providers, id) };
+      const native = providers.find(p => p.fam.id === 'antigravity');
+      const unverified = native?.windows?.[id]?.unverified_sources ?? (id === 'all' ? native?.unverified_sources : null);
+      win[id] = { start: earliest(providers.map(p => dateKey(p.windows?.[id]?.start))), v, own, rows, complete, onlyTop, unverified, starts: startsOf(providers, id) };
     }
     const cat = Array.isArray(s.catalog) ? s.catalog : Array.isArray(s.catalog?.skills) ? s.catalog.skills : null;
     const catalog = cat && [...new Set(cat.map(c => typeof c === 'string' ? c : c?.label).filter(c => typeof c === 'string' && c))];
     cat?.forEach(c => keepLabel(labels, c));
     return { latest: s.as_of, refresh: num(s.refresh_seconds), win, catalog, labels, lower: Object.fromEntries(providers.map(p => [p.fam.id, p.lower_bound === true])),
-      unverified: Object.fromEntries(providers.map(p => [p.fam.id, num(p.unverified_sources)])),
       starts: Object.fromEntries(providers.map(p => [p.fam.id, dateKey(p.since)])),
       invalid: num(s.invalid_ledger_rows), href: '/live/records/?project=agents&section=skill_rows',
       through: Object.fromEntries(providers.map(p => [p.fam.id, p.recorded_through || null])), readAt: s.observed_at || s.as_of || null };
@@ -159,11 +160,12 @@
       <p class="tp-small ag-mnote">按原话存档里${you()}发给每家的消息算，一条算一句，北京时间零点分天。${days.length && w.start && days[0].date > w.start ? `按天的柱子从 ${esc(md(days[0].date))} 起，更早的只算在合计里。` : ''}${t.gaps.length ? `${esc(t.gaps.join('、'))} 有几个月的档案缺了或读不了，这几家写的是至少。` : ''}</p></section>`;
   }
   // —— 二、三家常用的技能 ——
-  function skillSection(s, summaryAt) {
+  function skillSection(s, summaryAt, stale) {
     const key = 'skills', p = period[key], w = s.win[p], f = only;
     const every = f ? (w.own[f] || []) : [...w.rows.values()].sort((a, b) => sum(b.v, HOSTS) - sum(a.v, HOSTS)).map(r => r.name);
     const hs = f ? HOSTS.filter(h => h.id === f) : HOSTS;
-    const lower = hs.filter(h => s.lower[h.id]).map(h => h.name);
+    const nativeCount = hs.some(h => h.id === 'antigravity') && known(w.v.antigravity) ? w.v.antigravity : null;
+    const lower = hs.filter(h => s.lower[h.id] && (h.id !== 'antigravity' || nativeCount == null)).map(h => h.name);
     const missing = hs.filter(h => !known(w.v[h.id]) && !w.own[h.id]?.length).map(h => h.name);
     const names = missing.length === hs.length ? every : [...new Set([...every, ...(s.catalog || [])])];
     const unused = names.filter(n => hs.every(h => skillCount(n, h, w) === 0));
@@ -178,13 +180,16 @@
     const later = hs.filter(h => p === 'all' && s.starts[h.id] && w.start && s.starts[h.id] > w.start).map(h => `${h.name} ${md(s.starts[h.id])} 起才有记录`);
     const behind = hs.filter(h => Date.parse(s.readAt) - Date.parse(s.through[h.id]) > 864e5).map(h => `${h.name} 只记到 ${T.when(s.through[h.id])}`);
     const lag = behind.length ? `${behind.join('、')}，之后用的还没入账` : '';
-    const unverified = hs.filter(h => s.unverified[h.id] > 0).map(h => `${h.name} 有 ${int(s.unverified[h.id])} 份记录读不出来，里面用过的技能没算进来`);
+    const native = nativeCount == null ? '' : `Antigravity 只算能对上会话的技能读取：已确认 ${int(nativeCount)} 次${w.unverified > 0 ? `，另有 ${int(w.unverified)} 条对不上、没算进来` : ''}`;
     // 各家记录都缺时上面空着那句已经说了，这里不再写一遍
-    const notes = [line, lag, ...later, ...unverified, w.onlyTop.length ? `${w.onlyTop.join('、')} 只给了用得最多的 5 个，别的技能这一家那一段没画` : '',
+    const notes = [line, lag, ...later, native, w.onlyTop.length ? `${w.onlyTop.join('、')} 只给了用得最多的 5 个，别的技能这一家那一段没画` : '',
       missing.length && missing.length < hs.length ? `${missing.join('、')} 的技能这段时间还没采到` : '', lower.length ? `${lower.join('、')} 只记得到能确认的，写的是至少` : '',
       known(s.invalid) && s.invalid > 0 ? `技能记录里有 ${int(s.invalid)} 行坏了，没算进来` : ''].filter(Boolean);
-    const interval = s.refresh > 0 && (s.refresh % 60 ? `${s.refresh} 秒` : `${int(s.refresh / 60)} 分钟`);
-    const cadence = interval ? `每 ${interval}汇总一次` : '查不到汇总间隔，排程未提供固定间隔';
+    if (s.refresh > 0) lastRefresh = { seconds: s.refresh, at: s.readAt };
+    const seconds = lastRefresh?.seconds;
+    const interval = seconds > 0 && (seconds % 60 ? `${seconds} 秒` : `${int(seconds / 60)} 分钟`);
+    const old = (stale || !(s.refresh > 0)) && T.clock(lastRefresh?.at);
+    const cadence = interval ? `每 ${interval}汇总一次${old ? `（按 ${old} 的设置）` : ''}` : '';
     const reading = [asof(s.readAt, summaryAt), cadence, s.latest && `最近一次用技能在 ${T.when(s.latest)}`].filter(Boolean).join(' · ');
     return `<section class="tp-panel ag-moved" id="skills-used">${head(key, '三家常用的技能', s.win.all.start, reading)}
       ${chips()}
@@ -194,8 +199,9 @@
   }
   window.AgentsMoved = {
     html(d, kind, opts = {}) {
+      if (viewer !== kind) lastRefresh = undefined;
       viewer = kind; only = opts.only || null; chips = opts.chips || (() => ''); if (opts.asof) asof = opts.asof;
-      return [d.message_stats && talkSection(talkModel(d.message_stats), d.at), d.skill_stats && skillSection(skillModel(d.skill_stats), d.at)].filter(Boolean).join('');
+      return [d.message_stats && talkSection(talkModel(d.message_stats), d.at), d.skill_stats && skillSection(skillModel(d.skill_stats), d.at, opts.stale)].filter(Boolean).join('');
     },
     click(target) {
       const p = target.closest('[data-mperiod]'), more = target.closest('[data-skills-more]');
