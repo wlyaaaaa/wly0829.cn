@@ -152,8 +152,7 @@
 
   const U = window.LiveUI, N = '—';
   const fmt = (v, unit) => Number.isFinite(v) ? `${number(v)} ${unit}` : N;
-  const first5 = 5;
-  const dateKey = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' });
+  const first5 = 5, dateKey = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' });
   const when = (at, clock = true) => {
     if (!at || !Number.isFinite(Date.parse(at))) return '';
     const local = /^\d{4}-\d\d-\d\d$/.test(at) ? at : dateKey.format(new Date(at));
@@ -353,7 +352,10 @@
       const b = blocks.get(key) || block(key, 'rows');
       if (!right.includes(b)) right.push(b);
       if (!b.sitePage || b.sitePage.viewer !== viewer) b.sitePage = { viewer, page: 0 };
-      const s = b.sitePage, rows = packet && b.groupSrc || [], total = packet?.total ?? (!packet?.next && packet ? rows.length : null);
+      const s = b.sitePage, loaded = packet && b.groupSrc || [];
+      const rows = key === 'artifacts' && packet?.items?.length === loaded.length
+        ? loaded.map((row, i) => ({ row, at: Date.parse(packet.items[i].at) || 0 })).sort((a, b) => b.at - a.at).map(v => v.row) : loaded;
+      const total = packet?.total ?? (!packet?.next && packet ? rows.length : null);
       const nav = b.siteNav ??= b.el.appendChild(document.createElement('div'));
       nav.className = 'site-pager'; s.loaded = rows.length;
       U.html(b.head, `<b>${title}</b>`, false); b.head.hidden = b.main.hidden = false;

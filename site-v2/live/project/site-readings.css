@@ -6,9 +6,10 @@
 #pj-board[data-site-project] [data-card="changes"] { grid-column: span 10; }
 #pj-board[data-site-project] :is([data-card="website-gallery"], [data-card="website-links"]) { grid-column: span 7; }
 #pj-board[data-site-project] .pj-card > .pj-sec > .pj-part { padding-right: 0; }
-#pj-board[data-site-project] .pj-viz { color: var(--ink); }
 #pj-board[data-site-project] .pj-viz p { margin: 0 0 8px; }
 #pj-board[data-site-project] .pj-sec--flat .fold { display: none; }
+#pj-board[data-site-project] #artifacts .pj-item { padding: 10px 12px; margin-bottom: 5px; border: 1px solid var(--hair); border-radius: 12px; background: rgb(255 255 255 / .26); }
+#pj-board[data-site-project] #artifacts .acts .btn { background: #008746; color: #fff; }
 .site-halves, .site-visit-grid { display: grid; gap: 24px; align-items: start; }
 .site-halves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .site-halves section + section, .site-visit-grid > section { border-left: 1px solid var(--hair); padding-left: 24px; min-width: 0; }
@@ -59,6 +60,7 @@
 .site-links a { display: flex; gap: 7px; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--hair); text-decoration: none; }
 .site-links a:hover { text-decoration: underline; }
 .site-gallery .pj-interface { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }
+.site-gallery .pj-interface::before { content: none; }
 .site-gallery .pj-interface-grid { grid-template-columns: minmax(0, 1fr); gap: 13px; }
 .site-gallery .pj-interface-grid figure { display: grid; grid-template-columns: minmax(80px, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; }
 .site-gallery .pj-interface-grid figcaption { margin: 0; font-size: 12px; line-height: 1.45; }
