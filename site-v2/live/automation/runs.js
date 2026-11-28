@@ -81,7 +81,7 @@
       key: `${category}:${r.run_id}`, category, id: str(r.run_id), status, outcome: str(r.outcome), deferred, emptyCheck, trigger: r.trigger, who, family: familyOf(r.worker),
       excerptFallback: category === 'excerpt' && status === 'incomplete' && r.outcome === 'fallback',
       queuedAt: r.queued_at, startedAt: started, finishedAt: r.finished_at, lastAt: r.last_activity_at || r.finished_at || started,
-      minutes, summary: r.summary, reason: r.reason, activity: r.activity, subject,
+      minutes, summary: r.summary, reason: r.reason, previousVersion: num(r.previous_version), activity: r.activity, subject,
       outputs: list(r.outputs).map(o => output(o, viewer)), outputCount: num(r.output_count),
       resumes: str(r.resumes_run_id), resumedBy: str(r.resumed_by_run_id),
       conversation: r.conversation_available === true, receipt: r.receipt_available === true,
@@ -200,11 +200,15 @@
       const words = asOwner(body, viewer).trim().replace(/[。.]$/u, ''), name = asOwner(actor, viewer).trim();
       return name && (words === name || words === `${name}正在进行`) ? '' : body;
     };
-    const stoppedBody = body => body
-      .replace(/^(?:[^。]+? · )?(?:这一轮)?没做成[：:]\s*/u, '')
-      .replace(/权限不够，停了；/u, '权限不够，')
-      .replace(/权限不够，停了(?=[。]|$)/u, '权限不够')
-      .replace(/。(?=仍用第\s*\d+\s*版。?$)/u, '；');
+    const stoppedBody = (body, version) => {
+      const reason = body
+        .replace(/^(?:[^。]+? · )?(?:这一轮)?没做成[：:]\s*/u, '')
+        .replace(/权限不够，停了；/u, '权限不够，')
+        .replace(/权限不够，停了(?=[。]|$)/u, '权限不够')
+        .replace(/。(?=仍用第\s*\d+\s*版。?$)/u, '；');
+      return version > 0 && !/仍用第\s*\d+\s*版。?$/u.test(reason)
+        ? `${reason.replace(/[。.]$/u, '')}；仍用第 ${version} 版。` : reason;
+    };
     if (rows?.length) {
       for (const r of rows) {
         if (r.category === 'excerpt' || r.legacy) continue;
@@ -218,7 +222,7 @@
         if (r.deferred && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>暂时不修</em>：${U.esc(text(r.summary).replace(/^暂时不修\s*[·:：]\s*/, '') || '等下一次检查')}</span>`, href: r.href, tone: 'info' });
         else if (r.status === 'incomplete' && T.stamp(r.finishedAt || r.lastAt)) {
           const reason = text(r.reason) || '没做成';
-          out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>停了</em>：${U.esc(r.category === 'translator' ? stoppedBody(reason) : reason)}</span>`, href: r.href, tone: 'bad' });
+          out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>停了</em>：${U.esc(r.category === 'translator' ? stoppedBody(reason, r.previousVersion) : reason)}</span>`, href: r.href, tone: 'bad' });
         }
       }
     } else {
@@ -230,7 +234,7 @@
         const word = /start/.test(r.kind) ? '开始' : /done|finish/.test(r.kind) ? '跑完' : '停了';
         if (word === '开始' && !active.has(`${actor}|${T.stamp(r.at)}`)) continue;
         let body = text(r.text).replace(/^(正在跑|已经?跑完|停了)[：:]\s*/, '');
-        if (word === '停了' && actor === title('translator')) body = stoppedBody(body);
+        if (word === '停了' && actor === title('translator')) body = stoppedBody(text(r.reason) || body, num(r.previous_version));
         out.push({ at: r.at, actor, html: `<span><em>${word}</em>：${U.esc(word === '开始' ? startBody(body, actor) : body)}</span>`, href: r.href, tone: word === '停了' ? 'bad' : 'ok' });
       }
     }
