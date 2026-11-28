@@ -522,7 +522,7 @@
     const limit = defaultCounts.projectGroup;
     const moreOpen = key => parts.projects.main.querySelector?.('.project-group--' + key + ' .project-more[open]:not([data-fold-flat])') ? ' open' : '';
     const person = '<svg class="project-group__icon" viewBox="0 0 24 24" width="1.3em" height="1.3em" fill="none" stroke="#e8913a" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.9-6.5 7.5-6.5s6.7 2.5 7.5 6.5"/></svg>';
-    const groups = projectGroups(data.items), labels = { daily: ['日用', '🖥️'], personal: ['个人', person], occasional: ['偶用', '🌐'], unknown: ['分档还没读到', ''] };
+    const groups = projectGroups(data.items), labels = { daily: ['日用', '🖥️'], personal: ['个人', person], occasional: ['偶用', '🌐'], unknown: ['分档没读到', ''] };
     paintHTML(parts.projects.main, Object.entries(labels).filter(([key]) => groups[key].length).map(([key, [label, icon]]) => `<section class="project-group project-group--${key}"><h3><span aria-hidden="true">${icon}</span>${label}</h3><ul class="project-grid">${groups[key].slice(0, limit).map(projectTile).join('')}</ul>${groups[key].length > limit ? `<details class="project-more" data-fold-count="${groups[key].length - limit}"${moreOpen(key)}><summary>展开（还有 ${groups[key].length - limit} 个）</summary><ul class="project-grid">${groups[key].slice(limit).map(projectTile).join('')}</ul></details>` : ''}</section>`).join(''));
     const count = Number.isFinite(data.frozen) ? quantity(data, 'frozen') : null;
     paintHTML(parts.projects.frozen, `${count == null ? '看冻结项目' : `冻结 ${count} 个`} ›`);
@@ -1346,12 +1346,8 @@
     const waiting = drive?.waiting != null && drive?.stable != null ? { value: drive.waiting + drive.stable, q: isLower(drive, 'waiting') || isLower(drive, 'stable') ? 'partial' : 'ok' } : null;
     paintHTML(parts.backups.summary, [['G 盘', stamp((summary ?? backups).g_latest_at)], ['H 盘', stamp((summary ?? backups).h_latest_at)], ['Drive', drive?.sent == null || drive?.total == null ? U.collectionText("已传/总数") : `${quantity(drive, 'sent')} / ${quantity(drive, 'total')} 个文件`], ['在等', waiting ? `${quantity(waiting, 'value')} 个文件` : U.collectionText()], ['失败', drive?.failed == null ? U.collectionText() : `${quantity(drive, 'failed')} 个文件`]].filter(([, value]) => value !== '至少 0' && (!lastState?.offline || !value.includes(U.collectionText()))).map(([label, value]) => `<span class="l1-unit">${esc(`${label} ${value}`)}</span>`).join(' · '));
     const changes = (d.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`, '', fresh('project-changes', c.at) + projectTag(c.project)));
-    if (!changes.length && ['unknown', 'partial', 'stale'].includes(d.projects.changes_q)) changes.push({ key: 'unread', cls: 'row row--flat', html: '<p class="row__text row__sub">暂时读不到项目变化</p>' });
+    if (!changes.length && ['unknown', 'partial', 'stale'].includes(d.projects.changes_q)) changes.push({ key: 'unread', cls: 'row row--flat', html: '<p class="row__text row__sub">项目变化这次没读到</p>' });
     paintList(parts.projects.changes, changes);
-    const changesStatus = parts.projects['changes-status'], cutoff = d.projects.changes_at;
-    const lastRead = d.projects.changes_q === 'stale' && timed(cutoff) ? [U.date(cutoff), U.time(cutoff)].join(' ') : '';
-    changesStatus.hidden = !lastRead;
-    paintHTML(changesStatus, lastRead ? `项目变化上次读到 ${esc(lastRead)}` : '');
     checkProjectChanges();
     renderProjectGroups(d.projects);
   }
@@ -1550,6 +1546,15 @@
   const changeName = c => [projectName(c.project), typeof c.text === 'string' ? c.text.trimEnd().replace(/。$/, '') : c.text];
   const changeTime = at => [U.date(at), U.time(at)].filter(Boolean).join(' ');
   let changesPage;
+  function projectChangesStatus(projects) {
+    const p = parts.projects, cutoff = projects?.changes_at;
+    const lastRead = projects?.changes_q === 'stale' && timed(cutoff) ? changeTime(cutoff) : '';
+    const pending = changesPage?.cursor && changesPage.loading && (changesPage.items.size || projects?.changes?.length)
+      && p['more-changes'].getAttribute('aria-expanded') === 'true';
+    const note = [lastRead && `项目变化上次读到 ${esc(lastRead)}`, pending && '已读到一部分，后面的接着读'].filter(Boolean).join(' · ');
+    p['changes-status'].hidden = !note;
+    paintHTML(p['changes-status'], note);
+  }
   function checkProjectChanges() {
     const p = parts.projects, box = p['changes-box'];
     p['more-changes'].hidden = false;
@@ -1559,6 +1564,7 @@
       paintList(box.querySelector('.rows'), [], { animate: false });
       box.querySelector('button').hidden = true;
     }
+    projectChangesStatus(home?.projects);
     if (!changesPage && p['more-changes'].getAttribute('aria-expanded') === 'true') box._liveOpen();
     else if (changesPage?.loaded) paintProjectChanges(box.querySelector('.rows'), changesPage.items, false, changesPage.incomplete);
   }
@@ -1566,7 +1572,7 @@
     const top = new Set((home.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => c.id));
     const extra = [...items.values()].filter(c => !top.has(c.id));
     const rows = extra.map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`));
-    if (!rows.length) rows.push({ key: 'empty', cls: 'row row--flat', html: `<p class="row__text row__sub">${pending ? '加载中' : items.size ? '近 7 天的变化已在上面列出' : incomplete ? '近 7 天的变化暂时读不全' : '近 7 天没有变化'}</p>` });
+    if (!rows.length) rows.push({ key: 'empty', cls: 'row row--flat', html: `<p class="row__text row__sub">${pending ? '加载中' : items.size ? '近 7 天的变化已在上面列出' : incomplete ? '近 7 天的变化这次没读到' : '近 7 天没有变化'}</p>` });
     paintList(ul, rows, { animate: false });
   }
   U.fold(parts.projects['more-changes'], parts.projects['changes-box'], async box => {
@@ -1576,13 +1582,15 @@
     async function load() {
       if (page !== changesPage || page.loading) return !!page.loaded;
       more.disabled = page.loading = true;
+      projectChangesStatus(home.projects);
       if (page.loaded) paintHTML(more, '加载中', false);
       else paintProjectChanges(ul, page.items, true);
       const r = await window.Live.get('projects/changes', page.cursor ? { cursor: page.cursor } : null);
       if (page !== changesPage || !home) return !!changesPage?.loaded;
       more.disabled = page.loading = false;
+      projectChangesStatus(home.projects);
       if (!r.data || r.viewer?.kind && r.viewer.kind !== page.kind) {
-        if (!page.loaded) paintList(ul, [{ key: 'error', cls: 'row row--flat', html: '<p class="row__text row__sub">暂时读不到近 7 天的变化</p>' }]);
+        if (!page.loaded) paintList(ul, [{ key: 'error', cls: 'row row--flat', html: '<p class="row__text row__sub">近 7 天的变化这次没读到</p>' }]);
         paintHTML(more, '暂时读不到，点此重试 ›', false);
         more.hidden = false;
         // 首页主数据确认接通后，这一批（同一个翻页位置）自己再取一次，不用点；收起着就等下次展开再读（M982）
