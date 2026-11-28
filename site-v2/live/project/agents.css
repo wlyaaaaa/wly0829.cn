@@ -121,6 +121,11 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents :is(.ab-new, .ab-links) { margin: 0; padding: 0; list-style: none; }
 .pj-board--agents :is(.ab-new, .ab-links) li { border-bottom: 1px solid var(--hair); padding: 7px 0; line-height: 1.45; }
 .pj-board--agents :is(.ab-new, .ab-links) li:last-child { border-bottom: 0; }
+.pj-board--agents .ab-new li > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pj-board--agents .ab-links a { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; }
 .pj-board--agents .ab-link-icon { display: grid; place-items: center; grid-area: 1 / 1 / 3 / 2; width: 24px; height: 24px; border-radius: 6px; background: var(--ab-wash); }
 .pj-board--agents .ab-link-icon::before { content: ''; width: 15px; height: 15px; background: var(--pj-accent); mask: var(--ab-icon) center / contain no-repeat; }
