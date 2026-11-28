@@ -47,9 +47,9 @@
   function row(d, index) {
     const h = V.helperRow(d, index);
     if (h.warming) return { key: h.key, cls: 'route-row route-row--empty', html: '<p class="route-row__line">正在准备</p>' };
-    const name = h.head.replace(/(^|>)([^<]+)/g,
-      (_, start, text) => start + text.replace(/加载|恢复|删除/g, '<span class="live-unit">$&</span>'));
-    return { key: h.key, cls: `route-row${h.running ? ' is-now' : ''}`, html: `${h.lamp}${R.ico('doc', 'route-row__ico')}<div class="route-row__main"><p class="route-row__line">${h.state ? `<b class="route-word">${esc(h.state)}</b>` : ''}<span class="route-row__name">${name}</span></p><p class="route-row__sub">${U.fieldHtml(h.meta, { name: '对话内容', kind: viewer })}</p>${h.detail}${h.more}</div><div class="route-row__acts">${h.canOpen ? actions(d) : ''}</div>` };
+    const { helperUnits } = U.chatFields, name = helperUnits(h.head);
+    const meta = helperUnits(U.fieldHtml(h.meta, { name: '对话内容', kind: viewer }));
+    return { key: h.key, cls: `route-row${h.running ? ' is-now' : ''}`, html: `${h.lamp}${R.ico('doc', 'route-row__ico')}<div class="route-row__main"><p class="route-row__line">${h.state ? `<b class="route-word">${helperUnits(esc(h.state))}</b>` : ''}<span class="route-row__name">${name}</span></p><p class="route-row__sub">${meta}</p>${h.detail}${h.more}</div><div class="route-row__acts">${h.canOpen ? actions(d) : ''}</div>` };
   }
 
   // —— 航线：计划逐行作站点，不改名、不加项；只照数据画勾和“在做”，当前这一步按 step_index 标出（每一站的字由共用模块出） ——
@@ -169,8 +169,8 @@
     const reasons = [...new Set(helpers.map(h => h.reason).filter(Boolean))].map(reason => `<span class="is-failed">（出错：${reason}）</span>`).join('');
     const rows = helpers.map(h => {
       const name = h.name || U.fieldHtml({ visibility: 'owner' }, { name: '帮手名', kind: viewer });
-      const result = esc(h.result).replace('最后一次动静是', '<span class="live-unit">最后一次</span>动静是');
-      return `<div class="route-round__helper${h.failed ? ' is-failed' : ''}">${[esc(h.model), name, result].filter(Boolean).join(' · ')}</div>`;
+      const result = U.chatFields.helperUnits(esc(h.result)).replace('最后一次动静是', '<span class="live-unit">最后一次</span>动静是');
+      return `<div class="route-round__helper${h.failed ? ' is-failed' : ''}">${[esc(h.model), U.chatFields.helperUnits(name), result].filter(Boolean).join(' · ')}</div>`;
     });
     const disclosure = `<details class="route-round__helpers" data-fold-anchor${open ? ' open' : ''}><summary class="route-clip__more"><span>展开帮手</span><span>收起</span></summary>${rows.join('')}</details>`;
     return [`派了 ${helpers.length} 个帮手，${lead}${reasons}${summary}`, disclosure];

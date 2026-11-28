@@ -170,8 +170,10 @@
     return [...rows].sort((a, b) => stamp(b) - stamp(a));
   };
   const isRunning = row => (statusKind(row) || row.state) === 'running';
+  const helperUnits = html => html.replace(/(^|>)([^<]+)/g, (_, start, text) =>
+    start + text.replace(/守根首页|守根|项目|施工|停下|设计|补块|加载|恢复|删除/g, '<span class="live-unit">$&</span>'));
   U.chatFields = { peopleIn, totalOf, listedOf, earlierCount, bySortAt, isRunning, field, cell, appTag, contentLocked, contentLock, detailReply, stageLabel, originLabel, plain, states, rowState, quota, repeatsState, stepState, stepWord, planInfo, helperTotal, workingHelpers, helperActivity,
-    KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, pastHelperQuota };
+    KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, pastHelperQuota, helperUnits };
   const badge = c => c?.compaction?.count >= 1 ? `<span class="chat-pill">压缩过 ${esc(c.compaction.count)} 次</span>` : '';
   function compactionFacts(event) {
     const { trigger, pre_tokens: tokens, pre_context_ratio: ratio } = event || {};
@@ -334,7 +336,7 @@
     const drawHistory = (kind = history?.kind) => {
       if (!history || history.kind !== kind) return;
       const { items, at, total } = history, visible = items.filter(c => !isPinned(c)), moved = items.length - visible.length;
-      summary.textContent = `${doneTitle}${total == null ? '' : ` · ${total} 个`}${moved ? `（其中 ${moved} 场见置顶）` : ''}`;
+      U.html(summary, `${doneTitle}${total == null ? '' : ` · ${esc(total)} 个`}${moved ? `<span class="live-unit">（其中 ${moved} 场见置顶）</span>` : ''}`, false);
       const rows = visible.length ? visible.map(c => row(c, at, true)) : [{ key: 'empty', cls: 'row__sub', html: moved ? '这些对话已列在置顶区' : '这段时间没有完成的对话' }];
       U.list(list, rows, { animate: disclosure.open });
     };
