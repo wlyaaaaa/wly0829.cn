@@ -187,9 +187,17 @@
     const siteMetrics = Object.fromEntries((data.sections || []).filter(s => owned.has(s.id))
       .flatMap(s => s.metrics || []).map(m => [m.id, m]));
     const sections = (data.sections || []).flatMap(s => owned.has(s.id)
-      ? s.metrics?.some(m => m.id === headline) ? [{ ...s, metrics: [siteMetrics[headline]] }] : []
+      ? s.metrics?.some(m => m.id === headline) ? [{ ...s, metrics: [headline === 'visitors'
+        ? { ...siteMetrics[headline], label: '近 7 天来访', unit: '个浏览器' } : siteMetrics[headline]] }] : []
       : [s]);
     return { ...data, sections, siteMetrics };
+  }
+  function activity(data) {
+    const { commits_by_day: commits, commits_at: at } = data?.website_status || {};
+    if (commits?.length !== 30 || !commits.every(Number.isInteger)) return null;
+    const end = Number.isFinite(Date.parse(at)) ? Date.parse(dateKey.format(new Date(at))) : null;
+    const days = end != null ? commits.map((_, i) => new Date(end - (29 - i) * 86400000).toISOString().slice(0, 10)) : [];
+    return { commits, days };
   }
   const relationLabel = {
     same: '与线上是同一版', older: '早于线上那版，没有待发的新组装',
@@ -202,7 +210,7 @@
       : entries.some(([, r]) => r.success === false) ? '有入口这次没通过检查' : '最近一次入口检查';
     const probes = entries.map(([label, r]) => `<li class="site-probe" data-result="${r.success === true ? 'ok' : r.success === false ? 'warn' : 'unset'}">
       <i aria-hidden="true"></i><b>${label}</b><span>${r.success === true ? '能打开' : r.success === false ? '检查未通过' : N}</span>
-      <small class="${r.failure_24h > 0 ? 'site-warn' : ''}">近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}</small></li>`).join('');
+      <small class="${r.failure_24h > 0 ? 'site-warn' : ''}"${r.unknown_24h > 0 ? ` title="另有 ${number(r.unknown_24h)} 次未确认"` : ''}>近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}</small></li>`).join('');
     const expiry = [['wly0829.cn', '证书'], ['live.wly0829.cn', '证书'], ['mcp.wly0829.cn', '证书'], ['wly0829.cn', '域名']].map(([host, label]) => {
       const row = expirations.find(r => r.host === host && (r.kind === 'domain') === (label === '域名')) || {};
       const max = Math.max(1, ...expirations.filter(r => r.kind === row.kind).map(r => r.remaining_days || 0));
@@ -239,15 +247,19 @@
       const bars = isStart || ![r.visitors, r.pageviews].every(Number.isFinite)
         ? `<span class="site-hatched">${isStart ? `${esc(U.time(launch))} 起` : N}</span>`
         : [r.visitors, r.pageviews].map(v => `<i style="--bar:${100 * v / max}%"><b>${number(v)}</b></i>`).join('');
-      return `<div><div class="site-bars" aria-label="${esc(`${when(r.date, false)}，来访 ${fmt(r.visitors, '个')}，打开 ${fmt(r.pageviews, '次')}`)}">${bars}</div><small>${esc(when(r.date, false))}</small></div>`;
+      return `<div><div class="site-bars" role="img" aria-label="${esc(`${when(r.date, false)}，来访 ${fmt(r.visitors, '个')}，打开 ${fmt(r.pageviews, '次')}`)}">${bars}</div><small>${esc(when(r.date, false))}</small></div>`;
     }).join('')}</div><p class="site-legend"><span>来访</span><span>打开</span></p>`, false);
   }
   function pager(host, state, total, count, next, forward) {
     const prev = state.page > 0 && !state.busy, more = !state.busy && ((state.page + 1) * first5 < count || next);
     const pages = Number.isFinite(total) ? `/${Math.max(1, Math.ceil(total / first5))}` : '';
-    U.html(host, `<span aria-live="polite">第 ${state.page + 1}${pages} 页</span>
-      <button class="more" type="button" data-step="-1" aria-label="上一页" ${prev ? '' : 'disabled'}>‹</button>
-      <button class="more" type="button" data-step="1" aria-label="下一页" ${more ? '' : 'disabled'}>›</button>`, false);
+    if (!host.firstChild) U.html(host, `<span aria-live="polite" tabindex="-1"></span>
+      <button class="more" type="button" data-step="-1" aria-label="上一页">‹</button>
+      <button class="more" type="button" data-step="1" aria-label="下一页">›</button>`, false);
+    const [status, back, nextPage] = host.children, focused = document.activeElement;
+    status.textContent = `第 ${state.page + 1}${pages} 页`;
+    back.disabled = !prev; nextPage.disabled = !more;
+    if (host.contains(focused) && focused.disabled) (back.disabled ? nextPage.disabled ? status : nextPage : back).focus({ preventScroll: true });
     host.onclick = e => { const step = Number(e.target.closest('button')?.dataset.step); if (step && !state.busy) void forward(state.page + step); };
   }
 
@@ -361,7 +373,7 @@
       };
       s.draw = draw; draw();
       const at = packet?.source_at || packet?.at;
-      U.html(b.cut, `${Number.isFinite(total) ? `共 ${fmt(total, key === 'changes' ? '条' : '份')}` : ''}${at ? ` · 截止 ${esc(when(at))}` : ''}`, false);
+      U.html(b.cut, [Number.isFinite(total) && `共 ${fmt(total, key === 'changes' ? '条' : '份')}`, at && `截止 ${esc(when(at))}`].filter(Boolean).join(' · '), false);
       b.cut.hidden = !at && !Number.isFinite(total);
       if (!rows.length) { b.note.hidden = false; U.html(b.note, packet && !changeIssue ? '暂无记录' : '加载中', false); }
     }
@@ -369,6 +381,6 @@
     const rank = b => (order.indexOf(b.group || b.key) + 1) || order.length + 1;
     left.splice(0, left.length, ...left.filter(b => b.key !== 'external').sort((a, b) => rank(a) - rank(b)));
   }
-  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, board, lists, columns: keys => keys.map(() => 0),
+  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, activity, board, lists, columns: keys => keys.map(() => 0),
     interfaceAnchor: () => gallery.anchor, documentsAnchor: () => documents.anchor } });
 })();
