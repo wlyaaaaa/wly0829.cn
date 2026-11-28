@@ -135,7 +135,7 @@
       '<div class="pc-machine"><span class="pc-machine__art" aria-hidden="true"><i></i><i></i></span><h3>这台电脑</h3>' + (machineReady ? machine : loading) + '</div>' +
       connection('网页入口', webOk ? '正常' : webState === 'bad' ? '有故障' : '', webState, amount(ingress.ready_connections, '条连接就绪'), [
         join(webOk ? '公开回读能通' : webState === 'bad' ? '公开回读有异常' : '', say('连续失败', number(ingress.consecutive_failures))),
-      ], small(at('ingress', '守护定时检查')), repairLine) +
+      ], jump('/live/project/?id=wly0829.cn#website-status', '看网站外网状态') + small(at('ingress', '守护定时检查')), repairLine) +
       connection('手机传回', batch.last_received_at ? '已收到' : '', batch.last_received_at ? 'ok' : '', time(batch.last_received_at) || format(batch.last_received_at), [
         say('电脑收到', join(amount(batch.copied_files, '个文件'), bytes(batch.copied_bytes))),
         say('手机记到', format(received?.phone_upto) || '加载中'), say('本轮核过', amount(v('phone_verified'), '个')),
