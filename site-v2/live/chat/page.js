@@ -146,7 +146,7 @@
     const b = R.batch('helpers', order.length, { first: Math.min(order.length, 50), step: 50, unit: '个', what: '帮手' }), shown = order.slice(0, b.shown);
     U.html($('helpers-part'), `共 ${total} 个${order.length < total ? ` · 已列 ${order.length} 个` : ''}`);
     const states = [...new Set([...Object.keys(CREW), ...Object.keys(byState)])];
-    const chips = states.filter(k => Number.isInteger(byState[k])).map(k => `<span class="route-chip route-chip--${esc(k)}">${esc(CREW[k] || '状态不明')}<b>${esc(byState[k])}</b></span>`).join('');
+    const chips = states.filter(k => Number.isInteger(byState[k])).map(k => `<span class="route-chip route-chip--${esc(k)}">${esc(CREW[k] || '进展待确认')}<b>${esc(byState[k])}</b></span>`).join('');
     $('helpers-tally').hidden = false; U.html($('helpers-tally'), (U.offline?.() ? '<span class="route-tally__lead">断开前</span>' : '') + chips);
     U.list($('helpers'), shown.map(row), { animate: !first });
     const kinds = new Set(shown.map(h => helperWords(h).mark).filter(Boolean)), words = [!shown.length && order.length && '已列帮手中没有在做、出错的',

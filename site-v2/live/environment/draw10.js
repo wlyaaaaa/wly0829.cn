@@ -45,7 +45,7 @@
     // 还没取的下一页：有总数就算进“还有几条”，没有总数也照样给“继续看”
     const unloaded = d.next ? Number.isFinite(d.total) ? Math.max(0, d.total - d.items.length) : null : 0;
     const left = rows.length - head.length + (unloaded || 0), fetch = head.length >= rows.length && unloaded !== 0;
-    const label = paging ? '正在读…' : pageFailed ? '下一页暂时读不到，再试一次 ›' : left > 0 ? `再看 ${Math.min(STEP, left)} 条（还有 ${left} 条） ›` : '继续看 ›';
+    const label = paging ? '正在读…' : pageFailed ? '重试下一页 ›' : left > 0 ? `再看 ${Math.min(STEP, left)} 条（还有 ${left} 条） ›` : '继续看 ›';
     const more = left > 0 || fetch ? `<button type="button" class="more" data-change-more${fetch ? ' data-needs-pc' : ''}${paging ? ' disabled' : ''}>${label}</button>` : '';
     const cover = coverage(d);
     // 起点之前没记录造成的“快照缺口”已由上一句说清；起点之后真缺了日子才照后台原话说

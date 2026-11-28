@@ -41,7 +41,7 @@
     return url.pathname + url.search + url.hash;
   };
   const link = (href, label, cls = 'tp-link') => path(href) ? `<a class="${cls}" href="${esc(path(href))}">${label}</a>` : label;
-  const fog = (text = '没读到') => `<span class="tp-fog">${esc(text)}</span>`;
+  const fog = (text = '加载中') => `<span class="tp-fog">${esc(text)}</span>`;
   // 后台给的字一律过这里：访客版藏起来的写清“〈哪一样〉仅本人可见”
   const field = (value, viewer, name = '') => value == null || value === '' ? '' : U.fieldHtml(value, { name, kind: viewer });
   const plain = (value, viewer) => U.fieldText(value, viewer);
@@ -97,7 +97,7 @@
         known = new Set(keys);
         // 两遍拼起来，滚到一半无缝接回开头；内容不够一屏时多拼几遍
         // 没有快讯时照样滚（动效一直开着），只把字写清：读不到这一页时不说成“没有新消息”
-        track.innerHTML = html || `<span class="tp-ticker__item">${off ? '这一页这次没读到，下一轮会自动再读' : '最近没有新动静，有新的会马上出现在这里'}</span>`;
+        track.innerHTML = html || `<span class="tp-ticker__item">${off ? '正在重试' : '最近没有新动静，有新的会马上出现在这里'}</span>`;
         // 内容不到一屏宽（只有“没消息、读不到”那一句，或快讯很短）：每一份后面空出一整屏宽再接下一份，
         // 屏上同一时间只露一遍，不再一排重复好几遍（M1008）；照样一直滚。内容够一屏的（多条快讯）照旧
         const win = bar.querySelector('.tp-ticker__window').clientWidth;
@@ -208,7 +208,7 @@
   const stateNote = (state, label) => state?.publicPaused ? `<p class="tp-note" data-tone="off">${esc(state.text)}</p>` : '';
   // 整页没存下来时直接说哪一块没存下来：“自动任务没存下来，连上后补上。”（这一页没有别的标题；首页有卡名的卡照旧写“这块没存下来，连上后补上。”）
   const placeholder = (state, label) => `<p class="tp-placeholder" role="status">${esc(state?.offline ? `${label}没存下来，连上后补上。`
-    : ['none', 'gone', 'error'].includes(state?.phase) ? `${label}暂时没读到。` : '加载中')}</p>`;
+    : ['none', 'error'].includes(state?.phase) ? '正在重试' : '加载中')}</p>`;
   // 保留展开、收起状态后整块重画
   function paint(root, html) {
     const open = new Map([...root.querySelectorAll('details[id]')].map(el => [el.id, el.open]));

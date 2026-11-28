@@ -185,7 +185,7 @@
   }
   const missingReasons = {
     not_applicable: '不适用', not_recorded: '未登记', not_collected: '尚未采集',
-    not_counted: '暂未统计', read_failed: '这次读取失败', warming: '正在准备',
+    not_counted: '暂未统计', read_failed: '正在重试', warming: '加载中',
   };
   const readingAt = data => Object.hasOwn(data || {}, 'source_at') ? data.source_at : data?.at;
   const cutoffPattern = /^(?:数据截[止至]|最近一次记录于|上一次读到是|最后读到)\s*((?:\d{4}-)?\d\d-\d\d(?:\s+\d\d:\d\d(?::\d\d)?)?|\d\d:\d\d(?::\d\d)?)[。.]?$/;
@@ -197,7 +197,7 @@
     return !!one && !!two && sp(`数据截止 ${one}`) === sp(`数据截止 ${two}`);
   };
   const isMissingName = text => /^(?:没有标题|没有记录|没有名称|未命名|还没读到|暂未统计|这一项)$/.test(text.trim());
-  const isMissingText = text => /^这次没读到$|没有记录|还在采集|开始记|还没读到|暂未统计|未登记|读取失败|不适用|没读全|还不准/.test(text);
+  const isMissingText = text => /^这次没读到$|没有记录|还在采集|开始记|还没读到|暂未统计|未登记|读取失败|不适用|没读全|还不准|加载中|正在重试/.test(text);
   function collectionText(label = '', meta = {}, value, key = 'value') {
     const text = typeof value === 'object' ? fieldText(value) : typeof value === 'number' && !Number.isFinite(value) ? '' : String(value ?? '');
     if (text.trim()) return `${(meta?.lower_bound === true || meta?.q === 'partial' && (!Array.isArray(meta.partial) || meta.partial.includes(key))) && !/^(至少\s*|不到)/.test(text) ? '至少 ' : ''}${text}`;
@@ -210,7 +210,7 @@
       const last = failed && (missing?.last_success_at ?? (Object.hasOwn(typeof missing === 'object' && missing || {}, 'source_at') ? missing.source_at
         : meta?.last_success_at ?? meta?.source_at));
       const stamp = last && cutoffStamp(last);
-      return `${label}${reason}${stamp ? `，最后读到 ${stamp}` : ''}`;
+      return `${label}${stamp ? `上次记录于 ${stamp}，` : ''}${reason}`;
     }
     if (meta?.accumulating) return accumulatingText(meta.accumulating);
     const since = meta?.since || meta?.from || meta?.coverage?.from, at = Date.parse(since && !/(?:Z|[+-]\d\d:\d\d)$/.test(since) ? `${since}${since.length === 10 ? 'T00:00:00' : ''}+08:00` : since);
@@ -218,7 +218,7 @@
       const start = new Date(at + 8 * 3600000).toISOString().slice(0, 10), year = new Date(Date.now() + 8 * 3600000).getUTCFullYear();
       return `从 ${start.startsWith(String(year)) ? start.slice(5) : start} 开始记`;
     }
-    return label ? `${label}还没读到` : '还没读到';
+    return `${label}加载中`;
   }
   const isStale = data => data?.stale === true || data?.q === 'stale' || data?.state === 'stale';
   function cutoffStamp(at, precision, now = Date.now()) {
@@ -691,7 +691,7 @@
     ['public_request_invalid', '这次提交的内容不对，刷新页面再点一次。'],
     ['public_request_too_large', '这次提交的内容太多，少选几条再点。'],
   ]);
-  const ITEM_RECEIPT_ACCEPTED = '已收下，还在写', ITEM_RECEIPT_UNKNOWN = '还没查到结果，会接着查这一次';
+  const ITEM_RECEIPT_WAIT = '已提交，等结果。';
   const ITEM_RECEIPT_MISSING = '没查到这一次的记录，可能没送到；刷新看看事项变了没有，没变就再点一次。';
   function readableWriteReason(receipt) {
     const { error, message } = receipt || {};
@@ -732,8 +732,10 @@
       else failed.push({ item, name: fieldText(item.text || item.title, 'owner'), error: result.error || '', message: String(result.message || '没有确认保存，请重读这件事。') });
     }
     const failedText = failed.map(f => `「${f.name}」：${f.message.replace(/[。.]+$/, '')}`).join('；');
-    const text = word => [`${word} ${saved.length} 件` + (pending ? `，正在写入 ${pending} 件` : '') + '。',
-      unconfirmed && (followReceipt ? `暂时没读到 ${unconfirmed} 件的结果，稍后刷新可以看最新状态。` : `还没确认 ${unconfirmed} 件，再点一次可继续核对。`),
+    const waiting = followReceipt ? pending + unconfirmed : 0;
+    const text = word => [(!waiting || saved.length) && `${word} ${saved.length} 件` + (!followReceipt && pending ? `，正在写入 ${pending} 件` : '') + '。',
+      waiting && (waiting === 1 ? ITEM_RECEIPT_WAIT : `${waiting} 件已提交，等结果。`),
+      !followReceipt && unconfirmed && `还没确认 ${unconfirmed} 件，再点一次可继续核对。`,
       failed.length && `没生效 ${failed.length} 件：${failedText}。`].filter(Boolean).join('\n');
     return { saved, pending, unconfirmed, failed, receipts, text };
   }
@@ -855,10 +857,9 @@
       // 没结果就按同一编号接着只读查。回到页面恢复时查一轮，留在本页最多再查三轮。
       const saved = [], failed = [], receipts = {};
       let pending = rows;
-      const allAccepted = items => items.every(item => receipts[item.id]?.status === 'waiting_undo');
-      const onAccepted = rows.length === 1 ? () => receipt.set('busy', ITEM_RECEIPT_ACCEPTED) : null;
+      const onAccepted = rows.length === 1 ? () => receipt.set('busy', ITEM_RECEIPT_WAIT) : null;
       for (let round = 0; pending.length && round < (resume ? 1 : 4); round++) {
-        if (round) receipt.set('busy', allAccepted(pending) ? ITEM_RECEIPT_ACCEPTED : ITEM_RECEIPT_UNKNOWN);
+        if (round) receipt.set('busy', ITEM_RECEIPT_WAIT);
         const result = await writeItems(live, pending, wording.action, true, !!resume || round > 0, onAccepted);
         saved.push(...result.saved); failed.push(...result.failed); Object.assign(receipts, result.receipts);
         pending = pending.filter(item => !result.saved.includes(item.id) && !result.failed.some(f => f.item === item));
@@ -875,23 +876,20 @@
       const savedText = remind ? '已放到你放着' + (remind.length === 1 && remind[0] ? `，${remind[0]} 再提醒` : '') : wording.saved;
       if (!left.length) receipt.set('ok', savedText + (rows.length > 1 ? `（${rows.length} 件）` : ''), { name: extra || (rows.length > 1 ? '' : nameOf(rows[0])) });
       else {
-        const accepted = unsure.length > 0 && allAccepted(unsure);
-        const waitingText = accepted ? ITEM_RECEIPT_ACCEPTED : ITEM_RECEIPT_UNKNOWN;
         const missing = failure => failure.error === 'cockpit_action_missing';
         const reasonFor = failure => readableWriteReason(receipts[failure.item.id]);
         const failure = failed[0], batch = rows.length > 1;
         const reason = failure && !missing(failure) && reasonFor(failure);
         const missingCount = failed.filter(missing).length, failedCount = failed.length - missingCount;
-        const unknownCount = (accepted ? 0 : unsure.length) + missingCount;
         const head = batch ? [
           saved.length && `保存上 ${saved.length} 件`, failedCount && `没保存上 ${failedCount} 件`,
-          accepted && `已收下、还在写 ${unsure.length} 件`, unknownCount && `还没确认 ${unknownCount} 件`,
+          unsure.length && `${unsure.length} 件已提交，等结果`, missingCount && `${missingCount} 件没有查到提交记录`,
         ].filter(Boolean).join('，') : failure
-          ? (missing(failure) ? ITEM_RECEIPT_MISSING : reason ? `没保存上：${reason}` : '没保存上') : waitingText;
+          ? (missing(failure) ? ITEM_RECEIPT_MISSING : reason ? `没保存上：${reason}` : '没保存上') : ITEM_RECEIPT_WAIT;
         const details = batch ? [...failed.map(f => {
           const detail = missing(f) ? ITEM_RECEIPT_MISSING : reasonFor(f) || FAILED_TEXT[f.error];
           return `「${f.name}」：${detail}`;
-        }), unsure.length && waitingText] : [nameOf(rows[0]), failure && !reason && !missing(failure) && FAILED_TEXT[failure.error]];
+        })] : [nameOf(rows[0]), failure && !reason && !missing(failure) && FAILED_TEXT[failure.error]];
         receipt.set('fail', head,
           { name: [...details, extra].filter(Boolean).join('\n'), error: failed.map(f => f.error).filter(Boolean).join(','), retry: () => saveItems(left.map(latestItem), intent, { trigger, complete }) });
         failedReceipts.set(receipt.note, { key: receiptKey(left), close: receipt.close });
@@ -1560,7 +1558,7 @@
   function list(ul, rows, { animate = true, format } = {}) {
     if (offline()) {
       animate = false;
-      if (ul.id === 'notices') rows = rows.filter(r => !/电脑(?:自 |不在线)|连不上(?:电脑|实况服务)|实况服务暂不可用|当前设备未连接网络|暂时读不到本人实况/.test(r.html));
+      if (ul.id === 'notices') rows = rows.filter(r => !/电脑(?:自 |不在线)|连不上(?:电脑|实况服务)|实况服务暂不可用|当前设备未连接网络|本人实况正在重试/.test(r.html));
     }
     const old = new Map();
     for (const li of ul.children) if (li.dataset.key && !li.classList.contains('notification-record')) old.set(li.dataset.key, li);
@@ -1911,7 +1909,7 @@
         if (keep) keep.after(fog); else el.prepend(fog);
       }
       if (next === 'unavailable') {
-        fog.innerHTML = `<p class="fog__say"><span class="lamp" aria-hidden="true"></span>${say || esc(label || '这块') + '暂时读不到'}</p>`; fog.removeAttribute('aria-hidden');
+        fog.innerHTML = `<p class="fog__say"><span class="lamp" aria-hidden="true"></span>${say || '正在重试'}</p>`; fog.removeAttribute('aria-hidden');
       } else if (next === 'gone') {
         // 存不下：一句灰色、静止的话；卡上留名字和一颗灭着的灯
         fog.innerHTML = (label ? `<p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">${esc(label)}</span></p>` : '') +

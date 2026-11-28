@@ -5,7 +5,7 @@
   page.querySelector('[data-metric="remote"] dt').style.whiteSpace = 'nowrap';
   let audience = 'public', headline = '加载中';
   const bar = U.topbar({ ask: () => `请看实况笔记本页：${headline}。请说明目前的情况。` });
-  const unavailable = '这次没读到';
+  const unavailable = '正在重试';
   const finite = value => typeof value === 'number' && Number.isFinite(value);
   const field = (value, name) => U.fieldHtml(value ?? `${name}${unavailable}`, { name, kind: audience });
   const measure = (value, name, format) => field(finite(value) ? format(value) : typeof value === 'object' ? value : null, name);
@@ -84,7 +84,7 @@
     const waiting = proc.rows && proc.rows.length < Math.min(total, proc.shown);
     procButton.hidden = !(proc.failed === 'page' || left > 0 || waiting);
     procButton.disabled = !!waiting && !proc.failed;
-    U.html(procButton, proc.failed === 'page' ? '这一批没读到，点一下再取 <span class="more__chev">›</span>' : waiting ? '正在取…'
+    U.html(procButton, proc.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? '正在取…'
       : left > PROC_STEP ? `再看 ${PROC_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : `再看剩下 ${left} 个 <span class="more__chev">›</span>`);
   }
   procButton.addEventListener('click', () => {
@@ -124,7 +124,7 @@
     const unconfirmed = seen || at(x?.last_online);
     headline = checked ? '在线' : pending ? '加载中' : x?.state === 'offline' ? '笔记本连不上'
       : unconfirmed ? (last ? `笔记本在线状态未重新确认 · ${last} 的数` : '笔记本在线状态未重新确认')
-        : x ? '笔记本在线状态这次没读到' : '电脑状态这次没带回笔记本读数';
+        : x ? '笔记本连接正在核对' : '电脑状态这次没带回笔记本读数';
     // 笔记本确认离线时：写从几点起连不上（后台 offline_since，M918）；observed_at 这时是确认离线那次探测，
     // 不能当“最后确认在线”，改用 last_online，不然会出现“自 22:10 起连不上 · 最后确认在线 22:40”打架
     const laptopOff = x?.state === 'offline' && !checked, offSince = laptopOff ? time(x.offline_since, now) : '';
@@ -171,7 +171,7 @@
     const mcp = state.data?.remote?.find?.(row => row.id === 'secondary-mcp');
     const mcpOld = mcp?.q === 'stale' || mcp?.stale === true, mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at, now);
     // 缺读提示仍用远程连接的大字。末词比 900 宽下的格子内宽略长，给它借 4px 右留白。
-    const mcpUnread = '<span style="display:block;white-space:normal;margin-inline-end:-4px">MCP <span style="white-space:nowrap">这次</span><wbr><span style="white-space:nowrap">没读到</span></span>';
+    const mcpUnread = 'MCP · 等待探测';
     read('remote', pending ? missing : !mcp ? mcpUnread : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}`
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
       mcpAt ? U.esc(`${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`) : '');
@@ -185,11 +185,11 @@
       add(`<a class="row__title" href="/rules/">规则版本 ${field(x.rule_version, '笔记本规则版本')}，台式机是 ${field(x.desktop_rule_version, '台式机规则版本')}，落后了 <span class="more__chev">›</span></a>`, 'laptop-alert');
     }
     if (x?.reboot_pending === true) add('Windows 更新等重启', 'laptop-alert');
-    if (!pending && (!laptopRule || !desktopRule)) add('规则版本对比这次没读全');
-    if (!pending && x?.reboot_pending == null) add('是否等重启这次没读到');
+    if (!pending && (!laptopRule || !desktopRule)) add('两台电脑的规则版本还不能比较');
+    if (!pending && x?.reboot_pending == null) add('Windows 更新的重启状态待核对');
     if (!notes.length) add(pending ? '加载中' : '没有要注意的');
     const boot = time(x?.boot_at, state.now || Date.now());
-    if (!pending) add(boot ? `最近一次开机 ${U.esc(boot)}` : '最近一次开机时刻这次没读到', boot ? 'laptop-ok' : '');
+    if (!pending) add(boot ? `最近一次开机 ${U.esc(boot)}` : '等待开机时刻更新', boot ? 'laptop-ok' : '');
     U.html($('laptop-notes'), notes.join(''));
   }
 

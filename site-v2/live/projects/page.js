@@ -43,7 +43,7 @@
     const legacy = !at && isStale(data) && staleText(data);
     const merged = key === 'active' && !hero.hidden && Date.parse(data?.at) === Date.parse(home?.at);
     const time = at && !merged ? `${label.replace(/截止$/, '截至')} ${at}` : legacy ? `${label.replace(/截止$/, '')} · ${dateWords(legacy)}` : '';
-    const text = key === 'changes' && changesReadEmpty ? ['项目变化这次没读到', time].filter(Boolean).join(' · ') : time;
+    const text = key === 'changes' && changesReadEmpty ? ['项目变化正在重试', time].filter(Boolean).join(' · ') : time;
     let note = section.querySelector('[data-source-cutoff]');
     if (!text) { note?.remove(); return; }
     if (!note) { note = document.createElement('p'); note.className = 'row__sub'; note.dataset.sourceCutoff = ''; }
@@ -69,7 +69,7 @@
       reads[key].set(s);
       if (key === 'changes' && !s.offline && s.phase === 'none' && s.meta?.status !== 403) {
         const text = $('changes').querySelector(':scope > .fog .fog__say')?.lastChild;
-        if (text?.nodeValue === '这块暂时读不到') text.nodeValue = '项目变化这次没读到';
+        if (text?.nodeValue === '正在重试') text.nodeValue = '项目变化正在重试';
       }
     }
   };
@@ -135,13 +135,13 @@
     const at = active && stamp(size?.at || size?.collected_at || size?.date);
     const cutoff = at ? `${unavailable || U.isStale(size) || U.offline?.() ? '上次截止' : '截止'} ${at}` : '';
     const reading = ({ text, prefix, coverage }) => {
-      if (!text) return '<small>暂时读不到</small>';
+      if (!text) return '<small>统计待更新</small>';
       const note = coverage && active && viewer === 'public' ? `<small>${esc(coverage)}</small>` : esc(coverage);
       return `<b>${prefix}<span class="live-unit">${esc(text)}</span>${note}</b>`;
     };
-    const codeReading = code.text ? reading(code) + `<small>${esc(lines.prefix + lines.text + lines.coverage || '行数暂时读不到')}</small>`
+    const codeReading = code.text ? reading(code) + `<small>${esc(lines.prefix + lines.text + lines.coverage || '代码行数待统计')}</small>`
       : lines.text ? `<small>${esc(lines.prefix + lines.text + lines.coverage)}</small>` : reading(code);
-    return `<tr><th scope="row">${label}</th>${unavailable ? '<td colspan="2"><small>暂时读不到</small></td>'
+    return `<tr><th scope="row">${label}</th>${unavailable ? '<td colspan="2"><small>统计待更新</small></td>'
       : `<td>${reading(docs)}</td><td>${codeReading}</td>`}
       <td class="pj-summary__cutoff">${esc(cutoff)}</td></tr>`;
   }
@@ -184,7 +184,7 @@
     const cutoff = at ? ` <span class="row__meta">${U.isStale(source) ? '上次项目汇总' : '项目汇总截至'} ${esc(at)}${sameRoster ? '（含在用名册）' : ''}</span>` : '';
     // 页头已写“项目汇总截至／上次项目汇总 …”时，状态说明里同一时刻的“最近一次记录于／数据截止 …”不再说第二遍（M746）
     const status = U.status(source, { cutoffShown: text => !!at && U.sameCutoffNote(U.fieldText(text), U.staleText({ stale: true }, sourceAt)) });
-    const empty = U.offline?.() ? '这块没存下来，连上后补上。' : '项目暂时读不到';
+    const empty = U.offline?.() ? '这块没存下来，连上后补上。' : '项目正在重试';
     const title = headerUpdating(states.get('home')) ? '项目页头正在更新' : text || (privateSummary ? '项目' : empty);
     U.html($('head'), status.lamp + U.head(title, { lamp: false }) + cutoff + (status.note ? ` <span class="row__meta">${dateHtml(status.note)}</span>` : '') + (!frozenOnly && privateSummary ? ` <span class="row__meta">${dateHtml(U.fieldHtml(home.text, { name: '项目说明', kind: viewer }))}</span>` : ''));
   }
@@ -217,7 +217,7 @@
     return U.shouldFold(rows.length - cut) ? cut : rows.length;
   }
   function fill(key, rows, none) {
-    if (rows == null) { rows = []; none = U.offline?.() ? (key === 'frozen' && !frozenOnly ? '' : '这块没存下来，连上后补上。') : ({ active: '在用的项目暂时读不到', frozen: '冻结的项目暂时读不到', changes: '项目变化这次没读到' })[key]; $(`${key}`).style.minHeight = '0'; }
+    if (rows == null) { rows = []; none = U.offline?.() ? (key === 'frozen' && !frozenOnly ? '' : '这块没存下来，连上后补上。') : ({ active: '在用的项目正在重试', frozen: '冻结的项目正在重试', changes: '项目变化正在重试' })[key]; $(`${key}`).style.minHeight = '0'; }
     rows = withLook(key, rows);
     const total = rows.length;
     if (key !== 'frozen' || rows.length > STEP.frozen) rows = groupedRows(rows, key);
@@ -386,7 +386,7 @@
   const changeRow = it => ({ key: it.id, project: it.project, group: it.project || it.id, groupLabel: it.name, secret: secretName(it.name, changeViewer),
     href: it.href || (it.project ? `/live/project/?id=${encodeURIComponent(it.project)}` : ''),
     cls: 'row row--flat pj-item pj-item--change',
-    html: `<div class="row__text"><div class="row__sub">${keepRosterUnits(shortText((typeof it.text === 'string' ? display(it.text) : it.text) || (U.offline?.() ? '' : '变化内容这次没读到'), { name: '项目变化', kind: changeViewer, keepChangeWords: true }))}</div></div><span class="pj-at">${it.at ? stamp(it.at) : ''}</span>` });
+    html: `<div class="row__text"><div class="row__sub">${keepRosterUnits(shortText((typeof it.text === 'string' ? display(it.text) : it.text) || (U.offline?.() ? '' : '这条变化缺说明'), { name: '项目变化', kind: changeViewer, keepChangeWords: true }))}</div></div><span class="pj-at">${it.at ? stamp(it.at) : ''}</span>` });
   // 全部变化、成品两块标题右边一排“近 7 天｜近 30 天｜全部”，默认近 7 天（本人 11-24 20:34）；样子和智能体页工期、工作量、钩子那三排一样（index.html 的 .pj-tseg）。
   // 近 7 天照旧用变化接口和名册送来的那份；近 30 天、全部点了才读 projects/changes?range=、projects/artifacts?range=（翻页同样带 cursor）。
   // 回包里 range 和点的那档对得上才用；后台还没给就写“后台还没送来”，不拿近 7 天的数顶上。
@@ -460,7 +460,7 @@
     changesReadEmpty = partial && !rows?.length && !hidden && !gap && !U.offline?.();
     if (['loading', 'missing'].includes(own.state)) fill('changes', [], rangeWord('changes', range, own.state));
     else if (changesReadEmpty) fill('changes', [], '');
-    else fill('changes', rows?.filter(it => it.name).map(changeRow), hidden || gap ? '' : incomplete ? '项目变化这次没读到' : quiet);
+    else fill('changes', rows?.filter(it => it.name).map(changeRow), hidden || gap ? '' : incomplete ? '项目变化正在重试' : quiet);
     updateCutoff('changes', changes);
     // 读到的项目组都露完了才出“更多变化 ›”接着读（和成品那块“更多成品 ›”一样）
     const groupsLeft = !$('changes-more').hidden && $('changes-more').getAttribute('aria-expanded') !== 'true';
@@ -525,7 +525,7 @@
     }
     const activity = $('activity-chart'), offline = U.offline?.();
     $('activity').querySelector('.part').hidden = false;
-    if (!offline && !d?.activity) U.html(activity, '<p class="pj-note">近 30 天项目活跃这次没读到</p>');
+    if (!offline && !d?.activity) U.html(activity, '<p class="pj-note">近 30 天项目活跃统计待更新</p>');
     else { delete activity._html; renderActivity(d?.activity, d?.items); }
 
   }
@@ -581,7 +581,7 @@
       const cursor = own.next, s = await window.Live.get('projects/artifacts', { range, cursor });
       if (cursor !== own.next || ranged.artifacts[range] !== own) return;
       if (s.data?.items && s.data.range === range && s.data.next !== cursor) { own.rows = [...own.rows, ...s.data.items]; own.next = s.data.next || null; own.pageGap = ''; reveals.artcards.set('', (reveals.artcards.get('') || 0) + MORE.artcards); }   // 新读到的接着露一批
-      else own.pageGap = '下一页暂时读不到，已读到的留在这里。';
+      else own.pageGap = '下一页可重试，当前记录仍可查看。';
       if (pick.artifacts === range) U.anchor(() => drawProjectExtras(lastOverview));
     } finally { button.disabled = false; button.textContent = label; }
   }
@@ -609,7 +609,7 @@
     if (!U.shouldFold(items.length - cut)) cut = items.length;
     // 读不到和真没有分开（页面说明第 12 条）：名册到了、这一块没给或标了读不到，又一项改动都没读到，就写“本地改动暂时读不到”和后台给的原因；真没有改动不留空卡
     const unread = !items.length && (!unpushed || unpushed.q === 'unknown' || unpushed.q === 'error' || isStale(unpushed) || !Array.isArray(unpushed.items)) && !U.offline?.();
-    const note = unread ? ['本地改动暂时读不到', unpushed?.gap && field(unpushed.gap), unpushed?.at && `上次读到 ${stamp(unpushed.at)}`].filter(Boolean).join(' · ')
+    const note = unread ? ['本地改动正在重试', unpushed?.gap && field(unpushed.gap), unpushed?.at && `上次读到 ${stamp(unpushed.at)}`].filter(Boolean).join(' · ')
       : unpushed?.items?.length ? [unpushed.at && `数据截至 ${stamp(unpushed.at)}`, unpushed.gap && field(unpushed.gap)].filter(Boolean).join(' · ') : '';
     section('unpushed', '本地还没推的改动', rows.slice(0, Math.max(cut, 1)), note);
     const box = $('unpushed');
@@ -722,7 +722,7 @@
     // 这一档一件都没有、但别的档有（或是近 30 天、全部）时照样留着这块，写一句没有，切换还点得到
     const quiet = !items.length && !recent?.hidden && !missing && (range !== '7d' || recent?.total > 0)
       ? range === 'all' ? '还没有登记过成品' : `${rangeLabel(range)}没有新登记的成品` : '';
-    const note = recent?.state === 'unread' ? '成品暂时读不到' : ['loading', 'missing'].includes(recent?.state) ? rangeWord('artifacts', range, recent.state) : items.length || recent?.hidden || missing || quiet ? [
+    const note = recent?.state === 'unread' ? '成品列表正在重试' : ['loading', 'missing'].includes(recent?.state) ? rangeWord('artifacts', range, recent.state) : items.length || recent?.hidden || missing || quiet ? [
       recent.waiting, recent.at && `成品数据截至 ${stamp(recent.at)}`, missing || recent.q === 'partial' && '只列已读到的成品', quiet,
       // 近 30 天、全部一页没列完：写清列了几件、这一档一共几件，下面“更多成品 ›”接着翻
       recent.next && Number.isInteger(count) && `已列出 ${items.length} 件，${rangeLabel(range)}共 ${count} 件`, recent.page_gap,
@@ -824,14 +824,14 @@
         if (s.data?.items && s.data.range === range && source === changeAt(s.data) && s.data.next !== cursor) {
           own.rows = [...new Map([...own.rows, ...s.data.items].map(it => [it.id, it])).values()]; own.next = s.data.next; groupsShown += GROUPS.more;   // 新读到的组接着露一批
           if (pick.changes === range) U.anchor(renderChanges);
-        } else { changesNote.hidden = false; U.html(changesNote, '下一页暂时读不到，已读到的留在这里。'); }
+        } else { changesNote.hidden = false; U.html(changesNote, '下一页可重试，当前记录仍可查看。'); }
         return;
       }
       const cursor = next, source = changeAt(changes), s = await window.Live.get('projects/changes', { cursor });
       if (cursor !== next || source !== changeAt(changes)) return;
       if (s.data?.items && (s.meta.viewer?.kind || 'public') === changeViewer && source === changeAt(s.data) && s.data.next !== cursor) {
         U.anchor(() => { changeRows = [...new Map([...changeRows, ...s.data.items].map(it => [it.id, it])).values()]; next = s.data.next; groupsShown += GROUPS.more; if (pick.changes === '7d') renderChanges(); });
-      } else { changesNote.hidden = false; U.html(changesNote, '下一页暂时读不到，已读到的留在这里。'); }
+      } else { changesNote.hidden = false; U.html(changesNote, '下一页可重试，当前记录仍可查看。'); }
     } finally { button.disabled = false; button.textContent = label; }
   });
   window.LiveProjectLook?.load().then(data => {

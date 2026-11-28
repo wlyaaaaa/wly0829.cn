@@ -101,7 +101,7 @@
       const task = U.chatHelperPurpose(h, chat, viewer, field);
       const mark = markOf(task?.purpose || h.title, h);
       const name = task ? chatCell(task.purpose, '帮手名', chat, full ? 0 : task.limit, true)
-        : viewer === 'public' && mark === 'owner' ? '' : '具体任务没读到';
+        : viewer === 'public' && mark === 'owner' ? '' : '没有可显示的任务摘要';
       // 派活时的原名（多是内部代号）收在“帮手原名”里，点开能看；两版同一套（本人禁令 11-24 14:16），后台藏了的照后台
       const raw = field(h.title, h, chat, 'title'), words = visibleText(raw);
       const original = words && !U.chatHelperPurpose.placeholder.test(words) && words !== visibleText(task?.purpose) && chatCell(raw, '帮手名', chat, 0, true);
@@ -127,7 +127,8 @@
       const label = outcome ? STATE[h.state] : chatState(h);
       const last = validTime(h.at) ? stamp(h.at) : '';
       const lastOnly = ['last_event', 'last_activity'].includes(h.sort_at_source);
-      if ((parentArchived && !outcome) || [STATE.unknown, STATE.ended_unknown].includes(label)) {
+      const unknown = kind === 'unknown' || ['unknown', 'ended_unknown'].includes(h.state) || ['状态不明', '结局没读到'].includes(label);
+      if (!outcome && (parentArchived || unknown)) {
         return { label: STATE.ended_unknown, activity: last ? `最后一次动静是 ${last}` : '', unknown: true };
       }
       if (outcome && last)
@@ -254,7 +255,7 @@
       const progress = [d.doing, d.progress, d.text].find(value => {
         if (value === d.text && U.chatFields.quota(d, viewer)) return false;
         const words = visibleText(field(value, d));
-        return words && !originals.includes(words) && words !== visibleText(field(d.thinking, d)) && words !== rowState(d, viewer) && !/^(?:第\s*\d+\s*[\/／]\s*\d+\s*步|仅本人可见|没有记录|没有标题|asking|在干|等你回答|等本人回答|做完了|已停止|出错了|结局没读到|状态不明)$/.test(words);
+        return words && !originals.includes(words) && words !== visibleText(field(d.thinking, d)) && words !== rowState(d, viewer) && !/^(?:第\s*\d+\s*[\/／]\s*\d+\s*步|仅本人可见|没有记录|没有标题|asking|在干|等你回答|等本人回答|做完了|已停止|出错了|结局没读到|状态不明|尚无结束记录|进展待确认)$/.test(words);
       });
       const say = currentHeading ? progress : ['done', 'waiting'].includes(d.state) && d.summary?.text && d.summary.text === d.text ? d.summary : progress ?? reply ?? d.summary;
       if (currentHeading && say == null) return { say: null, latest: '', tag: '' };
@@ -281,7 +282,7 @@
       const locked = contentLocked(chat, viewer), name = field(chat.title, chat), hiddenName = !locked && viewer === 'public' && (name.visibility === 'owner' || name.hidden), title = chatTitle(chat);
       const replyGap = Array.isArray(chat.field_gaps) ? chat.field_gaps.find(g => g.field === 'latest_reply') : chat.field_gaps?.latest_reply;
       const gapReason = typeof replyGap === 'string' ? replyGap : replyGap?.reason || replyGap?.gap;
-      const missingReply = (typeof gapReason === 'string' ? gapReason.replace(/^最新回复[：: ]*/u, '').replace(/ · 没有最新回复[。.]?$/u, '') : gapReason) || '还没读到';
+      const missingReply = (typeof gapReason === 'string' ? gapReason.replace(/^最新回复[：: ]*/u, '').replace(/ · 没有最新回复[。.]?$/u, '') : gapReason) || '没有可显示的回复';
       const duration = seconds => {
         const hours = Math.floor(seconds / 3600), mins = Math.floor(seconds / 60) % 60, secs = seconds % 60;
         return [hours && `${hours} 小时`, mins && `${mins} 分`, (secs || !seconds) && `${secs} 秒`].filter(Boolean).join(' ');

@@ -16,7 +16,7 @@
   const lamp = payload => U.status(payload, { small: true }).lamp;
   const who = (c, place = 'body', bare = false) => [U.draw10?.modelHtml(c, { name: place === 'title' ? 'AI 帮手' : '型号', place, kind: viewer, bare }) ?? U.fieldHtml(c.model, { name: '型号', place, kind: viewer }), c.effort && U.fieldHtml(c.effort, { name: '型号', place, kind: viewer })].filter(Boolean).join(' · '), wait = text => [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.fieldHtml(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|正在准备/.test(text) ? '这块没存下来，连上后补上。' : text, { name: 'AI 对话', place: 'body', kind: viewer })}</p>` }];
   // 下半截各栏：照对话数据里本来的状态分；在干、等你一直摆着，别的状态有对话才出来。
-  const COLUMN = { running: { name: '在干', about: 'AI 正在往下做的对话', icon: 'play', tint: 'green', art: 'running' }, waiting: { name: '等你', about: '要你回答或选一下才能接着做', icon: 'chat', tint: 'peach', art: 'waiting' }, queued: { name: '等着', about: '排着队，还没开始', icon: 'clock', tint: 'blue', art: 'queued' }, reconnecting: { name: '在重连', about: '连接断了，正在重新接上', icon: 'wifi', tint: 'cyan' }, failed: { name: '坏了', about: '出错停下来的对话', icon: 'alert', tint: 'pink' }, stopped: { name: '叫停', about: '中途叫停的对话', icon: 'moon' }, unknown: { name: '状态不明', about: '读到了对话，状态还没读准', icon: 'gear' } };
+  const COLUMN = { running: { name: '在干', about: 'AI 正在往下做的对话', icon: 'play', tint: 'green', art: 'running' }, waiting: { name: '等你', about: '要你回答或选一下才能接着做', icon: 'chat', tint: 'peach', art: 'waiting' }, queued: { name: '等着', about: '排着队，还没开始', icon: 'clock', tint: 'blue', art: 'queued' }, reconnecting: { name: '在重连', about: '连接断了，正在重新接上', icon: 'wifi', tint: 'cyan' }, failed: { name: '坏了', about: '出错停下来的对话', icon: 'alert', tint: 'pink' }, stopped: { name: '叫停', about: '中途叫停的对话', icon: 'moon' }, unknown: { name: '进展待确认', about: '最后一次记录还没有说明后续进展', icon: 'gear' } };
   const board = window.LiveBoard.create($('chat-board'), { cols: 2 });
   const runningCard = board.card('running', { ...COLUMN.running, ids: { main: 'active-list' } });
   const waitingCard = board.card('waiting', COLUMN.waiting);
@@ -78,7 +78,7 @@
     if (task) return U.chatFields.helperUnits(chatCell(task.purpose, '帮手名', parent, task.limit, true));
     const name = field(h.title, h, parent);
     return viewer === 'public' && (name.hidden || name.hidden_block || name.visibility === 'owner')
-      ? chatCell(name, '帮手名', parent) : '具体任务没读到';
+      ? chatCell(name, '帮手名', parent) : '没有可显示的任务摘要';
   }
   function helperTime(h, now, recorded) {
     const time = recorded ? recorded.activity : helperAt(h, now);
@@ -128,7 +128,7 @@
     const sorted = Number.isFinite(Date.parse(c.sort_at)), at = sorted ? c.sort_at : c.at;
     const when = dayClock(at);
     return when ? `<span class="chat-when"><b>${esc(U.time(at))}</b><small>${esc((U.date(at) !== U.date(Date.now()) ? U.date(at) + ' ' : '') + (sorted ? ownerWords(sortVerb(c), viewer) : '最后记录'))}</small></span>`
-      : '<span class="chat-when chat-when--none"><small>时刻没读到</small></span>';
+      : '<span class="chat-when chat-when--none"><small>未记录时刻</small></span>';
   }
   function statusPill(c, label = boardRowState(c)) {
     const kind = statusKind(c), k = KINDS[kind] || KINDS.unknown;
@@ -240,11 +240,11 @@
       const cell = chartHost.querySelector('.chart__val b');
       if (!cell || !reading) return;
       cell.parentElement.style.display = pointedAt == null && readingMerged ? 'none' : '';
-      if (reading.value == null) cell.textContent = pointedAt == null ? '这一刻没读到' : '这个时刻没有记录';
+      if (reading.value == null) cell.textContent = '这个时刻没有记录';
       else if (Number.isFinite(reading.at)) cell.textContent = `${pointedAt == null ? (boardOf() ? `最近一次读数 ${dayClock(new Date(reading.at * 1000).toISOString())}` : readAt(reading.at * 1000)) : `所指记录 ${stamp(reading.at * 1000)}`} · ${reading.value} 个`;
     }
   });
-  const daily = window.LiveViz.bars($('chat-days'), { stack: true, unit: '个', missingText: '还没读到', series: [{ id: 'claude', label: 'Claude', hue: 'apricot' }, { id: 'gpt', label: 'Codex', hue: 'teal' }, { id: 'antigravity', label: 'Antigravity', hue: 'violet' }] });
+  const daily = window.LiveViz.bars($('chat-days'), { stack: true, unit: '个', missingText: '正在重试', series: [{ id: 'claude', label: 'Claude', hue: 'apricot' }, { id: 'gpt', label: 'Codex', hue: 'teal' }, { id: 'antigravity', label: 'Antigravity', hue: 'violet' }] });
   // “今天”“近 7 天”两栏并排时底边拉齐：长的那栏从后往前把型号收进“展开”，总数行、说明行都算进高度，至少露 1 个型号；
   // 只多 1 个型号不收（收了也要多一行“展开”）。数据刷新、换窗口宽时重新算（M460）
   function fitModels() {
@@ -291,9 +291,9 @@
       const value = !withheld && !state?.publicPaused && !state?.meta.withdrawn && !state?.meta.publicationRevoked ? current || lastHours.get(key) : null;
       const asOf = Date.parse(boardOf()?.as_of ?? home?.at), old = dayClock(value?.at);
       const cutoff = old && (!current || state?.warming || state?.meta.failingSince || U.offline?.() || asOf - Date.parse(value.at) > 120000) ? `<small>（${esc(old)} 的数）</small>` : '';
-      const short = value?.missing >= 0 ? `<small>（${value.missing === 0 ? '对话' : '帮手'}的没读到）</small>` : '';
+      const short = value?.missing >= 0 ? `<small>（待补${value.missing === 0 ? '对话' : '帮手'}工时）</small>` : '';
       const missingHours = withheld ? '对话和帮手工时仅本人可见' : state?.publicPaused ? '' : U.offline?.() ? '对话和帮手工时没存下来'
-        : !home && (!state || loadingPhase(state)) ? '工时加载中' : '对话和帮手工时暂时读不到';
+        : !home && (!state || loadingPhase(state)) ? '工时加载中' : '对话和帮手工时正在重试';
       const runs = home?.automation?.results_today?.finished_runs;
       const links = [value ? `<a class="chat-stat-link" href="${esc(route(`/live/agents/?hours=${key}#hours`))}">干了 ${value.partial ? '至少 ' : ''}<strong>${hoursText(value.minutes)}</strong><small>小时</small>${short}${cutoff} ›</a>` : esc(missingHours),
         key === 'today' && Number.isInteger(runs) && runs >= 0 && `<a class="chat-stat-link" href="${esc(route('/live/automation/?date=today'))}">自动任务另跑了 <strong>${runs}</strong><small>轮</small> ›</a>`].filter(Boolean);
@@ -460,7 +460,7 @@
     if (listWithdrawal) { missing(listWithdrawal, true); heroRead.done(false); return true; }
     const board = boardOf();
     const temporary = !board && d?.q === 'unknown' && !U.offline?.() && [404, 503].includes(recentState?.meta?.status);
-    if (temporary) missing('对话暂时读不到', true);
+    if (temporary) missing('正在重试', true);
     else if (board) {
       const reading = (board === fullBoard ? fullBoardStatus : board === baseBoard ? activeChats : homeChats) ?? d;
       const status = { ...reading, level: reading?.header_level ?? reading?.level };
@@ -583,7 +583,7 @@
   const BOARD = {
     working: { name: '在干', about: '按进入这一类的时刻，新的在上' },
     waiting: { name: '等你', about: '要你回答或选一下才能接着做' },
-    stopped: { name: '停下了，没归档', about: `没归档就不算做完：接着做，或者归档。“状态不明”：${UNKNOWN_RULE}` },
+    stopped: { name: '停下了，没归档', about: `没归档就不算做完：接着做，或者归档。“进展待确认”：${UNKNOWN_RULE}` },
     archived: { name: '做完了 · 已归档', about: '' },
   };
   const colName = key => key === 'waiting' && viewer === 'public' ? '等本人' : BOARD[key].name;
@@ -602,9 +602,9 @@
   function boardHeading(b) {
     const cols = b.columns || {}, work = unpinnedRows(matchingRows(columnRows(cols.working), 'working'));
     const num = key => {
-      if (key === 'working') return listedWorking(cols.working, work) ?? '没读到';
+      if (key === 'working') return listedWorking(cols.working, work) ?? '加载中';
       const n = totalOf(cols[key]), listed = listedOf(cols[key]);
-      return (n ?? '没读到') + (listed > (n ?? 0) ? `（清单列出 ${listed} 场）` : '');
+      return (n ?? '加载中') + (listed > (n ?? 0) ? `（清单列出 ${listed} 场）` : '');
     };
     const blocked = work.filter(c => statusKind(c) === 'quota_exhausted' && isCurrentQuota(c, b)).length;
     const quota = blocked ? `（其中额度用完 ${blocked}）` : '';
@@ -625,7 +625,7 @@
     const host = $('chat-pins'), pins = columnRows({ items: b?.pinned }).filter(c => c.pinned === true && c.id);
     const gaps = b?.source_gaps || [];
     const refreshing = pending || !data?.refresh_error && (refreshReason(data?.gap) || gaps.some(g => refreshReason(g.reason)));
-    const retry = '这次没读到，下一轮自动再读';
+    const retry = '正在重试';
     const groups = SOFT.map(([id, name]) => {
       const complete = Array.isArray(b?.pinned) && b.pin_sources?.[id] === true && !U.offline?.();
       const readAt = data?.window?.to ?? (complete ? b.as_of : null);
@@ -635,8 +635,7 @@
       const stamp = dayClock((current.length || complete ? readAt : null) ?? previous?.at);
       if (complete || current.length && stamp) pinReadings.set(id, { group, at: readAt });
       const note = complete ? (group.length ? '' : '现在没有置顶的对话')
-        : delayed || U.offline?.() && previous ? (stamp ? `${stamp} 的名单${group.length ? '' : '没有置顶的对话'}` : '加载中')
-          : group.length ? '这次没读全，下一轮自动再读' : retry;
+        : stamp ? `${stamp} 的名单${group.length ? '' : '没有置顶的对话'}` : delayed ? '加载中' : retry;
       return { id, name, complete, group, note };
     });
     pinRows = groups.flatMap(g => g.group);
@@ -670,13 +669,13 @@
       const reading = quotas[id] || {}, why = U.fieldText(reading.reason, viewer).trim();
       const reasons = why.split('。').map(s => s.trim()).filter(Boolean), actual = reasons.filter(word => !refreshReason(word));
       const pending = reading.state === 'unknown' && reasons.length > 0 && !actual.length;
-      const previous = pending ? quotaReadings.get(id) : null;
+      const previous = reading.state === 'no_denial' || reading.state === 'denied' ? null : quotaReadings.get(id);
       const q = previous?.q ?? reading, cutoff = previous && dayClock(previous.at);
       const old = cutoff ? `${cutoff} 的状态` : '';
       if (reading.state === 'denied' || reading.state === 'no_denial') quotaReadings.set(id, { q: reading, at: b.as_of });
       if (q.state === 'no_denial') return `<div class="chat-quota__cell" data-state="ok"><span class="chat-quota__dot"></span><b>${name}</b>${quotaText(['没有额度用完的记录', old].filter(Boolean))}</div>`;
       if (q.state !== 'denied') {
-        const words = pending ? ['加载中'] : ['没读到', ...(actual.length ? actual : ['后台没给原因']).map(esc)];
+        const words = pending ? ['加载中'] : actual.length ? actual.map(esc) : ['正在重试'];
         return `<div class="chat-quota__cell" data-state="unknown"><span class="chat-quota__dot"></span><b>${name}</b>${quotaText(words)}</div>`;
       }
       const stuck = [Number.isInteger(q.chat_count) && q.chat_count > 0 && `${q.chat_count} 场对话`, Number.isInteger(q.automation_count) && q.automation_count > 0 && `${q.automation_count} 个自动任务`].filter(Boolean);
@@ -718,9 +717,9 @@
     if (key === 'working' && Number.isInteger(b.helpers_working) && b.helpers_working > 0) extra.push(`另有帮手 ${b.helpers_working} 个在做`);
     if (total != null && total > listed) extra.push(`共 ${total} 场，这次取到 ${listed} 场`);
     if (moved && key !== 'working') extra.push(`其中 ${moved} 场见置顶`);
-    if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场，汇总${total == null ? '没读到' : `只读到 ${total} 场`}`);
+    if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场${total == null ? '，总数待更新' : `，汇总是 ${total} 场`}`);
     const about = key === 'waiting' && viewer === 'public' ? '要本人回答或选一下才能接着做' : BOARD[key].about;
-    U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${esc(headingCount == null ? '没读到' : String(headingCount))}</span>`, false);
+    U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${esc(headingCount == null ? '加载中' : String(headingCount))}</span>`, false);
     const keepTogether = key === 'stopped' ? /其中 \d+ 场见置顶|\d+ 场|没归档|记录/g : /其中 \d+ 场见置顶|\d+ 场|没归档/g;
     U.html(card.sub, esc([about, ...extra].filter(Boolean).join(' · ')).replace(keepTogether, '<span class="live-unit">$&</span>'));
     const emptyWaiting = key === 'waiting' && total === 0 && !listed && !quotaPick;
@@ -728,7 +727,7 @@
     const pickNote = quotaPick && (key === 'working' || key === 'waiting') ? [{ key: 'quota-pick', cls: 'row row--flat row--empty chat-pick', html: `<span></span><p class="row__sub">只看被 ${esc(SOFT.find(([id]) => id === quotaPick)?.[1] || '')} 额度卡住的 · <button type="button" class="more" data-quota-all>看全部 ›</button></p>` }] : [];
     const noRows = !Array.isArray(col?.items) && total > 0;
     const none = matched.length > picked.length && !picked.length ? '这些对话已列在置顶区' : noRows ? '暂时只读到数量' : total === 0 ? (key === 'working' ? '现在没有在干的对话' : key === 'stopped' ? '没有停下没归档的对话' : key === 'archived' ? '近 72 小时没有归档的对话' : '')
-      : total == null ? `这一栏没读到${b.source_gaps?.length ? '：' + [...new Set(b.source_gaps.map(g => [g.source, g.reason].filter(Boolean).join(' · ')))].join('；') : ''}` : quotaPick ? '这一栏没有被它卡住的对话' : '暂时只读到数量';
+      : total == null ? (b.source_gaps?.length ? [...new Set(b.source_gaps.map(g => [g.source, g.reason].filter(Boolean).join(' · ')))].join('；') : '正在重试') : quotaPick ? '这一栏没有被它卡住的对话' : '暂时只读到数量';
     const idle = emptyWaiting && [{ key: 'idle', cls: 'chat-idle', html: `<span class="chat-idle__mark">${window.LiveBoard.icon('check')}</span><b>${U.offline?.() ? '断开前' : '现在'}没有对话在等${viewer === 'public' ? '本人' : '你'}回复</b>` }];
     const cut = U.shouldFold(rows.length - 5) ? 5 : rows.length;
     const main = rows.slice(0, cut), rest = rows.slice(cut), restCount = picked.slice(cut).reduce((n, c) => n + (c.private_count || 1), 0);
@@ -818,13 +817,13 @@
       return;
     }
     $('recent').hidden = !!U.offline?.() && !recentUsable && homeChats?.recent == null;
-    if (!recentUsable && !homeChats?.recent?.length && !U.offline?.() && !loadingPhase(recentState) && [404, 503].includes(recentState?.meta?.status)) { U.list($('recent-list'), wait('近 72 小时的回看暂时读不到')); U.list($('recent-rest'), []); $('recent-more').hidden = $('recent-next').hidden = true; recentRead.done(); return; }
+    if (!recentUsable && !homeChats?.recent?.length && !U.offline?.() && !loadingPhase(recentState) && [404, 503].includes(recentState?.meta?.status)) { U.list($('recent-list'), wait('近 72 小时的回看正在重试')); U.list($('recent-rest'), []); $('recent-more').hidden = $('recent-next').hidden = true; recentRead.done(); return; }
     if (!recentUsable && !homeChats?.recent?.length && (recentWarming || !recentState || loadingPhase(recentState))) {
       U.list($('recent-list'), wait('加载中')); return;
     }
     const { rows, at, total, count, label } = recentEvidence();
     const sections = [['done', '做完的', ['done']], ['interrupted', '没做完就停了', ['stopped', 'failed']],
-      ['ended_unknown', '结局没读到', ['ended_unknown']]].map(([key, name, states]) => ({
+      ['ended_unknown', '尚无结束记录', ['ended_unknown']]].map(([key, name, states]) => ({
       key, name, rows: (rows || []).filter(c => states.includes(c.state))
         .map(c => ({ ...chat(c, at, true), count: c.private_count || 1 })),
     }));
@@ -962,9 +961,9 @@
     const offlineChanged = !!previous?.offline !== !!s.offline;
     if (withdrawal(previous) && s.data) redrawRecent();
     if (offlineChanged && s.data?.stats) renderStats(s.data.stats);
-    if (!s.offline && !loadingPhase(s) && [404, 503].includes(s.meta?.status) && !s.data) { if (!listWithdrawal && !activeChats && (!homeChats || homeChats.q === 'unknown')) { missing('对话暂时读不到', true); heroRead.done(); activeRead.done(); } renderStats(null, '对话统计暂时读不到'); redrawRecent(); }
+    if (!s.offline && !loadingPhase(s) && [404, 503].includes(s.meta?.status) && !s.data) { if (!listWithdrawal && !activeChats && (!homeChats || homeChats.q === 'unknown')) { missing('正在重试', true); heroRead.done(); activeRead.done(); } renderStats(null, '对话统计正在重试'); redrawRecent(); }
     if (s.offline) { if (!recentUsable) renderStats(lastStats); if (homeChats || activeChats || boardOf()) render(homeChats, homeAt); else missing(U.collectionText()); redrawRecent(); }
-    if (!s.data && !loadingPhase(s) && !s.offline && s.phase === 'none' && ![404, 503].includes(s.meta?.status)) renderStats(null, '对话统计暂时读不到');
+    if (!s.data && !loadingPhase(s) && !s.offline && s.phase === 'none' && ![404, 503].includes(s.meta?.status)) renderStats(null, '对话统计正在重试');
     const usable = Array.isArray(s.data?.items);
     if (!s.warming && s.data?.q !== 'warming' && usable !== recentUsable) { recentUsable = usable; redrawRecent(); }
     sourceNote($('recent'), s);

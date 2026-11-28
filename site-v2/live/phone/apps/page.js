@@ -90,7 +90,7 @@
       : sheet(displayed) + (remaining ? `<button type="button" class="more" data-app-more>再看 ${Math.min(30, remaining)} 个（还有 ${remaining} 个应用） ›</button>` : '') + blanks(items, hasUsage);
     U.html($('apps-list'), content, false);
     for (const cell of $('apps-list').querySelectorAll('td')) cell.title = cell.textContent.trim();
-    if (items == null && !pcOffline()) { $('ordering').textContent = ''; $('count').textContent = ''; U.html($('apps-list'), '<p class="use-note">全部应用这次没读到</p>'); }
+    if (items == null && !pcOffline()) { $('ordering').textContent = ''; $('count').textContent = ''; U.html($('apps-list'), '<p class="use-note">应用列表正在重试</p>'); }
     const hidden = hiddenApps(searching); $('hidden').hidden = !hidden; $('hidden').textContent = hidden;
   }
   search.addEventListener('input', () => { shown = 30; render(); });

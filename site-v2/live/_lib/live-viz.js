@@ -79,7 +79,7 @@
     const levels = keys.map((key) => d?.groups?.find((x) => x.key === key)).filter(Boolean);
     const given = levels.sort((a, b) => (LEVEL_ORDER[a.level] ?? 3) - (LEVEL_ORDER[b.level] ?? 3))[0];
     const empty = blocks.every((b) => b.empty), wait = blocks.every((b) => b.wait);
-    return { ...g, ...(given ? { level: given.level, reason: offline ? g.reason : [...new Set(levels.map((x) => sp(x.reason)).filter(Boolean))].join('；') } : {}), blocks, wait, empty, ...(empty ? { level: 'none', line: offline ? window.LiveUI.offlineCardText() : g.unavailableText || `${sp(g.name) || '这块'}暂时读不到`, reason: '' } : {}) };
+    return { ...g, ...(given ? { level: given.level, reason: offline ? g.reason : [...new Set(levels.map((x) => sp(x.reason)).filter(Boolean))].join('；') } : {}), blocks, wait, empty, ...(empty ? { level: 'none', line: offline ? window.LiveUI.offlineCardText() : g.unavailableText || '正在重试', reason: '' } : {}) };
   }
   function blockData(d, offline = false) {
     if (!d?.blocks) return d;
@@ -152,7 +152,10 @@
       if (!text || said.includes(sp(text)) || isOffline() && b.empty) continue;
       const entry = notes.get(text) || { ...b, text, names: [] }; entry.names.push(BLOCK_NAME[b.key] || name); notes.set(text, entry);
     }
-    return [...notes.values()].map(b => `<span data-block="${esc(b.key)}" data-state="${esc(b.state)}"${b.wait ? ' class="fog__text"' : ''}>${esc(sp([...new Set(b.names)].join('、')))} · ${esc(sp(b.text))}</span>`).join('');
+    return [...notes.values()].map(b => {
+      const text = esc(sp(b.text)).replace(/(?:数据)?截至 (?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?/g, '<span class="live-unit">$&</span>');
+      return `<span data-block="${esc(b.key)}" data-state="${esc(b.state)}"${b.wait ? ' class="fog__text"' : ''}>${esc(sp([...new Set(b.names)].join('、')))} · ${text}</span>`;
+    }).join('');
   }
   function block(host, view, source, key, unavailableText = '') {
     let read = null;
@@ -1206,7 +1209,7 @@
     return {
       set(payload) {
         const list = payload?.days || [];
-        if (!list.length) { html(box, '', false); tip.hide(); waitBox(host, payload ? '使用记录这次没读到' : window.LiveUI.collectionText()); return; }
+        if (!list.length) { html(box, '', false); tip.hide(); waitBox(host, payload ? '这段没有可绘制的使用时段' : window.LiveUI.collectionText()); return; }
         waitBox(host, '');
         unit = payload.unit ?? opts.unit ?? '秒';
         days = new Map(list.map((d) => [d.day, d]));

@@ -29,7 +29,7 @@
   const part = (name) => hero.querySelector(`[data-part="${name}"]`) || document.querySelector(`[data-part="${name}"]`);
   const notices = $('notices');
   Light.add(hero);
-  function showUnread(card, name, failed, message = `${name}暂时读不到`) {
+  function showUnread(card, name, failed, message = `${name}正在重试`) {
     if (!card) return;
     card.classList.toggle('is-unread', failed);
     let say = card.querySelector('[data-unread]');
@@ -379,7 +379,7 @@
       let reason = day.state === 'read' && day[key] === false ? '当天没有持续至少 1 分钟的高负载' : '';
       if (day.state === 'not_read' && !known.has(from)) {
         const issue = failures.find(e => Date.parse(e.from) / 1000 < to && from < Date.parse(e.to) / 1000);
-        reason = { source_timeout: '读取超时', docker_unavailable: '采集服务不可用' }[issue?.reason] || '该日还没读到';
+        reason = { source_timeout: '读取超时', docker_unavailable: '采集服务不可用' }[issue?.reason] || '当天没有可用的负载读数';
       }
       if (!reason) continue;
       const last = gaps.at(-1);
@@ -481,7 +481,7 @@
 
   const APPS = [['cpu', 'CPU'], ['gpu', '显卡'], ['memory', '内存']];
   const appBlock = () => computer?.blocks?.apps_now;
-  const appGap = key => appBlock()?.rankings?.[key]?.missing_reason === 'read_failed' ? '这类进程明细读取失败' : '这类没读到进程明细';
+  const appGap = key => appBlock()?.rankings?.[key]?.missing_reason === 'read_failed' ? '进程明细正在重试' : '这类没有可用的进程明细';
   const sampleNote = at => iso(at) ? `${stale(appBlock()) || offline() ? '上次实测' : '采样'} ${U.time(at)}` : '';
   // 三个榜各先露 3 个（/computer 回包的 apps_now）。后台给了同一次采样的整份榜（computer/processes?group=cpu|gpu|memory，L1）时，
   // 每个榜底下“再看 10 个”每点一次多摆 10 个，一直能看到底；下一批在点之前先取好，点下去马上接上。换了一次采样就从头重取，已展开的照样展开。
@@ -530,7 +530,7 @@
     const m = appMore[k], total = m.rows ? m.total : null, left = total == null ? 0 : total - m.shown;
     const waiting = m.rows && m.rows.length < Math.min(total, m.shown) && !m.failed;
     const hidden = !(m.failed === 'page' || left > 0 || waiting);
-    const text = m.failed === 'page' ? '这一批没读到，点一下再取 <span class="more__chev">›</span>' : waiting ? '正在取…'
+    const text = m.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? '正在取…'
       : left > APP_STEP ? `再看 ${APP_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : `再看剩下 ${left} 个 <span class="more__chev">›</span>`;
     return { hidden, waiting, text };
   }
@@ -577,7 +577,7 @@
     });
     const draw = () => {
       const entries = APPS.map(([k]) => [k, programRows(k)]), empty = !entries.some(([, rows]) => rows.length);
-      el.querySelector('.grp-trio').hidden = empty; end.hidden = !empty || !computer; end.textContent = offline() ? missing() : '这次没读到进程明细';
+      el.querySelector('.grp-trio').hidden = empty; end.hidden = !empty || !computer; end.textContent = offline() ? missing() : '进程明细正在重试';
       if (!empty) for (const [k, preview] of entries) {
         if (!offline()) appSample(k, preview[0]?.at || null);
         const rows = sampleRows(k) || preview;
@@ -632,7 +632,7 @@
     });
   }
   function exitGuard(guard) {
-    let label = '读不到', tone = 'gray', note = '';
+    let label = '待状态更新', tone = 'gray', note = '';
     switch (guard?.mode) {
       case 'observe':
         label = '只观察'; tone = 'amber';
@@ -672,7 +672,7 @@
       error: '检查出错', action_failed: '回收动作未完成',
     };
     const known = watching || Object.hasOwn(labels, guard.state);
-    const status = watching ? '在看着' : known ? labels[guard.state] : '状态读不到或已过期';
+    const status = watching ? '在看着' : known ? labels[guard.state] : '等待守护状态更新';
     const early = guard.trigger_levels?.early?.available_below_bytes;
     const emergency = guard.trigger_levels?.emergency?.available_below_bytes;
     const gb = bytes => Number((bytes / 2 ** 30).toFixed(2));
@@ -820,7 +820,7 @@
         chips: g.chips, hero: typeof g.hero === 'function' ? g.hero(level) : g.hero, say: chartSummary, build: g.key === 'machine' ? hostChapter : g.build, titleFirst: true, readHeight: g.readHeight,
         grafana: range(grafana?.groups?.[g.group]),
       };
-      if (j?.why === '没有记录' && j.lamp_missing?.includes('cpu-temp')) card.why = 'CPU 温度还没读到';
+      if (j?.why === '没有记录' && j.lamp_missing?.includes('cpu-temp')) card.why = 'CPU 温度待采集';
       card.chips = card.chips.map(c => {
         if (g.key !== 'long' && (c.ceil === 100 || c.lines?.every(l => series(l.id)?.unit === '%'))) c = { ...c, floor: 0, ceil: 100 };
         const id = c.lines[0].id, label = id === 'power-total' ? seriesName(series(id), c.label) : c.key === 'vram' ? `整卡显存已用 · 共 ${capacity('gpu-memory-total')}` : c.label;
@@ -863,7 +863,7 @@
     const one = payload?.series?.find(x => x.id === (s?.id ?? c.lines[0]?.id)), frame = one?.from ? one : payload;
     const days = one?.group === '长期' ? chartGroups.get('长期')?.day_coverage : null;
     const missed = days?.filter(d => d.state === 'not_read').length;
-    const coverage = days?.length ? ['只看持续至少 1 分钟的高负载', missed && `${missed} 天没读到`].filter(Boolean).join(' · ') : '';
+    const coverage = days?.length ? ['只看持续至少 1 分钟的高负载', missed && `${missed} 天缺负载记录`].filter(Boolean).join(' · ') : '';
     if (s?.max == null) return coverage || null;
     const at = new Date(s.maxAt * 1000).toISOString(), hours = (Date.parse(frame.to) - Date.parse(frame.from)) / 3600000;
     const when = hours > 30 * 24 ? U.date(at) : `${hours > 36 || U.date(at) !== U.date(frame.to) ? U.date(at) + ' ' : ''}${U.time(at)}`;
@@ -983,7 +983,7 @@
     weaveCard.classList.toggle('has-no-charts', ended);
     weaveEnd.hidden = !ended && !waiting.length;
     if (ended) {
-      U.html(weaveEnd, U.fieldHtml(offline() ? missing() : `${$('weave-title').querySelector('[aria-hidden="false"]').textContent}曲线暂时读不到`, { name: '曲线状态' }));
+      U.html(weaveEnd, U.fieldHtml(offline() ? missing() : `${$('weave-title').querySelector('[aria-hidden="false"]').textContent}曲线正在重试`, { name: '曲线状态' }));
     } else if (waiting.length) {
       U.html(weaveEnd, `${waiting.map(g => esc(g.group)).join('、')}曲线正在读…`);
     }
@@ -1026,7 +1026,7 @@
       const publication = !offline() && publicationRevoked(state?.meta) ? publicationNote(g.name) : '';
       const block = pack?.state ? pack : pack?.blocks?.[g.group];
       const failure = block?.state === 'unavailable' ? block.gap || block.reason || '' : '';
-      const status = publication || (offline() ? failure : ended ? pack?.gap || `${g.name}曲线暂时读不到` : known.length ? '曲线还在读' : '');
+      const status = publication || (offline() ? failure : ended ? pack?.gap || `${g.name}曲线正在重试` : known.length ? '曲线还在读' : '');
       const reason = card.querySelector('.grp__line')?.textContent.includes(U.fieldText(status)) ? '' : status;
       note.hidden = !known.length && !reason;
       U.html(note, keepChartWords([...known, U.fieldHtml(reason, { name: g.name })].filter(Boolean).join('　')));
@@ -1074,10 +1074,10 @@
       const gaps = [g.missing, row.missing].find(m => m && typeof m === 'object' && Object.keys(m).some(k => /[\u3400-\u9fff]/.test(k)));
       const reasons = gaps ? (Object.hasOwn(gaps, '卡顿采样') ? [gaps['卡顿采样']] : Object.values(gaps)).filter(v => v != null && U.fieldText(v).trim()) : [];
       const why = pick('read_error') === true ? '这次读取失败' : reasons.length ? `${reasons.map(v => U.fieldHtml(v, { name: '缺数原因' })).join('、')}，只有部分记录` : '';
-      const times = [known && (when(last) ? '最后读到 ' + esc(when(last)) : '没读到合格帧记录'), when(until) && '数据截止 ' + esc(when(until))].filter(Boolean).join('，');
+      const times = [known && (when(last) ? '最后读到 ' + esc(when(last)) : '窗口内没有合格帧记录'), when(until) && '数据截止 ' + esc(when(until))].filter(Boolean).join('，');
       return [why, times].filter(Boolean).join('；') || '判断用的读数不全';
     };
-    const unreadNote = g => { if (g.key === 'stutter') return stutterNote(g); const stamp = at(g); return stamp ? '最后读到 ' + esc(stamp) : '没读到上次记录'; };
+    const unreadNote = g => { if (g.key === 'stutter') return stutterNote(g); const stamp = at(g); return stamp ? '最后读到 ' + esc(stamp) : '没有可用的上次记录'; };
     const who = g => g.ai_fixing === true ? 'AI 已接手' : '还没有 AI 接手';
     const label = g => U.fieldHtml(g.name, { name: '检测分组' });
     // 已确认的那组写出是什么（用回包里同一句说明，如“防护状态：有防火墙配置未启用”），读到时刻和谁在处理放括号里；和安全页页顶同一种写法（M1010）
@@ -1116,7 +1116,7 @@
     }) : groups.unread.flatMap(unread);
     const known = computer?.attention_count != null || computer?.attention_groups != null || computer?.attention_summary || !!givenMissing?.length;
     const lines = [`<b>已确认异常 ${confirmed.length} 组</b>${confirmed.length ? ' · ' + confirmed.join('；') : ''}`,
-      lacking.length && `有 ${lacking.length} 项这次没读到（${lacking.join('、')}），电脑好不好先按读到的判断`,
+      lacking.length && `还有 ${lacking.length} 项待补读数（${lacking.join('、')}）`,
       review.length && `<b>需核实 ${review.length} 组</b> · ${review.join('、')}`].filter(Boolean);
     part('count').hidden = !known;
     U.html(part('count'), known ? lines.map(line => `<span style="flex-basis:100%">${keepHeroWords(line)}</span>`).join('') : '');
@@ -1268,7 +1268,7 @@
       const detail = { phone: '/live/phone/', secondary_laptop: '/live/laptop/' }[x.id];
       const connect = pc ? `<a class="dev-pill" href="/mcp/?pc=${esc(pc)}" data-needs-pc>${detail ? '远程连接 ›' : inner}</a>` : '';
       const readingLink = `${reading} ›`;
-      const detailReading = unavailable ? `<span class="dev-laptop-unavailable">${readingLink.replace(/读不到|\d\d-\d\d \d\d:\d\d 起 ›/g, '<span>$&</span>')}</span>` : readingLink;
+      const detailReading = unavailable ? `<span class="dev-laptop-unavailable">${readingLink.replace(/\d\d-\d\d \d\d:\d\d 起 ›/g, '<span>$&</span>')}</span>` : readingLink;
       const pill = detail ? `<a class="dev-pill" href="${esc(route(detail))}">${badge}${detailReading}</a>${connect}` : connect || `<span class="dev-pill">${inner}</span>`;
       const notes = [x.name, x.text].map(value => U.fieldHtml(value, { name: '设备信息' })).filter(html => html.includes('live-mark')).join(' ');
       if (x.id === 'main' && x.configuration?.length) {
@@ -1292,7 +1292,7 @@
       const os = x.id === 'secondary_laptop' && x.os != null ? `<p class="row__sub">${U.fieldHtml(typeof x.os === 'object' ? x.os : `系统 ${sp(x.os)}`, { name: '笔记本系统' })}</p>` : '';
       hw = U.mergePrivateRows(hw, { kind: netViewer });
       // 后台给了 presence、两条路的证据都不够（unknown），调试连接也不是确实断了：格里大字照旧，这句放进小字（主持 11-26 01:56 定）
-      const linkNote = x.id === 'phone' && x.presence?.state === 'unknown' && x.state !== 'offline' ? '<p class="row__sub">手机连接状态暂时读不到</p>' : '';
+      const linkNote = x.id === 'phone' && x.presence?.state === 'unknown' && x.state !== 'offline' ? '<p class="row__sub">手机连接正在核对</p>' : '';
       return `<div class="dev-spec">${pill}${notes ? `<p class="row__sub">${notes}</p>` : ''}${linkNote}${hw.length ? `<p class="row__sub row__hw"${x.hw_at ? ` title="${esc(`${U.date(x.hw_at)} ${U.time(x.hw_at)} 的硬件信息`)}"` : ''}>${hw.map(s => s.private_count ? `<span class="computer-hw-item">${U.privateSummary(s.private_count, { unit: '项' })}</span>` : `<span class="computer-hw-item" title="${U.fieldHtml(s, { name: '硬件信息', place: 'label' })}">${unitHtml(s)}</span>`).join('')}</p>` : ''}${os}${battery}</div>`;
     }).join('') + remoteEntries(d.remote));
     U.html(hardwarePane, hardware, false);
@@ -1302,7 +1302,7 @@
   function laptopUnavailable(x) {
     if (x.id !== 'secondary_laptop' || x.availability !== 'unavailable') return '';
     const since = readingStamp(x.unavailable_since);
-    return '笔记本状态暂时读不到' + (since ? ` · 自 ${since} 起` : '');
+    return since ? `笔记本连接自 ${since} 起待核对` : '笔记本连接正在核对';
   }
   // 几点起离线（本人 11-25 23:19 选 A：台式机、笔记本那一行写“HH:MM 起离线”）：
   // 台式机看页面确认离线时边缘给的关机时刻（X-Live-Offline-Since）；笔记本看后台 offline_since（这次持续离线的第一次观察，M918）

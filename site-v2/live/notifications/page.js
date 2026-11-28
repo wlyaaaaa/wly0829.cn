@@ -207,7 +207,7 @@
           +`${duration?`<small class="notify-took">${shown(duration,'耗时')}</small>`:''}</span>${detailHtml(r)}</div>`;
       });
       U.html(el.querySelector('[data-attention-groups]'),issues.length?`<div class="stut">${cards.slice(0,firstCount).join('')}</div>`
-        :`<p class="delivery-note">${Array.isArray(page?.attention_rows)?page.attention_window?.complete===false?`有记录的部分里，给${you()}的提醒都到了`:`近 24 小时给${you()}的提醒都到了`:page?.attention_rows===null?'没到的清单这次没读到':'已读到的记录里，提醒都到了'}</p>`);
+        :`<p class="delivery-note">${Array.isArray(page?.attention_rows)?page.attention_window?.complete===false?`有记录的部分里，给${you()}的提醒都到了`:`近 24 小时给${you()}的提醒都到了`:page?.attention_rows===null?'没到的清单正在重试':'有记录的提醒都到了'}</p>`);
       const remaining=cards.slice(firstCount);
       more.hidden=!remaining.length;
       if(more.hidden)more.open=false;
@@ -246,7 +246,7 @@
   function paint(){
     // 断线又没存下来：几张卡照常摆着，各自写“这块没存下来，连上后补上。”，不收成整页一行字（M552）
     if(all===null&&(!!U.offline?.()||phase==='gone'))return;
-    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=`<span class="lamp" aria-hidden="true"></span>通知发送记录这次没读到`;return;}
+    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=`<span class="lamp" aria-hidden="true"></span>正在重试`;return;}
     const wait=all===null&&!['none','gone'].includes(phase),series=key=>payload?.series.find(s=>s.id===key)?.points.map(p=>p[1])||[];
     const known=series('total').filter(Number.isFinite),peak=known.length?Math.max(...known):null;
     const figure=(key,label,value,fields)=>({key,label,value,unit:'次',text:value!=null&&fields.some(k=>lower(page?.delivery24??page,k))?`至少 ${value} 次`:undefined});
@@ -257,7 +257,7 @@
       figures:[figure('peak',payload&&!payload.complete?'有记录的一小时最多':'一小时最多',peak,['total']),figure('latest-hour','最后一小时没到',series('attention').at(-1)??null,['attention','failed','pending','unconfirmed'])],
       chips:[{key:'hourly',label:'每小时的提醒',unit:'次',floor:0,lines:[{id:'sent',label:'到了',hue:'teal'},{id:'attention',label:'没到或没确认',hue:'apricot'}]}],
       say:()=>payload?.note||'每小时到了多少、没到多少'}]);
-    boards.history.set([{key:'history',...page?.groups?.find(g=>g.key==='history'),name:'每一次',wait,line:!all?U.collectionText():(historyScope||'这次没读到明细'),palette:['blue','teal'],figures:[],build:historyChapter}]);
+    boards.history.set([{key:'history',...page?.groups?.find(g=>g.key==='history'),name:'每一次',wait,line:!all?U.collectionText():(historyScope||'正在重试'),palette:['blue','teal'],figures:[],build:historyChapter}]);
     if(payload)Object.values(boards).forEach(b=>b.data(payload));
     if(all){heroRead.done();L.lightUp([hero,...Object.values(boards).flatMap(b=>b.cards())]);}
     if(all===null&&['none','gone'].includes(phase))rates.set(null);
@@ -308,7 +308,7 @@
       :`<li><b>${esc(U.date(at(r))+' '+U.time(at(r)))}</b> · ${what(r)} · ${esc(stateWord(r))}<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div></li>`);
     const missing=(emailOpenScope??emailScope)?.count>rows.length;
     U.html($('email-gaps').querySelector('[data-email-gaps]'),(cards.length?`<ul class="rows list">${cards.join('')}</ul>`:'')
-      +(missing?`<p class="delivery-note">${collecting?'正在查这一周的邮件…':U.offline?.()?'其余几封没有存到这份离线数据里。':'其余几封这次没读到。'}</p>`:''));
+      +(missing?`<p class="delivery-note">${collecting?'正在查这一周的邮件…':U.offline?.()?'其余几封没有存到这份离线数据里。':`还有 ${(emailOpenScope??emailScope).count-rows.length} 封邮件缺发送明细。`}</p>`:''));
   }
   $('email-gaps').addEventListener('toggle',async e=>{
     if(!e.target.open){emailOpenScope=null;if(shown_)show(shown_);return;}
@@ -353,7 +353,9 @@
       const covered=complete||!gap&&(reported?bucket&&gaps.length>0:loadedFrom<=left&&loadedTo>=right);
       const values=bucket?.length===0||!covered&&!bucket?.some(Boolean)?[null,null]:bucket??[0,0];
       if(values[0]===null&&left<right){
-        const reason=gap?.reason==='before_first_receipt'&&hasWindow(gap)?`现存发送回执从 ${U.date(gap.to)} ${U.time(gap.to)} 开始`
+        const firstReceipt=gap?.reason==='before_first_receipt'&&hasWindow(gap)?parse(gap.to):NaN;
+        const receiptHour=Number.isFinite(firstReceipt)?Math.floor(firstReceipt/HOUR)*HOUR:NaN;
+        const reason=Number.isFinite(firstReceipt)?`首条发送回执 ${U.date(gap.to)} ${U.time(gap.to)}，计入 ${U.time(new Date(receiptHour).toISOString())} 这一小时`
           : '这段没收到记录';
         const previous=missing_intervals.at(-1);
         if(previous?.[1]===left/1000&&previous[2]===reason)previous[1]=right/1000;
@@ -369,7 +371,7 @@
     const coveredFrom=complete||!known.length?from:Math.max(first,firstReceipt?parse(firstReceipt.to):first);
     const coveredTo=complete||!known.length?end:Math.min(end,Math.floor(last/HOUR)*HOUR+HOUR);
     const iso=t=>new Date(t).toISOString(),span=interval(iso(coveredFrom),iso(coveredTo));
-    const note=!known.length?'每小时发了多少，这次没读到':complete&&total>0&&total===sent?`近 24 小时 ${total} 次全部到了`:`${scope} ${total} 次，到了 ${sent} 次`;
+    const note=!known.length?'这段时间没有可绘制的发送记录':complete&&total>0&&total===sent?`${total} 次全部到了`:`${total} 次，到了 ${sent} 次`;
     const series=['sent','attention','total'].map((id,i)=>({id,label:['到了','没到或没确认','全部'][i],unit:'次',points:points.map(p=>[p[0],p[i+1]])}));
     return {from:iso(from),to:iso(end),series,complete,scope:`${span} · ${scope}`,note,bucket_seconds:3600,missing_intervals};
   }
@@ -441,7 +443,7 @@
     if(!button)return;
     button.hidden=!reading?.next;
     button.disabled=collecting;
-    button.textContent=reading?.failed?(U.offline?.()?'更早的记录没有存下来，连上后再读 ›':'更早的记录这次没读到，再试一次 ›'):'再显示更早的记录 ›';
+    button.textContent=reading?.failed?(U.offline?.()?'更早的记录没有存下来，连上后再读 ›':'再试一次 ›'):'再显示更早的记录 ›';
   }
   function clearDelivery(){
     page=all=payload=emailScope=emailOpenScope=null;headline=attentionScope=historyScope='';issues=[];
@@ -495,7 +497,7 @@
     // 写“统计截至”：这一句的数是后台按这个时刻统计的，下面“最近一次”是明细里读到的最新一条，可能比它晚
     const dayEnd=summary&&Number.isFinite(parse(summary.to))?`（统计截至 ${stamp(summary.to)}）`:'',most=Math.max(1,...recent.map(r=>Number.isFinite(r.count)?r.count:1)),multi=most>1?`（有的一次含 ${most} 件事）`:'';
     const missingTotal=!validCount(totals.total);
-    headline=missingTotal?'近 24 小时发了多少次提醒，这次没读到'
+    headline=missingTotal?'近 24 小时的发送总数待汇总'
       :totals.total===0?`近 24 小时${dayEnd}${scope}没有给${you()}发提醒`
       :`近 24 小时${dayEnd}${scope}给${you()}发了 ${countText(totalSource,'total',totals.total)} 次提醒${multi} · ${perChannel||(allArrived?'全部到了':`到了 ${validCount(totals.sent)?countText(totalSource,'sent',totals.sent):U.collectionText()} 次`)}`;
     const row=all[0];
