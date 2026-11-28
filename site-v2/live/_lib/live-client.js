@@ -284,12 +284,13 @@
     (hostOffline(latestConnection()) || pageFailSince && Date.now() - pageFailSince >= BACKUP_WAIT_MS);
   const fallbackLoading = () => fallbackPanels && !!backupAllowed();
   const offlineLoading = () => backupPages && offline() && !backupAllowed();
+  const showingHostOff = link => hostOffline(link) || fallbackLoading();
   const offlineCardText = (otherwise = '这块没存下来，连上后补上。') => offlineLoading() ? '加载中' : otherwise;
   const stampOf = value => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
   const heartbeatStopped = link => link?.basis === 'heartbeat' && link.heartbeat === 'stopped';
-  const connectionTitle = link => hostOffline(link) ? '电脑关机了' : '连不上电脑，正在重连';
+  const connectionTitle = off => off ? '电脑关机了' : '连不上电脑，正在重连';
   function linkReason(link) {
-    if (offlinePage) return connectionTitle(link);
+    if (offlinePage) return connectionTitle(showingHostOff(link));
     const seen = link?.basis === 'heartbeat' && (link.seen || link.since);
     return hostOffline(link) || heartbeatStopped(link) ? (Number.isFinite(Date.parse(seen)) ? `电脑自 ${shortStamp(seen)} 起连不上` : '电脑不在线')
       : link?.reason === 'service' ? '实况服务暂不可用'
@@ -483,7 +484,7 @@
     let text = remoteText || e.error || '';
     const at = dataAt(e), resourceAt = !publicPaused && Number.isFinite(Date.parse(at)) ? at : null;
     const upTo = disconnected ? resourceAt || shownUpTo() : null;
-    const off = !publicPaused && hostOffline(link), silent = !publicPaused && !off && heartbeatStopped(link);
+    const off = !publicPaused && showingHostOff(link), silent = !publicPaused && !off && heartbeatStopped(link);
     const reason = disconnected ? linkReason(link) : '';
     const conn = connInfo();
     const line = at => offlinePage ? conn.say : `${reason} · ${at ? `下面是 ${shortStamp(at)} 的数据。` : '这页的数据没存下来。'}`;
@@ -515,12 +516,12 @@
     const compactHome = liveHome && !!visibleMain && visibleMain.data === null && !fallbackLoading();
     if (offlinePage && offline()) {
       const link = latestConnection();
-      const off = hostOffline(link);
+      const off = showingHostOff(link);
       const at = visibleMain && bannerDataAt(visibleMain);
       const shownAt = fallbackPanels && !fallbackLoading() ? null : at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => dataAt(visibleEntry(e))));
       const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${backupStamp(shownAt)} 的数据`
         : backupAllowed() && fallbackFile ? '，这页的数据没存下来' : '';
-      return { stage: off ? 'off' : 'lost', say: connectionTitle(link) + suffix, emptyHome: compactHome };
+      return { stage: off ? 'off' : 'lost', say: connectionTitle(off) + suffix, emptyHome: compactHome };
     }
     if (compactHome && main.publicationRevoked) {
       return { stage: 'online', emptyHome: true, homeSummary: true, homePublication: true,
@@ -770,7 +771,7 @@
   function visibleEntry(e) {
     if (e.withdrawn || !backupAllowed()) return e;
     const saved = !itemDetail(e) && fallbackBlock(e.path);
-    if (!hostOffline(latestConnection()) && e.data !== null && (!saved || Date.parse(e.at) >= Date.parse(saved.at))) return e;
+    if (!showingHostOff(latestConnection()) && e.data !== null && (!saved || Date.parse(e.at) >= Date.parse(saved.at))) return e;
     if (!saved) return { ...e, data: null, at: null, fallbackNote: '' };
     const { block, at } = saved, file = fallbackFile;
     return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.publication.audience}:${block.seq}`,
