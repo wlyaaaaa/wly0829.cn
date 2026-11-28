@@ -2,16 +2,15 @@
 (() => {
   'use strict';
   const T = window.LiveTape, U = window.LiveUI, { esc } = U;
-  const { HOSTS, list, known, int, pct, dec, hours, ms, link, fog, field, when, big } = T;
+  const { HOSTS, list, known, int, pct, dec, hours, ms, link, field, when, big } = T;
   const STATIONS = [
     ['start', '开场与接续'], ['message', '收到消息'], ['pre-tool', '动工具前'], ['post-tool', '动工具后'], ['compact', '压缩前'],
     ['helper', '派帮手时'], ['stop', '收工'], ['idle', '空等'], ['error', '出错停下'], ['other', '其他'],
   ];
   const STATION_OF = { SessionStart: 'start', Rules: 'start', PostCompactRewake: 'start', UserPromptSubmit: 'message', PreInvocation: 'message',
     PreToolUse: 'pre-tool', PermissionRequest: 'pre-tool', AutoReview: 'pre-tool', PostToolUse: 'post-tool', PreCompact: 'compact',
-    SubagentStart: 'helper', SubagentStop: 'helper', Stop: 'stop', Notify: 'stop', Keepalive: 'idle', StopFailure: 'error' };
+    SubagentStart: 'helper', SubagentStop: 'helper', Stop: 'stop', Notify: 'stop', Keepalive: 'idle', StopFailure: 'error', FailureRetry: 'error' };
   const HOOK_GROUPS = [['in_use', '在用'], ['disabled', '停用'], ['unconfirmed', '未确认生效']];
-  const kTok = n => `${int(Math.round(n / 1000))}K 词元`;
   const REASONS = [['larger_orders', '单子比想的大'], ['rework', '返工'], ['missed_follow_up', '漏想的后续活'], ['long_tests', '长测试'], ['scope_added', '中途加需求']];
   const SIZES = [['small', '小单'], ['medium', '中单'], ['large', '大单']];
 
@@ -50,7 +49,7 @@
       const hint = version ? ` title="采样时拿这家开场读的文件跟本机现用的 ${version} 比，对不上。这家实际读的是哪版，这里看不出。"` : '';
       return `<span class="ag-rule-mismatch"${hint}>没比对上</span>`;
     }
-    return entry?.current === true && version ? `${rulePart(`${version} · `)}<wbr>${rulePart('跟本机现用的一致')}` : '没读到';
+    return entry?.current === true && version ? `${rulePart(`${version} · `)}<wbr>${rulePart('跟本机现用的一致')}` : '版本待核实';
   }
   // 页顶那一排：全部｜Claude｜Codex｜Antigravity，和本页切时段的按钮同一种样子，一眼看得出能点
   const picker = () => `<div class="tp-seg ag-pick" role="group" aria-label="看哪一家"><button type="button" data-only="all" aria-pressed="${!only}">全部</button>${HOSTS.map(h =>
@@ -63,8 +62,16 @@
   const inventory = d => Array.isArray(d.hook_inventory) ? d.hook_inventory : null;
   const hostHooks = (d, h) => inventory(d)?.filter(hook => hook.host === h.name);
   const stationOf = hook => STATION_OF[hook.key?.split(':')[0]] || 'other';
-  const compactLimit = x => Number.isFinite(x?.compact_tokens) && x.compact_tokens > 0
-    ? `${x.compact_tokens_basis === 'configured_estimate' ? '约 ' : ''}${kTok(x.compact_tokens)}` : '';
+  const compactStamp = x => x?.compact_stale_at ? `<small>这是 ${esc(when(x.compact_stale_at))} 读到的</small>` : '';
+  function compactReadout(config) {
+    const limit = config?.compact_tokens;
+    if (config?.compact_tokens_basis === 'configured_estimate' || !Number.isSafeInteger(limit) || limit <= 0) {
+      return F(config?.compact) || '压缩线待核实';
+    }
+    const count = limit % 10000 === 0 ? `${int(limit / 10000)} 万` : `${int(limit)} `;
+    const scope = config.compact_scope === 'total' ? '总' : config.compact_scope === 'body_after_prefix' ? '新增' : '';
+    return `${keep(`${count}${scope} token 就压缩`)} ${compactStamp(config)}`;
+  }
   const firstTime = id => { const fresh = !drawn.has(id); drawn.add(id); return fresh; };
 
   function checks(d, h) {
@@ -84,9 +91,8 @@
     const c = checks(d, h), x = hostData(d, h), health = list(d.health?.providers).find(p => p.id === h.id) || {};
     const issues = list(health.issues);
     const owner = health.status === 'owner', ignored = health.status === 'ignored', failed = issues.length || c.fail.length;
-    const unknownDiff = c.unknown || ['missing', 'unknown'].includes(health.status);
     const tone = failed ? (owner ? 'owner' : 'repair') : c.unknown ? 'off' : 'ok';
-    const word = owner ? `要${T.you(viewer)}看` : failed ? keep(`差 ${failed} 处`) : c.unknown ? `${keep(`${c.unknown} 项`)}没读到` : '全对上';
+    const word = owner ? `要${T.you(viewer)}看` : failed ? keep(`差 ${failed} 处`) : c.unknown ? `${keep(`${c.unknown} 项`)}待核实` : '全对上';
     const statusText = html => (h.id === 'codex' && !html.includes('<') ? html.replace(/\bPlugin\w+:[\w-]+@[\w-]+|钩子说明|钩子，?|说明|它是干什么的/g,
       word => word.startsWith('Plugin') ? `<span class="ag-truncate" title="${word}">${word}</span>` : `<span class="ag-status-word">${word}</span>`) : html).replace(/(^Codex |」)装着/, '$1' + keep('装着'));
     const fixer = i => F(i.handler_text, '谁在修') || (i.handler ? `${F(i.handler, '谁在修')}${i.repairing === false ? '' : '在修'}` : '');
@@ -107,7 +113,7 @@
       <div class="ag-score__main"><div><p class="ag-score__word" data-tone="${tone}">${word}</p>${fix}
         <p class="tp-small">设置 ${c.unknown || c.fail.length ? `${keep(`${c.total} 项里`)} ${keep(`${c.pass} 项照规矩`)}` : keep(`${c.total} 项都照规矩`)}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
         ${T.ring(c.pass, c.total, { color: T.TONE[tone] || T.TONE.repair })}</div>
-      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? '这家没有自带记忆。' : ''}${c.unknown ? keepWords('有几项设置这次没读到。') : ''}${unknownDiff ? keepWords('差异这次没读到，不知道有没有要处理的。') : '没有要处理的差异。'}</p>`}</article>`;
+      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? '这家没有自带记忆。' : ''}${c.unknown ? '有设置待核实。' : '没有需要处理的差异。'}</p>`}</article>`;
   }
   // 首卡不另写“截至”：它就是这一轮的 d.at，顶栏“读到”或大标题区已经写过（页头同一时刻只说一次，本人 11-24 16:13 看图点头，M746）
   const statusSection = d => `<section class="tp-panel" id="status"><div class="tp-panel__head"><h2>三家现在管得对不对</h2></div>
@@ -141,10 +147,8 @@
   }
   function accuracyColumn(d) {
     return `<div class="ag-acc">${accuracyAll(d)}${HOSTS.map(h => {
-      const e = est(d, h), w = inPeriod(d, estPeriod, h)?.work;
-      const noWork = !missing(d, h) && e.samples === 0 && w?.starts === 0 && w.finishes === 0
-        && w.work_orders === 0 && d.work_stats.ignored_rows === 0;
-      const body = missing(d, h) || !e.samples ? `<p class="tp-mid" data-tone="off">${noWork ? '这段时间没有完工' : '完工时间没采到'}</p>`
+      const e = est(d, h);
+      const body = missing(d, h) || !e.samples ? `<p class="tp-mid" data-tone="off">${esc(missing(d, h) ? '还没采上' : estPeriod === 'all' ? '没有完工记录' : '这段时间没有完工')}</p>`
         : `<p class="tp-big">${big(e.accuracy * 100, 'acc-' + h.id)}<small>%</small></p><p class="tp-small"><span>按时 <b>${pct(e.on_time)}</b></span><span>${int(e.samples)} 件</span></p>`;
       return `<div class="ag-acc__row${dim(h.id)}" data-host="${h.id}"><span class="tp-hostname">${h.name}</span><div>${body}</div></div>`;
     }).join('')}</div>`;
@@ -246,8 +250,8 @@
   }
   function estimateSection(d) {
     const ws = d.work_stats;
-    const unavailable = ws?.unavailable_reason;
-    if (!ws || unavailable) return `<section class="tp-panel" id="estimate"><div class="tp-panel__head"><h2>工期准不准</h2></div><p class="tp-empty">${!ws || unavailable === WORK_READ_FAILED ? '工期账这次没读到。' : esc(unavailable)}</p></section>`;
+    if (!ws) return `<section class="tp-panel" id="estimate"><div class="tp-panel__head"><h2>工期准不准</h2></div><p class="tp-empty">工期统计暂缺。</p></section>`;
+    if (ws.unavailable_reason) return `<section class="tp-panel" id="estimate"><div class="tp-panel__head"><h2>工期准不准</h2></div><p class="tp-empty">${esc(ws.unavailable_reason)}</p></section>`;
     // 时间那排在标题行右边（照 16:35 点头的图），准的比例、实际是估的几倍、超时原因、三种估法跟着换；按周走势本来就按周画，不跟着换
     // 施工账统计与本页同次生成，后端只在这项的时间戳省掉小数秒。
     const recordedAt = ws.as_of === d.at ? '' : asof(ws.as_of, typeof d.at === 'string' && d.at.replace(/\.\d+(?=Z|[+-]\d\d:\d\d$)/, ''));
@@ -257,7 +261,7 @@
     const band = [long?.early_fraction, long?.late_fraction, splitAt].every(known) ? [1 - long.early_fraction, 1 + long.late_fraction] : null;
     const limit = band ? T.duration(splitAt * 60) : '';
     const bandNote = band ? `绿带按估 ${limit}及以上的单子画：比估的早 ${pct(long.early_fraction)} 到晚 ${pct(long.late_fraction)} 都算准，正好在边上也算。`
-      : '估时允许范围这次没读到，绿带先不画，下一轮会自动再读。';
+      : '估算程序未提供允许范围，绿带暂缺。';
     const shortNote = limit && [short?.early_minutes, short?.late_minutes].every(known)
       ? `估不到 ${esc(limit)}的单子，早 ${int(short.early_minutes)} 分钟到晚 ${int(short.late_minutes)} 分钟算准。` : '';
     const weeks = weekLabels(d).length;
@@ -285,17 +289,17 @@
     const w = workFor(d, h), lost = missing(d, h);
     const models = list(w?.models).filter(m => !summaryModel(m)).sort((a, b) => b.count - a.count);
     const orders = !w ? null : known(w.work_orders) ? w.work_orders : known(w.orders) ? w.orders - list(w.models).filter(summaryModel).reduce((s, m) => s + m.count, 0) : null;
-    // 一件没开工、也没有完工用时，就是 0 小时，不写“没读到”（沿 r79）
+    // 一件没开工、也没有完工用时，就是 0 小时（沿 r79）
     const minutes = !w ? null : known(w.actual_minutes) ? w.actual_minutes : w.starts === 0 ? 0 : null;
-    const cell = (label, value, unit, key, fmt) => `<div class="ag-work__row"><span>${label}</span>${!w ? '<b class="tp-fog">这次没读到</b>' : lost && key !== 'orders' ? '<b class="tp-fog">没采到</b>'
-      : known(value) ? `<b class="tp-mid">${big(value, `work-${h.id}-${key}-${period}`, fmt)}<small>${unit}</small></b>` : `<b class="tp-fog">没读到</b>`}</div>`;
+    const cell = (label, value, unit, key, fmt) => `<div class="ag-work__row"><span>${label}</span>${!w ? '<b class="tp-fog">后台还没送来</b>' : lost && key !== 'orders' ? `<b class="tp-fog">还没采上</b>`
+      : known(value) ? `<b class="tp-mid">${big(value, `work-${h.id}-${key}-${period}`, fmt)}<small>${unit}</small></b>` : `<b class="tp-fog">统计暂缺</b>`}</div>`;
     // 型号是普通清单，不做成像按钮的圆角小签；超过 4 种的“另 N 种”是真按钮，就地展开全部、再点收起（本人 11-23 23:53：“这种怎么都按不了？”）
     const fold = U.shouldFold(models.length - 4), open = modelsOpen.has(h.id), shown = open || !fold ? models : models.slice(0, 4);
     const more = fold ? `<button type="button" class="ag-more" data-models="${h.id}" aria-expanded="${open}">${open ? '收起' : `另 ${models.length - 4} 种`}<span class="tp-chev" aria-hidden="true"></span></button>` : '';
     return `<article class="ag-work${dim(h.id)}" data-host="${h.id}"><header>${h.name}</header>
       ${cell('开工', w?.starts, '件', 'starts')}${cell('登记工时', known(minutes) ? minutes / 60 : null, '小时', 'hours', 'dec')}${cell('派出去', orders, '单', 'orders')}
-      <div class="ag-modelbox">${!w ? '<p class="tp-muted ag-models__none">这次没读到</p>' : shown.length ? `<ul class="ag-models">${shown.map(m => `<li><span>${esc(MODEL(m.model))} · ${esc(m.effort)}</span><b>${int(m.count)}</b></li>`).join('')}</ul>` : '<p class="tp-muted ag-models__none">没有派单</p>'}${more}</div>
-      ${lost ? `<p class="tp-small">开工和登记工时这一家没采到，${keep('派单数')}是派活工具记的。</p>` : ''}</article>`;
+      <div class="ag-modelbox">${!w ? '<p class="tp-muted ag-models__none">后台还没送来</p>' : shown.length ? `<ul class="ag-models">${shown.map(m => `<li><span>${esc(MODEL(m.model))} · ${esc(m.effort)}</span><b>${int(m.count)}</b></li>`).join('')}</ul>` : '<p class="tp-muted ag-models__none">没有派单</p>'}${more}</div>
+      ${lost ? '<p class="tp-small">开工和登记工时这一家还没采上，派单数是派活工具记的。</p>' : ''}</article>`;
   }
   function workSection(d) {
     const ws = d.work_stats;
@@ -326,21 +330,18 @@
   function configSection(d) {
     const x = h => hostData(d, h);
     const entries = HOSTS.map(h => x(h).entry || {});
-    const tools = h => Array.isArray(x(h).tools) ? (x(h).tools.length ? x(h).tools.map(t => `<span class="ag-tool-name">${F(t.name)}</span>`).join('、') : '没有') + (x(h).tools_scope ? `<small>${F(x(h).tools_scope).replace(/为准|未计入/g, keep)}</small>` : '') : '没读到';
-    const unlock = h => { const t = U.fieldText(d.unlock?.[h.name], viewer); return t ? esc(t.replace(/^已登记的 ?(Claude|Codex|Antigravity) ?桌面版/, '已登记的桌面版').replace(/^(Claude|Codex|Antigravity) ?/, '')).replace(/验证有效期/g, keep) : '没读到'; };
-    const memory = h => h.id === 'antigravity' ? `这家没有这一项，${keep('不用读')}${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
-      : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : '没读到';
-    const compact = h => {
-      const limit = compactLimit(x(h));
-      return limit ? `${limit}就压缩${known(x(h).context_window) ? `<small>配的窗口是 ${kTok(x(h).context_window)}</small>` : ''}`
-        : F(x(h).compact) || '没读到';
-    };
+    const tools = h => Array.isArray(x(h).tools) ? (x(h).tools.length ? x(h).tools.map((t, i, names) =>
+      `<span class="ag-tool-name">${F(t.name)}${i < names.length - 1 ? '、' : ''}</span>`).join('<wbr>') : '没有') + (x(h).tools_scope ? `<small>${F(x(h).tools_scope).replace(/为准|未计入/g, keep)}</small>` : '') : '工具清单暂缺';
+    const unlock = h => { const t = U.fieldText(d.unlock?.[h.name], viewer); return t ? esc(t.replace(/^已登记的 ?(Claude|Codex|Antigravity) ?桌面版/, '已登记的桌面版').replace(/^(Claude|Codex|Antigravity) ?/, '')).replace(/验证有效期/g, keep) : '解除授权的说明暂缺'; };
+    const memory = h => h.id === 'antigravity' ? `这家没有${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
+      : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : '记忆设置待核实';
+    const compact = h => compactReadout(x(h));
     const waits = HOSTS.map(h => x(h).waits_for_owner === false || /EAGER/.test(String(x(h).approval || '')));
     const rulesLink = link('/rules/', `${rulePart('规则页放的是网站上发布的那版，')}<wbr>${rulePart('每天 07:20 查一次、有新版才换，')}<wbr>${rulePart('所以可能比本机现用的旧 ›')}`);
     const rows = [
-      row(`<span title="${ruleHint}">${RULE_CHECK}</span>`, entries.map(ruleStatus), { diff: entries.map(e => e.current === false) }),
+      row(`<span title="${ruleHint}">${RULE_CHECK}</span> ${link('/live/project/?id=agents#rule-history', '逐版记录 ›')}`, entries.map(ruleStatus), { diff: entries.map(e => e.current === false) }),
       // 开场页那一格点进开场页，直接落在这一家（本人 11-24 01:36 定 FEDQ2 选 A）
-      row('入口规则多少字', HOSTS.map((h, i) => `${known(entries[i].characters) ? `${int(entries[i].characters)} 字` : '没读到'}${link(`/live/agents/opening/?family=${h.id}`, '看开场页 ›')}`)),
+      row('入口规则多少字', HOSTS.map((h, i) => `${known(entries[i].characters) ? `${int(entries[i].characters)} 字` : '字数暂缺'}${link(`/live/agents/opening/?family=${h.id}`, '看开场页 ›')}`)),
       row('自带记忆', HOSTS.map(memory), { diff: HOSTS.map(h => x(h).memory === true) }),
       row('对话装多满会压缩', HOSTS.map(compact)),
       row('动手前停不停下等批准', HOSTS.map((h, i) => waits[i] ? `不停，直接动手<a class="tp-link" href="#hooks-pre-tool">要拦的几样在钩子“动工具前” ›</a>` : '会停下等批准'),
@@ -349,7 +350,7 @@
       row('多接的工具', HOSTS.map(tools), { note: ['电脑接口、Google 以外', asof(d.tools_at, d.at)].map(esc).filter(Boolean).join('<br>') }),
     ];
     const codexReview = x(HOSTS[1]).reviewer === 'auto_review';
-    return `<section class="tp-panel" id="settings"><div class="tp-panel__head"><h2>开场和接续 · 动手和权限<small>三家一样的合成一格，不一样的标黄</small></h2></div>
+    return `<section class="tp-panel" id="settings"><div class="tp-panel__head"><h2>开场和接续 · 动手和权限<small>三家一样的并成一格，不一样的标黄</small></h2></div>
       <table class="tp-table ag-config"><thead><tr><th scope="col">项目</th>${HOSTS.map(h => `<th scope="col" data-host="${h.id}"${dimAttr(h.id)}><i class="tp-swatch"></i>${h.name}</th>`).join('')}</tr></thead>
       <tbody>${rows.join('')}</tbody></table>
       <p class="tp-small ag-foot">${codexReview ? 'Codex 动工具前要批准的，先由它自带的审核模型审；这只管工具请求，要你点头或验证的大事照规矩还是找你。' : ''}${rulesLink}</p></section>`;
@@ -367,24 +368,23 @@
     const key = `${station}/${h.id}`, flashKey = `${p}/${key}`, before = cellsBefore.get(flashKey);   // 切时间段不闪，同一段次数变了才闪
     const flash = before != null && before !== cell.runs ? ' tp-flash' : '';
     cellsBefore.set(flashKey, cell.runs);
-    const stats = known(cell.runs) ? `<span>${int(cell.runs)} 次</span> <span>${ms(cell.median_ms)}</span>` : '<span>次数没采到</span>';
+    const stats = known(cell.runs) ? `<span>${int(cell.runs)} 次</span> <span>${ms(cell.median_ms)}</span>` : '<span>次数还没采上</span>';
     const badges = [known(cell.blocked) && cell.blocked > 0 && `<span class="ag-badge" data-tone="repair">拦 ${int(cell.blocked)}</span>`,
-      known(cell.errors) && cell.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(cell.errors)}</span>` : unmeasuredErrors(cell) && '<span class="tp-small">没采到</span>'].filter(Boolean).join('');
+      known(cell.errors) && cell.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(cell.errors)}</span>` : unmeasuredErrors(cell) && '<span class="tp-small">未采到</span>'].filter(Boolean).join('');
     return `<td class="ag-heat${flash}${dim(h.id)}" style="--heat:${(.05 + heat * .38).toFixed(3)}" data-host="${h.id}"><button type="button" data-cell="${key}" aria-expanded="${expanded === key}" aria-controls="hook-detail-${station}">
       <span class="ag-heat-stats"><span>${count} 条</span> ${stats}</span>${badges ? `<span class="ag-heat-badges">${badges}</span>` : ''}<span class="tp-chev" aria-hidden="true">${expanded === key ? '收起' : ''}</span></button></td>`;
   }
   function hookCard(d, hook, withSample = false) {
     const id = HOSTS.find(h => h.name === hook.host)?.id;
     const sample = withSample && list(d.latest_context).find(r => r.host === hook.host && r.hook === hook.key);
-    const preCompact = hook.key === 'PreCompact', limit = preCompact && compactLimit(d.hosts?.[hook.host]);
-    // 旧说明的开头抄了设置值。触发和动作继续用目录原文，自动压缩线随配置读口。
+    const preCompact = hook.key === 'PreCompact' && ['Claude', 'Codex'].includes(hook.host);
     const summary = preCompact && typeof hook.summary === 'string' ? hook.summary.replace(/^对话装到[^\n]*?(?=你也可以手动压缩)/, '') : hook.summary;
     const { install_state, metrics_state } = list(d.hooks).find(row => row.host === hook.host && row.key === hook.key) || {};
     const notes = [['已生效', '已停用', '生效未确认'].includes(install_state) && install_state, hook.implementation?.description,
       hook.implementation?.evidence, metrics_state === '后台实现，未写入统一计时' && metrics_state, hook.reason];
     return `<article class="ag-hook${dim(id)}" data-host="${esc(id || '')}"><h4><span class="ag-truncate" title="${esc(U.fieldText(hook.name, viewer))}">${F(hook.name, '钩子名称')}</span><small class="tp-hostname">${F(hook.host)}</small></h4>
-      <p class="tp-small">${keepWords(F(summary, '钩子说明') || '说明还没读到')}</p>
-      ${preCompact ? `<p class="ag-hook__num">${limit ? `自动压缩线 ${keep(limit)}` : '自动压缩线这次没读到'}</p>` : ''}
+      ${preCompact ? `<p class="tp-small">${keepWords(`${hook.host} 开始压缩那一刻跑，自动压缩和你手动压缩都跑。`)}</p>` : ''}
+      <p class="tp-small">${keepWords(F(summary, '钩子说明') || '钩子说明暂缺')}</p>
       ${notes.filter(Boolean).map(note => `<p class="ag-hook__num">${keepWords(F(note))}</p>`).join('')}
       ${sample?.text != null ? `<details class="tp-details" id="sample-${esc(hook.host + '-' + hook.key)}"><summary class="live-disclosure">最近一次塞给 AI 的原样 · ${esc(when(sample.at))}</summary><pre>${F(sample.text, '这次塞的内容')}</pre></details>` : ''}</article>`;
   }
@@ -399,24 +399,24 @@
     // 按需更新快核：据规则仓 docs/operations/context-hooks.md 和三家现行设置核改后生效时机。
     const rolloutNote = '改了钩子以后：Claude 开着的对话也会自己换上新的；Codex 要新开的线程才用新的，已经开着的线程一般还用旧的；Antigravity 要完整退出再打开才用新的。';
     const top = `<div class="tp-panel__head ag-hookhead"><h2>钩子</h2>${timeSeg('hook', p)}<p class="ag-hooklead">${keepWords(`钩子是三家在固定当口自动跑的小程序，次数和耗时由程序自动量。${rolloutNote}`)}</p>${asof(hv?.at || hs.at || d.at) ? `<span class="tp-asof">${esc(asof(hv?.at || hs.at || d.at))}</span>` : ''}</div>`;
-    if (!hooks) return `<section class="tp-panel" id="hooks">${top}<p class="tp-empty">钩子清单这次没读到。</p></section>`;
+    if (!hooks) return `<section class="tp-panel" id="hooks">${top}<p class="tp-empty">钩子清单暂缺。</p></section>`;
     const head = HOSTS.map(h => {
       const t = totals[h.id] || {};
-      const parts = [`登记 ${int(hostHooks(d, h).length)} 条`, known(t.runs) ? `跑 ${big(t.runs, 'hooks-' + h.id)} 次` : '次数没采到', known(t.median_ms) && `中位 ${ms(t.median_ms)}`,
-        known(t.blocked) && `拦 ${int(t.blocked)} 次`, known(t.errors) ? `出错 ${int(t.errors)} 次` : unmeasuredErrors(t) && '没采到'];
+      const parts = [`登记 ${int(hostHooks(d, h).length)} 条`, known(t.runs) ? `跑 ${big(t.runs, 'hooks-' + h.id)} 次` : '次数还没采上', known(t.median_ms) && `中位 ${ms(t.median_ms)}`,
+        known(t.blocked) && `拦 ${int(t.blocked)} 次`, known(t.errors) ? `出错 ${int(t.errors)} 次` : unmeasuredErrors(t) && '未采到'];
       const note = outcomeShort(t) ? `拦、错只算记了的 ${keep(`${int(t.blocked_samples)} 次`)}` : '';
       return `<p class="ag-hooktotal${dim(h.id)}" data-host="${h.id}"><span class="tp-hostname">${h.name}</span> ${parts.map(part => `<span>${part || ''}</span>`).join(' ')} <small class="tp-small">${note}</small></p>`;
     }).join('');
     const body = STATIONS.map(([id, label]) => {
-      const alerts = id === 'error' ? HOSTS.map(h => { const r = hostData(d, h).error_stop || {}; return `<span data-host="${h.id}"${dimAttr(h.id)}><b class="tp-hostname">${h.name}</b> ${F(r.status) || '没读到'}</span>`; }).join('') : '';
+      const alerts = id === 'error' ? HOSTS.map(h => { const r = hostData(d, h).error_stop || {}; return `<div data-host="${h.id}"${dimAttr(h.id)}><b class="tp-hostname">${h.name}</b> ${F(r.status) || '推送状态暂缺'}</div>`; }).join('') : '';
       const host = expanded?.startsWith(id + '/') && HOSTS.find(h => h.id === expanded.split('/')[1]);
       const detail = host ? hostHooks(d, host).filter(r => stationOf(r) === id).map(hook => hookCard(d, hook, true)).join('') : '';
       return `<tr id="hooks-${id}"><th scope="row">${label}</th>${HOSTS.map(h => hookCell(hooks, id, h, hv, p)).join('')}</tr>
         <tr id="hook-detail-${id}" class="ag-detailrow"${host ? '' : ' hidden'}><td colspan="4">${host ? `<p class="tp-sub">${label} · <span class="tp-hostname" data-host="${host.id}">${host.name}</span></p><div class="ag-hooks">${detail}</div>` : ''}</td></tr>
-        ${alerts ? `<tr><th scope="row">推手机</th><td colspan="3" class="ag-errorrow">三家由实况程序统一看对话状态，确认是出错停下了就推手机。<span class="ag-errorhosts">${alerts}</span></td></tr>` : ''}`;
+        ${alerts ? `<tr><th scope="row">推手机</th><td colspan="3" class="ag-errorrow">三家由实况程序统一看对话状态，确认是出错停下了就推手机。<div class="ag-errorhosts">${alerts}</div></td></tr>` : ''}`;
     }).join('');
     return `<section class="tp-panel" id="hooks">${top}
-      <div class="ag-hooktotals">${head}</div>${HOSTS.some(h => totals[h.id]?.runs && totals[h.id].blocked == null && totals[h.id].errors == null) ? '<p class="tp-small">拦了几次、出错几次没采到，先只有次数和耗时。</p>' : ''}${HOSTS.some(h => outcomeShort(totals[h.id]))
+      <div class="ag-hooktotals">${head}</div>${HOSTS.some(h => totals[h.id]?.runs && totals[h.id].blocked == null && totals[h.id].errors == null) ? '<p class="tp-small">拦了几次、出错几次这两样还没采上，先只有次数和耗时。</p>' : ''}${HOSTS.some(h => outcomeShort(totals[h.id]))
         ? '<p class="tp-small">旧日志只记了次数和耗时，没记拦没拦、错没错；拦和错只按记了的那部分算，更早的那部分没采上，不算 0。</p>' : ''}
       <table class="tp-table ag-hooktable"><thead><tr><th scope="col">当口</th>${HOSTS.map(h => `<th scope="col" data-host="${h.id}"${dimAttr(h.id)}><i class="tp-swatch"></i>${h.name}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>
       <p class="tp-small ag-foot">格子越深跑得越多；点开可看这个当口的钩子和最近一次塞给 AI 的原样。</p>${hookGroups(d, hooks)}</section>`;
@@ -424,9 +424,8 @@
 
   // 快讯只列开工和完工，缺 feed 时用本周开工数。
   const WORK_KINDS = new Set(['work_start', 'work_finish']);
-  const WORK_READ_FAILED = '本次读不到工期账本。';
   const WORK_UNAVAILABLE = new Map([
-    [WORK_READ_FAILED, '三家开工、完工的记录这次没读到，下一轮会自动再读'],
+    ['本次读不到工期账本。', '工期账本暂不可用，开工和完工记录会自动重试'],
     ['工期账本还未生成。', '三家开工、完工的记录还没生成，有了会出现在这里'],
   ]);
   function feed(d) {
@@ -440,23 +439,19 @@
     const d = state?.data;
     viewer = T.viewerOf(state);
     if (!d) {
-      const reading = !state?.offline && ['idle', 'wait', 'slow'].includes(state?.phase);
-      T.paint(page.root, T.placeholder(state, '智能体'));
-      page.tick.set(reading ? [{ text: '加载中' }] : [], { off: true });
+      T.paint(page.root, T.placeholder(null, '智能体'));
+      page.tick.set([{ text: '加载中' }], { off: true });
       return;
     }
     const headerAt = state.offline || state.conn?.stage === 'retrying' ? state.conn?.shownAt : state.shownAt;
-    const waitingAt = !state.offline && (state.warming || state.conn?.stage === 'retrying') && T.when(d.at || state.shownAt);
-    const headAt = waitingAt ? `${waitingAt} 的数` : asof(d.at, headerAt);
+    const headAt = asof(d.at, headerAt);
     const html = `<div class="tp-head"><div><h1>智能体</h1><p>三家 AI 被管得对不对、估工期准不准、干了多少活，再往下是三家怎么被管：设置和钩子。</p></div>
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
       ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at) }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof }) || ''}${configSection(d)}${hooksSection(d)}`;
     T.paint(page.root, html);
     const rows = feed(d), reason = d.work_stats?.unavailable_reason;
     if (reason && !rows.some(row => row.text)) rows.push({ text: WORK_UNAVAILABLE.get(reason) ?? reason });
-    const savedFeed = state.offline && !rows.length && Array.isArray(d.feed) && T.when(d.at);
-    if (savedFeed) rows.push({ text: `${savedFeed} 的快讯 · 没有新动静` });
-    page.tick.set(rows, { off: state.offline });
+    page.tick.set(rows.length || !state.offline ? rows : [{ text: '正在重连' }], { off: state.offline });
     if (!landed && location.hash === '#hours') {
       const section = document.getElementById('hours');
       // 跨页过渡期间下一帧可能晚于锚点定位。工时区画出来就滚到同一个锚点。

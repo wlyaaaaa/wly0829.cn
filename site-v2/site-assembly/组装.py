@@ -1423,7 +1423,7 @@ def build_live_fallback():
         if result.returncode:
             tail = ' | '.join((result.stderr or '').strip().splitlines()[-3:])
             raise ValueError(f'命令退出 {result.returncode}' + (f'：{tail}' if tail else ''))
-        data = live_fallback.read_checked_fallback(out)
+        data = live_fallback.read_checked_fallback(out, assembling=True)
         print(f'实况垫底文件：{len(data["resources"])} 个资源，数据截止 {data.get("at", "未知")}')
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         out.unlink(missing_ok=True)
