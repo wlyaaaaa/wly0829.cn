@@ -91,7 +91,7 @@
   const TASK_PAGES = PAGES.filter(p => p.id === 'tasks');
   const HOME_IDS = PAGES.filter(p => !TASK_PAGES.includes(p)).map(p => p.id);
   const cards = Object.fromEntries(IDS.map((id) => [id, $(id)]));
-  const columns = [...document.querySelectorAll('.board__col')];
+  const columns = [...document.querySelectorAll('.board__col')], balancedCards = IDS.filter(id => id !== 'projects').map(id => cards[id]);
   // 首页默认预览：先满足已有下限，只有两栏无法用默认条数贴齐时才考虑加行。
   // 左栏有智能体、AI 账本两张卡（本人 11-22 23:33）：做完的对话最少可以只列 1 条来配平两栏；在干的对话照旧全列（M489，第 6 批原样）
   const previewRange = { needs: [3, 5], active: [3, 5], done: [1, 5], tasks: [3, 5], backups: [3, 5], projectChanges: [3, 5], projectGroup: [5, 5] };
