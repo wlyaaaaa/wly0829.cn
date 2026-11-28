@@ -282,7 +282,7 @@
   const offline = () => !publicPaused && latestConnection()?.state === 'offline';
   // 实况和授权只认边缘确认的 Windows 关机或两路外探；根首页的副屏仍沿用自己的读法。
   const hostOffline = link => link?.reason === 'host-off';
-  const BACKUP_WAIT_MS = (fallbackPanels ? 20 : 10) * 60_000;
+  const BACKUP_WAIT_MS = 20 * 60_000;
   const backupAllowed = () => backupPages && offline() &&
     (hostOffline(latestConnection()) || pageFailSince && Date.now() - pageFailSince >= BACKUP_WAIT_MS);
   const fallbackLoading = () => fallbackPanels && !!backupAllowed();
