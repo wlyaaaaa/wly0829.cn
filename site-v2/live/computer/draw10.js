@@ -75,7 +75,7 @@
     const noClientRecord = !client.some(([, value]) => value)
       && ['resolution', 'fps', 'dropped_frames', 'latency_ms'].every(key => s.missing?.[key] === '没有记录');
     const known = rows.filter(([, v]) => v), note = [
-      noClientRecord && '笔记本上实际看到的分辨率、帧率、丢帧和延迟，这一场还没读到（没有记录）',
+      noClientRecord && '笔记本上实际看到的分辨率、帧率、丢帧和延迟，这一场没有笔记本端的记录',
       s.gap && field(s.gap, '串流记录的缺口', viewer),
       stamp(s.source_at ?? s.at) && `${U.isStale(s) ? '最后读到' : '读数时间'} ${render(stamp(s.source_at ?? s.at))}`,
     ].filter(Boolean).join(' · ');

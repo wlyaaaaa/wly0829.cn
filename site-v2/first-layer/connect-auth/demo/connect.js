@@ -117,7 +117,7 @@
       // 读到了、两台都没有这家的接法：照实说接不了，别写成像还在读（访客会干等）
       const none = !!known() && !known().endpoints?.main?.plans?.[pick.who] && !known().endpoints?.sub?.plans?.[pick.who];
       const label = segs.who?.querySelector(`.seg__opt[data-v="${pick.who}"]`)?.textContent.trim();
-      return [el('p', 'say', offlineNote || loadNote || (reading && !data ? '正在读这个接法…' : none && label ? `两台电脑现在都接不了“${label}”。` : '还没读到这个接法。'))];
+      return [el('p', 'say', offlineNote || loadNote || (reading && !data ? '正在读这个接法…' : none && label ? `两台电脑现在都接不了“${label}”。` : '正在重试连接状态。'))];
     }
     // Claude、Codex：先写明是哪台上的程序去连
     if (plan.where) {
@@ -227,7 +227,7 @@
       const s = document.createElement('script');
       s.src = '/live/_lib/live-client.js';
       s.onload = done;
-      s.onerror = () => { fetching = false; s.remove(); loadNote = '连接状态还没读到，请重新加载。'; reading = false; show(false); document.body.classList.add('is-ready'); retry ||= setInterval(fetchClient, 60000); };
+      s.onerror = () => { fetching = false; s.remove(); loadNote = '连接状态正在重试。'; reading = false; show(false); document.body.classList.add('is-ready'); retry ||= setInterval(fetchClient, 60000); };
       document.head.append(s);
     }
     addEventListener('online', fetchClient);
@@ -256,5 +256,5 @@
   document.body.classList.add('is-ready');
   // 已经画出能用的接法就留着，不拿一句“没读到”盖掉
   const sheet = document.getElementById('sheet');
-  if (!sheet.querySelector('.rows, .cmds')) sheet.textContent = '连接状态还没读到，请重新加载。';
+  if (!sheet.querySelector('.rows, .cmds')) sheet.textContent = '连接页面加载失败，请重新加载。';
 });

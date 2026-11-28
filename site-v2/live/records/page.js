@@ -24,7 +24,7 @@
   const enc = encodeURIComponent;
   // 只有 403 表示不给公开；404/503 表示这块暂时取不到，不推断为私人内容。
   const locked = s => s.meta?.status === 403 && s.meta?.viewer?.kind === 'public';
-  const missingText = (s, what = '这些记录') => s.offline || U.offline?.() ? '这块没存下来，连上后补上。' : [404, 503].includes(s.meta?.status) ? `${titleText(what, '这些记录')}暂时读不到` : U.collectionText();
+  const missingText = (s, what = '这些记录') => s.offline || U.offline?.() ? '这块没存下来，连上后补上。' : [404, 503].includes(s.meta?.status) ? `${titleText(what, '这些记录')}正在重试` : U.collectionText();
   const missingHtml = (s, what) => locked(s) ? marker({ visibility: 'owner' }, 'public', titleText(what, '这些记录')) : U.fieldHtml(missingText(s, what), { name: '记录内容', kind: recordViewer });
   const skillUsageSection = id === 'agents' && ['skill_usage', 'skill_rows'].includes(section);
   const label = { results: '处理结果', archives: '档案检查', site_todo_missing_intros: '还没介绍页', ...(skillUsageSection ? { [section]: '技能使用' } : {}) };
@@ -462,7 +462,7 @@
     const rows = ordered.map((r, i) => {
       const row = bookRow(r, data, i);
       if (row.wide || row.locked) return row;
-      const version = value => value == null || value === '' ? '版本没读到' : value;
+      const version = value => value == null || value === '' ? '版本待核对' : value;
       const deviceCells = A.deviceColumns.map(({ id }) => {
         const device = r.devices?.[id];
         return A.deviceCell({ ...r, devices: { [id]: { ...device, version: version(device?.version) } } }, id, humanTime);
@@ -483,12 +483,12 @@
       const row = bookRow(r, data, i), n = A.recorded;
       if (row.wide) return row;
       const cells = [row.nameCell ?? row.cells[0], n(r.d7), n(r.d30 ?? r.count), `${n(r.claude_d7)} / ${n(r.claude_d30 ?? r.claude)}`, `${n(r.codex_d7)} / ${n(r.codex_d30 ?? r.codex)}`,
-        [r.antigravity_d7, r.antigravity_d30].map(value => value == null ? n(value) : `至少 ${n(value)}`).join(' / '), row.never ? `<span class="book-never">${text('没用过')}</span>` : text(r.last_at ? humanTime(r.last_at) : '没读到')];
+        [r.antigravity_d7, r.antigravity_d30].map(value => value == null ? n(value) : `至少 ${n(value)}`).join(' / '), row.never ? `<span class="book-never">${text('没用过')}</span>` : text(r.last_at ? humanTime(r.last_at) : '未标最后使用时刻')];
       // 名字格只放名字；Claude、Codex 各自的累计和最近一次点开这一行看。摘要卡“用得最多”写近 30 天、“很久没用”写最近一次（这张表第 2、3 格不是这两样）
       return { ...row, cells, detail: row.skillMore || row.detail || '', pick: { count: cells[2], last: r.last ? text(stamp(r.last)) : cells[6] }, sort: { ...row.sort, at: Date.parse(r.last_at) } };
     });
     const note = data.unrecorded30?.length ? `近 30 天账本里没有记录：${data.unrecorded30.join('、')}` : '';
-    return { columns, rows, note: text([note, 'Antigravity 只统计可确认的技能原文件读取次数。「没有记录」表示这段时间账本里没有可确认的读取。'].filter(Boolean).join(' · ')), empty: data.items == null ? '这次没读到' : '0 项' };
+    return { columns, rows, note: text([note, 'Antigravity 只统计可确认的技能原文件读取次数。「没有记录」表示这段时间账本里没有可确认的读取。'].filter(Boolean).join(' · ')), empty: data.items == null ? '正在重试' : '0 项' };
   }
   const siteTodoKey = r => r.id || JSON.stringify([r.kind, recordKey(r)]);
   function siteTodoTable(d, ordered) {
@@ -546,7 +546,7 @@
     const plain = value => U.fieldText(value, recordViewer).trim();
     const candidate = [r.title, r.name, r.label, businessName, r.component_id, r.id].find(value => plain(value) && !/^(?:没有记录|未记录|未知)$/.test(plain(value)));
     const captured = section === 'freeze_records' && r.at ? `诊断现场 · ${U.date(r.at)} ${U.time(r.at)}` : '';
-    const name = candidate || plain(r.text).split(/[。！？\n]/, 1)[0].slice(0, 48) || captured || `第 ${i + 1} 条 · 名称还没读到`;
+    const name = candidate || plain(r.text).split(/[。！？\n]/, 1)[0].slice(0, 48) || captured || `第 ${i + 1} 条 · 未标名称`;
     // M767：本人版里后台在这一行标了 visitor_labels（技能用量明细是 label、名册是 name）的，名字下挂签；访客版只挂其中的“对外换了说法”（M930），没标的不挂
     const mark = marker(r, recordViewer, '这项记录的内容') || U.visitorLabel(r, ['$', 'label', 'name', 'title'], skills ? '这个技能名' : '这一项的名称', recordViewer), small = mark ? `<small>${mark}</small>` : '';
     const label = `<span>${text(name)}</span>`;
@@ -676,7 +676,7 @@
       // 这一批和第一批截止时刻不同 = 数据换了一版：先重读第一批，新的一版到了从头取。
       if (s.data && recordCutoff(source) !== recordCutoff(s.data)) await window.Live.get(`projects/${enc(id)}/records`, { section });
     } else {
-      U.html($('record-note'), locked(s) || s.offline ? missingHtml(s, sectionName) : '下一页暂时读不到，已读到的留在这里。');
+      U.html($('record-note'), locked(s) || s.offline ? missingHtml(s, sectionName) : '下一页可重试，当前记录仍可查看。');
     }
   }
   if (!id) {

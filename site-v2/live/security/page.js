@@ -49,10 +49,10 @@
       ? `（${U.date(at)} ${U.time(at)} 的数）` : '';
     const setting = firewall === false ? '有防火墙配置未启用' + old
       : firewall == null && !unread.some(row => row.key === 'protection')
-        ? block?.state === 'computing' ? '防火墙状态正在读取' : '防火墙状态这次没读到' : '';
+        ? at ? `防火墙上次记录于 ${stamp(at)}` : block?.state === 'computing' ? '防火墙状态加载中' : '防火墙状态正在重试' : '';
     return [confirmed ? `已确认异常 ${confirmed} 组` : !unread.length && !review.length && !setting && '没发现确认的异常', setting,
       review.length && `${review.length} 组要核实${programs ? `（${programs} 个程序待筛查）` : ''}`,
-      unread.length && `${unread.length} 组这次没读到，结果不全`].filter(Boolean).join('，');
+      unread.length && `${unread.length} 组待补读数`].filter(Boolean).join('，');
   }
   const firewallDisabled = d => d?.protection?.firewall?.enabled === false;
   function serviceRows(rows) {
@@ -94,7 +94,7 @@
     const page = list.paged && auditPages[list.paged], shown = auditShown.get(id) ?? list.first;
     const total = page?.rows ? page.total : list.lines.length, left = total - shown;
     const waiting = page?.rows && page.rows.length < Math.min(total, shown) && !page.failed;
-    const button = page?.failed === 'page' ? '这一批没读到，点一下再取 <span class="more__chev">›</span>' : waiting ? '正在取…'
+    const button = page?.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? '正在取…'
       : left > AUDIT_STEP ? `再看 ${AUDIT_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : left > 0 ? `再看剩下 ${left} 个 <span class="more__chev">›</span>` : '';
     return `<ul class="vz-audit__rows">${list.lines.slice(0, shown).join('')}</ul>${button ? `<button class="more" type="button" data-audit-more="${U.esc(id)}"${waiting ? ' disabled' : ''}>${button}</button>` : ''}`;
   }
@@ -333,9 +333,7 @@
     const round = d?.audits?.at, tried = failed && Date.parse(round) > Date.parse(at) ? round : at;
     const next = every > 0 ? Date.parse(tried) + every * 1000 : NaN;
     const later = next > Date.now() ? `下次 ${short(next)} 再读` : '';
-    // 这一轮的时刻和读到数的时刻落在同一分钟，只说一次
-    const said = !failed ? `${short(at)} 的数` : tried === at ? `这次没读到，下面是 ${short(at)} 读到的数`
-      : short(tried) === short(at) ? `${short(at)} 这一轮没读到` : `${short(tried)} 这一轮没读到，下面是 ${short(at)} 读到的数`;
+    const said = failed ? `上次 ${short(at)} 的数` : `${short(at)} 的数`;
     return [said, later].filter(Boolean).join(' · ');
   }
   function formatImpersonation(card) {
@@ -349,9 +347,7 @@
       for (const part of card.querySelectorAll('.grp__said, .grp__cutoff')) {
         const note = part.textContent.trim();
         if (/^(?:最近一次记录于|上次读到|数据截[止至]|截至)\s*\d/.test(note)) U.html(part, '');
-        else if (/^这次没读到，最近一次记录于\s+[\d:-]+(?: \d{2}:\d{2})?$/.test(note)) {
-          U.html(part, reading.includes('没读到') ? '' : '这次没读到');
-        }
+        else if (/^这次没读到，最近一次记录于\s+[\d:-]+(?: \d{2}:\d{2})?$/.test(note)) U.html(part, '');
       }
       queueMicrotask(() => V.cardLineTitle(status.parentElement));
       return;
@@ -394,7 +390,7 @@
         const name = g => U.fieldHtml(g.name, { name: '检测分组' });
         const lines = [
           report('已确认异常', groups.confirmed, g => `${name(g)}（${[g.at && U.esc(day(g.at)) + ' 读到', who(g)].filter(Boolean).join('，')}）`),
-          report('这次没读到', groups.unread, g => `${name(g)}（${day(g.at) ? '最后读到 ' + U.esc(day(g.at)) : '之前也没读到过'}）`),
+          report('待读数', groups.unread, g => `${name(g)}${day(g.at) ? `（上次 ${U.esc(day(g.at))}）` : ''}`),
           report('需核实', groups.review, (g, i, items) => {
             const screening = /impersonation/.test(g.key || '');
             const fields = [Number.isInteger(g.programs) && (screening ? `${g.programs} 个程序没签名或路径不常见，要确认不是冒充的` : `${g.programs} 个程序名`),

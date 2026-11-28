@@ -26,7 +26,7 @@
   const list = d => d?.items, runtime = d => d?.items && Object.assign({ windows: d.items[0]?.windows }, Object.fromEntries(d.items.map(r => [r.runtime_id || r.name, r])));
   // 两边版本都没读到、或比较结果不是“相同／落后／更新”的，算没法比，不算进“0 个落后”（M436）。
   const noVersion = v => v == null || v === '';
-  const versionMissing = '版本这次没读到';
+  const versionMissing = '版本待核对';
   const versionValue = (v, key, label, meta) => noVersion(v) && !offline() ? versionMissing : value(v, key, label, meta);
   const compared = r => ['equal', 'behind', 'ahead'].includes(r.relation) && !(noVersion(r.current_version) && noVersion(r.target_version));
   const comparisonNote = rows => { const n = rows.filter(r => !compared(r)).length; return n ? `${n} 个软件没法直接比版本` : ''; };
@@ -97,7 +97,7 @@
     if (r.update_mode === 'owner_approval') return `${you()}说一声，AI 来更新`;
     // 还落后的自动项顺带写下次几号再试（放这列，“现在”那列就能一行写完上次的结果）
     if (r.update_mode === 'automatic') { const w = weekday(r.target_next_run_at); return `${w ? `每周${w}自动` : '自动更新'}${isBehind(r) && w ? `，下次 ${U.date(r.target_next_run_at)}` : ''}`; }
-    return '还没读到';
+    return '更新方式待核对';
   }
   // “现在”：落后的自动项写上次自动更新的结果和原因（后台 last_update）
   function nowState(r) {
@@ -114,7 +114,7 @@
     const wayText = esc(way).replace(/^(?:每周[日一二三四五六]自动|(?:你|本人)说一声，)|AI 来更新/g, '<span class="env-nw">$&</span>');
     const current = r.installed === false ? '没装' : versionValue(r.current_version, 'software', '装的版本', r);
     const target = versionValue(r.target_version, 'software', '最新版本', r);
-    return `<tr><td title="${value(r.name || r.component_id)}">${value(r.name || r.component_id, 'software', '软件名', r)}</td><td title="${current}">${current}</td><td title="${target}">${target}</td><td>${way === '还没读到' ? '<span class="env-missing">还没读到</span>' : wayText}</td><td title="${esc(now.text)}">${visibleState.split('，').map((s, i, all) => `<span class="env-nw">${i || !now.level ? '' : indicator({}, now.level)}${esc(s)}${i < all.length - 1 ? '，' : ''}</span>`).join('')}</td></tr>`;
+    return `<tr><td title="${value(r.name || r.component_id)}">${value(r.name || r.component_id, 'software', '软件名', r)}</td><td title="${current}">${current}</td><td title="${target}">${target}</td><td>${way === '更新方式待核对' ? '<span class="env-missing">更新方式待核对</span>' : wayText}</td><td title="${esc(now.text)}">${visibleState.split('，').map((s, i, all) => `<span class="env-nw">${i || !now.level ? '' : indicator({}, now.level)}${esc(s)}${i < all.length - 1 ? '，' : ''}</span>`).join('')}</td></tr>`;
   }
   function versionTable(rows) {
     const body = versionGroups(rows).map(g => {
@@ -142,14 +142,14 @@
   }
 
   function command(el) {
-    const runtimeValue = v => value(v, 'runtime').replace(/^命令环境还没读到$/, '这次没读到');
+    const runtimeValue = v => value(v, 'runtime').replace(/^命令环境加载中$/, '加载中');
     return { set() {
       const r = runtime(data.runtime);
       if (!r) { U.html(el, `<p class="env-note">${missing('命令环境', data.runtime)}</p>`); return; }
       const w = r.windows;
       U.html(el, `<p class="env-note">${window.ComputerStat.gap(data.runtime, 'risk') || window.ComputerStat.gap(data.runtime, 'shells') ? ` · ${esc(window.ComputerStat.gap(data.runtime, 'risk') || window.ComputerStat.gap(data.runtime, 'shells'))}` : ''}</p><ul class="env-differences">${commandRows(r).map(x => `<li>${x.lamp}<span>${esc(x.text)}</span></li>`).join('')}</ul><details class="env-details"${foldAttrs('runtime-details')}><summary>版本、来源和编码明细</summary><p class="env-note">Windows 语言 ${cultures[w?.culture] ? esc(cultures[w.culture]) : runtimeValue(w?.culture)} · ANSI 代码页 ${runtimeValue(w?.ansi_code_page)} · OEM 代码页 ${runtimeValue(w?.oem_code_page)}</p><div class="env-runtime">${[['powershell_core', 'PowerShell 7'], ['windows_powershell', 'Windows PowerShell']].map(([key, name]) => {
         const p = r[key];
-        const origin = value(sources[p?.install_source] || p?.install_source || (p && key === 'windows_powershell' ? 'Windows 自带' : null), 'runtime').replace(/^命令环境还没读到$/, '命令环境这次没读到');
+        const origin = value(sources[p?.install_source] || p?.install_source || (p && key === 'windows_powershell' ? 'Windows 自带' : null), 'runtime');
         return `<section><p>${name} ${versionValue(p?.version, 'runtime')}</p><dl><dt>来源</dt><dd>${origin}</dd>${[['输入编码', encoding(p?.console_input_code_page)], ['输出编码', encoding(p?.console_output_code_page)], ['管道编码', encoding(p?.pipeline_output_code_page)], ['.NET 默认编码', encoding(p?.dotnet_default_code_page)]].map(([label, v]) => `<dt>${label}</dt><dd>${runtimeValue(v)}</dd>`).join('')}</dl></section>`;
       }).join('')}</div></details>`);
     } };
@@ -195,7 +195,7 @@
       try { const s = await window.Live.get(recordResource(key, current.next), { section: resources[key], cursor: current.next }, key === 'software' && event.isTrusted ? softwareCard : undefined);
         if (data[key] !== current) return;
         if (s.data) { data[key] = { ...current, ...s.data, items: [...current.items, ...(s.data.items || [])] }; repaint(); }
-        else btn.textContent = "下一页暂时读不到，再试一次 ›";
+        else btn.textContent = "重试下一页 ›";
       } finally { loading.delete(key); btn.disabled = false; if (btn.textContent === '正在读…') btn.textContent = label; }
       if (key !== 'software' && data[key]?.next && el.querySelector('.env-details')?.open && !btn.isConnected) el.querySelector('[data-more-records]')?.click();
     });
@@ -235,7 +235,7 @@
       card?.classList.toggle('is-unread', failed);
       let say = card?.querySelector('[data-unread]');
       if (failed && !say) { say = document.createElement('p'); say.dataset.unread = ''; say.className = 'env-note'; card.querySelector('.card__body').append(say); }
-      if (say) { say.hidden = !failed; say.textContent = failed ? `${g.name}暂时读不到` : ''; }
+      if (say) { say.hidden = !failed; say.textContent = failed ? `${g.name}正在重试` : ''; }
     }
     const status = U.status(header);
     L.tone(hero, status.tone);
@@ -262,7 +262,7 @@
       U.html($('head'), status.lamp + U.head(`${window.ComputerStat.text(data.software.total ?? rows.length, '个', data.software, 'total')}软件 · ${reading}`, { lamp: false })); heroRead.done();
     }
     else if (!rows && settled) {
-      U.html($('head'), status.lamp + U.head(unavailable && !offline() ? '软件与环境暂时读不到' : '软件与环境', { lamp: false }));
+      U.html($('head'), status.lamp + U.head(unavailable && !offline() ? '软件与环境正在重试' : '软件与环境', { lamp: false }));
       heroRead.done();
     }
     if (!lit && Object.keys(data).length) { lit = true; L.lightUp([hero, ...Object.values(boards).flatMap(b => b.cards())]); }

@@ -66,10 +66,10 @@
       .replace(/^ {0,3}(?:#{1,6} +|> +)/gm, '').replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1（$2）')
       .replace(/(\*\*|__|`+)([^\n]+?)\1/g, '$2').trim();
   }
-  const states = { running: '在干', waiting: '等本人', queued: '在排队', reconnecting: '在重连', done: '做完了', stopped: '已停止', failed: '出错了', unknown: '状态不明', ended_unknown: '结局没读到' };
+  const states = { running: '在干', waiting: '等本人', queued: '在排队', reconnecting: '在重连', done: '做完了', stopped: '已停止', failed: '出错了', unknown: '进展待确认', ended_unknown: '尚无结束记录' };
   const stepCodes = { completed: 'done', in_progress: 'running', inProgress: 'running' };
   const stepState = p => { const s = p?.status ?? p?.state; return Object.hasOwn(stepCodes, s) ? stepCodes[s] : s; };
-  const stepWord = s => s === 'pending' ? '没开始' : Object.hasOwn(states, s) ? states[s] : '状态不明';
+  const stepWord = s => s === 'pending' ? '没开始' : Object.hasOwn(states, s) ? states[s] : '进展待确认';
   // M915：后台给了 status_kind（设计第 3 节那 14 类加“做完了”）时，一场对话、一个帮手只认这一套标签。
   // col 是放哪一栏，tone 是标签颜色（薄荷绿 AI 在动、黄要你做、橙停等外部、粉出错、灰紫被叫停或中断、蓝灰停着待定、淡紫做完、灰读不到），
   // verb 是行首时刻后面那两个字（设计第 4 节排序表），label 是后台没给 status_label 时的默认说法。
@@ -87,7 +87,7 @@
     program_stopped: { col: 'stopped', tone: 'violet', label: '程序停下的', verb: '停下' },
     interrupted: { col: 'stopped', tone: 'violet', label: '被中断 · 没记下是谁', verb: '停下' },
     replied: { col: 'stopped', tone: 'slate', label: '回完了 · 没归档', verb: '停下' },
-    unknown: { col: 'stopped', tone: 'gray', label: '状态不明', verb: '最后记录' },
+    unknown: { col: 'stopped', tone: 'gray', label: '进展待确认', verb: '最后记录' },
     archived: { col: 'archived', tone: 'lilac', label: '做完了', verb: '归档' },
   };
   // 额度窗口：后台给 five_hour | weekly | null（M915 后台 00:04 定）
@@ -188,7 +188,7 @@
     const today = U.date(new Date().toISOString()), times = compact?.times || [];
     return Array.from({ length: Math.max(times.length, events?.length || 0) }, (_, i) => {
       const event = events?.[i], at = times[i] ?? event?.at;
-      const time = at ? `${U.date(at) === today ? '' : U.date(at) + ' '}${U.time(at)}` : '时刻没读到';
+      const time = at ? `${U.date(at) === today ? '' : U.date(at) + ' '}${U.time(at)}` : '未记录时刻';
       return [time, compactionFacts(event)].filter(Boolean).join(' · ');
     }).join('、');
   }

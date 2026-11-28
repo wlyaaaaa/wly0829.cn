@@ -41,7 +41,7 @@
       const seconds = (Date.parse(reading?.at) - Date.parse(reading?.from)) / 1000;
       const timing = seconds > 0 && rows.length ? `CPU 和读写取最近 ${Number(seconds.toFixed(1))} 秒的平均` : '';
       const status = reading?.q === 'stale' ? `上次任务读数 ${U.date(reading.at)} ${U.time(reading.at)}`
-        : reading?.q === 'partial' ? '部分任务来源暂未读全' : reading?.q === 'unknown' ? '暂时读不到任务来源' : '';
+        : reading?.q === 'partial' ? '只列已返回的任务来源' : reading?.q === 'unknown' ? '任务来源正在重试' : '';
       const withheld = viewer === 'public' && current && !Object.hasOwn(current, 'task_readings');
       card.querySelector('[data-task-scope]').hidden = withheld && !rows.length;
       note.textContent = [withheld && '按任务汇总的名称和资源读数仅本人可见', status, reading?.q !== 'stale' && timing].filter(Boolean).join(' · ');

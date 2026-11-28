@@ -69,7 +69,7 @@
   }
   function forecast(v, d) {
     if (v?.state === 'offline') return { text: '离线' };
-    if (!(v?.total > 0) || !Number.isFinite(v.free)) return { text: '没读到' };
+    if (!(v?.total > 0) || !Number.isFinite(v.free)) return { text: '容量待更新' };
     const pts = trail(v, d).filter(p => p[1] != null);
     if (!pts.length) return { text: '没有走势记录' };
     const end = pts.at(-1), start = pts.find(p => p[0] >= end[0] - (WINDOW + 0.5) * DAY), span = (end[0] - start[0]) / DAY;

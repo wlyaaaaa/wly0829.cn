@@ -19,7 +19,7 @@
   }
   const BACKUP_FAILURES = {
     cold_group_failed: '这轮冷备份没备齐',
-    required_backup_previous_file_unavailable: '上一份备份文件读不到，这次没出新包',
+    required_backup_previous_file_unavailable: '上一份备份文件不可用，这次没出新包',
     backup_process_interrupted: '备份做到一半被打断',
     backup_run_result_missing: '只记了开始时间，回执没写结果',
     wechat_hot_resource_busy: '微信正占着文件',

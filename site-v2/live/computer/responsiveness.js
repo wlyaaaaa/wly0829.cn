@@ -23,7 +23,7 @@
     const more = recent.length > 5 ? `<details class="vz-more" data-fold-count="${recent.length - 5}"><summary class="more"><span class="stability-more">展开（还有 ${recent.length - 5} 条）</span><span class="stability-less">收起</span> <span class="more__chev">›</span></summary>${rows(recent.slice(5))}</details>` : '';
     const end = clock(data.window_end);
     // 已有的采样超过 15 秒后仍展示，标明采样时间。后台给出缺项原因时照常展示。
-    const why = gap => typeof gap === 'string' && gap.trim() ? (/^正在/.test(gap.trim()) ? '' : '没读到：') + esc(gap.trim()) : '';
+    const why = gap => typeof gap === 'string' && gap.trim() ? esc(gap.trim()) : '';
     const hungReading = hung == null ? why(data.current_hung_gap) || '当前无响应状态未读到'
       : (fresh && hung === 0 ? '现在没有' : count(hung, '个')) + (hung > 0 && names.length ? ` · ${names.map(esc).join('、')}` : '') + (!fresh && stamp ? ` · ${stamp} 的数` : '');
     return {

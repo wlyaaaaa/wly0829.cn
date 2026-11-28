@@ -27,7 +27,7 @@
   const CAT = V.categoryNames;
   const catHue = (c) => V.categoryHues[c] || 'stone';
   const dur = V.dur;
-  const YEAR_UNAVAILABLE = '近一年这次没读到';
+  const YEAR_UNAVAILABLE = '近一年的统计正在重试';
   const missing = () => U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText();
   const read = (o, key, format = dur) => S.text(o, key, format);
   const lowerRows = (rows, key) => rows?.some((row) => S.partial(row, key));
@@ -318,7 +318,7 @@
           note.textContent = [sourceReading(d?.day?.recorded_to, d?.blocks?.day),
             missed.total >= 60 && `缺测是电脑没关机、却没采到使用状态的时段（开机后还没采到的那一小会儿也算），不算在用也不算离开（共 ${dur(missed.total)}，${missed.longest <= 120 ? '都是一两分钟以内的零碎空档' : `最长一段 ${dur(missed.longest)}`}）`,
             d?.day?.restart_points?.length ? '◆ 是开机或重启的时刻，它前面那段空白算关机（卡死后重启也算），从最后一次采到算起' :
-              d?.day && d.day.restart_points === null ? '系统关机记录这次没读到' : ''].filter(Boolean).join(' · ');
+              d?.day && d.day.restart_points === null ? '等待系统关机记录补齐' : ''].filter(Boolean).join(' · ');
           note.hidden = !note.textContent;
           if (S.partial(d?.day, 'spans')) el.querySelectorAll('.vz-legend__vals > span').forEach(n => { if (!n.textContent.includes('至少') && !unnoted.has(n.closest('[data-state]')?.dataset.state)) n.append(' · 至少'); });
         } };
@@ -346,7 +346,7 @@
             : '旧读数只含部分日期。');
           const yearState = usage?.deferred?.year && usage.blocks?.year?.state;
           const yearFailed = yearState === 'unavailable' || (!U.offline?.() && usage?.blocks?.year?.state === 'unavailable');
-          const unread = yearState === 'computing' ? '加载中' : yearFailed ? '这次没读到' : usage?.year ? '使用记录这次没读到' : missing();
+          const unread = yearState === 'computing' ? '加载中' : yearFailed ? '正在重试' : usage?.year ? '近一年缺可用的使用记录' : missing();
           U.html(el.querySelector('[data-x="total"]'), k.total != null ? `${k.lower ? '<b>至少</b> ' : ''}<span class="year-sum__amount"><b>${Math.round(k.total / 3600)}</b> <small>小时</small></span>` : `<span class="vz-none">${unread}</span>`);
           U.html(el.querySelector('[data-x="best"]'), k.best ? `最长的一天 ${k.lower ? '至少 ' : ''}${U.fieldHtml(dur(k.best.value))} · ${U.fieldHtml(k.best.day)}` : '');
         } };
@@ -449,7 +449,7 @@
         const recent = block('recent', recentHost, V.rank(recentHost, {
           show: 5, batch: 200, mark: true, bar: false,
           more: (n) => snapshot?.paged ? '展开' : `展开（还有 ${n} 条）`,
-          missing: () => snapshot ? '这次没读到' : '',
+          missing: () => snapshot ? '没有可用记录' : '',
           hasMore: () => snapshot?.paged ? !!snapshot.cursor : null,
           remaining: () => Number.isInteger(snapshot?.total) ? snapshot.total - snapshot.count : null,
           onToggle(open) {
@@ -526,7 +526,7 @@
               if (!current()) return;
             }
             if (!valid(result)) {
-              notice = '后面的这次没读到，再试一次';
+              notice = '重试下一批';
               return;
             }
             const data = result.packet.data;
@@ -539,7 +539,7 @@
             if (el.querySelector('[data-x="rnote"]').hidden) showRecentPrivacy(addition);
             if (!renewed) notice = '';
           } catch {
-            if (!task.signal.aborted) notice = '后面的这次没读到，再试一次';
+            if (!task.signal.aborted) notice = '重试下一批';
           } finally {
             if (pending === task) {
               pending = null;
@@ -898,7 +898,7 @@
       Light.offline(state.offline);
       if (usage) renderLinks(usage);
       if (!usage && empty) {
-        const text = state.phase === 'gone' || state.meta.status >= 400 ? `${rangeLabel(usageRange)}的使用时间这次没读到` : state.text || U.collectionText('使用时间');
+        const text = state.phase === 'gone' || state.meta.status >= 400 ? `${rangeLabel(usageRange)}的使用时间正在重试` : state.text || U.collectionText('使用时间');
         U.html(part('head'), U.head(text, { lamp: false }));
         heroRead.done(); board.phase(state);
       }
