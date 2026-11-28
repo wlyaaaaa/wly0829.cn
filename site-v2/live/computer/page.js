@@ -132,7 +132,6 @@
       hero: (lv) => (['yellow', 'red'].includes(lv) && series('disk-free')?.points?.some(p => p[1] != null) ? 'free' : 'rw'),
       line: (s) => { const r = sumOf(s, 'disk-read'), l = sumOf(s, 'disk-latency'); return r ? `${r.avg < 20 * 2 ** 20 ? '读写很少' : '读写不少'}，最忙是 ${clock(r.maxAt)}，读到 ${Chart.value(r.max, 'B/s')}${l ? `，响应最慢 ${Chart.value(l.max, 'ms')}` : ''}` : ''; } },
     { key: 'network', group: '网络', name: '网络', pic: '/live/img/grp-network.webp', palette: ['teal', 'pink'],
-      hasOther: () => !!computer?.traffic?.program_table?.separate || exitRows(exits?.items || computer?.exits, exits?.state).some(r => !['还没读到', '没有记录'].includes(r.status)),
       figures: [{ key: 'down', label: '下载', line: 'download' }, { key: 'up', label: '上传', line: 'upload' }, { key: 'ping', label: '延迟', line: 'net-ping' }],
       chips: [
         { key: 'rate', label: '全网速率', lines: [L('download', '下载'), L('upload', '上传')] },
@@ -186,6 +185,9 @@
   const rangeTitles = document.querySelectorAll('#weave-title [data-weave-title]');
   const chartReadingHeights = { cpu: 573, memory: 311, network: 552, power: 311, machine: 522, long: 293 };
   const chartGroups = new Map(), chartDone = new Set(), chartStates = new Map();
+  let shownChartGroups = chartGroups, savedChartPack;
+  const readSavedCharts = () => window.Live.fallbackResource('computer/charts');
+  const savedChartsRead = () => savedChartPack !== undefined;
   // 读数 id：示意数约定的名字，和开发实例现在给的名字（cpu-usage_percent 这种）都认
   const METRIC_ALIAS = { cpu: 'cpu-usage_percent', 'cpu-temp': 'cpu-temperature_celsius', memory: 'memory-used_bytes', 'memory-total': 'memory-total_bytes', 'net-down': 'download_bytes_per_second' };
   const LIGHT_READINGS = { cpu: 'cpu-temp', disk: 'disk-free', network: 'net-loss' };
@@ -598,7 +600,7 @@
     const read = U.reading(el.lastElementChild, { ghost: U.ghost.chart(), slow: false });
     const draw = () => {
       const s = series('gpu-throttle');
-      if ((!chartGroups.has('机器自己') && !chartDone.has('机器自己')) || s?.state === 'computing') { read.set({ phase: 'wait' }); return; }
+      if (!savedChartsRead() && ((!shownChartGroups.has('机器自己') && !chartDone.has('机器自己')) || s?.state === 'computing')) { read.set({ phase: 'wait' }); return; }
       read.done();
       if (s?.timeline) { view.set(s.timeline); return; }
       if (!s?.points?.length || !s.states) { view.set(null); return; }
@@ -723,7 +725,7 @@
     const out = activeGroups().map((g0) => {
       const auto = g0.adaptive && generic(g0);
       const g = auto ? { ...g0, chips: auto.chips, figures: auto.figures, line: () => auto.line, say: null, hero: null } : { ...g0 };
-      const j = judge(g.key), pack = chartGroups.get(g.group);
+      const j = judge(g.key), pack = shownChartGroups.get(g.group);
       const level = j?.level || 'none';
       if (g.key === 'long' && pack) g.chips = g.chips.filter(c => c.key === 'heat' || c.lines.some(l => hasSamples(series(l.id))));
       if (g.key === 'memory') {
@@ -763,8 +765,8 @@
       const hasReadings = groupHasReadings(g.key);
       const hasHistory = hasChartSamples(pack);
       const b = V.blockState(meta, gfOff, hasHistory ? pack : null);
-      const ended = offline() && !pack && chartDone.has(g.group);
-      const waiting = b ? b.wait && !hasHistory : !pack && !chartDone.has(g.group);
+      const ended = offline() && !pack && (savedChartsRead() || chartDone.has(g.group));
+      const waiting = !savedChartsRead() && (b ? b.wait && !hasHistory : !pack && !chartDone.has(g.group));
       const wait = waiting || g.key === 'memory' && !computer && !stateDone;
       const ids = card.chips.flatMap(c => c.lines.map(l => l.id));
       let chartNote = b?.gap || b?.reason || (b?.empty ? b.text : '');
@@ -830,6 +832,7 @@
     if (pendingOrder) requestAnimationFrame(() => keepWeavePosition(placeCards));
   });
   const refresh = () => keepWeavePosition(() => {
+    if (readSavedCharts() !== savedChartPack) paintCharts(false);
     const list = groups(); board.set(list);
     // 沿用读完后的严重程度顺序，避免「在读」的组和读完的组交换位置。
     const priority = { red: 0, yellow: 1, ok: 2, none: 3 };
@@ -893,21 +896,10 @@
     // 稀疏的分钟数据可能全在右端。像切换时间档一样淡入，让已有实测立即开始显现。
     return d ? { ...d, fadeNewCharts: true, series: list } : null;
   }
-  let savedWeavePack;
-  const readSavedWeave = () => window.Live.fallbackResource('computer/charts');
   function paintWeave(view) {
-    savedWeavePack = readSavedWeave();
-    const fromRelease = savedWeavePack !== undefined;
-    const live = weaveData(view);
-    const hasRows = data => data?.series.some(s => s.kind !== 'states' && hasSamples(s));
-    const saved = savedWeavePack?.range === span && Date.parse(savedWeavePack.from) < Date.parse(savedWeavePack.to)
-      ? weaveData({ ...savedWeavePack, series: activeGroups().filter(g => g.key !== 'long').flatMap(g =>
-          chartLines(g.group, savedWeavePack).map(s => timedSeries(s, savedWeavePack))) })
-      : null;
-    const useSaved = fromRelease && lastState?.hostOff
-      || hasRows(saved) && (!hasRows(live) || Date.parse(saved.to) > Date.parse(live.to));
-    const data = useSaved ? saved : live;
-    const plotted = !!hasRows(data), ready = fromRelease || weaveReady(), ended = ready && !plotted;
+    const data = weaveData(view);
+    const plotted = !!data?.series.some(s => s.kind !== 'states' && hasSamples(s));
+    const ready = savedChartsRead() || weaveReady(), ended = ready && !plotted;
     const waiting = offline() ? [] : activeGroups().filter(g => g.key !== 'long' && !chartDone.has(g.group));
     if (ready) weaveCard.style.minHeight = '';
     weaveCard.classList.toggle('has-no-charts', ended);
@@ -938,8 +930,9 @@
     token => token.startsWith('<') ? token : `<span class="live-unit">${token}</span>`);
   function renderChartEnds() {
     for (const g of activeGroups()) {
-      const state = chartStates.get(g.group), pack = chartGroups.get(g.group), noPack = !pack?.series?.length || pack.state === 'computing' && !hasChartSamples(pack);
-      const ended = noPack && (['gone', 'none'].includes(state?.phase) || pack?.state === 'unavailable' || !!pack && chartDone.has(g.group) && pack.state !== 'computing');
+      const state = chartStates.get(g.group), pack = shownChartGroups.get(g.group);
+      const noPack = !pack?.series?.length || (savedChartsRead() || pack.state === 'computing') && !hasChartSamples(pack);
+      const ended = noPack && (savedChartsRead() || ['gone', 'none'].includes(state?.phase) || pack?.state === 'unavailable' || !!pack && chartDone.has(g.group) && pack.state !== 'computing');
       const card = $('board').querySelector(`.grp[data-key="${CSS.escape(g.key)}"]`);
       if (!card) continue;
       const lines = noPack && new Map([...g.chips.flatMap(c => c.lines.map(l => [l.id, l.label])), ...g.figures.map(f => [f.line, f.label])]);
@@ -953,11 +946,10 @@
       if (!note) { note = document.createElement('p'); note.className = 'computer-chart-end'; note.dataset.keep = ''; chapter.prepend(note); }
       const publication = !offline() && publicationRevoked(state?.meta) ? publicationNote(g.name) : '';
       const reason = publication ? (card.querySelector('.grp__said')?.textContent.includes(publication) ? '' : publication)
-        : ended ? offline() ? (known.length || g.hasOther?.() ? '曲线没存下来，连上后补上。' : state?.say || missing()) : pack?.gap || `${g.name}曲线暂时读不到` : known.length ? '曲线还在读' : '';
+        : ended ? offline() ? missing() : pack?.gap || `${g.name}曲线暂时读不到` : known.length ? '曲线还在读' : '';
       note.hidden = !known.length && (!reason || offline() && card.querySelector('.grp__said')?.textContent.includes('这块没存下来'));
       U.html(note, keepChartWords([...known, U.fieldHtml(reason, { name: g.name })].filter(Boolean).join('　')));
     }
-    if (readSavedWeave() !== savedWeavePack) paintWeave(charts);
   }
   const weaveMarks = data => {
     const start = Date.parse(data?.from) / 1000, end = Date.parse(data?.to) / 1000;
@@ -969,7 +961,7 @@
     const up = d.metrics?.find((m) => m.id === 'uptime');
     return up?.value && typeof up.value === 'object' ? up.value : up?.value != null ? `${Stat.text(up.value, up.unit, up)} · 连续开机${Stat.gap(up) ? ` · ${Stat.gap(up)}` : ''}` : tagText('cpu') || (offline() ? '电脑' : U.collectionText());
   }
-  const keepHeroWords = html => html.replace(/<[^>]*>|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
+  const keepHeroWords = html => html.replace(/<[^>]*>|\d{1,2}:\d{2}(?::\d{2})?|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
     token => token.startsWith('<') ? token : `<span class="live-unit">${token}</span>`);
   function renderCount(c) {
     const extra = ['yellow', 'red'].includes(computer?.stability?.level) ? [{ key: 'stability', name: '台式机稳定性', level: computer.stability.level, reason: computer.stability.text }] : [];
@@ -1366,12 +1358,14 @@
       requestAnimationFrame(lightUp);
     }),
     link: state => keepWeavePosition(() => {
+      const hostOffChanged = state.hostOff !== lastState?.hostOff;
       lastState = state;
+      if (hostOffChanged && savedChartsRead()) paintCharts(false);
       const wasRevoked = mainRevoked;
       mainRevoked = !state.offline && !state.publicPaused && publicationRevoked(state.meta);
       gfState();
       if (computer) { refresh(); renderHero(computer); renderStability(); drawExits(); }
-      else if (state.phase === 'gone') { renderStability(); if (readSavedWeave() !== savedWeavePack) paintWeave(charts); }
+      else if (state.phase === 'gone') { renderStability(); if (readSavedCharts() !== savedChartPack) refresh(); }
       bar?.set(state);
       Light.offline(state.offline);
       if (state.data == null && state.phase === 'none') {
@@ -1476,11 +1470,24 @@
       chart_window: { ...s.chart_window, from: lower, to: upper, missing_intervals: gaps } };
   }
   function paintCharts(rangeChange) {
-    const frames = [...chartGroups].filter(([g, p]) => g !== '长期' && Date.parse(p.from) < Date.parse(p.to)).map(([, p]) => p);
+    savedChartPack = readSavedCharts();
+    shownChartGroups = chartGroups;
+    if (savedChartsRead()) {
+      shownChartGroups = new Map(chartGroups);
+      const savedWindow = savedChartPack?.range === span && Date.parse(savedChartPack.from) < Date.parse(savedChartPack.to);
+      for (const g of activeGroups().filter(g => g.key !== 'long')) {
+        const live = chartGroups.get(g.group);
+        const saved = savedWindow ? { ...savedChartPack, series: (savedChartPack.series || []).filter(s => s.group === g.group) } : null;
+        if (lastState?.hostOff) shownChartGroups.delete(g.group);
+        if (!hasChartSamples(saved) || publicationRevoked(chartStates.get(g.group)?.meta)) continue;
+        if (lastState?.hostOff || !hasChartSamples(live) || Date.parse(saved.to) > Date.parse(live.to)) shownChartGroups.set(g.group, saved);
+      }
+    }
+    const frames = [...shownChartGroups].filter(([g, p]) => g !== '长期' && Date.parse(p.from) < Date.parse(p.to)).map(([, p]) => p);
     const frame = frames.length ? { from: frames.reduce((a, p) => Date.parse(a) < Date.parse(p.from) ? a : p.from, frames[0].from),
       to: frames.reduce((a, p) => Date.parse(a) > Date.parse(p.to) ? a : p.to, frames[0].to) } : chartGroups.get('长期');
-    charts = frame ? { from: frame.from, to: frame.to, fadeNewCharts: rangeChange, series: [...chartGroups].flatMap(([group, p]) => chartLines(group, p).map(s => appendMemorySample(timedSeries(s, p)))) } : null;
-    if (charts && !chartGroups.has('电源和温度') && !chartDone.has('电源和温度')) {
+    charts = frame ? { from: frame.from, to: frame.to, fadeNewCharts: rangeChange, series: [...shownChartGroups].flatMap(([group, p]) => chartLines(group, p).map(s => appendMemorySample(timedSeries(s, p)))) } : null;
+    if (charts && !shownChartGroups.has('电源和温度') && !savedChartsRead() && !chartDone.has('电源和温度')) {
       for (const id of ['gpu-power', 'cpu-vcore', 'gpu-vcore']) charts.series.push({ id, group: '电源和温度', points: [], state: 'computing' });
     }
     board.data(charts);
