@@ -151,6 +151,20 @@
   if (params.get('id') !== ID || !document.getElementById('pj-board')) return;
 
   const U = window.LiveUI, N = '—';
+  const icons = {
+    link: 'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
+    layers: 'm12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5',
+    people: 'M3 21v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3m1-7a4 4 0 0 1 5 4v3M12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm4-3a3 3 0 0 1 0 6',
+    file: 'M6 3h8l4 4v14H6zM13 3v5h5M9 12h6m-6 4h6',
+    speed: 'M3 18v-2a9 9 0 1 1 18 0v2H3Zm9-2 4-5',
+    picture: 'M3 5h18v14H3zm0 11 5-5 4 4 3-3 6 5',
+    time: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 6v6l4 2',
+    pulse: 'M2 12h5l2-6 4 12 2-6h7',
+    globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-18 0h18M12 3a13 13 0 0 1 0 18 13 13 0 0 1 0-18Z',
+    monitor: 'M3 4h18v13H3zm9 13v4m-4 0h8',
+  };
+  const icon = name => `<svg class="site-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`;
+  const heading = (name, title) => icon(name) + esc(title);
   const fmt = (v, unit) => Number.isFinite(v) ? `${number(v)} ${unit}` : N;
   const first5 = 5, dateKey = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' });
   const when = (at, clock = true) => {
@@ -167,7 +181,7 @@
     if (params.has('fixture') && url.pathname.startsWith('/live/')) url.searchParams.set('fixture', params.get('fixture'));
     return url.pathname + url.search + url.hash;
   };
-  const link = (href, text, cls = '') => `<a class="${cls}" href="${esc(route(href))}">${esc(text)} <span aria-hidden="true">›</span></a>`;
+  const link = (href, text, cls = '', glyph) => `<a class="${cls}" href="${esc(route(href))}">${glyph ? icon(glyph) : ''}<span>${esc(text)}</span> <span aria-hidden="true">›</span></a>`;
   const Record = name => `/live/records/?project=${ID}&section=${name}`;
   const auto = '/live/automation/work/?type=website#routine-website-';
   const inspect = auto + 'monitor', release = auto + 'release';
@@ -223,13 +237,15 @@
       ? published.passed === published.total ? `回读 ${number(published.total)} 页都通过` : `回读 ${number(published.passed)}/${number(published.total)} 页通过` : '';
     const publishedAt = published.at || m.published?.at, localAt = local.at || m.pages?.at;
     const commit = attempt.source_commit || (attempt.completed_at?.slice(0, 16) === publishedAt?.slice(0, 16) ? published.source_commit : '');
+    const attemptParts = [state, elapsed, commit && `源码 ${commit.slice(0, 7)}`].filter(Boolean).map(esc);
+    if (commit === published.source_commit && readback) attemptParts.push(`<span class="site-readback">${esc(readback)}</span>`);
     return `<div class="site-halves">
-      <section id="external"><h2>外网打不打得开</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul><ul class="site-expiries">${expiry}</ul>
+      <section id="external"><h2>${heading('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul><ul class="site-expiries">${expiry}</ul>
         <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截止 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截止 ${esc(when(latest(expirations)))}` : ''}</p>
         ${link(inspect, '巡检记录 · 自动任务', 'site-go')}</section>
-      <section><h2>外人看到的是哪一版</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
-        <p>最近一次发布：${esc([state, elapsed, commit && `源码 ${commit.slice(0, 7)}`, commit === published.source_commit && readback].filter(Boolean).join(' · ') || N)}</p>
-        ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · ${esc(readback)}` : ''}</p>` : ''}
+      <section><h2>${heading('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
+        <p class="site-release-line">最近一次发布：${attemptParts.join(' · ') || N}</p>
+        ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · <span class="site-readback">${esc(readback)}</span>` : ''}</p>` : ''}
         <p>本地最近一次组装：${esc([when(localAt), relationLabel[local.relation]].filter(Boolean).join(' · ') || N)}</p>
         <p>${link(rules, '网站上的规则正文是哪一版 · AI 百工谱', 'site-go')}</p>
         ${link(release, '网站发布回执 · 自动任务', 'site-go')}${agoCut(publishedAt)}</section></div>`;
@@ -271,16 +287,16 @@
     const oldRows = (id) => sameAudience ? prior[id].rows : [];
     const state = b.siteVisits = { viewer, daily: { rows: oldRows('daily') }, top_pages: { rows: oldRows('top_pages'), page: 0 } };
     b.signature = signature;
-    const tags = [['dwell', '已观察的页面停留'], ['speed', '打开速度（按省份和运营商）'], ['crawlers', '图片桶 AI 爬虫请求下限']]
-      .map(([id, label]) => link(Record(id), `${label} ${fmt(m[id]?.count, '条')}`, 'site-chip')).join('');
+    const tags = [['dwell', '已观察的页面停留', 'file'], ['speed', '打开速度（按省份和运营商）', 'speed'], ['crawlers', '图片桶 AI 爬虫请求下限', 'picture']]
+      .map(([id, label, glyph]) => link(Record(id), `${label} ${fmt(m[id]?.count, '条')}`, 'site-chip', glyph)).join('');
     U.html(b.viz, `<p class="site-lead">近 7 天 ${fmt(v, '个浏览器')}来过，页面被打开 ${fmt(p, '次')}</p>
       <div class="site-visit-grid"><div class="site-visit-counts"><strong>${fmt(v, '个浏览器')}</strong><p>页面被打开 ${fmt(p, '次')}</p>
       <p>电脑 ${fmt(dev.电脑, '次')} · 手机 ${fmt(dev.手机, '次')}</p><p>首次来 ${fmt(cohort.first_observed_in_window, '个')} · 以前来过 ${fmt(cohort.returning_observed_before_window, '个')}</p>
       <p>${heading} ${fmt(value('cv_visitors'), '个')} ${U.visitorRewrittenTag('专用链接的读数名称', '', viewer)}</p>
       <small class="site-cut">${launch ? `从 ${esc(when(launch))} 起统计` : ''}</small></div>
       <section><h3>近 7 天每天来访与打开</h3><div data-site-daily></div></section>
-      <section><h3>被打开最多的页</h3><div data-site-ranks></div><div class="site-pager" data-site-rank-nav></div></section></div>
-      <div class="site-detail-links">${tags}</div>${agoCut(m.visitors?.at)}`, false);
+      <section><h3>${heading('file', '被打开最多的页')}</h3><div data-site-ranks></div><div class="site-pager" data-site-rank-nav></div></section></div>
+      <div class="site-visit-foot"><div class="site-detail-links">${tags}</div>${agoCut(m.visitors?.at)}</div>`, false);
     const daily = b.viz.querySelector('[data-site-daily]'), rank = b.viz.querySelector('[data-site-ranks]'), nav = b.viz.querySelector('[data-site-rank-nav]');
     const read = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor });
     const drawDaily = () => dailyChart(daily, state.daily.rows, launch);
@@ -329,17 +345,22 @@
     if (!data) return [];
     el.dataset.siteProject = '';
     const m = data.siteMetrics, source = data.website_status || {}, out = [];
-    const add = (id, title) => { const b = graph(id, title); b.group = id; b.head.hidden = !title; out.push(b); return b; };
+    const add = (id, title, glyph) => {
+      const b = graph(id, title);
+      b.group = id; b.head.hidden = !title; out.push(b);
+      if (glyph) U.html(b.head, `<b>${heading(glyph, title)}</b>`, false);
+      return b;
+    };
     const place = (host, content) => { if (content.parentNode !== host) host.append(content); };
     U.html(add('website-status', '').viz, statusCard(m, source), false);
-    visitsCard(add('visits', '有没有人来看'), m, data, viewer);
+    visitsCard(add('visits', '有没有人来看', 'people'), m, data, viewer);
     if (viewer === 'owner') place(add('website-visitors', '').viz, documents.el);
-    U.html(add('scale', '网站有多大').viz, sizeCard(m, source), false);
+    U.html(add('scale', '网站有多大', 'layers').viz, sizeCard(m, source), false);
     place(add('website-gallery', '').viz, gallery.el);
-    U.html(add('website-links', '去实况里看').viz, `<nav class="site-links" aria-label="去实况里看">${[
-      [release, '自动任务 · 网站发布回执'], [inspect, '自动任务 · 公网巡检'], [tasks, '计划任务 · 网站规则页'],
-      [rules, 'AI 百工谱 · 网站规则正文是哪一版'], ['/wly0829-cn/project.html#project-19', '讲解 · 发布和回读怎么做']
-    ].map(([href, label]) => link(href, label)).join('')}</nav>`, false);
+    U.html(add('website-links', '去实况里看', 'layers').viz, `<nav class="site-links" aria-label="去实况里看">${[
+      [release, '自动任务 · 网站发布回执', 'pulse'], [inspect, '自动任务 · 公网巡检', 'time'], [tasks, '计划任务 · 网站规则页', 'file'],
+      [rules, 'AI 百工谱 · 网站规则正文是哪一版', 'file'], ['/wly0829-cn/project.html#project-19', '讲解 · 发布和回读怎么做', 'link']
+    ].map(([href, label, glyph]) => link(href, label, '', glyph)).join('')}</nav>`, false);
     return out;
   }
 
@@ -357,11 +378,14 @@
       const total = packet?.total ?? (!packet?.next && packet ? rows.length : null);
       const nav = b.siteNav ??= b.el.appendChild(document.createElement('div'));
       nav.className = 'site-pager'; s.loaded = rows.length;
-      U.html(b.head, `<b>${title}</b>`, false); b.head.hidden = b.main.hidden = false;
+      U.html(b.head, `<b>${heading(key === 'artifacts' ? 'file' : 'time', title)}</b>`, false); b.head.hidden = b.main.hidden = false;
       b.note.hidden = b.reading.hidden = b.foot.hidden = b.page.hidden = true;
       const draw = () => {
         const offset = s.page * first5;
         U.list(b.main, rows.slice(offset, offset + first5), { animate: false });
+        if (key === 'artifacts') [...b.main.querySelectorAll('.pj-item')].forEach((row, i) => {
+          U.html(row.firstElementChild, icon(['globe', 'monitor', 'layers'][i % 3]), false);
+        });
         pager(nav, s, total, rows.length, packet?.next, async page => {
           if (page * first5 >= s.loaded && packet?.next) {
             s.busy = true; draw();
