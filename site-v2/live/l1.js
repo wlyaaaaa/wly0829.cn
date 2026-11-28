@@ -1075,10 +1075,12 @@
         // 笔记本连不上时和旁边手机一样写从几点起（后台 offline_since，M918）
         const offSince = x.state === 'offline' && x.id === 'secondary_laptop' && Number.isFinite(Date.parse(x.offline_since))
           ? `\u00a0· ${U.date(x.offline_since) !== U.date(Date.now()) ? `${U.date(x.offline_since)} ` : ''}${U.time(x.offline_since)} 起` : '';
-        // 后台标了笔记本这会儿读不到（availability=unavailable）：和电脑页同一句“状态暂时读不到 · 自 … 起”，不写成从没读到过（M892）
+        // 笔记本的本轮连接读数晚了，还能显示后台留的最近一次在线时间。
+        const lastOnline = x.availability === 'unavailable' && ['secondary', 'secondary_laptop'].includes(x.id) && recordStamp(x.last_online);
         // 状态内部的“·”跟前面的字，设备之间的“·”跟后一台，避免挤出一行只有箭头和分隔点。
         const since = x.availability === 'unavailable' && timed(x.unavailable_since) ? `\u00a0· 自 ${U.date(x.unavailable_since)} ${U.time(x.unavailable_since)} 起` : '';
-        const status = x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince : x.availability === 'unavailable' ? `状态暂时读不到${since}` : U.collectionText('状态');
+        const status = x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince
+          : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态暂时读不到${since}` : U.collectionText('状态');
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
           const line = esc(`${name}${status} ›`).replace(/读不到|((?:\d{2}-\d{2} )?\d{2}:\d{2})( 起 ›)$/g,
             (word, stamp, end) => stamp ? `<span class="kv-device-time"><span class="l1-unit">${stamp}</span>${end}</span>` : `<span class="l1-unit">${word}</span>`);
