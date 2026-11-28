@@ -8,6 +8,7 @@
   const params = new URLSearchParams(location.search), id = params.get('id');
   const route = path => path + (params.has('fixture') ? `${path.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
   const hero = $('hero'), part = name => hero.querySelector(`[data-part="${name}"]`), rec = $('rec');
+  const heroBody = hero.querySelector('.card__body');
   const loading = $('chat-loading'), loadingRead = U.reading(loading, { ghost: U.ghost.card(2) });
   const runOf = chat => {
     const [type, run] = Array.isArray(chat?.automation_run) ? chat.automation_run : [];
@@ -300,6 +301,7 @@
   }
   function clearRendered() {
     document.title = 'AI 对话 · 实况';
+    U.blockNote(heroBody, null);
     const fields = ['head', 'meta', 'say', 'acts', 'privacy', 'source'].map(part);
     ['plan', 'plan-sub', 'plan-note', 'now-step', 'now-text', 'facts', 'thinking',
       'helpers', 'helpers-part', 'helpers-tally', 'helpers-note', 'helpers-more',
@@ -336,9 +338,9 @@
         if (leaving) return;
         const withdrawal = U.chatFields.withdrawal(state, '这场对话');
         const status = state.meta?.status;
-        const absent = status === 404 || status === 410;
+        const absent = status === 410 || status === 404 && state.meta?.withdrawn;
         const retry = !state.offline && !state.publicPaused && !state.meta?.publicationRevoked
-          && (state.warming || state.data?.q === 'warming' || status >= 500 || state.conn?.stage === 'retrying');
+          && (state.warming || state.data?.q === 'warming' || status >= 500 || status === 404 && !absent || state.conn?.stage === 'retrying');
         const notFound = '没有找到这场对话';
         const pill = retry ? { ...state, phase: chat ? 'ready' : 'slow', conn: { ...state.conn, stage: chat ? 'online' : 'retrying' } }
           : absent ? { ...state, text: notFound } : state;
@@ -349,6 +351,8 @@
           if (!changed && state.offline && !offlineChanged) return;
           rec.hidden = false;
           render(state.viewer?.kind, state.now);
+          const oldAt = !state.offline && (retry || state.fallbackNote) && stamp(state.shownAt);
+          U.blockNote(heroBody, { fallbackNote: oldAt ? `${oldAt} 的数` : '' });
           showHero();
           first = changed = false;
           requestAnimationFrame(lightUp);
