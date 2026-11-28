@@ -7,18 +7,13 @@
   const id = new URLSearchParams(location.search).get('id'), page = Object.hasOwn(ids, id) ? ids[id] : '';
   if (!page) return;
 
-  const U = window.LiveUI, { esc } = U, unavailable = '暂时读不到', limit = 5;
+  const U = window.LiveUI, { esc } = U, unavailable = '暂时读不到';
   const owned = {
     steam: ['comparison', 'wardrobe', 'history', 'more-data'],
     emerald: ['bubbles', 'background', 'more-data'],
     github: ['profile', 'contribution-snake', 'more-data'],
     typora: ['theme', 'pdf', 'more-data'],
   };
-  const order = {
-    emerald: ['bubbles', 'background', 'artifacts', 'pp-more', 'changes'],
-    github: ['contribution-snake', 'profile', 'artifacts', 'changes'],
-    typora: ['samples', 'theme', 'artifacts', 'changes', 'pp-more'],
-  }[page];
   const icons = {
     comparison: '<path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/>',
     wardrobe: '<path d="M10 6a2 2 0 1 1 3 1.7L12 9v2l9 5.5c1 .6.6 2.5-.7 2.5H3.7c-1.3 0-1.7-1.9-.7-2.5l9-5.5"/>',
@@ -30,8 +25,6 @@
     samples: '<path d="M12 5c-2-2-5-3-9-2v16c4-1 7 0 9 2 2-2 5-3 9-2V3c-4-1-7 0-9 2Zm0 0v16"/>',
     theme: '<path d="M21 11.4a9 9 0 1 0-9.3 9.1c2 0 3-1.5 2-2.9-.7-1 .2-2 1.3-2H17a4 4 0 0 0 4-4.2Z"/><path d="M7 11h.01m2-4h.01m4-1h.01m4 3h.01"/>',
     'more-data': '<path d="M3 21h18M6 17v-4m6 4V4m6 13V8"/>',
-    artifacts: '<path d="M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/>',
-    changes: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/>',
   };
   const heading = (key, label) => `<b class="pp-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${icons[key]}</svg>${label}</b>`;
   const beijing = new Intl.DateTimeFormat('zh-CN', {
@@ -210,104 +203,38 @@
   const desktopThumb = '/live/project/interfaces/emerald-veil/desktop-thumb.webp';
   const mobileThumb = '/live/project/interfaces/emerald-veil/mobile-thumb.webp';
   const bubbleImage = '/live/project/interfaces/emerald-veil/bubbles.webp';
-  function wallpaperRows(b, rows, items, offset) {
-    const shown = rows.map((row, i) => {
-      const it = items[offset + i], href = it?.web_open?.href || '';
-      if (typeof href !== 'string') return row;
-      const name = href.split('/').at(-1).split('.')[0];
+  function wallpaperRows(board) {
+    const list = board.querySelector('#artifacts [data-p="main"] > .pj-list-group > .rows');
+    if (!list) return;
+    let hasWallpapers = false;
+    for (const row of list.querySelectorAll(':scope > .pj-item:not(.pp-bubbles)')) {
+      const name = row.querySelector('.acts a')?.pathname.split('/').at(-1).split('.')[0];
       const thumb = name === 'emerald-elf-1440x3200' ? mobileThumb : name === 'verdant-rain-4k' ? desktopThumb : '';
-      return thumb && !it.content_locked ? { ...row, cls: `${row.cls} pp-wallpaper-card${thumb === mobileThumb ? ' pp-mobile-wallpaper' : ''}`,
-        html: `<img class="pp-wallpaper" data-preview-src="${thumb}" alt="" decoding="async">${row.html}` } : row;
-    });
-    if (offset === 0) shown.unshift({ key: 'bubbles-preview', cls: 'row row--flat pj-item pp-wallpaper-card pp-bubbles', html:
-      `<img class="pp-wallpaper" data-preview-src="${bubbleImage}" alt="" decoding="async">
+      if (!thumb) continue;
+      hasWallpapers = true;
+      if (!row.classList.contains('pp-wallpaper-card')) {
+        row.classList.add('pp-wallpaper-card', ...(thumb === mobileThumb ? ['pp-mobile-wallpaper'] : []));
+      }
+      if (!row.querySelector('.pp-wallpaper')) row.insertAdjacentHTML('afterbegin', `<img class="pp-wallpaper" data-preview-src="${thumb}" alt="" decoding="async">`);
+    }
+    list.classList.toggle('pp-wallpapers', hasWallpapers);
+    const bubble = list.querySelector(':scope > .pp-bubbles');
+    if (!hasWallpapers) { bubble?.remove(); return; }
+    if (!bubble) list.insertAdjacentHTML('afterbegin', `<li class="row row--flat pj-item pp-wallpaper-card pp-bubbles">
+      <img class="pp-wallpaper" data-preview-src="${bubbleImage}" alt="" decoding="async">
       <div class="row__text"><p class="row__main"><span class="row__title">泡泡屏保 · 画面</span></p>
       <p class="row__sub">雨林壁纸上的彩色泡泡。</p>
       <div class="acts"><a class="btn btn--sm" href="${bubbleImage}" target="_blank" rel="noopener" data-mo-press>打开画面</a></div></div>
-      <time class="pj-at" datetime="2026-11-28T04:54:53+08:00">11-28 04:54</time>` });
-    b.main.classList.add('pp-wallpapers');
-    return shown;
-  }
-
-  function lists({ blocks, left, right, block, arts, changeLog, changeIssue, viewer, artifactRow, loadArtifacts, loadChanges, keepWords }) {
-    for (const [key, packet, load] of [['artifacts', arts, loadArtifacts], ['changes', changeLog, loadChanges]]) {
-      let b = blocks.get(key);
-      if (!right.includes(b)) {
-        b = block(key, 'rows');
-        right.push(b);
-      }
-      U.html(b.head, heading(key, key === 'artifacts' ? '最近产物' : '最近改动'), false);
-      b.head.hidden = b.main.hidden = false;
-      b.el.classList.add('pp-paged');
-      if (!b.pager || b.pager.viewer !== viewer) b.pager = { viewer, index: 0, pending: false };
-      const state = b.pager, rows = packet && b.groupSrc || [], count = packet?.total ?? rows.length;
-      if (key === 'artifacts' && artifactWatch?.viewer !== viewer) {
-        artifactWatch?.watch.stop(); artifactState = null;
-        artifactWatch = { viewer, watch: window.Live.watch(`projects/${id}/artifacts`, null, { phase(reading) {
-          if (reading.meta?.viewer?.kind !== viewer) return;
-          artifactState = reading;
-          if (!packet) queueMicrotask(() => b.pager.draw());
-        } }) };
-      }
-      const nav = b.el.querySelector('.pp-pagination') || b.el.appendChild(document.createElement('div'));
-      nav.className = 'pp-pagination';
-      state.draw = () => {
-        const offset = state.index * limit;
-        let entries = rows.slice(offset, offset + limit);
-        const wallpaperPage = page === 'emerald' && key === 'artifacts';
-        if (key === 'artifacts' && entries.length) entries = packet.items.slice(offset, offset + limit).map((it, i) =>
-          artifactRow(it, offset + i));
-        if (wallpaperPage) entries = wallpaperRows(b, entries, packet?.items || [], offset);
-        b.el.classList.toggle('pp-multiple', packet?.total > limit || !!packet?.next);
-        const issue = (key === 'changes' && changeIssue) || state.issue;
-        const waiting = !packet && (key === 'changes' ? !issue || issue === true : !artifactState || ['idle', 'wait', 'slow'].includes(artifactState.phase));
-        const empty = Array.isArray(packet?.items) && !packet.items.length && !packet.next && !['partial', 'unknown', 'missing'].includes(packet.q)
-          && !issue && !U.isStale(packet) && !U.offline?.() && (key === 'changes' || !artifactState?.warming);
-        const emptyText = key === 'changes' ? '这段时间没有改动' : '还没有成品';
-        const fallback = waiting ? U.ghost.rows(2) : empty ? emptyText : unavailable;
-        if (waiting || empty || !entries.length) entries.push({ key: 'pp-none', cls: 'pp-empty', html: fallback });
-        U.list(b.main, entries, { animate: false });
-        if (key === 'changes' || wallpaperPage) keepWords?.(b.main);
-        if (wallpaperPage) observeImages(b.main);
-        const at = packet?.source_at || packet?.at;
-        const retained = rows.length && (issue || state.pending || U.isStale(packet) || U.offline?.());
-        const status = retained && Number.isFinite(Date.parse(at)) ? `数据截至 ${date(at)}` : typeof issue === 'string' ? issue : '';
-        b.note.hidden = !status;
-        if (status) U.html(b.note, U.nowrap(status), false);
-        const unit = key === 'artifacts' ? '份' : '条', more = rows.length > offset + limit || !!packet?.next;
-        const last = packet?.total != null || !packet?.next ? Math.max(1, Math.ceil(count / limit)) : '';
-        const tally = packet?.total != null || !packet?.next
-          ? wallpaperPage ? `共 ${n(count)} 份成品，另有 1 张屏保画面` : `共 ${n(count)} ${unit}`
-          : `已读 ${n(rows.length)} ${unit}`;
-        nav.hidden = !packet;
-        U.html(nav, packet ? `<span>${tally}</span><span>
-          <button class="more" type="button" data-step="-1" ${state.index && !state.pending ? '' : 'disabled'}>‹ 上一页</button>
-          <span aria-live="polite">${state.index + 1}${last ? ` / ${last}` : ''}</span>
-          <button class="more" type="button" data-step="1" ${more && !state.pending ? '' : 'disabled'}>下一页 ›</button></span>` : '', false);
-        state.loaded = rows.length;
-      };
-      nav.onclick = async event => {
-        const step = Number(event.target.closest('button')?.dataset.step), next = state.index + step;
-        if (!step || state.pending) return;
-        if (next * limit >= state.loaded && packet?.next) {
-          state.issue = '';
-          state.pending = true; state.draw();
-          try { await load(b); } finally { state.pending = false; }
-          if (next * limit >= state.loaded) state.issue = '下一页暂时读不到。';
-        }
-        if (b.pager === state && next >= 0 && next * limit < state.loaded) state.index = next;
-        if (b.pager === state) state.draw();
-      };
-      state.draw();
-    }
-    left.push(...right.splice(0));
-    const rank = b => (order.indexOf(b.group || b.key) + 1) || order.length + 1;
-    left.sort((a, b) => rank(a) - rank(b));
-    if (keepWords) left.forEach(b => { if (b.viz) keepWords(b.viz); });
+      <time class="pj-at" datetime="2026-11-28T04:54:53+08:00">11-28 04:54</time></li>`);
+    observeImages(list);
   }
 
   const columns = keys => keys.map(() => 0);
-  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [id]: { adapt, strip, board, lists: page === 'steam' ? undefined : lists, columns } });
+  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [id]: { adapt, strip, board, columns } });
+  if (page === 'emerald') {
+    const host = document.querySelector('#pj-board');
+    new MutationObserver(() => wallpaperRows(host)).observe(host, { childList: true, subtree: true, attributeFilter: ['class'] });
+  }
   if (page === 'steam') import('/live/project/interface.js')
     .then(m => m.mountInterface(id, document.querySelector('#pj-board')))
     .catch(error => console.warn(error.message));
