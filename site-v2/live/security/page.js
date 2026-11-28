@@ -267,7 +267,7 @@
     const readAt = blockCutoff(data?.blocks?.[key] || given) ?? given?.at;
     const sameRead = key !== 'lifecycle' || Date.parse(sampledAt) === Date.parse(readAt);
     const repeated = U.isCutoffNote(cutoff) && (shown.some(text => U.sameCutoffNote(text, cutoff)) ||
-      sameRead && sectionReason?.startsWith(`上次读到 ${stamp(sampledAt)}`) && [U.time(sampledAt), stamp(sampledAt)].some(time => U.sameCutoffNote(cutoff, `数据截至 ${time}`)));
+      sameRead && sectionReason?.startsWith(`数据截至 ${stamp(sampledAt)}`) && [U.time(sampledAt), stamp(sampledAt)].some(time => U.sameCutoffNote(cutoff, `数据截至 ${time}`)));
     const pictures = { protection: '/live/img/card-security-protect.webp', impersonation: '/live/img/grp-cpu.webp', lifecycle: '/live/img/grp-network.webp', audit: '/live/img/card-security-audit.webp' };   // 图址写全，构建才认得出、换成云端地址
     return { ...given, key, name, pic: pictures[key], line: present ? line : '', figures: figures.some((f) => f.value != null || f.line) ? figures : [], palette: ['teal', 'violet'], reason: U.sp(given?.reason || given?.why), sourceNotes: !repeated, grafana: data?.grafana?.href, ...rest };
   }
@@ -278,7 +278,7 @@
     if (!drawn[g.key]?.(d) || !/^(?:没有记录|还没读到|暂时读不到)$/.test(reason)) return g;
     const block = d?.blocks?.[g.key] || g, at = blockCutoff(block) ?? g.at, every = block.refresh_seconds ?? g.refresh_seconds;
     const cadence = every >= 3600 && every % 3600 === 0 ? `每${every === 3600 ? '' : ` ${every / 3600} 个`}小时读一次` : every > 0 ? `每 ${fmt(every, '秒')}读一次` : '';
-    return at ? { ...g, reason: [`上次读到 ${stamp(at)}`, cadence].filter(Boolean).join(' · ') } : g;
+    return at ? { ...g, reason: [`数据截至 ${stamp(at)}`, cadence].filter(Boolean).join(' · ') } : g;
   }
   const summaryGroup = d => d?.groups?.find(g => (g.key ?? g.id) === 'summary');
   const sentences = items => items.flatMap(item => U.sp(item).split('；').map(s => s.trim()).filter(Boolean));
@@ -293,7 +293,7 @@
     return reasons.includes(why) || lead && reasons.includes(why.slice(lead.length).trim())
       ? { ...d, why: undefined } : d;
   }
-  // 程序身份筛查按小时读：小字只说一次几点读到、下次约几点读；这一轮真没读到才写没读到，并写清显示的是几点的数（M572）
+  // 到了预计时间仍显示原读数时刻，真正报了读取故障时另保留失败事实。
   function impersonationReading(d) {
     const g = d?.groups?.find(x => (x.key ?? x.id) === 'audits.impersonation'), at = g?.at;
     if (!g || ['red', 'yellow'].includes(g.level) || !Number.isFinite(Date.parse(at))) return '';
@@ -301,9 +301,9 @@
     const failed = g.read_error === true || Object.values(g.missing || {}).some(r => (r?.reason_code ?? r?.reason ?? r) === 'read_failed');
     const round = d?.audits?.at, tried = failed && Date.parse(round) > Date.parse(at) ? round : at;
     const next = every > 0 ? Date.parse(tried) + every * 1000 : NaN;
-    const later = !Number.isFinite(next) ? '' : next > Date.now() ? `下次 ${short(next)} 再读` : `本该 ${short(next)} 再读，还没读到新数`;
+    const later = next > Date.now() ? `下次 ${short(next)} 再读` : '';
     // 这一轮的时刻和读到数的时刻落在同一分钟，只说一次
-    const said = !failed ? `${short(at)} 读到` : tried === at ? `这次没读到，下面是 ${short(at)} 读到的数`
+    const said = !failed ? `${short(at)} 的数` : tried === at ? `这次没读到，下面是 ${short(at)} 读到的数`
       : short(tried) === short(at) ? `${short(at)} 这一轮没读到` : `${short(tried)} 这一轮没读到，下面是 ${short(at)} 读到的数`;
     return [said, later].filter(Boolean).join(' · ');
   }

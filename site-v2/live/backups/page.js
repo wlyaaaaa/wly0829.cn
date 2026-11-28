@@ -106,10 +106,11 @@
     const batchFailed = d.read_error === true;
     const local = d.columns?.local;
     const localNote = local?.note ?? (local?.has_inventory_gaps ? '现有备份记录没有完整的本机原件库存' : !local ? d.coverage?.local_note : '');
-    const retainedAt = d.at ? stamp(d.at).trim() : sp(d.gap ?? d.summary?.gap).match(/(?:保留|沿用) (.+?) 的记录/)?.[1];
-    // 这次整批没读到：只在表头说一次沿用几点的记录，格子里“上次确认”是旧数、“本次没读到”是还等更新的（M260）。
-    const retainedShort = d.at && U.date(d.at) === U.date(Date.now()) ? U.time(d.at) : retainedAt;
-    const batchNote = batchFailed ? `<span>${retainedAt ? `下表沿用 ${esc(retainedShort)} 的记录` : '这次没读到，下表是上一次的记录'}。带“上次确认”的是旧数，带“本次没读到”的还等更新。</span>` : '';
+    const retainedTime = d.source_at || d.at;
+    const retainedAt = Number.isFinite(Date.parse(retainedTime)) ? stamp(retainedTime).trim() : sp(d.gap ?? d.summary?.gap).match(/(?:保留|沿用) (.+?) 的记录/)?.[1];
+    // 整批保留上一份时，表头标原记录的时刻；格子里的真实缺项仍各自说明。
+    const retainedShort = Number.isFinite(Date.parse(retainedTime)) && U.date(retainedTime) === U.date(Date.now()) ? U.time(retainedTime) : retainedAt;
+    const batchNote = batchFailed ? `<span>${retainedAt ? `下表是 ${esc(retainedShort)} 的记录` : '这次没读到，下表是上一次的记录'}。${retainedAt && d.read_error_kind === 'busy' ? '' : '带“上次确认”的是旧数，带“本次没读到”的还等更新。'}</span>` : '';
     const localCaption = localNote ? `<span>${field(localNote, '本机说明')}</span>` : '';
     // 表里出现备份结果分档时，在表头说明确数和估档的区别。
     // 按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现备上数大于等于没备上数算大部分成功；变了改这句
@@ -118,7 +119,7 @@
       const tierNote = tierSeen ? '<span>G、H 盘按这一轮备上多少分档：没备上的不超过一半写“大部分成功”（黄），超过一半写“部分成功”（橙），一份也没备上才写“备份失败”（红）。份数没数全时照备份程序报的档位写，比例说不准；一点结果都没收到的，不算失败。</span>' : '';
       return batchNote || localCaption || tierNote ? `<caption class="pj-note">${batchNote}${localCaption}${tierNote}</caption>` : '';
     };
-    const refreshLabels = { read: '本次读到清单', failed: '本次没读到', not_recorded: '这次读取的时刻没读到', not_applicable: '本次无需读清单' };
+    const refreshLabels = { read: '本次读到清单', failed: '本次没读到', not_recorded: '没有核对时间记录', not_applicable: '本次无需读清单' };
     const columnHead = (key, name) => {
       const { observed_at, refresh_counts } = d.columns?.[key] || {};
       const reads = Object.entries({ read: '读到记录', failed: '本次没读到', not_recorded: '未登记', not_applicable: '不适用' })
@@ -200,7 +201,7 @@
         showConfirmation && confirmedAt && (cloud || copy?.count == null || Date.parse(confirmedAt) !== Date.parse(copy.checked_at)) && `上次核对 ${stamp(confirmedAt).trim()}`,
         original && D.sourceSubset(copy, stamp),
         copy?.content_at && `${content} ${stamp(copy.content_at).trim()}`,
-        !cloud && !original && state === 'unknown' && copy?.content_at == null && ({ not_recorded: refresh === 'read' ? '回执没写副本日期' : '副本日期这次没读到', read_failed: '副本日期这次没读到' })[copy?.missing?.content_at?.reason_code ?? copy?.missing?.content_at],
+        !cloud && !original && state === 'unknown' && copy?.content_at == null && ({ not_recorded: '回执没写副本日期', read_failed: '副本日期这次没读到' })[copy?.missing?.content_at?.reason_code ?? copy?.missing?.content_at],
         cloud && !(batchFailed && refresh === 'failed') && refreshLabels[refresh]];
       // 后台给了这份副本这一轮的状态（如“本轮大部分成功，有文件跳过”）就照它写、不再绿色“齐了”；没给照旧（M607）
       const told = state === 'complete' && copy?.status_text != null && sp(U.fieldText?.(copy.status_text, viewer) ?? copy.status_text).trim();

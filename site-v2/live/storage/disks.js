@@ -50,7 +50,7 @@
   }
 
   function bar(v, barW, last, viewer) {
-    if (!(v.total > 0) || !Number.isFinite(v.free)) return { html: `<span class="dk-bar is-gray">${esc(v.state === 'offline' ? '盘没连上，容量这次没读到' : '容量这次没读到')}</span>` };
+    if (!(v.total > 0) || !Number.isFinite(v.free)) return { html: `<span class="dk-bar is-gray">${esc(v.state === 'offline' ? '盘没连上' : '容量这次没读到')}</span>` };
     if (v.state === 'offline') return { html: `<span class="dk-bar is-gray">${esc(K.offlineRead(v, viewer))}</span>` };
     const stale = beforeCleanup(v, last), seg = segments(v, barW, stale, viewer);
     const nameAndSize = p => `${p.name} ${K.size(p.bytes)}`;
@@ -118,7 +118,7 @@
 
   function row(v, barW, last, d, viewer) {
     const unread = !(v.total > 0) || !Number.isFinite(v.free);
-    const free = unread ? '没读到' : `${v.state === 'offline' ? '当时还剩' : '还剩'} ${K.size(v.free)}`;
+    const free = unread ? (v.state === 'offline' ? '—' : '没读到') : `${v.state === 'offline' ? '当时还剩' : '还剩'} ${K.size(v.free)}`;
     const about = [K.purpose(v, viewer), Number.isFinite(v.total) ? K.size(v.total) : ''].filter(Boolean).join(' ');
     const b = bar(v, barW, last, viewer);
     const forecast = K.forecast(v, d), key = K.letter(v) || v.id;
@@ -149,8 +149,8 @@
     const barW = Math.max(240, (host.clientWidth || Math.min(1760, (window.innerWidth || 1600) - 80) - 48) - 464);
     const last = window.StorageCleanup?.digest(visible)?.last || null;
     const rows = vols.map(v => row(v, barW, last, visible, viewer));
-    // V 盘（开发盘）还没进 volumes 时留一行灰的，和别的没读到的盘一样能点开看原因。
-    const missingV = vols.length && !d.volumes.some(v => K.letter(v) === 'V') ? `<li><details class="dk-row is-missing" data-key="V"><summary class="dk-sum">${K.lamp('gray')}<b class="dk-name">V 盘</b><span class="dk-about">开发盘</span><span class="dk-cell"><span class="dk-bar is-gray">还没接进存储读数</span></span><span class="dk-left"><b>没读到</b><span>还没接进存储读数</span></span><span class="dk-go" aria-hidden="true">›</span></summary><div class="dk-more dk-more--one"><p class="dk-empty">V 盘容量这次没读到。</p></div></details></li>` : '';
+    // V 盘（开发盘）尚未纳入容量统计时，保留说明和原来的展开入口。
+    const missingV = vols.length && !d.volumes.some(v => K.letter(v) === 'V') ? `<li><details class="dk-row is-missing" data-key="V"><summary class="dk-sum">${K.lamp('gray')}<b class="dk-name">V 盘</b><span class="dk-about">开发盘</span><span class="dk-cell"><span class="dk-bar is-gray">还没接进存储读数</span></span><span class="dk-left"><b>—</b><span>还没接进存储读数</span></span><span class="dk-go" aria-hidden="true">›</span></summary><div class="dk-more dk-more--one"><p class="dk-empty">V 盘尚未纳入容量统计。</p></div></details></li>` : '';
     const hidden = K.hiddenRows(volumes.hidden, '磁盘记录', '磁盘名称、用途、容量、走势和文件夹明细');
     K.put(host, vols.length || hidden ? rows.map(r => r.html).join('') + missingV + (hidden ? `<li class="dk-empty">${esc(hidden)}</li>` : '') : `<li class="dk-empty">${esc(U.offline?.() ? '这块没存下来，连上后补上。' : '每块盘的读数暂时读不到')}</li>`);
     const measured = vols.map(v => v.directories_at).filter(Boolean).sort().at(-1);

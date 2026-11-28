@@ -67,7 +67,7 @@
     const noUsage = hasUsage ? items.filter(a => a.usage_seconds == null).length : 0;
     const since = data?.usage_from ? stamp(data.usage_from) : '';
     const lines = [preset && `装机清单里安装时间是“—”的 ${preset} 个：手机给它们报的是出厂或系统统一写入的默认时间，看不出真正哪天装的。`,
-      outside && `标“不在装机清单”的 ${outside} 个（系统应用或应用分身）只在用量记录里出现。安装和更新时间没读到。`,
+      outside && `标“不在装机清单”的 ${outside} 个（系统应用或应用分身）只在用量记录里出现。装机清单没有这些应用的安装和更新时间。`,
       noUsage && `使用时长是“—”的 ${noUsage} 个：${since ? `${since} 起，` : ''}用量没采到，不等于没打开过。`].filter(Boolean);
     return lines.map(line => `<p class="use-note">${esc(line)}</p>`).join('');
   }
