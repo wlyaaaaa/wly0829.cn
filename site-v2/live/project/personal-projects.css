@@ -17,7 +17,8 @@
 [data-personal-project] [data-card="artifacts"] { grid-area: artifacts; }
 [data-personal-project] [data-card="changes"] { grid-area: changes; }
 [data-personal-project] [data-card="pp-more"] { grid-area: more; }
-#pj-board[data-personal-project="steam"] { grid-template-areas: "comparison comparison" "wardrobe artifacts" "wardrobe history" "changes more"; }
+#pj-board[data-personal-project="steam"] { grid-template-areas: "comparison comparison" "wardrobe more" "history more"; }
+.page--project #pj-board[data-personal-project="steam"] > [data-card="project-history"] { margin-top: 0; }
 #pj-board[data-personal-project="emerald"] { grid-template-areas: "bubbles background" "artifacts artifacts" "more changes"; }
 #pj-board[data-personal-project="github"] { grid-template-areas: "snake profile" "artifacts changes"; }
 #pj-board[data-personal-project="typora"] { grid-template-areas: "samples samples" "theme artifacts" "changes artifacts" "more more"; }
@@ -130,6 +131,7 @@
 }
 @media (min-width: 1101px) {
   #pj-board[data-personal-project="steam"] + .pj-interface .pj-interface-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  [data-personal-project="steam"] [data-card="pp-more"] { align-self: stretch; }
   [data-personal-project="emerald"] .pp-wallpapers:has(> .pp-bubbles) {
     grid-template-columns: minmax(0, 3.7fr) minmax(0, 3fr) minmax(246px, 2fr);
   }
@@ -144,7 +146,7 @@
 }
 @media (max-width: 1100px) {
   .page--project #pj-board[data-personal-project] { grid-template-columns: minmax(0, 1fr); }
-  #pj-board[data-personal-project="steam"] { grid-template-areas: "comparison" "wardrobe" "artifacts" "history" "changes" "more"; }
+  #pj-board[data-personal-project="steam"] { grid-template-areas: "comparison" "wardrobe" "history" "more"; }
   #pj-board[data-personal-project="emerald"] { grid-template-areas: "bubbles" "background" "artifacts" "more" "changes"; }
   [data-personal-project="emerald"] #artifacts .pp-wallpaper-card:not(.pp-bubbles, .pp-mobile-wallpaper) .row__sub { text-wrap: pretty; }
   #pj-board[data-personal-project="github"] { grid-template-areas: "snake" "profile" "artifacts" "changes"; }
