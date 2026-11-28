@@ -329,7 +329,7 @@
     loading.hidden = true;
     hero.hidden = false;
     document.documentElement.classList.remove('chat-resolving');
-    window.LiveChatArrival?.show();
+    window.LiveChatArrival?.show(hero);
   }
   function clearRendered() {
     document.title = 'AI 对话 · 实况';

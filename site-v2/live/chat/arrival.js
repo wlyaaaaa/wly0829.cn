@@ -16,7 +16,14 @@
     dispatchEvent(new Event('pagereveal'));
   });
   window.LiveChatArrival = {
-    show() { held?.skipTransition(); },
+    show(hero) {
+      if (!held) return;
+      const transition = held;
+      requestAnimationFrame(() => {
+        const entrance = hero.getAnimations().filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+        Promise.allSettled(entrance.map(animation => animation.finished)).then(() => transition.skipTransition());
+      });
+    },
     replace(url) {
       if (held) {
         // 这一页只找去处。出站时不要用它尚未显示的内容覆盖正在显示的来源画面。
