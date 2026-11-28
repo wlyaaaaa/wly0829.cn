@@ -356,7 +356,9 @@
     }
     const hidden = siteTodo && d.hidden > 0 ? `另有 ${text(count(d.hidden, d, 'hidden', ' 项不公开'))}` : '';
     const uncertain = uncertainEmpty(d);
-    const emptyNote = recordAt ? '暂时没有读到这一次的记录' : uncertain ? d.gap || '这组记录的范围暂未核实'
+    const complete = Array.isArray(d.items) && !d.read_error && !d.hidden && d.next == null && !isStale(d) &&
+      (d.coverage?.complete === true || d.coverage?.complete !== false && d.q === 'ok');
+    const emptyNote = recordAt ? (complete ? '这份清单里没有这次的记录' : '暂时没有读到这一次的记录') : uncertain ? d.gap || '这组记录的范围暂未核实'
       : d.text || d.gap || (siteTodo ? '没有记录' : d.items ? '这一份范围内没有记录' : U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText());
     book.set(rows, {
       columns, caption, hasNext: next != null,
@@ -370,7 +372,7 @@
   }
   // 说明书（认识）一次取全（两版同一套）：目录要列全这一组，点哪一项都能直接跳到全文（M421）。
   // 某一批没读到（慢、超时、服务还在准备、一时连不上）不就此停下：隔 2、4、8、15 秒，之后每 30 秒再取，直到列齐；
-  // 没读到的这段时间，目录头和账簿底下写清还差几项、正在重取，不悄悄少列（M548）。新的第一批到了就从头再取。
+  // 目录头和账簿保留已收到的内容，写清还差几项。新的第一批到了就从头再取。
   let fillRun = 0, fillOn = 0, fillMiss = 0, tocRows = [];
   function fillAll() {
     const run = ++fillRun;
@@ -385,14 +387,19 @@
         if (next !== was) continue;
         fillMiss++;
         drawToc(tocRows);
-        drawRecordNote(recordSource, [missingRest()]);
+        drawRecordNote(recordSource, [remainingRecords()]);
         await new Promise(done => setTimeout(done, [2, 4, 8, 15][fillMiss - 1] * 1000 || 30000));
       }
       if (run === fillRun) fillOn = 0;
     })();
   }
   const restCount = () => Math.max(0, (Number.isFinite(recordTotal) ? recordTotal : 0) - items.filter(r => r && !r.private_count).length);
-  const missingRest = () => `${restCount() ? `还差 ${restCount()} 项` : '后面还有'}刚才没读到，正在重取`;
+  const recordCutoff = d => d?.source_at || d?.observed_at || d?.at;
+  const remainingRecords = () => {
+    const cutoff = recordCutoff(recordSource);
+    const time = Number.isFinite(Date.parse(cutoff)) ? ` · 数据截至 ${humanTime(cutoff)}` : '';
+    return `${restCount() ? `还有 ${restCount()} 项` : '还有后续记录'}${time}`;
+  };
   // 我的说明书一组（两版同一套）：全文照旧铺开，上面一个目录列全每一项，点名字跳到那一项的全文（M421，本人 11-22 14:04 选 B）
   function drawToc(ordered) {
     tocRows = ordered;
@@ -419,7 +426,7 @@
       return `<li><a href="#" data-toc="${esc(key)}"${current}><span class="record-toc__n">${String(i + 1).padStart(2, '0')}</span><span class="record-toc__t"><b>${esc(name)}</b>${first ? `<small>${esc(first)}</small>` : ''}</span></a></li>`;
     });
     const total = Math.max(Number.isFinite(recordTotal) ? recordTotal : 0, rows.length);
-    U.html(box, `<p class="record-toc__head">这一组 ${total} 项${rows.length < total ? `<small>其余 ${total - rows.length} 项${fillMiss ? '刚才没读到，正在重取' : '正在读'}</small>` : ''}</p><p class="record-toc__sub">点名字跳到那一项的全文；全文在下面，一个字不少</p><ol class="record-toc__list">${rows.join('')}</ol>`);
+    U.html(box, `<p class="record-toc__head">这一组 ${total} 项${rows.length < total ? `<small>其余 ${total - rows.length} 项${fillMiss ? '等待补齐' : '正在读'}</small>` : ''}</p><p class="record-toc__sub">点名字跳到那一项的全文；全文在下面，一个字不少</p><ol class="record-toc__list">${rows.join('')}</ol>`);
   }
   // 说明书一类有几条：先读项目回包里这一类的条数，没有再读后台那一句里的数
   function knowledgeCount(row) {
@@ -654,13 +661,12 @@
     if (!cursor) return;
     const s = await window.Live.get(`projects/${enc(id)}/records`, { section, cursor });
     if (source !== recordSource || cursor !== next) return;
-    const at = d => d?.source_at || d?.observed_at || d?.at;
-    if (s.data && (s.meta.viewer?.kind || 'public') === recordViewer && at(source) === at(s.data) && s.data.next !== cursor) {
+    if (s.data && (s.meta.viewer?.kind || 'public') === recordViewer && recordCutoff(source) === recordCutoff(s.data) && s.data.next !== cursor) {
       drawRecords(s.data, true); recordsStaleAt ||= isStale(s.data) ? s.data.at || s.meta.at : null; updateCutoff();
     } else if (fillOn && fillOn === fillRun) {
       // 说明书本人版正在一次取全：这一批没读到，由取全那边隔几秒再取（M548）。
       // 这一批和第一批截止时刻不同 = 数据换了一版：先重读第一批，新的一版到了从头取。
-      if (s.data && at(source) !== at(s.data)) await window.Live.get(`projects/${enc(id)}/records`, { section });
+      if (s.data && recordCutoff(source) !== recordCutoff(s.data)) await window.Live.get(`projects/${enc(id)}/records`, { section });
     } else {
       U.html($('record-note'), locked(s) || s.offline ? missingHtml(s, sectionName) : '下一页暂时读不到，已读到的留在这里。');
     }

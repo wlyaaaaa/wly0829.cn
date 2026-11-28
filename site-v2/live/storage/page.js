@@ -156,8 +156,8 @@
     if (!stale && status.tone !== 'gray' && !marked.length && !d?.gray_count && !unread.length && !missingV) return null;
     const names = list => list.map(v => K.letter(v) || K.volName(v)).join('、') + ' 盘';
     const at = d?.at || d?.measured;
-    const tail = [offline.length && `${names(offline)}离线没读到`, lost.length && `${names(lost)}没读到`, missingV && 'V 盘还没接进读数'].filter(Boolean);
-    const lead = stale ? (at ? `磁盘读数停在 ${when(at)}` : '磁盘读数已过期') : '磁盘读数不全';
+    const tail = [offline.length && `${names(offline)}离线`, lost.length && `${names(lost)}没读到`, missingV && 'V 盘还没接进读数'].filter(Boolean);
+    const lead = stale ? (at ? `${when(at)} 的磁盘读数` : '磁盘读数已过期') : '磁盘读数不全';
     const count = Number(d?.gray_count) || 0;
     const grayNote = marked.length ? `${count || marked.length} 项读数还不能确认 · 灰灯已标出 ${names(marked)}`
       : count ? `${count} 项读数还不能确认，读数里没标明具体是哪几项` : '';
@@ -250,8 +250,8 @@
   function measurement(d) {
     const next = d?.next_measure, at = Date.parse(next);
     const schedule = Number.isFinite(at) && (at >= Date.now() ? `下次 ${U.date(next) === U.date(d.measured) ? U.time(next) : when(next)}`
-      : (!d.measured || at > Date.parse(d.measured)) && `原定 ${when(next)} 补测，新结果还没读到`);
-    return [d?.measured && `仍用 ${when(d.measured)} 测到的数据`, schedule].filter(Boolean).join(' · ');
+      : (!d.measured || d.category_read_error === true && at > Date.parse(d.measured)) && `原定 ${when(next)} 补测，新结果还没读到`);
+    return [d?.measured && `${when(d.measured)} 量的数据`, schedule].filter(Boolean).join(' · ');
   }
   function link(state) {
     bar?.set({ ...state, shownAt: readAt, cutoffAt: null }); Light.offline(state.offline);
@@ -304,7 +304,7 @@
     hiddenCount('categories-private', K.hiddenRows(hidden, '存储分类', '分类名称、占用、增长和清理与测量说明'));
     const maxUsage = Math.max(1, ...categories.map(usageBytes));
     categoryRows(categories, c => {
-      const usage = c.usage_note || [c.q === 'stale' && c.bytes != null && '沿用上次量全的数据', categoryScope(c.bytes_scope), byteBasis(c.bytes_basis), c.bytes != null && c.at && `${when(c.at)} 量到`].filter(Boolean).join(' · ');
+      const usage = c.usage_note || [c.q === 'stale' && c.bytes != null && !c.at && '沿用上次量全的数据', categoryScope(c.bytes_scope), byteBasis(c.bytes_basis), c.bytes != null && c.at && `${when(c.at)} 量的数据`].filter(Boolean).join(' · ');
       const change = c.growth == null ? '' : [growth(c), byteBasis(c.growth_basis), c.growth_from && `基准 ${when(c.growth_from)}`, c.growth_to && `截至 ${when(c.growth_to)}`].filter(Boolean).join(' · ');
       const local = [...new Set([c.cleaner, c.cleanup, categoryNote(c)].map(v => htmlField(v, '清理与测量说明')).filter(Boolean))];
       const tag = c.auto_clean === true ? '自动清' : c.auto_clean === false ? '不自动删' : field(c.auto_clean, '自动清理状态');

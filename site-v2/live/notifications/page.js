@@ -473,8 +473,12 @@
     payload=hourly(d,summary,from,end,recent,counts,loadedFrom,loadedTo,detailComplete);
     deliveryRates(d,rateEnd);
     issues=attentionRows(d,all);history=all;
-    const totals=summary||(Array.isArray(d.rows)?counts:{});
-    const scope=summary?(incomplete(summary)?'（只算有记录的部分）':''):payload.complete?'':'（只算已读到的记录）';
+    const detailCoversWindow=detailComplete&&loadedFrom<=from&&loadedTo>=end;
+    const summaryMatchesDetails=summary&&['total','sent'].every(key=>!validCount(summary[key])||summary[key]===counts[key]);
+    const supplement=detailCoversWindow&&summaryMatchesDetails&&['total','sent'].some(key=>!validCount(summary[key]));
+    const totals=supplement?counts:summary||(Array.isArray(d.rows)?counts:{});
+    const totalSource=supplement?counts:summary||d;
+    const scope=supplement?'':summary?(incomplete(summary)?'（只算有记录的部分）':''):payload.complete?'':'（只算已读到的记录）';
     const allArrived=validCount(totals.total)&&validCount(totals.sent)&&totals.total>0&&totals.total===totals.sent&&!issues.length;
     // 首句按渠道说：手机没有“已弹出”回执，只能说发到手机几条；邮件说交给 Gmail 几条。后台给了近 24 小时分渠道的数才这样写。
     const perChannel=Array.isArray(summary?.channels)?[['phone','发到手机'],['email','邮件交给 Gmail']].map(([id,label])=>{
@@ -487,7 +491,7 @@
     const missingTotal=!validCount(totals.total);
     headline=missingTotal?'近 24 小时发了多少次提醒，这次没读到'
       :totals.total===0?`近 24 小时${dayEnd}${scope}没有给${you()}发提醒`
-      :`近 24 小时${dayEnd}${scope}给${you()}发了 ${countText(summary||d,'total',totals.total)} 次提醒${multi} · ${perChannel||(allArrived?'全部到了':`到了 ${validCount(totals.sent)?countText(summary||d,'sent',totals.sent):U.collectionText()} 次`)}`;
+      :`近 24 小时${dayEnd}${scope}给${you()}发了 ${countText(totalSource,'total',totals.total)} 次提醒${multi} · ${perChannel||(allArrived?'全部到了':`到了 ${validCount(totals.sent)?countText(totalSource,'sent',totals.sent):U.collectionText()} 次`)}`;
     const row=all[0];
     const gaps=d.coverage?.gaps||[],failed=d.read_error??(gaps.some(g=>g.reason==='log_unavailable')||/打不开|读取失败|读取超时/.test(provided(d.gap)||''));
     const sourceAt=Object.hasOwn(d,'source_at')?d.source_at:observed?.to??d.coverage?.at??d.at,stale=d.gray_reason==='stale'||d.q==='stale'||d.stale===true||d.state==='stale';
@@ -497,7 +501,7 @@
         (U.isReadingCutoff(v)||/^(?:上次记录于|沿用)\s*\d/.test(text));
     };
     const oldReading=stale&&!failed&&['gray','off'].includes(d.level)&&Number.isFinite(parse(sourceAt));
-    const staleLine=oldReading?`记录读到 ${stamp(sourceAt)} 为止`:'';
+    const staleLine=oldReading?`数据截至 ${stamp(sourceAt)}`:'';
     // 后台的 why 是第一条没到的结果类别（“结果未知”这类），首屏那句已经说清，不再重复。
     // 后台汇总句“通知尚未确认送达等 N 项”“通知发送失败等 N 项”和上面逐条点名的是同一组数，有那一行时不再说第二遍（M278）
     const ownWhy=issues.length&&typeof d.why==='string'?d.why.split('；').filter(s=>!/^有\s*\d+\s*件事要留意$/.test(U.sp(s))).join('；'):d.why;
@@ -554,7 +558,9 @@
         else show(reading);
       } else if(shown_&&draw&&!collecting&&(reading===shown_||s.offline))renderDelivery(shown_);
       redraw=false;
-      U.blockNote(hero.querySelector('.card__body'),!s.offline&&fallback&&s.shownAt&&['copy','fallback'].includes(s.meta?.source)?{...s,fallbackNote:`这次没有读到新记录，正在显示 ${U.date(s.shownAt)} 的上一份通知明细。`}:s);
+      const retained=shown_&&reading&&reading!==shown_?shown_.first:null;
+      const oldAt=retained?.source_at||retained?.window?.to||retained?.at||(fallback&&['copy','fallback'].includes(s.meta?.source)?s.shownAt:null);
+      U.blockNote(hero.querySelector('.card__body'),!s.offline&&Number.isFinite(parse(oldAt))?{...s,fallbackNote:`${stamp(oldAt)} 的通知记录`}:s);
     },
     phase(s){phase=s.phase;if(!s.data){heroRead.set(s);Object.values(boards).forEach(b=>b.phase(s));if(s.phase==='none')clearDelivery();}}
   });

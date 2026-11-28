@@ -60,7 +60,9 @@
     const at = value => Number.isFinite(Date.parse(value)) ? `${U.date(value) !== U.date(Date.now()) ? `${U.date(value)} ` : ''}${U.time(value)}` : '';
     if (d?.presence?.state === 'offline') return at(d.offline_since) ? `手机 ${at(d.offline_since)} 起离线` : '手机离线';
     if (d?.state === 'offline') return `电脑连不上手机${at(d.offline?.since) ? ` · ${at(d.offline.since)} 起` : ''}`;
-    const primary = val('screen_on') == null && (d?.metrics || []).find(m => typeof val(m.id) === 'number');
+    const screenOn = val('screen_on');
+    const primary = screenOn == null && (d?.metrics || []).find(m => typeof val(m.id) === 'number');
+    if (screenOn != null) return `${readingDay('screen_on')}亮屏 ${reading('screen_on')}`;
     if (primary) return `${marked(primary.label) ? ({unlocks:'解锁',battery:'电量',battery_temp:'电池温度',screen_on:'亮屏',storage_free:'存储剩',storage_used:'存储已用',memory_used:'内存已用'})[primary.id] || '手机' : sp(primary.label || '')} ${reading(primary.id)}`.trim();
     // 一样读数都没有、连接证据也不够时，整句写“手机连接状态暂时读不到”（主持 11-26 定）
     if (!d || d.state === 'unknown') return pcOffline() ? '手机' : d?.presence?.state === 'unknown' ? '手机连接状态暂时读不到' : '手机暂时读不到';
@@ -249,8 +251,8 @@
       const from = seconds(row.from), to = seconds(row.to);
       if (key === 'computer' && to > from && !totals[key].some((n, i) => n > 0 && !['unrecorded', 'pending'].includes(data.states[i]?.id))) {
         const has = id => data.states.some((state, i) => state.id === id && totals[key][i] > 0);
-        const gap = !has('pending') ? '电脑这段没采到'
-          : has('unrecorded') ? row.gap || '电脑这段没读到' : '电脑这段等下一轮传上来';
+        const gap = !has('pending') ? '电脑这段没有使用记录'
+          : has('unrecorded') ? row.gap || '电脑较早的这段没有使用记录，较新的等下一轮传上来' : '电脑这段等下一轮传上来';
         el.insertAdjacentHTML('afterend', `<p class="phone-computer-gap use-note">${esc(stamp(row.from))} 至 ${esc(stamp(row.to))} ${fh(gap, '缺失原因')}${pcOffline() ? `。${missing}` : ''}</p>`);
         continue;
       }
@@ -892,16 +894,19 @@
     hero.classList.toggle('phone-unread', done && phone?.state === 'unknown' && !pcOffline());
     const heading = headText(phone), headingGap = /没有记录|还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|没读全|没记录|暂时读不到/.test(heading);
     U.html(part('head'), U.status(phone).lamp + U.head(headingGap || marked(heading) ? '手机' : heading, { lamp: false }));
-    const usage = phone?.blocks?.usage, usageHasCutoff = U.isStale(usage) &&
+    const screen = metric('screen_on'), usage = phone?.blocks?.usage, usageHasCutoff = U.isStale(usage) &&
       (U.isReadingCutoff(usage.stale_text || usage.reason) || Number.isFinite(Date.parse(usage.source_at ?? usage.at)));
     let old = pcOffline() ? phone?.state === 'unknown' ? missing : '' : phone?.state === 'offline' ? [U.staleText({ ...phone, stale: true }, phone.received?.last_at), phone.offline?.cause].filter(Boolean).join(' · ')
-      : !idleToday() && !usageHasCutoff ? U.staleText({ ...metric('screen_on'), summary: phone?.why || phone?.groups?.find(g => g.key === 'usage')?.reason }) : '';
+      : !idleToday() && !usageHasCutoff ? U.staleText({ ...screen, stale: U.isStale(screen) || U.isStale(phone),
+        summary: phone?.why || phone?.groups?.find(g => g.key === 'usage')?.reason }, screen?.at) : '';
     if (old && [phone?.why, ...(phone?.groups || []).filter(g => ['red', 'yellow'].includes(g.level)).map(g => g.reason)].some(text => sp(text).includes(sp(old)))) old = '';
     const usageGap = val('screen_on') == null ? metric('screen_on')?.gap || phone?.blocks?.usage?.reason || phone?.reason : '';
     // 后台给了 presence、两条路的证据都不够（unknown），调试连接也不是确实断了：大字照旧放真采到的读数，
     // “手机连接状态暂时读不到”放在小字最前面，不让上次读数的说明把它挤掉（主持 11-26 01:56 定）
     const unclear = phone?.state !== 'offline' && phone?.presence?.state === 'unknown' && !heading.includes('连接状态');
-    const noteText = [phoneStatusNote(phone), unclear && '手机连接状态暂时读不到', U.fieldHtml(old || usageGap || (headingGap ? heading : ''), { name: '手机状态', place: 'body', kind: viewer }), nameMark('手机读数', phone?.metrics?.flatMap(m => [m.label, m.value]))].filter(Boolean).join(' · ');
+    const noteHtml = value => U.fieldHtml(value, { name: '手机状态', place: 'body', kind: viewer });
+    const noteText = [...new Set([phoneStatusNote(phone), unclear && '手机连接状态暂时读不到', noteHtml(old || usageGap),
+      headingGap && noteHtml(heading), nameMark('手机读数', phone?.metrics?.flatMap(m => [m.label, m.value]))].filter(Boolean))].join(' · ');
     const lastOnline = lastOnlineNote(phone, pcOffline());
     const notes = [noteText, esc(lastOnline)].filter(Boolean).join('<br>');
     part('note').hidden = !notes; U.html(part('note'), notes);

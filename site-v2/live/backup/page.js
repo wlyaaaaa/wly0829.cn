@@ -186,7 +186,7 @@
     const gap = copy?.missing?.location, reason = gap?.reason_code ?? gap;
     // 用户目录的提示缩短后，自动排版会挤窄位置列。保留原来 15 个全角字的宽度，窄处仍能折行。
     if (reason === 'task_profile_binding_unavailable') return '<span style="display:block;inline-size:15em;max-inline-size:100%">用户目录这次没读到</span>';
-    return said(({ generated_from_system_inventory: '由系统信息生成，没有原件目录', backup_manifest_unavailable: '备份清单这次没读到', source_config_unavailable: '来源配置这次没读到', not_recorded: '位置没读到', read_failed: '位置没读到', not_applicable: '不适用' })[reason] || (offline() ? '—' : empty), '备份位置');
+    return said(({ generated_from_system_inventory: '由系统信息生成，没有原件目录', backup_manifest_unavailable: '备份清单这次没读到', source_config_unavailable: '来源配置这次没读到', not_recorded: '没有位置记录', read_failed: '位置没读到', not_applicable: '不适用' })[reason] || (offline() ? '—' : empty), '备份位置');
   }
   function backupHistory(runs) {
     if (!runs.length) return '';

@@ -243,7 +243,10 @@
     readingRows();
     if (!$('board').matches(':hover,:focus-within')) groups.sort((a, b) => (Number(!!a.adaptive) - Number(!!b.adaptive)) || ((({ red: 0, yellow: 1, blue: 2, gray: 3, none: 4, green: 5, ok: 5 })[a.level] ?? 4) - (({ red: 0, yellow: 1, blue: 2, gray: 3, none: 4, green: 5, ok: 5 })[b.level] ?? 4))).forEach(g => $('board').append(hosts[g.key]));
     const rows = list(data.software);
-    hero.classList.toggle('is-unread', !offline() && !rows && Object.keys(phases).length === 3 && Object.values(phases).every(p => ['none', 'gone', 'ready'].includes(p)));
+    const settled = Object.keys(phases).length === 3 && Object.values(phases).every(p => ['none', 'gone', 'ready'].includes(p));
+    const hasOtherRows = Array.isArray(data.runtime?.items) || Array.isArray(data.startup?.items);
+    const unavailable = !rows && settled && !hasOtherRows;
+    hero.classList.toggle('is-unread', !offline() && unavailable);
     // 页顶大字先说有几个要你点头才更新，小字说其余的（照图 ENV-1）；后台还没给 update_mode 时照旧写“几个软件 · 几个版本落后”
     if (rows && hasMode(rows)) {
       const n = Object.fromEntries(versionGroups(rows).map(g => [g.key, count(g.rows.length, '个', data.software)]));
@@ -258,7 +261,10 @@
       const reading = noVersions ? versionMissing : none ? '没法比新旧' : `${count(behind, '个', data.software, 'behind')}版本落后`;
       U.html($('head'), status.lamp + U.head(`${window.ComputerStat.text(data.software.total ?? rows.length, '个', data.software, 'total')}软件 · ${reading}`, { lamp: false })); heroRead.done();
     }
-    else if (!rows && Object.keys(phases).length === 3 && Object.values(phases).every(p => ['none', 'gone', 'ready'].includes(p))) { U.html($('head'), status.lamp + U.head(offline() ? '软件与环境' : '软件与环境暂时读不到', { lamp: false })); heroRead.done(); }
+    else if (!rows && settled) {
+      U.html($('head'), status.lamp + U.head(unavailable && !offline() ? '软件与环境暂时读不到' : '软件与环境', { lamp: false }));
+      heroRead.done();
+    }
     if (!lit && Object.keys(data).length) { lit = true; L.lightUp([hero, ...Object.values(boards).flatMap(b => b.cards())]); }
   }
   // 两版同一套：访客也照本人版看各卡自己的截止说明，不再另写一行“公开数据读于 …”把它们换掉（同一接口原时刻照给）
