@@ -375,16 +375,18 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .b6-tb__line { position: relative; height: 2px; margin: 7px 0; border-radius: 2px; background: #d6dad7; }
 .b6-tb__dot { position: absolute; top: 50%; width: 9px; height: 9px; translate: -50% -50%; box-sizing: border-box; border-radius: 50%; background: #00A650; }
 .b6-tb__dot[data-kind="bad"], .b6-tb__dot[data-kind="late"], .b6-dot[data-kind="late"] { background: #ef8f16; }
+.b6-tb__dot[data-kind="bad"] { z-index: 1; }
 .b6-tb__dot[data-kind="next"] { border: 2px solid #6c7370; background: #fff; }
 #ledger .b6-tb__dot { width: 13px; height: 13px; }
 a.b6-tb__dot::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; }
 a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166 80 / .2); outline: none; }
-.b6-tb__now { position: absolute; top: 50%; width: 2px; height: 26px; translate: -50% -50%; border-radius: 2px; background: #00A650; pointer-events: none; }
-.b6-tb__now b, .b6-tb__now small { position: absolute; left: 50%; translate: -50% 0; white-space: nowrap; font-size: 13px; line-height: 18px; font-weight: 600; color: #3a4642; }
-.b6-tb__now b { bottom: calc(100% + 1px); }
-.b6-tb__now small { top: calc(100% + 1px); font-variant-numeric: tabular-nums; }
-.b6-tb__now[data-edge="start"] b { left: 36px; translate: none; }
-.b6-tb__now[data-edge="end"] b { left: auto; right: 36px; translate: none; }
+.b6-tb__now { position: absolute; z-index: 2; top: 50%; width: 2px; height: 26px; translate: -50% -50%; border-radius: 2px; background: #00A650; pointer-events: none; }
+.b6-tb__now small {
+  position: absolute; top: calc(100% + 1px); left: 50%; translate: -50% 0; white-space: nowrap;
+  font-size: 13px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; color: #3a4642;
+}
+.b6-tb__now[data-edge="start"] small { left: 0; translate: none; }
+.b6-tb__now[data-edge="end"] small { left: auto; right: 0; translate: none; }
 .b6-lg-list { margin: 4px 0 8px; }
 .b6-lg-item { position: relative; margin: 9px 0; }
 .page--live .b6-lg-item > .b6-dot { position: absolute; left: -25px; top: .5em; margin: 0; }
@@ -456,10 +458,12 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 #automation .hc-body .b6-big > a > span { max-width: 100%; }
 #automation .hc-foot a { color: #00A650; font-weight: 650; }
 @media (max-width: 1024px) {
-  .page--live .board #backups[data-pic] .card__body { padding-right: min(28%, 112px); }
-  .page--live .board #tasks[data-pic] .card__body { padding-right: min(31%, 92px); }
-  .page--live .board #automation.b6-card[data-pic="right"] .card__body { padding-right: 16px; }
-  .page--live #automation .card__pic { right: -24px; }
+  .page--live .board #backups[data-pic] .card__body { padding-right: min(30%, 120px); }
+  .page--live .board #tasks[data-pic] { --win: 140px; }
+  .page--live .board #tasks[data-pic] .card__body { padding-right: min(21%, 92px); }
+  .page--live .board #automation.b6-card[data-pic="right"] .card__body { padding-right: min(19%, 96px); }
+  .page--live #automation .card__pic { right: -29px; width: 144px; }
+  .page--live #automation .card__pic img { height: 150%; }
   #backups .hc-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px 3px; max-width: 300px; }
   #tasks .hc-grid { grid-template-columns: repeat(11, minmax(0, 1fr)); max-width: 220px; }
   .hc-wide { display: none; }
@@ -467,9 +471,13 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
   .hc-big > small { flex-basis: 100%; }
   .hc-meta, .hc-line:not(.hc-problem) > .hc-meta { display: block; }
   .hc-meta > :is(.hc-explain, .hc-next) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
-  #tasks :is(.hc-row-name > a, .hc-upcoming, .hc-upcoming > a) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  :is(#tasks,#automation) .hc-row-name > a, #tasks .hc-upcoming > a { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .hc-upcoming { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+  .hc-upcoming > b { grid-column: 1 / -1; }
   .hc-meta > .hc-explain.hc-narrow + .hc-next::before { content: "· "; }
   .hc-meta > .hc-explain.hc-colon + .hc-next::before { content: "："; }
+  #automation .hc-line { column-gap: 5px; }
+  #automation .hc-controls { gap: 4px; }
   #automation .hc-meta { font-size: 12.5px; }
 }
 </style>
