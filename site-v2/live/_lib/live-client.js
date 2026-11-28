@@ -28,7 +28,8 @@
   const oldBrowserCopy = /^wly-live-v2:(?:net|fixture:.*?):(?:public:)?(?:none|[a-f0-9]+):(?:owner|public):/;
   const visitorPolicy = 'policy-11'; // 与后端导出和云端接口的访客规则代号一致。
   const liveHome = /^\/live(?:\/(?:index\.html)?)?$/.test(location.pathname);
-  const loadingBanner = liveHome || /^\/live\/(?:computer|storage)(?:\/(?:index\.html)?)?$/.test(location.pathname);
+  const fallbackPanels = liveHome || /^\/live\/computer(?:\/(?:index\.html)?)?$/.test(location.pathname);
+  const loadingBanner = fallbackPanels || /^\/live\/storage(?:\/(?:index\.html)?)?$/.test(location.pathname);
   const offlinePage = /^\/(?:live|computer-access)(?:\/|$)/.test(location.pathname);
   const backupPages = offlinePage && fixture === null;
   const validAudience = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
@@ -274,9 +275,10 @@
   const offline = () => !publicPaused && latestConnection()?.state === 'offline';
   // 实况和授权只认边缘确认的 Windows 关机或两路外探；根首页的副屏仍沿用自己的读法。
   const hostOffline = link => link?.reason === 'host-off';
-  const BACKUP_WAIT_MS = 10 * 60_000;
+  const BACKUP_WAIT_MS = (fallbackPanels ? 20 : 10) * 60_000;
   const backupAllowed = () => backupPages && offline() &&
     (hostOffline(latestConnection()) || pageFailSince && Date.now() - pageFailSince >= BACKUP_WAIT_MS);
+  const fallbackLoading = () => fallbackPanels && !!backupAllowed();
   const offlineCardText = (otherwise = '这块没存下来，连上后补上。') => backupPages && offline() && !backupAllowed()
     ? '正在重连，读到就显示。' : otherwise;
   const stampOf = value => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
@@ -503,12 +505,12 @@
     const active = connectionEntries();
     const main = active.find(e => isMain(e) && e.listeners.size) || active.find(isMain);
     const visibleMain = main && visibleEntry(main);
-    const compactHome = liveHome && !!visibleMain && visibleMain.data === null;
+    const compactHome = liveHome && !!visibleMain && visibleMain.data === null && !fallbackLoading();
     if (offlinePage && offline()) {
       const link = latestConnection();
       const off = hostOffline(link);
       const at = visibleMain && bannerDataAt(visibleMain);
-      const shownAt = at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => dataAt(visibleEntry(e))));
+      const shownAt = fallbackPanels && !fallbackLoading() ? null : at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => dataAt(visibleEntry(e))));
       const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${backupStamp(shownAt)} 的数据`
         : backupAllowed() && fallbackFile ? '，这页的数据没存下来' : '';
       return { stage: off ? 'off' : 'lost', say: connectionTitle(link) + suffix, emptyHome: compactHome };
@@ -1167,7 +1169,7 @@
     }
     return changed;
   }
-  window.Live = { reload: reloadPage, watch, refresh, open, paired, offline, offlineCardText, fallbackResource, readRequest, automationSetting, upTo: shownUpTo, stamp, returningHome, clock, viewerKind: () => viewerKind,
+  window.Live = { reload: reloadPage, watch, refresh, open, paired, offline, offlineCardText, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {
