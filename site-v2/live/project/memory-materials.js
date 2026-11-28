@@ -75,8 +75,7 @@
         [latest, '最新一条记录', 'start'], [sampled, '统计', ''],
         [checked, '最近核对', ''], ['今天', '', 'end']
       ].filter(([time]) => time);
-      const counted = dateText(metric.at).replace(/^\d+年/, '');
-      timeline = `${counted ? `<div class="mm-gap">这是最近一条（${esc(counted)} 核对）</div>` : ''}<ol class="mm-timeline">
+      timeline = `${checked ? `<div class="mm-gap">这是最近一条（${esc(checked)} 核对）</div>` : ''}<ol class="mm-timeline">
         ${points.map(([time, label, position]) => {
           const stamp = time.replace('年', '年 ').split(' ').map(part => {
             const extra = part.endsWith('年') || part.includes(':');
