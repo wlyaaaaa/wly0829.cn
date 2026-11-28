@@ -473,6 +473,14 @@
   }
   // M947：每月循环的提醒（后台给整数 monthly_day），在写日期的那一格写“每月 6 日”；这一期从哪天起照旧按 act_from 排
   const monthlyDay = it => Number.isInteger(it.monthly_day) && it.monthly_day >= 1 && it.monthly_day <= 31 ? `每月 ${it.monthly_day} 日` : '';
+  const narrowItems = matchMedia('(max-width: 900px)');
+  const itemWords = Intl.Segmenter && new Intl.Segmenter('zh-CN', { granularity: 'word' });
+  narrowItems.addEventListener('change', redrawItems);
+  function wrapItemWords(html) {
+    // 字段已经过转义，只给汉字词加标记，保留原来的时间标记和链接。
+    return narrowItems.matches && itemWords ? html.replace(/<[^>]*>|[\p{Script=Han}]{2,}/gu, part => part.startsWith('<') ? part :
+      Array.from(itemWords.segment(part), ({ segment }) => segment.length > 1 ? `<span class="item-word">${segment}</span>` : segment).join('')) : html;
+  }
   function detailTitle(text) {
     const title = text.replace(/\p{Script=Han}{2}(?=[。！？]?$)/u, '<span class="live-unit">$&</span>');
     return `${title}&nbsp;<span class="more__chev">›</span>`;
@@ -493,14 +501,16 @@
     const titleText = U.itemTextUnits(U.fieldHtml(field, { name: closed ? '已关闭事项' : '待办事项', place: 'title', kind: viewer }));
     // 占位行的标题已写清“〈哪一样〉仅本人可见”时，旁边不再重复同一句。
     const markSaid = mark.replace(/<[^>]*>|🔒/g, '').trim(), shownMark = markSaid === titleText.replace(/<[^>]*>/g, '').trim() ? '' : mark;
-    const archivedTitle = titleText;   // 已关掉的不再加“当时记录：”，直接说是什么事（本人 11-23 11:54）
+    // 已关掉的不再加“当时记录：”，直接说是什么事（本人 11-23 11:54）。
     const href = closed && closedHref(it);
-    const title = href ? `<a class="row__title" href="${esc(href)}">${archivedTitle}</a>` : !closed && it.detail ? `<button class="row__title detail-toggle" type="button" data-detail="${esc(it.id)}">${detailTitle(titleText)}</button>` : `<span class="row__title">${titleText}</span>`;
+    const title = href ? `<a class="row__title" href="${esc(href)}">${titleText}</a>` : !closed && it.detail
+      ? `<button class="row__title detail-toggle" type="button" data-detail="${esc(it.id)}">${wrapItemWords(detailTitle(titleText))}</button>`
+      : `<span class="row__title">${closed ? titleText : wrapItemWords(titleText)}</span>`;
     const subtitle = sub.filter(s => s && !(/正在换说法|仅本人可见/.test(sp(s)) && sp(s) === itemText(it)) && !(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读/.test(sp(s)))).map((s, i, all) => {
       let html = U.itemTextUnits(U.fieldHtml(s, { kind: viewer }));
       if (s === closing) html = html.replace(/(?:自动任务页|跟进(?=[。<]|$))(?![^<]*>)/g, '<span class="live-unit">$&</span>');
       if (i < all.length - 1) html = html.replace(/。((?:<\/[a-z]+>)*)$/, '$1');
-      return `<span class="item-bit${s === deadline || /^(?:已等|约 |挂了 |\d\d-\d\d|同一件事关过 )/.test(sp(s)) ? ' item-keep' : ''}">${html}</span>`;
+      return `<span class="item-bit${s === deadline || /^(?:已等|约 |挂了 |\d\d-\d\d|同一件事关过 )/.test(sp(s)) ? ' item-keep' : ''}">${closed ? html : wrapItemWords(html)}</span>`;
     }).join('');   // 后面还接“ · ”的一段，句尾“。”去掉，不写成“到了。 · 约 2 分钟”（r83 返修第三轮）
     // M225：卡片只报自己的记录时刻；整组采集时刻（stale_text/gap）已在页头说过，不再逐卡重复。
     const { lamp, note } = U.status({ ...it, source_at: itemRecordedAt(it), stale_text: null, gap: null, level: it.light }, { small: true });

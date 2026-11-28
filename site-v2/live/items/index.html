@@ -38,7 +38,16 @@
 .page--items .lb-item > .row__acts .btn::before { display: none; }
 /* 长标题需要整行时把按钮排到正文下方，从左起；保留现有的四种折行阈值。 */
 .page--items .lb-card--items .lb-rows { container-type: inline-size; }
-@container (max-width: 419px) { .page--items #groups .lb-item > .row__acts { grid-column: 2 / -1; grid-row: 2; justify-self: start; justify-content: flex-start; margin: var(--item-action-gap) 0 0; padding-left: 0; } }
+@container (max-width: 419px) {
+  .page--items #groups .lb-card:not(#closed) .lb-item > .row__text { grid-column-end: -1; }
+  .page--items #groups .lb-item .item-word { white-space: nowrap; }
+  .page--items #groups .lb-card:not(#closed) .lb-item .row__title { text-wrap: balance; }
+  /* 短说明整段换行，长说明仍可在段内换行；分隔点跟在前一段后面。 */
+  .page--items #groups .lb-card:not(#closed) .row__sub > .item-bit { display: inline-block; max-inline-size: 100%; white-space: normal; text-wrap: balance; }
+  .page--items #groups .lb-card:not(#closed) .item-bit + .item-bit::before { content: none; }
+  .page--items #groups .lb-card:not(#closed) .item-bit:has(+ .item-bit)::after { content: '\00a0·\00a0'; }
+  .page--items #groups .lb-item > .row__acts { grid-column: 2 / -1; grid-row: 2; justify-self: start; justify-content: flex-start; margin: var(--item-action-gap) 0 0; padding-left: 0; }
+}
 @container (max-width: 519px) { .page--items #groups .lb-card:has([data-slot="later"]) .lb-item > .row__acts { grid-column: 2 / -1; grid-row: 2; justify-self: start; justify-content: flex-start; margin: var(--item-action-gap) 0 0; padding-left: 0; } }
 @container (max-width: 739px) { .page--items #groups .lb-card:has([data-slot="later"]):has([data-slot="go"]) .lb-item > .row__acts { grid-column: 2 / -1; grid-row: 2; justify-self: start; justify-content: flex-start; margin: var(--item-action-gap) 0 0; padding-left: 0; } }
 @container (max-width: 859px) { .page--items #groups #closed[data-wide] .lb-item > .row__acts { grid-column: 2 / -1; grid-row: 2; justify-self: start; justify-content: flex-start; margin: var(--item-action-gap) 0 0; padding-left: 0; } }
