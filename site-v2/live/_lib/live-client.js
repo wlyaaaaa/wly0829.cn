@@ -648,7 +648,7 @@
     // 后台还通，但个别来源或查询变体失败，沿用原重读并保留已有数据。
     const pending = status === 503 && /^live_(source|variant|detail)_unavailable$/.test(body?.error || '');
     if (reachable) e.lagging = pending && isMain(e);
-    if (pending && liveHome && overview(e)) settle(e);
+    if (pending) settle(e);
     if (!link && !reachable && !off && !confirmedHostOff && !heartbeatStopped(e.validatedLink)) {
       e.missReason = reason; e.missStatus = status;
       if (!e.missCount) e.missSince = Date.now();
