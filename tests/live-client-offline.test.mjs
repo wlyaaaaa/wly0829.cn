@@ -309,7 +309,7 @@ test('only a validated site package paints an offline subpage, and public pause 
   assert.equal(unverified.data.text, 'from computer');
   assert.equal(unverified.conn.say, '连不上电脑，正在重连 · 这是 06:00 的数据');
   assert.ok(!requested.includes('https://assets.example.test/policy-9.json'));
-  time += 600_000;
+  time += 1_200_000;
   await client.get('backups');
   packagedPolicy = 'policy-11';
   const metadata = await client.get('backups');
