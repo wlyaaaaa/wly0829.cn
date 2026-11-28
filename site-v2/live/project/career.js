@@ -84,11 +84,25 @@
     return card(make, 'career-goal', `这条线的目标：${name}`, 'goal', html + foot(when, note(metrics)), U.visitorHiddenTag('这条线的目标', '', viewer));
   }
 
-  let selected, current, draw = () => {}, artifactHost, art, first, artState, artPage = 0, loading = false, waitingPage = false, failed = false, viewer, subscription;
+  let selected, current, draw = () => {}, artifactCard, timeline, rangeChoice, art, first, artState, artPage = 0, loading = false, waitingPage = false, failed = false, viewer, subscription;
   const artifactTitle = title => title.split(/(（[^（）]{1,18}）)/u).map((part, i) => i % 2 ? `<span class="live-unit">${esc(part)}</span>` : U.nowrap(part)).join('');
+  function scopedArtifacts() {
+    const records = art?.items || [];
+    const ready = records.length || Array.isArray(art?.items) && !art.next && (!art.q || ['ok', 'stale'].includes(art.q));
+    const range = rangeChoice || (ready ? timeline.defaultArtifactRange(records) : '7d');
+    const start = timeline.artifactStart(range), items = records.filter(it => timeline.artifactAt(it) >= start);
+    return { range, items, next: art?.next && items.length === records.length };
+  }
+  function pickArtifactRange(range) {
+    rangeChoice = range; artPage = 0; waitingPage = failed = false;
+    showArtifacts();
+  }
   function showArtifacts() {
-    const items = art?.items || [], total = art ? art.total ?? current?.artifacts?.count : null;
-    const pages = Math.ceil((total ?? items.length) / PAGE);
+    if (!artifactCard) return;
+    const { range, items, next } = scopedArtifacts();
+    const total = art ? range === 'all' ? art.total ?? current?.artifacts?.count
+      : art[range === '7d' ? 'count_7d' : 'count_30d'] ?? (next ? null : items.length) : null;
+    const pages = Math.ceil((total ?? (items.length + Number(!!next))) / PAGE);
     const rows = items.slice(artPage * PAGE, artPage * PAGE + PAGE).map((it, i) => {
       const title = U.fieldText(it.title || it.recent_title, viewer), target = U.artifactAction(it, viewer, x => x);
       const tag = U.visitorHiddenMark(it, '这份成品', viewer, { keys: ['$'] });
@@ -100,15 +114,16 @@
     const at = art?.source_at || art?.at || current?.artifacts?.at;
     const old = rows.length && (loading || waitingPage || artState?.warming || U.isStale(art) || U.offline?.());
     const dated = old ? cutoff(at, '数据截至') : cutoff(at, '截止');
-    const empty = waiting ? U.ghost.rows(2) : art && !items.length ? '还没有产物' : MISSING;
-    if (artifactHost) U.html(artifactHost, `<ul class="career-artifacts">${rows.join('')}</ul>${rows.length ? '' : empty}
+    const empty = waiting ? U.ghost.rows(2) : art && !items.length ? range === 'all' ? '还没有产物' : '这段时间没有新成品' : MISSING;
+    U.html(artifactCard.viz, `<ul class="career-artifacts">${rows.join('')}</ul>${rows.length ? '' : empty}
       <div class="career-foot"><span>${total != null ? `共 ${esc(total)} 份` : ''}${pages ? ` · ${artPage + 1}/${pages} 页 ${pager('art', artPage, pages, loading)}` : ''}</span><span>${[failed && MISSING, dated && U.nowrap(dated)].filter(Boolean).join(' · ')}</span></div>`, false);
+    timeline.historyRange(artifactCard, range, pickArtifactRange);
   }
   async function turnArtifacts(step) {
-    const destination = artPage + step, original = art, cursor = art?.next;
+    const destination = artPage + step, original = art, choice = rangeChoice, { items, next: cursor } = scopedArtifacts();
     if (destination < 0 || loading) return;
     waitingPage = failed = false;
-    if (cursor && art.items.length < (destination + 1) * PAGE) {
+    if (cursor && items.length < (destination + 1) * PAGE) {
       loading = true;
       showArtifacts();
       const { data, meta } = await window.Live.get(`projects/${ID}/artifacts${fixture === null ? '' : `-${encodeURIComponent(cursor)}`}`, { cursor }).catch(() => ({}));
@@ -118,11 +133,12 @@
       failed = !waitingPage && (!data?.items?.length || meta?.viewer?.kind !== viewer);
       if (!failed && !waitingPage) art = { ...data, items: [...art.items, ...data.items] };
     }
-    if (!failed && !waitingPage && destination * PAGE < (art?.items?.length || 0)) artPage = destination;
+    if (choice === rangeChoice && !failed && !waitingPage && destination * PAGE < scopedArtifacts().items.length) artPage = destination;
     showArtifacts();
   }
-  function board(d, mode, make, host) {
-    if (viewer !== mode) { subscription?.stop(); subscription = null; artifactHost = art = first = artState = null; artPage = 0; waitingPage = failed = false; }
+  function board(d, mode, make, host, history) {
+    if (viewer !== mode) { subscription?.stop(); subscription = null; artifactCard = art = first = artState = null; rangeChoice = undefined; artPage = 0; waitingPage = failed = false; }
+    timeline = history;
     current = d; viewer = mode; host.classList.add('pj-board--career');
     draw = () => {
       const lines = current.lines || [], i = Math.max(0, lines.findIndex(l => l.id === selected)), line = lines[i];
@@ -142,12 +158,11 @@
         showArtifacts();
       } });
     }
-    const artifacts = card(make, 'artifacts', '最近产物', 'layers', '');
-    artifactHost = artifacts.viz;
+    artifactCard = card(make, 'artifacts', '成品', 'layers', '');
     showArtifacts();
     const more = current.careerMore || [];
-    const missingChanges = card(make, 'career-changes', '最近改动', 'clock', MISSING + foot(cutoff(d.changed?.at)));
-    return [...draw(), artifacts, missingChanges, card(make, 'career-more', '更多数据', 'size', `<div class="career-more">${more.length ? more.map(m => row(m.label, Number.isFinite(m.value) && m.value >= 10000 ? count(Math.round(m.value / 1000) / 10, `万${m.unit}`) : count(m.value, m.unit))).join('') : MISSING}</div>` + foot(cutoff(d.size?.at, '截止', d.size), note(more)))];
+    const missingChanges = card(make, 'career-changes', '全部变化', 'clock', MISSING + foot(cutoff(d.changed?.at)));
+    return [...draw(), artifactCard, missingChanges, card(make, 'career-more', '更多数据', 'size', `<div class="career-more">${more.length ? more.map(m => row(m.label, Number.isFinite(m.value) && m.value >= 10000 ? count(Math.round(m.value / 1000) / 10, `万${m.unit}`) : count(m.value, m.unit))).join('') : MISSING}</div>` + foot(cutoff(d.size?.at, '截止', d.size), note(more)))];
   }
   document.addEventListener('click', e => {
     const lineButton = e.target.closest?.('[data-career-line]'), artButton = e.target.closest?.('[data-career-art]');

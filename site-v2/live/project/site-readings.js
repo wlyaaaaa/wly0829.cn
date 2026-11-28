@@ -364,48 +364,12 @@
     return out;
   }
 
-  const order = ['website-status', 'visits', 'website-visitors', 'scale', 'artifacts', 'changes', 'website-gallery', 'website-links'];
-  function lists({ blocks, left, right, block, arts, changeLog, changeIssue, viewer, loadArtifacts, loadChanges }) {
-    for (const [key, packet, load, title] of [
-      ['artifacts', arts, loadArtifacts, '最近产物'], ['changes', changeLog, loadChanges, '最近改动'],
-    ]) {
-      const b = blocks.get(key) || block(key, 'rows');
-      if (!right.includes(b)) right.push(b);
-      if (!b.sitePage || b.sitePage.viewer !== viewer) b.sitePage = { viewer, page: 0 };
-      const s = b.sitePage, loaded = packet && b.groupSrc || [];
-      const rows = key === 'artifacts' && packet?.items?.length === loaded.length
-        ? loaded.map((row, i) => ({ row, at: Date.parse(packet.items[i].at) || 0 })).sort((a, b) => b.at - a.at).map(v => v.row) : loaded;
-      const total = packet?.total ?? (!packet?.next && packet ? rows.length : null);
-      const nav = b.siteNav ??= b.el.appendChild(document.createElement('div'));
-      nav.className = 'site-pager'; s.loaded = rows.length;
-      U.html(b.head, `<b>${withIcon(key === 'artifacts' ? 'file' : 'time', title)}</b>`, false); b.head.hidden = b.main.hidden = false;
-      b.note.hidden = b.reading.hidden = b.foot.hidden = b.page.hidden = true;
-      const draw = () => {
-        const offset = s.page * first5;
-        U.list(b.main, rows.slice(offset, offset + first5), { animate: false });
-        if (key === 'artifacts') [...b.main.querySelectorAll('.pj-item')].forEach((row, i) => {
-          U.html(row.firstElementChild, icon(['globe', 'monitor', 'layers'][i % 3]), false);
-        });
-        pager(nav, s, total, rows.length, packet?.next, async page => {
-          if (page * first5 >= s.loaded && packet?.next) {
-            s.busy = true; draw();
-            try { await load(b); } finally { s.busy = false; }
-          }
-          if (b.sitePage !== s || (window.LiveView?.isPublic() && viewer === 'owner')) return;
-          if (page >= 0 && page * first5 < s.loaded) s.page = page;
-          s.draw();
-        });
-      };
-      s.draw = draw; draw();
-      const at = packet?.source_at || packet?.at;
-      U.html(b.cut, [Number.isFinite(total) && `共 ${fmt(total, key === 'changes' ? '条' : '份')}`, at && `截止 ${esc(when(at))}`].filter(Boolean).join(' · '), false);
-      b.cut.hidden = !at && !Number.isFinite(total);
-      if (!rows.length) { b.note.hidden = false; U.html(b.note, packet && !changeIssue ? '暂无记录' : '加载中', false); }
-    }
+  const order = ['website-status', 'visits', 'website-visitors', 'scale', 'website-gallery', 'website-links'];
+  function orderSections(left, right) {
     left.push(...right.splice(0));
     const rank = b => (order.indexOf(b.group || b.key) + 1) || order.length + 1;
     left.splice(0, left.length, ...left.filter(b => b.key !== 'external').sort((a, b) => rank(a) - rank(b)));
   }
-  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, activity, board, lists, columns: keys => keys.map(() => 0),
+  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, activity, board, orderSections, columns: keys => keys.map(() => 0),
     interfaceAnchor: () => gallery.anchor, documentsAnchor: () => documents.anchor } });
 })();
