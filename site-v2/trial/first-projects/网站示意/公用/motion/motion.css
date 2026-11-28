@@ -325,6 +325,9 @@ html.mo-vt-cover::view-transition-old(mo-cover) { animation: none; opacity: 1; }
   box-shadow: inset 0 0 0 1px #14141314, 0 20px 44px -26px #141c2459;
 }
 .mo-cover-replay > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* 缩回时只动旧页，新页正文直接接收点击。 */
+html:is(.mo-vt-uncover, .mo-vt-close) { view-transition-name: none; }
+html:is(.mo-vt-uncover, .mo-vt-close)::view-transition { pointer-events: none; }
 /* 2.1 退出：当前屏幕的页眉以下缩回卡片，新列表在下面静止接住。 */
 html.mo-vt-uncover::view-transition-group(root) { animation: none; }
 html.mo-vt-uncover::view-transition-old(root) {
