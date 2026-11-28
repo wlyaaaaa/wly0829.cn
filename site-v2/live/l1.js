@@ -94,12 +94,10 @@
   const columns = [...document.querySelectorAll('.board__col')];
   // 首页默认预览：先满足已有下限，只有两栏无法用默认条数贴齐时才考虑加行。
   // 左栏有智能体、AI 账本两张卡（本人 11-22 23:33）：做完的对话最少可以只列 1 条来配平两栏；在干的对话照旧全列（M489，第 6 批原样）
-  const previewRange = { needs: [3, 5], active: [3, 5], done: [1, 5], tasks: [0, 6], backups: [1, 3], autoWaiting: [0, 7], projectChanges: [3, 5], projectGroup: [5, 5] };
-  const cardGroups = { needs: ['needs'], chats: ['active', 'done'], tasks: ['tasks'], backups: ['backups'], automation: ['autoWaiting'] };
+  const previewRange = { needs: [3, 5], active: [3, 5], done: [1, 5], tasks: [3, 5], backups: [3, 5], projectChanges: [3, 5], projectGroup: [5, 5] };
+  const cardGroups = { needs: ['needs'], chats: ['active', 'done'], tasks: ['tasks'], backups: ['backups'] };
   const defaultCounts = Object.fromEntries(Object.entries(previewRange).map(([id, [, max]]) => [id, max]));
-  const previewCards = [cards.chats, cards.tasks], alignTolerance = 8;
-  const topPair = [cards.backups, cards.tasks];
-  const narrowBoard = matchMedia('(max-width: 1024px)');
+  const previewCards = [cards.chats, cards.automation], alignTolerance = 8;
   let shown = defaultCounts, chatTotal = 0, chatWorking = false, needsTotal = 0;
   const chatMore = (active, done) => Math.max(chatTotal - (chatWorking ? active : done), 0);
   const directRows = list => [...list.children].filter(row => row.dataset.key && !row.classList.contains('row--preview-note'));
@@ -107,6 +105,7 @@
   function previewGroups(card) {
     const rows = key => directRows(cardPart(card, key));
     if (card.id === 'chats') return [rows('active'), [...rows('done'), ...rows('recent-rest')]];
+    if (card.id === 'backups') return [[...rows('main'), ...rows('restore')]];
     return [rows('main')];
   }
   const expandedReplies = new Set();
@@ -130,26 +129,15 @@
     return reading;
   }
   let balanceFrame = 0;
-  function alignHomeCardTops(enabled) {
-    for (const card of topPair) card.style.removeProperty('margin-block-start');
-    if (!enabled) return;
-    const diff = topPair[1].offsetTop - topPair[0].offsetTop;
-    if (diff) topPair[Number(diff < 0)].style.marginBlockStart = Math.abs(diff) + 'px';
-  }
   function balanceHome() {
     if (balanceFrame) return;
     balanceFrame = requestAnimationFrame(() => {
       balanceFrame = 0;
-      const reading = sizeChatReplies(cards.chats, expandedReplies);
+      if (sizeChatReplies(cards.chats, expandedReplies)) return;
       const anchor = settling() ? update => update() : U.anchor;
       const unreadable = document.body.classList.contains('live-unreadable'), narrow = !unreadable && columns[0].offsetLeft === columns[1].offsetLeft;
-      const alignTops = !unreadable && !narrow && narrowBoard.matches;
-      if (reading || !unreadable && !narrow && (parts.chats['recent-more'].open && !parts.chats['recent-more'].hidden || parts.needs.main.querySelector('details[open]'))) {
-        alignHomeCardTops(alignTops);
-        return;
-      }
+      if (!unreadable && !narrow && (parts.chats['recent-more'].open && !parts.chats['recent-more'].hidden || parts.needs.main.querySelector('details[open]'))) return;
       previewCards.forEach(card => card.style.removeProperty('min-height'));
-      alignHomeCardTops(false);
       if (unreadable) return;
       if (narrow) {
         applyCounts(defaultCounts);
@@ -159,75 +147,90 @@
       const gap = parseFloat(getComputedStyle(columns[0]).rowGap) || 0;
       // 手机沿用固定宽度的双栏外观，条数上限仍按设备屏幕判断。
       const narrowTouch = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) <= 700;
-      applyBalancedCounts(balanceDesktopCards(gap, !narrowTouch, alignTops), anchor);
+      const { layout, counts } = balanceDesktopCards(measureHomeCards(), gap, !narrowTouch);
+      placeHomeCards(layout, counts, anchor);
       sizeChatReplies(cards.chats, expandedReplies);
-      alignHomeCardTops(alignTops);
-      const [left, right] = columns.map(({ lastElementChild: card }) => card.offsetTop + card.offsetHeight);
-      const diff = left - right;
-      const card = previewCards[Number(diff > 0)];
-      // 窄双栏已经齐顶，不再从备份上方撑高对话卡。
-      if (diff && Math.abs(diff) <= 56 && (!alignTops || diff > 0)) card.style.minHeight = (card.offsetHeight + Math.abs(diff)) + 'px';
+      const [left, right] = layout.map(items => items.at(-1).offsetTop + items.at(-1).offsetHeight);
+      const diff = left - right, card = previewCards[Number(diff > 0)];
+      if (diff && Math.abs(diff) <= 56) card.style.minHeight = (card.offsetHeight + Math.abs(diff)) + 'px';
     });
   }
-  function fitCard(id, counts = shown, card = cards[id], p = parts[id]) {
-    const [rows, done] = previewGroups(card), [key] = cardGroups[id];
-    const count = counts[key];
+  function fitCard(id) {
+    const [rows, done] = previewGroups(cards[id]), [key] = cardGroups[id], p = parts[id];
+    const count = shown[key];
     rows.forEach((row, i) => { row.hidden = i >= count && !(id === 'needs' && row.querySelector('details[open]')); });
-    if (id === 'needs') compactMore(id, p.more, needsTotal - Math.min(count, rows.length), '条');
-    if (id === 'backups') compactMore(id, p.more, Number(card.dataset.homeTotal) - Math.min(count, rows.length), '类没备齐');
-    if (id === 'automation') p.more.hidden = count > 0 || !rows.length;
+    if (id === 'needs') compactMore('needs', needsTotal - Math.min(count, rows.length), '条');
     if (id !== 'chats') return;
-    for (const row of done.slice(0, counts.done)) if (row.parentElement !== p.done) p.done.append(row);
-    for (const row of done.slice(counts.done).reverse()) if (row.parentElement === p.done) p['recent-rest'].prepend(row);
-    p['recent-more'].hidden = done.length <= counts.done;
+    for (const row of done.slice(0, shown.done)) if (row.parentElement !== p.done) p.done.append(row);
+    for (const row of done.slice(shown.done).reverse()) if (row.parentElement === p.done) p['recent-rest'].prepend(row);
+    p['recent-more'].hidden = done.length <= shown.done;
     // 在干的多到收不下时，“还有 N 个”紧跟在在干那几行下面，不排到已完成后面让人以为是做完的。
     const moreAfter = chatWorking ? p.active : p['recent-more'];
     if (moreAfter.nextElementSibling !== p.more) moreAfter.after(p.more);
-    compactMore(id, p.more, chatMore(Math.min(count, rows.length), Math.min(counts.done, done.length)), '个对话');
+    compactMore('chats', chatMore(Math.min(count, rows.length), Math.min(shown.done, done.length)), '个对话');
   }
   function applyCounts(counts) {
     shown = counts;
     for (const id of Object.keys(cardGroups)) fitCard(id);
   }
-  function measurePreview(card, previews) {
-    // 同宽副本走正式的预览显示规则，计入插画最小高度、「还有」换行和折叠提示。
-    const clone = card.cloneNode(true), id = card.id, keys = cardGroups[id], heights = new Map();
-    Object.assign(clone.style, { position: 'absolute', visibility: 'hidden', width: getComputedStyle(card).width });
-    const p = Object.fromEntries([...clone.querySelectorAll('[data-part]')].map(el => [el.dataset.part, el]));
-    p.more ??= clone.querySelector('.card__body > a.more');
-    if (p['recent-more']) p['recent-more'].open = false;
-    card.parentElement.append(clone);
-    previews.push(clone);
-    return counts => {
-      const key = keys.map(key => counts[key]).join(',');
-      if (!heights.has(key)) {
-        fitCard(id, counts, clone, p);
-        if (id === 'chats') sizeChatReplies(clone);
-        heights.set(key, clone.offsetHeight);
-      }
-      return heights.get(key);
-    };
+  function measureHomeCards() {
+    return columns.map(column => {
+      const width = column.getBoundingClientRect().width;
+      for (const card of balancedCards) card.style.width = width + 'px';
+      const measured = Object.fromEntries(balancedCards.map(card => [card.id, cardGroups[card.id] ? measurePreview(card) : { fixed: card.offsetHeight }]));
+      for (const card of balancedCards) card.style.removeProperty('width');
+      return measured;
+    });
   }
-  function balanceDesktopCards(gap, allowOverflow, alignTops) {
-    const layout = columns.map(column => [...column.children]), previews = [];
-    const measured = layout.map(items => items.map(card => {
-      if (cardGroups[card.id]) return measurePreview(card, previews);
-      const height = card.offsetHeight;
-      return () => height;
-    }));
-    const available = Object.fromEntries(Object.entries(cardGroups).flatMap(([id, keys]) => {
-      const groups = previewGroups(cards[id]);
-      return keys.map((key, i) => [key, groups[i].length]);
-    }));
-    const keys = Object.keys(available);
-    const candidate = (counts, heightFrom = measured) => {
-      const [left, right] = heightFrom.map(items => items.reduce((sum, height) => sum + height(counts), (items.length - 1) * gap));
-      const diff = left - right, rows = keys.reduce((sum, key) => sum + counts[key], 0);
-      return { counts, diff, gap: Math.abs(diff), rows };
+  function measurePreview(card) {
+    // 同宽副本包含所有候选，量取媒体换行、行距和提示随条数出现/消失的高度。
+    const clone = card.cloneNode(true), keys = cardGroups[card.id];
+    clone.style.position = 'absolute'; clone.style.visibility = 'hidden';
+    card.parentElement.append(clone);
+    const body = clone.querySelector('.card__body'), glass = getComputedStyle(clone.querySelector('.card__glass'));
+    const chrome = ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((n, key) => n + parseFloat(glass[key]), 0);
+    const min = parseFloat(glass.minHeight) || 0, groups = previewGroups(clone);
+    const more = body.querySelector(':scope > a.more'), recent = cardPart(clone, 'recent-more');
+    const fixedMore = Boolean(more && !more.hidden);
+    if (recent) {
+      recent.open = false;
+      cardPart(clone, 'done').append(...groups[1]);
+    }
+    for (const row of groups.flat()) row.hidden = false;
+    if (recent) sizeChatReplies(clone);
+    const prefix = groups.map(rows => rows.reduce((sums, row) => { sums.push(sums.at(-1) + row.offsetHeight); return sums; }, [0]));
+    const totals = prefix.reduce((sum, heights) => sum + heights.at(-1), 0);
+    const bases = {};
+    for (const showMore of more && card.id !== 'backups' ? [false, true] : [fixedMore]) {
+      if (more) more.hidden = !showMore;
+      for (const showRecent of recent ? [false, true] : [false]) {
+        if (recent) recent.hidden = !showRecent;
+        bases[Boolean(showMore) + ':' + showRecent] = chrome + body.offsetHeight - totals;
+      }
+    }
+    clone.remove();
+    const height = counts => {
+      const [a, d] = keys.map(key => counts[key]), showMore = card.id === 'needs' ? needsTotal > a : recent ? chatMore(a, d) > 0 : fixedMore;
+      const base = bases[showMore + ':' + Boolean(recent && d < groups[1].length)];
+      return Math.max(min, base + prefix.reduce((sum, heights, i) => sum + heights[counts[keys[i]]], 0));
     };
+    return { height, available: Object.fromEntries(keys.map((key, i) => [key, groups[i].length])) };
+  }
+  function balanceDesktopCards(measured, gap, allowOverflow = true) {
+    // 卡片位置固定（M044）：备份在左栏、计划任务跟自动任务在右栏；智能体和 AI 账本在左栏、自动任务在右栏（本人 11-22 23:33，M489）。
+    // 只靠条数配平两栏，不按高度换栏。
+    const layouts = [[['needs', 'chats', 'backups', 'agents', 'ledger'], ['computer', 'phone', 'automation', 'tasks']]];
+    const available = Object.assign({}, ...Object.values(measured[0]).map(m => m.available));
+    const keys = Object.keys(available), total = counts => keys.reduce((sum, key) => sum + counts[key], 0);
+    const getHeight = (layout, counts) => layout.map((ids, side) => ids.reduce((sum, id) => sum + (measured[side][id].fixed ?? measured[side][id].height(counts)), (ids.length - 1) * gap));
+    const candidate = (layout, counts) => {
+      const [left, right] = getHeight(layout, counts), diff = left - right;
+      return { layout, counts, diff, gap: Math.abs(diff), rows: total(counts) };
+    };
+    const moves = layout => layout.flatMap((ids, side) => ids.filter(id => cards[id].parentElement !== columns[side])).length;
     const better = (a, b) => !b || Number(a.gap > alignTolerance) < Number(b.gap > alignTolerance) ||
       (a.gap <= alignTolerance && b.gap <= alignTolerance
-        ? a.rows > b.rows || a.rows === b.rows && a.gap < b.gap
+        ? a.rows > b.rows || a.rows === b.rows && (a.gap < b.gap || a.gap === b.gap && moves(a.layout) < moves(b.layout))
         : a.gap > alignTolerance && b.gap > alignTolerance && (a.gap < b.gap || a.gap === b.gap && a.rows > b.rows));
     const max = key => Math.min(available[key], defaultCounts[key]);
     const devconfig = previewGroups(cards.backups)[0].findIndex(row => row.dataset.key === 'devconfig') + 1;
@@ -238,38 +241,35 @@
     let best;
     function searchDefault(index, counts) {
       if (index === keys.length) {
-        const c = candidate(counts);
-        if (better(c, best)) best = c;
-        if (allowOverflow && best.gap > alignTolerance) defaults.push(c);
+        for (const layout of layouts) {
+          const c = candidate(layout, counts);
+          if (better(c, best)) best = c;
+          if (allowOverflow && best.gap > alignTolerance) defaults.push(c);
+        }
         return;
       }
       const key = keys[index];
-      for (let n = max(key); n >= min(key); n--) {
-        if (key === 'autoWaiting' && n !== max(key) && n !== 0) continue;
-        searchDefault(index + 1, { ...counts, [key]: n });
-      }
+      for (let n = max(key); n >= min(key); n--) searchDefault(index + 1, { ...counts, [key]: n });
     }
-    try {
-      searchDefault(0, {});
-      if (!allowOverflow || best.gap <= alignTolerance) return fitTasksBelowAlignedTops(best.counts);
+    searchDefault(0, {});
+    if (allowOverflow && best.gap > alignTolerance) {
       // 从每种默认摆法只给短侧的一张卡加行；按超出的条数逐层找，找到就不试更多。
       const queue = [], seen = new Set();
       const grow = (c, id, side, extra) => {
         for (const key of cardGroups[id] || []) if (c.counts[key] >= max(key) && c.counts[key] < available[key]) {
           const counts = { ...c.counts, [key]: c.counts[key] + 1 };
-          const token = keys.map(k => counts[k]).join(',');
-          if (!seen.has(token)) { seen.add(token); queue.push({ ...candidate(counts), id, side, extra }); }
+          const token = layouts.indexOf(c.layout) + ':' + keys.map(k => counts[k]).join(',');
+          if (!seen.has(token)) { seen.add(token); queue.push({ ...candidate(c.layout, counts), id, side, extra }); }
         }
       };
       for (const c of defaults) {
         const short = Number(c.diff > 0);
-        for (const card of layout[short]) grow(c, card.id, short, 1);
+        for (const id of c.layout[short]) grow(c, id, short, 1);
       }
       let aligned;
       for (let i = 0; i < queue.length; i++) {
         const c = queue[i];
         if (aligned && c.extra > aligned.extra) break;
-        if (better(c, best)) best = c;
         if (c.gap <= alignTolerance) {
           const beyond = Number(c.diff > 0) !== c.side && c.gap > 0;
           if (!aligned || c.gap < aligned.gap || c.gap === aligned.gap && !beyond && aligned.beyond) aligned = { ...c, beyond };
@@ -277,15 +277,15 @@
           grow(c, c.id, c.side, c.extra + 1);
         }
       }
-      return fitTasksBelowAlignedTops((aligned || best).counts);
-    } finally {
-      previews.forEach(clone => clone.remove());
+      best = aligned || best;
     }
+    return { layout: best.layout.map(ids => ids.map(id => cards[id])), counts: best.counts };
   }
-  function applyBalancedCounts(counts, anchor) {
+  function placeHomeCards(layout, counts, anchor) {
+    const moved = layout.some((items, i) => items.some((card, j) => columns[i].children[j] !== card));
     const resized = Object.keys(counts).some(key => counts[key] !== shown[key]);
-    if (!resized) return;
-    const hidesVisible = scrollY > 0 && Object.entries(cardGroups).some(([id, keys]) =>
+    if (!moved && !resized) return;
+    const hidesVisible = resized && scrollY > 0 && Object.entries(cardGroups).some(([id, keys]) =>
       previewGroups(cards[id]).some((rows, i) => rows.slice(counts[keys[i]], shown[keys[i]]).some(row => {
         const top = row.getBoundingClientRect().top;
         return top >= 95 && top < innerHeight - 30;
@@ -293,6 +293,14 @@
     const update = hidesVisible ? apply => apply() : anchor, focused = document.activeElement;
     update(() => {
       applyCounts(counts);
+      layout.forEach((items, i) => {
+        const column = columns[i];
+        let next = null;
+        for (const card of items.slice().reverse()) {
+          if (card.parentElement !== column || card.nextElementSibling !== next) column.insertBefore(card, next);
+          next = card;
+        }
+      });
       if (focused?.isConnected && !focused.closest('[hidden]')) focused.focus({ preventScroll: true });
     });
   }
@@ -321,12 +329,8 @@
       <p class="row__sub" data-part="why" hidden></p>
       <p class="card__note" data-part="note"></p>`,
     phone: `<p class="card__head" data-part="head"></p><dl class="kv" data-part="kv"></dl><p class="card__note" data-part="note"></p>`,
-    ...Object.fromEntries(['backups', 'tasks', 'automation'].map(id => [id,
-      `<p class="card__head" data-part="head"></p><div class="hc-body" data-part="lead"></div>
-      <ul class="hc-rows" data-part="fixed"></ul><ul class="hc-rows" data-part="main"></ul>
-      ${id === 'backups' ? '<a class="more" data-part="more" hidden></a>' : id === 'automation' ? '<p class="hc-fold" data-part="more" hidden></p>' : ''}
-      <p class="card__note hc-foot" data-part="summary" hidden></p>`])),
-    ...Object.fromEntries(['agents','ledger'].map(id => [id,
+    backups: `<p class="card__head" data-part="head"></p><ul class="rows" data-part="main"></ul><ul class="rows" data-part="restore"></ul><p class="card__note" data-part="summary"></p>`,
+    ...Object.fromEntries(['agents','automation','ledger'].map(id => [id,
       '<p class="card__head" data-part="head"></p><div class="b6-body" data-part="batch"></div>'])),
     projects: `<p class="card__head" data-part="head"></p><ul class="rows project-changes" data-part="changes"></ul>
       <p class="row__sub" data-part="changes-status" hidden></p>
@@ -352,7 +356,7 @@
     parts[id] = Object.fromEntries([...body.querySelectorAll('[data-part]')].map((el) => [el.dataset.part, el]));
   }
 
-  for (const id of ['needs', 'chats']) {
+  for (const id of ['needs', 'chats', 'backups']) {
     let more = parts[id].more;
     if (more) { const a = document.createElement('a'); a.className = more.className; more.replaceWith(a); parts[id].more = more = a; }
     else { more = document.createElement('a'); more.className = 'more'; cards[id].querySelector('.card__body').append(more); parts[id].more = more; }
@@ -362,17 +366,14 @@
     const button = event.target.closest('.chat-preview__toggle');
     if (!button) return;
     const id = button.closest('.row').dataset.key;
-    if (!expandedReplies.delete(id)) expandedReplies.add(id);
+    if (expandedReplies.delete(id)) balanceHome(); else expandedReplies.add(id);
     sizeChatReplies(cards.chats, expandedReplies);
-    balanceHome();
   });
   document.fonts.ready.then(balanceHome);
-  document.fonts.addEventListener('loadingdone', balanceHome);
   parts.needs.main.addEventListener('toggle', balanceHome, true);
-  function compactMore(id, more, n, unit) {
-    more.hidden = !(n > 0); more.href = href(id);
-    const text = `还有 ${n} ${unit} ›`;
-    paintHTML(more, id === 'backups' ? `<span>${text}</span>` : text, more === parts[id].more);
+  function compactMore(id, n, unit, attention = false) {
+    const more = parts[id].more; more.hidden = !(n > 0); more.href = href(id) + (attention ? `${href(id).includes('?') ? '&' : '?'}attention=1` : '');
+    paintHTML(more, `还有 ${n} ${unit} ›`);
   }
   function emptyCard(id, d, readNotice = null) {
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
