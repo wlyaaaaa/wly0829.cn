@@ -1069,10 +1069,11 @@
   function actionAt(btn) { const item = actionSets.get(btn?.dataset.actionSet); return item ? { item, action: item.actions[Number(btn.dataset.act)] } : null; }
 
   // 等你的事卡上：登记带的去处（例：“登录牛客”和它的网址）排第一个，绿底白字带 ↗，一眼看得出能点、点了新开那个网址（M491）
-  function goActions(item, list) {
+  function goActions(item, list, formatLabel = label => label) {
     const open = a => a.kind === 'open' && typeof a.href === 'string' && /^https:\/\//i.test(a.href);
     return actions(item, [...list.filter(open), ...list.filter(a => !open(a))])
-      .replace(/<a class="btn btn--sm"([^>]*target="_blank"[^>]*)>(.*?)<\/a>/g, '<a class="btn btn--sm btn--go"$1>$2 <span class="btn__go" aria-hidden="true">↗</span></a>');
+      .replace(/<a class="btn btn--sm"([^>]*target="_blank"[^>]*)>(.*?)<\/a>/g, (_, attrs, label) =>
+        `<a class="btn btn--sm btn--go"${attrs}>${formatLabel(label)} <span class="btn__go" aria-hidden="true">↗</span></a>`);
   }
 
   function knowledgeCells(r, owner, split = false) {
