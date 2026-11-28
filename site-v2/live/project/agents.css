@@ -96,6 +96,7 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents .ab-alignment > :last-child { display: grid; gap: 4px; padding-left: 14px; border-left: 1px solid var(--hair); white-space: nowrap; font-size: 13px; }
 .pj-board--agents :is(.ab-provider, .ab-website > span) { display: inline-block; border-radius: 999px; padding: 4px 9px; background: rgb(255 255 255 / .67); border: 1px solid var(--hair); font-size: 13px; }
 .pj-board--agents .ab-providers { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.pj-board--agents .ab-provider .pj-old { margin-inline-start: 5px; }
 .pj-board--agents .ab-provider[data-match="true"]::before { content: "✓"; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: white; background: var(--pj-accent); margin-right: 5px; }
 .pj-board--agents .ab-provider[data-match="false"] small { margin-left: 3px; }
 .pj-board--agents .ab-website > small { display: block; margin-top: 4px; }
@@ -128,17 +129,21 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents .ab-composition dd { margin: 0; }
 .pj-board--agents :is(.ab-composition i, .ab-codebar i) { display: inline-block; background: var(--ab-code-tone, #dddce3); }
 .pj-board--agents .ab-composition i { width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
-.pj-board--agents .ab-codebar { display: flex; height: clamp(26px, 3.45vw, 50px); flex-shrink: 0; overflow: hidden; border-radius: 6px; }
+.pj-board--agents .ab-codebar { display: flex; height: 22px; flex-shrink: 0; overflow: hidden; border-radius: 6px; }
 .pj-board--agents .is-tools { --ab-code-tone: var(--pj-accent); }
 .pj-board--agents .is-tests { --ab-code-tone: #a6e4b5; }
 .pj-board--agents .is-skills_plugins { --ab-code-tone: #d8c1f1; }
-.pj-board--agents .ab-composition > div { border-left: 1px solid var(--hair); padding-left: 10px; font-size: 12px; }
+.pj-board--agents .ab-composition > div { border-left: 1px solid var(--hair); padding-inline: 10px 8px; font-size: 12px; }
 .pj-board--agents .ab-composition .ab-number { font-size: clamp(14px, 1.5vw, 21px); white-space: nowrap; }
 .pj-board--agents .ab-composition > div > small { display: block; }
 .pj-board--agents #code > .pj-viz { justify-content: space-evenly; }
 .pj-board--agents #code > .pj-viz > div, .pj-board--agents #code .ab-composition dl { margin: 0; }
-.pj-board--agents #code .ab-tiles > div { padding-block: clamp(12px, 2.4vw, 34px); }
-.pj-board--agents #code .ab-tiles b { font-size: 24px; }
+.pj-board--agents #code .ab-tiles > div { display: grid; grid-template-columns: 18px 1fr; align-items: center; column-gap: 7px; padding-block: 7px; }
+.pj-board--agents #code .ab-tiles > div::before { content: ''; grid-row: span 2; width: 18px; height: 18px; background: var(--pj-accent); mask: var(--ab-file-icon) center / contain no-repeat; }
+.pj-board--agents #code .ab-tiles > :nth-child(1) { --ab-file-icon: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M5 3h9l5 5v13H5zm9 0v6h5'%2F%3E%3C/svg%3E"); }
+.pj-board--agents #code .ab-tiles > :nth-child(2) { --ab-file-icon: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 7-5 5 5 5m10-10 5 5-5 5m-3-12-4 14'%2F%3E%3C/svg%3E"); }
+.pj-board--agents #code .ab-tiles > :nth-child(3) { --ab-file-icon: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='m10 3-.6 2.3-2 .9-2.2-.8-2 3.4L5 10.5v3l-1.8 1.7 2 3.4 2.2-.8 2 .9.6 2.3h4l.6-2.3 2-.9 2.2.8 2-3.4-1.8-1.7v-3l1.8-1.7-2-3.4-2.2.8-2-.9L14 3z'%2F%3E%3Ccircle cx='12' cy='12' r='3'%2F%3E%3C/svg%3E"); }
+.pj-board--agents #code .ab-tiles b { font-size: 17px; line-height: 1.25; }
 .pj-board--agents :is(#code, #usage-screenshots:has(.pj-interface-grid > figure:nth-child(4))) > .pj-part { margin-bottom: 0; }
 .pj-board--agents :is([data-card="quotes"], [data-card="code"], #quotes, #code, #quotes > .pj-viz, #code > .pj-viz, .ab-quote-latest) {
   display: flex;
