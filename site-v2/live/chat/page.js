@@ -110,9 +110,27 @@
   // —— 帮手：顶上总数和各状态几个（只数数据里有的）；先列出错、在做的前 5 个，其余“看全部”后按批看 ——
   const CREW = { done: '做完', running: '在做', failed: '出错', waiting: '等回答', queued: '等着', reconnecting: '在重连', stopped: '已停止', unknown: '状态未知' };
   const CREW_FIRST = ['failed', 'running', 'reconnecting', 'waiting', 'queued'];
-  const helperTotal = () => countHelpers(chat);
+  function crewState(h) {
+    const kind = U.chatFields.statusKind(h);
+    if (kind === 'waiting_owner' || kind === 'quota_overdue') return 'waiting';
+    if (kind === 'archived' || kind === 'replied') return 'done';
+    if (kind === 'interrupted' || kind.endsWith('_stopped')) return 'stopped';
+    const state = Object.hasOwn(CREW, kind) ? kind : h.state;
+    return Object.hasOwn(CREW, state) ? state : 'unknown';
+  }
+  function crewCounts() {
+    const F = U.chatFields, rows = F.helperList(chat), totals = chat.helper_counts?.by_state;
+    if (totals && countHelpers(chat) > F.peopleIn(rows)) return totals;
+    const counts = {};
+    for (const state of ['done', 'running', 'failed']) if (Object.hasOwn(totals ?? {}, state)) counts[state] = 0;
+    for (const h of rows) {
+      const state = crewState(h);
+      counts[state] = (counts[state] || 0) + (h.private_count || 1);
+    }
+    return counts;
+  }
   function drawHelpers() {
-    const helpers = U.chatFields.helperList(chat), total = helperTotal(), note = $('helpers-note');
+    const helpers = U.chatFields.helperList(chat), total = countHelpers(chat), note = $('helpers-note');
     const box = $('helpers-box');
     box.hidden = total === 0 && !helpers?.length || total == null && (U.offline?.() || contentLocked(chat, viewer) && !helpers?.length);
     box.parentElement.hidden = box.hidden && $('think-box').hidden;
@@ -122,9 +140,8 @@
       note.hidden = false; U.html(note, total === 0 ? '没有派帮手' : esc(U.collectionText('帮手')));
       return;
     }
-    const locked = contentLocked(chat, viewer);
-    const { counts, open, rest } = R.tally(helpers || [], h => Object.hasOwn(CREW, h.state) ? h.state : 'unknown', CREW_FIRST), order = [...open, ...rest];
-    const byState = chat.helper_counts?.by_state ?? Object.fromEntries(counts);
+    const { open, rest } = R.tally(helpers, crewState, CREW_FIRST), order = [...open, ...rest];
+    const byState = crewCounts();
     const b = R.batch('helpers', order.length, { first: Math.min(order.length, 50), step: 50, unit: '个', what: '帮手' }), shown = order.slice(0, b.shown);
     U.html($('helpers-part'), `共 ${total} 个${order.length < total ? ` · 已列 ${order.length} 个` : ''}`);
     const states = [...new Set([...Object.keys(CREW), ...Object.keys(byState)])];
@@ -245,13 +262,14 @@
     // 后台给了 status_kind 就只认那一套标签（同 AI 对话页）；旧回包才照“额度用完”的进展原文写
     const state = !locked && !sk && F.quota(chat, viewer) ? U.fieldText(U.chatProgressText(chat.text, chat, viewer), viewer) : chatState(chat);
     // 设计第 9 节：标签后面接“从几点起”（排序时刻＋这一类的动词，同 AI 对话页行首）和原因；状态旧了 2 分钟以上加“状态是几点读的”。后台没给的那一项不写
-    const reason = F.statusReasonText(chat, viewer);
-    const delegated = chat.state === 'done' && (!reason || reason === state) && F.workingHelpers(chat);
+    const reason = F.statusReasonText(chat, viewer), helpers = crewCounts();
+    const delegated = /^帮手在做 \d+ 个$/.test(reason) || chat.state === 'done' && (!reason || reason === state);
+    const crewReason = delegated && [helpers.running > 0 && `在做 ${helpers.running} 个`,
+      helpers.reconnecting > 0 && `在重连 ${helpers.reconnecting} 个`].filter(Boolean).join('、');
     const seen = Date.parse(chat.status_observed_at), asOf = Date.parse(now ?? at);
     const unit = text => `<span class="live-unit">${esc(text)}</span>`;
     const since = sk ? [Number.isFinite(Date.parse(chat.sort_at)) && unit(`${F.dayClock(chat.sort_at)} ${F.ownerWords(F.sortVerb(chat), viewer)}`),
-      reason && reason !== state && esc(reason),
-      delegated && unit(`后台帮手另在处理（${delegated} 个）`),
+      delegated ? crewReason && unit(`帮手${crewReason}`) : reason && reason !== state && esc(reason),
       Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 && unit(`${F.dayClock(chat.status_observed_at)} 的状态`)].filter(Boolean).join(' · ') : '';
     // 整页登记（见 once）从页头开始：标题（连同“ · ”两边各一段）和状态标签先记下
     pageWords = new Set();
