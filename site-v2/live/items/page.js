@@ -329,7 +329,7 @@
   const runSource = it => { const runs = window.LiveRuns?.sources(it, viewer) || []; return runs.length ? `<p class="row__sub item-source">来源：${runs.map(r => r.href ? `<a href="${esc(route(r.href))}">${esc(r.label)} ›</a>` : esc(r.label)).join('、')}</p>` : ''; };
   const sourceAt = data => Object.hasOwn(data, 'source_at') ? data.source_at : data.at;
   const itemRecordedAt = it => it.recorded_at || it.changed || it.born;
-  const selected = new Set(), selectable = new Map();
+  const selected = new Map(), selectable = new Map(); // 事项 → 是否先用勾选框或行空白勾上
   const selection = $('item-selection'), selectionActions = $('item-selection-actions');
   // 多选按类选办法：类的顺序照页面上的组；办法的顺序照卡上的按钮
   const PLAN_ORDER = ['ack', 'later', 'decline', 'close_report'], PLAN_KINDS = ['do', 'choose', 'later', 'know', 'reports'], PLAN_LABEL = { ...KIND, reports: '汇报' };
@@ -349,26 +349,28 @@
   }
   function renderSelection() {
     const available = new Map();
-    for (const box of document.querySelectorAll('[data-select-item]')) {
+    const boxes = document.querySelectorAll('[data-select-item]');
+    for (const box of boxes) {
       const id = box.dataset.selectItem, item = selectable.get(id);
       if (item) available.set(id, item);
     }
     // M972：清单一时没读到（后台正在准备、读不到时整块换成一句话）时，勾上的不丢，栏也不收，读回来照样勾着；读回来了还找不到（办掉了、被筛掉了）才去掉
     const unread = Object.keys(KIND).some(key => collections.has(key) && collections.get(key).items == null) || reportCount === null && !!reportsData;
-    for (const id of selected) if (!available.has(id)) { if (unread && selectable.has(id)) available.set(id, selectable.get(id)); else selected.delete(id); }
-    // 多选（本人 11-26 03:0x：“每个选项，先勾选，勾选以后可以点按钮，下面的框依然是确认和取消；核对框最终看一下……√了，选这一条，点旁边的按钮，有个选中效果”）：
-    // 勾上的那一行，点这一行自己的办法按钮（不办了、晚点提醒、我知道了、关掉）不马上办，只出选中效果（绿字绿边），再点同一行别的办法就换成那个；取消勾选就清掉这行的选择。
-    // 没点按钮的行算没选办法。没勾的行按钮照常用。底部栏只有“已选 N 件 · 确认 · 取消”；点“确认”弹核对框，一件一行写这件怎么办，
-    // 勾了没选办法的写“没选办法，这次不动”，再确认一次把选了办法的一起办。两版同一套，访客照样能勾、能选，点“确认”照旧弹可信设备说明框。
-    // 勾上只是勾上：点了这一行的按钮才算选中（本人原话两步：先勾，再点按钮），只有一种办法的行也一样，不自动选
-    for (const id of selected) if (!rowIntents(available.get(id)).includes(planPicks.get(id))) planPicks.delete(id);
-    for (const id of [...planPicks.keys()]) if (!selected.has(id)) planPicks.delete(id);
+    for (const [id, checkedFirst] of selected) {
+      if (!available.has(id) && unread && selectable.has(id)) available.set(id, selectable.get(id));
+      const item = available.get(id);
+      if (item && rowIntents(item).includes(planPicks.get(id))) continue;
+      planPicks.delete(id);
+      if (!item || !checkedFirst) selected.delete(id);
+    }
+    for (const id of planPicks.keys()) if (!selected.has(id)) planPicks.delete(id);
+    for (const box of boxes) box.checked = selected.has(box.dataset.selectItem);
     planAvailable = available;
     const open = selected.size > 0;
     selection.classList.toggle('is-open', open); selection.inert = !open; selection.setAttribute('aria-hidden', String(!open));
     U.html($('item-selection-count'), '已选<b>' + selected.size + '</b>件');
     markPicks();
-    const picked = [...selected].filter(id => planPicks.has(id)).length;
+    const picked = planPicks.size;
     const signature = JSON.stringify([picked, planWriting]);
     if (selectionActions.dataset.signature === signature) return;
     selectionActions.dataset.signature = signature;
@@ -383,15 +385,21 @@
       if (intent) btn.setAttribute('aria-pressed', String(intent === planPicks.get(id))); else btn.removeAttribute('aria-pressed');
     }
   }
-  // 勾上的行用办法按钮选中或取消；问情况、去办照常。
+  // 多选开启后，办法按钮也能勾上这一行。再点同一个办法时，只保留原先就勾着的行。
   document.addEventListener('click', event => {
     const btn = event.target.closest?.('button[data-action-set][data-act]');
-    if (!btn || !selected.has(btn.dataset.item)) return;
+    const id = btn?.dataset.item;
+    if (!selected.size || !planAvailable.has(id)) return;
     const hit = U.actionAt?.(btn), intent = hit?.action && planIntent(hit.item, hit.action);
     if (!intent) return;
     event.preventDefault(); event.stopPropagation();
-    if (planPicks.get(btn.dataset.item) === intent) planPicks.delete(btn.dataset.item);
-    else planPicks.set(btn.dataset.item, intent);
+    if (planPicks.get(id) === intent) {
+      planPicks.delete(id);
+      if (!selected.get(id)) selected.delete(id);
+    } else {
+      if (!selected.has(id)) selected.set(id, false);
+      planPicks.set(id, intent);
+    }
     renderSelection();
   }, true);
   $('groups').addEventListener('click', event => {
@@ -436,7 +444,7 @@
     const go = event.target.closest('[data-plan-go]');
     if (!go || go.disabled) return;
     const order = item => PLAN_KINDS.indexOf(planKind(item));
-    const plan = [...selected].map(id => planAvailable.get(id)).filter(Boolean).sort((a, b) => order(a) - order(b))
+    const plan = [...selected.keys()].map(id => planAvailable.get(id)).filter(Boolean).sort((a, b) => order(a) - order(b))
       .map(item => ({ item, intent: planPicks.get(item.id) || '', kind: planKind(item), label: PLAN_LABEL[planKind(item)] || '其他' }));
     confirmPlan(go, plan, {
       start() { planWriting = true; renderSelection(); },
@@ -447,11 +455,11 @@
   document.addEventListener('change', event => {
     const id = event.target.dataset.selectItem;
     if (!id) return;
-    if (event.target.checked) selected.add(id); else selected.delete(id);
+    if (event.target.checked) selected.set(id, true); else selected.delete(id);
     renderSelection();
   });
   selection.querySelector('[data-clear]').addEventListener('click', () => {
-    selected.clear(); document.querySelectorAll('[data-select-item]').forEach(box => { box.checked = false; }); renderSelection();
+    selected.clear(); renderSelection();
   });
   const normalizeNote = note => sp(note).replace(/\s+/g, ' ').trim();
   const stalePrefix = /^(?:这次没读到[，,]\s*(?:最近一次记录于|上一次读到是)|数据截止|数据停在)\s*/;
