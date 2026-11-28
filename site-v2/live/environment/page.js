@@ -346,7 +346,7 @@
       U.html($('head'), status.lamp + U.head(headline, { lamp: false })); heroRead.done();
     } else {
       $('note').textContent = ''; $('note').hidden = true;
-      if (Object.keys(phases).length === 3 && Object.values(phases).every(p => ['none', 'gone', 'ready'].includes(p))) { U.html($('head'), status.lamp + U.head(offline() ? '软件与环境' : '软件与环境正在重试', { lamp: false })); heroRead.done(); }
+      if (Object.keys(phases).length === 3 && Object.values(phases).every(p => ['none', 'gone', 'ready'].includes(p))) { U.html($('head'), status.lamp + U.head('软件与环境', { lamp: false })); heroRead.done(); }
     }
     if (!lit && Object.keys(data).length) { lit = true; L.lightUp([hero, ...Object.values(boards).flatMap(b => b.cards())]); }
   }
