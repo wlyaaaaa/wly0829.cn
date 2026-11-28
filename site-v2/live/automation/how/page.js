@@ -12,7 +12,7 @@
   const repair = id === 'auto-repair';
   const category = d => list(d?.categories).find(x => x.id === id);
   const promptNames = { website: '网站交接', projects: '仓库清理' };
-  let state, viewer = 'public', landed = false;
+  let state, viewer = 'public', landed = false, lastNumbers = {};
   // 访客版称呼：画之前把指本人的“你”换成“本人”（runs.js 的 asOwner；私事线 11-26）
   const paint = (root, html) => T.paint(root, R.asOwner(html, viewer));
   const F = (v, name) => T.field(v, viewer, name);
@@ -25,6 +25,13 @@
     return T.dayKey(at) === T.dayKey(new Date().toISOString()) ? `暂停到今天 ${T.clock(at)}` : `暂停到 ${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日 ${T.clock(at)}`;
   };
   const card = (title, body, extra = '') => `<section class="tp-panel ah-card"${extra}><h2>${title}</h2>${body}</section>`;
+  function readingDuration(key, seconds, at) {
+    const fresh = T.known(seconds) && seconds > 0;
+    if (fresh) lastNumbers[key] = { seconds, at };
+    const saved = lastNumbers[key];
+    const old = (!fresh || P.staleAt(state)) && T.clock(saved?.at);
+    return [T.duration(saved?.seconds), old ? `（按 ${old} 的设置）` : ''];
+  }
   function timing(policy) {
     const p = policy || {}, { duration, known } = T, missing = '这一类的运行时限暂缺。';
     if (id === 'auto-repair') {
@@ -50,18 +57,15 @@
     if (T.known(p.ai_timeout_seconds)) return `一次最多等 AI ${duration(p.ai_timeout_seconds)}。`;
     return missing;
   }
-  function failurePolicy(p = {}) {
+  function failurePolicy(p = {}, at) {
     if (id === 'auto-repair') {
       const {repair_limit, urgent_wait_seconds, normal_wait_seconds} = p;
-      if (![repair_limit, urgent_wait_seconds, normal_wait_seconds].some(T.known)) {
-        return '最多修几轮、排队多久算没人接手，这两项设置暂缺。';
-      }
       const limit = T.known(repair_limit) ? `同一件最多派 AI 修 ${repair_limit} 轮。` : '同一件的修理轮数上限暂缺。';
-      const wait = [[urgent_wait_seconds, '急件'], [normal_wait_seconds, '普通件']].filter(([seconds]) => T.known(seconds))
-        .map(([seconds, name]) => `${name} ${T.duration(seconds)}`).join('、');
-      const missing = !T.known(urgent_wait_seconds) && !T.known(normal_wait_seconds) ? '两种接手时限暂缺。'
-        : !T.known(urgent_wait_seconds) ? '急件的接手时限暂缺。' : !T.known(normal_wait_seconds) ? '普通件的接手时限暂缺。' : '';
-      return `${limit}只有要本人花钱、删只有一份的数据、亲手做或登录、补只有他知道的、做取舍的，才转给本人。同一处修好后又坏，照常交 AI 修，修的时候写明这是第几次坏、之前怎么修的，查为什么修不住。${wait ? `${wait}还没人接手，会登记一件“有故障排队超过接手时限”。` : ''}${missing}`;
+      const [urgent, urgentOld] = readingDuration('urgent', urgent_wait_seconds, at);
+      const [normal, normalOld] = readingDuration('normal', normal_wait_seconds, at);
+      const old = !urgent ? normalOld : !normal || urgentOld === normalOld ? urgentOld : '';
+      const wait = [urgent && `急件 ${urgent}${old ? '' : urgentOld}`, normal && `普通件 ${normal}${old ? '' : normalOld}`].filter(Boolean).join('、');
+      return `${limit}只有要本人花钱、删只有一份的数据、亲手做或登录、补只有他知道的、做取舍的，才转给本人。同一处修好后又坏，照常交 AI 修，修的时候写明这是第几次坏、之前怎么修的，查为什么修不住。${wait ? `${wait}还没人接手，会登记一件“有故障排队超过接手时限”${old}。` : ''}`;
     }
     if (id === 'ai-commitments') return T.known(p.check_limit)
       ? `同一件约定最多复看 ${p.check_limit} 次。` : '同一件的复看次数上限暂缺。';
@@ -69,6 +73,7 @@
   }
   function draw() {
     const d = state?.data;
+    if (T.viewerOf(state) !== viewer) lastNumbers = {};
     viewer = T.viewerOf(state);
     const c = category(d), g = c?.how_to;
     if (!d || !g) { T.paint(page.root, !d ? T.placeholder(null, '这一类怎么干') : '<p class="tp-placeholder">这一类的机制说明暂缺。</p>'); return; }
@@ -77,11 +82,11 @@
     const model = [c.model, c.model_effort].filter(Boolean).map(esc).join(' · ');
     const pill = m === 'on' ? ['on', '开着'] : m === 'off' ? ['off', '关着，不用排时间'] : m === 'paused' ? ['paused', pausedText(c.setting?.until_at)] : ['', '开关状态暂缺'];
     const schedule = m === 'off' ? '' : F(c.schedule_text, '开工条件') || '排期暂缺。';
-    const interval = T.duration(d.dispatch?.interval_seconds);
-    const dispatchNote = id === 'auto-repair' || id === 'message-review'
-      ? (interval ? `派活程序每 ${interval}查一次。` : '派活程序的检查间隔暂缺。') : '';
+    const at = state.shownAt || d.at;
+    const [interval, dispatchOld] = readingDuration('dispatch', d.dispatch?.interval_seconds, at);
+    const dispatchNote = (id === 'auto-repair' || id === 'message-review') && interval ? `派活程序每 ${interval}查一次${dispatchOld}。` : '';
     // 关着的类：“关着”只在页头那个标签说一次；下面几格说各自的事，平时怎么开工写成“打开后……”，不再每格重复关着（看图 11-27：页头说关着，下面却像在跑；复看：一页说了三次关着）
-    const trigger = g.trigger?.replace('没读到的来源', '没有返回数据的来源');
+    const trigger = g.trigger;
     const off = m === 'off', base = [dispatchNote, trigger].filter(Boolean).join(' ');
     const start = off ? g.offStart || (base ? `打开后，${base}` : '') : base || g.offStart || '';
     const steps = list(g.steps);
@@ -101,7 +106,7 @@
     const specifics = list(c.prompt_sections).filter(s => promptNames[s.id] && s.text)
       .map(s => words(`prompt-${s.id}`, promptNames[s.id], s.text)).join('');
     const why = list(g.why).map(([q, a]) => `<p><b>${P.keepWords(esc(q))}</b>${P.keepWords(esc(a))}</p>`).join('');
-    const failure = esc([failurePolicy(c.execution_policy || {}), g.failure].filter(Boolean).join(' '));
+    const failure = esc([failurePolicy(c.execution_policy || {}, at), g.failure].filter(Boolean).join(' '));
     const duration = timing(c.execution_policy);
     const cost = id === 'weekly-laptop' ? `<p>${esc(duration)}</p><p>${esc(g.cost)}</p>`
       : `<p>${esc(g.costFull ? g.cost : `${duration} ${g.cost}`)}</p>`;
