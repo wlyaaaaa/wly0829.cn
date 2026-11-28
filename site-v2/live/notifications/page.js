@@ -101,7 +101,7 @@
     return `这 ${list.length} 件事走${name}：${counts.size===1?`都${list[0].state}`:[...counts].map(([s,n])=>`${s} ${n} 件`).join('、')}`;
   }
   const keepWords=text=>`<span class="notify-nw">${esc(text)}</span>`;
-  const keepTitleWords=text=>text.split(/(（[^（）]+）|\([^()]+\)|对话|前端 QA)/g).map((part,i)=>i%2?keepWords(part):esc(part)).join('');
+  const keepTitleWords=text=>text.split(/(（[^（）]+）|\([^()]+\)|对话|前端 QA|叫不醒)/g).map((part,i)=>i%2?keepWords(part):esc(part)).join('');
   function attentionResult(r){
     if(r.channel!=='phone')return {};
     const reminders=Array.isArray(r.reminders)?r.reminders:[];
