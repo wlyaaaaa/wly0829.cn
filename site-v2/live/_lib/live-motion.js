@@ -12,8 +12,13 @@
     if (!chat && !back) return;
 
     const root = document.documentElement;
-    const speed = Number(getComputedStyle(root).getPropertyValue('--mo-speed')) || 1;
-    if (back) {
+    if (chat) {
+      // 会话整页的进入动画照常跑。展开的新页只覆盖在底色上，下面不再透出上一页列表。
+      root.classList.add('live-chat-arrival');
+      const clear = () => root.classList.remove('live-chat-arrival');
+      transition.finished.then(clear, clear);
+    } else if (back) {
+      const speed = Number(getComputedStyle(root).getPropertyValue('--mo-speed')) || 1;
       // 收回途中旧页保持实底，只在最后 80ms 软换成卡片：不留半透明重影，也不一帧硬换。
       transition.ready.then(() => {
         const old = on('::view-transition-old(root)'), move = longest(old);
@@ -21,25 +26,6 @@
         const soft = Math.min(length(move), 80 * speed);
         fade?.effect.updateTiming({ delay: length(move) - soft, duration: soft });
       }, () => {});
-      return;
     }
-
-    const headOf = () => document.querySelector('.page--route .route-head .card__body');
-    const clear = () => { root.classList.remove('live-chat-arrival'); headOf()?.style.removeProperty('visibility'); };
-    root.classList.add('live-chat-arrival');
-    transition.finished.then(clear, clear);
-    // 标题等纸面基本落稳（展开时间过半，减速曲线下已走完九成五以上）就顺势淡入，不等动画的长尾。
-    transition.ready.then(() => {
-      const grow = longest(on('::view-transition-new(root)'));
-      const half = () => !grow || ['idle', 'finished'].includes(grow.playState) || (grow.currentTime || 0) >= length(grow) / 2;
-      const wait = () => {
-        if (!root.classList.contains('live-chat-arrival')) return;   // 过渡已结束，标题照常显示
-        const head = headOf();
-        if (!head || !half()) return requestAnimationFrame(wait);
-        head.style.visibility = 'visible';
-        head.animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 280 * speed, easing: 'ease-out' });
-      };
-      wait();
-    }, clear);
   });
 })();
