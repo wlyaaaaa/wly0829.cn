@@ -98,6 +98,8 @@
   const cardGroups = { needs: ['needs'], chats: ['active', 'done'], tasks: ['tasks'], backups: ['backups'], automation: ['autoWaiting'] };
   const defaultCounts = Object.fromEntries(Object.entries(previewRange).map(([id, [, max]]) => [id, max]));
   const previewCards = [cards.chats, cards.tasks], alignTolerance = 8;
+  const topPair = [cards.backups, cards.tasks];
+  const narrowBoard = matchMedia('(max-width: 1024px)');
   let shown = defaultCounts, chatTotal = 0, chatWorking = false, needsTotal = 0;
   const chatMore = (active, done) => Math.max(chatTotal - (chatWorking ? active : done), 0);
   const directRows = list => [...list.children].filter(row => row.dataset.key && !row.classList.contains('row--preview-note'));
@@ -128,15 +130,26 @@
     return reading;
   }
   let balanceFrame = 0;
+  function alignHomeCardTops(enabled) {
+    for (const card of topPair) card.style.removeProperty('margin-block-start');
+    if (!enabled) return;
+    const diff = topPair[1].offsetTop - topPair[0].offsetTop;
+    if (diff) topPair[Number(diff < 0)].style.marginBlockStart = Math.abs(diff) + 'px';
+  }
   function balanceHome() {
     if (balanceFrame) return;
     balanceFrame = requestAnimationFrame(() => {
       balanceFrame = 0;
-      if (sizeChatReplies(cards.chats, expandedReplies)) return;
+      const reading = sizeChatReplies(cards.chats, expandedReplies);
       const anchor = settling() ? update => update() : U.anchor;
       const unreadable = document.body.classList.contains('live-unreadable'), narrow = !unreadable && columns[0].offsetLeft === columns[1].offsetLeft;
-      if (!unreadable && !narrow && (parts.chats['recent-more'].open && !parts.chats['recent-more'].hidden || parts.needs.main.querySelector('details[open]'))) return;
+      const alignTops = !unreadable && !narrow && narrowBoard.matches;
+      if (reading || !unreadable && !narrow && (parts.chats['recent-more'].open && !parts.chats['recent-more'].hidden || parts.needs.main.querySelector('details[open]'))) {
+        alignHomeCardTops(alignTops);
+        return;
+      }
       previewCards.forEach(card => card.style.removeProperty('min-height'));
+      alignHomeCardTops(false);
       if (unreadable) return;
       if (narrow) {
         applyCounts(defaultCounts);
@@ -146,12 +159,14 @@
       const gap = parseFloat(getComputedStyle(columns[0]).rowGap) || 0;
       // 手机沿用固定宽度的双栏外观，条数上限仍按设备屏幕判断。
       const narrowTouch = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) <= 700;
-      applyBalancedCounts(balanceDesktopCards(gap, !narrowTouch), anchor);
+      applyBalancedCounts(balanceDesktopCards(gap, !narrowTouch, alignTops), anchor);
       sizeChatReplies(cards.chats, expandedReplies);
+      alignHomeCardTops(alignTops);
       const [left, right] = columns.map(({ lastElementChild: card }) => card.offsetTop + card.offsetHeight);
       const diff = left - right;
       const card = previewCards[Number(diff > 0)];
-      if (diff && Math.abs(diff) <= 56) card.style.minHeight = (card.offsetHeight + Math.abs(diff)) + 'px';
+      // 窄双栏已经齐顶，不再从备份上方撑高对话卡。
+      if (diff && Math.abs(diff) <= 56 && (!alignTops || diff > 0)) card.style.minHeight = (card.offsetHeight + Math.abs(diff)) + 'px';
     });
   }
   function fitCard(id, counts = shown, card = cards[id], p = parts[id]) {
@@ -193,7 +208,7 @@
       return heights.get(key);
     };
   }
-  function balanceDesktopCards(gap, allowOverflow) {
+  function balanceDesktopCards(gap, allowOverflow, alignTops) {
     const layout = columns.map(column => [...column.children]), previews = [];
     const measured = layout.map(items => items.map(card => {
       if (cardGroups[card.id]) return measurePreview(card, previews);
@@ -205,8 +220,8 @@
       return keys.map((key, i) => [key, groups[i].length]);
     }));
     const keys = Object.keys(available);
-    const candidate = counts => {
-      const [left, right] = measured.map(items => items.reduce((sum, height) => sum + height(counts), (items.length - 1) * gap));
+    const candidate = (counts, heightFrom = measured) => {
+      const [left, right] = heightFrom.map(items => items.reduce((sum, height) => sum + height(counts), (items.length - 1) * gap));
       const diff = left - right, rows = keys.reduce((sum, key) => sum + counts[key], 0);
       return { counts, diff, gap: Math.abs(diff), rows };
     };
@@ -219,6 +234,17 @@
     // 在线时备份保持定稿的三项预览；断线时沿用原先的伸缩范围。
     const min = key => key === 'active' || key === 'backups' && !lastState?.offline
       ? max(key) : Math.min(available[key], previewRange[key][0]);
+    function fitTasksBelowAlignedTops(counts) {
+      if (!alignTops) return counts;
+      // 齐顶后只重新量「接下来」。两栏前面的卡，以及其它卡显示几条，照原来的配平结果。
+      const heightFrom = measured.map((items, i) => items.slice(layout[i].indexOf(topPair[i])));
+      let result;
+      for (let n = max('tasks'); n >= min('tasks'); n--) {
+        const c = candidate({ ...counts, tasks: n }, heightFrom);
+        if (better(c, result)) result = c;
+      }
+      return result.counts;
+    }
     const defaults = [];
     let best;
     function searchDefault(index, counts) {
@@ -236,7 +262,7 @@
     }
     try {
       searchDefault(0, {});
-      if (!allowOverflow || best.gap <= alignTolerance) return best.counts;
+      if (!allowOverflow || best.gap <= alignTolerance) return fitTasksBelowAlignedTops(best.counts);
       // 从每种默认摆法只给短侧的一张卡加行；按超出的条数逐层找，找到就不试更多。
       const queue = [], seen = new Set();
       const grow = (c, id, side, extra) => {
@@ -262,7 +288,7 @@
           grow(c, c.id, c.side, c.extra + 1);
         }
       }
-      return (aligned || best).counts;
+      return fitTasksBelowAlignedTops((aligned || best).counts);
     } finally {
       previews.forEach(clone => clone.remove());
     }
@@ -347,8 +373,9 @@
     const button = event.target.closest('.chat-preview__toggle');
     if (!button) return;
     const id = button.closest('.row').dataset.key;
-    if (expandedReplies.delete(id)) balanceHome(); else expandedReplies.add(id);
+    if (!expandedReplies.delete(id)) expandedReplies.add(id);
     sizeChatReplies(cards.chats, expandedReplies);
+    balanceHome();
   });
   document.fonts.ready.then(balanceHome);
   document.fonts.addEventListener('loadingdone', balanceHome);
