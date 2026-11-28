@@ -246,7 +246,7 @@
   function paint(){
     // 断线又没存下来：几张卡照常摆着，各自写“这块没存下来，连上后补上。”，不收成整页一行字（M552）
     if(all===null&&(!!U.offline?.()||phase==='gone'))return;
-    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=`<span class="lamp" aria-hidden="true"></span>通知发送记录暂时读不到`;return;}
+    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=`<span class="lamp" aria-hidden="true"></span>通知发送记录这次没读到`;return;}
     const wait=all===null&&!['none','gone'].includes(phase),series=key=>payload?.series.find(s=>s.id===key)?.points.map(p=>p[1])||[];
     const known=series('total').filter(Number.isFinite),peak=known.length?Math.max(...known):null;
     const figure=(key,label,value,fields)=>({key,label,value,unit:'次',text:value!=null&&fields.some(k=>lower(page?.delivery24??page,k))?`至少 ${value} 次`:undefined});
@@ -308,7 +308,7 @@
       :`<li><b>${esc(U.date(at(r))+' '+U.time(at(r)))}</b> · ${what(r)} · ${esc(stateWord(r))}<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div></li>`);
     const missing=(emailOpenScope??emailScope)?.count>rows.length;
     U.html($('email-gaps').querySelector('[data-email-gaps]'),(cards.length?`<ul class="rows list">${cards.join('')}</ul>`:'')
-      +(missing?`<p class="delivery-note">${collecting?'正在查这一周的邮件…':U.offline?.()?'其余几封没有存到这份离线数据里。':'其余几封暂时没读到。'}</p>`:''));
+      +(missing?`<p class="delivery-note">${collecting?'正在查这一周的邮件…':U.offline?.()?'其余几封没有存到这份离线数据里。':'其余几封这次没读到。'}</p>`:''));
   }
   $('email-gaps').addEventListener('toggle',async e=>{
     if(!e.target.open){emailOpenScope=null;if(shown_)show(shown_);return;}
@@ -362,7 +362,7 @@
     });
     const total=points.reduce((n,p)=>n+(p[3]??0),0),sent=points.reduce((n,p)=>n+(p[1]??0),0);
     const scope=complete?'近 24 小时':reported?'有记录的部分':'已读到的记录';
-    const note=!points.some(p=>p[3]!=null)?'这段时间每小时发了多少还没读到':complete&&total>0&&total===sent?`近 24 小时 ${total} 次全部到了`:
+    const note=!points.some(p=>p[3]!=null)?'每小时发了多少，这次没读到':complete&&total>0&&total===sent?`近 24 小时 ${total} 次全部到了`:
       [`${scope} ${total} 次，到了 ${sent} 次`,!complete&&validCount(summary?.total)?`这段时间一共 ${countText(summary,'total',summary.total)} 次`:''].filter(Boolean).join(' · ');
     const series=['sent','attention','total'].map((id,i)=>({id,label:['到了','没到或没确认','全部'][i],unit:'次',points:points.map(p=>[p[0],p[i+1]])}));
     const a=new Date(from).toISOString(),b=new Date(end).toISOString();return {from:a,to:b,series,complete,scope:`${interval(a,b)} · ${scope}`,note,bucket_seconds:3600,missing_intervals};
@@ -435,7 +435,7 @@
     if(!button)return;
     button.hidden=!reading?.next;
     button.disabled=collecting;
-    button.textContent=reading?.failed?(U.offline?.()?'更早的记录没有存下来，连上后再读 ›':'更早的记录暂时读不到，再试一次 ›'):'再显示更早的记录 ›';
+    button.textContent=reading?.failed?(U.offline?.()?'更早的记录没有存下来，连上后再读 ›':'更早的记录这次没读到，再试一次 ›'):'再显示更早的记录 ›';
   }
   function clearDelivery(){
     page=all=payload=emailScope=emailOpenScope=null;headline=attentionScope=historyScope='';issues=[];
@@ -473,8 +473,12 @@
     payload=hourly(d,summary,from,end,recent,counts,loadedFrom,loadedTo,detailComplete);
     deliveryRates(d,rateEnd);
     issues=attentionRows(d,all);history=all;
-    const totals=summary||(Array.isArray(d.rows)?counts:{});
-    const scope=summary?(incomplete(summary)?'（只算有记录的部分）':''):payload.complete?'':'（只算已读到的记录）';
+    const detailCoversWindow=detailComplete&&loadedFrom<=from&&loadedTo>=end;
+    const summaryMatchesDetails=summary&&['total','sent'].every(key=>!validCount(summary[key])||summary[key]===counts[key]);
+    const supplement=detailCoversWindow&&summaryMatchesDetails&&['total','sent'].some(key=>!validCount(summary[key]));
+    const totals=supplement?counts:summary||(Array.isArray(d.rows)?counts:{});
+    const totalSource=supplement?counts:summary||d;
+    const scope=supplement?'':summary?(incomplete(summary)?'（只算有记录的部分）':''):payload.complete?'':'（只算已读到的记录）';
     const allArrived=validCount(totals.total)&&validCount(totals.sent)&&totals.total>0&&totals.total===totals.sent&&!issues.length;
     // 首句按渠道说：手机没有“已弹出”回执，只能说发到手机几条；邮件说交给 Gmail 几条。后台给了近 24 小时分渠道的数才这样写。
     const perChannel=Array.isArray(summary?.channels)?[['phone','发到手机'],['email','邮件交给 Gmail']].map(([id,label])=>{
@@ -484,9 +488,10 @@
     // 后台按“发送批次”数：一次发送可能含两件事，所以写“次”不写“条”；近 24 小时这句写它自己的截止时刻，和下面明细读到的时刻分开（M501、M063）
     // 写“统计截至”：这一句的数是后台按这个时刻统计的，下面“最近一次”是明细里读到的最新一条，可能比它晚
     const dayEnd=summary&&Number.isFinite(parse(summary.to))?`（统计截至 ${stamp(summary.to)}）`:'',most=Math.max(1,...recent.map(r=>Number.isFinite(r.count)?r.count:1)),multi=most>1?`（有的一次含 ${most} 件事）`:'';
-    headline=!validCount(totals.total)?'近 24 小时发了多少次提醒，还没读到'
+    const missingTotal=!validCount(totals.total);
+    headline=missingTotal?'近 24 小时发了多少次提醒，这次没读到'
       :totals.total===0?`近 24 小时${dayEnd}${scope}没有给${you()}发提醒`
-      :`近 24 小时${dayEnd}${scope}给${you()}发了 ${countText(summary||d,'total',totals.total)} 次提醒${multi} · ${perChannel||(allArrived?'全部到了':`到了 ${validCount(totals.sent)?countText(summary||d,'sent',totals.sent):U.collectionText()} 次`)}`;
+      :`近 24 小时${dayEnd}${scope}给${you()}发了 ${countText(totalSource,'total',totals.total)} 次提醒${multi} · ${perChannel||(allArrived?'全部到了':`到了 ${validCount(totals.sent)?countText(totalSource,'sent',totals.sent):U.collectionText()} 次`)}`;
     const row=all[0];
     const gaps=d.coverage?.gaps||[],failed=d.read_error??(gaps.some(g=>g.reason==='log_unavailable')||/打不开|读取失败|读取超时/.test(provided(d.gap)||''));
     const sourceAt=Object.hasOwn(d,'source_at')?d.source_at:observed?.to??d.coverage?.at??d.at,stale=d.gray_reason==='stale'||d.q==='stale'||d.stale===true||d.state==='stale';
@@ -496,7 +501,7 @@
         (U.isReadingCutoff(v)||/^(?:上次记录于|沿用)\s*\d/.test(text));
     };
     const oldReading=stale&&!failed&&['gray','off'].includes(d.level)&&Number.isFinite(parse(sourceAt));
-    const staleLine=oldReading?`记录读到 ${stamp(sourceAt)} 为止`:'';
+    const staleLine=oldReading?`数据截至 ${stamp(sourceAt)}`:'';
     // 后台的 why 是第一条没到的结果类别（“结果未知”这类），首屏那句已经说清，不再重复。
     // 后台汇总句“通知尚未确认送达等 N 项”“通知发送失败等 N 项”和上面逐条点名的是同一组数，有那一行时不再说第二遍（M278）
     const ownWhy=issues.length&&typeof d.why==='string'?d.why.split('；').filter(s=>!/^有\s*\d+\s*件事要留意$/.test(U.sp(s))).join('；'):d.why;
@@ -507,7 +512,7 @@
       stale_text:oldReading?staleLine:d.stale_text},{missingNames,showZeroFixing:false,cutoffShown:oldReading?cutoffOnly:undefined});
     const namedMissing=header.tone==='gray'?[]:Object.entries(d.missing||{}).map(([key,reason])=>combine([missingNames[key]||(/[\u3400-\u9fff]/.test(key)?key:''),/[\u3400-\u9fff]/.test(reason)||typeof reason==='object'?reason:'']));
     const coverageNotes=[...new Set([...(d.coverage?.missing||[]),...namedMissing,...sources.filter(incomplete).map(o=>o.gap),...gaps.map(g=>g.text||combine([gapNames[g.reason]&&'缺'+gapNames[g.reason],interval(g.from,g.to)]))])].filter(v=>v&&!(oldReading&&cutoffOnly(v)));
-    U.html($('head'),header.lamp+U.head(headline,{lamp:false}));
+    U.html($('head'),header.lamp+(missingTotal?`<span class="row__sub">${U.nowrap(headline)}</span>`:U.head(headline,{lamp:false})));
     const problems=problemLine(issues);
     U.html($('note'),problems?`${esc(problems)} <a class="more" href="#attention">看是哪几次 ›</a>`:'');
     U.html($('latest'),row?`最近一次：${shown(stamp(at(row)),'时刻')}，发到${shown(channel(row),'渠道')}，${shown(stateWord(row),'到没到')}`:'');
@@ -553,7 +558,9 @@
         else show(reading);
       } else if(shown_&&draw&&!collecting&&(reading===shown_||s.offline))renderDelivery(shown_);
       redraw=false;
-      U.blockNote(hero.querySelector('.card__body'),!s.offline&&fallback&&s.shownAt&&['copy','fallback'].includes(s.meta?.source)?{...s,fallbackNote:`这次没有读到新记录，正在显示 ${U.date(s.shownAt)} 的上一份通知明细。`}:s);
+      const retained=shown_&&reading&&reading!==shown_?shown_.first:null;
+      const oldAt=retained?.source_at||retained?.window?.to||retained?.at||(fallback&&['copy','fallback'].includes(s.meta?.source)?s.shownAt:null);
+      U.blockNote(hero.querySelector('.card__body'),!s.offline&&Number.isFinite(parse(oldAt))?{...s,fallbackNote:`${stamp(oldAt)} 的通知记录`}:s);
     },
     phase(s){phase=s.phase;if(!s.data){heroRead.set(s);Object.values(boards).forEach(b=>b.phase(s));if(s.phase==='none')clearDelivery();}}
   });

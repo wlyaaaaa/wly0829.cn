@@ -95,7 +95,7 @@
   const quotaWindow = w => Object.hasOwn(QUOTA_WINDOWS, w) ? QUOTA_WINDOWS[w] : '';
   // 带日期的钟点：今天的只写钟点，别的天前面加“11-24”
   const dayClock = at => Number.isFinite(Date.parse(at)) ? [U.date(at) !== U.date(Date.now()) && U.date(at), U.time(at)].filter(Boolean).join(' ') : '';
-  const quotaRecovery = at => { const when = dayClock(at); return when ? `预计 ${when} 恢复` : '恢复时间未确认'; };
+  const quotaRecovery = at => { const when = dayClock(at); return when ? `预计 ${when} 恢复` : ''; };
   // 访客版把“你”换成“本人”（同全站“等本人回答”的说法）
   const ownerWords = (text, kind) => kind === 'public' && typeof text === 'string' ? text.replace(/等你/g, '等本人').replace(/问你/g, '问本人').replace(/^你叫停/, '本人叫停') : text;
   const withdrawal = (state, name = '这块') => !state?.publicPaused && state?.meta?.withdrawn && state.meta.status === 503
@@ -107,7 +107,7 @@
   function statusLabel(d, kind) {
     const given = d?.status_label != null ? U.fieldText(d.status_label, kind).trim() : '', k = statusKind(d);
     if (k === 'quota_exhausted' && (Object.hasOwn(d, 'quota_reset_at') || !given))
-      return `${quotaWindow(d.quota_window) || '额度'}用完了，${quotaRecovery(d.quota_reset_at)}`;
+      return [`${quotaWindow(d.quota_window) || '额度'}用完了`, quotaRecovery(d.quota_reset_at)].filter(Boolean).join('，');
     const label = KINDS[k]?.label || '';
     return given && given !== label ? given : ownerWords(label, kind);
   }
@@ -171,14 +171,14 @@
     const today = U.date(new Date().toISOString()), times = compact?.times || [];
     return Array.from({ length: Math.max(times.length, events?.length || 0) }, (_, i) => {
       const event = events?.[i], at = times[i] ?? event?.at;
-      const time = at ? `${U.date(at) === today ? '' : U.date(at) + ' '}${U.time(at)}` : '时刻没有记录';
+      const time = at ? `${U.date(at) === today ? '' : U.date(at) + ' '}${U.time(at)}` : '时刻没读到';
       return [time, compactionFacts(event)].filter(Boolean).join(' · ');
     }).join('、');
   }
   function compactionDisclosure(c) {
     const compact = c?.compaction, events = compact?.events;
     if (!(compact?.count >= 1) || !events?.some(compactionFacts)) return '';
-    return `<details class="chat-think row__sub"><summary>压缩记录</summary><p>${esc(compactionTimes(compact, events))}</p></details>`;
+    return `<details class="chat-think row__sub" style="grid-template-columns:minmax(max-content,1fr) minmax(0,max-content)"><summary>压缩记录</summary><p>${esc(compactionTimes(compact, events))}</p></details>`;
   }
   function detail(host, c) {
     let line = host.parentElement.querySelector('[data-compaction]');

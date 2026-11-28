@@ -58,7 +58,7 @@
     return `<tr><td>${label ? `<b>${label}</b>` : ''}${mark ? ` <span class="phone-mark">${mark}</span>` : ''}${outside ? ' <span class="phone-mark">不在装机清单</span>' : ''}</td>
       ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${data?.items?.some(a => a.usage_seconds != null) ? `<td>${esc(used(a))}</td>` : ''}${column('installed_at') ? `<td>${esc(outside || a.installed_at_missing && !a.installed_at ? '—' : stamp(a.installed_at))}</td>` : ''}${column('updated_at') ? `<td>${esc(outside && !a.updated_at ? '—' : stamp(a.updated_at))}</td>` : ''}</tr>`;
   }
-  // 表里“—”是什么意思：安装时间是手机报了统一的默认时间；使用时长是这几天的用量记录里没有它。
+  // 使用时长没有值时，当前回包不能证明这个应用没打开过。
   function blanks(items, hasUsage) {
     // 装机清单里有、但安装时间被认成默认值的（有“最近更新”）；装机清单里没有、只在用量记录里出现的（两样时间都没有）。
     const preset = column('installed_at') ? items.filter(a => a.installed_at_missing && !a.installed_at && a.updated_at && a.in_inventory !== false).length : 0;
@@ -67,8 +67,8 @@
     const noUsage = hasUsage ? items.filter(a => a.usage_seconds == null).length : 0;
     const since = data?.usage_from ? stamp(data.usage_from) : '';
     const lines = [preset && `装机清单里安装时间是“—”的 ${preset} 个：手机给它们报的是出厂或系统统一写入的默认时间，看不出真正哪天装的。`,
-      outside && `标“不在装机清单”的 ${outside} 个（系统应用或应用分身）只在用量记录里出现，手机的装机清单不列它们，所以没有安装和更新时间。`,
-      noUsage && `使用时长是“—”的 ${noUsage} 个：${since ? `${since} 起` : '这几天'}手机的用量记录里没有它（没打开过，或手机没记下）。`].filter(Boolean);
+      outside && `标“不在装机清单”的 ${outside} 个（系统应用或应用分身）只在用量记录里出现。装机清单没有这些应用的安装和更新时间。`,
+      noUsage && `使用时长是“—”的 ${noUsage} 个：${since ? `${since} 起，` : ''}用量没采到，不等于没打开过。`].filter(Boolean);
     return lines.map(line => `<p class="use-note">${esc(line)}</p>`).join('');
   }
   function render() {
@@ -90,7 +90,7 @@
       : sheet(displayed) + (remaining ? `<button type="button" class="more" data-app-more>再看 ${Math.min(30, remaining)} 个（还有 ${remaining} 个应用） ›</button>` : '') + blanks(items, hasUsage);
     U.html($('apps-list'), content, false);
     for (const cell of $('apps-list').querySelectorAll('td')) cell.title = cell.textContent.trim();
-    if (items == null && !pcOffline()) { $('ordering').textContent = ''; $('count').textContent = ''; U.html($('apps-list'), '<p class="use-note">全部应用暂时读不到</p>'); }
+    if (items == null && !pcOffline()) { $('ordering').textContent = ''; $('count').textContent = ''; U.html($('apps-list'), '<p class="use-note">全部应用这次没读到</p>'); }
     const hidden = hiddenApps(searching); $('hidden').hidden = !hidden; $('hidden').textContent = hidden;
   }
   search.addEventListener('input', () => { shown = 30; render(); });

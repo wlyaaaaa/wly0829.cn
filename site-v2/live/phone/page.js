@@ -60,7 +60,9 @@
     const at = value => Number.isFinite(Date.parse(value)) ? `${U.date(value) !== U.date(Date.now()) ? `${U.date(value)} ` : ''}${U.time(value)}` : '';
     if (d?.presence?.state === 'offline') return at(d.offline_since) ? `手机 ${at(d.offline_since)} 起离线` : '手机离线';
     if (d?.state === 'offline') return `电脑连不上手机${at(d.offline?.since) ? ` · ${at(d.offline.since)} 起` : ''}`;
-    const primary = val('screen_on') == null && (d?.metrics || []).find(m => typeof val(m.id) === 'number');
+    const screenOn = val('screen_on');
+    const primary = screenOn == null && (d?.metrics || []).find(m => typeof val(m.id) === 'number');
+    if (screenOn != null) return `${readingDay('screen_on')}亮屏 ${reading('screen_on')}`;
     if (primary) return `${marked(primary.label) ? ({unlocks:'解锁',battery:'电量',battery_temp:'电池温度',screen_on:'亮屏',storage_free:'存储剩',storage_used:'存储已用',memory_used:'内存已用'})[primary.id] || '手机' : sp(primary.label || '')} ${reading(primary.id)}`.trim();
     // 一样读数都没有、连接证据也不够时，整句写“手机连接状态暂时读不到”（主持 11-26 定）
     if (!d || d.state === 'unknown') return pcOffline() ? '手机' : d?.presence?.state === 'unknown' ? '手机连接状态暂时读不到' : '手机暂时读不到';
@@ -145,7 +147,7 @@
       return [t, waiting && t >= cutoff ? pending : gap];
     });
   }
-  function cutoffText(data, lanes = [['phone', '手机'], ['computer', '电脑']], clock = t => U.time(iso(t)), tail = true) {
+  function cutoffText(data, lanes = [['phone', '手机'], ['computer', '电脑']], { clock = t => U.time(iso(t)), tail = true, pendingLabel = '等下一轮记录' } = {}) {
     const shown = lanes.map(([key, name]) => [name, data?.rows?.[key]]).filter(([, row]) => row?.spans?.length);
     const parts = shown.map(([name, row]) => { const at = recordedTo(row), to = seconds(row.to); return Number.isFinite(at) ? [name, at, to - at] : null; }).filter(Boolean);
     if (!parts.length) return '';
@@ -153,7 +155,7 @@
     const late = parts.filter(([, , tail]) => tail > PENDING_SECONDS), times = new Map();
     for (const [name, at] of parts) times.set(clock(at), [...(times.get(clock(at)) || []), name]);
     return [...times].map(([at, names]) => `${names.join('、')}记到 ${at}`).join('，')
-      + (waiting.length ? `；${waiting.map(([name]) => name).join('、')}末尾等下一轮记录（约每 30 分钟一轮）` : '')
+      + (waiting.length ? `；${waiting.map(([name]) => name).join('、')}末尾${pendingLabel}（约每 30 分钟一轮）` : '')
       + (tail && late.length ? `；${late.map(([name]) => name).join('、')}超过 35 分钟没有新记录` : '') + '。';
   }
   // 采集图、上网图也写清各条记到几点和缺口怎么算（M380）：后台给的各条说明原样接上；上网图的“没记录”不是没网。
@@ -162,11 +164,11 @@
     if (id === 'collect-timeline') {
       const lanes = [['usage', '使用记录'], ['location', '定位'], ['packages', '装机清单'], ['runs', '采集执行情况']];
       const notes = lanes.filter(([key]) => key !== 'runs').map(([key, name]) => { const note = data?.rows?.[key]?.note; return typeof note === 'string' && note.trim() ? `${name}：${sp(note).replace(/[。.]?$/, '。')}` : ''; }).filter(Boolean);
-      return [cutoffText(data, lanes, t => stamp(iso(t)), false), ...notes].filter(Boolean).join('');
+      return [cutoffText(data, lanes, { clock: t => stamp(iso(t)), tail: false }), ...notes].filter(Boolean).join('');
     }
     if (id === 'network-timeline') {
       const totals = stateTotals(data)?.day, gap = data?.states?.findIndex(s => s.id === 'unrecorded');
-      return cutoffText(data, [['day', '上网状态']]) + (gap >= 0 && totals?.[gap] > 60 ? '图上“没记录”是手机没留下上网状态的时段，不是没网。' : '');
+      return cutoffText(data, [['day', '上网状态']], { pendingLabel: USAGE_LABELS.pending }) + (gap >= 0 && totals?.[gap] > 60 ? '图上“没记录”是手机没留下上网状态的时段，不是没网。' : '');
     }
     return '';
   }
@@ -190,7 +192,7 @@
       const since = s.id === 'network-timeline' ? seconds(phone?.collect?.since) : NaN, day = data.rows?.day;
       const sinceStart = Number.isFinite(since) && day?.spans?.[0]?.[1] == null && seconds(day.from) < since && since < seconds(day.to)
         && Math.abs((day.spans[1]?.[0] ?? NaN) - since) <= 60 ? since : null;
-      const pendingLabel = usage ? USAGE_LABELS.pending : s.id === 'collect-timeline' ? '等下一轮采' : '等下一轮记录';
+      const pendingLabel = s.id === 'collect-timeline' ? '等下一轮采' : USAGE_LABELS.pending;
       return { ...data, sinceStart, states: [...states, { id: 'unrecorded', label: '没记录', hue: 'stone' }, { id: 'pending', label: pendingLabel, hue: 'teal', pattern: 'hatch' }],
         rows: Object.fromEntries(Object.entries(data.rows).map(([key, row]) => [key, { ...row, recorded_to: Number.isFinite(recordedTo(row)) ? iso(recordedTo(row)) : null, spans: markSpans(row, states.length, states.length + 1, since, omitted, s.id === 'collect-timeline' ? recordedTo(data.rows?.runs) : NaN) }])) };
     }
@@ -248,7 +250,10 @@
       const el = host.querySelector(`[data-row="${CSS.escape(key)}"]`), plot = el?.querySelector('.vz-tl__plot'); if (!plot) continue;
       const from = seconds(row.from), to = seconds(row.to);
       if (key === 'computer' && to > from && !totals[key].some((n, i) => n > 0 && !['unrecorded', 'pending'].includes(data.states[i]?.id))) {
-        el.insertAdjacentHTML('afterend', `<p class="phone-computer-gap use-note">${esc(stamp(row.from))} 至 ${esc(stamp(row.to))} ${fh(row.gap || '没有电脑使用记录', '缺失原因')}${pcOffline() ? `。${missing}` : ''}</p>`);
+        const has = id => data.states.some((state, i) => state.id === id && totals[key][i] > 0);
+        const gap = !has('pending') ? '电脑这段没有使用记录'
+          : has('unrecorded') ? row.gap || '电脑较早的这段没有使用记录，较新的等下一轮传上来' : '电脑这段等下一轮传上来';
+        el.insertAdjacentHTML('afterend', `<p class="phone-computer-gap use-note">${esc(stamp(row.from))} 至 ${esc(stamp(row.to))} ${fh(gap, '缺失原因')}${pcOffline() ? `。${missing}` : ''}</p>`);
         continue;
       }
       for (const [i, [at, state]] of row.spans.entries()) if (data.states[state]?.id === 'unrecorded') {
@@ -566,7 +571,6 @@
           return d ? { ...l, title: l.title || l.text, text: d[2], sub: l.sub || (i === 0 || d[2] === '01' ? `${Number(d[1])} 月` : '') } : l;
         }) } : null;
         charts.daily.set(plot);
-        for (const cell of charts.dailyHost.querySelectorAll('.chart__vals b')) if (cell.textContent === '没读到') cell.textContent = trafficMissing();
         paintRank(charts.appsHost, charts.apps, ranking?.items, 'bytes', 'B');
         const limits = phone.network.traffic.limits?.map(l => `<p class="use-note">${formattedHtml(l.sim, sp(l.sim).toUpperCase(), 'SIM 卡')} 在手机里设的上限 ${formattedHtml(l.limit, lowerText(l, 'limit', bytes(l.limit)), '流量上限')} · 本月还剩 ${formattedHtml(l.remaining, lowerText(l, 'remaining', bytes(l.remaining)), '剩余流量')}${l.reset_day ? ` · 每月 ${fh(l.reset_day, '流量重置日')} 日重置` : ''}</p>`).join('') || '';
         U.html(charts.meta,
@@ -890,16 +894,19 @@
     hero.classList.toggle('phone-unread', done && phone?.state === 'unknown' && !pcOffline());
     const heading = headText(phone), headingGap = /没有记录|还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|没读全|没记录|暂时读不到/.test(heading);
     U.html(part('head'), U.status(phone).lamp + U.head(headingGap || marked(heading) ? '手机' : heading, { lamp: false }));
-    const usage = phone?.blocks?.usage, usageHasCutoff = U.isStale(usage) &&
+    const screen = metric('screen_on'), usage = phone?.blocks?.usage, usageHasCutoff = U.isStale(usage) &&
       (U.isReadingCutoff(usage.stale_text || usage.reason) || Number.isFinite(Date.parse(usage.source_at ?? usage.at)));
     let old = pcOffline() ? phone?.state === 'unknown' ? missing : '' : phone?.state === 'offline' ? [U.staleText({ ...phone, stale: true }, phone.received?.last_at), phone.offline?.cause].filter(Boolean).join(' · ')
-      : !idleToday() && !usageHasCutoff ? U.staleText({ ...metric('screen_on'), summary: phone?.why || phone?.groups?.find(g => g.key === 'usage')?.reason }) : '';
+      : !idleToday() && !usageHasCutoff ? U.staleText({ ...screen, stale: U.isStale(screen) || U.isStale(phone),
+        summary: phone?.why || phone?.groups?.find(g => g.key === 'usage')?.reason }, screen?.at) : '';
     if (old && [phone?.why, ...(phone?.groups || []).filter(g => ['red', 'yellow'].includes(g.level)).map(g => g.reason)].some(text => sp(text).includes(sp(old)))) old = '';
     const usageGap = val('screen_on') == null ? metric('screen_on')?.gap || phone?.blocks?.usage?.reason || phone?.reason : '';
     // 后台给了 presence、两条路的证据都不够（unknown），调试连接也不是确实断了：大字照旧放真采到的读数，
     // “手机连接状态暂时读不到”放在小字最前面，不让上次读数的说明把它挤掉（主持 11-26 01:56 定）
     const unclear = phone?.state !== 'offline' && phone?.presence?.state === 'unknown' && !heading.includes('连接状态');
-    const noteText = [phoneStatusNote(phone), unclear && '手机连接状态暂时读不到', U.fieldHtml(old || usageGap || (headingGap ? heading : ''), { name: '手机状态', place: 'body', kind: viewer }), nameMark('手机读数', phone?.metrics?.flatMap(m => [m.label, m.value]))].filter(Boolean).join(' · ');
+    const noteHtml = value => U.fieldHtml(value, { name: '手机状态', place: 'body', kind: viewer });
+    const noteText = [...new Set([phoneStatusNote(phone), unclear && '手机连接状态暂时读不到', noteHtml(old || usageGap),
+      headingGap && noteHtml(heading), nameMark('手机读数', phone?.metrics?.flatMap(m => [m.label, m.value]))].filter(Boolean))].join(' · ');
     const lastOnline = lastOnlineNote(phone, pcOffline());
     const notes = [noteText, esc(lastOnline)].filter(Boolean).join('<br>');
     part('note').hidden = !notes; U.html(part('note'), notes);

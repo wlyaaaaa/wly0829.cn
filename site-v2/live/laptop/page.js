@@ -2,6 +2,7 @@
   'use strict';
   const U = window.LiveUI, $ = id => document.getElementById(id);
   const page = $('laptop');
+  page.querySelector('[data-metric="remote"] dt').style.whiteSpace = 'nowrap';
   let audience = 'public', headline = '加载中';
   const bar = U.topbar({ ask: () => `请看实况笔记本页：${headline}。请说明目前的情况。` });
   const unavailable = '这次没读到';
@@ -108,7 +109,8 @@
 
   function render(x, state = {}) {
     x = U.laptopConnection(x);
-    const pending = !x && !state.offline && (!state.phase || ['idle', 'wait', 'slow'].includes(state.phase));
+    const updating = !state.offline && (state.warming || state.conn?.stage === 'retrying');
+    const pending = !x && !state.offline && (updating || !state.phase || ['idle', 'wait', 'slow'].includes(state.phase));
     const now = Date.parse(state.now) || Date.now(), last = time(x?.at, now);
     // 三页用同一份笔记本连接回执；库存那组（at、read_error）只说下面读数是几点的，电量和 MCP 各看自己的时间（M253、M319）。
     const fresh = (stamp, limit) => !!at(stamp) && !(finite(limit) && (now - Date.parse(stamp)) / 1000 > limit);
@@ -119,21 +121,23 @@
     const note = x?.read_error_reason ?? x?.missing_reason ?? (typeof x?.read_error === 'string' ? x.read_error : null);
     page.dataset.deviceState = checked ? 'online' : pending ? 'loading' : 'offline';
     // 缺这一轮连接回执时不说“笔记本连不上”。
+    const unconfirmed = seen || at(x?.last_online);
     headline = checked ? '在线' : pending ? '加载中' : x?.state === 'offline' ? '笔记本连不上'
-      : seen || at(x?.last_online) ? '笔记本在线状态未重新确认' : x ? '笔记本在线状态这次没读到' : '电脑状态这次没带回笔记本读数';
+      : unconfirmed ? (last ? `笔记本在线状态未重新确认 · ${last} 的数` : '笔记本在线状态未重新确认')
+        : x ? '笔记本在线状态这次没读到' : '电脑状态这次没带回笔记本读数';
     // 笔记本确认离线时：写从几点起连不上（后台 offline_since，M918）；observed_at 这时是确认离线那次探测，
     // 不能当“最后确认在线”，改用 last_online，不然会出现“自 22:10 起连不上 · 最后确认在线 22:40”打架
     const laptopOff = x?.state === 'offline' && !checked, offSince = laptopOff ? time(x.offline_since, now) : '';
     const confirmed = time(checked ? seen : x?.last_online, now);
     const confirmation = checked ? '最近确认' : '<span class="laptop-state-unit">最后确认在线</span>';
     const stamp = (offSince ? ` · 自 ${U.esc(offSince)} 起` : '') + (confirmed ? ` · ${confirmation} ${U.esc(confirmed)}` : disconnected && !last ? ' · 没有留存读数' : '');
-    const readings = readingsOld && last !== confirmed ? ` · 下面的读数是 ${last} 的` : '';
+    const readings = (checked || laptopOff || !unconfirmed) && (readingsOld || updating) && last && last !== confirmed ? ` · ${last} 的数` : '';
     // 怎么判在不在线（M928，数照后台回包里这台笔记本的 refresh_seconds、stale_after，不写死）：
-    // 每 1 分钟确认一次；超过 3 分钟没确认上写“未重新确认”；远程连接（Tailscale 或笔记本的远程通道）报它离线才写“连不上”
+    // 每 1 分钟确认一次；超过 3 分钟没确认上写“这次没确认上”；远程连接（Tailscale 或笔记本的远程通道）报它离线才写“连不上”
     const every = finite(x?.refresh_seconds) && x.refresh_seconds > 0 ? x.refresh_seconds : null, expire = finite(x?.stale_after) && x.stale_after > 0 ? x.stale_after : null;
     const span = s => s % 60 ? `${s} 秒` : `${s / 60} 分钟`;
-    const keepWords = text => text.replace(/未重新确认|连不上/g, '<span class="laptop-state-unit">$&</span>');
-    const rule = every && expire ? keepWords(` · 每 ${span(every)}确认一次在线，超过 ${span(expire)}没确认上就写“未重新确认”，远程连接报它离线才写“连不上”`) : '';
+    const keepWords = text => text.replace(/(?:这次)?没确认上|(?:\d{2}-\d{2} )?\d{2}:\d{2} 时的|\d+ (?:分钟|秒)|连不上|离线|超过|确认/g, '<span class="laptop-state-unit">$&</span>');
+    const rule = every && expire ? keepWords(` · 每 ${span(every)}确认一次在线，超过 ${span(expire)}没确认上就写“这次没确认上”，远程连接报它离线才写“连不上”`) : '';
     // 在线时“●”单独一格，后面整段折行后跟“在线”两个字对齐（不回到圆点底下）
     const rest = `${stamp}${U.esc(readings)}${note ? ` · ${field(note, '读取原因')}` : ''}${rule}`;
     $('laptop-state').classList.toggle('laptop-state--dot', checked);
@@ -156,7 +160,7 @@
     U.html($('laptop-system'), `${display(osName(x?.os), '系统版本')} · ${Number.isFinite(uptime) && uptime >= 0 ? `已开机 ${U.esc(elapsed(Math.floor(uptime)))}` : display(null, '开机时长')}`);
     const batteryAt = time(battery?.at, now), batteryOld = !checked || battery?.q === 'stale' || battery?.stale === true || !fresh(battery?.at, battery?.stale_after);
     read('battery', metric(battery?.percent, '电量', pct), pending ? '' : [truth(battery?.charging, '已接电源', '未接电源', '供电状态'),
-      batteryAt && U.esc(`${batteryOld ? '上次读到 ' : ''}${batteryAt}`)].filter(Boolean).join(' · '));
+      batteryAt && U.esc(`${batteryAt}${batteryOld ? ' 的数' : ''}`)].filter(Boolean).join(' · '));
     read('cpu', metric(sampled ? x.cpu_pct : null, 'CPU 占用', pct));
     read('memory', metric(memoryRatio, '内存占用', pct), memory ? `已用 ${metric(memory.used, '内存用量', gb)} / ${metric(memory.total, '总内存', gb)}` : '');
     read('disk', metric(diskFree, '系统盘余量', gb), x?.system_drive ? `系统盘 ${field(x.system_drive, '系统盘')}` : '');
@@ -166,7 +170,9 @@
     // 远程连接看 data.remote 里副机 MCP 自己那一行（state、at、authenticated_at），写法和电脑页一样
     const mcp = state.data?.remote?.find?.(row => row.id === 'secondary-mcp');
     const mcpOld = mcp?.q === 'stale' || mcp?.stale === true, mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at, now);
-    read('remote', pending ? missing : !mcp ? 'MCP 这次没读到' : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}`
+    // 缺读提示仍用远程连接的大字。末词比 900 宽下的格子内宽略长，给它借 4px 右留白。
+    const mcpUnread = '<span style="display:block;white-space:normal;margin-inline-end:-4px">MCP <span style="white-space:nowrap">这次</span><wbr><span style="white-space:nowrap">没读到</span></span>';
+    read('remote', pending ? missing : !mcp ? mcpUnread : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}`
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
       mcpAt ? U.esc(`${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`) : '');
     U.html($('laptop-apps'), pending ? '<tr><td colspan="3">加载中</td></tr>' : processes(x?.processes, sampled));

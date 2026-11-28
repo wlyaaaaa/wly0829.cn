@@ -405,6 +405,8 @@
   const chatHistoryReady = d => Number.isInteger(d?.board?.columns?.archived?.total) ||
     [d, d?.last_counts].some(sample => sample?.done72 != null && timed(sample.window?.to));
   const cardWarming = (id, data) => data?.q === 'warming' && !(id === 'chats' && chatHistoryReady(data));
+  const warmingHome = ['needs', 'chats', 'computer', 'phone', 'agents', 'projects'];
+  const homeWaiting = s => !s?.offline && !!(s?.warming || s?.data && s.conn?.stage === 'retrying');
   function hasCardData(id, d) {
     if (!d || cardWarming(id, d)) return false;
     if (id === 'chats') return chatHistoryReady(d) || d.board?.columns || d.unconnected_source_count === null || Number.isInteger(d.unconnected_source_count) && d.unconnected_source_count > 0 || [d.running, d.waiting, d.done72, d.last_counts?.running, d.last_counts?.done72, d.running_sample?.n].some(v => v != null) || [...d.active || [], ...d.recent || [], ...d.fallback || []].length > 0;
@@ -522,8 +524,11 @@
     const limit = defaultCounts.projectGroup;
     const moreOpen = key => parts.projects.main.querySelector?.('.project-group--' + key + ' .project-more[open]:not([data-fold-flat])') ? ' open' : '';
     const person = '<svg class="project-group__icon" viewBox="0 0 24 24" width="1.3em" height="1.3em" fill="none" stroke="#e8913a" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.9-6.5 7.5-6.5s6.7 2.5 7.5 6.5"/></svg>';
-    const groups = projectGroups(data.items), labels = { daily: ['日用', '🖥️'], personal: ['个人', person], occasional: ['偶用', '🌐'], unknown: ['分档还没读到', ''] };
-    paintHTML(parts.projects.main, Object.entries(labels).filter(([key]) => groups[key].length).map(([key, [label, icon]]) => `<section class="project-group project-group--${key}"><h3><span aria-hidden="true">${icon}</span>${label}</h3><ul class="project-grid">${groups[key].slice(0, limit).map(projectTile).join('')}</ul>${groups[key].length > limit ? `<details class="project-more" data-fold-count="${groups[key].length - limit}"${moreOpen(key)}><summary>展开（还有 ${groups[key].length - limit} 个）</summary><ul class="project-grid">${groups[key].slice(limit).map(projectTile).join('')}</ul></details>` : ''}</section>`).join(''));
+    const groups = projectGroups(data.items), labels = { daily: ['日用', '🖥️'], personal: ['个人', person], occasional: ['偶用', '🌐'], unknown: ['分档<wbr><span class="live-unit">没读到</span>', ''] };
+    paintHTML(parts.projects.main, Object.entries(labels).filter(([key]) => groups[key].length).map(([key, [label, icon]]) => {
+      const heading = key === 'unknown' ? `<span style="font:inherit;max-width:100%">${label}</span>` : `<span aria-hidden="true">${icon}</span>${label}`;
+      return `<section class="project-group project-group--${key}"><h3>${heading}</h3><ul class="project-grid">${groups[key].slice(0, limit).map(projectTile).join('')}</ul>${groups[key].length > limit ? `<details class="project-more" data-fold-count="${groups[key].length - limit}"${moreOpen(key)}><summary>展开（还有 ${groups[key].length - limit} 个）</summary><ul class="project-grid">${groups[key].slice(limit).map(projectTile).join('')}</ul></details>` : ''}</section>`;
+    }).join(''));
     const count = Number.isFinite(data.frozen) ? quantity(data, 'frozen') : null;
     paintHTML(parts.projects.frozen, `${count == null ? '看冻结项目' : `冻结 ${count} 个`} ›`);
     parts.projects.frozen.href = route('/live/projects/?state=frozen');
@@ -556,7 +561,7 @@
   const tags = (list) => list.filter(Boolean).map(([t, cls]) => `<span class="tag${cls ? ' ' + cls : ''}">${t}</span>`).join('');
   const join = (list) => list.filter(Boolean).map(sp).join(' · ');
   const title = (it, text, resource) => { const own = resource === 'chats' ? 'AI 对话' : '事项', field = { visibility: it.visibility, public: it.public, rewrite: it.rewrite, hidden_what: it.hidden_what, ...(text && typeof text === 'object' ? text : { text }) }, hidden = viewer === 'public' && (field.visibility === 'owner' || field.public === 'owner' || field.hidden), words = U.fieldHtml(field, { name: own, place: 'title', kind: viewer }) || (lastState?.offline ? '' : U.collectionText()), note = hidden || (field.rewrite === 'pending' || field.hidden) && !field.text && !field.value ? U.fieldHtml(field, { name: field.hidden_what || (resource === 'chats' ? '这场对话的内容' : '这件事'), kind: viewer }) : ''; return (hidden ? `<span class="row__title">${words}</span>` : `<a class="row__title home-detail-link" href="${esc(route(`/live/${resource === 'chats' ? 'chat' : 'item'}/?id=${encodeURIComponent(it.id)}`))}">${words}</a>`) + (note ? `<span class="row__meta">${note}</span>` : ''); };
-  let home = null, at = null, source = null, seen = null, lastState = null, laptopState;
+  let home = null, at = null, source = null, seen = null, lastState = null, laptopState, homeProject;
   let aiMessages = null;   // 首页的 AI 留言（ai-messages 读口），画在页顶那张卡里
   const newMarks = new Map();
   const fresh = (scope, born, readAt = at, readSource = source) => {
@@ -744,24 +749,11 @@
     return field.rewrite === 'pending' ? `<span class="rewrite-pending">${words}</span>` : words;
   }
   const chatStart = chat => U.chatStart?.(chat) || [chat.started_at || chat.born, '记录起于'];
-  function chatShortName(c) {
-    const projectItem = home?.projects?.items?.find(p => p.id === c.project);
-    const extra = projectItem && !projectItem.hidden && !projectItem.hidden_block && !(viewer === 'public' && (projectItem.visibility === 'owner' || projectItem.public === 'owner')) ? [chatField(projectItem.name, projectItem)] : [];
-    // 什么都取不出时不写“AI 对话”（跟卡名撞），交给下面写“无标题”，和 AI 对话页同一条对话叫法一样（r83 返修第二轮）
-    if (U.chatShortName) return U.chatShortName(c, viewer, extra) || '';
-    const short = value => {
-      if (value?.hidden || value?.hidden_block || value?.rewrite === 'pending' || value?.visibility === 'pending' || viewer === 'public' && (value?.visibility === 'owner' || value?.public === 'owner')) return '';
-      const line = U.fieldText(value, viewer).trim().split(/[\n。！？]/, 1)[0];
-      return /^(?:已完成|做完了|正在处理|在干|等回答|没有标题|没有记录)(?:\s|$)|没有.*记录$|(?:仅本人可见|可信设备可见|正在换说法)$|^[-\w]+$/.test(line) ? '' : line;
-    };
-    const [start, scope] = chatStart(c);
-    return [c.doing, c.progress, c.latest_reply, c.text, c.project_name, ...extra].map(short).find(Boolean) || join([short(c.model_text ?? c.model) || U.fieldText(c.model_text ?? c.model, viewer), start && `${scope} ${recordStamp(start)}`]);
-  }
   function chatHeading(c) {
     const field = chatField(c.title, c);
     const hidden = field.visibility === 'owner' && field.text == null && field.value == null || viewer === 'public' && (c.visibility === 'owner' || c.public === 'owner' || field.visibility === 'owner' || field.public === 'owner' || field.hidden);
     if (hidden) return { field, hidden };
-    const label = field.rewrite === 'pending' && !field.text && !field.value || field.hidden ? field : (c.title_missing || field.text === '没有标题' ? '' : U.chatFields.plain(U.fieldText(field, viewer))) || chatShortName(c) || '无标题';
+    const label = field.rewrite === 'pending' && !field.text && !field.value || field.hidden ? field : (c.title_missing || field.text === '没有标题' ? '' : U.chatFields.plain(U.fieldText(field, viewer))) || '无标题';
     return { field, label };
   }
   function chatTitle(c, { field, hidden, label } = chatHeading(c)) {
@@ -783,9 +775,9 @@
     return rows.length ? `<details class="row__sub" style="overflow-wrap:anywhere"><summary>帮手详情</summary><ul class="helpers" style="white-space:normal">${rows.join('')}</ul></details>` : '';
   }
   function chatRow(c, { heading, finished, hint } = {}) {
-    const ago = finished || elapsed(c.at), word = U.chatFields.rowState(c, viewer);
-    const quota = !U.chatFields.statusKind(c) && U.chatFields.quota(c, viewer);
-    const state = quota ? '' : lastState?.offline ? join([`离线前${word}`, ago]) : c.content_locked || ['stopped', 'done', 'running'].includes(c.state) ? join([word, ago]) : word;
+    const ago = finished || elapsed(c.at), quota = !U.chatFields.statusKind(c) && U.chatFields.quota(c, viewer);
+    const word = quota ? U.fieldText(U.chatProgressText(c.text, c, viewer), viewer) : U.chatFields.rowState(c, viewer);
+    const state = lastState?.offline ? join([`离线前${word}`, ago]) : c.content_locked || ['stopped', 'done', 'running'].includes(c.state) ? join([word, ago]) : word;
     const helperRows = U.chatFields.helperList ? U.chatFields.helperList(c) : Array.isArray(c.helpers) ? c.helpers : c.helpers?.active || [];
     const helpers = U.chatFields.workingHelpers(c);
     const detail = helperRows.some(h => h.owner_detail != null) ? chatHelperDetails(helperRows, viewer) : '';
@@ -802,15 +794,13 @@
     const { plan, current, label } = U.chatFields.planInfo(c);
     const locked = viewer === 'public' && c.content_locked;
     const progress = locked ? esc(label) : c.detail && plan[current] && label ? `<a class="more" href="${esc(route(`/live/chat/?id=${encodeURIComponent(c.id)}`) + '#plan-box')}">${esc(label)} ›</a>` : '', worked = keepUnits(chatWords(timing || (!modern && (Object.hasOwn(c, 'elapsed_seconds') ? gap('elapsed_seconds', '历时') : work || gap('elapsed_seconds', '历时'))) || '', c), (timing ? timings : work.split(' · ')).filter(Boolean));
-    const progressText = U.chatProgressText(c.text, c, viewer);
-    const rawReply = quota || modern ? progressText ?? c.latest_reply : Object.hasOwn(c, 'latest_reply') ? c.latest_reply : progressText;
-    const replyField = U.chatPreviewSummary(rawReply, c, viewer);
-    const fieldLock = replyField && typeof replyField === 'object' && viewer === 'public' && c.visibility !== 'owner' && c.public !== 'owner' && (replyField.visibility === 'owner' || replyField.public === 'owner' || replyField.hidden || replyField.hidden_block);
-    const reply = c.content_locked ? '' : fieldLock ? U.fieldHtml(replyField, { name: '最新进展', kind: viewer }) : U.chatFields.repeatsState(replyField, c, viewer) ? '' : chatWords(replyField, c, replyField !== rawReply) || (!modern && chatWords(gap('latest_reply', '最新回复'), c));
-    // 两版同一套（本人禁令 11-24 14:16）：回复预览两版都给全文，访客版不再先收成 4 行加“展开全文”
-    // M684：本人版回复预览访客那边不一样的，句末挂签；整场对访客藏着的只在 meta 那里挂一个。
-    const previewTag = reply && !U.visitorWholeHidden(c) ? U.visitorLabel(c, ['latest_reply', 'text', 'reply'], '这句最新回复', viewer) : '';
-    const preview = reply ? `<div class="row__sub chat-preview"><p class="chat-preview__text">${reply}${previewTag}</p></div>` : '';
+    // 有当前计划才用当前一步，旧回复从对话详情的原始记录展开。
+    const currentStep = c.state === 'running' && plan[current];
+    const stepField = currentStep && currentStep.text != null && !c.content_locked && U.chatFields.field(currentStep.text, currentStep, c);
+    const step = stepField ? U.chatFields.cell({ ...stepField, hidden: stepField.hidden || currentStep.hidden,
+      hidden_block: stepField.hidden_block || currentStep.hidden_block }, '当前一步', c, viewer, 0, true) : '';
+    const stepTag = step && !U.visitorWholeHidden(c) ? U.visitorLabel(c, 'plan', '当前一步', viewer) : '';
+    const preview = step ? `<div class="row__sub chat-preview"><p class="chat-preview__text">${step}${stepTag}</p></div>` : '';
     const helperText = helpers && (c.state === 'done' ? `后台帮手另在处理（${helpers} 个）` : `帮手 ${helpers} 个在干`);
     const lockedMeta = locked ? [c.stage, c.project_name, c.born && ('开始于 ' + U.time(c.born)),
       c.compaction?.count > 0 && ('压缩 ' + c.compaction.count + ' 次'),
@@ -1352,12 +1342,8 @@
     const waiting = drive?.waiting != null && drive?.stable != null ? { value: drive.waiting + drive.stable, q: isLower(drive, 'waiting') || isLower(drive, 'stable') ? 'partial' : 'ok' } : null;
     paintHTML(parts.backups.summary, [['G 盘', stamp((summary ?? backups).g_latest_at)], ['H 盘', stamp((summary ?? backups).h_latest_at)], ['Drive', drive?.sent == null || drive?.total == null ? U.collectionText("已传/总数") : `${quantity(drive, 'sent')} / ${quantity(drive, 'total')} 个文件`], ['在等', waiting ? `${quantity(waiting, 'value')} 个文件` : U.collectionText()], ['失败', drive?.failed == null ? U.collectionText() : `${quantity(drive, 'failed')} 个文件`]].filter(([, value]) => value !== '至少 0' && (!lastState?.offline || !value.includes(U.collectionText()))).map(([label, value]) => `<span class="l1-unit">${esc(`${label} ${value}`)}</span>`).join(' · '));
     const changes = (d.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`, '', fresh('project-changes', c.at) + projectTag(c.project)));
-    if (!changes.length && ['unknown', 'partial', 'stale'].includes(d.projects.changes_q)) changes.push({ key: 'unread', cls: 'row row--flat', html: '<p class="row__text row__sub">暂时读不到项目变化</p>' });
+    if (!changes.length && ['unknown', 'partial', 'stale'].includes(d.projects.changes_q)) changes.push({ key: 'unread', cls: 'row row--flat', html: '<p class="row__text row__sub">项目变化这次没读到</p>' });
     paintList(parts.projects.changes, changes);
-    const changesStatus = parts.projects['changes-status'], cutoff = d.projects.changes_at;
-    const lastRead = d.projects.changes_q === 'stale' && timed(cutoff) ? [U.date(cutoff), U.time(cutoff)].join(' ') : '';
-    changesStatus.hidden = !lastRead;
-    paintHTML(changesStatus, lastRead ? `项目变化上次读到 ${esc(lastRead)}` : '');
     checkProjectChanges();
     renderProjectGroups(d.projects);
   }
@@ -1394,13 +1380,14 @@
     const reasons = [...(d.gray_items || []).map(g => g?.reason), ...Object.values(d.missing || {}).map(r => r?.reason_code ?? r?.reason ?? r)]
       .map(r => sp(U.fieldText(r, viewer)));
     const tried = recordStamp(blockAt(d), d.at_precision);
-    const reading = reasons.some(r => /还在读|warming/.test(r)), gap = d.read_error || d.refresh_error || reasons.some(r => !/还在读|warming/.test(r));
+    const stillReading = reason => /还在读|正在读|warming/.test(reason);
+    const reading = reasons.some(stillReading), gap = d.read_error || d.refresh_error || reasons.some(r => r && !stillReading(r));
     // 后台重载后续扫完整名单：上一份完整名单还在（做完数照常有），读不全的只是“本轮还在读取”，后台随手给同一项记的 read_failed 不算真失败；
     // 卡头已写着名单自己的截止（截至 … 的近 72 小时已回复），这里不再说“没读全，正在重读”。没有留存名单或真读失败照旧。
     const named = new Set((d.gray_items || []).map(g => U.fieldText(g?.name, viewer)));
     const ownGap = d.read_error || d.refresh_error || [...(d.gray_items || []).map(g => g?.reason), ...Object.entries(d.missing || {}).filter(([key]) => !named.has(key)).map(([, r]) => r?.reason_code ?? r?.reason ?? r)]
-      .some(r => !/还在读|warming/.test(sp(U.fieldText(r, viewer))));
-    if (reading && !ownGap && chatHistoryReady(d)) return '';
+      .map(r => sp(U.fieldText(r, viewer))).some(r => r && !stillReading(r));
+    if (reading && !ownGap && hasCardData('chats', d)) return '';
     if (U.offline()) return esc(tried ? `${tried} 那次没读全` : '上次没读全');
     const lead = [(gap || !reading) && `${tried ? tried + ' ' : '这次'}没读全`, reading && '正在重读'].filter(Boolean).join('，');
     return esc([lead, shown && (shown === tried ? '上面是读到的部分' : `先显示 ${shown} 的统计`)].filter(Boolean).join('，'));
@@ -1421,7 +1408,7 @@
       const reason = '<span class="l1-unit stutter-frame-note">卡顿判不了：这段前台程序没出合格的帧</span>';
       return until ? `${reason} · ${unit(`数据到 ${U.time(until)}`)}` : '';
     } else if (last || until) return '';
-    return '<span title="这次没读到卡顿记录，手上也没有上次的。" class="live-unit">读数暂缺 · 卡顿</span>';
+    return '<span title="这次没读到卡顿记录，手上也没有上次的。" class="live-unit">卡顿 · 这次没读到</span>';
   }
   function paintStatus(id, data) {
     const p = parts[id], end = cutoffAt(id, data), stamp = recordStamp(end, data?.at_precision);
@@ -1448,7 +1435,8 @@
     const existing = endNote && (chatReading === stamp || chatStamps.includes(stamp) || [p.head, p.note].some(el => el && !el.hidden &&
       [...el.querySelectorAll('.head__cutoff'), el].some(node => node.textContent.split(' · ').some(matchesCutoff))));
     const difference = Date.parse(home?.at ?? at) - Date.parse(end);
-    const cutoff = endNote && !existing && (datedBackupCutoff || !cardCutoff(describedReading)) && data?.q !== 'warming' && difference >= 15 * 60 * 1000 ? esc(endNote) : '';
+    const cardWaiting = warmingHome.includes(id) && (data?.stale === true || homeWaiting(lastState));
+    const cutoff = endNote && !existing && (datedBackupCutoff || !cardCutoff(describedReading)) && data?.q !== 'warming' && (cardWaiting || difference >= 15 * 60 * 1000) ? esc(endNote) : '';
     // 后台给了读不准的具体项（gray_items）就点名写出是哪几项、为什么（同一原因的并成一句），不再只写“N 项读不准”
     const gray = Array.isArray(data?.gray_items) && data.gray_items.length ? data.gray_items : null, grayWhy = new Map();
     const temperature = id === 'computer' && computerTemperature(data);
@@ -1503,7 +1491,8 @@
     // M666：缺读数两版都写出缺的组名：“读数暂缺 2 组 · 卡顿、程序身份筛查”（字段 data.computer / data.phone 的 missing_readings）
     // 相邻几组原因一样时并成一句，写在最后一组后面（“CPU 温度、磁盘余量、网络丢包（最近一次记录于 10:26，此后没有新读数）”），不每组各写一遍（r83 返修第三轮）
     const lackReasons = lacking.map(name => lackWhy.get(name) && U.fieldText(lackWhy.get(name), viewer).trim() ? U.fieldHtml(lackWhy.get(name), { name: '缺数原因', kind: viewer }) : '');
-    const lackNote = lacking.length ? `读数暂缺 ${lacking.length} 组 · ${lacking.map((name, i) => keepWord(name) + (lackReasons[i] && lackReasons[i] !== lackReasons[i + 1] ? `（${lackReasons[i]}）` : '')).join('、')}` : '';
+    const lackTitle = id === 'computer' ? `${lacking.length} 组这次没读到，结果不全` : `读数暂缺 ${lacking.length} 组`;
+    const lackNote = lacking.length ? `${lackTitle} · ${lacking.map((name, i) => keepWord(name) + (lackReasons[i] && lackReasons[i] !== lackReasons[i + 1] ? `（${lackReasons[i]}）` : '')).join('、')}` : '';
     // 卡头另写的“最近一次记录于 10:26”这类话，“读数暂缺”某组的原因里已经写过，就不再单独写一遍（一项只说一次）
     const lackSaid = lackReasons.map(r => sp(String(r).replace(/<[^>]*>/g, ''))), saidInLack = text => { const t = sp(String(text).replace(/<[^>]*>/g, '')).trim(); return !!t && lackSaid.some(r => r.includes(t)); };
     p.head.querySelector(':scope > .lamp')?.remove();
@@ -1525,7 +1514,7 @@
       shownCutoffs.push(value);
       return false;
     };
-    const note = typeof chatGap === 'string' ? [chatGap, ...(state.note || '').split(' · ').filter(text => /项要处理$|^AI 在修/.test(sp(text)))].filter(Boolean).join(' · ')
+    const note = typeof chatGap === 'string' ? [chatGap, ...(state.note || '').split(' · ').filter(text => /项要处理$|^AI 在修/.test(sp(text))), !chatGap && cutoff].filter(Boolean).join(' · ')
       : [lackNote, stutterNote, ...(state.note || staleText).split(' · ').filter(text => !redundantCutoff(text) && !((lackNote || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text)), grayNote, alreadyDated(cutoff) ? '' : cutoff].filter(Boolean).join(' · ');
     p.status.dataset.missingGroups = lackNote || stutterNote ? 'yes' : '';
     // “·”前用不断行空格，折行时“·”跟着前一段，不挂到下一行开头（r83 返修第三轮复看）
@@ -1556,6 +1545,13 @@
   const changeName = c => [projectName(c.project), typeof c.text === 'string' ? c.text.trimEnd().replace(/。$/, '') : c.text];
   const changeTime = at => [U.date(at), U.time(at)].filter(Boolean).join(' ');
   let changesPage;
+  function projectChangesStatus(projects) {
+    const p = parts.projects, cutoff = projects?.changes_at;
+    const lastRead = projects?.changes_q === 'stale' && timed(cutoff) ? changeTime(cutoff) : '';
+    const note = lastRead ? `项目变化 · ${esc(lastRead)} 的数` : '';
+    p['changes-status'].hidden = !note;
+    paintHTML(p['changes-status'], note);
+  }
   function checkProjectChanges() {
     const p = parts.projects, box = p['changes-box'];
     p['more-changes'].hidden = false;
@@ -1565,6 +1561,7 @@
       paintList(box.querySelector('.rows'), [], { animate: false });
       box.querySelector('button').hidden = true;
     }
+    projectChangesStatus(home?.projects);
     if (!changesPage && p['more-changes'].getAttribute('aria-expanded') === 'true') box._liveOpen();
     else if (changesPage?.loaded) paintProjectChanges(box.querySelector('.rows'), changesPage.items, false, changesPage.incomplete);
   }
@@ -1572,7 +1569,7 @@
     const top = new Set((home.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => c.id));
     const extra = [...items.values()].filter(c => !top.has(c.id));
     const rows = extra.map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`));
-    if (!rows.length) rows.push({ key: 'empty', cls: 'row row--flat', html: `<p class="row__text row__sub">${pending ? '加载中' : items.size ? '近 7 天的变化已在上面列出' : incomplete ? '近 7 天的变化暂时读不全' : '近 7 天没有变化'}</p>` });
+    if (!rows.length) rows.push({ key: 'empty', cls: 'row row--flat', html: `<p class="row__text row__sub">${pending ? '加载中' : items.size ? '近 7 天的变化已在上面列出' : incomplete ? '近 7 天的变化这次没读到' : '近 7 天没有变化'}</p>` });
     paintList(ul, rows, { animate: false });
   }
   U.fold(parts.projects['more-changes'], parts.projects['changes-box'], async box => {
@@ -1582,14 +1579,17 @@
     async function load() {
       if (page !== changesPage || page.loading) return !!page.loaded;
       more.disabled = page.loading = true;
+      projectChangesStatus(home.projects);
       if (page.loaded) paintHTML(more, '加载中', false);
       else paintProjectChanges(ul, page.items, true);
       const r = await window.Live.get('projects/changes', page.cursor ? { cursor: page.cursor } : null);
       if (page !== changesPage || !home) return !!changesPage?.loaded;
       more.disabled = page.loading = false;
-      if (!r.data || r.viewer?.kind && r.viewer.kind !== page.kind) {
-        if (!page.loaded) paintList(ul, [{ key: 'error', cls: 'row row--flat', html: '<p class="row__text row__sub">暂时读不到近 7 天的变化</p>' }]);
-        paintHTML(more, '暂时读不到，点此重试 ›', false);
+      if (!r.data || r.warming && r.again || r.viewer?.kind && r.viewer.kind !== page.kind) {
+        const waiting = r.warming && !!r.again;
+        if (!page.loaded && !waiting) paintList(ul, [{ key: 'error', cls: 'row row--flat', html: '<p class="row__text row__sub">近 7 天的变化这次没读到</p>' }]);
+        const stamp = waiting && recordStamp(page.at);
+        paintHTML(more, waiting ? stamp ? `${esc(stamp)} 的数 · 继续取 ›` : '加载中' : page.loaded ? '暂时读不到，点此重试 ›' : '点此重试 ›', false);
         more.hidden = false;
         // 首页主数据确认接通后，这一批（同一个翻页位置）自己再取一次，不用点；收起着就等下次展开再读（M982）
         r.again?.then(() => {
@@ -1600,6 +1600,7 @@
       }
       for (const item of r.data.items || []) page.items.set(item.id, item);
       page.cursor = r.data.next;
+      page.at = r.data.source_at ?? r.data.at ?? r.meta?.at;
       page.loaded = true;
       page.incomplete = ['unknown', 'partial', 'stale'].includes(r.data.q);
       paintProjectChanges(ul, page.items, false, page.incomplete);
@@ -1898,6 +1899,15 @@
       d = { ...d };
       const absent = meta.source === 'fallback' ? HOME_IDS.filter(id => d[id] == null) : [];
       for (const id of HOME_IDS) d[id] = { ...U.withoutSnapshotCutoff(d[id], meta.at), items: Array.isArray(d[id]?.items) ? d[id].items : [] };
+      if (meta.source !== 'fallback' && kind === viewer && home && homeProject === project) {
+        for (const id of warmingHome) {
+          if (!cardWarming(id, d[id])) continue;
+          const previous = home[id], stamp = cutoffAt(id, previous);
+          const hasPrevious = id === 'projects' ? previous?.items?.length || Number.isInteger(previous?.active)
+            : id === 'agents' ? previous?.today || previous?.providers?.length : hasCardData(id, previous);
+          if (hasPrevious && timed(stamp)) d[id] = { ...previous, stale: true, source_at: stamp };
+        }
+      }
       // 快首页若只返回卡顿缺读占位，保留同一受众上一次的有效帧和覆盖截止。
       if (meta.source !== 'fallback' && kind === viewer && d.computer.missing_readings?.some(g => sp(U.fieldText(g?.name ?? g, viewer)).trim() === '卡顿')) {
         const next = stutterGroup(d.computer), unread = stutterUnread(d.computer), previous = stutterGroup(home?.computer);
@@ -1925,6 +1935,7 @@
       document.body.classList.remove('live-unreadable', 'live-empty-home');
       balanceHome();
       home = d;
+      homeProject = project;
       mainHardware = metrics;
       at = meta.at;
       source = meta.source;
@@ -1941,7 +1952,7 @@
       if (lastState) renderNotices(lastState);
       // 出雾：回第一层恢复位置、从通知或 #needs 这类落点进来时不做动画（位置要一次到位，落点自己有先糊后清）
       for (const id of HOME_IDS) {
-        if (absent.includes(id)) reads[id].set({ phase: 'wait' }); else reads[id].done(fade);
+        if (absent.includes(id) || warmingHome.includes(id) && cardWarming(id, d[id])) reads[id].set({ phase: 'wait' }); else reads[id].done(fade);
       }
       };
       const fade = entered && restoreY == null && !direct() && !d.focus;
@@ -1969,6 +1980,7 @@
       // 第一次画的时候没有“正在看的那一行”，不锚视口；锚了会跟着页顶横条长出来往下滚，把横条和页眉标题挤走
       const changed = !!lastState?.offline !== !!state.offline, firstLink = !lastState, oldNow = lastState?.now;
       const compact = !!state.conn?.emptyHome, wasCompact = !!lastState?.conn?.emptyHome;
+      const warmingChanged = homeWaiting(lastState) !== homeWaiting(state);
       lastState = state;
       if (!home) viewer = viewerKind(state);
       document.body.classList.toggle('live-empty-home', compact);
@@ -1979,6 +1991,10 @@
         document.body.classList.remove('live-unreadable');
         const render = () => { balanceHome(); renderCards(home); };
         if (!settling() && !firstLink) U.anchor(render); else render();
+      }
+      if (home && !compact && !changed && !wasCompact && warmingChanged) {
+        for (const id of warmingHome) paintStatus(id, home[id]);
+        balanceHome();
       }
       const laptop = home?.computer?.devices?.find(x => x.id === 'secondary_laptop');
       if (!changed && laptop && home.computer.q !== 'warming' && U.laptopConnection(laptop).state !== laptopState) {
@@ -1996,7 +2012,11 @@
         unreadable();
       }
       const fallbackNote = state.fallbackNote || state.meta?.fallbackNote;
-      for (const id of HOME_IDS) U.blockNote(cards[id].querySelector('.card__body'), { fallbackNote: /^数据截止\s/.test(fallbackNote) ? '' : fallbackNote }, keepWords);
+      for (const id of HOME_IDS) {
+        const shortDelay = warmingHome.includes(id) && homeWaiting(state) && hasCardData(id, home?.[id]) && timed(cutoffAt(id, home[id]));
+        const note = shortDelay ? '' : /^数据截止\s/.test(fallbackNote) ? '' : fallbackNote;
+        U.blockNote(cards[id].querySelector('.card__body'), { fallbackNote: note }, keepWords);
+      }
       if (restoreY != null && home && state.meta?.status && state.meta.rev === paintedRev) requestAnimationFrame(restoreHome);
     },
     };

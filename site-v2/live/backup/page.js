@@ -79,10 +79,14 @@
     const checked = confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} 清单核对` : '';
     const rest = [status, quantity && `已读 ${quantity}`].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
     const unverified = [['count', '份数'], ['bytes', '大小'], ['content_at', '内容日期'], ['checked_at', '核对时间']]
-      .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked)).map(([k, label]) => [label, absentReason(copy, k)]);
-    const unknown = unverified.filter(([, reason]) => !reason).map(([label]) => label);
+      .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked)).map(([k, label]) => [k, label, absentReason(copy, k)]);
+    const unknown = unverified.filter(([key, , reason]) => key !== 'count' && !reason).map(([, label]) => label);
     if (!confirmed && !anomaly && !retired) unknown.push(original ? '原件' : '完整性');
-    const reasons = unverified.filter(([, reason]) => reason).map(([label, reason]) => {
+    const reasons = unverified.filter(([key, , reason]) => key === 'count' || reason).map(([key, label, reason]) => {
+      if (key === 'count') {
+        if (reason === '这次没读到') return '份数这次没读到';
+        if (!reason || reason === '没有记录') return '份数没读到';
+      }
       const text = reason === '没有记录' ? '<span class="backup-evidence-label">没有记录</span>' : said(reason, label);
       return `<span class="backup-evidence-label">${label}：</span>${text}`;
     });
@@ -175,12 +179,14 @@
     coverage.hidden = false;
   }
 
-  function locationHtml(copy, paths, note) {
+  function locationHtml(copy, paths, note, empty = U.collectionText('备份位置')) {
     const loc = copy?.location, entries = loc?.paths || paths || (loc?.path != null ? [{ path: loc.path }] : null);
     if (entries?.length) return `${pathHtml(entries[0].path)}${entries.length > 1 ? `<details><summary>共 ${entries.length} 个位置，另有 ${entries.length - 1} 个</summary><ul class="backup-locations">${entries.slice(1).map(p => `<li>${pathHtml(p.path)}</li>`).join('')}</ul></details>` : ''}`;
     if (note) return said(note, '本机原件说明');
-    const reason = copy?.missing?.location?.reason_code;
-    return said(({ generated_from_system_inventory: '由系统信息生成，没有原件目录', task_profile_binding_unavailable: '这次备份使用的用户目录还没记录', backup_manifest_unavailable: '备份清单暂时读不到', source_config_unavailable: '来源配置暂时读不到', not_recorded: '还没记录位置', read_failed: '位置读取失败', not_applicable: '不适用' })[reason] || (offline() ? '—' : U.collectionText('备份位置')), '备份位置');
+    const gap = copy?.missing?.location, reason = gap?.reason_code ?? gap;
+    // 用户目录的提示缩短后，自动排版会挤窄位置列。保留原来 15 个全角字的宽度，窄处仍能折行。
+    if (reason === 'task_profile_binding_unavailable') return '<span style="display:block;inline-size:15em;max-inline-size:100%">用户目录这次没读到</span>';
+    return said(({ generated_from_system_inventory: '由系统信息生成，没有原件目录', backup_manifest_unavailable: '备份清单这次没读到', source_config_unavailable: '来源配置这次没读到', not_recorded: '没有位置记录', read_failed: '位置没读到', not_applicable: '不适用' })[reason] || (offline() ? '—' : empty), '备份位置');
   }
   function backupHistory(runs) {
     if (!runs.length) return '';
@@ -221,7 +227,7 @@
       const copy = set[key], c = copies[i], localNote = key === 'local' && set.local_location_note;
       if (c.skip) return [name, localNote ? said(localNote, '本机原件说明') : '—', '不适用', '—', '—'];
       const detail = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), copy && c.why, key === 'local' && esc(D.sourceSubset(copy, stamp)), c.retired && copy.reason && said(copy.reason, '停用说明')].filter(Boolean).join(' · ');
-      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, locationHtml(copy, key === 'local' ? set.local_paths : null, localNote), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || '—', evidenceTime(c.content), evidenceTime(c.checked)];
+      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, locationHtml(copy, key === 'local' ? set.local_paths : null, localNote, '位置没读到'), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || '—', evidenceTime(c.content), evidenceTime(c.checked)];
     });
     if (localPackage) {
       const completed = `<span class="backup-time">${esc(stamp(localPackage.completed_at))}</span>`;
@@ -242,11 +248,12 @@
     const hasRestorePoint = Number(restore?.count) > 0 && restore?.q !== 'unknown' || !!latest;
     $('points-section').querySelector('.dossier-icon').dataset.icon = hasRestorePoint ? 'restore' : 'clock';
     const dates = [...new Set([restore?.earliest_date, restore?.latest_date].filter(Boolean))].join(' 至 ');
+    const restoreMissing = offline() ? '这块没存下来，连上后补上。' : '恢复点清单这次没读到';
     const restoreResult = Object.hasOwn(set, 'restore_summary')
-      ? restore?.count == null || restore.q === 'unknown' ? said(restore?.reason || missing('恢复点清单'), '恢复点清单')
+      ? restore?.count == null || restore.q === 'unknown' ? said(restore?.reason === '这次没有读到恢复点清单' ? '恢复点清单这次没读到' : restore?.reason || restoreMissing, '恢复点清单')
         : [restore.q === 'stale' && '上次记录', `恢复点 ${D.count(restore, 'count')} 个`, dates && `可退回 ${dates}`, restore.reason].filter(Boolean).map(value => said(value)).join(' · ')
       : esc(latest ? `最近可退回 ${stamp(latest.at)}` : groups?.length && groups.every(g => g.q === 'ok' && g.points?.length === 0 && !g.gap)
-        ? '已核实没有恢复点' : Array.isArray(groups) ? '已读清单未列出这类恢复点' : missing('恢复点清单'));
+        ? '已核实没有恢复点' : Array.isArray(groups) ? '已读清单未列出这类恢复点' : restoreMissing);
     const oldMirror = point && id === 'system_images' && bundleSource === 'copy';
     const selectedPoint = !oldMirror && points?.find(p => p.id === point);
     const pointMissing = oldMirror ? '浏览器旧缓存不能确认书签指定的恢复点，下面只列缓存中的恢复点。'

@@ -65,12 +65,7 @@
     const note = document.createElement('span');
     const reading = document.createElement('span');
     note.className = text && !freshRead ? 'cell__observation is-old' : 'cell__observation';
-    if (text && !freshRead) {
-      const prefix = document.createElement('span');
-      prefix.textContent = '最后读到';
-      note.append(prefix, ' ');
-    }
-    reading.textContent = freshRead ? text.slice(-5) + ' 读到' : text || '时间未知';
+    reading.textContent = freshRead ? text.slice(-5) + ' 读到' : text ? `${text} 的状态` : '时间未知';
     note.append(reading);
     return note;
   }
@@ -566,7 +561,7 @@
         const sampled = grant?.observed_at_unix;
         if (why === staleStatus && Number.isFinite(sampled) && sampled > 0 && Math.abs(now - sampled) > 120) {
           const note = document.createElement('span'); note.className = 'cell__stale-note';
-          note.textContent = `状态停在 ${window.Live.stamp(sampled * 1000).slice(-5)}，读到新的才能办`;
+          note.textContent = `${window.Live.stamp(sampled * 1000).slice(-5)} 的状态，等更新后再办`;
           acts.append(note);
         }
         // 配对设备点锁定个人资料也开码格（要输码），只有结束授权、锁屏还是“再点一下确认”
