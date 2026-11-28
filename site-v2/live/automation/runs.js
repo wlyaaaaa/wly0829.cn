@@ -200,7 +200,11 @@
       const words = asOwner(body, viewer).trim().replace(/[。.]$/u, ''), name = asOwner(actor, viewer).trim();
       return name && (words === name || words === `${name}正在进行`) ? '' : body;
     };
-    const stoppedBody = body => body.replace(/权限不够，停了(?=[；。]|$)/u, '权限不够');
+    const stoppedBody = body => body
+      .replace(/^(?:[^。]+? · )?(?:这一轮)?没做成[：:]\s*/u, '')
+      .replace(/权限不够，停了；/u, '权限不够，')
+      .replace(/权限不够，停了(?=[。]|$)/u, '权限不够')
+      .replace(/。(?=仍用第\s*\d+\s*版。?$)/u, '；');
     if (rows?.length) {
       for (const r of rows) {
         if (r.category === 'excerpt' || r.legacy) continue;

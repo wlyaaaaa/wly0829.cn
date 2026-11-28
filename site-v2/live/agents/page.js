@@ -338,8 +338,8 @@
       const { tools, tools_scope } = x(h);
       if (!Array.isArray(tools)) return '工具清单暂缺';
       const scope = {
-        claude: ['Claude Code 里没有', '查了 Claude Code 的本机设置。普通聊天、Cowork 的云端连接器没查：在云端，本机看不到。'],
-        codex: ['用户设置里没有', F(tools_scope)],
+        claude: ['Claude Code 里没有', '查了 Claude Code 的本机设置；普通聊天、Cowork 的连接器在云端，本机看不到，没算进来。'],
+        codex: ['用户设置里没有', tools.length ? F(tools_scope) : '只查了用户设置。'],
         antigravity: ['本机和插件设置里没有', '查了本机和插件设置。只看到运行痕迹的服务未计入。'],
       };
       const [none, note] = scope[h.id];
@@ -397,10 +397,11 @@
     const showDays = known(reading.days) && (p === 'all' || parseInt(p, 10) > reading.days);
     const countText = `${showDays ? `近 ${int(reading.days)} 天 ` : ''}${int(runs)} 次`;
     const elapsed = ms(reading.median_ms);
-    const stats = old ? `<span>${[countText, elapsed, `（${esc(old)} 的数）`].filter(Boolean).join(' ')}</span>`
-      : known(runs) ? `<span>${countText}</span>${elapsed ? ` <span>${elapsed}</span>` : ''}` : noLog ? '<span>跑的时候不留记录，没有次数</span>' : '';
+    const stats = known(runs) ? `<span>${countText}</span>${elapsed ? ` <span>${elapsed}</span>` : ''}`
+      : noLog ? '<span>跑的时候不留记录，没有次数</span>' : '<span class="ag-heat-note">次数加载中</span>';
     const badges = [known(reading.blocked) && reading.blocked > 0 && `<span class="ag-badge" data-tone="repair">拦 ${int(reading.blocked)}</span>`,
-      known(reading.errors) && reading.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(reading.errors)}</span>` : reading.errorsUnmeasured && '<span class="tp-small">未采到</span>'].filter(Boolean).join('');
+      known(reading.errors) && reading.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(reading.errors)}</span>` : reading.errorsUnmeasured && '<span class="tp-small">未采到</span>',
+      old && `<span class="ag-heat-note">（${esc(old)} 的数）</span>`].filter(Boolean).join(' ');
     return `<td class="ag-heat${flash}${dim(h.id)}" style="--heat:${(.05 + heat * .38).toFixed(3)}" data-host="${h.id}"><button type="button" data-cell="${key}" aria-expanded="${expanded === key}" aria-controls="hook-detail-${station}">
       <span class="ag-heat-stats"><span>${count} 条</span> ${stats}</span>${badges ? `<span class="ag-heat-badges">${badges}</span>` : ''}<span class="tp-chev" aria-hidden="true">${expanded === key ? '收起' : ''}</span></button></td>`;
   }

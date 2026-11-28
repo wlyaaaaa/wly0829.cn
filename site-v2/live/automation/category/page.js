@@ -70,7 +70,10 @@
     const emptyTranslation = id === 'translator' && r.outcome === 'no_new';
     const lockedTranslation = id === 'translator' && r.outcome === 'personal_access_unavailable';
     const t = lockedTranslation ? { text: '等解锁', tone: 'off' } : emptyTranslation ? { text: '空查', tone: 'off' } : tag(r);
-    const translationTitle = failedTranslation ? '没做成' : emptyTranslation ? '程序查过，没有要翻的' : lockedTranslation ? '资料锁着，没能查' : '';
+    const failurePrefix = /^((?:[^。]+? · )?)(?:这一轮)?没做成[：:]\s*/u;
+    const failure = failedTranslation ? (reason || summary).replace(failurePrefix, '') : '';
+    const headline = failure.split('。', 1)[0];
+    const translationTitle = failedTranslation ? headline : emptyTranslation ? '程序查过，没有要翻的' : lockedTranslation ? '资料锁着，没能查' : '';
     // 没有那件活的名字时：结果的第一句当标题，其余放下面小字；第一句太长就截一段当标题，整句照放小字里，不丢字
     const plain = R.oneVersion(U.fieldText(r.summary, viewer).trim()), first = plain.split(/(?<=[。；！？])/)[0] || '';
     const short = !thing && first && first !== plain ? (first.length > 46 ? esc(first.slice(0, 44)) + '…' : esc(first)) : '';
@@ -79,9 +82,10 @@
     let detail = r.emptyCheck || r.excerptFallback ? '' : thing ? R.withoutSubject(summary, subjectPrefix) || R.withoutSubject(reason, subjectPrefix)
       : r.status === 'incomplete' && reason && reason !== title ? reason : short ? (first.length > 46 ? summary : esc(plain.slice(first.length).trim())) : '';
     if (failedTranslation) {
-      detail = (reason || summary).replace(/^(?:(?:[^。]+?) · )?(?:这一轮)?没做成[：:]\s*/u, '');
-      if (r.who.program) detail = detail.replace(/^准备翻译时，翻译进程已退出(?=[。！]|$)/u, '准备翻译时，翻译进程已退出，还没叫 AI');
-      detail = detail.replace(/。(?=仍用第\s*\d+\s*版)/u, '；');
+      const rest = failure.slice(headline.length).replace(/^。\s*/u, '');
+      const beforeAI = r.who.program && headline === '准备翻译时，翻译进程已退出';
+      const project = viewer === 'owner' ? summary.match(failurePrefix)?.[1].replace(/ · $/u, '') : '';
+      detail = [[beforeAI && '还没叫 AI', rest].filter(Boolean).join('；'), project].filter(Boolean).join(' · ');
     } else if (lockedTranslation) {
       detail = reason.replace(/^((?:[^。]+? · )?)(?:工程材料|资料)锁着[，、]\s*/u, '$1');
     }
@@ -117,7 +121,7 @@
     }
     const meta = parts.length ? `<span class="ak-line">${parts.join('&#8203;')}${why ? `<span class="ak-tail">${why}</span>` : ''}</span>` : '';
     return `<li class="ak-run" data-tone="${t.tone}"><span class="ak-run__node" aria-hidden="true"></span><time>${range(r)}</time>
-      <span class="ak-run__tag"><i aria-hidden="true"></i>${failedTranslation && t.text === title ? '' : t.text}</span>
+      <span class="ak-run__tag"><i aria-hidden="true"></i>${t.text}</span>
       <div class="ak-run__body"><b>${r.href ? `<a href="${esc(r.href)}">${wordsIn(title)}</a>` : wordsIn(title)}</b>${meta || why ? `<small>${wordsIn(meta || why)}</small>` : ''}</div>
       ${r.href ? `<a class="ak-run__go" href="${esc(r.href)}">看这一轮 <span aria-hidden="true">›</span></a>` : ''}</li>`;
   }

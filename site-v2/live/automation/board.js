@@ -778,10 +778,11 @@
   function heading(d) {
     const old = P.staleAt(state);
     const whenRead = when(old || d?.at);
-    const side = d ? [whenRead && (old ? `${esc(whenRead)} 的数` : `截至 ${esc(whenRead)}`), dispatchText(d)].filter(Boolean).join(' · ') : '';
+    const side = d ? [whenRead && (old ? `${esc(whenRead)} 的数` : `截至 ${esc(whenRead)}`), dispatchText(d)].filter(Boolean).join(' · ')
+      : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? '加载中' : '';
     return `<div class="tp-head"><div><h1>自动任务</h1><p>${wordsIn(`后台 AI 替${you()}干的${kinds(d)}活。在干什么、刚干完什么、几点跑、用谁、开没开。`)}</p>
       <p class="au-crosslinks">也看：${link('/live/chats/', 'AI 对话 ›')} · ${link('/live/agents/', '智能体 ›')}</p></div>
-      ${side ? `<p class="tp-head__side"><span>${side}</span></p>` : d ? T.placeholder(null, '自动任务') : ''}</div>`;
+      ${side ? `<p class="tp-head__side"><span>${side}</span></p>` : ''}</div>`;
   }
   function draw() {
     const d = state?.data;
