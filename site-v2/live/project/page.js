@@ -1222,7 +1222,8 @@
         b.step = 5;
         const missingArts = !Array.isArray(arts?.items) && !(arts?.hidden || proj.artifacts?.hidden);
         const itemAt = it => Date.parse(it.at?.length === 10 ? it.at + 'T23:59:59+08:00' : it.at) || -Infinity;
-        if (autoArtifacts && !artifactVersion && Array.isArray(arts?.items)) {
+        const complete = Array.isArray(arts?.items) && !arts.next && !arts.hidden && !proj.artifacts?.hidden && (!arts.q || ['ok', 'stale'].includes(arts.q));
+        if (autoArtifacts && !artifactVersion && (complete || arts?.items?.length)) {
           const latest = arts.items.reduce((newest, item) => Math.max(newest, itemAt(item)), -Infinity);
           artifactRange = historyRanges.find(([range]) => latest >= artifactStart(range))[0];
           autoArtifacts = false;
@@ -1247,7 +1248,6 @@
         const empty = reading ? '加载中' : versionMore ? '正在往后读这版的改动记录…' : artifactVersion ? (b.versionFailed || missingArts ? '这版的改动记录这次没读到' : '这版没有改动记录') : arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? missingText(artsState, '成品') : artifactRange === 'all' ? '还没有产物' : recentEmpty;
         const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : '';
         const label = artifactVersion ? `${artifactVersion} 规则改动` : '成品';
-        const complete = Array.isArray(arts?.items) && !arts.next && !arts.hidden && !proj.artifacts?.hidden && (!arts.q || ['ok', 'stale'].includes(arts.q));
         const total = artifactRange === 'all' ? arts?.total : beyondCutoff ? null : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'] ?? (complete ? loadedItems.length : null);
         const note = artifactVersion ? arts?.text : [Number.isFinite(total) && `共 ${num(total)} 条`, cutoff && `数据截至 ${stamp(cutoff)}`, arts?.text].filter(Boolean).join(' · ');
         if (pageSize) b.preview = pageSize;

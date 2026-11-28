@@ -15,13 +15,12 @@
 .pj-board--career [data-card="career-prepared"] { order: 2; }
 .pj-board--career :is([data-card="career-progress"], [data-card="career-prepared"]) { min-height: 330px; }
 .pj-board--career [data-card="career-goal"] { order: 3; }
-.pj-board--career [data-card="artifacts"] { order: 4; min-height: 270px; }
+.pj-board--career [data-card="artifacts"] { order: 7; min-height: 270px; }
 .pj-board--career :is([data-card="changes"], [data-card="career-changes"]) { order: 5; }
 .pj-board--career:has([data-card="changes"]) [data-card="career-changes"] { display: none; }
 .pj-board--career:has([data-card="unpushed"]) :is([data-card="changes"], [data-card="career-changes"], [data-card="artifacts"]),
 .pj-board--career [data-card="unpushed"] { grid-column: 1 / -1; }
 .pj-board--career [data-card="unpushed"] { order: 6; padding-block: 10px; }
-.pj-board--career:has([data-card="unpushed"]) [data-card="artifacts"] { order: 7; }
 .pj-board--career [data-card="career-more"] { order: 8; }
 .pj-board--career [data-card="pj-hidden"] { order: 9; }
 .pj-board--career #unpushed { flex-flow: row wrap; align-items: center; gap: 4px 14px; }
