@@ -73,7 +73,7 @@
 .fin-unsure .fin-dots { font-weight: 600; color: #6f6e68; }
 .fin-foot { margin: 14px 0 0; font-size: 12.5px; line-height: 19px; color: #68665f; }
 
-/* ============ 钱现在大概多少 ============ */
+/* ============ 钱现在有多少 ============ */
 #finance-balance > .pj-part { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 0; padding-right: 0; }
 #finance-balance > .pj-part .live-mark__label { font-size: inherit; letter-spacing: normal; color: inherit; }   /* 段头里的 span 灰字规则别套到小签上 */
 .fin-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; }
