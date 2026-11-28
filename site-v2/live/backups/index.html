@@ -32,8 +32,8 @@
 .page--backups .backup-grid th:not(:first-child) { width: auto; color: var(--ink); }
 .page--backups .backup-grid {
   --column-gap: 4px;
-  --drive-col: max(8.6cqw, 108px); --photos-col: max(9.75cqw, 121px);
-  --size-col: max(8cqw, 87px); --local-col: max(11.1cqw, 102px);
+  --drive-col: max(9.8cqw, 125px); --photos-col: max(9.75cqw, 121px);
+  --size-col: max(7.3cqw, 87px); --local-col: max(11.1cqw, 102px);
   --disk-col: max(88px, calc(145px + (100cqw - 1280px) / 5));
   --restore-col: max(9.3cqw, 87px);
   font-size: 13px; border-spacing: var(--column-gap);
@@ -85,12 +85,19 @@
 .page--backups .backup-note > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; list-style-position: inside; }
 .page--backups .backup-note > div { font-size: 12px; font-weight: 400; }
 .page--backups .backup-grid .backup-narrow-detail { display: none; }
+.page--backups .backup-grid td:nth-child(10) { padding-inline: 2px; }
+.page--backups .backup-grid td:nth-child(10) > .btn {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  padding-inline: clamp(0px, calc((100% - 40px) / 2), 12px);
+}
 .page--backups .backup-summary { grid-template-columns: repeat(4,minmax(0,1fr)); align-items: stretch; }
 .page--backups .backup-summary b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .page--backups .backup-summary :is(.backup-unit, .live-unit) { display: inline; font: inherit; color: inherit; }
 .page--backups .backup-summary .backup-drive { min-width: 0; word-break: normal; overflow-wrap: normal; }
 .page--backups .backup-drive .drive-numbers { display: block; font-size: 18px; line-height: 1.4; }
 .page--backups .backup-drive .drive-count { display: inline-block; white-space: nowrap; }
+.page--backups .backup-drive > small + small { text-wrap: balance; }
 .page--backups .backup-summary .backup-wait { color: #536896; font-weight: 600; }
 /* 右栏每类一个小标题，“展开／收起”在小标题右边，下面只列能退回的日期（M781，样子 B2）；收起按钮和左栏“还有 N 条”同一个样子 */
 .page--backups .backup-group .row__text { grid-column: 2 / 4; }
@@ -113,12 +120,13 @@
 @media (max-width: 1099px) {
   .page--backups .backup-grid, .page--backups .backup-grid :is(thead, tbody, caption) { display: block; }
   .page--backups .backup-grid colgroup { display: none; }
-  .page--backups .backup-grid tr { display: grid; grid-template-columns: minmax(0, .93fr) repeat(2, minmax(0, 1fr)) minmax(var(--drive-col), .9fr) minmax(var(--photos-col), 1fr) minmax(0, .88fr) minmax(0, .55fr); gap: 4px; }
+  .page--backups .backup-grid tr { display: grid; grid-template-columns: minmax(0, .9fr) repeat(2, minmax(0, 1fr)) minmax(var(--drive-col), 1fr) minmax(var(--photos-col), 1fr) minmax(0, .79fr) minmax(0, .53fr); gap: 4px; }
   .page--backups .backup-grid tr > :nth-child(1) { grid-column: span 2; }
   .page--backups .backup-grid tr > :nth-child(2) { grid-column: span 3; }
   .page--backups .backup-grid tr > :nth-child(3) { grid-column: span 2; }
   .page--backups .backup-grid tr > [colspan] { grid-column: 1 / -1; }
   .page--backups .backup-grid tbody tr { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hair); }
+  .page--backups .backup-grid .backup-restore { padding-inline: 2px; }
   .page--backups .backup-grid :is(.backup-failure-long, .backup-failure-long ~ .backup-note) { display: none; }
   .page--backups .backup-grid .backup-narrow-detail { display: inline-block; color: var(--muted); font-size: 12px; text-decoration: underline; }
 }
