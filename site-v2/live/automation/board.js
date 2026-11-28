@@ -494,7 +494,7 @@
     // 没有数时后台说了为什么空（如翻译官没登记项目），就照写那句。
     const cell = (label, value, unit, tail, key, why) => `<div class="au-win"><p class="au-win__label">${label}</p>
       ${known(value) ? `<p class="tp-big">${big(value, 'win-' + key)}<small>${unit}</small></p>${tail ? `<p class="au-win__tail">${tail}</p>` : ''}`
-        : why ? `<p class="tp-big tp-fog">空着</p><p class="au-win__tail">${why}</p>` : '<p class="tp-big tp-fog">没采到</p>'}</div>`;
+        : why ? `<p class="tp-big tp-fog">—</p><p class="au-win__tail">${why}</p>` : '<p class="tp-big tp-fog">—</p>'}</div>`;
     const translatorWhy = F(r.translator_versions_missing ?? list(d.categories).find(c => c.id === 'translator')?.result_7d?.missing_reason, '为什么空着');
     return `<section class="tp-panel au-wins" id="results"><div class="tp-panel__head"><h2>近 7 天替${you()}做成了</h2><span class="tp-asof">截至 ${esc(when(r.at || d.at))}</span></div>
       <div class="tp-grid au-wins__grid tp-divide">${cell('修好', r.repaired, '件', basis(r.repaired_basis), 'repaired')}${cell('记下', r.messages_logged, '件', `消息给${you()}`, 'messages')}
@@ -525,7 +525,7 @@
     const days = list(d.ai_usage?.total?.days_7);
     const u = d.ai_usage || {}, since = T.stamp(u.covered_since), weekStart = T.stamp(d.results_7d?.from) || Date.now() - 7 * 86400000;
     const short = known(seconds) && spent(seconds);
-    const number = !known(seconds) ? '<span class="tp-fog">没采到</span>'
+    const number = !known(seconds) ? ''
       : short ? `<span class="tp-mid">${big(short[0], 'use-m')}<small>${short[1]}</small></span>`
       : `<span class="tp-mid">${big(Math.floor(seconds / 3600), 'use-h')}<small>小时</small> ${big(Math.round(seconds % 3600 / 60), 'use-m')}<small>分</small></span>`;
     // 合计和“三家各干了多少”点了都到智能体页“三家干了多少”那块，先选好“近 7 天”（这个数本来就是从 6 天前 0 点算到现在，和那边“近 7 天”同一段时间；
@@ -581,9 +581,10 @@
   const waitingOn = id => notices.waiting(id) ? ' aria-busy="true"' : '';
   function switchCell(c, offline) {
     // 开关只照读数和后台回包里的 current 显示：后台回之前留在原档，浮窗写“正在保存…”
-    const m = mode(c), until = c.setting?.until_at, paused = esc(pausedText(until) || '暂停中');
-    const text = m === 'on' ? '开着' : m === 'off' ? '关着' : m === 'paused' ? paused : '开关状态暂缺';
-    if (offline || !m) return `<span class="au-state" data-mode="${esc(m || '')}">${text}</span>`;
+    const [setting, old] = categoryReading(c, 'setting', mode(c) && c.setting);
+    const m = setting?.mode, until = setting?.until_at, paused = esc(pausedText(until) || '暂停中');
+    const text = m === 'on' ? '开着' : m === 'off' ? '关着' : m === 'paused' ? paused : '—';
+    if (offline || !m || old) return `<span class="au-state" data-mode="${esc(m || '')}">${text}${P.readingNote(old)}</span>`;
     // 访客版照样摆同一套开关和“暂停到…”（M716，定稿：公开版保留已定按钮）；点了由现成的可信设备弹框拦下，只提示本人才能操作，什么都不改
     return `<button type="button" class="au-switch" role="switch" aria-checked="${m === 'on'}" data-toggle="${esc(c.id)}" data-mode="${esc(m)}"${waitingOn(c.id)}${ownerOnly('开关自动任务')} aria-label="${esc(U.fieldText(cn(c.title, c.id), viewer))} · ${text}"><i></i><span>${m === 'on' ? '开' : '关'}</span></button>
       <button type="button" class="au-pausebtn" data-pause="${esc(c.id)}"${ownerOnly('暂停自动任务')}>${m === 'paused' ? esc(pausedText(until, '\n')).replace('\n', '<br>') || '暂停中' : '暂停到…'}</button>`;
@@ -633,7 +634,6 @@
       const nextText = c.id === 'message-review' && T.dayKey(due) === T.dayKey(new Date(Date.now() + 86400000).toISOString())
         ? `明天 ${clock(due)}` : when(due);
       main = nextText ? `空着 · 下次 ${esc(nextText)}` : stalled(d) ? '空着 · 派活程序没按时跑，下次几点暂时算不出' : waiting ? `空着 · ${waiting}` : '空着';
-      if (T.stamp(next) == null && !waiting && !sub) sub = '排期暂缺。';
       if (T.stamp(next) == null && !stalled(d) && waiting && sub === waiting) sub = '';   // 在等的和排期是同一句时，下面小字不再写一遍
     }
     if (c.id === 'ai-commitments') {
@@ -654,12 +654,15 @@
   const keepDates = html => html.replace(/<[^>]*>|(?:\d{1,2}-\d{1,2}|\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
   const sentenceSegments = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
+  const categoryReadings = new Map();
+  const categoryReading = (c, key, value) => P.reading(categoryReadings, c.id + ':' + key, value, state?.shownAt || state?.data?.at);
   function lastCell(c, problem) {
-    const r = c.last_result, today = todayText(c);
-    if (!r) return `${today ? `<small>${today}</small>` : ''}<span class="tp-muted">上次运行记录暂缺</span>`;
+    const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
+    const today = todayText(c);
+    if (!r) return `${today ? `<small>${today}</small>` : ''}<span class="tp-muted">${r === false ? '最近没有运行记录' : '—'}</span>`;
     if (r.success === false && r.run_id && r.run_id === problem?.run_id) {
       const at = clock(r.started_at || r.at);
-      return `${today ? `<small class="au-today">${today}</small>` : ''}<span class="au-last-summary">${at ? esc(at) + ' ' : ''}这一轮没做成</span>`;
+      return `${today ? `<small class="au-today">${today}</small>` : ''}<span class="au-last-summary">${at ? esc(at) + ' ' : ''}这一轮没做成${P.readingNote(old)}</span>`;
     }
     const headline = problem?.headline || problem?.title || problem?.text;
     const bare = s => s.trim().replace(/[。.]$/, '');
@@ -668,7 +671,7 @@
     const sentences = [...sentenceSegments.segment(U.fieldText(result, viewer).trim())];
     const brief = sentences.length > 2 ? sentences[0].segment + sentences[1].segment.trimEnd() : '';
     const shown = brief && typeof result === 'object' ? { ...result, value: brief, text: brief } : brief || result;
-    const detail = [today, keepDates(esc(when(r.at)))].filter(Boolean).join(' · ');
+    const detail = [today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' · ');
     const words = duplicate ? '' : keepDates(F(shown, '上次结果'));
     const text = c.id === 'auto-repair' ? words.replace(/\p{Script=Han}{5,8}[。！？]$/u, '<span class="au-nobr">$&</span>') : words;
     const summary = text ? `<span class="au-last-summary">${wordsIn(text)}</span>` : '';
@@ -677,26 +680,30 @@
   }
   // 近 30 天：小柱图和“成 N · 坏 N”，从几号起记；成坏怎么数的口径放在这一类的页上（表里只留数，照第一屏图）
   function trendCell(c) {
-    const days = list(c.daily_30d), s = c.recent_stats || {};
-    if (!days.length) return '<span class="tp-fog">没采到</span>';
+    const [days] = categoryReading(c, 'trend', Array.isArray(c.daily_30d) ? c.daily_30d : null);
+    const [stats, old] = categoryReading(c, 'stats', known(c.recent_stats?.success) || known(c.recent_stats?.failed) ? c.recent_stats : null);
+    const s = stats || {};
+    if (!days?.length) return '—';
     const since = T.stamp(s.recorded_since), late = since && since > (T.stamp(s.from) || 0) + 86400000;
     // 颜色跟柱图一样：成是绿字，坏了才是红字（M1096：原来整行一坏就全红，成也成了红字）
     const hasCounts = known(s.success) || known(s.failed);
     const nums = hasCounts ? `<span class="au-n" data-tone="ok">成 ${known(s.success) ? int(s.success) : '—'}</span> · <span class="au-n"${s.failed > 0 ? ' data-tone="bad"' : ''}>坏 ${known(s.failed) ? int(s.failed) : '—'}</span>`
-      : '<span class="au-nobr">成败统计暂缺</span>';
+      : '—';
     const wrap = !hasCounts || late && (!known(s.success) || !known(s.failed));
-    return `<div class="au-trend">${T.posneg(days, { width: 140, height: 30 })}<span${wrap ? ' class="au-trend__wrap"' : ''}>${nums}${late ? `<small><i> · </i><span class="au-nobr">${esc(T.day(s.recorded_since))} 起记</span></small>` : ''}</span></div>`;
+    return `<div class="au-trend">${T.posneg(days, { width: 140, height: 30 })}<span${wrap ? ' class="au-trend__wrap"' : ''}>${nums}${P.readingNote(old)}${late ? `<small><i> · </i><span class="au-nobr">${esc(T.day(s.recorded_since))} 起记</span></small>` : ''}</span></div>`;
   }
   // 用谁：点了到智能体页看这一家干了多少；认不出哪一家的照原样写字
   function modelCell(c) {
-    const text = [c.model, c.model_effort].filter(Boolean).map(v => `<span class="au-nobr">${esc(v)}</span>`).join('&#8239;·<wbr> ');
-    const family = text && R.agentsPath(R.familyOf({ host: c.host, model: c.model }));
-    return !text ? '<span class="au-nobr">型号暂缺</span>' : family ? link(family, `${text}&nbsp;›`) : text;
+    const [choice, old] = categoryReading(c, 'model', c.model && { host: c.host, model: c.model, effort: c.model_effort });
+    if (!choice) return '—';
+    const text = [choice.model, choice.effort].filter(Boolean).map(v => `<span class="au-nobr">${esc(v)}</span>`).join('&#8239;·<wbr> ');
+    const family = R.agentsPath(R.familyOf(choice));
+    return (family ? link(family, `${text}&nbsp;›`) : text) + P.readingNote(old);
   }
   // 七类表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页（本人 11-24：八类卡点进去是另一页，怎么干看机制）
   function table(d, v) {
     const cats = shownCats(d);
-    if (!cats.length) return `<section class="tp-panel" id="types"><p class="tp-empty">${d.types ? '各类的状态暂缺。' : '自动任务清单暂缺。'}</p></section>`;
+    if (!cats.length) return `<section class="tp-panel" id="types">${T.placeholder(null, '自动任务清单')}</section>`;
     const offline = state?.offline;
     return `<section class="tp-panel au-board" id="types">
       <table class="tp-table au-table"><thead><tr><th scope="col">任务</th><th scope="col">现在</th><th scope="col">上次结果</th><th scope="col">近 30 天</th><th scope="col">用谁</th><th scope="col">开关</th><th scope="col" aria-label="进这一类"></th></tr></thead>
@@ -791,7 +798,7 @@
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
-    if (kind !== viewer) lastDispatch = {};
+    if (kind !== viewer || state?.meta?.publicationRevoked) { lastDispatch = {}; categoryReadings.clear(); }
     viewer = kind;
     if (!d) {
       T.paint(page.root, heading(null) + buttons({}, { counts: {} }) + T.placeholder(null, '自动任务'));

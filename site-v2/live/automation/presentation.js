@@ -75,5 +75,13 @@
         || status >= 200 && status < 400 && reading.fallbackNote && reading.meta?.source !== 'fallback');
   }
   const staleAt = reading => reading?.data && retrying(reading) ? reading.shownAt || reading.meta?.at : '';
-  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, settingNotices, settingReadback, retrying, staleAt };
+  function reading(seen, key, value, at) {
+    if (value != null && value !== '') {
+      if (at) seen.set(key, [value, at]);
+      return [value, null];
+    }
+    return seen.get(key) || [null, null];
+  }
+  const readingNote = at => at ? `（${window.LiveUI.time(at)} 的数）` : '';
+  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, settingNotices, settingReadback, retrying, staleAt, reading, readingNote };
 })();
