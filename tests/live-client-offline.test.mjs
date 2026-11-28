@@ -158,8 +158,8 @@ test('live home waits twenty minutes for the site package and honors confirmed s
   time += 1;
   const saved = await live.get('home');
   assert.equal(packageReads, 1);
-  assert.equal(saved.conn.stage, 'off');
-  assert.equal(saved.conn.say, '电脑关机了，这是 06:23 的数据');
+  assert.equal(saved.conn.stage, 'lost');
+  assert.equal(saved.conn.say, '连不上电脑，正在重连 · 这是 06:23 的数据');
   assert.equal(saved.shownAt, packedAt.replace('Z', '.000Z'));
   assert.equal(saved.data.text, '随站内容');
   assert.ok(!shown.includes('边缘旧内容'));
