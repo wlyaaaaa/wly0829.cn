@@ -283,8 +283,8 @@
   const backupAllowed = () => backupPages && offline() &&
     (hostOffline(latestConnection()) || pageFailSince && Date.now() - pageFailSince >= BACKUP_WAIT_MS);
   const fallbackLoading = () => fallbackPanels && !!backupAllowed();
-  const offlineCardText = (otherwise = '这块没存下来，连上后补上。') => backupPages && offline() && !backupAllowed()
-    ? '正在重连，读到就显示。' : otherwise;
+  const offlineLoading = () => backupPages && offline() && !backupAllowed();
+  const offlineCardText = (otherwise = '这块没存下来，连上后补上。') => offlineLoading() ? '加载中' : otherwise;
   const stampOf = value => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
   const heartbeatStopped = link => link?.basis === 'heartbeat' && link.heartbeat === 'stopped';
   const connectionTitle = link => hostOffline(link) ? '电脑关机了' : '连不上电脑，正在重连';
@@ -1176,7 +1176,7 @@
     }
     return changed;
   }
-  window.Live = { reload: reloadPage, watch, refresh, open, paired, offline, offlineCardText, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, returningHome, clock, viewerKind: () => viewerKind,
+  window.Live = { reload: reloadPage, watch, refresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {
