@@ -1482,7 +1482,7 @@
         const homeSummary = revoked && state.conn?.homePublication;
         if (stamp || disconnected || retry || revoked || state.phase === 'none') { clearTimeout(waiting); readDone(); }
         label = homeSummary ? '' : revoked ? '这块正在更新访客版，稍后自动补上。'
-          : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}` : stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? '加载中'
+          : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}` : stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? state.conn?.say || '加载中'
           : atText || (state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
         at.classList.toggle('is-retrying', retry);
         if (!busy) show(label);
