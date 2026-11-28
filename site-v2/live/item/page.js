@@ -355,9 +355,6 @@
     if (archiveWatch) { if (record?.reopened && !d) { record = { ...record, reopened: false }; render(); } return; }
     archiveLoading();
     archiveWatch = window.Live.watch('items/closed', null, {
-      link(s) {
-        if (!record && !s.data && ['none', 'gone'].includes(s.phase)) archiveMissing();
-      },
       async data(firstPage, meta) {
         const kind = meta.viewer?.kind || 'public';
         if (!Array.isArray(firstPage?.items) || latestDetail && kind !== viewer) return;
