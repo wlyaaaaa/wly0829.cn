@@ -54,6 +54,7 @@
       review.length && `${review.length} 组要核实${programs ? `（${programs} 个程序待筛查）` : ''}`,
       unread.length && `${unread.length} 组这次没读到，结果不全`].filter(Boolean).join('，');
   }
+  const firewallDisabled = d => d?.protection?.firewall?.enabled === false;
   function serviceRows(rows) {
     const merged = new Map();
     for (const r of rows) {
@@ -275,11 +276,13 @@
     const repeated = U.isCutoffNote(cutoff) && (shown.some(text => U.sameCutoffNote(text, cutoff)) ||
       sameRead && sectionReason?.startsWith(`数据截至 ${stamp(sampledAt)}`) && [U.time(sampledAt), stamp(sampledAt)].some(time => U.sameCutoffNote(cutoff, `数据截至 ${time}`)));
     const pictures = { protection: '/live/img/card-security-protect.webp', impersonation: '/live/img/grp-cpu.webp', lifecycle: '/live/img/grp-network.webp', audit: '/live/img/card-security-audit.webp' };   // 图址写全，构建才认得出、换成云端地址
-    return { ...given, key, name, pic: pictures[key], line: present ? line : '', figures: figures.some((f) => f.value != null || f.line) ? figures : [], palette: ['teal', 'violet'], reason: U.sp(given?.reason || given?.why), sourceNotes: !repeated, grafana: data?.grafana?.href, ...rest };
+    return { ...lastRead({ ...given, key }, data), key, name, pic: pictures[key], line: present ? line : '', figures: figures.some((f) => f.value != null || f.line) ? figures : [], palette: ['teal', 'violet'], sourceNotes: !repeated, grafana: data?.grafana?.href, ...rest };
   }
   // 卡里还画着上一轮的读数时，卡头不写“没有记录”：写上次读到是几点、多久读一次，和图上的“最近实测”说同一个时刻（M451）
-  const drawn = { lifecycle: d => d?.lifecycle?.series?.length > 0, audits: d => d?.audits != null, 'audits.impersonation': d => d?.audits?.impersonation != null };
+  const drawn = { protection: d => d?.protection?.firewall?.enabled != null || d?.protection?.antivirus?.realtime != null,
+    lifecycle: d => d?.lifecycle?.series?.length > 0, audits: d => d?.audits != null, 'audits.impersonation': d => d?.audits?.impersonation != null };
   function lastRead(g, d) {
+    if (g.key === 'protection' && firewallDisabled(d) && !['red', 'blue'].includes(g.level)) g = { ...g, level: 'yellow' };
     const reason = U.sp(g.reason || g.why);
     if (!drawn[g.key]?.(d) || !/^(?:没有记录|还没读到|暂时读不到)$/.test(reason)) return g;
     const block = d?.blocks?.[g.key] || g, at = blockCutoff(block) ?? g.at, every = block.refresh_seconds ?? g.refresh_seconds;
@@ -289,7 +292,11 @@
   const summaryGroup = d => d?.groups?.find(g => (g.key ?? g.id) === 'summary');
   const sentences = items => items.flatMap(item => U.sp(item).split('；').map(s => s.trim()).filter(Boolean));
   function headerStatusData(d) {
-    if (d?.attention_summary) d = { ...d, attention_count: undefined, gray_count: undefined, ai_fixing_count: undefined };
+    if (d?.attention_summary) {
+      const level = firewallDisabled(d) && !['red', 'blue'].includes(d.level) ? 'yellow'
+        : d.attention_summary.unread?.length && ['green', 'ok'].includes(d.level) ? 'gray' : d.level;
+      d = { ...d, level, attention_count: undefined, gray_count: undefined, ai_fixing_count: undefined };
+    }
     if (typeof d?.why !== 'string') return d;
     const visibleWarnings = (d.groups || []).filter(g => (g.key ?? g.id) !== 'summary' && ['red', 'yellow'].includes(g.level));
     const reasons = sentences(visibleWarnings.map(g => g.reason || g.why));
@@ -355,7 +362,8 @@
     D.count(c);
     const hero = document.getElementById('hero');
     const count = hero.querySelector('[data-part="count"]'), groups = data?.attention_summary;
-    window.LiveLight.tone(hero, data);
+    const headStatus = headerStatusData(data);
+    window.LiveLight.tone(hero, headStatus);
     queueMicrotask(() => {
       // 取数先画明细，再更新受众。用这一次更新后的身份写称呼。
       const report = (title, items, detail, always = false, separator = '；') => items.length || always
@@ -394,7 +402,7 @@
       const words = verdict ? U.head(verdict, { lamp: false }).replace(/，(?!结果不全)/g, '，<br>')
         .replace('程序待筛查）', '<span class="security-count">$&</span>')
         : counted(U.head(title, { lamp: false })).replace(/(，)(?=提权)/, '$1<br>');
-      U.html(head, U.status(data).lamp + words);
+      U.html(head, U.status(headStatus).lamp + words);
     });
   } });
   // 紧挨着断开处的一个桶（断开前的最后一桶、接上后的第一桶、还没走完的最新一桶）多半没满一分钟，
