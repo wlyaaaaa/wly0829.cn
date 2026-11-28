@@ -320,9 +320,9 @@
     return { value, unit, at: stamp, caption, text, basis: m.basis, gap: Stat.gap(m) };
   }
   const sameBasis = (live, s) => !!live?.basis && s?.basis === live.basis;
-  function reading(id, point, pointerTime, surface) {
+  function reading(id, point, pointerTime, surface, shownSeries) {
     if (surface === 'figure' && (id.startsWith('app-') || ['n', 'long', 'last'].includes(id))) return null;
-    const s = series(id), long = s?.group === '长期' || id.endsWith('-90d');
+    const s = shownSeries || series(id), long = s?.group === '长期' || id.endsWith('-90d');
     const period = s?.chart_window?.bucket_seconds ?? (long ? 86400 : span === '7d' ? 3600 : 60);
     const minuteChart = surface && s?.group === 'CPU 和显卡' && period === 60;
     const tempChart = surface === 'hero' && ['cpu-temp', 'gpu-temp'].includes(id);
@@ -904,8 +904,9 @@
     'gpu-power': '显卡功率', 'cpu-power': 'CPU 功率', 'cpu-clock': 'CPU 频率', 'sched-jitter': '调度抖动', 'ctx-switch': '上下文切换',
     'gpu-memory': '显存（各程序合计）', threads: '线程（各程序合计）', procs: '活跃进程（不含闲着的）' };
   const weaveHost = $('weave');
+  let weaveSeries = new Map();
   const weave = V.weave(weaveHost, {
-    sync, reading, hue: s => SERIES_HUE[s.id],
+    sync, reading: (id, point, time, surface) => reading(id, point, time, surface, weaveSeries.get(id)), hue: s => SERIES_HUE[s.id],
     order: GROUPS.map((g) => g.group),
     hues: Object.fromEntries(GROUPS.map((g) => [g.group, g.palette])),
     label: s => typeof s.label === 'object' ? s.label : [s.id === pressureLine() ? '物理内存占用率' : /^ccd[01]$/.test(s.id) ? seriesName(s, WEAVE_LABEL[s.id]) : WEAVE_LABEL[s.id] || !sameBasis(snapshot(s.id, s), s) && historyName(s) || seriesName(s), bucket(series(s.id) || s) !== weaveBucket() && bucket(series(s.id) || s)].filter(Boolean).join(' · '),
@@ -926,16 +927,39 @@
     // 稀疏的分钟数据可能全在右端。像切换时间档一样淡入，让已有实测立即开始显现。
     return d ? { ...d, fadeNewCharts: true, series: list } : null;
   }
+  let savedWeavePack;
+  const readSavedWeave = () => window.Live.fallbackResource('computer/charts');
   function paintWeave(view) {
-    const data = weaveData(view);
-    const hasRows = data?.series.some(s => s.kind !== 'states' && s.points?.some(p => p[1] != null));
-    if (!hasRows && !weaveReady()) {
+    savedWeavePack = readSavedWeave();
+    const fromRelease = savedWeavePack !== undefined;
+    const live = weaveData(view);
+    const hasRows = data => data?.series.some(s => s.kind !== 'states' && hasSamples(s));
+    const saved = savedWeavePack?.range === span && Date.parse(savedWeavePack.from) < Date.parse(savedWeavePack.to)
+      ? weaveData({ ...savedWeavePack, series: activeGroups().filter(g => g.key !== 'long').flatMap(g =>
+          chartLines(g.group, savedWeavePack).map(s => timedSeries(s, savedWeavePack))) })
+      : null;
+    const useSaved = fromRelease && lastState?.hostOff
+      || hasRows(saved) && (!hasRows(live) || Date.parse(saved.to) > Date.parse(live.to));
+    const data = useSaved ? saved : live;
+    const plotted = !!hasRows(data), ready = fromRelease || weaveReady(), ended = ready && !plotted;
+    const waiting = offline() ? [] : activeGroups().filter(g => g.key !== 'long' && !chartDone.has(g.group));
+    if (ready) weaveCard.style.minHeight = '';
+    weaveCard.classList.toggle('has-no-charts', ended);
+    weaveEnd.hidden = !ended && !waiting.length;
+    if (ended) {
+      U.html(weaveEnd, U.fieldHtml(offline() ? missing() : `${$('weave-title').querySelector('[aria-hidden="false"]').textContent}曲线暂时读不到`, { name: '曲线状态' }));
+    } else if (waiting.length) {
+      U.html(weaveEnd, `${waiting.map(g => esc(g.group)).join('、')}曲线正在读…`);
+    }
+    if (!plotted && !ready) {
       weaveRead ||= U.reading($('weave'), { ghost: U.ghost.chart(), slow: false });
       return;
     }
+    weaveSeries = new Map(data?.series.map(s => [s.id, s]));
     weave.set(data);
     fitWeaveAxis();
-    weaveRead?.done(!!hasRows); weaveRead = null;
+    weaveRead?.done(plotted); weaveRead = null;
+    weaveMarks(data);
     $('weave').querySelectorAll('.vz-weave__name').forEach(el => { el.title = el.textContent; });
   }
 
@@ -944,6 +968,8 @@
   let weaveRead = U.reading($('weave'), { ghost: U.ghost.chart(), slow: false });
   const weaveReady = () => activeGroups().every(g => g.key === 'long' || chartDone.has(g.group));
   const weaveEnd = document.createElement('p'); weaveEnd.className = 'computer-chart-end'; weaveEnd.hidden = true; $('weave').after(weaveEnd);
+  const keepChartWords = html => html.replace(/<[^>]*>|上次传感器读回|上次实测|曲线|没存下来|连上后|补上/g,
+    token => token.startsWith('<') ? token : `<span class="live-unit">${token}</span>`);
   function renderChartEnds() {
     for (const g of activeGroups()) {
       const state = chartStates.get(g.group), pack = chartGroups.get(g.group), noPack = !pack?.series?.length || pack.state === 'computing' && !hasChartSamples(pack);
@@ -963,23 +989,12 @@
       const reason = publication ? (card.querySelector('.grp__said')?.textContent.includes(publication) ? '' : publication)
         : ended ? offline() ? (known.length || g.hasOther?.() ? '曲线没存下来，连上后补上。' : state?.say || missing()) : pack?.gap || `${g.name}曲线暂时读不到` : known.length ? '曲线还在读' : '';
       note.hidden = !known.length && (!reason || offline() && card.querySelector('.grp__said')?.textContent.includes('这块没存下来'));
-      U.html(note, [...known, U.fieldHtml(reason, { name: g.name })].filter(Boolean).join('　'));
+      U.html(note, keepChartWords([...known, U.fieldHtml(reason, { name: g.name })].filter(Boolean).join('　')));
     }
-    const ready = weaveReady();
-    if (ready) weaveCard.style.minHeight = '';
-    const ended = ready && ![...chartGroups.keys()].some(group => group !== '长期');
-    const waiting = offline() ? [] : activeGroups().filter(g => g.key !== 'long' && !chartDone.has(g.group));
-    $('weave-card').classList.toggle('has-no-charts', ended);
-    weaveEnd.hidden = !ended && !waiting.length;
-    if (ended) {
-      weaveRead?.done(false);
-      U.html(weaveEnd, U.fieldHtml(offline() ? [...chartStates.values()].find(s => s.phase === 'gone')?.say || missing() : `${$('weave-title').querySelector('[aria-hidden="false"]').textContent}曲线暂时读不到`, { name: '曲线状态' }));
-    } else if (waiting.length) {
-      U.html(weaveEnd, `${waiting.map(g => esc(g.group)).join('、')}曲线正在读…`);
-    }
+    if (readSavedWeave() !== savedWeavePack) paintWeave(charts);
   }
-  const weaveMarks = () => {
-    const start = Date.parse(charts?.from) / 1000, end = Date.parse(charts?.to) / 1000;
+  const weaveMarks = data => {
+    const start = Date.parse(data?.from) / 1000, end = Date.parse(data?.to) / 1000;
     weave.marks((computer?.stutters || []).map(s => ({ t: Date.parse(s.at) / 1000, seconds: s.seconds })).filter(m => m.t >= start && m.t <= end));
   };
 
@@ -988,7 +1003,7 @@
     const up = d.metrics?.find((m) => m.id === 'uptime');
     return up?.value && typeof up.value === 'object' ? up.value : up?.value != null ? `${Stat.text(up.value, up.unit, up)} · 连续开机${Stat.gap(up) ? ` · ${Stat.gap(up)}` : ''}` : tagText('cpu') || (offline() ? '电脑' : U.collectionText());
   }
-  const keepHeroWords = html => html.replace(/<[^>]*>|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|确认|读到|接手|运行/g,
+  const keepHeroWords = html => html.replace(/<[^>]*>|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
     token => token.startsWith('<') ? token : `<span class="live-unit">${token}</span>`);
   function renderCount(c) {
     const extra = ['yellow', 'red'].includes(computer?.stability?.level) ? [{ key: 'stability', name: '台式机稳定性', level: computer.stability.level, reason: computer.stability.text }] : [];
@@ -1123,7 +1138,7 @@
       const body = U.fieldHtml(text || empty, { name: NAME[t.key] }), marker = body.includes('live-mark');
       const shown = ['gpu', 'power'].includes(t.key) && !marker && typeof text === 'string' && text.includes('上次实测')
         ? `<span>${body.replaceAll('上次实测', '<span class="mach__tag-note">上次实测</span>')}</span>` : body;
-      return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><${marker ? 'span' : 'a'} class="mach__tag${text ? '' : ' is-none'}"${offline() && !text ? ' hidden' : ''}${marker ? '' : ` href="#grp-${go}" data-goto="${go}"`} style="left:${Math.min(94, Math.max(12, at[0]))}%;top:${at[1]}%">${U.status(reading, { small: true }).lamp}${shown}</${marker ? 'span' : 'a'}>`;
+      return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><${marker ? 'span' : 'a'} class="mach__tag${text ? '' : ' is-none'}"${offline() && !text ? ' hidden' : ''}${marker ? '' : ` href="#grp-${go}" data-goto="${go}"`} style="left:${Math.min(94, Math.max(12, at[0]))}%;top:${at[1]}%">${U.status(reading, { small: true }).lamp}${keepHeroWords(shown)}</${marker ? 'span' : 'a'}>`;
     }).join(''));
     // 窄窗把长浮签折在插画里。宽窗沿用浮签的单行排版和原来的避让边界。
     const narrow = matchMedia('(max-width: 1100px)').matches, body = hero.querySelector('.card__body');
@@ -1379,7 +1394,6 @@
         if (charts) paintCharts(false);
         refresh();
       }
-      weaveMarks();
       gfState();
       if (raw) {
         Light.tone(hero, tone(raw));
@@ -1395,7 +1409,7 @@
       mainRevoked = !state.offline && !state.publicPaused && publicationRevoked(state.meta);
       gfState();
       if (computer) { refresh(); renderHero(computer); renderStability(); drawExits(); }
-      else if (state.phase === 'gone') renderStability();
+      else if (state.phase === 'gone') { renderStability(); if (readSavedWeave() !== savedWeavePack) paintWeave(charts); }
       bar?.set(state);
       Light.offline(state.offline);
       if (state.data == null && state.phase === 'none') {
@@ -1509,7 +1523,6 @@
     }
     board.data(charts);
     paintWeave(charts);
-    weaveMarks();
   }
 
   function revokeChart(group, state) {
