@@ -459,6 +459,10 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 #automation .hc-body .b6-big > a > span { max-width: 100%; }
 #automation .hc-foot a { color: #00A650; font-weight: 650; }
 #automation .automation-corner { display: none; }
+@media (min-width: 1025px) {
+  #automation [data-key="excerpt"] .hc-fact { white-space: normal; }
+  #automation [data-key="excerpt"] .hc-fact wbr { display: revert; }
+}
 @media (max-width: 1024px) {
   .page--live .board #chats[data-pic="right"] .card__body { padding-right: min(31%, 128px); }
   .page--live .board #backups[data-pic] .card__body { padding-right: min(30%, 120px); }

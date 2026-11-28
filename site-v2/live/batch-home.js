@@ -410,7 +410,8 @@
       const cause = problem ? esc(ui.reason(row)) : '';
       const reason = short && cause ? `${short}：${cause}` : short || cause;
       const follow = problem ? homeFollowup(row, tone, 'automation', { ...options, statusAt }, ui, active) : '';
-      const previous = problem && count(row.previous_version) ? `${offline ? '当时用' : '先用'}第 ${row.previous_version} 版` : '';
+      const previous = problem && count(row.previous_version)
+        ? `${offline ? '当时用' : '先用'}${homeUnit(`第 ${row.previous_version} 版`)}` : '';
       const restarted = problem && row.id === 'translator' && active && tone === 'bad';
       const next = restarted ? `新一轮在跑${previous ? `<span class="hc-previous">，${previous}</span>` : ''}` :
         previous && follow ? `<span class="hc-previous">${previous}&nbsp;· </span>${follow}` : previous || follow;
@@ -472,6 +473,12 @@
         return `<span class="b6-chip" data-kind="off">${row.status === 'ignored' ? `${own}定了不管` : '没数据'}</span>`;
       };
       const hours = x => count(x) ? (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10) : null;
+      const noWork = t => (t.hours === 0 || t.hours == null && t.said === 0) && t.starts === 0;
+      const displayed = v.rows.map(({ today }) => today && (noWork(today) ? 0 : hours(today.hours)));
+      const rawSum = v.rows.reduce((sum, row) => sum + (row.today?.hours ?? 0), 0);
+      // 三家原值能对账时，卡头与各家显示值一起取整。读数缺项或原值不一致时保留账面总数。
+      const displayTotal = displayed.every(count) && count(v.hours) && Math.abs(rawSum - v.hours) < 1e-8
+        ? Math.round(displayed.reduce((sum, value) => sum + value, 0) * 10) / 10 : hours(v.hours);
       // 回包里的版号是采集时的比较依据。规则页展示网站另行发布的正文。
       const ruleVersion = typeof d.rule_version === 'string' && /^E[1-9]\d*$/.test(d.rule_version) ? esc(d.rule_version) : '';
       const ruleAt = Number.isFinite(Date.parse(d.at)) ? U.time(d.at) : '';
@@ -482,7 +489,7 @@
         const t = row.today;
         if (!t) return `<span class="b6-host__work">${v.noToday ? '' : `${offline ? '当时' : '今天'}的数 ${num(null)}`}</span>`;
         // 小时没读到、也没登记开工、你也没跟它说话：今天就是没干活，照别家没开工那样写，不留一个空着的“ 小时”（M839）
-        if ((t.hours === 0 || t.hours == null && t.said === 0) && t.starts === 0) return `<a class="b6-host__work" href="${esc(route(row.workHref))}">${offline ? '当时' : '今天'}还没开工${t.last ? ` · 上次 ${esc(U.date(t.last))}` : ''} ›</a>`;
+        if (noWork(t)) return `<a class="b6-host__work" href="${esc(route(row.workHref))}">${offline ? '当时' : '今天'}还没开工${t.last ? ` · 上次 ${esc(U.date(t.last))}` : ''} ›</a>`;
         // “开工 N 件”是报了估时登记开工的件数，跟前面实际在干的小时数不是一回事（Codex 26 小时、开工 0 件），本人 11-26 04:27 选 A 去掉
         return `<a class="b6-host__work" href="${esc(route(row.workHref))}">${num(hours(t.hours))} 小时 · ${own}说 ${num(t.said)} 句 ›</a>`;
       };
@@ -493,7 +500,7 @@
         (v.noToday ? `<div class="b6-big"><strong>${offline ? '当时没读到工时' : '今天的数还没送到'}</strong>${v.at ? `<span class="b6-big__aside">最近一次记录于 ${esc(v.at)}</span>` : ''}</div>`
           // 这句点进智能体页“三家干了多少”那块（#hours），时间直接选“今天”和这里对得上（?hours=today），不预先选哪一家（M738）
           // 小时数是叠加的（同时在干的分别算），写明“叠加”，旁边小字“平均同时 N 个在干”，一天过 24 小时也看得懂（主控 11-26 03:50 点名）
-          : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${offline ? homeUnit(reading) + ' ' : '今天'}三家叠加干了 <em>${num(hours(v.hours))}</em> 小时 ›</a></strong><span class="b6-big__aside">${v.together ? `平均同时 ${esc(together(v.together))} 个在干 · ` : ''}${own}说了 ${num(v.said)} 句</span></div>`) + `
+          : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${offline ? homeUnit(reading) + ' ' : '今天'}三家叠加干了 <em>${num(displayTotal)}</em> 小时 ›</a></strong><span class="b6-big__aside">${v.together ? `平均同时 ${esc(together(v.together))} 个在干 · ` : ''}${own}说了 ${num(v.said)} 句</span></div>`) + `
         <ul class="b6-hosts">${v.rows.map(row => `<li class="b6-host" style="--host:${row.color}"><a class="b6-host__name" href="${esc(route(row.workHref))}"><i aria-hidden="true"></i>${esc(row.name)}</a>${chip(row)}${work(row)}</li>`).join('')}</ul>
         <p class="b6-foot b6-foot--split"><span>${ruleSample}<a class="b6-go b6-rule-part" href="/rules/">规则页 ›</a></span>${go(options.openingHref || OPENING, '开场页 · 三家')}</p>` };
     }
