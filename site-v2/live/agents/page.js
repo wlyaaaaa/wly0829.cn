@@ -295,7 +295,7 @@
     return `<article class="ag-work${dim(h.id)}" data-host="${h.id}"><header>${h.name}</header>
       ${cell('开工', w?.starts, '件', 'starts')}${cell('登记工时', known(minutes) ? minutes / 60 : null, '小时', 'hours', 'dec')}${cell('派出去', orders, '单', 'orders')}
       <div class="ag-modelbox">${!w ? '<p class="tp-muted ag-models__none">这次没读到</p>' : shown.length ? `<ul class="ag-models">${shown.map(m => `<li><span>${esc(MODEL(m.model))} · ${esc(m.effort)}</span><b>${int(m.count)}</b></li>`).join('')}</ul>` : '<p class="tp-muted ag-models__none">没有派单</p>'}${more}</div>
-      ${lost ? '<p class="tp-small">开工和登记工时这一家没采到，派单数是派活工具记的。</p>' : ''}</article>`;
+      ${lost ? `<p class="tp-small">开工和登记工时这一家没采到，${keep('派单数')}是派活工具记的。</p>` : ''}</article>`;
   }
   function workSection(d) {
     const ws = d.work_stats;
@@ -328,7 +328,7 @@
     const entries = HOSTS.map(h => x(h).entry || {});
     const tools = h => Array.isArray(x(h).tools) ? (x(h).tools.length ? x(h).tools.map(t => `<span class="ag-tool-name">${F(t.name)}</span>`).join('、') : '没有') + (x(h).tools_scope ? `<small>${F(x(h).tools_scope).replace(/为准|未计入/g, keep)}</small>` : '') : '没读到';
     const unlock = h => { const t = U.fieldText(d.unlock?.[h.name], viewer); return t ? esc(t.replace(/^已登记的 ?(Claude|Codex|Antigravity) ?桌面版/, '已登记的桌面版').replace(/^(Claude|Codex|Antigravity) ?/, '')).replace(/验证有效期/g, keep) : '没读到'; };
-    const memory = h => h.id === 'antigravity' ? `这家没有这一项，不用读${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
+    const memory = h => h.id === 'antigravity' ? `这家没有这一项，${keep('不用读')}${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
       : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : '没读到';
     const compact = h => {
       const limit = compactLimit(x(h));
