@@ -75,9 +75,10 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents .ab-events { margin: 3px 0 8px; }
 .pj-board--agents .ab-events summary { color: var(--pj-accent-ink); }
 .pj-board--agents .ab-events[open] summary .disclosure-chev { rotate: 90deg; }
-.pj-board--agents .ab-history-list { margin-block: 8px; border: 1px solid var(--hair); border-radius: 10px; overflow: clip; }
+.pj-board--agents .ab-history-list { --history-columns: 2.4em 1fr 2fr auto; margin-block: 8px; border: 1px solid var(--hair); border-radius: 10px; overflow: clip; }
+.pj-board--agents .ab-history-list.has-notes { --history-columns: 2.4em minmax(4.5em, .62fr) minmax(8.7em, 1fr) minmax(3em, .45fr) minmax(0, 2fr); }
 .pj-board--agents :is(.ab-history-head, .ab-history-list li) {
-  display: grid; grid-template-columns: 2.4em minmax(4.5em, .62fr) minmax(8.7em, 1fr) minmax(3em, .45fr) minmax(0, 2fr);
+  display: grid; grid-template-columns: var(--history-columns);
   column-gap: clamp(7px, 1.1vw, 18px); align-items: baseline; padding: 6px 12px;
   font-size: 13px; font-variant-numeric: tabular-nums;
 }
