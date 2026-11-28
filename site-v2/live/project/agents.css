@@ -1,3 +1,17 @@
+body.page--project:has(.pj-board--agents) {
+  --pj-wash: #f7e9f1;
+  --pj-wash-deep: #f2d8e9;
+  --pj-wash-2: #fbeef8;
+  --pj-hero-a: #f9e5f3;
+  --pj-hero-b: #fff2f8;
+}
+.page--project:has(.pj-board--agents) :is(.pj-strip, .pj-card.glass) {
+  background: linear-gradient(128deg, rgb(255 255 255 / .8), rgb(255 249 253 / .61));
+}
+@media (min-width: 1250px) {
+  .page--project:has(.pj-board--agents) .pj-strip { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+}
+
 .page--project #pj-board.pj-board--agents { grid-template-columns: minmax(0, 1fr); }
 .page--project #pj-board.pj-board--agents > #pj-main {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr) minmax(0, 1fr);
