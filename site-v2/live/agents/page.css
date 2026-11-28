@@ -139,7 +139,8 @@
 .ag-heat-stats > :last-child:nth-child(2) { grid-column: 2 / -1; }
 .ag-heat-badges { display: flex; gap: 6px; }
 .ag-heat .tp-chev { grid-area: var(--chev-row, 1) / 2; justify-self: end; }
-.ag-heat--none { padding: 10px 12px !important; background: #f6f6f3; line-height: 18px; }
+.ag-heat--none { background: #f6f6f3; }
+.ag-heat--none:not(:has(button)) { padding: 10px 12px !important; line-height: 18px; }
 .ag-heat--none, .ag-heat-note { font-size: 12.5px; color: var(--muted); }
 .ag-heat-note { align-self: center; font-weight: 400; }
 .ag-badge { flex: none; padding: 0 6px; border-radius: 5px; font-size: 11.5px; font-weight: 800; line-height: 18px; color: #fff; background: var(--tp-amber); }

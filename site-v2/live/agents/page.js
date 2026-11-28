@@ -397,13 +397,15 @@
     const showDays = known(reading.days) && (p === 'all' || parseInt(p, 10) > reading.days);
     const countText = `${showDays ? `近 ${int(reading.days)} 天 ` : ''}${int(runs)} 次`;
     const elapsed = ms(reading.median_ms);
+    const loading = !known(runs) && !noLog;
     const stats = known(runs) ? `<span>${countText}</span>${elapsed ? ` <span>${elapsed}</span>` : ''}`
       : noLog ? '<span>跑的时候不留记录，没有次数</span>' : '<span class="ag-heat-note">次数加载中</span>';
     const badges = [known(reading.blocked) && reading.blocked > 0 && `<span class="ag-badge" data-tone="repair">拦 ${int(reading.blocked)}</span>`,
-      known(reading.errors) && reading.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(reading.errors)}</span>` : reading.errorsUnmeasured && '<span class="tp-small">未采到</span>',
-      old && `<span class="ag-heat-note">（${esc(old)} 的数）</span>`].filter(Boolean).join(' ');
-    return `<td class="ag-heat${flash}${dim(h.id)}" style="--heat:${(.05 + heat * .38).toFixed(3)}" data-host="${h.id}"><button type="button" data-cell="${key}" aria-expanded="${expanded === key}" aria-controls="hook-detail-${station}">
-      <span class="ag-heat-stats"><span>${count} 条</span> ${stats}</span>${badges ? `<span class="ag-heat-badges">${badges}</span>` : ''}<span class="tp-chev" aria-hidden="true">${expanded === key ? '收起' : ''}</span></button></td>`;
+      known(reading.errors) && reading.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(reading.errors)}</span>` : reading.errorsUnmeasured && '<span class="tp-small">未采到</span>'].filter(Boolean).join(' ');
+    const markers = badges ? `<span class="ag-heat-badges">${badges}</span>` : '';
+    const footer = old ? `<span>${markers}<span class="ag-heat-note">整格是 ${esc(old)} 的数，没算进合计</span></span>` : markers;
+    return `<td class="ag-heat${loading ? ' ag-heat--none' : ''}${flash}${dim(h.id)}" style="--heat:${(.05 + heat * .38).toFixed(3)}" data-host="${h.id}"><button type="button" data-cell="${key}" aria-expanded="${expanded === key}" aria-controls="hook-detail-${station}">
+      <span class="ag-heat-stats"><span>${count} 条</span> ${stats}</span>${footer}<span class="tp-chev" aria-hidden="true">${expanded === key ? '收起' : ''}</span></button></td>`;
   }
   function hookCard(d, hook, withSample = false) {
     const id = HOSTS.find(h => h.name === hook.host)?.id;
