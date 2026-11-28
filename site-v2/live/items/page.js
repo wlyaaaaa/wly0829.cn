@@ -54,7 +54,8 @@
   document.querySelector('.lbp-tools__end').insertAdjacentHTML('afterbegin', '<button id="open-next" class="more" type="button" hidden></button>');
   const openMore = $('open-next'); openMore.addEventListener('click', () => readOpen());
   const cards = new Map(), collections = new Map();
-  let query = '', balanceKey = '', settledView = '', balancePending = false;
+  const boardColumns = new Map();
+  let query = '', balancePending = false;
   const hiddenWhileWriting = new Map();
   const hiddenByWrite = item => {
     const entry = hiddenWhileWriting.get(item.id);
@@ -65,9 +66,9 @@
   // 后台读数里出现这件（退出记录里有这一次，或清单里换成了新版本）就换成后台那条，旧读数不把它盖回去。
   // 这期间照办理回查的节奏接着重读（前一分钟每 3 秒，之后每 15 秒），最多两分半，到点照后台读数。
   const landed = new Map(), writeStarted = new Map();
-  const LANDED_KIND = { ack: 'acknowledged', decline: 'declined' };
+  const LANDED_KIND = { ack: 'acknowledged', decline: 'declined', close_report: 'declined' };
   const LANDED_KEEP_MS = 150000;
-  let closedItems = [], next = null;
+  let closedItems = [], closedTotal = null, next = null;
   const closeThreshold = (receipt, fallback) => Date.parse(receipt?.created_at) || (fallback - 120000);
   const hasClosed = (rows, id, kind, since) => rows.some(it => it.id === id && it.closed?.kind === kind && Date.parse(it.closed?.at) >= since);
   function landItem(item, intent, receipt) {
@@ -122,8 +123,9 @@
   // 已有成功回执时，核对读数是不是这一次。老回执没给后台时刻才和本机时间留钟差。
   const foundWrite = (item, intent, receipt) => intent === 'later'
     ? collections.get('later')?.items?.find(it => it.id === item.id && !it._landed && it.item_version !== item.item_version)
-    : hasClosed(closedItems, item.id, LANDED_KIND[intent], closeThreshold(receipt, receipt.at));
-  function redrawItems() { for (const [key, c] of collections) list(key, c.items, c.empty, c.renderer, true, c.partial); balanceBoard(true); }
+    : hasClosed(closedItems, intent === 'close_report' ? item.owner_item || item.item_id || item.id : item.id,
+      LANDED_KIND[intent], closeThreshold(receipt, receipt.at));
+  function redrawItems() { for (const [key, c] of collections) list(key, c.items, c.empty, c.renderer, true, c.partial); balanceBoard(); }
   $('due-sort').addEventListener('change', redrawItems);
   function dueOrder(items) {
     if ($('due-sort').value !== 'due') return items;
@@ -131,15 +133,10 @@
     return [...items].sort((a, b) => when(a) - when(b));
   }
   const labels = { ...KIND, reports: '等你答的汇报', closed: '近 7 天下去的' };
-  // know 怎么下去、later 什么时候转。按需更新快核（M928）核法：E:/.agents/skills/cockpit/SKILL.md 四种卡的表“要你知道”“你放着”两行，现“点我知道了就关，不按天数自己消失”“有日期的到点转成要你做（要拍板的转成要你选），只写日期按当天上午 10 点；没日期的一直放着”；变了改这句
-  const hints = { later: '到时间转成要你做或要你选，并在手机上提醒你一次；只写了日期的按当天上午 10 点算，没日期的一直放着。', know: '只需了解的进展与通知；点“我知道了”或事情本身了结才下去，不会过几天自己消失（以前登记时写了期限的，照期限）。', closed: '已经从等你的清单下去的事项。' };
-  // 卡片头第二行同页头一样：访客版不把访客当“你”，写“本人”；本人版一字不改（M687）。第一次显示按配对标记定，回包到了按 viewer 再核一次
-  const hintUnits = /要(?:你|本人)[做选]|提醒(?:你|本人)|到时间|转成|手机上|一次|只写了|没日期的|日期|当天|上午 10 点|一直放着|我知道了|只需|了解|进展|通知|事情本身|了结|下去的事项。|下去|过几天|自己|消失|以前|登记|期限|本人/g;
-  const hintHtml = (kind, as = viewer) => esc(addressed(hints[kind] || '', as)).replace(hintUnits, '<span class="live-unit">$&</span>');
   for (const kind of ['do', 'choose', 'later', 'know', 'reports', 'closed']) {
     const c = board.card(kind, { icon: ({ do: 'sparkle', choose: 'chat', closed: 'check', reports: 'chat' })[kind] || 'clock', art: kind, tint: ({do:'peach',choose:'lilac',later:'cyan',know:'blue',reports:'pink',closed:'green'})[kind], ids: { el: kind, main: kind+'-list', rest: kind+'-rest', more: kind+'-more', box: kind+'-box', next: kind === 'closed' ? 'closed-next' : kind+'-next' } });
     c.title.dataset.keep = ''; c.title.textContent = kind === 'reports' ? '' : addressed(labels[kind], pairedHere ? 'owner' : 'public');
-    U.html(c.sub, hintHtml(kind, pairedHere ? 'owner' : 'public'), false); c.sub.hidden = !hints[kind]; cards.set(kind, c);
+    c.sub.hidden = true; cards.set(kind, c);
     const option = $('kind-pick').appendChild(new Option(labels[kind], kind));
     titleParts.push([option, labels[kind]]);
   }
@@ -148,43 +145,67 @@
   const closedCard = cards.get('closed');
   closedCard.more.setAttribute('aria-controls', 'closed-box');
   closedCard.more.after(closedCard.next);
-  const boardView = () => [viewer, innerWidth, $('kind-pick').value, $('state-pick').value, query].join('|');
   function queueBalance() {
     if (balancePending) return;
     balancePending = true;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       balancePending = false;
-      balanceBoard(true);
-      if (collections.get('do')?.items && collections.get('closed')?.items && reportsData?.items) settledView = boardView();
+      balanceBoard();
     }));
   }
-  function balanceBoard(force = false) {
-    const view = boardView();
-    // 暂缺的一块变矮时，已经摆好的卡继续待在原来的列。
-    if (settledView === view && ([...states.values()].some(s => s.offline || s.meta.publicationRevoked || s.phase === 'none')
-        || openRows?.meta.status >= 400)) return;
-    const shown = [...cards].filter(([kind,c]) => kind !== 'closed' && !c.el.hidden), picked = $('kind-pick').value, closed = cards.get('closed').el;
-    const key = shown.map(([kind]) => kind).join() + view + closed.hidden;
-    if (!force && key === balanceKey) return; balanceKey = key;
-    const heights = shown.map(([,c]) => c.el.getBoundingClientRect().height + 22); let best = 1, delta = Infinity;
-    for (let mask = 1; mask < (1 << shown.length) - 1; mask++) {
-      if (!(mask & 1)) continue;
-      const diff = Math.abs(heights.reduce((sum,h,i) => sum + (mask & (1 << i) ? h : -h), 0));
-      if (diff < delta) { delta = diff; best = mask; }
+  function balanceBoard() {
+    const shown = [...cards].filter(([kind, c]) => kind !== 'closed' && !c.el.hidden);
+    const history = cards.get('closed').el;
+    const single = $('kind-pick').value || $('state-pick').value === 'closed';
+    const assign = (el, column) => { el.dataset.itemsCol = ''; el.style.setProperty('--items-column', column); };
+    if (single) {
+      for (const [, c] of shown) assign(c.el, '1 / -1');
+      history.toggleAttribute('data-wide', true);
+      assign(history, '1 / -1');
+      board.layout();
+      return;
     }
-    shown.forEach(([,c],i) => { c.el.dataset.itemsCol = ''; c.el.style.setProperty('--items-column', picked ? '1 / -1' : best & (1 << i) ? '1' : '2'); });
-    // “近 7 天下去的”放进短的那一栏，接在那一栏最后一组下面；只剩它一张时占整宽
-    // 它本身很长（如 900 宽时有几十条）、放进短栏后比两栏原来的差还多出一大截（一栏排到底、另一栏空一大片）时，改放到两栏下面占整宽，行分两列排
-    const total = heights.reduce((sum, h) => sum + h, 0), left = heights.reduce((sum, h, i) => sum + (best & (1 << i) ? h : 0), 0);
-    const gap = Math.abs(total - 2 * left), column = left * 2 <= total ? '1' : '2';
-    closed.dataset.itemsCol = ''; closed.toggleAttribute('data-wide', false); closed.style.setProperty('--items-column', column);
-    const own = closed.hidden ? 0 : closed.getBoundingClientRect().height + 22;
-    // 只在窄窗（窗口不到 1200 宽）这样挪；1440 这类宽窗照原来接短栏（主控只指了 900，r83 返修第二轮）
-    const wide = !!picked || !shown.length || innerWidth < 1200 && Math.abs(own - gap) > gap + 400;
-    closed.toggleAttribute('data-wide', wide);
-    closed.style.setProperty('--items-column', wide ? '1 / -1' : column);
+    // 这一宽度初次摆好后，刷新、撤下事项和筛选只改卡的高低。
+    const view = JSON.stringify([viewer, innerWidth, project]), storage = 'wly-live-items-columns';
+    let previous = boardColumns.get(view);
+    if (!previous) try { previous = JSON.parse(sessionStorage.getItem(storage) || '{}')[view]; } catch { /* 本页仍保留栏位 */ }
+    const placement = { ...previous }, heights = [0, 0];
+    const sizes = shown.map(([, c]) => c.el.getBoundingClientRect().height + 22);
+    if (!shown.some(([kind]) => placement[kind])) {
+      let best = 1, delta = Infinity;
+      for (let mask = 1; mask < (1 << shown.length) - 1; mask += 2) {
+        const diff = Math.abs(sizes.reduce((sum, h, i) => sum + (mask & (1 << i) ? h : -h), 0));
+        if (diff < delta) { delta = diff; best = mask; }
+      }
+      shown.forEach(([kind], i) => { placement[kind] = best & (1 << i) ? 1 : 2; });
+    }
+    shown.forEach(([kind], i) => { if (placement[kind]) heights[placement[kind] - 1] += sizes[i]; });
+    shown.forEach(([kind, c], i) => {
+      if (!placement[kind]) {
+        placement[kind] = heights[0] <= heights[1] ? 1 : 2;
+        heights[placement[kind] - 1] += sizes[i];
+      }
+      assign(c.el, placement[kind]);
+    });
+    // 窄窗里历史卡确实很长时，仍沿用两栏下方的排法。
+    const gap = Math.abs(heights[0] - heights[1]), own = history.getBoundingClientRect().height + 22;
+    const historyColumn = placement.closed || (!shown.length || innerWidth < 1200 && Math.abs(own - gap) > gap + 400
+      ? '1 / -1' : heights[0] <= heights[1] ? 1 : 2);
+    history.toggleAttribute('data-wide', historyColumn === '1 / -1');
+    assign(history, historyColumn);
+    if (collections.get('do')?.items) {
+      if (collections.get('closed')?.items) placement.closed = historyColumn;
+      boardColumns.set(view, placement);
+      if (JSON.stringify(previous) !== JSON.stringify(placement)) try {
+        const saved = JSON.parse(sessionStorage.getItem(storage) || '{}');
+        sessionStorage.setItem(storage, JSON.stringify({ ...saved, [view]: placement }));
+      } catch { /* 本页仍保留栏位 */ }
+    }
     board.layout();
-    if (!picked) requestAnimationFrame(() => shown.sort(([,a],[,b]) => a.el.offsetTop - b.el.offsetTop || a.el.offsetLeft - b.el.offsetLeft).forEach(([kind]) => { const stat = $('stats').querySelector(`[data-kind="${kind}"]`); if (stat) $('stats').append(stat); }));
+    requestAnimationFrame(() => shown.sort(([,a],[,b]) => a.el.offsetTop - b.el.offsetTop || a.el.offsetLeft - b.el.offsetLeft).forEach(([kind]) => {
+      const stat = $('stats').querySelector('[data-kind="' + kind + '"]');
+      if (stat) $('stats').append(stat);
+    }));
   }
   function filterBoard() {
     const picked = $('kind-pick').value, status = $('state-pick').value;
@@ -352,36 +373,44 @@
     if (selectionActions.dataset.signature === signature) return;
     selectionActions.dataset.signature = signature;
     U.html(selectionActions, '<button class="btn btn--sm items-plan__go" type="button" data-plan-go aria-haspopup="dialog"' + (picked ? '' : ' title="勾上的几行还没点办法"')
-      + (!picked || planWriting ? ' disabled' : '') + '>' + (planWriting ? '正在办…' : '确认') + '</button>');
+      + (!picked || planWriting ? ' disabled' : '') + '>' + (planWriting ? '正在办…' : picked ? '确认（' + picked + ' 件）' : '确认') + '</button>');
   }
   // 勾上的行里，选中的那颗办法按钮标成按下（绿字绿边）；行重画以后跟着 renderSelection 再标一遍
   function markPicks() {
     for (const btn of document.querySelectorAll('button[data-action-set][data-act]')) {
-      const id = btn.dataset.item, hit = selected.has(id) && planPicks.has(id) && U.actionAt?.(btn);
-      if (hit?.action && planIntent(hit.item, hit.action) === planPicks.get(id)) btn.setAttribute('aria-pressed', 'true'); else btn.removeAttribute('aria-pressed');
+      const id = btn.dataset.item, hit = selected.has(id) && U.actionAt?.(btn);
+      const intent = hit?.action && planIntent(hit.item, hit.action);
+      if (intent) btn.setAttribute('aria-pressed', String(intent === planPicks.get(id))); else btn.removeAttribute('aria-pressed');
     }
   }
-  // 勾上的那一行，点办法按钮只是选中，不弹框、不办；问情况、去办这类照常。比全站那个按钮监听先一步接住
+  // 勾上的行用办法按钮选中或取消；问情况、去办照常。
   document.addEventListener('click', event => {
     const btn = event.target.closest?.('button[data-action-set][data-act]');
     if (!btn || !selected.has(btn.dataset.item)) return;
     const hit = U.actionAt?.(btn), intent = hit?.action && planIntent(hit.item, hit.action);
     if (!intent) return;
     event.preventDefault(); event.stopPropagation();
-    planPicks.set(btn.dataset.item, intent); renderSelection();
+    if (planPicks.get(btn.dataset.item) === intent) planPicks.delete(btn.dataset.item);
+    else planPicks.set(btn.dataset.item, intent);
+    renderSelection();
   }, true);
+  $('groups').addEventListener('click', event => {
+    if (event.target.closest('button, a, label, input, select, summary, .row__detail')) return;
+    event.target.closest('.lb-item')?.querySelector('[data-select-item]')?.click();
+  });
   // 多选核对框（本人 11-26 02:12、03:0x：“核对框最终看一下”）。放在本页自己的代码里，不动全站共用的确认框（本人 03:19：共用特别容易改旧出新）。
   // 一件一行“类 · 这件 → 办法”，勾了没选办法的写“没选办法，这次不动”；框底一句去向，“返回改”“确认，办这 N 件”（N 只数选了办法的）。
-  // 确认后按办法分批交给全站共用的写回（U.saveItems，每件各发一笔，照常弹回执）：后台真回了才写办成、卡才下去；没回写还没确认；没办成照实说、卡留着能再点（本人 11-26 00:13）。
+  // 不同办法一次提交；只有后台确认写成的才撤下。
   const PLAN_TO = { ack: '我知道了', later: '晚点提醒（挪到“你放着”）', decline: '不办了', decline_copy: '不办了（有后续，复制给 AI）', close_report: '关掉' };
   function confirmPlan(trigger, all, { start, done, complete }) {
     const live = window.Live, plan = all.filter(p => p.intent);
-    const notice = (state, head, name = '') => U.itemReceipt(head, '', trigger).set(state, head, { name });
     if (!plan.length || plan.some(p => U.itemWriting(p.item.id)) || document.querySelector('.live-item-confirm[open]')) return;
-    if (!live?.canOwnerAct?.()) { if (viewer !== 'owner') window.TrustModal?.show(); else notice('fail', '不是可信设备'); return; }
+    if (!live?.canOwnerAct?.()) { if (viewer !== 'owner') window.TrustModal?.show(); else U.itemFeedback('不是可信设备'); return; }
     const intentOf = p => p.intent === 'decline' && p.item.decline_followup ? 'decline_copy' : p.intent;
-    if (plan.some(p => { const action = U.itemWriteAction(intentOf(p)); return action && (!p.item.item_version || !p.item.owner_actions?.includes(action)); })) {
-      notice('fail', '这件事刚刚有变化，请重读后再试。'); return;
+    const writes = plan.filter(p => U.itemWriteAction(intentOf(p)));
+    if (writes.length > 30) { U.itemFeedback('一次最多办理 30 件，请少选几件再确认。'); return; }
+    if (writes.some(p => !p.item.item_version || !p.item.owner_actions?.includes(U.itemWriteAction(intentOf(p))))) {
+      U.itemFeedback('这件事刚刚有变化，请重读后再试。'); return;
     }
     const used = new Set(plan.map(intentOf)), off = ['ack', 'decline'].filter(intent => used.has(intent)).map(intent => U.itemLabels[intent]);
     const note = [off.length && off.join('、') + '的从“等你的事”撤下', used.has('later') && '晚点提醒的挪到“你放着”', used.has('close_report') && '关掉的汇报从“等你答的汇报”撤下',
@@ -396,36 +425,11 @@
       <ul id="live-item-confirm-name" class="item-plan">${all.map(p => `<li><span class="item-plan__kind" data-kind="${esc(p.kind)}">${esc(p.label)}</span><span class="item-plan__name">${esc(U.fieldText(p.item.text || p.item.title, 'owner'))}</span>${p.intent ? `<span class="item-plan__to">→ <b>${esc(addressed(PLAN_TO[intentOf(p)], viewer))}</b></span>` : '<span class="item-plan__to is-skip">→ 没选办法，这次不动</span>'}</li>`).join('')}</ul>
       <div class="item-plan__foot"><p id="live-item-confirm-note">${esc(addressed(note, viewer))}</p>
       <div class="live-item-confirm__buttons"><button type="button" data-cancel autofocus>返回改</button><button type="button" data-apply>确认，办这 ${plan.length} 件</button></div></div></div>`;
-    const viewport = window.visualViewport;
-    const size = () => {
-      if (!viewport) return;
-      const zoom = Math.max(1, 1 / viewport.scale);
-      dialog.style.setProperty('--item-confirm-zoom', zoom);
-      dialog.style.setProperty('--item-confirm-width', `${viewport.width / zoom}px`);
-    };
-    dialog.addEventListener('click', event => { if (event.target === dialog || event.target.closest('[data-cancel]')) dialog.close(); });
-    dialog.addEventListener('close', () => { viewport?.removeEventListener('resize', size); dialog.remove(); trigger.focus({ preventScroll: true }); }, { once: true });
-    dialog.querySelector('[data-apply]').addEventListener('click', async () => {
-      dialog.close();
+    U.showItemDialog(dialog, trigger, async () => {
       start();
-      try {
-        // 有后续的先复制（要趁这次点按），再按办法分批写回
-        const follow = plan.filter(p => intentOf(p) === 'decline_copy').map(p => p.item);
-        if (follow.length) {
-          const ok = await U.copy(follow.map(item => live.copy(item, 'decline')).join('\n\n'));
-          notice(ok ? 'ok' : 'fail', ok ? '已复制，粘贴到 AI 对话发送' : '没复制成，请再点一次', ok ? `有后续的 ${follow.length} 件：AI 办完后续再关卡。` : '');
-          if (ok) complete(follow.map(item => item.id));
-        }
-        const byIntent = new Map();
-        for (const p of plan) if (intentOf(p) !== 'decline_copy') byIntent.set(intentOf(p), [...(byIntent.get(intentOf(p)) || []), p.item]);
-        await Promise.all([...byIntent].map(([intent, rows]) => U.saveItems(rows, intent, { complete })));
-      } finally { done(); }
-    }, { once: true });
-    size();
-    viewport?.addEventListener('resize', size);
-    document.body.append(dialog);
-    dialog.showModal();
-    dialog.querySelector('[autofocus]').focus({ preventScroll: true });
+      try { await U.saveItems(plan.map(p => ({ item: p.item, intent: intentOf(p) })), { complete, batch: true }); }
+      finally { done(); }
+    });
   }
   // 点“确认”弹核对框（confirmPlan）；办成的从勾选里去掉，没办成、没回结果的和没选办法的照旧勾着、选的办法也留着，能再点
   selectionActions.addEventListener('click', event => {
@@ -506,10 +510,16 @@
       items = dueOrder(items);
     }
     // 新私事规则（本人 11-24 02:56）：访客版不再按条藏，组标题只数看得到的行，也不再写“另有 N 件仅本人可见”。
-    // M973：“近 7 天下去的”数的是读回来多少件，同一句并成一行的（“同一件事关过 N 次”）按原来的件数算，不按摆了几行；两版读回来的一样多，件数就一样
+    // 退出记录的总数由接口给。合并成一行的同名记录仍按原件数算。
     const pieces = key === 'closed' ? items.reduce((n, it) => n + (it.repeats || 1), 0) : items.length;
     const green = n => n > 0 ? '<b class="lb-count__n">' + n + '</b>' : n;   // 加绿（GREENIMG1126）：大于 0 的件数绿
-    const count = partial ? key === 'closed' ? '下去了 ' + green(pieces) + ' 件' : '已读部分' + (items.length ? ' · ' + green(items.length) + ' 件' : '') : (known ? green(pieces) : '—') + ' 件';
+    let count = partial ? '已读部分' + (items.length ? ' · ' + green(items.length) + ' 件' : '') : (known ? green(pieces) : '—') + ' 件';
+    if (key === 'closed' && known) {
+      const filtered = !!closedKind || !!query;
+      const total = closedTotal == null ? (partial ? null : pieces) : Math.max(closedTotal, pieces);
+      count = total == null ? '已列出 ' + green(pieces) + ' 件' : '下去了 ' + green(total) + ' 件';
+      if (total != null && (partial || filtered || total !== pieces)) count += (filtered ? ' · 当前列出 ' : ' · 已列出 ') + green(pieces) + ' 件';
+    }
     U.html(cards.get(key).title, (addressed(labels[key], viewer)) + '<span class="lb-count">（' + count + '）</span>');
     // M665：近 7 天下去的按事情本来的类别分组（要你做／要你选／你放着／要你知道），不再按“电脑办／手机办”分、不再有“其他”这一组（本人 11-24 02:21）。
     const order = Object.keys(KIND), rank = it => { const i = order.indexOf(it?.kind); return i < 0 ? order.length : i; };
@@ -661,7 +671,7 @@
     lastHome = [d, meta];
     viewer = meta.viewer?.kind || 'public';
     document.body.dataset.viewer = viewer;   // 本人版标题不收行
-    pageTitle(); for (const [kind, c] of cards) U.html(c.sub, hintHtml(kind), false);
+    pageTitle();
     at = meta.now || meta.at;
     const needs = d.needs; if (d.q === 'warming' || needs?.q === 'warming') { missingHome('正在准备'); return; } if (!needs) { missingHome(U.collectionText()); return; }
     const embedded = Object.hasOwn(needs, 'items'), page = !embedded && (openRows?.kind === viewer || openRows?.meta.publicationRevoked) ? openRows : null;
@@ -734,7 +744,8 @@
     }).join(''));
     if (!meta.headerMissing) L.tone($('hero'), { ...needs, level: needs.header_level ?? needs.level });
     for (const key of Object.keys(KIND)) {
-      const empty = rows == null ? (U.publicationNote(addressed(KIND[key], viewer), page?.meta) || meta.blockMissing || '这次没读到') : partial ? '事项名单这次没读全' : `没有${addressed(KIND[key], viewer)}的事`;
+      const missing = U.publicationNote(addressed(KIND[key], viewer), page?.meta) || meta.blockMissing || (embedded || page?.meta?.status >= 400 ? '这次没读到' : '加载中');
+      const empty = rows == null ? missing : partial ? '事项名单这次没读全' : `没有${addressed(KIND[key], viewer)}的事`;
       list(key, rows?.filter(it => it.kind === key).sort(itemOrder), empty, it => row(it, false, shared.get(it)), !meta.firstOpen && !page?.meta?.publicationRevoked && !meta.publicationRevoked, partial);
     }
     if (restored) { drawClosed(); followLanded(); }
@@ -761,6 +772,7 @@
   }
   function renderClosed(d, append = false) {
     closedItems = append ? [...new Map([...closedItems, ...d.items].map(it => [`${it.id}:${it.closed?.at || ''}`, it])).values()] : d.items || [];
+    if (!append || Number.isInteger(d.total)) closedTotal = Number.isInteger(d.total) ? d.total : null;
     let restored = false;
     if (viewer === 'owner' && d.items != null) for (const saved of U.savedItemClosures()) {
       const item = saved.exit || saved.ack;
@@ -778,13 +790,13 @@
     renderSide();
     $('closed-next').hidden = !next;
     U.html($('closed-next'), '再往前读 ›');
-    queueBalance();   // 条数变了，重新看放短栏还是两栏下面
+    queueBalance();
     if (restored) followLanded();
   }
   // 先摆上的那几件变了（办成、换成后台那条、到点不摆）时重画退出列表；退出列表还没读到时不先画
-  function drawClosed() { if (collections.get('closed')?.items != null) renderClosed({ items: closedItems, next }); }
+  function drawClosed() { if (collections.get('closed')?.items != null) renderClosed({ items: closedItems, total: closedTotal, next }); }
   watch('items/closed', d => renderClosed(d), text => {
-    closedItems = []; next = recentClosed = null; list('closed', null, text, undefined, false);
+    closedItems = []; closedTotal = next = recentClosed = null; list('closed', null, text, undefined, false);
     renderSide(); $('closed-next').hidden = true;
     if (reportsData) renderReports(reportsData);
   });
@@ -799,7 +811,7 @@
       if (r.viewer?.kind === kind && Array.isArray(r.data?.items) && r.meta.status >= 200 && r.meta.status < 400) {
         U.anchor(() => renderClosed(r.data, true));
       } else {
-        U.html(button, U.publicationNote('退出记录', r.meta) || (r.warming ? '正在读' : '这一批没读到，重试 ›'));
+        U.html(button, U.publicationNote('退出记录', r.meta) || (r.warming ? '再往前读 ›' : '这一批没读到，重试 ›'));
       }
     } finally {
       button.disabled = false;

@@ -80,25 +80,19 @@
     }
   }
 
-  // 浏览器不让写剪贴板：按钮上照实说没复制上，并把那段原文选中，按 Ctrl+C 就能手动复制
+  // 浏览器不让写剪贴板时把原文选中，还可以手动复制。
   function copyBtn(text, source) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn copy';
     b.dataset.moPress = '';
     b.textContent = '复制';
-    b.addEventListener('click', async () => {
+    const copyOnce = async () => {
       const ok = await writeClip(text);
-      clearTimeout(b._t);
-      b.textContent = ok ? '已复制' : '没复制上，请手动复制';
-      b.classList.toggle('is-done', ok);
-      b.classList.toggle('is-failed', !ok);
       if (!ok && source) getSelection()?.selectAllChildren(source);
-      b._t = setTimeout(() => {
-        b.textContent = '复制';
-        b.classList.remove('is-done', 'is-failed');
-      }, ok ? 1600 : 4000);
-    });
+      window.SiteNotice().set(ok ? 'ok' : 'fail', ok ? '已复制' : '没复制上，请手动复制', { retry: ok ? null : copyOnce });
+    };
+    b.addEventListener('click', copyOnce);
     return b;
   }
 

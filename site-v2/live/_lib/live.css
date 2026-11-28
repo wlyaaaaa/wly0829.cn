@@ -449,7 +449,6 @@ body.page--live .btn.btn--go:active { background: #007639; }
 .is-expanded > .row__text > .row__main .more__chev { rotate: 90deg; }
 .row__detail { margin-top: 3px; }
 .row__detail.is-open { margin-top: 10px; }
-.row__feedback { grid-column: 2 / -1; margin-top: 6px; color: var(--ink-soft); }
 .row__detail > div { border-left: 2px solid rgb(0 166 80 / .2); padding-left: 12px; }
 .row__detail .row__line + .row__line { margin-top: 8px; }
 .project-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 28px; margin-top: 18px; }
@@ -808,10 +807,6 @@ span.fog__slow { margin: 0 0 0 8px; }
 .live-unit { display: inline; white-space: nowrap; }
 
 /* 首页、清单的回执和事项详情的失败回执在正文里占位。 */
-:is(.page--items, .page--live:has(#needs)) #item-action-receipts,
-[data-record="item"] #item-action-receipts:has(> .site-notice.is-fail) { position: relative; inset: auto; transform: none; margin: 10px auto 14px; max-width: min(480px, 100%); scroll-margin-top: calc(var(--bar-bottom, 70px) + 12px); }
-:is(.page--items, .page--live:has(#needs)) #item-action-receipts::before,
-[data-record="item"] #item-action-receipts:has(> .site-notice.is-fail)::before { top: -8px; height: 8px; }
 #item-action-receipts .site-notice { min-width: min(300px, 100%); }
 #item-action-receipts .site-notice__head, #item-action-receipts .site-notice__name { text-wrap: pretty; }
 [data-record="item"] #item-action-receipts:has(> .site-notice.is-ok:only-child) { top: 72px; }
@@ -871,8 +866,6 @@ span.fog__slow { margin: 0 0 0 8px; }
 [data-read="unavailable"] .lamp:not([data-tone])::after { opacity: 0 !important; animation: none !important; }
 [data-read="unavailable"] .lamp:not([data-tone])::before { opacity: 1 !important; box-shadow: inset 0 0 0 1.5px #b9b6ad !important; }
 .live-offline [data-needs-pc] { color: var(--muted); opacity: .5; filter: grayscale(1); cursor: default; }
-.live-pc-note { display: none; font-size: 13px; line-height: 21px; color: var(--muted); margin-left: 8px; }
-.live-offline .live-pc-note { display: inline; }
 .live-offline .chart.is-empty :is(.chart__head,.chart__plot > :not(.chart__wait)) { display: none; }
 .live-offline .chart.is-empty .chart__plot { height: auto !important; min-height: 0; margin: 0; }
 .live-offline .chart.is-empty .chart__wait { position: static; display: block; padding: 8px 0; text-align: left; }
@@ -916,25 +909,6 @@ span.fog__slow { margin: 0 0 0 8px; }
 .page--live button.trust-note[data-trust-view]:hover { color: #474b45; background: #e1e4de; text-decoration-style: solid; }
 .page--live button.trust-note[data-trust-view]:focus-visible { outline: 2px solid #00A650; outline-offset: 3px; }
 .page--live .live-mark__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 展开说明占用所在行的空间，下面的内容随行下移。 */
-.page--live :has(> #live-privacy-note) { flex-wrap: wrap; }
-#live-privacy-note {
-  display: block;
-  flex: 0 0 100%;
-  grid-column: 1 / -1;
-  box-sizing: border-box;
-  width: fit-content;
-  max-width: min(100%, 22rem);
-  margin: 6px 0 2px;
-  padding: 8px 11px;
-  border: 1px solid #d7ddd4;
-  border-radius: 10px;
-  background: #fff;
-  color: var(--ink, #242a23);
-  font: 14px/1.6 var(--sans, sans-serif);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 /* 离线复用各页现有横条，不另外叠一条；动效照常播（本人禁令：连不上时也不停）。 */
 .live-offline #notices > :is(.notice, .l1-unreadable-note) { padding: 14px 20px; border: 1px solid #d5d6d0; border-radius: 12px; background: #eeefeb; color: #4d5149; font-size: 16px; font-weight: 600; line-height: 1.6; }
 

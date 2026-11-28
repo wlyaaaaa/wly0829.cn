@@ -356,10 +356,12 @@
       const who = (window.Live?.viewerKind?.() ?? viewer) === 'owner' ? '你' : '本人';
       notes.push(`有问题，AI 已接手在修，不用${who}动手`);
     }
-    const why = data.why, at = readingAt(data), shared = sameReadingReason(data, cover);
+    const keepDate = value => !data.read_error && data.gray_reason === 'stale' && typeof value === 'string'
+      ? value.replace(/^这次没读到[，,]\s*(?:最近一次记录于|上一次读到是)(?=\s*\d)/, '数据截止') : value;
+    const why = keepDate(data.why), at = readingAt(data), shared = sameReadingReason(data, cover);
     const measured = Date.parse(at), coveredCutoff = Number.isFinite(measured) && measured === Date.parse(readingAt(cover))
       && [cover?.why, cover?.text, cover?.stale_text].some(isReadingCutoff);
-    const cutoff = data.stale_text || (tone === 'gray' && !data.read_error && staleText({ ...data, stale: true }));
+    const cutoff = keepDate(data.stale_text) || (tone === 'gray' && !data.read_error && staleText({ ...data, stale: true }));
     if (why && !shared && why !== data.text && !sameCutoffNote(why, cutoff) && !cutoffShown?.(why)) notes.push(fieldHtml(why, { name: '状态说明' }));
     const alert = data.alert_at;
     if (tone === 'red' && Number.isFinite(Date.parse(alert)) && !sp(why).includes('最后读到')) {
@@ -424,7 +426,7 @@
   const pendingField = v => v?.visibility === 'pending' || v?.rewrite === 'pending';
   function explanationButton(type, label, subject, explanation, group = false) {
     const lock = type === 'owner' ? '<span class="live-mark__lock" aria-hidden="true">🔒</span>' : '';
-    return `<button type="button" class="trust-note live-mark live-mark--${type}${group ? ' live-mark--group' : ''}" title="${esc(label)} · 点开看说明" data-trust-context="${esc(subject)}" data-trust-explanation="${esc(explanation)}" aria-expanded="false" aria-controls="live-privacy-note" data-trust-view>${lock}<span class="live-mark__label">${esc(label)}</span></button>`;
+    return `<button type="button" class="trust-note live-mark live-mark--${type}${group ? ' live-mark--group' : ''}" title="${esc(label)} · 点开看说明" data-trust-context="${esc(subject)}" data-trust-explanation="${esc(explanation)}" aria-haspopup="dialog" data-trust-view>${lock}<span class="live-mark__label">${esc(label)}</span></button>`;
   }
   // 新私事规则（本人 11-24 02:56）：访客版只有被标对话里写的字能藏，写成普通字，不画锁、不打码、不变灰。
   // 一大块的（hidden_block）原位写“这里是……，所以不予展示”；其余后台还标着藏的，只写“〈哪一样〉仅本人可见”这句普通字。
@@ -508,7 +510,7 @@
   const hiddenMore = () => '';
   function escapeNotes(text) {
     // 只让共用函数生成的固定结构通过，其余内容一律按文字显示。
-    return String(text ?? '').split(/(<button type="button" class="trust-note live-mark live-mark--(?:owner(?: live-mark--group)?|rewritten|reworded)" title="[^"<>]*" data-trust-context="[^"<>]*" data-trust-explanation="[^"<>]*" aria-expanded="false" aria-controls="live-privacy-note" data-trust-view>(?:<span class="live-mark__lock" aria-hidden="true">🔒<\/span>)?<span class="live-mark__label">[^<]*<\/span><\/button>)/g).map((part, index) => index % 2 ? part : esc(part)).join('');
+    return String(text ?? '').split(/(<button type="button" class="trust-note live-mark live-mark--(?:owner(?: live-mark--group)?|rewritten|reworded)" title="[^"<>]*" data-trust-context="[^"<>]*" data-trust-explanation="[^"<>]*" aria-haspopup="dialog" data-trust-view>(?:<span class="live-mark__lock" aria-hidden="true">🔒<\/span>)?<span class="live-mark__label">[^<]*<\/span><\/button>)/g).map((part, index) => index % 2 ? part : esc(part)).join('');
   }
   function trustText(text, kind = viewer) {
     if (typeof text === 'number' && !Number.isFinite(text)) text = '';
@@ -676,6 +678,7 @@
   const FAILED_TEXT = {
     cockpit_action_not_allowed: '后台现在不让这张卡这样办，没保存上。卡先留着，可以点“问情况”交给 AI 处理。',
     cockpit_owner_required: '这台设备没配对，没保存上。',
+    cockpit_owner_rate_limited: '这台设备请求太频繁，稍等再试。',
   };
   const ITEM_FAILURE_MESSAGES = new Map([
     ['这次提交编号不正确。', '这次提交的编号不对，刷新页面再点一次。'],
@@ -690,7 +693,7 @@
     ['public_request_invalid', '这次提交的内容不对，刷新页面再点一次。'],
     ['public_request_too_large', '这次提交的内容太多，少选几条再点。'],
   ]);
-  const ITEM_RECEIPT_ACCEPTED = '已收下，还在写', ITEM_RECEIPT_UNKNOWN = '还没查到结果，会接着查这一次';
+  const ITEM_RECEIPT_ACCEPTED = '已提交，等结果', ITEM_RECEIPT_UNKNOWN = '还没确认结果';
   const ITEM_RECEIPT_MISSING = '没查到这一次的记录，可能没送到；刷新看看事项变了没有，没变就再点一次。';
   function readableWriteReason(receipt) {
     const { error, message } = receipt || {};
@@ -732,7 +735,7 @@
     }
     const failedText = failed.map(f => `「${f.name}」：${f.message.replace(/[。.]+$/, '')}`).join('；');
     const text = word => [`${word} ${saved.length} 件` + (pending ? `，正在写入 ${pending} 件` : '') + '。',
-      unconfirmed && (followReceipt ? `暂时没读到 ${unconfirmed} 件的结果，稍后刷新可以看最新状态。` : `还没确认 ${unconfirmed} 件，再点一次可继续核对。`),
+      unconfirmed && `还没确认 ${unconfirmed} 件，再点一次可继续核对。`,
       failed.length && `没生效 ${failed.length} 件：${failedText}。`].filter(Boolean).join('\n');
     return { saved, pending, unconfirmed, failed, receipts, text };
   }
@@ -753,10 +756,10 @@
     for (const item of rows) {
       const { until, created_at } = receipts[item.id] || {};
       const saved = { version: item.item_version, kind: item.kind, intent, until, created_at, at: Date.now() };
-      if (intent === 'ack' || intent === 'decline') {
+      if (['ack', 'decline', 'close_report'].includes(intent)) {
         // 待办可能先撤下，退出记录稍后才到。只保留重摆这张退出卡所需的字段。
-        const { id, kind, text, title, project, visibility, public: audience, visitor_labels } = item;
-        saved.exit = { id, kind, text, title, project, visibility, public: audience, visitor_labels };
+        const { id, kind, text, title, project, visibility, public: audience, visitor_labels, owner_item, item_id } = item;
+        saved.exit = { id, kind, text, title, project, visibility, public: audience, visitor_labels, owner_item, item_id };
       }
       all[item.id] = saved;
     }
@@ -784,33 +787,17 @@
   const addressed = (text, kind = viewer) => kind === 'owner' ? text : text.replaceAll('你', '本人');
   const publicationNote = (name, meta) => meta?.publicationRevoked ? `${name}正在更新访客版，稍后自动补上。` : '';
   const itemTitleField = item => item.text && typeof item.text === 'object' ? { ...item, ...item.text } : item.text == null && item.title != null ? { ...item, text: item.title } : item;
-  function itemReceipt(head = '正在保存…', detail = '', trigger = null) {
-    const lane = document.getElementById('item-action-receipts');
-    const ownSpace = lane && document.body.matches('.page--items, .page--live:has(#needs)');
-    // 清单滚到某组才操作时，胶囊在那组的标题与事项之间占位，保持原来的通知样式。
-    const groups = ownSpace && document.querySelector('.page--items #groups');
-    const card = trigger?.closest('.lb-card');
-    if (groups) (card?.id === 'reports' ? groups : card?.querySelector('.lb-rows') || groups).before(lane);
+  function itemReceipt(head = '正在保存…', detail = '') {
     const receipt = window.SiteNotice(head, detail, 'item-action-receipts');
     const format = () => {
       for (const text of receipt.note.querySelectorAll('.site-notice__head, .site-notice__name')) text.innerHTML = itemTextUnits(esc(text.textContent));
     };
-    const reveal = () => {
-      if (ownSpace || lane && document.body.dataset.record === 'item' && receipt.note.classList.contains('is-fail')) {
-        lane.scrollIntoView({ block: 'nearest' });
-      }
-    };
-    format(); reveal();
-    return { ...receipt, set(...args) {
-      const box = receipt.note.getBoundingClientRect(), visible = box.bottom > 0 && box.top < innerHeight;
-      // 结束最后一份普通汇报、或者改变筛选时，回执不能留在收起的卡里。
-      const moved = groups && lane.closest('[hidden], .is-away');
-      if (moved) groups.before(lane);
-      receipt.set(...args); format();
-      if (visible || moved) reveal();
-    } };
+    format();
+    return { ...receipt, set(...args) { receipt.set(...args); format(); } };
   }
-  function itemFeedback(trigger, message) { itemReceipt(undefined, '', trigger).set(/^(?:已|好)/.test(message) ? 'ok' : 'fail', message); }
+  function itemFeedback(message, { ok = /^(?:已|好)/.test(message), retry, retryLabel } = {}) {
+    return itemReceipt(message).set(ok ? 'ok' : 'fail', message, { retry, retryLabel });
+  }
   // 再点一次用页面上最新的那份（版本变了的卡，重读后按新版本提交）。
   const latestItem = item => [...actionSets.values()].reverse().find(it => it.id === item.id && it.item_version) || item;
   // 点了确认、还没回结果就刷新或离开：记下这次办的是哪几件（30 分钟），回到同一页按同一次操作接着查、照常弹回执；有了结果的就不再记（M945）
@@ -822,87 +809,93 @@
   function keepWriting(rows, entry) {
     try { const all = writingItems(); for (const item of rows) { if (entry) all[item.id] = { ...entry, row: item }; else delete all[item.id]; } localStorage.setItem(WRITING_KEY, JSON.stringify(all)); } catch { /* 存不下就只靠本页 */ }
   }
-  const failedReceipts = new WeakMap();
-  // 写回、跟查到真结果、弹回执。resume：回到页面接着查上回那一次，只按那次的提交编号查，不另起一笔。
-  async function saveItems(rows, intent, { trigger = null, extra = '', complete = () => {}, resume = null } = {}) {
-    const wording = CONFIRM_ITEM[intent], live = window.Live, lane = document.getElementById('item-action-receipts'), started = resume?.at ?? Date.now();
-    // 等你的事页：后台回了“已写成”的从清单撤下；没回、没写上的留在原处（本人 11-26 00:13：显示的结果必须是后台真回的）。
-    // 后台的回执（下去的时刻、几点再提醒）一并交给页面，先摆上的那条照回执写，不拿浏览器的钟算
-    const project = (saved, receipts = {}) => {
-      if (wording.action && lane) lane.dispatchEvent(new CustomEvent('item-write', { detail: { items: rows, saved, intent, at: started, receipts } }));
+  const failedReceipts = new Map();
+  // 回到页面只查原提交编号。混选的各个办法共用一次提交及一张回执。
+  async function saveItems(plan, { trigger = null, complete = () => {}, resume = null, batch = false } = {}) {
+    const live = window.Live, lane = document.getElementById('item-action-receipts'), started = resume?.at ?? Date.now();
+    const rows = plan.map(p => p.item), writes = plan.filter(p => CONFIRM_ITEM[p.intent].action);
+    const follow = plan.filter(p => !CONFIRM_ITEM[p.intent].action);
+    const group = (entries, run) => {
+      for (const intent of new Set(entries.map(p => p.intent))) run(intent, entries.filter(p => p.intent === intent).map(p => p.item));
     };
+    const project = (intent, items, saved, receipts = {}) =>
+      lane?.dispatchEvent(new CustomEvent('item-write', { detail: { items, saved, intent, at: started, receipts } }));
     const nameOf = item => fieldText(item.text || item.title, 'owner');
-    // 点下去马上有动静：按钮换成“正在办…”，弹窗写“正在保存…”。
+    const key = entries => JSON.stringify(entries.map(p => [p.item.id, p.intent]).sort());
     const busy = on => {
       if (!trigger) return;
       if (on) { trigger.dataset.busyLabel ??= trigger.textContent; trigger.textContent = '正在办…'; trigger.disabled = true; trigger.classList.add('is-busy'); return; }
       if (trigger.dataset.busyLabel != null) trigger.textContent = trigger.dataset.busyLabel;
       delete trigger.dataset.busyLabel; trigger.disabled = false; trigger.classList.remove('is-busy');
     };
+    const attempt = started + '-' + Math.random().toString(36).slice(2, 8);
     rows.forEach(item => itemWrites.add(item.id));
-    if (!resume) keepWriting(rows, { batch: started + '-' + Math.random().toString(36).slice(2, 8), at: started, intent, page: location.pathname });
-    busy(true); project(null);
-    const receiptKey = items => JSON.stringify([intent, ...items.map(item => item.id).sort()]);
-    const key = receiptKey(rows);
-    for (const note of lane?.querySelectorAll('.is-fail') || []) {
-      const previous = failedReceipts.get(note);
-      if (previous?.key === key) previous.close();
-    }
-    const source = trigger?.isConnected ? trigger : document.querySelector(`.lb-item[data-key="${CSS.escape(rows[0].id)}"]`);
-    const receipt = itemReceipt('正在保存…', rows.length > 1 ? `${rows.length} 件` : nameOf(rows[0]), source);
+    group(writes, (intent, items) => {
+      if (!resume) keepWriting(items, { batch: attempt, at: started, intent, page: location.pathname, bundled: batch });
+      project(intent, items, null);
+    });
+    busy(true);
+    failedReceipts.get(key(plan))?.close();
+    failedReceipts.delete(key(plan));
+    const receipt = itemReceipt('正在保存…', rows.length > 1 ? rows.length + ' 件' : nameOf(rows[0]));
+    const onAccepted = () => receipt.set('busy', ITEM_RECEIPT_ACCEPTED);
     try {
-      // 没结果就按同一编号接着只读查。回到页面恢复时查一轮，留在本页最多再查三轮。
-      const saved = [], failed = [], receipts = {};
-      let pending = rows;
-      const allAccepted = items => items.every(item => receipts[item.id]?.status === 'waiting_undo');
-      const onAccepted = rows.length === 1 ? () => receipt.set('busy', ITEM_RECEIPT_ACCEPTED) : null;
-      for (let round = 0; pending.length && round < (resume ? 1 : 4); round++) {
-        if (round) receipt.set('busy', allAccepted(pending) ? ITEM_RECEIPT_ACCEPTED : ITEM_RECEIPT_UNKNOWN);
-        const result = await writeItems(live, pending, wording.action, true, !!resume || round > 0, onAccepted);
-        saved.push(...result.saved); failed.push(...result.failed); Object.assign(receipts, result.receipts);
-        pending = pending.filter(item => !result.saved.includes(item.id) && !result.failed.some(f => f.item === item));
-      }
-      const unsure = rows.filter(item => !saved.includes(item.id) && !failed.some(f => f.item === item));
-      // 读不到结果时仍保留原提交编号，之后可以继续只读查询。
-      keepWriting(rows.filter(item => !unsure.includes(item)), null);
-      rememberSaved(rows.filter(item => saved.includes(item.id)), intent, receipts);
-      project(saved, receipts);
-      // 只用本次操作的回执确认办成。退出名单不说明是哪次操作写成的。
-      const left = rows.filter(item => !saved.includes(item.id));
-      // 晚点提醒几点再提醒照后台回执说（回执的 until，没有就用后台回话里的“X月X日 10:00 再提醒”），后台没说就不写几点
-      const remind = intent === 'later' && [...new Set(saved.map(id => receipts[id]).map(r => r?.until ? `${date(r.until).split('-').map(Number).join('月')}日 ${time(r.until)}` : String(r?.message || '').match(/(\d{1,2}月\d{1,2}日 \d{1,2}:\d{2}) 再提醒/)?.[1] || ''))];
-      const savedText = remind ? '已放到你放着' + (remind.length === 1 && remind[0] ? `，${remind[0]} 再提醒` : '') : wording.saved;
-      if (!left.length) receipt.set('ok', savedText + (rows.length > 1 ? `（${rows.length} 件）` : ''), { name: extra || (rows.length > 1 ? '' : nameOf(rows[0])) });
-      else {
-        const accepted = unsure.length > 0 && allAccepted(unsure);
-        const waitingText = accepted ? ITEM_RECEIPT_ACCEPTED : ITEM_RECEIPT_UNKNOWN;
-        const missing = failure => failure.error === 'cockpit_action_missing';
-        const reasonFor = failure => readableWriteReason(receipts[failure.item.id]);
-        const failure = failed[0], batch = rows.length > 1;
-        const reason = failure && !missing(failure) && reasonFor(failure);
-        const missingCount = failed.filter(missing).length, failedCount = failed.length - missingCount;
-        const unknownCount = (accepted ? 0 : unsure.length) + missingCount;
-        const head = batch ? [
-          saved.length && `保存上 ${saved.length} 件`, failedCount && `没保存上 ${failedCount} 件`,
-          accepted && `已收下、还在写 ${unsure.length} 件`, unknownCount && `还没确认 ${unknownCount} 件`,
-        ].filter(Boolean).join('，') : failure
-          ? (missing(failure) ? ITEM_RECEIPT_MISSING : reason ? `没保存上：${reason}` : '没保存上') : waitingText;
-        const details = batch ? [...failed.map(f => {
-          const detail = missing(f) ? ITEM_RECEIPT_MISSING : reasonFor(f) || FAILED_TEXT[f.error];
-          return `「${f.name}」：${detail}`;
-        }), unsure.length && waitingText] : [nameOf(rows[0]), failure && !reason && !missing(failure) && FAILED_TEXT[failure.error]];
-        receipt.set('fail', head,
-          { name: [...details, extra].filter(Boolean).join('\n'), error: failed.map(f => f.error).filter(Boolean).join(','), retry: () => saveItems(left.map(latestItem), intent, { trigger, complete }) });
-        failedReceipts.set(receipt.note, { key: receiptKey(left), close: receipt.close });
-      }
-      complete(saved);
-      await live.refresh();
+      const copying = follow.length ? copy(follow.map(({ item, intent }) => live.copy(item, intent === 'decline_copy' ? 'decline' : intent)).join('\n\n')) : null;
+      const receipts = !writes.length ? {} : batch
+        ? await live.ownerBatch(writes.map(p => ({ item: p.item, action: CONFIRM_ITEM[p.intent].action })), !!resume, onAccepted)
+        : (await writeItems(live, writes.map(p => p.item), CONFIRM_ITEM[writes[0].intent].action, true, !!resume, onAccepted)).receipts;
+      const applied = id => receipts[id]?.status === 'applied';
+      const waiting = id => ['waiting_undo', 'unknown'].includes(receipts[id]?.status);
+      const saved = writes.filter(p => applied(p.item.id));
+      const unsure = writes.filter(p => waiting(p.item.id));
+      const failed = writes.filter(p => !applied(p.item.id) && !waiting(p.item.id));
+      const copied = await copying;
+      keepWriting([...saved, ...failed].map(p => p.item), null);
+      group(writes, (intent, items) => {
+        const done = items.filter(it => applied(it.id));
+        rememberSaved(done, intent, receipts);
+        project(intent, items, done.map(it => it.id), receipts);
+      });
+      complete([...saved, ...(copied ? follow : [])].map(p => p.item.id));
+      const accepted = unsure.filter(p => receipts[p.item.id]?.status === 'waiting_undo').length;
+      const failureText = ({ item }) => {
+        const reply = receipts[item.id], reason = readableWriteReason(reply) || FAILED_TEXT[reply?.error];
+        return reply?.status === 'missing' ? ITEM_RECEIPT_MISSING : reason || '请刷新后再试。';
+      };
+      const copyText = follow.length ? (copied ? '已复制，粘贴到 AI 对话发送' : '没复制成，请再点一次') : '';
+      const left = [...failed, ...unsure, ...(!copied ? follow : [])];
+      const savedText = ({ item, intent }) => {
+        if (intent !== 'later') return CONFIRM_ITEM[intent].saved;
+        const r = receipts[item.id], when = r?.until ? date(r.until).split('-').map(Number).join('月') + '日 ' + time(r.until)
+          : String(r?.message || '').match(/(\d{1,2}月\d{1,2}日 \d{1,2}:\d{2}) 再提醒/)?.[1];
+        return '已放到你放着' + (when ? '，' + when + ' 再提醒' : '');
+      };
+      const reportSaved = saved.filter(p => p.intent === 'close_report').length;
+      const count = (n, text) => n && text + ' ' + n + ' 件';
+      const head = batch && writes.length ? [
+        count(saved.length, '保存上'), count(failed.length, '没保存上'),
+        count(accepted, ITEM_RECEIPT_ACCEPTED), count(unsure.length - accepted, ITEM_RECEIPT_UNKNOWN),
+      ].filter(Boolean).join('，') : saved.length ? savedText(saved[0]) : failed.length
+        ? (receipts[failed[0].item.id]?.status === 'missing' ? ITEM_RECEIPT_MISSING : '没保存上：' + failureText(failed[0]))
+        : unsure.length ? (accepted ? ITEM_RECEIPT_ACCEPTED : ITEM_RECEIPT_UNKNOWN) : copyText;
+      const details = [
+        ...(!batch && head !== copyText ? [nameOf(writes[0].item)] : []),
+        ...(batch ? failed.map(p => '「' + nameOf(p.item) + '」：' + failureText(p)) : []),
+        batch && reportSaved && '已关掉 ' + reportSaved + ' 份汇报',
+        copyText !== head && copyText, copied && 'AI 处理后按编号关卡。',
+      ].filter(Boolean).join('\n');
+      const state = failed.length || (follow.length && !copied) ? 'fail' : unsure.length ? 'busy' : 'ok';
+      receipt.set(state, head, { name: details,
+        error: failed.map(p => receipts[p.item.id]?.error).filter(Boolean).join(','),
+        retry: left.length ? () => saveItems(left.map(p => ({ ...p, item: latestItem(p.item) })), { trigger, complete, batch }) : null });
+      if (left.length) failedReceipts.set(key(left), receipt);
     } finally {
       rows.forEach(item => itemWrites.delete(item.id));
       busy(false);
     }
+    if (writes.length) void live.refresh();
   }
-  // 回到页面时（本人设备、读到本人份以后）把这一页上回没回结果的那几次接着查完，一页只查一回
+  // 回到同一页时恢复整次操作，包括不同办法。
   let resumeChecked = false;
   function resumeItemWrites() {
     if (resumeChecked || viewer !== 'owner' || !window.Live?.canOwnerAct?.()) return;
@@ -910,10 +903,34 @@
     const batches = new Map();
     for (const entry of Object.values(writingItems())) {
       if (entry?.page !== location.pathname || !entry.row?.id || !CONFIRM_ITEM[entry.intent]?.action || itemWrites.has(entry.row.id)) continue;
-      if (!batches.has(entry.batch)) batches.set(entry.batch, { at: entry.at, intent: entry.intent, rows: [] });
-      batches.get(entry.batch).rows.push(entry.row);
+      if (!batches.has(entry.batch)) batches.set(entry.batch, { at: entry.at, bundled: entry.bundled, plan: [] });
+      batches.get(entry.batch).plan.push({ item: entry.row, intent: entry.intent });
     }
-    for (const batch of batches.values()) saveItems(batch.rows, batch.intent, { resume: batch });
+    for (const batch of batches.values()) void saveItems(batch.plan, { resume: batch, batch: batch.bundled });
+  }
+
+  function showItemDialog(dialog, trigger, apply) {
+    const viewport = window.visualViewport;
+    const size = () => {
+      if (!viewport) return;
+      const zoom = Math.max(1, 1 / viewport.scale);
+      dialog.style.setProperty('--item-confirm-zoom', zoom);
+      dialog.style.setProperty('--item-confirm-width', `${viewport.width / zoom}px`);
+    };
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog || event.target.closest('[data-cancel]')) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+      viewport?.removeEventListener('resize', size);
+      dialog.remove();
+      trigger.focus({ preventScroll: true });
+    }, { once: true });
+    dialog.querySelector('[data-apply]').addEventListener('click', () => { dialog.close(); void apply(); }, { once: true });
+    size();
+    viewport?.addEventListener('resize', size);
+    document.body.append(dialog);
+    dialog.showModal();
+    dialog.querySelector('[autofocus]').focus({ preventScroll: true });
   }
 
   function confirmItems(trigger, items, intent, complete = () => {}) {
@@ -925,9 +942,9 @@
     const wording = CONFIRM_ITEM[intent], live = window.Live, writes = direct || items;
     if (!items.length || !wording || items.some(item => itemWrites.has(item.id)) || document.querySelector('.live-item-confirm[open]')) return;
     // M803：访客（含本人切到看公开版）点关掉类按钮、多选后的处理按钮，和同页别的按钮一样弹全站共用的可信设备说明框；本人设备一时办不了的仍走短浮窗
-    if (!live?.canOwnerAct?.()) { if (viewer !== 'owner') window.TrustModal?.show(); else itemFeedback(trigger, '不是可信设备'); return; }
+    if (!live?.canOwnerAct?.()) { if (viewer !== 'owner') window.TrustModal?.show(); else itemFeedback('不是可信设备'); return; }
     if (wording.action && writes.some(item => !item.item_version || !item.owner_actions?.includes(wording.action))) {
-      itemFeedback(trigger, '这件事刚刚有变化，请重读后再试。'); return;
+      itemFeedback('这件事刚刚有变化，请重读后再试。'); return;
     }
     // 本人版列全：选了几件就列几件。
     const names = (rows, id = '') => `<ul${id ? ` id="${id}"` : ''} class="live-item-confirm__name live-item-confirm__list">${rows.map(item => `<li>${esc(fieldText(item.text || item.title, 'owner'))}</li>`).join('')}</ul>`;
@@ -946,44 +963,9 @@
         <button type="button" data-cancel autofocus>${esc(wording.cancel)}</button>
         <button type="button" data-apply>${esc(wording.confirm)}</button>
       </div></div>`;
-    const viewport = window.visualViewport;
-    function size() {
-      if (!viewport) return;
-      const zoom = Math.max(1, 1 / viewport.scale);
-      dialog.style.setProperty('--item-confirm-zoom', zoom);
-      dialog.style.setProperty('--item-confirm-width', `${viewport.width / zoom}px`);
-    }
-    dialog.addEventListener('click', event => {
-      if (event.target === dialog || event.target.closest('[data-cancel]')) dialog.close();
-    });
-    dialog.addEventListener('close', () => {
-      viewport?.removeEventListener('resize', size);
-      dialog.remove();
-      trigger.focus({ preventScroll: true });
-    }, { once: true });
-    dialog.querySelector('[data-apply]').addEventListener('click', async () => {
-      dialog.close();
-      if (direct) {
-        // 先复制（要趁这次点按），再按各卡原编号写回；两组结果在同一张回执里报。
-        const ok = await copy(follow.map(item => live.copy(item, 'decline')).join('\n\n'));
-        if (ok) complete(follow.map(item => item.id));
-        await saveItems(direct, intent, { trigger, complete, extra: `有后续的 ${follow.length} 件` + (ok ? '已复制，粘贴到 AI 对话发送。' : '没复制成，请再试。') });
-        return;
-      }
-      if (!wording.action) {
-        // 有后续的“不办了”、办完了：不写后台，复制一段带卡编号的话给 AI，卡留着等 AI 按编号关。
-        const ok = await copy(items.map(item => live.copy(item, intent === 'decline_copy' ? 'decline' : intent)).join('\n\n'));
-        itemReceipt().set(ok ? 'ok' : 'fail', ok ? '已复制，粘贴到 AI 对话发送' : '没复制成，请再点一次', { name: ok ? (intent === 'decline_copy' ? 'AI 办完后续再关这张卡。' : 'AI 核实后按编号关卡。') : '' });
-        if (ok) complete(items.map(item => item.id));
-        return;
-      }
-      await saveItems(items, intent, { trigger, complete });
-    }, { once: true });
-    size();
-    viewport?.addEventListener('resize', size);
-    document.body.append(dialog);
-    dialog.showModal();
-    dialog.querySelector('[autofocus]').focus({ preventScroll: true });
+    showItemDialog(dialog, trigger, () => saveItems(
+      items.map(item => ({ item, intent: follow.includes(item) ? 'decline_copy' : intent })),
+      { trigger, complete, batch: writes.length > 1 }));
   }
   // 等你的事页多选核对框（在那一页自己的代码里）要用的：哪件正在写、某种办法写回后台用哪个动作。只读，不改原来的路子
   const itemWriting = id => itemWrites.has(id), itemWriteAction = intent => CONFIRM_ITEM[intent]?.action;
@@ -1140,44 +1122,10 @@
     const button = e.target.closest?.('[data-needs-pc]');
     if (!button || !offline() || e.type === 'keydown' && !['Enter', ' '].includes(e.key)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    let note = button.nextElementSibling;
-    if (!note?.matches('.live-pc-note')) { note = document.createElement('span'); note.className = 'live-pc-note'; note.setAttribute('role', 'status'); button.after(note); }
-    note.textContent = '电脑连不上，连上后再办';
+    itemFeedback('电脑连不上，连上后再办');
   }
   window.addEventListener?.('click', needsPc, true);
   window.addEventListener?.('keydown', needsPc, true);
-
-  let privacyAnchor, privacyNote;
-  const privacyObserver = typeof MutationObserver === 'function' ? new MutationObserver(() => {
-    if (privacyAnchor && !privacyAnchor.isConnected) closePrivacyNote();
-  }) : null;
-  function closePrivacyNote() {
-    privacyAnchor?.setAttribute('aria-expanded', 'false');
-    privacyAnchor?.removeAttribute('aria-describedby');
-    privacyNote?.remove();
-    privacyObserver?.disconnect();
-    privacyAnchor = privacyNote = null;
-  }
-  window.addEventListener?.('click', e => {
-    const button = e.target.closest?.('button[data-trust-view]');
-    if (!button) { if (!privacyNote?.contains(e.target)) closePrivacyNote(); return; }
-    const wasOpen = button === privacyAnchor;
-    e.preventDefault(); e.stopImmediatePropagation();
-    closePrivacyNote();
-    if (wasOpen) return;
-    privacyAnchor = button;
-    privacyNote = document.createElement('span');
-    privacyNote.id = 'live-privacy-note';
-    privacyNote.setAttribute('role', 'status');
-    privacyNote.textContent = button.dataset.trustExplanation;
-    button.after(privacyNote);
-    button.setAttribute('aria-expanded', 'true');
-    button.setAttribute('aria-describedby', privacyNote.id);
-    privacyObserver?.observe(document.body, { childList: true, subtree: true });
-  }, true);
-  window.addEventListener?.('keydown', e => {
-    if (privacyNote && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closePrivacyNote(); }
-  }, true);
 
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-action-set]');
@@ -1195,27 +1143,29 @@
     if (intent) { confirmItems(btn, [item], intent); return; }
     if (guard(e) || itemWrites.has(item.id)) return;
     if (a.kind === 'copy') {
-      const ok = await copy(a.text ?? window.Live.copy(item, a.intent || 'ask'));
-      flash(btn, ok ? '已复制' : '没复制成');
-      if (ok && INTENT[a.intent]) { actionReceipts()[item.id] = { intent: a.intent, at: Date.now() }; saveReceipts(); refreshReceipts(); }
+      const copyItem = async event => {
+        if (event && guard(event)) return;
+        const ok = await copy(a.text ?? window.Live.copy(item, a.intent || 'ask'));
+        itemFeedback(ok ? '已复制' : '没复制成', { retry: ok ? null : copyItem });
+        if (ok && INTENT[a.intent]) { actionReceipts()[item.id] = { intent: a.intent, at: Date.now() }; saveReceipts(); refreshReceipts(); }
+      };
+      await copyItem();
     }
     if (a.kind === 'open') {
-      btn.disabled = true;
-      try {
-        const r = await window.Live.open(item.id, a.target, a.href);
-        const row = btn.closest('.row') || btn.parentElement;
-        row.querySelector('.row__feedback')?.remove();
-        const note = document.createElement('p'); note.className = 'row__sub row__feedback'; note.setAttribute('role', 'status'); note.textContent = r.text; row.append(note);
-        if (r.path) {
-          const copyPath = document.createElement('button');
-          copyPath.type = 'button'; copyPath.className = 'btn btn--sm'; copyPath.textContent = '复制路径';
-          copyPath.addEventListener('click', async (event) => {
-            if (!guard(event)) flash(copyPath, (await copy(r.path)) ? '已复制' : '没复制成');
-          });
-          note.append(' ', copyPath);
-        } else setTimeout(() => note.remove(), 8000);
-      }
-      finally { btn.disabled = false; }
+      const openItem = async () => {
+        btn.disabled = true;
+        const receipt = itemReceipt('正在打开…');
+        try {
+          const r = await window.Live.open(item.id, a.target, a.href);
+          const copyPath = async event => {
+            if (guard(event)) return;
+            const ok = await copy(r.path);
+            itemFeedback(ok ? '已复制路径' : '没复制成', { retry: ok ? null : copyPath });
+          };
+          receipt.set(r.ok ? 'ok' : 'fail', r.text, { retry: r.ok ? null : r.path ? copyPath : openItem, retryLabel: r.path ? '复制路径' : undefined });
+        } finally { btn.disabled = false; }
+      };
+      await openItem();
     }
   });
 
@@ -2006,5 +1956,5 @@
       unavailable_since: row.unavailable_since || expired,
       last_online: row.last_online || (row.state === 'online' && age >= 0 ? row.observed_at : null) };
   }
-  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, choiceText, writeItems, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
+  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
 })();

@@ -97,7 +97,7 @@ class Preview(SimpleHTTPRequestHandler):
         path, _, query = self.path.partition('?')
         path = unquote(path)
         live = re.fullmatch(r'/__live/([A-Za-z0-9_-]+(?:/[A-Za-z0-9_.:-]+)*)', path)
-        computer = re.fullmatch(r'/__computer/(cockpit-device/pair|cockpit/open|cockpit/automation-settings|cockpit/actions(?:/receipt)?|cockpit/report/[A-Za-z0-9_.:-]{1,256})', path)
+        computer = re.fullmatch(r'/__computer/(cockpit-device/pair|cockpit/open|cockpit/automation-settings|cockpit/actions(?:/receipt|/batch)?|cockpit/report/[A-Za-z0-9_.:-]{1,256})', path)
         if not (live or computer) or any(part in {'.', '..'} for part in path.split('/')): return self.send_error(404)
         target = '/computer-access/' + ('live/v1/' + live[1] if live else 'api/' + computer[1])
         receipt = computer and computer[1] == 'cockpit/actions/receipt'
@@ -105,7 +105,7 @@ class Preview(SimpleHTTPRequestHandler):
         if self.command not in methods: return self.send_error(405)
         home = self.owner_lan()
         home_proxy = getattr(self.server, 'owner_lan', False)
-        if computer and computer[1] in {'cockpit/actions', 'cockpit/actions/receipt'}:
+        if computer and computer[1] in {'cockpit/actions', 'cockpit/actions/receipt', 'cockpit/actions/batch'}:
             origin = self.headers.get('Origin')
             if not self.physical_lan() or self.public_view() or (not receipt or origin is not None) and origin != 'http://' + self.headers.get('Host', ''):
                 return self.live_reply(403, b'{"status":"error","error":"public_origin_not_allowed"}')
@@ -126,7 +126,7 @@ class Preview(SimpleHTTPRequestHandler):
             if key in self.headers: headers[key] = self.headers[key]
         try:
             size = int(self.headers.get('Content-Length', '0')) if self.command == 'POST' else 0
-            if not 0 <= size <= 8192: return self.send_error(413)
+            if not 0 <= size <= (30 * 8192 if path == '/__computer/cockpit/actions/batch' else 8192): return self.send_error(413)
             # 和本人那份一样最多等 40 秒：后端慢时 8 秒就断会让访客页整片 502，页面还会重读、反倒加负担
             connection = HTTPConnection('127.0.0.1', getattr(self.server, 'upstream_port', 18793), timeout=40)
             try:
