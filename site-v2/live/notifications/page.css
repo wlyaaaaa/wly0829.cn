@@ -9,14 +9,14 @@
 .delivery-table th { color: var(--muted); font-weight: 400; font-size: 12px; text-align: left; }
 .delivery-table th,.delivery-table td { padding: 12px 16px; border-bottom: 1px solid var(--hair); vertical-align: top; }
 .delivery-table th:first-child,.delivery-table td:first-child { padding-left: 0; }
-.delivery-table th:nth-child(1) { width: 12%; }.delivery-table th:nth-child(2) { width: 24%; }.delivery-table th:nth-child(3) { width: 19%; }
+.delivery-table th:nth-child(1) { width: 12%; }.delivery-table th:nth-child(2) { width: 36%; }.delivery-table th:nth-child(3) { width: 16%; }
 .delivery-table .notify-route { overflow-wrap: anywhere; }
 .delivery-table details { font-size: 13px; color: var(--muted); }.delivery-table summary { cursor: pointer; }
 .delivery-note { margin: 0 0 18px; font-size: 14px; line-height: 24px; color: var(--muted); }
 .delivery-note:last-child { margin: 14px 0 0; }
 .delivery-detail { margin-top: 16px; padding: 14px 18px; border-radius: 16px; background: rgb(255 255 255 / .55); font-size: 14px; line-height: 24px; }
 #attention .stut { grid-template-columns: repeat(2,minmax(0,1fr)); }
-#attention .stut__card { min-height: 0; grid-template-columns: 80px fit-content(8em) minmax(0,1fr); grid-template-rows: 1fr auto; align-items: center; }
+#attention .stut__card { min-height: 0; grid-template-columns: 80px fit-content(8em) minmax(0,1fr); grid-template-rows: 1fr auto; column-gap: 8px; align-items: center; }
 #attention .stut__t { grid-row: auto; }
 #attention .stut__s { white-space: normal; overflow-wrap: anywhere; }
 .page--notifications .notify-nw { white-space: nowrap; }
@@ -62,7 +62,7 @@
 /* 这段说明（含“怎么发”）比上面几句长、会一直排到右边画里：右边让出画窗的四成，字停在画淡入之前 */
 .page--notifications .notify-meaning { padding-right: calc(var(--win) * .4); }
 #attention .stut__w { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; }
-#attention .notify-what { font-weight: 600; }
+#attention .notify-what { font-weight: 600; text-wrap: wrap; }
 .page--notifications .notify-why { color: var(--ink-soft, #55524b); }
 .page--notifications .notify-took { display: block; color: var(--muted); font-size: 12px; }
 .page--notifications .notify-link .more { margin-left: 0; padding-left: 0; translate: none; }

@@ -49,8 +49,7 @@
     const m = metric(id), n = val(id);
     if (n == null) return pcOffline() ? unread() : U.collectionText(marked(m?.label) ? '' : m?.label || '', m);
     if (typeof n === 'object') return sp(n);
-    const text = id === 'screen_on' && typeof n === 'number' ? n > 0 && n < 60 ? `${Math.floor(n)} 秒` : U.minutes(Math.floor(n / 60))
-      : m.unit === 'B' ? bytes(n) : m.unit === '℃' ? temperature(n) : m.unit === 's' ? V.dur(n) : typeof n === 'number' ? C.value(n, m.unit) : sp(n);
+    const text = m.unit === 'B' ? bytes(n) : m.unit === '℃' ? temperature(n) : m.unit === 's' ? V.dur(n) : typeof n === 'number' ? C.value(n, m.unit) : sp(n);
     return lowerText(m, 'value', sp(text));
   }
   function netText() { const kind = val('net_kind'); return kind == null ? unread() : kind === 'wifi' ? `WiFi${val('ssid') != null ? ` ${sp(val('ssid'))}` : ''}` : kind === 'none' ? '没网' : `${sp(kind).toUpperCase()}${val('carrier') ? ` ${sp(val('carrier'))}` : ''}`; }
@@ -197,7 +196,9 @@
     }
     if (id === 'network-timeline') {
       const totals = stateTotals(data)?.day, gap = data?.states?.findIndex(s => s.id === 'unrecorded');
-      return cutoffText(data, [['day', '上网状态']], { pendingLabel: USAGE_LABELS.pending }) + (gap >= 0 && totals?.[gap] > 60 ? '图上“没记录”是手机没留下上网状态的时段，不是没网。' : '');
+      const missingSeconds = gap >= 0 ? totals?.[gap] : 0;
+      const missingNote = missingSeconds > 60 ? `分网时段缺 ${V.dur(missingSeconds)}没收到${val('sim_seconds') != null ? '，上面“今天走 SIM 卡”是手机另报的当天合计。' : '。'}` : '';
+      return cutoffText(data, [['day', '上网状态']], { pendingLabel: USAGE_LABELS.pending }) + missingNote;
     }
     return '';
   }
@@ -601,6 +602,7 @@
         if (!charts) {
           traffic.replaceChildren();
           const dailyHost = chartHost(traffic, '近 30 天每天流量');
+          dailyHost.classList.add('phone-traffic-bars');
           const dailySeries = [
             { id: 'sim1', label: 'SIM1', hue: 'teal' }, { id: 'sim2', label: 'SIM2', hue: 'violet' }, { id: 'wifi', label: 'WiFi', hue: 'blue' },
           ];
