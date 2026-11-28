@@ -425,8 +425,12 @@
   let detailWatch, legacy = issue && p.has('fixture');
   const watch = ledger => window.Live.watch(ledger ? ledgerResource : detailResource, ledger ? ledgerQuery : null, {
     phase(s) {
-      if (record || !issue && (s.meta.publicationRevoked || archiveWatch || s.phase === 'none' && s.meta.status !== 403)) return;
+      if (record || !issue && (s.meta.publicationRevoked || archiveWatch)) return;
       heroRead.set(s); detailsRead.set(s);
+      if (!issue && !s.offline && s.phase === 'none' && s.meta.status !== 403) {
+        const text = hero.querySelector('.card__body > .fog .fog__say')?.lastChild;
+        if (text?.nodeValue === '这件事暂时读不到') text.nodeValue = '这件事这次没读到';
+      }
     },
     data(d, meta) {
       const kind = meta.viewer?.kind || 'public';
