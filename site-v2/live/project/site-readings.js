@@ -292,7 +292,7 @@
     U.html(b.viz, `<p class="site-lead">近 7 天 ${fmt(v, '个浏览器')}来过，页面被打开 ${fmt(p, '次')}</p>
       <div class="site-visit-grid"><div class="site-visit-counts"><strong>${fmt(v, '个浏览器')}</strong><p>页面被打开 ${fmt(p, '次')}</p>
       <p>电脑 ${fmt(dev.电脑, '次')} · 手机 ${fmt(dev.手机, '次')}</p><p>首次来 ${fmt(cohort.first_observed_in_window, '个')} · 以前来过 ${fmt(cohort.returning_observed_before_window, '个')}</p>
-      <p>${heading} ${fmt(value('cv_visitors'), '个')} ${U.visitorRewrittenTag('专用链接的读数名称', '', viewer)}</p>
+      <p class="site-cv-reading">${heading} <span>${fmt(value('cv_visitors'), '个')}</span> ${U.visitorRewrittenTag('专用链接的读数名称', '', viewer)}</p>
       <small class="site-cut">${launch ? `从 ${esc(when(launch))} 起统计` : ''}</small></div>
       <section><h3>近 7 天每天来访与打开</h3><div data-site-daily></div></section>
       <section><h3>${withIcon('file', '被打开最多的页')}</h3><div data-site-ranks></div><div class="site-pager" data-site-rank-nav></div></section></div>
