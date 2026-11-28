@@ -245,7 +245,7 @@
   }
   const freshArrived = e => { clearTimeout(e.freshWait); e.freshWait = 0; };
   const awaitFresh = e => { if (!e.freshWait && !paged(e)) e.freshWait = later(() => { e.freshWait = 0; staleAfterWait(e); }, FRESH_WAIT_MS); };
-  // 读到过数以后又读不到：偶发一两次只标“这次刷新慢了”；本页主数据连续三次读不到，而且这期间别的读口也没读到新的，
+  // 实况短时刷新慢时保留已有读数和时刻；本页主数据连续三次失败，而且这期间别的读口也没拿到新的，
   // 才算连不上（本人 R12；根首页副屏和实况各页同一条，M734、M741）。浏览器断网、心跳停、电脑关机照旧马上算。
   const lostTouch = e => e.missCount >= MISSES_TO_DISCONNECT && !connectionEntries().some(other => other !== e && other.freshAt >= e.missSince);
   function staleAfterWait(e) {
@@ -256,12 +256,16 @@
       if (offlinePage && e.data === null) return;
       // 主数据 10 秒没到、这一页已经读到并画出来了：不算连不上、不清（本人版访客版一样），标上是几点的数，重读照常（M587、M588）。
       // 连不上只认浏览器断网、心跳停了、电脑关机这几种明确信号，或上面那条连续三次读不到；后台明确撤回照旧立刻清。
-      // 页顶那张卡写“正在刷新 · 这次没读到新的，正在重试”，读到新的就收（本人 11-24 20:34“首先要说明正在刷新”）。
       e.lagging = true;
-      if (Number.isFinite(Date.parse(e.at))) e.fallbackNote = `这是 ${shortStamp(e.at)} 的数，这次刷新慢了，正在重读。`;
+      if (Number.isFinite(Date.parse(e.at))) {
+        if (!offlinePage) e.fallbackNote = `这是 ${shortStamp(e.at)} 的数，这次刷新慢了，正在重读。`;
+        else if (!e.missStatus || e.missReason === 'unreachable') e.fallbackNote = recordedNote(e);
+      }
     } else {
-      if (!e.error) e.error = '暂时读不到';
-      if (e.data !== null && Number.isFinite(Date.parse(e.at))) e.fallbackNote = staleNote(e);
+      const waiting = offlinePage && e.pending && !e.error;
+      if (waiting && e.data === null) return;
+      if (!waiting && !e.error) e.error = '暂时读不到';
+      if (e.data !== null && Number.isFinite(Date.parse(e.at))) e.fallbackNote ||= waiting ? recordedNote(e) : staleNote(e);
     }
     settle(e);
     emit(e);
@@ -340,8 +344,11 @@
     if (backupPages && isMain(e)) pageFailSince = 0;
   }
   const staleNote = e => { const since = failingStamp(e); return since ? `自 ${shortStamp(since)} 起读不到新的，这是 ${shortStamp(e.at)} 的旧数。` : `这是 ${shortStamp(e.at)} 的旧数，现在读不到新的。`; };
-  function markOld(e) {
-    if (!e.fallbackNote && e.data !== null && e.source !== 'fallback' && stampOf(e.at)) e.fallbackNote = staleNote(e);
+  const recordedNote = e => `这是 ${shortStamp(e.at)} 的数。`;
+  function markOld(e, pending = false) {
+    if ((offlinePage || !e.fallbackNote) && e.data !== null && e.source !== 'fallback' && stampOf(e.at)) {
+      e.fallbackNote = offlinePage && pending ? recordedNote(e) : staleNote(e);
+    }
   }
   const itemDetail = e => e.resource.startsWith('items/') && e.resource !== 'items/closed';
   function storedViewer(identity, value) {
@@ -523,7 +530,7 @@
       return { stage: 'loading', emptyHome: compactHome, say: '加载中' };
     }
     const shownAt = main && dataAt(main);
-    return main?.lagging ? { stage: 'retrying', say: '加载中', shownAt }
+    return main?.lagging && !(offlinePage && shownAt) ? { stage: 'retrying', say: '加载中', shownAt }
       : { stage: 'online', shownAt, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
   }
   function present(e) {
@@ -627,20 +634,18 @@
     }
     e.error = status === 403 ? '这部分只对本人开放' : e.publicationRevoked ? '这块正在更新访客版，稍后自动补上。'
       : [404, 410, 503].includes(status) ? '暂时读不到' : body?.text || '';
-    markOld(e);
     const mark = status >= 500 && ['windows_poweroff', 'external_dual_probe'].includes(body?.host_off_basis) &&
       typeof body.host_off_at === 'string' ? stampOf(body.host_off_at) : null;
     const link = offlinePage && hostOffline(body?.link) ? null : body?.link;
     // 明确关机连翻页读口也可证实，普通翻页失败仍只管自己这一块。
     const off = offlinePage ? !!mark : via === 'host-off' || hostOffline(link);
-    if (paged(e) && !off) return;
+    if (paged(e) && !off) { markOld(e); return; }
     // 智能体页、开场页那两个读口算不出时回 503 带 agent_hooks_source_unavailable／agents_startup_unavailable：实况服务答了话，电脑是通的，
     // 只是这一块这会儿没算出来（后台重启后要算十来分钟）；不能等 10 秒就把整页报成“电脑连不上”（M909），照常重读
     const reachable = status >= 400 && status < 500 || /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || '');
     const reason = via || (body?.error === 'owner_read_failed' ? 'owner-read' :
       body?.error === 'preview_upstream_not_listening' || [500, 503].includes(status) && !body?.error?.startsWith('snapshot_') ? 'service' : 'unreachable');
-    // 后台在、只是这一份暂时给不出（重启后首轮发布没齐、来源这次读失败，回 503 live_*_unavailable）：手上有数的照留着，
-    // 但照实写“自几点起读不到新的、这是几点的数”，本页主数据这样时页顶写“正在刷新”，重读照常、读到就收（D6，本人 11-26 00:24）
+    // 后台还通，但个别来源或查询变体失败，沿用原重读并保留已有数据。
     const pending = status === 503 && /^live_(source|variant|detail)_unavailable$/.test(body?.error || '');
     if (reachable) e.lagging = pending && isMain(e);
     if (pending && liveHome && overview(e)) settle(e);
@@ -649,11 +654,13 @@
       if (!e.missCount) e.missSince = Date.now();
       e.missCount = (e.missCount || 0) + 1;
       if (globalThis.navigator?.onLine !== false) {
+        markOld(e, (!status || reason === 'unreachable') && !lostTouch(e));
         if (isMain(e)) e.lagging = true;
         awaitFresh(e); return;
       }
       freshArrived(e); // 浏览器断网时立刻挂；10 秒的等待从重新联网后那一读算起
     } else { freshArrived(e); e.missCount = 0; }
+    markOld(e);
     observedConnection(e, off ? { ...link, state: 'offline', basis: link?.basis || 'response', reason: 'host-off', offSince: mark || offSince || link?.offSince }
       : link || (reachable
       ? { state: 'online', basis: 'response', since: e.link?.since || clock() }
@@ -885,7 +892,7 @@
         }
         e.fallbackNote = '';
         e.source = fixture === null ? 'net' : 'fixture';
-        if (waitingOnData) markOld(e);
+        if (waitingOnData) markOld(e, true);
         else if (e.path !== ACCESS || e.dataRead === id) e.etag = e.status === 403 ? null : response.headers.get('ETag');
         if (renewed) rememberScreen(e);
       } else {

@@ -768,7 +768,7 @@
       const b = V.blockState(meta, gfOff, hasHistory ? pack : null);
       const ended = offline() && !pack && (savedChartsRead() || chartDone.has(g.group));
       const waiting = !savedChartsRead() && (b ? b.wait && !hasHistory : !pack && !chartDone.has(g.group));
-      const loading = offline() && !hasHistory && !hasReadings;
+      const loading = offline() && meta?.state !== 'unavailable' && !hasHistory && !hasReadings;
       const wait = loading || waiting || g.key === 'memory' && !computer && !stateDone;
       const ids = card.chips.flatMap(c => c.lines.map(l => l.id));
       let chartNote = b?.gap || b?.reason || (b?.empty ? b.text : '');
@@ -957,8 +957,10 @@
       let note = chapter.querySelector('.computer-chart-end');
       if (!note) { note = document.createElement('p'); note.className = 'computer-chart-end'; note.dataset.keep = ''; chapter.prepend(note); }
       const publication = !offline() && publicationRevoked(state?.meta) ? publicationNote(g.name) : '';
-      const reason = publication ? (card.querySelector('.grp__said')?.textContent.includes(publication) ? '' : publication)
-        : offline() ? '' : ended ? pack?.gap || `${g.name}曲线暂时读不到` : known.length ? '曲线还在读' : '';
+      const block = pack?.state ? pack : pack?.blocks?.[g.group];
+      const failure = block?.state === 'unavailable' ? block.gap || block.reason || '' : '';
+      const status = publication || (offline() ? failure : ended ? pack?.gap || `${g.name}曲线暂时读不到` : known.length ? '曲线还在读' : '');
+      const reason = card.querySelector('.grp__line')?.textContent.includes(U.fieldText(status)) ? '' : status;
       note.hidden = !known.length && !reason;
       U.html(note, keepChartWords([...known, U.fieldHtml(reason, { name: g.name })].filter(Boolean).join('　')));
     }
