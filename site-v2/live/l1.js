@@ -1548,9 +1548,7 @@
   function projectChangesStatus(projects) {
     const p = parts.projects, cutoff = projects?.changes_at;
     const lastRead = projects?.changes_q === 'stale' && timed(cutoff) ? changeTime(cutoff) : '';
-    const pending = changesPage?.cursor && changesPage.loading && (changesPage.items.size || projects?.changes?.length)
-      && p['more-changes'].getAttribute('aria-expanded') === 'true';
-    const note = [lastRead && `项目变化上次读到 ${esc(lastRead)}`, pending && '已读到一部分，后面的接着读'].filter(Boolean).join(' · ');
+    const note = lastRead ? `项目变化上次读到 ${esc(lastRead)}` : '';
     p['changes-status'].hidden = !note;
     paintHTML(p['changes-status'], note);
   }
@@ -1581,13 +1579,11 @@
     async function load() {
       if (page !== changesPage || page.loading) return !!page.loaded;
       more.disabled = page.loading = true;
-      projectChangesStatus(home.projects);
-      if (page.loaded) paintHTML(more, '正在读…', false);
+      if (page.loaded) U.html(more, page.cursor && (page.items.size || home.projects?.changes?.length) ? '已读到一部分，后面的接着读' : '正在读…', false);
       else paintProjectChanges(ul, page.items, true);
       const r = await window.Live.get('projects/changes', page.cursor ? { cursor: page.cursor } : null);
       if (page !== changesPage || !home) return !!changesPage?.loaded;
       more.disabled = page.loading = false;
-      projectChangesStatus(home.projects);
       if (!r.data || r.viewer?.kind && r.viewer.kind !== page.kind) {
         if (!page.loaded) paintList(ul, [{ key: 'error', cls: 'row row--flat', html: '<p class="row__text row__sub">近 7 天的变化这次没读到</p>' }]);
         paintHTML(more, page.loaded ? '暂时读不到，点此重试 ›' : '点此重试 ›', false);
