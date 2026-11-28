@@ -287,9 +287,10 @@
         const tally = packet && (packet.total != null || !packet.next)
           ? wallpaperPage ? `共 ${n(count)} 份成品，另有 1 张屏保画面` : `共 ${n(count)} ${unit}`
           : packet ? `已读 ${n(rows.length)} ${unit}` : waiting ? '' : unavailable;
+        const position = waiting ? '' : `${state.index + 1}${last ? ` / ${last}` : ''}`;
         U.html(nav, `<span>${tally}</span><span>
           <button class="more" type="button" data-step="-1" ${state.index && !state.pending ? '' : 'disabled'}>‹ 上一页</button>
-          <span aria-live="polite">${state.index + 1}${last ? ` / ${last}` : ''}</span>
+          <span aria-live="polite">${position}</span>
           <button class="more" type="button" data-step="1" ${more && !state.pending ? '' : 'disabled'}>下一页 ›</button></span>`, false);
         state.loaded = rows.length;
       };
