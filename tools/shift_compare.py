@@ -1,0 +1,361 @@
+"""离线逐页比较两份已组装网站的访客画面。"""
+import argparse
+import base64
+import hashlib
+import io
+import json
+import mimetypes
+import re
+import time
+from pathlib import Path
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
+
+from PIL import Image
+from playwright.sync_api import Error as BrowserError, sync_playwright
+
+from shift_compare_report import compare
+
+SITE = 'https://wly0829.cn'
+LOCAL = 'http://127.0.0.1:17382'  # All responses are fulfilled in the capture browser.
+MCP = 'https://mcp.wly0829.cn/computer-access/'
+LIVE = 'https://live.wly0829.cn/computer-access/live/v1/'
+VIEWS = ((1440, 1000), (900, 1200), (3840, 2160), (2160, 3840))
+DETAILS = {
+    '/live/item/': '/live/items/',
+    '/live/chat/': '/live/chats/',
+    '/live/automation/run/': '/live/automation/',
+    '/live/automation/work/': '/live/automation/',
+    '/live/issue/': '/live/ledger/',
+    '/live/task/': '/live/tasks/',
+    '/live/backup/': '/live/backups/',
+}
+INIT = """try {
+  localStorage.setItem('wly-site-self','1');
+  sessionStorage.setItem('wly-live-view','public');
+} catch {}
+let seed = 18417;
+Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 | 0) >>> 0) / 4294967296;
+if (location.pathname === '/' && new URLSearchParams(location.search).has('p')) {
+  // Take the already supported still-panel path before the shaders start.
+  Object.defineProperty(window, 'HOME', {configurable: true, set(home) {
+    Object.defineProperty(window, 'HOME', {configurable: true, writable: true, value: home});
+    home?.screen?.still?.();
+  }});
+}
+"""
+SNAPSHOT_STYLE = '.card__glow > .glow, .piece__glow, .mo-dust { visibility: hidden !important; }'
+# The root effects layer also contains DOM petals and dust outside its canvases.
+ROOT_STYLE = SNAPSHOT_STYLE + '''
+  .fx, canvas { opacity: 0 !important; }
+  .screen-face { transition: none !important; }
+  .screen-panel .screen-cell > span { animation: none !important; transition: none !important; }
+'''
+
+
+def read(path):
+    return json.loads(path.read_text('utf-8-sig'))
+
+
+def save(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf8')
+
+
+def route_name(rel):
+    return '/' + (rel[:-10] if rel.endswith('index.html') else rel)
+
+
+class Dist:
+    def __init__(self, root):
+        self.root = root.resolve()
+        self.identity = read(root / 'release-identity.json')
+        manifest = read(root / 'release-manifest.json')
+        self.objects = {row['url']: root / rel for rel, row in manifest.get('oss', {}).get('objects', {}).items()
+                        if (root / rel).is_file()}
+        self.pages = {route_name(rel) for rel in manifest['files'] if rel.endswith('.html')}
+
+    def file(self, url):
+        path = unquote(urlsplit(url).path)
+        file = (self.root / path.lstrip('/')).resolve()
+        if file.is_relative_to(self.root):
+            if path.endswith('/') or file.is_dir():
+                return file / 'index.html'
+            return file
+
+
+class Replay:
+    def __init__(self, dist, objects, packets):
+        self.dist, self.objects, self.packets = dist, objects, packets
+        self.missing = set()
+        self.pending = set()
+        self.last = time.monotonic()
+
+    def begin(self, req):
+        if req.resource_type != 'ping':
+            self.pending.add(req)
+            self.last = time.monotonic()
+
+    def end(self, req):
+        if req in self.pending:
+            self.pending.remove(req)
+            self.last = time.monotonic()
+
+    def route(self, route):
+        req = route.request
+        if req.method not in ('GET', 'HEAD'):
+            return route.abort()
+        url = req.url.split('?')[0]
+        parts = urlsplit(req.url)
+        local = req.url.startswith(LOCAL + '/')
+        if req.is_navigation_request() and not local:
+            self.missing.add('非本机页面 ' + parts.path)
+            return route.abort()
+        file = self.objects.get(url)
+        if not file and (local or url.startswith((SITE + '/', 'https://www.wly0829.cn/'))):
+            file = self.dist.file(req.url)
+        if file and file.is_file():
+            mime = mimetypes.guess_type(file.name)[0] or 'application/octet-stream'
+            headers = {'Access-Control-Allow-Origin': '*', 'Content-Type': mime}
+            if mime.startswith('text/') or mime in ('application/javascript', 'application/json'):
+                headers['Content-Type'] += '; charset=utf-8'
+            if req.method == 'HEAD':
+                return route.fulfill(headers={**headers, 'Content-Length': str(file.stat().st_size)})
+            # Range reads matter for local video controls and for seeking in preview.
+            if match := re.fullmatch(r'bytes=(\d+)-(\d*)', req.headers.get('range', '')):
+                size = file.stat().st_size
+                start, end = int(match[1]), min(size - 1, int(match[2] or size - 1))
+                if start > end:
+                    return route.fulfill(status=416, headers={**headers, 'Content-Range': f'bytes */{size}'})
+                with file.open('rb') as stream:
+                    stream.seek(start)
+                    body = stream.read(end - start + 1)
+                return route.fulfill(status=206, headers={**headers, 'Content-Range': f'bytes {start}-{end}/{size}'}, body=body)
+            return route.fulfill(path=file, headers=headers)
+
+        target = req.url
+        if local:
+            path_query = parts.path + ('?' + parts.query if parts.query else '')
+            if parts.path.startswith('/__live/'):
+                target = LIVE + path_query.removeprefix('/__live/')
+            elif parts.path.startswith('/__computer/'):
+                target = MCP + 'api/' + path_query.removeprefix('/__computer/')
+            elif parts.path == '/__status':
+                target = MCP + 'api/status' + path_query.removeprefix('/__status')
+            else:
+                target = SITE + path_query
+        if target.startswith(LIVE):
+            parsed = urlsplit(target)
+            query = urlencode(sorted((k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k != 'opened'))
+            target = parsed._replace(query=query).geturl()
+        if packet := self.packets.get(target):
+            if packet['status'] in (202, 429) or packet['status'] >= 500:
+                self.missing.add(f"固定回包 HTTP {packet['status']} {urlsplit(target).path}")
+            headers = {**packet['headers'], 'access-control-allow-origin': '*'}
+            return route.fulfill(status=packet['status'], headers=headers, body=base64.b64decode(packet['body']))
+        if req.resource_type in ('document', 'stylesheet', 'script', 'font', 'image', 'media', 'xhr', 'fetch'):
+            if (local or target.startswith((LIVE, MCP, SITE + '/')) or '.oss.aliyuncs.com' in parts.netloc):
+                if not parts.path.endswith(('/favicon.ico', '/live/_fallback.json')):
+                    self.missing.add(parts.netloc + parts.path + ('?' + parts.query if parts.query else ''))
+        return route.fulfill(status=404) if local else route.abort()
+
+
+def settle(page, replay, quiet=.45):
+    deadline = time.monotonic() + 15
+    while replay.pending or time.monotonic() - replay.last < quiet:
+        if time.monotonic() > deadline:
+            raise RuntimeError('固定回包或资源未完成加载')
+        page.wait_for_timeout(60)
+    page.evaluate('() => document.fonts.ready.then(() => true)')
+
+
+def scroll_through(page):
+    y = 0
+    for _ in range(180):
+        page.evaluate('visualCompare.eager()')
+        actual, height, view = page.evaluate('y => visualCompare.scroll(y)', y)
+        if actual + view >= height - 2:
+            break
+        y = actual + int(view * .86)
+    # Drawing a long page at once can skip a card's intersection callback
+    # during the scroll sweep. Visit any still-unrevealed, visible card.
+    hidden_cards = page.locator('.wall .piece:visible:not(.is-in)')
+    while hidden_cards.count():
+        card = hidden_cards.first.element_handle()
+        card.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+        page.wait_for_function("el => el.classList.contains('is-in')", arg=card, timeout=5000)
+    page.evaluate('visualCompare.scroll(0)')
+    page.wait_for_function("""() => scrollY <= 1 &&
+      document.querySelector('#topbar')?.dataset.state !== 'compact'""", timeout=5000)
+    page.evaluate('visualCompare.note()')
+
+
+def root_ready(page):
+    page.wait_for_function("""() => document.querySelector('.stage.secondary-ready') &&
+      !document.documentElement.classList.contains('home-opening') &&
+      !document.querySelector('.screen-panel .held') &&
+      [...document.querySelectorAll('img.screen-face')].every(i => i.hidden || i.classList.contains('shown'))""",
+                           timeout=18000)
+
+
+def frames(page, image, route, replay):
+    root = route == '/' and page.locator('.stage').count() > 0
+    observations, layout = {}, {}
+    positions = page.evaluate("""() => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      return [0, Math.round(max / 2), max];
+    }""") if root else [0]
+    for i, position in enumerate(positions):
+        page.evaluate('y => visualCompare.scroll(y)', position)
+        offset = i * page.viewport_size['height']
+        raw = page.evaluate('offset => visualCompare.observe(offset)', offset)
+        prefix = f'{i + 1}/' if root else ''
+        observations.update({prefix + key: value for key, value in raw.items()})
+    if not root:
+        page.add_style_tag(content=SNAPSHOT_STYLE)
+        page.evaluate('visualCompare.freeze()')
+        page.screenshot(path=image, full_page=True, caret='hide', scale='css', timeout=60000)
+        return page.evaluate('visualCompare.measure(0, false)'), observations
+
+    # The site's existing camera preview pins the authored composition without
+    # changing the preceding observation of the normal, scroll-driven page.
+    width, height = (page.viewport_size[key] for key in ('width', 'height'))
+    merged = Image.new('RGB', (width, 3 * height), 'white')
+    for i, progress in enumerate((0, .5, 1)):
+        page.goto(f'{LOCAL}/?p={progress:g}', wait_until='load', timeout=35000)
+        settle(page, replay)
+        root_ready(page)
+        if page.evaluate('window.HOME?.progress?.()') != progress:
+            raise RuntimeError('首页未停在指定镜头进度')
+        page.add_style_tag(content=ROOT_STYLE)
+        page.evaluate('visualCompare.freeze()')
+        stable = page.evaluate('offset => visualCompare.measure(offset, true)', i * height)
+        layout.update({f'{i + 1}/{key}': value for key, value in stable.items()})
+        data = page.screenshot(caret='hide', scale='css', timeout=60000)
+        with Image.open(io.BytesIO(data)) as photo:
+            merged.paste(photo, (0, i * height))
+    merged.save(image)
+    return layout, observations
+
+
+def scenario(ctx, dist, objects, packets, clock, requested, viewport, out):
+    width, height = viewport
+    key = f'{requested}|{width}x{height}'
+    image = out / (hashlib.sha256(key.encode()).hexdigest()[:16] + '.png')
+    row = dict(key=key, path=requested, width=width, height=height, actual=requested, ok=False, image=None)
+    route_path = urlsplit(requested).path
+    if route_path not in dist.pages and not dist.file(requested).is_file():
+        return dict(row, absent=True, ok=True)
+    page = ctx.new_page()
+    replay = Replay(dist, objects, packets)
+    page.route('**/*', replay.route)
+    page.on('request', replay.begin)
+    for event in ('requestfinished', 'requestfailed'):
+        page.on(event, replay.end)
+    try:
+        page.bring_to_front()  # This is the disposable, windowless Chrome.
+        page.clock.set_fixed_time(clock)
+        parent = DETAILS.get(route_path)
+        if parent and requested == route_path:
+            page.goto(LOCAL + parent, wait_until='load', timeout=25000)
+            settle(page, replay)
+            requested = page.evaluate("""route => [...document.querySelectorAll('a[href]')].map(a => new URL(a.href))
+              .map(u => [(u.pathname === '/live/automation/' && u.searchParams.has('work')
+                ? '/live/automation/work/' : u.pathname), u.pathname + u.search + u.hash, u.search])
+              .find(([path, _, query]) => path === route && query)?.[1]""", route_path)
+            if not requested:
+                raise RuntimeError('上一层的固定回包未给出详情样例')
+        response = page.goto(LOCAL + requested, wait_until='load', timeout=35000)
+        if not response or response.status != 200:
+            raise RuntimeError(f"页面 HTTP {response.status if response else '无响应'}")
+        settle(page, replay)
+        if page.locator('html.mo-on, html.mo-hide').count():
+            # The shared motion runtime starts its ambient layer 1.8 s after opening.
+            page.wait_for_function('() => performance.now() >= 3000', timeout=5000)
+        if route_path == '/' and page.locator('.stage').count():
+            root_ready(page)
+        else:
+            scroll_through(page)
+        settle(page, replay)
+        if page.locator('.wall .piece').count():
+            page.wait_for_function("() => !document.querySelector('.wall .piece.mo-entering')", timeout=9000)
+        row['actual'] = page.url.removeprefix(LOCAL)
+        elements, animations = frames(page, image, urlsplit(row['actual']).path, replay)
+        row.update(elements=elements, animations=animations, image=image.name)
+    except (BrowserError, RuntimeError) as error:
+        row['error'] = str(error).splitlines()[0]
+    finally:
+        page.close()
+    row['missing'] = sorted(replay.missing)
+    row['ok'] = not (row.get('error') or row['missing'])
+    return row
+
+
+def capture(browser, dist, routes, out, objects, packets, clock, fingerprint):
+    out.mkdir()
+    began = time.monotonic()
+    rows = []
+    version = dist.identity['release_id']
+    source = dist.identity.get('source_commit', 'Unknown')
+    print(f'本机成品 {version} · 源码 {source} · Chrome {browser.version}', flush=True)
+    script = Path(__file__).with_name('shift_compare_page.js').read_text('utf8')
+    for width, height in VIEWS:
+        for route in routes:
+            ctx = browser.new_context(viewport={'width': width, 'height': height}, locale='zh-CN',
+                                      timezone_id='Asia/Shanghai', service_workers='block', device_scale_factor=1)
+            try:
+                ctx.add_init_script(INIT)
+                ctx.add_init_script(script)
+                row = scenario(ctx, dist, objects, packets, clock, route, (width, height), out)
+                rows.append(row)
+            finally:
+                ctx.close()
+            if not row['ok']:
+                print(f"未拍全 {route} {width}×{height} {row.get('error', '')} 缺资源或回包 {len(row['missing'])}", flush=True)
+        print(f'{width}×{height} 完成 {len(routes)} 个场景', flush=True)
+    if read(dist.root / 'release-identity.json') != dist.identity:
+        raise RuntimeError(f'拍摄期间成品已换版：{dist.root}')
+    elapsed = round(time.monotonic() - began, 2)
+    save(out / 'capture.json', dict(version=version, source=source, fixture=fingerprint, browser=browser.version,
+                                   seconds=elapsed, rows=rows, session_kind='local_render'))
+    print(f"场景 {len(rows)} · 完整 {sum(row['ok'] for row in rows)} · 拍摄 {elapsed:.2f} 秒", flush=True)
+
+
+def select_routes(value, old, new):
+    if value == 'all':
+        return sorted(old.pages | new.pages)
+    entries = Path(value[1:]).read_text('utf-8-sig').splitlines() if value.startswith('@') else value.split(',')
+    routes = list(dict.fromkeys(s.strip() for s in entries if s.strip() and not s.strip().startswith('#')))
+    if not routes or any(not r.startswith('/') or r.startswith('//') for r in routes):
+        raise ValueError('请给出本站路径，例如 /live/,/rules/，或 @一行一路径的文件')
+    unknown = [r for r in routes if all(urlsplit(r).path not in d.pages and not d.file(r).is_file() for d in (old, new))]
+    if unknown:
+        raise ValueError('两份成品都没有该页面：' + '、'.join(unknown))
+    return routes
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('old', 'new', 'fixture', 'out'):
+        parser.add_argument('--' + name, required=True, type=Path)
+    parser.add_argument('--pages', required=True, help='逗号分隔的本站路径、@路径文件或 all')
+    args = parser.parse_args()
+    old, new = Dist(args.old), Dist(args.new)
+    routes = select_routes(args.pages, old, new)
+    clock_bytes, packet_bytes = ((args.fixture / name).read_bytes() for name in ('clock.json', 'public.json'))
+    fingerprint = hashlib.sha256(clock_bytes + b'\0' + packet_bytes).hexdigest()
+    packets, clock = json.loads(packet_bytes), json.loads(clock_bytes)
+    args.out.mkdir(parents=True, exist_ok=False)
+    before, after = args.out / 'old', args.out / 'new'
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel='chrome', headless=True,
+            args=['--disable-sync', '--disable-background-networking', '--enable-unsafe-swiftshader',
+                  '--disable-gpu-compositing', '--disable-lcd-text'])
+        try:
+            capture(browser, old, routes, before, new.objects | old.objects, packets, clock, fingerprint)
+            capture(browser, new, routes, after, old.objects | new.objects, packets, clock, fingerprint)
+        finally:
+            browser.close()
+    return compare(before, after, args.out)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
