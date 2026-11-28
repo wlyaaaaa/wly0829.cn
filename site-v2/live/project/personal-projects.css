@@ -121,9 +121,6 @@
 }
 @media (min-width: 1101px) {
   #pj-board[data-personal-project="steam"] > .pj-interface .pj-interface-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  [data-personal-project="steam"] [data-card="pp-more"] { align-self: stretch; }
-  [data-personal-project="github"] [data-card="contribution-snake"],
-  [data-personal-project="typora"] [data-card="pp-more"] { align-self: stretch; }
   [data-personal-project="emerald"] .pp-wallpapers:has(> .pp-bubbles) {
     grid-template-columns: minmax(0, 3.7fr) minmax(0, 3fr) minmax(246px, 2fr);
   }
