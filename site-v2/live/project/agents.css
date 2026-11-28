@@ -132,9 +132,7 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents .ab-composition > div { border-left: 1px solid var(--hair); padding-left: 10px; font-size: 12px; }
 .pj-board--agents .ab-composition .ab-number { font-size: clamp(14px, 1.5vw, 21px); white-space: nowrap; }
 .pj-board--agents .ab-composition > div > small { display: block; }
-.pj-board--agents [data-card="quotes"] > .pj-sec,
-.pj-board--agents [data-card="code"] > .pj-sec { display: flex; flex-direction: column; height: 100%; }
-.pj-board--agents :is(#quotes, #code) .pj-viz { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: space-between; }
+.pj-board--agents :is([data-card="quotes"], [data-card="code"]) { align-self: start; }
 .pj-board--agents :is(#quotes, #code) .ab-footer { padding-top: 7px; border-top: 1px solid var(--hair); }
 .pj-board--agents [data-card="artifacts"]:has(.ab-version-artifact) { align-self: start; }
 .pj-board--agents #artifacts.ab-version-artifact > .pj-part { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 8px; padding-right: 0; }
