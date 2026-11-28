@@ -277,6 +277,8 @@
   const BACKUP_WAIT_MS = 10 * 60_000;
   const backupAllowed = () => backupPages && offline() &&
     (hostOffline(latestConnection()) || pageFailSince && Date.now() - pageFailSince >= BACKUP_WAIT_MS);
+  const offlineCardText = (otherwise = '这块没存下来，连上后补上。') => backupPages && offline() && !backupAllowed()
+    ? '正在重连，读到就显示。' : otherwise;
   const stampOf = value => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
   const heartbeatStopped = link => link?.basis === 'heartbeat' && link.heartbeat === 'stopped';
   const connectionTitle = link => hostOffline(link) ? '电脑关机了' : '连不上电脑，正在重连';
@@ -480,8 +482,7 @@
     if (publicPaused) text = publicPauseText;
     if (!text && e.data === null) text = e.warming ? '正在准备' : '没有记录';
     const stage = phase(e);
-    // 本块没有最后一份数据时说明没存下来；全站同一句，和各页自己写的“这块没存下来，连上后补上。”一致（r83 返修：一页只用一种说法）
-    const say = publicPaused ? publicPauseText : stage === 'gone' ? '这块没存下来，连上后补上。' : '';
+    const say = publicPaused ? publicPauseText : stage === 'gone' ? offlineCardText() : '';
     const now = publicPaused ? null : disconnected ? resourceAt || upTo : e.now;
     const viewer = publicPaused ? { kind: 'public', device: 'none' } : e.viewer;
     const pairNotice = !publicPaused && e.previewOwner && viewer.kind === 'public' && viewer.device === 'invalid'
@@ -1158,7 +1159,7 @@
     }
     return changed;
   }
-  window.Live = { reload: reloadPage, watch, refresh, open, paired, offline, readRequest, automationSetting, upTo: shownUpTo, stamp, returningHome, clock, viewerKind: () => viewerKind,
+  window.Live = { reload: reloadPage, watch, refresh, open, paired, offline, offlineCardText, readRequest, automationSetting, upTo: shownUpTo, stamp, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {
