@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="chat-resolving">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1440">
@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/live/_lib/live-route.css">
 <link rel="stylesheet" href="/motion/motion.css">
 <style>
+html.chat-resolving :is(#topbar, .stage > .field, .stage > .back, .stage > .live-conn, #notices) { visibility: hidden; }
 /* 光晕左右最多伸到页边留白的外沿。 */
 .route-head .card__glow { inset-inline: max(-60px, calc((var(--col) - 100vw) / 2)); }
 .route-say__text > .trust-note.live-mark--owner { flex-direction: row-reverse; padding: 0; background: transparent; border: 0; box-shadow: none; }

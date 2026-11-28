@@ -30,6 +30,7 @@
   back.href = route('/live/chats/');
   let from = null;
   try { from = document.referrer ? new URL(document.referrer) : null; } catch { from = null; }
+  const automationEntry = from?.origin === location.origin && /^\/live\/(?:issue|ledger|automation|tasks?)(?:\/|$)/.test(from.pathname);
   // 从自动任务的一轮详情点“看完整对话”进来的，回到那一轮（后台的对话不进 AI 对话列表）
   if (from?.origin === location.origin && ['/live/', '/live/chats/', '/live/project/', '/live/automation/run/'].includes(from.pathname)) {
     back.href = from.pathname + from.search; back.textContent = from.pathname === '/live/' ? '实况' : from.pathname === '/live/project/' ? '项目' : from.pathname === '/live/automation/run/' ? '这一轮' : 'AI 对话';
@@ -290,6 +291,7 @@
   }
   function lightUp() { if (lit) return; lit = true; L.lightUp([hero, $('plan-box'), $('now-box'), $('think-box'), $('helpers-box'), $('log-box'), $('notices')]); }
   function showLoading(state) {
+    if (automationEntry && document.documentElement.classList.contains('chat-resolving')) return;
     const phase = ['idle', 'wait', 'slow'].includes(state.phase) ? state.phase : 'slow';
     loadingRead.set({ ...state, phase });
     hero.hidden = true;
@@ -299,6 +301,7 @@
     loadingRead.done(false);
     loading.hidden = true;
     hero.hidden = false;
+    document.documentElement.classList.remove('chat-resolving');
   }
   function clearRendered() {
     document.title = 'AI 对话 · 实况';
@@ -362,7 +365,7 @@
           requestAnimationFrame(lightUp);
           return;
         }
-        if (state.offline) missing('这一条现在看不了');
+        if (state.offline && !automationEntry) missing('这一条现在看不了');
         else if (absent) missing(notFound);
         else if (status === 403) missing(state.text, true);
         else if (state.meta?.publicationRevoked) missing(state.text);
