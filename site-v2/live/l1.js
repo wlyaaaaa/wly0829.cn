@@ -386,15 +386,14 @@
     paintStatus(id, d);
   }
 
-  // —— 加载中（雾里显影，_lib/live-ui.js 的 reading）：第一次读、手上还没有数时七张卡各自进雾，数到了由糊变清；
-  //    电脑不在线、又没存下来时每张卡收成卡名加一句灰色小字“这块没存下来，连上后补上。” ——
+  // —— 第一次读或电脑离线且没有数时，各卡留标题并沿用加载雾；数到了由糊变清 ——
   const NAME = Object.fromEntries(PAGES.map(p => [p.id, p.name || p.id]));
   let projectLooks = null;
   const LINES = { needs: 3, chats: 3, computer: 3 };
   const reads = Object.fromEntries(HOME_IDS.map((id) => {
     const body = cards[id].querySelector('.card__body');
     if (id === 'ledger' || id === 'projects') body.classList.add('fog-bare');   // 没灯的卡：雾里也不摆灯
-    return [id, U.reading(body, { ghost: U.ghost.card(LINES[id] || 2), name: NAME[id], publicName: id === 'needs' ? U.addressed(NAME[id], 'public') : '', slow: id === 'needs' })];
+    return [id, U.reading(body, { ghost: name => U.ghost.card(LINES[id] || 2, name), name: NAME[id], publicName: id === 'needs' ? U.addressed(NAME[id], 'public') : '', slow: id === 'needs' })];
   }));
 
   // 灯由后端给定；行灯使用该行自己的状态。
@@ -1056,6 +1055,7 @@
     const trafficText = traffic?.upload != null && traffic?.download != null ? `${trafficDay} ${quantity({ value: traffic.upload + traffic.download, q: isLower(traffic, 'upload') || isLower(traffic, 'download') ? 'partial' : 'ok' }, 'value', trafficBytes)}` : traffic?.upload != null || traffic?.download != null ? join([`上传 ${quantity(traffic, 'upload', trafficBytes)}`, `下载 ${quantity(traffic, 'download', trafficBytes)}`]) : '';
     const diskFree = m['disk-free'], diskTime = sampleTime(diskFree)?.text;
     const trafficTime = traffic?.to && `${offline || oldReading(traffic) ? '上次截至' : '截至'} ${recordStamp(traffic.to)}`;
+    const trafficHour = timed(traffic?.to) && day(traffic.to) !== day(Date.parse(traffic.to) - 3600000) ? '近一小时（含昨晚）' : '近一小时';
     const memorySpec = U.memorySpec?.(d?.hardware?.memory ?? d?.memory?.spec, d?.hardware?.source_at);   // 频率、时序、同步：回包里有才写（M654）
     const rows = [
       // CPU、显卡、内存三行和下面几行一样整行能点：名字后带“ ›”，读数整块是链接，到电脑页“CPU 和显卡”“内存”那一组（M708）
@@ -1065,7 +1065,7 @@
         ['已用', m.memory], ['总容量', m['memory-total']])), null, '/live/computer/#grp-memory'],
       ['最紧的盘', val(m['disk-free'], x => { const label = x.note || (x.drive ? sp(x.drive).replace(/([A-Za-z]):?\s*(?:盘)?/g, '$1 盘') : x.label === '最紧的盘' ? '' : typeof x.label === 'string' ? x.label.replace(/剩余$/, '') : x.label) || ''; const growth = diskGrowth(x); return `<span class="disk-note">${U.fieldHtml(label, { name: '磁盘', kind: viewer })}</span> 还剩 ${U.nowrap(quantity(x, 'value', U.gb))}${timeNote(diskTime)}${growth ? `<small>${U.nowrap(growth)}</small>` : ''}`; }), diskFree, '/live/storage/'],
       ['近 7 天占空间涨得最多', growthReading, false, '/live/storage/'],
-      ['海外流量', traffic ? `<span class="traffic-day">${U.nowrap(trafficText)}</span>` + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`近一小时 ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + (traffic.q === 'partial' && traffic.gap ? `<small>${U.fieldHtml(traffic.gap, { name: '流量说明', kind: viewer })}</small>` : '') : null, false, '/live/traffic/'],
+      ['海外流量', traffic ? `<span class="traffic-day">${U.nowrap(trafficText)}</span>` + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`${trafficHour} ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + (traffic.q === 'partial' && traffic.gap ? `<small>${U.fieldHtml(traffic.gap, { name: '流量说明', kind: viewer })}</small>` : '') : null, false, '/live/traffic/'],
       ['设备', devices.filter(x => x.id !== 'main').map(x => {
         if (x.id === 'phone') return `<a class="kv__link" href="${esc(route('/live/phone/'))}">${esc(phone || '手机连接线路未记录')}</a>`;
         const name = { secondary: '笔记本', secondary_laptop: '笔记本', remote: '远程' }[x.id] || sp(x.label || x.name || x.title || x.text) || x.id;
@@ -1270,8 +1270,8 @@
         : d?.q === 'warming' || ['idle', 'wait', 'slow'].includes(state.phase) ? '加载中' : '清单暂时读不到'];
     const p = parts[id], summary = join(note);
     const update = () => {
-      if (!counts.length && !rows.length && window.Live.fallbackLoading()) {
-        taskRead ||= U.reading(cards[id].querySelector('.card__body'), { ghost: U.ghost.card(), name: NAME[id] });
+      if (!counts.length && !rows.length && (window.Live.offlineLoading() || window.Live.fallbackLoading())) {
+        taskRead ||= U.reading(cards[id].querySelector('.card__body'), { ghost: U.ghost.card(2, NAME[id]), name: NAME[id] });
         taskRead.set({ phase: 'wait' });
       } else taskRead?.done(false);
       const { lamp, tone } = U.status(!state.offline && d?.level ? d : { level: 'gray' });
@@ -1833,19 +1833,21 @@
     });
   }
   function unreadable(compact = !!lastState?.conn?.emptyHome) {
-    if (window.Live.fallbackLoading()) {
-      document.body.classList.remove('live-unreadable', 'live-empty-home');
-      for (const id of HOME_IDS) reads[id].set({ phase: 'wait' });
+    const waiting = window.Live.offlineLoading();
+    if (waiting || window.Live.fallbackLoading()) {
+      document.body.classList.toggle('live-unreadable', waiting);
+      document.body.classList.toggle('live-empty-home', waiting);
+      for (const id of HOME_IDS) reads[id].set({ phase: 'wait', viewer: { kind: viewer } });
+      balanceHome();
       showHome();
       return;
     }
     document.body.classList.add('live-unreadable');
     for (const id of HOME_IDS) reads[id].done(false);
     if (compact) {
-      const retry = U.offlineCardText('');
       for (const id of IDS) {
         const title = U.head(addressed(NAME[id]), { lamp: false, href: href(id) });
-        paintHTML(parts[id].head, retry ? title + `<br><span class="row__sub">${esc(retry)}</span>` : title);
+        paintHTML(parts[id].head, title);
         labelCard(cards[id]);
       }
     } else {

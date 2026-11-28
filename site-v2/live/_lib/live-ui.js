@@ -1771,7 +1771,7 @@
   const FOG_LINES = ['正在读这一块最近的情况', '正在读这一块的数，读到了就在这里显出来', '正在读这一块现在怎样'];
   const ghost = {
     // 一张卡：第一行灯 + 一行大字，下面几行小字
-    card: (lines = 2) => `<p class="card__head fog__head">${pearl()}${blur('正在读这一块', 'head__lead')}<span class="fog__note">加载中</span></p>` +
+    card: (lines = 2, name = '') => `<p class="card__head fog__head">${pearl()}${name ? `<span class="head__lead fog__name">${esc(name)}</span>` : blur('正在读这一块', 'head__lead')}<span class="fog__note">加载中</span></p>` +
       FOG_LINES.slice(0, lines).map((t) => `<p class="fog__line">${blur(t)}</p>`).join(''),
     // 一串行：每行前面一颗不呼吸的珍珠小点
     rows: (n = 4) => Array.from({ length: n }, (_, i) =>
@@ -1797,14 +1797,17 @@
     // 所有在读的块同一个节拍：动画都从页面打开那一刻算起，谁先谁后进雾都对得上
     const sync = (node) => node?.style.setProperty('--fog-sync', `${-Math.round(performance.now())}ms`);
     function show(next, say, label = displayName()) {
-      if (next === 'gone') say = /(?:^|[?&])id(?:=|&|$)/.test(typeof location === 'object' ? location.search : '')
-        ? '电脑连不上，这一条现在看不了' : offlineCardText();
+      if (next === 'gone') {
+        const detail = /(?:^|[?&])id(?:=|&|$)/.test(typeof location === 'object' ? location.search : '');
+        if (!detail && window.Live?.offlineLoading?.()) next = 'wait';
+        else say = detail ? '电脑连不上，这一条现在看不了' : offlineCardText();
+      }
       if (next === stage && label === shownName) {
         const note = next === 'gone' && fog.querySelector('.fog__say');
         if (note && note.textContent !== say) note.textContent = say;
         return;
       }
-      const was = stage;
+      const was = stage, named = typeof inner === 'function', rename = named && label !== shownName;
       shownName = label;
       stage = next;
       if (!fog.isConnected) {
@@ -1819,9 +1822,10 @@
         fog.innerHTML = (label ? `<p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">${esc(label)}</span></p>` : '') +
           `<p class="fog__say">${esc(say)}</p>`;
         fog.removeAttribute('aria-hidden');
-      } else if (!was || was === 'gone' || was === 'unavailable') {
+      } else if (!was || was === 'gone' || was === 'unavailable' || rename) {
         const tag = inline ? 'span' : 'p';
-        fog.innerHTML = inner + (slow && !inner.includes('fog__note') ? `<${tag} class="fog__slow">加载中</${tag}>` : '');
+        const content = named ? inner(label) : inner;
+        fog.innerHTML = content + (slow && !content.includes('fog__note') ? `<${tag} class="fog__slow">加载中</${tag}>` : '');
         fog.setAttribute('aria-hidden', 'true');
       }
       el.dataset.read = next;
