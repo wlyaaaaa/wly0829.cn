@@ -64,15 +64,27 @@
   };
   // 一行写两句：上面这一轮干的是哪件事（自动修理写那件活的名字，别的写结果），下面一句交代、谁做的、用了多久
   function runRow(r) {
-    const t = tag(r), thing = r.subject ? F(r.subject.title, '这件活') : '';
+    const thing = r.subject ? F(r.subject.title, '这件活') : '';
     const summary = R.oneVersion(F(r.summary, '这一轮做了什么')), reason = F(r.statusReason || r.reason, '原因');
+    const failedTranslation = id === 'translator' && r.status === 'incomplete' && ['failed', 'error'].includes(r.outcome);
+    const emptyTranslation = id === 'translator' && r.outcome === 'no_new';
+    const lockedTranslation = id === 'translator' && r.outcome === 'personal_access_unavailable';
+    const t = lockedTranslation ? { text: '等解锁', tone: 'off' } : emptyTranslation ? { text: '空查', tone: 'off' } : tag(r);
+    const translationTitle = failedTranslation ? '没做成' : emptyTranslation ? '程序查过，没有要翻的' : lockedTranslation ? '资料锁着，没能查' : '';
     // 没有那件活的名字时：结果的第一句当标题，其余放下面小字；第一句太长就截一段当标题，整句照放小字里，不丢字
     const plain = R.oneVersion(U.fieldText(r.summary, viewer).trim()), first = plain.split(/(?<=[。；！？])/)[0] || '';
     const short = !thing && first && first !== plain ? (first.length > 46 ? esc(first.slice(0, 44)) + '…' : esc(first)) : '';
-    const title = r.emptyCheck ? '查过，没有新消息' : r.excerptFallback ? '这次用了原来的回复。' : F(R.shortTitle(r.subject?.title), '这件活') || (r.status === 'incomplete' && reason ? F(R.shortTitle(r.statusReason || r.reason), '原因') : short || F(R.shortTitle(R.oneVersion(r.summary)), '这一轮做了什么')) || (r.status === 'running' ? F(R.shortTitle(r.activity), '正在干什么') || '正在跑' : '跑完了');
+    const title = translationTitle || (r.emptyCheck ? '查过，没有新消息' : r.excerptFallback ? '这次用了原来的回复。' : F(R.shortTitle(r.subject?.title), '这件活') || (r.status === 'incomplete' && reason ? F(R.shortTitle(r.statusReason || r.reason), '原因') : short || F(R.shortTitle(R.oneVersion(r.summary)), '这一轮做了什么')) || (r.status === 'running' ? F(R.shortTitle(r.activity), '正在干什么') || '正在跑' : '跑完了'));
     const subjectPrefix = thing.replace(/[。！？；]+$/u, '') || thing;
-    const detail = r.emptyCheck || r.excerptFallback ? '' : thing ? R.withoutSubject(summary, subjectPrefix) || R.withoutSubject(reason, subjectPrefix)
+    let detail = r.emptyCheck || r.excerptFallback ? '' : thing ? R.withoutSubject(summary, subjectPrefix) || R.withoutSubject(reason, subjectPrefix)
       : r.status === 'incomplete' && reason && reason !== title ? reason : short ? (first.length > 46 ? summary : esc(plain.slice(first.length).trim())) : '';
+    if (failedTranslation) {
+      detail = (reason || summary).replace(/^(?:(?:[^。]+?) · )?(?:这一轮)?没做成[：:]\s*/u, '');
+      if (r.who.program) detail = detail.replace(/^准备翻译时，翻译进程已退出(?=[。！]|$)/u, '准备翻译时，翻译进程已退出，还没叫 AI');
+      detail = detail.replace(/。(?=仍用第\s*\d+\s*版)/u, '；');
+    } else if (lockedTranslation) {
+      detail = reason.replace(/^((?:[^。]+? · )?)(?:工程材料|资料)锁着[，、]\s*/u, '$1');
+    }
     const labelPrefix = `${t.text} · `, titlePrefix = `${title} · `;
     const originalNote = detail.startsWith(labelPrefix) ? detail.slice(labelPrefix.length) : detail;
     let note = originalNote.startsWith(titlePrefix) ? originalNote.slice(titlePrefix.length) : originalNote;
@@ -93,7 +105,8 @@
     const why = (T.path(r.statusHref) ? ` ${link(r.statusHref, '去那张卡 ›')}` : '') + R.roundTag(r, viewer);
     // 下面那句几段（交代、第几轮、谁做的、用了多久）用“·”隔开，放不下时只在段与段之间折，短的几段整段走；
     // 点画在每段左边让开的那一截里（page.css 的 .ak-seg），折到行首那个点被裁掉，行尾不悬“·”；段与段之间零宽空格，能在这里折（和账本列表第二行同一个办法，主控 11-26）
-    const who = !r.emptyCheck && r.who?.text ? esc(r.who.text) : '';
+    const showWorker = !r.emptyCheck && !emptyTranslation && !lockedTranslation && !(failedTranslation && r.who.program);
+    const who = showWorker ? esc(r.who?.text || '') : '';
     const segs = [[repeated ? '' : note, false], [nth, true], [who, true], [ran, true]].filter(([s]) => s);
     const noteHtml = wordsIn(note);
     const parts = segs.map(([s, keep], i) => `<span class="ak-seg${keep ? ' is-keep' : ''}${/[。！？；]$/u.test(segs[i - 1]?.[0]) ? ' is-after-stop' : ''}">${keep ? s : noteHtml}</span>`);
@@ -104,7 +117,7 @@
     }
     const meta = parts.length ? `<span class="ak-line">${parts.join('&#8203;')}${why ? `<span class="ak-tail">${why}</span>` : ''}</span>` : '';
     return `<li class="ak-run" data-tone="${t.tone}"><span class="ak-run__node" aria-hidden="true"></span><time>${range(r)}</time>
-      <span class="ak-run__tag"><i aria-hidden="true"></i>${t.text}</span>
+      <span class="ak-run__tag"><i aria-hidden="true"></i>${failedTranslation && t.text === title ? '' : t.text}</span>
       <div class="ak-run__body"><b>${r.href ? `<a href="${esc(r.href)}">${wordsIn(title)}</a>` : wordsIn(title)}</b>${meta || why ? `<small>${wordsIn(meta || why)}</small>` : ''}</div>
       ${r.href ? `<a class="ak-run__go" href="${esc(r.href)}">看这一轮 <span aria-hidden="true">›</span></a>` : ''}</li>`;
   }
