@@ -8,9 +8,15 @@
   const params = new URLSearchParams(location.search), id = params.get('id');
   const route = path => path + (params.has('fixture') ? `${path.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
   const hero = $('hero'), part = name => hero.querySelector(`[data-part="${name}"]`), rec = $('rec');
+  const loading = $('chat-loading'), loadingRead = U.reading(loading, { ghost: U.ghost.card(2) });
+  const runOf = chat => {
+    const [type, run] = Array.isArray(chat?.automation_run) ? chat.automation_run : [];
+    return typeof type === 'string' && type && typeof run === 'string' && run ? [type, run] : null;
+  };
+  const runPage = ([type, run]) => route(`/live/automation/run/?${new URLSearchParams({ type, run })}`);
   const { states: STATE, rowState, stepState, stepWord: knownStepWord, planInfo, helperTotal: countHelpers, contentLocked, detailReply, stageLabel, plain } = U.chatFields;
   // 对话数据 → 要显示的字：和自动任务一轮的页共用 _lib/live-chat-view.js（本人 11-26：机制共通、内容一样全）；这一页只管摆成航线
-  const V = window.LiveChatView.create({ viewer: () => viewer, chat: () => chat, at: () => at, route });
+  const V = window.LiveChatView.create({ viewer: () => viewer, chat: () => chat, at: () => at, route, currentHeading: true });
   const { lockedFields, ACTIVE, marker, who, text, pending, field, replyBody, fieldTag, withTag, flatWords, chatCell, said, privateSaid, headerNote, chatTitle, when, actions,
     privatePlan, wholeOwner, chatState, stepWord, markOf, marks, visibleText, helperWords, stamp, workLine } = V;
   let viewer = 'public', chat = null, at = null, first = true, changed = false, lit = false, lastOffline = false, leaving = false;
@@ -91,7 +97,10 @@
     U.html($('now-step'), step); $('now-step').hidden = !step;
     U.html($('now-text'), currentText); $('now-text').hidden = !currentText;
     $('now-text').style.webkitLineClamp = 'unset';   // 两版同一套（本人禁令 11-24 14:16）：两版都不收行、不收条数
-    U.html($('facts'), facts.map(([label, content, clip = false], i) => `<p class="route-fact"${clip ? ' data-clip="fact-' + i + '"' : ''}>${label ? `<span class="route-fact__k">${label}：</span>` : ''}${content}</p>${clip ? '<button type="button" class="route-clip__more" data-clip-for="fact-' + i + '" data-live-opened="card/chat/route-detail" hidden>展开</button>' : ''}`).join(''));
+    const open = new Set([...$('facts').querySelectorAll('details[open]')].map(el => el.dataset.original));
+    U.html($('facts'), facts.map(([label, content, , original]) => original
+      ? `<details class="route-fact" data-original="${original}"${open.has(original) ? ' open' : ''}><summary class="route-clip__more">查看${original}</summary><div>${content}</div></details>`
+      : `<p class="route-fact">${label ? `<span class="route-fact__k">${label}：</span>` : ''}${content}</p>`).join(''));
     // 重复的都收掉以后一个字也不剩，“现在”这张卡整张不出，不留空壳
     $('now-box').hidden = !step && !currentText && !facts.length;
   }
@@ -101,7 +110,7 @@
   const CREW_FIRST = ['failed', 'running', 'reconnecting', 'waiting', 'queued'];
   const helperTotal = () => countHelpers(chat);
   function drawHelpers() {
-    const helpers = Array.isArray(chat.helpers) ? chat.helpers : contentLocked(chat, viewer) ? chat.helpers?.active : null, total = helperTotal(), note = $('helpers-note');
+    const helpers = U.chatFields.helperList(chat), total = helperTotal(), note = $('helpers-note');
     const box = $('helpers-box');
     box.hidden = total === 0 && !helpers?.length || total == null && (U.offline?.() || contentLocked(chat, viewer) && !helpers?.length);
     box.parentElement.hidden = box.hidden && $('think-box').hidden;
@@ -152,13 +161,17 @@
     const tally = list.length > batch.shown ? `${batch.open ? '已显示' : '最近'} ${batch.shown} 轮 · ` : '';
     U.html($('log-part'), hasRoundList && list.length ? `${tally}共 ${list.length} 轮` : '');
     const opened = new Set([...$('log').querySelectorAll('.route-round__helpers[open]')].map(el => el.closest('li').dataset.key));
+    const openedOriginals = new Set([...$('log').querySelectorAll('[data-original][open]')].map(el => el.dataset.original));
     U.list($('log'), list.slice(0, batch.shown).map(r => {
       const reply = r.reply ? [!pageWords.has(flatWords(r.reply)) && r.reply, r.replyAt && U.nowrap(`（${r.replyAt}）`)].filter(Boolean).join('') : r.pending ? '这一轮还没交回。' : '这一轮回了什么没记下。';
       const work = roundWork(r, opened.has(r.key));
-      const fields = [['问', r.question || '这一轮问了什么没记下。'], ['做了', ...work], reply && ['交回', reply]].filter(Boolean);
-      const body = fields.map(([label, value, extra = ''], i) => {
+      const fields = [['问', r.question || '这一轮问了什么没记下。', '', !!r.question], ['做了', ...work], reply && ['交回', reply, '', !!r.reply]].filter(Boolean);
+      const body = fields.map(([label, value, extra = '', original], i) => {
         const key = `${r.key}-${i}`;
-        return `<div class="route-round__line"><b>${label}</b><div><div class="route-round__text" id="${key}" data-clip="${key}">${value}</div>${logMore(key)}${extra}</div></div>`;
+        const content = original
+          ? `<details data-original="${key}"${openedOriginals.has(key) ? ' open' : ''}><summary class="route-clip__more">原始记录</summary><div class="route-round__text">${value}</div></details>`
+          : `<div class="route-round__text" id="${key}" data-clip="${key}">${value}</div>${logMore(key)}${extra}`;
+        return `<div class="route-round__line"><b>${label}</b><div>${content}</div></div>`;
       }).join('');
       return { key: r.key, cls: 'route-round', html: `<div class="route-round__head"><time>${esc(stamp(r.at))}</time><b>${esc(r.title)}</b></div>${body}` };
     }), { animate: !first });
@@ -203,7 +216,6 @@
   }
   function render(kind, now) {
     viewer = kind === 'owner' ? 'owner' : 'public';
-    if (chat.q === 'warming') { missing('正在准备'); return; }
     // 页头信息（型号档位、各项时刻、历时、实际工时、帮手几个、所属项目、App 标签）由共用模块出
     const { locked, name, hiddenName, title, missingReply, plan, progress, rawReply, hasReply, log, meta: rawMeta, project, app } = V.pageMeta();
     // 旧回包的最近一条记录也会取主对话更新时刻；新回包单列的数据截止有自己的来源。
@@ -237,7 +249,7 @@
     const since = sk ? [Number.isFinite(Date.parse(chat.sort_at)) && unit(`${F.dayClock(chat.sort_at)} ${F.ownerWords(F.sortVerb(chat), viewer)}`),
       reason && reason !== state && esc(reason),
       delegated && unit(`后台帮手另在处理（${delegated} 个）`),
-      Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 && unit(`状态是 ${F.dayClock(chat.status_observed_at)} 读的`)].filter(Boolean).join(' · ') : '';
+      Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 && unit(`${F.dayClock(chat.status_observed_at)} 的状态`)].filter(Boolean).join(' · ') : '';
     // 整页登记（见 once）从页头开始：标题（连同“ · ”两边各一段）和状态标签先记下
     pageWords = new Set();
     for (const words of new Set([title, sp(title), ...sp(title).split(' · '), state])) once(esc(words));
@@ -246,11 +258,11 @@
     part('head').querySelector('.head__lead')?.classList.toggle('rewrite-pending', !locked && pending(name));
     part('privacy').hidden = !locked; U.html(part('privacy'), locked ? `${lockedFields}仅本人可见` : '');
     // 这场对话是哪一轮自动任务开的：后台 automation_run=[类, 轮号]，照等你的事、账本写“来源：…那一轮 ›”，点了到那一轮（验收 11-24 07:28）
-    const run = Array.isArray(chat.automation_run) && typeof chat.automation_run[0] === 'string' && typeof chat.automation_run[1] === 'string' && chat.automation_run[1] ? chat.automation_run : null;
+    const run = runOf(chat);
     const LR = window.LiveRuns, [runAt] = U.chatStart(chat);
     const runLabel = run && [LR?.categoryName(run[0], viewer) || '自动任务', runAt && LR ? `${LR.when(runAt)} 那一轮` : '那一轮'].join(' · ');
     part('source').hidden = !run;
-    U.html(part('source'), run ? `来源：<a href="${esc(route(`/live/automation/run/?type=${encodeURIComponent(run[0])}&run=${encodeURIComponent(run[1])}`))}">${esc(runLabel)} ›</a>` : '');
+    U.html(part('source'), run ? `来源：<a href="${esc(runPage(run))}">${esc(runLabel)} ›</a>` : '');
     part('say').hidden = !latest || !once(chatCell(say, '最新进展', chat, 0, true)); U.html(part('say'), withTag(latest, sayTag));
     U.html(part('acts'), locked ? '' : actions(chat)); part('acts').hidden = !part('acts').textContent;
     rec.classList.toggle('route-body--locked', locked);
@@ -266,7 +278,7 @@
     fullText(true);   // 两版共用样式，只有过程记录的长段需要按行展开
     // 接着登记“现在”这张卡：这一步（没有计划时是状态，跟页头那颗一样就不再写大字）、正式摘要、最新回复、任务原文（后三行由共用模块出）
     const current = nowText(plan), currentText = once(current) ? current : '';
-    const facts = V.facts(rawReply, hasReply, missingReply, once), blockTag = V.blockTag;
+    const facts = V.facts(rawReply, hasReply, missingReply, once, true), blockTag = V.blockTag;
     $('words').hidden = !facts.length; $('rec').hidden = false;
     U.html($('plan-box').querySelector('.route-h__text'), '执行计划' + (plan.plan.length ? blockTag('plan', '执行计划') : ''));
     drawThought();
@@ -275,6 +287,17 @@
     if (first && location.hash === '#plan-box' && !$('plan-box').hidden) requestAnimationFrame(() => $('plan-box').scrollIntoView());
   }
   function lightUp() { if (lit) return; lit = true; L.lightUp([hero, $('plan-box'), $('now-box'), $('think-box'), $('helpers-box'), $('log-box'), $('notices')]); }
+  function showLoading(state) {
+    const phase = ['idle', 'wait', 'slow'].includes(state.phase) ? state.phase : 'slow';
+    loadingRead.set({ ...state, phase });
+    hero.hidden = true;
+    loading.hidden = phase === 'idle';
+  }
+  function showHero() {
+    loadingRead.done(false);
+    loading.hidden = true;
+    hero.hidden = false;
+  }
   function clearRendered() {
     document.title = 'AI 对话 · 实况';
     const fields = ['head', 'meta', 'say', 'acts', 'privacy', 'source'].map(part);
@@ -290,48 +313,54 @@
   }
   function missing(message, denied = false) {
     clearRendered();
-    U.html(part('head'), denied ? marker({ visibility: 'owner' }, 'public', '对话标题、' + lockedFields) : U.head(message)); for (const name of ['meta', 'say', 'acts', 'privacy', 'source']) part(name).hidden = true;
+    U.html(part('head'), denied ? marker({ visibility: 'owner' }, 'public', '对话标题、' + lockedFields) : U.head(message));
+    for (const name of ['meta', 'say', 'acts', 'privacy', 'source']) part(name).hidden = true;
+    showHero();
     L.tone(hero, 'off'); rec.hidden = true; requestAnimationFrame(lightUp);
   }
   if (!id) missing('没有说是哪个对话');
   else {
-    const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(2), name: 'AI 对话' });
-    const recRead = U.reading(rec, { ghost: U.ghost.rows(5), slow: false });
     window.Live.watch(`chats/${encodeURIComponent(id)}`, null, {
-      phase(state) { if (!chat && !U.chatFields.withdrawal(state)) { heroRead.set(state); recRead.set(state); } },
+      phase(state) {
+        if (!leaving && !chat && !state.offline && ['idle', 'wait', 'slow'].includes(state.phase)) showLoading(state);
+      },
       data(data, meta) {
-        // 自动任务开的对话（后台 automation_run=[类, 轮号]）不在这里摆：转到那一轮的页，内容一样全（施工稿第三节第 6 条，旧链接解析到新页）
-        const run = Array.isArray(data?.automation_run) && typeof data.automation_run[0] === 'string' && typeof data.automation_run[1] === 'string' && data.automation_run[1] ? data.automation_run : null;
-        if (run) { leaving = true; location.replace(route(`/live/automation/run/?type=${encodeURIComponent(run[0])}&run=${encodeURIComponent(run[1])}`)); return; }
+        // 已知轮次的旧链接直接替换地址。访客点“看对话页头”仍打开公开页头。
+        const run = runOf(data);
+        if (run && !contentLocked(data, meta.viewer?.kind)) { leaving = true; location.replace(runPage(run)); return; }
+        if (data?.q === 'warming') return;
         if (!data && chat) clearRendered();
         chat = data; at = meta.at; changed = true;
       },
       link(state) {
         if (leaving) return;
-        try {
         const withdrawal = U.chatFields.withdrawal(state, '这场对话');
-        bar?.set(withdrawal && !state.offline ? { ...state, text: U.chatFields.withdrawal(state) } : state); L.offline(state.offline);
-
-        if (withdrawal) {
-          chat = null; missing(withdrawal);
-          heroRead.done(false); heroRead.set({ ...state, phase: 'unavailable', say: esc(withdrawal) });
-          recRead.done(false); return;
-        }
+        const status = state.meta?.status;
+        const absent = status === 404 || status === 410;
+        const retry = !state.offline && !state.publicPaused && !state.meta?.publicationRevoked
+          && (state.warming || state.data?.q === 'warming' || status >= 500 || state.conn?.stage === 'retrying');
+        const notFound = '没有找到这场对话';
+        const pill = retry ? { ...state, phase: chat ? 'ready' : 'slow', conn: { ...state.conn, stage: chat ? 'online' : 'retrying' } }
+          : absent ? { ...state, text: notFound } : state;
+        bar?.set(pill); L.offline(state.offline);
+        if (withdrawal || state.publicPaused) { chat = null; missing(withdrawal || state.text); return; }
         const offlineChanged = lastOffline !== !!state.offline; lastOffline = !!state.offline;
         if (chat) {
           if (!changed && state.offline && !offlineChanged) return;
-          rec.hidden = false; render(state.viewer?.kind, state.now);
-          if (first || changed) { heroRead.done(); recRead.done(); }
-          first = changed = false; requestAnimationFrame(lightUp); return;
+          rec.hidden = false;
+          render(state.viewer?.kind, state.now);
+          showHero();
+          first = changed = false;
+          requestAnimationFrame(lightUp);
+          return;
         }
-        heroRead.set(state); recRead.set(state);
-        if (['idle', 'wait', 'slow'].includes(state.phase)) return;
-        if (state.phase === 'gone') { rec.hidden = true; L.tone(hero, 'off'); requestAnimationFrame(lightUp); return; }
-        if (state.offline) missing('这块没存下来，连上后补上。');
-        else if (state.meta?.status === 404) missing('没有这个对话');
-        else if (state.meta?.status === 403) missing(state.text || '没有权限读取这个对话', true);
-        else if (state.meta?.status || state.offline) missing(state.offline ? '这块没存下来，连上后补上。' : state.text || U.collectionText());
-        } finally { [hero.querySelector('.card__body'), rec].forEach(el => U.blockNote(el, state)); }
+        if (state.offline) missing('这一条现在看不了');
+        else if (absent) missing(notFound);
+        else if (status === 403) missing(state.text, true);
+        else if (state.meta?.publicationRevoked) missing(state.text);
+        else if (retry || ['idle', 'wait', 'slow'].includes(state.phase)) showLoading(state);
+        else if (status >= 400) missing(state.text || '对话链接无效');
+        else showLoading(state);
       },
     });
   }
