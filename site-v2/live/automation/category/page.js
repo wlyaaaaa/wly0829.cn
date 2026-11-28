@@ -162,7 +162,7 @@
   }
   function hero(d, c, rows) {
     const last = rows.find(r => r.status !== 'running'), lt = last && tag(last);
-    const lastAt = last ? last.finishedAt || last.lastAt : c.last_result?.at;
+    const lastAt = last ? last.startedAt || last.finishedAt : c.last_result?.started_at || c.last_result?.at;
     const lastText = lastAt ? `上次 ${esc(when(lastAt))}${lt ? ` <span class="ak-dot" data-tone="${lt.tone}"></span><b data-tone="${lt.tone}">${lt.text}</b>` : ''}`
       : `<span class="tp-muted">${runs?.data?.total === 0 ? '最近没有运行记录' : '运行记录暂缺'}</span>`;
     const [tone, now] = nowText(d, c, rows);
