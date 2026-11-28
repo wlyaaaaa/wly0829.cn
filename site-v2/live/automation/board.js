@@ -325,7 +325,7 @@
   // —— 页头右边：派活程序几点转过一圈 ——
   function dispatchText(d) {
     const x = d.dispatch;
-    if (!x) return '<span class="au-warn">派活程序的状态这次没读到</span>';
+    if (!x) return '<span class="au-warn">派活程序状态暂缺</span>';
     const interval = x.interval_seconds;
     const every = known(interval) && interval > 0 ? interval % 60 === 0 ? `${int(interval / 60)} 分钟` : `${int(interval)} 秒` : '';
     const tick = x.last_tick_at || x.heartbeat_at;
@@ -339,10 +339,10 @@
       }
       return `派活程序这一轮 ${start} 开始，还在跑（最后一次进展 ${esc(when(progress))}）`;
     }
-    if (!T.stamp(tick)) return '<span class="au-warn"><span class="au-nobr">派活程序</span><wbr><span class="au-nobr">上次几点转的，</span><wbr><span class="au-nobr">这次没读到</span></span>';
+    if (!T.stamp(tick)) return '<span class="au-warn"><span class="au-nobr">派活程序</span><wbr><span class="au-nobr">尚未报上次运行时间</span></span>';
     const late = every && now - T.stamp(tick) > 2.5 * x.interval_seconds * 1000;
     return late ? `<span class="au-warn">派活程序 ${esc(when(tick))} 以后没再转（该每 ${every}一次）</span>`
-      : `派活程序 ${esc(when(tick))} 转过一圈${every ? `，每 ${every}一次` : '，多久转一圈没读到'}`;
+      : `派活程序 ${esc(when(tick))} 转过一圈${every ? `，每 ${every}一次` : '，运行间隔暂缺'}`;
   }
 
   // —— 上半部 ——
@@ -381,7 +381,9 @@
     }
     const row = p => {
       const run = p.run_id ? R.runPath(p.category, p.run_id) : T.path(p.href);
-      const who = [p.repairing === true ? '<b class="au-ok">AI 在修</b>' : '', F(p.handler_text, '谁在处理') || (p.handler ? `已交${catLabel(d, p.handler)}` : '还没人接手')].filter(Boolean).join(' · ');
+      const handler = U.fieldText(p.handler_text, viewer).trim();
+      const who = [p.repairing === true ? '<b class="au-ok">AI 在修</b>' : '',
+        !/^(还)?没人(修|接手)[。.]?$/.test(handler) && F(p.handler_text, '谁在处理') || (p.handler ? `已交${catLabel(d, p.handler)}` : '')].filter(Boolean).join(' · ');
       const go = run ? `<a class="au-prob__go" href="${esc(run)}">${known(p.round) && p.round > 0 ? `看第 ${int(p.round)} 轮` : '看这一轮'} <span aria-hidden="true">›</span></a>` : '';
       return `<li class="au-prob"><span class="au-prob__dot" aria-hidden="true"></span><time>${esc(T.clock(p.at) || '')}</time><span class="au-prob__cat">${link(catPath(p.category), catLabel(d, p.category))}</span>
         <b class="au-prob__what">${F(problemTitle(d, p), '哪里坏了')}</b><span class="au-prob__who">${who}</span>${go}</li>`;
@@ -412,8 +414,8 @@
       return !running && st.data.next != null && !job?.done && !job?.busy && !job?.retrying;
     });
     const legacy = v.legacy && cards.length && hardMissing
-      ? `<p class="tp-note" data-tone="off">每一轮的记录这次没读到：下面先用${kinds(d)}各自最近几次拼出来，点不开经过。</p>` : '';
-    const incomplete = hardMissing && !legacy ? `<p class="tp-note" data-tone="off">这会儿${cards.length ? '有一部分' : ''}${running ? '进行中' : '跑完'}的记录没读到，下一轮会自动再读。</p>` : '';
+      ? `<p class="tp-note" data-tone="off">轮次列表暂不可用：下面先用${kinds(d)}各自最近几次拼出来，点不开经过。</p>` : '';
+    const incomplete = hardMissing && !legacy ? `<p class="tp-note" data-tone="off">${running ? '进行中' : '跑完'}的轮次${cards.length ? '只列了一部分' : '暂不可用'}，正在重试。</p>` : '';
     if (filter.view === 'running') {
       const next = shownCats(d).filter(c => c.next_at).sort((a, b) => T.stamp(a.next_at) - T.stamp(b.next_at))[0];
       const idle = `<p class="au-empty">这会儿没在跑${next ? ` · 下一个：${esc(when(next.next_at))} ${catLabel(d, next.id)}` : ''}</p>`;
@@ -553,7 +555,7 @@
   function switchCell(c, offline) {
     // 开关只照读数和后台回包里的 current 显示：后台回之前留在原档，浮窗写“正在保存…”
     const m = mode(c), until = c.setting?.until_at, paused = esc(pausedText(until) || '暂停中');
-    const text = m === 'on' ? '开着' : m === 'off' ? '关着' : m === 'paused' ? paused : '没读到';
+    const text = m === 'on' ? '开着' : m === 'off' ? '关着' : m === 'paused' ? paused : '开关状态暂缺';
     if (offline || !m) return `<span class="au-state" data-mode="${esc(m || '')}">${text}</span>`;
     // 访客版照样摆同一套开关和“暂停到…”（M716，定稿：公开版保留已定按钮）；点了由现成的可信设备弹框拦下，只提示本人才能操作，什么都不改
     return `<button type="button" class="au-switch" role="switch" aria-checked="${m === 'on'}" data-toggle="${esc(c.id)}" data-mode="${esc(m)}"${waitingOn(c.id)}${ownerOnly('开关自动任务')} aria-label="${esc(U.fieldText(cn(c.title, c.id), viewer))} · ${text}"><i></i><span>${m === 'on' ? '开' : '关'}</span></button>
@@ -595,8 +597,14 @@
     else if (c.id === 'ai-commitments') main = '空着';
     else {
       const next = st.next_at || c.next_at;
-      main = T.stamp(next) != null ? `空着 · 下次 ${esc(when(next))}` : stalled(d) ? '空着 · 派活程序没按时跑，下次几点暂时算不出' : waiting ? `空着 · ${waiting}` : '空着';
-      if (T.stamp(next) == null && !waiting && !sub) sub = '几点跑、什么情况下跑，这次没读到。';
+      const nextAt = T.stamp(next), asOf = T.stamp(d.at) ?? Date.now();
+      // 看新消息的定点排程每天一次。旧快照若仍报当天已经过了的定点，用下一天。
+      const due = c.id === 'message-review' && nextAt != null && nextAt <= asOf && T.dayKey(next) === T.dayKey(d.at)
+        ? new Date(nextAt + 86400000).toISOString() : next;
+      const nextText = c.id === 'message-review' && T.dayKey(due) === T.dayKey(new Date(Date.now() + 86400000).toISOString())
+        ? `明天 ${clock(due)}` : when(due);
+      main = nextText ? `空着 · 下次 ${esc(nextText)}` : stalled(d) ? '空着 · 派活程序没按时跑，下次几点暂时算不出' : waiting ? `空着 · ${waiting}` : '空着';
+      if (T.stamp(next) == null && !waiting && !sub) sub = '排期暂缺。';
       if (T.stamp(next) == null && !stalled(d) && waiting && sub === waiting) sub = '';   // 在等的和排期是同一句时，下面小字不再写一遍
     }
     if (c.id === 'ai-commitments') {
@@ -619,7 +627,7 @@
   const sentenceSegments = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
   function lastCell(c, problem) {
     const r = c.last_result, today = todayText(c);
-    if (!r) return `${today ? `<small>${today}</small>` : ''}<span class="tp-muted">运行记录这次没读到</span>`;
+    if (!r) return `${today ? `<small>${today}</small>` : ''}<span class="tp-muted">上次运行记录暂缺</span>`;
     const headline = problem?.headline || problem?.title || problem?.text;
     const bare = s => s.trim().replace(/[。.]$/, '');
     const duplicate = typeof headline === 'string' && typeof r.text === 'string' && bare(headline) === bare(r.text);
@@ -641,8 +649,8 @@
     const since = T.stamp(s.recorded_since), late = since && since > (T.stamp(s.from) || 0) + 86400000;
     // 颜色跟柱图一样：成是绿字，坏了才是红字（M1096：原来整行一坏就全红，成也成了红字）
     const hasCounts = known(s.success) || known(s.failed);
-    const nums = hasCounts ? `<span class="au-n" data-tone="ok">成 ${known(s.success) ? int(s.success) : '没读到'}</span> · <span class="au-n"${s.failed > 0 ? ' data-tone="bad"' : ''}>坏 ${known(s.failed) ? int(s.failed) : '没读到'}</span>`
-      : '<span class="au-nobr">成了几轮、</span><wbr><span class="au-nobr">坏了几轮，</span><wbr><span class="au-nobr">这次没读到</span>';
+    const nums = hasCounts ? `<span class="au-n" data-tone="ok">成 ${known(s.success) ? int(s.success) : '—'}</span> · <span class="au-n"${s.failed > 0 ? ' data-tone="bad"' : ''}>坏 ${known(s.failed) ? int(s.failed) : '—'}</span>`
+      : '<span class="au-nobr">成败统计暂缺</span>';
     const wrap = !hasCounts || late && (!known(s.success) || !known(s.failed));
     return `<div class="au-trend">${T.posneg(days, { width: 140, height: 30 })}<span${wrap ? ' class="au-trend__wrap"' : ''}>${nums}${late ? `<small><i> · </i><span class="au-nobr">${esc(T.day(s.recorded_since))} 起记</span></small>` : ''}</span></div>`;
   }
@@ -650,12 +658,12 @@
   function modelCell(c) {
     const text = [c.model, c.model_effort].filter(Boolean).map(v => `<span class="au-nobr">${esc(v)}</span>`).join('&#8239;·<wbr> ');
     const family = text && R.agentsPath(R.familyOf({ host: c.host, model: c.model }));
-    return !text ? '<span class="au-nobr">没读到</span>' : family ? link(family, `${text}&nbsp;›`) : text;
+    return !text ? '<span class="au-nobr">型号暂缺</span>' : family ? link(family, `${text}&nbsp;›`) : text;
   }
   // 七类表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页（本人 11-24：八类卡点进去是另一页，怎么干看机制）
   function table(d, v) {
     const cats = shownCats(d);
-    if (!cats.length) return `<section class="tp-panel" id="types"><p class="tp-empty">${d.types ? '各类的读数这次没读到。' : '各类自动任务这次没读到。'}</p></section>`;
+    if (!cats.length) return `<section class="tp-panel" id="types"><p class="tp-empty">${d.types ? '各类的状态暂缺。' : '自动任务清单暂缺。'}</p></section>`;
     const offline = state?.offline;
     return `<section class="tp-panel au-board" id="types">
       <table class="tp-table au-table"><thead><tr><th scope="col">任务</th><th scope="col">现在</th><th scope="col">上次结果</th><th scope="col">近 30 天</th><th scope="col">用谁</th><th scope="col">开关</th><th scope="col" aria-label="进这一类"></th></tr></thead>
@@ -750,9 +758,8 @@
     const d = state?.data;
     viewer = T.viewerOf(state);
     if (!d) {
-      const initial = P.retrying(state) ? undefined : state;
-      T.paint(page.root, heading(null) + buttons({}, { counts: {} }) + T.placeholder(initial, '自动任务'));
-      page.tick.set([], { off: true });
+      T.paint(page.root, heading(null) + buttons({}, { counts: {} }) + T.placeholder(null, '自动任务'));
+      page.tick.set([{ text: '加载中' }], { off: true });
       return;
     }
     const v = view(d), all = !filter.view;
@@ -760,7 +767,8 @@
       ${T.stateNote(state)}${pauses(d)}${buttons(d, v)}
       ${all ? `${table(d, v)}<div class="tp-grid au-top">${results(d)}${usage(d)}</div>` : `<div class="au-list">${lists(d, v)}</div>`}`, viewer));
     drawn = true;
-    page.tick.set(feed(d), { off: state.offline });
+    const news = feed(d);
+    page.tick.set(news.length || !state.offline ? news : [{ text: '正在重连' }], { off: state.offline });
     // 只在进页那一次按地址里的 #… 滚过去
     if (!landed) { landed = true; if (location.hash) T.reveal(location.hash.slice(1)); }
   }
@@ -844,6 +852,18 @@
   page = T.boot({ resource: 'automation', back: '/live/#automation',
     ask: () => '请看实况自动任务页：后台 AI 现在在干什么、刚跑完什么、哪类坏了或停着、要不要我出面。先用大白话说，别动手。',
     onState(next) { state = next; schedule(); } });
+  const tickerWindow = document.querySelector('#tp-ticker .tp-ticker__window');
+  const tickerTrack = tickerWindow.firstElementChild;
+  // 钟点整组进出左边的渐隐区，正文仍照常滚动。
+  const tickerClocks = new IntersectionObserver(entries => {
+    for (const { target, boundingClientRect, rootBounds } of entries) {
+      target.style.opacity = rootBounds && boundingClientRect.left < rootBounds.left ? '0' : '';
+    }
+  }, { root: tickerWindow, rootMargin: '0px 0px 0px -12px', threshold: 1 });
+  new MutationObserver(() => {
+    tickerClocks.disconnect();
+    tickerTrack.querySelectorAll('.tp-ticker__item > b').forEach(el => tickerClocks.observe(el));
+  }).observe(tickerTrack, { childList: true });
   // 等 T.boot 先订上 automation 本身再订各类运行列表：页顶那条“下面是几点的数据”说的是本页主数据（第一个订的那份），
   // 原来各类运行列表先订、成了主数据，断线时页顶写列表的时刻、标题下灰条写总览的时刻，一页两个时间（M960）
   queueMicrotask(() => {

@@ -26,7 +26,7 @@
   };
   const card = (title, body, extra = '') => `<section class="tp-panel ah-card"${extra}><h2>${title}</h2>${body}</section>`;
   function timing(policy) {
-    const p = policy || {}, { duration, known } = T, missing = '这一类最多跑多久，这次没读到。';
+    const p = policy || {}, { duration, known } = T, missing = '这一类的运行时限暂缺。';
     if (id === 'auto-repair') {
       const limits = [known(p.ai_timeout_seconds) && `一轮最多 ${duration(p.ai_timeout_seconds)}`,
         known(p.idle_seconds) && `${duration(p.idle_seconds)}没动静就停`].filter(Boolean).join('，');
@@ -54,35 +54,35 @@
     if (id === 'auto-repair') {
       const {repair_limit, urgent_wait_seconds, normal_wait_seconds} = p;
       if (![repair_limit, urgent_wait_seconds, normal_wait_seconds].some(T.known)) {
-        return '同一件最多修几轮、排队多久算没人接手，这次没读到。';
+        return '最多修几轮、排队多久算没人接手，这两项设置暂缺。';
       }
-      const limit = T.known(repair_limit) ? `同一件最多派 AI 修 ${repair_limit} 轮。` : '同一件最多修几轮，这次没读到。';
+      const limit = T.known(repair_limit) ? `同一件最多派 AI 修 ${repair_limit} 轮。` : '同一件的修理轮数上限暂缺。';
       const wait = [[urgent_wait_seconds, '急件'], [normal_wait_seconds, '普通件']].filter(([seconds]) => T.known(seconds))
         .map(([seconds, name]) => `${name} ${T.duration(seconds)}`).join('、');
-      const missing = !T.known(urgent_wait_seconds) && !T.known(normal_wait_seconds) ? '排队多久算没人接手，这次没读到。'
-        : !T.known(urgent_wait_seconds) ? '急件的接手时限，这次没读到。' : !T.known(normal_wait_seconds) ? '普通件的接手时限，这次没读到。' : '';
+      const missing = !T.known(urgent_wait_seconds) && !T.known(normal_wait_seconds) ? '两种接手时限暂缺。'
+        : !T.known(urgent_wait_seconds) ? '急件的接手时限暂缺。' : !T.known(normal_wait_seconds) ? '普通件的接手时限暂缺。' : '';
       return `${limit}只有要本人花钱、删只有一份的数据、亲手做或登录、补只有他知道的、做取舍的，才转给本人。同一处修好后又坏，照常交 AI 修，修的时候写明这是第几次坏、之前怎么修的，查为什么修不住。${wait ? `${wait}还没人接手，会登记一件“有故障排队超过接手时限”。` : ''}${missing}`;
     }
     if (id === 'ai-commitments') return T.known(p.check_limit)
-      ? `同一件约定最多复看 ${p.check_limit} 次。` : '同一件最多复看几次，这次没读到。';
+      ? `同一件约定最多复看 ${p.check_limit} 次。` : '同一件的复看次数上限暂缺。';
     return '';
   }
   function draw() {
     const d = state?.data;
     viewer = T.viewerOf(state);
     const c = category(d), g = c?.how_to;
-    if (!d || !g) { T.paint(page.root, !d ? T.placeholder(P.retrying(state) ? null : state, '这一类怎么干') : '<p class="tp-placeholder">这一类没读到。</p>'); return; }
+    if (!d || !g) { T.paint(page.root, !d ? T.placeholder(null, '这一类怎么干') : '<p class="tp-placeholder">这一类的机制说明暂缺。</p>'); return; }
     const name = F(cn(c.title || g.title), '类别'), m = c.setting?.mode, old = T.when(P.staleAt(state));
     document.title = `${U.fieldText(cn(c.title || g.title), viewer)}怎么干 · 自动任务 · 实况`;
     const model = [c.model, c.model_effort].filter(Boolean).map(esc).join(' · ');
-    const pill = m === 'on' ? ['on', '开着'] : m === 'off' ? ['off', '关着，不用排时间'] : m === 'paused' ? ['paused', pausedText(c.setting?.until_at)] : ['', '开没开这次没读到'];
-    // 关着的类没有开工时间，不写“这次没读到”
-    const schedule = c.schedule_text ? F(c.schedule_text, '开工条件') : m === 'off' ? '' : '几点跑、什么情况下跑，这次没读到。';
+    const pill = m === 'on' ? ['on', '开着'] : m === 'off' ? ['off', '关着，不用排时间'] : m === 'paused' ? ['paused', pausedText(c.setting?.until_at)] : ['', '开关状态暂缺'];
+    const schedule = m === 'off' ? '' : F(c.schedule_text, '开工条件') || '排期暂缺。';
     const interval = T.duration(d.dispatch?.interval_seconds);
     const dispatchNote = id === 'auto-repair' || id === 'message-review'
-      ? (interval ? `派活程序每 ${interval}查一次。` : '派活程序多久查一次，这次没读到。') : '';
+      ? (interval ? `派活程序每 ${interval}查一次。` : '派活程序的检查间隔暂缺。') : '';
     // 关着的类：“关着”只在页头那个标签说一次；下面几格说各自的事，平时怎么开工写成“打开后……”，不再每格重复关着（看图 11-27：页头说关着，下面却像在跑；复看：一页说了三次关着）
-    const off = m === 'off', base = [dispatchNote, g.trigger].filter(Boolean).join(' ');
+    const trigger = g.trigger?.replace('没读到的来源', '没有返回数据的来源');
+    const off = m === 'off', base = [dispatchNote, trigger].filter(Boolean).join(' ');
     const start = off ? g.offStart || (base ? `打开后，${base}` : '') : base || g.offStart || '';
     const steps = list(g.steps);
     // “15–20 句”这种区间整块不折行（看图 14：第一步标题在横线后断开）；标题包成一个块，绿底是弹性排布，不包会拆成几块、伸出卡外
@@ -97,7 +97,7 @@
     const words = (id, title, text) => `<details class="ah-prompt" id="${id}" data-fold-anchor><summary>${title}</summary><pre>${R.original(esc(text))}</pre></details>`;
     const prompt = c.prompt_template ? `<p>${promptIntro}</p>
         ${words('prompt', '看交给 AI 的原话', c.prompt_template)}`
-      : '<p>交给 AI 的那段固定的话这次没读到，下一轮会自动再读。</p>';
+      : '<p>交给 AI 的提示词暂缺。</p>';
     const specifics = list(c.prompt_sections).filter(s => promptNames[s.id] && s.text)
       .map(s => words(`prompt-${s.id}`, promptNames[s.id], s.text)).join('');
     const why = list(g.why).map(([q, a]) => `<p><b>${P.keepWords(esc(q))}</b>${P.keepWords(esc(a))}</p>`).join('');
@@ -125,5 +125,13 @@
   let queued = 0;
   const page = T.boot({ resource: 'automation', back: '/live/automation/',
     ask: () => `请看实况自动任务里“${category(state?.data)?.how_to?.title || id}”这一类怎么干：什么时候开始、一轮怎么走、坏了或关了会怎样。先用大白话说，别动手。`,
-    onState(next) { state = next; if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); page.tick.set(R.ticker(state?.data, null, viewer), { off: state?.offline }); }); } });
+    onState(next) {
+      state = next;
+      if (!queued) queued = requestAnimationFrame(() => {
+        queued = 0;
+        draw();
+        const news = R.ticker(state?.data, null, viewer);
+        page.tick.set(news.length ? news : !state?.data ? [{ text: '加载中' }] : state.offline ? [{ text: '正在重连' }] : [], { off: state?.offline });
+      });
+    } });
 })();

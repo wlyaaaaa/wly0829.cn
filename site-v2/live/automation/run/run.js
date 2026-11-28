@@ -191,7 +191,7 @@
       receipt.told && `<p class="ar-sub">告诉${you()}的：${F(receipt.told, '回执')}</p>`,
       receipt.href && `<p>${link(receipt.href, '打开业务回执 ›')}</p>`].filter(Boolean).join('');
     const count = !rows && r.outputCount > 0 ? `<p class="ar-none">做出 ${int(r.outputCount)} 样，后台这一版没列出是哪几样。</p>` : '';
-    const empty = !rows && !count && !list(receipt.recorded).length && (r.status === 'running' ? '还在跑，做完再写。' : '这一轮没做出要记下的东西。');
+    const empty = !rows && !count && !extra && (r.status === 'running' ? '还在跑，做完再写。' : '这一轮没做出要记下的东西。');
     return `<section class="tp-panel ar-card ar-made"><h2>这一轮做成了什么</h2>${rows ? `<ol class="ar-outs">${rows}</ol>` : count}${empty ? `<p class="ar-none">${empty}</p>` : ''}${extra}</section>`;
   }
 
@@ -466,7 +466,7 @@
     let note = '', lastWords = '';
     if (program || waitingForConversation) note = '';
     else if (!c.available) note = hiddenFromVisitor ? esc(hiddenText) : '这一轮的对话没存下来，看下面派活程序收到的结论。';
-    else if (!d) note = !P.retrying(chat) && (chat?.phase === 'none' || chat?.meta?.status >= 400) ? '这一轮的对话没读到。' : '正在读这一轮的对话…';
+    else if (!d) note = !P.retrying(chat) && (chat?.phase === 'none' || chat?.meta?.status >= 400) ? '这一轮的对话暂不可用。' : '正在读这一轮的对话…';
     else {
       const { out, gap, lastWords: previous } = middle(r, d, ai, locked);
       lastWords = previous;
@@ -560,15 +560,14 @@
   }
 
   function draw() {
-    const backLink = document.querySelector('[data-back]');
+    const d = state?.data, backLink = document.querySelector('[data-back]');
     viewer = T.viewerOf(state);
     if (backLink && category && !fromReferrer) { backLink.textContent = listLabel || U.fieldText(name(), viewer); backLink.href = back; }
     // 快讯条照自动任务页：用每一轮的列表排开始、跑完、停了（摘一句不放）。后台的 feed 只留最近 30 条，常常全是摘一句，滤完就空了（M672）
-    // 这一轮自己没读到时也照自动任务页算“读不到”，空着就写“这一页的读数没读到”，不写成“没有新消息”
-    page.tick.set(R.ticker(board?.data, others?.rows?.length ? others.rows : siblings?.rows || null, viewer), { off: !!board?.offline || !state?.data });
-    const d = state?.data;
+    const news = R.ticker(board?.data, others?.rows?.length ? others.rows : siblings?.rows || null, viewer);
+    page.tick.set(news.length ? news : !d ? [{ text: '加载中' }] : board?.offline ? [{ text: '正在重连' }] : [], { off: !!board?.offline || !d });
     if (!category || !id) { T.paint(page.root, '<p class="tp-placeholder" role="status">网址里没写是哪一轮。</p>'); return; }
-    if (!d) { T.paint(page.root, T.placeholder(P.retrying(state) ? null : state, '这一轮')); return; }
+    if (!d) { T.paint(page.root, T.placeholder(null, '这一轮')); return; }
     const r = R.detail(d, viewer);
     watchChat(r.who?.program ? {} : r.conversation);
     // 压缩次数和顶层页同一个画法（draw10.detail 挂在卡头信息后面）；整块重画时留住展开没有
