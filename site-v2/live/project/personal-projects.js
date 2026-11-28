@@ -106,20 +106,21 @@
 
   function steam(d, viewer, add) {
     const m = d.readings, delta = m.changes?.value, saved = date(m.saved_at?.value), restore = m.restore?.value;
-    const replica = (m.replica_history || m.replica)?.value, plugins = m.plugins?.value, themes = m.themes?.value;
+    const [restoreSize, restoreScope] = (restore?.text || '').split('；', 2);
+    const replica = m.replica_history?.value, plugins = m.plugins?.value, themes = m.themes?.value;
     const active = themes?.current_active ?? (delta ? themes?.active : null);
     add('comparison', '跟现在的 Steam 对得上吗', '', `<div class="pp-split">
       <div><h3>现在谁在备份</h3><p>Steam 设置跟着系统盘整盘镜像一起备份</p><p class="pp-muted">每周单独备份 11月23日 起停用</p>${link('/live/backup/?id=system_images', '去备份页看系统盘镜像')}</div>
-      <div><p>对比 ${saved} <span class="pp-no-split">的旧衣橱</span> ${old(m.changes)}</p>
+      <div><p>${esc(U.fieldText(m.saved_at?.label, viewer) || '这身打扮存下的日子')}${m.saved_at?.cadence === 'sample' ? '<span class="pj-cadence">定时测量</span>' : ''}<br>${saved} ${old(m.changes)}</p>
       <div class="pp-stats">${stat('多出', n(delta?.added))}${stat('改了', n(delta?.modified))}${stat('少了', n(delta?.deleted))}</div>
       ${detail(m.changes, '看改了哪些')}</div></div>`, m.changes, '这里比较已保存的 Steam 设置和现在的文件。游戏本体不在衣橱里。');
     const replicaText = replica?.completed_at && `${date(replica.completed_at)} · ${({ complete: '完整', partial: '部分完成', failed: '失败' })[replica.status] || unavailable} · 核对 ${n(replica.verified_files)} 个文件 · 保留 ${n(replica.retained_generations)} 代`;
     add('wardrobe', '衣橱里有什么', `${saved} 那份旧衣橱`,
-      `<div class="pp-big"><strong>${n(restore?.files)} 个文件 · 约 ${bytes(restore?.bytes)}</strong>${detail(m.files)}</div>
-      <p>${restore ? `能直接带回 ${n(restore.restorable)} 样，其余 ${n(restore.inventory)} 个是清单` : unavailable}</p>
+      `<div class="pp-big"><strong>${esc(restoreSize || unavailable)}</strong>${detail(m.files)}</div>
+      <p>${esc(restoreScope || unavailable)}</p>
       ${row('记着的插件', plugins ? `${n(plugins.count)} 个（启用 ${n(plugins.enabled)}）` : unavailable, detail(m.plugins))}
       ${row('记着的皮肤', themes ? `${n(themes.count)} 套（正在穿：${esc(active == null ? unavailable : active || '默认皮肤')}）` : unavailable, detail(m.themes))}
-      <p class="pp-muted">旧衣橱最后一份异盘副本：${replicaText || unavailable}</p>`, m.plugins, '可直接带回的文件和清单分开。插件和皮肤取最近一次比对。', '插件、皮肤 截止');
+      <p class="pp-muted">旧衣橱最后一份异盘副本<br>${replicaText || unavailable}</p>`, m.plugins, '可直接带回的文件和清单分开。插件和皮肤取最近一次比对。', '插件、皮肤 截止');
     add('history', '换装记录', '每一份比上一份多了、少了哪个插件，换了哪套皮肤',
       `${row('每份衣橱的换装记录', `${field(m.history, viewer)} 条`, detail(m.history))}<p class="pp-muted">每周备份停用后不再新增，历史照留。</p>`,
       m.history, '按留存的衣橱逐份比较。');
