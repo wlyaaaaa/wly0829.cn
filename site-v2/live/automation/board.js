@@ -367,14 +367,21 @@
   // 北京日期写成“11 月 24 日 周二”，今天的前面加“今天 · ”
   const zhDay = key => { const x = new Date(key + 'T12:00:00Z'); return `${key === today() ? '今天 · ' : ''}${x.getUTCMonth() + 1} 月 ${x.getUTCDate()} 日 周${'日一二三四五六'[x.getUTCDay()]}`; };
   // 出毛病的：按天排一长列（本人 11-24 选的 03 那种）：几点、哪一类、坏了什么、谁在处理、看这一轮
-  const problemTitle = (d, p, category = p.category) => {
+  const problemCopy = (d, p, category = p.category) => {
     if (category === 'translator') {
-      const text = U.fieldText(p.text, viewer).trim().replace(/^翻译官\s*·\s*/, '')
-        .replace(/(^|\s·\s)这一轮没做成[：:]\s*/, '$1');
-      if (text) return text;
+      const text = U.fieldText(p.text, viewer).trim();
+      const match = /^(?:(.*?)\s*·\s*)?这一轮没做成[：:]\s*(.+)$/u.exec(text);
+      if (match && match[2].split('。').some(Boolean)) {
+        const [, project, body] = match;
+        const [first, ...rest] = body.split('。').filter(Boolean);
+        const reason = '没留下错误说明';
+        const hasReason = first.endsWith('，' + reason);
+        const title = hasReason ? first.slice(0, -reason.length - 1).replace(/时，(?=AI 中途退出)/u, '时 ') : first;
+        return { title, detail: [project === '翻译官' ? '' : project, hasReason && reason, ...rest].filter(Boolean).join(' · ') };
+      }
     }
     const href = T.path(p.href), work = href && list(d.works).find(w => T.path(w.href) === href);
-    return R.shortTitle(work?.title || p.title || p.headline || p.text);
+    return { title: R.shortTitle(work?.title || p.title || p.headline || p.text) };
   };
   const problemHandler = (d, p) => p.handler || p.repairing
     ? F(p.handler_text, '谁在处理') || (p.handler ? `已交${catLabel(d, p.handler)}` : '') : '';
@@ -388,11 +395,12 @@
     }
     const row = p => {
       const run = p.run_id ? R.runPath(p.category, p.run_id) : T.path(p.href);
-      const who = [p.repairing === true ? '<b class="au-ok">AI 在修</b>' : '',
+      const { title, detail } = problemCopy(d, p);
+      const who = [detail && esc(detail), p.repairing === true ? '<b class="au-ok">AI 在修</b>' : '',
         problemHandler(d, p)].filter(Boolean).join(' · ');
       const go = run ? `<a class="au-prob__go" href="${esc(run)}">${known(p.round) && p.round > 0 ? `看第 ${int(p.round)} 轮` : '看这一轮'} <span aria-hidden="true">›</span></a>` : '';
       return `<li class="au-prob"><span class="au-prob__dot" aria-hidden="true"></span><time>${esc(T.clock(p.at) || '')}</time><span class="au-prob__cat">${link(catPath(p.category), catLabel(d, p.category))}</span>
-        <b class="au-prob__what">${F(problemTitle(d, p), '哪里坏了')}</b><span class="au-prob__who">${who}</span>${go}</li>`;
+        <b class="au-prob__what">${F(title, '哪里坏了')}</b><span class="au-prob__who">${who}</span>${go}</li>`;
     };
     return `${[...days.entries()].map(([key, ps]) => `<div class="au-probday"><h3>${key ? zhDay(key) : '时间没记下'}</h3><ul>${ps.map(row).join('')}</ul></div>`).join('')}
       <p class="tp-small au-probnote">只列现在还挂着的；修好了的在“近 72 小时跑完的”里，按“全部”回到${kinds(d)}表。</p>`;
@@ -586,11 +594,12 @@
     let tone = 'idle', main, sub = F(c.schedule_text, '排期说明');
     if (p) { tone = 'warn'; main = `停着：${pauseText(p)}${checks(p.check_count)}`; }
     else if (pr && (pr.headline || pr.title || pr.text)) {
-      const headline = F(problemTitle(d, pr, c.id), '哪里坏了');
+      const { title, detail } = problemCopy(d, pr, c.id);
+      const headline = F(title, '哪里坏了');
       const name = F(c.title, '类别'), prefix = `${name} · `;
       const problem = name && headline.startsWith(prefix) ? headline.slice(prefix.length) : headline;
       tone = 'warn'; main = `出毛病：${problem || headline}`;
-      sub = [pr.repairing === true ? 'AI 在修' : '', problemHandler(d, pr),
+      sub = [detail && esc(detail), pr.repairing === true ? 'AI 在修' : '', problemHandler(d, pr),
         (pr.handler || pr.repairing) && known(pr.round) && pr.round > 0 ? `第 ${int(pr.round)} 轮` : ''].filter(Boolean).join('，');
     } else if (c.running || st.kind === 'running' || live) {
       tone = 'run';

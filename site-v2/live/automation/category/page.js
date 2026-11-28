@@ -167,11 +167,14 @@
     const repair = id === 'auto-repair';
     const cell = (label, value, unit, tail, tone) => `<div class="ak-stat" data-tone="${tone}"><p>${label}</p><p class="tp-big">${T.big(value, `ak-${label}`)}${unit ? `<small>${unit}</small>` : ''}</p>${tail ? `<p class="ak-stat__tail">${tail}</p>` : ''}</div>`;
     const basis = s.basis ? U.fieldText(s.basis.text, viewer) : '';
+    const month = known(s.success) && known(s.failed) ? (id === 'translator'
+      ? `近 30 天有结果的 ${int(s.success + s.failed)} 轮：成 ${int(s.success)}、坏 ${int(s.failed)}`
+      : `近 30 天成 ${int(s.success)} · 坏 ${int(s.failed)}`) : '';
     return `<section class="ak-stats">${cell(late ? `${esc(T.day(w.from))} 起` : '近 7 天', w.runs, '轮', known(w.average_seconds) ? `平均每轮 ${minutes(w.average_seconds)}` : w.runs > 0 ? '每轮多久没记下' : '', 'plain')}
       ${cell('做成', w.completed, '', repair ? '修好或核实已恢复' : '跑完、交出了结果', 'ok')}
       ${cell('没做成', w.incomplete, '', '报错、超时或没交回结论', 'bad')}
       ${cell('等下次检查', w.waiting, '', '', 'plain')}</section>
-      <p class="tp-small ak-basis">三格加起来就是${late ? '这几天' : '近 7 天'}的轮数。等下次检查只算实际跑过、还要等下次检查的轮次；登录过期、额度用完或暂停期间，没叫 AI 的检查不算一轮。转给${you()}的那一轮，交接办完算做成。${known(w.checks) && w.checks > 0 ? `另外程序自己看了 ${int(w.checks)} 次，没叫 AI，不算一轮。` : ''}${known(s.success) ? `近 30 天成 ${int(s.success)} · 坏 ${int(s.failed)}${basis ? `：${esc(basis)}` : ''}` : ''}</p>`;
+      <p class="tp-small ak-basis">三格加起来就是${late ? '这几天' : '近 7 天'}的轮数。等下次检查只算实际跑过、还要等下次检查的轮次；登录过期、额度用完或暂停期间，没叫 AI 的检查不算一轮。转给${you()}的那一轮，交接办完算做成。${known(w.checks) && w.checks > 0 ? `另外程序自己看了 ${int(w.checks)} 次，没叫 AI，不算一轮。` : ''}${month}${month && basis ? `：${esc(basis)}` : ''}</p>`;
   }
 
   // —— 最近几轮 ——
@@ -184,8 +187,14 @@
     const running = runningRuns?.data?.at === runs?.data?.at ? runningRuns?.data?.counts?.runs : null;
     const active = known(running) ? running : info.more ? null : shownRunning;
     const included = active > 0 ? `（含正在跑的 ${int(active)} 轮）` : active == null && shownRunning ? '（含正在跑）' : '';
-    const total = !known(info.total) ? '' : ai == null || ai === info.total ? `共 ${int(info.total)} ${ai == null ? '条' : '轮'}${included}`
-      : `共 ${int(info.total)} 条：AI 跑的 ${int(ai)} 轮${included}${checks ? `，程序空查 ${int(checks)} 次` : ''}${other > 0 ? `，程序直接办、没叫 AI 的 ${int(other)} 次` : ''}`;
+    const waiting = known(n.waiting_for_access) ? n.waiting_for_access : 0;
+    const uncounted = other - waiting;
+    const translation = [`翻译 ${int(ai)} 轮${included}`, checks > 0 && `程序查过、没有要翻的 ${int(checks)} 次`,
+      waiting > 0 && `资料锁着、没能查的 ${int(waiting)} 次`, uncounted > 0 && `不计入翻译轮次的记录 ${int(uncounted)} 条`].filter(Boolean).join('，');
+    const total = !known(info.total) ? '' : id === 'translator' && ai === info.total ? translation
+      : ai == null || ai === info.total ? `共 ${int(info.total)} ${ai == null ? '条' : '轮'}${included}`
+      : `共 ${int(info.total)} 条：${id === 'translator' ? translation
+        : `AI 跑的 ${int(ai)} 轮${included}${checks ? `，程序空查 ${int(checks)} 次` : ''}${other > 0 ? `，程序直接办、没叫 AI 的 ${int(other)} 次` : ''}`}`;
     const scope = total && `${known(info.days) ? `近 ${int(info.days)} 天` : '这段历史'}${total}`;
     const hint = [scope, when(old) && `${esc(when(old))} 的数`].filter(Boolean).join(' · ');
     const head = `<div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">≡</span><h2>最近几轮</h2>${hint ? `<small>${wordsIn(hint)}</small>` : ''}</div>`;
