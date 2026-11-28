@@ -404,7 +404,7 @@
                 : `下一步：交给 AI 逐个核对签名和安装位置，${you}不用自己查；现在还没有 AI 接手`].filter(Boolean);
             const end = i + 1 < items.length ? '）；' : '）';
             const details = clueSegs(`（${fields.join('；')}${end}`, /([，；])/g);
-            return `<a href="#grp-impersonation" data-goto="impersonation"><span class="security-seg">${i ? '' : '· '}${name(g)}</span>${screening ? '<span class="security-seg">&nbsp;· 看是哪几个 ›</span>' : ''}</a>${details}`;
+            return `<a href="#grp-impersonation" data-goto="impersonation"><span class="security-seg">${i ? '' : '· '}${name(g)}</span>${screening ? '<span class="security-seg security-review-link"><span class="security-review-dot">&nbsp;· </span>看是哪几个 ›</span>' : ''}</a>${details}`;
           }, ' ', '')
         ].filter(Boolean);
         count.hidden = false;

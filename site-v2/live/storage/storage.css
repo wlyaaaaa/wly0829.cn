@@ -237,12 +237,14 @@
 .page--storage .storage-mini .pj-fig { min-width: 0; }
 .page--storage .storage-mini .pj-fig + .pj-fig { border-left: 1px solid var(--hair); padding-left: 16px; }
 .page--storage .storage-mini .pj-fig__v { font-size: 27px; line-height: 34px; font-weight: 800; overflow-wrap: anywhere; }
-.st-cloud { display: grid; grid-template-columns: 86px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 8px 0; font-size: 13px; }
+.st-cloud { display: grid; grid-template-columns: 86px minmax(0, 1fr); align-items: start; gap: 10px; padding: 8px 0; font-size: 13px; }
 .st-cloud + .st-cloud { border-top: 1px solid var(--hair); }
 .st-cloud > p { margin: 0; overflow-wrap: anywhere; }
 /* 一条说明放得下时整条换行，比说明列宽的才在条内折行。 */
 .st-cloud > p > span { display: inline-block; max-width: 100%; }
+.st-cloud .st-cloud__unit { white-space: nowrap; }
 @media (max-width: 1199px) {
+  .page--storage #head:has(> .lamp) > .head__tail { flex-basis: 100%; padding-left: var(--gut); }
   .page--storage #database-summary { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; }
   #database-summary .pj-fig__v { font-size: clamp(16px, 2.2vw, 27px); }
 }

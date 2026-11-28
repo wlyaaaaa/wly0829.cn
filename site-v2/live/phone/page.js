@@ -197,7 +197,7 @@
     if (id === 'network-timeline') {
       const totals = stateTotals(data)?.day, gap = data?.states?.findIndex(s => s.id === 'unrecorded');
       const missingSeconds = gap >= 0 ? totals?.[gap] : 0;
-      const missingNote = missingSeconds > 60 ? `分网时段缺 ${V.dur(missingSeconds)}没收到${val('sim_seconds') != null ? '，上面“今天走 SIM 卡”是手机另报的当天合计。' : '。'}` : '';
+      const missingNote = missingSeconds > 60 ? `分网时段缺 ${V.dur(missingSeconds)}没收到${val('sim_seconds') != null ? '，下面“今天走 SIM 卡”是手机另报的当天合计。' : '。'}` : '';
       return cutoffText(data, [['day', '上网状态']], { pendingLabel: USAGE_LABELS.pending }) + missingNote;
     }
     return '';

@@ -52,7 +52,11 @@
   }
   const readingAt = row => [row?.source_at, row?.at].find(at => Number.isFinite(Date.parse(at)));
   function cloudLine(name, facts, label = name) {
-    return `<section class="st-cloud" aria-label="${E(label)}"><b>${E(name)}</b><p>${facts.filter(Boolean).map(f => `<span>${E(f)}</span>`).join(' · ')}</p></section>`;
+    const items = facts.filter(Boolean).map((fact, i) => {
+      const text = E(fact).replace(/(?:共 )?\d+(?:\.\d+)? [KMGT]?B\b|\d{2}:\d{2} 的数/g, '<span class="st-cloud__unit">$&</span>');
+      return `<span>${i ? '·&nbsp;' : ''}${text}</span>`;
+    });
+    return `<section class="st-cloud" aria-label="${E(label)}"><b>${E(name)}</b><p>${items.join(' ')}</p></section>`;
   }
   function aliyun(a, b, viewer) {
     const used = hidden(a, viewer) ? '阿里云已用空间仅本人可见' : capacity(a?.used_bytes, '已用', viewer);

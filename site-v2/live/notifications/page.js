@@ -238,7 +238,7 @@
       U.html(el.querySelector('[data-history-groups]'),[...groups].map(([key,items])=>{
         const id=`channel-${key}`,label=key==='private'?'其他提醒':key==='email'?'邮件':key==='phone'?'手机':channel(items[0])||'其他';
         const fold=U.shouldFold(items.length-5);
-        return `<section class="delivery-group"><p class="delivery-note">${esc(label)} · ${items.length} 次</p>${table(fold?items.slice(0,5):items)}${fold?`<details data-fold-count="${items.length-5}" data-batch-fold="${esc(id)}"${batchFolds.has(id)?' open':''}><summary class="more live-disclosure delivery-more"><span class="delivery-more__closed">展开（还有 ${items.length-5} 次）</span><span class="delivery-more__open">收起</span><span class="more__chev" aria-hidden="true">›</span></summary>${table(items.slice(5))}</details>`:''}</section>`;
+        return `<section class="delivery-group" data-channel="${esc(key)}"><p class="delivery-note">${esc(label)} · ${items.length} 次</p>${table(fold?items.slice(0,5):items)}${fold?`<details data-fold-count="${items.length-5}" data-batch-fold="${esc(id)}"${batchFolds.has(id)?' open':''}><summary class="more live-disclosure delivery-more"><span class="delivery-more__closed">展开（还有 ${items.length-5} 次）</span><span class="delivery-more__open">收起</span><span class="more__chev" aria-hidden="true">›</span></summary>${table(items.slice(5))}</details>`:''}</section>`;
       }).join(''));
     }
     return {set:draw};
@@ -353,7 +353,9 @@
       const covered=complete||!gap&&(reported?bucket&&gaps.length>0:loadedFrom<=left&&loadedTo>=right);
       const values=bucket?.length===0||!covered&&!bucket?.some(Boolean)?[null,null]:bucket??[0,0];
       if(values[0]===null&&left<right){
-        const reason=gap?provided(gap.text)||gapNames[gap.reason]:undefined,previous=missing_intervals.at(-1);
+        const reason=gap?.reason==='before_first_receipt'&&hasWindow(gap)?`现存发送回执从 ${U.date(gap.to)} ${U.time(gap.to)} 开始`
+          : '这段没收到记录';
+        const previous=missing_intervals.at(-1);
         if(previous?.[1]===left/1000&&previous[2]===reason)previous[1]=right/1000;
         else missing_intervals.push([left/1000,right/1000,reason]);
       }
@@ -362,10 +364,14 @@
     });
     const total=points.reduce((n,p)=>n+(p[3]??0),0),sent=points.reduce((n,p)=>n+(p[1]??0),0);
     const scope=complete?'近 24 小时':reported?'有记录的部分':'已读到的记录';
-    const note=!points.some(p=>p[3]!=null)?'每小时发了多少，这次没读到':complete&&total>0&&total===sent?`近 24 小时 ${total} 次全部到了`:
-      [`${scope} ${total} 次，到了 ${sent} 次`,!complete&&validCount(summary?.total)?`这段时间一共 ${countText(summary,'total',summary.total)} 次`:''].filter(Boolean).join(' · ');
+    const known=points.filter(p=>p[3]!=null),first=known[0]?.[0]*1000,last=known.at(-1)?.[0]*1000;
+    const firstReceipt=gaps.find(g=>g.reason==='before_first_receipt'&&hasWindow(g)&&parse(g.to)>first&&parse(g.to)<Math.floor(first/HOUR)*HOUR+HOUR);
+    const coveredFrom=complete||!known.length?from:Math.max(first,firstReceipt?parse(firstReceipt.to):first);
+    const coveredTo=complete||!known.length?end:Math.min(end,Math.floor(last/HOUR)*HOUR+HOUR);
+    const iso=t=>new Date(t).toISOString(),span=interval(iso(coveredFrom),iso(coveredTo));
+    const note=!known.length?'每小时发了多少，这次没读到':complete&&total>0&&total===sent?`近 24 小时 ${total} 次全部到了`:`${scope} ${total} 次，到了 ${sent} 次`;
     const series=['sent','attention','total'].map((id,i)=>({id,label:['到了','没到或没确认','全部'][i],unit:'次',points:points.map(p=>[p[0],p[i+1]])}));
-    const a=new Date(from).toISOString(),b=new Date(end).toISOString();return {from:a,to:b,series,complete,scope:`${interval(a,b)} · ${scope}`,note,bucket_seconds:3600,missing_intervals};
+    return {from:iso(from),to:iso(end),series,complete,scope:`${span} · ${scope}`,note,bucket_seconds:3600,missing_intervals};
   }
   function attentionRows(d,rows){
     const list=Array.isArray(d.attention_rows)?d.attention_rows:d.attention_rows===null?[]:rows.filter(r=>r.status!=='sent');
