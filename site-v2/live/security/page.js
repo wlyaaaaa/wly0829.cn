@@ -518,7 +518,7 @@
     const faults = d?.app_crashes;
     const confirmedCrashes = d ? (Number.isFinite(faults?.count)
       ? `${U.isStale(d) ? '上次记录：' : ''}应用崩溃 ${faults.q === 'partial' ? '至少 ' : ''}${faults.count} 次 · Windows 记录 ${windowText(faults.window)}`
-      : faults?.gap || '没有读到 Windows 确认的应用崩溃次数') : '';
+      : faults?.gap || 'Windows 应用崩溃次数待补') : '';
     const notes = [...new Set([...pageNotes, ...legacyNotes, confirmedCrashes].filter(Boolean))].filter(s => !otherGroups.some(g => ['red', 'yellow'].includes(g.level) && g.reason === s));
     const note = document.getElementById('hero').querySelector('[data-part="note"]'); note.hidden = !notes.length;
     U.html(note, notes.map((s) => `<span>${U.esc(s)}</span>`).join(''));
