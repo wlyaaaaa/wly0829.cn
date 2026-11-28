@@ -131,7 +131,8 @@
     const note = dossier && part('note'), body = part('say');
     const summary = issue && (d.outcome_text || progress || description);
     const reason = issue && dossier && typeof summary === 'string' ? D.sentence(summary) : { head: summary, rest: '' };
-    const now = /^(?:这次没读到|最近一次记录于|最近一次事项状态记录于)/u.test(U.fieldText(d.now, viewer)) ? null : d.now;
+    const nowText = U.fieldText(d.now, viewer);
+    const now = U.isReadingCutoff(nowText) || /^最近一次事项状态记录于\s*\d/u.test(nowText) ? null : d.now;
     const explanation = d.explanation?.why || (d.explanation?.visibility ? d.explanation : now);
     const bodyValues = [explanation?.visibility || explanation?.rewrite ? explanation : explanation?.text ?? explanation, lead.rest, d.detail_text], bodyShown = [cut.title, lead.head, ...historyRows.map(e => e.text)];
     const bodyFields = !issue && newBody(bodyValues, bodyShown);
