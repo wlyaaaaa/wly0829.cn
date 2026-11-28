@@ -200,7 +200,6 @@
 .st-use::-webkit-details-marker { display: none; }
 .page--storage .st-list details > summary.st-use::after { content: none; display: none; }
 .st-use > span:first-child { overflow-wrap: anywhere; }
-.st-unit { white-space: nowrap; }
 .st-use > strong { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .st-use__bar { height: 8px; border-radius: 6px; background: rgb(20 30 50 / .05); }
 .st-use__bar i { display: block; height: 100%; border-radius: inherit; background: var(--use-color, #b5cdf6); }

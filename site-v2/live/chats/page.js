@@ -645,9 +645,7 @@
       const cards = group.map(c => {
         const word = boardRowState(c), label = isCurrentQuota(c, boardOf()) && short[statusKind(c)] || word;
         const detail = [who(c, 'body', true), label !== word && esc(word), dayClock(c.sort_at) && esc(`${dayClock(c.sort_at)} ${ownerWords(sortVerb(c), viewer)}`)].filter(Boolean).join(' · ');
-        const title = chatTitle(c).title.replace(/(?:<span class="live-unit">\d{1,2}:\d{2}<\/span>|\d{1,2}:\d{2})\s*交接/g,
-          '<span class="live-unit">$&</span>');
-        return `<li>${statusPill(c, label)}<div>${title}${statusReason(c, detail)}</div></li>`;
+        return `<li>${statusPill(c, label)}<div>${chatTitle(c).title}${statusReason(c, detail)}</div></li>`;
       });
       return `<div data-pin-source="${id}"><h3>${name}</h3>${cards.length ? `<ul>${cards.join('')}</ul>` : ''}${note ? `<p>${esc(note)}</p>` : ''}</div>`;
     };

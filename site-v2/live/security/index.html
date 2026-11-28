@@ -18,6 +18,8 @@
 #hero .head__lead { min-width: 0; white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
 #hero .security-count { white-space: nowrap; }
 #hero [data-part="basis"] { margin-top: 10px; overflow-wrap: anywhere; }
+#hero [data-part="count"] { margin-right: min(calc(var(--win) * .55), 24%); }
+#hero [data-part="count"] > span { min-width: 0; overflow-wrap: break-word; }
 #hero [data-part="note"]:not([hidden]) { display: block; }
 #hero [data-part="note"] > span { display: block; margin-left: 0; font: inherit; color: inherit; }
 .page--security .grp[data-key="protection"] .grp__figs { grid-template-columns: minmax(0, 1fr); }
@@ -47,6 +49,9 @@
 .page--security .security-audit-group .vz-audit__rows { margin-left: 0; }
 .page--security .security-audit-group > .vz-note { margin: 12px 0 4px; }
 .page--security .security-clue-why { display: block; margin-left: 0; color: var(--muted); }
+#grp-audit .grp__status { flex-basis: 100%; }
+#grp-audit .grp__status > [data-block]:not([data-state="unavailable"]) { display: block; }
+#grp-audit .grp__status > [data-block] + [data-block]::before { content: none; }
 .page--security .security-seg { display: inline-block; max-width: 100%; }
 .page--security .security-life { margin-right: 24px; }
 .page--security .security-life .chart__plot { height: 240px; }
