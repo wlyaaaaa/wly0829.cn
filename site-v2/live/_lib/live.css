@@ -939,10 +939,10 @@ span.fog__slow { margin: 0 0 0 8px; }
 
 .live-item-confirm {
   position: fixed; inset: 0; box-sizing: border-box; width: 100%; height: 100%;
-  max-width: none; max-height: none; margin: 0; padding: 16vh 0 28px;
+  max-width: none; max-height: none; margin: 0; padding: 28px 0;
   border: 0; background: transparent; color: var(--ink, #202420); overflow: auto;
 }
-.live-item-confirm[open] { display: grid; justify-items: center; align-content: start; }
+.live-item-confirm[open] { display: grid; justify-items: center; align-items: safe center; }
 .live-item-confirm::backdrop { background: rgb(255 255 255 / .59); backdrop-filter: blur(3px); }
 .live-item-confirm__card {
   position: relative; box-sizing: border-box;
