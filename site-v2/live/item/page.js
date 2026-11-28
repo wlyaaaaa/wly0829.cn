@@ -336,6 +336,7 @@
   }
   const stopArchive = () => { archiveWatch?.stop(); archiveWatch = null; closedAsk++; };
   const archiveMissing = () => { clearRecord(); empty(ARCHIVE_MISSING, false, '这件事'); };
+  const archiveLoading = () => { heroRead.set({ phase: 'wait' }); detailsRead.set({ phase: 'wait' }); };
   $('item-action-receipts')?.addEventListener('item-write', ({ detail }) => {
     if (latestDetail && detail.saved?.includes(id)) showItem(latestDetail);
   });
@@ -343,7 +344,7 @@
     latestDetail = d;
     if (!Number.isFinite(closedAt)) {
       if (viewer === 'owner') {
-        const saved = U.savedWrite(d), kind = { ack: 'acknowledged', decline: 'declined' }[saved?.intent];
+        const saved = U.savedWrite(d), kind = { ack: 'acknowledged', decline: 'declined', close_report: 'declined' }[saved?.intent];
         if (kind) { show({ ...d, closed: { kind, at: saved.created_at } }); return; }
       }
       show(d);
@@ -351,12 +352,15 @@
     }
     if (d && Date.parse(d.closed?.at) === closedAt) { stopArchive(); show(d); return; }
     if (archiveWatch) { if (record?.reopened && !d) { record = { ...record, reopened: false }; render(); } return; }
-    archiveMissing();
+    archiveLoading();
     archiveWatch = window.Live.watch('items/closed', null, {
+      link(s) {
+        if (!record && !s.data && ['none', 'gone'].includes(s.phase)) archiveMissing();
+      },
       async data(firstPage, meta) {
         const kind = meta.viewer?.kind || 'public';
         if (!Array.isArray(firstPage?.items) || latestDetail && kind !== viewer) return;
-        if (kind !== viewer) { archiveMissing(); viewer = kind; nameBack(viewer); }
+        if (kind !== viewer) { clearRecord(); archiveLoading(); viewer = kind; nameBack(viewer); }
         const ask = ++closedAsk;
         const row = await findClosedRound(firstPage, () => ask !== closedAsk || kind !== viewer);
         if (ask !== closedAsk || kind !== viewer) return;
