@@ -45,6 +45,21 @@
   // 左上照定稿图是面包屑“实况 › AI 自动任务账本 › 这件”（主控 04:5x 定）；点“AI 自动任务账本”回账本页原来的位置
   for (const a of document.querySelectorAll('.iss-crumb a')) a.href = route(a.getAttribute('href'));
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
+  // 旧的轮次链接还指向对话。在账本上先辨明去处，让浏览器能把这一页的画面直接带到那一轮。
+  let stepClick = 0;
+  $('steps').addEventListener('click', async e => {
+    const a = e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const serial = ++stepClick, href = new URL(a.href), chat = href.searchParams.get('id');
+    if (href.origin !== location.origin || href.pathname !== '/live/chat/' || !chat || a.target && a.target !== '_self') return;
+    e.preventDefault();
+    const result = await window.Live.get(`chats/${encodeURIComponent(chat)}`).catch(() => null);
+    if (serial !== stepClick) return;
+    const data = result?.data, [type, run] = Array.isArray(data?.automation_run) ? data.automation_run : [];
+    const known = typeof type === 'string' && type && typeof run === 'string' && run &&
+      (result?.viewer?.kind === 'owner' || data?.content_locked !== true);
+    location.assign(known ? route(R.runHref({ category: type, run_id: run })) : a.href);
+  });
 
   const bar = U.topbar({ ask: () => item ? `请看实况 AI 自动任务账本里的这一件 ${item.id}（${T(titleOf(item))}），用大白话说明它现在到哪一步、在等什么。` : '' });
   L.add(hero);

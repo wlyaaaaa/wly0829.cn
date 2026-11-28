@@ -11,6 +11,5 @@ html.mo-on .page--live main details::details-content {
 }
 html.mo-on .page--live main details[open]::details-content { height: auto; opacity: 1; }
 
-/* 对话纸面带着画和卡片实底展开，标题在纸面快落稳时由 live-motion.js 淡入。 */
-html.live-chat-arrival .page--route .route-head .card__body { visibility: hidden; }
-html.live-chat-arrival.mo-vt-open::view-transition-new(root) { opacity: 1 !important; }
+/* 普通对话在纸面底色上展开，列表的旧画面不留在纸面背后。 */
+html.live-chat-arrival::view-transition-old(root) { opacity: 0 !important; }

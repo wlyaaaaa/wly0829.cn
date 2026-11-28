@@ -40,14 +40,21 @@
     const period = shared ? U.sp(common.label) || windowText(common) : '';
     return known.length ? [period, ...known.map(({ text }) => text)].filter(Boolean).join('，') : d?.text || missing();
   }
-  // 页头结论：只有“已确认异常 0 组”才说没发现；要核实的、这次没读到的组跟在后面。
-  function conclusion(g) {
+  function conclusion(g, d) {
     const confirmed = g.confirmed?.length ?? 0, review = g.review || [], unread = g.unread || [];
     const programs = review.filter(x => /impersonation/.test(x.key || '') && Number.isInteger(x.programs)).reduce((n, x) => n + x.programs, 0);
-    return [confirmed ? `已确认异常 ${confirmed} 组` : '没发现确认的异常',
+    const firewall = d?.protection?.firewall?.enabled, block = d?.blocks?.protection;
+    const at = [d?.protection?.firewall?.source_at, block?.source_at, block?.at].find(at => Number.isFinite(Date.parse(at)));
+    const old = (U.isStale(block) || ['stale', 'unavailable'].includes(block?.state)) && at
+      ? `（${U.date(at)} ${U.time(at)} 的数）` : '';
+    const setting = firewall === false ? '有防火墙配置未启用' + old
+      : firewall == null && !unread.some(row => row.key === 'protection')
+        ? at ? `防火墙上次记录于 ${stamp(at)}` : block?.state === 'computing' ? '防火墙状态加载中' : '防火墙状态正在重试' : '';
+    return [confirmed ? `已确认异常 ${confirmed} 组` : !unread.length && !review.length && !setting && '没发现确认的异常', setting,
       review.length && `${review.length} 组要核实${programs ? `（${programs} 个程序待筛查）` : ''}`,
-      unread.length && `${unread.length} 组这次没读到，结果不全`].filter(Boolean).join('，');
+      unread.length && `${unread.length} 组待补读数`].filter(Boolean).join('，');
   }
+  const firewallDisabled = d => d?.protection?.firewall?.enabled === false;
   function serviceRows(rows) {
     const merged = new Map();
     for (const r of rows) {
@@ -87,7 +94,7 @@
     const page = list.paged && auditPages[list.paged], shown = auditShown.get(id) ?? list.first;
     const total = page?.rows ? page.total : list.lines.length, left = total - shown;
     const waiting = page?.rows && page.rows.length < Math.min(total, shown) && !page.failed;
-    const button = page?.failed === 'page' ? '这一批没读到，点一下再取 <span class="more__chev">›</span>' : waiting ? '正在取…'
+    const button = page?.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? '正在取…'
       : left > AUDIT_STEP ? `再看 ${AUDIT_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : left > 0 ? `再看剩下 ${left} 个 <span class="more__chev">›</span>` : '';
     return `<ul class="vz-audit__rows">${list.lines.slice(0, shown).join('')}</ul>${button ? `<button class="more" type="button" data-audit-more="${U.esc(id)}"${waiting ? ' disabled' : ''}>${button}</button>` : ''}`;
   }
@@ -267,23 +274,47 @@
     const readAt = blockCutoff(data?.blocks?.[key] || given) ?? given?.at;
     const sameRead = key !== 'lifecycle' || Date.parse(sampledAt) === Date.parse(readAt);
     const repeated = U.isCutoffNote(cutoff) && (shown.some(text => U.sameCutoffNote(text, cutoff)) ||
-      sameRead && sectionReason?.startsWith(`上次读到 ${stamp(sampledAt)}`) && [U.time(sampledAt), stamp(sampledAt)].some(time => U.sameCutoffNote(cutoff, `数据截至 ${time}`)));
+      sameRead && sectionReason?.startsWith(`数据截至 ${stamp(sampledAt)}`) && [U.time(sampledAt), stamp(sampledAt)].some(time => U.sameCutoffNote(cutoff, `数据截至 ${time}`)));
     const pictures = { protection: '/live/img/card-security-protect.webp', impersonation: '/live/img/grp-cpu.webp', lifecycle: '/live/img/grp-network.webp', audit: '/live/img/card-security-audit.webp' };   // 图址写全，构建才认得出、换成云端地址
-    return { ...given, key, name, pic: pictures[key], line: present ? line : '', figures: figures.some((f) => f.value != null || f.line) ? figures : [], palette: ['teal', 'violet'], reason: U.sp(given?.reason || given?.why), sourceNotes: !repeated, grafana: data?.grafana?.href, ...rest };
+    return { ...lastRead({ ...given, key }, data), key, name, pic: pictures[key], line: present ? line : '', figures: figures.some((f) => f.value != null || f.line) ? figures : [], palette: ['teal', 'violet'], sourceNotes: !repeated, grafana: data?.grafana?.href, ...rest };
   }
   // 卡里还画着上一轮的读数时，卡头不写“没有记录”：写上次读到是几点、多久读一次，和图上的“最近实测”说同一个时刻（M451）
-  const drawn = { lifecycle: d => d?.lifecycle?.series?.length > 0, audits: d => d?.audits != null, 'audits.impersonation': d => d?.audits?.impersonation != null };
+  function auditRead(d, key) {
+    const rows = d?.audits?.[key], total = d?.audit_totals?.[key];
+    return Number.isFinite(d?.summary?.[key]) || Array.isArray(rows) && rows.some(row => row?.count != null) ||
+      Number.isFinite(total?.returned_count) && total.totals_q !== 'unknown';
+  }
+  const auditHasData = d => audits.some(([key]) => auditRead(d, key));
+  const drawn = { protection: d => d?.protection?.firewall?.enabled != null || d?.protection?.antivirus?.realtime != null,
+    lifecycle: d => d?.lifecycle?.series?.length > 0, audit: auditHasData, audits: auditHasData, 'audits.impersonation': d => d?.audits?.impersonation != null };
   function lastRead(g, d) {
+    if (g.key === 'protection' && firewallDisabled(d) && !['red', 'blue'].includes(g.level)) g = { ...g, level: 'yellow' };
+    const missing = /^(?:没有记录|还没读到|暂时读不到)[。.]?$/;
     const reason = U.sp(g.reason || g.why);
-    if (!drawn[g.key]?.(d) || !/^(?:没有记录|还没读到|暂时读不到)$/.test(reason)) return g;
-    const block = d?.blocks?.[g.key] || g, at = blockCutoff(block) ?? g.at, every = block.refresh_seconds ?? g.refresh_seconds;
+    if (!(reason ? missing.test(reason) : g.level === 'gray')) return g;
+    const audit = g.key === 'audit' || g.key === 'audits';
+    const part = g.key?.startsWith('audits.') && audits.find(([key]) => g.key === `audits.${key}`);
+    if (!(part ? auditRead(d, part[0]) : drawn[g.key]?.(d))) {
+      return part && reason && auditHasData(d) ? { ...g, reason: `${part[1]}${reason}` } : g;
+    }
+    if (audit || part) {
+      const reading = '已有读数，各类时段见下方统计';
+      return { ...g, reason: reading, ...(missing.test(U.sp(g.why)) ? { why: reading } : {}) };
+    }
+    const block = d?.blocks?.[g.key] || g;
+    const at = block.source_at ?? blockCutoff(block), every = block.refresh_seconds ?? g.refresh_seconds;
     const cadence = every >= 3600 && every % 3600 === 0 ? `每${every === 3600 ? '' : ` ${every / 3600} 个`}小时读一次` : every > 0 ? `每 ${fmt(every, '秒')}读一次` : '';
-    return at ? { ...g, reason: [`上次读到 ${stamp(at)}`, cadence].filter(Boolean).join(' · ') } : g;
+    const reading = Number.isFinite(Date.parse(at)) ? [`数据截至 ${stamp(at)}`, cadence].filter(Boolean).join(' · ') : '';
+    return reading ? { ...g, reason: reading, ...(missing.test(U.sp(g.why)) ? { why: reading } : {}) } : g;
   }
   const summaryGroup = d => d?.groups?.find(g => (g.key ?? g.id) === 'summary');
   const sentences = items => items.flatMap(item => U.sp(item).split('；').map(s => s.trim()).filter(Boolean));
   function headerStatusData(d) {
-    if (d?.attention_summary) d = { ...d, attention_count: undefined, gray_count: undefined, ai_fixing_count: undefined };
+    if (d?.attention_summary) {
+      const level = firewallDisabled(d) && !['red', 'blue'].includes(d.level) ? 'yellow'
+        : d.attention_summary.unread?.length && ['green', 'ok'].includes(d.level) ? 'gray' : d.level;
+      d = { ...d, level, attention_count: undefined, gray_count: undefined, ai_fixing_count: undefined };
+    }
     if (typeof d?.why !== 'string') return d;
     const visibleWarnings = (d.groups || []).filter(g => (g.key ?? g.id) !== 'summary' && ['red', 'yellow'].includes(g.level));
     const reasons = sentences(visibleWarnings.map(g => g.reason || g.why));
@@ -293,7 +324,7 @@
     return reasons.includes(why) || lead && reasons.includes(why.slice(lead.length).trim())
       ? { ...d, why: undefined } : d;
   }
-  // 程序身份筛查按小时读：小字只说一次几点读到、下次约几点读；这一轮真没读到才写没读到，并写清显示的是几点的数（M572）
+  // 到了预计时间仍显示原读数时刻，真正报了读取故障时另保留失败事实。
   function impersonationReading(d) {
     const g = d?.groups?.find(x => (x.key ?? x.id) === 'audits.impersonation'), at = g?.at;
     if (!g || ['red', 'yellow'].includes(g.level) || !Number.isFinite(Date.parse(at))) return '';
@@ -301,10 +332,8 @@
     const failed = g.read_error === true || Object.values(g.missing || {}).some(r => (r?.reason_code ?? r?.reason ?? r) === 'read_failed');
     const round = d?.audits?.at, tried = failed && Date.parse(round) > Date.parse(at) ? round : at;
     const next = every > 0 ? Date.parse(tried) + every * 1000 : NaN;
-    const later = !Number.isFinite(next) ? '' : next > Date.now() ? `下次约 ${short(next)} 读` : `本该 ${short(next)} 再读，还没读到新数`;
-    // 这一轮的时刻和读到数的时刻落在同一分钟，只说一次
-    const said = !failed ? `${short(at)} 读到` : tried === at ? `这次没读到，下面是 ${short(at)} 读到的数`
-      : short(tried) === short(at) ? `${short(at)} 这一轮没读到` : `${short(tried)} 这一轮没读到，下面是 ${short(at)} 读到的数`;
+    const later = next > Date.now() ? `下次 ${short(next)} 再读` : '';
+    const said = failed ? `上次 ${short(at)} 的数` : `${short(at)} 的数`;
     return [said, later].filter(Boolean).join(' · ');
   }
   function formatImpersonation(card) {
@@ -312,14 +341,13 @@
     const reading = impersonationReading(data);
     if (status && reading) {
       const keep = status.textContent.split(' · ').map(s => s.trim()).filter(s => /项要处理$|^AI 在修|AI 已接手/.test(s));
-      U.html(status, [reading, ...keep].map(U.esc).join(' · '));
+      const summary = U.esc(reading).replace('再读', '<span style="white-space:nowrap">再读</span>');
+      U.html(status, [summary, ...keep.map(U.esc)].join(' · '));
       // 卡头另写着的读数时刻（“最近一次记录于 …”“上次读到 … · 每小时读一次”）和这一句重了，只留这一句
       for (const part of card.querySelectorAll('.grp__said, .grp__cutoff')) {
         const note = part.textContent.trim();
         if (/^(?:最近一次记录于|上次读到|数据截[止至]|截至)\s*\d/.test(note)) U.html(part, '');
-        else if (/^这次没读到，最近一次记录于\s+[\d:-]+(?: \d{2}:\d{2})?$/.test(note)) {
-          U.html(part, reading.includes('没读到') ? '' : '这次没读到');
-        }
+        else if (/^这次没读到，最近一次记录于\s+[\d:-]+(?: \d{2}:\d{2})?$/.test(note)) U.html(part, '');
       }
       queueMicrotask(() => V.cardLineTitle(status.parentElement));
       return;
@@ -348,11 +376,12 @@
     D.count(c);
     const hero = document.getElementById('hero');
     const count = hero.querySelector('[data-part="count"]'), groups = data?.attention_summary;
-    window.LiveLight.tone(hero, data);
+    const headStatus = headerStatusData(data);
+    window.LiveLight.tone(hero, headStatus);
     queueMicrotask(() => {
       // 取数先画明细，再更新受众。用这一次更新后的身份写称呼。
-      const report = (title, items, detail, always = false, separator = '；') => items.length || always
-        ? `<b>${title} ${items.length} 组</b>${items.length ? ' · ' + items.map(detail).join(separator) : ''}` : '';
+      const report = (title, items, detail, start = ' · ', between = '；') => items.length
+        ? `<b>${title} ${items.length} 组</b>${start}${items.map(detail).join(between)}` : '';
       const who = g => g.ai_fixing === true ? 'AI 已接手' : '还没有 AI 接手';
       // 页顶这几行的时刻和电脑页页顶同一种写法：今天的只写钟点，别的天带日期（M1010）
       const day = t => Number.isFinite(Date.parse(t)) ? [U.date(t) === U.date(Date.now()) ? '' : U.date(t), U.time(t)].filter(Boolean).join(' ') : '';
@@ -360,8 +389,8 @@
         const you = U.you(document.documentElement.dataset.liveViewer);
         const name = g => U.fieldHtml(g.name, { name: '检测分组' });
         const lines = [
-          report('已确认异常', groups.confirmed, g => `${name(g)}（${[g.at && U.esc(day(g.at)) + ' 读到', who(g)].filter(Boolean).join('，')}）`, true),
-          report('读数暂缺', groups.unread, g => `${name(g)}（${g.at ? '最后读到 ' + U.esc(day(g.at)) : '没读到上次记录'}）`),
+          report('已确认异常', groups.confirmed, g => `${name(g)}（${[g.at && U.esc(day(g.at)) + ' 读到', who(g)].filter(Boolean).join('，')}）`),
+          report('待补读数', groups.unread, g => `${name(g)}${day(g.at) ? `（上次 ${U.esc(day(g.at))}）` : ''}`),
           report('需核实', groups.review, (g, i, items) => {
             const screening = /impersonation/.test(g.key || '');
             const fields = [Number.isInteger(g.programs) && (screening ? `${g.programs} 个程序没签名或路径不常见，要确认不是冒充的` : `${g.programs} 个程序名`),
@@ -371,8 +400,8 @@
                 : `下一步：交给 AI 逐个核对签名和安装位置，${you}不用自己查；现在还没有 AI 接手`].filter(Boolean);
             const end = i + 1 < items.length ? '）；' : '）';
             const details = clueSegs(`（${fields.join('；')}${end}`, /([，；])/g);
-            return `<a class="security-seg" href="#grp-impersonation" data-goto="impersonation">${name(g)}${screening ? ' · 看是哪几个 ›' : ''}</a>${details}`;
-          }, false, '')
+            return `<a href="#grp-impersonation" data-goto="impersonation"><span class="security-seg">${i ? '' : '· '}${name(g)}</span>${screening ? '<span class="security-seg security-review-link"><span class="security-review-dot">&nbsp;· </span>看是哪几个 ›</span>' : ''}</a>${details}`;
+          }, ' ', '')
         ].filter(Boolean);
         count.hidden = false;
         U.html(count, lines.map(line => `<span style="flex-basis:100%">${line}</span>`).join(''));
@@ -380,14 +409,14 @@
       const title = headline(data, summaryGroup(data), hero.querySelector('[data-part="basis"]'));
       const counted = html => html.replace(/(<span class="live-unit">[^<]+ 个<\/span>进程身份)/g, '<span class="security-count">$1</span>');
       // 大标题先说结论（有没有确认的异常、几组要核实），退出和提权次数挪到下一行。
-      const verdict = groups && conclusion(groups), head = hero.querySelector('[data-part="head"]');
+      const verdict = groups && conclusion(groups, data), head = hero.querySelector('[data-part="head"]');
       let figures = hero.querySelector('[data-part="figures"]');
       if (verdict && !figures) { figures = document.createElement('p'); figures.className = 'hero__count'; figures.dataset.part = 'figures'; head.after(figures); }
       if (figures) { figures.hidden = !verdict; U.html(figures, verdict ? `<span>${counted(U.nowrap(title))}</span>` : ''); }
       const words = verdict ? U.head(verdict, { lamp: false }).replace(/，(?!结果不全)/g, '，<br>')
         .replace('程序待筛查）', '<span class="security-count">$&</span>')
         : counted(U.head(title, { lamp: false })).replace(/(，)(?=提权)/, '$1<br>');
-      U.html(head, U.status(data).lamp + words);
+      U.html(head, U.status(headStatus).lamp + words);
     });
   } });
   // 紧挨着断开处的一个桶（断开前的最后一桶、接上后的第一桶、还没走完的最新一桶）多半没满一分钟，
@@ -489,7 +518,7 @@
     const faults = d?.app_crashes;
     const confirmedCrashes = d ? (Number.isFinite(faults?.count)
       ? `${U.isStale(d) ? '上次记录：' : ''}应用崩溃 ${faults.q === 'partial' ? '至少 ' : ''}${faults.count} 次 · Windows 记录 ${windowText(faults.window)}`
-      : faults?.gap || '没有读到 Windows 确认的应用崩溃次数') : '';
+      : faults?.gap || 'Windows 应用崩溃次数待补') : '';
     const notes = [...new Set([...pageNotes, ...legacyNotes, confirmedCrashes].filter(Boolean))].filter(s => !otherGroups.some(g => ['red', 'yellow'].includes(g.level) && g.reason === s));
     const note = document.getElementById('hero').querySelector('[data-part="note"]'); note.hidden = !notes.length;
     U.html(note, notes.map((s) => `<span>${U.esc(s)}</span>`).join(''));

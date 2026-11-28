@@ -53,7 +53,7 @@ test('the shared conversation labels distinguish a question from a finished repl
     for (const viewer of ['owner', 'public']) {
       assert.equal(rowState({ ...row, wait_kind: 'tool' }, viewer), '在提问');
       assert.equal(rowState({ ...row, wait_kind: 'final' }, viewer), viewer === 'public' ? '等本人回答' : '等你回答');
-      assert.equal(rowState({ ...row, state: 'ended_unknown' }, viewer), '结局没读到');
+      assert.equal(rowState({ ...row, state: 'ended_unknown' }, viewer), '尚无结束记录');
     }
     assert.deepEqual(['running', 'waiting', 'done', 'failed', 'stopped'].map(state => rowState({ ...row, state }, 'owner')),
       ['在干', '等本人', '做完了', '出错了', '已停止']);

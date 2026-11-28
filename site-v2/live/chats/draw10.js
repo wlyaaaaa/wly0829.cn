@@ -66,10 +66,10 @@
       .replace(/^ {0,3}(?:#{1,6} +|> +)/gm, '').replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1（$2）')
       .replace(/(\*\*|__|`+)([^\n]+?)\1/g, '$2').trim();
   }
-  const states = { running: '在干', waiting: '等本人', queued: '在排队', reconnecting: '在重连', done: '做完了', stopped: '已停止', failed: '出错了', unknown: '状态不明', ended_unknown: '结局没读到' };
+  const states = { running: '在干', waiting: '等本人', queued: '在排队', reconnecting: '在重连', done: '做完了', stopped: '已停止', failed: '出错了', unknown: '进展待确认', ended_unknown: '尚无结束记录' };
   const stepCodes = { completed: 'done', in_progress: 'running', inProgress: 'running' };
   const stepState = p => { const s = p?.status ?? p?.state; return Object.hasOwn(stepCodes, s) ? stepCodes[s] : s; };
-  const stepWord = s => s === 'pending' ? '没开始' : Object.hasOwn(states, s) ? states[s] : '状态不明';
+  const stepWord = s => s === 'pending' ? '没开始' : Object.hasOwn(states, s) ? states[s] : '进展待确认';
   // M915：后台给了 status_kind（设计第 3 节那 14 类加“做完了”）时，一场对话、一个帮手只认这一套标签。
   // col 是放哪一栏，tone 是标签颜色（薄荷绿 AI 在动、黄要你做、橙停等外部、粉出错、灰紫被叫停或中断、蓝灰停着待定、淡紫做完、灰读不到），
   // verb 是行首时刻后面那两个字（设计第 4 节排序表），label 是后台没给 status_label 时的默认说法。
@@ -87,7 +87,7 @@
     program_stopped: { col: 'stopped', tone: 'violet', label: '程序停下的', verb: '停下' },
     interrupted: { col: 'stopped', tone: 'violet', label: '被中断 · 没记下是谁', verb: '停下' },
     replied: { col: 'stopped', tone: 'slate', label: '回完了 · 没归档', verb: '停下' },
-    unknown: { col: 'stopped', tone: 'gray', label: '状态不明', verb: '最后记录' },
+    unknown: { col: 'stopped', tone: 'gray', label: '进展待确认', verb: '最后记录' },
     archived: { col: 'archived', tone: 'lilac', label: '做完了', verb: '归档' },
   };
   // 额度窗口：后台给 five_hour | weekly | null（M915 后台 00:04 定）
@@ -95,19 +95,24 @@
   const quotaWindow = w => Object.hasOwn(QUOTA_WINDOWS, w) ? QUOTA_WINDOWS[w] : '';
   // 带日期的钟点：今天的只写钟点，别的天前面加“11-24”
   const dayClock = at => Number.isFinite(Date.parse(at)) ? [U.date(at) !== U.date(Date.now()) && U.date(at), U.time(at)].filter(Boolean).join(' ') : '';
-  const quotaRecovery = at => { const when = dayClock(at); return when ? `预计 ${when} 恢复` : '恢复时间未确认'; };
+  const quotaRecovery = at => { const when = dayClock(at); return when ? `预计 ${when} 恢复` : ''; };
   // 访客版把“你”换成“本人”（同全站“等本人回答”的说法）
   const ownerWords = (text, kind) => kind === 'public' && typeof text === 'string' ? text.replace(/等你/g, '等本人').replace(/问你/g, '问本人').replace(/^你叫停/, '本人叫停') : text;
   const withdrawal = (state, name = '这块') => !state?.publicPaused && state?.meta?.withdrawn && state.meta.status === 503
     ? `${name}正在更新访客版，稍后自动补上。` : '';
   const statusKind = d => typeof d?.status_kind === 'string' && Object.hasOwn(KINDS, d.status_kind) ? d.status_kind : '';
   const sortVerb = d => statusKind(d) === 'archived' && d.sort_at_source === 'last_activity' ? '最后动静' : (KINDS[statusKind(d)] || KINDS.unknown).verb;
+  function statusReasonText(row, viewer) {
+    const reason = U.fieldText(row.status_reason, viewer).trim();
+    return statusKind(row) === 'archived' && row.sort_at_source === 'last_activity' && dayClock(row.sort_at)
+      && reason === '归档时刻没记下，按最后动静排序' ? '按最后动静排序' : reason;
+  }
   // 帮手名单：新回包在 helpers.items，旧回包是数组或 helpers.active
   const helperList = d => Array.isArray(d?.helpers) ? d.helpers : Array.isArray(d?.helpers?.items) ? d.helpers.items : d?.helpers?.active || [];
   function statusLabel(d, kind) {
     const given = d?.status_label != null ? U.fieldText(d.status_label, kind).trim() : '', k = statusKind(d);
     if (k === 'quota_exhausted' && (Object.hasOwn(d, 'quota_reset_at') || !given))
-      return `${quotaWindow(d.quota_window) || '额度'}用完了，${quotaRecovery(d.quota_reset_at)}`;
+      return [`${quotaWindow(d.quota_window) || '额度'}用完了`, quotaRecovery(d.quota_reset_at)].filter(Boolean).join('，');
     const label = KINDS[k]?.label || '';
     return given && given !== label ? given : ownerWords(label, kind);
   }
@@ -118,6 +123,16 @@
     return U.chatWaitLabel(d, kind) || stepWord(d.state);
   }
   const quota = (d, kind) => d.state === 'failed' && /^(?:(?:5 小时|周)额度|额度)用完(?:$| · )/.test(U.fieldText(d.text, kind));
+  function pastHelperQuota(h, viewer) {
+    const kind = statusKind(h);
+    if (!['quota_exhausted', 'quota_overdue'].includes(kind) && (kind || !quota(h, viewer))) return null;
+    const text = kind ? '' : U.fieldText(h.text, viewer);
+    const window = h.quota_window || (/^周额度/.test(text) ? 'weekly' : /^5 小时额度/.test(text) ? 'five_hour' : '');
+    const quotaName = window === 'weekly' ? '周额度' : quotaWindow(window) || '额度';
+    const stopped = h.sort_at_source === 'stopped_at' && dayClock(h.sort_at);
+    const last = stopped || dayClock(h.at);
+    return { label: `当时因${quotaName}用完停下`, activity: last ? `${last} ${stopped ? '停下' : '最后动静'}` : '' };
+  }
   function repeatsState(value, row, kind) {
     const text = U.fieldText(value, kind);
     return text === rowState(row, kind) || (row.state === 'stopped' && text === '叫停') ||
@@ -155,8 +170,10 @@
     return [...rows].sort((a, b) => stamp(b) - stamp(a));
   };
   const isRunning = row => (statusKind(row) || row.state) === 'running';
+  const helperUnits = html => html.replace(/(^|>)([^<]+)/g, (_, start, text) =>
+    start + text.replace(/守根首页|守根|项目|施工|停下|设计|补块|加载|恢复|删除/g, '<span class="live-unit">$&</span>'));
   U.chatFields = { peopleIn, totalOf, listedOf, earlierCount, bySortAt, isRunning, field, cell, appTag, contentLocked, contentLock, detailReply, stageLabel, originLabel, plain, states, rowState, quota, repeatsState, stepState, stepWord, planInfo, helperTotal, workingHelpers, helperActivity,
-    KINDS, statusKind, statusLabel, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList };
+    KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, pastHelperQuota, helperUnits };
   const badge = c => c?.compaction?.count >= 1 ? `<span class="chat-pill">压缩过 ${esc(c.compaction.count)} 次</span>` : '';
   function compactionFacts(event) {
     const { trigger, pre_tokens: tokens, pre_context_ratio: ratio } = event || {};
@@ -171,14 +188,14 @@
     const today = U.date(new Date().toISOString()), times = compact?.times || [];
     return Array.from({ length: Math.max(times.length, events?.length || 0) }, (_, i) => {
       const event = events?.[i], at = times[i] ?? event?.at;
-      const time = at ? `${U.date(at) === today ? '' : U.date(at) + ' '}${U.time(at)}` : '时刻没有记录';
+      const time = at ? `${U.date(at) === today ? '' : U.date(at) + ' '}${U.time(at)}` : '未记录时刻';
       return [time, compactionFacts(event)].filter(Boolean).join(' · ');
     }).join('、');
   }
   function compactionDisclosure(c) {
     const compact = c?.compaction, events = compact?.events;
     if (!(compact?.count >= 1) || !events?.some(compactionFacts)) return '';
-    return `<details class="chat-think row__sub"><summary>压缩记录</summary><p>${esc(compactionTimes(compact, events))}</p></details>`;
+    return `<details class="chat-think row__sub" style="grid-template-columns:minmax(max-content,1fr) minmax(0,max-content)"><summary>压缩记录</summary><p>${esc(compactionTimes(compact, events))}</p></details>`;
   }
   function detail(host, c) {
     let line = host.parentElement.querySelector('[data-compaction]');
@@ -319,7 +336,7 @@
     const drawHistory = (kind = history?.kind) => {
       if (!history || history.kind !== kind) return;
       const { items, at, total } = history, visible = items.filter(c => !isPinned(c)), moved = items.length - visible.length;
-      summary.textContent = `${doneTitle}${total == null ? '' : ` · ${total} 个`}${moved ? `（其中 ${moved} 场见置顶）` : ''}`;
+      U.html(summary, `${doneTitle}${total == null ? '' : ` · ${esc(total)} 个`}${moved ? `<span class="live-unit">（其中 ${moved} 场见置顶）</span>` : ''}`, false);
       const rows = visible.length ? visible.map(c => row(c, at, true)) : [{ key: 'empty', cls: 'row__sub', html: moved ? '这些对话已列在置顶区' : '这段时间没有完成的对话' }];
       U.list(list, rows, { animate: disclosure.open });
     };

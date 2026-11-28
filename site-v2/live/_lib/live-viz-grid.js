@@ -19,9 +19,9 @@
   }
   const BACKUP_FAILURES = {
     cold_group_failed: '这轮冷备份没备齐',
-    required_backup_previous_file_unavailable: '上一份备份文件读不到，这次没出新包',
+    required_backup_previous_file_unavailable: '上一份备份文件不可用，这次没出新包',
     backup_process_interrupted: '备份做到一半被打断',
-    backup_run_result_missing: '只记了开始时间，没有记录结果',
+    backup_run_result_missing: '只记了开始时间，回执没写结果',
     wechat_hot_resource_busy: '微信正占着文件',
     backup_sqlite_capture_failed: '没能备好数据库文件',
     backup_vss_cleanup_failed: '备份后没能清理卷影快照',
@@ -41,7 +41,7 @@
   const backupRestoreNote = value => typeof value === 'string' ? value
     .replace(/恢复结果存在选定的还原目录旁，没有集中记录(?:，无法判断全部恢复经过)?/, '每次文件恢复的回执放在选定的恢复目录旁，这里查不全')
     .replace(/软件没有列出取回了哪些文件/, '没记取回了哪些文件')
-    .replace(/现有记录只覆盖文件恢复操作，离线整机还原没有可查的记录/, '离线整机还原的记录在这里查不到') : value;
+    .replace(/现有记录只覆盖文件恢复操作，离线整机还原没有可查的记录/, '这页只记文件恢复，整机还原不在这里记') : value;
   const pending = c => { const values = [c.waiting, c.stable].filter(n => n != null); return { count: values.length ? values.reduce((a, n) => a + n, 0) : null, q: values.length < 2 || partial(c, 'waiting') || partial(c, 'stable') ? 'partial' : 'ok' }; };
   function copyState(copy) {
     if (copy?.required === false) return 'none';

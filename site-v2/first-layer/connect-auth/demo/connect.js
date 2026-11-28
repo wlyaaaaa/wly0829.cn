@@ -4,7 +4,7 @@
   document.addEventListener('visibilitychange', syncGlow);
   syncGlow();
 
-  let data = null, offlineNote = '', reading = true;   // 第一次回话之前写“正在读…”，不写像没有这种接法的“还没读到”
+  let data = null, offlineNote = '', sampleNote = '', reading = true;   // 第一次回话之前写“正在读…”，不写像没有这种接法的“还没读到”
   let loadNote = '';   // 共用脚本没下到、又没有随站固定接法时，接法那里写的一句
   const pick = { who: 'chatgpt', pc: 'main' };
   // 固定的接法（地址、认证、客户端 ID、命令）构建时已从现役登记写进页面（组装.py 的 connect_fixed）：
@@ -117,7 +117,7 @@
       // 读到了、两台都没有这家的接法：照实说接不了，别写成像还在读（访客会干等）
       const none = !!known() && !known().endpoints?.main?.plans?.[pick.who] && !known().endpoints?.sub?.plans?.[pick.who];
       const label = segs.who?.querySelector(`.seg__opt[data-v="${pick.who}"]`)?.textContent.trim();
-      return [el('p', 'say', offlineNote || loadNote || (reading && !data ? '正在读这个接法…' : none && label ? `两台电脑现在都接不了“${label}”。` : '还没读到这个接法。'))];
+      return [el('p', 'say', offlineNote || loadNote || (reading && !data ? '正在读这个接法…' : none && label ? `两台电脑现在都接不了“${label}”。` : '正在重试连接状态。'))];
     }
     // Claude、Codex：先写明是哪台上的程序去连
     if (plan.where) {
@@ -148,7 +148,7 @@
     }
     if (plan.say) out.push(el('p', 'say', pick.who === 'self' ? plan.say.split('；')[0] : plan.say));
     // 自己看桌面没有“它”，这一句不出
-    if (offlineNote || !plan.quiet) out.push(el('p', 'sheet__foot', offlineNote || '让它报出电脑名，报得出就是连上了。'));
+    if (offlineNote || sampleNote || !plan.quiet) out.push(el('p', 'sheet__foot', offlineNote || sampleNote || '让它报出电脑名，报得出就是连上了。'));
     return out;
   }
 
@@ -227,7 +227,7 @@
       const s = document.createElement('script');
       s.src = '/live/_lib/live-client.js';
       s.onload = done;
-      s.onerror = () => { fetching = false; s.remove(); loadNote = '连接状态还没读到，请重新加载。'; reading = false; show(false); document.body.classList.add('is-ready'); retry ||= setInterval(fetchClient, 60000); };
+      s.onerror = () => { fetching = false; s.remove(); loadNote = '连接状态正在重试。'; reading = false; show(false); document.body.classList.add('is-ready'); retry ||= setInterval(fetchClient, 60000); };
       document.head.append(s);
     }
     addEventListener('online', fetchClient);
@@ -237,7 +237,8 @@
   function renderLink(s) {
     const at = s.shownAt || s.cutoffAt;
     if (!['idle', 'wait', 'slow'].includes(s.phase)) reading = false;
-    offlineNote = s.offline ? '电脑连不上' + (at ? ` · 北京时间 ${window.Live.stamp(at)} 最后读到` : '') : '';
+    offlineNote = s.offline ? '电脑连不上' + (at ? ` · 北京时间 ${window.Live.stamp(at)} 的状态` : '') : '';
+    sampleNote = s.data && !s.offline && at && (s.warming || s.conn?.stage === 'retrying') ? `北京时间 ${window.Live.stamp(at)} 的状态` : '';
     document.body.classList.toggle('live-off', s.offline);
     showUptime(s.offline ? null : data?.main);
     show(false);
@@ -255,5 +256,5 @@
   document.body.classList.add('is-ready');
   // 已经画出能用的接法就留着，不拿一句“没读到”盖掉
   const sheet = document.getElementById('sheet');
-  if (!sheet.querySelector('.rows, .cmds')) sheet.textContent = '连接状态还没读到，请重新加载。';
+  if (!sheet.querySelector('.rows, .cmds')) sheet.textContent = '连接页面加载失败，请重新加载。';
 });

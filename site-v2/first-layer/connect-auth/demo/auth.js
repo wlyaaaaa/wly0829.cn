@@ -1,6 +1,6 @@
 // 真状态由共享读层提供；写操作复用原授权模型及 Cookie 会话。
 (async () => {
-  // 第一次共用脚本（授权模块、实况脚本）没下到（断网、被拦）：先挂一句“授权状态还没读到，请重新加载。”；
+  // 第一次共用脚本（授权模块、实况脚本）没下到（断网、被拦）：先挂一句“授权页面加载失败，请重新加载。”；
   // 网络回来、页面回到前台，或在前台每过一分钟，再取一次没下到的那份，取到了收起这句、照常往下走（M983）。模块失败过浏览器会记着，再取时带个序号
   const MODEL = '/app/computer-access-model.js';
   let model = null, tries = 0;
@@ -15,7 +15,7 @@
         if (!window.Live) await script('/live/_lib/live-client.js');
       } catch {
         tries++; fetching = false; retry ||= setInterval(fetchShared, 60000);
-        if (!note) { note = document.createElement('p'); note.textContent = '授权状态还没读到，请重新加载。'; document.getElementById('stage').prepend(note); document.body.classList.add('is-ready'); }
+        if (!note) { note = document.createElement('p'); note.textContent = '授权页面加载失败，请重新加载。'; document.getElementById('stage').prepend(note); document.body.classList.add('is-ready'); }
         return;
       }
       clearInterval(retry); removeEventListener('online', fetchShared); document.removeEventListener('visibilitychange', fetchShared);
@@ -65,12 +65,7 @@
     const note = document.createElement('span');
     const reading = document.createElement('span');
     note.className = text && !freshRead ? 'cell__observation is-old' : 'cell__observation';
-    if (text && !freshRead) {
-      const prefix = document.createElement('span');
-      prefix.textContent = '最后读到';
-      note.append(prefix, ' ');
-    }
-    reading.textContent = freshRead ? text.slice(-5) + ' 读到' : text || '时间未知';
+    reading.textContent = freshRead ? text.slice(-5) + ' 读到' : text ? `${text} 的状态` : '时间未知';
     note.append(reading);
     return note;
   }
@@ -550,7 +545,7 @@
   }
   const offlineNote = document.querySelector('.auth-offline');
   function render() {
-    const missingStatus = '授权状态暂时读不到，刷新后再试。';
+    const missingStatus = '请刷新以核对授权状态。';
     const staleStatus = '状态不是最新的，刷新后再试';
     const now = disconnected ? Date.parse(meta.at) / 1000 : clock();
     if (unlocking() && !busy && !canOfferWindowsUnlock()) setOpen(null);
@@ -565,7 +560,7 @@
       const stateLine = cell.querySelector('.cell__state');
       const loading = reading && !disconnected && !state;
       stateLine.textContent = loading ? '加载中' : !state ? disconnected ? '状态未知' : missingStatus
-        : privateState ? disconnected ? '可信设备可见' : '' : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '还没读到')
+        : privateState ? disconnected ? '可信设备可见' : '' : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '待核对')
         : active ? untilText(grant.expires_at_unix * 1000, now) : !grant || grant.state === 'unknown' ? '状态未知' : key === 'pd' ? '锁着' : '关着';
       if (privateState && !disconnected) {
         const note = document.createElement('button'); note.type = 'button'; note.className = 'trust-note'; note.dataset.trustView = '';
@@ -588,13 +583,13 @@
         // 禁用时写明原因（悬停可见，扫描也认 data-disabled-reason）。锁定、结束随时能点，不等“状态是最新的”（本人 11-24）；
         // Windows 解锁也随时能点：读数旧了、读不准照样开码格，由电脑那头按真状态办
         const anytime = (kind === 'close' || kind === 'unlock') && !local;
-        const why = disconnected ? offlineNote.lastElementChild.textContent : !state ? missingStatus : !anytime && !state.entry ? '办理入口还没读到' : local ? '' : busy ? '正在办上一步'
+        const why = disconnected ? offlineNote.lastElementChild.textContent : !state ? missingStatus : !anytime && !state.entry ? '正在检查办理入口' : local ? '' : busy ? '正在办上一步'
           : pending ? '还有一步在等确认' : !anytime && !privateState && (!fresh(key) || kind !== 'unlock' && !state.state_version) ? staleStatus : '';
         b.disabled = !!why; if (why) { b.dataset.disabledReason = why; b.title = why; }
         const sampled = grant?.observed_at_unix;
         if (why === staleStatus && Number.isFinite(sampled) && sampled > 0 && Math.abs(now - sampled) > 120) {
           const note = document.createElement('span'); note.className = 'cell__stale-note';
-          note.textContent = `状态停在 ${window.Live.stamp(sampled * 1000).slice(-5)}，读到新的才能办`;
+          note.textContent = `${window.Live.stamp(sampled * 1000).slice(-5)} 的状态，等更新后再办`;
           acts.append(note);
         }
         // 配对设备点锁定个人资料也开码格（要输码），只有结束授权、锁屏还是“再点一下确认”
@@ -682,4 +677,4 @@
   document.body.classList.add('auth-entering'); setTimeout(() => document.body.classList.remove('auth-entering'), 2600);
   render(); document.body.classList.add('is-ready');
   if (!local && pending) recovery.start();
-})().catch(() => { document.body.classList.add('is-ready'); const p = document.createElement('p'); p.textContent = '授权状态还没读到，请重新加载。'; document.getElementById('stage').prepend(p); });
+})().catch(() => { document.body.classList.add('is-ready'); const p = document.createElement('p'); p.textContent = '授权页面加载失败，请重新加载。'; document.getElementById('stage').prepend(p); });

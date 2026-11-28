@@ -79,7 +79,7 @@
     const levels = keys.map((key) => d?.groups?.find((x) => x.key === key)).filter(Boolean);
     const given = levels.sort((a, b) => (LEVEL_ORDER[a.level] ?? 3) - (LEVEL_ORDER[b.level] ?? 3))[0];
     const empty = blocks.every((b) => b.empty), wait = blocks.every((b) => b.wait);
-    return { ...g, ...(given ? { level: given.level, reason: offline ? g.reason : [...new Set(levels.map((x) => sp(x.reason)).filter(Boolean))].join('；') } : {}), blocks, wait, empty, ...(empty ? { level: 'none', line: offline ? window.LiveUI.offlineCardText() : `${sp(g.name) || '这块'}暂时读不到`, reason: '' } : {}) };
+    return { ...g, ...(given ? { level: given.level, reason: offline ? g.reason : [...new Set(levels.map((x) => sp(x.reason)).filter(Boolean))].join('；') } : {}), blocks, wait, empty, ...(empty ? { level: 'none', line: offline ? window.LiveUI.offlineCardText() : g.unavailableText || '正在重试', reason: '' } : {}) };
   }
   function blockData(d, offline = false) {
     if (!d?.blocks) return d;
@@ -152,14 +152,22 @@
       if (!text || said.includes(sp(text)) || isOffline() && b.empty) continue;
       const entry = notes.get(text) || { ...b, text, names: [] }; entry.names.push(BLOCK_NAME[b.key] || name); notes.set(text, entry);
     }
-    return [...notes.values()].map(b => `<span data-block="${esc(b.key)}" data-state="${esc(b.state)}"${b.wait ? ' class="fog__text"' : ''}>${esc(sp([...new Set(b.names)].join('、')))} · ${esc(sp(b.text))}</span>`).join('');
+    return [...notes.values()].map(b => {
+      const text = esc(sp(b.text)).replace(/(?:数据)?截至 (?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?/g, '<span class="live-unit">$&</span>');
+      return `<span data-block="${esc(b.key)}" data-state="${esc(b.state)}"${b.wait ? ' class="fog__text"' : ''}>${esc(sp([...new Set(b.names)].join('、')))} · ${text}</span>`;
+    }).join('');
   }
-  function block(host, view, source, key) {
+  function block(host, view, source, key, unavailableText = '') {
     let read = null;
     return { ...view, set(value) {
       const d = source(), raw = key.split('.').reduce((v, k) => v?.[k], d), meta = d?.blocks?.[key] || raw;
       const b = blockState(meta, meta?.cached === false && raw == null, raw);
-      if (b?.wait || b?.empty) { read ||= window.LiveUI.reading(host, { ghost: window.LiveUI.ghost.chart(), name: BLOCK_NAME[key] || '', slow: false }); read.set({ phase: b.wait ? 'wait' : isOffline() ? 'gone' : 'none', say: b.text }); return; }
+      if (b?.wait || b?.empty) {
+        read ||= window.LiveUI.reading(host, { ghost: window.LiveUI.ghost.chart(), name: BLOCK_NAME[key] || '', slow: false });
+        const phase = b.wait ? 'wait' : isOffline() ? 'gone' : unavailableText ? 'unavailable' : 'none';
+        read.set({ phase, say: phase === 'unavailable' ? esc(unavailableText) : b.text });
+        return;
+      }
       view.set(value); read?.done();
     } };
   }
@@ -1193,7 +1201,7 @@
       const d = e.target.closest('.vz-cal__dot[data-day]');
       if (!d) { tip.hide(); return; }
       const reading = days.get(d.dataset.day), v = reading?.value, l = dayLabel(d.dataset.day);
-      const say = v == null ? '没有记录' : reading.partial ? `至少 ${fmt(v, unit)}` : v > 0 ? `用了 ${fmt(v, unit)}` : '没用';
+      const say = v == null ? '这天缺记录' : reading.partial ? `至少 ${fmt(v, unit)}` : v > 0 ? `用了 ${fmt(v, unit)}` : '没用';
       const g = d.getBoundingClientRect(), b = host.getBoundingClientRect();
       tip.show(`<b>${esc(l.md)} ${esc(l.wd)}</b><span>${esc(say)}</span>${reading?.gap ? `<span>${esc(reading.gap)}</span>` : ''}`, g.left - b.left + g.width / 2, g.top - b.top - 34);
     });
@@ -1201,7 +1209,7 @@
     return {
       set(payload) {
         const list = payload?.days || [];
-        if (!list.length) { html(box, '', false); tip.hide(); waitBox(host, payload ? '没有使用记录' : window.LiveUI.collectionText()); return; }
+        if (!list.length) { html(box, '', false); tip.hide(); waitBox(host, payload ? '这段没有可绘制的使用时段' : window.LiveUI.collectionText()); return; }
         waitBox(host, '');
         unit = payload.unit ?? opts.unit ?? '秒';
         days = new Map(list.map((d) => [d.day, d]));

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="chat-resolving">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1440">
@@ -12,7 +12,9 @@
 <link rel="stylesheet" href="/live/_lib/live-record.css">
 <link rel="stylesheet" href="/live/_lib/live-route.css">
 <link rel="stylesheet" href="/motion/motion.css">
+<link rel="stylesheet" href="/live/chat/arrival.css">
 <style>
+html.chat-resolving :is(#topbar, .stage > .field, .stage > .back, .stage > .live-conn, #notices) { visibility: hidden; }
 /* 光晕左右最多伸到页边留白的外沿。 */
 .route-head .card__glow { inset-inline: max(-60px, calc((var(--col) - 100vw) / 2)); }
 .route-say__text > .trust-note.live-mark--owner { flex-direction: row-reverse; padding: 0; background: transparent; border: 0; box-shadow: none; }
@@ -20,6 +22,7 @@
 .route-cols { align-items: start; }
 .route-mid > .route-crew { flex: none; }
 #helpers .route-row__name { text-wrap: pretty; }
+#helpers .route-row__sub { white-space: normal; overflow: visible; text-overflow: clip; }
 .route-cols:has(> .route-mid[hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .route-mid[hidden] { display: none; }
 #log-more:not(:empty) { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--route-line); }
@@ -83,6 +86,7 @@
 .route-head [data-compaction]:has(> [data-opening]) > details[open] > p { position: absolute; left: 0; bottom: 2px; margin: 0; white-space: nowrap; }
 .route-head [data-compaction] > [data-opening] { flex: none; white-space: nowrap; }
 </style>
+<script src="/live/chat/arrival.js"></script>
 <script src="/motion/motion.js"></script>
 <script src="/live/_lib/live-motion.js"></script>
 </head>
@@ -92,7 +96,8 @@
   <div class="field" aria-hidden="true"></div>
   <a class="back" href="/live/chats/" data-back data-mo-rise>AI 对话</a>
   <ul class="notices" id="notices" aria-live="polite"></ul>
-  <article class="card route-head route-head--card" id="hero" data-tone="off" data-pic="right" data-mo-rise>
+  <div id="chat-loading" role="status" aria-label="加载中" hidden></div>
+  <article class="card route-head route-head--card" id="hero" data-tone="off" data-pic="right" data-mo-rise hidden>
     <div class="card__glow" aria-hidden="true"></div>
     <div class="card__glass glass">
     <span class="route-art route-head__art" aria-hidden="true"></span>
@@ -108,7 +113,7 @@
     </div>
     </div>
   </article>
-  <div class="route-body" id="rec">
+  <div class="route-body" id="rec" hidden>
     <section class="route-card route-plan" id="plan-box" data-mo-rise>
       <div class="route-plan__label"><span class="route-badge" data-ico="plan" aria-hidden="true"></span><div><h2 class="route-h__text rec-part">计划</h2><p class="route-plan__sub" id="plan-sub"></p></div></div>
       <div class="route-plan__line"><ol class="route-line" id="plan"></ol><p class="route-plan__note" id="plan-note" hidden></p></div>
