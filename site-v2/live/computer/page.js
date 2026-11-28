@@ -13,7 +13,7 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const offline = () => !!U.offline?.();
-  const missing = () => offline() ? '这块没存下来，连上后补上。' : U.collectionText();
+  const missing = () => offline() ? U.offlineCardText() : U.collectionText();
   const publicationRevoked = meta => meta?.status === 503 && meta.withdrawn;
   const publicationNote = name => `${U.fieldText(name) || '这块'}正在更新访客版，稍后自动补上。`;
   const daysText = n => n < 1 ? '不到 1 天' : n < 365 ? `${Math.round(n)} 天` : `${Math.round(n / 365)} 年`;
@@ -1395,6 +1395,7 @@
       mainRevoked = !state.offline && !state.publicPaused && publicationRevoked(state.meta);
       gfState();
       if (computer) { refresh(); renderHero(computer); renderStability(); drawExits(); }
+      else if (state.phase === 'gone') renderStability();
       bar?.set(state);
       Light.offline(state.offline);
       if (state.data == null && state.phase === 'none') {
