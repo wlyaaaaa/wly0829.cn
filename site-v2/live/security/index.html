@@ -25,7 +25,10 @@
 #hero [data-part="note"] > span { display: block; margin-left: 0; font: inherit; color: inherit; }
 @media (600px < width <= 1199px) {
   #hero :is([data-part="basis"], [data-part="count"], [data-part="note"]) { margin-right: max(0px, calc(var(--win) * .4 - 28px)); }
+  #hero .security-review-dot { display: none; }
+  #hero .security-review-link { margin-inline-start: 6px; }
 }
+#grp-audit > .card__glass { overflow: clip; }
 .page--security .grp[data-key="protection"] .grp__figs { grid-template-columns: minmax(0, 1fr); }
 .page--security .security-protection--summary { grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; gap: 14px; margin: 0; }
 .page--security .security-protection--summary > div { display: block; border: 0; padding: 0; }
