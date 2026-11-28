@@ -1250,7 +1250,7 @@
     let payload = null, list = [], litOnce = false, gone = '', lastPhase = null, blockData = null, blockMap = {}, offline = false;
     // 读前（LiveUI.reading，雾里显影）：还没拿到第一份数、也还没读完时，整组在雾里——那句话写“正在读…”、大数字糊着、走势小线和章里都在雾里；
     // “还没读到”只在读完确实没有（phase none）或这一组自己的数读完了还是空时才写。组给了 wait（true/false）就按组自己的读数走，不跟曲线那一读
-    const pend = (g) => !isOffline() && (g.wait ?? (!payload && lastPhase !== 'none' && lastPhase !== 'gone'));
+    const pend = (g) => g.fallbackLoading || !isOffline() && (g.wait ?? (!payload && lastPhase !== 'none' && lastPhase !== 'gone'));
     const PEND_NOTE = '<span class="fog__note grp__pend">加载中</span>';
     const CHAPTER_GHOST = '<div class="grp__ghost"><span class="fog__chart"><i class="fog__band"></i></span></div>';
     const fog = (it, el, ghost, first = false) => {
@@ -1471,9 +1471,9 @@
       const g = it.g, warn = !opts.quiet && (g.level === 'red' || g.level === 'yellow');
       // hasOther：页面说这组卡里另有上次的读数（比如网络卡的海外流量、连得上吗），曲线没存下来时只说曲线（r83 返修第二轮）
       const got = (typeof g.hasOther === 'function' ? g.hasOther() : !!g.hasOther) || g.figures?.some((f) => !!figValue(f, g)) || g.chips?.some((c) => c.value != null || ids(c).some((id) => payload?.series?.find((s) => s.id === id)?.points?.some((p) => p[1] != null))) || g.blocks?.some((b) => !b.empty && !b.wait);
-      const missing = isOffline() && (g.empty || !got && (g.wait || !g.build));
+      const missing = isOffline() && !g.fallbackLoading && (g.empty || !got && (g.wait || !g.build));
       if (pend(g) && !it.reads.length) { it.lineRead = fog(it, it.card.querySelector('.grp__line'), PEND_NOTE); if (it.built) fog(it, it.card.querySelector('.grp__chapter'), CHAPTER_GHOST); }
-      if (payload && g.wait) for (const r of it.reads) r.set({ phase: 'wait' });
+      if (g.fallbackLoading || payload && g.wait) for (const r of it.reads) r.set({ phase: 'wait' });
       it.card.dataset.level = g.level || 'ok';
       it.card.style.setProperty('--grp-a', color((g.palette || [])[0] || 'teal'));
       it.card.style.setProperty('--grp-b', color((g.palette || [])[1] || (g.palette || [])[0] || 'violet'));
@@ -1557,7 +1557,7 @@
         for (const it of items.values()) { fill(it); paint(it); }
       },
       blocks(data, map = {}, off = false) { blockData = data; blockMap = map; offline = off; },
-      groupPhase(key, state) { const it = items.get(key); if (it && pend(it.g)) for (const r of it.reads) r.set(state); },
+      groupPhase(key, state) { const it = items.get(key); if (it && pend(it.g)) for (const r of it.reads) r.set(it.g.fallbackLoading ? { phase: 'wait' } : state); },
       // 曲线那一读的 phase（Live.watch 的 phase 回调原样交进来）：读前整组在雾里写“正在读…”；读完确实没数（none）雾撤掉、各处写“还没读到”；
       // 电脑不在线、这块没存下来（gone）时每组只写一句 state.say，不在每张小图里重复
       phase(state) {

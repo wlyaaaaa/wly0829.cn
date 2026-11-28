@@ -13,6 +13,7 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const offline = () => !!U.offline?.();
+  const fallbackLoading = () => window.Live.fallbackLoading();
   const missing = () => offline() ? U.offlineCardText() : U.collectionText();
   const publicationRevoked = meta => meta?.status === 503 && meta.withdrawn;
   const publicationNote = name => `${U.fieldText(name) || '这块'}正在更新访客版，稍后自动补上。`;
@@ -65,6 +66,7 @@
     if (stabilityDetail?.counts?.disk_error != null && !counts.some(x => x.startsWith('磁盘错误'))) counts.push(`磁盘错误 ${Stat.text(stabilityDetail.counts.disk_error, '次', stabilityDetail.counts, 'disk_error')}`);
     const stabilityRange = stabilityDetail?.q === 'partial' || s?.q === 'partial' ? '近 30 天内已保留的日志' : '近 30 天';
     stabilityBoard.set([{ ...(stabilityDetail || s), level: undefined, key: 'stability', name: '台式机稳不稳', line: counts.length ? `${stabilityRange}：${counts.join('、')}` : s?.text || missing(), palette: ['teal', 'violet'],
+      fallbackLoading: !s && !stabilityDetail && fallbackLoading(),
       figures: [], build(el) {
         stabilityEl = el;
         return { set() {
@@ -179,7 +181,7 @@
   // ================= 组的级别和原因由后端给 =================
   // 不从读数自行推导告警。
   let computer = null, charts = null, at = null, lastState = null, stateDone = false, netViewer = 'public', hardware = null;
-  let mainComputer = null, mainRevoked = false;
+  let mainComputer = null, mainRevoked = false, savedComputerAt = null;
   let span = '24h', chartsWatch, chartsLayoutReady = false;
   const rangeButtons = document.querySelectorAll('#weave-card [data-range]');
   const rangeTitles = document.querySelectorAll('#weave-title [data-weave-title]');
@@ -801,7 +803,8 @@
       const b = V.blockState(meta, gfOff, hasHistory ? pack : null);
       const ended = offline() && !pack && (savedChartsRead() || chartDone.has(g.group));
       const waiting = !savedChartsRead() && (b ? b.wait && !hasHistory : !pack && !chartDone.has(g.group));
-      const wait = waiting || g.key === 'memory' && !computer && !stateDone;
+      const loading = fallbackLoading() && !hasHistory && !hasReadings;
+      const wait = loading || waiting || g.key === 'memory' && !computer && !stateDone;
       const ids = card.chips.flatMap(c => c.lines.map(l => l.id));
       let chartNote = b?.gap || b?.reason || (b?.empty ? b.text : '');
       if (chartNote === '没有记录') {
@@ -812,14 +815,15 @@
       const why = card.why !== card.text && card.why !== card.stale_text ? card.why : '';
       const empty = b?.empty && !hasReadings;
       const publication = !offline() && publicationRevoked(chartStates.get(g.group)?.meta) ? publicationNote(g.name) : '';
-      return { ...card, cutoffIds: { '': ids, [g.name]: ids }, wait, readHeight: card.readHeight || (wait ? chartReadingHeights[g.key] || 210 : undefined), empty, line: publication || (empty && !ended ? b.text : ''),
+      return { ...card, cutoffIds: { '': ids, [g.name]: ids }, wait, fallbackLoading: loading, readHeight: card.readHeight || (wait ? chartReadingHeights[g.key] || 210 : undefined), empty: !loading && empty, line: publication || (empty && !ended ? b.text : ''),
         blocks: b && !ended ? [{ key: g.name, ...b, text: chartNote === why || chartNote === card.reason ? '' : chartNote }] : [] };
     });
     const st = stutterGroup(), j = judge('stutter');
     // 这两组只靠 /computer：它还在读时自己在雾里（不跟曲线那一读），读完了才说“还没读到”
-    const wait = !computer && !stateDone;
-    if (!computer?.groups || j || computer.stutters != null) out.splice(1, 0, { ...st, ...j, partial: j?.missing_readings?.length ? j.missing_readings : j?.partial, missingNames: j?.missing_names, reason: j?.reason, wait, readHeight: 108 });
-    out.push({ ...appsGroup(), ...judge('apps'), wait });
+    const loading = !computer && fallbackLoading();
+    const wait = loading || !computer && !stateDone;
+    if (!computer?.groups || j || computer.stutters != null) out.splice(1, 0, { ...st, ...j, partial: j?.missing_readings?.length ? j.missing_readings : j?.partial, missingNames: j?.missing_names, reason: j?.reason, wait, fallbackLoading: loading, readHeight: 108 });
+    out.push({ ...appsGroup(), ...judge('apps'), wait, fallbackLoading: loading });
     return [...out.filter(g => !g.adaptive), ...out.filter(g => g.adaptive)]
       .map(g => g.why && g.why === g.reason && g.why !== g.text && g.why !== g.stale_text ? { ...g, reason: '' } : g);
   }
@@ -933,6 +937,14 @@
   function paintWeave(view) {
     const data = weaveData(view);
     const plotted = !!data?.series.some(s => s.kind !== 'states' && hasSamples(s));
+    if (!plotted && fallbackLoading()) {
+      weaveCard.classList.remove('has-no-charts');
+      weaveEnd.hidden = true;
+      weave.set(null);
+      weaveRead ||= U.reading($('weave'), { ghost: U.ghost.chart(), slow: false });
+      weaveRead.set({ phase: 'wait' });
+      return;
+    }
     const ready = savedChartsRead() || weaveReady(), ended = ready && !plotted;
     const waiting = offline() ? [] : activeGroups().filter(g => g.key !== 'long' && !chartDone.has(g.group));
     if (ready) weaveCard.style.minHeight = '';
@@ -980,7 +992,7 @@
       if (!note) { note = document.createElement('p'); note.className = 'computer-chart-end'; note.dataset.keep = ''; chapter.prepend(note); }
       const publication = !offline() && publicationRevoked(state?.meta) ? publicationNote(g.name) : '';
       const reason = publication ? (card.querySelector('.grp__said')?.textContent.includes(publication) ? '' : publication)
-        : ended ? offline() ? missing() : pack?.gap || `${g.name}曲线暂时读不到` : known.length ? '曲线还在读' : '';
+        : ended ? offline() ? fallbackLoading() ? '' : missing() : pack?.gap || `${g.name}曲线暂时读不到` : known.length ? '曲线还在读' : '';
       note.hidden = !known.length && (!reason || offline() && card.querySelector('.grp__said')?.textContent.includes('这块没存下来'));
       U.html(note, keepChartWords([...known, U.fieldHtml(reason, { name: g.name })].filter(Boolean).join('　')));
     }
@@ -993,6 +1005,9 @@
   // ================= 页头：一句总的话、几组要留意、原因、重启会打断什么、设备 =================
   function headText(d) {
     const up = d.metrics?.find((m) => m.id === 'uptime');
+    if (savedComputerAt && up?.value != null && typeof up.value !== 'object') {
+      return `${readingStamp(sampledAt(up) || savedComputerAt)} 记录 · 当时已开机 ${Stat.text(up.value, up.unit, up)}`;
+    }
     return up?.value && typeof up.value === 'object' ? up.value : up?.value != null ? `${Stat.text(up.value, up.unit, up)} · 连续开机${Stat.gap(up) ? ` · ${Stat.gap(up)}` : ''}` : tagText('cpu') || (offline() ? '电脑' : U.collectionText());
   }
   const keepHeroWords = html => html.replace(/<[^>]*>|\d{1,2}:\d{2}(?::\d{2})?|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
@@ -1281,7 +1296,8 @@
       // 探过但没探出结果（超时、网络错）时 at 是那次探测的时间：写“这次没探出通不通”，时间写“探测”，不写“没有记录”配“实测”。
       const probed = x.state === 'unknown' && !!readingStamp(x.at);
       const state = x.state && typeof x.state === 'object' ? x.state : probed ? '这次没探出通不通' : ({ online: isMcp && !x.authenticated_at ? '入口通' : '通', offline: '不通', unknown: U.collectionText() })[x.state] || U.collectionText();
-      const inner = `${U.status(x, { small: true }).lamp}${U.fieldHtml(x.name || '远程入口', { name: '远程入口', place: 'label' })} · ${U.fieldHtml(state, { name: '连接状态', place: 'label' })}`;
+      const reading = savedComputerAt && x.state === 'online' ? `上次${state}` : state;
+      const inner = `${U.status(x, { small: true }).lamp}${U.fieldHtml(x.name || '远程入口', { name: '远程入口', place: 'label' })} · ${U.fieldHtml(reading, { name: '连接状态', place: 'label' })}`;
       const note = U.fieldHtml({ value: '', visibility: x.visibility }, { name: '连接地址', kind: netViewer });
       const href = typeof x.href === 'string' ? x.href : '', localLink = href.startsWith('/mcp/');
       const nameNote = [x.name, x.state].map(value => U.fieldHtml(value, { name: '远程入口' })).filter(html => html.includes('live-mark')).join(' · ');
@@ -1363,13 +1379,14 @@
   window.Live.watch('computer', null, {
     phase(state) {
       if (state.data != null || mainRevoked) return;
-      heroRead.set(state);
+      heroRead.set(fallbackLoading() ? { phase: 'wait' } : state);
       if (!stateDone && (state.phase === 'none' || state.phase === 'gone')) { stateDone = true; refresh(); }
     },
     data: (raw, meta) => keepWeavePosition(() => {
       netViewer = meta.viewer?.kind || 'public';
       const previousGroups = activeGroups().map(g => g.group).join('\n');
       mainComputer = raw;
+      savedComputerAt = meta.source === 'fallback' ? meta.at : null;
       mainRevoked = !offline() && publicationRevoked(meta);
       computer = applyHardware(raw);
       watchStream(raw);
@@ -1405,7 +1422,7 @@
       mainRevoked = !state.offline && !state.publicPaused && publicationRevoked(state.meta);
       gfState();
       if (computer) { refresh(); renderHero(computer); renderStability(); drawExits(); }
-      else if (state.phase === 'gone') { renderStability(); if (readSavedCharts() !== savedChartPack) refresh(); }
+      else if (state.phase === 'gone') { renderStability(); if (fallbackLoading() || readSavedCharts() !== savedChartPack) refresh(); }
       bar?.set(state);
       Light.offline(state.offline);
       if (state.data == null && state.phase === 'none') {

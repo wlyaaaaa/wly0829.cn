@@ -1263,6 +1263,7 @@
       Light.tone(card, view.tone === 'repair' ? 'blue' : view.tone === 'owner' ? 'amber' : view.tone === 'ok' ? 'green' : 'off');
     }
   }
+  let taskRead;
   function paintTaskCard(id, state) {
     const revoked = state.meta?.publicationRevoked;
     const d = revoked ? null : state.data, counts = scheduledSummary(d, state);
@@ -1272,6 +1273,10 @@
         : d?.q === 'warming' || ['idle', 'wait', 'slow'].includes(state.phase) ? '加载中' : '清单暂时读不到'];
     const p = parts[id], summary = join(note);
     const update = () => {
+      if (!counts.length && !rows.length && window.Live.fallbackLoading()) {
+        taskRead ||= U.reading(cards[id].querySelector('.card__body'), { ghost: U.ghost.card(), name: NAME[id] });
+        taskRead.set({ phase: 'wait' });
+      } else taskRead?.done(false);
       const { lamp, tone } = U.status(!state.offline && d?.level ? d : { level: 'gray' });
       p.head.querySelector(':scope > .lamp')?.remove();
       if (lamp) p.head.insertAdjacentHTML('afterbegin', lamp);
@@ -1848,6 +1853,12 @@
     });
   }
   function unreadable(compact = !!lastState?.conn?.emptyHome) {
+    if (window.Live.fallbackLoading()) {
+      document.body.classList.remove('live-unreadable', 'live-empty-home');
+      for (const id of HOME_IDS) reads[id].set({ phase: 'wait' });
+      showHome();
+      return;
+    }
     document.body.classList.add('live-unreadable');
     for (const id of HOME_IDS) reads[id].done(false);
     if (compact) {
@@ -1891,6 +1902,7 @@
       }
       // 真垫底里的计数仍在，没存下来的行列表不一定随包；保留已有行，只补空数组。
       d = { ...d };
+      const absent = meta.source === 'fallback' ? HOME_IDS.filter(id => d[id] == null) : [];
       for (const id of HOME_IDS) d[id] = { ...U.withoutSnapshotCutoff(d[id], meta.at), items: Array.isArray(d[id]?.items) ? d[id].items : [] };
       // 快首页若只返回卡顿缺读占位，保留同一受众上一次的有效帧和覆盖截止。
       if (meta.source !== 'fallback' && kind === viewer && d.computer.missing_readings?.some(g => sp(U.fieldText(g?.name ?? g, viewer)).trim() === '卡顿')) {
@@ -1934,7 +1946,9 @@
       for (const mark of newMarks.values()) mark.done(at);
       if (lastState) renderNotices(lastState);
       // 出雾：回第一层恢复位置、从通知或 #needs 这类落点进来时不做动画（位置要一次到位，落点自己有先糊后清）
-      for (const id of HOME_IDS) reads[id].done(fade);
+      for (const id of HOME_IDS) {
+        if (absent.includes(id)) reads[id].set({ phase: 'wait' }); else reads[id].done(fade);
+      }
       };
       const fade = entered && restoreY == null && !direct() && !d.focus;
       if (!settling() && (focused || !(focusId || d.focus))) U.anchor(render); else render();
