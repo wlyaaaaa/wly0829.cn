@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4b57530cdf3e3d52b6407b3b3a3778b20236f2f92582567ba4a7ef1114ee8545/rules/rules.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9e44ca7a5176bb7637e1aa1f0771e7951fcefad3564f7700c0725cd58c18d0ed/trust-modal/trust-modal.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c17fc1d412459cbd411f0b6c915192e2bb9a87aa0d2a663132725967eedf5dca/motion/motion.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0424047654299d268f819f815c7fdb037ed8f1fb05b16cecf5286d4f71d7b604/motion/motion.css">
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/20facf264fe89430cdda64f1631c9f4a3272e61a4482d18a4a817d551d61d682/motion/motion.js"></script>
 <meta name="color-scheme" content="only light">
 <style>:root{color-scheme:only light}</style>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E527" data-rule-page="topic-capabilities-runtime">
+<main class="rules-page" data-rule-release="E528" data-rule-page="topic-capabilities-runtime">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="能力与运行方式">能力与运行方式</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#选能力"><span class="toc-number">01</span><span class="toc-label">选能力</span></a></li>
@@ -71,7 +71,7 @@
 <li><strong>界面上的点选默认交本人。</strong> 现在的点屏工具（computer use）还不够成熟，需要在软件界面上点选的操作（例如安全软件里恢复被禁止的启动项、Codex 桌面里编辑自动任务），AI 先查清并写好几步说明交本人点，点完由 AI 回读结果；AI 不主动用点屏工具代点，本人明确要 AI 点时照办。命令行、配置文件和官方命令能完成的照常由 AI 做；浏览器里的网页操作按下文“浏览器”一节。</li>
 <li><strong>AI 操作电脑一律不抢前台，不判断本人在不在用。</strong> 本人随时可能在用，AI 不花时间判断，一律不把窗口或网页拉到最前、不动系统的鼠标指针和键盘、不抢输入焦点：会打断他手上的事，他打的字也可能落进 AI 的窗口。AI 自己要做的在后台做（后台标签页、不跳到前面的窗口、命令行）。非要在屏幕上做的（比如本人让 AI 代点界面），直接开 AI 专用虚拟显示器：主电脑 <code>pwsh -NoProfile -File E:\PCConfig\tools\Invoke-AiVirtualDisplay.ps1 -Action Open</code>，副驾驶笔记本把路径换成 <code>V:\GitHub\PCConfig\tools\</code>；挪窗口、截图、关屏见 <code>E:\PCConfig\docs\runtime\ai-virtual-display.md</code>。开关屏时工具自己等键鼠停下，等不到会报错，过一会儿重试即可。把窗口放上去，用不动指针、不抢焦点的办法操作（比如界面自动化接口），用完关掉。主电脑上本来就有的那块虚拟显示器是本人关了主屏时自己用的，不给 AI 占。汇报网页做好后弹到最前、要他亲手登录或操作的网页拉到最前，是本人要的原设计，照旧。他当场叫 AI 拉到前面或用鼠标键盘时照办（本人 2026-11-15，源消息 3322e055-090a-4d52-ab9e-c6da3f8bd157、3281cb97-ccef-43ff-b586-97e498e8d199、0873c94e-573e-47cc-97ca-88764f8323aa；2026-11-23 本人说 AI 难以判断他在不在用、判断浪费时间，改成不判断）。</li>
 <li>能力缺失或真的不兼容时，只停依赖它的那部分，其余继续，用人话说清影响；不悄悄降质量、删功能或绕过身份、权限和保护要求。本人自己的能力坏了要修好或正式替换（见<a href="topic-engineering-delivery.html">工程与交付</a>）；暂缓、回退旧版或局部停用只是处置状态，不算修好。</li>
-<li>有用的英文第一次出现时加简短中文释义，代码、路径、常见缩写和精确标识除外。关键的没做完的事必须说，不为了模板完整输出无用字段。</li>
+<li>英文怎么写、加不加中文意思照<a href="index.html">约法</a>“说话”讲英文那句<span class="rule-ref">（L1）</span>；代码、路径、命令和字段名、编号这类精确标识照原样，不加中文释义。关键的没做完的事必须说，不为了模板完整输出无用字段。</li>
 <li><strong>短时流程要跟住。</strong> 验证码、登录确认这类要趁有效期处理的流程，在当前任务里主动盯着实际能读的来源，收到就及时完成已授权的后续操作；不刚开始等就改成几分钟后的自动任务然后结束。按来源的真实能力和时间窗口选现成的等待或有界轮询；完成、取消、窗口结束或来源读不了时，说明结果或缺口并结束等待。这不要求为几小时后的事一直挂着，也不新建全局轮询器或后台服务。</li>
 </ul>
 <h3 id="登录是否影响判断">登录是否影响判断</h3>
@@ -147,8 +147,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E527</dd></div>
-        <div><dt>发布</dt><dd>2026-11-28 13:50 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E528</dd></div>
+        <div><dt>发布</dt><dd>2026-11-29 00:24 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -162,7 +162,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 11,526 字<br>能力与运行方式 10,346 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 11,659 字<br>能力与运行方式 10,390 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>

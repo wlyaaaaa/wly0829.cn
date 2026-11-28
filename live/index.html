@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/10c8243182be81e5636a400ec71707aba9d7698e4dbd1c7aae33b9cd4dae8d22/connect-auth/glass.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9e44ca7a5176bb7637e1aa1f0771e7951fcefad3564f7700c0725cd58c18d0ed/trust-modal/trust-modal.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/6edef6e686494fe5142fab8bef8b0c937c2817e5e696c07092cd1d421aea14a8/live/_lib/live.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c17fc1d412459cbd411f0b6c915192e2bb9a87aa0d2a663132725967eedf5dca/motion/motion.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0424047654299d268f819f815c7fdb037ed8f1fb05b16cecf5286d4f71d7b604/motion/motion.css">
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/20facf264fe89430cdda64f1631c9f4a3272e61a4482d18a4a817d551d61d682/motion/motion.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0a19095d333c3a4e7cd530ff119b438ce36e338ad70cafb48193f6e8aeb1c0a7/live/_lib/live-motion.js"></script>
 <style>
@@ -132,7 +132,7 @@
 .live-unreadable .card__body { padding: 0 !important; }
 /* 电脑连不上、各卡收成一两行时，长的那行（计划任务）也在画淡进来之前换行，不伸到右边插画下面（r83 返修） */
 .page--live.live-unreadable .board .card[data-pic="right"] .card__body { padding-right: calc(var(--win) * .6) !important; }
-.live-unreadable .card__body > :not([data-part="head"]):not([data-part="status"]) { display: none !important; }
+.live-unreadable .card__body > :not([data-part="head"],[data-part="status"],.fog) { display: none !important; }
 .page--live.live-unreadable .board .card .card__head, .live-unreadable #phone .card__head { display: flex; margin: 0; padding: 0; border: 0; align-items: center; }
 .page--live.live-unreadable .board .card .card__head > .lamp, .live-unreadable #phone .card__head > .lamp { position: relative; inset: auto; width: 12px; height: 12px; flex: 0 0 12px; margin: 0; align-self: center; }
 .live-unreadable .head__lead { font-family: var(--sans); font-size: 18px; font-weight: 600; line-height: 26px; color: var(--ink-soft); }
@@ -141,7 +141,7 @@
 .live-unreadable.live-empty-home .board { grid-auto-rows: 1fr; align-items: stretch; }
 .page--live.live-unreadable.live-empty-home .board .card .card__glass { height: 100%; min-height: 80px; display: flex; align-items: center; padding: 12px 32px; }
 .page--live.live-unreadable.live-empty-home .board .card .head__lead { font: 900 24px/32px var(--black); color: var(--ink); }
-.live-empty-home .board .card__body > :not([data-part="head"]), .live-empty-home .board .card__head :is(.lamp,.head__tail) { display: none !important; }
+.live-empty-home .board .card__body > :not([data-part="head"],.fog), .live-empty-home .board .card__head:not(.fog__head) :is(.lamp,.head__tail) { display: none !important; }
 .live-empty-home.live-home-summary .board #tasks[data-has-readings="yes"] [data-part="status"] { display: block !important; }
 .l1-unreadable-note { font-size: 17px; line-height: 26px; color: var(--ink-soft); }
 .page--live.live-unreadable #ledger [data-part="head"] > .row__sub { flex-basis: auto; margin-left: 0; }
@@ -160,7 +160,7 @@
 .page--live :is(#needs,#chats,#tasks,#backups,#ledger) .row__text > :is(.row__sub,.row__line,.helpers) { display: none; }
 .page--live #needs .row__text { grid-column: 2; grid-row: 1; }
 .page--live #chats .row--chat .row__main { grid-column: auto; grid-row: auto; }
-.page--live .card--empty .card__body > :not([data-part="head"]):not([data-part="status"]) { display: none !important; }
+.page--live .card--empty .card__body > :not([data-part="head"],[data-part="status"],.fog) { display: none !important; }
 .page--live .card--empty .card__glass { min-height: 0; padding-block: 20px; }
 .page--live .card--empty .head__lead { font: 400 15px/24px var(--sans); color: var(--muted); }
 .page--live #ledger { --gut: 25px; }
@@ -196,6 +196,9 @@
 .page--live #computer .kv__row:last-child dd { gap: 4px 10px; }
 .page--live #computer .kv__row:last-child .kv__link::after { content: none; }
 .page--live #computer .kv-device-time { white-space: nowrap; }
+@media (min-width: 1200px) and (orientation: landscape) {
+ .page--live #computer .kv__row:last-child dd .kv-device-state { white-space: nowrap; }
+}
 .page--live #computer .kv__link > small { margin-top: 4px; text-wrap: pretty; }
 .page--live #phone .card__head + [hidden] + .kv { margin-top: 12px; }
 .page--live #phone .card__note:has(> .lamp) { padding-left: 18px; }
@@ -603,8 +606,8 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 </main>
 
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd3235b6f79bca3bbf98175d2425743ce54d936ef9f2ad8882bf6d500f8949f2/trust-modal/trust-modal.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/74d40b5e0b5df716442881fceebf5cf019b23c54d335e43393616695bff38b6f/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/842d26de4a5d9eae4b90e47a919d3f35eee0945a6bdf709ba1848bd71b926340/live/_lib/live-client.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/1cb48c64fb246b0b7b76edc2dc93d05c5d9e054a217d8e6328e7154e3e67220b/live/_lib/live-ui.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/74d40b5e0b5df716442881fceebf5cf019b23c54d335e43393616695bff38b6f/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/cb7e690bd209047a6dd73f825c4a8c901cc2242eb51cab4f0edd8232b83b0537/live/_lib/live-client.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c2d520832318ec1c91689fe6a8b4c539f8a8bcd997275325ddcb8362a6fdc030/live/_lib/live-ui.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0b0ac15a1196e21faaba47127a219a29719d1a6457fc4ecf809608acb5bf42ae/live/_lib/live-light.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d62023e5657104ea47280862adced01a2ad870d8f9485a65d737b1e28800b66a/live/_lib/live-project-look.js"></script>
@@ -613,7 +616,7 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/890a4ecfcbfd86fe9171094c16fd907c1c3507d73a21da1d7cfdccbd5723aeef/live/_lib/live-runs.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/29d6edf36594476d9ca9d4a9b387d6cd70afbc992fe03af0c14cd8414aa2928e/live/automation/presentation.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3d198c8c34e6f7a7cff402be3768db7bd012be388b3333dfbc141153059e074f/live/batch-home.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/1999975613bd03bfeeebdda3ac0ee8e752784bd41ab4807cd6ad00a8af0d453d/live/l1.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a98489c08009ad9cb5786f3078ecce4bca8bea11cd5fdb3fd6cadbc6bfa60a88/live/l1.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
