@@ -16,6 +16,7 @@
 [data-personal-project] [data-card="theme"] { grid-area: theme; }
 [data-personal-project] [data-card="pp-more"] { grid-area: more; }
 #pj-board[data-personal-project="steam"] { grid-template-areas: "comparison comparison" "wardrobe more" "history more"; }
+#pj-board[data-personal-project="steam"] > .pj-interface { grid-column: 1 / -1; margin-top: 0; }
 .page--project #pj-board[data-personal-project] > [data-card="project-history"] { margin-top: 0; }
 #pj-board[data-personal-project="emerald"] { grid-template-areas: "bubbles background" "more more"; }
 #pj-board[data-personal-project="github"] { grid-template-areas: "snake profile"; }
@@ -119,7 +120,7 @@
   content: ""; position: absolute; inset-block: 2px; inset-inline-start: -17px; border-inline-start: 2px solid var(--muted);
 }
 @media (min-width: 1101px) {
-  #pj-board[data-personal-project="steam"] + .pj-interface .pj-interface-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #pj-board[data-personal-project="steam"] > .pj-interface .pj-interface-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   [data-personal-project="steam"] [data-card="pp-more"] { align-self: stretch; }
   [data-personal-project="github"] [data-card="contribution-snake"],
   [data-personal-project="typora"] [data-card="pp-more"] { align-self: stretch; }
