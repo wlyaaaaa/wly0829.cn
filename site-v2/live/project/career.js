@@ -43,12 +43,15 @@
     const next = viewer === 'owner' && line?.next_first_step;
     const preview = next?.text?.match(/^.{30,48}(?=[，。；？！])/)?.[0] || next?.text?.slice(0, 48);
     const read = (key, label, tail) => tile(label, count(value(m(key)), m(key)?.unit), tail);
-    const missing = line?.missing_minutes_dates?.map(at => date(at)).filter(Boolean).join('、');
+    const missingDates = line?.missing_minutes_dates?.map(at => date(at)).filter(Boolean) || [];
+    const missing = missingDates.length === 1
+      ? `${missingDates[0]}那节课没有记下学习时长，总时长不含这一节`
+      : missingDates.length > 1 ? `${missingDates.join('、')}这几节课没有记下学习时长，总时长不含这几节` : '';
     const meter = Number.isInteger(total) && total > 0 && Number.isFinite(done) ? `<div class="career-hero-num">${count(done)} / ${count(total, '课')} <small>课程上完</small></div>
       <div class="career-meter" role="progressbar" aria-label="课程上完" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${Math.min(done, total)}" style="--lessons:${total}">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'is-done' : i === done && started ? 'is-started' : ''}"></i>`).join('')}</div>` : `<b>课程上完</b> · ${MISSING}`;
     const lesson = started?.lessons?.map(it => `第 ${it.number} 课 · ${it.title}`).join('、');
     const body = `${meter}<p class="career-started"><b>开了头没上完</b> · ${esc(lesson || text(m('started')))}</p>
-      <div class="career-tiles">${read('class_days', '有上课记录', detail(m('class_days')))}${read('days30', '近 30 天')}${read('days7', '近 7 天')}${read('known_minutes', '已记时长', missing ? `<small>${esc(missing)}那次没记</small>` : '')}</div>
+      <div class="career-tiles">${read('class_days', '有上课记录', detail(m('class_days')))}${read('days30', '近 30 天')}${read('days7', '近 7 天')}${read('known_minutes', '已记时长', missing ? `<small>${esc(missing)}</small>` : '')}</div>
       <div class="career-tiles career-tiles--practice">${read('quiz', '复习抽问答过')}${tile('自己动手练习', esc(groups || text(m('exercises'))))}</div>
       ${preview ? `<aside class="career-next"><b>⊙ 下一步${next.minutes ? ` · 约 ${esc(next.minutes)} 分钟` : ''}</b>${U.visitorHiddenTag('下一步', '', viewer)}<details><summary aria-label="下一步全文"><span>${esc(preview)}${preview.length < next.text.length ? '……' : ''}</span></summary><p>${esc(next.text)}</p></details></aside>` : ''}`;
     const stale = line?.stale_after && Date.now() - Date.parse(iso(line.checked_at)) > line.stale_after * 1000;
