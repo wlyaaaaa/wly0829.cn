@@ -244,6 +244,12 @@
   // 展开后的说明和问题整段照原文显示，不按字数截（M690，本人 11-24：字数上限是让写的人在这个字数内说清，不是显示时省略）。
   // 经过只画有内容的：后台“登记事项”“核对事项”这类纯流水（和旧的“事项已加入等你的清单”）对这件事没有信息，不画；时间取 occurred_at（M691）
   const detailReads = new Map();
+  function showReading(reader, s, host) {
+    reader.set(s);
+    if (!host || s.offline || s.phase !== 'none' || s.meta.status === 403) return;
+    const text = host.querySelector(':scope > .fog .fog__say')?.lastChild;
+    if (text?.nodeValue === '这块暂时读不到') text.nodeValue = '这次没读到';
+  }
   const ledgerOnly = h => /^(?:登记事项|核对事项|事项已加入等你的清单)$/u.test(String((h?.text && typeof h.text === 'object' ? h.text.text : h?.text) ?? '').trim());
   function details(ul) {
     for (const [btn, stop] of detailReads) if (!btn.isConnected) stop();
@@ -266,7 +272,7 @@
         const stop = () => { detailReads.delete(btn); detailWatch?.stop(); box._loaded = false; resolve(false); };
         detailReads.set(btn, stop);
         detailWatch = window.Live.watch(`items/${encodeURIComponent(btn.dataset.detail)}`, null, {
-          phase(s) { if (s.data == null && !s.meta.publicationRevoked && (s.phase !== 'none' || s.meta.status === 403)) reading.set(s); },
+          phase(s) { if (s.data == null && !s.meta.publicationRevoked) showReading(reading, s, target); },
           link(s) {
             if (!btn.isConnected) { stop(); return; }
             const revoked = U.publicationNote('这件事', s.meta);
@@ -610,8 +616,8 @@
     const subscribe = resource === 'home' ? cb => window.LiveHeader.watch(query, cb, { keepRevoked: true }) : cb => window.Live.watch(resource, query, cb);
     const label = resource === 'reports' ? '待答汇报' : resource === 'items/closed' ? labels.closed : '';
     const unavailable = meta => missing(label && U.publicationNote(label, meta) || (resource === 'reports' ? '暂时读不到' : '这次没读到'), meta);
-    const showReading = s => readers[resource].forEach(r => s.meta.publicationRevoked || resource === 'items/closed' && s.phase === 'none' && s.meta.status !== 403 ? r.done(false) : r.set(s));
-    subscribe({ phase(s) { if (s.data == null && !s.meta.publicationRevoked) showReading(s); }, data(d, meta) {
+    const show = s => readers[resource].forEach(r => s.meta.publicationRevoked ? r.done(false) : showReading(r, s, resource === 'items/closed' ? $('closed') : null));
+    subscribe({ phase(s) { if (s.data == null && !s.meta.publicationRevoked) show(s); }, data(d, meta) {
       viewer = meta.viewer?.kind || 'public';
       if (resource === 'home' && d?.needs && !Object.hasOwn(d.needs, 'items') && !openStarted) { openStarted = true; watchOpen(render); }
       const draw = () => d?.q === 'warming' ? missing('正在准备') : d ? render(d, meta) : unavailable(meta);
@@ -623,7 +629,7 @@
       if (resource === 'home' && s.data && s.now && s.now !== at) render(s.data, { ...s.meta, now: s.now });
       const offline = [...states.values()].find(x => x.offline); L.offline(!!offline); U.list($('notices'), offline ? [{ key: 'link', cls: 'notice glass', html: `<span class="lamp" aria-hidden="true"></span><span>${U.fieldHtml(offline.text, { kind: viewer })}</span>` }] : []);
       if (s.data == null && (s.meta.publicationRevoked || s.phase === 'none')) {
-        showReading(s);
+        show(s);
         unavailable(s.meta);
       }
       U.blockNote(resource === 'home' ? $('hero').querySelector('.card__body') : $(resource === 'items/closed' ? 'closed' : 'reports'), s);
