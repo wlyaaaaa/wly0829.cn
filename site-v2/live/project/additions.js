@@ -21,7 +21,7 @@
   function serviceReadiness(v, stamp) { return describe(v, { ok: ['文字识别服务', '正常', '异常'], readiness: '服务就绪', gpu_status: '显卡', active_jobs_count: '正在处理任务' }, stamp); }
   function readingGaps(v, stamp) { return describe(v, { affected_categories: '缺口影响类别' }, stamp); }
   function freezeRetention(v, stamp) { return describe(v, { retained: '现场保留份数', week: '本周份数', partial: '不完整份数' }, stamp); }
-  function nextFirstStep(v, stamp) { return describe(v, { text: '第一步', material: '使用材料', minutes: '约几分钟', updated_at: '更新于' }, stamp); }
+  function nextFirstStep(v, stamp) { return describe({ ...v, minutes: finite(v.minutes) ? `${number(v.minutes)} 分钟` : v.minutes }, { text: '第一步', material: '使用材料', minutes: '预计用时', updated_at: '更新于' }, stamp); }
   function credentialUpdates(v, stamp) { return describe(v, { expired: '已过期', expiring_within_14_days: '14 天内到期', reported_update_required: '已报告需更新', requires_credential_update: ['凭据需更新', '是', '否'] }, stamp); }
   function captureBoundary(v, stamp) { return describe(v, { skipped_file_count: '跳过文件', changed_after_capture_count: '采集后变化文件', capture_consistency: '快照口径', application_recovery: '应用恢复' }, stamp); }
   const extraMetrics = { recovery_set: recoverySet, archive_copies: archiveCopies, config_cloud: cloudCopy, wechat_cloud: cloudCopy, file_service: fileService, service_readiness: serviceReadiness, reading_gaps: readingGaps, freeze_retention: freezeRetention, next_first_step: nextFirstStep, credential_updates: credentialUpdates, capture_boundary: captureBoundary };
