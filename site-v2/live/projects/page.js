@@ -270,11 +270,11 @@
   const dateHtml = html => html.replace(/(^|>)([^<]+)/g, (_, prefix, text) => prefix + dateWords(text)
     .replace(/(?:\d{4}年)?\d{1,2}月\d{1,2}日(?: \d\d:\d\d)?/g, date => `<span class="live-unit">${date}</span>`));
   const display = s => dateWords(sp(s)).replaceAll('登记', '记录');
-  const headline = (it, withLabel = true) => {
+  const headline = (it, short = '') => {
     const h = it.headline, v = h?.value, seconds = v?.window?.seconds;
     const days = h?.id === 'contribution_days' || h?.data_through;
     const supplied = v?.window ? v.text || h?.text : h?.text || v?.text;
-    let value = days && Number.isFinite(v) ? v : supplied || (v ?? (h?.rewrite === 'pending' ? sp(h) : null));
+    let value = short || (days && Number.isFinite(v) ? v : supplied || (v ?? (h?.rewrite === 'pending' ? sp(h) : null)));
     if (v?.window && typeof value === 'object' && Number.isFinite(seconds) && seconds >= 0 && Number.isFinite(v.total)) {
       value = seconds >= 86400 ? `近 24 小时按现有日志共 ${v.total} 次` : `现有日志覆盖约 ${Math.floor(seconds / 60)} 分钟，共 ${v.total} 次`;
     }
@@ -286,7 +286,7 @@
     if (!reading) return '';
     const numeric = /^[+-]?\d+(?:[,.]\d+)*(?:\/\d+)?$/.test(reading);
     const unit = !numeric ? '' : days ? (Number.isFinite(v) && (h.unit || '天')) : h.unit;
-    const text = [withLabel && h.label, reading, unit].filter(Boolean).map(sp).join(' ');
+    const text = [reading, unit].filter(Boolean).map(sp).join(' ');
     return window.LiveProjectViz.lower(h, 'value') && !text.includes('至少') && /\d/.test(reading) ? `至少 ${text}` : text;
   };
   const recent = it => !it.changed?.at ? '' : `<small class="pj-recent" title="${esc(stamp(it.changed?.at))}">${esc(window.LiveProjectViz.ago(it.changed?.at, window.Live.now?.() || Date.now()))}</small>`;
@@ -303,21 +303,32 @@
   function renderActive(items) {
     fill('active', items?.filter(it => it.name || it.label).sort((a, b) => groupRank(a) - groupRank(b) || (Date.parse(b.changed?.at) || 0) - (Date.parse(a.changed?.at) || 0)).map(it => {
       const status = U.status(it, { small: true }), phase = it.phase === 'archived' ? '冻结' : it.phase_gap;
-      const text = dateWords(String(headline(it, false)).trim()), hidden = viewer === 'public' && (it.name?.hidden || it.name?.visibility === 'owner' || it.name?.public === 'owner');
+      const hidden = viewer === 'public' && (it.name?.hidden || it.name?.visibility === 'owner' || it.name?.public === 'owner');
       const shown = newProjectLabel(it) + U.fieldHtml(it.name || it.label || it.title || it.id, { name: '项目', place: 'label', kind: viewer })
         .replace(/名册(?![^<>]*>)/g, '<span style="white-space:nowrap">$&</span>');
       const note = (hidden ? U.fieldHtml(it.name, { name: '项目名', kind: viewer }) : U.visibilityNote(it, viewer, it.hidden_what || '这个项目')) || projectTag(it);
-      const h = it.headline, marked = [h?.text, h?.value?.text, h?.value, h].find(v => v && typeof v === 'object' && (v.hidden || v.hidden_block || ['owner', 'pending', 'rewritten'].includes(v.visibility) || v.public === 'owner' || v.public === 'rewrite' || v.rewrite));
+      const h = it.headline, fields = [h?.text, h?.value?.text, h?.value, h];
+      const marked = fields.find(v => v && typeof v === 'object' && (v.hidden || v.hidden_block || ['owner', 'pending', 'rewritten'].includes(v.visibility) || v.public === 'owner' || v.public === 'rewrite' || v.rewrite));
+      const original = dateWords(String(headline(it)).trim());
+      // 两个新字符串沿用原读数的可见范围，锁和改写标记仍从原读数来。
+      const restricted = viewer === 'public' && (hidden
+        || fields.some(v => U.privateField(v) || v?.visibility === 'pending' || v?.rewrite === 'pending')
+        || /^(?:〔这句可信设备可见〕|文件名可信设备可见)|(?:可信设备可见|仅本人可见)$/.test(original));
+      const short = !restricted && typeof h?.short_text === 'string' ? h.short_text.trim() : '';
+      const text = short ? dateWords(headline(it, short)) : original;
+      const explanation = !restricted && text && typeof h?.explanation_text === 'string' ? dateWords(h.explanation_text.trim()) : '';
+      const mentionsTime = stamp => text.includes(stamp) || explanation.includes(stamp);
       const remote = it.id === 'pcconfig' && (h?.id === 'remote' || h?.value?.window);
       const hasText = !!(text || marked);
-      const valueHtml = marked || remote ? dateHtml(U.fieldHtml(marked || text, { name: '项目读数', kind: viewer })) : rosterStat(text);
+      const valueField = marked && short ? { ...marked, value: text, text } : marked || text;
+      const valueHtml = marked || remote ? dateHtml(U.fieldHtml(valueField, { name: '项目读数', kind: viewer })) : rosterStat(text);
       let label = h?.label, scope = h?.scope;
       if (typeof scope === 'string') scope = dateWords(scope);
       const observed = typeof h?.at === 'string' && stamp(h.at), through = h?.data_through && stamp(h.data_through);
-      if (through && !marked && !text.includes(through) && (!scope || typeof scope === 'string' && !scope.includes(through))) scope = [`截至 ${through}`, scope].filter(Boolean).join(' · ');
+      if (through && !marked && !mentionsTime(through) && (!scope || typeof scope === 'string' && !scope.includes(through))) scope = [`截至 ${through}`, scope].filter(Boolean).join(' · ');
       if (remote && !marked) {
         const w = h.value?.window, from = stamp(w?.from), to = stamp(w?.to);
-        if (/现有日志/.test(text) || Number.isFinite(w?.seconds) && w.seconds < 86400) label = 'AI 远程用电脑';
+        if (/现有日志/.test(original) || Number.isFinite(w?.seconds) && w.seconds < 86400) label = 'AI 远程用电脑';
         const range = from && to ? `现有日志从 ${from} 到 ${to}` : from ? `现有日志自 ${from} 起` : to ? `现有日志截至 ${to}` : '';
         if (range && (!scope || typeof scope === 'string' && !(scope.includes(from) && scope.includes(to)))) scope = [range, scope].filter(Boolean).join(' · ');
       }
@@ -330,7 +341,7 @@
       // 代表数的时刻是“这件事最后一次发生”的：写那一句，不写“读取于”（M769）
       const moment = !marked && window.LiveProjectMoments?.headline(it);
       const readAt = moment ? `<small class="pj-fig__sub">${dateHtml(esc(moment))}</small>`
-        : observed && observed !== through && !marked && !text.includes(observed) && !(typeof scope === 'string' && scope.includes(observed)) ? `<small class="pj-fig__sub">读取于 ${esc(observed)}</small>` : '';
+        : observed && observed !== through && !marked && !mentionsTime(observed) && !(typeof scope === 'string' && scope.includes(observed)) ? `<small class="pj-fig__sub">读取于 ${esc(observed)}</small>` : '';
       const labelHidden = viewer === 'public' && labelBody.includes('live-mark--owner') && (label?.hidden || label?.visibility === 'owner' || label?.public === 'owner' || /^〔?[^〔〕<>]*(?:仅本人可见|可信设备可见)〕?$/.test(labelHtml.trim()));
       // AI 百工谱的读数是现役规则版本号（E 加数字）：读数名和版本号点了去规则页，名字后带箭头，和项目页能点的读数一个样子（本人 11-24 13:00）
       const rule = it.id === 'agents' && h?.id === 'release' && !marked && /^E\d+$/.test(text);
@@ -338,7 +349,8 @@
       const labelMark = labelBody !== labelHtml ? `<small class="pj-fig__mark">${labelBody}</small>` : '';
       const valueLine = rule ? `<a class="pj-fig__link pj-fig__v" title="${esc(text)}" href="/rules/">${valueHtml}</a>`
         : `<span class="pj-fig__v${/还没读到|还在采集|开始记|没有记录/.test(text) ? ' row__sub' : ''}${[...text].length > 11 ? ' is-long' : ''}" title="${esc(marked ? '' : text)}">${valueHtml}</span>`;
-      const reading = (hasText ? labelLine + labelMark + valueLine : '') + (hasText || through ? scopeHtml + readAt : '');
+      const explanationLine = explanation ? `<small class="pj-fig__sub pj-fig__scope">${dateHtml(U.fieldHtml(explanation, { name: '读数说明', kind: viewer }))}</small>` : '';
+      const reading = (hasText ? labelLine + labelMark + valueLine + explanationLine : '') + (hasText || through ? scopeHtml + readAt : '');
       return { key: it.id, href: it.href, secret: hidden, group: PHASE_GROUPS[groupOf(it)] || '未分档', cls: 'pj-fig', html: `${status.lamp}${it.href ? `<a class="pj-fig__link" title="${esc(it.name || it.label || it.title || it.id)}" href="${esc(route(it.href))}">${shown} ›</a>` : `<span class="pj-fig__k">${shown}</span>`}${reading}${hasText && window.LiveProjectViz.lower(h, 'value') && window.LiveProjectViz.gap(h) ? `<small class="pj-fig__sub">${dateHtml(U.fieldHtml(window.LiveProjectViz.gap(h), { name: '读数说明', kind: viewer }))}</small>` : ''}${recent(it)}${phase ? `<small class="pj-fig__sub">${U.fieldHtml(phase, { name: '项目分档', kind: viewer })}</small>` : ''}${status.note ? `<small class="pj-fig__sub">${dateHtml(status.note)}</small>` : ''}${note ? `<small class="pj-fig__mark">${note}</small>` : ''}` };
     }), '没有在用的项目');
   }
