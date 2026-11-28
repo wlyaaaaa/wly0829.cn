@@ -120,11 +120,12 @@
     const peaks = same.filter(r => r.kind === '峰值');
     const pairable = mean && same.filter(r => r.kind === '均值').length === 1 && peaks.length <= 1;
     const peak = pairable && available.includes(peaks[0]) ? peaks[0] : null;
-    const reading = r => `${r.kind} ${seriesText(r.s, unit)}`;
+    // 小格接收纯文本，用词连接符保住「均值」。
+    const reading = r => `${r.kind === '均值' ? '均\u2060值' : r.kind} ${seriesText(r.s, unit)}`;
     const latest = lead && join([pname(lead.name), stamp(new Date(t * 1000).toISOString()), reading(lead), pairable && (peak ? reading(peak) : '峰值没采到')]);
     // 最高值按图上画出来的线算（几个进程并成一条以后可能比后台单条的 peak_pct 高），和纵轴对得上
-    const drawn = (pack?.series || []).flatMap(s => (s.points || []).map(p => p[1]).filter(Number.isFinite)), top = drawn.length ? Math.max(...drawn) : pack?.peak_pct;
-    const highest = unit === '%' && Number.isFinite(top) && `本时段所展示应用最高 ${Number(top.toFixed(2))}%`;
+    const drawn = (pack?.series || []).flatMap(s => (s.points || []).map(p => p[1]).filter(Number.isFinite)), top = Math.max(...drawn);
+    const highest = unit === '%' && Number.isFinite(top) && `图上的线最高到 ${Number(top.toFixed(2))}%`;
     const since = pack?.recorded_from ?? pack?.accumulating?.since ?? pack?.since;
     const start = Number.isFinite(Date.parse(since)) ? `${pack.recorded_from ? '首个有数日期' : '累计起点'} ${window.LiveUI.date(since)}` : '';
     return join([latest, highest, start], '。') || (available.length ? '没写是按什么算的' : off() ? '' : '这一段没采到');
