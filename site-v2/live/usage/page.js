@@ -1041,7 +1041,8 @@
     if (!button || button.dataset.range === usageRange) return;
     usageRange = button.dataset.range;
     for (const option of rangePicker.querySelectorAll('[data-range]')) option.setAttribute('aria-pressed', String(option === button));
-    rangeStatus.textContent = `正在读${button.textContent.trim()}…`;
+    const shownAt = usage?.source_at ?? at;
+    rangeStatus.textContent = rawUsage ? (Number.isFinite(Date.parse(shownAt)) ? `${U.date(shownAt)} ${U.time(shownAt)} 的数` : '') : '加载中';
     clearDeferredUsage();
     recoveryUsed = false;
     recovery = null;

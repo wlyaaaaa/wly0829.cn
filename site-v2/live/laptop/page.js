@@ -109,7 +109,8 @@
 
   function render(x, state = {}) {
     x = U.laptopConnection(x);
-    const pending = !x && !state.offline && (!state.phase || ['idle', 'wait', 'slow'].includes(state.phase));
+    const updating = !state.offline && (state.warming || state.conn?.stage === 'retrying');
+    const pending = !x && !state.offline && (updating || !state.phase || ['idle', 'wait', 'slow'].includes(state.phase));
     const now = Date.parse(state.now) || Date.now(), last = time(x?.at, now);
     // 三页用同一份笔记本连接回执；库存那组（at、read_error）只说下面读数是几点的，电量和 MCP 各看自己的时间（M253、M319）。
     const fresh = (stamp, limit) => !!at(stamp) && !(finite(limit) && (now - Date.parse(stamp)) / 1000 > limit);
@@ -130,7 +131,7 @@
     const confirmed = time(checked ? seen : x?.last_online, now);
     const confirmation = checked ? '最近确认' : '<span class="laptop-state-unit">最后确认在线</span>';
     const stamp = (offSince ? ` · 自 ${U.esc(offSince)} 起` : '') + (confirmed ? ` · ${confirmation} ${U.esc(confirmed)}` : disconnected && !last ? ' · 没有留存读数' : '');
-    const readings = !unconfirmed && readingsOld && last !== confirmed ? ` · 下面的读数是 ${last} 的` : '';
+    const readings = (checked || laptopOff || !unconfirmed) && (readingsOld || updating) && last && last !== confirmed ? ` · ${last} 的数` : '';
     // 怎么判在不在线（M928，数照后台回包里这台笔记本的 refresh_seconds、stale_after，不写死）：
     // 每 1 分钟确认一次；超过 3 分钟没确认上写“这次没确认上”；远程连接（Tailscale 或笔记本的远程通道）报它离线才写“连不上”
     const every = finite(x?.refresh_seconds) && x.refresh_seconds > 0 ? x.refresh_seconds : null, expire = finite(x?.stale_after) && x.stale_after > 0 ? x.stale_after : null;
@@ -159,7 +160,7 @@
     U.html($('laptop-system'), `${display(osName(x?.os), '系统版本')} · ${Number.isFinite(uptime) && uptime >= 0 ? `已开机 ${U.esc(elapsed(Math.floor(uptime)))}` : display(null, '开机时长')}`);
     const batteryAt = time(battery?.at, now), batteryOld = !checked || battery?.q === 'stale' || battery?.stale === true || !fresh(battery?.at, battery?.stale_after);
     read('battery', metric(battery?.percent, '电量', pct), pending ? '' : [truth(battery?.charging, '已接电源', '未接电源', '供电状态'),
-      batteryAt && U.esc(`${batteryOld ? '上次读到 ' : ''}${batteryAt}`)].filter(Boolean).join(' · '));
+      batteryAt && U.esc(`${batteryAt}${batteryOld ? ' 的数' : ''}`)].filter(Boolean).join(' · '));
     read('cpu', metric(sampled ? x.cpu_pct : null, 'CPU 占用', pct));
     read('memory', metric(memoryRatio, '内存占用', pct), memory ? `已用 ${metric(memory.used, '内存用量', gb)} / ${metric(memory.total, '总内存', gb)}` : '');
     read('disk', metric(diskFree, '系统盘余量', gb), x?.system_drive ? `系统盘 ${field(x.system_drive, '系统盘')}` : '');

@@ -139,8 +139,10 @@
       const note = coverage && active && viewer === 'public' ? `<small>${esc(coverage)}</small>` : esc(coverage);
       return `<b>${prefix}<span class="live-unit">${esc(text)}</span>${note}</b>`;
     };
+    const codeReading = code.text ? reading(code) + `<small>${esc(lines.prefix + lines.text + lines.coverage || '行数暂时读不到')}</small>`
+      : lines.text ? `<small>${esc(lines.prefix + lines.text + lines.coverage)}</small>` : reading(code);
     return `<tr><th scope="row">${label}</th>${unavailable ? '<td colspan="2"><small>暂时读不到</small></td>'
-      : `<td>${reading(docs)}</td><td>${reading(code)}${lines.text || code.text ? `<small>${esc(lines.prefix + lines.text + lines.coverage || '行数暂时读不到')}</small>` : ''}</td>`}
+      : `<td>${reading(docs)}</td><td>${codeReading}</td>`}
       <td class="pj-summary__cutoff">${esc(cutoff)}</td></tr>`;
   }
   function renderSummary(summary, activeSize, frozenSize) {
@@ -395,7 +397,12 @@
     return state === 'loading' ? `正在读${what}…` : `${what}后台还没送来，先看“近 7 天”。`; };
   // 切档等数时，上一份画好的照旧留在页上，标“加载中 · 下面先留着近 7 天的”；同一档重读写“正在刷新”（页面说明：切换立即标亮，加载旧行保留并标当前读数范围）
   const shown = { changes: null, artifacts: null };
-  const waitingNote = (key, range, kept) => kept.range === range ? '正在刷新' : `加载中 · 下面先留着${rangeLabel(kept.range)}的${key === 'changes' ? '变化' : '成品'}`;
+  const waitingNote = (key, range, kept) => {
+    const data = key === 'changes' ? kept.own?.data : kept.recent;
+    const at = stamp(data?.source_at ?? data?.at);
+    const label = kept.range !== range ? `${rangeLabel(kept.range)}的${key === 'changes' ? '变化' : '成品'}` : '';
+    return [label, at ? `${at} 的数` : '加载中'].filter(Boolean).join(' · ');
+  };
   async function loadRange(key, range) {
     const had = ranged[key][range]?.state, prev = had === 'ok' ? ranged[key][range] : ranged[key][range]?.prev;
     if (had !== 'loading') ranged[key][range] = { state: 'loading', prev };
@@ -517,7 +524,7 @@
       requestAnimationFrame(() => target.scrollIntoView());
     }
     const activity = $('activity-chart'), offline = U.offline?.();
-    $('activity').querySelector('.part').hidden = !offline && !d?.activity;
+    $('activity').querySelector('.part').hidden = false;
     if (!offline && !d?.activity) U.html(activity, '<p class="pj-note">近 30 天项目活跃这次没读到</p>');
     else { delete activity._html; renderActivity(d?.activity, d?.items); }
 
