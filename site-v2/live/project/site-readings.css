@@ -1,10 +1,10 @@
 .page--project #pj-board[data-site-project] { grid-template-columns: minmax(0, 1fr); }
-#pj-board[data-site-project] #pj-main { grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: stretch; }
+#pj-board[data-site-project] #pj-main { grid-template-columns: repeat(24, minmax(0, 1fr)); align-items: stretch; }
 #pj-board[data-site-project] .pj-card { grid-column: 1 / -1; min-width: 0; }
-#pj-board[data-site-project] [data-card="scale"] { grid-column: span 7; }
-#pj-board[data-site-project] [data-card="artifacts"], #pj-board[data-site-project] [data-card="changes"] { grid-column: span 5; }
-#pj-board[data-site-project] [data-card="website-gallery"] { grid-column: span 4; }
-#pj-board[data-site-project] [data-card="website-links"] { grid-column: span 3; }
+#pj-board[data-site-project] [data-card="scale"] { grid-column: span 11; }
+#pj-board[data-site-project] [data-card="artifacts"] { grid-column: span 13; }
+#pj-board[data-site-project] [data-card="changes"] { grid-column: span 10; }
+#pj-board[data-site-project] :is([data-card="website-gallery"], [data-card="website-links"]) { grid-column: span 7; }
 #pj-board[data-site-project] .pj-card > .pj-sec > .pj-part { padding-right: 0; }
 #pj-board[data-site-project] .pj-viz { color: var(--ink); }
 #pj-board[data-site-project] .pj-viz p { margin: 0 0 8px; }
@@ -21,9 +21,9 @@
 .site-probe[data-result="ok"] i { background: #00a650; }
 .site-probe[data-result="warn"] i { background: #9a5a13; }
 .site-warn { color: #8f5111; }
-.site-expiries li { padding: 4px 0; }
-.site-expiries li div { display: flex; flex-wrap: wrap; gap: 0 10px; justify-content: space-between; font-size: 13px; }
-.site-expiries li i { display: block; height: 3px; border-radius: 6px; margin-top: 3px; background: linear-gradient(to right, #00a650 var(--remain), rgb(0 166 80 / .13) var(--remain)); }
+.site-expiries li { display: grid; grid-template-columns: minmax(0,1fr) minmax(36px,.6fr) minmax(0,1.4fr); align-items: center; gap: 3px 10px; padding: 3px 0; font-size: 13px; }
+.site-expiries li div { display: contents; }
+.site-expiries li i { grid-column: 2; grid-row: 1; height: 5px; border-radius: 6px; background: linear-gradient(to right, #00a650 var(--remain), rgb(0 166 80 / .13) var(--remain)); }
 .site-published { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; }
 .site-published strong, .site-visit-counts strong, .site-size-figs strong { color: #184d35; font-size: clamp(20px, 2vw, 27px); line-height: 1.2; }
 .site-go, .site-links a { color: var(--pj-accent-ink); text-underline-offset: 3px; }
@@ -35,7 +35,7 @@
 .site-visit-counts small { color: var(--muted); }
 .site-columns { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; }
 .site-columns small { font-size: 11px; white-space: nowrap; }
-.site-bars { display: flex; justify-content: center; align-items: end; gap: 3px; height: 108px; padding-top: 14px; border-bottom: 1px solid var(--hair); }
+.site-bars { display: flex; justify-content: center; align-items: end; gap: 3px; height: 108px; padding-top: 14px; border-bottom: 1px solid var(--hair); background: repeating-linear-gradient(to top, transparent 0 calc(20% - 1px), rgb(12 77 47 / .08) calc(20% - 1px) 20%); }
 .site-bars i { position: relative; width: 28%; min-height: 1px; height: var(--bar); border-radius: 2px 2px 0 0; background: #00a650; }
 .site-bars i:nth-child(2) { background: #a7d8bb; }
 .site-bars b { position: absolute; inset: auto 0 100%; margin-bottom: 1px; font-size: 10px; font-style: normal; }
@@ -68,7 +68,7 @@
 .site-documents iframe { margin: 0 !important; }
 @media (max-width: 1100px) {
   #pj-board[data-site-project] :is([data-card="scale"], [data-card="artifacts"], [data-card="website-links"]) { grid-column: 1 / -1; }
-  #pj-board[data-site-project] :is([data-card="changes"], [data-card="website-gallery"]) { grid-column: span 6; }
+  #pj-board[data-site-project] :is([data-card="changes"], [data-card="website-gallery"]) { grid-column: span 12; }
   .site-visit-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
   .site-visit-grid > section:last-child { grid-column: 1 / -1; border: 0; padding: 0; }
 }
