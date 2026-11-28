@@ -179,12 +179,14 @@
     coverage.hidden = false;
   }
 
-  function locationHtml(copy, paths, note) {
+  function locationHtml(copy, paths, note, empty = U.collectionText('备份位置')) {
     const loc = copy?.location, entries = loc?.paths || paths || (loc?.path != null ? [{ path: loc.path }] : null);
     if (entries?.length) return `${pathHtml(entries[0].path)}${entries.length > 1 ? `<details><summary>共 ${entries.length} 个位置，另有 ${entries.length - 1} 个</summary><ul class="backup-locations">${entries.slice(1).map(p => `<li>${pathHtml(p.path)}</li>`).join('')}</ul></details>` : ''}`;
     if (note) return said(note, '本机原件说明');
     const gap = copy?.missing?.location, reason = gap?.reason_code ?? gap;
-    return said(({ generated_from_system_inventory: '由系统信息生成，没有原件目录', task_profile_binding_unavailable: '用户目录这次没读到', backup_manifest_unavailable: '备份清单这次没读到', source_config_unavailable: '来源配置这次没读到', not_recorded: '位置没读到', read_failed: '位置没读到', not_applicable: '不适用' })[reason] || (offline() ? '—' : U.collectionText('备份位置')), '备份位置');
+    // 用户目录的提示缩短后，自动排版会挤窄位置列。保留原来 15 个全角字的宽度，窄处仍能折行。
+    if (reason === 'task_profile_binding_unavailable') return '<span style="display:block;inline-size:15em;max-inline-size:100%">用户目录这次没读到</span>';
+    return said(({ generated_from_system_inventory: '由系统信息生成，没有原件目录', backup_manifest_unavailable: '备份清单这次没读到', source_config_unavailable: '来源配置这次没读到', not_recorded: '位置没读到', read_failed: '位置没读到', not_applicable: '不适用' })[reason] || (offline() ? '—' : empty), '备份位置');
   }
   function backupHistory(runs) {
     if (!runs.length) return '';
@@ -225,7 +227,7 @@
       const copy = set[key], c = copies[i], localNote = key === 'local' && set.local_location_note;
       if (c.skip) return [name, localNote ? said(localNote, '本机原件说明') : '—', '不适用', '—', '—'];
       const detail = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), copy && c.why, key === 'local' && esc(D.sourceSubset(copy, stamp)), c.retired && copy.reason && said(copy.reason, '停用说明')].filter(Boolean).join(' · ');
-      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, locationHtml(copy, key === 'local' ? set.local_paths : null, localNote), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || '—', evidenceTime(c.content), evidenceTime(c.checked)];
+      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, locationHtml(copy, key === 'local' ? set.local_paths : null, localNote, '位置没读到'), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || '—', evidenceTime(c.content), evidenceTime(c.checked)];
     });
     if (localPackage) {
       const completed = `<span class="backup-time">${esc(stamp(localPackage.completed_at))}</span>`;
