@@ -270,7 +270,7 @@
         if (wallpaperPage) entries = wallpaperRows(b, entries, packet?.items || [], offset);
         b.el.classList.toggle('pp-multiple', packet?.total > limit || !!packet?.next);
         const issue = (key === 'changes' && changeIssue) || state.issue;
-        const waiting = !packet && (key === 'changes' ? !issue : !artifactState || ['idle', 'wait', 'slow'].includes(artifactState.phase));
+        const waiting = !packet && (key === 'changes' ? !issue || issue === true : !artifactState || ['idle', 'wait', 'slow'].includes(artifactState.phase));
         const fallback = waiting ? U.ghost.rows(2) : packet && !packet.next && !issue ? '暂无记录' : unavailable;
         if (waiting || !entries.length) entries.push({ key: 'pp-none', cls: 'pp-empty', html: fallback });
         U.list(b.main, entries, { animate: false });
@@ -279,7 +279,7 @@
         if (wallpaperPage) observeImages(b.main);
         const at = packet?.source_at || packet?.at;
         const retained = rows.length && (issue || state.pending || U.isStale(packet) || U.offline?.());
-        const status = retained && Number.isFinite(Date.parse(at)) ? `数据截至 ${date(at)}` : issue;
+        const status = retained && Number.isFinite(Date.parse(at)) ? `数据截至 ${date(at)}` : typeof issue === 'string' ? issue : '';
         b.note.hidden = !status;
         if (status) U.html(b.note, U.nowrap(status), false);
         const unit = key === 'artifacts' ? '份' : '条', more = rows.length > offset + limit || !!packet?.next;
