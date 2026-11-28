@@ -505,6 +505,15 @@
     if (kind !== 'owner') return type === 'rewritten' ? visitorRewrittenTag(what, '', kind) : '';
     return type === 'hidden' ? visitorHiddenTag(what, item?.visitor_hidden_why, kind) : type === 'rewritten' ? visitorRewrittenTag(what, '', kind) : '';
   }
+  function visitorRewrittenField(item, keys, what, kind = viewer) {
+    const type = visitorFieldKind(item, keys);
+    if (type === 'hidden') return '';
+    const rewritten = type === 'rewritten' || [].concat(keys).some(key => {
+      const field = key === '$' ? item : item?.[key];
+      return field?.visibility === 'rewritten' || field?.public === 'rewrite';
+    });
+    return rewritten ? visitorRewrittenTag(what, '', kind) : '';
+  }
   // 新私事规则：访客侧不再画“另有 N 条仅本人可见”。
   const hiddenMore = () => '';
   function escapeNotes(text) {
@@ -1326,7 +1335,7 @@
       if (c.homePublication && say.textContent !== c.say) {
         say.innerHTML = esc(c.say).replace(/访客版|补上。/g, '<span class="live-unit">$&</span>');
       } else if (['lost', 'off'].includes(c.stage) && say.textContent !== c.say) {
-        say.innerHTML = esc(c.say).replace(/这是 \d+日 \d{2}:\d{2} 的数据$/, '<span class="live-conn__data">$&</span>');
+        say.innerHTML = esc(c.say).replace(/这是 (?:\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的数据$/, '<span class="live-conn__data">$&</span>');
       } else put(say, c.say);
       put(link.querySelector('.live-conn__at'), '');
     } else if (link?.dataset.stage === 'loading') {
@@ -1465,14 +1474,14 @@
         const stage = state.conn?.stage;
         disconnected = stage ? stage === 'lost' || stage === 'off' : !!state.offline;
         at.title = disconnected ? '点一下重连' : '点一下重读';
-        const stamp = state.shownAt, atText = stamp ? `${time(stamp)} 读到` : '';
+        const stamp = state.shownAt || (state.conn?.homePartial && state.conn.shownAt), atText = stamp ? `${time(stamp)} 读到` : '';
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
         const homeSummary = revoked && state.conn?.homePublication;
         if (stamp || disconnected || retry || revoked || state.phase === 'none') { clearTimeout(waiting); readDone(); }
         label = homeSummary ? '' : revoked ? '这块正在更新访客版，稍后自动补上。'
-          : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}` : stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? '加载中'
-          : atText || (state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
+          : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}` : stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? state.conn?.badge || '加载中'
+          : atText || (state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
         at.classList.toggle('is-retrying', retry);
         if (!busy) show(label);
       },
@@ -1878,7 +1887,7 @@
     const fog = document.createElement(inline ? 'span' : 'div');
     fog.className = 'fog';
     const card = el.closest('.card');
-    let stage = '', shownName = '';
+    let stage = '', shownName = '', shownGhost = inner;
     const displayName = state => {
       if (!publicName) return name;
       const kind = state?.viewer?.kind || root.dataset.liveViewer;
@@ -1889,19 +1898,21 @@
     };
     // 所有在读的块同一个节拍：动画都从页面打开那一刻算起，谁先谁后进雾都对得上
     const sync = (node) => node?.style.setProperty('--fog-sync', `${-Math.round(performance.now())}ms`);
-    function show(next, say, label = displayName()) {
+    function show(next, say, label = displayName(), template = inner) {
       if (next === 'gone') {
         const detail = /(?:^|[?&])id(?:=|&|$)/.test(typeof location === 'object' ? location.search : '');
         if (!detail && window.Live?.offlineLoading?.()) next = 'wait';
         else say = detail ? '电脑连不上，这一条现在看不了' : offlineCardText();
       }
-      if (next === stage && label === shownName) {
+      if (next === stage && label === shownName && template === shownGhost) {
         const note = next === 'gone' && fog.querySelector('.fog__say');
         if (note && note.textContent !== say) note.textContent = say;
         return;
       }
-      const was = stage, named = typeof inner === 'function', rename = named && label !== shownName;
+      const was = stage, named = typeof template === 'function';
+      const repaint = template !== shownGhost || named && label !== shownName;
       shownName = label;
+      shownGhost = template;
       stage = next;
       if (!fog.isConnected) {
         // 雾放在不靠数的小标题（data-keep）后面
@@ -1915,9 +1926,9 @@
         fog.innerHTML = (label ? `<p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">${esc(label)}</span></p>` : '') +
           `<p class="fog__say">${esc(say)}</p>`;
         fog.removeAttribute('aria-hidden');
-      } else if (!was || was === 'gone' || was === 'unavailable' || rename) {
+      } else if (!was || was === 'gone' || was === 'unavailable' || repaint) {
         const tag = inline ? 'span' : 'p';
-        const content = named ? inner(label) : inner;
+        const content = named ? template(label) : template;
         fog.innerHTML = content + (slow && !content.includes('fog__note') ? `<${tag} class="fog__slow">加载中</${tag}>` : '');
         fog.setAttribute('aria-hidden', 'true');
       }
@@ -1956,12 +1967,12 @@
     show(offline() ? 'gone' : 'idle');
     return {
       // 照 state.phase 摆：idle、wait、slow、gone 由这里摆；ready 等页面画好真内容后调 done()；none 直接撤掉雾，页面自己写“还没读到”
-      set(state) {
+      set(state, template = inner) {
         const next = state?.offline && state.data == null ? 'gone' : state?.phase || 'idle';
         if (next === 'ready') return;
         const label = displayName(state);
-        if (next === 'none') { show('unavailable', state.meta?.status === 403 ? privacyLock(label || '这部分内容') : '', label); return; }
-        show(next, state.say, label);
+        if (next === 'none') { show('unavailable', state.meta?.status === 403 ? privacyLock(label || '这部分内容') : state.meta?.sectionUnavailable ? esc(state.say) : '', label); return; }
+        show(next, state.say, label, template);
       },
       done,
       get phase() { return el.dataset.read || 'ready'; },
@@ -2015,5 +2026,5 @@
       unavailable_since: row.unavailable_since || expired,
       last_online: row.last_online || (row.state === 'online' && age >= 0 ? row.observed_at : null) };
   }
-  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, choiceText, writeItems, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
+  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, choiceText, writeItems, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
 })();

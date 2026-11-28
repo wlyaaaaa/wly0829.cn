@@ -13,7 +13,7 @@
 
   const sum = values => values.reduce((total, value) => total + (value ?? 0), 0);
   const hrs = (n, raw) => n === 0 && raw === 0 ? '0' : (n / 10).toLocaleString('zh-CN', { minimumFractionDigits: n < 1000 ? 1 : 0, maximumFractionDigits: 1 });
-  const fog = '<span class="tp-fog">没读到</span>';
+  const fog = '<span class="tp-fog">统计暂缺</span>';
   // 某一家（或全部）这一段：合计、三类、没分出类的。某一类有采集覆盖且没有活动时，后台会明确给 0。
   function scope(x, hosts = []) {
     const total = known(x?.actual_minutes) ? x.actual_minutes : null, split = x?.by_activity && typeof x.by_activity === 'object';
@@ -52,7 +52,7 @@
       const parts = segs(r.s, r.h.color);
       const pick = r.h.id === 'all' ? 'data-only="all"' : `data-pick="${r.h.id}"`;
       const hours = hrs(r.s.display, r.s.total), value = r.s.total == null ? fog : `<b>${esc(hours)}</b>`;
-      return `<button type="button" class="ag-hbar${r.h.id === 'all' ? ' is-all' : ''}" ${pick} style="--host:${r.h.color}" aria-label="${esc(`${title(r.h)} ${r.s.total == null ? '没读到' : hours + ' 小时'}`)}">
+      return `<button type="button" class="ag-hbar${r.h.id === 'all' ? ' is-all' : ''}" ${pick} style="--host:${r.h.color}" aria-label="${esc(`${title(r.h)} ${r.s.total == null ? '统计暂缺' : hours + ' 小时'}`)}">
         <span class="ag-hbar__name">${esc(r.h.name)}</span>
         <span class="ag-hbar__track"><span class="ag-hbar__fill${grow ? ' is-grow' : ''}" style="width:${r.s.total ? pct(r.s.total) : '0%'}">${parts.map(x =>
           `<i class="ag-hseg" data-kind="${x.k}" style="flex:${x.v}" title="${esc(`${r.h.name} · ${x.label} ${hrs(r.s.parts[x.k], x.v)} 小时`)}"></i>`).join('')}</span>
@@ -93,8 +93,8 @@
       <div class="ag-hside">${seg}${asof ? `<span class="tp-asof">${esc(asof)}</span>` : ''}</div></div>`;
     grow = grow && !!p;
     let body;
-    if (!m) body = '<p class="tp-empty">工时这次没读到。</p>';
-    else if (!p) body = `<p class="tp-empty">${esc(PERIODS.find(x => x[0] === period)[1])}的工时这次没读到，先看“今天”。</p>`;
+    if (!m) body = '<p class="tp-empty">工时统计暂缺。</p>';
+    else if (!p) body = `<p class="tp-empty">${esc(PERIODS.find(x => x[0] === period)[1])}的工时后台还没送来，先看“今天”。</p>`;
     else {
       const cols = (host ? [host] : HOSTS).map(h => ({ h, s: scope(p.hosts?.[h.id]) }));
       const measured = cols.map(c => c.s).filter(s => s.total != null);

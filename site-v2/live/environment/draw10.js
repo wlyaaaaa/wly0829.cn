@@ -23,8 +23,8 @@
     const late = Number.isFinite(start) && Number.isFinite(first) && first - start >= DAY;
     const firstDay = late ? dayKey(first) : '';
     const inner = (Array.isArray(d?.missing_dates) ? d.missing_dates : []).filter(x => typeof x === 'string' && (!late || x > firstDay));
-    const note = !late ? '' : first === Date.parse(d.started_at) ? `${U.date(d.started_at)} 起才开始记`
-      : `软件变化记录从 ${U.date(d.coverage.from)} 起才有，近 ${span(d)} 天里 ${U.date(d.window.from)} 到 ${U.date(d.coverage.from)} 没有记录`;
+    const recordedFrom = late ? [U.date(d.coverage.from), U.time(d.coverage.from)].filter(Boolean).join(' ') : '';
+    const note = late ? `软件变化从 ${recordedFrom} 开始记，之前的没有记录。` : '';
     return { late, note,
       inner: inner.length ? `${ranges(inner).join('、')} 那几天没抓到` : '' };
   }
@@ -52,9 +52,9 @@
     const gap = d.gap && !(d.q === 'partial' && cover.late && !cover.inner) ? d.gap : '';
     return `${title}${head.join('')}${more}<p class="env-note">${U.esc(dateText([cover.late ? cover.note : d.text, d.q === 'stale' && '旧读数', cover.inner, gap].filter(Boolean).join(' · ')))}</p>`;
   }
-  const host = document.createElement('section'); host.className = 'card grp grp--quiet'; host.hidden = true; document.getElementById('board').after(host);
+  const host = document.createElement('section'); host.id = 'software-changes'; host.className = 'card grp grp--quiet'; host.hidden = true; document.getElementById('board').after(host);
   const shell = html => `<div class="card__glass glass"><div class="card__body"><div class="grp__chapter">${html}</div></div></div>`;
-  let read;
+  let read, linked;
   function unavailable(state) {
     if (Array.isArray(state.data?.items)) return;
     if (state.meta?.status === 204) {
@@ -71,6 +71,10 @@
   }
   function draw() {
     const html = last ? changes(last.d, last.viewer, shown) : ''; host.hidden = !html; U.html(host, html ? shell(html) : '');
+    if (!linked && html && location.hash === '#software-changes') {
+      linked = true;
+      requestAnimationFrame(() => host.scrollIntoView());
+    }
   }
   // 要摆的条数超过手里已有的、后台还有下一页：照 next 游标接着取，接在后面（刷新回来第一页时也照这样补回已展开的）
   async function fill() {

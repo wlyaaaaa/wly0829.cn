@@ -203,6 +203,11 @@ body {
   border-top: 1px solid var(--line);
 }
 
+@media (min-width: 1440px) and (orientation: landscape) {
+  .rules-meta { width: max(100%, 22.75em); }
+  .rules-meta dl > div { grid-template-columns: min(6.6em, calc(100% - 18.35em)) 1fr; }
+}
+
 .rules-meta dt {
   color: var(--ink);
   font-weight: 500;
@@ -211,6 +216,11 @@ body {
 .rules-meta dd {
   margin: 0;
   color: var(--muted);
+}
+
+.rules-page[data-rule-page="index"] [data-rule-count] {
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .rules-meta ul {
