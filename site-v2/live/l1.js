@@ -94,10 +94,10 @@
   const columns = [...document.querySelectorAll('.board__col')], balancedCards = IDS.filter(id => id !== 'projects').map(id => cards[id]);
   // 首页默认预览：先满足已有下限，只有两栏无法用默认条数贴齐时才考虑加行。
   // 左栏有智能体、AI 账本两张卡（本人 11-22 23:33）：做完的对话最少可以只列 1 条来配平两栏；在干的对话照旧全列（M489，第 6 批原样）
-  const previewRange = { needs: [3, 5], active: [3, 5], done: [1, 5], tasks: [3, 5], backups: [3, 5], projectChanges: [3, 5], projectGroup: [5, 5] };
-  const cardGroups = { needs: ['needs'], chats: ['active', 'done'], tasks: ['tasks'], backups: ['backups'] };
+  const previewRange = { needs: [3, 5], active: [3, 5], done: [1, 5], tasks: [0, 6], backups: [1, 3], autoWaiting: [0, 7], projectChanges: [3, 5], projectGroup: [5, 5] };
+  const cardGroups = { needs: ['needs'], chats: ['active', 'done'], tasks: ['tasks'], backups: ['backups'], automation: ['autoWaiting'] };
   const defaultCounts = Object.fromEntries(Object.entries(previewRange).map(([id, [, max]]) => [id, max]));
-  const previewCards = [cards.chats, cards.automation], alignTolerance = 8;
+  const previewCards = [cards.chats, cards.tasks], alignTolerance = 8;
   let shown = defaultCounts, chatTotal = 0, chatWorking = false, needsTotal = 0;
   const chatMore = (active, done) => Math.max(chatTotal - (chatWorking ? active : done), 0);
   const directRows = list => [...list.children].filter(row => row.dataset.key && !row.classList.contains('row--preview-note'));
@@ -105,7 +105,6 @@
   function previewGroups(card) {
     const rows = key => directRows(cardPart(card, key));
     if (card.id === 'chats') return [rows('active'), [...rows('done'), ...rows('recent-rest')]];
-    if (card.id === 'backups') return [[...rows('main'), ...rows('restore')]];
     return [rows('main')];
   }
   const expandedReplies = new Set();
@@ -150,8 +149,25 @@
       const { layout, counts } = balanceDesktopCards(measureHomeCards(), gap, !narrowTouch);
       placeHomeCards(layout, counts, anchor);
       sizeChatReplies(cards.chats, expandedReplies);
-      const [left, right] = layout.map(items => items.at(-1).offsetTop + items.at(-1).offsetHeight);
-      const diff = left - right, card = previewCards[Number(diff > 0)];
+      const bottom = side => layout[side].at(-1).offsetTop + layout[side].at(-1).offsetHeight;
+      let diff = bottom(0) - bottom(1);
+      // 展开内容和字体就绪后的实际行高有时与测量副本不同，用已画出的行再核一次。
+      if (Math.abs(diff) > 56) {
+        const id = diff > 0 ? 'backups' : 'tasks', min = previewRange[id][0];
+        if (id === 'tasks' || !parts.backups.more.hidden) {
+          const rows = previewGroups(cards[id])[0].slice(min, counts[id]).reverse();
+          let removed = 0;
+          const cut = rows.findIndex(row => {
+            removed += row.offsetHeight;
+            return Math.abs(Math.abs(diff) - removed) <= 56;
+          });
+          if (cut >= 0) {
+            placeHomeCards(layout, { ...counts, [id]: counts[id] - cut - 1 }, anchor);
+            diff = bottom(0) - bottom(1);
+          }
+        }
+      }
+      const card = previewCards[Number(diff > 0)];
       if (diff && Math.abs(diff) <= 56) card.style.minHeight = (card.offsetHeight + Math.abs(diff)) + 'px';
     });
   }
@@ -160,6 +176,8 @@
     const count = shown[key];
     rows.forEach((row, i) => { row.hidden = i >= count && !(id === 'needs' && row.querySelector('details[open]')); });
     if (id === 'needs') compactMore('needs', needsTotal - Math.min(count, rows.length), '条');
+    if (id === 'backups') compactMore(id, Number(cards[id].dataset.homeTotal) - Math.min(count, rows.length), '类没备齐');
+    if (id === 'automation') p.more.hidden = count > 0 || !rows.length;
     if (id !== 'chats') return;
     for (const row of done.slice(0, shown.done)) if (row.parentElement !== p.done) p.done.append(row);
     for (const row of done.slice(shown.done).reverse()) if (row.parentElement === p.done) p['recent-rest'].prepend(row);
@@ -190,8 +208,7 @@
     const body = clone.querySelector('.card__body'), glass = getComputedStyle(clone.querySelector('.card__glass'));
     const chrome = ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((n, key) => n + parseFloat(glass[key]), 0);
     const min = parseFloat(glass.minHeight) || 0, groups = previewGroups(clone);
-    const more = body.querySelector(':scope > a.more'), recent = cardPart(clone, 'recent-more');
-    const fixedMore = Boolean(more && !more.hidden);
+    const more = cardPart(clone, 'more'), recent = cardPart(clone, 'recent-more');
     if (recent) {
       recent.open = false;
       cardPart(clone, 'done').append(...groups[1]);
@@ -201,7 +218,7 @@
     const prefix = groups.map(rows => rows.reduce((sums, row) => { sums.push(sums.at(-1) + row.offsetHeight); return sums; }, [0]));
     const totals = prefix.reduce((sum, heights) => sum + heights.at(-1), 0);
     const bases = {};
-    for (const showMore of more && card.id !== 'backups' ? [false, true] : [fixedMore]) {
+    for (const showMore of more ? [false, true] : [false]) {
       if (more) more.hidden = !showMore;
       for (const showRecent of recent ? [false, true] : [false]) {
         if (recent) recent.hidden = !showRecent;
@@ -210,7 +227,9 @@
     }
     clone.remove();
     const height = counts => {
-      const [a, d] = keys.map(key => counts[key]), showMore = card.id === 'needs' ? needsTotal > a : recent ? chatMore(a, d) > 0 : fixedMore;
+      const [a, d] = keys.map(key => counts[key]);
+      const showMore = card.id === 'needs' ? needsTotal > a : recent ? chatMore(a, d) > 0 :
+        card.id === 'backups' ? Number(card.dataset.homeTotal) > a : card.id === 'automation' && a === 0 && groups[0].length > 0;
       const base = bases[showMore + ':' + Boolean(recent && d < groups[1].length)];
       return Math.max(min, base + prefix.reduce((sum, heights, i) => sum + heights[counts[keys[i]]], 0));
     };
@@ -219,7 +238,7 @@
   function balanceDesktopCards(measured, gap, allowOverflow = true) {
     // 卡片位置固定（M044）：备份在左栏、计划任务跟自动任务在右栏；智能体和 AI 账本在左栏、自动任务在右栏（本人 11-22 23:33，M489）。
     // 只靠条数配平两栏，不按高度换栏。
-    const layouts = [[['needs', 'chats', 'backups', 'agents', 'ledger'], ['computer', 'phone', 'automation', 'tasks']]];
+    const layouts = [[['needs', 'chats', 'backups', 'agents', 'ledger'], ['computer', 'phone', 'tasks', 'automation']]];
     const available = Object.assign({}, ...Object.values(measured[0]).map(m => m.available));
     const keys = Object.keys(available), total = counts => keys.reduce((sum, key) => sum + counts[key], 0);
     const getHeight = (layout, counts) => layout.map((ids, side) => ids.reduce((sum, id) => sum + (measured[side][id].fixed ?? measured[side][id].height(counts)), (ids.length - 1) * gap));
@@ -247,7 +266,10 @@
         return;
       }
       const key = keys[index];
-      for (let n = max(key); n >= min(key); n--) searchDefault(index + 1, { ...counts, [key]: n });
+      for (let n = max(key); n >= min(key); n--) {
+        if (key === 'autoWaiting' && n !== max(key) && n !== 0) continue;
+        searchDefault(index + 1, { ...counts, [key]: n });
+      }
     }
     searchDefault(0, {});
     if (allowOverflow && best.gap > alignTolerance) {
@@ -327,8 +349,12 @@
       <p class="row__sub" data-part="why" hidden></p>
       <p class="card__note" data-part="note"></p>`,
     phone: `<p class="card__head" data-part="head"></p><dl class="kv" data-part="kv"></dl><p class="card__note" data-part="note"></p>`,
-    backups: `<p class="card__head" data-part="head"></p><ul class="rows" data-part="main"></ul><ul class="rows" data-part="restore"></ul><p class="card__note" data-part="summary"></p>`,
-    ...Object.fromEntries(['agents','automation','ledger'].map(id => [id,
+    ...Object.fromEntries(['backups', 'tasks', 'automation'].map(id => [id,
+      `<p class="card__head" data-part="head"></p><div class="hc-body" data-part="lead"></div>
+      <ul class="hc-rows" data-part="fixed"></ul><ul class="hc-rows" data-part="main"></ul>
+      ${id === 'backups' ? '<a class="more" data-part="more" hidden></a>' : id === 'automation' ? '<p class="hc-fold" data-part="more" hidden></p>' : ''}
+      <p class="card__note hc-foot" data-part="summary" hidden></p>`])),
+    ...Object.fromEntries(['agents','ledger'].map(id => [id,
       '<p class="card__head" data-part="head"></p><div class="b6-body" data-part="batch"></div>'])),
     projects: `<p class="card__head" data-part="head"></p><ul class="rows project-changes" data-part="changes"></ul>
       <p class="row__sub" data-part="changes-status" hidden></p>
@@ -354,7 +380,7 @@
     parts[id] = Object.fromEntries([...body.querySelectorAll('[data-part]')].map((el) => [el.dataset.part, el]));
   }
 
-  for (const id of ['needs', 'chats', 'backups']) {
+  for (const id of ['needs', 'chats']) {
     let more = parts[id].more;
     if (more) { const a = document.createElement('a'); a.className = more.className; more.replaceWith(a); parts[id].more = more = a; }
     else { more = document.createElement('a'); more.className = 'more'; cards[id].querySelector('.card__body').append(more); parts[id].more = more; }
@@ -368,6 +394,7 @@
     sizeChatReplies(cards.chats, expandedReplies);
   });
   document.fonts.ready.then(balanceHome);
+  document.fonts.addEventListener('loadingdone', balanceHome);
   parts.needs.main.addEventListener('toggle', balanceHome, true);
   function compactMore(id, n, unit, attention = false) {
     const more = parts[id].more; more.hidden = !(n > 0); more.href = href(id) + (attention ? `${href(id).includes('?') ? '&' : '?'}attention=1` : '');
@@ -377,13 +404,15 @@
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
     card.classList.add('card--empty'); card.classList.toggle('card--warming', warming);
     const named = id === 'chats', name = addressed(NAME[id]);
-    const caption = id === 'needs' && d ? `${name} · 这次没读全` : d?.text || `${name}暂时读不到`;
+    const statusCard = ['backups', 'tasks', 'automation'].includes(id);
+    const caption = statusCard ? name : id === 'needs' && d ? `${name} · 这次没读全` : d?.text || `${name}暂时读不到`;
     // 电脑连不上、这块又没存下来：标题照常写卡名，下面一行灰色小字说没存下来；卡名不在这句里再写一遍，每张卡同一个字号（r83 返修）
     const gone = !warming && !!lastState?.offline, text = warming ? '正在准备' : gone ? '这块没存下来，连上后补上。' : caption;
     paintHTML(p.head, named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
       : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name));
     for (const [key, el] of Object.entries(p)) if (key !== 'head') { if (key !== 'more-changes' && !el.querySelector?.('[data-part]')) paintHTML(el, ''); el.hidden = true; }
-    paintStatus(id, d);
+    if (!statusCard) paintStatus(id, d);
+    else Light.tone(card, 'off');
   }
 
   // —— 加载中（雾里显影，_lib/live-ui.js 的 reading）：第一次读、手上还没有数时七张卡各自进雾，数到了由糊变清；
@@ -409,7 +438,7 @@
   function hasCardData(id, d) {
     if (!d || cardWarming(id, d)) return false;
     if (id === 'chats') return chatHistoryReady(d) || d.board?.columns || d.unconnected_source_count === null || Number.isInteger(d.unconnected_source_count) && d.unconnected_source_count > 0 || [d.running, d.waiting, d.done72, d.last_counts?.running, d.last_counts?.done72, d.running_sample?.n].some(v => v != null) || [...d.active || [], ...d.recent || [], ...d.fallback || []].length > 0;
-    if (id === 'backups') return (d.summary?.sets ?? d.sets) != null || (d.items || []).length > 0 || d.restore?.some(set => set.points?.length || set.failed_points?.length);
+    if (id === 'backups') return Array.isArray(d.card?.rows) || (d.summary?.sets ?? d.sets) != null || (d.items || []).length > 0 || d.restore?.some(set => set.points?.length || set.failed_points?.length);
     if (id === 'needs') return d.counts != null || (d.items || []).length > 0;
     if (['agents', 'automation', 'ledger'].includes(id)) return true;
     if (id === 'phone') return d.state === 'offline' || !!d.link?.route || !!d.received?.last_at || (d.metrics || []).some(m => m.value != null);
@@ -1194,65 +1223,14 @@
     const note = [...new Set(notes)].join(' '), subHtml = (Array.isArray(sub) ? sub : [sub]).filter(Boolean).map(v => U.fieldHtml(v, { name: '说明', kind: viewer })).join(' · ');
     return { key: it.id, cls: 'row row--flat', html: `${lamp(status)}<div class="row__text"><p class="row__main">${label}${note ? ` <span class="head__rewrite">${note}</span>` : ''}${mark}</p>${subHtml ? `<p class="row__sub">${subHtml}</p>` : ''}</div><div class="row__acts">${U.actions(it, ask && !it.actions?.length ? [{ kind: 'copy', label: '问情况', intent: 'ask' }] : it.actions)}</div>` };
   }
-  function scheduledSummary(d, state) {
-    if (!d || d.q === 'warming') return [];
-    if (!Object.hasOwn(d, 'readable_total') || !Object.hasOwn(d, 'unreadable_total')) return [];
-    const running = d.running_reading, failed = d.state_counts?.failed;
-    const stamp = at => timed(at) ? `（${U.date(at)} ${U.time(at)}）` : '';
-    const current = running && !running.stale && !state.offline && !oldReading(d);
-    const readings = [
-      [Number.isInteger(d.total) && `登记 ${d.total} 项`, d.roster_at ?? d.at],
-      [Number.isInteger(running?.count) && (running.count > 0 || !running.partial) &&
-        `${current ? '' : '上次读到 '}${running.partial ? '至少 ' : ''}${running.count} 项在跑`, running?.at],
-      [failed > 0 && `${d.unreadable_total ? '已读到 ' : ''}${failed} 项上次运行失败`, d.runtime_at],
-      [d.unreadable_total > 0 && `${d.unreadable_total} 项运行状态未读到`],
-    ];
-    const groups = new Map();
-    for (const [label, at] of readings) {
-      if (!label) continue;
-      const key = stamp(at);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(label);
-    }
-    return [...groups].map(([at, labels]) => labels.join(' · ') + at);
-  }
-  function scheduledPreview(d, state) {
-    const kind = state.meta?.viewer?.kind || 'public', old = state.offline || oldReading(d);
-    const readName = row => kind !== 'owner' && (row.hidden || row.visibility === 'owner' || row.public === 'owner')
-      ? '' : sp(U.fieldHtml(row.display_name ?? row.name, { name: '任务名', place: 'label', kind }));
-    const failures = (d.items || []).filter(row => row.source_readable !== false && row.enabled !== false &&
-      (row.state === 'failed' || row.state == null && row.last?.result === 'failed'));
-    // 这一轮没读到运行状态的照样列出来（M516）：名字和下次时间照写，状态写“这轮没读到”；上次出过事的排前面
-    // 这轮没读到时后台把下次时间清空、另给上次读到的（last_read_next_at）：照写并说明是上次读到的；两个都没有就不写时间
-    const clock = t => `${day(t) === day(state.now || Date.now()) ? '' : U.date(t) + ' '}${U.time(t)}`;
-    const next = row => timed(row.next_at) ? ` · 下次 ${clock(row.next_at)}` : timed(row.last_read_next_at) ? ` · 上次读到的下次时间 ${clock(row.last_read_next_at)}` : '';
-    const nextOf = row => Date.parse(timed(row.next_at) ? row.next_at : row.last_read_next_at) || Infinity;
-    const unread = (d.items || []).filter(row => row.source_readable === false && row.enabled !== false && row.state !== 'disabled')
-      .sort((a, b) => Number(['failed', 'warn'].includes(b.state)) - Number(['failed', 'warn'].includes(a.state)) || nextOf(a) - nextOf(b));
-    const samples = [
-      ...failures.map(row => [row, '上次运行失败', true]),
-      ...(d.running || []).map(row => [row, old ? '上次读到在跑' : '正在跑']),
-      ...unread.map(row => [row, '这轮没读到' + next(row)]),
-    ];
-    const seen = new Set(), rows = [];
-    for (const [row, status, failed] of samples) {
-      const name = readName(row);
-      if (!name || seen.has(row.id)) continue;
-      seen.add(row.id);
-      const label = status;
-      // 两版同一套按钮（本人禁令 11-24 14:16）：访客也摆“问情况”，点了由共用拦截弹可信设备说明框
-      const ask = failed && row.id && U.actions(
-        { ...row, text: join([U.fieldText(row.display_name ?? row.name, kind), label, U.fieldText(row.problem?.reason, kind)]) },
-        [row.actions?.find(action => action.kind === 'copy' && action.intent === 'ask') || { kind: 'copy', label: '问情况', intent: 'ask' }],
-      );
-      const [stateLabel, ...nextRead] = label.split(' · ');
-      const statusHtml = [keepWord(stateLabel), ...nextRead.map(esc)].join(' · ');
-      rows.push({ key: row.id, cls: 'row row--flat', html: `<p class="row__text"><span class="row__title">${name}</span> <span class="row__meta">${statusHtml}</span></p>${ask ? `<div class="row__acts">${ask}</div>` : ''}` });
-    }
-    return rows;
-  }
   function paintBatchCards(data) {
     for (const id of ['agents', 'automation', 'ledger']) {
+      if (id === 'automation') {
+        const d = data[id];
+        if (hasAutomation(d)) paintHomeStatusCard(id, d);
+        else emptyCard(id, d);
+        continue;
+      }
       const card = cards[id], p = parts[id];
       const view = window.LiveBatchHome.render(id, data[id], { viewer, route, href: href(id), offline: !!lastState?.offline, now: lastState?.now || data.at });
       U.html(p.head, view.head);
@@ -1261,91 +1239,72 @@
       Light.tone(card, view.tone === 'repair' ? 'blue' : view.tone === 'owner' ? 'amber' : view.tone === 'ok' ? 'green' : 'off');
     }
   }
-  function paintTaskCard(id, state) {
-    const revoked = state.meta?.publicationRevoked;
-    const d = revoked ? null : state.data, counts = scheduledSummary(d, state);
-    const rows = counts.length ? scheduledPreview(d, state) : [];
-    const note = counts.length || rows.length ? counts
-      : [state.offline ? '这块没存下来，连上后补上。' : revoked ? '计划任务正在更新访客版，稍后自动补上。'
-        : d?.q === 'warming' || ['idle', 'wait', 'slow'].includes(state.phase) ? '加载中' : '清单暂时读不到'];
-    const p = parts[id], summary = join(note);
+  const hasAutomation = d => d && d.q !== 'warming' && (d.card?.categories || d.results_today || d.running || d.problems);
+  function paintHomeStatusCard(id, data, config = lastState, audience = viewer) {
+    const card = cards[id], p = parts[id], offline = !!config?.offline;
+    const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : config?.now || data?.at || home?.at)
+      || new Date().toISOString();
+    const view = window.LiveBatchHome.homeCard(id, data, { viewer: audience, route, href: href(id), offline, now });
+    card.classList.remove('card--empty', 'card--warming');
+    card.dataset.homeTotal = view.total ?? view.flexible.length;
+    paintHTML(p.head, view.head, false);
+    const source = id === 'tasks' ? data.card || data : data;
+    const sample = source?.source_at || source?.at;
+    const stamp = !offline && oldReading(source) && timed(sample) && Date.parse(now) - Date.parse(sample) >= 15 * 60000 &&
+      `数据截至 ${U.date(sample)} ${U.time(sample)}`;
+    p.status.hidden = !stamp;
+    paintHTML(p.status, stamp ? U.nowrap(stamp) : '', false);
+    p.lead.hidden = !view.lead;
+    // 图格的标题、ARIA 标签和链接不分词，行内显示的文字按现有规则保词。
+    U.html(p.lead, view.lead, false);
+    for (const [el, rows] of [[p.fixed, view.lines || []], [p.main, view.flexible]]) {
+      el.hidden = !rows.length;
+      paintList(el, rows, { animate: false });
+    }
+    if (view.waitingNames?.length) paintHTML(p.more, `另 ${view.waitingNames.length} 类在等：${esc(view.waitingNames.join('、'))}`, false);
+    p.summary.hidden = !view.footer;
+    paintHTML(p.summary, view.footer || '', false);
+    Light.tone(card, offline ? 'off' : { owner: 'amber', ok: 'green', repair: 'blue', off: 'off' }[view.tone]);
+    fitCard(id);
+  }
+  let scheduledState;
+  function paintTaskCard(state = scheduledState) {
+    const revoked = state?.meta?.publicationRevoked, sameViewer = viewerKind(state || {}) === viewer;
+    const primary = !revoked && home?.tasks?.card && home.tasks;
+    const alternate = !revoked && sameViewer && state?.data;
+    const d = primary || alternate, p = parts.tasks, card = cards.tasks;
+    const config = primary ? { ...lastState, now: sameViewer && timed(state?.now) &&
+      Date.parse(state.now) > Date.parse(lastState?.now || d.at) ? state.now : lastState?.now } : state;
+    const offline = !!config?.offline;
+    const ready = d?.card || d && Object.hasOwn(d, 'readable_total') && Object.hasOwn(d, 'unreadable_total');
     const update = () => {
-      const { lamp, tone } = U.status(!state.offline && d?.level ? d : { level: 'gray' });
-      p.head.querySelector(':scope > .lamp')?.remove();
-      if (lamp) p.head.insertAdjacentHTML('afterbegin', lamp);
-      Light.tone(cards[id], tone);
-      cards[id].dataset.hasReadings = counts.length || revoked && !state.offline ? 'yes' : '';
-      p.status.hidden = !summary;
-      const withdrawn = revoked && !state.offline;
-      if (withdrawn) p.status.dataset.withdrawnText = summary;
-      else p.status.removeAttribute('data-withdrawn-text');
-      const text = U.nowrap(summary);
-      paintHTML(p.status, withdrawn ? `<span>${text}</span>` : text, false);
-      // 保留计划任务旧读数的说明；连不上又什么都没显示（上面写“这块没存下来”）时，不再挂“这是几点的旧数”（r83 返修第三轮）
-      U.blockNote(cards[id].querySelector('.card__body'), state.offline && !counts.length && !rows.length ? null : state, keepWords);
-      paintList(p.main, rows, { animate: false });
-      fitCard(id);
+      if (ready) {
+        paintHomeStatusCard('tasks', d, config, viewer);
+      } else {
+        emptyCard('tasks', { q: 'warming' });
+        card.classList.remove('card--warming');
+        paintHTML(p.head, U.head('计划任务', { href: href('tasks') }), false);
+        const note = offline ? '这块没存下来，连上后补上。' : revoked ? '计划任务正在更新访客版，稍后自动补上。'
+          : ['idle', 'wait', 'slow', undefined].includes(state?.phase) ? '加载中' : '';
+        p.status.hidden = !note;
+        paintHTML(p.status, esc(note), false);
+      }
+      card.dataset.hasReadings = ready || revoked && !offline ? 'yes' : '';
+      U.blockNote(card.querySelector('.card__body'), offline && !ready ? null : config, keepWords);
+      labelCard(card);
     };
     if (!home || settling()) update(); else U.anchor(update);
     balanceHome();
   }
   function renderRest(d) {
-    const { backups } = d, summary = backups.summary, backupCounts = Object.hasOwn(summary || {}, 'sets') ? summary : backups;
-    const destinations = [['ready', '类齐了'], ['waiting', '类在等'], ['gaps', '类有备份问题'], ['unknown', '类尚未证实']];
-    for (const id of ['backups', 'projects']) {
-      if (d[id].q === 'warming') continue;
-      const hot = id === 'backups' && backupCounts.gaps;
-      let text = d[id].text;
-      if (id === 'backups') {
-        // 和备份页同一条：云端有文件在等（等稳定的也算）时不写“0 类在等”，免得卡头说 0、点进去云端格说在等 N 个文件
-        const filesWaiting = [backupCounts.drive, backupCounts.photos, backups.drive, backups.photos].some(c => (Number(c?.waiting) || 0) + (Number(c?.stable) || 0) > 0);
-        const counts = destinations.filter(([k]) => backupCounts[k] != null && !(k === 'waiting' && backupCounts[k] === 0 && filesWaiting)).map(([k, label]) => `${quantity(backupCounts, k)} ${label}`);
-        text = ['备份', counts.join('、'), typeof text === 'object' && text];
-      }
-      if (id === 'projects') {
-        const counts = isLower(d.projects, 'active') || !text ? projectCount(d.projects) : text;
-        text = Number.isInteger(d.projects.total) ? [`共 ${d.projects.total} 个项目`, counts] : counts;
-      }
-      paintHTML(parts[id].head, cardHead(id === 'projects' && typeof text === 'string' ? text.replace(/\s*·\s*\d+\s*个冻结/, '') : text, { backups: '备份', projects: '项目' }[id], { lamp: id === 'backups', href: href(id) + (hot ? `${href(id).includes('?') ? '&' : '?'}attention=${id === 'backups' ? 'gap' : '1'}` : '') }).replace(/(?:至少 )?\d+\s*类(?:齐了|有缺|未传云端|没上云|只有一份|还没读到)(?: ·)?/g, '<span class="l1-unit">$&</span>'));
+    if (hasCardData('backups', d.backups)) paintHomeStatusCard('backups', d.backups);
+    else emptyCard('backups', d.backups);
+    if (d.projects.q !== 'warming') {
+      const text = d.projects.text;
+      const counts = isLower(d.projects, 'active') || !text ? projectCount(d.projects) : text;
+      const title = Number.isInteger(d.projects.total) ? [`共 ${d.projects.total} 个项目`, counts] : counts;
+      paintHTML(parts.projects.head, cardHead(typeof title === 'string' ? title.replace(/\s*·\s*\d+\s*个冻结/, '') : title, '项目', { lamp: false, href: href('projects') }));
     }
-    const protection = { gap: '有缺', waiting: '在等', local_copy_no_cloud: '有本地副本但没上云', single: '只有本机一份', unknown: U.collectionText('副本情况') };
-    const problem = it => ['gap', 'local_copy_no_cloud', 'single'].includes(it.protection);
-    const backupRows = [...backups.items || []].sort((a, b) => Number(problem(b)) - Number(problem(a))).map(it => shortRow(it, [protection[it.protection], it.text], `/live/backup/?id=${encodeURIComponent(it.id)}`, it, '', true));
-    paintList(parts.backups.main, backupRows, { animate: false });
-    const points = (backups.restore || []).flatMap((set, i) => (set.points || []).map(p => ({ ...p, set: set.set ?? set.id ?? i, setName: set.name, scope: p.scope || (set.kind === 'system' ? '系统镜像' : '文件恢复点') }))).sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
-    // 每类只列最新的一个恢复点，同一类较早的在备份页里看（M261）
-    const latest = new Map();
-    for (const p of points) if (!latest.has(p.set)) latest.set(p.set, p);
-    const restored = points.some(p => p.restored_at), neverRestored = points.length && points.every(p => p.history_from && !p.restored_at);
-    const restoreRows = [...latest.values()].map(p => {
-      // 后台给了这类资料的名字就用名字（和备份页、详情同一个叫法），范围另写一行
-      const named = p.setName && U.fieldText(p.setName, viewer) !== U.fieldText(p.scope, viewer);
-      const label = U.fieldHtml(p.setName || p.scope, { name: '恢复点', place: 'label', kind: viewer }), body = named ? `范围：${U.fieldHtml(p.scope, { kind: viewer })}` : U.fieldHtml(p.scope, { kind: viewer });
-      const time = timed(p.at) ? `可恢复到 ${U.date(p.at)} ${U.time(p.at)}` : U.collectionText('恢复点时间');
-      const history = restored && (p.restored_at || p.history_from) ? `<span class="row__meta">${p.restored_at ? `${U.date(p.restored_at)} 恢复过` : '没恢复过'}</span>` : '';
-      return { key: `${p.set || ''}:${p.id ?? p.at}`, cls: 'row row--flat', html: `<div class="row__text"><p class="row__main restore__line"><span class="row__title">${label}</span><span class="l1-unit">${time}</span>${history}</p>${body !== label ? `<p class="row__sub">${body}</p>` : ''}</div>` };
-    });
-    if (neverRestored && backupRows.length + restoreRows.length < previewRange.backups[0]) restoreRows.push({ key: 'never-restored', cls: 'row row--flat row--preview-note', html: '<p class="row__text row__sub">都没恢复过</p>' });
-    const failedRows = (backups.restore || []).flatMap((set, index) => {
-      const point = set.failed_points?.[0];
-      if (!point) return [];
-      const label = U.fieldHtml(set.name || '系统镜像', { name: '备份名称', kind: viewer });
-      const status = point.state === 'unknown' ? '未核实' : '备份失败';
-      const at = timed(point.at) ? `${U.date(point.at)} ${U.time(point.at)}` : U.collectionText('时间');
-      const reason = point.reason ? `<p class="row__sub">${U.fieldHtml(point.reason, { name: '失败原因', kind: viewer })}</p>` : '';
-      return [{ key: `restore-failed:${set.set ?? set.id ?? index}`, cls: 'row row--flat row--preview-note',
-        html: `<div class="row__text"><p class="row__main restore__line"><span class="row__title">${label} · ${status}</span><span class="l1-unit">${at}</span></p>${reason}</div>` }];
-    });
-    paintList(parts.backups.restore, [...failedRows, ...restoreRows], { animate: false });
-    fitCard('backups');
-    parts.backups.summary.hidden = backupRows.length + restoreRows.length >= previewRange.backups[0];
-    const more = parts.backups.more;
-    more.hidden = false; more.href = href('backups');
-    paintHTML(more, `查看全部${backupCounts.sets == null ? '资料' : isLower(backupCounts, 'sets') ? `资料（已登记至少 ${esc(backupCounts.sets)} 类）` : ` ${esc(backupCounts.sets)} 类`} ›`);
-    const drive = summary?.drive ?? backups.drive, stamp = value => timed(value) ? `${U.date(value)} ${U.time(value)}` : U.collectionText('日期');
-    // waiting 与 stable 是互不重叠的两批；后端 11-17 05:58 确认“在等”取两者之和，failed 另算。
-    const waiting = drive?.waiting != null && drive?.stable != null ? { value: drive.waiting + drive.stable, q: isLower(drive, 'waiting') || isLower(drive, 'stable') ? 'partial' : 'ok' } : null;
-    paintHTML(parts.backups.summary, [['G 盘', stamp((summary ?? backups).g_latest_at)], ['H 盘', stamp((summary ?? backups).h_latest_at)], ['Drive', drive?.sent == null || drive?.total == null ? U.collectionText("已传/总数") : `${quantity(drive, 'sent')} / ${quantity(drive, 'total')} 个文件`], ['在等', waiting ? `${quantity(waiting, 'value')} 个文件` : U.collectionText()], ['失败', drive?.failed == null ? U.collectionText() : `${quantity(drive, 'failed')} 个文件`]].filter(([, value]) => value !== '至少 0' && (!lastState?.offline || !value.includes(U.collectionText()))).map(([label, value]) => `<span class="l1-unit">${esc(`${label} ${value}`)}</span>`).join(' · '));
     const changes = (d.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`, '', fresh('project-changes', c.at) + projectTag(c.project)));
     if (!changes.length && ['unknown', 'partial', 'stale'].includes(d.projects.changes_q)) changes.push({ key: 'unread', cls: 'row row--flat', html: '<p class="row__text row__sub">暂时读不到项目变化</p>' });
     paintList(parts.projects.changes, changes);
@@ -1357,12 +1316,13 @@
     renderProjectGroups(d.projects);
   }
   function renderCards(d) {
-    for (const id of HOME_IDS) if (id !== 'needs' && cards[id].classList.contains('card--empty') && hasCardData(id, d[id])) for (const el of Object.values(parts[id])) el.hidden = false;
+    for (const id of HOME_IDS) if (!['needs', 'backups', 'automation'].includes(id) && cards[id].classList.contains('card--empty') && hasCardData(id, d[id])) for (const el of Object.values(parts[id])) el.hidden = false;
     renderHomeNeeds(d);
     for (const [id, render] of [['chats', renderChats], ['computer', renderComputer], ['phone', renderPhone]]) if (!cardWarming(id, d[id])) render(d[id], d.screen, d.phone);
     renderRest(d);
     paintBatchCards(d);
-    for (const id of HOME_IDS) { if (id === 'needs') continue; const warming = cardWarming(id, d[id]); cards[id].classList.toggle('card--warming', warming); if (warming && !parts[id].batch) paintHTML(parts[id].head, U.head('正在准备', { href: href(id) })); const gaps = [...new Set(statContainers(d[id]).filter(x => x.q === 'partial' && x.gap && !(id === 'computer' && (x === d[id].traffic || x === d[id].storage_growth_top))).map(x => x.gap))]; const shown = (parts[id].head?.textContent || '') + (parts[id].note?.textContent || ''); const unique = gaps.filter(g => !shown.includes(sp(g))); parts[id].gap.hidden = warming || !unique.length || ['chats','ledger','backups'].includes(id); paintHTML(parts[id].gap, unique.map(g => U.fieldHtml(g, { name: '读数说明', kind: viewer })).join(' · ')); if (!parts[id].batch && id !== 'projects' && !hasCardData(id, d[id])) emptyCard(id, d[id]); else cards[id].classList.remove('card--empty'); if (!parts[id].batch) paintStatus(id, d[id]); }
+    paintTaskCard();
+    for (const id of HOME_IDS) { if (['needs', 'automation', 'backups'].includes(id)) continue; const warming = cardWarming(id, d[id]); cards[id].classList.toggle('card--warming', warming); if (warming && !parts[id].batch) paintHTML(parts[id].head, U.head('正在准备', { href: href(id) })); const gaps = [...new Set(statContainers(d[id]).filter(x => x.q === 'partial' && x.gap && !(id === 'computer' && (x === d[id].traffic || x === d[id].storage_growth_top))).map(x => x.gap))]; const shown = (parts[id].head?.textContent || '') + (parts[id].note?.textContent || ''); const unique = gaps.filter(g => !shown.includes(sp(g))); parts[id].gap.hidden = warming || !unique.length || ['chats','ledger','backups'].includes(id); paintHTML(parts[id].gap, unique.map(g => U.fieldHtml(g, { name: '读数说明', kind: viewer })).join(' · ')); if (!parts[id].batch && id !== 'projects' && !hasCardData(id, d[id])) emptyCard(id, d[id]); else cards[id].classList.remove('card--empty'); if (!parts[id].batch) paintStatus(id, d[id]); }
   }
   function renderHomeNeeds(d) {
     const needs = d.needs, focus = noticeFocus(d, viewer), card = cards.needs;
@@ -1849,6 +1809,7 @@
     } else {
       for (const id of HOME_IDS) emptyCard(id, null);
       paintBatchCards({});
+      if (!home) paintTaskCard();
     }
     balanceHome(); // 读数前配平两栏时给 AI 对话或自动任务卡设的最小高度去掉，不然收成一句话的卡还撑成大空卡
     Light.offline(!!lastState?.offline);
@@ -1857,6 +1818,7 @@
   function subscribe() {
     watch?.stop();
     scheduledWatch?.stop();
+    scheduledState = null;
     notice?.watch?.stop();
     notice = null;
     const callbacks = {
@@ -1876,6 +1838,7 @@
             cards[id].querySelectorAll('.card__head[title],.card__note[title]').forEach(el => el.removeAttribute('title'));
           }
         }
+        paintTaskCard();
         return;
       }
       // 真垫底里的计数仍在，没存下来的行列表不一定随包；保留已有行，只补空数组。
@@ -1976,18 +1939,22 @@
       if (compact || !home && (state.offline || ['none', 'gone'].includes(state.phase))) {
         unreadable();
       }
+      if (home && !changed && !state.offline && timed(oldNow) && timed(state.now)) {
+        for (const [id, rows] of [['backups', home.backups.card?.rows], ['automation', home.automation.card?.problem_rows]]) {
+          if (rows?.some(row => Date.parse(oldNow) < Date.parse(row.retry_at) && Date.parse(row.retry_at) <= Date.parse(state.now))) {
+            paintHomeStatusCard(id, home[id]);
+            balanceHome();
+          }
+        }
+      }
       const fallbackNote = state.fallbackNote || state.meta?.fallbackNote;
       for (const id of HOME_IDS) U.blockNote(cards[id].querySelector('.card__body'), { fallbackNote: /^数据截止\s/.test(fallbackNote) ? '' : fallbackNote }, keepWords);
       if (restoreY != null && home && state.meta?.status && state.meta.rev === paintedRev) requestAnimationFrame(restoreHome);
     },
     };
-    for (const { id } of TASK_PAGES) {
-      parts[id].head.querySelector('.head__link').href = href(id);
-      labelCard(cards[id]);
-      paintTaskCard(id, { phase: 'idle' });
-    }
+    paintTaskCard();
     watch = window.Live.watch('home', { project }, callbacks);
-    scheduledWatch = window.Live.watch('tasks', { scope: 'scheduled', project }, { phase: state => paintTaskCard('tasks', state) });
+    scheduledWatch = window.Live.watch('tasks', { scope: 'scheduled', project }, { phase: state => { scheduledState = state; paintTaskCard(state); } });
   }
   window.LiveProjectLook?.load().then(looks => { projectLooks = looks; if (home?.projects) renderProjectGroups(home.projects); });
   document.body.classList.add('live-empty-home');
