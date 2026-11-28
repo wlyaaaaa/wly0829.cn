@@ -135,16 +135,18 @@
   function headline(d) {
     const alarm = window.StorageCleanup?.alarm(d);
     if (alarm) return alarm;
-    const readings = (d?.volumes || []).filter(v => v.state !== 'offline' && K.letter(v) !== 'F')
+    const readings = (d?.volumes || []).filter(v => v.state !== 'offline')
       .map(v => ({ v, f: K.forecast(v, d) }));
     if (!readings.length) return null;
     const predicted = readings.filter(x => x.f.days != null).sort((a, b) => a.f.days - b.f.days);
     const t = predicted[0];
     if (t?.f.days < 14) return { tone: K.tone(t.v, t.f), text: `${volumeName(t.v)}${t.f.text} · 还剩 ${K.size(t.v.free)}` };
-    const unknown = readings.filter(x => x.f.days == null).map(x => K.letter(x.v)).filter(Boolean);
+    const unknown = readings.filter(x => x.f.days == null);
+    const unknownNames = unknown.map(x => volumeName(x.v, viewer)).filter(Boolean).join('、');
     const forecast = t?.f.days <= K.HORIZON ? `最紧的 ${volumeName(t.v)}${t.f.text}`
-      : t && `${unknown.length ? '有足够走势的盘' : '所有在线盘'} ${K.HORIZON} 天内不会满`;
-    return { tone: 'green', text: ['磁盘都够用', forecast, unknown.length && `${unknown.join('、')} 盘走势还不够预测`].filter(Boolean).join(' · ') };
+      : t && (unknown.length ? `在线盘里能预测的 ${K.HORIZON} 天内都不会满` : `所有在线盘 ${K.HORIZON} 天内不会满`);
+    const detail = unknown.length ? [forecast, `${unknownNames || '其余在线盘'}数据还不够预测`].filter(Boolean).join('。') : forecast;
+    return { tone: 'green', text: ['磁盘都够用', detail].filter(Boolean).join(' · ') };
   }
   // 读数过期或不全时，页首先说读数的问题，点出哪几块盘没读到、哪几项读不准，不下“都够用”的结论。
   function readingProblem(d, status) {

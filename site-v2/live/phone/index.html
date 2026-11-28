@@ -105,6 +105,8 @@
 .page--phone .phone-days__plot > .vz-wait { position:absolute; inset:0; display:grid; place-items:center; padding:0; }
 .page--phone .phone-days__hl { fill:rgb(20 20 19 / .045); }
 .page--phone .phone-days__x { display:flex; margin-top:6px; }
+.phone-traffic-bars .vz-bars__lab:first-child:has(+ .vz-bars__lab > small) > small { translate: -8px 0; }
+.phone-traffic-bars .vz-bars__lab:first-child:has(> small) + .vz-bars__lab > small { translate: 8px 0; }
 .page--phone .phone-days__lab { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; font-size:13px; line-height:18px; letter-spacing:.02em; color:#68665f; font-variant-numeric:tabular-nums; white-space:nowrap; transition:color calc(150ms * var(--sp)) ease; }
 .page--phone .phone-days__lab.is-on { color:var(--ink); }
 .page--phone .phone-days__lab > small { font-size:12px; color:#68665f; }

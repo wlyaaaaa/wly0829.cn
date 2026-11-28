@@ -297,11 +297,14 @@
     if (!(part ? auditRead(d, part[0]) : drawn[g.key]?.(d))) {
       return part && reason && auditHasData(d) ? { ...g, reason: `${part[1]}${reason}` } : g;
     }
-    const block = d?.blocks?.[g.key] || (audit && d?.blocks?.audits) || g;
+    if (audit || part) {
+      const reading = '已有读数，各类时段见下方统计';
+      return { ...g, reason: reading, ...(missing.test(U.sp(g.why)) ? { why: reading } : {}) };
+    }
+    const block = d?.blocks?.[g.key] || g;
     const at = block.source_at ?? blockCutoff(block), every = block.refresh_seconds ?? g.refresh_seconds;
     const cadence = every >= 3600 && every % 3600 === 0 ? `每${every === 3600 ? '' : ` ${every / 3600} 个`}小时读一次` : every > 0 ? `每 ${fmt(every, '秒')}读一次` : '';
-    const reading = Number.isFinite(Date.parse(at)) ? [`数据截至 ${stamp(at)}`, cadence].filter(Boolean).join(' · ')
-      : audit || part ? '已有读数，各类时段见下方统计' : '';
+    const reading = Number.isFinite(Date.parse(at)) ? [`数据截至 ${stamp(at)}`, cadence].filter(Boolean).join(' · ') : '';
     return reading ? { ...g, reason: reading, ...(missing.test(U.sp(g.why)) ? { why: reading } : {}) } : g;
   }
   const summaryGroup = d => d?.groups?.find(g => (g.key ?? g.id) === 'summary');
@@ -381,8 +384,8 @@
     window.LiveLight.tone(hero, headStatus);
     queueMicrotask(() => {
       // 取数先画明细，再更新受众。用这一次更新后的身份写称呼。
-      const report = (title, items, detail, always = false, separator = '；') => items.length || always
-        ? `<b>${title} ${items.length} 组</b>${items.length ? ' · ' + items.map(detail).join(separator) : ''}` : '';
+      const report = (title, items, detail, start = ' · ', between = '；') => items.length
+        ? `<b>${title} ${items.length} 组</b>${start}${items.map(detail).join(between)}` : '';
       const who = g => g.ai_fixing === true ? 'AI 已接手' : '还没有 AI 接手';
       // 页顶这几行的时刻和电脑页页顶同一种写法：今天的只写钟点，别的天带日期（M1010）
       const day = t => Number.isFinite(Date.parse(t)) ? [U.date(t) === U.date(Date.now()) ? '' : U.date(t), U.time(t)].filter(Boolean).join(' ') : '';
@@ -401,8 +404,8 @@
                 : `下一步：交给 AI 逐个核对签名和安装位置，${you}不用自己查；现在还没有 AI 接手`].filter(Boolean);
             const end = i + 1 < items.length ? '）；' : '）';
             const details = clueSegs(`（${fields.join('；')}${end}`, /([，；])/g);
-            return `<a class="security-seg" href="#grp-impersonation" data-goto="impersonation">${name(g)}${screening ? ' · 看是哪几个 ›' : ''}</a>${details}`;
-          }, false, '')
+            return `<a href="#grp-impersonation" data-goto="impersonation"><span class="security-seg">${i ? '' : '· '}${name(g)}</span>${screening ? '<span class="security-seg">&nbsp;· 看是哪几个 ›</span>' : ''}</a>${details}`;
+          }, ' ', '')
         ].filter(Boolean);
         count.hidden = false;
         U.html(count, lines.map(line => `<span style="flex-basis:100%">${line}</span>`).join(''));
