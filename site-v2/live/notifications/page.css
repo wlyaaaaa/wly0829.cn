@@ -103,4 +103,5 @@
 @media (max-width: 1199px) {
   #attention .stut { grid-template-columns: minmax(0, 1fr); }
   #attention .notify-detail > summary { margin-left: 216px; }
+  .delivery-table th:nth-child(3) { width: 148px; }
 }
