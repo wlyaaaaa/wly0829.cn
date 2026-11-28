@@ -119,6 +119,9 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents .ab-archive :is(dt, dd) { margin: 0; padding-block: 3px; border-bottom: 1px solid var(--hair); }
 .pj-board--agents :is(.ab-archive dt, .ab-new li)::before { content: ""; display: inline-block; width: .52em; height: .52em; border-radius: 50%; background: var(--pj-accent); margin-inline-end: .6em; vertical-align: .12em; }
 .pj-board--agents :is(.ab-new, .ab-links) { margin: 0; padding: 0; list-style: none; }
+.pj-board--agents .ab-week-lists { display: grid; grid-template-columns: minmax(0, 1fr); }
+.pj-board--agents .ab-week-lists > ul { grid-area: 1 / 1; align-self: start; }
+.pj-board--agents .ab-week-lists > ul[inert] { visibility: hidden; }
 .pj-board--agents :is(.ab-new, .ab-links) li { border-bottom: 1px solid var(--hair); padding: 7px 0; line-height: 1.45; }
 .pj-board--agents :is(.ab-new, .ab-links) li:last-child { border-bottom: 0; }
 .pj-board--agents .ab-new li > :is(b, .ab-link) { color: var(--ink); }
@@ -179,7 +182,7 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents #usage-screenshots .pj-interface-thumb { aspect-ratio: auto; }
 .pj-board--agents #usage-screenshots .pj-interface-thumb img { position: absolute; inset: 0; }
 .pj-board--agents #usage-screenshots .pj-interface:has(.pj-interface-grid > figure:nth-child(4)) {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: space-evenly; gap: 8px 12px; margin-top: 8px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 15px 12px; margin-top: 15px;
 }
 .pj-board--agents #usage-screenshots .pj-interface-grid:has(> figure:nth-child(4)) { display: contents; }
 .pj-board--agents #usage-screenshots .pj-interface-grid:has(> figure:nth-child(4)) > figure { display: block; }
@@ -187,7 +190,6 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents #usage-screenshots .pj-interface:has(.pj-interface-grid > figure:nth-child(4)) > nav { grid-column: 1 / -1; margin-top: 0; }
 @media (min-width: 1250px) {
   .pj-board--agents :is([data-card="code"], [data-card="usage-screenshots"]:has(.pj-interface-grid > figure:nth-child(4))) { padding-bottom: 0; }
-  .pj-board--agents #usage-screenshots .pj-interface:has(.pj-interface-grid > figure:nth-child(4)) { row-gap: 0; margin-top: 0; }
   .pj-board--agents #usage-screenshots .pj-interface-grid:has(> figure:nth-child(4)) .pj-interface-thumb { min-height: 112px; }
   .pj-board--agents #usage-screenshots .pj-interface:has(.pj-interface-grid > figure:nth-child(4)) > nav button { min-height: 40px; }
 }
