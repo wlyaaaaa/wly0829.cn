@@ -99,7 +99,8 @@
   const changesTitle = $('changes-title') || changesBox.querySelector('.part');
   document.querySelectorAll('#groups > .part, #changes + .part').forEach(el => el.setAttribute('data-keep', ''));
   changesBox.querySelectorAll(':scope > .part').forEach(el => el.setAttribute('data-keep', ''));
-  const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(1), name: '自动任务' });
+  const loadingCard = U.ghost.card(1);
+  const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: loadingCard, name: '自动任务' });
   const groupsRead = U.reading($('groups'), { ghost: U.ghost.rows(4) }), changesRead = U.reading(changesBox, { ghost: U.ghost.rows(3), slow: false });
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   // 后台按当天成功、出错的次数分了档（days7[].outcome.state，M779）：全成功绿、有出错但大部分成功黄、部分成功橙、全出错红；
@@ -544,7 +545,8 @@
         if (page || s.meta?.publicationRevoked) return;
         const loading = loadingBelowBanner(s), state = loading ? { phase: 'wait' } : s;
         if (loading || ['idle', 'wait', 'slow'].includes(s.phase)) heroRead.set(state);
-        groupsRead.set(state); changesRead.set(state);
+        const template = loading ? loadingCard : undefined;
+        groupsRead.set(state, template); changesRead.set(state, template);
       },
       data(d, meta) {
         const kind = meta.viewer?.kind || 'public';
