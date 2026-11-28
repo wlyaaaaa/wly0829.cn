@@ -317,7 +317,7 @@
     const card = (label, value, extra = '', cls = '') => `<div class="${cls}"><span>${esc(label)}</span>${value}${extra}</div>`;
     function requiredUnread() {
       const n = d.summary?.targets?.g?.required_unread;
-      return Number.isInteger(n) && n > 0 ? `<small>应备资料里还有 ${n} 类没读到副本状态</small>` : '';
+      return Number.isInteger(n) && n > 0 ? `<small>还有 ${n} 类应备资料的副本状态待核对</small>` : '';
     }
     const cards = [], gUnread = requiredUnread(), hRequired = sets.filter(s => s.h?.required === true), hCopies = sets.filter(s => hConfirmed(s.h));
     if (!offline() || totals.g || gUnread) cards.push(card(`G 盘${totals.g_partial ? '已读最新' : '最新副本'}`, big(stamp(totals.g), totals.g != null), gUnread));

@@ -644,7 +644,7 @@
     days.set(list ? { labels: recent.map(label), values: { active: recent.map((x) => x.active ?? null), away: recent.map((x) => x.away ?? null) }, quality: { active: recent.map((x) => S.partial(x, 'active') ? 'partial' : null), away: recent.map((x) => S.partial(x, 'away') ? 'partial' : null) }, notes: { active: recent.map((x) => S.partial(x, 'active') || x.active == null ? x.gap : null), away: recent.map((x) => (S.partial(x, 'away') || x.away == null) && !S.partial(x, 'active') && x.active != null ? x.gap : null) } } : null);
     if (compared.length < 14) {
       const known = compared.filter(day => day.active != null).length;
-      cmp.set({ labels: [] }); cmp.wait(known ? `已有 ${known} 天在用时长，凑不齐两组 7 天` : '没有读到每日在用时长');
+      cmp.set({ labels: [] }); cmp.wait(known ? `已有 ${known} 天在用时长，凑不齐两组 7 天` : '每日在用时长待补，凑不齐两组 7 天');
       return;
     }
     const now = compared.slice(-7), prev = compared.slice(-14, -7);
