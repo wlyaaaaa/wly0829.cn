@@ -8,6 +8,9 @@
 .issue-event-actor, .issue-event-extra { overflow-wrap: anywhere; }
 .issue-event-extra a { color: #00A650; }
 .dossier-card--state #facts:has(.issue-reading) .rec-fact { grid-template-columns: 116px minmax(0, 1fr); }
+/* 事项已在浮窗显示转圈，原按钮用可读的处理中标签。 */
+[data-record="item"] .dossier-card--state .rec-acts > .btn.is-busy { color: var(--ink); opacity: .75; cursor: progress; }
+[data-record="item"] .dossier-card--state .rec-acts > .btn.is-busy::after { content: none; }
 .rec-tail { white-space: nowrap; }
 .dossier__lead > .item-read-note { color: inherit; }
 .dossier .run__none.item-read-note { color: #6f6e68; }

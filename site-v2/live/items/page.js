@@ -15,7 +15,8 @@
     const reopen = U.itemReopenAction(it);
     if (reopen) list.unshift(reopen);
     if (it.open && !list.some(a => a.kind === 'open')) list.push({ ...(typeof it.open === 'string' ? (/^(https?:|\/)/.test(it.open) ? { href: it.open } : { target: it.open }) : it.open), kind: 'open', label: it.open.label || '打开对话' });
-    return U.goActions(it, list.map(a => typeof a.href === 'string' && a.href.startsWith('/live/') ? { ...a, href: route(a.href) } : a));
+    return U.goActions(it, list.map(a => typeof a.href === 'string' && a.href.startsWith('/live/') ? { ...a, href: route(a.href) } : a),
+      label => `<span>${markItemWords(label)}</span>`);
   };
   const optionActions = (d, q) => U.actions({ id: `${d.id}:question:${q.id}`, text: itemText(d) }, (q.options || []).map(o => ({ kind: 'copy', label: o, text: U.choiceText(d, itemText(d), q, o) })));
   function itemOrder(a, b) {
@@ -479,11 +480,12 @@
   const narrowItems = matchMedia('(max-width: 900px)');
   const itemWords = Intl.Segmenter && new Intl.Segmenter('zh-CN', { granularity: 'word' });
   narrowItems.addEventListener('change', redrawItems);
-  function wrapItemWords(html) {
+  function markItemWords(html) {
     // 字段已经过转义，只给汉字词加标记，保留原来的时间标记和链接。
-    return narrowItems.matches && itemWords ? html.replace(/<[^>]*>|[\p{Script=Han}]{2,}/gu, part => part.startsWith('<') ? part :
+    return itemWords ? html.replace(/<[^>]*>|[\p{Script=Han}]{2,}/gu, part => part.startsWith('<') ? part :
       Array.from(itemWords.segment(part), ({ segment }) => segment.length > 1 ? `<span class="item-word">${segment}</span>` : segment).join('')) : html;
   }
+  const wrapItemWords = html => narrowItems.matches ? markItemWords(html) : html;
   function detailTitle(text) {
     const title = text.replace(/\p{Script=Han}{2}(?=[。！？]?$)/u, '<span class="live-unit">$&</span>');
     return `${title}&nbsp;<span class="more__chev">›</span>`;

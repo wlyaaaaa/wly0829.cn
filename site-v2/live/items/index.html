@@ -64,9 +64,10 @@
     flex-wrap: nowrap; margin-inline-end: calc(-2.5 * var(--item-action-gap));
   }
   .page--items #groups .lb-card:has([data-slot="later"]) .lb-item > .row__acts:has(> [data-slot="pick"]) > .btn[data-slot="go"] {
-    flex: 0 1 auto; min-width: 0; height: auto; min-height: 26px; padding-block: 2px;
+    flex: 0 1 auto; min-width: 0; height: auto; min-height: 26px; padding: 2px 6px;
     white-space: normal; text-wrap: balance; overflow-wrap: anywhere;
   }
+  .page--items #groups .lb-item .btn--go .item-word { white-space: nowrap; }
 }
 @container (max-width: 320px) {
   /* 再窄时在去办入口后换行，其余的操作和勾选仍在一起。 */
