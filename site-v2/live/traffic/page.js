@@ -150,10 +150,11 @@
     const hasUpload = Number.isFinite(month?.upload), hasDownload = Number.isFinite(month?.download);
     const onlyOne = hasUpload !== hasDownload;
     const amount = hasUpload && hasDownload ? `本月累计 ${bytes(month.upload + month.download, partial(month, 'upload') || partial(month, 'download'))}`
-      : U.offline?.() ? '' : onlyOne ? '本月累计没读全 ·' : U.collectionText('本月累计', month);
+      : onlyOne ? `本月累计 ${bytes(hasUpload ? month.upload : month.download, true)}` : U.offline?.() ? '' : U.collectionText('本月累计', month);
     const gap = (partial(month, 'upload') || partial(month, 'download')) && month.gap;
+    const incomplete = onlyOne && !U.offline?.() && '本月累计没读全';
     const older = U.olderNote?.(month?.at || month?.to, month);
-    U.html($('month-total'), `${amount ? `<span>${esc(amount)}</span>` : ''}<span>只算走代理的</span>${gap ? `<small>${esc(gap)}</small>` : ''}${older ? `<small>${esc(older)}</small>` : ''}`);
+    U.html($('month-total'), `${amount ? `<span>${esc(amount)}</span>` : ''}<span>只算走代理的</span>${incomplete ? `<small>${incomplete}</small>` : ''}${gap ? `<small>${esc(gap)}</small>` : ''}${older ? `<small>${esc(older)}</small>` : ''}`);
   }
   function render(d) {
     const absent = !d; $('traffic-empty').hidden = !absent; $('traffic-empty').innerHTML = `<span class="lamp" aria-hidden="true"></span>${U.offline?.() ? '这块没存下来，连上后补上。' : '海外流量这次没读到'}`; document.querySelector('.l2-board').hidden = absent; hero.hidden = absent && !today;
@@ -218,7 +219,8 @@
   document.querySelectorAll('[data-days]').forEach(button => button.addEventListener('click', () => {
     if (U.offline?.() || button.dataset.days === days) return;
     days = button.dataset.days;
-    rangeStatus.textContent = `正在读${button.textContent.trim()}…`;
+    const at = traffic?.source_at ?? traffic?.to ?? traffic?.at;
+    rangeStatus.textContent = traffic ? (Number.isFinite(Date.parse(at)) ? `${when(at)} 的数` : '') : '加载中';
     const url = new URL(location.href); url.searchParams.set('days', days); history.replaceState(null, '', url);
     read();
   }));

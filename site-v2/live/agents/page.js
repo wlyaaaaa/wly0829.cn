@@ -446,13 +446,16 @@
       return;
     }
     const headerAt = state.offline || state.conn?.stage === 'retrying' ? state.conn?.shownAt : state.shownAt;
-    const headAt = asof(d.at, headerAt);
+    const waitingAt = !state.offline && (state.warming || state.conn?.stage === 'retrying') && T.when(d.at || state.shownAt);
+    const headAt = waitingAt ? `${waitingAt} 的数` : asof(d.at, headerAt);
     const html = `<div class="tp-head"><div><h1>智能体</h1><p>三家 AI 被管得对不对、估工期准不准、干了多少活，再往下是三家怎么被管：设置和钩子。</p></div>
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
       ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at) }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof }) || ''}${configSection(d)}${hooksSection(d)}`;
     T.paint(page.root, html);
     const rows = feed(d), reason = d.work_stats?.unavailable_reason;
     if (reason && !rows.some(row => row.text)) rows.push({ text: WORK_UNAVAILABLE.get(reason) ?? reason });
+    const savedFeed = state.offline && !rows.length && Array.isArray(d.feed) && T.when(d.at);
+    if (savedFeed) rows.push({ text: `${savedFeed} 的快讯 · 没有新动静` });
     page.tick.set(rows, { off: state.offline });
     if (!landed && location.hash === '#hours') {
       const section = document.getElementById('hours');
