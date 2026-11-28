@@ -14,16 +14,14 @@
 [data-personal-project] [data-card="profile"] { grid-area: profile; }
 [data-personal-project] [data-card="samples"] { grid-area: samples; }
 [data-personal-project] [data-card="theme"] { grid-area: theme; }
-[data-personal-project] [data-card="artifacts"] { grid-area: artifacts; }
-[data-personal-project] [data-card="changes"] { grid-area: changes; }
 [data-personal-project] [data-card="pp-more"] { grid-area: more; }
 #pj-board[data-personal-project="steam"] { grid-template-areas: "comparison comparison" "wardrobe more" "history more"; }
-.page--project #pj-board[data-personal-project="steam"] > [data-card="project-history"] { margin-top: 0; }
-#pj-board[data-personal-project="emerald"] { grid-template-areas: "bubbles background" "artifacts artifacts" "more changes"; }
-#pj-board[data-personal-project="github"] { grid-template-areas: "snake profile" "artifacts changes"; }
-#pj-board[data-personal-project="typora"] { grid-template-areas: "samples samples" "theme artifacts" "changes artifacts" "more more"; }
+.page--project #pj-board[data-personal-project] > [data-card="project-history"] { margin-top: 0; }
+#pj-board[data-personal-project="emerald"] { grid-template-areas: "bubbles background" "more more"; }
+#pj-board[data-personal-project="github"] { grid-template-areas: "snake profile"; }
+#pj-board[data-personal-project="typora"] { grid-template-areas: "samples samples" "theme more"; }
 [data-personal-project] .pj-card { display: flex; flex-direction: column; }
-[data-personal-project] .pj-sec--chart .pj-part, [data-personal-project] .pp-paged .pj-part { padding-right: 0; }
+[data-personal-project] .pj-sec--chart .pj-part { padding-right: 0; }
 [data-personal-project] .pj-card > .pj-sec:first-of-type > .pj-part > b { font-size: clamp(19px, 2.2vw, 24px); letter-spacing: 0; }
 [data-personal-project] .pp-title { display: inline-flex; align-items: center; gap: 11px; }
 .pp-title svg { width: 26px; height: 26px; flex: none; color: #00A650; }
@@ -79,16 +77,6 @@
 .pp-samples figure:nth-child(2) strong::before { background: #263b51; }
 .pp-samples figure:nth-child(3) strong::before { background: #087b40; }
 .pp-samples figcaption > span { font-size: 13px; color: var(--muted); }
-.pp-paged { display: flex; flex: 1; flex-direction: column; }
-.pp-paged > :is([data-p="page"], [data-p="foot"], [data-p="box"]) { display: none !important; }
-.pp-paged [data-p="main"] { margin-bottom: 0; }
-.pp-multiple#changes { min-block-size: 350px; }
-.pp-multiple#artifacts { min-block-size: 468px; }
-.pp-empty { color: var(--muted); list-style: none; padding: 12px 0; }
-.pp-pagination { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--hair); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); gap: 4px 16px; }
-.pp-pagination > span:last-child { display: flex; align-items: baseline; gap: 10px; }
-.pp-pagination button { white-space: nowrap; color: #087b40; }
-.pp-pagination button:disabled { color: var(--muted); cursor: default; }
 .pp-wallpapers { display: grid; grid-template-columns: minmax(0, 3.5fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 #artifacts .pp-wallpapers > .pp-wallpaper-card {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0;
@@ -111,7 +99,8 @@
 [data-personal-project="emerald"] #artifacts .pp-wallpapers:has(> .pp-bubbles) > .pp-wallpaper-card {
   grid-template-rows: auto auto auto 1fr auto;
 }
-[data-personal-project="emerald"] .pp-wallpapers > .pp-bubbles { grid-column: auto; }
+[data-personal-project="emerald"] .pp-wallpapers > .pp-bubbles { grid-column: auto; order: -1; }
+[data-personal-project="emerald"] .pp-wallpapers > .pp-mobile-wallpaper { order: 1; }
 [data-personal-project="emerald"] .pp-wallpapers:has(> .pp-bubbles) .pp-wallpaper {
   block-size: clamp(145px, 16vw, 242px);
   aspect-ratio: auto;
@@ -132,24 +121,25 @@
 @media (min-width: 1101px) {
   #pj-board[data-personal-project="steam"] + .pj-interface .pj-interface-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   [data-personal-project="steam"] [data-card="pp-more"] { align-self: stretch; }
+  [data-personal-project="github"] [data-card="contribution-snake"],
+  [data-personal-project="typora"] [data-card="pp-more"] { align-self: stretch; }
   [data-personal-project="emerald"] .pp-wallpapers:has(> .pp-bubbles) {
     grid-template-columns: minmax(0, 3.7fr) minmax(0, 3fr) minmax(246px, 2fr);
   }
-  [data-personal-project="emerald"] :is([data-card="bubbles"], [data-card="background"], [data-card="pp-more"], [data-card="changes"]) {
+  [data-personal-project="emerald"] :is([data-card="bubbles"], [data-card="background"]) {
     align-self: stretch;
   }
   [data-personal-project="emerald"] #changes .rows > .row { padding-block: 14px; }
   [data-personal-project="emerald"] #changes .rows > .row::before { top: 21px; }
   [data-personal-project="emerald"] #changes .rows > .row::after { top: 32px; bottom: -17px; }
   [data-personal-project="typora"] .pp-preview-tools { margin-top: -42px; margin-bottom: 20px; }
-  [data-personal-project="typora"] :is([data-card="artifacts"], [data-card="changes"]) { align-self: stretch; }
 }
 @media (max-width: 1100px) {
   .page--project #pj-board[data-personal-project] { grid-template-columns: minmax(0, 1fr); }
   #pj-board[data-personal-project="steam"] { grid-template-areas: "comparison" "wardrobe" "history" "more"; }
-  #pj-board[data-personal-project="emerald"] { grid-template-areas: "bubbles" "background" "artifacts" "more" "changes"; }
+  #pj-board[data-personal-project="emerald"] { grid-template-areas: "bubbles" "background" "more"; }
   [data-personal-project="emerald"] #artifacts .pp-wallpaper-card:not(.pp-bubbles, .pp-mobile-wallpaper) .row__sub { text-wrap: pretty; }
-  #pj-board[data-personal-project="github"] { grid-template-areas: "snake" "profile" "artifacts" "changes"; }
-  #pj-board[data-personal-project="typora"] { grid-template-areas: "samples" "theme" "artifacts" "changes" "more"; }
+  #pj-board[data-personal-project="github"] { grid-template-areas: "snake" "profile"; }
+  #pj-board[data-personal-project="typora"] { grid-template-areas: "samples" "theme" "more"; }
   .pp-samples figcaption strong { gap: 4px; font-size: 12px; }
 }
