@@ -18,6 +18,17 @@
   const day = s => s.replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, m, d) => `${y ? y + '年' : ''}${+m}月${+d}日`);
   const footer = (...parts) => `<div class="ab-footer">${parts.filter(Boolean).join('')}</div>`;
 
+  function historyEntry(event, stamp) {
+    const effective = stamp(event.at);
+    const notes = [['记入流水', event.observed_at], ['建立版本', event.created_at]]
+      .map(([title, at]) => {
+        if (!at || effective && Math.abs(Date.parse(at) - Date.parse(event.at)) < 60000) return '';
+        return `${title} ${stamp(at)}`;
+      }).filter(Boolean);
+    return `<li>${link(RULES, event.version, false)}<span>${esc(effective || event.time_gap || '生效时刻未留')}</span>
+      <span>${event.kind === 'rolled_back' ? '退回' : '发布'}</span><small>${esc(notes.join(' · '))}</small></li>`;
+  }
+
   function timeline(block, events, current, stamp) {
     const currentIndex = events.findLastIndex(e => e.version === current);
     const max = Math.max(0, Math.ceil(events.length / 12) - 1);
@@ -27,9 +38,11 @@
     const dots = events.slice(start, end).map((e, i) => `<li${i + start === currentIndex ? ' aria-current="true"' : ''}>${link(RULES, e.version, false)}<small>${esc(stamp(e.at) || '时刻未留')}${e.kind === 'rolled_back' ? ' · 退回' : ''}</small></li>`).join('');
     const windowHtml = `<div class="ab-history-nav">${button(1, '‹ 更早', page < max)}${button(-1, '较新 ›', page > 0)}</div><ol class="ab-axis" aria-label="规则生效时间">${dots}</ol>`;
     const shown = block.historyShown || 12;
-    const entries = events.slice(-shown).reverse().map(e => `<li>${link(RULES, e.version, false)}${e.kind === 'rolled_back' ? ' · 退回' : ''} · ${esc(e.at ? stamp(e.at) + ' 生效' : '生效时刻未留')}${e.observed_at ? ` · 观察于 ${esc(stamp(e.observed_at))}` : ''}${e.created_at ? ` · 目录创建于 ${esc(stamp(e.created_at))}` : ''}${e.time_gap ? ` · ${esc(e.time_gap)}` : ''}</li>`).join('');
-    const list = `<ol>${entries}</ol>${shown < events.length ? '<button type="button" data-rule-more>再看 12 条 ›</button>' : ''}`;
-    return { windowHtml, list };
+    const entries = events.slice(-shown).reverse().map(e => historyEntry(e, stamp)).join('');
+    const list = `<div class="ab-history-head" aria-hidden="true"><span>版本</span><span>生效时间</span><span>动作</span><span>补充时间</span></div>
+      <ol role="list">${entries}</ol>`;
+    const more = shown < events.length ? '<button type="button" data-rule-more>再看 12 条 ›</button>' : '';
+    return { windowHtml, list, more };
   }
   function ruleCard(block, data, history, active, switches, stamp, route) {
     const current = version(history.current_version) || version(active?.value);
@@ -59,6 +72,7 @@
     </div>
     <details class="ab-events"${details ? ' open' : ''}><summary class="live-disclosure">逐版记录 ${num(events.length)} 条 <span class="disclosure-chev">›</span></summary>
       <div class="ab-history-list">${timelineHtml.list}</div>${from && history.history_gap ? `<p class="ab-muted">${esc(stamp(from))} 开始记录发布和退回，之前只有留存版本。</p>` : ''}
+      <div class="ab-history-nav ab-history-actions">${timelineHtml.more}<button type="button" data-rule-close>收起逐版记录</button></div>
     </details>
     <div class="ab-alignment">
       <div><b>三家入口用的是这版吗</b><div class="ab-providers">${providers}</div></div>
@@ -66,6 +80,13 @@
       <div>${link(route(AGENTS + '#settings'), '各家详情去智能体')}${link(RULES, '读规则正文')}</div>
     </div>`);
     block.viz.onclick = event => {
+      if (event.target.closest('[data-rule-close]')) {
+        const list = block.viz.querySelector('.ab-events'), summary = list.querySelector('summary');
+        list.open = false;
+        summary.focus({ preventScroll: true });
+        summary.scrollIntoView({ block: 'nearest' });
+        return;
+      }
       const change = event.target.closest('[data-rule-page]');
       if (change) block.historyPage += Number(change.dataset.rulePage);
       else if (event.target.closest('[data-rule-more]')) block.historyShown = (block.historyShown || 12) + 12;
@@ -130,29 +151,33 @@
 
     const supply = metric('supply_health'), recorded = metric('skills_recorded'), used = metric('skills_30'), gaps = skills?.gaps || value('skill_data_gaps');
     const pluginScope = /（([^）]*插件[^）]*)）/.exec(recorded?.label || '')?.[1];
-    const rows = HOSTS.map(host => {
-      const s = label(skills?.providers, host);
-      return `<tr><th scope="row">${host}</th><td>${lowerNum(s.d7 ?? value(host.toLowerCase() + '_d7'), s.lower_bound)}</td><td>${lowerNum(s.d30 ?? value(host.toLowerCase() + '_d30'), s.lower_bound)}</td><td>${lowerNum(s.total ?? value(host.toLowerCase() + '_total'), s.lower_bound)}</td><td>${esc(stamp(s.at) || '—')} ${old(s)}</td></tr>`;
+    const providers = HOSTS.map(host => ({ ...label(skills?.providers, host), host }));
+    const partialHosts = providers.filter(s => s.lower_bound).map(s => s.host);
+    const lowerNote = partialHosts.length ? `表中${partialHosts.length === HOSTS.length ? '三家' : ` ${partialHosts.join('、')} `}的次数是已统计的下限。` : '';
+    const rows = providers.map(s => {
+      const fallback = s.host.toLowerCase();
+      return `<tr><th scope="row">${s.host}</th><td>${num(s.d7 ?? value(fallback + '_d7'))}</td><td>${num(s.d30 ?? value(fallback + '_d30'))}</td><td>${num(s.total ?? value(fallback + '_total'))}</td><td>${esc(stamp(s.at) || '—')} ${old(s)}</td></tr>`;
     }).join('');
-    const usageNote = Number.isFinite(gaps?.invalid) ? `账本读取坏行 ${num(gaps.invalid)}${gaps.changed ? ' · 读取时有文件更新' : ''}` : '';
     const skillsBlock = make('skills', '技能 · 接上没有、用没用');
     U.html(skillsBlock.viz, `
-      <div class="ab-flow">${tile('在供（不含插件）', `${link(SKILLS, num(value('supplied')), false)} 个`)}
+      <div class="ab-flow">${tile('在供技能', `${link(SKILLS, num(value('supplied')), false)} 个<small>不含插件</small>`)}
         ${tile('供应检查', text(supply?.value ?? supply?.text ?? '—', '供应检查', viewer) + cutoff(atOf(supply), supply))}
-        ${tile('近 30 天有使用记录', `${num(recorded?.value)} 个${pluginScope ? `<small>${esc(pluginScope)}</small>` : ''}`)}</div>
+        ${tile('近30天有记录', `${num(recorded?.value)} 个${pluginScope ? `<small>${esc(pluginScope)}</small>` : ''}`)}</div>
       <p>${number(value('skills_30'), '次', window.LiveProjectViz.lower(used, 'value'))} <small>近 30 天在供技能合计</small></p>
       <table class="ab-skills"><thead><tr><th scope="col">AI</th><th scope="col">近 7 天</th><th scope="col">近 30 天</th><th scope="col">累计</th><th scope="col">记到哪天</th></tr></thead><tbody>${rows}</tbody></table>
-      ${note(usageNote)}${footer(recordLink(metric('skill_rows'), `每项明细${Number.isFinite(recorded?.value) ? ` ${num(recorded.value)} 项` : ''}`), link(route(AGENTS + '#skills-used'), '按家详情去智能体'))}`);
+      ${note(lowerNote)}${footer(recordLink(metric('skill_rows'), `每项明细${Number.isFinite(recorded?.value) ? ` ${num(recorded.value)} 项` : ''}`), link(route(AGENTS + '#skills-used'), '按家详情去智能体'))}`);
 
     const skillCoverage = (gaps?.providers || []).map(row => {
-      if (row.deferred_files > 0) return `${row.host} ${num(row.deferred_files)} 份记录待核`;
-      if (row.history_status === 'unavailable') return `${row.host} 的历史账本未计入`;
-      if (row.unverified_sources > 0) return `${row.host} ${num(row.unverified_sources)} 份来源待核`;
+      const hostCount = count => `<span class="ab-keep">${esc(row.host)} ${num(count)} 份</span>`;
+      if (row.deferred_files > 0) return `${hostCount(row.deferred_files)}旧记录还在补算，补算后数字还可能增加。`;
+      if (row.history_status === 'unavailable') return `${esc(row.host)} 的次数按现有记录统计，旧账本另计。`;
+      if (row.unverified_sources > 0) return `${hostCount(row.unverified_sources)}来源暂未纳入，次数只算能确认的记录。`;
       return '';
-    }).filter(Boolean).join('。');
+    }).filter(Boolean);
     const antigravityScope = metric('antigravity_d7')?.note;
-    const skillNotes = [antigravityScope && `Antigravity：${antigravityScope}。`, skillCoverage].filter(Boolean);
-    U.html(skillsBlock.explain, esc(skillNotes.join(' ')));
+    const skillNotes = [antigravityScope && esc(`Antigravity：${antigravityScope}。`), ...skillCoverage,
+      gaps?.invalid > 0 && `另有 ${num(gaps.invalid)} 行账本记录暂未计入。`, gaps?.changed && '账本正在更新。'].filter(Boolean);
+    U.html(skillsBlock.explain, skillNotes.join('<br>'));
     skillsBlock.explain.hidden = !skillNotes.length;
 
     const archived = value('quotes') || {}, latest = value('quotes_latest') || {}, quoteAt = quotes?.at || atOf(metric('quotes'));
@@ -184,14 +209,14 @@
       ${footer(cutoff(atOf(composition) || d.size?.at, composition || d.size))}`);
     U.html(make('usage-screenshots', '').head, '<b>10 月 8 日那时的用量截图</b>');
     const destinations = [
-      [route(AGENTS + '#settings'), '三家读到哪版', '各家入口版本和现行版对齐情况'],
-      [route(AGENTS + '#hooks'), '钩子表', '后台提醒程序跑多久、有没有出错'],
-      [route(AGENTS + '#skills-used'), '三家用技能', '哪家用过哪些技能、用了几次'],
-      [route(AGENTS + '#talk'), '说了几句', '今天和近 7 天跟 AI 说的话'],
-      [RULES, '规则正文', '网站上能读的那版全文'],
-      [SKILLS, '技能目录', '每个技能能做什么'],
+      [route(AGENTS + '#settings'), '三家读到哪版', '各家入口版本和现行版对齐情况', 'versions'],
+      [route(AGENTS + '#hooks'), '钩子表', '后台提醒程序跑多久、有没有出错', 'hooks'],
+      [route(AGENTS + '#skills-used'), '三家用技能', '哪家用过哪些技能、用了几次', 'skills'],
+      [route(AGENTS + '#talk'), '说了几句', '今天和近 7 天跟 AI 说的话', 'talk'],
+      [RULES, '规则正文', '网站上能读的那版全文', 'rules'],
+      [SKILLS, '技能目录', '每个技能能做什么', 'catalog'],
     ];
-    card('agents-links', '去实况里看', `<ul class="ab-links">${destinations.map(([href, title, copy]) => `<li><a href="${esc(href)}"><b>${title}</b><small>${copy}</small><span aria-hidden="true">›</span></a></li>`).join('')}</ul>`);
+    card('agents-links', '去实况里看', `<ul class="ab-links">${destinations.map(([href, title, copy, icon]) => `<li><a href="${esc(href)}"><i class="ab-link-icon is-${icon}" aria-hidden="true"></i><b>${title}</b><small>${copy}</small><span aria-hidden="true">›</span></a></li>`).join('')}</ul>`);
     return blocks;
   }
 
