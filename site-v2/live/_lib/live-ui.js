@@ -663,7 +663,7 @@
   // 新私事规则：访客侧不再画“另有 N 条仅本人可见”（后台也不再按条藏）。
   function privateSummary() { return ''; }
   function mergePrivateRows(rows) { return rows; }
-  const INTENT = { done: '复制给 AI', decline: '不办了', later: '晚点提醒', ack: '我知道了', close_report: '关掉' };
+  const INTENT = { done: '复制给 AI', decline: '不办了', later: '晚点提醒', ack: '我知道了', close_report: '关掉', reopen: '重新办' };
   const CONFIRM_ITEM = {
     decline: { action: 'dismiss', title: '这件不办了？', note: '马上从“等你的事”撤下，记进退出记录，手机不再提醒。', cancel: '再想想', confirm: '不办了', saved: '已关掉，记为你不办了', state: '你说不办了' },
     done: { title: '复制办理结果？', note: '把这段话贴给 AI。AI 核实后按编号关卡。', cancel: '取消', confirm: '复制给 AI' },
@@ -671,9 +671,10 @@
     later: { action: 'snooze', title: '晚点再提醒？', note: '移到“你放着”，明天上午 10 点再提醒。', cancel: '取消', confirm: '明天再提醒', saved: '已放到你放着，明早 10:00 再提醒', state: '晚点再提醒' },
     ack: { action: 'ack', title: '确认已知？', note: '马上从“等你的事”撤下，并写入退出记录。', cancel: '取消', confirm: '我知道了', saved: '已记下：我知道了', state: '本人已知' },
     close_report: { action: 'dismiss', title: '关掉这份汇报？', note: '从“等你答的汇报”撤下，保留原链接和关闭记录。', cancel: '取消', confirm: '关掉', saved: '已关掉这份汇报', state: '汇报已关闭' },
+    reopen: { action: 'reopen', title: '重新办这件事？', note: '重新放回“等你的事”，原来的了结记录照常保留。', cancel: '取消', confirm: '重新办', saved: '已重新办' },
   };
   const MANY_TITLE = { decline: '这 N 件都不办了？', done: '复制这 N 件的办理结果？', decline_copy: '复制这 N 件的后续给 AI？',
-    later: '这 N 件都晚点再提醒？', ack: '这 N 件都确认已知？', close_report: '关掉这 N 份汇报？' };
+    later: '这 N 件都晚点再提醒？', ack: '这 N 件都确认已知？', close_report: '关掉这 N 份汇报？', reopen: '重新办这 N 件事？' };
   // 后台原原因留在回执和日志里。页面只给能读懂的办理提示。
   const FAILED_TEXT = {
     cockpit_action_not_allowed: '后台现在不让这张卡这样办，没保存上。卡先留着，可以点“问情况”交给 AI 处理。',
@@ -704,8 +705,16 @@
     return Object.hasOwn(FAILED_TEXT, error) ? '' : '后台没给能看懂的原因，刷新看看保存上没有。';
   }
   const itemWrites = new Set();
+  function itemReopenAction(item) {
+    if (!item.closed || !item.owner_actions?.includes('reopen')) return null;
+    const saved = savedWrites()[item.id];
+    if (saved?.intent === 'reopen' && saved.version === item.item_version) return null;
+    return { kind: 'direct', intent: 'reopen', label: INTENT.reopen };
+  }
   function itemIntent(item, action) {
-    if (item.closed || !action || !['copy', 'direct'].includes(action.kind)) return '';
+    if (!action || !['copy', 'direct'].includes(action.kind)) return '';
+    if (action.intent === 'reopen') return itemReopenAction(item) ? 'reopen' : '';
+    if (item.closed) return '';
     const key = action.intent === 'decline' && item.decline_followup ? 'decline_copy' : action.intent;
     return (item.owner_source_id || action.kind === 'direct' || item.item_version) && CONFIRM_ITEM[key] ? key : '';
   }
@@ -768,7 +777,7 @@
   }
   function savedWrite(item) {
     const hit = item && savedWrites()[item.id];
-    return hit && !item.closed && hit.version === item.item_version && hit.kind === item.kind ? hit : null;
+    return hit && hit.intent !== 'reopen' && !item.closed && hit.version === item.item_version && hit.kind === item.kind ? hit : null;
   }
   const savedItemClosures = () => Object.values(savedWrites()).filter(write => write.exit || write.ack);
   const justSaved = item => !!savedWrite(item);
@@ -839,12 +848,14 @@
     failedReceipts.delete(key(plan));
     const receipt = itemReceipt('正在保存…', rows.length > 1 ? rows.length + ' 件' : nameOf(rows[0]));
     const onAccepted = () => receipt.set('busy', ITEM_RECEIPT_ACCEPTED);
+    let refresh = false;
     try {
       const copying = follow.length ? copy(follow.map(({ item, intent }) => live.copy(item, intent === 'decline_copy' ? 'decline' : intent)).join('\n\n')) : null;
       const receipts = !writes.length ? {} : batch
         ? await live.ownerBatch(writes.map(p => ({ item: p.item, action: CONFIRM_ITEM[p.intent].action })), !!resume, onAccepted)
         : (await writeItems(live, writes.map(p => p.item), CONFIRM_ITEM[writes[0].intent].action, true, !!resume, onAccepted)).receipts;
       const applied = id => receipts[id]?.status === 'applied';
+      refresh = writes.some(p => p.intent !== 'reopen' || applied(p.item.id));
       const waiting = id => ['waiting_undo', 'unknown'].includes(receipts[id]?.status);
       const saved = writes.filter(p => applied(p.item.id));
       const unsure = writes.filter(p => waiting(p.item.id));
@@ -873,7 +884,7 @@
       const reportSaved = saved.filter(p => p.intent === 'close_report').length;
       const count = (n, text) => n && text + ' ' + n + ' 件';
       const head = batch && writes.length ? [
-        count(saved.length, '保存上'), count(failed.length, '没保存上'),
+        count(saved.length, writes.every(p => p.intent === 'reopen') ? '已重新办' : '保存上'), count(failed.length, '没保存上'),
         count(accepted, ITEM_RECEIPT_ACCEPTED), count(unsure.length - accepted, ITEM_RECEIPT_UNKNOWN),
       ].filter(Boolean).join('，') : saved.length ? savedText(saved[0]) : failed.length
         ? (receipts[failed[0].item.id]?.status === 'missing' ? ITEM_RECEIPT_MISSING : '没保存上：' + failureText(failed[0]))
@@ -887,13 +898,13 @@
       const state = failed.length || (follow.length && !copied) ? 'fail' : unsure.length ? 'busy' : 'ok';
       receipt.set(state, head, { name: details,
         error: failed.map(p => receipts[p.item.id]?.error).filter(Boolean).join(','),
-        retry: left.length ? () => saveItems(left.map(p => ({ ...p, item: latestItem(p.item) })), { trigger, complete, batch }) : null });
+        retry: left.length ? () => saveItems(left.map(p => p.intent === 'reopen' ? p : { ...p, item: latestItem(p.item) }), { trigger, complete, batch }) : null });
       if (left.length) failedReceipts.set(key(left), receipt);
     } finally {
       rows.forEach(item => itemWrites.delete(item.id));
       busy(false);
     }
-    if (writes.length) void live.refresh();
+    if (refresh) void live.refresh();
   }
   // 回到同一页时恢复整次操作，包括不同办法。
   let resumeChecked = false;
@@ -1045,7 +1056,7 @@
     return list.map((a, i) => {
       const label = fieldHtml(a.label || a.href?.label || '问情况', { name: a.kind === 'open' ? '打开' : '问情况', place: 'button' }), pc = a.kind === 'open' || INTENT[a.intent] ? ' data-needs-pc' : '';
       // 每种按钮占固定的一列（问情况／关掉类／晚点提醒），哪行少一个也不挪位（本人 11-23 圈的对不齐）
-      const slot = ` data-slot="${a.kind === 'open' ? 'go' : a.intent === 'later' ? 'later' : INTENT[a.intent] ? 'close' : a.intent === 'ask' || a.label === '问情况' ? 'ask' : 'go'}"`;
+      const slot = ` data-slot="${a.kind === 'open' ? 'go' : ['later', 'reopen'].includes(a.intent) ? a.intent : INTENT[a.intent] ? 'close' : a.intent === 'ask' || a.label === '问情况' ? 'ask' : 'go'}"`;
       if (a.kind === 'open' && typeof a.href === 'string' && a.href && !/^(file:|[a-z]:[\\/]|\\\\)/i.test(a.href)) {
         return `<a class="btn btn--sm" href="${esc(a.href)}"${/^https:\/\//i.test(a.href) ? ' target="_blank" rel="noopener"' : ''} ${binding} data-open="${i}"${slot}${pc} data-mo-press>${label}</a>`;
       }
@@ -1956,5 +1967,5 @@
       unavailable_since: row.unavailable_since || expired,
       last_online: row.last_online || (row.state === 'online' && age >= 0 ? row.observed_at : null) };
   }
-  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
+  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
 })();

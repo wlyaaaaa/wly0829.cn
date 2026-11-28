@@ -1089,6 +1089,7 @@
         viewerKind = 'public';
         window.LiveView?.owner({ kind: 'public', device: 'invalid' });
       }
+      if (response.status === 202 && data.action === 'reopen') return { ...result, status: 'waiting_undo' };
       if (response.status < 500 && result?.status) return result;
     } catch { /* 原请求可能已经写入，须按同一提交编号核对。 */ }
     return null;
@@ -1202,14 +1203,15 @@
           actions.push(write.data);
           keepWrite(key, write);
         }
-        return { id: item.id, key, send, write };
+        return { id: item.id, action, key, send, write };
       });
       const response = actions.length ? await sendOwnerAction(token, { actions }, true) : null;
       const replies = new Map(Array.isArray(response?.results) ? response.results.map(result => [result.item_id, result]) : []);
-      return Object.fromEntries(await Promise.all(writes.map(async ({ id, key, send, write }) => {
+      return Object.fromEntries(await Promise.all(writes.map(async ({ id, action, key, send, write }) => {
         if (!write) return [id, unknownWrite()];
         let result = send ? replies.get(id) || (response?.status === 'error' ? response : null) : write.result;
         if (+result?.http_status === 202) result = { ...result, status: 'waiting_undo' };
+        if (send && action === 'reopen' && result?.status === 'applied') result = null;
         if (!result?.status || result.status === 'unknown' || result.status === 'waiting_undo') {
           result = await checkKeptWrite(token, write, result?.status === 'waiting_undo' ? result : null, onAccepted);
         }
@@ -1245,6 +1247,7 @@
       }
       write.request ||= (async () => {
         let result = await sendOwnerAction(token, write.data);
+        if (action === 'reopen' && result?.status === 'applied') result = null;
         // 留在当前页等，也和刷新后一样只读查同一张回执。
         if (followReceipt && (!result || result.status === 'waiting_undo')) {
           result = await checkKeptWrite(token, write, result, onAccepted);

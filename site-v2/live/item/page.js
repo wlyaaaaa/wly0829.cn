@@ -147,7 +147,12 @@
     }
     if (note) { note.hidden = !notes || privateItem; U.html(note, notes); }
     // 不单独放“复制给 AI”，问情况就是复制给 AI（M458）；登记带的去处排第一（M491）
-    let acts = (d.actions || []).filter(a => a.intent !== 'done' && (!(d.closed || confirmed) || !['later', 'ack', 'decline', 'close_report'].includes(a.intent))).map(a => a.intent === 'ask' ? { ...a, label: '问情况' } : a);
+    let acts = (d.actions || []).filter(a => !['done', 'reopen'].includes(a.intent) && (!(d.closed || confirmed) || !['later', 'ack', 'decline', 'close_report'].includes(a.intent))).map(a => a.intent === 'ask' ? { ...a, label: '问情况' } : a);
+    const reopen = U.itemReopenAction(d);
+    if (reopen) {
+      if (!acts.some(a => a.intent === 'ask')) acts.unshift({ kind: 'copy', intent: 'ask', label: '问情况' });
+      acts.splice(acts.findIndex(a => a.intent === 'ask') + 1, 0, reopen);
+    }
     if (d.open && !acts.some(a => a.kind === 'open')) acts.push({ ...(typeof d.open === 'string' ? (/^(https?:|\/)/.test(d.open) ? { href: d.open } : { target: d.open }) : d.open), kind: 'open', label: d.open.label || '打开对话' });
     acts = [...acts.filter(a => a.kind === 'open' && /^https:\/\//i.test(a.href || '')), ...acts.filter(a => !(a.kind === 'open' && /^https:\/\//i.test(a.href || '')))];
     part('acts').hidden = !acts.length; U.html(part('acts'), U.goActions(d, acts));
@@ -330,6 +335,7 @@
     // 最新详情的各段正文没有历史版本。选中的了结早于这份内容时，只展示有时刻依据的记录。
     const born = r.episode_at || r.born;
     record = newer ? { id: r.id, owner_source_id: r.owner_source_id, text: '这件事', closed: r.closed, reopened: r.reopened,
+      item_version: r.item_version, owner_actions: r.owner_actions,
       // 问情况按原编号生成提示词，不带较新回包里的动作正文。
       actions: r.actions?.some(a => a.kind === 'copy' && a.intent === 'ask') ? [{ kind: 'copy', intent: 'ask' }] : [],
       born: Date.parse(born) <= closedAt ? born : null, archiveWithoutHistory: r.archiveWithoutHistory } : r;
