@@ -178,7 +178,7 @@
   function compactionDisclosure(c) {
     const compact = c?.compaction, events = compact?.events;
     if (!(compact?.count >= 1) || !events?.some(compactionFacts)) return '';
-    return `<details class="chat-think row__sub"><summary>压缩记录</summary><p>${esc(compactionTimes(compact, events))}</p></details>`;
+    return `<details class="chat-think row__sub" style="grid-template-columns:minmax(max-content,1fr) minmax(0,max-content)"><summary>压缩记录</summary><p>${esc(compactionTimes(compact, events))}</p></details>`;
   }
   function detail(host, c) {
     let line = host.parentElement.querySelector('[data-compaction]');

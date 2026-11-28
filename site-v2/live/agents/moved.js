@@ -193,7 +193,7 @@
     const notes = [line, lag, ...later, ...unverified, w.onlyTop.length ? `${w.onlyTop.join('、')} 只给了用得最多的 5 个，别的技能这一家那一段没画` : '',
       !f && rows.length && (unread.length ? `${unread.join('、')} ${SKILLS_UNREAD}` : ''),
       !f && rows.length && (pending.length ? `${pending.join('、')} ${SKILLS_PENDING}` : ''),
-      lower.length ? `${lower.join('、')} 只记得到能确认的，写的是至少` : '',
+      lower.length ? `${lower.join('、')} 只算能确认的，所以写“至少”` : '',
       known(s.invalid) && s.invalid > 0 ? `技能记录里有 ${int(s.invalid)} 行坏了，没算进来` : ''].filter(Boolean);
     const interval = s.refresh > 0 && (s.refresh % 60 ? `${int(s.refresh)} 秒` : T.duration(s.refresh));
     const reading = [asof(s.at, summaryAt), interval && `约每 ${interval}汇总一次`, s.latest && `最近一次用技能在 ${T.when(s.latest)}`].filter(Boolean).join(' · ');
