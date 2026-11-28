@@ -17,6 +17,10 @@
   const artifactRecordFields = { freeze_records: 'at', phone_batch: 'last_received_at', inventory_report: 'at', governance: null };
   const recordAt = id === 'pcconfig' && Object.hasOwn(artifactRecordFields, section) && params.get('record');
   const archives = section === 'archives', knowledge = id === 'daily-preferences' && /^group-[0-5]$/.test(section);
+  const wechatArchive = id === 'wechatdirect' && ['archive_records', 'owner_archives'].includes(section);
+  if (wechatArchive) $('record-body').before($('record-note'));
+  const pageDwell = id === 'wly0829.cn' && section === 'dwell';
+  if (pageDwell) $('record-body').classList.add('rec-dwell');
   // 只在最外面挂一个（LOOKS1126 ②）：本人版说明书这一类（资料速查除外）类名旁已挂“这一类的认识原文访客看不到”，
   // 下面各条正文、详细内容再标“访客看不到”的不再重复挂；“对外换了说法”照旧挂。类名本身被标了的，类名旁挂的是那个签，各条照旧挂
   const quietRows = () => knowledge && recordViewer === 'owner' && section !== 'group-4'
@@ -92,6 +96,12 @@
       ['page', '页面'], ['observed_seconds', '累计可见秒数'], ['samples', '有时长的次数'],
       ['unknown_opens', '时长未知的次数'], ['median_seconds', '时长中位数（秒）'], ['last_report_at', '最后回传时刻'],
     ],
+    'wly0829.cn/speed': [
+      ['group', '省份和运营商'], ['ttfb_ms', '首字节（毫秒）'], ['ttfb_samples', '首字节样本数'],
+      ['dom_ms', '页面就绪（毫秒）'], ['dom_samples', '就绪样本数'],
+      ['load_ms', '加载完成（毫秒）'], ['load_samples', '加载完成样本数'],
+    ],
+    'wly0829.cn/crawlers': [['ua', '爬虫'], ['requests', '请求数'], ['dates', '日期']],
   };
   // 后台多给的几列（原件书架未走完的位置、手机每天的计步和应用清单）：两版同一套，回包里有这一列就画，没有就不摆（本人禁令 11-24 14:16）
   const extraBusinessFields = {
@@ -361,7 +371,7 @@
     const hiddenOnly = !ordered.length && d.hidden > 0;
     // 后端本来就不给的字段，那一列不摆；给了但没数的格子照旧写原因或“还在采集”
     const has = (...keys) => items.some(r => r && typeof r === 'object' && keys.some(k => k in r && r[k] !== ''));
-    const keep = knowledge ? [true, true, true] : skills ? [true, has('count'), has('last')] : [true, has(...STATE_KEYS, 'text', 'detail'), has(...TIME_KEYS)];
+    const keep = knowledge ? [true, true, true] : skills ? [true, has('count'), has('last')] : [true, has(...STATE_KEYS, 'text', 'detail'), has(...TIME_KEYS) || wechatArchive && has('at_gap')];
     const extra = ['skill_usage', 'skill_rows', 'software_versions'].includes(section) ? projectRecordTable(d, ordered) : null;
     let { columns, rows } = extra || (siteTodo ? siteTodoTable(d, ordered) : measurementTable(d, ordered) || businessTable(d, ordered)) || {
       columns: book.columns.filter((_, i) => keep[i]),
@@ -370,8 +380,11 @@
     let caption = '';
     // 每一行同一个时刻：时刻只在账簿底下写一次，不占一列
     const last = columns.length - 1;
-    if (!skills && last > 0 && columns[last].id === 'at' && rows.filter(r => !r.wide && !r.locked).length > 1 && rows.filter(r => !r.wide && !r.locked).every((r, _, all) => r.cells[last] === all[0].cells[last])) {
-      caption = `${text(columns[last].label)} ${rows.find(r => !r.wide && !r.locked).cells[last]}`;
+    const oldWechatBatch = wechatArchive && d.total === 5 && ordered.length === 5 &&
+      ordered.every(r => !r.at && /^(?:当时没记|11\s*月\s*16\s*日\s+12:34\s*核对)$/.test(U.fieldText(r.at_gap, recordViewer)));
+    const timedRows = rows.filter(r => !r.wide && !r.locked);
+    if (!skills && last > 0 && columns[last].id === 'at' && (oldWechatBatch || timedRows.length > 1 && timedRows.every(r => r.cells[last] === timedRows[0].cells[last]))) {
+      caption = oldWechatBatch ? '5 份都在 11月16日 12:34 核对' : `${text(columns[last].label)} ${timedRows[0].cells[last]}`;
       columns = columns.slice(0, last);
       rows = rows.map(r => r.wide ? r : { ...r, cells: r.cells.slice(0, last) });
     }
@@ -458,7 +471,7 @@
       U.html($('record-note'), knowledge ? `<span class="record-veil__tag"><b>${esc(`这里是${n == null ? '' : ` ${n.toLocaleString('zh-CN')} 条`}关于${name}的认识`)}</b><span>本人版能看到全部，所以不予展示</span></span>` : esc(`${name}的原文仅本人可见。`));
       return;
     }
-    U.html($('record-note'), [d.note && text(d.note), ...extra].filter(Boolean).join(' · '));
+    U.html($('record-note'), [d.note && text(d.note), wechatArchive && items.length && '完成时间从11月16日起才有记录', ...extra].filter(Boolean).join(wechatArchive ? '<br>' : ' · '));
   }
   function projectRecordTable(data, ordered) {
     const A = window.ProjectAdditions;
@@ -527,15 +540,23 @@
     const key = `${id}/${section}`;
     const spec = extraBusinessFields[key] || businessFields[key];
     if (!spec || !ordered.length) return null;
+    const field = (row, name) => {
+      const reading = row[name] ?? row[`${name}_gap`];
+      if (reading != null || key !== 'wly0829.cn/speed') return reading;
+      const [metric, unit] = name.split('_');
+      return row[metric]?.[unit === 'ms' ? 'median' : 'samples'];
+    };
     const [name, ...rest] = spec;
-    const fields = rest.filter(([key]) => ordered.some(r => r[key] != null || r[`${key}_gap`]));
+    const fields = rest.filter(([key]) => ordered.some(r => field(r, key) != null));
     const columns = [name, ...fields].map(([id, label]) => ({ id, label }));
     const rows = ordered.map((r, i) => {
       const row = bookRow(r, d, i, r[name[0]]);
       if (row.wide) return row;
       const cells = fields.map(([key, label, kind]) => {
         if (row.locked) return '';
-        let value = r[key] ?? r[`${key}_gap`];
+        let value = field(r, key);
+        if (Array.isArray(value)) value = value.join('、');
+        if (pageDwell && key.endsWith('_seconds') && Number.isFinite(value)) value = Number(value.toFixed(2));
         if (typeof value === 'string' && (key.endsWith('_at') || key === 'through' || kind === 'time')) value = format(value);
         // 本人版：后台在这一行的 visitor_labels 里标了这一列的（如原件书架的目录访客拿不到），格子里挂签
         const tag = U.visitorLabel(r, key, `这一行的${label}`, recordViewer);
@@ -560,7 +581,8 @@
     const name = knownName || candidate || plain(r.text).split(/[。！？\n]/, 1)[0].slice(0, 48) || captured || `第 ${i + 1} 条 · 未标名称`;
     // M767：本人版里后台在这一行标了 visitor_labels（技能用量明细是 label、名册是 name）的，名字下挂签；访客版只挂其中的“对外换了说法”（M930），没标的不挂
     const mark = marker(r, recordViewer, '这项记录的内容') || U.visitorLabel(r, ['$', 'label', 'name', 'title'], skills ? '这个技能名' : '这一项的名称', recordViewer), small = mark ? `<small>${mark}</small>` : '';
-    const label = `<span>${text(name)}</span>`;
+    const pathParts = pageDwell && typeof r.page === 'string' && name === r.page && r.page.startsWith('/') && r.page.match(/\/?[^/]+\/?/g);
+    const label = pathParts ? `<span class="rec-page-path">${pathParts.map(part => `<span>${esc(part)}</span>`).join('<wbr>')}</span>` : `<span>${text(name)}</span>`;
     const gap = (k, fallback) => r[k] == null && r[`${k}_gap`] ? text(r[`${k}_gap`]) : fallback();
     const owns = keys => keys.some(k => k in r);
     const prose = [r.text, r.detail].filter((value, index, all) => plain(value) && plain(value) !== plain(name) && all.findIndex(v => plain(v) === plain(value)) === index);
@@ -576,7 +598,7 @@
     ] : [
       `${label}${small}${U.actions(r, r.actions)}`,
       (owns(STATE_KEYS) ? `<span>${text(states[r.state_text] || r.state_text || states[r.state] || r.state || r.version || (r.bytes == null ? '未记录状态' : ''))}</span>${r.current_version != null || r.target_version != null ? `<small>${[r.current_version, r.target_version].filter(v => v != null).map(text).join(' → ')}</small>` : ''}${r.version != null && (r.state_text || r.state) ? `<small>版本 ${text(r.version)}</small>` : ''}${r.bytes != null ? `<small>${esc(bytes(r.bytes))}</small>` : ''}` : '') + (hidden ? '' : summary),
-      owns(TIME_KEYS) ? gap(TIME_KEYS.find(k => k in r), () => stamp(r.file_at || r.at || r.observed_utc)) : '',
+      wechatArchive ? r.at || r.at_gap ? gap('at', () => stamp(r.at)) : '' : owns(TIME_KEYS) ? gap(TIME_KEYS.find(k => k in r), () => stamp(r.file_at || r.at || r.observed_utc)) : '',
     ];
     // 私事行只藏字：名称换成锁，状态、时刻这些后台给了的照常显示。
     if (hidden) return { key, locked: true, cells: knowledge ? cells : [U.fieldHtml({ hidden: 1 }, { name: '记录内容' }), ...cells.slice(1)], sort: {}, text: '', attention: attention(r) };
@@ -675,7 +697,7 @@
     const fieldTable = !!(businessFields[`${id}/${section}`] || extraBusinessFields[`${id}/${section}`]);
     return {
       name: '名称', more: loadNext, spread: !skillUsageSection && !fieldTable, singleUntil: 8, ...(fieldTable ? { page: 40 } : {}),
-      columns: [{ id: 'name', label: '这一项' }, { id: 'state', label: '情况' }, { id: 'at', label: '时刻' }],
+      columns: [{ id: 'name', label: '这一项' }, { id: 'state', label: '情况' }, { id: 'at', label: wechatArchive ? '时间' : '时刻' }],
       sorts: [{ id: 'given', label: '原来的顺序' }, by('at-desc', '按时刻（新的在前）', 'at', -1), by('at-asc', '按时刻（早的在前）', 'at', 1), by('name', '按名称', 'name', 1)],
     };
   }

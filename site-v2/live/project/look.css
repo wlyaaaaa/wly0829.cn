@@ -102,6 +102,10 @@ body.page--project.pj-frozen::before { filter: saturate(.75); }   /* 冻结的�
 .pj-hero-fold .pj-facts .kv__row { grid-column: 1 / -1; grid-template-columns: subgrid; }
 .pj-hero-fold .pj-facts dt { padding-right: 16px; white-space: nowrap; }
 .pj-facts dd > .pj-impact-note { flex-basis: 100%; color: var(--muted); }
+@media (max-width: 1100px) {
+  .pj-hero-fold .pj-facts { padding: 10px 14px; border-radius: 12px; background: rgb(255 255 255 / .83); }
+  .pj-hero-fold .pj-facts dd { min-width: 0; overflow-wrap: anywhere; }
+}
 .pj-no-split { display: inline-block; white-space: nowrap; }
 .pj-nb { white-space: nowrap; }   /* 数字带单位、中文日期：自己不断开，前后照常折 */
 .pj-run { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }   /* 路径、色号这类连着写的串：放得下整串换行，一整行都放不下才在里面断 */
@@ -149,6 +153,12 @@ body.page--project.pj-frozen::before { filter: saturate(.75); }   /* 冻结的�
 .pj-cell--wide { grid-column: span 2; }
 .pj-cell--wide .pj-cell__v.is-text { margin-top: 4px; font-size: 15px; font-weight: 500; line-height: 23px; }
 .pj-cell__sub { font-size: 12px; line-height: 17px; color: #68665f; overflow-wrap: anywhere; }
+@media (min-width: 1200px) and (orientation: landscape) {
+  .page--project .pj-strip { display: flex; flex-wrap: wrap; }
+  .pj-strip > .pj-cell { flex: 1 0 auto; min-width: min-content; padding-inline: clamp(7px, .7cqi, 12px); }
+  .pj-words .pj-strip :is(.pj-cell__k, .pj-cell__sub, .pj-cell__v) { white-space: nowrap; text-wrap: nowrap; }
+  .pj-strip > .pj-strip-note { flex: 0 0 100%; }
+}
 /* 最后一格“规模 截止”：时刻照正文小字写，窄了只在日期和钟点之间折行；数旧了挂一个“旧了” */
 .pj-cell__v.is-scale { margin-top: 5px; font-size: 14px; line-height: 22px; color: #5d5c56; white-space: normal; }
 .pj-old { display: inline-block; padding: 0 8px; border-radius: 8px; background: #fbe3b5; color: #8a5a00; font-size: 12px; line-height: 18px; font-weight: 700; }
@@ -180,6 +190,10 @@ a.pj-cell:focus-visible { outline: 2px solid var(--pj-accent); outline-offset: -
 .page--project #pj-board.pj-board.is-single { grid-template-columns: minmax(0, 1fr); }
 .page--project #pj-board > .l2-col { display: grid; gap: var(--pj-gap); align-content: start; min-width: 0; }
 .page--project #pj-board > .l2-col:empty { display: none; }
+#pj-board > [data-card="project-history"] { grid-column: 1 / -1; }
+#pj-board > .l2-col:not(:empty) ~ [data-card="project-history"] { margin-top: var(--pj-gap); }
+[data-card="project-history"] .pj-part { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.pj-history-range { margin-inline-start: auto; white-space: nowrap; }
 
 .pj-card { position: relative; min-width: 0; padding: var(--pj-card-pad); border-radius: var(--pj-card-radius); --gut: 0px; }
 .pj-card--quiet { padding: 4px 6px; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -323,6 +337,7 @@ a.pj-cell:focus-visible { outline: 2px solid var(--pj-accent); outline-offset: -
 .pj-tl-copy { overflow-wrap: anywhere; }
 #artifacts .row__text { line-break: strict; }
 .pj-card .pj-sec--timeline .row__title { display: inline; font-weight: 400; color: #3d3c38; }
+.pj-words #pj-board .pj-sec--timeline .row__title { text-wrap-style: auto; }
 /* 卡窄（900 宽两栏时）或窗口不到 1100 宽（账房这类窄窗一栏的页，最近改动整行宽）：时刻放上面一行，说的事占满整行，各页同一个样子 */
 @container pj-recent (width < 420px) { .pj-card .pj-sec--timeline .row__main { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 @media (max-width: 1100px) { .pj-card .pj-sec--timeline .row__main { grid-template-columns: minmax(0, 1fr); gap: 0; } }
