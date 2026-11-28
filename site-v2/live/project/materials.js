@@ -140,7 +140,7 @@
         ${historyPage ? '<button type="button" data-mat-step="-1">更新 ›</button>' : ''}</span></div></div>
       <p class="mat-small">和左边每天的数不是同一天数的，不能相减</p>` : Array.isArray(history) ? '<p class="pj-note">还没盘点过</p>' : missing;
     return card('inventory', '现场盘点', 'clip', `<p class="mat-inv-lead">另一种数法：到现场把这些地方走一遍</p>${content}`,
-      U.fieldHtml(entry?.scope || data.notes.shelf, { kind: viewer }), cutoff(entry?.at || metric?.at || previous?.at, stale && !historyPage && !historyAt, entry ? '（这次盘点）' : ''));
+      U.fieldHtml(entry?.scope || data.notes.shelf, { kind: viewer }), cutoff(entry?.at || metric?.at || previous?.at, stale && !historyPage && !historyAt, entry ? '（这次盘点）' : '', '数据截至'));
   }
   let viewer, rows, rowsPending, subscription, last, wide;
   function draw() {
