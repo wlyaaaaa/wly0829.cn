@@ -146,4 +146,229 @@
   }
 
   window.ProjectSiteReadings = { introRow, todoRows, visitors, pagedRank };
+  const ID = 'wly0829.cn';
+  const params = new URLSearchParams(location.search);
+  if (params.get('id') !== ID || !document.getElementById('pj-board')) return;
+
+  const U = window.LiveUI, N = '—';
+  const fmt = (v, unit) => Number.isFinite(v) ? `${number(v)} ${unit}` : N;
+  const first5 = 5;
+  const dateKey = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' });
+  const when = (at, clock = true) => {
+    if (!at || !Number.isFinite(Date.parse(at))) return '';
+    const local = /^\d{4}-\d\d-\d\d$/.test(at) ? at : dateKey.format(new Date(at));
+    const [y, m, d] = local.split('-').map(Number);
+    const year = y !== +dateKey.format(new Date()).slice(0, 4) ? `${y}年` : '';
+    return `${year}${m}月${d}日${clock && U.time(at) ? ` ${U.time(at)}` : ''}`;
+  };
+  const agoCut = (at, label = '截止') => at ? `<p class="site-cut">${label} ${esc(when(at))}</p>` : '';
+  const latest = rows => rows.map(r => r?.at).filter(Boolean).sort().at(-1);
+  const route = path => {
+    const url = new URL(path, location.href);
+    if (params.has('fixture') && url.pathname.startsWith('/live/')) url.searchParams.set('fixture', params.get('fixture'));
+    return url.pathname + url.search + url.hash;
+  };
+  const link = (href, text, cls = '') => `<a class="${cls}" href="${esc(route(href))}">${esc(text)} <span aria-hidden="true">›</span></a>`;
+  const Record = name => `/live/records/?project=${ID}&section=${name}`;
+  const auto = '/live/automation/work/?type=website#routine-website-';
+  const inspect = auto + 'monitor', release = auto + 'release';
+  const rules = '/live/project/?id=agents#rule-history', tasks = `/live/tasks/?project=${ID}&q=网站规则页更新`;
+  const intro = '/wly0829-cn/project.html#project-19';
+  const owned = new Set(['visits', 'versions', 'scale', 'more-data']);
+  const holder = name => {
+    const el = document.createElement('div'), anchor = el.appendChild(document.createElement('span'));
+    el.className = `site-${name}`; anchor.hidden = true;
+    return { el, anchor };
+  };
+  const gallery = holder('gallery'), documents = holder('documents');
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/live/project/site-readings.css' }));
+  function adapt(data) {
+    const headline = typeof data.headline === 'string' ? data.headline : data.headline?.id;
+    const siteMetrics = Object.fromEntries((data.sections || []).filter(s => owned.has(s.id))
+      .flatMap(s => s.metrics || []).map(m => [m.id, m]));
+    const sections = (data.sections || []).flatMap(s => owned.has(s.id)
+      ? s.metrics?.some(m => m.id === headline) ? [{ ...s, metrics: [siteMetrics[headline]] }] : []
+      : [s]);
+    return { ...data, sections, siteMetrics };
+  }
+  const relationLabel = {
+    same: '与线上是同一版', older: '早于线上那版，没有待发的新组装',
+    newer: '比线上版新，有一次本地组装待发布', diverged: '本地和线上来自不同分支',
+  };
+  function statusCard(m, source = {}) {
+    const { reachability = [], expirations = [], published = {}, local_build: local = {} } = source;
+    const entries = [['home', '首页'], ['live', '实况首页'], ['cv', '专用链接']].map(([id, label]) => [label, reachability.find(r => r.id === id) || {}]);
+    const result = entries.every(([, r]) => r.success === true) ? '三个入口现在都能打开'
+      : entries.some(([, r]) => r.success === false) ? '有入口这次没通过检查' : '最近一次入口检查';
+    const probes = entries.map(([label, r]) => `<li class="site-probe" data-result="${r.success === true ? 'ok' : r.success === false ? 'warn' : 'unset'}">
+      <i aria-hidden="true"></i><b>${label}</b><span>${r.success === true ? '能打开' : r.success === false ? '检查未通过' : N}</span>
+      <small class="${r.failure_24h > 0 ? 'site-warn' : ''}">近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}</small></li>`).join('');
+    const expiry = [['wly0829.cn', '证书'], ['live.wly0829.cn', '证书'], ['mcp.wly0829.cn', '证书'], ['wly0829.cn', '域名']].map(([host, label]) => {
+      const row = expirations.find(r => r.host === host && (r.kind === 'domain') === (label === '域名')) || {};
+      const max = Math.max(1, ...expirations.filter(r => r.kind === row.kind).map(r => r.remaining_days || 0));
+      const renew = ({ automatic: '自动续期', manual: '需要手动续期' })[row.renewal];
+      return `<li><div><b>${host} ${label}</b><span>${row.expires_at ? `到 ${esc(when(row.expires_at, false))}` : N} · ${Number.isFinite(row.remaining_days) && row.remaining_days < 0 ? `已过期 ${fmt(-row.remaining_days, '天')}` : `还剩 ${fmt(row.remaining_days, '天')}`}${renew ? ` · ${renew}` : ''}</span></div>
+        <i aria-hidden="true" style="--remain:${Math.max(0, Math.min(100, (row.remaining_days || 0) / max * 100))}%"></i></li>`;
+    }).join('');
+    const attempt = m.publish_attempt?.value || {}, seconds = attempt.total_seconds;
+    const elapsed = Number.isFinite(seconds) ? `用时 ${seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ` : ''}${Number((seconds % 60).toFixed(2))} 秒` : '';
+    const state = ({ published: '已发布', uploaded_only: '素材已上传，网页还未发布', failed: '发布没成' })[attempt.status];
+    const readback = Number.isFinite(published.total) && published.total > 0 && Number.isFinite(published.passed)
+      ? published.passed === published.total ? `回读 ${number(published.total)} 页都通过` : `回读 ${number(published.passed)}/${number(published.total)} 页通过` : '';
+    const publishedAt = published.at || m.published?.at, localAt = local.at || m.pages?.at;
+    const commit = attempt.source_commit || (attempt.completed_at?.slice(0, 16) === publishedAt?.slice(0, 16) ? published.source_commit : '');
+    return `<div class="site-halves">
+      <section id="external"><h2>外网打不打得开</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul><ul class="site-expiries">${expiry}</ul>
+        <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截止 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截止 ${esc(when(latest(expirations)))}` : ''}</p>
+        ${link(inspect, '巡检记录 · 自动任务', 'site-go')}</section>
+      <section><h2>外人看到的是哪一版</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
+        <p>最近一次发布：${esc([state, elapsed, commit && `源码 ${commit.slice(0, 7)}`, commit === published.source_commit && readback].filter(Boolean).join(' · ') || N)}</p>
+        ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · ${esc(readback)}` : ''}</p>` : ''}
+        <p>本地最近一次组装：${esc([when(localAt), relationLabel[local.relation]].filter(Boolean).join(' · ') || N)}</p>
+        <p>${link(rules, '网站上的规则正文是哪一版 · AI 百工谱', 'site-go')}</p>
+        ${link(release, '逐次发布记录 · 自动任务', 'site-go')}${agoCut(publishedAt)}</section></div>`;
+  }
+
+  const pages = { '/': '首页', '/live/': '实况', '/skills/': '技能', '/projects/': '项目', '/rules/': '规则' };
+  const rankRow = row => ({ key: row.page, name: row.title || pages[row.page] || row.page, value: row.opens, hue: '#00A650' });
+  function dailyChart(host, rows, launch) {
+    const max = Math.max(1, ...rows.flatMap(r => [r.visitors || 0, r.pageviews || 0]));
+    const first = Number.isFinite(Date.parse(launch)) && dateKey.format(new Date(launch));
+    U.html(host, `<div class="site-columns">${rows.map(r => {
+      const isStart = first === r.date && U.time(launch) !== '00:00';
+      const bars = isStart || ![r.visitors, r.pageviews].every(Number.isFinite)
+        ? `<span class="site-hatched">${isStart ? `${esc(U.time(launch))} 起` : N}</span>`
+        : [r.visitors, r.pageviews].map(v => `<i style="--bar:${100 * v / max}%"><b>${number(v)}</b></i>`).join('');
+      return `<div><div class="site-bars" aria-label="${esc(`${when(r.date, false)}，来访 ${fmt(r.visitors, '个')}，打开 ${fmt(r.pageviews, '次')}`)}">${bars}</div><small>${esc(when(r.date, false))}</small></div>`;
+    }).join('')}</div><p class="site-legend"><span>来访</span><span>打开</span></p>`, false);
+  }
+  function pager(host, state, total, count, next, forward) {
+    const prev = state.page > 0 && !state.busy, more = !state.busy && ((state.page + 1) * first5 < count || next);
+    const pages = Number.isFinite(total) ? `/${Math.max(1, Math.ceil(total / first5))}` : '';
+    U.html(host, `<span aria-live="polite">第 ${state.page + 1}${pages} 页</span>
+      <button class="more" type="button" data-step="-1" aria-label="上一页" ${prev ? '' : 'disabled'}>‹</button>
+      <button class="more" type="button" data-step="1" aria-label="下一页" ${more ? '' : 'disabled'}>›</button>`, false);
+    host.onclick = e => { const step = Number(e.target.closest('button')?.dataset.step); if (step && !state.busy) void forward(state.page + step); };
+  }
+
+  function visitsCard(b, m, data, viewer) {
+    const launch = data.website_status?.visitor_launch_at, value = id => m[id]?.value;
+    const v = value('visitors'), p = value('pageviews'), dev = value('devices') || {}, cohort = value('cohorts') || {};
+    const heading = viewer === 'owner' ? '近 7 天专用链接来的（/cv）' : '近 7 天专用链接来的';
+    const signature = JSON.stringify([m.visitors, m.pageviews, m.devices, m.cohorts, m.cv_visitors, m.daily, m.top_pages, m.dwell, m.speed, m.crawlers, launch, viewer]);
+    if (b.signature === signature) return;
+    const prior = b.siteVisits, sameAudience = prior?.viewer === viewer;
+    const oldRows = (id) => sameAudience ? prior[id].rows : [];
+    const state = b.siteVisits = { viewer, daily: { rows: oldRows('daily') }, top_pages: { rows: oldRows('top_pages'), page: 0 } };
+    b.signature = signature;
+    const tags = [['dwell', '已观察的页面停留'], ['speed', '打开速度（按省份和运营商）'], ['crawlers', '图片桶 AI 爬虫请求下限']]
+      .map(([id, label]) => link(Record(id), `${label} ${fmt(m[id]?.count, '条')}`, 'site-chip')).join('');
+    U.html(b.viz, `<p class="site-lead">近 7 天 ${fmt(v, '个浏览器')}来过，页面被打开 ${fmt(p, '次')}</p>
+      <div class="site-visit-grid"><div class="site-visit-counts"><strong>${fmt(v, '个浏览器')}</strong><p>页面被打开 ${fmt(p, '次')}</p>
+      <p>电脑 ${fmt(dev.电脑, '次')} · 手机 ${fmt(dev.手机, '次')}</p><p>首次来 ${fmt(cohort.first_observed_in_window, '个')} · 以前来过 ${fmt(cohort.returning_observed_before_window, '个')}</p>
+      <p>${heading} ${fmt(value('cv_visitors'), '个')} ${U.visitorRewrittenTag('专用链接的读数名称', '', viewer)}</p>
+      <small>${launch ? `从 ${esc(when(launch))} 起统计` : ''}</small></div>
+      <section><h3>近 7 天每天来访与打开</h3><div data-site-daily></div></section>
+      <section><h3>被打开最多的页</h3><div data-site-ranks></div><div class="site-pager" data-site-rank-nav></div></section></div>
+      <div class="site-detail-links">${tags}</div>${agoCut(m.visitors?.at)}`, false);
+    const daily = b.viz.querySelector('[data-site-daily]'), rank = b.viz.querySelector('[data-site-ranks]'), nav = b.viz.querySelector('[data-site-rank-nav]');
+    const read = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor });
+    const drawDaily = () => dailyChart(daily, state.daily.rows, launch);
+    const list = state.top_pages, drawRank = () => {
+      const offset = list.page * first5;
+      window.LiveViz.rank(rank, { show: first5, unit: '次', empty: list.total === 0 ? '这段时间没有打开记录' : N }).set(list.rows.slice(offset, offset + first5).map(rankRow));
+      pager(nav, list, list.total, list.rows.length, list.next, async next => {
+        if (next * first5 >= list.rows.length && list.next) {
+          list.busy = true; drawRank();
+          try { await receive('top_pages', list.next); } finally { list.busy = false; }
+        }
+        if (next >= 0 && next * first5 < list.rows.length) list.page = next;
+        drawRank();
+      });
+    };
+    async function receive(id, cursor) {
+      const result = await read(id, cursor).catch(() => null), packet = result?.data;
+      if (b.siteVisits !== state) return;
+      if ((result?.meta?.viewer?.kind || 'public') !== viewer || !Array.isArray(packet?.items)) {
+        if (!cursor) result?.again?.then(() => { if (b.siteVisits === state) void receive(id); });
+        return;
+      }
+      const slot = state[id];
+      Object.assign(slot, { rows: cursor ? [...slot.rows, ...packet.items] : packet.items, total: packet.total, next: packet.next });
+      if (id === 'daily') drawDaily(); else drawRank();
+    }
+    drawDaily(); drawRank();
+    for (const id of ['daily', 'top_pages']) void receive(id);
+  }
+
+  const sizes = [['HTML 文件（含跳转和功能页）', 'html_files'], ['成品包图片', 'images'], ['网页引用的图片', 'used_images'],
+    ['图片总体积', 'image_bytes'], ['引用图片体积', 'used_image_bytes'], ['整个资源包', 'resource_bytes'], ['首页 HTML', 'index_bytes']];
+  function sizeCard(m, source = {}) {
+    const value = (id) => m[id]?.value, published = source.published?.at || m.published?.at, local = source.local_build?.at || m.pages?.at;
+    const row = (prefix, key) => { const n = value(`${prefix}_${key}`); return Number.isFinite(n) && key.endsWith('_bytes') ? U.trafficBytes(n) : fmt(n, '个'); };
+    const bucket = source.bucket || {};
+    return `<div class="site-size-figs">${[[value('pages'), '页'], [value('projects'), '个项目'], [value('skills'), '个技能']].map(([v,u]) => `<strong>${fmt(v,u)}</strong>`).join('')}</div>
+      <p class="site-cut">按本地组装 ${esc(when(local) || N)} 数的（项目含已冻结的）</p>
+      <table class="site-scale"><thead><tr><th scope="col">内容</th><th scope="col">线上版 <small>${esc(when(published) || N)}</small></th><th scope="col">本地组装 <small>${esc(when(local) || N)}</small></th></tr></thead>
+      <tbody>${sizes.map(([label,k]) => `<tr><th scope="row">${label}</th><td>${row('published',k)}</td><td>${row('build',k)}</td></tr>`).join('')}</tbody></table>
+      <p class="site-cut">本地组装另有：旧地址跳转 ${fmt(value('build_redirects'), '个')} · 完整组装实测 ${fmt(value('build_seconds'), '秒')}</p>
+      <p class="site-cut">线上图片桶 ${fmt(bucket.objects, '个对象')} · ${Number.isFinite(bucket.used_bytes) ? U.trafficBytes(bucket.used_bytes) : N}${bucket.at ? ` · ${esc(when(bucket.at))}` : ''}</p>`;
+  }
+
+  function board(data, viewer, graph, el) {
+    if (!data) return [];
+    el.dataset.siteProject = '';
+    const m = data.siteMetrics, source = data.website_status || {}, out = [];
+    const add = (id, title) => { const b = graph(id, title); b.group = id; b.head.hidden = !title; out.push(b); return b; };
+    const place = (host, content) => { if (content.parentNode !== host) host.append(content); };
+    U.html(add('website-status', '').viz, statusCard(m, source), false);
+    visitsCard(add('visits', '有没有人来看'), m, data, viewer);
+    if (viewer === 'owner') place(add('website-visitors', '').viz, documents.el);
+    U.html(add('scale', '网站有多大').viz, sizeCard(m, source), false);
+    place(add('website-gallery', '').viz, gallery.el);
+    U.html(add('website-links', '去实况里看').viz, `<nav class="site-links" aria-label="去实况里看">${[
+      [release, '自动任务 · 逐次发布记录'], [inspect, '自动任务 · 公网巡检'], [tasks, '计划任务 · 网站规则页'],
+      [rules, 'AI 百工谱 · 网站规则正文是哪一版'], [intro, '讲解 · 发布和回读怎么做']
+    ].map(([href, label]) => link(href, label)).join('')}</nav>`, false);
+    return out;
+  }
+
+  const order = ['website-status', 'visits', 'website-visitors', 'scale', 'artifacts', 'changes', 'website-gallery', 'website-links'];
+  function lists({ blocks, left, right, block, arts, changeLog, changeIssue, viewer, loadArtifacts, loadChanges }) {
+    for (const [key, packet, load, title] of [
+      ['artifacts', arts, loadArtifacts, '最近产物'], ['changes', changeLog, loadChanges, '最近改动'],
+    ]) {
+      const b = blocks.get(key) || block(key, 'rows');
+      if (!right.includes(b)) right.push(b);
+      if (!b.sitePage || b.sitePage.viewer !== viewer) b.sitePage = { viewer, page: 0 };
+      const s = b.sitePage, rows = packet && b.groupSrc || [], total = packet?.total ?? (!packet?.next && packet ? rows.length : null);
+      const nav = b.siteNav ??= b.el.appendChild(document.createElement('div'));
+      nav.className = 'site-pager'; s.loaded = rows.length;
+      U.html(b.head, `<b>${title}</b>`, false); b.head.hidden = b.main.hidden = false;
+      b.note.hidden = b.reading.hidden = b.foot.hidden = b.page.hidden = true;
+      const draw = () => {
+        const offset = s.page * first5;
+        U.list(b.main, rows.slice(offset, offset + first5), { animate: false });
+        pager(nav, s, total, rows.length, packet?.next, async page => {
+          if (page * first5 >= s.loaded && packet?.next) {
+            s.busy = true; draw();
+            try { await load(b); } finally { s.busy = false; }
+          }
+          if (b.sitePage !== s || (window.LiveView?.isPublic() && viewer === 'owner')) return;
+          if (page >= 0 && page * first5 < s.loaded) s.page = page;
+          s.draw();
+        });
+      };
+      s.draw = draw; draw();
+      const at = packet?.source_at || packet?.at;
+      U.html(b.cut, `${Number.isFinite(total) ? `共 ${fmt(total, key === 'changes' ? '条' : '份')}` : ''}${at ? ` · 截止 ${esc(when(at))}` : ''}`, false);
+      b.cut.hidden = !at && !Number.isFinite(total);
+      if (!rows.length) { b.note.hidden = false; U.html(b.note, packet && !changeIssue ? '暂无记录' : '加载中', false); }
+    }
+    left.push(...right.splice(0));
+    const rank = b => (order.indexOf(b.group || b.key) + 1) || order.length + 1;
+    left.splice(0, left.length, ...left.filter(b => b.key !== 'external').sort((a, b) => rank(a) - rank(b)));
+  }
+  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, board, lists, columns: keys => keys.map(() => 0),
+    interfaceAnchor: () => gallery.anchor, documentsAnchor: () => documents.anchor } });
 })();

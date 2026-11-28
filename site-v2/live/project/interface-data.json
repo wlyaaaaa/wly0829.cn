@@ -41,9 +41,9 @@
     ["/live/project/interfaces/ai-cli-profile-manager/05-thumb.webp", "/live/project/interfaces/ai-cli-profile-manager/05.webp", "最后用中文给出回答：照偏好库里的记录，列出喜欢吃的和口味倾向（9月15日）"]
   ],
   "wly0829.cn": [
-    ["/live/project/interfaces/wly0829.cn/01-thumb.webp", "/live/project/interfaces/wly0829.cn/01.webp", "网站首页：机箱、瀑布和几块实时读数（11月26日公网，AI 用无头浏览器截）"],
-    ["/live/project/interfaces/wly0829.cn/02-thumb.webp", "/live/project/interfaces/wly0829.cn/02.webp", "实况首页：等本人办的事、AI 对话、电脑和手机此刻的读数，访客打开看到的样子（11月26日 20:29 公网，AI 用无头浏览器截）"],
-    ["/live/project/interfaces/wly0829.cn/03-thumb.webp", "/live/project/interfaces/wly0829.cn/03.webp", "实况里的项目总览：在用项目按日用、偶用分组（11月26日公网，访客看到的样子）"]
+    ["/live/project/interfaces/wly0829.cn/01-thumb.webp", "/live/project/interfaces/wly0829.cn/01.webp", "网站首页（11月26日 公网）"],
+    ["/live/project/interfaces/wly0829.cn/02-thumb.webp", "/live/project/interfaces/wly0829.cn/02.webp", "实况首页，访客看到的样子（11月26日 20:29 公网）"],
+    ["/live/project/interfaces/wly0829.cn/03-thumb.webp", "/live/project/interfaces/wly0829.cn/03.webp", "实况里的项目总览（11月26日 公网）"]
   ],
   "agents": [
     ["/live/project/interfaces/agents/2026-10-08-codex-1-thumb.webp", "/live/project/interfaces/agents/2026-10-08-codex-1.png", "Codex 累计 614.2 亿 Token（10 月 8 日这批，统计截至 10 月 7 日）", false, "Codex 累计 614.2 亿 Token"],
