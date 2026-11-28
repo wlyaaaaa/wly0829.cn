@@ -92,7 +92,9 @@
       href: runPath(category, r.run_id),
       // 这一轮的状态标签（后台第 12 轮起给，列表和详情同源）：行上直接写 label 和 reason；登录失效、转给你有事项时 statusHref 能点；
       // 列表按 sortAt 从新到旧排。没给时为空，页面照原来的写法
-      statusKind: str(r.status_kind), statusLabel: r.status_label, statusReason: r.status_reason, statusHref: T.path(r.status_href), sortAt: r.sort_at,
+      statusKind: str(r.status_kind), statusLabel: r.status_label,
+      statusReason: r.status_reason ?? (category === 'translator' && ['failed', 'error'].includes(r.outcome) ? r.headline : null),
+      statusHref: T.path(r.status_href), sortAt: r.sort_at,
     };
   }
 

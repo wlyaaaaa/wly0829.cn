@@ -657,6 +657,10 @@
   function lastCell(c, problem) {
     const r = c.last_result, today = todayText(c);
     if (!r) return `${today ? `<small>${today}</small>` : ''}<span class="tp-muted">上次运行记录暂缺</span>`;
+    if (r.success === false && r.run_id && r.run_id === problem?.run_id) {
+      const at = clock(r.started_at || r.at);
+      return `${today ? `<small class="au-today">${today}</small>` : ''}<span class="au-last-summary">${at ? esc(at) + ' ' : ''}这一轮没做成</span>`;
+    }
     const headline = problem?.headline || problem?.title || problem?.text;
     const bare = s => s.trim().replace(/[。.]$/, '');
     const duplicate = typeof headline === 'string' && typeof r.text === 'string' && bare(headline) === bare(r.text);
