@@ -216,6 +216,9 @@
     e.link = e.validatedLink = link;
   }
   const FRESH_WAIT_MS = 10000, MISSES_TO_DISCONNECT = 3, RETRY_MS = 10000;
+  const SECTION_WAIT_MS = 20000, RECONNECTING = '连不上，正在重连';
+  const sectionWaiting = e => e.sectionUnavailable && ['home', 'tasks'].includes(e.resource);
+  const sectionDeadline = e => e.failSince + SECTION_WAIT_MS;
   // 连上那一刻：整页所有块马上重取；网站出了新版就整页重新载入，回到原来看的位置（本人 07:52“连上我看公网还不是新的页面”）。
   const RELOAD_Y = 'wly-live-reload-y';
   let loadedRelease = null, restoreY = (() => { try { const y = sessionStorage.getItem(RELOAD_Y); sessionStorage.removeItem(RELOAD_Y); return y == null ? null : Number(y); } catch { return null; } })();
@@ -342,13 +345,14 @@
   }
   function noteReadSuccess(e) {
     e.freshAt = Date.now(); e.failSince = 0;
+    clearTimeout(e.sectionTimer); e.sectionTimer = null;
     if (backupPages && isMain(e)) pageFailSince = 0;
   }
   const staleNote = e => { const since = failingStamp(e); return since ? `自 ${shortStamp(since)} 起读不到新的，这是 ${shortStamp(e.at)} 的旧数。` : `这是 ${shortStamp(e.at)} 的旧数，现在读不到新的。`; };
   const recordedNote = e => `这是 ${shortStamp(e.at)} 的数。`;
   function markOld(e, pending = false) {
     if ((offlinePage || !e.fallbackNote) && e.data !== null && e.source !== 'fallback' && stampOf(e.at)) {
-      e.fallbackNote = offlinePage && pending ? recordedNote(e) : staleNote(e);
+      e.fallbackNote = sectionWaiting(e) || offlinePage && pending ? recordedNote(e) : staleNote(e);
     }
   }
   const itemDetail = e => e.resource.startsWith('items/') && e.resource !== 'items/closed';
@@ -478,6 +482,7 @@
     if (publicPaused) return 'paused';
     if (e.data !== null) return 'ready';
     if (offline()) return 'gone';
+    if (sectionWaiting(e)) return Date.now() < sectionDeadline(e) ? 'wait' : 'none';
     if (e.reading) return e.reading.slow ? 'slow' : e.reading.shown ? 'wait' : 'idle';
     return e.answered ? 'none' : 'idle';
   }
@@ -495,7 +500,10 @@
     if (publicPaused) text = publicPauseText;
     if (!text && e.data === null) text = e.warming ? '正在准备' : '这次没读到';
     const stage = phase(e);
-    const say = publicPaused ? publicPauseText : stage === 'gone' ? offlineCardText() : '';
+    const section = !publicPaused && !disconnected && sectionWaiting(e);
+    const sectionLoading = section && Date.now() < sectionDeadline(e);
+    if (section && e.data === null) text = sectionLoading ? '加载中' : RECONNECTING;
+    const say = publicPaused ? publicPauseText : stage === 'gone' ? offlineCardText() : section && !sectionLoading ? RECONNECTING : '';
     const now = publicPaused ? null : disconnected ? resourceAt || upTo : e.now;
     const viewer = publicPaused ? { kind: 'public', device: 'none' } : e.viewer;
     const pairNotice = !publicPaused && e.previewOwner && viewer.kind === 'public' && viewer.device === 'invalid'
@@ -505,6 +513,7 @@
     const failingSince = !publicPaused && !(offlinePage && disconnected) && failingStamp(e);
     return { meta: { at: publicPaused ? null : e.at, seq: e.seq, rev: e.rev, viewer, dataRead: e.dataRead, failingSince,
       source: e.source, status: publicPaused ? 503 : e.status, withdrawn: !!e.withdrawn,
+      sectionUnavailable: section, sectionLoading,
       publicationRevoked: !publicPaused && e.status === 503 && !!e.publicationRevoked }, link, viewer, now,
       shownAt: resourceAt, failingSince, cutoffAt: upTo, publicPaused, offline: disconnected, warming: !publicPaused && e.warming,
       text, reason, hostOff: off, silent, pageAt: disconnected ? shownUpTo() : null,
@@ -656,6 +665,11 @@
     // 后台还通，但个别来源或查询变体失败，沿用原重读并保留已有数据。
     const pending = status === 503 && /^live_(source|variant|detail)_unavailable$/.test(body?.error || '');
     e.sectionUnavailable = pending;
+    const remaining = sectionWaiting(e) && sectionDeadline(e) - Date.now();
+    if (remaining > 0 && !e.sectionTimer) e.sectionTimer = later(() => {
+      e.sectionTimer = null;
+      if (sectionWaiting(e) && e.listeners.size) emit(e);
+    }, remaining);
     if (reachable) e.lagging = pending && isMain(e);
     if (pending) settle(e);
     if (!link && !reachable && !off && !confirmedHostOff && !heartbeatStopped(e.validatedLink)) {

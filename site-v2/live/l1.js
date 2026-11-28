@@ -375,14 +375,15 @@
     const more = parts[id].more; more.hidden = !(n > 0); more.href = href(id) + (attention ? `${href(id).includes('?') ? '&' : '?'}attention=1` : '');
     paintHTML(more, `还有 ${n} ${unit} ›`);
   }
-  function emptyCard(id, d, onlyTitle = false) {
+  function emptyCard(id, d, readNotice = null) {
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
     card.classList.add('card--empty'); card.classList.toggle('card--warming', warming);
     const named = id === 'chats', name = addressed(NAME[id]);
     const caption = id === 'needs' && d ? `${name} · 这次没读全` : d?.text || `${name}暂时读不到`;
     // 电脑连不上、这块又没存下来：标题照常写卡名，下面一行灰色小字说没存下来；卡名不在这句里再写一遍，每张卡同一个字号（r83 返修）
     const gone = !warming && !!lastState?.offline, text = warming ? '正在准备' : gone ? U.offlineCardText() : caption;
-    paintHTML(p.head, onlyTitle ? U.head(name, { lamp: false, href: href(id) }) : named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
+    const header = U.head(name, { lamp: false, href: href(id) });
+    paintHTML(p.head, readNotice !== null ? header + (readNotice ? `<br><span class="row__sub">${esc(readNotice)}</span>` : '') : named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
       : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name));
     for (const [key, el] of Object.entries(p)) if (key !== 'head') { if (key !== 'more-changes' && !el.querySelector?.('[data-part]')) paintHTML(el, ''); el.hidden = true; }
     paintStatus(id, d);
@@ -404,6 +405,9 @@
   const blockAt = d => Object.hasOwn(d || {}, 'source_at') ? d.source_at : d?.at;
   // 是不是今天按眼下的时刻比，不拿数据包自己的时刻比：首屏先画和数据到了以后再画，写法一样；不是今天的一定带日期。
   const recordStamp = (value, precision) => timed(value) ? join([day(value) !== day(!lastState?.offline && lastState?.now || Date.now()) && U.date(value), U.time(value, precision)]).replace(' · ', ' ') || U.date(value) : '';
+  const reconnecting = '连不上，正在重连';
+  const cardBody = id => cards[id].querySelector('.card__body');
+  const readingNote = (id, value) => U.blockNote(cardBody(id), timed(value) ? { fallbackNote: `这是 ${recordStamp(value)} 的数。` } : null, keepWords);
   const chatHistoryReady = d => Number.isInteger(d?.board?.columns?.archived?.total) ||
     [d, d?.last_counts].some(sample => sample?.done72 != null && timed(sample.window?.to));
   const cardWarming = (id, data) => data?.q === 'warming' && !(id === 'chats' && chatHistoryReady(data));
@@ -412,7 +416,8 @@
     if (id === 'chats') return chatHistoryReady(d) || d.board?.columns || d.unconnected_source_count === null || Number.isInteger(d.unconnected_source_count) && d.unconnected_source_count > 0 || [d.running, d.waiting, d.done72, d.last_counts?.running, d.last_counts?.done72, d.running_sample?.n].some(v => v != null) || [...d.active || [], ...d.recent || [], ...d.fallback || []].length > 0;
     if (id === 'backups') return (d.summary?.sets ?? d.sets) != null || (d.items || []).length > 0 || d.restore?.some(set => set.points?.length || set.failed_points?.length);
     if (id === 'needs') return d.counts != null || (d.items || []).length > 0;
-    if (['agents', 'automation', 'ledger'].includes(id)) return true;
+    if (['agents', 'automation', 'ledger'].includes(id)) return d.items?.length || Object.keys(d).some(key => key !== 'items');
+    if (id === 'projects') return d.total != null || d.active != null || d.frozen != null || d.items?.length || d.changes?.length;
     if (id === 'phone') return d.state === 'offline' || !!d.link?.route || !!d.received?.last_at || (d.metrics || []).some(m => m.value != null);
     return !!d.why || typeof d.text === 'object' && !!d.text || /开机|主机开了|\d\s*(?:℃|°C)/.test(d.text) || (d.metrics || []).some(m => m.value != null) || Number.isFinite(home?.screen?.uptime);
   }
@@ -1016,7 +1021,7 @@
       const stamp = computerSampleAt(node);
       if (!timed(stamp)) return null;
       const old = !!oldComputerSample(node);
-      return { key: JSON.stringify([stamp, node?.timestamp_basis, old]), text: `${old ? '上次' : '记录到'} ${recordStamp(stamp)}` };
+      return { key: JSON.stringify([stamp, node?.timestamp_basis, old]), old, text: `${old ? '上次' : '记录到'} ${recordStamp(stamp)}` };
     };
     const cpuSample = m.cpu?.value != null ? sampleTime(m.cpu) : null;
     const sharedMemory = cpuSample ? [[m.memory, '内存已用'], [m['memory-total'], '内存总容量']].filter(([node]) =>
@@ -1036,8 +1041,9 @@
     const summary = typeof d.text === 'string' ? d.text : '';
     const boot = Number.isFinite(uptime) ? `开机 ${U.minutes(Math.floor(uptime / 60))}` : summary.match(/(?:开机|主机开了)\s*\d+\s*小时(?:\s*[1-9]\d*\s*分钟)?/)?.[0].replace(/^主机开了/, '台式机开了');
     const cpu = computerTemperature(d), temperature = val(cpu, x => quantity(x, 'value', fmtTemp));
+    const temperatureHead = temperature && `CPU ${sampleTime(cpu)?.old ? '上次 ' : ''}${temperature}`;
     const bootTime = screen?.uptime != null ? sampleTime({ at: screen.computer_at, stale_after: screen.stale_after }) : sampleTime(m.uptime);
-    paintHTML(p.head, U.itemTextUnits(keepComputerWords(cardHead([boot && boot + (bootTime && !(sharedNote && bootTime.text === cpuSample.text) ? `（${bootTime.text}）` : ''), temperature && `CPU ${temperature}`, sharedNote, typeof d.text === 'object' && d.text], '电脑', { href: href('computer') }))));
+    paintHTML(p.head, U.itemTextUnits(keepComputerWords(cardHead([boot && boot + (bootTime && !(sharedNote && bootTime.text === cpuSample.text) ? `（${bootTime.text}）` : ''), temperatureHead, sharedNote, typeof d.text === 'object' && d.text], '电脑', { href: href('computer') }))));
     const devices = (d.devices || []).map(U.laptopConnection);
     laptopState = devices.find(x => x.id === 'secondary_laptop')?.state;
     const phone = phoneData || devices.some(x => x.id === 'phone') ? phoneConnection(phoneData, devices.find(x => x.id === 'phone')) : null;
@@ -1070,7 +1076,7 @@
       ['近 7 天占空间涨得最多', growthReading, false, '/live/storage/'],
       ['海外流量', traffic ? `<span class="traffic-day">${U.nowrap(trafficText)}</span>` + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`${trafficHour} ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + (traffic.q === 'partial' && traffic.gap ? `<small>${U.fieldHtml(traffic.gap, { name: '流量说明', kind: viewer })}</small>` : '') : null, false, '/live/traffic/'],
       ['设备', devices.filter(x => x.id !== 'main').map(x => {
-        if (x.id === 'phone') return `<a class="kv__link" href="${esc(route('/live/phone/'))}">${esc(phone || '手机连接线路未记录')}</a>`;
+        if (x.id === 'phone') return `<a class="kv__link kv-device-state" href="${esc(route('/live/phone/'))}">${esc(phone || '手机连接线路未记录')}</a>`;
         const name = { secondary: '笔记本', secondary_laptop: '笔记本', remote: '远程' }[x.id] || sp(x.label || x.name || x.title || x.text) || x.id;
         // 笔记本连不上时和旁边手机一样写从几点起（后台 offline_since，M918）
         const offSince = x.state === 'offline' && x.id === 'secondary_laptop' && Number.isFinite(Date.parse(x.offline_since))
@@ -1084,9 +1090,9 @@
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
           const line = esc(`${name}${status} ›`).replace(/读不到|((?:\d{2}-\d{2} )?\d{2}:\d{2})( 起 ›)$/g,
             (word, stamp, end) => stamp ? `<span class="kv-device-time"><span class="l1-unit">${stamp}</span>${end}</span>` : `<span class="l1-unit">${word}</span>`);
-          return `<a class="kv__link" href="${esc(route('/live/laptop/'))}">${line}</a>`;
+          return `<a class="kv__link kv-device-state" href="${esc(route('/live/laptop/'))}">${line}</a>`;
         }
-        return `<span>${esc(name + status)}</span>`;
+        return `<span class="kv-device-state">${esc(name + status)}</span>`;
       }).map((html, i) => i ? `<span>·\u00a0${html}</span>` : html).join(''), null, '', '/live/computer/'],
     ];
     const kvValue = (label, value) => value == null ? `<span class="row__sub">${esc(U.collectionText(label))}</span>` : /没有记录|还在采集|开始记/.test(value) && !value.includes('<') ? `<span class="row__sub">${value}</span>` : U.itemTextUnits(value);
@@ -1271,12 +1277,15 @@
     const revoked = state.meta?.publicationRevoked;
     const d = revoked ? null : state.data, counts = scheduledSummary(d, state);
     const rows = counts.length ? scheduledPreview(d, state) : [];
+    const sectionFailure = state.meta?.sectionUnavailable, loadingSection = state.meta?.sectionLoading;
     const note = counts.length || rows.length ? counts
       : [state.offline ? U.offlineCardText() : revoked ? '计划任务正在更新访客版，稍后自动补上。'
-        : d?.q === 'warming' || ['idle', 'wait', 'slow'].includes(state.phase) ? '加载中' : '清单暂时读不到'];
+        : sectionFailure ? (loadingSection ? '' : reconnecting)
+        : d?.q === 'warming' || ['idle', 'wait', 'slow'].includes(state.phase) ? '加载中'
+        : state.meta?.status === 403 ? state.text : '清单待更新'];
     const p = parts[id], summary = join(note);
     const update = () => {
-      if (!counts.length && !rows.length && (window.Live.offlineLoading() || window.Live.fallbackLoading())) {
+      if (!counts.length && !rows.length && (loadingSection || window.Live.offlineLoading() || window.Live.fallbackLoading())) {
         taskRead ||= U.reading(cards[id].querySelector('.card__body'), { ghost: U.ghost.card(2, NAME[id]), name: NAME[id] });
         taskRead.set({ phase: 'wait' });
       } else taskRead?.done(false);
@@ -1292,7 +1301,8 @@
       const text = U.nowrap(summary);
       paintHTML(p.status, withdrawn ? `<span>${text}</span>` : text, false);
       // 保留计划任务旧读数的说明；连不上又什么都没显示（上面写“这块没存下来”）时，不再挂“这是几点的旧数”（r83 返修第三轮）
-      U.blockNote(cards[id].querySelector('.card__body'), state.offline && !counts.length && !rows.length ? null : state, keepWords);
+      if (sectionFailure) readingNote(id, counts.length ? state.shownAt : null);
+      else U.blockNote(cardBody(id), state.offline && !counts.length && !rows.length ? null : state, keepWords);
       paintList(p.main, rows, { animate: false });
       fitCard(id);
     };
@@ -1625,7 +1635,7 @@
   function renderNotices(state) {
     const rows = [];
     const revoked = state.meta?.publicationRevoked;
-    if (state.conn?.homePartial) {
+    if (state.conn?.homePartial && !home) {
       rows.push({ key: 'link', cls: 'l1-unreadable-note', html: '首页汇总这次没更新，正在重试。' });
     } else if (!revoked && !state.offline && state.conn?.stage !== 'retrying' && !home && state.text && state.phase === 'none') {
       rows.push({ key: 'link', cls: 'l1-unreadable-note', html: U.fieldHtml(state.text, { name: '连接情况', kind: viewer }) });
@@ -1804,7 +1814,7 @@
   }
 
   // —— 取数 ——
-  let watch, notice, scheduledWatch, partialComputerWatch;
+  let watch, notice, scheduledWatch, partialComputerWatch, partialComputer;
   function noticeFocus(data, kind) {
     const focus = data.focus, id = focus?.id || focusId;
     if (!id || (focus?.section && focus.section !== 'needs') || focus?.closed) return focus;
@@ -1856,35 +1866,39 @@
       }
     });
   }
-  function unreadable(compact = !!lastState?.conn?.emptyHome) {
-    if (lastState?.conn?.homePartial) {
-      if (document.body.classList.contains('live-home-partial')) return;
-      document.body.classList.add('live-home-partial');
-      document.body.classList.remove('live-empty-home', 'live-unreadable');
-      for (const id of HOME_IDS) {
-        reads[id].done(false);
-        emptyCard(id, null, true);
-        labelCard(cards[id]);
-      }
-      partialComputerWatch = window.Live.watch('computer', null, { data(data, meta) {
-        if (!lastState?.conn?.homePartial) return;
-        const kind = viewerKind(meta);
-        if (kind !== viewer && data) return;
-        const card = cards.computer;
-        if (!hasCardData('computer', data)) emptyCard('computer', null, true);
-        else {
+  function paintHomeSection() {
+    const loading = lastState.meta.sectionLoading;
+    document.body.classList.remove('live-empty-home', 'live-unreadable');
+    for (const id of HOME_IDS) {
+      const card = cards[id], d = home?.[id];
+      const saved = hasCardData(id, d) && !card.matches('.card--empty,.card--warming');
+      const separate = id === 'computer' && partialComputer?.viewer.kind === viewer && hasCardData(id, partialComputer.data);
+      if (saved || separate) {
+        if (!saved) {
           for (const el of Object.values(parts.computer)) el.hidden = false;
-          renderComputer(data);
-          paintStatus('computer', data);
+          renderComputer(partialComputer.data);
+          paintStatus(id, partialComputer.data);
           card.classList.remove('card--empty');
+          labelCard(card);
         }
-        labelCard(card);
-        balanceHome();
-      } });
-      balanceHome();
-      showHome();
-      return;
+        reads[id].done(false);
+        readingNote(id, saved ? cutoffAt(id, d) || at : partialComputer.shownAt);
+        continue;
+      }
+      emptyCard(id, null, loading ? '' : reconnecting);
+      readingNote(id, null);
+      if (loading) reads[id].set({ phase: 'wait', viewer: { kind: viewer } });
+      else reads[id].done(false);
+      labelCard(card);
     }
+    balanceHome();
+    showHome();
+  }
+  function stopPartialComputer() {
+    partialComputerWatch?.stop();
+    partialComputerWatch = partialComputer = null;
+  }
+  function unreadable(compact = !!lastState?.conn?.emptyHome) {
     const waiting = window.Live.offlineLoading();
     if (waiting || window.Live.fallbackLoading()) {
       document.body.classList.toggle('live-unreadable', waiting);
@@ -1913,9 +1927,7 @@
   function subscribe() {
     watch?.stop();
     scheduledWatch?.stop();
-    partialComputerWatch?.stop();
-    partialComputerWatch = null;
-    document.body.classList.remove('live-home-partial');
+    stopPartialComputer();
     notice?.watch?.stop();
     notice = null;
     const callbacks = {
@@ -2002,6 +2014,7 @@
     },
     phase(state) {
       if (!home) viewer = viewerKind(state);
+      if (state.meta?.sectionUnavailable) return;
       if (!home && ['none', 'gone'].includes(state.phase)) { unreadable(); return; }
       if (!home && !state.conn?.emptyHome) {
         for (const id of HOME_IDS) reads[id].set(state);
@@ -2012,20 +2025,32 @@
       // 第一次画的时候没有“正在看的那一行”，不锚视口；锚了会跟着页顶横条长出来往下滚，把横条和页眉标题挤走
       const changed = !!lastState?.offline !== !!state.offline, firstLink = !lastState, oldNow = lastState?.now;
       const compact = !!state.conn?.emptyHome, wasCompact = !!lastState?.conn?.emptyHome;
+      const restoredSection = lastState?.meta?.sectionUnavailable && lastState.meta.rev === state.meta?.rev;
       lastState = state;
       if (!home) viewer = viewerKind(state);
-      if (!state.conn?.homePartial && partialComputerWatch) {
-        partialComputerWatch.stop();
-        partialComputerWatch = null;
-        document.body.classList.remove('live-home-partial');
-      }
       document.body.classList.toggle('live-empty-home', compact);
       document.body.classList.toggle('live-home-summary', !!state.conn?.homeSummary);
       bar?.set(state);
       Light.offline(state.offline);
-      if (!compact && (changed || wasCompact) && home) {
+      if (state.meta?.sectionUnavailable) {
+        paintHomeSection();
+        renderNotices(state);
+        if (!partialComputerWatch && (!home || cards.computer.classList.contains('card--empty'))) {
+          partialComputerWatch = window.Live.watch('computer', null, { link(read) {
+            if (!lastState.meta?.sectionUnavailable) return;
+            partialComputer = read;
+            paintHomeSection();
+          } });
+        }
+        return;
+      }
+      stopPartialComputer();
+      if (!compact && (changed || wasCompact || restoredSection) && home) {
         document.body.classList.remove('live-unreadable');
-        const render = () => { balanceHome(); renderCards(home); };
+        const render = () => {
+          if (restoredSection) for (const id of HOME_IDS) reads[id].done(false);
+          balanceHome(); renderCards(home);
+        };
         if (!settling() && !firstLink) U.anchor(render); else render();
       }
       const laptop = home?.computer?.devices?.find(x => x.id === 'secondary_laptop');
