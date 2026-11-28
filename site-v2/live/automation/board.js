@@ -367,10 +367,17 @@
   // 北京日期写成“11 月 24 日 周二”，今天的前面加“今天 · ”
   const zhDay = key => { const x = new Date(key + 'T12:00:00Z'); return `${key === today() ? '今天 · ' : ''}${x.getUTCMonth() + 1} 月 ${x.getUTCDate()} 日 周${'日一二三四五六'[x.getUTCDay()]}`; };
   // 出毛病的：按天排一长列（本人 11-24 选的 03 那种）：几点、哪一类、坏了什么、谁在处理、看这一轮
-  const problemTitle = (d, p) => {
+  const problemTitle = (d, p, category = p.category) => {
+    if (category === 'translator') {
+      const text = U.fieldText(p.text, viewer).trim().replace(/^翻译官\s*·\s*/, '')
+        .replace(/(^|\s·\s)这一轮没做成[：:]\s*/, '$1');
+      if (text) return text;
+    }
     const href = T.path(p.href), work = href && list(d.works).find(w => T.path(w.href) === href);
     return R.shortTitle(work?.title || p.title || p.headline || p.text);
   };
+  const problemHandler = (d, p) => p.handler || p.repairing
+    ? F(p.handler_text, '谁在处理') || (p.handler ? `已交${catLabel(d, p.handler)}` : '') : '';
   function problemList(d, v) {
     if (!v.problems.length) return '<p class="au-empty">现在没有挂着的毛病。</p>';
     const days = new Map();
@@ -381,9 +388,8 @@
     }
     const row = p => {
       const run = p.run_id ? R.runPath(p.category, p.run_id) : T.path(p.href);
-      const handler = U.fieldText(p.handler_text, viewer).trim();
       const who = [p.repairing === true ? '<b class="au-ok">AI 在修</b>' : '',
-        !/^(还)?没人(修|接手)[。.]?$/.test(handler) && F(p.handler_text, '谁在处理') || (p.handler ? `已交${catLabel(d, p.handler)}` : '')].filter(Boolean).join(' · ');
+        problemHandler(d, p)].filter(Boolean).join(' · ');
       const go = run ? `<a class="au-prob__go" href="${esc(run)}">${known(p.round) && p.round > 0 ? `看第 ${int(p.round)} 轮` : '看这一轮'} <span aria-hidden="true">›</span></a>` : '';
       return `<li class="au-prob"><span class="au-prob__dot" aria-hidden="true"></span><time>${esc(T.clock(p.at) || '')}</time><span class="au-prob__cat">${link(catPath(p.category), catLabel(d, p.category))}</span>
         <b class="au-prob__what">${F(problemTitle(d, p), '哪里坏了')}</b><span class="au-prob__who">${who}</span>${go}</li>`;
@@ -580,11 +586,12 @@
     let tone = 'idle', main, sub = F(c.schedule_text, '排期说明');
     if (p) { tone = 'warn'; main = `停着：${pauseText(p)}${checks(p.check_count)}`; }
     else if (pr && (pr.headline || pr.title || pr.text)) {
-      const headline = F(problemTitle(d, pr), '哪里坏了');
+      const headline = F(problemTitle(d, pr, c.id), '哪里坏了');
       const name = F(c.title, '类别'), prefix = `${name} · `;
       const problem = name && headline.startsWith(prefix) ? headline.slice(prefix.length) : headline;
       tone = 'warn'; main = `出毛病：${problem || headline}`;
-      sub = [pr.repairing === true ? 'AI 在修' : F(pr.handler_text, '谁在处理'), known(pr.round) && pr.round > 0 ? `第 ${int(pr.round)} 轮` : ''].filter(Boolean).join('，') || sub;
+      sub = [pr.repairing === true ? 'AI 在修' : '', problemHandler(d, pr),
+        (pr.handler || pr.repairing) && known(pr.round) && pr.round > 0 ? `第 ${int(pr.round)} 轮` : ''].filter(Boolean).join('，');
     } else if (c.running || st.kind === 'running' || live) {
       tone = 'run';
       const elapsed = elapsedRun(live) || (known(st.elapsed_seconds) ? minutes(st.elapsed_seconds) : '');

@@ -179,14 +179,14 @@
     // 右上角的总数：列表里除了叫 AI 跑的轮次，还有程序自己空查的、程序直接办没叫 AI 的；后台给了 counts 就分开写，免得和上面四个数里的“几轮”对不上
     const n = info.counts || {}, ai = known(n.runs) ? n.runs : null, checks = known(n.checks) ? n.checks : 0;
     const other = known(info.total) && ai != null ? info.total - ai - checks : 0;
-    const total = !known(info.total) ? '' : ai == null || ai === info.total ? `共 ${int(info.total)} ${ai == null ? '条' : '轮'}`
-      : `共 ${int(info.total)} 条：AI 跑的 ${int(ai)} 轮${checks ? `，程序空查 ${int(checks)} 次` : ''}${other > 0 ? `，程序直接办、没叫 AI 的 ${int(other)} 次` : ''}`;
     const old = P.staleAt(runs) || (pageRetry ? runs?.meta?.at : '');
     const shownRunning = rows.filter(r => r.status === 'running').length;
     const running = runningRuns?.data?.at === runs?.data?.at ? runningRuns?.data?.counts?.runs : null;
     const active = known(running) ? running : info.more ? null : shownRunning;
     const included = active > 0 ? `（含正在跑的 ${int(active)} 轮）` : active == null && shownRunning ? '（含正在跑）' : '';
-    const scope = total && `${known(info.days) ? `近 ${int(info.days)} 天` : '这段历史'}${total}${included}`;
+    const total = !known(info.total) ? '' : ai == null || ai === info.total ? `共 ${int(info.total)} ${ai == null ? '条' : '轮'}${included}`
+      : `共 ${int(info.total)} 条：AI 跑的 ${int(ai)} 轮${included}${checks ? `，程序空查 ${int(checks)} 次` : ''}${other > 0 ? `，程序直接办、没叫 AI 的 ${int(other)} 次` : ''}`;
+    const scope = total && `${known(info.days) ? `近 ${int(info.days)} 天` : '这段历史'}${total}`;
     const hint = [scope, when(old) && `${esc(when(old))} 的数`].filter(Boolean).join(' · ');
     const head = `<div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">≡</span><h2>最近几轮</h2>${hint ? `<small>${wordsIn(hint)}</small>` : ''}</div>`;
     if (!runs?.data && (P.retrying(runs) || !runs || ['idle', 'wait', 'slow'].includes(runs.phase))) return `<section class="tp-panel ak-panel ak-recent">${head}<p class="au-empty">加载中</p></section>`;
@@ -233,9 +233,10 @@
       return `<span class="ak-sub" data-mode="${esc(m || '')}"><b>${F(sub.title, '小类')} · ${m === 'on' ? '开' : m === 'off' ? '关' : m === 'paused' ? '暂停' : '状态暂缺'}</b>${off ? '' : `<button type="button" class="au-mini" data-toggle="${esc(sub.id)}" data-mode="${esc(m)}"${waitingOn(sub.id)}${ownerOnly('开关自动修理小类')}>${m === 'on' ? '关掉' : '打开'}</button>`}</span>`;
     }).join('')}</div>`]);
     if (id === 'translator' && list(c.projects).length) rows.push(['各工程', `<ul class="ak-list">${list(c.projects).map(p => `<li>${F(p.name, '工程')}：${[
-      known(p.version) ? `第 ${int(p.version)} 版` : '版本暂缺', when(p.published_at) ? esc(when(p.published_at)) : '发布时间暂缺',
-      known(p.uncertain_count) ? p.uncertain_count ? `${int(p.uncertain_count)} 条拿不准` : '没有拿不准的' : '拿不准的条数暂缺',
-    ].join(' · ')}</li>`).join('')}</ul>`]);
+      p.version === 0 ? '还没有发过第一版' : known(p.version) ? `第 ${int(p.version)} 版` : '版本暂缺',
+      p.version !== 0 && esc(when(p.published_at)),
+      p.version !== 0 && (known(p.uncertain_count) ? p.uncertain_count ? `${int(p.uncertain_count)} 条拿不准` : '没有拿不准的' : '拿不准的条数暂缺'),
+    ].filter(Boolean).join(' · ')}</li>`).join('')}</ul>`]);
     if (list(c.weekly_runs).length) rows.push(['每周一行', `<ul class="ak-list">${list(c.weekly_runs).map(w => {
       const sep = /[。！？；]$/u.test(U.fieldText(w.summary, viewer).trim()) ? ' ' : ' · ';
       return `<li>${esc(T.day(w.scheduled_at))} · ${F(w.summary, '这周结论')}${known(w.elapsed_seconds) ? sep + esc(minutes(w.elapsed_seconds)) : ''}</li>`;
