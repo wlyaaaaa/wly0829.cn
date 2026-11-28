@@ -351,17 +351,15 @@
     // M684：访客那边正文看不到（整块写成“这里是……，所以不予展示”），挂“访客看不到”；后台给了 visitor_labels.open 时照它挂哪种。
     const openNote = U.fieldText(it.open_note, projectViewer).trim();
     // 两版同一套：访客版正文那句（open_note）照写，打开按钮也照摆，不再让那句把按钮压掉
-    const target = (!artifactVersion || projectViewer === 'owner') && U.artifactAction({ ...it, web_open: publicLink }, projectViewer, route);
     const versionUrl = rulesVersion && route(`/live/project/?id=agents&artifact=${rulesVersion}#artifacts`);
+    const webOpen = versionUrl && typeof publicLink?.href === 'string' && route(publicLink.href) === versionUrl ? null : publicLink;
+    const target = (!artifactVersion || projectViewer === 'owner') && U.artifactAction({ ...it, web_open: webOpen }, projectViewer, route);
     const openTag = quiet || whole ? '' : U.visitorLabel(it, 'open', '这份成品的正文', projectViewer);
-    const versionButton = versionUrl && !artifactVersion && (projectViewer === 'owner'
-      ? `<a class="btn btn--sm" href="${esc(versionUrl)}" data-mo-press>看这版改动</a>${openTag}`
-      : '<button type="button" class="btn btn--sm" data-rule-trust data-mo-press>看这版改动</button>');
-    const action = versionButton || (target ? projectViewer === 'public' && typeof target.href === 'string'
+    const action = target ? projectViewer === 'public' && typeof target.href === 'string'
       ? `<a class="btn btn--sm" href="${esc(target.href)}"${/^https?:/i.test(target.href) ? ' target="_blank" rel="noopener"' : ''} data-mo-press>${esc(target.label)}</a>${U.visitorLabel(it, 'open', '这份成品的正文', projectViewer)}`
-      : pcActions(item, [target]) + (quiet || whole ? '' : openTag || (openNote ? U.visitorHiddenTag('这份成品的正文', `访客版在打开链接的位置写：${openNote}`, projectViewer) : '')) : '');
+      : pcActions(item, [target]) + (quiet || whole ? '' : openTag || (openNote ? U.visitorHiddenTag('这份成品的正文', `访客版在打开链接的位置写：${openNote}`, projectViewer) : '')) : '';
     const noteLine = !artifactVersion && openNote && projectViewer === 'public' ? `<p class="row__sub">${esc(openNote)}</p>` : '';
-    const canOpen = projectViewer === 'owner' && (versionButton || target && (typeof target.href === 'string' || !!target.href?.target && !!target.href?.item_id));
+    const canOpen = projectViewer === 'owner' && target && (typeof target.href === 'string' || !!target.href?.target && !!target.href?.item_id);
     const note = canOpen ? '' : marker(it, projectViewer, it.hidden_what || '产物文件');
     // 没写说明就不写这一行（原来的兜底句“这项成品已有登记，内容说明待补充。”两版读着都像没写）
     const explanation = titleVisible ? it.recent_detail || '' : '';
@@ -566,7 +564,7 @@
     b.explain.hidden = !about; U.html(b.explain, about);
     return b;
   }
-  function fill(b, { label, about, rows, unread = [], total, link, note, explain = [], hidden, hiddenText, hiddenWhat, empty, headOnly = false, limit, moment = '' }, animate) {
+  function fill(b, { label, about, rows, unread = [], total, link, note, explain = [], hidden, hiddenText, hiddenWhat, empty, emptyHtml, headOnly = false, limit, moment = '' }, animate) {
     if (b.main) b.main.hidden = headOnly;
     b.headOnly = headOnly;
     b.head.hidden = !label && !about;
@@ -579,7 +577,7 @@
     }
     const fit = limit ?? (b.kind === 'rows' ? rows.length : b.kind === 'figs' && rows.length - SHOW.figs <= 2 ? rows.length : SHOW[b.kind]);
     const show = rows.length - fit === 1 ? rows.length : fit;   // 收起的只剩一条就不收（M1190）
-    const shown = rows.length ? rows.slice(0, show) : unread.length || (hidden && !hiddenText) ? [] : [{ key: 'none', cls: b.kind === 'rows' ? 'row row--flat row--empty' : 'pj-empty', html: `${b.kind === 'rows' ? '<span></span>' : ''}<p class="row__sub">${U.fieldHtml(metricText(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读/.test(empty || '') ? '这块没存下来，连上后补上。' : hiddenText || empty))}</p>` }];
+    const shown = rows.length ? rows.slice(0, show) : unread.length || (hidden && !hiddenText) ? [] : [{ key: 'none', cls: b.kind === 'rows' ? 'row row--flat row--empty' : 'pj-empty', html: `${b.kind === 'rows' ? '<span></span>' : ''}<p class="row__sub">${emptyHtml || U.fieldHtml(metricText(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读/.test(empty || '') ? '这块没存下来，连上后补上。' : hiddenText || empty))}</p>` }];
     if (b.artifacts && rows.length) clearArtifactEmpty(b);
     U.list(b.main, shown, { animate });
     b.restRows = rows.slice(show); b.unread = unread;
@@ -839,9 +837,12 @@
     const count = [previousRange, ...(loaded && !custom?.changes?.step ? [shown !== total && `最近 ${num(shown)} 条`, Number.isFinite(total) && `共 ${num(total)} 条`] : [])].filter(Boolean).join(' · ');
     const status = changeIssue === true ? !changeLog && '加载中' : changeIssue || (!changeLog && '加载中');
     const cutoff = changeLog?.source_at || changeLog?.at;
-    b.note.hidden = !count && !status && !cutoff;
+    const scope = changeLog && '只列归这个项目的改动；同一天说法相同的并成一条；快照、机器人和合并提交不列。';
+    const impact = proj?.changes7;
+    const different = changeRange === '7d' && shownChangeRange === changeRange && Number.isFinite(total) && Number.isFinite(impact) && total !== impact;
+    b.note.hidden = !count && !status && !cutoff && !scope;
     const summary = [esc(count), cutoff && esc(`数据截至 ${stamp(cutoff)}`)].filter(Boolean).join(' · ');
-    U.html(b.note, [summary, status && U.fieldHtml(status, { name: '改动记录', kind: projectViewer })].filter(Boolean).join('<br>'), false);
+    U.html(b.note, [summary, scope, different && '页头“近 7 天影响改动”数的是写了“变化：”说明的提交，所以两个数不一样。', status && U.fieldHtml(status, { name: '改动记录', kind: projectViewer })].filter(Boolean).join('<br>'), false);
   }
   function showArtifactCutoff(b) {
     if (!b || !artsState) return;
@@ -1217,15 +1218,22 @@
         const items = pageSize ? artifactPage(b, loadedItems, pageSize) : loadedItems;
         const versionMore = !!artifactVersion && !items.length && !!arts?.next && !b.versionFailed;
         const sharedAt = items.length > 1 && items[0].at && items.every(it => it.at === items[0].at && it.at_precision === items[0].at_precision);
+        const cutoff = arts?.source_at || arts?.at;
+        const cutoffTime = Date.parse(cutoff?.length === 10 ? `${cutoff}T23:59:59+08:00` : cutoff);
+        const beyondCutoff = !loadedItems.length && cutoffTime < start;
         // 连接层还可能重读，但已经收到了失败响应，先照实写这次没读到。
         const reading = missingArts && proj.artifacts && (!artsState || (artsState.meta?.status < 400 && ['idle', 'wait', 'slow'].includes(artsState.phase)));
-        const empty = reading ? '加载中' : versionMore ? '正在往后读这版的改动记录…' : artifactVersion ? (b.versionFailed || missingArts ? '这版的改动记录这次没读到' : '这版没有改动记录') : arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? missingText(artsState, '成品') : artifactRange === 'all' ? '还没有产物' : '这段时间没有新成品';
+        const recentEmpty = beyondCutoff
+          ? `成品清单记到 ${dayStamp(cutoff).match(/\d+月\d+日/)[0]}，要等这个项目下次导出才更新，所以这段时间的还没读到。`
+          : '这段时间没有新成品';
+        const empty = reading ? '加载中' : versionMore ? '正在往后读这版的改动记录…' : artifactVersion ? (b.versionFailed || missingArts ? '这版的改动记录这次没读到' : '这版没有改动记录') : arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? missingText(artsState, '成品') : artifactRange === 'all' ? '还没有产物' : recentEmpty;
+        const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : '';
         const label = artifactVersion ? `${artifactVersion} 规则改动` : '成品';
-        const total = artifactRange === 'all' ? arts?.total : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'];
-        const cutoff = arts?.source_at || arts?.at;
+        const complete = Array.isArray(arts?.items) && !arts.next && !arts.hidden && !proj.artifacts?.hidden && (!arts.q || ['ok', 'stale'].includes(arts.q));
+        const total = artifactRange === 'all' ? arts?.total : beyondCutoff ? null : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'] ?? (complete ? loadedItems.length : null);
         const note = artifactVersion ? arts?.text : [Number.isFinite(total) && `共 ${num(total)} 条`, cutoff && `数据截至 ${stamp(cutoff)}`, arts?.text].filter(Boolean).join(' · ');
         if (pageSize) b.preview = pageSize;
-        fill(b, { label, about: sharedAt ? stamp(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, headOnly: b.hasNext && !loadedItems.length }, animate);
+        fill(b, { label, about: sharedAt ? stamp(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, emptyHtml, headOnly: b.hasNext && !loadedItems.length && !beyondCutoff }, animate);
         if (artifactVersion) {
           b.el.classList.add('ab-version-artifact');
           b.head.insertAdjacentHTML('beforeend', `<a class="ab-link ab-return" href="${esc(route('/live/project/?id=agents#artifacts'))}">‹ 返回成品</a>`);
@@ -1502,7 +1510,8 @@
     strip.hidden = !html; strip.dataset.units = n;
     U.html(strip, keepWords(html.replace(/数据截止(?=\s+\d)/g, '数据截至'))); fitStrip();
     if (interfaceProjects.has(id) && !custom?.interfaceCard && !interfaceLoad) {
-      interfaceLoad = import('/live/project/interface.js').then(module => module.mountInterface(id, custom?.interfaceAnchor?.() || strip, keepWords))
+      const anchor = custom?.interfaceAnchor?.();
+      interfaceLoad = import('/live/project/interface.js').then(module => module.mountInterface(id, anchor || strip, keepWords, { framed: !anchor }))
         .catch(() => { interfaceLoad = null; });
     }
   }
@@ -1645,7 +1654,6 @@
   });
   // 分组底下的“展开（还有 N 条）／收起”
   board.addEventListener('click', (e) => {
-    if (e.target.closest?.('[data-rule-trust]')) { U.guard(e); return; }
     const btn = e.target.closest?.('.pj-step'), b = btn && blocks.get(btn.closest('.pj-sec')?.id);
     if (!b) return;
     const close = btn.hasAttribute('data-open'), sec = b.el, key = btn.dataset.step;

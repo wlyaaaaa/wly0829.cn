@@ -96,9 +96,13 @@
 #record-body .book-row { scroll-margin-top: 96px; }
 .rec-dwell .book-col-name { width: 34%; }
 .rec-page-path > span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
-#record-body.rec-compact .book-table { width: auto; max-width: 100%; table-layout: auto; }
-#record-body.rec-compact .book-table col:not(.book-col-no) { width: auto; }
+#record-body.rec-compact .book-table col:not(.book-col-no, .book-col-name) { width: 25%; }
+#record-body.rec-compact .book-table col.book-col-name { width: auto; }
+#record-body.rec-compact .book-table :is(thead th, tbody > tr.book-row > td):last-child { text-align: right; }
 #record-body.rec-compact .book__caption { margin-block: 12px; }
+.rec-book-sheet { border-radius: var(--book-sheet-radius); background: var(--book-sheet-bg); box-shadow: var(--book-sheet-shadow); }
+.rec-book-sheet > .book__pages { background: none; box-shadow: none; }
+.rec-book-sheet > .book__caption { margin: 0; padding: 0 36px 12px; }
 #record-section > #record-note.rec-archive-note { margin: 0 0 12px; padding-top: 12px; }
 /* M1000：说明书一类访客看不到时（访客版），那一片铺一整块拼布被面，中间那条绿针脚布标签上写两行：几条、哪一类，为什么看不到（本人 11-26 12:28 选“整块拼布被面”）。
    画是生图（11-26 GPT 照定稿样子和页头那张拼布画，标签留空），字用网页写，条数照实；只在这一片出现时才下这张图。
