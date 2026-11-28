@@ -216,7 +216,9 @@
         : a.gap > alignTolerance && b.gap > alignTolerance && (a.gap < b.gap || a.gap === b.gap && a.rows > b.rows));
     const max = key => Math.min(available[key], defaultCounts[key]);
     // 在干的对话不拿来配平高度：最多 5 行一直列全。
-    const min = key => key === 'active' ? max(key) : Math.min(available[key], previewRange[key][0]);
+    // 在线时备份保持定稿的三项预览；断线时沿用原先的伸缩范围。
+    const min = key => key === 'active' || key === 'backups' && !lastState?.offline
+      ? max(key) : Math.min(available[key], previewRange[key][0]);
     const defaults = [];
     let best;
     function searchDefault(index, counts) {
@@ -353,7 +355,8 @@
   parts.needs.main.addEventListener('toggle', balanceHome, true);
   function compactMore(id, more, n, unit) {
     more.hidden = !(n > 0); more.href = href(id);
-    paintHTML(more, `还有 ${n} ${unit} ›`, more === parts[id].more);
+    const text = `还有 ${n} ${unit} ›`;
+    paintHTML(more, id === 'backups' ? `<span>${text}</span>` : text, more === parts[id].more);
   }
   function emptyCard(id, d) {
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
@@ -1199,7 +1202,8 @@
     const card = cards[id], p = parts[id], offline = !!config?.offline;
     const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : config?.now || data?.at || home?.at)
       || new Date().toISOString();
-    const view = window.LiveBatchHome.homeCard(id, data, { viewer: audience, route, href: href(id), offline, now });
+    const view = window.LiveBatchHome.homeCard(id, data, { viewer: audience, route, href: href(id), offline, now,
+      liveNow: window.Live.clock() });
     card.classList.remove('card--empty', 'card--warming');
     card.dataset.homeTotal = view.total ?? view.flexible.length;
     paintHTML(p.head, view.head, false);

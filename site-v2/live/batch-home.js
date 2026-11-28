@@ -24,8 +24,7 @@
       return typeof p.href === 'string' && p.href.startsWith('/live/') ? `<a class="b6-tb__dot" data-kind="${p.kind}" style="${style}" href="${esc(route(p.href))}"${tip}></a>`
         : `<i class="b6-tb__dot" data-kind="${p.kind}" style="${style}"${tip}></i>`;
     }).join('');
-    // “现在”离两头太近时不写 0 点、24 点，免得字叠在一起
-    return `<div class="b6-tb" role="group" aria-label="${esc(label)}">${here > 9 ? '<span class="b6-tb__from">0 点</span>' : ''}${here < 91 ? '<span class="b6-tb__to">24 点</span>' : ''}
+    return `<div class="b6-tb" role="group" aria-label="${esc(label)}"><span class="b6-tb__from">0 点</span><span class="b6-tb__to">24 点</span>
       <div class="b6-tb__line">${dots}<span class="b6-tb__now" data-edge="${here < 19 ? 'start' : here > 77 ? 'end' : ''}" style="left:${here.toFixed(2)}%"><b>${esc(marker)}</b><small>${esc(U.time(new Date(t).toISOString()))}</small></span></div></div>`;
   }
   const spent = s => { const m = Math.round(s / 60); return m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时${m % 60 ? ` ${m % 60} 分` : ''}`; };
@@ -182,13 +181,14 @@
     return { text, field, reason, link, name, ask, point };
   }
   const homeShort = (text, limit) => ([...text].length + (text.match(/\p{Script=Han}/gu) || []).length) / 2 <= limit ? text : '';
+  const taskScheduleNow = options => Date.parse(options.offline ? options.liveNow || options.now : options.now);
   function homeFollowup(row, tone, kind, options, ui, active = false) {
-    const { retry_at: retry, next_at: next } = row, current = Date.parse(options.now);
-    const owner = kind !== 'backups' || row.owner_ref?.kind === 'scheduled_task' ? row.owner_ref : null;
+    const { retry_at: retry, next_at: next } = row;
+    const current = kind === 'tasks' ? taskScheduleNow(options) : Date.parse(options.now);
+    const owner = row.owner_ref;
     const when = value => homeUnit(homeClock(value, options));
     const verb = { backups: '备', tasks: '跑', automation: '试' }[kind];
     const future = Date.parse(retry) > current, retryText = future && when(retry);
-    if (tone === 'off') return retryText ? `${retryText} 再${verb}` : ui.field(row.retry_trigger);
     const repair = text => ui.link(owner.href, text + (homeSafe(owner.href) ? ' ›' : ''), 'b6-go hc-repair');
     if (owner?.kind === 'automatic_repair') {
       const labels = { queued: '排队等 AI 修', running: 'AI 在修', waiting_verify: '修好了，等验收' };
@@ -200,6 +200,7 @@
       const path = row.question_ref?.href;
       return ui.link(path, `要你做${action ? '：' + esc(action) : ''}${homeSafe(path) ? ' ›' : ''}`, 'b6-go hc-owner');
     }
+    if (tone === 'off') return retryText ? `${retryText} 再${verb}` : ui.field(row.retry_trigger);
     if (owner?.kind === 'automation_task') {
       if (owner.id === 'auto-repair') return repair('等派给 AI');
       return active ? '新一轮在跑' : when(next) ? `下一轮 ${when(next)}` : '';
@@ -211,6 +212,7 @@
     return '还没人接手';
   }
   function homeProblemText(row, tone, kind, options, cause) {
+    if (kind === 'tasks' && row.state === 'warn') return cause ? `这次有警告：${cause}` : '这次有警告';
     if (tone === 'off') return cause;
     const current = Date.parse(options.now);
     const elapsed = value => R.timed(value) && Date.parse(value) <= current;
@@ -234,6 +236,12 @@
   const backupTarget = row => `/live/backup/?id=${encodeURIComponent(row.id)}`;
   const taskTarget = row => `/live/task/?id=${encodeURIComponent(row.id)}`;
   const gapRisk = row => Date.parse(row.latest_usable?.at) || 0;
+  const gridOrder = { ok: 0, running: 1, repair: 2, bad: 3, closed: 4, off: 5 };
+  function homeGrid(rows, toneOf, target, label, ui, tile = false) {
+    const marks = rows.map(row => ({ row, tone: toneOf(row) })).sort((a, b) => gridOrder[a.tone] - gridOrder[b.tone]);
+    return marks.length ? `<div class="hc-grid" aria-label="${label}">${marks
+      .map(({ row, tone }) => ui.point(row, tone, target(row), tile)).join('')}</div>` : '';
+  }
   function homeBackups(d, options, ui) {
     const card = d.card || {}, legacy = d.summary || d, restore = items(d.restore);
     const rows = Array.isArray(card.rows) ? card.rows : items(d.items).map(row => {
@@ -277,28 +285,33 @@
       const next = homeFollowup(row, tone, 'backups', options, ui);
       return homeLine(row, ui, { tone, target: backupTarget(row), fact, reason, next, question: ui.ask(row), problem: true });
     });
+    const tileTone = row => row.state === 'gap' ? 'bad' : homeTone(row, options.now, false);
     return { tone: gaps.some(row => homeTone(row, options.now) === 'bad') ? 'owner' : counts.transferring ? 'repair' : ready === total ? 'ok' : 'off',
-      lead: `${title}${visible.length ? `<div class="hc-grid" aria-label="备份资料">${visible.map(row => ui.point(row, homeTone(row, options.now), backupTarget(row), true)).join('')}</div>` : ''}`,
+      lead: title + homeGrid(visible, tileTone, backupTarget, '备份资料', ui, true),
       flexible: lines, total: n, footer: writes ? `最近一次备上：${writes}` : '' };
   }
   function homeTasks(d, options, ui) {
     const card = d.card, legacyCounts = d.state_counts || {}, rows = items(card?.rows ?? d.items)
       .filter(row => !homePrivate(row, options.viewer) && row.state !== 'disabled' && row.enabled !== false);
     const legacyAttention = rows.filter(row => row.source_readable !== false && (row.problem === true || row.state === 'failed'));
-    const attention = (card?.attention || legacyAttention).filter(row => !homePrivate(row, options.viewer));
+    const failed = row => row.state === 'failed' || row.state === 'late';
+    const attention = (card?.attention || legacyAttention).filter(row =>
+      !homePrivate(row, options.viewer) && (failed(row) || row.state === 'warn'));
     const problems = new Map(attention.map(row => [row.id, row]));
     const stateCounts = card?.state_counts || legacyCounts;
-    const n = attention.length;
+    const n = attention.filter(failed).length, warnings = attention.length - n;
     const total = card ? rows.length : count(d.total) && count(stateCounts.disabled) ? d.total - stateCounts.disabled : null;
     const running = stateCounts.running, named = attention.filter(row => !row.backup).sort((a, b) =>
-      Number(a.state === 'running') - Number(b.state === 'running') || (b.consecutive_failures || 0) - (a.consecutive_failures || 0));
+      (b.consecutive_failures || 0) - (a.consecutive_failures || 0));
     const grouped = attention.filter(row => row.backup), kind = row => homeTone(row, options.now, true);
-    const hasOrange = attention.some(row => row.state !== 'running' && kind(row) === 'bad');
-    const aside = homeJoin([count(total) && n > 0 && homeUnit(`在用 ${total} 项`),
-      running > 0 && homeUnit(`${running} 项${options.offline ? '在跑' : '正在跑'}`),
+    const hasOrange = attention.some(row => kind(row) === 'bad');
+    const aside = homeJoin([count(total) && attention.length > 0 && homeUnit(`在用 ${total} 项`),
+      n > 0 && warnings > 0 && homeUnit(`警告 ${warnings} 项`),
+      running > 0 && homeUnit(options.offline ? `上次读到 ${running} 项在跑` : `${running} 项正在跑`),
       stateCounts.unknown > 0 && homeUnit(`待核对 ${stateCounts.unknown}`)]);
     const title = n ? homeTotal(n, '项没跑成', options.href, ui, aside) :
-      !attention.length && !stateCounts.unknown ? homeTotal(total, '项都照常跑', options.href, ui, aside) :
+      warnings ? homeTotal(warnings, '项有警告', options.href, ui, aside) :
+      !stateCounts.unknown ? homeTotal(total, '项都照常跑', options.href, ui, aside) :
         homeTotal(total, '项在用', options.href, ui, aside);
     const lines = named.slice(0, 2).map(row => {
       const tone = kind(row);
@@ -315,12 +328,13 @@
         reason: grouped.slice(0, 2).map(row => esc(ui.name(row))).join('、') + (grouped.length > 2 ? '等' : ''),
         question: ui.link(target, '看备份 ›', 'b6-go'), problem: true }));
     }
-    const flexible = items(card?.upcoming).filter(row => !homePrivate(row, options.viewer) && Date.parse(row.next_at) > Date.parse(options.now))
+    const upcomingAfter = taskScheduleNow(options);
+    const flexible = items(card?.upcoming).filter(row => !homePrivate(row, options.viewer) && Date.parse(row.next_at) > upcomingAfter)
       .slice(0, 6).map((row, i) => ({ key: row.id, cls: 'hc-upcoming', html: `${i ? '' : '<b>接下来</b>'}
         ${homeUnit(homeClock(row.next_at, options))} ${ui.link(taskTarget(row), esc(ui.name(row)))}` }));
-    const marks = rows.map(row => ui.point(row, homeTone(problems.get(row.id) || row, options.now, row.state !== 'running' && problems.has(row.id)), taskTarget(row)));
+    const markTone = row => homeTone(problems.get(row.id) || row, options.now, problems.has(row.id));
     return { tone: hasOrange ? 'owner' : running > 0 || total != null && !attention.length && !stateCounts.unknown ? 'ok' : 'off',
-      lead: `${title}${marks.length ? `<div class="hc-grid" aria-label="在用计划任务">${marks.join('')}</div>` : ''}`, lines, flexible };
+      lead: title + homeGrid(rows, markTone, taskTarget, '在用计划任务', ui), lines, flexible };
   }
   function homeAutomation(d, options, ui) {
     const { now, viewer, route, offline } = options, v = automationView(d);
@@ -359,7 +373,7 @@
       const problem = !(base.id === 'auto-repair' && active) && (issues.has(base.id) || base.state === 'problem');
       const tone = homeTone(active && !problem ? { ...row, state: 'running' } : row, now, problem);
       const idle = !problem && base.state === 'waiting';
-      orange ||= tone === 'bad'; healthy ||= ['ok', 'running'].includes(tone);
+      orange ||= tone === 'bad'; healthy ||= idle || ['ok', 'running'].includes(tone);
       const run = running.get(base.id);
       // 类目 headline 也可能属于另一件故障；在干的标题用当前运行自己的值。
       const headline = ui.text(run?.headline || run?.title || base.activity || (issues.has(base.id) ? '' : base.headline));
