@@ -129,6 +129,7 @@
       ${footer(link(GUIDE + '#project-11', '讲解 · 一本规矩'), cutoff(atOf(length), length))}`);
 
     const supply = metric('supply_health'), recorded = metric('skills_recorded'), used = metric('skills_30'), gaps = skills?.gaps || value('skill_data_gaps');
+    const pluginScope = /（([^）]*插件[^）]*)）/.exec(recorded?.label || '')?.[1];
     const rows = HOSTS.map(host => {
       const s = label(skills?.providers, host);
       return `<tr><th scope="row">${host}</th><td>${lowerNum(s.d7 ?? value(host.toLowerCase() + '_d7'), s.lower_bound)}</td><td>${lowerNum(s.d30 ?? value(host.toLowerCase() + '_d30'), s.lower_bound)}</td><td>${lowerNum(s.total ?? value(host.toLowerCase() + '_total'), s.lower_bound)}</td><td>${esc(stamp(s.at) || '—')} ${old(s)}</td></tr>`;
@@ -136,9 +137,9 @@
     const usageNote = Number.isFinite(gaps?.invalid) ? `账本读取坏行 ${num(gaps.invalid)}${gaps.changed ? ' · 读取时有文件更新' : ''}` : '';
     const skillsBlock = make('skills', '技能 · 接上没有、用没用');
     U.html(skillsBlock.viz, `
-      <div class="ab-flow">${tile('在供', `${link(SKILLS, num(value('supplied')), false)} 个`)}
+      <div class="ab-flow">${tile('在供（不含插件）', `${link(SKILLS, num(value('supplied')), false)} 个`)}
         ${tile('供应检查', text(supply?.value ?? supply?.text ?? '—', '供应检查', viewer) + cutoff(atOf(supply), supply))}
-        ${tile('近 30 天有使用记录', `${num(value('skills_recorded'))} 个`)}</div>
+        ${tile('近 30 天有使用记录', `${num(recorded?.value)} 个${pluginScope ? `<small>${esc(pluginScope)}</small>` : ''}`)}</div>
       <p>${number(value('skills_30'), '次', window.LiveProjectViz.lower(used, 'value'))} <small>近 30 天在供技能合计</small></p>
       <table class="ab-skills"><thead><tr><th scope="col">AI</th><th scope="col">近 7 天</th><th scope="col">近 30 天</th><th scope="col">累计</th><th scope="col">记到哪天</th></tr></thead><tbody>${rows}</tbody></table>
       ${note(usageNote)}${footer(recordLink(metric('skill_rows'), `每项明细${Number.isFinite(recorded?.value) ? ` ${num(recorded.value)} 项` : ''}`), link(route(AGENTS + '#skills-used'), '按家详情去智能体'))}`);
@@ -149,8 +150,10 @@
       if (row.unverified_sources > 0) return `${row.host} ${num(row.unverified_sources)} 份来源待核`;
       return '';
     }).filter(Boolean).join('。');
-    U.html(skillsBlock.explain, esc(skillCoverage));
-    skillsBlock.explain.hidden = !skillCoverage;
+    const antigravityScope = metric('antigravity_d7')?.note;
+    const skillNotes = [antigravityScope && `Antigravity：${antigravityScope}。`, skillCoverage].filter(Boolean);
+    U.html(skillsBlock.explain, esc(skillNotes.join(' ')));
+    skillsBlock.explain.hidden = !skillNotes.length;
 
     const archived = value('quotes') || {}, latest = value('quotes_latest') || {}, quoteAt = quotes?.at || atOf(metric('quotes'));
     const archiveRows = HOSTS.map(host => {
