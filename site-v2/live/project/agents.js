@@ -109,12 +109,15 @@
       const page = block.weeklyPage = Math.min(block.weeklyPage || 0, editions.length - 1), edition = editions[page];
       const dates = `${day(stamp(edition.week.from))}—${day(stamp(edition.week.to))}`;
       U.html(block.head, `<b>新能办的事 <small>${esc(dates)}</small></b>`);
-      const items = edition.items.map(it => {
-        const href = it.href || (it.skill === 'cockpit' ? '/wly0829-cn/project.html#project-15' : '');
-        const example = esc(`可以这样说：${it.say}`);
-        return `<li>${href ? link(href, it.change, false) : `<b>${esc(it.change)}</b>`}<small title="${example}">${example}</small></li>`;
+      const lists = editions.map((week, index) => {
+        const items = week.items.map(it => {
+          const href = it.href || (it.skill === 'cockpit' ? '/wly0829-cn/project.html#project-15' : '');
+          const example = esc(`可以这样说：${it.say}`);
+          return `<li>${href ? link(href, it.change, false) : `<b>${esc(it.change)}</b>`}<small title="${example}">${example}</small></li>`;
+        }).join('');
+        return `<ul class="ab-new"${index === page ? '' : ' inert'}>${items}</ul>`;
       }).join('');
-      U.html(block.viz, `<ul class="ab-new">${items}</ul>${footer(
+      U.html(block.viz, `<div class="ab-week-lists">${lists}</div>${footer(
         page < editions.length - 1 && '<button type="button" data-week-step="1">‹ 更早</button>',
         page > 0 && '<button type="button" data-week-step="-1">较新 ›</button>')}`);
     }
