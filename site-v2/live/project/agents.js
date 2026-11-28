@@ -37,11 +37,13 @@
     const shown = block.historyShown || 12;
     const rows = events.slice(-shown).reverse().map(event => ({ event, notes: historyNotes(event, stamp) }));
     const hasNotes = rows.some(row => row.notes);
+    const hasActions = rows.some(({ event }) => event.kind === 'rolled_back');
     const entries = rows.map(({ event, notes }) => `<li>${link(RULES, event.version, false)}
-      <span>${esc(stamp(event.at) || event.time_gap || '生效时刻未留')}</span><span>${event.kind === 'rolled_back' ? '退回' : '发布'}</span>
+      <span>${esc(stamp(event.at) || event.time_gap || '生效时刻未留')}</span>
+      ${hasActions ? `<span>${event.kind === 'rolled_back' ? '退回' : '发布'}</span>` : ''}
       ${hasNotes ? `<small>${esc(notes)}</small>` : ''}</li>`).join('');
-    const list = `<div class="ab-history-list${hasNotes ? ' has-notes' : ''}">
-      <div class="ab-history-head" aria-hidden="true"><span>版本</span><span>生效时间</span><span>动作</span>${hasNotes ? '<span>补充时间</span>' : ''}</div>
+    const list = `<div class="ab-history-list${hasNotes ? ' has-notes' : ''}${hasActions ? ' has-actions' : ''}">
+      <div class="ab-history-head" aria-hidden="true"><span>版本</span><span>生效时间</span>${hasActions ? '<span>动作</span>' : ''}${hasNotes ? '<span>补充时间</span>' : ''}</div>
       <ol role="list">${entries}</ol></div>`;
     const more = shown < events.length ? '<button type="button" data-rule-more>再看 12 条 ›</button>' : '';
     return { windowHtml, list, more };
@@ -194,7 +196,7 @@
       <div><div class="ab-tiles">${tile(date && date !== today ? day(date) : '今天', link(route(AGENTS + '#talk'), num(quotes?.today)))}
         ${tile('近 7 天', num(quotes?.d7 ?? value('quotes_recent')?.['7']))}${tile('近 30 天', num(quotes?.d30 ?? value('quotes_30')))}</div>
       ${note('按北京时间自然日统计')}</div>
-      <div><b>最新存到</b>
+      <div class="ab-quote-latest"><b>最新存到</b>
       <dl class="ab-archive">${archiveRows.map(r => `<dt>${r.host}</dt><dd>${esc(stamp(r.at) || '—')}</dd>`).join('')}</dl>
       ${note((quotes?.gaps || []).map(r => `${r.host}：${r.missing_months?.length ? `存档缺 ${r.missing_months.join('、')}` : ''}${r.unreadable_months?.length ? ` ${r.unreadable_months.join('、')} 有文件待补` : ''}`).join(' · '))}</div>
       ${footer(link(GUIDE + '#project-04', '讲解 · 原话怎么存'), cutoff(quoteAt, quotes || metric('quotes')))}`);
@@ -205,7 +207,7 @@
     const lines = parts.every(([key]) => Number.isFinite(groups[key])) ? parts.reduce((sum, [key]) => sum + groups[key], 0) : null;
     const characters = repo.code_lines === lines ? repo.code_characters : d.size?.code_lines === lines ? d.size.code_chars : null;
     card('code', '仓库长什么样', `
-      <div><div class="ab-codebar" aria-hidden="true">${parts.filter(([key]) => groups[key] > 0).map(([key]) => `<i class="is-${key}" style="flex-grow:${groups[key]}"></i>`).join('')}</div>
+      <div class="ab-code-groups"><div class="ab-codebar" aria-hidden="true">${parts.filter(([key]) => groups[key] > 0).map(([key]) => `<i class="is-${key}" style="flex-grow:${groups[key]}"></i>`).join('')}</div>
       <div class="ab-composition"><dl>${parts.map(([key, name]) => `<dt><i class="is-${key}"></i>${name}</dt><dd>${num(groups[key])} 行</dd>`).join('')}</dl>
       ${lines == null ? '' : `<div>代码合计<br>${Number.isFinite(characters) ? `${number(characters, '字')}<small>${num(lines)} 行</small>` : number(lines, '行')}</div>`}</div></div>
       <div class="ab-tiles">${tile('文档', `${num(repo.doc_files)} 份`)}${tile('代码', `${num(repo.code_files)} 份`)}${tile('配置', `${num(repo.config_files)} 份`)}</div>

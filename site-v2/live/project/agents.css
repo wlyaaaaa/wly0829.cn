@@ -75,10 +75,11 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents .ab-events { margin: 3px 0 8px; }
 .pj-board--agents .ab-events summary { color: var(--pj-accent-ink); }
 .pj-board--agents .ab-events[open] summary .disclosure-chev { rotate: 90deg; }
-.pj-board--agents .ab-history-list { --history-columns: 2.4em 1fr 2fr auto; margin-block: 8px; border: 1px solid var(--hair); border-radius: 10px; overflow: clip; }
-.pj-board--agents .ab-history-list.has-notes { --history-columns: 2.4em minmax(4.5em, .62fr) minmax(8.7em, 1fr) minmax(3em, .45fr) minmax(0, 2fr); }
+.pj-board--agents .ab-history-list { --history-columns: 2.4em 1fr 2fr; margin-block: 8px; border: 1px solid var(--hair); border-radius: 10px; overflow: clip; }
+.pj-board--agents .ab-history-list.has-notes { --history-columns: 2.4em minmax(4.5em, .62fr) minmax(8.7em, 1fr); --history-notes: minmax(0, 2fr); }
+.pj-board--agents .ab-history-list.has-actions { --history-action: 3em; }
 .pj-board--agents :is(.ab-history-head, .ab-history-list li) {
-  display: grid; grid-template-columns: var(--history-columns);
+  display: grid; grid-template-columns: var(--history-columns) var(--history-action,) var(--history-notes,);
   column-gap: clamp(7px, 1.1vw, 18px); align-items: baseline; padding: 6px 12px;
   font-size: 13px; font-variant-numeric: tabular-nums;
 }
@@ -132,12 +133,22 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents .ab-composition > div { border-left: 1px solid var(--hair); padding-left: 10px; font-size: 12px; }
 .pj-board--agents .ab-composition .ab-number { font-size: clamp(14px, 1.5vw, 21px); white-space: nowrap; }
 .pj-board--agents .ab-composition > div > small { display: block; }
-.pj-board--agents :is([data-card="quotes"], [data-card="code"]) { align-self: start; }
+.pj-board--agents :is([data-card="quotes"], [data-card="code"], #quotes, #code, #quotes > .pj-viz, #code > .pj-viz, .ab-quote-latest, .ab-code-groups) {
+  display: flex;
+  flex-direction: column;
+}
+.pj-board--agents :is(#quotes, #code, #quotes > .pj-viz, #code > .pj-viz, .ab-quote-latest, .ab-code-groups, .ab-archive, .ab-composition) { flex: 1; }
+.pj-board--agents :is(.ab-archive, .ab-composition dl) { grid-auto-rows: minmax(27px, 1fr); }
+.pj-board--agents :is(.ab-archive, .ab-composition) :is(dt, dd) { align-content: center; }
+.pj-board--agents .ab-composition dl { align-self: stretch; }
 .pj-board--agents :is(#quotes, #code) .ab-footer { padding-top: 7px; border-top: 1px solid var(--hair); }
 .pj-board--agents [data-card="artifacts"]:has(.ab-version-artifact) { align-self: start; }
 .pj-board--agents #artifacts.ab-version-artifact > .pj-part { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 8px; padding-right: 0; }
 .pj-board--agents .ab-version-artifact .ab-return { white-space: nowrap; font-size: 13px; }
 .pj-board--agents .ab-version-artifact#artifacts .row__sub { overflow-wrap: normal; word-break: normal; line-break: strict; }
+.pj-board--agents #artifacts .pj-item details > summary.live-disclosure { color: var(--pj-accent-ink); font-size: 13px; }
+.pj-board--agents #artifacts .pj-item details > summary.live-disclosure::after { content: '›'; display: inline-block; margin-left: 7px; transition: transform .2s; }
+.pj-board--agents #artifacts .pj-item details[open] > summary.live-disclosure::after { transform: rotate(90deg); }
 .pj-board--agents [data-card="usage-screenshots"] .pj-interface-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 1100px) {
   .page--project #pj-board.pj-board--agents > #pj-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
