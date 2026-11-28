@@ -7,6 +7,7 @@
   const count = value => typeof value === 'number' && value >= 0;
   const num = value => count(value) ? esc(value) : '<span class="fog__text" aria-label="没读到">··</span>';
   const time = value => value && Number.isFinite(Date.parse(value)) ? `${U.date(value)} ${U.time(value)}` : '';
+  const atThen = at => ['当时', time(at)].filter(Boolean).join(' ');
   const dot = tone => `<i class="b6-dot" data-kind="${tone}" aria-hidden="true"></i>`;
   const cardTitle = (name, href, tone, status) => U.status({ level: { ok: 'green', owner: 'yellow', repair: 'blue', off: 'gray' }[tone] }).lamp + U.head(name, { href, lamp: false }) +
     (status ? `<span class="b6-status">${status}</span>` : '');
@@ -16,26 +17,26 @@
   // 点 = [{at, kind, href, tip}]，kind：ok 做成（绿）、bad 没做成（橙）、late 到点没看（橙实点）、next 还没到（空心圈）。比今天早的点压在 0 点那头。
   const DAY_MS = 86400000;
   const dayStart = now => { const t = Date.parse(now) || Date.now(); return Math.floor((t + 8 * 3600000) / DAY_MS) * DAY_MS - 8 * 3600000; };
-  function timebar(points, now, route, label) {
+  function timebar(points, now, route, label, offline) {
     const start = dayStart(now), t = Date.parse(now) || Date.now();
     const x = at => Math.max(0, Math.min(100, (at - start) / DAY_MS * 100)), here = x(t);
+    let lastFailed = -Infinity, staggered = false;
     const dots = points.map(p => {
-      const style = `left:${x(Date.parse(p.at)).toFixed(2)}%`, tip = p.tip ? ` title="${esc(p.tip)}" aria-label="${esc(p.tip)}"` : ' aria-hidden="true"';
-      return typeof p.href === 'string' && p.href.startsWith('/live/') ? `<a class="b6-tb__dot" data-kind="${p.kind}" style="${style}" href="${esc(route(p.href))}"${tip}></a>`
-        : `<i class="b6-tb__dot" data-kind="${p.kind}" style="${style}"${tip}></i>`;
+      const position = x(Date.parse(p.at));
+      if (p.kind === 'bad') {
+        staggered = Math.abs(position - lastFailed) < 2 && !staggered;
+        lastFailed = position;
+      }
+      const attrs = `class="b6-tb__dot" data-kind="${p.kind}" style="left:${position.toFixed(2)}%"${p.kind === 'bad' && staggered ? ' data-closely-spaced' : ''}`;
+      const tip = p.tip ? ` title="${esc(p.tip)}" aria-label="${esc(p.tip)}"` : ' aria-hidden="true"';
+      return typeof p.href === 'string' && p.href.startsWith('/live/') ? `<a ${attrs} href="${esc(route(p.href))}"${tip}></a>` : `<i ${attrs}${tip}></i>`;
     }).join('');
-    // “现在”离两头太近时不写 0 点、24 点，免得字叠在一起
-    return `<div class="b6-tb" role="group" aria-label="${esc(label)}">${here > 9 ? '<span class="b6-tb__from">0 点</span>' : ''}${here < 91 ? '<span class="b6-tb__to">24 点</span>' : ''}
-      <div class="b6-tb__line">${dots}<span class="b6-tb__now" style="left:${here.toFixed(2)}%"><b>现在</b><small>${esc(U.time(new Date(t).toISOString()))}</small></span></div></div>`;
+    return `<div class="b6-tb" role="group" aria-label="${esc(label)}"><span class="b6-tb__from">0 点</span><span class="b6-tb__to">24 点</span>
+      <div class="b6-tb__line">${dots}<span class="b6-tb__now" data-edge="${here < 19 ? 'start' : here > 77 ? 'end' : ''}" style="left:${here.toFixed(2)}%"><small>${offline ? '当时' : '现在'} ${esc(U.time(new Date(t).toISOString()))}</small></span></div></div>`;
   }
   const spent = s => { const m = Math.round(s / 60); return m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时${m % 60 ? ` ${m % 60} 分` : ''}`; };
 
-  // 首页自动任务卡（照“首页自动任务卡-v2”，本人 11-25 定内容、大字是今天跑完几轮，11-26 01:04 批照图施工）：
-  // 大字今天跑完几轮、其中几轮没做成，0–24 点时间条每轮一个点；下面写在干或下一个、每处毛病、关着的类和近 7 天的结果。
-  // 今天没做成几轮（results_today.failed_runs，和 finished_runs 同一个数法：每轮真实结束记录算一轮，跨夜那轮归结束那天）、
-  // 今天每一轮的点（results_today.runs_today=[{finished_at, ok, href}]）：读到了但今天还没跑完一轮给 0 和空列表，照画（空时间条只有“现在”）；
-  // 读不到轮次给 null，这一行和时间条都不画。
-  function automationView(d, { viewer }) {
+  function automationView(d) {
     const today = d.results_today && typeof d.results_today === 'object' ? d.results_today : {};
     // 今天跑完了几轮：后台 results_today.finished_runs，和自动任务页“今天跑完的”同一口径
     const finished = count(today.finished_runs) ? today.finished_runs : null;
@@ -43,19 +44,8 @@
     const runs = Array.isArray(today.runs_today)
       ? today.runs_today.filter(r => r && typeof r === 'object' && R.timed(r.finished_at)).map(r => ({ ...r, at: r.finished_at })) : null;
     const week = d.results_7d && typeof d.results_7d === 'object' ? d.results_7d : null;
-    const running = items(d.running).map(r => {
-      const category = R.categoryName(r.category, viewer), summary = r.title || r.summary;
-      return { what: [category, summary !== `${category}正在进行` && summary !== category && summary].filter(Boolean),
-        round: Number.isInteger(r.round) && r.round > 0 ? r.round : null, href: R.runHref(r) || r.href };
-    });
-    const problems = items(d.problems).map(p => {
-      const title = U.fieldText(p.title, viewer), text = U.fieldText(p.text, viewer);
-      const repairing = typeof p.repairing === 'boolean' ? p.repairing : p.handler !== '本人';   // 旧包没有 repairing：照原来，写明等本人的才不算在修
-      return { title, text, raw: p, repairing, handler: p.handler_text || p.handler || '', round: count(p.round) && p.round > 0 ? p.round : null, href: R.runPage(p.href) };
-    });
     const aiSeconds = count(today.ai_seconds) ? today.ai_seconds : count(d.today?.ai_minutes) ? d.today.ai_minutes * 60 : null;
-    return { finished, failed, runs, week, running, problems, aiSeconds,
-      todayHref: R.listHref({ date: 'today' }), failedHref: R.listHref({ date: 'today', status: 'incomplete' }) };
+    return { finished, failed, runs, week, aiSeconds };
   }
 
   // 首页智能体卡：今天三家干了多久、本人说了几句；每家一行（家色、小签、今天的数）。被拦几次本人 11-24 03:00 定了不写（别处也不放）。
@@ -63,9 +53,15 @@
   // 工时按实际干活的时间算（本人 11-24 13:55 选 A，M728）：后台给了 today.activity（和智能体页“三家干了多少”同一份）就用它的 actual_minutes，没给照旧
   const HOST_COLOR = { claude: '#e8913f', codex: '#16a6c4', antigravity: '#7a63e8' };
   const hoursOf = m => count(m) ? m / 60 : null;
-  function agentsView(d, { now }) {
+  function agentsView(d, { now, offline }) {
     const today = d.today && typeof d.today === 'object' ? d.today : null, total = today?.total || {};
     const act = today?.activity && typeof today.activity === 'object' ? today.activity : null;
+    const workAt = [act?.as_of, today?.as_of, d.source_at, d.at].find(R.timed);
+    const date = /^\d{4}-\d\d-\d\d$/.test(today?.date || '') ? `${today.date}T12:00:00+08:00` : offline ? workAt : now;
+    const workHref = family => {
+      const query = [!offline && 'hours=today', family && 'family=' + family].filter(Boolean).join('&');
+      return `/live/agents/${query ? '?' + query : ''}#hours`;
+    };
     const rows = Object.entries(entries).map(([key, name]) => {
       const p = items(d.providers).find(x => x.id === key) || { id: key, name, status: 'missing' };
       const t = items(today?.providers).find(x => x.id === key) || null, last = t?.last_at || {};
@@ -77,14 +73,15 @@
       // （以前到“三家各干了多少活”，那块现在叫“报了估时的活”，数是登记工时，和这一行对不上；网址只看一家一律 ?family=，F1 定的）
       return { ...p, name: p.name || name, color: HOST_COLOR[key], issues, fixing: issues.length ? busy.length > 0 : p.status === 'repair',
         round: busy.map(i => i.round).find(r => count(r) && r > 0) || null, fixHref: R.runPage(fix.href) || null,
-        workHref: `/live/agents/?hours=today&family=${key}#hours`,
+        workHref: workHref(key),
         // “上次”：这一家今天的数是证实的 0 时，用 last_at 里对应那一项（工时没有就看开工）
         today: t ? { hours: hoursOf(act ? act.hosts?.[key]?.actual_minutes : t.actual_minutes), starts: t.starts, said: t.messages, last: last.work || last.starts || null } : null };
     });
     // 叠加的小时数一天能过 24：算出“今天到现在几小时里平均同时几个在干”，写在大字旁边，一眼看得出数合不合理（主控 11-26 03:50）
     const sumHours = hoursOf(act ? act.total?.actual_minutes : total.actual_minutes);
     const span = act ? (Date.parse(act.as_of) - Date.parse(act.window_start)) / 3600000 : NaN;
-    return { rows, date: R.todayLabel(/^\d{4}-\d\d-\d\d$/.test(today?.date || '') ? `${today.date}T12:00:00+08:00` : now),
+    const dateLabel = offline ? (date ? R.todayLabel(date).replace(/^今天\s*/, '') : '') : R.todayLabel(date);
+    return { rows, date: dateLabel, workAt, workHref: workHref(),
       hours: sumHours, together: sumHours > 0 && span >= .25 ? sumHours / span : null, said: total.messages, noToday: !today, at: time(d.at) };
   }
   // 首页 AI 账本卡：新账起（后台清零重算，从正式生效那一刻算），AI 在跟几件、今天到日子、跟得最久、新账起进了结。
@@ -147,7 +144,7 @@
   // 首页整包没读到（实况在线、只是 home 这一项读不到，或电脑连不上又没存下来）时，l1.js 给的是空的：
   // 和别的卡一样只写一句“××暂时读不到”（电脑连不上时写“这块没存下来”），不画一张没有数的卡
   // 卡名和有数时的标题一样（账本卡叫“AI 自动任务账本”）；电脑连不上时这句不再带卡名，标题已经写了
-  const MISSING = { agents: '智能体', automation: '自动任务', ledger: 'AI 自动任务账本' };
+  const MISSING = { agents: '智能体', ledger: 'AI 自动任务账本' };
   const publicText = text => text.replace(/“[^”]*”|你(?!们)/g, word => word === '你' ? '本人' : word);
   // 保留双引号内的显示字；标签本身只处理 title，链接地址照原值。
   function publicHtml(html, viewer) {
@@ -156,6 +153,288 @@
       part === '你' ? '本人' : part.replace(/<[^>]+>/g, tag => tag.replace(/(\s[\w:.-]+=)(["'])([\s\S]*?)\2/g,
         (attribute, name, quote, value) => name.trim() === 'title=' ? name + quote + publicText(value) + quote : attribute)));
   }
+  const homeNames = { backups: '备份', tasks: '计划任务', automation: '自动任务' };
+  const homeProblems = new Set(['gap', 'failed', 'warn', 'late', 'problem']);
+  function homeTone(row, now, problem = homeProblems.has(row.state)) {
+    if (problem) {
+      return row.state !== 'late' && row.consecutive_failures === 1 &&
+        (Date.parse(row.retry_at) > Date.parse(now) || !!row.retry_trigger)
+        ? 'off' : 'bad';
+    }
+    return ({ ok: 'ok', ready: 'ok', success: 'ok', running: 'running', transferring: 'repair', off: 'closed', paused: 'closed' })[row.state] || 'off';
+  }
+  const homeJoin = values => values.filter(Boolean).join('&nbsp;· <wbr>');
+  const homeSafe = path => typeof path === 'string' && path.startsWith('/live/');
+  const homePrivate = (row, viewer) => viewer !== 'owner' && (row.hidden || row.visibility === 'owner' || row.public === 'owner');
+  const homeUnit = text => text ? `<span class="live-unit">${esc(text)}</span>` : '';
+  const homeDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' });
+  const homeWeekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short', timeZone: 'Asia/Shanghai' });
+  function homeClock(value, { now, offline }, weekly = false) {
+    if (!R.timed(value)) return '';
+    const time = U.time(value), days = Math.round((dayStart(value) - dayStart(now)) / DAY_MS);
+    if (offline || days < 0 || days > 1 && !weekly) return `${U.date(value)} ${time}`;
+    if (weekly && days > 0) return `${homeWeekday.format(new Date(value))} ${time}`;
+    const hour = Number(time.slice(0, 2)), labels = days ? ['明早', '明天', '明晚'] : ['今早', '今天', '今晚'];
+    return `${labels[hour < 12 ? 0 : hour < 18 ? 1 : 2]} ${time}`;
+  }
+  function homeMarkup(options) {
+    const { viewer, route } = options;
+    const text = value => viewer === 'owner' ? U.fieldText(value, viewer) : publicText(U.fieldText(value, viewer));
+    const field = value => esc(text(value));
+    const link = (href, label, cls = '') => homeSafe(href) ? `<a class="${cls}" data-mo-press href="${esc(route(href))}">${label}</a>` : label;
+    const name = row => text(row.name || row.title);
+    const reason = row => text(row.reason_short) || text(row.reason_long);
+    const ask = (row, label = '问情况') => homeSafe(row.question_ref?.href) ?
+      U.actions({ id: row.issue_id || row.id, text: [name(row), reason(row), route(row.question_ref.href)].filter(Boolean).join(' · ') },
+        [{ kind: 'copy', label, intent: 'ask' }]) : '';
+    const point = (row, tone, href, tile) => {
+      const label = esc(name(row)), attrs = `class="hc-light${tile ? ' hc-tile' : ''}" data-kind="${tone}"`;
+      if (homeSafe(href)) return `<a ${attrs} data-mo-press title="${label}" aria-label="${label}" href="${esc(route(href))}"></a>`;
+      return `<i ${attrs} aria-hidden="true"></i>`;
+    };
+    return { text, field, reason, link, name, ask, point };
+  }
+  const homeShort = (text, limit) => ([...text].length + (text.match(/\p{Script=Han}/gu) || []).length) / 2 <= limit ? text : '';
+  const taskScheduleNow = options => Date.parse(options.offline ? options.liveNow || options.now : options.now);
+  function homeFollowup(row, tone, kind, options, ui, active = false) {
+    const { retry_at: retry, next_at: next } = row;
+    const current = kind === 'tasks' ? taskScheduleNow(options) : Date.parse(options.now);
+    const owner = row.owner_ref;
+    const when = value => homeUnit(homeClock(value, options));
+    const verb = { backups: '备', tasks: '跑', automation: '试' }[kind];
+    const future = Date.parse(retry) > current, retryText = future && when(retry);
+    const repair = text => ui.link(owner.href, text + (homeSafe(owner.href) ? ' ›' : ''), 'b6-go hc-repair');
+    if (owner?.kind === 'automatic_repair') {
+      const labels = { queued: '排队等 AI 修', running: 'AI 在修', waiting_verify: '修好了，等验收' };
+      return repair(labels[owner.state] || (row.repairing === true ? 'AI 在修' : '已交给自动修理'));
+    }
+    if (owner?.kind === 'owner') {
+      if (options.viewer !== 'owner') return ui.ask(row, '要本人处理 ›');
+      const action = homeShort(ui.text(row.owner_action), 10);
+      const path = row.question_ref?.href;
+      return ui.link(path, `要你做${action ? '：' + esc(action) : ''}${homeSafe(path) ? ' ›' : ''}`, 'b6-go hc-owner');
+    }
+    if (tone === 'off') return retryText ? `${retryText} 再${verb}` : ui.field(row.retry_trigger);
+    if (owner?.kind === 'automation_task') {
+      if (owner.id === 'auto-repair') {
+        const waiting = repair('等派给 AI');
+        return kind === 'automation' && options.offline ? `${homeUnit(atThen(options.statusAt))} ${waiting}` : waiting;
+      }
+      return active ? '新一轮在跑' : when(next) ? `下一轮 ${when(next)}` : '';
+    }
+    if (owner?.kind === 'scheduled_task') {
+      const scheduled = retryText || (Date.parse(next) > current && when(next));
+      return scheduled ? `${scheduled} 再${verb}` : '';
+    }
+    return '';
+  }
+  function homeProblemText(row, tone, kind, options, cause) {
+    if (kind === 'tasks' && row.state === 'warn') return cause ? `这次有警告：${cause}` : '这次有警告';
+    if (tone === 'off') return cause;
+    const current = Date.parse(options.now);
+    const elapsed = value => R.timed(value) && Date.parse(value) <= current;
+    const deadline = elapsed(row.retry_at) ? row.retry_at : kind === 'tasks' && row.state === 'late' && elapsed(row.next_at) ? row.next_at : '';
+    const status = row.consecutive_failures >= 2 ? `连着 ${row.consecutive_failures} 次没成` : '这次没成';
+    const missed = deadline ? `，${homeUnit(homeClock(deadline, options))}${kind === 'backups' ? ' 那份也没备' : ' 那次也没跑'}` : '';
+    return `${status}${missed}${cause ? '：' + cause : ''}`;
+  }
+  function homeLine(row, ui, { tone, target, fact = '', reason = '', next = '', question = '', rounds = '', problem = false, factSep = '&nbsp;· ' }) {
+    const label = esc(ui.name(row));
+    const narrowFact = fact ? `<span class="hc-narrow">${fact}${reason ? factSep : ''}</span>` : '';
+    const narrowOnly = factSep === '：' ? ' hc-narrow hc-colon' : ' hc-narrow';
+    return { key: row.id, cls: `hc-line${problem ? ' hc-problem' : ''}`, html:
+      `${ui.point(row, tone)}<div class="hc-row-name" title="${label}">${ui.link(target, label)}${fact ? `<span class="hc-wide hc-fact">${fact}</span>` : ''}</div>
+       ${rounds || question ? `<div class="hc-controls">${rounds}${question}</div>` : ''}
+       ${fact || reason || next ? `<div class="hc-meta">${reason || narrowFact ? `<span class="hc-explain${reason ? '' : narrowOnly}">${narrowFact}${reason}</span>` : ''}
+       ${next ? `<span class="hc-next">${next}</span>` : ''}</div>` : ''}` };
+  }
+  const homeTotal = (value, caption, href, ui, aside = '') => count(value) ?
+    `<div class="b6-big b6-big--runs hc-big">${ui.link(href, `<em>${value}</em><span>${caption}</span>`)}${aside ? `<small>${aside}</small>` : ''}</div>` : '';
+  const backupTarget = row => `/live/backup/?id=${encodeURIComponent(row.id)}`;
+  const taskTarget = row => `/live/task/?id=${encodeURIComponent(row.id)}`;
+  const gapRisk = row => Date.parse(row.latest_usable?.at) || 0;
+  const gridOrder = { ok: 0, running: 1, repair: 2, bad: 3, closed: 4, off: 5 };
+  function homeGrid(rows, toneOf, target, label, ui, tile = false) {
+    const marks = rows.map(row => ({ row, tone: toneOf(row) })).sort((a, b) => gridOrder[a.tone] - gridOrder[b.tone]);
+    return marks.length ? `<div class="hc-grid" aria-label="${label}">${marks
+      .map(({ row, tone }) => ui.point(row, tone, target(row), tile)).join('')}</div>` : '';
+  }
+  function homeBackups(d, options, ui) {
+    const card = d.card || {}, legacy = d.summary || d, restore = items(d.restore);
+    const rows = Array.isArray(card.rows) ? card.rows : items(d.items).map(row => {
+      const failed = restore.find(set => (set.set ?? set.id) === row.id)?.failed_points?.[0];
+      const gap = !!failed || ['gap', 'local_copy_no_cloud', 'single'].includes(row.protection);
+      return { ...row, state: gap ? 'gap' : ({ complete: 'ready', waiting: 'transferring' })[row.protection] || 'unknown',
+        question_ref: gap ? { href: backupTarget(row) } : null, latest_bad: failed };
+    });
+    const visible = rows.filter(row => !homePrivate(row, options.viewer));
+    const counts = card.counts || { ready: legacy.ready, gap: legacy.gaps, transferring: legacy.waiting, unknown: legacy.unknown };
+    const gaps = visible.filter(row => row.state === 'gap').sort((a, b) => gapRisk(a) - gapRisk(b));
+    const n = Math.max(counts.gap || 0, gaps.length), ready = counts.ready, total = card.rows?.length ?? legacy.sets;
+    const aside = homeJoin([count(ready) && n > 0 && `齐了 ${ready}`, counts.transferring > 0 && `在补 ${counts.transferring}`, counts.unknown > 0 && `待核对 ${counts.unknown}`]);
+    const title = n ? homeTotal(n, '类没备齐', options.href, ui, aside) :
+      count(total) && ready === total ? homeTotal(total, '类都备齐了', options.href, ui) : homeTotal(ready, '类齐了', options.href, ui, aside);
+    const latest = card.latest || { g: { at: legacy.g_latest_at }, h: { at: legacy.h_latest_at }, drive: legacy.drive };
+    const places = { g: 'G 盘', h: 'H 盘', drive: '云端', photos: '云端' };
+    const when = at => homeUnit(homeClock(at, options));
+    const writes = homeJoin(['g', 'h'].map(key => R.timed(latest[key]?.at) && `${homeUnit(places[key])} ${when(latest[key].at)}`).concat(
+      count(latest.drive?.sent) && count(latest.drive?.total) && homeUnit(`云端 ${latest.drive.sent} / ${latest.drive.total} 个文件`)));
+    const lines = gaps.slice(0, 7).map(row => {
+      const tone = homeTone(row, options.now), cells = Object.entries(row.places || {}), bad = cells.filter(([, cell]) => cell.state === 'gap');
+      const [key, missing] = bad[0] || [], good = cells.find(([, cell]) => cell.state === 'ready');
+      const usable = row.latest_usable?.at, latestBad = row.latest_bad;
+      const cause = ui.reason(row);
+      let fact = '', extra = '', factHasCause = false;
+      if (row.id === 'system_images' && latestBad?.at) {
+        fact = `${when(latestBad.at)} ${esc(cause) || (latestBad.file_skips > 0 ? `那份缺 ${latestBad.file_skips} 项` : '那份坏了')}`;
+        factHasCause = !!cause;
+        if (usable) extra = `能用的是 ${when(usable)} 那份`;
+      } else if (bad.length === 2 && bad.every(([, cell]) => cell.reason === 'missing_copy')) {
+        fact = '两处都还没有一份';
+      } else if (bad.length === 2 && bad.every(([, cell]) => cell.latest_usable?.at) && usable) {
+        fact = `两份都旧了<span class="hc-extra-date">，最新 ${homeUnit(U.date(usable))}</span>`;
+      } else if (missing?.latest_usable?.at) {
+        fact = `${homeUnit(places[key] + '那份')}停在 ${homeUnit(U.date(missing.latest_usable.at))}`;
+        if (good?.[1].last_success_at) extra = `${homeUnit(places[good[0]])} ${when(good[1].last_success_at)} 有一份`;
+      }
+      const shownCause = factHasCause || (tone === 'off' && (fact || cause === '临时快照没清掉')) ? '' : esc(cause);
+      const reason = homeJoin([extra, homeProblemText(row, tone, 'backups', options, shownCause)]);
+      const next = homeFollowup(row, tone, 'backups', options, ui);
+      return homeLine(row, ui, { tone, target: backupTarget(row), fact, reason, next, question: ui.ask(row), problem: true });
+    });
+    const tileTone = row => row.state === 'gap' ? 'bad' : homeTone(row, options.now, false);
+    return { tone: gaps.some(row => homeTone(row, options.now) === 'bad') ? 'owner' : counts.transferring ? 'repair' : ready === total ? 'ok' : 'off',
+      lead: title + homeGrid(visible, tileTone, backupTarget, '备份资料', ui, true),
+      flexible: lines, total: n, footer: writes ? `最近一次备上：${writes}` : '' };
+  }
+  function homeTasks(d, options, ui) {
+    const card = d.card, legacyCounts = d.state_counts || {}, rows = items(card?.rows ?? d.items)
+      .filter(row => !homePrivate(row, options.viewer) && row.state !== 'disabled' && row.enabled !== false);
+    const legacyAttention = rows.filter(row => row.source_readable !== false && (row.problem === true || row.state === 'failed'));
+    const failed = row => row.state === 'failed' || row.state === 'late';
+    const attention = (card?.attention || legacyAttention).filter(row =>
+      !homePrivate(row, options.viewer) && (failed(row) || row.state === 'warn'));
+    const problems = new Map(attention.map(row => [row.id, row]));
+    const stateCounts = card?.state_counts || legacyCounts;
+    const n = attention.filter(failed).length, warnings = attention.length - n;
+    const total = card ? rows.length : count(d.total) && count(stateCounts.disabled) ? d.total - stateCounts.disabled : null;
+    const running = stateCounts.running, named = attention.filter(row => !row.backup).sort((a, b) =>
+      (b.consecutive_failures || 0) - (a.consecutive_failures || 0));
+    const grouped = attention.filter(row => row.backup), kind = row => homeTone(row, options.now, true);
+    const hasOrange = attention.some(row => kind(row) === 'bad');
+    const aside = homeJoin([count(total) && attention.length > 0 && homeUnit(`在用 ${total} 项`),
+      n > 0 && warnings > 0 && homeUnit(`警告 ${warnings} 项`),
+      running > 0 && homeUnit(options.offline ? `上次读到 ${running} 项在跑` : `${running} 项正在跑`),
+      stateCounts.unknown > 0 && homeUnit(`待核对 ${stateCounts.unknown}`)]);
+    const title = n ? homeTotal(n, '项没跑成', options.href, ui, aside) :
+      warnings ? homeTotal(warnings, '项有警告', options.href, ui, aside) :
+      !stateCounts.unknown ? homeTotal(total, '项都照常跑', options.href, ui, aside) :
+        homeTotal(total, '项在用', options.href, ui, aside);
+    const lines = named.slice(0, 2).map(row => {
+      const tone = kind(row);
+      // 访客跟旧卡一样能点公开的问题行，按钮走共用可信设备说明。
+      const canAsk = row.question_ref || options.viewer !== 'owner' || !card && row.detail;
+      const action = canAsk ? { href: taskTarget(row) } : null;
+      const reason = homeProblemText(row, tone, 'tasks', options, esc(ui.reason(row)));
+      const next = homeFollowup(row, tone, 'tasks', options, ui);
+      return homeLine(row, ui, { tone, target: taskTarget(row), reason, next, question: ui.ask({ ...row, question_ref: action }), problem: true });
+    });
+    if (grouped.length) {
+      const group = { id: 'backups', name: `另 ${grouped.length} 项备份任务` }, target = '/live/backups/';
+      lines.push(homeLine(group, ui, { tone: grouped.some(row => kind(row) === 'bad') ? 'bad' : 'off', target,
+        reason: grouped.slice(0, 2).map(row => esc(ui.name(row))).join('、') + (grouped.length > 2 ? '等' : ''),
+        question: ui.link(target, '看备份 ›', 'b6-go'), problem: true }));
+    }
+    const upcomingAfter = taskScheduleNow(options);
+    const flexible = items(card?.upcoming).filter(row => !homePrivate(row, options.viewer) && Date.parse(row.next_at) > upcomingAfter)
+      .slice(0, 6).map((row, i) => ({ key: row.id, cls: 'hc-upcoming', html: `${i ? '' : '<b>接下来</b>'}
+        ${homeUnit(homeClock(row.next_at, options))} ${ui.link(taskTarget(row), esc(ui.name(row)))}` }));
+    const markTone = row => homeTone(problems.get(row.id) || row, options.now, problems.has(row.id));
+    return { tone: hasOrange ? 'owner' : running > 0 || total != null && !attention.length && !stateCounts.unknown ? 'ok' : 'off',
+      lead: title + homeGrid(rows, markTone, taskTarget, '在用计划任务', ui), lines, flexible };
+  }
+  function homeAutomation(d, options, ui) {
+    const { now, viewer, route, offline } = options, v = automationView(d);
+    const card = d.card, fallback = [
+      ...items(d.running).map(row => ({ ...row, id: row.category, state: 'running', activity: row.title || row.summary })),
+      ...items(d.problems).map(row => ({ ...row, id: row.category, state: 'problem', question_ref: { href: R.runPage(row.href) } })),
+      ...(d.next?.title ? [{ name: d.next.title, id: 'next', href: d.next.href, state: 'waiting', next_at: d.next.at, waiting_for: d.next.wait }] : []),
+      ...items(d.disabled).map(row => ({ ...row, state: 'off' })),
+    ];
+    const statusAt = [card?.source_at, card?.at, d.source_at, d.at, d.results_today?.at].find(R.timed);
+    // 「摘一句」按天单独计轮数。它未进入卡头的自动任务轮数。
+    const runsDay = [d.results_today?.from, d.results_today?.at, statusAt].find(R.timed);
+    const byId = new Map(), issues = new Map(items(card?.problem_rows).map(row => [row.id, row]));
+    for (const row of card?.categories || fallback) {
+      const id = row.id || ui.text(row.title);
+      if (!id || homePrivate(row, viewer)) continue;
+      const name = id === 'message-review' ? R.categoryName(id, viewer) : row.name || R.categoryName(id, viewer) || row.title;
+      if (name) byId.set(id, { ...byId.get(id), ...row, id, name });
+    }
+    const categories = [...byId.values()];
+    const planned = categories.filter(row => Date.parse(row.next_at) > Date.parse(now) &&
+      dayStart(row.next_at) === dayStart(now) && !['off', 'paused'].includes(row.state))
+      .sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at))[0];
+    const points = v.runs?.map(row => ({ at: row.at, kind: row.ok === false ? 'bad' : 'ok', href: R.runPage(row.href) || R.runHref(row),
+      tip: [homeClock(row.at, options), row.ok === false ? '没做成' : '做成了', ui.text(row.title)].filter(Boolean).join(' · ') }));
+    if (points && planned) points.push({ at: planned.next_at, kind: 'next', href: planned.href, tip: homeClock(planned.next_at, options) + ' ' + ui.name(planned) });
+    const stamp = offline ? R.timed(now) && U.date(now) : '今天';
+    const queryDay = offline && R.timed(now) ? homeDay.format(new Date(now)) : 'today';
+    const title = homeTotal(v.finished, `${stamp || ''}跑完的轮`, R.listHref({ date: queryDay }), ui);
+    const fail = v.failed == null ? '' : `<p class="b6-fail">${v.failed > 0
+      ? ui.link(R.listHref({ date: queryDay, status: 'incomplete' }), `其中 ${v.failed} 轮没做成 ›`, 'b6-go') : '其中 0 轮没做成'}</p>`;
+    const bar = points ? timebar(points, now, route, `${stamp || ''}每一轮`, offline) : '';
+    const lines = [], waiting = [], waitingNames = [];
+    const running = new Map(items(d.running).map(row => [row.category, row]));
+    let orange = false, healthy = false;
+    for (const base of categories) {
+      const row = { ...base, ...issues.get(base.id), name: base.name };
+      const active = base.state === 'running' || running.has(base.id);
+      const problem = !(base.id === 'auto-repair' && active) && (issues.has(base.id) || base.state === 'problem');
+      const tone = homeTone(active && !problem ? { ...row, state: 'running' } : row, now, problem);
+      const idle = !problem && base.state === 'waiting';
+      orange ||= tone === 'bad'; healthy ||= idle || ['ok', 'running'].includes(tone);
+      const run = running.get(base.id);
+      // 类目 headline 也可能属于另一件故障；在干的标题用当前运行自己的值。
+      const headline = ui.text(run?.headline || run?.title || base.activity || (issues.has(base.id) ? '' : base.headline));
+      const activity = base.id === 'auto-repair' ? homeShort(headline, 14) : headline.replace(/^正在/, '');
+      const clock = homeUnit(homeClock(row.problem_at, options));
+      const [unit, verb] = ({ excerpt: ['条', '摘成'], 'ai-commitments': ['件', '做成'] })[row.id] || ['轮', '做完'];
+      const failure = row.consecutive_failures >= 2 ? `连着 ${row.consecutive_failures} ${unit}没${verb}` :
+        clock ? `${clock} 那${unit}没${verb}` : `有一${unit}没${verb}`;
+      const fact = problem ? failure
+        : active ? `${offline ? '当时在干' : '在干'}${activity ? `：${esc(activity)}` : ''}`
+          : tone === 'closed' ? base.state === 'paused' ? '暂停' : '关着' : tone === 'ok' ? '照常'
+            : homeUnit(homeClock(row.next_at, options, ['weekly-rules', 'weekly-laptop', 'weekly-live'].includes(row.id))) || ui.field(row.waiting_for);
+      const short = problem ? esc(homeShort(ui.text(row.short_title), 10)) : '';
+      const cause = problem ? esc(ui.reason(row)) : '';
+      const reason = short && cause ? `${short}：${cause}` : short || cause;
+      const follow = problem ? homeFollowup(row, tone, 'automation', { ...options, statusAt }, ui, active) : '';
+      const previous = problem && count(row.previous_version)
+        ? `${offline ? '当时用' : '先用'}${homeUnit(`第 ${row.previous_version} 版`)}` : '';
+      const restarted = problem && row.id === 'translator' && active && tone === 'bad';
+      const next = restarted ? `新一轮在跑${previous ? `<span class="hc-previous">，${previous}</span>` : ''}` :
+        previous && follow ? `<span class="hc-previous">${previous}&nbsp;· </span>${follow}` : previous || follow;
+      const scope = row.id === 'excerpt' ? `${runsDay ? U.date(runsDay) + ' ' : ''}另计 ` : '';
+      const rounds = row.finished_runs > 0 ? `<span class="hc-rounds">${esc(scope)}${esc(row.finished_runs)} 轮</span>` : '';
+      const factSep = row.id === 'excerpt' ? '&nbsp;· ' : '：';
+      const line = homeLine(row, ui, { tone, target: R.runPage(row.href), fact, reason, next, rounds, factSep,
+        question: problem ? ui.ask(row) : '', problem });
+      (idle ? waiting : lines).push(line);
+      if (idle) waitingNames.push(ui.name(row));
+    }
+    const week = v.week?.repaired;
+    const footer = homeJoin([v.aiSeconds != null && `${stamp || ''} AI 干了 ${esc(spent(v.aiSeconds))}`,
+      count(week) && ui.link('/live/automation/?type=auto-repair', `近 7 天修好 ${week} 件 ›`, 'b6-go')]);
+    return { tone: orange ? 'owner' : healthy ? 'ok' : 'off', lead: title + fail + bar, lines, flexible: waiting, waitingNames, footer };
+  }
+  function homeCard(id, data, options) {
+    const ui = homeMarkup(options), card = { backups: homeBackups, tasks: homeTasks, automation: homeAutomation }[id](data || {}, options, ui);
+    card.head = cardTitle(homeNames[id], options.href, options.offline ? 'off' : card.tone, '');
+    return card;
+  }
+
+
   function render(id, data, options) {
     const { viewer, route, href, offline, now } = options;
     if (data == null && MISSING[id]) {
@@ -173,68 +452,33 @@
       ? `<a class="b6-go b6-go--wrap" href="${esc(route(path))}">${text}&nbsp;›</a>` : text;
     const attention = path => typeof path === 'string' && /^\/live\/(?:items?\/|[?#])/.test(path);
     const d = data || {};
-    if (id === 'automation') {
-      const v = automationView(d, { viewer }), toOwner = !offline && attention(d.attention?.href);
-      const problem = !offline && v.problems.length > 0;
-      const repairing = v.problems.filter(p => p.repairing).length;
-      const tone = offline ? 'off' : toOwner ? 'owner' : problem ? (repairing ? 'repair' : 'owner') : d.health?.state_code === 'lost' ? 'off' : Array.isArray(d.problems) ? 'ok' : 'off';
-      // 标题右边不写日期（本人 11-24 13:00 说不要，M720）；要本人动手时照旧在标题后面写“要你做 ›”
-      const status = toOwner ? link(d.attention.href, `要${own}做 ›`) : '', next = d.next || {};
-      const head = cardTitle('自动任务', href, tone, status);
-      const handled = p => p.handler === '本人' ? `等${own}处理`
-        : p.handler ? `${p.repairing && !/^已交|在修/.test(p.handler) ? '已交' : ''}${p.handler}` : p.repairing ? 'AI 在修' : '还没人接手';
-      const clock = x => U.date(x) === U.date(now) ? U.time(x) : time(x);
-      const keepWords = html => html.split(/(<[^>]*>)/).map((part, i) => i % 2 ? part
-        : part.replace(/验收|太久|回复/g, '<span class="live-unit">$&</span>')).join('');
-      const last = d.last_run;
-      const lastDone = last?.title && R.timed(last.finished_at) && typeof last.ok === 'boolean' && R.timed(next.at)
-        ? `上次 <span class="live-unit">${esc(U.time(last.finished_at))}</span> ${field(last.title, '任务名称')}${last.ok ? '跑完' : '没做成'}&nbsp;· ` : '';
-      const nextWhen = R.timed(next.at) ? `<span class="live-unit">${esc(lastDone ? U.time(next.at) : clock(next.at))}</span>` : keepWords(esc(next.wait || ''));
-      // 大字：今天跑完几轮（点了到自动任务页今天跑完的）；下面“其中几轮没做成 ›”，0 轮照写 0、不带链接
-      const big = `<div class="b6-big b6-big--runs"><a href="${esc(route(v.todayHref))}"><em>${num(v.finished)}</em><span>今天跑完的轮</span></a></div>`;
-      const fail = v.failed == null ? '' : `<p class="b6-fail">${v.failed > 0 ? go(v.failedHref, `其中 ${esc(v.failed)} 轮没做成`) : '其中 0 轮没做成'}</p>`;
-      const bar = v.runs ? timebar(v.runs.map(r => ({ at: r.at, kind: r.ok === false ? 'bad' : 'ok', href: R.runPage(r.href) || R.runHref(r),
-        tip: `${clock(r.at)} ${r.ok === false ? '没做成' : '做成了'}${r.title ? ` · ${U.fieldText(r.title, viewer)}` : ''}` })), now, route, '今天每一轮') : '';
-      // 第一行：在干哪一轮；空闲时写上次结果和下次时间。
-      const doing = v.running.length ? v.running.map(r => `<p>${dot('ok')}在干：${r.what.map(w => field(w)).join('&nbsp;· ')} ${go(r.href, r.round ? `第 ${r.round} 轮` : '看经过')}</p>`).join('')
-        : `<p>${dot('off')}${next.title ? `这会儿空着&nbsp;· ${lastDone}${go(next.href, `下一个 ${nextWhen} ${field(next.title, '任务名称')}`)}`
-          : Array.isArray(d.running) && d.next === null ? '这会儿空着&nbsp;· 没有排定的运行' : '在跑的和下一个没读到'}</p>`;
-      // 每处毛病和接手状态各占一行，关着的类沿用灰点和灰字。
-      const problemLine = p => {
-        // 摘一句的故障回包有时把沿用的原回复当成原因给出；“这轮沿用原话”是退回原回复的结果。
-        const detail = p.title === '摘一句' && /(?:这轮|本轮)沿用原话/.test(p.text)
-          ? '摘要没能整理成可用文字，这次用了原来的回复' : p.raw.text;
-        const what = p.text && p.title && !p.text.includes(p.title) ? `${field(p.raw.title)}&nbsp;· ${field(detail)}` : field(detail || p.raw.title);
-        const who = [handled(p), p.round && !/轮/.test(p.handler) && `第 ${p.round} 轮`].filter(Boolean).map(esc).join('&nbsp;· ');
-        return `<p class="b6-problem">${dot(p.repairing ? 'repair' : 'owner')}${goWrap(p.href, `出毛病的：${keepWords(what)}`)}&nbsp;· <span class="b6-muted">${who}</span></p>`;
-      };
-      const trouble = v.problems.length ? v.problems.map(problemLine).join('') : Array.isArray(d.problems) ? `<p>${dot('ok')}没有出毛病的</p>` : '';
-      const disabled = items(d.disabled).map(row => `<p class="b6-muted b6-disabled">${dot('off')}${link(row.href, field(row.title))}&nbsp;· 关着</p>`).join('');
-      const w = v.week, week = w ? `<p>${dot('ok')}${goWrap(R.listHref(), `近 7 天替${own}：记下新消息 ${num(w.messages_logged)} 条&nbsp;· 修好 <span class="live-unit">${num(w.repaired)} 件</span>&nbsp;· 规矩改好 ${num(w.rules_fixed)} 处`)}</p>` : '';
-      return { tone, head, body: publicHtml(`${big}${fail}${bar}<div class="b6-lines">${doing}${trouble}${disabled}${week}</div>
-        <p class="b6-muted b6-foot">${v.aiSeconds != null ? `今天后台 AI 用了 ${esc(spent(v.aiSeconds))}` : '今天后台 AI 用时还没读到'}&nbsp;· ${num(d.category_count)} 类里开着 ${num(d.enabled_count)} 类</p>`, viewer) };
-    }
     if (id === 'agents') {
-      const v = agentsView(d, { viewer, now });
+      const v = agentsView(d, { now, offline }), reading = offline ? atThen(v.workAt) : '今天';
       const need = row => !offline && row.status === 'owner' && attention(row.href);
       const repair = v.rows.filter(row => ['repair', 'owner'].includes(row.status) && !need(row));
       const ok = v.rows.filter(row => row.status === 'ok').length;
       const tone = offline ? 'off' : v.rows.some(need) ? 'owner' : repair.length ? 'repair' : ok === 3 ? 'ok' : 'off';
       // 标题右边写今天几号（本人 11-24 02:45 选 A，照 v3）；要本人看时照旧在标题后面写“要你看 ›”
       const status = tone === 'owner' ? link(v.rows.find(need).href, `要${own}看 ›`) : '';
-      // 每家一个小签：照规矩／差 N 处 · 在修 第 N 轮 ›（点到那一轮）／还没人接手
+      // 每家一个小签：照规矩／差 N 处／差 N 处 · 在修 第 N 轮 ›（点到那一轮）
       const chip = row => {
         if (need(row)) return `<a class="b6-chip" data-kind="owner" href="${esc(route(row.href))}">要${own}看 ›</a>`;
         if (row.status === 'ok') return '<span class="b6-chip" data-kind="ok">照规矩</span>';
         if (['repair', 'owner'].includes(row.status)) {
-          const n = row.issues.length, gap = n ? `差 ${n} 处 · ` : '';
-          if (!row.fixing) return `<span class="b6-chip" data-kind="off">${gap}还没人接手</span>`;
-          const text = `${gap}在修${row.round ? ` 第 ${row.round} 轮` : ''}`;
+          const n = row.issues.length, gap = n ? `差 ${n} 处` : '';
+          if (!row.fixing) return gap ? `<span class="b6-chip" data-kind="off">${gap}</span>` : '';
+          const text = `${gap ? gap + ' · ' : ''}在修${row.round ? ` 第 ${row.round} 轮` : ''}`;
           return row.fixHref ? `<a class="b6-chip" data-kind="repair" href="${esc(route(row.fixHref))}">${text} ›</a>` : `<span class="b6-chip" data-kind="repair">${text}</span>`;
         }
         return `<span class="b6-chip" data-kind="off">${row.status === 'ignored' ? `${own}定了不管` : '没数据'}</span>`;
       };
       const hours = x => count(x) ? (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10) : null;
+      const noWork = t => (t.hours === 0 || t.hours == null && t.said === 0) && t.starts === 0;
+      const displayed = v.rows.map(({ today }) => today && (noWork(today) ? 0 : hours(today.hours)));
+      const rawSum = v.rows.reduce((sum, row) => sum + (row.today?.hours ?? 0), 0);
+      // 三家原值能对账时，卡头与各家显示值一起取整。读数缺项或原值不一致时保留账面总数。
+      const displayTotal = displayed.every(count) && count(v.hours) && Math.abs(rawSum - v.hours) < 1e-8
+        ? Math.round(displayed.reduce((sum, value) => sum + value, 0) * 10) / 10 : hours(v.hours);
       // 回包里的版号是采集时的比较依据。规则页展示网站另行发布的正文。
       const ruleVersion = typeof d.rule_version === 'string' && /^E[1-9]\d*$/.test(d.rule_version) ? esc(d.rule_version) : '';
       const ruleAt = Number.isFinite(Date.parse(d.at)) ? U.time(d.at) : '';
@@ -243,9 +487,9 @@
         : '没读到 ';
       const work = row => {
         const t = row.today;
-        if (!t) return `<span class="b6-host__work">${v.noToday ? '' : `今天的数 ${num(null)}`}</span>`;
+        if (!t) return `<span class="b6-host__work">${v.noToday ? '' : `${offline ? '当时' : '今天'}的数 ${num(null)}`}</span>`;
         // 小时没读到、也没登记开工、你也没跟它说话：今天就是没干活，照别家没开工那样写，不留一个空着的“ 小时”（M839）
-        if ((t.hours === 0 || t.hours == null && t.said === 0) && t.starts === 0) return `<a class="b6-host__work" href="${esc(route(row.workHref))}">今天还没开工${t.last ? ` · 上次 ${esc(U.date(t.last))}` : ''} ›</a>`;
+        if (noWork(t)) return `<a class="b6-host__work" href="${esc(route(row.workHref))}">${offline ? '当时' : '今天'}还没开工${t.last ? ` · 上次 ${esc(U.date(t.last))}` : ''} ›</a>`;
         // “开工 N 件”是报了估时登记开工的件数，跟前面实际在干的小时数不是一回事（Codex 26 小时、开工 0 件），本人 11-26 04:27 选 A 去掉
         return `<a class="b6-host__work" href="${esc(route(row.workHref))}">${num(hours(t.hours))} 小时 · ${own}说 ${num(t.said)} 句 ›</a>`;
       };
@@ -253,27 +497,30 @@
       const together = x => x >= 10 ? Math.round(x) : Math.round(x * 10) / 10;
       return { tone, head: cardTitle('智能体', href, tone, status) + `<span class="b6-date">${esc(v.date)}</span>`, body:
         // 后台这一块没给今天的数（today 为空）：不画“··”免得像还在加载，写明没送到、最近一次是几点读到的（主持 11-24 06:12）
-        (v.noToday ? `<div class="b6-big"><strong>今天的数还没送到</strong>${v.at ? `<span class="b6-big__aside">最近一次记录于 ${esc(v.at)}</span>` : ''}</div>`
+        (v.noToday ? `<div class="b6-big"><strong>${offline ? '当时没读到工时' : '今天的数还没送到'}</strong>${v.at ? `<span class="b6-big__aside">最近一次记录于 ${esc(v.at)}</span>` : ''}</div>`
           // 这句点进智能体页“三家干了多少”那块（#hours），时间直接选“今天”和这里对得上（?hours=today），不预先选哪一家（M738）
           // 小时数是叠加的（同时在干的分别算），写明“叠加”，旁边小字“平均同时 N 个在干”，一天过 24 小时也看得懂（主控 11-26 03:50 点名）
-          : `<div class="b6-big"><strong><a href="${esc(route('/live/agents/?hours=today#hours'))}">今天三家叠加干了 <em>${num(hours(v.hours))}</em> 小时 ›</a></strong><span class="b6-big__aside">${v.together ? `平均同时 ${esc(together(v.together))} 个在干 · ` : ''}${own}说了 ${num(v.said)} 句</span></div>`) + `
+          : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${offline ? homeUnit(reading) + ' ' : '今天'}三家叠加干了 <em>${num(displayTotal)}</em> 小时 ›</a></strong><span class="b6-big__aside">${v.together ? `平均同时 ${esc(together(v.together))} 个在干 · ` : ''}${own}说了 ${num(v.said)} 句</span></div>`) + `
         <ul class="b6-hosts">${v.rows.map(row => `<li class="b6-host" style="--host:${row.color}"><a class="b6-host__name" href="${esc(route(row.workHref))}"><i aria-hidden="true"></i>${esc(row.name)}</a>${chip(row)}${work(row)}</li>`).join('')}</ul>
         <p class="b6-foot b6-foot--split"><span>${ruleSample}<a class="b6-go b6-rule-part" href="/rules/">规则页 ›</a></span>${go(options.openingHref || OPENING, '开场页 · 三家')}</p>` };
     }
 
     // AI 自动任务账本卡（照“首页账本卡-v1”，本人 11-26 01:04 批照图施工）：欠着几件（大字）、放着几件 ›；今天要看的时间条；
     // 今天要看的前 3 件；底行写今天要看、近 7 天了结的件数。原卡的“新账起进”“跟得最久”图上没有，照图去掉（页面说明·账本 第一节 6）。
-    const v = ledgerView(d, { viewer }), c = ledgerCard(d, { now });
+    const dueAt = [d.new_ledger?.as_of, d.source_at, d.at].find(R.timed);
+    const ledgerNow = offline && dueAt || now;
+    const v = ledgerView(d, { viewer }), c = ledgerCard(d, { now: ledgerNow });
     const tone = d.repair && !offline ? 'repair' : !v.pending && (count(c.owed) || count(c.parked)) && !offline ? 'ok' : 'off';
     const head = cardTitle('AI 自动任务账本', href, tone, '');
     if (v.pending) return { tone, head, body: `<div class="b6-big"><strong>正在重算</strong></div><p class="b6-muted">新账从正式生效那一刻起算，算好了这里写欠着几件、放着几件。</p>` };
-    const foot = `<p class="b6-foot b6-lg-foot">${c.due == null ? `今天要看 ${num(null)} 件` : `<a href="${esc(route(c.dueHref))}">今天要看 <b>${esc(c.due)}</b> 件</a>`}&nbsp;· ${go(c.closedHref, `近 7 天了结 <b>${num(c.closed)}</b> 件`)}</p>`;
+    const dueLabel = offline ? `${homeUnit(atThen(dueAt))} 要看` : '今天要看';
+    const foot = `<p class="b6-foot b6-lg-foot">${c.due == null ? `${dueLabel} ${num(null)} 件` : `<a href="${esc(route(c.dueHref))}">${dueLabel} <b>${esc(c.due)}</b> 件</a>`}&nbsp;· ${go(c.closedHref, `近 7 天了结 <b>${num(c.closed)}</b> 件`)}</p>`;
     if (c.owed === 0 && c.parked === 0) return { tone, head, body: `<p class="b6-empty">AI 暂无待跟事项</p>${foot}` };
-    const clock = x => U.date(x) === U.date(now) ? U.time(x) : time(x);
+    const clock = x => U.date(x) === U.date(ledgerNow) ? U.time(x) : time(x);
     const top = `<div class="b6-lg"><a class="b6-lg__owed" href="${esc(route(c.owedHref))}">欠着 <em>${num(c.owed)}</em> 件</a><i class="b6-lg__sep" aria-hidden="true"></i>`
       + `<a class="b6-lg__parked" href="${esc(route(c.parkedHref))}">放着 <b>${num(c.parked)}</b> 件<span class="b6-lg__chev">›</span></a></div>`;
     const bar = timebar(c.today.map(r => ({ at: r.next_at, kind: c.late(r) ? 'late' : 'next', href: r.href,
-      tip: `${U.fieldText(r.title, viewer)} · ${c.late(r) ? `到点没看，原定 ${clock(r.next_at)}` : `${clock(r.next_at)} 看`}` })), now, route, '今天要看的');
+      tip: `${U.fieldText(r.title, viewer)} · ${c.late(r) ? `到点没看，原定 ${clock(r.next_at)}` : `${clock(r.next_at)} 看`}` })), ledgerNow, route, offline ? '当时要看的' : '今天要看的', offline);
     // 列出来的每一件：标题点了到那件；到点没看的橙点、写“到点没看，原定几点”，还没到的绿点、写“几点看”
     // 这件对外换了说法的，标题后面挂“对外换了说法”（两版都挂，M930；本人版访客看不到的另挂“访客看不到”）
     const titleTag = r => { const t = U.visitorLabel(r, ['$', 'title', 'plain_title'], '这件事的说法', viewer); return t ? ` ${t}` : ''; };
@@ -281,7 +528,7 @@
     const dueItem = r => `<div class="b6-lg-item">${dot(c.late(r) ? 'late' : 'ok')}<p>${goWrap(r.href, keepWords(field(r.title, '事项标题')))}${titleTag(r)}</p>`
       + `<small class="b6-muted">· ${c.late(r) ? `到点没看，原定 ${esc(clock(r.next_at))}` : `${esc(clock(r.next_at))} 看`}</small></div>`;
     const list = c.today.length ? c.today.slice(0, 3).map(dueItem).join('')
-      : `<p class="b6-muted b6-lg-none">今天没有要看的${c.after ? ` · ${go(c.after.href, `下一件 ${esc(time(c.after.next_at))}`)}` : ''}</p>`;
+      : `<p class="b6-muted b6-lg-none">${offline ? '当时' : '今天'}没有要看的${c.after ? ` · ${go(c.after.href, `下一件 ${esc(time(c.after.next_at))}`)}` : ''}</p>`;
     return { tone, head, body: publicHtml(`${top}${bar}<div class="b6-lg-list">${list}</div>${foot}`, viewer) };
   }
   // AI 对话卡和 AI 对话页顶上那一行“后台另有 N 个在跑 ›”：数自动任务这会儿在跑的轮数（AI 对话不列后台的对话，本人定的）。
@@ -291,5 +538,5 @@
     const n = Number.isInteger(d.running_total) ? d.running_total : Array.isArray(d.running) ? d.running.length : null;
     return n == null ? null : { n, href: R.listHref() };
   }
-  window.LiveBatchHome = { render, backgroundRunning };
+  window.LiveBatchHome = { render, homeCard, backgroundRunning };
 })();
