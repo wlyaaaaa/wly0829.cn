@@ -40,6 +40,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
       <form class="pj-interface-controls" method="dialog">
         <button type="button" class="btn btn--sm">上一张</button>
         <button type="button" class="btn btn--sm">下一张</button>
+        <a class="btn btn--sm pj-interface-original" target="_blank" rel="noopener" hidden>看原图</a>
         <button type="submit" class="btn btn--sm" autofocus>关闭</button>
       </form>
     </dialog>`;
@@ -49,6 +50,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   const frame = dialog.querySelector('figure');
   const full = frame.querySelector('img'), caption = dialog.querySelector('.pj-interface-caption');
   const status = dialog.querySelector('.pj-interface-status'), hint = dialog.querySelector('.pj-interface-scroll');
+  const originalLink = dialog.querySelector('.pj-interface-original');
   let selected = 0;
   function showReady() {
     const scrollable = shots[selected][3] || full.naturalHeight >= 3 * full.naturalWidth;
@@ -59,6 +61,8 @@ export async function mountInterface(id, host, words = html => html, { embedded 
     status.hidden = true;
     full.hidden = false;
     frame.scrollTop = 0;
+    originalLink.href = full.currentSrc || full.src;
+    originalLink.hidden = full.naturalWidth <= frame.clientWidth || !scrollable && !matchMedia('(max-width: 1100px)').matches;
     hint.hidden = !scrollable || frame.scrollHeight <= frame.clientHeight;
   }
   full.addEventListener('load', showReady);
@@ -67,6 +71,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
     const [, original, label] = shots[index];
     selected = index;
     full.hidden = hint.hidden = true;
+    originalLink.hidden = true;
     frame.classList.remove('is-scrollable');
     frame.removeAttribute('tabindex');
     status.hidden = false;
