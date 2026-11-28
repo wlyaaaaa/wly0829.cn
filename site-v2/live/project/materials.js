@@ -32,13 +32,14 @@
     const when = dayOnly || /^\d{4}-\d\d-\d\d$/.test(at) ? '' : ` ${U.time(t)}`;
     return `${year === date.format(new Date()).slice(0, 4) ? '' : year + '年'}${Number(month)}月${Number(day)}日${when}`;
   }
-  function cutoff(at, stale, tail = '') {
-    return at && stamp(at) ? `<span class="pj-cut${stale ? ' mat-old' : ''}">截止 ${stamp(at)}${stale ? ' · 旧了' : ''}${tail}</span>` : '';
+  function cutoff(at, stale, tail = '', label = '截止') {
+    return at && stamp(at) ? `<span class="pj-cut${stale ? ' mat-old' : ''}">${label} ${stamp(at)}${stale ? ' · 旧了' : ''}${tail}</span>` : '';
   }
   function daily(metric, tail) {
     // Beijing 17:10 is 09:10 UTC, the start of the next daily refresh cycle.
     const cycle = t => Math.floor((t - (9 * 60 + 10) * 60000) / 86400000);
-    return cutoff(metric?.at, U.isStale(metric) || cycle(instant(metric?.at)) < cycle(Date.now()), tail);
+    const old = U.isStale(metric) || cycle(instant(metric?.at)) < cycle(Date.now());
+    return cutoff(metric?.at, false, tail, old ? '数据截至' : '截止');
   }
   function card(id, title, kind, content, note, cut, opts = {}) {
     return `<section class="pj-card glass mat-card mat-${id}" id="${id}"><h2 class="mat-title">${icon(kind)}${title}${opts.subtitle ? `<small>${opts.subtitle}</small>` : ''}</h2>

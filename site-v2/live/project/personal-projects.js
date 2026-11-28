@@ -271,8 +271,11 @@
         b.el.classList.toggle('pp-multiple', packet?.total > limit || !!packet?.next);
         const issue = (key === 'changes' && changeIssue) || state.issue;
         const waiting = !packet && (key === 'changes' ? !issue || issue === true : !artifactState || ['idle', 'wait', 'slow'].includes(artifactState.phase));
-        const fallback = waiting ? U.ghost.rows(2) : packet && !packet.next && !issue ? '暂无记录' : unavailable;
-        if (waiting || !entries.length) entries.push({ key: 'pp-none', cls: 'pp-empty', html: fallback });
+        const empty = Array.isArray(packet?.items) && !packet.items.length && !packet.next && !['partial', 'unknown', 'missing'].includes(packet.q)
+          && !issue && !U.isStale(packet) && !U.offline?.() && (key === 'changes' || !artifactState?.warming);
+        const emptyText = key === 'changes' ? '这段时间没有改动' : '还没有成品';
+        const fallback = waiting ? U.ghost.rows(2) : empty ? emptyText : unavailable;
+        if (waiting || empty || !entries.length) entries.push({ key: 'pp-none', cls: 'pp-empty', html: fallback });
         U.list(b.main, entries, { animate: false });
         if (key === 'artifacts' && page === 'steam') compactArtifactDates(b.main);
         if (key === 'changes' || wallpaperPage) keepWords?.(b.main);
@@ -284,14 +287,14 @@
         if (status) U.html(b.note, U.nowrap(status), false);
         const unit = key === 'artifacts' ? '份' : '条', more = rows.length > offset + limit || !!packet?.next;
         const last = packet?.total != null || !packet?.next ? Math.max(1, Math.ceil(count / limit)) : '';
-        const tally = packet && (packet.total != null || !packet.next)
+        const tally = packet?.total != null || !packet?.next
           ? wallpaperPage ? `共 ${n(count)} 份成品，另有 1 张屏保画面` : `共 ${n(count)} ${unit}`
-          : packet ? `已读 ${n(rows.length)} ${unit}` : waiting ? '' : unavailable;
-        const position = waiting ? '' : `${state.index + 1}${last ? ` / ${last}` : ''}`;
-        U.html(nav, `<span>${tally}</span><span>
+          : `已读 ${n(rows.length)} ${unit}`;
+        nav.hidden = !packet;
+        U.html(nav, packet ? `<span>${tally}</span><span>
           <button class="more" type="button" data-step="-1" ${state.index && !state.pending ? '' : 'disabled'}>‹ 上一页</button>
-          <span aria-live="polite">${position}</span>
-          <button class="more" type="button" data-step="1" ${more && !state.pending ? '' : 'disabled'}>下一页 ›</button></span>`, false);
+          <span aria-live="polite">${state.index + 1}${last ? ` / ${last}` : ''}</span>
+          <button class="more" type="button" data-step="1" ${more && !state.pending ? '' : 'disabled'}>下一页 ›</button></span>` : '', false);
         state.loaded = rows.length;
       };
       nav.onclick = async event => {
