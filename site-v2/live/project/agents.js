@@ -209,18 +209,10 @@
     const parts = [['tools', '工具'], ['tests', '测试'], ['skills_plugins', '技能及插件'], ['other', '其他']];
     const lines = parts.every(([key]) => Number.isFinite(groups[key])) ? parts.reduce((sum, [key]) => sum + groups[key], 0) : null;
     const characters = repo.code_lines === lines ? repo.code_characters : d.size?.code_lines === lines ? d.size.code_chars : null;
-    const shownParts = parts.filter(([key]) => groups[key] > 0);
-    const shownLines = shownParts.reduce((sum, [key]) => sum + groups[key], 0);
-    let angle = 0;
-    const bands = shownParts.map(([key]) => {
-      const start = angle;
-      angle += (groups[key] / shownLines) * 360;
-      return `var(--ab-${key}) ${start}deg ${angle}deg`;
-    });
     card('code', '仓库长什么样', `
-      <div class="ab-codebar"${bands.length ? ` style="--ab-code-ring:conic-gradient(${bands.join(',')})"` : ''}>
+      <div class="ab-codebar" aria-hidden="true">${parts.filter(([key]) => groups[key] > 0).map(([key]) => `<i class="is-${key}" style="flex-grow:${groups[key]}"></i>`).join('')}</div>
+      <div class="ab-composition"><dl>${parts.map(([key, name]) => `<dt><i class="is-${key}"></i>${name}</dt><dd>${num(groups[key])} 行</dd>`).join('')}</dl>
         ${lines == null ? '' : `<div>代码合计<br>${Number.isFinite(characters) ? `${number(characters, '字')}<small>${num(lines)} 行</small>` : number(lines, '行')}</div>`}</div>
-      <div class="ab-composition"><dl>${parts.map(([key, name]) => `<dt><i class="is-${key}"></i>${name}</dt><dd>${num(groups[key])} 行</dd>`).join('')}</dl></div>
       <div class="ab-tiles">${tile('文档', `${num(repo.doc_files)} 份`)}${tile('代码', `${num(repo.code_files)} 份`)}${tile('配置', `${num(repo.config_files)} 份`)}</div>
       ${footer(cutoff(atOf(composition) || d.size?.at, composition || d.size, '数据截至'))}`);
     U.html(make('usage-screenshots', '').head, '<b>10 月 8 日那时的用量截图</b>');
