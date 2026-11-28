@@ -162,7 +162,7 @@
     list(changes, 'projects/changes', viewer, changeLog, { project: ID }, rows => rows,
       it => '<p class="cp-change"><time>' + esc(date(it.at, false)) + '</time><span>' + U.fieldHtml(it.text, { kind: viewer }) + '</span></p>',
       (items, state) => '共 ' + (state.total ?? items.length) + ' 条',
-      { waiting: !changeLog && !changeIssue, stale: U.isStale(changeLog) || !!changeIssue || U.offline?.() });
+      { waiting: !changeLog && (!changeIssue || changeIssue === true), stale: U.isStale(changeLog) || !!changeIssue || U.offline?.() });
     return [pack, artifact, moreCard, changes];
   }
 
