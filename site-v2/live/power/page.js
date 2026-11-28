@@ -5,7 +5,7 @@
   const sync = C.sync();
   let data = null, at = null;
   const off = () => !!window.LiveUI.offline?.();
-  const energy = (v) => v == null ? (off() ? '—' : window.LiveUI.collectionText()) : `${Number(v.toFixed(Math.abs(v) < 10 ? 2 : 1))} 度`;
+  const energy = (v) => v == null ? (off() ? '—' : '这次没读到') : `${Number(v.toFixed(Math.abs(v) < 10 ? 2 : 1))} 度`;
   const unit = (v, u) => u === '度' || u === 'kWh' ? energy(v) : C.value(v, u) ?? (off() ? '—' : window.LiveUI.collectionText());
   const fig = (key, label, value, u, source, field = key) => S.figure({ key, label: window.LiveUI.sp(label), value, unit: u, ...(['度', 'kWh'].includes(u) ? { text: value == null ? '—' : energy(value) } : {}) }, source, field);
   const row = (key, name, value, u, sub = '', source, field = key) => S.row({ key, name: window.LiveUI.sp(name), value, text: unit(value, u), sub }, source, field);
@@ -151,7 +151,7 @@
     const measured = data?.summary?.today_kwh != null, day = powerDay(data);
     const title = day + kind(data, 'summary') + '用电';
     const archive = measured && day !== '今天' ? ` · 数据截止 ${stamp(summaryCutoff(data))}` : '';
-    const headline = measured ? `${title} ${S.text(data.summary, 'today_kwh', energy)}${basis(data, 'summary') === 'wall' ? '' : '（估算）'}${archive}` : off() ? '用电' : title + window.LiveUI.collectionText();
+    const headline = measured ? `${title} ${S.text(data.summary, 'today_kwh', energy)}${basis(data, 'summary') === 'wall' ? '' : '（估算）'}${archive}` : off() ? '用电' : `${title}这次没读到`;
     window.LiveUI.html(hero.querySelector('[data-part="head"]'), status.lamp + window.LiveUI.head(headline, { lamp: false }));
   } });
   function groups() {
@@ -174,14 +174,14 @@
           const readings = V.figures(box);
           const daily = document.createElement('div'); el.append(daily);
           const bars = V.block(daily, V.bars(daily, { title: `近 30 天每天${kind(d, 'days')}用电`, unit: '度', formatValue: energy, series: [{ id: 'energy', label: '累计', hue: 'teal' }] }), () => data, 'days');
-          const missing = note(el, window.LiveUI.collectionText());
+          const missing = note(el, '这次没读到');
           return { set: () => {
             const x = data?.summary, c = data?.carbon, days = energyDays(data), b = blockMeta(data, 'days'), original = cutoff(b) ?? data?.days?.at ?? data?.days?.to;
             const stats = [fig('today', `${powerDay(data)}${kind(data, 'summary')}累计`, x?.today_kwh, '度', x, 'today_kwh'), todayPeak(x), fig('valley', powerDay(data) + '谷时', x?.today_valley_kwh, '度', x, 'today_valley_kwh'), { ...fig('month', `${carbonMonth(data)}${kind(data, 'carbon')}累计`, c?.month_kwh, '度', c, 'month_kwh'), sub: carbonNote(data, c?.month_kwh != null) }];
             const shown = off() ? stats.filter((f) => f.value != null) : stats; box.hidden = off() && !shown.length; readings.set(shown);
             box.querySelectorAll('.vz-fig__v').forEach((v) => { const m = /^(至少 )?([\d.]+) 度$/.exec(v.textContent); if (m) v.innerHTML = `${m[1] ? '<small>至少 </small>' : ''}<b>${m[2]}</b><small>度</small>`; });
             daily.hidden = days.length < 2;
-            const absent = stats.filter((f) => f.value == null).map((f) => f.label); if (daily.hidden) absent.push(`每日${kind(data, 'days')}用电`); missing.hidden = off() || !absent.length; missing.textContent = !off() && absent.length ? `${window.LiveUI.collectionText()}：${absent.join('、')}` : '';
+            const absent = stats.filter((f) => f.value == null).map((f) => f.label); if (daily.hidden) absent.push(`每日${kind(data, 'days')}用电`); missing.hidden = off() || !absent.length; missing.textContent = !off() && absent.length ? `这次没读到：${absent.join('、')}` : '';
             if (!daily.hidden) bars.set({
               labels: days.map(({ day }, i) => ({ text: i % 5 === 0 || i === days.length - 1 ? day.slice(5) : '', title: day })), values: { energy: days.map((r) => r.value) },
               quality: { energy: days.map((r) => r.source !== '当天摘要' && !(instant(r.asOf) > instant(original)) && (S.partial(data?.days, 'energy') || S.partial(b, 'energy')) ? 'partial' : '') },
@@ -219,7 +219,7 @@
           const s = data?.efficiency?.series?.find((s) => s.id === 'efficiency'), few = !s || s.points.filter(([, v]) => v != null && Number.isFinite(v)).length < 2;
           const value = C.sum(s)?.last, status = readingNote(blockMeta(data, 'efficiency'), '游戏能效', value != null);
           el.closest('.grp').querySelector('.grp__main').hidden = few; el.classList?.toggle('vz-note', !few || off()); el.hidden = !few && !status;
-          el.textContent = [few && (off() && value == null ? '这块没存下来，连上后补上。' : `游戏能效 ${unit(value, '帧/千焦耳')}`), status].filter(Boolean).join(' · ');
+          el.textContent = [few && (off() && value == null ? '这块没存下来，连上后补上。' : `游戏能效 ${value == null ? '这次没读到' : unit(value, '帧/千焦耳')}`), status].filter(Boolean).join(' · ');
         } }; },
       }, !!d?.efficiency),
       group({ key: 'supply', name: '电源与供电余量', pic: '/live/img/card-power-supply.webp', palette: ['pink', 'apricot'],

@@ -301,7 +301,7 @@
     const failed = g.read_error === true || Object.values(g.missing || {}).some(r => (r?.reason_code ?? r?.reason ?? r) === 'read_failed');
     const round = d?.audits?.at, tried = failed && Date.parse(round) > Date.parse(at) ? round : at;
     const next = every > 0 ? Date.parse(tried) + every * 1000 : NaN;
-    const later = !Number.isFinite(next) ? '' : next > Date.now() ? `下次约 ${short(next)} 读` : `本该 ${short(next)} 再读，还没读到新数`;
+    const later = !Number.isFinite(next) ? '' : next > Date.now() ? `下次 ${short(next)} 再读` : `本该 ${short(next)} 再读，还没读到新数`;
     // 这一轮的时刻和读到数的时刻落在同一分钟，只说一次
     const said = !failed ? `${short(at)} 读到` : tried === at ? `这次没读到，下面是 ${short(at)} 读到的数`
       : short(tried) === short(at) ? `${short(at)} 这一轮没读到` : `${short(tried)} 这一轮没读到，下面是 ${short(at)} 读到的数`;
@@ -361,7 +361,7 @@
         const name = g => U.fieldHtml(g.name, { name: '检测分组' });
         const lines = [
           report('已确认异常', groups.confirmed, g => `${name(g)}（${[g.at && U.esc(day(g.at)) + ' 读到', who(g)].filter(Boolean).join('，')}）`, true),
-          report('读数暂缺', groups.unread, g => `${name(g)}（${g.at ? '最后读到 ' + U.esc(day(g.at)) : '没读到上次记录'}）`),
+          report('这次没读到', groups.unread, g => `${name(g)}（${day(g.at) ? '最后读到 ' + U.esc(day(g.at)) : '之前也没读到过'}）`),
           report('需核实', groups.review, (g, i, items) => {
             const screening = /impersonation/.test(g.key || '');
             const fields = [Number.isInteger(g.programs) && (screening ? `${g.programs} 个程序没签名或路径不常见，要确认不是冒充的` : `${g.programs} 个程序名`),

@@ -310,7 +310,7 @@
       const tag = c.auto_clean === true ? '自动清' : c.auto_clean === false ? '不自动删' : field(c.auto_clean, '自动清理状态');
       const bar = Math.max(0, usageBytes(c)) / maxUsage * 100;
       const amount = fieldValue(c.bytes, '分类占用', n => bytes(n, c, 'bytes')) ||
-        (c.id === 'recovery_versions' ? '还没读到各盘的恢复包大小' : '还没读到占用');
+        (c.id === 'recovery_versions' ? '各盘恢复包大小这次没读到' : '还没读到占用');
       return `<li id="cleanup-${esc(c.id)}"><details data-key="${esc(c.id)}"><summary class="st-use"><span>${htmlField(c.name || c.label, '分类名称')}</span><span class="st-use__bar" aria-hidden="true"><i style="width:${bar}%"></i></span><strong>${esc(amount)}</strong>${tag ? `<span class="st-tag">${esc(tag)}</span>` : '<span></span>'}<span class="st-use__arrow" aria-hidden="true">›</span></summary>
         <div class="st-use__detail">${[esc(usage), esc(change), ...local].filter(Boolean).map(note => `<p class="row__sub">${note}</p>`).join('')}</div></details></li>`;
     }, hidden);
