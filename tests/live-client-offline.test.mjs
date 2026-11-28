@@ -159,12 +159,12 @@ test('live home waits twenty minutes for the site package and honors confirmed s
   const saved = await live.get('home');
   assert.equal(packageReads, 1);
   assert.equal(saved.conn.stage, 'off');
-  assert.equal(saved.conn.say, '电脑关机了，这是 27日 06:23 的数据');
+  assert.equal(saved.conn.say, '电脑关机了，这是 06:23 的数据');
   assert.equal(saved.shownAt, packedAt.replace('Z', '.000Z'));
   assert.equal(saved.data.text, '随站内容');
   assert.ok(!shown.includes('边缘旧内容'));
   mode = 'confirmed';
-  assert.equal((await live.get('home')).conn.say, '电脑关机了，这是 27日 06:23 的数据');
+  assert.equal((await live.get('home')).conn.say, '电脑关机了，这是 06:23 的数据');
   mode = 'recovered';
   const current = await live.get('home');
   assert.equal(current.conn.stage, 'online');
@@ -307,7 +307,7 @@ test('only a validated site package paints an offline subpage, and public pause 
   sandbox.navigator = {onLine: false};
   const unverified = await client.get('backups');
   assert.equal(unverified.data.text, 'from computer');
-  assert.equal(unverified.conn.say, '连不上电脑，正在重连 · 这是 27日 06:00 的数据');
+  assert.equal(unverified.conn.say, '连不上电脑，正在重连 · 这是 06:00 的数据');
   assert.ok(!requested.includes('https://assets.example.test/policy-9.json'));
   time += 600_000;
   await client.get('backups');
@@ -315,7 +315,7 @@ test('only a validated site package paints an offline subpage, and public pause 
   const metadata = await client.get('backups');
   assert.equal(metadata.data.text, 'from computer');
   assert.equal(metadata.shownAt, at);
-  assert.equal(metadata.conn.say, '连不上电脑，正在重连 · 这是 27日 06:00 的数据');
+  assert.equal(metadata.conn.say, '连不上电脑，正在重连 · 这是 06:00 的数据');
   assert.ok(requested.includes('https://assets.example.test/policy-9.json'));
   assert.ok(requested.includes('https://assets.example.test/policy-11.json'));
   delete sandbox.navigator;
@@ -326,7 +326,7 @@ test('only a validated site package paints an offline subpage, and public pause 
   const off = await reopened.window.Live.get('backups');
   assert.equal(off.data.text, 'from site package');
   assert.equal(off.conn.stage, 'off');
-  assert.equal(off.conn.say, '电脑关机了，这是 27日 06:00 的数据');
+  assert.equal(off.conn.say, '电脑关机了，这是 06:00 的数据');
   assert.equal(off.link.offSince, '2026-11-27T08:00:00.000Z');
   hostOff = false;
   const noMarker = await reopened.window.Live.get('backups');

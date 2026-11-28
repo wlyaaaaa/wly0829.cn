@@ -268,7 +268,7 @@
       const waiting = offlinePage && e.pending && !e.error;
       if (waiting && e.data === null) return;
       if (!waiting && !e.error) e.error = '暂时读不到';
-      if (e.data !== null && Number.isFinite(Date.parse(e.at))) e.fallbackNote ||= waiting ? recordedNote(e) : staleNote(e);
+      if (e.data !== null && Number.isFinite(Date.parse(e.at))) e.fallbackNote ||= recordedNote(e);
     }
     settle(e);
     emit(e);
@@ -334,7 +334,6 @@
     timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
   });
   const stamp = at => dateFormat.format(new Date(at)).slice(5) + ' ' + time(at);
-  const backupStamp = at => `${Number(dateFormat.format(new Date(at)).slice(-2))}日 ${time(at)}`;
   const shortStamp = at => dateFormat.format(new Date(at)) === dateFormat.format(new Date(clock())) ? time(at) : stamp(at);
   // 这一份从几点起读不到（换成后台钟）；只有这个窗口里先读到过、之后才读不到的才算（M982，同 M918 首访不写“自几点起”）
   const failingStamp = e => e.failSince && e.freshAt && e.freshAt < e.failSince ? new Date(e.failSince + clockOffset).toISOString() : null;
@@ -348,11 +347,10 @@
     clearTimeout(e.sectionTimer); e.sectionTimer = null;
     if (backupPages && isMain(e)) pageFailSince = 0;
   }
-  const staleNote = e => { const since = failingStamp(e); return since ? `自 ${shortStamp(since)} 起读不到新的，这是 ${shortStamp(e.at)} 的旧数。` : `这是 ${shortStamp(e.at)} 的旧数，现在读不到新的。`; };
   const recordedNote = e => `这是 ${shortStamp(e.at)} 的数。`;
-  function markOld(e, pending = false) {
+  function markOld(e) {
     if ((offlinePage || !e.fallbackNote) && e.data !== null && e.source !== 'fallback' && stampOf(e.at)) {
-      e.fallbackNote = sectionWaiting(e) || offlinePage && pending ? recordedNote(e) : staleNote(e);
+      e.fallbackNote = recordedNote(e);
     }
   }
   const itemDetail = e => e.resource.startsWith('items/') && e.resource !== 'items/closed';
@@ -531,7 +529,7 @@
       const off = showingHostOff(link);
       const at = visibleMain && bannerDataAt(visibleMain);
       const shownAt = fallbackPanels && !fallbackLoading() ? null : at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => dataAt(visibleEntry(e))));
-      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${backupStamp(shownAt)} 的数据`
+      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的数据`
         : backupAllowed() && fallbackFile ? '，这页的数据没存下来' : '';
       return { stage: off ? 'off' : 'lost', say: connectionTitle(off) + suffix, emptyHome: compactHome };
     }
@@ -544,7 +542,7 @@
       return { stage: 'online', homePartial: true, shownAt };
     }
     if (main?.resource === 'tasks' && visibleMain?.data === null && sectionWaiting(main) && Date.now() >= sectionDeadline(main)) {
-      return { stage: 'retrying', say: RECONNECTING };
+      return { stage: 'retrying', say: RECONNECTING, badge: '连不上' };
     }
     if (loadingBanner && visibleMain?.data === null && (!main.answered || main.lagging)) {
       return { stage: 'loading', emptyHome: compactHome, say: '加载中' };
@@ -680,7 +678,7 @@
       if (!e.missCount) e.missSince = Date.now();
       e.missCount = (e.missCount || 0) + 1;
       if (globalThis.navigator?.onLine !== false) {
-        markOld(e, (!status || reason === 'unreachable') && !lostTouch(e));
+        markOld(e);
         if (isMain(e)) e.lagging = true;
         awaitFresh(e); return;
       }

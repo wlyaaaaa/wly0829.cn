@@ -512,6 +512,7 @@
     }
     return note.replace(/^数据截止 /, '清单来源截至 ');
   }
+  const loadingBelowBanner = s => s.data == null && (s.offline || s.meta?.sectionUnavailable);
   function link(s) {
     const dayChanged = s.now && U.date(s.now) !== U.date(now);
     now = s.now || now; if (dayChanged && page) render(page);
@@ -526,7 +527,7 @@
       if (projectList !== null) pickProjects();
     } else if (!page && !s.data) {
       $('coverage').hidden = true;
-      const pending = s.warming || ['idle', 'wait', 'slow'].includes(s.phase);
+      const pending = s.warming || loadingBelowBanner(s) || ['idle', 'wait', 'slow'].includes(s.phase);
       waiting(pending ? '加载中' : s.text || U.collectionText());
       if (!pending) { taskHead(); heroRead.done(false); }
     }
@@ -539,7 +540,12 @@
     for (const s of sections.values()) { s.loadedRows = null; s.cursor = null; s.failed = false; s.box._loaded = false; s.next.hidden = true; }
     page = null; rows = []; dataAt = null; runningReading = null; coverageNote = ''; waiting('加载中'); taskHead(null, false, true);
     watch = window.Live.watch('tasks', { scope, project, q: query || null }, {
-      phase(s) { if (!page && !s.meta?.publicationRevoked) { if (['idle', 'wait', 'slow'].includes(s.phase)) heroRead.set(s); groupsRead.set(s); changesRead.set(s); } },
+      phase(s) {
+        if (page || s.meta?.publicationRevoked) return;
+        const loading = loadingBelowBanner(s), state = loading ? { phase: 'wait' } : s;
+        if (loading || ['idle', 'wait', 'slow'].includes(s.phase)) heroRead.set(state);
+        groupsRead.set(state); changesRead.set(state);
+      },
       data(d, meta) {
         const kind = meta.viewer?.kind || 'public';
         if (kind === viewer && page && page.q !== 'warming' && d?.q === 'warming' && !meta.publicationRevoked) return;
