@@ -81,11 +81,16 @@
     const subjectPrefix = thing.replace(/[。！？；]+$/u, '') || thing;
     let detail = r.emptyCheck || r.excerptFallback ? '' : thing ? R.withoutSubject(summary, subjectPrefix) || R.withoutSubject(reason, subjectPrefix)
       : r.status === 'incomplete' && reason && reason !== title ? reason : short ? (first.length > 46 ? summary : esc(plain.slice(first.length).trim())) : '';
+    let keepDetail = false;
     if (failedTranslation) {
       const rest = failure.slice(headline.length).replace(/^。\s*/u, '');
       const beforeAI = r.who.program && headline === '准备翻译时，翻译进程已退出';
       const project = viewer === 'owner' ? summary.match(failurePrefix)?.[1].replace(/ · $/u, '') : '';
       detail = [[beforeAI && '还没叫 AI', rest].filter(Boolean).join('；'), project].filter(Boolean).join(' · ');
+      if (beforeAI && r.previousVersion > 0) {
+        detail = `还没叫 AI；仍用第 ${r.previousVersion} 版${project ? ` · ${project}` : '。'}`;
+        keepDetail = !!project;
+      }
     } else if (lockedTranslation) {
       detail = reason.replace(/^((?:[^。]+? · )?)(?:工程材料|资料)锁着[，、]\s*/u, '$1');
     }
@@ -122,7 +127,7 @@
     const meta = parts.length ? `<span class="ak-line">${parts.join('&#8203;')}${why ? `<span class="ak-tail">${why}</span>` : ''}</span>` : '';
     return `<li class="ak-run" data-tone="${t.tone}"><span class="ak-run__node" aria-hidden="true"></span><time>${range(r)}</time>
       <span class="ak-run__tag"><i aria-hidden="true"></i>${t.text}</span>
-      <div class="ak-run__body"><b>${r.href ? `<a href="${esc(r.href)}">${wordsIn(title)}</a>` : wordsIn(title)}</b>${meta || why ? `<small>${wordsIn(meta || why)}</small>` : ''}</div>
+      <div class="ak-run__body"><b>${r.href ? `<a href="${esc(r.href)}">${wordsIn(title)}</a>` : wordsIn(title)}</b>${meta || why ? `<small${keepDetail ? ' class="ak-run__retained"' : ''}>${wordsIn(meta || why)}</small>` : ''}</div>
       ${r.href ? `<a class="ak-run__go" href="${esc(r.href)}">看这一轮 <span aria-hidden="true">›</span></a>` : ''}</li>`;
   }
   const allRuns = () => {
