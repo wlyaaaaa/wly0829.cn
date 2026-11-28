@@ -22,6 +22,7 @@
     node.replaceWith(template.content);
   }
   const resources = { software: 'software', runtime: 'runtimes', startup: 'startup' }, observed = {};
+  const sectionsSettled = () => Object.keys(resources).every(key => ['none', 'gone', 'ready'].includes(phases[key]));
   const recordResource = (key, cursor) => params.has('fixture') ? `projects/pcconfig/records-${resources[key]}${cursor ? '-2' : ''}` : 'projects/pcconfig/records';
   const names = { software: '软件版本', runtime: '命令环境', startup: '开机启动' };
   const pictures = { software: '/live/img/grp-long.webp', runtime: '/live/img/grp-machine.webp', startup: '/live/img/tasks.webp' };
@@ -332,7 +333,8 @@
     readingRows();
     if (!$('board').matches(':hover,:focus-within')) groups.sort((a, b) => (Number(!!a.adaptive) - Number(!!b.adaptive)) || ((({ red: 0, yellow: 1, blue: 2, gray: 3, none: 4, green: 5, ok: 5 })[a.level] ?? 4) - (({ red: 0, yellow: 1, blue: 2, gray: 3, none: 4, green: 5, ok: 5 })[b.level] ?? 4))).forEach(g => $('board').append(hosts[g.key]));
     const rows = list(data.software);
-    hero.classList.toggle('is-unread', !offline() && !rows && Object.keys(phases).length === 3 && Object.values(phases).every(p => ['none', 'gone', 'ready'].includes(p)));
+    const settled = sectionsSettled();
+    hero.classList.toggle('is-unread', !offline() && !rows && settled);
     // 页头和表共用分组，旧回包无法判断要谁更新时仍显示软件总数和落后数。
     if (rows) {
       const d = data.software, modeKnown = hasMode(rows);
@@ -346,7 +348,7 @@
       U.html($('head'), status.lamp + U.head(headline, { lamp: false })); heroRead.done();
     } else {
       $('note').textContent = ''; $('note').hidden = true;
-      if (Object.keys(phases).length === 3 && Object.values(phases).every(p => ['none', 'gone', 'ready'].includes(p))) { U.html($('head'), status.lamp + U.head('软件与环境', { lamp: false })); heroRead.done(); }
+      if (settled) { U.html($('head'), status.lamp + U.head('软件与环境', { lamp: false })); heroRead.done(); }
     }
     if (!lit && Object.keys(data).length) { lit = true; L.lightUp([hero, ...Object.values(boards).flatMap(b => b.cards())]); }
   }
@@ -363,7 +365,15 @@
   window.addEventListener('hashchange', () => { linkedSection = null; repaint(); });
   readingRows();
   for (const [key, resource] of Object.entries(resources)) window.Live.watch(recordResource(key), { section: resource }, {
-    phase(s) { phases[key] = s.phase; boards[key].phase(s); readingRows(); if (!s.data) { if (key === 'software') heroRead.set(s); if (s.phase === 'none' || s.phase === 'gone') repaint(); } },
+    phase(s) {
+      const wasSettled = sectionsSettled();
+      phases[key] = s.phase; boards[key].phase(s); readingRows();
+      if (!s.data && key === 'software') heroRead.set(s);
+      // data 和 link 先于 phase，分区齐了要在这里补画没有软件名单的页头。
+      const sectionEmpty = !s.data && ['none', 'gone'].includes(s.phase);
+      const headerReady = !list(data.software) && !wasSettled && sectionsSettled();
+      if (sectionEmpty || headerReady) repaint();
+    },
     data(d, meta) { if (key === 'software') softwareViewer = meta?.viewer?.kind || 'public'; data[key] = d; clocks[key] = d && validAt(meta?.at); if (d) boards[key].data({ series: [] }); repaint(); },
     link(s) { links[key] = s; if (key === 'software') { bar?.set(s); L.offline(s.offline); repaint(); } else if (s.offline) repaint(); else updateNotes(); },
   });
