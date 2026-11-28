@@ -390,7 +390,7 @@
         const name = g => U.fieldHtml(g.name, { name: '检测分组' });
         const lines = [
           report('已确认异常', groups.confirmed, g => `${name(g)}（${[g.at && U.esc(day(g.at)) + ' 读到', who(g)].filter(Boolean).join('，')}）`),
-          report('待读数', groups.unread, g => `${name(g)}${day(g.at) ? `（上次 ${U.esc(day(g.at))}）` : ''}`),
+          report('待补读数', groups.unread, g => `${name(g)}${day(g.at) ? `（上次 ${U.esc(day(g.at))}）` : ''}`),
           report('需核实', groups.review, (g, i, items) => {
             const screening = /impersonation/.test(g.key || '');
             const fields = [Number.isInteger(g.programs) && (screening ? `${g.programs} 个程序没签名或路径不常见，要确认不是冒充的` : `${g.programs} 个程序名`),
