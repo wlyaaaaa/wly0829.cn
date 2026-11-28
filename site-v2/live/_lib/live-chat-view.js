@@ -112,8 +112,14 @@
     const validTime = t => typeof t === 'string' && Number.isFinite(Date.parse(t));
     const dayOf = t => U.date(t), stamp = t => { const now = at || chat?.at, day = dayOf(t); if (!now || !Number.isFinite(Date.parse(t))) return day ? `${day} ${U.time(t)}` : ''; return day === dayOf(now) ? U.time(t) : day === dayOf(new Date(Date.parse(now) - 86400000).toISOString()) ? `昨天 ${U.time(t)}` : `${day} ${U.time(t)}`; };
     const outcomeVerbs = { done: '完成于', stopped: '停止于', failed: '出错于' };
-    function helperStatus(h) {
-      const kind = U.chatFields.statusKind(h);
+    function helperStatus(h, recorded = false) {
+      const F = U.chatFields, kind = F.statusKind(h), parentKind = F.statusKind(chat);
+      const event = h.sort_at_source === 'stopped_at' ? h.sort_at : h.at;
+      const previousTurn = validTime(event) && validTime(chat?.turn_started_at) && Date.parse(event) < Date.parse(chat.turn_started_at);
+      const past = recorded || previousTurn || ['stopped', 'archived'].includes(F.KINDS[parentKind]?.col) ||
+        !parentKind && ['done', 'stopped', 'ended_unknown'].includes(chat?.state);
+      const quota = past && F.pastHelperQuota(h, viewer);
+      if (quota) return quota;
       // 主对话归档会连带标记帮手，只有帮手自己的结局或交回记录才能证明它怎么停下。
       const parentArchived = kind === 'archived' && h.sort_at_source !== 'delivered_at' && !validTime(h.delivered_at);
       const outcome = (!kind || parentArchived || kind === 'unknown')
@@ -198,7 +204,7 @@
       return { rows, hasRoundList: typed };
     }
     function roundHelper(h) {
-      const { label, activity, unknown } = helperStatus(h), kind = U.chatFields.statusKind(h);
+      const { label, activity, unknown } = helperStatus(h, true), kind = U.chatFields.statusKind(h);
       const failed = kind === 'failed' || label === STATE.failed;
       const stopped = kind === 'interrupted' || kind.endsWith('_stopped') || label === STATE.stopped;
       const state = unknown ? 'unknown' : failed ? 'failed' : stopped ? 'stopped' : kind === 'archived' ? 'done' :

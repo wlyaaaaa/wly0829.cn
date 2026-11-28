@@ -123,6 +123,16 @@
     return U.chatWaitLabel(d, kind) || stepWord(d.state);
   }
   const quota = (d, kind) => d.state === 'failed' && /^(?:(?:5 小时|周)额度|额度)用完(?:$| · )/.test(U.fieldText(d.text, kind));
+  function pastHelperQuota(h, viewer) {
+    const kind = statusKind(h);
+    if (!['quota_exhausted', 'quota_overdue'].includes(kind) && (kind || !quota(h, viewer))) return null;
+    const text = kind ? '' : U.fieldText(h.text, viewer);
+    const window = h.quota_window || (/^周额度/.test(text) ? 'weekly' : /^5 小时额度/.test(text) ? 'five_hour' : '');
+    const quotaName = window === 'weekly' ? '周额度' : quotaWindow(window) || '额度';
+    const stopped = h.sort_at_source === 'stopped_at' && dayClock(h.sort_at);
+    const last = stopped || dayClock(h.at);
+    return { label: `当时因${quotaName}用完停下`, activity: last ? `${last} ${stopped ? '停下' : '最后动静'}` : '' };
+  }
   function repeatsState(value, row, kind) {
     const text = U.fieldText(value, kind);
     return text === rowState(row, kind) || (row.state === 'stopped' && text === '叫停') ||
@@ -161,7 +171,7 @@
   };
   const isRunning = row => (statusKind(row) || row.state) === 'running';
   U.chatFields = { peopleIn, totalOf, listedOf, earlierCount, bySortAt, isRunning, field, cell, appTag, contentLocked, contentLock, detailReply, stageLabel, originLabel, plain, states, rowState, quota, repeatsState, stepState, stepWord, planInfo, helperTotal, workingHelpers, helperActivity,
-    KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList };
+    KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, pastHelperQuota };
   const badge = c => c?.compaction?.count >= 1 ? `<span class="chat-pill">压缩过 ${esc(c.compaction.count)} 次</span>` : '';
   function compactionFacts(event) {
     const { trigger, pre_tokens: tokens, pre_context_ratio: ratio } = event || {};
