@@ -49,7 +49,7 @@
     routeStyle.textContent = `@view-transition { navigation: ${value ? 'none' : 'auto'}; }`;
   }
   const KEY = 'mo-nav';
-  const VT_CLASSES = ['mo-vt', 'mo-vt-nav', 'mo-vt-top', 'mo-vt-same', 'mo-vt-other', 'mo-vt-cover', 'mo-vt-cover-handoff', 'mo-vt-uncover', 'mo-vt-home-in', 'mo-vt-home-out', 'mo-vt-open', 'mo-vt-close', 'mo-vt-local'];
+  const VT_CLASSES = ['mo-vt', 'mo-vt-nav', 'mo-vt-top', 'mo-vt-same', 'mo-vt-other', 'mo-vt-cover', 'mo-vt-cover-handoff', 'mo-vt-uncover', 'mo-vt-home-in', 'mo-vt-home-out', 'mo-vt-open', 'mo-vt-close', 'mo-vt-local', 'mo-vt-lecture', 'mo-vt-lecture-gutter'];
   const supported = 'IntersectionObserver' in window && 'animate' in Element.prototype &&
     !!window.CSS && CSS.supports('translate', '1px') && CSS.supports('scale', '1');
   const on = supported;      // 浏览器缺功能才不起动画，内容照常显示
@@ -444,6 +444,12 @@
     else if (paired && rec.exit.animate) type = 'uncover';
     else if (rec && kind === 'inner' && rec.fromKind === 'inner') type = dirOf(rec.from) === dirOf(location.href) ? 'same' : 'other';
     root.classList.add('mo-vt', `mo-vt-${type}`);
+    const lecture = kind === 'inner' || document.querySelector(
+      'link[href$="/公用/page.css"], link[href$="/%E5%85%AC%E7%94%A8/page.css"]');
+    if (lecture && (type === 'top' || type === 'same' || type === 'other')) {
+      root.classList.add('mo-vt-lecture');
+      if (innerWidth - root.getBoundingClientRect().width === 15) root.classList.add('mo-vt-lecture-gutter');
+    }
     if (rec && rec.bar && document.getElementById('topbar')) { root.classList.add('mo-vt-nav'); nameBarRight(); }
     if (type === 'top') arrivalAt = performance.now() + ms('--mo-page-in-at') * SPEED;
     // 旧页先停着，等新页的内容真画出来了再退（最多等 --mo-page-hold），不留一段只剩背景的空当：
