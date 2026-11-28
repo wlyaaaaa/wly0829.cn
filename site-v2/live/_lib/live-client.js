@@ -400,7 +400,11 @@
   paired?.then(() => { pairing = null; });
   const visitMetrics = new Set('visitors pageviews daily top_pages devices cohorts dwell speed crawlers'.split(' '));
   const oldVisits = (m, section) => m?.external_visits !== true && (visitMetrics.has(m?.id) || (section === 'more-data' && m?.visibility === 'owner' && m.mode === 'static'));
-  function siteVisitScope(e, data) {
+  function projectReadings(e, data) {
+    const roster = e.resource === 'home' ? data?.projects : e.resource === 'projects' ? data : null;
+    if (e.viewer?.kind !== 'owner') for (const row of roster?.items || []) {
+      if (row.id === 'work-delivery-copilot' && row.headline?.id === 'usage') row.headline = null;
+    }
     if (fixture !== null || data == null) return data;
     const siteProject = 'projects/wly0829.cn', gap = '这份记录无法区分站外来访';
     // 缺站外标记时分两种说：这次没读到（后台没给数、给了 gap，如“这次没读到站外来访统计”）照后台写；旧记录有数却分不出站外，才写上面那句
@@ -411,7 +415,6 @@
     if (e.resource === [siteProject, 'records'].join('/') && visitMetrics.has(new URLSearchParams(e.query).get('section')) && data.external_visits !== true) {
       return { items: null, total: null, next: null, q: 'unknown', gap: data.items == null && typeof data.gap === 'string' && data.gap ? data.gap : gap };
     }
-    const roster = e.resource === 'home' ? data.projects : e.resource === 'projects' ? data : null;
     for (const row of roster?.items || []) if (row.id === 'wly0829.cn' && oldVisits(row.headline)) row.headline = null;
     return data;
   }
@@ -527,6 +530,10 @@
       return { stage: 'online', emptyHome: true, homeSummary: true, homePublication: true,
         say: '首页大部分读数正在更新访客版，稍后自动补上。' };
     }
+    if (compactHome && main.sectionUnavailable) {
+      const shownAt = latestStamp(active.filter(e => e !== main && e.listeners.size).map(dataAt));
+      return { stage: 'online', homePartial: true, shownAt };
+    }
     if (loadingBanner && visibleMain?.data === null && (!main.answered || main.lagging)) {
       return { stage: 'loading', emptyHome: compactHome, say: '加载中' };
     }
@@ -542,7 +549,7 @@
     const state = snapshot(e, link);
     const note = publicPaused ? '' : e.fallbackNote || '';
     const say = state.offline && state.phase === 'gone' && detail ? '这一条现在看不了' : state.say;
-    const data = e.source === 'fallback' ? siteVisitScope(e, e.data)
+    const data = e.source === 'fallback' ? projectReadings(e, e.data)
       : !backupPages && state.offline && e.resource === 'screen' && e.data ? { ...e.data, cells: e.lastCells || [] } : e.data;
     return { ...state, say, data: publicPaused ? null : data, fallbackNote: note,
       meta: { ...state.meta, fallbackNote: note } };
@@ -648,6 +655,7 @@
       body?.error === 'preview_upstream_not_listening' || [500, 503].includes(status) && !body?.error?.startsWith('snapshot_') ? 'service' : 'unreachable');
     // 后台还通，但个别来源或查询变体失败，沿用原重读并保留已有数据。
     const pending = status === 503 && /^live_(source|variant|detail)_unavailable$/.test(body?.error || '');
+    e.sectionUnavailable = pending;
     if (reachable) e.lagging = pending && isMain(e);
     if (pending) settle(e);
     if (!link && !reachable && !off && !confirmedHostOff && !heartbeatStopped(e.validatedLink)) {
@@ -847,7 +855,7 @@
         if (e.data !== null || offline()) settle(e);
         return emit(e);
       }
-      e.status = response.status; e.error = ''; e.publicationRevoked = false;
+      e.status = response.status; e.error = ''; e.publicationRevoked = false; e.sectionUnavailable = false;
       if (response.status === 304) {
         clearFailure(e); freshArrived(e); noteReadSuccess(e); e.missCount = 0; e.fallbackNote = ''; e.lagging = false;
         observedConnection(e, via === 'host-off' ? { state: 'offline', basis: 'response', reason: via, offSince }
@@ -885,7 +893,7 @@
           e.status = 403; e.error = '这部分只对本人开放';
         } else if (body?.data != null && (e.path !== ACCESS || response.status === 200) && (
                    (instance && instance !== e.instance) || body.seq >= e.seq)) {
-          e.data = siteVisitScope(e, body.data); e.seq = body.seq; e.rev = body.rev; e.at = body.at; renewed = true;
+          e.data = projectReadings(e, body.data); e.seq = body.seq; e.rev = body.rev; e.at = body.at; renewed = true;
           if (e.path === ACCESS) e.dataRead = id;
           e.withdrawn = e.publicationRevoked = false;
           e.instance = instance;

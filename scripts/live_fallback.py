@@ -38,7 +38,7 @@ def valid_body(packet):
     return True
 
 
-def read_checked_fallback(path):
+def read_checked_fallback(path, *, assembling=False):
     try:
         data = json.loads(path.read_text('utf-8'))
     except (OSError, ValueError) as error:
@@ -66,6 +66,19 @@ def read_checked_fallback(path):
     check = getattr(load_exporter(), 'check_fallback_publication', None)
     if check is None:
         raise ValueError('实况导出器尚未更新到本次访客规则')
+    changed = False
+    if assembling:
+        for name, packet in resources.items():
+            resource = name.partition('?')[0]
+            roster = packet['data'].get('projects') if resource == 'home' else packet['data'] if resource == 'projects' else None
+            rows = roster.get('items') if isinstance(roster, dict) else None
+            for row in rows or []:
+                headline = row.get('headline') if isinstance(row, dict) else None
+                if isinstance(headline, dict) and row.get('id') == 'work-delivery-copilot' and headline.get('id') == 'usage':
+                    row['headline'] = None
+                    changed = True
     # metadata_only 显式为 false 是带访客版正文的新包，交导出器按正文逐块复核；其余一律按只有时刻的旧包核（后台 11-25 06:56）
     check(data, require_metadata=data.get('metadata_only') is not False)
+    if changed:
+        path.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     return data

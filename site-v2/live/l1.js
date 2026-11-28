@@ -375,14 +375,14 @@
     const more = parts[id].more; more.hidden = !(n > 0); more.href = href(id) + (attention ? `${href(id).includes('?') ? '&' : '?'}attention=1` : '');
     paintHTML(more, `还有 ${n} ${unit} ›`);
   }
-  function emptyCard(id, d) {
+  function emptyCard(id, d, onlyTitle = false) {
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
     card.classList.add('card--empty'); card.classList.toggle('card--warming', warming);
     const named = id === 'chats', name = addressed(NAME[id]);
     const caption = id === 'needs' && d ? `${name} · 这次没读全` : d?.text || `${name}暂时读不到`;
     // 电脑连不上、这块又没存下来：标题照常写卡名，下面一行灰色小字说没存下来；卡名不在这句里再写一遍，每张卡同一个字号（r83 返修）
     const gone = !warming && !!lastState?.offline, text = warming ? '正在准备' : gone ? U.offlineCardText() : caption;
-    paintHTML(p.head, named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
+    paintHTML(p.head, onlyTitle ? U.head(name, { lamp: false, href: href(id) }) : named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
       : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name));
     for (const [key, el] of Object.entries(p)) if (key !== 'head') { if (key !== 'more-changes' && !el.querySelector?.('[data-part]')) paintHTML(el, ''); el.hidden = true; }
     paintStatus(id, d);
@@ -1625,7 +1625,9 @@
   function renderNotices(state) {
     const rows = [];
     const revoked = state.meta?.publicationRevoked;
-    if (!revoked && !state.offline && state.conn?.stage !== 'retrying' && !home && state.text && state.phase === 'none') {
+    if (state.conn?.homePartial) {
+      rows.push({ key: 'link', cls: 'l1-unreadable-note', html: '首页汇总这次没更新，正在重试。' });
+    } else if (!revoked && !state.offline && state.conn?.stage !== 'retrying' && !home && state.text && state.phase === 'none') {
       rows.push({ key: 'link', cls: 'l1-unreadable-note', html: U.fieldHtml(state.text, { name: '连接情况', kind: viewer }) });
     }
     if (project) {
@@ -1802,7 +1804,7 @@
   }
 
   // —— 取数 ——
-  let watch, notice, scheduledWatch;
+  let watch, notice, scheduledWatch, partialComputerWatch;
   function noticeFocus(data, kind) {
     const focus = data.focus, id = focus?.id || focusId;
     if (!id || (focus?.section && focus.section !== 'needs') || focus?.closed) return focus;
@@ -1855,6 +1857,34 @@
     });
   }
   function unreadable(compact = !!lastState?.conn?.emptyHome) {
+    if (lastState?.conn?.homePartial) {
+      if (document.body.classList.contains('live-home-partial')) return;
+      document.body.classList.add('live-home-partial');
+      document.body.classList.remove('live-empty-home', 'live-unreadable');
+      for (const id of HOME_IDS) {
+        reads[id].done(false);
+        emptyCard(id, null, true);
+        labelCard(cards[id]);
+      }
+      partialComputerWatch = window.Live.watch('computer', null, { data(data, meta) {
+        if (!lastState?.conn?.homePartial) return;
+        const kind = viewerKind(meta);
+        if (kind !== viewer && data) return;
+        const card = cards.computer;
+        if (!hasCardData('computer', data)) emptyCard('computer', null, true);
+        else {
+          for (const el of Object.values(parts.computer)) el.hidden = false;
+          renderComputer(data);
+          paintStatus('computer', data);
+          card.classList.remove('card--empty');
+        }
+        labelCard(card);
+        balanceHome();
+      } });
+      balanceHome();
+      showHome();
+      return;
+    }
     const waiting = window.Live.offlineLoading();
     if (waiting || window.Live.fallbackLoading()) {
       document.body.classList.toggle('live-unreadable', waiting);
@@ -1883,6 +1913,9 @@
   function subscribe() {
     watch?.stop();
     scheduledWatch?.stop();
+    partialComputerWatch?.stop();
+    partialComputerWatch = null;
+    document.body.classList.remove('live-home-partial');
     notice?.watch?.stop();
     notice = null;
     const callbacks = {
@@ -1981,6 +2014,11 @@
       const compact = !!state.conn?.emptyHome, wasCompact = !!lastState?.conn?.emptyHome;
       lastState = state;
       if (!home) viewer = viewerKind(state);
+      if (!state.conn?.homePartial && partialComputerWatch) {
+        partialComputerWatch.stop();
+        partialComputerWatch = null;
+        document.body.classList.remove('live-home-partial');
+      }
       document.body.classList.toggle('live-empty-home', compact);
       document.body.classList.toggle('live-home-summary', !!state.conn?.homeSummary);
       bar?.set(state);
