@@ -34,6 +34,7 @@
       return { ...row, cls: `${row.cls} pj-card`, html: `${band(look, row.href, 'pj-band--card', true)}<div class="pj-card__body">${row.html}</div>` };
     });
   }
+  let changesReadEmpty = false;
   function updateCutoff(key, data) {
     const section = $(key === 'changes' ? 'changes-footer' : key), at = stamp(data?.at);
     // 冻结名册的截至时刻跟着“冻结 N 个 ›”排在偶用那组下面、左边那几行字的右边；只看冻结的时候照旧写在名册底下
@@ -41,7 +42,8 @@
     const label = { active: '在用项目名册截止', frozen: '冻结项目名册截止', changes: '项目变化截止' }[key];
     const legacy = !at && isStale(data) && staleText(data);
     const merged = key === 'active' && !hero.hidden && Date.parse(data?.at) === Date.parse(home?.at);
-    const text = at && !merged ? `${label.replace(/截止$/, '截至')} ${at}` : legacy ? `${label.replace(/截止$/, '')} · ${legacy}` : '';
+    const time = at && !merged ? `${label.replace(/截止$/, '截至')} ${at}` : legacy ? `${label.replace(/截止$/, '')} · ${legacy}` : '';
+    const text = key === 'changes' && changesReadEmpty ? ['项目变化这次没读到', time].filter(Boolean).join(' · ') : time;
     let note = section.querySelector('[data-source-cutoff]');
     if (!text) { note?.remove(); if (key !== 'changes') alignFrozen(); return; }
     if (!note) { note = document.createElement('p'); note.className = 'row__sub'; note.dataset.sourceCutoff = ''; }
@@ -390,11 +392,15 @@
     const gap = data?.gap && (partial || isStale(data)) ? U.fieldHtml(data.gap, { kind: changeViewer }) : '';
     const lastFull = !partial && (isStale(data) || U.offline?.()) && Number.isInteger(data?.total)
       && Number.isFinite(Date.parse(data?.source_at)) && stamp(data.source_at).slice(-11);
-    changesTitle.textContent = partial ? '已读到的变化' : '全部变化';
+    changesTitle.textContent = partial && rows?.length ? '已读到的变化' : '全部变化';
     const hidden = data?.hidden;   // 两版同一套（本人禁令 11-24 14:16）：没列出的条数两版都写
     const quiet = { '7d': '近 7 天没有实质变化', '30d': '近 30 天没有实质变化', all: '还没有记下实质变化' }[range];
+    const incomplete = partial || data?.q === 'unknown' || isStale(data);
+    changesReadEmpty = partial && !rows?.length && !hidden && !gap && !U.offline?.();
     if (['loading', 'missing'].includes(own.state)) fill('changes', [], rangeWord('changes', range, own.state));
-    else fill('changes', rows?.filter(it => it.name).map(changeRow), hidden || gap ? '' : partial || data?.q === 'unknown' || isStale(data) ? '项目变化这次没读到' : quiet);
+    else if (changesReadEmpty) fill('changes', [], '');
+    else fill('changes', rows?.filter(it => it.name).map(changeRow), hidden || gap ? '' : incomplete ? '项目变化这次没读到' : quiet);
+    updateCutoff('changes', changes);
     // 读到的项目组都露完了才出“更多变化 ›”接着读（和成品那块“更多成品 ›”一样）
     const groupsLeft = !$('changes-more').hidden && $('changes-more').getAttribute('aria-expanded') !== 'true';
     $('next').hidden = !!kept || !own.next || groupsLeft;
