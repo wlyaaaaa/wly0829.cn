@@ -85,7 +85,8 @@
   let selected, current, draw = () => {}, artifactHost, art, first, artState, artPage = 0, loading = false, waitingPage = false, failed = false, viewer, subscription;
   const artifactTitle = title => title.split(/(（[^（）]{1,18}）)/u).map((part, i) => i % 2 ? `<span class="live-unit">${esc(part)}</span>` : U.nowrap(part)).join('');
   function showArtifacts() {
-    const items = art?.items || [], total = art?.total ?? current?.artifacts?.count, pages = Math.ceil((total ?? items.length) / PAGE);
+    const items = art?.items || [], total = art ? art.total ?? current?.artifacts?.count : null;
+    const pages = Math.ceil((total ?? items.length) / PAGE);
     const rows = items.slice(artPage * PAGE, artPage * PAGE + PAGE).map((it, i) => {
       const title = U.fieldText(it.title || it.recent_title, viewer), target = U.artifactAction(it, viewer, x => x);
       const tag = U.visitorHiddenMark(it, '这份成品', viewer, { keys: ['$'] });

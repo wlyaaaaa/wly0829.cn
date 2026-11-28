@@ -65,7 +65,9 @@
         + '</span><button type="button" data-step="1"' + (next ? '' : ' disabled') + '>下一页 ›</button></nav>' : '';
       const at = packet?.source_at || packet?.at;
       const cutoff = at && (stale || state.loading || state.warming) && `数据截至 ${date(at)}`;
-      U.html(b.viz, '<div class="cp-list">' + (body || (waiting ? U.ghost.rows(2) : '<p class="cp-empty">' + (Array.isArray(packet?.items) && !stale ? '没有记录' : MISSING) + '</p>'))
+      const empty = Array.isArray(packet?.items) && !packet.items.length && !state.next && !stale && !['partial', 'unknown', 'missing'].includes(packet.q);
+      const emptyText = queryKey === 'projects/changes' ? '这段时间没有改动' : '还没有成品';
+      U.html(b.viz, '<div class="cp-list">' + (body || (waiting ? U.ghost.rows(2) : '<p class="cp-empty">' + (empty ? emptyText : MISSING) + '</p>'))
         + '</div><div class="cp-foot"><span>' + [packet?.items && esc(label(items, state)), cutoff && U.nowrap(cutoff), state.failed && MISSING].filter(Boolean).join(' · ')
         + '</span>' + pager + '</div>', false);
     };

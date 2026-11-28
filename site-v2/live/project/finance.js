@@ -100,7 +100,8 @@
     const ok = g => g && finite(g.count) && finite(g.count_at_least_100);
     const n = x => Math.round(x).toLocaleString('zh-CN');
     const r = pc?.recent_13_months, all = pc?.since_first_purchase, lines = [];
-    if (ok(r)) lines.push(`近 13 个月 ${n(r.count)} 笔消费，其中 100 元以上 ${n(r.count_at_least_100)} 笔${cutoff(r.through) ? ` · ${cutoff(r.through)}` : ''}`);
+    const through = md(r?.through);
+    if (ok(r)) lines.push(`近 13 个月 ${n(r.count)} 笔消费，其中 100 元以上 ${n(r.count_at_least_100)} 笔${through ? ` · 数据截至 ${through}` : ''}`);
     if (ok(all)) lines.push(`有记录以来 ${n(all.count)} 笔消费，其中 100 元以上 ${n(all.count_at_least_100)} 笔${ym(all.from) ? `（${ym(all.from)}）` : ''}`);
     return lines.map(t => `<p class="fin-count">${esc(t)}</p>`).join('');
   }
