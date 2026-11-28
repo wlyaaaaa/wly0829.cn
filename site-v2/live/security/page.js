@@ -312,7 +312,8 @@
     const reading = impersonationReading(data);
     if (status && reading) {
       const keep = status.textContent.split(' · ').map(s => s.trim()).filter(s => /项要处理$|^AI 在修|AI 已接手/.test(s));
-      U.html(status, [reading, ...keep].map(U.esc).join(' · '));
+      const summary = U.esc(reading).replace('再读', '<span style="white-space:nowrap">再读</span>');
+      U.html(status, [summary, ...keep.map(U.esc)].join(' · '));
       // 卡头另写着的读数时刻（“最近一次记录于 …”“上次读到 … · 每小时读一次”）和这一句重了，只留这一句
       for (const part of card.querySelectorAll('.grp__said, .grp__cutoff')) {
         const note = part.textContent.trim();

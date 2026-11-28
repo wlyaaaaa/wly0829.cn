@@ -134,7 +134,7 @@
     // 每 1 分钟确认一次；超过 3 分钟没确认上写“这次没确认上”；远程连接（Tailscale 或笔记本的远程通道）报它离线才写“连不上”
     const every = finite(x?.refresh_seconds) && x.refresh_seconds > 0 ? x.refresh_seconds : null, expire = finite(x?.stale_after) && x.stale_after > 0 ? x.stale_after : null;
     const span = s => s % 60 ? `${s} 秒` : `${s / 60} 分钟`;
-    const keepWords = text => text.replace(/(?:这次)?没确认上|(?:\d{2}-\d{2} )?\d{2}:\d{2} 时的|\d+ (?:分钟|秒)|连不上|离线/g, '<span class="laptop-state-unit">$&</span>');
+    const keepWords = text => text.replace(/(?:这次)?没确认上|(?:\d{2}-\d{2} )?\d{2}:\d{2} 时的|\d+ (?:分钟|秒)|连不上|离线|超过|确认/g, '<span class="laptop-state-unit">$&</span>');
     const rule = every && expire ? keepWords(` · 每 ${span(every)}确认一次在线，超过 ${span(expire)}没确认上就写“这次没确认上”，远程连接报它离线才写“连不上”`) : '';
     // 在线时“●”单独一格，后面整段折行后跟“在线”两个字对齐（不回到圆点底下）
     const rest = `${stamp}${U.esc(readings)}${note ? ` · ${field(note, '读取原因')}` : ''}${rule}`;
@@ -168,7 +168,9 @@
     // 远程连接看 data.remote 里副机 MCP 自己那一行（state、at、authenticated_at），写法和电脑页一样
     const mcp = state.data?.remote?.find?.(row => row.id === 'secondary-mcp');
     const mcpOld = mcp?.q === 'stale' || mcp?.stale === true, mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at, now);
-    read('remote', pending ? missing : !mcp ? 'MCP 这次没读到' : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}`
+    // 缺读提示仍用远程连接的大字。末词比 900 宽下的格子内宽略长，给它借 4px 右留白。
+    const mcpUnread = '<span style="display:block;white-space:normal;margin-inline-end:-4px">MCP <span style="white-space:nowrap">这次</span><wbr><span style="white-space:nowrap">没读到</span></span>';
+    read('remote', pending ? missing : !mcp ? mcpUnread : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}`
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
       mcpAt ? U.esc(`${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`) : '');
     U.html($('laptop-apps'), pending ? '<tr><td colspan="3">加载中</td></tr>' : processes(x?.processes, sampled));
