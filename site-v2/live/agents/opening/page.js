@@ -16,6 +16,7 @@
   let family = pick(String(query.get('family') || query.get('host') || '').toLowerCase());   // 后台旧链接带 ?host= 的也认
   let mode = String(query.get('mode') || 'no_project'), fresh = false;
   let state, viewer = 'public', landed = false;
+  const byteTotals = new Map();
 
   const plain = v => T.plain(v, viewer);
   const num = v => known(v) ? v : null;
@@ -226,7 +227,7 @@
     const at = p => { const i = r.files.findIndex(x => x.path === p); return i >= 0 ? `第 ${i + 1} 份` : `<code>${esc(p)}</code>`; };
     const pulls = r.files.filter(x => x.importedBy && x.importedBy === f.path);
     return [f.importSource && '导入来源',
-      !f.read ? '<span class="op-warn">这份读不到</span>' : known(f.bytes) ? `${int(f.bytes)} 字节` : '大小没读到',
+      known(f.bytes) && `${int(f.bytes)} 字节`,
       f.read && words(f.characters),
       f.resolved && f.resolved !== f.path && `链到 <code>${esc(f.resolved)}</code>`,
       ...pulls.map(x => `用 @${esc(baseName(x.path))} 把${at(x.path)}引进来`),
@@ -269,7 +270,15 @@
     const own = r.files.filter(f => !f.project).length, extra = r.files.length - own;
     const rows = r.files.map((f, i) => (extra && i === 0 ? '<h3 class="op-files__group">全局入口</h3>' : '')
       + (extra && i === own ? `<h3 class="op-files__group">${esc(o.name)}多读的 ${int(extra)} 份</h3>` : '') + fileRow(f, i, r)).join('');
-    const total = [`合计 ${int(r.count)} 份`, words(r.characters), known(r.bytes) ? `${int(r.bytes)} 字节` : '字节数没读全',
+    const sized = r.files.filter(f => known(f.bytes));
+    const bytes = sized.reduce((sum, f) => sum + f.bytes, 0), key = o.id + ':' + h.id;
+    const full = r.bytes ?? (sized.length === r.count && sized.length ? bytes : null);
+    const asOf = state?.shownAt || state?.meta?.at;
+    if (known(full) && asOf) byteTotals.set(key, { full, asOf });
+    const old = byteTotals.get(key);
+    const size = known(full) ? `${int(full)} 字节` : old ? `${int(old.full)} 字节（${T.clock(old.asOf)} 的数）`
+      : sized.length ? `${int(sized.length)} 份文件共 ${int(bytes)} 字节` : '';
+    const total = [`合计 ${int(r.count)} 份`, words(r.characters), size,
       known(r.tokens) ? `${approx(r) ? '约 ' : ''}${int(r.tokens)} token` : 'token 只算了一部分'];
     const onlyFile = r.files.length === 1 && r.count === 1 ? r.files[0] : null;
     const repeatsTotal = onlyFile?.read && known(r.bytes) && known(r.tokens) && r.bytes === onlyFile.bytes && r.tokens === onlyFile.tokens;
@@ -282,7 +291,7 @@
       <p class="op-files__how">${agyEstimate(r) ? '<b>按 Antigravity 设置页的算法估</b> · ' : ''}${howCounted(r)}${r.nonblank ? '字数按非空白字符计。' : '旧字数含空格、换行和文件头。'}</p>
       ${sample ? `<p class="op-files__how">设置页截图 ${stampText(sample)} 收到 · ${esc(sample.version || '当时的规则版本没记')} · ${int(sample.tokens)} token</p>` : ''}
       ${r.files.length ? rows : `<p class="tp-empty">${esc(whenOpen(o))}，${h.name} 没有要读的规矩文件。</p>`}
-      ${repeatsTotal ? '' : `<p class="op-files__total">${total.join(' · ')}</p>`}
+      ${repeatsTotal ? '' : `<p class="op-files__total">${total.filter(Boolean).join(' · ')}</p>`}
       ${used.length ? `<ul class="op-files__legend">${used.map(k => `<li>${used.length > 1 ? ev(k) : ''}<span>${SAYS[k]}</span></li>`).join('')}</ul>` : ''}</section>`;
   }
   function tabs(m) {
@@ -386,6 +395,7 @@
   }
 
   function draw() {
+    if (T.viewerOf(state) !== viewer || state?.meta?.publicationRevoked) byteTotals.clear();
     viewer = T.viewerOf(state);
     const d = state?.data;
     if (!d) {

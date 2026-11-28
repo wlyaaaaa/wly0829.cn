@@ -271,8 +271,8 @@ a.aw-line:hover { background: #f5f0fb; color: inherit; }
 .aw-type .aw-switch { position: absolute; right: 12px; top: 13px; z-index: 2; padding: 4px; background: transparent; border: 0; }
 
 /* —— 某一类页 —— */
-.aw-type-hero { grid-template-columns: minmax(0, .3fr) minmax(0, 1fr); align-items: start; }
-.aw-type-hero .aw-art { height: 250px; align-self: center; }
+.aw-type-hero { grid-template-columns: minmax(0, .3fr) minmax(0, 1fr); align-items: start; min-height: 0; }
+.aw-type-hero .aw-art { height: 170px; align-self: center; }
 .aw-type-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 28px; }
 .aw-type-top h1 { font-size: 42px; }
 .aw-type-top--lines { align-items: start; flex-wrap: nowrap; margin-top: 8px; }

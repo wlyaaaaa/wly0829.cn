@@ -16,6 +16,7 @@
   const resource = work ? `automation/work/${segment(work)}` : type ? `automation/types/${segment(type)}` : 'automation';
   const bar = U.topbar({ ask: () => '请看实况这页的自动任务，说明现在在后台跑什么、在修什么、什么时候再验、要不要我出面。' });
   let legacyStop, state, configuration, busy = false, failedPause, didLand = false, category = false;
+  const readings = new Map();
   const notices = P.settingNotices();
   const ready = () => requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
   const showLegacy = () => {
@@ -108,7 +109,7 @@
   const modelText = t => [t.model, t.model_effort || t.default_effort].filter(Boolean).map(esc).join(' · ');
   function toggle(t, compact = false) {
     const config = configFor(t), on = config.mode === 'on';
-    const text = on ? '已开' : config.mode === 'paused' ? '暂停中' : config.mode === 'off' ? '已关' : '状态读不到';
+    const text = on ? '已开' : config.mode === 'paused' ? '暂停中' : config.mode === 'off' ? '已关' : '';
     return control('toggle', t.id, compact ? '<span class="aw-sr">' + text + '</span>' : text,
       { checked: on, value: config.mode, name: `${U.fieldText(t.title, audience)} · ${text}` });
   }
@@ -163,7 +164,7 @@
     const anchor = row.id ? `routine-${row.id}` : '';
     const state_text = sourceResult(row);
     const at = when(row.at);
-    const info = words(row.period || row.trigger, at ? `上次 ${at}` : row.gap || (row.q !== 'ok' && '这里还看不到'),
+    const info = words(row.period || row.trigger, at ? `上次 ${at}` : row.gap,
       Number.isInteger(row.plan_count) ? `写回 ${row.plan_count} 份` : state_text, row.next_at && `下次 ${when(row.next_at)}`);
     const name = P.keepWords(field(row.label || row.title, '来源名称'));
     const source = row.id === 'website-release' ? link(route('/live/project/?id=wly0829.cn#website-status'), `${name}&nbsp;›`) : name;
@@ -172,7 +173,7 @@
   }
   function results(data, rows) {
     const r = data.results7;
-    if (!r || typeof r !== 'object') return empty('这里还看不到');
+    if (!r || typeof r !== 'object') return '';
     const now = Date.parse(instant(state?.now)) || Date.now(), dayMs = 86400000;
     const days = Array.from({ length: 7 }, (_, i) => rows.filter(row => {
       const t = Date.parse(row.first_at);
@@ -187,10 +188,10 @@
       <p class="aw-results__avg">${average != null ? `平均发现到修好 ${span(average)}（${fixed.length} 件）` : '近 7 天还没有修好的，算不出平均修好时长'}</p>`;
   }
   function settingLog(data) {
-    const rows = data.setting_log;
-    if (!Array.isArray(rows)) return empty('这里还看不到');
+    const [rows, old] = P.reading(readings, 'setting', Array.isArray(data.setting_log) ? data.setting_log : null, state?.shownAt);
+    if (!rows) return '';
     if (!rows.length) return empty('还没改过设置');
-    return `<ul class="aw-log aw-log--settings">${rows.map(row => {
+    return `${old ? `<p class="row__sub">${P.readingNote(old)}</p>` : ''}<ul class="aw-log aw-log--settings">${rows.map(row => {
       const session = /^(?:claude|codex|antigravity):[\w-]{12,}$/i.test(U.fieldText(row.device, audience));
       return `<li><time>${when(row.at)}</time><span>${P.keepWords(field(row.text))}</span><small>${P.keepWords(words(session ? '' : row.device, row.result))}</small></li>`;
     }).join('')}</ul>`;
@@ -201,11 +202,11 @@
     const steps = list(guide.steps).map((text, i) => `<li><b>${P.keepWords(labels[i] || '')}：</b>${P.keepWords(esc(guideCopy(text)))}</li>`).join('');
     const { common, specific } = data.repair_prompts || {};
     const note = (data.setting?.mode === 'off' && guide.off_prompt_note) || guide.prompt_note
-      || (common ? (specific ? '共用修理原话' : '共用修理原话 · 这一类没有专用段') : specific ? '这一类的专用原话' : '这次没读到');
+      || (common ? (specific ? '共用修理原话' : '共用修理原话 · 这一类没有专用段') : specific ? '这一类的专用原话' : '');
     const title = `<span><b class="aw-example-tag">派给 AI 的原话：</b> ${esc(note)}</span>`;
     const pre = text => `<pre>${esc(text)}</pre>`;
     const more = name => `<span class="aw-mechanism__more"><span class="disclosure-closed">展开看${name}全文</span><span class="disclosure-open">收起</span><span class="disclosure-chev" aria-hidden="true">›</span></span>`;
-    const shared = common ? `<details id="aw-repair-common" data-fold-anchor><summary class="live-disclosure">${title}${more('共用修理原话')}</summary>${pre(common)}</details>` : `<p>${title}</p>`;
+    const shared = common ? `<details id="aw-repair-common" data-fold-anchor><summary class="live-disclosure">${title}${more('共用修理原话')}</summary>${pre(common)}</details>` : note ? `<p>${title}</p>` : '';
     const lines = specific ? specific.split('\n') : [];
     const specificName = id === 'website' ? '网站交接' : id === 'projects' ? '仓库清理' : '专用原话';
     const ownPrompt = lines.length > 12
@@ -235,11 +236,12 @@
     const work = workRows(active, '这一类现在没有活') + (past.length
       ? `<details class="aw-past" data-fold-count="${past.length}"${active.length ? '' : ' open'}><summary class="aw-more-link">看这一类全部 ${rows.length} 件</summary>${workRows(past)}</details>` : '');
     // 后台读不到来源时只给一行占位（label 就是“这里还看不到”、别的都没有），不当成一个来源画（M843：原来左右各写一遍）。
-    // 已撤的类不再收活，照实说；没撤的照常写这里还看不到
+    // 已撤的类不再收活，历史来源没有保留。
     const sources = list(data.sources).filter(row => row && (row.label ?? row.title) !== '这里还看不到');
-    const noSource = retired(data.id) ? '这一类已撤，不再收新活；撤之前从哪里收的活，这里没留记录' : '这里还看不到这一类从哪里收活';
+    const noSource = retired(data.id) ? '这一类已撤，不再收新活；撤之前从哪里收的活，这里没留记录' : '';
+    const log = settingLog(data);
     const lower = `<div class="aw-pair aw-type-pair">${panel('这一类的活', work)}${panel('从哪里发现', sources.length ? `<ul class="aw-sources">${sources.map(sourceRow).join('')}</ul>` : empty(noSource), { symbol: 'search' })}
-      ${panel('结果和趋势 · 近 7 天', results(data, rows), { symbol: 'check', cls: readOnly ? 'aw-wide' : '' })}${readOnly ? '' : panel('设置记录', settingLog(data), { symbol: 'gear' })}</div>`;
+      ${panel('结果和趋势 · 近 7 天', results(data, rows), { symbol: 'check', cls: readOnly ? 'aw-wide' : '' })}${!readOnly && log ? panel('设置记录', log, { symbol: 'gear' }) : ''}</div>`;
     return asOwner(head) + mechanism(data) + asOwner(lower + (boundary ? `<p class="glass aw-type-boundary"><b>不管：</b>${esc(boundary)}</p>` : ''));
   }
   // 新八类的一页：照类型页的样子摆开关、暂停、型号档位，现在怎样（暂停原因、下次、在等什么），最近几次和设置记录。
@@ -252,11 +254,13 @@
     const head = `<section class="glass aw-hero aw-type-hero"><img alt="" src="${esc(ART[c.id] || hero)}" class="aw-art">
       <div class="aw-lead"><div class="aw-type-top"><h1>${field(c.title, '类别名称')}</h1><div class="aw-type-settings">${controls}</div></div>
       <div class="aw-type-top aw-type-top--lines">${now ? `<p class="aw-covers"><b>现在：</b>${now}</p>` : '<span></span>'}${last ? `<p class="aw-off"><b>上一次：</b>${last}</p>` : ''}</div></div></section>`;
-    const runs = !Array.isArray(c.recent_runs) ? empty('最近几轮这次没读到') : !c.recent_runs.length ? empty('最近还没跑过')
-      : `<ul class="aw-log">${c.recent_runs.map(run => `<li><time>${when(run.at)}</time><span>${link(route(run.ledger_href), field(run.summary, '这次做了什么'))}</span></li>`).join('')}</ul>`;
+    const [recent, old] = P.reading(readings, 'recent', Array.isArray(c.recent_runs) ? c.recent_runs : null, state?.shownAt);
+    const runs = !recent ? '' : !recent.length ? empty('最近还没跑过')
+      : `${old ? `<p class="row__sub">${P.readingNote(old)}</p>` : ''}<ul class="aw-log">${recent.map(run => `<li><time>${when(run.at)}</time><span>${link(route(run.ledger_href), field(run.summary, '这次做了什么'))}</span></li>`).join('')}</ul>`;
+    const log = settingLog(c);
     const known = new Set(list(data.types).map(t => t.id));
     const subs = list(c.subcategories).map(t => `<li>${line(known.has(t.id) ? typeHref(t.id) : '', `<b>${field(t.title, '小类')}</b><small>${({ on: '已开', off: '已关', paused: '暂停中' })[t.setting?.mode] || ''}</small>`)}</li>`).join('');
-    return head + `<div class="aw-pair aw-type-pair">${panel('最近几次', runs, { symbol: 'check' })}${panel('设置记录', settingLog(c), { symbol: 'gear' })}
+    return head + `<div class="aw-pair aw-type-pair">${runs ? panel('最近几次', runs, { symbol: 'check' }) : ''}${log ? panel('设置记录', log, { symbol: 'gear' }) : ''}
       ${subs ? panel('各小类', `<ul class="aw-lines">${subs}</ul>`, { symbol: 'stack', cls: 'aw-wide' }) : ''}</div>`;
   }
   // 后台的英文代号（deferred 这类）一律换成中文；没见过的代号不照抄英文，留空
@@ -464,6 +468,7 @@
   // 原修理分项和单件仍走原地址；旧后台总包里没有 categories，照旧显示“没有读到”。
   let watching;
   const phase = next => {
+    if (next.meta?.viewer?.kind !== state?.meta?.viewer?.kind || next.meta?.publicationRevoked) readings.clear();
     if (type && !work && !category && next.meta?.status === 404) {
       category = true;
       queueMicrotask(() => { watching.stop(); watching = Live.watch('automation', {}, { phase }); });
