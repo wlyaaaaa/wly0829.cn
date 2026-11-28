@@ -108,11 +108,12 @@
   }
 
   // —— 帮手：顶上总数和各状态几个（只数数据里有的）；先列出错、在做的前 5 个，其余“看全部”后按批看 ——
-  const CREW = { done: '做完', running: '在做', failed: '出错', waiting: '等回答', queued: '等着', reconnecting: '在重连', stopped: '已停止', unknown: '状态未知' };
-  const CREW_FIRST = ['failed', 'running', 'reconnecting', 'waiting', 'queued'];
+  const CREW = { done: '做完', running: '在做', failed: '出错', quota_exhausted: '因额度停下', waiting: '等回答', queued: '等着', reconnecting: '在重连', stopped: '已停止', unknown: '状态未知' };
+  const CREW_FIRST = ['failed', 'quota_exhausted', 'running', 'reconnecting', 'waiting', 'queued'];
   function crewState(h) {
     const kind = U.chatFields.statusKind(h);
-    if (kind === 'waiting_owner' || kind === 'quota_overdue') return 'waiting';
+    if (kind === 'quota_exhausted' || kind === 'quota_overdue') return 'quota_exhausted';
+    if (kind === 'waiting_owner') return 'waiting';
     if (kind === 'archived' || kind === 'replied') return 'done';
     if (kind === 'interrupted' || kind.endsWith('_stopped')) return 'stopped';
     const state = Object.hasOwn(CREW, kind) ? kind : h.state;
