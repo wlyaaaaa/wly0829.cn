@@ -143,7 +143,7 @@
         if (d.localized?.summary) details.localized = { ...d.localized, summary: null };
       }
       if (spoken(visibleText(d.reply ?? d.latest_reply))) details.reply = details.latest_reply = null;
-      return { key, name, detail, state, model, head, activity, canOpen, meta, running: d.state === 'running', lamp: U.status(d, { small: true }).lamp, more: U.draw10?.helperDetailHtml?.(details, viewer, chat) || '' };
+      return { key, name, detail, state, model, head, activity, canOpen, meta, running: U.chatFields.isRunning(d), lamp: U.status(d, { small: true }).lamp, more: U.draw10?.helperDetailHtml?.(details, viewer, chat) || '' };
     }
 
     // 计划的一步：不改名、不加项；只照数据画勾和“在做”，当前这一步按 step_index 标出
