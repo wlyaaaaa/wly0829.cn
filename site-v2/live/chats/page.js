@@ -305,7 +305,7 @@
   let lastCurrent = null, lastStats = null;
   const lapse = ms => {
     const minutes = Math.floor(ms / 60000), hours = Math.floor(minutes / 60), remainder = minutes % 60;
-    return [hours && `${hours} 小时`, remainder && `${remainder} 分钟`].filter(Boolean).join('') || '不到 1 分钟';
+    return [hours && `${hours} 小时`, remainder && `${remainder} 分钟`].filter(Boolean).join(' ') || '不到 1 分钟';
   };
   function drawReading() {
     if (!lastCurrent) return;
@@ -645,7 +645,7 @@
       const cards = group.map(c => {
         const word = boardRowState(c), label = isCurrentQuota(c, boardOf()) && short[statusKind(c)] || word;
         const detail = [who(c, 'body', true), label !== word && esc(word), dayClock(c.sort_at) && esc(`${dayClock(c.sort_at)} ${ownerWords(sortVerb(c), viewer)}`)].filter(Boolean).join(' · ');
-        const title = chatTitle(c).title.replace(/(<span class="live-unit">\d{1,2}:\d{2}<\/span>)\s*交接/g,
+        const title = chatTitle(c).title.replace(/(?:<span class="live-unit">\d{1,2}:\d{2}<\/span>|\d{1,2}:\d{2})\s*交接/g,
           '<span class="live-unit">$&</span>');
         return `<li>${statusPill(c, label)}<div>${title}${statusReason(c, detail)}</div></li>`;
       });
