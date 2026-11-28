@@ -202,10 +202,12 @@
     const n = recentList ? d?.recent_window_title_count : d?.window_title_count, label = typeof d?.window?.label === 'string' ? d.window.label.trim() : '';
     const scope = label ? `${label}的` : '这段时间的', valid = Number.isSafeInteger(n) && n >= 0;
     // 访客回包里标题给了就照画，只有标题真被收起的才写那句。
-    if (valid && n === 0 || !rows.some(r => {
+    const hidden = r => {
       const title = r.title_field ?? r.title;
       return r.visibility === 'owner' || title?.visibility === 'owner' || title?.public === 'owner' || title?.hidden;
-    })) return '';
+    };
+    if (valid && n === 0 || !rows.some(hidden)) return '';
+    if (!rows.some(r => !hidden(r) && visibleTitle(r) != null)) return '访客看不到窗口标题';
     return esc(recentList ? valid ? `这里是${scope} ${n.toLocaleString('zh-CN')} 次前台记录里的窗口标题，本人版能看到全部，所以不予展示` : `这里是${scope}前台记录里的窗口标题，本人版能看到全部，所以不予展示`
       : valid ? `这里是${scope} ${countWords(n)}窗口标题，本人版能看到全部，所以不予展示` : `这里是${scope}窗口标题，本人版能看到全部，所以不予展示`);
   }
@@ -314,7 +316,8 @@
           }
           note.textContent = [sourceReading(d?.day?.recorded_to, d?.blocks?.day),
             missed.total >= 60 && `缺测是电脑没关机、却没采到使用状态的时段（开机后还没采到的那一小会儿也算），不算在用也不算离开（共 ${dur(missed.total)}，${missed.longest <= 120 ? '都是一两分钟以内的零碎空档' : `最长一段 ${dur(missed.longest)}`}）`,
-            d?.day?.restart_points === null ? '暂时读不到系统关机记录' : ''].filter(Boolean).join(' · ');
+            d?.day?.restart_points?.length ? '◆ 是开机或重启的时刻，它前面那段空白算关机（卡死后重启也算），从最后一次采到算起' :
+              d?.day && d.day.restart_points === null ? '系统关机记录这次没读到' : ''].filter(Boolean).join(' · ');
           note.hidden = !note.textContent;
           if (S.partial(d?.day, 'spans')) el.querySelectorAll('.vz-legend__vals > span').forEach(n => { if (!n.textContent.includes('至少') && !unnoted.has(n.closest('[data-state]')?.dataset.state)) n.append(' · 至少'); });
         } };
@@ -444,7 +447,7 @@
         const recent = block('recent', recentHost, V.rank(recentHost, {
           show: 5, batch: 200, mark: true, bar: false,
           more: (n) => snapshot?.paged ? '展开' : `展开（还有 ${n} 条）`,
-          missing: () => snapshot ? '暂时读不到' : '',
+          missing: () => snapshot ? '这次没读到' : '',
           hasMore: () => snapshot?.paged ? !!snapshot.cursor : null,
           remaining: () => Number.isInteger(snapshot?.total) ? snapshot.total - snapshot.count : null,
           onToggle(open) {
@@ -521,7 +524,7 @@
               if (!current()) return;
             }
             if (!valid(result)) {
-              notice = '后续记录暂时读不到，再试一次';
+              notice = '后面的这次没读到，再试一次';
               return;
             }
             const data = result.packet.data;
@@ -534,7 +537,7 @@
             if (el.querySelector('[data-x="rnote"]').hidden) showRecentPrivacy(addition);
             if (!renewed) notice = '';
           } catch {
-            if (!task.signal.aborted) notice = '后续记录暂时读不到，再试一次';
+            if (!task.signal.aborted) notice = '后面的这次没读到，再试一次';
           } finally {
             if (pending === task) {
               pending = null;
@@ -893,7 +896,7 @@
       Light.offline(state.offline);
       if (usage) renderLinks(usage);
       if (!usage && empty) {
-        const text = state.phase === 'gone' || state.meta.status >= 400 ? `${rangeLabel(usageRange)}的使用时间暂时读不到` : state.text || U.collectionText('使用时间');
+        const text = state.phase === 'gone' || state.meta.status >= 400 ? `${rangeLabel(usageRange)}的使用时间这次没读到` : state.text || U.collectionText('使用时间');
         U.html(part('head'), U.head(text, { lamp: false }));
         heroRead.done(); board.phase(state);
       }
