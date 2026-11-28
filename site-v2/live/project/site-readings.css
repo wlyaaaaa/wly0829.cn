@@ -1,7 +1,7 @@
 .page--project #pj-board[data-site-project] { grid-template-columns: minmax(0, 1fr); }
 #pj-board[data-site-project] #pj-main { grid-template-columns: repeat(24, minmax(0, 1fr)); align-items: stretch; }
 #pj-board[data-site-project] .pj-card { grid-column: 1 / -1; min-width: 0; }
-#pj-board[data-site-project] [data-card="scale"] { grid-column: span 11; }
+#pj-board[data-site-project] [data-card="scale"] { grid-column: span 11; align-self: start; }
 #pj-board[data-site-project] [data-card="artifacts"] { grid-column: span 13; }
 #pj-board[data-site-project] [data-card="changes"] { grid-column: span 10; }
 #pj-board[data-site-project] :is([data-card="website-gallery"], [data-card="website-links"]) { grid-column: span 7; }
