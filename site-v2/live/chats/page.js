@@ -268,24 +268,36 @@
   // LINK1125（本人 11-25 选 A）：“今天”“近 7 天”第一行后面接“· 干了 X 小时 ›”，只算对话和帮手、不含自动任务（和这页“不含定时和自动”一致），
   // 点了去智能体页“三家干了多少”、选同一时段；“今天”再接“· 自动任务另跑了 N 轮 ›”，点了去自动任务页只看今天。
   // 数取首页回包：agents.today.activity.periods.<today|d7>.total.by_activity（智能体页同一份）、automation.results_today.finished_runs（首页自动任务卡同一个数）。
-  let homeFull = null, homeFullKind;
+  let homeFull = null, homeFullKind, hoursState = null;
+  const lastHours = new Map();
   const hoursText = m => m <= 0 ? '0' : m < 3 ? '不到 0.1' : Math.round(m / 6) >= 1000 ? Math.round(m / 60).toLocaleString('zh-CN')
     : (Math.round(m / 6) / 10).toLocaleString('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   function statLinks() {
     const home = homeFullKind === viewer ? homeFull : null;
+    const state = hoursState?.meta?.viewer?.kind === viewer ? hoursState : null;
     document.querySelectorAll('#chat-counts [data-links]').forEach(host => {
       const key = host.dataset.links === 'today' ? 'today' : 'd7';
       const activity = home?.agents?.today?.activity, period = activity?.periods?.[key], by = period?.total?.by_activity;
       const parts = ['conversation', 'subagent'].map(k => by?.[k]), mins = parts.map(p => p?.actual_minutes).filter(Number.isFinite);
-      // 有统计且没有已知缺失或在跑的记录时，空值表示这类没有计入工时的记录。
+      const isPrivate = value => viewer === 'public' && (value?.hidden === true || value?.hidden_block || value?.visibility === 'owner' || value?.public === 'owner');
+      const withheld = isPrivate(home?.agents) || isPrivate(activity) || isPrivate(period) || parts.some(isPrivate) || viewer === 'public' && state?.meta.status === 403;
       const missing = parts.findIndex(p => !Number.isFinite(p?.actual_minutes) && !(p?.missing_timing === 0 && p?.in_progress === 0));
-      const short = missing >= 0 && mins.length === 1 ? `<small>（${missing === 0 ? '对话' : '帮手'}的没读到）</small>` : '';
-      const partial = short || parts.some(p => p?.missing_timing > 0);
-      const at = period?.as_of ?? activity?.as_of, asOf = Date.parse(boardOf()?.as_of), old = dayClock(at);
-      const cutoff = old && (U.offline?.() || asOf - Date.parse(at) > 120000) ? `<small>（${esc(old)} 的数）</small>` : '';
+      const at = period?.as_of ?? activity?.as_of;
+      const current = !withheld && (mins.length || missing === -1) ? {
+        minutes: mins.reduce((a, b) => a + b, 0), missing, partial: missing >= 0 || parts.some(p => p?.missing_timing > 0), at,
+      } : null;
+      if (withheld || state?.publicPaused || state?.meta.withdrawn || state?.meta.publicationRevoked) lastHours.delete(key);
+      else if (current && dayClock(at)) lastHours.set(key, current);
+      const value = !withheld && !state?.publicPaused && !state?.meta.withdrawn && !state?.meta.publicationRevoked ? current || lastHours.get(key) : null;
+      const asOf = Date.parse(boardOf()?.as_of ?? home?.at), old = dayClock(value?.at);
+      const cutoff = old && (!current || state?.warming || state?.meta.failingSince || U.offline?.() || asOf - Date.parse(value.at) > 120000) ? `<small>（${esc(old)} 的数）</small>` : '';
+      const short = value?.missing >= 0 ? `<small>（${value.missing === 0 ? '对话' : '帮手'}的没读到）</small>` : '';
+      const missingHours = withheld ? '对话和帮手工时仅本人可见' : state?.publicPaused ? '' : U.offline?.() ? '对话和帮手工时没存下来'
+        : !home && (!state || loadingPhase(state)) ? '工时加载中' : '对话和帮手工时暂时读不到';
       const runs = home?.automation?.results_today?.finished_runs;
-      const links = [mins.length && `<a class="chat-stat-link" href="${esc(route(`/live/agents/?hours=${key}#hours`))}">干了 ${partial ? '至少 ' : ''}<strong>${hoursText(mins.reduce((a, b) => a + b, 0))}</strong><small>小时</small>${short}${cutoff} ›</a>`,
+      const links = [value ? `<a class="chat-stat-link" href="${esc(route(`/live/agents/?hours=${key}#hours`))}">干了 ${value.partial ? '至少 ' : ''}<strong>${hoursText(value.minutes)}</strong><small>小时</small>${short}${cutoff} ›</a>` : esc(missingHours),
         key === 'today' && Number.isInteger(runs) && runs >= 0 && `<a class="chat-stat-link" href="${esc(route('/live/automation/?date=today'))}">自动任务另跑了 <strong>${runs}</strong><small>轮</small> ›</a>`].filter(Boolean);
+      if (!host.firstChild) delete host._html;
       U.html(host, links.map(link => ` <span class="chat-stat-piece">· ${link}</span>`).join(''), false);
     });
   }
@@ -337,9 +349,16 @@
       lastCurrent = null;
       plots.style.display = 'none';
       // 电脑连不上又没存下来：和页上别的空卡一个样子，写卡名“对话统计”加一句（r83 返修第二轮）
-      if (!unavailable && stats?.q !== 'warming' && U.offline?.()) { $('chat-counts').dataset.read = 'gone'; U.html($('chat-counts'), '<div class="fog"><p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">对话统计</span></p><p class="fog__say">这块没存下来，连上后补上。</p></div>'); return; }
+      if (!unavailable && stats?.q !== 'warming' && U.offline?.() && !lastHours.size) { $('chat-counts').dataset.read = 'gone'; U.html($('chat-counts'), '<div class="fog"><p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">对话统计</span></p><p class="fog__say">这块没存下来，连上后补上。</p></div>'); return; }
       delete $('chat-counts').dataset.read;
-      U.html($('chat-counts'), `<p class="row__sub">${unavailable ? esc(unavailable) : stats?.q === 'warming' ? '正在准备' : U.collectionText()}</p>`); return;
+      const text = unavailable || (stats?.q === 'warming' ? '正在准备' : U.collectionText('对话数量'));
+      if (recentState?.publicPaused) U.html($('chat-counts'), `<p class="row__sub">${esc(text)}</p>`);
+      else {
+        U.html($('chat-counts'), [['today', '今天'], ['week', '近 7 天']].map(([key, label]) =>
+          `<div><h2>${label}</h2><p class="row__sub">${esc(text === '加载中' ? '对话数量加载中' : text)}<span class="chat-stat-links" data-links="${key}"></span></p></div>`).join(''));
+        statLinks();
+      }
+      return;
     }
     delete $('chat-counts').dataset.read;
     function n(v, d, key, label) {
@@ -410,7 +429,7 @@
     if (next !== viewer) {
       listWithdrawal = '';
       homeChats = activeChats = baseBoard = fullBoard = fullBoardStatus = null; recentUsable = false; pages.clear(); archivedPages.clear();
-      pinRows = []; pinReadings.clear(); quotaReadings.clear(); lastStats = null;
+      pinRows = []; pinReadings.clear(); quotaReadings.clear(); lastStats = null; lastHours.clear();
       if (homeFullKind !== next) homeFull = null;
       lastAutomation = homeFull?.automation ?? null;
       $('chat-pins').hidden = true; U.html($('chat-pins'), '');
@@ -875,6 +894,10 @@
       setBar();
       U.anchor(() => { render(homeChats, meta.at); renderRecent(); });
     }
+  }, link(s) {
+    hoursState = s;
+    if (s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked) { homeFull = null; lastHours.clear(); }
+    if (s.meta?.viewer?.kind === viewer) statLinks();
   } });
   window.Live.watch('chats', null, { phase(s) { if (!listWithdrawal && !activeChats && !homeChats?.active) activeRead.set(s); }, data(d, meta) {
     readViewer(meta);
@@ -926,6 +949,7 @@
     redrawRecent(); if (recentUsable) firstRecent = false; else if (d != null) recentRead.done(false); L.lightUp([$('recent')]);
   }, link(s) {
     const previous = recentState; recentState = s;
+    if (s.publicPaused) { lastStats = null; renderStats(null, s.say || '公开实况已暂停'); return; }
     const message = withdrawal(s, '对话统计');
     if (message) {
       if (!withdrawal(previous)) { concurrent.wait(message); daily.set(null); }
@@ -935,7 +959,8 @@
     if (withdrawal(previous) && s.data) redrawRecent();
     if (offlineChanged && s.data?.stats) renderStats(s.data.stats);
     if (!s.offline && !loadingPhase(s) && [404, 503].includes(s.meta?.status) && !s.data) { if (!listWithdrawal && !activeChats && (!homeChats || homeChats.q === 'unknown')) { missing('对话暂时读不到', true); heroRead.done(); activeRead.done(); } renderStats(null, '对话统计暂时读不到'); redrawRecent(); }
-    if (s.offline) { if (!recentUsable) renderStats(null); if (homeChats || activeChats || boardOf()) render(homeChats, homeAt); else missing(U.collectionText()); redrawRecent(); }
+    if (s.offline) { if (!recentUsable) renderStats(lastStats); if (homeChats || activeChats || boardOf()) render(homeChats, homeAt); else missing(U.collectionText()); redrawRecent(); }
+    if (!s.data && !loadingPhase(s) && !s.offline && s.phase === 'none' && ![404, 503].includes(s.meta?.status)) renderStats(null, '对话统计暂时读不到');
     const usable = Array.isArray(s.data?.items);
     if (!s.warming && s.data?.q !== 'warming' && usable !== recentUsable) { recentUsable = usable; redrawRecent(); }
     sourceNote($('recent'), s);

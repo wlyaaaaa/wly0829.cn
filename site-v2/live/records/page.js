@@ -57,7 +57,7 @@
   const recordKey = r => r.id || r.component_id || r.name || r.label || r.text;
   const route = (path) => path + (params.has('fixture') ? `&fixture=${enc(params.get('fixture'))}` : '');
   const hero = $('hero'), body = hero.querySelector('.card__body');
-  let project = null, next = null, items = [], recordWatch = null, archiveOpen = false, recordViewer = 'public';
+  let project = null, next = null, items = [], recordWatch = null, archiveOpen = false, recordViewer = 'public', projectRestricted = false;
   let sectionName = label[section] || '逐项明细', recordTotal = null, recordSource = null, groupPrivate = false;
   L.add(hero); L.tone(hero, 'none');
   // 这个项目自己的颜色和画（_lib/live-project-look.js，和项目页同一个）：页面底色、页头的画和光、账簿封皮随项目走；强调色不换
@@ -103,7 +103,9 @@
   const skills = ['skill_rows', 'skill_rows_owner'].includes(section);
   const book = window.LiveBook.create($('record-body'), bookSetup());
   const headRead = U.reading(body, { ghost: U.ghost.card(2), name: '项目逐项明细' });
-  const summaryRead = U.reading($('summary'), { ghost: U.ghost.rows(4), slow: false });
+  const hasSummary = archives || section === 'results';
+  $('summary').hidden = !hasSummary;
+  const summaryRead = hasSummary ? U.reading($('summary'), { ghost: U.ghost.rows(4), slow: false }) : null;
   const recordRead = U.reading(book.pages, { ghost: U.ghost.rows(6), slow: false });
   const bar = U.topbar({ ask: () => project ? `请看实况项目 ${project.id}（${sp(project.name)}）的${sectionName}，说明这些结果和仍有的缺口。` : '' });
 
@@ -245,7 +247,13 @@
     U.html($('summary'), html);
   }
   function drawHeader() {
-    if (!project) return;
+    if (!project) {
+      if (!skillUsageSection || !recordSource || projectRestricted) return;
+      U.html($('head'), U.head('技能使用 · 项目逐项明细', { lamp: false }));
+      $('rec').hidden = false;
+      headRead.done();
+      return;
+    }
     const group = project.sections?.find(s => s.id === section || s.metrics?.some(m => m.section === section || m.id === section));
     const source = recordSource || group?.metrics?.find(m => m.section === section || m.id === section) || group || project;
     // 页头第二行已写“截至 …”时，状态说明里同一时刻的“数据截止 …”不再说第二遍（M746）
@@ -299,7 +307,7 @@
     $('back').textContent = titleText(d.name, '项目') || '项目';
     $('back').href = route(`/live/project/?id=${enc(id)}`);
     summaries(d);
-    headRead.done(); summaryRead.done();
+    headRead.done(); summaryRead?.done();
     L.lightUp([hero]);
   }
   function uncertainEmpty(d) {
@@ -672,19 +680,25 @@
     }
   }
   if (!id) {
-    headRead.done(false); summaryRead.done(false);
+    headRead.done(false); summaryRead?.done(false);
     U.html($('head'), U.head('没有说是哪个项目', { lamp: false }));
     $('rec').hidden = true;
   } else {
     $('back').href = route(`/live/project/?id=${enc(id)}`);
     if (section !== 'results' && !archives) watchRecords();
     window.Live.watch(`projects/${enc(id)}`, null, {
-      data(d, meta) { recordViewer = meta.viewer?.kind || 'public'; drawProject(d); projectStaleAt = isStale(d) ? d.at || meta.at : null; updateCutoff(); },
-      phase(s) { if (s.data == null) { if (['none', 'gone'].includes(s.phase)) { headRead.done(false); summaryRead.done(false); } else { headRead.set(s); summaryRead.set(s); } } },
+      data(d, meta) { if (d) projectRestricted = false; recordViewer = meta.viewer?.kind || 'public'; drawProject(d); projectStaleAt = isStale(d) ? d.at || meta.at : null; updateCutoff(); },
+      phase(s) {
+        if (s.data != null || skillUsageSection && recordSource && !projectRestricted) return;
+        if (['none', 'gone'].includes(s.phase)) { headRead.done(false); summaryRead?.done(false); }
+        else { headRead.set(s); summaryRead?.set(s); }
+      },
       link(s) {
         bar?.set(s); L.offline(s.offline);
+        projectRestricted = locked(s) || s.publicPaused;
 
         if (s.data == null && ['none', 'gone'].includes(s.phase)) {
+          if (skillUsageSection && recordSource && !locked(s)) { drawHeader(); return; }
           $('rec').hidden = true;
           U.html($('head'), locked(s) ? missingHtml(s, '项目') : U.head(missingText(s, '项目')));
           $('head').querySelector('.lamp')?.setAttribute('data-tone', 'off');
