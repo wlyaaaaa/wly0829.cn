@@ -1,4 +1,5 @@
 .pj-interface { margin-top: 14px; }
+.pj-interface--embedded[aria-labelledby] { margin-top: 0; }
 .pj-interface h2 { margin: 0; font-size: 21px; line-height: 29px; }
 .pj-interface > p { margin: 3px 0 13px; font-size: 14px; line-height: 21px; color: var(--muted); }
 .pj-interface-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; }

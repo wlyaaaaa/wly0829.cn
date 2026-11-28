@@ -6,7 +6,7 @@ function showImage(image, url, failed = null) {
   image.src = url;
 }
 
-export async function mountInterface(id, host, words = html => html, { embedded = false, note = '', pageSize } = {}) {
+export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize } = {}) {
   const response = await fetch('/live/project/interface-data.json');
   if (!response.ok) throw new Error('界面图清单暂时读不到');
   const shots = (await response.json())[id];
@@ -21,7 +21,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
 
   const { esc } = window.LiveUI;
   const section = document.createElement('section');
-  section.className = embedded ? 'pj-interface pj-interface--embedded' : 'pj-interface pj-card glass';
+  section.className = framed ? 'pj-interface pj-card glass' : 'pj-interface pj-interface--embedded';
   if (!embedded) section.setAttribute('aria-labelledby', 'pj-interface-title');
   section.innerHTML = `
     ${embedded ? '' : '<h2 id="pj-interface-title">界面</h2><p>点图看大图</p>'}

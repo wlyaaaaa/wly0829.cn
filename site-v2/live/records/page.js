@@ -114,6 +114,12 @@
   extraBusinessFields['phone-collector/daily_exact'] = extraBusinessFields['phone-collector/daily'];
   const skills = ['skill_rows', 'skill_rows_owner'].includes(section);
   const book = window.LiveBook.create($('record-body'), bookSetup());
+  if (siteSpeed || pageDwell) {
+    const sheet = document.createElement('div');
+    sheet.className = 'rec-book-sheet';
+    book.pages.before(sheet);
+    sheet.append(book.pages, book.el.caption);
+  }
   const headRead = U.reading(body, { ghost: U.ghost.card(2), name: '项目逐项明细' });
   const hasSummary = archives || section === 'results';
   $('summary').hidden = !hasSummary;
