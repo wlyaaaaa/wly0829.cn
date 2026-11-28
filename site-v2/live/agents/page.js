@@ -20,7 +20,7 @@
   let only = null;
   const modelsOpen = new Set();  // 哪几家的型号清单展开了全部
   const drawn = new Set();       // 图只在第一次出现时描线、长柱
-  const cellsBefore = new Map(); // 钩子格上一轮的次数：变了闪一下
+  const cellsBefore = new Map(); // 同一时段每格最近一次有时刻的读数
   const F = (v, name) => field(v, viewer, name);
   const keep = html => `<span class="ag-keep">${html}</span>`;
   const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
@@ -63,10 +63,14 @@
   const hostHooks = (d, h) => inventory(d)?.filter(hook => hook.host === h.name);
   const stationOf = hook => STATION_OF[hook.key?.split(':')[0]] || 'other';
   const compactStamp = x => x?.compact_stale_at ? `<small>这是 ${esc(when(x.compact_stale_at))} 读到的</small>` : '';
-  function compactReadout(config) {
+  function compactReadout(config, host) {
     const limit = config?.compact_tokens;
     if (config?.compact_tokens_basis === 'configured_estimate' || !Number.isSafeInteger(limit) || limit <= 0) {
-      return F(config?.compact) || '压缩线待核实';
+      const value = F(config?.compact);
+      if (host === 'antigravity' && /^(Antigravity 不记这个数|查不到)：本机只存压缩/u.test(value)) {
+        return '这家不记这个数：本机只存压缩后的摘要，不存压缩那一刻装了多少 token。';
+      }
+      return value || '压缩线待核实';
     }
     const count = limit % 10000 === 0 ? `${int(limit / 10000)} 万` : `${int(limit)} `;
     const scope = config.compact_scope === 'total' ? '总' : config.compact_scope === 'body_after_prefix' ? '新增' : '';
@@ -330,12 +334,23 @@
   function configSection(d) {
     const x = h => hostData(d, h);
     const entries = HOSTS.map(h => x(h).entry || {});
-    const tools = h => Array.isArray(x(h).tools) ? (x(h).tools.length ? x(h).tools.map((t, i, names) =>
-      `<span class="ag-tool-name">${F(t.name)}${i < names.length - 1 ? '、' : ''}</span>`).join('<wbr>') : '没有') + (x(h).tools_scope ? `<small>${F(x(h).tools_scope).replace(/为准|未计入/g, keep)}</small>` : '') : '工具清单暂缺';
+    const tools = h => {
+      const { tools, tools_scope } = x(h);
+      if (!Array.isArray(tools)) return '工具清单暂缺';
+      const scope = {
+        claude: ['Claude Code 里没有', '查了 Claude Code 的本机设置。普通聊天、Cowork 的云端连接器没查：在云端，本机看不到。'],
+        codex: ['用户设置里没有', F(tools_scope)],
+        antigravity: ['本机和插件设置里没有', '查了本机和插件设置。只看到运行痕迹的服务未计入。'],
+      };
+      const [none, note] = scope[h.id];
+      const value = tools.length ? tools.map((t, i) =>
+        `<span class="ag-tool-name">${F(t.name)}${i < tools.length - 1 ? '、' : ''}</span>`).join('<wbr>') : none;
+      return value + (note ? `<small>${note.replace(/为准|未计入/g, keep)}</small>` : '');
+    };
     const unlock = h => { const t = U.fieldText(d.unlock?.[h.name], viewer); return t ? esc(t.replace(/^已登记的 ?(Claude|Codex|Antigravity) ?桌面版/, '已登记的桌面版').replace(/^(Claude|Codex|Antigravity) ?/, '')).replace(/验证有效期/g, keep) : '解除授权的说明暂缺'; };
     const memory = h => h.id === 'antigravity' ? `这家没有${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
       : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : '记忆设置待核实';
-    const compact = h => compactReadout(x(h));
+    const compact = h => compactReadout(x(h), h.id);
     const waits = HOSTS.map(h => x(h).waits_for_owner === false || /EAGER/.test(String(x(h).approval || '')));
     const rulesLink = link('/rules/', `${rulePart('规则页放的是网站上发布的那版，')}<wbr>${rulePart('每天 07:20 查一次、有新版才换，')}<wbr>${rulePart('所以可能比本机现用的旧 ›')}`);
     const rows = [
@@ -359,25 +374,33 @@
   // 拦、错只有新格式的记录里有；旧日志只记了次数和耗时。后台给 blocked_samples（记了拦没拦的有几次），比次数少就照实写只算了其中几次，不当全部
   const outcomeShort = t => known(t?.blocked_samples) && known(t?.runs) && t.blocked_samples < t.runs;
   const unmeasuredErrors = t => t.errors === '未采到' || (t.errors === null && known(t.runs));
-  function hookCell(hooks, station, h, hv, p) {
-    const cell = hv?.cells?.[station]?.[h.id] || {};
+  function hookCell(d, hooks, station, h, hv, p) {
+    const cell = hv?.cells?.[station]?.[h.id];
     const group = hooks.filter(r => r.host === h.name && stationOf(r) === station);
     const count = group.length;
     if (!count) return `<td class="ag-heat ag-heat--none${dim(h.id)}">这个当口没有登记</td>`;
     const retry = count === 1 && group[0].retry_receipts;
-    const all = hv?.from_at && d.hook_stats?.periods?.all?.cells?.[station]?.[h.id];
-    const runs = retry?.count ?? cell.runs ?? (known(all?.runs) ? 0 : null);
-    const max = Math.max(1, ...hooks.map(r => r.retry_receipts?.count).filter(known),
+    const all = cell && hv.from_at && d.hook_stats?.periods?.all?.cells?.[station]?.[h.id];
+    const measured = cell?.runs ?? (known(all?.runs) ? 0 : null);
+    const source = { ...cell, errorsUnmeasured: cell && unmeasuredErrors(cell) };
+    const sample = known(retry?.count) ? { ...source, runs: retry.count, days: retry.days, at: d.at }
+      : known(measured) ? { ...source, runs: measured, at: hv?.at || d.at } : null;
+    const noLog = group.every(r => r.no_run_log);
+    const key = `${station}/${h.id}`, flashKey = `${p}/${key}`, before = cellsBefore.get(flashKey);
+    if (sample && T.stamp(sample.at) != null) cellsBefore.set(flashKey, sample);
+    const reading = sample || (!noLog && before) || {};
+    const runs = reading.runs, old = !sample && T.clock(reading.at);
+    const max = Math.max(1, runs || 0, ...hooks.map(r => r.retry_receipts?.count).filter(known),
       ...HOSTS.flatMap(hh => STATIONS.map(([s]) => hv?.cells?.[s]?.[hh.id]?.runs).filter(known)));
     const heat = known(runs) && runs > 0 ? Math.log10(runs + 1) / Math.log10(max + 1) : 0;
-    const key = `${station}/${h.id}`, flashKey = `${p}/${key}`, before = cellsBefore.get(flashKey);   // 切时间段不闪，同一段次数变了才闪
-    const flash = before != null && before !== runs ? ' tp-flash' : '';
-    cellsBefore.set(flashKey, runs);
-    const stats = retry ? `<span>${p === 'all' || parseInt(p, 10) > retry.days ? `近 ${int(retry.days)} 天 ` : ''}${int(retry.count)} 次</span>`
-      : known(runs) ? `<span>${int(runs)} 次</span> <span>${ms(cell.median_ms)}</span>`
-      : `<span>${group.every(r => r.no_run_log) ? '跑的时候不留记录，没有次数' : '运行记录返回后才有次数'}</span>`;
-    const badges = [known(cell.blocked) && cell.blocked > 0 && `<span class="ag-badge" data-tone="repair">拦 ${int(cell.blocked)}</span>`,
-      known(cell.errors) && cell.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(cell.errors)}</span>` : unmeasuredErrors(cell) && '<span class="tp-small">未采到</span>'].filter(Boolean).join('');
+    const flash = sample && before && before.runs !== runs ? ' tp-flash' : '';
+    const showDays = known(reading.days) && (p === 'all' || parseInt(p, 10) > reading.days);
+    const countText = `${showDays ? `近 ${int(reading.days)} 天 ` : ''}${int(runs)} 次`;
+    const elapsed = ms(reading.median_ms);
+    const stats = old ? `<span>${[countText, elapsed, `（${esc(old)} 的数）`].filter(Boolean).join(' ')}</span>`
+      : known(runs) ? `<span>${countText}</span>${elapsed ? ` <span>${elapsed}</span>` : ''}` : noLog ? '<span>跑的时候不留记录，没有次数</span>' : '';
+    const badges = [known(reading.blocked) && reading.blocked > 0 && `<span class="ag-badge" data-tone="repair">拦 ${int(reading.blocked)}</span>`,
+      known(reading.errors) && reading.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(reading.errors)}</span>` : reading.errorsUnmeasured && '<span class="tp-small">未采到</span>'].filter(Boolean).join('');
     return `<td class="ag-heat${flash}${dim(h.id)}" style="--heat:${(.05 + heat * .38).toFixed(3)}" data-host="${h.id}"><button type="button" data-cell="${key}" aria-expanded="${expanded === key}" aria-controls="hook-detail-${station}">
       <span class="ag-heat-stats"><span>${count} 条</span> ${stats}</span>${badges ? `<span class="ag-heat-badges">${badges}</span>` : ''}<span class="tp-chev" aria-hidden="true">${expanded === key ? '收起' : ''}</span></button></td>`;
   }
@@ -403,11 +426,11 @@
       <div class="ag-hooks">${rows.map(hook => hookCard(d, hook)).join('')}</div></section>`;
   }).join('');
   function hooksSection(d) {
-    const hooks = inventory(d), hs = d.hook_stats || {}, p = hookPeriod || (hs.periods ? 'all' : '7d');
+    const hooks = inventory(d), hs = d.hook_stats || {}, p = hookPeriod || (hs.periods || !d.hook_stats ? 'all' : '7d');
     const hv = hs.periods ? hs.periods[p] : p === '7d' ? hs : null, totals = hv?.totals || {};
     // 按需更新快核：据规则仓 docs/operations/context-hooks.md 和三家现行设置核改后生效时机。
     const rolloutNote = '改了钩子以后：Claude 开着的对话也会自己换上新的；Codex 要新开的线程才用新的，已经开着的线程一般还用旧的；Antigravity 要完整退出再打开才用新的。';
-    const top = `<div class="tp-panel__head ag-hookhead"><h2>钩子</h2>${timeSeg('hook', p)}<p class="ag-hooklead">${keepWords(`钩子是三家在固定当口自动跑的小程序，次数和耗时由程序自动量。${rolloutNote}`)}</p>${asof(hv?.at || hs.at || d.at) ? `<span class="tp-asof">${esc(asof(hv?.at || hs.at || d.at))}</span>` : ''}</div>`;
+    const top = `<div class="tp-panel__head ag-hookhead"><h2>钩子</h2>${timeSeg('hook', p)}<p class="ag-hooklead">${keepWords(`钩子是三家在固定当口自动跑的小程序。次数和耗时由程序自动量；少数钩子跑的时候不留记录，那几格写明没有次数。${rolloutNote}`)}</p>${asof(hv?.at || hs.at || d.at) ? `<span class="tp-asof">${esc(asof(hv?.at || hs.at || d.at))}</span>` : ''}</div>`;
     if (!hooks) return `<section class="tp-panel" id="hooks">${top}<p class="tp-empty">钩子清单暂缺。</p></section>`;
     const head = HOSTS.map(h => {
       const t = totals[h.id] || {};
@@ -420,7 +443,7 @@
       const alerts = id === 'error' ? HOSTS.map(h => { const r = hostData(d, h).error_stop || {}; return `<div data-host="${h.id}"${dimAttr(h.id)}><b class="tp-hostname">${h.name}</b> ${F(r.status) || '推送状态暂缺'}</div>`; }).join('') : '';
       const host = expanded?.startsWith(id + '/') && HOSTS.find(h => h.id === expanded.split('/')[1]);
       const detail = host ? hostHooks(d, host).filter(r => stationOf(r) === id).map(hook => hookCard(d, hook, true)).join('') : '';
-      return `<tr id="hooks-${id}"><th scope="row">${label}</th>${HOSTS.map(h => hookCell(hooks, id, h, hv, p)).join('')}</tr>
+      return `<tr id="hooks-${id}"><th scope="row">${label}</th>${HOSTS.map(h => hookCell(d, hooks, id, h, hv, p)).join('')}</tr>
         <tr id="hook-detail-${id}" class="ag-detailrow"${host ? '' : ' hidden'}><td colspan="4">${host ? `<p class="tp-sub">${label} · <span class="tp-hostname" data-host="${host.id}">${host.name}</span></p><div class="ag-hooks">${detail}</div>` : ''}</td></tr>
         ${alerts ? `<tr><th scope="row">推手机</th><td colspan="3" class="ag-errorrow">三家由实况程序统一看对话状态，确认是出错停下了就推手机。<div class="ag-errorhosts">${alerts}</div></td></tr>` : ''}`;
     }).join('');
@@ -446,7 +469,9 @@
 
   function draw() {
     const d = state?.data;
-    viewer = T.viewerOf(state);
+    const kind = T.viewerOf(state);
+    if (kind !== viewer) cellsBefore.clear();
+    viewer = kind;
     if (!d) {
       T.paint(page.root, T.placeholder(null, '智能体'));
       page.tick.set([{ text: '加载中' }], { off: true });
