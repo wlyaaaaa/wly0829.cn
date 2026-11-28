@@ -14,6 +14,13 @@
 <link rel="stylesheet" href="/motion/motion.css">
 <style>
 html.chat-resolving :is(#topbar, .stage > .field, .stage > .back, .stage > .live-conn, #notices) { visibility: hidden; }
+html.chat-source-hold:root::view-transition-group(*) { animation: none !important; }
+html.chat-source-hold:root::view-transition-old(*) {
+  animation: chat-source-still 1s linear infinite !important;
+  opacity: 1 !important; transform: none !important; clip-path: none !important; mix-blend-mode: normal;
+}
+html.chat-source-hold:root::view-transition-new(*) { visibility: hidden !important; }
+@keyframes chat-source-still { from, to { opacity: 1; } }
 /* 光晕左右最多伸到页边留白的外沿。 */
 .route-head .card__glow { inset-inline: max(-60px, calc((var(--col) - 100vw) / 2)); }
 .route-say__text > .trust-note.live-mark--owner { flex-direction: row-reverse; padding: 0; background: transparent; border: 0; box-shadow: none; }
@@ -21,6 +28,8 @@ html.chat-resolving :is(#topbar, .stage > .field, .stage > .back, .stage > .live
 .route-cols { align-items: start; }
 .route-mid > .route-crew { flex: none; }
 #helpers .route-row__name { text-wrap: pretty; }
+#helpers .route-row__sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.route-unit { white-space: nowrap; }
 .route-cols:has(> .route-mid[hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .route-mid[hidden] { display: none; }
 #log-more:not(:empty) { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--route-line); }
@@ -84,6 +93,7 @@ html.chat-resolving :is(#topbar, .stage > .field, .stage > .back, .stage > .live
 .route-head [data-compaction]:has(> [data-opening]) > details[open] > p { position: absolute; left: 0; bottom: 2px; margin: 0; white-space: nowrap; }
 .route-head [data-compaction] > [data-opening] { flex: none; white-space: nowrap; }
 </style>
+<script src="/live/chat/arrival.js"></script>
 <script src="/motion/motion.js"></script>
 <script src="/live/_lib/live-motion.js"></script>
 </head>
