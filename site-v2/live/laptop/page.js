@@ -2,6 +2,7 @@
   'use strict';
   const U = window.LiveUI, $ = id => document.getElementById(id);
   const page = $('laptop');
+  page.querySelector('[data-metric="remote"] dt').style.whiteSpace = 'nowrap';
   let audience = 'public', headline = '加载中';
   const bar = U.topbar({ ask: () => `请看实况笔记本页：${headline}。请说明目前的情况。` });
   const unavailable = '这次没读到';
