@@ -164,7 +164,7 @@
     monitor: 'M3 4h18v13H3zm9 13v4m-4 0h8',
   };
   const icon = name => `<svg class="site-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`;
-  const heading = (name, title) => icon(name) + esc(title);
+  const withIcon = (name, title) => icon(name) + esc(title);
   const fmt = (v, unit) => Number.isFinite(v) ? `${number(v)} ${unit}` : N;
   const first5 = 5, dateKey = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' });
   const when = (at, clock = true) => {
@@ -240,10 +240,10 @@
     const attemptParts = [state, elapsed, commit && `源码 ${commit.slice(0, 7)}`].filter(Boolean).map(esc);
     if (commit === published.source_commit && readback) attemptParts.push(`<span class="site-readback">${esc(readback)}</span>`);
     return `<div class="site-halves">
-      <section id="external"><h2>${heading('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul><ul class="site-expiries">${expiry}</ul>
+      <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul><ul class="site-expiries">${expiry}</ul>
         <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截止 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截止 ${esc(when(latest(expirations)))}` : ''}</p>
         ${link(inspect, '巡检记录 · 自动任务', 'site-go')}</section>
-      <section><h2>${heading('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
+      <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
         <p class="site-release-line">最近一次发布：${attemptParts.join(' · ') || N}</p>
         ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · <span class="site-readback">${esc(readback)}</span>` : ''}</p>` : ''}
         <p>本地最近一次组装：${esc([when(localAt), relationLabel[local.relation]].filter(Boolean).join(' · ') || N)}</p>
@@ -295,7 +295,7 @@
       <p>${heading} ${fmt(value('cv_visitors'), '个')} ${U.visitorRewrittenTag('专用链接的读数名称', '', viewer)}</p>
       <small class="site-cut">${launch ? `从 ${esc(when(launch))} 起统计` : ''}</small></div>
       <section><h3>近 7 天每天来访与打开</h3><div data-site-daily></div></section>
-      <section><h3>${heading('file', '被打开最多的页')}</h3><div data-site-ranks></div><div class="site-pager" data-site-rank-nav></div></section></div>
+      <section><h3>${withIcon('file', '被打开最多的页')}</h3><div data-site-ranks></div><div class="site-pager" data-site-rank-nav></div></section></div>
       <div class="site-visit-foot"><div class="site-detail-links">${tags}</div>${agoCut(m.visitors?.at)}</div>`, false);
     const daily = b.viz.querySelector('[data-site-daily]'), rank = b.viz.querySelector('[data-site-ranks]'), nav = b.viz.querySelector('[data-site-rank-nav]');
     const read = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor });
@@ -348,7 +348,7 @@
     const add = (id, title, glyph) => {
       const b = graph(id, title);
       b.group = id; b.head.hidden = !title; out.push(b);
-      if (glyph) U.html(b.head, `<b>${heading(glyph, title)}</b>`, false);
+      if (glyph) U.html(b.head, `<b>${withIcon(glyph, title)}</b>`, false);
       return b;
     };
     const place = (host, content) => { if (content.parentNode !== host) host.append(content); };
@@ -378,7 +378,7 @@
       const total = packet?.total ?? (!packet?.next && packet ? rows.length : null);
       const nav = b.siteNav ??= b.el.appendChild(document.createElement('div'));
       nav.className = 'site-pager'; s.loaded = rows.length;
-      U.html(b.head, `<b>${heading(key === 'artifacts' ? 'file' : 'time', title)}</b>`, false); b.head.hidden = b.main.hidden = false;
+      U.html(b.head, `<b>${withIcon(key === 'artifacts' ? 'file' : 'time', title)}</b>`, false); b.head.hidden = b.main.hidden = false;
       b.note.hidden = b.reading.hidden = b.foot.hidden = b.page.hidden = true;
       const draw = () => {
         const offset = s.page * first5;
