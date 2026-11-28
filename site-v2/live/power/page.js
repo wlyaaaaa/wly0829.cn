@@ -151,8 +151,10 @@
     const measured = data?.summary?.today_kwh != null, day = powerDay(data);
     const title = day + kind(data, 'summary') + '用电';
     const archive = measured && day !== '今天' ? ` · 数据截止 ${stamp(summaryCutoff(data))}` : '';
-    const headline = measured ? `${title} ${S.text(data.summary, 'today_kwh', energy)}${basis(data, 'summary') === 'wall' ? '' : '（估算）'}${archive}` : off() ? '用电' : `${title}这次没读到`;
-    window.LiveUI.html(hero.querySelector('[data-part="head"]'), status.lamp + window.LiveUI.head(headline, { lamp: false }));
+    const U = window.LiveUI;
+    const headline = measured ? `${title} ${S.text(data.summary, 'today_kwh', energy)}${basis(data, 'summary') === 'wall' ? '' : '（估算）'}${archive}` : '用电';
+    const reading = measured || off() ? U.head(headline, { lamp: false }) : `<span class="row__sub">${U.nowrap(`${title}这次没读到`)}</span>`;
+    U.html(hero.querySelector('[data-part="head"]'), status.lamp + reading);
   } });
   function groups() {
     const d = data, s = d?.summary, ac = d?.ac, rails = d?.rails, five = d?.five_volt, carbon = d?.carbon;
