@@ -208,7 +208,7 @@
         <span class="wc-td wc-td--num">${finite(r.messages) ? `${esc(int(r.messages))} 条` : ''}</span><span class="wc-td">${esc(r.latest || '')}</span>
         <span class="wc-td wc-td--media">${media ? `<span class="wc-mbar"><i style="width:${(p * 100).toFixed(1)}%"></i></span><span class="wc-mnum">${esc(saved != null ? int(saved) : '')}/${esc(int(media))}</span>` : ''}</span>
         <span class="wc-td">${state ? `<span class="wc-check${ok ? ' is-ok' : ''}">${ok ? dot('passed') : ''}${esc(ok ? '通过' : state)}</span>` : ''}</span>
-        <span class="wc-td wc-td--num">${esc(dash(r.at))}</span><span class="wc-td wc-td--open">${openButton(r, i, viewer)}</span></div>`;
+        <span class="wc-td wc-td--num">${esc(dash(r.at) || r.at_gap)}</span><span class="wc-td wc-td--open">${openButton(r, i, viewer)}</span></div>`;
     }).join('');
     const table = rows ? `<div class="wc-table"><div class="wc-tr wc-tr--head"><span>档案</span><span>存下的消息</span><span>最新到</span><span>图片语音留住</span><span>检查</span><span>完成于</span><span>打开</span></div>${rows}</div>` : '';
     if (!left && !right && !table) return '';
