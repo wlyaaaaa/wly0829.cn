@@ -67,6 +67,7 @@
   const row = (label, value, extra = '') => `<div class="pp-row"><span>${label}</span><strong>${value}</strong>${extra}</div>`;
   const stat = (label, value, unit = '') => `<div><span>${label}</span><strong>${esc(value)}${value !== unavailable && unit ? ` <small>${unit}</small>` : ''}</strong></div>`;
   const notes = (kind, m) => m?.at ? `${kind} ${date(m.at)}` : unavailable;
+  let artifactState, artifactWatch;
 
   function adapt(raw) {
     if (page === 'emerald') document.querySelector('#pj-hero').dataset.pic = 'right';
@@ -250,6 +251,14 @@
       b.el.classList.add('pp-paged');
       if (!b.pager || b.pager.viewer !== viewer) b.pager = { viewer, index: 0, pending: false };
       const state = b.pager, rows = packet && b.groupSrc || [], count = packet?.total ?? rows.length;
+      if (key === 'artifacts' && artifactWatch?.viewer !== viewer) {
+        artifactWatch?.watch.stop(); artifactState = null;
+        artifactWatch = { viewer, watch: window.Live.watch(`projects/${id}/artifacts`, null, { phase(reading) {
+          if (reading.meta?.viewer?.kind !== viewer) return;
+          artifactState = reading;
+          if (!packet) queueMicrotask(() => b.pager.draw());
+        } }) };
+      }
       const nav = b.el.querySelector('.pp-pagination') || b.el.appendChild(document.createElement('div'));
       nav.className = 'pp-pagination';
       state.draw = () => {
@@ -260,18 +269,24 @@
           artifactRow(page === 'steam' ? { ...it, recent_detail: '' } : it, offset + i));
         if (wallpaperPage) entries = wallpaperRows(b, entries, packet?.items || [], offset);
         b.el.classList.toggle('pp-multiple', packet?.total > limit || !!packet?.next);
-        U.list(b.main, entries.length ? entries : [{ key: 'pp-none', cls: 'pp-empty', html: packet && !packet.next && !changeIssue ? '暂无记录' : unavailable }], { animate: false });
+        const issue = (key === 'changes' && changeIssue) || state.issue;
+        const waiting = !packet && (key === 'changes' ? !issue : !artifactState || ['idle', 'wait', 'slow'].includes(artifactState.phase));
+        const fallback = waiting ? U.ghost.rows(2) : packet && !packet.next && !issue ? '暂无记录' : unavailable;
+        if (waiting || !entries.length) entries.push({ key: 'pp-none', cls: 'pp-empty', html: fallback });
+        U.list(b.main, entries, { animate: false });
         if (key === 'artifacts' && page === 'steam') compactArtifactDates(b.main);
         if (key === 'changes' || wallpaperPage) keepWords?.(b.main);
         if (wallpaperPage) observeImages(b.main);
-        const issue = (key === 'changes' && changeIssue) || state.issue;
-        b.note.hidden = !issue;
-        if (issue) U.html(b.note, esc(issue), false);
+        const at = packet?.source_at || packet?.at;
+        const retained = rows.length && (issue || state.pending || U.isStale(packet) || U.offline?.());
+        const status = retained && Number.isFinite(Date.parse(at)) ? `数据截至 ${date(at)}` : issue;
+        b.note.hidden = !status;
+        if (status) U.html(b.note, U.nowrap(status), false);
         const unit = key === 'artifacts' ? '份' : '条', more = rows.length > offset + limit || !!packet?.next;
         const last = packet?.total != null || !packet?.next ? Math.max(1, Math.ceil(count / limit)) : '';
         const tally = packet && (packet.total != null || !packet.next)
           ? wallpaperPage ? `共 ${n(count)} 份成品，另有 1 张屏保画面` : `共 ${n(count)} ${unit}`
-          : packet ? `已读 ${n(rows.length)} ${unit}` : unavailable;
+          : packet ? `已读 ${n(rows.length)} ${unit}` : waiting ? '' : unavailable;
         U.html(nav, `<span>${tally}</span><span>
           <button class="more" type="button" data-step="-1" ${state.index && !state.pending ? '' : 'disabled'}>‹ 上一页</button>
           <span aria-live="polite">${state.index + 1}${last ? ` / ${last}` : ''}</span>

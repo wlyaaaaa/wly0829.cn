@@ -96,7 +96,7 @@
     const today = dayOf(info?.newest) === date.format(new Date());
     const content = ready ? `${large(today ? '今天' : '', `${n(done)}/${n(vs.total)}`, '处走完')}${dots}
       <p class="mat-legend">${dot(true)}走完 ${dot(false)}<span>没走完（先用上次完整清单）</span></p>
-      ${vs.partial ? `<p class="mat-names">没走完的 ${count(vs.partial, '处')}：${names || '暂时读不到'}</p>` : ''}
+      ${vs.partial ? `<p class="mat-names">没走完的 ${count(vs.partial, '处')}：${names || (rowsPending ? U.ghost.value() : '暂时读不到')}</p>` : ''}
       <p class="mat-small"><span class="mat-phrases">${phrases([
         `完整清单 最旧 ${stamp(info?.oldest) || '暂时读不到'}`,
         `最新 ${stamp(info?.newest) || '暂时读不到'}`,
@@ -141,7 +141,7 @@
     return card('inventory', '现场盘点', 'clip', `<p class="mat-inv-lead">另一种数法：到现场把这些地方走一遍</p>${content}`,
       U.fieldHtml(entry?.scope || data.notes.shelf, { kind: viewer }), cutoff(entry?.at || metric?.at || previous?.at, stale && !historyPage && !historyAt, entry ? '（这次盘点）' : ''));
   }
-  let viewer, rows, subscription, last, wide;
+  let viewer, rows, rowsPending, subscription, last, wide;
   function draw() {
     if (!last || !wide?.isConnected) return;
     const open = [...wide.querySelectorAll('.pj-notes[open]')].map(el => el.closest('.mat-card').id);
@@ -165,11 +165,15 @@
     last = d.materials;
     if (kind !== viewer) {
       viewer = kind;
-      rows = undefined;
+      rows = undefined; rowsPending = true;
       historyAt = historyPage = 0;
       subscription?.stop();
       const fixture = new URLSearchParams(location.search).has('fixture');
-      subscription = window.Live.watch(`projects/${ID}/records${fixture ? '-refresh_partial' : ''}`, { section: 'refresh_partial' }, { data(payload, meta) {
+      subscription = window.Live.watch(`projects/${ID}/records${fixture ? '-refresh_partial' : ''}`, { section: 'refresh_partial' }, { phase(state) {
+        if ((state.meta?.viewer?.kind || 'public') !== viewer) return;
+        const pending = ['idle', 'wait', 'slow'].includes(state.phase);
+        if (pending !== rowsPending) { rowsPending = pending; draw(); }
+      }, data(payload, meta) {
         if ((meta?.viewer?.kind || 'public') !== viewer) return;
         rows = payload?.items;
         draw();
