@@ -182,7 +182,7 @@
       ${lines == null ? '' : `<div>代码合计<br>${Number.isFinite(characters) ? `${number(characters, '字')}<small>${num(lines)} 行</small>` : number(lines, '行')}</div>`}</div>
       <div class="ab-tiles">${tile('文档', `${num(repo.doc_files)} 份`)}${tile('代码', `${num(repo.code_files)} 份`)}${tile('配置', `${num(repo.config_files)} 份`)}</div>
       ${footer(cutoff(atOf(composition) || d.size?.at, composition || d.size))}`);
-    make('usage-screenshots', '10 月 8 日那时的用量截图');
+    U.html(make('usage-screenshots', '').head, '<b>10 月 8 日那时的用量截图</b>');
     const destinations = [
       [route(AGENTS + '#settings'), '三家读到哪版', '各家入口版本和现行版对齐情况'],
       [route(AGENTS + '#hooks'), '钩子表', '后台提醒程序跑多久、有没有出错'],
