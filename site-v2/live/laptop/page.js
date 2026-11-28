@@ -134,7 +134,7 @@
     // 每 1 分钟确认一次；超过 3 分钟没确认上写“这次没确认上”；远程连接（Tailscale 或笔记本的远程通道）报它离线才写“连不上”
     const every = finite(x?.refresh_seconds) && x.refresh_seconds > 0 ? x.refresh_seconds : null, expire = finite(x?.stale_after) && x.stale_after > 0 ? x.stale_after : null;
     const span = s => s % 60 ? `${s} 秒` : `${s / 60} 分钟`;
-    const keepWords = text => text.replace(/(?:这次)?没确认上|(?:\d{2}-\d{2} )?\d{2}:\d{2} 时的|\d+ (?:分钟|秒)|连不上/g, '<span class="laptop-state-unit">$&</span>');
+    const keepWords = text => text.replace(/(?:这次)?没确认上|(?:\d{2}-\d{2} )?\d{2}:\d{2} 时的|\d+ (?:分钟|秒)|连不上|离线/g, '<span class="laptop-state-unit">$&</span>');
     const rule = every && expire ? keepWords(` · 每 ${span(every)}确认一次在线，超过 ${span(expire)}没确认上就写“这次没确认上”，远程连接报它离线才写“连不上”`) : '';
     // 在线时“●”单独一格，后面整段折行后跟“在线”两个字对齐（不回到圆点底下）
     const rest = `${stamp}${U.esc(readings)}${note ? ` · ${field(note, '读取原因')}` : ''}${rule}`;

@@ -309,9 +309,9 @@
       const local = [...new Set([c.cleaner, c.cleanup, categoryNote(c)].map(v => htmlField(v, '清理与测量说明')).filter(Boolean))];
       const tag = c.auto_clean === true ? '自动清' : c.auto_clean === false ? '不自动删' : field(c.auto_clean, '自动清理状态');
       const bar = Math.max(0, usageBytes(c)) / maxUsage * 100;
-      const amount = fieldValue(c.bytes, '分类占用', n => bytes(n, c, 'bytes')) ||
-        (c.id === 'recovery_versions' ? '各盘恢复包大小这次没读到' : '还没读到占用');
-      return `<li id="cleanup-${esc(c.id)}"><details data-key="${esc(c.id)}"><summary class="st-use"><span>${htmlField(c.name || c.label, '分类名称')}</span><span class="st-use__bar" aria-hidden="true"><i style="width:${bar}%"></i></span><strong>${esc(amount)}</strong>${tag ? `<span class="st-tag">${esc(tag)}</span>` : '<span></span>'}<span class="st-use__arrow" aria-hidden="true">›</span></summary>
+      const amount = esc(fieldValue(c.bytes, '分类占用', n => bytes(n, c, 'bytes'))) ||
+        (c.id === 'recovery_versions' ? '各盘恢复包<span style="white-space:nowrap">大小</span>这次没读到' : '还没读到占用');
+      return `<li id="cleanup-${esc(c.id)}"><details data-key="${esc(c.id)}"><summary class="st-use"><span>${htmlField(c.name || c.label, '分类名称')}</span><span class="st-use__bar" aria-hidden="true"><i style="width:${bar}%"></i></span><strong>${amount}</strong>${tag ? `<span class="st-tag">${esc(tag)}</span>` : '<span></span>'}<span class="st-use__arrow" aria-hidden="true">›</span></summary>
         <div class="st-use__detail">${[esc(usage), esc(change), ...local].filter(Boolean).map(note => `<p class="row__sub">${note}</p>`).join('')}</div></details></li>`;
     }, hidden);
     U.html($('measured'), measurement(d));
