@@ -36,7 +36,8 @@
     if (!date) return '';
     const stamp = [date, U.time(at, m.at_precision)].filter(Boolean).join(' ');
     const old = U.isStale(m);
-    return `<small class="media-cut">${m.value == null ? '上次' : ''}截止 ${stamp}${old ? ' · 旧了' : ''}</small>`;
+    const label = old && m.value != null ? '数据截至' : m.value == null ? '上次截止' : '截止';
+    return `<small class="media-cut">${U.nowrap(`${label} ${stamp}`)}</small>`;
   };
   const icon = name => `<svg class="media-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${{
     book: 'M12 5c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1v15',

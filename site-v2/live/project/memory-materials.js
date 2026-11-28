@@ -43,7 +43,7 @@
       if (!ownSections.has(section.id)) return [section];
       const remaining = (section.metrics || []).filter(metric => {
         if (!ownMetrics.has(metric.id)) return true;
-        metrics[metric.id] = metric.read_error ? { ...metric, value: null } : metric;
+        metrics[metric.id] = metric;
         return false;
       });
       return remaining.length || section.hidden ? [{ ...section, metrics: remaining }] : [];
@@ -89,9 +89,9 @@
       ? `<p class="mm-reading"><strong>${esc(latest)}</strong><span>最新一条记录</span></p>
          <p class="mm-elapsed" data-record-date="${esc(date)}">${esc(elapsed(date))}</p>${timeline}`
       : `<p class="pj-note">${missing}</p>`, false);
-    const stale = U.isStale(metric) ? ' · 旧了' : '';
-    const cutoff = latest && checked ? `每晚核对 · 最近成功 ${checked}` : sampled ? `截止 ${sampled}` : '';
-    tail(card, cutoff && cutoff + stale, [metric.note]);
+    const old = latest && sampled && (U.isStale(metric) || metric.read_error || U.offline?.());
+    const cutoff = old ? `数据截至 ${sampled}` : latest && checked ? `每晚核对 · 最近成功 ${checked}` : sampled ? `截止 ${sampled}` : '';
+    tail(card, cutoff, [metric.note]);
   }
 
   function materialsCard(card, project, metrics) {
@@ -114,7 +114,8 @@
          <dl class="mm-rows">${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`
       : `<p class="pj-note">${missing}</p>`, false);
     const sampled = dateText(inputs.find(metric => metric.at)?.at || project.size?.at);
-    tail(card, sampled && `截止 ${sampled}${inputs.some(U.isStale) ? ' · 旧了' : ''}`, inputs.map(metric => metric.note));
+    const old = (count || haveRows) && (inputs.some(metric => U.isStale(metric) || metric.read_error) || U.offline?.());
+    tail(card, sampled && `${old ? '数据截至' : '截止'} ${sampled}`, inputs.map(metric => metric.note));
   }
 
   function board(project, _viewer, graphBlock, boardEl) {
