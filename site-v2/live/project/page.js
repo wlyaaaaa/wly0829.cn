@@ -639,8 +639,7 @@
   }
   function artifactStart() {
     if (artifactVersion || artifactRange === 'all') return -Infinity;
-    const end = Date.parse(arts?.source_at || arts?.at || at);
-    return (Number.isFinite(end) ? end : Date.now()) - parseInt(artifactRange, 10) * 86400000;
+    return Date.now() - parseInt(artifactRange, 10) * 86400000;
   }
   const additions = {};
   const additionWatches = [];
@@ -846,6 +845,7 @@
   }
   function showArtifactCutoff(b) {
     if (!b || !artsState) return;
+    if (!artifactVersion && (arts?.source_at || arts?.at)) return U.blockNote(b.el, { fallbackNote: '' });
     const state = b.pageWaiting ? { ...artsState, data: arts, fallbackNote: true } : artsState;
     showRefreshCutoff(b.el, state);
   }
@@ -1025,6 +1025,23 @@
     return [...out.values()];
   }
   function inOrder(host, els) { els.forEach((el, i) => { if (host.children[i] !== el) host.insertBefore(el, host.children[i] || null); }); }
+  function fitGridRows(host) {
+    const cards = [...host.children], rows = new Map();
+    for (const card of cards) card.style.gridColumn = '';
+    const columns = getComputedStyle(host).gridTemplateColumns.split(' ').length;
+    if (columns < 2) return;
+    const right = host.getBoundingClientRect().right;
+    for (const card of cards) {
+      const row = rows.get(card.offsetTop) || [];
+      row.push(card); rows.set(card.offsetTop, row);
+    }
+    for (const row of rows.values()) {
+      const last = row.at(-1);
+      if (last.getBoundingClientRect().right >= right - 2) continue;
+      const used = row.slice(0, -1).reduce((n, card) => n + (Number(/span (\d+)/.exec(getComputedStyle(card).gridColumn)?.[1]) || 1), 0);
+      last.style.gridColumn = `span ${columns - used}`;
+    }
+  }
   function arrange(left, right) {
     const late = g => g.key === 'more-data' || g.quiet, L = groupsOf(left), R = groupsOf(right).filter(g => !L.some(l => l.key === g.key));
     const l = L.filter(g => !late(g)), r = R.filter(g => !late(g)), seq = [];
@@ -1057,6 +1074,7 @@
       const ordered = [...seq].sort((a, b) => rank(a.key) - rank(b.key));
       inOrder(main, ordered.map(g => g.card.el));
       ordered.forEach(g => g.card.col = 0);
+      fitGridRows(main);
       return;
     }
     if (seq.length < 2) { inOrder(main, seq.map(g => g.card.el)); seq.forEach(g => g.card.col = 0); return; }
@@ -1078,6 +1096,7 @@
     if (cols !== fixed && cols.every(c => c === 0)) cols = PL.split(weights, 0, pins.map(p => p === 0 ? undefined : p));
     inOrder(main, seq.filter((_, i) => cols[i] === 0).map(g => g.card.el));
     inOrder(side, seq.filter((_, i) => cols[i] === 1).map(g => g.card.el));
+    if (board.hasAttribute('data-site-project')) fitGridRows(main);
     seq.forEach((g, i) => g.card.col = cols[i]);
   }
 
@@ -1189,24 +1208,24 @@
         // 默认仍逐批展开。项目自己指定每页大小时，用前后页。
         b.step = 5;
         const missingArts = !Array.isArray(arts?.items) && !(arts?.hidden || proj.artifacts?.hidden);
-        const start = artifactStart(), itemAt = it => Date.parse(it.at?.length === 10 ? it.at + 'T23:59:59+08:00' : it.at);
-        const loadedItems = (arts?.items || []).filter(it => artifactVersion ? versionHit(it) : start === -Infinity || itemAt(it) >= start);
+        const start = artifactStart(), itemAt = it => Date.parse(it.at?.length === 10 ? it.at + 'T23:59:59+08:00' : it.at) || -Infinity;
+        const loadedItems = (arts?.items || []).filter(it => artifactVersion ? versionHit(it) : itemAt(it) >= start);
+        if (!artifactVersion) loadedItems.sort((a, b) => itemAt(b) - itemAt(a));
         b.artifactCount = loadedItems.length;
-        b.artifactNext = !!arts?.next && !(arts?.items || []).some(it => itemAt(it) < start);
-        b.hasNext = !artifactVersion && !pageSize && b.artifactNext;
+        b.artifactNext = !!arts?.next;
+        b.hasNext = !artifactVersion && (!pageSize || !loadedItems.length) && b.artifactNext;
         const items = pageSize ? artifactPage(b, loadedItems, pageSize) : loadedItems;
         const versionMore = !!artifactVersion && !items.length && !!arts?.next && !b.versionFailed;
         const sharedAt = items.length > 1 && items[0].at && items.every(it => it.at === items[0].at && it.at_precision === items[0].at_precision);
         // 连接层还可能重读，但已经收到了失败响应，先照实写这次没读到。
         const reading = missingArts && proj.artifacts && (!artsState || (artsState.meta?.status < 400 && ['idle', 'wait', 'slow'].includes(artsState.phase)));
-        const rangeLabel = historyRanges.find(([key]) => key === artifactRange)[1];
-        const empty = reading ? '加载中' : versionMore ? '正在往后读这版的改动记录…' : artifactVersion ? (b.versionFailed || missingArts ? '这版的改动记录这次没读到' : '这版没有改动记录') : arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? missingText(artsState, '成品') : artifactRange === 'all' ? '还没有产物' : `${rangeLabel}没有新登记的成品`;
+        const empty = reading ? '加载中' : versionMore ? '正在往后读这版的改动记录…' : artifactVersion ? (b.versionFailed || missingArts ? '这版的改动记录这次没读到' : '这版没有改动记录') : arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? missingText(artsState, '成品') : artifactRange === 'all' ? '还没有产物' : '这段时间没有新成品';
         const label = artifactVersion ? `${artifactVersion} 规则改动` : '成品';
         const total = artifactRange === 'all' ? arts?.total : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'];
         const cutoff = arts?.source_at || arts?.at;
         const note = artifactVersion ? arts?.text : [Number.isFinite(total) && `共 ${num(total)} 条`, cutoff && `数据截至 ${stamp(cutoff)}`, arts?.text].filter(Boolean).join(' · ');
         if (pageSize) b.preview = pageSize;
-        fill(b, { label, about: sharedAt ? stamp(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty }, animate);
+        fill(b, { label, about: sharedAt ? stamp(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, headOnly: b.hasNext && !loadedItems.length }, animate);
         if (artifactVersion) {
           b.el.classList.add('ab-version-artifact');
           b.head.insertAdjacentHTML('beforeend', `<a class="ab-link ab-return" href="${esc(route('/live/project/?id=agents#artifacts'))}">‹ 返回成品</a>`);
@@ -1242,7 +1261,7 @@
       if (local?.commits > 0 || local?.files > 0) {
         const b = block('unpushed', 'rows');
         const said = [local.commits > 0 && `${num(local.commits)} 个提交没推`, local.files > 0 && `${num(local.files)} 个文件没提交`, local.note && U.fieldText(local.note, projectViewer)].filter(Boolean).join(' · ');
-        fill(b, { label: '本地还没推的改动', rows: [{ key: 'local', cls: 'row row--flat', html: `<span></span><p class="row__sub">${esc(said)}</p>` }], moment: local.at && `数据截至 ${stamp(local.at)}` }, animate);
+        fill(b, { label: '本地还没推的改动', rows: [{ key: 'local', cls: 'row row--flat', html: `<span></span><p class="row__sub">${esc(said)}</p>` }], note: local.at && `数据截至 ${stamp(local.at)}` }, animate);
         right.push(b);
       }
       // 整段都不对外的

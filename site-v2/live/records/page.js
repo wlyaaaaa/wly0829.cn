@@ -381,11 +381,12 @@
     let caption = '';
     // 每一行同一个时刻：时刻只在账簿底下写一次，不占一列
     const last = columns.length - 1;
-    const oldWechatBatch = wechatArchive && d.total === 5 && ordered.length === 5 &&
-      ordered.every(r => !r.at && /^(?:当时没记|11\s*月\s*16\s*日\s+12:34\s*核对)$/.test(U.fieldText(r.at_gap, recordViewer)));
+    const checkTime = r => !r.at && /^(.+?\d\d:\d\d)\s*核对$/.exec(U.fieldText(r.at_gap, recordViewer))?.[1];
+    const archiveCheck = wechatArchive && ordered.length === d.total && ordered.length && checkTime(ordered[0]);
+    const archiveBatch = archiveCheck && ordered.every(r => checkTime(r) === archiveCheck);
     const timedRows = rows.filter(r => !r.wide && !r.locked);
-    if (!skills && last > 0 && columns[last].id === 'at' && (oldWechatBatch || timedRows.length > 1 && timedRows.every(r => r.cells[last] === timedRows[0].cells[last]))) {
-      caption = oldWechatBatch ? '5 份都在 11月16日 12:34 核对' : `${text(columns[last].label)} ${timedRows[0].cells[last]}`;
+    if (!skills && last > 0 && columns[last].id === 'at' && (archiveBatch || !wechatArchive && timedRows.length > 1 && timedRows.every(r => r.cells[last] === timedRows[0].cells[last]))) {
+      caption = archiveBatch ? `${ordered.length} 份都在 ${esc(archiveCheck)} 核对（完成时间从这天起才有记录）` : `${text(columns[last].label)} ${timedRows[0].cells[last]}`;
       columns = columns.slice(0, last);
       rows = rows.map(r => r.wide ? r : { ...r, cells: r.cells.slice(0, last) });
     }
@@ -395,12 +396,13 @@
       (d.coverage?.complete === true || d.coverage?.complete !== false && d.q === 'ok');
     const emptyNote = recordAt ? (complete ? '这份清单里没有这次的记录' : '暂时没有读到这一次的记录') : uncertain ? d.gap || '这组记录的范围暂未核实'
       : d.text || d.gap || (siteTodo ? '没有记录' : d.items ? '这一份范围内没有记录' : U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText());
+    const dash = (siteSpeed || pageDwell) && rows.some(r => r.cells?.includes('—'));
     book.set(rows, {
-      columns, caption, hasNext: next != null,
+      columns, caption: caption || (dash ? '— 表示这一项还没有记录' : ''), hasNext: next != null,
       empty: uncertain ? text(emptyNote) : extra?.empty || (hiddenOnly ? hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录') || marker({ visibility: 'owner' }, recordViewer, '这些记录') : text(emptyNote)),
     });
-    const dash = (siteSpeed || pageDwell) && rows.some(r => r.cells?.includes('—'));
-    drawRecordNote(d, [extra?.note, !hiddenOnly && d.hidden && (hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录')), dash && '— 表示这一项还没有记录']);
+    const archiveTime = wechatArchive && columns.some(c => c.id === 'at') && '完成时间从11月16日起才有记录';
+    drawRecordNote(d, [archiveTime, extra?.note, !hiddenOnly && d.hidden && (hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录'))]);
     drawToc(ordered);
     recordRead.done();
     U.land();
@@ -473,7 +475,7 @@
       U.html($('record-note'), knowledge ? `<span class="record-veil__tag"><b>${esc(`这里是${n == null ? '' : ` ${n.toLocaleString('zh-CN')} 条`}关于${name}的认识`)}</b><span>本人版能看到全部，所以不予展示</span></span>` : esc(`${name}的原文仅本人可见。`));
       return;
     }
-    U.html($('record-note'), [d.note && text(d.note), wechatArchive && items.length && '完成时间从11月16日起才有记录', ...extra].filter(Boolean).join(wechatArchive ? '<br>' : ' · '));
+    U.html($('record-note'), [d.note && text(d.note), ...extra].filter(Boolean).join(wechatArchive ? '<br>' : ' · '));
   }
   function projectRecordTable(data, ordered) {
     const A = window.ProjectAdditions;
@@ -554,7 +556,7 @@
         let value = field(r, key);
         if (siteSpeed) {
           const ms = r[`${key}_ms`] ?? r[key]?.median, samples = r[`${key}_samples`] ?? r[key]?.samples;
-          value = Number.isFinite(ms) && samples > 0 ? `${Math.round(ms)} 毫秒（${samples} 个样本）` : '—';
+          value = Number.isFinite(ms) && samples > 0 ? `${Math.round(ms).toLocaleString('zh-CN')} 毫秒（${samples} 个样本）` : '—';
         }
         if (key === 'dates' && value && !Array.isArray(value) && typeof value === 'object')
           value = Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([day, count]) => day.replace(/^\d{4}-(\d\d)-(\d\d)$/, (_, m, d) => `${+m}月${+d}日`) + ` ${count} 次`).join('、');
@@ -586,7 +588,8 @@
     // M767：本人版里后台在这一行标了 visitor_labels（技能用量明细是 label、名册是 name）的，名字下挂签；访客版只挂其中的“对外换了说法”（M930），没标的不挂
     const mark = marker(r, recordViewer, '这项记录的内容') || U.visitorLabel(r, ['$', 'label', 'name', 'title'], skills ? '这个技能名' : '这一项的名称', recordViewer), small = mark ? `<small>${mark}</small>` : '';
     const pathParts = pageDwell && typeof r.page === 'string' && name === r.page && r.page.startsWith('/') && r.page.match(/\/?[^/]+\/?/g);
-    const label = pathParts ? `<span class="rec-page-path">${pathParts.map(part => `<span>${esc(part)}</span>`).join('<wbr>')}</span>` : `<span>${text(name)}</span>`;
+    const account = wechatArchive && recordViewer === 'owner' && plain(name) === '文件传输助手' && ({ primary: '（主号）', secondary: '（副号）' })[r.account];
+    const label = pathParts ? `<span class="rec-page-path">${pathParts.map(part => `<span>${esc(part)}</span>`).join('<wbr>')}</span>` : `<span>${text(name)}${account || ''}</span>`;
     const gap = (k, fallback) => r[k] == null && r[`${k}_gap`] ? text(r[`${k}_gap`]) : fallback();
     const owns = keys => keys.some(k => k in r);
     const prose = [r.text, r.detail].filter((value, index, all) => plain(value) && plain(value) !== plain(name) && all.findIndex(v => plain(v) === plain(value)) === index);
