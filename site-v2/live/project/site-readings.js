@@ -232,7 +232,7 @@
         ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · ${esc(readback)}` : ''}</p>` : ''}
         <p>本地最近一次组装：${esc([when(localAt), relationLabel[local.relation]].filter(Boolean).join(' · ') || N)}</p>
         <p>${link(rules, '网站上的规则正文是哪一版 · AI 百工谱', 'site-go')}</p>
-        ${link(release, '逐次发布记录 · 自动任务', 'site-go')}${agoCut(publishedAt)}</section></div>`;
+        ${link(release, '网站发布回执 · 自动任务', 'site-go')}${agoCut(publishedAt)}</section></div>`;
   }
 
   const pages = { '/': '首页', '/live/': '实况', '/skills/': '技能', '/projects/': '项目', '/rules/': '规则' };
@@ -337,7 +337,7 @@
     U.html(add('scale', '网站有多大').viz, sizeCard(m, source), false);
     place(add('website-gallery', '').viz, gallery.el);
     U.html(add('website-links', '去实况里看').viz, `<nav class="site-links" aria-label="去实况里看">${[
-      [release, '自动任务 · 逐次发布记录'], [inspect, '自动任务 · 公网巡检'], [tasks, '计划任务 · 网站规则页'],
+      [release, '自动任务 · 网站发布回执'], [inspect, '自动任务 · 公网巡检'], [tasks, '计划任务 · 网站规则页'],
       [rules, 'AI 百工谱 · 网站规则正文是哪一版'], ['/wly0829-cn/project.html#project-19', '讲解 · 发布和回读怎么做']
     ].map(([href, label]) => link(href, label)).join('')}</nav>`, false);
     return out;
