@@ -1889,7 +1889,7 @@
     const fog = document.createElement(inline ? 'span' : 'div');
     fog.className = 'fog';
     const card = el.closest('.card');
-    let stage = '', shownName = '';
+    let stage = '', shownName = '', shownGhost = inner;
     const displayName = state => {
       if (!publicName) return name;
       const kind = state?.viewer?.kind || root.dataset.liveViewer;
@@ -1900,19 +1900,21 @@
     };
     // 所有在读的块同一个节拍：动画都从页面打开那一刻算起，谁先谁后进雾都对得上
     const sync = (node) => node?.style.setProperty('--fog-sync', `${-Math.round(performance.now())}ms`);
-    function show(next, say, label = displayName()) {
+    function show(next, say, label = displayName(), template = inner) {
       if (next === 'gone') {
         const detail = /(?:^|[?&])id(?:=|&|$)/.test(typeof location === 'object' ? location.search : '');
         if (!detail && window.Live?.offlineLoading?.()) next = 'wait';
         else say = detail ? '电脑连不上，这一条现在看不了' : offlineCardText();
       }
-      if (next === stage && label === shownName) {
+      if (next === stage && label === shownName && template === shownGhost) {
         const note = next === 'gone' && fog.querySelector('.fog__say');
         if (note && note.textContent !== say) note.textContent = say;
         return;
       }
-      const was = stage, named = typeof inner === 'function', rename = named && label !== shownName;
+      const was = stage, named = typeof template === 'function';
+      const repaint = template !== shownGhost || named && label !== shownName;
       shownName = label;
+      shownGhost = template;
       stage = next;
       if (!fog.isConnected) {
         // 雾放在不靠数的小标题（data-keep）后面
@@ -1926,9 +1928,9 @@
         fog.innerHTML = (label ? `<p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">${esc(label)}</span></p>` : '') +
           `<p class="fog__say">${esc(say)}</p>`;
         fog.removeAttribute('aria-hidden');
-      } else if (!was || was === 'gone' || was === 'unavailable' || rename) {
+      } else if (!was || was === 'gone' || was === 'unavailable' || repaint) {
         const tag = inline ? 'span' : 'p';
-        const content = named ? inner(label) : inner;
+        const content = named ? template(label) : template;
         fog.innerHTML = content + (slow && !content.includes('fog__note') ? `<${tag} class="fog__slow">加载中</${tag}>` : '');
         fog.setAttribute('aria-hidden', 'true');
       }
@@ -1967,12 +1969,12 @@
     show(offline() ? 'gone' : 'idle');
     return {
       // 照 state.phase 摆：idle、wait、slow、gone 由这里摆；ready 等页面画好真内容后调 done()；none 直接撤掉雾，页面自己写“还没读到”
-      set(state) {
+      set(state, template = inner) {
         const next = state?.offline && state.data == null ? 'gone' : state?.phase || 'idle';
         if (next === 'ready') return;
         const label = displayName(state);
         if (next === 'none') { show('unavailable', state.meta?.status === 403 ? privacyLock(label || '这部分内容') : state.meta?.sectionUnavailable ? esc(state.say) : '', label); return; }
-        show(next, state.say, label);
+        show(next, state.say, label, template);
       },
       done,
       get phase() { return el.dataset.read || 'ready'; },
