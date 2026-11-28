@@ -104,7 +104,8 @@
     const tone = tier ? copy.outcome.state === 'mostly_successful' ? 'mostly' : 'partial'
       : !retired && (current === 'failed' || copy?.failed > 0) ? 'failed' : '';
     const evidence = rest.map(value => value === '上次确认有副本'
-      ? `<span class="backup-evidence-label">${esc(value)}</span>` : esc(value));
+      ? `<span class="backup-evidence-label">${esc(value)}</span>`
+      : esc(value).replace('保留旧副本', '<span class="backup-phrase">保留旧副本</span>'));
     return { name, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content, quantity, why: reasons.join(' · '), anomaly, confirmed, retired };
   }
   function copySummary(d) {

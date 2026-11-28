@@ -75,7 +75,7 @@
   function helperTitle(h, parent) {
     if (contentLocked(h, viewer) || contentLocked(parent, viewer)) return '';
     const task = U.chatHelperPurpose(h, parent, viewer);
-    if (task) return chatCell(task.purpose, '帮手名', parent, task.limit, true);
+    if (task) return U.chatFields.helperUnits(chatCell(task.purpose, '帮手名', parent, task.limit, true));
     const name = field(h.title, h, parent);
     return viewer === 'public' && (name.hidden || name.hidden_block || name.visibility === 'owner')
       ? chatCell(name, '帮手名', parent) : '具体任务没读到';
@@ -698,7 +698,7 @@
     if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场，汇总${total == null ? '没读到' : `只读到 ${total} 场`}`);
     const about = key === 'waiting' && viewer === 'public' ? '要本人回答或选一下才能接着做' : BOARD[key].about;
     U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${esc(headingCount == null ? '没读到' : String(headingCount))}</span>`, false);
-    const keepTogether = key === 'stopped' ? /\d+ 场|没归档|记录/g : /\d+ 场|没归档/g;
+    const keepTogether = key === 'stopped' ? /其中 \d+ 场见置顶|\d+ 场|没归档|记录/g : /其中 \d+ 场见置顶|\d+ 场|没归档/g;
     U.html(card.sub, esc([about, ...extra].filter(Boolean).join(' · ')).replace(keepTogether, '<span class="live-unit">$&</span>'));
     const emptyWaiting = key === 'waiting' && total === 0 && !listed && !quotaPick;
     card.el.classList.toggle('lb-card--quiet', emptyWaiting);
