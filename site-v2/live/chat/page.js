@@ -343,16 +343,19 @@
         const retry = !state.offline && !state.publicPaused && !state.meta?.publicationRevoked
           && (state.warming || state.data?.q === 'warming' || status >= 500 || status === 404 && !absent || state.conn?.stage === 'retrying');
         const notFound = '没有找到这场对话';
-        const pill = retry ? { ...state, phase: chat ? 'ready' : 'slow', conn: { ...state.conn, stage: chat ? 'online' : 'retrying' } }
+        const keptAt = chat && retry ? state.shownAt || at : null;
+        const pill = keptAt ? { ...state, phase: 'ready', shownAt: keptAt, conn: { ...state.conn, stage: 'online' } }
           : absent ? { ...state, text: notFound } : state;
         bar?.set(pill); L.offline(state.offline);
         if (withdrawal || state.publicPaused) { chat = null; missing(withdrawal || state.text); return; }
         const offlineChanged = lastOffline !== !!state.offline; lastOffline = !!state.offline;
         if (chat) {
           if (!changed && state.offline && !offlineChanged) return;
-          rec.hidden = false;
-          render(state.viewer?.kind, state.now);
-          const oldAt = !state.offline && (retry || state.fallbackNote) && stamp(state.shownAt);
+          if (!retry || changed || offlineChanged) {
+            rec.hidden = false;
+            render(state.viewer?.kind, state.now);
+          }
+          const oldAt = !state.offline && (retry || state.fallbackNote) && stamp(state.shownAt || at);
           U.blockNote(heroBody, { fallbackNote: oldAt ? `${oldAt} 的数` : '' });
           showHero();
           first = changed = false;
