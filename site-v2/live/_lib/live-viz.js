@@ -1193,7 +1193,7 @@
       const d = e.target.closest('.vz-cal__dot[data-day]');
       if (!d) { tip.hide(); return; }
       const reading = days.get(d.dataset.day), v = reading?.value, l = dayLabel(d.dataset.day);
-      const say = v == null ? '没有记录' : reading.partial ? `至少 ${fmt(v, unit)}` : v > 0 ? `用了 ${fmt(v, unit)}` : '没用';
+      const say = v == null ? '这天缺记录' : reading.partial ? `至少 ${fmt(v, unit)}` : v > 0 ? `用了 ${fmt(v, unit)}` : '没用';
       const g = d.getBoundingClientRect(), b = host.getBoundingClientRect();
       tip.show(`<b>${esc(l.md)} ${esc(l.wd)}</b><span>${esc(say)}</span>${reading?.gap ? `<span>${esc(reading.gap)}</span>` : ''}`, g.left - b.left + g.width / 2, g.top - b.top - 34);
     });
@@ -1201,7 +1201,7 @@
     return {
       set(payload) {
         const list = payload?.days || [];
-        if (!list.length) { html(box, '', false); tip.hide(); waitBox(host, payload ? '没有使用记录' : window.LiveUI.collectionText()); return; }
+        if (!list.length) { html(box, '', false); tip.hide(); waitBox(host, payload ? '使用记录这次没读到' : window.LiveUI.collectionText()); return; }
         waitBox(host, '');
         unit = payload.unit ?? opts.unit ?? '秒';
         days = new Map(list.map((d) => [d.day, d]));

@@ -145,7 +145,7 @@
       return [t, waiting && t >= cutoff ? pending : gap];
     });
   }
-  function cutoffText(data, lanes = [['phone', '手机'], ['computer', '电脑']], clock = t => U.time(iso(t)), tail = true) {
+  function cutoffText(data, lanes = [['phone', '手机'], ['computer', '电脑']], { clock = t => U.time(iso(t)), tail = true, pendingLabel = '等下一轮记录' } = {}) {
     const shown = lanes.map(([key, name]) => [name, data?.rows?.[key]]).filter(([, row]) => row?.spans?.length);
     const parts = shown.map(([name, row]) => { const at = recordedTo(row), to = seconds(row.to); return Number.isFinite(at) ? [name, at, to - at] : null; }).filter(Boolean);
     if (!parts.length) return '';
@@ -153,7 +153,7 @@
     const late = parts.filter(([, , tail]) => tail > PENDING_SECONDS), times = new Map();
     for (const [name, at] of parts) times.set(clock(at), [...(times.get(clock(at)) || []), name]);
     return [...times].map(([at, names]) => `${names.join('、')}记到 ${at}`).join('，')
-      + (waiting.length ? `；${waiting.map(([name]) => name).join('、')}末尾等下一轮记录（约每 30 分钟一轮）` : '')
+      + (waiting.length ? `；${waiting.map(([name]) => name).join('、')}末尾${pendingLabel}（约每 30 分钟一轮）` : '')
       + (tail && late.length ? `；${late.map(([name]) => name).join('、')}超过 35 分钟没有新记录` : '') + '。';
   }
   // 采集图、上网图也写清各条记到几点和缺口怎么算（M380）：后台给的各条说明原样接上；上网图的“没记录”不是没网。
@@ -162,11 +162,11 @@
     if (id === 'collect-timeline') {
       const lanes = [['usage', '使用记录'], ['location', '定位'], ['packages', '装机清单'], ['runs', '采集执行情况']];
       const notes = lanes.filter(([key]) => key !== 'runs').map(([key, name]) => { const note = data?.rows?.[key]?.note; return typeof note === 'string' && note.trim() ? `${name}：${sp(note).replace(/[。.]?$/, '。')}` : ''; }).filter(Boolean);
-      return [cutoffText(data, lanes, t => stamp(iso(t)), false), ...notes].filter(Boolean).join('');
+      return [cutoffText(data, lanes, { clock: t => stamp(iso(t)), tail: false }), ...notes].filter(Boolean).join('');
     }
     if (id === 'network-timeline') {
       const totals = stateTotals(data)?.day, gap = data?.states?.findIndex(s => s.id === 'unrecorded');
-      return cutoffText(data, [['day', '上网状态']]) + (gap >= 0 && totals?.[gap] > 60 ? '图上“没记录”是手机没留下上网状态的时段，不是没网。' : '');
+      return cutoffText(data, [['day', '上网状态']], { pendingLabel: USAGE_LABELS.pending }) + (gap >= 0 && totals?.[gap] > 60 ? '图上“没记录”是手机没留下上网状态的时段，不是没网。' : '');
     }
     return '';
   }
@@ -190,7 +190,7 @@
       const since = s.id === 'network-timeline' ? seconds(phone?.collect?.since) : NaN, day = data.rows?.day;
       const sinceStart = Number.isFinite(since) && day?.spans?.[0]?.[1] == null && seconds(day.from) < since && since < seconds(day.to)
         && Math.abs((day.spans[1]?.[0] ?? NaN) - since) <= 60 ? since : null;
-      const pendingLabel = usage ? USAGE_LABELS.pending : s.id === 'collect-timeline' ? '等下一轮采' : '等下一轮记录';
+      const pendingLabel = s.id === 'collect-timeline' ? '等下一轮采' : USAGE_LABELS.pending;
       return { ...data, sinceStart, states: [...states, { id: 'unrecorded', label: '没记录', hue: 'stone' }, { id: 'pending', label: pendingLabel, hue: 'teal', pattern: 'hatch' }],
         rows: Object.fromEntries(Object.entries(data.rows).map(([key, row]) => [key, { ...row, recorded_to: Number.isFinite(recordedTo(row)) ? iso(recordedTo(row)) : null, spans: markSpans(row, states.length, states.length + 1, since, omitted, s.id === 'collect-timeline' ? recordedTo(data.rows?.runs) : NaN) }])) };
     }
@@ -247,7 +247,10 @@
       const el = host.querySelector(`[data-row="${CSS.escape(key)}"]`), plot = el?.querySelector('.vz-tl__plot'); if (!plot) continue;
       const from = seconds(row.from), to = seconds(row.to);
       if (key === 'computer' && to > from && !totals[key].some((n, i) => n > 0 && !['unrecorded', 'pending'].includes(data.states[i]?.id))) {
-        el.insertAdjacentHTML('afterend', `<p class="phone-computer-gap use-note">${esc(stamp(row.from))} 至 ${esc(stamp(row.to))} ${fh(row.gap || '没有电脑使用记录', '缺失原因')}${pcOffline() ? `。${missing}` : ''}</p>`);
+        const has = id => data.states.some((state, i) => state.id === id && totals[key][i] > 0);
+        const gap = !has('pending') ? '电脑这段没采到'
+          : has('unrecorded') ? row.gap || '电脑这段没读到' : '电脑这段等下一轮传上来';
+        el.insertAdjacentHTML('afterend', `<p class="phone-computer-gap use-note">${esc(stamp(row.from))} 至 ${esc(stamp(row.to))} ${fh(gap, '缺失原因')}${pcOffline() ? `。${missing}` : ''}</p>`);
         continue;
       }
       for (const [i, [at, state]] of row.spans.entries()) if (data.states[state]?.id === 'unrecorded') {
@@ -565,7 +568,6 @@
           return d ? { ...l, title: l.title || l.text, text: d[2], sub: l.sub || (i === 0 || d[2] === '01' ? `${Number(d[1])} 月` : '') } : l;
         }) } : null;
         charts.daily.set(plot);
-        for (const cell of charts.dailyHost.querySelectorAll('.chart__vals b')) if (cell.textContent === '没读到') cell.textContent = trafficMissing();
         paintRank(charts.appsHost, charts.apps, ranking?.items, 'bytes', 'B');
         const limits = phone.network.traffic.limits?.map(l => `<p class="use-note">${formattedHtml(l.sim, sp(l.sim).toUpperCase(), 'SIM 卡')} 在手机里设的上限 ${formattedHtml(l.limit, lowerText(l, 'limit', bytes(l.limit)), '流量上限')} · 本月还剩 ${formattedHtml(l.remaining, lowerText(l, 'remaining', bytes(l.remaining)), '剩余流量')}${l.reset_day ? ` · 每月 ${fh(l.reset_day, '流量重置日')} 日重置` : ''}</p>`).join('') || '';
         U.html(charts.meta,
