@@ -48,10 +48,11 @@
     const days = billingDays(b, viewer);
     return [typeof days === 'number' && `按近 7 天的日均花费，阿里云账户可用余额估计还能用 ${days} 天`,
       b.recent_days_from && b.recent_days_to && `日均按 ${U.date(b.recent_days_from)} 至 ${U.date(b.recent_days_to)} 的账单算`,
-      b.at && `花费 ${when(b.at)} 读到`, K.field(b.gap, '花费说明', viewer)].filter(Boolean).join(' · ');
+      readingAt(b) && `花费 ${when(readingAt(b))} 的数`, K.field(b.gap, '花费说明', viewer)].filter(Boolean).join(' · ');
   }
+  const readingAt = row => [row?.source_at, row?.at].find(at => Number.isFinite(Date.parse(at)));
   function cloudLine(name, facts, label = name) {
-    return `<section class="st-cloud" aria-label="${E(label)}"><b>${E(name)}</b><p>${facts.filter(Boolean).map(f => `<span>${E(f).replace(/(?:空间|花费)?\s*\d{2}-\d{2} \d{2}:\d{2} 的数/g, '<span class="st-unit">$&</span>')}</span>`).join(' · ')}</p></section>`;
+    return `<section class="st-cloud" aria-label="${E(label)}"><b>${E(name)}</b><p>${facts.filter(Boolean).map(f => `<span>${E(f)}</span>`).join(' · ')}</p></section>`;
   }
   function aliyun(a, b, viewer) {
     const used = hidden(a, viewer) ? '阿里云已用空间仅本人可见' : capacity(a?.used_bytes, '已用', viewer);
@@ -59,11 +60,11 @@
     const month = hidden(b, viewer) ? '阿里云花费和余额估计仅本人可见' : K.field(b?.month_spend_yuan, '本月花费', viewer);
     const amount = K.raw(b?.month_spend_yuan);
     const spend = K.isPlaceholder(month) ? month : Number.isFinite(amount) ? `本月 ${Number(amount.toFixed(2))} 元` : '';
-    const note = [!hidden(a, viewer) && a?.at && `空间 ${when(a.at)} 读到`, billing(b, viewer)].filter(Boolean).join(' · ');
+    const note = [!hidden(a, viewer) && readingAt(a) && `空间 ${when(readingAt(a))} 的数`, billing(b, viewer)].filter(Boolean).join(' · ');
     const gap = K.field(a?.gap, '阿里云用量缺因', viewer);
     // 这次没读到、后台留着上次容量并给了说明（如“这次没读到网站素材桶的容量”）：容量旁照写原句，统计时刻照旧（M434）
-    const old = (row, label) => !hidden(row, viewer) && row?.q === 'stale' && (Number.isFinite(Date.parse(row.at))
-      ? `${label} ${when(row.at)} 的数` : `${label}原读数时刻没记下`);
+    const old = (row, label) => !hidden(row, viewer) && row?.q === 'stale' && (readingAt(row)
+      ? `${label} ${when(readingAt(row))} 的数` : `${label}原读数时刻没记下`);
     const facts = [used || gap || '阿里云已用空间还没读到', !hidden(a, viewer) && used && gap, spend,
       typeof days === 'number' ? `余额按近 7 天日均可用 ${days} 天` : days, old(a, '空间'), old(b, '花费')];
     return { facts, note };

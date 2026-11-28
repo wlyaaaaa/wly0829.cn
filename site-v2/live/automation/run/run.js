@@ -547,8 +547,16 @@
     // 这一轮自己没读到时也照自动任务页算“读不到”，空着就写“这一页的读数没读到”，不写成“没有新消息”
     page.tick.set(R.ticker(board?.data, others?.rows?.length ? others.rows : siblings?.rows || null, viewer), { off: !!board?.offline || !state?.data });
     const d = state?.data;
-    if (!category || !id) { T.paint(page.root, '<p class="tp-placeholder" role="status">网址里没写是哪一轮。</p>'); return; }
-    if (!d) { T.paint(page.root, T.placeholder(state, '这一轮')); return; }
+    if (!category || !id) {
+      T.paint(page.root, '<p class="tp-placeholder" role="status">网址里没写是哪一轮。</p>');
+      window.LiveChatArrival?.show(page.root);
+      return;
+    }
+    if (!d) {
+      T.paint(page.root, T.placeholder(state, '这一轮'));
+      if (state?.offline || state?.publicPaused || ['none', 'gone', 'error'].includes(state?.phase)) window.LiveChatArrival?.show(page.root);
+      return;
+    }
     const r = R.detail(d, viewer);
     watchChat(r.who?.program ? {} : r.conversation);
     // 压缩次数和顶层页同一个画法（draw10.detail 挂在卡头信息后面）；整块重画时留住展开没有
@@ -566,6 +574,7 @@
       const fold = page.root.querySelector('[data-compaction] details');
       if (fold && compactOpen) fold.open = true;
     }
+    window.LiveChatArrival?.show(page.root.querySelector('.ar-head'));
   }
 
   setInterval(() => {

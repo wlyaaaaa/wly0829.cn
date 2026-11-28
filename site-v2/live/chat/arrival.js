@@ -1,11 +1,14 @@
 (() => {
   const root = document.documentElement;
-  let held;
+  let held, releasing;
   addEventListener('pagereveal', event => {
     const from = window.navigation?.activation?.from?.url ?? document.referrer;
-    if (!event.viewTransition || !from || !root.classList.contains('chat-resolving')) return;
+    if (!event.viewTransition || !from) return;
     const source = new URL(from, location.href);
-    if (source.origin !== location.origin || !/^\/live\/(?:chats|issue|ledger|automation|tasks?)(?:\/|$)/.test(source.pathname)) return;
+    if (source.origin !== location.origin) return;
+    const chat = root.classList.contains('chat-resolving') && /^\/live\/(?:chats|issue|ledger|automation|tasks?)(?:\/|$)/.test(source.pathname);
+    const run = root.classList.contains('run-resolving') && source.pathname === '/live/issue/';
+    if (!chat && !run) return;
     const transition = held = event.viewTransition;
     root.classList.add('chat-source-hold');
     const clear = () => { held = null; root.classList.remove('chat-source-hold'); };
@@ -17,8 +20,9 @@
   });
   window.LiveChatArrival = {
     show(hero) {
-      if (!held) return;
-      const transition = held;
+      root.classList.remove('run-resolving');
+      if (!held || releasing === held) return;
+      const transition = releasing = held;
       requestAnimationFrame(() => {
         const entrance = hero.getAnimations().filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime));
         Promise.allSettled(entrance.map(animation => animation.finished)).then(() => transition.skipTransition());

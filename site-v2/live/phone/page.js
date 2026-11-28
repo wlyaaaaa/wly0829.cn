@@ -240,6 +240,9 @@
     host.querySelectorAll('.phone-start, .phone-computer-gap, .phone-gap').forEach(node => node.remove());
     if (!data) return;
     const rows = Array.from(host.querySelectorAll('.vz-tl__row'), el => el.dataset.row).filter(k => data.rows[k]?.spans?.length), totals = stateTotals(data);
+    const day = data.rows.day, covered = key === 'network' && day && data.states.reduce((sum, state, i) =>
+      ['unrecorded', 'pending'].includes(state.id) ? sum : sum + (totals.day?.[i] || 0), 0);
+    const completeNetwork = covered > 0 && covered >= seconds(day.to) - seconds(day.from);
     for (const li of host.querySelectorAll('.vz-legend__item')) {
       const state = data.states.findIndex(s => s.id === li.dataset.state), values = rows.map(k => data.states.reduce((n, s, i) => n + (s.label === data.states[state]?.label ? totals[k][i] || 0 : 0), 0));
       // 使用记录的关机（两台）、睡眠（只有电脑）这段没有也照样列出，写明没记录到，不让人以为没加（本人 11-24 20:34）
@@ -252,13 +255,14 @@
         const value = values[i], label = rows.length > 1 && cell.querySelector('small')?.textContent;
         if (/没记录|没读到|缺口|下一轮/.test(data.states[state]?.label || '')) cell.className = 'row__sub';
         const none = always && label && !value && (li.dataset.state === 'shutdown' || rows[i] === 'computer');
-        cell.style.display = value > 0 || none || fixedNetwork ? '' : 'none';
+        const zero = fixedNetwork && completeNetwork && li.dataset.state !== 'unrecorded';
+        cell.style.display = value > 0 || none || zero ? '' : 'none';
         if (none) {
           const text = li.dataset.state === 'sleep' ? '未记录到睡眠'
             : Array.isArray(data.rows[rows[i]].off_spans) ? '未记录到关机'
             : rows[i] === 'phone' ? '关机记录这次没读到' : '关机记录读不到';
           cell.innerHTML = `<small>${esc(label)}</small> ${text}`;
-        } else if (value > 0 || fixedNetwork) {
+        } else if (value > 0 || zero) {
           cell.innerHTML = cell.classList.contains('row__sub') ? `${rows.length > 1 && label ? `<small>${esc(label)}</small> ` : ''}${V.dur(value)}` : rows.length === 1 ? value >= 360000 ? `<b>${Math.round(value / 3600)}</b><small>小时</small>` : V.durHtml(value)
             : `${label ? `<small>${esc(label)}</small> ` : ''}${value >= 360000 ? `${Math.round(value / 3600)} 小时` : V.dur(value)}`; }
       });
@@ -300,8 +304,7 @@
     for (const li of host.querySelectorAll('li[data-key]')) {
       const a = rows?.[Number(li.dataset.key)]; if (!a) continue;
       const name = nameField(a), label = name === a || marked(name) ? U.fieldHtml(name, { name: '应用名', kind: viewer, marker: true }) : listName(a);
-      const title = label.replace(/Clash Meta for Android/g, '<span class="phone-unit">Clash Meta</span> <span class="phone-unit">for Android</span>');
-      U.html(li.querySelector('.vz-rank__name'), title + (a.opens == null ? '' : `<small>打开 ${formattedHtml(a.opens, lowerText(a, 'opens', `${sp(a.opens)} 次`), '打开次数')}</small>`), false);
+      U.html(li.querySelector('.vz-rank__name'), label + (a.opens == null ? '' : `<small>打开 ${formattedHtml(a.opens, lowerText(a, 'opens', `${sp(a.opens)} 次`), '打开次数')}</small>`), false);
       const bar = li.querySelector('.vz-rank__bar > i'); if (bar) { bar.style.setProperty('--v', max > 0 ? a[field] / max : 0); bar.hidden = a[field] == null; }
     }
   }
@@ -762,7 +765,7 @@
       ['规格', ram != null || rom != null ? `${[ram != null && `${fh(ram, '运行内存')} GB 运行内存`, rom != null && `${fh(rom, '存储')} GB 存储`].filter(Boolean).join(' + ')}<small>标称</small>` : ''],
       ['电池', Number.isFinite(dev?.battery_mah) ? `${Math.round(dev.battery_mah).toLocaleString('en-US')} mAh` : dev?.battery_mah ? fh(dev.battery_mah, '电池容量') : ''],
       ['屏幕', screenText(dev?.screen)],
-      ['系统', [dev?.os_version && fh(dev.os_version, '系统'), s?.android != null && !/android/i.test(typeof dev?.os_version === 'string' ? dev.os_version : '') && `Android ${fh(s.android, 'Android 版本')}`, s?.build && fh(s.build, '系统版本')].filter(Boolean).map(html => `<span class="phone-unit">${html}</span>`).join(' · ')],
+      ['系统', [dev?.os_version && fh(dev.os_version, '系统'), s?.android != null && !/android/i.test(typeof dev?.os_version === 'string' ? dev.os_version : '') && `Android ${fh(s.android, 'Android 版本')}`, s?.build && fh(s.build, '系统版本')].filter(Boolean).join(' · ')],
       ['补丁', s?.patch ? fh(s.patch, '安全补丁') : ''],
     ].filter(([, html]) => html);
     const at = Number.isFinite(Date.parse(dev?.source_at)) && (dev.market_name || dev.soc || ram != null || rom != null || dev.os_version || dev.battery_mah || dev.screen) ? `<p class="phone-spec__at">规格截至 ${esc(U.date(dev.source_at))}</p>` : '';

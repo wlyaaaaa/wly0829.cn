@@ -10,17 +10,16 @@
 .delivery-table th,.delivery-table td { padding: 12px 16px; border-bottom: 1px solid var(--hair); vertical-align: top; }
 .delivery-table th:first-child,.delivery-table td:first-child { padding-left: 0; }
 .delivery-table th:nth-child(1) { width: 12%; }.delivery-table th:nth-child(2) { width: 24%; }.delivery-table th:nth-child(3) { width: 19%; }
-.delivery-table .notify-route { display: inline-block; white-space: nowrap; }
+.delivery-table .notify-route { overflow-wrap: anywhere; }
 .delivery-table details { font-size: 13px; color: var(--muted); }.delivery-table summary { cursor: pointer; }
 .delivery-note { margin: 0 0 18px; font-size: 14px; line-height: 24px; color: var(--muted); }
 .delivery-note:last-child { margin: 14px 0 0; }
 .delivery-detail { margin-top: 16px; padding: 14px 18px; border-radius: 16px; background: rgb(255 255 255 / .55); font-size: 14px; line-height: 24px; }
 #attention .stut { grid-template-columns: repeat(2,minmax(0,1fr)); }
-#attention .stut__card { min-height: 0; grid-template-columns: 80px 136px minmax(0,1fr); grid-template-rows: 1fr auto; align-items: center; }
+#attention .stut__card { min-height: 0; grid-template-columns: 80px fit-content(8em) minmax(0,1fr); grid-template-rows: 1fr auto; align-items: center; }
 #attention .stut__t { grid-row: auto; }
 #attention .stut__s { white-space: normal; overflow-wrap: anywhere; }
 .page--notifications .notify-nw { white-space: nowrap; }
-.page--notifications .notify-meaning b { font-weight: inherit; }
 #attention .grp__chapter { min-height: 0; }
 #attention .grp:not(.is-open) .grp__chapter { min-height: 0; }
 #attention .card__glow { opacity: .08; }
@@ -43,7 +42,7 @@
 .page--notifications #attention-note .more { margin-left: 0; padding-left: 0; translate: none; }
 .page--notifications .grp.is-open .grp__head { min-height: 0; padding-bottom: 16px; }
 .page--notifications .grp__extra { margin-top: 0; }
-#attention .stut__w { min-width: 0; overflow-wrap: anywhere; }
+#attention .stut__w { min-width: 0; overflow-wrap: break-word; }
 .page--notifications .delivery-group + .delivery-group { margin-top: 20px; }
 .page--notifications .delivery-more { margin: 8px 0 0; padding-left: 0; color: var(--muted); font-size: 13px; }
 #attention [data-attention-more] > summary { translate: none; }
@@ -58,10 +57,11 @@
 /* 一眼看懂：首屏一句话、没到的几条、其余收进“全部记录” */
 .page--notifications .notify-problems { color: var(--ink, #2b2a27); }
 .page--notifications .notify-problems .more { margin-left: 4px; }
-.page--notifications .notify-meaning { font-size: 13px; color: var(--muted); }
+.page--notifications .notify-meaning { display: block; font-size: 13px; color: var(--muted); text-wrap: wrap; }
+.page--notifications .notify-meaning + .notify-meaning { margin-top: 4px; }
 /* 这段说明（含“怎么发”）比上面几句长、会一直排到右边画里：右边让出画窗的四成，字停在画淡入之前 */
 .page--notifications .notify-meaning { padding-right: calc(var(--win) * .4); }
-#attention .stut__w { display: grid; gap: 2px; }
+#attention .stut__w { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; }
 #attention .notify-what { font-weight: 600; }
 .page--notifications .notify-why { color: var(--ink-soft, #55524b); }
 .page--notifications .notify-took { display: block; color: var(--muted); font-size: 12px; }
@@ -70,8 +70,6 @@
 .page--notifications [data-status="failed"] :is(.stut__s, .notify-state) { color: #c2407f; }
 #attention [data-status="recovered"] .stut__s { color: #00A650; }
 .page--notifications :is([data-status="unsure"], [data-status="not_started"]) :is(.stut__s, .notify-state) { color: #a36a21; }
-.delivery-table th:nth-child(2) { width: 36%; }
-.delivery-table th:nth-child(3) { width: 16%; }
 .notify-all { margin-top: 22px; }
 .notify-all__head { display: flex; align-items: baseline; gap: 18px; padding: 24px 64px; border-radius: var(--radius, 28px); cursor: pointer; list-style: none; transition: background-color .2s; }
 .notify-all__head::-webkit-details-marker { display: none; }
@@ -93,7 +91,7 @@
 /* 没到的那几张卡：同一件事另一路怎样、点开看明细（M306） */
 #attention .notify-other { color: var(--ink-soft, #55524b); }
 #attention .notify-detail { grid-column: 1 / -1; margin-top: 4px; }
-#attention .notify-detail > summary { margin: 0 0 0 calc(80px + 136px + 24px); translate: none; }
+#attention .notify-detail > summary { margin: 0 0 0 240px; translate: none; }
 #attention .notify-detail .delivery-detail { margin-top: 8px; background: rgb(246 241 233 / .9); color: var(--ink-soft, #55524b); cursor: auto; }
 #attention .delivery-detail p { margin: 0; }
 #attention .delivery-detail ul { margin: 0 0 4px; padding: 0; list-style: none; }
@@ -103,8 +101,6 @@
 .delivery-table .notify-other, .page--notifications #email-gaps .notify-other { color: var(--muted); font-size: 13px; }
 /* 窗口窄时一行一张，免得字挤成一长条 */
 @media (max-width: 1199px) {
-  #attention { --notify-status-width: 124px; --notify-column-gap: 6px; }
   #attention .stut { grid-template-columns: minmax(0, 1fr); }
-  #attention .stut__card { grid-template-columns: 80px minmax(min-content, var(--notify-status-width)) minmax(0,1fr); column-gap: var(--notify-column-gap); }
-  #attention .notify-detail > summary { margin-left: calc(80px + var(--notify-status-width) + 2 * var(--notify-column-gap)); }
+  #attention .notify-detail > summary { margin-left: 216px; }
 }

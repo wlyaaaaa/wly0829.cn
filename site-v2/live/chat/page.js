@@ -43,16 +43,12 @@
     history.replaceState(history.state, '', link.hash);
     $('plan-box').scrollIntoView();
   });
-  const routeUnits = (html, words) => html.replace(/(^|>)([^<]+)/g, (_, before, text) =>
-    before + text.replace(words, '<span class="route-unit">$&</span>'));
   // 帮手一行：状态、名字、型号、最后记录时间和已有操作（内容由共用模块出，这里摆成航线的一行）。
   function row(d, index) {
     const h = V.helperRow(d, index);
     if (h.warming) return { key: h.key, cls: 'route-row route-row--empty', html: '<p class="route-row__line">正在准备</p>' };
     const { helperUnits } = U.chatFields, name = helperUnits(h.head);
-    const prefix = h.activity ? h.meta.slice(0, -h.activity.length).replace(/ · $/, '') : h.meta;
-    const at = routeUnits(esc(h.activity), /(?:昨天|(?:\d{4}-)?\d{1,2}-\d{2}) \d{1,2}:\d{2}(?::\d{2})?/g);
-    const meta = [helperUnits(U.fieldHtml(prefix, { name: '对话内容', kind: viewer })), at].filter(Boolean).join(' · ');
+    const meta = helperUnits(U.fieldHtml(h.meta, { name: '对话内容', kind: viewer }));
     return { key: h.key, cls: `route-row${h.running ? ' is-now' : ''}`, html: `${h.lamp}${R.ico('doc', 'route-row__ico')}<div class="route-row__main"><p class="route-row__line">${h.state ? `<b class="route-word">${helperUnits(esc(h.state))}</b>` : ''}<span class="route-row__name">${name}</span></p><p class="route-row__sub">${meta}</p>${h.detail}${h.more}</div><div class="route-row__acts">${h.canOpen ? actions(d) : ''}</div>` };
   }
 
@@ -72,11 +68,7 @@
       return;
     }
     box.classList.remove('is-empty');
-    const steps = plan.map((p, i) => {
-      const step = station(p, i, current);
-      return { ...step, label: routeUnits(step.label, /备份|验三处/g) };
-    });
-    const drawn = R.line('plan', steps, { current, limit: Infinity });
+    const steps = plan.map((p, i) => station(p, i, current)), drawn = R.line('plan', steps, { current, limit: Infinity });
     $('plan').style.setProperty('--stops', Math.min(drawn.count, 7));
     U.html($('plan'), drawn.html);
     for (const node of $('plan').querySelectorAll('.route-stop__text')) node.style.webkitLineClamp = 'unset';
@@ -283,8 +275,7 @@
     // 整页登记（见 once）从页头开始：标题（连同“ · ”两边各一段）和状态标签先记下
     pageWords = new Set();
     for (const words of new Set([title, sp(title), ...sp(title).split(' · '), state])) once(esc(words));
-    const heading = U.head(title, { lamp: false })
-      .replace(/(?:<span class="live-unit">\d{1,2}:\d{2}<\/span>|\d{1,2}:\d{2})\s*交接|帮手/g, '<span class="live-unit">$&</span>');
+    const heading = U.head(title, { lamp: false }).replaceAll('帮手', '<span class="live-unit">帮手</span>');
     U.html(part('head'), U.status({ ...chat, level: chat.header_level ?? chat.level }).lamp + heading + (hiddenName ? chatCell(name, '对话标题', chat) : '') + U.visitorHiddenMark(chat, '这场对话', viewer) + (note ? `<span class="row__meta">${note}</span>` : '') + `<span class="head__tail">${esc(state)}</span>` + (since ? `<span class="head__since">${since}</span>` : ''));
     part('head').querySelector('.head__lead')?.classList.toggle('rewrite-pending', !locked && pending(name));
     part('privacy').hidden = !locked; U.html(part('privacy'), locked ? `${lockedFields}仅本人可见` : '');
