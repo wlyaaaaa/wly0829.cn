@@ -56,7 +56,23 @@
   /* 按钮行能借用卡片右边的留白，正文宽度和勾选框的点击范围不变。 */
   .page--items #groups .lb-card:has([data-slot="later"]) .lb-item > .row__acts:has(> [data-slot="go"]):has(> [data-slot="pick"]) { margin-inline-end: calc(-1 * var(--item-action-gap)); max-width: none; }
   .page--items #groups .lb-card:has([data-slot="later"]) .lb-item > .row__acts:has(> [data-slot="go"]):has(> [data-slot="pick"]) .btn { padding: 0 9px; }
-  .page--items #groups .lb-card:has([data-slot="later"]) .lb-item > .row__acts:has(> [data-slot="go"]):has(> [data-slot="pick"]) > [data-slot="pick"] { width: 22px; }
+  .page--items #groups .lb-card:has([data-slot="later"]) .lb-item > .row__acts:has(> [data-slot="go"]):has(> [data-slot="pick"]) > [data-slot="pick"] { flex: none; width: 22px; }
+}
+@container (width > 320px) and (max-width: 439px) {
+  /* 长的去办按钮在自身内换行，整排操作和勾选框留在正文下面。 */
+  .page--items #groups .lb-card:has([data-slot="later"]) .lb-item > .row__acts:has(> [data-slot="go"]):has(> [data-slot="pick"]) {
+    flex-wrap: nowrap; margin-inline-end: calc(-2.5 * var(--item-action-gap));
+  }
+  .page--items #groups .lb-card:has([data-slot="later"]) .lb-item > .row__acts:has(> [data-slot="pick"]) > .btn[data-slot="go"] {
+    flex: 0 1 auto; min-width: 0; height: auto; min-height: 26px; padding-block: 2px;
+    white-space: normal; text-wrap: balance; overflow-wrap: anywhere;
+  }
+}
+@container (max-width: 320px) {
+  /* 再窄时在去办入口后换行，其余的操作和勾选仍在一起。 */
+  .page--items #groups .lb-card:has([data-slot="later"]) .lb-item > .row__acts:has(> [data-slot="go"]):has(> [data-slot="pick"])::before {
+    content: ''; flex-basis: 100%; height: 0; order: -1; margin-top: calc(-1 * var(--item-action-gap));
+  }
 }
 .page--items #hero .card__glass { min-height: 0; padding: 20px 26px; }
 .page--items .hero__note { display: block; letter-spacing: 0; word-spacing: normal; }
