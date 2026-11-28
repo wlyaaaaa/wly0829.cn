@@ -204,7 +204,7 @@
       for (const r of rows) {
         if (r.category === 'excerpt' || r.legacy) continue;
         const actor = title(r.category), what = r.subject ? `${text(r.subject.title)}${r.subject.round ? ` 第 ${r.subject.round} 轮` : ''}` : text(r.summary);
-        if (T.stamp(r.startedAt)) out.push({ at: r.startedAt, actor, html: `<span><em>开始</em>：${U.esc(startBody(what || '这一轮', actor))}</span>`, href: r.href, tone: 'ok' });
+        if (r.status === 'running' && T.stamp(r.startedAt)) out.push({ at: r.startedAt, actor, html: `<span><em>开始</em>：${U.esc(startBody(what || '这一轮', actor))}</span>`, href: r.href, tone: 'ok' });
         if (r.status === 'completed' && !r.deferred && T.stamp(r.finishedAt)) {
           const empty = r.category === 'translator' && r.emptyCheck;
           const label = empty ? '空查' : '跑完', summary = text(r.summary) || (empty ? '查过，没有新消息' : '跑完了');
@@ -215,10 +215,12 @@
       }
     } else {
       const excerpt = title('excerpt');
+      const active = new Set(list(d?.active_categories).map(r => `${title(r.category)}|${T.stamp(r.started_at)}`));
       for (const r of list(d?.feed)) {
         const actor = text(r.actor);
         if (actor === excerpt || /[?&]type=excerpt\b/.test(r.href || '') || !/start|done|finish|fail|stop|pause|incomplete/.test(r.kind || '')) continue;
         const word = /start/.test(r.kind) ? '开始' : /done|finish/.test(r.kind) ? '跑完' : '停了';
+        if (word === '开始' && !active.has(`${actor}|${T.stamp(r.at)}`)) continue;
         const body = text(r.text).replace(/^(正在跑|已经?跑完|停了)[：:]\s*/, '');
         out.push({ at: r.at, actor, html: `<span><em>${word}</em>：${U.esc(word === '开始' ? startBody(body, actor) : body)}</span>`, href: r.href, tone: word === '停了' ? 'bad' : 'ok' });
       }

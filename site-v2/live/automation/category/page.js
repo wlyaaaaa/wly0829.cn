@@ -14,7 +14,7 @@
   const wordsIn = html => P.keepWords(R.asOwner(html, viewer));
   const { list, known, int, link, when } = T;
   const heroArt = document.getElementById('ak-hero-art').innerHTML;
-  let state, viewer = 'public', busy = false, failedPause = null, pausing = null, runs = null, excerptToday;
+  let state, viewer = 'public', busy = false, failedPause = null, pausing = null, runs = null, runningRuns, excerptToday;
   // 访客版称呼：画之前把指本人的“你”换成“本人”（runs.js 的 asOwner；私事线 11-26）
   const paint = (root, html) => T.paint(root, R.asOwner(html, viewer));
   // 最近几轮：先摆 5 轮，“再看 N 轮”每次多摆 20 轮，读到的不够就往后翻一页（长列表全站一个规则，本人 11-26 02:12）
@@ -111,7 +111,8 @@
   const allRuns = () => {
     const page = R.page(runs?.data, viewer), seen = new Set(), out = [];
     for (const r of [...(page?.rows || []), ...more.map(x => R.run(x, viewer))]) if (r.id && !seen.has(r.key)) { seen.add(r.key); out.push(r); }
-    return { rows: out, total: page?.total, counts: runs?.data?.counts, more: cursor !== undefined ? cursor != null : !!runs?.data?.next };
+    return { rows: out, total: page?.total, counts: runs?.data?.counts, days: runs?.data?.retention_days,
+      more: cursor !== undefined ? cursor != null : !!runs?.data?.next };
   };
 
   // —— 页头大卡 ——
@@ -141,7 +142,7 @@
     const last = rows.find(r => r.status !== 'running'), lt = last && tag(last);
     const lastAt = last ? last.finishedAt || last.lastAt : c.last_result?.at;
     const lastText = lastAt ? `上次 ${esc(when(lastAt))}${lt ? ` <span class="ak-dot" data-tone="${lt.tone}"></span><b data-tone="${lt.tone}">${lt.text}</b>` : ''}`
-      : `<span class="tp-muted">${runs?.data?.total === 0 ? '最近没有运行记录' : '运行记录这次没读到'}</span>`;
+      : `<span class="tp-muted">${runs?.data?.total === 0 ? '最近没有运行记录' : '运行记录暂缺'}</span>`;
     const [tone, now] = nowText(d, c, rows);
     const title = F(cn(c.title), '类别');
     const status = title ? now.split(title).map(wordsIn).join(`<span class="au-nobr">${title}</span>`) : wordsIn(now);
@@ -161,7 +162,7 @@
   // —— 四个数：近 7 天几轮、做成、没做成、等下次检查（后台 week，三格加起来就是近 7 天） ——
   function stats(c) {
     const w = c.week, s = c.recent_stats || {};
-    if (!w || !known(w.runs)) return `<section class="ak-stats"><p class="tp-empty">这一类近 7 天跑了几轮，这次没读到。</p></section>`;
+    if (!w || !known(w.runs)) return `<section class="ak-stats"><p class="tp-empty">近 7 天的轮次统计暂缺。</p></section>`;
     const from = T.stamp(w.from), late = from && from > Date.now() - 6.5 * 86400000;
     const repair = id === 'auto-repair';
     const cell = (label, value, unit, tail, tone) => `<div class="ak-stat" data-tone="${tone}"><p>${label}</p><p class="tp-big">${T.big(value, `ak-${label}`)}${unit ? `<small>${unit}</small>` : ''}</p>${tail ? `<p class="ak-stat__tail">${tail}</p>` : ''}</div>`;
@@ -178,23 +179,28 @@
     // 右上角的总数：列表里除了叫 AI 跑的轮次，还有程序自己空查的、程序直接办没叫 AI 的；后台给了 counts 就分开写，免得和上面四个数里的“几轮”对不上
     const n = info.counts || {}, ai = known(n.runs) ? n.runs : null, checks = known(n.checks) ? n.checks : 0;
     const other = known(info.total) && ai != null ? info.total - ai - checks : 0;
-    const total = !known(info.total) ? '' : ai == null || ai === info.total ? `一共 ${int(info.total)} ${ai == null ? '条' : '轮'}`
-      : `一共 ${int(info.total)} 条：AI 跑的 ${int(ai)} 轮${checks ? `，程序空查 ${int(checks)} 次` : ''}${other > 0 ? `，程序直接办、没叫 AI 的 ${int(other)} 次` : ''}`;
+    const total = !known(info.total) ? '' : ai == null || ai === info.total ? `共 ${int(info.total)} ${ai == null ? '条' : '轮'}`
+      : `共 ${int(info.total)} 条：AI 跑的 ${int(ai)} 轮${checks ? `，程序空查 ${int(checks)} 次` : ''}${other > 0 ? `，程序直接办、没叫 AI 的 ${int(other)} 次` : ''}`;
     const old = P.staleAt(runs) || (pageRetry ? runs?.meta?.at : '');
-    const hint = [total, when(old) && `${esc(when(old))} 的数`].filter(Boolean).join(' · ');
+    const shownRunning = rows.filter(r => r.status === 'running').length;
+    const running = runningRuns?.data?.at === runs?.data?.at ? runningRuns?.data?.counts?.runs : null;
+    const active = known(running) ? running : info.more ? null : shownRunning;
+    const included = active > 0 ? `（含正在跑的 ${int(active)} 轮）` : active == null && shownRunning ? '（含正在跑）' : '';
+    const scope = total && `${known(info.days) ? `近 ${int(info.days)} 天` : '这段历史'}${total}${included}`;
+    const hint = [scope, when(old) && `${esc(when(old))} 的数`].filter(Boolean).join(' · ');
     const head = `<div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">≡</span><h2>最近几轮</h2>${hint ? `<small>${wordsIn(hint)}</small>` : ''}</div>`;
     if (!runs?.data && (P.retrying(runs) || !runs || ['idle', 'wait', 'slow'].includes(runs.phase))) return `<section class="tp-panel ak-panel ak-recent">${head}<p class="au-empty">加载中</p></section>`;
     if (!rows.length) {
       const next = catNext();
       const nextText = next ? `${mode(state?.data && catOf(state.data)) === 'off' ? '打开后' : ''}下一次 ${esc(when(next))}` : '';
-      const empty = `${info.total === 0 ? '最近没有运行记录' : '运行记录这次没读到'}${nextText ? `，${nextText}` : ''}。`;
-      return `<section class="tp-panel ak-panel ak-recent">${head}<p class="au-empty">${runs?.data ? empty : '每一轮的记录这次没读到。'}</p></section>`;
+      const empty = `${info.total === 0 ? '最近没有运行记录' : '运行记录暂缺'}${nextText ? `，${nextText}` : ''}。`;
+      return `<section class="tp-panel ak-panel ak-recent">${head}<p class="au-empty">${runs?.data ? empty : '轮次列表暂不可用，正在重试。'}</p></section>`;
     }
     const limit = !info.more && !U.shouldFold(rows.length - shown) ? rows.length : shown;
     const left = rows.length - limit, rest = left > 0 ? left : info.more ? null : 0;
     const btn = rest === 0 ? '' : `<button type="button" class="ak-more" data-more${paging ? ' aria-busy="true"' : ''}>${paging ? '加载中' : `再看 ${int(info.more ? STEP : Math.min(STEP, rest))} 轮`} <span aria-hidden="true">›</span></button>`;
     return `<section class="tp-panel ak-panel ak-recent">${head}<ol class="ak-runs">${rows.slice(0, limit).map(runRow).join('')}</ol>${btn}
-      ${pageFailed ? '<p class="tp-small" role="status">这一批没读到，可以再点一次。</p>' : ''}</section>`;
+      ${pageFailed ? '<p class="tp-small" role="status">这一批加载失败，可以再点一次。</p>' : ''}</section>`;
   }
   const catNext = () => { const c = catOf(state?.data); return c?.state?.next_at || c?.next_at || list(c?.upcoming)[0]?.at; };
 
@@ -209,7 +215,7 @@
       : rows.length ? `${schedule ? `<p class="ak-up__how">${schedule}</p>` : ''}<ul class="ak-up">${rows.map((u, i) => `<li${i === 0 ? ' class="is-next"' : ''}><time>${esc(when(u.at))}</time><span>${F(u.text, '要做什么')}</span></li>`).join('')}</ul>`
       : `<p class="ak-up__none">${T.stamp(next) > Date.now() ? `下次 <time>${esc(when(next))}</time>。`
         : stalled(d) ? '派活程序这会儿没按时跑，下次几点暂时算不出；它恢复后会重新排。'
-        : F(c.state?.waiting_for ?? c.waiting_for, '在等什么') || schedule || '几点跑、什么情况下跑，这次没读到。'}</p>`;
+        : F(c.state?.waiting_for ?? c.waiting_for, '在等什么') || schedule || '排期暂缺。'}</p>`;
     return `<section class="tp-panel ak-panel"><div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">◷</span><h2>接下来几次</h2></div>${body}${queue}</section>`;
   }
 
@@ -218,17 +224,17 @@
     // 关着的类：页头已经说了关着，“什么时候跑”写打开后几点跑，不再抄一遍页头那句
     const g = c.how_to || {};
     const model = [c.model, c.model_effort].filter(Boolean).map(esc).join(' · ');
-    const rows = [['做什么', esc(g.purpose || g.short || '')], ['谁来做', model ? model + '（跟着模型清单走）' : '这一类用哪个型号没读到'],
-      ['什么时候跑', (mode(c) === 'off' && g.offWhen ? esc(g.offWhen) : F(c.schedule_text, '排期说明')) || '这次没读到，下一轮会自动再读。']];
+    const rows = [['做什么', esc(g.purpose || g.short || '')], ['谁来做', model ? model + '（跟着模型清单走）' : '型号暂缺'],
+      ['什么时候跑', (mode(c) === 'off' && g.offWhen ? esc(g.offWhen) : F(c.schedule_text, '排期说明')) || (mode(c) === 'off' ? '' : '排期暂缺。')]];
     if (id === 'weekly-laptop' && g.off) rows.push(['关了会怎样', esc(g.off)]);
     const subs = list(c.subcategories);
     if (subs.length) rows.push(['各小类', `<div class="ak-subs">${subs.map(sub => {
       const m = mode(sub), off = state?.offline || !m;
-      return `<span class="ak-sub" data-mode="${esc(m || '')}"><b>${F(sub.title, '小类')} · ${m === 'on' ? '开' : m === 'off' ? '关' : m === 'paused' ? '暂停' : '没读到'}</b>${off ? '' : `<button type="button" class="au-mini" data-toggle="${esc(sub.id)}" data-mode="${esc(m)}"${waitingOn(sub.id)}${ownerOnly('开关自动修理小类')}>${m === 'on' ? '关掉' : '打开'}</button>`}</span>`;
+      return `<span class="ak-sub" data-mode="${esc(m || '')}"><b>${F(sub.title, '小类')} · ${m === 'on' ? '开' : m === 'off' ? '关' : m === 'paused' ? '暂停' : '状态暂缺'}</b>${off ? '' : `<button type="button" class="au-mini" data-toggle="${esc(sub.id)}" data-mode="${esc(m)}"${waitingOn(sub.id)}${ownerOnly('开关自动修理小类')}>${m === 'on' ? '关掉' : '打开'}</button>`}</span>`;
     }).join('')}</div>`]);
     if (id === 'translator' && list(c.projects).length) rows.push(['各工程', `<ul class="ak-list">${list(c.projects).map(p => `<li>${F(p.name, '工程')}：${[
-      known(p.version) ? `第 ${int(p.version)} 版` : '版本没读到', when(p.published_at) ? esc(when(p.published_at)) : '发布时间没读到',
-      known(p.uncertain_count) ? p.uncertain_count ? `${int(p.uncertain_count)} 条拿不准` : '没有拿不准的' : '拿不准的条数没读到',
+      known(p.version) ? `第 ${int(p.version)} 版` : '版本暂缺', when(p.published_at) ? esc(when(p.published_at)) : '发布时间暂缺',
+      known(p.uncertain_count) ? p.uncertain_count ? `${int(p.uncertain_count)} 条拿不准` : '没有拿不准的' : '拿不准的条数暂缺',
     ].join(' · ')}</li>`).join('')}</ul>`]);
     if (list(c.weekly_runs).length) rows.push(['每周一行', `<ul class="ak-list">${list(c.weekly_runs).map(w => {
       const sep = /[。！？；]$/u.test(U.fieldText(w.summary, viewer).trim()) ? ' ' : ' · ';
@@ -246,7 +252,7 @@
   const waitingOn = x => notices.waiting(x) ? ' aria-busy="true"' : '';
   function switchCell(c) {
     const m = mode(c), until = c.setting?.until_at, paused = esc(pausedText(until) || '暂停中');
-    const text = m === 'on' ? '开着' : m === 'off' ? '关着' : m === 'paused' ? paused : '没读到';
+    const text = m === 'on' ? '开着' : m === 'off' ? '关着' : m === 'paused' ? paused : '开关状态暂缺';
     if (state?.offline || !m) return `<span class="au-state" data-mode="${esc(m || '')}">${text}</span>`;
     return `<button type="button" class="au-switch" role="switch" aria-checked="${m === 'on'}" data-toggle="${esc(c.id)}" data-mode="${esc(m)}"${waitingOn(c.id)}${ownerOnly('开关自动任务')} aria-label="${esc(U.fieldText(cn(c.title), viewer))} · ${text}"><i></i><span>${m === 'on' ? '开' : '关'}</span></button>
       <button type="button" class="au-pausebtn" data-pause="${esc(c.id)}"${ownerOnly('暂停自动任务')}>${m === 'paused' ? paused : '暂停到…'}</button>`;
@@ -327,9 +333,9 @@
     if (!c) {
       const phase = state?.phase;
       const note = !d && P.retrying(state) ? '加载中' : phase === 'slow' ? (state.warming ? '后台还在准备这一类的任务，准备好了这里会自己换上。' : '这一类自动任务要多读一会儿，读到后会自动显示。')
-        : phase === 'idle' || phase === 'wait' ? '加载中' : d ? '这一类自动任务没读到。' : '';
-      T.paint(page.root, note ? `<p class="tp-placeholder" role="status">${note}</p>` : T.placeholder(state, '这一类自动任务'));
-      page.tick.set([], { off: true });
+        : phase === 'idle' || phase === 'wait' ? '加载中' : d ? '这一类的任务记录暂缺。' : '';
+      T.paint(page.root, note ? `<p class="tp-placeholder" role="status">${note}</p>` : T.placeholder(null, '这一类自动任务'));
+      page.tick.set([{ text: d ? '任务记录暂缺' : '加载中' }], { off: true });
       return;
     }
     document.title = `${U.fieldText(cn(c.title), viewer)} · 自动任务 · 实况`;
@@ -337,7 +343,8 @@
     paint(page.root, `<nav class="ak-crumb" aria-label="当前位置"><a href="/live/">实况</a><a href="/live/automation/">自动任务</a><strong aria-current="page">${F(cn(c.title), '类别')}</strong></nav>
       ${T.stateNote(state)}${when(old) ? `<p class="tp-note" data-tone="off">${esc(when(old))} 的数。</p>` : ''}${hero(d, c, info.rows)}${stats(c)}
       <div class="ak-grid">${recent(info.rows, info)}<div class="ak-side">${upcoming(d, c)}${about(d, c)}</div></div>`);
-    page.tick.set(R.ticker(d, info.rows, viewer), { off: state.offline });
+    const news = R.ticker(d, info.rows, viewer);
+    page.tick.set(news.length || !state.offline ? news : [{ text: '正在重连' }], { off: state.offline });
   }
 
   // 再往后翻一页：第一页没摆完先摆，摆完了才去读下一页
@@ -368,6 +375,7 @@
     if (runPageKey(st) !== runPageKey(runs)) { more = []; cursor = undefined; pageFailed = false; pageRetry = null; }
     runs = st; schedule();
   } });
+  if (id === 'translator') Live.watch('automation/runs', { category: id, status: 'running' }, { phase(st) { runningRuns = st; schedule(); } });
   if (id === 'excerpt') Live.watch('automation/runs', { category: 'excerpt', date: today() }, { phase(st) { excerptToday = st; schedule(); } });
   page.root.addEventListener('click', async e => {
     const toggle = e.target.closest('[data-toggle]'), pause = e.target.closest('[data-pause]');
