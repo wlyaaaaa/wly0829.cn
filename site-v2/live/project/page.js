@@ -629,6 +629,7 @@
   let activity, activityWatch, activityScope, audience = 0, changeIssue = '', correctionsWatch;
   const historyRanges = [['7d', '近 7 天'], ['30d', '近 30 天'], ['all', '全部']];
   let changeRange = '7d', shownChangeRange = '7d', artifactRange = '7d', localChanges = null;
+  let autoChanges = true, autoArtifacts = true;
   function historyRange(b, range, select) {
     if (!b.range) {
       b.range = document.createElement('span'); b.range.className = 'tp-seg pj-history-range';
@@ -643,9 +644,9 @@
     for (const btn of b.range.children) btn.setAttribute('aria-pressed', String(btn.dataset.range === range));
     b.head.hidden = false; b.head.append(b.range);
   }
-  function artifactStart() {
-    if (artifactVersion || artifactRange === 'all') return -Infinity;
-    return Date.now() - parseInt(artifactRange, 10) * 86400000;
+  function artifactStart(range = artifactRange) {
+    if (artifactVersion || range === 'all') return -Infinity;
+    return Date.now() - parseInt(range, 10) * 86400000;
   }
   const additions = {};
   const additionWatches = [];
@@ -741,17 +742,20 @@
     }
     return current() ? result : null;
   }
-  async function readChanges() {
-    const read = ++changeRead, range = changeRange;
+  async function readChanges(range = changeRange) {
+    const read = ++changeRead;
     const result = await getChanges(undefined, range);
     if (read !== changeRead) return;
     // 没读到：本页主数据确认接通后自己再读一次，不等项目数据换代（M982）
-    result?.again?.then(() => { if (read === changeRead) readChanges(); });
+    result?.again?.then(() => { if (read === changeRead) readChanges(range); });
     const first = range === '7d' || result?.data?.range === range ? changePacket(result) : null, hint = first?.gap || first?.stale_text || first?.note || first?.text;
     const missing = result?.meta?.status >= 400 || !first || !first.items.length && (['unknown', 'missing', 'partial', 'stale'].includes(first.q) || /没读到|未读到|读不到|缺测|没有读到|读取失败|暂不可用|上次记录|最近一次记录/.test(U.fieldText(hint, projectViewer)));
     const quiet = result?.warming || result?.again;
     if (result?.warming && changeLog) { publishChanges(true); return; }
     if (missing && (changeLog || !first?.items.length)) { changeRefill = 0; publishChanges(quiet ? true : hint || unreadText(result)); return; }
+    if (autoChanges && !missing && !first.items.length && !first.next && !first.total && range !== 'all')
+      return readChanges(range === '7d' ? '30d' : 'all');
+    if (!missing) autoChanges = false;
     const head = JSON.stringify([range, changeSource(first), first.items, first.total, first.next]);
     if (head === changeHead) {
       changeRefill = 0;
@@ -773,7 +777,7 @@
         changeLog = replacement; changeHead = head;
       } finally { if (changeRefill === read) changeRefill = 0; }
     }
-    shownChangeRange = range;
+    changeRange = shownChangeRange = range;
     publishChanges(missing ? quiet ? true : hint || unreadText(result) : '');
   }
   function readSide(d, reads, watch) {
@@ -1217,7 +1221,13 @@
         // 默认仍逐批展开。项目自己指定每页大小时，用前后页。
         b.step = 5;
         const missingArts = !Array.isArray(arts?.items) && !(arts?.hidden || proj.artifacts?.hidden);
-        const start = artifactStart(), itemAt = it => Date.parse(it.at?.length === 10 ? it.at + 'T23:59:59+08:00' : it.at) || -Infinity;
+        const itemAt = it => Date.parse(it.at?.length === 10 ? it.at + 'T23:59:59+08:00' : it.at) || -Infinity;
+        if (autoArtifacts && !artifactVersion && Array.isArray(arts?.items)) {
+          const latest = arts.items.reduce((newest, item) => Math.max(newest, itemAt(item)), -Infinity);
+          artifactRange = historyRanges.find(([range]) => latest >= artifactStart(range))[0];
+          autoArtifacts = false;
+        }
+        const start = artifactStart();
         const loadedItems = (arts?.items || []).filter(it => artifactVersion ? versionHit(it) : itemAt(it) >= start);
         if (!artifactVersion) loadedItems.sort((a, b) => itemAt(b) - itemAt(a));
         b.artifactCount = loadedItems.length;
@@ -1245,7 +1255,7 @@
         if (artifactVersion) {
           b.el.classList.add('ab-version-artifact');
           b.head.insertAdjacentHTML('beforeend', `<a class="ab-link ab-return" href="${esc(route('/live/project/?id=agents#artifacts'))}">‹ 返回成品</a>`);
-        } else historyRange(b, artifactRange, range => U.anchor(() => { artifactRange = range; b.reveal.clear(); b.artifactPage = 0; renderBoard(false); }));
+        } else historyRange(b, artifactRange, range => U.anchor(() => { autoArtifacts = false; artifactRange = range; b.reveal.clear(); b.artifactPage = 0; renderBoard(false); }));
         syncPage(b);
         if (versionMore) readVersion(b);
         showArtifactCutoff(b);
@@ -1263,7 +1273,7 @@
         b.stepLabel = custom?.changes?.step ? (left, open) => custom.changes.step(left, open, changeLog?.total ?? b.loaded) : null;
         fill(b, { label: '全部变化', rows: mine.map(changeRow), headOnly: !changeLog && !mine.length, empty: '没有记录', explain: custom?.changes?.note ? [esc(custom.changes.note)] : [] }, animate);
         historyRange(b, changeRange, range => {
-          changeRange = range; b.reveal.clear(); b.main.scrollTop = 0;
+          autoChanges = false; changeRange = range; b.reveal.clear(); b.main.scrollTop = 0;
           publishChanges(true); readChanges();
         });
         const changed = !changeLog && proj.changed?.at ? proj.changed : null;
@@ -1291,7 +1301,9 @@
       }
     }
     if (proj) custom?.lists?.({ blocks, left, right, block, arts, changeLog, changeIssue, viewer: projectViewer, artifactRow, loadArtifacts, loadChanges, keepWords: typeof keepWords === 'function' ? keepWords : null });
-    const history = ['changes', 'unpushed', 'artifacts'].map(key => blocks.get(key)).filter(b => b && (left.includes(b) || right.includes(b)));
+    const history = id === 'career-development' ? [] : ['changes', 'unpushed', 'artifacts']
+      .map(key => blocks.get(key))
+      .filter(b => b && (b.key !== 'artifacts' || b.artifacts) && (left.includes(b) || right.includes(b)));
     for (const b of history) { b.group = 'project-history'; b.siteNav?.remove(); }
     arrange(left.filter(b => !history.includes(b)), right.filter(b => !history.includes(b)).concat(history));
     const gallery = custom?.interfaceCard && blocks.get(custom.interfaceCard)?.viz;
@@ -1703,6 +1715,8 @@
         audience++; changeRead++; changeEpoch++; changeRefill = 0;
         changeLog = changeHead = changeView = activity = undefined; changeIssue = '';
         localChanges = null;
+        changeRange = shownChangeRange = artifactRange = '7d';
+        autoChanges = autoArtifacts = true;
         for (const subscription of additionWatches.splice(0)) subscription.stop();
         activityWatch?.stop(); activityWatch = null;
         correctionsWatch?.stop(); correctionsWatch = null; Object.keys(additions).forEach(key => delete additions[key]);
