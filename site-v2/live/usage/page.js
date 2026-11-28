@@ -27,6 +27,7 @@
   const CAT = V.categoryNames;
   const catHue = (c) => V.categoryHues[c] || 'stone';
   const dur = V.dur;
+  const YEAR_UNAVAILABLE = '近一年这次没读到';
   const missing = () => U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText();
   const read = (o, key, format = dur) => S.text(o, key, format);
   const lowerRows = (rows, key) => rows?.some((row) => S.partial(row, key));
@@ -73,7 +74,7 @@
   let viewer = 'public', usage = null, rawUsage = null, at = null, drawnOffline = false;
   let shownRange = '72h';
   const rangeLabel = (range = shownRange) => rangePicker.querySelector(`[data-range="${range}"]`).textContent;
-  const block = (key, host, view) => V.block(host, view, () => usage, key);
+  const block = (key, host, view, unavailableText) => V.block(host, view, () => usage, key, unavailableText);
 
   // —— 算几样：某状态每天多久、最长一段、和平常比 ——
   function perDay(row, idx, states = usage?.states) {
@@ -202,10 +203,12 @@
     const n = recentList ? d?.recent_window_title_count : d?.window_title_count, label = typeof d?.window?.label === 'string' ? d.window.label.trim() : '';
     const scope = label ? `${label}的` : '这段时间的', valid = Number.isSafeInteger(n) && n >= 0;
     // 访客回包里标题给了就照画，只有标题真被收起的才写那句。
-    if (valid && n === 0 || !rows.some(r => {
+    const hidden = r => {
       const title = r.title_field ?? r.title;
       return r.visibility === 'owner' || title?.visibility === 'owner' || title?.public === 'owner' || title?.hidden;
-    })) return '';
+    };
+    if (valid && n === 0 || !rows.some(hidden)) return '';
+    if (!rows.some(r => !hidden(r) && visibleTitle(r) != null)) return '访客看不到窗口标题';
     return esc(recentList ? valid ? `这里是${scope} ${n.toLocaleString('zh-CN')} 次前台记录里的窗口标题，本人版能看到全部，所以不予展示` : `这里是${scope}前台记录里的窗口标题，本人版能看到全部，所以不予展示`
       : valid ? `这里是${scope} ${countWords(n)}窗口标题，本人版能看到全部，所以不予展示` : `这里是${scope}窗口标题，本人版能看到全部，所以不予展示`);
   }
@@ -314,7 +317,8 @@
           }
           note.textContent = [sourceReading(d?.day?.recorded_to, d?.blocks?.day),
             missed.total >= 60 && `缺测是电脑没关机、却没采到使用状态的时段（开机后还没采到的那一小会儿也算），不算在用也不算离开（共 ${dur(missed.total)}，${missed.longest <= 120 ? '都是一两分钟以内的零碎空档' : `最长一段 ${dur(missed.longest)}`}）`,
-            d?.day?.restart_points === null ? '暂时读不到系统关机记录' : ''].filter(Boolean).join(' · ');
+            d?.day?.restart_points?.length ? '◆ 是开机或重启的时刻，它前面那段空白算关机（卡死后重启也算），从最后一次采到算起' :
+              d?.day && d.day.restart_points === null ? '系统关机记录这次没读到' : ''].filter(Boolean).join(' · ');
           note.hidden = !note.textContent;
           if (S.partial(d?.day, 'spans')) el.querySelectorAll('.vz-legend__vals > span').forEach(n => { if (!n.textContent.includes('至少') && !unnoted.has(n.closest('[data-state]')?.dataset.state)) n.append(' · 至少'); });
         } };
@@ -324,14 +328,14 @@
       if (!first) return '这一年';
       const [year, month] = first.split('-');
       return `${days.at(-1).day.startsWith(year) ? '' : `${year} 年 `}${Number(month)} 月起`;
-    }, pic: '/live/img/s1900-usage-notebook-v1.webp', palette: ['apricot', 'violet'],
+    }, pic: '/live/img/s1900-usage-notebook-v1.webp', palette: ['apricot', 'violet'], unavailableText: YEAR_UNAVAILABLE,
       line: () => '',
       build(el) {
         el.innerHTML = `<div class="year-row"><div><div data-x="cal"></div><div class="vz-heat__key" data-x="cal-key" hidden><span class="use-key__part"><span>用得少</span>${[35, 51, 67, 84, 100].map((p) => `<i style="background:color-mix(in srgb, #ce557f ${p}%, #fff)"></i>`).join('')}<span>用得多</span></span><span class="use-key__part"><i class="vz-cal__dot is-zero"></i><span>灰点：那天有记录、没用</span></span><span class="use-key__part"><i class="vz-cal__dot is-none"></i><span>空心圈：那天缺记录，不是没用</span></span></div><p class="use-note" data-x="cal-span"></p></div><div class="year-sum"><div class="year-sum__k">累计在用</div><div class="year-sum__v" data-x="total"></div><div class="year-sum__sub" data-x="best"></div></div></div>`;
         const calHost = el.querySelector('[data-x="cal"]'), cal = block('year', calHost, V.calendar(calHost, {
           unit: '秒', weekdays: ['一', '二', '三', '四', '五', '六', '日'],
           color: value => `color-mix(in srgb, #ce557f ${Math.round(35 + 65 * Math.min(value / 86400, 1))}%, #fff)`,
-        }));
+        }), YEAR_UNAVAILABLE);
         return { set: () => {
           const k = yearDays(usage);
           cal.set(usage?.year ? { days: k.days, unit: '秒' } : null);
@@ -341,7 +345,8 @@
             ? `${start} 至 ${end}。${first && first !== start ? `最早有记录的是 ${first}，此前没有记录。` : ''}`
             : '旧读数只含部分日期。');
           const yearState = usage?.deferred?.year && usage.blocks?.year?.state;
-          const unread = yearState === 'computing' ? '加载中' : yearState === 'unavailable' ? '暂时读不到' : usage?.year ? '没有使用记录' : missing();
+          const yearFailed = yearState === 'unavailable' || (!U.offline?.() && usage?.blocks?.year?.state === 'unavailable');
+          const unread = yearState === 'computing' ? '加载中' : yearFailed ? '这次没读到' : usage?.year ? '使用记录这次没读到' : missing();
           U.html(el.querySelector('[data-x="total"]'), k.total != null ? `${k.lower ? '<b>至少</b> ' : ''}<span class="year-sum__amount"><b>${Math.round(k.total / 3600)}</b> <small>小时</small></span>` : `<span class="vz-none">${unread}</span>`);
           U.html(el.querySelector('[data-x="best"]'), k.best ? `最长的一天 ${k.lower ? '至少 ' : ''}${U.fieldHtml(dur(k.best.value))} · ${U.fieldHtml(k.best.day)}` : '');
         } };
@@ -444,7 +449,7 @@
         const recent = block('recent', recentHost, V.rank(recentHost, {
           show: 5, batch: 200, mark: true, bar: false,
           more: (n) => snapshot?.paged ? '展开' : `展开（还有 ${n} 条）`,
-          missing: () => snapshot ? '暂时读不到' : '',
+          missing: () => snapshot ? '这次没读到' : '',
           hasMore: () => snapshot?.paged ? !!snapshot.cursor : null,
           remaining: () => Number.isInteger(snapshot?.total) ? snapshot.total - snapshot.count : null,
           onToggle(open) {
@@ -521,7 +526,7 @@
               if (!current()) return;
             }
             if (!valid(result)) {
-              notice = '后续记录暂时读不到，再试一次';
+              notice = '后面的这次没读到，再试一次';
               return;
             }
             const data = result.packet.data;
@@ -534,7 +539,7 @@
             if (el.querySelector('[data-x="rnote"]').hidden) showRecentPrivacy(addition);
             if (!renewed) notice = '';
           } catch {
-            if (!task.signal.aborted) notice = '后续记录暂时读不到，再试一次';
+            if (!task.signal.aborted) notice = '后面的这次没读到，再试一次';
           } finally {
             if (pending === task) {
               pending = null;
@@ -830,7 +835,7 @@
     board.blocks(display, { day: ['summary', 'states', 'day'], year: ['states', 'year'], where: ['categories', 'apps', 'titles'], focus: ['summary', 'focus', 'recent', 'apps'] }, !!U.offline?.());
     board.set(chapters.map((c) => {
       const group = usage?.groups?.find(g => g.key === c.key);
-      return { ...group, sourceNotes: false, level: ['ok', 'green'].includes(group?.level) ? undefined : group?.level, key: c.key, name: typeof c.name === 'function' ? c.name(usage) : c.name, pic: c.pic, side: c.side, palette: c.palette, line: usage ? c.line(usage) : '', build: c.build };
+      return { ...group, sourceNotes: false, level: ['ok', 'green'].includes(group?.level) ? undefined : group?.level, key: c.key, name: typeof c.name === 'function' ? c.name(usage) : c.name, pic: c.pic, side: c.side, palette: c.palette, line: usage ? c.line(usage) : '', unavailableText: c.unavailableText, build: c.build };
     }));
     changedChapters = null;
     document.querySelectorAll('[data-gf]').forEach((a) => a.setAttribute('data-needs-pc', ''));
@@ -893,7 +898,7 @@
       Light.offline(state.offline);
       if (usage) renderLinks(usage);
       if (!usage && empty) {
-        const text = state.phase === 'gone' || state.meta.status >= 400 ? `${rangeLabel(usageRange)}的使用时间暂时读不到` : state.text || U.collectionText('使用时间');
+        const text = state.phase === 'gone' || state.meta.status >= 400 ? `${rangeLabel(usageRange)}的使用时间这次没读到` : state.text || U.collectionText('使用时间');
         U.html(part('head'), U.head(text, { lamp: false }));
         heroRead.done(); board.phase(state);
       }
@@ -1036,7 +1041,8 @@
     if (!button || button.dataset.range === usageRange) return;
     usageRange = button.dataset.range;
     for (const option of rangePicker.querySelectorAll('[data-range]')) option.setAttribute('aria-pressed', String(option === button));
-    rangeStatus.textContent = `正在读${button.textContent.trim()}…`;
+    const shownAt = usage?.source_at ?? at;
+    rangeStatus.textContent = rawUsage ? (Number.isFinite(Date.parse(shownAt)) ? `${U.date(shownAt)} ${U.time(shownAt)} 的数` : '') : '加载中';
     clearDeferredUsage();
     recoveryUsed = false;
     recovery = null;

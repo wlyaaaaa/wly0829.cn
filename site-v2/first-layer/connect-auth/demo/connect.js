@@ -4,7 +4,7 @@
   document.addEventListener('visibilitychange', syncGlow);
   syncGlow();
 
-  let data = null, offlineNote = '', reading = true;   // 第一次回话之前写“正在读…”，不写像没有这种接法的“还没读到”
+  let data = null, offlineNote = '', sampleNote = '', reading = true;   // 第一次回话之前写“正在读…”，不写像没有这种接法的“还没读到”
   let loadNote = '';   // 共用脚本没下到、又没有随站固定接法时，接法那里写的一句
   const pick = { who: 'chatgpt', pc: 'main' };
   // 固定的接法（地址、认证、客户端 ID、命令）构建时已从现役登记写进页面（组装.py 的 connect_fixed）：
@@ -148,7 +148,7 @@
     }
     if (plan.say) out.push(el('p', 'say', pick.who === 'self' ? plan.say.split('；')[0] : plan.say));
     // 自己看桌面没有“它”，这一句不出
-    if (offlineNote || !plan.quiet) out.push(el('p', 'sheet__foot', offlineNote || '让它报出电脑名，报得出就是连上了。'));
+    if (offlineNote || sampleNote || !plan.quiet) out.push(el('p', 'sheet__foot', offlineNote || sampleNote || '让它报出电脑名，报得出就是连上了。'));
     return out;
   }
 
@@ -237,7 +237,8 @@
   function renderLink(s) {
     const at = s.shownAt || s.cutoffAt;
     if (!['idle', 'wait', 'slow'].includes(s.phase)) reading = false;
-    offlineNote = s.offline ? '电脑连不上' + (at ? ` · 北京时间 ${window.Live.stamp(at)} 最后读到` : '') : '';
+    offlineNote = s.offline ? '电脑连不上' + (at ? ` · 北京时间 ${window.Live.stamp(at)} 的状态` : '') : '';
+    sampleNote = s.data && !s.offline && at && (s.warming || s.conn?.stage === 'retrying') ? `北京时间 ${window.Live.stamp(at)} 的状态` : '';
     document.body.classList.toggle('live-off', s.offline);
     showUptime(s.offline ? null : data?.main);
     show(false);

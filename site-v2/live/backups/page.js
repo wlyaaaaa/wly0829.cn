@@ -43,7 +43,7 @@
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   // 表格里的时刻、计数各自不断开；格子窄时，开头的说明（如“副本内容日期”“G 盘副本 ·”）也整体不断开，只在说明和时刻之间折行，“份 · 按”“没核实”连在一起（M781）；
   // 时刻里的日期和钟点各包一层，窄窗口的大小列放不下整个时刻时只在两者之间折行（见页内样式）；时刻后面紧跟的句号、逗号等一起包进去，折行时不剩一个“。”在下一行开头
-  const tableText = value => esc(value).replace(/(^[^\s<\d][^<]{0,8}? )?((?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}[。，、；）]?)|\d+ 类(?:读到记录|本次没读到|未登记|不适用)|\d+ 项读数不完整|份 · 按|已确认|没有(?:副本|记录)?|没核实|没读到|未登记|未列出|不适用|恢复点|副本(?:日期)?|原件|缺失|清单|(?:备份|上传|读取)失败|(?:大)?部分成功/g,
+  const tableText = value => esc(value).replace(/(^[^\s<\d][^<]{0,8}? )?((?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}[。，、；）]?)|\d+ 类(?:读到记录|本次没读到|未登记|不适用)|\d+ 项读数不完整|份 · 按|已确认|没有(?:副本|记录)?|没核实|(?<=恢复点清单|副本日期|份数)这次(?=没读到)|回执(?=没写副本日期)|没写(?=副本日期)|份数(?=(?:这次)?没读到)|文件恢复(?=，不记整机还原)|整机还原$|没读到|未登记|未列出|不适用|恢复点|副本(?:日期)?|原件|缺失|清单|(?:备份|上传|读取)失败|(?:大)?部分成功/g,
     (word, prefix, time) => time
       ? `${prefix ? `<span class="backup-unit">${prefix.trimEnd()}</span> ` : ''}<span class="backup-unit backup-at"><span>${time.replace(' ', '</span> <span>')}</span></span>`
       : `<span class="backup-unit">${word}</span>`);
@@ -54,11 +54,11 @@
     if (coverage?.count != null && coverage.q !== 'unknown') return coverage.count === 0 && !coverage.lower_bound && !D.partial(coverage, 'count')
       ? '没有恢复点' : `恢复点 ${D.count(coverage, 'count')} 个`;
     if (coverage?.reason) return ({
-      '这次没有读到恢复点清单': '没读到恢复点清单',
+      '这次没有读到恢复点清单': '恢复点清单这次没读到',
       '这类备份没有登记恢复点清单': '未登记恢复点清单',
     })[coverage.reason] || coverage.reason;
     if (s?.missing?.restore || s?.restore?.applicable === false) return U.collectionText('', s.restore?.applicable === false ? s.restore : s, null, 'restore');
-    if (!Array.isArray(d.restore)) return U.collectionText('恢复点清单', d, null, 'restore').replace(/^这次没有读到恢复点清单$/, '没读到恢复点清单');
+    if (!Array.isArray(d.restore)) return U.collectionText('恢复点清单', d, null, 'restore').replace(/^恢复点清单(?:还没读到|这次读取失败)|^这次没有读到恢复点清单$/, '恢复点清单这次没读到');
     const group = d.restore.find(r => r.set === s?.id);
     if (s ? Array.isArray(group?.points) && !D.partial(group, 'points') : !D.partial(d, 'restore')) return '没有恢复点';
     return '已读清单未列出恢复点';
@@ -106,10 +106,11 @@
     const batchFailed = d.read_error === true;
     const local = d.columns?.local;
     const localNote = local?.note ?? (local?.has_inventory_gaps ? '现有备份记录没有完整的本机原件库存' : !local ? d.coverage?.local_note : '');
-    const retainedAt = d.at ? stamp(d.at).trim() : sp(d.gap ?? d.summary?.gap).match(/(?:保留|沿用) (.+?) 的记录/)?.[1];
-    // 这次整批没读到：只在表头说一次沿用几点的记录，格子里“上次确认”是旧数、“本次没读到”是还等更新的（M260）。
-    const retainedShort = d.at && U.date(d.at) === U.date(Date.now()) ? U.time(d.at) : retainedAt;
-    const batchNote = batchFailed ? `<span>${retainedAt ? `下表沿用 ${esc(retainedShort)} 的记录` : '这次没读到，下表是上一次的记录'}。带“上次确认”的是旧数，带“本次没读到”的还等更新。</span>` : '';
+    const retainedTime = d.source_at || d.at;
+    const retainedAt = Number.isFinite(Date.parse(retainedTime)) ? stamp(retainedTime).trim() : sp(d.gap ?? d.summary?.gap).match(/(?:保留|沿用) (.+?) 的记录/)?.[1];
+    // 整批保留上一份时，表头标原记录的时刻；格子里的真实缺项仍各自说明。
+    const retainedShort = Number.isFinite(Date.parse(retainedTime)) && U.date(retainedTime) === U.date(Date.now()) ? U.time(retainedTime) : retainedAt;
+    const batchNote = batchFailed ? `<span>${retainedAt ? `下表是 ${esc(retainedShort)} 的记录` : '这次没读到，下表是上一次的记录'}。${retainedAt && d.read_error_kind === 'busy' ? '' : '带“上次确认”的是旧数，带“本次没读到”的还等更新。'}</span>` : '';
     const localCaption = localNote ? `<span>${field(localNote, '本机说明')}</span>` : '';
     // 表里出现备份结果分档时，在表头说明确数和估档的区别。
     // 按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现备上数大于等于没备上数算大部分成功；变了改这句
@@ -118,7 +119,7 @@
       const tierNote = tierSeen ? '<span>G、H 盘按这一轮备上多少分档：没备上的不超过一半写“大部分成功”（黄），超过一半写“部分成功”（橙），一份也没备上才写“备份失败”（红）。份数没数全时照备份程序报的档位写，比例说不准；一点结果都没收到的，不算失败。</span>' : '';
       return batchNote || localCaption || tierNote ? `<caption class="pj-note">${batchNote}${localCaption}${tierNote}</caption>` : '';
     };
-    const refreshLabels = { read: '本次读到清单', failed: '本次没读到', not_recorded: '本次读取未登记', not_applicable: '本次无需读清单' };
+    const refreshLabels = { read: '本次读到清单', failed: '本次没读到', not_recorded: '没有核对时间记录', not_applicable: '本次无需读清单' };
     const columnHead = (key, name) => {
       const { observed_at, refresh_counts } = d.columns?.[key] || {};
       const reads = Object.entries({ read: '读到记录', failed: '本次没读到', not_recorded: '未登记', not_applicable: '不适用' })
@@ -126,7 +127,7 @@
       const time = reads.length && !batchFailed && observed_at ? `<small>本次读于<br>${tableText(stamp(observed_at).trim())}</small>` : '';
       return `<th scope="col">${esc(name)}${time}${reads.map(read => `<small>${tableText(read)}</small>`).join('')}</th>`;
     };
-    const reasons = { generated_from_system_inventory: '由系统信息生成，没有原件目录', task_profile_binding_unavailable: '没登记来源目录', backup_manifest_unavailable: '备份清单暂时读不到', source_config_unavailable: '来源配置暂时读不到', read_failed: '本次没读到' };
+    const reasons = { generated_from_system_inventory: '由系统信息生成，没有原件目录', task_profile_binding_unavailable: '用户目录这次没读到', backup_manifest_unavailable: '备份清单这次没读到', source_config_unavailable: '来源配置这次没读到', read_failed: '本次没读到' };
     const reason = value => {
       if (value?.visibility || value?.public || value?.hidden || value?.hidden_block) return value;
       const text = typeof value === 'string' ? value : value?.text || value?.reason;
@@ -136,7 +137,10 @@
     };
     const localPaths = s => {
       const paths = s.local_paths?.length ? s.local_paths : s.local?.location?.paths;
-      if (!paths?.length) return textField(s.local_location_note || reason(s.missing?.local_paths || s.local?.missing?.location), '本地位置');
+      if (!paths?.length) {
+        const gap = s.missing?.local_paths || s.local?.missing?.location, code = gap?.reason_code ?? gap;
+        return textField(s.local_location_note || ((!gap && !offline() || ['not_recorded', 'read_failed'].includes(code)) ? '位置没读到' : reason(gap)), '本地位置');
+      }
       const path = value => {
         const html = field(value, '本地位置'), plain = U.fieldText(value, viewer);
         return html === esc(plain) && /^[a-z]:[\\/]/i.test(plain) ? html.replace(/([\\/])(?=[^\\/])/g, '$1<wbr>') : html;
@@ -197,8 +201,7 @@
         showConfirmation && confirmedAt && (cloud || copy?.count == null || Date.parse(confirmedAt) !== Date.parse(copy.checked_at)) && `上次核对 ${stamp(confirmedAt).trim()}`,
         original && D.sourceSubset(copy, stamp),
         copy?.content_at && `${content} ${stamp(copy.content_at).trim()}`,
-        // G、H 盘没核实又没有副本日期的，写明副本日期没登记（后台补上日期才判得了齐没齐）
-        !cloud && !original && state === 'unknown' && copy?.content_at == null && ({ not_recorded: '副本日期未登记', read_failed: '副本日期这次没读到' })[copy?.missing?.content_at?.reason_code ?? copy?.missing?.content_at],
+        !cloud && !original && state === 'unknown' && copy?.content_at == null && ({ not_recorded: '回执没写副本日期', read_failed: '副本日期这次没读到' })[copy?.missing?.content_at?.reason_code ?? copy?.missing?.content_at],
         cloud && !(batchFailed && refresh === 'failed') && refreshLabels[refresh]];
       // 后台给了这份副本这一轮的状态（如“本轮大部分成功，有文件跳过”）就照它写、不再绿色“齐了”；没给照旧（M607）
       const told = state === 'complete' && copy?.status_text != null && sp(U.fieldText?.(copy.status_text, viewer) ?? copy.status_text).trim();
@@ -227,8 +230,8 @@
       const evidenceLabel = gConfirmed ? '上次确认有副本' : '只核实部分副本';
       if (gEvidenceOnly) {
         if (refresh === 'failed') lines.unshift('本次未刷新');
-        const countNote = !countCode || countCode === 'not_recorded' ? '没有记录' : reason(countReason);
-        if (countMissing) lines.unshift(`份数：${U.fieldText(countNote, viewer)}`);
+        const countNote = !countCode || countCode === 'not_recorded' ? '份数没读到' : countCode === 'read_failed' ? '份数这次没读到' : `份数：${U.fieldText(reason(countReason), viewer)}`;
+        if (countMissing) lines.unshift(countNote);
       }
       const shownState = told ? 'gap' : gEvidenceOnly ? 'unknown' : state;
       const shownLabel = told || (gEvidenceOnly && evidenceLabel) || label;
@@ -245,8 +248,9 @@
       const notes = [...new Set((d.restore || []).filter(g => g.set === s.id).flatMap(g => [g.restore_sessions?.text, g.gap]).filter(note => note && !emptyWord(note)))];
       const why = state.note && (s.why && state.note === field(s.why, '状态说明')
         ? explain(s.why, '备份说明') : `<small>${state.note}</small>`);
+      const restoreNotes = notes.map(D.backupRestoreNote).map(note => note === '这页只记文件恢复，整机还原不在这里记' ? '只记文件恢复，不记整机还原' : note);
       const sizeAt = s.bytes == null ? '' : D.sizeEvidence(s, stamp);
-      return `<tr data-set="${esc(s.id)}"><th scope="row"><span class="backup-name">${state.tone === 'green' ? '' : state.lamp}<a href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${field(s.name, '备份资料')} ›</a></span>${why}</th><td class="backup-location">${localPaths(s)}</td><td>${s.bytes == null ? textField(s.missing?.bytes === 'read_failed' ? '这次没读到大小' : s.missing?.bytes ? reason(s.missing.bytes) : U.collectionText('大小', s, null, 'bytes'), '大小') : U.nowrap(D.count(s, 'bytes', U.gb))}${sizeAt ? `<small>${tableText(sizeAt)}</small>` : ''}</td>${Object.keys(names).map(key => copyCell(s, key)).join('')}<td class="backup-restore">${restore}${notes.map(note => `<small>${textField(D.backupRestoreNote(note), '恢复说明')}</small>`).join('')}</td><td>${actionHtml(s)}</td></tr>`;
+      return `<tr data-set="${esc(s.id)}"><th scope="row"><span class="backup-name">${state.tone === 'green' ? '' : state.lamp}<a href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${field(s.name, '备份资料')} ›</a></span>${why}</th><td class="backup-location">${localPaths(s)}</td><td>${s.bytes == null ? textField(s.missing?.bytes === 'read_failed' ? '这次没读到大小' : s.missing?.bytes ? reason(s.missing.bytes) : U.collectionText('大小', s, null, 'bytes'), '大小') : U.nowrap(D.count(s, 'bytes', U.gb))}${sizeAt ? `<small>${tableText(sizeAt)}</small>` : ''}</td>${Object.keys(names).map(key => copyCell(s, key)).join('')}<td class="backup-restore">${restore}${restoreNotes.map(note => `<small>${textField(note, '恢复说明')}</small>`).join('')}</td><td>${actionHtml(s)}</td></tr>`;
     });
     if (!rows.length) return U.html($('backup-matrix'), `<p class="pj-note">${esc(emptySets ? '没有备份资料' : missing('各类资料在各去处的副本'))}</p>`);
     U.html($('backup-matrix'), `<table class="backup-grid">${caption()}<colgroup>${[18,18,6,7,7,7,9,9,12,7].map(width => `<col style="width:${width}%">`).join('')}</colgroup><thead><tr><th scope="col">资料名</th><th scope="col">本地位置</th><th scope="col">大小</th>${Object.entries(names).map(([key, name]) => columnHead(key, name)).join('')}<th scope="col">恢复点</th><th scope="col">操作</th></tr></thead><tbody>${rows.join('')}</tbody></table>`);

@@ -250,7 +250,7 @@
   function fileNote(f, r) {
     const at = p => { const i = r.files.findIndex(x => x.path === p); return i >= 0 ? `第 ${i + 1} 份` : `<code>${esc(p)}</code>`; };
     const pulls = r.files.filter(x => x.importedBy && x.importedBy === f.path);
-    return [!f.read ? '<span class="op-warn">这份读不到</span>' : known(f.bytes) ? `${int(f.bytes)} 字节` : '大小没读到',
+    return [!f.read ? '<span class="op-warn">这份<wbr><span class="live-unit">这次没读到</span></span>' : known(f.bytes) ? `${int(f.bytes)} 字节` : '大小没读到',
       f.resolved && f.resolved !== f.path && `链到 <code>${esc(f.resolved)}</code>`,
       ...pulls.map(x => `用 @${esc(baseName(x.path))} 把${at(x.path)}引进来`),
       f.importedBy && `由${at(f.importedBy)}引进来`,
@@ -344,7 +344,7 @@
       const path = pathParts(esc(file));
       const top = many || on ? `<p class="op-file"><b>第 ${i + 1} 份 · ${path}</b><span>${f.rewritten ? U.visitorRewrittenTag('这一份', '', viewer) : ''}${[words(f.characters),
         on && known(f.tokens) && `${near ? '约 ' : ''}${int(f.tokens)} token`].filter(Boolean).join(' · ')}</span></p>` : '';
-      if (!f.readable) return `${top}<p class="tp-empty">这一份读不到原文。</p>`;
+      if (!f.readable) return `${top}<p class="tp-empty">这份这次没读到。</p>`;
       if (!f.blocks.length) return `${top}<p class="tp-empty">这一份是空的。</p>`;
       return top + f.blocks.map((b, j) => blockHtml(b, h, `same-${key}-${j}`)).join('');
     };

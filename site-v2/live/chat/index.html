@@ -92,7 +92,8 @@
   <div class="field" aria-hidden="true"></div>
   <a class="back" href="/live/chats/" data-back data-mo-rise>AI 对话</a>
   <ul class="notices" id="notices" aria-live="polite"></ul>
-  <article class="card route-head route-head--card" id="hero" data-tone="off" data-pic="right" data-mo-rise>
+  <div id="chat-loading" role="status" aria-label="加载中" hidden></div>
+  <article class="card route-head route-head--card" id="hero" data-tone="off" data-pic="right" data-mo-rise hidden>
     <div class="card__glow" aria-hidden="true"></div>
     <div class="card__glass glass">
     <span class="route-art route-head__art" aria-hidden="true"></span>
@@ -108,7 +109,7 @@
     </div>
     </div>
   </article>
-  <div class="route-body" id="rec">
+  <div class="route-body" id="rec" hidden>
     <section class="route-card route-plan" id="plan-box" data-mo-rise>
       <div class="route-plan__label"><span class="route-badge" data-ico="plan" aria-hidden="true"></span><div><h2 class="route-h__text rec-part">计划</h2><p class="route-plan__sub" id="plan-sub"></p></div></div>
       <div class="route-plan__line"><ol class="route-line" id="plan"></ol><p class="route-plan__note" id="plan-note" hidden></p></div>
