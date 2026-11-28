@@ -468,7 +468,10 @@
       b.foot.hidden = b.more.hidden && b.close.hidden;
       b.more.setAttribute('aria-expanded', String(!!revealed));
       b.main.classList.toggle('is-expanded', !!revealed);
-      U.html(b.more, `${b.stepLabel?.(left, revealed) || `展开（还有 ${num(left)} 条）`} <span class="more__chev">›</span>`);
+      const total = changeLog?.total, remaining = Number.isFinite(total) ? Math.max(0, total - changeShown(b)) : left;
+      const expand = `展开（还有 ${num(remaining)} 条）`;
+      U.html(b.more, `${b.stepLabel?.(remaining, revealed) || expand} <span class="more__chev">›</span>`, false);
+      if (!b.page.disabled) U.html(b.page, `${remaining && Number.isFinite(total) ? expand : '更早的改动'} <span class="more__chev">›</span>`, false);
       changeCounts(b);
       requestAnimationFrame(() => fitChanges(b));
     }
@@ -807,12 +810,12 @@
     return { key: it.id || `change-${index}`, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="pj-tl-at">${esc(stamp(it.at))}</span><span class="pj-tl-copy"><span class="row__title">${keepWords(title, true)}</span>${count}${note ? ` ${note}` : ''}</span></p></div><span></span>` };
   }
   async function loadChanges(b) {
-    const cursor = changeLog?.next, epoch = changeEpoch, label = b.page.innerHTML;
-    if (!cursor || changeRefill || changeRange !== shownChangeRange) return;
+    const cursor = changeLog?.next, epoch = changeEpoch, range = changeRange;
+    if (!cursor || changeRefill || range !== shownChangeRange) return;
     b.page.disabled = true; U.html(b.page, '正在读…', false);
     try {
-      const current = () => epoch === changeEpoch && cursor === changeLog?.next && !changeRefill;
-      const result = await retryPage(() => getChanges(cursor), current, () => publishChanges(true));
+      const current = () => range === changeRange && epoch === changeEpoch && cursor === changeLog?.next && !changeRefill;
+      const result = await retryPage(() => getChanges(cursor, range), current, () => publishChanges(true));
       if (!current()) return;
       const page = result?.meta?.status < 400 && changePacket(result);
       if (!page?.items?.length) {
@@ -824,17 +827,22 @@
       // 接着读到的一页：露出新来的头一批（这颗按钮只在已读到的都露完时才出）
       b.reveal ??= new Map(); b.reveal.set('', Math.max(0, changeLog.items.length - (b.groupPreview || 0)) + (b.step || BATCH.rows));
       changeLog = extended; publishChanges();
-    } finally { b.page.disabled = false; U.html(b.page, label, false); }
+    } finally { b.page.disabled = false; syncPage(b); }
+  }
+  function changeShown(b) {
+    const { loaded, preview } = b;
+    const asked = Math.min(loaded, preview + (b.reveal?.get('') || 0)), shown = loaded - asked === 1 ? loaded : asked;
+    return shown;
   }
   function changeCounts(b) {
-    const { loaded, preview } = b, total = changeLog?.total;
-    const asked = Math.min(loaded, preview + (b.reveal?.get('') || 0)), shown = loaded - asked === 1 ? loaded : asked;
+    const { loaded } = b, total = changeLog?.total, shown = changeShown(b);
     const previousRange = shownChangeRange !== changeRange && changeLog && historyRanges.find(([range]) => range === shownChangeRange)?.[1];
     const count = [previousRange, ...(loaded && !custom?.changes?.step ? [shown !== total && `最近 ${num(shown)} 条`, Number.isFinite(total) && `共 ${num(total)} 条`] : [])].filter(Boolean).join(' · ');
     const status = changeIssue === true ? !changeLog && '加载中' : changeIssue || (!changeLog && '加载中');
-    const cutoff = (isStale(changeLog) || changeIssue || U.offline?.()) && (changeLog?.source_at || changeLog?.at);
+    const cutoff = changeLog?.source_at || changeLog?.at;
     b.note.hidden = !count && !status && !cutoff;
-    U.html(b.note, [esc(count), cutoff && esc(`数据截至 ${stamp(cutoff)}`), status && U.fieldHtml(status, { name: '改动记录', kind: projectViewer })].filter(Boolean).join('<br>'));
+    const summary = [esc(count), cutoff && esc(`数据截至 ${stamp(cutoff)}`)].filter(Boolean).join(' · ');
+    U.html(b.note, [summary, status && U.fieldHtml(status, { name: '改动记录', kind: projectViewer })].filter(Boolean).join('<br>'), false);
   }
   function showArtifactCutoff(b) {
     if (!b || !artsState) return;
@@ -1194,8 +1202,11 @@
         const rangeLabel = historyRanges.find(([key]) => key === artifactRange)[1];
         const empty = reading ? '加载中' : versionMore ? '正在往后读这版的改动记录…' : artifactVersion ? (b.versionFailed || missingArts ? '这版的改动记录这次没读到' : '这版没有改动记录') : arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? missingText(artsState, '成品') : artifactRange === 'all' ? '还没有产物' : `${rangeLabel}没有新登记的成品`;
         const label = artifactVersion ? `${artifactVersion} 规则改动` : '成品';
+        const total = artifactRange === 'all' ? arts?.total : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'];
+        const cutoff = arts?.source_at || arts?.at;
+        const note = artifactVersion ? arts?.text : [Number.isFinite(total) && `共 ${num(total)} 条`, cutoff && `数据截至 ${stamp(cutoff)}`, arts?.text].filter(Boolean).join(' · ');
         if (pageSize) b.preview = pageSize;
-        fill(b, { label, about: sharedAt ? stamp(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), total: artifactVersion ? items.length : artifactRange === 'all' ? arts?.total : null, note: arts?.text, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty }, animate);
+        fill(b, { label, about: sharedAt ? stamp(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty }, animate);
         if (artifactVersion) {
           b.el.classList.add('ab-version-artifact');
           b.head.insertAdjacentHTML('beforeend', `<a class="ab-link ab-return" href="${esc(route('/live/project/?id=agents#artifacts'))}">‹ 返回成品</a>`);
@@ -1225,7 +1236,6 @@
         b.reading.hidden = !changed;
         U.html(b.reading, changed ? `最近一次提交 ${esc(stamp(changed.at))}${hasText ? ` · ${U.fieldHtml(restricted(changed) ? changed : changed.text, { name: '提交说明', kind: projectViewer })}` : ''}` : '');
         syncPage(b);
-        if (b.page.textContent !== '正在读…') U.html(b.page, '更早的改动 <span class="more__chev">›</span>');
         right.push(b);
       }
       const local = localChanges;

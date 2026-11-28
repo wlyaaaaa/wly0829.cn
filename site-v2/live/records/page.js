@@ -18,8 +18,13 @@
   const recordAt = id === 'pcconfig' && Object.hasOwn(artifactRecordFields, section) && params.get('record');
   const archives = section === 'archives', knowledge = id === 'daily-preferences' && /^group-[0-5]$/.test(section);
   const wechatArchive = id === 'wechatdirect' && ['archive_records', 'owner_archives'].includes(section);
-  if (wechatArchive) $('record-body').before($('record-note'));
+  if (wechatArchive) {
+    $('record-note').classList.add('rec-archive-note');
+    $('record-body').before($('record-note'));
+  }
   const pageDwell = id === 'wly0829.cn' && section === 'dwell';
+  const siteSpeed = id === 'wly0829.cn' && section === 'speed';
+  if (wechatArchive || id === 'wly0829.cn' && section === 'crawlers') $('record-body').classList.add('rec-compact');
   if (pageDwell) $('record-body').classList.add('rec-dwell');
   // 只在最外面挂一个（LOOKS1126 ②）：本人版说明书这一类（资料速查除外）类名旁已挂“这一类的认识原文访客看不到”，
   // 下面各条正文、详细内容再标“访客看不到”的不再重复挂；“对外换了说法”照旧挂。类名本身被标了的，类名旁挂的是那个签，各条照旧挂
@@ -96,11 +101,7 @@
       ['page', '页面'], ['observed_seconds', '累计可见秒数'], ['samples', '有时长的次数'],
       ['unknown_opens', '时长未知的次数'], ['median_seconds', '时长中位数（秒）'], ['last_report_at', '最后回传时刻'],
     ],
-    'wly0829.cn/speed': [
-      ['group', '省份和运营商'], ['ttfb_ms', '首字节（毫秒）'], ['ttfb_samples', '首字节样本数'],
-      ['dom_ms', '页面就绪（毫秒）'], ['dom_samples', '就绪样本数'],
-      ['load_ms', '加载完成（毫秒）'], ['load_samples', '加载完成样本数'],
-    ],
+    'wly0829.cn/speed': [['group', '地点和运营商'], ['ttfb', '首字节'], ['dom', '页面就绪'], ['load', '加载完成']],
     'wly0829.cn/crawlers': [['ua', '爬虫'], ['requests', '请求数'], ['dates', '日期']],
   };
   // 后台多给的几列（原件书架未走完的位置、手机每天的计步和应用清单）：两版同一套，回包里有这一列就画，没有就不摆（本人禁令 11-24 14:16）
@@ -398,7 +399,8 @@
       columns, caption, hasNext: next != null,
       empty: uncertain ? text(emptyNote) : extra?.empty || (hiddenOnly ? hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录') || marker({ visibility: 'owner' }, recordViewer, '这些记录') : text(emptyNote)),
     });
-    drawRecordNote(d, [extra?.note, !hiddenOnly && d.hidden && (hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录'))]);
+    const dash = (siteSpeed || pageDwell) && rows.some(r => r.cells?.includes('—'));
+    drawRecordNote(d, [extra?.note, !hiddenOnly && d.hidden && (hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录')), dash && '— 表示这一项还没有记录']);
     drawToc(ordered);
     recordRead.done();
     U.land();
@@ -540,14 +542,9 @@
     const key = `${id}/${section}`;
     const spec = extraBusinessFields[key] || businessFields[key];
     if (!spec || !ordered.length) return null;
-    const field = (row, name) => {
-      const reading = row[name] ?? row[`${name}_gap`];
-      if (reading != null || key !== 'wly0829.cn/speed') return reading;
-      const [metric, unit] = name.split('_');
-      return row[metric]?.[unit === 'ms' ? 'median' : 'samples'];
-    };
+    const field = (row, name) => row[name] ?? row[`${name}_gap`];
     const [name, ...rest] = spec;
-    const fields = rest.filter(([key]) => ordered.some(r => field(r, key) != null));
+    const fields = rest.filter(([key]) => siteSpeed || ordered.some(r => field(r, key) != null));
     const columns = [name, ...fields].map(([id, label]) => ({ id, label }));
     const rows = ordered.map((r, i) => {
       const row = bookRow(r, d, i, r[name[0]]);
@@ -555,8 +552,15 @@
       const cells = fields.map(([key, label, kind]) => {
         if (row.locked) return '';
         let value = field(r, key);
+        if (siteSpeed) {
+          const ms = r[`${key}_ms`] ?? r[key]?.median, samples = r[`${key}_samples`] ?? r[key]?.samples;
+          value = Number.isFinite(ms) && samples > 0 ? `${Math.round(ms)} 毫秒（${samples} 个样本）` : '—';
+        }
+        if (key === 'dates' && value && !Array.isArray(value) && typeof value === 'object')
+          value = Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([day, count]) => day.replace(/^\d{4}-(\d\d)-(\d\d)$/, (_, m, d) => `${+m}月${+d}日`) + ` ${count} 次`).join('、');
         if (Array.isArray(value)) value = value.join('、');
         if (pageDwell && key.endsWith('_seconds') && Number.isFinite(value)) value = Number(value.toFixed(2));
+        if (pageDwell && (value == null || value === '')) value = '—';
         if (typeof value === 'string' && (key.endsWith('_at') || key === 'through' || kind === 'time')) value = format(value);
         // 本人版：后台在这一行的 visitor_labels 里标了这一列的（如原件书架的目录访客拿不到），格子里挂签
         const tag = U.visitorLabel(r, key, `这一行的${label}`, recordViewer);
