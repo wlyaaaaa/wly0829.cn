@@ -22,6 +22,12 @@
   // 最近几轮：先摆 5 轮，“再看 N 轮”每次多摆 20 轮，读到的不够就往后翻一页（长列表全站一个规则，本人 11-26 02:12）
   const FIRST = 5, STEP = 20;
   let shown = FIRST, more = [], cursor, paging = false, pageFailed = false, pageRetry;
+  let historyRead;
+  const describeStops = ['translator', 'message-review', 'weekly-rules'].includes(id);
+  const historyAt = st => st?.data?.at || st?.meta?.at;
+  const historyKey = st => `${T.viewerOf(st)}|${historyAt(st) || ''}`;
+  const beforeModel = row => row.status === 'incomplete' && row.worker?.kind === 'program'
+    && !row.check_only && ['failed', 'error'].includes(row.outcome);
   const F = (v, name) => T.field(v, viewer, name);
   const said = v => R.asOwner(v, viewer).trim().replace(/\s+/g, ' ').replace(/[。.]$/u, '')
     .replace(/^原因[：:]\s*/u, '');
@@ -162,6 +168,19 @@
     const next = st.next_at || c.next_at;
     return ['idle', T.stamp(next) != null ? `空着 · 下次 ${esc(when(next))}` : stalled(d) ? '空着 · 派活程序没按时跑，下次几点暂时算不出' : waiting ? `空着 · ${waiting}` : '空着'];
   }
+  function translatorResult(c, text, otherRound) {
+    const failure = /^(?:(.+?) · )?((?:这一轮)?没做成[：:]\s*)(.*)$/su.exec(text);
+    const project = viewer === 'owner' && (failure?.[1] || list(c.projects)
+      .map(p => F(p.name, '工程')).filter(name => name && text.startsWith(`${name} · `))
+      .sort((a, b) => b.length - a.length)[0]);
+    const body = failure ? (otherRound ? '' : failure[2]) + failure[3]
+      : project ? text.slice(project.length + 3) : text;
+    const withoutStop = value => value.trimEnd().replace(/[。！？.!?；;，,]+$/u, '');
+    const retained = /^(.*?)(仍用第\s*\d+\s*版)[。！？.!?；;]*\s*$/su.exec(body);
+    const reason = retained && withoutStop(retained[1]);
+    const result = reason ? `${reason}；${retained[2]}。` : body;
+    return project ? `${withoutStop(result)} · ${project}` : result;
+  }
   function hero(d, c, rows) {
     const last = rows.find(r => r.status !== 'running'), lt = last && tag(last);
     const [receipt, receiptAt] = reading('receipt', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
@@ -178,10 +197,8 @@
     const otherAt = id === 'translator' && last && receipt?.run_id && String(receipt.run_id) !== last.id
       ? when(receipt.started_at || receipt.at) : '';
     const rawResult = F(receipt?.text, '上次结果');
-    const result = id === 'translator' ? R.oneVersion(rawResult, true) : rawResult;
     const resultTitle = otherAt ? `${esc(otherAt)} 这一轮${receipt.success === false ? '没做成' : '的结果'}` : '上次结果';
-    const failure = otherAt && receipt.success === false && /^(?:(.+?) · )?(?:这一轮)?没做成[：:]\s*(.*)$/su.exec(result);
-    const resultBody = failure ? [failure[2], viewer === 'owner' && failure[1]].filter(Boolean).join(' · ') : result;
+    const resultBody = id === 'translator' ? translatorResult(c, R.oneVersion(rawResult, true), otherAt) : rawResult;
     return `<section class="glass ak-hero"><div class="ak-hero__copy">
         <div class="ak-hero__title"><h1>${title}</h1>${model ? (family ? `<a class="ak-pill" href="${esc(T.path(family))}">${model}</a>` : `<span class="ak-pill">${model}</span>`) : ''}</div>
         <p class="ak-hero__state">${lastText}${lastText ? '<span class="ak-sep">·</span>' : ''}现在：<span class="ak-dot" data-tone="${tone}"></span><b data-tone="${tone}">${status}</b></p>
@@ -213,6 +230,22 @@
   }
 
   // —— 最近几轮 ——
+  function stoppedHistory(other) {
+    if (!describeStops || other <= 0) return { text: '', other };
+    const rows = historyRead?.key === historyKey(runs) && historyRead.rows
+      || [...list(runs?.data?.items), ...more];
+    const distinct = [...new Map(rows.map(row => [row.run_id, row])).values()];
+    const preparation = distinct.filter(beforeModel).length;
+    const preparationTimeout = id === 'weekly-rules' ? distinct.filter(row => row.status === 'incomplete'
+      && row.worker?.kind === 'unknown' && /^整理各项目容易过时的数字和路径时超时/u.test(U.fieldText(row.reason, viewer))).length : 0;
+    if (preparation + preparationTimeout > other) return { text: '', other };
+    const text = [
+      preparation > 0 && `准备阶段就停了、没叫 AI 的 ${int(preparation)} 次`,
+      preparationTimeout > 0 && `整理资料时超时的 ${int(preparationTimeout)} 次`,
+    ].filter(Boolean).join('，');
+    return { text, other: other - preparation - preparationTimeout };
+  }
+
   function recent(rows, info) {
     // 右上角的总数：列表里除了叫 AI 跑的轮次，还有程序自己空查的、程序直接办没叫 AI 的；后台给了 counts 就分开写，免得和上面四个数里的“几轮”对不上
     const n = info.counts || {}, ai = known(n.runs) ? n.runs : null, checks = known(n.checks) ? n.checks : 0;
@@ -223,13 +256,15 @@
     const active = known(running) ? running : info.more ? null : shownRunning;
     const included = active > 0 ? `（含正在跑的 ${int(active)} 轮）` : active == null && shownRunning ? '（含正在跑）' : '';
     const waiting = known(n.waiting_for_access) ? n.waiting_for_access : 0;
-    const uncounted = other - waiting;
+    const finishedEarly = stoppedHistory(other - waiting);
     const translation = [ai > 0 && `翻译 ${int(ai)} 轮${included}`, checks > 0 && `程序查过、没有要翻的 ${int(checks)} 次`,
-      waiting > 0 && `资料锁着、没能查的 ${int(waiting)} 次`, uncounted > 0 && `不计入翻译轮次的记录 ${int(uncounted)} 条`].filter(Boolean).join('，');
+      waiting > 0 && `资料锁着、没能查的 ${int(waiting)} 次`, finishedEarly.text,
+      finishedEarly.other > 0 && `不计入翻译轮次的记录 ${int(finishedEarly.other)} 条`].filter(Boolean).join('，');
     const total = !known(info.total) || id === 'translator' && info.total === 0 ? '' : id === 'translator' && ai === info.total ? translation
       : ai == null || ai === info.total ? `共 ${int(info.total)} ${ai == null ? '条' : '轮'}${included}`
       : `共 ${int(info.total)} 条：${id === 'translator' ? translation
-        : `AI 跑的 ${int(ai)} 轮${included}${checks ? `，程序空查 ${int(checks)} 次` : ''}${other > 0 ? `，程序直接办、没叫 AI 的 ${int(other)} 次` : ''}`}`;
+        : [`AI 跑的 ${int(ai)} 轮${included}`, checks > 0 && `程序空查 ${int(checks)} 次`,
+          finishedEarly.text, finishedEarly.other > 0 && `程序直接办、没叫 AI 的 ${int(finishedEarly.other)} 次`].filter(Boolean).join('，')}`;
     const scope = total && `${known(info.days) ? `近 ${int(info.days)} 天` : '这段历史'}${total}`;
     const hint = [scope, when(old) && `${esc(when(old))} 的数`].filter(Boolean).join(' · ');
     const head = `<div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">≡</span><h2>最近几轮</h2>${hint ? `<small>${wordsIn(hint)}</small>` : ''}</div>`;
@@ -397,6 +432,25 @@
 
   // 再往后翻一页：第一页没摆完先摆，摆完了才去读下一页
   const runPageKey = st => `${T.viewerOf(st)}|${st?.data?.items?.[0]?.run_id || ''}`;
+  async function readStoppedHistory(st) {
+    if (!describeStops || !st.data?.next || st.offline || !historyAt(st)) return;
+    const { total, counts } = st.data;
+    const other = total - counts?.runs - counts?.checks - (counts?.waiting_for_access || 0);
+    const key = historyKey(st);
+    if (!(other > 0) || historyRead?.key === key || stoppedHistory(other).other === 0) return;
+    const job = historyRead = { key, rows: null };
+    const rows = [];
+    let nextBatch;
+    do {
+      const result = await Live.get('automation/runs', { category: id, status: 'incomplete', cursor: nextBatch }).catch(() => null);
+      if (historyRead !== job || historyKey(runs) !== key || historyKey(result) !== key
+          || !Array.isArray(result?.data?.items) || result.data.next && result.data.next === nextBatch) return;
+      rows.push(...result.data.items);
+      nextBatch = result.data.next;
+    } while (nextBatch);
+    job.rows = rows;
+    schedule();
+  }
   async function loadMore() {
     const info = allRuns();
     if (shown + STEP <= info.rows.length || !info.more) { shown += STEP; draw(); return; }
@@ -421,7 +475,7 @@
     onState(next) { state = next; schedule(); } });
   Live.watch('automation/runs', { category: id }, { phase(st) {
     if (runPageKey(st) !== runPageKey(runs)) { more = []; cursor = undefined; pageFailed = false; pageRetry = null; }
-    runs = st; schedule();
+    runs = st; schedule(); void readStoppedHistory(st);
   } });
   if (id === 'translator') Live.watch('automation/runs', { category: id, status: 'running' }, { phase(st) { runningRuns = st; schedule(); } });
   if (id === 'excerpt') Live.watch('automation/runs', { category: 'excerpt', date: today() }, { phase(st) { excerptToday = st; schedule(); } });
