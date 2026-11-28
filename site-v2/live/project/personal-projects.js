@@ -226,6 +226,9 @@
       <p class="row__sub">雨林壁纸上的彩色泡泡。</p>
       <div class="acts"><a class="btn btn--sm" href="${bubbleImage}" target="_blank" rel="noopener" data-mo-press>打开画面</a></div></div>
       <time class="pj-at" datetime="2026-11-28T04:54:53+08:00">11-28 04:54</time></li>`);
+    const note = board.querySelector('#artifacts [data-p="note"]')?.firstChild;
+    const label = note?.data?.replace(/^共 ([\d,]+) 条/, '成品 $1 条，另有屏保画面 1 张');
+    if (label && label !== note.data) note.data = label;
     observeImages(list);
   }
 
@@ -233,9 +236,9 @@
   window.ProjectPages = Object.assign(window.ProjectPages || {}, { [id]: { adapt, strip, board, columns } });
   if (page === 'emerald') {
     const host = document.querySelector('#pj-board');
-    new MutationObserver(() => wallpaperRows(host)).observe(host, { childList: true, subtree: true, attributeFilter: ['class'] });
+    new MutationObserver(() => wallpaperRows(host)).observe(host, { childList: true, characterData: true, subtree: true, attributeFilter: ['class'] });
   }
   if (page === 'steam') import('/live/project/interface.js')
-    .then(m => m.mountInterface(id, document.querySelector('#pj-board')))
+    .then(m => m.mountInterface(id, document.querySelector('#pj-side')))
     .catch(error => console.warn(error.message));
 })();
