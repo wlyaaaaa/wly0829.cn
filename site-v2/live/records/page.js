@@ -24,7 +24,9 @@
   }
   const pageDwell = id === 'wly0829.cn' && section === 'dwell';
   const siteSpeed = id === 'wly0829.cn' && section === 'speed';
-  if (wechatArchive || id === 'wly0829.cn' && section === 'crawlers') $('record-body').classList.add('rec-compact');
+  const siteCrawlers = id === 'wly0829.cn' && section === 'crawlers';
+  if (wechatArchive || siteCrawlers) $('record-body').classList.add('rec-compact');
+  if (siteCrawlers) $('record-body').classList.add('rec-crawlers');
   if (pageDwell) $('record-body').classList.add('rec-dwell');
   // 只在最外面挂一个（LOOKS1126 ②）：本人版说明书这一类（资料速查除外）类名旁已挂“这一类的认识原文访客看不到”，
   // 下面各条正文、详细内容再标“访客看不到”的不再重复挂；“对外换了说法”照旧挂。类名本身被标了的，类名旁挂的是那个签，各条照旧挂
@@ -98,7 +100,7 @@
     'agents/skill_coverage': [['host', 'AI'], ['last_skill', '最近一次用技能', 'time'], ['completed', '账本记到', 'time'], ['state_text', '状态']],
     'phone-collector/daily': dailyCounts,
     'wly0829.cn/dwell': [
-      ['page', '页面'], ['observed_seconds', '累计可见秒数'], ['samples', '有时长的次数'],
+      ['page', '页面'], ['observed_seconds', '停留秒数'], ['samples', '有时长的次数'],
       ['unknown_opens', '时长未知的次数'], ['median_seconds', '时长中位数（秒）'], ['last_report_at', '最后回传时刻'],
     ],
     'wly0829.cn/speed': [['group', '地点和运营商'], ['ttfb', '首字节'], ['dom', '页面就绪'], ['load', '加载完成']],
@@ -114,7 +116,7 @@
   extraBusinessFields['phone-collector/daily_exact'] = extraBusinessFields['phone-collector/daily'];
   const skills = ['skill_rows', 'skill_rows_owner'].includes(section);
   const book = window.LiveBook.create($('record-body'), bookSetup());
-  if (siteSpeed || pageDwell) {
+  if (siteSpeed || pageDwell || wechatArchive) {
     const sheet = document.createElement('div');
     sheet.className = 'rec-book-sheet';
     book.pages.before(sheet);
@@ -565,7 +567,7 @@
           value = Number.isFinite(ms) && samples > 0 ? `${Math.round(ms).toLocaleString('zh-CN')} 毫秒（${samples} 个样本）` : '—';
         }
         if (key === 'dates' && value && !Array.isArray(value) && typeof value === 'object')
-          value = Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([day, count]) => day.replace(/^\d{4}-(\d\d)-(\d\d)$/, (_, m, d) => `${+m}月${+d}日`) + ` ${count} 次`).join('、');
+          value = Object.keys(value).sort().map(day => day.replace(/^\d{4}-(\d\d)-(\d\d)$/, (_, m, d) => `${+m}月${+d}日`)).join('、');
         if (Array.isArray(value)) value = value.join('、');
         if (pageDwell && key.endsWith('_seconds') && Number.isFinite(value)) value = Number(value.toFixed(2));
         if (pageDwell && (value == null || value === '')) value = '—';

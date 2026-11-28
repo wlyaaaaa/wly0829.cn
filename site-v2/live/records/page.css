@@ -99,7 +99,12 @@
 #record-body.rec-compact .book-table col:not(.book-col-no, .book-col-name) { width: 25%; }
 #record-body.rec-compact .book-table col.book-col-name { width: auto; }
 #record-body.rec-compact .book-table :is(thead th, tbody > tr.book-row > td):last-child { text-align: right; }
-#record-body.rec-compact .book__caption { margin-block: 12px; }
+#record-body.rec-crawlers .book-table { table-layout: auto; }
+#record-body.rec-crawlers .book-table col.book-col-name { width: 100%; }
+#record-body.rec-crawlers .book-table col:nth-child(n + 3) { width: auto; }
+#record-body.rec-crawlers .book-table :is(th, td):nth-child(3) { text-align: right; white-space: nowrap; }
+#record-body.rec-crawlers .book-no { white-space: nowrap; }
+#record-body.rec-crawlers .book-cell--dates { min-width: 5em; overflow-wrap: normal; word-break: keep-all; }
 .rec-book-sheet { border-radius: var(--book-sheet-radius); background: var(--book-sheet-bg); box-shadow: var(--book-sheet-shadow); }
 .rec-book-sheet > .book__pages { background: none; box-shadow: none; }
 .rec-book-sheet > .book__caption { margin: 0; padding: 0 36px 12px; }
