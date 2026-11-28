@@ -40,11 +40,17 @@
     const period = shared ? U.sp(common.label) || windowText(common) : '';
     return known.length ? [period, ...known.map(({ text }) => text)].filter(Boolean).join('，') : d?.text || missing();
   }
-  // 页头结论：只有“已确认异常 0 组”才说没发现；要核实的、这次没读到的组跟在后面。
-  function conclusion(g) {
+  function conclusion(g, d) {
     const confirmed = g.confirmed?.length ?? 0, review = g.review || [], unread = g.unread || [];
     const programs = review.filter(x => /impersonation/.test(x.key || '') && Number.isInteger(x.programs)).reduce((n, x) => n + x.programs, 0);
-    return [confirmed ? `已确认异常 ${confirmed} 组` : '没发现确认的异常',
+    const firewall = d?.protection?.firewall?.enabled, block = d?.blocks?.protection;
+    const at = block?.source_at ?? block?.at;
+    const old = (U.isStale(block) || ['stale', 'unavailable'].includes(block?.state)) && Number.isFinite(Date.parse(at))
+      ? `（${U.date(at)} ${U.time(at)} 的数）` : '';
+    const setting = firewall === false ? '有防火墙配置未启用' + old
+      : firewall == null && !unread.some(row => row.key === 'protection')
+        ? block?.state === 'computing' ? '防火墙状态正在读取' : '防火墙状态这次没读到' : '';
+    return [confirmed ? `已确认异常 ${confirmed} 组` : !unread.length && !review.length && !setting && '没发现确认的异常', setting,
       review.length && `${review.length} 组要核实${programs ? `（${programs} 个程序待筛查）` : ''}`,
       unread.length && `${unread.length} 组这次没读到，结果不全`].filter(Boolean).join('，');
   }
@@ -361,7 +367,7 @@
         const you = U.you(document.documentElement.dataset.liveViewer);
         const name = g => U.fieldHtml(g.name, { name: '检测分组' });
         const lines = [
-          report('已确认异常', groups.confirmed, g => `${name(g)}（${[g.at && U.esc(day(g.at)) + ' 读到', who(g)].filter(Boolean).join('，')}）`, true),
+          report('已确认异常', groups.confirmed, g => `${name(g)}（${[g.at && U.esc(day(g.at)) + ' 读到', who(g)].filter(Boolean).join('，')}）`),
           report('这次没读到', groups.unread, g => `${name(g)}（${day(g.at) ? '最后读到 ' + U.esc(day(g.at)) : '之前也没读到过'}）`),
           report('需核实', groups.review, (g, i, items) => {
             const screening = /impersonation/.test(g.key || '');
@@ -381,7 +387,7 @@
       const title = headline(data, summaryGroup(data), hero.querySelector('[data-part="basis"]'));
       const counted = html => html.replace(/(<span class="live-unit">[^<]+ 个<\/span>进程身份)/g, '<span class="security-count">$1</span>');
       // 大标题先说结论（有没有确认的异常、几组要核实），退出和提权次数挪到下一行。
-      const verdict = groups && conclusion(groups), head = hero.querySelector('[data-part="head"]');
+      const verdict = groups && conclusion(groups, data), head = hero.querySelector('[data-part="head"]');
       let figures = hero.querySelector('[data-part="figures"]');
       if (verdict && !figures) { figures = document.createElement('p'); figures.className = 'hero__count'; figures.dataset.part = 'figures'; head.after(figures); }
       if (figures) { figures.hidden = !verdict; U.html(figures, verdict ? `<span>${counted(U.nowrap(title))}</span>` : ''); }
