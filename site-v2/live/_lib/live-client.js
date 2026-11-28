@@ -543,6 +543,9 @@
       const shownAt = latestStamp(active.filter(e => e !== main && e.listeners.size).map(dataAt));
       return { stage: 'online', homePartial: true, shownAt };
     }
+    if (main?.resource === 'tasks' && visibleMain?.data === null && sectionWaiting(main) && Date.now() >= sectionDeadline(main)) {
+      return { stage: 'retrying', say: RECONNECTING };
+    }
     if (loadingBanner && visibleMain?.data === null && (!main.answered || main.lagging)) {
       return { stage: 'loading', emptyHome: compactHome, say: '加载中' };
     }
