@@ -135,7 +135,7 @@
     if (!helpers.length) return [round.knownEmpty ? '这一轮没派帮手。' + summary : summary || esc(U.collectionText()), ''];
     const { counts } = R.tally(helpers, h => h.state || 'unknown', []);
     const results = [...counts].sort(([a], [b]) => Number(b === 'done') - Number(a === 'done'))
-      .map(([state, n]) => `${esc(state === 'unknown' ? '没读到结局' : CREW[state] || state)} ${n} 个`);
+      .map(([state, n]) => `${esc(state === 'unknown' ? STATE.ended_unknown : CREW[state] || state)} ${n} 个`);
     const lead = counts.get('done') === helpers.length ? '都做完了' : results.join('、');
     const reasons = [...new Set(helpers.map(h => h.reason).filter(Boolean))].map(reason => `<span class="is-failed">（出错：${reason}）</span>`).join('');
     const rows = helpers.map(h => {

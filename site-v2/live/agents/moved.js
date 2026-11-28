@@ -4,6 +4,8 @@
   const T = window.LiveTape, U = window.LiveUI, { esc } = U;
   const { HOSTS, list, known, int } = T;
   const PERIODS = [['all', '全部'], ['d7', '近 7 天'], ['d30', '近 30 天']], TOP = 5;
+  const SKILLS_UNREAD = '这段时间的技能没读到', SKILLS_UNUSED = '这段时间没用过技能';
+  const SKILLS_PENDING = '还没扫全，暂时没看到用过技能';
   const period = { talk: 'all', skills: 'all' };
   const drawn = new Set();
   let viewer = 'public', only = null, chips = () => '', skillsOpen = false, asof = at => `截至 ${T.when(at)}`;
@@ -46,19 +48,22 @@
   function skillModel(s) {
     const providers = providersOf(s), win = {}, labels = new Map();
     for (const [id] of PERIODS) {
-      const rows = new Map(), v = {}, own = {}, complete = {}, onlyTop = [];
+      const rows = new Map(), v = {}, own = {}, complete = {}, pending = {}, onlyTop = [];
       for (const p of providers) {
         const w = p.windows?.[id];
         v[p.fam.id] = num(w?.count);
         const full = Array.isArray(w?.skills), items = list(full ? w.skills : w?.top).filter(t => t?.label);
+        const scan = p.history_scan;
+        pending[p.fam.id] = scan?.status === 'partial' && scan.deferred_files > 0;
         complete[p.fam.id] = full && known(w.count) && p.lower_bound === false && !s.invalid_ledger_rows
+          && scan?.status === 'complete' && scan.deferred_files === 0
           && (id === 'all' || Date.parse(p.since) <= Date.parse(w.start));
         if (!full && items.length) onlyTop.push(p.fam.name);
         own[p.fam.id] = [...items].sort((a, b) => (num(b.count) || 0) - (num(a.count) || 0)).map(t => t.label);
         for (const t of items) { (rows.get(t.label) || rows.set(t.label, { name: t.label, v: {} }).get(t.label)).v[p.fam.id] = num(t.count); keepLabel(labels, t); }
         if (full) list(w?.top).forEach(t => keepLabel(labels, t));
       }
-      win[id] = { start: earliest(providers.map(p => dateKey(p.windows?.[id]?.start))), v, own, rows, complete, onlyTop, starts: startsOf(providers, id) };
+      win[id] = { start: earliest(providers.map(p => dateKey(p.windows?.[id]?.start))), v, own, rows, complete, pending, onlyTop, starts: startsOf(providers, id) };
     }
     const cat = Array.isArray(s.catalog) ? s.catalog : Array.isArray(s.catalog?.skills) ? s.catalog.skills : null;
     const catalog = cat && [...new Set(cat.map(c => typeof c === 'string' ? c : c?.label).filter(c => typeof c === 'string' && c))];
@@ -164,14 +169,19 @@
     const every = f ? (w.own[f] || []) : [...w.rows.values()].sort((a, b) => sum(b.v, HOSTS) - sum(a.v, HOSTS)).map(r => r.name);
     const hs = f ? HOSTS.filter(h => h.id === f) : HOSTS;
     const lower = hs.filter(h => s.lower[h.id]).map(h => h.name);
-    const missing = hs.filter(h => !known(w.v[h.id]) && !w.own[h.id]?.length).map(h => h.name);
+    const missing = hs.filter(h => !w.complete[h.id] && !(w.v[h.id] > 0) && !w.own[h.id]?.length);
+    const pending = missing.filter(h => w.pending[h.id]).map(h => h.name);
+    const unread = missing.filter(h => !w.pending[h.id]).map(h => h.name);
     const names = missing.length === hs.length ? every : [...new Set([...every, ...(s.catalog || [])])];
     const unused = names.filter(n => hs.every(h => skillCount(n, h, w) === 0));
     const visible = names.filter(n => !unused.includes(n));
     const hidden = Math.max(0, visible.length - TOP) + unused.length, fold = U.shouldFold(hidden);
     const rows = (skillsOpen || !fold ? visible : visible.slice(0, TOP)).map(n => w.rows.get(n) || { name: n, v: {} });
     const total = f ? w.v[f] : null;
-    const line = !f ? '' : known(total) ? `${fam(f).name} ${lead(p, w.starts[f] || w.start)}一共用了${s.lower[f] ? '至少' : ''} ${int(total)} 次技能${total === 0 ? '' : `，用到 ${every.length} 个`}` : rows.length ? `${fam(f).name} 这段时间的技能没采到` : '';
+    const zero = hs.every(h => w.complete[h.id] && w.v[h.id] === 0);
+    const empty = zero ? SKILLS_UNUSED : pending.length ? SKILLS_PENDING : SKILLS_UNREAD;
+    const line = !f || !rows.length ? '' : total > 0 ? `${fam(f).name} ${lead(p, w.starts[f] || w.start)}一共用了${s.lower[f] ? '至少' : ''} ${int(total)} 次技能，用到 ${every.length} 个`
+      : !every.length ? `${fam(f).name} ${empty}` : '';
     const more = fold ? `<button type="button" class="ag-more ag-skillmore" data-skills-more aria-expanded="${skillsOpen}">${skillsOpen ? '收起' : `另 ${hidden} 个技能`}<span class="tp-chev" aria-hidden="true"></span></button>` : '';
     const never = (skillsOpen || !fold) && unused.length ? `<div class="ag-unused"><p class="ag-unused__head">没用过的 ${unused.length} 个</p><div class="ag-hrows">${unused.map(n =>
       `<div class="ag-hrow is-unused">${skillName(n, s, w)}<span class="ag-hrow__track"></span><span class="ag-hrow__num"><b>没用过</b></span></div>`).join('')}</div></div>` : '';
@@ -179,16 +189,18 @@
     const behind = hs.filter(h => Date.parse(s.readAt) - Date.parse(s.through[h.id]) > 864e5).map(h => `${h.name} 只记到 ${T.when(s.through[h.id])}`);
     const lag = behind.length ? `${behind.join('、')}，之后用的还没入账` : '';
     const unverified = hs.filter(h => s.unverified[h.id] > 0).map(h => `${h.name} 有 ${int(s.unverified[h.id])} 份记录读不出来，里面用过的技能没算进来`);
-    // 全都没读到时上面空着那句已经说了，这里不再写一遍
+    // 空图已经交代原因，只在还有别家的数据时补各家的缺口。
     const notes = [line, lag, ...later, ...unverified, w.onlyTop.length ? `${w.onlyTop.join('、')} 只给了用得最多的 5 个，别的技能这一家那一段没画` : '',
-      missing.length && missing.length < hs.length ? `${missing.join('、')} 的技能这段时间还没采到` : '', lower.length ? `${lower.join('、')} 只记得到能确认的，写的是至少` : '',
+      !f && rows.length && (unread.length ? `${unread.join('、')} ${SKILLS_UNREAD}` : ''),
+      !f && rows.length && (pending.length ? `${pending.join('、')} ${SKILLS_PENDING}` : ''),
+      lower.length ? `${lower.join('、')} 只记得到能确认的，写的是至少` : '',
       known(s.invalid) && s.invalid > 0 ? `技能记录里有 ${int(s.invalid)} 行坏了，没算进来` : ''].filter(Boolean);
     const interval = s.refresh > 0 && (s.refresh % 60 ? `${int(s.refresh)} 秒` : T.duration(s.refresh));
     const reading = [asof(s.at, summaryAt), interval && `约每 ${interval}汇总一次`, s.latest && `最近一次用技能在 ${T.when(s.latest)}`].filter(Boolean).join(' · ');
     return `<section class="tp-panel ag-moved" id="skills-used">${head(key, '三家常用的技能', s.win.all.start, reading)}
       ${chips()}
       ${rows.length ? bars(rows, hs, s, w)
-        : `<p class="tp-empty">${missing.length === hs.length ? '这段时间的技能记录这次没读到，下一轮会自动再读。' : '这段时间没记到用过技能。'}</p>`}${never}${more}
+        : `<p class="tp-empty">${empty}。</p>`}${never}${more}
       <div class="ag-mfoot"><p class="tp-small">${notes.length ? `${esc(notes.join('；')).replace(/\d{2}-\d{2} 起才有记录/g, '<span class="ag-keep">$&</span>')}。` : ''}</p>${T.link(s.href, '全部技能 ›')}</div></section>`;
   }
   window.AgentsMoved = {
