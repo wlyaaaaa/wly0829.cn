@@ -102,6 +102,11 @@
     ? `${name}正在更新访客版，稍后自动补上。` : '';
   const statusKind = d => typeof d?.status_kind === 'string' && Object.hasOwn(KINDS, d.status_kind) ? d.status_kind : '';
   const sortVerb = d => statusKind(d) === 'archived' && d.sort_at_source === 'last_activity' ? '最后动静' : (KINDS[statusKind(d)] || KINDS.unknown).verb;
+  function statusReasonText(row, viewer) {
+    const reason = U.fieldText(row.status_reason, viewer).trim();
+    return statusKind(row) === 'archived' && row.sort_at_source === 'last_activity' && dayClock(row.sort_at)
+      && reason === '归档时刻没记下，按最后动静排序' ? '按最后动静排序' : reason;
+  }
   // 帮手名单：新回包在 helpers.items，旧回包是数组或 helpers.active
   const helperList = d => Array.isArray(d?.helpers) ? d.helpers : Array.isArray(d?.helpers?.items) ? d.helpers.items : d?.helpers?.active || [];
   function statusLabel(d, kind) {
@@ -156,7 +161,7 @@
   };
   const isRunning = row => (statusKind(row) || row.state) === 'running';
   U.chatFields = { peopleIn, totalOf, listedOf, earlierCount, bySortAt, isRunning, field, cell, appTag, contentLocked, contentLock, detailReply, stageLabel, originLabel, plain, states, rowState, quota, repeatsState, stepState, stepWord, planInfo, helperTotal, workingHelpers, helperActivity,
-    KINDS, statusKind, statusLabel, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList };
+    KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList };
   const badge = c => c?.compaction?.count >= 1 ? `<span class="chat-pill">压缩过 ${esc(c.compaction.count)} 次</span>` : '';
   function compactionFacts(event) {
     const { trigger, pre_tokens: tokens, pre_context_ratio: ratio } = event || {};
