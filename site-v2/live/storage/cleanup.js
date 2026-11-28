@@ -49,16 +49,15 @@
     const runs = (Array.isArray(c.runs) ? c.runs : []).filter(r => at(r.started_at) || at(r.finished_at)).sort((a, b) => (at(b.finished_at) ?? at(b.started_at)) - (at(a.finished_at) ?? at(a.started_at)));
     const done = runs.filter(r => r.result !== 'running' && at(r.finished_at));
     const last = done[0] || null, week = done.filter(r => now - at(r.finished_at) < 7 * DAY);
-    const days = Array.from({ length: 7 }, (_, i) => { const t = now - (6 - i) * DAY; return { key: K.dayKey(t), bytes: 0, runs: 0 }; });
-    for (const r of week) { const day = days.find(x => x.key === K.dayKey(at(r.finished_at))); if (day) { day.bytes += num(r.freed_bytes) || 0; day.runs++; } }
+    const days = Array.from({ length: 7 }, (_, i) => { const t = now - (6 - i) * DAY; return { key: K.dayKey(t), bytes: 0, runs: 0, measured: 0 }; });
+    for (const r of week) { const day = days.find(x => x.key === K.dayKey(at(r.finished_at))); if (day) { const bytes = num(r.freed_bytes); day.bytes += bytes ?? 0; day.runs++; if (bytes != null) day.measured++; } }
     const errors = week.filter(r => r.result === 'error'), deleted = week.reduce((n, r) => n + (num(r.protected_deleted) || 0), 0);
     // 按需更新快核（M928）：对照任务触发器的 Repetition.Interval 和接口 cleanup.interval_hours。
     const hours = c.interval_hours > 0 ? num(c.interval_hours) : null;
     const running = runs[0]?.result === 'running' ? runs[0] : null;
-    let next = at(c.next_run_at), estimated = false;
-    if (!next && last && hours && !running) { next = at(last.finished_at) + hours * 3600000; estimated = true; }
+    const planned = at(c.next_run_at), next = planned > now ? planned : null;
     const overdue = !!(!running && hours && last && now - at(last.finished_at) > lateHours(hours) * 3600000);
-    return { c, runs, last, week, days, total: days.reduce((n, x) => n + x.bytes, 0), errors, deleted, hours, next, estimated, overdue, running };
+    return { c, runs, last, week, days, total: days.reduce((n, x) => n + x.bytes, 0), errors, deleted, hours, next, overdue, running };
   }
 
   // 按需更新快核（M928）核法：“没按时跑”由下面 lateHours 计算，现两轮间隔再加 1 小时（间隔取 cleanup.interval_hours，现 6 小时，合计 13 小时）；变了核对“下次”那格
@@ -113,7 +112,11 @@
   function total(g, viewer) {
     if (!g?.last) return '<p class="cl-k">近 7 天共腾出</p><p class="cl-big is-gray">—</p>';
     const max = Math.max(...g.days.map(x => x.bytes), 1);
-    const bars = g.days.map((x, i) => `<li${i === 6 ? ' class="is-today"' : ''}><b style="--h:${x.bytes ? Math.max(4, Math.round(x.bytes / max * 66)) : 2}px" title="${esc(`${x.key} 腾出 ${K.size(x.bytes)} · ${x.runs} 轮`)}"></b><span>${esc(x.key)}</span>${i === 6 || x.bytes === max && x.bytes ? `<em>${esc(K.size(x.bytes))}</em>` : ''}</li>`).join('');
+    const bars = g.days.map((x, i) => {
+      const reading = !x.runs ? '没有清理记录' : !x.measured ? '腾出量没读到'
+        : `${x.measured < x.runs ? '已知腾出' : '腾出'} ${K.size(x.bytes)}`;
+      return `<li${i === 6 ? ' class="is-today"' : ''}><b style="--h:${x.bytes ? Math.max(4, Math.round(x.bytes / max * 66)) : 2}px" title="${esc([x.key, reading, x.runs && `${x.runs} 轮`].filter(Boolean).join(' · '))}"></b><span>${esc(x.key)}</span>${i === 6 && x.runs || x.bytes === max && x.bytes ? `<em>${esc(x.measured && x.measured === x.runs ? K.size(x.bytes) : reading)}</em>` : ''}</li>`;
+    }).join('');
     const recent = num(g.last.freed_bytes);
     const last = `最近一轮 ${when(g.last.finished_at)} ${recent == null ? '腾出量没读到' : `腾出 ${K.size(recent)}`}`;
     const incomplete = g.week.some(run => num(run.freed_bytes) == null);
@@ -207,12 +210,11 @@
     const minutes = num(g.last?.duration_seconds) ?? (g.last && at(g.last.started_at) ? (at(g.last.finished_at) - at(g.last.started_at)) / 1000 : null);
     const lastNote = g.last ? `上次 ${hm(g.last.finished_at)} ${g.last.result === 'ok' ? '跑完' : '结束'}${minutes != null ? ` · 用时 ${Math.max(1, Math.round(minutes / 60))} 分钟` : ''}` : '';
     const nextAt = g.next ? new Date(g.next).toISOString() : '';
-    const nextText = g.next ? `下次${g.estimated ? '约 ' : ' '}${U.date(nextAt) === U.date(new Date().toISOString()) || g.next - Date.now() < 18 * 3600000 ? hm(nextAt) : when(nextAt)}` : '下次';
+    const nextText = g.next ? `下次 ${U.date(nextAt) === U.date(new Date().toISOString()) ? hm(nextAt) : when(nextAt)}` : g.running ? '本轮清理' : g.last ? '最近一轮' : '';
     const nextNote = [g.running ? `正在跑 · ${hm(g.running.started_at)} 开始` : lastNote,
       g.running && [progress(g.running, viewer, g), g.c.q === 'stale' && '旧读数'].filter(Boolean).join(' · '),
-      g.estimated && `读不到自动任务的下次时间，按上次加 ${g.hours} 小时估`,
       !g.running && g.last && g.hours && `超过 ${lateHours(g.hours)} 小时没跑完一轮就标“没按时跑”`].filter(Boolean).map(cleanupWords).join('<br>');
-    const third = `<li${g.estimated || !g.next ? ' data-tone="gray"' : ''}>${ICON.clock}<div><b>${esc(nextText)}</b>${g.next ? '' : '<span class="cl-dash">—</span>'}${nextNote ? `<span>${nextNote}</span>` : ''}</div></li>`;
+    const third = nextText ? `<li${!g.next ? ' data-tone="gray"' : ''}>${ICON.clock}<div><b>${esc(nextText)}</b>${nextNote ? `<span>${nextNote}</span>` : ''}</div></li>` : '';
     // 按需更新快核（M928）核法：E:/PCConfig/tools/auto_cleanup_conversations.py 的 preserve_quotes，现 Codex、Claude 清前确认原话已存，缺时补存并回读，通过才继续；变了改下方提示
     const kept = num(g.last?.skipped_unsaved_conversations);
     const firstTile = g.last ? first : `<li data-tone="gray">${ICON.ok}<div><b>出错</b><span class="cl-dash">—</span></div></li>`;

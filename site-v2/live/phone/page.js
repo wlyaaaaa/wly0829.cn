@@ -30,6 +30,10 @@
   const readHtml = (id, name) => fh(readValue(id), name);
   const stampValue = value => value && typeof value === 'object' ? value : stamp(value);
   const stampHtml = value => fh(stampValue(value), '时间');
+  const batteryAt = () => {
+    const reading = metric('battery'), at = reading?.source_at ?? reading?.at;
+    return Number.isFinite(Date.parse(at)) ? stamp(at) : '';
+  };
   const formattedHtml = (raw, text, name) => fh(raw && typeof raw === 'object' ? raw : text, name);
   // 先认结构标记，再认占位字（“〈哪一样〉仅本人可见”，和旧的两种写法）。
   const marked = value => !!(value && typeof value === 'object' && (value.hidden || value.hidden_block || viewer === 'public' && (value.visibility === 'owner' || value.public === 'owner'))) || /(?:仅本人可见|可信设备可见|正在换说法)$/.test(sp(value));
@@ -296,7 +300,8 @@
     for (const li of host.querySelectorAll('li[data-key]')) {
       const a = rows?.[Number(li.dataset.key)]; if (!a) continue;
       const name = nameField(a), label = name === a || marked(name) ? U.fieldHtml(name, { name: '应用名', kind: viewer, marker: true }) : listName(a);
-      U.html(li.querySelector('.vz-rank__name'), label + (a.opens == null ? '' : `<small>打开 ${formattedHtml(a.opens, lowerText(a, 'opens', `${sp(a.opens)} 次`), '打开次数')}</small>`), false);
+      const title = label.replace(/Clash Meta for Android/g, '<span class="phone-unit">Clash Meta</span> <span class="phone-unit">for Android</span>');
+      U.html(li.querySelector('.vz-rank__name'), title + (a.opens == null ? '' : `<small>打开 ${formattedHtml(a.opens, lowerText(a, 'opens', `${sp(a.opens)} 次`), '打开次数')}</small>`), false);
       const bar = li.querySelector('.vz-rank__bar > i'); if (bar) { bar.style.setProperty('--v', max > 0 ? a[field] / max : 0); bar.hidden = a[field] == null; }
     }
   }
@@ -618,7 +623,10 @@
     else if (key === 'battery') {
       rangeBar(el, key, '电量和温度走势');
       const stack = document.createElement('div'); stack.className = 'phone-battery-overlay'; el.append(stack);
-      const host = chartHost(stack, '淡色底是在充电 · 左轴电量，右轴温度'), chart = C.create(host, { size: 'hero', lines: [{ id: 'battery', label: '电量', hue: 'violet' }], floor: 0, ceil: 100, showStartDate: true, sync });
+      const host = chartHost(stack, '淡色底是在充电 · 左轴电量，右轴温度'), chart = C.create(host, { size: 'hero', lines: [{ id: 'battery', label: '电量', hue: 'violet' }], floor: 0, ceil: 100, showStartDate: true, sync,
+        onRead([sample]) {
+          if (Number.isFinite(sample?.at)) host.querySelector('.chart__val b')?.append(` · ${stamp(new Date(sample.at * 1000).toISOString())}`);
+        } });
       const tempHost = chartHost(stack, '淡色底是在充电 · 左轴电量，右轴温度'); tempHost.parentElement.classList.add('phone-temp');
       const temp = C.create(tempHost, { size: 'hero', lines: [{ id: 'battery_temp', label: '电池温度', hue: 'pink' }], floor: 'auto', unit: '℃', sync,
         onRead(values) { const cell = tempHost.querySelector('.chart__val b'); if (cell) cell.textContent = temperature(values[0]?.value); } });
@@ -663,7 +671,11 @@
       const state = step?.status ?? step?.state, text = ({ online: '在采集', running: label === '电脑汇总' ? '正在汇总' : '正在执行', ok: label === '电脑汇总' ? '汇总成功' : '导入成功', success: '导入成功', succeeded: '导入成功', failed: '失败', error: '失败', offline: '没在采集' })[state];
       const times = [['记录于', step?.at], ['最近尝试', step?.attempted_at], ['采用的收件', step?.received], ['最近成功', step?.last_ok_at], ['下次汇总', step?.next_at]].filter(([, value]) => value);
       const shown = label === '手机采集器' ? roundText(step) : step?.text || (label === '电脑汇总' && !text ? step?.last_ok_at ? '上次汇总成功' : step ? '汇总状态没读到，回执没有状态' : '电脑汇总的回执没读到' : '');
-      return `<div><dt>${fh(label, '采集步骤', 'label')}</dt><dd>${U.status(step, { small: true }).lamp}${fh(shown || text || unread(), label)}${step?.error ? `<small class="phone-reading-note">${fh(step.error, `${label}原因`)}</small>` : ''}${times.map(([name, value]) => `<small class="phone-reading-note">${fh(name, '时间说明')} ${stampHtml(value)}</small>`).join('')}</dd></div>`;
+      const timeout = label === '理解库导入' && U.fieldText(step?.error, viewer) === 'TimeoutExpired';
+      const error = step?.error && fh(step.error, `${label}原因`);
+      const why = timeout ? `<details class="phone-reading-note"><summary>原始报错</summary><code>${error}</code></details>`
+        : error ? `<small class="phone-reading-note">${error}</small>` : '';
+      return `<div><dt>${fh(label, '采集步骤', 'label')}</dt><dd>${U.status(step, { small: true }).lamp}${fh(timeout ? '超时没导完' : shown || text || unread(), label)}${why}${times.map(([name, value]) => `<small class="phone-reading-note">${fh(name, '时间说明')} ${stampHtml(value)}</small>`).join('')}</dd></div>`;
     }).join('');
   }
   function details(key) {
@@ -750,7 +762,7 @@
       ['规格', ram != null || rom != null ? `${[ram != null && `${fh(ram, '运行内存')} GB 运行内存`, rom != null && `${fh(rom, '存储')} GB 存储`].filter(Boolean).join(' + ')}<small>标称</small>` : ''],
       ['电池', Number.isFinite(dev?.battery_mah) ? `${Math.round(dev.battery_mah).toLocaleString('en-US')} mAh` : dev?.battery_mah ? fh(dev.battery_mah, '电池容量') : ''],
       ['屏幕', screenText(dev?.screen)],
-      ['系统', [dev?.os_version && fh(dev.os_version, '系统'), s?.android != null && !/android/i.test(typeof dev?.os_version === 'string' ? dev.os_version : '') && `Android ${fh(s.android, 'Android 版本')}`, s?.build && fh(s.build, '系统版本')].filter(Boolean).join(' · ')],
+      ['系统', [dev?.os_version && fh(dev.os_version, '系统'), s?.android != null && !/android/i.test(typeof dev?.os_version === 'string' ? dev.os_version : '') && `Android ${fh(s.android, 'Android 版本')}`, s?.build && fh(s.build, '系统版本')].filter(Boolean).map(html => `<span class="phone-unit">${html}</span>`).join(' · ')],
       ['补丁', s?.patch ? fh(s.patch, '安全补丁') : ''],
     ].filter(([, html]) => html);
     const at = Number.isFinite(Date.parse(dev?.source_at)) && (dev.market_name || dev.soc || ram != null || rom != null || dev.os_version || dev.battery_mah || dev.screen) ? `<p class="phone-spec__at">规格截至 ${esc(U.date(dev.source_at))}</p>` : '';
@@ -890,7 +902,8 @@
         if (id === 'last_received') value.text = phone?.received?.last_at ? U.time(phone.received.last_at) : unread();
         const gap = /没有记录|还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|没读全|没记录|未记录|数据缺口|暂时读不到/.test(value.text || '') ? value.text : '';
         if (gap) { delete value.value; delete value.unit; value.text = ''; }
-        return { gap, key: id, label: pcOffline() && label === '现在' ? '电量' : label, ...value };
+        const timed = id === 'battery' && n != null && batteryAt();
+        return { gap, key: id, label: timed ? `电量 · ${timed}` : pcOffline() && label === '现在' ? '电量' : label, ...value };
       });
       const partial = partialSignals(key);
       const display = summary && (key === 'usage' && typeof summary === 'string' ? summary : humanText(summary));
@@ -938,7 +951,8 @@
   function render() {
     hero.classList.toggle('phone-unread', done && phone?.state === 'unknown' && !pcOffline());
     const heading = headText(phone), headingGap = /没有记录|还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|没读全|没记录|暂时读不到/.test(heading);
-    U.html(part('head'), U.status(phone).lamp + U.head(headingGap || marked(heading) ? '手机' : heading, { lamp: false }));
+    const headingAt = /电量\s*\d{1,3}\s*%/.test(heading) && batteryAt();
+    U.html(part('head'), U.status(phone).lamp + U.head(headingGap || marked(heading) ? '手机' : [heading, headingAt].filter(Boolean).join(' · '), { lamp: false }));
     const screen = metric('screen_on'), usage = phone?.blocks?.usage, usageHasCutoff = U.isStale(usage) &&
       (U.isReadingCutoff(usage.stale_text || usage.reason) || Number.isFinite(Date.parse(usage.source_at ?? usage.at)));
     let old = pcOffline() ? phone?.state === 'unknown' ? missing : '' : phone?.state === 'offline' ? [U.staleText({ ...phone, stale: true }, phone.received?.last_at), phone.offline?.cause].filter(Boolean).join(' · ')
@@ -966,7 +980,8 @@
       const value = id === 'sim2' ? (sp(val('net_kind')).startsWith('sim') ? netText() : reading('default_data_sim')) : reading(id);
       if (marked(value) || !value && pcOffline()) return '';
       const text = /还在采集|开始记/.test(value) || label && value.startsWith(label) ? value : label + value;
-      return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><a class="mach__tag" href="#grp-${key}" data-goto="${key}" style="left:${pos[0]}%;top:${pos[1]}%">${fh(text, label || '手机读数', 'button')}</a>`;
+      const timed = id === 'battery' && val(id) != null && batteryAt();
+      return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><a class="mach__tag" href="#grp-${key}" data-goto="${key}" style="left:${pos[0]}%;top:${pos[1]}%">${fh(text, label || '手机读数', 'button')}${timed ? `<small>${esc(timed)}</small>` : ''}</a>`;
     }).join(''));
     if (done && phone?.state === 'unknown' && !pcOffline()) for (const key of ['devs', 'system', 'tags', 'lines']) U.html(part(key), '');
     const odd = phone?.state === 'online' ? (phone?.odd || []).filter(o => !/解锁/.test(o.text)) : [];

@@ -20,6 +20,7 @@
 #attention .stut__t { grid-row: auto; }
 #attention .stut__s { white-space: normal; overflow-wrap: anywhere; }
 .page--notifications .notify-nw { white-space: nowrap; }
+.page--notifications .notify-meaning b { font-weight: inherit; }
 #attention .grp__chapter { min-height: 0; }
 #attention .grp:not(.is-open) .grp__chapter { min-height: 0; }
 #attention .card__glow { opacity: .08; }
@@ -69,7 +70,8 @@
 .page--notifications [data-status="failed"] :is(.stut__s, .notify-state) { color: #c2407f; }
 #attention [data-status="recovered"] .stut__s { color: #00A650; }
 .page--notifications :is([data-status="unsure"], [data-status="not_started"]) :is(.stut__s, .notify-state) { color: #a36a21; }
-.delivery-table th:nth-child(2) { width: 30%; }
+.delivery-table th:nth-child(2) { width: 36%; }
+.delivery-table th:nth-child(3) { width: 16%; }
 .notify-all { margin-top: 22px; }
 .notify-all__head { display: flex; align-items: baseline; gap: 18px; padding: 24px 64px; border-radius: var(--radius, 28px); cursor: pointer; list-style: none; transition: background-color .2s; }
 .notify-all__head::-webkit-details-marker { display: none; }

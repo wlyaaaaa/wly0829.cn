@@ -104,6 +104,8 @@
   const categoryScope = scope => scope === 'whole_volume' ? '整块盘' : '按登记的目录统计';
   const hasDiskVolumes = disk => Array.isArray(disk.volume) && disk.volume.length > 0 && disk.volume.every(id => typeof id === 'string' && /^[a-z]:?$/i.test(id));
   const hasDiskReading = disk => disk.life_remaining_pct != null || disk.written_tb != null;
+  const keepStorageWords = html => html.replace(/(^|>)([^<]+)/g, (_, start, text) =>
+    start + text.replace(/工作目录合计|子任务产物|TimeAudit PostgreSQL|(?:[\w.-]+ )?(?:USB )?Device\b|合计/g, '<span class="st-unit">$&</span>'));
   const diskLifeHeading = '<span style="white-space:nowrap">剩余寿命</span>';
   const diskHealthMissing = `SSD ${diskLifeHeading}与累计写入暂时读不到`;
   function renderHealth(disks) {
@@ -118,7 +120,7 @@
       const detail = [['剩余寿命', disk.life_remaining_pct_read_at], ['累计写入', disk.written_tb_read_at]]
         .filter(([, at]) => Number.isFinite(Date.parse(at)))
         .map(([label, at]) => `${label} ${when(at)} 读到`).join(' · ');
-      return `<tr><th scope="row" title="${esc(detail)}">${esc(name)}</th><td>${esc(life || '—')}</td><td>${esc(written || '—')}</td></tr>`;
+      return `<tr><th scope="row" title="${esc(detail)}">${keepStorageWords(esc(name))}</th><td>${esc(life || '—')}</td><td>${esc(written || '—')}</td></tr>`;
     });
     const gap = visible.find(disk => !hasDiskReading(disk) && hasDiskVolumes(disk) && disk.volume.some(id => K.letter(id) === 'D'))?.health_gap;
     const explain = field(gap, 'D 盘健康读数说明');
@@ -312,7 +314,7 @@
       const bar = Math.max(0, usageBytes(c)) / maxUsage * 100;
       const amount = esc(fieldValue(c.bytes, '分类占用', n => bytes(n, c, 'bytes'))) ||
         (c.id === 'recovery_versions' ? '各盘恢复包<span style="white-space:nowrap">大小</span>这次<span style="white-space:nowrap">没读到</span>' : '还没读到占用');
-      return `<li id="cleanup-${esc(c.id)}"><details data-key="${esc(c.id)}"><summary class="st-use"><span>${htmlField(c.name || c.label, '分类名称')}</span><span class="st-use__bar" aria-hidden="true"><i style="width:${bar}%"></i></span><strong>${amount}</strong>${tag ? `<span class="st-tag">${esc(tag)}</span>` : '<span></span>'}<span class="st-use__arrow" aria-hidden="true">›</span></summary>
+      return `<li id="cleanup-${esc(c.id)}"><details data-key="${esc(c.id)}"><summary class="st-use"><span>${keepStorageWords(htmlField(c.name || c.label, '分类名称'))}</span><span class="st-use__bar" aria-hidden="true"><i style="width:${bar}%"></i></span><strong>${amount}</strong>${tag ? `<span class="st-tag">${esc(tag)}</span>` : '<span></span>'}<span class="st-use__arrow" aria-hidden="true">›</span></summary>
         <div class="st-use__detail">${[esc(usage).replace(/全盘(?:合计)?|合计/g, '<span style="white-space:nowrap">$&</span>'), esc(change), ...local].filter(Boolean).map(note => `<p class="row__sub">${note}</p>`).join('')}</div></details></li>`;
     }, hidden);
     U.html($('measured'), measurement(d));
