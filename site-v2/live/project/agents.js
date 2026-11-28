@@ -18,15 +18,12 @@
   const day = s => s.replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, m, d) => `${y ? y + '年' : ''}${+m}月${+d}日`);
   const footer = (...parts) => `<div class="ab-footer">${parts.filter(Boolean).join('')}</div>`;
 
-  function historyEntry(event, stamp) {
-    const effective = stamp(event.at);
-    const notes = [['记入流水', event.observed_at], ['建立版本', event.created_at]]
+  function historyNotes(event, stamp) {
+    return [['记入流水', event.observed_at], ['建立版本', event.created_at]]
       .map(([title, at]) => {
-        if (!at || effective && Math.abs(Date.parse(at) - Date.parse(event.at)) < 60000) return '';
+        if (!at || event.at && Math.abs(Date.parse(at) - Date.parse(event.at)) < 60000) return '';
         return `${title} ${stamp(at)}`;
-      }).filter(Boolean);
-    return `<li>${link(RULES, event.version, false)}<span>${esc(effective || event.time_gap || '生效时刻未留')}</span>
-      <span>${event.kind === 'rolled_back' ? '退回' : '发布'}</span><small>${esc(notes.join(' · '))}</small></li>`;
+      }).filter(Boolean).join(' · ');
   }
 
   function timeline(block, events, current, stamp) {
@@ -38,9 +35,14 @@
     const dots = events.slice(start, end).map((e, i) => `<li${i + start === currentIndex ? ' aria-current="true"' : ''}>${link(RULES, e.version, false)}<small>${esc(stamp(e.at) || '时刻未留')}${e.kind === 'rolled_back' ? ' · 退回' : ''}</small></li>`).join('');
     const windowHtml = `<div class="ab-history-nav">${button(1, '‹ 更早', page < max)}${button(-1, '较新 ›', page > 0)}</div><ol class="ab-axis" aria-label="规则生效时间">${dots}</ol>`;
     const shown = block.historyShown || 12;
-    const entries = events.slice(-shown).reverse().map(e => historyEntry(e, stamp)).join('');
-    const list = `<div class="ab-history-head" aria-hidden="true"><span>版本</span><span>生效时间</span><span>动作</span><span>补充时间</span></div>
-      <ol role="list">${entries}</ol>`;
+    const rows = events.slice(-shown).reverse().map(event => ({ event, notes: historyNotes(event, stamp) }));
+    const hasNotes = rows.some(row => row.notes);
+    const entries = rows.map(({ event, notes }) => `<li>${link(RULES, event.version, false)}
+      <span>${esc(stamp(event.at) || event.time_gap || '生效时刻未留')}</span><span>${event.kind === 'rolled_back' ? '退回' : '发布'}</span>
+      ${hasNotes ? `<small>${esc(notes)}</small>` : ''}</li>`).join('');
+    const list = `<div class="ab-history-list${hasNotes ? ' has-notes' : ''}">
+      <div class="ab-history-head" aria-hidden="true"><span>版本</span><span>生效时间</span><span>动作</span>${hasNotes ? '<span>补充时间</span>' : ''}</div>
+      <ol role="list">${entries}</ol></div>`;
     const more = shown < events.length ? '<button type="button" data-rule-more>再看 12 条 ›</button>' : '';
     return { windowHtml, list, more };
   }
@@ -71,7 +73,7 @@
       <div class="ab-weeks"><p>两周发布 ${published()}<br>有记录以来退回 ${rollbacks == null ? '—' : `${num(rollbacks)} 次`}</p><div class="ab-weeks-bars">${bars}</div></div>
     </div>
     <details class="ab-events"${details ? ' open' : ''}><summary class="live-disclosure">逐版记录 ${num(events.length)} 条 <span class="disclosure-chev">›</span></summary>
-      <div class="ab-history-list">${timelineHtml.list}</div>${from && history.history_gap ? `<p class="ab-muted">${esc(stamp(from))} 开始记录发布和退回，之前只有留存版本。</p>` : ''}
+      ${timelineHtml.list}${from && history.history_gap ? `<p class="ab-muted">${esc(stamp(from))} 开始记录发布和退回，之前只有留存版本。</p>` : ''}
       <div class="ab-history-nav ab-history-actions">${timelineHtml.more}<button type="button" data-rule-close>收起逐版记录</button></div>
     </details>
     <div class="ab-alignment">
