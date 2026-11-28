@@ -22,7 +22,11 @@
 #pj-board[data-site-project] #artifacts .pj-item:has(.acts) > .pj-at { grid-column: 3; grid-row: 1; white-space: nowrap; }
 #pj-board[data-site-project] #artifacts .pj-item:has(.acts) .acts { grid-column: 4; grid-row: 1 / span 2; align-self: center; margin: 0; }
 .site-readback { white-space: nowrap; }
-@media (min-width: 1200px) { .site-release-line { font-size: 14px; letter-spacing: 0; } }
+.site-cv-reading > span:first-child { white-space: nowrap; }
+@media (min-width: 1200px) {
+  .site-cv-reading, .site-release-line { font-size: 14px; letter-spacing: 0; }
+  .site-cv-reading { white-space: nowrap; }
+}
 .site-halves, .site-visit-grid { display: grid; gap: 24px; align-items: start; }
 .site-halves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .site-halves section + section, .site-visit-grid > section { border-left: 1px solid var(--hair); padding-left: 24px; min-width: 0; }
