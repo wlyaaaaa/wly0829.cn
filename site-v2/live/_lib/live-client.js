@@ -1137,8 +1137,9 @@
     catch { return {}; }
   }
   function keepWrite(key, value) { try { const all = keptWrites(); all[key] = value; localStorage.setItem(KEPT_WRITES, JSON.stringify(all)); } catch { /* 存不下就只靠本页 */ } }
-  async function sendOwnerAction(token, data) {
-    const url = site ? 'https://mcp.wly0829.cn/computer-access/api/cockpit/actions' : '/__computer/cockpit/actions';
+  async function sendOwnerAction(token, data, batch = false) {
+    const base = site ? 'https://mcp.wly0829.cn/computer-access/api/cockpit/actions' : '/__computer/cockpit/actions';
+    const url = batch ? `${base}/batch` : base;
     try {
       const response = await fetch(url, { method: 'POST', cache: 'no-store', credentials: site ? 'omit' : 'same-origin',
         headers: { 'Content-Type': 'application/json', ...(site ? { 'X-Cockpit-Device': token } : opened.headers(token)) },
@@ -1149,6 +1150,7 @@
         viewerKind = 'public';
         window.LiveView?.owner({ kind: 'public', device: 'invalid' });
       }
+      if (response.status === 202 && data.action === 'reopen') return { ...result, status: 'waiting_undo' };
       if (response.status < 500 && result?.status) return result;
     } catch { /* 原请求可能已经写入，须按同一提交编号核对。 */ }
     return null;
@@ -1169,6 +1171,14 @@
   // 回到页面接着查：按原提交编号只读查回这一笔，不发写请求。没有这笔先隔 5 秒再查一次（刚刷新时原请求可能还在路上）再下结论；
   // 后台已收下、还在写的，照办理回查的节奏接着查（前一分钟每 3 秒，之后每 15 秒，最多两分半）；查到结果记下，下回不再查
   const writeHasResult = result => result && !['waiting_undo', 'missing', 'unknown'].includes(result.status);
+  const writeKey = (token, item, action) => JSON.stringify([token, item.id, item.item_version, action]);
+  const unknownWrite = () => ({ status: 'unknown', message: '还没确认办理结果，稍后刷新可以看最新状态。' });
+  function newOwnerWrite(item, action) {
+    const idempotency_key = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+    const data = { item_id: item.id, item_version: item.item_version, action, direct: true, idempotency_key };
+    if (action === 'snooze') data.until = 'tomorrow_10';
+    return { data, at: Date.now(), request: null };
+  }
   async function checkKeptWrite(token, kept, accepted = null, onAccepted) {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms)), id = kept.data.idempotency_key;
     let result = accepted || await lookUpOwnerAction(token, id);
@@ -1180,7 +1190,7 @@
       const read = await lookUpOwnerAction(token, id);
       if (read && read.status !== 'missing') result = read;
     }
-    return result || { status: 'unknown', message: '已提交，等结果。' };
+    return result || unknownWrite();
   }
   // 浏览器自己断网时马上重读一次，立刻挂“连不上”（联网时的重读在上面 online 那一行）。
   globalThis.addEventListener?.('offline', () => { if (!publicPaused) refresh(false); });
@@ -1241,15 +1251,46 @@
       }
       return { saved, pending, unconfirmed, message, error, receipts };
     },
+    async ownerBatch(plan, resume, onAccepted) {
+      if (!window.Live.canOwnerAct()) return Object.fromEntries(plan.map(({ item }) =>
+        [item.id, { status: 'error', error: 'cockpit_owner_required', message: '不是可信设备' }]));
+      const token = device(), kept = keptWrites(), actions = [];
+      const writes = plan.map(({ item, action }) => {
+        const key = writeKey(token, item, action);
+        let write = kept[key];
+        const send = !resume && (!write || write.result || write.missing);
+        if (send) {
+          write = write?.missing ? { data: write.data, at: Date.now() } : newOwnerWrite(item, action);
+          actions.push(write.data);
+          keepWrite(key, write);
+        }
+        return { id: item.id, action, key, send, write };
+      });
+      const response = actions.length ? await sendOwnerAction(token, { actions }, true) : null;
+      const replies = new Map(Array.isArray(response?.results) ? response.results.map(result => [result.item_id, result]) : []);
+      return Object.fromEntries(await Promise.all(writes.map(async ({ id, action, key, send, write }) => {
+        if (!write) return [id, unknownWrite()];
+        let result = send ? replies.get(id) || (response?.status === 'error' ? response : null) : write.result;
+        if (+result?.http_status === 202) result = { ...result, status: 'waiting_undo' };
+        if (send && action === 'reopen' && result?.status === 'applied') result = null;
+        if (!result?.status || result.status === 'unknown' || result.status === 'waiting_undo') {
+          result = await checkKeptWrite(token, write, result?.status === 'waiting_undo' ? result : null, onAccepted);
+        }
+        if (writeHasResult(result) || result.status === 'missing') {
+          keepWrite(key, { data: write.data, at: write.at, ...(result.status === 'missing' ? { missing: true } : { result }) });
+        }
+        return [id, result];
+      })));
+    },
     async ownerAction(item, action, followReceipt = false, resume = false, onAccepted) {
       if (!window.Live.canOwnerAct()) return { status: 'error', error: 'cockpit_owner_required', message: '不是可信设备' };
       const token = device();
-      const key = JSON.stringify([token, item.id, item.item_version, action]);
+      const key = writeKey(token, item, action);
       let write = ownerWrites.get(key);
       // 刷新、返回或继续等同一次操作，只查原编号。即使该请求仍留在本页也不重发。
       if (resume) {
         const kept = keptWrites()[key] || write;
-        if (!kept?.data) return { status: 'unknown', message: '没有可核对的提交记录。' };
+        if (!kept?.data) return unknownWrite();
         if (kept.result) return kept.result;
         const result = await checkKeptWrite(token, kept, null, onAccepted);
         if (writeHasResult(result)) { ownerWrites.delete(key); keepWrite(key, { data: kept.data, at: kept.at, result }); }
@@ -1261,15 +1302,13 @@
         if (kept?.data && !kept.result) ownerWrites.set(key, write = { data: kept.data, at: kept.at, request: null });
       }
       if (!write) {
-        const data = { item_id: item.id, item_version: item.item_version, action, direct: true,
-          idempotency_key: Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('') };
-        if (action === 'snooze') data.until = 'tomorrow_10';
-        write = { data, at: Date.now(), request: null };
+        write = newOwnerWrite(item, action);
         ownerWrites.set(key, write);
-        keepWrite(key, { data, at: write.at });
+        keepWrite(key, write);
       }
       write.request ||= (async () => {
         let result = await sendOwnerAction(token, write.data);
+        if (action === 'reopen' && result?.status === 'applied') result = null;
         // 留在当前页等，也和刷新后一样只读查同一张回执。
         if (followReceipt && (!result || result.status === 'waiting_undo')) {
           result = await checkKeptWrite(token, write, result, onAccepted);
@@ -1278,8 +1317,7 @@
         }
         write.request = null;
         if (writeHasResult(result)) { ownerWrites.delete(key); keepWrite(key, { data: write.data, at: write.at, result }); }
-        return result || { status: 'unknown', message: followReceipt
-          ? '已提交，等结果。' : '还没确认结果，再点一次可继续核对。' };
+        return result || (followReceipt ? unknownWrite() : { status: 'unknown', message: '还没确认结果，再点一次可继续核对。' });
       })();
       return write.request;
     }

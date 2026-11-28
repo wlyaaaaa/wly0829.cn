@@ -44,9 +44,11 @@
     rewritten: '这里换了一种说法，原话是本人的隐私信息，不公开。本人在自己配对过的手机和电脑上能看到原话。',
   };
 
-  function show(kind) {
+  function show(kind, explanation, title) {
     if (!layer) build();
-    layer.querySelector('.tm-body').textContent = BODY[kind] || BODY.act;
+    layer.querySelector('.tm-title').textContent = title || '这台设备还不是可信设备';
+    layer.querySelector('.tm-body').textContent = explanation || BODY[kind] || BODY.act;
+    layer.querySelector('.tm-note').hidden = !!explanation;
     clearTimeout(hideT);
     lastFocus = document.activeElement;
     layer.hidden = false;
@@ -69,7 +71,8 @@
     if (view) {                                  // “可信设备可见”几个字：谁点都弹，说明什么是可信设备
       e.preventDefault();
       e.stopImmediatePropagation();
-      show(view.dataset.trustView === 'rewritten' ? 'rewritten' : 'view');
+      show(view.dataset.trustView === 'rewritten' ? 'rewritten' : 'view',
+        view.dataset.trustExplanation, view.querySelector('.live-mark__label')?.textContent);
       return;
     }
     const b = el?.closest('[data-need-trusted]');
@@ -83,29 +86,53 @@
 
   // 全站共用的通知浮窗（本人 11-24：成功失败都做一个好看的提示，尽可能共用）。授权页和实况每页都已经引本文件，所以放这里。
   // 从页眉正中那颗绿点长出来，停在页眉正下方居中的磨砂玻璃胶囊：成功绿勾、失败珊瑚橙感叹号，带 × 和倒计时细线。
-  // SiteNotice(先写的话, 小字, 列表 id) 先转圈，返回 { set(state, 话, { name, retry, error, hold }), close }；
-  // state 是 busy／ok／fail；ok 默认 9 秒自己收起，fail 默认留着（hold 给毫秒数改）；retry 给了就多一颗“再点一次”。
+  // 只呈现一张；新操作先显示，仍在办或需要再看一次的旧结果等眼前这张收起。
+  const notices = new Set();
+  function showLatest() {
+    const current = [...notices].at(-1);
+    if (current && !current.note.isConnected) current.lane.append(current.note);
+  }
+  // state 是 busy／ok／fail；成功跟着进度条收起，失败留给人重试或关掉。
   window.SiteNotice = (head = '正在保存…', detail = '', laneId = 'site-notices') => {
-    let lane = document.getElementById(laneId), timer;
-    if (!lane) { lane = document.createElement('ul'); lane.id = laneId; document.body.append(lane); }
+    let lane = document.getElementById(laneId);
+    if (!lane) { lane = document.createElement('ul'); lane.id = laneId; }
+    if (lane.parentElement !== document.body) document.body.append(lane);
     lane.classList.add('site-notices');
     const note = document.createElement('li'), make = (tag, name, text = '') => Object.assign(document.createElement(tag), { className: name, textContent: text });
+    const entry = { lane, note };
     note.setAttribute('role', 'status');
-    lane.prepend(note);
-    const close = () => { clearTimeout(timer); note.classList.add('is-leaving'); setTimeout(() => note.remove(), 260); };
-    const set = (state, text, { name = detail, retry, error, hold = state === 'ok' ? 9000 : 0 } = {}) => {
-      clearTimeout(timer);
+    const remove = () => { const visible = note.isConnected; notices.delete(entry); note.remove(); if (visible) showLatest(); };
+    const close = () => {
+      if (note.isConnected) note.classList.add('is-leaving');
+      else remove();
+    };
+    note.addEventListener('animationend', event => {
+      if (event.animationName === 'site-notice-count') close();
+      if (event.animationName === 'site-notice-out' && event.target === note) remove();
+    });
+    const set = (state, text, { name = detail, retry, retryLabel = '再点一次', error, hold = 9000 } = {}) => {
+      if (!notices.has(entry) || note.classList.contains('is-leaving')) return;
       note.className = 'site-notice is-' + state;
       if (error) note.dataset.error = error;   // 后台回的错误名，查问题用
+      else delete note.dataset.error;
       note.replaceChildren(make('span', 'site-notice__icon'), make('b', 'site-notice__head', text));
       note.firstChild.setAttribute('aria-hidden', 'true');
       if (name) note.append(make('span', 'site-notice__name', name));
-      if (retry) note.append(Object.assign(make('button', 'site-notice__retry', '再点一次'), { type: 'button', onclick: () => { note.remove(); retry(); } }));
-      if (state === 'busy') return;
-      note.append(Object.assign(make('button', 'site-notice__x', '×'), { type: 'button', title: '关掉', onclick: close }));
-      if (hold > 0) { const line = make('i', 'site-notice__line'); line.style.setProperty('--hold', hold + 'ms'); note.append(line); timer = setTimeout(close, hold); }
+      if (retry) note.append(Object.assign(make('button', 'site-notice__retry', retryLabel), { type: 'button', onclick: event => { remove(); retry(event); } }));
+      if (state === 'busy' && !retry) return;
+      note.append(Object.assign(make('button', 'site-notice__x', '×'), { type: 'button', title: '关掉', ariaLabel: '关掉提示', onclick: close }));
+      if (state === 'ok') {
+        const line = make('i', 'site-notice__line');
+        line.style.setProperty('--hold', hold + 'ms');
+        note.append(line);
+      }
     };
+    const previous = [...notices].at(-1);
+    if (previous?.note.matches('.is-ok, .is-leaving')) notices.delete(previous);
+    previous?.note.remove();
+    notices.add(entry);
     set('busy', head);
+    showLatest();
     return { set, close, note };
   };
 })();

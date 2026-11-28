@@ -4,14 +4,19 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const source = readFileSync(new URL('../site-v2/live/_lib/live-client.js', import.meta.url), 'utf8');
 
-function client({owner = true, replies = []} = {}) {
-  const stored = new Map([['wly-cockpit-device', 'F'.repeat(43)]]), posts = [];
+function client({owner = true, replies = [], receipts = []} = {}) {
+  const stored = new Map([['wly-cockpit-device', 'F'.repeat(43)]]), posts = [], reads = [];
   const localStorage = {get length() {return stored.size;}, key: i => [...stored.keys()][i],
     getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key)};
   const sandbox = {window: {}, location: new URL('https://wly0829.cn/live/items/'), URLSearchParams, Intl, Date, AbortSignal, clearTimeout,
-    setTimeout: () => 0, setInterval: () => 0, document: {addEventListener() {}}, localStorage, crypto: globalThis.crypto,
+    setTimeout: (fn, delay) => { if (receipts.length && delay === 3000) queueMicrotask(fn); return 0; },
+    setInterval: () => 0, document: {addEventListener() {}}, localStorage, crypto: globalThis.crypto,
     fetch: async (url, init) => {
-      if (init?.method !== 'POST') return Response.json({});
+      if (init?.method !== 'POST') {
+        if (!url.includes('/receipt?')) return Response.json({});
+        reads.push({url, headers: init.headers});
+        return Response.json(receipts[reads.length - 1] ?? {});
+      }
       posts.push({url, headers: init.headers, body: JSON.parse(init.body)});
       const reply = replies[posts.length - 1];
       if (reply instanceof Error) throw reply;
@@ -19,20 +24,34 @@ function client({owner = true, replies = []} = {}) {
     }};
   vm.runInNewContext(source, sandbox);
   sandbox.window.Live.canOwnerAct = () => owner;
-  return {live: sandbox.window.Live, posts};
+  return {live: sandbox.window.Live, posts, reads};
 }
 
-test('batch confirmation writes each card once with its own idempotency key and reports partial results', async () => {
+test('mixed confirmation sends one batch and reads accepted actions by their original idempotency key', async () => {
   const items = ['a', 'b', 'c'].map(id => ({id: 'pending-' + id, item_version: 'v-' + id}));
-  const {live, posts} = client({replies: [{status: 'applied'}, {status: 'waiting_undo'}, {status: 'error', message: '这件事刚刚有变化'}]});
-  const result = await live.applyOwnerItems(items, 'snooze');
-  assert.deepEqual(posts.map(p => [p.body.item_id, p.body.item_version, p.body.action, p.body.direct, p.body.until]),
-    [['pending-a', 'v-a', 'snooze', true, 'tomorrow_10'], ['pending-b', 'v-b', 'snooze', true, 'tomorrow_10'], ['pending-c', 'v-c', 'snooze', true, 'tomorrow_10']]);
-  assert.equal(new Set(posts.map(p => p.body.idempotency_key)).size, 3);
-  assert.ok(posts.every(p => p.url === 'https://mcp.wly0829.cn/computer-access/api/cockpit/actions' && p.headers['X-Cockpit-Device'] === 'F'.repeat(43)));
-  assert.deepEqual([...result.saved], ['pending-a']);
-  assert.equal(result.pending, 1);
-  assert.equal(result.message, '这件事刚刚有变化');
+  const {live, posts, reads} = client({replies: [{status: 'pass', results: [
+    {item_id: items[1].id, http_status: 200, status: 'applied'},
+    {item_id: items[2].id, http_status: 409, status: 'error', message: '这件事刚刚有变化'},
+    {item_id: items[0].id, http_status: 202, status: 'waiting_undo'},
+  ]}], receipts: [{status: 'applied', id: 'receipt-a'}]});
+  const plan = items.map((item, index) => ({item, action: ['ack', 'dismiss', 'snooze'][index]}));
+  let accepted = 0;
+  const result = await live.ownerBatch(plan, false, () => accepted++);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].url, 'https://mcp.wly0829.cn/computer-access/api/cockpit/actions/batch');
+  assert.equal(posts[0].headers['X-Cockpit-Device'], 'F'.repeat(43));
+  const {actions} = posts[0].body;
+  assert.deepEqual(actions.map(a => [a.item_id, a.item_version, a.action, a.direct, a.until]),
+    [['pending-a', 'v-a', 'ack', true, undefined], ['pending-b', 'v-b', 'dismiss', true, undefined], ['pending-c', 'v-c', 'snooze', true, 'tomorrow_10']]);
+  assert.equal(new Set(actions.map(a => a.idempotency_key)).size, 3);
+  assert.equal(accepted, 1);
+  assert.deepEqual(reads.map(r => new URL(r.url).searchParams.get('idempotency_key')), [actions[0].idempotency_key]);
+  assert.equal(reads[0].headers['X-Cockpit-Device'], 'F'.repeat(43));
+  assert.equal(result['pending-a'].id, 'receipt-a');
+  assert.equal(result['pending-b'].status, 'applied');
+  assert.equal(result['pending-c'].message, '这件事刚刚有变化');
+  assert.deepEqual(structuredClone(await live.ownerBatch(plan, true)), structuredClone(result));
+  assert.deepEqual([posts.length, reads.length], [1, 1]);
 });
 
 test('timeout checks the original receipt and simultaneous clicks share the write', async () => {

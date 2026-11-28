@@ -131,7 +131,8 @@
     const note = dossier && part('note'), body = part('say');
     const summary = issue && (d.outcome_text || progress || description);
     const reason = issue && dossier && typeof summary === 'string' ? D.sentence(summary) : { head: summary, rest: '' };
-    const now = /^(?:这次没读到|最近一次记录于|最近一次事项状态记录于)/u.test(U.fieldText(d.now, viewer)) ? null : d.now;
+    const nowText = U.fieldText(d.now, viewer);
+    const now = U.isReadingCutoff(nowText) || /^最近一次事项状态记录于\s*\d/u.test(nowText) ? null : d.now;
     const explanation = d.explanation?.why || (d.explanation?.visibility ? d.explanation : now);
     const bodyValues = [explanation?.visibility || explanation?.rewrite ? explanation : explanation?.text ?? explanation, lead.rest, d.detail_text], bodyShown = [cut.title, lead.head, ...historyRows.map(e => e.text)];
     const bodyFields = !issue && newBody(bodyValues, bodyShown);
@@ -146,7 +147,12 @@
     }
     if (note) { note.hidden = !notes || privateItem; U.html(note, notes); }
     // 不单独放“复制给 AI”，问情况就是复制给 AI（M458）；登记带的去处排第一（M491）
-    let acts = (d.actions || []).filter(a => a.intent !== 'done' && (!(d.closed || confirmed) || !['later', 'ack', 'decline', 'close_report'].includes(a.intent))).map(a => a.intent === 'ask' ? { ...a, label: '问情况' } : a);
+    let acts = (d.actions || []).filter(a => !['done', 'reopen'].includes(a.intent) && (!(d.closed || confirmed) || !['later', 'ack', 'decline', 'close_report'].includes(a.intent))).map(a => a.intent === 'ask' ? { ...a, label: '问情况' } : a);
+    const reopen = U.itemReopenAction(d);
+    if (reopen) {
+      if (!acts.some(a => a.intent === 'ask')) acts.unshift({ kind: 'copy', intent: 'ask', label: '问情况' });
+      acts.splice(acts.findIndex(a => a.intent === 'ask') + 1, 0, reopen);
+    }
     if (d.open && !acts.some(a => a.kind === 'open')) acts.push({ ...(typeof d.open === 'string' ? (/^(https?:|\/)/.test(d.open) ? { href: d.open } : { target: d.open }) : d.open), kind: 'open', label: d.open.label || '打开对话' });
     acts = [...acts.filter(a => a.kind === 'open' && /^https:\/\//i.test(a.href || '')), ...acts.filter(a => !(a.kind === 'open' && /^https:\/\//i.test(a.href || '')))];
     part('acts').hidden = !acts.length; U.html(part('acts'), U.goActions(d, acts));
@@ -277,7 +283,7 @@
     U.list($('events'), [], { animate: false }); U.list($('events-rest'), [], { animate: false });
   }
   function empty(message, denied = false, title = '') {
-    hero.classList.toggle('is-unavailable', !U.offline?.() && /暂时读不到$/.test(message));
+    hero.classList.toggle('is-unavailable', !U.offline?.() && /(?:暂时读不到|这次没读到)$/.test(message));
     const noteClass = title ? 'rec-none item-read-note' : 'rec-none';
     // 档案卡的“现在怎样”在下面那栏里，整栏收起时这句话改写在页头正文的位置（part lead）。
     if (U.offline?.() && !denied && !/没有说|未找到|暂时读不到$/.test(message)) { const box = part('lead') || part('say'); for (const k of ['say', 'state', 'note']) { const el = part(k); if (el) el.hidden = true; } U.html(part('head'), U.head(issue ? '这条账本' : '这件事', { lamp: false })); U.html(box, `<span class="${noteClass}">${esc(message)}</span>`); box.hidden = false; part('meta').hidden = part('acts').hidden = $('rec').hidden = true; L.tone(hero, 'off'); heroRead.done(); detailsRead.done(); return; }
@@ -316,7 +322,7 @@
   }
   // 退出链接指向指定时刻。当前详情是另一轮时，只从退出读口拿那一轮。
   const closedAt = Date.parse(p.get('closed') || '');
-  const ARCHIVE_MISSING = '那次了结时的经过暂时没读到，读到后自动补上。';
+  const ARCHIVE_MISSING = '那次了结的经过这次没读到，读到后自动补上。';
   let archiveWatch, closedAsk = 0, latestDetail = null;
   const eventAt = e => e.occurred_at || e.at;
   const afterClose = stamp => Date.parse(stamp) > closedAt;
@@ -329,6 +335,7 @@
     // 最新详情的各段正文没有历史版本。选中的了结早于这份内容时，只展示有时刻依据的记录。
     const born = r.episode_at || r.born;
     record = newer ? { id: r.id, owner_source_id: r.owner_source_id, text: '这件事', closed: r.closed, reopened: r.reopened,
+      item_version: r.item_version, owner_actions: r.owner_actions,
       // 问情况按原编号生成提示词，不带较新回包里的动作正文。
       actions: r.actions?.some(a => a.kind === 'copy' && a.intent === 'ask') ? [{ kind: 'copy', intent: 'ask' }] : [],
       born: Date.parse(born) <= closedAt ? born : null, archiveWithoutHistory: r.archiveWithoutHistory } : r;
@@ -336,6 +343,7 @@
   }
   const stopArchive = () => { archiveWatch?.stop(); archiveWatch = null; closedAsk++; };
   const archiveMissing = () => { clearRecord(); empty(ARCHIVE_MISSING, false, '这件事'); };
+  const archiveLoading = () => { heroRead.set({ phase: 'wait' }); detailsRead.set({ phase: 'wait' }); };
   $('item-action-receipts')?.addEventListener('item-write', ({ detail }) => {
     if (latestDetail && detail.saved?.includes(id)) showItem(latestDetail);
   });
@@ -343,7 +351,7 @@
     latestDetail = d;
     if (!Number.isFinite(closedAt)) {
       if (viewer === 'owner') {
-        const saved = U.savedWrite(d), kind = { ack: 'acknowledged', decline: 'declined' }[saved?.intent];
+        const saved = U.savedWrite(d), kind = { ack: 'acknowledged', decline: 'declined', close_report: 'declined' }[saved?.intent];
         if (kind) { show({ ...d, closed: { kind, at: saved.created_at } }); return; }
       }
       show(d);
@@ -351,12 +359,12 @@
     }
     if (d && Date.parse(d.closed?.at) === closedAt) { stopArchive(); show(d); return; }
     if (archiveWatch) { if (record?.reopened && !d) { record = { ...record, reopened: false }; render(); } return; }
-    archiveMissing();
+    archiveLoading();
     archiveWatch = window.Live.watch('items/closed', null, {
       async data(firstPage, meta) {
         const kind = meta.viewer?.kind || 'public';
         if (!Array.isArray(firstPage?.items) || latestDetail && kind !== viewer) return;
-        if (kind !== viewer) { archiveMissing(); viewer = kind; nameBack(viewer); }
+        if (kind !== viewer) { clearRecord(); archiveLoading(); viewer = kind; nameBack(viewer); }
         const ask = ++closedAsk;
         const row = await findClosedRound(firstPage, () => ask !== closedAsk || kind !== viewer);
         if (ask !== closedAsk || kind !== viewer) return;
@@ -427,6 +435,10 @@
     phase(s) {
       if (record || !issue && (s.meta.publicationRevoked || archiveWatch)) return;
       heroRead.set(s); detailsRead.set(s);
+      if (!issue && !s.offline && s.phase === 'none' && s.meta.status !== 403) {
+        const text = hero.querySelector('.card__body > .fog .fog__say')?.lastChild;
+        if (text?.nodeValue === '这件事暂时读不到') text.nodeValue = '这件事这次没读到';
+      }
     },
     data(d, meta) {
       const kind = meta.viewer?.kind || 'public';
