@@ -140,7 +140,8 @@
     const reasons = [...new Set(helpers.map(h => h.reason).filter(Boolean))].map(reason => `<span class="is-failed">（出错：${reason}）</span>`).join('');
     const rows = helpers.map(h => {
       const name = h.name || U.fieldHtml({ visibility: 'owner' }, { name: '帮手名', kind: viewer });
-      return `<div class="route-round__helper${h.failed ? ' is-failed' : ''}">${[esc(h.model), name, esc(h.result)].filter(Boolean).join(' · ')}</div>`;
+      const result = esc(h.result).replace('最后一次动静是', '<span class="live-unit">最后一次</span>动静是');
+      return `<div class="route-round__helper${h.failed ? ' is-failed' : ''}">${[esc(h.model), name, result].filter(Boolean).join(' · ')}</div>`;
     });
     const disclosure = `<details class="route-round__helpers" data-fold-anchor${open ? ' open' : ''}><summary class="route-clip__more"><span>展开帮手</span><span>收起</span></summary>${rows.join('')}</details>`;
     return [`派了 ${helpers.length} 个帮手，${lead}${reasons}${summary}`, disclosure];
