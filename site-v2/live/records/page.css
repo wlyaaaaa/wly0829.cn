@@ -47,6 +47,11 @@
 #record-body .book-never { color: var(--book-warm); }
 #record-body .book-tools.has-picks .book-search { flex-basis: 200px; min-width: 0; }
 #record-body .book-pick__item { flex: 1 1 auto; padding-inline: 3px; }
+/* 窄窗里搜索和排序在前，两张技能摘要在下一行共用整行宽度。 */
+@media (max-width: 1100px) {
+  #record-body:has(.book-col-antigravity) .book-tools.has-picks { flex-wrap: wrap; }
+  #record-body:has(.book-col-antigravity) .book-picks { flex-basis: 100%; margin-inline-start: 0; }
+}
 /* 夜检进度：项目名比旁边几列长得多，项目列放宽，wlyaaaaa/sunshine-remote-streaming 一行写完 */
 #record-body .book--sheet .book-table:has(.book-col-phase) .book-col-name { width: 34%; }
 .book .book-table:has(.book-col-host_version) tr > :is(th, td) { padding-inline: 6px; }
