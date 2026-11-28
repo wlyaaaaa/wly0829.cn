@@ -63,8 +63,13 @@
       if (headerUpdating(s)) homeRead.done(false); else homeRead.set(s);
       if (p.has('fixture') && !frozenOnly) reads.active.set(s);
     } else if (key === 'frozen' && !frozenOnly && (s.offline || s.phase === 'gone')) reads.frozen.done();
-    else if (key === 'changes' && s.phase === 'none' && s.meta?.status !== 403) reads.changes.done(false);
-    else reads[key].set(s);
+    else {
+      reads[key].set(s);
+      if (key === 'changes' && !s.offline && s.phase === 'none' && s.meta?.status !== 403) {
+        const text = $('changes').querySelector(':scope > .fog .fog__say')?.lastChild;
+        if (text?.nodeValue === '这块暂时读不到') text.nodeValue = '项目变化这次没读到';
+      }
+    }
   };
   const primed = new Set(), update = (key, paint) => { if (primed.has(key)) U.anchor(paint); else paint(); primed.add(key); };
   L.add(hero);
@@ -780,9 +785,7 @@
     const range = pick.changes, own = range === '7d' ? null : ranged.changes[range];
     if (!(own ? own.next : next)) return;
     const button = event.currentTarget, label = button.textContent;
-    button.disabled = true; button.textContent = '正在读…';
-    const progress = '已读到一部分，后面的接着读';
-    if ((own ? own.rows : changeRows)?.length) { changesNote.hidden = false; U.html(changesNote, progress); }
+    button.disabled = true; button.textContent = (own ? own.rows : changeRows)?.length ? '已读到一部分，后面的接着读' : '正在读…';
     try {
       if (own) {
         // 近 30 天、全部：同一份回包接着翻，翻到的并进这一档
@@ -799,10 +802,7 @@
       if (s.data?.items && (s.meta.viewer?.kind || 'public') === changeViewer && source === changeAt(s.data) && s.data.next !== cursor) {
         U.anchor(() => { changeRows = [...new Map([...changeRows, ...s.data.items].map(it => [it.id, it])).values()]; next = s.data.next; groupsShown += GROUPS.more; if (pick.changes === '7d') renderChanges(); });
       } else { changesNote.hidden = false; U.html(changesNote, '下一页暂时读不到，已读到的留在这里。'); }
-    } finally {
-      button.disabled = false; button.textContent = label;
-      if (changesNote.textContent === progress) renderChanges();
-    }
+    } finally { button.disabled = false; button.textContent = label; }
   });
   window.LiveProjectLook?.load().then(data => {
     looks = data || {}; looksReady = true;
