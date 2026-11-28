@@ -365,7 +365,8 @@
     const count = group.length;
     if (!count) return `<td class="ag-heat ag-heat--none${dim(h.id)}">这个当口没有登记</td>`;
     const retry = count === 1 && group[0].retry_receipts;
-    const runs = retry?.count ?? cell.runs;
+    const all = hv?.from_at && d.hook_stats?.periods?.all?.cells?.[station]?.[h.id];
+    const runs = retry?.count ?? cell.runs ?? (known(all?.runs) ? 0 : null);
     const max = Math.max(1, ...hooks.map(r => r.retry_receipts?.count).filter(known),
       ...HOSTS.flatMap(hh => STATIONS.map(([s]) => hv?.cells?.[s]?.[hh.id]?.runs).filter(known)));
     const heat = known(runs) && runs > 0 ? Math.log10(runs + 1) / Math.log10(max + 1) : 0;
@@ -373,7 +374,8 @@
     const flash = before != null && before !== runs ? ' tp-flash' : '';
     cellsBefore.set(flashKey, runs);
     const stats = retry ? `<span>${p === 'all' || parseInt(p, 10) > retry.days ? `近 ${int(retry.days)} 天 ` : ''}${int(retry.count)} 次</span>`
-      : known(cell.runs) ? `<span>${int(cell.runs)} 次</span> <span>${ms(cell.median_ms)}</span>` : '<span>次数还没采上</span>';
+      : known(runs) ? `<span>${int(runs)} 次</span> <span>${ms(cell.median_ms)}</span>`
+      : `<span>${group.every(r => r.no_run_log) ? '跑的时候不留记录，没有次数' : '运行记录返回后才有次数'}</span>`;
     const badges = [known(cell.blocked) && cell.blocked > 0 && `<span class="ag-badge" data-tone="repair">拦 ${int(cell.blocked)}</span>`,
       known(cell.errors) && cell.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(cell.errors)}</span>` : unmeasuredErrors(cell) && '<span class="tp-small">未采到</span>'].filter(Boolean).join('');
     return `<td class="ag-heat${flash}${dim(h.id)}" style="--heat:${(.05 + heat * .38).toFixed(3)}" data-host="${h.id}"><button type="button" data-cell="${key}" aria-expanded="${expanded === key}" aria-controls="hook-detail-${station}">
@@ -385,9 +387,10 @@
     const preCompact = hook.key === 'PreCompact' && ['Claude', 'Codex'].includes(hook.host);
     const summary = preCompact && typeof hook.summary === 'string' ? hook.summary.replace(/^对话装到[^\n]*?(?=你也可以手动压缩)/, '') : hook.summary;
     const { install_state, metrics_state } = list(d.hooks).find(row => row.host === hook.host && row.key === hook.key) || {};
-    const notes = [['已生效', '已停用', '生效未确认'].includes(install_state) && install_state, hook.implementation?.description,
+    const state = hook.wait_for_host ? '下次运行时确认' : ['已生效', '已停用', '生效未确认'].includes(install_state) && install_state;
+    const notes = [state, hook.implementation?.description,
       hook.implementation?.evidence, metrics_state === '后台实现，未写入统一计时' && metrics_state, hook.reason,
-      hook.retry_receipts && `次数从重试回执数，回执留 ${int(hook.retry_receipts.days)} 天`];
+      hook.retry_receipts && `次数按重试回执来数，回执只留 ${int(hook.retry_receipts.days)} 天。`];
     return `<article class="ag-hook${dim(id)}" data-host="${esc(id || '')}"><h4><span class="ag-truncate" title="${esc(U.fieldText(hook.name, viewer))}">${F(hook.name, '钩子名称')}</span><small class="tp-hostname">${F(hook.host)}</small></h4>
       ${preCompact ? `<p class="tp-small">${keepWords(`${hook.host} 开始压缩那一刻跑，自动压缩和你手动压缩都跑。`)}</p>` : ''}
       <p class="tp-small">${keepWords(F(summary, '钩子说明') || '钩子说明暂缺')}</p>
@@ -408,7 +411,7 @@
     if (!hooks) return `<section class="tp-panel" id="hooks">${top}<p class="tp-empty">钩子清单暂缺。</p></section>`;
     const head = HOSTS.map(h => {
       const t = totals[h.id] || {};
-      const parts = [`登记 ${int(hostHooks(d, h).length)} 条`, known(t.runs) ? `跑 ${big(t.runs, 'hooks-' + h.id)} 次` : '次数还没采上', known(t.median_ms) && `中位 ${ms(t.median_ms)}`,
+      const parts = [`登记 ${int(hostHooks(d, h).length)} 条`, known(t.runs) ? `跑 ${big(t.runs, 'hooks-' + h.id)} 次` : '', known(t.median_ms) && `中位 ${ms(t.median_ms)}`,
         known(t.blocked) && `拦 ${int(t.blocked)} 次`, known(t.errors) ? `出错 ${int(t.errors)} 次` : unmeasuredErrors(t) && '未采到'];
       const note = outcomeShort(t) ? `拦、错只算记了的 ${keep(`${int(t.blocked_samples)} 次`)}` : '';
       return `<p class="ag-hooktotal${dim(h.id)}" data-host="${h.id}"><span class="tp-hostname">${h.name}</span> ${parts.map(part => `<span>${part || ''}</span>`).join(' ')} <small class="tp-small">${note}</small></p>`;

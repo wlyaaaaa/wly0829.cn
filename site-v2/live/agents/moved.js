@@ -180,7 +180,7 @@
     const later = hs.filter(h => p === 'all' && s.starts[h.id] && w.start && s.starts[h.id] > w.start).map(h => `${h.name} ${md(s.starts[h.id])} 起才有记录`);
     const behind = hs.filter(h => Date.parse(s.readAt) - Date.parse(s.through[h.id]) > 864e5).map(h => `${h.name} 只记到 ${T.when(s.through[h.id])}`);
     const lag = behind.length ? `${behind.join('、')}，之后用的还没入账` : '';
-    const native = nativeCount == null ? '' : `Antigravity 只算对得上是哪个会话的技能读取，已确认 ${int(nativeCount)} 次${w.unverified > 0 ? `；另有 ${int(w.unverified)} 条记录对不上是哪个会话，没算进来` : ''}`;
+    const native = nativeCount == null ? '' : `Antigravity 只算能对上会话的技能读取：已确认 ${int(nativeCount)} 次${w.unverified > 0 ? `，另有 ${int(w.unverified)} 条对不上、没算进来` : ''}`;
     // 各家记录都缺时上面空着那句已经说了，这里不再写一遍
     const notes = [line, lag, ...later, native, w.onlyTop.length ? `${w.onlyTop.join('、')} 只给了用得最多的 5 个，别的技能这一家那一段没画` : '',
       missing.length && missing.length < hs.length ? `${missing.join('、')} 的技能这段时间还没采到` : '', lower.length ? `${lower.join('、')} 只记得到能确认的，写的是至少` : '',
