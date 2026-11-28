@@ -116,6 +116,7 @@
     });
   }
   const offline = () => window.Live?.offline?.() || !!root.classList?.contains('live-offline');
+  const offlineCardText = (otherwise = '这块没存下来，连上后补上。') => window.Live?.offlineCardText?.(otherwise) ?? otherwise;
   const speed = () => parseFloat(getComputedStyle(root).getPropertyValue('--mo-speed')) || 1;
   const cssVar = (name, fallback) => getComputedStyle(root).getPropertyValue(name).trim() || fallback;
 
@@ -1874,7 +1875,7 @@
   const FOG_LINES = ['正在读这一块最近的情况', '正在读这一块的数，读到了就在这里显出来', '正在读这一块现在怎样'];
   const ghost = {
     // 一张卡：第一行灯 + 一行大字，下面几行小字
-    card: (lines = 2) => `<p class="card__head fog__head">${pearl()}${blur('正在读这一块', 'head__lead')}<span class="fog__note">加载中</span></p>` +
+    card: (lines = 2, name = '') => `<p class="card__head fog__head">${pearl()}${name ? `<span class="head__lead fog__name">${esc(name)}</span>` : blur('正在读这一块', 'head__lead')}<span class="fog__note">加载中</span></p>` +
       FOG_LINES.slice(0, lines).map((t) => `<p class="fog__line">${blur(t)}</p>`).join(''),
     // 一串行：每行前面一颗不呼吸的珍珠小点
     rows: (n = 4) => Array.from({ length: n }, (_, i) =>
@@ -1900,8 +1901,17 @@
     // 所有在读的块同一个节拍：动画都从页面打开那一刻算起，谁先谁后进雾都对得上
     const sync = (node) => node?.style.setProperty('--fog-sync', `${-Math.round(performance.now())}ms`);
     function show(next, say, label = displayName()) {
-      if (next === stage && label === shownName) return;
-      const was = stage;
+      if (next === 'gone') {
+        const detail = /(?:^|[?&])id(?:=|&|$)/.test(typeof location === 'object' ? location.search : '');
+        if (!detail && window.Live?.offlineLoading?.()) next = 'wait';
+        else say = detail ? '电脑连不上，这一条现在看不了' : offlineCardText();
+      }
+      if (next === stage && label === shownName) {
+        const note = next === 'gone' && fog.querySelector('.fog__say');
+        if (note && note.textContent !== say) note.textContent = say;
+        return;
+      }
+      const was = stage, named = typeof inner === 'function', rename = named && label !== shownName;
       shownName = label;
       stage = next;
       if (!fog.isConnected) {
@@ -1914,11 +1924,12 @@
       } else if (next === 'gone') {
         // 存不下：一句灰色、静止的话；卡上留名字和一颗灭着的灯
         fog.innerHTML = (label ? `<p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">${esc(label)}</span></p>` : '') +
-          `<p class="fog__say">${/(?:^|[?&])id(?:=|&|$)/.test(typeof location === 'object' ? location.search : '') ? '电脑连不上，这一条现在看不了' : '这块没存下来，连上后补上。'}</p>`;
+          `<p class="fog__say">${esc(say)}</p>`;
         fog.removeAttribute('aria-hidden');
-      } else if (!was || was === 'gone' || was === 'unavailable') {
+      } else if (!was || was === 'gone' || was === 'unavailable' || rename) {
         const tag = inline ? 'span' : 'p';
-        fog.innerHTML = inner + (slow && !inner.includes('fog__note') ? `<${tag} class="fog__slow">加载中</${tag}>` : '');
+        const content = named ? inner(label) : inner;
+        fog.innerHTML = content + (slow && !content.includes('fog__note') ? `<${tag} class="fog__slow">加载中</${tag}>` : '');
         fog.setAttribute('aria-hidden', 'true');
       }
       el.dataset.read = next;
@@ -2015,5 +2026,5 @@
       unavailable_since: row.unavailable_since || expired,
       last_online: row.last_online || (row.state === 'online' && age >= 0 ? row.observed_at : null) };
   }
-  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, choiceText, writeItems, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
+  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, choiceText, writeItems, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
 })();

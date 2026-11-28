@@ -381,22 +381,21 @@
     const named = id === 'chats', name = addressed(NAME[id]);
     const caption = id === 'needs' && d ? `${name} · 这次没读全` : d?.text || `${name}暂时读不到`;
     // 电脑连不上、这块又没存下来：标题照常写卡名，下面一行灰色小字说没存下来；卡名不在这句里再写一遍，每张卡同一个字号（r83 返修）
-    const gone = !warming && !!lastState?.offline, text = warming ? '正在准备' : gone ? '这块没存下来，连上后补上。' : caption;
+    const gone = !warming && !!lastState?.offline, text = warming ? '正在准备' : gone ? U.offlineCardText() : caption;
     paintHTML(p.head, named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
       : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name));
     for (const [key, el] of Object.entries(p)) if (key !== 'head') { if (key !== 'more-changes' && !el.querySelector?.('[data-part]')) paintHTML(el, ''); el.hidden = true; }
     paintStatus(id, d);
   }
 
-  // —— 加载中（雾里显影，_lib/live-ui.js 的 reading）：第一次读、手上还没有数时七张卡各自进雾，数到了由糊变清；
-  //    电脑不在线、又没存下来时每张卡收成卡名加一句灰色小字“这块没存下来，连上后补上。” ——
+  // —— 第一次读或电脑离线且没有数时，各卡留标题并沿用加载雾；数到了由糊变清 ——
   const NAME = Object.fromEntries(PAGES.map(p => [p.id, p.name || p.id]));
   let projectLooks = null;
   const LINES = { needs: 3, chats: 3, computer: 3 };
   const reads = Object.fromEntries(HOME_IDS.map((id) => {
     const body = cards[id].querySelector('.card__body');
     if (id === 'ledger' || id === 'projects') body.classList.add('fog-bare');   // 没灯的卡：雾里也不摆灯
-    return [id, U.reading(body, { ghost: U.ghost.card(LINES[id] || 2), name: NAME[id], publicName: id === 'needs' ? U.addressed(NAME[id], 'public') : '', slow: id === 'needs' })];
+    return [id, U.reading(body, { ghost: name => U.ghost.card(LINES[id] || 2, name), name: NAME[id], publicName: id === 'needs' ? U.addressed(NAME[id], 'public') : '', slow: id === 'needs' })];
   }));
 
   // 灯由后端给定；行灯使用该行自己的状态。
@@ -1059,6 +1058,7 @@
     const trafficText = traffic?.upload != null && traffic?.download != null ? `${trafficDay} ${quantity({ value: traffic.upload + traffic.download, q: isLower(traffic, 'upload') || isLower(traffic, 'download') ? 'partial' : 'ok' }, 'value', trafficBytes)}` : traffic?.upload != null || traffic?.download != null ? join([`上传 ${quantity(traffic, 'upload', trafficBytes)}`, `下载 ${quantity(traffic, 'download', trafficBytes)}`]) : '';
     const diskFree = m['disk-free'], diskTime = sampleTime(diskFree)?.text;
     const trafficTime = traffic?.to && `${offline || oldReading(traffic) ? '上次截至' : '截至'} ${recordStamp(traffic.to)}`;
+    const trafficHour = timed(traffic?.to) && day(traffic.to) !== day(Date.parse(traffic.to) - 3600000) ? '近一小时（含昨晚）' : '近一小时';
     const memorySpec = U.memorySpec?.(d?.hardware?.memory ?? d?.memory?.spec, d?.hardware?.source_at);   // 频率、时序、同步：回包里有才写（M654）
     const rows = [
       // CPU、显卡、内存三行和下面几行一样整行能点：名字后带“ ›”，读数整块是链接，到电脑页“CPU 和显卡”“内存”那一组（M708）
@@ -1068,7 +1068,7 @@
         ['已用', m.memory], ['总容量', m['memory-total']])), null, '/live/computer/#grp-memory'],
       ['最紧的盘', val(m['disk-free'], x => { const label = x.note || (x.drive ? sp(x.drive).replace(/([A-Za-z]):?\s*(?:盘)?/g, '$1 盘') : x.label === '最紧的盘' ? '' : typeof x.label === 'string' ? x.label.replace(/剩余$/, '') : x.label) || ''; const growth = diskGrowth(x); return `<span class="disk-note">${U.fieldHtml(label, { name: '磁盘', kind: viewer })}</span> 还剩 ${U.nowrap(quantity(x, 'value', U.gb))}${timeNote(diskTime)}${growth ? `<small>${U.nowrap(growth)}</small>` : ''}`; }), diskFree, '/live/storage/'],
       ['近 7 天占空间涨得最多', growthReading, false, '/live/storage/'],
-      ['海外流量', traffic ? `<span class="traffic-day">${U.nowrap(trafficText)}</span>` + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`近一小时 ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + (traffic.q === 'partial' && traffic.gap ? `<small>${U.fieldHtml(traffic.gap, { name: '流量说明', kind: viewer })}</small>` : '') : null, false, '/live/traffic/'],
+      ['海外流量', traffic ? `<span class="traffic-day">${U.nowrap(trafficText)}</span>` + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`${trafficHour} ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + (traffic.q === 'partial' && traffic.gap ? `<small>${U.fieldHtml(traffic.gap, { name: '流量说明', kind: viewer })}</small>` : '') : null, false, '/live/traffic/'],
       ['设备', devices.filter(x => x.id !== 'main').map(x => {
         if (x.id === 'phone') return `<a class="kv__link" href="${esc(route('/live/phone/'))}">${esc(phone || '手机连接线路未记录')}</a>`;
         const name = { secondary: '笔记本', secondary_laptop: '笔记本', remote: '远程' }[x.id] || sp(x.label || x.name || x.title || x.text) || x.id;
@@ -1264,15 +1264,20 @@
       Light.tone(card, view.tone === 'repair' ? 'blue' : view.tone === 'owner' ? 'amber' : view.tone === 'ok' ? 'green' : 'off');
     }
   }
+  let taskRead;
   function paintTaskCard(id, state) {
     const revoked = state.meta?.publicationRevoked;
     const d = revoked ? null : state.data, counts = scheduledSummary(d, state);
     const rows = counts.length ? scheduledPreview(d, state) : [];
     const note = counts.length || rows.length ? counts
-      : [state.offline ? '这块没存下来，连上后补上。' : revoked ? '计划任务正在更新访客版，稍后自动补上。'
+      : [state.offline ? U.offlineCardText() : revoked ? '计划任务正在更新访客版，稍后自动补上。'
         : d?.q === 'warming' || ['idle', 'wait', 'slow'].includes(state.phase) ? '加载中' : '清单暂时读不到'];
     const p = parts[id], summary = join(note);
     const update = () => {
+      if (!counts.length && !rows.length && (window.Live.offlineLoading() || window.Live.fallbackLoading())) {
+        taskRead ||= U.reading(cards[id].querySelector('.card__body'), { ghost: U.ghost.card(2, NAME[id]), name: NAME[id] });
+        taskRead.set({ phase: 'wait' });
+      } else taskRead?.done(false);
       const { lamp, tone } = U.status(!state.offline && d?.level ? d : { level: 'gray' });
       p.head.querySelector(':scope > .lamp')?.remove();
       if (lamp) p.head.insertAdjacentHTML('afterbegin', lamp);
@@ -1399,6 +1404,7 @@
     const ownGap = d.read_error || d.refresh_error || [...(d.gray_items || []).map(g => g?.reason), ...Object.entries(d.missing || {}).filter(([key]) => !named.has(key)).map(([, r]) => r?.reason_code ?? r?.reason ?? r)]
       .some(r => !/还在读|warming/.test(sp(U.fieldText(r, viewer))));
     if (reading && !ownGap && chatHistoryReady(d)) return '';
+    if (U.offline()) return esc(tried ? `${tried} 那次没读全` : '上次没读全');
     const lead = [(gap || !reading) && `${tried ? tried + ' ' : '这次'}没读全`, reading && '正在重读'].filter(Boolean).join('，');
     return esc([lead, shown && (shown === tried ? '上面是读到的部分' : `先显示 ${shown} 的统计`)].filter(Boolean).join('，'));
   }
@@ -1847,11 +1853,21 @@
     });
   }
   function unreadable(compact = !!lastState?.conn?.emptyHome) {
+    const waiting = window.Live.offlineLoading();
+    if (waiting || window.Live.fallbackLoading()) {
+      document.body.classList.toggle('live-unreadable', waiting);
+      document.body.classList.toggle('live-empty-home', waiting);
+      for (const id of HOME_IDS) reads[id].set({ phase: 'wait', viewer: { kind: viewer } });
+      balanceHome();
+      showHome();
+      return;
+    }
     document.body.classList.add('live-unreadable');
     for (const id of HOME_IDS) reads[id].done(false);
     if (compact) {
       for (const id of IDS) {
-        paintHTML(parts[id].head, U.head(addressed(NAME[id]), { lamp: false, href: href(id) }));
+        const title = U.head(addressed(NAME[id]), { lamp: false, href: href(id) });
+        paintHTML(parts[id].head, title);
         labelCard(cards[id]);
       }
     } else {
@@ -1888,6 +1904,7 @@
       }
       // 真垫底里的计数仍在，没存下来的行列表不一定随包；保留已有行，只补空数组。
       d = { ...d };
+      const absent = meta.source === 'fallback' ? HOME_IDS.filter(id => d[id] == null) : [];
       for (const id of HOME_IDS) d[id] = { ...U.withoutSnapshotCutoff(d[id], meta.at), items: Array.isArray(d[id]?.items) ? d[id].items : [] };
       // 快首页若只返回卡顿缺读占位，保留同一受众上一次的有效帧和覆盖截止。
       if (meta.source !== 'fallback' && kind === viewer && d.computer.missing_readings?.some(g => sp(U.fieldText(g?.name ?? g, viewer)).trim() === '卡顿')) {
@@ -1931,7 +1948,9 @@
       for (const mark of newMarks.values()) mark.done(at);
       if (lastState) renderNotices(lastState);
       // 出雾：回第一层恢复位置、从通知或 #needs 这类落点进来时不做动画（位置要一次到位，落点自己有先糊后清）
-      for (const id of HOME_IDS) reads[id].done(fade);
+      for (const id of HOME_IDS) {
+        if (absent.includes(id)) reads[id].set({ phase: 'wait' }); else reads[id].done(fade);
+      }
       };
       const fade = entered && restoreY == null && !direct() && !d.focus;
       if (!settling() && (focused || !(focusId || d.focus))) U.anchor(render); else render();

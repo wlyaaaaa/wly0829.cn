@@ -11,7 +11,8 @@
       const stamp = n > 0 && clock(at);
       return stamp ? ` · 最近一次 ${stamp}` : '';
     };
-    const hung = fresh ? data.current_hung_count : null;
+    const stamp = clock(data.activity_last_sample_at);
+    const hung = fresh || stamp ? data.current_hung_count : null;
     const names = data.current_hung || [], recent = data.recent_hung || [];
     const spike = data.frametime_spike_samples, past = data.recent_hung_count;
     const rows = list => `<ul class="rows stability-events">${list.map(item => {
@@ -21,13 +22,13 @@
     }).join('')}</ul>`;
     const more = recent.length > 5 ? `<details class="vz-more" data-fold-count="${recent.length - 5}"><summary class="more"><span class="stability-more">展开（还有 ${recent.length - 5} 条）</span><span class="stability-less">收起</span> <span class="more__chev">›</span></summary>${rows(recent.slice(5))}</details>` : '';
     const end = clock(data.window_end);
-    // 没读到时写后台给的原因（current_hung_gap、recent_hung_gap）；读数在、只是本页 15 秒没等到新采样的，写停在几点。
+    // 已有的采样超过 15 秒后仍展示，标明采样时间。后台给出缺项原因时照常展示。
     const why = gap => typeof gap === 'string' && gap.trim() ? (/^正在/.test(gap.trim()) ? '' : '没读到：') + esc(gap.trim()) : '';
-    const stale = data.current_hung_count != null && clock(data.activity_last_sample_at);
-    const hungGap = why(data.current_hung_gap) || (stale ? `没读到：进程采样停在 ${stale}，已超过 15 秒没更新` : '当前无响应状态未读到');
+    const hungReading = hung == null ? why(data.current_hung_gap) || '当前无响应状态未读到'
+      : (fresh && hung === 0 ? '现在没有' : count(hung, '个')) + (hung > 0 && names.length ? ` · ${names.map(esc).join('、')}` : '') + (!fresh && stamp ? ` · ${stamp} 的数` : '');
     return {
       values: [spike == null ? esc(data.frametime_gap || '没有可统计的帧时间样本') : count(spike, '次') + last(spike, data.last_spike_at),
-        (hung == null ? hungGap : hung === 0 ? '现在没有' : count(hung, '个')) + (hung > 0 && names.length ? ` · ${names.map(esc).join('、')}` : ''),
+        hungReading,
         past == null ? why(data.recent_hung_gap) || '近 5 分钟无响应的程序未读到' : count(past, '个程序') + last(past, data.last_hung_at)],
       details: recent.length ? `<p class="l2-part">无响应明细 · 程序窗口不响应，和画面卡顿分开算</p>${rows(recent.slice(0, 5))}${more}` : '',
       end: end ? `统计到 ${end}` : '',
@@ -102,7 +103,7 @@
           if (publicPaused || meta.status === 403 || meta.viewer?.kind !== viewer) {
             latest = fallback = embedded = null;
           } else if ([200, 304].includes(meta.status) && meta.source !== 'fallback' && data && 'window_end' in data) {
-            latest = track(data, offline ? null : now, latest);
+            if (data.read_status !== 'pending' || (latest || fallback)?.data.current_hung_count == null) latest = track(data, offline ? null : now, latest);
             ok = true;
           } else if (meta.status === 404) latest = null;
         }

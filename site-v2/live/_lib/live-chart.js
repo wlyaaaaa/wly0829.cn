@@ -818,6 +818,8 @@
         if (data) {
           const span = data.t1 - data.t0;
           if (lastSpan ? Math.abs(span - lastSpan) > lastSpan * 0.1 : next.fadeNewCharts) fadeIn();
+          // 随站包一次补齐各组，收包时就播放，避免未滚到的图只露坐标轴。
+          else if (next.fromFallback && (!drawn || curves.style.clipPath)) finishDraw(moving());
           else if (!drawn) drawIn();
           drawn = true;
           lastSpan = span;
