@@ -63,7 +63,7 @@
   const tableNumber = String.raw`\d+(?:[.,]\d+)*`;
   const tableUnits = new RegExp('(' + [
     String.raw`(?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?(?: 清单|[。，、；）])?|· 按`,
-    String.raw`${tableNumber}(?:[ \t]*/[ \t]*${tableNumber})?[ \t]*(?:个(?:文件|目录)?|项(?:照片(?:或视频)?)?|份|类)`,
+    String.raw`${tableNumber}[ \t]*/[ \t]*${tableNumber}[ \t]*[个项]|${tableNumber}[ \t]*(?:个(?:文件|目录)?|项(?:照片(?:或视频)?)?|份|类)`,
     '副本(?:内容)?日期|原件记录日期|本机原件|恢复点(?:清单)?|恢复集(?:发布)?|保留旧副本|镜像|未?备入|删除|整组|回退|受管(?:源树|文件)?|份数|或视频|待传',
     '上次(?:确认|核对|仍有)|已确认|没核实|(?:本次)?没读到|读到记录|未登记|不适用|没有(?:副本|记录)?|有(?:原件|副本)|(?:备份|上传|读取)失败|(?:大)?部分成功',
   ].join('|') + ')');
@@ -235,9 +235,11 @@
       const told = state === 'complete' && copy?.status_text != null && sp(U.fieldText?.(copy.status_text, viewer) ?? copy.status_text).trim();
       // G、H 盘这一轮按备上、没备上的份数分了档（outcome.state，M780）：少数没备上写“大部分成功”（黄）、较多没备上写“部分成功”（橙）、全没备上才是“备份失败”（红），
       // 和计划任务同一套颜色；后台没给分档或分不出的照旧
-      const tier = (key === 'g' || cold) && (told || anomaly === problem('failed')) && TIER[copy?.outcome?.state];
+      const o = copy?.outcome;
+      const legacyTier = o?.state === 'warn' && /^本轮大部分成功(?:[，。]|$)/.test(told) && TIER.mostly_successful;
+      const tier = (key === 'g' || cold) && (told || anomaly === problem('failed')) && (TIER[o?.state] || legacyTier);
       if (tier) {
-        const o = copy.outcome, exactCounts = o.exact === true && Number.isInteger(o.ok) && Number.isInteger(o.failed);
+        const exactCounts = o?.exact === true && Number.isInteger(o.ok) && Number.isInteger(o.failed);
         const split = ['mostly', 'partial'].includes(tier[0]) && exactCounts;
         if (tier[0] !== 'complete') tierSeen = true;
         const counts = split ? `这轮备上 ${o.ok} 份、没备上 ${o.failed} 份` : '';
@@ -281,8 +283,8 @@
       return `<tr data-set="${esc(s.id)}"><th scope="row"><span class="backup-name">${state.tone === 'green' ? '' : state.lamp}<a href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${textField(s.name, '备份资料')}&nbsp;›</a></span>${why}</th><td class="backup-location">${localPaths(s)}</td><td>${s.bytes == null ? textField(receiptField('大小', s.missing?.bytes) || (s.missing?.bytes ? reason(s.missing.bytes) : U.collectionText('大小', s, null, 'bytes')), '大小') : U.nowrap(D.count(s, 'bytes', U.gb))}${sizeAt ? `<small>${tableText(sizeAt)}</small>` : ''}</td>${Object.keys(names).map(key => copyCell(s, key)).join('')}<td class="backup-restore">${restore}${notes.map(note => `<small>${textField(D.backupRestoreNote(note), '恢复说明')}</small>`).join('')}</td><td>${actionHtml(s)}</td></tr>`;
     });
     if (!rows.length) return U.html($('backup-matrix'), `<p class="pj-note">${esc(emptySets ? '没有备份资料' : missing('各类资料在各去处的副本'))}</p>`);
-    // Drive 和照片云先留够份数，其余列按这些比例分剩下的空间。
-    const columns = [.13, .12, .145, .165, .115, .115, 0, 0, .13, .08];
+    // 资料名、本地位置和操作按比例分剩余宽度。
+    const columns = [.419, .353, 0, 0, 0, 0, 0, 0, 0, .228];
     const colgroup = columns.map(share => `<col style="--backup-col-share:${share}">`).join('');
     U.html($('backup-matrix'), `<table class="backup-grid">${caption()}<colgroup>${colgroup}</colgroup><thead><tr><th scope="col">资料名</th><th scope="col">本地位置</th><th scope="col">大小</th>${Object.entries(names).map(([key, name]) => columnHead(key, name)).join('')}<th scope="col">恢复点</th><th scope="col">操作</th></tr></thead><tbody>${rows.join('')}</tbody></table>`);
   }
@@ -330,7 +332,7 @@
       const title = `${rows.length} 类${label}`;
       return publicNames.length ? `<details><summary>${title}</summary><small>${publicNames.join('、')}</small></details>` : `<small>${title}</small>`;
     };
-    const big = (text, known) => known ? `<b>${esc(text)}</b>` : `<small>${esc(text)}</small>`;
+    const big = (text, known) => known ? `<b>${tableText(text)}</b>` : `<small>${esc(text)}</small>`;
     const card = (label, value, extra = '', cls = '') => `<div class="${cls}"><span>${esc(label)}</span>${value}${extra}</div>`;
     function requiredUnread() {
       const n = d.summary?.targets?.g?.required_unread;
@@ -338,16 +340,19 @@
     }
     const cards = [], gUnread = requiredUnread(), hRequired = sets.filter(s => s.h?.required === true), hCopies = sets.filter(s => hConfirmed(s.h));
     if (!offline() || totals.g || gUnread) cards.push(card(`G 盘${totals.g_partial ? '已核对的最新副本' : '最新副本'}`, big(totals.g ? stamp(totals.g) : '没有副本日期记录', totals.g != null), gUnread));
-    if (!offline() || totals.h || hRequired.length || hCopies.length) {
+    const hRunAt = d.cold_run?.at || hCopies.find(s => Date.parse(s.h.copy_success_at) === Date.parse(supplied.h_latest_at))?.h.copy_success_at;
+    if (!offline() || hRunAt || totals.h || hRequired.length || hCopies.length) {
       const groups = fullList || sets.length ? hGroup('应备', hRequired) + hGroup('上次确认有副本', hCopies) : '';
-      cards.push(card('H 盘', totals.h ? big(`已核对的副本内容日期 ${stamp(totals.h).trim()}`, true) : '', groups));
+      const latestCopy = hCopies.map(s => Date.parse(s.h.content_at)).filter(Number.isFinite).sort((a, b) => b - a)[0];
+      const hText = hRunAt ? `上一轮 ${stamp(hRunAt).trim()} 收完` : latestCopy ? `已核对的副本内容日期 ${stamp(latestCopy).trim()}` : '';
+      cards.push(card('H 盘', hText ? big(hText, true) : '', groups));
     }
     const pending = waiting(drive), readError = d.read_error === true;
     if (!offline() || drive.sent != null || drive.total != null) {
       const pair = D.pair(drive, 'drive'), known = drive.sent != null && drive.total != null;
       const counts = [pending.count == null && offline() ? '' : `在等 ${D.transferCount(pending, 'count', 'drive')}`,
         drive.failed == null && offline() ? '' : `失败 ${drive.failed === 0 ? '0 个文件' : D.transferCount(drive, 'failed', 'drive')}`];
-      const pairText = esc(pair).replace(/文件$/, '<span class="backup-unit">文件</span>');
+      const pairText = pair.replace(/^(至少 )?(.+)$/, (_, prefix, value) => esc(prefix || '') + tableUnit(value));
       cards.push(card('Drive 已传 / 共', known ? `<b class="drive-numbers">${pairText}</b>` : `<small>${pairText}</small>`,
         `${drive.q === 'partial' ? '' : D.progress(drive.sent, drive.total)}<small>${counts.filter(Boolean).map(text => `<span class="drive-count">${esc(text)}</span>`).join(' · ')}</small>${readError ? '' : gap(drive)}`, 'backup-drive'));
     }
