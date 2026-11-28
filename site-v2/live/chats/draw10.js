@@ -171,7 +171,7 @@
     const today = U.date(new Date().toISOString()), times = compact?.times || [];
     return Array.from({ length: Math.max(times.length, events?.length || 0) }, (_, i) => {
       const event = events?.[i], at = times[i] ?? event?.at;
-      const time = at ? `${U.date(at) === today ? '' : U.date(at) + ' '}${U.time(at)}` : '时刻没有记录';
+      const time = at ? `${U.date(at) === today ? '' : U.date(at) + ' '}${U.time(at)}` : '时刻没读到';
       return [time, compactionFacts(event)].filter(Boolean).join(' · ');
     }).join('、');
   }

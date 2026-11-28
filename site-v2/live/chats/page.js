@@ -78,7 +78,7 @@
     if (task) return chatCell(task.purpose, '帮手名', parent, task.limit, true);
     const name = field(h.title, h, parent);
     return viewer === 'public' && (name.hidden || name.hidden_block || name.visibility === 'owner')
-      ? chatCell(name, '帮手名', parent) : '未记录具体任务';
+      ? chatCell(name, '帮手名', parent) : '具体任务没读到';
   }
   const clockWithSeconds = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
   function duration(seconds) {

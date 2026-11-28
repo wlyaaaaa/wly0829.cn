@@ -93,8 +93,8 @@
       <div class="ag-hside">${seg}${asof ? `<span class="tp-asof">${esc(asof)}</span>` : ''}</div></div>`;
     grow = grow && !!p;
     let body;
-    if (!m) body = '<p class="tp-empty">工时这一轮没读到。</p>';
-    else if (!p) body = `<p class="tp-empty">${esc(PERIODS.find(x => x[0] === period)[1])}的工时后台还没送来，先看“今天”。</p>`;
+    if (!m) body = '<p class="tp-empty">工时这次没读到。</p>';
+    else if (!p) body = `<p class="tp-empty">${esc(PERIODS.find(x => x[0] === period)[1])}的工时这次没读到，先看“今天”。</p>`;
     else {
       const cols = (host ? [host] : HOSTS).map(h => ({ h, s: scope(p.hosts?.[h.id]) }));
       const measured = cols.map(c => c.s).filter(s => s.total != null);
