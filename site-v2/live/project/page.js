@@ -30,10 +30,13 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
-  if (id === 'agents') {
-    const style = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/live/project/agents.css' });
+  const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
+    : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css'] : null;
+  if (plugin) {
+    const [script, href] = plugin;
+    const style = Object.assign(document.createElement('link'), { rel: 'stylesheet', href });
     document.head.append(style);
-    await import('/live/project/agents.js').catch(() => style.remove());
+    await import(script).catch(() => style.remove());
   }
   const interfaceProjects = new Set(['passwordcenter', 'proxyclean', 'pcconfig', 'pc-panel-hub', 'video-scaffold', 'localocr', 'ai-cli-profile-manager', 'wly0829.cn', 'agents', 'chineseasr']);
   let interfaceLoad;
