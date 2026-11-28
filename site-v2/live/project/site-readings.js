@@ -160,7 +160,7 @@
     const year = y !== +dateKey.format(new Date()).slice(0, 4) ? `${y}年` : '';
     return `${year}${m}月${d}日${clock && U.time(at) ? ` ${U.time(at)}` : ''}`;
   };
-  const agoCut = (at, label = '截止') => at ? `<p class="site-cut">${label} ${esc(when(at))}</p>` : '';
+  const agoCut = at => at ? `<p class="site-cut">截止 ${esc(when(at))}</p>` : '';
   const latest = rows => rows.map(r => r?.at).filter(Boolean).sort().at(-1);
   const route = path => {
     const url = new URL(path, location.href);
@@ -172,7 +172,6 @@
   const auto = '/live/automation/work/?type=website#routine-website-';
   const inspect = auto + 'monitor', release = auto + 'release';
   const rules = '/live/project/?id=agents#rule-history', tasks = `/live/tasks/?project=${ID}&q=网站规则页更新`;
-  const intro = '/wly0829-cn/project.html#project-19';
   const owned = new Set(['visits', 'versions', 'scale', 'more-data']);
   const holder = name => {
     const el = document.createElement('div'), anchor = el.appendChild(document.createElement('span'));
@@ -209,12 +208,12 @@
       : entries.some(([, r]) => r.success === false) ? '有入口这次没通过检查' : '最近一次入口检查';
     const probes = entries.map(([label, r]) => `<li class="site-probe" data-result="${r.success === true ? 'ok' : r.success === false ? 'warn' : 'unset'}">
       <i aria-hidden="true"></i><b>${label}</b><span>${r.success === true ? '能打开' : r.success === false ? '检查未通过' : N}</span>
-      <small class="${r.failure_24h > 0 ? 'site-warn' : ''}"${r.unknown_24h > 0 ? ` title="另有 ${number(r.unknown_24h)} 次未确认"` : ''}>近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}</small></li>`).join('');
+      <small class="${r.failure_24h > 0 ? 'site-warn' : ''}">近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}${r.unknown_24h > 0 ? ` · 另有 ${fmt(r.unknown_24h, '次')}未判定` : ''}</small></li>`).join('');
     const expiry = [['wly0829.cn', '证书'], ['live.wly0829.cn', '证书'], ['mcp.wly0829.cn', '证书'], ['wly0829.cn', '域名']].map(([host, label]) => {
       const row = expirations.find(r => r.host === host && (r.kind === 'domain') === (label === '域名')) || {};
       const max = Math.max(1, ...expirations.filter(r => r.kind === row.kind).map(r => r.remaining_days || 0));
       const renew = ({ automatic: '自动续期', manual: '需要手动续期' })[row.renewal];
-      return `<li><div><b>${host} ${label}</b><span>${row.expires_at ? `到 ${esc(when(row.expires_at, false))}` : N} · ${Number.isFinite(row.remaining_days) && row.remaining_days < 0 ? `已过期 ${fmt(-row.remaining_days, '天')}` : `还剩 ${fmt(row.remaining_days, '天')}`}${renew ? ` · ${renew}` : ''}</span></div>
+      return `<li><b>${host} ${label}</b><span>${row.expires_at ? `到 ${esc(when(row.expires_at, false))}` : N} · ${Number.isFinite(row.remaining_days) && row.remaining_days < 0 ? `已过期 ${fmt(-row.remaining_days, '天')}` : `还剩 ${fmt(row.remaining_days, '天')}`}${renew ? ` · ${renew}` : ''}</span>
         <i aria-hidden="true" style="--remain:${Math.max(0, Math.min(100, (row.remaining_days || 0) / max * 100))}%"></i></li>`;
     }).join('');
     const attempt = m.publish_attempt?.value || {}, seconds = attempt.total_seconds;
@@ -278,7 +277,7 @@
       <div class="site-visit-grid"><div class="site-visit-counts"><strong>${fmt(v, '个浏览器')}</strong><p>页面被打开 ${fmt(p, '次')}</p>
       <p>电脑 ${fmt(dev.电脑, '次')} · 手机 ${fmt(dev.手机, '次')}</p><p>首次来 ${fmt(cohort.first_observed_in_window, '个')} · 以前来过 ${fmt(cohort.returning_observed_before_window, '个')}</p>
       <p>${heading} ${fmt(value('cv_visitors'), '个')} ${U.visitorRewrittenTag('专用链接的读数名称', '', viewer)}</p>
-      <small>${launch ? `从 ${esc(when(launch))} 起统计` : ''}</small></div>
+      <small class="site-cut">${launch ? `从 ${esc(when(launch))} 起统计` : ''}</small></div>
       <section><h3>近 7 天每天来访与打开</h3><div data-site-daily></div></section>
       <section><h3>被打开最多的页</h3><div data-site-ranks></div><div class="site-pager" data-site-rank-nav></div></section></div>
       <div class="site-detail-links">${tags}</div>${agoCut(m.visitors?.at)}`, false);
@@ -339,7 +338,7 @@
     place(add('website-gallery', '').viz, gallery.el);
     U.html(add('website-links', '去实况里看').viz, `<nav class="site-links" aria-label="去实况里看">${[
       [release, '自动任务 · 逐次发布记录'], [inspect, '自动任务 · 公网巡检'], [tasks, '计划任务 · 网站规则页'],
-      [rules, 'AI 百工谱 · 网站规则正文是哪一版'], [intro, '讲解 · 发布和回读怎么做']
+      [rules, 'AI 百工谱 · 网站规则正文是哪一版'], ['/wly0829-cn/project.html#project-19', '讲解 · 发布和回读怎么做']
     ].map(([href, label]) => link(href, label)).join('')}</nav>`, false);
     return out;
   }
