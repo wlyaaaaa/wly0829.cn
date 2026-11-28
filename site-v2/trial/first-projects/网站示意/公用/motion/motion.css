@@ -311,6 +311,9 @@ html.mo-vt::view-transition-new(root) { animation: none; }
 html.mo-vt::view-transition-old(root) { z-index: 1; animation: mo-page-leave calc(var(--mo-page-out) * var(--mo-speed)) var(--mo-page-ease) both; }
 html.mo-vt-same::view-transition-old(root) { animation: mo-fade-out calc(var(--mo-col-out) * var(--mo-speed)) var(--mo-page-ease) both; }
 html.mo-vt-other::view-transition-old(root) { animation: mo-fade-out calc(var(--mo-bg-swap) * var(--mo-speed)) var(--mo-move) both; }
+/* 淡换沿用旧页退场快照，新页正文在下方绘制并直接接收点击。 */
+html:is(.mo-vt-top, .mo-vt-same, .mo-vt-other) { view-transition-name: none; }
+html:is(.mo-vt-top, .mo-vt-same, .mo-vt-other)::view-transition { pointer-events: none; }
 /* 2.1 封面落位前目录一直可见，首图按钮只在交接以后出现。 */
 html.mo-vt-cover::view-transition-old(root) { animation: none; }
 /* 淡换时先化开旧目录图里的字，避免和落位的封面或错误说明叠读。 */
