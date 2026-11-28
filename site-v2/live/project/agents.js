@@ -187,13 +187,14 @@
     });
     const date = stamp(quotes?.date), today = stamp(new Date().toISOString()).split(' ')[0];
     card('quotes', '原话存档 · 还在不在存', `
-      ${number(quotes?.total ?? archived.total, '条', quotes?.lower_bound)}
-      ${note(archiveRows.filter(r => Number.isFinite(r.total)).map(r => `${r.host} ${num(r.total)}`).join(' · '))}
-      <div class="ab-tiles">${tile(date && date !== today ? day(date) : '今天', link(route(AGENTS + '#talk'), num(quotes?.today)))}
+      <div>${number(quotes?.total ?? archived.total, '条', quotes?.lower_bound)}
+      ${note(archiveRows.filter(r => Number.isFinite(r.total)).map(r => `${r.host} ${num(r.total)}`).join(' · '))}</div>
+      <div><div class="ab-tiles">${tile(date && date !== today ? day(date) : '今天', link(route(AGENTS + '#talk'), num(quotes?.today)))}
         ${tile('近 7 天', num(quotes?.d7 ?? value('quotes_recent')?.['7']))}${tile('近 30 天', num(quotes?.d30 ?? value('quotes_30')))}</div>
-      ${note('按北京时间自然日统计')}<b>最新存到</b>
+      ${note('按北京时间自然日统计')}</div>
+      <div><b>最新存到</b>
       <dl class="ab-archive">${archiveRows.map(r => `<dt>${r.host}</dt><dd>${esc(stamp(r.at) || '—')}</dd>`).join('')}</dl>
-      ${note((quotes?.gaps || []).map(r => `${r.host}：${r.missing_months?.length ? `存档缺 ${r.missing_months.join('、')}` : ''}${r.unreadable_months?.length ? ` ${r.unreadable_months.join('、')} 有文件待补` : ''}`).join(' · '))}
+      ${note((quotes?.gaps || []).map(r => `${r.host}：${r.missing_months?.length ? `存档缺 ${r.missing_months.join('、')}` : ''}${r.unreadable_months?.length ? ` ${r.unreadable_months.join('、')} 有文件待补` : ''}`).join(' · '))}</div>
       ${footer(link(GUIDE + '#project-04', '讲解 · 原话怎么存'), cutoff(quoteAt, quotes || metric('quotes')))}`);
 
     if (additions.weekly?.items?.length) weeklyCard(make('weekly-new', '新能办的事'), additions.weekly, stamp);
@@ -202,9 +203,9 @@
     const lines = parts.every(([key]) => Number.isFinite(groups[key])) ? parts.reduce((sum, [key]) => sum + groups[key], 0) : null;
     const characters = repo.code_lines === lines ? repo.code_characters : d.size?.code_lines === lines ? d.size.code_chars : null;
     card('code', '仓库长什么样', `
-      <div class="ab-codebar" aria-hidden="true">${parts.filter(([key]) => groups[key] > 0).map(([key]) => `<i class="is-${key}" style="flex-grow:${groups[key]}"></i>`).join('')}</div>
+      <div><div class="ab-codebar" aria-hidden="true">${parts.filter(([key]) => groups[key] > 0).map(([key]) => `<i class="is-${key}" style="flex-grow:${groups[key]}"></i>`).join('')}</div>
       <div class="ab-composition"><dl>${parts.map(([key, name]) => `<dt><i class="is-${key}"></i>${name}</dt><dd>${num(groups[key])} 行</dd>`).join('')}</dl>
-      ${lines == null ? '' : `<div>代码合计<br>${Number.isFinite(characters) ? `${number(characters, '字')}<small>${num(lines)} 行</small>` : number(lines, '行')}</div>`}</div>
+      ${lines == null ? '' : `<div>代码合计<br>${Number.isFinite(characters) ? `${number(characters, '字')}<small>${num(lines)} 行</small>` : number(lines, '行')}</div>`}</div></div>
       <div class="ab-tiles">${tile('文档', `${num(repo.doc_files)} 份`)}${tile('代码', `${num(repo.code_files)} 份`)}${tile('配置', `${num(repo.config_files)} 份`)}</div>
       ${footer(cutoff(atOf(composition) || d.size?.at, composition || d.size))}`);
     U.html(make('usage-screenshots', '').head, '<b>10 月 8 日那时的用量截图</b>');

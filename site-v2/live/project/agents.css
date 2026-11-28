@@ -136,7 +136,7 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents :is(#quotes, #code) .pj-viz { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: space-between; }
 .pj-board--agents :is(#quotes, #code) .ab-footer { padding-top: 7px; border-top: 1px solid var(--hair); }
 .pj-board--agents [data-card="artifacts"]:has(.ab-version-artifact) { align-self: start; }
-.pj-board--agents .ab-version-artifact > .pj-part { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 8px; padding-right: 0; }
+.pj-board--agents #artifacts.ab-version-artifact > .pj-part { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 8px; padding-right: 0; }
 .pj-board--agents .ab-version-artifact .ab-return { white-space: nowrap; font-size: 13px; }
 .pj-board--agents .ab-version-artifact#artifacts .row__sub { overflow-wrap: normal; word-break: normal; line-break: strict; }
 .pj-board--agents [data-card="usage-screenshots"] .pj-interface-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
