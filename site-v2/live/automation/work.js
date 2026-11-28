@@ -148,10 +148,22 @@
   const resultPill = { ok: ['正常', 'ok'], done: ['正常', 'ok'], success: ['正常', 'ok'], warn: ['需留意', 'warn'], failed: ['出错', 'bad'],
     error: ['出错', 'bad'], no_conclusion: ['没结论', 'off'], launched: ['已启动', 'run'], running: ['正在跑', 'run'] };
   const result = status => pill(...(resultPill[status] || []));
+  function sourceResult(row) {
+    const status = resultPill[row.result]?.[0] || resultPill[row.status]?.[0];
+    if (row.result !== 'failed' && row.result !== 'error') return status;
+    if (row.reason == null || typeof row.reason === 'string' && !row.reason.trim()) return '回执只写了失败，没记原因';
+    if (row.id === 'devconfig' && row.detail === 'source_capture' && row.reason === 'InvalidOperationException') {
+      return '收集要备份的数据时程序报错：InvalidOperationException';
+    }
+    if (row.reason === 'backup_command_timed_out') return '备份命令超时';
+    if (row.reason === 'time_limit') return '达到 Windows 的执行时限，计划任务已被停止';
+    return status;
+  }
   function sourceRow(row) {
     const anchor = row.id ? `routine-${row.id}` : '';
-    const state_text = resultPill[row.status]?.[0];
-    const info = words(row.period || row.trigger, row.at ? `上次 ${when(row.at)}` : row.gap || (!row.at && row.q !== 'ok' && '这里还看不到'),
+    const state_text = sourceResult(row);
+    const at = when(row.at);
+    const info = words(row.period || row.trigger, at ? `上次 ${at}` : row.gap || (row.q !== 'ok' && '这里还看不到'),
       Number.isInteger(row.plan_count) ? `写回 ${row.plan_count} 份` : state_text, row.next_at && `下次 ${when(row.next_at)}`);
     const name = P.keepWords(field(row.label || row.title, '来源名称'));
     const source = row.id === 'website-release' ? link(route('/live/project/?id=wly0829.cn#website-status'), `${name}&nbsp;›`) : name;

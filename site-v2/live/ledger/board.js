@@ -7,7 +7,7 @@
   const { list, known, int, dec, when, big, stamp, day } = T, R = window.LiveRuns;
   const link = (href, ...args) => T.link(R.runPage(href), ...args);
   // 截至几点：回包里这一块自己的时刻，没有就用整包读到的时刻；都没有就不写“截至”两个字（M1095：右上角只剩“截至”）
-  const asOf = d => esc(when(d?.at || d?.as_of || state?.meta?.at));
+  const asOf = d => esc([d?.at, d?.as_of, state?.meta?.at].map(when).find(Boolean) || '');
   const params = new URLSearchParams(location.search), project = params.get('project');
   const SETTLED = { fixed: '修好', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你' };
   const HISTORY_OUTCOMES = { ...SETTLED, handed_off: '交给别的线', not_worth: '不值得修' };
@@ -311,9 +311,10 @@
       // 这一步是哪一轮、哪场对话做的：后台给了地址（source_href）就挂“那一轮 ›”“那场对话 ›”；没地址照后台给的原因写一句小字（M722“点不进对话”）
       // 对话被藏的那一步：访客版后台给了那一轮的地址照给，原因（如“这一轮的对话仅本人可见。”）照字写在后面；本人版挂“访客看不到”
       const src = [...g.rows].reverse().map(r => {
+        if (Object.hasOwn(r, 'source_href')) return r.source_href;
         const at = stamp(r.at), rounds = list(r.rounds), exact = rounds.find(x => x?.id && typeof r.evidence_ref === 'string' && r.evidence_ref.endsWith(`#${x.id}`));
         const matching = rounds.filter(x => x && at != null && stamp(x.at) != null && stamp(x.at) - 2000 <= at && at <= stamp(x.end_at || x.at) + 600000);
-        return R.runHref(r.automation_run) || (exact || (matching.length === 1 ? matching[0] : null))?.source_href || r.source_href;
+        return R.runHref(r.automation_run) || (exact || (matching.length === 1 ? matching[0] : null))?.source_href;
       }).find(h => T.path(h));
       const why = g.rows.map(r => U.fieldText(r.source_unavailable_reason ?? '', viewer).trim()).find(Boolean);
       const hidden = g.rows.flatMap(r => list(r.rounds)).find(x => x?.visitor_labels?.conversation === 'hidden');
