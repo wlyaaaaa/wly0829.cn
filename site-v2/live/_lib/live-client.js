@@ -748,14 +748,22 @@
     });
     return fallback = request;
   }
+  function fallbackBlock(path) {
+    const file = fallbackFile, block = file?.resources?.[path];
+    const at = block && Number.isInteger(file.seq) && block.seq === file.seq ? stampOf(block.at) : null;
+    if ((file?.metadata_only === false || path === 'tasks?scope=scheduled') && at &&
+        block.viewer?.kind === 'public' && block.data && typeof block.data === 'object' && !Array.isArray(block.data) && Object.keys(block.data).length) return { block, at };
+    return null;
+  }
+  function fallbackResource(path) {
+    if (backupAllowed() && fallbackFile) return fallbackBlock(path)?.block.data ?? null;
+  }
   function visibleEntry(e) {
     if (e.withdrawn || !backupAllowed()) return e;
-    const file = fallbackFile, block = file?.resources?.[e.path];
-    const at = block && Number.isInteger(file.seq) && block.seq === file.seq ? stampOf(block.at) : null;
-    const available = !itemDetail(e) && (file?.metadata_only === false || e.path === 'tasks?scope=scheduled') && at &&
-      block.viewer?.kind === 'public' && block.data && typeof block.data === 'object' && !Array.isArray(block.data) && Object.keys(block.data).length;
-    if (!hostOffline(latestConnection()) && e.data !== null && (!available || Date.parse(e.at) >= Date.parse(at))) return e;
-    if (!available) return { ...e, data: null, at: null, fallbackNote: '' };
+    const saved = !itemDetail(e) && fallbackBlock(e.path);
+    if (!hostOffline(latestConnection()) && e.data !== null && (!saved || Date.parse(e.at) >= Date.parse(saved.at))) return e;
+    if (!saved) return { ...e, data: null, at: null, fallbackNote: '' };
+    const { block, at } = saved, file = fallbackFile;
     return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.publication.audience}:${block.seq}`,
       source: 'fallback', viewer: block.viewer, fallbackNote: '' };
   }
@@ -1159,7 +1167,7 @@
     }
     return changed;
   }
-  window.Live = { reload: reloadPage, watch, refresh, open, paired, offline, offlineCardText, readRequest, automationSetting, upTo: shownUpTo, stamp, returningHome, clock, viewerKind: () => viewerKind,
+  window.Live = { reload: reloadPage, watch, refresh, open, paired, offline, offlineCardText, fallbackResource, readRequest, automationSetting, upTo: shownUpTo, stamp, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {
