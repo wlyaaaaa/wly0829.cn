@@ -5,7 +5,7 @@
   const OPENING = '/live/agents/opening/';
   const items = value => Array.isArray(value) ? value : [];
   const count = value => typeof value === 'number' && value >= 0;
-  const num = value => count(value) ? esc(value) : '<span class="fog__text" aria-label="没读到">··</span>';
+  const num = value => count(value) ? esc(value) : '<span class="fog__text" aria-label="加载中">··</span>';
   const time = value => value && Number.isFinite(Date.parse(value)) ? `${U.date(value)} ${U.time(value)}` : '';
   const dot = tone => `<i class="b6-dot" data-kind="${tone}" aria-hidden="true"></i>`;
   const cardTitle = (name, href, tone, status) => U.status({ level: { ok: 'green', owner: 'yellow', repair: 'blue', off: 'gray' }[tone] }).lamp + U.head(name, { href, lamp: false }) +
@@ -167,7 +167,7 @@
   function render(id, data, options) {
     const { viewer, route, href, offline, now } = options;
     if (data == null && MISSING[id]) {
-      const name = MISSING[id], say = offline ? '这块没存下来，连上后补上。' : `${name}暂时读不到`;
+      const name = MISSING[id], say = offline ? '这块没存下来，连上后补上。' : '加载中';
       return { tone: 'off', head: cardTitle(name, href, 'off', '') + `<br><span class="row__sub">${esc(say)}</span>`, body: '' };
     }
     const own = viewer === 'owner' ? '你' : '本人', field = (v, name) => U.fieldHtml(v, { name, kind: viewer });

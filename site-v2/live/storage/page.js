@@ -76,13 +76,13 @@
     });
     rankRows = rows.length ? ranked : [];
     const emptySsd = Array.isArray(table?.rows) && Number.isFinite(Date.parse(table.at)) && table.state === 'ok';
-    rankEmpty = rows.length || tableLocked || hidden ? [] : [{ key: 'empty', cls: 'vz-rank__row vz-rank__row--empty', html: `<span class="vz-rank__none">${esc(U.offline?.() ? missed : emptySsd ? '还没有 SSD 写入统计' : 'SSD 写入这次没读到')}</span>` }];
+    rankEmpty = rows.length || tableLocked || hidden ? [] : [{ key: 'empty', cls: 'vz-rank__row vz-rank__row--empty', html: `<span class="vz-rank__none">${esc(U.offline?.() ? missed : emptySsd ? '还没有 SSD 写入统计' : 'SSD 写入统计正在重试')}</span>` }];
     drawRank();
     U.html($('ssd-period'), tableLocked ? '' : esc(field(table?.window?.label, '统计期间').split(/[，,]/)[0]));
     U.html($('ssd-count'), tableLocked ? '' : sampleCount(table, rows.length + hidden, ranked.length));
     const notes = [sampleNote(table),
       seconds ? '读写均速按表内估算累计量除以同一统计区间的秒数。'
-        : '这次没读到完整统计区间，读写均速显示为 —。',
+        : '缺统计区间的起止时间，读写均速无法计算。',
       noPath && `${noPath} 行没有程序路径。后台合并同名程序时会省略不一致的路径，这次未给各行缺失的原因。`].filter(Boolean);
     K.put($('ssd-table'), rows.length ? `${notes.map(note => `<p class="pj-note">${esc(note)}</p>`).join('')}<table><thead><tr>${columns.map(key => `<th scope="col">${esc(key in ssdTotals ? `全时段${columnLabel(key)}` : table.column_labels?.[key] ?? columnLabel(key))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(key => `<td${key === '程序路径' ? ' class="ssd-path-cell"' : ''}>${esc(value(row, key))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
     $('ssd-more').hidden = !rows.length;
@@ -104,7 +104,8 @@
   const categoryScope = scope => scope === 'whole_volume' ? '整块盘' : '按登记的目录统计';
   const hasDiskVolumes = disk => Array.isArray(disk.volume) && disk.volume.length > 0 && disk.volume.every(id => typeof id === 'string' && /^[a-z]:?$/i.test(id));
   const hasDiskReading = disk => disk.life_remaining_pct != null || disk.written_tb != null;
-  const diskHealthMissing = 'SSD 剩余寿命与累计写入暂时读不到';
+  const diskLifeHeading = '<span style="white-space:nowrap">剩余寿命</span>';
+  const diskHealthMissing = `SSD ${diskLifeHeading}与累计写入待补读数`;
   function renderHealth(disks) {
     const { visible, hidden } = K.splitRows(disks, viewer);
     const rows = visible.filter(hasDiskReading).map(disk => {
@@ -123,7 +124,7 @@
     const explain = field(gap, 'D 盘健康读数说明');
     const withheld = K.hiddenRows(hidden, '磁盘健康记录', '磁盘名称、型号、寿命和累计写入');
     K.put($('disk-health'), [
-      rows.length && `<table class="st-health"><thead><tr><th scope="col">磁盘</th><th scope="col">剩余寿命</th><th scope="col">累计写入</th></tr></thead><tbody>${rows.join('')}</tbody></table>`,
+      rows.length && `<table class="st-health"><thead><tr><th scope="col">磁盘</th><th scope="col">${diskLifeHeading}</th><th scope="col">累计写入</th></tr></thead><tbody>${rows.join('')}</tbody></table>`,
       explain && `<p class="pj-note">${esc(K.isPlaceholder(explain) ? explain : `D 盘 · ${explain}`)}</p>`,
       withheld && `<p class="pj-note">${esc(withheld)}</p>`,
       !rows.length && !withheld && `<p class="pj-note">${U.offline?.() ? missed : diskHealthMissing}</p>`,
@@ -134,16 +135,18 @@
   function headline(d) {
     const alarm = window.StorageCleanup?.alarm(d);
     if (alarm) return alarm;
-    const readings = (d?.volumes || []).filter(v => v.state !== 'offline' && K.letter(v) !== 'F')
+    const readings = (d?.volumes || []).filter(v => v.state !== 'offline')
       .map(v => ({ v, f: K.forecast(v, d) }));
     if (!readings.length) return null;
     const predicted = readings.filter(x => x.f.days != null).sort((a, b) => a.f.days - b.f.days);
     const t = predicted[0];
     if (t?.f.days < 14) return { tone: K.tone(t.v, t.f), text: `${volumeName(t.v)}${t.f.text} · 还剩 ${K.size(t.v.free)}` };
-    const unknown = readings.filter(x => x.f.days == null).map(x => K.letter(x.v)).filter(Boolean);
+    const unknown = readings.filter(x => x.f.days == null);
+    const unknownNames = unknown.map(x => volumeName(x.v, viewer)).filter(Boolean).join('、');
     const forecast = t?.f.days <= K.HORIZON ? `最紧的 ${volumeName(t.v)}${t.f.text}`
-      : t && `${unknown.length ? '有足够走势的盘' : '所有在线盘'} ${K.HORIZON} 天内不会满`;
-    return { tone: 'green', text: ['磁盘都够用', forecast, unknown.length && `${unknown.join('、')} 盘走势还不够预测`].filter(Boolean).join(' · ') };
+      : t && (unknown.length ? `在线盘里能预测的 ${K.HORIZON} 天内都不会满` : `所有在线盘 ${K.HORIZON} 天内不会满`);
+    const detail = unknown.length ? [forecast, `${unknownNames || '其余在线盘'}数据还不够预测`].filter(Boolean).join('。') : forecast;
+    return { tone: 'green', text: ['磁盘都够用', detail].filter(Boolean).join(' · ') };
   }
   // 读数过期或不全时，页首先说读数的问题，点出哪几块盘没读到、哪几项读不准，不下“都够用”的结论。
   function readingProblem(d, status) {
@@ -156,8 +159,8 @@
     if (!stale && status.tone !== 'gray' && !marked.length && !d?.gray_count && !unread.length && !missingV) return null;
     const names = list => list.map(v => K.letter(v) || K.volName(v)).join('、') + ' 盘';
     const at = d?.at || d?.measured;
-    const tail = [offline.length && `${names(offline)}离线没读到`, lost.length && `${names(lost)}没读到`, missingV && 'V 盘还没接进读数'].filter(Boolean);
-    const lead = stale ? (at ? `磁盘读数停在 ${when(at)}` : '磁盘读数已过期') : '磁盘读数不全';
+    const tail = [offline.length && `${names(offline)}离线`, lost.length && `${names(lost)}的容量待更新`, missingV && 'V 盘还没接进读数'].filter(Boolean);
+    const lead = stale ? (at ? `${when(at)} 的磁盘读数` : '磁盘读数已过期') : '磁盘读数不全';
     const count = Number(d?.gray_count) || 0;
     const grayNote = marked.length ? `${count || marked.length} 项读数还不能确认 · 灰灯已标出 ${names(marked)}`
       : count ? `${count} 项读数还不能确认，读数里没标明具体是哪几项` : '';
@@ -197,7 +200,7 @@
     return links.length ? `<b>要留意 ${total || links.length} 项</b>：${links.join(' · ')}` : '';
   }
   function storageSummary(d) {
-    if (!d || !d.volumes?.length && !d.categories?.length && !d.disks?.length && !d.ssd_writers?.rows?.length && !d.database?.rows?.length && !d.totals?.metrics?.length && !Object.values(d.periods || {}).some(p => p.metrics?.length)) return { text: U.offline?.() ? '存储' : '存储暂时读不到', ...storageStatus(d) };
+    if (!d || !d.volumes?.length && !d.categories?.length && !d.disks?.length && !d.ssd_writers?.rows?.length && !d.database?.rows?.length && !d.totals?.metrics?.length && !Object.values(d.periods || {}).some(p => p.metrics?.length)) return { text: U.offline?.() ? '存储' : '存储正在重试', ...storageStatus(d) };
     const healthMissing = !d.disks?.some(hasDiskReading), mappingMissing = !d.disks?.length || d.disks.some(disk => !hasDiskVolumes(disk));
     const status = storageStatus(d), own = headline(d), problem = !U.offline?.() && readingProblem(d, status);
     // 读数问题放在标题，另有自动清理警报时把它一并显示。
@@ -207,7 +210,7 @@
     }
     const tone = own && !(own.tone === 'green' && status.tone === 'gray') ? own.tone : status.tone;
     const lamp = own ? `<span class="lamp" data-tone="${tone}" aria-hidden="true"></span>` : status.lamp;
-    return { ...status, tone, lamp, text: own?.text || '存储', note: status.note || (U.offline?.() ? '' : [healthMissing && diskHealthMissing, mappingMissing && '盘符映射暂时读不到'].filter(Boolean).join(' · ')) };
+    return { ...status, tone, lamp, text: own?.text || '存储', note: status.note || (U.offline?.() ? '' : [healthMissing && diskHealthMissing, mappingMissing && '盘符映射待更新'].filter(Boolean).join(' · ')) };
   }
   const countFormat = new Intl.NumberFormat('zh-CN');
   let storagePeriod = '24h';
@@ -250,8 +253,8 @@
   function measurement(d) {
     const next = d?.next_measure, at = Date.parse(next);
     const schedule = Number.isFinite(at) && (at >= Date.now() ? `下次 ${U.date(next) === U.date(d.measured) ? U.time(next) : when(next)}`
-      : (!d.measured || at > Date.parse(d.measured)) && `原定 ${when(next)} 补测，新结果还没读到`);
-    return [d?.measured && `仍用 ${when(d.measured)} 测到的数据`, schedule].filter(Boolean).join(' · ');
+      : (!d.measured || d.category_read_error === true && at > Date.parse(d.measured)) && `原定 ${when(next)} 补测，等待结果`);
+    return [d?.measured && `${when(d.measured)} 量的数据`, schedule].filter(Boolean).join(' · ');
   }
   function link(state) {
     bar?.set({ ...state, shownAt: readAt, cutoffAt: null }); Light.offline(state.offline);
@@ -261,7 +264,7 @@
     // 本人版也先露 5 类，其余收进“还有 N 类”，免得这张卡比旁边两张长出一大截（M460）
     const limit = U.shouldFold(list.length - 5) ? 5 : list.length;
     K.put($('categories'), list.length ? list.slice(0, limit).map(row).join('') : hidden ? '' :
-      `<li class="pj-note">${U.offline?.() ? missed : '暂时读不到各用途的占用'}。</li>`);
+      `<li class="pj-note">${U.offline?.() ? missed : '各用途的占用正在重试'}。</li>`);
     K.put($('categories-rest'), list.slice(limit).map(row).join(''));
     $('categories-more').hidden = list.length <= limit;
     moreCategories();
@@ -304,15 +307,15 @@
     hiddenCount('categories-private', K.hiddenRows(hidden, '存储分类', '分类名称、占用、增长和清理与测量说明'));
     const maxUsage = Math.max(1, ...categories.map(usageBytes));
     categoryRows(categories, c => {
-      const usage = c.usage_note || [c.q === 'stale' && c.bytes != null && '沿用上次量全的数据', categoryScope(c.bytes_scope), byteBasis(c.bytes_basis), c.bytes != null && c.at && `${when(c.at)} 量到`].filter(Boolean).join(' · ');
+      const usage = c.usage_note || [c.q === 'stale' && c.bytes != null && !c.at && '沿用上次量全的数据', categoryScope(c.bytes_scope), byteBasis(c.bytes_basis), c.bytes != null && c.at && `${when(c.at)} 量的数据`].filter(Boolean).join(' · ');
       const change = c.growth == null ? '' : [growth(c), byteBasis(c.growth_basis), c.growth_from && `基准 ${when(c.growth_from)}`, c.growth_to && `截至 ${when(c.growth_to)}`].filter(Boolean).join(' · ');
       const local = [...new Set([c.cleaner, c.cleanup, categoryNote(c)].map(v => htmlField(v, '清理与测量说明')).filter(Boolean))];
       const tag = c.auto_clean === true ? '自动清' : c.auto_clean === false ? '不自动删' : field(c.auto_clean, '自动清理状态');
       const bar = Math.max(0, usageBytes(c)) / maxUsage * 100;
-      const amount = fieldValue(c.bytes, '分类占用', n => bytes(n, c, 'bytes')) ||
-        (c.id === 'recovery_versions' ? '还没读到各盘的恢复包大小' : '还没读到占用');
-      return `<li id="cleanup-${esc(c.id)}"><details data-key="${esc(c.id)}"><summary class="st-use"><span>${htmlField(c.name || c.label, '分类名称')}</span><span class="st-use__bar" aria-hidden="true"><i style="width:${bar}%"></i></span><strong>${esc(amount)}</strong>${tag ? `<span class="st-tag">${esc(tag)}</span>` : '<span></span>'}<span class="st-use__arrow" aria-hidden="true">›</span></summary>
-        <div class="st-use__detail">${[esc(usage), esc(change), ...local].filter(Boolean).map(note => `<p class="row__sub">${note}</p>`).join('')}</div></details></li>`;
+      const amount = esc(fieldValue(c.bytes, '分类占用', n => bytes(n, c, 'bytes'))) ||
+        (c.id === 'recovery_versions' ? '各盘恢复包的大小待更新' : '占用量待更新');
+      return `<li id="cleanup-${esc(c.id)}"><details data-key="${esc(c.id)}"><summary class="st-use"><span>${htmlField(c.name || c.label, '分类名称')}</span><span class="st-use__bar" aria-hidden="true"><i style="width:${bar}%"></i></span><strong>${amount}</strong>${tag ? `<span class="st-tag">${esc(tag)}</span>` : '<span></span>'}<span class="st-use__arrow" aria-hidden="true">›</span></summary>
+        <div class="st-use__detail">${[esc(usage).replace(/全盘(?:合计)?|合计/g, '<span style="white-space:nowrap">$&</span>'), esc(change), ...local].filter(Boolean).map(note => `<p class="row__sub">${note}</p>`).join('')}</div></details></li>`;
     }, hidden);
     U.html($('measured'), measurement(d));
     if (!lit) { lit = true; Light.lightUp([hero, $('cleanup-card'), $('disks'), $('categories'), $('notices')]); }

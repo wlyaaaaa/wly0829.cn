@@ -267,7 +267,7 @@
     } else {
       const waiting = offlinePage && e.pending && !e.error;
       if (waiting && e.data === null) return;
-      if (!waiting && !e.error) e.error = '暂时读不到';
+      if (!waiting && !e.error) e.error = '正在重试';
       if (e.data !== null && Number.isFinite(Date.parse(e.at))) e.fallbackNote ||= recordedNote(e);
     }
     settle(e);
@@ -296,7 +296,7 @@
     const seen = link?.basis === 'heartbeat' && (link.seen || link.since);
     return hostOffline(link) || heartbeatStopped(link) ? (Number.isFinite(Date.parse(seen)) ? `电脑自 ${shortStamp(seen)} 起连不上` : '电脑不在线')
       : link?.reason === 'service' ? '实况服务暂不可用'
-      : link?.reason === 'owner-read' ? '暂时读不到本人实况'
+      : link?.reason === 'owner-read' ? '本人实况正在重试'
       : link?.basis === 'browser' ? (globalThis.navigator?.onLine === false ? '当前设备未连接网络' : '连不上实况服务') : '连不上电脑';
   }
   const latestStamp = stamps => stamps.filter(at => Number.isFinite(Date.parse(at))).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) || null;
@@ -349,7 +349,7 @@
   const recordedNote = e => `这是 ${shortStamp(e.at)} 的数。`;
   function markOld(e) {
     if ((offlinePage || !e.fallbackNote) && e.data !== null && e.source !== 'fallback' && stampOf(e.at)) {
-      e.fallbackNote = recordedNote(e);
+      e.fallbackNote = `上次 ${shortStamp(e.at)} 的数。`;
     }
   }
   const itemDetail = e => e.resource.startsWith('items/') && e.resource !== 'items/closed';
@@ -391,7 +391,7 @@
     // 兑换时个人资料没解锁、无限制授权也没开（403），或读不到授权状态（503）：电脑没用掉这条链接，照实说
     const refused = {
       cockpit_pair_authorization_required: '要先在电脑上解锁个人资料或开着无限制授权，才能把这台加成可信设备；这条链接还能用',
-      cockpit_pair_authorization_unavailable: '暂时读不到授权状态，这条链接还能用，稍后再点',
+      cockpit_pair_authorization_unavailable: '请稍后重试核对授权状态，这条链接还能用',
       cockpit_pair_invalid: invalid,
     }[!response.ok && body?.error];
     return refused || unsure;
@@ -495,11 +495,11 @@
     const line = at => offlinePage ? conn.say : `${reason} · ${at ? `下面是 ${shortStamp(at)} 的数据。` : '这页的数据没存下来。'}`;
     if (disconnected) text = line(upTo);
     if (publicPaused) text = publicPauseText;
-    if (!text && e.data === null) text = e.warming ? '正在准备' : '这次没读到';
     const stage = phase(e);
     const section = !publicPaused && !disconnected && sectionWaiting(e);
     const sectionLoading = section && Date.now() < sectionDeadline(e);
     if (section && e.data === null) text = sectionLoading ? '加载中' : RECONNECTING;
+    else if (!text && e.data === null) text = stage === 'none' && !e.warming ? '正在重试' : '加载中';
     const say = publicPaused ? publicPauseText : stage === 'gone' ? offlineCardText() : section && !sectionLoading ? RECONNECTING : '';
     const now = publicPaused ? null : disconnected ? resourceAt || upTo : e.now;
     const viewer = publicPaused ? { kind: 'public', device: 'none' } : e.viewer;
@@ -650,7 +650,7 @@
       audience(e, { kind: 'public', device: 'invalid' });
     }
     e.error = status === 403 ? '这部分只对本人开放' : e.publicationRevoked ? '这块正在更新访客版，稍后自动补上。'
-      : [404, 410, 503].includes(status) ? '暂时读不到' : body?.text || '';
+      : [404, 410, 503].includes(status) ? '正在重试' : body?.text || '';
     const mark = status >= 500 && ['windows_poweroff', 'external_dual_probe'].includes(body?.host_off_basis) &&
       typeof body.host_off_at === 'string' ? stampOf(body.host_off_at) : null;
     const link = offlinePage && hostOffline(body?.link) ? null : body?.link;
@@ -1180,7 +1180,7 @@
       const read = await lookUpOwnerAction(token, id);
       if (read && read.status !== 'missing') result = read;
     }
-    return result || { status: 'unknown', message: '暂时没读到办理结果，稍后刷新可以看最新状态。' };
+    return result || { status: 'unknown', message: '已提交，等结果。' };
   }
   // 浏览器自己断网时马上重读一次，立刻挂“连不上”（联网时的重读在上面 online 那一行）。
   globalThis.addEventListener?.('offline', () => { if (!publicPaused) refresh(false); });
@@ -1249,7 +1249,7 @@
       // 刷新、返回或继续等同一次操作，只查原编号。即使该请求仍留在本页也不重发。
       if (resume) {
         const kept = keptWrites()[key] || write;
-        if (!kept?.data) return { status: 'unknown', message: '暂时没读到办理结果，稍后刷新可以看最新状态。' };
+        if (!kept?.data) return { status: 'unknown', message: '没有可核对的提交记录。' };
         if (kept.result) return kept.result;
         const result = await checkKeptWrite(token, kept, null, onAccepted);
         if (writeHasResult(result)) { ownerWrites.delete(key); keepWrite(key, { data: kept.data, at: kept.at, result }); }
@@ -1279,7 +1279,7 @@
         write.request = null;
         if (writeHasResult(result)) { ownerWrites.delete(key); keepWrite(key, { data: write.data, at: write.at, result }); }
         return result || { status: 'unknown', message: followReceipt
-          ? '暂时没读到办理结果，稍后刷新可以看最新状态。' : '还没确认结果，再点一次可继续核对。' };
+          ? '已提交，等结果。' : '还没确认结果，再点一次可继续核对。' };
       })();
       return write.request;
     }

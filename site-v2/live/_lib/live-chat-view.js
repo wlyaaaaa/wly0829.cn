@@ -7,7 +7,7 @@
 // 每次调用现读页面当前的 viewer、chat、at。
 (() => {
   'use strict';
-  function create({ viewer: viewerNow, chat: chatNow, at: atNow, route = path => path }) {
+  function create({ viewer: viewerNow, chat: chatNow, at: atNow, route = path => path, currentHeading = false }) {
     const U = window.LiveUI, { esc } = U;
     let viewer = 'public', chat = null, at = null;
     const sync = () => { viewer = viewerNow(); chat = chatNow(); at = atNow(); };
@@ -60,7 +60,16 @@
         return `${marker({ visibility }, viewer, names.join('、'))}：${names.join('、')}`;
       }).filter(Boolean).join('；');
     }
-    const chatTitle = d => contentLocked(d, viewer) ? '仅本人可见' : (viewer === 'public' && (field(d.title, d).visibility === 'owner' || d.title?.hidden) || pending(field(d.title, d)) ? '对话' : plain(U.fieldText(d.title, viewer)) || U.chatShortName({ ...d, started_at: d.session_started_at, born: null }, viewer) || '没有标题');
+    function chatTitle(d) {
+      if (contentLocked(d, viewer)) return '仅本人可见';
+      const value = field(d.title, d);
+      if (viewer === 'public' && (value.visibility === 'owner' || d.title?.hidden) || pending(value)) return '对话';
+      const title = plain(U.fieldText(d.title, viewer));
+      if (title && (!currentHeading || title !== plain(U.fieldText(d.task_prompt, viewer)))) return title;
+      const source = { ...d, started_at: d.session_started_at, born: null };
+      if (currentHeading) Object.assign(source, { doing: null, progress: null, latest_reply: null, text: null });
+      return U.chatShortName(source, viewer) || '没有标题';
+    }
     const when = at => at ? stamp(at) : U.collectionText("时刻");
     const projectInfo = d => { const p = d.project, n = d.project_name, hidden = [p, n].find(v => v?.visibility === 'owner' || v?.public === 'owner'); if (viewer === 'public' && hidden) return marker({ visibility: 'owner' }, viewer, '项目名称'); const id = text(p), name = text(n); return id && name ? `<a href="${esc(route(`/live/project/?id=${encodeURIComponent(id)}`))}">${U.fieldHtml(name)} ›</a>` : U.offline?.() ? '' : `<span class="rec-none">${U.collectionText()}</span>`; };
     function actions(d) {
@@ -92,7 +101,7 @@
       const task = U.chatHelperPurpose(h, chat, viewer, field);
       const mark = markOf(task?.purpose || h.title, h);
       const name = task ? chatCell(task.purpose, '帮手名', chat, full ? 0 : task.limit, true)
-        : viewer === 'public' && mark === 'owner' ? '' : '未记录具体任务';
+        : viewer === 'public' && mark === 'owner' ? '' : '没有可显示的任务摘要';
       // 派活时的原名（多是内部代号）收在“帮手原名”里，点开能看；两版同一套（本人禁令 11-24 14:16），后台藏了的照后台
       const raw = field(h.title, h, chat, 'title'), words = visibleText(raw);
       const original = words && !U.chatHelperPurpose.placeholder.test(words) && words !== visibleText(task?.purpose) && chatCell(raw, '帮手名', chat, 0, true);
@@ -103,8 +112,14 @@
     const validTime = t => typeof t === 'string' && Number.isFinite(Date.parse(t));
     const dayOf = t => U.date(t), stamp = t => { const now = at || chat?.at, day = dayOf(t); if (!now || !Number.isFinite(Date.parse(t))) return day ? `${day} ${U.time(t)}` : ''; return day === dayOf(now) ? U.time(t) : day === dayOf(new Date(Date.parse(now) - 86400000).toISOString()) ? `昨天 ${U.time(t)}` : `${day} ${U.time(t)}`; };
     const outcomeVerbs = { done: '完成于', stopped: '停止于', failed: '出错于' };
-    function helperStatus(h) {
-      const kind = U.chatFields.statusKind(h);
+    function helperStatus(h, recorded = false) {
+      const F = U.chatFields, kind = F.statusKind(h), parentKind = F.statusKind(chat);
+      const event = h.sort_at_source === 'stopped_at' ? h.sort_at : h.at;
+      const previousTurn = validTime(event) && validTime(chat?.turn_started_at) && Date.parse(event) < Date.parse(chat.turn_started_at);
+      const past = recorded || previousTurn || ['stopped', 'archived'].includes(F.KINDS[parentKind]?.col) ||
+        !parentKind && ['done', 'stopped', 'ended_unknown'].includes(chat?.state);
+      const quota = past && F.pastHelperQuota(h, viewer);
+      if (quota) return quota;
       // 主对话归档会连带标记帮手，只有帮手自己的结局或交回记录才能证明它怎么停下。
       const parentArchived = kind === 'archived' && h.sort_at_source !== 'delivered_at' && !validTime(h.delivered_at);
       const outcome = (!kind || parentArchived || kind === 'unknown')
@@ -112,8 +127,9 @@
       const label = outcome ? STATE[h.state] : chatState(h);
       const last = validTime(h.at) ? stamp(h.at) : '';
       const lastOnly = ['last_event', 'last_activity'].includes(h.sort_at_source);
-      if ((parentArchived && !outcome) || [STATE.unknown, STATE.ended_unknown].includes(label)) {
-        return { label: '没读到结局', activity: last ? `最后一次动静是 ${last}` : '', unknown: true };
+      const unknown = kind === 'unknown' || ['unknown', 'ended_unknown'].includes(h.state) || ['状态不明', '结局没读到'].includes(label);
+      if (!outcome && (parentArchived || unknown)) {
+        return { label: STATE.ended_unknown, activity: last ? `最后一次动静是 ${last}` : '', unknown: true };
       }
       if (outcome && last)
         return { label, activity: `${lastOnly ? '最后一次动静是' : outcomeVerbs[h.state]} ${last}` };
@@ -134,7 +150,7 @@
         if (d.localized?.summary) details.localized = { ...d.localized, summary: null };
       }
       if (spoken(visibleText(d.reply ?? d.latest_reply))) details.reply = details.latest_reply = null;
-      return { key, name, detail, state, model, head, activity, canOpen, meta, running: d.state === 'running', lamp: U.status(d, { small: true }).lamp, more: U.draw10?.helperDetailHtml?.(details, viewer, chat) || '' };
+      return { key, name, detail, state, model, head, activity, canOpen, meta, running: U.chatFields.isRunning(d), lamp: U.status(d, { small: true }).lamp, more: U.draw10?.helperDetailHtml?.(details, viewer, chat) || '' };
     }
 
     // 计划的一步：不改名、不加项；只照数据画勾和“在做”，当前这一步按 step_index 标出
@@ -189,14 +205,13 @@
       return { rows, hasRoundList: typed };
     }
     function roundHelper(h) {
-      const { label, activity, unknown } = helperStatus(h), kind = U.chatFields.statusKind(h);
+      const { label, activity, unknown } = helperStatus(h, true), kind = U.chatFields.statusKind(h);
       const failed = kind === 'failed' || label === STATE.failed;
       const stopped = kind === 'interrupted' || kind.endsWith('_stopped') || label === STATE.stopped;
       const state = unknown ? 'unknown' : failed ? 'failed' : stopped ? 'stopped' : kind === 'archived' ? 'done' :
         h.state === 'failed' ? label : h.state;
       const words = who(h);
-      const name = U.fieldText(model(h), viewer);
-      const modelLabel = name && words ? words.replace(/^型号没记下(?= · |$)/, '型号没读到') : ['型号没读到', h.effort].filter(Boolean).join(' · ');
+      const modelLabel = words.replace(/^型号没记下(?: · |$)/, '');
       const reason = failed && !contentLocked(h, viewer) ? chatCell(field(h.failure_reason, h, chat), '出错原因', chat, 0, true) : '';
       return { state, failed, model: modelLabel, name: helperWords(h).name, reason, result: [label, activity].filter(Boolean).join(unknown ? '，' : ' · ') };
     }
@@ -235,12 +250,15 @@
 
     // 页头那句：最新进展、回复或正式摘要里先有的那一样
     function workLine(d, reply) {
+      const originals = currentHeading ? [reply, d.reply, d.latest_reply, d.summary, d.task_prompt]
+        .map(value => visibleText(field(value, d))).filter(Boolean) : [];
       const progress = [d.doing, d.progress, d.text].find(value => {
         if (value === d.text && U.chatFields.quota(d, viewer)) return false;
         const words = visibleText(field(value, d));
-        return words && words !== visibleText(field(d.thinking, d)) && words !== rowState(d, viewer) && !/^(?:第\s*\d+\s*[\/／]\s*\d+\s*步|仅本人可见|没有记录|没有标题|asking|在干|等你回答|等本人回答|做完了|已停止|出错了|结局没读到|状态不明)$/.test(words);
+        return words && !originals.includes(words) && words !== visibleText(field(d.thinking, d)) && words !== rowState(d, viewer) && !/^(?:第\s*\d+\s*[\/／]\s*\d+\s*步|仅本人可见|没有记录|没有标题|asking|在干|等你回答|等本人回答|做完了|已停止|出错了|结局没读到|状态不明|尚无结束记录|进展待确认)$/.test(words);
       });
-      const say = ['done', 'waiting'].includes(d.state) && d.summary?.text && d.summary.text === d.text ? d.summary : progress ?? reply ?? d.summary;
+      const say = currentHeading ? progress : ['done', 'waiting'].includes(d.state) && d.summary?.text && d.summary.text === d.text ? d.summary : progress ?? reply ?? d.summary;
+      if (currentHeading && say == null) return { say: null, latest: '', tag: '' };
       const body = replyBody(say === d.summary ? U.chatProgressText(say, d, viewer) : say);
       const what = say === d.summary ? '正式摘要' : say === reply ? '最新回复' : '最新进展';
       const key = say === d.summary ? 'summary' : say === reply ? ['reply', 'latest_reply'] : say === d.doing ? 'doing' : say === d.progress ? 'progress' : 'text';
@@ -264,7 +282,7 @@
       const locked = contentLocked(chat, viewer), name = field(chat.title, chat), hiddenName = !locked && viewer === 'public' && (name.visibility === 'owner' || name.hidden), title = chatTitle(chat);
       const replyGap = Array.isArray(chat.field_gaps) ? chat.field_gaps.find(g => g.field === 'latest_reply') : chat.field_gaps?.latest_reply;
       const gapReason = typeof replyGap === 'string' ? replyGap : replyGap?.reason || replyGap?.gap;
-      const missingReply = (typeof gapReason === 'string' ? gapReason.replace(/^最新回复[：: ]*/u, '').replace(/ · 没有最新回复[。.]?$/u, '') : gapReason) || '还没读到';
+      const missingReply = (typeof gapReason === 'string' ? gapReason.replace(/^最新回复[：: ]*/u, '').replace(/ · 没有最新回复[。.]?$/u, '') : gapReason) || '没有可显示的回复';
       const duration = seconds => {
         const hours = Math.floor(seconds / 3600), mins = Math.floor(seconds / 60) % 60, secs = seconds % 60;
         return [hours && `${hours} 小时`, mins && `${mins} 分`, (secs || !seconds) && `${secs} 秒`].filter(Boolean).join(' ');
@@ -294,7 +312,7 @@
 
     // 正在执行下面那几行：正式摘要、最新回复（没有时写原因）、任务原文。
     // keep：对话页的整页登记（once），跟上面摆过的（页头、最新进展、这一步）或这几行之间一字不差的不再摆；不传时只在这几行里互相比
-    function facts(rawReply, hasReply, missingReply, keep) {
+    function facts(rawReply, hasReply, missingReply, keep, foldOriginals = false) {
       const seen = new Set(), once = keep || (html => { const w = flatWords(html); if (seen.has(w)) return false; if (w) seen.add(w); return true; });
       const facts = [];
       const summary = replyBody(U.chatProgressText(chat.summary, chat, viewer)), reply = replyBody(rawReply);
@@ -304,10 +322,10 @@
       const replyTag = blockTag(['reply', 'latest_reply'], '最新回复');
       if (!replyContent) facts.push(['最新回复', privateSaid(missingReply, chat), false]);
       else if (once(privateSaid(reply, chat))) {
-        facts.push(['最新回复', privateSaid(reply, chat) + replyTag]);
+        facts.push(['最新回复', privateSaid(reply, chat) + replyTag, false, foldOriginals ? '最新回复' : '']);
       }
       const prompt = chatCell(chat.task_prompt, '任务原文', chat);
-      if (prompt && once(chatCell(chat.task_prompt, '任务原文', chat, 0, true))) facts.push(['', prompt]);
+      if (prompt && once(chatCell(chat.task_prompt, '任务原文', chat, 0, true))) facts.push(['', prompt, false, foldOriginals ? '任务原文' : '']);
       return facts;
     }
     // M930：“对外换了说法”访客版同一处也挂（visitorLabel 给访客只出这一种，“访客看不到”照旧只给本人）

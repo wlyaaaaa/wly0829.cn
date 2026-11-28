@@ -8,9 +8,16 @@
   const params = new URLSearchParams(location.search), id = params.get('id');
   const route = path => path + (params.has('fixture') ? `${path.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
   const hero = $('hero'), part = name => hero.querySelector(`[data-part="${name}"]`), rec = $('rec');
+  const heroBody = hero.querySelector('.card__body');
+  const loading = $('chat-loading'), loadingRead = U.reading(loading, { ghost: U.ghost.card(2) });
+  const runOf = chat => {
+    const [type, run] = Array.isArray(chat?.automation_run) ? chat.automation_run : [];
+    return typeof type === 'string' && type && typeof run === 'string' && run ? [type, run] : null;
+  };
+  const runPage = ([type, run]) => route(`/live/automation/run/?${new URLSearchParams({ type, run })}`);
   const { states: STATE, rowState, stepState, stepWord: knownStepWord, planInfo, helperTotal: countHelpers, contentLocked, detailReply, stageLabel, plain } = U.chatFields;
   // 对话数据 → 要显示的字：和自动任务一轮的页共用 _lib/live-chat-view.js（本人 11-26：机制共通、内容一样全）；这一页只管摆成航线
-  const V = window.LiveChatView.create({ viewer: () => viewer, chat: () => chat, at: () => at, route });
+  const V = window.LiveChatView.create({ viewer: () => viewer, chat: () => chat, at: () => at, route, currentHeading: true });
   const { lockedFields, ACTIVE, marker, who, text, pending, field, replyBody, fieldTag, withTag, flatWords, chatCell, said, privateSaid, headerNote, chatTitle, when, actions,
     privatePlan, wholeOwner, chatState, stepWord, markOf, marks, visibleText, helperWords, stamp, workLine } = V;
   let viewer = 'public', chat = null, at = null, first = true, changed = false, lit = false, lastOffline = false, leaving = false;
@@ -23,6 +30,7 @@
   back.href = route('/live/chats/');
   let from = null;
   try { from = document.referrer ? new URL(document.referrer) : null; } catch { from = null; }
+  const automationEntry = from?.origin === location.origin && /^\/live\/(?:issue|ledger|automation|tasks?)(?:\/|$)/.test(from.pathname);
   // 从自动任务的一轮详情点“看完整对话”进来的，回到那一轮（后台的对话不进 AI 对话列表）
   if (from?.origin === location.origin && ['/live/', '/live/chats/', '/live/project/', '/live/automation/run/'].includes(from.pathname)) {
     back.href = from.pathname + from.search; back.textContent = from.pathname === '/live/' ? '实况' : from.pathname === '/live/project/' ? '项目' : from.pathname === '/live/automation/run/' ? '这一轮' : 'AI 对话';
@@ -39,9 +47,9 @@
   function row(d, index) {
     const h = V.helperRow(d, index);
     if (h.warming) return { key: h.key, cls: 'route-row route-row--empty', html: '<p class="route-row__line">正在准备</p>' };
-    const name = h.head.replace(/(^|>)([^<]+)/g,
-      (_, start, text) => start + text.replace(/加载|恢复|删除/g, '<span class="live-unit">$&</span>'));
-    return { key: h.key, cls: `route-row${h.running ? ' is-now' : ''}`, html: `${h.lamp}${R.ico('doc', 'route-row__ico')}<div class="route-row__main"><p class="route-row__line">${h.state ? `<b class="route-word">${esc(h.state)}</b>` : ''}<span class="route-row__name">${name}</span></p><p class="route-row__sub">${U.fieldHtml(h.meta, { name: '对话内容', kind: viewer })}</p>${h.detail}${h.more}</div><div class="route-row__acts">${h.canOpen ? actions(d) : ''}</div>` };
+    const { helperUnits } = U.chatFields, name = helperUnits(h.head);
+    const meta = helperUnits(U.fieldHtml(h.meta, { name: '对话内容', kind: viewer }));
+    return { key: h.key, cls: `route-row${h.running ? ' is-now' : ''}`, html: `${h.lamp}${R.ico('doc', 'route-row__ico')}<div class="route-row__main"><p class="route-row__line">${h.state ? `<b class="route-word">${helperUnits(esc(h.state))}</b>` : ''}<span class="route-row__name">${name}</span></p><p class="route-row__sub">${meta}</p>${h.detail}${h.more}</div><div class="route-row__acts">${h.canOpen ? actions(d) : ''}</div>` };
   }
 
   // —— 航线：计划逐行作站点，不改名、不加项；只照数据画勾和“在做”，当前这一步按 step_index 标出（每一站的字由共用模块出） ——
@@ -91,17 +99,39 @@
     U.html($('now-step'), step); $('now-step').hidden = !step;
     U.html($('now-text'), currentText); $('now-text').hidden = !currentText;
     $('now-text').style.webkitLineClamp = 'unset';   // 两版同一套（本人禁令 11-24 14:16）：两版都不收行、不收条数
-    U.html($('facts'), facts.map(([label, content, clip = false], i) => `<p class="route-fact"${clip ? ' data-clip="fact-' + i + '"' : ''}>${label ? `<span class="route-fact__k">${label}：</span>` : ''}${content}</p>${clip ? '<button type="button" class="route-clip__more" data-clip-for="fact-' + i + '" data-live-opened="card/chat/route-detail" hidden>展开</button>' : ''}`).join(''));
+    const open = new Set([...$('facts').querySelectorAll('details[open]')].map(el => el.dataset.original));
+    U.html($('facts'), facts.map(([label, content, , original]) => original
+      ? `<details class="route-fact" data-original="${original}"${open.has(original) ? ' open' : ''}><summary class="route-clip__more">查看${original}</summary><div>${content}</div></details>`
+      : `<p class="route-fact">${label ? `<span class="route-fact__k">${label}：</span>` : ''}${content}</p>`).join(''));
     // 重复的都收掉以后一个字也不剩，“现在”这张卡整张不出，不留空壳
     $('now-box').hidden = !step && !currentText && !facts.length;
   }
 
   // —— 帮手：顶上总数和各状态几个（只数数据里有的）；先列出错、在做的前 5 个，其余“看全部”后按批看 ——
-  const CREW = { done: '做完', running: '在做', failed: '出错', waiting: '等回答', queued: '等着', reconnecting: '在重连', stopped: '已停止', unknown: '状态未知' };
-  const CREW_FIRST = ['failed', 'running', 'reconnecting', 'waiting', 'queued'];
-  const helperTotal = () => countHelpers(chat);
+  const CREW = { done: '做完', running: '在做', failed: '出错', quota_exhausted: '因额度停下', waiting: '等回答', queued: '等着', reconnecting: '在重连', stopped: '已停止', unknown: '状态未知' };
+  const CREW_FIRST = ['failed', 'quota_exhausted', 'running', 'reconnecting', 'waiting', 'queued'];
+  function crewState(h) {
+    const kind = U.chatFields.statusKind(h);
+    if (kind === 'quota_exhausted' || kind === 'quota_overdue') return 'quota_exhausted';
+    if (kind === 'waiting_owner') return 'waiting';
+    if (kind === 'archived' || kind === 'replied') return 'done';
+    if (kind === 'interrupted' || kind.endsWith('_stopped')) return 'stopped';
+    const state = Object.hasOwn(CREW, kind) ? kind : h.state;
+    return Object.hasOwn(CREW, state) ? state : 'unknown';
+  }
+  function crewCounts() {
+    const F = U.chatFields, rows = F.helperList(chat), totals = chat.helper_counts?.by_state;
+    if (totals && countHelpers(chat) > F.peopleIn(rows)) return totals;
+    const counts = {};
+    for (const state of ['done', 'running', 'failed']) if (Object.hasOwn(totals ?? {}, state)) counts[state] = 0;
+    for (const h of rows) {
+      const state = crewState(h);
+      counts[state] = (counts[state] || 0) + (h.private_count || 1);
+    }
+    return counts;
+  }
   function drawHelpers() {
-    const helpers = Array.isArray(chat.helpers) ? chat.helpers : contentLocked(chat, viewer) ? chat.helpers?.active : null, total = helperTotal(), note = $('helpers-note');
+    const helpers = U.chatFields.helperList(chat), total = countHelpers(chat), note = $('helpers-note');
     const box = $('helpers-box');
     box.hidden = total === 0 && !helpers?.length || total == null && (U.offline?.() || contentLocked(chat, viewer) && !helpers?.length);
     box.parentElement.hidden = box.hidden && $('think-box').hidden;
@@ -111,13 +141,12 @@
       note.hidden = false; U.html(note, total === 0 ? '没有派帮手' : esc(U.collectionText('帮手')));
       return;
     }
-    const locked = contentLocked(chat, viewer);
-    const { counts, open, rest } = R.tally(helpers || [], h => Object.hasOwn(CREW, h.state) ? h.state : 'unknown', CREW_FIRST), order = [...open, ...rest];
-    const byState = chat.helper_counts?.by_state ?? Object.fromEntries(counts);
+    const { open, rest } = R.tally(helpers, crewState, CREW_FIRST), order = [...open, ...rest];
+    const byState = crewCounts();
     const b = R.batch('helpers', order.length, { first: Math.min(order.length, 50), step: 50, unit: '个', what: '帮手' }), shown = order.slice(0, b.shown);
     U.html($('helpers-part'), `共 ${total} 个${order.length < total ? ` · 已列 ${order.length} 个` : ''}`);
     const states = [...new Set([...Object.keys(CREW), ...Object.keys(byState)])];
-    const chips = states.filter(k => Number.isInteger(byState[k])).map(k => `<span class="route-chip route-chip--${esc(k)}">${esc(CREW[k] || '状态不明')}<b>${esc(byState[k])}</b></span>`).join('');
+    const chips = states.filter(k => Number.isInteger(byState[k])).map(k => `<span class="route-chip route-chip--${esc(k)}">${esc(CREW[k] || '进展待确认')}<b>${esc(byState[k])}</b></span>`).join('');
     $('helpers-tally').hidden = false; U.html($('helpers-tally'), (U.offline?.() ? '<span class="route-tally__lead">断开前</span>' : '') + chips);
     U.list($('helpers'), shown.map(row), { animate: !first });
     const kinds = new Set(shown.map(h => helperWords(h).mark).filter(Boolean)), words = [!shown.length && order.length && '已列帮手中没有在做、出错的',
@@ -135,12 +164,13 @@
     if (!helpers.length) return [round.knownEmpty ? '这一轮没派帮手。' + summary : summary || esc(U.collectionText()), ''];
     const { counts } = R.tally(helpers, h => h.state || 'unknown', []);
     const results = [...counts].sort(([a], [b]) => Number(b === 'done') - Number(a === 'done'))
-      .map(([state, n]) => `${esc(state === 'unknown' ? '没读到结局' : CREW[state] || state)} ${n} 个`);
+      .map(([state, n]) => `${esc(state === 'unknown' ? STATE.ended_unknown : CREW[state] || state)} ${n} 个`);
     const lead = counts.get('done') === helpers.length ? '都做完了' : results.join('、');
     const reasons = [...new Set(helpers.map(h => h.reason).filter(Boolean))].map(reason => `<span class="is-failed">（出错：${reason}）</span>`).join('');
     const rows = helpers.map(h => {
       const name = h.name || U.fieldHtml({ visibility: 'owner' }, { name: '帮手名', kind: viewer });
-      return `<div class="route-round__helper${h.failed ? ' is-failed' : ''}">${[esc(h.model), name, esc(h.result)].filter(Boolean).join(' · ')}</div>`;
+      const result = U.chatFields.helperUnits(esc(h.result)).replace('最后一次动静是', '<span class="live-unit">最后一次</span>动静是');
+      return `<div class="route-round__helper${h.failed ? ' is-failed' : ''}">${[esc(h.model), U.chatFields.helperUnits(name), result].filter(Boolean).join(' · ')}</div>`;
     });
     const disclosure = `<details class="route-round__helpers" data-fold-anchor${open ? ' open' : ''}><summary class="route-clip__more"><span>展开帮手</span><span>收起</span></summary>${rows.join('')}</details>`;
     return [`派了 ${helpers.length} 个帮手，${lead}${reasons}${summary}`, disclosure];
@@ -151,13 +181,18 @@
     const tally = list.length > batch.shown ? `${batch.open ? '已显示' : '最近'} ${batch.shown} 轮 · ` : '';
     U.html($('log-part'), hasRoundList && list.length ? `${tally}共 ${list.length} 轮` : '');
     const opened = new Set([...$('log').querySelectorAll('.route-round__helpers[open]')].map(el => el.closest('li').dataset.key));
+    const openedOriginals = new Set([...$('log').querySelectorAll('[data-original][open]')].map(el => el.dataset.original));
     U.list($('log'), list.slice(0, batch.shown).map(r => {
-      const reply = r.reply ? [!pageWords.has(flatWords(r.reply)) && r.reply, r.replyAt && U.nowrap(`（${r.replyAt}）`)].filter(Boolean).join('') : r.pending ? '这一轮还没交回。' : '这一轮回了什么没记下。';
+      const reply = r.reply ? [!pageWords.has(flatWords(r.reply)) && r.reply, r.replyAt && U.nowrap(`（${r.replyAt}）`)].filter(Boolean).join('')
+        : r.replyAt ? U.nowrap(`${stamp(r.record.replied_at)} 交回`) : r.pending ? '这一轮还没交回。' : '这一轮回了什么没记下。';
       const work = roundWork(r, opened.has(r.key));
-      const fields = [['问', r.question || '这一轮问了什么没记下。'], ['做了', ...work], reply && ['交回', reply]].filter(Boolean);
-      const body = fields.map(([label, value, extra = ''], i) => {
+      const fields = [['问', r.question || '这一轮问了什么没记下。', '', !!r.question], ['做了', ...work], reply && ['交回', reply, '', !!r.reply]].filter(Boolean);
+      const body = fields.map(([label, value, extra = '', original], i) => {
         const key = `${r.key}-${i}`;
-        return `<div class="route-round__line"><b>${label}</b><div><div class="route-round__text" id="${key}" data-clip="${key}">${value}</div>${logMore(key)}${extra}</div></div>`;
+        const content = original
+          ? `<details data-original="${key}"${openedOriginals.has(key) ? ' open' : ''}><summary class="route-clip__more">原始记录</summary><div class="route-round__text">${value}</div></details>`
+          : `<div class="route-round__text" id="${key}" data-clip="${key}">${value}</div>${logMore(key)}${extra}`;
+        return `<div class="route-round__line"><b>${label}</b><div>${content}</div></div>`;
       }).join('');
       return { key: r.key, cls: 'route-round', html: `<div class="route-round__head"><time>${esc(stamp(r.at))}</time><b>${esc(r.title)}</b></div>${body}` };
     }), { animate: !first });
@@ -202,7 +237,6 @@
   }
   function render(kind, now) {
     viewer = kind === 'owner' ? 'owner' : 'public';
-    if (chat.q === 'warming') { missing('正在准备'); return; }
     // 页头信息（型号档位、各项时刻、历时、实际工时、帮手几个、所属项目、App 标签）由共用模块出
     const { locked, name, hiddenName, title, missingReply, plan, progress, rawReply, hasReply, log, meta: rawMeta, project, app } = V.pageMeta();
     // 旧回包的最近一条记录也会取主对话更新时刻；新回包单列的数据截止有自己的来源。
@@ -229,14 +263,15 @@
     // 后台给了 status_kind 就只认那一套标签（同 AI 对话页）；旧回包才照“额度用完”的进展原文写
     const state = !locked && !sk && F.quota(chat, viewer) ? U.fieldText(U.chatProgressText(chat.text, chat, viewer), viewer) : chatState(chat);
     // 设计第 9 节：标签后面接“从几点起”（排序时刻＋这一类的动词，同 AI 对话页行首）和原因；状态旧了 2 分钟以上加“状态是几点读的”。后台没给的那一项不写
-    const reason = chat.status_reason != null ? U.fieldText(chat.status_reason, viewer).trim() : '';
-    const delegated = chat.state === 'done' && (!reason || reason === state) && F.workingHelpers(chat);
+    const reason = F.statusReasonText(chat, viewer), helpers = crewCounts();
+    const delegated = /^帮手在做 \d+ 个$/.test(reason) || chat.state === 'done' && (!reason || reason === state);
+    const crewReason = delegated && [helpers.running > 0 && `在做 ${helpers.running} 个`,
+      helpers.reconnecting > 0 && `在重连 ${helpers.reconnecting} 个`].filter(Boolean).join('、');
     const seen = Date.parse(chat.status_observed_at), asOf = Date.parse(now ?? at);
     const unit = text => `<span class="live-unit">${esc(text)}</span>`;
     const since = sk ? [Number.isFinite(Date.parse(chat.sort_at)) && unit(`${F.dayClock(chat.sort_at)} ${F.ownerWords(F.sortVerb(chat), viewer)}`),
-      reason && reason !== state && esc(reason),
-      delegated && unit(`后台帮手另在处理（${delegated} 个）`),
-      Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 && unit(`状态是 ${F.dayClock(chat.status_observed_at)} 读的`)].filter(Boolean).join(' · ') : '';
+      delegated ? crewReason && unit(`帮手${crewReason}`) : reason && reason !== state && esc(reason),
+      Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 && unit(`${F.dayClock(chat.status_observed_at)} 的状态`)].filter(Boolean).join(' · ') : '';
     // 整页登记（见 once）从页头开始：标题（连同“ · ”两边各一段）和状态标签先记下
     pageWords = new Set();
     for (const words of new Set([title, sp(title), ...sp(title).split(' · '), state])) once(esc(words));
@@ -245,11 +280,11 @@
     part('head').querySelector('.head__lead')?.classList.toggle('rewrite-pending', !locked && pending(name));
     part('privacy').hidden = !locked; U.html(part('privacy'), locked ? `${lockedFields}仅本人可见` : '');
     // 这场对话是哪一轮自动任务开的：后台 automation_run=[类, 轮号]，照等你的事、账本写“来源：…那一轮 ›”，点了到那一轮（验收 11-24 07:28）
-    const run = Array.isArray(chat.automation_run) && typeof chat.automation_run[0] === 'string' && typeof chat.automation_run[1] === 'string' && chat.automation_run[1] ? chat.automation_run : null;
+    const run = runOf(chat);
     const LR = window.LiveRuns, [runAt] = U.chatStart(chat);
     const runLabel = run && [LR?.categoryName(run[0], viewer) || '自动任务', runAt && LR ? `${LR.when(runAt)} 那一轮` : '那一轮'].join(' · ');
     part('source').hidden = !run;
-    U.html(part('source'), run ? `来源：<a href="${esc(route(`/live/automation/run/?type=${encodeURIComponent(run[0])}&run=${encodeURIComponent(run[1])}`))}">${esc(runLabel)} ›</a>` : '');
+    U.html(part('source'), run ? `来源：<a href="${esc(runPage(run))}">${esc(runLabel)} ›</a>` : '');
     part('say').hidden = !latest || !once(chatCell(say, '最新进展', chat, 0, true)); U.html(part('say'), withTag(latest, sayTag));
     U.html(part('acts'), locked ? '' : actions(chat)); part('acts').hidden = !part('acts').textContent;
     rec.classList.toggle('route-body--locked', locked);
@@ -265,7 +300,7 @@
     fullText(true);   // 两版共用样式，只有过程记录的长段需要按行展开
     // 接着登记“现在”这张卡：这一步（没有计划时是状态，跟页头那颗一样就不再写大字）、正式摘要、最新回复、任务原文（后三行由共用模块出）
     const current = nowText(plan), currentText = once(current) ? current : '';
-    const facts = V.facts(rawReply, hasReply, missingReply, once), blockTag = V.blockTag;
+    const facts = V.facts(rawReply, hasReply, missingReply, once, true), blockTag = V.blockTag;
     $('words').hidden = !facts.length; $('rec').hidden = false;
     U.html($('plan-box').querySelector('.route-h__text'), '执行计划' + (plan.plan.length ? blockTag('plan', '执行计划') : ''));
     drawThought();
@@ -274,8 +309,23 @@
     if (first && location.hash === '#plan-box' && !$('plan-box').hidden) requestAnimationFrame(() => $('plan-box').scrollIntoView());
   }
   function lightUp() { if (lit) return; lit = true; L.lightUp([hero, $('plan-box'), $('now-box'), $('think-box'), $('helpers-box'), $('log-box'), $('notices')]); }
+  function showLoading(state) {
+    if (automationEntry && document.documentElement.classList.contains('chat-resolving')) return;
+    const phase = ['idle', 'wait', 'slow'].includes(state.phase) ? state.phase : 'slow';
+    loadingRead.set({ ...state, phase });
+    hero.hidden = true;
+    loading.hidden = phase === 'idle';
+  }
+  function showHero() {
+    loadingRead.done(false);
+    loading.hidden = true;
+    hero.hidden = false;
+    document.documentElement.classList.remove('chat-resolving');
+    window.LiveChatArrival?.show(hero);
+  }
   function clearRendered() {
     document.title = 'AI 对话 · 实况';
+    U.blockNote(heroBody, null);
     const fields = ['head', 'meta', 'say', 'acts', 'privacy', 'source'].map(part);
     ['plan', 'plan-sub', 'plan-note', 'now-step', 'now-text', 'facts', 'thinking',
       'helpers', 'helpers-part', 'helpers-tally', 'helpers-note', 'helpers-more',
@@ -289,48 +339,59 @@
   }
   function missing(message, denied = false) {
     clearRendered();
-    U.html(part('head'), denied ? marker({ visibility: 'owner' }, 'public', '对话标题、' + lockedFields) : U.head(message)); for (const name of ['meta', 'say', 'acts', 'privacy', 'source']) part(name).hidden = true;
+    U.html(part('head'), denied ? marker({ visibility: 'owner' }, 'public', '对话标题、' + lockedFields) : U.head(message));
+    for (const name of ['meta', 'say', 'acts', 'privacy', 'source']) part(name).hidden = true;
+    showHero();
     L.tone(hero, 'off'); rec.hidden = true; requestAnimationFrame(lightUp);
   }
   if (!id) missing('没有说是哪个对话');
   else {
-    const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(2), name: 'AI 对话' });
-    const recRead = U.reading(rec, { ghost: U.ghost.rows(5), slow: false });
     window.Live.watch(`chats/${encodeURIComponent(id)}`, null, {
-      phase(state) { if (!chat && !U.chatFields.withdrawal(state)) { heroRead.set(state); recRead.set(state); } },
+      phase(state) {
+        if (!leaving && !chat && !state.offline && ['idle', 'wait', 'slow'].includes(state.phase)) showLoading(state);
+      },
       data(data, meta) {
-        // 自动任务开的对话（后台 automation_run=[类, 轮号]）不在这里摆：转到那一轮的页，内容一样全（施工稿第三节第 6 条，旧链接解析到新页）
-        const run = Array.isArray(data?.automation_run) && typeof data.automation_run[0] === 'string' && typeof data.automation_run[1] === 'string' && data.automation_run[1] ? data.automation_run : null;
-        if (run) { leaving = true; location.replace(route(`/live/automation/run/?type=${encodeURIComponent(run[0])}&run=${encodeURIComponent(run[1])}`)); return; }
+        // 已知轮次的旧链接直接替换地址。访客点“看对话页头”仍打开公开页头。
+        const run = runOf(data);
+        if (run && !contentLocked(data, meta.viewer?.kind)) { leaving = true; window.LiveChatArrival.replace(runPage(run)); return; }
+        if (data?.q === 'warming') return;
         if (!data && chat) clearRendered();
         chat = data; at = meta.at; changed = true;
       },
       link(state) {
         if (leaving) return;
-        try {
         const withdrawal = U.chatFields.withdrawal(state, '这场对话');
-        bar?.set(withdrawal && !state.offline ? { ...state, text: U.chatFields.withdrawal(state) } : state); L.offline(state.offline);
-
-        if (withdrawal) {
-          chat = null; missing(withdrawal);
-          heroRead.done(false); heroRead.set({ ...state, phase: 'unavailable', say: esc(withdrawal) });
-          recRead.done(false); return;
-        }
+        const status = state.meta?.status;
+        const absent = status === 410 || status === 404 && state.meta?.withdrawn;
+        const retry = !state.offline && !state.publicPaused && !state.meta?.publicationRevoked
+          && (state.warming || state.data?.q === 'warming' || status >= 500 || status === 404 && !absent || state.conn?.stage === 'retrying');
+        const notFound = '没有找到这场对话';
+        const keptAt = chat && retry ? state.shownAt || at : null;
+        const pill = keptAt ? { ...state, phase: 'ready', shownAt: keptAt, conn: { ...state.conn, stage: 'online' } }
+          : absent ? { ...state, text: notFound } : state;
+        bar?.set(pill); L.offline(state.offline);
+        if (withdrawal || state.publicPaused) { chat = null; missing(withdrawal || state.text); return; }
         const offlineChanged = lastOffline !== !!state.offline; lastOffline = !!state.offline;
         if (chat) {
           if (!changed && state.offline && !offlineChanged) return;
-          rec.hidden = false; render(state.viewer?.kind, state.now);
-          if (first || changed) { heroRead.done(); recRead.done(); }
-          first = changed = false; requestAnimationFrame(lightUp); return;
+          if (!retry || changed || offlineChanged) {
+            rec.hidden = false;
+            render(state.viewer?.kind, state.now);
+          }
+          const oldAt = !state.offline && (retry || state.fallbackNote) && stamp(state.shownAt || at);
+          U.blockNote(heroBody, { fallbackNote: oldAt ? `${oldAt} 的数` : '' });
+          showHero();
+          first = changed = false;
+          requestAnimationFrame(lightUp);
+          return;
         }
-        heroRead.set(state); recRead.set(state);
-        if (['idle', 'wait', 'slow'].includes(state.phase)) return;
-        if (state.phase === 'gone') { rec.hidden = true; L.tone(hero, 'off'); requestAnimationFrame(lightUp); return; }
-        if (state.offline) missing('这块没存下来，连上后补上。');
-        else if (state.meta?.status === 404) missing('没有这个对话');
-        else if (state.meta?.status === 403) missing(state.text || '没有权限读取这个对话', true);
-        else if (state.meta?.status || state.offline) missing(state.offline ? '这块没存下来，连上后补上。' : state.text || U.collectionText());
-        } finally { [hero.querySelector('.card__body'), rec].forEach(el => U.blockNote(el, state)); }
+        if (state.offline) missing('这一条现在看不了');
+        else if (absent) missing(notFound);
+        else if (status === 403) missing(state.text, true);
+        else if (state.meta?.publicationRevoked) missing(state.text);
+        else if (retry || ['idle', 'wait', 'slow'].includes(state.phase)) showLoading(state);
+        else if (status >= 400) missing(state.text || '对话链接无效');
+        else showLoading(state);
       },
     });
   }
