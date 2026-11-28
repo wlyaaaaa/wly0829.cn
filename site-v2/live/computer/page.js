@@ -1312,14 +1312,16 @@
 
   function renderHero(d) {
     U.html(part('head'), U.status(d).lamp + U.head(headText(d), { lamp: false }));
-    const it = d.interrupt;
-    const said = !it ? '' : it.text ? offline() && typeof it.text === 'string' ? it.text.replace(/^现在/, '') : it.text : it.q === 'ok' && !it.chats && !it.tasks ? '现在重启不打断什么' : '';
+    const it = d.interrupt, old = offline();
+    const said = !it ? '' : it.text ? old && typeof it.text === 'string' ? it.text.replace(/^现在/, '').replace('正在进行的工作', '当时在进行的工作') : it.text : it.q === 'ok' && !it.chats && !it.tasks ? '现在重启不打断什么' : '';
     const jobs = it?.items || [];
     const hasChats = jobs.some(x => x.open?.conversation || x.live === true);
-    const chatLink = hasChats ? `<a class="hero__item" href="${esc(route('/live/chats/'))}">看正在进行的 AI 对话 <span class="more__chev">›</span></a>` : '';
+    const chatLink = hasChats ? `<a class="hero__item" href="${esc(route('/live/chats/'))}">${old ? '看 AI 对话' : '看正在进行的 AI 对话'} <span class="more__chev">›</span></a>` : '';
     const taskLinks = jobs.filter(x => !x.open?.conversation && x.live !== true).map(interruptItem).join('');
     const links = chatLink + taskLinks;
-    const gap = it?.gap ? `<small class="row__sub">${U.fieldHtml(it.gap, { name: '重启前可参考的信息' })}</small>` : '';
+    const gapText = old && typeof it?.gap === 'string'
+      ? it.gap.replace(/[，,]\s*实况会自动重读[。.]?\s*$/, '。').replace('正在运行的工作', '当时在运行的工作') : it?.gap;
+    const gap = gapText ? `<small class="row__sub">${U.fieldHtml(gapText, { name: '重启前可参考的信息' })}</small>` : '';
     const why = typeof d.why === 'string' && (d.missing_readings?.length || d.attention_summary?.unread?.length)
       ? d.why.replace(/^判断状态的读数不完整[，,。]?/, '') : d.why;
     const note = U.status({ ...d, why, attention_count: null, gray_count: null }, { showZeroFixing: false }).note;
@@ -1524,7 +1526,8 @@
     const frames = [...shownChartGroups].filter(([g, p]) => g !== '长期' && Date.parse(p.from) < Date.parse(p.to)).map(([, p]) => p);
     const frame = frames.length ? { from: frames.reduce((a, p) => Date.parse(a) < Date.parse(p.from) ? a : p.from, frames[0].from),
       to: frames.reduce((a, p) => Date.parse(a) > Date.parse(p.to) ? a : p.to, frames[0].to) } : chartGroups.get('长期');
-    charts = frame ? { from: frame.from, to: frame.to, fadeNewCharts: rangeChange, series: [...shownChartGroups].flatMap(([group, p]) => chartLines(group, p).map(s => appendMemorySample(timedSeries(s, p)))) } : null;
+    charts = frame ? { from: frame.from, to: frame.to, fadeNewCharts: rangeChange, fromFallback: savedChartsRead(),
+      series: [...shownChartGroups].flatMap(([group, p]) => chartLines(group, p).map(s => appendMemorySample(timedSeries(s, p)))) } : null;
     if (charts && !shownChartGroups.has('电源和温度') && !savedChartsRead() && !chartDone.has('电源和温度')) {
       for (const id of ['gpu-power', 'cpu-vcore', 'gpu-vcore']) charts.series.push({ id, group: '电源和温度', points: [], state: 'computing' });
     }
