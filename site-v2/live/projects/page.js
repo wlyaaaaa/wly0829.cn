@@ -81,6 +81,7 @@
       if (headerUpdating(s)) homeRead.done(false); else homeRead.set(s);
       if (p.has('fixture') && !frozenOnly) reads.active.set(s);
     } else if (key === 'frozen' && !frozenOnly && (s.offline || s.phase === 'gone')) reads.frozen.done();
+    else if (key === 'changes' && s.phase === 'none' && s.meta?.status !== 403) reads.changes.done(false);
     else reads[key].set(s);
   };
   const primed = new Set(), update = (key, paint) => { if (primed.has(key)) U.anchor(paint); else paint(); primed.add(key); };
@@ -184,7 +185,7 @@
     return U.shouldFold(rows.length - cut) ? cut : rows.length;
   }
   function fill(key, rows, none) {
-    if (rows == null) { rows = []; none = U.offline?.() ? (key === 'frozen' && !frozenOnly ? '' : '这块没存下来，连上后补上。') : `${({ active: '在用的项目', frozen: '冻结的项目', changes: '项目变化' })[key]}暂时读不到`; $(`${key}`).style.minHeight = '0'; }
+    if (rows == null) { rows = []; none = U.offline?.() ? (key === 'frozen' && !frozenOnly ? '' : '这块没存下来，连上后补上。') : ({ active: '在用的项目暂时读不到', frozen: '冻结的项目暂时读不到', changes: '项目变化这次没读到' })[key]; $(`${key}`).style.minHeight = '0'; }
     rows = withLook(key, rows);
     const total = rows.length;
     if (key !== 'frozen' || rows.length > STEP.frozen) rows = groupedRows(rows, key);
@@ -322,7 +323,7 @@
   const changeRow = it => ({ key: it.id, project: it.project, group: it.project || it.id, groupLabel: it.name, secret: secretName(it.name, changeViewer),
     href: it.href || (it.project ? `/live/project/?id=${encodeURIComponent(it.project)}` : ''),
     cls: 'row row--flat pj-item pj-item--change',
-    html: `<div class="row__text"><div class="row__sub">${shortText(typeof it.text === 'string' ? display(it.text) : it.text || (U.offline?.() ? '' : '变化内容暂时读不到'), { name: '项目变化', kind: changeViewer, keepChangeWords: true })}</div></div><span class="pj-at">${it.at ? stamp(it.at) : ''}</span>` });
+    html: `<div class="row__text"><div class="row__sub">${shortText((typeof it.text === 'string' ? display(it.text) : it.text) || (U.offline?.() ? '' : '变化内容这次没读到'), { name: '项目变化', kind: changeViewer, keepChangeWords: true })}</div></div><span class="pj-at">${it.at ? stamp(it.at) : ''}</span>` });
   // 全部变化、成品两块标题右边一排“近 7 天｜近 30 天｜全部”，默认近 7 天（本人 11-24 20:34）；样子和智能体页工期、工作量、钩子那三排一样（index.html 的 .pj-tseg）。
   // 近 7 天照旧用变化接口和名册送来的那份；近 30 天、全部点了才读 projects/changes?range=、projects/artifacts?range=（翻页同样带 cursor）。
   // 回包里 range 和点的那档对得上才用；后台还没给就写“后台还没送来”，不拿近 7 天的数顶上。
@@ -388,7 +389,7 @@
     const hidden = data?.hidden;   // 两版同一套（本人禁令 11-24 14:16）：没列出的条数两版都写
     const quiet = { '7d': '近 7 天没有实质变化', '30d': '近 30 天没有实质变化', all: '还没有记下实质变化' }[range];
     if (['loading', 'missing'].includes(own.state)) fill('changes', [], rangeWord('changes', range, own.state));
-    else fill('changes', rows?.filter(it => it.name).map(changeRow), hidden || partial || gap ? '' : quiet);
+    else fill('changes', rows?.filter(it => it.name).map(changeRow), hidden || gap ? '' : partial || data?.q === 'unknown' || isStale(data) ? '项目变化这次没读到' : quiet);
     // 读到的项目组都露完了才出“更多变化 ›”接着读（和成品那块“更多成品 ›”一样）
     const groupsLeft = !$('changes-more').hidden && $('changes-more').getAttribute('aria-expanded') !== 'true';
     $('next').hidden = !!kept || !own.next || groupsLeft;
@@ -453,10 +454,12 @@
     // 文档字数、代码行数和代码字数用 code_size（数据约定第 10 节：同一份只算在用项目的合计）；它还没出数的那几项照旧用 summary
     const size = d?.code_size && Object.fromEntries(['docs_chars', 'code_lines', 'code_chars', 'observed_code_chars', 'covered', 'active'].filter(k => Number.isFinite(d.code_size[k])).map(k => [k, d.code_size[k]]));
     const sizeDate = ['docs_chars', 'code_lines', 'code_chars', 'observed_code_chars'].some(k => Number.isFinite(size?.[k])) ? stamp(d.code_size.date) : '';
-    window.LiveProjectViz.summary($('pj-summary'), d?.summary && size ? { ...d.summary, ...size } : d?.summary, viewer, sizeDate); renderActivity(d?.activity, d?.items);
-    if (!U.offline?.() && !d?.summary) U.html($('pj-summary'), '<span class="pj-summary-none">近 7 天、文档、代码暂时读不到</span>');
-    $('activity').querySelector('.part').hidden = !U.offline?.() && !d?.activity;
-    if (!U.offline?.() && !d?.activity) U.html($('activity-chart'), '<p class="pj-note">近 30 天项目活跃暂时读不到</p>');
+    const summary = $('pj-summary'), activity = $('activity-chart'), offline = U.offline?.();
+    if (!offline && !d?.summary) U.html(summary, '<span class="pj-summary-none">近 7 天、文档、代码这次没读到</span>');
+    else { delete summary._html; window.LiveProjectViz.summary(summary, d?.summary && size ? { ...d.summary, ...size } : d?.summary, viewer, sizeDate); }
+    $('activity').querySelector('.part').hidden = !offline && !d?.activity;
+    if (!offline && !d?.activity) U.html(activity, '<p class="pj-note">近 30 天项目活跃这次没读到</p>');
+    else { delete activity._html; renderActivity(d?.activity, d?.items); }
 
   }
   // 下面两块（本地还没推的改动、成品）和上面画册一套：大标题加绿条，白卡、深色正文，配项目小图。
@@ -746,6 +749,8 @@
     if (!(own ? own.next : next)) return;
     const button = event.currentTarget, label = button.textContent;
     button.disabled = true; button.textContent = '正在读…';
+    const progress = '已读到一部分，后面的接着读';
+    if ((own ? own.rows : changeRows)?.length) { changesNote.hidden = false; U.html(changesNote, progress); }
     try {
       if (own) {
         // 近 30 天、全部：同一份回包接着翻，翻到的并进这一档
@@ -762,7 +767,10 @@
       if (s.data?.items && (s.meta.viewer?.kind || 'public') === changeViewer && source === changeAt(s.data) && s.data.next !== cursor) {
         U.anchor(() => { changeRows = [...new Map([...changeRows, ...s.data.items].map(it => [it.id, it])).values()]; next = s.data.next; groupsShown += GROUPS.more; if (pick.changes === '7d') renderChanges(); });
       } else { changesNote.hidden = false; U.html(changesNote, '下一页暂时读不到，已读到的留在这里。'); }
-    } finally { button.disabled = false; button.textContent = label; }
+    } finally {
+      button.disabled = false; button.textContent = label;
+      if (changesNote.textContent === progress) renderChanges();
+    }
   });
   window.LiveProjectLook?.load().then(data => {
     looks = data || {}; looksReady = true;

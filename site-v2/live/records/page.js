@@ -447,7 +447,12 @@
     const rows = ordered.map((r, i) => {
       const row = bookRow(r, data, i);
       if (row.wide || row.locked) return row;
-      const cells = [row.cells[0], text(r.version ?? '没有记录'), ...A.deviceColumns.map(c => A.deviceCell(r, c.id, humanTime))];
+      const version = value => value == null || value === '' ? '版本没读到' : value;
+      const deviceCells = A.deviceColumns.map(({ id }) => {
+        const device = r.devices?.[id];
+        return A.deviceCell({ ...r, devices: { [id]: { ...device, version: version(device?.version) } } }, id, humanTime);
+      });
+      const cells = [row.cells[0], text(version(r.version)), ...deviceCells];
       if (timed) cells.push(row.cells[2]);
       return { ...row, cells };
     });
