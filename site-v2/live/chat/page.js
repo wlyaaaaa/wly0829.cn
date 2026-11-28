@@ -164,7 +164,8 @@
     const opened = new Set([...$('log').querySelectorAll('.route-round__helpers[open]')].map(el => el.closest('li').dataset.key));
     const openedOriginals = new Set([...$('log').querySelectorAll('[data-original][open]')].map(el => el.dataset.original));
     U.list($('log'), list.slice(0, batch.shown).map(r => {
-      const reply = r.reply ? [!pageWords.has(flatWords(r.reply)) && r.reply, r.replyAt && U.nowrap(`（${r.replyAt}）`)].filter(Boolean).join('') : r.pending ? '这一轮还没交回。' : '这一轮回了什么没记下。';
+      const reply = r.reply ? [!pageWords.has(flatWords(r.reply)) && r.reply, r.replyAt && U.nowrap(`（${r.replyAt}）`)].filter(Boolean).join('')
+        : r.replyAt ? U.nowrap(`${stamp(r.record.replied_at)} 交回`) : r.pending ? '这一轮还没交回。' : '这一轮回了什么没记下。';
       const work = roundWork(r, opened.has(r.key));
       const fields = [['问', r.question || '这一轮问了什么没记下。', '', !!r.question], ['做了', ...work], reply && ['交回', reply, '', !!r.reply]].filter(Boolean);
       const body = fields.map(([label, value, extra = '', original], i) => {

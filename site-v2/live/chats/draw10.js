@@ -95,7 +95,7 @@
   const quotaWindow = w => Object.hasOwn(QUOTA_WINDOWS, w) ? QUOTA_WINDOWS[w] : '';
   // 带日期的钟点：今天的只写钟点，别的天前面加“11-24”
   const dayClock = at => Number.isFinite(Date.parse(at)) ? [U.date(at) !== U.date(Date.now()) && U.date(at), U.time(at)].filter(Boolean).join(' ') : '';
-  const quotaRecovery = at => { const when = dayClock(at); return when ? `预计 ${when} 恢复` : '恢复时间未确认'; };
+  const quotaRecovery = at => { const when = dayClock(at); return when ? `预计 ${when} 恢复` : ''; };
   // 访客版把“你”换成“本人”（同全站“等本人回答”的说法）
   const ownerWords = (text, kind) => kind === 'public' && typeof text === 'string' ? text.replace(/等你/g, '等本人').replace(/问你/g, '问本人').replace(/^你叫停/, '本人叫停') : text;
   const withdrawal = (state, name = '这块') => !state?.publicPaused && state?.meta?.withdrawn && state.meta.status === 503
@@ -107,7 +107,7 @@
   function statusLabel(d, kind) {
     const given = d?.status_label != null ? U.fieldText(d.status_label, kind).trim() : '', k = statusKind(d);
     if (k === 'quota_exhausted' && (Object.hasOwn(d, 'quota_reset_at') || !given))
-      return `${quotaWindow(d.quota_window) || '额度'}用完了，${quotaRecovery(d.quota_reset_at)}`;
+      return [`${quotaWindow(d.quota_window) || '额度'}用完了`, quotaRecovery(d.quota_reset_at)].filter(Boolean).join('，');
     const label = KINDS[k]?.label || '';
     return given && given !== label ? given : ownerWords(label, kind);
   }

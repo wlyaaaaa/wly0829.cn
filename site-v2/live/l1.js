@@ -2009,7 +2009,11 @@
         unreadable();
       }
       const fallbackNote = state.fallbackNote || state.meta?.fallbackNote;
-      for (const id of HOME_IDS) U.blockNote(cards[id].querySelector('.card__body'), { fallbackNote: /^数据截止\s/.test(fallbackNote) ? '' : fallbackNote }, keepWords);
+      for (const id of HOME_IDS) {
+        const shortDelay = warmingHome.includes(id) && homeWaiting(state) && hasCardData(id, home?.[id]) && timed(cutoffAt(id, home[id]));
+        const note = shortDelay ? '' : /^数据截止\s/.test(fallbackNote) ? '' : fallbackNote;
+        U.blockNote(cards[id].querySelector('.card__body'), { fallbackNote: note }, keepWords);
+      }
       if (restoreY != null && home && state.meta?.status && state.meta.rev === paintedRev) requestAnimationFrame(restoreHome);
     },
     };
