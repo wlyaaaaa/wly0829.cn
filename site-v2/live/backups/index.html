@@ -12,7 +12,7 @@
 <div class="fold" id="rest-box"><div><ul class="rows list" id="rest"></ul></div></div><button class="more" type="button" id="more" hidden></button><p class="pj-note" id="coverage"></p></section>
 <section class="l2-col" id="restore" data-mo-rise><p class="part" data-keep>恢复点与最近一次恢复</p><ul class="rows list" id="points"></ul></section></div></main>
 <style>
-.page--backups #backup-matrix { isolation: isolate; }
+.page--backups #backup-matrix { isolation: isolate; container-type: inline-size; }
 /* 恢复区在页尾，内容短时也要有足够的滚动距离让标题停在页眉下。 */
 .page--backups #restore:target { min-height: calc(84vh - var(--live-anchor-gap)); }
 .page--backups :is(#sets, #rest) > .notice-target { outline: none; box-shadow: inset 2px 0 0 #00a650; }
@@ -30,12 +30,14 @@
 .page--backups .backup-grid td[data-state="none"], .page--backups .backup-grid td[data-state="unknown"] { color: var(--muted); }
 .page--backups .backup-grid th:first-child { width: auto; }
 .page--backups .backup-grid th:not(:first-child) { width: auto; color: var(--ink); }
-.page--backups .backup-grid { font-size: 13px; border-spacing: 4px; }
-.page--backups .backup-grid col { width: var(--backup-col); }
-.page--backups .backup-grid col:nth-child(4) { width: 11.25%; }
-.page--backups .backup-grid col:is(:nth-child(5), :nth-child(6)) { width: 12.25%; }
-.page--backups .backup-grid col:is(:nth-child(7), :nth-child(8)) { width: 5.5%; }
-.page--backups .backup-grid col:nth-child(9) { width: 10.5%; }
+.page--backups .backup-grid {
+  --column-gap: 4px;
+  --drive-col: max(11cqw, 122px); --photos-col: max(12.5cqw, 155px);
+  font-size: 13px; border-spacing: var(--column-gap);
+}
+.page--backups .backup-grid col { width: calc((100cqw - 11 * var(--column-gap) - var(--drive-col) - var(--photos-col)) * var(--backup-col-share)); }
+.page--backups .backup-grid col:nth-child(7) { width: var(--drive-col); }
+.page--backups .backup-grid col:nth-child(8) { width: var(--photos-col); }
 .page--backups .backup-grid :is(th,td) { vertical-align: top; padding: 4px 7px; overflow-wrap: anywhere; line-height: 1.4; }
 .page--backups .backup-grid thead tr > th { padding-inline: 4px; color: var(--ink); font-weight: 600; border-bottom: 1px solid var(--hair); white-space: normal; }
 .page--backups .backup-grid caption { padding: 0 7px 6px; text-align: left; }
@@ -103,7 +105,7 @@
 @media (max-width: 1099px) {
   .page--backups .backup-grid, .page--backups .backup-grid :is(thead, tbody, caption) { display: block; }
   .page--backups .backup-grid colgroup { display: none; }
-  .page--backups .backup-grid tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1.1fr)) repeat(2, minmax(0, .8fr)) minmax(0, 1.1fr) minmax(0, 1fr); gap: 4px; }
+  .page--backups .backup-grid tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(var(--drive-col), 1.18fr) minmax(var(--photos-col), 1.33fr) minmax(0, 1.05fr) minmax(0, .7fr); gap: 4px; }
   .page--backups .backup-grid tr > :nth-child(1) { grid-column: span 2; }
   .page--backups .backup-grid tr > :nth-child(2) { grid-column: span 3; }
   .page--backups .backup-grid tr > :nth-child(3) { grid-column: span 2; }
