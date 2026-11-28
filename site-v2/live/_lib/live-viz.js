@@ -53,7 +53,7 @@
   const isOffline = () => !!window.LiveUI?.offline?.();
   const missingHtml = text => window.LiveUI.isMissingText(text) ? `<span class="vz-none">${esc(sp(text))}</span>` : esc(sp(text));
   const readingHtml = text => /^\s*(?:至少 |不到 )?-?\d/.test(sp(text)) ? esc(sp(text)).replace(/(-?\d[\d.,]*)|([^\d\s-][^\d]*?)(?=\s*-?\d|\s*$)/g, (m, n, u) => n ? `<b>${n}</b>` : `<small>${u.trim()}</small>`) : missingHtml(text);
-  const emptyText = (text) => isOffline() ? '这块没存下来，连上后补上。' : text;
+  const emptyText = (text) => isOffline() ? window.LiveUI.offlineCardText() : text;
   const BLOCK_NAME = { summary: '摘要', fps: '帧率', frametime: '单帧耗时', jitter: '抖动', foreground: '前台程序', stutters: '卡顿', resource: '资源', memory: '内存', bottleneck: '瓶颈', apps: '程序', modes: '窗口形态', usage: '使用状态', power: '功耗', days: '每日统计', periods: '峰谷', scenes: '场景', ac: '墙上输入', rails: '各轨电流', five_volt: '5V 供电', carbon: '碳排', efficiency: '能效', top: '资源排行', background: '后台程序', io: '磁盘读写', network: '网络', threads: '线程', leaks: '内存增长', hangs: '无响应', contention: '资源争抢', cpu: 'CPU', lifecycle: '进程生灭', year: '近一年', day: '短窗口', states: '使用状态', categories: '程序分类', hours: '几点在用', titles: '窗口标题', recent: '最近前台', focus: '专注', switches: '切窗口', apps_now: '此刻谁在占', temperatures: '温度' };
   Object.assign(BLOCK_NAME, Object.fromEntries(['impersonation:仿冒与路径异常', 'elevated:提权', 'crashes:非零退出', 'short_lived:短命进程', 'lolbins:脚本和系统工具', 'silent:后台外联', 'destinations:外联类别', 'services:服务对应', 'lineage:启动关系', 'sensitive:凭据窗口期间的活动'].map((s) => { const [k, v] = s.split(':'); return [`audits.${k}`, v]; })));
   function blockState(b, offline = false, raw) {
@@ -66,7 +66,7 @@
     const U = window.LiveUI, at = Object.hasOwn(b, 'source_at') ? b.source_at : (b.window?.to ?? b.to ?? b.at);
     const sampled = typeof at === 'string' && Number.isFinite(Date.parse(at)) ? `${U.date(at)} ${U.time(at)}` : '';
     const last = U.olderNote?.(at, b)?.replace(/^数据截止 /, '上次记录 ') || (U.isCutoffNote(b.stale_text) ? b.stale_text : '');
-    const text = offline ? empty ? '这块没存下来，连上后补上。' : last
+    const text = offline ? empty ? U.offlineCardText() : last
       : stale ? [last || (sampled && `上次记录 ${sampled}`), U.isCutoffNote(b.reason) && last ? '' : b.reason].map(sp).filter(Boolean).join(' · ')
       : b.state === 'computing' && !partial ? '加载中' : empty ? U.collectionText('', b)
       : sampled && !['warming', 'unknown', 'computing'].includes(b.state || b.q) ? `截至 ${sampled}` : '';
@@ -79,7 +79,7 @@
     const levels = keys.map((key) => d?.groups?.find((x) => x.key === key)).filter(Boolean);
     const given = levels.sort((a, b) => (LEVEL_ORDER[a.level] ?? 3) - (LEVEL_ORDER[b.level] ?? 3))[0];
     const empty = blocks.every((b) => b.empty), wait = blocks.every((b) => b.wait);
-    return { ...g, ...(given ? { level: given.level, reason: offline ? g.reason : [...new Set(levels.map((x) => sp(x.reason)).filter(Boolean))].join('；') } : {}), blocks, wait, empty, ...(empty ? { level: 'none', line: offline ? '这块没存下来，连上后补上。' : g.unavailableText || `${sp(g.name) || '这块'}暂时读不到`, reason: '' } : {}) };
+    return { ...g, ...(given ? { level: given.level, reason: offline ? g.reason : [...new Set(levels.map((x) => sp(x.reason)).filter(Boolean))].join('；') } : {}), blocks, wait, empty, ...(empty ? { level: 'none', line: offline ? window.LiveUI.offlineCardText() : g.unavailableText || `${sp(g.name) || '这块'}暂时读不到`, reason: '' } : {}) };
   }
   function blockData(d, offline = false) {
     if (!d?.blocks) return d;

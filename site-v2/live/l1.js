@@ -379,7 +379,7 @@
     const named = id === 'chats', name = addressed(NAME[id]);
     const caption = id === 'needs' && d ? `${name} · 这次没读全` : d?.text || `${name}暂时读不到`;
     // 电脑连不上、这块又没存下来：标题照常写卡名，下面一行灰色小字说没存下来；卡名不在这句里再写一遍，每张卡同一个字号（r83 返修）
-    const gone = !warming && !!lastState?.offline, text = warming ? '正在准备' : gone ? '这块没存下来，连上后补上。' : caption;
+    const gone = !warming && !!lastState?.offline, text = warming ? '正在准备' : gone ? U.offlineCardText() : caption;
     paintHTML(p.head, named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
       : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name));
     for (const [key, el] of Object.entries(p)) if (key !== 'head') { if (key !== 'more-changes' && !el.querySelector?.('[data-part]')) paintHTML(el, ''); el.hidden = true; }
@@ -1268,7 +1268,7 @@
     const d = revoked ? null : state.data, counts = scheduledSummary(d, state);
     const rows = counts.length ? scheduledPreview(d, state) : [];
     const note = counts.length || rows.length ? counts
-      : [state.offline ? '这块没存下来，连上后补上。' : revoked ? '计划任务正在更新访客版，稍后自动补上。'
+      : [state.offline ? U.offlineCardText() : revoked ? '计划任务正在更新访客版，稍后自动补上。'
         : d?.q === 'warming' || ['idle', 'wait', 'slow'].includes(state.phase) ? '加载中' : '清单暂时读不到'];
     const p = parts[id], summary = join(note);
     const update = () => {
@@ -1850,8 +1850,10 @@
     document.body.classList.add('live-unreadable');
     for (const id of HOME_IDS) reads[id].done(false);
     if (compact) {
+      const retry = U.offlineCardText('');
       for (const id of IDS) {
-        paintHTML(parts[id].head, U.head(addressed(NAME[id]), { lamp: false, href: href(id) }));
+        const title = U.head(addressed(NAME[id]), { lamp: false, href: href(id) });
+        paintHTML(parts[id].head, retry ? title + `<br><span class="row__sub">${esc(retry)}</span>` : title);
         labelCard(cards[id]);
       }
     } else {
