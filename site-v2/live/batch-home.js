@@ -16,7 +16,7 @@
   // 点 = [{at, kind, href, tip}]，kind：ok 做成（绿）、bad 没做成（橙）、late 到点没看（橙实点）、next 还没到（空心圈）。比今天早的点压在 0 点那头。
   const DAY_MS = 86400000;
   const dayStart = now => { const t = Date.parse(now) || Date.now(); return Math.floor((t + 8 * 3600000) / DAY_MS) * DAY_MS - 8 * 3600000; };
-  function timebar(points, now, route, label, marker = '现在') {
+  function timebar(points, now, route, label, offline) {
     const start = dayStart(now), t = Date.parse(now) || Date.now();
     const x = at => Math.max(0, Math.min(100, (at - start) / DAY_MS * 100)), here = x(t);
     const dots = points.map(p => {
@@ -25,7 +25,7 @@
         : `<i class="b6-tb__dot" data-kind="${p.kind}" style="${style}"${tip}></i>`;
     }).join('');
     return `<div class="b6-tb" role="group" aria-label="${esc(label)}"><span class="b6-tb__from">0 点</span><span class="b6-tb__to">24 点</span>
-      <div class="b6-tb__line">${dots}<span class="b6-tb__now" data-edge="${here < 19 ? 'start' : here > 77 ? 'end' : ''}" style="left:${here.toFixed(2)}%"><b>${esc(marker)}</b><small>${esc(U.time(new Date(t).toISOString()))}</small></span></div></div>`;
+      <div class="b6-tb__line">${dots}<span class="b6-tb__now" data-edge="${here < 19 ? 'start' : here > 77 ? 'end' : ''}" style="left:${here.toFixed(2)}%"><small>${offline ? '当时' : '现在'} ${esc(U.time(new Date(t).toISOString()))}</small></span></div></div>`;
   }
   const spent = s => { const m = Math.round(s / 60); return m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时${m % 60 ? ` ${m % 60} 分` : ''}`; };
 
@@ -363,7 +363,7 @@
     const title = homeTotal(v.finished, `${stamp || ''}跑完的轮`, R.listHref({ date: queryDay }), ui);
     const fail = v.failed == null ? '' : `<p class="b6-fail">${v.failed > 0
       ? ui.link(R.listHref({ date: queryDay, status: 'incomplete' }), `其中 ${v.failed} 轮没做成 ›`, 'b6-go') : '其中 0 轮没做成'}</p>`;
-    const bar = points ? timebar(points, now, route, `${stamp || ''}每一轮`, offline ? '当时' : '现在') : '';
+    const bar = points ? timebar(points, now, route, `${stamp || ''}每一轮`, offline) : '';
     const lines = [], waiting = [], waitingNames = [];
     const running = new Map(items(d.running).map(row => [row.category, row]));
     let orange = false, healthy = false;
@@ -489,7 +489,7 @@
     const top = `<div class="b6-lg"><a class="b6-lg__owed" href="${esc(route(c.owedHref))}">欠着 <em>${num(c.owed)}</em> 件</a><i class="b6-lg__sep" aria-hidden="true"></i>`
       + `<a class="b6-lg__parked" href="${esc(route(c.parkedHref))}">放着 <b>${num(c.parked)}</b> 件<span class="b6-lg__chev">›</span></a></div>`;
     const bar = timebar(c.today.map(r => ({ at: r.next_at, kind: c.late(r) ? 'late' : 'next', href: r.href,
-      tip: `${U.fieldText(r.title, viewer)} · ${c.late(r) ? `到点没看，原定 ${clock(r.next_at)}` : `${clock(r.next_at)} 看`}` })), now, route, '今天要看的');
+      tip: `${U.fieldText(r.title, viewer)} · ${c.late(r) ? `到点没看，原定 ${clock(r.next_at)}` : `${clock(r.next_at)} 看`}` })), now, route, '今天要看的', offline);
     // 列出来的每一件：标题点了到那件；到点没看的橙点、写“到点没看，原定几点”，还没到的绿点、写“几点看”
     // 这件对外换了说法的，标题后面挂“对外换了说法”（两版都挂，M930；本人版访客看不到的另挂“访客看不到”）
     const titleTag = r => { const t = U.visitorLabel(r, ['$', 'title', 'plain_title'], '这件事的说法', viewer); return t ? ` ${t}` : ''; };
