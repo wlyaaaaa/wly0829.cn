@@ -27,6 +27,7 @@
   const CAT = V.categoryNames;
   const catHue = (c) => V.categoryHues[c] || 'stone';
   const dur = V.dur;
+  const YEAR_UNAVAILABLE = '近一年这次没读到';
   const missing = () => U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText();
   const read = (o, key, format = dur) => S.text(o, key, format);
   const lowerRows = (rows, key) => rows?.some((row) => S.partial(row, key));
@@ -73,7 +74,7 @@
   let viewer = 'public', usage = null, rawUsage = null, at = null, drawnOffline = false;
   let shownRange = '72h';
   const rangeLabel = (range = shownRange) => rangePicker.querySelector(`[data-range="${range}"]`).textContent;
-  const block = (key, host, view) => V.block(host, view, () => usage, key);
+  const block = (key, host, view, unavailableText) => V.block(host, view, () => usage, key, unavailableText);
 
   // —— 算几样：某状态每天多久、最长一段、和平常比 ——
   function perDay(row, idx, states = usage?.states) {
@@ -327,14 +328,14 @@
       if (!first) return '这一年';
       const [year, month] = first.split('-');
       return `${days.at(-1).day.startsWith(year) ? '' : `${year} 年 `}${Number(month)} 月起`;
-    }, pic: '/live/img/s1900-usage-notebook-v1.webp', palette: ['apricot', 'violet'],
+    }, pic: '/live/img/s1900-usage-notebook-v1.webp', palette: ['apricot', 'violet'], unavailableText: YEAR_UNAVAILABLE,
       line: () => '',
       build(el) {
         el.innerHTML = `<div class="year-row"><div><div data-x="cal"></div><div class="vz-heat__key" data-x="cal-key" hidden><span class="use-key__part"><span>用得少</span>${[35, 51, 67, 84, 100].map((p) => `<i style="background:color-mix(in srgb, #ce557f ${p}%, #fff)"></i>`).join('')}<span>用得多</span></span><span class="use-key__part"><i class="vz-cal__dot is-zero"></i><span>灰点：那天有记录、没用</span></span><span class="use-key__part"><i class="vz-cal__dot is-none"></i><span>空心圈：那天缺记录，不是没用</span></span></div><p class="use-note" data-x="cal-span"></p></div><div class="year-sum"><div class="year-sum__k">累计在用</div><div class="year-sum__v" data-x="total"></div><div class="year-sum__sub" data-x="best"></div></div></div>`;
         const calHost = el.querySelector('[data-x="cal"]'), cal = block('year', calHost, V.calendar(calHost, {
           unit: '秒', weekdays: ['一', '二', '三', '四', '五', '六', '日'],
           color: value => `color-mix(in srgb, #ce557f ${Math.round(35 + 65 * Math.min(value / 86400, 1))}%, #fff)`,
-        }));
+        }), YEAR_UNAVAILABLE);
         return { set: () => {
           const k = yearDays(usage);
           cal.set(usage?.year ? { days: k.days, unit: '秒' } : null);
@@ -344,7 +345,8 @@
             ? `${start} 至 ${end}。${first && first !== start ? `最早有记录的是 ${first}，此前没有记录。` : ''}`
             : '旧读数只含部分日期。');
           const yearState = usage?.deferred?.year && usage.blocks?.year?.state;
-          const unread = yearState === 'computing' ? '加载中' : yearState === 'unavailable' ? '暂时读不到' : usage?.year ? '没有使用记录' : missing();
+          const yearFailed = yearState === 'unavailable' || (!U.offline?.() && usage?.blocks?.year?.state === 'unavailable');
+          const unread = yearState === 'computing' ? '加载中' : yearFailed ? '这次没读到' : usage?.year ? '使用记录这次没读到' : missing();
           U.html(el.querySelector('[data-x="total"]'), k.total != null ? `${k.lower ? '<b>至少</b> ' : ''}<span class="year-sum__amount"><b>${Math.round(k.total / 3600)}</b> <small>小时</small></span>` : `<span class="vz-none">${unread}</span>`);
           U.html(el.querySelector('[data-x="best"]'), k.best ? `最长的一天 ${k.lower ? '至少 ' : ''}${U.fieldHtml(dur(k.best.value))} · ${U.fieldHtml(k.best.day)}` : '');
         } };
@@ -833,7 +835,7 @@
     board.blocks(display, { day: ['summary', 'states', 'day'], year: ['states', 'year'], where: ['categories', 'apps', 'titles'], focus: ['summary', 'focus', 'recent', 'apps'] }, !!U.offline?.());
     board.set(chapters.map((c) => {
       const group = usage?.groups?.find(g => g.key === c.key);
-      return { ...group, sourceNotes: false, level: ['ok', 'green'].includes(group?.level) ? undefined : group?.level, key: c.key, name: typeof c.name === 'function' ? c.name(usage) : c.name, pic: c.pic, side: c.side, palette: c.palette, line: usage ? c.line(usage) : '', build: c.build };
+      return { ...group, sourceNotes: false, level: ['ok', 'green'].includes(group?.level) ? undefined : group?.level, key: c.key, name: typeof c.name === 'function' ? c.name(usage) : c.name, pic: c.pic, side: c.side, palette: c.palette, line: usage ? c.line(usage) : '', unavailableText: c.unavailableText, build: c.build };
     }));
     changedChapters = null;
     document.querySelectorAll('[data-gf]').forEach((a) => a.setAttribute('data-needs-pc', ''));

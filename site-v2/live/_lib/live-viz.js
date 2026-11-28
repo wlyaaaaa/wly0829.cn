@@ -79,7 +79,7 @@
     const levels = keys.map((key) => d?.groups?.find((x) => x.key === key)).filter(Boolean);
     const given = levels.sort((a, b) => (LEVEL_ORDER[a.level] ?? 3) - (LEVEL_ORDER[b.level] ?? 3))[0];
     const empty = blocks.every((b) => b.empty), wait = blocks.every((b) => b.wait);
-    return { ...g, ...(given ? { level: given.level, reason: offline ? g.reason : [...new Set(levels.map((x) => sp(x.reason)).filter(Boolean))].join('；') } : {}), blocks, wait, empty, ...(empty ? { level: 'none', line: offline ? '这块没存下来，连上后补上。' : `${sp(g.name) || '这块'}暂时读不到`, reason: '' } : {}) };
+    return { ...g, ...(given ? { level: given.level, reason: offline ? g.reason : [...new Set(levels.map((x) => sp(x.reason)).filter(Boolean))].join('；') } : {}), blocks, wait, empty, ...(empty ? { level: 'none', line: offline ? '这块没存下来，连上后补上。' : g.unavailableText || `${sp(g.name) || '这块'}暂时读不到`, reason: '' } : {}) };
   }
   function blockData(d, offline = false) {
     if (!d?.blocks) return d;
@@ -154,12 +154,17 @@
     }
     return [...notes.values()].map(b => `<span data-block="${esc(b.key)}" data-state="${esc(b.state)}"${b.wait ? ' class="fog__text"' : ''}>${esc(sp([...new Set(b.names)].join('、')))} · ${esc(sp(b.text))}</span>`).join('');
   }
-  function block(host, view, source, key) {
+  function block(host, view, source, key, unavailableText = '') {
     let read = null;
     return { ...view, set(value) {
       const d = source(), raw = key.split('.').reduce((v, k) => v?.[k], d), meta = d?.blocks?.[key] || raw;
       const b = blockState(meta, meta?.cached === false && raw == null, raw);
-      if (b?.wait || b?.empty) { read ||= window.LiveUI.reading(host, { ghost: window.LiveUI.ghost.chart(), name: BLOCK_NAME[key] || '', slow: false }); read.set({ phase: b.wait ? 'wait' : isOffline() ? 'gone' : 'none', say: b.text }); return; }
+      if (b?.wait || b?.empty) {
+        read ||= window.LiveUI.reading(host, { ghost: window.LiveUI.ghost.chart(), name: BLOCK_NAME[key] || '', slow: false });
+        const phase = b.wait ? 'wait' : isOffline() ? 'gone' : unavailableText ? 'unavailable' : 'none';
+        read.set({ phase, say: phase === 'unavailable' ? esc(unavailableText) : b.text });
+        return;
+      }
       view.set(value); read?.done();
     } };
   }
