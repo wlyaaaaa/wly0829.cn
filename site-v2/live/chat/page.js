@@ -43,12 +43,16 @@
     history.replaceState(history.state, '', link.hash);
     $('plan-box').scrollIntoView();
   });
+  const routeUnits = (html, words) => html.replace(/(^|>)([^<]+)/g, (_, before, text) =>
+    before + text.replace(words, '<span class="route-unit">$&</span>'));
   // 帮手一行：状态、名字、型号、最后记录时间和已有操作（内容由共用模块出，这里摆成航线的一行）。
   function row(d, index) {
     const h = V.helperRow(d, index);
     if (h.warming) return { key: h.key, cls: 'route-row route-row--empty', html: '<p class="route-row__line">正在准备</p>' };
     const { helperUnits } = U.chatFields, name = helperUnits(h.head);
-    const meta = helperUnits(U.fieldHtml(h.meta, { name: '对话内容', kind: viewer }));
+    const prefix = h.activity ? h.meta.slice(0, -h.activity.length).replace(/ · $/, '') : h.meta;
+    const at = routeUnits(esc(h.activity), /(?:昨天|(?:\d{4}-)?\d{1,2}-\d{2}) \d{1,2}:\d{2}(?::\d{2})?/g);
+    const meta = [helperUnits(U.fieldHtml(prefix, { name: '对话内容', kind: viewer })), at].filter(Boolean).join(' · ');
     return { key: h.key, cls: `route-row${h.running ? ' is-now' : ''}`, html: `${h.lamp}${R.ico('doc', 'route-row__ico')}<div class="route-row__main"><p class="route-row__line">${h.state ? `<b class="route-word">${helperUnits(esc(h.state))}</b>` : ''}<span class="route-row__name">${name}</span></p><p class="route-row__sub">${meta}</p>${h.detail}${h.more}</div><div class="route-row__acts">${h.canOpen ? actions(d) : ''}</div>` };
   }
 
@@ -68,7 +72,11 @@
       return;
     }
     box.classList.remove('is-empty');
-    const steps = plan.map((p, i) => station(p, i, current)), drawn = R.line('plan', steps, { current, limit: Infinity });
+    const steps = plan.map((p, i) => {
+      const step = station(p, i, current);
+      return { ...step, label: routeUnits(step.label, /备份|验三处/g) };
+    });
+    const drawn = R.line('plan', steps, { current, limit: Infinity });
     $('plan').style.setProperty('--stops', Math.min(drawn.count, 7));
     U.html($('plan'), drawn.html);
     for (const node of $('plan').querySelectorAll('.route-stop__text')) node.style.webkitLineClamp = 'unset';
@@ -321,6 +329,7 @@
     loading.hidden = true;
     hero.hidden = false;
     document.documentElement.classList.remove('chat-resolving');
+    window.LiveChatArrival?.show();
   }
   function clearRendered() {
     document.title = 'AI 对话 · 实况';
@@ -352,7 +361,7 @@
       data(data, meta) {
         // 已知轮次的旧链接直接替换地址。访客点“看对话页头”仍打开公开页头。
         const run = runOf(data);
-        if (run && !contentLocked(data, meta.viewer?.kind)) { leaving = true; location.replace(runPage(run)); return; }
+        if (run && !contentLocked(data, meta.viewer?.kind)) { leaving = true; window.LiveChatArrival.replace(runPage(run)); return; }
         if (data?.q === 'warming') return;
         if (!data && chat) clearRendered();
         chat = data; at = meta.at; changed = true;
@@ -384,7 +393,7 @@
           requestAnimationFrame(lightUp);
           return;
         }
-        if (state.offline && !automationEntry) missing('这一条现在看不了');
+        if (state.offline) missing('这一条现在看不了');
         else if (absent) missing(notFound);
         else if (status === 403) missing(state.text, true);
         else if (state.meta?.publicationRevoked) missing(state.text);

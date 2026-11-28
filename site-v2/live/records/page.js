@@ -488,7 +488,7 @@
       return { ...row, cells, detail: row.skillMore || row.detail || '', pick: { count: cells[2], last: r.last ? text(stamp(r.last)) : cells[6] }, sort: { ...row.sort, at: Date.parse(r.last_at) } };
     });
     const note = data.unrecorded30?.length ? `近 30 天账本里没有记录：${data.unrecorded30.join('、')}` : '';
-    return { columns, rows, note: text([note, 'Antigravity 列为可确认的技能原文件读取次数。'].filter(Boolean).join(' · ')), empty: data.items == null ? '这次没读到' : '0 项' };
+    return { columns, rows, note: text([note, 'Antigravity 只统计可确认的技能原文件读取次数。「没有记录」表示这段时间账本里没有可确认的读取。'].filter(Boolean).join(' · ')), empty: data.items == null ? '这次没读到' : '0 项' };
   }
   const siteTodoKey = r => r.id || JSON.stringify([r.kind, recordKey(r)]);
   function siteTodoTable(d, ordered) {

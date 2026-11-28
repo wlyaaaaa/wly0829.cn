@@ -303,7 +303,10 @@
   }
   // 同时在干的采样不跟着整页的时间走。旧数照画，标自己的时刻。
   let lastCurrent = null, lastStats = null;
-  const lapse = ms => ms >= 5400000 ? `约 ${Math.round(ms / 3600000)} 小时` : ` ${Math.max(1, Math.round(ms / 60000))} 分钟`;
+  const lapse = ms => {
+    const minutes = Math.floor(ms / 60000), hours = Math.floor(minutes / 60), remainder = minutes % 60;
+    return [hours && `${hours} 小时`, remainder && `${remainder} 分钟`].filter(Boolean).join('') || '不到 1 分钟';
+  };
   function drawReading() {
     if (!lastCurrent) return;
     const { current, n } = lastCurrent, b = boardOf(), reading = $('chat-current-reading');
@@ -314,14 +317,14 @@
     const currentAt = dayClock(current?.at);
     const lastAt = last ? dayClock(new Date(last[0] * 1000).toISOString()) : '';
     const currentText = hasCurrent
-      ? n(current.current, current, 'current', stale ? '同时在干的主对话' : U.offline?.() ? '断开前在干的主对话' : '此刻在干的主对话') +
+      ? n(current.current, current, 'current', stale ? '上次采到时在干的主对话' : U.offline?.() ? '断开前在干的主对话' : '此刻在干的主对话') +
         (currentAt && (stale || !b) ? ` · ${U.nowrap(`${currentAt} 的数`)}` : '')
-      : lastAt ? esc(`同时在干的主对话 ${last[1]} 个 · ${lastAt} 的数`) : '';
+      : lastAt ? U.nowrap(`上次采到时在干的主对话 ${last[1]} 个 · ${lastAt} 的数`) : '';
     readingMerged = !hasCurrent && !!lastAt || stale && !!currentText;
     const holes = b && Array.isArray(current?.coverage_gaps) ? current.coverage_gaps.filter(g => Number.isFinite(Date.parse(g?.from)) && Number.isFinite(Date.parse(g?.to))) : [];
     const lastHole = holes.reduce((a, g) => !a || Date.parse(g.to) > Date.parse(a.to) ? g : a, null);
     const holeMs = holes.reduce((sum, g) => sum + Math.max(0, Date.parse(g.to) - Date.parse(g.from)), 0);
-    const history = holeMs ? esc(`${current.window?.label || '图上这段时间'}有${lapse(holeMs)}没有记录`) : '';
+    const history = holeMs ? U.nowrap(`${current.window?.label || '图上这段时间'}有 ${lapse(holeMs)}没有记录`) : '';
     const rawGap = U.fieldText(current?.gap, viewer).trim();
     const gap = rawGap && !generic && !refreshReason(rawGap) ? U.fieldHtml(current.gap, { name: '统计说明', place: 'body', kind: viewer }) : '';
     const ended = Date.parse(lastHole?.to), sampled = last ? last[0] * 1000 : NaN;
@@ -331,7 +334,8 @@
     const why = ongoing ? U.fieldHtml(lastHole.reason, { name: '统计说明', kind: viewer }) : '';
     const repair = typeof lastHole?.repair_href === 'string' && lastHole.repair_href.startsWith('/live/') ? `<a class="more more--link" href="${esc(route(lastHole.repair_href))}">已交自动修理 ›</a>` : '';
     const text = [currentText, history, gap, why !== gap && why, repair].filter(Boolean).join(' · ');
-    U.html(reading, text);
+    U.html(reading, text.replace(/(^|>)([^<]+)/g, (_, start, part) =>
+      start + part.replace(/(?:对话并发)?总数/g, '<span class="live-unit">$&</span>')));
     reading.hidden = !text;
     const val = chartHost.querySelector('.chart__val'), cell = val?.querySelector('b');
     if (val) val.style.display = readingMerged ? 'none' : '';
@@ -641,7 +645,9 @@
       const cards = group.map(c => {
         const word = boardRowState(c), label = isCurrentQuota(c, boardOf()) && short[statusKind(c)] || word;
         const detail = [who(c, 'body', true), label !== word && esc(word), dayClock(c.sort_at) && esc(`${dayClock(c.sort_at)} ${ownerWords(sortVerb(c), viewer)}`)].filter(Boolean).join(' · ');
-        return `<li>${statusPill(c, label)}<div>${chatTitle(c).title}${statusReason(c, detail)}</div></li>`;
+        const title = chatTitle(c).title.replace(/(<span class="live-unit">\d{1,2}:\d{2}<\/span>)\s*交接/g,
+          '<span class="live-unit">$&</span>');
+        return `<li>${statusPill(c, label)}<div>${title}${statusReason(c, detail)}</div></li>`;
       });
       return `<div data-pin-source="${id}"><h3>${name}</h3>${cards.length ? `<ul>${cards.join('')}</ul>` : ''}${note ? `<p>${esc(note)}</p>` : ''}</div>`;
     };
@@ -712,7 +718,7 @@
     const rows = picked.map(c => chat(c, b.as_of, completed, key));
     const name = colName(key), extra = [];
     if (key === 'working' && Number.isInteger(b.helpers_working) && b.helpers_working > 0) extra.push(`另有帮手 ${b.helpers_working} 个在做`);
-    if (total != null && total > listed) extra.push(`共 ${total} 场，已列出 ${listed} 场`);
+    if (total != null && total > listed) extra.push(`共 ${total} 场，这次取到 ${listed} 场`);
     if (moved && key !== 'working') extra.push(`其中 ${moved} 场见置顶`);
     if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场，汇总${total == null ? '没读到' : `只读到 ${total} 场`}`);
     const about = key === 'waiting' && viewer === 'public' ? '要本人回答或选一下才能接着做' : BOARD[key].about;
