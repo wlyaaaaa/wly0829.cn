@@ -3,7 +3,6 @@
   'use strict';
   const U = window.LiveUI, Light = window.LiveLight, $ = id => document.getElementById(id), { esc, sp } = U;
   U.date = window.LiveChart.date;
-  $('month-total').textContent = `${U.collectionText('本月累计')} · 只算走代理的`;
   const params = new URLSearchParams(location.search), hero = $('hero'), states = new Map();
   const route = href => { const url = new URL(href, location.href); if (params.has('fixture')) url.searchParams.set('fixture', params.get('fixture')); return url.pathname + url.search + url.hash; };
   document.querySelectorAll('.stage a[href^="/live/"]').forEach(a => { a.href = route(a.getAttribute('href')); });
@@ -38,7 +37,7 @@
     const explicit = [d?.curve?.missing_intervals, d?.curve?.gaps].find(Array.isArray);
     const missing = d?.curve ? curveGaps(d.curve, explicit ?? d.gaps) : [];
     const plotted = d?.series?.some(s => s.points?.some(p => p[1] != null));
-    if (!plotted) trend.wait(U.offline?.() ? '这块没存下来，连上后补上。' : '流量走势暂时读不到');
+    if (!plotted) trend.wait(U.offline?.() ? '这块没存下来，连上后补上。' : '流量走势这次没读到');
     else {
       const chart = { from: d.curve?.from, to: d.curve?.to, series: d.series, bucket_seconds: 3600, off_spans: d.off_spans };
       // 旧包的顶层 gaps 只描述累计窗，曲线仍由实测点决定。
@@ -109,8 +108,8 @@
     const period = week ? '近 7 个自然日' : dayLabel(d?.to || cutoff);
     const basis = table?.basis?.replace(/^今日|^今天/, period) || `${period}已记录的海外代理流量`;
     $('program-title').textContent = [basis, '按代理计数归到程序'].join(' · ');
-    $('program-window').textContent = cutoff ? `数据截至 ${U.date(cutoff).slice(-5)} ${U.time(cutoff)}` : d ? '没有记录采集时间' : '';
-    if (!source.length && !separate) { programs.wait(d ? '按程序暂时读不到' : '加载中'); return; }
+    $('program-window').textContent = cutoff ? `数据截至 ${U.date(cutoff).slice(-5)} ${U.time(cutoff)}` : d ? '采集时间没读到' : '';
+    if (!source.length && !separate) { programs.wait(d ? '按程序这次没读到' : '加载中'); return; }
     const measuredBytes = (value, lower) => Number.isFinite(value) ? bytes(value, lower) : '没采到';
     const rows = source.map(p => {
       const total = Number.isFinite(p.upload) && Number.isFinite(p.download) ? p.upload + p.download : null;
@@ -147,13 +146,22 @@
     const offline = [...states].find(([, x]) => x.offline); U.list($('notices'), offline ? [{ key: offline[0], cls: 'notice glass', html: `<span class="lamp" aria-hidden="true"></span><span>${esc(sp(offline[1].text))}</span>` }] : []);
     if (was !== !!U.offline?.()) { renderHead(today); render(traffic); }
   }
+  function renderMonth(month) {
+    const hasUpload = Number.isFinite(month?.upload), hasDownload = Number.isFinite(month?.download);
+    const onlyOne = hasUpload !== hasDownload;
+    const amount = hasUpload && hasDownload ? `本月累计 ${bytes(month.upload + month.download, partial(month, 'upload') || partial(month, 'download'))}`
+      : U.offline?.() ? '' : onlyOne ? '本月累计没读全 ·' : U.collectionText('本月累计', month);
+    const gap = (partial(month, 'upload') || partial(month, 'download')) && month.gap;
+    const older = U.olderNote?.(month?.at || month?.to, month);
+    U.html($('month-total'), `${amount ? `<span>${esc(amount)}</span>` : ''}<span>只算走代理的</span>${gap ? `<small>${esc(gap)}</small>` : ''}${older ? `<small>${esc(older)}</small>` : ''}`);
+  }
   function render(d) {
-    const absent = !d; $('traffic-empty').hidden = !absent; $('traffic-empty').innerHTML = `<span class="lamp" aria-hidden="true"></span>${U.offline?.() ? '这块没存下来，连上后补上。' : '海外流量暂时读不到'}`; document.querySelector('.l2-board').hidden = absent; hero.hidden = absent && !today;
+    const absent = !d; $('traffic-empty').hidden = !absent; $('traffic-empty').innerHTML = `<span class="lamp" aria-hidden="true"></span>${U.offline?.() ? '这块没存下来，连上后补上。' : '海外流量这次没读到'}`; document.querySelector('.l2-board').hidden = absent; hero.hidden = absent && !today;
     renderPrograms(d);
     renderTrend(d);
-    if (absent) { trafficReads.forEach(r => r.done(false)); return; }
+    if (absent) { if (today) renderMonth(today.month); trafficReads.forEach(r => r.done(false)); return; }
     for (const key of ['upload', 'download']) { const node = $(key + '-value'); node.parentElement.hidden = !!U.offline?.() && d[key] == null; U.html(node, `<b>${esc(bytes(d[key], partial(d, key)))}</b>`); }
-    U.html($('month-total'), `${d.month?.upload != null && d.month?.download != null ? `<span>本月累计 ${esc(bytes(d.month.upload + d.month.download, partial(d.month, 'upload') || partial(d.month, 'download')))}</span>` : U.offline?.() ? '' : `<span>${esc(U.collectionText('本月累计', d.month))}</span>`}<span>只算走代理的</span>${(partial(d.month, 'upload') || partial(d.month, 'download')) && d.month.gap ? `<small>${esc(d.month.gap)}</small>` : ''}${U.olderNote?.(d.month?.at || d.month?.to, d.month) ? `<small>${esc(U.olderNote(d.month.at || d.month.to, d.month))}</small>` : ''}`);
+    renderMonth(d.month);
     U.list($('coverage'), [{ key: 'range', cls: 'row row--flat', html: `<div class="row__text"><p class="row__sub">${esc(coverage(d))}</p></div>` }]);
     if (!lit) { lit = true; Light.lightUp([hero, ...document.querySelectorAll('.l2-board .card'), $('notices')]); }
   }
@@ -168,7 +176,10 @@
     U.html($('head'), status.lamp + U.head(title + savedAt, { lamp: false }));
     U.html($('traffic-why'), status.note); $('traffic-why').hidden = !status.note;
     Light.tone(hero, status.tone);
-    if (d) { homeRead.done(); Light.lightUp([hero]); }
+    if (d) {
+      if (!traffic && ['none', 'gone', 'paused'].includes(states.get('traffic')?.phase)) renderMonth(d.month);
+      homeRead.done(); Light.lightUp([hero]);
+    }
     if (traffic) renderTrend(traffic);
   }
   window.Live.watch('computer/traffic', { days: '1' }, {

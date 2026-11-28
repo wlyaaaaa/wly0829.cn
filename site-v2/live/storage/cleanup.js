@@ -75,7 +75,7 @@
   }
 
   function pill(g) {
-    if (!g?.last && !g?.running) return '<span class="cl-pill" data-tone="gray"><i></i>这页还没读到自动清理结果</span>';
+    if (!g?.last && !g?.running) return '<span class="cl-pill" data-tone="gray"><i></i>自动清理结果这次没读到</span>';
     if (g.deleted > 0) return '<span class="cl-pill" data-tone="red"><i></i>保护名单被删</span>';
     if (g.last?.result === 'error') return '<span class="cl-pill" data-tone="amber"><i></i>上一轮出错</span>';
     if (g.overdue) return '<span class="cl-pill" data-tone="amber"><i></i>没按时跑</span>';
@@ -225,7 +225,7 @@
     const withheld = K.hiddenRows(hidden, '清理规则记录', '规则名称和腾出量');
     const list = visible.filter(r => num(r.freed_bytes) > 0).sort((a, b) => b.freed_bytes - a.freed_bytes);
     if (!g?.last) return '<p class="cl-big cl-big--sm is-gray">—</p>';
-    if (!Array.isArray(g.last.rules)) return '<p class="cl-sub">最近一轮没记录每条规则腾出了多少。</p>';
+    if (!Array.isArray(g.last.rules)) return '<p class="cl-sub">最近一轮回执没写每条规则腾出多少。</p>';
     if (!list.length) return `<p class="cl-sub">${esc(withheld || '最近一轮没有到期要删的。')}</p>`;
     const sum = list.reduce((n, r) => n + r.freed_bytes, 0), name = r => ruleLabel(r, viewer);
     const row = (r, i) => `<li><i style="background:${RULE_HUES[Math.min(i, RULE_HUES.length - 1)]}"></i><span>${cleanupWords(name(r))}</span><b>${esc(K.size(r.freed_bytes))}</b></li>`;

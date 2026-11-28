@@ -66,7 +66,7 @@
   function rank(key, note) {
     return (el) => {
       el.innerHTML = '<div class="vz-rank--detail"></div>' + (note ? '<p class="vz-note" hidden></p>' : '');
-      const view = V.block(el.firstElementChild, V.rank(el.firstElementChild, { show: Infinity, top: false, mark: true, empty: '这段时间没有记录', more: (n) => `展开（还有 ${n} 条）` }), () => data, key);
+      const view = V.block(el.firstElementChild, V.rank(el.firstElementChild, { show: Infinity, top: false, mark: true, empty: '这段时间没采到', more: (n) => `展开（还有 ${n} 条）` }), () => data, key);
       return { set: () => {
         view.set(rankRows(key, data?.[key]));
         if (note) { const list = data?.[key]; el.lastElementChild.textContent = note(list); el.lastElementChild.hidden = !list?.length; }
@@ -121,13 +121,13 @@
     const pairable = mean && same.filter(r => r.kind === '均值').length === 1 && peaks.length <= 1;
     const peak = pairable && available.includes(peaks[0]) ? peaks[0] : null;
     const reading = r => `${r.kind} ${seriesText(r.s, unit)}`;
-    const latest = lead && join([pname(lead.name), stamp(new Date(t * 1000).toISOString()), reading(lead), pairable && (peak ? reading(peak) : '峰值未记录')]);
+    const latest = lead && join([pname(lead.name), stamp(new Date(t * 1000).toISOString()), reading(lead), pairable && (peak ? reading(peak) : '峰值没采到')]);
     // 最高值按图上画出来的线算（几个进程并成一条以后可能比后台单条的 peak_pct 高），和纵轴对得上
     const drawn = (pack?.series || []).flatMap(s => (s.points || []).map(p => p[1]).filter(Number.isFinite)), top = drawn.length ? Math.max(...drawn) : pack?.peak_pct;
     const highest = unit === '%' && Number.isFinite(top) && `本时段所展示应用最高 ${Number(top.toFixed(2))}%`;
     const since = pack?.recorded_from ?? pack?.accumulating?.since ?? pack?.since;
     const start = Number.isFinite(Date.parse(since)) ? `${pack.recorded_from ? '首个有数日期' : '累计起点'} ${window.LiveUI.date(since)}` : '';
-    return join([latest, highest, start], '。') || (available.length ? '读数口径未标明' : off() ? '' : '该采样时段没有读数');
+    return join([latest, highest, start], '。') || (available.length ? '没写是按什么算的' : off() ? '' : '这一段没采到');
   }
   // 应用数量会变，图例随这次的线变化；CPU 与内存的同名 id 各加前缀。
   function trends(el) {
@@ -274,7 +274,7 @@
   D.mount({ resource: 'computer/apps', board, merge, render(d) {
     data = d = d && { ...d, io: d.io?.slice().sort((a, b) => (b.write ?? -1) - (a.write ?? -1)),
       background: d.blocks?.background?.sort ? d.background : d.background?.slice().sort((a, b) => backgroundScore(b) - backgroundScore(a)) };
-    const lead = (key) => d?.[key]?.[0]?.name ? phrase(pname(d[key][0].name), value => `排在最前的是 ${value}`) : Array.isArray(d?.[key]) ? '这段时间没有记录' : '';
+    const lead = (key) => d?.[key]?.[0]?.name ? phrase(pname(d[key][0].name), value => `排在最前的是 ${value}`) : Array.isArray(d?.[key]) ? '这段时间没采到' : '';
     const sameName = list => Array.isArray(list) && new Set(list.map(r => typeof r.name === 'string' ? r.name : r)).size < list.length;
     const periods = new Set(Object.values(d?.hangs?.data?.rows ?? {}).map(row => hangPeriod(d, row)).filter(Boolean));
     const period = periods.size > 1 ? '按每个程序的记录时段显示' : [...periods][0] || hangPeriod(d);
