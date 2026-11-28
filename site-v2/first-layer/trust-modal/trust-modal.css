@@ -162,13 +162,12 @@
 .site-notice.is-fail .site-notice__icon { background: radial-gradient(circle at 35% 30%, #ffa184, #f0643f 62%, #d84a2a); box-shadow: 0 0 0 5px rgb(240 100 63 / .13), 0 4px 12px -3px rgb(240 100 63 / .6); }
 .site-notice.is-fail .site-notice__icon::after { content: "!"; }
 .site-notice__head { grid-column: 2; font-size: 16px; font-weight: 600; line-height: 24px; letter-spacing: .03em; font-variant-numeric: tabular-nums; }
-.site-notice__name { grid-column: 2; font-size: 13.5px; line-height: 20px; letter-spacing: .02em; color: #5f5e58; white-space: pre-line; overflow-wrap: anywhere; }
+.site-notice__name { grid-column: 2; font-size: 13.5px; line-height: 20px; letter-spacing: .02em; color: #5f5e58; white-space: pre-line; overflow-wrap: anywhere; max-height: max(42px, calc(100dvh - 220px)); overflow: auto; }
 .site-notice__retry { grid-column: 2; justify-self: start; margin-top: 8px; height: 28px; padding: 0 14px; border: 0; border-radius: 999px; background: #00A650; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .site-notice__x { position: absolute; top: 14px; right: 12px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: #8f8d86; font: 400 20px/28px var(--sans, inherit); cursor: pointer; transition: background .2s ease, color .2s ease; }
 .site-notice__x:hover { background: rgb(20 20 19 / .06); color: #141413; }
 .site-notice__line { position: absolute; left: 58px; right: 50px; bottom: 8px; height: 3px; border-radius: 2px; overflow: hidden; background: rgb(20 20 19 / .08); }
 .site-notice__line::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #00A650; transform-origin: left; animation: site-notice-count var(--hold, 9s) linear forwards; }
-.site-notice.is-fail .site-notice__line::after { background: #f0643f; }
 @keyframes site-notice-in { from { opacity: 0; transform: translateY(-22px) scale(.18); filter: blur(4px); } 55% { opacity: 1; filter: none; } to { opacity: 1; transform: none; filter: none; } }
 @keyframes site-notice-out { to { opacity: 0; transform: translateY(-14px) scale(.6); } }
 @keyframes site-notice-stem { from { transform: scaleY(0); } }

@@ -156,11 +156,11 @@
       msg.classList.toggle('is-shown', locking || !!text);
     }
   }
-  // 成功、失败都弹全站共用的通知浮窗（本人选的 B 版：一个样子，带 × 和倒计时细线）；新的一次开始就收掉上一张
+  // 成功、失败共用浮窗。成功走完细线收起，失败留着，下一次办理时收掉。
   function toast(ok, head, name = '') {
     notice?.close();
     notice = window.SiteNotice?.() || null;
-    notice?.set(ok ? 'ok' : 'fail', head, { name, hold: ok ? 7000 : 10000 });
+    notice?.set(ok ? 'ok' : 'fail', head, { name, hold: 7000 });
   }
   const keysOf = value => ['pd', 'ur'].filter(k => value?.[fields[k]] && value[fields[k]].state !== 'not_requested');
   // 两项一起办只办成一项（partial）：两项都有了结果就不用再查；还有一项没出结果的照旧查原号

@@ -10,10 +10,13 @@
   const closedHref = it => it.detail === false ? '' : route('/live/item/?id=' + encodeURIComponent(it.id) + (!it._landed && it.closed?.at ? '&closed=' + encodeURIComponent(it.closed.at) : ''));
   const actions = it => {
     // M458：卡上不单独放“复制给 AI”，问情况就是复制给 AI（定稿卡-等你的事 开头，本人 11-22 16:04）
-    const list = (it.actions || []).filter(a => a.intent !== 'done' && (!it.closed || !['later', 'ack', 'decline', 'close_report'].includes(a.intent))).map(a => ({ ...a, label: a.intent === 'ask' ? '问情况' : !a.label || typeof a.label === 'object' && !a.label.text && !a.label.value ? ({ ack: '我知道了', close_report: '关掉', later: '晚点提醒', decline: '不办了' })[a.intent] || (a.target === 'report' ? '看汇报' : '打开对话') : a.label }));
+    const list = (it.actions || []).filter(a => !['done', 'reopen'].includes(a.intent) && (!it.closed || !['later', 'ack', 'decline', 'close_report'].includes(a.intent))).map(a => ({ ...a, label: a.intent === 'ask' ? '问情况' : !a.label || typeof a.label === 'object' && !a.label.text && !a.label.value ? ({ ack: '我知道了', close_report: '关掉', later: '晚点提醒', decline: '不办了' })[a.intent] || (a.target === 'report' ? '看汇报' : '打开对话') : a.label }));
     if (!list.some(a => a.intent === 'ask')) list.unshift({ kind: 'copy', label: '问情况', intent: 'ask' });
+    const reopen = U.itemReopenAction(it);
+    if (reopen) list.unshift(reopen);
     if (it.open && !list.some(a => a.kind === 'open')) list.push({ ...(typeof it.open === 'string' ? (/^(https?:|\/)/.test(it.open) ? { href: it.open } : { target: it.open }) : it.open), kind: 'open', label: it.open.label || '打开对话' });
-    return U.goActions(it, list.map(a => typeof a.href === 'string' && a.href.startsWith('/live/') ? { ...a, href: route(a.href) } : a));
+    return U.goActions(it, list.map(a => typeof a.href === 'string' && a.href.startsWith('/live/') ? { ...a, href: route(a.href) } : a),
+      label => `<span>${markItemWords(label)}</span>`);
   };
   const optionActions = (d, q) => U.actions({ id: `${d.id}:question:${q.id}`, text: itemText(d) }, (q.options || []).map(o => ({ kind: 'copy', label: o, text: U.choiceText(d, itemText(d), q, o) })));
   function itemOrder(a, b) {
@@ -54,7 +57,8 @@
   document.querySelector('.lbp-tools__end').insertAdjacentHTML('afterbegin', '<button id="open-next" class="more" type="button" hidden></button>');
   const openMore = $('open-next'); openMore.addEventListener('click', () => readOpen());
   const cards = new Map(), collections = new Map();
-  let query = '', balanceKey = '', settledView = '', balancePending = false;
+  const boardColumns = new Map();
+  let query = '', balancePending = false;
   const hiddenWhileWriting = new Map();
   const hiddenByWrite = item => {
     const entry = hiddenWhileWriting.get(item.id);
@@ -65,9 +69,9 @@
   // 后台读数里出现这件（退出记录里有这一次，或清单里换成了新版本）就换成后台那条，旧读数不把它盖回去。
   // 这期间照办理回查的节奏接着重读（前一分钟每 3 秒，之后每 15 秒），最多两分半，到点照后台读数。
   const landed = new Map(), writeStarted = new Map();
-  const LANDED_KIND = { ack: 'acknowledged', decline: 'declined' };
+  const LANDED_KIND = { ack: 'acknowledged', decline: 'declined', close_report: 'declined' };
   const LANDED_KEEP_MS = 150000;
-  let closedItems = [], next = null;
+  let closedItems = [], closedTotal = null, next = null;
   const closeThreshold = (receipt, fallback) => Date.parse(receipt?.created_at) || (fallback - 120000);
   const hasClosed = (rows, id, kind, since) => rows.some(it => it.id === id && it.closed?.kind === kind && Date.parse(it.closed?.at) >= since);
   function landItem(item, intent, receipt) {
@@ -104,6 +108,7 @@
     landedTimer = setTimeout(() => window.Live.refresh().finally(followLanded), now - first < 60000 ? 3000 : 15000);
   }
   $('item-action-receipts').addEventListener('item-write', ({ detail: { items, saved, intent, at, receipts } }) => {
+    if (intent === 'reopen') { if (saved?.length) drawClosed(); return; }
     for (const item of items) {
       if (saved === null) writeStarted.set(item.id, at ?? Date.now());   // 回到页面接着查的（M945）按当初点的时刻算
       // 本人 11-26 00:13：页面上显示的结果必须是后台真回的。后台还没回之前这件照旧摆在原处（按钮写“正在办…”，回执写“正在保存…”），回了“已写成”才撤下；没写上、没回结果的留在原处
@@ -122,8 +127,9 @@
   // 已有成功回执时，核对读数是不是这一次。老回执没给后台时刻才和本机时间留钟差。
   const foundWrite = (item, intent, receipt) => intent === 'later'
     ? collections.get('later')?.items?.find(it => it.id === item.id && !it._landed && it.item_version !== item.item_version)
-    : hasClosed(closedItems, item.id, LANDED_KIND[intent], closeThreshold(receipt, receipt.at));
-  function redrawItems() { for (const [key, c] of collections) list(key, c.items, c.empty, c.renderer, true, c.partial); balanceBoard(true); }
+    : hasClosed(closedItems, intent === 'close_report' ? item.owner_item || item.item_id || item.id : item.id,
+      LANDED_KIND[intent], closeThreshold(receipt, receipt.at));
+  function redrawItems() { for (const [key, c] of collections) list(key, c.items, c.empty, c.renderer, true, c.partial); balanceBoard(); }
   $('due-sort').addEventListener('change', redrawItems);
   function dueOrder(items) {
     if ($('due-sort').value !== 'due') return items;
@@ -131,15 +137,10 @@
     return [...items].sort((a, b) => when(a) - when(b));
   }
   const labels = { ...KIND, reports: '等你答的汇报', closed: '近 7 天下去的' };
-  // know 怎么下去、later 什么时候转。按需更新快核（M928）核法：E:/.agents/skills/cockpit/SKILL.md 四种卡的表“要你知道”“你放着”两行，现“点我知道了就关，不按天数自己消失”“有日期的到点转成要你做（要拍板的转成要你选），只写日期按当天上午 10 点；没日期的一直放着”；变了改这句
-  const hints = { later: '到时间转成要你做或要你选，并在手机上提醒你一次；只写了日期的按当天上午 10 点算，没日期的一直放着。', know: '只需了解的进展与通知；点“我知道了”或事情本身了结才下去，不会过几天自己消失（以前登记时写了期限的，照期限）。', closed: '已经从等你的清单下去的事项。' };
-  // 卡片头第二行同页头一样：访客版不把访客当“你”，写“本人”；本人版一字不改（M687）。第一次显示按配对标记定，回包到了按 viewer 再核一次
-  const hintUnits = /要(?:你|本人)[做选]|提醒(?:你|本人)|到时间|转成|手机上|一次|只写了|没日期的|日期|当天|上午 10 点|一直放着|我知道了|只需|了解|进展|通知|事情本身|了结|下去的事项。|下去|过几天|自己|消失|以前|登记|期限|本人/g;
-  const hintHtml = (kind, as = viewer) => esc(addressed(hints[kind] || '', as)).replace(hintUnits, '<span class="live-unit">$&</span>');
   for (const kind of ['do', 'choose', 'later', 'know', 'reports', 'closed']) {
     const c = board.card(kind, { icon: ({ do: 'sparkle', choose: 'chat', closed: 'check', reports: 'chat' })[kind] || 'clock', art: kind, tint: ({do:'peach',choose:'lilac',later:'cyan',know:'blue',reports:'pink',closed:'green'})[kind], ids: { el: kind, main: kind+'-list', rest: kind+'-rest', more: kind+'-more', box: kind+'-box', next: kind === 'closed' ? 'closed-next' : kind+'-next' } });
     c.title.dataset.keep = ''; c.title.textContent = kind === 'reports' ? '' : addressed(labels[kind], pairedHere ? 'owner' : 'public');
-    U.html(c.sub, hintHtml(kind, pairedHere ? 'owner' : 'public'), false); c.sub.hidden = !hints[kind]; cards.set(kind, c);
+    c.sub.hidden = true; cards.set(kind, c);
     const option = $('kind-pick').appendChild(new Option(labels[kind], kind));
     titleParts.push([option, labels[kind]]);
   }
@@ -148,43 +149,67 @@
   const closedCard = cards.get('closed');
   closedCard.more.setAttribute('aria-controls', 'closed-box');
   closedCard.more.after(closedCard.next);
-  const boardView = () => [viewer, innerWidth, $('kind-pick').value, $('state-pick').value, query].join('|');
   function queueBalance() {
     if (balancePending) return;
     balancePending = true;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       balancePending = false;
-      balanceBoard(true);
-      if (collections.get('do')?.items && collections.get('closed')?.items && reportsData?.items) settledView = boardView();
+      balanceBoard();
     }));
   }
-  function balanceBoard(force = false) {
-    const view = boardView();
-    // 暂缺的一块变矮时，已经摆好的卡继续待在原来的列。
-    if (settledView === view && ([...states.values()].some(s => s.offline || s.meta.publicationRevoked || s.phase === 'none')
-        || openRows?.meta.status >= 400)) return;
-    const shown = [...cards].filter(([kind,c]) => kind !== 'closed' && !c.el.hidden), picked = $('kind-pick').value, closed = cards.get('closed').el;
-    const key = shown.map(([kind]) => kind).join() + view + closed.hidden;
-    if (!force && key === balanceKey) return; balanceKey = key;
-    const heights = shown.map(([,c]) => c.el.getBoundingClientRect().height + 22); let best = 1, delta = Infinity;
-    for (let mask = 1; mask < (1 << shown.length) - 1; mask++) {
-      if (!(mask & 1)) continue;
-      const diff = Math.abs(heights.reduce((sum,h,i) => sum + (mask & (1 << i) ? h : -h), 0));
-      if (diff < delta) { delta = diff; best = mask; }
+  function balanceBoard() {
+    const shown = [...cards].filter(([kind, c]) => kind !== 'closed' && !c.el.hidden);
+    const history = cards.get('closed').el;
+    const single = $('kind-pick').value || $('state-pick').value === 'closed';
+    const assign = (el, column) => { el.dataset.itemsCol = ''; el.style.setProperty('--items-column', column); };
+    if (single) {
+      for (const [, c] of shown) assign(c.el, '1 / -1');
+      history.toggleAttribute('data-wide', true);
+      assign(history, '1 / -1');
+      board.layout();
+      return;
     }
-    shown.forEach(([,c],i) => { c.el.dataset.itemsCol = ''; c.el.style.setProperty('--items-column', picked ? '1 / -1' : best & (1 << i) ? '1' : '2'); });
-    // “近 7 天下去的”放进短的那一栏，接在那一栏最后一组下面；只剩它一张时占整宽
-    // 它本身很长（如 900 宽时有几十条）、放进短栏后比两栏原来的差还多出一大截（一栏排到底、另一栏空一大片）时，改放到两栏下面占整宽，行分两列排
-    const total = heights.reduce((sum, h) => sum + h, 0), left = heights.reduce((sum, h, i) => sum + (best & (1 << i) ? h : 0), 0);
-    const gap = Math.abs(total - 2 * left), column = left * 2 <= total ? '1' : '2';
-    closed.dataset.itemsCol = ''; closed.toggleAttribute('data-wide', false); closed.style.setProperty('--items-column', column);
-    const own = closed.hidden ? 0 : closed.getBoundingClientRect().height + 22;
-    // 只在窄窗（窗口不到 1200 宽）这样挪；1440 这类宽窗照原来接短栏（主控只指了 900，r83 返修第二轮）
-    const wide = !!picked || !shown.length || innerWidth < 1200 && Math.abs(own - gap) > gap + 400;
-    closed.toggleAttribute('data-wide', wide);
-    closed.style.setProperty('--items-column', wide ? '1 / -1' : column);
+    // 这一宽度初次摆好后，刷新、撤下事项和筛选只改卡的高低。
+    const view = JSON.stringify([viewer, innerWidth, project]), storage = 'wly-live-items-columns';
+    let previous = boardColumns.get(view);
+    if (!previous) try { previous = JSON.parse(sessionStorage.getItem(storage) || '{}')[view]; } catch { /* 本页仍保留栏位 */ }
+    const placement = { ...previous }, heights = [0, 0];
+    const sizes = shown.map(([, c]) => c.el.getBoundingClientRect().height + 22);
+    if (!shown.some(([kind]) => placement[kind])) {
+      let best = 1, delta = Infinity;
+      for (let mask = 1; mask < (1 << shown.length) - 1; mask += 2) {
+        const diff = Math.abs(sizes.reduce((sum, h, i) => sum + (mask & (1 << i) ? h : -h), 0));
+        if (diff < delta) { delta = diff; best = mask; }
+      }
+      shown.forEach(([kind], i) => { placement[kind] = best & (1 << i) ? 1 : 2; });
+    }
+    shown.forEach(([kind], i) => { if (placement[kind]) heights[placement[kind] - 1] += sizes[i]; });
+    shown.forEach(([kind, c], i) => {
+      if (!placement[kind]) {
+        placement[kind] = heights[0] <= heights[1] ? 1 : 2;
+        heights[placement[kind] - 1] += sizes[i];
+      }
+      assign(c.el, placement[kind]);
+    });
+    // 窄窗里历史卡确实很长时，仍沿用两栏下方的排法。
+    const gap = Math.abs(heights[0] - heights[1]), own = history.getBoundingClientRect().height + 22;
+    const historyColumn = placement.closed || (!shown.length || innerWidth < 1200 && Math.abs(own - gap) > gap + 400
+      ? '1 / -1' : heights[0] <= heights[1] ? 1 : 2);
+    history.toggleAttribute('data-wide', historyColumn === '1 / -1');
+    assign(history, historyColumn);
+    if (collections.get('do')?.items) {
+      if (collections.get('closed')?.items) placement.closed = historyColumn;
+      boardColumns.set(view, placement);
+      if (JSON.stringify(previous) !== JSON.stringify(placement)) try {
+        const saved = JSON.parse(sessionStorage.getItem(storage) || '{}');
+        sessionStorage.setItem(storage, JSON.stringify({ ...saved, [view]: placement }));
+      } catch { /* 本页仍保留栏位 */ }
+    }
     board.layout();
-    if (!picked) requestAnimationFrame(() => shown.sort(([,a],[,b]) => a.el.offsetTop - b.el.offsetTop || a.el.offsetLeft - b.el.offsetLeft).forEach(([kind]) => { const stat = $('stats').querySelector(`[data-kind="${kind}"]`); if (stat) $('stats').append(stat); }));
+    requestAnimationFrame(() => shown.sort(([,a],[,b]) => a.el.offsetTop - b.el.offsetTop || a.el.offsetLeft - b.el.offsetLeft).forEach(([kind]) => {
+      const stat = $('stats').querySelector('[data-kind="' + kind + '"]');
+      if (stat) $('stats').append(stat);
+    }));
   }
   function filterBoard() {
     const picked = $('kind-pick').value, status = $('state-pick').value;
@@ -244,6 +269,12 @@
   // 展开后的说明和问题整段照原文显示，不按字数截（M690，本人 11-24：字数上限是让写的人在这个字数内说清，不是显示时省略）。
   // 经过只画有内容的：后台“登记事项”“核对事项”这类纯流水（和旧的“事项已加入等你的清单”）对这件事没有信息，不画；时间取 occurred_at（M691）
   const detailReads = new Map();
+  function showReading(reader, s, host) {
+    reader.set(s);
+    if (!host || s.offline || s.phase !== 'none' || s.meta.status === 403) return;
+    const text = host.querySelector(':scope > .fog .fog__say')?.lastChild;
+    if (text?.nodeValue === '这块暂时读不到') text.nodeValue = '这次没读到';
+  }
   const ledgerOnly = h => /^(?:登记事项|核对事项|事项已加入等你的清单)$/u.test(String((h?.text && typeof h.text === 'object' ? h.text.text : h?.text) ?? '').trim());
   function details(ul) {
     for (const [btn, stop] of detailReads) if (!btn.isConnected) stop();
@@ -266,12 +297,12 @@
         const stop = () => { detailReads.delete(btn); detailWatch?.stop(); box._loaded = false; resolve(false); };
         detailReads.set(btn, stop);
         detailWatch = window.Live.watch(`items/${encodeURIComponent(btn.dataset.detail)}`, null, {
-          phase(s) { if (s.data == null && !s.meta.publicationRevoked) reading.set(s); },
+          phase(s) { if (s.data == null && !s.meta.publicationRevoked) showReading(reading, s, target); },
           link(s) {
             if (!btn.isConnected) { stop(); return; }
             const revoked = U.publicationNote('这件事', s.meta);
             if (s.data == null && (revoked || ['none', 'gone'].includes(s.phase))) {
-              U.html(target, `<p class="row__sub">${esc(revoked || (s.offline ? '这块没存下来，连上后补上。' : '暂时读不到'))}</p>`, false);
+              U.html(target, `<p class="row__sub">${esc(revoked || (s.offline ? '这块没存下来，连上后补上。' : '这次没读到'))}</p>`, false);
               reading.done(false); resolve(false);
             }
             U.blockNote(target, s);
@@ -302,7 +333,7 @@
   const runSource = it => { const runs = window.LiveRuns?.sources(it, viewer) || []; return runs.length ? `<p class="row__sub item-source">来源：${runs.map(r => r.href ? `<a href="${esc(route(r.href))}">${esc(r.label)} ›</a>` : esc(r.label)).join('、')}</p>` : ''; };
   const sourceAt = data => Object.hasOwn(data, 'source_at') ? data.source_at : data.at;
   const itemRecordedAt = it => it.recorded_at || it.changed || it.born;
-  const selected = new Set(), selectable = new Map();
+  const selected = new Map(), selectable = new Map(); // 事项 → 是否先用勾选框或行空白勾上
   const selection = $('item-selection'), selectionActions = $('item-selection-actions');
   // 多选按类选办法：类的顺序照页面上的组；办法的顺序照卡上的按钮
   const PLAN_ORDER = ['ack', 'later', 'decline', 'close_report'], PLAN_KINDS = ['do', 'choose', 'later', 'know', 'reports'], PLAN_LABEL = { ...KIND, reports: '汇报' };
@@ -322,60 +353,76 @@
   }
   function renderSelection() {
     const available = new Map();
-    for (const box of document.querySelectorAll('[data-select-item]')) {
+    const boxes = document.querySelectorAll('[data-select-item]');
+    for (const box of boxes) {
       const id = box.dataset.selectItem, item = selectable.get(id);
       if (item) available.set(id, item);
     }
     // M972：清单一时没读到（后台正在准备、读不到时整块换成一句话）时，勾上的不丢，栏也不收，读回来照样勾着；读回来了还找不到（办掉了、被筛掉了）才去掉
     const unread = Object.keys(KIND).some(key => collections.has(key) && collections.get(key).items == null) || reportCount === null && !!reportsData;
-    for (const id of selected) if (!available.has(id)) { if (unread && selectable.has(id)) available.set(id, selectable.get(id)); else selected.delete(id); }
-    // 多选（本人 11-26 03:0x：“每个选项，先勾选，勾选以后可以点按钮，下面的框依然是确认和取消；核对框最终看一下……√了，选这一条，点旁边的按钮，有个选中效果”）：
-    // 勾上的那一行，点这一行自己的办法按钮（不办了、晚点提醒、我知道了、关掉）不马上办，只出选中效果（绿字绿边），再点同一行别的办法就换成那个；取消勾选就清掉这行的选择。
-    // 没点按钮的行算没选办法。没勾的行按钮照常用。底部栏只有“已选 N 件 · 确认 · 取消”；点“确认”弹核对框，一件一行写这件怎么办，
-    // 勾了没选办法的写“没选办法，这次不动”，再确认一次把选了办法的一起办。两版同一套，访客照样能勾、能选，点“确认”照旧弹可信设备说明框。
-    // 勾上只是勾上：点了这一行的按钮才算选中（本人原话两步：先勾，再点按钮），只有一种办法的行也一样，不自动选
-    for (const id of selected) if (!rowIntents(available.get(id)).includes(planPicks.get(id))) planPicks.delete(id);
-    for (const id of [...planPicks.keys()]) if (!selected.has(id)) planPicks.delete(id);
+    for (const [id, checkedFirst] of selected) {
+      if (!available.has(id) && unread && selectable.has(id)) available.set(id, selectable.get(id));
+      const item = available.get(id);
+      if (item && rowIntents(item).includes(planPicks.get(id))) continue;
+      planPicks.delete(id);
+      if (!item || !checkedFirst) selected.delete(id);
+    }
+    for (const id of planPicks.keys()) if (!selected.has(id)) planPicks.delete(id);
+    for (const box of boxes) box.checked = selected.has(box.dataset.selectItem);
     planAvailable = available;
     const open = selected.size > 0;
     selection.classList.toggle('is-open', open); selection.inert = !open; selection.setAttribute('aria-hidden', String(!open));
     U.html($('item-selection-count'), '已选<b>' + selected.size + '</b>件');
     markPicks();
-    const picked = [...selected].filter(id => planPicks.has(id)).length;
+    const picked = planPicks.size;
     const signature = JSON.stringify([picked, planWriting]);
     if (selectionActions.dataset.signature === signature) return;
     selectionActions.dataset.signature = signature;
     U.html(selectionActions, '<button class="btn btn--sm items-plan__go" type="button" data-plan-go aria-haspopup="dialog"' + (picked ? '' : ' title="勾上的几行还没点办法"')
-      + (!picked || planWriting ? ' disabled' : '') + '>' + (planWriting ? '正在办…' : '确认') + '</button>');
+      + (!picked || planWriting ? ' disabled' : '') + '>' + (planWriting ? '正在办…' : picked ? '确认（' + picked + ' 件）' : '确认') + '</button>');
   }
   // 勾上的行里，选中的那颗办法按钮标成按下（绿字绿边）；行重画以后跟着 renderSelection 再标一遍
   function markPicks() {
     for (const btn of document.querySelectorAll('button[data-action-set][data-act]')) {
-      const id = btn.dataset.item, hit = selected.has(id) && planPicks.has(id) && U.actionAt?.(btn);
-      if (hit?.action && planIntent(hit.item, hit.action) === planPicks.get(id)) btn.setAttribute('aria-pressed', 'true'); else btn.removeAttribute('aria-pressed');
+      const id = btn.dataset.item, hit = selected.has(id) && U.actionAt?.(btn);
+      const intent = hit?.action && planIntent(hit.item, hit.action);
+      if (intent) btn.setAttribute('aria-pressed', String(intent === planPicks.get(id))); else btn.removeAttribute('aria-pressed');
     }
   }
-  // 勾上的那一行，点办法按钮只是选中，不弹框、不办；问情况、去办这类照常。比全站那个按钮监听先一步接住
+  // 多选开启后，办法按钮也能勾上这一行。再点同一个办法时，只保留原先就勾着的行。
   document.addEventListener('click', event => {
     const btn = event.target.closest?.('button[data-action-set][data-act]');
-    if (!btn || !selected.has(btn.dataset.item)) return;
+    const id = btn?.dataset.item;
+    if (!selected.size || !planAvailable.has(id)) return;
     const hit = U.actionAt?.(btn), intent = hit?.action && planIntent(hit.item, hit.action);
     if (!intent) return;
     event.preventDefault(); event.stopPropagation();
-    planPicks.set(btn.dataset.item, intent); renderSelection();
+    if (planPicks.get(id) === intent) {
+      planPicks.delete(id);
+      if (!selected.get(id)) selected.delete(id);
+    } else {
+      if (!selected.has(id)) selected.set(id, false);
+      planPicks.set(id, intent);
+    }
+    renderSelection();
   }, true);
+  $('groups').addEventListener('click', event => {
+    if (event.target.closest('button, a, label, input, select, summary, .row__detail')) return;
+    event.target.closest('.lb-item')?.querySelector('[data-select-item]')?.click();
+  });
   // 多选核对框（本人 11-26 02:12、03:0x：“核对框最终看一下”）。放在本页自己的代码里，不动全站共用的确认框（本人 03:19：共用特别容易改旧出新）。
   // 一件一行“类 · 这件 → 办法”，勾了没选办法的写“没选办法，这次不动”；框底一句去向，“返回改”“确认，办这 N 件”（N 只数选了办法的）。
-  // 确认后按办法分批交给全站共用的写回（U.saveItems，每件各发一笔，照常弹回执）：后台真回了才写办成、卡才下去；没回写还没确认；没办成照实说、卡留着能再点（本人 11-26 00:13）。
+  // 不同办法一次提交；只有后台确认写成的才撤下。
   const PLAN_TO = { ack: '我知道了', later: '晚点提醒（挪到“你放着”）', decline: '不办了', decline_copy: '不办了（有后续，复制给 AI）', close_report: '关掉' };
   function confirmPlan(trigger, all, { start, done, complete }) {
     const live = window.Live, plan = all.filter(p => p.intent);
-    const notice = (state, head, name = '') => U.itemReceipt(head, '', trigger).set(state, head, { name });
     if (!plan.length || plan.some(p => U.itemWriting(p.item.id)) || document.querySelector('.live-item-confirm[open]')) return;
-    if (!live?.canOwnerAct?.()) { if (viewer !== 'owner') window.TrustModal?.show(); else notice('fail', '不是可信设备'); return; }
+    if (!live?.canOwnerAct?.()) { if (viewer !== 'owner') window.TrustModal?.show(); else U.itemFeedback('不是可信设备'); return; }
     const intentOf = p => p.intent === 'decline' && p.item.decline_followup ? 'decline_copy' : p.intent;
-    if (plan.some(p => { const action = U.itemWriteAction(intentOf(p)); return action && (!p.item.item_version || !p.item.owner_actions?.includes(action)); })) {
-      notice('fail', '这件事刚刚有变化，请重读后再试。'); return;
+    const writes = plan.filter(p => U.itemWriteAction(intentOf(p)));
+    if (writes.length > 30) { U.itemFeedback('一次最多办理 30 件，请少选几件再确认。'); return; }
+    if (writes.some(p => !p.item.item_version || !p.item.owner_actions?.includes(U.itemWriteAction(intentOf(p))))) {
+      U.itemFeedback('这件事刚刚有变化，请重读后再试。'); return;
     }
     const used = new Set(plan.map(intentOf)), off = ['ack', 'decline'].filter(intent => used.has(intent)).map(intent => U.itemLabels[intent]);
     const note = [off.length && off.join('、') + '的从“等你的事”撤下', used.has('later') && '晚点提醒的挪到“你放着”', used.has('close_report') && '关掉的汇报从“等你答的汇报”撤下',
@@ -390,43 +437,18 @@
       <ul id="live-item-confirm-name" class="item-plan">${all.map(p => `<li><span class="item-plan__kind" data-kind="${esc(p.kind)}">${esc(p.label)}</span><span class="item-plan__name">${esc(U.fieldText(p.item.text || p.item.title, 'owner'))}</span>${p.intent ? `<span class="item-plan__to">→ <b>${esc(addressed(PLAN_TO[intentOf(p)], viewer))}</b></span>` : '<span class="item-plan__to is-skip">→ 没选办法，这次不动</span>'}</li>`).join('')}</ul>
       <div class="item-plan__foot"><p id="live-item-confirm-note">${esc(addressed(note, viewer))}</p>
       <div class="live-item-confirm__buttons"><button type="button" data-cancel autofocus>返回改</button><button type="button" data-apply>确认，办这 ${plan.length} 件</button></div></div></div>`;
-    const viewport = window.visualViewport;
-    const size = () => {
-      if (!viewport) return;
-      const zoom = Math.max(1, 1 / viewport.scale);
-      dialog.style.setProperty('--item-confirm-zoom', zoom);
-      dialog.style.setProperty('--item-confirm-width', `${viewport.width / zoom}px`);
-    };
-    dialog.addEventListener('click', event => { if (event.target === dialog || event.target.closest('[data-cancel]')) dialog.close(); });
-    dialog.addEventListener('close', () => { viewport?.removeEventListener('resize', size); dialog.remove(); trigger.focus({ preventScroll: true }); }, { once: true });
-    dialog.querySelector('[data-apply]').addEventListener('click', async () => {
-      dialog.close();
+    U.showItemDialog(dialog, trigger, async () => {
       start();
-      try {
-        // 有后续的先复制（要趁这次点按），再按办法分批写回
-        const follow = plan.filter(p => intentOf(p) === 'decline_copy').map(p => p.item);
-        if (follow.length) {
-          const ok = await U.copy(follow.map(item => live.copy(item, 'decline')).join('\n\n'));
-          notice(ok ? 'ok' : 'fail', ok ? '已复制，粘贴到 AI 对话发送' : '没复制成，请再点一次', ok ? `有后续的 ${follow.length} 件：AI 办完后续再关卡。` : '');
-          if (ok) complete(follow.map(item => item.id));
-        }
-        const byIntent = new Map();
-        for (const p of plan) if (intentOf(p) !== 'decline_copy') byIntent.set(intentOf(p), [...(byIntent.get(intentOf(p)) || []), p.item]);
-        await Promise.all([...byIntent].map(([intent, rows]) => U.saveItems(rows, intent, { complete })));
-      } finally { done(); }
-    }, { once: true });
-    size();
-    viewport?.addEventListener('resize', size);
-    document.body.append(dialog);
-    dialog.showModal();
-    dialog.querySelector('[autofocus]').focus({ preventScroll: true });
+      try { await U.saveItems(plan.map(p => ({ item: p.item, intent: intentOf(p) })), { complete, batch: true }); }
+      finally { done(); }
+    });
   }
   // 点“确认”弹核对框（confirmPlan）；办成的从勾选里去掉，没办成、没回结果的和没选办法的照旧勾着、选的办法也留着，能再点
   selectionActions.addEventListener('click', event => {
     const go = event.target.closest('[data-plan-go]');
     if (!go || go.disabled) return;
     const order = item => PLAN_KINDS.indexOf(planKind(item));
-    const plan = [...selected].map(id => planAvailable.get(id)).filter(Boolean).sort((a, b) => order(a) - order(b))
+    const plan = [...selected.keys()].map(id => planAvailable.get(id)).filter(Boolean).sort((a, b) => order(a) - order(b))
       .map(item => ({ item, intent: planPicks.get(item.id) || '', kind: planKind(item), label: PLAN_LABEL[planKind(item)] || '其他' }));
     confirmPlan(go, plan, {
       start() { planWriting = true; renderSelection(); },
@@ -437,11 +459,11 @@
   document.addEventListener('change', event => {
     const id = event.target.dataset.selectItem;
     if (!id) return;
-    if (event.target.checked) selected.add(id); else selected.delete(id);
+    if (event.target.checked) selected.set(id, true); else selected.delete(id);
     renderSelection();
   });
   selection.querySelector('[data-clear]').addEventListener('click', () => {
-    selected.clear(); document.querySelectorAll('[data-select-item]').forEach(box => { box.checked = false; }); renderSelection();
+    selected.clear(); renderSelection();
   });
   const normalizeNote = note => sp(note).replace(/\s+/g, ' ').trim();
   const stalePrefix = /^(?:这次没读到[，,]\s*(?:最近一次记录于|上一次读到是)|数据截止|数据停在)\s*/;
@@ -455,6 +477,15 @@
   }
   // M947：每月循环的提醒（后台给整数 monthly_day），在写日期的那一格写“每月 6 日”；这一期从哪天起照旧按 act_from 排
   const monthlyDay = it => Number.isInteger(it.monthly_day) && it.monthly_day >= 1 && it.monthly_day <= 31 ? `每月 ${it.monthly_day} 日` : '';
+  const narrowItems = matchMedia('(max-width: 900px)');
+  const itemWords = Intl.Segmenter && new Intl.Segmenter('zh-CN', { granularity: 'word' });
+  narrowItems.addEventListener('change', redrawItems);
+  function markItemWords(html) {
+    // 字段已经过转义，只给汉字词加标记，保留原来的时间标记和链接。
+    return itemWords ? html.replace(/<[^>]*>|[\p{Script=Han}]{2,}/gu, part => part.startsWith('<') ? part :
+      Array.from(itemWords.segment(part), ({ segment }) => segment.length > 1 ? `<span class="item-word">${segment}</span>` : segment).join('')) : html;
+  }
+  const wrapItemWords = html => narrowItems.matches ? markItemWords(html) : html;
   function detailTitle(text) {
     const title = text.replace(/\p{Script=Han}{2}(?=[。！？]?$)/u, '<span class="live-unit">$&</span>');
     return `${title}&nbsp;<span class="more__chev">›</span>`;
@@ -475,14 +506,16 @@
     const titleText = U.itemTextUnits(U.fieldHtml(field, { name: closed ? '已关闭事项' : '待办事项', place: 'title', kind: viewer }));
     // 占位行的标题已写清“〈哪一样〉仅本人可见”时，旁边不再重复同一句。
     const markSaid = mark.replace(/<[^>]*>|🔒/g, '').trim(), shownMark = markSaid === titleText.replace(/<[^>]*>/g, '').trim() ? '' : mark;
-    const archivedTitle = titleText;   // 已关掉的不再加“当时记录：”，直接说是什么事（本人 11-23 11:54）
+    // 已关掉的不再加“当时记录：”，直接说是什么事（本人 11-23 11:54）。
     const href = closed && closedHref(it);
-    const title = href ? `<a class="row__title" href="${esc(href)}">${archivedTitle}</a>` : !closed && it.detail ? `<button class="row__title detail-toggle" type="button" data-detail="${esc(it.id)}">${detailTitle(titleText)}</button>` : `<span class="row__title">${titleText}</span>`;
+    const title = href ? `<a class="row__title" href="${esc(href)}">${titleText}</a>` : !closed && it.detail
+      ? `<button class="row__title detail-toggle" type="button" data-detail="${esc(it.id)}">${wrapItemWords(detailTitle(titleText))}</button>`
+      : `<span class="row__title">${closed ? titleText : wrapItemWords(titleText)}</span>`;
     const subtitle = sub.filter(s => s && !(/正在换说法|仅本人可见/.test(sp(s)) && sp(s) === itemText(it)) && !(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读/.test(sp(s)))).map((s, i, all) => {
       let html = U.itemTextUnits(U.fieldHtml(s, { kind: viewer }));
       if (s === closing) html = html.replace(/(?:自动任务页|跟进(?=[。<]|$))(?![^<]*>)/g, '<span class="live-unit">$&</span>');
       if (i < all.length - 1) html = html.replace(/。((?:<\/[a-z]+>)*)$/, '$1');
-      return `<span class="item-bit${s === deadline || /^(?:已等|约 |挂了 |\d\d-\d\d|同一件事关过 )/.test(sp(s)) ? ' item-keep' : ''}">${html}</span>`;
+      return `<span class="item-bit${s === deadline || /^(?:已等|约 |挂了 |\d\d-\d\d|同一件事关过 )/.test(sp(s)) ? ' item-keep' : ''}">${closed ? html : wrapItemWords(html)}</span>`;
     }).join('');   // 后面还接“ · ”的一段，句尾“。”去掉，不写成“到了。 · 约 2 分钟”（r83 返修第三轮）
     // M225：卡片只报自己的记录时刻；整组采集时刻（stale_text/gap）已在页头说过，不再逐卡重复。
     const { lamp, note } = U.status({ ...it, source_at: itemRecordedAt(it), stale_text: null, gap: null, level: it.light }, { small: true });
@@ -500,10 +533,16 @@
       items = dueOrder(items);
     }
     // 新私事规则（本人 11-24 02:56）：访客版不再按条藏，组标题只数看得到的行，也不再写“另有 N 件仅本人可见”。
-    // M973：“近 7 天下去的”数的是读回来多少件，同一句并成一行的（“同一件事关过 N 次”）按原来的件数算，不按摆了几行；两版读回来的一样多，件数就一样
+    // 退出记录的总数由接口给。合并成一行的同名记录仍按原件数算。
     const pieces = key === 'closed' ? items.reduce((n, it) => n + (it.repeats || 1), 0) : items.length;
     const green = n => n > 0 ? '<b class="lb-count__n">' + n + '</b>' : n;   // 加绿（GREENIMG1126）：大于 0 的件数绿
-    const count = partial ? key === 'closed' ? '下去了 ' + green(pieces) + ' 件' : '已读部分' + (items.length ? ' · ' + green(items.length) + ' 件' : '') : (known ? green(pieces) : '—') + ' 件';
+    let count = partial ? '已读部分' + (items.length ? ' · ' + green(items.length) + ' 件' : '') : (known ? green(pieces) : '—') + ' 件';
+    if (key === 'closed' && known) {
+      const filtered = !!closedKind || !!query;
+      const total = closedTotal == null ? (partial ? null : pieces) : Math.max(closedTotal, pieces);
+      count = total == null ? '已列出 ' + green(pieces) + ' 件' : '下去了 ' + green(total) + ' 件';
+      if (total != null && (partial || filtered || total !== pieces)) count += (filtered ? ' · 当前列出 ' : ' · 已列出 ') + green(pieces) + ' 件';
+    }
     U.html(cards.get(key).title, (addressed(labels[key], viewer)) + '<span class="lb-count">（' + count + '）</span>');
     // M665：近 7 天下去的按事情本来的类别分组（要你做／要你选／你放着／要你知道），不再按“电脑办／手机办”分、不再有“其他”这一组（本人 11-24 02:21）。
     const order = Object.keys(KIND), rank = it => { const i = order.indexOf(it?.kind); return i < 0 ? order.length : i; };
@@ -609,8 +648,9 @@
     const query = project ? { project } : null;
     const subscribe = resource === 'home' ? cb => window.LiveHeader.watch(query, cb, { keepRevoked: true }) : cb => window.Live.watch(resource, query, cb);
     const label = resource === 'reports' ? '待答汇报' : resource === 'items/closed' ? labels.closed : '';
-    const unavailable = meta => missing(label && U.publicationNote(label, meta) || '暂时读不到', meta);
-    subscribe({ phase(s) { if (s.data == null && !s.meta.publicationRevoked) readers[resource].forEach(r => r.set(s)); }, data(d, meta) {
+    const unavailable = meta => missing(label && U.publicationNote(label, meta) || (resource === 'reports' ? '暂时读不到' : '这次没读到'), meta);
+    const show = s => readers[resource].forEach(r => s.meta.publicationRevoked ? r.done(false) : showReading(r, s, resource === 'items/closed' ? $('closed') : null));
+    subscribe({ phase(s) { if (s.data == null && !s.meta.publicationRevoked) show(s); }, data(d, meta) {
       viewer = meta.viewer?.kind || 'public';
       if (resource === 'home' && d?.needs && !Object.hasOwn(d.needs, 'items') && !openStarted) { openStarted = true; watchOpen(render); }
       const draw = () => d?.q === 'warming' ? missing('正在准备') : d ? render(d, meta) : unavailable(meta);
@@ -622,7 +662,7 @@
       if (resource === 'home' && s.data && s.now && s.now !== at) render(s.data, { ...s.meta, now: s.now });
       const offline = [...states.values()].find(x => x.offline); L.offline(!!offline); U.list($('notices'), offline ? [{ key: 'link', cls: 'notice glass', html: `<span class="lamp" aria-hidden="true"></span><span>${U.fieldHtml(offline.text, { kind: viewer })}</span>` }] : []);
       if (s.data == null && (s.meta.publicationRevoked || s.phase === 'none')) {
-        readers[resource].forEach(r => s.meta.publicationRevoked ? r.done(false) : r.set(s));
+        show(s);
         unavailable(s.meta);
       }
       U.blockNote(resource === 'home' ? $('hero').querySelector('.card__body') : $(resource === 'items/closed' ? 'closed' : 'reports'), s);
@@ -654,7 +694,7 @@
     lastHome = [d, meta];
     viewer = meta.viewer?.kind || 'public';
     document.body.dataset.viewer = viewer;   // 本人版标题不收行
-    pageTitle(); for (const [kind, c] of cards) U.html(c.sub, hintHtml(kind), false);
+    pageTitle();
     at = meta.now || meta.at;
     const needs = d.needs; if (d.q === 'warming' || needs?.q === 'warming') { missingHome('正在准备'); return; } if (!needs) { missingHome(U.collectionText()); return; }
     const embedded = Object.hasOwn(needs, 'items'), page = !embedded && (openRows?.kind === viewer || openRows?.meta.publicationRevoked) ? openRows : null;
@@ -727,7 +767,8 @@
     }).join(''));
     if (!meta.headerMissing) L.tone($('hero'), { ...needs, level: needs.header_level ?? needs.level });
     for (const key of Object.keys(KIND)) {
-      const empty = rows == null ? (U.publicationNote(addressed(KIND[key], viewer), page?.meta) || meta.blockMissing || '暂时读不到') : partial ? '事项名单尚未读全' : `没有${addressed(KIND[key], viewer)}的事`;
+      const missing = U.publicationNote(addressed(KIND[key], viewer), page?.meta) || meta.blockMissing || (embedded || page?.meta?.status >= 400 ? '这次没读到' : '加载中');
+      const empty = rows == null ? missing : partial ? '事项名单这次没读全' : `没有${addressed(KIND[key], viewer)}的事`;
       list(key, rows?.filter(it => it.kind === key).sort(itemOrder), empty, it => row(it, false, shared.get(it)), !meta.firstOpen && !page?.meta?.publicationRevoked && !meta.publicationRevoked, partial);
     }
     if (restored) { drawClosed(); followLanded(); }
@@ -754,6 +795,7 @@
   }
   function renderClosed(d, append = false) {
     closedItems = append ? [...new Map([...closedItems, ...d.items].map(it => [`${it.id}:${it.closed?.at || ''}`, it])).values()] : d.items || [];
+    if (!append || Number.isInteger(d.total)) closedTotal = Number.isInteger(d.total) ? d.total : null;
     let restored = false;
     if (viewer === 'owner' && d.items != null) for (const saved of U.savedItemClosures()) {
       const item = saved.exit || saved.ack;
@@ -771,13 +813,13 @@
     renderSide();
     $('closed-next').hidden = !next;
     U.html($('closed-next'), '再往前读 ›');
-    queueBalance();   // 条数变了，重新看放短栏还是两栏下面
+    queueBalance();
     if (restored) followLanded();
   }
   // 先摆上的那几件变了（办成、换成后台那条、到点不摆）时重画退出列表；退出列表还没读到时不先画
-  function drawClosed() { if (collections.get('closed')?.items != null) renderClosed({ items: closedItems, next }); }
+  function drawClosed() { if (collections.get('closed')?.items != null) renderClosed({ items: closedItems, total: closedTotal, next }); }
   watch('items/closed', d => renderClosed(d), text => {
-    closedItems = []; next = recentClosed = null; list('closed', null, text, undefined, false);
+    closedItems = []; closedTotal = next = recentClosed = null; list('closed', null, text, undefined, false);
     renderSide(); $('closed-next').hidden = true;
     if (reportsData) renderReports(reportsData);
   });
@@ -792,7 +834,7 @@
       if (r.viewer?.kind === kind && Array.isArray(r.data?.items) && r.meta.status >= 200 && r.meta.status < 400) {
         U.anchor(() => renderClosed(r.data, true));
       } else {
-        U.html(button, U.publicationNote('退出记录', r.meta) || (r.warming ? '正在读' : '这一批没读到，重试 ›'));
+        U.html(button, U.publicationNote('退出记录', r.meta) || (r.warming ? '再往前读 ›' : '这一批没读到，重试 ›'));
       }
     } finally {
       button.disabled = false;
