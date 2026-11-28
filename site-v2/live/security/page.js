@@ -279,24 +279,30 @@
     return { ...lastRead({ ...given, key }, data), key, name, pic: pictures[key], line: present ? line : '', figures: figures.some((f) => f.value != null || f.line) ? figures : [], palette: ['teal', 'violet'], sourceNotes: !repeated, grafana: data?.grafana?.href, ...rest };
   }
   // 卡里还画着上一轮的读数时，卡头不写“没有记录”：写上次读到是几点、多久读一次，和图上的“最近实测”说同一个时刻（M451）
-  const auditRead = d => audits.some(([key]) => {
+  function auditRead(d, key) {
     const rows = d?.audits?.[key], total = d?.audit_totals?.[key];
     return Number.isFinite(d?.summary?.[key]) || Array.isArray(rows) && rows.some(row => row?.count != null) ||
       Number.isFinite(total?.returned_count) && total.totals_q !== 'unknown';
-  });
+  }
+  const auditHasData = d => audits.some(([key]) => auditRead(d, key));
   const drawn = { protection: d => d?.protection?.firewall?.enabled != null || d?.protection?.antivirus?.realtime != null,
-    lifecycle: d => d?.lifecycle?.series?.length > 0, audit: auditRead, audits: auditRead, 'audits.impersonation': d => d?.audits?.impersonation != null };
+    lifecycle: d => d?.lifecycle?.series?.length > 0, audit: auditHasData, audits: auditHasData, 'audits.impersonation': d => d?.audits?.impersonation != null };
   function lastRead(g, d) {
     if (g.key === 'protection' && firewallDisabled(d) && !['red', 'blue'].includes(g.level)) g = { ...g, level: 'yellow' };
-    const reason = U.sp(g.why || g.reason);
-    if (!drawn[g.key]?.(d) || !(reason ? /^(?:没有记录|还没读到|暂时读不到)[。.]?$/.test(reason) : g.level === 'gray')) return g;
+    const missing = /^(?:没有记录|还没读到|暂时读不到)[。.]?$/;
+    const reason = U.sp(g.reason || g.why);
+    if (!(reason ? missing.test(reason) : g.level === 'gray')) return g;
     const audit = g.key === 'audit' || g.key === 'audits';
+    const part = g.key?.startsWith('audits.') && audits.find(([key]) => g.key === `audits.${key}`);
+    if (!(part ? auditRead(d, part[0]) : drawn[g.key]?.(d))) {
+      return part && reason && auditHasData(d) ? { ...g, reason: `${part[1]}${reason}` } : g;
+    }
     const block = d?.blocks?.[g.key] || (audit && d?.blocks?.audits) || g;
     const at = block.source_at ?? blockCutoff(block), every = block.refresh_seconds ?? g.refresh_seconds;
     const cadence = every >= 3600 && every % 3600 === 0 ? `每${every === 3600 ? '' : ` ${every / 3600} 个`}小时读一次` : every > 0 ? `每 ${fmt(every, '秒')}读一次` : '';
     const reading = Number.isFinite(Date.parse(at)) ? [`数据截至 ${stamp(at)}`, cadence].filter(Boolean).join(' · ')
-      : audit ? '已有读数，各类时段见下方统计' : '';
-    return reading ? { ...g, reason: reading, ...(g.why ? { why: reading } : {}) } : g;
+      : audit || part ? '已有读数，各类时段见下方统计' : '';
+    return reading ? { ...g, reason: reading, ...(missing.test(U.sp(g.why)) ? { why: reading } : {}) } : g;
   }
   const summaryGroup = d => d?.groups?.find(g => (g.key ?? g.id) === 'summary');
   const sentences = items => items.flatMap(item => U.sp(item).split('；').map(s => s.trim()).filter(Boolean));
