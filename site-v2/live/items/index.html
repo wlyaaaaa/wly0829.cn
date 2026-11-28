@@ -67,6 +67,10 @@
 @media (min-width: 1280px) {
   @container (width > 589px) { .page--items :is(#later, #know) .lb-card__sub { -webkit-line-clamp: 2; } }
 }
+/* 横屏的半宽历史卡给标题多留一点空白，插画仍在原位。 */
+@media (min-width: 1440px) and (orientation: landscape) {
+  @container (max-width: 680px) { .page--items #closed .lb-card__words { padding-right: 26%; } }
+}
 .page--items .lb-card__more { display: block; text-align: center; }
 .page--items .lbp-side__list { contain: none; min-height: 0; overflow: visible; }
 .page--items .lbp-side__list > .more { margin-left: 0; translate: 0 0; padding-left: 0; }
