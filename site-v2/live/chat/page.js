@@ -245,7 +245,7 @@
     // 后台给了 status_kind 就只认那一套标签（同 AI 对话页）；旧回包才照“额度用完”的进展原文写
     const state = !locked && !sk && F.quota(chat, viewer) ? U.fieldText(U.chatProgressText(chat.text, chat, viewer), viewer) : chatState(chat);
     // 设计第 9 节：标签后面接“从几点起”（排序时刻＋这一类的动词，同 AI 对话页行首）和原因；状态旧了 2 分钟以上加“状态是几点读的”。后台没给的那一项不写
-    const reason = chat.status_reason != null ? U.fieldText(chat.status_reason, viewer).trim() : '';
+    const reason = F.statusReasonText(chat, viewer);
     const delegated = chat.state === 'done' && (!reason || reason === state) && F.workingHelpers(chat);
     const seen = Date.parse(chat.status_observed_at), asOf = Date.parse(now ?? at);
     const unit = text => `<span class="live-unit">${esc(text)}</span>`;

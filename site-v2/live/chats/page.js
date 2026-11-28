@@ -137,7 +137,7 @@
   }
   // 状态原因由后台提供。拿到的是两分钟前的状态时，标它自己的观测时刻。
   function statusReason(c, extra = '') {
-    const words = c.status_reason != null ? U.fieldText(c.status_reason, viewer).trim() : '';
+    const words = U.chatFields.statusReasonText(c, viewer);
     const seen = Date.parse(c.status_observed_at), asOf = Date.parse(boardOf()?.as_of);
     const old = Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 ? `${dayClock(c.status_observed_at)} 的状态` : '';
     const reason = words && words !== rowState(c, viewer) ? esc(words) : '';
