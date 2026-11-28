@@ -209,7 +209,7 @@
       const scheduled = retryText || (Date.parse(next) > current && when(next));
       return scheduled ? `${scheduled} 再${verb}` : '';
     }
-    return '还没人接手';
+    return '';
   }
   function homeProblemText(row, tone, kind, options, cause) {
     if (kind === 'tasks' && row.state === 'warn') return cause ? `这次有警告：${cause}` : '这次有警告';
@@ -438,14 +438,14 @@
       const tone = offline ? 'off' : v.rows.some(need) ? 'owner' : repair.length ? 'repair' : ok === 3 ? 'ok' : 'off';
       // 标题右边写今天几号（本人 11-24 02:45 选 A，照 v3）；要本人看时照旧在标题后面写“要你看 ›”
       const status = tone === 'owner' ? link(v.rows.find(need).href, `要${own}看 ›`) : '';
-      // 每家一个小签：照规矩／差 N 处 · 在修 第 N 轮 ›（点到那一轮）／还没人接手
+      // 每家一个小签：照规矩／差 N 处／差 N 处 · 在修 第 N 轮 ›（点到那一轮）
       const chip = row => {
         if (need(row)) return `<a class="b6-chip" data-kind="owner" href="${esc(route(row.href))}">要${own}看 ›</a>`;
         if (row.status === 'ok') return '<span class="b6-chip" data-kind="ok">照规矩</span>';
         if (['repair', 'owner'].includes(row.status)) {
-          const n = row.issues.length, gap = n ? `差 ${n} 处 · ` : '';
-          if (!row.fixing) return `<span class="b6-chip" data-kind="off">${gap}还没人接手</span>`;
-          const text = `${gap}在修${row.round ? ` 第 ${row.round} 轮` : ''}`;
+          const n = row.issues.length, gap = n ? `差 ${n} 处` : '';
+          if (!row.fixing) return gap ? `<span class="b6-chip" data-kind="off">${gap}</span>` : '';
+          const text = `${gap ? gap + ' · ' : ''}在修${row.round ? ` 第 ${row.round} 轮` : ''}`;
           return row.fixHref ? `<a class="b6-chip" data-kind="repair" href="${esc(route(row.fixHref))}">${text} ›</a>` : `<span class="b6-chip" data-kind="repair">${text}</span>`;
         }
         return `<span class="b6-chip" data-kind="off">${row.status === 'ignored' ? `${own}定了不管` : '没数据'}</span>`;
