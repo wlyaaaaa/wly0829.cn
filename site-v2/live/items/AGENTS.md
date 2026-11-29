@@ -26,6 +26,7 @@
 - 不让后台 AI 自己补登、替本人认答或催办。（M1249；定稿卡「等你的事」第一、四节）
 - 大工程的事项留在那个工程的汇报页，不进这里。（定稿卡「等你的事」 11-22 补充）
 - 不另加「复制给 AI」按钮，标题下不加复述规则的小字。（M1249）
+- 试按钮不写正式登记。要验真实写回，用 PCConfig 现成的隔离测试：`tools/remote-computer-mcp/test_public_access_http.py` 里 HttpTests 的两条真实写回测试（`test_formal_writer_bottomline_markers_reach_both_http_views`、`test_formal_writer_keeps_large_chinese_registry_intact`），登记放临时 RepoRoot、加 `-SkipGitSync`；只看页面样子用 PCConfig 的 `tools/remote-computer-mcp/preview_live.py`。11-23、11-26、11-28 三批测试事项就是试按钮时写进正式登记才留下的。（2026-11-29）
 
 ## 还没定（要问本人）
 
