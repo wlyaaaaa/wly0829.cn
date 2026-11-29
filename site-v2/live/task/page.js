@@ -153,7 +153,7 @@
     if (pageOf(task)) loadOlder(); else { restShown += RUN_BATCH; render(task); }
   });
   const detailPath = () => `tasks/${encodeURIComponent(id)}`;
-  const updating = name => `${name}正在更新访客版，稍后自动补上。`, retryPage = '请求失败，点这里重试 ›';
+  const updating = name => `${name}正在更新访客版，稍后自动补上。`, retryPage = '这批记录待补读数，点这里重试 ›';
   const receivedResponse = state => state.meta?.status === 200 && !state.offline && !state.warming;
   // 照游标向后台取下一批（每批 50 次），失败后仍可点按钮重试。
   function loadOlder() {
@@ -164,8 +164,7 @@
       if (!task || who !== viewer || olderRuns !== loaded) return;
       const rows = state?.data?.runs, page = state?.data?.runs_page;
       if (!Array.isArray(rows) || !page || state.viewer?.kind !== viewer) {
-        pageFailed = state.meta?.publicationRevoked ? updating('最近几次')
-          : receivedResponse(state) && state.viewer?.kind === viewer ? '这批记录待补读数，点这里重试 ›' : retryPage;
+        pageFailed = state.meta?.publicationRevoked ? updating('最近几次') : retryPage;
         return;
       }
       keepRuns(rows); deepCursor = page.next_cursor ?? null;
