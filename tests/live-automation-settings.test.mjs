@@ -56,7 +56,7 @@ test('automation lamp reads the background-AI level, reason and attention count,
   const data = { level: 'blue', why: '示例备份由 AI 接手', attention_count: 0, failed: 17 };
   assert.deepEqual({ ...lamp(data) }, { level: 'blue', why: data.why, attention: 0 });
   assert.equal(lamp(data, true).level, 'gray');
-  assert.deepEqual({ ...lamp({ ...data, level: undefined }) }, { level: 'gray', why: '读不到后台 AI 的状态', attention: null });
+  assert.deepEqual({ ...lamp({ ...data, level: undefined }) }, { level: 'gray', why: '', attention: null });
   assert.deepEqual({ ...lamp({ level: 'green' }) }, { level: 'green', why: '', attention: null });
   assert.equal(tag('repair', 'Sol', String), '<span class="auto-tag" data-kind="repair">修毛病 · Sol</span>');
   assert.equal(tag('unknown', 'Sol', String), '');

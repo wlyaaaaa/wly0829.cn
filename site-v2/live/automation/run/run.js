@@ -45,8 +45,7 @@
   };
   const { keepWords } = window.AutomationPresentation;
   const translatorProgram = r => category === 'translator' && r.who?.program;
-  const programCopy = (r, html) => translatorProgram(r) ? html.replace(/这一轮(?=没做成|做成了)/gu, '那次')
-    .replace(/。\s*(仍用第\s*\d+\s*版)/gu, '；$1') : html;
+  const programCopy = (r, html) => translatorProgram(r) ? html.replace(/这一轮(?=没做成|做成了)/gu, '那次') : html;
   // 标题后面的签不单独掉到下一行：和标题最后两个字（或最后那个日期时刻）连在一起换行
   const withTag = (html, tag) => !tag ? html : /<span class="live-unit">[^<]*<\/span>$/.test(html) ? html.replace(/(<span class="live-unit">[^<]*<\/span>)$/, `<span class="ar-tail">$1${tag}</span>`)
     : /(?:&[#\w]+;|[^<>&\s]){1,2}$/.test(html) ? html.replace(/((?:&[#\w]+;|[^<>&\s]){1,2})$/, `<span class="ar-tail">$1${tag}</span>`) : html + tag;
@@ -319,7 +318,7 @@
         .match(/^这次没写成摘要，用了原来的回复。\s*原因：\s*([\s\S]+)$/u)?.[1];
       body = `这次用了原来的回复。${reason ? `<br>原因：${esc(reason)}` : ''}${used}`; tone = 'bad';
     } else if (r.status === 'incomplete') {
-      const why = F(r.stop?.text, '原因') || F(r.reason, '原因') || '原因没记下';
+      const why = programCopy(r, F(r.stop?.text, '原因') || F(r.reason, '原因') || '原因没记下');
       // 后台的原因句里已经写了“停在「这一步」”的，不再另写一遍“停在：……”
       const stepWords = plainOf(r.stop?.step), step = stepWords && !plainOf(r.stop?.text || r.reason).includes(stepWords) ? `停在：${F(r.stop.step, '这一步')}。` : '', until = T.stamp(r.stop?.until) ? `${esc(T.when(r.stop.until))} 再接着做。` : '';
       body = `没收到结论：${why}${/[。！？]$/.test(why) ? '' : '。'}${step}${until}`; tone = 'bad';
@@ -527,7 +526,8 @@
       const facts = program ? '' : talkFacts(d || c.meta, c.count);
       if (facts || scanLine) meta = `<div class="ar-talk__meta">${facts ? `<p class="ar-talk__facts">${facts}</p>` : ''}${scanLine}</div>`;
     }
-    return `<section class="tp-panel ar-card ar-talk"><div class="ar-talk__head"><h2>这一轮的对话</h2>${tag}${talkState ? `<small class="ar-talkstate">${talkState}</small>` : ''}<span class="ar-count">共 ${count} 条</span></div>${meta}${plan}<ol class="ar-chat">${items.map(x => x.html).join('')}</ol></section>`;
+    const heading = translatorProgram(r) ? '那次的运行记录' : '这一轮的对话';
+    return `<section class="tp-panel ar-card ar-talk"><div class="ar-talk__head"><h2>${heading}</h2>${tag}${talkState ? `<small class="ar-talkstate">${talkState}</small>` : ''}<span class="ar-count">共 ${count} 条</span></div>${meta}${plan}<ol class="ar-chat">${items.map(x => x.html).join('')}</ol></section>`;
   }
   // 卡头那一行在对话没读到时：哪家软件、型号档位、原有几条消息、第几步、开始和最后动静、几个帮手。
   // 写法照 AI 对话详情页（/live/chat/）页头，和读到对话时那一行同一个样子；后台没给这两个字段就不写（照原来的样子）。
@@ -548,6 +548,7 @@
   function side(r) {
     const rows = ordered(), at = rows.findIndex(x => x.id === r.id);
     const prevId = r.prev || (at > 0 ? rows[at - 1].id : ''), nextId = r.next || (at >= 0 && at < rows.length - 1 ? rows[at + 1].id : '');
+    const unit = translatorProgram(r) ? '次' : '轮';
     const clock = rid => { const o = rid && other(rid), t = o && (o.startedAt || o.queuedAt); return T.stamp(t) ? ` ${esc(clockOf(r, t))}` : ''; };
     const step = (rid, text, back) => {
       const words = back ? `<i>‹</i> ${text}${clock(rid)}` : `${text}${clock(rid)} <i>›</i>`;
@@ -560,7 +561,7 @@
       r.promisedBy?.title && `<p>谁约的：${r.promisedBy.href ? `<a class="ar-inline" href="${esc(r.promisedBy.href)}">${F(r.promisedBy.title, '约的那场对话')} ›</a>` : F(r.promisedBy.title, '约的那场对话')}${r.who?.text ? ` → 谁做的：<span class="live-unit">${esc(r.who.text)}</span>` : ''}</p>`].filter(Boolean);
     return `<aside class="ar-side">${doing.length ? `<section class="tp-panel ar-sidecard"><h2>这一轮在办</h2>${doing.join('')}</section>` : ''}
       <section class="tp-panel ar-sidecard">${retired ? `<p>${esc(name())}</p>` : `<a href="${esc(T.path('/live/automation/', { category }))}">${esc(name())} <i>›</i></a><a href="${esc(T.path('/live/automation/', { type: category }) + `#cat-${category}`)}">这一类怎么干 <i>›</i></a>`}</section>
-      <section class="tp-panel ar-sidecard"><p class="ar-steps">${step(prevId, '上一轮', true)}${step(nextId, '下一轮', false)}</p></section></aside>`;
+      <section class="tp-panel ar-sidecard"><p class="ar-steps">${step(prevId, `上一${unit}`, true)}${step(nextId, `下一${unit}`, false)}</p></section></aside>`;
   }
 
   function draw() {

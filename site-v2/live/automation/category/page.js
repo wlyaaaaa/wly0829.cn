@@ -224,7 +224,7 @@
       ? (s.success + s.failed > 0 ? `近 30 天有结果的 ${int(s.success + s.failed)} 轮：成 ${int(s.success)}、坏 ${int(s.failed)}` : '')
       : `近 30 天成 ${int(s.success)} · 坏 ${int(s.failed)}`) : '';
     const average = known(w.average_seconds) ? `平均每轮 ${minutes(w.average_seconds)}` : '';
-    return `<section class="ak-stats"${id === 'translator' ? ' data-mo-rise' : ''}>${cell(late ? `${esc(T.day(w.from))} 起` : '近 7 天', w.runs, '轮', average + P.readingNote(weekAt), 'plain')}
+    return `<section class="ak-stats">${cell(late ? `${esc(T.day(w.from))} 起` : '近 7 天', w.runs, '轮', average + P.readingNote(weekAt), 'plain')}
       ${cell('做成', w.completed, '', repair ? '修好或核实已恢复' : '跑完、交出了结果', 'ok')}
       ${cell('没做成', w.incomplete, '', '报错、超时或没交回结论', 'bad')}
       ${cell('等下次检查', w.waiting, '', '', 'plain')}</section>
