@@ -18,9 +18,10 @@
   const hero = $('hero'), sections = new Map(), stamp = at => at ? `${U.date(at)} ${U.time(at)}` : U.collectionText();
   let viewer = 'public', page = null, rows = [], watch = null, cursor = null, query = p.get('q') || '', headline = '', now = null, coverageNote = '';
   let board = null, dataAt = null, batchAt = null, pick = p.get('group') || '', projectList = null, projectKey = '', generation = 0;
-  let runningReading = null;
+  let runningReading = null, maintenanceRowsAt = null;
   const taskLiveWords = new WeakMap();
-  const { keepRowWords: keepTaskWords } = window.AutomationPresentation;
+  const { keepRowWords: keepTaskWords, reading, readingNote: retainedNote } = window.AutomationPresentation;
+  const readings = new Map();
   function taskWords() {
     for (const el of document.querySelectorAll('[data-task-state]')) {
       const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), off = U.offline?.();
@@ -324,11 +325,15 @@
       page = null; rows = []; dataAt = null;
       waiting('加载中'); taskHead(null, false, true); return;
     }
-    page = append ? { ...page, next: d.next } : d; const received = fixture && scope === 'ai-today' && d?.ai_today ? d.ai_today : d?.items ?? (d?.groups?.some(g => Array.isArray(g.items)) ? d.groups.flatMap(g => g.items || []) : null);
+    page = append ? { ...page, next: d.next } : d; const received = fixture && scope === 'ai-today' && d?.ai_today ? d.ai_today : d?.items ?? (d?.groups?.some(g => Array.isArray(g.items)) ? d.groups.flatMap(g => g.items || []) : maintenance && d ? [] : null);
     $('groups').dataset.audience = viewer;
     if (received == null) { waiting(U.collectionText('任务', d)); taskHead(); if (d != null) { groupsRead.done(false); changesRead.done(false); } return; }
     d = page;
-    const incoming = received || []; rows = append ? [...new Map([...rows, ...incoming].map(t => [t.id, t])).values()] : incoming;
+    const retain = maintenance && d.q !== 'ok' && !received.length && maintenanceRowsAt && U.date(maintenanceRowsAt) === U.date(now);
+    if (!retain) {
+      rows = append ? [...new Map([...rows, ...received].map(t => [t.id, t])).values()] : received;
+      if (maintenance) maintenanceRowsAt = rows.length ? dataAt : null;
+    }
     const shown = U.order(fixture ? rows.filter(t => (!project || t.project === project) && sp(t.name).toLowerCase().includes(query.toLowerCase())) : rows, attention, `tasks:${scope || ''}:${project || ''}:${query}`);
     const groups = taskGroups(page, shown);
     const labels = new Map((page?.groups || d?.groups || []).map(g => [g.id, g.name || g.label || g.id]));
@@ -375,16 +380,12 @@
     board.layout(); pickGroup(); pickProjects();
     const rounds = maintenanceRounds(d);
     const noTasks = maintenance && (d.q !== 'ok' || rounds !== 0)
-      ? ''
+      ? '—'
       : query ? '没有这个名字的任务' : maintenance ? `${project ? '这个项目' : ''}今天没有 AI 后台自动维护` : '没有任务';
     let none = $('task-empty'); if (!none) { none = document.createElement('ul'); none.className = 'rows list'; none.id = 'task-empty'; $('groups').append(none); } none.hidden = cards > 0; U.list(none, empty(noTasks));
     const ranges = Array.isArray(d.coverage) ? d.coverage : [];
-    const plainSources = { '部分宿主运行尚无模型执行证据': '有些任务跑了，但还没对上 AI 实际干活的记录' };
-    const missing = (d.missing_sources || []).map(s => typeof s === 'string' ? plainSources[s] || s : s.text || s.name || s);
-    const partial = d.q === 'partial' || d.coverage?.q === 'partial' || ranges.some(c => c.complete === false) || missing.length;
     const wording = ranges.length ? ranges.map(c => c.text).filter(Boolean) : [d.coverage?.text].filter(Boolean);
-    const text = wording.flatMap(value => typeof value === 'object' ? [value] : value.split(/[，；,;]/).filter(s => /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|有缺口|不完整/.test(s)));
-    coverageNote = partial && !U.offline?.() ? (text.length ? text : missing) : [];
+    coverageNote = U.offline?.() ? [] : wording.flatMap(value => U.fieldText(value, viewer).match(/从 \d{2,4}-\d{2}(?:-\d{2})? 开始记/gu) || []);
     $('coverage-label').hidden = $('coverage').hidden = true;
     // 新私事规则（本人 11-24 02:56）：访客侧不再写“另有 N 个……仅本人可见”。
     const sideHidden = false;
@@ -534,7 +535,7 @@
   function load() {
     generation++; watch?.stop();
     for (const s of sections.values()) { s.loadedRows = null; s.cursor = null; s.failed = false; s.box._loaded = false; s.next.hidden = true; }
-    page = null; rows = []; dataAt = null; runningReading = null; coverageNote = ''; waiting('加载中'); taskHead(null, false, true);
+    page = null; rows = []; dataAt = null; runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; waiting('加载中'); taskHead(null, false, true);
     watch = window.Live.watch('tasks', { scope, project, q: query || null }, {
       phase(s) {
         if (page || s.meta?.publicationRevoked) return;
@@ -548,12 +549,13 @@
         if (kind === viewer && page && page.q !== 'warming' && d?.q === 'warming' && !meta.publicationRevoked) return;
         if (kind === viewer && page && !maintenance && !scheduledPacket(d) && !meta.publicationRevoked) return;
         const ticket = ++generation;
-        if (meta.publicationRevoked) { rows = []; runningReading = null; coverageNote = ''; $('sources').replaceChildren(); }
+        if (meta.publicationRevoked) { rows = []; runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; $('sources').replaceChildren(); }
         if (kind !== viewer) for (const s of sections.values()) { s.loadedRows = null; s.cursor = null; s.failed = false; s.box._loaded = false; s.next.hidden = true; }
         const paint = packet => {
-          if (viewer !== kind) runningReading = null;
+          if (viewer !== kind) { rows = []; runningReading = maintenanceRowsAt = null; readings.clear(); }
           viewer = kind; batchAt = meta.at; now = meta.now || meta.at;
           dataAt = maintenance ? packet?.at : Object.hasOwn(packet || {}, 'roster_at') ? packet.roster_at : packet?.at ?? meta.at;
+          if (maintenance && U.date(page?.at) !== U.date(now)) readings.clear();
           const reading = scheduledRunning(packet);
           if (reading && (!runningReading || Date.parse(reading.at) >= Date.parse(runningReading.at))) runningReading = reading;
           if (page) U.anchor(() => render(packet)); else render(packet);
@@ -610,10 +612,10 @@
     hero.toggleAttribute('data-publication-revoked', revoked);
     if (pending || page?.q === 'warming') { headline = pending ? '加载中' : '正在准备'; U.html($('head'), U.head(headline)); $('note').hidden = true; $('asof').hidden = true; U.html($('stats'), ''); L.tone(hero, 'off'); if (!pending) heroRead.done(); return; }
     const total = page?.total, rounds = maintenanceRounds(page);
-    const observed = Number.isInteger(rounds) && (rounds > 0 || rounds === 0 && page?.q === 'ok');
+    const [observed, roundsAt] = reading(readings, 'rounds', Number.isInteger(rounds) && (rounds > 0 || page?.q === 'ok') ? rounds : null, dataAt);
     // 新私事规则（本人 11-24 02:56）：访客版不再按项藏，总数旁边不再写“另有 N 项仅本人可见”。
     const ownerOnly = 0;
-    headline = revoked ? updating : maintenance ? observed ? `已观察到 ${rounds} 次` : ''
+    headline = revoked ? updating : maintenance ? observed != null ? `已观察到 ${observed} 次${retainedNote(roundsAt)}` : page ? '' : '加载中'
       : total != null ? `登记 ${total} 项${ownerOnly ? ` · 另有 ${ownerOnly} 项仅本人可见` : ''}` : '加载中';
     const cutoff = /^数据截止 /;
     const status = U.status(page && { ...page, why: cutoff.test(page.why) ? '任务名册暂时没更新' : page.why, stale_text: cutoff.test(page.stale_text) ? null : page.stale_text }, { showZeroFixing: false });
@@ -656,20 +658,21 @@
     return { since, title, empty, countable, added: list.filter(c => kinds[c?.kind] === 'added').length, changed: list.filter(c => kinds[c?.kind] === 'changed').length };
   }
   function drawStats(moved = changeCounts(page)) {
-    const off = U.offline?.(), icon = window.LiveBoard.icon, at = page && dataAt;
+    const icon = window.LiveBoard.icon, at = page && dataAt;
     const cell = (key, glyph, value, label) => value == null || value === '' ? '' : `<div class="lbp-stat" data-stat="${key}">${icon(glyph)}<b${/\d/.test(sp(value)) ? '' : ' class="is-word"'}>${value}</b><small>${label}</small></div>`;
-    const missingText = meta => off ? null : U.collectionText('', meta);
+    const number = (key, value) => { const [n, old] = reading(readings, key, value, at); return n == null ? '' : esc(n) + retainedNote(old); };
     U.html($('stats'), !maintenance && page ? [
       page?.purpose_unregistered_count != null ? purposeCount(page, cell) : '',
       // Windows 设置的确认数和用途登记是两回事（M452）。
-      cell('readable', 'check', page.readable_total, '<span title="什么时候跑、跑哪个程序、开没开，都从 Windows 计划任务里读到了">项读到了 Windows 设置</span>'),
-      runningReading ? cell('running', 'play', esc(`${runningReading.partial ? '至少 ' : ''}${runningReading.count}`), `${runningReading.stale ? '上次' : '截至'}${esc(nextAt(runningReading.at))} 已确认在跑${runningReading.pageOnly ? ' · 已读部分' : ''}`)
+      cell('readable', 'check', number('readable', page.readable_total), '<span title="什么时候跑、跑哪个程序、开没开，都从 Windows 计划任务里读到了">项读到了 Windows 设置</span>'),
+      runningReading ? cell('running', 'play', esc(`${runningReading.partial ? '至少 ' : ''}${runningReading.count}`) + retainedNote(runningReading.stale || runningReading.at !== at ? runningReading.at : null), `截至${esc(nextAt(runningReading.at))} 已确认在跑${runningReading.pageOnly ? ' · 已读部分' : ''}`)
         : '',
       moved?.countable ? cell('added', 'plus', esc(moved.added), `${moved.since}新增`) : '',
       moved?.countable ? cell('changed', 'refresh', esc(moved.changed), `${moved.since}状态变化`) : '',
-      page && Object.hasOwn(page, 'attention_count') ? cell('attention', 'alert', page.attention_count != null ? esc(page.attention_count) : missingText(page), '项要处理') : '',
+      cell('attention', 'alert', number('attention', page.attention_count), '项要处理'),
     ].join('') : '');
-    U.html($('asof'), at ? esc(`${maintenance ? '维护记录' : '任务名册'}截至 ${U.date(at) === U.date(now || Date.now()) ? '' : `${U.date(at)} `}${U.time(at)}`) : ''); $('asof').hidden = !at;
+    const staleRows = maintenanceRowsAt && maintenanceRowsAt !== at ? ` · 维护明细${retainedNote(maintenanceRowsAt)}` : '';
+    U.html($('asof'), at ? esc(`${maintenance ? '维护记录' : '任务名册'}截至 ${U.date(at) === U.date(now || Date.now()) ? '' : `${U.date(at)} `}${U.time(at)}${staleRows}`) : ''); $('asof').hidden = !at;
   }
   load(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

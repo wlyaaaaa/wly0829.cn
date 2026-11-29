@@ -411,7 +411,8 @@
       const { title, detail = [], version } = problemCopy(d, p);
       const who = [[version, ...detail].filter(Boolean).map(esc).join(' · '), p.repairing === true ? '<b class="au-ok">AI 在修</b>' : '',
         problemHandler(d, p)].filter(Boolean).join(' · ');
-      const go = run ? `<a class="au-prob__go" href="${esc(run)}">${known(p.round) && p.round > 0 ? `看第 ${int(p.round)} 轮` : '看这一轮'} <span aria-hidden="true">›</span></a>` : '';
+      const once = p.counts_as_round === false || v.byId.get(`${p.category}:${p.run_id}`)?.who.program;
+      const go = run ? `<a class="au-prob__go" href="${esc(run)}">${once ? '看这一次' : known(p.round) && p.round > 0 ? `看第 ${int(p.round)} 轮` : '看这一轮'} <span aria-hidden="true">›</span></a>` : '';
       return `<li class="au-prob"><span class="au-prob__dot" aria-hidden="true"></span><time>${esc(T.clock(p.at) || '')}</time><span class="au-prob__cat">${link(catPath(p.category), catLabel(d, p.category))}</span>
         <b class="au-prob__what">${F(title, '哪里坏了')}</b><span class="au-prob__who">${who}</span>${go}</li>`;
     };
@@ -655,14 +656,15 @@
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
   const sentenceSegments = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
   const categoryReadings = new Map();
-  const categoryReading = (c, key, value) => P.reading(categoryReadings, c.id + ':' + key, value, state?.shownAt || state?.data?.at);
+  const categoryReading = (c, key, value, at = state?.shownAt || state?.data?.at) => P.reading(categoryReadings, c.id + ':' + key, value, at);
   function lastCell(c, problem) {
     const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const today = todayText(c);
     if (!r) return `${today ? `<small>${today}</small>` : ''}<span class="tp-muted">${r === false ? '最近没有运行记录' : '—'}</span>`;
+    const once = r.counts_as_round === false || r.run_id === problem?.run_id && problem?.counts_as_round === false;
     if (r.success === false && r.run_id && r.run_id === problem?.run_id) {
       const at = clock(r.started_at || r.at);
-      return `${today ? `<small class="au-today">${today}</small>` : ''}<span class="au-last-summary">${at ? esc(at) + ' ' : ''}这一轮没做成${P.readingNote(old)}</span>`;
+      return `${today ? `<small class="au-today">${today}</small>` : ''}<span class="au-last-summary">${at ? esc(at) + ' ' : ''}${once ? '那次没做成' : '这一轮没做成'}${P.readingNote(old)}</span>`;
     }
     const headline = problem?.headline || problem?.title || problem?.text;
     const bare = s => s.trim().replace(/[。.]$/, '');
@@ -673,24 +675,28 @@
     const shown = brief && typeof result === 'object' ? { ...result, value: brief, text: brief } : brief || result;
     const detail = [today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' · ');
     const words = duplicate ? '' : keepDates(F(shown, '上次结果'));
-    const text = c.id === 'auto-repair' ? words.replace(/\p{Script=Han}{5,8}[。！？]$/u, '<span class="au-nobr">$&</span>') : words;
+    const copy = once ? words.replace('这一轮没做成', '那次没做成') : words;
+    const text = c.id === 'auto-repair' ? copy.replace(/\p{Script=Han}{5,8}[。！？]$/u, '<span class="au-nobr">$&</span>') : copy;
     const summary = text ? `<span class="au-last-summary">${wordsIn(text)}</span>` : '';
     const foot = detail ? `<small${today ? ' class="au-today"' : ''}>${detail}</small>` : duplicate ? '—' : '';
     return today ? foot + summary : summary + foot;
   }
   // 近 30 天：小柱图和“成 N · 坏 N”，从几号起记；成坏怎么数的口径放在这一类的页上（表里只留数，照第一屏图）
   function trendCell(c) {
-    const [days] = categoryReading(c, 'trend', Array.isArray(c.daily_30d) ? c.daily_30d : null);
-    const [stats, old] = categoryReading(c, 'stats', known(c.recent_stats?.success) || known(c.recent_stats?.failed) ? c.recent_stats : null);
-    const s = stats || {};
-    if (!days?.length) return '—';
-    const since = T.stamp(s.recorded_since), late = since && since > (T.stamp(s.from) || 0) + 86400000;
+    const current = c.recent_stats;
+    const compatible = !['translator', 'message-review', 'weekly-rules', 'weekly-laptop'].includes(c.id) || current?.count_basis === 'actual_rounds';
+    const [days] = categoryReading(c, 'trend', compatible && Array.isArray(c.daily_30d) ? c.daily_30d : null);
+    const [s] = categoryReading(c, 'stats', compatible ? current : null, current?.at);
+    const [success, successAt] = categoryReading(c, 'success', compatible && known(current?.success) ? current.success : null, current?.at);
+    const [failed, failedAt] = categoryReading(c, 'failed', compatible && known(current?.failed) ? current.failed : null, current?.at);
+    const hasCounts = known(success) || known(failed), old = successAt === failedAt ? successAt : null;
+    if (!days?.length && !hasCounts) return '—';
+    const since = T.stamp(s?.recorded_since), late = since && since > (T.stamp(s.from) || 0) + 86400000;
     // 颜色跟柱图一样：成是绿字，坏了才是红字（M1096：原来整行一坏就全红，成也成了红字）
-    const hasCounts = known(s.success) || known(s.failed);
-    const nums = hasCounts ? `<span class="au-n" data-tone="ok">成 ${known(s.success) ? int(s.success) : '—'}</span> · <span class="au-n"${s.failed > 0 ? ' data-tone="bad"' : ''}>坏 ${known(s.failed) ? int(s.failed) : '—'}</span>`
+    const nums = hasCounts ? `<span class="au-n" data-tone="ok">成 ${known(success) ? int(success) : '—'}${old ? '' : P.readingNote(successAt)}</span> · <span class="au-n"${failed > 0 ? ' data-tone="bad"' : ''}>坏 ${known(failed) ? int(failed) : '—'}${old ? '' : P.readingNote(failedAt)}</span>`
       : '—';
-    const wrap = !hasCounts || late && (!known(s.success) || !known(s.failed));
-    return `<div class="au-trend">${T.posneg(days, { width: 140, height: 30 })}<span${wrap ? ' class="au-trend__wrap"' : ''}>${nums}${P.readingNote(old)}${late ? `<small><i> · </i><span class="au-nobr">${esc(T.day(s.recorded_since))} 起记</span></small>` : ''}</span></div>`;
+    const wrap = !hasCounts || late && (!known(success) || !known(failed));
+    return `<div class="au-trend">${days?.length ? T.posneg(days, { width: 140, height: 30 }) : ''}<span${wrap ? ' class="au-trend__wrap"' : ''}>${nums}${P.readingNote(old)}${late ? `<small><i> · </i><span class="au-nobr">${esc(T.day(s.recorded_since))} 起记</span></small>` : ''}</span></div>`;
   }
   // 用谁：点了到智能体页看这一家干了多少；认不出哪一家的照原样写字
   function modelCell(c) {
