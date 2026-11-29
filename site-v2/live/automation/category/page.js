@@ -217,8 +217,7 @@
     if (!w || !known(w.runs)) return '';
     const from = T.stamp(w.from), late = from && from > Date.now() - 6.5 * 86400000;
     const repair = id === 'auto-repair';
-    // 翻译官的总数和页脚、历史一起给真数，卡片仍随页面入场。
-    const cell = (label, value, unit, tail, tone) => `<div class="ak-stat" data-tone="${tone}"><p>${label}</p><p class="tp-big">${id === 'translator' ? int(value) : T.big(value, `ak-${label}`)}${unit ? `<small>${unit}</small>` : ''}</p>${tail ? `<p class="ak-stat__tail">${tail}</p>` : ''}</div>`;
+    const cell = (label, value, unit, tail, tone) => `<div class="ak-stat" data-tone="${tone}"><p>${label}</p><p class="tp-big">${T.big(value, `ak-${label}`)}${unit ? `<small>${unit}</small>` : ''}</p>${tail ? `<p class="ak-stat__tail">${tail}</p>` : ''}</div>`;
     const basis = s.basis ? U.fieldText(s.basis.text, viewer) : '';
     const month = known(s.success) && known(s.failed) ? (id === 'translator'
       ? (s.success + s.failed > 0 ? `近 30 天有结果的 ${int(s.success + s.failed)} 轮：成 ${int(s.success)}、坏 ${int(s.failed)}` : '')

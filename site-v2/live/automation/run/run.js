@@ -288,7 +288,7 @@
     const promptTag = asTitle && !U.visitorWholeHidden(d) ? U.visitorLabel(d, 'title', '交给 AI 的原话', viewer) : '';
     const prompt = program ? '' : !promptText && retired ? '' : promptText ? `<details class="ar-say-fold" id="ar-prompt" data-fold-anchor><summary class="live-disclosure"><span class="ar-open">交给 AI 的原话 ›</span><span class="ar-shut">收起交给 AI 的原话 ‹</span>${promptTag}</summary>${R.original(promptText)}</details>`
       : `<p class="ar-msg__more"><a href="${esc(T.path('/live/automation/', { type: category }) + `#prompt-${category}`)}">这一类交给 AI 的原话 ›</a></p>`;
-    const intro = translatorProgram(r) ? '这一回由程序直接办，没叫 AI，不算一轮。' : program ? '这一轮由程序直接办，没叫 AI。' : '';
+    const intro = translatorProgram(r) ? '那次由程序直接办，没叫 AI，不算一轮。' : program ? '这一轮由程序直接办，没叫 AI。' : '';
     return { at: start, html: say({ who: 'dispatcher', name: '派活程序', at: clockOf(r, start), body: `排上${translatorProgram(r) ? '这一次' : '这一轮'}：${reason}${look}${intro}`, after: resumes + prompt }) };
   }
 
