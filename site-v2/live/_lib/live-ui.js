@@ -1439,13 +1439,14 @@
         disconnected = stage ? stage === 'lost' || stage === 'off' : !!state.offline;
         at.title = disconnected ? '点一下重连' : '点一下重读';
         const stamp = state.shownAt || (state.conn?.homePartial && state.conn.shownAt), atText = stamp ? `${time(stamp)} 读到` : '';
+        const labeledAt = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
         const homeSummary = revoked && state.conn?.homePublication;
         if (stamp || disconnected || retry || revoked || state.phase === 'none') { clearTimeout(waiting); readDone(); }
         label = homeSummary ? '' : revoked ? '这块正在更新访客版，稍后自动补上。'
           : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}` : stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? state.conn?.badge || '加载中'
-          : atText || (state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
+          : labeledAt || (state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
         at.classList.toggle('is-retrying', retry);
         if (!busy) show(label);
       },
