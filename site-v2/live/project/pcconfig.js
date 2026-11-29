@@ -224,7 +224,16 @@
         (reading ? '<span class="pc-nowrap">' + esc(reading) + '</span>' : U.ghost.value()) + '</p>' + small(date) +
         (devices ? '<div class="pc-tool__devices">' + devices + '</div>' : '') + '</div>';
     }).join('');
-    const deviceNotes = small(join(...devicesShown.map(([key, label]) => deviceCutoffs.get(key) && label + cutoff(deviceCutoffs.get(key)))));
+    const deviceNotes = small(join(...devicesShown.map(([key, label]) => {
+      const sampled = deviceCutoffs.get(key);
+      if (sampled) return label + cutoff(sampled);
+      const readings = items.map(item => item.devices?.[key]);
+      if (readings.some(deviceReading)) return '';
+      const visible = readings.filter(d => d && !guarded(d));
+      if (!visible.some(d => U.fieldText(d.gap, viewer))) return '';
+      const due = visible.map(d => d.next_read_at || d.next_run_at).find(parse);
+      return label + '这一轮没读到日用工具的版本' + (due ? '，下次 ' + shortDay.format(new Date(due)) + ' 再读' : '');
+    })));
     const idleName = ({ waiting: '等空闲再升级', completed: '已升级', failed: '升级未完成' })[idle.status];
     const tools = toolRows + deviceNotes + small(join(cutoff(software?.at, '台式机每日采样'), say('下次', format(software?.next_run_at)))) +
       row(title('Codex 命令行'), paragraph(join(idleName && say(idleName, idle.target_version) || idleName, idle.reason === 'cli_in_use' && '现在命令行在用')), small(at('codex_idle')));
@@ -241,8 +250,9 @@
       gpu.active === true || gpu.text === '有活动租约' ? '当前有程序在用' : '';
     const recap = (label, text, seen) => '<div class="pc-recap"><span>' + esc(label) + '</span><div><b>' +
       (text ? words(text) : U.ghost.value()) + '</b>' + small(seen) + '</div></div>';
+    const held = item => bytes(item?.bytes) || amount(item?.directories, '个目录');
     const cleanup = recap('子任务清理上一轮', join(bytes(clean.candidates?.bytes), amount(clean.candidates?.directories, '个目录')), at('cleanup')) +
-      recap('保留', join(say('有改动', bytes(clean.held_dirty?.bytes)), say('可接续', bytes(clean.held_resumable?.bytes))));
+      recap('保留', join(say('有改动', held(clean.held_dirty)), say('可接续', held(clean.held_resumable))));
     const extra = links(rec('transport', '看电脑入口怎样响应')) +
       small(metric('transport').section && join('包含自动查询，不代表实际办成多少事', at('transport'))) +
       (typeof egress.configuration_ok === 'boolean' ? paragraph('上次出口设置核对' + (egress.configuration_ok ? '通过' : '未通过')) +

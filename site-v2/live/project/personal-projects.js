@@ -101,11 +101,12 @@
     const [restoreSize, restoreScope] = (restore?.text || '').split('；', 2);
     const replica = m.replica_history?.value, plugins = m.plugins?.value, themes = m.themes?.value;
     const active = themes?.current_active ?? (delta ? themes?.active : null);
-    add('comparison', '跟现在的 Steam 对得上吗', '', `<div class="pp-split">
+    const comparison = add('comparison', '跟现在的 Steam 对得上吗', '', `<div class="pp-split">
       <div><h3>现在谁在备份</h3><p>Steam 设置跟着系统盘整盘镜像一起备份</p><p class="pp-muted">每周单独备份 11月23日 起停用</p>${link('/live/backup/?id=system_images', '去备份页看系统盘镜像')}</div>
-      <div><p>${esc(U.fieldText(m.saved_at?.label, viewer) || '这身打扮存下的日子')}${m.saved_at?.cadence === 'sample' ? '<span class="pj-cadence">定时测量</span>' : ''}<br>${saved} ${old(m.changes)}</p>
+      <div><p>${esc(U.fieldText(m.saved_at?.label, viewer) || '这身打扮存下的日子')}<br>${saved}</p>
       <div class="pp-stats">${stat('多出', n(delta?.added))}${stat('改了', n(delta?.modified))}${stat('少了', n(delta?.deleted))}</div>
       ${detail(m.changes, '看改了哪些')}</div></div>`, m.changes, '这里比较已保存的 Steam 设置和现在的文件。游戏本体不在衣橱里。');
+    comparison.cutBadges = (m.changes?.cadence === 'sample' ? ' <span class="pj-cadence">定时测量</span>' : '') + old(m.changes);
     const replicaText = replica?.completed_at && `${date(replica.completed_at)} · ${({ complete: '完整', partial: '部分完成', failed: '失败' })[replica.status] || unavailable} · 核对 ${n(replica.verified_files)} 个文件 · 保留 ${n(replica.retained_generations)} 代`;
     add('wardrobe', '衣橱里有什么', `${saved} 那份旧衣橱`,
       `<div class="pp-big"><strong>${esc(restoreSize || unavailable)}</strong>${detail(m.files)}</div>
@@ -195,7 +196,7 @@
     }, true);
     el.dataset.personalProject = page;
     const cards = [];
-    const add = (...args) => cards.push(card(graph, ...args));
+    const add = (...args) => { const b = card(graph, ...args); cards.push(b); return b; };
     ({ steam, emerald, github, typora })[page](d, viewer, add);
     return cards;
   }
@@ -227,7 +228,7 @@
       <div class="acts"><a class="btn btn--sm" href="${bubbleImage}" target="_blank" rel="noopener" data-mo-press>打开画面</a></div></div>
       <time class="pj-at" datetime="2026-11-28T04:54:53+08:00">11-28 04:54</time></li>`);
     const note = board.querySelector('#artifacts [data-p="note"]')?.firstChild;
-    const label = note?.data?.replace(/^共 ([\d,]+) 条/, '成品 $1 份，另有屏保画面 1 张');
+    const label = note?.data?.replace(/^共 ([\d,]+) 份/, '成品 $1 份，另有屏保画面 1 张');
     if (label && label !== note.data) note.data = label;
     observeImages(list);
   }

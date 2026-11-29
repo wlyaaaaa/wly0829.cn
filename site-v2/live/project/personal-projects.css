@@ -108,6 +108,7 @@
   object-fit: contain;
   background: transparent;
 }
+[data-personal-project="emerald"] .pp-wallpapers > .pp-bubbles > .pp-wallpaper { object-fit: cover; }
 [data-personal-project="typora"] #more-data .pj-viz {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 32px; overflow: clip visible;
 }
