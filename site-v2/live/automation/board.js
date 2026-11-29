@@ -696,12 +696,14 @@
     const [failed, failedAt] = categoryReading(c, 'failed', compatible && known(current?.failed) ? current.failed : null, current?.at);
     const hasCounts = known(success) || known(failed), old = successAt === failedAt ? successAt : null;
     if (!days?.length && !hasCounts) return '—';
+    const agrees = (key, value) => !known(value) || days.reduce((total, day) => total + (day[key] ?? 0), 0) === value;
+    const chart = days?.length && agrees('success', success) && agrees('failed', failed) ? T.posneg(days, { width: 140, height: 30 }) : '';
     const since = T.stamp(s?.recorded_since), late = since && since > (T.stamp(s.from) || 0) + 86400000;
     // 颜色跟柱图一样：成是绿字，坏了才是红字（M1096：原来整行一坏就全红，成也成了红字）
     const note = at => at ? `<small>${P.readingNote(at)}</small>` : '';
     const count = (label, value, tone, at) => `<span><span class="au-n" data-tone="${tone}">${label} ${known(value) ? int(value) : '—'}</span>${old ? '' : note(at)}</span>`;
     const nums = hasCounts ? `<span class="au-trend__nums">${count('成', success, 'ok', successAt)}${count('坏', failed, failed > 0 ? 'bad' : '', failedAt)}</span>` : '—';
-    return `<div class="au-trend">${days?.length ? T.posneg(days, { width: 140, height: 30 }) : ''}${nums}${note(old)}${late ? `<small>${esc(T.day(s.recorded_since))} 起记</small>` : ''}</div>`;
+    return `<div class="au-trend">${chart}${nums}${note(old)}${late ? `<small>${esc(T.day(s.recorded_since))} 起记</small>` : ''}</div>`;
   }
   // 用谁：点了到智能体页看这一家干了多少；认不出哪一家的照原样写字
   function modelCell(c) {
@@ -709,7 +711,7 @@
     if (!choice) return '—';
     const text = [choice.model, choice.effort].filter(Boolean).map(v => `<span class="au-nobr">${esc(v)}</span>`).join('&#8239;·<wbr> ');
     const family = R.agentsPath(R.familyOf(choice));
-    return (family ? link(family, `${text}&nbsp;›`) : text) + P.readingNote(old);
+    return (family ? link(family, `${text}&nbsp;›`) : text) + (old ? ` <span class="au-nobr">${P.readingNote(old)}</span>` : '');
   }
   // 七类表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页（本人 11-24：八类卡点进去是另一页，怎么干看机制）
   function table(d, v) {
