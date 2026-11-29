@@ -329,6 +329,9 @@
     const interval = x.interval_seconds > 0 && known(x.interval_seconds) ? x.interval_seconds : null;
     const tick = x.last_tick_at || x.heartbeat_at;
     const tickAt = T.stamp(tick);
+    const failure = x.last_failure, failedAt = when(failure?.started_at);
+    const failed = failedAt ? `最近一次没跑完 ${esc(failedAt)} · ${R.original(esc(failure.reason || '当时没留下原因'))}` : '';
+    const withFailure = status => [status, failed].filter(Boolean).join(' · ');
     if (T.stamp(at) != null) {
       if (tickAt != null) lastDispatch.tick = { value: tick, at };
       if (interval != null) lastDispatch.interval = { value: interval, at };
@@ -339,9 +342,9 @@
       const deadline = T.stamp(pass.deadline_at);
       if (deadline != null && now >= deadline) {
         const elapsed = Math.max(0, Math.floor((now - T.stamp(progress)) / 60000));
-        return `<span class="au-warn">派活程序这一轮 ${start} 开始，已 ${elapsed} 分钟没有新进展</span>`;
+        return withFailure(`<span class="au-warn">派活程序这一轮 ${start} 开始，已 ${elapsed} 分钟没有新进展</span>`);
       }
-      return `派活程序这一轮 ${start} 开始，还在跑（最后一次进展 ${esc(when(progress))}）`;
+      return withFailure(`派活程序这一轮 ${start} 开始，还在跑（最后一次进展 ${esc(when(progress))}）`);
     }
     const old = reading => reading ? `（${esc(T.clock(reading.at))} 的数）` : '';
     const priorTick = tickAt == null ? lastDispatch.tick : null;
@@ -349,11 +352,11 @@
     const seconds = interval ?? priorInterval?.value;
     const every = seconds ? (seconds % 60 === 0 ? `${int(seconds / 60)} 分钟` : `${int(seconds)} 秒`) : '';
     const late = tickAt != null && interval != null && now - tickAt > 2.5 * interval * 1000;
-    if (late) return `<span class="au-warn">派活程序 ${esc(when(tick))} 以后没再转（该每 ${every}一次）</span>`;
+    if (late) return withFailure(`<span class="au-warn">派活程序 ${esc(when(tick))} 以后没再转（该每 ${every}一次）</span>`);
     const lastTick = priorTick?.value ?? (tickAt != null ? tick : null);
     const turns = lastTick ? `${esc(when(lastTick))} 转过一圈${priorTick?.at === priorInterval?.at ? '' : old(priorTick)}` : '';
     const plan = every ? `每 ${every}一次${old(priorInterval)}` : '';
-    return turns || plan ? `派活程序 ${[turns, plan].filter(Boolean).join('，')}` : '';
+    return withFailure(turns || plan ? `派活程序 ${[turns, plan].filter(Boolean).join('，')}` : '');
   }
 
   // —— 上半部 ——
