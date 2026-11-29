@@ -145,8 +145,16 @@
     if (!g?.last) return '<p class="cl-k">近 7 天</p><p class="cl-big is-gray">—</p>';
     const max = Math.max(...g.days.map(x => x.bytes), 1);
     const daily = x => `${x.partial ? '至少' : ''}腾出 ${K.size(x.bytes)}`;
+    const missing = g.days.map((x, i) => x.bytes == null && (x.runs > 0 || i === 6));
+    const missingLabels = new Set();
+    for (let i = 0; i < missing.length; i++) {
+      if (!missing[i]) continue;
+      const start = i;
+      while (missing[i + 1]) i++;
+      missingLabels.add(Math.floor((start + i) / 2));
+    }
     const bars = g.days.map((x, i) => x.bytes == null
-      ? `<li data-missing title="${esc(x.key)} 没记录"><span>${esc(x.key)}</span>${x.runs || i === 6 ? '<em>没记录</em>' : ''}</li>`
+      ? `<li data-missing title="${esc(x.key)} 没记录"><span>${esc(x.key)}</span>${missingLabels.has(i) ? '<em>没记录</em>' : ''}</li>`
       : `<li${i === 6 ? ' class="is-today"' : ''}><b style="--h:${x.bytes ? Math.max(4, Math.round(x.bytes / max * 66)) : 2}px" title="${esc(`${x.key} ${daily(x)} · ${x.runs} 轮`)}"></b><span>${esc(x.key)}</span>${i === 6 || x.bytes === max && x.bytes ? `<em>${esc(`${x.partial ? '至少 ' : ''}${K.size(x.bytes)}`)}</em>` : ''}</li>`).join('');
     const last = [`最近一轮 ${when(g.last.finished_at)}`, removalText(g.last)].filter(Boolean).join(' · ');
     const measured = g.total != null;
@@ -188,7 +196,7 @@
         ? `<span class="cl-bar" role="img" aria-label="${esc(`${K.volName(v)} ${text}`)}"><i style="width:${((totalBytes - free) / totalBytes * 100).toFixed(2)}%"></i>${segment ? `<b style="width:${segment.toFixed(2)}%"></b>` : ''}</span>`
         : '<span></span>';
       return `<li${free == null ? ' class="is-gray"' : ''}><span class="cl-vol">${esc(K.volName(v))}</span>${bar}<span class="cl-vol__t">${esc(text)}</span></li>`;
-    }).join('')}</ul><p class="cl-key"><i class="is-used"></i>蓝＝占用${anyRemoved ? '<i class="is-freed"></i>绿＝这轮腾出的<i class="is-free"></i>白＝其余空闲' : '<i class="is-free"></i>白＝空闲'}${rows.some(x => x.v.state === 'offline') ? '<i class="is-none"></i>斜线＝离线' : ''}</p>`;
+    }).join('')}</ul><p class="cl-key"><span><i class="is-used"></i>蓝＝占用</span>${anyRemoved ? '<span><i class="is-freed"></i>绿＝这轮腾出的</span>' : ''}<span><i class="is-free"></i>白＝${anyRemoved ? '其余' : ''}空闲</span>${rows.some(x => x.v.state === 'offline') ? '<span><i class="is-none"></i>斜线＝离线</span>' : ''}</p>`;
   }
 
   // 规则中文名：先用回执里 rules[] 的 label、failures[] 的 rule_name，再用上面的对照表；
@@ -281,15 +289,15 @@
 
   // —— 各盘空闲走势：同一坐标，自己画一张 SVG（几条线、还没开始记、缺测斜线、清理那一下的绿点） ——
   // 横轴固定画到今天：近 30 天（历史满 45 天时近 60 天）。数据开始前那段写“还没开始记”，中间和末尾缺的画斜线写“没记录”。
+  const dayStart = t => Date.parse(`${K.dayId(t)}T00:00:00+08:00`);
   function trendData(d, g, now = Date.now()) {
     const vols = (d?.volumes || []).filter(v => K.letter(v) !== 'F');
     const runs = (g?.week || []).filter(r => at(r.started_at) && at(r.finished_at));
     const longest = Math.max(0, ...vols.map(v => { const p = (v.space_history?.points || []).filter(x => Number.isFinite(x?.[1])); return p.length ? (p.at(-1)[0] - p[0][0]) / 86400 : 0; }));
     const win = longest >= 45 ? 60 : 30, from = now - win * DAY, to = now;
-    const series = [], stamps = new Set();
+    const series = [];
     for (const v of vols.sort(K.order)) {
       const id = K.letter(v);
-      for (const p of v.space_history?.points || []) if (Number.isFinite(p?.[0])) stamps.add(p[0] * 1000);
       const pts = K.trail(v, d).filter(([t]) => t >= from && t <= to);
       const real = pts.filter(p => p[1] != null);
       if (real.length) series.push({ id, v, pts, color: K.hue(v), short: real.at(-1)[0] - real[0][0] < 3 * DAY });
@@ -297,23 +305,22 @@
     if (!series.length) return null;
     const real = series.flatMap(s => s.pts.filter(p => p[1] != null).map(p => p[0]));
     const first = Math.min(...real), last = Math.max(...real);
+    const recordedDays = new Set(real.map(dayStart));
     const gaps = [];
-    for (const t of [...stamps].filter(t => t > first && t < last).sort((a, b) => a - b)) {
-      if (series.every(s => s.pts.find(p => p[0] === t)?.[1] == null)) {
-        const prev = gaps.at(-1);
-        if (prev && Math.abs(prev[1] - t) < 1000) prev[1] = t + DAY; else gaps.push([t, t + DAY]);
-      }
+    for (let t = dayStart(first) + DAY; t < to; t += DAY) {
+      if (recordedDays.has(t)) continue;
+      const end = Math.min(t + DAY, to), prev = gaps.at(-1);
+      if (prev?.[1] === t) prev[1] = end;
+      else gaps.push([t, end]);
     }
-    const tail = to - last > 1.5 * DAY ? [last, to] : null;
-    if (tail) gaps.push(tail);
     const marks = [];
     for (const r of runs) for (const x of r.volumes || []) {
       const bytes = removalBytes(diskRemoval(r, x));
       if (!(bytes >= 50 * K.GiB) || !Number.isFinite(x.free_after) || !series.some(s => s.id === K.letter(x))) continue;
       marks.push({ id: K.letter(x), t: at(r.finished_at), v: x.free_after, bytes, partial: !removalComplete(r) });
     }
-    return { series, from, to, win, last: tail ? last : null, before: first - from > DAY / 2 ? [from, first] : null,
-      gaps: gaps.map(([a, b]) => [Math.max(a, from), Math.min(b, to)]).filter(([a, b]) => b > a), marks };
+    return { series, from, to, win, last: gaps.at(-1)?.[1] === to ? last : null,
+      before: first - from > DAY / 2 ? [from, first] : null, gaps, marks };
   }
 
   function ticks(max) {
@@ -359,15 +366,22 @@
     const ends = [], fresh = [];
     for (const s of data.series) {
       const real = s.pts.filter(p => p[1] != null), [lastAt, lastFree] = real.at(-1);
+      const dot = ([t, v]) => svg.push(`<circle class="cl-dot" cx="${x(t).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.6" fill="${s.color}"><title>${esc(`${K.volName(s.v)} ${K.dayKey(t)} 空闲 ${K.size(v)}`)}</title></circle>`);
       if (s.short) {
         const byDay = new Map(real.map(p => [K.dayKey(p[0]), p]));
-        byDay.forEach(([t, v]) => svg.push(`<circle class="cl-dot" cx="${x(t).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.6" fill="${s.color}"><title>${esc(`${K.volName(s.v)} ${K.dayKey(t)} 空闲 ${K.size(v)}`)}</title></circle>`));
+        byDay.forEach(dot);
         const [t0, v0] = real[0];
         fresh.push({ s, x: x(t0) - 8, y: y(v0) });
       } else {
-        let path = '', pen = false;
-        for (const [t, v] of s.pts) { if (v == null) { pen = false; continue; } path += `${pen ? 'L' : 'M'}${x(t).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; }
-        svg.push(`<path class="cl-line" d="${path}" stroke="${s.color}"><title>${esc(`${K.volName(s.v)} ${K.dayKey(lastAt)} 空闲 ${K.size(lastFree)}`)}</title></path>`);
+        let path = '', segmentStart = 0;
+        for (const [i, [t, v]] of real.entries()) {
+          path += `${i === segmentStart ? 'M' : 'L'}${x(t).toFixed(1)} ${y(v).toFixed(1)}`;
+          const next = real[i + 1];
+          if (next && dayStart(next[0]) - dayStart(t) <= DAY) continue;
+          if (i === segmentStart) dot([t, v]);
+          segmentStart = i + 1;
+        }
+        if (path.includes('L')) svg.push(`<path class="cl-line" d="${path}" stroke="${s.color}"><title>${esc(`${K.volName(s.v)} ${K.dayKey(lastAt)} 空闲 ${K.size(lastFree)}`)}</title></path>`);
       }
       if (!s.short) ends.push({ s, y: y(lastFree), x: x(lastAt) });
     }
@@ -408,8 +422,16 @@
       const readings = trendReading(data, t);
       guide.innerHTML = `<line x1="${pos}" x2="${pos}" y1="${T}" y2="${H - B}"/>` +
         readings.map(({ series, point: [ts, value] }) => `<circle cx="${x(ts)}" cy="${y(value)}" r="4" fill="${series.color}"/>`).join('');
-      tip.innerHTML = `<b>${esc(K.dayKey(t))}</b>` + (readings.length ? readings.map(({ series, point: [ts, value] }) =>
-        `<span>${esc(K.volName(series.v))} 还剩 ${esc(K.size(value))} · ${esc(U.time(new Date(ts).toISOString()))}</span>`).join('') : '<span>这天没有读到空闲空间</span>');
+      const previous = !readings.length;
+      const displayed = previous ? data.series.flatMap(series => {
+        const point = series.pts.findLast(([ts, value]) => value != null && ts < dayStart(t));
+        return point ? [{ series, point }] : [];
+      }) : readings;
+      tip.innerHTML = `<b>${esc(K.dayKey(t))}</b>` + displayed.map(({ series, point: [ts, value] }) => {
+        const time = U.time(new Date(ts).toISOString());
+        const recorded = previous ? `${K.dayKey(ts)}（${time} 的数）` : time;
+        return `<span>${esc(K.volName(series.v))} 还剩 ${esc(K.size(value))} · ${esc(recorded)}</span>`;
+      }).join('');
       tip.hidden = false;
       tip.style.left = `${Math.max(0, Math.min(host.clientWidth - tip.offsetWidth, pos + 12))}px`;
     }

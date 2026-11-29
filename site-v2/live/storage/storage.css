@@ -138,7 +138,8 @@
 .cl-tiles .cl-dash { font-size: 18px; line-height: 24px; color: rgb(60 60 60 / .28); }
 .cl-vols li.is-gray .cl-vol, .cl-vols li.is-gray .cl-vol__t { color: var(--muted); }
 .cl-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 10px 0 0 58px; font-size: 12.5px; line-height: 18px; color: var(--muted); }
-.cl-key i { display: inline-block; width: 12px; height: 8px; margin-right: -9px; border-radius: 3px; vertical-align: middle; }
+.cl-key span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.cl-key i { width: 12px; height: 8px; border-radius: 3px; }
 .cl-key i.is-used { background: linear-gradient(#cfd9ec, #bccbe4); }
 .cl-key i.is-freed { background: #00A650; }
 .cl-key i.is-free { background: #fff; box-shadow: inset 0 0 0 1px rgb(60 70 90 / .2); }

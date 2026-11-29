@@ -139,7 +139,7 @@
   const rowTitle = (row, name = '这件活') => field(row.title, name);
   const chatActivity = row => [row.actual_model, row.actual_effort, at(row.last_activity_at) && `上次动静 ${when(row.last_activity_at)}`, row.helper_activity];
   function workLine(row) {
-    const target = route(row.href) || workHref(row.id), note = words(row.state_text, row.group === 'running' && row.attempts > 0 && `第 ${row.attempts} 次修理`,
+    const target = route(row.href) || workHref(row.id), note = words(row.state_text, row.group === 'running' && row.repair_round > 0 && `第 ${row.repair_round} 次修理`,
       row.group === 'done' && row.verified && at(row.changed_at) && `已验 ${when(row.changed_at)}`, ...chatActivity(row));
     return `<li>${line(target, `${lamp(row) || '<i class="aw-nolamp"></i>'}<b>${P.keepWords(asOwner(rowTitle(row)))}</b>${note ? `<small>${P.keepWords(note)}</small>` : ''}`)}</li>`;
   }
