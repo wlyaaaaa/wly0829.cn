@@ -1383,7 +1383,8 @@ def build_page_heads(real_pages, skill_cards):
     for name in SITE_ICONS:
         source = WEB / '公用' / '图标' / name
         if source.suffix == '.png':
-            with Image.open(source.with_suffix('.webp')) as icon: icon.save(SITE / name, 'PNG')
+            with Image.open(source.with_suffix('.webp')) as icon:
+                icon.save(SITE / name, 'PNG', optimize=True)
         elif source.is_file():
             shutil.copy2(source, SITE / name)
     return illustrations
