@@ -210,13 +210,13 @@ function cellFacts(id, cell) {
 // 屏上不做“加载中”的样子（本人 11-16 07:53：尽可能不要加载，只有真数和没开机两种）。
 function cellView(id, facts, owner, pending, down) {
   // 实况暂停对外：没有数可等，四格照常出字，写明暂不公开（M414）。
-  const missing = pending ? '' : down.paused ? '暂不公开' : down.offline ? '—' : '还没读到';
+  const missing = pending ? '' : down.paused ? '暂不公开' : down.offline ? '—' : '待补读数';
   if (id === 'computer') {
     if (down.hostOff) return { title: '电脑', num: '', unit: '', sub: '', note: '关机了', off: true, label: '电脑关机了' };
     const cpu = Number.isFinite(facts.cpu) ? String(Math.round(facts.cpu)) : '';
     // 心跳停了但没确认关机：有上一份读数就照写（带“截至”），没有就照实说没回应，不说没开机。
     if (down.silent && !cpu && !pending) return { title: 'CPU', num: '', unit: '', sub: '', note: '没回应', label: '电脑没回应' };
-    const sub = Number.isFinite(facts.uptime) ? `开机 ${uptimeText(facts.uptime)}` : facts.on && !pending && !down.offline ? '开机时长还没读到' : '';
+    const sub = Number.isFinite(facts.uptime) ? `开机 ${uptimeText(facts.uptime)}` : facts.on && !pending && !down.offline ? '开机时长待补读数' : '';
     return { title: 'CPU', num: cpu, unit: cpu && '℃', sub, note: cpu ? '' : missing, wait: pending && !cpu,
       label: `CPU ${cpu ? cpu + '℃' : missing}${sub ? '，' + sub : ''}`.trim() };
   }
@@ -269,7 +269,7 @@ function paintCell(cell, view, href, sample, quiet) {
   link.classList.remove('is-changed'); void link.offsetWidth; link.classList.add('is-changed');
   return 0;
 }
-// pending：数还在路上（第一次还没回话，或后端说正在准备）。回了话还是没有数，才写“还没读到”。
+// pending：数还在路上（第一次还没回话，或后端说正在准备）。回了话还是没有数，才写“待补读数”。
 const down = { offline: false, hostOff: false, silent: false, paused: false };
 const lastReadings = new Map();
 let lastViewer;
