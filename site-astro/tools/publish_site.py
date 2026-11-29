@@ -32,7 +32,7 @@ PUBLISH_RUNS = Path(r'E:\Cache\wly-site-build\publish-runs')
 UNPUBLISHED_PREFIXES = ('live/_fixtures/',)
 
 def prune_publish_runs(base=PUBLISH_RUNS, pointer=None):
-    """Keep three newest receipts plus the currently published commit, after retention succeeds."""
+    """Keep the three newest runs and the evidence for current or pinned publications."""
     base = Path(base).resolve()
     if not base.is_dir():
         return {'kept': [], 'removed': []}
@@ -45,6 +45,9 @@ def prune_publish_runs(base=PUBLISH_RUNS, pointer=None):
     for path in runs:
         receipt = path/'publish-receipt.json'
         if current and receipt.is_file() and retention.read(receipt).get('commit') == current:
+            keep.add(path)
+        pin_id = hashlib.sha256(str(path.resolve()).encode('utf-8')).hexdigest()
+        if (Path(pointer).parent/'pins'/f'{pin_id}.json').is_file():
             keep.add(path)
     removed = []
     def remove_readonly(function, target, error):
@@ -716,6 +719,10 @@ def publish(args):
                     artifact_commit(args.dist, plan, output, source_commit, local_parent))
             receipt['status'] = 'dry_run'
             return receipt
+        pin_path, planned_pin, _ = retention.plan_pin(preparation)
+        receipt['oss_retention_pin'] = {'path': str(pin_path), 'plan_sha256': planned_pin['plan_sha256'],
+            'registered_at_beijing': oss.stamp(), 'storage': 'plan_snapshot in shared Git pin'}
+        oss.write(output/'publish-receipt.json', receipt)
         step('pin', lambda: retention.pin(preparation))
 
         def renew_lock():
@@ -777,9 +784,7 @@ def publish(args):
         # Preserve actual HEAD proofs before deployment.
         verification = {**manifest['oss']['verification'], 'plan_sha256': retention.digest(output/oss.PLAN)}
         step('retention_proofs', lambda: retention.write(output/'remote-verification.json', verification))
-        pin_path = step('retention_inventory', lambda: retention.pin(preparation))
-        receipt['oss_retention_pin'] = {'path': str(pin_path), 'plan_sha256': verification['plan_sha256'],
-                                       'storage': 'plan_snapshot in shared Git pin'}
+        step('retention_inventory', lambda: retention.pin(preparation))
 
         check_input_proofs(args.dist, source, previous, build, source_commit, enforce_drift=batch is None)
         receipt['site_dist'] = step('local_site_dist_commit', lambda:
@@ -800,6 +805,7 @@ def publish(args):
         step('get_key_and_changed_pages', lambda: verify_pages(selected, receipt,
             lambda: oss.write(output/'publish-receipt.json', receipt)))
         check_input_proofs(args.dist, source, previous, build, source_commit)
+        published_at = oss.stamp()
         step('successful_manifest_last', lambda: retention.write(retention.shared()/'published.json', {
             'schema': 'wly.site-publication.v1', 'commit': receipt['commit'], 'deployment': receipt['deployment'],
             'source_commit': source_commit, 'site_dist': receipt['site_dist'], 'dist_root': str(args.dist.resolve()),
@@ -808,14 +814,21 @@ def publish(args):
                 if 'previous_publication_sha256' in plan else None,
             **({'update_batch': batch} if batch is not None else {}),
             'manifest': manifest, 'build_files': {rel: {'bytes': (args.dist/rel).stat().st_size, 'sha256': oss.digest(args.dist/rel)}
-                for rel in (oss.MANIFEST, 'release-identity.json')}, 'readback': receipt['get'], 'verified_at_beijing': oss.stamp()}))
+                for rel in (oss.MANIFEST, 'release-identity.json')}, 'readback': receipt['get'], 'verified_at_beijing': published_at}))
         receipt['status'] = 'published'
         receipt['publication_status'] = 'published'
+        receipt['published_at_beijing'] = published_at
         rules = {rel: row for rel, row in source['files'].items() if rel.startswith('rules/') and rel.endswith('.html')}
         if rules and all(manifest['files'].get(rel) == row for rel, row in rules.items()):
             receipt['owner_rules'] = step('install_owner_rules', lambda: install_owner_rules(build.get('owner_rules')))
         else:
             receipt['owner_rules'] = {'status': 'skipped', 'reason': '正式发布未采用这份成品的全部规则页'}
+        oss.write(output/'publish-receipt.json', receipt)
+        try:
+            receipt['oss_retention']['superseded_pins'] = step('retire_superseded_pins', lambda:
+                retention.retire_superseded_pins(receipt, (previous_for_retention or {}).get('release_id'), args.lock_holder))
+        except Exception as error:
+            receipt['oss_retention']['superseded_pins'] = {'error': str(error)}
         oss.write(output/'publish-receipt.json', receipt)
         if receipt['oss_retention']['status'] != 'skipped_by_request':
             report = output/'oss-retention.json'
@@ -831,6 +844,8 @@ def publish(args):
                     collected = retention.read(report)
             summary_fields = ('status', 'reason', 'deleted_objects', 'deleted_bytes', 'bucket_before', 'bucket_after', 'plan')
             receipt['oss_retention'].update({key: collected[key] for key in summary_fields if key in collected}, receipt=str(report))
+            receipt['oss_retention']['retired_pins'] = [pin_id for pin_id in collected.get('retired_pins', [])
+                if not (pin_path.parent/f'{pin_id}.json').exists()]
             if collected.get('bucket_stat_failed') or collected.get('bucket_after_error'):
                 receipt['oss_retention']['bucket_stat_failed'] = True
             if receipt['oss_retention']['status'] != 'complete':

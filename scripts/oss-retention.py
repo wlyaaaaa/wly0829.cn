@@ -190,6 +190,7 @@ def require_lock(holder):
     active = [row for row in locks.get('locks', []) if row.get('active')]
     if len(active) != 1 or active[0]['holder'] != holder:
         raise ValueError('The exact wly0829-publication holder must own the active lock')
+    return active[0]
 
 
 def plan_pin(preparation):
@@ -246,6 +247,66 @@ def pin(preparation):
     write(managed_path, managed)
     write(path, value)
     return path
+
+
+def retire_pin(pin_id, plan_sha256, lock_holder):
+    require_lock(lock_holder)
+    if not pin_id or len(pin_id) != 64 or any(char not in '0123456789abcdef' for char in pin_id):
+        raise ValueError('Select one exact registered pin ID')
+    path = shared() / 'pins' / (pin_id + '.json')
+    if read(path)['plan_sha256'] != plan_sha256:
+        raise ValueError('The exact retired pin changed')
+    path.unlink()
+
+
+def retire_superseded_pins(publication, previous_release_id, lock_holder):
+    state = shared()
+    accepted = read(state/'published.json')
+    if accepted['commit'] != publication['commit']:
+        raise ValueError('Successful publication changed before pin retirement')
+    accepted_at = datetime.fromisoformat(accepted['verified_at_beijing'])
+    result = {'retired': [], 'kept': []}
+    for path in sorted((state/'pins').glob('*.json')):
+        row = {'pin_id': path.stem}
+        try:
+            value = read(path)
+            release = row['release_id'] = value['release_id']
+            if release in (publication['publication_release_id'], previous_release_id):
+                raise ValueError('Current or immediate previous release')
+            preparation = Path(value['plan']).parent
+            expected_path, expected, _ = plan_pin(preparation)
+            if path != expected_path or value != expected:
+                raise ValueError('Original plan, embedded snapshot or registered pin fields differ')
+            attempt = read(preparation/'publish-receipt.json')
+            row['commit'] = attempt.get('commit')
+            proof = attempt['oss_retention_pin']
+            if (attempt.get('schema') != 'wly.publish-receipt.v1' or attempt.get('dry_run') is not False
+                    or attempt.get('output') != str(preparation) or attempt.get('publication_release_id') != release
+                    or proof.get('path') != str(path) or proof.get('plan_sha256') != value['plan_sha256']):
+                raise ValueError('Publication receipt does not bind this exact pin')
+            if datetime.fromisoformat(attempt['started_at_beijing']) >= accepted_at:
+                raise ValueError('Attempt is newer than the current successful publication')
+            status = attempt['status']
+            if status == 'published' or attempt.get('publication_status') == 'published':
+                if datetime.fromisoformat(attempt.get('published_at_beijing') or attempt['completed_at_beijing']) >= accepted_at:
+                    raise ValueError('Successful attempt is not older than the current publication')
+                if attempt['oss_retention']['status'] != 'skipped_by_request':
+                    raise ValueError('Successful attempt did not explicitly skip retention')
+                reason = 'Successful release skipped retention and is outside the two retained releases'
+            elif status == 'failed' and datetime.fromisoformat(attempt['completed_at_beijing']) < accepted_at:
+                reason = 'Failed attempt superseded by a later successful publication'
+            elif status == 'running' and (datetime.fromisoformat(proof['registered_at_beijing']) <
+                    datetime.fromisoformat(require_lock(lock_holder)['acquired_at_utc'])):
+                reason = 'Interrupted attempt lost its publication lock before a later successful publication'
+            else:
+                raise ValueError('Attempt still in progress or lacks a superseded publication outcome')
+            retire_pin(path.stem, value['plan_sha256'], lock_holder)
+        except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
+            reason = f'Missing required field {error}' if isinstance(error, KeyError) else str(error)
+            result['kept'].append({**row, 'reason': reason})
+        else:
+            result['retired'].append({**row, 'reason': reason})
+    return result
 
 
 def versions(cli, profile, prefix=''):
@@ -338,6 +399,7 @@ def collect_verified(args):
             raise ValueError('Finalized publication requires its rollback inventory')
     rollback = rollback_keep(args.preparation, plan, args.commit, persist=not dry_run, immediate_only=finalized)
     keep.update(rollback)
+    protected = keep.copy()
     retired, pending, missing_plans = [], [], False
     for path in (shared() / 'pins').glob('*.json'):
         value = read(path)
@@ -359,6 +421,10 @@ def collect_verified(args):
             raise ValueError('Unknown or changed in-flight pin; collection is incomplete')
         same_plan = (path == own and value['plan_sha256'] == own_value['plan_sha256']
                      or value.get('identity_sha256') and value['identity_sha256'] == own_value.get('identity_sha256'))
+        if finalized and same_plan and path != own:
+            # An equivalent plan can also be another formal attempt that still needs its own pin.
+            upload_receipt = Path(value['plan']).with_name('publish-receipt.json')
+            same_plan = upload_receipt.is_file() and read(upload_receipt).get('status') == 'uploaded_only'
         if (same_plan and current.get('release_id') and value.get('release_id') == plan.get('release_id') == current['release_id']
                 and set(value['objects']) <= keep):
             retired.append(path)
@@ -393,6 +459,8 @@ def collect_verified(args):
         elif item['size'] != proof['bytes'] or not proof['etag'] or item['etag'].upper() != proof['etag'].upper():
             deferred[key] = 'Missing or differing verification receipt; retained'
         else: targets.append(key)
+    if protected.intersection(targets):
+        raise ValueError('Deletion plan overlaps the current or previous publication; no objects deleted')
     args.report.parent.mkdir(parents=True, exist_ok=True)
     result = {'schema': 'wly.oss-collection.v1', 'status': 'incomplete' if deferred or missing_plans else 'complete',
               'dry_run': dry_run, 'deferred': deferred, 'pending_pins': pending,
@@ -485,18 +553,15 @@ def main():
     parser.add_argument('--max-keys', type=int, help='limit exact managed keys inspected in this collection')
     args = parser.parse_args()
     try:
-        require_lock(args.lock_holder)
-        if args.operation == 'pin':
-            print(pin(args.preparation))
-        elif args.operation == 'retire':
-            if not args.pin_id or len(args.pin_id) != 64 or any(char not in '0123456789abcdef' for char in args.pin_id):
-                raise ValueError('Select one exact registered pin ID')
-            path = shared() / 'pins' / (args.pin_id + '.json')
-            if read(path)['plan_sha256'] != args.plan_sha256:
-                raise ValueError('The exact retired pin changed')
-            path.unlink()
+        if args.operation == 'retire':
+            if not args.dry_run:
+                retire_pin(args.pin_id, args.plan_sha256, args.lock_holder)
         else:
-            return collect(args)
+            require_lock(args.lock_holder)
+            if args.operation == 'pin':
+                print(pin(args.preparation))
+            else:
+                return collect(args)
     except Exception as error:
         if args.report and args.operation != 'collect':
             write(args.report, {'status': 'incomplete', 'reason': str(error), 'deleted_objects': None, 'deleted_bytes': None})
