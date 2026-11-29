@@ -35,8 +35,8 @@
     {"id":"build_seconds","label":"本地新版最近一次完整组装实测","source":"website.public","pointer":"/metrics/build_seconds","time":"/times/build","scope":"/scopes/build","mode":"live","unit":"秒","public":"same","note":"好奇；只代表这一次实测，不承诺今后耗时。"},
     {"id":"build_redirects","label":"本地新版保留的旧地址跳转","source":"website.public","pointer":"/metrics/build_redirects","time":"/times/build","scope":"/scopes/build","mode":"live","unit":"个","public":"same","note":"好奇；不计为正式介绍页面。"},
     {"id":"cohorts","label":"近 7 天首次观察／更早观察过的访客","source":"website.public","pointer":"/metrics/cohorts","time":"/times/visitors","scope":"/scopes/visitors","mode":"static","unit":"","public":"same","note":"好奇；首次观察不证明绝对新客；历史索引覆盖不完整。"},
-    {"id":"dwell","label":"近 7 天已观察的页面停留","source":"website.public","pointer":"/metrics/dwell","time":"/times/visitors","scope":"/scopes/visitors","mode":"static","unit":"","public":"same","shape":"table","note":"好奇；收到的可见累计秒数；无合法信标时可能用相邻页间隔估计，末页保持未知。"},
-    {"id":"speed","label":"近 7 天打开速度（按省份／运营商）","source":"website.public","pointer":"/metrics/speed","time":"/times/visitors","scope":"/scopes/visitors","mode":"static","unit":"","public":"same","shape":"table","note":"好奇；导航开始至首字节、DOM、load 的毫秒中位数，只汇总收到的字段；没有样本为 null。"},
+    {"id":"dwell","label":"近 7 天已观察的页面停留","source":"website.public","pointer":"/metrics/dwell","time":"/times/visitors","scope":"/scopes/visitors","mode":"static","unit":"","public":"same","shape":"table","note":"停留时长取页面发回的可见时长；没发回的，同一浏览器 30 分钟内打开了下一页就用两次打开的间隔估算，否则算未知。"},
+    {"id":"speed","label":"近 7 天打开速度（按省份／运营商）","source":"website.public","pointer":"/metrics/speed","time":"/times/visitors","scope":"/scopes/visitors","mode":"static","unit":"","public":"same","shape":"table","note":"首字节、页面就绪（网页文档加载完）、加载完成：从开始打开到这一步的毫秒数，按省份和运营商取中位数；某次打开缺哪一项，只在那一项里不算它。"},
     {"id":"crawlers","label":"近 7 天图片桶 AI 爬虫请求下限","source":"website.public","pointer":"/metrics/crawlers","time":"/times/visitors","scope":"/scopes/visitors","mode":"static","unit":"","public":"same","shape":"table","note":"好奇；只是下限，看不到只抓网页的爬虫；UA 声称身份不证明真实身份。"}
   ],
   "sections": [

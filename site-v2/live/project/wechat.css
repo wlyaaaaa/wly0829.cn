@@ -75,7 +75,7 @@
 .wc-share__bar i { display: block; height: 100%; border-radius: inherit; background: var(--wc-coral); }
 .wc-share > span { font-size: 14px; line-height: 20px; font-weight: 700; color: var(--ink); white-space: nowrap; }
 .wc-table { margin-top: 16px; font-size: 13.5px; line-height: 20px; color: var(--ink); font-variant-numeric: tabular-nums; }
-.wc-tr { display: grid; grid-template-columns: minmax(150px, 1.7fr) minmax(76px, .8fr) minmax(86px, .85fr) minmax(130px, 2fr) minmax(70px, .75fr) minmax(86px, .85fr) minmax(108px, auto); align-items: center; column-gap: 14px; padding: 6px 4px; }
+.wc-tr { display: grid; grid-template-columns: minmax(150px, 1.7fr) minmax(76px, .8fr) minmax(86px, .85fr) minmax(130px, 2fr) minmax(70px, .75fr) minmax(132px, .85fr) minmax(108px, auto); align-items: center; column-gap: 14px; padding: 6px 4px; }
 .wc-tr + .wc-tr { border-top: 1px solid rgb(20 20 19 / .05); }
 .wc-tr--head { padding-bottom: 8px; font-size: 13px; font-weight: 600; color: #3d3c38; }
 .wc-td { min-width: 0; }
@@ -130,7 +130,7 @@
   .wc-row--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wc-row--3 > :nth-child(3) { grid-column: 1 / -1; }
   .wc-row--2 { grid-template-columns: minmax(0, 1fr); }
-  .wc-tr { grid-template-columns: minmax(118px, 1.5fr) minmax(64px, .75fr) minmax(78px, .8fr) minmax(96px, 1.2fr) minmax(58px, .6fr) minmax(76px, .75fr) minmax(96px, auto); column-gap: 8px; }
+  .wc-tr { grid-template-columns: minmax(118px, 1.5fr) minmax(64px, .75fr) minmax(78px, .8fr) minmax(96px, 1.2fr) minmax(58px, .6fr) minmax(132px, .75fr) minmax(96px, auto); column-gap: 8px; }
   .wc-tr--head > span, .wc-td:not(.wc-td--name) { white-space: nowrap; }   /* 表头、日期、钟点不断成两行；名称在标点处换行 */
   .wc-td--media { grid-template-columns: minmax(24px, 1fr) auto; column-gap: 8px; }
 }

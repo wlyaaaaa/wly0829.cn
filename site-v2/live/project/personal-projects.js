@@ -7,19 +7,13 @@
   const id = new URLSearchParams(location.search).get('id'), page = Object.hasOwn(ids, id) ? ids[id] : '';
   if (!page) return;
 
-  const U = window.LiveUI, { esc } = U, unavailable = '暂时读不到', limit = 5;
+  const U = window.LiveUI, { esc } = U, unavailable = '待补读数';
   const owned = {
     steam: ['comparison', 'wardrobe', 'history', 'more-data'],
     emerald: ['bubbles', 'background', 'more-data'],
     github: ['profile', 'contribution-snake', 'more-data'],
     typora: ['theme', 'pdf', 'more-data'],
   };
-  const order = {
-    steam: ['comparison', 'wardrobe', 'artifacts', 'history', 'changes', 'pp-more'],
-    emerald: ['bubbles', 'background', 'artifacts', 'pp-more', 'changes'],
-    github: ['contribution-snake', 'profile', 'artifacts', 'changes'],
-    typora: ['samples', 'theme', 'artifacts', 'changes', 'pp-more'],
-  }[page];
   const icons = {
     comparison: '<path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/>',
     wardrobe: '<path d="M10 6a2 2 0 1 1 3 1.7L12 9v2l9 5.5c1 .6.6 2.5-.7 2.5H3.7c-1.3 0-1.7-1.9-.7-2.5l9-5.5"/>',
@@ -31,8 +25,6 @@
     samples: '<path d="M12 5c-2-2-5-3-9-2v16c4-1 7 0 9 2 2-2 5-3 9-2V3c-4-1-7 0-9 2Zm0 0v16"/>',
     theme: '<path d="M21 11.4a9 9 0 1 0-9.3 9.1c2 0 3-1.5 2-2.9-.7-1 .2-2 1.3-2H17a4 4 0 0 0 4-4.2Z"/><path d="M7 11h.01m2-4h.01m4-1h.01m4 3h.01"/>',
     'more-data': '<path d="M3 21h18M6 17v-4m6 4V4m6 13V8"/>',
-    artifacts: '<path d="M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/>',
-    changes: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/>',
   };
   const heading = (key, label) => `<b class="pp-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${icons[key]}</svg>${label}</b>`;
   const beijing = new Intl.DateTimeFormat('zh-CN', {
@@ -67,6 +59,7 @@
   const row = (label, value, extra = '') => `<div class="pp-row"><span>${label}</span><strong>${value}</strong>${extra}</div>`;
   const stat = (label, value, unit = '') => `<div><span>${label}</span><strong>${esc(value)}${value !== unavailable && unit ? ` <small>${unit}</small>` : ''}</strong></div>`;
   const notes = (kind, m) => m?.at ? `${kind} ${date(m.at)}` : unavailable;
+  let artifactState, artifactWatch;
 
   function adapt(raw) {
     if (page === 'emerald') document.querySelector('#pj-hero').dataset.pic = 'right';
@@ -105,20 +98,22 @@
 
   function steam(d, viewer, add) {
     const m = d.readings, delta = m.changes?.value, saved = date(m.saved_at?.value), restore = m.restore?.value;
-    const replica = (m.replica_history || m.replica)?.value, plugins = m.plugins?.value, themes = m.themes?.value;
+    const [restoreSize, restoreScope] = (restore?.text || '').split('；', 2);
+    const replica = m.replica_history?.value, plugins = m.plugins?.value, themes = m.themes?.value;
     const active = themes?.current_active ?? (delta ? themes?.active : null);
-    add('comparison', '跟现在的 Steam 对得上吗', '', `<div class="pp-split">
+    const comparison = add('comparison', '跟现在的 Steam 对得上吗', '', `<div class="pp-split">
       <div><h3>现在谁在备份</h3><p>Steam 设置跟着系统盘整盘镜像一起备份</p><p class="pp-muted">每周单独备份 11月23日 起停用</p>${link('/live/backup/?id=system_images', '去备份页看系统盘镜像')}</div>
-      <div><p>对比 ${saved} <span class="pp-no-split">的旧衣橱</span> ${old(m.changes)}</p>
+      <div><p>${esc(U.fieldText(m.saved_at?.label, viewer) || '这身打扮存下的日子')}<br>${saved}</p>
       <div class="pp-stats">${stat('多出', n(delta?.added))}${stat('改了', n(delta?.modified))}${stat('少了', n(delta?.deleted))}</div>
       ${detail(m.changes, '看改了哪些')}</div></div>`, m.changes, '这里比较已保存的 Steam 设置和现在的文件。游戏本体不在衣橱里。');
+    comparison.cutBadges = (m.changes?.cadence === 'sample' ? ' <span class="pj-cadence">定时测量</span>' : '') + old(m.changes);
     const replicaText = replica?.completed_at && `${date(replica.completed_at)} · ${({ complete: '完整', partial: '部分完成', failed: '失败' })[replica.status] || unavailable} · 核对 ${n(replica.verified_files)} 个文件 · 保留 ${n(replica.retained_generations)} 代`;
     add('wardrobe', '衣橱里有什么', `${saved} 那份旧衣橱`,
-      `<div class="pp-big"><strong>${n(restore?.files)} 个文件 · 约 ${bytes(restore?.bytes)}</strong>${detail(m.files)}</div>
-      <p>${restore ? `能直接带回 ${n(restore.restorable)} 样，其余 ${n(restore.inventory)} 个是清单` : unavailable}</p>
+      `<div class="pp-big"><strong>${esc(restoreSize || unavailable)}</strong>${detail(m.files)}</div>
+      <p>${esc(restoreScope || unavailable)}</p>
       ${row('记着的插件', plugins ? `${n(plugins.count)} 个（启用 ${n(plugins.enabled)}）` : unavailable, detail(m.plugins))}
       ${row('记着的皮肤', themes ? `${n(themes.count)} 套（正在穿：${esc(active == null ? unavailable : active || '默认皮肤')}）` : unavailable, detail(m.themes))}
-      <p class="pp-muted">旧衣橱最后一份异盘副本：${replicaText || unavailable}</p>`, m.plugins, '可直接带回的文件和清单分开。插件和皮肤取最近一次比对。', '插件、皮肤 截止');
+      <p class="pp-muted">旧衣橱最后一份异盘副本<br>${replicaText || unavailable}</p>`, m.plugins, '可直接带回的文件和清单分开。插件和皮肤取最近一次比对。', '插件、皮肤 截止');
     add('history', '换装记录', '每一份比上一份多了、少了哪个插件，换了哪套皮肤',
       `${row('每份衣橱的换装记录', `${field(m.history, viewer)} 条`, detail(m.history))}<p class="pp-muted">每周备份停用后不再新增，历史照留。</p>`,
       m.history, '按留存的衣橱逐份比较。');
@@ -201,7 +196,7 @@
     }, true);
     el.dataset.personalProject = page;
     const cards = [];
-    const add = (...args) => cards.push(card(graph, ...args));
+    const add = (...args) => { const b = card(graph, ...args); cards.push(b); return b; };
     ({ steam, emerald, github, typora })[page](d, viewer, add);
     return cards;
   }
@@ -209,98 +204,42 @@
   const desktopThumb = '/live/project/interfaces/emerald-veil/desktop-thumb.webp';
   const mobileThumb = '/live/project/interfaces/emerald-veil/mobile-thumb.webp';
   const bubbleImage = '/live/project/interfaces/emerald-veil/bubbles.webp';
-  function wallpaperRows(b, rows, items, offset) {
-    const shown = rows.map((row, i) => {
-      const it = items[offset + i], href = it?.web_open?.href || '';
-      if (typeof href !== 'string') return row;
-      const name = href.split('/').at(-1).split('.')[0];
+  function wallpaperRows(board) {
+    const list = board.querySelector('#artifacts [data-p="main"] > .pj-list-group > .rows');
+    if (!list) return;
+    let hasWallpapers = false;
+    for (const row of list.querySelectorAll(':scope > .pj-item:not(.pp-bubbles)')) {
+      const name = row.querySelector('.acts a')?.pathname.split('/').at(-1).split('.')[0];
       const thumb = name === 'emerald-elf-1440x3200' ? mobileThumb : name === 'verdant-rain-4k' ? desktopThumb : '';
-      return thumb && !it.content_locked ? { ...row, cls: `${row.cls} pp-wallpaper-card${thumb === mobileThumb ? ' pp-mobile-wallpaper' : ''}`,
-        html: `<img class="pp-wallpaper" data-preview-src="${thumb}" alt="" decoding="async">${row.html}` } : row;
-    });
-    if (offset === 0) shown.unshift({ key: 'bubbles-preview', cls: 'row row--flat pj-item pp-wallpaper-card pp-bubbles', html:
-      `<img class="pp-wallpaper" data-preview-src="${bubbleImage}" alt="" decoding="async">
+      if (!thumb) continue;
+      hasWallpapers = true;
+      if (!row.classList.contains('pp-wallpaper-card')) {
+        row.classList.add('pp-wallpaper-card', ...(thumb === mobileThumb ? ['pp-mobile-wallpaper'] : []));
+      }
+      if (!row.querySelector('.pp-wallpaper')) row.insertAdjacentHTML('afterbegin', `<img class="pp-wallpaper" data-preview-src="${thumb}" alt="" decoding="async">`);
+    }
+    list.classList.toggle('pp-wallpapers', hasWallpapers);
+    const bubble = list.querySelector(':scope > .pp-bubbles');
+    if (!hasWallpapers) { bubble?.remove(); return; }
+    if (!bubble) list.insertAdjacentHTML('afterbegin', `<li class="row row--flat pj-item pp-wallpaper-card pp-bubbles">
+      <img class="pp-wallpaper" data-preview-src="${bubbleImage}" alt="" decoding="async">
       <div class="row__text"><p class="row__main"><span class="row__title">泡泡屏保 · 画面</span></p>
       <p class="row__sub">雨林壁纸上的彩色泡泡。</p>
       <div class="acts"><a class="btn btn--sm" href="${bubbleImage}" target="_blank" rel="noopener" data-mo-press>打开画面</a></div></div>
-      <time class="pj-at" datetime="2026-11-28T04:54:53+08:00">11-28 04:54</time>` });
-    b.main.classList.add('pp-wallpapers');
-    return shown;
-  }
-
-  function compactArtifactDates(list) {
-    for (const title of list.querySelectorAll('.row__title')) {
-      for (const text of title.childNodes) {
-        if (text.nodeType !== Node.TEXT_NODE) continue;
-        const compact = text.data.replace(/(\d+)\s*月\s*(\d+)\s*日/g, '$1月$2日');
-        if (compact !== text.data) text.data = compact;
-      }
-    }
-  }
-
-  function lists({ blocks, left, right, block, arts, changeLog, changeIssue, viewer, artifactRow, loadArtifacts, loadChanges, keepWords }) {
-    for (const [key, packet, load] of [['artifacts', arts, loadArtifacts], ['changes', changeLog, loadChanges]]) {
-      let b = blocks.get(key);
-      if (!right.includes(b)) {
-        b = block(key, 'rows');
-        right.push(b);
-      }
-      U.html(b.head, heading(key, key === 'artifacts' ? '最近产物' : '最近改动'), false);
-      b.head.hidden = b.main.hidden = false;
-      b.el.classList.add('pp-paged');
-      if (!b.pager || b.pager.viewer !== viewer) b.pager = { viewer, index: 0, pending: false };
-      const state = b.pager, rows = packet && b.groupSrc || [], count = packet?.total ?? rows.length;
-      const nav = b.el.querySelector('.pp-pagination') || b.el.appendChild(document.createElement('div'));
-      nav.className = 'pp-pagination';
-      state.draw = () => {
-        const offset = state.index * limit;
-        let entries = rows.slice(offset, offset + limit);
-        const wallpaperPage = page === 'emerald' && key === 'artifacts';
-        if (key === 'artifacts' && entries.length) entries = packet.items.slice(offset, offset + limit).map((it, i) =>
-          artifactRow(page === 'steam' ? { ...it, recent_detail: '' } : it, offset + i));
-        if (wallpaperPage) entries = wallpaperRows(b, entries, packet?.items || [], offset);
-        b.el.classList.toggle('pp-multiple', packet?.total > limit || !!packet?.next);
-        U.list(b.main, entries.length ? entries : [{ key: 'pp-none', cls: 'pp-empty', html: packet && !packet.next && !changeIssue ? '暂无记录' : unavailable }], { animate: false });
-        if (key === 'artifacts' && page === 'steam') compactArtifactDates(b.main);
-        if (key === 'changes' || wallpaperPage) keepWords?.(b.main);
-        if (wallpaperPage) observeImages(b.main);
-        const issue = (key === 'changes' && changeIssue) || state.issue;
-        b.note.hidden = !issue;
-        if (issue) U.html(b.note, esc(issue), false);
-        const unit = key === 'artifacts' ? '份' : '条', more = rows.length > offset + limit || !!packet?.next;
-        const last = packet?.total != null || !packet?.next ? Math.max(1, Math.ceil(count / limit)) : '';
-        const tally = packet && (packet.total != null || !packet.next)
-          ? wallpaperPage ? `共 ${n(count)} 份成品，另有 1 张屏保画面` : `共 ${n(count)} ${unit}`
-          : packet ? `已读 ${n(rows.length)} ${unit}` : unavailable;
-        U.html(nav, `<span>${tally}</span><span>
-          <button class="more" type="button" data-step="-1" ${state.index && !state.pending ? '' : 'disabled'}>‹ 上一页</button>
-          <span aria-live="polite">${state.index + 1}${last ? ` / ${last}` : ''}</span>
-          <button class="more" type="button" data-step="1" ${more && !state.pending ? '' : 'disabled'}>下一页 ›</button></span>`, false);
-        state.loaded = rows.length;
-      };
-      nav.onclick = async event => {
-        const step = Number(event.target.closest('button')?.dataset.step), next = state.index + step;
-        if (!step || state.pending) return;
-        if (next * limit >= state.loaded && packet?.next) {
-          state.issue = '';
-          state.pending = true; state.draw();
-          try { await load(b); } finally { state.pending = false; }
-          if (next * limit >= state.loaded) state.issue = '下一页暂时读不到。';
-        }
-        if (b.pager === state && next >= 0 && next * limit < state.loaded) state.index = next;
-        if (b.pager === state) state.draw();
-      };
-      state.draw();
-    }
-    left.push(...right.splice(0));
-    const rank = b => (order.indexOf(b.group || b.key) + 1) || order.length + 1;
-    left.sort((a, b) => rank(a) - rank(b));
-    if (keepWords) left.forEach(b => { if (b.viz) keepWords(b.viz); });
+      <time class="pj-at" datetime="2026-11-28T04:54:53+08:00">11-28 04:54</time></li>`);
+    const note = board.querySelector('#artifacts [data-p="note"]')?.firstChild;
+    const label = note?.data?.replace(/^共 ([\d,]+) 份/, '成品 $1 份，另有屏保画面 1 张');
+    if (label && label !== note.data) note.data = label;
+    observeImages(list);
   }
 
   const columns = keys => keys.map(() => 0);
-  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [id]: { adapt, strip, board, lists, columns } });
+  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [id]: { adapt, strip, board, columns } });
+  if (page === 'emerald') {
+    const host = document.querySelector('#pj-board');
+    new MutationObserver(() => wallpaperRows(host)).observe(host, { childList: true, characterData: true, subtree: true, attributeFilter: ['class'] });
+  }
   if (page === 'steam') import('/live/project/interface.js')
-    .then(m => m.mountInterface(id, document.querySelector('#pj-board')))
+    .then(m => m.mountInterface(id, document.querySelector('#pj-side')))
     .catch(error => console.warn(error.message));
 })();

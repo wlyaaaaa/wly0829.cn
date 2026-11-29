@@ -1,6 +1,6 @@
 // 账房先生（/live/project/?id=personal-finance）自己的几块；page.js 只在三处接进来：adapt 改这一页的数据、strip 加关键数字第一格、board 加卡。
 // 本人 11-27 批准的样子：第一格“〈最近整月〉花了”；通栏“每月花多少、花在哪”（12 个整月堆叠柱＋本月一根虚线柱，点柱子看这个月）；
-// 左下“钱现在大概多少”（三个大数、五行账户、长期分期、对账）；右下照旧“最近改动”（page.js 画）。原来“各部分新到哪天”“账上管着什么”“更多数据”三张卡不画。
+// 左下“钱现在有多少”（三个大数、五行账户、长期分期、对账）；右下照旧“最近改动”（page.js 画）。原来“各部分新到哪天”“账上管着什么”“更多数据”三张卡不画。
 // 来源不同、新到日子不一样的数，每个都写“截止 X月X日”。访客版同一套页面、同一份接口：后台给访客的金额是 null，这里在原位画“••••”（柱顶金额也是，本人 11-27 22:55；纵轴照旧不写数）；
 // 三处挂全站同一个紫色“访客看不到”小签（本人版、访客版都挂）。
 // 数在哪：项目详情 sections 里 id="spending" 那一节的 spending、headline 两项的 value；id="balance" 那一节的 balance 一项的 value（字段见单子）。
@@ -13,8 +13,8 @@
   // —— 数怎么写 ——
   const finite = n => typeof n === 'number' && Number.isFinite(n);
   const yuan = n => `${n < 0 ? '−' : ''}¥${Math.round(Math.abs(n)).toLocaleString('zh-CN')}`;
-  // 金额：有数写数；访客那份是 null，画“••••”；本人那份没给数写“还没读到”这类全站说法
-  const money = (n, viewer) => finite(n) ? esc(yuan(n)) : viewer === 'owner' ? `<span class="fin-miss">${esc(U.collectionText())}</span>` : DOTS;
+  // 金额：有数写数；访客那份是 null，画“••••”；本人回包缺数时标待补
+  const money = (n, viewer) => finite(n) ? esc(yuan(n)) : viewer === 'owner' ? `<span class="fin-miss">待补读数</span>` : DOTS;
   const kilo = n => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n));
   const ymd = s => /^(\d{4})-(\d\d)-(\d\d)/.exec(s || '');
   const md = s => { const m = ymd(s); return m ? `${+m[2]}月${+m[3]}日` : ''; };
@@ -29,7 +29,7 @@
   const TAGS = {
     spend: ['每月花了多少钱的具体金额', '钱数只给本人看；柱子高低和各类占比访客照样看得到'],
     month: ['这个月各类花了多少钱', '钱数只给本人看；各类占比访客照样看得到'],
-    balance: ['钱现在大概多少的具体金额', '余额和欠款只给本人看；账户名、截止日期和依据访客照样看得到'],
+    balance: ['钱现在有多少的具体金额', '余额和欠款只给本人看；账户名、截止日期和依据访客照样看得到'],
   };
   const tag = key => U.visitorHiddenTag(TAGS[key][0], TAGS[key][1], 'owner');
 
@@ -100,7 +100,8 @@
     const ok = g => g && finite(g.count) && finite(g.count_at_least_100);
     const n = x => Math.round(x).toLocaleString('zh-CN');
     const r = pc?.recent_13_months, all = pc?.since_first_purchase, lines = [];
-    if (ok(r)) lines.push(`近 13 个月 ${n(r.count)} 笔消费，其中 100 元以上 ${n(r.count_at_least_100)} 笔${cutoff(r.through) ? ` · ${cutoff(r.through)}` : ''}`);
+    const through = md(r?.through);
+    if (ok(r)) lines.push(`近 13 个月 ${n(r.count)} 笔消费，其中 100 元以上 ${n(r.count_at_least_100)} 笔${through ? ` · 数据截至 ${through}` : ''}`);
     if (ok(all)) lines.push(`有记录以来 ${n(all.count)} 笔消费，其中 100 元以上 ${n(all.count_at_least_100)} 笔${ym(all.from) ? `（${ym(all.from)}）` : ''}`);
     return lines.map(t => `<p class="fin-count">${esc(t)}</p>`).join('');
   }
@@ -193,9 +194,9 @@
       ${cmp ? `<p class="fin-cmp">${cmp}</p>` : ''}${unsure ? `<p class="fin-unsure">${unsure}</p>` : ''}`;
   }
 
-  // —— 钱现在大概多少：左下一张卡（page.js 的卡片骨架，和“最近改动”两栏摆齐）——
+  // —— 钱现在有多少：左下一张卡（page.js 的卡片骨架，和“最近改动”两栏摆齐）——
   function balanceHtml(b, viewer) {
-    if (!b) return `<p class="pj-note">${esc(U.collectionText())}</p>`;
+    if (!b) return `<p class="pj-note">待补读数</p>`;
     const accounts = (Array.isArray(b.accounts) ? b.accounts : []).filter(a => a?.name);
     const big = [['能用的', b.usable], ['欠着的', b.owing], ['扣完还剩', b.remaining]]
       .map(([k, n]) => `<div><span>${k}</span><b><small>约</small>${money(n, viewer)}</b></div>`).join('');
@@ -239,7 +240,7 @@
   function board(d, viewer, graphBlock, boardEl) {
     boardEl?.classList.add('pj-board--finance');
     spending(d, viewer, boardEl);
-    const b = graphBlock('finance-balance', '钱现在大概多少');
+    const b = graphBlock('finance-balance', '钱现在有多少');
     b.group = 'finance-balance';
     // 小签直接插在卡名后面：graphBlock 每次写的卡名不变，就不会再去动它
     if (!b.head.querySelector('.live-mark')) b.head.insertAdjacentHTML('beforeend', tag('balance'));

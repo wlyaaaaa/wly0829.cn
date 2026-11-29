@@ -1,27 +1,34 @@
-function showImage(image, url, failed = null) {
+function showImage(image, url, failed = null, retrying) {
   image.onerror = () => {
     image.onerror = failed;
+    retrying?.();
     image.src = url + '?retry=1';
   };
   image.src = url;
 }
 
-export async function mountInterface(id, host, words = html => html, { embedded = false, note = '', pageSize } = {}) {
-  const response = await fetch('/live/project/interface-data.json');
-  if (!response.ok) throw new Error('界面图清单暂时读不到');
-  const shots = (await response.json())[id];
+export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize } = {}) {
+  const unavailable = () => {
+    const note = Object.assign(document.createElement('p'), { className: 'pj-note', textContent: '待补读数' });
+    if (embedded) host.append(note);
+    else host.after(note);
+  };
+  const manifest = await fetch('/live/project/interface-data.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!manifest) return unavailable();
+  const shots = manifest[id];
   if (!shots?.length) return;
 
   const style = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/live/project/interface.css' });
-  await new Promise((resolve, reject) => {
-    style.onload = resolve;
-    style.onerror = () => { style.remove(); reject(new Error('界面样式暂时读不到')); };
+  const styled = await new Promise(resolve => {
+    style.onload = () => resolve(true);
+    style.onerror = () => { style.remove(); resolve(false); };
     document.head.append(style);
   });
+  if (!styled) return unavailable();
 
   const { esc } = window.LiveUI;
   const section = document.createElement('section');
-  section.className = embedded ? 'pj-interface pj-interface--embedded' : 'pj-interface pj-card glass';
+  section.className = framed ? 'pj-interface pj-card glass' : 'pj-interface pj-interface--embedded';
   if (!embedded) section.setAttribute('aria-labelledby', 'pj-interface-title');
   section.innerHTML = `
     ${embedded ? '' : '<h2 id="pj-interface-title">界面</h2><p>点图看大图</p>'}
@@ -40,6 +47,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
       <form class="pj-interface-controls" method="dialog">
         <button type="button" class="btn btn--sm">上一张</button>
         <button type="button" class="btn btn--sm">下一张</button>
+        <a class="btn btn--sm pj-interface-original" target="_blank" rel="noopener" hidden>看原图</a>
         <button type="submit" class="btn btn--sm" autofocus>关闭</button>
       </form>
     </dialog>`;
@@ -49,6 +57,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   const frame = dialog.querySelector('figure');
   const full = frame.querySelector('img'), caption = dialog.querySelector('.pj-interface-caption');
   const status = dialog.querySelector('.pj-interface-status'), hint = dialog.querySelector('.pj-interface-scroll');
+  const originalLink = dialog.querySelector('.pj-interface-original');
   let selected = 0;
   function showReady() {
     const scrollable = shots[selected][3] || full.naturalHeight >= 3 * full.naturalWidth;
@@ -59,20 +68,23 @@ export async function mountInterface(id, host, words = html => html, { embedded 
     status.hidden = true;
     full.hidden = false;
     frame.scrollTop = 0;
+    originalLink.href = full.currentSrc || full.src;
+    originalLink.hidden = full.naturalWidth <= frame.clientWidth || !scrollable && !matchMedia('(max-width: 1100px)').matches;
     hint.hidden = !scrollable || frame.scrollHeight <= frame.clientHeight;
   }
   full.addEventListener('load', showReady);
-  function imageFailed() { status.textContent = '图片暂时打不开'; }
+  function imageFailed() { status.textContent = '待补读数'; }
   function show(index) {
     const [, original, label] = shots[index];
     selected = index;
     full.hidden = hint.hidden = true;
+    originalLink.hidden = true;
     frame.classList.remove('is-scrollable');
     frame.removeAttribute('tabindex');
     status.hidden = false;
-    status.textContent = '图片加载中';
+    status.textContent = '加载中';
     full.removeAttribute('src');
-    showImage(full, original, imageFailed);
+    showImage(full, original, imageFailed, () => { status.textContent = '正在重试'; });
     full.alt = label;
     caption.textContent = label;
     previous.disabled = index === 0;

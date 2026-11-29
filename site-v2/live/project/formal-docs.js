@@ -14,7 +14,7 @@
   const consumed = new Set(['made', 'recent', 'more-data']);
   const count = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : '—';
   const qty = (n, unit) => Number.isFinite(n) ? `${count(n)} <small>${unit}</small>` : '—';
-  const missing = '<p class="docs-unavailable">暂时读不到</p>';
+  const missing = '<p class="docs-unavailable">待补读数</p>';
 
   function adapt(raw) {
     const sections = raw.sections || [];
@@ -58,7 +58,7 @@
       <div><dt>近 30 天</dt><dd>${qty(m('signed_30d'), '版')}</dd></div>
       <div><dt>最近一次</dt><dd class="docs-date">${date(m('signed_latest')) || '—'}</dd></div></dl>`;
     const body = Number.isFinite(m('signed_versions')) ? totals + table + '<p class="docs-unavailable">上方定稿与表内三类统计有重叠，不能相加</p>' : missing;
-    return body + (noFreshRead && body !== missing ? missing : '') + foot(note(section, viewer), cutoff(at, stale || !!noFreshRead));
+    return body + foot(note(section, viewer), cutoff(at, stale || !!noFreshRead));
   }
 
   function moreData(metrics, section, size, viewer) {
@@ -86,7 +86,7 @@
       (unread ? missing : '') + foot(note(section, viewer), times);
   }
 
-  let list, view, snapshot, packet, first, offset = 0, pending = false, failed = false, watched = false;
+  let list, view, snapshot, packet, first, readState, retained = false, offset = 0, pending = false, failed = false, watched = false;
   function finalRow(row) {
     const action = U.artifactAction(row, view, href => href);
     const detail = row.solves || '';
@@ -107,12 +107,16 @@
     if (!list?.isConnected) return;
     list.setAttribute('aria-busy', String(pending));
     const rows = Array.isArray(packet?.items) ? packet.items : null;
-    const time = cutoff(packet?.at || snapshot?.at, U.isStale(packet) || U.isStale(snapshot));
+    const at = packet?.source_at || packet?.at;
+    const old = rows?.length && (pending || retained || failed || U.isStale(packet) || U.offline?.());
+    const time = old && date(at)
+      ? `<span>${U.nowrap(`数据截至 ${date(at)}`)}</span>` : cutoff(at || snapshot?.at, U.isStale(snapshot));
     const total = Number.isFinite(packet?.total) ? `<small>共 ${count(packet.total)} 份</small>` : '';
     const pager = `<div class="docs-pager">${total}<button type="button" class="more" data-docs-page="prev" ${!offset ? 'disabled' : ''}>‹ 上一页</button>
       <span>第 ${offset / step + 1} 页</span>
       <button type="button" class="more" data-docs-page="next" ${!packet?.next ? 'disabled' : ''}>下一页 ›</button></div>`;
-    const body = rows?.length ? rows.map(finalRow).join('') : `<li>${rows ? '没有定稿' : missing}</li>`;
+    const status = readState ? window.ProjectAdditions.readingStatus(readState) : '加载中';
+    const body = rows?.length ? rows.map(finalRow).join('') : `<li>${rows ? '没有定稿' : status}</li>`;
     const html = `<ol class="docs-finals">${body}</ol>` + (failed || packet?.q === 'partial' ? missing : '') + foot(pager, time);
     if (list._docsHtml !== html) {
       const focused = list.querySelector(':focus')?.dataset.docsPage;
@@ -124,12 +128,13 @@
   }
   async function turn(cursor) {
     const viewer = view, original = list;
-    pending = true; failed = false; drawList();
+    pending = true; retained = failed = false; drawList();
     try {
       const result = cursor ? await window.Live.get(resource, { cursor: String(cursor) }) : null;
       if (viewer !== view || original !== list) return;
       const next = cursor ? result?.meta?.viewer?.kind === view && result.data : first;
       if (Array.isArray(next?.items)) { packet = next; offset = cursor; }
+      else if (result?.meta?.status === 202) retained = true;
       else failed = true;
     } catch {
       if (viewer === view && original === list) failed = true;
@@ -151,7 +156,7 @@
     };
     const { metrics, summary, more } = data.docs;
     const recent = card('artifacts', '最近做出的定稿');
-    if (view !== viewer) { view = viewer; first = packet = null; offset = 0; pending = failed = false; }
+    if (view !== viewer) { view = viewer; first = packet = readState = null; offset = 0; pending = retained = failed = false; }
     snapshot = metrics.signed_30d || metrics.signed_versions;
     list = recent.viz;
     list.onclick = event => {
@@ -160,7 +165,12 @@
     };
     if (!watched) {
       watched = true;
-      window.Live.watch(resource, null, { data(value, meta) {
+      window.Live.watch(resource, null, { phase(state) {
+        if (state.meta?.viewer?.kind !== view) return;
+        readState = state;
+        retained = !!packet && state.warming;
+        drawList();
+      }, data(value, meta) {
         if (meta?.viewer?.kind !== view) return;
         first = value;
         if (!offset || packet?.at !== value?.at && !pending) { packet = first; offset = 0; }
