@@ -505,6 +505,8 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
   #automation .hc-controls:has(.hc-rounds) { min-width: 0; }
   #automation .hc-controls:has(.hc-rounds) .btn { flex: none; }
   #automation .hc-rounds { min-width: 0; text-align: end; }
+  #automation .hc-line[data-key="excerpt"]:has(.hc-rounds) { grid-template-columns: 12px minmax(0, 1fr) fit-content(calc(100% - 4.5em)); }
+  #automation [data-key="excerpt"] .hc-controls:has(.hc-rounds) { align-items: start; }
   #automation .hc-meta { font-size: 12.5px; }
 }
 </style>
