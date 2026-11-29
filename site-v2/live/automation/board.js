@@ -400,8 +400,13 @@
     ? F(p.handler_text, '谁在处理') || (p.handler ? `已交${catLabel(d, p.handler)}` : '') : '';
   function problemList(d, v) {
     if (!v.problems.length) return '<p class="au-empty">现在没有挂着的毛病。</p>';
-    const days = new Map();
-    for (const p of [...v.problems].sort((a, b) => (T.stamp(b.at) || 0) - (T.stamp(a.at) || 0))) {
+    const days = new Map(), lastResults = new Map(list(d.categories).map(c => [c.id, c.last_result]));
+    const problems = v.problems.map(p => {
+      const last = lastResults.get(p.category), run = v.byId.get(`${p.category}:${p.run_id}`);
+      const start = p.run_id && (p.started_at || (last?.run_id === p.run_id && last.started_at) || run?.startedAt);
+      return { ...p, at: start || p.at };
+    });
+    for (const p of problems.sort((a, b) => (T.stamp(b.at) || 0) - (T.stamp(a.at) || 0))) {
       const key = T.dayKey(p.at) || '';
       if (!days.has(key)) days.set(key, []);
       days.get(key).push(p);
@@ -693,10 +698,10 @@
     if (!days?.length && !hasCounts) return '—';
     const since = T.stamp(s?.recorded_since), late = since && since > (T.stamp(s.from) || 0) + 86400000;
     // 颜色跟柱图一样：成是绿字，坏了才是红字（M1096：原来整行一坏就全红，成也成了红字）
-    const nums = hasCounts ? `<span class="au-n" data-tone="ok">成 ${known(success) ? int(success) : '—'}${old ? '' : P.readingNote(successAt)}</span> · <span class="au-n"${failed > 0 ? ' data-tone="bad"' : ''}>坏 ${known(failed) ? int(failed) : '—'}${old ? '' : P.readingNote(failedAt)}</span>`
-      : '—';
-    const wrap = !hasCounts || late && (!known(success) || !known(failed));
-    return `<div class="au-trend">${days?.length ? T.posneg(days, { width: 140, height: 30 }) : ''}<span${wrap ? ' class="au-trend__wrap"' : ''}>${nums}${P.readingNote(old)}${late ? `<small><i> · </i><span class="au-nobr">${esc(T.day(s.recorded_since))} 起记</span></small>` : ''}</span></div>`;
+    const note = at => at ? `<small>${P.readingNote(at)}</small>` : '';
+    const count = (label, value, tone, at) => `<span><span class="au-n" data-tone="${tone}">${label} ${known(value) ? int(value) : '—'}</span>${old ? '' : note(at)}</span>`;
+    const nums = hasCounts ? `<span class="au-trend__nums">${count('成', success, 'ok', successAt)}${count('坏', failed, failed > 0 ? 'bad' : '', failedAt)}</span>` : '—';
+    return `<div class="au-trend">${days?.length ? T.posneg(days, { width: 140, height: 30 }) : ''}${nums}${note(old)}${late ? `<small>${esc(T.day(s.recorded_since))} 起记</small>` : ''}</div>`;
   }
   // 用谁：点了到智能体页看这一家干了多少；认不出哪一家的照原样写字
   function modelCell(c) {
