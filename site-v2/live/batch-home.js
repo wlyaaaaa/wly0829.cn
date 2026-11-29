@@ -423,8 +423,9 @@
       const [unit, verb] = ({ excerpt: ['条', '摘成'], 'ai-commitments': ['件', '做成'] })[row.id] || [row.counts_as_round === true ? '轮' : '次', '做完'];
       const failure = row.consecutive_failures >= 2 ? `连着 ${row.consecutive_failures} ${unit}没${verb}` :
         clock ? `${clock} 那${unit}没${verb}` : `有一${unit}没${verb}`;
-      const counting = row.id === 'excerpt' ? !row.finished_runs && '另计' : row.counts_as_round === false && '不算一轮';
-      const fact = problem ? failure + (counting ? homeUnit(`（${counting}）`) : '')
+      const counting = problem && (row.id === 'excerpt' ? '摘一句不计入上方轮数' :
+        row.counts_as_round === false && '还没叫 AI，不算一轮');
+      const fact = problem ? failure
         : active ? `${offline ? '当时在干' : '在干'}${activity ? `：${esc(activity)}` : ''}`
           : tone === 'closed' ? base.state === 'paused' ? '暂停' : '关着' : tone === 'ok' ? '照常'
             : homeUnit(homeClock(row.next_at, options, ['weekly-rules', 'weekly-laptop', 'weekly-live'].includes(row.id))) || ui.field(row.waiting_for);
@@ -437,10 +438,10 @@
       const restarted = problem && row.id === 'translator' && active && tone === 'bad';
       const next = restarted ? `新一轮在跑${previous ? `<span class="hc-previous">，${previous}</span>` : ''}` :
         previous && follow ? `<span class="hc-previous">${previous}&nbsp;· </span>${follow}` : previous || follow;
-      const scope = row.id === 'excerpt' ? `${runsDay ? U.date(runsDay) + ' ' : ''}另计 ` : '';
+      const scope = row.id === 'excerpt' ? `${runsDay ? U.date(runsDay) + ' ' : ''}摘句 ` : '';
       const rounds = row.finished_runs > 0 ? `<span class="hc-rounds">${esc(scope)}${esc(row.finished_runs)} 轮</span>` : '';
-      const factSep = row.id === 'excerpt' ? '&nbsp;· ' : '：';
-      const line = homeLine(row, ui, { tone, target: automationHref(row), fact, reason, next, rounds, factSep,
+      const factSep = row.id === 'excerpt' || counting ? '&nbsp;· ' : '：';
+      const line = homeLine(row, ui, { tone, target: automationHref(row), fact, reason, next: homeJoin([homeUnit(counting), next]), rounds, factSep,
         question: problem && tone === 'bad' ? ui.ask(row) : '', problem });
       (idle ? waiting : lines).push(line);
       if (idle) waitingNames.push(ui.name(row));
