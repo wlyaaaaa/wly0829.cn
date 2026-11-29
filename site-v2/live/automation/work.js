@@ -287,7 +287,7 @@
         ...list(run.facts).filter(fact => !['这轮交付', '验收人'].includes(fact.label))]);
       const latest = i + 1 === events.length;
       return `<li id="round-${esc(run.id)}" class="${step(latest)}">
-        <details data-fold-anchor${latest ? ' open' : ''}><summary class="aw-step"><time>${when(run.at)}</time><span>${words(run.label, !run.end_at && run.executor !== '派活程序' && (run.chat_state_text || '会话状态未读到'), ...chatActivity(run), outcome || host)}</span></summary>
+        <details data-fold-anchor${latest ? ' open' : ''}><summary class="aw-step"><time>${when(run.at)}</time><span>${words(run.label, !run.end_at && run.executor !== '派活程序' && run.chat_state_text, ...chatActivity(run), outcome || host)}</span></summary>
         ${labels ? `<dl class="aw-facts">${labels}</dl>` : empty('还没有本轮结果')}</details></li>`;
     }).join('')}${coming.map(name => `<li class="is-future"><p class="aw-step"><span>${name}</span></p></li>`).join('')}</ol>`;
   }

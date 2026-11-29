@@ -254,13 +254,14 @@
       : err ? `<li data-tone="amber">${ICON.warn}<div><b>出错 ${err} 次</b><span>${esc(K.field(g.errors[0].error, '清理出错原因', viewer) || '最近一次出错没有写原因')}</span>${failHtml}</div></li>`
       : `<li>${ICON.ok}<div><b>出错 0 次</b>${g.week.some(r => r.result === 'warn') ? '' : `<span>近 7 天 ${n} 轮都跑完</span>`}</div></li>`;
     const hits = g.week.reduce((s, r) => s + (num(r.protected_hits) || 0), 0);
-    const second = g.deleted ? `<li data-tone="red">${ICON.shield}<div><b>保护名单被删 ${g.deleted} 件</b><span>近 7 天 · 要马上看</span></div></li>`
-      : `<li>${ICON.shield}<div><b>保护名单被删 0 件</b><span>${cleanupWords('近 7 天一直是 0' + (hits ? ` · 碰到保护名单 ${hits} 次，都跳过了` : ''))}</span></div></li>`;
+    const deleted = `<span class="live-unit">保护名单</span><wbr><span class="live-unit">被删 ${g.deleted} 件</span>`;
+    const second = g.deleted ? `<li data-tone="red">${ICON.shield}<div><b>${deleted}</b><span>近 7 天 · 要马上看</span></div></li>`
+      : `<li>${ICON.shield}<div><b>${deleted}</b><span>${cleanupWords('近 7 天一直是 0' + (hits ? ` · 碰到保护名单 ${hits} 次，都跳过了` : ''))}</span></div></li>`;
     const minutes = num(g.last?.duration_seconds) ?? (g.last && at(g.last.started_at) ? (at(g.last.finished_at) - at(g.last.started_at)) / 1000 : null);
     const lastNote = g.last ? `上次 ${hm(g.last.finished_at)} ${g.last.result === 'ok' ? '跑完' : '结束'}${minutes != null ? ` · 用时 ${Math.max(1, Math.round(minutes / 60))} 分钟` : ''}` : '';
     const nextAt = g.next ? new Date(g.next).toISOString() : '';
     const nextText = g.next ? `下次${g.estimated ? '约 ' : ' '}${U.date(nextAt) === U.date(new Date().toISOString()) || g.next - Date.now() < 18 * 3600000 ? hm(nextAt) : when(nextAt)}` : '下次';
-    const runNote = g.running ? `<span class="task-result" data-state="running" data-result="running"><i class="task-dot" data-state="running" aria-hidden="true"></i>正在跑</span> · ${U.nowrap(hm(g.running.started_at))} 开始` : U.nowrap(lastNote);
+    const runNote = g.running ? `<span class="task-result" data-state="running" data-result="running"><i class="task-dot" data-state="running" aria-hidden="true"></i>正在跑</span>${hm(g.running.started_at) ? ` <span class="live-unit">${esc(hm(g.running.started_at))} 开始</span>` : ''}` : U.nowrap(lastNote);
     const nextNote = [runNote, ...[
       g.running && [progress(g.running, viewer, g), g.c.q === 'stale' && '旧读数'].filter(Boolean).join(' · '),
       g.estimated && `读不到自动任务的下次时间，按上次结束加 ${g.hours} 小时估`,
