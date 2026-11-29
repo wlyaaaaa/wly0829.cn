@@ -7,7 +7,7 @@
   const id = new URLSearchParams(location.search).get('id'), page = Object.hasOwn(ids, id) ? ids[id] : '';
   if (!page) return;
 
-  const U = window.LiveUI, { esc } = U, unavailable = '暂时读不到';
+  const U = window.LiveUI, { esc } = U, unavailable = '待补读数';
   const owned = {
     steam: ['comparison', 'wardrobe', 'history', 'more-data'],
     emerald: ['bubbles', 'background', 'more-data'],

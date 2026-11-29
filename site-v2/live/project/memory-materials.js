@@ -6,7 +6,7 @@
     timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric'
   });
   const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-  const missing = '暂时读不到';
+  const missing = '待补读数';
   const icons = {
     memory: '<path d="M3 8 12 3l9 5-9 5-9-5Zm0 4 9 5 9-5M3 16l9 5 9-5"/>',
     materials: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h3"/>'

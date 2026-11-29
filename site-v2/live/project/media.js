@@ -29,7 +29,7 @@
     const [y, m, d] = date.split('-').map(Number);
     return `${year ? `${y}年` : ''}${m}月${d}日`;
   };
-  const missing = '<p class="pj-note media-missing">暂时读不到</p>';
+  const missing = '<p class="pj-note media-missing">待补读数</p>';
   const cutoff = (m, includePastYear = false) => {
     const at = m?.source_at || m?.at;
     const date = day(at, includePastYear && beijingYear(at) !== beijingYear());
@@ -92,7 +92,7 @@
       const item = m[key];
       if (!item) return '';
       const label = esc(item.label);
-      if (item.value == null) return `<p>${label} · ${esc(item.unknown_text || item.scope || '暂时读不到')}</p>`;
+      if (item.value == null) return `<p>${label} · ${esc(item.unknown_text || item.scope || '待补读数')}</p>`;
       if (key === 'audio_locatable' && Number.isFinite(recordings)) {
         return `<p>${label} · <strong class="media-compact">${num(recordings)} 段里 ${num(item.value)} 段</strong><small class="media-reading-note">${scopeHtml('只算转写里带每句话时间的录音。')}</small>${cutoff(item, true)}</p>`;
       }

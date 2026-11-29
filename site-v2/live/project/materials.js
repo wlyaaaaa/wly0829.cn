@@ -4,7 +4,7 @@
   const SECTIONS = new Set(['shelf', 'refresh', 'text', 'locators', 'more-data']);
   const BACKUPS = '/live/backups/', TASK = '/live/task/?id=task-98e3035efabf9eb294064378';
   const cadence = '每天 17:10 随每日备份刷新';
-  const missing = '<p class="pj-note">暂时读不到</p>', arrow = '<span class="more__chev">›</span>';
+  const missing = '<p class="pj-note">待补读数</p>', arrow = '<span class="more__chev">›</span>';
   const paths = {
     shelf: '<path d="m2 8 10-5 10 5-10 5Z M2 12l10 5 10-5 M2 16l10 5 10-5"/>',
     search: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
@@ -97,19 +97,19 @@
     const today = dayOf(info?.newest) === date.format(new Date());
     const content = ready ? `${large(today ? '今天' : '', `${n(done)}/${n(vs.total)}`, '处走完')}${dots}
       <p class="mat-legend">${dot(true)}走完 ${dot(false)}<span>没走完（先用上次完整清单）</span></p>
-      ${vs.partial ? `<p class="mat-names">没走完的 ${count(vs.partial, '处')}：${names || (rowsPending ? U.ghost.value() : '暂时读不到')}</p>` : ''}
+      ${vs.partial ? `<p class="mat-names">没走完的 ${count(vs.partial, '处')}：${names || rowsStatus}</p>` : ''}
       <p class="mat-small"><span class="mat-phrases">${phrases([
-        `完整清单 最旧 ${stamp(info?.oldest) || '暂时读不到'}`,
-        `最新 ${stamp(info?.newest) || '暂时读不到'}`,
-      ])}</span>清单里最新的文件改于 ${stamp(fileAt) || '暂时读不到'}</p>` : missing;
+        `完整清单 最旧 ${stamp(info?.oldest) || '待补读数'}`,
+        `最新 ${stamp(info?.newest) || '待补读数'}`,
+      ])}</span>清单里最新的文件改于 ${stamp(fileAt) || '待补读数'}</p>` : missing;
     const link = go(`/live/records/?project=${ID}&section=refresh_partial`, vs?.partial > 5 ? `全部 ${n(vs.partial)} 处` : '明细');
     return card('refresh', '新放进去的找得到吗', 'search', content, noteOf(data, 'refresh'), daily(data.readings.refresh_partial), { link });
   }
   function locators(data) {
     const found = valueOf(data, 'originals_present'), checked = valueOf(data, 'last_verified'), size = valueOf(data, 'size_mismatch');
     const content = Number.isFinite(found?.present) ? `${large('', `${n(found.present)}/${n(found.total)}`, '还在原处')}
-      <p>大小和收录时不同 <b>${Number.isFinite(size) ? count(size, '份') : '暂时读不到'}</b></p>
-      <p class="mat-checked">最近一次收录或核对原件<br><b>${stamp(checked) || '暂时读不到'}</b><br><span class="mat-small">（办事那天才会变）</span></p>` : missing;
+      <p>大小和收录时不同 <b>${Number.isFinite(size) ? count(size, '份') : '待补读数'}</b></p>
+      <p class="mat-checked">最近一次收录或核对原件<br><b>${stamp(checked) || '待补读数'}</b><br><span class="mat-small">（办事那天才会变）</span></p>` : missing;
     return card('locators', '记住的还对得上吗', 'disk', content + go(BACKUPS, '原件的备份副本 → 备份'),
       noteOf(data, 'locators'), daily(data.readings.originals_present));
   }
@@ -142,7 +142,7 @@
     return card('inventory', '现场盘点', 'clip', `<p class="mat-inv-lead">另一种数法：到现场把这些地方走一遍</p>${content}`,
       U.fieldHtml(entry?.scope || data.notes.shelf, { kind: viewer }), cutoff(entry?.at || metric?.at || previous?.at, stale && !historyPage && !historyAt, entry ? '（这次盘点）' : '', '数据截至'));
   }
-  let viewer, rows, rowsPending, subscription, last, wide;
+  let viewer, rows, rowsStatus, subscription, last, wide;
   function draw() {
     if (!last || !wide?.isConnected) return;
     const open = [...wide.querySelectorAll('.pj-notes[open]')].map(el => el.closest('.mat-card').id);
@@ -166,14 +166,14 @@
     last = d.materials;
     if (kind !== viewer) {
       viewer = kind;
-      rows = undefined; rowsPending = true;
+      rows = undefined; rowsStatus = '加载中';
       historyAt = historyPage = 0;
       subscription?.stop();
       const fixture = new URLSearchParams(location.search).has('fixture');
       subscription = window.Live.watch(`projects/${ID}/records${fixture ? '-refresh_partial' : ''}`, { section: 'refresh_partial' }, { phase(state) {
         if ((state.meta?.viewer?.kind || 'public') !== viewer) return;
-        const pending = ['idle', 'wait', 'slow'].includes(state.phase);
-        if (pending !== rowsPending) { rowsPending = pending; draw(); }
+        const status = window.ProjectAdditions.readingStatus(state);
+        if (status !== rowsStatus) { rowsStatus = status; draw(); }
       }, data(payload, meta) {
         if ((meta?.viewer?.kind || 'public') !== viewer) return;
         rows = payload?.items;
