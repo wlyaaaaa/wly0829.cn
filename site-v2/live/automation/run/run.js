@@ -40,6 +40,9 @@
     const a = r.queuedAt || r.startedAt, b = r.finishedAt;
     if (!T.stamp(a)) return '';
     if (T.stamp(b)) return `${whenDay(a)}–${T.dayKey(a) === T.dayKey(b) ? T.clock(b) : whenDay(b)}`;
+    // 程序退出后发现失败的时刻可以写在页头，实际退出时刻仍然未知。
+    if (translatorProgram(r) && r.status === 'incomplete' && r.outcome === 'failed' && r.receipt.available
+        && T.stamp(r.lastAt) > T.stamp(r.startedAt || a)) return `${whenDay(a)} 排上 · ${clockOf(r, r.lastAt)} 确认没做成`;
     // 不是正在跑、又没有结束时刻和用时（没有收尾回执）：照实写没记到结束，不写用时
     return r.status !== 'running' && r.minutes == null ? `${whenDay(a)} 排上 · 没记到结束` : `${whenDay(a)} 排上`;
   };
