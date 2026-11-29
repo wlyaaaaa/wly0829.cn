@@ -430,7 +430,7 @@
   const chatHistoryReady = d => Number.isInteger(d?.board?.columns?.archived?.total) ||
     [d, d?.last_counts].some(sample => sample?.done72 != null && timed(sample.window?.to));
   const cardWarming = (id, data) => data?.q === 'warming' && !(id === 'chats' && chatHistoryReady(data));
-  const warmingHome = ['needs', 'chats', 'computer', 'phone', 'agents', 'projects'];
+  const warmingHome = ['needs', 'chats', 'computer', 'phone', 'agents', 'projects', 'tasks', 'automation'];
   const homeWaiting = s => !s?.offline && !!(s?.warming || s?.data && s.conn?.stage === 'retrying');
   function hasCardData(id, d) {
     if (!d || cardWarming(id, d)) return false;
@@ -438,6 +438,7 @@
     if (id === 'backups') return Array.isArray(d.card?.rows) || (d.summary?.sets ?? d.sets) != null || (d.items || []).length > 0 || d.restore?.some(set => set.points?.length || set.failed_points?.length);
     if (id === 'needs') return d.counts != null || (d.items || []).length > 0;
     if (id === 'automation') return hasAutomation(d);
+    if (id === 'tasks') return !!d.card || d.readable_total != null;
     if (['agents', 'ledger'].includes(id)) return d.items?.length || Object.keys(d).some(key => key !== 'items');
     if (id === 'projects') return d.total != null || d.active != null || d.frozen != null || d.items?.length || d.changes?.length;
     if (id === 'phone') return d.state === 'offline' || !!d.link?.route || !!d.received?.last_at || (d.metrics || []).some(m => m.value != null);
@@ -1225,7 +1226,7 @@
       if (id === 'automation') {
         const d = data[id];
         if (hasAutomation(d)) paintHomeStatusCard(id, d);
-        else emptyCard(id, d);
+        else emptyCard(id, d, d && !lastState?.offline ? d.q === 'warming' ? '加载中' : '' : null);
         continue;
       }
       const card = cards[id], p = parts[id];
@@ -1248,8 +1249,8 @@
     paintHTML(p.head, view.head, false);
     const source = id === 'tasks' ? data.card || data : data;
     const sample = source?.source_at || source?.at;
-    const stamp = !offline && oldReading(source) && timed(sample) && Date.parse(now) - Date.parse(sample) >= 15 * 60000 &&
-      `数据截至 ${U.date(sample)} ${U.time(sample)}`;
+    const stamp = !offline && (timed(data.retained_at) ? `（${recordStamp(data.retained_at)} 的数）`
+      : oldReading(source) && timed(sample) && Date.parse(now) - Date.parse(sample) >= 15 * 60000 && `数据截至 ${U.date(sample)} ${U.time(sample)}`);
     p.status.hidden = !stamp;
     paintHTML(p.status, stamp ? U.nowrap(stamp) : '', false);
     p.lead.hidden = !view.lead;
@@ -1289,10 +1290,10 @@
         emptyCard('tasks', { q: 'warming' });
         card.classList.remove('card--warming');
         paintHTML(p.head, U.head('计划任务', { href: href('tasks') }), false);
-        const note = offline ? U.offlineCardText() : withdrawn ? '计划任务正在更新访客版，稍后自动补上。'
+        const note = offline ? U.offlineCardText() : withdrawn ? ''
           : sectionFailure ? (loadingSection ? '' : reconnecting)
           : d?.q === 'warming' || ['idle', 'wait', 'slow', undefined].includes(state?.phase) ? '加载中'
-          : state?.meta?.status === 403 ? U.fieldText(state.text, viewer) : '清单待更新';
+          : state?.meta?.status === 403 ? U.fieldText(state.text, viewer) : '';
         p.status.hidden = !note;
         if (withdrawn) p.status.dataset.withdrawnText = note;
         paintHTML(p.status, withdrawn ? `<span>${esc(note)}</span>` : esc(note), false);
@@ -1615,7 +1616,7 @@
       rows.push({ key: 'net', cls: 'notice glass', html: `${lamp('red')}<a class="head__tail--link" href="${esc(route('/live/computer/#exits'))}">${esc(text)} <span class="more__chev">›</span></a>${U.actions(item, item.actions)}` });
     }
     if (home?.needs?.phone) {
-      const item = { id: 'phone', text: viewer === 'public' && typeof home.needs.phone.text === 'string' ? addressed(home.needs.phone.text).replace('这里的事请自己看', '相关事项等本人查看') : home.needs.phone.text, actions: [{ kind: 'copy', label: '问情况', intent: 'ask' }] };
+      const item = { id: 'phone', text: viewer === 'public' && typeof home.needs.phone.text === 'string' ? addressed(home.needs.phone.text) : home.needs.phone.text, actions: [{ kind: 'copy', label: '问情况', intent: 'ask' }] };
       rows.push({ key: 'phone', cls: 'notice glass', html: `${lamp('red')}<a class="head__tail--link" href="${esc(route('/live/notifications/'))}">${U.fieldHtml(item.text, { name: '提醒', kind: viewer })} <span class="more__chev">›</span></a>${U.actions(item, item.actions)}` });
     }
     // AI 留言（选了“实况”的那几条，后台 ai-messages 读口）：一条一行，标题、时刻，正文点“全文”展开；到期后台自己撤
@@ -1889,6 +1890,32 @@
     Light.offline(!!lastState?.offline);
     showHome();
   }
+  function retainCardFields(current, previous, keys, sampled) {
+    const retained = {};
+    for (const key of keys) {
+      const stamp = previous?.retained_fields?.[key] || sampled;
+      if (current?.[key] == null && previous?.[key] != null && timed(stamp)) retained[key] = stamp;
+    }
+    return Object.keys(retained).length ? { ...current,
+      ...Object.fromEntries(Object.keys(retained).map(key => [key, previous[key]])), retained_fields: retained } : current;
+  }
+  function retainTasks(current, previous) {
+    if (!current?.card || !previous?.card) return current;
+    const old = previous.card, stamp = blockAt(old) || blockAt(previous);
+    const card = retainCardFields(current.card, old, ['rows', 'attention', 'upcoming'], stamp);
+    return { ...current, card: { ...card,
+      state_counts: retainCardFields(card.state_counts, old.state_counts, ['running', 'unknown'], stamp) } };
+  }
+  function retainAutomation(current, previous, now) {
+    const today = current.results_today, old = previous.results_today, activeDay = today?.from || now;
+    const oldDay = old?.from || blockAt(old), week = previous.results_7d;
+    if (timed(oldDay) && timed(activeDay) && day(oldDay) === day(activeDay)) {
+      const fields = ['finished_runs', 'failed_runs'];
+      if (old.ai_seconds > 0 || old.ai_coverage_complete) fields.push('ai_seconds');
+      current.results_today = retainCardFields(today, old, fields, blockAt(old) || blockAt(previous));
+    }
+    current.results_7d = retainCardFields(current.results_7d, week, ['repaired'], blockAt(week) || blockAt(previous));
+  }
   function subscribe() {
     watch?.stop();
     scheduledWatch?.stop();
@@ -1926,8 +1953,10 @@
           const previous = home[id], stamp = cutoffAt(id, previous);
           const hasPrevious = id === 'projects' ? previous?.items?.length || Number.isInteger(previous?.active)
             : id === 'agents' ? previous?.today || previous?.providers?.length : hasCardData(id, previous);
-          if (hasPrevious && timed(stamp)) d[id] = { ...previous, stale: true, source_at: stamp };
+          if (hasPrevious && timed(stamp)) d[id] = { ...previous, stale: true, source_at: stamp, retained_at: stamp };
         }
+        if (!d.automation.retained_at) retainAutomation(d.automation, home.automation, meta.now || meta.at);
+        if (!d.tasks.retained_at) d.tasks = retainTasks(d.tasks, home.tasks);
       }
       // 快首页若只返回卡顿缺读占位，保留同一受众上一次的有效帧和覆盖截止。
       if (meta.source !== 'fallback' && kind === viewer && d.computer.missing_readings?.some(g => sp(U.fieldText(g?.name ?? g, viewer)).trim() === '卡顿')) {
@@ -2051,8 +2080,10 @@
         unreadable();
       }
       if (home && !changed && !state.offline && timed(oldNow) && timed(state.now)) {
+        const passed = row => Date.parse(oldNow) < Date.parse(row.retry_at) && Date.parse(row.retry_at) <= Date.parse(state.now);
+        if (home.tasks.card?.attention?.some(passed)) paintTaskCard();
         for (const [id, rows] of [['backups', home.backups.card?.rows], ['automation', home.automation.card?.problem_rows]]) {
-          if (rows?.some(row => Date.parse(oldNow) < Date.parse(row.retry_at) && Date.parse(row.retry_at) <= Date.parse(state.now))) {
+          if (rows?.some(passed)) {
             paintHomeStatusCard(id, home[id]);
             balanceHome();
           }

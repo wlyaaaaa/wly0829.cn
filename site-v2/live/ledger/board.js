@@ -5,6 +5,14 @@
   'use strict';
   const T = window.LiveTape, U = window.LiveUI, Live = window.Live, { esc } = U;
   const { list, known, int, dec, when, big, stamp, day } = T, R = window.LiveRuns;
+  const readings = new Map();
+  const retry = '这批记录待补读数，点这里重试 ›';
+  function previous(key, value, at) {
+    if (value == null) return readings.get(key) || [];
+    if (stamp(at) != null) readings.set(key, [value, at]);
+    return [value];
+  }
+  const readingNote = at => stamp(at) != null ? `（${esc(T.clock(at))} 的数）` : '';
   const link = (href, ...args) => T.link(R.runPage(href), ...args);
   // 截至几点：回包里这一块自己的时刻，没有就用整包读到的时刻；都没有就不写“截至”两个字（M1095：右上角只剩“截至”）
   const asOf = d => esc([d?.at, d?.as_of, state?.meta?.at].map(when).find(Boolean) || '');
@@ -44,9 +52,9 @@
   // check_count 是已经看过的次数；看满了 AI 停手
   const positive = n => Number.isInteger(n) && n > 0;
   const full = it => known(it.check_count) && positive(it.check_limit) && it.check_count >= it.check_limit;
-  const maxChecks = it => positive(it.check_limit) ? `最多 ${int(it.check_limit)} 次` : '最多看几次没读到';
+  const maxChecks = it => positive(it.check_limit) ? `最多 ${int(it.check_limit)} 次` : '';
   const checkText = it => !known(it.check_count) ? '' : full(it) ? `<b class="lg-over">${int(it.check_limit)} 次看满了，AI 停手</b>`
-    : `下次是第 ${int(it.check_count + 1)} 次看，${maxChecks(it)}`;
+    : [`下次是第 ${int(it.check_count + 1)} 次看`, maxChecks(it)].filter(Boolean).join('，');
   const span = (a, b) => a === b || !b ? when(a) : T.dayKey(a) === T.dayKey(b) ? `${when(a)}–${T.clock(b)}` : `${when(a)} – ${when(b)}`;
 
   // —— 首屏四块 ——
@@ -62,10 +70,9 @@
     const peak = Math.max(avg || 0, ...trend.map(x => x.days || 0));
     const unit = peak >= 1 ? { per: 1, name: '天' } : peak * 24 >= 1 ? { per: 24, name: '小时' } : { per: 1440, name: '分钟' };
     // 跟得最久：后台只挑 AI 正在跟的事；一件都没有时 oldest 是 null，空着时先照写后台给的 oldest_text，没给再用原来那句。
-    // 手上还有事（open 大于 0）时 oldest_text“现在没有 AI 正在跟的事”和“AI 手上 N 件”打架，不照写，写“最早那件没读到”（M675）
     // 了结的记录不满 7 天（coverage.q=partial，from 晚于 7 天前）：写清从几点起才有，不拿不全的数比进出
     const cov = d.coverage, covFrom = cov?.q === 'partial' && T.stamp(cov.from) > Date.now() - 7 * DAY ? cov.from : null;
-    const oldest = s.oldest || null;
+    const [oldest, oldestAt] = previous('oldest', s.oldest || (s.open === 0 ? false : null), d.at || state?.shownAt);
     const dots = oldest && known(oldest.check_count) && known(oldest.check_limit)
       ? `<span class="lg-dots">${Array.from({ length: oldest.check_limit }, (_, i) => `<i${i < oldest.check_count ? ' class="is-on"' : ''}></i>`).join('')}</span>看过 ${int(oldest.check_count)} 次 · 最多 ${int(oldest.check_limit)} 次` : '';
     return `<div class="tp-grid lg-top">
@@ -75,7 +82,7 @@
       <section class="tp-panel lg-cell"><h2>平均多久了结</h2><p class="tp-big">${known(avg) ? `${big(avg * unit.per, 'avg', unit.per === 1440 ? 'int' : 'dec')}<small>${unit.name}</small>` : '<span class="tp-fog">还没采上</span>'}</p>
         ${trend.filter(x => known(x.days)).length > 1 ? T.line({ series: [{ color: '#00a650', values: trend.map(x => known(x.days) ? x.days * unit.per : null) }], labels: trend.map(x => day(x.date + 'T12:00:00+08:00')), width: 300, height: 110, max: T.niceMax(Math.max(...trend.map(x => (x.days || 0) * unit.per), 1)), fmt: v => dec(v), draw: !drawn }) + `<p class="tp-small">每天往前 7 天的平均，单位${unit.name}；没有了结的日子空着。</p>` : '<p class="tp-small">只算近 7 天了结的，从 AI 接手算到了结。</p>'}</section>
       <section class="tp-panel lg-cell lg-oldest"><h2>跟得最久</h2>${oldest ? `<p class="lg-oldest__t">${link(oldest.href, F(titleOf(items.find(it => it.id === oldest.id) || oldest), '事项标题'))}</p>
-        <p class="tp-big">${big(oldest.days ?? oldest.age_days, 'oldest')}<small>天</small></p><p class="tp-small lg-oldest__n">${dots}</p>` : `<p class="tp-empty">${s.oldest_text != null && U.fieldText(s.oldest_text, viewer).trim() && !(open > 0) ? F(s.oldest_text, '跟得最久') : open === 0 ? '没有未了结的事' : '最早那件没读到'}</p>`}</section></div>`;
+        <p class="tp-big">${big(oldest.days ?? oldest.age_days, 'oldest')}<small>天</small></p><p class="tp-small lg-oldest__n">${dots}${readingNote(oldestAt)}</p>` : `<p class="tp-empty">${s.oldest_text != null && U.fieldText(s.oldest_text, viewer).trim() && !(open > 0) ? F(s.oldest_text, '跟得最久') : s.open === 0 ? '没有未了结的事' : '—'}</p>`}</section></div>`;
   }
   function pairBars(days) {
     const max = T.niceMax(Math.max(1, ...days.flatMap(x => [x.opened || 0, x.closed || 0])));
@@ -155,7 +162,8 @@
     return pts;
   }
   function track(d) {
-    const missingLimits = [!positive(d.policy?.repair_limit) && '最多修几轮', !positive(d.policy?.check_limit) && '最多看几次'].filter(Boolean).join('、');
+    const limit = key => previous(key, positive(d.policy?.[key]) ? d.policy[key] : null, d.at || state?.shownAt);
+    const [repairLimit, repairAt] = limit('repair_limit'), [checkLimit, checkAt] = limit('check_limit');
     const all = owed(d), shown = kind ? all.filter(it => kindOf(it) === kind) : all;
     const sort = rows => rows.sort((a, b) => Number(Boolean(b.overdue)) - Number(Boolean(a.overdue)) || (stamp(nextOf(a)) ?? 9e15) - (stamp(nextOf(b)) ?? 9e15));
     const blocks = { owed: sort(shown.filter(it => groupOf(it) === 'owed')), parked: sort(shown.filter(it => groupOf(it) === 'parked')) };
@@ -191,7 +199,7 @@
     };
     return `<section class="tp-panel lg-owed" id="owed"><div class="tp-panel__head"><h2>欠着 · AI 在修和到点没了结的 ${int(blocks.owed.length)} 件${U.isStale(d) || U.offline() ? '' : '<span class="lg-live">实时</span>'}<small>按下次看的日子排，到点还没看的在最前${known(d.summary?.open) && d.summary.open !== all.length ? `；后台合计 ${int(d.summary.open)} 件，这里读到 ${int(all.length)} 件` : ''}${decided(d).length ? `；${you()}定了不修的 ${int(decided(d).length)} 件不算欠着，在下面“定了不修”里` : ''}</small></h2>${asOf(d) ? `<span class="tp-asof">截至 ${asOf(d)}</span>` : ''}</div>
       ${board('owed', '没有在修的事。')}</section>
-      <section class="tp-panel lg-owed" id="parked"><div class="tp-panel__head"><h2>放着 · ${int(blocks.parked.length)} 件<small>先不动手的，每件写清为什么放着、等什么；${positive(d.policy?.repair_limit) ? `自动修理同一件修 ${int(d.policy.repair_limit)} 轮还没好，也先放到这里；` : ''}到那天还没了结就挪进欠着。${positive(d.policy?.check_limit) ? `看满 ${int(d.policy.check_limit)} 次就了结。` : ''}${missingLimits ? `${missingLimits}，这次没读到。` : ''}</small></h2></div>
+      <section class="tp-panel lg-owed" id="parked"><div class="tp-panel__head"><h2>放着 · ${int(blocks.parked.length)} 件<small>先不动手的，每件写清为什么放着、等什么；${positive(repairLimit) ? `自动修理同一件修 ${int(repairLimit)} 轮还没好，也先放到这里${readingNote(repairAt)}；` : ''}到那天还没了结就挪进欠着。${positive(checkLimit) ? `看满 ${int(checkLimit)} 次就了结${readingNote(checkAt)}。` : ''}</small></h2></div>
       ${board('parked', '没有放着的事。')}</section>`;
   }
   // “现在”竖线跟着时间往右走
@@ -223,7 +231,7 @@
   // 一件只剩摘要、没有逐轮经过时，写一句为什么
   function gapText() {
     const got = pickedState?.data;
-    if (got === undefined) return '经过正在读…';
+    if (got === undefined) return '加载中';
     const why = U.fieldText(got?.gap || got?.coverage?.gap || '', viewer).trim();
     return why ? `没有逐轮经过：${esc(why)}` : '账本只留了这一件的摘要，逐轮经过没有记下来。';
   }
@@ -291,8 +299,8 @@
     const it = { ...summary, ...fresh };
     const offlineGap = pickedState?.offlineMissing && (viewer === 'owner' ? '离线时没存这件的详情' : '');
     if (!it.id) return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2></div><p class="tp-empty">${!picked ? '点左边或上面任一件，这里看它的经过。'
-      : pickedState?.pending ? '正在读这一件…' : pickedState?.notFound ? '这件不在账上了，可能已经并进别的一件。'
-      : pickedState?.offlineMissing ? offlineGap : '这一件的详情这次没读到，再点一次可以重试。'}</p></section>`;
+      : pickedState?.pending ? '加载中' : pickedState?.notFound ? '这件不在账上了，可能已经并进别的一件。'
+      : pickedState?.offlineMissing ? offlineGap : `<button type="button" class="lg-more" data-pick="${esc(picked)}">${retry}</button>`}</p></section>`;
     const events = list(pickedState?.data?.history).length ? list(pickedState.data.history) : list(d.history).filter(r => (r.issue || r.id) === (it.issue || it.id));
     const sorted = [...events].sort((a, b) => (stamp(a.at) || 0) - (stamp(b.at) || 0));
     const groups = merge(sorted);
@@ -326,9 +334,9 @@
       return `<li${failed ? ' data-tone="bad"' : ''}><b>${head}</b>${body}${go}</li>`;
     }).join('');
     const next = nextOf(it), oldAt = when(pickedState?.shownAt);
-    const note = oldAt && (pickedState?.pending || pickedState?.failed) ? `经过截至 ${esc(oldAt)}`
-      : pickedState?.pending ? '经过正在读…' : pickedState?.offlineMissing ? offlineGap : pickedState?.failed
-        ? '逐轮经过这次没读到，先列摘要。再点这件可以重试。' : lines ? '' : gapText();
+    const note = oldAt && (pickedState?.pending || pickedState?.failed) ? readingNote(pickedState.shownAt)
+      : pickedState?.pending ? '加载中' : pickedState?.offlineMissing ? offlineGap : pickedState?.failed
+        ? `<button type="button" class="lg-more" data-pick="${esc(picked)}">${retry}</button>` : lines ? '' : gapText();
     const related = [it.task_name && `自动任务「${F(it.task_name)}」`, it.conversation_title && `对话「${F(it.conversation_title)}」`, it.project_name && `项目「${F(it.project_name)}」`].filter(Boolean).join(' · ');
     const chips = [it.state === 'working' && '正在办', it.repeat && (known(it.broken_30d) ? `近 ${int(repeatDays(d))} 天坏了 ${int(it.broken_30d)} 次` : it.reopen_count > 0 && `又出现过 ${int(it.reopen_count)} 次`), known(it.check_count) && `看过 ${int(it.check_count)} 次`, !it.settled && known(it.check_count) && maxChecks(it), it.done_when && `算完：${F(it.done_when, '怎么算完')}`].filter(Boolean);
     return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2>${link('/live/issue/?id=' + encodeURIComponent(it.id), '完整经过 ›')}</div>
@@ -474,6 +482,7 @@
     ask: () => 'AI 自动任务账本里还欠着哪些事、哪件该看了、最近了结了什么？先用大白话说，别动手。',
     onState(next) {
       const reconnected = state?.offline && !next.offline;
+      if (T.viewerOf(next) !== T.viewerOf(state) || next.meta?.publicationRevoked) readings.clear();
       state = next;
       const d = next.data;
       const want = d && !view && (autoPick ? d.summary?.oldest?.id || owed(d)[0]?.id || picked : picked);

@@ -16,7 +16,8 @@
   const route = href => { const u = new URL(href, location.origin); if (u.origin !== location.origin) return href; if (p.has('fixture')) u.searchParams.set('fixture', p.get('fixture')); return u.pathname + u.search + u.hash; };
   const site = h => typeof h === 'string' && h.startsWith('/live/') ? R.runPage(h) : '';
   const F = (v, name = '') => U.fieldHtml(v, { name, kind: viewer });
-  const { keepRowWords: keepWords } = window.AutomationPresentation;
+  const P = window.AutomationPresentation, { keepRowWords: keepWords } = P;
+  const readings = new Map();
   const T = v => U.fieldText(v ?? '', viewer).trim();
   const you = () => viewer === 'owner' ? '你' : '本人';
   const keepTitleWords = html => html.replace(/<[^>]+>|已?了结|有没有|以后|超时/g, word =>
@@ -147,6 +148,7 @@
 
     // 状态一行：灯和欠着／放着 · 在等什么（和“接下来”那句一样时不重复）· 下次几点看 · 第几次看
     const limit = positive(d.check_limit) ? d.check_limit : null, looked = Number.isInteger(d.check_count) ? d.check_count : null;
+    const [shownLimit, limitAt] = P.reading(readings, 'check-limit', limit, at);
     const full = looked != null && limit != null && looked >= limit;
     const waitOf = s.group === 'parked' ? d.park?.text != null ? d.park : d.wait : s.group === 'owed' && !s.late ? d.fixer?.text != null ? d.fixer : d.wait : null;
     const wait = waitOf?.text ?? null;
@@ -156,8 +158,8 @@
     const nextAt = !s.closed && !full && timed(d.next_at) ? d.next_at : null;
     const look = s.closed ? '' : full ? `${esc(limit)} 次看满了，AI 停手`
       : nextAt ? `<span>${s.late ? `到点没看，原定 ${clock(nextAt)}` : `下次 ${clock(nextAt)} 看`}</span>` : '';
-    const maxChecks = limit == null ? '最多看几次没读到' : `最多 ${esc(limit)} 次`;
-    const nth = s.closed || full || looked == null ? '' : `${nextAt ? `第 ${esc(looked + 1)} 次看` : `看过 ${esc(looked)} 次`}，${maxChecks}`;
+    const nth = s.closed || full || looked == null ? '' :
+      `${nextAt ? `第 ${esc(looked + 1)} 次看` : `看过 ${esc(looked)} 次`}${shownLimit == null ? '' : `，最多 ${esc(shownLimit)} 次${P.readingNote(limitAt)}`}`;
     // “等约好的时间再看”和后面“下次几点看”是一回事，有钟点时不写这半句
     const dateOnly = (d.park?.kind || d.wait?.kind) === 'wait_date' && nextAt;
     const bits = [`${st.lamp}<b>${esc(s.label)}</b>`, !dateOnly && T(wait) && nodot(T(wait)) !== nodot(T(next)) && F(nodot(wait), '在等什么') + waitTag, look, nth,
@@ -222,10 +224,11 @@
     const n = newCount ?? (Number.isInteger(f.broken_30d) ? f.broken_30d : once ? 1 : null);
     const dates = (f.broken_at || []).filter(timed);
     const lastAt = dates.at(-1) || f?.last_at;
-    const said = n != null ? `${range}坏了 ${esc(n)} 次${n > 0 && timed(lastAt) ? `，<span class="live-unit">最近一次</span> ${clock(lastAt)}` : ''}。`
-      : Number.isInteger(reopen) ? reopen > 0 ? `修好以后又出现过 ${esc(reopen)} 次。` : '修好以后没再出现过。' : '这件坏了几次，这次没读到。';
+    const text = n != null ? `${range}坏了 ${esc(n)} 次${n > 0 && timed(lastAt) ? `，<span class="live-unit">最近一次</span> ${clock(lastAt)}` : ''}`
+      : Number.isInteger(reopen) ? reopen > 0 ? `修好以后又出现过 ${esc(reopen)} 次` : '修好以后没再出现过' : null;
+    const [said, old] = P.reading(readings, 'faults', text, at);
     const handed = f?.handed_to_owner ? `已转给${you()}${site(f.owner_href) ? ` ${go(f.owner_href, '看那张卡')}` : ''}。` : rule;
-    return card(said + handed);
+    return card(`${said ?? '故障次数 —'}${P.readingNote(old)}。${handed}`);
   }
   // 坏了几次的依据（后台 broken_basis，一句话）和误判：近 30 天当时判了坏、现在不算的次数（misjudged_30d），
   // 单件回包给原记录（misjudged_records：时刻、当时记的、为什么不算、那一轮），收在“另有 N 次是误判”里，点开看。后台没给就什么都不写
@@ -323,12 +326,13 @@
   // 访客版读口撤回（503 live_publication_revoked，访客版正在重新生成）：这一件旧的标题、状态、三格、经过、右栏全清，
   // 页头大卡铺满第一屏当这一页的封面：只写这一句，配这件放大的画（账本 48，两版同一个样子；摆法在 issue.css）。
   // 先前两版只剩一条字、上下大片空，像没加载完。读口恢复后 data() 照常画回
-  const UPDATING = '这一件正在更新访客版，稍后自动补上。';
+  const UPDATING = '这件事的访客版整理好后会自动显示。';
   function updating() {
     if (ended === UPDATING) return;
     ended = UPDATING; item = at = null; history = []; misjudged = []; policy = repeat = undefined; repeatAsked = false;
+    readings.clear();
     document.title = '账本一件 · 实况';
-    U.html(part('head'), `<span class="head__lead"><span>这一件正在更新<span class="iss-nowrap">访客版</span>，</span><span>稍后自动补上。</span></span>`);
+    U.html(part('head'), `<span class="head__lead">${UPDATING}</span>`);
     part('head').classList.remove('is-long');
     for (const name of ['state', 'src']) { U.html(part(name), ''); part(name).hidden = true; }
     for (const key of ['three', 'steps', 'side']) U.html($(key), '');
@@ -350,8 +354,9 @@
     data(d, meta) {
       const kind = meta.viewer?.kind || 'public';
       if (kind !== viewer && d?.q === 'warming' && item) { item = null; empty('正在准备'); }
-      if (kind !== viewer) { viewer = kind; policy = undefined; repeat = undefined; repeatAsked = false; }
+      if (kind !== viewer) { viewer = kind; policy = undefined; repeat = undefined; repeatAsked = false; readings.clear(); }
       if (!d?.item?.id || d.q === 'warming') return;
+      if (item?.id && item.id !== d.item.id) readings.clear();
       $('rest').hidden = false; ended = false; delete hero.dataset.updating;
       at = meta.at || d.at || null; item = d.item; policy = d.policy ?? policy; history = Array.isArray(d.history) ? d.history : [];
       misjudged = Array.isArray(d.misjudged_records) ? d.misjudged_records : Array.isArray(d.item.misjudged_records) ? d.item.misjudged_records : [];
@@ -365,7 +370,7 @@
           : holding ? { ...s, shownAt: at, meta: { ...s.meta, at } } : s);
         L.offline(s.offline);
         if (s.meta?.publicationRevoked) { updating(); return; }
-        if (s.meta?.status === 403) { item = null; empty(s.text || '没有权限读这一件'); return; }
+        if (s.meta?.status === 403) { item = null; readings.clear(); empty(s.text || '没有权限读这一件'); return; }
         if (item) { if (s.offline) render(); return; }
         if (s.meta?.status === 404) {
           // 缺件回包没有 viewer；沿用授权读口核对设备，由 Live 更新版本切换。
@@ -378,13 +383,13 @@
           const related = target ? (text ? `${esc(prefix)}<br>` : '') +
             go(`/live/issue/?id=${encodeURIComponent(target.id)}`, keepTitleWords(esc(target.title))) +
             U.visitorLabel(target, '$', '换号后的那件', 'owner') : '';
-          return empty((titleLine && headline) || text || prefix || '这一件暂时读不到',
+          return empty((titleLine && headline) || text || prefix || '这件暂时打不开',
             [titleLine && `原题：${esc(originalTitle)}`, related].filter(Boolean).join('<br>'));
         }
         if (ended) return;
         const phase = readBody(s);
-        if (phase === 'gone') empty(s.viewer?.kind === 'owner' ? '离线时没存这件的详情' : '这一件暂时读不到');
-        else if (phase === 'none') empty('这一件暂时读不到');
+        if (phase === 'gone') empty('离线时没存这件的详情');
+        else if (phase === 'none') empty('这件暂时打不开');
       } finally {
         const old = !ended && item && at && !s.offline && (s.warming || s.meta?.status >= 500) && !s.meta?.publicationRevoked;
         U.blockNote(hero.querySelector('.card__body'), old && !s.fallbackNote ? { fallbackNote: `截至 ${when(at)}` } : s);
