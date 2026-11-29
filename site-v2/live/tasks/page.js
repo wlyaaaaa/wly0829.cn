@@ -642,8 +642,7 @@
       legend && esc(legend).replace(/灰格：那天没有结果记录|不用跑|停用中|这天没跑|等下一轮跑/g, '<span class="task-phrase">$&</span>'),
       ...[...new Set(rows.map(t => t.days7_gap).filter(Boolean))].map(noteField),
     ].filter(Boolean).join(' · ');
-    const confirmedEmpty = maintenance && rounds === 0 && page?.q === 'ok' && !page.read_error && !U.offline?.();
-    const statusNote = page?.gray_reason === 'stale' && (confirmedEmpty || !maintenance && dataAt) ? ''
+    const statusNote = !maintenance && dataAt && page?.gray_reason === 'stale' ? ''
       : status.note.replace(/(?:^| · )(?:有 \d+ 件事要留意|\d+ 项要处理)(?: · |$)/gu, ' · ').replace(/^(?: · )|(?: · )$/g, '');
     U.html($('note'), keepTaskWords([note, statusNote].filter(Boolean).join(' · '))); $('note').hidden = !note && !statusNote;
     drawStats(moved);
