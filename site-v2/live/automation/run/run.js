@@ -44,6 +44,9 @@
     return r.status !== 'running' && r.minutes == null ? `${whenDay(a)} 排上 · 没记到结束` : `${whenDay(a)} 排上`;
   };
   const { keepWords } = window.AutomationPresentation;
+  const translatorProgram = r => category === 'translator' && r.who?.program;
+  const programCopy = (r, html) => translatorProgram(r) ? html.replace(/这一轮(?=没做成|做成了)/gu, '那次')
+    .replace(/。\s*(仍用第\s*\d+\s*版)/gu, '；$1') : html;
   // 标题后面的签不单独掉到下一行：和标题最后两个字（或最后那个日期时刻）连在一起换行
   const withTag = (html, tag) => !tag ? html : /<span class="live-unit">[^<]*<\/span>$/.test(html) ? html.replace(/(<span class="live-unit">[^<]*<\/span>)$/, `<span class="ar-tail">$1${tag}</span>`)
     : /(?:&[#\w]+;|[^<>&\s]){1,2}$/.test(html) ? html.replace(/((?:&[#\w]+;|[^<>&\s]){1,2})$/, `<span class="ar-tail">$1${tag}</span>`) : html + tag;
@@ -73,7 +76,7 @@
     if (!h) return '';
     const names = [r.subject ? plainOf(r.subject.title) : '', plainOf(name()), R.NAMES[category] || ''].filter(Boolean);
     if (names.some(n => h === n || h.startsWith(`${n} · `)) || (s && norm(h).endsWith(norm(s)))) return '';
-    return F(r.headline, '这一轮的结局');
+    return programCopy(r, F(r.headline, '这一轮的结局'));
   }
   function title(r) {
     if (r.excerptFallback) return '没写成摘要';
@@ -115,7 +118,7 @@
     const runSpan = R.minutesBetween(r.startedAt, r.finishedAt);
     const workLabel = !longerThanChat(r, d) ? 'AI 实际 ' : T.dec(runSpan) === T.dec(r.workedMinutes)
       ? `任务运行 ${T.when(r.startedAt)} 起，` : '后台记录用时 ';
-    const time = [clockRange(r), whole != null && `整轮 ${T.dec(whole)} 分钟`,
+    const time = [clockRange(r), whole != null && `${translatorProgram(r) ? '用时' : '整轮'} ${T.dec(whole)} 分钟`,
       elapsed && `已跑 ${elapsed}`,
       r.status !== 'running' && !r.who?.program && r.workedMinutes != null && `${workLabel}${T.dec(r.workedMinutes)} 分钟`].filter(Boolean).join(' · ');
     // 型号点了到智能体页看这一家干了多少（和自动任务页“用谁”那一列同一个去处）；程序自己办的、认不出哪一家的照原样写字
@@ -286,14 +289,15 @@
     const promptTag = asTitle && !U.visitorWholeHidden(d) ? U.visitorLabel(d, 'title', '交给 AI 的原话', viewer) : '';
     const prompt = program ? '' : !promptText && retired ? '' : promptText ? `<details class="ar-say-fold" id="ar-prompt" data-fold-anchor><summary class="live-disclosure"><span class="ar-open">交给 AI 的原话 ›</span><span class="ar-shut">收起交给 AI 的原话 ‹</span>${promptTag}</summary>${R.original(promptText)}</details>`
       : `<p class="ar-msg__more"><a href="${esc(T.path('/live/automation/', { type: category }) + `#prompt-${category}`)}">这一类交给 AI 的原话 ›</a></p>`;
-    return { at: start, html: say({ who: 'dispatcher', name: '派活程序', at: clockOf(r, start), body: `排上这一轮：${reason}${look}${program ? '这一轮由程序直接办，没叫 AI。' : ''}`, after: resumes + prompt }) };
+    const intro = translatorProgram(r) ? '这一回由程序直接办，没叫 AI，不算一轮。' : program ? '这一轮由程序直接办，没叫 AI。' : '';
+    return { at: start, html: say({ who: 'dispatcher', name: '派活程序', at: clockOf(r, start), body: `排上${translatorProgram(r) ? '这一次' : '这一轮'}：${reason}${look}${intro}`, after: resumes + prompt }) };
   }
 
   // 最后派活程序说结论：做完的照这一轮的结局，暂缓的写为什么先放着，没做成的照真原因（stop：停在哪一步、几点再接着做）
   function closing(r, lastWords) {
     const end = r.finishedAt || r.lastAt, after = r.resumedBy ? other(r.resumedBy) : null;
     const later = r.resumedBy ? `<p class="ar-msg__more"><a href="${esc(R.runPath(category, r.resumedBy))}">${after ? `${esc(clockOf(r, after.startedAt))} ` : '后来'}那一轮接着做 ›</a></p>` : '';
-    const note = F(r.receipt.closingNote, '结局');
+    const note = programCopy(r, F(r.receipt.closingNote, '结局'));
     let body, tone, original = '', used = '';
     if (r.excerptFallback && r.receipt.originalText.trim()) {
       const reply = originalReply(r.receipt.originalText);

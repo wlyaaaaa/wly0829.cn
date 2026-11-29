@@ -659,8 +659,8 @@
   }
   const keepDates = html => html.replace(/<[^>]*>|(?:\d{1,2}-\d{1,2}|\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
-  const sentenceSegments = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
   const categoryReadings = new Map();
+  const expandedResults = new Set();
   const categoryReading = (c, key, value, at = state?.shownAt || state?.data?.at) => P.reading(categoryReadings, c.id + ':' + key, value, at);
   function lastCell(c, problem) {
     const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
@@ -675,14 +675,13 @@
     const bare = s => s.trim().replace(/[。.]$/, '');
     const duplicate = typeof headline === 'string' && typeof r.text === 'string' && bare(headline) === bare(r.text);
     const result = c.id === 'translator' ? R.oneVersion(r.text) : r.text;
-    const sentences = [...sentenceSegments.segment(U.fieldText(result, viewer).trim())];
-    const brief = sentences.length > 2 ? sentences[0].segment + sentences[1].segment.trimEnd() : '';
-    const shown = brief && typeof result === 'object' ? { ...result, value: brief, text: brief } : brief || result;
     const detail = [today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' · ');
-    const words = duplicate ? '' : keepDates(F(shown, '上次结果'));
+    const words = duplicate ? '' : keepDates(F(result, '上次结果'));
     const copy = once ? words.replace('这一轮没做成', '那次没做成') : words;
     const text = c.id === 'auto-repair' ? copy.replace(/\p{Script=Han}{5,8}[。！？]$/u, '<span class="au-nobr">$&</span>') : copy;
-    const summary = text ? `<span class="au-last-summary">${wordsIn(text)}</span>` : '';
+    const open = expandedResults.has(c.id), id = `last-result-${esc(c.id)}`;
+    const summary = text ? `<span class="au-last-summary" id="${id}">${wordsIn(text)}</span>
+      <button type="button" class="au-how" data-last-result="${esc(c.id)}" aria-controls="${id}" aria-expanded="${open}" hidden>${open ? '收起' : '展开&nbsp;›'}</button>` : '';
     const foot = detail ? `<small${today ? ' class="au-today"' : ''}>${detail}</small>` : duplicate ? '—' : '';
     return today ? foot + summary : summary + foot;
   }
@@ -799,6 +798,14 @@
   const feed = d => { const got = collect(d); return R.ticker(d, got.legacy ? null : got.rows, viewer); };
 
   let drawn = false;
+  function measureResults() {
+    for (const button of page.root.querySelectorAll('[data-last-result]')) {
+      const summary = button.previousElementSibling;
+      const long = summary.scrollHeight > parseFloat(getComputedStyle(summary).lineHeight) * 4 + 1;
+      summary.classList.toggle('is-clipped', long && button.getAttribute('aria-expanded') !== 'true');
+      button.hidden = !long;
+    }
+  }
   function heading(d) {
     const old = P.staleAt(state);
     const whenRead = when(old || state?.shownAt || d?.at);
@@ -811,7 +818,7 @@
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
-    if (kind !== viewer || state?.meta?.publicationRevoked) { lastDispatch = {}; categoryReadings.clear(); }
+    if (kind !== viewer || state?.meta?.publicationRevoked) { lastDispatch = {}; categoryReadings.clear(); expandedResults.clear(); }
     viewer = kind;
     if (!d) {
       T.paint(page.root, heading(null) + buttons({}, { counts: {} }) + T.placeholder(null, '自动任务'));
@@ -822,6 +829,7 @@
     T.paint(page.root, R.asOwner(`${heading(d)}
       ${T.stateNote(state)}${pauses(d)}${buttons(d, v)}
       ${all ? `${table(d, v)}<div class="tp-grid au-top">${results(d)}${usage(d)}</div>` : `<div class="au-list">${lists(d, v)}</div>`}`, viewer));
+    if (all) measureResults();
     drawn = true;
     const news = feed(d);
     page.tick.set(news.length || !state.offline ? news : [{ text: '正在重连' }], { off: state.offline });
@@ -908,6 +916,8 @@
   page = T.boot({ resource: 'automation', back: '/live/#automation',
     ask: () => '请看实况自动任务页：后台 AI 现在在干什么、刚跑完什么、哪类坏了或停着、要不要我出面。先用大白话说，别动手。',
     onState(next) { state = next; schedule(); } });
+  new ResizeObserver(measureResults).observe(page.root);
+  document.fonts.ready.then(measureResults);
   const tickerWindow = document.querySelector('#tp-ticker .tp-ticker__window');
   const tickerTrack = tickerWindow.firstElementChild;
   // 钟点整组进出左边的渐隐区，正文仍照常滚动。
@@ -928,6 +938,15 @@
     Live.watch('ledger', {}, { phase(st) { ledger = st; schedule(); } });
   });
   page.root.addEventListener('click', async e => {
+    const expand = e.target.closest('[data-last-result]');
+    if (expand) {
+      const id = expand.dataset.lastResult, open = !expandedResults.has(id);
+      if (open) expandedResults.add(id); else expandedResults.delete(id);
+      expand.setAttribute('aria-expanded', String(open));
+      expand.innerHTML = open ? '收起' : '展开&nbsp;›';
+      expand.previousElementSibling.classList.toggle('is-clipped', !open);
+      return;
+    }
     const toggle = e.target.closest('[data-toggle]'), pause = e.target.closest('[data-pause]');
     const pick = e.target.closest('[data-view]'), clear = e.target.closest('[data-clear]'), day = e.target.closest('[data-day]');
     // 四个按钮：换下面那块，按钮停在原处

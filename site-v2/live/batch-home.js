@@ -507,7 +507,7 @@
       const ruleAt = Number.isFinite(Date.parse(d.at)) ? U.time(d.at) : '';
       const ruleSample = ruleVersion
         ? (ruleAt ? `<span class="b6-rule-part">三家开场读的规矩 ${ruleVersion} · </span><wbr><span class="b6-rule-part">${esc(ruleAt)} 读到</span> ` : '')
-        : '没读到 ';
+        : '';
       const work = row => {
         const t = row.today;
         if (!t) return `<span class="b6-host__work">${v.noToday ? '' : `${offline ? '当时' : '今天'}的数 ${num(null)}`}</span>`;
@@ -520,7 +520,7 @@
       const together = x => x >= 10 ? Math.round(x) : Math.round(x * 10) / 10;
       return { tone, head: cardTitle('智能体', href, tone, status) + `<span class="b6-date">${esc(v.date)}</span>`, body:
         // 后台这一块没给今天的数（today 为空）：不画“··”免得像还在加载，写明没送到、最近一次是几点读到的（主持 11-24 06:12）
-        (v.noToday ? `<div class="b6-big"><strong>${offline ? '当时没读到工时' : '今天的数还没送到'}</strong>${v.at ? `<span class="b6-big__aside">最近一次记录于 ${esc(v.at)}</span>` : ''}</div>`
+        (v.noToday ? `<div class="b6-big"><strong>${offline ? '当时的工时没有记录' : '今天的数还没送到'}</strong>${v.at ? `<span class="b6-big__aside">最近一次记录于 ${esc(v.at)}</span>` : ''}</div>`
           // 这句点进智能体页“三家干了多少”那块（#hours），时间直接选“今天”和这里对得上（?hours=today），不预先选哪一家（M738）
           // 小时数是叠加的（同时在干的分别算），写明“叠加”，旁边小字“平均同时 N 个在干”，一天过 24 小时也看得懂（主控 11-26 03:50 点名）
           : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${offline ? homeUnit(reading) + ' ' : '今天'}三家叠加干了 <em>${num(displayTotal)}</em> 小时 ›</a></strong><span class="b6-big__aside">${v.together ? `平均同时 ${esc(together(v.together))} 个在干 · ` : ''}${own}说了 ${num(v.said)} 句</span></div>`) + `

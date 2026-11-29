@@ -26,7 +26,7 @@ window.LegacyAutomation = function (bar) {
   let packet, shownAt, viewer = 'public', connection;
   const readings = new Map();
   const retained = (value, at) => at
-    ? `<span class="automation-gap">${value}<wbr><small class="live-unit">${P.readingNote(at)}</small></span>` : value;
+    ? `<span class="automation-gap">${value}<small>（<span class="live-unit">${esc(U.time(at))}</span><wbr> 的数）</small></span>` : value;
   function cell(key, current, at = shownAt, empty = '—') {
     const [value, previousAt] = P.reading(readings, key, current, at);
     return value == null ? empty : retained(value, previousAt);
@@ -106,11 +106,12 @@ window.LegacyAutomation = function (bar) {
   }
   function renderSummary(all, planned, known, waiting, rosterAt) {
     const activity = packet?.automation_activity, historical = activity?.recent;
-    const runs = Array.isArray(historical) && (historical.length || activity.today_runs_q === 'ok')
+    const runs = Array.isArray(historical) && historical.length
       ? historical.filter(r => !hidden(r) && time(r.start || r.end)).map(run => ({ t: run, run }))
-      : all.flatMap(t => hidden(t) ? [] : (t.recent || []).filter(r => time(r?.start || r?.end)).map(run => ({ t, run })));
+      : all.flatMap(t => hidden(t) ? [] : (t.recent?.length ? t.recent : [t.last]).filter(r => time(r?.start || r?.end)).map(run => ({ t, run })));
     const latest = runs.sort((a, b) => Date.parse(b.run.start || b.run.end) - Date.parse(a.run.start || a.run.end)).slice(0, 5);
-    const knownRecent = activity?.today_runs_q === 'ok' && Array.isArray(historical);
+    const knownRecent = Array.isArray(historical) && !historical.length && (activity.today_runs_q === 'ok' ||
+      packet?.q === 'ok' && packet.total === 0 && !packet.next);
     const [display = [], previousRecentAt] = P.reading(readings, 'recent-runs',
       latest.length || knownRecent ? latest : null, activity?.at || rosterAt);
     U.list($('recent'), (display || []).map(({ t, run }) => {
@@ -147,7 +148,7 @@ window.LegacyAutomation = function (bar) {
       return `<div><dt>${P.keepWords(label)}</dt><dd class="${value == null || previousAt ? 'is-word' : dated ? 'is-dated' : ''}">${text == null ? waiting ? '加载中' : '—' : retained(text, previousAt)}</dd></div>`;
     }).join(''));
     const note = previousRecentAt ? P.readingNote(previousRecentAt)
-      : !display?.length ? waiting ? '加载中' : knownRecent ? '最近没有开工记录。' : ''
+      : !display?.length ? waiting ? '加载中' : knownRecent ? '这段时间 AI 没有自己开工。' : '这段时间还没有可确认的开工记录。'
         : (activity ? activity.today_runs_q === 'partial' : partial) ? '按已读到的开工时间排列。' : '';
     const readFrom = activity?.first_read_at, readTo = activity?.at;
     const readNote = !previousRecentAt && time(readTo) && `开工回执读于 ${time(readFrom) && readFrom !== readTo ? `${time(readFrom)} 至 ` : ''}${time(readTo)}`;

@@ -83,9 +83,12 @@
         counted: num(f.counted_bytes), header: num(f.excluded_header_bytes) };
       return { ...row, doc: Object.hasOwn(f, 'text') ? file(f) : null };
     });
-    return { files, count: num(r.file_count) ?? files.length, bytes: num(r.bytes), tokens: num(r.tokens), characters: characters(r),
+    const count = num(r.file_count) ?? files.length;
+    const tokens = Array.isArray(r.files) && files.length === count && files.every(f => known(f.tokens))
+      ? files.reduce((sum, f) => sum + f.tokens, 0) : num(r.tokens);
+    return { files, count, bytes: num(r.bytes), tokens, characters: characters(r),
       nonblank: Object.hasOwn(r, 'non_whitespace_characters'), samples: list(r.context_samples), hostLast: r.context_host_last_at,
-      method: String(r.count_method || ''), limit: num(r.token_limit), left: num(r.tokens_remaining), staleAt: staleAt(r) };
+      method: String(r.count_method || ''), limit: num(r.token_limit), staleAt: staleAt(r) };
   }
 
   // —— 把一份入口原文切成段：按一、二级标题切，同一段里再按“和规则页一样／只这家有／共用”分开 ——
@@ -192,10 +195,10 @@
   }
 
   // —— 画 ——
-  const words = n => known(n) ? `${int(n)} 字` : '字数没读到';
+  const words = n => known(n) ? `${int(n)} 字` : '—';
   // 规矩版本号点了去规则页（本人 11-24：“规则E多少多少可以跳转到规则页”），别的字不动
   function versionText(m, h) {
-    if (!h.version) return '<span class="op-warn">版本没读到</span>';
+    if (!h.version) return '';
     const ver = link(m.rulesHref, esc(h.version));
     if (h.current === true) return `${ver} 当前版`;
     if (h.current === false) return `<span class="op-warn">${ver}，${h.behind > 0 ? `比当前版 ${esc(m.active)} 落后 ${h.behind} 版` : `不是当前版${m.active ? ' ' + esc(m.active) : ''}`}</span>`;
@@ -210,15 +213,14 @@
   const modeOf = m => m.modes.find(x => x.id === mode) || m.modes[0];
   const whenOpen = o => o.id === 'no_project' ? `${o.name}时` : `选${/^[A-Za-z0-9]/.test(o.name) ? ' ' : ''}${o.name}时`;
   const agyEstimate = r => r.method === 'antigravity_settings_estimate' || r.method === 'antigravity_settings';
-  const approx = r => r?.method === 'o200k_base_estimate' || Boolean(r && agyEstimate(r));
-  const tokens = (n, r) => known(n) ? `${approx(r) ? '约 ' : ''}<b>${int(n)}</b> token` : 'token 没算出来';
-  const staleNote = x => x?.staleAt ? `<small class="op-stale">上次估算于 ${esc(when(x.staleAt))}</small>` : '';
-  const EV = { observed: '看到的', inferred: '按加载规则推算', unavailable: '读不到' };
+  const tokens = n => known(n) ? `<b>${int(n)}</b> token` : 'token 没算出来';
+  const staleNote = x => x?.staleAt ? `<small class="op-stale">（${esc(T.clock(x.staleAt))} 的数）</small>` : '';
+  const EV = { observed: '看到的', inferred: '按加载规则推算', unavailable: '未采集到' };
   const ev = kind => `<span class="op-ev" data-ev="${EV[kind] ? kind : 'unavailable'}">${EV[kind] || '没标'}</span>`;
   function modeRow(m, h) {
     const o = modeOf(m);
     const pills = m.modes.map(x => { const r = x.hosts[h.id];
-      return `<button type="button" data-mode="${esc(x.id)}" aria-pressed="${x === o}">${esc(x.name)} · ${r ? `${int(r.count)} 份` : '没读到'}</button>`; }).join('');
+      return `<button type="button" data-mode="${esc(x.id)}" aria-pressed="${x === o}">${esc(x.name)}${r ? ` · ${int(r.count)} 份` : ''}</button>`; }).join('');
     const hint = o.project ? `从 <code>${esc(o.project)}</code> 开对话时` : '选了项目，会多读那个项目自己的规矩';
     return `<div class="op-modes" data-host="${h.id}" role="group" aria-label="开法"><span class="op-modes__label">开法</span>${pills}<span class="op-modes__hint">${hint}</span></div>`;
   }
@@ -238,7 +240,7 @@
   function fileRow(f, i, r) {
     return `<div class="op-fr"${f.project ? ' data-scope="project"' : ''}><span class="op-fr__no">第 ${i + 1} 份</span>
       <code class="op-fr__path">${esc(f.path || '没写路径')}</code><small class="op-fr__note">${fileNote(f, r)}</small>
-      <span class="op-fr__num">${tokens(f.tokens, r)}</span>${ev(f.load)}</div>`;
+      <span class="op-fr__num">${tokens(f.tokens)}</span>${ev(f.load)}</div>`;
   }
   function howCounted(r) {
     if (agyEstimate(r)) {
@@ -248,24 +250,24 @@
       const cap = known(r.limit) ? (r.limit % 10000 === 0 ? `${r.limit / 10000} 万` : int(r.limit)) : '';
       return `每份按字节数除以 3、向上取整${heads ? `；${heads}，不算` : ''}。${cap ? `${cap} token 是全局规则和项目规则合用的上限，超了，大的几份改成用到时再读。` : ''}`;
     }
-    if (r.method === 'o200k_base_estimate') return 'token 按 GPT 的分词表估。';
+    if (r.method === 'o200k_base_estimate') return 'token 按 GPT 的分词表计数。';
     return '还不知道这家怎么数 token。';
   }
   function filesCard(m, h) {
     const o = modeOf(m), r = o.hosts[h.id];
     const attrs = `class="tp-panel op-files" data-host="${h.id}"${fresh ? ' data-fresh' : ''}`;
-    if (!r) return `<section ${attrs}><div class="op-files__head"><h2>${esc(whenOpen(o))}读哪几份</h2></div><p class="tp-empty">${h.name} ${esc(whenOpen(o))}读哪几份，这一轮没读到。</p></section>`;
+    if (!r) return `<section ${attrs}><div class="op-files__head"><h2>${esc(whenOpen(o))}读哪几份</h2></div><p class="tp-empty">${h.name} 这种开法的文件清单暂时不可用。</p></section>`;
     let sum;
     if (known(r.limit)) {
       const over = known(r.tokens) && r.tokens > r.limit;
-      const left = over ? `<em data-tone="over">超了 ${int(r.tokens - r.limit)}</em>` : known(r.left) ? `<em>还剩 ${T.big(r.left, `op-left-${h.id}`)}</em>` : '';
-      const budget = known(r.tokens) ? `约 <b>${T.big(r.tokens, `op-tok-${h.id}`)}</b> / ${int(r.limit)} token` : 'token 没算出来';
+      const left = over ? `<em data-tone="over">超了 ${int(r.tokens - r.limit)}</em>` : known(r.tokens) ? `<em>还剩 ${int(r.limit - r.tokens)}</em>` : '';
+      const budget = known(r.tokens) ? `<b>${int(r.tokens)}</b> / ${int(r.limit)} token` : 'token 没算出来';
       sum = `<p class="op-files__sum"><span>${budget}</span>${left}</p>
         ${known(r.tokens) ? `<div class="op-gauge"${over ? ' data-tone="over"' : ''}><i style="width:${Math.min(100, r.tokens / r.limit * 100).toFixed(1)}%"></i></div>` : ''}`;
     } else {
       const base = m.modes.find(x => x.id === 'no_project')?.hosts[h.id], more = o.id !== 'no_project' && base ? r.count - base.count : null;
       const delta = known(more) ? `<em>${more > 0 ? `比无项目多读 ${int(more)} 份` : '和无项目读的一样'}</em>` : '';
-      sum = `<p class="op-files__sum"><span>${known(r.tokens) ? `合计${approx(r) ? '约' : ''} <b>${T.big(r.tokens, `op-tok-${h.id}`)}</b> token` : 'token 没算出来'}</span>${staleNote(r)}${delta}</p>`;
+      sum = `<p class="op-files__sum"><span>${known(r.tokens) ? `合计 <b>${int(r.tokens)}</b> token` : 'token 没算出来'}</span>${staleNote(r)}${delta}</p>`;
     }
     const own = r.files.filter(f => !f.project).length, extra = r.files.length - own;
     const rows = r.files.map((f, i) => (extra && i === 0 ? '<h3 class="op-files__group">全局入口</h3>' : '')
@@ -279,7 +281,7 @@
     const size = known(full) ? `${int(full)} 字节` : old ? `${int(old.full)} 字节（${T.clock(old.asOf)} 的数）`
       : sized.length ? `${int(sized.length)} 份文件共 ${int(bytes)} 字节` : '';
     const total = [`合计 ${int(r.count)} 份`, words(r.characters), size,
-      known(r.tokens) ? `${approx(r) ? '约 ' : ''}${int(r.tokens)} token` : 'token 只算了一部分'];
+      known(r.tokens) ? `${int(r.tokens)} token` : 'token 只算了一部分'];
     const onlyFile = r.files.length === 1 && r.count === 1 ? r.files[0] : null;
     const repeatsTotal = onlyFile?.read && known(r.bytes) && known(r.tokens) && r.bytes === onlyFile.bytes && r.tokens === onlyFile.tokens;
     // 签的说明只写这一家这种开法里真出现的那几种（Claude 全是“按加载规则推算”时，不再列一条用不上的“看到的”）
@@ -320,7 +322,7 @@
   }
   function body(m, h) {
     const on = Boolean(m.modes), r = on && modeOf(m).hosts[h.id];
-    if (on ? !r : !h.present) return `<p class="tp-empty">${h.name} 这种开法要读的规矩原文这一轮没读到，下一轮会自动再读。</p>`;
+    if (on ? !r : !h.present) return `<p class="tp-empty">${h.name} 这种开法的规矩原文暂时不可用。</p>`;
     const globals = new Map(h.files.filter(f => f.path).map(f => [pathKey(f.path), f]));
     const files = on ? r.files.map(f => {
       const doc = f.doc || globals.get(pathKey(f.path)) || globals.get(pathKey(f.resolved));
@@ -329,15 +331,14 @@
     }) : h.files;
     if (!files.length) return `<p class="tp-empty">${h.name} 这种开法没有要读的规矩文件。</p>`;
     const many = files.length > 1;
-    const near = r ? approx(r) : h.id !== 'antigravity';
     const one = (f, i, key) => {
       // 有开法时每份都写路径和 token（和上面“读哪几份”的第几份对得上）；后台还没给开法时照改之前的样子。
       // 访客版这一份换了说法的，本人版在抬头挂全站同一个“对外换了说法”小签
       const file = (on && f.path) || f.name || '没写文件名';
       const path = pathParts(esc(file));
       const top = many || on ? `<p class="op-file"><b>第 ${i + 1} 份 · ${path}</b><span>${f.rewritten ? U.visitorRewrittenTag('这一份', '', viewer) : ''}${[words(f.characters),
-        on && known(f.tokens) && `${near ? '约 ' : ''}${int(f.tokens)} token`].filter(Boolean).join(' · ')}</span></p>` : '';
-      if (!f.readable) return `${top}<p class="tp-empty">这一份读不到原文。</p>`;
+        on && known(f.tokens) && `${int(f.tokens)} token`].filter(Boolean).join(' · ')}</span></p>` : '';
+      if (!f.readable) return `${top}<p class="tp-empty">这一份的原文暂时不可用。</p>`;
       if (!f.blocks.length) return `${top}<p class="tp-empty">这一份是空的。</p>`;
       return top + f.blocks.map((b, j) => blockHtml(b, h, `same-${key}-${j}`)).join('');
     };
@@ -370,9 +371,9 @@
   }
   // 有开法时：几份、多少 token 跟着选的开法变；“只它有的几段”是全局入口原文里的，不跟开法变
   function cmpNum(m, h) {
-    if (!m.modes) return `<span class="op-cmp__num">${h.present ? `${words(h.characters)} · 只它有的 ${h.only.length} 段` : '这一轮没读到'}</span>`;
+    if (!m.modes) return `<span class="op-cmp__num">${h.present ? `${words(h.characters)} · 只它有的 ${h.only.length} 段` : '—'}</span>`;
     const r = modeOf(m).hosts[h.id];
-    const size = !r ? '这种开法没读到' : `${int(r.count)} 份 · ${!known(r.tokens) ? 'token 没算出来' : `${approx(r) ? '约 ' : ''}${int(r.tokens)}${known(r.limit) ? ` / ${int(r.limit)}` : ''} token${staleNote(r)}`}`;
+    const size = !r ? '—' : `${int(r.count)} 份 · ${!known(r.tokens) ? 'token 没算出来' : `${int(r.tokens)}${known(r.limit) ? ` / ${int(r.limit)}` : ''} token${staleNote(r)}`}`;
     return `<span class="op-cmp__num">${size}</span>${h.present ? `<span class="op-cmp__num">只它有的 ${h.only.length} 段</span>` : ''}`;
   }
   function compare(m) {
@@ -384,7 +385,7 @@
       ${h.current === false ? `<p class="op-cmp__ver op-warn" data-host="${h.id}">${h.version ? `${link(m.rulesHref, esc(h.version))} ` : ''}不是当前版</p>` : ''}`).join('')}</aside>`;
   }
   function charterOnly(m) {
-    return `<div class="tp-panel op-main"><p class="tp-note" data-tone="off">这一轮只读到规则页的正文${m.charter?.version ? `（${link(m.rulesHref, esc(m.charter.version))}）` : ''}，三家开场页的原文没读到。</p>
+    return `<div class="tp-panel op-main"><p class="tp-note" data-tone="off">三家开场页的原文暂时不可用。${m.charter?.version ? `规则页正文为 ${link(m.rulesHref, esc(m.charter.version))}。` : ''}</p>
       <p class="tp-small">和规则页一样的部分在${link(m.rulesHref, '规则页 ›')}</p></div>`;
   }
   function feed(m) {
