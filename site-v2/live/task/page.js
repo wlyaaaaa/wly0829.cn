@@ -350,6 +350,7 @@
     const stateHtml = result(state, kind, showLast ? last : null) + (reason ? ` · ${reason}` : '');
     const textLast = showLast ? `${kind === 'pickup' ? '最近' : '上次'} ${esc(stamp(runTime(last), state !== 'skipped'))}${last.start == null ? ' 结束' : ''} ` : '';
     const due = upcoming[0], original = valid(time(d.next_plan?.original_at)) ? time(d.next_plan.original_at) : kind === 'plan' ? pastNext(d) : NaN;
+    const estimatedDue = due === time(d.next_estimated_at) && due !== time(d.next_nominal_at);
     const pending = kind === 'plan' && text(d.next_plan?.pending_text);
     const disabled = kind === 'plan' && (d.state === 'disabled' || d.enabled === false);
     const stopped = disabled || ['disabled', 'paused'].includes(d.state);
@@ -358,7 +359,7 @@
     const resident = kind === 'plan' && ['resident', 'service_loop', 'on_demand', 'event'].includes(d.mode);
     const oldRead = time(d.last_read_at), oldNext = time(d.last_read_next_at);
     const planStatus = stopped ? disabled ? disabledStatus(d) : showLast && label(d.state, kind)
-      : valid(due) ? `${offline ? '原定' : '下次'} ${stamp(due, true)}`
+      : valid(due) ? `${offline ? '原定' : '下次'} ${!offline && estimatedDue ? '预计 ' : ''}${stamp(due, true)}`
       : valid(original) && !originalFinished ? `原定 ${stamp(original, true)}，${pending || '结果待更新'}`
       : valid(oldRead) && valid(oldNext) ? `原定 ${stamp(oldNext, true)} · 数据截至 ${U.time(oldRead)}`
       : resident ? d.schedule ? '' : MODE[d.mode] : kind === 'plan' && triggerLine(d) ? triggerLine(d)
