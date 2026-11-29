@@ -75,7 +75,7 @@
     const n = m[1] && m[1] !== '1' ? ` ${m[1]} ` : '';
     return m[2] === '周' ? `${n ? `每${n}周的${wd}` : `每${wd}`} ${at}（北京）` : `每${n}天 ${at}（北京）`;
   };
-  // 定时任务后台读到了、但一次都还没跑（运行记录读到的是空的，上次开始结束都没有）：写“还没跑过”，不写“未读到”
+  // 定时任务的运行记录为空且没有上次起止时刻时，写“还没跑过”。
   const neverRan = (d, kind) => kind === 'schedule' && Array.isArray(d.runs) && !d.runs.length && !(d.runs_summary?.total > 0) && d.last && d.last.start == null && d.last.end == null;
   const provider = v => {
     const name = text(v), id = typeof name === 'string' ? name.toLowerCase() : '';
@@ -86,13 +86,13 @@
   const label = (state, variant) => ({
     ok: variant === 'pickup' ? '处理完' : variant === 'schedule' ? '完成' : '成功',
     done: variant === 'pickup' ? '处理完' : '已完成', failed: variant === 'pickup' ? '没处理成' : variant === 'schedule' ? '没跑成' : '出错',
-    running: offline ? '断开前在跑' : '正在跑', stopped: '中途停了', disabled: '停用', paused: '已暂停', never: '未运行', accepted: '已接手',
+    running: offline ? '断开前在跑' : '正在跑', stopped: '中途停了', disabled: '停用', paused: '已暂停', never: '未运行', accepted: '已接手', skipped: '跳过',
     warn: '部分完成',   // 只做完一部分的那一轮（后台 result=warn，如原话补漏“这次只补完一部分消息”），用列表“要留意”的黄色（M381）
-  })[state] || '结果未读到';
-  // 计划任务某一轮结果没读到时写清缘故：没记到结束、结束了但结果未确认（和列表同一个说法），或结果码的含义没登记
+  })[state] || '结果待补读数';
+  // 计划任务某一轮没有明确结果时，照起止时刻、结果码写清已知情况。
   const unknownRun = r => !r ? '' : r.end == null && r.start != null ? '没记到结束' : r.exit_code != null ? '结果码没登记' : r.end != null ? '已结束，结果未确认' : '';
   const result = (state, variant, run) => {
-    const result = ['ok', 'done', 'failed', 'warn', 'running', 'stopped', 'disabled', 'paused', 'never', 'accepted'].includes(state) ? state : 'unknown';
+    const result = ['ok', 'done', 'failed', 'warn', 'running', 'stopped', 'disabled', 'paused', 'never', 'accepted', 'skipped'].includes(state) ? state : 'unknown';
     const tone = result === 'stopped' ? 'failed' : result;
     return `<span class="task-result" data-state="${tone}"><i class="task-dot" data-state="${tone}" aria-hidden="true"></i>${result === 'unknown' && variant === 'plan' && esc(unknownRun(run)) || label(result, variant)}</span>`;
   };
@@ -106,7 +106,7 @@
   }
   function runsOf(d) {
     const list = Array.isArray(d.runs) && d.runs.length ? d.runs : d.recent || [], runs = new Map(), plan = variantOf(d) === 'plan';
-    const strength = { ok: 3, failed: 3, stopped: 3, warn: 3, done: 2, running: 1 };
+    const strength = { ok: 3, failed: 3, stopped: 3, warn: 3, skipped: 3, done: 2, running: 1 };
     // 清理脚本比 Windows 调度器晚启动：这两份回执可以指向同一轮。
     const history = list.filter(r => r && !protectedField(r)).map(asRun);
     const last = d.last && !protectedField(d.last) ? asRun(d.last) : null;
@@ -153,8 +153,9 @@
     if (pageOf(task)) loadOlder(); else { restShown += RUN_BATCH; render(task); }
   });
   const detailPath = () => `tasks/${encodeURIComponent(id)}`;
-  const updating = name => `${name}正在更新访客版，稍后自动补上。`, retryPage = '这一批没读到，点这里再读 ›';
-  // 照游标向后台取下一批（每批 50 次）；没读到就在按钮上说一句，再点重读
+  const updating = name => `${name}正在更新访客版，稍后自动补上。`, retryPage = '请求失败，点这里重试 ›';
+  const receivedResponse = state => state.meta?.status === 200 && !state.offline && !state.warming;
+  // 照游标向后台取下一批（每批 50 次），失败后仍可点按钮重试。
   function loadOlder() {
     const cursor = deepCursor !== undefined ? deepCursor : task.runs_page.next_cursor, who = viewer, loaded = olderRuns;
     if (pageLoading || !cursor) return;
@@ -162,7 +163,11 @@
     window.Live.get(detailPath(), { runs_cursor: cursor }).then(state => {
       if (!task || who !== viewer || olderRuns !== loaded) return;
       const rows = state?.data?.runs, page = state?.data?.runs_page;
-      if (!Array.isArray(rows) || !page || state.viewer?.kind !== viewer) { pageFailed = state.meta?.publicationRevoked ? updating('最近几次') : retryPage; return; }
+      if (!Array.isArray(rows) || !page || state.viewer?.kind !== viewer) {
+        pageFailed = state.meta?.publicationRevoked ? updating('最近几次')
+          : receivedResponse(state) && state.viewer?.kind === viewer ? '这批记录待补读数，点这里重试 ›' : retryPage;
+        return;
+      }
       keepRuns(rows); deepCursor = page.next_cursor ?? null;
     }, () => { if (task && olderRuns === loaded) pageFailed = retryPage; }).finally(() => { pageLoading = false; if (task) render(task); });
   }
@@ -179,7 +184,7 @@
   }
   $('root-link').href = route('/live/#tasks');
   for (const el of document.querySelectorAll('[data-icon-name]')) U.html(el, window.LiveBoard.icon(el.dataset.iconName), false);
-  const weekLabel = { ok: '有成功记录', failed: '全部出错', 'observed-failed': '有出错记录，全天结果未确认', warn: '有部分完成', none: '那天结果没读到', 'observed-ok': '至少一轮成功', started: '跑过，结果未确认', unknown: '那天结果没读到' };
+  const weekLabel = { ok: '有成功记录', failed: '全部出错', 'observed-failed': '有出错记录，全天结果未确认', warn: '有部分完成', skipped: '跳过', none: '当天结果待补读数', 'observed-ok': '至少一轮成功', started: '跑过，结果未确认', unknown: '当天结果待补读数' };
   const dayReason = window.LiveBoard.taskDayReason;
   // 后台按当天成功、出错的次数分了档（days7[].outcome.state，M779）：全成功绿、有出错但大部分成功黄、部分成功橙、全出错红；
   // 旧包只有一次出错的证据时用黄格提醒，全天明确全出错才用红格。
@@ -188,12 +193,12 @@
   const tierCounts = o => Number.isInteger(o?.ok) && Number.isInteger(o?.failed) && o.ok + o.failed > 0
     ? `（${o.exact ? '' : '已读到'}成功 ${o.ok} 次、出错 ${o.failed} 次）` : '';
   const dayMark = (state, key = false) => `<span class="task-mark${key ? '' : ' task-day'}" data-state="${state}" aria-hidden="true"></span>`;
-  const quietMissing = '近 7 天的运行记录这次没读到';
-  const quietPartial = '读到的这几天没跑过，其余没读到';
+  const quietMissing = '近 7 天的运行记录待补读数';
+  const quietPartial = '已有记录的这几天没跑过，其余待补读数';
   const quietEmpty = '近 7 天没跑过';
   function week(days, runs, quiet) {
     const head = '<strong>近 7 天</strong>';
-    const unavailable = `<div class="task-week">${head}<span>这 7 天的每日结果没读到</span></div>`;
+    const unavailable = `<div class="task-week">${head}<span>每日结果待补读数</span></div>`;
     if (quiet && !(Array.isArray(days) && days.some(dayReason))) {
       return quiet === quietMissing ? unavailable : `<div class="task-week"><strong>${quiet}</strong></div>`;
     }
@@ -213,10 +218,10 @@
       // 当天有部分完成（后台 days7 的 state=warn；旧包从已读到的轮次看出）：同一天先算出错，其次成功，再次部分完成（M676）
       const state = failed ? 'observed-failed' : day.state === 'ok' || outcome === 'ok'
         ? day.partial || day.state !== 'ok' ? 'observed-ok' : 'ok' : day.state === 'warn' || outcome === 'warn' ? 'warn'
-          : day.state === 'none' && !sawRun ? 'none' : 'unknown';
-      const started = day.started || sawRun;
+          : day.state === 'skipped' || day.outcome?.state === 'skipped' ? 'skipped' : day.state === 'none' && !sawRun ? 'none' : 'unknown';
+      const started = day.started || sawRun || state === 'skipped';
       const reason = !started && ['none', 'unknown'].includes(state) ? dayReason(day) || (state === 'none' && day.coverage_complete === true ? '这天没跑' : '') : '';
-      // 那天表里列着运行、只是没确认结果的，格子说“跑过，结果未确认”，不说“全天记录未读全”
+      // 当天有运行记录但没有明确结果时，格子写“跑过，结果未确认”。
       const shown = reason ? 'none' : state === 'unknown' && started ? 'started' : state;
       return { ...day, state: shown, name: reason || weekLabel[shown], started };
     });
@@ -249,7 +254,7 @@
     const success = ['success', kind === 'pickup' ? '处理完' : kind === 'schedule' ? '完成' : '成功', count(s.ok, s.success_exact === true), '', why(ok)];
     const failure = ['failure', kind === 'schedule' ? '没跑成' : '出错', count(s.failed, s.success_exact === true), '', why(failed)];
     const timed = n(s.duration_count), avg = timed && Number.isFinite(s.avg_duration_ms) ? duration(s.avg_duration_ms / 1000) : '';
-    const average = ['average', '平均用时', avg, timed ? `按 ${timed} 次有起止时刻的记录计算` : '没有读到完整起止时刻',
+    const average = ['average', '平均用时', avg, timed ? `按 ${timed} 次有起止时刻的记录计算` : '起止时刻待补读数',
       timed || !plan ? '' : running ? '还在跑' : total ? '没记到结束' : ''];
     return { covered: s.covered === true, coverage: d.coverage, outcome: outcomeTone(s.outcome, ok, failed, s.success_exact === true && ok + failed === total),
       rows: kind === 'pickup' ? [['today', '今天', count(s.today, s.today_exact === true)], totalRow, success, average] : [totalRow, success, failure, average] };
@@ -276,7 +281,8 @@
     const good = counted.filter(r => completeResults.includes(r.result)), bad = counted.filter(r => failureResult(r.result));
     const running = counted.filter(r => r.result === 'running').length;
     const warn = counted.filter(r => r.result === 'warn').length;
-    const unread = counted.filter(r => !completeResults.includes(r.result) && !failureResult(r.result) && !['running', 'warn'].includes(r.result)).length;
+    const skipped = counted.filter(r => r.result === 'skipped').length;
+    const unread = counted.filter(r => !completeResults.includes(r.result) && !failureResult(r.result) && !['running', 'warn', 'skipped'].includes(r.result)).length;
     const knownOutcomes = counted.every(r => completeResults.includes(r.result) || failureResult(r.result));
     const durations = counted.map(r => r.length).filter(valid);
     const lastSample = time(d.runs_at ?? d.at ?? packetAt);
@@ -284,19 +290,19 @@
     const todayCount = readsToday ? count(d.today_runs, d.today_runs_q === 'ok')
       : count(recent.filter(r => r.start >= today).length, covered);
     const plan = kind === 'plan', why = n => !n && plan && counted.length ? '已读部分没有' : '';
-    const besides = plan && exact ? [warn && `${warn} 次部分完成`, unread && `${unread} 次没记到结果`, running && `${running} 次还在跑`].filter(Boolean).join('，') : '';
+    const besides = plan && exact ? [warn && `${warn} 次部分完成`, skipped && `${skipped} 次跳过`, unread && `${unread} 次没记到结果`, running && `${running} 次还在跑`].filter(Boolean).join('，') : '';
     const total = ['total', `${span ? `${stamp(from)} 起` : '近 7 天'}${besides ? `<small class="task-stat__note">${besides}</small>` : ''}`, count(counted.length, exact)];
     const success = ['success', kind === 'pickup' ? '处理完' : kind === 'schedule' ? '完成' : '成功', count(good.length, exact && (span || knownOutcomes)), '', why(good.length)];
     const failure = ['failure', kind === 'schedule' ? '没跑成' : '出错', count(bad.length, exact && (span || knownOutcomes)), '', why(bad.length)];
     const avg = duration(durations.length ? durations.reduce((sum, n) => sum + n, 0) / durations.length : NaN);
-    const average = ['average', '平均用时', avg, durations.length ? `按 ${durations.length} 次有起止时刻的记录计算` : '没有读到完整起止时刻',
+    const average = ['average', '平均用时', avg, durations.length ? `按 ${durations.length} 次有起止时刻的记录计算` : '起止时刻待补读数',
       durations.length || !plan ? '' : running ? '还在跑' : counted.length ? '没记到结束' : ''];
     return { covered, outcome: outcomeTone(null, good.length, bad.length, exact && knownOutcomes), rows: kind === 'pickup' ? [['today', '今天', todayCount], total, success, average] : [total, success, failure, average], coverage };
   }
   function readNotice(d, coverage, runs, covered) {
     const from = time(coverage?.from), to = time(coverage?.to);
     const range = valid(from) && valid(to) && from <= to && to <= now ? `记录覆盖 ${stamp(from)} 至 ${stamp(to)}` : '';
-    const gap = covered ? '' : runs.length ? '只显示已读到的轮次' : '运行记录未读到';
+    const gap = covered ? '' : runs.length ? '其余运行记录待补读数' : '运行记录待补读数';
     const freshHistory = valid(to) && time(d.runs_at) === to && coverage.reliable !== false && !coverage.gap_reason;
     const reason = range && (text(d.gap).startsWith('最近一次记录于') || freshHistory && U.isReadingCutoff(text(d.gap))) ? '' : field(d.gap, '缺数原因');
     return [...new Set([esc(range), reason, esc(gap)].filter(Boolean))].join(' · ');
@@ -311,7 +317,7 @@
     const start = dayStart(now) - 6 * DAY;
     const days = Array.isArray(d.days7) ? d.days7 : [], last = time(d.windows_last_start);
     if (kind !== 'plan' || !d.scheduler || d.runs_summary?.total > 0 || runs.some(r => runTime(r) >= start || r.end >= start)
-      || days.some(day => day.started || day.reason === 'run_result_unknown' || ['ok', 'failed', 'warn'].includes(day.state))
+      || days.some(day => day.started || day.reason === 'run_result_unknown' || ['ok', 'failed', 'warn', 'skipped'].includes(day.state) || day.outcome?.state === 'skipped')
       || (d.source_readable === true && last >= start && last <= now)) return '';
     const readDays = new Set(days.filter(day => {
       const at = time(`${day.date}T00:00:00+08:00`);
@@ -334,32 +340,36 @@
   }
   function renderHero(d, kind, upcoming, todayCount, runs, quiet) {
     const name = d.display_name ?? d.name, last = runs[0];
-    U.html($('name'), (marked(field(name, '任务名'), d, ['display_name', 'name'], '任务名') || '任务名称未读到') + (kind === 'schedule' ? provider(d.scheduler) : ''), false);
+    U.html($('name'), (marked(field(name, '任务名'), d, ['display_name', 'name'], '任务名') || '任务名称待补读数') + (kind === 'schedule' ? provider(d.scheduler) : ''), false);
     document.title = `${text(name) || '任务详情'} · 实况`;
     const showLast = last && runTime(last) != null && runTime(last) <= now;
     const state = showLast ? last.result : ['disabled', 'paused', 'never'].includes(d.state) ? d.state : null;
     const partial = showLast && last.result === 'warn' && last.reason_code === 'time_limit' && field(last.reason, '运行说明');
-    const stateHtml = result(state, kind, showLast ? last : null) + (partial ? ` · ${partial}` : ''), textLast = showLast ? `${kind === 'pickup' ? '最近' : '上次'} ${esc(stamp(runTime(last), true))}${last.start == null ? ' 结束' : ''} ` : '';
+    const skippedReason = state === 'skipped' && (marked(field(last.reason, '运行说明'), last, 'reason', '运行说明')
+      || marked(field(d.status_text, '运行说明'), d, 'status_text', '运行说明'));
+    const reason = skippedReason || partial;
+    const stateHtml = result(state, kind, showLast ? last : null) + (reason ? ` · ${reason}` : '');
+    const textLast = showLast ? `${kind === 'pickup' ? '最近' : '上次'} ${esc(stamp(runTime(last), state !== 'skipped'))}${last.start == null ? ' 结束' : ''} ` : '';
     const due = upcoming[0], original = valid(time(d.next_plan?.original_at)) ? time(d.next_plan.original_at) : kind === 'plan' ? pastNext(d) : NaN;
     const pending = kind === 'plan' && text(d.next_plan?.pending_text);
     const disabled = kind === 'plan' && (d.state === 'disabled' || d.enabled === false);
     const stopped = disabled || ['disabled', 'paused'].includes(d.state);
-    const completed = kind === 'plan' ? ['ok', 'failed', 'warn'] : ['ok', 'done', 'failed', 'stopped', 'warn'];
+    const completed = kind === 'plan' ? ['ok', 'failed', 'warn', 'skipped'] : ['ok', 'done', 'failed', 'stopped', 'warn', 'skipped'];
     const originalFinished = valid(original) && last?.start >= original && completed.includes(last.result);
     const resident = kind === 'plan' && ['resident', 'service_loop', 'on_demand', 'event'].includes(d.mode);
     const oldRead = time(d.last_read_at), oldNext = time(d.last_read_next_at);
     const planStatus = stopped ? disabled ? disabledStatus(d) : showLast && label(d.state, kind)
       : valid(due) ? `${offline ? '原定' : '下次'} ${stamp(due, true)}`
       : valid(original) && !originalFinished ? `原定 ${stamp(original, true)}，${pending || '结果待更新'}`
-      : valid(oldRead) && valid(oldNext) ? `原定 ${stamp(oldNext, true)} · ${stamp(oldRead)} 的安排`
+      : valid(oldRead) && valid(oldNext) ? `原定 ${stamp(oldNext, true)} · 数据截至 ${U.time(oldRead)}`
       : resident ? d.schedule ? '' : MODE[d.mode] : kind === 'plan' && triggerLine(d) ? triggerLine(d)
-      : kind === 'plan' && Array.isArray(d.trigger_types) ? '没有排下一次' : kind !== 'pickup' ? kind === 'plan' ? '下次时间没读到' : '下次时间未读到' : '';
+      : kind === 'plan' && Array.isArray(d.trigger_types) ? '没有排下一次' : kind !== 'pickup' ? '下次时间待补读数' : '';
     const failed = kind === 'plan' && d.confirmed_failure === true && d.level === 'yellow' && d.last?.result === 'failed' && !protectedField(d.last);
     const failedAt = failed && time(d.last.end ?? d.last.start);
     const warning = failed && `<span class="task-result" data-state="warn"><i class="task-dot" data-state="warn" aria-hidden="true"></i>上次${valid(failedAt) ? ` ${esc(stamp(failedAt))} ` : ''}出错</span>`;
     const why = failed && field(d.problem_reason ?? d.last.reason ?? d.why, '出错原因');
     const summary = failed ? d.state === 'running' && result('running', kind) : showLast || !planStatus ? textLast + stateHtml : '';
-    write($('task-status'), [warning, why, summary, showLast && valid(oldRead) && runTime(last) <= oldRead && `截至 ${esc(stamp(oldRead))}`, esc(planStatus), todayCount && `今天 ${todayCount}`].filter(Boolean).join(' · '));
+    write($('task-status'), [warning, why, summary, showLast && valid(oldRead) && runTime(last) <= oldRead && `数据截至 ${esc(U.time(oldRead))}`, esc(planStatus), todayCount && `今天 ${todayCount}`].filter(Boolean).join(' · '));
     // Windows 名册记“还没运行过”、日志里却有运行的（任务后来重新登记过），说一句，免得和列表的“没跑过”对不上
     if (kind === 'plan' && d.state === 'never' && showLast) U.html($('task-status'), `${$('task-status').innerHTML}<small class="task-status__note">Windows 名册记的是“还没运行过”（列表照这个写“没跑过”），上面是 Windows 日志里读到的运行</small>`, false);
     const group = GROUP[d.group], mode = stopped ? '' : d.schedule ?? (kind === 'plan' && !resident && triggerLine(d) || MODE[d.mode]);
@@ -396,11 +406,11 @@
       ['发给 AI 的原话', '<div class="task-prompt__text"></div>'],
       Object.hasOwn(send, delivery) && ['怎么发', send[delivery]],
       delivery === 'wake' && ['型号', '用原来那场对话的型号，这条定时自己不指定'],
-      delivery === 'new' && ['型号', displayModel || '型号没读到'],
+      delivery === 'new' && ['型号', displayModel || '待补读数'],
       raw && typeof source === 'string' && ['改了会怎样', `<span class="task-prompt__source">原话从 ${source} 的定时定义里直接读，改了定时，这里下一次刷新就跟着变</span>`],
     ];
     U.html(facts, rows.filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''), false);
-    const prompt = facts.querySelector('.task-prompt__text'), value = raw || '这类读不到原话';
+    const prompt = facts.querySelector('.task-prompt__text'), value = raw || '原话待补读数';
     if (prompt.textContent !== value) prompt.textContent = value;
   }
   function facts(d, kind) {
@@ -428,7 +438,7 @@
     U.html($('facts'), rows.map(([k, v, css]) => {
       const body = kind === 'plan' && !css ? keepFactWords(k === '时间安排' ? keepSchedule(v) : v) : v;
       return `<div><dt>${k}</dt><dd${css ? ` class="${css}"` : ''}>${body}</dd></div>`;
-    }).join('') || '<p>说明未读到</p>', false);
+    }).join('') || '<p>说明待补读数</p>', false);
   }
   const timeCell = r => `<time datetime="${new Date(runTime(r)).toISOString()}">${stamp(runTime(r))}${r.start == null ? ' 结束' : ''}</time>`;
   const endStamp = r => r.start != null && dayStart(r.start) === dayStart(r.end) ? U.time(r.end) : stamp(r.end);
@@ -451,18 +461,18 @@
   function extra(d, r, output = false, open = false) {
     const path = runPath(d, r), info = [times(r), marked(field(r.reason, '运行说明'), r, 'reason', '运行说明'), !output && marked(field(r.output, '运行成果'), r, 'output', '运行成果')].filter(Boolean);
     if (!open && !path && r.end == null && r.exit_code == null && !r.reason && !(!output && r.output)) return '';
-    return `<details class="task-run-extra" data-fold-anchor${open ? ' open' : ''}${path ? ` data-results="${esc(path)}"` : ''}><summary>这次的记录</summary>${info.map(v => `<p>${v}</p>`).join('')}${path ? '<div data-result-content>正在读逐项结果</div>' : ''}</details>`;
+    return `<details class="task-run-extra" data-fold-anchor${open ? ' open' : ''}${path ? ` data-results="${esc(path)}"` : ''}><summary>这次的记录</summary>${info.map(v => `<p>${v}</p>`).join('')}${path ? '<div data-result-content>加载中</div>' : ''}</details>`;
   }
   function history(d, rows, kind, open, heads = true, quiet = '') {
     if (!rows.length && kind === 'plan') {
       const summary = quiet !== quietMissing || d.days7?.length ? quiet : '';
-      return `<p>${summary || '这段时间的运行记录没读到'}</p>`;
+      return `<p>${summary || '这段时间的运行记录待补读数'}</p>`;
     }
     if (!rows.length) return neverRan(d, kind) ? '<p>跑过以后每一次都列在这里</p>' : d.coverage?.complete && Array.isArray(d.runs) && !d.runs.length
-      ? '<p>已读区间内没有运行记录</p>' : '<p>这段时间的运行记录未读到</p>';
-    const value = (v, name) => field(v, name) || '未读到';
+      ? '<p>已读区间内没有运行记录</p>' : '<p>这段时间的运行记录待补读数</p>';
+    const value = (v, name) => field(v, name) || '待补读数';
     if (kind === 'pickup') return `<table><thead><tr><th>时刻</th><th>起因</th><th>谁接的</th><th>结果</th><th></th></tr></thead><tbody>${rows.map(r =>
-      `<tr data-time="${runTime(r)}"><td>${timeCell(r)}${r.length == null ? "" : `<small class="task-run-duration">用了 ${duration(r.length)}</small>`}</td><td>${value(r.cause ?? r.trigger_text ?? (r.trigger === 'automation' ? d.trigger_text : null), '起因')}${extra(d, r, false, open.includes(runTime(r)))}</td><td>${provider(r.executor) || '未读到'}</td><td>${result(r.result, kind, r)}</td><td>${chatLink(r)}</td></tr>`).join('')}</tbody></table>`;
+      `<tr data-time="${runTime(r)}"><td>${timeCell(r)}${r.length == null ? "" : `<small class="task-run-duration">用了 ${duration(r.length)}</small>`}</td><td>${value(r.cause ?? r.trigger_text ?? (r.trigger === 'automation' ? d.trigger_text : null), '起因')}${extra(d, r, false, open.includes(runTime(r)))}</td><td>${provider(r.executor) || '待补读数'}</td><td>${result(r.result, kind, r)}</td><td>${chatLink(r)}</td></tr>`).join('')}</tbody></table>`;
     const last = kind === 'plan' && d.state === 'running' && d.last?.result === 'running' && !protectedField(d.last) ? asRun(d.last) : null;
     const checkedAt = time(d.runs_at ?? d.source_at ?? d.at ?? packetAt);
     const logFrom = time(d.coverage?.from), logTo = time(d.coverage?.to);
@@ -475,15 +485,14 @@
       const trigger = r.trigger_text ?? TRIGGER[r.trigger], took = span(r.length ?? NaN);
       const running = r.result === 'running' && r.start != null && last && Math.floor(r.start / 1000) === Math.floor(last.start / 1000) && last.end == null
         && checkedAt >= r.start && checkedAt <= now ? span((checkedAt - r.start) / 1000) : '';
-      const cutoff = running && (offline || d.q === 'stale') ? `<small class="task-run-duration">截至 ${stamp(checkedAt, true)}</small>` : '';
+      const cutoff = running && (offline || d.q === 'stale') ? `<small class="task-run-duration">数据截至 ${U.time(checkedAt)}</small>` : '';
       const amount = kind === 'plan' ? keepDuration(took || running) : took || running;
       const elapsed = took ? `用了 ${amount}` : running ? `已跑 ${amount}${cutoff}` : '—';
       const partial = r.result === 'warn' && r.reason_code === 'time_limit' && field(r.reason, '运行说明');
-      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || '成果未读到' : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? outsideLog(r) ? '这一轮不在已读的日志里' : 'Windows 日志没记触发方式' : '触发方式未读到')}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, !!output, open.includes(runTime(r)))}</li>`;
+      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || '成果待补读数' : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? outsideLog(r) ? '这一轮不在已读的日志里' : 'Windows 日志没记触发方式' : '触发方式待补读数')}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, !!output, open.includes(runTime(r)))}</li>`;
     }).join('')}</ol>`;
   }
   function checks(body) {
-    if (body.q === 'warming') return '正在准备逐项结果';
     if (Array.isArray(body.columns) && !body.columns.some(c => c.id === 'before')) {
       const states = { passed: '通过', failed: '没通过', skipped: '跳过', unconfigured: '没设自检' };
       const rows = U.mergePrivateRows(body.rows, { kind: viewer }) || [];
@@ -508,8 +517,9 @@
   function readingNote(target, state, at) {
     const note = state.fallbackNote || state.meta?.fallbackNote;
     const sample = time(at);
-    U.blockNote(target, { fallbackNote: state.data && state.meta?.source !== 'fallback' && valid(sample)
-      && (note || state.warming || state.data.q === 'warming') ? `截至 ${stamp(sample)}` : note });
+    U.blockNote(target, { fallbackNote: state.data && valid(sample)
+      && (note || state.offline || state.warming || ['warming', 'stale'].includes(state.data.q) || state.meta?.source === 'fallback')
+      ? `数据截至 ${U.time(sample)}` : note });
   }
   function readChecks(resource, target) {
     if (!resource) return;
@@ -522,11 +532,15 @@
         if (current && d.q === 'warming') return;
         const body = current && checks(d);
         resultAt = body ? meta.at : null;
-        U.html(target, current ? body || '逐项结果未读到' : '', false);
+        U.html(target, current ? body || '逐项结果待补读数' : '', false);
       },
       link(state) {
         if (!target.isConnected) return;
-        if (!state.data && ['none', 'gone'].includes(state.phase)) U.html(target, state.offline ? '这块没存下来，连上后补上。' : '逐项结果未读到', false);
+        if (!state.data && ['none', 'gone'].includes(state.phase)) {
+          U.html(target, state.meta?.status === 403 ? field({ visibility: 'owner' }, '逐项结果')
+            : state.meta?.publicationRevoked ? updating('逐项结果')
+              : receivedResponse(state) ? '逐项结果待补读数' : '正在重试', false);
+        }
         readingNote(target, state, resultAt);
       },
     }));
@@ -542,7 +556,7 @@
     U.html($('failure-text'), [times(r), why || (r.exit_code != null ? '只读到退出码，没有出错原因的记录' : '没有出错原因的记录'), output].filter(Boolean).map(v => `<p>${v}</p>`).join(''), false);
     const target = $('failure-checks');
     const resource = runPath(d, r);
-    U.html(target, resource ? '正在读逐项结果' : '', false); readChecks(resource, target);
+    U.html(target, resource ? '加载中' : '', false); readChecks(resource, target);
   }
   const bar = U.topbar({ ask: () => task ? `请看实况的任务「${text(task.name)}」，说明怎么跑、最近结果及该关注什么。` : '' });
   const stopChecks = () => { detailWatches.forEach(w => w.stop()); detailWatches = []; };
@@ -569,7 +583,7 @@
     write($('task-stats'), quiet ? '' : rows.map(([key, label, number, note, reason]) => {
       const whole = !number && reason === '已读部分没有', none = key === 'failure' && (whole || number === count(0, true));
       const display = kind === 'plan' && key === 'average' ? keepDuration(number) : number;
-      return `<div class="glass task-stat" data-stat="${key}"${whole ? ' data-whole' : ''}${none ? ' data-none' : ''}><dt>${label}</dt><dd${number ? '' : reason ? ' data-unknown data-why' : ' data-unknown'}${note ? ` title="${esc(note)}"` : ''}>${display || esc(whole ? reason + label : reason || '未读到')}</dd></div>`;
+      return `<div class="glass task-stat" data-stat="${key}"${whole ? ' data-whole' : ''}${none ? ' data-none' : ''}><dt>${label}</dt><dd${number ? '' : reason ? ' data-unknown data-why' : ' data-unknown'}${note ? ` title="${esc(note)}"` : ''}>${display || esc(whole ? reason + label : reason || '待补读数')}</dd></div>`;
     }).join(''), false);
     const total = page ? Math.max(runs.length, (Number(page.total) || 0) - duplicates.size) : runs.length;
     const second = r => Math.floor(runTime(r) / 1000);
@@ -593,7 +607,7 @@
     const shown = page || !U.shouldFold(rest.length - restShown) ? rest : rest.slice(0, restShown);
     const left = Math.max(0, total - first - shown.length - (detached ? 1 : 0));
     const readMore = left ? `再看 ${Math.min(RUN_BATCH, left)} 次（还有 ${left} 次） ›` : '再读更早的记录 ›';
-    const more = cursor || !page && left ? `<button type="button" class="more" data-runs-more${pageLoading ? ' disabled' : ''}>${pageFailed || readMore}</button>` : '';
+    const more = cursor || !page && left ? `<button type="button" class="more" data-runs-more${pageLoading ? ' disabled' : ''}>${pageLoading ? '加载中' : pageFailed || readMore}</button>` : '';
     U.html($('runs-rest'), (shown.length ? history(d, shown, kind, open) : '') + more + (detached ? history(d, [detached], kind, open, !shown.length) : ''), false);
     if (target >= 0 || detached) runsFold._liveOpen();
     write($('run-coverage'), quiet ? '' : readNotice(d, d.coverage, runs, covered));
@@ -601,8 +615,9 @@
     if (kind === 'schedule') {
       U.html($('future-runs'), upcoming.map(t => `<li><time datetime="${new Date(t).toISOString()}">${esc(stamp(t, true))}</time></li>`).join(''), false);
       const state = ['paused', 'disabled'].includes(d.state) ? label(d.state, kind) : '';
-      const gap = upcoming.length < 3 ? upcoming.length ? `只读到 ${upcoming.length} 次的安排` : '未来运行时间未读到' : '';
-      write($('future-note'), state || [offline && upcoming.length && '断开前的安排', gap].filter(Boolean).join(' · '));
+      const gap = upcoming.length < 3 ? upcoming.length ? '其余时间待补读数' : '未来运行时间待补读数' : '';
+      const scheduleAt = time(d.source_at ?? d.at ?? packetAt);
+      write($('future-note'), state || [offline && upcoming.length && (valid(scheduleAt) ? `数据截至 ${U.time(scheduleAt)}` : '断开前的安排'), gap].filter(Boolean).join(' · '));
     }
     facts(d, kind);
     stopChecks();
@@ -655,7 +670,7 @@
         if (valid(time(state.now))) now = time(state.now);
 
         if (state.meta?.status === 403 || protectedField(task)) empty('这项任务仅本人可见', true);
-        else if (task?.q === 'warming') empty('正在准备任务记录');
+        else if (task?.q === 'warming') empty('加载中');
         else if (task && (changed || before !== offline)) { render(task); reading.done(); }
         else if (!task && !['idle', 'wait', 'slow'].includes(state.phase)) {
           const revoked = state.meta?.publicationRevoked;
@@ -663,7 +678,8 @@
             for (const key of ['task-status', 'task-meta', 'task-purpose', 'task-week', 'task-acts', 'crumb-name', 'crumb-group',
               'task-stats', 'failure-text', 'failure-checks', 'runs', 'runs-rest', 'run-coverage', 'future-runs', 'future-note', 'facts']) $(key).replaceChildren();
           }
-          empty(revoked ? updating('任务详情') : state.meta?.status === 404 ? '没有这个任务' : state.say || '任务详情暂时读不到', false, revoked);
+          empty(revoked ? updating('任务详情') : state.meta?.status === 404 ? '没有这个任务'
+            : state.publicPaused && state.say || (state.warming ? '加载中' : receivedResponse(state) ? '任务详情待补读数' : '正在重试'), false, revoked);
           reading.done();
         }
         changed = false;
