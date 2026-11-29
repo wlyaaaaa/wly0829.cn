@@ -49,7 +49,7 @@
   const tag = (text, state) => '<span class="pc-tag" data-pc-state="' + state + '">' + esc(text) + '</span>';
   const words = text => esc(text).replace(/(?:桌面 \d[\d,]*|(?:主机|笔记本)截至 \d\d-\d\d \d\d:\d\d|\d\d-\d\d(?: \d\d:\d\d)?)/g,
     word => '<span class="pc-nowrap">' + word + '</span>');
-  const small = text => text ? '<small class="pc-small">' + words(text) + '</small>' : '';
+  const small = (text, cls = '') => text ? '<small class="pc-small' + cls + '">' + words(text) + '</small>' : '';
   const row = (head, body, foot = '') => '<div class="pc-row"><p class="pc-row__head">' + head + '</p>' + (body || U.ghost.value()) + foot + '</div>';
   const paragraph = (text, cls = '') => text ? '<p' + (cls ? ' class="' + cls + '"' : '') + '>' + words(text) + '</p>' : '';
   const lineGroup = (...lines) => lines.map(text => paragraph(text)).join('');
@@ -86,6 +86,9 @@
     const format = (at, precision) => parse(at) ? stamp(at, precision) : '';
     const cutoff = (at, cadence) => parse(at) ? join('截至 ' + format(at), cadence) : cadence || '';
     const at = (key, cadence) => { const m = metric(key); return m.value != null || finite(m.count) ? cutoff(m.at || m.source_at, cadence) : ''; };
+    const masked = (data, key) => viewer === 'public' &&
+      (guarded(data) || guarded(data?.[key]) || U.visitorFieldKind(data, key) === 'hidden')
+      ? U.fieldHtml({ visibility: 'owner', hidden_block: data?.[key]?.hidden_block || data?.hidden_block }, { name: '这项读数', kind: viewer }) : '';
     const jump = (href, text) => out(text, href, route);
     const rec = (id, text, unit) => {
       const m = metric(id);
@@ -102,7 +105,7 @@
     };
     const connection = (name, status, state, reading, lines, footer = '', extra = '') => {
       const ready = status || reading || lines.some(Boolean) || extra;
-      const body = (paragraph(reading, 'pc-reading') || U.ghost.value()) + lines.map(line => paragraph(line) || '<p>' + U.ghost.value() + '</p>').join('') + extra;
+      const body = (paragraph(reading, 'pc-reading') || U.ghost.value()) + lines.filter(line => line !== null).map(line => paragraph(line) || '<p>' + U.ghost.value() + '</p>').join('') + extra;
       return '<div class="pc-signal" data-pc-state="' + state + '"><h3>' + esc(name) + (status ? tag(status, state) : '') + '</h3>' +
         (ready ? body + '<div class="pc-signal__tail">' + footer + '</div>' : loading) + '</div>';
     };
@@ -116,6 +119,8 @@
       small(hostDate('主机', host)) + small(hostDate('笔记本', laptop));
     const remote = v('remote'), latency = v('latency'), guard = v('proxy_guard'), protection = v('protection'), egress = v('egress_config');
     const ingress = v('ingress'), repair = v('ingress_repair'), batch = v('phone'), received = additions.phone?.received;
+    const phoneMask = masked(received, 'phone_upto') || masked(additions.phone, 'received');
+    const phoneAt = !phoneMask && format(U.fieldText(received?.phone_upto, viewer));
     const notices = v('notices'), notify = v('notification_queue');
     const repairLine = repair.result && repair.text && parse(metric('ingress_repair').at)
       ? small(join('上次自动修复 ' + repair.text, format(metric('ingress_repair').at))) : '';
@@ -138,8 +143,8 @@
       ], jump('/live/project/?id=wly0829.cn#website-status', '看网站外网状态') + small(at('ingress', '守护定时检查')), repairLine) +
       connection('手机传回', batch.last_received_at ? '已收到' : '', batch.last_received_at ? 'ok' : '', time(batch.last_received_at) || format(batch.last_received_at), [
         say('电脑收到', join(amount(batch.copied_files, '个文件'), bytes(batch.copied_bytes))),
-        say('手机记到', format(received?.phone_upto) || '加载中'), say('本轮核过', amount(v('phone_verified'), '个')),
-      ], jump(addresses.phone, '去手机采集') + small(at('phone', '收到时更新'))) +
+        phoneAt ? say('手机记到', phoneAt) : null, say('本轮核过', amount(v('phone_verified'), '个')),
+      ], jump(addresses.phone, '去手机采集') + small(at('phone', '收到时更新')), phoneMask && '<p>手机记到 ' + phoneMask + '</p>') +
       connection(viewer === 'public' ? '叫本人' : '叫你', notify.enabled === true ? '守护启用' : notify.enabled === false ? '已停' : '',
         notify.enabled === true ? 'ok' : notify.enabled === false ? 'bad' : '', say('手机', amount(notices.phone, '条')), [
           numbers(notices, { mail: '邮件', mail_unknown: '结果不明' }), numbers(notify, { pending: '排队', mail_waiting: '邮件等待' }),
@@ -171,8 +176,9 @@
       row(title('配置核对'), paragraph(numbers(check, { checked: '查过', skipped: '未查', mismatched: '不符', unavailable: '无法核实' })) + reasonBar) +
       row(title('上次全盘目录盘点'), paragraph(format(v('inventory'))), links(rec('inventory_report', '盘点记录'))) + links(...envCounts);
 
-    const restored = (additions.backups?.restore || []).flatMap(set => {
-      const latest = (set.points || []).reduce((found, point) => parse(point.at) > (parse(found) || 0) ? point.at : found, '');
+    const restore = additions.backups?.restore, restoreMask = masked(additions.backups, 'restore');
+    const restored = (!restoreMask && Array.isArray(restore) ? restore : []).filter(set => !guarded(set)).flatMap(set => {
+      const latest = (set.points || []).reduce((found, point) => !guarded(point) && parse(point.at) > (parse(found) || 0) ? point.at : found, '');
       return latest ? [{ name: U.fieldText(set.name, viewer), day: shortDay.format(new Date(latest)) }] : [];
     });
     const restoreDays = new Map();
@@ -186,8 +192,9 @@
     const resultAt = metric('nightly_result').at || nightly.last_completed_at, thisResult = resultAt && parse(resultAt) === parse(nightly.finished_at);
     const freeze = v('freeze_retention'), blue = v('recovery_config'), blackbox = say('黑匣子跨度', amount(v('blackbox_retained_span'), '小时'));
     const anchorCount = say('恢复锚点登记', amount(v('restore_anchors'), '个')), nightlyNext = format(nightly.next_run_at);
-    const recovery = row(title('能恢复到哪'), paragraph(commonDay, 'pc-reading') + recoverWords,
-      links(jump(addresses.backups, '去备份页恢复区')) + small(cutoff(additions.backups?.source_at, '随备份记录更新'))) +
+    const recovery = row(title('能恢复到哪'), paragraph(commonDay, 'pc-reading') + recoverWords +
+      (restoreMask ? '<p>' + restoreMask + '</p>' : '') + links(jump(addresses.backups, '去备份页恢复区')),
+      small(cutoff(additions.backups?.source_at, '随备份记录更新'))) +
       row(title('换新电脑整机恢复'), paragraph(U.fieldText(v('restore'), viewer)) + small(anchorCount && join(anchorCount, at('restore_anchors')))) +
       row(title('每晚自检'), (stateText ? tag(stateText, nightly.state === 'failed' ? 'bad' : ['running', 'completed'].includes(nightly.state) ? 'ok' : '') : '') +
         lineGroup(say('本轮开始', format(nightly.started_at)), join(stage, say('已完成', amount(nightly.completed_count, '项')))) +
@@ -233,7 +240,7 @@
       if (!visible.some(d => U.fieldText(d.gap, viewer))) return '';
       const due = visible.map(d => d.next_read_at || d.next_run_at).find(parse);
       return label + '这一轮没读到日用工具的版本' + (due ? '，下次 ' + shortDay.format(new Date(due)) + ' 再读' : '');
-    })));
+    })), ' pc-device-note');
     const idleName = ({ waiting: '等空闲再升级', completed: '已升级', failed: '升级未完成' })[idle.status];
     const tools = toolRows + deviceNotes + small(join(cutoff(software?.at, '台式机每日采样'), say('下次', format(software?.next_run_at)))) +
       row(title('Codex 命令行'), paragraph(join(idleName && say(idleName, idle.target_version) || idleName, idle.reason === 'cli_in_use' && '现在命令行在用')), small(at('codex_idle')));
