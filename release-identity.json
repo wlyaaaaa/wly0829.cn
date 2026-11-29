@@ -1,7 +1,7 @@
 {
-  "release_id": "8ceed2321ae24eb4d3b460e5a2dfdc4ecc9526aa3a2d1465172da94da6ae1a13",
-  "manifest_sha256": "de100d9333364eb066f98fe36b3e8f74be94071a78050d346b07f63dff92b92d",
-  "source_commit": "2236f84c686f61679b7587ba84a9a0a8a454f13d",
+  "release_id": "87f32acc5d04b86518c3269957e09e9a24cba26c9337ae49e51565ab913ba215",
+  "manifest_sha256": "7f8352aa17fb323cb49dc9fb84a080698790cf9a5698c7664e6649abfe384904",
+  "source_commit": "d85d5bac1e163e5477c675c60542920edba47ac0",
   "live_fallback": {
     "origin": "https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com",
     "key": "releases/a75b6a53546e78ee718cea9d4e72b4f4f426096312f7579dcdf134a01a431452/live/_fallback.json",
