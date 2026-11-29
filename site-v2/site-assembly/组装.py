@@ -32,6 +32,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
 from importlib import import_module
 from importlib.metadata import version
+from tempfile import TemporaryDirectory
 from fontTools import __version__ as FONTTOOLS_VERSION
 from fontTools.ttLib import TTFont
 from pathlib import Path
@@ -57,8 +58,9 @@ RULES_SRC = S / 'first-layer' / 'rules-page' / 'demo'
 ACCESS_SRC = S / 'first-layer' / 'connect-auth' / 'demo'
 TRUST_SRC = S / 'first-layer' / 'trust-modal'
 # 连接电脑页的固定接法和电脑服务用同一段代码、同一份现役登记算（见 connect_fixed）。
-# 规则页本人正文写到电脑服务的运行目录（见 generate_rule_pages）；可用 WLY_OWNER_RULES_OUT 改去处。
-OWNER_RULES = Path(os.environ.get('WLY_OWNER_RULES_OUT') or 'E:/Data/RemoteComputerMCP/state/owner-rule-pages')
+# 本人正文默认写在当前工作副本的私有目录；可用 WLY_OWNER_RULES_OUT 改去处。
+PRIVATE_OWNER_RULES = HERE.parents[1] / '.publish/private/owner-rule-pages'
+OWNER_RULES = Path(os.environ.get('WLY_OWNER_RULES_OUT') or PRIVATE_OWNER_RULES).resolve()
 CONNECT_VIEWS = Path('E:/PCConfig/tools/remote-computer-mcp/public_access_views.py')
 CONNECT_REGISTRIES = [CONNECT_VIEWS.parents[2] / 'registries' / name
                       for name in ('remote_computer_mcp.json', 'remote_computer_mcp.secondary_laptop.json')]
@@ -68,6 +70,8 @@ PIPE = S / 'trial' / 'first-projects'
 WEB = PIPE / '网站示意'
 sys.path.insert(0, str(HERE.parents[1] / 'scripts'))
 import live_fallback
+sys.path.insert(0, str(HERE.parents[1] / 'scripts/content-refresh'))
+from editorial_ledger import atomic_write_bytes
 sys.path.insert(0, str(PIPE / '工具'))
 from consistency_scan import load_public_policy, public_word_pattern, load_formal_public_policy, formal_public_word_pattern
 from consistency_scan import _policy as word_policy
@@ -810,32 +814,33 @@ def generate_rule_pages():
                         RULES_SRC.parent / '目录.json', S / '配置/规则公开改写.json', HEADER_SRC / 'index.html', WALL_SRC / 'index.html'])
     key = hashlib.sha256((sources + '|'.join(version(name) for name in ('beautifulsoup4', 'markdown-it-py', 'mistune'))).encode()).hexdigest()
     cached = CACHE / 'rules-source' / key
-    # 本人正文（M099）：和公开稿同一个规则版本、同一次生成，写到电脑服务的运行目录，家里网站和配对设备从那里读；
-    # 不再另外手动补、也不固定旧版本。这台电脑上没有电脑服务的运行目录时不写（只出公开稿）。
-    owner_out = OWNER_RULES if OWNER_RULES.parent.is_dir() else None
-    owner_file = owner_out / f'{release.name}.json' if owner_out else None
+    if OWNER_RULES != PRIVATE_OWNER_RULES and OWNER_RULES.is_relative_to(HERE.parents[1]):
+        raise ValueError('WLY_OWNER_RULES_OUT 必须指向工作树外或默认私有目录')
+    owner_file = OWNER_RULES / f'{release.name}.json'
     owner_mark = cached / 'owner.sha256'
-    owner_fresh = not owner_file or (owner_file.is_file() and owner_mark.is_file()
-                                     and hashlib.sha256(owner_file.read_bytes()).hexdigest() == owner_mark.read_text(encoding='ascii'))
+    owner_sha = hashlib.sha256(owner_file.read_bytes()).hexdigest() if owner_file.is_file() else ''
+    owner_fresh = owner_mark.is_file() and owner_sha == owner_mark.read_text(encoding='ascii')
     if not FULL and (cached / '.complete').is_file() and owner_fresh:
         for path in generated:
             shutil.copy2(cached / path.name, path)
     else:
-        subprocess.run([sys.executable, '-X', 'utf8', '-I', str(RULES_SRC / 'build.py'), '--release', str(release),
-                        *(['--owner-out', str(owner_out)] if owner_out else [])], check=True)
+        # 规则生成器只接受工作树外的本人稿输出。
+        with TemporaryDirectory(prefix='owner-rules-') as staging:
+            subprocess.run([sys.executable, '-X', 'utf8', '-I', str(RULES_SRC / 'build.py'), '--release', str(release),
+                            '--owner-out', staging], check=True)
+            payload = (Path(staging) / owner_file.name).read_bytes()
+        OWNER_RULES.mkdir(parents=True, exist_ok=True)
+        atomic_write_bytes(owner_file, payload)
+        owner_sha = hashlib.sha256(payload).hexdigest()
         cached.mkdir(parents=True, exist_ok=True)
         for path in generated:
             shutil.copy2(path, cached / path.name)
-        if owner_file:
-            owner_mark.write_text(hashlib.sha256(owner_file.read_bytes()).hexdigest(), encoding='ascii')
-            print(f'规则本人正文：{owner_file}')
+        owner_mark.write_text(owner_sha, encoding='ascii')
         (cached / '.complete').write_text(key, encoding='ascii')
-    return generated
+    return generated, {'release': release.name, 'sha256': owner_sha, 'path': str(owner_file)}
 
 
-def build_rules():
-    signed = signed_rule_pages()
-    generated = signed[1] if signed else generate_rule_pages()
+def build_rules(generated):
     out = SITE / 'rules'
     out.mkdir()
     for name in ('rules.css', 'rules.js'):
@@ -1380,18 +1385,19 @@ def build_page_heads(real_pages, skill_cards):
         text = re.sub(r'<link\b[^>]*rel="icon"[^>]*>', '', text)
         text = text.replace('</head>', tags + '</head>', 1)
         path.write_text(text, encoding='utf-8')
+    for name in SITE_ICONS:
+        source = WEB / '公用' / '图标' / name
+        if source.suffix == '.png':
+            with Image.open(source.with_suffix('.webp')) as icon:
+                icon.save(SITE / name, 'PNG', optimize=True)
+        elif source.is_file():
+            shutil.copy2(source, SITE / name)
     return illustrations
 
 
 def finish_page_heads():
     # 压图先识别根相对地址，完成后再给分享爬虫使用绝对地址。
     from urllib.parse import quote
-    for name in SITE_ICONS:
-        source = WEB / '公用' / '图标' / name
-        if source.suffix == '.png':
-            with Image.open(source.with_suffix('.webp')) as icon: icon.save(SITE / name, 'PNG')
-        elif source.is_file():
-            shutil.copy2(source, SITE / name)
     for path in SITE.rglob('*.html'):
         text = path.read_text(encoding='utf-8')
         text = re.sub(r'(<meta property="og:image" content=")([^"]+)',
@@ -1431,10 +1437,13 @@ def build_live_fallback():
         raise SystemExit(f'设了 WLY_LIVE_FALLBACK_CMD 却没生成实况垫底文件，构建停下：{error}') from error
 
 
-def assemble():
+def assemble(rule_pages):
     ART_CACHE.mkdir(parents=True, exist_ok=True)
     projects, skills = step(load_catalog)
-    for build in (build_home, build_header, build_rules, build_trust_modal, build_access_pages, build_wall_assets):
+    for build in (build_home, build_header):
+        step(build)
+    step(build_rules, rule_pages)
+    for build in (build_trust_modal, build_access_pages, build_wall_assets):
         step(build)
     shutil.copytree(WEB / '公用' / 'motion', SITE / 'motion', ignore=shutil.ignore_patterns('*.md'))
     pcards, scards, real_pages, n_p, n_s = step(build_lists, projects, skills)
@@ -1489,13 +1498,17 @@ def main():
         inputs = [*source_files(), *rule_inputs(), HERE.parents[1] / 'app/computer-access-model.js', WEBSITE_PROJECTS]
         dependencies = '|'.join(version(name) for name in ('Pillow', 'fonttools', 'brotli', 'beautifulsoup4', 'markdown', 'markdown-it-py', 'mistune', 'Pygments'))
         key = hashlib.sha256((step(input_key, inputs) + dependencies).encode()).hexdigest()
+        signed = signed_rule_pages()
+        rule_pages, owner_rules = (signed[1], None) if signed else step(generate_rule_pages)
         def create():
             SITE.mkdir()
-            assemble()
+            assemble(rule_pages)
         cached_tree('assembled', key, SITE, create)
         # 导出实时数据不进组装缓存；缓存命中时也重新取，失败时清掉旧副本。
         step(build_live_fallback)
         added, changed, removed = step(sync)
+        if owner_rules:
+            (OUT / '.build-receipt.json').write_text(json.dumps({'owner_rules': owner_rules}), encoding='utf-8')
         if not (added or changed or removed):
             print('和上次比没有任何变化，site/ 一个文件没动')
         report('新增', added)
@@ -1510,7 +1523,7 @@ def main():
     if baseline:
         sys.exit(1)
     receipt = OUT / '.build-receipt.json'
-    preserved = set(json.loads(receipt.read_text(encoding='utf-8'))['preserved_cockpit_files']) if receipt.is_file() else set()
+    preserved = set(json.loads(receipt.read_text(encoding='utf-8')).get('preserved_cockpit_files', ())) if receipt.is_file() else set()
     files = {p.relative_to(OUT).as_posix() for p in OUT.rglob('*') if p.is_file()}
     formal = load_formal_public_policy()
     extra = {'words': sorted(set(policy['words']) - set(formal['words']))}

@@ -322,9 +322,15 @@ def build(dist, full=False, cache_dir=None, *, record_local=False):
     fallback = os.environ.get('WLY_LIVE_FALLBACK_CMD', '').strip() or (destination / 'live/_fallback.json').exists()
     if not full and not fallback and not record_local and previous.is_file():
         cached = read(previous)
+        if owner := cached.get('owner_rules'):
+            owner_file = Path(owner['path'])
+            owner_fresh = (owner_file.parent == assembly.OWNER_RULES and owner_file.is_file()
+                           and runtime.oss.digest(owner_file) == owner['sha256'])
+        else:
+            owner_fresh = bool(assembly.signed_rule_pages())
         _, sources, identity = step('source_fingerprints', lambda: source_inputs(runtime))
         proof = cached.get('input_fingerprints', {})
-        if (proof.get('source_files_sha256') == sources and proof.get('source_identity') == identity
+        if (owner_fresh and proof.get('source_files_sha256') == sources and proof.get('source_identity') == identity
                 and proof.get('build_environment') == environment(runtime)):
             actual = step('verify_output', lambda: inventory(destination, runtime))
             identity_file = destination / 'release-identity.json'
@@ -349,6 +355,9 @@ def build(dist, full=False, cache_dir=None, *, record_local=False):
     key_file = dist / '.assembly-cache-key'
     key = key_file.read_text(encoding='ascii')
     key_file.unlink()
+    assembly_receipt = dist / '.build-receipt.json'
+    owner_rules = read(assembly_receipt).get('owner_rules') if assembly_receipt.is_file() else None
+    assembly_receipt.unlink(missing_ok=True)
     redirects = step('redirects', lambda: legacy_routes(dist, runtime))
     connected = step('buttons', lambda: connect_cockpit(dist))
     step('controls', lambda: controls(dist))
@@ -370,6 +379,8 @@ def build(dist, full=False, cache_dir=None, *, record_local=False):
                'input_fingerprints': inputs, 'preserved_cockpit_files': {}, 'timings': timings,
                'legacy_redirects': redirects, 'connected_cockpit_buttons': connected,
                'page_link_warnings': page_link_warnings}
+    if owner_rules:
+        receipt['owner_rules'] = owner_rules
     runtime.oss.write(destination / '.build-receipt.json', receipt)
     try:
         import live_project

@@ -351,7 +351,7 @@ python -B -X utf8 tools/update.py --batch $batch result
 | 私有配套的 `site-v2/内容方针.md` | 讲解页写什么、不写什么 |
 
 - **构建、预览：** 仓库根 `npm run build` 得到 `dist/`（不提交）；命令、实况垫底文件要设的环境变量见 [发布与扫描](publish-and-scan.md)。网页源预览用 `python -X utf8 -I site-v2/建站流水线/工具/preview.py`。
-- **压图。** 组装时 `压图.py` 清理未引用素材，把实际采用的静态无损正文 WebP 按原尺寸压小（质量 90，保留透明度和色彩描述），已是有损 WebP 的图按原字节沿用。也可在提交前用 `python -B -X utf8 site-v2/site-assembly/压图.py '@图清单.txt'` 压本次采用的图源，清单每行写一个 WebP 路径。图源只存一份现用 WebP，临时 PNG 用完删。
+- **压图。** 组装时 `压图.py` 清理未引用素材，对发布对象里的静态无损 WebP 和 PNG 都走压图，唯一例外是根首页标题透明层 `images/screen1-textlayer-v2.webp`，按定稿保留原字节。也可在提交前用 `python -B -X utf8 site-v2/site-assembly/压图.py '@图清单.txt'` 压本次采用的图源，清单每行写一个 WebP 路径。图源只存一份现用 WebP，临时 PNG 用完删。
 - **OSS、Pages：** HTML 交 GitHub Pages，图片、字体、脚本、样式交 OSS，见 [OSS 资源契约](oss-publication.md)。
 - **发布、回读：** 从第十三节的批次入口执行。上线与清理状态看各自回执，第 7 步汇总进本轮记录。
 - **私有输入。** 在本轮网站工作副本的根目录运行以下命令，从现有登记照原相对路径复制三张共用表、规则公开改写和流水线工具。所需稿件可重复传 `--project <项目ID>`。发布器成功回读后，按 PCConfig 的来源登记写回实况。
