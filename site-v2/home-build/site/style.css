@@ -73,7 +73,7 @@ img.screen-face.fade { transition: opacity .6s; }
 .cell-num { font-weight: inherit; }
 .cell-unit { margin-left: calc(var(--u) * 5); font-style: normal; font-size: calc(var(--u) * 19); letter-spacing: 0; }
 .cell-degree { margin-left: calc(var(--u) * 1); font-size: calc(var(--u) * 28); }
-/* 读不到：大数的位置写“还没读到”，比大数小，但一样清楚。 */
+/* 读不到：大数的位置写“待补读数”，比大数小，但一样清楚。 */
 .cell-note { font-style: normal; font-weight: 700; font-size: calc(var(--u) * 18); letter-spacing: .03em; }
 .cell-sub { left: calc(var(--u) * 11); top: calc(var(--u) * 92); font-weight: 700; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 19); letter-spacing: .01em; }
 .screen-cell[data-cell="ai"]:has(.cell-sub:not(:empty)) .cell-main { top: calc(var(--u) * 34); line-height: .95; }
