@@ -132,15 +132,14 @@
 /* 电脑上把窗口拉窄（1400 以下）时：栏不再死撑一行，柱图跟着栏宽缩，“暂停到…”换到开关下面，免得“现在”“上次结果”挤成一字一行（M902）。
    1440 宽和手机（按 1440 等比缩小）不受影响 */
 @media (max-width: 1399px) {
-  .au-table thead th:nth-child(1) { width: 17%; }
+  .au-table thead th:nth-child(1) { width: 142px; }
   .au-table thead th:nth-child(2) { width: 19%; }
   .au-table thead th:nth-child(3) { width: auto; }
   .au-table thead th:nth-child(4) { width: 12%; }
   .au-table thead th:nth-child(5) { width: 18%; }
   .au-table thead th:nth-child(6) { width: 86px; }
   .au-table td, .au-table th { padding-inline: 8px; }
-  .au-table tbody th, .au-name b, .au-model, .au-switchcell { white-space: normal; }
-  .au-name b { text-wrap: balance; }
+  .au-table tbody th, .au-model, .au-switchcell { white-space: normal; }
   .au-table td.au-model { padding-inline: 5px 0; }
   .au-last-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   .au-last-summary .au-date { white-space: normal; }
