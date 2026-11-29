@@ -167,7 +167,7 @@
     const info = words(row.period || row.trigger, at ? `上次 ${at}` : row.gap,
       Number.isInteger(row.plan_count) ? `写回 ${row.plan_count} 份` : state_text, row.next_at && `下次 ${when(row.next_at)}`);
     const name = P.keepWords(field(row.label || row.title, '来源名称'));
-    const source = row.id === 'website-release' ? link(route('/live/project/?id=wly0829.cn#website-status'), `${name}&nbsp;›`) : name;
+    const source = row.id === 'website-release' ? link(route('/live/project/?id=wly0829.cn#versions'), `${name}&nbsp;›`) : name;
     const landed = anchor && location.hash === `#${anchor}`;
     return `<li${anchor ? ` id="${esc(anchor)}"` : ''}${landed ? ' class="aw-source--landed"' : ''}><b>${lamp(row)}<span>${source}</span></b><span>${P.keepWords(asOwner(info))}</span>${row.purpose ? `<small>${P.keepWords(asOwner(field(row.purpose)))}</small>` : ''}</li>`;
   }
@@ -293,9 +293,9 @@
   }
   // 修理路线和结果分别读这件的回执。
   function repairRoute(data) {
-    const route = field(data.repair_route, '修理路线') || '这次没读到，下一轮会自动再读。';
+    const route = field(data.repair_route, '修理路线');
     const result = field(data.result_text, '这件的结果');
-    return `<p class="aw-path-note">修理路线：${route}</p>${result ? `<p class="aw-path-note">结果：${result}</p>` : ''}`;
+    return `${route ? `<p class="aw-path-note">修理路线：${route}</p>` : ''}${result ? `<p class="aw-path-note">结果：${result}</p>` : ''}`;
   }
   function workPage(data) {
     const row = data.work || {};
@@ -335,7 +335,7 @@
     if (!data?.enabled) {
       delete root._html;
       const loading = !data && (!state || P.retrying(state) || ['idle', 'wait', 'slow'].includes(state?.phase));
-      const missing = state?.meta?.status === 404 ? state.meta.withdrawn ? (work ? '没有找到这件活' : '没有找到这一类') : '这件活或这一类没有读到' : '';
+      const missing = state?.meta?.status === 404 ? state.meta.withdrawn ? (work ? '没有找到这件活' : '没有找到这一类') : '这件活或这一类暂时打不开' : '';
       root.innerHTML = `<p class="glass aw-load">${loading ? '加载中' : field(missing || state?.text || '加载中')}</p>`;
       return;
     }
@@ -348,7 +348,7 @@
     const kind = category && list(data.categories).find(row => row.id === type);
     if (category && !kind) {
       delete root._html;
-      root.innerHTML = '<p class="glass aw-load">这件活或这一类没有读到</p>';
+      root.innerHTML = '<p class="glass aw-load">这件活或这一类暂时打不开</p>';
       return;
     }
     const old = when(P.staleAt(state));
@@ -465,7 +465,7 @@
     if (item && await U.copy(Live.copy({ id, title: U.fieldText(item.title, audience) }, button.dataset.copyIntent))) window.SiteNotice('已复制').set('ok', '已复制');
   });
   // 新八类（替你看新消息、每周规矩复核这些）没有自己的读口：原地址读不到，就改读自动任务总包，从 categories 里按 id 找这一类。
-  // 原修理分项和单件仍走原地址；旧后台总包里没有 categories，照旧显示“没有读到”。
+  // 原修理分项和单件仍走原地址；旧后台总包没有 categories 时保留打不开提示。
   let watching;
   const phase = next => {
     if (next.meta?.viewer?.kind !== state?.meta?.viewer?.kind || next.meta?.publicationRevoked) readings.clear();

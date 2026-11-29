@@ -24,6 +24,13 @@ window.LegacyAutomation = function (bar) {
   $('scheduled-link').href = route('/live/tasks/', { project });
   U.html($('recent-icon'), window.LiveBoard.icon('play'));
   let packet, shownAt, viewer = 'public', connection;
+  const readings = new Map();
+  const retained = (value, at) => at
+    ? `<span class="automation-gap">${value}<wbr><small class="live-unit">${P.readingNote(at)}</small></span>` : value;
+  function cell(key, current, at = shownAt, empty = '—') {
+    const [value, previousAt] = P.reading(readings, key, current, at);
+    return value == null ? empty : retained(value, previousAt);
+  }
   const field = (value, name, place) => U.fieldHtml(value, { name, place, kind: viewer });
   const hidden = t => viewer !== 'owner' && (t.hidden || t.visibility === 'owner' || t.public === 'owner');
   const count = n => Number.isInteger(n) && n >= 0;
@@ -41,59 +48,72 @@ window.LegacyAutomation = function (bar) {
     if (bjDay(t.runs_at) !== bjDay(asOf()) || !count(t.today_runs) || !['ok', 'partial'].includes(t.today_runs_q)) return null;
     return t.today_runs || t.today_runs_q === 'ok' ? t.today_runs : null;
   }
-  const resultText = { ok: '跑完', failed: '没跑成', running: '正在跑', done: '已完成', stopped: '已停止', unknown: '结果没读到' };
+  const resultText = { ok: '跑完', failed: '没跑成', running: '正在跑', done: '已完成', stopped: '已停止' };
   const dot = (state, describe = false) => {
     const label = { warn: '要留意', disabled: '已停用', ...resultText }[state];
-    return `<i class="automation-dot" data-result="${label ? esc(state) : 'unknown'}" ${describe ? `role="img" title="${label || resultText.unknown}" aria-label="${label || resultText.unknown}"` : 'aria-hidden="true"'}></i>`;
+    return `<i class="automation-dot" data-result="${label ? esc(state) : 'unknown'}" ${describe && label ? `role="img" title="${label}" aria-label="${label}"` : 'aria-hidden="true"'}></i>`;
   };
-  const result = run => resultText[run?.result] || resultText.unknown;
+  const result = run => resultText[run?.result] || '';
   const nextAt = t => t.next_at ?? t.next;
   const nextTime = t => Date.parse(raw(nextAt(t)));
   const future = t => !hidden(t) && nextTime(t) > Date.parse(asOf());
   const scheduledAgain = t => t.enabled !== false && !['paused', 'disabled'].includes(t.state)
     && t.scheduled_again !== false && (future(t) || t.scheduled_again === true && raw(t.schedule) !== '单次运行');
-  const missing = label => `<span class="automation-gap"><span class="live-unit">${label}</span><wbr><span class="live-unit">没读到</span></span>`;
-  const next = t => future(t) ? time(nextAt(t), true) : missing('下次时间');
+  function nextReading(key, task, at, empty = false) {
+    if (task && future(task)) {
+      const value = time(nextAt(task), true);
+      if (at) readings.set(key, [value, at, nextTime(task)]);
+      return [value];
+    }
+    const previous = readings.get(key);
+    if (previous && !empty && previous[2] > Date.parse(clock())) return previous;
+    readings.delete(key);
+    return [];
+  }
   // 平台名：三家都认（Antigravity 的定时 11-25 起也进这一组，M921）
   const PROVIDERS = { codex: 'Codex', claude: 'Claude', antigravity: 'Antigravity' };
   const provider = t => {
     const id = raw(t.scheduler);
     return Object.hasOwn(PROVIDERS, id)
-      ? `<span class="automation-provider" data-provider="${id}">${PROVIDERS[id]}</span>` : missing('平台');
+      ? `<span class="automation-provider" data-provider="${id}">${PROVIDERS[id]}</span>` : null;
   };
   function row(t, pickup) {
-    const title = field(t.display_name ?? t.name, '任务名', 'title') || '任务名未读到';
     if (hidden(t)) return { key: t.id, cls: 'row lb-row--empty automation-note', html: field({ visibility: 'owner' }, '这项任务的详情') };
+    const read = (key, value, at, empty) => cell(`task:${t.id}:${key}`, value, at, empty);
+    const title = read('name', field(t.display_name ?? t.name, '任务名', 'title'));
     const last = Object.hasOwn(t, 'runs_at') ? t.last : null, when = time(last?.start || last?.end);
     const frequency = today(t);
-    const todayText = frequency == null ? missing('次数') : `${t.today_runs_q === 'partial' ? '至少 ' : ''}${frequency} 次`;
-    let recent = '运行时间未读到';
+    const todayText = frequency == null ? null : `${t.today_runs_q === 'partial' ? '至少 ' : ''}${frequency} 次`;
+    let recent;
     if (when) {
-      const label = result(last), mark = dot(last.result), ended = !last.start;
-      recent = label === resultText.unknown
-        ? `<span class="automation-gap"><span class="live-unit">${when}</span>${ended ? ' <span class="live-unit">结束</span>' : ''}<wbr><span class="automation-result">${mark}结果</span><wbr><span class="live-unit">没读到</span></span>`
-        : `${when}${ended ? ' 结束' : ''}<span class="automation-result">${mark}${label}</span>`;
+      const label = result(last);
+      recent = `${when}${last.start ? '' : ' 结束'}${label ? `<span class="automation-result">${dot(last.result)}${label}</span>` : ''}`;
     }
     const trigger = typeof t.trigger_text === 'string' ? t.trigger_text
       .replace(/^根会话完成新的上下文压缩时触发/u, '对话压缩完成后')
       .replace(/^有故障或待复查事项进入收件箱/u, '收到故障或复查事项')
       .replace(/^有待跑项时，Claude 下次收到消息就启动/u, '有待验收时收到消息')
       .split(/[，；。]/u, 1)[0] : t.trigger_text;
-    const cells = pickup ? [field(trigger, '触发条件') || '触发条件未读到', todayText, recent]
-      : [provider(t), field(t.schedule, '调度') || '调度未读到', next(t)];
+    const day = bjDay(clock());
+    const [next, previousNextAt] = pickup ? [] : nextReading(`task:${t.id}:next`, t, shownAt);
+    const cells = pickup ? [read('trigger', field(trigger, '触发条件')), read(`today:${day}`, todayText, t.runs_at), read('recent', recent, t.runs_at)]
+      : [read('provider', provider(t)), read('schedule', field(t.schedule, '调度')), next ? retained(next, previousNextAt) : '—'];
     const href = route('/live/task/', { id: t.id });
     // 两版同一套按钮（本人禁令 11-24 14:16）：访客也摆“问情况”，点了由共用拦截弹可信设备说明框
     const actions = U.actions(t, [{ kind: 'copy', label: '问情况', intent: 'ask' }]);
     const state = pickup ? last?.result : { running: 'running', failed: 'failed', warn: 'warn' }[t.state] || t.last?.result;
     return { key: t.id, cls: 'row row--flat lb-row', html: `<span class="lb-row__lamp">${dot(state, true)}</span><div class="lb-cell lb-cell--name"><a class="row__title" href="${esc(href)}">${P.keepRowWords(title)}</a></div>${cells.map(value => `<p class="lb-cell">${P.keepRowWords(value)}</p>`).join('')}<div class="row__acts">${actions}</div>` };
   }
-  function renderSummary(all, planned, known, waiting) {
+  function renderSummary(all, planned, known, waiting, rosterAt) {
     const activity = packet?.automation_activity, historical = activity?.recent;
     const runs = Array.isArray(historical) && (historical.length || activity.today_runs_q === 'ok')
       ? historical.filter(r => !hidden(r) && time(r.start || r.end)).map(run => ({ t: run, run }))
       : all.flatMap(t => hidden(t) ? [] : (t.recent || []).filter(r => time(r?.start || r?.end)).map(run => ({ t, run })));
-    const display = runs.sort((a, b) => Date.parse(b.run.start || b.run.end) - Date.parse(a.run.start || a.run.end)).slice(0, 5);
-    U.list($('recent'), display.map(({ t, run }) => {
+    const latest = runs.sort((a, b) => Date.parse(b.run.start || b.run.end) - Date.parse(a.run.start || a.run.end)).slice(0, 5);
+    const knownRecent = activity?.today_runs_q === 'ok' && Array.isArray(historical);
+    const [display = [], previousRecentAt] = P.reading(readings, 'recent-runs',
+      latest.length || knownRecent ? latest : null, activity?.at || rosterAt);
+    U.list($('recent'), (display || []).map(({ t, run }) => {
       const at = run.start || run.end, name = t.display_name ?? t.name;
       const title = typeof name === 'string' && bjDay(at) !== bjDay(clock())
         ? name.replace(/\s*[（(](\d{2}-\d{2})(?:\s+([^（）()]*))?[）)]$/u, (full, date, remark) => {
@@ -102,7 +122,7 @@ window.LegacyAutomation = function (bar) {
         }) : name;
       return {
         key: `${t.id}:${at}`, cls: 'row row--flat automation-run',
-        html: `<time datetime="${esc(at)}">${time(at)}</time><a href="${esc(route('/live/task/', { id: t.id }))}">${field(title, '任务名', 'title')}</a><span class="automation-result">${result(run)}</span>${dot(run.result)}`,
+        html: `<time datetime="${esc(at)}">${time(at)}</time><a href="${esc(route('/live/task/', { id: t.id }))}">${field(title, '任务名', 'title') || '—'}</a><span class="automation-result">${result(run) || '—'}</span>${dot(run.result)}`,
       };
     }), { animate: false });
     const reads = all.map(today), partial = known.some(g => !count(g?.total)) || !!packet?.next
@@ -114,17 +134,23 @@ window.LegacyAutomation = function (bar) {
       : confirmed > 0 ? `${partial || activity ? '至少 ' : ''}${confirmed}` : !activity && !partial && reads.some(count) ? '0' : null;
     const upcoming = planned.find(future);
     const quantity = g => count(g?.total) ? g.total : count(g?.known_total) && g.known_total > 0 ? `至少 ${g.known_total}` : null;
-    const values = [quantity(known[0]), started, quantity(known[1]), upcoming ? next(upcoming) : null];
+    const values = [quantity(known[0]), started, quantity(known[1])];
     const labels = ['种 AI 自动接活', '今天开工次数', '项 AI 定时任务', '下一次开工'];
+    const day = bjDay(clock()), runAt = activity?.at || rosterAt;
+    const keys = ['pickup', `started:${day}`, 'scheduled'];
     U.html($('stats'), labels.map((label, i) => {
-      const value = values[i], dated = i === 3 && value?.includes(' ');
+      const [value, previousAt] = i === 3
+        ? nextReading('next', upcoming, rosterAt, known[1]?.total === 0)
+        : P.reading(readings, keys[i], values[i], i === 1 ? runAt : rosterAt);
+      const dated = i === 3 && !previousAt && value?.includes(' ');
       const text = dated ? value.split(' ').map(part => `<span class="live-unit">${part}</span>`).join(' ') : value;
-      return `<div><dt>${P.keepWords(label)}</dt><dd class="${value == null ? 'is-word' : dated ? 'is-dated' : ''}">${text ?? (waiting ? '加载中' : '未读到')}</dd></div>`;
+      return `<div><dt>${P.keepWords(label)}</dt><dd class="${value == null || previousAt ? 'is-word' : dated ? 'is-dated' : ''}">${text == null ? waiting ? '加载中' : '—' : retained(text, previousAt)}</dd></div>`;
     }).join(''));
-    const note = !display.length ? waiting ? '加载中' : activity?.today_runs_q === 'ok' && Array.isArray(historical) ? '最近没有开工记录。' : '最近开工的时间和结果这次没读到。'
-      : (activity ? activity.today_runs_q === 'partial' : partial) ? '按已读到的开工时间排列。' : '';
+    const note = previousRecentAt ? P.readingNote(previousRecentAt)
+      : !display?.length ? waiting ? '加载中' : knownRecent ? '最近没有开工记录。' : ''
+        : (activity ? activity.today_runs_q === 'partial' : partial) ? '按已读到的开工时间排列。' : '';
     const readFrom = activity?.first_read_at, readTo = activity?.at;
-    const readNote = time(readTo) && `开工回执读于 ${time(readFrom) && readFrom !== readTo ? `${time(readFrom)} 至 ` : ''}${time(readTo)}`;
+    const readNote = !previousRecentAt && time(readTo) && `开工回执读于 ${time(readFrom) && readFrom !== readTo ? `${time(readFrom)} 至 ` : ''}${time(readTo)}`;
     const summary = [note, readNote].filter(Boolean).join(' · ');
     U.html($('recent-note'), summary); $('recent-note').hidden = !summary;
   }
@@ -136,11 +162,11 @@ window.LegacyAutomation = function (bar) {
     const items = [...new Map([...(packet?.items || []), ...known.flatMap(g => g?.items || [])].map(t => [t.id, t])).values()];
     const scope = items.filter(t => groups.some(g => g.id === t.automation_group) && (!project || t.project === project)
       && (!query || !hidden(t) && U.fieldText(t.display_name ?? t.name, viewer).toLowerCase().includes(query.toLowerCase())));
-    const rosterTime = time(shownAt || old);
+    const rosterAt = shownAt || old, rosterTime = time(rosterAt);
     const issue = valid && !rosterTime && (packet?.q === 'stale' || packet?.gray_reason === 'stale') ? '清单暂未更新' : '';
     const message = connection?.publicPaused || connection?.offline ? esc(connection.text)
       : old && rosterTime ? `${rosterTime} 的清单` : valid ? rosterTime ? `清单截至 ${rosterTime}` : issue
-        : waiting ? '加载中' : 'AI 自动任务分组还没读到，等数据更新。';
+        : waiting ? '加载中' : '';
     U.html($('notice'), message); $('notice').hidden = !message;
     const schedules = scope.filter(t => t.automation_group === 'ai-schedule');
     const planned = schedules.filter(scheduledAgain)
@@ -148,7 +174,7 @@ window.LegacyAutomation = function (bar) {
     const visibleGroups = known.map((g, i) => i !== 1 || !g ? g : { ...g,
       total: !packet.next && g.total === schedules.length ? planned.length : null,
       known_total: planned.length });
-    renderSummary(scope, planned, visibleGroups, waiting);
+    renderSummary(scope, planned, visibleGroups, waiting, rosterAt);
     groups.forEach(({ id, name, intro, board, card }, i) => {
       const group = visibleGroups[i], pickup = id === 'ai-pickup', unit = pickup ? '种' : '项';
       const n = group?.total, uncertain = group?.known_total, shown = pickup
@@ -156,12 +182,11 @@ window.LegacyAutomation = function (bar) {
         : planned;
       const qty = count(n) ? `${n} ${unit}` : count(uncertain) ? `已读到 ${uncertain} ${unit}` : '';
       U.html(card.title, `<b>${name}</b>${qty ? `<span class="lb-card__count">${qty}</span>` : ''}`);
-      const gap = field(group?.gap, '采集缺口') || (!count(n) && !waiting
-        ? '<span class="live-unit">这组的</span><wbr><span class="live-unit">完整名册</span><wbr><span class="live-unit">这次没读到。</span>' : '');
+      const gap = field(group?.gap, '采集缺口');
       U.html(card.sub, [intro, gap].filter(Boolean).join(' · '));
       const limit = pickup || !U.shouldFold(shown.length - 4) ? shown.length : 4, remaining = shown.length - limit;
       U.list(card.main, shown.length ? shown.slice(0, limit).map(t => row(t, pickup)) : [{ key: 'empty', cls: 'row lb-row--empty automation-note',
-        html: waiting ? '加载中' : n === 0 ? '这组没有任务' : query ? '没有符合筛选的已读任务' : '这组任务明细这次没读到' }]);
+        html: waiting ? '加载中' : n === 0 ? '这组没有任务' : query && count(n) ? '没有符合筛选的任务' : '—' }]);
       U.list(card.rest, shown.slice(limit).map(t => row(t, pickup)));
       U.html(card.more, `<span class="lb-more__open">展开（还有 ${remaining} 项）</span><span class="lb-more__shut">收起</span> <span class="more__chev">›</span>`);
       card.more.hidden = !remaining;
@@ -170,7 +195,11 @@ window.LegacyAutomation = function (bar) {
     L.lightUp([$('groups')]);
   }
   const subscription = window.Live.watch('tasks', { scope: 'automation', project, q: query }, {
-    data(data, meta) { packet = data; shownAt = data?.roster_at ?? data?.source_at ?? data?.at ?? meta.at; viewer = meta.viewer?.kind || 'public'; render(); },
+    data(data, meta) {
+      const kind = meta.viewer?.kind || 'public';
+      if (kind !== viewer || meta.withdrawn || meta.publicationRevoked) readings.clear();
+      packet = data; shownAt = data?.roster_at ?? data?.source_at ?? data?.at ?? meta.at; viewer = kind; render();
+    },
     link(state) { connection = state; bar?.set(state); L.offline(state.offline); render(); },
   });
   return () => { subscription.stop(); $('groups').replaceChildren(); };
