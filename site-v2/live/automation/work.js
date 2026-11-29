@@ -268,8 +268,11 @@
   const verdict = value => ({ fixed: '按原条件验过', not_fixed: '没修好', waiting_verify: '等自然事件验收', deferred: '暂时不修',
     wont_fix: '定了不修', to_owner: `转给${own()}` })[value] || code(value);
   const execution = value => ({ completed: '正常结束', failed: '失败', interrupted: '没跑完' })[value] || verdict(value);
-  const facts = rows => list(rows).filter(row => row.text).map(row =>
-    `<div><dt>${field(row.label)}</dt><dd>${field(row.text, row.label)}</dd></div>`).join('');
+  const facts = rows => list(rows).filter(row => row.text).map(row => {
+    const text = row.label === '原证据' && row.text === '结果连续读不到'
+      ? '计划任务连续两次没有交回运行结果。' : row.text;
+    return `<div><dt>${field(row.label)}</dt><dd>${field(text, row.label)}</dd></div>`;
+  }).join('');
   function rounds(data, row) {
     const events = list(data.rounds), open = !['done', 'decided'].includes(row.group);
     const verification = row.type_id === 'acceptance';

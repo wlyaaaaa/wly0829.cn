@@ -7,7 +7,7 @@
     if (!offline && colors.includes(data?.level)) {
       return { level: data.level, why: data.why || '', attention: Number.isInteger(data.attention_count) ? data.attention_count : null };
     }
-    return { level: 'gray', why: '读不到后台 AI 的状态', attention: null };
+    return { level: 'gray', why: '', attention: null };
   }
   const kinds = { scheduled: '定时', repair: '修毛病', routine: '例行', other: '后台' };
   // 小标：“定时 · Codex”“修毛病 · Sol”“例行 · Claude”，软件名和型号照数据写。

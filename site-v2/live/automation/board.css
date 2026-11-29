@@ -73,11 +73,14 @@
 .tp .au-row[data-mode="off"]:hover > :not(.au-switchcell):not(.au-nowcell) a { color: var(--tp-green-ink); }
 .au-name { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; color: inherit; text-decoration: none; }
 .au-name b { font-size: 17px; font-weight: 800; }
+.au-table .au-row[data-mode="on"] .au-name b { color: var(--ink); }
 .au-name > span { font-size: 12.5px; font-weight: 400; color: #6c6b64; white-space: normal; }
 .au-name:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .au-name:focus-visible, .au-how:focus-visible, .au-go a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
-.tp a.au-how { display: inline-block; margin-top: 2px; font-size: 13.5px; font-weight: 700; color: var(--tp-green-ink); text-decoration: none; }
-.tp a.au-how:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tp a.au-how, .tp .au-table button.au-how { display: inline-block; margin-top: 2px; font-size: 13.5px; font-weight: 700; color: var(--tp-green-ink); text-decoration: none; }
+.tp a.au-how:hover, .tp .au-table button.au-how:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tp .au-table button.au-how { display: block; padding: 0; border: 0; background: none; font-family: inherit; line-height: inherit; cursor: pointer; }
+.tp .au-table button.au-how[hidden] { display: none; }
 .au-now { display: grid; grid-template-columns: 12px minmax(0, 1fr); align-items: start; gap: 10px; }
 .au-now__dot { width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: #c9c7bf; }
 .au-now[data-tone="run"] .au-now__dot { background: var(--tp-green); animation: tp-breathe 1.6s ease-out infinite; }
@@ -89,6 +92,8 @@
 .au-now small a.tp-link { font-weight: 700; }
 .au-last { font-size: 14px; line-height: 21px; }
 .au-last small { display: block; margin-top: 2px; font-size: 12.5px; color: #6c6b64; }
+.au-last-summary { display: block; }
+.au-last-summary.is-clipped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 @media (min-width: 1400px) {
   .au-table thead th:nth-child(1) { width: 14%; }
   .au-table thead th:nth-child(2) { width: 21%; }
@@ -141,7 +146,6 @@
   .au-table td, .au-table th { padding-inline: 8px; }
   .au-table tbody th, .au-model, .au-switchcell { white-space: normal; }
   .au-table td.au-model { padding-inline: 5px 0; }
-  .au-last-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   .au-last-summary .au-date { white-space: normal; }
   .au-pausebtn { margin: 6px 0 0; }
 }

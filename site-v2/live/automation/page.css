@@ -35,6 +35,8 @@
 .automation-stats dd { margin: 0; color: var(--ink); font-size: 26px; line-height: 1.22; font-weight: 700; font-variant-numeric: tabular-nums; }
 .automation-stats dd.is-word { font-size: 15px; }
 .automation-stats dd.is-dated { font-size: 18px; line-height: 31px; white-space: nowrap; }
+#automation-legacy .automation-gap { display: block; white-space: normal; overflow-wrap: anywhere; }
+#automation-legacy .automation-gap > small { display: block; font-size: .8em; }
 .automation-hero .row__sub { margin: 10px 0 0; font-size: 12px; }
 .automation-recent { padding: 15px 20px 20px; background: rgb(255 255 255 / .46); }
 .automation-recent header { display: flex; align-items: center; gap: 12px; min-height: 50px; }
@@ -69,7 +71,7 @@
 @media (max-width: 1399px) {
   .automation-provider { padding-inline: 4px; }
   .automation-groups > .lb:has([data-key="ai-schedule"]) { --lb-row-cols: 10px minmax(74px, 1.35fr) minmax(80px, .72fr) minmax(52px, 1.08fr) minmax(80px, 1fr) 62px; }
-  .automation-groups > .lb:has([data-key="ai-pickup"]) { --lb-row-cols: 10px minmax(0, 1.25fr) minmax(84px, 1.2fr) minmax(30px, .68fr) minmax(56px, 1.2fr) 62px; }
+  .automation-groups > .lb:has([data-key="ai-pickup"]) { --lb-row-cols: 10px minmax(0, 1.25fr) minmax(84px, 1.2fr) minmax(40px, .68fr) minmax(56px, 1.2fr) 62px; }
   .automation-groups .lb-card__cols { padding-inline: 12px; column-gap: 5px; }
   .automation-groups .lb-card .lb-rows { padding-inline: 4px; }
   .automation-groups .lb-card .lb-rows > .lb-row { padding-inline: 8px; column-gap: 5px; }

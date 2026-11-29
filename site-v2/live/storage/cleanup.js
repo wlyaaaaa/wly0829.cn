@@ -264,7 +264,7 @@
     const runNote = g.running ? `<span class="task-result" data-state="running" data-result="running"><i class="task-dot" data-state="running" aria-hidden="true"></i>正在跑</span>${hm(g.running.started_at) ? ` <span class="live-unit">${esc(hm(g.running.started_at))} 开始</span>` : ''}` : U.nowrap(lastNote);
     const nextNote = [runNote, ...[
       g.running && [progress(g.running, viewer, g), g.c.q === 'stale' && '旧读数'].filter(Boolean).join(' · '),
-      g.estimated && `读不到自动任务的下次时间，按上次结束加 ${g.hours} 小时估`,
+      g.estimated && `下次时间按上次结束加 ${g.hours} 小时估算`,
       !g.running && g.last && g.hours && `超过 ${lateHours(g.hours)} 小时没跑完一轮就标“没按时跑”`].filter(Boolean).map(cleanupWords)].filter(Boolean).join('<br>');
     const third = `<li${g.estimated || !g.next ? ' data-tone="gray"' : ''}>${ICON.clock}<div><b>${esc(nextText)}</b>${g.next ? '' : '<span class="cl-dash">—</span>'}${nextNote ? `<span>${nextNote}</span>` : ''}</div></li>`;
     // 按需更新快核（M928）核法：E:/PCConfig/tools/auto_cleanup_conversations.py 的 preserve_quotes，现 Codex、Claude 清前确认原话已存，缺时补存并回读，通过才继续；变了改下方提示
