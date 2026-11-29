@@ -808,7 +808,7 @@ const liveClient = document.createElement('script');
 // 出来、收走的动法在 style.css 的 .home-conn；来回抖时同一枚签顺着当下的样子掉头，不闪、不叠两层。副屏和动效照常。
 const tip = element('div', 'home-conn', pane);
 tip.setAttribute('role', 'status'); tip.hidden = true;
-tip.innerHTML = '<p class="home-conn__line"><b></b><span class="home-conn__at"></span></p><p class="home-conn__sub"></p>';
+tip.innerHTML = '<p class="home-conn__line"><b></b></p><p class="home-conn__line home-conn__at"></p><p class="home-conn__sub"></p>';
 const [tipSay, tipAt, tipSub] = ['b', '.home-conn__at', '.home-conn__sub'].map((selector) => tip.querySelector(selector));
 let tipHide = 0, tipNext = null, tipSize = null, paintAfterTip = null;
 function tipWrite({ pair, say, at, sub }) {
@@ -842,7 +842,7 @@ function connectionTip(off, reason, at, sub, pair = '', hasReading = false) {
   if (off || pair) {
     clearTimeout(tipHide);
     tipText({ pair: !off, say: off ? reason || '连不上实况服务' : pair,
-      at: !off ? '' : at ? ` · 右边屏上是 ${at} 的数据` : hasReading ? '' : ' · 右边屏上暂时没有数', sub: off ? sub : '' });
+      at: !off ? '' : at ? `右边屏上是 ${at} 的数据` : hasReading ? '' : '右边屏上暂时没有数', sub: off ? sub : '' });
     if (tip.hidden) { tip.hidden = false; void tip.offsetWidth; }
     tip.classList.add('is-shown');
   } else if (tip.classList.contains('is-shown')) {
