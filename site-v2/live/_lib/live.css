@@ -440,13 +440,13 @@ body.page--live .btn.btn--go:active { background: #007639; }
 .topbar .live-at:hover::before { background: rgb(255 255 255 / .94); }
 .live-refresh-icon { position: absolute; left: 15px; top: calc(50% - 8px); display: block; width: 16px; height: 16px; transition: left var(--live-at-t) var(--live-at-ease); }
 .live-refresh-icon svg { display: block; width: 16px; height: 16px; }
-/* 展开时字等药丸展开过半再淡回来；收起时字一开始就淡掉 */
-.live-refresh-text { display: block; transition: opacity calc(var(--live-at-t) * .45) ease calc(var(--live-at-t) * .55); }
+/* 收起时字先淡掉；展开时等图标让开较长的读数再淡回来。 */
+.live-refresh-text { display: block; transition: opacity calc(var(--live-at-t) * .3) ease calc(var(--live-at-t) * .7); }
 .topbar .live-at.is-refreshing::before { left: calc(50% - 17px); right: calc(50% - 17px); }
 /* 转圈时图标用一种深灰，不跟着指针在不在上面变：点的时候指针在上面是近黑、移开又变回浅灰，转到一半颜色跳 */
 .topbar .live-at.is-refreshing, .topbar .live-at.is-refreshing:hover { color: #4a4944; }
 .is-refreshing .live-refresh-icon { left: calc(50% - 8px); animation: live-refresh-turn calc(var(--live-at-turn) * var(--sp, 1)) cubic-bezier(.45, .1, .45, .9) var(--live-at-t) infinite; }
-.is-refreshing .live-refresh-text { opacity: 0; transition-duration: calc(var(--live-at-t) * .3); transition-delay: 0s; }
+.is-refreshing .live-refresh-text { opacity: 0; transition-duration: calc(var(--live-at-t) * .2); transition-delay: 0s; }
 /* 读不到、正在重试：字写“正在重试”，图标原地一直转（本人 11-24 20:34） */
 .topbar .live-at:is(.is-retrying, .is-reconnecting):not(.is-refreshing) .live-refresh-icon { animation: live-refresh-turn 1.4s linear infinite; }
 @keyframes live-refresh-turn { to { rotate: 1turn; } }

@@ -1359,10 +1359,10 @@
     const at = group.querySelector('.live-at');
     const askBtn = group.querySelector('.live-ask');
     const pageTitle = document.title || '实况';
-    let label = '', busy = false, paused = false, disconnected = false, last = null;
-    const show = (text) => {
+    let label = '', readingLabel = '', busy = false, paused = false, disconnected = false, last = null;
+    const show = (text, fade = true) => {
       at.setAttribute('aria-label', text || at.title);
-      html(at, paused ? esc(text) : `<span class="live-refresh-icon" aria-hidden="true">${CONN_ICON}</span><span class="live-refresh-text">${esc(text)}</span>`);
+      html(at, paused ? esc(text) : `<span class="live-refresh-icon" aria-hidden="true">${CONN_ICON}</span><span class="live-refresh-text">${esc(text)}</span>`, fade);
     };
     const waiting = setTimeout(() => { if (!label) { label = '加载中'; if (!busy) show(label); } }, 2500);
     // 点一下就等于浏览器刷新（本人 M513：页面上的刷新没用、浏览器刷新就好）：整页重新载入，拿到最新版网页和最新数据。
@@ -1380,7 +1380,12 @@
       const spin = at.querySelector('.live-refresh-icon'); if (spin) spin.style.animationDelay = `${shrink - (Date.now() - resumed.at)}ms`;
       read.then(async () => {
         const elapsed = Date.now() - resumed.at; const wait = shrink + Math.max(1, Math.ceil((elapsed - shrink) / turn)) * turn - elapsed; if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-        busy = false; at.classList.remove('is-refreshing'); at.removeAttribute('aria-busy'); at.setAttribute('aria-label', label); show(label);
+        busy = false;
+        // 展开时文字只按药丸的过渡淡入，避免新读到的时刻提前盖住还在中间的图标。
+        show(label, false);
+        if (spin) spin.style.animationDelay = '';
+        at.classList.remove('is-refreshing');
+        at.removeAttribute('aria-busy');
       });
     }
     at.addEventListener('click', async () => {
@@ -1389,7 +1394,8 @@
       at.setAttribute('aria-busy', 'true');
       if (!paused && disconnected) {
         at.classList.add('is-reconnecting');
-        show('正在重连');
+        show(readingLabel || '正在重连');
+        if (readingLabel) at.setAttribute('aria-label', `正在重连，${readingLabel}`);
         try { await window.Live.reconnectMain(); }
         finally {
           busy = false;
@@ -1429,6 +1435,7 @@
         paused = !!state.publicPaused;
         if (paused) {
           clearTimeout(waiting); readDone();
+          readingLabel = '';
           label = state.text;
           document.title = `${label} · 实况`;
           at.title = '点一下重读';
@@ -1439,14 +1446,15 @@
         disconnected = stage ? stage === 'lost' || stage === 'off' : !!state.offline;
         at.title = disconnected ? '点一下重连' : '点一下重读';
         const stamp = state.shownAt || (state.conn?.homePartial && state.conn.shownAt), atText = stamp ? `${time(stamp)} 读到` : '';
-        const labeledAt = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
+        readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
         const homeSummary = revoked && state.conn?.homePublication;
         if (stamp || disconnected || retry || revoked || state.phase === 'none') { clearTimeout(waiting); readDone(); }
         label = homeSummary ? '' : revoked ? '这块正在更新访客版，稍后自动补上。'
-          : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}` : stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? state.conn?.badge || '加载中'
-          : labeledAt || (state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
+          : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}`
+          : readingLabel || (stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? state.conn?.badge || '加载中'
+            : state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
         at.classList.toggle('is-retrying', retry);
         if (!busy) show(label);
       },
