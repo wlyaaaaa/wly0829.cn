@@ -375,13 +375,13 @@
   const outcomeShort = t => known(t?.blocked_samples) && known(t?.runs) && t.blocked_samples < t.runs;
   const unmeasuredErrors = t => t.errors === '未采到' || (t.errors === null && known(t.runs));
   function hookCell(d, hooks, station, h, hv, p) {
+    if (station === 'push') {
+      const status = F(hostData(d, h).error_stop?.status);
+      return `<td data-host="${h.id}"${dimAttr(h.id)}>出错停下就推手机${status ? ` · <span class="tp-muted">${status}</span>` : ''}</td>`;
+    }
     const units = /(\d[\d,.]*(?: 万)? (?:token|分钟|小时|秒|次))/u;
     const notes = list(d.hook_grid_notes?.[station]?.[h.id]).map(note =>
       F(note).split(units).map((part, i) => i % 2 ? keep(part) : keepWords(part)).join('')).filter(Boolean);
-    if (station === 'push') {
-      const status = F(hostData(d, h).error_stop?.status);
-      return `<td data-host="${h.id}"${dimAttr(h.id)}>${notes.join('') || status || '推送状态暂缺'}${notes.length && status ? `<br><span class="tp-small">${status}</span>` : ''}</td>`;
-    }
     const cell = hv?.cells?.[station]?.[h.id];
     const group = hooks.filter(r => r.host === h.name && stationOf(r) === station);
     const count = group.length;
