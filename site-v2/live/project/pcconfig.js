@@ -209,9 +209,10 @@
         say('转储类型', number(blue.dump_type)))), small(at('recovery_config')));
 
     const software = additions.software, idle = v('codex_idle'), items = (software?.items || []).filter(item => !guarded(item));
-    const devicesShown = [['secondary_laptop', '笔记本'], ['phone', '手机']];
     const deviceReading = device => !device || guarded(device) ? '' :
       device.installed === false ? '未安装' : U.fieldText(device.version, viewer);
+    const devicesShown = [['secondary_laptop', '笔记本'], ['phone', '手机']].filter(([key]) =>
+      items.some(({ devices }) => devices?.[key]?.installed !== false && deviceReading(devices?.[key])));
     const deviceCutoffs = new Map(devicesShown.map(([key]) => {
       const times = new Set(items.map(item => item.devices?.[key]).filter(deviceReading).map(device => parse(device.at)));
       return [key, times.size === 1 && [...times][0] ? new Date([...times][0]).toISOString() : ''];
@@ -233,13 +234,7 @@
     }).join('');
     const deviceNotes = small(join(...devicesShown.map(([key, label]) => {
       const sampled = deviceCutoffs.get(key);
-      if (sampled) return label + cutoff(sampled);
-      const readings = items.map(item => item.devices?.[key]);
-      if (readings.some(deviceReading)) return '';
-      const visible = readings.filter(d => d && !guarded(d));
-      if (!visible.some(d => U.fieldText(d.gap, viewer))) return '';
-      const due = visible.map(d => d.next_read_at || d.next_run_at).find(parse);
-      return label + '这一轮没读到日用工具的版本' + (due ? '，下次 ' + shortDay.format(new Date(due)) + ' 再读' : '');
+      return sampled && label + cutoff(sampled);
     })), ' pc-device-note');
     const idleName = ({ waiting: '等空闲再升级', completed: '已升级', failed: '升级未完成' })[idle.status];
     const tools = toolRows + deviceNotes + small(join(cutoff(software?.at, '台式机每日采样'), say('下次', format(software?.next_run_at)))) +

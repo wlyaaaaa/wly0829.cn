@@ -93,6 +93,7 @@ export function mount(project, anchor, state) {
     }
     current = url;
     loadedAt = new Date();
+    if (project === 'wly0829.cn') html = html.replace(/(<dt>这段时间逐个记下<\/dt><dd>)(<b>[\d,]+<\/b> 个浏览器<\/dd>)/, '$1打开过页面的 $2');
     frame.srcdoc = policy + ownerTag(html.replace(/^\s*<!doctype html>/i, ''));
   }
 
