@@ -204,17 +204,34 @@
       : [s]);
     return { ...data, sections, siteMetrics };
   }
-  function activity(data) {
-    const { commits_by_day: commits, commits_at: at } = data?.website_status || {};
-    if (commits?.length !== 30 || !commits.every(Number.isInteger)) return null;
-    const end = Number.isFinite(Date.parse(at)) ? Date.parse(dateKey.format(new Date(at))) : null;
-    const days = end != null ? commits.map((_, i) => new Date(end - (29 - i) * 86400000).toISOString().slice(0, 10)) : [];
-    return { commits, days };
-  }
   const relationLabel = {
     same: '与线上是同一版', older: '早于线上那版，没有待发的新组装',
     newer: '比线上版新，有一次本地组装待发布', diverged: '本地和线上来自不同分支',
   };
+  let publicComparison;
+  function readBuildRelation(host, source) {
+    const local = source.local_build, online = source.published?.source_commit;
+    const slot = host.querySelector('[data-site-build-relation]');
+    if (!slot || local?.relation || !local?.source_commit || !online) return;
+    const key = slot.dataset.siteBuildRelation = local.source_commit + ':' + online;
+    if (publicComparison?.key !== key) {
+      const base = location.protocol === 'https:' ? 'https://live.wly0829.cn/computer-access/live/v1/' : '/__live/';
+      const result = fetch(base + 'projects/' + ID, {
+        credentials: 'omit', headers: base === '/__live/' ? { 'X-Wly-View': 'public' } : {},
+      })
+        .then(response => response.ok ? response.json() : null).then(packet => {
+          const status = packet?.viewer?.kind === 'public' && packet.data?.website_status;
+          if (status?.local_build?.source_commit === local.source_commit && status.published?.source_commit === online &&
+              Object.hasOwn(relationLabel, status.local_build.relation))
+            return relationLabel[status.local_build.relation];
+          return '';
+        }).catch(() => '');
+      publicComparison = { key, result };
+    }
+    publicComparison.result.then(text => {
+      if (text && slot.isConnected && slot.dataset.siteBuildRelation === key) slot.textContent = ' · ' + text;
+    });
+  }
   function statusCard(m, source = {}) {
     const { reachability = [], expirations = [], published = {}, local_build: local = {} } = source;
     const entries = [['home', '首页'], ['live', '实况首页'], ['cv', '专用链接']].map(([id, label]) => [label, reachability.find(r => r.id === id) || {}]);
@@ -246,7 +263,7 @@
       <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
         <p class="site-release-line">最近一次发布：${attemptParts.join(' · ') || N}</p>
         ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · <span class="site-readback">${esc(readback)}</span>` : ''}</p>` : ''}
-        <p>本地最近一次组装：${esc([when(localAt), relationLabel[local.relation]].filter(Boolean).join(' · ') || N)}</p>
+        <p>本地最近一次组装：${esc([when(localAt), relationLabel[local.relation]].filter(Boolean).join(' · ') || N)}<span data-site-build-relation></span></p>
         <p>${link(rules, '网站上的规则正文是哪一版 · AI 百工谱', 'site-go')}</p>
         ${link(release, '网站发布回执 · 自动任务', 'site-go')}${agoCut(publishedAt)}</section></div>`;
   }
@@ -256,13 +273,16 @@
   function dailyChart(host, rows, launch) {
     const max = Math.max(1, ...rows.flatMap(r => [r.visitors || 0, r.pageviews || 0]));
     const first = Number.isFinite(Date.parse(launch)) && dateKey.format(new Date(launch));
+    const hasCounts = r => [r.visitors, r.pageviews].every(Number.isFinite);
+    const gaps = rows.filter(r => !hasCounts(r)).map(r => `${when(r.date, false)}：${r.gap || '没有日志'}`);
     U.html(host, `<div class="site-columns">${rows.map(r => {
       const isStart = first === r.date && U.time(launch) !== '00:00';
-      const bars = isStart || ![r.visitors, r.pageviews].every(Number.isFinite)
+      const bars = isStart || !hasCounts(r)
         ? `<span class="site-hatched">${isStart ? `${esc(U.time(launch))} 起` : N}</span>`
         : [r.visitors, r.pageviews].map(v => `<i style="--bar:${100 * v / max}%"><b>${number(v)}</b></i>`).join('');
       return `<div><div class="site-bars" role="img" aria-label="${esc(`${when(r.date, false)}，来访 ${fmt(r.visitors, '个')}，打开 ${fmt(r.pageviews, '次')}`)}">${bars}</div><small>${esc(when(r.date, false))}</small></div>`;
-    }).join('')}</div><p class="site-legend"><span>来访</span><span>打开</span></p>`, false);
+    }).join('')}</div><p class="site-legend"><span>来访</span><span>打开</span></p>
+      ${gaps.length ? `<p class="site-cut">${gaps.map(esc).join('<br>')}</p>` : ''}`, false);
   }
   function pager(host, state, total, count, next, forward) {
     const prev = state.page > 0 && !state.busy, more = !state.busy && ((state.page + 1) * first5 < count || next);
@@ -352,7 +372,9 @@
       return b;
     };
     const place = (host, content) => { if (content.parentNode !== host) host.append(content); };
-    U.html(add('website-status', '').viz, statusCard(m, source), false);
+    const status = add('website-status', '');
+    U.html(status.viz, statusCard(m, source), false);
+    if (viewer === 'owner') readBuildRelation(status.viz, source);
     visitsCard(add('visits', '有没有人来看', 'people'), m, data, viewer);
     if (viewer === 'owner') place(add('website-visitors', '').viz, documents.el);
     U.html(add('scale', '网站有多大', 'layers').viz, sizeCard(m, source), false);
@@ -370,6 +392,6 @@
     const rank = b => (order.indexOf(b.group || b.key) + 1) || order.length + 1;
     left.splice(0, left.length, ...left.filter(b => b.key !== 'external').sort((a, b) => rank(a) - rank(b)));
   }
-  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, activity, board, orderSections, columns: keys => keys.map(() => 0),
+  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, board, orderSections, columns: keys => keys.map(() => 0),
     interfaceAnchor: () => gallery.anchor, documentsAnchor: () => documents.anchor } });
 })();

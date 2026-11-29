@@ -1033,7 +1033,8 @@
     const box = c.tail.querySelector('.pj-note'), html = keepWords(parts.join('<br>'));
     if (box.innerHTML !== html) box.innerHTML = html;
     c.tail.querySelector('.pj-notes').hidden = !parts.length;
-    const cut = c.tail.querySelector('.pj-cut'); cut.hidden = cuts.length !== 1; cut.textContent = cuts.length === 1 ? cuts[0] : '';
+    const cut = c.tail.querySelector('.pj-cut'); cut.hidden = cuts.length !== 1;
+    U.html(cut, cuts.length === 1 ? esc(cuts[0]) + (list.find(b => b.cutBadges)?.cutBadges || '') : '', false);
     c.tail.hidden = !parts.length && cuts.length !== 1;
     for (const b of list) { const said = b.array && b.moment && b.head?.querySelector('.pj-record-moment'); if (said) said.hidden = cuts.length === 1 && cuts[0] === b.moment; }
   }
@@ -1251,7 +1252,7 @@
         const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : '';
         const label = artifactVersion ? `${artifactVersion} 规则改动` : '成品';
         const total = artifactRange === 'all' ? arts?.total : beyondCutoff ? null : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'] ?? (complete ? loadedItems.length : null);
-        const note = artifactVersion ? arts?.text : [Number.isFinite(total) && `共 ${num(total)} 条`, cutoff && `数据截至 ${stamp(cutoff)}`, arts?.text].filter(Boolean).join(' · ');
+        const note = artifactVersion ? arts?.text : [Number.isFinite(total) && `共 ${num(total)} 份`, cutoff && `数据截至 ${stamp(cutoff)}`, arts?.text].filter(Boolean).join(' · ');
         if (pageSize) b.preview = pageSize;
         fill(b, { label, about: sharedAt ? stamp(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, emptyHtml, headOnly: b.hasNext && !loadedItems.length && !beyondCutoff }, animate);
         if (artifactVersion) {
@@ -1288,7 +1289,9 @@
       const local = localChanges;
       if (local?.commits > 0 || local?.files > 0) {
         const b = block('unpushed', 'rows');
-        const said = [local.commits > 0 && `${num(local.commits)} 个提交没推`, local.files > 0 && `${num(local.files)} 个文件没提交`, local.note && U.fieldText(local.note, projectViewer)].filter(Boolean).join(' · ');
+        const commits = local.commits > 0 && `${num(local.commits)} 个提交没推送`;
+        const files = local.files > 0 && `${num(local.files)} 个文件改了还没提交${local.commits === 0 ? '，提交都已推送' : ''}`;
+        const said = [commits, files, local.note && U.fieldText(local.note, projectViewer)].filter(Boolean).join(' · ');
         fill(b, { label: '本地还没推的改动', rows: [{ key: 'local', cls: 'row row--flat', html: `<span></span><p class="row__sub">${esc(said)}</p>` }], note: local.at && `数据截至 ${stamp(local.at)}` }, animate);
         right.push(b);
       }
@@ -1481,7 +1484,7 @@
   }
   // 近 30 天提交：总数＋一条小折线（后端 projects 的 activity，按天；读不到的天不画、总数写“至少”）
   function commitsCell(cell) {
-    const a = custom?.activity?.(proj) ?? activity;
+    const a = activity;
     // 表还没回来写“加载中”、读失败写“这次没读到”，每个项目页都写（主持 11-28 10:42：照智能体页；智能体页的“正在读提交记录…”已随 main 的实况离线定稿改成“加载中”）；表回来了但里面没有这个项目，照原来（智能体页写原句，别的页不写）
     const note = text => `<small class="pj-strip-note">${text}</small>`, unavailable = () => note('提交记录这次没读到。');
     if (a === undefined) return note('加载中');

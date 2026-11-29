@@ -2,7 +2,7 @@
   'use strict';
   const pages = window.ProjectPages ||= {};
   const U = window.LiveUI, { esc } = U;
-  const unread = '暂时读不到';
+  const unread = '冻结时没记下';
   const frozen = d => d.mode === 'frozen_static';
   const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
   // 快照已用北京时间，三个位置共用同一个年月日写法。
@@ -25,7 +25,7 @@
     const url = archive.repository_url;
     if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(url || ''))
       return `<a class="pj-archive-repo" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-    return `<span class="pj-archive-repo pj-archive-unread">GitHub 仓库${unread}</span>`;
+    return '';
   }
   document.addEventListener('click', event => {
     if (event.target.closest?.('[data-frozen-repository]')) window.TrustModal?.show();
@@ -47,8 +47,8 @@
     const block = graphBlock('frozen-archive', '');
     block.head.hidden = true;
     block.el.tabIndex = -1;
-    const cutoff = last ? `截止 ${last} 最后一次提交` : `最后一次提交${unread}`;
-    const lines = Number.isFinite(archive.code_lines) ? `${number.format(archive.code_lines)} 行` : `行数${unread}`;
+    const cutoff = last ? `截止 ${last} 最后一次提交` : `${unread}最后一次提交`;
+    const lines = Number.isFinite(archive.code_lines) ? `${number.format(archive.code_lines)} 行` : `${unread}行数`;
     const grid = [
       cell('第一次提交', first || `<span class="pj-archive-unread">${unread}</span>`),
       cell('提交次数', value(archive.commit_count, '次')),
