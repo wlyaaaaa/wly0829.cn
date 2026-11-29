@@ -1153,7 +1153,6 @@
     if (cols !== fixed && cols.every(c => c === 0)) cols = PL.split(weights, 0, pins.map(p => p === 0 ? undefined : p));
     inOrder(main, seq.filter((_, i) => cols[i] === 0).map(g => g.card.el));
     inOrder(side, seq.filter((_, i) => cols[i] === 1).map(g => g.card.el));
-    if (board.hasAttribute('data-site-project')) fitGridRows(main);
     seq.forEach((g, i) => g.card.col = cols[i]);
   }
 
