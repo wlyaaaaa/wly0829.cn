@@ -98,13 +98,13 @@
     if (state.shown < state.rows.length) { state.shown += RANK_STEP; drawRank(host); return; }
     if (!state.load || btn.disabled) return;
     note.hidden = true;
-    btn.disabled = true; btn.textContent = '正在读…';
-    const read = state.reading = state.load();
+    btn.disabled = true; btn.textContent = '加载中';
+    const read = state.reading = state.load(() => { btn.textContent = '正在重试'; });
     const got = await read.catch(() => null);
     if (state.reading !== read || btn.parentElement !== host) return;
     state.reading = null;
     btn.disabled = false;
-    note.hidden = !!got; note.textContent = got ? '' : '下一页这次没读到。';
+    note.hidden = !!got; note.textContent = got ? '' : '待补读数';
     if (got) Object.assign(state, { shown: Math.min(state.shown, state.rows.length) + RANK_STEP, rows: [...state.rows, ...got.rows], load: got.load });
     drawRank(host);
   }
@@ -150,7 +150,7 @@
   const params = new URLSearchParams(location.search);
   if (params.get('id') !== ID || !document.getElementById('pj-board')) return;
 
-  const U = window.LiveUI, N = '—';
+  const U = window.LiveUI, N = '—', PENDING = '待补读数';
   const icons = {
     link: 'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
     layers: 'm12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5',
@@ -269,7 +269,7 @@
   }
 
   const pages = { '/': '首页', '/live/': '实况', '/skills/': '技能', '/projects/': '项目', '/rules/': '规则' };
-  const rankRow = row => ({ key: row.page, name: row.title || pages[row.page] || row.page, value: row.opens, hue: '#00A650' });
+  const rankRow = row => ({ key: row.page, name: row.title || pages[row.page] || row.page, value: row.opens, text: row.opens == null ? PENDING : undefined, hue: '#00A650' });
   function dailyChart(host, rows, launch) {
     const max = Math.max(1, ...rows.flatMap(r => [r.visitors || 0, r.pageviews || 0]));
     const first = Number.isFinite(Date.parse(launch)) && dateKey.format(new Date(launch));
@@ -304,8 +304,8 @@
     const signature = JSON.stringify([m.visitors, m.pageviews, m.devices, m.cohorts, m.cv_visitors, m.daily, m.top_pages, m.dwell, m.speed, m.crawlers, launch, viewer]);
     if (b.signature === signature) return;
     const prior = b.siteVisits, sameAudience = prior?.viewer === viewer;
-    const oldRows = (id) => sameAudience ? prior[id].rows : [];
-    const state = b.siteVisits = { viewer, daily: { rows: oldRows('daily') }, top_pages: { rows: oldRows('top_pages'), page: 0 } };
+    const start = id => ({ rows: [], ...(sameAudience && { rows: prior[id].rows, at: prior[id].at, total: prior[id].total }), status: '加载中' });
+    const state = b.siteVisits = { viewer, daily: start('daily'), top_pages: { ...start('top_pages'), page: 0 } };
     b.signature = signature;
     const tags = [['dwell', '已观察的页面停留', 'file'], ['speed', '打开速度（按省份和运营商）', 'speed'], ['crawlers', '图片桶 AI 爬虫请求下限', 'picture']]
       .map(([id, label, glyph]) => link(Record(id), `${label} ${fmt(m[id]?.count, '条')}`, 'site-chip', glyph)).join('');
@@ -320,10 +320,24 @@
       <div class="site-visit-foot"><div class="site-detail-links">${tags}</div>${agoCut(m.visitors?.at)}</div>`, false);
     const daily = b.viz.querySelector('[data-site-daily]'), rank = b.viz.querySelector('[data-site-ranks]'), nav = b.viz.querySelector('[data-site-rank-nav]');
     const read = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor });
-    const drawDaily = () => dailyChart(daily, state.daily.rows, launch);
+    const reading = (host, slot) => {
+      host.parentElement.querySelector('[data-site-record-cut]')?.remove();
+      const text = slot.status && slot.at ? when(slot.at) : '';
+      if (text) {
+        const note = Object.assign(document.createElement('p'), { className: 'site-cut', textContent: '数据截至 ' + text });
+        note.dataset.siteRecordCut = ''; host.after(note);
+      }
+    };
+    const drawDaily = () => {
+      const slot = state.daily;
+      if (!slot.at && !slot.rows.length && slot.status) U.html(daily, '<p class="site-cut">' + esc(slot.status) + '</p>', false);
+      else dailyChart(daily, slot.rows, launch);
+      reading(daily, slot);
+    };
     const list = state.top_pages, drawRank = () => {
       const offset = list.page * first5;
-      window.LiveViz.rank(rank, { show: first5, unit: '次', empty: list.total === 0 ? '这段时间没有打开记录' : N }).set(list.rows.slice(offset, offset + first5).map(rankRow));
+      window.LiveViz.rank(rank, { show: first5, unit: '次', empty: list.total === 0 ? '这段时间没有打开记录' : list.status || PENDING }).set(list.rows.slice(offset, offset + first5).map(rankRow));
+      reading(rank, list);
       pager(nav, list, list.total, list.rows.length, list.next, async next => {
         if (next * first5 >= list.rows.length && list.next) {
           list.busy = true; drawRank();
@@ -336,13 +350,16 @@
     async function receive(id, cursor) {
       const result = await read(id, cursor).catch(() => null), packet = result?.data;
       if (b.siteVisits !== state) return;
+      const slot = state[id], draw = id === 'daily' ? drawDaily : drawRank;
       if ((result?.meta?.viewer?.kind || 'public') !== viewer || !Array.isArray(packet?.items)) {
+        slot.status = !cursor && result?.again ? '正在重试' : result?.warming ? '加载中' : PENDING;
         if (!cursor) result?.again?.then(() => { if (b.siteVisits === state) void receive(id); });
+        draw();
         return;
       }
-      const slot = state[id];
-      Object.assign(slot, { rows: cursor ? [...slot.rows, ...packet.items] : packet.items, total: packet.total, next: packet.next });
-      if (id === 'daily') drawDaily(); else drawRank();
+      Object.assign(slot, { rows: cursor ? [...slot.rows, ...packet.items] : packet.items, total: packet.total, next: packet.next,
+        at: packet.source_at || packet.at || result.meta?.at, status: U.isStale(packet) ? PENDING : '' });
+      draw();
     }
     drawDaily(); drawRank();
     for (const id of ['daily', 'top_pages']) void receive(id);

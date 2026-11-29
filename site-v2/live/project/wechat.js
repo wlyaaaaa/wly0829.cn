@@ -170,7 +170,7 @@
   function load(viewer, redraw) {
     if (lists.viewer === viewer) return;
     Object.assign(lists, { viewer, rows: null, total: null, at: null, section: null, arts: null });
-    // 这一次没读到的，等实况客户端说主数据接通了（again）再取一次
+    // 请求未返回有效数据时，等实况客户端确认主数据接通（again）后再取一次
     const once = (resource, query) => window.Live.get(resource, query).then(r => r?.meta?.viewer?.kind && r.meta.viewer.kind !== viewer ? null : r).catch(() => null);
     const get = (resource, query) => once(resource, query).then(r => r?.data || !r?.again ? r : r.again.then(() => once(resource, query)));
     get(`projects/${ID}/records`, { section: 'owner_archives' }).then(r => r?.data && Array.isArray(r.data.items) ? r : get(`projects/${ID}/records`, { section: 'archive_records' }).then(x => x && Object.assign(x, { section: 'archive_records' })))

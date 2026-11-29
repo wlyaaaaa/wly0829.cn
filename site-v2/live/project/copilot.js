@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const U = window.LiveUI, { esc } = U;
-  const ID = 'work-delivery-copilot', MISSING = '暂时读不到', STEP = 5;
+  const ID = 'work-delivery-copilot', MISSING = '待补读数', STEP = 5;
   const CAPABILITY = '同一套资料一次做出 Word、PPT、Excel 三种文件，三份内容是同一版';
   const formats = { docx: '需求文档 · Word', pptx: '评审演示稿 · PPT', xlsx: '执行跟踪表 · Excel' };
   const paths = {
@@ -49,7 +49,7 @@
   }
 
   const paging = new WeakMap();
-  function list(b, queryKey, viewer, packet, query, project, rows, label, { waiting, stale }) {
+  function list(b, queryKey, viewer, packet, query, project, rows, label, { status, stale }) {
     const key = JSON.stringify([viewer, packet?.source_at || packet?.at, packet?.items, packet?.next]);
     let state = paging.get(b.el);
     if (state?.key !== key) {
@@ -64,10 +64,10 @@
       const pager = pages > 1 ? '<nav aria-label="分页"><button type="button" data-step="-1"' + (state.page ? '' : ' disabled') + '>‹ 上一页</button><span>' + (state.page + 1) + ' / ' + pages
         + '</span><button type="button" data-step="1"' + (next ? '' : ' disabled') + '>下一页 ›</button></nav>' : '';
       const at = packet?.source_at || packet?.at;
-      const cutoff = at && (stale || state.loading || state.warming) && `数据截至 ${date(at)}`;
+      const cutoff = at && (stale || state.loading || state.warming || state.failed) && `数据截至 ${date(at)}`;
       const empty = Array.isArray(packet?.items) && !packet.items.length && !state.next && !stale && !['partial', 'unknown', 'missing'].includes(packet.q);
       const emptyText = queryKey === 'projects/changes' ? '这段时间没有改动' : '还没有成品';
-      U.html(b.viz, '<div class="cp-list">' + (body || (waiting ? U.ghost.rows(2) : '<p class="cp-empty">' + (empty ? emptyText : MISSING) + '</p>'))
+      U.html(b.viz, '<div class="cp-list">' + (body || '<p class="cp-empty">' + (empty ? emptyText : esc(status || MISSING)) + '</p>')
         + '</div><div class="cp-foot"><span>' + [packet?.items && esc(label(items, state)), cutoff && U.nowrap(cutoff), state.failed && MISSING].filter(Boolean).join(' · ')
         + '</span>' + pager + '</div>', false);
     };
@@ -149,7 +149,7 @@
     list(artifact, 'projects/' + ID + '/artifacts', viewer, arts, {}, groups,
       row => files(row, viewer, pcActions, route),
       (items, state) => '共 ' + items.length + ' 套 ' + (state.total ?? state.items.length) + ' 份',
-      { waiting: !arts && (!artsState || ['idle', 'wait', 'slow'].includes(artsState.phase)), stale: U.isStale(arts) || artsState?.warming || U.offline?.() });
+      { status: artsState ? window.ProjectAdditions.readingStatus(artsState) : '加载中', stale: U.isStale(arts) || artsState?.warming || U.offline?.() });
 
     const size = date(d?.size?.at || get('docs_files')?.at), sample = ['selected', 'versions', 'reporting_seconds', 'launch_seconds'];
     const moreCard = card(graphBlock, 'more-data', '更多数据', 'bars', '只计生成文件所用的时间',
@@ -164,7 +164,7 @@
     list(changes, 'projects/changes', viewer, changeLog, { project: ID }, rows => rows,
       it => '<p class="cp-change"><time>' + esc(date(it.at, false)) + '</time><span>' + U.fieldHtml(it.text, { kind: viewer }) + '</span></p>',
       (items, state) => '共 ' + (state.total ?? items.length) + ' 条',
-      { waiting: !changeLog && (!changeIssue || changeIssue === true), stale: U.isStale(changeLog) || !!changeIssue || U.offline?.() });
+      { status: changeIssue === true ? '加载中' : U.fieldText(changeIssue, viewer) || '加载中', stale: U.isStale(changeLog) || !!changeIssue || U.offline?.() });
     return [pack, artifact, moreCard, changes];
   }
 

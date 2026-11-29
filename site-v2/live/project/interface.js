@@ -1,23 +1,30 @@
-function showImage(image, url, failed = null) {
+function showImage(image, url, failed = null, retrying) {
   image.onerror = () => {
     image.onerror = failed;
+    retrying?.();
     image.src = url + '?retry=1';
   };
   image.src = url;
 }
 
 export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize } = {}) {
-  const response = await fetch('/live/project/interface-data.json');
-  if (!response.ok) throw new Error('界面图清单暂时读不到');
-  const shots = (await response.json())[id];
+  const unavailable = () => {
+    const note = Object.assign(document.createElement('p'), { className: 'pj-note', textContent: '待补读数' });
+    if (embedded) host.append(note);
+    else host.after(note);
+  };
+  const manifest = await fetch('/live/project/interface-data.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!manifest) return unavailable();
+  const shots = manifest[id];
   if (!shots?.length) return;
 
   const style = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/live/project/interface.css' });
-  await new Promise((resolve, reject) => {
-    style.onload = resolve;
-    style.onerror = () => { style.remove(); reject(new Error('界面样式暂时读不到')); };
+  const styled = await new Promise(resolve => {
+    style.onload = () => resolve(true);
+    style.onerror = () => { style.remove(); resolve(false); };
     document.head.append(style);
   });
+  if (!styled) return unavailable();
 
   const { esc } = window.LiveUI;
   const section = document.createElement('section');
@@ -66,7 +73,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
     hint.hidden = !scrollable || frame.scrollHeight <= frame.clientHeight;
   }
   full.addEventListener('load', showReady);
-  function imageFailed() { status.textContent = '图片暂时打不开'; }
+  function imageFailed() { status.textContent = '待补读数'; }
   function show(index) {
     const [, original, label] = shots[index];
     selected = index;
@@ -75,9 +82,9 @@ export async function mountInterface(id, host, words = html => html, { embedded 
     frame.classList.remove('is-scrollable');
     frame.removeAttribute('tabindex');
     status.hidden = false;
-    status.textContent = '图片加载中';
+    status.textContent = '加载中';
     full.removeAttribute('src');
-    showImage(full, original, imageFailed);
+    showImage(full, original, imageFailed, () => { status.textContent = '正在重试'; });
     full.alt = label;
     caption.textContent = label;
     previous.disabled = index === 0;

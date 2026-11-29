@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const U = window.LiveUI, { esc } = U, ID = 'career-development', MISSING = '暂时读不到', PAGE = 5;
+  const U = window.LiveUI, { esc } = U, ID = 'career-development', MISSING = '待补读数', PAGE = 5;
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const iso = at => at?.length === 10 || /(?:Z|[+-]\d\d:\d\d)$/.test(at || '') ? at : at && `${at}+08:00`;
   const parts = at => Number.isFinite(Date.parse(iso(at))) && Object.fromEntries(fmt.formatToParts(new Date(iso(at))).map(p => [p.type, p.value]));
@@ -110,11 +110,11 @@
       const description = it.recent_detail && U.fieldHtml(it.recent_detail, { name: '产物说明', kind: viewer });
       return `<li><div>${artifactTitle(title)} ${tag}${description ? `<p class="row__sub">${description}</p>` : ''}</div><time>${esc(date(it.at, hasTime))}</time>${target ? U.actions({ id: `${ID}-${artPage}-${i}`, title }, [target]) : ''}</li>`;
     });
-    const waiting = !art && (!artState || ['idle', 'wait', 'slow'].includes(artState.phase));
+    const status = artState ? window.ProjectAdditions.readingStatus(artState) : '加载中';
     const at = art?.source_at || art?.at || current?.artifacts?.at;
-    const old = rows.length && (loading || waitingPage || artState?.warming || U.isStale(art) || U.offline?.());
+    const old = rows.length && (loading || waitingPage || failed || artState?.warming || U.isStale(art) || U.offline?.());
     const dated = old ? cutoff(at, '数据截至') : cutoff(at, '截止');
-    const empty = waiting ? U.ghost.rows(2) : art && !items.length ? range === 'all' ? '还没有产物' : '这段时间没有新成品' : MISSING;
+    const empty = Array.isArray(art?.items) && !items.length ? range === 'all' ? '还没有产物' : '这段时间没有新成品' : status;
     U.html(artifactCard.viz, `<ul class="career-artifacts">${rows.join('')}</ul>${rows.length ? '' : empty}
       <div class="career-foot"><span>${total != null ? `共 ${esc(total)} 份` : ''}${pages ? ` · ${artPage + 1}/${pages} 页 ${pager('art', artPage, pages, loading)}` : ''}</span><span>${[failed && MISSING, dated && U.nowrap(dated)].filter(Boolean).join(' · ')}</span></div>`, false);
     timeline.historyRange(artifactCard, range, pickArtifactRange);

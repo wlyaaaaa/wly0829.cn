@@ -134,13 +134,14 @@
 
   // —— 每天的明细：项目详情里 daily_exact 指的那份逐项明细，一次取一页（后台一页最多 50 行），往前翻不够了再取下一页 ——
   const params = new URLSearchParams(location.search);
-  const state = { key: '', viewer: '', rows: [], next: null, total: null, offset: 0, loading: false, paging: false, failed: false };
+  const state = { key: '', viewer: '', rows: [], next: null, total: null, offset: 0, loading: false, paging: false, failed: false, retrying: false };
   async function fetchPage(section, cursor, key) {
     const path = `projects/phone-collector/records${params.has('fixture') ? `-${encodeURIComponent(section)}` : ''}`;
     try {
       const read = () => window.Live.get(path, cursor ? { section, cursor } : { section });
       let r = await read();
       while (state.key === key && r?.again) {
+        state.retrying = true; draw();
         await r.again;
         if (state.key !== key) return null;
         r = await read();
@@ -153,11 +154,11 @@
   async function loadDays(daily) {
     const key = JSON.stringify([state.viewer, daily.section, daily.at, daily.count]);
     if (state.key === key) return;
-    state.key = key; state.loading = true; state.paging = false;
+    state.key = key; state.loading = true; state.paging = state.retrying = false;
     draw();
     const first = await fetchPage(daily.section, null, key);
     if (state.key !== key) return;
-    state.loading = false;
+    state.loading = state.retrying = false;
     if (!first) { state.failed = !state.rows.length; draw(); return; }
     state.failed = false;
     state.rows = byDay(first.items); state.next = first.next || null; state.total = finite(first.total) ? first.total : null; state.at = first.at || daily.at; state.section = daily.section;
@@ -172,7 +173,7 @@
       state.loading = state.paging = true; draw();
       const key = state.key, page = await fetchPage(state.section, state.next, key);
       if (state.key !== key) return;
-      state.loading = state.paging = false;
+      state.loading = state.paging = state.retrying = false;
       if (page) { state.rows = byDay([...state.rows, ...page.items]); state.next = page.next || null; if (finite(page.total)) state.total = page.total; }
     }
     state.offset = Math.min(state.offset + PAGE, Math.max(0, state.rows.length - PAGE));
@@ -195,11 +196,11 @@
     const gapText = gap && !locked(v.gap, viewer) ? `${gapDay ? gapDay === todayDay() ? '今天' : md(gapDay) : '当天'}定位最长隔了 ${gap}` : '';
     const cut = mdTime(state.at || v.daily?.at);   // 旧格里的数配它实际那一批的截止时间
     // ‹ 更早 往前翻 14 天，翻到有记录的第一天变灰；翻过以后右边出“更晚 ›”翻回来
-    const nav = days.length ? `<div class="ph-nav"><button type="button" class="ph-earlier more"${canEarlier() ? '' : ' disabled'}><span class="ph-chev-l">‹</span>${state.paging ? '正在读…' : '更早'}</button>${state.offset > 0 ? `<button type="button" class="ph-later more">更晚 <span class="more__chev">›</span></button>` : ''}</div>` : '';
+    const nav = days.length ? `<div class="ph-nav"><button type="button" class="ph-earlier more"${canEarlier() ? '' : ' disabled'}><span class="ph-chev-l">‹</span>${state.paging ? state.retrying ? '正在重试' : '加载中' : '更早'}</button>${state.offset > 0 ? `<button type="button" class="ph-later more">更晚 <span class="more__chev">›</span></button>` : ''}</div>` : '';
     const open = wide.querySelector('.ph-explain')?.open;
     const explain = v.notes.length ? `<details class="pj-notes ph-explain"${open ? ' open' : ''}><summary class="live-disclosure" aria-controls="ph-diary-note"><span class="disclosure-closed">说明</span><span class="disclosure-open">收起说明</span><span class="disclosure-chev">›</span></summary></details>` : '<span></span>';
     const note = v.notes.length ? `<div class="ph-note" id="ph-diary-note"${open ? '' : ' hidden'}>${v.notes.map(wrapShort).join('<br>')}</div>` : '';
-    const empty = !days.length ? `<p class="ph-empty">${esc(state.failed ? '每天的记录暂时读不到' : state.loading ? '正在读每天的记录…' : '')}</p>` : '';
+    const empty = !days.length ? `<p class="ph-empty">${esc(state.retrying ? '正在重试' : state.loading ? '加载中' : state.failed ? '待补读数' : '')}</p>` : '';
     wide.innerHTML = `<div class="ph-head">${icon('book', 'ph-ico ph-ico--title')}<b class="ph-title">日记本：每天收到了什么</b></div>
       <div class="ph-body">${kinds ? `<ul class="ph-kinds" style="--r:${kindKeys.length}">${kinds}</ul>` : ''}<div class="ph-days">${grid || empty}${nav}</div></div>
       <div class="ph-foot">${explain}<span class="ph-gap">${wrapShort(gapText)}</span><span class="ph-cut">${cut ? esc(`截止 ${cut}`) : ''}</span></div>${note}`;
@@ -220,7 +221,7 @@
       }, true);
     }
     if (wide.nextElementSibling !== boardEl || wide.parentNode !== boardEl.parentNode) boardEl.before(wide);
-    if (state.viewer !== viewer) Object.assign(state, { key: '', viewer, rows: [], next: null, total: null, offset: 0, loading: false, paging: false, failed: false, at: null, section: null });
+    if (state.viewer !== viewer) Object.assign(state, { key: '', viewer, rows: [], next: null, total: null, offset: 0, loading: false, paging: false, failed: false, retrying: false, at: null, section: null });
     shown = { v, viewer };
     draw();
     if (v.daily) loadDays(v.daily);

@@ -140,7 +140,7 @@ export function mount(project, anchor, state) {
       } else if (request === waiting) {
         clear();
         if (error?.status !== 404 && error?.name !== 'AbortError' && active()) {
-          showNote(`${project === 'wly0829.cn' ? '来访人明细' : '项目文档'}这次没读到（连接后台出错），1 分钟后自动再读。`);
+          showNote('正在重试');
           timer = setTimeout(read, 60000);
         }
       }
