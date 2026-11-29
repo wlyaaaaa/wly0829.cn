@@ -330,8 +330,8 @@
     const tick = x.last_tick_at || x.heartbeat_at;
     const tickAt = T.stamp(tick);
     const failure = x.last_failure, failedAt = when(failure?.started_at);
-    const failed = failedAt ? `最近一次没跑完 ${esc(failedAt)} · ${R.original(esc(failure.reason || '当时没留下原因'))}` : '';
-    const withFailure = status => [status, failed].filter(Boolean).join(' · ');
+    const failed = failedAt ? `${esc(failedAt)} 那一圈没跑完（${R.original(esc(failure.reason || '当时没留下原因'))}）` : '';
+    const withFailure = status => [status, failed].filter(Boolean).join('；');
     if (T.stamp(at) != null) {
       if (tickAt != null) lastDispatch.tick = { value: tick, at };
       if (interval != null) lastDispatch.interval = { value: interval, at };
@@ -353,9 +353,16 @@
     const every = seconds ? (seconds % 60 === 0 ? `${int(seconds / 60)} 分钟` : `${int(seconds)} 秒`) : '';
     const late = tickAt != null && interval != null && now - tickAt > 2.5 * interval * 1000;
     if (late) return withFailure(`<span class="au-warn">派活程序 ${esc(when(tick))} 以后没再转（该每 ${every}一次）</span>`);
-    const lastTick = priorTick?.value ?? (tickAt != null ? tick : null);
-    const turns = lastTick ? `${esc(when(lastTick))} 转过一圈${priorTick?.at === priorInterval?.at ? '' : old(priorTick)}` : '';
     const plan = every ? `每 ${every}一次${old(priorInterval)}` : '';
+    // last_tick_at 是最近动静。成功收尾要看终态回执或成功心跳。
+    const finished = x.last_result === 'ok' ? x.last_finished_at || x.heartbeat_at : x.heartbeat_at;
+    const successAt = T.stamp(finished), failureEnd = T.stamp(failure?.finished_at) ?? T.stamp(failure?.started_at);
+    if (failed && (successAt == null || successAt < failureEnd ||
+        x.last_result === 'failed' && T.stamp(x.last_finished_at) === failureEnd)) {
+      return `派活程序 ${[failed, plan].filter(Boolean).join('，')}`;
+    }
+    const lastTick = failed ? finished : priorTick?.value ?? (tickAt != null ? tick : null);
+    const turns = lastTick ? `${esc(when(lastTick))} 转过一圈${!failed && priorTick?.at !== priorInterval?.at ? old(priorTick) : ''}` : '';
     return withFailure(turns || plan ? `派活程序 ${[turns, plan].filter(Boolean).join('，')}` : '');
   }
 
