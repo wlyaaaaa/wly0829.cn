@@ -1,8 +1,9 @@
 .page--project #pj-board[data-site-project] { grid-template-columns: minmax(0, 1fr); }
 #pj-board[data-site-project] #pj-main { grid-template-columns: repeat(24, minmax(0, 1fr)); align-items: stretch; }
 #pj-board[data-site-project] .pj-card { grid-column: 1 / -1; min-width: 0; }
-#pj-board[data-site-project] [data-card="scale"] { grid-column: span 11; align-self: start; }
-#pj-board[data-site-project] :is([data-card="website-gallery"], [data-card="website-links"]) { grid-column: span 7; }
+#pj-board[data-site-project] :is([data-card="scale"], [data-card="website-links"]) { grid-column: 1 / span 11; }
+#pj-board[data-site-project] [data-card="scale"] { align-self: start; }
+#pj-board[data-site-project] [data-card="website-gallery"] { grid-column: 12 / -1; grid-row: span 2; }
 #pj-board[data-site-project] [data-card="website-visitors"]:not(:has(.site-documents :is(iframe, .row__sub))) { display: none; }
 #pj-board[data-site-project] .pj-card > .pj-sec > .pj-part { padding-right: 0; }
 #pj-board[data-site-project] .pj-viz p { margin: 0 0 8px; }
@@ -84,8 +85,7 @@
 .site-gallery .pj-interface-zoom::after { display: none; }
 .site-documents iframe { margin: 0 !important; }
 @media (max-width: 1100px) {
-  #pj-board[data-site-project] :is([data-card="scale"], [data-card="website-links"]) { grid-column: 1 / -1; }
-  #pj-board[data-site-project] [data-card="website-gallery"] { grid-column: span 12; }
+  #pj-board[data-site-project] :is([data-card="scale"], [data-card="website-gallery"], [data-card="website-links"]) { grid-column: 1 / -1; grid-row: auto; }
   .site-visit-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
   .site-visit-grid > section:last-child { grid-column: 1 / -1; border: 0; padding: 0; }
 }
