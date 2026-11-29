@@ -130,12 +130,17 @@
     return `<li class="ak-run" data-tone="${t.tone}"><span class="ak-run__node" aria-hidden="true"></span><time>${range(r)}</time>
       <span class="ak-run__tag"><i aria-hidden="true"></i>${t.text}</span>
       <div class="ak-run__body"><b>${r.href ? `<a href="${esc(r.href)}">${wordsIn(title)}</a>` : wordsIn(title)}</b>${meta || why ? `<small${keepDetail ? ' class="ak-run__retained"' : ''}>${wordsIn(meta || why)}</small>` : ''}</div>
-      ${r.href ? `<a class="ak-run__go" href="${esc(r.href)}">看这一轮 <span aria-hidden="true">›</span></a>` : ''}</li>`;
+      ${r.href ? `<a class="ak-run__go" href="${esc(r.href)}">${r.countsAsRound === false ? '看这一次' : '看这一轮'} <span aria-hidden="true">›</span></a>` : ''}</li>`;
   }
   const allRuns = () => {
-    const page = R.page(runs?.data, viewer), seen = new Set(), out = [];
-    for (const r of [...(page?.rows || []), ...more.map(x => R.run(x, viewer))]) if (r.id && !seen.has(r.key)) { seen.add(r.key); out.push(r); }
-    return { rows: out, total: page?.total, counts: runs?.data?.counts, days: runs?.data?.retention_days,
+    const data = runs?.data, seen = new Set(), out = [];
+    for (const raw of [...list(data?.items), ...more]) {
+      const r = R.run(raw, viewer);
+      if (!r.category || !r.id || seen.has(r.key)) continue;
+      seen.add(r.key);
+      out.push({ ...r, countsAsRound: raw.counts_as_round ?? !(r.who.program || raw.check_only) });
+    }
+    return { rows: out, total: data?.total, counts: data?.counts, days: data?.retention_days,
       more: cursor !== undefined ? cursor != null : !!runs?.data?.next };
   };
 
@@ -179,7 +184,8 @@
     const last = rows.find(r => r.status !== 'running'), lt = last && tag(last);
     const [receipt, receiptAt] = reading('receipt', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const lastAt = last ? last.startedAt || last.finishedAt : receipt?.started_at || receipt?.at;
-    const lastText = lastAt ? `上次 ${esc(when(lastAt))}${lt ? ` <span class="ak-dot" data-tone="${lt.tone}"></span><b data-tone="${lt.tone}">${lt.text}</b>` : ''}`
+    const failedOnce = last ? last.countsAsRound === false && lt.tone === 'bad' : receipt?.counts_as_round === false && receipt.success === false;
+    const lastText = lastAt ? `${failedOnce ? '' : '上次 '}${esc(when(lastAt))}${lt || failedOnce ? ` <span class="ak-dot" data-tone="${lt?.tone || 'bad'}"></span><b data-tone="${lt?.tone || 'bad'}">${failedOnce ? '那次没做成' : lt.text}</b>` : ''}`
       : runs?.data?.total === 0 ? '<span class="tp-muted">最近没有运行记录</span>' : '';
     const [tone, now] = nowText(d, c, rows);
     const title = F(cn(c.title), '类别');
@@ -191,8 +197,9 @@
     const otherAt = id === 'translator' && last && receipt?.run_id && String(receipt.run_id) !== last.id
       ? when(receipt.started_at || receipt.at) : '';
     const rawResult = F(receipt?.text, '上次结果');
-    const resultTitle = otherAt ? `${esc(otherAt)} 这一轮${receipt.success === false ? '没做成' : '的结果'}` : '上次结果';
-    const resultBody = id === 'translator' ? translatorResult(c, R.oneVersion(rawResult, true), otherAt) : rawResult;
+    const failedReceiptOnce = receipt?.success === false && (receipt.counts_as_round === false || !otherAt && failedOnce);
+    const resultTitle = otherAt ? `${esc(otherAt)} ${failedReceiptOnce ? '那次没做成' : receipt.success === false ? '这一轮没做成' : '这一轮的结果'}` : '上次结果';
+    const resultBody = id === 'translator' ? translatorResult(c, R.oneVersion(rawResult, true), otherAt || failedReceiptOnce) : rawResult;
     return `<section class="glass ak-hero"><div class="ak-hero__copy">
         <div class="ak-hero__title"><h1>${title}</h1>${model ? (family ? `<a class="ak-pill" href="${esc(T.path(family))}">${model}</a>` : `<span class="ak-pill">${model}</span>`) : ''}</div>
         <p class="ak-hero__state">${lastText}${lastText ? '<span class="ak-sep">·</span>' : ''}现在：<span class="ak-dot" data-tone="${tone}"></span><b data-tone="${tone}">${status}</b></p>
@@ -281,8 +288,9 @@
     const g = c.how_to || {};
     const [choice, modelAt] = reading('model', c.model && { host: c.host, model: c.model, effort: c.model_effort });
     const model = choice && [choice.model, choice.effort].filter(Boolean).map(esc).join(' · ');
-    const rows = [['做什么', esc(g.purpose || g.short || '')], ['谁来做', model ? model + P.readingNote(modelAt) + '（跟着模型清单走）' : ''],
-      ['什么时候跑', mode(c) === 'off' && g.offWhen ? esc(g.offWhen) : F(c.schedule_text, '排期说明')]];
+    const [schedule, scheduleAt] = reading('schedule', F(c.schedule_text, '排期说明'));
+    const rows = [['做什么', esc(g.purpose || g.short || '')], ['谁来做', model ? model + P.readingNote(modelAt) + '（跟着模型清单走）' : '—'],
+      ['什么时候跑', mode(c) === 'off' && g.offWhen ? esc(g.offWhen) : schedule ? schedule + P.readingNote(scheduleAt) : '—']];
     if (id === 'weekly-laptop' && g.off) rows.push(['关了会怎样', esc(g.off)]);
     const subs = list(c.subcategories);
     if (subs.length) rows.push(['各小类', `<div class="ak-subs">${subs.map(sub => {
