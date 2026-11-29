@@ -283,10 +283,10 @@
     U.list($('events'), [], { animate: false }); U.list($('events-rest'), [], { animate: false });
   }
   function empty(message, denied = false, title = '') {
-    hero.classList.toggle('is-unavailable', !U.offline?.() && /(?:暂时读不到|这次没读到)$/.test(message));
+    hero.classList.toggle('is-unavailable', !U.offline?.() && /暂时打不开$/.test(message));
     const noteClass = title ? 'rec-none item-read-note' : 'rec-none';
     // 档案卡的“现在怎样”在下面那栏里，整栏收起时这句话改写在页头正文的位置（part lead）。
-    if (U.offline?.() && !denied && !/没有说|未找到|暂时读不到$/.test(message)) { const box = part('lead') || part('say'); for (const k of ['say', 'state', 'note']) { const el = part(k); if (el) el.hidden = true; } U.html(part('head'), U.head(issue ? '这条账本' : '这件事', { lamp: false })); U.html(box, `<span class="${noteClass}">${esc(message)}</span>`); box.hidden = false; part('meta').hidden = part('acts').hidden = $('rec').hidden = true; L.tone(hero, 'off'); heroRead.done(); detailsRead.done(); return; }
+    if (U.offline?.() && !denied && !/没有说|未找到|暂时打不开$/.test(message)) { const box = part('lead') || part('say'); for (const k of ['say', 'state', 'note']) { const el = part(k); if (el) el.hidden = true; } U.html(part('head'), U.head(issue ? '这条账本' : '这件事', { lamp: false })); U.html(box, `<span class="${noteClass}">${esc(message)}</span>`); box.hidden = false; part('meta').hidden = part('acts').hidden = $('rec').hidden = true; L.tone(hero, 'off'); heroRead.done(); detailsRead.done(); return; }
     U.html(part('head'), denied ? marker({ visibility: 'owner' }, viewer, issue ? '这条账本的内容' : '这件事的内容') : U.head(message, { lamp: !issue }));
     for (const k of ['meta', 'say', 'acts', 'lead', 'state', 'note']) { const el = part(k); if (el) el.hidden = true; }
     if (title) {
@@ -322,7 +322,7 @@
   }
   // 退出链接指向指定时刻。当前详情是另一轮时，只从退出读口拿那一轮。
   const closedAt = Date.parse(p.get('closed') || '');
-  const ARCHIVE_MISSING = '那次了结的经过这次没读到，读到后自动补上。';
+  const ARCHIVE_MISSING = '那次了结的经过暂时打不开，恢复后自动显示。';
   let archiveWatch, closedAsk = 0, latestDetail = null;
   const eventAt = e => e.occurred_at || e.at;
   const afterClose = stamp => Date.parse(stamp) > closedAt;
@@ -417,8 +417,8 @@
         const s = await window.Live.get(ledgerResource, { ...ledgerQuery, cursor }).catch(() => null);
         if (revision !== current) return;
         if (s?.meta?.status >= 400 || !Array.isArray(s?.data?.history) || pages.has(cursor) || (s.viewer?.kind && s.viewer.kind !== viewer)) {
-          if (!record) empty('这条账本暂时读不到');
-          else U.html($('earlier'), '更早的经过暂时读不到，点此重读 ›');
+          if (!record) empty('这条账本暂时打不开');
+          else U.html($('earlier'), '这批记录待补读数，点这里重试 ›');
           return;
         }
         pages.set(cursor, s.data); next = s.data.next; collect(null, !next);
@@ -435,10 +435,6 @@
     phase(s) {
       if (record || !issue && (s.meta.publicationRevoked || archiveWatch)) return;
       heroRead.set(s); detailsRead.set(s);
-      if (!issue && !s.offline && s.phase === 'none' && s.meta.status !== 403) {
-        const text = hero.querySelector('.card__body > .fog .fog__say')?.lastChild;
-        if (text?.nodeValue === '这件事暂时读不到') text.nodeValue = '这件事这次没读到';
-      }
     },
     data(d, meta) {
       const kind = meta.viewer?.kind || 'public';
@@ -455,7 +451,7 @@
       if (!issue) { showItem(d); return; }
       if (!ledger && !d.item?.id) return;
       coverage = d.coverage;
-      if (ledger) { if (!Array.isArray(d.history)) { empty('这条账本暂时读不到'); return; } pages.set('', d); if (pages.size === 1) next = d.next; }
+      if (ledger) { if (!Array.isArray(d.history)) { empty('这条账本暂时打不开'); return; } pages.set('', d); if (pages.size === 1) next = d.next; }
       collect(ledger ? null : d, ledger && !next);
       if (!record) { if (ledger && next) void earlier(); else empty('未找到这条账本'); }
     },
@@ -482,8 +478,8 @@
       if (revoked) { clearRecord(); empty(revoked, false, '这件事'); return; }
       if (record || searching && s.phase !== 'gone') { if (record && s.offline) render(); return; }
       heroRead.set(s); detailsRead.set(s);
-      if (s.phase === 'gone') empty(issue ? s.viewer?.kind === 'owner' ? '离线时没存这件的详情' : '这条账本暂时读不到' : s.say || '这块没存下来，连上后补上。');
-      else if (s.phase === 'none') empty(`${issue ? '这条账本' : '这件事'}暂时读不到`);
+      if (s.phase === 'gone') empty(issue ? '离线时没存这件的详情' : s.say || '这块没存下来，连上后补上。');
+      else if (s.phase === 'none') empty(`${issue ? '这条账本' : '这件事'}暂时打不开`);
       } finally { [hero.querySelector('.card__body'), $('rec')].forEach(el => U.blockNote(el, s)); }
     },
   });
