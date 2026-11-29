@@ -5,7 +5,7 @@
   const { HOSTS, list, known, int, pct, dec, hours, ms, link, field, when, big } = T;
   const STATIONS = [
     ['start', '开场与接续'], ['message', '收到消息'], ['pre-tool', '动工具前'], ['post-tool', '动工具后'], ['compact', '压缩前'],
-    ['helper', '派帮手时'], ['stop', '收工'], ['idle', '空等'], ['error', '出错停下'], ['other', '其他'],
+    ['helper', '派帮手时'], ['stop', '收工'], ['idle', '空等'], ['error', '出错停下'], ['push', '推手机'], ['other', '其他'],
   ];
   const STATION_OF = { SessionStart: 'start', Rules: 'start', PostCompactRewake: 'start', UserPromptSubmit: 'message', PreInvocation: 'message',
     PreToolUse: 'pre-tool', PermissionRequest: 'pre-tool', AutoReview: 'pre-tool', PostToolUse: 'post-tool', PreCompact: 'compact',
@@ -375,10 +375,17 @@
   const outcomeShort = t => known(t?.blocked_samples) && known(t?.runs) && t.blocked_samples < t.runs;
   const unmeasuredErrors = t => t.errors === '未采到' || (t.errors === null && known(t.runs));
   function hookCell(d, hooks, station, h, hv, p) {
+    const units = /(\d[\d,.]*(?: 万)? (?:token|分钟|小时|秒|次))/u;
+    const notes = list(d.hook_grid_notes?.[station]?.[h.id]).map(note =>
+      F(note).split(units).map((part, i) => i % 2 ? keep(part) : keepWords(part)).join('')).filter(Boolean);
+    if (station === 'push') {
+      const status = F(hostData(d, h).error_stop?.status);
+      return `<td data-host="${h.id}"${dimAttr(h.id)}>${notes.join('') || status || '推送状态暂缺'}${notes.length && status ? `<br><span class="tp-small">${status}</span>` : ''}</td>`;
+    }
     const cell = hv?.cells?.[station]?.[h.id];
     const group = hooks.filter(r => r.host === h.name && stationOf(r) === station);
     const count = group.length;
-    if (!count) return `<td class="ag-heat ag-heat--none${dim(h.id)}">这个当口没有登记</td>`;
+    if (!count) return `<td class="ag-heat ag-heat--none${dim(h.id)}">${notes.join('<br>') || '这个当口没有登记'}</td>`;
     const retry = count === 1 && group[0].retry_receipts;
     const all = cell && hv.from_at && d.hook_stats?.periods?.all?.cells?.[station]?.[h.id];
     const measured = cell?.runs ?? (known(all?.runs) ? 0 : null);
@@ -405,22 +412,34 @@
     const markers = badges ? `<span class="ag-heat-badges">${badges}</span>` : '';
     const footer = old ? `<span>${markers}<span class="ag-heat-note">整格是 ${esc(old)} 的数，没算进合计</span></span>` : markers;
     return `<td class="ag-heat${loading ? ' ag-heat--none' : ''}${flash}${dim(h.id)}" style="--heat:${(.05 + heat * .38).toFixed(3)}" data-host="${h.id}"><button type="button" data-cell="${key}" aria-expanded="${expanded === key}" aria-controls="hook-detail-${station}">
-      <span class="ag-heat-stats"><span>${count} 条</span> ${stats}</span>${footer}<span class="tp-chev" aria-hidden="true">${expanded === key ? '收起' : ''}</span></button></td>`;
+      <span class="ag-heat-stats"><span>${count} 条</span> ${stats}</span>${footer}${notes.length ? `<span class="tp-small ag-heat-copy">${notes.join('<br>')}</span>` : ''}<span class="tp-chev" aria-hidden="true">${expanded === key ? '收起' : ''}</span></button></td>`;
   }
+  const HOOK_FIELDS = [['为什么有', 'why'], ['什么时候跑', 'when'], ['做什么', 'what'], ['交给 AI 多少字', 'char_count'],
+    ['会不会拦下', 'blocking'], ['坏了会怎样', 'failure'], ['归哪条规矩', 'rule'], ['怎么关', 'disable'], ['最近一次结果', 'result']];
   function hookCard(d, hook, withSample = false) {
     const id = HOSTS.find(h => h.name === hook.host)?.id;
     const sample = withSample && list(d.latest_context).find(r => r.host === hook.host && r.hook === hook.key);
-    const preCompact = hook.key === 'PreCompact' && ['Claude', 'Codex'].includes(hook.host);
-    const summary = preCompact && typeof hook.summary === 'string' ? hook.summary.replace(/^对话装到[^\n]*?(?=你也可以手动压缩)/, '') : hook.summary;
     const { install_state, metrics_state } = list(d.hooks).find(row => row.host === hook.host && row.key === hook.key) || {};
     const state = hook.wait_for_host ? '下次运行时确认' : ['已生效', '已停用', '生效未确认'].includes(install_state) && install_state;
     const notes = [state, hook.implementation?.description,
       hook.implementation?.evidence, metrics_state === '后台实现，未写入统一计时' && metrics_state, hook.reason,
       hook.retry_receipts && `次数按重试回执来数，回执只留 ${int(hook.retry_receipts.days)} 天。`];
+    const last = T.stamp(sample?.at) > T.stamp(hook.latest?.at) ? sample : hook.latest || sample;
+    const count = last?.characters ?? (last?.at === sample?.at ? sample?.characters : null);
+    const rule = /^docs\/contracts\/agents\.([a-z-]+)\.md(?:#.*)?$/.exec(hook.rule || '');
+    const result = last?.at ? [esc(last.event || hook.key), esc(`${T.day(last.at)} ${T.clock(last.at)}`),
+      last.error ? '出错' : '', known(count) ? `交给 AI ${int(count)} 字` : '字数查不到'].filter(Boolean).join(' · ')
+      : hook.no_run_log ? '跑的时候不留记录，没有次数' : [F(hook.event), '没有留存的运行结果'].filter(Boolean).join(' · ');
+    const details = HOOK_FIELDS.map(([label, key]) => {
+      const value = key === 'result' ? result : key === 'rule' && rule
+        ? link(`/rules/topic-${rule[1]}.html${hook.rule.match(/#.*$/)?.[0] || ''}`,
+          rule[1].endsWith('-adapter') ? `《${esc(hook.host)} 适配》` : '查看对应规矩 ›')
+        : F(hook[key]);
+      return `<div><dt>${label}</dt><dd>${value || '说明暂缺'}</dd></div>`;
+    }).join('');
     return `<article class="ag-hook${dim(id)}" data-host="${esc(id || '')}"><h4><span class="ag-truncate" title="${esc(U.fieldText(hook.name, viewer))}">${F(hook.name, '钩子名称')}</span><small class="tp-hostname">${F(hook.host)}</small></h4>
-      ${preCompact ? `<p class="tp-small">${keepWords(`${hook.host} 开始压缩那一刻跑，自动压缩和你手动压缩都跑。`)}</p>` : ''}
-      <p class="tp-small">${keepWords(F(summary, '钩子说明') || '钩子说明暂缺')}</p>
-      ${notes.filter(Boolean).map(note => `<p class="ag-hook__num">${keepWords(F(note))}</p>`).join('')}
+      ${withSample && hook.when ? `<dl class="ag-hook-facts">${details}</dl>` : `<p class="tp-small">${keepWords(F(hook.summary, '钩子说明') || '钩子说明暂缺')}</p>
+      ${notes.filter(Boolean).map(note => `<p class="ag-hook__num">${keepWords(F(note))}</p>`).join('')}`}
       ${sample?.text != null ? `<details class="tp-details" id="sample-${esc(hook.host + '-' + hook.key)}"><summary class="live-disclosure">最近一次塞给 AI 的原样 · ${esc(when(sample.at))}</summary><pre>${F(sample.text, '这次塞的内容')}</pre></details>` : ''}</article>`;
   }
   const hookGroups = (d, hooks) => HOOK_GROUPS.map(([id, label]) => {
@@ -431,9 +450,7 @@
   function hooksSection(d) {
     const hooks = inventory(d), hs = d.hook_stats || {}, p = hookPeriod || (hs.periods || !d.hook_stats ? 'all' : '7d');
     const hv = hs.periods ? hs.periods[p] : p === '7d' ? hs : null, totals = hv?.totals || {};
-    // 按需更新快核：据规则仓 docs/operations/context-hooks.md 和三家现行设置核改后生效时机。
-    const rolloutNote = '改了钩子以后：Claude 开着的对话也会自己换上新的；Codex 要新开的线程才用新的，已经开着的线程一般还用旧的；Antigravity 要完整退出再打开才用新的。';
-    const top = `<div class="tp-panel__head ag-hookhead"><h2>钩子</h2>${timeSeg('hook', p)}<p class="ag-hooklead">${keepWords(`钩子是三家在固定当口自动跑的小程序。次数和耗时由程序自动量；少数钩子跑的时候不留记录，那几格写明没有次数。${rolloutNote}`)}</p>${asof(hv?.at || hs.at || d.at) ? `<span class="tp-asof">${esc(asof(hv?.at || hs.at || d.at))}</span>` : ''}</div>`;
+    const top = `<div class="tp-panel__head ag-hookhead"><h2>钩子</h2>${timeSeg('hook', p)}${d.hook_intro ? `<p class="ag-hooklead">${keepWords(F(d.hook_intro))}</p>` : ''}${asof(hv?.at || hs.at || d.at) ? `<span class="tp-asof">${esc(asof(hv?.at || hs.at || d.at))}</span>` : ''}</div>`;
     if (!hooks) return `<section class="tp-panel" id="hooks">${top}<p class="tp-empty">钩子清单暂缺。</p></section>`;
     const head = HOSTS.map(h => {
       const t = totals[h.id] || {};
@@ -443,12 +460,10 @@
       return `<p class="ag-hooktotal${dim(h.id)}" data-host="${h.id}"><span class="tp-hostname">${h.name}</span> ${parts.map(part => `<span>${part || ''}</span>`).join(' ')} <small class="tp-small">${note}</small></p>`;
     }).join('');
     const body = STATIONS.map(([id, label]) => {
-      const alerts = id === 'error' ? HOSTS.map(h => { const r = hostData(d, h).error_stop || {}; return `<div data-host="${h.id}"${dimAttr(h.id)}><b class="tp-hostname">${h.name}</b> ${F(r.status) || '推送状态暂缺'}</div>`; }).join('') : '';
       const host = expanded?.startsWith(id + '/') && HOSTS.find(h => h.id === expanded.split('/')[1]);
       const detail = host ? hostHooks(d, host).filter(r => stationOf(r) === id).map(hook => hookCard(d, hook, true)).join('') : '';
       return `<tr id="hooks-${id}"><th scope="row">${label}</th>${HOSTS.map(h => hookCell(d, hooks, id, h, hv, p)).join('')}</tr>
-        <tr id="hook-detail-${id}" class="ag-detailrow"${host ? '' : ' hidden'}><td colspan="4">${host ? `<p class="tp-sub">${label} · <span class="tp-hostname" data-host="${host.id}">${host.name}</span></p><div class="ag-hooks">${detail}</div>` : ''}</td></tr>
-        ${alerts ? `<tr><th scope="row">推手机</th><td colspan="3" class="ag-errorrow">三家由实况程序统一看对话状态，确认是出错停下了就推手机。<div class="ag-errorhosts">${alerts}</div></td></tr>` : ''}`;
+        ${id === 'push' ? '' : `<tr id="hook-detail-${id}" class="ag-detailrow"${host ? '' : ' hidden'}><td colspan="4">${host ? `<p class="tp-sub">${label} · <span class="tp-hostname" data-host="${host.id}">${host.name}</span></p><div class="ag-hooks">${detail}</div>` : ''}</td></tr>`}`;
     }).join('');
     return `<section class="tp-panel" id="hooks">${top}
       <div class="ag-hooktotals">${head}</div>${HOSTS.some(h => totals[h.id]?.runs && totals[h.id].blocked == null && totals[h.id].errors == null) ? '<p class="tp-small">拦了几次、出错几次这两样还没采上，先只有次数和耗时。</p>' : ''}${HOSTS.some(h => outcomeShort(totals[h.id]))
