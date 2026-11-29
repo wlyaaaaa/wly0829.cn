@@ -16,7 +16,6 @@ from urllib.request import Request, urlopen
 RELEASES = Path("E:/.agents/releases")
 ORIGIN = "https://wly0829.cn/"
 CONTROL_FILES = {"release-identity.json", "release-manifest.json", "sitemap.xml"}
-PRIVATE_OWNER_PAGES = Path("E:/Data/RemoteComputerMCP/state/owner-rule-pages")
 SHARED_CSS = Path("公用/page.css")
 SHARED_FONT_DIR = Path("公用/assets/fonts")
 SHARED_FONT = re.compile(rb"\b(body-bold|body|title)-[0-9a-f]{16}\.woff2\b")
@@ -148,7 +147,7 @@ def update(args, result, log):
         exporter = pcconfig / "tools/remote-computer-mcp/export_public_fallback.py"
         fallback = scratch / "fallback.json"
         env = dict(os.environ, WLY_RULES_RELEASE=active, WLY_LIVE_PCCONFIG_ROOT=str(pcconfig),
-                   WLY_OWNER_RULES_OUT=str(PRIVATE_OWNER_PAGES if args.publish else scratch / "owner"),
+                   WLY_OWNER_RULES_OUT=str(scratch / "owner"),
                    WLY_LIVE_FALLBACK_CMD=f'copy /b /y "{fallback}" "{{out}}"')
         env.pop("WLY_RULES_SIGNED_PAGES", None)
         command(python_exe, "-B", "-X", "utf8", exporter, "--strict", "--wait-for-backups", "600",
