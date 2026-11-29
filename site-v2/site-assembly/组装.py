@@ -1380,18 +1380,18 @@ def build_page_heads(real_pages, skill_cards):
         text = re.sub(r'<link\b[^>]*rel="icon"[^>]*>', '', text)
         text = text.replace('</head>', tags + '</head>', 1)
         path.write_text(text, encoding='utf-8')
-    return illustrations
-
-
-def finish_page_heads():
-    # 压图先识别根相对地址，完成后再给分享爬虫使用绝对地址。
-    from urllib.parse import quote
     for name in SITE_ICONS:
         source = WEB / '公用' / '图标' / name
         if source.suffix == '.png':
             with Image.open(source.with_suffix('.webp')) as icon: icon.save(SITE / name, 'PNG')
         elif source.is_file():
             shutil.copy2(source, SITE / name)
+    return illustrations
+
+
+def finish_page_heads():
+    # 压图先识别根相对地址，完成后再给分享爬虫使用绝对地址。
+    from urllib.parse import quote
     for path in SITE.rglob('*.html'):
         text = path.read_text(encoding='utf-8')
         text = re.sub(r'(<meta property="og:image" content=")([^"]+)',
