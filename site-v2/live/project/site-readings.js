@@ -311,6 +311,7 @@
       .map(([id, label, glyph]) => link(Record(id), `${label} ${fmt(m[id]?.count, '条')}`, 'site-chip', glyph)).join('');
     U.html(b.viz, `<p class="site-lead">近 7 天 ${fmt(v, '个浏览器')}来过，页面被打开 ${fmt(p, '次')}</p>
       <div class="site-visit-grid"><div class="site-visit-counts"><strong>${fmt(v, '个浏览器')}</strong><p>页面被打开 ${fmt(p, '次')}</p>
+      <p class="site-cut">“来过”按浏览器算，留下任何一条记录都算；“打开”只数页面被打开几次。</p>
       <p>电脑 ${fmt(dev.电脑, '次')} · 手机 ${fmt(dev.手机, '次')}</p><p>首次来 ${fmt(cohort.first_observed_in_window, '个')} · 以前来过 ${fmt(cohort.returning_observed_before_window, '个')}</p>
       <p class="site-cv-reading">${heading} <span>${fmt(value('cv_visitors'), '个')}</span> ${U.visitorRewrittenTag('专用链接的读数名称', '', viewer)}</p>
       <small class="site-cut">${launch ? `从 ${esc(when(launch))} 起统计` : ''}</small></div>
