@@ -115,6 +115,28 @@ oss, retention, word_policy = load('prepare-oss-release'), load('oss-retention')
 live_fallback = load('live_fallback')
 runtime = load('build_runtime', ROOT/'site-astro/tools')
 import selected_publish
+from editorial_ledger import atomic_write_bytes
+
+
+def install_owner_rules(record, destination=Path('E:/Data/RemoteComputerMCP/state/owner-rule-pages')):
+    if not destination.parent.is_dir():
+        return {'status': 'skipped', 'reason': '本机没有电脑服务运行目录'}
+    if not record:
+        return {'status': 'skipped', 'reason': '成品没有本人正文记录'}
+    release = record['release']
+    if not re.fullmatch(r'E[1-9]\d*', release):
+        return {'status': 'skipped', 'reason': '本人正文记录版号无效'}
+    target = destination / f'{release}.json'
+    try:
+        payload = Path(record['path']).read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        if digest != record['sha256']:
+            return {'status': 'skipped', 'release': release, 'reason': '本人正文与构建记录的 SHA-256 不符'}
+        destination.mkdir(exist_ok=True)
+        atomic_write_bytes(target, payload)
+    except OSError as error:
+        return {'status': 'skipped', 'release': release, 'reason': f'本人正文读写失败：{error}'}
+    return {'status': 'installed', 'release': release, 'sha256': digest}
 
 def check_publication_text(dist, output=None):
     approved = []
@@ -789,6 +811,11 @@ def publish(args):
                 for rel in (oss.MANIFEST, 'release-identity.json')}, 'readback': receipt['get'], 'verified_at_beijing': oss.stamp()}))
         receipt['status'] = 'published'
         receipt['publication_status'] = 'published'
+        rules = {rel: row for rel, row in source['files'].items() if rel.startswith('rules/') and rel.endswith('.html')}
+        if rules and all(manifest['files'].get(rel) == row for rel, row in rules.items()):
+            receipt['owner_rules'] = step('install_owner_rules', lambda: install_owner_rules(build.get('owner_rules')))
+        else:
+            receipt['owner_rules'] = {'status': 'skipped', 'reason': '正式发布未采用这份成品的全部规则页'}
         oss.write(output/'publish-receipt.json', receipt)
         if receipt['oss_retention']['status'] != 'skipped_by_request':
             report = output/'oss-retention.json'

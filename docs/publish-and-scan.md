@@ -52,11 +52,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 发布器跳过 `live/_fixtures/` 下全部开发示意数据：不上传到 OSS 或 GitHub，也不纳入发布的公开文字检查。它们仍保留在本机 dist，供带 `?fixture` 的本机预览使用；构建与预览不受影响。
 
-规则页的公开稿和本人正文由同一次构建、按同一个规则版本生成：`npm run build` 默认取当前活动版本，组装时生成公开规则页，同时把本人正文写到电脑服务的 `E:/Data/RemoteComputerMCP/state/owner-rule-pages/<版号>.json`（可用 `WLY_OWNER_RULES_OUT` 改去处；这台电脑没有该运行目录时只出公开稿）。本人正文由家网本人读口和已配对设备读取；网站构建和发布目录只包含公开稿。不再手动补本人正文，也不用 `WLY_RULES_RELEASE` 固定旧版本。单独补一份时仍可运行：
-
-```powershell
-python -B -X utf8 -I site-v2/first-layer/rules-page/demo/build.py --release E:/.agents/releases/<版号> --owner-out E:/Data/RemoteComputerMCP/state/owner-rule-pages
-```
+规则页的公开稿和本人正文按同一个活动规则版本生成。`npm run build` 默认把本人正文写到当前工作副本的 `.publish/private/owner-rule-pages/<版号>.json`，可用 `WLY_OWNER_RULES_OUT` 改去处。`dist` 只含公开稿和供本机核对的构建回执，回执随成品保留在本机。正式发布通过公网回读后，发布器核对本轮规则页与本人正文的 SHA-256，把匹配的本人正文装到电脑服务供家网本人读口和配对设备读取。没有电脑服务运行目录、规则页沿用旧版或正文核对失败时，发布回执会写明原因。在规则日更和发布预演时，本人正文也先写在本轮私有目录。
 
 发布用的 `<dist>` 必须带实况垫底文件 `live/_fallback.json`（电脑和云上副本都不可用时实况页读它）。将 `$env:WLY_LIVE_PCCONFIG_ROOT` 设为这次发布对应的 PCConfig 工作树，`$env:WLY_LIVE_FALLBACK_CMD` 指向同一工作树的导出器，然后 `npm run build`。下例用 `E:\PCConfig`：
 
