@@ -501,6 +501,10 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
   .hc-meta > .hc-explain.hc-colon + .hc-next::before { content: "："; }
   #automation .hc-line { column-gap: 5px; }
   #automation .hc-controls { gap: 4px; }
+  #automation .hc-line:has(.hc-rounds) { grid-template-columns: 12px minmax(0, 1fr) fit-content(calc(100% - 5em)); }
+  #automation .hc-controls:has(.hc-rounds) { min-width: 0; }
+  #automation .hc-controls:has(.hc-rounds) .btn { flex: none; }
+  #automation .hc-rounds { min-width: 0; text-align: end; }
   #automation .hc-meta { font-size: 12.5px; }
 }
 </style>
