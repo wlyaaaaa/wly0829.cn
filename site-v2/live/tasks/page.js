@@ -284,7 +284,7 @@
     U.list(s.rest, flat ? [] : all.map(s.rowOf));
     s.more.hidden = !remaining || flat;
     s.next.hidden = !remote;
-    if (!s.next.disabled) s.next.textContent = s.failed ? s.failed === updating ? updating : '这批没加载出来，再试一次 ›'
+    if (!s.next.disabled) s.next.textContent = s.failed ? s.failed === updating ? updating : '这批记录待补读数，点这里重试 ›'
       : left > 0 ? `再看 ${Math.min(GROUP_STEP, left)} 条（还有 ${left} 条） ›` : '继续看 ›';
   }
   async function loadGroup(id, append = false) {
