@@ -1,7 +1,7 @@
 // 一个项目页（/live/project/?id=…）的共用排版：只放不碰页面的纯算法，page.js 调；node 测试直接 require。
 // 每个项目自己的颜色和画在共用小件 _lib/live-project-look.js。
 // 1. 两栏卡片按高度摆齐：按给的先后，一张一张放进当前更矮的那一栏。
-// 2. “规则版本”的近两周发布、退回：按北京时间周一切周，读不到的周写“无记录”，不当 0。
+// 2. “规则版本”的近两周发布、退回：按北京时间周一切周，缺少计数的周写“无记录”，不当 0。
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;

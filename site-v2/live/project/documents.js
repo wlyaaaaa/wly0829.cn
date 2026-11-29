@@ -93,6 +93,7 @@ export function mount(project, anchor, state) {
     }
     current = url;
     loadedAt = new Date();
+    if (project === 'wly0829.cn') html = html.replace(/(<dt>这段时间逐个记下<\/dt><dd>)(<b>[\d,]+<\/b> 个浏览器<\/dd>)/, '$1打开过页面的 $2');
     frame.srcdoc = policy + ownerTag(html.replace(/^\s*<!doctype html>/i, ''));
   }
 
@@ -139,7 +140,7 @@ export function mount(project, anchor, state) {
       } else if (request === waiting) {
         clear();
         if (error?.status !== 404 && error?.name !== 'AbortError' && active()) {
-          showNote(`${project === 'wly0829.cn' ? '来访人明细' : '项目文档'}这次没读到（连接后台出错），1 分钟后自动再读。`);
+          showNote('正在重试');
           timer = setTimeout(read, 60000);
         }
       }

@@ -207,7 +207,7 @@
     out.push(b);
     return out;
   }
-  // 卡放哪一栏：照图固定；出现别的卡（读不到、另有提示）时交回 page.js 按高度摆
+  // 卡放哪一栏：照图固定；出现别的卡（待补、另有提示）时交回 page.js 按高度摆
   // 窗口窄（≤1100 像素）时四张卡排成一栏，顺序见 manual.css；宽的时候照图两栏
   const columns = keys => !keys.every(k => k in COLUMNS) ? null : window.matchMedia?.(NARROW).matches ? keys.map(() => 0) : keys.map(k => COLUMNS[k]);
 

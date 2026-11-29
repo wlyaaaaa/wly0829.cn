@@ -1,4 +1,5 @@
 .pj-interface { margin-top: 14px; }
+.pj-interface--embedded[aria-labelledby] { margin-top: 0; }
 .pj-interface h2 { margin: 0; font-size: 21px; line-height: 29px; }
 .pj-interface > p { margin: 3px 0 13px; font-size: 14px; line-height: 21px; color: var(--muted); }
 .pj-interface-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; }
@@ -35,10 +36,16 @@
 .pj-interface-view[open]:has(.is-scrollable) { width: calc(min(var(--pj-interface-image-width), 720px) + 34px); }
 .pj-interface-view .is-scrollable { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; scrollbar-color: rgb(0 166 80 / .6) transparent; }
 .pj-interface-view .is-scrollable img { max-height: none; }
+@media (max-width: 1100px) {
+  .pj-interface-view[open]:has(.is-scrollable) { width: calc(100vw - 32px); max-width: calc(100vw - 32px); }
+  .pj-interface-view .is-scrollable { overflow: auto; }
+  .pj-interface-view .is-scrollable img { max-width: none; }
+}
 .pj-interface-caption, .pj-interface-status, .pj-interface-scroll { flex: none; margin: 6px 0 0; text-align: center; font-size: 14px; line-height: 20px; }
 .pj-interface-scroll { font-size: 13px; color: #56534b; }
 .pj-interface-controls { display: flex; flex: none; justify-content: center; gap: 8px; margin-top: 8px; }
 .pj-interface-controls .btn { min-height: 40px; padding-inline: 16px; font-size: 14px; }
+.pj-interface-controls a[hidden] { display: none; }
 
 .pj-interface-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .pj-interface-pages > span { color: var(--muted); font-size: 13px; }

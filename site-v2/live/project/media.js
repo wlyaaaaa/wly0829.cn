@@ -29,14 +29,15 @@
     const [y, m, d] = date.split('-').map(Number);
     return `${year ? `${y}年` : ''}${m}月${d}日`;
   };
-  const missing = '<p class="pj-note media-missing">暂时读不到</p>';
+  const missing = '<p class="pj-note media-missing">待补读数</p>';
   const cutoff = (m, includePastYear = false) => {
     const at = m?.source_at || m?.at;
     const date = day(at, includePastYear && beijingYear(at) !== beijingYear());
     if (!date) return '';
     const stamp = [date, U.time(at, m.at_precision)].filter(Boolean).join(' ');
     const old = U.isStale(m);
-    return `<small class="media-cut">${m.value == null ? '上次' : ''}截止 ${stamp}${old ? ' · 旧了' : ''}</small>`;
+    const label = old && m.value != null ? '数据截至' : m.value == null ? '上次截止' : '截止';
+    return `<small class="media-cut">${U.nowrap(`${label} ${stamp}`)}</small>`;
   };
   const icon = name => `<svg class="media-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${{
     book: 'M12 5c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1v15',
@@ -91,7 +92,7 @@
       const item = m[key];
       if (!item) return '';
       const label = esc(item.label);
-      if (item.value == null) return `<p>${label} · ${esc(item.unknown_text || item.scope || '暂时读不到')}</p>`;
+      if (item.value == null) return `<p>${label} · ${esc(item.unknown_text || item.scope || '待补读数')}</p>`;
       if (key === 'audio_locatable' && Number.isFinite(recordings)) {
         return `<p>${label} · <strong class="media-compact">${num(recordings)} 段里 ${num(item.value)} 段</strong><small class="media-reading-note">${scopeHtml('只算转写里带每句话时间的录音。')}</small>${cutoff(item, true)}</p>`;
       }

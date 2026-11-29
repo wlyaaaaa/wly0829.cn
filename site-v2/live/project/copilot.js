@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const U = window.LiveUI, { esc } = U;
-  const ID = 'work-delivery-copilot', MISSING = '暂时读不到', STEP = 5;
+  const ID = 'work-delivery-copilot', MISSING = '待补读数', STEP = 5;
   const CAPABILITY = '同一套资料一次做出 Word、PPT、Excel 三种文件，三份内容是同一版';
   const formats = { docx: '需求文档 · Word', pptx: '评审演示稿 · PPT', xlsx: '执行跟踪表 · Excel' };
   const paths = {
@@ -49,7 +49,7 @@
   }
 
   const paging = new WeakMap();
-  function list(b, queryKey, viewer, packet, query, project, rows, label, cutoff) {
+  function list(b, queryKey, viewer, packet, query, project, rows, label, { status, stale }) {
     const key = JSON.stringify([viewer, packet?.source_at || packet?.at, packet?.items, packet?.next]);
     let state = paging.get(b.el);
     if (state?.key !== key) {
@@ -63,8 +63,12 @@
       const body = items.slice(start, start + STEP).map(rows).join('');
       const pager = pages > 1 ? '<nav aria-label="分页"><button type="button" data-step="-1"' + (state.page ? '' : ' disabled') + '>‹ 上一页</button><span>' + (state.page + 1) + ' / ' + pages
         + '</span><button type="button" data-step="1"' + (next ? '' : ' disabled') + '>下一页 ›</button></nav>' : '';
-      U.html(b.viz, '<div class="cp-list">' + (body || '<p class="cp-empty">' + (packet?.items && !cutoff ? '没有记录' : MISSING) + '</p>')
-        + '</div><div class="cp-foot"><span>' + esc([packet?.items && label(items, state), cutoff, state.failed && MISSING].filter(Boolean).join(' · '))
+      const at = packet?.source_at || packet?.at;
+      const cutoff = at && (stale || state.loading || state.warming || state.failed) && `数据截至 ${date(at)}`;
+      const empty = Array.isArray(packet?.items) && !packet.items.length && !state.next && !stale && !['partial', 'unknown', 'missing'].includes(packet.q);
+      const emptyText = queryKey === 'projects/changes' ? '这段时间没有改动' : '还没有成品';
+      U.html(b.viz, '<div class="cp-list">' + (body || '<p class="cp-empty">' + (empty ? emptyText : esc(status || MISSING)) + '</p>')
+        + '</div><div class="cp-foot"><span>' + [packet?.items && esc(label(items, state)), cutoff && U.nowrap(cutoff), state.failed && MISSING].filter(Boolean).join(' · ')
         + '</span>' + pager + '</div>', false);
     };
     b.viz.onclick = async event => {
@@ -72,11 +76,12 @@
       if (!button || state.loading) return;
       const target = state.page + Number(button.dataset.step);
       if (target * STEP >= project(state.items).length && state.next) {
-        state.loading = true;
+        state.loading = true; state.warming = state.failed = false; draw();
         const result = await window.Live.get(queryKey, { ...query, cursor: state.next }).catch(() => null);
         state.loading = false;
         if (paging.get(b.el) !== state) return;
         const page = result?.data, at = packet?.source_at || packet?.at;
+        if (result?.meta?.status === 202) { state.warming = true; draw(); return; }
         if (result?.meta?.viewer?.kind !== viewer || !page?.items?.length || page.next === state.next
             || (at && at !== (page.source_at || page.at || result.meta.at))) { state.failed = true; draw(); return; }
         state.failed = false;
@@ -144,7 +149,7 @@
     list(artifact, 'projects/' + ID + '/artifacts', viewer, arts, {}, groups,
       row => files(row, viewer, pcActions, route),
       (items, state) => '共 ' + items.length + ' 套 ' + (state.total ?? state.items.length) + ' 份',
-      (!arts || artsState?.phase === 'error' || arts?.q === 'stale') && arts?.at ? MISSING + ' · 上次截止 ' + date(arts.at) : '');
+      { status: artsState ? window.ProjectAdditions.readingStatus(artsState) : '加载中', stale: U.isStale(arts) || artsState?.warming || U.offline?.() });
 
     const size = date(d?.size?.at || get('docs_files')?.at), sample = ['selected', 'versions', 'reporting_seconds', 'launch_seconds'];
     const moreCard = card(graphBlock, 'more-data', '更多数据', 'bars', '只计生成文件所用的时间',
@@ -156,10 +161,10 @@
       + grid(2, [pair('reporting_seconds', '指标评审的 Office<wbr> 生成阶段耗时'), pair('launch_seconds', '立项评审的 Office<wbr> 生成阶段耗时')])
       + '</div><div class="cp-inset">' + grid(3, [pair('docs_files', '文档文件'), pair('code_files', '代码文件'), pair('tracked_files', 'Git 跟踪的文件')]) + '</div>', false);
     const changes = card(graphBlock, 'changes', '最近改动', 'clock');
-    const last = changeLog?.source_at || changeLog?.at;
     list(changes, 'projects/changes', viewer, changeLog, { project: ID }, rows => rows,
       it => '<p class="cp-change"><time>' + esc(date(it.at, false)) + '</time><span>' + U.fieldHtml(it.text, { kind: viewer }) + '</span></p>',
-      (items, state) => '共 ' + (state.total ?? items.length) + ' 条', changeIssue && (last ? MISSING + ' · 上次截止 ' + date(last) : MISSING));
+      (items, state) => '共 ' + (state.total ?? items.length) + ' 条',
+      { status: changeIssue === true ? '加载中' : U.fieldText(changeIssue, viewer) || '加载中', stale: U.isStale(changeLog) || !!changeIssue || U.offline?.() });
     return [pack, artifact, moreCard, changes];
   }
 

@@ -5,7 +5,8 @@
 .pj-board--career .pj-sec, .pj-board--career .pj-viz { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .pj-board--career .pj-card:has(#career-goal[hidden]) { display: none; }
 .pj-board--career .pj-card[data-card^="career-"] > .pj-sec > .pj-part,
-.pj-board--career .pj-card[data-card="artifacts"] > .pj-sec > .pj-part { flex-direction: row; align-items: center; gap: 10px; padding: 0; }
+.pj-board--career .pj-card:is([data-card="artifacts"], [data-card="changes"]) > .pj-sec > .pj-part { flex-direction: row; align-items: center; gap: 10px; padding: 0; }
+#pj-board.pj-board--career .pj-part > .pj-history-range { display: inline-flex; flex: none; margin-inline-start: auto; white-space: nowrap; }
 .pj-board--career :is([data-card="career-line"], [data-card="career-goal"], [data-card="career-more"], [data-card="pj-hidden"]) { grid-column: 1 / -1; }
 .pj-board--career [data-card="career-line"] { order: 0; padding-block: 12px; }
 .pj-board--career [data-card="career-line"] #career-line { flex-direction: row; align-items: center; gap: 24px; }
@@ -15,11 +16,19 @@
 .pj-board--career [data-card="career-prepared"] { order: 2; }
 .pj-board--career :is([data-card="career-progress"], [data-card="career-prepared"]) { min-height: 330px; }
 .pj-board--career [data-card="career-goal"] { order: 3; }
-.pj-board--career [data-card="artifacts"] { order: 4; min-height: 270px; }
+.pj-board--career [data-card="artifacts"] { order: 7; min-height: 270px; }
 .pj-board--career :is([data-card="changes"], [data-card="career-changes"]) { order: 5; }
 .pj-board--career:has([data-card="changes"]) [data-card="career-changes"] { display: none; }
-.pj-board--career [data-card="career-more"] { order: 6; }
-.pj-board--career [data-card="pj-hidden"] { order: 7; }
+.pj-board--career:has([data-card="unpushed"]) :is([data-card="changes"], [data-card="career-changes"], [data-card="artifacts"]),
+.pj-board--career [data-card="unpushed"] { grid-column: 1 / -1; }
+.pj-board--career [data-card="unpushed"] { order: 6; padding-block: 10px; }
+.pj-board--career [data-card="career-more"] { order: 8; }
+.pj-board--career [data-card="pj-hidden"] { order: 9; }
+.pj-board--career #unpushed { flex-flow: row wrap; align-items: center; gap: 4px 14px; }
+.pj-board--career #unpushed > :is(.pj-part, .list, .pj-note) { margin: 0; padding: 0; }
+.pj-board--career #unpushed :is(.list, .list > .row) { border: 0; }
+.pj-board--career #unpushed > .pj-note { margin-inline-start: auto; }
+.pj-board--career #unpushed > .fold { display: none; }
 .career-icon { width: 25px; height: 25px; flex: none; fill: none; stroke: #00A650; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .career-line, .career-foot { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; }
 .career-line b { display: inline-block; padding: 4px 16px; border: 1.5px solid #00A650; border-radius: 999px; color: #007d3e; }
