@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const colors = ['green', 'blue', 'yellow', 'red', 'gray'];
-  // 自动任务的灯按全部后台 AI 算，后端给 level、why、attention_count；没给灯色或连不上就是灰灯“读不到”。
+  // 自动任务的灯按全部后台 AI 算，后端给 level、why、attention_count。没有有效灯色时只亮灰灯。
   // 访客版的 why 可能被换成能公开的说法或省掉，省掉时只亮灯、不写那句。
   function lamp(data, offline = false) {
     if (!offline && colors.includes(data?.level)) {
