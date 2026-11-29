@@ -23,6 +23,7 @@ body.page--project:has(.pj-board--pcconfig) { --pj-wash-2: #dceefa; --pj-tone-2:
 .pc-tool__head b { flex: 1; min-width: 0; }
 .pc-app-icon { width: 18px; height: 18px; object-fit: contain; flex: none; }
 .pc-tool .pc-small { margin-left: 25px; }
+.pc-device-note { margin-left: 34px; }
 .pc-tool__devices { display: flex; flex-wrap: wrap; gap: 0 10px; margin-left: 25px; }
 .pc-tool__devices .pc-small { margin-left: 0; }
 .pc-reading { color: var(--pj-accent-ink); font-size: clamp(18px, 2vw, 31px); font-weight: 750; line-height: 1.16; }

@@ -13,7 +13,7 @@
 .stage:has(#pj-board[data-site-project]) #pj-hero[data-pic="right"] .card__pic img { object-fit: fill; }
 .site-icon { display: inline-block; width: 1em; height: 1em; margin-right: .4em; vertical-align: -.12em; fill: none; stroke: #00A650; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .site-gallery h2::before { content: ""; display: inline-block; width: .9em; height: .7em; margin-right: .4em; border: 2px solid #00A650; border-radius: 3px; }
-#pj-board[data-site-project] #artifacts .pj-item:has(.acts) { grid-template-columns: 18px minmax(0, 1fr) max-content max-content; align-items: start; column-gap: 7px; }
+#pj-board[data-site-project] #artifacts .pj-item { grid-template-columns: 18px minmax(0, 1fr) max-content max-content; align-items: start; column-gap: 7px; }
 #pj-board[data-site-project] #artifacts .pj-item:has(.acts) > .row__text { display: contents; }
 #pj-board[data-site-project] #artifacts .pj-item:has(.acts) .row__main { grid-column: 2; grid-row: 1; }
 #pj-board[data-site-project] #artifacts .pj-item:has(.acts) :is(.row__sub, details) { grid-column: 2 / 4; }
