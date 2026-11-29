@@ -319,13 +319,15 @@
       <div class="au-card__body">${head}<h3 class="au-card__title">${r.href ? `<a href="${esc(r.href)}">${title}</a>` : title}</h3>${body}${why ? `<p class="au-card__meta">${why}</p>` : ''}<p class="au-card__meta">${meta}</p>${rounds}</div>${go(r.href)}</article>`;
   }
   // 各类下次时间沿用派活间隔判断。
+  const dispatchReadingAt = d => P.staleAt(state) || state?.shownAt || d?.at;
   const stalled = d => {
     const x = d?.dispatch, tick = T.stamp(x?.last_tick_at || x?.heartbeat_at);
-    return known(x?.interval_seconds) && x.interval_seconds > 0 && tick != null && (T.stamp(P.staleAt(state)) ?? Date.now()) - tick > 2.5 * x.interval_seconds * 1000;
+    const at = T.stamp(dispatchReadingAt(d));
+    return at != null && tick != null && known(x?.interval_seconds) && x.interval_seconds > 0 && at - tick > 2.5 * x.interval_seconds * 1000;
   };
   // —— 页头右边：派活程序几点转过一圈 ——
   function dispatchText(d) {
-    const x = d.dispatch || {}, at = P.staleAt(state) || d.at;
+    const x = d.dispatch || {}, at = dispatchReadingAt(d);
     const interval = x.interval_seconds > 0 && known(x.interval_seconds) ? x.interval_seconds : null;
     const tick = x.last_tick_at || x.heartbeat_at;
     const tickAt = T.stamp(tick);
@@ -336,12 +338,12 @@
       if (tickAt != null) lastDispatch.tick = { value: tick, at };
       if (interval != null) lastDispatch.interval = { value: interval, at };
     }
-    const pass = x.active_pass, now = T.stamp(P.staleAt(state)) ?? Date.now();
+    const pass = x.active_pass, readAt = T.stamp(at);
     if (pass && T.stamp(pass.started_at) != null) {
       const start = esc(when(pass.started_at)), progress = tickAt != null ? tick : pass.started_at;
       const deadline = T.stamp(pass.deadline_at);
-      if (deadline != null && now >= deadline) {
-        const elapsed = Math.max(0, Math.floor((now - T.stamp(progress)) / 60000));
+      if (readAt != null && deadline != null && readAt >= deadline) {
+        const elapsed = Math.max(0, Math.floor((readAt - T.stamp(progress)) / 60000));
         return withFailure(`<span class="au-warn">派活程序这一轮 ${start} 开始，已 ${elapsed} 分钟没有新进展</span>`);
       }
       return withFailure(`派活程序这一轮 ${start} 开始，还在跑（最后一次进展 ${esc(when(progress))}）`);
@@ -351,8 +353,7 @@
     const priorInterval = interval == null ? lastDispatch.interval : null;
     const seconds = interval ?? priorInterval?.value;
     const every = seconds ? (seconds % 60 === 0 ? `${int(seconds / 60)} 分钟` : `${int(seconds)} 秒`) : '';
-    const late = tickAt != null && interval != null && now - tickAt > 2.5 * interval * 1000;
-    if (late) return withFailure(`<span class="au-warn">派活程序 ${esc(when(tick))} 以后没再转（该每 ${every}一次）</span>`);
+    if (stalled(d)) return withFailure(`<span class="au-warn">派活程序 ${esc(when(tick))} 以后没再转（该每 ${every}一次）</span>`);
     const plan = every ? `每 ${every}一次${old(priorInterval)}` : '';
     // last_tick_at 是最近动静。成功收尾要看终态回执或成功心跳。
     const finished = x.last_result === 'ok' ? x.last_finished_at || x.heartbeat_at : x.heartbeat_at;
@@ -817,8 +818,9 @@
     }
   }
   function heading(d) {
-    const old = P.staleAt(state);
-    const whenRead = when(old || state?.shownAt || d?.at);
+    const at = dispatchReadingAt(d), stamp = T.stamp(at), interval = d?.dispatch?.interval_seconds;
+    const old = P.staleAt(state) || (stamp != null && known(interval) && interval > 0 && Date.now() - stamp >= interval * 1000);
+    const whenRead = when(at);
     const side = d ? [whenRead && (old ? `${esc(whenRead)} 的数` : `截至 ${esc(whenRead)}`), dispatchText(d)].filter(Boolean).join(' · ')
       : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? '加载中' : '';
     return `<div class="tp-head"><div><h1>自动任务</h1><p>${wordsIn(`后台 AI 替${you()}干的${kinds(d)}活。在干什么、刚干完什么、几点跑、用谁、开没开。`)}</p>
