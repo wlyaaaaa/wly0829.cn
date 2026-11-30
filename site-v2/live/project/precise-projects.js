@@ -28,7 +28,7 @@
   };
   const rows = (m, specs, viewer) => specs.map(([key, label]) => row(label, metricText(m, key, viewer))).join('');
 
-  function pager(host, { length, total = length, size = 5, paint, fetch, empty = '没有记录' }) {
+  function pager(host, { length, total = length, size = 5, paint, fetch, cutoff = '', empty = '没有记录' }) {
     const pages = Math.max(1, Math.ceil(total / size));
     host.toggleAttribute('data-paged', pages > 1);
     let page = Math.min(Number(host.dataset.page) || 0, pages - 1);
@@ -37,7 +37,8 @@
       U.html(host, `${paint(page * size, (page + 1) * size) || `<p>${empty}</p>`}
         <div class="pp-page"><span>共 ${fmt(total)} 条 · ${pages > 1 ? '第 ' + (page + 1) + '/' + pages + ' 页' : '每页 ' + size + ' 条'}</span>
         <button class="more" type="button" data-step="-1"${page ? '' : ' disabled'}>‹ 上一页</button>
-        <button class="more" type="button" data-step="1"${page + 1 < pages ? '' : ' disabled'}>下一页 ›</button></div>`, false);
+        <button class="more" type="button" data-step="1"${page + 1 < pages ? '' : ' disabled'}>下一页 ›</button>
+        ${cutoff ? `<small class="pp-page-cut">${esc(cutoff)}</small>` : ''}</div>`, false);
     };
     host.onclick = async event => {
       const button = event.target.closest('button[data-step]');
@@ -59,9 +60,9 @@
 
   function history(add, { changeLog, changeIssue, changeRow, loadMoreChanges, stamp }, size = 5) {
     const { items = [], total = items.length, next, source_at, at } = changeLog || {};
-    const block = add('changes', '最近改动', '接口实时 · 每 10 分钟读', '', cut(source_at || at, stamp));
+    const block = add('changes', '最近改动', '接口实时 · 每 10 分钟读', '');
     if (!changeLog) { U.html(block.viz, `<p>${changeIssue ? '正在重试' : '加载中'}</p>`, false); return; }
-    pager(block.viz, { length: items.length, total, size, fetch: next && loadMoreChanges,
+    pager(block.viz, { length: items.length, total, size, fetch: next && loadMoreChanges, cutoff: cut(source_at || at, stamp),
       paint: (start, end) => items.length ? '<div class="pp-change-list">' + items.slice(start, end).map((it, i) => {
         const record = changeRow(it, start + i);
         return `<div class="${record.cls}">${record.html}</div>`;
@@ -92,14 +93,11 @@
 
   // 这组数是一次快照。三种实际计时有合格样本后再填入同一列表。
   const desktopTimings = [
-    [
-      ['解开个人资料', '约 3–10 秒'],
-      ['锁上个人资料', '约 1–3 秒'],
-      ['手机批准来回', '约 5–20 秒'],
-    ], [
-      ['Windows 锁屏', '约 1 秒'],
-      ['Windows 解锁屏幕', '约 2–5 秒'],
-    ],
+    ['解开个人资料', '约 3–10 秒'],
+    ['锁上个人资料', '约 1–3 秒'],
+    ['手机批准来回', '约 5–20 秒'],
+    ['Windows 锁屏', '约 1 秒'],
+    ['Windows 解锁屏幕', '约 2–5 秒'],
   ];
 
   function password(add, m, d, viewer, ctx) {
@@ -145,8 +143,8 @@
       <small>${esc(cut(m.recovery_set?.at, stamp))} · 恢复演练另算</small> ${link(route('/live/backup/?id=password_center_recovery_sets'), '副本详情 · 备份')}</section>`, '',
       '过期提醒按每天检查结果更新。恢复集完整表示登记的副本都已核对。');
     add('desktop-speed', '电脑上这几步有多快', '一次性快照',
-      `<div class="pp-speeds">${desktopTimings.map(line => `<div class="pp-speed-line">${line.map(([label, duration, moment = '12月1日 · 估算']) =>
-        `<div><b>${esc(label)}</b><strong>${esc(duration)}</strong><small>${esc(moment)}</small></div>`).join('')}</div>`).join('')}</div>`, '',
+      `<div class="pp-speeds">${desktopTimings.map(([label, duration, moment = '12月1日 · 估算']) =>
+        `<div><b>${esc(label)}</b><strong>${esc(duration)}</strong><small>${esc(moment)}</small></div>`).join('')}</div>`, '',
       '按电脑已醒、验证设备已就绪估算。解开资料包含本人确认，手机批准包含来回等待，解锁屏幕从登录界面开始计。');
     history(add, ctx);
     add('more-data', '更多数据', job, `<div class="pp-readouts">${rows(m, [
@@ -180,7 +178,7 @@
         const version = start + i + 1;
         return `<div><i></i><b>${noBreak(`第 ${version} 版`)}${version === timeline.length ? ' · ' + noBreak('现在用的') : ''}</b><small>${safe(date(at, stamp))}</small>${version === 5 ? '<small>换成三张加密图片</small>' : ''}</div>`;
       }).join('')}</div>
-        <div class="pp-page"><button class="more" data-direction="1"${start ? '' : ' disabled'}>‹ 更早</button><button class="more" data-direction="-1"${page > 0 ? '' : ' disabled'}>更新 ›</button></div>`, false);
+        ${timeline.length > 5 ? `<div class="pp-page"><button class="more" data-direction="1"${start ? '' : ' disabled'}>‹ 更早</button><button class="more" data-direction="-1"${page > 0 ? '' : ' disabled'}>更新 ›</button></div>` : ''}`, false);
       host.onclick = event => {
         const button = event.target.closest('[data-direction]');
         if (button && !button.disabled) draw(page + Number(button.dataset.direction));
@@ -210,11 +208,12 @@
       cut(m.local_file?.at, stamp), '界面只对应这份保险箱的文件属性。');
     const required = cell(m, 'windows_required_packages');
     add('capabilities', '能做什么', job, `<div class="pp-pair">${tile(valueUnit(cell(m, 'slot_capacity'), '套'), '两套解锁，任一套都能打开<br>' + link('/vault-tool/双层密码.html', '双层密码怎么用'))}
-      ${tile(required === 0 ? '不用装' : valueUnit(required, '个'), required === 0 ? 'Windows 上加密无需另装第三方包' : 'Windows 上加密需要的第三方包')}</div>`, cut(m.slot_capacity?.at, stamp));
+      ${tile(required === 0 ? '不用装' : valueUnit(required, '个'), required === 0 ? 'Windows 上加密无需另装第三方包' : 'Windows 上加密需要的第三方包')}</div>`, cut(m.slot_capacity?.at, stamp),
+      '两套是可用的解锁方式。第三方包数按 Windows 默认加密方式计算。');
     const artifacts = arts?.items || [];
-    const artifact = add('artifacts', '最近产物', '交付时登记', '', cut(arts?.source_at || arts?.at, stamp));
+    const artifact = add('artifacts', '最近产物', '交付时登记', '');
     if (!arts) U.html(artifact.viz, '<p>加载中</p>', false);
-    else pager(artifact.viz, { length: artifacts.length, empty: '还没有产物',
+    else pager(artifact.viz, { length: artifacts.length, empty: '还没有产物', cutoff: cut(arts?.source_at || arts?.at, stamp),
       paint: (start, end) => artifacts.slice(start, end).map(a => {
         const title = U.fieldText(a.title ?? a.name, viewer);
         const imageCarrier = title.includes('图片载体原处保存');
@@ -230,7 +229,7 @@
       ${row('代码词数（汉字和字母数字串）', fmt(cell(m, 'code_words')))}
       ${rows(m, [['tracked_files', 'Git 已跟踪文件'], ['test_definitions', '测试定义']], viewer)}
       ${row('代码', valueUnit(cell(m, 'code_chars'), '字'))}
-      <div class="pp-row pp-wide-row"><span>旧日志可辨操作</span><div>${noBreak(`${Number.isFinite(legacy) ? fmt(legacy) + '次' : metricText(m, 'legacy_ops', viewer)}${Number.isFinite(counts) ? '（' + fmt(counts) + '类）' : ''}`)} ${link(records('legacy_ops'), '明细')}${cell(m, 'log_modified') ? `<small class="pp-note pp-nowrap">${safe(date(cell(m, 'log_modified'), stamp))}后没再写</small>` : ''}</div></div></div>`,
+      <div class="pp-row pp-legacy-row"><span>旧日志可辨操作</span><div>${noBreak(`${Number.isFinite(legacy) ? fmt(legacy) + '次' : metricText(m, 'legacy_ops', viewer)}${Number.isFinite(counts) ? '（' + fmt(counts) + '类）' : ''}`)}${cell(m, 'log_modified') ? ` <small class="pp-note pp-nowrap">${safe(date(cell(m, 'log_modified'), stamp))}后没再写</small>` : ''} ${link(records('legacy_ops'), '明细')}</div></div></div>`,
       [cut(d.size?.at, stamp), cut(m.legacy_ops?.at, stamp, '旧日志截止')].filter(Boolean).join(' · '),
       '字数不计空白。词数每个汉字算一词，连续的英文字母、数字和下划线也算一词。旧日志只统计留下记录的操作。');
   }
@@ -239,16 +238,25 @@
     passwordcenter: { render: password, grid: ['usage', 'interface', 'installed', 'recovery', 'desktop-speed', 'changes', 'more-data'], full: ['usage', 'interface', 'desktop-speed'],
       interfaceCard: 'interface', interfacePageSize: 8 },
     key: { render: key, grid: ['archive', 'changes', 'more-data'], full: ['archive'],
-      adapt: d => ({ ...d, links: [...(d.links || []), { label: '给加密保险箱用', href: vaultPage }] }) },
+      adapt: d => ({
+        ...d, links: [...(d.links || []), { label: '给加密保险箱用', href: vaultPage }],
+        sections: (d.sections || []).map(s => ({ ...s, metrics: (s.metrics || []).map(m => m.id === 'versions' ? { ...m, note: '' } : m) })),
+      }) },
     'vault-tool': { render: vault, grid: ['vault', 'capabilities', 'artifacts', 'changes', 'more-data'], full: ['more-data'],
-      readsArtifacts: true, artifactLabel: '最近产物', adapt: d => {
+      readsArtifacts: true, artifactLabel: '最近产物',
+      strip(d) {
+        const at = cell(metrics(d), 'modified'), time = new Date(at);
+        if (!at || !Number.isFinite(+time)) return '';
+        const parts = Object.fromEntries(new Intl.DateTimeFormat('zh-CN', {
+          timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+        }).formatToParts(time).map(({ type, value }) => [type, value]));
+        return `<div class="pj-cell"><span class="pj-cell__k">最后改动</span><span class="pj-cell__v"><b>${parts.month}月${parts.day}日 ${parts.hour}:${parts.minute}</b></span></div>`;
+      },
+      adapt: d => {
         d = { ...d, about: '给选定文件加密、解密，并核对备份能否恢复。' };
-        const m = metrics(d), reading = m.modified?.value;
+        const m = metrics(d);
         if (d.size && d.size.code_chars == null && Number.isFinite(m.code_chars?.value)) d = { ...d, size: { ...d.size, code_chars: m.code_chars.value } };
-        const time = reading && new Date(reading);
-        if (!time || !Number.isFinite(+time)) return d;
-        const text = time.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\s*([月日])/g, '$1');
-        return { ...d, headline: { id: 'modified', text } };
+        return { ...d, headline: null };
       } },
   };
   for (const [id, definition] of Object.entries(definitions)) {
