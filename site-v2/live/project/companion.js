@@ -29,11 +29,11 @@
     .map((key, index) => fmt(get(`${prefix}_${kind}_${key}`), index ? { lines: '行', chars: '字', words: '词' }[key] : '份')).join(' · ');
 
   function paged(block, options) {
-    const { list, total, renderRows, foot, label, load } = options;
+    const { list, total, renderRows, foot, load } = options;
     const pages = Number.isFinite(total) ? Math.max(1, Math.ceil(total / PAGE)) : null;
     const index = block.companionPage = Math.max(0, Math.min(block.companionPage || 0, Math.ceil(list.length / PAGE) - 1));
     const buttons = pages && (pages > 1 || total > 0)
-      ? `<nav class="companion-pages" aria-label="${esc(label)}分页"><span>共 ${fmt(total, label === '项目' ? '个' : '条')} · 第 ${index + 1}/${pages} 页</span>
+      ? `<nav class="companion-pages" aria-label="最近改动分页"><span>共 ${fmt(total, '条')} · 第 ${index + 1}/${pages} 页</span>
           <button type="button" class="more" data-page="prev" ${index === 0 ? 'disabled' : ''}>‹ 上一页</button>
           <button type="button" class="more" data-page="next" ${index + 1 >= pages ? 'disabled' : ''}>下一页 ›</button></nav>` : '';
     U.html(block.viz, renderRows(list.slice(index * PAGE, (index + 1) * PAGE)) + foot(buttons), false);
@@ -64,12 +64,10 @@
     const data = metric?.value || {}, list = Array.isArray(data.projects) ? data.projects : [];
     const figures = [[data.listed_projects, '个', '配套的项目'], [data.listed_entries, '个', '登记的文件'],
       [data.measured_projects, '个', '核对过的']];
-    paged(block, {
-      list, total: list.length, label: '项目',
-      renderRows: visible => `<div class="companion-figures">${figures.map(([n, unit, label]) =>
+    U.html(block.viz, `<div class="companion-figures">${figures.map(([n, unit, label]) =>
         `<div><strong>${esc(fmt(n))}${Number.isFinite(n) ? ` <span>${unit}</span>` : ''}</strong><small>${label}</small></div>`).join('')}</div>` +
-        (visible.length ? `<table class="companion-table"><thead><tr><th scope="col">项目</th><th scope="col">登记的文件</th><th scope="col">核对结果</th><th scope="col"><span class="companion-sr">明细</span></th></tr></thead>
-          <tbody>${visible.map(row => {
+        (list.length ? `<table class="companion-table"><thead><tr><th scope="col">项目</th><th scope="col">登记的文件</th><th scope="col">核对结果</th><th scope="col"><span class="companion-sr">明细</span></th></tr></thead>
+          <tbody>${list.map(row => {
             const key = row.id === 'wly0829.cn' ? 'website' : row.id === 'wechatdirect' ? 'wechat' : '';
             const state = summary(row.missing, row.mismatch);
             const dest = route(`/live/project/?id=${encodeURIComponent(row.id)}${key === 'website' ? '#scale' : ''}`);
@@ -78,10 +76,9 @@
             return `<tr${anchor}><th scope="row">${link(dest, row.name)}</th>
               <td>${esc(fmt(row.files))}</td><td>${badge(...state)}${Number.isFinite(row.missing) ? ` <small>缺 ${esc(fmt(row.missing))}</small>` : ''}</td>
               <td>${key ? detail(route, key) : ''}</td></tr>`;
-          }).join('')}</tbody></table>` : ''),
-      foot: buttons => `<div class="companion-foot">${explain('登记数来自配套清单。每晚检查文件是否缺失、内容是否符合清单。')}${buttons}
-        <small>${esc([cut(metric?.at, '清单截止'), cut(data.checked_at, '核对截止')].filter(Boolean).join(' · '))}</small></div>`
-    });
+          }).join('')}</tbody></table>` : '') +
+      footer(explain('登记数来自配套清单。每晚检查文件是否缺失、内容是否符合清单。'),
+        [cut(metric?.at, '清单截止'), cut(data.checked_at, '核对截止')].filter(Boolean).join(' · ')), false);
   }
 
   function kit(block, get, source, key, route, mismatch) {
@@ -122,21 +119,28 @@
     kit(website, get, metrics.website_files, 'website', route, get('catalog_coverage')?.website_mismatch);
     kit(wechat, get, metrics.wechat_files, 'wechat', route);
     paged(changes, {
-      list: changeLog?.items || [], total: changeLog?.total, label: '最近改动', load: loadChanges,
-      renderRows: visible => visible.length ? `<ol class="companion-changes">${visible.map(row =>
-        `<li><time>${esc(date(row.at))}</time>${badge(row.companion_projects?.join('、') || '本库', 'ok')}
-          <span>${U.fieldHtml(row.text, { name: '改动说明', kind: viewer })}</span></li>`).join('')}</ol>`
+      list: changeLog?.items || [], total: changeLog?.total, load: loadChanges,
+      renderRows: visible => visible.length ? `<ol class="companion-changes">${visible.map(row => {
+        const project = row.companion_projects?.join('、') || '本库';
+        return `<li><time>${esc(date(row.at))}</time><span class="tag companion-tag" data-tone="ok" title="${esc(project)}">${esc(project)}</span>
+          <span>${U.fieldHtml(row.text, { name: '改动说明', kind: viewer })}</span></li>`;
+      }).join('')}</ol>`
         : `<p class="companion-muted">${changeLog ? changeLog.total === 0 ? '没有改动记录' : PENDING : changeIssue ? '正在重试' : '加载中'}</p>`,
       foot: buttons => footer(buttons, cut(changeLog?.source_at || changeLog?.at))
     });
+    const websiteBytes = get('website_bytes'), wechatBytes = get('wechat_bytes');
+    const checkedBytes = [websiteBytes, wechatBytes].every(Number.isFinite) ? websiteBytes + wechatBytes : null;
     U.html(more.viz, rows([['本库自己的说明文档', fmt(get('own_doc_files'), '个')],
-      ['本库自己的代码文件', fmt(get('own_code_files'), '个')], ['代码词数（汉字和英文标识符）', fmt(get('own_code_words'))]])
-      + footer(explain('本库规模只算自己的说明和取数工具，配套内容归原项目。'), cut(metrics.own_doc_files?.at)), false);
+      ['本库自己的代码文件', fmt(get('own_code_files'), '个')], ['代码词数（汉字和字母数字串）', fmt(get('own_code_words'))],
+      ['累计记录的改动', fmt(changeLog?.total, '条')], ['网站和微信配套文件总大小', bytes(checkedBytes)]])
+      + footer(explain('本库规模只算自己的说明和取数工具。词数每个汉字算一词，连续的英文字母、数字和下划线也算一词。累计按改动清单计，文件总大小只算网站和微信已核对的配套文件。'), cut(metrics.own_doc_files?.at)), false);
     return [list, website, wechat, changes, more];
   }
 
   function adapt(data) {
-    return { ...data, sections: (data.sections || []).map(section => section.id !== 'more-data' ? section :
+    const counts = { ...data.counts };
+    if (counts.tasks == null) delete counts.tasks;
+    return { ...data, counts, sections: (data.sections || []).map(section => section.id !== 'more-data' ? section :
       { ...section, metrics: section.metrics.map(m => m.id === 'companion_projects' ? { ...m, text: null } : m) }) };
   }
 
