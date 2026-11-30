@@ -31,7 +31,9 @@
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
   const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
-    : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css'] : null;
+    : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
+    : ['passwordcenter', 'key', 'vault-tool'].includes(id)
+      ? ['/live/project/precise-projects.js', '/live/project/precise-projects.css'] : null;
   if (plugin) {
     const [script, href] = plugin;
     const style = Object.assign(document.createElement('link'), { rel: 'stylesheet', href });
@@ -641,7 +643,7 @@
   let changeLog, changeHead, changeView, changeRead = 0, changeEpoch = 0, changeRefill = 0;
   let activity, activityWatch, activityScope, audience = 0, changeIssue = '', correctionsWatch;
   const historyRanges = [['7d', '近 7 天'], ['30d', '近 30 天'], ['all', '全部']];
-  let changeRange = '7d', shownChangeRange = '7d', artifactRange = '7d', localChanges = null;
+  let changeRange = custom?.ownsChanges ? 'all' : '7d', shownChangeRange = changeRange, artifactRange = '7d', localChanges = null;
   let autoChanges = true, autoArtifacts = true;
   function historyRange(b, range, select) {
     if (!b.range) {
@@ -852,12 +854,12 @@
     const note = field === it ? '' : marker(it, projectViewer, it.hidden_what || '改动说明');
     const title = U.fieldHtml(field, { name: '改动说明', kind: projectViewer });
     const count = Number.isFinite(it.count) && (it.count > 1 || locked) ? `<span class="row__meta">${esc(num(it.count))} 次提交</span>` : '';
-    return { key: it.id || `change-${index}`, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="pj-tl-at">${esc(stamp(it.at))}</span><span class="pj-tl-copy"><span class="row__title">${keepWords(title, true)}</span>${count}${note ? ` ${note}` : ''}</span></p></div><span></span>` };
+    return { key: it.id || `change-${index}`, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="pj-tl-at">${esc(custom?.ownsChanges ? dayStamp(it.at) : stamp(it.at))}</span><span class="pj-tl-copy"><span class="row__title">${keepWords(title, true)}</span>${count}${note ? ` ${note}` : ''}</span></p></div><span></span>` };
   }
   async function loadChanges(b) {
     const cursor = changeLog?.next, epoch = changeEpoch, range = changeRange;
     if (!cursor || changeRefill || range !== shownChangeRange) return;
-    b.page.disabled = true; U.html(b.page, '加载中', false);
+    if (b) { b.page.disabled = true; U.html(b.page, '加载中', false); }
     try {
       const current = () => range === changeRange && epoch === changeEpoch && cursor === changeLog?.next && !changeRefill;
       const result = await retryPage(() => getChanges(cursor, range), current, () => publishChanges('正在重试'));
@@ -870,9 +872,13 @@
       const extended = extendChanges(changeLog, page);
       if (!extended) { await readChanges(); return; }
       // 接着读到的一页：露出新来的头一批（这颗按钮只在已读到的都露完时才出）
-      b.reveal ??= new Map(); b.reveal.set('', Math.max(0, changeLog.items.length - (b.groupPreview || 0)) + (b.step || BATCH.rows));
+      if (b) {
+        b.reveal ??= new Map();
+        b.reveal.set('', Math.max(0, changeLog.items.length - (b.groupPreview || 0)) + (b.step || BATCH.rows));
+      }
       changeLog = extended; publishChanges();
-    } finally { b.page.disabled = false; syncPage(b); }
+      return true;
+    } finally { if (b) { b.page.disabled = false; syncPage(b); } }
   }
   function changeShown(b) {
     const { loaded, preview } = b;
@@ -1167,7 +1173,8 @@
     if (proj) {
       if (custom?.board) {
         const graph = id === 'pcconfig' ? (key, title) => graphBlock(key === 'artifacts' ? 'pc-artifacts-legacy' : key, title) : graphBlock;
-        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, historyRange, artifactAt, artifactStart, defaultArtifactRange }).filter(b => b.key !== 'pc-artifacts-legacy'));
+        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, historyRange, artifactAt, artifactStart, defaultArtifactRange,
+          arts, dayStamp, changeLog, changeIssue, changeRow, loadMoreChanges: () => loadChanges() }).filter(b => b.key !== 'pc-artifacts-legacy'));
       }
       for (const card of custom?.ownsSections ? [] : window.ProjectAdditions?.cards(id, proj, projectViewer, additions, stamp) || []) { const b = graphBlock(card.key, card.title); b.group = card.key; window.ProjectAdditions.render(card, b, (el, h, ...rest) => U.html(el, keepWords(h), ...rest), window.LiveViz.bars); left.push(b); }
       if (id === 'pcconfig' && !custom?.ownsSections && additions.softwareRead) left.push(softwareUnavailable(additions.softwareRead));
@@ -1303,7 +1310,7 @@
         right.unshift(b);
       }
       const mine = changeLog?.items || [];
-      if (changeLog || changeIssue || proj.changed) {
+      if (!custom?.ownsChanges && (changeLog || changeIssue || proj.changed)) {
         const b = block('changes', 'rows'); b.group = 'changes'; b.changes = true; b.el.classList.add('pj-sec--flat', 'pj-sec--timeline');
         // 一批 10 条往下露；已读到的露完了才出“更早的改动”接着读
         b.step = BATCH.rows; b.hasNext = !!changeLog?.next;
@@ -1344,7 +1351,7 @@
       }
     }
     if (proj) custom?.orderSections?.(left, right);
-    const history = id === 'career-development' ? [] : ['changes', 'unpushed', 'artifacts']
+    const history = id === 'career-development' || custom?.ownsChanges ? [] : ['changes', 'unpushed', 'artifacts']
       .map(key => blocks.get(key))
       .filter(b => b && (b.key !== 'artifacts' || b.artifacts) && (left.includes(b) || right.includes(b)));
     for (const b of history) b.group = 'project-history';
@@ -1456,7 +1463,8 @@
     go(c.skills, '名下技能', '个', d.skills_href || ((d.sections || []).some((s) => s.id === 'skills') ? '#skills' : ''), 'skills');
     go(c.ai, 'AI 手上', '件', d.ai_href || `/live/ledger/?project=${enc(d.id)}`, 'ai');
     go(c.need, `等${projectViewer === 'public' ? '本人的' : '你的'}`, '件', d.need_href || `/live/?project=${enc(d.id)}#needs`, 'need');
-    if (d.artifacts?.count || (d.artifacts?.count === 0 && lower(d.artifacts, 'count'))) out.push(cell('成品', d.artifacts.count, '份', '#artifacts', `成品 ${lower(d.artifacts, 'count') ? '至少 ' : ''}${d.artifacts.count} 份`, lower(d.artifacts, 'count')));
+    const artifactLabel = custom?.artifactLabel || '成品';
+    if (d.artifacts?.count || (d.artifacts?.count === 0 && lower(d.artifacts, 'count'))) out.push(cell(artifactLabel, d.artifacts.count, '份', '#artifacts', `${artifactLabel} ${lower(d.artifacts, 'count') ? '至少 ' : ''}${d.artifacts.count} 份`, lower(d.artifacts, 'count')));
     if (c.q === 'partial' && c.gap) out.push(`<small class="pj-strip-note pj-count-gap">${esc(c.gap)}</small>`);
     // 冻结的项目不再采名下任务、技能，不写“还在采集”
     const missing = ['tasks', 'skills'].filter(k => k in c && c[k] == null);
@@ -1758,7 +1766,7 @@
         audience++; changeRead++; changeEpoch++; changeRefill = 0;
         changeLog = changeHead = changeView = activity = undefined; changeIssue = '';
         localChanges = null;
-        changeRange = shownChangeRange = artifactRange = '7d';
+        changeRange = shownChangeRange = custom?.ownsChanges ? 'all' : '7d'; artifactRange = '7d';
         autoChanges = autoArtifacts = true;
         for (const subscription of additionWatches.splice(0)) subscription.stop();
         activityWatch?.stop(); activityWatch = null;
@@ -1792,7 +1800,7 @@
       };
       if (!first) draw(true);
       if (raw) { readSide(raw, reads, watch); readAdditions(reads, watch); }
-      if (raw?.artifacts && !artsWatch && (id === 'pcconfig' || !custom?.noArtifacts)) {
+      if (raw?.artifacts && !artsWatch && (id === 'pcconfig' || !custom?.noArtifacts || custom?.readsArtifacts)) {
         artsWatch = watch(`projects/${enc(id)}/artifacts`, null, {
           data(d, meta) {
             if (!sameViewer(meta)) return;

@@ -1,0 +1,241 @@
+(() => {
+  'use strict';
+  const U = window.LiveUI;
+  const { esc } = U;
+  const registry = window.ProjectPages ||= {};
+  const pending = '待补读数';
+  const nightly = '计划任务 · 每晚核对';
+  const job = '计划任务 · 每晚';
+  const vaultPage = '/live/project/?id=vault-tool';
+  const vaultIntro = '/vault-tool/project.html';
+  const keyPage = '/live/project/?id=key';
+  const fmt = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : pending;
+  const safe = text => esc(text ?? pending);
+  const date = (at, stamp) => at ? stamp(at) : pending;
+  const row = (label, value, note = '') => `<div class="pp-row"><span>${esc(label)}</span><div>${value}${note ? `<small class="pp-note">${note}</small>` : ''}</div></div>`;
+  const link = (href, label) => `<a class="more more--link" href="${esc(href)}">${esc(label)} <span class="more__chev">›</span></a>`;
+  const tile = (value, note, accent = true) => `<div class="pp-tile"><strong${accent ? ' class="pp-big"' : ''}>${value}</strong><div>${note}</div></div>`;
+  const valueUnit = (n, unit) => Number.isFinite(n) ? `${fmt(n)} <small>${unit}</small>` : pending;
+  const mark = (label, tone = '') => `<span class="pp-tag${tone ? ' pp-tag--' + tone : ''}">${esc(label)}</span>`;
+  const cut = (at, stamp, prefix = '截止') => at ? `${prefix} ${stamp(at)}` : '';
+  const metrics = data => Object.fromEntries((data.sections || []).flatMap(s => (s.metrics || []).map(m => [m.id, m])));
+  const cell = (m, key) => m[key]?.value;
+  const metricText = (m, key, viewer) => {
+    const field = m[key], value = field?.value;
+    if (Number.isFinite(value)) return esc([fmt(value), field.unit].filter(Boolean).join(' '));
+    return safe(U.fieldText(field?.text ?? value?.text ?? value, viewer) || pending);
+  };
+  const rows = (m, specs, viewer) => specs.map(([key, label]) => row(label, metricText(m, key, viewer))).join('');
+
+  function pager(host, { length, total = length, paint, fetch, empty = '没有记录' }) {
+    const size = 5, pages = Math.max(1, Math.ceil(total / size));
+    host.toggleAttribute('data-paged', pages > 1);
+    let page = Math.min(Number(host.dataset.page) || 0, pages - 1);
+    const draw = () => {
+      host.dataset.page = page;
+      U.html(host, `${paint(page * size, (page + 1) * size) || `<p>${empty}</p>`}
+        <div class="pp-page"><span>共 ${fmt(total)} 条 · ${pages > 1 ? '第 ' + (page + 1) + '/' + pages + ' 页' : '每页 5 条'}</span>
+        <button class="more" type="button" data-step="-1"${page ? '' : ' disabled'}>‹ 上一页</button>
+        <button class="more" type="button" data-step="1"${page + 1 < pages ? '' : ' disabled'}>下一页 ›</button></div>`, false);
+    };
+    host.onclick = async event => {
+      const button = event.target.closest('button[data-step]');
+      if (!button || button.disabled) return;
+      const next = page + Number(button.dataset.step);
+      if (next * size >= length) {
+        if (!fetch) return;
+        button.disabled = true;
+        button.textContent = '加载中';
+        host.dataset.page = next;
+        if (!await fetch()) { host.dataset.page = page; draw(); }
+        return;
+      }
+      page = next;
+      draw();
+    };
+    draw();
+  }
+
+  function history(add, { changeLog, changeIssue, changeRow, loadMoreChanges, stamp }) {
+    const { items = [], total = items.length, next, source_at, at } = changeLog || {};
+    const block = add('changes', '最近改动', '接口实时 · 每 10 分钟读', '', cut(source_at || at, stamp));
+    if (!changeLog) { U.html(block.viz, `<p>${changeIssue ? '正在重试' : '加载中'}</p>`, false); return; }
+    pager(block.viz, { length: items.length, total, fetch: next && loadMoreChanges,
+      paint: (start, end) => items.length ? '<div class="pp-change-list">' + items.slice(start, end).map((it, i) => {
+        const record = changeRow(it, start + i);
+        return `<div class="${record.cls}">${record.html}</div>`;
+      }).join('') + '</div>' : '' });
+  }
+
+  function chart(series) {
+    if (!Array.isArray(series?.days) || !series.days.length) return `<p>${pending}</p>`;
+    const keys = ['claude', 'codex', 'other'], labels = ['Claude', 'Codex', '没标来源'];
+    const totals = series.days.map(d => keys.reduce((sum, key) => sum + d[key], 0));
+    const spread = [...totals].sort((a, b) => a - b);
+    const ceiling = Math.max(10, Math.ceil(spread.at(-2) / 10) * 10 || spread.at(-1));
+    const day = value => String(value).slice(5).replace('-0', '-').replace(/^0/, '').replace('-', '月') + '日';
+    return `<div class="pp-plot" role="img" aria-label="近 30 天每日向程序交付次数">
+      ${series.days.map((d, i) => {
+        const total = totals[i], tip = [day(d.date), ...keys.map((key, j) => `${labels[j]} ${fmt(d[key])}`)].join(' · ');
+        return `<div class="pp-bar" title="${esc(tip)}"><i style="--height:${Math.min(100, 100 * total / ceiling)}%">
+          ${keys.map(key => `<span class="pp-${key}" style="--share:${total ? 100 * d[key] / total : 0}%"></span>`).join('')}
+          ${total > ceiling ? `<b>${fmt(total)}</b>` : ''}</i></div>`;
+      }).join('')}</div>
+      <div class="pp-axis">${[0, Math.floor(series.days.length / 2), series.days.length - 1].map(i => `<span>${esc(day(series.days[i].date))}</span>`).join('')}</div>
+      <div class="pp-legend">${keys.map((key, i) => `<span><i class="pp-${key}"></i>${labels[i]} ${fmt(series.days.reduce((sum, d) => sum + d[key], 0))}</span>`).join('')}</div>`;
+  }
+
+  function password(add, m, d, viewer, ctx) {
+    const { stamp, route, records } = ctx;
+    const self = viewer === 'owner' ? '你自己复制' : '本人自己复制';
+    const n = key => fmt(cell(m, key));
+    const lifetime = cell(m, 'delivery_series') || {};
+    const last = cell(m, 'last_success');
+    const chartDays = cell(m, 'days30');
+    add('usage', '替程序递了多少密码', '接口实时 · 有取用就记',
+      `<div class="pp-usage"><div><span>近 30 天取用</span><strong class="pp-big">${valueUnit(cell(m, 'successful30'), '次')}</strong>
+        <p>交给程序 <b>${n('delivered30')}</b> · ${self} <b>${n('copied30')}</b></p>
+        <p>近 7 天：交给程序 <b>${n('delivered7')}</b> · ${self} <b>${n('copied7')}</b></p>
+        <p>最近一次取用 ${safe(date(last, stamp))}</p>
+        <p>累计 ${valueUnit(lifetime.total, '次')}${lifetime.since ? '（' + esc(stamp(lifetime.since)) + '起）' : ''}</p></div>
+        <div><b>近 30 天每天取用</b>${Number.isFinite(chartDays) ? '（有取用 ' + fmt(chartDays) + ' 天）' : ''}
+        ${chart(lifetime)}${link(records('caller_hosts'), '明细')}</div></div>`, cut(last || m.successful30?.at, stamp),
+      '柱子按账本中成功交付给程序的记录统计。累计从现存账本最早一天起算。');
+    add('interface', '界面', '更新网页时换图', '');
+    const desktop = cell(m, 'desktop_version');
+    const mobile = cell(m, 'mobile_version'), mobileCode = cell(m, 'mobile_code');
+    const pack = cell(m, 'recent_package');
+    const packageLine = pack?.version ? `${fmt(pack.count ?? m.packages?.count)} 个 · ${esc(pack.version)} · ${safe(date(pack.file_at, stamp))} · ${esc(U.trafficBytes(pack.bytes))} ${link(records('packages'), '明细')}`
+      : m.packages?.count === 0 ? '0 个' : link(records('packages'), '明细');
+    const androidAt = m.mobile_version?.at, newPackage = cell(m, 'newer_package');
+    add('installed', '装到哪一版', '装新版时顺带记',
+      row('电脑程序装的版本', safe(desktop?.version), [desktop?.source, Number.isFinite(desktop?.epoch) && '安装内部编号 ' + fmt(desktop.epoch), date(m.desktop_installed?.at, stamp)].filter(Boolean).map(esc).join(' · ')) +
+      row('手机装的版本', `${safe(mobile)}${Number.isFinite(mobileCode) ? '（内部版 ' + fmt(mobileCode) + '）' : ''}`, safe(date(androidAt, stamp))) +
+      row('本地安装包', packageLine) +
+      row('还没装到手机的新包', typeof newPackage === 'boolean' ? newPackage ? '有' : '没有' : metricText(m, 'newer_package', viewer), m.newer_package?.checked_at ? `每晚核对 · ${esc(cut(m.newer_package.checked_at, stamp, '最近成功'))}` : '') +
+      row('手机解锁 · 同步', `${metricText(m, 'mobile_unlock', viewer)} · ${metricText(m, 'mobile_sync', viewer)}`, androidAt && `${esc(stamp(androidAt.slice(0, 10)))}本人实测`),
+      cut(m.desktop_installed?.at || androidAt, stamp));
+    const credentials = cell(m, 'credential_updates') || {}, recovery = cell(m, 'recovery_set') || {};
+    const checks = [['G_readback_verified', 'G 盘读回'], ['private_git_readback_verified', '私有 Git 读回'], ['H_set_readback_verified', 'H 盘恢复集读回'], ['H_pointer_readback_verified', 'H 盘指针读回']];
+    const task = cell(m, 'credential_task');
+    add('recovery', '过期提醒和恢复', '计划任务 · 每天',
+      `<section class="pp-inset"><b>凭据</b><div class="pp-triplet">${[['expired', '已过期'], ['expiring_within_14_days', '14 天内到期'], ['reported_update_required', '要更新']].map(([key, label]) => tile(fmt(credentials[key]), esc(label))).join('')}</div>
+      ${task?.failed === true && task.href ? `<div class="pp-warning">${link(route(task.href), '这次计划任务记失败')} </div>` : ''}
+      <small>每天 18:17 检查${m.credential_updates?.at ? ' · ' + esc(cut(m.credential_updates.at, stamp)) : ''}</small></section>
+      <section class="pp-inset"><b>恢复集</b><strong class="pp-big">${recovery.complete === true ? '完整' : recovery.complete === false ? '待核对' : pending} · ${valueUnit(recovery.asset_count, '项')}</strong>
+      <div class="pp-legend">${checks.map(([key, label]) => mark(recovery[key] === true ? '✓ ' + label : recovery[key] === false ? label + '待核对' : label + '待补读数', recovery[key] === true ? 'green' : '')).join('')}</div>
+      <small>${esc(cut(m.recovery_set?.at, stamp))} · 恢复演练另算</small> ${link(route('/live/backup/?id=password_center_recovery_sets'), '副本详情 · 备份')}</section>`);
+    history(add, ctx);
+    add('more-data', '更多数据', job, `<div class="pp-two">${rows(m, [
+      ['registered_targets', '登记的取用通道'], ['duration_hours', '解锁时长可选（小时）'], ['docs_files', '自有文档文件'],
+      ['code_files', '自有代码文件（含测试）'], ['tracked_files', 'Git 已跟踪文件'],
+    ], viewer)}${row('文档', valueUnit(d.size?.docs_chars, '字'))}${row('代码', `${valueUnit(d.size?.code_chars, '字')} · ${valueUnit(d.size?.code_lines, '行')}`)}${row('词数（汉字和英文单词）', `文档 ${n('docs_units')} · 代码 ${n('code_units')}`)}</div>`, cut(d.size?.at, stamp));
+  }
+
+  function key(add, m, d, viewer, ctx) {
+    const { stamp } = ctx;
+    const archive = cell(m, 'archived_file') || {}, timeline = cell(m, 'archive_history')?.dates;
+    const remote = cell(m, 'remote_match') || {};
+    const saved = cell(m, 'encrypted_changed'), written = cell(m, 'encrypted_modified');
+    const amount = Number.isFinite(archive.count) ? valueUnit(archive.count, '张') : pending;
+    const status = { match: '一致', behind: '远端落后', different: '远端和本机不同',
+      retry: remote.last_match_at ? '上次一致' : '正在重试' }[remote.state] || pending;
+    const last = remote.last_match_at && esc(cut(remote.last_match_at, stamp, '最后一致'));
+    const box = add('archive', '密钥存好了吗', nightly, `<div class="pp-triplet">
+      ${tile(status, '远端私人仓库与本机' + (last ? `<small>${last}</small>` : ''), remote.state === 'match')}
+      ${tile(amount, '加密图片' + (Number.isFinite(archive.bytes) ? ` · 共 ${esc(U.trafficBytes(archive.bytes))}` : ''), false)}
+      ${tile(safe(date(saved, stamp)), `最后一次入库<small>图片文件改于 ${safe(date(written, stamp))}</small>`, false)}
+      </div><section class="pp-inset pp-versions"><b>存过的 ${fmt(cell(m, 'versions'))} 版</b><div></div></section>
+      ${link(vaultIntro, '怎么用 · 加密保险箱讲解')}`, cut(m.versions?.at, stamp),
+      '每版是一次加密载体在本机历史中的变化，远端核对只比默认分支和本机提交。');
+    const host = box.viz.querySelector('.pp-versions > div');
+    function draw(page) {
+      const end = timeline.length - page * 5, start = Math.max(0, end - 5);
+      box.viz.dataset.versionPage = page;
+      U.html(host, `<div class="pp-timeline">${timeline.slice(start, end).map((at, i) => `<div><i></i><b>第 ${start + i + 1} 版${start + i === timeline.length - 1 ? ' · 现在用的' : ''}</b><small>${safe(date(at, stamp))}</small></div>`).join('')}</div>
+        <div class="pp-page"><button class="more" data-direction="1"${start ? '' : ' disabled'}>‹ 更早</button><button class="more" data-direction="-1"${page > 0 ? '' : ' disabled'}>更新 ›</button></div>`, false);
+      host.onclick = event => {
+        const button = event.target.closest('[data-direction]');
+        if (button && !button.disabled) draw(page + Number(button.dataset.direction));
+      };
+    }
+    if (Array.isArray(timeline) && timeline.length) draw(Math.min(Number(box.viz.dataset.versionPage || 0), Math.floor((timeline.length - 1) / 5)));
+    else U.html(host, `<p>${pending}</p>`, false);
+    history(add, ctx);
+    add('more-data', '更多数据', nightly, rows(m, [['tracked_files', '本仓已跟踪文件'], ['document_files', '本仓文档文件'], ['code_files', '本仓自有代码文件']], viewer), cut(d.size?.at, stamp),
+      '这里只输出实况读数。');
+  }
+
+  function vault(add, m, d, viewer, ctx) {
+    const { stamp, route, records, arts } = ctx;
+    const file = cell(m, 'local_file') || {}, backup = cell(m, 'key_backup') || {};
+    const modified = cell(m, 'modified');
+    const fileText = Number.isFinite(file.bytes) ? `在 · ${safe(U.trafficBytes(file.bytes))}` : metricText(m, 'local_file', viewer);
+    add('vault', '手边的保险箱', job, `<strong class="pp-big">${fileText}</strong><p>最后改动 ${safe(date(modified, stamp))}</p>
+      <p>每晚只看文件大小和日期，不打开、不解密。</p>
+      ${row('密钥备份', `${Number.isFinite(backup.versions) ? '存了 ' + fmt(backup.versions) + ' 版' : pending} · 最后入库 ${safe(date(backup.changed, stamp))} ${link(route(keyPage), '去 Key')}`, backup.at && esc(cut(backup.at, stamp, 'Key 截止')))}`,
+      cut(m.local_file?.at, stamp), '界面只对应这份保险箱的文件属性。');
+    const required = cell(m, 'windows_required_packages');
+    add('capabilities', '能做什么', job, `<div class="pp-pair">${tile(valueUnit(cell(m, 'slot_capacity'), '套'), '两套解锁，任一套都能打开<br>' + link('/vault-tool/双层密码.html', '双层密码怎么用'))}
+      ${tile(required === 0 ? '不用装' : valueUnit(required, '个'), 'Windows 上加密要装的第三方包')}</div>`, cut(m.slot_capacity?.at, stamp));
+    const artifacts = arts?.items || [];
+    const artifact = add('artifacts', '最近产物', '交付时登记', '', cut(arts?.source_at || arts?.at, stamp));
+    if (!arts) U.html(artifact.viz, '<p>加载中</p>', false);
+    else pager(artifact.viz, { length: artifacts.length, empty: '还没有产物',
+      paint: (start, end) => artifacts.slice(start, end).map(a => {
+        const title = U.fieldText(a.title ?? a.name, viewer);
+        const text = title.includes('图片载体原处保存') ? '在加密图片里直接改字，保存回原处。 ' + link(vaultIntro, '怎么用 · 讲解')
+          : safe(U.fieldText(a.summary ?? a.text, viewer) || '');
+        return row(title || '成品', safe(date(a.at, stamp)), text);
+      }).join('') });
+    history(add, ctx);
+    const legacy = cell(m, 'legacy_ops'), counts = m.legacy_ops?.count;
+    add('more-data', '更多数据', job, `<div class="pp-two">${row('自有文档文件', metricText(m, 'docs_files', viewer))}
+      ${row('文档词数（汉字和英文单词）', fmt(cell(m, 'docs_words')))}
+      ${row('自有代码文件（含测试）', metricText(m, 'code_files', viewer))}
+      ${row('代码词数（汉字和英文单词）', fmt(cell(m, 'code_words')))}
+      ${rows(m, [['tracked_files', 'Git 已跟踪文件'], ['test_definitions', '测试定义']], viewer)}
+      ${row('代码', valueUnit(cell(m, 'code_chars'), '字'))}
+      ${row('旧日志可辨操作', `${Number.isFinite(legacy) ? fmt(legacy) + ' 次' : metricText(m, 'legacy_ops', viewer)}${Number.isFinite(counts) ? '（' + fmt(counts) + ' 类）' : ''} ${link(records('legacy_ops'), '明细')}`, cell(m, 'log_modified') ? `${safe(date(cell(m, 'log_modified'), stamp))} 后没再写` : '')}</div>`,
+      [cut(d.size?.at, stamp), cut(m.legacy_ops?.at, stamp, '旧日志截止')].filter(Boolean).join(' · '));
+  }
+
+  const definitions = {
+    passwordcenter: { render: password, grid: ['usage', 'interface', 'installed', 'recovery', 'changes', 'more-data'], full: ['usage', 'interface'],
+      interfaceCard: 'interface', interfacePageSize: 8 },
+    key: { render: key, grid: ['archive', 'changes', 'more-data'], full: ['archive'],
+      adapt: d => ({ ...d, links: [...(d.links || []), { label: '给加密保险箱用', href: vaultPage }] }) },
+    'vault-tool': { render: vault, grid: ['vault', 'capabilities', 'artifacts', 'changes', 'more-data'], full: ['more-data'],
+      readsArtifacts: true, artifactLabel: '最近产物', adapt: d => {
+        d = { ...d, about: '给选定文件加密、解密，并核对备份能否恢复。' };
+        const m = metrics(d), reading = m.modified?.value;
+        if (d.size && d.size.code_chars == null && Number.isFinite(m.code_chars?.value)) d = { ...d, size: { ...d.size, code_chars: m.code_chars.value } };
+        const time = reading && new Date(reading);
+        if (!time || !Number.isFinite(+time)) return d;
+        const text = time.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+        return { ...d, headline: { id: 'modified', text } };
+      } },
+  };
+  for (const [id, definition] of Object.entries(definitions)) {
+    registry[id] = {
+      ...definition, ownsSections: true, ownsChanges: true, noArtifacts: true,
+      board(d, viewer, graph, el, ctx) {
+        el.dataset.preciseProject = id;
+        const blocks = [];
+        function add(key, label, cadence, body, cutoff = '', note = '') {
+          const b = graph(key, label);
+          b.group = key;
+          b.el.classList.toggle('pp-full', definition.full.includes(key));
+          U.html(b.head, '<b>' + esc(label) + (key === 'interface' ? ' <small>点图看大图</small>' : '') + '</b>' + mark(cadence, 'green'), false);
+          if (!['interface', 'changes', 'artifacts'].includes(key)) U.html(b.viz, body, false);
+          b.cut.hidden = !cutoff; U.html(b.cut, esc(cutoff), false);
+          b.explain.hidden = !note; U.html(b.explain, esc(note), false);
+          blocks.push(b);
+          return b;
+        }
+        definition.render(add, metrics(d), d, viewer, { ...ctx, stamp: ctx.dayStamp });
+        return blocks;
+      },
+    };
+  }
+})();
