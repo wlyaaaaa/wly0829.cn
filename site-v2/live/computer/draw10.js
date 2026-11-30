@@ -14,20 +14,6 @@
     if (/回包无法读取|内容认不出/.test(error)) return '官方状态页的内容认不出';
     return '没取到';
   }
-  function mainAPI(d, viewer) {
-    const ext = d?.external;
-    if (!allowed(ext, viewer)) return '';
-    const row = ext.reachability?.find(x => x.id === 'api' && allowed(x, viewer));
-    if (!row) return '';
-    const at = stamp(row.at), known = typeof row.success === 'boolean';
-    const result = known ? (row.success ? '连得上' : '连不上') : '';
-    const unknown = !known || Boolean(row.refresh_error || row.refresh_attempted_at);
-    const last = known && (unknown || U.isStale(row));
-    const checked = known && (last ? dotted(`上次确认${result}`, at && cutoff(at)) : dotted(result, E(at)));
-    const attempt = row.refresh_attempted_at || (!known && row.at);
-    const unknownText = unknown && [stamp(attempt) && U.time(attempt), '本次未知'].filter(Boolean).join(' ');
-    return `<p class="row__sub">${dotted('<b>实况主接口</b>', unknownText, checked)}</p>`;
-  }
   function official(d, viewer = 'public') {
     const ext = d?.external;
     if (!allowed(ext, viewer)) return '';
@@ -111,5 +97,5 @@
     if (!known.length && !note) return '';
     return `<details class="vz-more"><summary class="more">最近一次串流</summary>${known.map(([k, v]) => `<p class="row__sub">${E(k)} · ${v}</p>`).join('')}${note ? `<p class="row__sub">${note}</p>` : ''}</details>`;
   }
-  window.ComputerDraw10 = { network: (d, viewer) => mainAPI(d, viewer) + official(d, viewer) + logins(d, viewer), official, logins, streaming, screenReading };
+  window.ComputerDraw10 = { network: (d, viewer) => official(d, viewer) + logins(d, viewer), official, logins, streaming, screenReading };
 })();
