@@ -380,13 +380,19 @@ def cli_run(command, *, timeout=None, attempts=None):
                     diagnostic["relay"] = [dict(row) for row in diagnostic["relay"]]
 
 
-def list_objects(args, prefix):
+def list_objects(args, prefix, *, deadline=None, marker=None):
     cursor, seen, rows = "", set(), []
     while True:
         command = [args.aliyun, "oss", "ls", f"oss://{args.bucket}/{prefix}",
                    "--profile", args.profile, "--endpoint", "oss-cn-shanghai.aliyuncs.com",
                    "--cli-output", "json", "--limited-num", "1000"]
-        page = json.loads(cli_run(command + (["--cli-cursor", cursor] if cursor else [])))
+        if marker:
+            command += ["--marker", marker]
+        request = command + (["--cli-cursor", cursor] if cursor else [])
+        budget = deadline - time.monotonic() if deadline is not None else None
+        if budget is not None and budget <= 0:
+            raise SnapshotQueryTimeout("OSS archive listing budget spent")
+        page = json.loads(cli_run(request) if budget is None else cli_run(request, timeout=min(25, budget), attempts=1))
         if (page.get("schema_version") != "1" or type(page.get("complete")) is not bool
                 or not isinstance(page.get("items"), list) or type(page.get("returned")) is not int or page["returned"] != len(page["items"])):
             raise ValueError("Unknown OSS list schema")
@@ -449,7 +455,7 @@ class SnapshotQueryTimeout(RuntimeError):
     pass
 
 
-def sls_logs(args, start, end, legacy_fallback=False):
+def sls_logs(args, start, end, legacy_fallback=False, *, deadline=None):
     if not args.sls_project:
         raise ValueError("SLS 项目未配置；请指定 --sls-project")
     snapshot = getattr(args, "snapshot_beacons", False)
@@ -459,7 +465,7 @@ def sls_logs(args, start, end, legacy_fallback=False):
     records, offset, second_only = [], 0, False
     left, right = int(start.timestamp()), int(end.timestamp())
     page_size = SLS_SQL_PAGE if sql_paging else 10000 if cv_query else 100
-    deadline = getattr(args, "snapshot_deadline", None) if snapshot else None
+    deadline = getattr(args, "snapshot_deadline", None) if snapshot else deadline
     search = f"__topic__:oss_access_log AND bucket:{SOURCE}"
     if cv_query:
         search += (" | SELECT * WHERE regexp_like(request_uri, '(?i)x-cv-session(?:=|%3d)[A-Za-z0-9-]+"
@@ -870,6 +876,49 @@ def exit_observations(records, probes):
     return sorted(observed)
 
 
+def archive_result(args, now, deadline):
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    start = hour - timedelta(hours=71)
+    prefix = args.prefix + SOURCE
+    marker = f"{prefix}{start:%Y-%m-%d-%H}-00-00"
+    hours = {datetime.strptime(row["key"][len(prefix):].lstrip("-")[:13], "%Y-%m-%d-%H").replace(tzinfo=TZ)
+             for row in list_objects(args, prefix, deadline=deadline, marker=marker)}
+    overdue = next((point for point in (start + timedelta(hours=n) for n in range(23))
+                    if point not in hours), None)
+    if overdue:
+        return dict(state="error", at=overdue, detail="那份过了 48 小时还没到", archive_hours=sorted(hours))
+    return dict(state="ok", at=max(hours), archive_hours=sorted(hours))
+
+
+def live_source_results(args, rows, probes, now, deadline, *, archive=False, beacons=()):
+    beacon_at = max((row["time"] for row in beacons if classified_beacon(row)), default=None)
+    result = {"16": dict(state="ok", at=beacon_at)} if beacon_at else {}
+    observations = exit_observations(rows, probes)
+    if len(observations) >= 2:
+        gaps = [(start, end) for (start, before), (end, after) in zip(observations, observations[1:])
+                if end - start > MAX_EXIT_INTERVAL or before != after]
+        result["19"] = (dict(state="error", at=gaps[-1][1], gap_count=len(gaps),
+                             gap_from=gaps[-1][0], gap_to=gaps[-1][1], detail="这段的来访没算进去") if gaps
+                        else dict(state="ok", at=observations[-1][0]))
+    if time.monotonic() < deadline:
+        direct = argparse.Namespace(**(vars(args) | dict(cv=False, snapshot_beacons=False)))
+        end = now - timedelta(minutes=3)
+        try:
+            latest = sls_logs(direct, end - timedelta(minutes=30), end, deadline=min(deadline, time.monotonic() + 25))
+            for key, subset in (("16", filter(classified_beacon, latest)), ("18", latest)):
+                if last := max((row["time"] for row in subset), default=None):
+                    result[key] = dict(state="ok", at=max(last, result.get(key, {}).get("at", last)))
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+            detail = "查询超时" if isinstance(error, (SnapshotQueryTimeout, subprocess.TimeoutExpired)) else "程序没记下原因"
+            result["18"] = dict(state="error", at=datetime.now(TZ), detail=detail)
+    if archive:
+        try:
+            result["17"] = archive_result(args, now, deadline)
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+            pass  # Retain the last complete listing when a request fails.
+    return result
+
+
 def analyze(paths, start, end, include_self=False, include_monitor=False, extra_records=(), file_range=None, networks=None, history=None, city=None, org=None, deep_since=None, cv_only=False, launch_at=None, page=None, entry=None, *, external_only=False, exit_probes=None, on_events=None, on_excluded_opens=None):
     records, malformed = load_records(paths, extra_records, file_range)
     observations = exit_observations(records, exit_probes or set()) if external_only else []
@@ -1208,6 +1257,7 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
                 snapshot_paths = due_snapshot(args.monitor_sources, checked_at)
             except (OSError, ValueError, TypeError, KeyError):
                 snapshot_error = "snapshot_registry_unavailable"
+        archive_due = bool(snapshot_paths)
         args.snapshot_beacons = beacon_only
         exit_probes = set(probe_path.read_text("utf-8").splitlines()) if external_only and probe_path.is_file() else set()
         if args.legacy_archive:
@@ -1308,6 +1358,10 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
             "start", "end", "cv", "site_scope", "count_scope", "external_since", "log_coverage", "sync")} if args.cv else output
         if snapshot_error:
             selected["snapshot_refresh_error"] = snapshot_error
+        if official_probe and args.monitor_sources.is_file():
+            selected["source_results_lane2"] = live_source_results(
+                args, recent[1] if recent else records, exit_probes, checked_at, snapshot_deadline + 45,
+                archive=archive_due, beacons=records if recent else ())
         print(json.dumps(selected, ensure_ascii=False, indent=2, default=lambda value: value.isoformat()))
     except (OSError, ValueError, RuntimeError, struct.error, subprocess.TimeoutExpired) as error:
         if isinstance(error, CloudCommandError):
