@@ -58,14 +58,15 @@
     const day = diff <= 0 ? '今天' : diff === 1 ? '明天' : '周' + '日一二三四五六'[d.getUTCDay()];
     return `到${day} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
   }
-  function observation(value) {
+  function observation(value, previous = false) {
     const own = Number.isFinite(value?.observed_at_unix) && value.observed_at_unix > 0 ? value.observed_at_unix * 1000 : null;
     const freshRead = own && online && meta.source === 'net' && Math.abs(clock() - own / 1000) <= 120;
     const text = own ? window.Live.stamp(own) : '';
     const note = document.createElement('span');
     const reading = document.createElement('span');
     note.className = text && !freshRead ? 'cell__observation is-old' : 'cell__observation';
-    reading.textContent = freshRead ? text.slice(-5) + ' 读到' : text ? `${text} 的状态` : '时间未知';
+    reading.textContent = previous && own ? window.Live.automaticTime(new Date(own).toISOString())
+      : freshRead ? text.slice(-5) + ' 读到' : text ? `${text} 的状态` : '时间未知';
     note.append(reading);
     return note;
   }
@@ -548,28 +549,36 @@
   const directoryError = document.querySelector('[data-directory-error]');
   function renderDirectoryFault() {
     const row = state?.automatic_results?.['35'];
-    const checking = !disconnected && meta.viewer?.kind === 'owner' && row?.state === 'error' && row.kind === 'check';
-    const raw = checking ? row.detail : '';
+    const owner = meta.viewer?.kind === 'owner';
+    directoryFault.hidden = disconnected || row?.state !== 'error';
+    const raw = !directoryFault.hidden && row.detail;
     directoryError.hidden = !raw;
     if (!raw) directoryError.open = false;
     directoryError.querySelector('code').textContent = raw || '';
-    directoryFault.hidden = disconnected || row?.state !== 'error';
-    directoryFault.style.letterSpacing = checking ? 'normal' : '';
-    directoryFault.style.marginInlineEnd = checking ? '-.5em' : '';
     if (directoryFault.hidden) { directoryFault.textContent = ''; return; }
-    if (meta.viewer?.kind !== 'owner') { directoryFault.textContent = '个人资料现在的状态暂时确认不了'; return; }
-    const at = window.Live.automaticTime(row.at), time = at ? at + ' ' : '';
-    if (row.kind === 'stopped') {
-      directoryFault.textContent = `看守个人资料的程序 ${time}${time ? '起' : ''}没在运行，资料现在锁没锁确认不了；它恢复后这一行自动消失`;
-      return;
+    const at = window.Live.automaticTime(row.at);
+    const kind = owner || at ? row.kind : undefined;
+    const program = '看守个人资料的程序', recovery = ['它恢复后', '这一行自动消失'];
+    let phrases;
+    if (kind === 'stopped') {
+      const beforeStop = state.personal_data?.observed_at_unix * 1000 <= Date.parse(row.at);
+      const previous = [beforeStop ? '上面是它停之前' : '上面是上一次', '查到的状态；'];
+      phrases = [program + ' ', ...(at ? [at + ' 起'] : []), '没在运行' + (owner ? '，' : '；'),
+        ...(owner ? previous : []), ...recovery];
+    } else if (kind === 'check') {
+      phrases = [...(owner ? [] : [program + ' ']), at ? at + ' 那次' : '这次', '检查出错' + (owner ? '，' : ''),
+        ...(owner ? ['上面是上一次', '查到的状态'] : [])];
+    } else {
+      phrases = ['看守个人资料的', '程序出了故障；', ...recovery];
     }
-    const phrases = ['那次检查出错，', '没读到锁的状态'].map(text => {
+    directoryFault.style.letterSpacing = 'normal';
+    directoryFault.style.marginInlineEnd = '-.5em';
+    directoryFault.replaceChildren(...phrases.flatMap((text, index) => {
       const span = document.createElement('span');
       span.textContent = text;
       span.style.whiteSpace = 'nowrap';
-      return span;
-    });
-    directoryFault.replaceChildren(time, phrases[0], document.createElement('wbr'), phrases[1]);
+      return index ? [document.createElement('wbr'), span] : [span];
+    }));
   }
   function render() {
     const missingStatus = '请刷新以核对授权状态。';
@@ -582,21 +591,21 @@
     for (const [key, cell] of Object.entries(cells)) {
       const grant = state?.[fields[key]], active = key === 'win' ? grant?.state === 'unlocked' : remainingMinutes(grant, now) > 0;
       const privateState = grant?.state === 'private';
-      const guardUnknown = key === 'pd' && !directoryFault.hidden;
-      cell.classList.toggle('is-on', active && !guardUnknown);
-      cell.classList.toggle('is-private', privateState);
+      const guardFault = key === 'pd' && !directoryFault.hidden;
+      const privateDisplay = privateState || guardFault && meta.viewer?.kind !== 'owner';
+      cell.classList.toggle('is-on', active && !(guardFault && privateDisplay));
+      cell.classList.toggle('is-private', privateDisplay);
       cell.classList.toggle('has-receipt', !disconnected && !!lockedAt[key]);
       const stateLine = cell.querySelector('.cell__state');
       const loading = reading && !disconnected && !state;
-      stateLine.textContent = guardUnknown ? '状态暂时确认不了' : loading ? '加载中' : !state ? disconnected ? '状态未知' : missingStatus
-        : privateState ? disconnected ? '可信设备可见' : '' : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '待核对')
+      stateLine.textContent = loading ? '加载中' : !state ? disconnected ? '状态未知' : missingStatus
+        : privateDisplay ? disconnected ? '可信设备可见' : '' : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '待核对')
         : active ? untilText(grant.expires_at_unix * 1000, now) : !grant || grant.state === 'unknown' ? '状态未知' : key === 'pd' ? '锁着' : '关着';
-      if (privateState && !disconnected) {
+      if (privateDisplay && !disconnected) {
         const note = document.createElement('button'); note.type = 'button'; note.className = 'trust-note'; note.dataset.trustView = '';
-        if (guardUnknown) stateLine.append(' · ');
         note.textContent = '可信设备可见'; stateLine.append(note);
       }
-      if (!guardUnknown && (state || disconnected)) stateLine.append(' · ', observation(grant));
+      if (!(guardFault && privateDisplay) && (state || disconnected)) stateLine.append(' · ', observation(grant, guardFault));
       let result = cell.querySelector('.cell__receipt');
       if (!result) { result = document.createElement('p'); result.className = 'cell__receipt'; result.setAttribute('aria-live', 'polite'); stateLine.after(result); }
       if (key === 'win' && windowsHint && !windowsHints[windowsHint]()) windowsHint = '';
