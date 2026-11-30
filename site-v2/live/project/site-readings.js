@@ -245,14 +245,18 @@
   }
   function edgeRelease(row, publishedAt, attemptParts, siteTone) {
     const L = window.Live, r = L.automaticResult?.(row), published = L.automaticTime?.(publishedAt);
-    const website = probeRow('网站', siteTone, published ? `上次发布 ${published}` : attemptParts.length ? '发布回执' : N, attemptParts.join(' · '));
+    const separateAttempt = siteTone === 'warn';
+    const website = probeRow('网站', siteTone, published ? `${separateAttempt ? '上次成功' : '上次发布'} ${published}` : attemptParts.length ? '发布回执' : N,
+      attemptParts.join(' · '), separateAttempt ? 'site-publish-attempt' : '');
     let edge = '';
     if (r) {
       const paused = row.disabled_manually === true, deployed = L.automaticTime(row.deployed_at);
       const status = paused ? `自动发布暂停${r.at ? ` · ${r.at} 起` : ''}`
         : r.state === 'ok' && r.at ? `上次发布 ${r.at}` : r.text;
+      const message = `（${esc(row.deployment_message)}）`;
+      const deployment = row.deployment_message === '恢复上次部署' ? `<span class="site-no-break">${message}</span>` : message;
       const detail = [!paused && r.detail && esc(r.detail), deployed && row.deployment_message &&
-        `线上用的是 ${esc(deployed)} 那次部署（${esc(row.deployment_message)}）`].filter(Boolean).join('<br>');
+        `线上用的是 ${esc(deployed)} 那次部署${deployment}`].filter(Boolean).join('<br>');
       edge = probeRow('EdgeOne', paused ? 'missing' : r.state, status, detail, 'site-edge-deployment');
     }
     return `<div class="site-release-line"><h3>最近一次发布</h3><ul class="site-probes">${website}${edge}</ul></div>`;
@@ -279,8 +283,11 @@
     const readback = Number.isFinite(published.total) && published.total > 0 && Number.isFinite(published.passed)
       ? published.passed === published.total ? `回读 ${number(published.total)} 页都通过` : `回读 ${number(published.passed)}/${number(published.total)} 页通过` : '';
     const publishedAt = published.at || m.published?.at, localAt = local.at || m.pages?.at;
+    const attemptedAt = attempt.completed_at || m.publish_attempt?.at;
+    const attempted = Number.isFinite(Date.parse(attemptedAt)) ? window.Live.stamp(attemptedAt) : '';
     const commit = attempt.source_commit || (attempt.completed_at?.slice(0, 16) === publishedAt?.slice(0, 16) ? published.source_commit : '');
-    const attemptParts = [esc(state || ''), elapsed && `<span class="site-no-break">${esc(elapsed)}</span>`, commit && `源码 ${esc(commit.slice(0, 7))}`].filter(Boolean);
+    const outcome = state && `最近一次${attempted ? ` <span class="site-no-break">${esc(attempted)}</span>` : ''} <span class="site-no-break">${esc(state)}</span>`;
+    const attemptParts = [outcome, elapsed && `<span class="site-no-break">${esc(elapsed)}</span>`, commit && `源码 ${esc(commit.slice(0, 7))}`].filter(Boolean);
     if (commit === published.source_commit && readback) attemptParts.push(`<span class="site-readback">${esc(readback)}</span>`);
     return `<div class="site-halves">
       <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul>${viewer === 'owner' ? externalReadings(results) : ''}<ul class="site-expiries">${expiry}</ul>
