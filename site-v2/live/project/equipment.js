@@ -46,6 +46,18 @@
     return Number.isFinite(bytes) ? `${(bytes / 2 ** 30).toLocaleString('zh-CN', { maximumFractionDigits })} GB` : pending;
   }
 
+  function asrModels(data) {
+    const groups = [['本机', data?.local], ['云端', data?.cloud]];
+    const names = { 'qwen-audio-3.1-asr-flash': 'Flash', 'qwen-audio-3.1-asr-flash-message': 'Flash Message' };
+    const body = groups.filter(([, rows]) => rows?.length).map(([label, rows]) => `<tbody>
+      <tr><th class="eq-model-group" colspan="3">${label}</th></tr>
+      ${rows.map(model => `<tr><th scope="row" title="${esc(model.name)}">${esc(names[model.name] || model.name)}</th><td>${label === '本机' ? modelCapacity(model.bytes) : '—'}</td><td>${esc(model.purpose)}</td></tr>`).join('')}
+    </tbody>`).join('');
+    return `<div class="eq-model-list" id="asr-models"><h3>语音模型清单</h3>${body
+      ? `<table><thead><tr><th>型号</th><th>大小</th><th>用途</th></tr></thead>${body}</table>`
+      : `<p class="pj-note">${pending}</p>`}</div>`;
+  }
+
   function asr({ m, value, field, timed, detail, card, route, more }) {
     const file = value('file_service'), cloud = value('cloud_review'), dictation = value('dictation_status');
     const status = { auto: '开着', paused: '已暂停', expired: '已到期', error: '已暂停' }[cloud?.state] || pending;
@@ -61,12 +73,15 @@
       .filter(([, v]) => typeof v === 'boolean' || Number.isFinite(v)).map(([k, v]) => `${k} ${typeof v === 'boolean' ? (v ? '是' : '否') : number(v)}`).join(' · ');
     const dictationRun = { running: '听写程序在运行', ready: '听写程序待启动', disabled: '听写已停用' }[dictation?.task_state] || pending;
     const started = date(dictation?.started_at), ready = date(dictation?.model_ready_at), lastText = date(dictation?.last_text_at), lastModel = date(dictation?.last_recognition_at);
-    const speed = Number.isFinite(dictation?.sample_count) && Number.isFinite(dictation?.median_seconds) ? ` · 此前 ${number(dictation.sample_count)} 次，中位 ${number(dictation.median_seconds)} 秒` : '';
+    const speed = dictation?.cpu_checked && Number.isFinite(dictation.sample_count) && Number.isFinite(dictation.median_seconds)
+      ? ` · 此前 ${number(dictation.sample_count)} 次，中位 ${number(dictation.median_seconds)} 秒` : '';
+    const speedScope = speed ? '这批历史用时按识别前后各 1 秒配对 CPU 采样，采样未到 100%。'
+      : Number.isFinite(dictation?.sample_count) && dictation.sample_count > 0 ? '留存的用时待和当时的 CPU 采样核对。' : '';
     card('ready', '现在能用吗', live, [
       subsection('录音文件', `<p>${fileLine}${fileCounts ? ` · ${esc(fileCounts)}` : ''}</p>${row('最近一次本地转写', timed('local_latest'), cut(m.local_latest))}`),
       subsection('自动交云端转', `<p>${brief(status, cloud?.state === 'auto' ? 'ok' : 'idle')}${freeLabel ? ` · ${freeLabel}` : ''}</p>${row('最近一次自动云转', latest ? esc([latest, lastResult].filter(Boolean).join(' · ')) : cloud?.last_result === 'none' ? '还没有自动转写记录' : pending)}`),
       subsection(link(route('/live/task/?id=task-15271e7647f872143321e8ee'), 'Win+H 听写'), `<p>${brief([dictationRun, started && `${started} 启动`, ready && `${ready} 模型就绪`].filter(Boolean).join(' · '), dictation?.task_state === 'running' ? 'ok' : 'idle')}</p><p>${brief(lastText ? `最近一次听写出字 ${lastText}${speed}` : lastModel ? `最近一次听写识别 ${lastModel}${speed}` : pending)}</p>`),
-    ].join(''), m.file_service, [intro('project-05', 'Win+H 听写怎么用')]);
+    ].join(''), m.file_service, [speedScope, intro('project-05', 'Win+H 听写怎么用')]);
 
     const total = value('complete_audio'), local = value('local_complete'), cloudCount = value('cloud_complete'), overlap = value('overlap');
     const reconciles = [total, local, cloudCount, overlap].every(Number.isFinite) && total === local + cloudCount - overlap;
@@ -76,7 +91,8 @@
       + row('云稿覆盖', Number.isFinite(value('cloud_hours')) ? `${number(Math.round(value('cloud_hours') * 100) / 100)} 小时` : pending), m.complete_audio);
 
     card('models', '为它装了什么', nightly, `<div class="eq-big">${modelCapacity(value('models_bytes'), 1)}</div>`
-      + row('语音模型组件', field('model_components'), detail('model_components')) + `<div class="eq-links">${store(route)}</div>`, m.models_bytes);
+      + row('语音模型组件', field('model_components'), detail('model_components'))
+      + asrModels(value('model_card')) + `<div class="eq-links">${store(route)}</div>`, m.models_bytes);
 
     const receipt = value('receipt_states');
     const labels = [['执行', 'execution', 'completed', '顺利完成'], ['覆盖', 'coverage', 'complete', '全段完整'], ['质量自评', 'quality', 'sufficient', '机器认为够用']];
