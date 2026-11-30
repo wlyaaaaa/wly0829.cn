@@ -149,6 +149,7 @@
     if (!compared(r)) return { level: null, text: [relations[r.relation] || r.state_text || relations.unknown, r.unknown_text].filter(Boolean).map(sp).join(' · ') };
     if (r.update_mode !== 'automatic') return { level: 'yellow', text: '落后' };
     const u = r.last_update || {}, when = validAt(u.at) ? `${U.date(u.at)} ` : '';
+    if (u.status === 'updated') return { level: 'yellow', text: `仍落后，${when || '上次'}更新过` };
     const what = u.status === 'unknown' || !u.status ? '还没有自动更新的记录' : `${when}${({ deferred: '被推迟：', failed: '没更新成功：' })[u.status] || ''}${sp(u.reason || '')}`;
     return { level: 'yellow', text: what };
   }
@@ -158,7 +159,7 @@
     const current = r.installed === false ? '没装' : value(r.current_version, 'software', '装的版本', r);
     const target = inactive(r) && noVersion(r.target_version) ? '—' : value(r.target_version, 'software', '最新版本', r);
     const versionCell = text => r.component_id === 'git' ? text.replace(/\b\d+(?:\.[\da-z]+)+\b/gi, word => word.match(/[^.]+\.?/g).map(unit).join('<wbr>')) : text;
-    return `<tr><td title="${value(r.name || r.component_id)}">${value(r.name || r.component_id, 'software', '软件名', r)}</td><td title="${current}">${versionCell(current)}</td><td title="${target}">${versionCell(target)}</td><td>${wayText}</td><td title="${esc(now.text)}">${now.text.split('，').map((s, i, all) => `<span class="env-nw">${i || !now.level ? '' : indicator({}, now.level)}${esc(s)}${i < all.length - 1 ? '，' : ''}</span>`).join('')}</td></tr>`;
+    return `<tr><td title="${value(r.name || r.component_id)}">${value(r.name || r.component_id, 'software', '软件名', r)}</td><td title="${current}">${versionCell(current)}</td><td title="${target}">${versionCell(target)}</td><td>${wayText}</td><td title="${esc(now.text)}">${now.text.split('，').map((s, i, all) => `<span class="env-nw">${i || !now.level ? '' : indicator({}, now.level)}${keepWords(esc(s), /仍落后|更新过/g)}${i < all.length - 1 ? '，' : ''}</span>`).join('')}</td></tr>`;
   }
   function versionTable(rows) {
     const timing = softwareTiming(data.software, rows);
@@ -315,7 +316,7 @@
       boards[g.key].set([g]);
       if (g.adaptive) boards[g.key].data(g);
       const card = boards[g.key].cards()[0], failed = !offline() && !g.wait && !g.adaptive && !Array.isArray(data[g.key]?.items);
-      if (g.key === 'software') wrapCardLine(card, /官网最新版|没开机|开机后|补查|装机登记|每天刷新|最近/g);
+      if (g.key === 'software') wrapCardLine(card, /官网最新版|没开机|开机后|补查|下次|装机登记|每天刷新|最近/g);
       if (g.key === 'startup') wrapCardLine(card, /[^\s·][^·]* · (?:至少 )?\d[\d,.]* 项/g);
       card?.classList.toggle('is-unread', failed);
       let say = card?.querySelector('[data-unread]');
