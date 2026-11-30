@@ -5,6 +5,8 @@
 @media (min-width: 1101px) {
   .page--project #pj-board.pj-board--formal-docs:not(.is-single) { align-items: stretch; }
   .pj-board--formal-docs > #pj-main:has(> [data-card="docs-more"]:last-child) { grid-template-rows: auto 1fr; align-items: stretch; }
+  #docs-more .docs-metrics { display: flex; flex: 1; flex-direction: column; }
+  #docs-more .docs-metrics > div { flex: 1 1 auto; align-content: center; }
 }
 
 .pj-board--formal-docs .pj-card:has(.docs-card) {

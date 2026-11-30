@@ -50,13 +50,17 @@
   const words = text => esc(text).replace(/(?:桌面 \d[\d,]*|(?:主机|笔记本)截至 \d\d-\d\d \d\d:\d\d|\d\d-\d\d(?: \d\d:\d\d)?|(?:· )?\d[\d,.]* (?:[KMGT]?B|个文件|分钟|次|条|个)|状态读取|实时记录|定时检查)/g,
     word => '<span class="pc-nowrap">' + word + '</span>');
   const small = (text, cls = '') => text ? '<small class="pc-small' + cls + '">' + words(text) + '</small>' : '';
-  const signalWords = text => text.split(' · ').map(part => `<span class="pc-signal__part">${esc(part)}</span>`).join(' ');
+  const signalWords = text => (Array.isArray(text) ? text : text.split(' · ')).map(part => `<span class="pc-signal__part">${esc(part)}</span>`).join(' ');
   const signalSmall = text => text ? `<small class="pc-small">${signalWords(text)}</small>` : '';
   const row = (head, body, foot = '') => '<div class="pc-row"><p class="pc-row__head">' + head + '</p>' + (body || U.ghost.value()) + foot + '</div>';
   const paragraph = (text, cls = '') => text ? '<p' + (cls ? ' class="' + cls + '"' : '') + '>' + words(text) + '</p>' : '';
   const lineGroup = (...lines) => lines.map(text => paragraph(text)).join('');
   const loading = '<div data-read="wait" role="status"><div class="fog">' + U.ghost.card(1) + '</div></div>';
-  const out = (caption, href, route) => '<a class="pc-link" href="' + esc(route(href)) + '">' + esc(caption) + ' <span aria-hidden="true">›</span></a>';
+  const out = (caption, href, route, tail = '') => {
+    const arrow = '<span aria-hidden="true">›</span>';
+    return '<a class="pc-link" href="' + esc(route(href)) + '">' + esc(caption) +
+      (tail ? '<span class="pc-nowrap">' + esc(tail) + ' ' + arrow + '</span>' : ' ' + arrow) + '</a>';
+  };
   const links = (...items) => items.some(Boolean) ? '<div class="pc-links">' + items.filter(Boolean).join('') + '</div>' : '';
 
   function recentArtifacts(viewer, route, stamp, guarded) {
@@ -91,7 +95,7 @@
     const masked = (data, key) => viewer === 'public' &&
       (guarded(data) || guarded(data?.[key]) || U.visitorFieldKind(data, key) === 'hidden')
       ? U.fieldHtml({ visibility: 'owner', hidden_block: data?.[key]?.hidden_block || data?.hidden_block }, { name: '这项读数', kind: viewer }) : '';
-    const jump = (href, text) => out(text, href, route);
+    const jump = (href, text, tail) => out(text, href, route, tail);
     const rec = (id, text, unit) => {
       const m = metric(id);
       if (!m.section || typeof m.section !== 'string') return '';
@@ -129,10 +133,12 @@
     const online = host.state === 'online', offline = host.state === 'offline', protectedNow = protection.status === 'protected';
     const webOk = ingress.phase === 'healthy' && ingress.public_status === 'reachable';
     const webState = webOk ? 'ok' : ingress.public_status === 'unreachable' || ingress.status === 'fail' ? 'bad' : '';
+    const remoteCounts = [say('现有日志', amount(Math.floor(remote.window?.seconds / 60), '分钟')),
+      join(amount(remote.total, '次'), say('桌面', number(remote.desktop)))].filter(Boolean);
     const wiring = '<div class="pc-signals">' +
       connection('AI 经它办事', online ? '通' : offline ? '未连通' : '', online ? 'ok' : offline ? 'bad' : '', seconds(latency.median_seconds), [
         finite(latency.p95_seconds) && '95% 在 ' + seconds(latency.p95_seconds) + '内返回',
-        join(say('现有日志', amount(Math.floor(remote.window?.seconds / 60), '分钟')), amount(remote.total, '次'), say('桌面', number(remote.desktop))),
+        remoteCounts.length ? remoteCounts : '',
         say('规则与资料状态', amount(v('rule_requests'), '次')),
       ], rec('remote_tools', '逐工具') + signalSmall(at('remote', '每分钟读'))) +
       connection('AI 出口', protectedNow ? '保护中' : '', protectedNow ? 'ok' : '', amount(protection.programs, '类程序'), [
@@ -249,11 +255,12 @@
       ['pwsh7', 'git', 'python'].map(key => managed.get(key)).filter(item => item && U.fieldText(item.current_version, viewer))
         .map(item => managedTool(U.fieldText(item.name, viewer), U.fieldText(item.current_version, viewer), format(item.current_observed_at))).join('');
 
+    const limits = numbers(v('delivery_watch'), { not_started_minutes: '没开工（分）', ended_grace_minutes: '收尾等（分）', max_silence_minutes: '没结果（分）' });
     const duty = row(title('故障收件箱') + small(at('inbox')), paragraph(numbers(v('inbox'), { changes: '变化记录', record_only: '只留本机', recovered: '恢复记录' }))) +
       row(title('上轮 AI 体检') + small(at('inspection')), paragraph(numbers(v('inspection'), { fixed: '修好', closed: '关闭', following: '继续跟进' }))) +
-      row(title('定时任务提醒时限'), paragraph(numbers(v('delivery_watch'), { not_started_minutes: '没开工（分）', ended_grace_minutes: '收尾等（分）', max_silence_minutes: '没结果（分）' })), small(at('delivery_watch'))) +
+      row(title('定时任务提醒时限'), limits && `<p>${signalWords(limits)}</p>`, small(at('delivery_watch'))) +
       row(title('现存自动任务结论'), paragraph(amount(v('automation_receipts'), '份'))) +
-      row(title('故障自动接手'), links(jump(addresses.auto, '现在由自动任务里的“自动修理”接手，每 5 分钟一轮'))) +
+      row(title('故障自动接手'), links(jump(addresses.auto, '现在由自动任务里的“自动修理”接手，', '每 5 分钟一轮'))) +
       links(jump('/pcconfig/incidents.html', '讲解：故障值班'));
 
     const clean = v('cleanup'), health = v('collector_health'), gpu = v('gpu_lease'), signals = v('source_evidence');
