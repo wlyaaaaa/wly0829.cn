@@ -332,7 +332,7 @@
     const tick = x.last_tick_at || x.heartbeat_at;
     const tickAt = T.stamp(tick);
     const failure = x.last_failure, failedAt = when(failure?.started_at);
-    const failed = failedAt ? `${esc(failedAt)} 那一圈没跑完（${R.original(esc(failure.reason || '当时没留下原因'))}）` : '';
+    const failed = failedAt ? `<span class="live-unit">${esc(failedAt)}</span> 那一圈没跑完（${R.original(esc(failure.reason || '当时没留下原因'))}）` : '';
     const withFailure = status => [status, failed].filter(Boolean).join('；');
     if (T.stamp(at) != null) {
       if (tickAt != null) lastDispatch.tick = { value: tick, at };

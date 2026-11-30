@@ -545,8 +545,13 @@
   }
   const offlineNote = document.querySelector('.auth-offline');
   const directoryFault = document.querySelector('[data-directory-fault]');
+  const directoryError = document.querySelector('[data-directory-error]');
   function renderDirectoryFault() {
     const row = state?.automatic_results?.['35'];
+    const raw = !disconnected && meta.viewer?.kind === 'owner' && row?.state === 'error' && row.kind === 'check' ? row.detail : '';
+    directoryError.hidden = !raw;
+    if (!raw) directoryError.open = false;
+    directoryError.querySelector('code').textContent = raw || '';
     directoryFault.hidden = disconnected || row?.state !== 'error';
     if (directoryFault.hidden) { directoryFault.textContent = ''; return; }
     if (meta.viewer?.kind !== 'owner') { directoryFault.textContent = '个人资料现在的状态暂时确认不了'; return; }
@@ -555,10 +560,7 @@
       directoryFault.textContent = `看守个人资料的程序 ${time}${time ? '起' : ''}没在运行，资料现在锁没锁确认不了；它恢复后这一行自动消失`;
       return;
     }
-    directoryFault.replaceChildren(`看守个人资料的程序 ${time}检查时出错：`);
-    // 长错误码按原样留着，窄卡里允许折行。
-    for (const part of (row.detail || '程序没记下原因').match(/.{1,16}/gsu)) directoryFault.append(part, document.createElement('wbr'));
-    directoryFault.append('；资料现在锁没锁确认不了，修好后这一行自动消失');
+    directoryFault.textContent = `${time}那次检查出错，没读到锁的状态`;
   }
   function render() {
     const missingStatus = '请刷新以核对授权状态。';

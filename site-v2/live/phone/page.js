@@ -686,7 +686,7 @@
       const error = step?.error && fh(step.error, `${label}原因`);
       const why = timeout ? `<details class="phone-reading-note"><summary>原始报错</summary><code>${error}</code></details>`
         : error ? `<small class="phone-reading-note">${error}</small>` : '';
-      return `<div><dt>${fh(label, '采集步骤', 'label')}</dt><dd>${U.status(step, { small: true }).lamp}${fh(timeout ? '超时没导完' : shown || text || unread(), label)}${why}${times.map(([name, value]) => `<small class="phone-reading-note">${fh(name, '时间说明')} ${stampHtml(value)}</small>`).join('')}</dd></div>`;
+      return `<div><dt>${fh(label, '采集步骤', 'label')}</dt><dd>${U.status(step, { small: true }).lamp}${fh(timeout ? '超时没导完' : shown || text || unread(), label)}${why}${times.map(([name, value]) => `<small class="phone-reading-note">${fh(name, '时间说明')} <span class="live-unit">${stampHtml(value)}</span></small>`).join('')}</dd></div>`;
     }).join('');
   }
   function details(key) {

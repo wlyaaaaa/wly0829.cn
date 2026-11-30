@@ -617,7 +617,8 @@
     const time = window.Live.automaticTime(b.as_of), asOf = time ? `截至 ${time}` : '';
     const pieces = [esc(`在干 ${num('working')}${quota}`), waitingN > 0 ? `<b class="chat-head-wait">${esc(waiting)}</b>` : esc(waiting),
       esc(`停下没归档 ${num('stopped')}`), esc(`近 72 小时做完 ${num('archived')}`)].filter(Boolean).map(x => `<span class="chat-head-piece">${x}</span>`);
-    U.html($('chat-note'), [...pieces, chatReading(asOf ? `<span class="chat-head-piece">${esc(asOf)}</span>` : '')].filter(Boolean).join(' · '), false);
+    const reading = chatReading(asOf ? `<span class="chat-head-piece">${esc(asOf)}</span>` : '');
+    U.html($('chat-note'), pieces.join(' · ') + (reading ? `<br>${reading}` : ''), false);
     heroRead.done();
   }
   // 三家额度条：每格写“没有额度用完的记录”或“额度用完 · 5 小时额度 · 预计 19:00 恢复 · 卡住 3 场对话、1 个自动任务 ›”，读不到写“没读到”和原因。

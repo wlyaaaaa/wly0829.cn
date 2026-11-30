@@ -1358,9 +1358,9 @@
       const label = localLink ? '连接电脑 ›' : isMcp ? 'MCP 地址和连法 ›' : href;
       const link = href && (netViewer === 'owner' || x.visibility !== 'owner') ? `<a class="more" href="${esc(mcpPage || href)}" data-needs-pc>${esc(label)}</a>` : note || U.fieldHtml(x.href || U.collectionText(), { name: '连接地址' });
       const main = x.id === 'main-mcp';
-      const observation = main ? [[nameNote, stampText].filter(Boolean).join(' · '), link].filter(Boolean).join(' ')
+      const observation = isMcp ? [[nameNote, stampText].filter(Boolean).join(' · '), link].filter(Boolean).join(' ')
         : [nameNote, stampText, link].filter(Boolean).join(' · ');
-      return `<div class="dev-spec" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub${main ? ' computer-mcp-observation' : ''}">${observation}</p>${main ? mainMcpResults(results) : ''}</div>`;
+      return `<div class="dev-spec" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub${isMcp ? ' computer-mcp-observation' : ''}">${observation}</p>${main ? mainMcpResults(results) : ''}</div>`;
     }).join('');
   }
   function updateWarning() {
