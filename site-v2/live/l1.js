@@ -596,10 +596,12 @@
     if (!newMarks.has(scope)) newMarks.set(scope, U.seen(scope, readSource));
     return newMarks.get(scope).isNew(born, readAt) ? tags([['新', 'tag--new']]) : '';
   };
-  const returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+  const headerReturning = U.restoredHeaderPosition();
+  if (headerReturning) focused = true;
+  const returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward' || headerReturning;
   // 后退、前进回来时以离开时存下的位置为准：地址里的“#卡片”是当初点进来时的，不再把页面拉回那张卡（M598）。
   const leftAt = returning ? history.state?.liveUI : null;
-  const direct = () => focusId || (!leftAt && cards[location.hash.slice(1)]);
+  const direct = () => !headerReturning && (focusId || (!leftAt && cards[location.hash.slice(1)]));
   const saved = returning && !direct() ? history.state?.liveUI : null;
   let restoreY = saved?.y ?? (returning && !direct() ? history.state?.liveY : null);
   let restoreCard = saved?.homeCard, restoreTimer, paintedRev, pinned = false, netPainted = false;
@@ -1980,7 +1982,7 @@
       d.computer.metrics = copyFastHardware(metrics);
       if (meta.source !== 'fallback' && kind === viewer && d.computer.q !== 'warming') preserveComputerSamples(d.computer, home?.computer);
       else hardwareOverlay = false;
-      if (d.focus) restoreY = null, pinned = false;
+      if (d.focus && !headerReturning) restoreY = null, pinned = false;
       const render = () => {
       document.body.classList.remove('live-unreadable', 'live-empty-home');
       balanceHome();

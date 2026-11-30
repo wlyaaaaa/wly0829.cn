@@ -1359,39 +1359,25 @@
     const at = group.querySelector('.live-at');
     const askBtn = group.querySelector('.live-ask');
     const pageTitle = document.title || '实况';
-    let label = '', busy = false, paused = false, disconnected = false, last = null;
-    const show = (text) => {
+    const pendingLabel = '正在读';
+    let label = pendingLabel, readingLabel = '', busy = false, paused = false, disconnected = false, last = null;
+    const show = (text, fade = true) => {
       at.setAttribute('aria-label', text || at.title);
-      html(at, paused ? esc(text) : `<span class="live-refresh-icon" aria-hidden="true">${CONN_ICON}</span><span class="live-refresh-text">${esc(text)}</span>`);
+      html(at, paused ? esc(text) : `<span class="live-refresh-icon" aria-hidden="true">${CONN_ICON}</span><span class="live-refresh-text">${esc(text)}</span>`, fade);
     };
-    const waiting = setTimeout(() => { if (!label) { label = '加载中'; if (!busy) show(label); } }, 2500);
-    // 点一下就等于浏览器刷新（本人 M513：页面上的刷新没用、浏览器刷新就好）：整页重新载入，拿到最新版网页和最新数据。
-    // 动画照 r62：药丸先收成圆（--live-at-slide）再重新载入；新页面一出来就是收好、接着转的样子，这一轮数据读完、
-    // 转到整圈（--live-at-turn）再从正中展开。点的时刻和当时的字记在 sessionStorage，转圈和等多久都从点下去那一刻算。
-    const RESUME = 'wly-live-refresh-at';
-    let readDone; const read = new Promise(resolve => { readDone = resolve; });
-    const resumed = (() => { try { const v = JSON.parse(sessionStorage.getItem(RESUME)); sessionStorage.removeItem(RESUME); return Date.now() - v?.at < 20000 ? v : null; } catch { return null; } })();
-    if (resumed) {
-      busy = true; label = resumed.label || '';
-      show(label);
-      at.setAttribute('aria-busy', 'true'); at.setAttribute('aria-label', '正在重读');
-      at.classList.add('is-refreshing'); // 按钮刚建出来，第一次排版就是收好的样子，不会再收一遍
-      const shrink = ms('--live-at-slide', '760ms') * speed(), turn = ms('--live-at-turn', '1100ms') * speed();
-      const spin = at.querySelector('.live-refresh-icon'); if (spin) spin.style.animationDelay = `${shrink - (Date.now() - resumed.at)}ms`;
-      read.then(async () => {
-        const elapsed = Date.now() - resumed.at; const wait = shrink + Math.max(1, Math.ceil((elapsed - shrink) / turn)) * turn - elapsed; if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-        busy = false; at.classList.remove('is-refreshing'); at.removeAttribute('aria-busy'); at.setAttribute('aria-label', label); show(label);
-      });
-    }
+    show(label, false);
     at.addEventListener('click', async () => {
       if (busy) return;
+      const opened = captureOpenDisclosures();
       busy = true;
       at.setAttribute('aria-busy', 'true');
       if (!paused && disconnected) {
         at.classList.add('is-reconnecting');
-        show('正在重连');
+        show(readingLabel || '正在重连');
+        if (readingLabel) at.setAttribute('aria-label', `正在重连，${readingLabel}`);
         try { await window.Live.reconnectMain(); }
         finally {
+          if (opened.size) restoreOpenDisclosures(opened);
           busy = false;
           at.classList.remove('is-reconnecting');
           at.removeAttribute('aria-busy');
@@ -1402,8 +1388,19 @@
       if (!paused) at.setAttribute('aria-label', '正在重读');
       at.querySelector('.live-refresh-text')?.classList.remove('is-swapped');
       at.classList.add('is-refreshing');
-      try { sessionStorage.setItem(RESUME, JSON.stringify({ at: Date.now(), label })); } catch { /* 记不下：新页面照常显示，只少展开那一段 */ }
-      setTimeout(() => { if (window.Live?.reload) window.Live.reload(); else location.reload(); }, ms('--live-at-slide', '760ms') * speed());
+      const started = performance.now();
+      const shrink = ms('--live-at-slide', '760ms') * speed(), turn = ms('--live-at-turn', '1100ms') * speed();
+      try { await window.Live.refresh(false, true); }
+      finally {
+        if (opened.size) restoreOpenDisclosures(opened);
+        const elapsed = performance.now() - started;
+        const wait = shrink + Math.max(1, Math.ceil((elapsed - shrink) / turn)) * turn - elapsed;
+        if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+        busy = false;
+        show(label, false); // 展开时只用按钮自己的淡入，让图标先让开。
+        at.classList.remove('is-refreshing');
+        at.removeAttribute('aria-busy');
+      }
     });
     askBtn.addEventListener('click', async (e) => {
       if (guard(e)) return;
@@ -1422,31 +1419,31 @@
         if (viewer === 'owner') queueMicrotask(resumeItemWrites);   // M945：回到页面接着查上回没回结果的办理
         root.dataset.liveViewer = viewer;
         if (paused && !state.publicPaused) {
-          label = '';
+          label = pendingLabel;
           at.removeAttribute('aria-label');
           if (document.title === '实况暂时不公开 · 实况') document.title = pageTitle;
         }
         paused = !!state.publicPaused;
         if (paused) {
-          clearTimeout(waiting); readDone();
+          readingLabel = '';
           label = state.text;
           document.title = `${label} · 实况`;
           at.title = '点一下重读';
-          show(label);
+          if (!busy) show(label);
           return;
         }
         const stage = state.conn?.stage;
         disconnected = stage ? stage === 'lost' || stage === 'off' : !!state.offline;
         at.title = disconnected ? '点一下重连' : '点一下重读';
         const stamp = state.shownAt || (state.conn?.homePartial && state.conn.shownAt), atText = stamp ? `${time(stamp)} 读到` : '';
-        const labeledAt = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
+        readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
         const homeSummary = revoked && state.conn?.homePublication;
-        if (stamp || disconnected || retry || revoked || state.phase === 'none') { clearTimeout(waiting); readDone(); }
-        label = homeSummary ? '' : revoked ? '这块正在更新访客版，稍后自动补上。'
-          : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}` : stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? state.conn?.badge || '加载中'
-          : labeledAt || (state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
+        label = homeSummary ? pendingLabel : revoked ? '这块正在更新访客版，稍后自动补上。'
+          : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}`
+          : readingLabel || (stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? state.conn?.badge || pendingLabel
+            : state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
         at.classList.toggle('is-retrying', retry);
         if (!busy) show(label);
       },
@@ -1707,12 +1704,14 @@
   // 展开、翻更多都是阅读，默认向所有访客开放；复制和直接打开由 actions 自己拦。
   // load 只在第一次打开时调（二级的数点开才取）。
   const folds = new Map();
-  const returned = window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward'
-    ? window.history?.state?.liveUI : null;
+  const navigationType = window.performance?.getEntriesByType?.('navigation')[0]?.type;
+  const savedPosition = window.history?.state?.liveUI;
+  const headerReload = navigationType === 'reload' && Date.now() - savedPosition?.headerReload < 20000;
+  const returned = navigationType === 'back_forward' || headerReload ? savedPosition : null;
   const homePath = /^\/live\/?$/.test(window.location?.pathname || '');
-  let departingCard, restoring = false;
+  let departingCard, restoring = false, reloadAt = 0;
   // 首页按卡片偏移恢复，避免浏览器稍后把位置覆写成离开时的绝对 Y。
-  if (homePath) history.scrollRestoration = 'manual';
+  if (homePath || headerReload) history.scrollRestoration = 'manual';
   function homePosition() {
     const cards = [...document.querySelectorAll('.page--live .board .card[id]')];
     const barBottom = document.getElementById('topbar')?.getBoundingClientRect().bottom || 0;
@@ -1726,8 +1725,34 @@
     try { history.replaceState({ ...history.state, liveUI: {
       folds: Object.fromEntries([...folds].map(([key, btn]) => [key, btn.getAttribute('aria-expanded') === 'true'])),
       x: scrollX, y: scrollY, ...(homePath ? { homeCard: homePosition() } : {}),
+      ...(reloadAt ? { headerReload: reloadAt, disclosures: [...captureOpenDisclosures()], batchCounts: window.LiveRoute?.batchCounts?.() } : {}),
     } }, ''); } catch { /* 不让存时仍可展开阅读。 */ }
     markLiveView();
+  }
+  function rememberHeaderPosition() { reloadAt = Date.now(); saveFolds(); }
+  const readDisclosures = 'details,[data-clip-for],main button[type=button][aria-expanded]:not([aria-haspopup],.fin-asof)';
+  const disclosureKey = el => el.id ? `#${el.id}` : el.dataset.clipFor ? `clip:${el.dataset.clipFor}`
+    : el.dataset.lastResult ? `result:${el.dataset.lastResult}` : foldKey(el);
+  const captureOpenDisclosures = () => new Set([...document.querySelectorAll(readDisclosures)]
+    .filter(el => el.open || el.getAttribute('aria-expanded') === 'true').map(disclosureKey));
+  function restoreOpenDisclosures(pending) {
+    for (const el of document.querySelectorAll(readDisclosures)) {
+      const key = disclosureKey(el);
+      if (el.hidden || !pending.has(key)) continue;
+      if (el.tagName === 'DETAILS') el.open = true;
+      else if (el.getAttribute('aria-expanded') === 'false') el.click();
+      if (!el.isConnected || el.getAttribute('aria-expanded') !== 'false') pending.delete(key);
+    }
+  }
+  if (headerReload && returned.disclosures?.length) {
+    const pending = new Set(returned.disclosures);
+    const restore = () => {
+      restoreOpenDisclosures(pending);
+      if (!pending.size) watch.disconnect();
+    };
+    const watch = new MutationObserver(restore);
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'aria-expanded'] });
+    restore(); setTimeout(() => watch.disconnect(), 8000);
   }
   document.addEventListener('click', e => {
     const link = e.target.closest('a[href]');
@@ -1747,7 +1772,10 @@
     const inputs = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
     let settle;
     const stop = () => { restoring = false; grow.disconnect(); clearTimeout(timer); clearTimeout(settle); inputs.forEach(type => window.removeEventListener(type, stop, true)); };
-    const wait = () => { clearTimeout(settle); settle = setTimeout(stop, 1500); };
+    const wait = () => {
+      clearTimeout(settle);
+      if (!headerReload || Math.abs(scrollY - returned.y) <= 1) settle = setTimeout(stop, 1500);
+    };
     const grow = new ResizeObserver(() => { back(); wait(); });
     const timer = setTimeout(stop, 8000);
     restoring = true;
@@ -1755,13 +1783,18 @@
     grow.observe(document.body);
     wait();
   });
-  function fold(btn, box, load, keepPosition = false) {
-    let node = box, key = '';
+  function foldKey(node) {
+    let key = '';
     while (node) {
-      key = (node.id ? `#${node.id}` : node.dataset?.key ? `${node.tagName}[${node.dataset.key}]` : `${node.tagName}:${[...node.parentElement?.children || []].indexOf(node)}`) + '/' + key;
+      const named = node.dataset?.original || node.dataset?.key;
+      key = (node.id ? `#${node.id}` : named ? `${node.tagName}[${named}]` : `${node.tagName}:${[...node.parentElement?.children || []].indexOf(node)}`) + '/' + key;
       if (node.id) break;
       node = node.parentElement;
     }
+    return key;
+  }
+  function fold(btn, box, load, keepPosition = false) {
+    const key = foldKey(box);
     folds.set(key, btn);
     const set = async (open, read = true) => {
       btn.setAttribute('aria-expanded', String(open));
@@ -1991,5 +2024,5 @@
       unavailable_since: row.unavailable_since || expired,
       last_online: row.last_online || (row.state === 'online' && age >= 0 ? row.observed_at : null) };
   }
-  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
+  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
 })();

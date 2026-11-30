@@ -55,7 +55,11 @@
         spinning = Date.now();
         try { sessionStorage.setItem(RESUME, JSON.stringify({ at: spinning })); } catch { /* 记不下：新页面照常显示，只少接着转那一段 */ }
         button.style.setProperty('--wly-view-at', '0ms'); button.classList.add('is-switching'); button.setAttribute('aria-busy', 'true');
-        setTimeout(() => location.reload(), TURN / 2);
+        setTimeout(() => {
+          // 两版各自在新文档取数，展开区只交接位置，不复用上一版正文。
+          if (live) window.LiveUI?.rememberHeaderPosition();
+          location.reload();
+        }, TURN / 2);
       };
     }
     // 字写点了去哪一版；配对失效的设备看不了本人版，直接写“配对已失效”（点了弹可信设备说明框）
