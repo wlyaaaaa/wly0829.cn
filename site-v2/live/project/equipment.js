@@ -23,6 +23,13 @@
     computer: '<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/>',
     globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
   };
+  const cardIcons = id === 'sunshine-remote-streaming' ? {
+    ...icons,
+    now: icons.computer,
+    reach: '<path d="M2 9a16 16 0 0 1 20 0M5 13a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 4h.01"/>',
+    failover: '<path d="M3 8h17m-4-4 4 4-4 4m5 4H4m4-4-4 4 4 4"/>',
+    'more-data': '<path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+  } : icons;
   const icon = value => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${value}</svg>`;
   const date = (value, dayOnly = false) => {
     if (typeof value !== 'string') return '';
@@ -244,7 +251,9 @@
     const mode = [picture.width && picture.height && `${picture.width}×${picture.height}`,
       picture.hz && `${picture.hz} Hz`, picture.scale && `缩放 ${picture.scale}%`,
       typeof picture.hdr === 'boolean' && `HDR ${picture.hdr ? '开' : '关'}`,
-      picture.color_space, value('bits') && `每色道 ${value('bits')} 位`].filter(Boolean).join(' · ');
+      picture.color_space, value('bits') && `每色道 ${value('bits')} 位`].filter(Boolean);
+    const modeLine = mode.map((reading, i) =>
+      `<span class="stream-unit">${esc(reading)}${i < mode.length - 1 ? ' ·' : ''}</span>`).join('<wbr> ');
     const screen = (which, name) => `<span class="stream-screen" data-current="${current === which}">
       ${active && current === which ? '<small>正在抓这块</small>' : ''}<i aria-hidden="true"></i>${name}</span>`;
     const status = active ? `正在往外送${capture ? ' · ' + capture.replace('（在线）', '') : ''}` : idle ? '现在没在送画面' : pending;
@@ -255,9 +264,9 @@
         <span class="stream-arrow">${active ? '往外送' : '串流'} <b aria-hidden="true">→</b></span>
         <span class="stream-client"><i aria-hidden="true"></i>笔记本、手机</span></div>
         <div class="stream-current"><div class="stream-status">${brief(status, active ? 'ok' : 'idle')}</div>
-        ${row(idle ? '现用配置' : '串流抓的屏', capture ? esc(capture) : pending)}
-        ${row('这块屏的画面', mode ? esc(mode) : pending)}
-        <p class="pj-note">这里写的是主机屏幕的参数。接收设备的画质由串流设置和连接情况决定。</p></div></div>`,
+        ${row(active ? '抓屏状态' : idle ? '现用配置' : '串流抓的屏', capture ? esc(active ? '在线' : capture) : pending)}
+        ${row('这块屏的画面', modeLine || pending)}
+        <p class="pj-note">这里写的是主机屏幕的参数。接收画质取决于串流设置和<span class="stream-unit">连接情况</span>。</p></div></div>`,
       m.session, [method && esc(method), intro('project-07', '主屏和备用屏怎么切换')]);
 
     const verify = value('path_check') || {};
@@ -294,7 +303,7 @@
         <time datetime="${esc(at)}">${timedDate(at)}</time><span>${esc(text)}</span></li>`).join('')}</ol>`
         : `<p class="pj-note">${Array.isArray(saved) ? '现存日志没有换屏或恢复记录' : pending}</p>`)
       + `<div class="stream-checks">${row('传画面卡住（编码超时）', Number.isFinite(encoding.count) ?
-        `${windowStart ? esc(windowStart) + ' 起 ' : ''}${number(encoding.count)} 条${encoding.latest ? ' · 最近 ' + timedDate(encoding.latest) : ''}` : pending)}
+        `${windowStart ? esc(windowStart) + '起 ' : ''}${number(encoding.count)} 条${encoding.latest ? ' · 最近 ' + timedDate(encoding.latest) : ''}` : pending)}
         ${row('自动换屏最近成功一轮', [checkTime && esc(checkTime), failedActions].filter(Boolean).join(' · ') || pending)}</div>`
       + (events.length ? `<nav class="eq-action-pages" aria-label="换屏记录翻页">
         <button class="more" type="button">‹ 更早</button><span>共 ${number(events.length)} 条 · 每页 ${pageSize} 条</span>
@@ -329,7 +338,7 @@
     'sunshine-remote-streaming': ['now', 'reach', 'failover', 'more-data', 'project-history', 'unpushed'],
   };
   const config = { ownsSections: true, grid: grids[id], fixedGrid: true,
-    headingIcon: key => icons[key] ? icon(icons[key]) : '' };
+    headingIcon: key => cardIcons[key] ? icon(cardIcons[key]) : '' };
   if (id === 'chineseasr') Object.assign(config, {
     artifactTitles: true, historyInGrid: true, artifactPageSize: 5, artifactTitle: '成品 · 最近转好的稿',
     artifactNote: '文件名、日期、路线和时长公开，转出来的字只在可信设备上打开。个别文件名对外换了说法。',
@@ -358,7 +367,7 @@
     const card = (key, title, tag, html, metric, notes = []) => {
       const b = graph(key, title);
       b.head.classList.add('eq-heading');
-      U.html(b.head, `<b>${icon(icons[key] || icons.inventory)}${esc(title)}</b>${tag ? `<span class="eq-tag">${tag}</span>` : key === 'interface' ? galleryHint : ''}`, false);
+      U.html(b.head, `<b>${icon(cardIcons[key] || icons.inventory)}${esc(title)}</b>${tag ? `<span class="eq-tag">${tag}</span>` : key === 'interface' ? galleryHint : ''}`, false);
       if (key !== 'interface') U.html(b.viz, html, false);
       const reference = notes.filter(Boolean).join('<br>');
       U.html(b.explain, reference, false);
