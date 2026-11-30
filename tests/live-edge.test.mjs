@@ -4,6 +4,7 @@ import handle from '../edge/edgeone/edge-functions/[[path]].js';
 
 const oss = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
 const origin = 'https://live.wly0829.cn/computer-access/live/v1/';
+const isProbe = url => new URL(url).hostname === 'script.google.com';
 const at = '2026-11-17T12:00:00.000Z';
 const policy = 'policy-11';
 const audience = 'a'.repeat(64);
@@ -17,6 +18,7 @@ test('computer response wins; an unverifiable cloud bundle only gives the public
   const packet = {v: 1, at, viewer: {kind: 'public'}, data: {title}};
   const ownerPacket = {viewer: {kind: 'owner'}, data: {title: 'current owner original'}};
   globalThis.fetch = async (url, init) => {
+    if (isProbe(url)) return Response.json({state: 'online'});
     if (url === oss) {
       cloudReads++;
       assert.equal(init.cache, 'no-store');
@@ -66,6 +68,8 @@ test('reject broken or old fallback packages', async () => {
       () => {throw Error('network');},
       () => new Response('{bad'),
       () => Response.json({at, publication: {policy, audience}}),
+      () => Response.json({v: 1, seq: 1, metadata_only: false, at, publication: {policy, audience},
+        resources: {home: {at, seq: 1, viewer: {kind: 'public'}, data: {text: 'synthetic body'}}}}),
       () => Response.json({metadata_only: true, at, publication: {policy: 'policy-9', audience}}),
       () => Response.json({metadata_only: true, at, publication: {policy}}),
     ]) {
@@ -95,6 +99,32 @@ test('shutdown marker, OSS receipt and resource time stay independent', async t 
     assert.deepEqual([response.headers.get('X-Live-Connection'), response.headers.get('X-Live-Offline-Since'), response.headers.get('X-Live-Last-Seen'), body.at], [connection, confirmed ? at : null, '2026-11-17T12:00:05.000Z', value.resources.home.at]);
     assert.deepEqual([body.host_off_basis, body.host_off_at], confirmed ? ['windows_poweroff', at] : [undefined, undefined]);
   }
+});
+
+test('two external routes must both be down for twenty minutes; the root screen only gets the shutdown signal', async t => {
+  const time = Date.parse(at) + 20 * 60_000;
+  t.mock.method(Date, 'now', () => time);
+  let checked = time - 1;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (isProbe(url)) return Response.json({state: 'offline', checked_at: new Date(checked).toISOString(), host_off_at: at});
+    if (url === oss) return Response.json({metadata_only: true, at, publication: {policy, audience},
+      resources: {home: {at}, screen: {at, data: {synthetic: true}}}});
+    throw Error('origin offline');
+  });
+  const reconnecting = await call();
+  assert.equal(reconnecting.headers.get('X-Live-Connection'), 'unreachable');
+  checked = time;
+  for (const path of ['home', 'screen']) {
+    const off = await call(path);
+    assert.equal(off.status, 503);
+    assert.equal(off.headers.get('X-Live-Connection'), 'host-off');
+    assert.equal(off.headers.get('X-Live-Offline-Since'), at);
+    assert.equal(off.headers.get('X-Live-Source'), path === 'home' ? 'oss' : null);
+    const marker = {host_off_basis: 'external_dual_probe', host_off_at: at, now: new Date(time).toISOString()};
+    assert.deepEqual(await off.json(), path === 'home' ? {...marker, error: 'snapshot_metadata_only', at} : marker);
+  }
+  const old = await handle({request: new Request(new URL('/computer-access/state', origin))});
+  assert.equal(old.status, 504);
 });
 
 test('origin withdrawals, missing details, temporary unavailability and empty statuses pass through', async () => {

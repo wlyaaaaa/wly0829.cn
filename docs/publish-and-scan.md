@@ -134,9 +134,9 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 ## EdgeOne live 函数单独发布
 
-实况先读电脑。EdgeOne 读不到时可从 OSS 的 `policy-11` 元数据取得时刻和关机信号，返回 503、`no-store`，访客正文只取同版 `release-identity.json` 指向的随站 `live/_fallback.json`。公网按身份文件读 OSS 对象，家网预览读本地路径。判断和验收按[实况已定状态](../site-v2/live/AGENTS.md#已定照做不再问本人)：确认关机或两路外探连续 20 分钟都不通，显示“关机了”并立即使用随站数据；确认电脑开着却连不上，显示“连不上电脑，正在重连”，持续不通满 20 分钟才用随站数据，重连提示保留。随站无这一块数据时沿用原加载画面。随站包只绑该版发布，云端探测继续独立工作。
+实况先读电脑。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的失败回包只带状态和时刻，读数仍从电脑直读。`/computer-access/state` 回源失败时返回 504。
 
-上面的现行构建命令导出 `metadata_only: true` 的随站包。验收时打开成品的 `live/_fallback.json`，确认待核栏目是否有可显示的正文。只有时刻的条目不能作为“已显示随站数据”的证据。
+实况按[实况已定状态](../site-v2/live/AGENTS.md#已定照做不再问本人)展示。确认关机后，立即读取同一版 `release-identity.json` 指向的随站 `live/_fallback.json`，显示其中的读数和采样时刻。公网读同版 OSS 对象，家网预览读本地路径。普通断连会继续重试，满 20 分钟才允许实况页显示随站备用数据，并保留重连提示。随站缺这一块数据时沿用原加载画面。上面的构建命令导出 `metadata_only: true` 的随站包，验收时确认成品内待核栏目确有可显示的正文。只有时刻的条目不能作为已显示随站数据的证据。
 
 `live.wly0829.cn` 的实时状态转发由腾讯云 EdgeOne Pages（现称 Makers）项目承载。以后把 `edge/edgeone/edge-functions/[[path]].js` 的改动推送到 main，GitHub 工作流会更新函数专用部署分支，EdgeOne 自动发布；需要重发同一版时，也可以用下面的一条命令完成，无需再登录腾讯云。普通请求是“把最新 main 的 live 转发函数上线”，完成后应从公网主入口读到实际的新行为。前面的 `publish_site.py` 只更新 OSS 与 GitHub Pages，不会更新 EdgeOne 函数。
 
