@@ -376,7 +376,8 @@
       <table class="site-scale"><thead><tr><th scope="col">内容</th><th scope="col">线上版 <small>${esc(when(published) || N)}</small></th><th scope="col">本地组装 <small>${esc(when(local) || N)}</small></th></tr></thead>
       <tbody>${sizes.map(([label,k]) => `<tr><th scope="row">${label}</th><td>${row('published',k)}</td><td>${row('build',k)}</td></tr>`).join('')}</tbody></table>
       <p class="site-cut">本地组装另有：旧地址跳转 ${fmt(value('build_redirects'), '个')} · 完整组装实测 ${fmt(value('build_seconds'), '秒')}</p>
-      <p class="site-cut">线上图片桶 ${fmt(bucket.objects, '个对象')} · ${Number.isFinite(bucket.used_bytes) ? U.trafficBytes(bucket.used_bytes) : N}${bucket.at ? ` · ${esc(when(bucket.at))}` : ''}</p>`;
+      <p class="site-cut">线上图片桶 ${fmt(bucket.objects, '个对象')} · ${Number.isFinite(bucket.used_bytes) ? U.trafficBytes(bucket.used_bytes) : N}${bucket.at ? ` · ${esc(when(bucket.at))}` : ''}</p>
+      <a class="more more--link" href="/live/project/?id=public-project-private-backup#companion-wly0829-cn">配套核对 <span class="more__chev">›</span> 私有配套库</a>`;
   }
 
   function board(data, viewer, graph, el) {
