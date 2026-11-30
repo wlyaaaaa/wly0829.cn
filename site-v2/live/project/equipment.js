@@ -4,7 +4,7 @@
   const U = window.LiveUI, { esc } = U;
   document.body.dataset.equipmentProject = id;
   const pending = '待补读数', nightly = '计划任务 · 每晚核对', live = '接口实时 · 每 10 分钟读';
-  const projects = { chineseasr: 'chinese-asr', localocr: 'localocr', proxyclean: 'proxyclean' };
+  const projects = { chineseasr: 'chinese-asr', localocr: 'localocr', proxyclean: 'proxyclean', 'sunshine-remote-streaming': 'sunshine-remote-streaming' };
   const fmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const year = fmt.formatToParts(Date.now()).find(part => part.type === 'year').value;
   const icons = {
@@ -229,10 +229,103 @@
     more(['installed', 'tracked_files', 'doc_files', 'code_files', 'doc_words'], { installed: clash(field('installed')) }, scaleCadence);
   }
 
+  let failoverPage = 0;
+  function sunshine({ m, value, field, card, route, more }) {
+    const session = value('session') || '', capture = value('capture') || '', picture = value('picture') || {};
+    const active = session.startsWith('是'), idle = session.startsWith('否');
+    const current = capture.includes('虚拟') ? 'virtual' : capture.includes('主屏') ? 'main' : '';
+    const source = value('capture_basis');
+    const method = {
+      'capture-log': '按 Sunshine 的抓屏记录和 Windows 屏幕位置确认。',
+      'display-topology': '抓屏记录分不清时，按 Windows 里的主屏状态判断。主屏在线按主屏，离线按备用虚拟屏。',
+      configured: '主机当前配置在这块屏。',
+    }[source];
+    const mode = [picture.width && picture.height && `${picture.width}×${picture.height}`,
+      picture.hz && `${picture.hz} Hz`, picture.scale && `缩放 ${picture.scale}%`,
+      typeof picture.hdr === 'boolean' && `HDR ${picture.hdr ? '开' : '关'}`,
+      picture.color_space, value('bits') && `每色道 ${value('bits')} 位`].filter(Boolean).join(' · ');
+    const screen = (which, name) => `<span class="stream-screen" data-current="${current === which}">
+      ${active && current === which ? '<small>正在抓这块</small>' : ''}<i aria-hidden="true"></i>${name}</span>`;
+    const status = active ? `正在往外送${capture ? ' · ' + capture.replace('（在线）', '') : ''}` : idle ? '现在没在送画面' : pending;
+    card('now', '现在', '计划任务 · 每 10 分钟读',
+      '<p class="stream-subtitle">现在主机在送画面吗，抓的是哪块屏？</p>'
+      + `<div class="stream-now"><div class="stream-diagram">
+        ${screen('main', '主屏')}${screen('virtual', '备用虚拟屏')}
+        <span class="stream-arrow">${active ? '往外送' : '串流'} <b aria-hidden="true">→</b></span>
+        <span class="stream-client"><i aria-hidden="true"></i>笔记本、手机</span></div>
+        <div class="stream-current"><div class="stream-status">${brief(status, active ? 'ok' : 'idle')}</div>
+        ${row(idle ? '现用配置' : '串流抓的屏', capture ? esc(capture) : pending)}
+        ${row('这块屏的画面', mode ? esc(mode) : pending)}
+        <p class="pj-note">这里写的是主机屏幕的参数。接收设备的画质由串流设置和连接情况决定。</p></div></div>`,
+      m.session, [method && esc(method), intro('project-07', '主屏和备用屏怎么切换')]);
+
+    const verify = value('path_check') || {};
+    const verdict = { pass: '通过', warn: '有提醒', block: '受阻' }[verify.status];
+    const check = verdict ? brief(verdict + (verify.coverage === 'host-only' ? ' · 只验主机这边' : verify.coverage === 'host-and-selected-peer' ? ' · 主机和对端路径' : ''), verify.status === 'pass' ? 'ok' : 'idle') : pending;
+    const connections = value('connections') || {};
+    const since = date(connections.since);
+    const counts = Number.isFinite(connections.count) && Number.isFinite(connections.disconnected)
+      ? `接入 ${number(connections.count)} 条 · 断开 ${number(connections.disconnected)} 条` : pending;
+    const withUnit = (key, unit) => Number.isFinite(value(key)) ? `${number(value(key))} ${unit}` : pending;
+    const reach = card('reach', '从外面连得上吗', '计划任务 · 每天体检',
+      row(link(route('/live/task/?id=task-17be67a8cf5ded2d9b2664df'), '远程串流体检'), check + (m.path_check?.at ? `<small>${esc(date(m.path_check.at))}</small>` : ''))
+      + row('现存日志最近一次接入', date(value('last_connection')) ? timedDate(value('last_connection')) : field('last_connection'))
+      + row('接入和断开记录', counts + (since ? `<small>日志从 ${esc(since)} 起</small>` : ''))
+      + row('主机串流媒体端点', withUnit('media_endpoints', '个'))
+      + row('主机 RTSP 表里的连接', withUnit('rtsp_connections', '条')),
+    m.connections, ['体检范围以回执为准。手机的画面和操作要实连确认。', intro('project-10', '手机那头怎样验')]);
+    reach.footerLinks = link(route('/live/computer/#moonlight-stream'), '对面设备和网络 · 电脑页');
+
+    const saved = value('failover_events')?.items;
+    const older = key => {
+      const match = /^(\d{4}-\d\d-\d\d(?: \d\d:\d\d:\d\d)?)，(.+)$/.exec(value(key) || '');
+      return match && { at: match[1], text: key === 'missing_screen' ? '找不到可抓的屏，' + match[2] : '自动' + match[2] };
+    };
+    const events = Array.isArray(saved) ? saved : [older('missing_screen'), older('last_switch')].filter(Boolean);
+    const pageSize = 5, pages = Math.max(1, Math.ceil(events.length / pageSize));
+    failoverPage = Math.min(failoverPage, pages - 1);
+    const encoding = value('encoding') || {}, worker = value('worker_health') || {};
+    const windowStart = date(encoding.since, true);
+    const checkTime = date(worker.last_successful_cycle_at);
+    const failedActions = Number.isFinite(worker.failed_window_actions) ? `窗口操作失败 ${number(worker.failed_window_actions)} 次` : '';
+    const failover = card('failover', '主屏没了接住没有', '计划任务 · 每 10 分钟读',
+      (events.length ? `<ol class="eq-action-list">${events.map(({ at, text }, index) => `<li${Math.floor(index / pageSize) !== failoverPage ? ' hidden' : ''}>
+        <time datetime="${esc(at)}">${timedDate(at)}</time><span>${esc(text)}</span></li>`).join('')}</ol>`
+        : `<p class="pj-note">${Array.isArray(saved) ? '现存日志没有换屏或恢复记录' : pending}</p>`)
+      + `<div class="stream-checks">${row('传画面卡住（编码超时）', Number.isFinite(encoding.count) ?
+        `${windowStart ? esc(windowStart) + ' 起 ' : ''}${number(encoding.count)} 条${encoding.latest ? ' · 最近 ' + timedDate(encoding.latest) : ''}` : pending)}
+        ${row('自动换屏最近成功一轮', [checkTime && esc(checkTime), failedActions].filter(Boolean).join(' · ') || pending)}</div>`
+      + (events.length ? `<nav class="eq-action-pages" aria-label="换屏记录翻页">
+        <button class="more" type="button">‹ 更早</button><span>共 ${number(events.length)} 条 · 每页 ${pageSize} 条</span>
+        <button class="more" type="button">较新 ›</button></nav>` : ''),
+    m.worker_health?.at ? m.worker_health : m.encoding, [intro('project-07', '主屏离线怎么接住')]);
+    if (events.length) {
+      const rows = failover.viz.querySelectorAll('.eq-action-list > li');
+      const [earlier, later] = failover.viz.querySelectorAll('.eq-action-pages > button');
+      const show = page => {
+        failoverPage = Math.max(0, Math.min(page, pages - 1));
+        rows.forEach((li, i) => { li.hidden = Math.floor(i / pageSize) !== failoverPage; });
+        earlier.disabled = failoverPage + 1 >= pages;
+        later.disabled = failoverPage === 0;
+      };
+      earlier.onclick = () => show(failoverPage + 1);
+      later.onclick = () => show(failoverPage - 1);
+      show(failoverPage);
+    }
+    const files = value('file_counts') || {};
+    more(['version', 'config_backups', 'file_counts'], {
+      config_backups: withUnit('config_backups', '个'),
+      file_counts: Number.isFinite(files.tracked) ?
+        `文档 ${number(files.docs)} · 代码 ${number(files.code)} · Git 跟踪 ${number(files.tracked)}${m.file_counts?.at ? `<small>规模截止 ${timedDate(m.file_counts.at)}</small>` : ''}` : field('file_counts'),
+    }, '计划任务 · 每 10 分钟读');
+  }
+  const timedDate = value => esc(date(value) || pending);
+
   const grids = {
     chineseasr: ['ready', 'artifacts', 'inventory', 'models', 'receipts', 'more-data', 'project-history', 'unpushed'],
     localocr: ['interface', 'ready', 'artifacts', 'hard', 'models', 'more-data', 'project-history', 'unpushed'],
     proxyclean: ['now', 'actions', 'more-data'],
+    'sunshine-remote-streaming': ['now', 'reach', 'failover', 'more-data', 'project-history', 'unpushed'],
   };
   const config = { ownsSections: true, grid: grids[id], fixedGrid: true,
     headingIcon: key => icons[key] ? icon(icons[key]) : '' };
@@ -247,6 +340,7 @@
   });
   if (id === 'localocr') config.interfaceCard = 'interface';
   if (id === 'proxyclean') config.interfaceNote = '三张图右下原有的“维护工具”入口 11月27日已撤下，图上已去掉。';
+  if (id === 'sunshine-remote-streaming') config.historyInGrid = true;
   config.board = (data, viewer, graph, host, { route, records }) => {
     host.dataset.equipment = id;
     const m = Object.fromEntries((data.sections || []).flatMap(section => (section.metrics || []).map(metric => [metric.id, metric])));
@@ -281,7 +375,7 @@
       card('more-data', '更多数据', cadence,
         rows.slice(0, 5).join('') + (rows.length > 5 ? `<details class="eq-more" data-fold-anchor><summary class="more"><span class="eq-more-open">展开（还有 ${rows.length - 5} 条）</span><span class="eq-more-close">收起</span></summary>${rows.slice(5).join('')}</details>` : ''), m[keys[0]]);
     };
-    ({ chineseasr: asr, localocr: ocr, proxyclean: proxy })[id]({ m, value, field, timed, detail, card, route, more, viewer });
+    ({ chineseasr: asr, localocr: ocr, proxyclean: proxy, 'sunshine-remote-streaming': sunshine })[id]({ m, value, field, timed, detail, card, route, more, viewer });
     return cards;
   };
   (window.ProjectPages ||= {})[id] = config;

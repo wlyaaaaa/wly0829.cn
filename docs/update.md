@@ -245,6 +245,7 @@ $catalog = (Resolve-Path -LiteralPath 'site-v2/live/_lib/live-opened-catalog.jso
 - **手机：** 手机桥写的真机规格（PCConfig `docs/runtime/phone-direct.md`）、手机采集导出、phone-collector 的 `config/phone-app-categories.json` → `/live/phone/` 和应用子页、电脑页设备卡的手机型号。要人看：换手机；采集新增一类字段或权限机制变了，核栏目、讲解和访客说法；“其他”照上面第 3 条。
 - **备份：** PCConfig `registries/core_recovery.json` 的 `backup_sets` → 实况首页备份、`/live/backups/`。要人看：新增、退役的集合 ID，确认页面上有或撤了这一行；副本机制改了，搜电脑大本营讲备份的页。
 - **项目专项读数、成品、“变化”：** 项目接入单的栏目和指标、成品登记、Git“变化：” → 首页、项目页、变化汇总。成品和提交自己跟；接入单新加、已批准上页却没显示的栏目或指标要人看；两份按需文件照上面第 2 条。
+- **随身桌面：** Sunshine 主机的串流、换屏记录及每日 `SunshineRemote-VerifyPath-Daily` 回执 → 实况「随身桌面」的「现在」「从外面连得上吗」「主屏没了接住没有」，电脑页 Moonlight 行留串流摘要和往返入口。体检范围随回执，手机实连单独确认。
 - **规则页、随站备用包：** 活动规则版本、构建 → 规则页、各页备用包，随构建自己跟；百工谱复述规则照第 1 步第 4、5 条。
 
 ## 十、顺带看到的事
