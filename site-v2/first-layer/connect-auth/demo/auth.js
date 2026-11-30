@@ -548,11 +548,14 @@
   const directoryError = document.querySelector('[data-directory-error]');
   function renderDirectoryFault() {
     const row = state?.automatic_results?.['35'];
-    const raw = !disconnected && meta.viewer?.kind === 'owner' && row?.state === 'error' && row.kind === 'check' ? row.detail : '';
+    const checking = !disconnected && meta.viewer?.kind === 'owner' && row?.state === 'error' && row.kind === 'check';
+    const raw = checking ? row.detail : '';
     directoryError.hidden = !raw;
     if (!raw) directoryError.open = false;
     directoryError.querySelector('code').textContent = raw || '';
     directoryFault.hidden = disconnected || row?.state !== 'error';
+    directoryFault.style.letterSpacing = checking ? 'normal' : '';
+    directoryFault.style.marginInlineEnd = checking ? '-.5em' : '';
     if (directoryFault.hidden) { directoryFault.textContent = ''; return; }
     if (meta.viewer?.kind !== 'owner') { directoryFault.textContent = '个人资料现在的状态暂时确认不了'; return; }
     const at = window.Live.automaticTime(row.at), time = at ? at + ' ' : '';
@@ -560,7 +563,13 @@
       directoryFault.textContent = `看守个人资料的程序 ${time}${time ? '起' : ''}没在运行，资料现在锁没锁确认不了；它恢复后这一行自动消失`;
       return;
     }
-    directoryFault.textContent = `${time}那次检查出错，没读到锁的状态`;
+    const phrases = ['那次检查出错，', '没读到锁的状态'].map(text => {
+      const span = document.createElement('span');
+      span.textContent = text;
+      span.style.whiteSpace = 'nowrap';
+      return span;
+    });
+    directoryFault.replaceChildren(time, phrases[0], document.createElement('wbr'), phrases[1]);
   }
   function render() {
     const missingStatus = '请刷新以核对授权状态。';
