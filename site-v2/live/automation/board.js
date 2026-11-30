@@ -337,9 +337,13 @@
     const tick = x.last_tick_at || x.heartbeat_at;
     const tickAt = T.stamp(tick);
     const failure = x.last_failure, failedStart = failure?.started_at, failedAt = when(failedStart);
-    const failureText = at => `<span class="live-unit">${esc(at)} 那一圈没跑完</span>（${R.original(esc(failure.reason || '当时没留下原因'))}）`;
+    const failureText = at => {
+      if (!failure.stage) return `<span class="live-unit">${esc(at)} 那一圈没跑完</span>（${R.original(esc(failure.reason || '当时没留下原因'))}）`;
+      const cause = failure.database_busy ? '：存派活记录的库当时被占着，没读写成' : '，程序出错';
+      return `<span data-dispatch-failure><time class="live-unit">${esc(at)}</time> 那一圈派活停在‘${esc(failure.stage)}’这一步${cause}，这一圈没做完。</span>`;
+    };
     const failed = failedAt ? failureText(failedAt) : '';
-    const withFailure = status => [status, failed].filter(Boolean).join('；');
+    const withFailure = status => [status, failed].filter(Boolean).join(failure?.stage ? '。' : '；');
     if (T.stamp(at) != null) {
       if (tickAt != null) lastDispatch.tick = { value: tick, at };
       if (interval != null) lastDispatch.interval = { value: interval, at };
@@ -367,6 +371,7 @@
     const successAt = T.stamp(finished), failureEnd = T.stamp(failure?.finished_at) ?? T.stamp(failure?.started_at);
     if (failed && (successAt == null || successAt < failureEnd ||
         x.last_result === 'failed' && T.stamp(x.last_finished_at) === failureEnd)) {
+      if (failure.stage) return withFailure(plan && `派活程序 ${plan}`);
       return `派活程序 ${[failed, plan].filter(Boolean).join('，')}`;
     }
     const lastTick = failed ? finished : priorTick?.value ?? (tickAt != null ? tick : null);
@@ -837,9 +842,15 @@
       : `截至 ${esc(whenRead)}`);
     const side = d ? [reading, dispatchText(d)].filter(Boolean).join(' · ')
       : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? '加载中' : '';
+    const failure = d?.dispatch?.last_failure;
+    const detail = failure?.stage && failure.original_error ? `<details class="au-dispatch-error" id="au-dispatch-error-${T.stamp(failure.started_at)}">
+      <summary class="au-how live-disclosure"><span class="disclosure-closed">原始报错&nbsp;›</span><span class="disclosure-open">收起</span></summary>
+      <code>${esc(failure.original_error)}</code></details>` : '';
+    const readingSide = detail ? `<div class="tp-head__side"><div><p><span>${side}</span></p>${detail}</div></div>`
+      : side ? `<p class="tp-head__side"><span>${side}</span></p>` : '';
     return `<div class="tp-head"><div><h1>自动任务</h1><p>${wordsIn(`后台 AI 替${you()}干的${kinds(d)}活。在干什么、刚干完什么、几点跑、用谁、开没开。`)}</p>
       <p class="au-crosslinks">也看：${link('/live/chats/', 'AI 对话 ›')} · ${link('/live/agents/', '智能体 ›')}</p></div>
-      ${side ? `<p class="tp-head__side"><span>${side}</span></p>` : ''}</div>`;
+      ${readingSide}</div>`;
   }
   function draw() {
     const d = state?.data;
