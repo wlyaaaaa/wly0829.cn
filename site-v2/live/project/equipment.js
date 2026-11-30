@@ -1,0 +1,216 @@
+(() => {
+  'use strict';
+  const id = new URLSearchParams(location.search).get('id');
+  const U = window.LiveUI, { esc } = U;
+  const pending = '待补读数', nightly = '计划任务 · 每晚核对', live = '接口实时 · 每 10 分钟读';
+  const projects = { chineseasr: 'chinese-asr', localocr: 'localocr', proxyclean: 'proxyclean' };
+  const fmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const year = fmt.formatToParts(Date.now()).find(part => part.type === 'year').value;
+  const icons = {
+    ready: '<path d="M2 12h4l2.7-6 4.1 13 3-7h6"/>',
+    interface: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.4"/><path d="m3 17 5-4 4 3 4-5 5 6"/>',
+    hard: '<path d="M3 20h18M6 16v-4m4 4V7m4 9v-6m4 6V4"/>',
+    models: '<path d="m12 2 8 4.5v11L12 22l-8-4.5v-11zM4 6.5l8 4.5 8-4.5M12 11v11"/>',
+    receipts: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2m-6 9 2 2 4-4"/>',
+    inventory: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+    now: '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M12 8v3m-7 4 7-4 7 4"/>',
+    actions: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+  };
+  const icon = value => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${value}</svg>`;
+  const date = (value, dayOnly = false) => {
+    if (typeof value !== 'string') return '';
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const zoned = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value);
+    const time = Date.parse(zoned ? value : dateOnly ? `${value}T00:00:00+08:00` : `${value.replace(' ', 'T')}+08:00`);
+    if (!Number.isFinite(time)) return '';
+    const p = Object.fromEntries(fmt.formatToParts(time).map(part => [part.type, part.value]));
+    return `${p.year === year ? '' : p.year + '年'}${p.month}月${p.day}日${dayOnly || dateOnly ? '' : ` ${p.hour}:${p.minute}`}`;
+  };
+  const number = value => Number.isFinite(value) ? value.toLocaleString('zh-CN') : pending;
+  const link = (href, label) => `<a class="more more--link" href="${esc(href)}">${esc(label)} <span aria-hidden="true">›</span></a>`;
+  const intro = (anchor, label = '项目介绍') => link(`/${projects[id]}/project.html#${anchor}`, label);
+  const store = route => link(route('/live/storage/#disks-card'), '还剩多少地方 · 存储页');
+  const stats = (items, cls = '') => `<div class="eq-stats ${cls}">${items.map(([label, value, foot = '']) => `<div><small>${esc(label)}</small><strong>${value}</strong>${foot}</div>`).join('')}</div>`;
+  const row = (label, value, extra = '') => `<div class="eq-row"><span>${label}</span><strong>${value}</strong>${extra}</div>`;
+  const cut = metric => date(metric?.at) ? `<span>截止 ${date(metric.at)}</span>` : '';
+  const brief = (label, level = 'idle') => `<span class="eq-line"><i class="eq-dot" data-level="${level}" aria-hidden="true"></i>${esc(label)}</span>`;
+  const subsection = (title, html) => `<div class="eq-sub"><h3>${title}</h3>${html}</div>`;
+  const bar = items => {
+    if (!items.every(([, value]) => Number.isFinite(value) && value >= 0)) return `<p class="pj-note">${pending}</p>`;
+    const total = items.reduce((n, [, value]) => n + value, 0);
+    if (!total) return '<p class="pj-note">这批记录共 0 项</p>';
+    return `<div class="eq-bar" aria-hidden="true">${items.map(([, value], i) => `<i data-i="${i}" style="--part:${value / total}"></i>`).join('')}</div><div class="eq-legend">${items.map(([label, value, text], i) => `<span><i data-i="${i}"></i>${label} <b>${esc(text || number(value))}</b></span>`).join('')}</div>`;
+  };
+
+  function modelCapacity(bytes, maximumFractionDigits = 2) {
+    return Number.isFinite(bytes) ? `${(bytes / 2 ** 30).toLocaleString('zh-CN', { maximumFractionDigits })} GB` : pending;
+  }
+
+  function asr({ m, value, field, timed, detail, card, route, more }) {
+    const file = value('file_service'), cloud = value('cloud_review'), dictation = value('dictation_status');
+    const status = { auto: '开着', paused: '已暂停', expired: '已到期', error: '已暂停' }[cloud?.state] || pending;
+    const freeUntil = date(cloud?.free_until, true);
+    const freeExpired = freeUntil && Date.parse(cloud.free_until) <= Date.now();
+    const freeLabel = !freeUntil ? '' : freeExpired
+      ? `${cloud.state === 'auto' ? '最早一路的' : ''}免费期 ${freeUntil} 已到` : `免费用到 ${freeUntil}`;
+    const latest = date(cloud?.last_run_at);
+    const lastResult = cloud?.last_result === 'success' ? '成功' : cloud?.last_result === 'failed' ? '未成功' : '';
+    const fileLine = file?.status === 'on_demand' ? brief('用到时会启动')
+      : file?.status === 'ok' ? brief('文件转写服务正常', 'ok') : field('file_service');
+    const fileCounts = [['排队', file?.queue_length], ['正在处理', file?.busy], ['显卡冲突', file?.gpu_conflict_count]]
+      .filter(([, v]) => typeof v === 'boolean' || Number.isFinite(v)).map(([k, v]) => `${k} ${typeof v === 'boolean' ? (v ? '是' : '否') : number(v)}`).join(' · ');
+    const dictationRun = { running: '听写程序在运行', ready: '听写程序待启动', disabled: '听写已停用' }[dictation?.task_state] || pending;
+    const started = date(dictation?.started_at), ready = date(dictation?.model_ready_at), lastText = date(dictation?.last_text_at), lastModel = date(dictation?.last_recognition_at);
+    const speed = Number.isFinite(dictation?.sample_count) && Number.isFinite(dictation?.median_seconds) ? ` · 此前 ${number(dictation.sample_count)} 次，中位 ${number(dictation.median_seconds)} 秒` : '';
+    card('ready', '现在能用吗', live, [
+      subsection('录音文件', `<p>${fileLine}${fileCounts ? ` · ${esc(fileCounts)}` : ''}</p>${row('最近一次本地转写', timed('local_latest'), cut(m.local_latest))}`),
+      subsection('自动交云端转', `<p>${brief(status, cloud?.state === 'auto' ? 'ok' : 'idle')}${freeLabel ? ` · ${freeLabel}` : ''}</p>${row('最近一次自动云转', latest ? esc([latest, lastResult].filter(Boolean).join(' · ')) : cloud?.last_result === 'none' ? '还没有自动转写记录' : pending)}`),
+      subsection(link(route('/live/task/?id=task-15271e7647f872143321e8ee'), 'Win+H 听写'), `<p>${brief([dictationRun, started && `${started} 启动`, ready && `${ready} 模型就绪`].filter(Boolean).join(' · '), dictation?.task_state === 'running' ? 'ok' : 'idle')}</p><p>${brief(lastText ? `最近一次听写出字 ${lastText}${speed}` : lastModel ? `最近一次听写识别 ${lastModel}${speed}` : pending)}</p>`),
+    ].join(''), m.file_service, [intro('project-05', 'Win+H 听写怎么用')]);
+
+    const total = value('complete_audio'), local = value('local_complete'), cloudCount = value('cloud_complete'), overlap = value('overlap');
+    const reconciles = [total, local, cloudCount, overlap].every(Number.isFinite) && total === local + cloudCount - overlap;
+    card('inventory', '转好了多少', nightly, `<div class="eq-big">${number(total)} <small>段</small></div>`
+      + (reconciles ? bar([['只在本地', local - overlap], ['只在云端', cloudCount - overlap], ['两边都转过', overlap]])
+        + `<p class="pj-note">${number(local)} + ${number(cloudCount)} − ${number(overlap)} = ${number(total)}，同一段录音只算一次</p>` : '')
+      + row('云稿覆盖', Number.isFinite(value('cloud_hours')) ? `${number(Math.round(value('cloud_hours') * 100) / 100)} 小时` : pending), m.complete_audio);
+
+    card('models', '为它装了什么', nightly, `<div class="eq-big">${modelCapacity(value('models_bytes'), 1)}</div>`
+      + row('语音模型组件', field('model_components'), detail('model_components')) + `<div class="eq-links">${store(route)}</div>`, m.models_bytes);
+
+    const receipt = value('receipt_states');
+    const labels = [['执行', 'execution', 'completed', '顺利完成'], ['覆盖', 'coverage', 'complete', '全段完整'], ['质量自评', 'quality', 'sufficient', '机器认为够用']];
+    const groups = labels.every(([, group, result]) => Number.isFinite(receipt?.[group]?.[result]));
+    card('receipts', groups ? '每份稿转完整了吗' : '留了多少份回执', nightly,
+      `<div class="eq-big">${number(receipt?.denominator ?? value('local_receipts'))} <small>份回执</small></div>`
+      + (groups ? stats(labels.map(([label, group, result, words]) => [label, number(receipt[group][result]), `<small>${words}</small>`])) : '')
+      + `<div class="eq-links">${detail('receipt_states', '明细')}</div>`, m.receipt_states,
+      ['三组统计各自以留存回执为分母。', intro('project-03', '稿子哪几处要回听')]);
+    more(['local_audio', 'local_complete_receipts', 'cloud_results', 'cloud_undated', 'cloud_unnamed', 'local_missing_duration', 'local_missing_duration_audio', 'file_job_success', 'api_retained_jobs']);
+  }
+
+  function ocr({ m, value, field, timed, detail, card, route, more }) {
+    card('interface', '界面', '', '', null);
+    const service = value('service_readiness');
+    const readiness = { ready: '识字服务就绪', on_demand: '用到时会启动', loading: '正在准备', busy: '正在处理' }[service?.readiness];
+    card('ready', '现在能交给它吗', live,
+      stats([['识字服务', readiness ? brief(readiness, service.readiness === 'ready' ? 'ok' : 'idle') : field('service_readiness')],
+        ['显卡', { ready: '就绪', not_probed: '尚未探测' }[service?.gpu_status] || pending], ['正在处理', number(service?.active_jobs_count)]])
+      + row('最近一次识别', timed('latest_completed'))
+      + row('近 7 天', field('recent_7'), '份') + row('近 30 天', field('recent_30'), '份')
+      + `<p class="pj-note">${nightly} · ${cut(m.latest_completed)}</p>`, m.service_readiness);
+
+    const models = value('escalated'), denominator = value('available_materials');
+    const percent = part => Number.isFinite(models?.total) && models.total > 0 ? `${(100 * part / models.total).toFixed(1)}%` : pending;
+    const sufficient = value('sufficient'), unsure = value('low_confidence'), unknown = value('unknown');
+    const matches = [sufficient, unsure, unknown, denominator].every(Number.isFinite) && sufficient + unsure + unknown === denominator;
+    card('hard', '难认的有多少', nightly,
+      subsection('自动挑模型', bar([['普通模型就够', models?.total - models?.strong, percent(models?.total - models?.strong)], ['换强模型', models?.strong, percent(models?.strong)]])
+        + `<p class="pj-note">换强模型 ${number(models?.strong)} / ${number(models?.total)} 次</p>`)
+      + subsection(`识别稿还完整的 ${number(denominator)} 份`,
+        (matches ? bar([['自评够用', sufficient], ['没把握', unsure], ['没给结论', unknown]])
+          : stats([['自评够用', number(sufficient)], ['没把握', number(unsure)], ['没给结论', number(unknown)]])) + detail('flags', '没给结论的原因')),
+      m.escalated, [intro('project-04', '难读的页怎么换模型')]);
+
+    const count = value('quality_cases'), passed = value('quality_passed');
+    const allPassed = Number.isFinite(count) && count > 0 && passed === count;
+    card('models', '为它装了什么', nightly,
+      `<div class="eq-big">${modelCapacity(value('models')?.bytes)}</div>` + row('模型组件', number(value('models')?.components), detail('models'))
+      + row('正式运行版本', field('runtime'))
+      + `<div class="eq-release" id="release"><div class="eq-card-title"><h3>${date(m.tests?.at, true)} 正式版验收</h3><span class="eq-tag">换版本时记下</span></div>`
+      + stats([['既有测试', field('tests')], ['按条件跳过', field('skipped')], ['质量案例', `${allPassed ? '<i class="eq-tick" aria-hidden="true">✓</i> ' : ''}${number(passed)} / ${number(count)}${allPassed ? ' 全过' : ''}`, detail('quality_cases')]])
+      + `</div><div class="eq-links">${store(route)}</div>`, m.models, [intro('project-06', '换模型前怎么验收')]);
+    more(['completed_records', 'processed_pages', 'available_results', 'available_pages', 'available_materials', 'cpu_results', 'types', 'recent_records_7', 'recent_records_30', 'job_states']);
+  }
+
+  function proxy({ m, value, field, detail, card, route, more, viewer }) {
+    const running = value('running')?.count, takeover = value('takeover'), system = value('system_proxy');
+    const none = takeover === '未发现活动 TUN';
+    const off = none && running === 0 && system === '关';
+    const tun = typeof takeover === 'string' && takeover.includes('TUN 开着');
+    const systemOnly = none && system === '开';
+    const clash = html => html.replace(/Clash(?! Verge)/g, 'Clash Verge');
+    const reported = off ? '代理现在关着' : tun ? clash(takeover.split('（')[0]) : systemOnly ? 'Windows 系统代理' : none ? '没有活动 TUN' : pending;
+    const flow = `<div class="eq-flow" aria-label="${esc(reported)}"><div class="eq-track" aria-hidden="true"><span>这台电脑</span><i>→</i><b data-active="${tun || systemOnly}">${esc(off ? '直接连接' : reported)}${tun ? '<small>TUN 开着</small>' : ''}</b><i>→</i><span>外网</span></div><p>${off ? '代理现在关着' : `Windows 系统代理 · ${field('system_proxy')}`}</p></div>`;
+    const saved = (label, tunKey, proxyKey) => {
+      const t = value(tunKey), p = value(proxyKey);
+      const state = ['开', '关'].includes(t) && ['开', '关'].includes(p) ? t === '开' && p === '关' ? '合' : '需核对' : pending;
+      return `<tr><th scope="row">${label}</th><td>${field(tunKey)}</td><td>${field(proxyKey)}</td><td>${state}</td></tr>`;
+    };
+    const backupName = /^备用(.+?)保存的 TUN 开关$/.exec(U.fieldText(m.bird_tun?.label, viewer))?.[1];
+    const backup = backupName ? `${esc(backupName)}（备用）${U.visitorRewrittenTag('备用客户端名称', '', viewer)}` : '备用客户端';
+    card('now', '现在谁在管上网', '计划任务 · 每 30 秒核验', `<div class="eq-network">${flow}<div>`
+      + stats([['实际接管', esc(reported)], ['同时运行', Number.isFinite(running) ? `${number(running)} 个` : pending], ['开关不合习惯', Number.isFinite(value('deviations')) ? `${number(value('deviations'))} 项` : field('deviations'), detail('deviations')], ['保存的设置合习惯', field('saved')]])
+      + `<h3>两家各自保存的开关</h3><table class="eq-proxy-table"><thead><tr><th>客户端</th><th>TUN</th><th>系统代理</th><th>合习惯</th></tr></thead><tbody>${saved('Clash Verge', 'clash_tun', 'clash_proxy')}${saved(backup, 'bird_tun', 'bird_proxy')}</tbody></table></div></div>`
+      + `<div class="eq-links">${link(route('/live/traffic/#program-card'), '谁在占流量 · 流量页')}${link(route('/live/project/?id=pcconfig#pc-wiring'), 'AI 出口和守护 · 电脑大本营')}</div>`,
+    m.takeover, [intro('project-04', '怎么认出接管的代理')]);
+
+    const undo = value('undo'), close = value('close');
+    const repairs = Array.isArray(value('repair_events')) ? value('repair_events') : [];
+    const actions = [undo?.at && [undo.at, '改设置前留了一份撤销记录', ''], close?.at && [close.at, '用它关代理', esc(close.state_text || pending)],
+      ...repairs.filter(item => item?.at).map(item => [item.at, U.fieldHtml(item.text || item.title, { kind: viewer }), esc(item.state_text || '')])].filter(Boolean);
+    actions.sort((a, b) => Date.parse(b[0]) - Date.parse(a[0]));
+    const timeline = actions.map(([at, label, result]) => row(`${esc(date(at))} · ${label}`, result));
+    const repairSummary = repairs.length ? detail('repairs', '修复明细') : m.repairs?.text ? field('repairs') : '';
+    card('actions', '它办过的事', '有动作时记录', timeline.slice(0, 5).join('')
+      + (timeline.length > 5 ? `<details data-fold-anchor><summary class="more">还有 ${timeline.length - 5} 条 ›</summary>${timeline.slice(5).join('')}</details>` : '')
+      + (repairSummary ? `<p class="pj-note">${repairSummary}</p>` : ''),
+    m.repairs, [intro('project-06', '改设置前怎么留撤销记录')]);
+    more(['installed', 'tracked_files', 'doc_files', 'code_files', 'doc_words'], { installed: clash(field('installed')) });
+  }
+
+  const grids = {
+    chineseasr: ['ready', 'artifacts', 'inventory', 'models', 'receipts', 'more-data', 'project-history', 'unpushed'],
+    localocr: ['interface', 'ready', 'artifacts', 'hard', 'models', 'more-data', 'project-history', 'unpushed'],
+    proxyclean: ['now', 'actions', 'more-data'],
+  };
+  const config = { ownsSections: true, grid: grids[id] };
+  if (id === 'chineseasr') Object.assign(config, {
+    artifactTitles: true, historyInGrid: true, artifactPageSize: 5, artifactTitle: '成品 · 最近转好的稿',
+    artifactNote: '文件名、日期、路线和时长公开，转出来的字只在可信设备上打开。个别文件名对外换了说法。',
+    artifactExplain: intro('project-04', '长录音怎么交出去转完'),
+  });
+  if (id === 'localocr') Object.assign(config, {
+    artifactTitles: true, historyInGrid: true, artifactPageSize: 5, artifactTitle: '成品 · 最近识好的',
+    artifactNote: '文件名和日期公开，认出来的字只在可信设备上打开。个别文件名对外换了说法。',
+  });
+  if (id === 'localocr') config.interfaceCard = 'interface';
+  if (id === 'proxyclean') config.interfaceNote = '三张图右下原有的“维护工具”入口 11月27日已撤下，图上已去掉。';
+  config.board = (data, viewer, graph, host, { route, records }) => {
+    host.dataset.equipment = id;
+    const m = Object.fromEntries((data.sections || []).flatMap(section => (section.metrics || []).map(metric => [metric.id, metric])));
+    const value = key => viewer === 'public' && (m[key]?.visibility === 'owner' || m[key]?.hidden) ? null : m[key]?.value;
+    const field = key => {
+      if (!m[key]) return pending;
+      const v = value(key);
+      return Number.isFinite(v) && !m[key].visibility && !m[key].visitor_labels ? number(v)
+        : U.fieldHtml(m[key].value == null && m[key].count != null ? { ...m[key], value: m[key].count } : m[key], { name: m[key].label, kind: viewer }) || pending;
+    };
+    const detail = (key, label = '明细') => m[key]?.section ? link(records(m[key].section), label) : '';
+    const timed = key => esc(date(value(key)) || pending);
+    const cards = [];
+    const card = (key, title, tag, html, metric, notes = []) => {
+      const b = graph(key, title);
+      b.head.classList.add('eq-heading');
+      U.html(b.head, `<b>${icon(icons[key] || icons.inventory)}${esc(title)}</b>${tag ? `<span class="eq-tag">${tag}</span>` : ''}`, false);
+      if (html) U.html(b.viz, html, false);
+      const reference = notes.filter(Boolean).join('<br>');
+      U.html(b.explain, reference, false);
+      b.explain.hidden = !reference;
+      U.html(b.cut, cut(metric), false);
+      b.cut.hidden = !cut(metric);
+      cards.push(b);
+    };
+    const more = (keys, labels = {}) => {
+      const rows = keys.map(key => {
+        const title = m[key]?.label || '';
+        return title ? row(esc(title), labels[key] || (m[key].section && !value(key) ? '' : field(key)), detail(key)) : '';
+      }).filter(Boolean);
+      card('more-data', '更多数据', id === 'proxyclean' ? '' : nightly,
+        rows.slice(0, 5).join('') + (rows.length > 5 ? `<details data-fold-anchor><summary class="more">还有 ${rows.length - 5} 条 ›</summary>${rows.slice(5).join('')}</details>` : ''), m[keys[0]]);
+    };
+    ({ chineseasr: asr, localocr: ocr, proxyclean: proxy })[id]({ m, value, field, timed, detail, card, route, more, viewer });
+    return cards;
+  };
+  (window.ProjectPages ||= {})[id] = config;
+})();
