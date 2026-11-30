@@ -59,6 +59,17 @@
 /* ============ 卡顿留现场 ============ */
 .ta-bb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 16px 0 0; font-size: 13px; line-height: 20px; color: #3d3c38; font-variant-numeric: tabular-nums; }
 .ta-bb__k { font-weight: 600; }
+.ta-row-readings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; margin: 0; }
+.ta-row-readings > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 6px; padding: 5px 8px; background: rgb(255 255 255 / .4); border-radius: 7px; }
+.ta-row-readings dd { margin: 0; font-weight: 650; white-space: nowrap; }
+.ta-card--fresh .ta-row-readings { font-size: 13px; }
+@media (max-width: 1100px) { .ta-card--fresh .ta-row-readings { margin-top: 10px; } }
+.ta-bb > .ta-row-readings { flex-basis: 100%; }
+@media (min-width: 1101px) {
+  :is(.ta-card--fresh, .ta-card--freeze) .ta-body { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+  .ta-card--fresh .ta-flow, .ta-card--freeze .ta-bb { margin-block: 0; }
+  .ta-card--freeze .ta-go { align-self: flex-start; }
+}
 .ta-flag { padding: 1px 8px; border-radius: 6px; background: #fdf0c8; color: #a16b00; font-size: 12px; line-height: 18px; white-space: nowrap; }
 
 /* ============ 攒了多少、能翻回多早：左表右时间轴 ============ */

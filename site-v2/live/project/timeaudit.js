@@ -42,6 +42,7 @@
   // 同一天只写时刻，不同天写日子和时刻
   const when = (at, base) => isToday(at) || (base && dayNo(at) === dayNo(base)) ? hm(at) : mdTime(at);
   const cut = at => mdTime(at) ? `截止 ${mdTime(at)}` : '';
+  const newestAt = (...times) => times.filter(zoned).reduce((latest, at) => !latest || ms(at) > ms(latest) ? at : latest, '');
 
   // —— 读数：sections 里按 id 取 ——
   function pick(raw) {
@@ -79,8 +80,8 @@
   const icon = (name, cls = 'ta-ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>`;
 
   // —— 一张卡：卡名、内容、卡底（“说明 ›”收起来＋右边截止） ——
-  function card(key, ico, title, body, { note = [], at = '', id = '', cls = '' } = {}) {
-    const foot = note.length || at ? `<div class="ta-foot">${note.length ? `<details class="pj-notes ta-notes"><summary class="live-disclosure"><span class="disclosure-closed">说明</span><span class="disclosure-open">收起说明</span><span class="disclosure-chev">›</span></summary><div class="pj-note">${note.map(esc).join('<br>')}</div></details>` : '<span></span>'}${at ? `<span class="pj-cut">${esc(cut(at))}</span>` : ''}</div>` : '';
+  function card(key, ico, title, body, { note = [], at = '', atLabel = '', id = '', cls = '' } = {}) {
+    const foot = note.length || at ? `<div class="ta-foot">${note.length ? `<details class="pj-notes ta-notes"><summary class="live-disclosure"><span class="disclosure-closed">说明</span><span class="disclosure-open">收起说明</span><span class="disclosure-chev">›</span></summary><div class="pj-note">${note.map(esc).join('<br>')}</div></details>` : '<span></span>'}${at ? `<span class="pj-cut">${esc([atLabel, cut(at)].filter(Boolean).join(' · '))}</span>` : ''}</div>` : '';
     return `<section class="pj-card glass ta-card ta-card--${key}${cls ? ` ${cls}` : ''}" data-ta="${key}"${id ? ` id="${id}"` : ''}><h3 class="ta-title">${icon(ico)}<b>${esc(title)}</b></h3><div class="ta-body">${body}</div>${foot}</section>`;
   }
   const big = (num, unit, tail = '') => `<p class="ta-big"><b>${num}</b>${unit ? `<small>${esc(unit)}</small>` : ''}${tail ? `<em>${esc(tail)}</em>` : ''}</p>`;
@@ -107,8 +108,13 @@
     const inner = !parts.length && typeof val.text === 'string' ? (/（(.+)）/.exec(val.text)?.[1] || '') : '';
     const head = hidden(m) ? big(DOTS, '') + ownerTag(m, '近 24 小时没记上多久') : finite(sec) ? big(esc(one(sec / 60)), '分钟') : m?.text ? `<p class="ta-line">${esc(m.text)}</p>` : '';
     const line = parts.length || inner ? `<p class="ta-line">近 24 小时没记上：${esc(parts.length ? parts.join(' + ') : inner)}</p>` : '';
+    const taskTimes = ['21', '24'].map(id => {
+      const row = p.automatic?.[id];
+      if (!['ok', 'error', 'recovered'].includes(row?.state)) return '';
+      return row.state === 'error' || id === '24' && row.pending_count === 0 ? row.at : row.recovered_at || row.at;
+    });
     return card('missed', 'days', '记全了吗', head + line + barsHtml(days, viewer) + (days.length ? `<a class="more ta-go" href="${esc(records(dm?.section || 'days'))}">最近 ${days.length} 天的记录 <span class="more__chev">›</span></a>` : '') + readings, {
-      note: notes(p.sec('quality')?.about, metricNotes(m), metricNotes(dm, '最近 7 天')), at: m?.at || dm?.at,
+      note: notes(p.sec('quality')?.about, metricNotes(m), metricNotes(dm, '最近 7 天')), at: newestAt(...taskTimes) || m?.at || dm?.at,
     });
   }
   function barsHtml(days) {
@@ -146,12 +152,17 @@
     }).join('')}</ol>` : '';
     const pendingFiles = useIngest && finite(ingest.pending_count) ? ingest.pending_count : pv.pending_files;
     const pendingBytes = !useIngest || Date.parse(ingestAt) === Date.parse(pv.ingest_at) ? pv.pending_bytes : pendingFiles === 0 ? 0 : null;
-    const small = [finite(pv.pending_events) && `待写 ${int(pv.pending_events)}`, finite(pv.write_failures) && `写入失败 ${int(pv.write_failures)}`,
-      finite(pendingFiles) && `待入库文件 ${int(pendingFiles)}`, finite(pendingBytes) && (pendingBytes ? `待入库 ${size(pendingBytes)}` : '待入库字节 0'),
-      pv.error_kind && `出错：${pv.error_kind}`].filter(Boolean).join(' · ');
-    const memLine = finite(mem?.value) ? `采集程序最高占内存 ${one(mem.value)} MB` : '';
-    const body = head + flow + (small || memLine ? `<p class="ta-small">${[small, memLine].filter(Boolean).map(esc).join('<br>')}</p>` : '');
-    return card('fresh', 'pulse', '新到哪儿', body, { note: notes(metricNotes(latest, '最新一条'), metricNotes(mem, '最高占内存'), metricNotes(pipe, '三个时刻')), at: pipe?.at || latest?.at });
+    const reads = [
+      ['待写', finite(pv.pending_events) ? int(pv.pending_events) : ''],
+      ['写入失败', finite(pv.write_failures) ? int(pv.write_failures) : ''],
+      ['待入库文件', finite(pendingFiles) ? `${int(pendingFiles)} 个` : ''],
+      ['待入库体积', finite(pendingBytes) ? size(pendingBytes) : ''],
+      ['采集程序最高内存', finite(mem?.value) ? `${one(mem.value)} MB` : ''],
+    ].filter(([, value]) => value).map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('');
+    const body = (head ? `<div>${head}</div>` : '') + flow + (reads ? `<dl class="ta-row-readings">${reads}</dl>` : '') +
+      (pv.error_kind ? `<p class="ta-small">出错：${esc(pv.error_kind)}</p>` : '');
+    return card('fresh', 'pulse', '新到哪儿', body, { note: notes(metricNotes(latest, '最新一条'), metricNotes(mem, '最高占内存'), metricNotes(pipe, '三个时刻')),
+      at: newestAt(at, ...steps.map(([, time]) => time)) || pipe?.at || latest?.at });
   }
 
   // —— 卡顿留现场：留了几份现场＋黑匣子录到哪 ——
@@ -161,13 +172,13 @@
     const head = finite(fv.retained) ? big(esc(int(fv.retained)), '份') : f?.text ? `<p class="ta-line">${esc(f.text)}</p>` : '';
     const line = [finite(fv.week) && `近 7 天 ${int(fv.week)}`, finite(fv.partial) && `不完整 ${int(fv.partial)}`].filter(Boolean).join(' · ');
     const stale = bb ? U.staleText(bb) : '';   // 旧了照全站同一句“数据截止 …”
-    const box = bb ? `<p class="ta-bb"><span class="ta-bb__k">黑匣子</span>${[`起点 ${mdTime(bv.start) || '没有记录'}`, `终点 ${mdTime(bv.end) || '没有记录'}`].map(esc).join(' · ')}${stale ? `<span class="ta-flag">${esc(stale)}</span>` : ''}</p>` : '';
+    const box = bb ? `<div class="ta-bb"><span class="ta-bb__k">黑匣子</span><dl class="ta-row-readings"><div><dt>起点</dt><dd>${esc(mdTime(bv.start) || '没有记录')}</dd></div><div><dt>终点</dt><dd>${esc(mdTime(bv.end) || '没有记录')}</dd></div></dl>${stale ? `<span class="ta-flag">${esc(stale)}</span>` : ''}</div>` : '';
     const dates = extra.stutters.map(it => new Date(it.start * 1000)), minutes = dates.map(at => mdTime(at.toISOString()));
     const recent = extra.stutters.map((it, i) => {
       const minute = minutes[i], seconds = minutes.indexOf(minute) !== minutes.lastIndexOf(minute) ? `:${String(dates[i].getUTCSeconds()).padStart(2, '0')}` : '';
       return `<li><time>${esc(minute + seconds)}</time><b>${it.duration > 0 ? `至少 ${esc(one(it.duration))} 秒` : it.kind === 'game' && finite(it.max_frame_ms) ? `最慢一帧 ${Math.round(it.max_frame_ms)} 毫秒` : '只记到一个采样点'}</b></li>`;
     }).join('');
-    const body = head + (line ? `<p class="ta-line">${esc(line)}</p>` : '') + box + (recent ? `<ul class="ta-stutter-recent" aria-label="最近三次卡顿">${recent}</ul>` : '') + '<a class="more ta-go" href="/live/smooth/">去卡顿与流畅 <span class="more__chev">›</span></a>';
+    const body = (head || line ? `<div>${head}${line ? `<p class="ta-line">${esc(line)}</p>` : ''}</div>` : '') + box + (recent ? `<ul class="ta-stutter-recent" aria-label="最近三次卡顿">${recent}</ul>` : '') + '<a class="more ta-go" href="/live/smooth/">去卡顿与流畅 <span class="more__chev">›</span></a>';
     return card('freeze', 'layers', '卡顿留现场', body, { note: notes(p.sec('freeze')?.about, p.sec('freeze')?.note, metricNotes(f), metricNotes(bb, '黑匣子')), at: f?.at || bb?.at });
   }
 
@@ -292,7 +303,7 @@
     const total = count != null ? `全部 ${int(count)} 份${panels != null ? ` · ${int(panels)} 张图` : ''}` : m?.text || '';
     const pager = pages > 1 ? `<span class="ta-pager"><button type="button" class="ta-page" data-ta-page="-1" aria-label="上一页"${pageAt ? '' : ' disabled'}>‹</button><span>${pageAt + 1} / ${pages}</span><button type="button" class="ta-page" data-ta-page="1" aria-label="下一页"${pageAt < pages - 1 ? '' : ' disabled'}>›</button></span>` : '';
     const body = `${rows ? `<ul class="ta-dashes">${rows}</ul>` : ''}<div class="ta-dash-foot">${total ? `<a class="more ta-go" href="${esc(records(m?.section || 'dashboards'))}">${esc(total)} <span class="more__chev">›</span></a>` : '<span></span>'}${pager}</div>`;
-    return card('dashboards', 'board', '留下的看板', body + readings, { id: 'artifacts', note: notes(p.sec('results')?.note, metricNotes(m, '看板和图表')), at: m?.at });
+    return card('dashboards', 'board', '留下的看板', body + readings, { id: 'artifacts', note: notes(p.sec('results')?.note, metricNotes(m, '看板和图表')), at: m?.at, atLabel: '看板清单' });
   }
 
   // —— 剪贴板：能翻回多少条，事件和库多大 ——
