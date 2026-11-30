@@ -55,7 +55,7 @@
   function applyProjectLook(hero, id, looks) {
     const key = projectLookKey(id), look = looks[key] || (typeof window === 'object' ? window.LiveProjectLook?.of(id, looks) : null);
     hero.dataset.frozen = String(look?.frozen === true);
-    hero.dataset.pic = look?.layout === 'left' ? 'left' : 'right';
+    hero.dataset.pic = custom?.pictureSide || (look?.layout === 'left' ? 'left' : 'right');
     hero.toggleAttribute('data-wide', look?.layout === 'wide');
     if (look) { hero.dataset.look = key; hero.style.setProperty('--pj-glow-a', look.glow[0]); hero.style.setProperty('--pj-glow-b', look.glow[1]); }
     else { delete hero.dataset.look; hero.style.removeProperty('--pj-glow-a'); hero.style.removeProperty('--pj-glow-b'); }
@@ -355,7 +355,8 @@
     const nameHidden = projectViewer === 'public' && [it.recent_title, it.title].some(v => restricted(v) || /(?:仅本人可见|可信设备可见)$/.test(sp(v)));
     const rulesVersion = it.kind === 'rules' && version;
     const caption = rulesVersion ? `${rulesVersion} 规则更新` : it.recent_title || (canShorten ? title : '已登记的成品');
-    const name = nameHidden ? '成品名称仅本人可见' : titleVisible ? [!canShorten && proj?.name && text(proj.name), text(caption)].filter(Boolean).join(' · ') : '';
+    const shortTitle = custom?.artifactFileIcon || custom?.artifactCompactRow;
+    const name = nameHidden ? '成品名称仅本人可见' : titleVisible ? [!canShorten && !shortTitle && proj?.name && text(proj.name), text(shortTitle ? trim(caption) : caption)].filter(Boolean).join(' · ') : '';
     // M684：本人版成品名称旁按后台 visitor_labels.title 挂签；后台还没标、但访客版另有名字（public_title 和本人版的名字不一样）的，就是成品改了名字，挂第二种签。
     const renamed = projectViewer === 'owner' && typeof it.public_title === 'string' && it.public_title.trim() && it.public_title.trim() !== U.fieldText(it.recent_title || it.title, projectViewer).trim();
     // 整条只给本人的成品（visibility: 'owner'，或后台标了整块 hidden）：本人版名称后挂“访客看不到”，点开写访客版看不到这份成品的标题和内容
@@ -394,10 +395,12 @@
       U.fieldText(value, projectViewer).trim() === U.fieldText(solution, projectViewer).trim());
     const knownSolution = solution && distinctSolution && !/^(?:没有|未)记录(?:解决)?(?:[。.]|$)/.test(sp(solution));
     const solves = knownSolution ? `<p class="row__sub">解决：${keepWords(U.fieldHtml(solution, { name: '解决', kind: projectViewer }), false, true)}</p>` : '';
+    if (custom?.artifactCompactRow) return { key: item.id, cls: 'row row--flat pj-item b2-artifact-inline',
+      html: `<span class="row__title" title="${esc(explanation ? U.fieldText(explanation, projectViewer) : '')}">${keepWords(name, false, true)}${nameTag}</span><span class="pj-at">${stamp(it.at, it.at_precision)}</span>${action ? `<div class="acts">${action}</div>` : noteLine}` };
     return {
       key: item.id,
       cls: 'row row--flat pj-item',
-      html: `<span></span><div class="row__text"><p class="row__main"><span class="row__title">${keepWords(name, false, true)}</span>${nameTag}</p><p class="row__sub">${keepWords([explanation ? U.fieldHtml(explanation, { name: '产物说明', kind: projectViewer }) : '', note].filter(Boolean).join(' · '), false, true)}</p>${solves}${details}${action ? `<div class="acts">${action}</div>` : noteLine}</div><span class="pj-at">${sharedAt ? '' : esc(stamp(it.at, it.at_precision))}</span>`,
+      html: `<span>${custom?.artifactFileIcon ? custom.headingIcon('file') : ''}</span><div class="row__text"><p class="row__main"><span class="row__title">${keepWords(name, false, true)}</span>${nameTag}</p><p class="row__sub">${keepWords([explanation ? U.fieldHtml(explanation, { name: '产物说明', kind: projectViewer }) : '', note].filter(Boolean).join(' · '), false, true)}</p>${solves}${details}${action ? `<div class="acts">${action}</div>` : noteLine}</div><span class="pj-at">${sharedAt ? '' : esc(stamp(it.at, it.at_precision))}</span>`,
     };
   }
 
@@ -594,7 +597,9 @@
     if (b.main) b.main.hidden = headOnly;
     b.headOnly = headOnly;
     b.head.hidden = !label && !about;
-    U.html(b.head, `${label ? `<b>${U.fieldHtml(label, { name: '项目资料', place: 'label' })}</b>` : ''}${about ? `<span>${keepWords(U.fieldHtml(about))}</span>` : ''}`);
+    const headingIcon = custom?.headingIcon?.(b.key) || '';
+    if (headingIcon) b.head.classList.add('eq-heading');
+    U.html(b.head, `${label ? `<b>${headingIcon}${U.fieldHtml(label, { name: '项目资料', place: 'label' })}</b>` : ''}${about ? `<span${headingIcon ? ' class="pj-part__about"' : ''}>${keepWords(U.fieldHtml(about))}</span>` : ''}`);
     const rowCount = rows.length;
     if (b.kind === 'rows') {
       b.groupSrc = rows; b.groupPreview = b.changes ? b.preview : b.artifacts && id === 'work-delivery-copilot' ? 6 : SHOW.rows;
@@ -718,6 +723,9 @@
         data(d, meta) { if (sameViewer(meta)) save(resource, d); },
       }));
     }
+    for (const resource of custom?.reads || []) additionWatches.push(watch(resource, null, {
+      data(d, meta) { if (sameViewer(meta)) save(resource, d); },
+    }));
   }
   function readWebsiteArtifactLinks(artifacts) {
     if (id !== 'wly0829.cn' || projectViewer !== 'owner' || !Array.isArray(artifacts?.items)) return;
@@ -901,9 +909,18 @@
     const scope = changeLog && '只列归这个项目的改动；同一天说法相同的并成一条；快照、机器人和合并提交不列。';
     const impact = proj?.changes7;
     const different = changeRange === '7d' && shownChangeRange === changeRange && Number.isFinite(total) && Number.isFinite(impact) && total !== impact;
+    const difference = different && '页头“近 7 天影响改动”数的是写了“变化：”说明的提交，所以两个数不一样。';
+    if (custom?.compactChangeNotes) {
+      const summary = [previousRange, Number.isFinite(total) && `共 ${num(total)} 条`, cutoff && `截至 ${stamp(cutoff)}`].filter(Boolean).map(esc);
+      b.note.hidden = !summary.length && !status;
+      U.html(b.note, [summary.join(' · '), status && U.fieldHtml(status, { name: '改动记录', kind: projectViewer })].filter(Boolean).join('<br>'), false);
+      b.explain.hidden = !scope && !difference;
+      U.html(b.explain, [scope, difference].filter(Boolean).map(esc).join('<br>'), false);
+      return;
+    }
     b.note.hidden = !count && !status && !cutoff && !scope;
     const summary = [esc(count), cutoff && U.nowrap(`数据截至 ${historyStamp(cutoff)}`)].filter(Boolean).join(' · ');
-    U.html(b.note, [summary, scope, different && '页头“近 7 天影响改动”数的是写了“变化：”说明的提交，所以两个数不一样。', status && U.fieldHtml(status, { name: '改动记录', kind: projectViewer })].filter(Boolean).join('<br>'), false);
+    U.html(b.note, [summary, scope, difference, status && U.fieldHtml(status, { name: '改动记录', kind: projectViewer })].filter(Boolean).join('<br>'), false);
   }
   function showArtifactCutoff(b) {
     if (!b || !artsState) return;
@@ -973,7 +990,7 @@
   }
   function graphBlock(key, label) {
     const b = block(key, 'figs'); b.el.classList.add('pj-sec--chart');
-    U.html(b.head, `<b>${keepWords(esc(label))}</b>`); b.main.hidden = true;
+    U.html(b.head, `<b>${custom?.headingIcon?.(key) || ''}${keepWords(esc(label))}</b>`); b.main.hidden = true;
     if (!b.viz) { b.viz = document.createElement('div'); b.viz.className = 'pj-viz'; b.cutoff.after(b.viz); }
     drawRecordCutoff(b); return b;
   }
@@ -1148,7 +1165,7 @@
       const ordered = [...seq].sort((a, b) => rank(a.key) - rank(b.key));
       inOrder(main, ordered.map(g => g.card.el));
       ordered.forEach(g => g.card.col = 0);
-      fitGridRows(main);
+      if (!custom.fixedGrid) fitGridRows(main);
       return;
     }
     if (seq.length < 2) { inOrder(main, seq.map(g => g.card.el)); seq.forEach(g => g.card.col = 0); return; }
@@ -1184,7 +1201,7 @@
     if (proj) {
       if (custom?.board) {
         const graph = id === 'pcconfig' ? (key, title) => graphBlock(key === 'artifacts' ? 'pc-artifacts-legacy' : key, title) : graphBlock;
-        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, historyRange, artifactAt, artifactStart, defaultArtifactRange,
+        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, pcActions, historyRange, artifactAt, artifactStart, defaultArtifactRange,
           arts, dayStamp, changeLog, changeIssue, changeRow, loadMoreChanges: () => loadChanges() }).filter(b => b.key !== 'pc-artifacts-legacy'));
       }
       for (const card of custom?.ownsSections ? [] : window.ProjectAdditions?.cards(id, proj, projectViewer, additions, stamp) || []) { const b = graphBlock(card.key, card.title); b.group = card.key; window.ProjectAdditions.render(card, b, (el, h, ...rest) => U.html(el, keepWords(h), ...rest), window.LiveViz.bars); left.push(b); }
@@ -1276,7 +1293,7 @@
       // 电脑心电图把“最近产物”并进了自己的看板清单（timeaudit.js，那张卡的 id 就叫 artifacts），这里不再画通用的那张
       if ((id === 'pcconfig' || !custom?.noArtifacts) && (artifactsTarget || proj.artifacts || arts)) {
         const b = block('artifacts', 'rows');
-        b.el.classList.add('pj-sec--flat'); b.artifacts = true; b.group = 'artifacts';
+        b.el.classList.add('pj-sec--flat'); b.artifacts = true; b.group = custom?.artifactGroup || 'artifacts';
         const pageSize = !artifactVersion && custom?.artifactPageSize;
         // 默认仍逐批展开。项目自己指定每页大小时，用前后页。
         b.step = 5;
@@ -1303,22 +1320,28 @@
         const empty = arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? artStatus : versionMore ? '加载中'
           : artifactVersion ? b.versionFailed || '这版没有改动记录' : artifactRange === 'all' ? '还没有产物' : recentEmpty;
         const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : '';
-        const label = artifactVersion ? `${artifactVersion} 规则改动` : '成品';
+        const label = artifactVersion ? `${artifactVersion} 规则改动` : (custom?.artifactLabel ?? '成品');
         const reportedTotal = artifactRange === 'all' ? arts?.total : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'];
         const total = beyondCutoff && artifactRange !== 'all' ? null : reportedTotal ??
           (Array.isArray(arts?.items) && !arts.next && (projectViewer === 'public' || complete) ? loadedItems.length : null);
         const rangeLabel = artifactRange === 'all' ? '' : historyRanges.find(([range]) => range === artifactRange)[1];
-        const note = artifactVersion ? arts?.text : [Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`, cutoff && `数据截至 ${stamp(cutoff)}`, arts?.text].filter(Boolean).join(' · ');
+        const note = artifactVersion ? arts?.text : custom?.artifactCompactRow ? '' : [Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`, cutoff && `数据截至 ${stamp(cutoff)}`, arts?.text].filter(Boolean).join(' · ');
         if (pageSize) b.preview = pageSize;
         fill(b, { label, about: sharedAt ? stamp(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, emptyHtml, headOnly: b.hasNext && !loadedItems.length && !beyondCutoff }, animate);
+        if (custom?.artifactFooter) {
+          b.el.classList.add('b2-artifact-footer');
+          b.head.hidden = false;
+          U.html(b.head, custom.artifactFooter(proj, { records, route }), false);
+        }
         if (artifactVersion) {
           b.el.classList.add('ab-version-artifact');
           b.head.insertAdjacentHTML('beforeend', `<a class="ab-link ab-return" href="${esc(route('/live/project/?id=agents#artifacts'))}">‹ 返回成品</a>`);
-        } else historyRange(b, artifactRange, range => U.anchor(() => { autoArtifacts = false; artifactRange = range; b.reveal.clear(); b.artifactPage = 0; renderBoard(false); }));
+        } else if (!custom?.compactArtifacts) historyRange(b, artifactRange, range => U.anchor(() => { autoArtifacts = false; artifactRange = range; b.reveal.clear(); b.artifactPage = 0; renderBoard(false); }));
         syncPage(b);
         if (versionMore) readVersion(b);
         showArtifactCutoff(b);
-        right.unshift(b);
+        if (custom?.artifactGroup || custom?.compactArtifacts) left.push(b);
+        else right.unshift(b);
       }
       const mine = changeLog?.items || [];
       if (!custom?.ownsChanges && (changeLog || changeIssue || proj.changed)) {
@@ -1330,7 +1353,7 @@
         const preview = custom?.changes?.shown ?? changeLog?.shown;
         b.preview = Math.min(b.loaded, Number.isInteger(preview) && preview >= 0 ? preview : SHOW.rows);
         b.stepLabel = custom?.changes?.step ? (left, open) => custom.changes.step(left, open, changeLog?.total ?? b.loaded) : null;
-        fill(b, { label: '全部变化', rows: mine.map(changeRow), headOnly: !changeLog && !mine.length, empty: '没有记录', explain: custom?.changes?.note ? [esc(custom.changes.note)] : [] }, animate);
+        fill(b, { label: custom?.changeLabel || '全部变化', rows: mine.map(changeRow), headOnly: !changeLog && !mine.length, empty: '没有记录', explain: custom?.changes?.note ? [esc(custom.changes.note)] : [] }, animate);
         historyRange(b, changeRange, range => {
           autoChanges = false; changeRange = range; b.reveal.clear(); b.main.scrollTop = 0;
           publishChanges(true); readChanges();
@@ -1345,13 +1368,14 @@
       const local = localChanges;
       if (local?.commits > 0 || local?.files > 0) {
         const b = block('unpushed', 'rows');
+        if (custom?.unpushedGroup) b.group = custom.unpushedGroup;
         const commits = local.commits > 0 && `${num(local.commits)} 个提交没推送`;
         const files = local.files > 0 && `${num(local.files)} 个文件改了还没提交${local.commits === 0 ? '，提交都已推送' : ''}`;
         const said = [commits, files, local.note && U.fieldText(local.note, projectViewer)].filter(Boolean).join(' · ');
         fill(b, { label: '本地还没推的改动', rows: [{ key: 'local', cls: 'row row--flat', html: `<span></span><p class="row__sub">${esc(said)}</p>` }] }, animate);
         b.note.hidden = !local.at;
         U.html(b.note, local.at ? U.nowrap(`数据截至 ${historyStamp(local.at)}`) : '', false);
-        right.push(b);
+        if (custom?.unpushedGroup) left.push(b); else right.push(b);
       }
       // 整段都不对外的
       const hidden = Math.max(0, (proj.hidden || 0) - (proj.sections || []).reduce((n, s) => n + (s.hidden || 0), 0));
@@ -1364,7 +1388,7 @@
       }
     }
     if (proj) custom?.orderSections?.(left, right);
-    const history = id === 'career-development' || custom?.ownsChanges ? [] : ['changes', 'unpushed', 'artifacts']
+    const history = id === 'career-development' || custom?.ownsChanges || custom?.separateHistory ? [] : ['changes', 'unpushed', 'artifacts']
       .map(key => blocks.get(key))
       .filter(b => b && (b.key !== 'artifacts' || b.artifacts) && (left.includes(b) || right.includes(b)));
     for (const b of history) b.group = 'project-history';
@@ -1372,7 +1396,7 @@
     const gallery = custom?.interfaceCard && blocks.get(custom.interfaceCard)?.viz;
     if (gallery && !interfaceLoad) {
       interfaceLoad = import('/live/project/interface.js')
-        .then(module => module.mountInterface(id, gallery, keepWords, { embedded: true, note: custom.interfaceNote, pageSize: custom.interfacePageSize }))
+        .then(module => module.mountInterface(id, gallery, keepWords, { embedded: true, note: custom.interfaceNote, pageSize: custom.interfacePageSize, foldRest: custom.interfaceFoldRest, foldLabel: custom.interfaceFoldLabel }))
         .catch(() => { interfaceLoad = null; });
     }
     // 首次跳到分段后，晚到的项目数据可能把卡片移到另一栏。
@@ -1497,7 +1521,11 @@
     const metricId = typeof h === 'string' ? h : h?.id;
     const m = metricId && (d.sections || []).flatMap(s => s.metrics || []).find(x => x.id === metricId);
     const remote = m?.value ?? h?.value;
-    if (id === 'pcconfig' && metricId === 'remote' && !restricted(h) && !restricted(h?.text) && !restricted(m) && !restricted(remote) && !m?.private && Number.isFinite(remote?.total)) {
+    const short = m && !restricted(m) && !restricted(remote) && !m.private && custom?.headline?.(m);
+    if (short) {
+      const { cadence } = lineOf(m);
+      head.push(cell(readingLabel(short.label) + cadence, `<b>${esc(num(short.value))}</b><small>${esc(short.unit)}</small>`, { sub: esc(short.sub || '') }));
+    } else if (id === 'pcconfig' && metricId === 'remote' && !restricted(h) && !restricted(h?.text) && !restricted(m) && !restricted(remote) && !m?.private && Number.isFinite(remote?.total)) {
       const words = metricText(remote.text || m?.text || h?.text || '');
       const total = lower(m, 'value') || lower(remote, 'total') ? '<small class="pj-atleast">至少</small>' : '';
       const { cadence, desktop } = m ? lineOf(m) : {};
