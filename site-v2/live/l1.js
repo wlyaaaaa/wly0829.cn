@@ -352,9 +352,11 @@
       <div class="fold" data-part="changes-box"><div><ul class="rows project-changes"></ul><button class="more" type="button" hidden>再看一些 ›</button></div></div>
       <div class="project-groups" data-part="main"></div>
       <nav class="card__foot project-footer" aria-label="项目卡相关入口">
-        <a class="more" data-part="artifacts" hidden></a>
-        <a class="more" data-part="unpushed" hidden></a><a class="more" data-part="frozen"></a>
-        <span data-part="published" hidden></span>
+        <div style="display:flex;flex:auto;flex-wrap:inherit;align-items:inherit;gap:inherit">
+          <a class="more" data-part="artifacts" hidden></a>
+          <a class="more" data-part="unpushed" hidden></a><a class="more" data-part="frozen"></a>
+          <span data-part="published" hidden></span>
+        </div>
       </nav>`,
   };
   const parts = {};
@@ -571,6 +573,8 @@
     }
     const recent = data?.recent_artifacts;
     artifacts.hidden = !recent?.href;
+    // Keep the original inset when this first footer link is absent.
+    artifacts.parentElement.style.marginLeft = artifacts.hidden ? '0' : '';
     if (!artifacts.hidden) {
       artifacts.href = route(recent.href);
       paintHTML(artifacts, keepWord(`成品${recent.count_7d != null ? ` · 近 7 天 ${recent.count_7d} 件` : ''} ›`));
