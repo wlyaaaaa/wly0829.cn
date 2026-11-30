@@ -2,6 +2,7 @@
   'use strict';
   const id = new URLSearchParams(location.search).get('id');
   const U = window.LiveUI, { esc } = U;
+  document.body.dataset.equipmentProject = id;
   const pending = '待补读数', nightly = '计划任务 · 每晚核对', live = '接口实时 · 每 10 分钟读';
   const projects = { chineseasr: 'chinese-asr', localocr: 'localocr', proxyclean: 'proxyclean' };
   const fmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -75,7 +76,7 @@
     const started = date(dictation?.started_at), ready = date(dictation?.model_ready_at), lastText = date(dictation?.last_text_at), lastModel = date(dictation?.last_recognition_at);
     const speed = dictation?.cpu_checked && Number.isFinite(dictation.sample_count) && Number.isFinite(dictation.median_seconds)
       ? ` · 此前 ${number(dictation.sample_count)} 次，中位 ${number(dictation.median_seconds)} 秒` : '';
-    const speedScope = speed ? '这批历史用时按识别前后各 1 秒配对 CPU 采样，采样未到 100%。'
+    const speedScope = speed ? '这批历史用时只计模型识别，按识别前后各 1 秒配对 CPU 采样，采样未到 100%。'
       : Number.isFinite(dictation?.sample_count) && dictation.sample_count > 0 ? '留存的用时待和当时的 CPU 采样核对。' : '';
     card('ready', '现在能用吗', live, [
       subsection('录音文件', `<p>${fileLine}${fileCounts ? ` · ${esc(fileCounts)}` : ''}</p>${row('最近一次本地转写', timed('local_latest'), cut(m.local_latest))}`),
