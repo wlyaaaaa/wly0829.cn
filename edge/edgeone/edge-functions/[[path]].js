@@ -2,6 +2,7 @@ const prefix = '/computer-access/live/v1/';
 const origins = new Set(['https://wly0829.cn', 'https://www.wly0829.cn']);
 const OSS_FALLBACK_URL = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
 const FALLBACK_POLICY = 'policy-11'; // Same generation as the PCConfig exporter and live client.
+const HOST_WATCH_URL = 'https://script.google.com/macros/s/AKfycbwxbVyy0EAmNy3WPr6C0ngEy1WaUOSakCzlAlleLWkEE2TgFGT6vu1bL-Kz0wxAi5O7Nw/exec';
 async function transformBytes(stream, bytes) {
   const writer = stream.writable.getWriter(), reader = stream.readable.getReader();
   const reading = async () => {
@@ -60,8 +61,24 @@ async function cloudSnapshot(resource) {
   return {at, audience: proof.audience, hostOffAt: shutdown ? new Date(value.at).toISOString() : null,
     lastSeen: Number.isFinite(received) && received <= instant ? new Date(received).toISOString() : null};
 }
+
+async function externalShutdown() {
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 2500);
+  try {
+    const response = await fetch(HOST_WATCH_URL, {cache: 'no-store', signal: controller.signal});
+    if (!response.ok) return null;
+    const value = await response.json(), now = Date.now();
+    const checked = Date.parse(value?.checked_at), off = Date.parse(value?.host_off_at);
+    if (value?.state !== 'offline' || !Number.isFinite(checked) || !Number.isFinite(off) ||
+        checked > now || now - checked > 30 * 60_000 || checked - off < 20 * 60_000) return null;
+    return new Date(off).toISOString();
+  } catch { return null; }
+  finally { clearTimeout(timer); }
+}
+
 export default async function onRequest({request, env = {}}) {
   const url = new URL(request.url), old = url.pathname === '/computer-access/state';
+  const screen = url.pathname === prefix + 'screen';
   const instant = Date.now(), now = new Date(instant).toISOString(), device = request.headers.get('X-Cockpit-Device') || '';
   const validDevice = /^[A-Za-z0-9_-]{43}$/.test(device);
   const headers = new Headers({'Cache-Control': 'no-store', Vary: old ? 'Origin, Accept-Encoding, X-Cockpit-Device' : 'X-Cockpit-Device, Origin, Accept-Encoding', Date: new Date(instant).toUTCString()});
@@ -127,25 +144,28 @@ export default async function onRequest({request, env = {}}) {
     return new Response(body, {status: upstream.status, headers});
   } catch { if (old) return new Response('Upstream unavailable', {status: 504, headers}); }
   finally { clearTimeout(timer); }
-  headers.set('X-Live-Connection', connection);
-  try {
-    const query = new URLSearchParams(url.searchParams);
-    query.delete('refresh');
-    query.delete('opened');
-    const variant = String(query);
-    const resource = url.pathname.slice(prefix.length) + (variant ? '?' + variant : '');
-    const {at, audience, hostOffAt, lastSeen} = await cloudSnapshot(resource);
-    const confirmed = connection === 'unreachable' && hostOffAt;
-    if (lastSeen) headers.set('X-Live-Last-Seen', lastSeen);
-    if (confirmed) {
-      headers.set('X-Live-Connection', 'host-off');
-      headers.set('X-Live-Offline-Since', hostOffAt);
-    }
-    headers.set('X-Live-Source', 'oss');
-    headers.set('X-Live-Fallback-Policy', FALLBACK_POLICY);
-    headers.set('X-Live-Fallback-Audience', audience);
-    headers.set('ETag', `"live-fallback-${audience}"`);
-    return reply({error: 'snapshot_metadata_only', at, now,
-      ...(confirmed ? {host_off_basis: 'windows_poweroff', host_off_at: hostOffAt} : {})}, 503);
-  } catch { return fail('snapshot_unavailable', '云端还没有最后一份'); }
+  headers.set('X-Live-Connection', screen ? 'unreachable' : connection);
+  const query = new URLSearchParams(url.searchParams);
+  query.delete('refresh');
+  query.delete('opened');
+  const variant = String(query);
+  const resource = url.pathname.slice(prefix.length) + (variant ? '?' + variant : '');
+  // 回源已用掉最多 10 秒，两路云端读取并行，避免探测再给浏览器的 15 秒限时叠加等待。
+  const probe = externalShutdown();
+  const snapshot = await cloudSnapshot(screen ? undefined : resource).catch(() => null);
+  const windowsOff = screen || connection === 'unreachable' ? snapshot?.hostOffAt : null;
+  const offAt = windowsOff || await probe;
+  const shutdown = offAt ? {host_off_basis: windowsOff ? 'windows_poweroff' : 'external_dual_probe', host_off_at: offAt} : null;
+  if (shutdown) {
+    headers.set('X-Live-Connection', 'host-off');
+    headers.set('X-Live-Offline-Since', offAt);
+  }
+  if (screen || !snapshot) return shutdown ? reply({...shutdown, now}, 503)
+    : fail('snapshot_unavailable', screen ? '连不上电脑' : '云端还没有最后一份');
+  if (snapshot.lastSeen) headers.set('X-Live-Last-Seen', snapshot.lastSeen);
+  headers.set('X-Live-Source', 'oss');
+  headers.set('X-Live-Fallback-Policy', FALLBACK_POLICY);
+  headers.set('X-Live-Fallback-Audience', snapshot.audience);
+  headers.set('ETag', `"live-fallback-${snapshot.audience}"`);
+  return reply({error: 'snapshot_metadata_only', at: snapshot.at, now, ...shutdown}, 503);
 }
