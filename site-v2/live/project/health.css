@@ -70,10 +70,10 @@
 .hl-cut { margin-left: auto; padding: 0 4px 0 12px; font-size: 12.5px; line-height: 18px; color: #5f5e58; white-space: nowrap; }
 
 /* ============ 下面三块：左（AI 答到哪天／更多数据）、中（AI 能分析哪些数据）、右（简报） ============ */
-.page--project #pj-board.pj-board--health:not(.is-single) { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; }
-.pj-board--health:not(.is-single) > #pj-main { grid-template-rows: auto 1fr; align-content: stretch; }
+.page--project #pj-board.pj-board--health:not(.is-single) { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: stretch; }
+.pj-board--health:not(.is-single) > #pj-main { grid-template-rows: auto 1fr; align-content: stretch; align-items: stretch; }
 .pj-board--health:not(.is-single) > #pj-main:has(> [data-card="health-kinds"]) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
-.pj-board--health:not(.is-single) > #pj-side { grid-template-rows: auto 1fr; align-content: stretch; }
+.pj-board--health:not(.is-single) > #pj-side { grid-template-rows: auto; }
 .pj-board--health > #pj-main > [data-card="health-answer"] { grid-column: 1; grid-row: 1; }
 .pj-board--health > #pj-main > [data-card="health-more"] { grid-column: 1; grid-row: 2; }
 .pj-board--health > #pj-main > [data-card="health-kinds"] { grid-column: 2; grid-row: 1 / span 2; }
@@ -155,6 +155,11 @@
 .hl-grp li > span { min-width: 0; color: var(--ink); text-wrap: pretty; }
 .hl-grp li > span small { display: block; font-size: 11.5px; color: #5f5e58; }
 .hl-grp li > b { flex: none; white-space: nowrap; font-weight: 700; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+@media (min-width: 1101px) {
+  .pj-card[data-card="health-more"], #health-more, #health-more .hl-grp { display: flex; flex-direction: column; }
+  #health-more, #health-more > .pj-viz, #health-more .hl-grp ul { flex: 1; }
+  #health-more .hl-grp ul { display: flex; flex-direction: column; justify-content: space-between; }
+}
 
 /* —— 最近的简报：日期时间、取回方式小签、资料到哪天、在电脑上打开 —— */
 .hl-briefs { container-type: inline-size; margin: 0; padding: 0; list-style: none; }

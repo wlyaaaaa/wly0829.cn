@@ -113,8 +113,8 @@
         const current = week.items.slice(0, 5), earlier = editions[index + 1]?.items || [];
         const items = [...current, ...earlier.filter(it => !current.some(item => item.change === it.change)).slice(0, 5 - current.length)].map((it, i) => {
           const href = it.href || (it.skill === 'cockpit' ? '/wly0829-cn/project.html#project-15' : '');
-          const example = esc(`可以这样说：${it.say}`);
-          return `<li>${href ? link(href, it.change, false) : `<b>${esc(it.change)}</b>`}${i >= current.length ? ' <span class="ab-prev-week">上一期</span>' : ''}<small title="${example}">${example}</small></li>`;
+          const example = esc(`${i >= current.length ? '上一期 · ' : ''}可以这样说：${it.say}`);
+          return `<li>${href ? link(href, it.change, false) : `<b>${esc(it.change)}</b>`}<small title="${example}">${example}</small></li>`;
         }).join('');
         return `<ul class="ab-new"${index === page ? '' : ' inert'}>${items}</ul>`;
       }).join('');

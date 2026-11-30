@@ -61,9 +61,9 @@
 @media (min-width: 1101px) {
   .page--project #pj-board.pj-board--manual { grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); }
   .mn-viewer-owner .mn-row { column-gap: 4px; }
-  .mn-viewer-public [data-card="manual-recent"] { display: flex; flex-direction: column; }
-  .mn-viewer-public #manual-recent, .mn-viewer-public #manual-recent > .pj-viz { display: flex; flex: 1; flex-direction: column; }
-  .mn-viewer-public #manual-recent .mn-rows { display: grid; flex: 1; grid-auto-rows: 1fr; }
+  [data-card="manual-recent"]:has(> #manual-recent.mn-viewer-public) { display: flex; flex-direction: column; }
+  #manual-recent.mn-viewer-public, #manual-recent.mn-viewer-public > .pj-viz { display: flex; flex: 1; flex-direction: column; }
+  #manual-recent.mn-viewer-public .mn-rows { display: grid; flex: 1; grid-auto-rows: 1fr; }
 }
 /* 访客版：一行写成“类别 · 标题 · 日期”，箭头靠右 */
 .mn-viewer-public .mn-row { grid-template-columns: minmax(0, 1fr) auto; }

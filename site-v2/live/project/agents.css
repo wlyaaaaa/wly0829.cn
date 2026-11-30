@@ -126,7 +126,6 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents :is(.ab-new, .ab-links) li { border-bottom: 1px solid var(--hair); padding: 7px 0; line-height: 1.45; }
 .pj-board--agents :is(.ab-new, .ab-links) li:last-child { border-bottom: 0; }
 .pj-board--agents .ab-new li > :is(b, .ab-link) { color: var(--ink); }
-.pj-board--agents .ab-prev-week { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .pj-board--agents .ab-new li > .ab-link:is(:hover, :focus-visible) {
   color: var(--pj-accent-ink);
   text-decoration: underline;
