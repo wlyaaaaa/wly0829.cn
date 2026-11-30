@@ -153,7 +153,7 @@
   };
   function roundText(round) {
     if (pcOffline() || round?.read_error) return round?.text;
-    if (roundOnTime()) return `手机约 30 分钟采一次，上次 ${U.time(round.at)} 采的，下一轮还没到`;
+    if (roundOnTime()) return `手机约 30 分钟采一次，上次 ${window.Live.automaticTime(round.at)} 采的，下一轮还没到`;
     const age = seconds(phone?.at) - seconds(round?.at);
     return round?.state === 'offline' && age > PENDING_SECONDS
       ? `手机已经 ${Math.ceil(age / 60)} 分钟没采了，超过 35 分钟算晚` : round?.text;
@@ -736,7 +736,7 @@
       const runs = d?.runs24h, runText = typeof runs === 'number' ? `跑了 ${lowerText(d, 'runs24h', runs)} 次`
         : runs ?? U.collectionText('运行次数', d, null, 'runs24h');
       return `${window.PhoneDraw10?.diagnosis(d?.diagnosis, viewer) || ''}${d?.since ? '' : paragraph(d?.text)}
-        <dl class="phone-details">${collectionChain(d)}${phoneAutomatic('32')}</dl>
+        <dl class="phone-details phone-collection-chain">${collectionChain(d)}${phoneAutomatic('32')}</dl>
         <h3 class="use-two__k">最近的空档</h3><ul class="rows">${gaps}</ul>
         ${pcOffline() && runs == null ? '' : `<p class="use-note">个人采集 ${fh(d?.app_version ?? unread(), '采集版本')} · 近 24 小时${fh(runText, '采集次数')}</p>`}${helpers}${sms}
         <p class="phone-links"><a href="${route('/live/notifications/')}">通知发送回执 ›</a>
