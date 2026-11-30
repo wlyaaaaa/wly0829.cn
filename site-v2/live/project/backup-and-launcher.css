@@ -2,11 +2,6 @@
 #pj-board[data-b2] > #pj-main { grid-template-columns: repeat(10, minmax(0, 1fr)); }
 #pj-board[data-b2] > #pj-main > .pj-card { grid-column: span 5; overflow-wrap: anywhere; }
 #pj-board[data-b2] > #pj-main > :is([data-card="restore"], [data-card="verification"]) { grid-column: 1 / -1; }
-#pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card="config"] { grid-area: 1 / 1 / span 2 / span 6; }
-#pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card="wechat"] { grid-area: 1 / 7 / 2 / -1; }
-#pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card="repo"] { grid-area: 2 / 7 / 3 / -1; }
-#pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card="artifacts"] { grid-column: span 6; }
-#pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card="changes"] { grid-column: span 4; }
 #pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card="b2-go"] { grid-column: 1 / -1; }
 #pj-board[data-b2="ai-cli-profile-manager"] > #pj-main > [data-card="unpushed"] { grid-column: 1 / -1; }
 #pj-board[data-b2] > #pj-main > .pj-card > .pj-sec:first-of-type > .pj-part > b { font-size: 21px; }
@@ -41,6 +36,11 @@
 .b2-jumps a > :last-child { margin-inline-start: auto; }
 .b2-jumps li:last-child a { border: 0; }
 @media (min-width: 1001px) {
+  #pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card="config"] { grid-area: 1 / 1 / span 2 / span 6; }
+  #pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card="wechat"] { grid-area: 1 / 7 / 2 / -1; }
+  #pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card="repo"] { grid-area: 2 / 7 / 3 / -1; }
+  #pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card="artifacts"] { grid-column: span 6; }
+  #pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card="changes"] { grid-column: span 4; }
   #pj-board[data-b2="devconfig-backup"] .b2-jumps { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
   #pj-board[data-b2="devconfig-backup"] .b2-jumps li:last-child { grid-column: 1 / -1; }
 }
@@ -57,17 +57,20 @@
 .b2-stored-total { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; color: #08773e; }
 .b2-stored-total strong { font-size: clamp(32px, 3.5vw, 53px); line-height: 1.12; }
 .b2-stored-total > span { color: var(--ink); border-inline-start: 1px solid var(--hair); padding-inline-start: 12px; margin-inline-start: 5px; }
-.b2-stored-lines .b2-line { line-height: 22px; padding-block: 6px; }
+:is(.b2-stored-lines, .b2-repo-lines) .b2-line { line-height: 22px; padding-block: 6px; }
+#pj-board[data-b2="devconfig-backup"] .b2-repo-lines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+#pj-board[data-b2] [data-card="repo"] > #unpushed { margin-top: 8px; padding-top: 8px; }
+#pj-board[data-b2] [data-card="repo"] .pj-cut { white-space: nowrap; }
 .b2-disk-total { background: rgb(0 166 80 / .10); padding-inline: 10px; border-radius: 8px; }
 .b2-disk-total .b2-line { border: 0; }
-#pj-board[data-b2] :is([data-card="ledger"], [data-card="config"], #ledger, #config, #ledger .pj-viz, #config .pj-viz) { display: flex; flex-direction: column; }
-#pj-board[data-b2] :is(#ledger, #config, #ledger .pj-viz, #config .pj-viz) { flex: 1; }
-:is(#ledger, #config) .b2-foot { margin-top: auto; }
+#pj-board[data-b2] :is([data-card="config"], #config, #config .pj-viz) { display: flex; flex-direction: column; }
+#pj-board[data-b2] :is(#config, #config .pj-viz) { flex: 1; }
+#config .b2-foot { margin-top: auto; }
 .b2-growth-window > span { white-space: nowrap; }
 #growth .b2-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.b2-bar { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); align-items: center; gap: 9px; margin-block: 6px; }
+.b2-bar { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr) 8em; align-items: center; gap: 9px; margin-block: 6px; }
 .b2-bar__track { position: relative; min-height: 17px; background: rgba(102, 119, 130, .16); border-radius: 5px; overflow: hidden; }
-.b2-bar__track small { position: relative; display: block; color: var(--ink); text-align: right; padding-inline: 7px; line-height: 17px; }
+.b2-bar > small { color: var(--ink); text-align: right; white-space: nowrap; }
 .b2-bar__track > span { position: absolute; inset: 0 0 0 auto; background: rgba(102, 119, 130, .39); }
 .b2-bar__track > .is-new { background: #00a650; }
 .b2-module-number { font-size: clamp(25px, 3.2vw, 43px); color: #08773e; line-height: 1; }
@@ -97,7 +100,7 @@
 .b2-artifact-footer > :not([data-p="head"], [data-p="main"]) { grid-column: 1 / -1; }
 .b2-artifact-footer .row.b2-artifact-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; padding: 3px 0; border: 0; }
 .b2-artifact-inline .acts { display: inline-flex; margin: 0; }
-.b2-artifact-inline .pj-at { white-space: nowrap; margin: 0; }
+.b2-artifact-inline .pj-at { align-self: center; white-space: nowrap; margin: 0; }
 @media (max-width: 1050px) {
   .b2-recovery { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
   .b2-recovery > .b2-stat, .b2-recovery > .b2-schedule { grid-column: 1 / -1; }
@@ -107,11 +110,9 @@
   .b2-verification > :last-child { grid-column: 1 / -1; border: 0; padding: 0; }
 }
 @media (max-width: 1000px) {
-  #pj-board[data-b2="devconfig-backup"] > #pj-main { grid-template-columns: minmax(0, 1fr); }
-  #pj-board[data-b2="devconfig-backup"] > #pj-main > [data-card] { grid-area: auto / 1 / auto / -1; }
+  #pj-board[data-b2] > #pj-main { grid-template-columns: minmax(0, 1fr); }
+  #pj-board[data-b2] > #pj-main > [data-card] { grid-column: 1 / -1; }
   #config .b2-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #pj-board[data-b2="ai-cli-profile-manager"] > #pj-main > :is([data-card="installed"], [data-card="aicli-interface"]) { grid-column: 1 / -1; }
-  #pj-board[data-b2="codex-memory"] > #pj-main > :is([data-card="stored"], [data-card="growth"], [data-card="ledger"], [data-card="changes"]) { grid-column: 1 / -1; }
   #pj-board[data-b2] .b2-artifact-footer { grid-template-columns: minmax(0, 1fr) max-content; }
   .b2-artifact-footer > [data-p="head"] > a:last-child { grid-area: 1 / 2; }
   .b2-artifact-footer > [data-p="main"] { grid-area: 2 / 1 / 3 / -1; }

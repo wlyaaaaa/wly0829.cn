@@ -33,6 +33,18 @@
   const icon = key => paths[key] ? `<svg class="b2-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[key]}"/></svg>` : '';
   const headingIcon = key => icon(({ 'dev-retained': 'artifacts', restore: 'repo', stored: 'config', installed: 'aicli', 'aicli-interface': 'aicli', unpushed: 'file' })[key] || key);
   const settings = { separateHistory: true, fixedGrid: true, changeLabel: '最近改动', headingIcon, compactChangeNotes: true };
+  const repoLines = (...rows) => `<div class="b2-repo-lines">${rows.join('')}</div>`;
+
+  function repoCutoffs(left) {
+    const repo = left.find(b => b.key === 'repo'), local = left.find(b => b.key === 'unpushed');
+    if (!repo || !local || local.note.hidden) return;
+    const cutoff = local.note.textContent.replace(/^数据截至\s*/, '').trim();
+    if (!cutoff) return;
+    const size = repo.cut.hidden ? '' : repo.cut.textContent.replace(/^截至\s*/, '').trim();
+    U.html(repo.cut, esc(join(size && '规模截至 ' + size, '改动截至 ' + cutoff)), false);
+    repo.cut.hidden = false;
+    local.note.hidden = true;
+  }
 
   function common(proj, graph, board, h) {
     board.dataset.b2 = proj.id;
@@ -85,7 +97,7 @@
   pages['devconfig-backup'] = {
     ...settings,
     ownsSections: true, reads: ['backups', 'tasks'], artifactLabel: '', compactArtifacts: true,
-    artifactFileIcon: true, unpushedGroup: 'repo', pictureSide: 'right',
+    artifactFileIcon: true, unpushedGroup: 'repo', orderSections: repoCutoffs, pictureSide: 'right',
     grid: ['config', 'wechat', 'repo', 'artifacts', 'changes', 'b2-go'],
     headline(m) {
       const { available, planned, optional_absent } = m?.value || {};
@@ -123,7 +135,8 @@
         card('dev-retained', '留着的包', paragraph(join(Number.isFinite(retained) && '本机留着 ' + read(retained, '个配置包'),
           Number.isFinite(configuredKeep) && retained > configuredKeep && boundary.warning_count > 0 && '通常留 ' + n(configuredKeep) + ' 个，这轮有文件告警，多留一份已核验的包')) +
           line('当前包名', v('package_name'))),
-        card('repo', '仓库', line('自有文档', read(v('docs_files'), '个')) + line('自有代码（含测试）', read(v('code_files'), '个')), metric('code_files')),
+        card('repo', '仓库', repoLines(line('自有文档', read(v('docs_files'), '个')),
+          line('自有代码（含测试）', read(v('code_files'), '个'))), metric('code_files')),
         card('b2-go', '去实况里看', jump([backup('devconfig'), '备份页 · 开发配置的每个副本', 'repo'],
           [backup('wechat'), '备份页 · 微信原件的每个副本', 'wechat'], [project('pcconfig', '#pc-recovery'), '电脑大本营 · 整台电脑出事怎么恢复', 'aicli'],
           [project('codex-memory'), 'AI 存档室 · 对话备份', 'artifacts'], ['/devconfig-backup/project.html', '讲解 · 换机时怎么搬回去', 'ledger'])),
@@ -142,8 +155,8 @@
   pages['codex-memory'] = {
     ...settings,
     ownsSections: true, reads: ['backups', 'tasks'],
-    unpushedGroup: 'repo', changes: { shown: 4 },
-    grid: ['restore', 'stored', 'growth', 'ledger', 'changes', 'repo', 'b2-go'],
+    unpushedGroup: 'repo', orderSections: repoCutoffs, changes: { shown: 4 },
+    grid: ['restore', 'stored', 'growth', 'repo', 'changes', 'ledger', 'b2-go'],
     headline(m) {
       const count = m?.value ?? m?.count;
       if (Number.isFinite(count)) return { label: '备好的未归档对话', value: count, unit: '份' };
@@ -162,7 +175,7 @@
       const bar = (label, count, change, text, positive) => {
         const percent = Number.isFinite(change) && count > 0 ? Math.max(0, Math.min(change / count * 100, 100)) : 0;
         return `<div class="b2-bar"><span>${label}</span><b>${esc(read(count, '份') || missing)}</b><span class="b2-bar__track">
-          <span class="${positive ? 'is-new' : ''}" style="width:${percent}%"></span><small>${esc(Number.isFinite(change) ? text + ' ' + read(change, '份') : missing)}</small></span></div>`;
+          <span class="${positive ? 'is-new' : ''}" style="width:${percent}%"></span></span><small>${esc(Number.isFinite(change) ? text + ' ' + read(change, '份') : missing)}</small></div>`;
       };
       const scope = (v('comparison_window') || '').match(/当前存档 ([\d\s:-]+)；上一份 ([\d\s:-]+)/);
       const ledgerProgress = v('ledger_progress') || {};
@@ -201,8 +214,8 @@
           metric('ledger_progress').at ? metric('ledger_progress') : metric('codex_ledger')),
         card('repo', '仓库和旧东西', line('留下的旧配置小快照', read(v('old_config_snapshots'), '份'), '已停用') +
           paragraph('现在的设置归配置搬家箱。') + link(project('devconfig-backup','#config'), '看配置搬家箱') +
-          line('自有文档', join(read(v('docs_files'), '个'), read(v('docs_nonspace_chars'), '字'))) +
-          line('自有代码（含测试）', read(v('code_files'), '个')), metric('old_config_snapshots')),
+          repoLines(line('自有文档', join(read(v('docs_files'), '个'), read(v('docs_nonspace_chars'), '字'))),
+            line('自有代码（含测试）', read(v('code_files'), '个'))), metric('old_config_snapshots')),
         card('b2-go', '去实况里看', jump([backup('codex_conversations'), '备份页 · 对话的每个副本'],
           ['/live/agents/#skills-used','智能体 · 技能用了多少'], ['/live/agents/#talk','智能体 · 某句原话当时怎么说的'],
           ['/codex-memory/对话存得牢.html','讲解 · 对话存得牢'], ['/codex-memory/换机不丢对话.html','讲解 · 换机不丢对话'])),
@@ -243,11 +256,11 @@
       const short = value => typeof value === 'string' ? value.replace(/^(\d\d)-(\d\d)/, (_, a, b) => `${+a}月${+b}日`)
         .replace('用过旧版本','（旧版）').replaceAll('；', ' · ') : '';
       const timeline = [
-        [short(v('last_agent_pass')), '最后一次真干活过关'], [short(v('latest_agent')), '最近一次真干活测试'],
-        [short(v('last_text_pass')), '最近一次回话通过'], [short(v('latest_test')), '最近一次测试'],
+        [short(v('last_agent_pass')), '真干活过关'], [short(v('latest_agent')), '真干活测试'],
+        [short(v('last_text_pass')), '回话通过'], [short(v('latest_test')), '最近测试'],
       ].filter(([at]) => at).map(([at, label]) => {
         const stamp = /^(\d+)月(\d+)日 (\d\d):(\d\d)(?::\d\d)?\s*(?:·\s*)?(.*)$/.exec(at);
-        return stamp ? { date: `${stamp[1]}月${stamp[2]}日`, time: `${stamp[3]}:${stamp[4]}`, state: stamp[5], label,
+        return stamp ? { date: `${stamp[1]}月${stamp[2]}日`, time: `${stamp[3]}:${stamp[4]}`, state: stamp[5].replace(/^（旧版）$/, '旧版'), label,
           sort: stamp.slice(1, 5).reduce((value, part) => value * 100 + Number(part), 0) } : { date: at, label, sort: 0 };
       }).sort((a, b) => a.sort - b.sort);
       const localProfiles = current.profiles ?? v('profiles'), currentAgent = v('current_agent'), recent = join(read(v('tested7'), '套'),
