@@ -32,8 +32,11 @@
 @media (max-width: 1024px) {
   .ah-grid:has(.ah-flow--words) { grid-template-columns: minmax(0, 1fr); }
   .ah-grid:has(.ah-flow--words) .ah-side { position: static; }
-  .ah-flow--words { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ah-flow--words li:nth-child(odd)::before { content: none; }
+}
+.ah-card:has(> .ah-flow) { container-type: inline-size; }
+@container (max-width: 740px) {
+  .ah-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ah-flow li:nth-child(odd)::before { content: none; }
 }
 
 .ah-prompt { margin-top: 10px; }
