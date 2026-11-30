@@ -154,13 +154,17 @@
 .ag-hooktable tr:has(.ag-heat-copy) td { vertical-align: top; }
 #hooks-push td { padding-inline: 12px; border-left: 2px solid var(--tp-hair); font-size: clamp(12px, 1.25vw, 14px); }
 @media (max-width: 1024px) {
+  .ag-hooktotals { grid-template-columns: 104px repeat(5, max-content) minmax(0, 1fr); column-gap: 6px; }
   .ag-hooktable thead th:first-child { width: 82px; }
   .ag-hooktable th:first-child { padding-inline: 6px; }
   .ag-hooktable tbody th { white-space: normal; }
   .ag-heat button { padding-left: 8px; column-gap: 4px; }
   .ag-heat-stats, .ag-heat-copy { padding-left: 4px; }
   .ag-heat-stats { column-gap: 4px; }
-  .ag-heat-stats > :nth-child(3) { min-width: 3em; }
+  .ag-heat-stats > :first-child { padding-right: 4px; }
+  .ag-heat-stats > :nth-child(3) { min-width: 2.65em; }
+  [data-cell="compact/claude"] .ag-heat-copy { font-size: 12px; }
+  [data-cell="compact/claude"] .ag-heat-copy .ag-keep:not(.ag-heat-unit) { white-space: normal; }
   .ag-heat-stats:has(.ag-heat-no-count) { grid-area: 1 / 1 / 2 / -1; }
   .ag-heat-no-count { flex-basis: 100%; text-align: left; }
   #hooks-push td { padding-inline: 8px; }

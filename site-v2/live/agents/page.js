@@ -381,7 +381,7 @@
     }
     const units = /(\d[\d,.]*(?: 万)? (?:token|分钟|小时|秒|次))/u;
     const notes = list(d.hook_grid_notes?.[station]?.[h.id]).map(note =>
-      F(note).split(units).map((part, i) => i % 2 ? keep(part) : keepWords(part)).join('')).filter(Boolean);
+      F(note).split(units).map((part, i) => i % 2 ? `<span class="ag-keep ag-heat-unit">${part}</span>` : keepWords(part)).join('')).filter(Boolean);
     const cell = hv?.cells?.[station]?.[h.id];
     const group = hooks.filter(r => r.host === h.name && stationOf(r) === station);
     const count = group.length;
