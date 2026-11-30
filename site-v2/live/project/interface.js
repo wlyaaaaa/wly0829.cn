@@ -38,7 +38,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
       <span aria-live="polite"></span>
       <button type="button" class="more" data-page-step="1">下一页 ›</button>
     </nav>` : ''}
-    ${embedded && note ? `<p>${esc(note)}</p>` : ''}
+    ${note ? `<p class="pj-interface-note">${esc(note)}</p>` : ''}
     <dialog class="pj-interface-view" aria-label="界面大图">
       <p class="pj-interface-status" role="status" hidden></p>
       <figure><img decoding="async" alt="" hidden></figure>

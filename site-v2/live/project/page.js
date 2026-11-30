@@ -30,8 +30,10 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
+  const readingProjects = new Set(['chineseasr', 'localocr', 'proxyclean']);
   const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
-    : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css'] : null;
+    : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
+      : readingProjects.has(id) ? ['/live/project/equipment.js', '/live/project/equipment.css'] : null;
   if (plugin) {
     const [script, href] = plugin;
     const style = Object.assign(document.createElement('link'), { rel: 'stylesheet', href });
@@ -56,7 +58,11 @@
     hero.toggleAttribute('data-wide', look?.layout === 'wide');
     if (look) { hero.dataset.look = key; hero.style.setProperty('--pj-glow-a', look.glow[0]); hero.style.setProperty('--pj-glow-b', look.glow[1]); }
     else { delete hero.dataset.look; hero.style.removeProperty('--pj-glow-a'); hero.style.removeProperty('--pj-glow-b'); }
-    for (const img of hero.querySelectorAll('.card__pic img, .card__tint')) img.src = look?.img || '/live/img/projects.webp';   // 图址写全在 looks.json 里，构建才认得出、收得进
+    hero.toggleAttribute('data-full-art', !!look?.hero);
+    for (const img of hero.querySelectorAll('.card__pic img, .card__tint')) {
+      if (look?.hero && img.classList.contains('card__tint')) img.removeAttribute('src');
+      else img.src = look?.hero || look?.img || '/live/img/projects.webp';
+    }
   }
   const looks = window.LiveProjectLook.load();
   // 这一页的底色：这个项目自己的两色（共用小件 LiveProjectLook：looks.json 的 glow，没登记的按项目固定分）；冻结的项目颜色收一点
@@ -347,12 +353,17 @@
     const legacy = canShorten && /。；/.test(title) && /^(E\d+)\s*[｜|：:]\s*([^。！？\n]+[。！？])/.exec(title);
     const brief = canShorten ? trim(it.display_title) || null : null, version = canShorten && /^(E\d+)\s*[｜|：:]/.exec(title)?.[1];
     const display = typeof brief === 'string' && brief && version && !/^E\d+\b/.test(brief) ? `${version}｜${brief}` : brief ?? (legacy ? `${legacy[1]}｜${legacy[2]}` : title);
-    const nameHidden = projectViewer === 'public' && [it.recent_title, it.title].some(v => restricted(v) || /(?:仅本人可见|可信设备可见)$/.test(sp(v)));
+    const titleCandidates = custom?.artifactTitles ? [field] : [it.recent_title, it.title];
+    const nameHidden = projectViewer === 'public' && titleCandidates.some(v => restricted(v) || /(?:仅本人可见|可信设备可见)$/.test(sp(v)));
     const rulesVersion = it.kind === 'rules' && version;
     const caption = rulesVersion ? `${rulesVersion} 规则更新` : it.recent_title || (canShorten ? title : '已登记的成品');
-    const name = nameHidden ? '成品名称仅本人可见' : titleVisible ? [!canShorten && proj?.name && text(proj.name), text(caption)].filter(Boolean).join(' · ') : '';
+    const compactTitle = custom?.artifactTitles && typeof title === 'string' ? title.replace(/\b([a-f0-9]{8})[a-f0-9]{52}([a-f0-9]{4})(?=\.)/gi, '$1…$2') : title;
+    const name = nameHidden ? '成品名称仅本人可见' : titleVisible
+      ? custom?.artifactTitles ? text(compactTitle) : [!canShorten && proj?.name && text(proj.name), text(caption)].filter(Boolean).join(' · ')
+      : '';
     // M684：本人版成品名称旁按后台 visitor_labels.title 挂签；后台还没标、但访客版另有名字（public_title 和本人版的名字不一样）的，就是成品改了名字，挂第二种签。
-    const renamed = projectViewer === 'owner' && typeof it.public_title === 'string' && it.public_title.trim() && it.public_title.trim() !== U.fieldText(it.recent_title || it.title, projectViewer).trim();
+    const ownerTitle = custom?.artifactTitles ? it.title : it.recent_title || it.title;
+    const renamed = projectViewer === 'owner' && typeof it.public_title === 'string' && it.public_title.trim() && it.public_title.trim() !== U.fieldText(ownerTitle, projectViewer).trim();
     // 整条只给本人的成品（visibility: 'owner'，或后台标了整块 hidden）：本人版名称后挂“访客看不到”，点开写访客版看不到这份成品的标题和内容
     // 只在最外面挂一个（LOOKS1126 ②）：这个项目整个访客看不到时，页头已挂“访客看不到”，成品各行一个签都不再挂；
     // 只是这份成品整条看不到时，签挂在名称旁，“在电脑上打开”旁不再重复挂
@@ -378,17 +389,23 @@
     const openTag = quiet || whole ? '' : U.visitorLabel(it, 'open', '这份成品的正文', projectViewer);
     const action = target ? projectViewer === 'public' && typeof target.href === 'string'
       ? `<a class="btn btn--sm" href="${esc(target.href)}"${/^https?:/i.test(target.href) ? ' target="_blank" rel="noopener"' : ''} data-mo-press>${esc(target.label)}</a>${U.visitorLabel(it, 'open', '这份成品的正文', projectViewer)}`
-      : pcActions(item, [target]) + (quiet || whole ? '' : openTag || (openNote ? U.visitorHiddenTag('这份成品的正文', `访客版在打开链接的位置写：${openNote}`, projectViewer) : '')) : '';
+      : pcActions(item, [target]) + (quiet || whole || custom?.artifactTitles ? '' : openTag || (openNote ? U.visitorHiddenTag('这份成品的正文', `访客版在打开链接的位置写：${openNote}`, projectViewer) : '')) : '';
     const noteLine = !artifactVersion && openNote && projectViewer === 'public' ? `<p class="row__sub">${esc(openNote)}</p>` : '';
     const canOpen = projectViewer === 'owner' && target && (typeof target.href === 'string' || !!target.href?.target && !!target.href?.item_id);
     const note = canOpen ? '' : marker(it, projectViewer, it.hidden_what || '产物文件');
     // 没写说明就不写这一行（原来的兜底句“这项成品已有登记，内容说明待补充。”两版读着都像没写）
-    const explanation = titleVisible ? it.recent_detail || '' : '';
+    const explanation = titleVisible && !custom?.artifactTitles ? it.recent_detail || '' : '';
     const solution = canShorten && typeof it.solves === 'string' ? it.summary_zh || it.solves : it.solves;
     const distinctSolution = ![explanation, ...changes].some(value =>
       U.fieldText(value, projectViewer).trim() === U.fieldText(solution, projectViewer).trim());
     const knownSolution = solution && distinctSolution && !/^(?:没有|未)记录(?:解决)?(?:[。.]|$)/.test(sp(solution));
     const solves = knownSolution ? `<p class="row__sub">解决：${keepWords(U.fieldHtml(solution, { name: '解决', kind: projectViewer }), false, true)}</p>` : '';
+    if (custom?.artifactTitles) {
+      const audio = id === 'chineseasr' && typeof compactTitle === 'string' && /^(.*) · (本地|云端) · (.+)$/.exec(compactTitle);
+      const titleHtml = audio && titleVisible && !nameHidden ? `<span class="eq-artifact-route">${audio[2]}</span><span>${esc(audio[3])}</span> ${text(audio[1])}` : name;
+      return { key: item.id, cls: 'row row--flat pj-item eq-artifact',
+        html: `<span class="pj-at">${esc(dayStamp(it.at, it.at_precision))}</span><div class="row__text"><p class="row__main"><span class="row__title">${keepWords(titleHtml, false, true)}</span>${nameTag}</p></div><div class="acts">${action || noteLine || ''}</div>` };
+    }
     return {
       key: item.id,
       cls: 'row row--flat pj-item',
@@ -1114,11 +1131,11 @@
     for (const [key, c] of cards) if (!seq.some(g => g.key === key)) { for (const el of [...c.el.children].slice(2)) if (el.id) blocks.delete(el.id); c.el.remove(); cards.delete(key); }
     const shown = seq.filter(g => !g.quiet).length;
     board.hidden = !seq.length;
-    laidOut = seq.filter(g => g.key !== 'project-history');
+    laidOut = seq.filter(g => g.key !== 'project-history' || custom?.historyInGrid);
     board.classList.toggle('is-single', laidOut.length < 2);
     document.body.classList.toggle('pj-sparse', !!proj && shown <= 1);
     // 先放进原来那一栏（新卡放左栏），两栏一样宽，量出来的高度就是摆好以后的高度
-    for (const g of seq) { const host = g.key === 'project-history' ? board : g.card.col === 1 && laidOut.length > 1 ? side : main; if (g.card.el.parentNode !== host) host.append(g.card.el); }
+    for (const g of seq) { const host = g.key === 'project-history' && !custom?.historyInGrid ? board : g.card.col === 1 && laidOut.length > 1 ? side : main; if (g.card.el.parentNode !== host) host.append(g.card.el); }
     balance();
     return seq;
   }
@@ -1285,14 +1302,18 @@
         const empty = arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? artStatus : versionMore ? '加载中'
           : artifactVersion ? b.versionFailed || '这版没有改动记录' : artifactRange === 'all' ? '还没有产物' : recentEmpty;
         const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : '';
-        const label = artifactVersion ? `${artifactVersion} 规则改动` : '成品';
+        const label = artifactVersion ? `${artifactVersion} 规则改动` : custom?.artifactTitle || '成品';
         const reportedTotal = artifactRange === 'all' ? arts?.total : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'];
         const total = beyondCutoff && artifactRange !== 'all' ? null : reportedTotal ??
           (Array.isArray(arts?.items) && !arts.next && (projectViewer === 'public' || complete) ? loadedItems.length : null);
         const rangeLabel = artifactRange === 'all' ? '' : historyRanges.find(([range]) => range === artifactRange)[1];
-        const note = artifactVersion ? arts?.text : [Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`, cutoff && `数据截至 ${stamp(cutoff)}`, arts?.text].filter(Boolean).join(' · ');
+        const note = artifactVersion ? arts?.text : [Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`, cutoff && `数据截至 ${(custom?.artifactTitles ? dayStamp : stamp)(cutoff)}`, custom?.artifactNote || arts?.text].filter(Boolean).join(' · ');
         if (pageSize) b.preview = pageSize;
         fill(b, { label, about: sharedAt ? stamp(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, emptyHtml, headOnly: b.hasNext && !loadedItems.length && !beyondCutoff }, animate);
+        if (custom?.artifactExplain) {
+          b.explain.hidden = false;
+          U.html(b.explain, custom.artifactExplain, false);
+        }
         if (artifactVersion) {
           b.el.classList.add('ab-version-artifact');
           b.head.insertAdjacentHTML('beforeend', `<a class="ab-link ab-return" href="${esc(route('/live/project/?id=agents#artifacts'))}">‹ 返回成品</a>`);
@@ -1344,7 +1365,7 @@
       }
     }
     if (proj) custom?.orderSections?.(left, right);
-    const history = id === 'career-development' ? [] : ['changes', 'unpushed', 'artifacts']
+    const history = id === 'career-development' ? [] : ['changes', ...(custom?.historyInGrid ? [] : ['unpushed']), ...(custom?.artifactTitles ? [] : ['artifacts'])]
       .map(key => blocks.get(key))
       .filter(b => b && (b.key !== 'artifacts' || b.artifacts) && (left.includes(b) || right.includes(b)));
     for (const b of history) b.group = 'project-history';
@@ -1574,7 +1595,7 @@
     U.html(strip, keepWords(html.replace(/数据截止(?=\s+\d)/g, '数据截至'))); fitStrip();
     if (interfaceProjects.has(id) && !custom?.interfaceCard && !interfaceLoad) {
       const anchor = custom?.interfaceAnchor?.();
-      interfaceLoad = import('/live/project/interface.js').then(module => module.mountInterface(id, anchor || strip, keepWords, { framed: !anchor }))
+      interfaceLoad = import('/live/project/interface.js').then(module => module.mountInterface(id, anchor || strip, keepWords, { framed: !anchor, note: custom?.interfaceNote }))
         .catch(() => { interfaceLoad = null; });
     }
   }
