@@ -251,8 +251,10 @@
     const sc = d.source_conversation && typeof d.source_conversation === 'object' ? d.source_conversation : null;
     if (!sc) return '';
     const host = HOST[String(sc.host || '').toLowerCase()] || '';
-    const body = sc.available && site(sc.href) ? go(sc.href, `${host ? `${esc(host)} · ` : ''}${T(sc.title) ? F(sc.title, '对话标题') : '那场对话'}`) : T(sc.unavailable_reason) ? F(sc.unavailable_reason, '来源') : '';
-    return body ? `<section class="dossier-card glass iss-side"><h2>来源</h2><p>${keepWords(body)}</p></section>` : '';
+    const hasLink = sc.available && site(sc.href);
+    const body = hasLink ? go(sc.href, `${host ? `${esc(host)} · ` : ''}${T(sc.title) ? F(sc.title, '对话标题') : '那场对话'}`) : T(sc.unavailable_reason) ? F(sc.unavailable_reason, '来源') : '';
+    const tag = hasLink && sc.visitor_labels?.href === 'hidden' ? U.visitorLabel(sc, 'href', '这场来源对话的链接', viewer) : '';
+    return body ? `<section class="dossier-card glass iss-side"><h2>来源</h2><p>${keepWords(body)}${tag ? ` ${tag}` : ''}</p></section>` : '';
   }
   // 这件事：谁记的（点进记下它的那场对话或那一轮）、记下、谁在修、怎么算办完、属于哪一类、关联的项目和卡
   function factsCard(d, s, repair, who, born) {

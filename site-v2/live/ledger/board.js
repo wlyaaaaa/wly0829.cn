@@ -434,8 +434,9 @@
       return;
     }
     const projectName = projectRead?.data?.id === project && T.viewerOf(projectRead) === viewer ? U.fieldText(projectRead.data.name, viewer).trim() : '';
+    const projectLink = project ? link(`/live/project/?id=${encodeURIComponent(project)}`, `${esc(projectName || project)}&nbsp;›`) : '';
     T.paint(page.root, publicHtml(`<div class="tp-head"><div><h1>AI 自动任务账本</h1><p>上面是 AI 还欠着的每一件，实时；下面是最近了结的和反复出现的，更早的翻页看。点一件看它的完整经过。</p></div>
-        <p class="tp-head__side">${project ? `<span>只看项目 ${esc(projectName || project)} · ${link('/live/ledger/', '看全部 ›')}</span>` : ''}${asOf(d) ? `<span>截至 ${asOf(d)}</span>` : ''}</p></div>
+        <p class="tp-head__side">${projectLink ? `<span>只看项目 ${projectLink} · ${link('/live/ledger/', '看全部 ›')}</span>` : ''}${asOf(d) ? `<span>截至 ${asOf(d)}</span>` : ''}</p></div>
       ${T.stateNote(state)}${top(d)}${kinds(d)}${track(d)}<div class="tp-grid lg-split"><div class="lg-lists">${settled(d)}${repeats(d)}</div>${detail(d)}</div>`, viewer));
     drawn = true;
     page.tick.set(feed(d), { off: state.offline });
