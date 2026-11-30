@@ -111,6 +111,13 @@
 @media (min-width: 1200px) {
   .page--project:has(#pj-board[data-precise-project="vault-tool"]) #pj-hero.card[data-pic] { --win: 420px; }
 }
+@media (min-width: 1061px) {
+  [data-precise-project="vault-tool"] #pj-main:has([data-single-artifact]) > :is([data-card="artifacts"], [data-card="changes"]) { grid-column: 1 / -1; }
+  [data-precise-project="vault-tool"] #artifacts .pj-viz[data-single-artifact] { flex-flow: row wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+  [data-single-artifact] .pp-artifact { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0; padding: 0; }
+  [data-single-artifact] .pp-artifact p { margin: 0; }
+  [data-precise-project="vault-tool"] #artifacts [data-single-artifact] .pp-page { margin: 0; padding: 0; border: 0; }
+}
 @media (max-width: 1060px) {
   [data-precise-project="passwordcenter"] .pj-interface-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [data-precise-project="vault-tool"] #capabilities .pp-pair { grid-template-columns: minmax(0, 1fr); }

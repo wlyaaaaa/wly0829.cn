@@ -215,6 +215,7 @@
       '两套是可用的解锁方式。第三方包数按 Windows 默认加密方式计算。');
     const artifacts = arts?.items || [];
     const artifact = add('artifacts', '最近产物', '交付时登记', '');
+    artifact.viz.toggleAttribute('data-single-artifact', artifacts.length === 1);
     if (!arts) U.html(artifact.viz, '<p>加载中</p>', false);
     else pager(artifact.viz, { length: artifacts.length, empty: '还没有产物', cutoff: cut(arts?.source_at || arts?.at, stamp), singlePageControls: false,
       paint: (start, end) => artifacts.slice(start, end).map(a => {
