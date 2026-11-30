@@ -30,7 +30,10 @@
   };
   const ico = (name, cls = '') => `<svg class="route-ico${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
 
-  const redraw = new Map(), opened = new Set(), batches = new Map();
+  const redraw = new Map(), opened = new Set();
+  const savedCounts = window.LiveUI?.restoredHeaderPosition?.() ? history.state?.liveUI?.batchCounts : null;
+  const batches = new Map(Object.entries(savedCounts || {}).map(([key, shown]) => [key, { shown }]));
+  const batchCounts = () => Object.fromEntries([...batches].map(([key, b]) => [key, b.shown]));
   const on = (key, fn) => redraw.set(key, fn);
   const again = key => { const fn = redraw.get(key); if (fn) fn(); };
 
@@ -110,5 +113,5 @@
     reclip();
   });
 
-  window.LiveRoute = { line, lineLess, batch, tally, clip, reclip, on, ico, esc };
+  window.LiveRoute = { line, lineLess, batch, batchCounts, tally, clip, reclip, on, ico, esc };
 })();

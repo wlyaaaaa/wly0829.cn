@@ -1725,22 +1725,22 @@
     try { history.replaceState({ ...history.state, liveUI: {
       folds: Object.fromEntries([...folds].map(([key, btn]) => [key, btn.getAttribute('aria-expanded') === 'true'])),
       x: scrollX, y: scrollY, ...(homePath ? { homeCard: homePosition() } : {}),
-      ...(reloadAt ? { headerReload: reloadAt, disclosures: [...captureOpenDisclosures()] } : {}),
+      ...(reloadAt ? { headerReload: reloadAt, disclosures: [...captureOpenDisclosures()], batchCounts: window.LiveRoute?.batchCounts?.() } : {}),
     } }, ''); } catch { /* 不让存时仍可展开阅读。 */ }
     markLiveView();
   }
   function rememberHeaderPosition() { reloadAt = Date.now(); saveFolds(); }
-  const readDisclosures = 'details,[data-clip-for],button[data-route-act],main button[type=button][aria-expanded]:not([aria-haspopup],.fin-asof)';
+  const readDisclosures = 'details,[data-clip-for],main button[type=button][aria-expanded]:not([aria-haspopup],.fin-asof)';
   const disclosureKey = el => el.id ? `#${el.id}` : el.dataset.clipFor ? `clip:${el.dataset.clipFor}`
-    : el.dataset.lastResult ? `result:${el.dataset.lastResult}` : el.dataset.routeKey ? `batch:${el.dataset.routeKey}` : foldKey(el);
+    : el.dataset.lastResult ? `result:${el.dataset.lastResult}` : foldKey(el);
   const captureOpenDisclosures = () => new Set([...document.querySelectorAll(readDisclosures)]
-    .filter(el => el.open || el.getAttribute('aria-expanded') === 'true' || el.dataset.routeAct === 'less').map(disclosureKey));
+    .filter(el => el.open || el.getAttribute('aria-expanded') === 'true').map(disclosureKey));
   function restoreOpenDisclosures(pending) {
     for (const el of document.querySelectorAll(readDisclosures)) {
       const key = disclosureKey(el);
-      if (el.hidden || el.dataset.routeAct === 'less' || !pending.has(key)) continue;
+      if (el.hidden || !pending.has(key)) continue;
       if (el.tagName === 'DETAILS') el.open = true;
-      else if (el.getAttribute('aria-expanded') === 'false' || el.dataset.routeAct === 'more' && !el.parentElement.querySelector('[data-route-act="less"]')) el.click();
+      else if (el.getAttribute('aria-expanded') === 'false') el.click();
       if (!el.isConnected || el.getAttribute('aria-expanded') !== 'false') pending.delete(key);
     }
   }
