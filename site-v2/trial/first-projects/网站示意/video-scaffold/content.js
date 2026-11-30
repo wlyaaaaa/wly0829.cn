@@ -104,6 +104,7 @@ window.PROJECT_CONFIG = {
     "健康答疑": "/personal-health/personal-health.html",
     "先问再做": "/agents/design-with-owner.html",
     "内存盘守夜人": "/ramdisk-guardian/project.html",
+    "出片时的检查结果": "/live/project/?id=video-scaffold#film-checks",
     "出片质检": "/video-scaffold/出片质检.html",
     "加密保险箱": "/vault-tool/project.html",
     "动手实验课": "/learning/动手实验课.html",
@@ -697,6 +698,7 @@ window.PAGE_DATA = {
         "管哪一段：从文案定稿、粗剪推给我看，到出片、返工，再到返工后的复看。",
         "在哪跑：全部在本机跑，成片、截图、录音都不往外传。",
         "成片问题分四级：“必须改”“建议改”“需人工看”“信息”；每条写明在第几秒、看到了什么、证据是什么，看片的再回到原画面、原声去定性。",
+        "实况里可以逐部看〔出片时的检查结果〕。",
         "出处：这一张讲的内容，在〔一人制片厂〕里这几份文件能对上——`docs/QUALITY.md`、`docfilm/filmcheck.py` 开头的说明。"
       ],
       "buttons": [
