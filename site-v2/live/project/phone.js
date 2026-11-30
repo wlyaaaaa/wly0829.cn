@@ -126,7 +126,7 @@
       }).join('');
       return `<span class="ph-rl">${esc(name)}</span>${cells}`;
     }).join('');
-    const through = days.map(d => { const z = zoned(d.through); return `<span class="ph-t">${z ? esc(z.day === d.date ? z.time : `${dash(z.day)} ${z.time}`) : ''}</span>`; }).join('');
+    const through = days.map(d => { const z = zoned(d.through); return `<span class="ph-t">${z ? (z.day !== d.date ? `<time>${esc(dash(z.day))}</time>` : '') + esc(z.time) : ''}</span>`; }).join('');
     const at = days.findIndex(d => d.date === today);
     const ring = at >= 0 ? `<i class="ph-ring" style="grid-column:${at + 2};grid-row:2 / ${rows.length + 2}" aria-hidden="true"></i>` : '';
     return `<div class="ph-grid" style="--n:${days.length};--r:${rows.length}" role="table" aria-label="每天收到了什么">${head}${body}<span class="ph-rl ph-rl--t">收到至：</span>${through}${ring}</div>`;

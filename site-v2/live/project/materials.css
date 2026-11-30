@@ -14,6 +14,10 @@
 .mat-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; color: var(--pj-accent); line-height: 1.12; font-weight: 750; }
 .mat-big b { font-size: clamp(31px, 3vw, 46px); white-space: nowrap; }
 .mat-big small { font-size: clamp(15px, 1.45vw, 21px); white-space: nowrap; }
+.mat-recent-title { display: block; margin-top: 9px; font-size: 14px; }
+.mat-recent { display: grid; gap: 5px; margin: 4px 0 10px; padding: 0; list-style: none; }
+.mat-recent li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; }
+.mat-recent time { flex: none; color: var(--muted); }
 .mat-small { color: var(--muted); font-size: 12.5px; line-height: 1.65; }
 .mat-card .pj-tail { flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 .mat-card .pj-cut { white-space: normal; text-align: right; }
@@ -119,3 +123,5 @@
   .mat-links .mat-link-note { grid-column: 2 / -1; grid-row: 2; text-wrap: pretty; }
   .mat-links .more__chev { grid-column: 3; grid-row: 1; }
 }
+.mat-recent-summary { margin-block: 12px; }
+.mat-recent-summary p { margin: 4px 0 0; }

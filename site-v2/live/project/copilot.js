@@ -37,10 +37,10 @@
   }
   const grid = (size, items) => '<div class="cp-grid cp-grid--' + size + '">' + items.join('') + '</div>';
 
-  function card(graphBlock, key, title, icon, intro = '', note = [], cutoff = '') {
+  function card(graphBlock, key, title, icon, intro = '', note = [], cutoff = '', mark = '') {
     const b = graphBlock(key, title);
     const svg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[icon] + '"/></svg>';
-    U.html(b.head, '<b>' + svg + esc(title) + '</b>' + (intro ? '<span>' + esc(intro) + '</span>' : ''), false);
+    U.html(b.head, '<b>' + svg + esc(title) + '</b>' + (intro ? '<span>' + esc(intro) + '</span>' : '') + mark, false);
     U.html(b.explain, [...new Set(note.filter(Boolean))].map(esc).join('<br>'), false);
     U.html(b.cut, esc(cutoff), false);
     b.explain.hidden = !note.some(Boolean);
@@ -111,8 +111,7 @@
     const tiles = ordered.map((it, i) => {
       const target = U.artifactAction(it, viewer, route);
       const action = target ? pcActions({ id: ID + '-' + it.title + '-' + it.at + '-' + i }, [target]) : '<small>' + MISSING + '</small>';
-      const mark = target && viewer === 'owner' ? U.visitorLabel(it, 'open', '这份成品的正文', viewer) : '';
-      return '<div class="cp-file"><span>' + esc(formats[it.kind] || U.fieldText(it.title, viewer)) + '</span>' + action + mark + '</div>';
+      return '<div class="cp-file"><span>' + esc(formats[it.kind] || U.fieldText(it.title, viewer)) + '</span>' + action + '</div>';
     }).join('');
     return '<section class="cp-run"><header><b>' + esc(run.group) + '</b><time>' + esc(date(run.at, false)) + '</time></header><div class="cp-files">' + tiles + '</div></section>';
   }
@@ -145,7 +144,8 @@
         day ? '出自 ' + day + ' 当时的程序版本' : ''),
     ]) + '</div>', false);
 
-    const artifact = card(graphBlock, 'artifacts', '最近产物', 'stack', '两套评审材料，每套三件。用仓库自带的资料生成。');
+    const mark = U.visitorHiddenTag('成品正文', '在电脑上打开成品需要可信设备', viewer);
+    const artifact = card(graphBlock, 'artifacts', '最近产物', 'stack', '两套评审材料，每套三件。用仓库自带的资料生成。', [], '', mark);
     list(artifact, 'projects/' + ID + '/artifacts', viewer, arts, {}, groups,
       row => files(row, viewer, pcActions, route),
       (items, state) => '共 ' + items.length + ' 套 ' + (state.total ?? state.items.length) + ' 份',
@@ -157,9 +157,9 @@
       [day && '前四项取自 ' + day + ' 回执', size && '规模 截止 ' + size].filter(Boolean).join(' · '));
     moreCard.group = 'copilot-more';
     const pair = (id, label) => fig(get(id), label);
-    U.html(moreCard.viz, '<div class="cp-inset">' + grid(2, [pair('selected', '这一轮选定的资料'), pair('versions', '这一轮保存的资料版本')])
-      + grid(2, [pair('reporting_seconds', '指标评审的 Office<wbr> 生成阶段耗时'), pair('launch_seconds', '立项评审的 Office<wbr> 生成阶段耗时')])
-      + '</div><div class="cp-inset">' + grid(3, [pair('docs_files', '文档文件'), pair('code_files', '代码文件'), pair('tracked_files', 'Git 跟踪的文件')]) + '</div>', false);
+    U.html(moreCard.viz, '<div class="cp-inset">' + grid(4, [pair('selected', '这一轮选定的资料'), pair('versions', '这一轮保存的资料版本'),
+      pair('reporting_seconds', '指标评审生成耗时'), pair('launch_seconds', '立项评审生成耗时')])
+      + grid(3, [pair('docs_files', '文档文件'), pair('code_files', '代码文件'), pair('tracked_files', 'Git 跟踪的文件')]) + '</div>', false);
     const changes = card(graphBlock, 'changes', '最近改动', 'clock');
     list(changes, 'projects/changes', viewer, changeLog, { project: ID }, rows => rows,
       it => '<p class="cp-change"><time>' + esc(date(it.at, false)) + '</time><span>' + U.fieldHtml(it.text, { kind: viewer }) + '</span></p>',

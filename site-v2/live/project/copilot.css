@@ -21,6 +21,7 @@
 .pj-board--copilot .cp-grid + .cp-grid { border-top: 1px solid var(--cp-line); }
 .pj-board--copilot .cp-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pj-board--copilot [data-card="copilot-delivery"] .cp-grid--2 { grid-template-columns: 1fr 1.55fr; }
+.pj-board--copilot .cp-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .pj-board--copilot .cp-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pj-board--copilot .cp-grid > div { min-width: 0; padding-inline: 12px; }
 .pj-board--copilot .cp-grid > div:has(.cp-date) { padding-inline-end: 0; }
@@ -55,7 +56,8 @@
 .pj-board--copilot .pj-card__tail { margin-top: 18px; }
 .pj-board--copilot .pj-card__tail .pj-cut { text-wrap: pretty; }
 .pj-board--copilot [data-card="copilot-delivery"] .cp-inset { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; }
-.pj-board--copilot [data-card="copilot-more"], .pj-board--copilot [data-card="changes"] { min-height: 360px; }
+.pj-board--copilot :is([data-card="copilot-more"], [data-card="changes"]) { grid-column: 1 / -1; }
+.pj-board--copilot [data-card="changes"] .cp-list { min-height: 0; }
 .pj-board--copilot [data-card="changes"]:not(:has(.cp-foot nav)) { align-self: start; min-height: 0; }
 .pj-board--copilot [data-card="changes"]:not(:has(.cp-foot nav)) .cp-list { min-height: 0; }
 @media (min-width: 1200px) {
