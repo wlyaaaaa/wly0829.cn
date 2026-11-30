@@ -21,8 +21,13 @@
   const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
   const keepWords = html => html.split(/(<[^>]+>|&[#\w]+;)/).map((part, i) => {
     if (i % 2 || !part) return part;
-    return part.split(/(取值|写着|对齐|读不到)/).map((chunk, index) => {
-      if (index % 2) return `<wbr><span class="companion-word">${chunk}</span><wbr>`;
+    const chunks = part.split(/((?:取值|写着|对齐|读不到)[，。！？、；：”’」』）】》,.!?;:…]*)/u);
+    return chunks.map((chunk, index) => {
+      if (index % 2) {
+        const before = /[\p{L}\p{N}]$/u.test(chunks[index - 1]) ? '<wbr>' : '';
+        const after = /^[\p{L}\p{N}]/u.test(chunks[index + 1]) ? '<wbr>' : '';
+        return `${before}<span class="companion-word">${chunk}</span>${after}`;
+      }
       const words = [...segmenter.segment(chunk)];
       return words.map((word, j) => (word.isWordLike && words[j - 1]?.isWordLike ? '<wbr>' : '') + word.segment).join('');
     }).join('');

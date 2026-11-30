@@ -1,6 +1,10 @@
 .page--project #pj-board[data-precise-project] { grid-template-columns: minmax(0, 1fr); }
 #pj-board[data-precise-project] #pj-main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
 #pj-board[data-precise-project="key"] #pj-main { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+#pj-board[data-precise-project="vault-tool"] #pj-main { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+[data-precise-project="vault-tool"] #pj-main > .pj-card { grid-column: span 3; }
+[data-precise-project="vault-tool"] #pj-main > [data-card="artifacts"] { grid-column: span 2; align-self: start; }
+[data-precise-project="vault-tool"] #pj-main > [data-card="changes"] { grid-column: span 4; }
 [data-precise-project] #pj-main > .pj-card:has(.pp-full) { grid-column: 1 / -1; }
 [data-precise-project] #pj-side { display: none; }
 [data-precise-project] .pj-card { min-width: 0; display: flex; flex-direction: column; }
@@ -110,5 +114,6 @@
 @media (max-width: 1060px) {
   [data-precise-project="passwordcenter"] .pj-interface-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [data-precise-project="vault-tool"] #capabilities .pp-pair { grid-template-columns: minmax(0, 1fr); }
+  [data-precise-project="vault-tool"] #pj-main > :is([data-card="artifacts"], [data-card="changes"]) { grid-column: 1 / -1; }
   [data-precise-project="vault-tool"] .pp-readouts .pp-legacy-row { grid-template-columns: minmax(0, 1fr); gap: 3px; }
 }
