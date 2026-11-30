@@ -428,7 +428,7 @@
       const fact = problem ? failure
         : active ? `${offline ? '当时在干' : '在干'}${activity ? `：${esc(activity)}` : ''}`
           : tone === 'closed' ? base.state === 'paused' ? '暂停' : '关着' : tone === 'ok' ? '照常'
-            : homeUnit(homeClock(row.next_at, options, ['weekly-rules', 'weekly-laptop', 'weekly-live'].includes(row.id))) || ui.field(row.waiting_for);
+            : homeUnit(homeClock(row.next_at, options, ['weekly-rules', 'weekly-laptop', 'weekly-mcp', 'weekly-live'].includes(row.id))) || ui.field(row.waiting_for);
       const short = problem ? esc(homeShort(ui.text(row.short_title), 10)) : '';
       const cause = problem ? esc(ui.reason(row)) : '';
       const reason = short && cause ? `${short}：${cause}` : short || cause;

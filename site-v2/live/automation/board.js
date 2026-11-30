@@ -1,5 +1,5 @@
-// 实况 · 自动任务：后台 AI 替本人干的各类活（现在七类，页上的类数照后台给的列表数）。照本人 01:04 批的“自动任务页第一屏-v1”（本人 11-24 13:00：图 8 融进图 9）：
-// 页头、停等条、四个按钮（全部、进行中、出毛病的、近 72 小时跑完的，带件数）；“全部”是七类表（任务和怎么干、现在、上次结果、近 30 天、用谁、开关），
+// 实况 · 自动任务：后台 AI 替本人干的各类活。照本人 01:04 批的“自动任务页第一屏-v1”（本人 11-24 13:00：图 8 融进图 9）：
+// 页头、停等条、四个按钮（全部、进行中、出毛病的、近 72 小时跑完的，带件数）；“全部”是现役类别表（任务和怎么干、现在、上次结果、近 30 天、用谁、开关），
 // 表下各家自带的定时、这周替你做成了、近 7 天用时；“进行中”“近 72 小时跑完的”是一轮一张卡（自动修理一件一张卡），“出毛病的”按天排一长列。
 // 一类点进去是这一类的页 /live/automation/category/?type=<类>，“怎么干 ›”是 /live/automation/how/?type=<类>（主控 01:29 定单做一页）。
 // 读 /computer-access/live/v1/automation 和每一轮的列表 automation/runs（取数和转换在 runs.js）。
@@ -10,30 +10,27 @@
   'use strict';
   const params = new URLSearchParams(location.search);
   const R = window.AutomationRuns, IDS = R.CATS;
-  // 已取消的类：总表和分类按钮里不再有它，但以前跑过的那几轮照旧列在近 72 小时、按天看里（本人要自动任务保留每轮，R44）
-  const PAST = ['weekly-live'];
-  const RUN_IDS = [...IDS.filter(x => x !== 'excerpt'), ...PAST];
-  const typeParam = params.get('type');
+  const typeParam = params.get('type'), categoryParam = params.get('category');
   if (params.has('run')) {
     location.replace('/live/automation/run/' + location.search + location.hash);
     return;
   }
-  if (PAST.includes(typeParam)) { location.replace('/live/automation/'); return; }
-  if (params.has('work') || params.has('project') || (typeParam && !IDS.includes(typeParam))) {
+  if (typeParam === R.RETIRED) { location.replace('/live/automation/'); return; }
+  if (params.has('work') || params.has('project')) {
     location.replace('/live/automation/work/' + location.search + location.hash);
     return;
   }
   // 一类：以前在这页原地展开（?type=）或只看这一类（?category=），现在各有一页；链到“怎么干”“提示词”的锚点转到怎么干页
-  const catParam = IDS.includes(typeParam) ? typeParam : IDS.includes(params.get('category')) ? params.get('category') : null;
-  if (catParam) {
+  function goToCategory(catParam) {
     const how = /^#(prompt|cat|why|fail)-/.test(location.hash);
     const path = new URL(how ? '/live/automation/how/' : '/live/automation/category/', location.origin);
     path.searchParams.set('type', catParam);
     if (params.has('fixture')) path.searchParams.set('fixture', params.get('fixture'));
     if (how && location.hash.startsWith('#prompt-')) path.hash = 'prompt';
     location.replace(path.pathname + path.search + path.hash);
-    return;
   }
+  const catParam = typeParam || categoryParam;
+  if (catParam && catParam !== R.RETIRED && Object.hasOwn(R.NAMES, catParam)) { goToCategory(catParam); return; }
   const T = window.LiveTape, U = window.LiveUI, Live = window.Live, { esc } = U;
   const { list, known, int, dec, link, when, big, clock } = T;
   let state, viewer = 'public', busy = false, failedPause = null, landed = false, pausing = null, olderOpen = false;
@@ -50,15 +47,15 @@
   const you = () => T.you(viewer);
   const mode = c => c?.setting?.mode;
   // 总表只列后台仍在提供的现役类别。
-  const shownCats = d => IDS.map(id => list(d?.categories).find(c => c.id === id)).filter(Boolean);
-  // 写在字里的类数照总表实际几行：七类；一行也没有时不写数
+  const shownCats = R.activeCategories;
+  // 写在字里的类数照总表实际几行；一行也没有时不写数
   const kinds = d => { const n = shownCats(d).length; return n ? `${n <= 10 ? '一二三四五六七八九十'[n - 1] : n}类` : '各类'; };
   const pauseOf = (d, id) => list(d.provider_pauses).find(p => list(p.categories).includes(id));
   const minutes = s => known(s) ? (s < 3600 ? `${Math.max(1, Math.round(s / 60))} 分钟` : `${Math.floor(s / 3600)} 小时 ${Math.round(s % 3600 / 60)} 分`) : '';
 
   // —— 筛选：网址里带的，和点分类按钮改的 ——
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
-  // 按下哪个按钮：没写是“全部”（七类表）；旧链接只看在跑的（?status=running）算“进行中”，只看某天、某种结局的算“近 72 小时跑完的”
+  // 按下哪个按钮：没写是“全部”；旧链接只看在跑的（?status=running）算“进行中”，只看某天、某种结局的算“近 72 小时跑完的”
   const VIEWS = ['running', 'problems', 'done'];
   const filter = {
     view: VIEWS.includes(params.get('view')) ? params.get('view') : params.get('status') === 'running' ? 'running'
@@ -97,9 +94,12 @@
   }
 
   // —— 每一轮：后台第四段给了“进行中”“近 72 小时跑完的”两张列表（scope=board，按钮上的件数就是各自回包的 total，程序空查和摘一句不在里面）。
-  // 老后台不认这个读口（回 4xx）、或者只看某一天时，照原来七类各读一份；都读不到时退回 automation 里已有的在跑和最近几次。摘一句只读今天的条数 ——
+  // 老后台不认这个读口（回 4xx）、或者只看某一天时，每类各读一份；都读不到时退回 automation 里已有的在跑和最近几次。摘一句只读今天的条数 ——
   const pages = new Map(), BOARD = ['running', 'finished'];
+  // 已撤的类仍能按天看历史轮次（R44）。
+  const runIdsFor = d => [...(R.hasRoster(d) ? shownCats(d).map(c => c.id) : IDS).filter(id => id !== 'excerpt'), R.RETIRED];
   let excerptToday, ledger, subs = [], board = null, boardOff = false;
+  let runIds = [];
   function watchRuns() {
     for (const s of subs) s.stop();
     subs = []; pages.clear(); backPages.clear(); excerptToday = undefined; board = null;
@@ -112,9 +112,12 @@
         if (!st.data && [400, 404].includes(st.meta?.status)) { boardOff = true; queueMicrotask(() => { if (board === mine) { watchRuns(); schedule(); } }); return; }
         board[status] = st; readBack(status, st, { scope: 'board', status }); schedule();
       } }));
-    } else for (const id of RUN_IDS) {
-      const query = { category: id, date, exclude_check_only: 1 };
-      subs.push(Live.watch('automation/runs', query, { phase(st) { pages.set(id, st); readBack(id, st, query); schedule(); } }));
+    } else {
+      runIds = runIdsFor(state?.data);
+      for (const id of runIds) {
+        const query = { category: id, date, exclude_check_only: 1 };
+        subs.push(Live.watch('automation/runs', query, { phase(st) { pages.set(id, st); readBack(id, st, query); schedule(); } }));
+      }
     }
     subs.push(Live.watch('automation/runs', { category: 'excerpt', date: today() }, { phase(st) { excerptToday = st; schedule(); } }));
   }
@@ -167,7 +170,7 @@
   };
   // 拼合原轮次。各列表独立保留读数状态，避免把读不到的一份当成零轮。
   function collect(d) {
-    const ids = board ? BOARD : RUN_IDS;
+    const ids = board ? BOARD : runIds;
     const rows = [], keys = new Set(), totals = {}, waiting = new Set(), missing = new Set();
     let supplied = 0, paging = false, pageFailed = false;
     for (const id of ids) {
@@ -213,8 +216,9 @@
   }
   function view(d) {
     const got = collect(d);
+    const categories = runIdsFor(d);
     // 两张总列表后台已经截好 72 小时（照它发布的时刻），不再按这台的钟另截一次，免得和按钮上的数对不上
-    const rows = got.rows.filter(r => r.category !== 'excerpt' && RUN_IDS.includes(r.category) && (got.board || inWindow(r))
+    const rows = got.rows.filter(r => categories.includes(r.category) && (got.board || inWindow(r))
       // 暂缓的轮次照暂缓显示，不算“跑完的”也不算“没做成的”（没有单独的“暂时不修”筛选，主控 11-25）
       && (!filter.family || r.family === filter.family) && (!filter.status || r.status === filter.status && !r.deferred));
     let live, done, counts, doneRounds = null;
@@ -241,8 +245,9 @@
   // 出毛病的：现在还挂着的那一处；正在修的照样列，写“AI 在修”（按钮分开以后不会和“进行中”摆在同一处）。
   // 后台第四段给了 board_problems（登录、额度停等的类不在里面，在页头停等条）就照它；没给照各类下的 problem
   function problemsOf(d) {
-    if (Array.isArray(d.board_problems)) return d.board_problems.filter(p => p && IDS.includes(p.category));
-    return shownCats(d).filter(c => c.problem && (c.problem.text || c.problem.title || c.problem.headline)).map(c => ({ category: c.id, ...c.problem }));
+    const cats = shownCats(d);
+    if (Array.isArray(d.board_problems)) return d.board_problems.filter(p => cats.some(c => c.id === p?.category));
+    return cats.filter(c => c.problem && (c.problem.text || c.problem.title || c.problem.headline)).map(c => ({ category: c.id, ...c.problem }));
   }
 
   // —— 卡片 ——
@@ -705,7 +710,7 @@
   // 近 30 天：小柱图和“成 N · 坏 N”，从几号起记；成坏怎么数的口径放在这一类的页上（表里只留数，照第一屏图）
   function trendCell(c) {
     const current = c.recent_stats;
-    const compatible = !['translator', 'message-review', 'weekly-rules', 'weekly-laptop'].includes(c.id) || current?.count_basis === 'actual_rounds';
+    const compatible = !['translator', 'message-review', 'weekly-rules', 'weekly-laptop', 'weekly-mcp'].includes(c.id) || current?.count_basis === 'actual_rounds';
     const [days] = categoryReading(c, 'trend', compatible && Array.isArray(c.daily_30d) ? c.daily_30d : null);
     const [s] = categoryReading(c, 'stats', compatible ? current : null, current?.at);
     const [success, successAt] = categoryReading(c, 'success', compatible && known(current?.success) ? current.success : null, current?.at);
@@ -729,7 +734,7 @@
     const family = R.agentsPath(R.familyOf(choice));
     return (family ? link(family, `${text}&nbsp;›`) : text) + (old ? ` <span class="au-nobr">${P.readingNote(old)}</span>` : '');
   }
-  // 七类表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页（本人 11-24：八类卡点进去是另一页，怎么干看机制）
+  // 类别表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页。
   function table(d, v) {
     const cats = shownCats(d);
     if (!cats.length) return `<section class="tp-panel" id="types">${T.placeholder(null, '自动任务清单')}</section>`;
@@ -936,7 +941,16 @@
   let page;
   page = T.boot({ resource: 'automation', back: '/live/#automation',
     ask: () => '请看实况自动任务页：后台 AI 现在在干什么、刚跑完什么、哪类坏了或停着、要不要我出面。先用大白话说，别动手。',
-    onState(next) { state = next; schedule(); } });
+    onState(next) {
+      state = next;
+      if (R.hasRoster(next.data)) {
+        const matched = catParam && shownCats(next.data).find(c => c.id === catParam);
+        if (matched) { goToCategory(matched.id); return; }
+        if (typeParam) { location.replace('/live/automation/work/' + location.search + location.hash); return; }
+        if (!board && runIds.length && runIds.join(',') !== runIdsFor(next.data).join(',')) watchRuns();
+      }
+      schedule();
+    } });
   new ResizeObserver(measureResults).observe(page.root);
   document.fonts.ready.then(measureResults);
   const tickerWindow = document.querySelector('#tp-ticker .tp-ticker__window');
