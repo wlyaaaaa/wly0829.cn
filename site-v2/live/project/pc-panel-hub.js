@@ -103,7 +103,7 @@ function render(proj, viewer, graph, board, ctx) {
     ${row('这一轮把误跑到曲面屏的窗口挪走', reading('moves'), details('recent_moves'), '记录')}
     ${row('最近一次挪窗', reading('last_move'))}${row('救回动态壁纸', wallpaperReading)}`, false);
   for (const [card, path, label, explanation, until] of [
-    [vertical, '/live/computer/', '实时 CPU、显卡、硬盘 › 电脑页', '画面更新时刻来自电脑的写屏记录。取数可以和绘制、发送重叠，干活耗时以整帧计时为准。12月1日已装新版采样，旧值提示仍会偶尔出现。当天 05:11 核对时，源头仍有 1 项过期读数在查。', at('sent')],
+    [vertical, '/live/computer/', '实时 CPU、显卡、硬盘 › 电脑页', '画面时间来自电脑的写屏记录。取数可与绘制、发送重叠，干活耗时以整帧计时为准。<br>12月1日已装新版采样，旧值提示仍会偶尔出现。当天 05:11 核对时，仍有 1 项过期读数在查。', at('sent')],
     [curved, '/live/phone/', '手机电量 › 手机页', '挪窗只数曲面屏这一轮的保护动作，壁纸恢复以成功回执为准。', at('hs2_updated')],
   ]) {
     if (card.screenFooter) continue;
