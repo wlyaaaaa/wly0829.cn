@@ -4,13 +4,12 @@
 (() => {
   'use strict';
   const params = new URLSearchParams(location.search);
-  const R = window.AutomationRuns, IDS = R.CATS;
-  const id = IDS.includes(params.get('type')) ? params.get('type') : null;
-  if (!id) { location.replace('/live/automation/'); return; }
   const T = window.LiveTape, U = window.LiveUI, P = window.AutomationPresentation, { esc } = U;
+  const R = window.AutomationRuns, id = params.get('type');
+  if (!R.isCategoryId(id) || id === R.RETIRED) { location.replace(T.path('/live/automation/')); return; }
   const { list } = T;
   const repair = id === 'auto-repair';
-  const category = d => list(d?.categories).find(x => x.id === id);
+  const category = d => R.activeCategories(d).find(x => x.id === id);
   const promptNames = { website: '网站交接', projects: '仓库清理' };
   let state, viewer = 'public', landed = false;
   const readings = new Map();
@@ -82,6 +81,7 @@
     if (T.viewerOf(state) !== viewer || state?.meta?.publicationRevoked) readings.clear();
     viewer = T.viewerOf(state);
     const c = category(d), g = c?.how_to;
+    if (!c && R.hasRoster(d)) { location.replace(T.path('/live/automation/')); return; }
     if (!d || !g) { T.paint(page.root, T.placeholder(d ? null : state, '这一类怎么干')); return; }
     const name = F(cn(c.title || g.title), '类别'), m = c.setting?.mode, old = T.when(P.staleAt(state));
     document.title = `${U.fieldText(cn(c.title || g.title), viewer)}怎么干 · 自动任务 · 实况`;
@@ -111,7 +111,8 @@
       const body = repair && i === 1 ? esc(text).replace(/下一轮/g, '<span class="ah-keep">$&</span>') : esc(text);
       return `<li><p class="ah-flow__box"><span>${i + 1}</span><span class="ah-flow__title">${P.keepWords(caption)}</span></p><p class="ah-flow__text">${body}</p></li>`;
     }).join('')}</ol>`;
-    const promptIntro = `${off ? '打开后，派活程序每一轮会把' : '派活程序每一轮把'}下面这段固定的话交给 AI，再附上这一轮要办的那件事和材料。`;
+    const promptIntro = id === 'weekly-mcp' ? '需要叫 AI 时，派活程序把下面这段固定的话和两台电脑的检查结果交给 AI。'
+      : `${off ? '打开后，派活程序每一轮会把' : '派活程序每一轮把'}下面这段固定的话交给 AI，再附上这一轮要办的那件事和材料。`;
     const words = (id, title, text) => `<details class="ah-prompt" id="${id}" data-fold-anchor><summary>${title}</summary><pre>${R.original(esc(text))}</pre></details>`;
     const [template, templateAt] = P.reading(readings, 'prompt', c.prompt_template, at);
     const prompt = template ? `<p>${promptIntro}${P.readingNote(templateAt)}</p>
@@ -124,7 +125,7 @@
     }).join('');
     const failure = esc([failurePolicy(policy, at, repairRounds, repairNote), g.failure].filter(Boolean).join(' '));
     const timingText = timing(policy, at);
-    const cost = id === 'weekly-laptop' ? `${timingText ? `<p>${esc(timingText)}</p>` : ''}<p>${esc(g.cost?.replace(/，时长上限见上面[。]?$/, '。'))}</p>`
+    const cost = ['weekly-laptop', 'weekly-mcp'].includes(id) ? `${timingText ? `<p>${esc(timingText)}</p>` : ''}<p>${esc(g.cost?.replace(/，时长上限见上面[。]?$/, '。'))}</p>`
       : `<p>${esc(g.costFull ? g.cost : [timingText, g.cost].filter(Boolean).join(' '))}</p>`;
     paint(page.root, `<nav class="ak-crumb" aria-label="当前位置"><a href="/live/">实况</a><a href="/live/automation/">自动任务</a><a href="${esc(T.path('/live/automation/category/', { type: id }))}">${name}</a><strong aria-current="page">怎么干</strong></nav>
       ${old ? `<p class="tp-note">截至 ${esc(old)}</p>` : ''}
