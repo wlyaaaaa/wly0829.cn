@@ -45,8 +45,12 @@
       <div class="glass" data-metric="memory"><dt><svg class="laptop-icon" aria-hidden="true"><use href="#li-memory"/></svg>内存</dt><dd></dd></div>
       <div class="glass" data-metric="disk"><dt><svg class="laptop-icon" aria-hidden="true"><use href="#li-disk"/></svg>磁盘剩余</dt><dd></dd></div>
       <div class="glass" data-metric="network"><dt><svg class="laptop-icon" aria-hidden="true"><use href="#li-network"/></svg>网络</dt><dd></dd></div>
-      <div class="glass" data-metric="remote"><dt><svg class="laptop-icon" aria-hidden="true"><use href="#li-remote"/></svg>远程连接</dt><dd></dd></div>
+      <div class="glass" data-metric="remote"><dt><svg class="laptop-icon" aria-hidden="true"><use href="#li-remote"/></svg>远程连接</dt><dd></dd><dd><button type="button" class="more laptop-remote-toggle" id="laptop-remote-toggle" aria-expanded="false" aria-controls="laptop-remote" hidden>查看各入口 ∨</button></dd></div>
     </dl>
+    <section class="glass laptop-panel laptop-remote" id="laptop-remote" aria-labelledby="laptop-remote-title" hidden>
+      <h2 id="laptop-remote-title">远程连接的各个入口</h2>
+      <table aria-labelledby="laptop-remote-title"><thead><tr><th scope="col">名字</th><th scope="col">状态</th><th scope="col">说明</th></tr></thead><tbody id="laptop-remote-rows"></tbody></table>
+    </section>
     <div class="laptop-panels">
       <section class="glass laptop-panel" aria-labelledby="laptop-apps-title">
         <header><h2 id="laptop-apps-title"><svg class="laptop-icon" aria-hidden="true"><use href="#li-apps"/></svg>正在跑的程序 <small>（按 CPU 占用）</small></h2></header>

@@ -696,6 +696,22 @@
       `<div><dt>${fh(metricLabel(m, key), names[key], 'label')}</dt><dd>${readHtml(m.id, metricLabel(m, key))}${all.find(x => x.note === m.note) === m ? `<small class="phone-reading-note">${fh(m.note && typeof m.note === 'object' ? m.note : humanText(m.note), `${metricLabel(m, key)}说明`)}</small>` : ''}</dd></div>`).join('')}</dl>` : '')
       + (key === 'network' ? (window.PhoneDraw10?.traffic(trafficProject?.viewer === viewer ? trafficProject.data : null, viewer) || '') + (window.PhoneDraw10?.days(trafficDays?.viewer === viewer ? trafficDays.data : null, viewer) || '') : '');
   }
+  function phoneAutomatic(id, previous) {
+    const row = phone?.automatic_results?.[id], result = window.Live.automaticResult?.(row);
+    if (!result) return '';
+    if (id === '33') {
+      const value = result.state === 'ok' && row.detail ? row.detail
+        : result.state === 'error' && result.at ? `${result.at} 起断开` : result.text;
+      return `<span class="dev-pill"><b>远程保活</b>${esc(value)}</span>`;
+    }
+    if (id === '34') {
+      const received = result.state === 'ok' && result.at ? `上次 ${result.at} 收到电脑 · 正常` : '';
+      const written = window.Live.automaticTime(row.written_at || (result.state === 'missing' ? row.at : null));
+      const extra = received || (result.state === 'missing' && written ? `手机 ${written} 写了新的一份，电脑还没收到` : result.inline);
+      return `<p class="use-note">短信备份：${[received && previous?.text && fh(previous.text, '短信备份写入'), esc(extra)].filter(Boolean).join(' · ')}</p>`;
+    }
+    return `<div><dt>采集保活（定时叫醒采集）</dt><dd>${esc(result.text)}${result.detail ? `<small class="phone-reading-note">${esc(result.detail)}</small>` : ''}</dd></div>`;
+  }
   function detailBody(key) {
     const d = phone?.[key];
     // 今天没用过时拿起、放下没有意义（凌晨重启也会记成一次），不画；解锁后最先打开是空表时连标题一起不画，不留空块
@@ -715,13 +731,14 @@
           <p class="row__sub">${stampHtml(g.from)}${g.to && stamp(g.to) !== stamp(g.from) ? `–${stampHtml(g.to)}` : ''} · ${g.to && stamp(g.to) === stamp(g.from) ? '不到 1 分钟' : '这段'}${g.kind === 'not_run' ? '没采集' : waitingGap(g) ? '等下一轮记录' : '缺记录'}</p></div>
         <span class="row__acts">${U.actions({ id: `phone-gap-${i}`, text: g.text }, [{ kind: 'copy', label: '问情况',
           text: `帮我看看手机：${sp(g.text)}，${stamp(g.from)}，卡在哪。` }])}</span></li>`, '条', true, 5) || `<li>${paragraph('这段时间没有空档')}</li>`;
-      const helpers = shortList(d?.helpers?.filter(h => h.name && !['MacroDroid', 'TailSocks'].includes(h.name)) || [], h => `<p class="use-note">${fh(h.name, '辅助应用', 'label')} · ${fh(h.text ?? (h.state === 'online' ? '在跑' : h.state === 'offline' ? '没在跑' : unread()), '辅助应用状态')}</p>`);
+      const sms = phoneAutomatic('34', d?.helpers?.find(h => h.name === '短信备份'));
+      const helpers = shortList(d?.helpers?.filter(h => h.name && !['MacroDroid', 'TailSocks'].includes(h.name) && !(sms && h.name === '短信备份')) || [], h => `<p class="use-note">${fh(h.name, '辅助应用', 'label')} · ${fh(h.text ?? (h.state === 'online' ? '在跑' : h.state === 'offline' ? '没在跑' : unread()), '辅助应用状态')}</p>`);
       const runs = d?.runs24h, runText = typeof runs === 'number' ? `跑了 ${lowerText(d, 'runs24h', runs)} 次`
         : runs ?? U.collectionText('运行次数', d, null, 'runs24h');
       return `${window.PhoneDraw10?.diagnosis(d?.diagnosis, viewer) || ''}${d?.since ? '' : paragraph(d?.text)}
-        <dl class="phone-details">${collectionChain(d)}</dl>
+        <dl class="phone-details">${collectionChain(d)}${phoneAutomatic('32')}</dl>
         <h3 class="use-two__k">最近的空档</h3><ul class="rows">${gaps}</ul>
-        ${pcOffline() && runs == null ? '' : `<p class="use-note">个人采集 ${fh(d?.app_version ?? unread(), '采集版本')} · 近 24 小时${fh(runText, '采集次数')}</p>`}${helpers}
+        ${pcOffline() && runs == null ? '' : `<p class="use-note">个人采集 ${fh(d?.app_version ?? unread(), '采集版本')} · 近 24 小时${fh(runText, '采集次数')}</p>`}${helpers}${sms}
         <p class="phone-links"><a href="${route('/live/notifications/')}">通知发送回执 ›</a>
           ${d?.project_href ? `<a href="${esc(route(d.project_href))}">手机日记本 ›</a>` : ''}</p>`;
     }
@@ -983,7 +1000,7 @@
     const helpers = phone?.collect?.helpers || [], routeName = !linkOff && ['online', 'partial'].includes(phone?.state) && { lan: '家里 WiFi', tailscale: 'Tailscale', bluetooth: '蓝牙' }[phone?.link?.route];
     const connected = phone?.state === 'online' || phone?.state === 'partial' && !lastOnline;
     // 电脑连接状态跟页顶一致，即使手机读数来自上次。
-    U.html(part('devs'), [{ ...phone?.link, name: ({ computer: '电脑', phone: '手机' })[phone?.link?.device || phone?.link?.id || 'computer'] || phone?.link?.label || phone?.link?.name || phone?.link?.title || phone?.link?.text || phone?.link?.device || phone?.link?.id, state: phone?.state, text: linkOff || `${connected ? '连着' : phone?.state === 'offline' ? '连不上' : unread()}${routeName ? ` · 经 ${routeName}` : ''}` },{ name: '个人采集', ...phone?.collect?.collector }, ...helpers.filter(h => ['MacroDroid', 'TailSocks'].includes(h.name))].map(h => `<span class="dev-pill">${U.status(h, { small: true }).lamp}<b>${fh(h.name, '辅助应用', 'label')}</b>${fh(h.text || (h.state === 'online' ? '在跑' : h.state === 'offline' ? '没在跑' : unread()), '设备状态')}</span>`).join(''));
+    U.html(part('devs'), [{ ...phone?.link, name: ({ computer: '电脑', phone: '手机' })[phone?.link?.device || phone?.link?.id || 'computer'] || phone?.link?.label || phone?.link?.name || phone?.link?.title || phone?.link?.text || phone?.link?.device || phone?.link?.id, state: phone?.state, text: linkOff || `${connected ? '连着' : phone?.state === 'offline' ? '连不上' : unread()}${routeName ? ` · 经 ${routeName}` : ''}` },{ name: '个人采集', ...phone?.collect?.collector }, ...helpers.filter(h => ['MacroDroid', 'TailSocks'].includes(h.name))].map(h => `<span class="dev-pill">${U.status(h, { small: true }).lamp}<b>${fh(h.name, '辅助应用', 'label')}</b>${fh(h.text || (h.state === 'online' ? '在跑' : h.state === 'offline' ? '没在跑' : unread()), '设备状态')}</span>`).join('') + phoneAutomatic('33'));
     const s = phone?.apps?.system;
     U.html(part('system'), specHtml(s, phone?.device));   // 规格只摆取到过的项，不写“未读到”（本人 11-24 01:40）
     U.html(part('lines'), tags.map(t => `<line x1="${t[3][0]}" y1="${t[3][1]}" x2="${t[4][0]}" y2="${t[4][1]}"/>`).join(''), false);

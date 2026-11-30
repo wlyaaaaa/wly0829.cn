@@ -48,6 +48,19 @@
 .laptop-panel > .more { align-self: flex-start; margin: 0 0 16px 46px; }
 .laptop-panel td, .laptop-panel th { padding: 9px 16px; }
 .laptop-panel td { height: 43px; font-size: 17px; }
+.laptop-metrics .laptop-remote-toggle { height: auto; min-height: 0; padding: 0; background: none; border: 0; box-shadow: none; color: #17664b; white-space: nowrap; }
+.laptop-remote.laptop-panel { width: min(100%, max(67%, 690px)); margin: -16px 0 16px auto; }
+.laptop-remote > h2 { padding: 16px 20px 6px; font-size: 18px; }
+.laptop-remote table { width: calc(100% - 40px); margin-inline: 20px; }
+.laptop-remote :is(th, td) { padding-inline: 0 12px; vertical-align: top; text-align: left; }
+.laptop-remote thead th:first-child { width: 23%; }
+.laptop-remote thead th:nth-child(2) { width: 31%; }
+.laptop-remote tbody th { color: var(--ink); font-size: 16px; font-weight: 650; }
+.laptop-remote td:nth-child(2) { overflow-wrap: normal; word-break: keep-all; }
+.laptop-remote td:last-child { color: var(--ink-soft); }
+.laptop-remote i { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #a1a6a3; }
+.laptop-remote i:is([data-state="ok"], [data-state="recovered"], [data-state="waiting"]) { background: #00a650; }
+.laptop-remote i[data-state="error"] { background: #ae5b2d; }
 .laptop-program { display: flex; align-items: center; gap: 13px; }
 .laptop-program .laptop-icon { width: 25px; height: 25px; padding: 4px; border-radius: 7px; color: #4d5767; background: #edeef2; }
 .laptop-notes { display: flex; flex: 1; flex-direction: column; list-style: none; margin: 0; padding: 6px 30px 16px; }

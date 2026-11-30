@@ -306,3 +306,5 @@ p.au-basis { max-width: none; margin: -6px 0 14px; }
 .au-more-btn small { font-size: 13px; font-weight: 500; color: #6c6b64; }
 .au-more-btn:hover { border-color: var(--tp-green); background: var(--tp-green-soft); }
 .au-more-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.au-automatic-reading { flex: 0 0 100%; text-align: right; }
+.tp-head:has(.au-automatic-reading) h1 { white-space: nowrap; }

@@ -157,3 +157,5 @@
   .pj-board--timeaudit .pj-card[data-card="changes"] { order: 0; }
   .pj-board--timeaudit .pj-card[data-card="ta-where"] { order: 1; }
 }
+.ta-automatic-reading { margin-top: 12px; line-height: 1.5; }
+.ta-automatic-reading > small { display: block; }

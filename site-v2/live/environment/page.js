@@ -221,13 +221,18 @@
     } };
   }
 
+  function ubuntuReading() {
+    const r = window.Live.automaticResult?.(data.runtime?.automatic_results?.['36']);
+    if (!r || !['error', 'recovered'].includes(r.state)) return '';
+    return `<li>${U.status({ level: 'yellow' }, { small: true }).lamp}<span>Ubuntu 运行环境：${esc(r.detail || r.text)}</span></li>`;
+  }
   function command(el) {
     const runtimeValue = v => value(v, 'runtime').replace(/^命令环境加载中$/, '加载中');
     return { set() {
       const r = runtime(data.runtime);
       if (!r) { U.html(el, `<p class="env-note">${missing('命令环境', data.runtime)}</p>`); return; }
       const w = r.windows;
-      U.html(el, `<p class="env-note">${window.ComputerStat.gap(data.runtime, 'risk') || window.ComputerStat.gap(data.runtime, 'shells') ? ` · ${esc(window.ComputerStat.gap(data.runtime, 'risk') || window.ComputerStat.gap(data.runtime, 'shells'))}` : ''}</p><ul class="env-differences">${commandRows(r).map(x => `<li>${x.lamp}<span>${keepWords(esc(x.text), /UTF-8）/g)}</span></li>`).join('')}</ul><details class="env-details"${foldAttrs('runtime-details')}><summary>版本、来源和编码明细</summary><p class="env-note">Windows 语言 ${cultures[w?.culture] ? esc(cultures[w.culture]) : value(w?.culture, 'runtime')} · ANSI 代码页 ${value(w?.ansi_code_page, 'runtime')} · OEM 代码页 ${value(w?.oem_code_page, 'runtime')}</p><div class="env-runtime">${[['powershell_core', 'PowerShell 7'], ['windows_powershell', 'Windows PowerShell']].map(([key, name]) => {
+      U.html(el, `<p class="env-note">${window.ComputerStat.gap(data.runtime, 'risk') || window.ComputerStat.gap(data.runtime, 'shells') ? ` · ${esc(window.ComputerStat.gap(data.runtime, 'risk') || window.ComputerStat.gap(data.runtime, 'shells'))}` : ''}</p><ul class="env-differences">${commandRows(r).map(x => `<li>${x.lamp}<span>${keepWords(esc(x.text), /UTF-8）/g)}</span></li>`).join('')}${ubuntuReading()}</ul><details class="env-details"${foldAttrs('runtime-details')}><summary>版本、来源和编码明细</summary><p class="env-note">Windows 语言 ${cultures[w?.culture] ? esc(cultures[w.culture]) : value(w?.culture, 'runtime')} · ANSI 代码页 ${value(w?.ansi_code_page, 'runtime')} · OEM 代码页 ${value(w?.oem_code_page, 'runtime')}</p><div class="env-runtime">${[['powershell_core', 'PowerShell 7'], ['windows_powershell', 'Windows PowerShell']].map(([key, name]) => {
         const p = r[key];
         const origin = value(sources[p?.install_source] || p?.install_source || (p && key === 'windows_powershell' ? 'Windows 自带' : null), 'runtime');
         return `<section><p>${name} ${value(p?.version, 'runtime', 'PowerShell 版本')}</p><dl><dt>来源</dt><dd>${origin}</dd>${[['输入编码', encoding(p?.console_input_code_page)], ['输出编码', encoding(p?.console_output_code_page)], ['管道编码', encoding(p?.pipeline_output_code_page)], ['.NET 默认编码', encoding(p?.dotnet_default_code_page)]].map(([label, v]) => `<dt>${label}</dt><dd>${runtimeValue(v)}</dd>`).join('')}</dl></section>`;
@@ -241,19 +246,39 @@
     return sources[r.source] || r.source;
   }
   function startupRows(rows) {
-    return `<ul class="env-startup">${rows.map(r => `<li><span class="env-program">${value(r.name, 'startup')}</span><span title="${value(r.source_location, 'startup')}">${value(source(r), 'startup')}</span><span>${esc(r.state_text || ({ enabled: '启用', disabled: '停用', true: '启用', false: '停用' })[r.enabled] || fieldFallback('启停状态', r))}</span><details class="env-path"${foldAttrs('startup-path-' + JSON.stringify([r.id ?? r.name, r.source, r.source_location]))}><summary>来源位置</summary><span class="env-path-text">${value(sources[r.source_location] || r.source_location, 'startup')}</span></details></li>`).join('')}</ul>`;
+    return `<ul class="env-startup">${rows.map(r => `<li><span class="env-program">${value(r.name, 'startup')}${r.automatic ? `<small class="env-note">${esc(r.automatic)}</small>` : ''}</span><span title="${value(r.source_location, 'startup')}">${value(source(r), 'startup')}</span><span>${esc(r.state_text || ({ enabled: '启用', disabled: '停用', true: '启用', false: '停用' })[r.enabled] || fieldFallback('启停状态', r))}</span><details class="env-path"${foldAttrs('startup-path-' + JSON.stringify([r.id ?? r.name, r.source, r.source_location]))}><summary>来源位置</summary><span class="env-path-text">${value(sources[r.source_location] || r.source_location, 'startup')}</span></details></li>`).join('')}</ul>`;
   }
-  function startupGroups(rows) {
-    const groups = new Map(), labels = { enabled: '启用', disabled: '停用', unknown: '启停状态未知' };
+  function startupResult(row, prior = '') {
+    const r = window.Live.automaticResult(row);
+    if (!r) return '';
+    const last = window.Live.automaticTime(row.last_ok_at) || r.at;
+    if (r.state === 'missing' && last) return [`这次开机没回报 · 上一次记录 ${last}`, prior].filter(Boolean).join('；');
+    if (r.state === 'missing' && prior) return prior;
+    if (r.state === 'error') return [`${r.at ? `${r.at} ` : ''}开机时没起来 · ${r.detail}`, prior].filter(Boolean).join('；');
+    return [r.inline, prior].filter(Boolean).join('；');
+  }
+  function startupGroups(rows, results) {
+    const groups = new Map(), labels = { enabled: '启用', disabled: '停用', unknown: '只登记、没回报结果' };
+    const chat = results?.['39'], drive = results?.['40'];
+    const chatAt = window.Live.automaticTime(chat?.at);
+    const driveRows = drive ? rows.filter(row => /^GoogleDriveFS(?:\.exe)?$/i.test(row.name)) : [];
+    const registered = [['笔记本键盘灯', results?.['30'], []], ['Google Drive', drive, driveRows]].filter(([, r]) => r)
+      .map(([name, r, origins]) => `<li><span class="env-program">${name}</span><span>${esc(startupResult(r, r.state === 'missing' ? r.detail : r.registration))}</span><span></span>${origins.length ? `<details class="env-path"${foldAttrs('startup-drive-paths')}><summary>来源位置</summary><span class="env-path-text">${origins.map(row => value(row.source_location, 'startup')).join('<br>')}</span></details>` : ''}</li>`).join('');
+    rows = rows.filter(row => !driveRows.includes(row)).map(row => chat && /^ChatGPT 开机前台(?:\.lnk)?$/.test(row.name)
+      ? { ...row, automatic: startupResult(chat, `名字是旧的，实际是 Codex${chat.state === 'ok' && chatAt ? `；${chatAt} 开机后把已开着的 Codex 调到前台` : ''}`) } : row);
     for (const r of rows) { const state = r.enabled ?? r.state, key = state === true || state === 'enabled' ? 'enabled' : state === false || state === 'disabled' ? 'disabled' : state || 'unknown'; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(r); }
-    return [...groups].map(([key, items]) => `<p class="env-note">${esc(labels[key] || items[0].state_label || items[0].state_name || key)} · ${items.length} 项</p>${limitedRows(items, startupRows, `startup-${key}`)}`).join('');
+    if (registered && !groups.has('unknown')) groups.set('unknown', []);
+    return [...groups].sort(([a], [b]) => Number(b === 'unknown') - Number(a === 'unknown')).map(([key, items]) => {
+      const ordered = items.sort((a, b) => Number(!!b.automatic) - Number(!!a.automatic));
+      return `<p class="env-note">${esc(labels[key] || items[0].state_label || items[0].state_name || key)}${key === 'unknown' ? '' : ` · ${items.length} 项`}</p>${key === 'unknown' && registered ? `<ul class="env-startup">${registered}</ul>` : ''}${limitedRows(ordered, startupRows, `startup-${key}`)}`;
+    }).join('');
   }
   function startup(el) {
     return { set() {
       const d = data.startup;
       if (!d?.items) { U.html(el, `<p class="env-note">${missing('开机启动', d)}</p>`); return; }
       const gap = window.ComputerStat.gap(d, 'total');
-      U.html(el, `<p class="env-note">${gap ? `${esc(gap)} · ` : ''}这里列出注册表和启动文件夹里的启动项。<a href="/live/tasks/">查看计划任务 ›</a></p><details class="env-details"${foldAttrs('startup-details')}><summary>查看开机启动明细</summary>${startupGroups(d.items)}</details>`);
+      U.html(el, `<p class="env-note">${gap ? `${esc(gap)} · ` : ''}这里列出注册表和启动文件夹里的启动项。<a href="/live/tasks/">查看计划任务 ›</a></p><details class="env-details"${foldAttrs('startup-details')}><summary>查看开机启动明细</summary>${startupGroups(d.items, d.automatic_results)}</details>`);
     } };
   }
   const chapters = { software, runtime: command, startup };
