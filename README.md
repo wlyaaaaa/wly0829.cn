@@ -4,7 +4,7 @@
 
 - `site-v2/trial/first-projects/网站示意/` 放项目及技能讲解页的网页源和在用素材，`site-v2/first-layer/` 放列表、原理、规则、授权等页，`site-v2/home-build/site/` 是首页源码。
 - `site-v2/live/` 是 `/live/` 的前端，[实况数据](docs/live.md) 由 PCConfig 状态服务供给。旧驾驶舱地址由现役构建生成兼容跳转。
-- `scripts/build-site.py` 组装 `dist/`，`tools/preview_site.py` 提供本地预览。[项目规则](AGENTS.md) 另有访客、专用链接及搜索词查询入口。
+- `scripts/build-site.py` 组装 `dist/`，`tools/preview_site.py` 提供本地预览。访客、专用链接和搜索词怎么查见[访客日志](docs/visitor-logs.md)。
 
 项目文档与结构维护、网站修复与 QA 发版、内容按需更新分别推进。本人说“更新网站”时走 [按需更新七步](docs/update.md)。构建、扫描、正式发布和清理见 [发布与扫描](docs/publish-and-scan.md)。
 
