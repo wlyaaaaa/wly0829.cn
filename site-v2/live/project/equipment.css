@@ -75,6 +75,12 @@
 .eq-release { margin-top: 13px; padding: 11px; border: 1px solid var(--hair); border-radius: 11px; }
 .eq-card-title { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
 .eq-tick { color: #008b44; font-style: normal; }
+.eq-model-list { margin-top: 12px; padding: 9px; border: 1px solid var(--hair); border-radius: 10px; background: #ffffff60; }
+.eq-model-list table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.35; }
+.eq-model-list th, .eq-model-list td { padding: 4px 5px; border-bottom: 1px solid var(--hair); text-align: start; overflow-wrap: anywhere; }
+.eq-model-list th[scope="row"] { width: 39%; }
+.eq-model-list td:nth-child(2) { white-space: nowrap; }
+.eq-model-list .eq-model-group { color: #286344; background: #e7f5ec; }
 .eq-network { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.25fr); align-items: start; gap: 18px; }
 .eq-network .eq-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0; }
 .eq-network .eq-stats strong { font-size: 16px; }
