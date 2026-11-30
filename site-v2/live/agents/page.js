@@ -377,11 +377,11 @@
   function hookCell(d, hooks, station, h, hv, p) {
     if (station === 'push') {
       const status = F(hostData(d, h).error_stop?.status);
-      return `<td data-host="${h.id}"${dimAttr(h.id)}>出错停下就推手机${status ? ` · <span class="tp-muted">${status}</span>` : ''}</td>`;
+      return `<td data-host="${h.id}"${dimAttr(h.id)}>出错停下就推手机${status ? `<span class="ag-push-dot"> · </span><span class="tp-muted">${status}</span>` : ''}</td>`;
     }
     const units = /(\d[\d,.]*(?: 万)? (?:token|分钟|小时|秒|次))/u;
     const notes = list(d.hook_grid_notes?.[station]?.[h.id]).map(note =>
-      F(note).split(units).map((part, i) => i % 2 ? keep(part) : keepWords(part)).join('')).filter(Boolean);
+      F(note).split(units).map((part, i) => i % 2 ? `<span class="ag-keep ag-heat-unit">${part}</span>` : keepWords(part)).join('')).filter(Boolean);
     const cell = hv?.cells?.[station]?.[h.id];
     const group = hooks.filter(r => r.host === h.name && stationOf(r) === station);
     const count = group.length;
@@ -435,7 +435,8 @@
         ? link(`/rules/topic-${rule[1]}.html${hook.rule.match(/#.*$/)?.[0] || ''}`,
           rule[1].endsWith('-adapter') ? `《${esc(hook.host)} 适配》` : '查看对应规矩 ›')
         : F(hook[key]);
-      return `<div><dt>${label}</dt><dd>${value || '说明暂缺'}</dd></div>`;
+      const text = key === 'char_count' ? value.replace('最多1 万字', '最多 1 万字') : value;
+      return `<div><dt>${label}</dt><dd>${text || '说明暂缺'}</dd></div>`;
     }).join('');
     return `<article class="ag-hook${dim(id)}" data-host="${esc(id || '')}"><h4><span class="ag-truncate" title="${esc(U.fieldText(hook.name, viewer))}">${F(hook.name, '钩子名称')}</span><small class="tp-hostname">${F(hook.host)}</small></h4>
       ${withSample && hook.when ? `<dl class="ag-hook-facts">${details}</dl>` : `<p class="tp-small">${keepWords(F(hook.summary, '钩子说明') || '钩子说明暂缺')}</p>
