@@ -73,7 +73,7 @@
 .page--computer .computer-official .vz-more { margin-top: 0; overflow-wrap: anywhere; }
 .page--computer .computer-official .vz-more > .more { margin: 0; padding-inline-start: 0; translate: none; }
 .page--computer .computer-official .vz-more[open] > .more { margin-bottom: 4px; }
-.page--computer .computer-net-cutoff { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); white-space: nowrap; }
+.page--computer .computer-net-cutoff { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .page--computer .computer-logins-heading { margin-top: 16px; color: var(--ink-soft); font-weight: 600; }
 .page--computer .computer-display { display: block; }
 .page--computer .display-recovery { margin-top: 3px; font-size: 13.5px; line-height: 20px; color: var(--muted); }

@@ -11,8 +11,8 @@
   const cutoff = at => `<span class="computer-net-cutoff">${grayLamp()}${E(at)}</span>`;
   function officialFailure(error) {
     if (/无法连|连不上|超时|中断|断开|\b(?:TLS|EOF|timeout)\b/i.test(error)) return '连不上官方状态页';
-    if (/回包无法读取|内容认不出/.test(error)) return '官方状态页的内容认不出';
-    return '没取到';
+    if (/回包无法读取|内容认不出/.test(error)) return '官方状态页的内容读不出来';
+    return '';
   }
   function official(d, viewer = 'public') {
     const ext = d?.external;
@@ -26,7 +26,9 @@
       const stale = at && (U.isStale(x) || x.gap || x.refresh_error
         || (Number.isFinite(x.stale_after) && Date.now() - Date.parse(x.at) > x.stale_after * 1000));
       const attempt = stamp(x.refresh_attempted_at) && U.time(x.refresh_attempted_at);
-      const failure = x.refresh_error && `${[attempt, known ? '再取没取到' : '试过'].filter(Boolean).join(' ')}：${officialFailure(x.refresh_error)}`;
+      const reason = x.refresh_error && officialFailure(x.refresh_error);
+      const suffix = reason ? `：${reason}` : known ? '' : '，没取到';
+      const failure = x.refresh_error && `${[attempt, known ? '更新失败' : '试过'].filter(Boolean).join(' ')}${suffix}`;
       const fallback = issue ? `${issue}，官方已发通告` : '官方已发通告';
       const notices = (x.incidents || []).filter(i => allowed(i, viewer)).map(i => {
         const summary = [i.summary_zh, i.title].find(v => v && (!allowed(v, viewer) || chinese(fieldValue(v))));
