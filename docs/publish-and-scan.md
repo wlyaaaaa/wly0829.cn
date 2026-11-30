@@ -72,7 +72,7 @@ npm run build
 
 - **旧版。** 运行 `git rev-parse --path-format=absolute --git-common-dir`，读返回目录下的 `wly-oss/published.json`。其中 `dist_root` 是当时的完整构建目录，`site_dist.root` 是已发到 Pages 的本地成品目录，`commit` 是其提交。先把 `dist_root/release-identity.json` 的 `release_id` 和回执的 `manifest.release_id` 对上。同版就用 `dist_root`。如上次是选页发布，两者可能不同。把完整构建复制到本轮旧版目录，再用 `site_dist.root` 中的正式文件覆盖，包括 `release-manifest.json` 和 `release-identity.json`。以正式清单核路由和资源字节。缺失的旧资源从清单对应的 OSS 对象补齐并核 SHA-256。若取不到同版文件，记录缺的版本和路径，交前次发版方补齐。
 - **待发版。** [批次预演](update.md#十三本轮清单怎么跑)在本轮 `publish-NN/publish-receipt.json` 的 `site_dist.root` 给出待发的 Pages 文件。完整构建和预演的 `publication_release_id` 一致时直接用 `dist`。选页合成时把 `dist` 复制一份，用预演的 Pages 文件及其清单和身份文件覆盖，用这份合成目录对照。按清单核实际待发的页面，回放工具会同时从旧版和候选目录取两版清单里的 OSS 资源。保留原 `dist` 给批次发布器。
-- **固定回包。** 从前次发版或 QA 的本机比对回执、交接中的 `--fixture` 取回放目录，确认有访客 `public.json`（按请求网址保存的回包）和 `clock.json`（同一次回放的固定时间）。两版都用这一个目录。缺目录或受影响读口时，向发版方取这批的访客回放文件，记录缺项。
+- **固定回包。** 长期放在私有配套的 `files/.publish/private/qa-fixture/`（主检出的 `.publish/private/qa-fixture/` 链到这里；别的工作副本按 [更新网页第十五节「私有输入」](update.md#十五东西在哪现有工具) 那段算出 `$companionProject`，再拼这个相对路径），`--fixture` 就传这个目录。里面是访客 `public.json`（按请求网址保存的回包）和 `clock.json`（拍这份回包的那一刻，回放时页面的“现在”固定成它）。两版都用这一个目录。本次受影响的读口这份里没有（新加的读口、改了网址的）时，在公网访客版把用到它的页走一遍，按请求网址补进 `public.json`；读口改动多时整份重拍，`clock.json` 换成重拍那一刻。补或重拍后在私有配套同一次提交并更新它的清单哈希，旧的那份不留。同版回包里没有的读口不拿真读数冒充已回放，回执里记缺项。
 
 ```powershell
 python -B -X utf8 tools/shift_compare.py --old <前版成品> --new <本次成品> --fixture <固定回包目录> --pages '@受影响页面.txt' --out <本次新证据目录>
