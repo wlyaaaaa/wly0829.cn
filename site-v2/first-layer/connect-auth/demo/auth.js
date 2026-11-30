@@ -554,7 +554,8 @@
     const raw = !directoryFault.hidden && row.detail;
     directoryError.hidden = !raw;
     if (!raw) directoryError.open = false;
-    directoryError.querySelector('code').textContent = raw || '';
+    directoryError.querySelector('code').replaceChildren(...(raw || '').split(/(?<=_)(?=\w)/).flatMap((part, index) =>
+      index ? [document.createElement('wbr'), part] : [part]));
     if (directoryFault.hidden) { directoryFault.textContent = ''; return; }
     const at = window.Live.automaticTime(row.at);
     const kind = owner || at ? row.kind : undefined;
