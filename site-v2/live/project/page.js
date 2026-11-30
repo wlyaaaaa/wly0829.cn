@@ -1098,7 +1098,14 @@
     c.tail.querySelector('.pj-notes').hidden = !parts.length;
     const cut = c.tail.querySelector('.pj-cut'); cut.hidden = cuts.length !== 1;
     U.html(cut, cuts.length === 1 ? esc(cuts[0]) + (list.find(b => b.cutBadges)?.cutBadges || '') : '', false);
-    c.tail.hidden = !parts.length && cuts.length !== 1;
+    const links = list.find(b => b.footerLinks)?.footerLinks;
+    if (links && !c.footerLinks) {
+      c.footerLinks = document.createElement('div');
+      c.footerLinks.className = 'pj-tail-links';
+      cut.before(c.footerLinks);
+    }
+    if (c.footerLinks) { c.footerLinks.hidden = !links; U.html(c.footerLinks, links || '', false); }
+    c.tail.hidden = !parts.length && cuts.length !== 1 && !links;
     for (const b of list) { const said = b.array && b.moment && b.head?.querySelector('.pj-record-moment'); if (said) said.hidden = cuts.length === 1 && cuts[0] === b.moment; }
   }
   function groupsOf(list) {
