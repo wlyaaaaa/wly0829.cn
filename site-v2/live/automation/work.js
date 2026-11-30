@@ -171,6 +171,21 @@
     const landed = anchor && location.hash === `#${anchor}`;
     return `<li${anchor ? ` id="${esc(anchor)}"` : ''}${landed ? ' class="aw-source--landed"' : ''}><b>${lamp(row)}<span>${source}</span></b><span>${P.keepWords(asOwner(info))}</span>${row.purpose ? `<small>${P.keepWords(asOwner(field(row.purpose)))}</small>` : ''}</li>`;
   }
+  function websiteReadings(results) {
+    return [['04', '各页读数（整包）'], ['05', '首页读数'], ['08', '访客版整理'],
+      ['12', '网站里自带的备用读数（每次发网站时换）'], ['13', '电脑连不上时用的云端备用读数（每 10 分钟查一次）'],
+      ['14', '访客版说法检查']].map(([id, name]) => {
+      const row = results?.[id], when = Live.automaticTime;
+      const r = Live.automaticResult?.(row);
+      if (id === '14' && !['error', 'recovered'].includes(r?.state)) return '';
+      if (!r) return '';
+      const home = id === '05' && when(row.home_at), published = home && when(row.published_at);
+      const saved = id === '13' && r.state === 'error' && when(row.last_ok_at);
+      const detail = home && published && r.state === 'missing' ? `首页读数 ${home} 到了，发布时间还停在 ${published}`
+        : saved && !r.detail.includes('访客看到的还是') ? `${row.detail || '没传上去'}，访客看到的还是 ${saved} 那份` : r.detail;
+      return `<li class="aw-automatic-reading"><b>${name}</b><span>${esc(r.text)}${detail ? `<small>${esc(detail)}</small>` : ''}</span></li>`;
+    }).join('');
+  }
   function results(data, rows) {
     const r = data.results7;
     if (!r || typeof r !== 'object') return '';
@@ -240,7 +255,8 @@
     const sources = list(data.sources).filter(row => row && (row.label ?? row.title) !== '这里还看不到');
     const noSource = retired(data.id) ? '这一类已撤，不再收新活；撤之前从哪里收的活，这里没留记录' : '';
     const log = settingLog(data);
-    const lower = `<div class="aw-pair aw-type-pair">${panel('这一类的活', work)}${panel('从哪里发现', sources.length ? `<ul class="aw-sources">${sources.map(sourceRow).join('')}</ul>` : empty(noSource), { symbol: 'search' })}
+    const sourceRows = sources.map(row => sourceRow(row) + (data.id === 'website' && row.id === 'live-readings' ? websiteReadings(data.automatic_results) : '')).join('');
+    const lower = `<div class="aw-pair aw-type-pair">${panel('这一类的活', work)}${panel('从哪里发现', sourceRows ? `<ul class="aw-sources">${sourceRows}</ul>` : empty(noSource), { symbol: 'search' })}
       ${panel('结果和趋势 · 近 7 天', results(data, rows), { symbol: 'check', cls: readOnly ? 'aw-wide' : '' })}${!readOnly && log ? panel('设置记录', log, { symbol: 'gear' }) : ''}</div>`;
     return asOwner(head) + mechanism(data) + asOwner(lower + (boundary ? `<p class="glass aw-type-boundary"><b>不管：</b>${esc(boundary)}</p>` : ''));
   }

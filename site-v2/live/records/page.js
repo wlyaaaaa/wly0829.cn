@@ -14,6 +14,7 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const id = params.get('project') || params.get('id'), section = params.get('section') || 'results';
+  const companionFiles = id === 'public-project-private-backup' && ['website_files', 'wechat_files'].includes(section);
   const artifactRecordFields = { freeze_records: 'at', phone_batch: 'last_received_at', inventory_report: 'at', governance: null };
   const recordAt = id === 'pcconfig' && Object.hasOwn(artifactRecordFields, section) && params.get('record');
   const archives = section === 'archives', knowledge = id === 'daily-preferences' && /^group-[0-5]$/.test(section);
@@ -60,7 +61,11 @@
   }
   const bytes = n => { const power = Math.abs(n) >= 2 ** 30 ? 30 : Math.abs(n) >= 2 ** 20 ? 20 : Math.abs(n) >= 1024 ? 10 : 0, value = n / 2 ** power; return `${Number(value.toFixed(Math.abs(value) < 10 ? 2 : 1))} ${{ 30: 'GB', 20: 'MB', 10: 'KB', 0: 'B' }[power]}`; };
   const format = s => String(s ?? '').replace(iso, humanTime).replaceAll('登记', '记录');
-  const stamp = at => format(at || (U.offline?.() ? '' : U.collectionText()));
+  const stamp = at => {
+    const value = format(at || (U.offline?.() ? '' : U.collectionText()));
+    return companionFiles ? value.replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, year, month, day) =>
+      `${year ? year + '年' : ''}${+month}月${+day}日`) : value;
+  };
   const text = s => s && typeof s === 'object' ? U.fieldHtml(s, { name: '记录内容', kind: recordViewer }) : U.fieldHtml(sp(format(s == null || U.offline?.() && s === '还没读到' ? U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText() : s)), { name: '记录内容', kind: recordViewer });
   const count = (n, source, key, unit = '') => { const partial = source?.lower_bound === true || source?.at_least === true || source?.isPartial === true || source?.q === 'partial' && (!source.partial || source.partial.includes(key));
     return n == null ? U.collectionText('', source) : `${partial ? '至少 ' : ''}${Number(n).toLocaleString('zh-CN')}${unit}${partial && source.gap ? ` · ${source.gap}` : ''}`; };
@@ -173,15 +178,22 @@
   // 本人读不懂、也点不开（M363）。括号里只有出处的，整个括号去掉；括号里还有别的话的，只去掉出处那一段（“11/5，明示 612”→“11/5”）。
   // 正文里的“〔金额省略〕”这类是源头就省掉的字，不动，由缺因那句交代。
   const CITE_HEX = /(?=[0-9a-f]{0,7}[a-f])[0-9a-f]{8}/.source;
-  const CITE_ID = `(?:#?\\d+|L\\d+|${CITE_HEX}(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?(?:\\.json)?|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\\.json)?|#?〔(?:编号或数额|本机位置)省略〕|OR-\\d+)`;
+  const CITE_ID = `(?:#?\\d+|L\\d+|${CITE_HEX}(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?(?:\\.json)?|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\\.json)?|OR-\\d+)`;
   const CITE_ONE = `(?:(?:明示|原话|记录|材料)\\s*)?\\x60?${CITE_ID}\\x60?`;
   const CITE_ONLY = new RegExp(`^(?:(?:(?:见|核|据)\\s*)?${CITE_ONE}(?:\\s*(?:、|—|–|-|和|及|与)\\s*${CITE_ONE})*\\s*(?:等)?|\\x60?(?:[A-Za-z]:\\\\[^\\s，；（）\\x60]*|〔本机位置省略〕)\\x60?\\s*下同前缀文件[：:]\\s*${CITE_HEX}(?:\\s*、\\s*${CITE_HEX})*)$`);
   const CITE_STRONG = /明示|原话|〔(?:编号或数额|本机位置)省略〕|OR-\d|\d{5}|(?=[0-9a-f]{0,7}[a-f])[0-9a-f]{8}/;
+  const MANUAL_FIELD = /(?:addresses|aesthetic|decision|desktop|digital|entertainment|food|interaction|payment|personal|pet|plan|profile|shopping|travel)(?:\.[a-z][a-z0-9_]*)+/.source;
+  const INTERNAL_FIELD = new RegExp('(?<![\\w@.])' + MANUAL_FIELD, 'g');
+  const FIELD_CITATION = new RegExp('[（(](?:(?:明示|推定)\\s*\\d+\\s*[，,、]\\s*)?'+ MANUAL_FIELD +'[）)]', 'g');
+  const QUOTE_CITATION = /原话存档(?:编号)?[：:\s]*[a-f0-9]{8,}(?:-[a-f0-9-]{4,})?(?:\s*[、，,]\s*[a-f0-9]{8,}(?:-[a-f0-9-]{4,})?)*/gi;
   const CITE_MINGSHI = /明示\s*\d+(?:\s*[、—–-]\s*\d+)*/.source;
   // 一段话末尾的“…、明示 12”“…与明示 12”（“参与”的“与”不算）、开头的“明示 12 及…”
   const CITE_TAIL = new RegExp(`(?:\\s*、|([^参\\s])\\s*(?:与|和|及))\\s*${CITE_MINGSHI}$`), CITE_HEAD = new RegExp(`^${CITE_MINGSHI}\\s*(?:及|和|与)\\s*`);
   function uncite(s) {
-    if (typeof s !== 'string' || !/明示|原话|省略〕|OR-\d|\d{5}|[0-9a-f]{8}/.test(s)) return s;
+    if (typeof s !== 'string') return s;
+    s = s.replace(/\x60/g, '').replace(FIELD_CITATION, '').replace(QUOTE_CITATION, '').replace(INTERNAL_FIELD, '相关认识')
+      .replace(/[（(]\s*[）)]/g, '');
+    if (!/明示|原话|OR-\d|\d{5}|[0-9a-f]{8}/.test(s)) return s;
     return s.replace(/ ?（([^（）\n]{1,240})）/g, (all, inner) => {
       const parts = inner.split(/([，；。,;]\s*)/), kept = [];
       for (let i = 0; i < parts.length; i += 2) {
@@ -211,7 +223,7 @@
       const line = raw.trim();
       let m;
       if (!line || /^(?:-{3,}|\*{3,}|_{3,})$/.test(line)) { flush(); continue; }
-      if ((m = /^#{1,6}\s+(.+)$/.exec(line))) { flush(); out.push(`<p class="knowledge-h">${inline(m[1].replace(/\s+#+$/, ''))}</p>`); continue; }
+      if ((m = /^#{1,6}\s+(.+)$/.exec(line))) { flush(); out.push(`<h3 class="knowledge-h">${inline(m[1].replace(/\s+#+$/, ''))}</h3>`); continue; }
       if (/^\|.*\|$/.test(line)) {
         if (!rows) { flush(); rows = []; }
         if (/^\|[\s:|-]+\|$/.test(line)) rows.head = rows.length === 1;
@@ -314,7 +326,7 @@
     const at = recordAt ? selectedAt : latest ? lastAt : sourceAt;
     const cutoff = $('record-at');
     cutoff.hidden = !at;
-    cutoff.textContent = at ? `${selectedAt ? '记录于' : latest ? '最新记录' : '截至'} ${stamp(at)}` : '';
+    cutoff.textContent = at ? `${selectedAt ? '记录于' : latest ? '最新记录' : companionFiles ? '截止' : '截至'} ${stamp(at)}` : '';
     cutoff.dateTime = at || '';
   }
   function drawProject(d) {
@@ -709,7 +721,8 @@
       sorts: [{ id: 'given', label: '原来的顺序' }, by('at-desc', '按整理时间（新的在前）', 'at', -1), by('name', '按名称', 'name', 1)],
     };
     // 按字段摆的明细表（手机采集每天、夜检进度这类，每列一个字段）和技能用量表一样摆一整页：左右两页时一列只剩百来像素，日期、项目名被拆在词中间；一次摆出的行数和原来两页一样（40 行）
-    const fieldTable = !!(businessFields[`${id}/${section}`] || extraBusinessFields[`${id}/${section}`]);
+    const fieldTable = !!(businessFields[`${id}/${section}`] || extraBusinessFields[`${id}/${section}`]) ||
+      id === 'ai-cli-profile-manager' && section === 'results';
     return {
       name: '名称', more: loadNext, spread: !skillUsageSection && !fieldTable, singleUntil: 8, ...(fieldTable ? { page: 40 } : {}),
       columns: [{ id: 'name', label: '这一项' }, { id: 'state', label: '情况' }, { id: 'at', label: wechatArchive ? '时间' : '时刻' }],

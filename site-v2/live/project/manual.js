@@ -11,6 +11,7 @@
   const HIDDEN = new Set(['group-0', 'group-1', 'group-2', 'group-3', 'group-5']);   // 访客看不到认识原文的五类（资料速查访客能看原文）
   const TITLED = new Set(['group-0', 'group-4']);   // 最近改过的几张里，访客也看得到标题的两类
   const COLUMNS = { 'manual-groups': 0, changes: 0, 'manual-recent': 1, 'manual-materials': 1 };
+  const RECENT = 7;
   const NARROW = '(max-width: 1100px)';   // 窗口窄时四张卡排成一栏（和 manual.css 的 @media 同一个宽度）
   const RULES = '/rules/', FINANCE = '/live/project/?id=personal-finance';
   // 后台两项口径只给了一个内部代号，换成人话（和 page.js 的 SCOPE_WORDS 同一句）
@@ -62,8 +63,7 @@
     const und = sec('understanding'), cog = metric('cognitions');
     const groupNotes = [und?.about, cards && '一张主题卡是 AI 对本人某一方面的整理，下面按类列出；整理时用到的原始资料和本人原话另算，见“材料和依据”。',
       words(cog?.scope), typeof und?.note === 'string' && und.note.replace('资料速查只给标题，金额、测量值和秘密不进入页面。', '资料速查明细会显示已记录的数值和单位。')].filter(Boolean);
-    // 三条对外说法：两版都挂“对外换了说法”（照图）
-    const conventions = { items: (Array.isArray(mx.conventions) ? mx.conventions : []).filter(x => typeof x === 'string' && x.trim()), rewritten: true };
+    const conventions = (Array.isArray(mx.conventions) ? mx.conventions : []).filter(x => typeof x === 'string' && x.trim());
     return { cards, groups, groupNotes, recent, materials, conventions };
   }
   function adapt(raw) {
@@ -104,8 +104,8 @@
 
   // —— 左栏大卡：整理成主题卡的认识（六类） ——
   function groupsHtml(v, viewer) {
-    const c = v.conventions;
-    const conv = c.items.length ? `<div class="mn-conv">${c.rewritten ? U.visitorRewrittenTag('这几条约定', '', 'public') : '<span></span>'}<ul>${c.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+    const mark = viewer === 'public' ? U.visitorRewrittenTag('这几条约定', '这几条是根据原约定整理的对外说法，两版显示相同。', viewer) : '';
+    const conv = v.conventions.length ? `<div class="mn-conv">${mark}<ul>${v.conventions.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
     return `<ul class="mn-groups">${v.groups.map(g => {
       const tag = viewer === 'owner' && HIDDEN.has(g.section) ? U.visitorHiddenTag(`这一类的认识原文，只看到${g.count > 2 ? '一句说明' : '每条的标题'}`, '', viewer) : '';
       const meta = [finite(g.count) && `${int(g.count)} 张`, md(g.updated) && `本组更新 ${md(g.updated)}`].filter(Boolean).join(' · ');
@@ -122,7 +122,7 @@
     if (mdTime(r.context)) tiles.push(['近况上次整理', esc(mdTime(r.context))]);
     if (finite(r.updated7)) tiles.push(['近 7 天整理', `${esc(int(r.updated7))} <small>张</small>`]);
     const last = r.monthly?.last, next = r.monthly?.next;
-    if (md(last) || md(next)) tiles.push(['月度总更新', [md(last) && `上次 ${esc(md(last))}`, md(next) && `下次约 ${esc(md(next))}`].filter(Boolean).join(' ·<br>')]);
+    if (md(last) || md(next)) tiles.push(['月度总更新', [md(last) && `上次 ${esc(md(last))}`, md(next) && `下次约 ${esc(md(next))}`].filter(Boolean).map(text => `<span class="mn-month-date">${text}</span>`).join(' ')]);
     const reads = tiles.length ? `<div class="mn-reads" style="--n:${tiles.length}">${tiles.map(([k, val]) => `<div class="mn-read"><span>${k}</span><b>${val}</b></div>`).join('')}</div>` : '';
     // 进度条：从上次月度总更新走到下次，今天走到哪
     let bar = '';
@@ -132,8 +132,8 @@
       const now = new Date(today()), nowText = `${now.getUTCMonth() + 1}月${now.getUTCDate()}日`;
       bar = `<div class="mn-month"><span>${esc(md(last))}</span><div class="mn-bar" role="img" aria-label="${esc(`从 ${md(last)} 到 ${md(next)}，今天 ${nowText}`)}"><i style="width:${pct}%"></i><em style="left:${pct}%"><span>${esc(nowText)}</span></em></div><span>${esc(md(next))}</span></div>`;
     }
-    const rows = r.items.slice(0, 5).map(it => {
-      const title = typeof it.title === 'string' && it.title.trim() ? it.title.trim() : '';
+    const rows = r.items.slice(0, viewer === 'owner' ? RECENT : 5).map(it => {
+      const title = viewer === 'owner' && typeof it.title === 'string' && it.title.trim() !== it.label ? it.title.trim() : '';
       const tag = viewer === 'owner' && !TITLED.has(it.section) ? U.visitorHiddenTag('这张主题卡的标题和内容', '', viewer) : '';
       const when = viewer === 'owner' ? dash(it.at) : md(it.at);
       // 点回那一张所在的明细；后台给了 record_id 的带上 card=，明细页按它落到那一张
@@ -196,7 +196,7 @@
     if (r.items.length || mdTime(r.latest) || mdTime(r.context) || finite(r.updated7) || r.monthly) {
       const b = graphBlock('manual-recent', '');
       b.group = 'manual-recent';
-      const note = head(b, r.items.length ? `最近改过的 ${Math.min(5, r.items.length)} 张` : '最近整理', '', r.notes);
+      const note = head(b, r.items.length ? `最近改过的 ${Math.min(viewer === 'owner' ? RECENT : 5, r.items.length)} 张` : '最近整理', '', r.notes);
       U.html(b.viz, note + recentHtml(v, viewer), false);
       out.push(b);
     }
