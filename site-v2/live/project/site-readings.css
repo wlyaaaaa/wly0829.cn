@@ -40,8 +40,11 @@
 .site-probe:is([data-result="warn"], [data-result="error"]) i { background: #f39008; }
 .site-probe small { margin-inline-start: 8px; color: var(--muted); font-size: 13px; }
 .site-external-monitors { border-top: 1px solid var(--hair); padding-top: 7px; }
+.site-probe > div:has(> .site-google-note) { display: contents; }
+.site-probe .site-google-note { grid-column: 2 / -1; margin-inline-start: 0; }
 .site-release-line h3 { margin: 12px 0 4px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
 .site-probe .site-edge-deployment { display: block; margin-inline-start: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.site-no-break { white-space: nowrap; }
 .site-visit-readings:not(:empty) { margin-block: 16px; }
 .site-visit-readings:empty { display: none; }
 .site-visit-readings .site-probe > div { padding-inline-start: 15px; }

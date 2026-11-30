@@ -50,9 +50,9 @@
 .ta-flow::before { content: ""; position: absolute; top: 5px; left: calc(50% / var(--n)); right: calc(50% / var(--n)); height: 2px; background: linear-gradient(90deg, var(--ta-green), #7fd3a9); }
 .ta-flow li { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .ta-flow i { width: 12px; height: 12px; border-radius: 50%; background: var(--ta-green); box-shadow: 0 0 0 3px rgb(255 255 255 / .85); }
-.ta-flow li.is-bad i { background: var(--ta-amber); }
+.ta-flow li.is-bad i { background: #b74c20; }
 .ta-flow b { margin-top: 8px; font-size: 12.5px; line-height: 18px; font-weight: 600; color: #3d3c38; white-space: nowrap; }
-.ta-flow li.is-bad b { color: #b27400; }
+.ta-flow li.is-bad b { color: #b74c20; }
 .ta-flow span { font-size: 12.5px; line-height: 18px; color: #6f6e68; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ============ 卡顿留现场 ============ */
@@ -157,13 +157,12 @@
   .pj-board--timeaudit .pj-card[data-card="changes"] { order: 0; }
   .pj-board--timeaudit .pj-card[data-card="ta-where"] { order: 1; }
 }
-.ta-automatic-readings { margin-top: 10px; padding-top: 7px; border-top: 1px solid var(--hair); color: var(--ink-soft); font-size: 13px; line-height: 1.55; }
-.ta-automatic-reading { display: flex; justify-content: space-between; align-items: baseline; gap: 2px 8px; padding: 2px 0; }
+.ta-automatic-readings { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 8px; margin-top: 10px; padding-top: 7px; border-top: 1px solid var(--hair); color: var(--ink-soft); font-size: 13px; line-height: 1.55; }
+.ta-automatic-reading { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 2px 0; }
 .ta-automatic-reading b { font-weight: 550; }
-.ta-automatic-reading > span { text-align: right; }
 .ta-automatic-reading i { display: inline-block; width: 6px; height: 6px; margin: 0 6px 2px 0; border-radius: 50%; background: #a6aaa4; }
 .ta-automatic-reading:is([data-state="ok"], [data-state="recovered"], [data-state="waiting"]) i { background: var(--ta-green); }
 .ta-automatic-reading[data-state="error"] { color: #b74c20; }
 .ta-automatic-reading[data-state="error"] i { background: currentColor; }
-.ta-automatic-readings > small { display: block; margin-top: 3px; font-size: inherit; }
+.ta-automatic-readings > small { grid-column: 1 / -1; margin-top: 3px; font-size: inherit; }
 .ta-card--dashboards .ta-automatic-reading b { font-size: 14px; font-weight: 600; }
