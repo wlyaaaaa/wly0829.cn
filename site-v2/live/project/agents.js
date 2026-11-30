@@ -114,7 +114,8 @@
         const items = [...current, ...earlier.filter(it => !current.some(item => item.change === it.change)).slice(0, 5 - current.length)].map((it, i) => {
           const href = it.href || (it.skill === 'cockpit' ? '/wly0829-cn/project.html#project-15' : '');
           const example = esc(`${i >= current.length ? '上一期 · ' : ''}可以这样说：${it.say}`);
-          return `<li>${href ? link(href, it.change, false) : `<b>${esc(it.change)}</b>`}<small title="${example}">${example}</small></li>`;
+          const words = example.replace(/最近更新|登录|哪里|苹果/g, '<span class="ab-example-word">$&</span>');
+          return `<li>${href ? link(href, it.change, false) : `<b>${esc(it.change)}</b>`}<small title="${example}">${words}</small></li>`;
         }).join('');
         return `<ul class="ab-new"${index === page ? '' : ' inert'}>${items}</ul>`;
       }).join('');

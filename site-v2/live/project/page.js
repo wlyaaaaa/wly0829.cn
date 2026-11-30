@@ -18,10 +18,10 @@
   function staleText(data, at, now = Date.now()) {
     return window.LiveUI.staleText(data, at || data?.at, now).replace(/^数据截止 /, '数据截至 ');
   }
-  function showRefreshCutoff(el, state) {
+  function showRefreshCutoff(el, state, format = stamp) {
     const data = state.data, shown = data?.source_at ?? state.shownAt ?? data?.at ?? state.meta?.at;
     const cutoff = data && state.fallbackNote && Number.isFinite(Date.parse(shown)) && !staleText(data, shown)
-      ? `数据截至 ${stamp(shown, data.at_precision)}` : '';
+      ? `数据截至 ${format(shown, data.at_precision)}` : '';
     U.blockNote(el, { fallbackNote: cutoff });
   }
   const U = window.LiveUI;
@@ -335,13 +335,14 @@
     });
   }
   function artifactRow(it, index, sharedAt = false) {
+    const date = historyStamp(it.at, it.at_precision);
     const item = { ...it, id: `${id}-artifact-${index}-${it.at || ''}` };
     // 整件藏起来（content_locked 或整件标了不公开）才锁整行；只藏了标题的，说明和打开链接照常给，标题处写清藏的是名称。
     if (projectViewer === 'public' && (it.content_locked || restricted(it) || it.title === '一样私事成品')) {
-      return { key: item.id, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="row__title">成品名称仅本人可见</span></p></div><span class="pj-at">${esc(stamp(it.at, it.at_precision))}</span>` };
+      return { key: item.id, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="row__title">成品名称仅本人可见</span></p></div><span class="pj-at">${esc(date)}</span>` };
     }
     if (it.title === '一样私事成品') {
-      const title = [it.title, stamp(it.at, it.at_precision).split(' ')[0]].filter(Boolean).join(' · ');
+      const title = [it.title, date.split(' ')[0]].filter(Boolean).join(' · ');
       return { key: item.id, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="row__title">${esc(title)}</span></p></div>` };
     }
     const publicTitle = projectViewer === 'public' ? it.public_title : null, field = publicTitle ?? it.title ?? it.name ?? '产物';
@@ -396,11 +397,11 @@
     const knownSolution = solution && distinctSolution && !/^(?:没有|未)记录(?:解决)?(?:[。.]|$)/.test(sp(solution));
     const solves = knownSolution ? `<p class="row__sub">解决：${keepWords(U.fieldHtml(solution, { name: '解决', kind: projectViewer }), false, true)}</p>` : '';
     if (custom?.artifactCompactRow) return { key: item.id, cls: 'row row--flat pj-item b2-artifact-inline',
-      html: `<span class="row__title" title="${esc(explanation ? U.fieldText(explanation, projectViewer) : '')}">${keepWords(name, false, true)}${nameTag}</span><span class="pj-at">${stamp(it.at, it.at_precision)}</span>${action ? `<div class="acts">${action}</div>` : noteLine}` };
+      html: `<span class="row__title" title="${esc(explanation ? U.fieldText(explanation, projectViewer) : '')}">${keepWords(name, false, true)}${nameTag}</span><span class="pj-at">${esc(date)}</span>${action ? `<div class="acts">${action}</div>` : noteLine}` };
     return {
       key: item.id,
       cls: 'row row--flat pj-item',
-      html: `<span>${custom?.artifactFileIcon ? custom.headingIcon('file') : ''}</span><div class="row__text"><p class="row__main"><span class="row__title">${keepWords(name, false, true)}</span>${nameTag}</p><p class="row__sub">${keepWords([explanation ? U.fieldHtml(explanation, { name: '产物说明', kind: projectViewer }) : '', note].filter(Boolean).join(' · '), false, true)}</p>${solves}${details}${action ? `<div class="acts">${action}</div>` : noteLine}</div><span class="pj-at">${sharedAt ? '' : esc(stamp(it.at, it.at_precision))}</span>`,
+      html: `<span>${custom?.artifactFileIcon ? custom.headingIcon('file') : ''}</span><div class="row__text"><p class="row__main"><span class="row__title">${keepWords(name, false, true)}</span>${nameTag}</p><p class="row__sub">${keepWords([explanation ? U.fieldHtml(explanation, { name: '产物说明', kind: projectViewer }) : '', note].filter(Boolean).join(' · '), false, true)}</p>${solves}${details}${action ? `<div class="acts">${action}</div>` : noteLine}</div><span class="pj-at">${sharedAt ? '' : esc(date)}</span>`,
     };
   }
 
@@ -911,7 +912,7 @@
     const different = changeRange === '7d' && shownChangeRange === changeRange && Number.isFinite(total) && Number.isFinite(impact) && total !== impact;
     const difference = different && '页头“近 7 天影响改动”数的是写了“变化：”说明的提交，所以两个数不一样。';
     if (custom?.compactChangeNotes) {
-      const summary = [previousRange, Number.isFinite(total) && `共 ${num(total)} 条`, cutoff && `截至 ${stamp(cutoff)}`].filter(Boolean).map(esc);
+      const summary = [esc(previousRange || ''), Number.isFinite(total) && `共 ${num(total)} 条`, cutoff && U.nowrap(`截至 ${historyStamp(cutoff)}`)].filter(Boolean);
       b.note.hidden = !summary.length && !status;
       U.html(b.note, [summary.join(' · '), status && U.fieldHtml(status, { name: '改动记录', kind: projectViewer })].filter(Boolean).join('<br>'), false);
       b.explain.hidden = !scope && !difference;
@@ -926,7 +927,7 @@
     if (!b || !artsState) return;
     if (!artifactVersion && (arts?.source_at || arts?.at)) return U.blockNote(b.el, { fallbackNote: '' });
     const state = b.pageWaiting ? { ...artsState, data: arts, fallbackNote: true } : artsState;
-    showRefreshCutoff(b.el, state);
+    showRefreshCutoff(b.el, state, historyStamp);
   }
   function artifactPage(b, items, size) {
     if (!b.artifactPager) {
@@ -1325,9 +1326,14 @@
         const total = beyondCutoff && artifactRange !== 'all' ? null : reportedTotal ??
           (Array.isArray(arts?.items) && !arts.next && (projectViewer === 'public' || complete) ? loadedItems.length : null);
         const rangeLabel = artifactRange === 'all' ? '' : historyRanges.find(([range]) => range === artifactRange)[1];
-        const note = artifactVersion ? arts?.text : custom?.artifactCompactRow ? '' : [Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`, cutoff && `数据截至 ${stamp(cutoff)}`, arts?.text].filter(Boolean).join(' · ');
         if (pageSize) b.preview = pageSize;
-        fill(b, { label, about: sharedAt ? stamp(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, emptyHtml, headOnly: b.hasNext && !loadedItems.length && !beyondCutoff }, animate);
+        fill(b, { label, about: sharedAt ? historyStamp(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note: artifactVersion ? arts?.text : '', hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, emptyHtml, headOnly: b.hasNext && !loadedItems.length && !beyondCutoff }, animate);
+        if (!artifactVersion && !custom?.artifactCompactRow) {
+          const summary = [Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`,
+            cutoff && `<span class="pj-nb">数据截至 ${esc(historyStamp(cutoff, arts?.at_precision))}</span>`, arts?.text && esc(metricText(arts.text))].filter(Boolean).join(' · ');
+          b.note.hidden = !summary;
+          U.html(b.note, summary, false);
+        }
         if (custom?.artifactFooter) {
           b.el.classList.add('b2-artifact-footer');
           b.head.hidden = false;
