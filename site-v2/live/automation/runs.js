@@ -7,17 +7,26 @@
   'use strict';
   const T = window.LiveTape, U = window.LiveUI;
   const CATS = ['auto-repair', 'message-review', 'translator', 'weekly-rules', 'weekly-laptop', 'excerpt', 'ai-commitments'];
+  const RETIRED = 'weekly-live';
   // 后台的 categories[].title 优先，已退役的每周实况核对保留旧轮的名字。
   const NAMES = { 'auto-repair': '自动修理', 'message-review': '替你看新消息', translator: '翻译官', 'weekly-rules': '每周规矩复核',
-    'weekly-laptop': '笔记本每周巡检', 'weekly-live': '实况每周对一遍', excerpt: '摘一句', 'ai-commitments': 'AI 约好的事' };
+    'weekly-laptop': '笔记本每周巡检', 'weekly-mcp': '主副机 MCP 每周治理', 'weekly-live': '实况每周对一遍', excerpt: '摘一句', 'ai-commitments': 'AI 约好的事' };
   const FAMILIES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
   const list = v => Array.isArray(v) ? v : [];
   const str = v => typeof v === 'string' ? v.trim() : '';
   const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
+  const isCategoryId = id => typeof id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);
+  const hasRoster = d => d?.q !== 'warming' && Array.isArray(d?.categories);
+  function activeCategories(d) {
+    const rows = new Map(list(d?.categories).map(c => [c.id, c]));
+    const ids = Array.isArray(d?.board_category_ids) ? d.board_category_ids : CATS;
+    return ids.filter(id => id !== RETIRED && isCategoryId(id)).map(id => rows.get(id)).filter(Boolean);
+  }
 
   // 这类任务的“你”指本人，访客版换称呼。
   function catName(id, viewer, title) {
-    const name = id === 'message-review' ? NAMES[id] : typeof title === 'string' && title ? title : NAMES[id] || id || '';
+    const fallback = Object.hasOwn(NAMES, id) ? NAMES[id] : id || '';
+    const name = id === 'message-review' ? fallback : typeof title === 'string' && title ? title : fallback;
     return viewer === 'owner' ? name.replace(/^替本人/, '替你') : name.replace(/^替你/, '替本人');
   }
   // 哪一家：worker.host 优先；没给就按型号猜（GPT 走 Codex，Gemini 走 Antigravity）
@@ -268,5 +277,5 @@
     : html.split(/(<!--automation-original-->[\s\S]*?<!--\/automation-original-->)/g)
       .map((part, i) => i % 2 ? part : part.replace(YOU, (_, verb) => verb ? `${verb}本人` : '本人')).join('');
 
-  window.AutomationRuns = { CATS, NAMES, FAMILIES, catName, familyOf, whoOf, run, detail, page, fallback, runPath, shortTitle, agentsPath, minutesBetween, runningTime, ticker, deferredNote, deferredWhy, withoutSubject, oneVersion, asOwner, original, roundTag, versionTail };
+  window.AutomationRuns = { CATS, NAMES, RETIRED, FAMILIES, isCategoryId, hasRoster, activeCategories, catName, familyOf, whoOf, run, detail, page, fallback, runPath, shortTitle, agentsPath, minutesBetween, runningTime, ticker, deferredNote, deferredWhy, withoutSubject, oneVersion, asOwner, original, roundTag, versionTail };
 })();
