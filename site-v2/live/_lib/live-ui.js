@@ -34,10 +34,8 @@
     const name = value.trim().replace(/^(?:\d+\s*·\s*)?(?:⚙️\s*)?/u, '').replace(/\.exe$/i, '');
     return programNames.get(name.trim().toLowerCase()) ?? name;
   }
-  const deviceWords = /(?<!坐在|坐)([主副])驾驶(?!座|位|席|员|乘客|车门|车窗|安全带)(?:[ \t\u00a0]*(?:台式电脑|台式机|笔记本电脑|笔记本|电脑))?/g;
-  const shortDeviceWords = /([主副])驾[ \t\u00a0]*(?:台式电脑|台式机|笔记本电脑|笔记本|电脑)|(?<![\p{L}\p{N}])([主副])驾(?=\s*(?:$|[：:、·/／|｜）】」]|CPU\b|GPU\b|MCP\b))/gu;
-  const deviceLabel = text => text.replace(deviceWords, (_, role) => deviceNames[role])
-    .replace(shortDeviceWords, (_, role, label) => deviceNames[role || label]);
+  const deviceWords = /(?<!坐在|坐)([主副])驾驶(?!座|位|席|员|乘客|车门|车窗|安全带)(?:\s*(?:台式电脑|台式机|笔记本电脑|笔记本|电脑))?|([主副])驾\s*(?:台式电脑|台式机|笔记本电脑|笔记本|电脑)|(?<![\p{L}\p{N}])([主副])驾(?=\s*(?:$|[：:、·/／|｜）】」]|CPU\b|GPU\b|MCP\b))/gu;
+  const deviceLabel = text => text.replace(deviceWords, (_, long, short, label) => deviceNames[long || short || label]);
   const labelAttrs = ['title', 'alt', 'aria-label', 'aria-description', 'aria-valuetext', 'placeholder', 'label'];
   const rawText = 'script,style,template,textarea,[contenteditable]';
   function showDeviceAttr(el, attr) {
@@ -46,28 +44,59 @@
     const label = deviceLabel(before);
     if (label !== before) el.setAttribute(attr, label);
   }
-  function showDeviceNames(node) {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const label = deviceLabel(node.data), parent = node.parentElement;
-      if (label === node.data || parent?.closest(rawText)) return;
-      const option = parent?.closest('option:not([value])');
+  const wordUnits = 'span.live-unit,span.l1-unit,span.ag-keep,span.item-word';
+  const wordText = node => node?.nodeType === Node.TEXT_NODE ? node :
+    node?.matches?.(wordUnits) && !node.matches(rawText) &&
+    node.childNodes.length === 1 && node.firstChild.nodeType === Node.TEXT_NODE ? node.firstChild : null;
+  const wordPart = node => wordText(node) || node?.nodeName === 'WBR';
+  function showDeviceWords(first) {
+    let next = first, text = '';
+    const parts = [];
+    for (; wordPart(next); next = next.nextSibling) {
+      const node = wordText(next);
+      if (!node) continue;
+      if (node !== next) for (const attr of labelAttrs) showDeviceAttr(next, attr);
+      parts.push({ node, start: text.length, end: text.length + node.length });
+      text += node.data;
+    }
+    // 分词的 span 和 wbr 原样留着，替换只写回命中的文字。
+    for (const match of [...text.matchAll(deviceWords)].reverse()) {
+      const start = match.index;
+      const end = start + match[0].length;
+      const option = first.parentElement?.closest('option:not([value])');
       if (option) option.value = option.value;
-      node.data = label;
+      for (const part of parts) {
+        if (part.end <= start || part.start >= end) continue;
+        const label = part.start <= start ? deviceNames[match[1] || match[2] || match[3]] : '';
+        part.node.data = part.node.data.slice(0, Math.max(0, start - part.start)) + label + part.node.data.slice(end - part.start);
+      }
+    }
+    return next;
+  }
+  function showDeviceNames(node, changed = false) {
+    if (changed && node.parentElement?.closest(rawText)) return;
+    if (changed && wordPart(node)) {
+      if (wordText(node.parentElement) === node) node = node.parentElement;
+      while (wordPart(node.previousSibling)) node = node.previousSibling;
+      showDeviceWords(node);
       return;
     }
     if (node.nodeType === Node.ELEMENT_NODE) {
       for (const attr of labelAttrs) showDeviceAttr(node, attr);
       if (node.matches(rawText)) return;
     }
-    for (const child of node.childNodes) showDeviceNames(child);
+    for (let child = node.firstChild; child;) {
+      if (wordPart(child)) child = showDeviceWords(child);
+      else { showDeviceNames(child); child = child.nextSibling; }
+    }
   }
   showDeviceNames(root);
   new MutationObserver(changes => {
     for (const change of changes) {
       if (!root.contains(change.target)) continue;
       if (change.type === 'attributes') showDeviceAttr(change.target, change.attributeName);
-      else if (change.type === 'characterData') showDeviceNames(change.target);
-      else for (const node of change.addedNodes) if (root.contains(node)) showDeviceNames(node);
+      else if (change.type === 'characterData') showDeviceNames(change.target, true);
+      else for (const node of change.addedNodes) if (root.contains(node)) showDeviceNames(node, true);
     }
   }).observe(root, { subtree: true, childList: true, characterData: true, attributeFilter: labelAttrs });
 
