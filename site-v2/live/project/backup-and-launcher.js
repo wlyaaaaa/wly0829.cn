@@ -8,9 +8,10 @@
   const missing = '待补读数';
   const dated = (stamp, at) => typeof at === 'string' && /^\d{4}-\d\d-\d\d/.test(at) ?
     stamp(at).replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, m, d) => `${y ? y + '年' : ''}${+m}月${+d}日`) : '';
-  const line = (label, value, note = '') => `<div class="b2-line"><span>${esc(label)}</span><b>${esc(value || missing)}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+  const inlineLink = (href, text) => `<a class="b2-link" href="${esc(href)}">${esc(text)} <span aria-hidden="true">›</span></a>`;
+  const line = (label, value, note = '', href = '') => `<div class="b2-line"><span>${href ? inlineLink(href, label) : esc(label)}</span><b>${esc(value || missing)}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
   const read = (value, unit) => Number.isFinite(value) ? `${n(value)} ${unit}` : '';
-  const stat = (label, value, note = '') => `<div class="b2-stat"><span>${esc(label)}</span><b>${esc(value || missing)}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+  const stat = (label, value, note = '', href = '') => `<div class="b2-stat"><span>${esc(label)}</span><b>${href ? inlineLink(href, value) : esc(value || missing)}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
   const stats = (...values) => `<div class="b2-stats">${values.join('')}</div>`;
   const paragraph = text => text ? `<p class="b2-lead">${esc(text)}</p>` : '';
   const note = text => text ? `<p class="b2-note">${esc(text)}</p>` : '';
@@ -52,7 +53,7 @@
     const metric = id => rows.get(id) || {};
     const value = id => metric(id).value;
     const date = at => dated(h.stamp, at);
-    const link = (url, title) => `<a class="b2-link" href="${esc(h.route(url))}">${esc(title)} <span aria-hidden="true">›</span></a>`;
+    const link = (url, title) => inlineLink(h.route(url), title);
     const jump = (...items) => `<ul class="b2-jumps">${items.map(([url, title, image = 'file']) =>
       `<li><a class="b2-link" href="${esc(h.route(url))}">${icon(image)}<span>${esc(title)}</span><span aria-hidden="true">›</span></a></li>`).join('')}</ul>`;
     function card(key, title, html, reading = {}, description = '') {
@@ -125,7 +126,7 @@
           '<h3>这包采集与恢复的边界</h3>' +
           stats(stat('跳过文件', read(boundary.skipped_file_count, '个'), '这包未收的文件'), stat('采完又变化', read(boundary.changed_after_capture_count, '个'), '采集期间又改过'),
             stat('文件核对方式', boundary.capture_consistency && '逐文件核验', '各文件采集时间不同'),
-            stat('恢复入口', '配置包副本', '按所需日期选一包')) +
+            stat('恢复入口', '配置包副本', '按所需日期选一包', h.route(backup('devconfig')))) +
           copiesBody('devconfig', '副本详情 · 备份页', '下一包'),
           { at: metric('capture_boundary').at || metric('files').at },
           '包内核查按文件做，选好恢复日期后，先从备份页取对应配置包。'),
@@ -198,7 +199,7 @@
           `<div class="b2-stored-total"><strong>${esc(n(total) || missing)}</strong>${Number.isFinite(total) ? '<b>份对话</b>' : ''}<span>一共 <b>${esc(bytes(v('total_bytes')) || missing)}</b></span></div>` +
           '<div class="b2-stored-lines">' +
           (Number.isFinite(v('antigravity_conversations')) ? line('其中 Antigravity 桌面对话', read(v('antigravity_conversations'), '份')) : '') +
-          line('对话记录文件', bytes(v('conversation_bytes')), '含压缩') +
+          line('对话记录文件', bytes(v('conversation_bytes')), '含压缩', h.route(backup('codex_conversations'))) +
           line('其中压缩保存的', read(v('compressed_conversations'), '个')) +
           line('全部文件', read(v('files'), '个')) +
           line('生成图片', join(read(v('images'), '张'), bytes(v('image_bytes')))) +
