@@ -402,6 +402,15 @@ body.page--live .btn.btn--go:active { background: #007639; }
    图标用画好的 SVG（不用字体里的 ↻，那个在不同字体里样子怪）。live-ui.js 读这两个数算等多久。
    点下去就在本页重读。这一轮数据读完、转满一圈再展开。 */
 :root { --live-at-slide: 760ms; --live-at-turn: 1100ms; }
+/* 换版时，浏览器可能先画新文档，再运行页眉脚本。正式按钮接上前先画出同一处的读数框。 */
+:root:not(:has(body:not(.page--live), #topbar .live-at))::after {
+  content: '正在读'; position: fixed; z-index: 90; top: 22px; right: 316px; width: 105px; height: 34px;
+  display: grid; place-items: center; border-radius: 999px; color: #74736d; font: 12px SiteSans, sans-serif;
+  background: rgb(255 255 255 / .7); box-shadow: inset 0 0 0 1px rgb(20 20 19 / .1); pointer-events: none;
+}
+@media (max-width: 1099px) {
+  :root:not(:has(body:not(.page--live), #topbar .live-at))::after { top: 17px; right: 237px; width: 78px; height: 25px; }
+}
 .topbar .live-at {
   --live-at-ease: cubic-bezier(.45, .05, .25, 1);
   --live-at-t: calc(var(--live-at-slide) * var(--sp, 1));

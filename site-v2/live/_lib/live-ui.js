@@ -1730,16 +1730,18 @@
     markLiveView();
   }
   function rememberHeaderPosition() { reloadAt = Date.now(); saveFolds(); }
-  const readDisclosures = 'details,[data-clip-for],button[data-last-result],button[data-route-act]';
+  const readDisclosures = 'details,[data-clip-for],button[data-route-act],main button[type=button][aria-expanded]:not([aria-haspopup],.fin-asof)';
   const disclosureKey = el => el.id ? `#${el.id}` : el.dataset.clipFor ? `clip:${el.dataset.clipFor}`
     : el.dataset.lastResult ? `result:${el.dataset.lastResult}` : el.dataset.routeKey ? `batch:${el.dataset.routeKey}` : foldKey(el);
   const captureOpenDisclosures = () => new Set([...document.querySelectorAll(readDisclosures)]
     .filter(el => el.open || el.getAttribute('aria-expanded') === 'true' || el.dataset.routeAct === 'less').map(disclosureKey));
   function restoreOpenDisclosures(pending) {
     for (const el of document.querySelectorAll(readDisclosures)) {
-      if (el.hidden || el.dataset.routeAct === 'less' || !pending.delete(disclosureKey(el))) continue;
+      const key = disclosureKey(el);
+      if (el.hidden || el.dataset.routeAct === 'less' || !pending.has(key)) continue;
       if (el.tagName === 'DETAILS') el.open = true;
       else if (el.getAttribute('aria-expanded') === 'false' || el.dataset.routeAct === 'more' && !el.parentElement.querySelector('[data-route-act="less"]')) el.click();
+      if (!el.isConnected || el.getAttribute('aria-expanded') !== 'false') pending.delete(key);
     }
   }
   if (headerReload && returned.disclosures?.length) {
