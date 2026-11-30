@@ -185,6 +185,7 @@
   // ================= 组的级别和原因由后端给 =================
   // 不从读数自行推导告警。
   let computer = null, charts = null, at = null, lastState = null, stateDone = false, netViewer = 'public', hardware = null;
+  let addressKind = 'public';
   let mainComputer = null, mainRevoked = false, savedComputerAt = null;
   let span = '24h', chartsWatch, chartsLayoutReady = false;
   const rangeButtons = document.querySelectorAll('#weave-card [data-range]');
@@ -1100,7 +1101,7 @@
       const reason = m?.read_error ? esc(U.collectionText('', { ...m, source_at: m.at })) : unreadNote(m?.at ? { ...g, at: m.at } : g);
       return [`${label(g)}（${reason}）`];
     };
-    const you = U.you(netViewer);
+    const you = U.you(addressKind);
     const review = groups.review.map(g => {
       const href = route('/live/security/') + '#grp-impersonation';
       // 说清是什么、要做什么：程序身份筛查找出的是没签名或路径不常见的程序，要确认不是冒充的。
@@ -1430,6 +1431,7 @@
     },
     data: (raw, meta) => keepWeavePosition(() => {
       netViewer = meta.viewer?.kind || 'public';
+      addressKind = meta.addressKind || netViewer;
       const previousGroups = activeGroups().map(g => g.group).join('\n');
       mainComputer = raw;
       savedComputerAt = meta.source === 'fallback' ? meta.at : null;

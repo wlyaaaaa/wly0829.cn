@@ -1274,9 +1274,10 @@
   }
   let scheduledState, taskRead;
   function paintTaskCard(state = scheduledState) {
-    const revoked = state?.meta?.publicationRevoked, sameViewer = viewerKind(state || {}) === viewer;
+    const taskViewer = viewerKind(state || {}), sameViewer = taskViewer === viewer;
+    const revoked = state?.meta?.publicationRevoked, scheduledFallback = state?.meta?.source === 'fallback';
     const primary = !revoked && home?.tasks?.q !== 'warming' && home?.tasks?.card && home.tasks;
-    const alternate = !revoked && sameViewer && state?.data;
+    const alternate = !revoked && (sameViewer || scheduledFallback) && state?.data;
     const d = primary || alternate, p = parts.tasks, card = cards.tasks;
     const config = primary ? { ...lastState, now: sameViewer && timed(state?.now) &&
       Date.parse(state.now) > Date.parse(lastState?.now || d.at) ? state.now : lastState?.now } : state;
@@ -1291,7 +1292,11 @@
         taskRead.set({ phase: 'wait' });
       } else taskRead?.done(false);
       if (ready) {
-        paintHomeStatusCard('tasks', d, config, viewer);
+        paintHomeStatusCard('tasks', d, config, primary ? viewer : taskViewer);
+        if (!primary && scheduledFallback && timed(state.shownAt)) {
+          p.status.hidden = false;
+          paintHTML(p.status, U.nowrap(`这是 ${recordStamp(state.shownAt)} 的数。`), false);
+        }
       } else {
         emptyCard('tasks', { q: 'warming' });
         card.classList.remove('card--warming');
@@ -1870,8 +1875,9 @@
     partialComputerWatch = partialComputer = null;
   }
   function unreadable(compact = !!lastState?.conn?.emptyHome) {
-    const waiting = window.Live.offlineLoading();
-    if (waiting || window.Live.fallbackLoading()) {
+    const usingFallback = window.Live.fallbackLoading();
+    const waiting = !usingFallback && window.Live.offlineLoading();
+    if (waiting || usingFallback) {
       document.body.classList.toggle('live-unreadable', waiting);
       document.body.classList.toggle('live-empty-home', waiting);
       for (const id of HOME_IDS) reads[id].set({ phase: 'wait', viewer: { kind: viewer } });
