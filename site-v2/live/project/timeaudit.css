@@ -46,13 +46,14 @@
 .ta-bar.is-today .ta-bar__x { color: var(--ta-green-ink); font-weight: 700; }
 
 /* ============ 新到哪儿：采集 → 入库 → 网页更新 ============ */
-.ta-flow { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 18px 0 0; padding: 0; list-style: none; text-align: center; }
+.ta-flow { --ta-flow-error: #b74c20; position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 18px 0 0; padding: 0; list-style: none; text-align: center; }
 .ta-flow::before { content: ""; position: absolute; top: 5px; left: calc(50% / var(--n)); right: calc(50% / var(--n)); height: 2px; background: linear-gradient(90deg, var(--ta-green), #7fd3a9); }
 .ta-flow li { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.ta-flow i { width: 12px; height: 12px; border-radius: 50%; background: var(--ta-green); box-shadow: 0 0 0 3px rgb(255 255 255 / .85); }
-.ta-flow li.is-bad i { background: #b74c20; }
+.ta-flow .is-ingest.is-bad:not(:last-child)::before { content: ""; position: absolute; top: 5px; left: 50%; width: 100%; height: 2px; background: var(--ta-flow-error); }
+.ta-flow i { position: relative; width: 12px; height: 12px; border-radius: 50%; background: var(--ta-green); box-shadow: 0 0 0 3px rgb(255 255 255 / .85); }
+.ta-flow li.is-bad i { background: var(--ta-flow-error); }
 .ta-flow b { margin-top: 8px; font-size: 12.5px; line-height: 18px; font-weight: 600; color: #3d3c38; white-space: nowrap; }
-.ta-flow li.is-bad b { color: #b74c20; }
+.ta-flow li.is-bad b { color: var(--ta-flow-error); }
 .ta-flow span { font-size: 12.5px; line-height: 18px; color: #6f6e68; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ============ 卡顿留现场 ============ */

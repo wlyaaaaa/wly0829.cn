@@ -142,7 +142,7 @@
     const steps = [['采集', pv.capture_until, pv.capture_state], ingestStep, ['网页更新', pv.export_at, null]].filter(s => zoned(s[1]));
     const flow = steps.length ? `<ol class="ta-flow" style="--n:${steps.length}">${steps.map(([k, t, state, detail]) => {
       const bad = state && state !== 'healthy';
-      return `<li class="${bad ? 'is-bad' : ''}" title="${esc(`${k}${state ? `：${STATE[state] || state}` : ''}，${mdTime(t)}${detail ? ` · ${detail}` : ''}`)}"><i></i><b>${esc(k)}${bad ? ` · ${esc(STATE[state] || state)}` : ''}</b><span>${esc(when(t, at))}</span></li>`;
+      return `<li class="${bad ? 'is-bad' : ''}${k === '入库' ? ' is-ingest' : ''}" title="${esc(`${k}${state ? `：${STATE[state] || state}` : ''}，${mdTime(t)}${detail ? ` · ${detail}` : ''}`)}"><i></i><b>${esc(k)}${bad ? ` · ${esc(STATE[state] || state)}` : ''}</b><span>${esc(when(t, at))}</span></li>`;
     }).join('')}</ol>` : '';
     const pendingFiles = useIngest && finite(ingest.pending_count) ? ingest.pending_count : pv.pending_files;
     const pendingBytes = !useIngest || Date.parse(ingestAt) === Date.parse(pv.ingest_at) ? pv.pending_bytes : pendingFiles === 0 ? 0 : null;

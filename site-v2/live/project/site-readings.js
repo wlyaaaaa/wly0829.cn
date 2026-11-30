@@ -259,7 +259,7 @@
         `线上用的是 ${esc(deployed)} 那次部署${deployment}`].filter(Boolean).join('<br>');
       edge = probeRow('EdgeOne', paused ? 'missing' : r.state, status, detail, 'site-edge-deployment');
     }
-    return `<div class="site-release-line"><h3>最近一次发布</h3><ul class="site-probes">${website}${edge}</ul></div>`;
+    return `<div class="site-release-line"><h3>发布情况</h3><ul class="site-probes">${website}${edge}</ul></div>`;
   }
   function statusCard(m, source = {}, results, viewer) {
     const { reachability = [], expirations = [], published = {}, local_build: local = {} } = source;
@@ -285,6 +285,9 @@
     const publishedAt = published.at || m.published?.at, localAt = local.at || m.pages?.at;
     const attemptedAt = attempt.completed_at || m.publish_attempt?.at;
     const attempted = Number.isFinite(Date.parse(attemptedAt)) ? window.Live.stamp(attemptedAt) : '';
+    const edge = results?.['15'];
+    const releaseTimes = [publishedAt, attemptedAt, edge?.at, edge?.deployed_at].map(at => Date.parse(at)).filter(Number.isFinite);
+    const releaseCut = releaseTimes.length ? new Date(Math.max(...releaseTimes)).toISOString() : '';
     const commit = attempt.source_commit || (attempt.completed_at?.slice(0, 16) === publishedAt?.slice(0, 16) ? published.source_commit : '');
     const outcome = state && `最近一次${attempted ? ` <span class="site-no-break">${esc(attempted)}</span>` : ''} <span class="site-no-break">${esc(state)}</span>`;
     const attemptParts = [outcome, elapsed && `<span class="site-no-break">${esc(elapsed)}</span>`, commit && `源码 ${esc(commit.slice(0, 7))}`].filter(Boolean);
@@ -294,11 +297,11 @@
         <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截止 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截止 ${esc(when(latest(expirations)))}` : ''}</p>
         ${link(inspect, '巡检记录 · 自动任务', 'site-go')}</section>
       <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
-        ${edgeRelease(results?.['15'], publishedAt, attemptParts, state ? 'warn' : publishedAt ? 'ok' : 'missing')}
+        ${edgeRelease(edge, publishedAt, attemptParts, state ? 'warn' : publishedAt ? 'ok' : 'missing')}
         ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · <span class="site-readback">${esc(readback)}</span>` : ''}</p>` : ''}
         <p>本地最近一次组装：${[esc(when(localAt)), Object.hasOwn(relationLabel, local.relation) && relationLabel[local.relation]].filter(Boolean).join(' · ') || esc(N)}<span data-site-build-relation></span></p>
         <p>${link(rules, '网站上的规则正文是哪一版 · AI 百工谱', 'site-go')}</p>
-        ${link(release, '网站发布回执 · 自动任务', 'site-go')}${agoCut(publishedAt)}</section></div>`;
+        ${link(release, '网站发布回执 · 自动任务', 'site-go')}${agoCut(releaseCut)}</section></div>`;
   }
 
   const pages = { '/': '首页', '/live/': '实况', '/skills/': '技能', '/projects/': '项目', '/rules/': '规则' };
