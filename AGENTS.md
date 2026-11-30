@@ -16,40 +16,17 @@ personal AI collaboration workspace; public presentation is secondary.
 
 本人说“完善网站”或“完善驾驶舱”，指让他用起来更好：一眼看懂现在的情况，要他做或选的事不漏，写的是人话、不让人猜，能直接在上面操作；不是重构代码、加没人要的功能，或修不影响使用的毛病。
 
-本人问“谁访问了网站／有什么人访问”，新站上线后一律只算上线时刻起的新站访问，同域名按时间分界。查询工具读取本机 `<cache-dir>/site-era.json` 的 `launch_at`，所有日期、`--cv` 和深读查询均遵守分界；没设时保持原口径。上线前记录另存只读旧档，只有本人明确查旧时才用 `--legacy-archive <旧档>`，不把旧档并进当前统计；上线、冻结和按页查询步骤见 [访客日志](docs/visitor-logs.md)。
-
-本人问网站某天或某几天访问人数时，在仓库根运行 `python -B -X utf8 tools/query-site-visitors.py --start 2026-10-12 --end 2026-10-12`（替换日期；最近七天用 `--days 7`）：默认排除本人和巡检、北京时间切日，以浏览器访客编号及整段跨天去重为主（换设备或清存储会多算、共用浏览器会少算），独立 IP 是辅助口径（换网络多算、共用 IP 少算、资源缓存会漏算）；近 7 天从 SLS 实时日志查询，约延迟 3 分钟，更早来自 OSS 日志转存，可能延迟最多 48 小时，输出会列出各段来源，零条日志不能认定零访客，本人设备访问任一页带 `?self=1` 后持续排除，`?self=0` 取消。在仓库根跑同一条 `--days 7` 会顺带写入实况的本人版和访客版。
-
-本人问网站搜索词、点击、展示、平均排名或收录时，查询入口是 `python -B -X utf8 tools/query-search-terms.py --days 28`（默认 28 天，可改天数或用 `--end YYYY-MM-DD`；凭据须经密码中心登记程序供给，未配置或读取失败会明确报错）；Google 按太平洋日期切日、默认截止到当地三天前，数据通常晚 2–3 天且低频词会被隐去，网站总量与可见词表分开，Bing 词统计按返回日期筛选但每周更新且周覆盖区间未知，Google 全站收录需另读 Page Indexing 或通过 `--google-index-snapshot <本机快照.json>` 显示带日期的非实时快照，Bing 显示最新可取得的收录快照，空记录不等于无人搜索。
-
-月度热门页面用 `python -B -X utf8 tools/query-site-visitors.py --month 2026-10`。普通查询同时输出离线 ip2region 省市、IPtoASN 机构网络与 App 分布、新访客/回头客、每页与每个编号的停留汇总，以及按省份/运营商分组的打开速度中位数；地区与机构只是 IP 网络归属线索，不证明个人身份、精确位置或雇主，原始 IP 不出本机。离线数据库与首次观察编号历史只保存在本机默认缓存 `E:\Cache\wly-site-visitors`，不提交仓库；数据库不可用时汇总明确为未知，不用网络查询 IP。新/回头客依据已观察日志中的首次日期，首次观察不证明绝对首次来访，苹果 Safari 与微信清存储会使回头客偏少。
-
-推断某个日期附近的可能访问来源，用 `python -B -X utf8 tools/query-site-visitors.py --around 2026-10-12 --city 上海 --days 14`，可加 `--org 电信` 等实际机构网络名或运营商名片段；`--days` 表示以该日期为中心的总窗口天数，默认 14 天。此模式额外列出匹配编号对应的首次观察时间、城市、机构网络、App、看过的页面和停留；结论只能写“可能”，不得据此确认是谁，也不建立投递记录。
-
-停留表示已收到的累计可见时长：离开/隐藏、恢复前台即时上报及每 15 秒前台心跳，在同一页面实例内只取合法累计秒数最大值，再跨实例相加；隐藏时不计时、不发心跳，恢复/心跳不增加 PV。last_report_at 是最新合法可见时长信标的真实事件时间（无则 null），不能证明认真阅读或访问已结束；15 秒采样仍叠加原有 SLS 约 3 分钟延迟。没有合法可见时长信标时用相邻页面时间差后备（最多 30 分钟），最后一页保持未知。打开速度为 Navigation Timing 从导航开始到首字节、DOM 完成和 load 完成的毫秒数，只汇总已收到的字段。图片桶日志另统计 GPTBot、ClaudeBot、PerplexityBot、Bytespider、Amazonbot、meta-externalagent、Google-Extended 等声称的 UA 次数与日期，注明“只是下限，看不到只抓网页的爬虫”。
-
-本人要看完整日志时，一次讲清实际覆盖的日志来源、时间、IP 的地区与网络归属、页面或接口动作及结果、本地与 AI 测试和机器请求的已知标记、错误和缺口；不只轮流报访客数量再等本人追问 IP、时间和做了什么，访客信标也不能冒充全部后端日志。这类查询在对话里直接解释，不专门做汇报页，本人当次要求时除外。
-
-普通访客查询默认单列“专用链接来的（/cv）”（`entry.cv`），按首次已标记入口去重，包含人数、首次时间、城市、看过的页和停留；`/cv` 自动跳到首页，跳转本身不计阅读停留。
-本人问“专用链接有没有人点开”时，在仓库根运行 `python -B -X utf8 tools/query-site-visitors.py --cv --days 30`，逐次列出北京时间、可能的 IP 地区与机构网络、后续页面和停留；零记录不证明零来访，日志延迟和身份推断限制同上。
+本人问谁访问了网站、访问人数、月度热门、可能的来源、停留和打开速度、完整日志、专用链接有没有人点开，或问搜索词、点击、展示、排名、收录，照[本人问起来访时](docs/visitor-logs.md#本人问起来访时)和[搜索词、点击和收录](docs/visitor-logs.md#搜索词点击和收录)两节查和答。
 
 Before changing the website's product, page copy, styling, interactions,
 navigation, project selection, content generation or public publication, or tools
 or documents that can affect them, read the
 [complete panel content contract](docs/design/panel-content-contract.md) in full.
-It remains mandatory project rules.
-
-## Product boundary
-
-See [Product boundary](docs/design/panel-content-contract.md#product-boundary). For layout, navigation, and cockpit interactions, read [Layout and interaction](docs/design/layout-and-interaction.md).
-
-## Public-content gate
-
-See [Public-content gate](docs/design/panel-content-contract.md#public-content-gate).
-
-## Project expansion gate
-
-See [Project expansion gate](docs/design/panel-content-contract.md#project-expansion-gate).
+Its mandatory rules include the [Product boundary](docs/design/panel-content-contract.md#product-boundary),
+[Public-content gate](docs/design/panel-content-contract.md#public-content-gate) and
+[Project expansion gate](docs/design/panel-content-contract.md#project-expansion-gate).
+For layout, navigation, and cockpit interactions, read
+[Layout and interaction](docs/design/layout-and-interaction.md).
 
 ## Project-local evidence
 
