@@ -818,7 +818,7 @@
     }
   }
   function automationReading(d) {
-    const r = Live.automaticResult?.(d?.automatic_results?.['06']);
+    const r = Live.automaticResult?.(d?.automatic_results?.['06'], {failure: '没更新'});
     return r ? `<span class="au-automatic-reading"><b>自动任务读数（每分钟更新）</b>　${esc(r.inline)}</span>` : '';
   }
   function heading(d) {

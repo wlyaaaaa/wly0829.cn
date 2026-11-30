@@ -457,7 +457,7 @@
     return { rows, count, at, total: pack?.[key], label: chatCount(pack, key, count) };
   }
   function chatReading(cutoff = '') {
-    const r = window.Live.automaticResult?.((activeChats ?? homeChats)?.automatic_results?.['07']);
+    const r = window.Live.automaticResult?.((activeChats ?? homeChats)?.automatic_results?.['07'], {failure: '没更新'});
     return r ? `<span class="chat-automatic-reading">${cutoff}<small><b>对话读数更新</b>　${esc(r.inline)}</small></span>` : cutoff;
   }
   function renderHeading(d) {
