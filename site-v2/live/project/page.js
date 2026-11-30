@@ -31,7 +31,8 @@
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
   const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
-    : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css'] : null;
+    : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
+    : id === 'public-project-private-backup' ? ['/live/project/companion.js', '/live/project/companion.css'] : null;
   if (plugin) {
     const [script, href] = plugin;
     const style = Object.assign(document.createElement('link'), { rel: 'stylesheet', href });
@@ -641,7 +642,8 @@
   let changeLog, changeHead, changeView, changeRead = 0, changeEpoch = 0, changeRefill = 0;
   let activity, activityWatch, activityScope, audience = 0, changeIssue = '', correctionsWatch;
   const historyRanges = [['7d', '近 7 天'], ['30d', '近 30 天'], ['all', '全部']];
-  let changeRange = '7d', shownChangeRange = '7d', artifactRange = '7d', localChanges = null;
+  const defaultChangeRange = custom?.changes?.range || '7d';
+  let changeRange = defaultChangeRange, shownChangeRange = defaultChangeRange, artifactRange = '7d', localChanges = null;
   let autoChanges = true, autoArtifacts = true;
   function historyRange(b, range, select) {
     if (!b.range) {
@@ -857,7 +859,7 @@
   async function loadChanges(b) {
     const cursor = changeLog?.next, epoch = changeEpoch, range = changeRange;
     if (!cursor || changeRefill || range !== shownChangeRange) return;
-    b.page.disabled = true; U.html(b.page, '加载中', false);
+    if (b) { b.page.disabled = true; U.html(b.page, '加载中', false); }
     try {
       const current = () => range === changeRange && epoch === changeEpoch && cursor === changeLog?.next && !changeRefill;
       const result = await retryPage(() => getChanges(cursor, range), current, () => publishChanges('正在重试'));
@@ -870,9 +872,12 @@
       const extended = extendChanges(changeLog, page);
       if (!extended) { await readChanges(); return; }
       // 接着读到的一页：露出新来的头一批（这颗按钮只在已读到的都露完时才出）
-      b.reveal ??= new Map(); b.reveal.set('', Math.max(0, changeLog.items.length - (b.groupPreview || 0)) + (b.step || BATCH.rows));
+      if (b) {
+        b.reveal ??= new Map(); b.reveal.set('', Math.max(0, changeLog.items.length - (b.groupPreview || 0)) + (b.step || BATCH.rows));
+      }
       changeLog = extended; publishChanges();
-    } finally { b.page.disabled = false; syncPage(b); }
+      return extended;
+    } finally { if (b) { b.page.disabled = false; syncPage(b); } }
   }
   function changeShown(b) {
     const { loaded, preview } = b;
@@ -1160,7 +1165,7 @@
   const surveyRow = m => id === 'agents' && (/^fd03_/.test(m.id) || /^11-15 检查时/.test(String(m.label || '')));
   // 一段一张卡：同一段的数、逐项清单那几行、图都带同一个 group，摆的时候合进一张卡
   function renderBoard(animate) {
-    if (custom?.ownsBoard) { arrange(custom.board(proj, projectViewer, graphBlock, board, { arts, artsState, changeLog, changeIssue, pcActions, route }), []); U.land(); return; }
+    if (custom?.ownsBoard) { arrange(custom.board(proj, projectViewer, graphBlock, board, { arts, artsState, changeLog, changeIssue, loadChanges, pcActions, route }), []); U.land(); return; }
     const left = [], right = [], V = window.LiveProjectViz;
     const allMetrics = (proj?.sections || []).flatMap(s => s.metrics || []), skillUsage = id === 'agents' ? V.skillData(allMetrics) : null;
     // 项目主包还没回来时，由页头显示请求状态。
@@ -1758,7 +1763,7 @@
         audience++; changeRead++; changeEpoch++; changeRefill = 0;
         changeLog = changeHead = changeView = activity = undefined; changeIssue = '';
         localChanges = null;
-        changeRange = shownChangeRange = artifactRange = '7d';
+        changeRange = shownChangeRange = defaultChangeRange; artifactRange = '7d';
         autoChanges = autoArtifacts = true;
         for (const subscription of additionWatches.splice(0)) subscription.stop();
         activityWatch?.stop(); activityWatch = null;
