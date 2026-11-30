@@ -8,13 +8,14 @@ window.PROJECT_CONFIG = {
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
   "buttonArt": {
+    "看本项目实况": ["cover-live-v1.webp", "6.4rem"],
     "去〔项目把门〕技能页": [
       "go-project-gate-v1.compressed.webp",
-      "10rem"
+      "7.4rem"
     ],
     "去〔电脑大本营〕项目页": [
       "go-pcconfig-v1.compressed.webp",
-      "10rem"
+      "7.6rem"
     ]
   },
   "detailArt": [
