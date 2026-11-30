@@ -260,7 +260,7 @@
       row(title('上轮 AI 体检') + small(at('inspection')), paragraph(numbers(v('inspection'), { fixed: '修好', closed: '关闭', following: '继续跟进' }))) +
       row(title('定时任务提醒时限'), limits && `<p>${signalWords(limits)}</p>`, small(at('delivery_watch'))) +
       row(title('现存自动任务结论'), paragraph(amount(v('automation_receipts'), '份'))) +
-      row(title('故障自动接手'), links(jump(addresses.auto, '现在由自动任务里的“自动修理”接手，', '每 5 分钟一轮'))) +
+      row(title('故障自动接手'), links(jump(addresses.auto, '现在由自动任务里的“自动修理”', '接手，每 5 分钟一轮'))) +
       links(jump('/pcconfig/incidents.html', '讲解：故障值班'));
 
     const clean = v('cleanup'), health = v('collector_health'), gpu = v('gpu_lease'), signals = v('source_evidence');
