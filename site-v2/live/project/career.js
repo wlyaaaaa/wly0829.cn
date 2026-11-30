@@ -64,7 +64,8 @@
     const labels = lectures?.sections?.map(it => `${it.label} ${it.count}`).join(' · ');
     const q = queue?.total == null ? esc(text(m('question_queue'))) : `<b>${count(queue.total, '题')}</b>${queue.taught != null ? ` · 已教 ${esc(queue.taught)} · 待教 ${esc(queue.pending_teach)} · 待问 ${esc(queue.pending_ask)}` : ''}`;
     const read = (key, label, extra = '') => row(label, count(value(m(key)), m(key)?.unit) + extra, detail(m(key)));
-    const recent = (art?.items || []).filter(it => it.kind === '老师备好的讲义' && U.fieldText(it.title, viewer)).slice(0, 3);
+    const recent = line?.status === 'current' ? (art?.items || [])
+      .filter(it => it.kind === '老师备好的讲义' && U.fieldText(it.title, viewer)).slice(0, 3) : [];
     const recentList = recent.length ? `<ul class="career-lecture-recent" aria-label="最近准备的讲义">${recent.map(it => `<li>${esc(U.fieldText(it.title, viewer))}<time>${esc(date(it.at))}</time></li>`).join('')}</ul>` : '';
     const body = `<div class="career-lecture-count"><div class="career-hero-num">${count(lectures?.total ?? lectures?.count, '篇讲义')} <small>${esc(labels || '')}</small></div>${detail(lectureMetric)}</div>
       ${read('exercise_groups', '配套练习')}${row('题单', q + (line?.queue_at ? `<small>${esc(cutoff(line.queue_at))}</small>` : ''), detail(m('question_queue')))}

@@ -114,8 +114,8 @@
       ${row('记着的插件', plugins ? `${n(plugins.count)} 个（启用 ${n(plugins.enabled)}）` : unavailable, detail(m.plugins))}
       ${row('记着的皮肤', themes ? `${n(themes.count)} 套（正在穿：${esc(active == null ? unavailable : active || '默认皮肤')}）` : unavailable, detail(m.themes))}
       <p class="pp-muted">旧衣橱最后一份异盘副本<br>${replicaText || unavailable}</p>
-      ${row('每份衣橱的换装记录', `${field(m.history, viewer)} 条`, detail(m.history))}<p class="pp-muted">每周备份停用后不再新增，历史照留。</p>`,
-      m.plugins, '可直接带回的文件和清单分开。插件和皮肤取最近一次比对。换装记录按留存的衣橱逐份比较。', '插件、皮肤 截止');
+      ${row('每份衣橱的换装记录', `${field(m.history, viewer)} 条`, detail(m.history))}<p class="pp-muted">每周备份停用后不再新增，历史照留。${m.history?.at && m.history.at !== m.plugins?.at ? ` ${notes('换装记录截止', m.history)}` : ''}</p>`,
+      m.plugins, '可直接带回的文件和清单分开。插件和皮肤取最近一次比对。换装记录列出每份比上一份增减的插件和换过的皮肤。', '插件、皮肤 截止');
     add('more-data', '更多数据', '', `${table(m, viewer, ['plugin_files', 'theme_files'])}<p class="pp-muted">${notes('截止', m.plugin_files)}</p>
       ${table(m, viewer, ['docs_files', 'code_files', 'config_files', 'tracked_files', 'code_chars'])}`,
       { at: d.size?.at }, '插件和皮肤文件来自 Steam 比对。项目规模取最近一次清点。');
