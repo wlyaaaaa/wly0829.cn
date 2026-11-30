@@ -26,7 +26,7 @@
 .companion-table td:nth-child(2) { font-variant-numeric: tabular-nums; }
 .companion-link { color: #087640; font-weight: 680; white-space: nowrap; }
 .companion-tag { display: inline-block; color: #45514c; background: #43554d17; white-space: nowrap; }
-.companion-tag[data-tone="ok"] { color: #165c35; background: #00a65022; }
+.companion-tag[data-tone="ok"] { color: #16603a; background: #d8f2df; }
 .companion-tag[data-tone="warn"] { color: #913e08; background: #fbab563d; }
 .companion-foot, .companion-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
 .companion-foot { justify-content: space-between; margin-top: auto; padding-top: 12px; }
@@ -47,14 +47,13 @@
 .companion-board code { display: block; overflow-wrap: anywhere; padding: 4px 8px; border-radius: 6px; background: #46565112; }
 .companion-board [data-card="companion-changes"] { container-type: inline-size; }
 .companion-changes { margin: 0; padding: 0 0 0 13px; list-style: none; border-inline-start: 1px solid #00a65055; }
-.companion-changes > li { position: relative; display: grid; grid-template-columns: 8em 6.75em minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 5px 0; }
+.companion-changes > li { position: relative; display: grid; grid-template-columns: 7.3em 4.4em minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 5px 0; }
 .companion-changes > li::before { content: ''; position: absolute; inset: 12px auto auto -17px; width: 6px; height: 6px; border: 1px solid #00a650; border-radius: 50%; background: #fff; }
 .companion-changes time { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.companion-changes .companion-tag { box-sizing: border-box; width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: center; }
-.companion-changes li > :last-child { min-width: 0; overflow-wrap: anywhere; }
+.companion-changes .companion-tag { box-sizing: border-box; max-width: 100%; justify-self: start; padding-inline: 5px; overflow: hidden; text-overflow: ellipsis; font-size: 11px; text-align: center; }
+.companion-change-copy { min-width: 0; word-break: keep-all; overflow-wrap: normal; }
 @container (max-width: 420px) {
-  .companion-changes > li { grid-template-columns: 8em 6.75em minmax(0, 1fr); row-gap: 2px; }
-  .companion-changes .companion-tag { justify-self: start; }
+  .companion-changes > li { grid-template-columns: 7.3em 4.4em minmax(0, 1fr); row-gap: 2px; }
   .companion-changes li > :last-child { grid-column: 1 / -1; }
 }
 .companion-sr { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }

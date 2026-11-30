@@ -3,7 +3,7 @@
   const ID = 'public-project-private-backup', U = window.LiveUI, { esc } = U;
   const PAGE = 5, PENDING = '待补读数', WEBSITE_ROW = 'companion-wly0829-cn';
   const grid = ['companion-catalog', 'companion-website', 'companion-wechat', 'companion-changes', 'more-data'];
-  const fmt = (n, unit = '') => Number.isFinite(n) ? n.toLocaleString('zh-CN') + (unit ? ' ' + unit : '') : PENDING;
+  const fmt = (n, unit = '') => Number.isFinite(n) ? n.toLocaleString('zh-CN') + (unit ? '\u00a0' + unit : '') : PENDING;
   const bytes = n => Number.isFinite(n) ? U.trafficBytes(n) : PENDING;
   const dateFormat = new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
@@ -18,6 +18,12 @@
   const rows = readings => `<dl class="companion-readings">${readings.map(([label, value]) =>
     `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`;
   const badge = (text, tone = '') => `<span class="tag companion-tag" data-tone="${tone}">${esc(text)}</span>`;
+  const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
+  const keepWords = html => html.split(/(<[^>]+>|&[#\w]+;)/).map((part, i) => {
+    if (i % 2 || !part) return part;
+    const words = [...segmenter.segment(part)];
+    return words.map((word, j) => (word.isWordLike && words[j - 1]?.isWordLike ? '<wbr>' : '') + word.segment).join('');
+  }).join('');
   const summary = (missing, mismatch) => Number.isFinite(missing) && Number.isFinite(mismatch)
     ? mismatch ? [fmt(mismatch, '个对不上'), 'warn'] : missing ? [fmt(missing, '个缺失'), 'warn'] : ['全对上', 'ok']
     : ['只登记'];
@@ -123,7 +129,7 @@
       renderRows: visible => visible.length ? `<ol class="companion-changes">${visible.map(row => {
         const project = row.companion_projects?.join('、') || '本库';
         return `<li><time>${esc(date(row.at))}</time><span class="tag companion-tag" data-tone="ok" title="${esc(project)}">${esc(project)}</span>
-          <span>${U.fieldHtml(row.text, { name: '改动说明', kind: viewer })}</span></li>`;
+          <span class="companion-change-copy">${keepWords(U.fieldHtml(row.text, { name: '改动说明', kind: viewer }))}</span></li>`;
       }).join('')}</ol>`
         : `<p class="companion-muted">${changeLog ? changeLog.total === 0 ? '没有改动记录' : PENDING : changeIssue ? '正在重试' : '加载中'}</p>`,
       foot: buttons => footer(buttons, cut(changeLog?.source_at || changeLog?.at))
