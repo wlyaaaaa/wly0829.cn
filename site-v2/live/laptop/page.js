@@ -27,6 +27,44 @@
     ? status(value ? yes : no, green && value) : field(value, name);
   const read = (name, value, detail = '') => U.html(page.querySelector(`[data-metric="${name}"] dd`),
     `<strong>${value}</strong>${detail ? `<small>${detail}</small>` : ''}`);
+  const remoteToggle = $('laptop-remote-toggle'), remotePanel = $('laptop-remote');
+  function toggleRemote(open) {
+    remotePanel.hidden = !open;
+    remoteToggle.setAttribute('aria-expanded', String(open));
+    remoteToggle.textContent = open ? '收起 ∧' : '查看各入口 ∨';
+  }
+  remoteToggle.addEventListener('click', () => toggleRemote(remotePanel.hidden));
+  function backupRemote(results) {
+    const read = window.Live.automaticResult;
+    const tools = [['27', 'SSH'], ['28', 'ToDesk'], ['41', 'GameViewer'], ['29', 'Clash Verge'], ['31', '备用出海客户端']]
+      .map(([id, name]) => ({ id, name, row: results?.[id], reading: read(results?.[id]) }));
+    if (!tools.some(item => item.reading)) return null;
+    const linked = tools.filter(({ reading }) => reading && ['ok', 'error', 'recovered'].includes(reading.state));
+    const stamp = ({ row }) => Date.parse(row.recovered_at || row.at) || 0;
+    const ranked = [...linked].sort((a, b) => stamp(b) - stamp(a));
+    const latest = ranked.find(item => item.reading.state === 'error') || ranked[0];
+    const current = linked.length === tools.length ? latest.reading : { state: 'missing', text: '没回报' };
+    const detail = tools.map(({ id, name, row, reading }) => {
+      if (id === '31' && row?.detail) return row.detail;
+      if (reading?.state === 'ok' || reading?.state === 'recovered') {
+        const at = window.Live.automaticTime(row.recovered_at) || reading.at;
+        return `${name} ${at ? `上次 ${at} ` : ''}连上了`;
+      }
+      if (reading?.state === 'error') return `${name} ${reading.at ? `${reading.at} 起` : ''}连不上`;
+      return row?.detail || `${name} 没查到`;
+    }).join('、');
+    return { ...current, detail: detail + (linked.length ? '' : '；能不能连上都没回报') };
+  }
+  function remoteResults(results) {
+    const read = window.Live.automaticResult;
+    const html = [['笔记本外网通道', read(results?.['10'])], ['两机剪贴板同步', read(results?.['25'])], ['备用远程和代理', backupRemote(results)]].map(([name, r]) => {
+      if (!r) return '';
+      return `<tr><th scope="row">${name}</th><td><i data-state="${r.state}"></i>${U.esc(r.text)}</td><td>${U.esc(r.detail)}</td></tr>`;
+    }).join('');
+    remoteToggle.hidden = !html;
+    if (!html) toggleRemote(false);
+    U.html($('laptop-remote-rows'), html, false);
+  }
   const drive = value => String(value ?? '').replace(/[\\/]+$/, '').toUpperCase();
   const version = value => /^E(\d+)$/i.exec(typeof value === 'string' ? value : '')?.[1];
   const hidden = value => value?.hidden || value?.visibility === 'owner' || value?.public === 'owner';
@@ -175,6 +213,7 @@
     read('remote', pending ? missing : !mcp ? mcpUnread : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}`
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
       mcpAt ? U.esc(`${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`) : '');
+    remoteResults(state.data?.automatic_results);
     U.html($('laptop-apps'), pending ? '<tr><td colspan="3">加载中</td></tr>' : processes(x?.processes, sampled));
     if (!pending && x) { procSample(x, sampled); drawProc(); }
 

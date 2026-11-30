@@ -49,7 +49,7 @@
     const all = sections.flatMap(s => Array.isArray(s?.metrics) ? s.metrics : []);
     const m = id => all.find(x => x?.id === id) || null;
     const sec = id => sections.find(s => s?.id === id) || null;
-    return { m, sec };
+    return { m, sec, automatic: raw.automatic_results };
   }
   // 访客看不到的字段（value 为 null、标了 owner）：原位占位，两版都挂全站同一个紫色“访客看不到”签
   const hidden = m => !!m && m.value == null && (m.visibility === 'owner' || m.public === 'owner' || !!m.hidden);
@@ -85,17 +85,29 @@
   }
   const big = (num, unit, tail = '') => `<p class="ta-big"><b>${num}</b>${unit ? `<small>${esc(unit)}</small>` : ''}${tail ? `<em>${esc(tail)}</em>` : ''}</p>`;
 
+  function automaticRows(results, entries) {
+    return entries.map(([id, name]) => {
+      const row = results?.[id], r = window.Live.automaticResult?.(row);
+      if (!r) return '';
+      const pending = row.pending_count;
+      const status = id === '24' && r.state === 'ok' && pending === 0 ? `${r.text} · 现在没有待补的`
+        : r.state === 'error' && r.at && Number.isInteger(pending) && id === '22' ? `${r.at} 起没动，还有 ${pending} 份没入库`
+          : r.state === 'error' && r.at && Number.isInteger(pending) && id === '24' ? `${r.at} 起有 ${pending} 份没补进去` : r.inline;
+      return `<div class="ta-automatic-reading"><b>${name}</b>${id === '23' ? '　' : '<br>'}${esc(status)}${id === '23' && r.state === 'ok' && row.detail ? `<small>${esc(row.detail)}</small>` : ''}</div>`;
+    }).join('');
+  }
   // —— 记全了吗：近 24 小时没记上几分钟＋最近 7 天每天的小柱（今天那根到现在为止） ——
   function missedCard(p, days, viewer) {
     const m = p.m('missed'), dm = p.m('days');
-    if (!m && !days.length) return '';
+    const readings = automaticRows(p.automatic, [['21', '时间记录数据库'], ['22', '采集记录入库'], ['24', '断网时先存本机、接通后补进去']]);
+    if (!m && !days.length && !readings) return '';
     const sec = n(m, 'seconds'), val = v(m), parts = [];
     if (finite(val.collection_gap_seconds)) parts.push(`采集断了 ${int(val.collection_gap_seconds)} 秒`);
     if (finite(val.uncovered_seconds)) parts.push(`整段没采到 ${int(val.uncovered_seconds)} 秒`);
     const inner = !parts.length && typeof val.text === 'string' ? (/（(.+)）/.exec(val.text)?.[1] || '') : '';
     const head = hidden(m) ? big(DOTS, '') + ownerTag(m, '近 24 小时没记上多久') : finite(sec) ? big(esc(one(sec / 60)), '分钟') : m?.text ? `<p class="ta-line">${esc(m.text)}</p>` : '';
     const line = parts.length || inner ? `<p class="ta-line">近 24 小时没记上：${esc(parts.length ? parts.join(' + ') : inner)}</p>` : '';
-    return card('missed', 'days', '记全了吗', head + line + barsHtml(days, viewer) + (days.length ? `<a class="more ta-go" href="${esc(records(dm?.section || 'days'))}">最近 ${days.length} 天的记录 <span class="more__chev">›</span></a>` : ''), {
+    return card('missed', 'days', '记全了吗', head + line + readings + barsHtml(days, viewer) + (days.length ? `<a class="more ta-go" href="${esc(records(dm?.section || 'days'))}">最近 ${days.length} 天的记录 <span class="more__chev">›</span></a>` : ''), {
       note: notes(p.sec('quality')?.about, metricNotes(m), metricNotes(dm, '最近 7 天')), at: m?.at || dm?.at,
     });
   }
@@ -253,7 +265,8 @@
   const title = it => String(it.title || it.text || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim();
   function dashboardsCard(p, list) {
     const m = p.m('dashboards');
-    if (!m && !list.length) return '';
+    const readings = automaticRows(p.automatic, [['23', 'Grafana 看板']]);
+    if (!m && !list.length && !readings) return '';
     const pages = Math.max(1, Math.ceil(list.length / PAGE));
     pageAt = Math.min(pageAt, pages - 1);
     const rows = list.slice(pageAt * PAGE, pageAt * PAGE + PAGE).map(it => {
@@ -267,7 +280,7 @@
     const total = count != null ? `全部 ${int(count)} 份${panels != null ? ` · ${int(panels)} 张图` : ''}` : m?.text || '';
     const pager = pages > 1 ? `<span class="ta-pager"><button type="button" class="ta-page" data-ta-page="-1" aria-label="上一页"${pageAt ? '' : ' disabled'}>‹</button><span>${pageAt + 1} / ${pages}</span><button type="button" class="ta-page" data-ta-page="1" aria-label="下一页"${pageAt < pages - 1 ? '' : ' disabled'}>›</button></span>` : '';
     const body = `${rows ? `<ul class="ta-dashes">${rows}</ul>` : ''}<div class="ta-dash-foot">${total ? `<a class="more ta-go" href="${esc(records(m?.section || 'dashboards'))}">${esc(total)} <span class="more__chev">›</span></a>` : '<span></span>'}${pager}</div>`;
-    return card('dashboards', 'board', '留下的看板', body, { id: 'artifacts', note: notes(p.sec('results')?.note, metricNotes(m, '看板和图表')), at: m?.at });
+    return card('dashboards', 'board', '留下的看板', body + readings, { id: 'artifacts', note: notes(p.sec('results')?.note, metricNotes(m, '看板和图表')), at: m?.at });
   }
 
   // —— 剪贴板：能翻回多少条，事件和库多大 ——

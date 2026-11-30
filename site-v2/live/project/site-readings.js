@@ -232,7 +232,24 @@
       if (text && slot.isConnected && slot.dataset.siteBuildRelation === key) slot.textContent = ' · ' + text;
     });
   }
-  function statusCard(m, source = {}) {
+  function externalReadings(results) {
+    return [['09', '台式机外网通道（4 条线路）', '都通'], ['11', 'Google 云端每 10 分钟从外面查一次（本人版）']].map(([id, name, ok]) => {
+      const r = window.Live.automaticResult?.(results?.[id], { ok });
+      const status = id === '11' && r?.state === 'missing' && results[id].detail ? r.detail : r?.inline;
+      return r ? `<li class="site-probe site-automatic-probe" data-result="${r.state}"><i aria-hidden="true"></i><b>${name}</b><span>${esc(status)}</span></li>` : '';
+    }).join('');
+  }
+  function edgeRelease(row, publishedAt, attemptParts) {
+    const r = window.Live.automaticResult?.(row);
+    if (!r) return `<p class="site-release-line">最近一次发布：${attemptParts.join(' · ') || N}</p>`;
+    const at = r.at, deployed = window.Live.automaticTime?.(row.deployed_at), published = window.Live.automaticTime?.(publishedAt);
+    const state = row.disabled_manually === true ? `自动发布${at ? ` ${at} 起` : ''}停着`
+      : r.state === 'ok' && at ? `上次发布 ${at} · 正常` : r.inline;
+    return `<div class="site-release-line">最近一次发布
+      <div><b>网站</b>　${[published && `上次发布 ${esc(published)}`, ...attemptParts].filter(Boolean).join(' · ')}</div>
+      <div><b>EdgeOne</b>　${esc(state)}${deployed && row.deployment_message ? `<small class="site-edge-deployment">线上用的是 ${esc(deployed)} 那次部署：${esc(row.deployment_message)}</small>` : ''}</div></div>`;
+  }
+  function statusCard(m, source = {}, results, viewer) {
     const { reachability = [], expirations = [], published = {}, local_build: local = {} } = source;
     const entries = [['home', '首页'], ['live', '实况首页'], ['cv', '专用链接']].map(([id, label]) => [label, reachability.find(r => r.id === id) || {}]);
     const result = entries.every(([, r]) => r.success === true) ? '三个入口现在都能打开'
@@ -257,11 +274,11 @@
     const attemptParts = [state, elapsed, commit && `源码 ${commit.slice(0, 7)}`].filter(Boolean).map(esc);
     if (commit === published.source_commit && readback) attemptParts.push(`<span class="site-readback">${esc(readback)}</span>`);
     return `<div class="site-halves">
-      <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul><ul class="site-expiries">${expiry}</ul>
+      <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}${viewer === 'owner' ? externalReadings(results) : ''}</ul><ul class="site-expiries">${expiry}</ul>
         <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截止 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截止 ${esc(when(latest(expirations)))}` : ''}</p>
         ${link(inspect, '巡检记录 · 自动任务', 'site-go')}</section>
       <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
-        <p class="site-release-line">最近一次发布：${attemptParts.join(' · ') || N}</p>
+        ${edgeRelease(results?.['15'], publishedAt, attemptParts)}
         ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · <span class="site-readback">${esc(readback)}</span>` : ''}</p>` : ''}
         <p>本地最近一次组装：${esc([when(localAt), relationLabel[local.relation]].filter(Boolean).join(' · ') || N)}<span data-site-build-relation></span></p>
         <p>${link(rules, '网站上的规则正文是哪一版 · AI 百工谱', 'site-go')}</p>
@@ -297,12 +314,25 @@
     host.onclick = e => { const step = Number(e.target.closest('button')?.dataset.step); if (step && !state.busy) void forward(state.page + step); };
   }
 
+  function visitsReadings(results) {
+    return [['16', '浏览器来访记录'], ['17', '阿里云访问日志（每小时存一份）'], ['18', '阿里云实时日志'],
+      ['19', '来访统计有没有漏'], ['20', '来访明细查询']].map(([id, name]) => {
+      const r = window.Live.automaticResult?.(results?.[id]);
+      if (!r) return '';
+      const text = id === '17' && r.state === 'ok' && r.at ? `存到 ${r.at} 那份 · 正常（每份最多晚 48 小时到）`
+        : (id === '17' && r.state === 'missing' || id === '19' && r.state === 'error') && results[id].detail ? r.detail : r.text;
+      return `<li class="site-probe site-automatic-probe" data-result="${r.state}"><i aria-hidden="true"></i><b>${name}</b><span>${esc(text)}${r.detail && r.detail !== text ? `<small>${esc(r.detail)}</small>` : ''}</span></li>`;
+    }).join('');
+  }
   function visitsCard(b, m, data, viewer) {
     const launch = data.website_status?.visitor_launch_at, value = id => m[id]?.value;
     const v = value('visitors'), p = value('pageviews'), dev = value('devices') || {}, cohort = value('cohorts') || {};
     const heading = viewer === 'owner' ? '近 7 天专用链接来的（/cv）' : '近 7 天专用链接来的';
     const signature = JSON.stringify([m.visitors, m.pageviews, m.devices, m.cohorts, m.cv_visitors, m.daily, m.top_pages, m.dwell, m.speed, m.crawlers, launch, viewer]);
-    if (b.signature === signature) return;
+    if (b.signature === signature) {
+      U.html(b.viz.querySelector('.site-visit-readings'), visitsReadings(data.automatic_results), false);
+      return;
+    }
     const prior = b.siteVisits, sameAudience = prior?.viewer === viewer;
     const start = id => ({ rows: [], ...(sameAudience && { rows: prior[id].rows, at: prior[id].at, total: prior[id].total }), status: '加载中' });
     const state = b.siteVisits = { viewer, daily: start('daily'), top_pages: { ...start('top_pages'), page: 0 } };
@@ -317,6 +347,7 @@
       <small class="site-cut">${launch ? `从 ${esc(when(launch))} 起统计` : ''}</small></div>
       <section><h3>近 7 天每天来访与打开</h3><div data-site-daily></div></section>
       <section><h3>${withIcon('file', '被打开最多的页')}</h3><div data-site-ranks></div><div class="site-pager" data-site-rank-nav></div></section></div>
+      <ul class="site-probes site-visit-readings">${visitsReadings(data.automatic_results)}</ul>
       <div class="site-visit-foot"><div class="site-detail-links">${tags}</div>${agoCut(m.visitors?.at)}</div>`, false);
     const daily = b.viz.querySelector('[data-site-daily]'), rank = b.viz.querySelector('[data-site-ranks]'), nav = b.viz.querySelector('[data-site-rank-nav]');
     const read = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor });
@@ -391,7 +422,7 @@
     };
     const place = (host, content) => { if (content.parentNode !== host) host.append(content); };
     const status = add('website-status', '');
-    U.html(status.viz, statusCard(m, source), false);
+    U.html(status.viz, statusCard(m, source, data.automatic_results, viewer), false);
     if (viewer === 'owner') readBuildRelation(status.viz, source);
     visitsCard(add('visits', '有没有人来看', 'people'), m, data, viewer);
     if (viewer === 'owner') place(add('website-visitors', '').viz, documents.el);

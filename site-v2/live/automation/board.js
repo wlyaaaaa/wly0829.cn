@@ -817,15 +817,20 @@
       button.hidden = !long;
     }
   }
+  function automationReading(d) {
+    const r = Live.automaticResult?.(d?.automatic_results?.['06']);
+    return r ? `<span class="au-automatic-reading"><b>自动任务读数（每分钟更新）</b>　${esc(r.inline)}</span>` : '';
+  }
   function heading(d) {
     const at = dispatchReadingAt(d), stamp = T.stamp(at), interval = d?.dispatch?.interval_seconds;
     const old = P.staleAt(state) || (stamp != null && known(interval) && interval > 0 && Date.now() - stamp >= interval * 1000);
     const whenRead = when(at);
     const side = d ? [whenRead && (old ? `${esc(whenRead)} 的数` : `截至 ${esc(whenRead)}`), dispatchText(d)].filter(Boolean).join(' · ')
       : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? '加载中' : '';
+    const reading = automationReading(d);
     return `<div class="tp-head"><div><h1>自动任务</h1><p>${wordsIn(`后台 AI 替${you()}干的${kinds(d)}活。在干什么、刚干完什么、几点跑、用谁、开没开。`)}</p>
       <p class="au-crosslinks">也看：${link('/live/chats/', 'AI 对话 ›')} · ${link('/live/agents/', '智能体 ›')}</p></div>
-      ${side ? `<p class="tp-head__side"><span>${side}</span></p>` : ''}</div>`;
+      ${side || reading ? `<p class="tp-head__side">${side ? `<span>${side}</span>` : ''}${reading}</p>` : ''}</div>`;
   }
   function draw() {
     const d = state?.data;
