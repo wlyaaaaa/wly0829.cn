@@ -275,7 +275,7 @@
   function briefGap(v) {
     const b = v.briefs, n = v.briefsCount?.value;
     const diff = finite(b?.stored_total) && finite(b?.total) && n === b.stored_total ? b.stored_total - b.total : 0;
-    return diff > 0 ? `比“最近的简报”多的 ${int(diff)} 份，是还没取回完的批次` : '';
+    return diff > 0 ? `多出的 ${int(diff)} 份还没取回` : '';
   }
   function moreHtml(v) {
     const row = (m, label, text = unitText(m), html = '') => !m ? null : hid(m) ? { at: m.at, label: label || m.label, text: '-', html: lock(m, label || m.label) }
@@ -418,7 +418,8 @@
     const row = list.lastElementChild?.offsetHeight || 34;
     const spare = foot.offsetTop - (last.offsetTop + last.offsetHeight) - row;   // 底下留一行的空，不贴死
     const total = (Array.isArray(v.inventory?.items) ? v.inventory.items : []).filter(x => x?.label && finite(x.count)).length;
-    const want = Math.min(total, Math.max(TOP, shownKinds + Math.floor(spare / row)));
+    const want = Math.min(matchMedia(NARROW).matches ? total : Math.min(total, 10),
+      Math.max(TOP, shownKinds + Math.floor(spare / row)));
     if (want === shownKinds) return;
     shownKinds = want;
     U.html(b.viz, kindsHtml(v, false), false);

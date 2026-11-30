@@ -50,6 +50,8 @@
   const words = text => esc(text).replace(/(?:桌面 \d[\d,]*|(?:主机|笔记本)截至 \d\d-\d\d \d\d:\d\d|\d\d-\d\d(?: \d\d:\d\d)?|(?:· )?\d[\d,.]* (?:[KMGT]?B|个文件|分钟|次|条|个)|状态读取|实时记录|定时检查)/g,
     word => '<span class="pc-nowrap">' + word + '</span>');
   const small = (text, cls = '') => text ? '<small class="pc-small' + cls + '">' + words(text) + '</small>' : '';
+  const signalWords = text => text.split(' · ').map(part => `<span class="pc-signal__part">${esc(part)}</span>`).join(' ');
+  const signalSmall = text => text ? `<small class="pc-small">${signalWords(text)}</small>` : '';
   const row = (head, body, foot = '') => '<div class="pc-row"><p class="pc-row__head">' + head + '</p>' + (body || U.ghost.value()) + foot + '</div>';
   const paragraph = (text, cls = '') => text ? '<p' + (cls ? ' class="' + cls + '"' : '') + '>' + words(text) + '</p>' : '';
   const lineGroup = (...lines) => lines.map(text => paragraph(text)).join('');
@@ -105,7 +107,7 @@
     };
     const connection = (name, status, state, reading, lines, footer = '', extra = '') => {
       const ready = status || reading || lines.some(Boolean) || extra;
-      const body = (paragraph(reading, 'pc-reading') || U.ghost.value()) + lines.filter(line => line !== null).map(line => paragraph(line) || '<p>' + U.ghost.value() + '</p>').join('') + extra;
+      const body = (paragraph(reading, 'pc-reading') || U.ghost.value()) + lines.filter(line => line !== null).map(line => `<p>${line ? signalWords(line) : U.ghost.value()}</p>`).join('') + extra;
       return '<div class="pc-signal" data-pc-state="' + state + '"><h3>' + esc(name) + (status ? tag(status, state) : '') + '</h3>' +
         (ready ? body + '<div class="pc-signal__tail">' + footer + '</div>' : loading) + '</div>';
     };
@@ -123,7 +125,7 @@
     const phoneAt = !phoneMask && format(U.fieldText(received?.phone_upto, viewer));
     const notices = v('notices'), notify = v('notification_queue');
     const repairLine = repair.result && repair.text && parse(metric('ingress_repair').at)
-      ? small(join('上次自动修复 ' + repair.text, format(metric('ingress_repair').at))) : '';
+      ? signalSmall(join('上次自动修复 ' + repair.text, format(metric('ingress_repair').at))) : '';
     const online = host.state === 'online', offline = host.state === 'offline', protectedNow = protection.status === 'protected';
     const webOk = ingress.phase === 'healthy' && ingress.public_status === 'reachable';
     const webState = webOk ? 'ok' : ingress.public_status === 'unreachable' || ingress.status === 'fail' ? 'bad' : '';
@@ -131,24 +133,24 @@
       connection('AI 经它办事', online ? '通' : offline ? '未连通' : '', online ? 'ok' : offline ? 'bad' : '', seconds(latency.median_seconds), [
         finite(latency.p95_seconds) && '95% 在 ' + seconds(latency.p95_seconds) + '内返回',
         join(say('现有日志', amount(Math.floor(remote.window?.seconds / 60), '分钟')), amount(remote.total, '次'), say('桌面', number(remote.desktop))),
-        say('规则和资料状态读取', amount(v('rule_requests'), '次')),
-      ], rec('remote_tools', '逐工具') + small(at('remote', '每分钟读'))) +
+        say('规则与资料状态', amount(v('rule_requests'), '次')),
+      ], rec('remote_tools', '逐工具') + signalSmall(at('remote', '每分钟读'))) +
       connection('AI 出口', protectedNow ? '保护中' : '', protectedNow ? 'ok' : '', amount(protection.programs, '类程序'), [
         egress.configuration_ok === true ? '出口设置核对通过' : egress.configuration_ok === false ? '出口设置核对未通过' : '',
         join(({ observe: '守护在观察', enforce: '守护在执行保护' })[guard.mode], say('失败缓冲', amount(v('proxy_failures'), '条'))),
-      ], small(at('proxy_guard', '守护实时记录'))) +
+      ], signalSmall(at('proxy_guard', '守护实时记录'))) +
       '<div class="pc-machine"><span class="pc-machine__art" aria-hidden="true"><i></i><i></i></span><h3>这台电脑</h3>' + (machineReady ? machine : loading) + '</div>' +
       connection('网页入口', webOk ? '正常' : webState === 'bad' ? '有故障' : '', webState, amount(ingress.ready_connections, '条连接就绪'), [
         join(webOk ? '公开回读能通' : webState === 'bad' ? '公开回读有异常' : '', say('连续失败', number(ingress.consecutive_failures))),
-      ], jump('/live/project/?id=wly0829.cn#website-status', '看网站外网状态') + small(at('ingress', '守护定时检查')), repairLine) +
+      ], jump('/live/project/?id=wly0829.cn#website-status', '看网站外网状态') + signalSmall(at('ingress', '守护定时检查')), repairLine) +
       connection('手机传回', batch.last_received_at ? '已收到' : '', batch.last_received_at ? 'ok' : '', time(batch.last_received_at) || format(batch.last_received_at), [
         say('电脑收到', join(amount(batch.copied_files, '个文件'), bytes(batch.copied_bytes))),
         phoneAt ? say('手机记到', phoneAt) : null, say('本轮核过', amount(v('phone_verified'), '个')),
-      ], jump(addresses.phone, '去手机采集') + small(at('phone', '收到时更新')), phoneMask && '<p>手机记到 ' + phoneMask + '</p>') +
+      ], jump(addresses.phone, '去手机采集') + signalSmall(at('phone', '收到时更新')), phoneMask && '<p>手机记到 ' + phoneMask + '</p>') +
       connection(viewer === 'public' ? '叫本人' : '叫你', notify.enabled === true ? '守护启用' : notify.enabled === false ? '已停' : '',
         notify.enabled === true ? 'ok' : notify.enabled === false ? 'bad' : '', say('手机', amount(notices.phone, '条')), [
           numbers(notices, { mail: '邮件', mail_unknown: '结果不明' }), numbers(notify, { pending: '排队', mail_waiting: '邮件等待' }),
-        ], jump(addresses.notify, '去通知回执') + small(at('notices', '近 24 小时'))) + '</div>';
+      ], jump(addresses.notify, '去通知回执') + signalSmall(at('notices', '近 24 小时'))) + '</div>';
     const wireReady = machineReady || received?.phone_upto || has('remote', 'latency', 'rule_requests', 'protection', 'egress_config', 'proxy_guard', 'proxy_failures', 'ingress', 'ingress_repair', 'phone', 'phone_verified', 'notices', 'notification_queue');
     const wireFoot = '<footer class="pc-wire-foot"><details><summary>说明</summary><p>电脑工具按请求计，规则和资料状态读取单列。手机只写最近一次收到的批次。通知两路各算，送出后有没有看到另看回执。</p></details>' +
       links(jump('/pcconfig/remote.html', '讲解：远程操作'), jump('/pcconfig/phone-link.html', '手机互通')) + '</footer>';

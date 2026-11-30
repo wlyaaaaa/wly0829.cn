@@ -133,7 +133,7 @@
       bar = `<div class="mn-month"><span>${esc(md(last))}</span><div class="mn-bar" role="img" aria-label="${esc(`从 ${md(last)} 到 ${md(next)}，今天 ${nowText}`)}"><i style="width:${pct}%"></i><em style="left:${pct}%"><span>${esc(nowText)}</span></em></div><span>${esc(md(next))}</span></div>`;
     }
     const rows = r.items.slice(0, viewer === 'owner' ? RECENT : 5).map(it => {
-      const title = typeof it.title === 'string' && it.title.trim() ? it.title.trim() : '';
+      const title = viewer === 'owner' && typeof it.title === 'string' && it.title.trim() !== it.label ? it.title.trim() : '';
       const tag = viewer === 'owner' && !TITLED.has(it.section) ? U.visitorHiddenTag('这张主题卡的标题和内容', '', viewer) : '';
       const when = viewer === 'owner' ? dash(it.at) : md(it.at);
       // 点回那一张所在的明细；后台给了 record_id 的带上 card=，明细页按它落到那一张

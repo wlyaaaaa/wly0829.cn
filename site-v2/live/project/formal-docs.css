@@ -2,6 +2,10 @@
 .pj-board--formal-docs [data-card="artifacts"] { order: 2; }
 .pj-board--formal-docs [data-card="docs-more"] { order: 3; }
 .pj-board--formal-docs [data-card="docs-items"] { order: 5; }
+@media (min-width: 1101px) {
+  .page--project #pj-board.pj-board--formal-docs:not(.is-single) { align-items: stretch; }
+  .pj-board--formal-docs > #pj-main:has(> [data-card="docs-more"]:last-child) { grid-template-rows: auto 1fr; align-items: stretch; }
+}
 
 .pj-board--formal-docs .pj-card:has(.docs-card) {
   display: flex;
