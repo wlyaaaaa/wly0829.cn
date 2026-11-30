@@ -20,14 +20,11 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
   or project selection for recruiters, salary negotiation or external
   persuasion. A public visitor may read the same material, but the panel must
   first let the owner recover the complete operating picture.
-- `config/final-project-order.json` is the sole authority for retained
-  project identities and their fixed value slots, the
-  next project to build and the status of non-card explanations.
-  `config/panel-projects.json` contains only
-  enabled, published project packages; every enabled package must use the same
-  fixed rank as its `order`. The current published and planned counts, exact
-  ranks and next project are derived from that file rather than copied here.
-  These internal value slots determine relative order, not visible card numbers.
+- The current project explanation list follows `项目先后` in
+  `site-v2/site-assembly/站点设置.json`. New projects go at the end.
+  The build helper in `site-astro/tools/build_runtime.py` reads
+  `config/final-project-order.json` for `retired_routes` redirects. The old
+  value slots and `config/panel-projects.json` record the earlier project lineup.
   Project cards show consecutive numbers from 1 through the displayed project
   count, as the owner corrected on 2026-09-08. Retired internal slots never leave
   a gap in those visible numbers or create placeholder cards, routes or copy.
@@ -383,26 +380,21 @@ active protection contract; ordinary website editing does not acquire them.
 
 - The owner accepted the four-project public MVP on 2026-08-30 and later
   completed twenty-two project pages in a historical construction sequence.
-  Historical construction numbers are no longer display ranks. Retained
-  project identities keep their accepted slots in the value order
-  from `config/final-project-order.json`; rank 15 is unused after
-  the owner moved Scripts capabilities into their owning projects. The current
-  complete packages in Registry remain enabled at
-  their fixed, possibly non-contiguous internal ranks; visible project-card
-  numbers remain consecutive. They sit alongside the one-page Rules workbench
-  and current public-safe Skills catalog.
+  The current project list uses the site settings described under
+  [Product boundary](#product-boundary). Project-card numbers remain
+  consecutive. Projects sit alongside the one-page Rules workbench and
+  current public-safe Skills catalog.
 - The intended end state includes essentially every real project that can be
   presented within its actual public-content boundary. Exclude only an exact
   project identity or payload that the owner or an applicable higher rule
   actually excludes; a private source, technical depth, long page or the need
-  to omit one L3+ value never excludes the remaining project. Add projects in
-  the fixed value order. Historical Gemini/Astra construction assignments do
+  to omit one L3+ value never excludes the remaining project. Apply the
+  [eligibility and card placement rules](../update.md#八新项目新技能) for new projects.
+  Historical Gemini/Astra construction assignments do
   not constrain current work. Choose authors, implementation and independent
   review through active economy routing and actual ownership; an authorized
   whole-site repair may cover its affected projects together. Do not create
-  placeholder cards or re-vote the backlog after each delivery; change the fixed order only when the owner
-  explicitly corrects it or material project truth makes the value judgment
-  wrong.
+  placeholder cards or re-vote the backlog after each delivery.
 - vault-tool is the existing local file-encryption and recovery product. Explain
   selected files and directories, archive creation versus merge, local viewing
   and extraction, password/keyfile and format choices, maintenance and recovery,
@@ -514,5 +506,5 @@ active protection contract; ordinary website editing does not acquire them.
   may add stricter exclusions and must never be staged.
 - `docs/design/private-content-rules.md` is the only project document that stays
   outside Git. Product specifications, content principles, maintenance policy,
-  the project registry and the current `design-qa.md` are maintained in Git.
+  and the project registry are maintained in Git.
 

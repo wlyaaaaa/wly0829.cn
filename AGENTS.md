@@ -6,13 +6,13 @@ personal AI collaboration workspace; public presentation is secondary.
 
 - **是什么：** 本人的个人网站 wly0829.cn。讲解页、首页和实况前端的现役源码在 `site-v2/`，实况入口是 `/live/`。
 - **入口：** [README](README.md) 说明如何配齐本机输入并用 `npm run build` 组装 `dist/`。[发布与扫描](docs/publish-and-scan.md) 说明如何用同一成品预览、验收和发布。本人说“更新网站”或“更新网页”（同义）才跑 [按需更新](docs/update.md)，每次盘点全站、按变化选页；项目完善与修毛病、发 QA 版各按自己的任务推进。
-- **不做什么、归谁：** 驾驶舱数据归 PCConfig 状态服务；全局规则归 `.agents`。按需更新时发现别的项目的问题：小问题顺手修，改在那个项目自己的仓库里；大问题登记给本人。
+- **不做什么、归谁：** 驾驶舱数据归 PCConfig 状态服务；全局规则归 `.agents`。按需更新时发现别的项目的问题，照[顺带看到的事](docs/update.md#十顺带看到的事)办理。
 - **没有手机版：** 不为手机另做一套版式；窄屏只照顾到电脑显示器竖着放，电脑版在竖屏上也要正常显示（竖屏比横屏窄、很高，但通常不会特别窄），为比这更窄的屏另排版式、加断点就是违反这条，验收看 1440、900 两种页面宽度和 4K 屏横竖两种（3840×2160、2160×3840），不看手机宽度。手机打开就是电脑版，整页按电脑的样子等比缩小到屏幕宽度，不出现横着滚，双指放大不禁用（现在的做法是每页视口那一行写 `width=1440`）。
 - **动效一直开着：** 每页动效对所有人照常播放。不做“减少动态”适配，系统开了减少动态也不减；不设计任何关掉动效的情况，开关、网址参数、连不上时停动效都不做，状态用颜色和文字表示。禁令（本人 2026-11-20，源 b020ac8d-b5f5-4ea9-8996-4f944d9d7d55），要改先问本人。
 - **用词照大部分人的说法：** 英文还是中文，照中国大部分人平常的叫法：大家平常就说英文的照写英文（token、AI），不硬翻成中文（不写“词元”“人工智能”）；大家平常说中文的写中文（美国，不写 USA）。括号写中文意思，只给有 2000 词汇量、有基本常识的人也看不懂的英文，在一页里第一次出现时写，也可以在句子里用人话讲清；token、AI 这类看得懂的不加。大部分人管 token 就叫 token，硬翻成中文反而怪（本人 2026-11-28）。
 - **访客流量：** 网页 HTML 放 GitHub Pages，每页只留几十 KB；图片、字体、脚本、样式都走阿里云 OSS（见 [OSS 资源契约](docs/oss-publication.md)）。新做或改版的页（讲解页，和实况，也就是原来的驾驶舱）都照这几条：访客不滑动时只下第一屏看得见的东西，首屏以下的图滑到附近再下；中文字体按全站用到的字裁成子集、文件名带内容指纹；HTML 里不内嵌大段图片或字体数据；图加载慢就一直等、真失败才重取。
 - **注意流量：** 更新网站时 GPT 子任务（Sol 看图、Luna 出图）走付费代理，很费流量。看图不论几张都用 `-TrafficMode Review`，图少一单装得下就不分单（不加时 GPT 会来回发几十次请求、每次都带着图，2026-11-25 一单 18 张没加，估计上传约 1.1 GB）；出图用 `-TrafficMode Generation`；字先定对再出图，同一张图不出两遍；要大批重出图前，先估流量报本人。
-- **改了留一句：** 改了这个仓库、对用的人有影响的提交，说明里单独一行以“变化：”开头，写对用的人变了什么（例：“变化：备份页不再手写上次运行时间”）；没影响写“变化：无”。这一行会原样显示在公开的实况页上，带私事的换个能公开的说法；提交说明是英文时这一行仍用中文。本机装了提交关卡，漏写会被当场拦下。
+- **改了留一句：** 改了这个仓库、对用的人有影响的提交，说明里单独一行以“变化：”开头，写对用的人变了什么（例：“变化：备份页不再手写上次运行时间”）；没影响写“变化：无”。公开实况取这行作为变化说明，按登记的替换和固定的公开措辞处理。提交时就用能公开的说法，英文提交说明里的这一行也用中文。本机装了提交关卡，漏写会被当场拦下。
 
 本人说“完善网站”或“完善驾驶舱”，指让他用起来更好：一眼看懂现在的情况，要他做或选的事不漏，写的是人话、不让人猜，能直接在上面操作；不是重构代码、加没人要的功能，或修不影响使用的毛病。
 
@@ -30,11 +30,8 @@ For layout, navigation, and cockpit interactions, read
 
 ## Project-local evidence
 
-- Design briefs, current content principles and `design-qa.md` are maintained
-  project documentation and are tracked. Reproducible comparison screenshots
-  remain ignored under `docs/design/qa/` to avoid binary history bloat.
-- Product Design QA updates `design-qa.md` with current evidence references and
-  final status; stale prior QA is replaced rather than accumulated.
+- Design briefs and current content principles are tracked in Git.
+  Reproducible comparison screenshots stay in the ignored `docs/design/qa/` directory.
 
 ## 每页的页内说明
 
@@ -44,12 +41,11 @@ For layout, navigation, and cockpit interactions, read
 - 改共用代码（组装脚本、共用样式、动效、几页共用的部件）前，先找出会受影响的页面，读那几页的说明。
 - 已定的照做，不再问本人；还没定的才问。
 - 本人对哪页说了新决定，同一轮改那页说明里对应的那一行。
-- 公开措辞另照[本机私有内容规则](docs/design/private-content-rules.md)（存在时）。
+- 公开措辞另照本机的 `docs/design/private-content-rules.md`（存在时）。
 - 从仓库根开局的工具不会自动读子目录里的说明，要照上面自己去找。
 
 ## 更新网站
 
-先读 [网站怎么更新](docs/update.md)；开头四行说明本仓库是什么、入口、不做什么、改了留一句。
-发布操作见 [发布与扫描](docs/publish-and-scan.md)。
+收到“更新网页”，先读[网站怎么更新](docs/update.md)，从第 1 步找本轮工作副本和上次正式成功版本。每轮盘点全站后选讲解页，另过实况八项和规则页差异。由接到口令的对话主持，用本轮批次验收、发公网并回读。共用构建和验收工具见[发布与扫描](docs/publish-and-scan.md)。
 新增、改名或撤掉实况页或模块时，同轮在《网站怎么更新》第九节“[源头与网页对照](docs/update.md#源头与网页对照)”写清它读哪个已有来源、对应哪一页哪一块，更新网页时照它对；能从现有登记自动展开的，只补登记。
 按需更新和 QA 各用自己的工作副本、批次及回执。只在正式发布时共用入口和发布锁；另一线先发，接着发的一线先重读最新成功版本，并复核自己这轮的成品差异。按需更新和 QA 都发公网。家里网站默认不启动，只有要先在家里给本人看某样东西时才启动，看完就停。
