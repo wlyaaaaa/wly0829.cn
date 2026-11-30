@@ -13,10 +13,10 @@ personal AI collaboration workspace; public presentation is secondary.
 | 做什么 | 先读哪份 |
 | --- | --- |
 | 配齐本机输入、从工作副本组装 | `README.md` |
-| 收到“更新网页” | `docs/update.md` |
+| 本人说“更新网页”或“更新网站”（盘点全站、按变化选页，不是改某一页） | `docs/update.md` |
 | 预览、验收、发版或回读 | `docs/publish-and-scan.md` |
 | 改产品、文案、公开内容或项目范围 | `docs/design/panel-content-contract.md` |
-| 改布局、按钮、导航或实况交互 | `docs/design/layout-and-interaction.md` |
+| 改布局、按钮、导航或实况交互 | 先读 `docs/design/panel-content-contract.md`，再读 `docs/design/layout-and-interaction.md` |
 | 查实况来源、刷新或成品回执 | `docs/live.md` |
 | 核对实况里保留的手写说明 | `docs/live-handwritten.md` |
 | 查来访、专用链接、搜索词或收录 | `docs/visitor-logs.md` |
