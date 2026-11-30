@@ -143,7 +143,8 @@
     const line = [finite(fv.week) && `近 7 天 ${int(fv.week)}`, finite(fv.partial) && `不完整 ${int(fv.partial)}`].filter(Boolean).join(' · ');
     const stale = bb ? U.staleText(bb) : '';   // 旧了照全站同一句“数据截止 …”
     const box = bb ? `<p class="ta-bb"><span class="ta-bb__k">黑匣子</span>${[`起点 ${mdTime(bv.start) || '没有记录'}`, `终点 ${mdTime(bv.end) || '没有记录'}`].map(esc).join(' · ')}${stale ? `<span class="ta-flag">${esc(stale)}</span>` : ''}</p>` : '';
-    const body = head + (line ? `<p class="ta-line">${esc(line)}</p>` : '') + box + '<a class="more ta-go" href="/live/smooth/">去卡顿与流畅 <span class="more__chev">›</span></a>';
+    const recent = extra.stutters.map(it => `<li><time>${esc(mdTime(new Date(it.start * 1000).toISOString()))}</time><b>${it.duration > 0 ? `至少 ${esc(one(it.duration))} 秒` : it.kind === 'game' && finite(it.max_frame_ms) ? `最慢一帧 ${Math.round(it.max_frame_ms)} 毫秒` : '只记到一个采样点'}</b></li>`).join('');
+    const body = head + (line ? `<p class="ta-line">${esc(line)}</p>` : '') + box + (recent ? `<ul class="ta-stutter-recent" aria-label="最近三次卡顿">${recent}</ul>` : '') + '<a class="more ta-go" href="/live/smooth/">去卡顿与流畅 <span class="more__chev">›</span></a>';
     return card('freeze', 'layers', '卡顿留现场', body, { note: notes(p.sec('freeze')?.about, p.sec('freeze')?.note, metricNotes(f), metricNotes(bb, '黑匣子')), at: f?.at || bb?.at });
   }
 
@@ -291,9 +292,9 @@
   // —— 去哪看细节（和“最近改动”同一排，page.js 摆） ——
   function whereHtml(list) {
     const local = list.map(it => it?.local_open).find(x => x && typeof x === 'object'), href = typeof local?.value === 'string' ? (() => { try { return new URL(local.value).origin + '/'; } catch { return ''; } })() : '';
-    const go = (ico, name, url) => `<li><a class="ta-where" href="${url}">${icon(ico)}<span>${esc(name)}</span><span class="more__chev">›</span></a></li>`;
-    const board = local ? `<li>${href ? `<a class="ta-where" href="${esc(href)}" target="_blank" rel="noopener" data-ta-owner>` : '<button class="ta-where" type="button" data-ta-owner>'}${icon('screen')}<span>本机看板（在本机打开）</span><span class="more__chev">›</span>${href ? '</a>' : '</button>'}</li>` : '';
-    return `<ul class="ta-wheres">${go('pulse', '卡顿与流畅', '/live/smooth/')}${go('bars', '谁在占', '/live/apps/')}${go('clock', '使用时间', '/live/usage/')}${go('bolt', '用电', '/live/power/')}${board}</ul>`;
+    const go = (ico, name, url, note) => `<li><a class="ta-where" href="${url}">${icon(ico)}<span>${esc(name)}</span><span class="more__chev">›</span><small>${esc(note)}</small></a></li>`;
+    const board = local ? `<li>${href ? `<a class="ta-where" href="${esc(href)}" target="_blank" rel="noopener" data-ta-owner>` : '<button class="ta-where" type="button" data-ta-owner>'}${icon('screen')}<span>本机看板</span><span class="more__chev">›</span><small>在电脑上翻历史图表</small>${href ? '</a>' : '</button>'}</li>` : '';
+    return `<ul class="ta-wheres">${go('pulse', '卡顿与流畅', '/live/smooth/', '哪时候卡、卡了多久')}${go('bars', '谁在占', '/live/apps/', '看程序占了多少资源')}${go('clock', '使用时间', '/live/usage/', '看电脑时间花在哪')}${go('bolt', '用电', '/live/power/', '看功率和用电量')}${board}</ul>`;
   }
 
   // —— 只有本人能用的按钮：访客（含本人切到看公开版）点了弹全站统一的可信设备弹窗 ——
@@ -314,7 +315,7 @@
   });
 
   // —— 取数：七天缺口、看板清单（二级页点进来才读） ——
-  const extra = { days: [], dashboards: [] };
+  const extra = { days: [], dashboards: [], stutters: [] };
   let watching = false, last = null, wide = null, drawn = '';
   function watch(raw, viewer) {
     if (watching || !window.Live?.watch) return;
@@ -331,6 +332,12 @@
     });
     window.Live.watch(`projects/${ID}/records`, { section: m('days')?.section || 'days' }, on('days'));
     window.Live.watch(`projects/${ID}/records`, { section: m('dashboards')?.section || 'dashboards' }, on('dashboards'));
+    window.Live.watch('computer/smooth', null, { data(d, meta) {
+      if ((meta?.viewer?.kind || 'public') !== viewing) return;
+      extra.stutters = (d?.stutters?.classified_events || []).map(it => ({ ...it, duration: finite(it.last_observed) ? it.last_observed - it.start : 0 }))
+        .filter(it => finite(it.start)).sort((a, b) => b.start - a.start).slice(0, 3);
+      draw();
+    } });
     viewing = viewer;
   }
 

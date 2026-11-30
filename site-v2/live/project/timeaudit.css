@@ -141,8 +141,11 @@
 .page--project #pj-board.pj-board.pj-board--timeaudit:not(.is-single) { grid-template-columns: minmax(0, 1.33fr) minmax(0, 1fr); }
 .pj-board--timeaudit .pj-card[data-card="ta-where"] > .pj-sec > .pj-part { flex-direction: row; align-items: center; gap: 10px; }
 .pj-board--timeaudit .pj-card[data-card="ta-where"] > .pj-sec > .pj-part > svg { width: 22px; height: 22px; color: var(--ta-green-ink); }
-.ta-wheres { margin: 0; padding: 0; list-style: none; }
-.ta-wheres li + li { border-top: 1px solid var(--hair); }
+.ta-wheres { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; margin: 0; padding: 0; list-style: none; }
+.ta-wheres > li { border-radius: 9px; background: rgb(255 255 255 / .4); }
+.ta-where small { grid-column: 1 / -1; color: var(--muted); font-weight: 400; }
+.ta-stutter-recent { display: grid; gap: 3px; list-style: none; padding: 0; margin: 8px 0; }
+.ta-stutter-recent > li { display: flex; justify-content: space-between; gap: 8px; }
 .ta-where { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; column-gap: 14px; width: 100%; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; transition: background .2s ease, color .2s ease; }
 .ta-where:hover { background: rgb(255 255 255 / .55); color: var(--ta-green-ink); }
 .ta-where .ta-ico { width: 20px; height: 20px; }

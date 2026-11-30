@@ -1,9 +1,7 @@
 .pj-board--formal-docs [data-card="docs-made"] { order: 1; }
 .pj-board--formal-docs [data-card="artifacts"] { order: 2; }
 .pj-board--formal-docs [data-card="docs-more"] { order: 3; }
-.pj-board--formal-docs :is([data-card="changes"], [data-card="docs-changes-unavailable"]) { order: 4; }
 .pj-board--formal-docs [data-card="docs-items"] { order: 5; }
-.pj-board--formal-docs:has([data-card="changes"]) .pj-card[data-card="docs-changes-unavailable"] { display: none; }
 
 .pj-board--formal-docs .pj-card:has(.docs-card) {
   display: flex;
@@ -13,7 +11,6 @@
 .pj-board--formal-docs [data-card="docs-made"] { min-height: 500px; }
 .pj-board--formal-docs [data-card="artifacts"] { min-height: 555px; }
 .pj-board--formal-docs [data-card="docs-more"] { min-height: 406px; }
-.pj-board--formal-docs [data-card="docs-changes-unavailable"] { min-height: 158px; }
 .pj-board--formal-docs .docs-card { display: flex; flex: 1; flex-direction: column; }
 .pj-board--formal-docs .docs-card .pj-viz { display: flex; flex: 1; flex-direction: column; margin: 0; }
 .pj-board--formal-docs .docs-card .pj-part { padding-right: 0; }

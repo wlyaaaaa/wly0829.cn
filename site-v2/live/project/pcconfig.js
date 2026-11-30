@@ -236,9 +236,14 @@
       const sampled = deviceCutoffs.get(key);
       return sampled && label + cutoff(sampled);
     })), ' pc-device-note');
-    const idleName = ({ waiting: '等空闲再升级', completed: '已升级', failed: '升级未完成' })[idle.status];
+    const idleName = ({ waiting: '等空闲再升级', completed: '已升级', succeeded: '已升级', failed: '升级未完成' })[idle.status];
+    const managed = new Map((additions.managedSoftware || []).filter(item => !guarded(item)).map(item => [item.component_id, item]));
+    const cli = managed.get('codex'), cliVersion = U.fieldText(cli?.current_version, viewer) || (idleName === '已升级' ? idle.target_version : '');
+    const cliNote = join(idleName && (idle.target_version !== cliVersion ? say(idleName, idle.target_version) : idleName), idle.reason === 'cli_in_use' && '现在命令行在用');
     const tools = toolRows + deviceNotes + small(join(cutoff(software?.at, '台式机每日采样'), say('下次', format(software?.next_run_at)))) +
-      row(title('Codex 命令行'), paragraph(join(idleName && say(idleName, idle.target_version) || idleName, idle.reason === 'cli_in_use' && '现在命令行在用')), small(at('codex_idle')));
+      (cliVersion || cliNote ? row(title('Codex 命令行') + (cliVersion ? ` <span class="pc-nowrap">${esc(cliVersion)}</span>` : ''), `<p>${esc(cliNote)}</p>`, small(format(cli?.current_observed_at) || at('codex_idle'))) : '') +
+      ['pwsh7', 'git', 'python'].map(key => managed.get(key)).filter(item => item && U.fieldText(item.current_version, viewer))
+        .map(item => row(title(U.fieldText(item.name, viewer)) + ` <span class="pc-nowrap">${esc(U.fieldText(item.current_version, viewer))}</span>`, `<p>${esc(format(item.current_observed_at))}</p>`)).join('');
 
     const duty = row(title('故障收件箱') + small(at('inbox')), paragraph(numbers(v('inbox'), { changes: '变化记录', record_only: '只留本机', recovered: '恢复记录' }))) +
       row(title('上轮 AI 体检') + small(at('inspection')), paragraph(numbers(v('inspection'), { fixed: '修好', closed: '关闭', following: '继续跟进' }))) +
@@ -292,7 +297,7 @@
       card('pc-wiring', '总接线：现在哪一段通', 'wire', wireReady ? wiring + wireFoot : ''),
       card('pc-register', '电脑户口本', 'book', has('registry', 'reconciliation', 'maintenance', 'governance_schedule', 'config_checks', 'inventory', 'software', 'software_changes', 'runtimes', 'startup') ? register : ''),
       card('pc-recovery', '出了事接得住吗', 'shield', commonDay || has('restore', 'restore_anchors', 'nightly_schedule', 'nightly_result', 'freeze_retention', 'recovery_config') ? recovery : ''),
-      card('software-versions', '日用工具在用哪一版', 'case', items.length ? tools : ''),
+      card('software-versions', '日用工具在用哪一版', 'case', tools),
       card('pc-duty', '故障值班', 'bell', has('inbox', 'inspection', 'delivery_watch', 'automation_receipts') ? duty : ''),
       art,
       card('pc-interface', '界面', 'phone', null),

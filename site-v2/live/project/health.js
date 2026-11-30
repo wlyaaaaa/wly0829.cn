@@ -106,7 +106,7 @@
     }
     cells.push('<i class="is-pad"></i>'.repeat(42 - pad - daysIn(y, m)));   // 每个月都占 6 行，月份下面那行字对齐
     const sum = w.months?.[ym];
-    const label = last < w.start ? '未开始' : first > today ? '还没到'
+    const label = last < w.start || first > today || !sum?.collected_days && !sum?.recorded_days ? '未开始'
       : `记了 ${finite(sum?.recorded_days) ? sum.recorded_days : 0}/${finite(sum?.collected_days) ? sum.collected_days : 0} 天`;
     const quiet = last < w.start || first > today;
     return `<li class="hl-month${quiet ? ' is-quiet' : ''}"><p class="hl-month__name">${m}月</p><div class="hl-cal" role="img" aria-label="${esc(`${m}月：${label}`)}">${cells.join('')}</div><p class="hl-month__sum">${esc(label)}</p></li>`;
@@ -178,13 +178,15 @@
     drawn = sig;
     let cal = wearLock ? `<p class="hl-sub hl-locked">${lock(M.wear, '每天记没记')}</p>` : '';
     if (w?.start) {
-      const months = Array.from({ length: 12 }, (_, i) => monthHtml(w, year, i + 1, today)).join('');
+      const startYear = +w.start.slice(0, 4), startMonth = year === startYear ? +w.start.slice(5, 7) : 1;
+      const months = Array.from({ length: 13 - startMonth }, (_, i) => monthHtml(w, year, i + startMonth, today));
+      if (startMonth > 1) months.unshift(`<li class="hl-month hl-month--start">${esc(md(w.start))}起才有记录</li>`);
       const span = waitSpan(w, year, today);
       const legend = ['full', 'partial', 'none', 'uncollected', 'blank'].map(k => {
         const [cls, , word] = STATE[k], text = k === 'uncollected' && span ? word.replace('）', `：${span}）`) : word;
         return `<li><i class="${cls}"></i><span>${prose(text)}</span></li>`;
       }).join('');
-      cal = `<ol class="hl-months">${months}</ol><ul class="hl-legend">${legend}</ul>`;
+      cal = `<ol class="hl-months" style="--months:${months.length}">${months.join('')}</ol><ul class="hl-legend">${legend}</ul>`;
     }
     const pill = w?.start ? `<span class="hl-year"><button type="button" data-step="-1" aria-label="上一年"${year <= first ? ' disabled' : ''}>‹</button><b>${year}</b><button type="button" data-step="1" aria-label="下一年"${year >= last ? ' disabled' : ''}>›</button></span>` : '';
     wide.innerHTML = `<div class="hl-wear__head"><b class="hl-title">手环记录齐不齐</b>${tag(M.wear, '每天记没记')}${pill}</div>${cal}${stats}`;
@@ -283,14 +285,14 @@
     const ledger = [
       row(v.batches), row(v.history_segments),
       row(win, winDay ? `${winDay}这一轮新存的记录` : '最近一轮新存的记录'),
-      // 现存设备简报照留；比简报卡的“共 N 份”多出的，是还没取回完的批次（brief_list.stored_total − total）
-      v.briefsCount && { ...row(v.briefsCount), sub: briefGap(v) },
       // 种类排行没给时，原来更多数据里的两项条数还放在这里
       ...(kindsHtml(v, false) ? [] : [row(v.steps_records), row(v.sleep_records), row(v.entered_records), row(v.entered_date, '', md(v.entered_date?.value))]),
     ].filter(Boolean);
     const parts = typeof v.code_parts?.value === 'string' ? [...v.code_parts.value.matchAll(/([^\s；;、，,]+)\s*(\d+)\s*行/g)] : [];
-    const partsHtml = parts.length ? parts.map(p => `${esc(p[1])} ${esc(int(+p[2]))} 行`).join(' /<br>') : '';
-    const scale = [row(v.doc_files), row(v.code_files), v.code_parts && row(v.code_parts, '', parts.length ? parts.map(p => `${p[1]} ${p[2]} 行`).join(' / ') : unitText(v.code_parts), partsHtml)].filter(Boolean);
+    const scale = [row(v.doc_files), row(v.code_files),
+      ...(parts.length ? parts.map(p => row(v.code_parts, `${p[1]}代码`, `${int(+p[2])} 行`)) : [row(v.code_parts)]),
+      v.briefsCount && { ...row(v.briefsCount), sub: briefGap(v) },
+    ].filter(Boolean);
     const nightly = scale.length && [v.doc_files, v.code_files, v.code_parts].filter(Boolean).every(m => m.cadence === 'nightly') ? '每晚更新' : '';
     return [groupHtml('采集底账', ledger), groupHtml('项目规模', scale, nightly)].filter(Boolean).join('');
   }
@@ -308,45 +310,65 @@
       // 两版同一颗“在电脑上打开”：本人版用现有打开程序；访客回包没有 open，按钮照摆，点了由共用拦截弹“不是可信设备”的弹窗
       const action = U.artifactAction({ open: x.open || { label: '在电脑上打开' } }, viewer, h => h);
       const act = action ? U.actions({ id: `personal-health-brief-${i}-${x.captured_at}`, title: `简报 ${x.captured_at}` }, [action]) : '';
-      const privacy = act ? U.visitorHiddenTag('这份简报的正文', '打开本人电脑上的简报需要可信设备', viewer) : '';
-      return `<li class="hl-brief"><span class="hl-brief__at">${esc(at)}</span>${chip}<span class="hl-brief__to">${to ? `资料到 ${esc(to)}` : ''}</span><span class="hl-brief__act">${act}${privacy}</span></li>`;
+      return `<li class="hl-brief"><span class="hl-brief__at">${esc(at)}</span>${chip}<span class="hl-brief__to">${to ? `资料到 ${esc(to)}` : ''}</span><span class="hl-brief__act">${act}</span></li>`;
     });
     if (!rows.length) return '';
     const list = (start, end) => `<ul class="hl-briefs">${rows.slice(start, end).join('')}</ul>`;
-    const extra = start => {
+    const extra = (start, buttonOutside = false) => {
       const remaining = rows.length - start;
       if (remaining <= 0) return '';
       const end = start + (remaining === BRIEF_BATCH + 1 ? remaining : BRIEF_BATCH);
-      return `<div class="fold hl-brief-fold" id="hl-briefs-${start}"><div>${list(start, end)}${extra(end)}</div></div>
-        <button class="more hl-brief-more" type="button" aria-controls="hl-briefs-${start}">
+      const fold = `<div class="fold hl-brief-fold" id="hl-briefs-${start}"><div>${list(start, end)}${extra(end)}</div></div>`;
+      const button = `<button class="more hl-brief-more" type="button" aria-controls="hl-briefs-${start}">
           <span>还有 ${int(remaining)} 份</span><span>收起</span><span class="more__chev" aria-hidden="true">›</span>
         </button>`;
+      return buttonOutside ? [`${list(0, start)}${fold}`, button] : fold + button;
     };
     const first = window.matchMedia(NARROW).matches ? 8 : 15;
-    return list(0, first) + extra(first);
+    if (rows.length <= first) return list(0, first);
+    const [body, button] = extra(first, true);
+    return `<div class="hl-brief-scroll" tabindex="0" role="region" aria-label="简报历史">${body}</div>${button}`;
   }
   function briefsRight(v) {
     if (hid(v.M?.briefs)) return '';
     const b = v.briefs;
     const total = finite(b?.total) ? `共 ${int(b.total)} 份` : '';
-    return total ? `<span class="hl-head-r">${tag(v.M?.briefs, '最近的简报')}${esc(total)}</span>` : '';
+    const privacy = U.visitorHiddenTag('简报正文', '打开本人电脑上的简报需要可信设备', viewing);
+    return total ? `<span class="hl-head-r">${privacy}${esc(total)}</span>` : '';
   }
   function renderBriefs(host, html) {
     if (host._html === html) return;
     const open = new Set([...host.querySelectorAll('.hl-brief-fold.is-open')].map(box => box.id));
-    // 新读数到时保留已经展开的批次，按钮继续由共用的 fold 管。
-    U.html(host, '', false);
+    const previousScroll = host.querySelector('.hl-brief-scroll')?.scrollTop || 0;
+    host.briefResize?.disconnect();
     U.html(host, html, false);
+    const scroll = host.querySelector('.hl-brief-scroll');
+    if (!scroll) return;
+    const firstList = scroll.firstElementChild;
+    const size = () => scroll.style.maxHeight = `${firstList.offsetHeight}px`;
+    host.briefResize = new ResizeObserver(size);
+    host.briefResize.observe(firstList);
+    size();
     for (const btn of host.querySelectorAll('.hl-brief-more')) {
-      const box = btn.previousElementSibling, first = btn.parentElement === host;
-      U.fold(btn, box, null, first);
+      const box = scroll.querySelector(`#${btn.getAttribute('aria-controls')}`), first = btn.parentElement === host;
+      U.fold(btn, box);
       if (open.has(box.id)) box._liveOpen();
-      if (first) btn.addEventListener('click', () => {
-        if (!box.classList.contains('is-open')) {
+      btn.addEventListener('click', () => {
+        if (box.classList.contains('is-open')) {
+          box.getBoundingClientRect();
+          scroll.openedBriefs = box;
+          Promise.allSettled(box.getAnimations().map(animation => animation.finished)).then(() => {
+            if (scroll.openedBriefs !== box || !box.classList.contains('is-open')) return;
+            const top = box.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
+            scroll.scrollTo({ top, behavior: 'smooth' });
+          });
+        } else if (first) {
           for (const next of box.querySelectorAll('.hl-brief-more[aria-expanded="true"]')) next.click();
+          scroll.scrollTo({ top: 0 });
         }
       });
     }
+    scroll.scrollTop = previousScroll;
   }
 
   // 原地展开种类排行。简报用共用的 fold。

@@ -110,7 +110,7 @@
       const dates = `${day(stamp(edition.week.from))}—${day(stamp(edition.week.to))}`;
       U.html(block.head, `<b>新能办的事 <small>${esc(dates)}</small></b>`);
       const lists = editions.map((week, index) => {
-        const items = week.items.map(it => {
+        const items = week.items.slice(0, 5).map(it => {
           const href = it.href || (it.skill === 'cockpit' ? '/wly0829-cn/project.html#project-15' : '');
           const example = esc(`可以这样说：${it.say}`);
           return `<li>${href ? link(href, it.change, false) : `<b>${esc(it.change)}</b>`}<small title="${example}">${example}</small></li>`;
