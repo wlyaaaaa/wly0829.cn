@@ -61,7 +61,8 @@
     const external = channel?.detail === '暂停中' ? { state: 'missing', text: pausedAt ? `暂停中 · ${pausedAt} 起` : '暂停中' } : read(channel, { failure: '不通' });
     const html = [['笔记本外网通道', external], ['两机剪贴板同步', read(results?.['25'], { failure: '断开' })], ['备用远程和代理', backupRemote(results)]].map(([name, r]) => {
       if (!r) return '';
-      const detail = U.esc(r.detail).replace(/(?:开机|登录时)?(?:自动)?启动|(?:备用出海)?客户端|能不能|不能|没回报/g, word => `<span class="laptop-keep">${word}</span>`);
+      const note = name === '两机剪贴板同步' && r.state === 'missing' ? results['25'].detail || r.detail : r.detail;
+      const detail = U.esc(note).replace(/\d{2}-\d{2} \d{2}:\d{2}|(?:开机|登录时)?(?:自动)?启动|(?:备用出海)?客户端|能不能|不能|没回报/g, word => `<span class="laptop-keep">${word}</span>`);
       const text = `<i data-state="${r.state}"></i>${U.esc(r.text)}`;
       const status = ['ok', 'missing', 'waiting'].includes(r.state) ? `<span class="laptop-keep">${text}</span>` : text;
       return `<tr><th scope="row">${name}</th><td>${status}</td><td>${detail}</td></tr>`;
