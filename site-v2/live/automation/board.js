@@ -216,8 +216,9 @@
   }
   function view(d) {
     const got = collect(d);
+    const categories = runIdsFor(d);
     // 两张总列表后台已经截好 72 小时（照它发布的时刻），不再按这台的钟另截一次，免得和按钮上的数对不上
-    const rows = got.rows.filter(r => r.category !== 'excerpt' && RUN_IDS.includes(r.category) && (got.board || inWindow(r))
+    const rows = got.rows.filter(r => categories.includes(r.category) && (got.board || inWindow(r))
       // 暂缓的轮次照暂缓显示，不算“跑完的”也不算“没做成的”（没有单独的“暂时不修”筛选，主控 11-25）
       && (!filter.family || r.family === filter.family) && (!filter.status || r.status === filter.status && !r.deferred));
     let live, done, counts, doneRounds = null;
