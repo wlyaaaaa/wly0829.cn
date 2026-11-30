@@ -14,6 +14,7 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const id = params.get('project') || params.get('id'), section = params.get('section') || 'results';
+  const companionFiles = id === 'public-project-private-backup' && ['website_files', 'wechat_files'].includes(section);
   const artifactRecordFields = { freeze_records: 'at', phone_batch: 'last_received_at', inventory_report: 'at', governance: null };
   const recordAt = id === 'pcconfig' && Object.hasOwn(artifactRecordFields, section) && params.get('record');
   const archives = section === 'archives', knowledge = id === 'daily-preferences' && /^group-[0-5]$/.test(section);
@@ -60,7 +61,11 @@
   }
   const bytes = n => { const power = Math.abs(n) >= 2 ** 30 ? 30 : Math.abs(n) >= 2 ** 20 ? 20 : Math.abs(n) >= 1024 ? 10 : 0, value = n / 2 ** power; return `${Number(value.toFixed(Math.abs(value) < 10 ? 2 : 1))} ${{ 30: 'GB', 20: 'MB', 10: 'KB', 0: 'B' }[power]}`; };
   const format = s => String(s ?? '').replace(iso, humanTime).replaceAll('登记', '记录');
-  const stamp = at => format(at || (U.offline?.() ? '' : U.collectionText()));
+  const stamp = at => {
+    const value = format(at || (U.offline?.() ? '' : U.collectionText()));
+    return companionFiles ? value.replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, year, month, day) =>
+      `${year ? year + '年' : ''}${+month}月${+day}日`) : value;
+  };
   const text = s => s && typeof s === 'object' ? U.fieldHtml(s, { name: '记录内容', kind: recordViewer }) : U.fieldHtml(sp(format(s == null || U.offline?.() && s === '还没读到' ? U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText() : s)), { name: '记录内容', kind: recordViewer });
   const count = (n, source, key, unit = '') => { const partial = source?.lower_bound === true || source?.at_least === true || source?.isPartial === true || source?.q === 'partial' && (!source.partial || source.partial.includes(key));
     return n == null ? U.collectionText('', source) : `${partial ? '至少 ' : ''}${Number(n).toLocaleString('zh-CN')}${unit}${partial && source.gap ? ` · ${source.gap}` : ''}`; };
@@ -314,7 +319,7 @@
     const at = recordAt ? selectedAt : latest ? lastAt : sourceAt;
     const cutoff = $('record-at');
     cutoff.hidden = !at;
-    cutoff.textContent = at ? `${selectedAt ? '记录于' : latest ? '最新记录' : '截至'} ${stamp(at)}` : '';
+    cutoff.textContent = at ? `${selectedAt ? '记录于' : latest ? '最新记录' : companionFiles ? '截止' : '截至'} ${stamp(at)}` : '';
     cutoff.dateTime = at || '';
   }
   function drawProject(d) {
