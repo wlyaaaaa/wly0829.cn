@@ -49,9 +49,13 @@
   const unitsFor = (el, html) => keepWords(el.closest('#needs') && html
     ? html.replace(needsDate, (part, tag) => tag || '<wbr>' + keepWord(part) + '<wbr>') : html);
   const paintHTML = (el, html, fade) => U.html(el, unitsFor(el, html), fade);
-  let viewer = 'public';
+  let viewer = 'public', addressKind = 'public';
   const viewerKind = state => (state.viewer?.kind ?? state.meta?.viewer?.kind) === 'owner' ? 'owner' : 'public';
-  const addressed = text => viewer === 'public' ? sp(text).replaceAll('你', '本人') : text;
+  function setViewer(state) {
+    viewer = viewerKind(state);
+    addressKind = (state.addressKind ?? state.meta?.addressKind) || viewer;
+  }
+  const addressed = text => addressKind === 'public' ? sp(text).replaceAll('你', '本人') : text;
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   let project = params.get('project'), focusId = params.get('item'), focused = false;
@@ -1929,7 +1933,7 @@
     async data(d, meta) {
       const kind = viewerKind(meta);
       if (!d) {
-        viewer = kind;
+        setViewer(meta);
         home = changesPage = null;
         mainHardware = undefined;
         hardwareOverlay = false;
@@ -1991,7 +1995,7 @@
       mainHardware = metrics;
       at = meta.at;
       source = meta.source;
-      viewer = kind;
+      setViewer(meta);
       seen ||= U.seen('needs', source);
       renderCards(d);
       const published = timed(d.published) ? `网站上次发布 ${changeTime(d.published)}` : '';
@@ -2021,7 +2025,7 @@
       }
     },
     phase(state) {
-      if (!home) viewer = viewerKind(state);
+      if (!home) setViewer(state);
       if (state.meta?.sectionUnavailable) return;
       if (!home && ['none', 'gone'].includes(state.phase)) { unreadable(); return; }
       if (!home && !state.conn?.emptyHome) {
@@ -2036,7 +2040,7 @@
       const restoredSection = lastState?.meta?.sectionUnavailable && lastState.meta.rev === state.meta?.rev;
       const warmingChanged = homeWaiting(lastState) !== homeWaiting(state);
       lastState = state;
-      if (!home) viewer = viewerKind(state);
+      if (!home) setViewer(state);
       document.body.classList.toggle('live-empty-home', compact);
       document.body.classList.toggle('live-home-summary', !!state.conn?.homeSummary);
       bar?.set(state);
