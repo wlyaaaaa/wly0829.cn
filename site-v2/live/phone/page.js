@@ -79,9 +79,10 @@
   }
   // 本人版给完整版，不挂“仅你可见”；对外换了说法的照旧提一句。
   const note = (item, what = '应用名') => viewer === 'owner' && item?.visibility === 'owner' ? '' : U.visibilityNote(item, viewer, item?.hidden_what || what) ? fh(item?.visibility === 'rewritten' ? '对外换了说法' : item, what) : '';
-  const listName = (a, keepRankHeight = false) => {
+  const listName = (a, keepRankHeight = false, showHidden = false) => {
     if (marked(a.name) || viewer !== 'owner' && a.name == null && a.visibility === 'owner') return '';
-    const tag = U.visitorRewrittenField(a, ['name', '$'], '这个应用名', viewer) || note(a);
+    const tag = (showHidden && U.visitorLabel(a, ['name', '$'], '这个应用名', viewer))
+      || U.visitorRewrittenField(a, ['name', '$'], '这个应用名', viewer) || note(a);
     if (a.name == null && a.visibility === 'owner') return tag;
     // 流量排行的胶囊保持原大小，外层只占原来一行的高度，免得双列重新分行。
     const markStyle = keepRankHeight && tag.includes('live-mark--reworded') ? ' style="display:inline-block;block-size:1lh;vertical-align:top"' : '';
@@ -735,7 +736,8 @@
       <p class="phone-links"><a href="${route('/live/backup/?id=personal_media')}">手机照片备份到哪天 ›</a></p>`;
     const s = d?.system;
     // 更新看近 7 天；新装、卸载很少，看近 90 天（本人 11-24 00:39）。近 90 天的覆盖不全写清从哪天起有，旧后台没有 changes90 按“未读到”（M642）。
-    const changeRows = rows => shortList([...rows].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), a => `<p class="use-note">${stampHtml(a.at)} · ${listName(a)}</p>`, '条');
+    const changeRows = (rows, showHidden = false) => shortList([...rows].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
+      a => `<p class="use-note">${stampHtml(a.at)} · ${listName(a, false, showHidden)}</p>`, '条');
     const updated = Array.isArray(d?.changes7) ? d.changes7.filter(a => a.kind === 'updated') : null;
     // 只有近 90 天的起点真的早于最早一条记录，才写哪几天没记录；记录全了、或者后台没给起点判断不了，就不写（本人 11-25 16:30，M911）
     const c90 = d?.changes90, items90 = Array.isArray(c90?.items) && c90.q !== 'unknown' ? c90.items : null;
@@ -745,7 +747,7 @@
     const recent = (kind, word) => {
       if (!items90) return paragraph(`近 90 天的${word}记录未读到`);
       const rows = items90.filter(a => a.kind === kind);
-      return rows.length ? changeRows(rows) : paragraph(partial90 ? `这段记录里没有${word}` : `近 90 天没有${word}`);
+      return rows.length ? changeRows(rows, true) : paragraph(partial90 ? `这段记录里没有${word}` : `近 90 天没有${word}`);
     };
     const section = (title, body) => `<section><h3 class="use-two__k">${title}</h3>${body}</section>`;
     const changes = section('更新 · 近 7 天', updated == null ? paragraph(null) : updated.length ? changeRows(updated) : paragraph('近 7 天没有更新'))
