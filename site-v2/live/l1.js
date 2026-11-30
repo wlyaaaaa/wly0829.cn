@@ -351,9 +351,12 @@
       <button class="more" type="button" data-part="more-changes" hidden>全部变化 · 近 7 天 <span class="more__chev">›</span></button>
       <div class="fold" data-part="changes-box"><div><ul class="rows project-changes"></ul><button class="more" type="button" hidden>再看一些 ›</button></div></div>
       <div class="project-groups" data-part="main"></div>
-      <a class="more" data-part="artifacts" hidden></a><nav class="card__foot project-footer" aria-label="项目卡相关入口">
-        <a class="more" data-part="unpushed" hidden></a><a class="more" data-part="frozen"></a>
-        <span data-part="published" hidden></span>
+      <nav class="card__foot project-footer" aria-label="项目卡相关入口">
+        <div style="display:flex;flex:auto;flex-wrap:inherit;align-items:inherit;gap:inherit">
+          <a class="more" data-part="artifacts" hidden></a>
+          <a class="more" data-part="unpushed" hidden></a><a class="more" data-part="frozen"></a>
+          <span data-part="published" hidden></span>
+        </div>
       </nav>`,
   };
   const parts = {};
@@ -558,7 +561,7 @@
       return `<section class="project-group project-group--${key}"><h3>${heading}</h3><ul class="project-grid">${groups[key].slice(0, limit).map(projectTile).join('')}</ul>${groups[key].length > limit ? `<details class="project-more" data-fold-count="${groups[key].length - limit}"${moreOpen(key)}><summary>展开（还有 ${groups[key].length - limit} 个）</summary><ul class="project-grid">${groups[key].slice(limit).map(projectTile).join('')}</ul></details>` : ''}</section>`;
     }).join(''));
     const count = Number.isFinite(data.frozen) ? quantity(data, 'frozen') : null;
-    paintHTML(parts.projects.frozen, `${count == null ? '看冻结项目' : `冻结 ${count} 个`} ›`);
+    paintHTML(parts.projects.frozen, keepWord(`${count == null ? '看冻结项目' : `冻结 ${count} 个`} ›`));
     parts.projects.frozen.href = route('/live/projects/?state=frozen');
   }
   function projectExtraLinks(data) {
@@ -566,13 +569,15 @@
     unpushed.hidden = !data?.unpushed?.items?.some(it => it.commits > 0 || it.files > 0);
     if (!unpushed.hidden) {
       unpushed.href = route('/live/projects/#unpushed');
-      paintHTML(unpushed, '本地还有没推的改动 ›');
+      paintHTML(unpushed, keepWord('本地还有没推的改动 ›'));
     }
     const recent = data?.recent_artifacts;
     artifacts.hidden = !recent?.href;
+    // Keep the original inset when this first footer link is absent.
+    artifacts.parentElement.style.marginLeft = artifacts.hidden ? '0' : '';
     if (!artifacts.hidden) {
       artifacts.href = route(recent.href);
-      paintHTML(artifacts, `成品${recent.count_7d != null ? ` · 近 7 天 ${esc(recent.count_7d)} 件` : ''} ›`);
+      paintHTML(artifacts, keepWord(`成品${recent.count_7d != null ? ` · 近 7 天 ${recent.count_7d} 件` : ''} ›`));
     }
   }
 
@@ -832,7 +837,8 @@
     const stepTag = step && !U.visitorWholeHidden(c) ? U.visitorLabel(c, 'plan', '当前一步', viewer) : '';
     const preview = step ? `<div class="row__sub chat-preview"><p class="chat-preview__text">${step}${stepTag}</p></div>` : '';
     const helperText = helpers && (c.state === 'done' ? `后台帮手另在处理（${helpers} 个）` : `帮手 ${helpers} 个在干`);
-    const lockedMeta = locked ? [c.stage, c.project_name, c.born && ('开始于 ' + U.time(c.born)),
+    const started = locked && recordStamp(c.born);
+    const lockedMeta = locked ? [c.stage, c.project_name, started && ('开始于 ' + started),
       c.compaction?.count > 0 && ('压缩 ' + c.compaction.count + ' 次'),
       ...new Set(helperRows.map(h => h.model || h.model_text).filter(Boolean))].filter(Boolean).map(esc) : [];
     const metaParts = [[U.chatFields.appTag(c), who(c)].filter(Boolean).join(' '), esc(state), hint && esc(hint), helperText && esc((lastState?.offline ? '离线前' : '') + helperText), ...lockedMeta].filter(Boolean);
@@ -1996,7 +2002,7 @@
       renderCards(d);
       const published = timed(d.published) ? `网站上次发布 ${changeTime(d.published)}` : '';
       parts.projects.published.hidden = !published;
-      paintHTML(parts.projects.published, published && d.projects.site_project_id ? `<a class="more" href="${esc(route(`/live/project/?id=${encodeURIComponent(d.projects.site_project_id)}`))}">${published} ›</a>` : published);
+      paintHTML(parts.projects.published, published && d.projects.site_project_id ? `<a class="more" href="${esc(route(`/live/project/?id=${encodeURIComponent(d.projects.site_project_id)}`))}">${keepWord(published + ' ›')}</a>` : published);
       for (const card of Object.values(cards)) labelCard(card);
       document.querySelectorAll('.board .card__head,.board .row__text,.board .row__main,.board .rows>.row>.row__sub,.board .kv__row,.board .card__note,.board .project-cell small').forEach(el => { el.title = (el.matches('#chats .row__text') ? el.querySelector('.row__main')?.textContent || '' : el.textContent).trim(); });
       seen.done(at);
