@@ -222,9 +222,10 @@
   }
 
   function ubuntuReading() {
-    const r = window.Live.automaticResult?.(data.runtime?.automatic_results?.['36']);
+    const result = data.runtime?.automatic_results?.['36'], r = window.Live.automaticResult?.(result);
     if (!r || !['error', 'recovered'].includes(r.state)) return '';
-    return `<li>${U.status({ level: 'yellow' }, { small: true }).lamp}<span>Ubuntu 运行环境：${esc(r.detail || r.text)}</span></li>`;
+    const text = r.state === 'error' && result.detail ? [r.at, r.detail].filter(Boolean).join(' ') : r.inline;
+    return `<li>${U.status({ level: 'yellow' }, { small: true }).lamp}<span>Ubuntu 运行环境：${esc(text)}</span></li>`;
   }
   function command(el) {
     const runtimeValue = v => value(v, 'runtime').replace(/^命令环境加载中$/, '加载中');
@@ -260,12 +261,11 @@
   function startupGroups(rows, results) {
     const groups = new Map(), labels = { enabled: '启用', disabled: '停用', unknown: '只登记、没回报结果' };
     const chat = results?.['39'], drive = results?.['40'];
-    const chatAt = window.Live.automaticTime(chat?.at);
     const driveRows = drive ? rows.filter(row => /^GoogleDriveFS(?:\.exe)?$/i.test(row.name)) : [];
     const registered = [['笔记本键盘灯', results?.['30'], []], ['Google Drive', drive, driveRows]].filter(([, r]) => r)
       .map(([name, r, origins]) => `<li><span class="env-program">${name}</span><span>${esc(startupResult(r, r.state === 'missing' ? r.detail : r.registration))}</span><span></span>${origins.length ? `<details class="env-path"${foldAttrs('startup-drive-paths')}><summary>来源位置</summary><span class="env-path-text">${origins.map(row => value(row.source_location, 'startup')).join('<br>')}</span></details>` : ''}</li>`).join('');
     rows = rows.filter(row => !driveRows.includes(row)).map(row => chat && /^ChatGPT 开机前台(?:\.lnk)?$/.test(row.name)
-      ? { ...row, automatic: startupResult(chat, `名字是旧的，实际是 Codex${chat.state === 'ok' && chatAt ? `；${chatAt} 开机后把已开着的 Codex 调到前台` : ''}`) } : row);
+      ? { ...row, automatic: startupResult(chat, chat.state === 'ok' && chat.detail || '名字是旧的，实际是 Codex') } : row);
     for (const r of rows) { const state = r.enabled ?? r.state, key = state === true || state === 'enabled' ? 'enabled' : state === false || state === 'disabled' ? 'disabled' : state || 'unknown'; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(r); }
     if (registered && !groups.has('unknown')) groups.set('unknown', []);
     return [...groups].sort(([a], [b]) => Number(b === 'unknown') - Number(a === 'unknown')).map(([key, items]) => {
