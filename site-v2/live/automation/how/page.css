@@ -53,6 +53,6 @@
 .tp .ah-side a i { font-style: normal; transition: transform .15s ease; }
 .tp .ah-side a:hover i { transform: translateX(3px); }
 .ah-foot { margin: 22px 0 8px; padding-top: 14px; border-top: 1px solid var(--tp-line); font-size: 15px; color: #57564f; }
-/* 步骤标题整段是一个块，在绿底里正常折行；里面“15–20 句”这类区间整块不折行 */
+/* 步骤标题在词间折行，“15–20 句”这类区间也保持完整。 */
 .ah-flow__title { min-width: 0; }
 .ah-keep { white-space: nowrap; }

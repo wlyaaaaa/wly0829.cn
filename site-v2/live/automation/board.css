@@ -1,5 +1,10 @@
 /* 实况 · 自动任务（新版）：版式。共用的行情屏样子在 /live/_lib/live-tape.css；原来的单件活、小类、按项目看仍用 page.css（在 /live/automation/work/）。 */
 
+.page--automation-board .tp-head { flex-wrap: wrap; row-gap: 0; }
+.page--automation-board .tp-head__side { margin-inline-start: auto; text-align: right; }
+.au-reading-old { color: #6f6e68; } /* 同 live-page.css 的 .is-stale */
+.au-reading-old--marked { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; vertical-align: top; }
+
 .au-top { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .au-top > .tp-panel { display: flex; flex-direction: column; }
 .au-wins__grid { flex: 1; align-content: center; }

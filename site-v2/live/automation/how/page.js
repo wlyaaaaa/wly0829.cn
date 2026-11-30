@@ -104,12 +104,12 @@
     const steps = list(g.steps);
     // “15–20 句”这种区间整块不折行（看图 14：第一步标题在横线后断开）；标题包成一个块，绿底是弹性排布，不包会拆成几块、伸出卡外
     const keepRange = html => html.replace(/\d+[–-]\d+\s*[句次轮天件]?/g, m => `<span class="ah-keep">${m}</span>`);
-    const stepWords = /认清|哪一处|检查|有没有|人在修|急缓|开工|交给 AI|副本|验过|再合|原件|结果|修理|上限|还没好|反复/g;
+    const stepWords = /上一轮|那一轮|有没有|自动修理|约好的事|认清|哪一处|检查|人在修|急缓|开工|交给 AI|副本|验过|再合|原件|结果|修理|上限|还没好|反复/g;
     const flow = `<ol class="ah-flow${repair ? ' ah-flow--words' : ''}" style="--n:${Math.min(steps.length, 4)}">${steps.map(([title, text], i) => {
       if (repair && title === '到修理上限还没好') title = repairCaption || '还没好';
-      const caption = keepRange(esc(title)).replace(repair ? stepWords : /急缓/g, '<span class="ah-keep">$&</span>');
+      const caption = keepRange(esc(title)).replace(stepWords, '<span class="ah-keep">$&</span>');
       const body = repair && i === 1 ? esc(text).replace(/下一轮/g, '<span class="ah-keep">$&</span>') : esc(text);
-      return `<li><p class="ah-flow__box"><span>${i + 1}</span><span class="ah-flow__title">${caption}</span></p><p class="ah-flow__text">${P.keepWords(body)}</p></li>`;
+      return `<li><p class="ah-flow__box"><span>${i + 1}</span><span class="ah-flow__title">${P.keepWords(caption)}</span></p><p class="ah-flow__text">${body}</p></li>`;
     }).join('')}</ol>`;
     const promptIntro = `${off ? '打开后，派活程序每一轮会把' : '派活程序每一轮把'}下面这段固定的话交给 AI，再附上这一轮要办的那件事和材料。`;
     const words = (id, title, text) => `<details class="ah-prompt" id="${id}" data-fold-anchor><summary>${title}</summary><pre>${R.original(esc(text))}</pre></details>`;
