@@ -47,7 +47,7 @@
   const icon = key => '<svg class="pc-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[key] + '"/></svg>';
   const title = (text, mark = '') => '<b>' + esc(text) + '</b>' + mark;
   const tag = (text, state) => '<span class="pc-tag" data-pc-state="' + state + '">' + esc(text) + '</span>';
-  const words = text => esc(text).replace(/(?:桌面 \d[\d,]*|(?:主机|笔记本)截至 \d\d-\d\d \d\d:\d\d|\d\d-\d\d(?: \d\d:\d\d)?)/g,
+  const words = text => esc(text).replace(/(?:桌面 \d[\d,]*|(?:主机|笔记本)截至 \d\d-\d\d \d\d:\d\d|\d\d-\d\d(?: \d\d:\d\d)?|(?:· )?\d[\d,.]* (?:[KMGT]?B|个文件|分钟|次|条|个)|状态读取|实时记录|定时检查)/g,
     word => '<span class="pc-nowrap">' + word + '</span>');
   const small = (text, cls = '') => text ? '<small class="pc-small' + cls + '">' + words(text) + '</small>' : '';
   const row = (head, body, foot = '') => '<div class="pc-row"><p class="pc-row__head">' + head + '</p>' + (body || U.ghost.value()) + foot + '</div>';
@@ -240,10 +240,11 @@
     const managed = new Map((additions.managedSoftware || []).filter(item => !guarded(item)).map(item => [item.component_id, item]));
     const cli = managed.get('codex'), cliVersion = U.fieldText(cli?.current_version, viewer) || (idleName === '已升级' ? idle.target_version : '');
     const cliNote = join(idleName && (idle.target_version !== cliVersion ? say(idleName, idle.target_version) : idleName), idle.reason === 'cli_in_use' && '现在命令行在用');
+    const managedTool = (name, version, note) => `<div class="pc-row pc-tool"><p class="pc-tool__head">${title(name)}${version ? `<span class="pc-nowrap">${esc(version)}</span>` : ''}</p>${small(note)}</div>`;
     const tools = toolRows + deviceNotes + small(join(cutoff(software?.at, '台式机每日采样'), say('下次', format(software?.next_run_at)))) +
-      (cliVersion || cliNote ? row(title('Codex 命令行') + (cliVersion ? ` <span class="pc-nowrap">${esc(cliVersion)}</span>` : ''), `<p>${esc(cliNote)}</p>`, small(format(cli?.current_observed_at) || at('codex_idle'))) : '') +
+      (cliVersion || cliNote ? managedTool('Codex 命令行', cliVersion, join(cliNote, format(cli?.current_observed_at) || at('codex_idle'))) : '') +
       ['pwsh7', 'git', 'python'].map(key => managed.get(key)).filter(item => item && U.fieldText(item.current_version, viewer))
-        .map(item => row(title(U.fieldText(item.name, viewer)) + ` <span class="pc-nowrap">${esc(U.fieldText(item.current_version, viewer))}</span>`, `<p>${esc(format(item.current_observed_at))}</p>`)).join('');
+        .map(item => managedTool(U.fieldText(item.name, viewer), U.fieldText(item.current_version, viewer), format(item.current_observed_at))).join('');
 
     const duty = row(title('故障收件箱') + small(at('inbox')), paragraph(numbers(v('inbox'), { changes: '变化记录', record_only: '只留本机', recovered: '恢复记录' }))) +
       row(title('上轮 AI 体检') + small(at('inspection')), paragraph(numbers(v('inspection'), { fixed: '修好', closed: '关闭', following: '继续跟进' }))) +

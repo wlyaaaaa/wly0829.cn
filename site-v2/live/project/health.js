@@ -265,12 +265,12 @@
     return minutes.size === 1 ? { cut: `截止 ${mdTime(ats[0])}`, each: false } : days.size === 1 ? { cut: `截止 ${md(ats[0])}`, each: false } : { cut: '', each: true };
   }
   const unitText = m => finite(m?.value) ? `${int(m.value)}${m.unit ? ` ${m.unit}` : ''}` : typeof m?.value === 'string' ? m.value : '';
-  function groupHtml(name, list, extra = '') {
+  function groupHtml(name, list, extra = '', sharedRows = list) {
     const rows = list.filter(m => m.text);
     if (!rows.length) return '';
-    const { cut, each } = groupCut(rows);
+    const { cut, each } = groupCut(sharedRows.filter(m => m.text));
     const tag = [extra, cut].filter(Boolean).join(' · ');
-    return `<div class="hl-grp"><p class="hl-grp__head"><b>${esc(name)}</b>${tag ? `<span>${esc(tag)}</span>` : ''}</p><ul>${rows.map(m => `<li${tip(m.note)}><span>${prose(m.label)}${m.sub ? `<small>${prose(m.sub)}</small>` : ''}${each && md(m.at) ? `<small>截止 ${keep(md(m.at))}</small>` : ''}</span><b>${m.html || esc(m.text)}</b></li>`).join('')}</ul></div>`;
+    return `<div class="hl-grp"><p class="hl-grp__head"><b>${esc(name)}</b>${tag ? `<span>${esc(tag)}</span>` : ''}</p><ul>${rows.map(m => `<li${tip(m.note)}><span>${prose(m.label)}${m.sub ? `<small>${prose(m.sub)}</small>` : ''}${(each || !sharedRows.includes(m)) && md(m.at) ? `<small>截止 ${keep(md(m.at))}</small>` : ''}</span><b>${m.html || esc(m.text)}</b></li>`).join('')}</ul></div>`;
   }
   function briefGap(v) {
     const b = v.briefs, n = v.briefsCount?.value;
@@ -291,10 +291,10 @@
     const parts = typeof v.code_parts?.value === 'string' ? [...v.code_parts.value.matchAll(/([^\s；;、，,]+)\s*(\d+)\s*行/g)] : [];
     const scale = [row(v.doc_files), row(v.code_files),
       ...(parts.length ? parts.map(p => row(v.code_parts, `${p[1]}代码`, `${int(+p[2])} 行`)) : [row(v.code_parts)]),
-      v.briefsCount && { ...row(v.briefsCount), sub: briefGap(v) },
     ].filter(Boolean);
+    const brief = row(v.briefsCount);
     const nightly = scale.length && [v.doc_files, v.code_files, v.code_parts].filter(Boolean).every(m => m.cadence === 'nightly') ? '每晚更新' : '';
-    return [groupHtml('采集底账', ledger), groupHtml('项目规模', scale, nightly)].filter(Boolean).join('');
+    return [groupHtml('采集底账', ledger), groupHtml('项目规模', brief ? [...scale, { ...brief, sub: briefGap(v) }] : scale, nightly, scale)].filter(Boolean).join('');
   }
 
   // —— 最近的简报 ——

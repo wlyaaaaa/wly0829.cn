@@ -126,6 +126,7 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents :is(.ab-new, .ab-links) li { border-bottom: 1px solid var(--hair); padding: 7px 0; line-height: 1.45; }
 .pj-board--agents :is(.ab-new, .ab-links) li:last-child { border-bottom: 0; }
 .pj-board--agents .ab-new li > :is(b, .ab-link) { color: var(--ink); }
+.pj-board--agents .ab-prev-week { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .pj-board--agents .ab-new li > .ab-link:is(:hover, :focus-visible) {
   color: var(--pj-accent-ink);
   text-decoration: underline;
@@ -184,16 +185,10 @@ body.page--project:has(.pj-board--agents) {
 .pj-board--agents #usage-screenshots .pj-interface-grid > figure { display: grid; grid-template-rows: minmax(105px, 1fr) auto; }
 .pj-board--agents #usage-screenshots .pj-interface-thumb { aspect-ratio: auto; }
 .pj-board--agents #usage-screenshots .pj-interface-thumb img { position: absolute; inset: 0; }
-.pj-board--agents #usage-screenshots .pj-interface:has(.pj-interface-grid > figure:nth-child(4)) {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 15px 12px; margin-top: 15px;
-}
-.pj-board--agents #usage-screenshots .pj-interface-grid:has(> figure:nth-child(4)) { display: contents; }
-.pj-board--agents #usage-screenshots .pj-interface-grid:has(> figure:nth-child(4)) > figure { display: block; }
-.pj-board--agents #usage-screenshots .pj-interface-grid:has(> figure:nth-child(4)) .pj-interface-thumb { aspect-ratio: 2; }
-.pj-board--agents #usage-screenshots .pj-interface:has(.pj-interface-grid > figure:nth-child(4)) > nav { grid-column: 1 / -1; margin-top: 0; }
+.pj-board--agents #usage-screenshots .pj-interface:has(.pj-interface-grid > figure:nth-child(4)) { margin-top: 15px; }
 @media (min-width: 1250px) {
   .pj-board--agents :is([data-card="code"], [data-card="usage-screenshots"]:has(.pj-interface-grid > figure:nth-child(4))) { padding-bottom: 0; }
-  .pj-board--agents #usage-screenshots .pj-interface-grid:has(> figure:nth-child(4)) .pj-interface-thumb { min-height: 112px; }
+  .pj-board--agents #usage-screenshots .pj-interface-grid:has(> figure:nth-child(4)) > figure { grid-template-rows: minmax(132px, 1fr) auto; }
   .pj-board--agents #usage-screenshots .pj-interface:has(.pj-interface-grid > figure:nth-child(4)) > nav button { min-height: 40px; }
 }
 @media (max-width: 1100px) {

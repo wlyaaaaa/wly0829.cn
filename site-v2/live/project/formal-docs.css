@@ -52,6 +52,7 @@
 .docs-table thead th:last-child { border-radius: 0 10px 10px 0; }
 
 .docs-finals { list-style: none; margin: 0; padding: 0; }
+.docs-final-marks { margin-bottom: 4px; }
 .docs-finals > li { min-height: 82px; padding: 8px 0; border-bottom: 1px solid var(--hair); }
 .docs-final-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
 .docs-final-head strong { line-height: 1.32; text-wrap: pretty; }

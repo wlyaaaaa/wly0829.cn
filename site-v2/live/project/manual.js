@@ -122,7 +122,7 @@
     if (mdTime(r.context)) tiles.push(['近况上次整理', esc(mdTime(r.context))]);
     if (finite(r.updated7)) tiles.push(['近 7 天整理', `${esc(int(r.updated7))} <small>张</small>`]);
     const last = r.monthly?.last, next = r.monthly?.next;
-    if (md(last) || md(next)) tiles.push(['月度总更新', [md(last) && `上次 ${esc(md(last))}`, md(next) && `下次约 ${esc(md(next))}`].filter(Boolean).join(' · ')]);
+    if (md(last) || md(next)) tiles.push(['月度总更新', [md(last) && `上次 ${esc(md(last))}`, md(next) && `下次约 ${esc(md(next))}`].filter(Boolean).map(text => `<span class="mn-month-date">${text}</span>`).join(' ')]);
     const reads = tiles.length ? `<div class="mn-reads" style="--n:${tiles.length}">${tiles.map(([k, val]) => `<div class="mn-read"><span>${k}</span><b>${val}</b></div>`).join('')}</div>` : '';
     // 进度条：从上次月度总更新走到下次，今天走到哪
     let bar = '';

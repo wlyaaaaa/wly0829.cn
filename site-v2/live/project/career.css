@@ -52,6 +52,7 @@
 .career-tiles:not(.career-tiles--practice) > div + div { border-inline-start: 1px solid var(--hair); padding-inline-start: 10px; }
 .career-tiles--practice > div + div > strong { font-size: 14px; }
 .career-next { margin: 3px 0 8px; padding: 8px 12px; border-radius: 12px; background: rgb(0 166 80 / .062); }
+.career-next-mask { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
 .career-lecture-recent { display: grid; gap: 5px; margin: 10px 0 0; padding-left: 18px; }
 .career-lecture-recent time { margin-left: .65em; color: var(--muted); white-space: nowrap; }
 .career-next > b, .career-works a b { color: #007d3e; }
