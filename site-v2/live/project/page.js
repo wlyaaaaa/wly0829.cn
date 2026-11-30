@@ -1078,8 +1078,12 @@
     if (box.innerHTML !== html) box.innerHTML = html;
     c.tail.querySelector('.pj-notes').hidden = !parts.length;
     const cut = c.tail.querySelector('.pj-cut'); cut.hidden = cuts.length !== 1;
+    const link = list.find(b => b.tailLink)?.tailLink;
+    const currentLink = c.tail.querySelector('.pj-tail-link');
+    if (link && !currentLink) cut.insertAdjacentHTML('beforebegin', `<span class="pj-tail-link">${link}</span>`);
+    else if (!link) currentLink?.remove();
     U.html(cut, cuts.length === 1 ? esc(cuts[0]) + (list.find(b => b.cutBadges)?.cutBadges || '') : '', false);
-    c.tail.hidden = !parts.length && cuts.length !== 1;
+    c.tail.hidden = !parts.length && cuts.length !== 1 && !link;
     for (const b of list) { const said = b.array && b.moment && b.head?.querySelector('.pj-record-moment'); if (said) said.hidden = cuts.length === 1 && cuts[0] === b.moment; }
   }
   function groupsOf(list) {
@@ -1533,7 +1537,7 @@
     const a = activity;
     const note = text => `<small class="pj-strip-note">${text}</small>`;
     if (a === undefined) return note('加载中');
-    if (a === false) return note('正在重试');
+    if (a === false) return custom?.quietCommitRetry && projectViewer === 'public' ? '' : note('正在重试');
     if (!a) return id === 'agents' ? note('待补读数') : '';
     if (!a.commits.length) return '';
     const vals = a.commits.map(n => (typeof n === 'number' && Number.isFinite(n) ? n : null));
