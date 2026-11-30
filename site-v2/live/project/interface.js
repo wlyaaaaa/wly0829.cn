@@ -7,7 +7,7 @@ function showImage(image, url, failed = null, retrying) {
   image.src = url;
 }
 
-export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize, foldRest = false } = {}) {
+export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize, foldRest = false, foldLabel = '' } = {}) {
   const unavailable = () => {
     const note = Object.assign(document.createElement('p'), { className: 'pj-note', textContent: '待补读数' });
     if (embedded) host.append(note);
@@ -31,11 +31,12 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   const section = document.createElement('section');
   section.className = framed ? 'pj-interface pj-card glass' : 'pj-interface pj-interface--embedded';
   if (foldRest) section.classList.add('b2-gallery');
+  const moreLabel = foldRest ? `另 ${shots.length - 1} 张${foldLabel ? '：' + foldLabel : ''}` : '';
   if (!embedded) section.setAttribute('aria-labelledby', 'pj-interface-title');
   section.innerHTML = `
     ${embedded ? '' : '<h2 id="pj-interface-title">界面</h2><p>点图看大图</p>'}
     <div class="pj-interface-grid${foldRest ? ' pj-interface-main' : ''}"></div>
-    ${foldRest ? `<button type="button" class="more" aria-controls="aicli-interface-rest">另 ${shots.length - 1} 张 <span class="more__chev">›</span></button>
+    ${foldRest ? `<button type="button" class="more" aria-controls="aicli-interface-rest">${esc(moreLabel)} <span class="more__chev">›</span></button>
       <div class="fold" id="aicli-interface-rest"><div><div class="pj-interface-rest"></div></div></div>` : ''}
     ${pageSize && shots.length > pageSize ? `<nav class="pj-interface-pages" aria-label="截图分页">
       <button type="button" class="more" data-page-step="-1">‹ 上一页</button>
@@ -149,6 +150,6 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   window.LiveUI.fold(more, rest, () => drawRange(rest.querySelector('.pj-interface-rest'), 1, shots.length));
   more.addEventListener('click', () => {
     const open = more.getAttribute('aria-expanded') === 'true';
-    more.firstChild.textContent = open ? '收起 ' : `另 ${shots.length - 1} 张 `;
+    more.firstChild.textContent = open ? '收起 ' : `${moreLabel} `;
   });
 }
