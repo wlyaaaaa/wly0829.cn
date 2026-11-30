@@ -340,3 +340,7 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #project-01 .picture-actions > a[href^="/live/project/"] > img { transform: scaleY(1.325); }
+` }));
