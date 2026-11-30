@@ -705,6 +705,9 @@
     } }));
     if (id === 'pcconfig') {
       additionWatches.push(readSoftware(save, watch));
+      additionWatches.push(watch('projects/pcconfig/records', { section: 'software' }, {
+        data(d, meta) { if (sameViewer(meta)) save('managedSoftware', d?.items); },
+      }));
       for (const resource of ['phone', 'backups']) additionWatches.push(watch(resource, null, {
         data(d, meta) { if (sameViewer(meta)) save(resource, d); },
       }));
@@ -1624,7 +1627,7 @@
     const note = status.note;
     const line = [ch?.at && `<span class="pj-when">最近一次提交：${esc(dayStamp(ch.at))}</span>`, say && `<span class="pj-about">${keepWords(U.fieldHtml(say, { name: '项目说明', kind: projectViewer }))}</span>`, stale && `<small class="pj-stale">${esc(stale)}</small>`, note && `<small class="pj-stale">${note}</small>`].filter(Boolean).join('');
     part('about').hidden = !line; U.html(part('about'), line);
-    // 详情（收起）：最近改动写了什么、近 7 天影响改动、有多大，以及后端给的说明和缺口
+    // 详情补充提交内容、计数说明及缺口，已有读数留在读数条。
     // 提交时刻页头那行已写，这里只写这次改了什么
     const changed = !ch ? U.offline?.() ? '' : `<span class="pj-none">待补读数</span>` : ch.text && !/^这次改动没有说明记录[。]?$/.test(U.fieldText(ch.text, projectViewer)) ? `<span>${U.fieldHtml(restricted(ch) ? ch : ch.text, { name: '提交说明', kind: projectViewer })}</span>` : '';
     // 一行字里同一字号，代码先写字数、再写行数；没量字数的只写行数
@@ -1637,7 +1640,7 @@
     const quiet = d.changes7 == null && Number.isFinite(Date.parse(ch?.at)) && (Date.parse(d.at || at) || Date.now()) - Date.parse(ch.at) > 7 * 86400000;
     // 后台说了为什么没数（changes7_gap）就只写原因，不再前面摆“没有记录”；数没核全（changes7_complete 为 false）写“至少”
     // 次数已在页头下那一条的“近 7 天影响改动”格里，这里不再写一遍，只留口径和缺口
-    const changes = [d.changes7 == null ? quiet ? `0 次（最近一次提交在 ${shortDate(ch.at)}）` : d.changes7_gap ? null : '待补读数' : null, d.changes7_missing_note > 0 && `另有 ${num(d.changes7_missing_note)} 次提交没有填写变化说明`, d.changes7_at && `数据截至 ${stamp(d.changes7_at)}`, d.changes7_gap].filter(v => v !== false && v != null && v !== '').map(v => U.fieldHtml(v, { name: '近 7 天影响改动数', kind: projectViewer })).map((h, i) => /^数据截至 /.test(h) ? `${i ? ' ' : ''}<span class="pj-no-split">${i ? '· ' : ''}${h}</span>` : `${i ? ' · ' : ''}${h}`).join('');
+    const changes = [d.changes7 == null ? quiet ? '近 7 天 0 次' : d.changes7_gap ? null : '待补读数' : null, d.changes7_missing_note > 0 && `另有 ${num(d.changes7_missing_note)} 次提交没有填写变化说明`, !d.changes7_stale && d.changes7_at && `数据截至 ${stamp(d.changes7_at)}`, d.changes7_gap].filter(v => v !== false && v != null && v !== '').map(v => U.fieldHtml(v, { name: '近 7 天影响改动数', kind: projectViewer })).map((h, i) => /^数据截至 /.test(h) ? `${i ? ' ' : ''}<span class="pj-no-split">${i ? '· ' : ''}${h}</span>` : `${i ? ' · ' : ''}${h}`).join('');
     const impactNote = !window.ProjectAdditions?.personalDetail(id) && Number.isFinite(d.changes7) && Number.isFinite(d.changes7_missing_note)
       ? '<small class="pj-impact-note">只算写明了改了什么的提交</small>' : '';
     // 读数条已画出文档、代码和“规模 截止”的，这里整行不再画；读数条没有的（冻结项目借“仓库”卡的数）照画
@@ -1646,8 +1649,8 @@
     const missing = typeof d.gap === 'string' ? d.gap.replace(/^缺少[：:]\s*/, '') : d.gap;
     const gap = U.fieldText(missing, projectViewer).trim();
     const extra = [d.about && d.note && ['说明', d.note], gap && d.gap !== d.stale_text && !/数据截止/.test(gap) && !/^只显示有记录的部分[。.]?$/.test(gap) && ['还缺', missing]].filter(Boolean).map(([k, v]) => `<div class="kv__row"><span></span><dt>${k}</dt><dd>${U.fieldHtml(v, { name: '项目说明', kind: projectViewer })}</dd></div>`).join('');
-    U.html(part('facts'), keepWords(`${changed ? `<div class="kv__row"><span></span><dt>最近一次提交</dt><dd>${changed}</dd></div>` : ''}${impactNote || changes ? `<div class="kv__row"><span></span><dt>近 7 天影响改动</dt><dd>${changes && `<span>${changes}</span>`}${impactNote}</dd></div>` : ''}${sized && !sizeInStrip ? `<div class="kv__row"><span></span><dt>有多大</dt><dd>${sized}</dd></div>` : ''}${extra}`));
-    part('detail').hidden = false;
+    U.html(part('facts'), keepWords(`${changed ? `<div class="kv__row"><span></span><dt>这次改了什么</dt><dd>${changed}</dd></div>` : ''}${impactNote || changes ? `<div class="kv__row"><span></span><dt>改动统计说明</dt><dd>${changes && `<span>${changes}</span>`}${impactNote}</dd></div>` : ''}${sized && !sizeInStrip ? `<div class="kv__row"><span></span><dt>有多大</dt><dd>${sized}</dd></div>` : ''}${extra}`));
+    part('detail').hidden = !part('facts').childElementCount;
     renderStrip(d);
     let cover = $('pj-cover');
     if (d.cover && !cover) { cover = document.createElement('img'); cover.id = 'pj-cover'; cover.className = 'pj-cover'; cover.alt = `${d.name || d.id}预览`; (part('links') || hero).after(cover); }

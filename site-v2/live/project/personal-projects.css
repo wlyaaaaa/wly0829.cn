@@ -7,7 +7,6 @@
 .page--project #pj-board[data-personal-project] > .l2-col:not([hidden]) { display: contents; }
 [data-personal-project] [data-card="comparison"] { grid-area: comparison; }
 [data-personal-project] [data-card="wardrobe"] { grid-area: wardrobe; }
-[data-personal-project] [data-card="history"] { grid-area: history; }
 [data-personal-project] [data-card="bubbles"] { grid-area: bubbles; }
 [data-personal-project] [data-card="background"] { grid-area: background; }
 [data-personal-project] [data-card="contribution-snake"] { grid-area: snake; }
@@ -15,7 +14,7 @@
 [data-personal-project] [data-card="samples"] { grid-area: samples; }
 [data-personal-project] [data-card="theme"] { grid-area: theme; }
 [data-personal-project] [data-card="pp-more"] { grid-area: more; }
-#pj-board[data-personal-project="steam"] { grid-template-areas: "comparison comparison" "wardrobe more" "history more"; }
+#pj-board[data-personal-project="steam"] { grid-template-areas: "comparison comparison" "wardrobe more"; }
 #pj-board[data-personal-project="steam"] > .pj-interface { grid-column: 1 / -1; margin-top: 0; }
 .page--project #pj-board[data-personal-project] > [data-card="project-history"] { margin-top: 0; }
 #pj-board[data-personal-project="emerald"] { grid-template-areas: "bubbles background" "more more"; }
@@ -109,17 +108,10 @@
   background: transparent;
 }
 [data-personal-project="emerald"] .pp-wallpapers > .pp-bubbles > .pp-wallpaper { object-fit: cover; }
-[data-personal-project="typora"] #more-data .pj-viz {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 32px; overflow: clip visible;
-}
-[data-personal-project="typora"] #more-data .pp-row {
-  position: relative; flex: none; flex-wrap: nowrap; margin: 0; padding: 0; border: 0; gap: 6px; white-space: nowrap;
-}
-[data-personal-project="typora"] #more-data .pp-row > span { flex: none; }
-/* 折到新一行时，竖线落在容器左边，随容器裁掉。 */
-[data-personal-project="typora"] #more-data .pp-row + .pp-row::before {
-  content: ""; position: absolute; inset-block: 2px; inset-inline-start: -17px; border-inline-start: 2px solid var(--muted);
-}
+[data-personal-project="typora"] :is([data-card="theme"], [data-card="pp-more"]),
+[data-personal-project="steam"] :is([data-card="wardrobe"], [data-card="pp-more"]) { align-self: stretch; }
+.pp-snake-link { display: grid; gap: 4px; margin-top: 12px; color: #087b40; font-size: 13px; }
+.pp-snake { display: block; width: 100%; height: auto; }
 @media (min-width: 1101px) {
   #pj-board[data-personal-project="steam"] > .pj-interface .pj-interface-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   [data-personal-project="emerald"] .pp-wallpapers:has(> .pp-bubbles) {
@@ -135,7 +127,7 @@
 }
 @media (max-width: 1100px) {
   .page--project #pj-board[data-personal-project] { grid-template-columns: minmax(0, 1fr); }
-  #pj-board[data-personal-project="steam"] { grid-template-areas: "comparison" "wardrobe" "history" "more"; }
+  #pj-board[data-personal-project="steam"] { grid-template-areas: "comparison" "wardrobe" "more"; }
   #pj-board[data-personal-project="emerald"] { grid-template-areas: "bubbles" "background" "more"; }
   [data-personal-project="emerald"] #artifacts .pp-wallpaper-card:not(.pp-bubbles, .pp-mobile-wallpaper) .row__sub { text-wrap: pretty; }
   #pj-board[data-personal-project="github"] { grid-template-areas: "snake" "profile"; }

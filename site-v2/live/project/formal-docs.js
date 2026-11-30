@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const ID = 'personal-formal-documents', resource = `projects/${ID}/artifacts`, step = 5;
+  const ID = 'personal-formal-documents', resource = `projects/${ID}/artifacts`, step = 7;
   if (new URLSearchParams(location.search).get('id') !== ID) return;
 
   const U = window.LiveUI, { esc } = U;
@@ -103,6 +103,7 @@
           ${bodyTag}${U.visitorLabel(row, 'title', '定稿名称', view)}</div>
       </div></li>`;
   }
+  const pageSize = () => Number(first?.next) || step;
   function drawList() {
     if (!list?.isConnected) return;
     list.setAttribute('aria-busy', String(pending));
@@ -113,7 +114,7 @@
       ? `<span>${U.nowrap(`数据截至 ${date(at)}`)}</span>` : cutoff(at || snapshot?.at, U.isStale(snapshot));
     const total = Number.isFinite(packet?.total) ? `<small>共 ${count(packet.total)} 份</small>` : '';
     const pager = `<div class="docs-pager">${total}<button type="button" class="more" data-docs-page="prev" ${!offset ? 'disabled' : ''}>‹ 上一页</button>
-      <span>第 ${offset / step + 1} 页</span>
+      <span>第 ${Math.ceil(offset / pageSize()) + 1} 页</span>
       <button type="button" class="more" data-docs-page="next" ${!packet?.next ? 'disabled' : ''}>下一页 ›</button></div>`;
     const status = readState ? window.ProjectAdditions.readingStatus(readState) : '加载中';
     const body = rows?.length ? rows.map(finalRow).join('') : `<li>${rows ? '没有定稿' : status}</li>`;
@@ -161,7 +162,7 @@
     list = recent.viz;
     list.onclick = event => {
       const direction = event.target.closest('[data-docs-page]')?.dataset.docsPage;
-      if (direction && !pending) void turn(direction === 'next' ? Number(packet.next) : Math.max(0, offset - step));
+      if (direction && !pending) void turn(direction === 'next' ? Number(packet.next) : Math.max(0, offset - pageSize()));
     };
     if (!watched) {
       watched = true;
@@ -185,7 +186,7 @@
         <span>进展、期限和下一步在原事项里</span><a class="more" href="${esc(related.href)}">去看 ›</a></div>` : missing;
     return [card('docs-made', '做成了多少', made(metrics, summary, viewer)), recent,
       card('docs-more', '更多数据', moreData(metrics, more, data.size, viewer)),
-      card('docs-changes-unavailable', '最近改动', missing), card('docs-items', '', link)];
+      card('docs-items', '', link)];
   }
 
   const columns = keys => {

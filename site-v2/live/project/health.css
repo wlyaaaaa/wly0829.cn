@@ -34,8 +34,9 @@
 .hl-year button:disabled { color: rgb(20 20 19 / .2); cursor: default; }
 
 /* 12 个小月历：一行 12 个、每个一样大；一周从星期一起，一天一格 */
-.hl-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.hl-months { display: grid; grid-template-columns: repeat(var(--months, 12), minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
 .hl-month { min-width: 0; padding: 0 6px; text-align: center; }
+.hl-month--start { display: grid; place-items: center; color: #68665f; font-size: 13.5px; }
 .hl-month + .hl-month { border-left: 1px solid rgb(20 20 19 / .07); }
 .hl-month__name { margin: 0 0 6px; font-size: 14px; line-height: 20px; font-weight: 700; color: var(--ink); }
 .hl-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; max-width: 98px; margin: 0 auto; }
@@ -157,6 +158,7 @@
 
 /* —— 最近的简报：日期时间、取回方式小签、资料到哪天、在电脑上打开 —— */
 .hl-briefs { container-type: inline-size; margin: 0; padding: 0; list-style: none; }
+.hl-brief-scroll { overflow-y: auto; overscroll-behavior: contain; }
 .hl-brief-more { margin: 4px 0 0; translate: -10px 0; }
 .hl-brief-more[aria-expanded="true"] > span:first-child,
 .hl-brief-more:not([aria-expanded="true"]) > span:nth-child(2),
@@ -171,6 +173,7 @@
 .hl-brief__act { display: flex; align-items: center; justify-self: end; white-space: nowrap; }
 .hl-brief:has(.live-mark) { grid-template-columns: max-content 5.2em max-content minmax(max-content, 1fr); column-gap: 6px; }
 .hl-brief__act .btn { margin: 0; }
+@media (min-width: 1101px) { .hl-brief { min-height: 36px; } }
 @container (width < 440px) {
   .hl-brief, .hl-brief:has(.live-mark) { grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 8px; }
   .hl-brief__to { grid-area: 2 / 1 / 3 / 3; }

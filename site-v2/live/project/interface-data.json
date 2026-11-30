@@ -23,9 +23,9 @@
     ["/live/project/interfaces/proxyclean/03-thumb.webp", "/live/project/interfaces/proxyclean/03.webp", "没找到能自动修的：给出下一步，并写明没重启网卡、没改无线设置（9月24日，这页提示文字后来改过）"]
   ],
   "pcconfig": [
-    ["/live/project/interfaces/pcconfig/01-thumb.webp", "/live/project/interfaces/pcconfig/01.webp", "手机上弹出来的实况通知：电脑这边有事要你知道，直接弹到手机上（11月24日本人截图）", true],
-    ["/live/project/interfaces/pcconfig/02-thumb.webp", "/live/project/interfaces/pcconfig/02.webp", "出门在外，手机经 TailSocks 连回家里这台电脑；TailSocks 是别人做的 App，按电脑大本营的设置跑（11月24日本人截图）", true],
-    ["/live/project/interfaces/pcconfig/03-thumb.webp", "/live/project/interfaces/pcconfig/03.webp", "手机上的自动宏：收到验证码自动复制、电脑剪贴板推到手机；MacroDroid 是别人做的 App（11月24日本人截图）", true]
+    ["/live/project/interfaces/pcconfig/01-thumb.webp", "/live/project/interfaces/pcconfig/01.webp", "手机上弹出来的实况通知：电脑这边有事要你知道，直接弹到手机上（11月24日本人截图）", true, "实况通知"],
+    ["/live/project/interfaces/pcconfig/02-thumb.webp", "/live/project/interfaces/pcconfig/02.webp", "出门在外，手机经 TailSocks 连回家里这台电脑；TailSocks 是别人做的 App，按电脑大本营的设置跑（11月24日本人截图）", true, "手机连回电脑"],
+    ["/live/project/interfaces/pcconfig/03-thumb.webp", "/live/project/interfaces/pcconfig/03.webp", "手机上的自动宏：收到验证码自动复制、电脑剪贴板推到手机；MacroDroid 是别人做的 App（11月24日本人截图）", true, "手机自动宏"]
   ],
   "pc-panel-hub": [
     ["/live/project/interfaces/pc-panel-hub/01-thumb.webp", "/live/project/interfaces/pc-panel-hub/01.png", "机箱竖屏这一刻的画面：时间天气、CPU、显卡、内存、硬盘读写和最忙的几个程序（11月26日 10:54，程序自己写出的那一帧）"],

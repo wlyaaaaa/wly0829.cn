@@ -64,10 +64,12 @@
     const labels = lectures?.sections?.map(it => `${it.label} ${it.count}`).join(' · ');
     const q = queue?.total == null ? esc(text(m('question_queue'))) : `<b>${count(queue.total, '题')}</b>${queue.taught != null ? ` · 已教 ${esc(queue.taught)} · 待教 ${esc(queue.pending_teach)} · 待问 ${esc(queue.pending_ask)}` : ''}`;
     const read = (key, label, extra = '') => row(label, count(value(m(key)), m(key)?.unit) + extra, detail(m(key)));
+    const recent = (art?.items || []).filter(it => it.kind === '老师备好的讲义' && U.fieldText(it.title, viewer)).slice(0, 3);
+    const recentList = recent.length ? `<ul class="career-lecture-recent" aria-label="最近准备的讲义">${recent.map(it => `<li>${esc(U.fieldText(it.title, viewer))}<time>${esc(date(it.at))}</time></li>`).join('')}</ul>` : '';
     const body = `<div class="career-lecture-count"><div class="career-hero-num">${count(lectures?.total ?? lectures?.count, '篇讲义')} <small>${esc(labels || '')}</small></div>${detail(lectureMetric)}</div>
       ${read('exercise_groups', '配套练习')}${row('题单', q + (line?.queue_at ? `<small>${esc(cutoff(line.queue_at))}</small>` : ''), detail(m('question_queue')))}
       ${row('题单问答记录', history?.questions != null ? `${count(history.questions, '题')} · ${count(history.records, '条')}（含初次授课）` : esc(text(m('question_history'))), detail(m('question_history')))}
-      ${read('lecture_files', '讲义文件', '（含多种格式）')}${read('practice_files', '练习目录文件')}`;
+      ${read('lecture_files', '讲义文件', '（含多种格式）')}${read('practice_files', '练习目录文件')}${recentList}`;
     return card(make, 'career-prepared', '老师备了什么', 'school', (metrics?.some(m => m.value != null || m.text) ? body : MISSING) + foot(cutoff(line?.at, '截止', lectureMetric), note(metrics)));
   }
 
@@ -154,7 +156,7 @@
       }, data(data, meta) {
         if ((meta?.viewer?.kind || 'public') !== viewer || !data) return;
         const signature = JSON.stringify([data.items, data.next]);
-        if (signature !== first) { first = signature; art = data; artPage = 0; failed = false; }
+        if (signature !== first) { first = signature; art = data; artPage = 0; failed = false; draw(); }
         showArtifacts();
       } });
     }

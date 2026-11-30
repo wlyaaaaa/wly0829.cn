@@ -173,15 +173,22 @@
   // 本人读不懂、也点不开（M363）。括号里只有出处的，整个括号去掉；括号里还有别的话的，只去掉出处那一段（“11/5，明示 612”→“11/5”）。
   // 正文里的“〔金额省略〕”这类是源头就省掉的字，不动，由缺因那句交代。
   const CITE_HEX = /(?=[0-9a-f]{0,7}[a-f])[0-9a-f]{8}/.source;
-  const CITE_ID = `(?:#?\\d+|L\\d+|${CITE_HEX}(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?(?:\\.json)?|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\\.json)?|#?〔(?:编号或数额|本机位置)省略〕|OR-\\d+)`;
+  const CITE_ID = `(?:#?\\d+|L\\d+|${CITE_HEX}(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?(?:\\.json)?|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\\.json)?|OR-\\d+)`;
   const CITE_ONE = `(?:(?:明示|原话|记录|材料)\\s*)?\\x60?${CITE_ID}\\x60?`;
   const CITE_ONLY = new RegExp(`^(?:(?:(?:见|核|据)\\s*)?${CITE_ONE}(?:\\s*(?:、|—|–|-|和|及|与)\\s*${CITE_ONE})*\\s*(?:等)?|\\x60?(?:[A-Za-z]:\\\\[^\\s，；（）\\x60]*|〔本机位置省略〕)\\x60?\\s*下同前缀文件[：:]\\s*${CITE_HEX}(?:\\s*、\\s*${CITE_HEX})*)$`);
   const CITE_STRONG = /明示|原话|〔(?:编号或数额|本机位置)省略〕|OR-\d|\d{5}|(?=[0-9a-f]{0,7}[a-f])[0-9a-f]{8}/;
+  const MANUAL_FIELD = /(?:addresses|aesthetic|decision|desktop|digital|entertainment|food|interaction|payment|personal|pet|plan|profile|shopping|travel)(?:\.[a-z][a-z0-9_]*)+/.source;
+  const INTERNAL_FIELD = new RegExp('(?<![\\w@.])' + MANUAL_FIELD, 'g');
+  const FIELD_CITATION = new RegExp('[（(](?:(?:明示|推定)\\s*\\d+\\s*[，,、]\\s*)?'+ MANUAL_FIELD +'[）)]', 'g');
+  const QUOTE_CITATION = /原话存档(?:编号)?[：:\s]*[a-f0-9]{8,}(?:-[a-f0-9-]{4,})?(?:\s*[、，,]\s*[a-f0-9]{8,}(?:-[a-f0-9-]{4,})?)*/gi;
   const CITE_MINGSHI = /明示\s*\d+(?:\s*[、—–-]\s*\d+)*/.source;
   // 一段话末尾的“…、明示 12”“…与明示 12”（“参与”的“与”不算）、开头的“明示 12 及…”
   const CITE_TAIL = new RegExp(`(?:\\s*、|([^参\\s])\\s*(?:与|和|及))\\s*${CITE_MINGSHI}$`), CITE_HEAD = new RegExp(`^${CITE_MINGSHI}\\s*(?:及|和|与)\\s*`);
   function uncite(s) {
-    if (typeof s !== 'string' || !/明示|原话|省略〕|OR-\d|\d{5}|[0-9a-f]{8}/.test(s)) return s;
+    if (typeof s !== 'string') return s;
+    s = s.replace(/\x60/g, '').replace(FIELD_CITATION, '').replace(QUOTE_CITATION, '').replace(INTERNAL_FIELD, '相关认识')
+      .replace(/[（(]\s*[）)]/g, '');
+    if (!/明示|原话|OR-\d|\d{5}|[0-9a-f]{8}/.test(s)) return s;
     return s.replace(/ ?（([^（）\n]{1,240})）/g, (all, inner) => {
       const parts = inner.split(/([，；。,;]\s*)/), kept = [];
       for (let i = 0; i < parts.length; i += 2) {
@@ -211,7 +218,7 @@
       const line = raw.trim();
       let m;
       if (!line || /^(?:-{3,}|\*{3,}|_{3,})$/.test(line)) { flush(); continue; }
-      if ((m = /^#{1,6}\s+(.+)$/.exec(line))) { flush(); out.push(`<p class="knowledge-h">${inline(m[1].replace(/\s+#+$/, ''))}</p>`); continue; }
+      if ((m = /^#{1,6}\s+(.+)$/.exec(line))) { flush(); out.push(`<h3 class="knowledge-h">${inline(m[1].replace(/\s+#+$/, ''))}</h3>`); continue; }
       if (/^\|.*\|$/.test(line)) {
         if (!rows) { flush(); rows = []; }
         if (/^\|[\s:|-]+\|$/.test(line)) rows.head = rows.length === 1;

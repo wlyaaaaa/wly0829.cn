@@ -86,6 +86,11 @@
     return card('shelf', '书架能帮你找到多少', 'shelf', levels.some(row => Number.isFinite(row[1])) ? `<ol class="mat-levels">${rows}</ol>` : missing,
       [coverage?.text && esc(coverage.text), noteOf(data, 'shelf', 'more-data', 'text')].filter(Boolean).join('<br>'), daily(data.readings.sources, ` · ${cadence}`), { subtitle: '从宽到窄四层，越往下越准' });
   }
+  function recentWork(data, key, title) {
+    const items = viewer === 'owner' && valueOf(data, 'recent_work')?.[key];
+    if (!Array.isArray(items) || !items.length) return '';
+    return `<b class="mat-recent-title">${title}</b><ul class="mat-recent" aria-label="${title}">${items.map(it => `<li><span>${esc(it.label)}</span><time>${esc(stamp(it.at, true))}</time></li>`).join('')}</ul>`;
+  }
   function refreshCard(data) {
     const vs = valueOf(data, 'refresh_partial'), info = valueOf(data, 'filename_refresh'), fileAt = valueOf(data, 'latest_filename_modified');
     const ready = Number.isSafeInteger(vs?.total) && Number.isSafeInteger(vs?.partial) && vs.partial >= 0 && vs.partial <= vs.total;
@@ -101,7 +106,7 @@
       <p class="mat-small"><span class="mat-phrases">${phrases([
         `完整清单 最旧 ${stamp(info?.oldest) || '待补读数'}`,
         `最新 ${stamp(info?.newest) || '待补读数'}`,
-      ])}</span>清单里最新的文件改于 ${stamp(fileAt) || '待补读数'}</p>` : missing;
+      ])}</span>清单里最新的文件改于 ${stamp(fileAt) || '待补读数'}</p>${recentWork(data, 'directories', '最近走完的来源')}` : missing;
     const link = go(`/live/records/?project=${ID}&section=refresh_partial`, vs?.partial > 5 ? `全部 ${n(vs.partial)} 处` : '明细');
     return card('refresh', '新放进去的找得到吗', 'search', content, noteOf(data, 'refresh'), daily(data.readings.refresh_partial), { link });
   }
@@ -110,7 +115,7 @@
     const content = Number.isFinite(found?.present) ? `${large('', `${n(found.present)}/${n(found.total)}`, '还在原处')}
       <p>大小和收录时不同 <b>${Number.isFinite(size) ? count(size, '份') : '待补读数'}</b></p>
       <p class="mat-checked">最近一次收录或核对原件<br><b>${stamp(checked) || '待补读数'}</b><br><span class="mat-small">（办事那天才会变）</span></p>` : missing;
-    return card('locators', '记住的还对得上吗', 'disk', content + go(BACKUPS, '原件的备份副本 → 备份'),
+    return card('locators', '记住的还对得上吗', 'disk', content + recentWork(data, 'originals', '最近核对的原件') + go(BACKUPS, '原件的备份副本 → 备份'),
       noteOf(data, 'locators'), daily(data.readings.originals_present));
   }
 

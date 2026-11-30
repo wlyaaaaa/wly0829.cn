@@ -168,8 +168,7 @@
       ['media-content', '按内容分', 'tag', () => categories(m, viewer)],
       ['media-copies', '手机和 Google 相册', 'phone', () => copies(m)],
       ['media-recent', '最近收进来的', 'inbox', () => recent(m, d)],
-      ['media-live', '去实况里看', 'grid', () => links.map(([symbol, title, text, href]) => `<a class="media-link" href="${route(href)}">${icon(symbol)}<b>${title}</b><span>${text}</span><span class="more__chev">›</span></a>`).join('')],
-      ['media-changes-empty', '最近改动', 'clock', () => missing],
+      ['media-live', '去实况里看', 'grid', () => `<div class="media-links">${links.map(([symbol, title, text, href]) => `<a class="media-link" href="${route(href)}">${icon(symbol)}<b>${title}</b><span>${text}</span><span class="more__chev">›</span></a>`).join('')}</div>`],
     ];
     const blocks = cards.map(([id, title, symbol, render]) => {
       const b = graphBlock(id, title); b.group = id;
