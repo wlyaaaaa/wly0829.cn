@@ -336,19 +336,19 @@
   const shortStamp = at => dateFormat.format(new Date(at)) === dateFormat.format(new Date(clock())) ? time(at) : stamp(at);
   const keepReadingTime = text => text.replace(/\b\d{2}-\d{2} \d{2}:\d{2}\b/g, value => value.replace('-', '\u2011').replace(' ', '\u00a0'));
   const automaticTime = at => Number.isFinite(Date.parse(at)) ? keepReadingTime(shortStamp(at)) : '';
-  function automaticResult(row, { ok = '正常' } = {}) {
+  function automaticResult(row, { ok = '正常', failure = '出错' } = {}) {
     if (!row || !['ok', 'error', 'missing', 'recovered'].includes(row.state)) return null;
     const at = automaticTime(row.at), recovered = automaticTime(row.recovered_at);
     const currentRecovery = at && recovered && !at.includes('\u00a0') && !recovered.includes('\u00a0');
     const state = row.state === 'missing' && row.waiting === true ? 'waiting'
       : row.state === 'recovered' && !currentRecovery ? 'ok' : row.state;
     const last = recovered || at, reason = typeof row.detail === 'string' ? keepReadingTime(row.detail.trim()) : '';
-    const detail = state === 'error' ? reason || '程序没记下原因' : state === 'missing' ? reason || '一条结果都没记下'
+    const detail = state === 'error' ? (reason === failure ? '' : reason || '程序没记下原因') : state === 'missing' ? reason || '一条结果都没记下'
       : state === 'waiting' ? '刚开始记结果' : '';
     const next = automaticTime(row.next_at);
     const text = {
       ok: last ? `上次 ${last} · ${ok}` : ok,
-      error: at ? `${at} 起出错` : '出错',
+      error: at ? `${at} 起${failure}` : failure,
       missing: '没回报',
       waiting: next ? `等 ${next} 那一轮` : '等下一轮',
       recovered: `${at} 出错一次${reason ? `（${reason}）` : ''}，${recovered} 好了`,

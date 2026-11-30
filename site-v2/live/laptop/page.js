@@ -56,8 +56,10 @@
     return { ...current, detail: detail + (linked.length ? '' : '；能不能连上都没回报') };
   }
   function remoteResults(results) {
-    const read = window.Live.automaticResult;
-    const html = [['笔记本外网通道', read(results?.['10'])], ['两机剪贴板同步', read(results?.['25'])], ['备用远程和代理', backupRemote(results)]].map(([name, r]) => {
+    const channel = results?.['10'], read = window.Live.automaticResult;
+    const pausedAt = channel?.detail === '暂停中' && window.Live.automaticTime(channel.at);
+    const external = channel?.detail === '暂停中' ? { state: 'missing', text: pausedAt ? `暂停中 · ${pausedAt} 起` : '暂停中' } : read(channel, { failure: '不通' });
+    const html = [['笔记本外网通道', external], ['两机剪贴板同步', read(results?.['25'], { failure: '断开' })], ['备用远程和代理', backupRemote(results)]].map(([name, r]) => {
       if (!r) return '';
       return `<tr><th scope="row">${name}</th><td><i data-state="${r.state}"></i>${U.esc(r.text)}</td><td>${U.esc(r.detail)}</td></tr>`;
     }).join('');

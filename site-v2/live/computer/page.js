@@ -1330,7 +1330,8 @@
     const group = (title, entries) => {
       const rows = entries.map(([id, name]) => {
         const reading = window.Live.automaticResult?.(results?.[id]);
-        return reading ? `<div><b>${name}</b><span>${esc(reading.inline)}</span></div>` : '';
+        const text = reading?.detail === '电脑还没登录' ? '等登录 · 电脑登录后才开始跑' : reading?.inline;
+        return text ? `<div><b>${name}</b><span>${esc(text)}</span></div>` : '';
       }).join('');
       return rows ? `<section class="computer-mcp-results"><b>${title}</b>${rows}</section>` : '';
     };
