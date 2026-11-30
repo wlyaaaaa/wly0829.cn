@@ -120,8 +120,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
       </figure>`).join('');
     grid.querySelectorAll('.pj-interface-thumb').forEach((button, offset) => {
       const index = start + offset, thumb = button.querySelector('img');
-      // 只有一张图时放大摆，直接用原图。
-      thumb.dataset.thumb = shots[index][shots.length === 1 ? 1 : 0];
+      thumb.dataset.thumb = shots[index][0];
       observer.observe(button);
       button.onclick = () => { show(index); dialog.showModal(); };
     });
