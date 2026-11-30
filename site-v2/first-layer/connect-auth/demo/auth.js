@@ -58,14 +58,15 @@
     const day = diff <= 0 ? '今天' : diff === 1 ? '明天' : '周' + '日一二三四五六'[d.getUTCDay()];
     return `到${day} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
   }
-  function observation(value) {
+  function observation(value, previous = false) {
     const own = Number.isFinite(value?.observed_at_unix) && value.observed_at_unix > 0 ? value.observed_at_unix * 1000 : null;
     const freshRead = own && online && meta.source === 'net' && Math.abs(clock() - own / 1000) <= 120;
     const text = own ? window.Live.stamp(own) : '';
     const note = document.createElement('span');
     const reading = document.createElement('span');
     note.className = text && !freshRead ? 'cell__observation is-old' : 'cell__observation';
-    reading.textContent = freshRead ? text.slice(-5) + ' 读到' : text ? `${text} 的状态` : '时间未知';
+    reading.textContent = previous && own ? window.Live.automaticTime(new Date(own).toISOString())
+      : freshRead ? text.slice(-5) + ' 读到' : text ? `${text} 的状态` : '时间未知';
     note.append(reading);
     return note;
   }
@@ -544,29 +545,68 @@
     if (key) { const b = cells[key].querySelector(`[data-kind="${unlock ? 'unlock' : locking ? 'close' : 'open'}"]`); if (b) wrap.style.setProperty('--nx', (b.getBoundingClientRect().left + b.offsetWidth / 2 - wrap.getBoundingClientRect().left) + 'px'); }
   }
   const offlineNote = document.querySelector('.auth-offline');
+  const directoryFault = document.querySelector('[data-directory-fault]');
+  const directoryError = document.querySelector('[data-directory-error]');
+  function renderDirectoryFault() {
+    const row = state?.automatic_results?.['35'];
+    const owner = meta.viewer?.kind === 'owner';
+    directoryFault.hidden = disconnected || row?.state !== 'error';
+    const raw = !directoryFault.hidden && row.detail;
+    directoryError.hidden = !raw;
+    if (!raw) directoryError.open = false;
+    directoryError.querySelector('code').replaceChildren(...(raw || '').split(/(?<=_)(?=\w)/).flatMap((part, index) =>
+      index ? [document.createElement('wbr'), part] : [part]));
+    if (directoryFault.hidden) { directoryFault.textContent = ''; return; }
+    const at = window.Live.automaticTime(row.at);
+    const kind = owner || at ? row.kind : undefined;
+    const program = '看守个人资料的程序', recovery = ['它恢复后', '这一行自动消失'];
+    let phrases;
+    if (kind === 'stopped') {
+      const beforeStop = state.personal_data?.observed_at_unix * 1000 <= Date.parse(row.at);
+      const previous = [beforeStop ? '上面是它停之前' : '上面是上一次', '查到的状态；'];
+      phrases = [program + ' ', ...(at ? [at + ' 起'] : []), '没在运行' + (owner ? '，' : '；'),
+        ...(owner ? previous : []), ...recovery];
+    } else if (kind === 'check') {
+      phrases = [...(owner ? [] : [program + ' ']), at ? at + ' 那次' : '这次', '检查出错' + (owner ? '，' : ''),
+        ...(owner ? ['上面是上一次', '查到的状态'] : [])];
+    } else {
+      phrases = ['看守个人资料的', '程序出了故障；', ...recovery];
+    }
+    directoryFault.style.letterSpacing = 'normal';
+    directoryFault.style.marginInlineEnd = '-.5em';
+    directoryFault.replaceChildren(...phrases.flatMap((text, index) => {
+      const span = document.createElement('span');
+      span.textContent = text;
+      span.style.whiteSpace = 'nowrap';
+      return index ? [document.createElement('wbr'), span] : [span];
+    }));
+  }
   function render() {
     const missingStatus = '请刷新以核对授权状态。';
     const staleStatus = '状态不是最新的，刷新后再试';
     const now = disconnected ? Date.parse(meta.at) / 1000 : clock();
     if (unlocking() && !busy && !canOfferWindowsUnlock()) setOpen(null);
     offlineNote.hidden = !disconnected;
+    renderDirectoryFault();
     cancelButton.disabled = busy && !attempt;
     for (const [key, cell] of Object.entries(cells)) {
       const grant = state?.[fields[key]], active = key === 'win' ? grant?.state === 'unlocked' : remainingMinutes(grant, now) > 0;
       const privateState = grant?.state === 'private';
-      cell.classList.toggle('is-on', active);
-      cell.classList.toggle('is-private', privateState);
+      const guardFault = key === 'pd' && !directoryFault.hidden;
+      const privateDisplay = privateState || guardFault && meta.viewer?.kind !== 'owner';
+      cell.classList.toggle('is-on', active && !(guardFault && privateDisplay));
+      cell.classList.toggle('is-private', privateDisplay);
       cell.classList.toggle('has-receipt', !disconnected && !!lockedAt[key]);
       const stateLine = cell.querySelector('.cell__state');
       const loading = reading && !disconnected && !state;
       stateLine.textContent = loading ? '加载中' : !state ? disconnected ? '状态未知' : missingStatus
-        : privateState ? disconnected ? '可信设备可见' : '' : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '待核对')
+        : privateDisplay ? disconnected ? '可信设备可见' : '' : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '待核对')
         : active ? untilText(grant.expires_at_unix * 1000, now) : !grant || grant.state === 'unknown' ? '状态未知' : key === 'pd' ? '锁着' : '关着';
-      if (privateState && !disconnected) {
+      if (privateDisplay && !disconnected) {
         const note = document.createElement('button'); note.type = 'button'; note.className = 'trust-note'; note.dataset.trustView = '';
         note.textContent = '可信设备可见'; stateLine.append(note);
       }
-      if (state || disconnected) stateLine.append(' · ', observation(grant));
+      if (!(guardFault && privateDisplay) && (state || disconnected)) stateLine.append(' · ', observation(grant, guardFault));
       let result = cell.querySelector('.cell__receipt');
       if (!result) { result = document.createElement('p'); result.className = 'cell__receipt'; result.setAttribute('aria-live', 'polite'); stateLine.after(result); }
       if (key === 'win' && windowsHint && !windowsHints[windowsHint]()) windowsHint = '';

@@ -221,7 +221,7 @@
       const chinese = [i.summary_zh, i.title_zh, title].map(value => U.sp(value).trim()).find(text => text !== '官方报告服务异常，受影响功能见原文' && /[\u4e00-\u9fff]/.test(text));
       const summary = chinese || incidentTitles.get(title) || '官方有服务通告';
       const times = [['通告发布', i.announced_at], ['事件开始', i.started_at], ['官网读取', s.at]];
-      return [`${vendorNames.get(s.id) || s.id}：${summary}`, ...times.filter(([, at]) => at).map(([label, at]) => `${label} ${stamp(at)}`)].join(' · ');
+      return [`${vendorNames.get(s.id) || s.id}：${summary}`, ...times.filter(([, at]) => at).map(([label, at]) => `${label} ${stamp(at).replace(/(\d)-(\d)/g, '$1\u2011$2').replace(' ', '\u00a0')}`)].join(' · ');
     })).join('\n');
   }
   // 没记下型号的：Antigravity 的写 Gemini Carbon（本人 11-23 07:53：“这个应该是gemini carbon 暂时这样改就行了”），别家照旧写“型号没记下”（M541）

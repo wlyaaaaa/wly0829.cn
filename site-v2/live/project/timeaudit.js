@@ -42,6 +42,7 @@
   // 同一天只写时刻，不同天写日子和时刻
   const when = (at, base) => isToday(at) || (base && dayNo(at) === dayNo(base)) ? hm(at) : mdTime(at);
   const cut = at => mdTime(at) ? `截止 ${mdTime(at)}` : '';
+  const newestAt = (...times) => times.filter(zoned).reduce((latest, at) => !latest || ms(at) > ms(latest) ? at : latest, '');
 
   // —— 读数：sections 里按 id 取 ——
   function pick(raw) {
@@ -49,7 +50,7 @@
     const all = sections.flatMap(s => Array.isArray(s?.metrics) ? s.metrics : []);
     const m = id => all.find(x => x?.id === id) || null;
     const sec = id => sections.find(s => s?.id === id) || null;
-    return { m, sec };
+    return { m, sec, automatic: raw.automatic_results };
   }
   // 访客看不到的字段（value 为 null、标了 owner）：原位占位，两版都挂全站同一个紫色“访客看不到”签
   const hidden = m => !!m && m.value == null && (m.visibility === 'owner' || m.public === 'owner' || !!m.hidden);
@@ -79,24 +80,41 @@
   const icon = (name, cls = 'ta-ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>`;
 
   // —— 一张卡：卡名、内容、卡底（“说明 ›”收起来＋右边截止） ——
-  function card(key, ico, title, body, { note = [], at = '', id = '', cls = '' } = {}) {
-    const foot = note.length || at ? `<div class="ta-foot">${note.length ? `<details class="pj-notes ta-notes"><summary class="live-disclosure"><span class="disclosure-closed">说明</span><span class="disclosure-open">收起说明</span><span class="disclosure-chev">›</span></summary><div class="pj-note">${note.map(esc).join('<br>')}</div></details>` : '<span></span>'}${at ? `<span class="pj-cut">${esc(cut(at))}</span>` : ''}</div>` : '';
+  function card(key, ico, title, body, { note = [], at = '', atLabel = '', id = '', cls = '' } = {}) {
+    const foot = note.length || at ? `<div class="ta-foot">${note.length ? `<details class="pj-notes ta-notes"><summary class="live-disclosure"><span class="disclosure-closed">说明</span><span class="disclosure-open">收起说明</span><span class="disclosure-chev">›</span></summary><div class="pj-note">${note.map(esc).join('<br>')}</div></details>` : '<span></span>'}${at ? `<span class="pj-cut">${esc([atLabel, cut(at)].filter(Boolean).join(' · '))}</span>` : ''}</div>` : '';
     return `<section class="pj-card glass ta-card ta-card--${key}${cls ? ` ${cls}` : ''}" data-ta="${key}"${id ? ` id="${id}"` : ''}><h3 class="ta-title">${icon(ico)}<b>${esc(title)}</b></h3><div class="ta-body">${body}</div>${foot}</section>`;
   }
   const big = (num, unit, tail = '') => `<p class="ta-big"><b>${num}</b>${unit ? `<small>${esc(unit)}</small>` : ''}${tail ? `<em>${esc(tail)}</em>` : ''}</p>`;
 
+  function automaticRows(results, entries, description = '') {
+    const rows = entries.map(([id, name, explanation]) => {
+      const row = results?.[id], r = window.Live.automaticResult?.(row);
+      if (!r) return '';
+      const pending = row.pending_count;
+      const status = id === '24' && r.state === 'ok' && pending === 0 ? [r.at && `上次 ${r.at}`, '没有待补的'].filter(Boolean).join(' · ')
+        : r.state === 'error' && r.at && Number.isInteger(pending) && id === '24' ? `${r.at} 起有 ${pending} 份没补进去` : r.inline;
+      return `<div class="ta-automatic-reading" data-state="${r.state}"><b${explanation ? ` title="${esc(explanation)}"` : ''}>${name}</b><span><i aria-hidden="true"></i>${esc(status)}</span></div>`;
+    }).join('');
+    return rows ? `<div class="ta-automatic-readings">${rows}${description ? `<small>${esc(description)}</small>` : ''}</div>` : '';
+  }
   // —— 记全了吗：近 24 小时没记上几分钟＋最近 7 天每天的小柱（今天那根到现在为止） ——
   function missedCard(p, days, viewer) {
     const m = p.m('missed'), dm = p.m('days');
-    if (!m && !days.length) return '';
+    const readings = automaticRows(p.automatic, [['21', '时间记录数据库'], ['24', '断网后补记', '断网时先存本机、接通后补进去']]);
+    if (!m && !days.length && !readings) return '';
     const sec = n(m, 'seconds'), val = v(m), parts = [];
     if (finite(val.collection_gap_seconds)) parts.push(`采集断了 ${int(val.collection_gap_seconds)} 秒`);
     if (finite(val.uncovered_seconds)) parts.push(`整段没采到 ${int(val.uncovered_seconds)} 秒`);
     const inner = !parts.length && typeof val.text === 'string' ? (/（(.+)）/.exec(val.text)?.[1] || '') : '';
     const head = hidden(m) ? big(DOTS, '') + ownerTag(m, '近 24 小时没记上多久') : finite(sec) ? big(esc(one(sec / 60)), '分钟') : m?.text ? `<p class="ta-line">${esc(m.text)}</p>` : '';
     const line = parts.length || inner ? `<p class="ta-line">近 24 小时没记上：${esc(parts.length ? parts.join(' + ') : inner)}</p>` : '';
-    return card('missed', 'days', '记全了吗', head + line + barsHtml(days, viewer) + (days.length ? `<a class="more ta-go" href="${esc(records(dm?.section || 'days'))}">最近 ${days.length} 天的记录 <span class="more__chev">›</span></a>` : ''), {
-      note: notes(p.sec('quality')?.about, metricNotes(m), metricNotes(dm, '最近 7 天')), at: m?.at || dm?.at,
+    const taskTimes = ['21', '24'].map(id => {
+      const row = p.automatic?.[id];
+      if (!['ok', 'error', 'recovered'].includes(row?.state)) return '';
+      return row.state === 'error' || id === '24' && row.pending_count === 0 ? row.at : row.recovered_at || row.at;
+    });
+    return card('missed', 'days', '记全了吗', head + line + barsHtml(days, viewer) + (days.length ? `<a class="more ta-go" href="${esc(records(dm?.section || 'days'))}">最近 ${days.length} 天的记录 <span class="more__chev">›</span></a>` : '') + readings, {
+      note: notes(p.sec('quality')?.about, metricNotes(m), metricNotes(dm, '最近 7 天')), at: newestAt(...taskTimes) || m?.at || dm?.at,
     });
   }
   function barsHtml(days) {
@@ -116,23 +134,35 @@
   }
 
   // —— 新到哪儿：最新一条记到几点＋采集、入库、网页三个时刻 ——
-  const STATE = { healthy: '正常' };
+  const STATE = { healthy: '正常', degraded: '有积压或错误', error: '出错' };
   function freshCard(p) {
     const latest = p.m('latest'), mem = p.m('memory'), pipe = p.m('pipeline'), pv = v(pipe);
-    if (!latest && !pipe && !mem) return '';
+    const ingest = p.automatic?.['22'], ingestAt = ingest?.recovered_at || ingest?.at;
+    const useIngest = ['ok', 'error', 'recovered'].includes(ingest?.state) && zoned(ingestAt) &&
+      (!zoned(pv.ingest_at) || Date.parse(ingestAt) >= Date.parse(pv.ingest_at));
+    if (!latest && !pipe && !mem && !useIngest) return '';
     const at = typeof latest?.value === 'string' ? latest.value : '';
     const head = at ? big(esc(hm(at) || mdTime(at)), '') + `<p class="ta-line">最新一条记到 ${esc(md(at))}</p>` : latest?.text ? `<p class="ta-line">最新一条记到 ${esc(latest.text)}</p>` : '';
-    const steps = [['采集', pv.capture_until, pv.capture_state], ['入库', pv.ingest_at, pv.ingest_state], ['网页更新', pv.export_at, null]].filter(s => zoned(s[1]));
-    const flow = steps.length ? `<ol class="ta-flow" style="--n:${steps.length}">${steps.map(([k, t, state]) => {
+    const ingestStep = useIngest ? ['入库', ingestAt, ingest.state === 'error' ? 'error' : 'healthy', ingest.state === 'error' ? ingest.detail : '']
+      : ['入库', pv.ingest_at, pv.ingest_state];
+    const steps = [['采集', pv.capture_until, pv.capture_state], ingestStep, ['网页更新', pv.export_at, null]].filter(s => zoned(s[1]));
+    const flow = steps.length ? `<ol class="ta-flow" style="--n:${steps.length}">${steps.map(([k, t, state, detail]) => {
       const bad = state && state !== 'healthy';
-      return `<li class="${bad ? 'is-bad' : ''}" title="${esc(`${k}${state ? `：${STATE[state] || state}` : ''}，${mdTime(t)}`)}"><i></i><b>${esc(k)}${bad ? ` · ${esc(STATE[state] || state)}` : ''}</b><span>${esc(when(t, at))}</span></li>`;
+      return `<li class="${bad ? 'is-bad' : ''}${k === '入库' ? ' is-ingest' : ''}" title="${esc(`${k}${state ? `：${STATE[state] || state}` : ''}，${mdTime(t)}${detail ? ` · ${detail}` : ''}`)}"><i></i><b>${esc(k)}${bad ? ` · ${esc(STATE[state] || state)}` : ''}</b><span>${esc(when(t, at))}</span></li>`;
     }).join('')}</ol>` : '';
-    const small = [finite(pv.pending_events) && `待写 ${int(pv.pending_events)}`, finite(pv.write_failures) && `写入失败 ${int(pv.write_failures)}`,
-      finite(pv.pending_files) && `待入库文件 ${int(pv.pending_files)}`, finite(pv.pending_bytes) && (pv.pending_bytes ? `待入库 ${size(pv.pending_bytes)}` : '待入库字节 0'),
-      pv.error_kind && `出错：${pv.error_kind}`].filter(Boolean).join(' · ');
-    const memLine = finite(mem?.value) ? `采集程序最高占内存 ${one(mem.value)} MB` : '';
-    const body = head + flow + (small || memLine ? `<p class="ta-small">${[small, memLine].filter(Boolean).map(esc).join('<br>')}</p>` : '');
-    return card('fresh', 'pulse', '新到哪儿', body, { note: notes(metricNotes(latest, '最新一条'), metricNotes(mem, '最高占内存'), metricNotes(pipe, '三个时刻')), at: pipe?.at || latest?.at });
+    const pendingFiles = useIngest && finite(ingest.pending_count) ? ingest.pending_count : pv.pending_files;
+    const pendingBytes = !useIngest || Date.parse(ingestAt) === Date.parse(pv.ingest_at) ? pv.pending_bytes : pendingFiles === 0 ? 0 : null;
+    const reads = [
+      ['待写', finite(pv.pending_events) ? int(pv.pending_events) : ''],
+      ['写入失败', finite(pv.write_failures) ? int(pv.write_failures) : ''],
+      ['待入库文件', finite(pendingFiles) ? `${int(pendingFiles)} 个` : ''],
+      ['待入库体积', finite(pendingBytes) ? size(pendingBytes) : ''],
+      ['采集程序最高内存', finite(mem?.value) ? `${one(mem.value)} MB` : ''],
+    ].filter(([, value]) => value).map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('');
+    const body = (head ? `<div>${head}</div>` : '') + flow + (reads ? `<dl class="ta-row-readings">${reads}</dl>` : '') +
+      (pv.error_kind ? `<p class="ta-small">出错：${esc(pv.error_kind)}</p>` : '');
+    return card('fresh', 'pulse', '新到哪儿', body, { note: notes(metricNotes(latest, '最新一条'), metricNotes(mem, '最高占内存'), metricNotes(pipe, '三个时刻')),
+      at: newestAt(at, ...steps.map(([, time]) => time)) || pipe?.at || latest?.at });
   }
 
   // —— 卡顿留现场：留了几份现场＋黑匣子录到哪 ——
@@ -142,8 +172,13 @@
     const head = finite(fv.retained) ? big(esc(int(fv.retained)), '份') : f?.text ? `<p class="ta-line">${esc(f.text)}</p>` : '';
     const line = [finite(fv.week) && `近 7 天 ${int(fv.week)}`, finite(fv.partial) && `不完整 ${int(fv.partial)}`].filter(Boolean).join(' · ');
     const stale = bb ? U.staleText(bb) : '';   // 旧了照全站同一句“数据截止 …”
-    const box = bb ? `<p class="ta-bb"><span class="ta-bb__k">黑匣子</span>${[`起点 ${mdTime(bv.start) || '没有记录'}`, `终点 ${mdTime(bv.end) || '没有记录'}`].map(esc).join(' · ')}${stale ? `<span class="ta-flag">${esc(stale)}</span>` : ''}</p>` : '';
-    const body = head + (line ? `<p class="ta-line">${esc(line)}</p>` : '') + box + '<a class="more ta-go" href="/live/smooth/">去卡顿与流畅 <span class="more__chev">›</span></a>';
+    const box = bb ? `<div class="ta-bb"><span class="ta-bb__k">黑匣子</span><dl class="ta-row-readings"><div><dt>起点</dt><dd>${esc(mdTime(bv.start) || '没有记录')}</dd></div><div><dt>终点</dt><dd>${esc(mdTime(bv.end) || '没有记录')}</dd></div></dl>${stale ? `<span class="ta-flag">${esc(stale)}</span>` : ''}</div>` : '';
+    const dates = extra.stutters.map(it => new Date(it.start * 1000)), minutes = dates.map(at => mdTime(at.toISOString()));
+    const recent = extra.stutters.map((it, i) => {
+      const minute = minutes[i], seconds = minutes.indexOf(minute) !== minutes.lastIndexOf(minute) ? `:${String(dates[i].getUTCSeconds()).padStart(2, '0')}` : '';
+      return `<li><time>${esc(minute + seconds)}</time><b>${it.duration > 0 ? `至少 ${esc(one(it.duration))} 秒` : it.kind === 'game' && finite(it.max_frame_ms) ? `最慢一帧 ${Math.round(it.max_frame_ms)} 毫秒` : '只记到一个采样点'}</b></li>`;
+    }).join('');
+    const body = (head || line ? `<div>${head}${line ? `<p class="ta-line">${esc(line)}</p>` : ''}</div>` : '') + box + (recent ? `<ul class="ta-stutter-recent" aria-label="最近三次卡顿">${recent}</ul>` : '') + '<a class="more ta-go" href="/live/smooth/">去卡顿与流畅 <span class="more__chev">›</span></a>';
     return card('freeze', 'layers', '卡顿留现场', body, { note: notes(p.sec('freeze')?.about, p.sec('freeze')?.note, metricNotes(f), metricNotes(bb, '黑匣子')), at: f?.at || bb?.at });
   }
 
@@ -253,7 +288,8 @@
   const title = it => String(it.title || it.text || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim();
   function dashboardsCard(p, list) {
     const m = p.m('dashboards');
-    if (!m && !list.length) return '';
+    const readings = automaticRows(p.automatic, [['23', 'Grafana 看板']], '三个：电脑状态总览、处理器和显卡、内存和网络');
+    if (!m && !list.length && !readings) return '';
     const pages = Math.max(1, Math.ceil(list.length / PAGE));
     pageAt = Math.min(pageAt, pages - 1);
     const rows = list.slice(pageAt * PAGE, pageAt * PAGE + PAGE).map(it => {
@@ -267,7 +303,7 @@
     const total = count != null ? `全部 ${int(count)} 份${panels != null ? ` · ${int(panels)} 张图` : ''}` : m?.text || '';
     const pager = pages > 1 ? `<span class="ta-pager"><button type="button" class="ta-page" data-ta-page="-1" aria-label="上一页"${pageAt ? '' : ' disabled'}>‹</button><span>${pageAt + 1} / ${pages}</span><button type="button" class="ta-page" data-ta-page="1" aria-label="下一页"${pageAt < pages - 1 ? '' : ' disabled'}>›</button></span>` : '';
     const body = `${rows ? `<ul class="ta-dashes">${rows}</ul>` : ''}<div class="ta-dash-foot">${total ? `<a class="more ta-go" href="${esc(records(m?.section || 'dashboards'))}">${esc(total)} <span class="more__chev">›</span></a>` : '<span></span>'}${pager}</div>`;
-    return card('dashboards', 'board', '留下的看板', body, { id: 'artifacts', note: notes(p.sec('results')?.note, metricNotes(m, '看板和图表')), at: m?.at });
+    return card('dashboards', 'board', '留下的看板', body + readings, { id: 'artifacts', note: notes(p.sec('results')?.note, metricNotes(m, '看板和图表')), at: m?.at, atLabel: '看板清单' });
   }
 
   // —— 剪贴板：能翻回多少条，事件和库多大 ——
@@ -291,9 +327,9 @@
   // —— 去哪看细节（和“最近改动”同一排，page.js 摆） ——
   function whereHtml(list) {
     const local = list.map(it => it?.local_open).find(x => x && typeof x === 'object'), href = typeof local?.value === 'string' ? (() => { try { return new URL(local.value).origin + '/'; } catch { return ''; } })() : '';
-    const go = (ico, name, url) => `<li><a class="ta-where" href="${url}">${icon(ico)}<span>${esc(name)}</span><span class="more__chev">›</span></a></li>`;
-    const board = local ? `<li>${href ? `<a class="ta-where" href="${esc(href)}" target="_blank" rel="noopener" data-ta-owner>` : '<button class="ta-where" type="button" data-ta-owner>'}${icon('screen')}<span>本机看板（在本机打开）</span><span class="more__chev">›</span>${href ? '</a>' : '</button>'}</li>` : '';
-    return `<ul class="ta-wheres">${go('pulse', '卡顿与流畅', '/live/smooth/')}${go('bars', '谁在占', '/live/apps/')}${go('clock', '使用时间', '/live/usage/')}${go('bolt', '用电', '/live/power/')}${board}</ul>`;
+    const go = (ico, name, url, note) => `<li><a class="ta-where" href="${url}">${icon(ico)}<span>${esc(name)}</span><span class="more__chev">›</span><small>${esc(note)}</small></a></li>`;
+    const board = local ? `<li>${href ? `<a class="ta-where" href="${esc(href)}" target="_blank" rel="noopener" data-ta-owner>` : '<button class="ta-where" type="button" data-ta-owner>'}${icon('screen')}<span>本机看板</span><span class="more__chev">›</span><small>在电脑上翻历史图表</small>${href ? '</a>' : '</button>'}</li>` : '';
+    return `<ul class="ta-wheres">${go('pulse', '卡顿与流畅', '/live/smooth/', '哪时候卡、卡了多久')}${go('bars', '谁在占', '/live/apps/', '看程序占了多少资源')}${go('clock', '使用时间', '/live/usage/', '看电脑时间花在哪')}${go('bolt', '用电', '/live/power/', '看功率和用电量')}${board}</ul>`;
   }
 
   // —— 只有本人能用的按钮：访客（含本人切到看公开版）点了弹全站统一的可信设备弹窗 ——
@@ -314,7 +350,7 @@
   });
 
   // —— 取数：七天缺口、看板清单（二级页点进来才读） ——
-  const extra = { days: [], dashboards: [] };
+  const extra = { days: [], dashboards: [], stutters: [] };
   let watching = false, last = null, wide = null, drawn = '';
   function watch(raw, viewer) {
     if (watching || !window.Live?.watch) return;
@@ -331,6 +367,12 @@
     });
     window.Live.watch(`projects/${ID}/records`, { section: m('days')?.section || 'days' }, on('days'));
     window.Live.watch(`projects/${ID}/records`, { section: m('dashboards')?.section || 'dashboards' }, on('dashboards'));
+    window.Live.watch('computer/smooth', { view: 'recent-stutters' }, { data(d, meta) {
+      if ((meta?.viewer?.kind || 'public') !== viewing) return;
+      extra.stutters = (d?.items || []).filter(it => finite(it.start))
+        .map(it => ({ ...it, duration: finite(it.last_observed) ? it.last_observed - it.start : 0 }));
+      draw();
+    } });
     viewing = viewer;
   }
 

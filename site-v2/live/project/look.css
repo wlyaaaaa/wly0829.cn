@@ -197,6 +197,7 @@ a.pj-cell:focus-visible { outline: 2px solid var(--pj-accent); outline-offset: -
 #pj-board > [data-card="project-history"] > .pj-sec > .pj-part > b { font-size: 19px; line-height: 27px; letter-spacing: .04em; }
 #pj-board > [data-card="project-history"] .pj-history-range { display: inline-flex; flex: none; margin-inline-start: auto; white-space: nowrap; }
 #pj-board #unpushed .list > .row { min-height: 0; padding-block: 0; }
+#pj-board #unpushed > [data-p="note"] { white-space: nowrap; }
 
 .pj-card { position: relative; min-width: 0; padding: var(--pj-card-pad); border-radius: var(--pj-card-radius); --gut: 0px; }
 .pj-card--quiet { padding: 4px 6px; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -338,6 +339,7 @@ a.pj-cell:focus-visible { outline: 2px solid var(--pj-accent); outline-offset: -
 .pj-tl-at { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pj-card .pj-sec--timeline .row__main { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px; font-size: 14.5px; line-height: 22px; font-weight: 400; }
 .pj-tl-copy { overflow-wrap: anywhere; }
+#changes .pj-tl-copy { line-break: strict; overflow-wrap: break-word; }
 #artifacts .row__text { line-break: strict; }
 .pj-card .pj-sec--timeline .row__title { display: inline; font-weight: 400; color: #3d3c38; }
 .pj-words #pj-board .pj-sec--timeline .row__title { text-wrap-style: auto; }
