@@ -30,7 +30,7 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
-  const readingProjects = new Set(['chineseasr', 'localocr', 'proxyclean']);
+  const readingProjects = new Set(['chineseasr', 'localocr', 'proxyclean', 'sunshine-remote-streaming']);
   const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
     : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
       : readingProjects.has(id) ? ['/live/project/equipment.js', '/live/project/equipment.css'] : null;
