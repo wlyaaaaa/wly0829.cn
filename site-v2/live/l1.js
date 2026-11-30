@@ -1293,7 +1293,8 @@
       } else taskRead?.done(false);
       if (ready) {
         paintHomeStatusCard('tasks', d, config, primary ? viewer : taskViewer);
-        if (!primary && scheduledFallback && timed(state.shownAt)) {
+        if (!primary && scheduledFallback && timed(state.shownAt) &&
+            Date.parse(state.shownAt) !== Date.parse(state.conn?.bannerAt)) {
           p.status.hidden = false;
           paintHTML(p.status, U.nowrap(`这是 ${recordStamp(state.shownAt)} 的数。`), false);
         }
