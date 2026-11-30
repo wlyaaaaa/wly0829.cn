@@ -17,7 +17,7 @@ personal AI collaboration workspace; public presentation is secondary.
 
 本人说“完善网站”或“完善驾驶舱”，指让他用起来更好：一眼看懂现在的情况，要他做或选的事不漏，写的是人话、不让人猜，能直接在上面操作；不是重构代码、加没人要的功能，或修不影响使用的毛病。
 
-本人问谁访问了网站、访问人数、月度热门、可能的来源、停留和打开速度、完整日志、专用链接有没有人点开，或问搜索词、点击、展示、排名、收录，照[本人问起来访时](docs/visitor-logs.md#本人问起来访时)和[搜索词、点击和收录](docs/visitor-logs.md#搜索词点击和收录)两节查和答。
+本人问谁访问了网站、访问人数、月度热门、可能的来源、停留和打开速度、完整日志、专用链接有没有人点开，或问搜索词、点击、展示、排名、收录，照[本人问起来访时](docs/visitor-logs.md#本人问起来访时)和[搜索词、点击和收录](docs/visitor-logs.md#搜索词点击和收录)两节查和答。只有实况巡检调用 `tools/query-site-visitors.py` 时才附浏览器来访、阿里云实时记录、小时归档和覆盖缺口的汇总，供网站实况使用。
 
 Before changing the website's product, page copy, styling, interactions,
 navigation, project selection, content generation or public publication, or tools
