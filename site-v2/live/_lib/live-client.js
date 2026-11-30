@@ -225,7 +225,8 @@
   const releaseId = () => fetch('/release-identity.json' + '?at=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) })
     .then(r => r.ok ? r.json() : null).then(j => j?.release_id || null).catch(() => null);
   function reloadPage() {
-    try { sessionStorage.setItem(RELOAD_Y, String(Math.round(globalThis.scrollY || 0))); } catch { /* 存不下就只靠浏览器自己回到原位置 */ }
+    if (window.LiveUI?.rememberHeaderPosition) window.LiveUI.rememberHeaderPosition();
+    else try { sessionStorage.setItem(RELOAD_Y, String(Math.round(globalThis.scrollY || 0))); } catch { /* 由浏览器恢复位置 */ }
     location.reload();
   }
   function reconnected() {
@@ -801,7 +802,10 @@
   }
   function read(e, isInitial = false, card, replace = false) {
     if (!replace && e.pending && e.requestVersion === publicationVersion) return e.pending;
-    if (replace) { clearFailure(e); e.etag = null; }
+    if (replace) {
+      clearFailure(e); freshArrived(e); e.etag = null;
+      e.missCount = 0; e.missSince = 0;
+    }
     const version = e.requestVersion = publicationVersion;
     const id = e.readId = ++readSequence;
     const obsolete = () => id !== e.readId || version !== publicationVersion || e.token !== device();
@@ -940,12 +944,11 @@
     if (pairing) return pairing.then(() => refresh(onlyDue, fresh, path));
     const polling = onlyDue === true || onlyDue === 'due';
     if (publicPaused && polling) return { ok: false, at: null };
-    // 点页面上的刷新：和浏览器刷新一样从头读。页面早先顺手取过、现在没在显示的那几份（翻页、展开、探测）
-    // 当作已退订：不再拿它们上一回（或还在路上那一读）的“连不上”压住整页，也不再重读，页面再要时 get 会重新订上；
-    // 正在显示的每份都整份重读，不带上一回的条件和重试计时。
+    // 手动重读只更新订阅中的资源，旧请求的迟到回包和非订阅资源的旧断线不参与本轮。
     if (fresh && !path) for (const e of entries.values()) {
-      clearFailure(e); e.etag = null;
-      if (!e.listeners.size) { e.stopped = true; e.receivedAt = null; end(e); }
+      if (e.listeners.size) continue;
+      Object.assign(e, { stopped: true, readId: 0, pending: null, receivedAt: null });
+      clearFailure(e); freshArrived(e); end(e);
     }
     const active = [...entries.values()].filter(e => !e.stopped
       && (!path || e.path === path && e.listeners.size)
@@ -959,7 +962,7 @@
       emit(next);
       return next;
     });
-    const replace = Boolean(path && fresh);
+    const replace = fresh;
     const probe = publicPaused && (active[0] || !path && entry(pausedEntry.resource, pausedEntry.query));
     const states = probe ? [await read(probe, false, undefined, replace)] : [];
     if (publicPaused) return { ok: false, at: null };
