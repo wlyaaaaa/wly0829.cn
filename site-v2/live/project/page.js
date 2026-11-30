@@ -32,6 +32,7 @@
   const id = params.get('id');
   const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
     : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
+    : id === 'video-scaffold' ? ['/live/project/film-project.js', '/live/project/film-project.css']
     : id === 'public-project-private-backup' ? ['/live/project/companion.js', '/live/project/companion.css'] : ['passwordcenter', 'key', 'vault-tool'].includes(id)
       ? ['/live/project/precise-projects.js', '/live/project/precise-projects.css'] : null;
   if (plugin) {
