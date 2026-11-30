@@ -65,7 +65,7 @@
       <details class="film-note"><summary class="more">说明 <span class="more__chev">›</span></summary>
         <p>时长和画面取本机完整长版。保留的同片文件算版本，检查沿用出片时的回执。</p></details></div>`;
     const tables = (rows, offset) => heading + `<table class="film-table"><thead><tr>
-      <th scope="col">片子${viewer === 'public' ? ' <small class="film-alias">换了说法</small>' : ''}</th><th scope="col">最新一版</th><th scope="col">时长</th>
+      <th scope="col">片子 <small class="film-alias">换了说法</small></th><th scope="col">最新一版</th><th scope="col">时长</th>
       <th scope="col">画面</th><th scope="col">版本</th><th scope="col" id="film-checks">出片时的检查</th><th scope="col">操作</th>
       </tr></thead><tbody>${rows.map((row, i) => {
         const title = U.fieldText(row.label, viewer) || `成片 ${offset + i + 1}`;
