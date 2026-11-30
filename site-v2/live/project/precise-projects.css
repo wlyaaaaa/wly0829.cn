@@ -1,14 +1,19 @@
 .page--project #pj-board[data-precise-project] { grid-template-columns: minmax(0, 1fr); }
 #pj-board[data-precise-project] #pj-main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+#pj-board[data-precise-project="key"] #pj-main { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
 [data-precise-project] #pj-main > .pj-card:has(.pp-full) { grid-column: 1 / -1; }
 [data-precise-project] #pj-side { display: none; }
 [data-precise-project] .pj-card { min-width: 0; display: flex; flex-direction: column; }
 [data-precise-project] .pj-card__tail { margin-top: auto; }
+[data-precise-project] .pj-card__tail:has(.pj-tail-link) { justify-content: flex-start; align-items: baseline; }
+[data-precise-project] .pj-card__tail:has(.pj-tail-link) .pj-notes { flex: 0 1 auto; }
+[data-precise-project] .pj-card__tail:has(.pj-tail-link) .pj-notes[open] { flex-basis: 55%; }
 #pj-board[data-precise-project] .pj-card .pj-part { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 8px; padding-right: 0; margin-bottom: 6px; }
 #pj-board[data-precise-project] .pj-part > b { font-size: clamp(20px, 1.8vw, 25px); letter-spacing: normal; }
 #pj-board[data-precise-project] .pj-part > .pp-tag { display: inline-block; color: #086236; }
 [data-precise-project] .pj-part > b small { color: var(--muted); font-size: 13px; font-weight: 400; }
 [data-precise-project] .pj-interface-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+[data-precise-project="passwordcenter"] .pj-interface-grid > figure:nth-child(-n + 4) .pj-interface-thumb { aspect-ratio: 2.33; }
 [data-precise-project] .pj-viz { min-width: 0; padding-block: 9px 5px; }
 [data-precise-project] #interface .pj-interface { margin-top: 0; }
 [data-precise-project] .pj-viz p { margin: 7px 0; }
@@ -21,7 +26,10 @@
 .pp-usage { display: grid; grid-template-columns: minmax(240px, .9fr) minmax(0, 2fr); gap: 22px; }
 .pp-usage > :first-child { border-right: 1px solid rgb(21 56 46 / 14%); padding-right: 15px; }
 .pp-usage .pp-big { margin-block: 4px 10px; }
-.pp-plot { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; height: 104px; margin-top: 24px; border-bottom: 1px solid rgb(21 56 46 / 18%); background: repeating-linear-gradient(to top, transparent 0 24px, rgb(21 56 46 / 8%) 24px 25px); }
+.pp-chart { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 7px; margin-top: 19px; }
+.pp-y-axis { display: flex; flex-direction: column; justify-content: space-between; height: 105px; margin: -6px 0; color: var(--muted); font-size: 11px; line-height: 12px; text-align: right; }
+.pp-plot { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; height: 94px; border-block: 1px solid rgb(21 56 46 / 15%); background: repeating-linear-gradient(to top, transparent 0, transparent calc(33.333% - 1px), rgb(21 56 46 / 9%) calc(33.333% - 1px), rgb(21 56 46 / 9%) 33.333%); }
+.pp-chart > :is(.pp-axis, .pp-legend) { grid-column: 2; }
 .pp-bar { display: flex; align-items: flex-end; min-width: 0; }
 .pp-bar > i { position: relative; display: flex; flex-direction: column-reverse; width: 100%; height: var(--height); border-radius: 3px 3px 0 0; }
 .pp-bar > i > span { display: block; height: var(--share); }
@@ -63,3 +71,39 @@
 .pp-row { min-width: 0; display: grid; grid-template-columns: minmax(102px, 1fr) minmax(0, 1.4fr); align-items: baseline; column-gap: 8px; padding: 7px 0; border-bottom: 1px solid rgb(21 56 46 / 10%); }
 .pp-row > span { font-weight: 650; }
 .pp-note { margin-top: 3px; }
+.pp-nowrap { white-space: nowrap; }
+[data-precise-project] [data-card="more-data"]:has(.pp-readouts:not(.pp-two)) .pj-sec,
+[data-precise-project] [data-card="more-data"] .pj-viz:has(.pp-readouts:not(.pp-two)) { display: flex; flex: 1; flex-direction: column; }
+.pp-readouts:not(.pp-two) { display: grid; flex: 1; grid-auto-rows: 1fr; }
+.pp-readouts .pp-row { grid-template-columns: minmax(0, 1fr) max-content; gap: 12px; }
+.pp-readouts:not(.pp-two) .pp-row { align-items: center; }
+.pp-readouts .pp-row > :last-child { text-align: right; }
+.pp-key-readouts .pp-row { align-items: center; padding-block: clamp(10px, 1.3vw, 17px); }
+.pp-key-readouts .pp-note { font-weight: 400; }
+.pp-key-readouts .pp-row > strong { color: var(--pj-accent-ink); font-size: clamp(19px, 2vw, 27px); }
+.pp-wide-row { grid-column: 1 / -1; }
+.pp-wide-row .pp-note { display: inline; margin-left: 8px; }
+.pp-speeds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 16px; }
+.pp-speeds:has(> :nth-child(6)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pp-speeds > div { display: grid; gap: 3px; padding: 7px 0; }
+.pp-speeds strong { color: var(--pj-accent-ink); font-size: clamp(20px, 2vw, 29px); }
+.pp-speeds small { color: var(--muted); }
+[data-precise-project="vault-tool"] #changes [data-paged] > .pp-change-list { min-height: 0; }
+[data-precise-project="vault-tool"] #changes .pp-change-list .row { min-height: 34px; padding-block: 3px; }
+[data-precise-project="vault-tool"] [data-card="artifacts"] > .pj-sec,
+[data-precise-project="vault-tool"] #artifacts .pj-viz { display: flex; flex: 1; flex-direction: column; }
+[data-precise-project="vault-tool"] #artifacts .pp-page { margin-top: auto; }
+.pp-artifact { margin-bottom: 9px; padding-block: 7px; }
+.pp-artifact > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.pp-artifact b { font-size: clamp(18px, 1.8vw, 24px); }
+.pp-artifact time { color: var(--muted); font-weight: 650; white-space: nowrap; }
+.page--project:has(#pj-board[data-precise-project]) .pj-strip { display: flex; flex-wrap: wrap; }
+.page--project:has(#pj-board[data-precise-project]) .pj-strip > .pj-cell { flex: 1 0 auto; min-width: min-content; }
+.page--project:has(#pj-board[data-precise-project]) .pj-strip > .pj-strip-note { flex-basis: 100%; }
+.page--project:has(#pj-board[data-precise-project]) .pj-strip :is(.pj-cell__k, .pj-cell__sub) { white-space: nowrap; letter-spacing: normal; }
+@media (min-width: 1200px) {
+  .page--project:has(#pj-board[data-precise-project="vault-tool"]) #pj-hero .card__pic { --pic-y: 27%; }
+}
+@media (max-width: 1060px) {
+  [data-precise-project="passwordcenter"] .pj-interface-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
