@@ -161,7 +161,8 @@
       <span>模型组件 <b>${number(value('models')?.components)}</b> ${detail('models')}</span></div>`
       + row('正式运行版本', field('runtime'))
       + `<div class="eq-release" id="release"><div class="eq-card-title"><h3>${date(m.tests?.at, true)} 正式版验收</h3><span class="eq-tag">换版本时记下</span></div>`
-      + stats([['既有测试', field('tests')], ['按条件跳过', field('skipped')], ['质量案例', `${allPassed ? '<i class="eq-tick" aria-hidden="true">✓</i> ' : ''}${number(passed)} / ${number(count)}${allPassed ? ' 全过' : ''}`, detail('quality_cases')]])
+      + stats([['既有测试', field('tests')], ['按条件跳过', field('skipped')], ['质量案例',
+        `<span>${allPassed ? '<i class="eq-tick" aria-hidden="true">✓</i> ' : ''}${number(passed)} / ${number(count)}${allPassed ? ' 全过' : ''}</span>${detail('quality_cases')}`]], 'eq-release-stats')
       + `</div><div class="eq-links">${store(route)}</div>`, m.models, [intro('project-06', '换模型前怎么验收')]);
     more(['completed_records', 'processed_pages', 'available_results', 'available_pages', 'available_materials', 'cpu_results', 'types', 'recent_records_7', 'recent_records_30', 'job_states']);
   }
