@@ -143,7 +143,11 @@
     const line = [finite(fv.week) && `近 7 天 ${int(fv.week)}`, finite(fv.partial) && `不完整 ${int(fv.partial)}`].filter(Boolean).join(' · ');
     const stale = bb ? U.staleText(bb) : '';   // 旧了照全站同一句“数据截止 …”
     const box = bb ? `<p class="ta-bb"><span class="ta-bb__k">黑匣子</span>${[`起点 ${mdTime(bv.start) || '没有记录'}`, `终点 ${mdTime(bv.end) || '没有记录'}`].map(esc).join(' · ')}${stale ? `<span class="ta-flag">${esc(stale)}</span>` : ''}</p>` : '';
-    const recent = extra.stutters.map(it => `<li><time>${esc(mdTime(new Date(it.start * 1000).toISOString()))}</time><b>${it.duration > 0 ? `至少 ${esc(one(it.duration))} 秒` : it.kind === 'game' && finite(it.max_frame_ms) ? `最慢一帧 ${Math.round(it.max_frame_ms)} 毫秒` : '只记到一个采样点'}</b></li>`).join('');
+    const dates = extra.stutters.map(it => new Date(it.start * 1000)), minutes = dates.map(at => mdTime(at.toISOString()));
+    const recent = extra.stutters.map((it, i) => {
+      const minute = minutes[i], seconds = minutes.indexOf(minute) !== minutes.lastIndexOf(minute) ? `:${String(dates[i].getUTCSeconds()).padStart(2, '0')}` : '';
+      return `<li><time>${esc(minute + seconds)}</time><b>${it.duration > 0 ? `至少 ${esc(one(it.duration))} 秒` : it.kind === 'game' && finite(it.max_frame_ms) ? `最慢一帧 ${Math.round(it.max_frame_ms)} 毫秒` : '只记到一个采样点'}</b></li>`;
+    }).join('');
     const body = head + (line ? `<p class="ta-line">${esc(line)}</p>` : '') + box + (recent ? `<ul class="ta-stutter-recent" aria-label="最近三次卡顿">${recent}</ul>` : '') + '<a class="more ta-go" href="/live/smooth/">去卡顿与流畅 <span class="more__chev">›</span></a>';
     return card('freeze', 'layers', '卡顿留现场', body, { note: notes(p.sec('freeze')?.about, p.sec('freeze')?.note, metricNotes(f), metricNotes(bb, '黑匣子')), at: f?.at || bb?.at });
   }

@@ -1506,7 +1506,12 @@
     const structuredSize = [size?.docs_chars, size?.code_chars, size?.code_lines].some(Number.isFinite);
     if (size?.text && (!structuredSize || restricted(size))) tail.push(cell('有多大', esc(size.text), { kind: 'text' }));
     else {
-      if (size?.docs_chars != null) tail.push(cell('文档', bigCell(size.docs_chars, '字'), { title: `文档 ${big(size.docs_chars, '字')}` }));
+      if (size?.docs_chars != null) {
+        const comparison = id === 'wly0829.cn' && projectViewer === 'owner' && Number.isFinite(size.public_docs_chars)
+          ? `含私有来源 · 公开 ${big(size.public_docs_chars, '字')}` : '';
+        tail.push(cell('文档', bigCell(size.docs_chars, '字'), { sub: esc(comparison),
+          title: [`文档 ${big(size.docs_chars, '字')}`, comparison, comparison && size.public_docs_at && `公开字数截至 ${dayStamp(size.public_docs_at)}`].filter(Boolean).join(' · ') }));
+      }
       // 代码：量了字数的，字数写成大数、行数用小字放在下面（本人 11-28 05:31「先写代码XX字，下面再有代码XX行」）；还没量字数的照旧只写行数，不留空格子
       const codeChars = Number.isFinite(size?.code_chars);
       if (codeChars || size?.code_lines != null) {
@@ -1533,7 +1538,7 @@
     if (!a.commits.length) return '';
     const vals = a.commits.map(n => (typeof n === 'number' && Number.isFinite(n) ? n : null));
     const known = vals.filter(n => n != null), total = known.reduce((s, n) => s + n, 0);
-    if (!known.length) return note('待补读数');
+    if (!known.length) return id === 'pcconfig' && projectViewer === 'public' ? '' : note('待补读数');
     const cutoff = a.old && a.at ? note(`数据截至 ${esc(stamp(a.at))}`) : '';
     if (!total && (proj?.phase === 'archived' || proj?.state === 'frozen')) return '';
     const unknown = known.length < vals.length || a.partial === true || a.q === 'partial';

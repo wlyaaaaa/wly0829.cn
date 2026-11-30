@@ -123,3 +123,5 @@
   .mat-links .mat-link-note { grid-column: 2 / -1; grid-row: 2; text-wrap: pretty; }
   .mat-links .more__chev { grid-column: 3; grid-row: 1; }
 }
+.mat-recent-summary { margin-block: 12px; }
+.mat-recent-summary p { margin: 4px 0 0; }

@@ -54,6 +54,7 @@
 #bubbles .pp-stats strong { font-size: clamp(16px, 1.6vw, 22px); }
 #bubbles .pp-stats > div:nth-child(3) strong { white-space: nowrap; }
 .pp-stats small { color: var(--ink); font-weight: 500; font-size: 13px; }
+[data-personal-project="emerald"] #more-data .pp-stats a { display: block; width: fit-content; margin-top: 3px; }
 .pp-muted, .pp-preview-tools > span { color: var(--muted); font-size: 13px; }
 .pp-idle { font-weight: 650; }
 .pp-big, .pp-row { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; }
@@ -109,7 +110,11 @@
 }
 [data-personal-project="emerald"] .pp-wallpapers > .pp-bubbles > .pp-wallpaper { object-fit: cover; }
 [data-personal-project="typora"] :is([data-card="theme"], [data-card="pp-more"]),
+[data-personal-project="github"] :is([data-card="contribution-snake"], [data-card="profile"]),
 [data-personal-project="steam"] :is([data-card="wardrobe"], [data-card="pp-more"]) { align-self: stretch; }
+[data-personal-project="typora"] [data-card="pp-more"] .pj-sec { display: flex; flex: 1; flex-direction: column; }
+[data-personal-project="typora"] [data-card="pp-more"] .pj-viz { margin-block: auto; }
+[data-personal-project="typora"] [data-card="pp-more"] .pp-stats strong { font-size: clamp(32px, 4vw, 48px); }
 .pp-snake-link { display: grid; gap: 4px; margin-top: 12px; color: #087b40; font-size: 13px; }
 .pp-snake { display: block; width: 100%; height: auto; }
 @media (min-width: 1101px) {

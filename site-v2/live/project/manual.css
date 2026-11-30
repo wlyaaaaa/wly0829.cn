@@ -34,6 +34,7 @@
 .mn-read > span { display: block; font-size: 12px; line-height: 17px; color: #8f8d86; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mn-read > b { display: block; margin-top: 4px; font-size: 15px; line-height: 20px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .mn-read > b small { font-size: 12.5px; font-weight: 400; color: #68665f; }
+.mn-month-date { display: block; white-space: nowrap; }
 /* 月度总更新：上次到下次的一条细进度条，今天走到哪 */
 .mn-month { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; margin: 42px 0 14px; font-size: 12.5px; line-height: 18px; color: #68665f; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mn-bar { position: relative; height: 8px; border-radius: 999px; background: rgb(20 20 19 / .09); }
@@ -57,6 +58,13 @@
 /* 本人版：类别一颗浅底小块 */
 .mn-viewer-owner .mn-row__cls { padding: 2px 6px; border-radius: 8px; background: rgb(255 255 255 / .55); font-size: 13px; }
 .mn-viewer-owner .mn-row__at { text-align: right; }
+@media (min-width: 1101px) {
+  .page--project #pj-board.pj-board--manual { grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); }
+  .mn-viewer-owner .mn-row { column-gap: 4px; }
+  .mn-viewer-public [data-card="manual-recent"] { display: flex; flex-direction: column; }
+  .mn-viewer-public #manual-recent, .mn-viewer-public #manual-recent > .pj-viz { display: flex; flex: 1; flex-direction: column; }
+  .mn-viewer-public #manual-recent .mn-rows { display: grid; flex: 1; grid-auto-rows: 1fr; }
+}
 /* 访客版：一行写成“类别 · 标题 · 日期”，箭头靠右 */
 .mn-viewer-public .mn-row { grid-template-columns: minmax(0, 1fr) auto; }
 .mn-viewer-public .mn-row > a { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 0; grid-column: 1 / -1; }

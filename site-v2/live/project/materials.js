@@ -87,7 +87,12 @@
       [coverage?.text && esc(coverage.text), noteOf(data, 'shelf', 'more-data', 'text')].filter(Boolean).join('<br>'), daily(data.readings.sources, ` · ${cadence}`), { subtitle: '从宽到窄四层，越往下越准' });
   }
   function recentWork(data, key, title) {
-    const items = viewer === 'owner' && valueOf(data, 'recent_work')?.[key];
+    const items = valueOf(data, 'recent_work')?.[key];
+    if (viewer === 'public' && Number.isSafeInteger(items?.count) && items.count > 0) {
+      const dates = [...new Set([items.first, items.last].map(at => stamp(at, true)).filter(Boolean))].join('–');
+      return `<div class="mat-recent-summary"><b class="mat-recent-title">${title}</b><p>${count(items.count, key === 'directories' ? '处' : '份')}${dates ? ` · ${esc(dates)}` : ''}</p></div>`;
+    }
+    if (viewer !== 'owner') return '';
     if (!Array.isArray(items) || !items.length) return '';
     return `<b class="mat-recent-title">${title}</b><ul class="mat-recent" aria-label="${title}">${items.map(it => `<li><span>${esc(it.label)}</span><time>${esc(stamp(it.at, true))}</time></li>`).join('')}</ul>`;
   }

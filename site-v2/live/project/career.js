@@ -42,6 +42,8 @@
     const exercises = value(m('exercises')), groups = exercises?.groups?.map(it => `${it.label} ${it.count} ${it.unit}`).join(' · ');
     const next = viewer === 'owner' && line?.next_first_step;
     const preview = next?.text?.match(/^.{30,48}(?=[，。；？！])/)?.[0] || next?.text?.slice(0, 48);
+    const nextCard = preview ? `<aside class="career-next"><b>⊙ 下一步${next.minutes ? ` · 约 ${esc(next.minutes)} 分钟` : ''}</b>${U.visitorHiddenTag('下一步', '', viewer)}<details><summary aria-label="下一步全文"><span>${esc(preview)}${preview.length < next.text.length ? '……' : ''}</span></summary><p>${esc(next.text)}</p></details></aside>`
+      : viewer === 'public' && line?.next_step_hidden ? `<aside class="career-next"><b>⊙ 下一步</b><div class="career-next-mask">•••• ${U.visitorHiddenTag('下一步', '', 'owner')}</div></aside>` : '';
     const read = (key, label, tail) => tile(label, count(value(m(key)), m(key)?.unit), tail);
     const missingDates = line?.missing_minutes_dates?.map(at => date(at)).filter(Boolean) || [];
     const missing = missingDates.map(at => `<span class="pj-no-split">${esc(at)}</span>`).join('、<wbr>');
@@ -52,7 +54,7 @@
     const body = `${meter}<p class="career-started"><b>开了头没上完</b> · ${esc(lesson || text(m('started')))}</p>
       <div class="career-tiles">${read('class_days', '有上课记录', detail(m('class_days')))}${read('days30', '近 30 天')}${read('days7', '近 7 天')}${read('known_minutes', '已记时长', missingNote)}</div>
       <div class="career-tiles career-tiles--practice">${read('quiz', '复习抽问答过')}${tile('自己动手练习', esc(groups || text(m('exercises'))))}</div>
-      ${preview ? `<aside class="career-next"><b>⊙ 下一步${next.minutes ? ` · 约 ${esc(next.minutes)} 分钟` : ''}</b>${U.visitorHiddenTag('下一步', '', viewer)}<details><summary aria-label="下一步全文"><span>${esc(preview)}${preview.length < next.text.length ? '……' : ''}</span></summary><p>${esc(next.text)}</p></details></aside>` : ''}`;
+      ${nextCard}`;
     const stale = line?.stale_after && Date.now() - Date.parse(iso(line.checked_at)) > line.stale_after * 1000;
     const through = [cutoff(line?.progress_at, '学习记录整理于'), cutoff(line?.checked_at, '最近核对', { stale: !!stale })].filter(Boolean).join(' · ');
     return card(make, 'career-progress', '学到哪了', 'book', (metrics?.some(m => m.value != null || m.text) ? body : MISSING) + foot(through, note(metrics)));
