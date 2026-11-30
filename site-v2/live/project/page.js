@@ -52,7 +52,7 @@
   function applyProjectLook(hero, id, looks) {
     const key = projectLookKey(id), look = looks[key] || (typeof window === 'object' ? window.LiveProjectLook?.of(id, looks) : null);
     hero.dataset.frozen = String(look?.frozen === true);
-    hero.dataset.pic = look?.layout === 'left' ? 'left' : 'right';
+    hero.dataset.pic = custom?.pictureSide || (look?.layout === 'left' ? 'left' : 'right');
     hero.toggleAttribute('data-wide', look?.layout === 'wide');
     if (look) { hero.dataset.look = key; hero.style.setProperty('--pj-glow-a', look.glow[0]); hero.style.setProperty('--pj-glow-b', look.glow[1]); }
     else { delete hero.dataset.look; hero.style.removeProperty('--pj-glow-a'); hero.style.removeProperty('--pj-glow-b'); }
@@ -709,6 +709,9 @@
         data(d, meta) { if (sameViewer(meta)) save(resource, d); },
       }));
     }
+    for (const resource of custom?.reads || []) additionWatches.push(watch(resource, null, {
+      data(d, meta) { if (sameViewer(meta)) save(resource, d); },
+    }));
   }
   function readWebsiteArtifactLinks(artifacts) {
     if (id !== 'wly0829.cn' || projectViewer !== 'owner' || !Array.isArray(artifacts?.items)) return;
@@ -1167,7 +1170,7 @@
     if (proj) {
       if (custom?.board) {
         const graph = id === 'pcconfig' ? (key, title) => graphBlock(key === 'artifacts' ? 'pc-artifacts-legacy' : key, title) : graphBlock;
-        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, historyRange, artifactAt, artifactStart, defaultArtifactRange }).filter(b => b.key !== 'pc-artifacts-legacy'));
+        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, pcActions, historyRange, artifactAt, artifactStart, defaultArtifactRange }).filter(b => b.key !== 'pc-artifacts-legacy'));
       }
       for (const card of custom?.ownsSections ? [] : window.ProjectAdditions?.cards(id, proj, projectViewer, additions, stamp) || []) { const b = graphBlock(card.key, card.title); b.group = card.key; window.ProjectAdditions.render(card, b, (el, h, ...rest) => U.html(el, keepWords(h), ...rest), window.LiveViz.bars); left.push(b); }
       if (id === 'pcconfig' && !custom?.ownsSections && additions.softwareRead) left.push(softwareUnavailable(additions.softwareRead));
@@ -1258,7 +1261,7 @@
       // 电脑心电图把“最近产物”并进了自己的看板清单（timeaudit.js，那张卡的 id 就叫 artifacts），这里不再画通用的那张
       if ((id === 'pcconfig' || !custom?.noArtifacts) && (artifactsTarget || proj.artifacts || arts)) {
         const b = block('artifacts', 'rows');
-        b.el.classList.add('pj-sec--flat'); b.artifacts = true; b.group = 'artifacts';
+        b.el.classList.add('pj-sec--flat'); b.artifacts = true; b.group = custom?.artifactGroup || 'artifacts';
         const pageSize = !artifactVersion && custom?.artifactPageSize;
         // 默认仍逐批展开。项目自己指定每页大小时，用前后页。
         b.step = 5;
@@ -1285,7 +1288,7 @@
         const empty = arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? artStatus : versionMore ? '加载中'
           : artifactVersion ? b.versionFailed || '这版没有改动记录' : artifactRange === 'all' ? '还没有产物' : recentEmpty;
         const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : '';
-        const label = artifactVersion ? `${artifactVersion} 规则改动` : '成品';
+        const label = artifactVersion ? `${artifactVersion} 规则改动` : (custom?.artifactLabel ?? '成品');
         const reportedTotal = artifactRange === 'all' ? arts?.total : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'];
         const total = beyondCutoff && artifactRange !== 'all' ? null : reportedTotal ??
           (Array.isArray(arts?.items) && !arts.next && (projectViewer === 'public' || complete) ? loadedItems.length : null);
@@ -1296,11 +1299,12 @@
         if (artifactVersion) {
           b.el.classList.add('ab-version-artifact');
           b.head.insertAdjacentHTML('beforeend', `<a class="ab-link ab-return" href="${esc(route('/live/project/?id=agents#artifacts'))}">‹ 返回成品</a>`);
-        } else historyRange(b, artifactRange, range => U.anchor(() => { autoArtifacts = false; artifactRange = range; b.reveal.clear(); b.artifactPage = 0; renderBoard(false); }));
+        } else if (!custom?.compactArtifacts) historyRange(b, artifactRange, range => U.anchor(() => { autoArtifacts = false; artifactRange = range; b.reveal.clear(); b.artifactPage = 0; renderBoard(false); }));
         syncPage(b);
         if (versionMore) readVersion(b);
         showArtifactCutoff(b);
-        right.unshift(b);
+        if (custom?.artifactGroup || custom?.compactArtifacts) left.push(b);
+        else right.unshift(b);
       }
       const mine = changeLog?.items || [];
       if (changeLog || changeIssue || proj.changed) {
@@ -1312,7 +1316,7 @@
         const preview = custom?.changes?.shown ?? changeLog?.shown;
         b.preview = Math.min(b.loaded, Number.isInteger(preview) && preview >= 0 ? preview : SHOW.rows);
         b.stepLabel = custom?.changes?.step ? (left, open) => custom.changes.step(left, open, changeLog?.total ?? b.loaded) : null;
-        fill(b, { label: '全部变化', rows: mine.map(changeRow), headOnly: !changeLog && !mine.length, empty: '没有记录', explain: custom?.changes?.note ? [esc(custom.changes.note)] : [] }, animate);
+        fill(b, { label: custom?.changeLabel || '全部变化', rows: mine.map(changeRow), headOnly: !changeLog && !mine.length, empty: '没有记录', explain: custom?.changes?.note ? [esc(custom.changes.note)] : [] }, animate);
         historyRange(b, changeRange, range => {
           autoChanges = false; changeRange = range; b.reveal.clear(); b.main.scrollTop = 0;
           publishChanges(true); readChanges();
@@ -1344,7 +1348,7 @@
       }
     }
     if (proj) custom?.orderSections?.(left, right);
-    const history = id === 'career-development' ? [] : ['changes', 'unpushed', 'artifacts']
+    const history = id === 'career-development' || custom?.separateHistory ? [] : ['changes', 'unpushed', 'artifacts']
       .map(key => blocks.get(key))
       .filter(b => b && (b.key !== 'artifacts' || b.artifacts) && (left.includes(b) || right.includes(b)));
     for (const b of history) b.group = 'project-history';
@@ -1352,7 +1356,7 @@
     const gallery = custom?.interfaceCard && blocks.get(custom.interfaceCard)?.viz;
     if (gallery && !interfaceLoad) {
       interfaceLoad = import('/live/project/interface.js')
-        .then(module => module.mountInterface(id, gallery, keepWords, { embedded: true, note: custom.interfaceNote, pageSize: custom.interfacePageSize }))
+        .then(module => module.mountInterface(id, gallery, keepWords, { embedded: true, note: custom.interfaceNote, pageSize: custom.interfacePageSize, foldRest: custom.interfaceFoldRest }))
         .catch(() => { interfaceLoad = null; });
     }
     // 首次跳到分段后，晚到的项目数据可能把卡片移到另一栏。

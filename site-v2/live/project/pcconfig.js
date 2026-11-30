@@ -174,7 +174,8 @@
         paragraph(join(maintenance.execution_status === 'error' && '运行有错误', say('后续', amount(maintenance.attention, '项')))) +
         links(nextGovernance && jump(task('governance'), '下次 ' + nextGovernance)), small(at('maintenance'))) +
       row(title('配置核对'), paragraph(numbers(check, { checked: '查过', skipped: '未查', mismatched: '不符', unavailable: '无法核实' })) + reasonBar) +
-      row(title('上次全盘目录盘点'), paragraph(format(v('inventory'))), links(rec('inventory_report', '盘点记录'))) + links(...envCounts);
+      row(title('上次全盘目录盘点'), paragraph(format(v('inventory'))), links(rec('inventory_report', '盘点记录'))) + links(...envCounts) +
+      links(jump('/live/project/?id=devconfig-backup#config', '这些软件的设置打包在配置搬家箱'));
 
     const restore = additions.backups?.restore, restoreMask = masked(additions.backups, 'restore');
     const restored = (!restoreMask && Array.isArray(restore) ? restore : []).filter(set => !guarded(set)).flatMap(set => {
