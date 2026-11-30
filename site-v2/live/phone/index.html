@@ -61,6 +61,9 @@
 .page--phone .phone-reading-note { display:block; margin-top:4px; color:var(--muted); font-size:12px; line-height:20px; white-space:normal; }
 .page--phone .phone-details dd { white-space:normal; overflow-wrap:anywhere; }
 .page--phone .phone-collection-chain > div { display:grid; grid-template-columns:min(9em,45%) minmax(0,1fr); align-items:baseline; }
+@media (max-width: 1050px) {
+  .page--phone .phone-collection-chain > div { grid-template-columns:minmax(0,1fr); }
+}
 .page--phone [data-key="battery"] [data-key="battery"] .grp__fk { white-space:normal; }
 .page--phone [data-key="collect"] [data-row="link"] .vz-tl__plot {
   margin-inline:var(--phone-link-start,0px) var(--phone-link-end-gap,0px);

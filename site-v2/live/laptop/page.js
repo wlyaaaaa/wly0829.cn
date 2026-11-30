@@ -62,7 +62,8 @@
     const html = [['笔记本外网通道', external], ['两机剪贴板同步', read(results?.['25'], { failure: '断开' })], ['备用远程和代理', backupRemote(results)]].map(([name, r]) => {
       if (!r) return '';
       const detail = U.esc(r.detail).replace(/(?:自动)?启动/g, word => `<span class="laptop-keep">${word}</span>`);
-      return `<tr><th scope="row">${name}</th><td><i data-state="${r.state}"></i>${U.esc(r.text)}</td><td>${detail}</td></tr>`;
+      const text = ['ok', 'missing', 'waiting'].includes(r.state) ? `<span class="laptop-keep">${U.esc(r.text)}</span>` : U.esc(r.text);
+      return `<tr><th scope="row">${name}</th><td><i data-state="${r.state}"></i>${text}</td><td>${detail}</td></tr>`;
     }).join('');
     remoteToggle.hidden = !html;
     if (!html) toggleRemote(false);

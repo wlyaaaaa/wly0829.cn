@@ -51,6 +51,11 @@
 .laptop-metrics .laptop-remote-toggle { height: auto; min-height: 0; padding: 0; background: none; border: 0; box-shadow: none; color: #17664b; white-space: nowrap; }
 .laptop-remote-toggle[aria-expanded="true"] .disclosure-chev { transform: rotate(90deg); }
 .laptop-remote-count { display: inline-block; margin-left: 7px; color: var(--ink-soft); font-size: 13px; font-weight: 500; white-space: nowrap; }
+@media (max-width: 1040px) {
+  .laptop-metrics > [data-metric="remote"] { padding-inline: 14px; }
+  .laptop-metrics [data-metric="remote"] strong { font-size: 22px; }
+  .laptop-remote-count { display: block; margin: 4px 0 0; }
+}
 .laptop-remote.laptop-panel { width: min(100%, max(67%, 740px)); margin: -16px 0 16px auto; }
 .laptop-remote > h2 { padding: 16px 20px 6px; font-size: 18px; }
 .laptop-remote table { width: calc(100% - 40px); margin-inline: 20px; }
