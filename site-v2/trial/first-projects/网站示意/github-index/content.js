@@ -8,7 +8,7 @@ window.PROJECT_CONFIG = {
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
   "buttonArt": {
-    "看本项目实况": ["cover-live-v1.webp", "6.25rem"],
+    "看本项目实况": ["cover-live-v2.webp", "6.375rem"],
     "去〔项目把门〕技能页": [
       "go-project-gate-v1.compressed.webp",
       "10rem"
@@ -262,6 +262,5 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
   #project-01 .picture-actions > .pill--art { width: 8.625rem; height: 1.5625rem; }
   #project-01 .picture-actions > .pill--art:nth-child(2) { width: 9rem; }
   #project-01 .picture-actions > a[href^="/live/project/"] { width: var(--button-width); }
-  #project-01 .picture-actions > .pill--art > img { object-fit: fill; }
-  #project-01 .picture-actions > a[href^="/live/project/"] > img { top: -42%; height: 185%; }
+  #project-01 .picture-actions > .pill--art:not([href^="/live/project/"]) > img { object-fit: fill; }
 ` }));
