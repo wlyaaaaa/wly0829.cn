@@ -6,10 +6,10 @@
 #pj-board.film-board .pj-part { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 0; margin-bottom: 10px; }
 #pj-board.film-board .pj-part > b { font-size: clamp(21px, 2vw, 27px); }
 .film-cadence, .film-alias, .film-result { white-space: nowrap; border-radius: 999px; padding: 3px 8px; font-size: 12px; }
-.film-cadence { color: #1b6440; background: #dff4e7; }
+.film-cadence { padding: 4px 9px; color: #1b6440; background: #dff4e7; font-weight: 600; }
 .film-alias { color: #6f540e; background: #f6e9bc; }
-.film-stats { display: grid; grid-template-columns: 1fr 1.15fr 1.6fr; margin-block: 9px 12px; }
-.film-stats > div { text-align: center; }
+.film-stats { display: grid; grid-template-columns: 1fr 1.15fr 1.6fr; margin-block: 19px 12px; }
+.film-stats > div { display: flex; flex-direction: column; justify-content: end; text-align: center; }
 .film-stats > div + div { border-inline-start: 1px solid #37564a23; }
 .film-stats strong { display: block; color: #008440; font-size: clamp(25px, 2.8vw, 41px); line-height: 1.18; white-space: nowrap; }
 .film-stat-dim strong { color: var(--ink); font-size: clamp(19px, 2vw, 28px); }
@@ -22,7 +22,7 @@
 .film-table thead th:first-child { border-top-left-radius: 8px; }
 .film-table thead th:last-child { border-top-right-radius: 8px; }
 .film-table td:not(:first-child), .film-table thead th { white-space: nowrap; }
-.film-table tbody th { overflow-wrap: anywhere; }
+.film-table tbody th { color: var(--ink); font-size: inherit; font-weight: 700; overflow-wrap: anywhere; }
 .film-table tbody tr { height: 43px; }
 .film-result { display: inline-block; color: #505853; background: #e8eae4; }
 .film-result[data-tone="good"] { color: #155732; background: #d7f1df; }
@@ -42,7 +42,11 @@
 .film-readings > div { display: flex; justify-content: space-between; align-items: baseline; gap: 9px; padding: 11px 0; border-bottom: 1px solid #37564a20; }
 .film-readings dd { margin: 0; text-align: end; }
 .film-readings dd small { display: block; margin-top: 3px; }
+.pj-cell:has(.is-film) .pj-cadence { margin-inline-start: 0; }
+.pj-strip .pj-cell__v.is-film, .pj-cell:has(.is-film) .pj-cell__sub { white-space: nowrap; }
 @media (max-width: 1060px) {
+  .pj-strip:has(.is-film) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .film-board #pj-main { grid-template-columns: minmax(0, 1fr); }
   .film-table { font-size: 13px; }
   .film-table :is(th, td) { padding-inline: 4px; }
   .film-table [data-slot="go"] { padding-inline: 6px; }
