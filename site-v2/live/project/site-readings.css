@@ -43,7 +43,7 @@
 .site-probe > div:has(> .site-google-note) { display: contents; }
 .site-probe .site-google-note { grid-column: 2 / -1; margin-inline-start: 0; }
 .site-release-line h3 { margin: 12px 0 4px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
-.site-probe .site-edge-deployment { display: block; margin-inline-start: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.site-probe :is(.site-edge-deployment, .site-publish-attempt) { display: block; margin-inline-start: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .site-no-break { white-space: nowrap; }
 .site-visit-readings:not(:empty) { margin-block: 16px; }
 .site-visit-readings:empty { display: none; }
