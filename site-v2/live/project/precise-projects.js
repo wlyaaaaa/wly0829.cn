@@ -92,11 +92,14 @@
 
   // 这组数是一次快照。三种实际计时有合格样本后再填入同一列表。
   const desktopTimings = [
-    ['解开个人资料', '约 3–10 秒', '估算'],
-    ['锁上个人资料', '约 1–3 秒', '估算'],
-    ['手机批准来回', '约 5–20 秒', '估算'],
-    ['Windows 锁屏', '约 1 秒', '估算'],
-    ['Windows 解锁屏幕', '约 2–5 秒', '估算'],
+    [
+      ['解开个人资料', '约 3–10 秒'],
+      ['锁上个人资料', '约 1–3 秒'],
+      ['手机批准来回', '约 5–20 秒'],
+    ], [
+      ['Windows 锁屏', '约 1 秒'],
+      ['Windows 解锁屏幕', '约 2–5 秒'],
+    ],
   ];
 
   function password(add, m, d, viewer, ctx) {
@@ -142,7 +145,8 @@
       <small>${esc(cut(m.recovery_set?.at, stamp))} · 恢复演练另算</small> ${link(route('/live/backup/?id=password_center_recovery_sets'), '副本详情 · 备份')}</section>`, '',
       '过期提醒按每天检查结果更新。恢复集完整表示登记的副本都已核对。');
     add('desktop-speed', '电脑上这几步有多快', '一次性快照',
-      `<div class="pp-speeds">${desktopTimings.map(([label, duration, kind]) => `<div><b>${esc(label)}</b><strong>${esc(duration)}</strong><small>12月1日 · ${esc(kind)}</small></div>`).join('')}</div>`, '',
+      `<div class="pp-speeds">${desktopTimings.map(line => `<div class="pp-speed-line">${line.map(([label, duration, moment = '12月1日 · 估算']) =>
+        `<div><b>${esc(label)}</b><strong>${esc(duration)}</strong><small>${esc(moment)}</small></div>`).join('')}</div>`).join('')}</div>`, '',
       '按电脑已醒、验证设备已就绪估算。解开资料包含本人确认，手机批准包含来回等待，解锁屏幕从登录界面开始计。');
     history(add, ctx);
     add('more-data', '更多数据', job, `<div class="pp-readouts">${rows(m, [
