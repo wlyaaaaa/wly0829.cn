@@ -130,7 +130,7 @@ body[data-equipment-project="localocr"] .pj-interface figcaption { font-size: 11
 .eq-stat-copy { color: #5d5c56; font-size: 14px; }
 .eq-links { display: flex; flex-wrap: wrap; gap: 4px 13px; margin-top: 7px; }
 .eq-release { margin-top: 10px; padding: 8px; border: 1px solid var(--hair); border-radius: 10px; }
-.eq-release-stats { grid-template-columns: 1fr 1fr minmax(max-content, 1.3fr); align-items: start; }
+.eq-release-stats { grid-template-columns: 1fr 1fr minmax(max-content, 1.3fr); }
 .eq-release-stats > div:last-child > strong { display: flex; align-items: baseline; gap: 7px; }
 .eq-release-stats a { flex: 0 0 auto; font-size: 13px; }
 .eq-card-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -218,7 +218,8 @@ body[data-equipment-project="localocr"] .pj-interface figcaption { font-size: 11
 .stream-arrow b { display: block; margin-top: -5px; text-align: center; font-size: 27px; }
 .stream-client > i { width: clamp(47px, 6vw, 86px); border-color: #63808b; background: linear-gradient(145deg, #eefaff, #b7dcec); }
 .stream-client > i::after { left: -8%; width: 116%; height: 5px; border: 1px solid #63808b; border-radius: 0 0 5px 5px; background: #e5f0f4; }
-.stream-current { --stream-label: max-content; padding-inline-start: 18px; border-inline-start: 1px solid var(--hair); }
+.stream-current { --stream-label: 6.5em; padding-inline-start: 18px; border-inline-start: 1px solid var(--hair); }
+.stream-unit { white-space: nowrap; }
 .stream-status > span { font-size: 18px; font-weight: 750; }
 [data-equipment="sunshine-remote-streaming"] :is(.stream-current, #reach, #more-data, .stream-checks) .eq-row {
   display: grid; grid-template-columns: var(--stream-label, minmax(0, .85fr)) minmax(0, 1fr); align-items: baseline; padding-block: 8px;
@@ -249,3 +250,8 @@ body[data-equipment-project="localocr"] .pj-interface figcaption { font-size: 11
 #pj-hero[data-full-art] .card__tint { display: none; }
 .page--project #pj-hero[data-full-art][data-pic="left"] .card__body { padding-left: 41%; }
 .page--project #pj-hero[data-full-art][data-pic="right"] .card__body { padding-right: 48%; }
+@media (max-width: 1100px) {
+  [data-equipment-project="sunshine-remote-streaming"] #pj-hero[data-full-art].card[data-pic] .card__pic {
+    mask-image: linear-gradient(to right, transparent 49%, #000 65%);
+  }
+}
