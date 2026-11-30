@@ -544,12 +544,30 @@
     if (key) { const b = cells[key].querySelector(`[data-kind="${unlock ? 'unlock' : locking ? 'close' : 'open'}"]`); if (b) wrap.style.setProperty('--nx', (b.getBoundingClientRect().left + b.offsetWidth / 2 - wrap.getBoundingClientRect().left) + 'px'); }
   }
   const offlineNote = document.querySelector('.auth-offline');
+  const directoryFault = document.querySelector('[data-directory-fault]');
+  function renderDirectoryFault() {
+    const row = state?.automatic_results?.['35'];
+    directoryFault.hidden = disconnected || row?.state !== 'error';
+    if (directoryFault.hidden) { directoryFault.textContent = ''; return; }
+    if (meta.viewer?.kind !== 'owner') { directoryFault.textContent = '个人资料现在的状态暂时确认不了'; return; }
+    const at = Date.parse(row.at);
+    const time = Number.isFinite(at) ? window.Live.stamp(at).slice(dayOf(at) === dayOf(clock() * 1000) ? -5 : 0) + ' ' : '';
+    if (row.kind === 'stopped') {
+      directoryFault.textContent = `看守个人资料的程序 ${time}${time ? '起' : ''}没在运行，资料现在锁没锁确认不了；它恢复后这一行自动消失`;
+      return;
+    }
+    directoryFault.replaceChildren(`看守个人资料的程序 ${time}检查时出错：`);
+    // 长错误码按原样留着，窄卡里允许折行。
+    for (const part of (row.detail || '程序没记下原因').match(/.{1,16}/gsu)) directoryFault.append(part, document.createElement('wbr'));
+    directoryFault.append('；资料现在锁没锁确认不了，修好后这一行自动消失');
+  }
   function render() {
     const missingStatus = '请刷新以核对授权状态。';
     const staleStatus = '状态不是最新的，刷新后再试';
     const now = disconnected ? Date.parse(meta.at) / 1000 : clock();
     if (unlocking() && !busy && !canOfferWindowsUnlock()) setOpen(null);
     offlineNote.hidden = !disconnected;
+    renderDirectoryFault();
     cancelButton.disabled = busy && !attempt;
     for (const [key, cell] of Object.entries(cells)) {
       const grant = state?.[fields[key]], active = key === 'win' ? grant?.state === 'unlocked' : remainingMinutes(grant, now) > 0;
