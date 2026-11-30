@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import html
 import json
+import math
 import os
 import posixpath
 from urllib.parse import unquote, urlsplit
@@ -32,12 +33,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
 from importlib import import_module
 from importlib.metadata import version
+from io import BytesIO
 from tempfile import TemporaryDirectory
 from fontTools import __version__ as FONTTOOLS_VERSION
 from fontTools.ttLib import TTFont
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 from bs4 import BeautifulSoup
 from pygments import lex
 from pygments.lexers import JavascriptLexer
@@ -1405,11 +1407,80 @@ def finish_page_heads():
         path.write_text(text, encoding='utf-8')
 
 
+# 1440、900、4K 横竖 150% 中图像内容框的最大 CSS 尺寸，已扣掉边框。
+INTERFACE_GRID_BOX = (336, 243.8125)
+INTERFACE_PROJECT_BOXES = {
+    'steam-millennium-config-backup': (426, 309.265625),
+    'pcconfig': (131.328125, 235.015625),
+    'wly0829.cn': (338, 245.265625),
+}
+# 通行密钥弹窗的卡片沿用已采用的横裁，弹窗仍读取整张竖图。
+INTERFACE_CROPS = {'/live/project/interfaces/passwordcenter/08.webp': (0, 43, 868, 645)}
+
+
+def interface_thumb_width(project, index, count, image):
+    if project == 'agents':
+        page_count = min(4, count - (index // 4) * 4)
+        if page_count == 4:
+            box = (181.1875, 110)
+        else:
+            # 少于四张时图片框高度随相邻卡片伸展，按列宽封顶。
+            box = (376.359375 if page_count <= 2 else 181.1875, math.inf)
+    elif count == 1:
+        box = (770.796875, math.inf)
+    else:
+        box = INTERFACE_PROJECT_BOXES.get(project, INTERFACE_GRID_BOX)
+    return math.ceil(2 * min(box[0], box[1] * image.width / image.height))
+
+
+def build_interface_thumbnails():
+    manifest = SITE / 'live/project/interface-data.json'
+    if not manifest.is_file():
+        return
+    projects = json.loads(manifest.read_text(encoding='utf-8'))
+    count = 0
+    for project, shots in projects.items():
+        for index, shot in enumerate(shots):
+            thumb_url, original_url = shot[:2]
+            original = SITE / original_url.lstrip('/')
+            raw = original.read_bytes()
+            crop = INTERFACE_CROPS.get(original_url)
+            with Image.open(original) as source:
+                image = ImageOps.exif_transpose(source)
+                if crop:
+                    image = image.crop(crop)
+                width = min(image.width, interface_thumb_width(project, index, len(shots), image))
+                if width == image.width and not crop:
+                    shot[0] = original_url
+                    continue
+                if not thumb_url or thumb_url == original_url:
+                    thumb_url = '/' + original.with_name(original.stem + '-thumb.webp').relative_to(SITE).as_posix()
+                key = hashlib.sha256(raw + f'interface-{width}-{crop}-q82-lanczos-v1'.encode()).hexdigest()
+                cached = ART_CACHE / f'thumb-{key}.webp'
+                if not cached.exists():
+                    height = math.ceil(image.height * width / image.width)
+                    mode = 'RGBA' if image.has_transparency_data else 'RGB'
+                    resized = image.convert(mode).resize((width, height), Image.LANCZOS)
+                    encoded = BytesIO()
+                    resized.save(encoded, 'WEBP', quality=82, method=6, alpha_quality=100, exact=True,
+                                 icc_profile=image.info.get('icc_profile'))
+                    atomic_write_bytes(cached, encoded.getvalue())
+            if cached.stat().st_size >= len(raw) and not crop:
+                shot[0] = original_url
+                continue
+            shutil.copy2(cached, SITE / thumb_url.lstrip('/'))
+            shot[0] = thumb_url
+            count += 1
+    manifest.write_text(json.dumps(projects, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+    print(f'实况项目界面：生成 {count} 张卡片缩略图', flush=True)
+
+
 def build_live():
     source = S / 'live'
     if source.is_dir():
         shutil.copytree(source, SITE / 'live', ignore=shutil.ignore_patterns(
             '_fixtures', '__pycache__', '*.py', '*.ps1', '*.md', 'pages.json'))
+        build_interface_thumbnails()
 
 
 def build_live_fallback():

@@ -18,6 +18,10 @@ npm run preview -- --host 127.0.0.1 --port 5194
 
 `site-v2/first-layer/rules-page/demo/` 的 `index.html` 和 `topic-*.html` 由活动规则生成，作为本地构建产物忽略。模板、样式和脚本仍在仓库。正式更新时把确应上线的规则首页和变化专题列进选页；构建回执的 `source_commit` 应与本轮源码提交一致。
 
+实况项目详情的「界面」卡由组装从登记的原图生成 WebP 缩略图，按四种电脑验收版式里的最大实际显示宽度取两倍。弹窗读取压过的全尺寸图片。新的界面图源和登记写法见 [实况项目界面图](../site-v2/site-assembly/AGENTS.md#实况项目界面图)。
+
+组装整站时 `压图.py` 先清理未引用的素材，再对保留的 PNG 和静态无损 WebP 尝试压小。已有损 WebP、JPEG 和矢量图沿用已有编码，首页已定稿的透明标题层保留原字节。OSS 改写和发布后旧对象回收沿用下文入口。
+
 内容缓存放在忽略的 `.cache/site-assembly/`，删除后自动重建；规则页缓存包含当前活动规则指针、实际规则和模板内容。`python -B -X utf8 scripts/build-site.py --full --cache-dir .cache/cold-build` 用一个新的空缓存目录验证全冷构建。`python -B -X utf8 tests/test_incremental_build.py` 会实际改一页、对比增量与空缓存构建的完整文件名和 SHA-256（构建回执含时钟与耗时，单独排除），最后还原源文件。
 
 ## 扫描与公开词检查
