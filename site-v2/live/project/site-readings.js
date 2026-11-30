@@ -205,7 +205,7 @@
     return { ...data, sections, siteMetrics };
   }
   const relationLabel = {
-    same: '与线上是同一版', older: '早于线上那版，没有待发的新组装',
+    same: '与线上是同一版', older: '<span class="site-no-break">早于线上那版</span>，没有待发的新组装',
     newer: '比线上版新，有一次本地组装待发布', diverged: '本地和线上来自不同分支',
   };
   let publicComparison;
@@ -229,7 +229,7 @@
       publicComparison = { key, result };
     }
     publicComparison.result.then(text => {
-      if (text && slot.isConnected && slot.dataset.siteBuildRelation === key) slot.textContent = ' · ' + text;
+      if (text && slot.isConnected && slot.dataset.siteBuildRelation === key) slot.innerHTML = ' · ' + text;
     });
   }
   function probeRow(name, tone, status, detail = '', detailClass = '') {
@@ -240,7 +240,7 @@
     const desktop = r ? probeRow('台式机外网通道', r.state, r.state === 'ok' ? '都通' : r.text,
       esc(r.state === 'ok' ? [r.at && `上次 ${r.at}`, '4 条线路'].filter(Boolean).join(' · ') : r.detail)) : '';
     const google = results?.['11'] ? probeRow('Google 云端巡检', 'missing', '出事才报',
-      '每 10 分钟从外面查一次；电脑连不上、通知程序停了或通知发不出去时才发邮件') : '';
+      '每 10 分钟从外面查一次；电脑连不上、通知程序停了或通知发不出去时才发邮件', 'site-google-note') : '';
     return desktop || google ? `<ul class="site-probes site-external-monitors">${desktop}${google}</ul>` : '';
   }
   function edgeRelease(row, publishedAt, attemptParts, siteTone) {
@@ -252,7 +252,7 @@
       const status = paused ? `自动发布暂停${r.at ? ` · ${r.at} 起` : ''}`
         : r.state === 'ok' && r.at ? `上次发布 ${r.at}` : r.text;
       const detail = [!paused && r.detail && esc(r.detail), deployed && row.deployment_message &&
-        `线上用的是 ${esc(deployed)} 那次部署：${esc(row.deployment_message)}`].filter(Boolean).join('<br>');
+        `线上用的是 ${esc(deployed)} 那次部署（${esc(row.deployment_message)}）`].filter(Boolean).join('<br>');
       edge = probeRow('EdgeOne', paused ? 'missing' : r.state, status, detail, 'site-edge-deployment');
     }
     return `<div class="site-release-line"><h3>最近一次发布</h3><ul class="site-probes">${website}${edge}</ul></div>`;
@@ -280,7 +280,7 @@
       ? published.passed === published.total ? `回读 ${number(published.total)} 页都通过` : `回读 ${number(published.passed)}/${number(published.total)} 页通过` : '';
     const publishedAt = published.at || m.published?.at, localAt = local.at || m.pages?.at;
     const commit = attempt.source_commit || (attempt.completed_at?.slice(0, 16) === publishedAt?.slice(0, 16) ? published.source_commit : '');
-    const attemptParts = [state, elapsed, commit && `源码 ${commit.slice(0, 7)}`].filter(Boolean).map(esc);
+    const attemptParts = [esc(state || ''), elapsed && `<span class="site-no-break">${esc(elapsed)}</span>`, commit && `源码 ${esc(commit.slice(0, 7))}`].filter(Boolean);
     if (commit === published.source_commit && readback) attemptParts.push(`<span class="site-readback">${esc(readback)}</span>`);
     return `<div class="site-halves">
       <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul>${viewer === 'owner' ? externalReadings(results) : ''}<ul class="site-expiries">${expiry}</ul>
@@ -289,7 +289,7 @@
       <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
         ${edgeRelease(results?.['15'], publishedAt, attemptParts, state ? 'warn' : publishedAt ? 'ok' : 'missing')}
         ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · <span class="site-readback">${esc(readback)}</span>` : ''}</p>` : ''}
-        <p>本地最近一次组装：${esc([when(localAt), relationLabel[local.relation]].filter(Boolean).join(' · ') || N)}<span data-site-build-relation></span></p>
+        <p>本地最近一次组装：${[esc(when(localAt)), Object.hasOwn(relationLabel, local.relation) && relationLabel[local.relation]].filter(Boolean).join(' · ') || esc(N)}<span data-site-build-relation></span></p>
         <p>${link(rules, '网站上的规则正文是哪一版 · AI 百工谱', 'site-go')}</p>
         ${link(release, '网站发布回执 · 自动任务', 'site-go')}${agoCut(publishedAt)}</section></div>`;
   }

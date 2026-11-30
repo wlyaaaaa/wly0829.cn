@@ -91,8 +91,7 @@
       if (!r) return '';
       const pending = row.pending_count;
       const status = id === '24' && r.state === 'ok' && pending === 0 ? [r.at && `上次 ${r.at}`, '没有待补的'].filter(Boolean).join(' · ')
-        : r.state === 'error' && r.at && Number.isInteger(pending) && id === '22' ? `${r.at} 起没动，还有 ${pending} 份没入库`
-          : r.state === 'error' && r.at && Number.isInteger(pending) && id === '24' ? `${r.at} 起有 ${pending} 份没补进去` : r.inline;
+        : r.state === 'error' && r.at && Number.isInteger(pending) && id === '24' ? `${r.at} 起有 ${pending} 份没补进去` : r.inline;
       return `<div class="ta-automatic-reading" data-state="${r.state}"><b${explanation ? ` title="${esc(explanation)}"` : ''}>${name}</b><span><i aria-hidden="true"></i>${esc(status)}</span></div>`;
     }).join('');
     return rows ? `<div class="ta-automatic-readings">${rows}${description ? `<small>${esc(description)}</small>` : ''}</div>` : '';
@@ -100,7 +99,7 @@
   // —— 记全了吗：近 24 小时没记上几分钟＋最近 7 天每天的小柱（今天那根到现在为止） ——
   function missedCard(p, days, viewer) {
     const m = p.m('missed'), dm = p.m('days');
-    const readings = automaticRows(p.automatic, [['21', '时间记录数据库'], ['22', '采到的记录写进库'], ['24', '断网后补记', '断网时先存本机、接通后补进去']]);
+    const readings = automaticRows(p.automatic, [['21', '时间记录数据库'], ['24', '断网后补记', '断网时先存本机、接通后补进去']]);
     if (!m && !days.length && !readings) return '';
     const sec = n(m, 'seconds'), val = v(m), parts = [];
     if (finite(val.collection_gap_seconds)) parts.push(`采集断了 ${int(val.collection_gap_seconds)} 秒`);
@@ -129,19 +128,26 @@
   }
 
   // —— 新到哪儿：最新一条记到几点＋采集、入库、网页三个时刻 ——
-  const STATE = { healthy: '正常' };
+  const STATE = { healthy: '正常', degraded: '有积压或错误', error: '出错' };
   function freshCard(p) {
     const latest = p.m('latest'), mem = p.m('memory'), pipe = p.m('pipeline'), pv = v(pipe);
-    if (!latest && !pipe && !mem) return '';
+    const ingest = p.automatic?.['22'], ingestAt = ingest?.recovered_at || ingest?.at;
+    const useIngest = ['ok', 'error', 'recovered'].includes(ingest?.state) && zoned(ingestAt) &&
+      (!zoned(pv.ingest_at) || Date.parse(ingestAt) >= Date.parse(pv.ingest_at));
+    if (!latest && !pipe && !mem && !useIngest) return '';
     const at = typeof latest?.value === 'string' ? latest.value : '';
     const head = at ? big(esc(hm(at) || mdTime(at)), '') + `<p class="ta-line">最新一条记到 ${esc(md(at))}</p>` : latest?.text ? `<p class="ta-line">最新一条记到 ${esc(latest.text)}</p>` : '';
-    const steps = [['采集', pv.capture_until, pv.capture_state], ['入库', pv.ingest_at, pv.ingest_state], ['网页更新', pv.export_at, null]].filter(s => zoned(s[1]));
-    const flow = steps.length ? `<ol class="ta-flow" style="--n:${steps.length}">${steps.map(([k, t, state]) => {
+    const ingestStep = useIngest ? ['入库', ingestAt, ingest.state === 'error' ? 'error' : 'healthy', ingest.state === 'error' ? ingest.detail : '']
+      : ['入库', pv.ingest_at, pv.ingest_state];
+    const steps = [['采集', pv.capture_until, pv.capture_state], ingestStep, ['网页更新', pv.export_at, null]].filter(s => zoned(s[1]));
+    const flow = steps.length ? `<ol class="ta-flow" style="--n:${steps.length}">${steps.map(([k, t, state, detail]) => {
       const bad = state && state !== 'healthy';
-      return `<li class="${bad ? 'is-bad' : ''}" title="${esc(`${k}${state ? `：${STATE[state] || state}` : ''}，${mdTime(t)}`)}"><i></i><b>${esc(k)}${bad ? ` · ${esc(STATE[state] || state)}` : ''}</b><span>${esc(when(t, at))}</span></li>`;
+      return `<li class="${bad ? 'is-bad' : ''}" title="${esc(`${k}${state ? `：${STATE[state] || state}` : ''}，${mdTime(t)}${detail ? ` · ${detail}` : ''}`)}"><i></i><b>${esc(k)}${bad ? ` · ${esc(STATE[state] || state)}` : ''}</b><span>${esc(when(t, at))}</span></li>`;
     }).join('')}</ol>` : '';
+    const pendingFiles = useIngest && finite(ingest.pending_count) ? ingest.pending_count : pv.pending_files;
+    const pendingBytes = !useIngest || Date.parse(ingestAt) === Date.parse(pv.ingest_at) ? pv.pending_bytes : pendingFiles === 0 ? 0 : null;
     const small = [finite(pv.pending_events) && `待写 ${int(pv.pending_events)}`, finite(pv.write_failures) && `写入失败 ${int(pv.write_failures)}`,
-      finite(pv.pending_files) && `待入库文件 ${int(pv.pending_files)}`, finite(pv.pending_bytes) && (pv.pending_bytes ? `待入库 ${size(pv.pending_bytes)}` : '待入库字节 0'),
+      finite(pendingFiles) && `待入库文件 ${int(pendingFiles)}`, finite(pendingBytes) && (pendingBytes ? `待入库 ${size(pendingBytes)}` : '待入库字节 0'),
       pv.error_kind && `出错：${pv.error_kind}`].filter(Boolean).join(' · ');
     const memLine = finite(mem?.value) ? `采集程序最高占内存 ${one(mem.value)} MB` : '';
     const body = head + flow + (small || memLine ? `<p class="ta-small">${[small, memLine].filter(Boolean).map(esc).join('<br>')}</p>` : '');
