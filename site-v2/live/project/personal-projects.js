@@ -57,7 +57,7 @@
     return metric?.value == null && !metric?.hidden && !metric?.hidden_block ? unavailable : U.fieldHtml(metric, { kind: viewer }) || unavailable;
   };
   const row = (label, value, extra = '') => `<div class="pp-row"><span>${label}</span><strong>${value}</strong>${extra}</div>`;
-  const stat = (label, value, unit = '') => `<div><span>${label}</span><strong>${esc(value)}${value !== unavailable && unit ? ` <small>${unit}</small>` : ''}</strong></div>`;
+  const stat = (label, value, unit = '', extra = '') => `<div><span>${label}</span><strong>${esc(value)}${value !== unavailable && unit ? ` <small>${unit}</small>` : ''}</strong>${extra}</div>`;
   const notes = (kind, m) => m?.at ? `${kind} ${date(m.at)}` : unavailable;
   let artifactState, artifactWatch;
 
@@ -113,12 +113,11 @@
       <p>${esc(restoreScope || unavailable)}</p>
       ${row('记着的插件', plugins ? `${n(plugins.count)} 个（启用 ${n(plugins.enabled)}）` : unavailable, detail(m.plugins))}
       ${row('记着的皮肤', themes ? `${n(themes.count)} 套（正在穿：${esc(active == null ? unavailable : active || '默认皮肤')}）` : unavailable, detail(m.themes))}
-      <p class="pp-muted">旧衣橱最后一份异盘副本<br>${replicaText || unavailable}</p>`, m.plugins, '可直接带回的文件和清单分开。插件和皮肤取最近一次比对。', '插件、皮肤 截止');
-    add('history', '换装记录', '每一份比上一份多了、少了哪个插件，换了哪套皮肤',
-      `${row('每份衣橱的换装记录', `${field(m.history, viewer)} 条`, detail(m.history))}<p class="pp-muted">每周备份停用后不再新增，历史照留。</p>`,
-      m.history, '按留存的衣橱逐份比较。');
+      <p class="pp-muted">旧衣橱最后一份异盘副本<br>${replicaText || unavailable}</p>
+      ${row('每份衣橱的换装记录', `${field(m.history, viewer)} 条`, detail(m.history))}<p class="pp-muted">每一份都能看比上一份多了、少了哪个插件，换了哪套皮肤。每周备份停用后不再新增，历史照留。${m.history?.at && m.history.at !== m.plugins?.at ? ` ${notes('换装记录截止', m.history)}` : ''}</p>`,
+      m.plugins, '可直接带回的文件和清单分开。插件和皮肤取最近一次比对。', '插件、皮肤 截止');
     add('more-data', '更多数据', '', `${table(m, viewer, ['plugin_files', 'theme_files'])}<p class="pp-muted">${notes('截止', m.plugin_files)}</p>
-      ${table(m, viewer, ['docs_files', 'code_files', 'config_files', 'tracked_files', 'code_chars'])}`,
+      ${table(m, viewer, ['docs_files', 'code_files', 'config_files', 'tracked_files', ...(Number.isFinite(d.size?.code_chars) ? [] : ['code_chars'])])}`,
       { at: d.size?.at }, '插件和皮肤文件来自 Steam 比对。项目规模取最近一次清点。');
   }
 
@@ -130,29 +129,34 @@
     }).join('');
   }
 
+  const scaleStats = (metrics, keys, withDetails = false) => `<div class="pp-stats">${keys.map(key => metrics[key]).filter(Boolean).map(m => stat(U.fieldText(m.label), n(m.value), m.unit, withDetails ? detail(m) : '')).join('')}</div>`;
+
   function emerald(d, viewer, add) {
     const m = d.readings, v = key => field(m[key], viewer), session = m.session?.value;
     const status = key => m[key]?.value == null ? unavailable : U.fieldText(m[key], viewer);
-    const seconds = m.idle_seconds?.value, idle = Number.isFinite(seconds) ? `闲置 ${Math.floor(seconds / 60)} 分钟${seconds % 60 ? ` ${seconds % 60} 秒` : ''}启动` : `闲置启动时间${unavailable}`;
-    add('bubbles', '泡泡屏保', '开关、目标与这次常驻的实测状态。', `<p class="pp-idle">${idle} ${old(m.status)}</p>
+    const seconds = m.idle_seconds?.value, idle = Number.isFinite(seconds) ? `闲置 ${Math.floor(seconds / 60)} 分钟${seconds % 60 ? ` ${seconds % 60} 秒` : ''}启动` : '';
+    add('bubbles', '泡泡屏保', '开关、目标与这次常驻的实测状态。', `${idle ? `<p class="pp-idle">${idle} ${old(m.status)}</p>` : ''}
       <div class="pp-stats">${stat('开关', status('enabled'))}${stat('快捷键', ({ 能: '已注册', 不能: '未注册' })[m.hotkey?.value] || status('hotkey'))}
       ${stat('出错后自己再试', status('retry'))}${stat('连续画面故障', n(m.consecutive_failures?.value), '次')}</div>
       <p>这次启动 ${session?.since ? `${date(session.since)} 起：试着放 ${n(session.attempts)} 次，出错 ${n(session.failures)} 次` : unavailable}</p>
       ${m.last_failure?.value ? `<p>上次出错：${v('last_failure')}</p>` : ''}`, m.status,
-      `可用实体屏：${v('target')}。等待时间取自正在运行的翠幕屏保，${notes('读于', m.idle_seconds)}。快捷键只表示已注册。试放、出错从本次启动起算。`);
+      `可用实体屏：${v('target')}。${idle ? `等待时间取自正在运行的翠幕屏保，${notes('读于', m.idle_seconds)}。` : ''}快捷键只表示已注册。试放、出错从本次启动起算。`);
     const monitor = m.wallpaper_monitors?.value, yes = m.background?.value;
     add('background', '壁纸和锁屏', '', `<div class="pp-big"><strong>${v('background')}</strong><span>${yes === '是' ? '还是选好的那张' : ''} ${old(m.background)}</span></div>
       ${row('核验时壁纸匹配的屏幕', monitor?.total != null ? `${n(monitor.matched)}/${n(monitor.total)} 块` : unavailable)}
       <p class="pp-muted">含 Windows 记住的离线屏，和上一项是同一次核验。</p>`, m.background, '这是 Windows 壁纸与锁屏设置核验。');
-    add('more-data', '更多数据', '', table(m, viewer, ['tracked_files', 'docs_files', 'code_files', 'config_files']), { at: d.size?.at }, '从 Git 跟踪的文件统计自有文档、代码和配置。');
+    add('more-data', '更多数据', '', scaleStats(m, ['tracked_files', 'docs_files', 'code_files', 'config_files'], true), { at: d.size?.at }, '从 Git 跟踪的文件统计自有文档、代码和配置。');
   }
 
   function github(d, viewer, add) {
     const m = d.readings, source = m.contribution_days, mirror = m.mirror_observed;
+    const snake = '/live/project/interfaces/wlyaaaaa/contribution-20261129.webp';
+    const fullSnake = 'https://raw.githubusercontent.com/wlyaaaaa/wlyaaaaa/output/github-contribution-grid-snake.svg';
     const coverage = `图上覆盖 ${date(m.coverage_start?.value, 'year')} 至 ${date(m.data_through?.value, 'year')}，共 ${n(m.calendar_days?.value)} 格`;
     add('contribution-snake', '贡献小蛇', coverage, `<div class="pp-stats">
       ${stat('最长一段连续', n(m.longest_streak?.value), '天')}${stat('最近一天有贡献', date(m.last_active?.value))}</div>
-      <div class="pp-mirror">${stat('GitHub 生成', date(source?.at))}<b aria-hidden="true">→</b>${stat('本机取到', date(mirror?.value))}${old(mirror || source)}</div>`,
+      <div class="pp-mirror">${stat('GitHub 生成', date(source?.at))}<b aria-hidden="true">→</b>${stat('本机取到', date(mirror?.value))}${old(mirror || source)}</div>
+      <a class="pp-snake-link" href="${fullSnake}" target="_blank" rel="noopener"><img class="pp-snake" data-preview-src="${snake}" width="1440" height="253" decoding="async" alt="GitHub 贡献小蛇，截图截至 11 月 29 日"><span>11 月 29 日预览 · 点开看最新贡献图 ›</span></a>`,
       mirror, '贡献天数、覆盖日期及图取同一次 GitHub 输出。本机每次取到后记成功时间。');
     const profile = m.image_kinds != null;
     const mark = value => value === unavailable ? value : `<b class="pp-no-split">${esc(value)}</b>`;
@@ -182,7 +186,7 @@
       ${row('上次核对主题文件与本仓一致吗', field(m.theme_files, viewer))}
       <p class="pp-muted">上次只核对了配置和目标文件，没试导出。</p>`,
       m.theme, '安装、菜单或样张改动时核对。三种导出菜单的明细从页首 3/3 那格打开。', '核对于');
-    add('more-data', '更多数据', '', table(m, viewer, ['pdfs', 'previews']), m.pdfs, '按项目里公开的样张与预览文件核对。');
+    add('more-data', '更多数据', '', scaleStats(m, ['pdfs', 'previews']), m.pdfs, '按项目里公开的样张与预览文件核对。');
   }
 
   function board(d, viewer, graph, el) {

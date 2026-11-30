@@ -48,7 +48,8 @@
   const chev = '<span class="more__chev">›</span>';
   // 档案名只在右括号后换行（“【6期】”和后面那段各自不断开）；特别长、没有标点的一段才按字换行
   const nameHtml = text => String(text).split(/(?<=[】）)\]])/).map(c => [...c].length <= 12 ? `<span class="wc-nw">${esc(c)}</span>` : esc(c)).join('<wbr>');
-  const tagName = () => U.visitorHiddenTag('这份档案的名称', '名称是真实的聊天对象；条数、日期、留住多少和检查结果访客照样看得到', 'owner');
+  const tagName = viewer => U.visitorHiddenTag('具体档案名称', '访客仍可看消息条数、完成时间和检查结果', viewer);
+  const DETAIL_BLURBS = { owner_archives: '逐份查档案和核对结果', archive_records: '看每份完成于何时', gap_reasons: '哪些图片语音没取到', identity_versions: '看说话人版本的覆盖', environment: '看工具环境检查结果' };
 
   // —— 数据：读数照原来的 ID 在 sections 里找；后台新给的三项（local_messages、night_read、night_check）同样按 ID 找 ——
   function read(raw) {
@@ -205,7 +206,7 @@
       const media = finite(r.media) ? r.media : null, saved = finite(r.saved) ? r.saved : null, p = media ? Math.min(1, (saved || 0) / media) : 0;
       const state = typeof r.state_text === 'string' ? r.state_text : '';
       const ok = /通过/.test(state) && !/未通过|没通过/.test(state);
-      return `<div class="wc-tr"><span class="wc-td wc-td--name"><b>${nameHtml(U.fieldText(r.text ?? r.name ?? `档案 ${i + 1}`, viewer))}</b>${tagName()}</span>
+      return `<div class="wc-tr"><span class="wc-td wc-td--name"><b>${nameHtml(U.fieldText(r.text ?? r.name ?? `档案 ${i + 1}`, viewer))}</b></span>
         <span class="wc-td wc-td--num">${finite(r.messages) ? `${esc(int(r.messages))} 条` : ''}</span><span class="wc-td">${esc(r.latest || '')}</span>
         <span class="wc-td wc-td--media">${media ? `<span class="wc-mbar"><i style="width:${(p * 100).toFixed(1)}%"></i></span><span class="wc-mnum">${esc(saved != null ? int(saved) : '')}/${esc(int(media))}</span>` : ''}</span>
         <span class="wc-td">${state ? `<span class="wc-check${ok ? ' is-ok' : ''}">${ok ? dot('passed') : ''}${esc(ok ? '通过' : state)}</span>` : ''}</span>
@@ -218,7 +219,7 @@
     const notes = notesOf([v.sec('archives')?.note, archives?.scope, msgs?.note && `存档条数：${msgs.note}`, local?.note && `本机一共：${local.note}`, m(lists.section || 'owner_archives')?.note]);
     const sectionMetric = m(lists.section || 'owner_archives'), tags = sectionMetric?.note ? { [sectionMetric.note]: U.visitorLabel(sectionMetric, 'note', '这一句说明', viewer) } : {};
     const all5 = total ? `<a class="more wc-all" href="${esc(records(lists.section || 'owner_archives'))}">全部 ${esc(int(total))} 份 ${chev}</a>` : '';
-    return `<section class="pj-card glass wc-card wc-arch" id="artifacts"><div class="wc-head"><b>AI 存过档的聊天</b></div>
+    return `<section class="pj-card glass wc-card wc-arch" id="artifacts"><div class="wc-head"><b>AI 存过档的聊天</b>${tagName(viewer)}</div>
       <p class="wc-lead">只算本人点名、AI 存成档案的这几份，不是本机微信的全部聊天。${hasValidation ? ' 页头「最近产物」按项目登记统计，包含<span class="wc-nw">下方测速卡</span>的真机验收成品。' : ''}</p>
       ${left || right ? `<div class="wc-sum${left && right ? '' : ' is-one'}">${left}${right}${bar}</div>` : ''}${table}${noteBox(notes, tags)}
       <div class="wc-foot">${all5}${explainBtn(notes)}<span class="wc-cut">${esc(mdTime(lists.at) ? `截止 ${mdTime(lists.at)}` : '')}</span></div></section>`;
@@ -285,11 +286,10 @@
     if (!links.length) return [];
     const b = graphBlock('wc-details', '去哪看细节');
     b.group = 'wc-details';
-    U.html(b.viz, `<ul class="wc-links">${links.map(x => `<li><a href="${esc(records(x.section))}"><span>${esc(x.label)}</span>${chev}</a></li>`).join('')}</ul>`, false);
+    U.html(b.viz, `<ul class="wc-links">${links.map(x => `<li><a href="${esc(records(x.section))}"><b>${esc(x.label)}</b>${chev}<small>${esc(DETAIL_BLURBS[x.id] || '')}</small></a></li>`).join('')}</ul>`, false);
     return [b];
   }
-  const COLUMNS = { changes: 0, 'wc-details': 1 };
-  const columns = keys => !keys.every(k => k in COLUMNS) ? null : window.matchMedia?.('(max-width: 899px)').matches ? keys.map(() => 0) : keys.map(k => COLUMNS[k]);
+  const columns = keys => keys.map(() => 0);
 
   window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: {
     adapt, board, columns, noArtifacts: true,

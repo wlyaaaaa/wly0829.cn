@@ -1,8 +1,8 @@
 // 健康参谋（/live/project/?id=personal-health）自己的几块；page.js 只在几处接进来：adapt 改这一页的数据、board 加卡、columns 定卡放哪一栏、noArtifacts 不画通用的“最近产物”。
 // 本人 11-27 定的样子（甲）：读数下面通栏“手环记录齐不齐”（12 个小月历、图例、几天有记录）；
-// 下面左边“AI 答健康问题用到哪天”“更多数据”，中间“AI 能分析哪些数据”，右边“最近的简报”＋最近改动（page.js 画）。
+// 下面左边“AI 答健康问题用到哪天”“更多数据”，中间“AI 能分析哪些数据”，右边“最近的简报”。
 // 原来页上的每个数都还在：并进了这几张卡（攒了多少→月历下一排、几种数据的条数→排行、更多数据两组）。
-// 会越积越多的东西固定大小：月历一年一屏、能往前翻；种类排行露 8 种，其余收起；简报露 5 份。
+// 月历一年一屏、能往前翻；种类排行按空当多露几种；简报分批展开。
 // 每个日期、“截止／核对”都照接口给的字段写，字段没给的那块不画（本人 11-27 14:41 禁令：不显示没人维护的标识）。
 // 数在哪：项目详情 sections 里按 id 找：wear_calendar、collection_summary、record_inventory、brief_list（11-27 后台交的）；其余照旧读 adopted、newest、captured、readable、kinds 和“更多数据”那几项。
 (() => {
@@ -12,7 +12,7 @@
   const OWN = new Set(['wear_calendar', 'collection_summary', 'record_inventory', 'brief_list']);   // 新字段：放在哪一节都从通用卡里拿掉
   const COLUMNS = { 'health-answer': 0, 'health-kinds': 0, 'health-more': 0, artifacts: 1, changes: 1 };
   const NARROW = '(max-width: 1100px)';   // 窗口窄时排成一栏（和 health.css 的 @media 同一个宽度）
-  const TOP = 8, BRIEFS = 5;   // 种类至少露几种（卡比内容高时按空当多露几种，见 fitKinds）、简报露几份
+  const TOP = 8, BRIEF_BATCH = 5;
   let shownKinds = TOP;
   const KIND = { weekly: ['每周取回', 'is-weekly'], on_demand: ['按需取回', 'is-demand'] };
   const RECORDS = section => `/live/records/?project=personal-health&section=${encodeURIComponent(section)}`;
@@ -106,7 +106,7 @@
     }
     cells.push('<i class="is-pad"></i>'.repeat(42 - pad - daysIn(y, m)));   // 每个月都占 6 行，月份下面那行字对齐
     const sum = w.months?.[ym];
-    const label = last < w.start ? '未开始' : first > today ? '还没到'
+    const label = last < w.start || first > today || !sum?.collected_days && !sum?.recorded_days ? '未开始'
       : `记了 ${finite(sum?.recorded_days) ? sum.recorded_days : 0}/${finite(sum?.collected_days) ? sum.collected_days : 0} 天`;
     const quiet = last < w.start || first > today;
     return `<li class="hl-month${quiet ? ' is-quiet' : ''}"><p class="hl-month__name">${m}月</p><div class="hl-cal" role="img" aria-label="${esc(`${m}月：${label}`)}">${cells.join('')}</div><p class="hl-month__sum">${esc(label)}</p></li>`;
@@ -178,13 +178,15 @@
     drawn = sig;
     let cal = wearLock ? `<p class="hl-sub hl-locked">${lock(M.wear, '每天记没记')}</p>` : '';
     if (w?.start) {
-      const months = Array.from({ length: 12 }, (_, i) => monthHtml(w, year, i + 1, today)).join('');
+      const startYear = +w.start.slice(0, 4), startMonth = year === startYear ? +w.start.slice(5, 7) : 1;
+      const months = Array.from({ length: 13 - startMonth }, (_, i) => monthHtml(w, year, i + startMonth, today));
+      if (startMonth > 1) months.unshift(`<li class="hl-month hl-month--start">${esc(md(w.start))}起才有记录</li>`);
       const span = waitSpan(w, year, today);
       const legend = ['full', 'partial', 'none', 'uncollected', 'blank'].map(k => {
         const [cls, , word] = STATE[k], text = k === 'uncollected' && span ? word.replace('）', `：${span}）`) : word;
         return `<li><i class="${cls}"></i><span>${prose(text)}</span></li>`;
       }).join('');
-      cal = `<ol class="hl-months">${months}</ol><ul class="hl-legend">${legend}</ul>`;
+      cal = `<ol class="hl-months" style="--months:${months.length}">${months.join('')}</ol><ul class="hl-legend">${legend}</ul>`;
     }
     const pill = w?.start ? `<span class="hl-year"><button type="button" data-step="-1" aria-label="上一年"${year <= first ? ' disabled' : ''}>‹</button><b>${year}</b><button type="button" data-step="1" aria-label="下一年"${year >= last ? ' disabled' : ''}>›</button></span>` : '';
     wide.innerHTML = `<div class="hl-wear__head"><b class="hl-title">手环记录齐不齐</b>${tag(M.wear, '每天记没记')}${pill}</div>${cal}${stats}`;
@@ -263,17 +265,17 @@
     return minutes.size === 1 ? { cut: `截止 ${mdTime(ats[0])}`, each: false } : days.size === 1 ? { cut: `截止 ${md(ats[0])}`, each: false } : { cut: '', each: true };
   }
   const unitText = m => finite(m?.value) ? `${int(m.value)}${m.unit ? ` ${m.unit}` : ''}` : typeof m?.value === 'string' ? m.value : '';
-  function groupHtml(name, list, extra = '') {
+  function groupHtml(name, list, extra = '', sharedRows = list) {
     const rows = list.filter(m => m.text);
     if (!rows.length) return '';
-    const { cut, each } = groupCut(rows);
+    const { cut, each } = groupCut(sharedRows.filter(m => m.text));
     const tag = [extra, cut].filter(Boolean).join(' · ');
-    return `<div class="hl-grp"><p class="hl-grp__head"><b>${esc(name)}</b>${tag ? `<span>${esc(tag)}</span>` : ''}</p><ul>${rows.map(m => `<li${tip(m.note)}><span>${prose(m.label)}${m.sub ? `<small>${prose(m.sub)}</small>` : ''}${each && md(m.at) ? `<small>截止 ${keep(md(m.at))}</small>` : ''}</span><b>${m.html || esc(m.text)}</b></li>`).join('')}</ul></div>`;
+    return `<div class="hl-grp"><p class="hl-grp__head"><b>${esc(name)}</b>${tag ? `<span>${esc(tag)}</span>` : ''}</p><ul>${rows.map(m => `<li${tip(m.note)}><span>${prose(m.label)}${m.sub ? `<small>${prose(m.sub)}</small>` : ''}${(each || !sharedRows.includes(m)) && md(m.at) ? `<small>截止 ${keep(md(m.at))}</small>` : ''}</span><b>${m.html || esc(m.text)}</b></li>`).join('')}</ul></div>`;
   }
   function briefGap(v) {
     const b = v.briefs, n = v.briefsCount?.value;
     const diff = finite(b?.stored_total) && finite(b?.total) && n === b.stored_total ? b.stored_total - b.total : 0;
-    return diff > 0 ? `比“最近的简报”多的 ${int(diff)} 份，是还没取回完的批次` : '';
+    return diff > 0 ? `多出的 ${int(diff)} 份还没取回` : '';
   }
   function moreHtml(v) {
     const row = (m, label, text = unitText(m), html = '') => !m ? null : hid(m) ? { at: m.at, label: label || m.label, text: '-', html: lock(m, label || m.label) }
@@ -283,23 +285,23 @@
     const ledger = [
       row(v.batches), row(v.history_segments),
       row(win, winDay ? `${winDay}这一轮新存的记录` : '最近一轮新存的记录'),
-      // 现存设备简报照留；比简报卡的“共 N 份”多出的，是还没取回完的批次（brief_list.stored_total − total）
-      v.briefsCount && { ...row(v.briefsCount), sub: briefGap(v) },
       // 种类排行没给时，原来更多数据里的两项条数还放在这里
       ...(kindsHtml(v, false) ? [] : [row(v.steps_records), row(v.sleep_records), row(v.entered_records), row(v.entered_date, '', md(v.entered_date?.value))]),
     ].filter(Boolean);
     const parts = typeof v.code_parts?.value === 'string' ? [...v.code_parts.value.matchAll(/([^\s；;、，,]+)\s*(\d+)\s*行/g)] : [];
-    const partsHtml = parts.length ? parts.map(p => `${esc(p[1])} ${esc(int(+p[2]))} 行`).join(' /<br>') : '';
-    const scale = [row(v.doc_files), row(v.code_files), v.code_parts && row(v.code_parts, '', parts.length ? parts.map(p => `${p[1]} ${p[2]} 行`).join(' / ') : unitText(v.code_parts), partsHtml)].filter(Boolean);
+    const scale = [row(v.doc_files), row(v.code_files),
+      ...(parts.length ? parts.map(p => row(v.code_parts, `${p[1]}代码`, `${int(+p[2])} 行`)) : [row(v.code_parts)]),
+    ].filter(Boolean);
+    const brief = row(v.briefsCount);
     const nightly = scale.length && [v.doc_files, v.code_files, v.code_parts].filter(Boolean).every(m => m.cadence === 'nightly') ? '每晚更新' : '';
-    return [groupHtml('采集底账', ledger), groupHtml('项目规模', scale, nightly)].filter(Boolean).join('');
+    return [groupHtml('采集底账', ledger), groupHtml('项目规模', brief ? [...scale, { ...brief, sub: briefGap(v) }] : scale, nightly, scale)].filter(Boolean).join('');
   }
 
   // —— 最近的简报 ——
-  function briefsHtml(v, viewer, open) {
+  function briefsHtml(v, viewer) {
     if (hid(v.M?.briefs)) return `<p class="hl-sub hl-locked">${lock(v.M.briefs, '最近的简报')}</p>`;
     const b = v.briefs, items = (Array.isArray(b?.items) ? b.items : []).filter(x => zoned(x?.captured_at));
-    const rows = items.slice(0, open ? items.length : BRIEFS).map((x, i) => {
+    const rows = items.map((x, i) => {
       // 取回方式不知道的（旧简报 unknown）不挂签，留空位让后面一列对齐
       const kind = KIND[x.capture_kind], chip = kind ? `<span class="hl-tag ${kind[1]}">${esc(kind[0])}</span>` : '<span></span>';
       const captured = zoned(x.captured_at);
@@ -308,30 +310,77 @@
       // 两版同一颗“在电脑上打开”：本人版用现有打开程序；访客回包没有 open，按钮照摆，点了由共用拦截弹“不是可信设备”的弹窗
       const action = U.artifactAction({ open: x.open || { label: '在电脑上打开' } }, viewer, h => h);
       const act = action ? U.actions({ id: `personal-health-brief-${i}-${x.captured_at}`, title: `简报 ${x.captured_at}` }, [action]) : '';
-      const privacy = act ? U.visitorHiddenTag('这份简报的正文', '打开本人电脑上的简报需要可信设备', viewer) : '';
-      return `<li class="hl-brief"><span class="hl-brief__at">${esc(at)}</span>${chip}<span class="hl-brief__to">${to ? `资料到 ${esc(to)}` : ''}</span><span class="hl-brief__act">${act}${privacy}</span></li>`;
-    }).join('');
-    return rows ? `<ul class="hl-briefs">${rows}</ul>` : '';
+      return `<li class="hl-brief"><span class="hl-brief__at">${esc(at)}</span>${chip}<span class="hl-brief__to">${to ? `资料到 ${esc(to)}` : ''}</span><span class="hl-brief__act">${act}</span></li>`;
+    });
+    if (!rows.length) return '';
+    const list = (start, end) => `<ul class="hl-briefs">${rows.slice(start, end).join('')}</ul>`;
+    const extra = (start, buttonOutside = false) => {
+      const remaining = rows.length - start;
+      if (remaining <= 0) return '';
+      const end = start + (remaining === BRIEF_BATCH + 1 ? remaining : BRIEF_BATCH);
+      const fold = `<div class="fold hl-brief-fold" id="hl-briefs-${start}"><div>${list(start, end)}${extra(end)}</div></div>`;
+      const button = `<button class="more hl-brief-more" type="button" aria-controls="hl-briefs-${start}">
+          <span>还有 ${int(remaining)} 份</span><span>收起</span><span class="more__chev" aria-hidden="true">›</span>
+        </button>`;
+      return buttonOutside ? [`${list(0, start)}${fold}`, button] : fold + button;
+    };
+    const first = window.matchMedia(NARROW).matches ? 8 : 15;
+    if (rows.length <= first) return list(0, first);
+    const [body, button] = extra(first, true);
+    return `<div class="hl-brief-scroll" tabindex="0" role="region" aria-label="简报历史">${body}</div>${button}`;
   }
-  function briefsRight(v, open) {
+  function briefsRight(v) {
     if (hid(v.M?.briefs)) return '';
-    const b = v.briefs, n = (Array.isArray(b?.items) ? b.items : []).length;
+    const b = v.briefs;
     const total = finite(b?.total) ? `共 ${int(b.total)} 份` : '';
-    const all = n > BRIEFS ? `<button type="button" class="hl-all" aria-expanded="${open}">${open ? '收起' : '全部'} <span class="more__chev">›</span></button>` : '';
-    return total || all ? `<span class="hl-head-r">${tag(v.M?.briefs, '最近的简报')}${esc(total)}${total && all ? '<i>·</i>' : ''}${all}</span>` : '';
+    const privacy = U.visitorHiddenTag('简报正文', '打开本人电脑上的简报需要可信设备', viewing);
+    return total ? `<span class="hl-head-r">${privacy}${esc(total)}</span>` : '';
+  }
+  function renderBriefs(host, html) {
+    if (host._html === html) return;
+    const open = new Set([...host.querySelectorAll('.hl-brief-fold.is-open')].map(box => box.id));
+    const previousScroll = host.querySelector('.hl-brief-scroll')?.scrollTop || 0;
+    host.briefResize?.disconnect();
+    U.html(host, html, false);
+    const scroll = host.querySelector('.hl-brief-scroll');
+    if (!scroll) return;
+    const firstList = scroll.firstElementChild;
+    const size = () => scroll.style.maxHeight = `${firstList.offsetHeight}px`;
+    host.briefResize = new ResizeObserver(size);
+    host.briefResize.observe(firstList);
+    size();
+    for (const btn of host.querySelectorAll('.hl-brief-more')) {
+      const box = scroll.querySelector(`#${btn.getAttribute('aria-controls')}`), first = btn.parentElement === host;
+      U.fold(btn, box);
+      if (open.has(box.id)) box._liveOpen();
+      btn.addEventListener('click', () => {
+        if (box.classList.contains('is-open')) {
+          box.getBoundingClientRect();
+          scroll.openedBriefs = box;
+          Promise.allSettled(box.getAnimations().map(animation => animation.finished)).then(() => {
+            if (scroll.openedBriefs !== box || !box.classList.contains('is-open')) return;
+            const top = box.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
+            scroll.scrollTo({ top, behavior: 'smooth' });
+          });
+        } else if (first) {
+          for (const next of box.querySelectorAll('.hl-brief-more[aria-expanded="true"]')) next.click();
+          scroll.scrollTo({ top: 0 });
+        }
+      });
+    }
+    scroll.scrollTop = previousScroll;
   }
 
-  // 原地展开：种类“其余 N 种”、简报“全部”
-  const opened = { kinds: false, briefs: false };
+  // 原地展开种类排行。简报用共用的 fold。
+  const opened = { kinds: false };
   let lastD = null, lastBoard = null;
   document.addEventListener('click', e => {
-    const k = e.target.closest?.('.hl-more-kinds'), a = e.target.closest?.('.hl-all');
-    if (!(k || a) || !lastD) return;
-    if (k) opened.kinds = !opened.kinds; else opened.briefs = !opened.briefs;
-    const v = lastD.healthView, card = k ? 'health-kinds' : 'artifacts', b = blockOf(card);
+    if (!e.target.closest?.('.hl-more-kinds') || !lastD) return;
+    const b = blockOf('health-kinds');
     if (!b) return;
-    if (k) { U.html(b.viz, kindsHtml(v, opened.kinds), false); if (!opened.kinds) refit(); }
-    else { head(b, '最近的简报', briefsRight(v, opened.briefs)); U.html(b.viz, briefsHtml(v, viewing, opened.briefs), false); }
+    opened.kinds = !opened.kinds;
+    U.html(b.viz, kindsHtml(lastD.healthView, opened.kinds), false);
+    if (!opened.kinds) refit();
   });
   const made = new Map();
   const blockOf = key => made.get(key) || null;
@@ -347,14 +396,15 @@
       const b = graphBlock(key, '');
       b.group = key; made.set(key, b);
       head(b, title, right);
-      U.html(b.viz, html, false);
+      if (key === 'artifacts') renderBriefs(b.viz, html);
+      else U.html(b.viz, html, false);
       out.push(b);
     };
     card('health-answer', 'AI 答健康问题用到哪天', answerHtml(v));
     card('health-kinds', 'AI 能分析哪些数据', kindsHtml(v, opened.kinds));
     card('health-more', '更多数据', moreHtml(v));
     // 卡名取“artifacts”：读数那一排“最近产物 ›”（#artifacts）点过来落在这张卡
-    card('artifacts', '最近的简报', briefsHtml(v, viewer, opened.briefs), briefsRight(v, opened.briefs));
+    card('artifacts', '最近的简报', briefsHtml(v, viewer), briefsRight(v));
     refit();
     return out;
   }
@@ -368,7 +418,8 @@
     const row = list.lastElementChild?.offsetHeight || 34;
     const spare = foot.offsetTop - (last.offsetTop + last.offsetHeight) - row;   // 底下留一行的空，不贴死
     const total = (Array.isArray(v.inventory?.items) ? v.inventory.items : []).filter(x => x?.label && finite(x.count)).length;
-    const want = Math.min(total, Math.max(TOP, shownKinds + Math.floor(spare / row)));
+    const want = Math.min(matchMedia(NARROW).matches ? total : Math.min(total, 10),
+      Math.max(TOP, shownKinds + Math.floor(spare / row)));
     if (want === shownKinds) return;
     shownKinds = want;
     U.html(b.viz, kindsHtml(v, false), false);

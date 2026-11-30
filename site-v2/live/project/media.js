@@ -30,14 +30,14 @@
     return `${year ? `${y}年` : ''}${m}月${d}日`;
   };
   const missing = '<p class="pj-note media-missing">待补读数</p>';
-  const cutoff = (m, includePastYear = false) => {
+  const cutoff = (m, includePastYear = false, subject = '') => {
     const at = m?.source_at || m?.at;
     const date = day(at, includePastYear && beijingYear(at) !== beijingYear());
     if (!date) return '';
     const stamp = [date, U.time(at, m.at_precision)].filter(Boolean).join(' ');
     const old = U.isStale(m);
     const label = old && m.value != null ? '数据截至' : m.value == null ? '上次截止' : '截止';
-    return `<small class="media-cut">${U.nowrap(`${label} ${stamp}`)}</small>`;
+    return `<small class="media-cut">${U.nowrap(`${subject}${label} ${stamp}`)}</small>`;
   };
   const icon = name => `<svg class="media-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${{
     book: 'M12 5c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1v15',
@@ -118,13 +118,13 @@
       const privateRow = name === 'private_category', unit = privateRow && privateCount.unit;
       const label = esc(privateRow ? privateCount.display_label : name);
       const tag = privateRow ? U.visitorLabel({ visitor_labels: { $: privateCount.rewrite } }, '$', '这一类的名称', viewer) : '';
-      return `<li><span><i style="--segment:${inks[i % inks.length]}"></i>${label}</span><b>${num(n)}${unit ? ` ${esc(unit)}` : ''}</b>${tag}${name === '旧标签' && old ? `<small>（${old}）</small>` : ''}</li>`;
+      return `<li><span><i style="--segment:${inks[i % inks.length]}"></i>${label}</span><b>${num(n)}${unit ? ` ${esc(unit)}` : ''} <small>${total ? (n * 100 / total).toFixed(1) : 0}%</small></b>${tag}${name === '旧标签' && old ? `<small>（${old}）</small>` : ''}</li>`;
     };
     const counts = ranked.slice(0, 7).map(([, n], i) => [n, inks[i]]);
     if (ranked.length > 7) counts.push([total - counts.reduce((sum, [n]) => sum + n, 0), inks.at(-1)]);
     const shown = ranked.slice(0, 7).map(row);
     return `<div class="media-bar-line">${bar(counts, total)}<b>${total ? 100 : 0}%</b></div>
-      <div class="media-categories"><ul class="media-cat-list">${shown.slice(0, 3).join('')}</ul><ul class="media-cat-list">${shown.slice(3).join('')}</ul></div>
+      <div class="media-categories"><ul class="media-cat-list">${shown.join('')}</ul></div>
       <div class="media-foot"><details class="media-pop"><summary class="more">全部 ${num(ranked.length)} 类 <span class="more__chev">›</span></summary><div><ul class="media-cat-list">${ranked.map(row).join('')}</ul></div></details>${cutoff(m.categories)}</div>`;
   }
 
@@ -133,9 +133,10 @@
     const amount = (n, size) => `<strong>${num(n)} 件 · ${gb(size)}</strong>`;
     const percent = value => phone ? (100 * value / phone).toFixed(1) : '0.0';
     const phoneTypes = p && kinds.slice(0, 2).map(type => `${types[type]} ${num(p[type])}`).join(' · ');
-    return `<div class="media-copy"><b>带在手机上</b>${phone == null ? missing : amount(phone, m.phone_gb?.value)}
-      ${p ? `<span>电脑选好放手机的：${phoneTypes}</span>${bar([[p.image, inks[1]], [p.video, inks[3]]], phone)}<div class="media-copy-key">${kinds.slice(0, 2).map((type, i) => `<span><i style="--segment:${inks[i ? 3 : 1]}"></i>${types[type]} ${num(p[type])} 件（${percent(p[type])}%）</span>`).join('')}</div>` : ''}${cutoff(m.phone)}</div>
-      <div class="media-copy"><b>${icon('cloud')} Google 相册</b>${cloud ? `${amount(cloud.count, cloud.bytes / 2 ** 30)}<span>传到 Google 相册的照片和视频</span>` : missing}${cutoff(m.google_photos)}</div>`;
+    return `<div class="media-copy-wrap"><div class="media-copy"><b>带在手机上</b>${phone == null ? missing : amount(phone, m.phone_gb?.value)}
+      ${p ? `<span>电脑选好放手机的：${phoneTypes}</span>${bar([[p.image, inks[1]], [p.video, inks[3]]], phone)}<div class="media-copy-key">${kinds.slice(0, 2).map((type, i) => `<span><i style="--segment:${inks[i ? 3 : 1]}"></i>${types[type]} ${num(p[type])} 件（${percent(p[type])}%）</span>`).join('')}</div>` : ''}</div>
+      <div class="media-copy"><b>${icon('cloud')} Google 相册</b>${cloud ? `${amount(cloud.count, cloud.bytes / 2 ** 30)}<span>传到 Google 相册的照片和视频</span>` : missing}</div></div>
+      <div class="media-foot">${cutoff(m.phone, false, '手机')}${cutoff(m.google_photos, false, 'Google 相册')}</div>`;
   }
 
   function recent(m, d) {
@@ -168,8 +169,7 @@
       ['media-content', '按内容分', 'tag', () => categories(m, viewer)],
       ['media-copies', '手机和 Google 相册', 'phone', () => copies(m)],
       ['media-recent', '最近收进来的', 'inbox', () => recent(m, d)],
-      ['media-live', '去实况里看', 'grid', () => links.map(([symbol, title, text, href]) => `<a class="media-link" href="${route(href)}">${icon(symbol)}<b>${title}</b><span>${text}</span><span class="more__chev">›</span></a>`).join('')],
-      ['media-changes-empty', '最近改动', 'clock', () => missing],
+      ['media-live', '去实况里看', 'grid', () => `<div class="media-links">${links.map(([symbol, title, text, href]) => `<a class="media-link" href="${route(href)}">${icon(symbol)}<b>${title}</b><span>${text}</span><span class="more__chev">›</span></a>`).join('')}</div>`],
     ];
     const blocks = cards.map(([id, title, symbol, render]) => {
       const b = graphBlock(id, title); b.group = id;

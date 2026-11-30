@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const ID = 'personal-formal-documents', resource = `projects/${ID}/artifacts`, step = 5;
+  const ID = 'personal-formal-documents', resource = `projects/${ID}/artifacts`, step = 9;
   if (new URLSearchParams(location.search).get('id') !== ID) return;
 
   const U = window.LiveUI, { esc } = U;
@@ -87,22 +87,26 @@
   }
 
   let list, view, snapshot, packet, first, readState, retained = false, offset = 0, pending = false, failed = false, watched = false;
-  function finalRow(row) {
+  function finalMarks(row) {
+    const openNote = U.fieldText(row.open_note, view).trim();
+    const bodyHidden = view === 'owner' && (openNote || U.visitorFieldKind(row, 'open') === 'hidden');
+    const body = view === 'owner' ? (bodyHidden ? U.visitorHiddenTag('定稿正文', openNote, view)
+      : U.visitorLabel(row, 'open', '定稿正文', view)) : '';
+    return { bodyHidden, body, title: U.visitorLabel(row, 'title', '定稿名称', view) };
+  }
+  function finalRow(row, marks) {
     const action = U.artifactAction(row, view, href => href);
     const detail = row.solves || '';
     const compact = /^共\s+\d+\s+页$/.test(detail) ? ' docs-final-detail--compact' : '';
-    const openNote = U.fieldText(row.open_note, view).trim();
-    const bodyTag = view === 'owner' ? (openNote
-      ? U.visitorHiddenTag('这份文书的正文', openNote, view)
-      : U.visitorLabel(row, 'open', '这份文书的正文', view)) : '';
     return `<li><div class="docs-final-head"><strong>${esc(row.title)}</strong><time datetime="${esc(row.at)}">${date(row.at, true)}</time></div>
       <div class="docs-final-detail${compact}">
         <div class="docs-final-note">${esc(detail)}</div>
         <div class="docs-actions">${action ? U.actions({ id: `formal-doc-${row.at}-${row.title}` }, [action]) :
           '<button class="btn btn--sm" type="button" disabled>在电脑上打开</button>'}
-          ${bodyTag}${U.visitorLabel(row, 'title', '定稿名称', view)}</div>
+          ${marks}</div>
       </div></li>`;
   }
+  const pageSize = () => Number(first?.next) || step;
   function drawList() {
     if (!list?.isConnected) return;
     list.setAttribute('aria-busy', String(pending));
@@ -113,11 +117,17 @@
       ? `<span>${U.nowrap(`数据截至 ${date(at)}`)}</span>` : cutoff(at || snapshot?.at, U.isStale(snapshot));
     const total = Number.isFinite(packet?.total) ? `<small>共 ${count(packet.total)} 份</small>` : '';
     const pager = `<div class="docs-pager">${total}<button type="button" class="more" data-docs-page="prev" ${!offset ? 'disabled' : ''}>‹ 上一页</button>
-      <span>第 ${offset / step + 1} 页</span>
+      <span>第 ${Math.ceil(offset / pageSize()) + 1} 页</span>
       <button type="button" class="more" data-docs-page="next" ${!packet?.next ? 'disabled' : ''}>下一页 ›</button></div>`;
     const status = readState ? window.ProjectAdditions.readingStatus(readState) : '加载中';
-    const body = rows?.length ? rows.map(finalRow).join('') : `<li>${rows ? '没有定稿' : status}</li>`;
-    const html = `<ol class="docs-finals">${body}</ol>` + (failed || packet?.q === 'partial' ? missing : '') + foot(pager, time);
+    const marks = (rows || []).map(finalMarks);
+    const allBodiesHidden = marks.length && marks.every(row => row.bodyHidden);
+    const commonTitle = marks.every(row => row.title === marks[0]?.title) ? marks[0]?.title || '' : '';
+    const common = (allBodiesHidden ? U.visitorHiddenTag('这页定稿的正文', '', view) : '') + commonTitle;
+    const entryMarks = i => (allBodiesHidden ? '' : marks[i].body) + (commonTitle ? '' : marks[i].title);
+    const body = rows?.length ? rows.map((row, i) => finalRow(row, entryMarks(i))).join('') : `<li>${rows ? '没有定稿' : status}</li>`;
+    const header = common ? `<div class="docs-actions docs-final-marks">${common}</div>` : '';
+    const html = `${header}<ol class="docs-finals">${body}</ol>` + (failed || packet?.q === 'partial' ? missing : '') + foot(pager, time);
     if (list._docsHtml !== html) {
       const focused = list.querySelector(':focus')?.dataset.docsPage;
       U.html(list, html, false);
@@ -161,7 +171,7 @@
     list = recent.viz;
     list.onclick = event => {
       const direction = event.target.closest('[data-docs-page]')?.dataset.docsPage;
-      if (direction && !pending) void turn(direction === 'next' ? Number(packet.next) : Math.max(0, offset - step));
+      if (direction && !pending) void turn(direction === 'next' ? Number(packet.next) : Math.max(0, offset - pageSize()));
     };
     if (!watched) {
       watched = true;
@@ -185,7 +195,7 @@
         <span>进展、期限和下一步在原事项里</span><a class="more" href="${esc(related.href)}">去看 ›</a></div>` : missing;
     return [card('docs-made', '做成了多少', made(metrics, summary, viewer)), recent,
       card('docs-more', '更多数据', moreData(metrics, more, data.size, viewer)),
-      card('docs-changes-unavailable', '最近改动', missing), card('docs-items', '', link)];
+      card('docs-items', '', link)];
   }
 
   const columns = keys => {
