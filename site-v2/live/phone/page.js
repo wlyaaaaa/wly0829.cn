@@ -700,14 +700,14 @@
     const row = phone?.automatic_results?.[id], result = window.Live.automaticResult?.(row);
     if (!result) return '';
     if (id === '33') {
-      const value = result.state === 'ok' && row.detail ? row.detail
+      const value = result.state === 'ok' && row.detail ? row.detail.replace(/^远程保活\s*/, '')
         : result.state === 'error' && result.at ? `${result.at} 起断开` : result.text;
       return `<span class="dev-pill"><b>远程保活</b>${esc(value)}</span>`;
     }
     if (id === '34') {
       const received = result.state === 'ok' && result.at ? `上次 ${result.at} 收到电脑 · 正常` : '';
       const written = window.Live.automaticTime(row.written_at || (result.state === 'missing' ? row.at : null));
-      const extra = received || (result.state === 'missing' && written ? `手机 ${written} 写了新的一份，电脑还没收到` : result.inline);
+      const extra = received || row.detail || (result.state === 'missing' && written ? `手机 ${written} 写了新的一份，电脑还没收到` : result.inline);
       return `<p class="use-note">短信备份：${[received && previous?.text && fh(previous.text, '短信备份写入'), esc(extra)].filter(Boolean).join(' · ')}</p>`;
     }
     return `<div><dt>采集保活（定时叫醒采集）</dt><dd>${esc(result.text)}${result.detail ? `<small class="phone-reading-note">${esc(result.detail)}</small>` : ''}</dd></div>`;
