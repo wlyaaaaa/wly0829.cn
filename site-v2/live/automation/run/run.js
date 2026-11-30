@@ -9,9 +9,9 @@
   const { list, known, int, link, when } = T;
   const params = new URLSearchParams(location.search);
   // 已撤类别的旧轮仍可点开。
-  const category = Object.hasOwn(R.NAMES, params.get('type') || '') ? params.get('type') : '', id = params.get('run') || '';
+  const category = R.isCategoryId(params.get('type')) ? params.get('type') : '', id = params.get('run') || '';
   // 已撤的类在自动任务页上没有“怎么干”那一节和它的提示词，指向那两处的链接不出
-  const retired = !!category && !R.CATS.includes(category);
+  const retired = category === R.RETIRED;
   // 从自动任务页点进来的，返回回进来时那个网址，三家、状态这些筛选原样留着（验收 11-24 06:40）；
   // 那一页没筛这一类时，返回链接写“自动任务”，不写这一类的名字
   const fromList = (() => {
@@ -76,7 +76,7 @@
   function ownHeadline(r) {
     const h = plainOf(r.headline), s = plainOf(r.summary);
     if (!h) return '';
-    const names = [r.subject ? plainOf(r.subject.title) : '', plainOf(name()), R.NAMES[category] || ''].filter(Boolean);
+    const names = [r.subject ? plainOf(r.subject.title) : '', plainOf(name()), Object.hasOwn(R.NAMES, category) ? R.NAMES[category] : ''].filter(Boolean);
     if (names.some(n => h === n || h.startsWith(`${n} · `)) || (s && norm(h).endsWith(norm(s)))) return '';
     return programCopy(r, F(r.headline, '这一轮的结局'));
   }

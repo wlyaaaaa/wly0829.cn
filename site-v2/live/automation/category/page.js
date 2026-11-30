@@ -6,10 +6,9 @@
 (() => {
   'use strict';
   const params = new URLSearchParams(location.search);
-  const R = window.AutomationRuns, IDS = R.CATS;
-  const id = IDS.includes(params.get('type')) ? params.get('type') : null;
-  if (!id) { location.replace('/live/automation/' + location.hash); return; }
   const T = window.LiveTape, U = window.LiveUI, Live = window.Live, { esc } = U;
+  const R = window.AutomationRuns, id = params.get('type');
+  if (!R.isCategoryId(id) || id === R.RETIRED) { location.replace(T.path('/live/automation/') + location.hash); return; }
   const P = window.AutomationPresentation, notices = P.settingNotices();
   const wordsIn = html => P.keepWords(R.asOwner(html, viewer));
   const { list, known, int, link, when } = T;
@@ -30,7 +29,7 @@
     : viewer === 'owner' || typeof v !== 'string' ? v : v.replace(/^替你/, '替本人');
   const you = () => T.you(viewer);
   const mode = c => c?.setting?.mode;
-  const catOf = d => list(d?.categories).find(c => c.id === id);
+  const catOf = d => R.activeCategories(d).find(c => c.id === id);
   const minutes = s => known(s) ? (s < 3600 ? `${Math.max(1, Math.round(s / 60))} 分钟` : `${Math.floor(s / 3600)} 小时 ${Math.round(s % 3600 / 60)} 分`) : '';
   const today = () => T.dayKey(new Date().toISOString());
   const untilIso = v => { const t = typeof v === 'number' ? v * 1000 : T.stamp(v); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
@@ -291,7 +290,7 @@
     const [schedule, scheduleAt] = reading('schedule', F(c.schedule_text, '排期说明'));
     const rows = [['做什么', esc(g.purpose || g.short || '')], ['谁来做', model ? model + P.readingNote(modelAt) + '（跟着模型清单走）' : '—'],
       ['什么时候跑', mode(c) === 'off' && g.offWhen ? esc(g.offWhen) : schedule ? schedule + P.readingNote(scheduleAt) : '—']];
-    if (id === 'weekly-laptop' && g.off) rows.push(['关了会怎样', esc(g.off)]);
+    if (['weekly-laptop', 'weekly-mcp'].includes(id) && g.off) rows.push(['关了会怎样', esc(g.off)]);
     const subs = list(c.subcategories);
     if (subs.length) rows.push(['各小类', `<div class="ak-subs">${subs.map(sub => {
       const m = mode(sub), off = state?.offline || !m;
@@ -399,6 +398,7 @@
     viewer = T.viewerOf(state);
     const c = catOf(d);
     if (!c) {
+      if (R.hasRoster(d)) { location.replace(T.path('/live/automation/')); return; }
       const phase = state?.phase;
       const note = !d && P.retrying(state) ? '加载中' : phase === 'slow' ? (state.warming ? '后台还在准备这一类的任务，准备好了这里会自己换上。' : '这一类自动任务要多读一会儿，读到后会自动显示。')
         : phase === 'idle' || phase === 'wait' ? '加载中' : '';
@@ -436,13 +436,20 @@
     draw();
   }
 
+  let watchingRuns = false;
   const page = T.boot({ resource: 'automation', back: '/live/automation/',
     ask: () => `请看实况自动任务里“${catOf(state?.data)?.how_to?.title || id}”这一类：最近几轮做成了什么、现在怎样、要不要我出面。先用大白话说，别动手。`,
-    onState(next) { state = next; schedule(); } });
-  Live.watch('automation/runs', { category: id }, { phase(st) {
-    if (runPageKey(st) !== runPageKey(runs)) { more = []; cursor = undefined; pageFailed = false; pageRetry = null; }
-    runs = st; schedule();
-  } });
+    onState(next) {
+      state = next;
+      if (!watchingRuns && catOf(next.data)) {
+        watchingRuns = true;
+        Live.watch('automation/runs', { category: id }, { phase(st) {
+          if (runPageKey(st) !== runPageKey(runs)) { more = []; cursor = undefined; pageFailed = false; pageRetry = null; }
+          runs = st; schedule();
+        } });
+      }
+      schedule();
+    } });
   if (id === 'translator') Live.watch('automation/runs', { category: id, status: 'running' }, { phase(st) { runningRuns = st; schedule(); } });
   if (id === 'excerpt') Live.watch('automation/runs', { category: 'excerpt', date: today() }, { phase(st) { excerptToday = st; schedule(); } });
   page.root.addEventListener('click', async e => {
