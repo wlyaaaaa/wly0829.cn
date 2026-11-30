@@ -28,6 +28,13 @@
   const read = (name, value, detail = '') => U.html(page.querySelector(`[data-metric="${name}"] dd`),
     `<strong>${value}</strong>${detail ? `<small>${detail}</small>` : ''}`);
   const remoteToggle = $('laptop-remote-toggle'), remotePanel = $('laptop-remote');
+  const remoteWords = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
+  const wrapBackupDetail = note => note.split(/(?<=[、，；])/).map(clause => {
+    const words = remoteWords ? remoteWords.segment(clause) : [{ segment: clause }];
+    const content = Array.from(words, ({ segment, isWordLike }, index) =>
+      (index && isWordLike ? '<wbr>' : '') + U.esc(segment)).join('');
+    return `<span class="laptop-remote-clause">${content}</span>`;
+  }).join('<wbr>');
   function toggleRemote(open) {
     remotePanel.hidden = !open;
     remoteToggle.setAttribute('aria-expanded', String(open));
@@ -67,7 +74,8 @@
       const isClipboard = name === '两机剪贴板同步';
       const reportedClip = isClipboard && reported;
       const note = isClipboard && r.state === 'missing' ? clip.detail || r.detail : r.detail;
-      const detail = U.esc(note).replace(/\d{2}-\d{2} \d{2}:\d{2}|(?:开机|登录时)?(?:自动)?启动|飞鸟极速版|(?:备用出海)?客户端|能不能|不能|没回报/g, word => `<span class="laptop-keep">${word}</span>`);
+      const detail = name === '备用远程和代理' ? wrapBackupDetail(note)
+        : U.esc(note).replace(/\d{2}-\d{2} \d{2}:\d{2}|(?:开机|登录时)?(?:自动)?启动|飞鸟极速版|(?:备用出海)?客户端|能不能|不能|没回报/g, word => `<span class="laptop-keep">${word}</span>`);
       const text = `<i data-state="${r.state}"></i>${U.esc(r.text)}`;
       const status = (reportedClip || ['ok', 'missing', 'waiting'].includes(r.state))
         ? `<span class="laptop-keep"${reportedClip && clipboard.at ? ' data-clipboard-report' : ''}>${text}</span>` : text;
