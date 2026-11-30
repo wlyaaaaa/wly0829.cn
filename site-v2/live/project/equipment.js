@@ -44,17 +44,21 @@
   const subsection = (title, html) => `<div class="eq-sub"><h3>${title}</h3>${html}</div>`;
   const galleryHint = '<span class="eq-gallery-hint">点图看大图</span>';
   const scaleCadence = '计划任务 · 代码变了才重量';
-  const bar = (items, overlap) => {
+  const bar = (items, { overlap, labelsBelow = false } = {}) => {
     if (!items.every(([, value]) => Number.isFinite(value) && value >= 0)) return `<p class="pj-note">${pending}</p>`;
     const total = items.reduce((n, [, value]) => n + value, 0);
     if (!total) return '<p class="pj-note">这批记录共 0 项</p>';
     const segments = items.map(([, value], index) => `<i data-part="${index}" style="--part:${value}"></i>`).join('');
-    const labels = items.map(([label, value, display], index) => label
-      ? `<span data-part="${index}" style="--part:${value}">${esc(label)} <b>${esc(display ?? number(value))}</b></span>` : '').join('');
+    const copy = ([label, value, display]) => `${esc(label)} <b>${esc(display ?? number(value))}</b>`;
+    const below = (value, index) => labelsBelow && (index > 0 || value * 4 < total);
+    const labels = items.map((item, index) => item[0]
+      ? `<span style="--part:${item[1]}">${below(item[1], index) ? '' : copy(item)}</span>` : '').join('');
+    const legend = labelsBelow ? `<div class="eq-bar-key">${items.map((item, index) => below(item[1], index)
+      ? `<span><i data-part="${index}" aria-hidden="true"></i>${copy(item)}</span>` : '').join('')}</div>` : '';
     const middle = (items[0][1] + (items[1]?.[1] || 0) / 2) / total * 100;
     return `<div class="eq-segments${overlap ? ' eq-segments--overlap' : ''}">
       ${overlap ? `<div class="eq-overlap" style="--middle:${middle}%">${esc(overlap)}</div>` : ''}
-      <div class="eq-bar" aria-hidden="true">${segments}</div><div class="eq-bar-labels">${labels}</div></div>`;
+      <div class="eq-bar" aria-hidden="true">${segments}</div><div class="eq-bar-labels">${labels}</div></div>${legend}`;
   };
 
   function modelCapacity(bytes, maximumFractionDigits = 2) {
@@ -103,8 +107,8 @@
     const total = value('complete_audio'), local = value('local_complete'), cloudCount = value('cloud_complete'), overlap = value('overlap');
     const reconciles = [total, local, cloudCount, overlap].every(Number.isFinite) && total === local + cloudCount - overlap;
     card('inventory', '转好了多少', nightly, `<div class="eq-big">${number(total)} <small>段</small></div>`
-      + (reconciles ? bar([['本地', local - overlap, number(local)], ['', overlap], ['云端', cloudCount - overlap, number(cloudCount)]], `两边都转过 ${number(overlap)}`)
-        + `<p class="pj-note">${number(local)} + ${number(cloudCount)} − ${number(overlap)} = ${number(total)}，同一段录音只算一次</p>` : '')
+      + (reconciles ? `<div>${bar([['本地', local - overlap, number(local)], ['', overlap], ['云端', cloudCount - overlap, number(cloudCount)]], { overlap: `两边都转过 ${number(overlap)}` })}
+        <p class="pj-note">${number(local)} + ${number(cloudCount)} − ${number(overlap)} = ${number(total)}，同一段录音只算一次</p></div>` : '')
       + row('云稿覆盖', Number.isFinite(value('cloud_hours')) ? `${number(Math.round(value('cloud_hours') * 100) / 100)} 小时` : pending), m.complete_audio);
 
     card('models', '为它装了什么', nightly, `<div class="eq-model-top"><div class="eq-big">${modelCapacity(value('models_bytes'), 1)}</div>
@@ -117,7 +121,8 @@
     card('receipts', groups ? '每份稿转完整了吗' : '留了多少份回执', nightly,
       `<div class="eq-big">${number(receipt?.denominator ?? value('local_receipts'))} <small>份回执</small></div>`
       + (groups ? stats(labels.map(([label, group, result, words]) => [label, number(receipt[group][result]), `<small>${words}</small>`])) : '')
-      + `<div class="eq-links">${detail('receipt_states', '明细')}</div>`, m.receipt_states,
+      + `<div class="eq-stat-copy"><p>按执行完、覆盖完整、质量自评三组统计</p>
+        <p>不是准确率，三组不能相加</p>${detail('receipt_states', '明细')}</div>`, m.receipt_states,
       ['三组统计各自以留存回执为分母。', intro('project-03', '稿子哪几处要回听')]);
     more(['local_audio', 'local_complete_receipts', 'cloud_results', 'cloud_undated', 'cloud_unnamed', 'local_missing_duration', 'local_missing_duration_audio', 'file_job_success', 'api_retained_jobs']);
   }
@@ -144,8 +149,9 @@
       subsection('自动挑模型：多少要换强模型', bar([['普通模型就够', models?.total - models?.strong, percent(models?.total - models?.strong)], ['换强模型', models?.strong, percent(models?.strong)]])
         + `<p class="pj-note">换强模型 ${number(models?.strong)} / ${number(models?.total)} 次</p>`)
       + subsection(`识别稿还完整的 ${number(denominator)} 份`,
-        (matches ? bar([['自评够用', sufficient], ['没把握', unsure], ['没给结论', unknown]])
-          : stats([['自评够用', number(sufficient)], ['没把握', number(unsure)], ['没给结论', number(unknown)]])) + detail('flags', '没给结论的原因')),
+        (matches ? bar([['自评够用', sufficient], ['没把握', unsure], ['没给结论', unknown]], { labelsBelow: true })
+          : stats([['自评够用', number(sufficient)], ['没把握', number(unsure)], ['没给结论', number(unknown)]])))
+      + `<div class="eq-stat-copy"><p>都是机器自评，不是人工核过的准确率</p>${detail('flags', '没给结论的原因')}</div>`,
       m.escalated, [intro('project-04', '难读的页怎么换模型')]);
 
     const count = value('quality_cases'), passed = value('quality_passed');
@@ -180,15 +186,17 @@
     const saved = (label, tunKey, proxyKey) => {
       const t = value(tunKey), p = value(proxyKey);
       const state = ['开', '关'].includes(t) && ['开', '关'].includes(p) ? t === '开' && p === '关' ? '合' : '需核对' : pending;
-      return `<tr><th scope="row">${label}</th><td>${field(tunKey)}</td><td>${field(proxyKey)}</td><td>${state}</td></tr>`;
+      return `<tr><th scope="row">${label}</th><td>${field(tunKey)}</td><td>${field(proxyKey)}</td>
+        <td${state === '合' ? ' class="eq-saved-ok"' : ''}>${state}</td></tr>`;
     };
     const backupName = /^备用(.+?)保存的 TUN 开关$/.exec(U.fieldText(m.bird_tun?.label, viewer))?.[1];
     const backup = backupName ? `${esc(backupName)}（备用）${U.visitorRewrittenTag('备用客户端名称', '', viewer)}` : '备用客户端';
-    card('now', '现在谁在管上网', '计划任务 · 每 30 秒核验', `<div class="eq-network">${flow}<div>`
-      + stats([['实际接管', esc(reported)], ['同时运行', Number.isFinite(running) ? `${number(running)} 个` : pending], ['开关不合习惯', Number.isFinite(value('deviations')) ? `${number(value('deviations'))} 项` : field('deviations'), detail('deviations')], ['保存的设置合习惯', field('saved')]])
-      + `<h3>两家各自保存的开关</h3><table class="eq-proxy-table"><thead><tr><th>客户端</th><th>TUN</th><th>系统代理</th><th>合习惯</th></tr></thead><tbody>${saved('Clash Verge', 'clash_tun', 'clash_proxy')}${saved(backup, 'bird_tun', 'bird_proxy')}</tbody></table></div></div>`
-      + `<div class="eq-links">${link(route('/live/traffic/#program-card'), '谁在占流量 · 流量页')}${link(route('/live/project/?id=pcconfig#pc-wiring'), 'AI 出口和守护 · 电脑大本营')}</div>`,
+    const now = card('now', '现在谁在管上网', '计划任务 · 每 30 秒核验', `<div class="eq-network">${flow}<div>`
+      + stats([['实际接管', esc(reported)], ['同时运行', Number.isFinite(running) ? `${number(running)} 个` : pending], ['开关不合习惯', Number.isFinite(value('deviations')) ? `${number(value('deviations'))} 项` : field('deviations'), detail('deviations')], ['保存的设置合习惯', field('saved')]], 'eq-proxy-stats')
+      + `<h3>两家各自保存的开关</h3><table class="eq-proxy-table"><thead><tr><th>客户端</th><th>TUN</th><th>系统代理</th><th>合习惯</th></tr></thead><tbody>${saved('Clash Verge', 'clash_tun', 'clash_proxy')}${saved(backup, 'bird_tun', 'bird_proxy')}</tbody></table></div></div>`,
     m.takeover, [intro('project-04', '怎么认出接管的代理')]);
+    now.footerLinks = link(route('/live/traffic/#program-card'), '谁在占流量 · 流量页')
+      + link(route('/live/project/?id=pcconfig#pc-wiring'), 'AI 出口和守护 · 电脑大本营');
 
     const undo = value('undo'), close = value('close');
     const repairs = Array.isArray(value('repair_events')) ? value('repair_events') : [];
