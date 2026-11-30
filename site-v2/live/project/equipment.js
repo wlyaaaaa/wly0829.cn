@@ -16,6 +16,12 @@
     inventory: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
     now: '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M12 8v3m-7 4 7-4 7 4"/>',
     actions: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+    artifacts: '<path d="m3 9 9 5 9-5-9-5-9 5Zm0 5 9 5 9-5"/>',
+    changes: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5h5"/>',
+    unpushed: '<path d="M4 14v5h16v-5M12 15V4m-4 4 4-4 4 4"/>',
+    file: '<path d="M6 3h8l4 4v14H6zM14 3v5h4"/>',
+    computer: '<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
   };
   const icon = value => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${value}</svg>`;
   const date = (value, dayOnly = false) => {
@@ -34,13 +40,21 @@
   const stats = (items, cls = '') => `<div class="eq-stats ${cls}">${items.map(([label, value, foot = '']) => `<div><small>${esc(label)}</small><strong>${value}</strong>${foot}</div>`).join('')}</div>`;
   const row = (label, value, extra = '') => `<div class="eq-row"><span>${label}</span><strong>${value}</strong>${extra}</div>`;
   const cut = metric => date(metric?.at) ? `<span>截止 ${date(metric.at)}</span>` : '';
-  const brief = (label, level = 'idle') => `<span class="eq-line"><i class="eq-dot" data-level="${level}" aria-hidden="true"></i>${esc(label)}</span>`;
+  const brief = (label, level = 'idle') => `<span class="eq-line" data-level="${level}"><i class="eq-dot" data-level="${level}" aria-hidden="true"></i>${esc(label)}</span>`;
   const subsection = (title, html) => `<div class="eq-sub"><h3>${title}</h3>${html}</div>`;
-  const bar = items => {
+  const galleryHint = '<span class="eq-gallery-hint">点图看大图</span>';
+  const scaleCadence = '计划任务 · 代码变了才重量';
+  const bar = (items, overlap) => {
     if (!items.every(([, value]) => Number.isFinite(value) && value >= 0)) return `<p class="pj-note">${pending}</p>`;
     const total = items.reduce((n, [, value]) => n + value, 0);
     if (!total) return '<p class="pj-note">这批记录共 0 项</p>';
-    return `<div class="eq-bar" aria-hidden="true">${items.map(([, value], i) => `<i data-i="${i}" style="--part:${value / total}"></i>`).join('')}</div><div class="eq-legend">${items.map(([label, value, text], i) => `<span><i data-i="${i}"></i>${label} <b>${esc(text || number(value))}</b></span>`).join('')}</div>`;
+    const segments = items.map(([, value], index) => `<i data-part="${index}" style="--part:${value}"></i>`).join('');
+    const labels = items.map(([label, value, display], index) => label
+      ? `<span data-part="${index}" style="--part:${value}">${esc(label)} <b>${esc(display ?? number(value))}</b></span>` : '').join('');
+    const middle = (items[0][1] + (items[1]?.[1] || 0) / 2) / total * 100;
+    return `<div class="eq-segments${overlap ? ' eq-segments--overlap' : ''}">
+      ${overlap ? `<div class="eq-overlap" style="--middle:${middle}%">${esc(overlap)}</div>` : ''}
+      <div class="eq-bar" aria-hidden="true">${segments}</div><div class="eq-bar-labels">${labels}</div></div>`;
   };
 
   function modelCapacity(bytes, maximumFractionDigits = 2) {
@@ -50,9 +64,11 @@
   function asrModels(data) {
     const groups = [['本机', data?.local], ['云端', data?.cloud]];
     const names = { 'qwen-audio-3.1-asr-flash': 'Flash', 'qwen-audio-3.1-asr-flash-message': 'Flash Message' };
+    const short = purpose => String(purpose || '').replace('Win+H 听写、本地精转', 'Win+H、本地精转')
+      .replace('手动选高质量路线', '手动高质量转写').replace('时间戳、断句、标点和说话人', '对时、断句、标点、辨声');
     const body = groups.filter(([, rows]) => rows?.length).map(([label, rows]) => `<tbody>
       <tr><th class="eq-model-group" colspan="3">${label}</th></tr>
-      ${rows.map(model => `<tr><th scope="row" title="${esc(model.name)}">${esc(names[model.name] || model.name)}</th><td>${label === '本机' ? modelCapacity(model.bytes) : '—'}</td><td>${esc(model.purpose)}</td></tr>`).join('')}
+      ${rows.map(model => `<tr><th scope="row" title="${esc(model.name)}">${esc(names[model.name] || model.name)}</th><td>${label === '本机' ? modelCapacity(model.bytes) : '—'}</td><td title="${esc(model.purpose)}">${esc(short(model.purpose))}</td></tr>`).join('')}
     </tbody>`).join('');
     return `<div class="eq-model-list" id="asr-models"><h3>语音模型清单</h3>${body
       ? `<table><thead><tr><th>型号</th><th>大小</th><th>用途</th></tr></thead>${body}</table>`
@@ -87,12 +103,12 @@
     const total = value('complete_audio'), local = value('local_complete'), cloudCount = value('cloud_complete'), overlap = value('overlap');
     const reconciles = [total, local, cloudCount, overlap].every(Number.isFinite) && total === local + cloudCount - overlap;
     card('inventory', '转好了多少', nightly, `<div class="eq-big">${number(total)} <small>段</small></div>`
-      + (reconciles ? bar([['只在本地', local - overlap], ['只在云端', cloudCount - overlap], ['两边都转过', overlap]])
+      + (reconciles ? bar([['本地', local - overlap, number(local)], ['', overlap], ['云端', cloudCount - overlap, number(cloudCount)]], `两边都转过 ${number(overlap)}`)
         + `<p class="pj-note">${number(local)} + ${number(cloudCount)} − ${number(overlap)} = ${number(total)}，同一段录音只算一次</p>` : '')
       + row('云稿覆盖', Number.isFinite(value('cloud_hours')) ? `${number(Math.round(value('cloud_hours') * 100) / 100)} 小时` : pending), m.complete_audio);
 
-    card('models', '为它装了什么', nightly, `<div class="eq-big">${modelCapacity(value('models_bytes'), 1)}</div>`
-      + row('语音模型组件', field('model_components'), detail('model_components'))
+    card('models', '为它装了什么', nightly, `<div class="eq-model-top"><div class="eq-big">${modelCapacity(value('models_bytes'), 1)}</div>
+      <span>语音模型组件 <b>${field('model_components')}</b> ${detail('model_components')}</span></div>`
       + asrModels(value('model_card')) + `<div class="eq-links">${store(route)}</div>`, m.models_bytes);
 
     const receipt = value('receipt_states');
@@ -110,19 +126,22 @@
     card('interface', '界面', '', '', null);
     const service = value('service_readiness');
     const readiness = { ready: '识字服务就绪', on_demand: '用到时会启动', loading: '正在准备', busy: '正在处理' }[service?.readiness];
+    const gpu = { ready: '显卡就绪', not_probed: '显卡尚未探测' }[service?.gpu_status] || '显卡待补读数';
+    const jobs = Number.isFinite(service?.active_jobs_count) ? `${number(service.active_jobs_count)} 个` : pending;
     card('ready', '现在能交给它吗', live,
-      stats([['识字服务', readiness ? brief(readiness, service.readiness === 'ready' ? 'ok' : 'idle') : field('service_readiness')],
-        ['显卡', { ready: '就绪', not_probed: '尚未探测' }[service?.gpu_status] || pending], ['正在处理', number(service?.active_jobs_count)]])
+      `<div class="eq-ocr-ready">${readiness ? brief(readiness, service.readiness === 'ready' ? 'ok' : 'idle') : field('service_readiness')}</div>
+      <p class="eq-ocr-detail">${gpu} · 正在处理 ${jobs}</p>`
+      + (m.latest_completed?.at !== m.service_readiness?.at ? `<p class="pj-note eq-ocr-live-date">${cut(m.service_readiness)}</p>` : '')
       + row('最近一次识别', timed('latest_completed'))
-      + row('近 7 天', field('recent_7'), '份') + row('近 30 天', field('recent_30'), '份')
-      + `<p class="pj-note">${nightly} · ${cut(m.latest_completed)}</p>`, m.service_readiness);
+      + row('近 7 天', field('recent_7'), '份') + row('近 30 天', field('recent_30'), '份'),
+    m.latest_completed || m.service_readiness);
 
     const models = value('escalated'), denominator = value('available_materials');
     const percent = part => Number.isFinite(models?.total) && models.total > 0 ? `${(100 * part / models.total).toFixed(1)}%` : pending;
     const sufficient = value('sufficient'), unsure = value('low_confidence'), unknown = value('unknown');
     const matches = [sufficient, unsure, unknown, denominator].every(Number.isFinite) && sufficient + unsure + unknown === denominator;
     card('hard', '难认的有多少', nightly,
-      subsection('自动挑模型', bar([['普通模型就够', models?.total - models?.strong, percent(models?.total - models?.strong)], ['换强模型', models?.strong, percent(models?.strong)]])
+      subsection('自动挑模型：多少要换强模型', bar([['普通模型就够', models?.total - models?.strong, percent(models?.total - models?.strong)], ['换强模型', models?.strong, percent(models?.strong)]])
         + `<p class="pj-note">换强模型 ${number(models?.strong)} / ${number(models?.total)} 次</p>`)
       + subsection(`识别稿还完整的 ${number(denominator)} 份`,
         (matches ? bar([['自评够用', sufficient], ['没把握', unsure], ['没给结论', unknown]])
@@ -132,13 +151,17 @@
     const count = value('quality_cases'), passed = value('quality_passed');
     const allPassed = Number.isFinite(count) && count > 0 && passed === count;
     card('models', '为它装了什么', nightly,
-      `<div class="eq-big">${modelCapacity(value('models')?.bytes)}</div>` + row('模型组件', number(value('models')?.components), detail('models'))
+      `<div class="eq-model-top"><div class="eq-big">${modelCapacity(value('models')?.bytes)}</div>
+      <span>模型组件 <b>${number(value('models')?.components)}</b> ${detail('models')}</span></div>`
       + row('正式运行版本', field('runtime'))
       + `<div class="eq-release" id="release"><div class="eq-card-title"><h3>${date(m.tests?.at, true)} 正式版验收</h3><span class="eq-tag">换版本时记下</span></div>`
       + stats([['既有测试', field('tests')], ['按条件跳过', field('skipped')], ['质量案例', `${allPassed ? '<i class="eq-tick" aria-hidden="true">✓</i> ' : ''}${number(passed)} / ${number(count)}${allPassed ? ' 全过' : ''}`, detail('quality_cases')]])
       + `</div><div class="eq-links">${store(route)}</div>`, m.models, [intro('project-06', '换模型前怎么验收')]);
     more(['completed_records', 'processed_pages', 'available_results', 'available_pages', 'available_materials', 'cpu_results', 'types', 'recent_records_7', 'recent_records_30', 'job_states']);
   }
+
+  let actionPage = 0;
+  const actionPageSize = 5;
 
   function proxy({ m, value, field, detail, card, route, more, viewer }) {
     const running = value('running')?.count, takeover = value('takeover'), system = value('system_proxy');
@@ -148,7 +171,12 @@
     const systemOnly = none && system === '开';
     const clash = html => html.replace(/Clash(?! Verge)/g, 'Clash Verge');
     const reported = off ? '代理现在关着' : tun ? clash(takeover.split('（')[0]) : systemOnly ? 'Windows 系统代理' : none ? '没有活动 TUN' : pending;
-    const flow = `<div class="eq-flow" aria-label="${esc(reported)}"><div class="eq-track" aria-hidden="true"><span>这台电脑</span><i>→</i><b data-active="${tun || systemOnly}">${esc(off ? '直接连接' : reported)}${tun ? '<small>TUN 开着</small>' : ''}</b><i>→</i><span>外网</span></div><p>${off ? '代理现在关着' : `Windows 系统代理 · ${field('system_proxy')}`}</p></div>`;
+    const endpoint = (key, label) => `<span>${icon(icons[key])}${label}</span>`;
+    const flow = `<div class="eq-flow"><div class="eq-track">
+      ${endpoint('computer', '这台电脑')}<i aria-hidden="true">→</i>
+      <b>${esc(off ? '直接连接' : reported)}${tun ? ' · TUN 开着' : ''}</b>
+      <i aria-hidden="true">→</i>${endpoint('globe', '外网')}</div>
+      <div class="eq-system-proxy">Windows 系统代理：${field('system_proxy')}</div></div>`;
     const saved = (label, tunKey, proxyKey) => {
       const t = value(tunKey), p = value(proxyKey);
       const state = ['开', '关'].includes(t) && ['开', '关'].includes(p) ? t === '开' && p === '关' ? '合' : '需核对' : pending;
@@ -167,13 +195,30 @@
     const actions = [undo?.at && [undo.at, '改设置前留了一份撤销记录', ''], close?.at && [close.at, '用它关代理', esc(close.state_text || pending)],
       ...repairs.filter(item => item?.at).map(item => [item.at, U.fieldHtml(item.text || item.title, { kind: viewer }), esc(item.state_text || '')])].filter(Boolean);
     actions.sort((a, b) => Date.parse(b[0]) - Date.parse(a[0]));
-    const timeline = actions.map(([at, label, result]) => row(`${esc(date(at))} · ${label}`, result));
+    const timeline = actions.map(([at, label, result]) => `<li><time datetime="${esc(at)}">${esc(date(at))}</time><span>${label}${result ? ` · ${result}` : ''}</span></li>`);
     const repairSummary = repairs.length ? detail('repairs', '修复明细') : m.repairs?.text ? field('repairs') : '';
-    card('actions', '它办过的事', '有动作时记录', timeline.slice(0, 5).join('')
-      + (timeline.length > 5 ? `<details data-fold-anchor><summary class="more">还有 ${timeline.length - 5} 条 ›</summary>${timeline.slice(5).join('')}</details>` : '')
+    const actionsCard = card('actions', '它办过的事', '有动作时记录',
+      (timeline.length ? `<ol class="eq-action-list">${timeline.join('')}</ol>
+      <nav class="eq-action-pages" aria-label="操作历史翻页"><button type="button" class="more">‹ 更早</button>
+      <span>共 ${number(timeline.length)} 条 · 每页 ${actionPageSize} 条</span>
+      <button type="button" class="more">较新 ›</button></nav>` : '')
       + (repairSummary ? `<p class="pj-note">${repairSummary}</p>` : ''),
     m.repairs, [intro('project-06', '改设置前怎么留撤销记录')]);
-    more(['installed', 'tracked_files', 'doc_files', 'code_files', 'doc_words'], { installed: clash(field('installed')) });
+    if (timeline.length) {
+      const rows = actionsCard.viz.querySelectorAll('.eq-action-list > li');
+      const [older, newer] = actionsCard.viz.querySelectorAll('.eq-action-pages > button');
+      const pageCount = Math.ceil(rows.length / actionPageSize);
+      const show = () => {
+        actionPage = Math.max(0, Math.min(actionPage, pageCount - 1));
+        rows.forEach((li, i) => { li.hidden = Math.floor(i / actionPageSize) !== actionPage; });
+        older.disabled = actionPage + 1 >= pageCount;
+        newer.disabled = actionPage === 0;
+      };
+      older.onclick = () => { actionPage++; show(); };
+      newer.onclick = () => { actionPage--; show(); };
+      show();
+    } else actionPage = 0;
+    more(['installed', 'tracked_files', 'doc_files', 'code_files', 'doc_words'], { installed: clash(field('installed')) }, scaleCadence);
   }
 
   const grids = {
@@ -181,7 +226,8 @@
     localocr: ['interface', 'ready', 'artifacts', 'hard', 'models', 'more-data', 'project-history', 'unpushed'],
     proxyclean: ['now', 'actions', 'more-data'],
   };
-  const config = { ownsSections: true, grid: grids[id] };
+  const config = { ownsSections: true, grid: grids[id], fixedGrid: true,
+    headingIcon: key => icons[key] ? icon(icons[key]) : '' };
   if (id === 'chineseasr') Object.assign(config, {
     artifactTitles: true, historyInGrid: true, artifactPageSize: 5, artifactTitle: '成品 · 最近转好的稿',
     artifactNote: '文件名、日期、路线和时长公开，转出来的字只在可信设备上打开。个别文件名对外换了说法。',
@@ -209,22 +255,23 @@
     const card = (key, title, tag, html, metric, notes = []) => {
       const b = graph(key, title);
       b.head.classList.add('eq-heading');
-      U.html(b.head, `<b>${icon(icons[key] || icons.inventory)}${esc(title)}</b>${tag ? `<span class="eq-tag">${tag}</span>` : ''}`, false);
-      if (html) U.html(b.viz, html, false);
+      U.html(b.head, `<b>${icon(icons[key] || icons.inventory)}${esc(title)}</b>${tag ? `<span class="eq-tag">${tag}</span>` : key === 'interface' ? galleryHint : ''}`, false);
+      if (key !== 'interface') U.html(b.viz, html, false);
       const reference = notes.filter(Boolean).join('<br>');
       U.html(b.explain, reference, false);
       b.explain.hidden = !reference;
       U.html(b.cut, cut(metric), false);
       b.cut.hidden = !cut(metric);
       cards.push(b);
+      return b;
     };
-    const more = (keys, labels = {}) => {
+    const more = (keys, labels = {}, cadence = nightly) => {
       const rows = keys.map(key => {
         const title = m[key]?.label || '';
         return title ? row(esc(title), labels[key] || (m[key].section && !value(key) ? '' : field(key)), detail(key)) : '';
       }).filter(Boolean);
-      card('more-data', '更多数据', id === 'proxyclean' ? '' : nightly,
-        rows.slice(0, 5).join('') + (rows.length > 5 ? `<details data-fold-anchor><summary class="more">还有 ${rows.length - 5} 条 ›</summary>${rows.slice(5).join('')}</details>` : ''), m[keys[0]]);
+      card('more-data', '更多数据', cadence,
+        rows.slice(0, 5).join('') + (rows.length > 5 ? `<details class="eq-more" data-fold-anchor><summary class="more"><span class="eq-more-open">展开（还有 ${rows.length - 5} 条）</span><span class="eq-more-close">收起</span></summary>${rows.slice(5).join('')}</details>` : ''), m[keys[0]]);
     };
     ({ chineseasr: asr, localocr: ocr, proxyclean: proxy })[id]({ m, value, field, timed, detail, card, route, more, viewer });
     return cards;

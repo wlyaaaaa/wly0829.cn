@@ -7,7 +7,7 @@ function showImage(image, url, failed = null, retrying) {
   image.src = url;
 }
 
-export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize } = {}) {
+export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize, headingIcon } = {}) {
   const unavailable = () => {
     const note = Object.assign(document.createElement('p'), { className: 'pj-note', textContent: '待补读数' });
     if (embedded) host.append(note);
@@ -31,7 +31,9 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   section.className = framed ? 'pj-interface pj-card glass' : 'pj-interface pj-interface--embedded';
   if (!embedded) section.setAttribute('aria-labelledby', 'pj-interface-title');
   section.innerHTML = `
-    ${embedded ? '' : '<h2 id="pj-interface-title">界面</h2><p>点图看大图</p>'}
+    ${embedded ? '' : headingIcon
+      ? `<div class="eq-gallery-head"><h2 id="pj-interface-title">${headingIcon}界面</h2><span>点图看大图</span></div>`
+      : '<h2 id="pj-interface-title">界面</h2><p>点图看大图</p>'}
     <div class="pj-interface-grid"></div>
     ${pageSize && shots.length > pageSize ? `<nav class="pj-interface-pages" aria-label="截图分页">
       <button type="button" class="more" data-page-step="-1">‹ 上一页</button>
@@ -96,7 +98,8 @@ export async function mountInterface(id, host, words = html => html, { embedded 
 
   const observer = new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) if (isIntersecting) {
-      showImage(target, target.dataset.thumb);
+      const thumb = target.querySelector('img');
+      showImage(thumb, thumb.dataset.thumb);
       observer.unobserve(target);
     }
   }, { rootMargin: '0px 0px 160px' });
@@ -119,7 +122,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
       const index = start + offset, thumb = button.querySelector('img');
       // 只有一张图时放大摆，直接用原图。
       thumb.dataset.thumb = shots[index][shots.length === 1 ? 1 : 0];
-      observer.observe(thumb);
+      observer.observe(button);
       button.onclick = () => { show(index); dialog.showModal(); };
     });
     if (pager) {

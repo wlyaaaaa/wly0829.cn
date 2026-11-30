@@ -401,10 +401,16 @@
     const knownSolution = solution && distinctSolution && !/^(?:没有|未)记录(?:解决)?(?:[。.]|$)/.test(sp(solution));
     const solves = knownSolution ? `<p class="row__sub">解决：${keepWords(U.fieldHtml(solution, { name: '解决', kind: projectViewer }), false, true)}</p>` : '';
     if (custom?.artifactTitles) {
-      const audio = id === 'chineseasr' && typeof compactTitle === 'string' && /^(.*) · (本地|云端) · (.+)$/.exec(compactTitle);
-      const titleHtml = audio && titleVisible && !nameHidden ? `<span class="eq-artifact-route">${audio[2]}</span><span>${esc(audio[3])}</span> ${text(audio[1])}` : name;
-      return { key: item.id, cls: 'row row--flat pj-item eq-artifact',
-        html: `<span class="pj-at">${esc(dayStamp(it.at, it.at_precision))}</span><div class="row__text"><p class="row__main"><span class="row__title">${keepWords(titleHtml, false, true)}</span>${nameTag}</p></div><div class="acts">${action || noteLine || ''}</div>` };
+      const isAudio = id === 'chineseasr';
+      const audio = isAudio && titleVisible && !nameHidden && typeof compactTitle === 'string' && /^(.*) · (本地|云端) · (.+)$/.exec(compactTitle);
+      const cells = [
+        isAudio ? '' : custom.headingIcon('file'),
+        `<span class="pj-at">${esc(dayStamp(it.at, it.at_precision))}</span>`,
+        isAudio ? `<span class="eq-artifact-route">${audio?.[2] || ''}</span><span class="eq-artifact-length">${audio ? esc(audio[3]) : ''}</span>` : '',
+        `<span class="row__title">${keepWords(audio ? text(audio[1]) : name, false, true)}</span>`,
+        `<span class="eq-artifact-tag">${nameTag}</span><div class="acts">${action || noteLine || ''}</div>`,
+      ];
+      return { key: item.id, cls: 'row row--flat pj-item eq-artifact', html: cells.join('') };
     }
     return {
       key: item.id,
@@ -606,7 +612,9 @@
     if (b.main) b.main.hidden = headOnly;
     b.headOnly = headOnly;
     b.head.hidden = !label && !about;
-    U.html(b.head, `${label ? `<b>${U.fieldHtml(label, { name: '项目资料', place: 'label' })}</b>` : ''}${about ? `<span>${keepWords(U.fieldHtml(about))}</span>` : ''}`);
+    const headingIcon = custom?.headingIcon?.(b.key) || '';
+    if (headingIcon) b.head.classList.add('eq-heading');
+    U.html(b.head, `${label ? `<b>${headingIcon}${U.fieldHtml(label, { name: '项目资料', place: 'label' })}</b>` : ''}${about ? `<span${headingIcon ? ' class="pj-part__about"' : ''}>${keepWords(U.fieldHtml(about))}</span>` : ''}`);
     const rowCount = rows.length;
     if (b.kind === 'rows') {
       b.groupSrc = rows; b.groupPreview = b.changes ? b.preview : b.artifacts && id === 'work-delivery-copilot' ? 6 : SHOW.rows;
@@ -1148,7 +1156,7 @@
       const ordered = [...seq].sort((a, b) => rank(a.key) - rank(b.key));
       inOrder(main, ordered.map(g => g.card.el));
       ordered.forEach(g => g.card.col = 0);
-      fitGridRows(main);
+      if (!custom.fixedGrid) fitGridRows(main);
       return;
     }
     if (seq.length < 2) { inOrder(main, seq.map(g => g.card.el)); seq.forEach(g => g.card.col = 0); return; }
@@ -1595,7 +1603,7 @@
     U.html(strip, keepWords(html.replace(/数据截止(?=\s+\d)/g, '数据截至'))); fitStrip();
     if (interfaceProjects.has(id) && !custom?.interfaceCard && !interfaceLoad) {
       const anchor = custom?.interfaceAnchor?.();
-      interfaceLoad = import('/live/project/interface.js').then(module => module.mountInterface(id, anchor || strip, keepWords, { framed: !anchor, note: custom?.interfaceNote }))
+      interfaceLoad = import('/live/project/interface.js').then(module => module.mountInterface(id, anchor || strip, keepWords, { framed: !anchor, note: custom?.interfaceNote, headingIcon: custom?.headingIcon?.('interface') }))
         .catch(() => { interfaceLoad = null; });
     }
   }
