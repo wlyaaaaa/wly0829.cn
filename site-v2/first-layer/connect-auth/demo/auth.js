@@ -550,8 +550,7 @@
     directoryFault.hidden = disconnected || row?.state !== 'error';
     if (directoryFault.hidden) { directoryFault.textContent = ''; return; }
     if (meta.viewer?.kind !== 'owner') { directoryFault.textContent = '个人资料现在的状态暂时确认不了'; return; }
-    const at = Date.parse(row.at);
-    const time = Number.isFinite(at) ? window.Live.stamp(at).slice(dayOf(at) === dayOf(clock() * 1000) ? -5 : 0) + ' ' : '';
+    const at = window.Live.automaticTime(row.at), time = at ? at + ' ' : '';
     if (row.kind === 'stopped') {
       directoryFault.textContent = `看守个人资料的程序 ${time}${time ? '起' : ''}没在运行，资料现在锁没锁确认不了；它恢复后这一行自动消失`;
       return;
@@ -572,19 +571,21 @@
     for (const [key, cell] of Object.entries(cells)) {
       const grant = state?.[fields[key]], active = key === 'win' ? grant?.state === 'unlocked' : remainingMinutes(grant, now) > 0;
       const privateState = grant?.state === 'private';
-      cell.classList.toggle('is-on', active);
+      const guardUnknown = key === 'pd' && !directoryFault.hidden;
+      cell.classList.toggle('is-on', active && !guardUnknown);
       cell.classList.toggle('is-private', privateState);
       cell.classList.toggle('has-receipt', !disconnected && !!lockedAt[key]);
       const stateLine = cell.querySelector('.cell__state');
       const loading = reading && !disconnected && !state;
-      stateLine.textContent = loading ? '加载中' : !state ? disconnected ? '状态未知' : missingStatus
+      stateLine.textContent = guardUnknown ? '状态暂时确认不了' : loading ? '加载中' : !state ? disconnected ? '状态未知' : missingStatus
         : privateState ? disconnected ? '可信设备可见' : '' : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '待核对')
         : active ? untilText(grant.expires_at_unix * 1000, now) : !grant || grant.state === 'unknown' ? '状态未知' : key === 'pd' ? '锁着' : '关着';
       if (privateState && !disconnected) {
         const note = document.createElement('button'); note.type = 'button'; note.className = 'trust-note'; note.dataset.trustView = '';
+        if (guardUnknown) stateLine.append(' · ');
         note.textContent = '可信设备可见'; stateLine.append(note);
       }
-      if (state || disconnected) stateLine.append(' · ', observation(grant));
+      if (!guardUnknown && (state || disconnected)) stateLine.append(' · ', observation(grant));
       let result = cell.querySelector('.cell__receipt');
       if (!result) { result = document.createElement('p'); result.className = 'cell__receipt'; result.setAttribute('aria-live', 'polite'); stateLine.after(result); }
       if (key === 'win' && windowsHint && !windowsHints[windowsHint]()) windowsHint = '';

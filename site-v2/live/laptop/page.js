@@ -31,7 +31,7 @@
   function toggleRemote(open) {
     remotePanel.hidden = !open;
     remoteToggle.setAttribute('aria-expanded', String(open));
-    remoteToggle.textContent = open ? '收起 ∧' : '查看各入口 ∨';
+    remoteToggle.firstChild.nodeValue = open ? '收起' : '查看各入口';
   }
   remoteToggle.addEventListener('click', () => toggleRemote(remotePanel.hidden));
   function backupRemote(results) {
@@ -61,7 +61,8 @@
     const external = channel?.detail === '暂停中' ? { state: 'missing', text: pausedAt ? `暂停中 · ${pausedAt} 起` : '暂停中' } : read(channel, { failure: '不通' });
     const html = [['笔记本外网通道', external], ['两机剪贴板同步', read(results?.['25'], { failure: '断开' })], ['备用远程和代理', backupRemote(results)]].map(([name, r]) => {
       if (!r) return '';
-      return `<tr><th scope="row">${name}</th><td><i data-state="${r.state}"></i>${U.esc(r.text)}</td><td>${U.esc(r.detail)}</td></tr>`;
+      const detail = U.esc(r.detail).replace(/(?:自动)?启动/g, word => `<span class="laptop-keep">${word}</span>`);
+      return `<tr><th scope="row">${name}</th><td><i data-state="${r.state}"></i>${U.esc(r.text)}</td><td>${detail}</td></tr>`;
     }).join('');
     remoteToggle.hidden = !html;
     if (!html) toggleRemote(false);
@@ -212,10 +213,14 @@
     const mcpOld = mcp?.q === 'stale' || mcp?.stale === true, mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at, now);
     // 缺读提示仍用远程连接的大字。末词比 900 宽下的格子内宽略长，给它借 4px 右留白。
     const mcpUnread = 'MCP · 等待探测';
-    read('remote', pending ? missing : !mcp ? mcpUnread : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}`
+    const results = state.data?.automatic_results;
+    const missingEntries = ['10', '25', '27', '28', '29', '31', '41'].filter(id =>
+      results?.[id]?.state === 'missing' && results[id].detail !== '暂停中').length;
+    const missingNote = missingEntries ? `<span class="laptop-remote-count">${missingEntries} 个没回报</span>` : '';
+    read('remote', pending ? missing : !mcp ? mcpUnread : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}${missingNote}`
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
       mcpAt ? U.esc(`${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`) : '');
-    remoteResults(state.data?.automatic_results);
+    remoteResults(results);
     U.html($('laptop-apps'), pending ? '<tr><td colspan="3">加载中</td></tr>' : processes(x?.processes, sampled));
     if (!pending && x) { procSample(x, sampled); drawProc(); }
 

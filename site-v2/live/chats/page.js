@@ -614,7 +614,7 @@
     const blocked = work.filter(c => statusKind(c) === 'quota_exhausted' && isCurrentQuota(c, b)).length;
     const quota = blocked ? `（其中额度用完 ${blocked}）` : '';
     const waitingN = totalOf(cols.waiting), waiting = `${colName('waiting')} ${num('waiting')}`;
-    const asOf = Number.isFinite(Date.parse(b.as_of)) ? `截至 ${[U.date(b.as_of) !== U.date(Date.now()) && U.date(b.as_of), clockWithSeconds.format(new Date(b.as_of))].filter(Boolean).join(' ')}` : '';
+    const time = window.Live.automaticTime(b.as_of), asOf = time ? `截至 ${time}` : '';
     const pieces = [esc(`在干 ${num('working')}${quota}`), waitingN > 0 ? `<b class="chat-head-wait">${esc(waiting)}</b>` : esc(waiting),
       esc(`停下没归档 ${num('stopped')}`), esc(`近 72 小时做完 ${num('archived')}`)].filter(Boolean).map(x => `<span class="chat-head-piece">${x}</span>`);
     U.html($('chat-note'), [...pieces, chatReading(asOf ? `<span class="chat-head-piece">${esc(asOf)}</span>` : '')].filter(Boolean).join(' · '), false);

@@ -348,7 +348,7 @@
       }
       return withFailure(`派活程序这一轮 ${start} 开始，还在跑（最后一次进展 ${esc(when(progress))}）`);
     }
-    const old = reading => reading ? `（${esc(T.clock(reading.at))} 的数）` : '';
+    const old = reading => reading ? `（${esc(when(reading.at))} 的数）` : '';
     const priorTick = tickAt == null ? lastDispatch.tick : null;
     const priorInterval = interval == null ? lastDispatch.interval : null;
     const seconds = interval ?? priorInterval?.value;

@@ -140,8 +140,10 @@
 .page--computer .hero__devs, .page--computer .hero__devs.has-hardware { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); max-width: none; margin-left: 0; gap: 12px 20px; }
 .page--computer .hero__devs .dev-spec { min-width: 0; padding: 10px 0; border-top: 1px solid var(--hair); }
 .computer-mcp-results { border-top: 1px solid var(--hair); margin-top: 10px; padding-top: 8px; color: var(--ink-soft); font-size: 13px; }
-.computer-mcp-results > div { margin-top: 5px; }
+.computer-mcp-results > b { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+.computer-mcp-results > div { margin-top: 8px; }
 .computer-mcp-results > div > span { display: block; }
+.computer-mcp-observation .more { margin-left: 6px; }
 .page--computer .hero__warns, .page--computer .hero__count, .page--computer .hero__note { margin-left: 0; }
 .computer-impact > small { display: block; }
 .page--computer .hero__warns a, .page--computer .hero__devs .dev-pill { display: flex; gap: 8px; min-width: 0; min-height: 24px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: 14px; line-height: 24px; }

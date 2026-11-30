@@ -232,31 +232,40 @@
       if (text && slot.isConnected && slot.dataset.siteBuildRelation === key) slot.textContent = ' · ' + text;
     });
   }
-  function externalReadings(results) {
-    return [['09', '台式机外网通道（4 条线路）', '都通'], ['11', 'Google 云端每 10 分钟从外面查一次（本人版）']].map(([id, name, ok]) => {
-      const r = window.Live.automaticResult?.(results?.[id], { ok });
-      const status = id === '11' && r?.state === 'missing' && results[id].detail ? r.detail : r?.inline;
-      return r ? `<li class="site-probe site-automatic-probe" data-result="${r.state}"><i aria-hidden="true"></i><b>${name}</b><span>${esc(status)}</span></li>` : '';
-    }).join('');
+  function probeRow(name, tone, status, detail = '', detailClass = '') {
+    return `<li class="site-probe" data-result="${tone}"><i aria-hidden="true"></i><b>${esc(name)}</b><div><span>${esc(status)}</span>${detail ? `<small class="${detailClass}">${detail}</small>` : ''}</div></li>`;
   }
-  function edgeRelease(row, publishedAt, attemptParts) {
-    const r = window.Live.automaticResult?.(row);
-    if (!r) return `<p class="site-release-line">最近一次发布：${attemptParts.join(' · ') || N}</p>`;
-    const at = r.at, deployed = window.Live.automaticTime?.(row.deployed_at), published = window.Live.automaticTime?.(publishedAt);
-    const state = row.disabled_manually === true ? `自动发布${at ? ` ${at} 起` : ''}停着`
-      : r.state === 'ok' && at ? `上次发布 ${at} · 正常` : r.inline;
-    return `<div class="site-release-line">最近一次发布
-      <div><b>网站</b>　${[published && `上次发布 ${esc(published)}`, ...attemptParts].filter(Boolean).join(' · ')}</div>
-      <div><b>EdgeOne</b>　${esc(state)}${deployed && row.deployment_message ? `<small class="site-edge-deployment">线上用的是 ${esc(deployed)} 那次部署：${esc(row.deployment_message)}</small>` : ''}</div></div>`;
+  function externalReadings(results) {
+    const r = window.Live.automaticResult?.(results?.['09']);
+    const desktop = r ? probeRow('台式机外网通道', r.state, r.state === 'ok' ? '都通' : r.text,
+      esc(r.state === 'ok' ? [r.at && `上次 ${r.at}`, '4 条线路'].filter(Boolean).join(' · ') : r.detail)) : '';
+    const google = results?.['11'] ? probeRow('Google 云端巡检', 'missing', '出事才报',
+      '每 10 分钟从外面查一次；电脑连不上、通知程序停了或通知发不出去时才发邮件') : '';
+    return desktop || google ? `<ul class="site-probes site-external-monitors">${desktop}${google}</ul>` : '';
+  }
+  function edgeRelease(row, publishedAt, attemptParts, siteTone) {
+    const L = window.Live, r = L.automaticResult?.(row), published = L.automaticTime?.(publishedAt);
+    const website = probeRow('网站', siteTone, published ? `上次发布 ${published}` : attemptParts.length ? '发布回执' : N, attemptParts.join(' · '));
+    let edge = '';
+    if (r) {
+      const paused = row.disabled_manually === true, deployed = L.automaticTime(row.deployed_at);
+      const status = paused ? `自动发布暂停${r.at ? ` · ${r.at} 起` : ''}`
+        : r.state === 'ok' && r.at ? `上次发布 ${r.at}` : r.text;
+      const detail = [!paused && r.detail && esc(r.detail), deployed && row.deployment_message &&
+        `线上用的是 ${esc(deployed)} 那次部署：${esc(row.deployment_message)}`].filter(Boolean).join('<br>');
+      edge = probeRow('EdgeOne', paused ? 'missing' : r.state, status, detail, 'site-edge-deployment');
+    }
+    return `<div class="site-release-line"><h3>最近一次发布</h3><ul class="site-probes">${website}${edge}</ul></div>`;
   }
   function statusCard(m, source = {}, results, viewer) {
     const { reachability = [], expirations = [], published = {}, local_build: local = {} } = source;
     const entries = [['home', '首页'], ['live', '实况首页'], ['cv', '专用链接']].map(([id, label]) => [label, reachability.find(r => r.id === id) || {}]);
     const result = entries.every(([, r]) => r.success === true) ? '三个入口现在都能打开'
       : entries.some(([, r]) => r.success === false) ? '有入口这次没通过检查' : '最近一次入口检查';
-    const probes = entries.map(([label, r]) => `<li class="site-probe" data-result="${r.success === true ? 'ok' : r.success === false ? 'warn' : 'unset'}">
-      <i aria-hidden="true"></i><b>${label}</b><span>${r.success === true ? '能打开' : r.success === false ? '检查未通过' : N}</span>
-      <small class="${r.failure_24h > 0 ? 'site-warn' : ''}">近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}${r.unknown_24h > 0 ? ` · 另有 ${fmt(r.unknown_24h, '次')}未判定` : ''}</small></li>`).join('');
+    const probes = entries.map(([label, r]) => probeRow(label, r.success === true ? 'ok' : r.success === false ? 'warn' : 'unset',
+      r.success === true ? '能打开' : r.success === false ? '检查未通过' : N,
+      `近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}${r.unknown_24h > 0 ? ` · 另有 ${fmt(r.unknown_24h, '次')}未判定` : ''}`,
+      r.failure_24h > 0 ? 'site-warn' : '')).join('');
     const expiry = [['wly0829.cn', '证书'], ['live.wly0829.cn', '证书'], ['mcp.wly0829.cn', '证书'], ['wly0829.cn', '域名']].map(([host, label]) => {
       const row = expirations.find(r => r.host === host && (r.kind === 'domain') === (label === '域名')) || {};
       const max = Math.max(1, ...expirations.filter(r => r.kind === row.kind).map(r => r.remaining_days || 0));
@@ -264,9 +273,9 @@
       return `<li><b>${host} ${label}</b><span>${row.expires_at ? `到 ${esc(when(row.expires_at, false))}` : N} · ${Number.isFinite(row.remaining_days) && row.remaining_days < 0 ? `已过期 ${fmt(-row.remaining_days, '天')}` : `还剩 ${fmt(row.remaining_days, '天')}`}${renew ? ` · ${renew}` : ''}</span>
         <i aria-hidden="true" style="--remain:${Math.max(0, Math.min(100, (row.remaining_days || 0) / max * 100))}%"></i></li>`;
     }).join('');
-    const attempt = m.publish_attempt?.value || {}, seconds = attempt.total_seconds;
-    const elapsed = Number.isFinite(seconds) ? `用时 ${seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ` : ''}${Number((seconds % 60).toFixed(2))} 秒` : '';
-    const state = ({ published: '已发布', uploaded_only: '素材已上传，网页还未发布', failed: '发布没成' })[attempt.status];
+    const attempt = m.publish_attempt?.value || {}, seconds = Number.isFinite(attempt.total_seconds) ? Math.round(attempt.total_seconds) : NaN;
+    const elapsed = Number.isFinite(seconds) ? `用时 ${seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ` : ''}${seconds % 60} 秒` : '';
+    const state = ({ uploaded_only: '素材已上传，网页还未发布', failed: '发布没成' })[attempt.status];
     const readback = Number.isFinite(published.total) && published.total > 0 && Number.isFinite(published.passed)
       ? published.passed === published.total ? `回读 ${number(published.total)} 页都通过` : `回读 ${number(published.passed)}/${number(published.total)} 页通过` : '';
     const publishedAt = published.at || m.published?.at, localAt = local.at || m.pages?.at;
@@ -274,11 +283,11 @@
     const attemptParts = [state, elapsed, commit && `源码 ${commit.slice(0, 7)}`].filter(Boolean).map(esc);
     if (commit === published.source_commit && readback) attemptParts.push(`<span class="site-readback">${esc(readback)}</span>`);
     return `<div class="site-halves">
-      <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}${viewer === 'owner' ? externalReadings(results) : ''}</ul><ul class="site-expiries">${expiry}</ul>
+      <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul>${viewer === 'owner' ? externalReadings(results) : ''}<ul class="site-expiries">${expiry}</ul>
         <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截止 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截止 ${esc(when(latest(expirations)))}` : ''}</p>
         ${link(inspect, '巡检记录 · 自动任务', 'site-go')}</section>
       <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
-        ${edgeRelease(results?.['15'], publishedAt, attemptParts)}
+        ${edgeRelease(results?.['15'], publishedAt, attemptParts, state ? 'warn' : publishedAt ? 'ok' : 'missing')}
         ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · <span class="site-readback">${esc(readback)}</span>` : ''}</p>` : ''}
         <p>本地最近一次组装：${esc([when(localAt), relationLabel[local.relation]].filter(Boolean).join(' · ') || N)}<span data-site-build-relation></span></p>
         <p>${link(rules, '网站上的规则正文是哪一版 · AI 百工谱', 'site-go')}</p>
@@ -315,13 +324,20 @@
   }
 
   function visitsReadings(results) {
-    return [['16', '浏览器来访记录'], ['17', '阿里云访问日志（每小时存一份）'], ['18', '阿里云实时日志'],
+    return [['16', '浏览器来访记录'], ['17', '阿里云整点日志'], ['18', '阿里云实时日志'],
       ['19', '来访统计有没有漏'], ['20', '来访明细查询']].map(([id, name]) => {
-      const r = window.Live.automaticResult?.(results?.[id]);
+      const row = results?.[id], L = window.Live, r = L.automaticResult?.(row);
       if (!r) return '';
-      const text = id === '17' && r.state === 'ok' && r.at ? `存到 ${r.at} 那份 · 正常（每份最多晚 48 小时到）`
-        : (id === '17' && r.state === 'missing' || id === '19' && r.state === 'error') && results[id].detail ? r.detail : r.text;
-      return `<li class="site-probe site-automatic-probe" data-result="${r.state}"><i aria-hidden="true"></i><b>${name}</b><span>${esc(text)}${r.detail && r.detail !== text ? `<small>${esc(r.detail)}</small>` : ''}</span></li>`;
+      if (id === '17') {
+        const detail = r.detail.replace(/\s*·\s*每份最多晚 48 小时到(?:，还不算晚)?$/, '');
+        const status = r.state === 'ok' && r.at ? `存到 ${r.at} 那份 · 正常` : r.detail.endsWith('还不算晚') ? '还不算晚' : r.text;
+        return probeRow(name, r.state, status, esc([detail, '每小时存一份 · 每份最多晚 48 小时到'].filter(Boolean).join(' · ')));
+      }
+      if (r.state === 'recovered') {
+        const prior = [r.at, row.detail ? `${row.detail}一次` : '出错一次'].filter(Boolean).join(' ');
+        return probeRow(name, r.state, `${L.automaticTime(row.recovered_at)} 好了`, esc(prior));
+      }
+      return probeRow(name, r.state, r.text, esc(r.detail));
     }).join('');
   }
   function visitsCard(b, m, data, viewer) {

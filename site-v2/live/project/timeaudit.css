@@ -157,5 +157,13 @@
   .pj-board--timeaudit .pj-card[data-card="changes"] { order: 0; }
   .pj-board--timeaudit .pj-card[data-card="ta-where"] { order: 1; }
 }
-.ta-automatic-reading { margin-top: 12px; line-height: 1.5; }
-.ta-automatic-reading > small { display: block; }
+.ta-automatic-readings { margin-top: 10px; padding-top: 7px; border-top: 1px solid var(--hair); color: var(--ink-soft); font-size: 13px; line-height: 1.55; }
+.ta-automatic-reading { display: flex; justify-content: space-between; align-items: baseline; gap: 2px 8px; padding: 2px 0; }
+.ta-automatic-reading b { font-weight: 550; }
+.ta-automatic-reading > span { text-align: right; }
+.ta-automatic-reading i { display: inline-block; width: 6px; height: 6px; margin: 0 6px 2px 0; border-radius: 50%; background: #a6aaa4; }
+.ta-automatic-reading:is([data-state="ok"], [data-state="recovered"], [data-state="waiting"]) i { background: var(--ta-green); }
+.ta-automatic-reading[data-state="error"] { color: #b74c20; }
+.ta-automatic-reading[data-state="error"] i { background: currentColor; }
+.ta-automatic-readings > small { display: block; margin-top: 3px; font-size: inherit; }
+.ta-card--dashboards .ta-automatic-reading b { font-size: 14px; font-weight: 600; }

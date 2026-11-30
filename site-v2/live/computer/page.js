@@ -482,7 +482,7 @@
   const APPS = [['cpu', 'CPU'], ['gpu', '显卡'], ['memory', '内存']];
   const appBlock = () => computer?.blocks?.apps_now;
   const appGap = key => appBlock()?.rankings?.[key]?.missing_reason === 'read_failed' ? '进程明细正在重试' : '这类没有可用的进程明细';
-  const sampleNote = at => iso(at) ? `${stale(appBlock()) || offline() ? '上次实测' : '采样'} ${U.time(at)}` : '';
+  const sampleNote = at => iso(at) ? `${stale(appBlock()) || offline() ? '上次实测' : '采样'} ${window.Live.automaticTime(iso(at))}` : '';
   // 三个榜各先露 3 个（/computer 回包的 apps_now）。后台给了同一次采样的整份榜（computer/processes?group=cpu|gpu|memory，L1）时，
   // 每个榜底下“再看 10 个”每点一次多摆 10 个，一直能看到底；下一批在点之前先取好，点下去马上接上。换了一次采样就从头重取，已展开的照样展开。
   // 后台没有这个读口（现役）或第一批就取不到时，照旧只列 3 个，不出按钮。续读的行只有程序名和读数（任务归属只跟着前 3 个）。
@@ -1357,7 +1357,10 @@
       const mcpPage = isMcp && !localLink && route(`/mcp/?pc=${x.id === 'secondary-mcp' ? 'sub' : 'main'}`);
       const label = localLink ? '连接电脑 ›' : isMcp ? 'MCP 地址和连法 ›' : href;
       const link = href && (netViewer === 'owner' || x.visibility !== 'owner') ? `<a class="more" href="${esc(mcpPage || href)}" data-needs-pc>${esc(label)}</a>` : note || U.fieldHtml(x.href || U.collectionText(), { name: '连接地址' });
-      return `<div class="dev-spec" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub">${[nameNote, stampText, link].filter(Boolean).join(' · ')}</p>${x.id === 'main-mcp' ? mainMcpResults(results) : ''}</div>`;
+      const main = x.id === 'main-mcp';
+      const observation = main ? [[nameNote, stampText].filter(Boolean).join(' · '), link].filter(Boolean).join(' ')
+        : [nameNote, stampText, link].filter(Boolean).join(' · ');
+      return `<div class="dev-spec" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub${main ? ' computer-mcp-observation' : ''}">${observation}</p>${main ? mainMcpResults(results) : ''}</div>`;
     }).join('');
   }
   function updateWarning() {
