@@ -66,6 +66,7 @@
 .laptop-remote tbody th { color: var(--ink); font-size: 16px; font-weight: 650; }
 .laptop-remote td:nth-child(2) { font-size: 15px; overflow-wrap: normal; word-break: keep-all; }
 .laptop-remote td:last-child { color: var(--ink-soft); font-size: 15px; }
+.laptop-remote-clause { display: inline-block; max-width: 100%; word-break: keep-all; overflow-wrap: normal; }
 .laptop-remote i { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #a1a6a3; }
 .laptop-remote i:is([data-state="ok"], [data-state="recovered"], [data-state="waiting"]) { background: #00a650; }
 .laptop-remote i[data-state="error"] { background: #ae5b2d; }
