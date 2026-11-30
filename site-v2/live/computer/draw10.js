@@ -6,6 +6,28 @@
   const field = (value, name, kind) => U.fieldHtml(value, { name, kind });
   const fieldValue = value => value && typeof value === 'object' ? value.value ?? value.text ?? value.label : value;
   const chinese = value => typeof value === 'string' && /[\u3400-\u9fff]/.test(value);
+  const dotted = (...values) => values.filter(Boolean).join(' · ');
+  const grayLamp = () => U.status({ level: 'gray' }, { small: true }).lamp;
+  const cutoff = at => `<span class="computer-net-cutoff">${grayLamp()}${E(at)}</span>`;
+  function officialFailure(error) {
+    if (/无法连|连不上|超时|中断|断开|\b(?:TLS|EOF|timeout)\b/i.test(error)) return '连不上官方状态页';
+    if (/回包无法读取|内容认不出/.test(error)) return '官方状态页的内容认不出';
+    return '没取到';
+  }
+  function mainAPI(d, viewer) {
+    const ext = d?.external;
+    if (!allowed(ext, viewer)) return '';
+    const row = ext.reachability?.find(x => x.id === 'api' && allowed(x, viewer));
+    if (!row) return '';
+    const at = stamp(row.at), known = typeof row.success === 'boolean';
+    const result = known ? (row.success ? '连得上' : '连不上') : '';
+    const unknown = !known || Boolean(row.refresh_error || row.refresh_attempted_at);
+    const last = known && (unknown || U.isStale(row));
+    const checked = known && (last ? dotted(`上次确认${result}`, at && cutoff(at)) : dotted(result, E(at)));
+    const attempt = row.refresh_attempted_at || (!known && row.at);
+    const unknownText = unknown && [stamp(attempt) && U.time(attempt), '本次未知'].filter(Boolean).join(' ');
+    return `<p class="row__sub">${dotted('<b>实况主接口</b>', unknownText, checked)}</p>`;
+  }
   function official(d, viewer = 'public') {
     const ext = d?.external;
     if (!allowed(ext, viewer)) return '';
@@ -13,16 +35,23 @@
     return ext.official_status.filter(x => allowed(x, viewer)).map(x => {
       const name = x.name ?? (x.id === 'claude' ? 'Claude' : x.id === 'openai' ? 'OpenAI' : x.id);
       const issue = ({ minor: '部分服务异常', major: '服务严重异常', critical: '重大故障' })[x.state];
-      const state = issue || (x.state === 'none' ? '运行正常' : '没有记录');
+      const at = stamp(x.at), known = x.state != null;
+      const state = issue || (x.state === 'none' ? '运行正常' : known ? '状态未知' : '还没取到过');
+      const stale = at && (U.isStale(x) || x.gap || x.refresh_error
+        || (Number.isFinite(x.stale_after) && Date.now() - Date.parse(x.at) > x.stale_after * 1000));
+      const attempt = stamp(x.refresh_attempted_at) && U.time(x.refresh_attempted_at);
+      const failure = x.refresh_error && `${[attempt, known ? '再取没取到' : '试过'].filter(Boolean).join(' ')}：${officialFailure(x.refresh_error)}`;
       const fallback = issue ? `${issue}，官方已发通告` : '官方已发通告';
       const notices = (x.incidents || []).filter(i => allowed(i, viewer)).map(i => {
         const summary = [i.summary_zh, i.title].find(v => v && (!allowed(v, viewer) || chinese(fieldValue(v))));
         const original = allowed(i.title, viewer) && fieldValue(i.title);
         const details = typeof original === 'string' && original.trim() && original !== fieldValue(summary)
           ? `<details class="vz-more"><summary class="more">官方原文</summary>${E(original)}</details>` : '';
-        return `<div class="row__sub">${summary ? field(summary, '通告摘要', viewer) : fallback} · 通告 ${E(stamp(i.started_at))}${details}</div>`;
+        const announced = stamp(i.announced_at);
+        return `<div class="row__sub">${dotted(summary ? field(summary, '通告摘要', viewer) : fallback, announced && `通告 ${E(announced)}`)}${details}</div>`;
       });
-      return `<p class="row__sub"><b>${field(name, '服务名称', viewer)} 官方</b> · ${E(state)}${x.q === 'stale' ? '（旧读数）' : ''} · ${E(stamp(x.at))}</p>${notices.join('')}`;
+      const line = dotted(`<b>${field(name, '服务名称', viewer)} 官方</b>`, E(state), stale ? cutoff(at) : E(at), E(failure || ''));
+      return `<section class="computer-official"><p class="row__sub">${line}</p>${notices.join('')}</section>`;
     }).join('');
   }
   function logins(d, viewer = 'public') {
@@ -31,9 +60,9 @@
     const rows = items.map(x => {
       const status = (typeof x.text === 'string' && x.text.trim()) || ({ authenticated: '已登录', expired: '登录过期', timeout: '检查超时', unknown: '状态未知' })[x.status] || '没有记录';
       const shown = x.id === 'muse' ? E(status).replace(/状态$/, '<span class="computer-login-term">状态</span>') : E(status);
-      return `<li class="row__sub"><b>${field(x.name, '网站名称', viewer)}</b> · <span>${shown}</span> · <span>${E(stamp(x.checked_at))}</span></li>`;
+      return `<li class="row__sub">${dotted(`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, E(stamp(x.checked_at)))}</li>`;
     });
-    return `<p class="grp-split__k">电脑登录</p><ul class="rows computer-logins">${rows.join('')}</ul>`;
+    return `<h3 class="grp-split__k computer-logins-heading">电脑登录</h3><ul class="rows computer-logins">${rows.join('')}</ul>`;
   }
   function screenReading(s, render, withHz = false) {
     const numbers = [s?.width, s?.height], dimensions = numbers.every(Number.isFinite) ? render(numbers.join('×'), '分辨率')
@@ -82,5 +111,5 @@
     if (!known.length && !note) return '';
     return `<details class="vz-more"><summary class="more">最近一次串流</summary>${known.map(([k, v]) => `<p class="row__sub">${E(k)} · ${v}</p>`).join('')}${note ? `<p class="row__sub">${note}</p>` : ''}</details>`;
   }
-  window.ComputerDraw10 = { network: (d, viewer) => official(d, viewer) + logins(d, viewer), official, logins, streaming, screenReading };
+  window.ComputerDraw10 = { network: (d, viewer) => mainAPI(d, viewer) + official(d, viewer) + logins(d, viewer), official, logins, streaming, screenReading };
 })();
