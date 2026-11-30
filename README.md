@@ -17,6 +17,7 @@
    - `site-v2/trial/first-projects/表/归属表.md`
    - `site-v2/配置/规则公开改写.json`
 2. 公开审查使用 `E:/PCConfig/registries/site_public_words.json`，规则页默认读取 `E:/.agents` 的现行活动版本。本机字体缺失时，构建按 `site-v2/site-assembly/素材/字体/登记.json` 取回登记字节并核 SHA-256。
+   `sources/rules/` 是留给旧规则生成和核对工具的固定快照。现役组装的规则页由活动发布、指定的本机发布版或签过的规则页供给。
 3. 本地组装默认把规则本人稿写到当前工作副本的 `.publish/private/owner-rule-pages/`，可用 `WLY_OWNER_RULES_OUT` 指定去处。正式发布成功后，发布器才把匹配的本人稿装到电脑服务。普通预览可省略实况备用包。制作发布成品时，按 [发布与扫描](docs/publish-and-scan.md) 配置同版备用包。本人独立组装且要把成品登记到实况时，加 `npm run build -- --record-local`，可同传 `--dist`。
 
 ```powershell
