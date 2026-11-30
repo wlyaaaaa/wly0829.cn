@@ -1,8 +1,8 @@
 // 健康参谋（/live/project/?id=personal-health）自己的几块；page.js 只在几处接进来：adapt 改这一页的数据、board 加卡、columns 定卡放哪一栏、noArtifacts 不画通用的“最近产物”。
 // 本人 11-27 定的样子（甲）：读数下面通栏“手环记录齐不齐”（12 个小月历、图例、几天有记录）；
-// 下面左边“AI 答健康问题用到哪天”“更多数据”，中间“AI 能分析哪些数据”，右边“最近的简报”＋最近改动（page.js 画）。
+// 下面左边“AI 答健康问题用到哪天”“更多数据”，中间“AI 能分析哪些数据”，右边“最近的简报”。
 // 原来页上的每个数都还在：并进了这几张卡（攒了多少→月历下一排、几种数据的条数→排行、更多数据两组）。
-// 会越积越多的东西固定大小：月历一年一屏、能往前翻；种类排行露 8 种，其余收起；简报露 5 份。
+// 月历一年一屏、能往前翻；种类排行按空当多露几种；简报分批展开。
 // 每个日期、“截止／核对”都照接口给的字段写，字段没给的那块不画（本人 11-27 14:41 禁令：不显示没人维护的标识）。
 // 数在哪：项目详情 sections 里按 id 找：wear_calendar、collection_summary、record_inventory、brief_list（11-27 后台交的）；其余照旧读 adopted、newest、captured、readable、kinds 和“更多数据”那几项。
 (() => {
@@ -12,7 +12,7 @@
   const OWN = new Set(['wear_calendar', 'collection_summary', 'record_inventory', 'brief_list']);   // 新字段：放在哪一节都从通用卡里拿掉
   const COLUMNS = { 'health-answer': 0, 'health-kinds': 0, 'health-more': 0, artifacts: 1, changes: 1 };
   const NARROW = '(max-width: 1100px)';   // 窗口窄时排成一栏（和 health.css 的 @media 同一个宽度）
-  const TOP = 8, BRIEFS = 5;   // 种类至少露几种（卡比内容高时按空当多露几种，见 fitKinds）、简报露几份
+  const TOP = 8, BRIEF_BATCH = 5;
   let shownKinds = TOP;
   const KIND = { weekly: ['每周取回', 'is-weekly'], on_demand: ['按需取回', 'is-demand'] };
   const RECORDS = section => `/live/records/?project=personal-health&section=${encodeURIComponent(section)}`;
@@ -296,10 +296,10 @@
   }
 
   // —— 最近的简报 ——
-  function briefsHtml(v, viewer, open) {
+  function briefsHtml(v, viewer) {
     if (hid(v.M?.briefs)) return `<p class="hl-sub hl-locked">${lock(v.M.briefs, '最近的简报')}</p>`;
     const b = v.briefs, items = (Array.isArray(b?.items) ? b.items : []).filter(x => zoned(x?.captured_at));
-    const rows = items.slice(0, open ? items.length : BRIEFS).map((x, i) => {
+    const rows = items.map((x, i) => {
       // 取回方式不知道的（旧简报 unknown）不挂签，留空位让后面一列对齐
       const kind = KIND[x.capture_kind], chip = kind ? `<span class="hl-tag ${kind[1]}">${esc(kind[0])}</span>` : '<span></span>';
       const captured = zoned(x.captured_at);
@@ -310,28 +310,55 @@
       const act = action ? U.actions({ id: `personal-health-brief-${i}-${x.captured_at}`, title: `简报 ${x.captured_at}` }, [action]) : '';
       const privacy = act ? U.visitorHiddenTag('这份简报的正文', '打开本人电脑上的简报需要可信设备', viewer) : '';
       return `<li class="hl-brief"><span class="hl-brief__at">${esc(at)}</span>${chip}<span class="hl-brief__to">${to ? `资料到 ${esc(to)}` : ''}</span><span class="hl-brief__act">${act}${privacy}</span></li>`;
-    }).join('');
-    return rows ? `<ul class="hl-briefs">${rows}</ul>` : '';
+    });
+    if (!rows.length) return '';
+    const list = (start, end) => `<ul class="hl-briefs">${rows.slice(start, end).join('')}</ul>`;
+    const extra = start => {
+      const remaining = rows.length - start;
+      if (remaining <= 0) return '';
+      const end = start + (remaining === BRIEF_BATCH + 1 ? remaining : BRIEF_BATCH);
+      return `<div class="fold hl-brief-fold" id="hl-briefs-${start}"><div>${list(start, end)}${extra(end)}</div></div>
+        <button class="more hl-brief-more" type="button" aria-controls="hl-briefs-${start}">
+          <span>还有 ${int(remaining)} 份</span><span>收起</span><span class="more__chev" aria-hidden="true">›</span>
+        </button>`;
+    };
+    const first = window.matchMedia(NARROW).matches ? 8 : 15;
+    return list(0, first) + extra(first);
   }
-  function briefsRight(v, open) {
+  function briefsRight(v) {
     if (hid(v.M?.briefs)) return '';
-    const b = v.briefs, n = (Array.isArray(b?.items) ? b.items : []).length;
+    const b = v.briefs;
     const total = finite(b?.total) ? `共 ${int(b.total)} 份` : '';
-    const all = n > BRIEFS ? `<button type="button" class="hl-all" aria-expanded="${open}">${open ? '收起' : '全部'} <span class="more__chev">›</span></button>` : '';
-    return total || all ? `<span class="hl-head-r">${tag(v.M?.briefs, '最近的简报')}${esc(total)}${total && all ? '<i>·</i>' : ''}${all}</span>` : '';
+    return total ? `<span class="hl-head-r">${tag(v.M?.briefs, '最近的简报')}${esc(total)}</span>` : '';
+  }
+  function renderBriefs(host, html) {
+    if (host._html === html) return;
+    const open = new Set([...host.querySelectorAll('.hl-brief-fold.is-open')].map(box => box.id));
+    // 新读数到时保留已经展开的批次，按钮继续由共用的 fold 管。
+    U.html(host, '', false);
+    U.html(host, html, false);
+    for (const btn of host.querySelectorAll('.hl-brief-more')) {
+      const box = btn.previousElementSibling, first = btn.parentElement === host;
+      U.fold(btn, box, null, first);
+      if (open.has(box.id)) box._liveOpen();
+      if (first) btn.addEventListener('click', () => {
+        if (!box.classList.contains('is-open')) {
+          for (const next of box.querySelectorAll('.hl-brief-more[aria-expanded="true"]')) next.click();
+        }
+      });
+    }
   }
 
-  // 原地展开：种类“其余 N 种”、简报“全部”
-  const opened = { kinds: false, briefs: false };
+  // 原地展开种类排行。简报用共用的 fold。
+  const opened = { kinds: false };
   let lastD = null, lastBoard = null;
   document.addEventListener('click', e => {
-    const k = e.target.closest?.('.hl-more-kinds'), a = e.target.closest?.('.hl-all');
-    if (!(k || a) || !lastD) return;
-    if (k) opened.kinds = !opened.kinds; else opened.briefs = !opened.briefs;
-    const v = lastD.healthView, card = k ? 'health-kinds' : 'artifacts', b = blockOf(card);
+    if (!e.target.closest?.('.hl-more-kinds') || !lastD) return;
+    const b = blockOf('health-kinds');
     if (!b) return;
-    if (k) { U.html(b.viz, kindsHtml(v, opened.kinds), false); if (!opened.kinds) refit(); }
-    else { head(b, '最近的简报', briefsRight(v, opened.briefs)); U.html(b.viz, briefsHtml(v, viewing, opened.briefs), false); }
+    opened.kinds = !opened.kinds;
+    U.html(b.viz, kindsHtml(lastD.healthView, opened.kinds), false);
+    if (!opened.kinds) refit();
   });
   const made = new Map();
   const blockOf = key => made.get(key) || null;
@@ -347,14 +374,15 @@
       const b = graphBlock(key, '');
       b.group = key; made.set(key, b);
       head(b, title, right);
-      U.html(b.viz, html, false);
+      if (key === 'artifacts') renderBriefs(b.viz, html);
+      else U.html(b.viz, html, false);
       out.push(b);
     };
     card('health-answer', 'AI 答健康问题用到哪天', answerHtml(v));
     card('health-kinds', 'AI 能分析哪些数据', kindsHtml(v, opened.kinds));
     card('health-more', '更多数据', moreHtml(v));
     // 卡名取“artifacts”：读数那一排“最近产物 ›”（#artifacts）点过来落在这张卡
-    card('artifacts', '最近的简报', briefsHtml(v, viewer, opened.briefs), briefsRight(v, opened.briefs));
+    card('artifacts', '最近的简报', briefsHtml(v, viewer), briefsRight(v));
     refit();
     return out;
   }
