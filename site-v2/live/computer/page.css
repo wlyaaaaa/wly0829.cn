@@ -69,7 +69,12 @@
 .page--computer .grp[data-key="machine"] .row__main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
 .page--computer .grp[data-key="machine"] .row__meta { margin: 0; white-space: normal; }
 .page--computer [data-host-readings] .row { --gut: 0px; }
-.page--computer [data-draw10-network] .vz-more > .more { margin-left: 0; padding-inline-start: 0; translate: none; }
+.page--computer .computer-official { margin-top: 8px; }
+.page--computer .computer-official .vz-more { margin-top: 0; overflow-wrap: anywhere; }
+.page--computer .computer-official .vz-more > .more { margin: 0; padding-inline-start: 0; translate: none; }
+.page--computer .computer-official .vz-more[open] > .more { margin-bottom: 4px; }
+.page--computer .computer-net-cutoff { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.page--computer .computer-logins-heading { margin-top: 16px; color: var(--ink-soft); font-weight: 600; }
 .page--computer .computer-display { display: block; }
 .page--computer .display-recovery { margin-top: 3px; font-size: 13.5px; line-height: 20px; color: var(--muted); }
 .page--computer .display-recovery summary { font: inherit; }
