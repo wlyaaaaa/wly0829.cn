@@ -709,7 +709,8 @@
       sorts: [{ id: 'given', label: '原来的顺序' }, by('at-desc', '按整理时间（新的在前）', 'at', -1), by('name', '按名称', 'name', 1)],
     };
     // 按字段摆的明细表（手机采集每天、夜检进度这类，每列一个字段）和技能用量表一样摆一整页：左右两页时一列只剩百来像素，日期、项目名被拆在词中间；一次摆出的行数和原来两页一样（40 行）
-    const fieldTable = !!(businessFields[`${id}/${section}`] || extraBusinessFields[`${id}/${section}`]);
+    const fieldTable = !!(businessFields[`${id}/${section}`] || extraBusinessFields[`${id}/${section}`]) ||
+      id === 'ai-cli-profile-manager' && section === 'results';
     return {
       name: '名称', more: loadNext, spread: !skillUsageSection && !fieldTable, singleUntil: 8, ...(fieldTable ? { page: 40 } : {}),
       columns: [{ id: 'name', label: '这一项' }, { id: 'state', label: '情况' }, { id: 'at', label: wechatArchive ? '时间' : '时刻' }],

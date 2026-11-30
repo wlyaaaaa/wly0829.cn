@@ -17,6 +17,22 @@
   const tag = (text, tone = '') => text ? `<span class="b2-badge" data-tone="${tone}">${esc(text)}</span>` : '';
   const backup = id => '/live/backup/?id=' + id + '#copies-section';
   const project = (id, anchor = '') => '/live/project/?id=' + id + anchor;
+  const paths = {
+    config: 'm3 7 9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4',
+    wechat: 'M4 5h16v11h-8l-5 4v-4H4z M8 10h1m3 0h1m3 0h1',
+    artifacts: 'M3 6h7l2 2h9v12H3z',
+    changes: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4v5l4 2',
+    repo: 'M3 6a9 3 0 1 0 18 0A9 3 0 1 0 3 6Zm0 0v12c0 4 18 4 18 0V6M3 12c0 4 18 4 18 0',
+    'b2-go': 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
+    file: 'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6m-6 4h6',
+    aicli: 'M3 4h18v13H3zm9 13v4m-5 0h10',
+    verification: 'M12 2l8 4v6c0 5-4 8-8 10-4-2-8-5-8-10V6z m-4 10 3 3 5-5',
+    growth: 'M4 19h16 M6 15v-4m6 4V5m6 10V8',
+    ledger: 'M12 6C8 3 4 4 2 5v15c4-2 7-2 10 0 3-2 6-2 10 0V5c-4-2-8-1-10 1v14',
+  };
+  const icon = key => paths[key] ? `<svg class="b2-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[key]}"/></svg>` : '';
+  const headingIcon = key => icon(({ 'dev-retained': 'artifacts', restore: 'repo', stored: 'config', installed: 'aicli', 'aicli-interface': 'aicli', unpushed: 'file' })[key] || key);
+  const settings = { separateHistory: true, fixedGrid: true, changeLabel: '最近改动', headingIcon, compactChangeNotes: true };
 
   function common(proj, graph, board, h) {
     board.dataset.b2 = proj.id;
@@ -25,7 +41,8 @@
     const value = id => metric(id).value;
     const date = at => dated(h.stamp, at);
     const link = (url, title) => `<a class="b2-link" href="${esc(h.route(url))}">${esc(title)} <span aria-hidden="true">›</span></a>`;
-    const jump = (...items) => `<ul class="b2-jumps">${items.map(([url, title]) => `<li>${link(url, title)}</li>`).join('')}</ul>`;
+    const jump = (...items) => `<ul class="b2-jumps">${items.map(([url, title, image = 'file']) =>
+      `<li><a class="b2-link" href="${esc(h.route(url))}">${icon(image)}<span>${esc(title)}</span><span aria-hidden="true">›</span></a></li>`).join('')}</ul>`;
     function card(key, title, html, reading = {}, description = '') {
       const b = graph(key, title);
       b.group = key;
@@ -66,9 +83,15 @@
   }
 
   pages['devconfig-backup'] = {
+    ...settings,
     ownsSections: true, reads: ['backups', 'tasks'], artifactLabel: '', compactArtifacts: true,
-    separateHistory: true, changeLabel: '最近改动', pictureSide: 'right',
-    grid: ['config', 'wechat', 'artifacts', 'changes', 'repo', 'b2-go'],
+    artifactFileIcon: true, unpushedGroup: 'repo', pictureSide: 'right',
+    grid: ['config', 'wechat', 'repo', 'artifacts', 'changes', 'b2-go'],
+    headline(m) {
+      const { available, planned, optional_absent } = m?.value || {};
+      if (Number.isFinite(available)) return { label: '装进箱的配置', value: available, unit: '处',
+        sub: join(Number.isFinite(planned) && '计划 ' + n(planned), Number.isFinite(optional_absent) && '本机缺 ' + n(optional_absent)) };
+    },
     adapt: p => ({ ...p, about: '把开发和日用软件的设置打成一包，换机时可找回。微信原件也单独留副本。' }),
     board(proj, viewer, graph, board, h) {
       const { metric, value: v, date, link, jump, card, copies, next } = common(proj, graph, board, h);
@@ -83,13 +106,13 @@
       const capture = boundary.skipped_file_count > 0 ? '这包有文件跳过' : boundary.warning_count > 0 ? '完成，有文件警告' : '';
       return [
         card('config', '开发配置包', paragraph(configAt && join('最新一包 ' + configAt, read(sources.available, '处配置'), capture)) +
-          stats(stat('装进箱的配置', read(sources.available, '处'), join(read(sources.planned, '处计划'), read(sources.optional_absent, '处本机没有'))),
+          stats(stat('装进箱的配置', read(sources.available, '处'), join(Number.isFinite(sources.planned) && '计划 ' + n(sources.planned), Number.isFinite(sources.optional_absent) && '本机缺 ' + n(sources.optional_absent))),
             stat('有意不装', read(v('exclusions'), '处')), stat('包里实际文件', read(v('files'), '个')),
-            stat('包大小', bytes(size.bytes), join(size.original_bytes && '原文件 ' + bytes(size.original_bytes), Number.isFinite(compression.percent) && '压小 ' + n(compression.percent) + '%'))) +
+            stat('包大小', bytes(size.bytes), join(size.original_bytes && '原 ' + bytes(size.original_bytes), Number.isFinite(compression.percent) && '压小 ' + n(Math.round(compression.percent)) + '%'))) +
           line('通过完整性检查的数据库副本', read(v('sqlite'), '个')) +
           '<h3>这包采集与恢复的边界</h3>' +
-          stats(stat('跳过文件', read(boundary.skipped_file_count, '个')), stat('采完又变化', read(boundary.changed_after_capture_count, '个')),
-            stat('文件核对方式', boundary.capture_consistency && '逐文件核验', '各文件的采集时间可以不同'),
+          stats(stat('跳过文件', read(boundary.skipped_file_count, '个'), '这包未收的文件'), stat('采完又变化', read(boundary.changed_after_capture_count, '个'), '采集期间又改过'),
+            stat('文件核对方式', boundary.capture_consistency && '逐文件核验', '各文件采集时间不同'),
             stat('恢复入口', '配置包副本', '按所需日期选一包')) +
           copiesBody('devconfig', '副本详情 · 备份页', '下一包'),
           { at: metric('capture_boundary').at || metric('files').at },
@@ -99,11 +122,11 @@
           copiesBody('wechat', '副本详情 · 备份页', '下一次'), metric('wechat_files')),
         card('dev-retained', '留着的包', paragraph(join(Number.isFinite(retained) && '本机留着 ' + read(retained, '个配置包'),
           Number.isFinite(configuredKeep) && retained > configuredKeep && boundary.warning_count > 0 && '通常留 ' + n(configuredKeep) + ' 个，这轮有文件告警，多留一份已核验的包')) +
-          line('当前包名', v('package_name')), metric('retained')),
+          line('当前包名', v('package_name'))),
         card('repo', '仓库', line('自有文档', read(v('docs_files'), '个')) + line('自有代码（含测试）', read(v('code_files'), '个')), metric('code_files')),
-        card('b2-go', '去实况里看', jump([backup('devconfig'), '备份页 · 开发配置的每个副本'],
-          [backup('wechat'), '备份页 · 微信原件的每个副本'], [project('pcconfig', '#pc-recovery'), '电脑大本营 · 整台电脑出事怎么恢复'],
-          [project('codex-memory'), 'AI 存档室 · 对话备份'], ['/devconfig-backup/project.html', '讲解 · 换机时怎么搬回去'])),
+        card('b2-go', '去实况里看', jump([backup('devconfig'), '备份页 · 开发配置的每个副本', 'repo'],
+          [backup('wechat'), '备份页 · 微信原件的每个副本', 'wechat'], [project('pcconfig', '#pc-recovery'), '电脑大本营 · 整台电脑出事怎么恢复', 'aicli'],
+          [project('codex-memory'), 'AI 存档室 · 对话备份', 'artifacts'], ['/devconfig-backup/project.html', '讲解 · 换机时怎么搬回去', 'ledger'])),
       ].map(b => {
         if (b.key === 'dev-retained') b.group = 'artifacts';
         return b;
@@ -112,14 +135,19 @@
   };
 
   function diskArchive(label, status, at, verified, count, detail = '') {
-    return `<div class="b2-disk"><b>${esc(label)}</b><span>${esc(join(status === 'complete' ? '完成' : status === 'failed' ? '未完成' : '', at) || missing)}</span>
+    return `<div class="b2-disk"><b>${icon('repo')}${esc(label)}</b><span>${esc(join(status === 'complete' ? '完成' : status === 'failed' ? '未完成' : '', at) || missing)}</span>
       <small>${esc(join(verified === true ? '读回已核' : verified === false ? '读回未通过' : '', detail, read(count, '个文件')))}</small></div>`;
   }
 
   pages['codex-memory'] = {
+    ...settings,
     ownsSections: true, reads: ['backups', 'tasks'],
-    separateHistory: true, changeLabel: '最近改动',
+    unpushedGroup: 'repo', changes: { shown: 4 },
     grid: ['restore', 'stored', 'growth', 'ledger', 'changes', 'repo', 'b2-go'],
+    headline(m) {
+      const count = m?.value ?? m?.count;
+      if (Number.isFinite(count)) return { label: '备好的未归档对话', value: count, unit: '份' };
+    },
     adapt: p => (p.sections || []).some(s => s.metrics?.some(m => m.id === 'antigravity_conversations' && Number.isFinite(m.value))) ?
       { ...p, about: '每天把我还没归档的 Codex、Claude 和 Antigravity 桌面对话备份到硬盘。' } : p,
     board(proj, viewer, graph, board, h) {
@@ -134,7 +162,7 @@
       const bar = (label, count, change, text, positive) => {
         const percent = Number.isFinite(change) && count > 0 ? Math.max(0, Math.min(change / count * 100, 100)) : 0;
         return `<div class="b2-bar"><span>${label}</span><b>${esc(read(count, '份') || missing)}</b><span class="b2-bar__track">
-          <span class="${positive ? 'is-new' : ''}" style="width:${percent}%"></span></span><small>${esc(Number.isFinite(change) ? text + ' ' + read(change, '份') : missing)}</small></div>`;
+          <span class="${positive ? 'is-new' : ''}" style="width:${percent}%"></span><small>${esc(Number.isFinite(change) ? text + ' ' + read(change, '份') : missing)}</small></span></div>`;
       };
       const scope = (v('comparison_window') || '').match(/当前存档 ([\d\s:-]+)；上一份 ([\d\s:-]+)/);
       const ledgerProgress = v('ledger_progress') || {};
@@ -154,15 +182,16 @@
           <div class="b2-schedule"><span>下一次热备 ${next('codex_conversations','g') || missing}</span><span>下一次冷备 ${next('codex_conversations','h') || missing}</span>
           ${link(backup('codex_conversations'), '每个副本的详情 · 备份页')}</div></div>`, metric('archive_copies')),
         card('stored', '存了什么', paragraph('只备还没归档的对话。') +
-          stats(stat('对话', read(total, '份')), stat('一共', bytes(v('total_bytes')))) +
+          `<div class="b2-stored-total"><strong>${esc(n(total) || missing)}</strong>${Number.isFinite(total) ? '<b>份对话</b>' : ''}<span>一共 <b>${esc(bytes(v('total_bytes')) || missing)}</b></span></div>` +
+          '<div class="b2-stored-lines">' +
           (Number.isFinite(v('antigravity_conversations')) ? line('其中 Antigravity 桌面对话', read(v('antigravity_conversations'), '份')) : '') +
           line('对话记录文件', bytes(v('conversation_bytes')), '含压缩') +
           line('其中压缩保存的', read(v('compressed_conversations'), '个')) +
           line('全部文件', read(v('files'), '个')) +
           line('生成图片', join(read(v('images'), '张'), bytes(v('image_bytes')))) +
-          line('G 盘存档目录合计', bytes(v('store_bytes')), '含前一份'), metric('conversations')),
-        card('growth', '比上一份多收的', paragraph(scope ? '上一份 ' + scope[2].trim() + ' → 这一份 ' + scope[1].trim()
-          : Number.isFinite(v('antigravity_conversations')) ? '下一份同范围的备份完成后可比较。' : '') +
+          `<div class="b2-disk-total">${line('G 盘存档目录合计', bytes(v('store_bytes')), '含前一份')}</div></div>`, metric('conversations')),
+        card('growth', '比上一份多收的', (scope ? `<p class="b2-lead b2-growth-window"><span>上一份 ${esc(scope[2].trim())}</span> → <span>这一份 ${esc(scope[1].trim())}</span></p>`
+          : paragraph(Number.isFinite(v('antigravity_conversations')) ? '下一份同范围的备份完成后可比较。' : '')) +
           bar('上一份', previous, dropped, '这份没有了', false) + bar('这一份', total, gained, '新收', true) +
           stats(stat('新收的对话', read(gained, '份')), stat('上一份有，这份没有', read(dropped, '份')), stat('净多', read(v('net_conversations'), '份'))) +
           line('新收的图', read(v('new_images'), '张')), metric('new_conversations'), '两次备份间归档的对话，也算进“上一份有，这份没有”。'),
@@ -181,13 +210,23 @@
     },
   };
 
+  function verificationLinks(proj, { records, route }) {
+    const rows = (proj.sections || []).flatMap(s => s.metrics || []);
+    const tested = rows.find(m => m.id === 'profile_evidence')?.value?.history?.tested
+      ?? Number(rows.find(m => m.id === 'results')?.value?.match?.(/\d+/)?.[0]);
+    const detail = Number.isFinite(tested) ? `<a class="b2-link" href="${esc(records('results'))}">${n(tested)} 套逐套记录 ›</a>` : '';
+    return detail + `<a class="b2-link" href="${esc(route('/ai-cli-profile-manager/project.html'))}">什么算验过 · 讲解 ›</a>`;
+  }
+
   pages['ai-cli-profile-manager'] = {
+    ...settings,
     ownsSections: true, artifactGroup: 'verification', artifactLabel: '', compactArtifacts: true,
-    separateHistory: true, changeLabel: '最近改动', pictureSide: 'right',
+    artifactCompactRow: true, artifactFooter: verificationLinks, pictureSide: 'right',
     interfaceCard: 'aicli-interface', interfaceFoldRest: true,
+    interfaceFoldLabel: '桌面版选本机 Qwen3.8 27B、按偏好库用中文回答',
     grid: ['installed', 'aicli-interface', 'verification', 'changes', 'b2-go'],
     board(proj, viewer, graph, board, h) {
-      const { metric, value: v, link, jump, card } = common(proj, graph, board, h);
+      const { metric, value: v, jump, card } = common(proj, graph, board, h);
       const install = v('install_details') || {};
       const old = (v('installed') || '').match(/^([^；]+)；程序文件 (\d+)\/(\d+)/);
       const version = install.version || old?.[1], matching = install.matched_files ?? (old && +old[2]);
@@ -206,13 +245,13 @@
       const timeline = [
         [short(v('last_agent_pass')), '最后一次真干活过关'], [short(v('latest_agent')), '最近一次真干活测试'],
         [short(v('last_text_pass')), '最近一次回话通过'], [short(v('latest_test')), '最近一次测试'],
-      ].filter(([at]) => at).sort(([a], [b]) => {
-        const value = stamp => stamp.match(/^(\d+)月(\d+)日 (\d\d):(\d\d)/)?.slice(1).reduce((t, part) => t * 100 + +part, 0) ?? 0;
-        return value(a) - value(b);
-      });
+      ].filter(([at]) => at).map(([at, label]) => {
+        const stamp = /^(\d+)月(\d+)日 (\d\d):(\d\d)(?::\d\d)?\s*(?:·\s*)?(.*)$/.exec(at);
+        return stamp ? { date: `${stamp[1]}月${stamp[2]}日`, time: `${stamp[3]}:${stamp[4]}`, state: stamp[5], label,
+          sort: stamp.slice(1, 5).reduce((value, part) => value * 100 + Number(part), 0) } : { date: at, label, sort: 0 };
+      }).sort((a, b) => a.sort - b.sort);
       const localProfiles = current.profiles ?? v('profiles'), currentAgent = v('current_agent'), recent = join(read(v('tested7'), '套'),
         Number.isFinite(v('tested30')) && '近 30 天 ' + read(v('tested30'), '套'));
-      const resultLink = Number.isFinite(history.tested) ? link(h.records('results'), '历史测试的 ' + read(history.tested, '套') + '逐套记录 · 明细') : '';
       return [
         card('installed', '装的是哪版', paragraph(version && Number.isFinite(matching) && `装着 ${version}，${n(fileCount)} 个程序文件里 ${n(matching)} 个和源码一致。`) +
           `<b class="b2-module-number">${esc(version || missing)}</b>` +
@@ -231,14 +270,14 @@
             currentAgent === 0 && version && ('这版 ' + version + (current.version_agent_tested === 0 ?
               ' 还没让 AI 真干活测过' : ' 还没有让 AI 真干活过关的记录')))) +
           `<div class="b2-verification"><div>${stats(stat('现存的启动配置', read(localProfiles, '套')),
-            stat('最后一次回话通过', read(current.text_passed, '套')), stat('这版真干活过关', read(currentAgent, '份')),
-            stat('近 7 天新实测', recent))}
-            ${Number.isFinite(current.agent_tested) ? note('现存配置做过真干活 ' + read(current.agent_tested, '套') + ' · 通过 ' + read(current.agent_passed, '套')) : ''}</div>
+            stat('最后一次回话通过', read(current.text_passed, '套')), stat('这版真干活过关', read(currentAgent, '份'),
+              Number.isFinite(current.agent_tested) && '现存实测 ' + n(current.agent_tested) + ' · 通过 ' + n(current.agent_passed)),
+            stat('近 7 天新实测', recent))}</div>
           <div><b>历史上（含已删的配置）</b>${line('测过', read(history.tested, '套'))}
             ${line('最后一次回话通过', read(history.text_passed, '套'))}
             ${line('做过真干活', read(history.agent_tested, '套'), Number.isFinite(history.agent_passed) ? '过了 ' + read(history.agent_passed, '套') : '')}</div>
-          <div><b>最近四个测试时刻</b><ol class="b2-timeline">${timeline.map(([at, label]) => `<li><b>${esc(at)}</b><small>${esc(label)}</small></li>`).join('')}</ol></div></div>
-          <div class="b2-foot">${resultLink}${link('/ai-cli-profile-manager/project.html', '什么算验过 · 讲解')}</div>`, metric('results')),
+          <div><b>最近四个测试时刻</b><ol class="b2-timeline">${timeline.map(t => `<li><b>${esc(t.date)}</b>${t.time ? `<time>${esc(t.time)}</time>` : ''}${t.state ? `<span>${esc(t.state)}</span>` : ''}<small>${esc(t.label)}</small></li>`).join('')}</ol></div></div>` +
+          (!proj.artifacts ? `<div class="b2-foot">${verificationLinks(proj, h)}</div>` : ''), metric('results')),
         card('b2-go', '去实况里看', jump(['/ai-cli-profile-manager/桌面换模型.html', '讲解 · 桌面换模型'],
           ['/ai-cli-profile-manager/组队干活.html', '讲解 · 组队干活'], ['/ai-cli-profile-manager/长任务托管.html', '讲解 · 长任务托管'],
           ['/live/environment/#software','电脑大本营 · Codex、Claude 装的是哪版'], ['/live/agents/#settings','智能体 · 三家现在用什么设置']) +
