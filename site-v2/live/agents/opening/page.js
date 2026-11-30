@@ -5,7 +5,7 @@
 // 网址 ?family=claude|codex|antigravity 直接落在这一家（旧链接的 ?host= 也认），不带时落在 Claude；#startup 落在“开场时程序另外补的几行”。
 // 本人 11-26 00:00 定的（OPENING1125 选 A）：照两张样图，每家上面一排“开法”（无项目／网站项目／agents 项目，默认无项目），
 // 下面一份文件一行，写实际路径、大小、计数，标清“看到的”还是“按加载规则推算”；Antigravity 写离 2 万还剩多少。?mode= 直接落在那种开法。
-// 后台还没给 opening_modes 时，这一页照改之前的样子画。
+// 后台还没给 opening_modes 时，入口原文仍逐份写收到的路径和字数。
 // 访客版和本人版一样，只过全站禁词过滤（后台做）；这页不另藏东西。
 (() => {
   'use strict';
@@ -47,7 +47,7 @@
       const a = Math.max(1, Math.round(p.first_line)), b = Math.min(lines.length, Math.round(p.last_line));
       for (let i = a; i <= b; i++) marks[i] = { kind: String(p.kind || ''), shared: list(p.shared_with) };
     }
-    return { name: plain(f?.name), path: plain(f?.path) || null, characters: characters(f), tokens: num(f?.tokens),
+    return { name: plain(f?.name), path: plain(f?.path) || plain(f?.resolved_path) || null, characters: characters(f), tokens: num(f?.tokens),
       readable: text != null, blocks: blocks(lines, marks, h), rewritten: f?.visitor_text_rewritten === true };
   }
   // 三种开法：data.opening_modes.{no_project|website|agents} = { project_path, hosts:{Claude|Codex|Antigravity:{available, files:[{name,path,
@@ -77,7 +77,8 @@
   function opened(r) {
     if (!r || typeof r !== 'object' || r.available === false) return null;
     const files = list(r.files).map(f => {
-      const row = { path: plain(f.path) || plain(f.name), resolved: plain(f.resolved_path) || null,
+      const resolved = plain(f.resolved_path) || null;
+      const row = { name: plain(f.name), path: plain(f.path) || resolved, resolved,
         bytes: num(f.bytes), characters: characters(f), tokens: num(f.tokens), project: f.scope === 'project', read: f.file_evidence !== 'unavailable',
         load: String(f.load_evidence || ''), importedBy: plain(f.imported_by) || null, importSource: f.import_source === true,
         counted: num(f.counted_bytes), header: num(f.excluded_header_bytes) };
@@ -326,17 +327,17 @@
     const globals = new Map(h.files.filter(f => f.path).map(f => [pathKey(f.path), f]));
     const files = on ? r.files.map(f => {
       const doc = f.doc || globals.get(pathKey(f.path)) || globals.get(pathKey(f.resolved));
-      return { ...doc, path: f.path, project: f.project, characters: f.characters ?? doc?.characters, tokens: f.tokens ?? doc?.tokens,
+      return { ...doc, name: f.name, path: f.path, project: f.project, characters: f.characters ?? doc?.characters, tokens: f.tokens ?? doc?.tokens,
         readable: f.read && doc?.readable };
     }) : h.files;
     if (!files.length) return `<p class="tp-empty">${h.name} 这种开法没有要读的规矩文件。</p>`;
     const many = files.length > 1;
     const one = (f, i, key) => {
-      // 有开法时每份都写路径和 token（和上面“读哪几份”的第几份对得上）；后台还没给开法时照改之前的样子。
+      // 每份写实际路径，有开法时与上面“读哪几份”的编号对齐。
       // 访客版这一份换了说法的，本人版在抬头挂全站同一个“对外换了说法”小签
-      const file = (on && f.path) || f.name || '没写文件名';
+      const file = f.path || f.name || '没写文件名';
       const path = pathParts(esc(file));
-      const top = many || on ? `<p class="op-file"><b>第 ${i + 1} 份 · ${path}</b><span>${f.rewritten ? U.visitorRewrittenTag('这一份', '', viewer) : ''}${[words(f.characters),
+      const top = many || on || f.path ? `<p class="op-file"><b>第 ${i + 1} 份 · ${path}</b><span>${f.rewritten ? U.visitorRewrittenTag('这一份', '', viewer) : ''}${[words(f.characters),
         on && known(f.tokens) && `${int(f.tokens)} token`].filter(Boolean).join(' · ')}</span></p>` : '';
       if (!f.readable) return `${top}<p class="tp-empty">这一份的原文暂时不可用。</p>`;
       if (!f.blocks.length) return `${top}<p class="tp-empty">这一份是空的。</p>`;
