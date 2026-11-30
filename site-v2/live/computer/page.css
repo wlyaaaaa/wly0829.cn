@@ -149,6 +149,7 @@
 .computer-mcp-results > div { margin-top: 8px; }
 .computer-mcp-results > div > span { display: block; }
 .computer-mcp-observation .more { margin-left: 6px; }
+#moonlight-stream { scroll-margin-top: 85px; }
 .page--computer .hero__warns, .page--computer .hero__count, .page--computer .hero__note { margin-left: 0; }
 .computer-impact > small { display: block; }
 .page--computer .hero__warns a, .page--computer .hero__devs .dev-pill { display: flex; gap: 8px; min-width: 0; min-height: 24px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: 14px; line-height: 24px; }
