@@ -3,6 +3,7 @@
 .page--automation-board .tp-head { flex-wrap: wrap; row-gap: 0; }
 .page--automation-board .tp-head__side { margin-inline-start: auto; text-align: right; }
 .au-reading-old { color: #6f6e68; } /* 同 live-page.css 的 .is-stale */
+.au-reading-old--marked { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; vertical-align: top; }
 
 .au-top { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .au-top > .tp-panel { display: flex; flex-direction: column; }

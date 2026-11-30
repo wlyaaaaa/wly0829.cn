@@ -827,7 +827,10 @@
     const at = dispatchReadingAt(d), stamp = T.stamp(at), interval = d?.dispatch?.interval_seconds;
     const old = P.staleAt(state) || (stamp != null && known(interval) && interval > 0 && Date.now() - stamp >= interval * 1000);
     const whenRead = when(at);
-    const side = d ? [whenRead && (old ? `<span class="au-reading-old live-unit">${esc(whenRead)} 的数</span>` : `截至 ${esc(whenRead)}`), dispatchText(d)].filter(Boolean).join(' · ')
+    const reading = whenRead && (old
+      ? `<span class="au-reading-old au-reading-old--marked live-unit"><span class="lamp" data-tone="gray" aria-hidden="true"></span>${esc(whenRead)} 的数</span>`
+      : `截至 ${esc(whenRead)}`);
+    const side = d ? [reading, dispatchText(d)].filter(Boolean).join(' · ')
       : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? '加载中' : '';
     return `<div class="tp-head"><div><h1>自动任务</h1><p>${wordsIn(`后台 AI 替${you()}干的${kinds(d)}活。在干什么、刚干完什么、几点跑、用谁、开没开。`)}</p>
       <p class="au-crosslinks">也看：${link('/live/chats/', 'AI 对话 ›')} · ${link('/live/agents/', '智能体 ›')}</p></div>
