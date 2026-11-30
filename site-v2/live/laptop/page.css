@@ -62,6 +62,7 @@
 .laptop-remote :is(th, td) { padding-inline: 0 12px; vertical-align: top; text-align: left; }
 .laptop-remote thead th:first-child { width: 21%; }
 .laptop-remote thead th:nth-child(2) { width: 21%; }
+.laptop-remote table:has([data-clipboard-report]) thead th:nth-child(2) { width: 216px; }
 .laptop-remote tbody th { color: var(--ink); font-size: 16px; font-weight: 650; }
 .laptop-remote td:nth-child(2) { font-size: 15px; overflow-wrap: normal; word-break: keep-all; }
 .laptop-remote td:last-child { color: var(--ink-soft); font-size: 15px; }
