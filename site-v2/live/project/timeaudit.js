@@ -332,10 +332,10 @@
     });
     window.Live.watch(`projects/${ID}/records`, { section: m('days')?.section || 'days' }, on('days'));
     window.Live.watch(`projects/${ID}/records`, { section: m('dashboards')?.section || 'dashboards' }, on('dashboards'));
-    window.Live.watch('computer/smooth', null, { data(d, meta) {
+    window.Live.watch('computer/smooth', { view: 'recent-stutters' }, { data(d, meta) {
       if ((meta?.viewer?.kind || 'public') !== viewing) return;
-      extra.stutters = (d?.stutters?.classified_events || []).map(it => ({ ...it, duration: finite(it.last_observed) ? it.last_observed - it.start : 0 }))
-        .filter(it => finite(it.start)).sort((a, b) => b.start - a.start).slice(0, 3);
+      extra.stutters = (d?.items || []).filter(it => finite(it.start))
+        .map(it => ({ ...it, duration: finite(it.last_observed) ? it.last_observed - it.start : 0 }));
       draw();
     } });
     viewing = viewer;
