@@ -14,6 +14,7 @@
   const date = (at, stamp) => at ? stamp(at) : pending;
   const row = (label, value, note = '') => `<div class="pp-row"><span>${esc(label)}</span><div>${value}${note ? `<small class="pp-note">${note}</small>` : ''}</div></div>`;
   const noBreak = content => `<span class="pp-nowrap">${content}</span>`;
+  const dateLabel = (at, stamp) => noBreak(safe(date(at, stamp)));
   const link = (href, label) => `<a class="more more--link pp-nowrap" href="${esc(href)}">${esc(label)} <span class="more__chev">›</span></a>`;
   const tile = (value, note, accent = true) => `<div class="pp-tile"><strong${accent ? ' class="pp-big"' : ''}>${value}</strong><div>${note}</div></div>`;
   const valueUnit = (n, unit) => Number.isFinite(n) ? noBreak(`${fmt(n)} <small>${unit}</small>`) : pending;
@@ -28,16 +29,18 @@
   };
   const rows = (m, specs, viewer) => specs.map(([key, label]) => row(label, metricText(m, key, viewer))).join('');
 
-  function pager(host, { length, total = length, size = 5, paint, fetch, cutoff = '', empty = '没有记录' }) {
+  function pager(host, { length, total = length, size = 5, paint, fetch, cutoff = '', empty = '没有记录', singlePageControls = true }) {
     const pages = Math.max(1, Math.ceil(total / size));
     host.toggleAttribute('data-paged', pages > 1);
     let page = Math.min(Number(host.dataset.page) || 0, pages - 1);
     const draw = () => {
       host.dataset.page = page;
+      const controls = pages > 1 || singlePageControls;
+      const pageText = pages > 1 ? ` · 第 ${page + 1}/${pages} 页` : controls ? ` · 每页 ${size} 条` : '';
       U.html(host, `${paint(page * size, (page + 1) * size) || `<p>${empty}</p>`}
-        <div class="pp-page"><span>共 ${fmt(total)} 条 · ${pages > 1 ? '第 ' + (page + 1) + '/' + pages + ' 页' : '每页 ' + size + ' 条'}</span>
-        <button class="more" type="button" data-step="-1"${page ? '' : ' disabled'}>‹ 上一页</button>
-        <button class="more" type="button" data-step="1"${page + 1 < pages ? '' : ' disabled'}>下一页 ›</button>
+        <div class="pp-page"><span>共 ${fmt(total)} 条${pageText}</span>
+        ${controls ? `<button class="more" type="button" data-step="-1"${page ? '' : ' disabled'}>‹ 上一页</button>
+        <button class="more" type="button" data-step="1"${page + 1 < pages ? '' : ' disabled'}>下一页 ›</button>` : ''}
         ${cutoff ? `<small class="pp-page-cut">${esc(cutoff)}</small>` : ''}</div>`, false);
     };
     host.onclick = async event => {
@@ -127,7 +130,7 @@
       row('电脑程序装的版本', safe(desktop?.version), [desktop?.source, Number.isFinite(desktop?.epoch) && '安装内部编号 ' + fmt(desktop.epoch), date(m.desktop_installed?.at, stamp)].filter(Boolean).map(esc).join(' · ')) +
       row('手机装的版本', `${safe(mobile)}${Number.isFinite(mobileCode) ? '（内部版 ' + fmt(mobileCode) + '）' : ''}`, safe(date(androidAt, stamp))) +
       row('本地安装包', packageLine) +
-      row('还没装到手机的新包', typeof newPackage === 'boolean' ? newPackage ? '有' : '没有' : metricText(m, 'newer_package', viewer), m.newer_package?.checked_at ? `每晚核对 · ${esc(cut(m.newer_package.checked_at, stamp, '最近成功'))}` : '') +
+      row('还没装到手机的新包', typeof newPackage === 'boolean' ? newPackage ? '有' : '没有' : metricText(m, 'newer_package', viewer), m.newer_package?.checked_at ? `每晚核对 · 最近成功 ${dateLabel(m.newer_package.checked_at, stamp)}` : '') +
       row('手机解锁 · 同步', `${metricText(m, 'mobile_unlock', viewer)} · ${metricText(m, 'mobile_sync', viewer)}`, androidAt && `${esc(stamp(androidAt.slice(0, 10)))}本人实测`),
       cut(m.desktop_installed?.at || androidAt, stamp),
       '电脑版本读取安装清单，内部编号随安装更新。手机速度沿用装机时的实测。');
@@ -202,9 +205,9 @@
     const file = cell(m, 'local_file') || {}, backup = cell(m, 'key_backup') || {};
     const modified = cell(m, 'modified');
     const fileText = Number.isFinite(file.bytes) ? `在 · ${safe(U.trafficBytes(file.bytes))}` : metricText(m, 'local_file', viewer);
-    add('vault', '手边的保险箱', job, `<strong class="pp-big">${fileText}</strong><p>最后改动 ${safe(date(modified, stamp))}</p>
-      <p>每晚只看文件大小和日期，不打开、不解密。</p>
-      ${row('密钥备份', `${Number.isFinite(backup.versions) ? '存了 ' + fmt(backup.versions) + ' 版' : pending} · 最后入库 ${safe(date(backup.changed, stamp))} ${link(route(keyPage), '去 Key')}`, backup.at && esc(cut(backup.at, stamp, 'Key 截止')))}`,
+    add('vault', '手边的保险箱', job, `<strong class="pp-big">${fileText}</strong><p>最后改动 ${dateLabel(modified, stamp)}</p>
+      <p>每晚只看文件大小和日期，${noBreak('不打开')}、${noBreak('不解密')}。</p>
+      ${row('密钥备份', `${Number.isFinite(backup.versions) ? '存了 ' + fmt(backup.versions) + ' 版' : pending} · 最后入库 ${dateLabel(backup.changed, stamp)} ${link(route(keyPage), '去 Key')}`, backup.at && `Key 截止 ${dateLabel(backup.at, stamp)}`)}`,
       cut(m.local_file?.at, stamp), '界面只对应这份保险箱的文件属性。');
     const required = cell(m, 'windows_required_packages');
     add('capabilities', '能做什么', job, `<div class="pp-pair">${tile(valueUnit(cell(m, 'slot_capacity'), '套'), '两套解锁，任一套都能打开<br>' + link('/vault-tool/双层密码.html', '双层密码怎么用'))}
@@ -213,7 +216,7 @@
     const artifacts = arts?.items || [];
     const artifact = add('artifacts', '最近产物', '交付时登记', '');
     if (!arts) U.html(artifact.viz, '<p>加载中</p>', false);
-    else pager(artifact.viz, { length: artifacts.length, empty: '还没有产物', cutoff: cut(arts?.source_at || arts?.at, stamp),
+    else pager(artifact.viz, { length: artifacts.length, empty: '还没有产物', cutoff: cut(arts?.source_at || arts?.at, stamp), singlePageControls: false,
       paint: (start, end) => artifacts.slice(start, end).map(a => {
         const title = U.fieldText(a.title ?? a.name, viewer);
         const imageCarrier = title.includes('图片载体原处保存');

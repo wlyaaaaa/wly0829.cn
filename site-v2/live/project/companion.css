@@ -52,6 +52,7 @@
 .companion-changes time { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .companion-changes .companion-tag { box-sizing: border-box; max-width: 100%; justify-self: start; padding-inline: 5px; overflow: hidden; text-overflow: ellipsis; font-size: 11px; text-align: center; }
 .companion-change-copy { min-width: 0; word-break: keep-all; overflow-wrap: normal; }
+.companion-word { white-space: nowrap; }
 @container (max-width: 420px) {
   .companion-changes > li { grid-template-columns: 7.3em 4.4em minmax(0, 1fr); row-gap: 2px; }
   .companion-changes li > :last-child { grid-column: 1 / -1; }
