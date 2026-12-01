@@ -75,7 +75,13 @@
   container-type:inline-size;
 }
 .page--phone .phone-start { position:absolute; inset:auto auto 100% 0; translate:min(0px,calc(100cqi - 100%)); width:max-content; padding-bottom:4px; font-size:12px; color:var(--ink-soft); white-space:nowrap; pointer-events:none; }
-.page--phone [data-key="collect"] .vz-legend { grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px 20px; }
+/* 采集图例按实际宽度排列数：每列至少 180，放不下就少一列，词不从中间拆（M1525）。宽屏仍是 4 列。 */
+.page--phone [data-key="collect"] .vz-legend { grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px 20px; container-type:inline-size; }
+/* 不到 4 列时，“电脑怎么连手机”和“采集状态”两组之间多空一点；从“收到了”起算后一组，不按行号。 */
+.page--phone [data-key="collect"] .vz-legend__item:is([data-state="ok"],[data-state="ok"] ~ .vz-legend__item) { order:2; }
+@container (max-width:779.98px) {
+  .page--phone [data-key="collect"] .vz-legend::after { content:""; order:1; grid-column:1 / -1; height:6px; }
+}
 .page--phone [data-key="collect"] .vz-tl__row:first-child { padding-top:20px; }
 .page--phone [data-key="collect"] .vz-legend__vals { flex-direction:row; flex-wrap:wrap; gap:0 8px; font-size:12px; }
 .page--phone [data-key="collect"] .vz-legend__vals small { min-width:0; margin-right:4px; }
@@ -154,7 +160,6 @@
 @media (max-width:600px) {
   .page--phone [data-key="storage"] .vz-share { grid-template-columns:minmax(0,1fr); }
   .page--phone :is(.phone-changes,.phone-details) { grid-template-columns:minmax(0,1fr); }
-  .page--phone [data-key="collect"] .vz-legend { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 </style>
 <script src="/motion/motion.js"></script>
