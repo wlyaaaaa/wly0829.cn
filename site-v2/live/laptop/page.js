@@ -42,6 +42,8 @@
   };
   const keepText = text => text.split(keepUnit).map((part, i) => i % 2 ? keepSpan(part) : part.replace(/[\u3400-\u9fff]+/g, keepRun)).join('');
   const keep = html => String(html ?? '').replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token : keepText(token));
+  // 页头三行（M1226）：数和单位之间、分隔点前面换成不折行的空格，宽窗样子不变；窄窗只在词之间折（样式里的 keep-all）
+  const tie = html => String(html ?? '').replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token : token.replace(/(\d)\s+(?=(?:[GMKT]?B|小时|分钟|秒|天|%)(?![A-Za-z]))/g, '$1\u00a0').replaceAll(' · ', '\u00a0· '));
   const wrapBackupDetail = note => note.split(/(?<=[、，；])/).map(clause => {
     const words = remoteWords ? remoteWords.segment(clause) : [{ segment: clause }];
     const content = Array.from(words, ({ segment, isWordLike }, index) =>
@@ -212,8 +214,8 @@
     // 在线时“●”单独一格，后面整段折行后跟“在线”两个字对齐（不回到圆点底下）
     const rest = `${stamp}${U.esc(readings)}${note ? ` · ${field(note, '读取原因')}` : ''}${rule}`;
     $('laptop-state').classList.toggle('laptop-state--dot', checked);
-    U.html($('laptop-state'), checked ? `<span class="laptop-good" aria-hidden="true">●</span><span>${status('在线', true)}${rest}</span>`
-      : `${keepWords(status(headline, false))}${rest}`);
+    U.html($('laptop-state'), tie(checked ? `<span class="laptop-good" aria-hidden="true">●</span><span>${status('在线', true)}${rest}</span>`
+      : `${keepWords(status(headline, false))}${rest}`));
     const missing = pending ? '加载中' : unavailable;
     const display = (value, name) => value == null && pending ? missing : field(value, name);
     const capacity = (value, name, format) => finite(value) ? field(`${name} ${format(value)}`, name) : display(value, name);
@@ -226,9 +228,9 @@
     const memoryRatio = finite(memory?.used) && finite(memory?.total) && memory.total > 0 ? 100 * memory.used / memory.total : null;
     const uptime = checked || last ? (Date.parse(x?.at) - Date.parse(x?.boot_at)) / 60000 : NaN;
     const sampled = !!at(x?.cpu_sample_at);
-    U.html($('laptop-hardware'), [display(cpuName(x?.cpu_model), 'CPU 型号'), capacity(memory?.total, '系统识别内存', gb),
-      capacity(x?.disk_capacity_bytes, '硬盘', gb)].join(' · '));
-    U.html($('laptop-system'), `${display(osName(x?.os), '系统版本')} · ${Number.isFinite(uptime) && uptime >= 0 ? `已开机 ${U.esc(elapsed(Math.floor(uptime)))}` : display(null, '开机时长')}`);
+    U.html($('laptop-hardware'), tie([display(cpuName(x?.cpu_model), 'CPU 型号'), capacity(memory?.total, '系统识别内存', gb),
+      capacity(x?.disk_capacity_bytes, '硬盘', gb)].join(' · ')));
+    U.html($('laptop-system'), tie(`${display(osName(x?.os), '系统版本')} · ${Number.isFinite(uptime) && uptime >= 0 ? `已开机 ${U.esc(elapsed(Math.floor(uptime)))}` : display(null, '开机时长')}`));
     const batteryAt = time(battery?.at, now), batteryOld = !checked || battery?.q === 'stale' || battery?.stale === true || !fresh(battery?.at, battery?.stale_after);
     read('battery', metric(battery?.percent, '电量', pct), pending ? '' : [truth(battery?.charging, '已接电源', '未接电源', '供电状态'),
       batteryAt && U.esc(`${batteryAt}${batteryOld ? ' 的数' : ''}`)].filter(Boolean).join(' · '));

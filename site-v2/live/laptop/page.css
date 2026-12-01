@@ -90,6 +90,7 @@
 .laptop-metrics [data-metric="remote"] strong { white-space: normal; }
 .laptop-panel td:not(:first-child) { white-space: nowrap; }
 @media (max-width: 1040px) {
+  #laptop-state, #laptop-hardware, #laptop-system { word-break: keep-all; }
   .laptop-metrics > div { padding-inline: 14px; }
   .laptop-panel td, .laptop-panel th { padding-inline: 10px; }
   .laptop-program { gap: 8px; }
