@@ -5,14 +5,20 @@
   const U = window.LiveUI;
   const Light = window.LiveLight;
   const { esc, sp } = U;
+  const { wrapPhrases } = window.LiveBatchHome;
   // 只切展示文字，保留原来的标签、标点和时刻。词之间给换行点，词里面不断。
   const wordSegmenter = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
   const wordUnit = /[\p{L}\p{N}]/u;
   const oneHan = /^\p{Script=Han}$/u;
   // 卡名和读数短标签按一个单元走，标签之外仍可按词换行。
-  const protectedUnit = /(AI[ \t]*(?:自动任务账本|使用记录|对话)|(?:计划|自动)任务|停下(?:\s*·\s*)?没归档|上次(?:运行失败|读到在跑)|运行状态(?:未读到|没读到)|读数暂缺|读不准|磁盘余量|网络丢包|防护状态|住宅线路|手机流量|文件夹|验证码|子任务(?:产物)?|(?:公开|访客)版|\b[A-Z][ \t]*盘(?:软件原件|项目原件)?|(?:(?:上次(?:截至)?|记录到|截至) )?(?:(?:\d{4}-)?\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?|(?:\d{4}-)?\d{1,2}-\d{2}|\d+(?:[.,]\d+)*[ \t]*(?:毫秒|分钟|小时|个月|GiB|MiB|KiB|GB|MB|KB|℃|%|项|件|天|年|秒|份|个|台|条|次|轮|处|部|组|类|页|字|张|本|套|块|笔|段|种|人|家|场|枚))/g;
+  const protectedUnit = /(AI[ \t]*(?:自动任务账本|使用记录|对话)|(?:计划|自动)任务|停下(?:\s*·\s*)?没归档|上次(?:运行失败|读到在跑)|运行状态(?:未读到|没读到)|读数暂缺|读不准|磁盘余量|网络丢包|防护状态|住宅线路|手机流量|文件夹|验证码|子任务(?:产物)?|(?:公开|访客)版|\b[A-Z][ \t]*盘(?:软件原件|项目原件)?|(?:(?:上次(?:截至)?|记录到|截至) )?(?:(?:\d{4}-)?\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?|(?:\d{4}-)?\d{1,2}-\d{2}|\d+(?:[.,]\d+)*[ \t]*(?:批次|毫秒|微秒|分钟|小时|个月|GiB|MiB|KiB|TB|GB|MB|KB|℃|%|项|件|天|年|秒|份|个|台|条|次|轮|处|部|组|类|页|字|张|本|套|块|笔|段|种|人|家|场|枚|批|名|位|步|行|遍|样|包|卷|箱|倍|元))/g;
   const keepWord = word => '<span class="l1-unit">' + esc(word) + '</span>';
-  const fittedLine = html => `<span style="display:inline-block;max-inline-size:100%;vertical-align:top">${html}</span>`;
+  const fittedLine = (html, style = '') => `<span style="display:inline-block;max-inline-size:100%;vertical-align:top${style}">${html}</span>`;
+  function connectionLine(text, noteSize = '') {
+    const parts = text.match(/^(.*?)(（[^（）]+）)$/);
+    const note = parts ? `<wbr><span class="l1-unit"${noteSize ? ` style="font-size:${noteSize}"` : ''}>${esc(parts[2])}</span>` : '';
+    return fittedLine(esc(parts ? parts[1] : text)) + note;
+  }
   function keepWords(html) {
     if (!wordSegmenter || !html) return html;
     const template = document.createElement('template');
@@ -105,7 +111,10 @@
   const previewCards = [cards.chats, cards.tasks], alignTolerance = 8, maxBalancePadding = 56;
   const topPair = [cards.backups, cards.tasks];
   const narrowBoard = matchMedia('(max-width: 1024px)');
-  const fitChatSummary = () => cards.chats.style.setProperty('--chat-summary-width', narrowBoard.matches ? 'calc(100% + 20px - var(--win))' : 'none');
+  const fitChatSummary = () => {
+    cards.chats.style.setProperty('--chat-summary-width', narrowBoard.matches ? 'calc(100% + 20px - var(--win))' : 'none');
+    cards.chats.style.setProperty('--chat-reply-spacing', narrowBoard.matches ? '-.01em' : 'normal');
+  };
   narrowBoard.addEventListener('change', fitChatSummary);
   fitChatSummary();
   let shown = defaultCounts, chatTotal = 0, chatWorking = false, needsTotal = 0;
@@ -923,7 +932,9 @@
     const stamp = recorded ? `<span data-recorded="${esc(recorded)}">${esc(recorded)} 记录：</span> ` : '';
     const words = text => esc(sp(text)).replace(/截至 (?:\d{1,2}-\d{2} )?\d{2}:\d{2}|近 72 小时/g, '<span class="live-unit">$&</span>');
     const regular = text => text && `<a class="head__link" style="display:inline" href="${esc(url)}">${text}</a>`;
-    const first = summary.filter(Boolean).map(words).join(' · '), last = reply && words(reply);
+    // 全角右括号自带尾白，跟点相邻时收回半个标点的空隙。
+    const first = summary.filter(Boolean).map(words).join(' · ').replace(/）(?= ·)/g, '<span style="margin-inline-end:-.25em">）</span>');
+    const last = reply && fittedLine(sp(reply).split(/(?<=的)(?=近 72 小时)/).map(keepWord).join('<wbr>'), ';letter-spacing:var(--chat-reply-spacing)');
     const stoppedText = stopped && U.withChevron(esc(stopped), true).replace(' ›</span>', '&nbsp;›</span>');
     const counts = stopped ? (first ? regular(first + '&nbsp;·') + ' ' : '') +
       `<a class="head__tail--link" href="${esc(url + '#stopped')}">${fittedLine(stoppedText)}</a>` + (last ? '&emsp;' + regular(last) : '')
@@ -1132,10 +1143,7 @@
       ['设备', devices.filter(x => x.id !== 'main').map(x => {
         if (x.id === 'phone') {
           const text = phone || '手机连接线路未记录';
-          const reading = text.match(/^(.*?)(（[^（）]+）)$/);
-          // 留在设备的文字栏内。窄栏用卡内已有的小字字号，优先在时间备注前折行。
-          const note = reading ? `<wbr><span class="l1-unit" style="font-size:clamp(12px,7.8cqi,1em)">${esc(reading[2])}</span>` : '';
-          const line = fittedLine(esc(reading ? reading[1] : text)) + note;
+          const line = connectionLine(text, 'clamp(12px,7.8cqi,1em)');
           return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:100%;font-size:clamp(13px,8.5cqi,1em);white-space:normal;overflow-wrap:anywhere" href="${esc(route('/live/phone/'))}">${line}</a>`;
         }
         const name = { secondary: '笔记本', secondary_laptop: '笔记本', remote: '远程' }[x.id] || sp(x.label || x.name || x.title || x.text) || x.id;
@@ -1149,7 +1157,10 @@
         const status = x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince
           : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态正在重试${since}` : U.collectionText('状态');
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
-          return `<a class="kv__link kv-device-state" href="${esc(route('/live/laptop/'))}">${U.withChevron(esc(name + status))}</a>`;
+          const reading = (name + status).match(/^(.*?) ((?:\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?(?: 起)?)$/);
+          const label = reading ? `${fittedLine(esc(reading[1]))} <wbr>${U.withChevron(esc(reading[2]))}`
+            : U.withChevron(esc(name + status), true);
+          return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:100%;white-space:normal" href="${esc(route('/live/laptop/'))}">${label}</a>`;
         }
         return `<span class="kv-device-state">${esc(name + status)}</span>`;
       }).join(''), null, '', '/live/computer/'],
@@ -1248,11 +1259,17 @@
     }).join(''));
     const receivedAt = received?.last_at;
     const arrival = receivedAt ? lastState?.offline ? `上次收到 ${recordStamp(receivedAt)}` : `${U.ago(receivedAt, lastState?.now || at)}收到` : '还没收到数据';
-    const note = reason || (!offline && !unknown ? join([connection || U.collectionText('连接线路'), arrival, received?.complete30 === true ? '近 30 天收全了' : received?.complete30 === false ? '' : U.collectionText('近 30 天', received)]) : '');
-    p.note.hidden = !note;
-    const noteText = (reason && !offline && connection ? esc(connection) + ' · ' : '') + U.fieldHtml(
-      typeof note === 'string' ? note.replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, (_, m, d) => `${m.padStart(2, '0')}-${d.padStart(2, '0')}`) : note, { name: '手机情况', kind: viewer });
-    const noteLink = noteText && !noteText.includes('<button') ? `<a class="card__note-text head__tail--link" href="${esc(route('/live/phone/#grp-collect'))}">${U.withChevron(noteText, true)}</a>`
+    const connected = !offline && (!unknown || reason) && (connection || !reason && U.collectionText('连接线路'));
+    const notes = reason ? [reason] : offline || unknown ? [] : [arrival,
+      received?.complete30 === true ? '近 30 天收全了' : received?.complete30 === false ? '' : U.collectionText('近 30 天', received)];
+    const noteParts = notes.filter(Boolean).map(value => U.fieldHtml(typeof value === 'string'
+      ? sp(value).replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, (_, m, d) => `${m.padStart(2, '0')}-${d.padStart(2, '0')}`) : value, { name: '手机情况', kind: viewer })).filter(Boolean);
+    if (connected) noteParts.unshift(connectionLine(sp(connected)));
+    p.note.hidden = !noteParts.length;
+    const canLink = noteParts.length && !noteParts.some(part => part.includes('<button'));
+    if (canLink) noteParts[noteParts.length - 1] = U.withChevron(noteParts.at(-1), true);
+    const noteText = wrapPhrases(noteParts);
+    const noteLink = canLink ? `<a class="card__note-text head__tail--link" href="${esc(route('/live/phone/#grp-collect'))}">${noteText}</a>`
       : `<span class="card__note-text">${noteText}</span>`;
     paintHTML(p.note, `${reason && !offline ? lamp(received?.gap) : ''}${noteLink}${reason ? U.actions({ id: 'phone', text: reason }, [{ kind: 'copy', label: '问情况', intent: 'ask' }]) : ''}`);
   }

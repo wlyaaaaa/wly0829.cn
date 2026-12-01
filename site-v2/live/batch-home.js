@@ -171,6 +171,12 @@
   const homeSafe = path => typeof path === 'string' && path.startsWith('/live/');
   const homePrivate = (row, viewer) => viewer !== 'owner' && (row.hidden || row.visibility === 'owner' || row.public === 'owner');
   const homeUnit = text => text ? `<span class="live-unit">${esc(text)}</span>` : '';
+  function wrapPhrases(parts, firstClass = '') {
+    const dot = '<span aria-hidden="true" style="position:absolute;inset-inline-end:100%;inline-size:.85em;text-align:center">· </span>';
+    // 点画在句子前方的间隔里。句子另起一行时，左侧超出这一栏的点自然被裁掉。
+    return `<span style="display:flex;flex-wrap:wrap;column-gap:.85em;overflow:clip">${parts.filter(Boolean).map((text, i) =>
+      `<span${!i && firstClass ? ` class="${firstClass}"` : ''} style="position:relative;max-inline-size:100%;min-inline-size:0;white-space:normal;overflow-wrap:anywhere">${i ? dot : ''}${text}</span>`).join(' ')}</span>`;
+  }
   const priorNumber = at => R.timed(at) ? homeUnit(`（${U.time(at)} 的数）`) : '';
   const homeDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' });
   const homeWeekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short', timeZone: 'Asia/Shanghai' });
@@ -245,17 +251,19 @@
     const missed = deadline ? `，${homeUnit(homeClock(deadline, options))}${kind === 'backups' ? ' 那份也没备' : ' 那次也没跑'}` : '';
     return `${status}${missed}${cause ? '：' + cause : ''}`;
   }
-  function homeLine(row, ui, { tone, target, fact = '', reason = '', next = '', question = '', rounds = '', problem = false, factSep = '&nbsp;· ', trailingDot = false }) {
+  function homeLine(row, ui, { tone, target, fact = '', reason = '', next = '', question = '', rounds = '', problem = false, factSep = '&nbsp;· ', wrapRetry = false }) {
     const label = esc(ui.name(row));
-    const narrowFact = fact ? `<span class="hc-narrow">${fact}${reason ? factSep : ''}</span>` : '';
+    const reasons = (Array.isArray(reason) ? reason : [reason]).filter(Boolean);
+    const described = homeJoin(reasons);
+    const narrowFact = fact ? `<span class="hc-narrow">${fact}${described ? factSep : ''}</span>` : '';
     const narrowOnly = factSep === '：' ? ' hc-narrow hc-colon' : ' hc-narrow';
-    // 重试说明的点跟住前一句。两段之间的断点也隔开了原来给后一段加点的样式。
-    const tail = trailingDot && next ? '&nbsp;·' : '';
+    const explanation = described || narrowFact ? `<span class="hc-explain${described ? '' : narrowOnly}">${narrowFact}${described}</span>` : '';
+    const followup = next ? `<span class="hc-next">${next}</span>` : '';
+    const meta = wrapRetry && next ? wrapPhrases([fact, ...reasons, followup], fact && 'hc-narrow') : explanation + (followup && ` ${followup}`);
     return { key: row.id, cls: `hc-line${problem ? ' hc-problem' : ''}`, html:
       `${ui.point(row, tone)}<div class="hc-row-name" title="${label}">${ui.link(target, label)}${fact ? `<span class="hc-wide hc-fact">${fact}</span>` : ''}</div>
        ${rounds || question ? `<div class="hc-controls">${rounds}${question}</div>` : ''}
-       ${fact || reason || next ? `<div class="hc-meta">${reason || narrowFact ? `<span class="hc-explain${reason ? '' : narrowOnly}">${narrowFact}${reason}${tail}</span>${tail ? '<wbr>' : ''}` : ''}
-       ${next ? `<span class="hc-next">${next}</span>` : ''}</div>` : ''}` };
+       ${meta ? `<div class="hc-meta"${wrapRetry && next ? ' style="display:block"' : ''}>${meta}</div>` : ''}` };
   }
   const homeTotal = (value, caption, href, ui, aside = '') => count(value) ?
     `<div class="b6-big b6-big--runs hc-big">${ui.link(href, `<em>${value}</em><span>${caption}</span>`)}${aside ? `<small>${aside}</small>` : ''}</div>` : '';
@@ -308,9 +316,9 @@
         if (good?.[1].last_success_at) extra = `${homeUnit(places[good[0]])} ${when(good[1].last_success_at)} 有一份`;
       }
       const shownCause = factHasCause || (tone === 'off' && (fact || cause === '临时快照没清掉')) ? '' : esc(cause);
-      const reason = homeJoin([extra, homeProblemText(row, tone, 'backups', options, shownCause)]);
+      const reason = [extra, homeProblemText(row, tone, 'backups', options, shownCause)];
       const next = homeFollowup(row, tone, 'backups', options, ui);
-      return homeLine(row, ui, { tone, target: backupTarget(row), fact, reason, next, question: ui.ask(row), problem: true, trailingDot: true });
+      return homeLine(row, ui, { tone, target: backupTarget(row), fact, reason, next, question: ui.ask(row), problem: true, wrapRetry: true });
     });
     const tileTone = row => row.state === 'gap' ? 'bad' : homeTone(row, options.now, false);
     return { tone: gaps.some(row => homeTone(row, options.now) === 'bad') ? 'owner' : counts.transferring ? 'repair' : ready === total ? 'ok' : 'off',
@@ -358,7 +366,7 @@
       const action = canAsk ? { href: taskTarget(row) } : null;
       const reason = homeProblemText(row, tone, 'tasks', options, esc(ui.reason(row)));
       const next = homeFollowup(row, tone, 'tasks', options, ui);
-      return homeLine(row, ui, { tone, target: taskTarget(row), reason, next, question: ui.ask({ ...row, question_ref: action }), problem: true, trailingDot: true });
+      return homeLine(row, ui, { tone, target: taskTarget(row), reason, next, question: ui.ask({ ...row, question_ref: action }), problem: true, wrapRetry: true });
     });
     if (grouped.length) {
       const group = { id: 'backups', name: `另 ${grouped.length} 项备份任务` }, target = '/live/backups/';
@@ -564,5 +572,5 @@
     const n = Number.isInteger(d.running_total) ? d.running_total : Array.isArray(d.running) ? d.running.length : null;
     return n == null ? null : { n, href: R.listHref() };
   }
-  window.LiveBatchHome = { render, homeCard, backgroundRunning };
+  window.LiveBatchHome = { render, homeCard, backgroundRunning, wrapPhrases };
 })();
