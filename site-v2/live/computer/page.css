@@ -266,9 +266,10 @@
   .page--computer .grp__chips .vz-chip-cell__v .vz-reading__value > small { font-size: 12px; }
   .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__k { white-space: nowrap; }
 }
-/* 串流说明（同一病根）：窄于 1440 时只在空格处折，词不拆开；“串流细节 ›”和“随身桌面”各自连着（›前面是不折行的空格）。1440 及以上样子不变 */
+/* 首卡设备区（同一病根）：窄于 1440 时规格、电量、串流说明这些小字和“全部配置”按钮只在空格和标点处折，词不拆开；
+   分隔点、“串流细节 ›”的 › 前面是不折行的空格，不落到行首。1440 及以上样子不变 */
 @media (max-width: 1439px) {
-  .page--computer #moonlight-stream > .row__sub { word-break: keep-all; }
+  .page--computer .hero__devs .dev-spec > .row__sub, .page--computer .desktop-config__summary dd, .page--computer .desktop-config__action { word-break: keep-all; }
 }
 
 /* “谁在占”（M1215）：按每一栏的实际宽度，不看窗口宽。栏窄到程序名放不下时，占用挪到程序名下面，名字整个露出来、只在词之间折；
