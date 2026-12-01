@@ -32,12 +32,15 @@
     ? (/^[<&]/.test(part) ? part : part.endsWith('›') ? '&nbsp;›' : keep(part)) : part.replace(/\p{Script=Han}{2,}/gu, wordsIn)).join('');
   const keepWords = html => wrap(html, units);
   const keepRowWords = html => wrap(html, rowUnits);
+  // 常领着后一个词的单字：分词切成单字时跟后面的词走，“追加原报告”断成“追加／原报告”，不断成“追加原／报告”（M1566）
+  const lead = /^[原新旧总各每该已未再又都也还才就不没被把将从向对另仍均并]$/u;
   function wordsIn(part) {
     if (part.length <= 4) return keep(part);
-    const words = [];
-    for (const { segment } of segmenter.segment(part)) {
-      const prev = words.at(-1);
-      if (prev && prev.length + segment.length <= 6 && (single.test(segment) || single.test(prev))) words[words.length - 1] += segment;
+    const words = [], segments = Array.from(segmenter.segment(part), ({ segment }) => segment);
+    for (let i = 0; i < segments.length; i++) {
+      const segment = segments[i], prev = words.at(-1), next = segments[i + 1];
+      if (lead.test(segment) && next && next.length < 6) words.push(segment + segments[++i]);
+      else if (prev && prev.length + segment.length <= 6 && (single.test(segment) || single.test(prev))) words[words.length - 1] += segment;
       else words.push(segment);
     }
     return words.map(keep).join('<wbr>');
