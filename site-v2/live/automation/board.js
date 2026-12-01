@@ -739,7 +739,7 @@
     const [model, effort] = [choice.model, choice.effort].filter(Boolean).map(esc);
     const family = R.agentsPath(R.familyOf(choice));
     const arrow = family ? '&nbsp;›' : '';
-    const text = model.replace(/\S+/g, word => `<span class="au-nobr">${word}</span>`) + (effort ? `&#8239;· <span class="au-nobr">${effort}${arrow}</span>` : arrow);
+    const text = `<span class="au-nobr">${model}${effort ? '&#8239;·' : arrow}</span>` + (effort ? ` <span class="au-nobr">${effort}${arrow}</span>` : '');
     return (family ? link(family, text) : text) + (old ? ` <span class="au-nobr">${P.readingNote(old)}</span>` : '');
   }
   // 类别表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页。
@@ -831,7 +831,7 @@
   function measureResults() {
     for (const button of page.root.querySelectorAll('[data-last-result]')) {
       const summary = button.previousElementSibling;
-      const long = summary.scrollHeight > parseFloat(getComputedStyle(summary).lineHeight) * 4 + 1;
+      const long = button.dataset.lastResult !== 'ai-commitments' && summary.scrollHeight > parseFloat(getComputedStyle(summary).lineHeight) * 4 + 1;
       summary.classList.toggle('is-clipped', long && button.getAttribute('aria-expanded') !== 'true');
       button.hidden = !long && !summary.querySelector('[data-last-preview]');
     }
