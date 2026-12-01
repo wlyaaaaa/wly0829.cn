@@ -49,9 +49,13 @@
   const unitsFor = (el, html) => keepWords(el.closest('#needs') && html
     ? html.replace(needsDate, (part, tag) => tag || '<wbr>' + keepWord(part) + '<wbr>') : html);
   const paintHTML = (el, html, fade) => U.html(el, unitsFor(el, html), fade);
-  let viewer = 'public';
+  let viewer = 'public', addressKind = 'public';
   const viewerKind = state => (state.viewer?.kind ?? state.meta?.viewer?.kind) === 'owner' ? 'owner' : 'public';
-  const addressed = text => viewer === 'public' ? sp(text).replaceAll('你', '本人') : text;
+  function setViewer(state) {
+    viewer = viewerKind(state);
+    addressKind = (state.addressKind ?? state.meta?.addressKind) || viewer;
+  }
+  const addressed = text => addressKind === 'public' ? sp(text).replaceAll('你', '本人') : text;
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   let project = params.get('project'), focusId = params.get('item'), focused = false;
@@ -1276,9 +1280,10 @@
   }
   let scheduledState, taskRead;
   function paintTaskCard(state = scheduledState) {
-    const revoked = state?.meta?.publicationRevoked, sameViewer = viewerKind(state || {}) === viewer;
+    const taskViewer = viewerKind(state || {}), sameViewer = taskViewer === viewer;
+    const revoked = state?.meta?.publicationRevoked, scheduledFallback = state?.meta?.source === 'fallback';
     const primary = !revoked && home?.tasks?.q !== 'warming' && home?.tasks?.card && home.tasks;
-    const alternate = !revoked && sameViewer && state?.data;
+    const alternate = !revoked && (sameViewer || scheduledFallback) && state?.data;
     const d = primary || alternate, p = parts.tasks, card = cards.tasks;
     const config = primary ? { ...lastState, now: sameViewer && timed(state?.now) &&
       Date.parse(state.now) > Date.parse(lastState?.now || d.at) ? state.now : lastState?.now } : state;
@@ -1293,7 +1298,12 @@
         taskRead.set({ phase: 'wait' });
       } else taskRead?.done(false);
       if (ready) {
-        paintHomeStatusCard('tasks', d, config, viewer);
+        paintHomeStatusCard('tasks', d, config, primary ? viewer : taskViewer);
+        if (!primary && scheduledFallback && timed(state.shownAt) &&
+            Date.parse(state.shownAt) !== Date.parse(state.conn?.bannerAt)) {
+          p.status.hidden = false;
+          paintHTML(p.status, U.nowrap(`这是 ${recordStamp(state.shownAt)} 的数。`), false);
+        }
       } else {
         emptyCard('tasks', { q: 'warming' });
         card.classList.remove('card--warming');
@@ -1872,8 +1882,9 @@
     partialComputerWatch = partialComputer = null;
   }
   function unreadable(compact = !!lastState?.conn?.emptyHome) {
-    const waiting = window.Live.offlineLoading();
-    if (waiting || window.Live.fallbackLoading()) {
+    const usingFallback = window.Live.fallbackLoading();
+    const waiting = !usingFallback && window.Live.offlineLoading();
+    if (waiting || usingFallback) {
       document.body.classList.toggle('live-unreadable', waiting);
       document.body.classList.toggle('live-empty-home', waiting);
       for (const id of HOME_IDS) reads[id].set({ phase: 'wait', viewer: { kind: viewer } });
@@ -1935,7 +1946,7 @@
     async data(d, meta) {
       const kind = viewerKind(meta);
       if (!d) {
-        viewer = kind;
+        setViewer(meta);
         home = changesPage = null;
         mainHardware = undefined;
         hardwareOverlay = false;
@@ -1997,7 +2008,7 @@
       mainHardware = metrics;
       at = meta.at;
       source = meta.source;
-      viewer = kind;
+      setViewer(meta);
       seen ||= U.seen('needs', source);
       renderCards(d);
       const published = timed(d.published) ? `网站上次发布 ${changeTime(d.published)}` : '';
@@ -2027,7 +2038,7 @@
       }
     },
     phase(state) {
-      if (!home) viewer = viewerKind(state);
+      if (!home) setViewer(state);
       if (state.meta?.sectionUnavailable) return;
       if (!home && ['none', 'gone'].includes(state.phase)) { unreadable(); return; }
       if (!home && !state.conn?.emptyHome) {
@@ -2042,7 +2053,7 @@
       const restoredSection = lastState?.meta?.sectionUnavailable && lastState.meta.rev === state.meta?.rev;
       const warmingChanged = homeWaiting(lastState) !== homeWaiting(state);
       lastState = state;
-      if (!home) viewer = viewerKind(state);
+      if (!home) setViewer(state);
       document.body.classList.toggle('live-empty-home', compact);
       document.body.classList.toggle('live-home-summary', !!state.conn?.homeSummary);
       bar?.set(state);
