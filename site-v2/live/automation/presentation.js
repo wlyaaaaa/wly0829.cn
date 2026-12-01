@@ -47,13 +47,18 @@
   // 横屏（页面宽 1920 起，含 4K 横屏）照原来的切法，窄窗的修法不带过去（本人 12-01 15:36「竖屏不能反过来影响横屏展示」）：
   // 宽不到 1920 才用上面的单字规则。两处是横屏本身拆词的修法，各自传 at：总览“上次结果”传 'led'，横屏也用单字规则（修“本｜人版”“记｜录”）；
   // 经过卡原来横屏整段按字折，传 'fine'，横屏只在分出的词里不断开（修“仍有一｜项”“条件不｜足”），词和词之间照旧能断。
-  // 在排版那一刻按页面宽选；各页监听跨过 1920 立刻重画（计划任务页没有不带数据的重画入口，等下一次刷新读数）
-  const wideScreen = matchMedia('(width >= 1920px)');
+  // 宽窄由这里存着：加载时取一次，变化事件后约 300 毫秒确认真变了才改，再调各页用 onWideChange 交来的重画入口；
+  // 排版一律用存着的，不现场量宽。整页截图时视口会一闪而过地变宽变窄，别的路径那一刻重画也切不到另一套。
+  // 计划任务页没有不带数据的重画入口，等下一次刷新读数。
+  const wideScreen = matchMedia('(width >= 1920px)'), redraws = [];
+  let wide = wideScreen.matches, settling;
+  wideScreen.addEventListener('change', () => { clearTimeout(settling); settling = setTimeout(() => { if (wideScreen.matches !== wide) { wide = wideScreen.matches; redraws.forEach(redraw => redraw()); } }, 300); });
+  const onWideChange = redraw => redraws.push(redraw);
   function wordsIn(part, at) {
     if (part.length <= 4) return keep(part);
     const segments = Array.from(segmenter.segment(part), ({ segment }) => segment);
-    if (at === 'fine' && wideScreen.matches) return segments.map(keep).join('<wbr>');
-    return group(segments, at === 'led' || !wideScreen.matches);
+    if (at === 'fine' && wide) return segments.map(keep).join('<wbr>');
+    return group(segments, at === 'led' || !wide);
   }
   function settingNotices() {
     let current, pending;
@@ -96,5 +101,5 @@
     return seen.get(key) || [null, null];
   }
   const readingNote = at => at ? `（${window.LiveUI.time(at)} 的数）` : '';
-  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, settingNotices, settingReadback, retrying, staleAt, reading, readingNote };
+  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, onWideChange, settingNotices, settingReadback, retrying, staleAt, reading, readingNote };
 })();

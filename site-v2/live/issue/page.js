@@ -400,6 +400,6 @@
       }
     },
   });
-  matchMedia('(min-width: 1920px)').addEventListener('change', () => item && render());   // 页面宽跨过 1920 立刻照新宽度重切字（presentation.js wordsIn）
+  P.onWideChange(() => item && render());   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

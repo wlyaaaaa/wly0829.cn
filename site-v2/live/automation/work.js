@@ -516,6 +516,6 @@
     state = next; bar?.set(next); paint();
   };
   watching = Live.watch(resource, {}, { phase });
-  matchMedia('(min-width: 1920px)').addEventListener('change', () => state && paint());   // 页面宽跨过 1920 立刻照新宽度重切字（presentation.js wordsIn）
+  P.onWideChange(() => state && paint());   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
   ready();
 })();
