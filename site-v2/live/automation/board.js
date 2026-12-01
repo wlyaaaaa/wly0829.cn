@@ -340,7 +340,7 @@
     const failureText = at => {
       if (!failure.stage) return `<span class="live-unit">${esc(at)} 那一圈没跑完</span>（${R.original(esc(failure.reason || '当时没留下原因'))}）`;
       const cause = failure.database_busy ? '：存派活记录的库当时被占着，没读写成' : '，程序出错';
-      return `<span data-dispatch-failure><time class="live-unit">${esc(at)}</time> 那一圈派活停在‘${esc(failure.stage)}’这一步${cause}，这一圈没做完。</span>`;
+      return `<span data-dispatch-failure><time class="live-unit">${esc(at)}</time> 那一圈派活停在“${esc(failure.stage)}”这一步${cause}，这一圈没做完。</span>`;
     };
     const failed = failedAt ? failureText(failedAt) : '';
     const withFailure = status => [status, failed].filter(Boolean).join(failure?.stage ? '。' : '；');
@@ -371,7 +371,7 @@
     const successAt = T.stamp(finished), failureEnd = T.stamp(failure?.finished_at) ?? T.stamp(failure?.started_at);
     if (failed && (successAt == null || successAt < failureEnd ||
         x.last_result === 'failed' && T.stamp(x.last_finished_at) === failureEnd)) {
-      if (failure.stage) return withFailure(plan && `派活程序 ${plan}`);
+      if (failure.stage) return withFailure(plan && `派活程序${plan}`);
       return `派活程序 ${[failed, plan].filter(Boolean).join('，')}`;
     }
     const lastTick = failed ? finished : priorTick?.value ?? (tickAt != null ? tick : null);
@@ -844,7 +844,7 @@
       : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? '加载中' : '';
     const failure = d?.dispatch?.last_failure;
     const detail = failure?.stage && failure.original_error ? `<details class="au-dispatch-error" id="au-dispatch-error-${T.stamp(failure.started_at)}">
-      <summary class="au-how live-disclosure"><span class="disclosure-closed">原始报错&nbsp;›</span><span class="disclosure-open">收起</span></summary>
+      <summary class="au-how live-disclosure"><span class="disclosure-closed">原始报错&nbsp;›</span><span class="disclosure-open">收起原始报错</span></summary>
       <code>${esc(failure.original_error)}</code></details>` : '';
     const readingSide = detail ? `<div class="tp-head__side"><div><p><span>${side}</span></p>${detail}</div></div>`
       : side ? `<p class="tp-head__side"><span>${side}</span></p>` : '';

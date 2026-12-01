@@ -86,8 +86,14 @@
 .tp a.au-how:hover, .tp .au-table button.au-how:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tp .au-table button.au-how { display: block; padding: 0; border: 0; background: none; font-family: inherit; line-height: inherit; cursor: pointer; }
 .tp .au-table button.au-how[hidden] { display: none; }
+[data-dispatch-failure] { display: inline-block; max-width: 100%; vertical-align: top; text-wrap: balance; word-break: keep-all; }
 .au-dispatch-error > summary { display: block; width: fit-content; margin-inline-start: auto; font-size: 13.5px; font-weight: 700; color: var(--tp-green-ink); cursor: pointer; }
 .au-dispatch-error > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.au-dispatch-error > code {
+  display: block; width: fit-content; max-width: 100%; margin-inline-start: auto;
+  padding: 6px 8px; border-radius: 7px; background: #eeedea; color: #57564f;
+  font: 12.5px/1.45 var(--mono); text-align: left; overflow-wrap: anywhere;
+}
 .au-now { display: grid; grid-template-columns: 12px minmax(0, 1fr); align-items: start; gap: 10px; }
 .au-now__dot { width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: #c9c7bf; }
 .au-now[data-tone="run"] .au-now__dot { background: var(--tp-green); animation: tp-breathe 1.6s ease-out infinite; }
