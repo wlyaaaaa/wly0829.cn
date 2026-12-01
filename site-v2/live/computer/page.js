@@ -482,7 +482,7 @@
   const APPS = [['cpu', 'CPU'], ['gpu', '显卡'], ['memory', '内存']];
   const appBlock = () => computer?.blocks?.apps_now;
   const appGap = key => appBlock()?.rankings?.[key]?.missing_reason === 'read_failed' ? '进程明细正在重试' : '这类没有可用的进程明细';
-  const sampleNote = at => iso(at) ? `${stale(appBlock()) || offline() ? '上次实测' : '采样'} ${U.time(at)}` : '';
+  const sampleNote = at => iso(at) ? `${stale(appBlock()) || offline() ? '上次实测' : '采样'} ${window.Live.automaticTime(iso(at))}` : '';
   // 三个榜各先露 3 个（/computer 回包的 apps_now）。后台给了同一次采样的整份榜（computer/processes?group=cpu|gpu|memory，L1）时，
   // 每个榜底下“再看 10 个”每点一次多摆 10 个，一直能看到底；下一批在点之前先取好，点下去马上接上。换了一次采样就从头重取，已展开的照样展开。
   // 后台没有这个读口（现役）或第一批就取不到时，照旧只列 3 个，不出按钮。续读的行只有程序名和读数（任务归属只跟着前 3 个）。
@@ -1229,6 +1229,7 @@
   }
 
   let homeDevices = null, devicesWatch = null, streamProject = null, streamWatch = null, streamAudience = null;
+  let moonlightLanded = false;
   function watchStream(d) {
     const native = d?.remote?.find(x => x.connection_type === 'moonlight')?.streaming;
     const need = native && !params.has('fixture') &&
@@ -1296,8 +1297,9 @@
       // 后台给了 presence、两条路的证据都不够（unknown），调试连接也不是确实断了：格里大字照旧，这句放进小字（主持 11-26 01:56 定）
       const linkNote = x.id === 'phone' && x.presence?.state === 'unknown' && x.state !== 'offline' ? '<p class="row__sub">手机连接正在核对</p>' : '';
       return `<div class="dev-spec">${pill}${notes ? `<p class="row__sub">${notes}</p>` : ''}${linkNote}${hw.length ? `<p class="row__sub row__hw"${x.hw_at ? ` title="${esc(`${U.date(x.hw_at)} ${U.time(x.hw_at)} 的硬件信息`)}"` : ''}>${hw.map(s => s.private_count ? `<span class="computer-hw-item">${U.privateSummary(s.private_count, { unit: '项' })}</span>` : `<span class="computer-hw-item" title="${U.fieldHtml(s, { name: '硬件信息', place: 'label' })}">${unitHtml(s)}</span>`).join('')}</p>` : ''}${os}${battery}</div>`;
-    }).join('') + remoteEntries(d.remote));
+    }).join('') + remoteEntries(d.remote, d.automatic_results));
     U.html(hardwarePane, hardware, false);
+    if (!moonlightLanded && location.hash === '#moonlight-stream' && $('moonlight-stream')) showAnchor();
     if (!hardware) hardwarePane.hidden = true;
   }
   const readingStamp = at => at && Number.isFinite(Date.parse(at)) ? [U.date(at), U.time(at)].filter(Boolean).join(' ') : '';
@@ -1326,7 +1328,19 @@
     return Number.isFinite(Date.parse(since)) ? `${stamp(since)} 起离线` : '';
   }
   function unitHtml(text, name = '硬件信息') { const body = U.fieldHtml(text, { name }); return body.includes('live-mark') ? body : body.replace(/踏雪|\d+(?:[.,]\d+)*\s*(?:[GMKT]B|ms|GHz|MHz|Hz|℃|次|个|%)/g, '<span class="computer-unit">$&</span>'); }
-  function remoteEntries(items) {
+  function mainMcpResults(results) {
+    const group = (title, entries) => {
+      const rows = entries.map(([id, name]) => {
+        const reading = window.Live.automaticResult?.(results?.[id]);
+        const text = reading?.detail === '电脑还没登录' ? '等登录 · 电脑登录后才开始跑' : reading?.inline;
+        return text ? `<div><b>${name}</b><span>${esc(text)}</span></div>` : '';
+      }).join('');
+      return rows ? `<section class="computer-mcp-results"><b>${title}</b>${rows}</section>` : '';
+    };
+    return group('实况服务', [['01', '实况服务自检（每 10 秒）'], ['02', '实况网页前台'], ['03', '本机取数程序（登录后才跑）']])
+      + group('备用入口', [['37', '台式机 SSH']]);
+  }
+  function remoteEntries(items, results) {
     if (!items?.length) return U.offline?.() ? '' : `<span class="dev-spec row__sub">远程入口${U.collectionText()}</span>`;
     return items.filter(x => !U.offline?.() || x.state !== 'unknown').map(x => {
       const isMcp = x.id === 'main-mcp' || x.id === 'secondary-mcp';
@@ -1340,12 +1354,15 @@
       const nameNote = [x.name, x.state].map(value => U.fieldHtml(value, { name: '远程入口' })).filter(html => html.includes('live-mark')).join(' · ');
       const stamp = readingStamp(x.state === 'online' && x.authenticated_at || x.at), stampText = stamp && `${esc(stamp)} ${probed ? '探测' : '实测'}`;
       // 串流和旁边两条 MCP 一样标上读到的时刻（M759）。
-      if (x.connection_type === 'moonlight') return `<div class="dev-spec" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub">${[nameNote, stampText, ...[x.host, x.connect_hint].filter(Boolean).map(value => keepHeroWords(U.fieldHtml(value, { name: '串流连接信息' })))].filter(Boolean).join(' · ')}</p>${x.streaming ? window.ComputerDraw10?.streaming(x.streaming, netViewer, streamProject) || '' : ''}</div>`;
+      if (x.connection_type === 'moonlight') return `<div class="dev-spec" id="moonlight-stream" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub">${[nameNote, stampText, ...[x.host, x.connect_hint].filter(Boolean).map(value => keepHeroWords(U.fieldHtml(value, { name: '串流连接信息' })))].filter(Boolean).join(' · ')} <a class="more" href="${esc(route('/live/project/?id=sunshine-remote-streaming'))}#now">串流细节 › 随身桌面</a></p>${x.streaming ? window.ComputerDraw10?.streaming(x.streaming, netViewer, streamProject) || '' : ''}</div>`;
       // MCP 接口本身只认 AI 客户端，浏览器打开是一页 405；“MCP 地址”改去连接电脑页，那里写着地址和怎么连。
       const mcpPage = isMcp && !localLink && route(`/mcp/?pc=${x.id === 'secondary-mcp' ? 'sub' : 'main'}`);
       const label = localLink ? '连接电脑 ›' : isMcp ? 'MCP 地址和连法 ›' : href;
       const link = href && (netViewer === 'owner' || x.visibility !== 'owner') ? `<a class="more" href="${esc(mcpPage || href)}" data-needs-pc>${esc(label)}</a>` : note || U.fieldHtml(x.href || U.collectionText(), { name: '连接地址' });
-      return `<div class="dev-spec" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub">${[nameNote, stampText, link].filter(Boolean).join(' · ')}</p></div>`;
+      const main = x.id === 'main-mcp';
+      const observation = isMcp ? [[nameNote, stampText].filter(Boolean).join(' · '), link].filter(Boolean).join(' ')
+        : [nameNote, stampText, link].filter(Boolean).join(' · ');
+      return `<div class="dev-spec" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub${isMcp ? ' computer-mcp-observation' : ''}">${observation}</p>${main ? mainMcpResults(results) : ''}</div>`;
     }).join('');
   }
   function updateWarning() {
@@ -1699,6 +1716,14 @@
     if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) cancelExitAnchor();
   });
   function showAnchor() {
+    if (location.hash === '#moonlight-stream') {
+      if ($('moonlight-stream')) {
+        moonlightLanded = true;
+        landOn('moonlight-stream');
+      }
+      return;
+    }
+    moonlightLanded = false;
     if (location.hash === '#exits') {
       const network = $('board').querySelector('[data-key="network"]');
       if (exitJump || !network) return;
@@ -1722,7 +1747,7 @@
   // 落地后 30 秒内上面每长高一次就把它拉回顶上，人自己滚、按键或点了就不再拉（M708）
   let landKey = '', landUntil = 0;
   const pinLanding = () => {
-    if (landKey && Date.now() < landUntil) $(`grp-${landKey}`)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    if (landKey && Date.now() < landUntil) ($(landKey) || $(`grp-${landKey}`))?.scrollIntoView({ block: 'start', behavior: 'instant' });
     else landKey = '';
   };
   const landOn = key => { landKey = key; landUntil = Date.now() + 30000; requestAnimationFrame(pinLanding); };

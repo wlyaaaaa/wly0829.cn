@@ -116,9 +116,10 @@
 .wc-more__btn { margin-left: auto !important; }
 
 /* ============ 两栏：左边最近改动（宽），右边去哪看细节 ============ */
-.page--project #pj-board.pj-board.pj-board--wechat { grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); }
-.wc-links { margin: 0; padding: 0; list-style: none; }
-.wc-links a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 2px; font-size: 14.5px; line-height: 22px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.page--project #pj-board.pj-board.pj-board--wechat { grid-template-columns: minmax(0, 1fr); }
+.wc-links { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wc-links a { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px; font-size: 14px; line-height: 21px; color: var(--ink); text-decoration: none; border-radius: 9px; background: rgb(255 255 255 / .4); }
+.wc-links small { grid-column: 1 / -1; color: var(--muted); }
 .wc-links a:hover { color: var(--wc-green); }
 .wc-links .more__chev { color: var(--wc-green); }
 

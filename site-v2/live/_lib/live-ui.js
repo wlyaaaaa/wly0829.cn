@@ -526,8 +526,8 @@
   }
   function visitorRewrittenTag(what, why = '', kind = viewer) {
     if (!what) return '';
-    if (kind !== 'owner') return explanationButton('reworded', '对外换了说法', what, `${what}对外换了说法，本人版是原文。`);
     const reason = typeof why === 'string' && why.trim() ? why.trim().replace(/[。.]?$/, '。') : '';
+    if (kind !== 'owner') return explanationButton('reworded', '对外换了说法', what, reason || `${what}对外换了说法，本人版是原文。`);
     return explanationButton('reworded', '对外换了说法', what, `访客版看到的${what}是换过的说法，本人这边是原文。${reason}`);
   }
   // 按 visitor_labels 在原位挂两种签之一；keys 是这个位置显示的字段名（整块的位置带上 '$'）。

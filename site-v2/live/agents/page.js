@@ -331,6 +331,22 @@
       ? `<td colspan="${c.span}" class="ag-same${off(c)}"><span class="ag-same__who">${same(c)}</span>${c.html}</td>`
       : `<td${c.diff || off(c) ? ` class="${[c.diff && 'is-diff', off(c).trim()].filter(Boolean).join(' ')}"` : ''}>${c.html}</td>`).join('')}</tr>`;
   }
+  function sandboxRow(d) {
+    const result = d.automatic_results?.['38'];
+    if (!result) return '';
+    const reading = (name, value, missing) => {
+      const r = window.Live.automaticResult(value);
+      if (r?.state === 'ok' || r?.state === 'recovered') {
+        const at = window.Live.automaticTime(value.recovered_at) || r.at;
+        return `${name}在跑${at ? ` · ${at}` : ''}`;
+      }
+      if (r?.state === 'error') return `${name}${r.at ? ` ${r.at} 起` : ''}没在跑`;
+      return missing;
+    };
+    const laptopMissing = result.laptop?.detail || (result.laptop?.registered ? '笔记本设了自动启动，没回报实际开没开' : '笔记本没回报');
+    const status = [reading('台式机', result.desktop, '台式机没回报'), reading('笔记本', result.laptop, laptopMissing)].join('；');
+    return row('沙箱服务', ['没有这项服务', esc(status), '没有这项服务']);
+  }
   function configSection(d) {
     const x = h => hostData(d, h);
     const entries = HOSTS.map(h => x(h).entry || {});
@@ -363,6 +379,7 @@
         { diff: waits.map(w => !w) }),
       row('谁能自己解开资料锁', HOSTS.map(unlock), { note: link('/rules/topic-authorization.html', '规则 ›') }),
       row('多接的工具', HOSTS.map(tools), { note: ['电脑接口、Google 以外', asof(d.tools_at, d.at)].map(esc).filter(Boolean).join('<br>') }),
+      sandboxRow(d),
     ];
     const codexReview = x(HOSTS[1]).reviewer === 'auto_review';
     return `<section class="tp-panel" id="settings"><div class="tp-panel__head"><h2>开场和接续 · 动手和权限<small>三家一样的并成一格，不一样的标黄</small></h2></div>
