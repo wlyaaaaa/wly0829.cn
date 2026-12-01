@@ -79,7 +79,7 @@
       day.runs++;
     }
     const errors = week.filter(r => r.result === 'error'), deleted = week.reduce((n, r) => n + (num(r.protected_deleted) || 0), 0);
-    // 按需更新快核（M928）：对照任务触发器的 Repetition.Interval 和接口 cleanup.interval_hours。
+    // 周期由回包的 cleanup.interval_hours 提供，卡头另用 interval_source、boot_trigger 和 boot_delay_seconds 写出排程。
     const hours = c.interval_hours > 0 ? num(c.interval_hours) : null;
     const running = runs[0]?.result === 'running' ? runs[0] : null;
     let next = at(c.next_run_at), estimated = false;
@@ -446,6 +446,18 @@
     if (host._hoverX != null) show(host._hoverX);
   }
 
+  const scheduleNode = document.getElementById('cleanup-schedule');
+  const scheduleFallback = scheduleNode?.textContent;
+  function cleanupSchedule(reading) {
+    const { hours, c } = reading || {};
+    const interval = hours ? `每 ${hours} 小时${c.interval_source === 'fallback' ? '（计划任务的设置这次没读到，先按默认算）' : ''}` : '';
+    if (c?.boot_trigger !== true) return interval ? `${interval}清一轮：` : scheduleFallback;
+    const delay = c.boot_delay_seconds;
+    if (!(delay > 0)) return interval ? `${interval}和开机时各清一轮：` : '开机时清一轮：';
+    const delayText = delay % 60 === 0 ? `${delay / 60} 分钟` : `${delay} 秒`;
+    return interval ? `${interval}清一轮，开机 ${delayText}后也清一轮：` : `开机 ${delayText}后清一轮：`;
+  }
+
   let lastTrend = null, observer = null, lastCleanup, readingViewer;
   const volumeReadings = new Map();
   function render(d, viewer = 'public', withheld = '') {
@@ -453,6 +465,7 @@
     if (!card) return;
     if (viewer !== readingViewer || !d) { readingViewer = viewer; lastCleanup = null; volumeReadings.clear(); }
     const current = digest(d);
+    if (scheduleNode) scheduleNode.textContent = cleanupSchedule(current);
     if (Array.isArray(current?.c?.runs)) lastCleanup = current;
     const g = Array.isArray(current?.c?.runs) ? current : lastCleanup;
     const old = g && g !== current && (g.c.at || g.last?.finished_at);
