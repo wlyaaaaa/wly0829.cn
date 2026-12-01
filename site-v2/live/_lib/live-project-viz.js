@@ -19,10 +19,16 @@
   const activityExclusions = new Map([['merge', '合并'], ['bot', '机器人'], ['automatic_record', '自动记录']]);
   function projectActivityNote(scope) {
     const days = Number.isInteger(scope?.window_days) ? scope.window_days : 7;
-    const kinds = Array.isArray(scope?.excluded_commit_kinds)
-      ? scope.excluded_commit_kinds.map(kind => activityExclusions.get(kind) ?? kind) : [...activityExclusions.values()];
-    const excluded = kinds.length > 1 ? kinds.slice(0, -1).join('、') + '和' + kinds.at(-1) : kinds[0];
-    return `按日历算，含今天共 ${days} 天；这几天有提交的项目各算 1 个${excluded ? `，${excluded}的不算` : ''}。跟项目详情里的“影响改动”不是一种算法，两个数别拿来比。`;
+    const kinds = Array.isArray(scope?.excluded_commit_kinds) ? scope.excluded_commit_kinds : [...activityExclusions.keys()];
+    const known = kinds.map(kind => activityExclusions.get(kind)).filter(Boolean);
+    let excluded = '';
+    if (known.length < kinds.length) {
+      excluded = known.length ? `${known.join('、')}等不算` : '后台排除的几类提交不算';
+    } else if (known.length) {
+      const names = known.length === 1 ? known[0] : known.slice(0, -1).join('、') + '和' + known.at(-1);
+      excluded = `${names}的不算`;
+    }
+    return `按日历算，含今天共 ${days} 天；这几天有提交的项目各算 1 个${excluded ? `，${excluded}` : ''}。跟项目详情里的“影响改动”不是一种算法，两个数别拿来比。`;
   }
   function summary(host, data, viewer, sizeDate) {
     const wan = n => esc((n / 1e4).toLocaleString('zh-CN', { maximumFractionDigits: 1 }));

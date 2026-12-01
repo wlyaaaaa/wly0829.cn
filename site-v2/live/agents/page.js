@@ -307,7 +307,7 @@
       ${cell('开工', w?.starts, '件', 'starts')}${cell('登记工时', known(minutes) ? minutes / 60 : null, '小时', 'hours', 'dec')}${cell('派出去', orders, '单', 'orders')}
       <div class="ag-modelbox">${!w ? '<p class="tp-muted ag-models__none">后台还没送来</p>' : shown.length ? `<ul class="ag-models">${shown.map(m => `<li><span>${esc(MODEL(m.model))} · ${esc(m.effort)}</span><b>${int(m.count)}</b></li>`).join('')}</ul>` : '<p class="tp-muted ag-models__none">没有派单</p>'}${more}</div>
       ${lost ? '<p class="tp-small">开工和登记工时这一家还没采上，派单数是派活工具记的。</p>' : ''}
-      ${w?.unclassified_orders > 0 ? `<p class="tp-small">另有 ${int(w.unclassified_orders)} 单是早期的票，分不清是不是干活的，没算进来。</p>` : ''}</article>`;
+      ${w?.unclassified_orders > 0 ? `<p class="tp-small">另有 ${int(w.unclassified_orders)} 单是早期记下的，看不出是不是干活派的，没算进来。</p>` : ''}</article>`;
   }
   function workSection(d) {
     const ws = d.work_stats;
