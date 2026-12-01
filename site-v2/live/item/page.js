@@ -147,13 +147,13 @@
     }
     if (note) { note.hidden = !notes || privateItem; U.html(note, notes); }
     // 不单独放“复制给 AI”，问情况就是复制给 AI（M458）；登记带的去处排第一（M491）
-    let acts = (d.actions || []).filter(a => !['done', 'reopen'].includes(a.intent) && (!(d.closed || confirmed) || !['later', 'ack', 'decline', 'close_report'].includes(a.intent))).map(a => a.intent === 'ask' ? { ...a, label: '问情况' } : a);
+    let acts = (d.actions || [])
+      .filter(a => d.closed ? a.intent === 'ask' : !['done', 'reopen'].includes(a.intent) && (!confirmed || !['later', 'ack', 'decline', 'close_report'].includes(a.intent)))
+      .map(a => a.intent === 'ask' ? { ...a, label: '问情况' } : a);
+    if (d.closed && !acts.some(a => a.intent === 'ask')) acts.unshift({ kind: 'copy', intent: 'ask', label: '问情况' });
     const reopen = U.itemReopenAction(d);
-    if (reopen) {
-      if (!acts.some(a => a.intent === 'ask')) acts.unshift({ kind: 'copy', intent: 'ask', label: '问情况' });
-      acts.splice(acts.findIndex(a => a.intent === 'ask') + 1, 0, reopen);
-    }
-    if (d.open && !acts.some(a => a.kind === 'open')) acts.push({ ...(typeof d.open === 'string' ? (/^(https?:|\/)/.test(d.open) ? { href: d.open } : { target: d.open }) : d.open), kind: 'open', label: d.open.label || '打开对话' });
+    if (reopen) acts.splice(acts.findIndex(a => a.intent === 'ask') + 1, 0, reopen);
+    if (!d.closed && d.open && !acts.some(a => a.kind === 'open')) acts.push({ ...(typeof d.open === 'string' ? (/^(https?:|\/)/.test(d.open) ? { href: d.open } : { target: d.open }) : d.open), kind: 'open', label: d.open.label || '打开对话' });
     acts = [...acts.filter(a => a.kind === 'open' && /^https:\/\//i.test(a.href || '')), ...acts.filter(a => !(a.kind === 'open' && /^https:\/\//i.test(a.href || '')))];
     part('acts').hidden = !acts.length; U.html(part('acts'), U.goActions(d, acts));
     acts.forEach((a, i) => { if (a.kind === 'open' || ['done', 'decline', 'later'].includes(a.intent)) part('acts').querySelector(`[data-open="${i}"],[data-act="${i}"]`)?.setAttribute('data-needs-pc', ''); });
@@ -184,7 +184,14 @@
     const qs = Array.isArray(d.questions) ? d.questions : [];
     $('questions').hidden = !qs.length;
     // 档案卡：一题一行，题目在左、选项按钮靠右
-    const askHtml = q => { const html = `<p>${say(q.text && typeof q.text === 'object' ? q.text : q, '问题内容')}</p>${Array.isArray(q.options) ? `<div class="rec-acts">${optionActions(d, q)}</div>` : ''}`; return dossier ? `<div class="dossier-ask">${html}</div>` : html; };
+    const askHtml = q => {
+      const question = say(q.text && typeof q.text === 'object' ? q.text : q, '问题内容');
+      const options = !Array.isArray(q.options) || !q.options.length ? '' : !issue && d.closed
+        ? `<p>${q.options.map(option => say(option)).join(' · ')}</p>`
+        : `<div class="rec-acts">${optionActions(d, q)}</div>`;
+      const html = `<p>${question}</p>${options}`;
+      return dossier ? `<div class="dossier-ask">${html}</div>` : html;
+    };
     // 本人版给全：问题、经过都不收。
     const firstAsk = Infinity, firstRun = Infinity;   // 两版同一套（本人禁令 11-24 14:16）：两版问题、经过都不收
     const askCut = askMore && U.shouldFold(qs.length - firstAsk) ? firstAsk : qs.length, askRest = qs.slice(askCut);
