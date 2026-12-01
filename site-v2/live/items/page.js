@@ -63,6 +63,21 @@
   const board = window.LiveBoard.create($('groups'), { columns: [], cols: 2 });
   document.querySelector('.lbp-tools__end').insertAdjacentHTML('afterbegin', '<button id="open-next" class="more" type="button" hidden></button>');
   const openMore = $('open-next'); openMore.addEventListener('click', () => readOpen());
+  const retryText = '正在重试…';
+  function retryNote(button, show) {
+    const next = button.nextElementSibling;
+    const note = next?.hasAttribute('data-page-retry') ? next : null;
+    if (!show && note) {
+      note.remove();
+      if (button.parentElement.hasAttribute('data-page-retry-controls')) button.parentElement.replaceWith(button);
+    }
+    if (!show || note) return;
+    if (button.id === 'closed-next') {
+      button.insertAdjacentHTML('beforebegin', '<div data-page-retry-controls style="display:flex;justify-content:center;align-items:baseline;gap:10px;flex-wrap:wrap"></div>');
+      button.previousElementSibling.append(button);
+    }
+    button.insertAdjacentHTML('afterend', '<span class="row__sub" role="status" data-page-retry>续页这会儿读不到，过几分钟再点一次</span>');
+  }
   const cards = new Map(), collections = new Map();
   const boardColumns = new Map();
   let query = '', balancePending = false;
@@ -78,7 +93,7 @@
   const landed = new Map(), writeStarted = new Map();
   const LANDED_KIND = { ack: 'acknowledged', decline: 'declined', close_report: 'declined' };
   const LANDED_KEEP_MS = 150000;
-  let closedItems = [], closedTotal = null, next = null;
+  let closedItems = [], closedTotal = null, next = null, closedRead;
   const closeThreshold = (receipt, fallback) => Date.parse(receipt?.created_at) || (fallback - 120000);
   const hasClosed = (rows, id, kind, since) => rows.some(it => it.id === id && it.closed?.kind === kind && Date.parse(it.closed?.at) >= since);
   function landItem(item, intent, receipt) {
@@ -591,9 +606,11 @@
   function showOpenMore() {
     const picked = $('kind-pick').value;
     openMore.hidden = openRows?.cursor == null || !collections.get('do')?.partial || $('state-pick').value === 'closed' || !!picked && !Object.hasOwn(KIND, picked);
+    retryNote(openMore, !openMore.hidden && openReading.exhausted);
     if (openMore.hidden) return;
     openMore.disabled = !!openReading.loading;
-    openMore.textContent = openReading.loading ? '正在读后续事项' : openReading.withdrawn || (openReading.failed ? '重试后续事项 ›' : '继续读后续事项 ›');
+    openMore.textContent = openReading.retrying ? retryText : openReading.loading ? '正在读后续事项' : openReading.withdrawn ||
+      (openReading.failed && !openReading.exhausted ? '重试后续事项 ›' : '继续读后续事项 ›');
   }
   function watchOpen(render) {
     function draw(firstOpen) {
@@ -612,12 +629,18 @@
       const page = openReading, cursor = page?.cursor;
       if (cursor == null || page.kind !== viewer || page.loading) return;
       page.loading = true;
+      page.exhausted = false;
+      page.readResult = false;
       showOpenMore();
       const query = { project, cursor };
-      if (page.follow) { window.Live.get('items', query); return; }
+      page.follow?.stop();
       // 续页失败时保留订阅，和第一页一起参与页眉重读，即使第一页返回 304。
-      page.follow = window.Live.watch('items', query, { link(s) {
-        if (page !== openReading || page.cursor !== cursor || !page.follow || s.warming) return;
+      page.follow = window.Live.watch('items', query, { retrying(waiting, exhausted) {
+        if (page !== openReading || page.cursor !== cursor) return;
+        page.retrying = waiting; page.exhausted = exhausted; page.readResult = !waiting;
+        if (waiting) { page.loading = true; showOpenMore(); }
+      }, link(s) {
+        if (page !== openReading || page.cursor !== cursor || !page.follow || s.warming || !page.readResult && !s.publicPaused) return;
         const valid = s.viewer?.kind === page.kind && Array.isArray(s.data?.items) && s.meta.status >= 200 && s.meta.status < 400;
         const changed = valid && s.data.source_rev !== page.version;
         const failed = !valid || s.meta.at !== page.at || changed;
@@ -829,8 +852,7 @@
     recentClosed = shown;
     if (reportsData) renderReports(reportsData);
     renderSide();
-    $('closed-next').hidden = !next;
-    U.html($('closed-next'), '再往前读 ›');
+    showClosedMore();
     queueBalance();
     if (restored) followLanded();
   }
@@ -839,26 +861,42 @@
   watch('items/closed', d => renderClosed(d), text => {
     showCutoff('closed');
     closedItems = []; closedTotal = next = recentClosed = null; list('closed', null, text, undefined, false);
-    renderSide(); $('closed-next').hidden = true;
+    renderSide(); showClosedMore();
     if (reportsData) renderReports(reportsData);
   });
-  $('closed-next').addEventListener('click', async (event) => {
-    const button = event.currentTarget, cursor = next, kind = viewer;
+  function showClosedMore() {
+    const button = $('closed-next');
+    const read = closedRead && closedRead.cursor === next && closedRead.kind === viewer ? closedRead : null;
+    button.hidden = !next;
+    button.disabled = !!read?.loading;
+    button.toggleAttribute('data-needs-pc', !read?.exhausted);
+    button.style.marginInline = read?.exhausted ? '0' : '';
+    U.html(button, read?.label || '再往前读 ›', false);
+    retryNote(button, !button.hidden && read?.exhausted);
+  }
+  $('closed-next').addEventListener('click', () => {
+    const cursor = next, kind = viewer;
     if (cursor == null) return;
-    button.disabled = true; U.html(button, '正在读…', false);
-    try {
-      const r = await window.Live.get('items/closed', { project, cursor });
-      if (viewer !== kind || next !== cursor) return;
+    const read = closedRead = { cursor, kind, loading: true, label: '正在读…' };
+    showClosedMore();
+    const follow = window.Live.watch('items/closed', { project, cursor }, { retrying(waiting, exhausted) {
+      read.finished = !waiting; read.exhausted = exhausted;
+      if (waiting && closedRead === read) { read.label = retryText; showClosedMore(); }
+    }, link(r) {
+      if (!read.finished && !r.publicPaused) return;
+      read.finished = false;
+      queueMicrotask(() => follow.stop());
+      if (closedRead !== read || viewer !== kind || next !== cursor) return;
+      read.loading = false;
       // 续页的采集时刻可能晚于首屏，同一受众的事项按编号合并。
       if (r.viewer?.kind === kind && Array.isArray(r.data?.items) && r.meta.status >= 200 && r.meta.status < 400) {
+        closedRead = null;
         U.anchor(() => renderClosed(r.data, true));
       } else {
-        U.html(button, U.publicationNote('退出记录', r.meta) || (r.warming ? '再往前读 ›' : '重试 ›'));
+        read.label = U.publicationNote('退出记录', r.meta) || (read.exhausted || r.warming ? '' : '重试 ›');
+        showClosedMore();
       }
-    } finally {
-      button.disabled = false;
-      if (button.textContent === '正在读…') U.html(button, '再往前读 ›', false);
-    }
+    } });
   });
   // M662：“近 7 天下去的”里已经记着关掉的汇报，上面“等你答的汇报”不再挂着（两处、两版同一个结果）。
   // 同一份汇报关掉后又重新弹出（编号不变，M567）时，按弹出时刻比：关掉的时刻不早于这次弹出，才算已经关了。
