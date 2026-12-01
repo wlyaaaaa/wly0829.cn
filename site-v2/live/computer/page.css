@@ -266,6 +266,10 @@
   .page--computer .grp__chips .vz-chip-cell__v .vz-reading__value > small { font-size: 12px; }
   .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__k { white-space: nowrap; }
 }
+/* 串流说明（同一病根）：窄于 1440 时只在空格处折，词不拆开；“串流细节 ›”和“随身桌面”各自连着（›前面是不折行的空格）。1440 及以上样子不变 */
+@media (max-width: 1439px) {
+  .page--computer #moonlight-stream > .row__sub { word-break: keep-all; }
+}
 
 /* “谁在占”（M1215）：按每一栏的实际宽度，不看窗口宽。栏窄到程序名放不下时，占用挪到程序名下面，名字整个露出来、只在词之间折；
    栏够宽（1920、2560、1440 宽都是 327px 以上）照旧一行，样子不变。 */
