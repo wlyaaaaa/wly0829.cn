@@ -245,14 +245,16 @@
     const missed = deadline ? `，${homeUnit(homeClock(deadline, options))}${kind === 'backups' ? ' 那份也没备' : ' 那次也没跑'}` : '';
     return `${status}${missed}${cause ? '：' + cause : ''}`;
   }
-  function homeLine(row, ui, { tone, target, fact = '', reason = '', next = '', question = '', rounds = '', problem = false, factSep = '&nbsp;· ' }) {
+  function homeLine(row, ui, { tone, target, fact = '', reason = '', next = '', question = '', rounds = '', problem = false, factSep = '&nbsp;· ', trailingDot = false }) {
     const label = esc(ui.name(row));
     const narrowFact = fact ? `<span class="hc-narrow">${fact}${reason ? factSep : ''}</span>` : '';
     const narrowOnly = factSep === '：' ? ' hc-narrow hc-colon' : ' hc-narrow';
+    // 重试说明的点跟住前一句。两段之间的断点也隔开了原来给后一段加点的样式。
+    const tail = trailingDot && next ? '&nbsp;·' : '';
     return { key: row.id, cls: `hc-line${problem ? ' hc-problem' : ''}`, html:
       `${ui.point(row, tone)}<div class="hc-row-name" title="${label}">${ui.link(target, label)}${fact ? `<span class="hc-wide hc-fact">${fact}</span>` : ''}</div>
        ${rounds || question ? `<div class="hc-controls">${rounds}${question}</div>` : ''}
-       ${fact || reason || next ? `<div class="hc-meta">${reason || narrowFact ? `<span class="hc-explain${reason ? '' : narrowOnly}">${narrowFact}${reason}</span>` : ''}
+       ${fact || reason || next ? `<div class="hc-meta">${reason || narrowFact ? `<span class="hc-explain${reason ? '' : narrowOnly}">${narrowFact}${reason}${tail}</span>${tail ? '<wbr>' : ''}` : ''}
        ${next ? `<span class="hc-next">${next}</span>` : ''}</div>` : ''}` };
   }
   const homeTotal = (value, caption, href, ui, aside = '') => count(value) ?
@@ -308,7 +310,7 @@
       const shownCause = factHasCause || (tone === 'off' && (fact || cause === '临时快照没清掉')) ? '' : esc(cause);
       const reason = homeJoin([extra, homeProblemText(row, tone, 'backups', options, shownCause)]);
       const next = homeFollowup(row, tone, 'backups', options, ui);
-      return homeLine(row, ui, { tone, target: backupTarget(row), fact, reason, next, question: ui.ask(row), problem: true });
+      return homeLine(row, ui, { tone, target: backupTarget(row), fact, reason, next, question: ui.ask(row), problem: true, trailingDot: true });
     });
     const tileTone = row => row.state === 'gap' ? 'bad' : homeTone(row, options.now, false);
     return { tone: gaps.some(row => homeTone(row, options.now) === 'bad') ? 'owner' : counts.transferring ? 'repair' : ready === total ? 'ok' : 'off',
@@ -356,7 +358,7 @@
       const action = canAsk ? { href: taskTarget(row) } : null;
       const reason = homeProblemText(row, tone, 'tasks', options, esc(ui.reason(row)));
       const next = homeFollowup(row, tone, 'tasks', options, ui);
-      return homeLine(row, ui, { tone, target: taskTarget(row), reason, next, question: ui.ask({ ...row, question_ref: action }), problem: true });
+      return homeLine(row, ui, { tone, target: taskTarget(row), reason, next, question: ui.ask({ ...row, question_ref: action }), problem: true, trailingDot: true });
     });
     if (grouped.length) {
       const group = { id: 'backups', name: `另 ${grouped.length} 项备份任务` }, target = '/live/backups/';
