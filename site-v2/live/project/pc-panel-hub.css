@@ -1,7 +1,5 @@
 .page--project #pj-hero[data-look="05113dd1"] .card__glass { min-height: 232px; }
-#pj-hero[data-look="05113dd1"] .card__pic { position: static; width: auto; overflow: visible; mask-image: none; }
-#pj-hero[data-look="05113dd1"] .card__pic img { width: var(--ph-vertical-width, 114px); height: var(--ph-screen-height, 156px); object-position: top; border-radius: 10px; }
-#pj-hero[data-look="05113dd1"] .card__tint { display: none; }
+.ph-hero-vertical img { display: block; width: var(--ph-vertical-width, 114px); height: var(--ph-screen-height, 156px); object-fit: cover; object-position: top; border-radius: 10px; user-select: none; -webkit-user-drag: none; }
 .ph-hero-screens { position: absolute; inset-block: 0; inset-inline-end: 22px; display: grid; grid-template-columns: 114px 190px; gap: 38px; align-content: center; pointer-events: none; }
 .ph-hero-screens figure { display: grid; justify-items: center; margin: 0; }
 .ph-hero-screens time { white-space: nowrap; }

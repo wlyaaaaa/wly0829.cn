@@ -2,12 +2,60 @@ import { mountInterface } from '/live/project/interface.js';
 
 const U = window.LiveUI;
 const { esc } = U;
+const frameOriginal = '/live/project/interfaces/pc-panel-hub/01.webp';
+const frameShot = fetch('/live/project/interface-data.json')
+  .then(response => response.ok ? response.json() : null)
+  .then(manifest => manifest?.['pc-panel-hub']?.[0])
+  .catch(() => null);
+
+const frameSizes = new ResizeObserver(async entries => {
+  const [variants, original = frameOriginal] = await frameShot || [];
+  for (const { target, contentRect: { width, height } } of entries) {
+    if (!target.isConnected || !width || !height) continue;
+    const scale = 2 * window.devicePixelRatio;
+    const picked = variants?.find(([w, h]) => w >= width * scale && h >= height * scale);
+    const src = picked?.[2] || variants?.at(-1)?.[2] || original;
+    if (target.dataset.frameSrc === src && target.hasAttribute('src')) continue;
+    target.dataset.frameSrc = src;
+    target.onerror = () => { target.onerror = null; target.src = src + '?retry=1'; };
+    target.src = src;
+  }
+});
+const visibleFrames = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (isIntersecting) frameSizes.observe(target, { box: 'device-pixel-content-box' });
+    else frameSizes.unobserve(target);
+  }
+});
+const projectBoard = document.querySelector('#pj-board');
+const artifactFrames = new Set();
+new MutationObserver(records => {
+  for (const image of artifactFrames) {
+    if (image.isConnected) continue;
+    visibleFrames.unobserve(image);
+    frameSizes.unobserve(image);
+    artifactFrames.delete(image);
+  }
+  for (const image of projectBoard.querySelectorAll('.ph-artifact-thumb')) {
+    if (artifactFrames.has(image)) continue;
+    artifactFrames.add(image);
+    visibleFrames.observe(image);
+  }
+  // 列表就地更新行内容时会清掉模板外写入的 src。
+  for (const { type, target } of records) {
+    if (type !== 'attributes' || !artifactFrames.has(target) || target.hasAttribute('src')) continue;
+    frameSizes.unobserve(target);
+    visibleFrames.unobserve(target);
+    visibleFrames.observe(target);
+  }
+}).observe(projectBoard, { childList: true, subtree: true, attributeFilter: ['src'] });
+
 const heroPicture = document.querySelector('#pj-hero .card__pic');
 if (heroPicture) {
   const screens = document.createElement('div');
   screens.className = 'ph-hero-screens';
   screens.innerHTML = `
-    <figure class="card__pic">
+    <figure class="ph-hero-vertical">
       <figcaption><time datetime="2026-12-01T05:36:35+08:00">12月1日 05:36</time> 实拍</figcaption>
     </figure>
     <figure>
@@ -16,14 +64,16 @@ if (heroPicture) {
     </figure>`;
   const vertical = heroPicture.querySelector('img');
   vertical.alt = '机箱竖屏';
-  screens.querySelector('.card__pic').prepend(vertical);
+  screens.querySelector('.ph-hero-vertical').prepend(vertical);
   screens.querySelector('.ph-hero-curve-frame').append(Object.assign(document.createElement('img'), {
     className: 'ph-hero-curve',
     src: '/live/project/interfaces/pc-panel-hub/hs2-hero.webp',
     alt: '联力水冷曲面屏',
     decoding: 'async',
   }));
+  heroPicture.closest('#pj-hero').querySelector('.card__tint')?.remove();
   heroPicture.replaceWith(screens);
+  visibleFrames.observe(vertical);
 }
 const svg = {
   turzx: '<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/>',
@@ -134,7 +184,6 @@ function render(proj, viewer, graph, board, ctx) {
 }
 
 const currentFrame = item => item.kind === 'image' && /机箱(?:竖)?屏此刻的画面/.test(item.title || '');
-const frameThumb = '/live/project/interfaces/pc-panel-hub/01.webp';
 (window.ProjectPages ||= {})['pc-panel-hub'] = {
   ownsSections: true,
   ownsInterface: true,
@@ -153,5 +202,5 @@ const frameThumb = '/live/project/interfaces/pc-panel-hub/01.webp';
   artifactTitle: item => currentFrame(item)
     ? '机箱竖屏此刻的画面' + (item.recent_detail ? '' : '<small class="ph-artifact-summary">诊断用的最新一帧</small>') : '',
   artifactThumb: item => currentFrame(item)
-    ? `<img class="ph-artifact-thumb" src="${esc(frameThumb)}" alt="机箱竖屏的画面样例" loading="lazy" decoding="async">` : '',
+    ? `<img class="ph-artifact-thumb" alt="机箱竖屏的画面样例" decoding="async">` : '',
 };
