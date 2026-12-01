@@ -1382,11 +1382,12 @@
   function topbar({ ask }) {
     const group = document.querySelector('.topbar__group--right');
     if (!group) return null;
-    group.insertAdjacentHTML('afterbegin',
+    if (!group.querySelector('.live-at')) group.insertAdjacentHTML('afterbegin',
       '<button class="pill live-at" type="button" aria-live="polite" title="点一下重读"></button>' +
       '<button class="pill live-ask" type="button">问情况</button>');
     const at = group.querySelector('.live-at');
     const askBtn = group.querySelector('.live-ask');
+    at.disabled = askBtn.disabled = false;
     const pageTitle = document.title || '实况';
     const pendingLabel = '正在读';
     let label = pendingLabel, readingLabel = '', busy = false, paused = false, disconnected = false, last = null;
@@ -1737,6 +1738,7 @@
   const savedPosition = window.history?.state?.liveUI;
   const headerReload = navigationType === 'reload' && Date.now() - savedPosition?.headerReload < 20000;
   const returned = navigationType === 'back_forward' || headerReload ? savedPosition : null;
+  const carriedDisclosures = new Set(headerReload ? returned.disclosures : []);
   const homePath = /^\/live\/?$/.test(window.location?.pathname || '');
   let departingCard, restoring = false, reloadAt = 0;
   // 首页按卡片偏移恢复，避免浏览器稍后把位置覆写成离开时的绝对 Y。
@@ -1754,34 +1756,49 @@
     try { history.replaceState({ ...history.state, liveUI: {
       folds: Object.fromEntries([...folds].map(([key, btn]) => [key, btn.getAttribute('aria-expanded') === 'true'])),
       x: scrollX, y: scrollY, ...(homePath ? { homeCard: homePosition() } : {}),
-      ...(reloadAt ? { headerReload: reloadAt, disclosures: [...captureOpenDisclosures()], batchCounts: window.LiveRoute?.batchCounts?.() } : {}),
+      ...(reloadAt ? { headerReload: reloadAt, disclosures: [...captureOpenDisclosures(carriedDisclosures)], batchCounts: window.LiveRoute?.batchCounts?.() } : {}),
     } }, ''); } catch { /* 不让存时仍可展开阅读。 */ }
     markLiveView();
   }
   function rememberHeaderPosition() { reloadAt = Date.now(); saveFolds(); }
-  const readDisclosures = 'details,[data-clip-for],main button[type=button][aria-expanded]:not([aria-haspopup],.fin-asof)';
+  const readButtons = '[data-clip-for],main button[type=button][aria-expanded]:not([aria-haspopup],[data-route-act],.fin-asof)';
+  const readDisclosures = 'details,' + readButtons;
   const disclosureKey = el => el.id ? `#${el.id}` : el.dataset.clipFor ? `clip:${el.dataset.clipFor}`
     : el.dataset.lastResult ? `result:${el.dataset.lastResult}` : foldKey(el);
-  const captureOpenDisclosures = () => new Set([...document.querySelectorAll(readDisclosures)]
-    .filter(el => el.open || el.getAttribute('aria-expanded') === 'true').map(disclosureKey));
-  function restoreOpenDisclosures(pending) {
+  const isOpen = el => el.open || el.getAttribute('aria-expanded') === 'true';
+  function captureOpenDisclosures(previous) {
+    const open = new Set(previous);
     for (const el of document.querySelectorAll(readDisclosures)) {
-      const key = disclosureKey(el);
-      if (el.hidden || !pending.has(key)) continue;
+      if (!el.closest('[hidden], [inert]') && isOpen(el)) open.add(disclosureKey(el));
+    }
+    return open;
+  }
+  function restoreOpenDisclosures(wanted, applied, host = document) {
+    const controls = [...host.querySelectorAll(readDisclosures)];
+    if (host.matches?.(readDisclosures)) controls.unshift(host);
+    for (const el of controls) {
+      if (applied?.has(el) || el.closest('[hidden], [inert]') || !wanted.has(disclosureKey(el))) continue;
       if (el.tagName === 'DETAILS') el.open = true;
       else if (el.getAttribute('aria-expanded') === 'false') el.click();
-      if (!el.isConnected || el.getAttribute('aria-expanded') !== 'false') pending.delete(key);
+      if (!el.isConnected || isOpen(el)) applied?.add(el);
     }
   }
-  if (headerReload && returned.disclosures?.length) {
-    const pending = new Set(returned.disclosures);
-    const restore = () => {
-      restoreOpenDisclosures(pending);
-      if (!pending.size) watch.disconnect();
-    };
-    const watch = new MutationObserver(restore);
-    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'aria-expanded'] });
-    restore(); setTimeout(() => watch.disconnect(), 8000);
+  if (carriedDisclosures.size) {
+    // 暂未画出的展开项等数据回来再恢复。本人主动点过的项按这次的操作走。
+    const applied = new WeakSet();
+    const watch = new MutationObserver(changes => {
+      for (const target of new Set(changes.map(change => change.target))) {
+        if (target.isConnected) restoreOpenDisclosures(carriedDisclosures, applied, target);
+      }
+    });
+    watch.observe(document.querySelector('main') || document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'inert', 'aria-expanded'] });
+    document.addEventListener('click', e => {
+      if (!e.isTrusted) return;
+      const el = e.target.closest?.('details > summary, ' + readButtons);
+      if (el) carriedDisclosures.delete(disclosureKey(el.tagName === 'SUMMARY' ? el.parentElement : el));
+      if (!carriedDisclosures.size) watch.disconnect();
+    }, true);
+    restoreOpenDisclosures(carriedDisclosures, applied);
   }
   document.addEventListener('click', e => {
     const link = e.target.closest('a[href]');

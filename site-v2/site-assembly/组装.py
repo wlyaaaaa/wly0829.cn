@@ -1475,11 +1475,33 @@ def build_interface_thumbnails():
     print(f'实况项目界面：生成 {count} 张卡片缩略图', flush=True)
 
 
+def live_topbar(text):
+    if '/live/_lib/live-ui.js' not in text:
+        return text
+    contents = make_header('实况').split('>', 1)[1].removesuffix('</header>')
+    right = '<div class="topbar__group topbar__group--right">'
+    controls = (
+        '<button id="wly-preview-view" class="pill live-view-pill" type="button" disabled>确认中</button>'
+        '<button class="pill live-at" type="button" aria-live="polite" title="点一下重读" disabled></button>'
+        '<button class="pill live-ask" type="button" disabled>问情况</button>'
+    )
+    updated = re.sub(r'(<header class="topbar" id="topbar"[^>]*>)\s*</header>',
+                     lambda m: m[1] + contents.replace(right, right + controls, 1) + '</header>', text)
+    if updated == text:
+        return text
+    return updated.replace('<head>', '<head><link rel="expect" href="#topbar" blocking="render">', 1)
+
+
 def build_live():
     source = S / 'live'
     if source.is_dir():
         shutil.copytree(source, SITE / 'live', ignore=shutil.ignore_patterns(
             '_fixtures', '__pycache__', '*.py', '*.ps1', '*.md', 'pages.json'))
+        for page in (SITE / 'live').rglob('*.html'):
+            text = page.read_text(encoding='utf-8')
+            updated = live_topbar(text)
+            if updated != text:
+                page.write_text(updated, encoding='utf-8')
         build_interface_thumbnails()
 
 
