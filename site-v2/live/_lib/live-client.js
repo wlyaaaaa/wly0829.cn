@@ -844,7 +844,13 @@
       source: 'fallback', viewer: block.viewer, addressKind: livePage && !publicView ? e.viewer.kind : 'public', fallbackNote: '' };
   }
   function read(e, isInitial = false, card, replace = false) {
-    if (!replace && e.pending && e.requestVersion === publicationVersion) return e.pending;
+    const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
+    if ((!replace || bounded) && e.pending && e.requestVersion === publicationVersion) return e.pending;
+    if (bounded && e.retryExhausted && !replace && !(isInitial && paged(e))) return Promise.resolve(present(e));
+    const retrying = (waiting, exhausted = false) => {
+      for (const { callbacks } of e.listeners) callbacks.retrying?.(waiting, exhausted);
+    };
+    const retryOrSettle = notListening => bounded ? settle(e) : retryFailure(e, notListening);
     if (replace) {
       clearFailure(e); freshArrived(e); e.etag = null;
       e.missCount = 0; e.missSince = 0;
@@ -865,11 +871,35 @@
         };
         directLan = Boolean(target.lan);
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
-        response = await fetch(url, { cache: 'no-store', credentials: target.credentials,
-          headers: { ...target.headers,
-            ...(e.etag ? { 'If-None-Match': e.etag } : {}) }, signal: AbortSignal.timeout(15000) });
+        const fetchOnce = async (requestUrl, timeout) => {
+          response = await fetch(requestUrl, { cache: 'no-store', credentials: target.credentials,
+            headers: { ...target.headers,
+              ...(e.etag ? { 'If-None-Match': e.etag } : {}) }, signal: AbortSignal.timeout(timeout) });
+          if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return;
+          body = response.status === 204 || response.status === 304 ? null : await response.json().catch(error => { if (response.ok) throw error; return null; });
+        };
+        if (bounded) {
+          const deadline = Date.now() + 120000;
+          let error;
+          e.retryExhausted = false;
+          for (let delay = 5000; ; delay *= 2) {
+            error = null;
+            const requestUrl = delay === 5000 ? url : target.url;
+            await fetchOnce(requestUrl, Math.min(15000, Math.max(1, deadline - Date.now()))).catch(failure => {
+              error = failure; response = body = null;
+            });
+            if (obsolete() || e.stopped) return discarded();
+            const transient = error || response.status === 408 || response.status >= 500 || response.headers.get('X-Live-Source') === 'oss';
+            if (!transient || publicPaused || ['live_publication_revoked', 'live_public_paused'].includes(body?.error)) break;
+            retrying(true);
+            await new Promise(resolve => later(resolve, Math.max(0, Math.min(delay, deadline - Date.now()))));
+            if (obsolete() || e.stopped || publicPaused) return discarded();
+            if (Date.now() >= deadline) { e.retryExhausted = true; break; }
+          }
+          retrying(false, e.retryExhausted);
+          if (error) throw error;
+        } else await fetchOnce(url, 15000);
         if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return discarded();
-        if (response.status !== 204 && response.status !== 304) body = await response.json().catch(error => { if (response.ok) throw error; return null; });
       } catch {
         if (obsolete() || publicPaused || e.stopped) return discarded();
         let notListening = false;
@@ -881,7 +911,7 @@
         }
         if (obsolete() || publicPaused || e.stopped) return discarded();
         failed(e, 0, null, notListening ? 'service' : undefined);
-        await retryFailure(e, notListening);
+        await retryOrSettle(notListening);
         if (obsolete()) return discarded();
         return emit(e);
       }
@@ -911,7 +941,7 @@
       if (oss) {
         const marker = offlinePage && body ? { host_off_basis: body.host_off_basis, host_off_at: body.host_off_at } : null;
         failed(e, 503, marker, via || 'unreachable', offSince);
-        await retryFailure(e);
+        await retryOrSettle();
         if (obsolete()) return discarded();
         if (e.data !== null || offline()) settle(e);
         return emit(e);
@@ -966,12 +996,16 @@
         else if (e.path !== ACCESS || e.dataRead === id) e.etag = e.status === 403 ? null : response.headers.get('ETag');
         if (renewed) rememberScreen(e);
       } else {
+        if (bounded && response.status === 404 && itemDetail(e)) {
+          if (body?.viewer) audience(e, body.viewer);
+          forgetData(e);
+        }
         failed(e, response.status, body, via, offSince);
         if (![403, 404, 410].includes(response.status)) {
           const notListening = !site && fixture === null && e.resource === 'home' &&
             /^\/live(?:\/(?:index\.html)?)?$/.test(location.pathname) &&
             response.status === 502 && body?.error === 'preview_upstream_not_listening';
-          await retryFailure(e, notListening);
+          await retryOrSettle(notListening);
           return obsolete() ? discarded() : emit(e);
         }
         clearFailure(e);

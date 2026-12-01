@@ -437,10 +437,18 @@
   const ledgerQuery = { project: p.get('project') || from?.searchParams.get('project'), before: p.get('before') || from?.searchParams.get('before') };
   const ledgerResource = p.has('fixture') && ledgerQuery.before ? 'ledger-earlier' : 'ledger';
   const detailResource = `${issue ? 'ledger' : 'items'}/${encodeURIComponent(id)}`;
-  let detailWatch, legacy = issue && p.has('fixture');
+  const heroBody = hero.querySelector('.card__body');
+  const retryNote = { fallbackNote: '正在重试…' };
+  let detailWatch, detailRetrying = false, detailExhausted = false, legacy = issue && p.has('fixture');
   const watch = ledger => window.Live.watch(ledger ? ledgerResource : detailResource, ledger ? ledgerQuery : null, {
+    retrying: issue ? undefined : (waiting, exhausted) => {
+      detailRetrying = waiting; detailExhausted = exhausted;
+      if (!waiting) return;
+      if (record) U.blockNote(heroBody, retryNote);
+      else empty(retryNote.fallbackNote, false, '这件事');
+    },
     phase(s) {
-      if (record || !issue && (s.meta.publicationRevoked || archiveWatch)) return;
+      if (record || !issue && (detailRetrying || detailExhausted || s.meta.status === 404 || s.meta.publicationRevoked || archiveWatch)) return;
       heroRead.set(s); detailsRead.set(s);
     },
     data(d, meta) {
@@ -449,6 +457,7 @@
       viewer = kind;
       nameBack(viewer);
       if (!d) {
+        if (!issue && meta.status === 404) return;
         if (!issue && Number.isFinite(closedAt)) showItem(null);
         else clearRecord();
         return;
@@ -470,8 +479,21 @@
         queueMicrotask(() => { detailWatch?.stop?.(); watch(true); });
         return;
       }
-      bar?.set(s); L.offline(s.offline);
+      const missingDetail = !issue && status === 404;
+      bar?.set(missingDetail ? { ...s, text: '读不到详情' } : s); L.offline(s.offline);
 
+      if (missingDetail) {
+        viewer = s.viewer?.device === 'unavailable' && !window.LiveView?.isPublic?.() ? 'owner' : s.viewer?.kind || 'public';
+        nameBack(viewer);
+        stopArchive(); clearRecord();
+        empty('这一件现在读不到详情（实况接口回“没有这一件”）。', false, '这件事');
+        part('source').hidden = $('lead-more').hidden = true;
+        (part('lead') || part('say')).insertAdjacentHTML('beforeend', `<p><a href="${esc(route('/live/items/'))}">${addressed('回“等你的事”看全部 ›', viewer)}</a></p>`);
+        queueMicrotask(() => detailWatch?.stop());
+        document.querySelector('.live-at')?.addEventListener('click', () => { detailWatch = watch(false); }, { once: true, capture: true });
+        return;
+      }
+      if (!issue && detailRetrying) return;
       if (s.meta?.status === 403) {
         viewer = s.viewer?.kind || 'public';
         stopArchive(); if (record) clearRecord();
@@ -484,10 +506,14 @@
       const revoked = !issue && U.publicationNote('这件事', s.meta);
       if (revoked) { clearRecord(); empty(revoked, false, '这件事'); return; }
       if (record || searching && s.phase !== 'gone') { if (record && s.offline) render(); return; }
+      if (!issue && detailExhausted) { empty('这件事暂时打不开'); return; }
       heroRead.set(s); detailsRead.set(s);
       if (s.phase === 'gone') empty(issue ? '离线时没存这件的详情' : s.say || '这块没存下来，连上后补上。');
       else if (s.phase === 'none') empty(`${issue ? '这条账本' : '这件事'}暂时打不开`);
-      } finally { [hero.querySelector('.card__body'), $('rec')].forEach(el => U.blockNote(el, s)); }
+      } finally {
+        U.blockNote(heroBody, detailRetrying && record ? retryNote : s);
+        U.blockNote($('rec'), s);
+      }
     },
   });
   if (!id) empty(issue ? '没有说是哪条账本' : '没有说是哪件事');
