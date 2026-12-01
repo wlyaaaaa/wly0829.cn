@@ -395,7 +395,7 @@
   // —— 画 ——
   let queued = 0;
   const schedule = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };
-  matchMedia('(min-width: 1920px)').addEventListener('change', schedule);   // 页面宽跨过 1920 立刻照新宽度重切字（presentation.js wordsIn）
+  P.onWideChange(schedule);   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
   function draw() {
     const d = state?.data;
     if (T.viewerOf(state) !== viewer || state?.meta?.publicationRevoked) readings.clear();
