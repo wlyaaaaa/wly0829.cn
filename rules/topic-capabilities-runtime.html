@@ -21,8 +21,8 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/515001ba66a756a64f5769dd683ddd875abe3313d35bc12b4a9cc17766d5e316/%E5%85%AC%E7%94%A8/fonts/ui-00e1d152d06a6892.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/402674852489c4a886028bd2747be12c75ed20aa73f4b64284e83423b0cddd33/%E5%85%AC%E7%94%A8/fonts/article-027d11379c7eb77d.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d90b8f28733b542e95a3d8b906712b4bec68bd44f66468596ba1174dcfab6a50/%E5%85%AC%E7%94%A8/fonts/ui-c2a26ae17da99f67.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/6001807a46bb544a018f55fe4a004e792a398647951805678ace2efcd315a1ec/%E5%85%AC%E7%94%A8/fonts/article-94bddc7a70a77a8f.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E530" data-rule-page="topic-capabilities-runtime">
+<main class="rules-page" data-rule-release="E537" data-rule-page="topic-capabilities-runtime">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="能力与运行方式">能力与运行方式</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#选能力"><span class="toc-number">01</span><span class="toc-label">选能力</span></a></li>
@@ -69,7 +69,7 @@
 <li><strong>三家一起装。</strong> 本人日常用 Claude、Codex 和 Antigravity 三个智能体。给其中一家接上或改动的能力和接线（钩子、技能、MCP、插件、宿主设置这类），另两家也同样接、同样改；能共用一份的共用一份，不各写一套。哪家没有对应机制的，用它最接近的办法做到同样效果，做不到的写明缺口（Antigravity 的缺口记在<a href="topic-antigravity-adapter.html#%E7%BC%BA%E5%8F%A3">Antigravity 适配</a>）。只为绕开某一家自己的毛病（比如它的命令拦截）加的，只改那一家；只该跑一次的事（比如自动任务）不各家各跑一份；派活、选型号的分工照<a href="topic-execution-coordination.html">分工与并行施工</a>，不归本条管（本人 2026-11-15，源消息 43af21a6-773c-41da-943a-94cb9aca6171）。</li>
 <li><strong>快速操作由 AI 执行。</strong> 本人提出“快速操作”“快速开关”“一键开关”时，默认由 AI 使用现有工具直接执行并回读结果。不要把它理解为让本人点击快捷方式、运行命令或照步骤操作，也不要因此自行新增快捷方式或按钮。只有本人明确选择手动操作，或实际流程确实需要本人在场时，才交本人完成对应步骤（出处：<code>docs/owner-decisions/2026-10.md</code>“快速操作由 AI 执行”）。</li>
 <li><strong>界面上的点选默认交本人。</strong> 现在的点屏工具（computer use）还不够成熟，需要在软件界面上点选的操作（例如安全软件里恢复被禁止的启动项、Codex 桌面里编辑自动任务），AI 先查清并写好几步说明交本人点，点完由 AI 回读结果；AI 不主动用点屏工具代点，本人明确要 AI 点时照办。命令行、配置文件和官方命令能完成的照常由 AI 做；浏览器里的网页操作按下文“浏览器”一节。</li>
-<li><strong>AI 操作电脑一律不抢前台，不判断本人在不在用。</strong> 本人随时可能在用，AI 不花时间判断，一律不把窗口或网页拉到最前、不动系统的鼠标指针和键盘、不抢输入焦点：会打断他手上的事，他打的字也可能落进 AI 的窗口。AI 自己要做的在后台做（后台标签页、不跳到前面的窗口、命令行）。非要在屏幕上做的（比如本人让 AI 代点界面），直接开 AI 专用虚拟显示器：主电脑 <code>pwsh -NoProfile -File E:\PCConfig\tools\Invoke-AiVirtualDisplay.ps1 -Action Open</code>，副驾驶笔记本把路径换成 <code>V:\GitHub\PCConfig\tools\</code>；挪窗口、截图、关屏见 <code>E:\PCConfig\docs\runtime\ai-virtual-display.md</code>。开关屏时工具自己等键鼠停下，等不到会报错，过一会儿重试即可。把窗口放上去，用不动指针、不抢焦点的办法操作（比如界面自动化接口），用完关掉。主电脑上本来就有的那块虚拟显示器是本人关了主屏时自己用的，不给 AI 占。汇报网页做好后弹到最前、要他亲手登录或操作的网页拉到最前，是本人要的原设计，照旧。他当场叫 AI 拉到前面或用鼠标键盘时照办（本人 2026-11-15，源消息 3322e055-090a-4d52-ab9e-c6da3f8bd157、3281cb97-ccef-43ff-b586-97e498e8d199、0873c94e-573e-47cc-97ca-88764f8323aa；2026-11-23 本人说 AI 难以判断他在不在用、判断浪费时间，改成不判断）。</li>
+<li><strong>AI 操作电脑一律不抢前台，不判断本人在不在用。</strong> 本人随时可能在用，AI 一律不把窗口或网页拉到最前，不动本人会话的鼠标指针和键盘，不抢输入焦点：会打断他手上的事，他打的字也可能落进 AI 的窗口。AI 自己要做的在后台做（后台标签页、不跳到前面的窗口、命令行）。Windows 桌面界面操作只走电脑 MCP：用 <code>App</code> 开带窗口的程序，桌面工具默认在目标电脑的 Windows 子会话执行，AI 有自己的桌面、指针和焦点。子会话接不上时工具回“交给本人”，就交本人。截图、读界面这类只读操作要看本人桌面时可传 <code>owner_desktop: true</code>；动键鼠、开程序、切窗口只在本人当场明确要求时传。两台 Codex 都关闭自带的电脑操作插件。子会话开启后需本人有一次 Windows 新登录，重启或注销后可照常用 PCBIO 登录。电脑 MCP 做法见主机 <code>E:\PCConfig\tools\remote-computer-mcp\README.md</code> 或副机 <code>V:\GitHub\PCConfig\tools\remote-computer-mcp\README.md</code>。浏览器网页操作沿用原入口；汇报网页做好后弹到最前、要他亲手登录或操作的网页拉到最前，是本人要的原设计，照旧。他当场叫 AI 拉到前面或用鼠标键盘时照办（本人 2026-11-15，源消息 3322e055-090a-4d52-ab9e-c6da3f8bd157、3281cb97-ccef-43ff-b586-97e498e8d199、0873c94e-573e-47cc-97ca-88764f8323aa；2026-11-23 本人说 AI 难以判断他在不在用、判断浪费时间，改成不判断；2026-11-30 本人同意改用子会话，源消息 5ce606d5-15f1-4e52-8a54-d303f9e89231）。</li>
 <li>能力缺失或真的不兼容时，只停依赖它的那部分，其余继续，用人话说清影响；不悄悄降质量、删功能或绕过身份、权限和保护要求。本人自己的能力坏了要修好或正式替换（见<a href="topic-engineering-delivery.html">工程与交付</a>）；暂缓、回退旧版或局部停用只是处置状态，不算修好。</li>
 <li>英文怎么写、加不加中文意思照<a href="index.html">约法</a>“说话”讲英文那句<span class="rule-ref">（L1）</span>；代码、路径、命令和字段名、编号这类精确标识照原样，不加中文释义。关键的没做完的事必须说，不为了模板完整输出无用字段。</li>
 <li><strong>短时流程要跟住。</strong> 验证码、登录确认这类要趁有效期处理的流程，在当前任务里主动盯着实际能读的来源，收到就及时完成已授权的后续操作；不刚开始等就改成几分钟后的自动任务然后结束。按来源的真实能力和时间窗口选现成的等待或有界轮询；完成、取消、窗口结束或来源读不了时，说明结果或缺口并结束等待。这不要求为几小时后的事一直挂着，也不新建全局轮询器或后台服务。</li>
@@ -94,10 +94,10 @@
 <li><strong>Google。</strong> Gmail 和 Google Drive 统一走 <code>google-workspace-direct</code> 技能；写入、分享、发送和邀请要有对应能力和授权，删除、公开分享、发送和邀请还须绑定精确外部动作授权。</li>
 </ul>
 <h2 id="云端素材通道">云端素材通道</h2>
-<p>同一文件预计被 AI 读两次以上，或同批处理流量明显超过文件本身时，按 cloud-asset-channel 技能核对通道与读者，明确指定素材，不扫描目录。</p>
+<p>云端素材通道的使用条件见 cloud-asset-channel 技能「什么时候用」。</p>
 <p>密码、密钥、恢复码、身份证件和银行卡照片不进桶；公开范围按<a href="topic-privacy-data.html#%E5%AF%B9%E5%A4%96%E5%85%AC%E5%BC%80%E7%9A%84%E8%BE%B9%E7%95%8C">《个人资料与数据处理》「对外公开的边界」</a>。上传用 Wrangler 既有网页授权，不创建 API 令牌、不经手密钥原文。</p>
 <h2 id="浏览器">浏览器</h2>
-<p>只读查公开资料用宿主自带的联网搜索和网页读取；在本人 Chrome 后台自动完成、不操作页面的只读站内搜索命令也直接调用。要操作网页、登录、截图或看必要的渲染页面时，用本人外部 Chrome；Claude 根和子代理、Codex 桌面根和原生子代理按各自适配的分工默认派 GPT 处理；Antigravity 不用登录的日常网页可以用自带浏览器，要登录或要用本人 Chrome 的同样默认经包装器派 GPT（见<a href="topic-antigravity-adapter.html#%E6%B5%8F%E8%A7%88%E5%99%A8">Antigravity 适配</a>）；具体分工和 GPT 额度用完的后备先读 <code>browser-control-continuity</code> 技能。本人当轮点名的浏览器照办，动作、账号和内容仍按原授权。</p>
+<p>只读查公开资料用宿主自带的联网搜索和网页读取；在本人 Chrome 后台自动完成、不操作页面的只读站内搜索命令也直接调用。要操作网页、登录、截图或看必要的渲染页面时，用本人外部 Chrome；Claude 根和子代理、Codex 桌面根和原生子代理按各自适配的分工默认派 GPT 处理；Antigravity 不用登录的日常网页可以用自带浏览器，要登录或要用本人 Chrome 的同样默认经包装器派 GPT（见<a href="topic-antigravity-adapter.html#%E6%B5%8F%E8%A7%88%E5%99%A8">Antigravity 适配</a>）；具体分工和 GPT 用不了时的后备先读 <code>browser-control-continuity</code> 技能。本人当轮点名的浏览器照办，动作、账号和内容仍按原授权。</p>
 <h2 id="汇报网站和自动运行的东西">汇报、网站和自动运行的东西</h2>
 <ul>
 <li>
@@ -147,8 +147,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E530</dd></div>
-        <div><dt>发布</dt><dd>2026-11-29 14:28 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E537</dd></div>
+        <div><dt>发布</dt><dd>2026-12-01 06:30 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -162,7 +162,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 11,659 字<br>能力与运行方式 10,390 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 11,942 字<br>能力与运行方式 10,455 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
@@ -170,7 +170,7 @@
 </main>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/74d40b5e0b5df716442881fceebf5cf019b23c54d335e43393616695bff38b6f/live/_lib/live-view-switch.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0fdc68d6a9ab565927380e2fa565dc0d40c184537a0cbcce527b78748434599a/live/_lib/live-view-switch.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e2a4b5391ae76c98303ff86b161d0485aa2b8552a01bbf7fbdcab0222dc2a3b2/rules/rules.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
