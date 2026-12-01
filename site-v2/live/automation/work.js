@@ -302,7 +302,8 @@
       { label: verification ? '核实结论' : '原问题验收', text: outcome }, { label: '谁验的', text: run.verified_by }, { label: '结束时间', text: at(run.end_at) },
       { label: '上次原问题验收', text: !outcome && prior && roundOutcome(prior, false) },
       ...list(run.facts).filter(fact => !['这轮交付', '验收人'].includes(fact.label))]);
-    const title = words(run.label, !run.end_at && run.executor !== '派活程序' && run.chat_state_text, ...chatActivity(run), outcome || host);
+    const title = words(run.label, !run.end_at && run.executor !== '派活程序' && run.chat_state_text, ...chatActivity(run), outcome || host)
+      .replace(/<[^>]*>|上次动静/g, part => part.startsWith('<') ? part : '<span class="live-unit">上次动静</span>');
     return { title, body: labels ? `<dl class="aw-facts">${labels}</dl>` : empty('还没有本轮结果') };
   }
   function rounds(data, row) {

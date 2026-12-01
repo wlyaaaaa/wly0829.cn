@@ -158,13 +158,13 @@
   .au-board { padding-inline: 14px; }
   .au-table thead th:nth-child(1) { width: 128px; }
   .au-table thead th:nth-child(2) { width: 24%; }
-  .au-table thead th:nth-child(4) { width: 10%; }
-  .au-table thead th:nth-child(5) { width: 13%; }
-  .au-table thead th:nth-child(6) { width: 78px; }
+  .au-table thead th:nth-child(4) { width: 9%; }
+  .au-table thead th:nth-child(5) { width: 122px; }
+  .au-table thead th:nth-child(6) { width: 72px; }
   .au-table thead th:nth-child(7) { width: 24px; }
   .au-table td, .au-table th { padding-inline: 6px; }
   .au-name b { white-space: normal; text-wrap: balance; }
-  .au-table td.au-model { padding-inline-start: 0; word-spacing: -1.6px; }
+  .au-table td.au-model { padding-inline-start: 0; }
   .au-now { gap: 6px; }
   .au-table .au-pausebtn { padding-inline: 5px; }
 }
