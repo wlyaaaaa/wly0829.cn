@@ -12,6 +12,7 @@
   // 卡名和读数短标签按一个单元走，标签之外仍可按词换行。
   const protectedUnit = /(AI[ \t]*(?:自动任务账本|使用记录|对话)|(?:计划|自动)任务|停下(?:\s*·\s*)?没归档|上次(?:运行失败|读到在跑)|运行状态(?:未读到|没读到)|读数暂缺|读不准|磁盘余量|网络丢包|防护状态|住宅线路|手机流量|文件夹|验证码|子任务(?:产物)?|(?:公开|访客)版|\b[A-Z][ \t]*盘(?:软件原件|项目原件)?|(?:(?:上次(?:截至)?|记录到|截至) )?(?:(?:\d{4}-)?\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?|(?:\d{4}-)?\d{1,2}-\d{2}|\d+(?:[.,]\d+)*[ \t]*(?:毫秒|分钟|小时|个月|GiB|MiB|KiB|GB|MB|KB|℃|%|项|件|天|年|秒|份|个|台|条|次|轮|处|部|组|类|页|字|张|本|套|块|笔|段|种|人|家|场|枚))/g;
   const keepWord = word => '<span class="l1-unit">' + esc(word) + '</span>';
+  const fittedLine = html => `<span style="display:inline-block;max-inline-size:100%;vertical-align:top">${html}</span>`;
   function keepWords(html) {
     if (!wordSegmenter || !html) return html;
     const template = document.createElement('template');
@@ -104,6 +105,9 @@
   const previewCards = [cards.chats, cards.tasks], alignTolerance = 8, maxBalancePadding = 56;
   const topPair = [cards.backups, cards.tasks];
   const narrowBoard = matchMedia('(max-width: 1024px)');
+  const fitChatSummary = () => cards.chats.style.setProperty('--chat-summary-width', narrowBoard.matches ? 'calc(100% + 20px - var(--win))' : 'none');
+  narrowBoard.addEventListener('change', fitChatSummary);
+  fitChatSummary();
   let shown = defaultCounts, chatTotal = 0, chatWorking = false, needsTotal = 0;
   const chatMore = (active, done) => Math.max(chatTotal - (chatWorking ? active : done), 0);
   const directRows = list => [...list.children].filter(row => row.dataset.key && !row.classList.contains('row--preview-note'));
@@ -920,10 +924,11 @@
     const words = text => esc(sp(text)).replace(/截至 (?:\d{1,2}-\d{2} )?\d{2}:\d{2}|近 72 小时/g, '<span class="live-unit">$&</span>');
     const regular = text => text && `<a class="head__link" style="display:inline" href="${esc(url)}">${text}</a>`;
     const first = summary.filter(Boolean).map(words).join(' · '), last = reply && words(reply);
-    const counts = stopped ? (first ? regular(first) + ' · ' : '') +
-      `<a class="head__tail--link" href="${esc(url + '#stopped')}">${U.withChevron(esc(stopped))}</a>` + (last ? '&emsp;' + regular(last) : '')
+    const stoppedText = stopped && U.withChevron(esc(stopped), true).replace(' ›</span>', '&nbsp;›</span>');
+    const counts = stopped ? (first ? regular(first + '&nbsp;·') + ' ' : '') +
+      `<a class="head__tail--link" href="${esc(url + '#stopped')}">${fittedLine(stoppedText)}</a>` + (last ? '&emsp;' + regular(last) : '')
       : [first, last].filter(Boolean).join(' · ');
-    const stats = counts ? ` <span class="head__tail chat-head-summary" style="font-size:13.5px;white-space:normal;overflow-wrap:anywhere"${stamps ? ` data-stamps="${esc(stamps.join('|'))}"` : ''}>${stamp}${counts}</span>` : '';
+    const stats = counts ? ` <span class="head__tail chat-head-summary" style="${stopped ? 'max-inline-size:var(--chat-summary-width);' : ''}font-size:13.5px;white-space:normal;overflow-wrap:anywhere"${stamps ? ` data-stamps="${esc(stamps.join('|'))}"` : ''}>${stamp}${counts}</span>` : '';
     const link = stopped
       ? `<span class="head__link chat-head-link"><a class="head__link" href="${esc(url)}">${title}</a>${stats}</span>`
       : url ? `<a class="head__link chat-head-link" href="${esc(url)}">${title}${stats}</a>` : title;
@@ -1128,9 +1133,10 @@
         if (x.id === 'phone') {
           const text = phone || '手机连接线路未记录';
           const reading = text.match(/^(.*?)(（[^（）]+）)$/);
-          // 用上设备行右侧的留白，整条仍放不下时只在时间备注前折行。
-          const line = reading ? `${keepWord(reading[1])}<wbr>${keepWord(reading[2])}` : keepWord(text);
-          return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:calc(100% + var(--win) * .6 + 24px);white-space:normal" href="${esc(route('/live/phone/'))}">${line}</a>`;
+          // 留在设备的文字栏内。窄栏用卡内已有的小字字号，优先在时间备注前折行。
+          const note = reading ? `<wbr><span class="l1-unit" style="font-size:clamp(12px,7.8cqi,1em)">${esc(reading[2])}</span>` : '';
+          const line = fittedLine(esc(reading ? reading[1] : text)) + note;
+          return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:100%;font-size:clamp(13px,8.5cqi,1em);white-space:normal;overflow-wrap:anywhere" href="${esc(route('/live/phone/'))}">${line}</a>`;
         }
         const name = { secondary: '笔记本', secondary_laptop: '笔记本', remote: '远程' }[x.id] || sp(x.label || x.name || x.title || x.text) || x.id;
         // 笔记本连不上时和旁边手机一样写从几点起（后台 offline_since，M918）
