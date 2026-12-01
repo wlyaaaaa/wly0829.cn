@@ -605,6 +605,7 @@
   page = T.boot({ resource: `automation/runs/${encodeURIComponent(category || '_')}/${encodeURIComponent(id || '_')}`, back,
     ask: () => `请看实况自动任务里这一轮（${name()}）：为什么开、做成了什么、哪里没做成、要不要我出面。先用大白话说，别动手。`,
     onState(next) { state = next; draw(); } });
+  matchMedia('(min-width: 1920px)').addEventListener('change', () => state && draw());   // 页面宽跨过 1920 立刻照新宽度重切字（presentation.js wordsIn）
   // 从实况首页、等你的事、账本、AI 对话、智能体点进来的，返回回那一页（首页落回那张卡）；别的照旧回这一类（live-runs.js 的来回的路）
   fromReferrer = !!window.LiveRuns?.backToReferrer(document.querySelector('[data-back]'));
   // 等 T.boot 先订上这一轮本身再订同类列表、全部几类和总览：页顶那条“下面是……最后一份（几点）”说的是本页主数据（第一个订的那份）。

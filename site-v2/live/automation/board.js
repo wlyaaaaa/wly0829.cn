@@ -970,6 +970,7 @@
       schedule();
     } });
   new ResizeObserver(measureResults).observe(page.root);
+  matchMedia('(min-width: 1920px)').addEventListener('change', schedule);   // 页面宽跨过 1920 立刻照新宽度重切字（presentation.js wordsIn）
   document.fonts.ready.then(measureResults);
   const tickerWindow = document.querySelector('#tp-ticker .tp-ticker__window');
   const tickerTrack = tickerWindow.firstElementChild;

@@ -158,4 +158,5 @@
         page.tick.set(news.length ? news : !state?.data ? [{ text: '加载中' }] : state.offline ? [{ text: '正在重连' }] : [], { off: state?.offline });
       });
     } });
+  matchMedia('(min-width: 1920px)').addEventListener('change', () => state && draw());   // 页面宽跨过 1920 立刻照新宽度重切字（presentation.js wordsIn）
 })();
