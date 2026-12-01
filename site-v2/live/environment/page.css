@@ -132,3 +132,4 @@
 .env-app .env-app__change.is-recent { color: #00A650; font-weight: 600; }
 .env-daily .more { margin: 10px 0 0; translate: none; }
 .page--environment :is(#software, #runtimes, #startup, #software-changes) { scroll-margin-top: 76px; }
+.env-program > .env-note { display: block; margin-top: 4px; }

@@ -47,14 +47,20 @@
   const icon = key => '<svg class="pc-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[key] + '"/></svg>';
   const title = (text, mark = '') => '<b>' + esc(text) + '</b>' + mark;
   const tag = (text, state) => '<span class="pc-tag" data-pc-state="' + state + '">' + esc(text) + '</span>';
-  const words = text => esc(text).replace(/(?:桌面 \d[\d,]*|(?:主机|笔记本)截至 \d\d-\d\d \d\d:\d\d|\d\d-\d\d(?: \d\d:\d\d)?)/g,
+  const words = text => esc(text).replace(/(?:桌面 \d[\d,]*|(?:主机|笔记本)截至 \d\d-\d\d \d\d:\d\d|\d\d-\d\d(?: \d\d:\d\d)?|(?:· )?\d[\d,.]* (?:[KMGT]?B|个文件|分钟|次|条|个)|状态读取|实时记录|定时检查)/g,
     word => '<span class="pc-nowrap">' + word + '</span>');
   const small = (text, cls = '') => text ? '<small class="pc-small' + cls + '">' + words(text) + '</small>' : '';
+  const signalWords = text => (Array.isArray(text) ? text : text.split(' · ')).map(part => `<span class="pc-signal__part">${esc(part)}</span>`).join(' ');
+  const signalSmall = text => text ? `<small class="pc-small">${signalWords(text)}</small>` : '';
   const row = (head, body, foot = '') => '<div class="pc-row"><p class="pc-row__head">' + head + '</p>' + (body || U.ghost.value()) + foot + '</div>';
   const paragraph = (text, cls = '') => text ? '<p' + (cls ? ' class="' + cls + '"' : '') + '>' + words(text) + '</p>' : '';
   const lineGroup = (...lines) => lines.map(text => paragraph(text)).join('');
   const loading = '<div data-read="wait" role="status"><div class="fog">' + U.ghost.card(1) + '</div></div>';
-  const out = (caption, href, route) => '<a class="pc-link" href="' + esc(route(href)) + '">' + esc(caption) + ' <span aria-hidden="true">›</span></a>';
+  const out = (caption, href, route, tail = '') => {
+    const arrow = '<span aria-hidden="true">›</span>';
+    return '<a class="pc-link" href="' + esc(route(href)) + '">' + esc(caption) +
+      (tail ? '<span class="pc-nowrap">' + esc(tail) + ' ' + arrow + '</span>' : ' ' + arrow) + '</a>';
+  };
   const links = (...items) => items.some(Boolean) ? '<div class="pc-links">' + items.filter(Boolean).join('') + '</div>' : '';
 
   function recentArtifacts(viewer, route, stamp, guarded) {
@@ -89,7 +95,7 @@
     const masked = (data, key) => viewer === 'public' &&
       (guarded(data) || guarded(data?.[key]) || U.visitorFieldKind(data, key) === 'hidden')
       ? U.fieldHtml({ visibility: 'owner', hidden_block: data?.[key]?.hidden_block || data?.hidden_block }, { name: '这项读数', kind: viewer }) : '';
-    const jump = (href, text) => out(text, href, route);
+    const jump = (href, text, tail) => out(text, href, route, tail);
     const rec = (id, text, unit) => {
       const m = metric(id);
       if (!m.section || typeof m.section !== 'string') return '';
@@ -105,7 +111,7 @@
     };
     const connection = (name, status, state, reading, lines, footer = '', extra = '') => {
       const ready = status || reading || lines.some(Boolean) || extra;
-      const body = (paragraph(reading, 'pc-reading') || U.ghost.value()) + lines.filter(line => line !== null).map(line => paragraph(line) || '<p>' + U.ghost.value() + '</p>').join('') + extra;
+      const body = (paragraph(reading, 'pc-reading') || U.ghost.value()) + lines.filter(line => line !== null).map(line => `<p>${line ? signalWords(line) : U.ghost.value()}</p>`).join('') + extra;
       return '<div class="pc-signal" data-pc-state="' + state + '"><h3>' + esc(name) + (status ? tag(status, state) : '') + '</h3>' +
         (ready ? body + '<div class="pc-signal__tail">' + footer + '</div>' : loading) + '</div>';
     };
@@ -123,32 +129,34 @@
     const phoneAt = !phoneMask && format(U.fieldText(received?.phone_upto, viewer));
     const notices = v('notices'), notify = v('notification_queue');
     const repairLine = repair.result && repair.text && parse(metric('ingress_repair').at)
-      ? small(join('上次自动修复 ' + repair.text, format(metric('ingress_repair').at))) : '';
+      ? signalSmall(join('上次自动修复 ' + repair.text, format(metric('ingress_repair').at))) : '';
     const online = host.state === 'online', offline = host.state === 'offline', protectedNow = protection.status === 'protected';
     const webOk = ingress.phase === 'healthy' && ingress.public_status === 'reachable';
     const webState = webOk ? 'ok' : ingress.public_status === 'unreachable' || ingress.status === 'fail' ? 'bad' : '';
+    const remoteCounts = [say('现有日志', amount(Math.floor(remote.window?.seconds / 60), '分钟')),
+      join(amount(remote.total, '次'), say('桌面', number(remote.desktop)))].filter(Boolean);
     const wiring = '<div class="pc-signals">' +
       connection('AI 经它办事', online ? '通' : offline ? '未连通' : '', online ? 'ok' : offline ? 'bad' : '', seconds(latency.median_seconds), [
         finite(latency.p95_seconds) && '95% 在 ' + seconds(latency.p95_seconds) + '内返回',
-        join(say('现有日志', amount(Math.floor(remote.window?.seconds / 60), '分钟')), amount(remote.total, '次'), say('桌面', number(remote.desktop))),
-        say('规则和资料状态读取', amount(v('rule_requests'), '次')),
-      ], rec('remote_tools', '逐工具') + small(at('remote', '每分钟读'))) +
+        remoteCounts.length ? remoteCounts : '',
+        say('规则与资料状态', amount(v('rule_requests'), '次')),
+      ], rec('remote_tools', '逐工具') + signalSmall(at('remote', '每分钟读'))) +
       connection('AI 出口', protectedNow ? '保护中' : '', protectedNow ? 'ok' : '', amount(protection.programs, '类程序'), [
         egress.configuration_ok === true ? '出口设置核对通过' : egress.configuration_ok === false ? '出口设置核对未通过' : '',
         join(({ observe: '守护在观察', enforce: '守护在执行保护' })[guard.mode], say('失败缓冲', amount(v('proxy_failures'), '条'))),
-      ], small(at('proxy_guard', '守护实时记录'))) +
+      ], signalSmall(at('proxy_guard', '守护实时记录'))) +
       '<div class="pc-machine"><span class="pc-machine__art" aria-hidden="true"><i></i><i></i></span><h3>这台电脑</h3>' + (machineReady ? machine : loading) + '</div>' +
       connection('网页入口', webOk ? '正常' : webState === 'bad' ? '有故障' : '', webState, amount(ingress.ready_connections, '条连接就绪'), [
         join(webOk ? '公开回读能通' : webState === 'bad' ? '公开回读有异常' : '', say('连续失败', number(ingress.consecutive_failures))),
-      ], jump('/live/project/?id=wly0829.cn#website-status', '看网站外网状态') + small(at('ingress', '守护定时检查')), repairLine) +
+      ], jump('/live/project/?id=wly0829.cn#website-status', '看网站外网状态') + signalSmall(at('ingress', '守护定时检查')), repairLine) +
       connection('手机传回', batch.last_received_at ? '已收到' : '', batch.last_received_at ? 'ok' : '', time(batch.last_received_at) || format(batch.last_received_at), [
         say('电脑收到', join(amount(batch.copied_files, '个文件'), bytes(batch.copied_bytes))),
         phoneAt ? say('手机记到', phoneAt) : null, say('本轮核过', amount(v('phone_verified'), '个')),
-      ], jump(addresses.phone, '去手机采集') + small(at('phone', '收到时更新')), phoneMask && '<p>手机记到 ' + phoneMask + '</p>') +
+      ], jump(addresses.phone, '去手机采集') + signalSmall(at('phone', '收到时更新')), phoneMask && '<p>手机记到 ' + phoneMask + '</p>') +
       connection(viewer === 'public' ? '叫本人' : '叫你', notify.enabled === true ? '守护启用' : notify.enabled === false ? '已停' : '',
         notify.enabled === true ? 'ok' : notify.enabled === false ? 'bad' : '', say('手机', amount(notices.phone, '条')), [
           numbers(notices, { mail: '邮件', mail_unknown: '结果不明' }), numbers(notify, { pending: '排队', mail_waiting: '邮件等待' }),
-        ], jump(addresses.notify, '去通知回执') + small(at('notices', '近 24 小时'))) + '</div>';
+      ], jump(addresses.notify, '去通知回执') + signalSmall(at('notices', '近 24 小时'))) + '</div>';
     const wireReady = machineReady || received?.phone_upto || has('remote', 'latency', 'rule_requests', 'protection', 'egress_config', 'proxy_guard', 'proxy_failures', 'ingress', 'ingress_repair', 'phone', 'phone_verified', 'notices', 'notification_queue');
     const wireFoot = '<footer class="pc-wire-foot"><details><summary>说明</summary><p>电脑工具按请求计，规则和资料状态读取单列。手机只写最近一次收到的批次。通知两路各算，送出后有没有看到另看回执。</p></details>' +
       links(jump('/pcconfig/remote.html', '讲解：远程操作'), jump('/pcconfig/phone-link.html', '手机互通')) + '</footer>';
@@ -174,7 +182,8 @@
         paragraph(join(maintenance.execution_status === 'error' && '运行有错误', say('后续', amount(maintenance.attention, '项')))) +
         links(nextGovernance && jump(task('governance'), '下次 ' + nextGovernance)), small(at('maintenance'))) +
       row(title('配置核对'), paragraph(numbers(check, { checked: '查过', skipped: '未查', mismatched: '不符', unavailable: '无法核实' })) + reasonBar) +
-      row(title('上次全盘目录盘点'), paragraph(format(v('inventory'))), links(rec('inventory_report', '盘点记录'))) + links(...envCounts);
+      row(title('上次全盘目录盘点'), paragraph(format(v('inventory'))), links(rec('inventory_report', '盘点记录'))) + links(...envCounts) +
+      links(jump('/live/project/?id=devconfig-backup#config', '这些软件的设置打包在配置搬家箱'));
 
     const restore = additions.backups?.restore, restoreMask = masked(additions.backups, 'restore');
     const restored = (!restoreMask && Array.isArray(restore) ? restore : []).filter(set => !guarded(set)).flatMap(set => {
@@ -236,15 +245,22 @@
       const sampled = deviceCutoffs.get(key);
       return sampled && label + cutoff(sampled);
     })), ' pc-device-note');
-    const idleName = ({ waiting: '等空闲再升级', completed: '已升级', failed: '升级未完成' })[idle.status];
+    const idleName = ({ waiting: '等空闲再升级', completed: '已升级', succeeded: '已升级', failed: '升级未完成' })[idle.status];
+    const managed = new Map((additions.managedSoftware || []).filter(item => !guarded(item)).map(item => [item.component_id, item]));
+    const cli = managed.get('codex'), cliVersion = U.fieldText(cli?.current_version, viewer) || (idleName === '已升级' ? idle.target_version : '');
+    const cliNote = join(idleName && (idle.target_version !== cliVersion ? say(idleName, idle.target_version) : idleName), idle.reason === 'cli_in_use' && '现在命令行在用');
+    const managedTool = (name, version, note) => `<div class="pc-row pc-tool"><p class="pc-tool__head">${title(name)}${version ? `<span class="pc-nowrap">${esc(version)}</span>` : ''}</p>${small(note)}</div>`;
     const tools = toolRows + deviceNotes + small(join(cutoff(software?.at, '台式机每日采样'), say('下次', format(software?.next_run_at)))) +
-      row(title('Codex 命令行'), paragraph(join(idleName && say(idleName, idle.target_version) || idleName, idle.reason === 'cli_in_use' && '现在命令行在用')), small(at('codex_idle')));
+      (cliVersion || cliNote ? managedTool('Codex 命令行', cliVersion, join(cliNote, format(cli?.current_observed_at) || at('codex_idle'))) : '') +
+      ['pwsh7', 'git', 'python'].map(key => managed.get(key)).filter(item => item && U.fieldText(item.current_version, viewer))
+        .map(item => managedTool(U.fieldText(item.name, viewer), U.fieldText(item.current_version, viewer), format(item.current_observed_at))).join('');
 
+    const limits = numbers(v('delivery_watch'), { not_started_minutes: '没开工（分）', ended_grace_minutes: '收尾等（分）', max_silence_minutes: '没结果（分）' });
     const duty = row(title('故障收件箱') + small(at('inbox')), paragraph(numbers(v('inbox'), { changes: '变化记录', record_only: '只留本机', recovered: '恢复记录' }))) +
       row(title('上轮 AI 体检') + small(at('inspection')), paragraph(numbers(v('inspection'), { fixed: '修好', closed: '关闭', following: '继续跟进' }))) +
-      row(title('定时任务提醒时限'), paragraph(numbers(v('delivery_watch'), { not_started_minutes: '没开工（分）', ended_grace_minutes: '收尾等（分）', max_silence_minutes: '没结果（分）' })), small(at('delivery_watch'))) +
+      row(title('定时任务提醒时限'), limits && `<p>${signalWords(limits)}</p>`, small(at('delivery_watch'))) +
       row(title('现存自动任务结论'), paragraph(amount(v('automation_receipts'), '份'))) +
-      row(title('故障自动接手'), links(jump(addresses.auto, '现在由自动任务里的“自动修理”接手，每 5 分钟一轮'))) +
+      row(title('故障自动接手'), links(jump(addresses.auto, '现在由自动任务里的“自动修理”', '接手，每 5 分钟一轮'))) +
       links(jump('/pcconfig/incidents.html', '讲解：故障值班'));
 
     const clean = v('cleanup'), health = v('collector_health'), gpu = v('gpu_lease'), signals = v('source_evidence');
@@ -292,7 +308,7 @@
       card('pc-wiring', '总接线：现在哪一段通', 'wire', wireReady ? wiring + wireFoot : ''),
       card('pc-register', '电脑户口本', 'book', has('registry', 'reconciliation', 'maintenance', 'governance_schedule', 'config_checks', 'inventory', 'software', 'software_changes', 'runtimes', 'startup') ? register : ''),
       card('pc-recovery', '出了事接得住吗', 'shield', commonDay || has('restore', 'restore_anchors', 'nightly_schedule', 'nightly_result', 'freeze_retention', 'recovery_config') ? recovery : ''),
-      card('software-versions', '日用工具在用哪一版', 'case', items.length ? tools : ''),
+      card('software-versions', '日用工具在用哪一版', 'case', tools),
       card('pc-duty', '故障值班', 'bell', has('inbox', 'inspection', 'delivery_watch', 'automation_receipts') ? duty : ''),
       art,
       card('pc-interface', '界面', 'phone', null),

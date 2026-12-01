@@ -46,18 +46,30 @@
 .ta-bar.is-today .ta-bar__x { color: var(--ta-green-ink); font-weight: 700; }
 
 /* ============ 新到哪儿：采集 → 入库 → 网页更新 ============ */
-.ta-flow { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 18px 0 0; padding: 0; list-style: none; text-align: center; }
+.ta-flow { --ta-flow-error: #b74c20; position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 18px 0 0; padding: 0; list-style: none; text-align: center; }
 .ta-flow::before { content: ""; position: absolute; top: 5px; left: calc(50% / var(--n)); right: calc(50% / var(--n)); height: 2px; background: linear-gradient(90deg, var(--ta-green), #7fd3a9); }
 .ta-flow li { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.ta-flow i { width: 12px; height: 12px; border-radius: 50%; background: var(--ta-green); box-shadow: 0 0 0 3px rgb(255 255 255 / .85); }
-.ta-flow li.is-bad i { background: var(--ta-amber); }
+.ta-flow .is-ingest.is-bad:not(:last-child)::before { content: ""; position: absolute; top: 5px; left: 50%; width: 100%; height: 2px; background: var(--ta-flow-error); }
+.ta-flow i { position: relative; width: 12px; height: 12px; border-radius: 50%; background: var(--ta-green); box-shadow: 0 0 0 3px rgb(255 255 255 / .85); }
+.ta-flow li.is-bad i { background: var(--ta-flow-error); }
 .ta-flow b { margin-top: 8px; font-size: 12.5px; line-height: 18px; font-weight: 600; color: #3d3c38; white-space: nowrap; }
-.ta-flow li.is-bad b { color: #b27400; }
+.ta-flow li.is-bad b { color: var(--ta-flow-error); }
 .ta-flow span { font-size: 12.5px; line-height: 18px; color: #6f6e68; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ============ 卡顿留现场 ============ */
 .ta-bb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 16px 0 0; font-size: 13px; line-height: 20px; color: #3d3c38; font-variant-numeric: tabular-nums; }
 .ta-bb__k { font-weight: 600; }
+.ta-row-readings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; margin: 0; }
+.ta-row-readings > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 6px; padding: 5px 8px; background: rgb(255 255 255 / .4); border-radius: 7px; }
+.ta-row-readings dd { margin: 0; font-weight: 650; white-space: nowrap; }
+.ta-card--fresh .ta-row-readings { font-size: 13px; }
+@media (max-width: 1100px) { .ta-card--fresh .ta-row-readings { margin-top: 10px; } }
+.ta-bb > .ta-row-readings { flex-basis: 100%; }
+@media (min-width: 1101px) {
+  :is(.ta-card--fresh, .ta-card--freeze) .ta-body { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+  .ta-card--fresh .ta-flow, .ta-card--freeze .ta-bb { margin-block: 0; }
+  .ta-card--freeze .ta-go { align-self: flex-start; }
+}
 .ta-flag { padding: 1px 8px; border-radius: 6px; background: #fdf0c8; color: #a16b00; font-size: 12px; line-height: 18px; white-space: nowrap; }
 
 /* ============ 攒了多少、能翻回多早：左表右时间轴 ============ */
@@ -141,8 +153,11 @@
 .page--project #pj-board.pj-board.pj-board--timeaudit:not(.is-single) { grid-template-columns: minmax(0, 1.33fr) minmax(0, 1fr); }
 .pj-board--timeaudit .pj-card[data-card="ta-where"] > .pj-sec > .pj-part { flex-direction: row; align-items: center; gap: 10px; }
 .pj-board--timeaudit .pj-card[data-card="ta-where"] > .pj-sec > .pj-part > svg { width: 22px; height: 22px; color: var(--ta-green-ink); }
-.ta-wheres { margin: 0; padding: 0; list-style: none; }
-.ta-wheres li + li { border-top: 1px solid var(--hair); }
+.ta-wheres { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; margin: 0; padding: 0; list-style: none; }
+.ta-wheres > li { border-radius: 9px; background: rgb(255 255 255 / .4); }
+.ta-where small { grid-column: 1 / -1; color: var(--muted); font-weight: 400; }
+.ta-stutter-recent { display: grid; gap: 3px; list-style: none; padding: 0; margin: 8px 0; }
+.ta-stutter-recent > li { display: flex; justify-content: space-between; gap: 8px; }
 .ta-where { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; column-gap: 14px; width: 100%; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; transition: background .2s ease, color .2s ease; }
 .ta-where:hover { background: rgb(255 255 255 / .55); color: var(--ta-green-ink); }
 .ta-where .ta-ico { width: 20px; height: 20px; }
@@ -157,3 +172,12 @@
   .pj-board--timeaudit .pj-card[data-card="changes"] { order: 0; }
   .pj-board--timeaudit .pj-card[data-card="ta-where"] { order: 1; }
 }
+.ta-automatic-readings { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 8px; margin-top: 10px; padding-top: 7px; border-top: 1px solid var(--hair); color: var(--ink-soft); font-size: 13px; line-height: 1.55; }
+.ta-automatic-reading { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 2px 0; }
+.ta-automatic-reading b { font-weight: 550; }
+.ta-automatic-reading i { display: inline-block; width: 6px; height: 6px; margin: 0 6px 2px 0; border-radius: 50%; background: #a6aaa4; }
+.ta-automatic-reading:is([data-state="ok"], [data-state="recovered"], [data-state="waiting"]) i { background: var(--ta-green); }
+.ta-automatic-reading[data-state="error"] { color: #b74c20; }
+.ta-automatic-reading[data-state="error"] i { background: currentColor; }
+.ta-automatic-readings > small { grid-column: 1 / -1; margin-top: 3px; font-size: inherit; }
+.ta-card--dashboards .ta-automatic-reading b { font-size: 14px; font-weight: 600; }

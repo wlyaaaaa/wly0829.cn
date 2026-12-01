@@ -7,7 +7,7 @@ function showImage(image, url, failed = null, retrying) {
   image.src = url;
 }
 
-export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize } = {}) {
+export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize, foldRest = false, foldLabel = '', headingIcon } = {}) {
   const unavailable = () => {
     const note = Object.assign(document.createElement('p'), { className: 'pj-note', textContent: '待补读数' });
     if (embedded) host.append(note);
@@ -27,18 +27,25 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   if (!styled) return unavailable();
 
   const { esc } = window.LiveUI;
+  foldRest = foldRest && shots.length > 1;
   const section = document.createElement('section');
   section.className = framed ? 'pj-interface pj-card glass' : 'pj-interface pj-interface--embedded';
+  if (foldRest) section.classList.add('b2-gallery');
+  const moreLabel = foldRest ? `另 ${shots.length - 1} 张${foldLabel ? '：' + foldLabel : ''}` : '';
   if (!embedded) section.setAttribute('aria-labelledby', 'pj-interface-title');
   section.innerHTML = `
-    ${embedded ? '' : '<h2 id="pj-interface-title">界面</h2><p>点图看大图</p>'}
-    <div class="pj-interface-grid"></div>
+    ${embedded ? '' : headingIcon
+      ? `<div class="eq-gallery-head"><h2 id="pj-interface-title">${headingIcon}界面</h2><span>点图看大图</span></div>`
+      : '<h2 id="pj-interface-title">界面</h2><p>点图看大图</p>'}
+    <div class="pj-interface-grid${foldRest ? ' pj-interface-main' : ''}"></div>
+    ${foldRest ? `<button type="button" class="more" aria-controls="aicli-interface-rest">${esc(moreLabel)} <span class="more__chev">›</span></button>
+      <div class="fold" id="aicli-interface-rest"><div><div class="pj-interface-rest"></div></div></div>` : ''}
     ${pageSize && shots.length > pageSize ? `<nav class="pj-interface-pages" aria-label="截图分页">
       <button type="button" class="more" data-page-step="-1">‹ 上一页</button>
       <span aria-live="polite"></span>
       <button type="button" class="more" data-page-step="1">下一页 ›</button>
     </nav>` : ''}
-    ${embedded && note ? `<p>${esc(note)}</p>` : ''}
+    ${note ? `<p class="pj-interface-note">${esc(note)}</p>` : ''}
     <dialog class="pj-interface-view" aria-label="界面大图">
       <p class="pj-interface-status" role="status" hidden></p>
       <figure><img decoding="async" alt="" hidden></figure>
@@ -96,7 +103,8 @@ export async function mountInterface(id, host, words = html => html, { embedded 
 
   const observer = new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) if (isIntersecting) {
-      showImage(target, target.dataset.thumb);
+      const thumb = target.querySelector('img');
+      showImage(thumb, thumb.dataset.thumb);
       observer.unobserve(target);
     }
   }, { rootMargin: '0px 0px 160px' });
@@ -105,23 +113,25 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   const size = pager ? pageSize : shots.length;
   const pages = Math.ceil(shots.length / size);
   let galleryPage = 0;
-  function draw() {
-    const start = galleryPage * size;
-    observer.disconnect();
-    grid.innerHTML = shots.slice(start, start + size).map(([, , label, , short = label]) => `
+  function drawRange(target, start, end) {
+    target.innerHTML = shots.slice(start, end).map(([, , label, , short = label]) => `
       <figure>
         <button type="button" class="pj-interface-thumb" aria-haspopup="dialog" aria-label="看大图：${esc(label)}">
           <img decoding="async" alt=""><span class="pj-interface-zoom" aria-hidden="true"></span>
         </button>
         <figcaption>${words(esc(embedded ? short : label))}</figcaption>
       </figure>`).join('');
-    grid.querySelectorAll('.pj-interface-thumb').forEach((button, offset) => {
+    target.querySelectorAll('.pj-interface-thumb').forEach((button, offset) => {
       const index = start + offset, thumb = button.querySelector('img');
-      // 只有一张图时放大摆，直接用原图。
-      thumb.dataset.thumb = shots[index][shots.length === 1 ? 1 : 0];
-      observer.observe(thumb);
+      thumb.dataset.thumb = shots[index][0];
+      observer.observe(button);
       button.onclick = () => { show(index); dialog.showModal(); };
     });
+  }
+  function draw() {
+    const start = galleryPage * size;
+    observer.disconnect();
+    drawRange(grid, start, start + size);
     if (pager) {
       pager.querySelector('span').textContent = `${galleryPage + 1} / ${pages} · 共 ${shots.length} 张`;
       pager.firstElementChild.disabled = galleryPage === 0;
@@ -134,7 +144,14 @@ export async function mountInterface(id, host, words = html => html, { embedded 
     galleryPage += Number(button.dataset.pageStep);
     draw();
   };
-  draw();
   if (embedded) host.append(section);
   else host.after(section);
+  if (!foldRest) { draw(); return; }
+  drawRange(grid, 0, 1);
+  const more = section.querySelector(':scope > .more'), rest = section.querySelector('.fold');
+  window.LiveUI.fold(more, rest, () => drawRange(rest.querySelector('.pj-interface-rest'), 1, shots.length));
+  more.addEventListener('click', () => {
+    const open = more.getAttribute('aria-expanded') === 'true';
+    more.firstChild.textContent = open ? '收起 ' : `${moreLabel} `;
+  });
 }

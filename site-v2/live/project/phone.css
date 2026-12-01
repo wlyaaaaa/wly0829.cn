@@ -28,7 +28,7 @@
 
 /* 右边格子：每天一列（左旧右新），四行数＋最下一行“收到至”；今天那列描绿边 */
 .ph-days { --ph-row-label: 58px; --ph-grid-gap: 4px; min-width: 0; padding-left: 14px; border-left: 1px solid var(--hair); }
-.ph-grid { position: relative; display: grid; grid-template-columns: var(--ph-row-label) repeat(var(--n), minmax(0, 1fr)); grid-template-rows: var(--ph-head) repeat(var(--r), var(--ph-row)) 30px; gap: var(--ph-grid-gap); }
+.ph-grid { position: relative; display: grid; grid-template-columns: var(--ph-row-label) repeat(var(--n), minmax(0, 1fr)); grid-template-rows: var(--ph-head) repeat(var(--r), var(--ph-row)) minmax(30px, auto); gap: var(--ph-grid-gap); }
 .ph-d { align-self: end; padding-bottom: 4px; font-size: 12.5px; line-height: 18px; color: #5d5c56; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ph-d.is-today { color: var(--ph-green); font-weight: 700; }
 .ph-c { display: flex; align-items: center; justify-content: center; min-width: 0; border-radius: 7px; background: rgb(0 166 80 / var(--a, .07)); font-size: 14px; line-height: 20px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -37,6 +37,7 @@
 /* 描边是绝对定位的格子子项：只借今天那一列四行的位置，不占格子，别的格子照常排 */
 .ph-ring { position: absolute; inset: -3px; z-index: 1; border: 2px solid var(--ph-green); border-radius: 10px; pointer-events: none; }
 .ph-t { align-self: center; font-size: 12.5px; line-height: 18px; color: #68665f; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ph-t > time { display: block; }
 /* 行名：宽的时候左边那一列就是行名，这里只露“收到至”；窄的时候四种记录不在格子旁边，行名露出来 */
 .ph-rl { align-self: center; width: 0; overflow: hidden; visibility: hidden; font-size: 12.5px; line-height: 18px; color: #5d5c56; white-space: nowrap; }
 .ph-rl--t { width: auto; visibility: visible; padding-right: 6px; text-align: right; }

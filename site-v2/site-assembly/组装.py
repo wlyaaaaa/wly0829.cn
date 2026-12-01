@@ -1415,7 +1415,14 @@ INTERFACE_PROJECT_BOXES = {
     'wly0829.cn': (338, 245.265625),
 }
 # 通行密钥弹窗的卡片沿用已采用的横裁，弹窗仍读取整张竖图。
-INTERFACE_CROPS = {'/live/project/interfaces/passwordcenter/08.webp': (0, 43, 868, 645)}
+INTERFACE_CROPS = {
+    '/live/project/interfaces/ai-cli-profile-manager/01.webp': (8, 208, 1200, 798),
+    '/live/project/interfaces/passwordcenter/01.webp': (44, 278, 850, 752),
+    '/live/project/interfaces/passwordcenter/02.webp': (44, 278, 850, 752),
+    '/live/project/interfaces/passwordcenter/03.webp': (44, 278, 850, 752),
+    '/live/project/interfaces/passwordcenter/04.webp': (30, 72, 641, 431),
+    '/live/project/interfaces/passwordcenter/08.webp': (106, 50, 775, 638),
+}
 
 
 def interface_thumb_width(project, index, count, image):

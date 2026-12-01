@@ -27,6 +27,64 @@
     ? status(value ? yes : no, green && value) : field(value, name);
   const read = (name, value, detail = '') => U.html(page.querySelector(`[data-metric="${name}"] dd`),
     `<strong>${value}</strong>${detail ? `<small>${detail}</small>` : ''}`);
+  const remoteToggle = $('laptop-remote-toggle'), remotePanel = $('laptop-remote');
+  const remoteWords = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
+  const wrapBackupDetail = note => note.split(/(?<=[、，；])/).map(clause => {
+    const words = remoteWords ? remoteWords.segment(clause) : [{ segment: clause }];
+    const content = Array.from(words, ({ segment, isWordLike }, index) =>
+      (index && isWordLike ? '<wbr>' : '') + U.esc(segment)).join('');
+    return `<span class="laptop-remote-clause">${content}</span>`;
+  }).join('<wbr>');
+  function toggleRemote(open) {
+    remotePanel.hidden = !open;
+    remoteToggle.setAttribute('aria-expanded', String(open));
+    remoteToggle.firstChild.nodeValue = open ? '收起' : '查看各入口';
+  }
+  remoteToggle.addEventListener('click', () => toggleRemote(remotePanel.hidden));
+  function backupRemote(results) {
+    const read = window.Live.automaticResult;
+    const tools = [['27', 'SSH'], ['28', 'ToDesk'], ['41', 'GameViewer'], ['29', 'Clash Verge'], ['31', '备用出海客户端']]
+      .map(([id, name]) => ({ id, name, row: results?.[id], reading: read(results?.[id]) }));
+    if (!tools.some(item => item.reading)) return null;
+    const linked = tools.filter(({ reading }) => reading && ['ok', 'error', 'recovered'].includes(reading.state));
+    const stamp = ({ row }) => Date.parse(row.recovered_at || row.at) || 0;
+    const ranked = [...linked].sort((a, b) => stamp(b) - stamp(a));
+    const latest = ranked.find(item => item.reading.state === 'error') || ranked[0];
+    const current = linked.length === tools.length ? latest.reading : { state: 'missing', text: '没回报' };
+    const detail = tools.map(({ id, name, row, reading }) => {
+      if (id === '31' && row?.detail) return row.detail;
+      if (reading?.state === 'ok' || reading?.state === 'recovered') {
+        const at = window.Live.automaticTime(row.recovered_at) || reading.at;
+        return `${name} ${at ? `上次 ${at} ` : ''}连上了`;
+      }
+      if (reading?.state === 'error') return `${name} ${reading.at ? `${reading.at} 起` : ''}连不上`;
+      return row?.detail || `${name} 没查到`;
+    }).join('、');
+    return { ...current, detail: detail + (linked.length ? '' : '；能不能连上都没回报') };
+  }
+  function remoteResults(results) {
+    const channel = results?.['10'], read = window.Live.automaticResult;
+    const pausedAt = channel?.detail === '暂停中' && window.Live.automaticTime(channel.at);
+    const external = channel?.detail === '暂停中' ? { state: 'missing', text: pausedAt ? `暂停中 · ${pausedAt} 起` : '暂停中' } : read(channel, { failure: '不通' });
+    const clip = results?.['25'], clipboard = read(clip, { failure: '断开' });
+    const reported = clip?.at_kind === 'report';
+    if (reported && clipboard) clipboard.text = clipboard.at ? `上次 ${window.Live.stamp(clip.at)} · 没连上` : '没连上';
+    const html = [['笔记本外网通道', external], ['两机剪贴板同步', clipboard], ['备用远程和代理', backupRemote(results)]].map(([name, r]) => {
+      if (!r) return '';
+      const isClipboard = name === '两机剪贴板同步';
+      const reportedClip = isClipboard && reported;
+      const note = isClipboard && r.state === 'missing' ? clip.detail || r.detail : r.detail;
+      const detail = name === '备用远程和代理' ? wrapBackupDetail(note)
+        : U.esc(note).replace(/\d{2}-\d{2} \d{2}:\d{2}|(?:开机|登录时)?(?:自动)?启动|飞鸟极速版|(?:备用出海)?客户端|能不能|不能|没回报/g, word => `<span class="laptop-keep">${word}</span>`);
+      const text = `<i data-state="${r.state}"></i>${U.esc(r.text)}`;
+      const status = (reportedClip || ['ok', 'missing', 'waiting'].includes(r.state))
+        ? `<span class="laptop-keep"${reportedClip && clipboard.at ? ' data-clipboard-report' : ''}>${text}</span>` : text;
+      return `<tr><th scope="row">${name}</th><td>${status}</td><td>${detail}</td></tr>`;
+    }).join('');
+    remoteToggle.hidden = !html;
+    if (!html) toggleRemote(false);
+    U.html($('laptop-remote-rows'), html, false);
+  }
   const drive = value => String(value ?? '').replace(/[\\/]+$/, '').toUpperCase();
   const version = value => /^E(\d+)$/i.exec(typeof value === 'string' ? value : '')?.[1];
   const hidden = value => value?.hidden || value?.visibility === 'owner' || value?.public === 'owner';
@@ -172,9 +230,14 @@
     const mcpOld = mcp?.q === 'stale' || mcp?.stale === true, mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at, now);
     // 缺读提示仍用远程连接的大字。末词比 900 宽下的格子内宽略长，给它借 4px 右留白。
     const mcpUnread = 'MCP · 等待探测';
-    read('remote', pending ? missing : !mcp ? mcpUnread : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}`
+    const results = state.data?.automatic_results;
+    const missingEntries = ['10', '25', '27', '28', '29', '31', '41'].filter(id =>
+      results?.[id]?.state === 'missing' && results[id].detail !== '暂停中').length;
+    const missingNote = missingEntries ? `<span class="laptop-remote-count">${missingEntries} 个没回报</span>` : '';
+    read('remote', pending ? missing : !mcp ? mcpUnread : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}${missingNote}`
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
       mcpAt ? U.esc(`${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`) : '');
+    remoteResults(results);
     U.html($('laptop-apps'), pending ? '<tr><td colspan="3">加载中</td></tr>' : processes(x?.processes, sampled));
     if (!pending && x) { procSample(x, sampled); drawProc(); }
 
