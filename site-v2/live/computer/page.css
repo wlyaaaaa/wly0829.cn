@@ -265,6 +265,11 @@
   .page--computer .grp__chips .vz-chip-cell__v .vz-reading__value > b { font-size: clamp(16px, 1.95vw, 22px); }
   .page--computer .grp__chips .vz-chip-cell__v .vz-reading__value > small { font-size: 12px; }
   .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__k { white-space: nowrap; }
+  /* 内存已用容量小格的“每 5 分钟一次”整个连着（窄到 960 以下页面上写成“5 分钟一次”）；窄到 1060 以下，上下文切换的单位“万次/秒”放到读数下面一行，三位数也放得下（M1175、M1230） */
+  .page--computer .grp[data-key="memory"] .vz-chip-cell[data-key="used"] .vz-reading__caption { word-break: keep-all; }
+}
+@media (max-width: 1060px) {
+  .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__v .vz-reading__value > small { display: block; line-height: 16px; }
 }
 /* 首卡设备区（同一病根）：窄于 1440 时规格、电量、串流说明这些小字和“全部配置”按钮只在空格和标点处折，词不拆开；
    分隔点、“串流细节 ›”的 › 前面是不折行的空格，不落到行首。1440 及以上样子不变 */
