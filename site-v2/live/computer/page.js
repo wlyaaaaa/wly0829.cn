@@ -1123,10 +1123,12 @@
     const who = g => g.ai_fixing === true ? 'AI 已接手' : '还没有 AI 接手';
     const label = g => U.fieldHtml(g.name, { name: '检测分组' });
     // 已确认的那组写出是什么（用回包里同一句说明，如“防护状态：有防火墙配置未启用”），读到时刻和谁在处理放括号里；和安全页页顶同一种写法（M1010）
-    const said = g => { const why = g.reason ?? g.why, text = why == null ? '' : U.fieldText(why).trim(); return text && text !== U.fieldText(g.name).trim() ? '：' + U.fieldHtml(why, { name: '异常说明' }) : ''; };
+    const said = g => { const why = g.reason ?? g.why, text = why == null ? '' : U.fieldText(why).trim(); return text && text !== U.fieldText(g.name).trim() ? U.fieldHtml(why, { name: '异常说明' }) : ''; };
     const confirmed = groups.confirmed.map(g => g.key === 'network' ? networkLoss(g) : g).map(g => {
-      const summary = label(g) + said(g);
-      const heading = g.key === 'protection' ? `<a href="${esc(route('/live/security/') + '#grp-protection')}">${U.withChevron(summary, true)}</a>` : summary;
+      const name = label(g), reason = said(g);
+      const heading = g.key === 'protection'
+        ? `<a href="${esc(route('/live/security/') + '#grp-protection')}">${reason ? `${name}：<span style="display:inline-block;max-inline-size:100%;vertical-align:top">${U.withChevron(reason, true)}</span>` : U.withChevron(name)}</a>`
+        : name + (reason ? '：' + reason : '');
       return `${heading}（${[at(g) && esc(at(g)) + ' 读到', who(g)].filter(Boolean).join('，')}）`;
     });
     const unread = g => {

@@ -759,7 +759,7 @@
   }
   function oldestWait(d, rows, end, followsLink) {
     const age = (d.waiting_scope && d.waiting_scope !== 'choose_do' ? null : d.waiting_oldest_days) ?? Math.max(-1, ...rows.map(it => waitDays(it, end) ?? -1));
-    return age >= 0 ? `${followsLink ? ' ' : ' · '}等着办的最久 ${waitText(age)}` : '';
+    return age >= 0 ? (followsLink ? ' ' : ' · ') + keepWord(`等着办的最久 ${waitText(age)}`) : '';
   }
   const CLOSED = { done: '你办完了', declined: '你说不办了', expired: '展示期已到', ai_closed: 'AI 关的', acknowledged: '本人已知', merged: '并进了别的条', unknown: '当时只记了关闭' };
   function closedNoticeRow({ id, item, closed }) {
@@ -861,7 +861,7 @@
       metaParts.push(previous ? `<span class="live-unit">${previous} ${visibilityMark}</span>` : visibilityMark);
     }
     const meta = metaParts.map(part => `<span class="chat-meta-part">${part}</span>`).join(' ');
-    return { key: c.id, cls: 'row row--chat row--compact', html: `${lamp(c)}<div class="row__text"><p class="row__main">${chatTitle(c, heading)}<span class="row__meta">${meta}</span></p>${locked ? '<p class="row__sub">计划、思考摘要和回复仅本人可见</p>' : preview}${progress || worked ? `<p class="row__sub chat-progress-line">${[progress, worked].filter(Boolean).join(locked ? ' · ' : ' ')}</p>` : ''}${detail}</div><div class="row__acts">${chatActions(c)}</div>` };
+    return { key: c.id, cls: 'row row--chat row--compact', html: `${lamp(c)}<div class="row__text"><p class="row__main">${chatTitle(c, heading)}<span class="row__meta">${meta}</span></p>${locked ? '<p class="row__sub">计划、思考摘要和回复仅本人可见</p>' : preview}${progress || worked ? `<p class="row__sub chat-progress-line">${[progress, worked].filter(Boolean).join(locked ? ' · ' : '&emsp;')}</p>` : ''}${detail}</div><div class="row__acts">${chatActions(c)}</div>` };
   }
 
   function chatSecondStamp(at, precision) {
@@ -921,7 +921,7 @@
     const regular = text => text && `<a class="head__link" style="display:inline" href="${esc(url)}">${text}</a>`;
     const first = summary.filter(Boolean).map(words).join(' · '), last = reply && words(reply);
     const counts = stopped ? (first ? regular(first) + ' · ' : '') +
-      `<a class="head__tail--link" href="${esc(url + '#stopped')}">${U.withChevron(esc(stopped))}</a>` + (last ? ' ' + regular(last) : '')
+      `<a class="head__tail--link" href="${esc(url + '#stopped')}">${U.withChevron(esc(stopped))}</a>` + (last ? '&emsp;' + regular(last) : '')
       : [first, last].filter(Boolean).join(' · ');
     const stats = counts ? ` <span class="head__tail chat-head-summary" style="font-size:13.5px;white-space:normal;overflow-wrap:anywhere"${stamps ? ` data-stamps="${esc(stamps.join('|'))}"` : ''}>${stamp}${counts}</span>` : '';
     const link = stopped
@@ -1125,24 +1125,28 @@
       ['近 7 天占空间涨得最多', growthReading, false, '/live/storage/#category-growth'],
       ['海外流量', traffic ? `<span class="traffic-day">${U.nowrap(trafficText)}</span>` + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`${trafficHour} ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + (traffic.q === 'partial' && traffic.gap ? `<small>${U.fieldHtml(traffic.gap, { name: '流量说明', kind: viewer })}</small>` : '') : null, false, '/live/traffic/'],
       ['设备', devices.filter(x => x.id !== 'main').map(x => {
-        if (x.id === 'phone') return `<a class="kv__link kv-device-state" href="${esc(route('/live/phone/'))}">${esc(phone || '手机连接线路未记录')}</a>`;
+        if (x.id === 'phone') {
+          const text = phone || '手机连接线路未记录';
+          const reading = text.match(/^(.*?)(（[^（）]+）)$/);
+          // 用上设备行右侧的留白，整条仍放不下时只在时间备注前折行。
+          const line = reading ? `${keepWord(reading[1])}<wbr>${keepWord(reading[2])}` : keepWord(text);
+          return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:calc(100% + var(--win) * .6 + 24px);white-space:normal" href="${esc(route('/live/phone/'))}">${line}</a>`;
+        }
         const name = { secondary: '笔记本', secondary_laptop: '笔记本', remote: '远程' }[x.id] || sp(x.label || x.name || x.title || x.text) || x.id;
         // 笔记本连不上时和旁边手机一样写从几点起（后台 offline_since，M918）
         const offSince = x.state === 'offline' && x.id === 'secondary_laptop' && Number.isFinite(Date.parse(x.offline_since))
           ? `\u00a0· ${U.date(x.offline_since) !== U.date(Date.now()) ? `${U.date(x.offline_since)} ` : ''}${U.time(x.offline_since)} 起` : '';
         // 笔记本的本轮连接读数晚了，还能显示后台留的最近一次在线时间。
         const lastOnline = x.availability === 'unavailable' && ['secondary', 'secondary_laptop'].includes(x.id) && recordStamp(x.last_online);
-        // 状态内部的“·”跟前面的字，设备之间的“·”跟后一台，避免挤出一行只有箭头和分隔点。
+        // 状态内部的“·”照旧，各台设备之间由设备行的间距分开。
         const since = x.availability === 'unavailable' && timed(x.unavailable_since) ? `\u00a0· 自 ${U.date(x.unavailable_since)} ${U.time(x.unavailable_since)} 起` : '';
         const status = x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince
           : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态正在重试${since}` : U.collectionText('状态');
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
-          const line = esc(`${name}${status} ›`).replace(/正在重试|((?:\d{2}-\d{2} )?\d{2}:\d{2})( 起 ›)$/g,
-            (word, stamp, end) => stamp ? `<span class="kv-device-time"><span class="l1-unit">${stamp}</span>${end}</span>` : `<span class="l1-unit">${word}</span>`);
-          return `<a class="kv__link kv-device-state" href="${esc(route('/live/laptop/'))}">${line}</a>`;
+          return `<a class="kv__link kv-device-state" href="${esc(route('/live/laptop/'))}">${U.withChevron(esc(name + status))}</a>`;
         }
         return `<span class="kv-device-state">${esc(name + status)}</span>`;
-      }).map((html, i) => i ? `<span>·\u00a0${html}</span>` : html).join(''), null, '', '/live/computer/'],
+      }).join(''), null, '', '/live/computer/'],
     ];
     const kvValue = (label, value) => value == null ? `<span class="row__sub">${esc(U.collectionText(label))}</span>` : /没有记录|还在采集|开始记/.test(value) && !value.includes('<') ? `<span class="row__sub">${value}</span>` : U.itemTextUnits(value);
     paintHTML(p.kv, rows.filter(([, v]) => !offline || v != null).map(([k, v, hot, link, labelLink]) => `<div class="kv__row">${lamp(hot)}<dt>${labelLink ? `<a href="${esc(route(labelLink))}">${k} ›</a>` : link ? `<span class="kv__label${k.length > 9 ? ' kv__label--wide' : ''}">${esc(k)} ›</span>` : esc(k)}</dt><dd>${link ? `<a class="kv__link" href="${esc(route(link))}" aria-label="${k}，查看详情">${kvValue(k, v)}</a>` : kvValue(k, v)}</dd></div>`).join(''));
@@ -1516,9 +1520,9 @@
       // 这一句用电脑页页顶“已确认异常”那行同一个颜色和字重，一眼看得出；旁边的说明照旧浅灰
       const destinations = { stutter: '/live/computer/#grp-stutter', network: '/live/computer/#grp-network', disk: '/live/storage/#disks-card', protection: '/live/security/#grp-protection' };
       const linked = (g, html, wrap = false) => destinations[g.key] && !html.includes('<button')
-        ? `<a class="head__tail--link" href="${esc(route(destinations[g.key]))}">${U.withChevron(html, wrap)}</a>` : html;
+        ? `<a class="head__tail--link" href="${esc(route(destinations[g.key]))}"${wrap ? ' style="display:inline-block;max-inline-size:100%;vertical-align:top"' : ''}>${U.withChevron(html, wrap)}</a>` : html;
       const groups = sure.slice(0, 3).map(g => linked(g, name(g)));
-      const separated = groups.map((group, i) => group + (i === groups.length - 1 ? '' : group.startsWith('<a ') ? ' ' : '、')).join('');
+      const separated = groups.map((group, i) => group + (i === groups.length - 1 ? '' : group.startsWith('<a ') ? '&emsp;' : '、')).join('');
       const text = `<b>${sure.length === 1 ? `要处理：${linked(sure[0], said(sure[0]), true)}` : `${sure.length} 项要处理：${separated}${sure.length > 3 ? ' 等' : ''}`}</b>`;
       const reason = plain(U.fieldHtml(data.why, { name: '状态说明', kind: viewer }));
       const repeatedReason = sure.length === 1 && reason === plain(said(sure[0]));
