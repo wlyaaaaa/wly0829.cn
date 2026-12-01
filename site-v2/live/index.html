@@ -427,22 +427,25 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 .hc-line { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: start; gap: 0 8px; padding: 6px 0; border-bottom: 1px solid #263f4019; }
 .hc-line > .hc-light { grid-column: 1; margin: 6px 0 0; }
 .hc-row-name { display: flex; grid-column: 2; grid-row: 1; align-items: baseline; gap: 0 12px; min-width: 0; font-size: 14.5px; font-weight: 700; line-height: 22px; }
-.hc-row-name > a, .hc-fact, .hc-explain, .hc-upcoming > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-row-name > a, .hc-fact, .hc-upcoming > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hc-row-name > a { color: inherit; text-decoration: none; flex-shrink: 0; max-width: 100%; }
-.hc-row-name > a > wbr, .hc-fact wbr, .hc-meta wbr, .hc-upcoming wbr { display: none; }
+.hc-row-name > a > wbr, .hc-fact wbr, .hc-upcoming wbr { display: none; }
 .hc-fact:has(.hc-extra-date) { flex: 1; container-type: inline-size; }
 @container (max-width: 145px) { .hc-extra-date { display: none; } }
 .hc-row-name > a:is(:hover,:focus-visible), .hc-upcoming > a:is(:hover,:focus-visible) { color: #00813f; text-decoration: underline; }
 .hc-controls { display: flex; grid-column: 3; grid-row: 1; justify-content: flex-end; align-items: center; gap: 8px; }
 .hc-controls .btn { margin: 0; min-height: 24px; padding: 3px 10px; }
-.hc-meta { display: flex; grid-column: 2 / -1; gap: 0 6px; min-width: 0; min-height: 0; }
-.hc-meta > .hc-next { flex: none; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.hc-meta > .hc-explain:not(.hc-narrow) + .hc-next::before { content: "· "; }
+.hc-meta { grid-column: 2 / -1; min-width: 0; min-height: 0; }
+/* 点画在后一句之前。该句换到行首时，点落在栏外，被自然裁掉。 */
+.home-phrases { display: flex; flex-wrap: wrap; column-gap: .85em; overflow: clip; }
+.home-phrases > span { position: relative; max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
+.home-phrases__dot { position: absolute; inset-inline-end: 100%; inline-size: .85em; text-align: center; }
+.chat-meta-part > .home-phrases, .phone-head-tail .home-phrases { display: inline-flex; max-inline-size: 100%; }
+.phone-head-tail .home-phrases { vertical-align: top; }
 .hc-fact, .hc-meta, .hc-rounds, .hc-fold, .hc-foot { color: #485450; font-size: 13px; font-weight: 500; line-height: 21px; }
 .hc-meta .hc-repair { color: #1674bc !important; }
 .hc-meta .hc-owner, .page--live .hc-next [data-slot="ask"].btn.btn--sm { color: #aa5307 !important; }
 .page--live .hc-next [data-slot="ask"].btn.btn--sm { background: none; box-shadow: none; padding: 0; min-height: 0; }
-.hc-next:has(> .hc-repair), .hc-next:has(> .hc-owner) { overflow: visible; }
 .hc-line:not(.hc-problem) > .hc-meta { display: none; }
 .hc-line .hc-narrow { display: none; }
 .hc-line:not(.hc-problem):has(> .hc-light[data-kind="off"]) .hc-row-name { color: #5f6865; font-weight: 550; }
@@ -490,12 +493,9 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
   .hc-line .hc-narrow { display: inline; }
   .hc-big > small { flex-basis: 100%; }
   .hc-meta, .hc-line:not(.hc-problem) > .hc-meta { display: block; }
-  .hc-meta > :is(.hc-explain, .hc-next) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
   :is(#tasks,#automation) .hc-row-name > a, #tasks .hc-upcoming > a { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
   .hc-upcoming { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
   .hc-upcoming > b { grid-column: 1 / -1; }
-  .hc-meta > .hc-explain.hc-narrow + .hc-next::before { content: "· "; }
-  .hc-meta > .hc-explain.hc-colon + .hc-next::before { content: "："; }
   #automation .hc-line { column-gap: 5px; }
   #automation .hc-controls { gap: 4px; }
   #automation .hc-line:has(.hc-rounds) { grid-template-columns: 12px minmax(0, 1fr) fit-content(calc(100% - 5em)); }
