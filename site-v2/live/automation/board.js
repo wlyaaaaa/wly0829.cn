@@ -578,11 +578,12 @@
 
   // 停等条：哪几类因为登录过期、额度用完停着，几点起，期间看了几次（后台 check_count）；
   // 接上以后读 feed 里 kind=resumed 的那行（provider＋started_at 对上同一段等待），写“几点接上”，24 小时后不再出
-  const checks = n => known(n) ? ` · 期间看了 ${int(n)} 次` : '';
+  // 后台的 text 里已经写了“期间看了 N 次”就不再补一遍
+  const checks = (n, said = '') => known(n) && !said.includes('期间看了') ? ` · 期间看了 ${int(n)} 次` : '';
   function pauses(d) {
     const names = ids => list(d.categories).filter(c => list(ids).includes(c.id)).map(c => U.fieldText(cn(c.title, c.id), viewer)).join('、');
     const now = list(d.provider_pauses).filter(p => list(p.categories).length).map(p =>
-      `<p class="tp-note au-pause" data-tone="warn">${esc(names(p.categories))}停着：${pauseText(p)}${checks(p.check_count)}</p>`);
+      `<p class="tp-note au-pause" data-tone="warn">${esc(names(p.categories))}停着：${pauseText(p)}${checks(p.check_count, pauseText(p))}</p>`);
     const waiting = new Set(list(d.provider_pauses).map(p => `${p.provider}|${p.started_at}`));
     const back = list(d.feed).filter(f => f.kind === 'resumed' && f.provider && T.stamp(f.started_at) && T.stamp(f.resumed_at || f.at) > Date.now() - 86400000
       && !waiting.has(`${f.provider}|${f.started_at}`)).map(f => {
@@ -634,7 +635,7 @@
     const live = v.live.find(x => x.category === c.id)?.run;
     const waiting = F(st.waiting_for ?? c.waiting_for, '在等什么');
     let tone = 'idle', main, sub = F(c.schedule_text, '排期说明');
-    if (p) { tone = 'warn'; main = `停着：${pauseText(p)}${checks(p.check_count)}`; }
+    if (p) { tone = 'warn'; main = `停着：${pauseText(p)}`; main += checks(p.check_count, main); }
     else if (pr && (pr.headline || pr.title || pr.text)) {
       const { title, detail = [], version } = problemCopy(d, pr, c.id);
       const headline = F(title, '哪里坏了');

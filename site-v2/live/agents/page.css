@@ -29,7 +29,7 @@
 .ag-score__word { margin: 0 0 4px; font-family: var(--black); font-size: clamp(22px, 3.2vw - 6px, 40px); line-height: 1.1; text-wrap: balance; }
 .ag-score__word[data-tone="ok"] { color: var(--tp-green-ink); }
 .ag-score__word[data-tone="repair"], .ag-score__word[data-tone="owner"] { color: var(--tp-amber); }
-.ag-score__word[data-tone="off"] { color: var(--tp-gray); font-size: min(30px, 2.8vw); }
+.ag-score__word[data-tone="off"] { color: var(--tp-gray); font-size: clamp(18px, 4vw - 17px, 30px); }
 .ag-score .tp-small { margin: 0; }
 .ag-diff { margin: 4px 0 0; padding: 4px 16px 14px 18px; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 13.5px; line-height: 20px; }
 .ag-diff li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: baseline; }
