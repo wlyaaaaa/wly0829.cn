@@ -134,7 +134,7 @@ function render(proj, viewer, graph, board, ctx) {
 }
 
 const currentFrame = item => item.kind === 'image' && /机箱(?:竖)?屏此刻的画面/.test(item.title || '');
-const frameThumb = '/live/project/interfaces/pc-panel-hub/01-thumb.webp';
+const frameThumb = '/live/project/interfaces/pc-panel-hub/01.webp';
 (window.ProjectPages ||= {})['pc-panel-hub'] = {
   ownsSections: true,
   ownsInterface: true,

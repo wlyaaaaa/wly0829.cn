@@ -37,9 +37,9 @@
 .ph-icon { width: 24px; height: 24px; flex: none; color: #008643; }
 .ph-badge { position: absolute; right: 0; top: 0; padding: 4px 9px; border-radius: 999px; background: #e0f3e8; color: #245c40; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .ph-board .pj-card:is([data-card="artifacts"], [data-card="changes"]) > .pj-sec > .pj-part { flex-direction: row; align-items: center; padding-right: 0; }
-.ph-board .pj-part .pj-history-range { display: inline-flex; flex: none; gap: 5px; margin-inline-start: auto; white-space: nowrap; }
+.ph-board .pj-part .pj-history-range { display: inline-flex; flex: none; gap: 5px; margin-inline-start: auto; padding: 0; background: none; white-space: nowrap; }
 .ph-board .pj-history-range button { border: 0; border-radius: 999px; padding: 4px 10px; color: var(--ink); background: rgb(255 255 255 / 70%); font: inherit; font-size: 13px; cursor: pointer; }
-.ph-board .pj-history-range button[aria-pressed="true"] { color: white; background: #008b44; }
+.ph-board .pj-history-range button[aria-pressed="true"] { color: white; background: #008b44; box-shadow: none; }
 .ph-board :is([data-card="turzx"], [data-card="hs2"]), .ph-board :is(#turzx, #hs2) { display: flex; flex-direction: column; }
 .ph-board :is(#turzx, #hs2) { flex: 1; }
 .ph-board .ph-screen--turzx { display: grid; grid-template-columns: minmax(86px, 30%) minmax(0, 1fr); gap: 14px; align-items: start; }
