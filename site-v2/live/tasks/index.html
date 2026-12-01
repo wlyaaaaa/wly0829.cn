@@ -51,10 +51,13 @@
 #upcoming .row { grid-template-columns: 100px minmax(0, 1fr); min-height: 0; padding: 4px 0; font-size: 13px; line-height: 18px; }
 #upcoming .row__meta { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #upcoming summary { margin-top: 6px; font-size: 13px; }
-/* 分组卡说明只在标点和空格处折行，不把一个词拆到两行（M1575） */
+/* 分组卡说明以任务名为单位折行，只在顿号后面换行；一个任务名比整行还长时才在它里面断，先断在空格处，最后才从字中间断（M1575） */
 .page--tasks .lb-card__sub { display: block; overflow: visible; text-wrap: pretty; word-break: keep-all; overflow-wrap: anywhere; }
+.page--tasks .lb-card__sub .task-sub-name { display: inline-block; max-width: 100%; }
 .page--tasks .lb-card__sub:empty { display: none; }
 .page--tasks .lb-card__head { min-height: 98px; padding-right: calc(34% + 14px); }
+/* 窄于 1920 时同一排卡头一样高，高度由 page.js 的 evenHeads 按这一排最高的那张给（M1575） */
+@media (width < 1920px) { .page--tasks .lb-card__head { min-height: max(98px, var(--task-head-h, 0px)); } }
 .page--tasks .lb-card__words { padding-right: 0; }
 .page--tasks .lb-card[data-art="daily"] .lb-card__head { padding-right: calc(32% + 10px); }
 /* 卡头字多、变高时，插画按高放大会伸到字底下（用途未登记的长编号压住插画，M878）：插画只在字栏右边那块里缩放，淡出的边照旧 */
@@ -83,9 +86,9 @@
 .page--tasks .task-compact .task-purpose { white-space: normal; overflow: visible; text-overflow: clip; text-wrap: pretty; }
 .task-compact .lb-cell--time > * { overflow: visible; }
 .task-compact .lb-cell--time > :is(time, small, [data-task-state]) { white-space: normal; overflow-wrap: normal; }
-/* 上次、下次运行的字同样只在标点处折行（M1575）。窄于 1920 时下次运行一栏放不下一句没有标点的话（“会话状态变化时”），
+/* 上次、下次运行的字（连同“（11-26 01:27 的数）”这类补充小字）同样只在标点和空格处折行（M1575）。窄于 1920 时下次运行一栏放不下一句没有标点的话（“会话状态变化时”），
    改成两行折得一样长，不剩一个字单独一行；1920 起这一栏放得下，横屏保持原样 */
-.page--tasks .task-compact .lb-cell--time > [data-task-state] { word-break: keep-all; overflow-wrap: anywhere; }
+.page--tasks .task-compact .lb-cell--time > :is(small, [data-task-state]) { word-break: keep-all; overflow-wrap: anywhere; }
 @media (width < 1920px) {
   .page--tasks .task-compact .lb-cell--time:not(.task-last) > [data-task-state] { word-break: normal; text-wrap: balance; }
 }
