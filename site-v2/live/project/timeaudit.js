@@ -178,7 +178,7 @@
       const minute = minutes[i], seconds = minutes.indexOf(minute) !== minutes.lastIndexOf(minute) ? `:${String(dates[i].getUTCSeconds()).padStart(2, '0')}` : '';
       return `<li><time>${esc(minute + seconds)}</time><b>${it.duration > 0 ? `至少 ${esc(one(it.duration))} 秒` : it.kind === 'game' && finite(it.max_frame_ms) ? `最慢一帧 ${Math.round(it.max_frame_ms)} 毫秒` : '只记到一个采样点'}</b></li>`;
     }).join('');
-    const body = (head || line ? `<div>${head}${line ? `<p class="ta-line">${esc(line)}</p>` : ''}</div>` : '') + box + (recent ? `<ul class="ta-stutter-recent" aria-label="最近三次卡顿">${recent}</ul>` : '') + '<a class="more ta-go" href="/live/smooth/">去卡顿与流畅 <span class="more__chev">›</span></a>';
+    const body = (head || line ? `<div>${head}${line ? `<p class="ta-line">${esc(line)}</p>` : ''}</div>` : '') + box + (recent ? `<ul class="ta-stutter-recent" aria-label="最近三次卡顿">${recent}</ul>` : '') + '<a class="more ta-go" href="/live/smooth/#board">去卡顿和帧率 <span class="more__chev">›</span></a>';
     return card('freeze', 'layers', '卡顿留现场', body, { note: notes(p.sec('freeze')?.about, p.sec('freeze')?.note, metricNotes(f), metricNotes(bb, '黑匣子')), at: f?.at || bb?.at });
   }
 
@@ -329,7 +329,7 @@
     const local = list.map(it => it?.local_open).find(x => x && typeof x === 'object'), href = typeof local?.value === 'string' ? (() => { try { return new URL(local.value).origin + '/'; } catch { return ''; } })() : '';
     const go = (ico, name, url, note) => `<li><a class="ta-where" href="${url}">${icon(ico)}<span>${esc(name)}</span><span class="more__chev">›</span><small>${esc(note)}</small></a></li>`;
     const board = local ? `<li>${href ? `<a class="ta-where" href="${esc(href)}" target="_blank" rel="noopener" data-ta-owner>` : '<button class="ta-where" type="button" data-ta-owner>'}${icon('screen')}<span>本机看板</span><span class="more__chev">›</span><small>在电脑上翻历史图表</small>${href ? '</a>' : '</button>'}</li>` : '';
-    return `<ul class="ta-wheres">${go('pulse', '卡顿与流畅', '/live/smooth/', '哪时候卡、卡了多久')}${go('bars', '谁在占', '/live/apps/', '看程序占了多少资源')}${go('clock', '使用时间', '/live/usage/', '看电脑时间花在哪')}${go('bolt', '用电', '/live/power/', '看功率和用电量')}${board}</ul>`;
+    return `<ul class="ta-wheres">${go('pulse', '卡顿和帧率', '/live/smooth/#board', '哪时候卡、卡了多久')}${go('bars', '谁在占', '/live/apps/', '看程序占了多少资源')}${go('clock', '使用时间', '/live/usage/', '看电脑时间花在哪')}${go('bolt', '用电', '/live/power/', '看功率和用电量')}${board}</ul>`;
   }
 
   // —— 只有本人能用的按钮：访客（含本人切到看公开版）点了弹全站统一的可信设备弹窗 ——
