@@ -100,7 +100,7 @@ test('automation work page shows one work and the read-only categories for owner
     const rounds = [{ id: '1', label: '验收', status: 'running', requested_effort: 'xhigh', executor: '未确认型号' },
       { id: '2', label: '修理', chat_state: 'running', chat_state_text: '在跑', actual_model: 'GPT Sol', last_activity_at: '2026-11-20T09:00:00Z' }];
     const detail = render(audience, '', {}, { work, rounds });
-    assert.match(detail, /已开工.*<span>验收<\/span>.*修理 · 在跑 · GPT Sol · 上次动静 2026-11-20 09:00/s);
+    assert.match(detail, /已开工.*<span>验收<\/span>.*修理 · 在跑 · GPT Sol · <span class="live-unit">上次动静<\/span> 2026-11-20 09:00/s);
     assert.doesNotMatch(detail, /进行中|会话状态未读到|xhigh|未确认型号/);
     assert.match(detail, /id="round-1" class="is-past".*id="round-2" class="is-current".*class="is-future".*独立验收.*class="is-future".*关单/s);
     assert.doesNotMatch(detail, /修理路线：/);
