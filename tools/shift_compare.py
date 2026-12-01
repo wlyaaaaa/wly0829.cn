@@ -19,7 +19,8 @@ SITE = 'https://wly0829.cn'
 LOCAL = 'http://127.0.0.1:17382'  # All responses are fulfilled in the capture browser.
 MCP = 'https://mcp.wly0829.cn/computer-access/'
 LIVE = 'https://live.wly0829.cn/computer-access/live/v1/'
-VIEWS = ((1440, 1000), (900, 1200), (3840, 2160), (2160, 3840))
+VIEWS = ((1920, 1080), (2560, 1440), (1440, 2560), (1440, 1000), (900, 1200))
+VIEW_SCALE = {(2560, 1440): 1.5, (1440, 2560): 1.5}
 DETAILS = {
     '/live/item/': '/live/items/',
     '/live/chat/': '/live/chats/',
@@ -300,7 +301,7 @@ def capture(browser, dist, routes, out, objects, packets, clock, fingerprint):
     for width, height in VIEWS:
         for route in routes:
             ctx = browser.new_context(viewport={'width': width, 'height': height}, locale='zh-CN',
-                                      timezone_id='Asia/Shanghai', service_workers='block', device_scale_factor=1)
+                                      timezone_id='Asia/Shanghai', service_workers='block', device_scale_factor=VIEW_SCALE.get((width, height), 1))
             try:
                 ctx.add_init_script(INIT)
                 ctx.add_init_script(script)
