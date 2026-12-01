@@ -17,7 +17,7 @@
     if (node?.nodeType !== Node.TEXT_NODE) return;
     const plain = esc(node.textContent);
     const wrapped = taskId ? plain.split(' · ').map(piece => piece.startsWith('官网最新版') && piece.includes('查一次')
-      ? `<a href="/live/task/?id=${encodeURIComponent(taskId)}#run-results">${keepWords(piece, words)} ›</a>` : keepWords(piece, words)).join(' · ')
+      ? `<a href="/live/task/?id=${encodeURIComponent(taskId)}#run-results">${U.withChevron(keepWords(piece, words), true)}</a>` : keepWords(piece, words)).join(' · ')
       : keepWords(plain, words);
     if (wrapped === plain) return;
     const template = document.createElement('template');
