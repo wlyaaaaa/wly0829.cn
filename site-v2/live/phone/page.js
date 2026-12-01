@@ -1091,7 +1091,10 @@
         if (['none', 'gone', 'paused'].includes(s.phase)) {
           rangeStatus(key)?.replaceChildren();
           chartDone.add(key);
-          if (!packs.has(key) || s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked || s.meta?.status === 403) { shownRanges[key] = span; packs.delete(key); }
+          if (!packs.has(key) || s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked ||
+              s.meta?.status === 403 || window.Live.fallbackResource('phone/charts') !== undefined) {
+            shownRanges[key] = span; packs.delete(key);
+          }
           board.data({ series: [...packs.values()].flatMap(p => p.series || []) }); refresh();
         }
       },
