@@ -33,8 +33,10 @@ def live_ids_of(path, source):
     with open(script, encoding="utf-8") as handle:
         code = handle.read()
     literal = r'["\x27]([\w-]+)["\x27]'
+    # A live page can render a fixed section anchor after its first data load.
+    ids = set(re.findall(r'<section\b[^>]*?\s+id\s*=\s*' + literal, code))
     # LiveBoard uses ids.el for the card's DOM id, including cards created in a loop.
-    ids = set(re.findall(r'\bids:\s*\{\s*el:\s*' + literal, code))
+    ids.update(re.findall(r'\bids:\s*\{\s*el:\s*' + literal, code))
     for _, values in re.findall(r'\bfor\s*\(const (\w+) of (\[[^\]\n]+\])\)\s*\{\s*'
                                 r'const \w+ = [^\n]*?\.card\(\1, [^\n]*?ids:\s*\{\s*el:\s*\1\b', code):
         ids.update(re.findall(literal, values))
