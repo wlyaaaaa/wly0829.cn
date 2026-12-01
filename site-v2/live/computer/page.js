@@ -296,7 +296,7 @@
   const gb = v => v / 2 ** 30;
   const pressureLine = () => 'mem-pressure';
   const bucket = s => s?.id === 'disk-free' && s.chart_window?.bucket_seconds === DAY ? '日值'
-    : ({ hour_mean: '小时均值', minute_mean: '分钟均值', five_minute_sample: '每 5\u00a0分钟一次', daily_sustained_load_mean: '高负载日均', daily_load_mean: '上次高负载日均', daily: '日值' })[s?.aggregation] || (s?.group === '长期' ? '高负载日均' : span === '7d' ? '小时均值' : '分钟均值');
+    : ({ hour_mean: '小时均值', minute_mean: '分钟均值', five_minute_sample: matchMedia('(max-width: 960px)').matches ? '5\u00a0分钟一次' : '每\u00a05\u00a0分钟一次', daily_sustained_load_mean: '高负载日均', daily_load_mean: '上次高负载日均', daily: '日值' })[s?.aggregation] || (s?.group === '长期' ? '高负载日均' : span === '7d' ? '小时均值' : '分钟均值');
   const weaveBucket = () => span === '7d' ? '小时均值' : '分钟均值';
   const historyName = s => typeof s?.basis === 'string' && s.basis.includes(' · ') ? s.basis.split(' · ')[0] : OLD_HISTORY[s?.id];
   function hottestReadDisk() {
@@ -369,7 +369,7 @@
       ? `高负载 ${duration.replaceAll(' ', '\u00a0')}` : '';
     const old = day?.state === 'not_read' || pointerTime == null && (stale(s) ||
       !long && s?.stale_after > 0 && Date.now() - Date.parse(stamp) > (period + s.stale_after) * 1000);
-    return { value: unit === 'B' ? gb(value) : value, unit: unit === 'B' || unit === 'GiB' ? 'GB' : unit, at: stamp, caption: [old ? '上次' : '', count, label].filter(Boolean).join(' · '), dateOnly: long };
+    return { value: unit === 'B' ? gb(value) : value, unit: unit === 'B' || unit === 'GiB' ? 'GB' : unit, at: stamp, caption: [old ? '上次' : '', count, label].filter(Boolean).join('\u00a0· '), dateOnly: long };
   }
   const DAY = 86400, BEIJING_OFFSET = 8 * 3600;
   const beijingDay = t => Math.floor((t + BEIJING_OFFSET) / DAY) * DAY - BEIJING_OFFSET;
@@ -1296,7 +1296,8 @@
       const pc = x.pc || PC[x.id];
       const detail = { phone: '/live/phone/', secondary_laptop: '/live/laptop/' }[x.id];
       const connect = pc ? `<a class="dev-pill" href="/mcp/?pc=${esc(pc)}" data-needs-pc>${detail ? '远程连接 ›' : inner}</a>` : '';
-      const readingLink = `${reading} ›`;
+      // 窄于 1440 时状态按词连着折（“读不到”不拆开），› 不单独落到行首；整句包成一段，免得每个词在弹性布局里各占一格。宽窗照旧（M1172 同一病根）
+      const readingLink = !unavailable && matchMedia('(max-width: 1439px)').matches ? `<span>${devWords(reading)}\u00a0›</span>` : `${reading} ›`;
       const detailReading = unavailable ? `<span class="dev-laptop-unavailable">${readingLink.replace(/\d\d-\d\d \d\d:\d\d 起 ›/g, '<span>$&</span>')}</span>` : readingLink;
       const pill = detail ? `<a class="dev-pill" href="${esc(route(detail))}">${badge}${detailReading}</a>${connect}` : connect || `<span class="dev-pill">${inner}</span>`;
       const notes = [x.name, x.text].map(value => U.fieldHtml(value, { name: '设备信息' })).filter(html => html.includes('live-mark')).join(' ');
@@ -1356,6 +1357,19 @@
   }
   // 分隔点跟着前一个词、不落到行首：只把文字里“ · ”前面的空格换成不折行的空格，标签不动，宽窗样子不变（首卡设备规格）。
   // 窄于 1440 时另外：带连字符的型号（DDR5-6400、SFX-L）连成一个，不从连字符处折；数和后面的汉字单位（16 核、32 线程）连着。宽窗不做，包了字的像素会变
+  // 设备格里的状态按词分开连着：单字跟后面以“不”开头的词连成一个（读不到、连不上），别的单字跟前一个词；私事标记过的原样
+  function devWords(html) {
+    if (!heroSeg || html.includes('live-mark')) return html;
+    return html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token : token.replace(/[\u3400-\u9fff]+/g, run => {
+      const words = [...heroSeg.segment(run)].map(x => x.segment), parts = [];
+      for (let i = 0; i < words.length; i++) {
+        if (words[i].length === 1 && words[i + 1]?.startsWith('不')) words[i + 1] = words[i] + words[i + 1];
+        else if (words[i].length === 1 && parts.length) parts[parts.length - 1] += words[i];
+        else parts.push(words[i]);
+      }
+      return parts.map(part => `<span class="live-unit">${part}</span>`).join('');
+    }));
+  }
   function tieDots(html, narrow = false) {
     return html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token
       : (narrow ? token.replace(/(\d) (?=[\u3400-\u9fff])/g, '$1\u00a0').replace(/[0-9A-Za-z]+(?:-[0-9A-Za-z]+)+/g, '<span class="computer-unit">$&</span>') : token).replaceAll(' · ', '\u00a0· '));
