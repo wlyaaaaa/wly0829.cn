@@ -16,6 +16,20 @@
   }
   const lower = (m, key) => m?.q === 'partial' && (!Array.isArray(m.partial) || m.partial.includes(key));
   const gap = m => m?.gap || '';
+  const activityExclusions = new Map([['merge', '合并'], ['bot', '机器人'], ['automatic_record', '自动记录']]);
+  function projectActivityNote(scope) {
+    const days = Number.isInteger(scope?.window_days) ? scope.window_days : 7;
+    const kinds = Array.isArray(scope?.excluded_commit_kinds) ? scope.excluded_commit_kinds : [...activityExclusions.keys()];
+    const known = kinds.map(kind => activityExclusions.get(kind)).filter(Boolean);
+    let excluded = '';
+    if (known.length < kinds.length) {
+      excluded = known.length ? `${known.join('、')}等不算` : '后台排除的几类提交不算';
+    } else if (known.length) {
+      const names = known.length === 1 ? known[0] : known.slice(0, -1).join('、') + '和' + known.at(-1);
+      excluded = `${names}的不算`;
+    }
+    return `按日历算，含今天共 ${days} 天；这几天有提交的项目各算 1 个${excluded ? `，${excluded}` : ''}。跟项目详情里的“影响改动”不是一种算法，两个数别拿来比。`;
+  }
   function summary(host, data, viewer, sizeDate) {
     const wan = n => esc((n / 1e4).toLocaleString('zh-CN', { maximumFractionDigits: 1 }));
     // 代码：字数是主数，行数用小字放在它下面（本人 11-25 06:39，M846）。名册 code_size：全覆盖给 code_chars，没数全给 observed_code_chars 和数到几个；
@@ -30,7 +44,7 @@
       return `<span><small>${name}</small><b>${value}</b><small>${unit}</small></span>`;
     });
     const counted = finite(data?.changed_7d) && !(data.changed_7d_visibility === 'owner' && viewer === 'public');
-    const activityNote = counted && '按日历算，含今天共 7 天；这几天有提交的项目各算 1 个，合并、机器人和自动记录的不算。跟项目详情里的“影响改动”不是一种算法，两个数别拿来比。';
+    const activityNote = counted && projectActivityNote(data.changed_7d_scope);
     const note = [activityNote, sizeDate && `文档和代码按 ${sizeDate} 汇总`, data?.q === 'partial' && gap(data)].filter(Boolean).join(' · ');
     host.innerHTML = parts.join('') + (note ? `<small>${esc(note)}</small>` : '') + (missing.length ? `<span class="pj-summary-none">${U.offline?.() ? parts.some(Boolean) ? '' : emptyText('') : esc(U.collectionText(missing.join('、'), data))}</span>` : '');
   }
@@ -138,5 +152,5 @@
     if (!metrics.some(m => skills.includes(m.id))) return null;
     return ['total', 'd7', 'd30'].map((suffix, i) => ({ period: ['all', '7d', '30d'][i], ...Object.fromEntries(skillHosts.flatMap(([k]) => { const m = metrics.find(m => m.id === `${k}_${suffix}`); return [[k, m?.value ?? null], [`${k}_q`, lower(m, 'value') ? 'partial' : 'ok'], [`${k}_note`, lower(m, 'value') ? gap(m) : m?.note]]; })) }));
   }
-  window.LiveProjectViz = { ago, summary, heatmap, bindHeat, chart, dailyData, skillData, skills, gap, lower, ruleData };
+  window.LiveProjectViz = { ago, summary, projectActivityNote, heatmap, bindHeat, chart, dailyData, skillData, skills, gap, lower, ruleData };
 })();

@@ -153,7 +153,7 @@
       : Number.isFinite(changed) ? `<b>${partial ? '至少 ' : ''}${esc(changed)}</b><small>个项目动过</small>`
       : esc(U.collectionText('近 7 天', summary));
     const note = !hidden && Number.isFinite(changed)
-      ? '<small>按日历算，含今天共 7 天；这几天有提交的项目各算 1 个，合并、机器人和自动记录的不算。跟项目详情里的“影响改动”不是一种算法，两个数别拿来比。</small>' : '';
+      ? `<small>${esc(window.LiveProjectViz.projectActivityNote(summary.changed_7d_scope))}</small>` : '';
     const activityRow = hidden || Number.isFinite(changed) ? `<span><small>近 7 天</small>${activity}</span>` : `<small>${activity}</small>`;
     U.html($('pj-summary'), (frozenOnly ? '' : activityRow + note)
       + `<table class="pj-summary__sizes" aria-describedby="pj-size-count-note"><colgroup><col><col><col><col></colgroup>
