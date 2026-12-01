@@ -740,7 +740,8 @@
         <dl class="phone-details phone-collection-chain">${collectionChain(d)}${phoneAutomatic('32')}</dl>
         <h3 class="use-two__k">最近的空档</h3><ul class="rows">${gaps}</ul>
         ${pcOffline() && runs == null ? '' : `<p class="use-note">个人采集 ${fh(d?.app_version ?? unread(), '采集版本')} · 近 24 小时${fh(runText, '采集次数')}</p>`}${helpers}${sms}
-        <p class="phone-links"><a href="${route('/live/notifications/')}">通知发送回执 ›</a>
+        <p class="phone-links">${d?.task_id ? `<a href="${esc(route(`/live/task/?id=${encodeURIComponent(d.task_id)}#run-results`))}">计划任务里每一轮的记录 ›</a>` : ''}
+          <a href="${route('/live/notifications/')}">通知发送回执 ›</a>
           ${d?.project_href ? `<a href="${esc(route(d.project_href))}">手机日记本 ›</a>` : ''}</p>`;
     }
     if (key === 'battery') return `<dl class="phone-details">
@@ -1026,21 +1027,11 @@
   let lit = false;
   function lightUp() { if (!lit) { lit = true; Light.lightUp([hero, ...board.cards()]); } }
   refresh();
-  // 带 #grp-… 跳来（首页卡上的行）：落到那一组以后，上面几块还会分几拨读完长高（图、列表），把它顶下去；
-  // 落地后 30 秒内上面每长高一次就把它拉回顶上，人自己滚、按键或点了就不再拉（M708）
-  let landKey = '', landUntil = 0;
-  const pinLanding = () => {
-    if (landKey && Date.now() < landUntil) $(`grp-${landKey}`)?.scrollIntoView({ block: 'start', behavior: 'instant' });
-    else landKey = '';
-  };
-  const landOn = key => { landKey = key; landUntil = Date.now() + 30000; requestAnimationFrame(pinLanding); };
-  new ResizeObserver(pinLanding).observe($('stage'));
-  for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) window.addEventListener(event, () => { landKey = ''; }, { passive: true });
+  // 收到组位置编号后先展开，等布局稳定再滚动由实况共用脚本处理。
   const groupHash = () => {
     const key = location.hash.slice(5);
     if (!location.hash.startsWith('#grp-') || !Object.hasOwn(names, key)) return;
     board.open(key, true);
-    landOn(key);
   };
   groupHash();
   window.addEventListener('hashchange', groupHash);

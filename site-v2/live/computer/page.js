@@ -913,6 +913,21 @@
   const refresh = () => keepWeavePosition(() => {
     if (readSavedCharts() !== savedChartPack) paintCharts(false);
     const list = groups(); board.set(list);
+    const disk = metric('disk-free');
+    const drive = [disk?.drive, disk?.note, disk?.label].find(value => typeof value === 'string' && /^[A-Z]\s*[:：]?\s*(?:盘(?:剩余)?)?$/i.test(value.trim()))?.trim()[0].toUpperCase();
+    const diskLinks = $('board').querySelector('[data-key="disk"] .grp__gf');
+    if (diskLinks) {
+      const target = drive ? `storage-disk-${drive}` : 'disks-card';
+      let link = diskLinks.parentElement.querySelector('[data-storage-jump]');
+      if (!link) {
+        link = document.createElement('a');
+        link.dataset.storageJump = '';
+        link.className = 'gf';
+        diskLinks.before(link);
+      }
+      link.href = route('/live/storage/') + '#' + target;
+      link.textContent = drive ? `看 ${drive} 盘 ›` : '每块盘 ›';
+    }
     // 沿用读完后的严重程度顺序，避免「在读」的组和读完的组交换位置。
     const priority = { red: 0, yellow: 1, ok: 2, none: 3 };
     pendingOrder = [...list].sort((a, b) => Number(!!a.adaptive) - Number(!!b.adaptive) || (priority[a.level] ?? 2) - (priority[b.level] ?? 2));
@@ -1109,7 +1124,11 @@
     const label = g => U.fieldHtml(g.name, { name: '检测分组' });
     // 已确认的那组写出是什么（用回包里同一句说明，如“防护状态：有防火墙配置未启用”），读到时刻和谁在处理放括号里；和安全页页顶同一种写法（M1010）
     const said = g => { const why = g.reason ?? g.why, text = why == null ? '' : U.fieldText(why).trim(); return text && text !== U.fieldText(g.name).trim() ? '：' + U.fieldHtml(why, { name: '异常说明' }) : ''; };
-    const confirmed = groups.confirmed.map(g => g.key === 'network' ? networkLoss(g) : g).map(g => `${label(g)}${said(g)}（${[at(g) && esc(at(g)) + ' 读到', who(g)].filter(Boolean).join('，')}）`);
+    const confirmed = groups.confirmed.map(g => g.key === 'network' ? networkLoss(g) : g).map(g => {
+      const summary = label(g) + said(g);
+      const heading = g.key === 'protection' ? `<a href="${esc(route('/live/security/') + '#grp-protection')}">${summary} ›</a>` : summary;
+      return `${heading}（${[at(g) && esc(at(g)) + ' 读到', who(g)].filter(Boolean).join('，')}）`;
+    });
     const unread = g => {
       if (readingRecovered(g.key, g)) return [];
       const m = LIGHT_READINGS[g.key] && metric(LIGHT_READINGS[g.key]);
