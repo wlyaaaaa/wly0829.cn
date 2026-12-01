@@ -164,8 +164,7 @@
   .au-table thead th:nth-child(7) { width: 24px; }
   .au-table td, .au-table th { padding-inline: 6px; }
   .au-name b { white-space: normal; text-wrap: balance; }
-  .au-model-name { display: inline-block; max-width: 100%; overflow: clip; }
-  .au-model-name > .au-nobr { display: inline-block; transform: scaleX(var(--au-model-scale, 1)); transform-origin: left; }
+  .au-table td.au-model { padding-inline-start: 0; word-spacing: -1.6px; }
   .au-now { gap: 6px; }
   .au-table .au-pausebtn { padding-inline: 5px; }
 }
