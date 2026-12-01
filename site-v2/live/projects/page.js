@@ -364,15 +364,16 @@
       return { key: it.id, href: it.href, secret: hidden, group: PHASE_GROUPS[groupOf(it)] || '未分档', cls: 'pj-fig', html: `${status.lamp}${it.href ? `<a class="pj-fig__link" title="${esc(it.name || it.label || it.title || it.id)}" href="${esc(route(it.href))}">${shown} ›</a>` : `<span class="pj-fig__k">${shown}</span>`}${reading}${hasText && window.LiveProjectViz.lower(h, 'value') && window.LiveProjectViz.gap(h) ? `<small class="pj-fig__sub">${dateHtml(U.fieldHtml(window.LiveProjectViz.gap(h), { name: '读数说明', kind: viewer }))}</small>` : ''}${recent(it)}${phase ? `<small class="pj-fig__sub">${U.fieldHtml(phase, { name: '项目分档', kind: viewer })}</small>` : ''}${status.note ? `<small class="pj-fig__sub">${dateHtml(status.note)}</small>` : ''}${note ? `<small class="pj-fig__mark">${note}</small>` : ''}` };
     }), '没有在用的项目');
   }
-  function shortText(value, { keepChangeWords = false, ...options }) {
+  function shortText(value, { keepChangeWords = false, changeHref, ...options }) {
     const html = dateHtml(U.fieldHtml(value, options)), plain = dateWords(U.fieldText(value, options.kind));
     const full = keepChangeWords
       ? html.replace(/<[^>]+>|一次|讲解页|收工|补跑一轮/g, word => word.startsWith('<') ? word : `<span class="pj-change-word">${word}</span>`)
       : html;
     const first = plain.match(/^[^。！？\n]*[。！？]?/)?.[0] || plain;
     const preview = keepChangeWords ? first : [...first].slice(0, 80).join('');
-    if (preview === plain) return full;
-    return `<details class="pj-short" data-fold-anchor><summary><span>${esc(preview)}${preview.length < first.length ? '…' : ''}</span><span class="more"><span class="disclosure-closed">展开全文</span><span class="disclosure-open">收起全文</span> <span class="more__chev" aria-hidden="true">›</span></span></summary><div class="row__sub">${full}</div></details>`;
+    const link = text => changeHref ? `<a href="${esc(route(changeHref))}">${text} <span class="more__chev" aria-hidden="true">›</span></a>` : text;
+    if (preview === plain) return link(full);
+    return `<details class="pj-short" data-fold-anchor><summary><span>${link(esc(preview) + (preview.length < first.length ? '…' : ''))}</span><span class="more"><span class="disclosure-closed">展开全文</span><span class="disclosure-open">收起全文</span> <span class="more__chev" aria-hidden="true">›</span></span></summary><div class="row__sub">${full}</div></details>`;
   }
   function renderFrozen(items) {
     fill('frozen', items?.filter(it => it.name || it.label).map(it => {
@@ -389,7 +390,8 @@
   const changeRow = it => ({ key: it.id, project: it.project, group: it.project || it.id, groupLabel: it.name, secret: secretName(it.name, changeViewer),
     href: it.href || (it.project ? `/live/project/?id=${encodeURIComponent(it.project)}` : ''),
     cls: 'row row--flat pj-item pj-item--change',
-    html: `<div class="row__text"><div class="row__sub">${keepRosterUnits(shortText((typeof it.text === 'string' ? display(it.text) : it.text) || (U.offline?.() ? '' : '这条变化缺说明'), { name: '项目变化', kind: changeViewer, keepChangeWords: true }))}</div></div><span class="pj-at">${it.at ? stamp(it.at) : ''}</span>` });
+    html: `<div class="row__text"><div class="row__sub">${keepRosterUnits(shortText((typeof it.text === 'string' ? display(it.text) : it.text) || (U.offline?.() ? '' : '这条变化缺说明'), { name: '项目变化', kind: changeViewer, keepChangeWords: true,
+      changeHref: it.project && it.text && !secretName(it.name, changeViewer) && !secretName(it.text, changeViewer) ? `/live/project/?id=${encodeURIComponent(it.project)}#changes` : '' }))}</div></div><span class="pj-at">${it.at ? stamp(it.at) : ''}</span>` });
   // 全部变化、成品两块标题右边一排“近 7 天｜近 30 天｜全部”，默认近 7 天（本人 11-24 20:34）；样子和智能体页工期、工作量、钩子那三排一样（index.html 的 .pj-tseg）。
   // 近 7 天照旧用变化接口和名册送来的那份；近 30 天、全部点了才读 projects/changes?range=、projects/artifacts?range=（翻页同样带 cursor）。
   // 回包里 range 和点的那档对得上才用；后台还没给就写“后台还没送来”，不拿近 7 天的数顶上。
@@ -515,17 +517,11 @@
     // 原来在整块上再接一遍 bindHeat，点右半的格子时左半同一位置会多冒一个读数小条。
     halves.forEach((half, i) => half.addEventListener('click', e => { if (e.isTrusted && e.target.closest('button.pj-heat-cell')) halves[1 - i].querySelector('button.pj-heat-cell.is-picked')?.click(); }));
   }
-  let extraLanded = false;
   function renderOverview(d) {
     if (frozenOnly) return;
     const fresh = lastOverview && d?.recent_artifacts?.at !== lastOverview.recent_artifacts?.at;
     lastOverview = d; drawProjectExtras(d);
     if (fresh) refreshRanges('artifacts');
-    const target = /^#(?:unpushed|recent-artifacts)$/.test(location.hash) && $(location.hash.slice(1));
-    if (!extraLanded && target && !target.hidden) {
-      extraLanded = true;
-      requestAnimationFrame(() => target.scrollIntoView());
-    }
     const activity = $('activity-chart'), offline = U.offline?.();
     $('activity').querySelector('.part').hidden = false;
     if (!offline && !d?.activity) U.html(activity, '<p class="pj-note">近 30 天项目活跃统计待更新</p>');
@@ -751,7 +747,11 @@
     data: remember('home', (d, meta) => {
       viewer = homeViewer = meta.viewer?.kind || 'public'; home = d?.projects; if (p.has('fixture')) renderOverview(home); renderHead();
       if (changeRows?.length) renderChanges();  // 变化先到时名字还没有，项目名到了重画
-      $('published').textContent = d?.published ? `网站上次发布 ${stamp(d.published)}` : '';
+      const published = d?.published ? `网站上次发布 ${stamp(d.published)}` : '';
+      const site = home?.site_project_id || 'wly0829.cn';
+      U.html($('published'), published
+        ? `<a class="head__tail--link" href="${esc(route(`/live/project/?id=${encodeURIComponent(site)}#website-status`))}">${esc(published)} ›</a>`
+        : esc(published));
       if (d) homeRead.done();
       if (p.has('fixture') && !frozenOnly) {
         update('active', () => renderActive(home?.items)); if (d) reads.active.done();

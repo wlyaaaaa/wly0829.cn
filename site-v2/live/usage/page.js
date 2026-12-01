@@ -149,8 +149,9 @@
     const comparable = window.UsageUnion?.comparable(d?.comparison) !== false;
     const said = [...reasons, attention > 0 && `${attention} 组要留意`, s && comparable && !S.partial(s, 'active') && !S.partial(s.before, 'active') && versus(s.active, s.before?.active, '用了'), top && `${lowerRows(d.apps, 'seconds') ? '记录里排在前面的是' : '用得最多的是'} ${sp(top.name)}（${read(top, 'seconds')}）`].filter(Boolean);
     const visibility = d?.namesHidden ? U.fieldHtml({ visibility: 'owner' }, { name: '部分使用记录的名称', place: 'body', kind: viewer }) : '';
-    part('note').hidden = !(said.length || visibility || U.status(d).note);
-    U.html(part('note'), U.status(d).note + said.map((x) => `<span>${U.fieldHtml(x, { name: '使用概况', kind: viewer })}</span>`).join('') + visibility);
+    part('note').hidden = false;
+    const phone = `<span><a href="${esc(route('/live/phone/') + '#grp-usage')}">手机和电脑的时间轴 ›</a></span>`;
+    U.html(part('note'), U.status(d).note + said.map((x) => `<span>${U.fieldHtml(x, { name: '使用概况', kind: viewer })}</span>`).join('') + visibility + phone);
     renderLinks(d);
   }
   function renderLinks(d) {
