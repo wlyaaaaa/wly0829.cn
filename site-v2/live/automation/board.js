@@ -739,7 +739,7 @@
     const [model, effort] = [choice.model, choice.effort].filter(Boolean).map(esc);
     const family = R.agentsPath(R.familyOf(choice));
     const arrow = family ? '&nbsp;›' : '';
-    const text = `<span class="au-model-name"><span class="au-nobr">${model}${effort ? '&#8239;·' : arrow}</span></span>${effort ? `<wbr> <span class="au-nobr">${effort}${arrow}</span>` : ''}`;
+    const text = model.replace(/\S+/g, word => `<span class="au-nobr">${word}</span>`) + (effort ? `&#8239;· <span class="au-nobr">${effort}${arrow}</span>` : arrow);
     return (family ? link(family, text) : text) + (old ? ` <span class="au-nobr">${P.readingNote(old)}</span>` : '');
   }
   // 类别表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页。
@@ -829,9 +829,6 @@
 
   let drawn = false;
   function measureResults() {
-    for (const name of page.root.querySelectorAll('.au-model-name')) {
-      if (name.clientWidth) name.style.setProperty('--au-model-scale', Math.min(1, name.clientWidth / (name.firstElementChild.offsetWidth || 1)));
-    }
     for (const button of page.root.querySelectorAll('[data-last-result]')) {
       const summary = button.previousElementSibling;
       const long = summary.scrollHeight > parseFloat(getComputedStyle(summary).lineHeight) * 4 + 1;
