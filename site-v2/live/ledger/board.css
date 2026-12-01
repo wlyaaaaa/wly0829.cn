@@ -19,8 +19,15 @@
 .lg-cell .tp-big small { margin-left: 4px; font-family: var(--sans); font-size: 18px; font-weight: 600; }
 .lg-hand { font-size: 88px; }
 @media (max-width: 1150px) {
+  .lg-top { grid-template-columns: minmax(0, .78fr) minmax(0, 1.52fr) minmax(0, 1.46fr) minmax(0, 1.04fr); gap: 12px; }
+  .lg-top > .lg-cell { padding: 15px 13px; }
   #tp-root p.lg-hand { font-size: clamp(28px, 3.8vw, 50px); text-wrap: nowrap; }
   .lg-cell .lg-hand small { font-size: 15px; }
+  .lg-cell.lg-stat-chart .tp-chart { margin-top: 4px; }
+  .lg-stat-chart svg.tp-chart text { font-size: 14px; }
+  .lg-cell .lg-average { display: flex; align-items: baseline; gap: 4px; font-size: clamp(32px, 5vw, 56px); }
+  .lg-cell .lg-average small { margin-left: 0; }
+  .lg-average + .tp-chart text[text-anchor="middle"]:not([style]) { font-size: 12.5px; letter-spacing: -.45px; }
 }
 .lg-cell .tp-chart { width: 100%; height: auto; margin-top: auto; }
 .lg-cell .tp-legend { margin-top: 6px; }

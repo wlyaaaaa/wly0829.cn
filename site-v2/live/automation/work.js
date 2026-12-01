@@ -167,7 +167,8 @@
     const info = words(row.period || row.trigger, at ? `上次 ${at}` : row.gap,
       Number.isInteger(row.plan_count) ? `写回 ${row.plan_count} 份` : state_text, row.next_at && `下次 ${when(row.next_at)}`);
     const name = P.keepWords(field(row.label || row.title, '来源名称'));
-    const source = row.id === 'website-release' ? link(route('/live/project/?id=wly0829.cn#website-status'), `${name}&nbsp;›`) : name;
+    const target = { 'website-release': 'website-status', 'website-monitor': 'external' }[row.id];
+    const source = target ? link(route(`/live/project/?id=wly0829.cn#${target}`), `${name}&nbsp;›`) : name;
     const landed = anchor && location.hash === `#${anchor}`;
     return `<li${anchor ? ` id="${esc(anchor)}"` : ''}${landed ? ' class="aw-source--landed"' : ''}><b>${lamp(row)}<span>${source}</span></b><span>${P.keepWords(asOwner(info))}</span>${row.purpose ? `<small>${P.keepWords(asOwner(field(row.purpose)))}</small>` : ''}</li>`;
   }
@@ -287,27 +288,46 @@
   const facts = rows => list(rows).filter(row => row.text).map(row => {
     const text = row.label === '原证据' && row.text === '结果连续读不到'
       ? '计划任务连续两次没有交回运行结果。' : row.text;
-    return `<div><dt>${field(row.label)}</dt><dd>${field(text, row.label)}</dd></div>`;
+    const tag = audience === 'owner' ? U.visitorLabel(row, 'text', row.label, audience) : '';
+    return `<div><dt>${field(row.label)}</dt><dd>${field(text, row.label)}${tag ? ` ${tag}` : ''}</dd></div>`;
   }).join('');
+  function roundOutcome(run, verification) {
+    const business = run.proof?.business;
+    return verification && run.verdict === 'not_fixed' && (!business || business === '没修好')
+      ? '还不能确认' : business || verdict(run.verdict);
+  }
+  function roundResult(run, verification, prior) {
+    const host = run.proof?.host || execution(run.execution), outcome = roundOutcome(run, verification);
+    const labels = facts([{ label: '运行结果', text: host }, { label: '这轮交出什么', text: run.deliverable || run.proof?.action },
+      { label: verification ? '核实结论' : '原问题验收', text: outcome }, { label: '谁验的', text: run.verified_by }, { label: '结束时间', text: at(run.end_at) },
+      { label: '上次原问题验收', text: !outcome && prior && roundOutcome(prior, false) },
+      ...list(run.facts).filter(fact => !['这轮交付', '验收人'].includes(fact.label))]);
+    const title = words(run.label, !run.end_at && run.executor !== '派活程序' && run.chat_state_text, ...chatActivity(run), outcome || host)
+      .replace(/<[^>]*>|上次动静/g, part => part.startsWith('<') ? part : '<span class="live-unit">上次动静</span>');
+    return { title, body: labels ? `<dl class="aw-facts">${labels}</dl>` : empty('还没有本轮结果') };
+  }
   function rounds(data, row) {
     const events = list(data.rounds), open = !['done', 'decided'].includes(row.group);
     const verification = row.type_id === 'acceptance';
+    const ledger = new URL(route(data.ledger_href) || '/', location.origin);
+    const ledgerId = ledger.searchParams.get('id');
+    if (!verification && row.type_id !== 'improvements' && ledgerId && ledgerId === (row.id || work) && ['/live/ledger/', '/live/issue/'].includes(ledger.pathname)) {
+      const href = route('/live/issue/#steps', { id: ledgerId });
+      const latest = events.at(-1), prior = events.findLast(run => run !== latest && roundOutcome(run, false));
+      const result = latest && roundResult(latest, false, prior);
+      const body = result ? `<p class="aw-step"><time>${when(latest.at)}</time><span>${result.title}</span></p>${result.body}` : '';
+      return `${body}<p>${link(href, '到这一件看每一轮&nbsp;›', 'aw-more-link')}</p>`;
+    }
     const step = last => last ? open ? 'is-current' : 'is-latest' : 'is-past';
     const arrival = row.first_at ? `<li class="${step(!events.length)}"><p class="aw-step"><time>${when(row.first_at)}</time><span>发现这件活</span></p></li>` : '';
     const lastLabel = String(events.at(-1)?.label || '');
     const coming = open && !verification ? [...(/验/.test(lastLabel) ? [] : ['独立验收']), '关单'] : [];
     return `<ol class="aw-timeline">${arrival}${events.map((run, i) => {
-      const host = run.proof?.host || execution(run.execution);
-      const business = run.proof?.business;
-      const outcome = verification && run.verdict === 'not_fixed' && (!business || business === '没修好')
-        ? '还不能确认' : business || verdict(run.verdict);
-      const labels = facts([{ label: '运行结果', text: host }, { label: '这轮交出什么', text: run.deliverable || run.proof?.action },
-        { label: verification ? '核实结论' : '原问题验收', text: outcome }, { label: '谁验的', text: run.verified_by }, { label: '结束时间', text: at(run.end_at) },
-        ...list(run.facts).filter(fact => !['这轮交付', '验收人'].includes(fact.label))]);
+      const result = roundResult(run, verification);
       const latest = i + 1 === events.length;
       return `<li id="round-${esc(run.id)}" class="${step(latest)}">
-        <details data-fold-anchor${latest ? ' open' : ''}><summary class="aw-step"><time>${when(run.at)}</time><span>${words(run.label, !run.end_at && run.executor !== '派活程序' && run.chat_state_text, ...chatActivity(run), outcome || host)}</span></summary>
-        ${labels ? `<dl class="aw-facts">${labels}</dl>` : empty('还没有本轮结果')}</details></li>`;
+        <details data-fold-anchor${latest ? ' open' : ''}><summary class="aw-step"><time>${when(run.at)}</time><span>${result.title}</span></summary>
+        ${result.body}</details></li>`;
     }).join('')}${coming.map(name => `<li class="is-future"><p class="aw-step"><span>${name}</span></p></li>`).join('')}</ol>`;
   }
   // 修理路线和结果分别读这件的回执。
