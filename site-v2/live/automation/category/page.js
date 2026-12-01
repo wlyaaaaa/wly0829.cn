@@ -44,7 +44,7 @@
     const card = p.reason === 'login';
     const text = card ? '' : U.fieldText(p.text, viewer).replace(/^停着[：:，,]\s*/, '');
     const since = p.started_at && !(text && text.includes(T.clock(p.started_at))) ? ` · ${esc(when(p.started_at))} 起` : '';
-    return (card ? link(p.href || '/live/items/', `登录过期，登录命令在等${you()}的事里 ›`, 'tp-link au-warn') : esc(text || '额度用完')) + since + (known(p.check_count) ? ` · 期间看了 ${int(p.check_count)} 次` : '');
+    return (card ? link(p.href || '/live/items/', `登录过期，登录命令在等${you()}的事里 ›`, 'tp-link au-warn') : esc(text || '额度用完')) + since + (known(p.check_count) && !text.includes('期间看了') ? ` · 期间看了 ${int(p.check_count)} 次` : ''); // 后台的字里已写就不再补（同总览 checks）
   }
 
   // —— 一轮的样子：灯、几个字的结局 ——
