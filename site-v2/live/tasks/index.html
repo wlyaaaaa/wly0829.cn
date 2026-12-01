@@ -57,6 +57,9 @@
 .page--tasks .lb-card__head { min-height: 98px; padding-right: calc(34% + 14px); }
 .page--tasks .lb-card__words { padding-right: 0; }
 .page--tasks .lb-card[data-art="daily"] .lb-card__head { padding-right: calc(32% + 10px); }
+/* 卡头字多、变高时，插画按高放大会伸到字底下（用途未登记的长编号压住插画，M878）：插画只在字栏右边那块里缩放，淡出的边照旧 */
+.page--tasks .lb-card__art { box-sizing: border-box; padding-left: calc(8% - 10px); background-origin: content-box; }
+.page--tasks .lb-card[data-art="daily"] .lb-card__art { padding-left: calc(10% - 6px); }
 .page--tasks #groups .lb { grid-auto-rows: auto; grid-auto-flow: row; row-gap: var(--lb-gap); }
 .page--tasks #groups .lb > .lb-card { align-self: stretch; grid-row-end: auto !important; }
 /* 有一张卡展开时，同一排别的卡不跟着拉长 */
