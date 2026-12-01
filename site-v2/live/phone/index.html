@@ -42,6 +42,11 @@
   -webkit-mask-image:var(--phone-art-fade);
   mask-image:var(--phone-art-fade);
 }
+/* 页头插画按 3:1 居中，卡比画高时上下各露一截空：上下边也淡出，不留一刀硬边（M1238）。读数标签按画幅定位，所以不改成铺满裁切。 */
+.page--phone .card--machine .mach > img {
+  -webkit-mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);
+  mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);
+}
 .phone-unread .head__lead { color:var(--muted); }
 .page--phone .phone-range { display:flex; align-items:center; justify-content:space-between; gap:20px; margin:0 0 18px; font-size:14px; }
 .page--phone .phone-gap { position:absolute; top:50%; transform:translateY(-50%); text-align:center; color:var(--ink-soft); font-size:12px; white-space:nowrap; pointer-events:none; }
