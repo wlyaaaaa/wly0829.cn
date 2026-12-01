@@ -105,8 +105,8 @@
 .page--items .lbp-title p > span { display: inline-block; }
 .page--items #closed[data-wide] .lb-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
 .page--items #closed[data-wide] .lb-rows:not(:has(> .lb-item:nth-child(4))) { grid-template-columns: minmax(0, 1fr); }
-/* 同一排两张卡等高时，矮的那张按钮紧跟自己的说明，不沉到卡底（M1543） */
-.page--items #closed .lb-item { align-content: start; }
+/* 窄栏（859 宽以下）按钮排到说明下面时，同一排两张卡等高，矮的那张按钮紧跟自己的说明，不沉到卡底（M1543）；宽栏按钮在右边，照旧 */
+@container (max-width: 859px) { .page--items #groups #closed[data-wide] .lb-item { align-content: start; } }
 .page--items #closed .lb-item:has(a.row__title) { position: relative; }
 .page--items #closed .lb-item a.row__title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: 1; }
 .page--items #closed .lb-item a.row__title:focus-visible { outline: none; }
