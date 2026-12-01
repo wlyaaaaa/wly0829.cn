@@ -73,6 +73,8 @@
 @media (max-width: 1279px) {
   .page--tasks #groups .lb:not(.is-single) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .page--tasks #groups .lb.task-pair:not(.is-single) > [data-key="vendor"]:nth-child(2n of .lb-card:not([hidden])) { grid-column: 1 !important; }
+  /* 窄窗下「第三方软件自带」卡头说明只在标点和空格处折行，“每日助手”不拆成“每日助／手”（M1575） */
+  .page--tasks .lb-card[data-key="vendor"] .lb-card__sub { word-break: keep-all; overflow-wrap: anywhere; }
 }
 .page--tasks .task-compact { min-height: 46px; padding-block: 5px; }
 .task-compact .lb-cell--name p { margin: 0; }
