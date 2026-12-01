@@ -33,3 +33,7 @@
 [data-record="issue"] .dossier__grid[data-shape="two"]:has(.dossier-card--why:not([hidden])):has(#questions:not([hidden])) > .dossier__side { grid-row-end: span 2; }
 [data-record="issue"] .dossier__grid[data-shape="two"] .dossier__main > :is(#history-box, #coverage) { grid-column: 1 / -1; }
 .card--record.is-lit .rec-outcome::after { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-base) 12%, transparent), 0 0 8px color-mix(in srgb, var(--l-glow) 35%, transparent); }
+
+/* “为什么”卡窄时（900 宽左右两栏），右边给画留的空按卡宽缩、画跟着缩，正文不挤成左边一小条；宽卡照旧留 250px、画 330px（M1543） */
+[data-record="item"] .dossier__main .dossier-card--why { padding-right: min(250px, 33%); }
+[data-record="item"] .dossier__main .dossier-card--why .dossier-card__art { width: min(330px, 52%); }

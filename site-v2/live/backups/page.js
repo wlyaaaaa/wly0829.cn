@@ -323,7 +323,7 @@
     const local = Object.hasOwn(supplied, 'local_only') ? supplied : { local_only: fromRows('local_copy_no_cloud'), q: unknown > 0 ? 'partial' : 'ok' };
     const notices = d.read_error === true ? cutoffParts(state.note) : [state.note];
     const stateNote = [...notices, d.attention_count > 0 && `${esc(d.attention_count)} 类亮红灯或黄灯`].filter(Boolean).join(' · ');
-    U.html($('note'), wrapSummary([esc(counts), stateNote.replace(/\d+ 项读数不完整/g, '<span class="backup-unit">$&</span>')].filter(Boolean).join(' · '))); $('note').hidden = !counts && !stateNote;
+    U.html($('note'), wrapSummary([counts && counts.split(' · ').map(tableUnit).join(' · '), stateNote.replace(/\d+ 项读数(?:不完整|还不能确认)/g, '<span class="backup-unit">$&</span>')].filter(Boolean).join(' · '))); $('note').hidden = !counts && !stateNote;
     L.tone(hero, d); homeRead.done();
     const hConfirmed = copy => copy && copy.required !== false && copy.retired !== true && (
       Object.hasOwn(copy, 'confirmed_state') || Object.hasOwn(copy, 'confirmed_at')

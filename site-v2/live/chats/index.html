@@ -61,6 +61,10 @@
 .chat-think__toggle[aria-expanded="true"] + .chat-think__full { display: block; }
 .page--chats .chat-think--fits > .chat-think__toggle { display: none; }
 .page--chats .lb-item .helpers { margin-top: 8px; }
+/* 帮手行：名字和型号整段放不下时，时刻和“做完了”一起排到下一行、结局靠右，不压在型号上；放得下时和原来一样一行（M1545） */
+.page--chats .helper:has(> div + .helper__at:last-child) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .3em; }
+.page--chats .helper:has(> div + .helper__at:last-child) > div { display: contents; }
+.page--chats .helper:has(> div + .helper__at:last-child) > .helper__at:last-child { margin-left: auto; padding-left: 12px; }
 .page--chats .lb-card__note { margin: 0 22px 14px; }
 /* 页头卡、三家额度那一排、统计卡、最下面“近 30 天”那张跟中间四栏一样宽（四栏有意跟自动任务页一样宽，不动；主控 11-26 06:15 记的老毛病）；只改宽度，卡里的排法不动 */
 .page--chats :is(#hero, #chat-quota, #chat-pins, .chat-stats) { --wide: min(1856px, calc(100vw - 64px)); margin-inline: calc((var(--col) - var(--wide)) / 2); }
