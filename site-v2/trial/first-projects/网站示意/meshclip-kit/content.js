@@ -8,6 +8,7 @@ window.PROJECT_CONFIG = {
   "background": "assets/background.webp",
   "projectNav": "project",
   "buttonArt": {
+    "看本项目实况": ["cover-live-v1.webp", "12rem"],
     "去〔电脑大本营〕项目页": [
       "go-computer-v1.compressed.webp",
       "16rem"
@@ -339,3 +340,7 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #project-01 .picture-actions > a[href^="/live/project/"] > img { transform: scaleY(1.325); }
+` }));

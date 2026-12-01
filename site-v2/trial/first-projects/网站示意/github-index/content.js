@@ -8,6 +8,7 @@ window.PROJECT_CONFIG = {
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
   "buttonArt": {
+    "看本项目实况": ["cover-live-v3.webp", "5.9375rem"],
     "去〔项目把门〕技能页": [
       "go-project-gate-v1.compressed.webp",
       "10rem"
@@ -160,6 +161,7 @@ window.PAGE_DATA = {
     {
       "id": "project-01",
       "title": "封面",
+      "buttonArea": [1.55, 5.4, 28],
       "image": "assets/总览-01-v1.webp",
       "width": 1983,
       "height": 793,
@@ -254,3 +256,11 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #project-01 .picture-actions { gap: .72rem; }
+  #project-01 .picture-actions > .pill--art { width: 8.625rem; height: 1.5625rem; }
+  #project-01 .picture-actions > .pill--art:nth-child(2) { width: 9rem; }
+  #project-01 .picture-actions > a[href^="/live/project/"] { width: var(--button-width); }
+  #project-01 .picture-actions > .pill--art:not([href^="/live/project/"]) > img { object-fit: fill; }
+` }));
