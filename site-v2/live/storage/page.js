@@ -11,6 +11,7 @@
   let storage = null, viewer = 'public', lit = false, snapshotId, readAt;
   const field = (value, label) => K.field(value, label, viewer);
   const htmlField = (value, label) => esc(field(value, label));
+  const keepTotal = html => html.replace(/全盘(?:合计)?|合计/g, '<span style="white-space:nowrap">$&</span>');
   const hiddenCount = (id, text) => { $(id).textContent = text; $(id).hidden = !text; };
   function fieldValue(value, label, format) {
     const text = field(value, label), raw = K.raw(value);
@@ -314,8 +315,8 @@
       const bar = Math.max(0, usageBytes(c)) / maxUsage * 100;
       const amount = esc(fieldValue(c.bytes, '分类占用', n => bytes(n, c, 'bytes'))) ||
         (c.id === 'recovery_versions' ? '各盘恢复包的大小待更新' : '占用量待更新');
-      return `<li id="cleanup-${esc(c.id)}"><details data-key="${esc(c.id)}"><summary class="st-use"><span>${htmlField(c.name || c.label, '分类名称')}</span><span class="st-use__bar" aria-hidden="true"><i style="width:${bar}%"></i></span><strong>${amount}</strong>${tag ? `<span class="st-tag">${esc(tag)}</span>` : '<span></span>'}<span class="st-use__arrow" aria-hidden="true">›</span></summary>
-        <div class="st-use__detail">${[esc(usage).replace(/全盘(?:合计)?|合计/g, '<span style="white-space:nowrap">$&</span>'), esc(change), ...local].filter(Boolean).map(note => `<p class="row__sub">${note}</p>`).join('')}</div></details></li>`;
+      return `<li id="cleanup-${esc(c.id)}"><details data-key="${esc(c.id)}"><summary class="st-use"><span>${keepTotal(htmlField(c.name || c.label, '分类名称'))}</span><span class="st-use__bar" aria-hidden="true"><i style="width:${bar}%"></i></span><strong>${amount}</strong>${tag ? `<span class="st-tag">${esc(tag)}</span>` : '<span></span>'}<span class="st-use__arrow" aria-hidden="true">›</span></summary>
+        <div class="st-use__detail">${[keepTotal(esc(usage)), esc(change), ...local].filter(Boolean).map(note => `<p class="row__sub">${note}</p>`).join('')}</div></details></li>`;
     }, hidden);
     U.html($('measured'), measurement(d));
     if (!lit) { lit = true; Light.lightUp([hero, $('cleanup-card'), $('disks'), $('categories'), $('notices')]); }
