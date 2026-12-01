@@ -266,3 +266,13 @@
   .page--computer .grp__chips .vz-chip-cell__v .vz-reading__value > small { font-size: 12px; }
   .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__k { white-space: nowrap; }
 }
+
+/* “谁在占”（M1215）：按每一栏的实际宽度，不看窗口宽。栏窄到程序名放不下时，占用挪到程序名下面，名字整个露出来、只在词之间折；
+   栏够宽（1920、2560、1440 宽都是 327px 以上）照旧一行，样子不变。 */
+.page--computer .grp[data-key="apps"] .grp-trio > * { container: apps-col / inline-size; }
+@container apps-col (max-width: 256px) {
+  .page--computer .grp[data-key="apps"] .vz-rank.has-mark .vz-rank__row { grid-template-columns: 30px minmax(0, 1fr); gap: 2px 8px; padding-right: 8px; }
+  .page--computer .grp[data-key="apps"] .vz-rank__row > .vz-mark { grid-row: 1 / span 2; }
+  .page--computer .grp[data-key="apps"] .vz-rank__row > :is(.vz-rank__name, .vz-rank__v) { grid-column: 2; justify-self: start; }
+  .page--computer .grp[data-key="apps"] .vz-rank__label { white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; }
+}
