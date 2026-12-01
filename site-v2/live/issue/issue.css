@@ -53,6 +53,7 @@
 /* 右边三张小卡 */
 .iss-side { padding: 18px 24px 20px; }
 .iss-side > p { margin: 0; font-size: 15px; line-height: 25px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.iss-source-note { display: block; margin: 2px 0 0; font-size: 13.5px; line-height: 24px; color: var(--muted); text-wrap: wrap; }
 @media (max-width: 1024px) {
   .iss-side > p.iss-source-tagged { text-wrap: balance; }
   .page--live .iss-source-tagged > .live-mark.live-mark--rewritten { margin-inline-start: 0; }
