@@ -296,7 +296,7 @@
   const gb = v => v / 2 ** 30;
   const pressureLine = () => 'mem-pressure';
   const bucket = s => s?.id === 'disk-free' && s.chart_window?.bucket_seconds === DAY ? '日值'
-    : ({ hour_mean: '小时均值', minute_mean: '分钟均值', five_minute_sample: '每 5 分钟一次', daily_sustained_load_mean: '高负载日均', daily_load_mean: '上次高负载日均', daily: '日值' })[s?.aggregation] || (s?.group === '长期' ? '高负载日均' : span === '7d' ? '小时均值' : '分钟均值');
+    : ({ hour_mean: '小时均值', minute_mean: '分钟均值', five_minute_sample: '每 5\u00a0分钟一次', daily_sustained_load_mean: '高负载日均', daily_load_mean: '上次高负载日均', daily: '日值' })[s?.aggregation] || (s?.group === '长期' ? '高负载日均' : span === '7d' ? '小时均值' : '分钟均值');
   const weaveBucket = () => span === '7d' ? '小时均值' : '分钟均值';
   const historyName = s => typeof s?.basis === 'string' && s.basis.includes(' · ') ? s.basis.split(' · ')[0] : OLD_HISTORY[s?.id];
   function hottestReadDisk() {
@@ -325,7 +325,7 @@
     const text = id === 'threads' ? `${Math.round(value).toLocaleString('en-US')} ${unit || '个'}` : id === 'net-loss' && unit === '%' && !Stat.partial(m) ? lossText(value) : Stat.partial(m) ? Stat.text(value, unit, m) : undefined;
     const origin = m.timestamp_basis === 'provider_read' ? '传感器读回' : '实测';
     const caption = disk ? (offline() ? '上次已读盘最高温' : '已读盘最高温')
-      : [id === 'net-jitter' ? '最近 15 次探测' : ratio ? '按已用／总容量' : '', (stale(m) || offline() || m.read_error === true ? '上次' : '') + origin].filter(Boolean).join(' · ');
+      : [id === 'net-jitter' ? '最近 15\u00a0次探测' : ratio ? '按已用／总容量' : '', (stale(m) || offline() || m.read_error === true ? '上次' : '') + origin].filter(Boolean).join(' · ');
     return { value, unit, at: stamp, caption, text, basis: m.basis, gap: Stat.gap(m) };
   }
   const sameBasis = (live, s) => !!live?.basis && s?.basis === live.basis;
@@ -1057,8 +1057,20 @@
     }
     return up?.value && typeof up.value === 'object' ? up.value : up?.value != null ? `${Stat.text(up.value, up.unit, up)} · 连续开机${Stat.gap(up) ? ` · ${Stat.gap(up)}` : ''}` : tagText('cpu') || (offline() ? '电脑' : U.collectionText());
   }
-  const keepHeroWords = html => html.replace(/<[^>]*>|\d{1,2}:\d{2}(?::\d{2})?|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
-    token => token.startsWith('<') ? token : `<span class="live-unit">${token}</span>`);
+  // 首卡、画上浮签和串流说明只在词与词之间换行：词、时刻、数和单位各自连在一起，分隔点跟着前一个词、不落到行首（M1172、M1540）
+  const heroSeg = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
+  const heroKeep = /(\d{1,2}:\d{2}(?::\d{2})?|\d+(?:[.,]\d+)*\s?(?:[GMKT]?B(?:\/s)?|ms|[GM]?Hz|W|%|℃|小时|分钟|秒|天|个|项|组|次)(?![A-Za-z])|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|哪几个|卡顿|确认|读到|接手|运行)/;
+  const heroRun = run => {
+    if (run.length <= 4 || !heroSeg) return `<span class="live-unit">${run}</span>`;
+    const parts = [];
+    for (const { segment } of heroSeg.segment(run)) {
+      if (segment.length === 1 && parts.length && parts[parts.length - 1].length < 4) parts[parts.length - 1] += segment; else parts.push(segment);
+    }
+    return parts.map(part => part.length > 1 ? `<span class="live-unit">${part}</span>` : part).join('');
+  };
+  const heroWords = text => text.replace(/[\u3400-\u9fff]+/g, heroRun);
+  const keepHeroWords = html => html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token
+    : token.replaceAll(' · ', '\u00a0· ').replaceAll(' ›', '\u00a0›').split(heroKeep).map((part, i) => i % 2 ? `<span class="live-unit">${part}</span>` : heroWords(part)).join(''));
   function renderCount(c) {
     const extra = ['yellow', 'red'].includes(computer?.stability?.level) ? [{ key: 'stability', name: '台式机稳定性', level: computer.stability.level, reason: computer.stability.text }] : [];
     const remote = (computer?.remote || []).filter(x => x.state === 'offline' || ['yellow', 'red', 'blue'].includes(x.level)).map(x => ({ ...x, key: 'remote-' + x.id, reason: x.why || x.text || '连不上' }));
@@ -1364,7 +1376,7 @@
       const nameNote = [x.name, x.state].map(value => U.fieldHtml(value, { name: '远程入口' })).filter(html => html.includes('live-mark')).join(' · ');
       const stamp = readingStamp(x.state === 'online' && x.authenticated_at || x.at), stampText = stamp && `${esc(stamp)} ${probed ? '探测' : '实测'}`;
       // 串流和旁边两条 MCP 一样标上读到的时刻（M759）。
-      if (x.connection_type === 'moonlight') return `<div class="dev-spec" id="moonlight-stream" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub">${[nameNote, stampText, ...[x.host, x.connect_hint].filter(Boolean).map(value => keepHeroWords(U.fieldHtml(value, { name: '串流连接信息' })))].filter(Boolean).join(' · ')} <a class="more" href="${esc(route('/live/project/?id=sunshine-remote-streaming'))}#now">串流细节 › 随身桌面</a></p>${x.streaming ? window.ComputerDraw10?.streaming(x.streaming, netViewer, streamProject) || '' : ''}</div>`;
+      if (x.connection_type === 'moonlight') return `<div class="dev-spec" id="moonlight-stream" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub">${keepHeroWords([nameNote, stampText, ...[x.host, x.connect_hint].filter(Boolean).map(value => U.fieldHtml(value, { name: '串流连接信息' }))].filter(Boolean).join(' · '))} <a class="more" href="${esc(route('/live/project/?id=sunshine-remote-streaming'))}#now">串流细节 › 随身桌面</a></p>${x.streaming ? window.ComputerDraw10?.streaming(x.streaming, netViewer, streamProject) || '' : ''}</div>`;
       // MCP 接口本身只认 AI 客户端，浏览器打开是一页 405；“MCP 地址”改去连接电脑页，那里写着地址和怎么连。
       const mcpPage = isMcp && !localLink && route(`/mcp/?pc=${x.id === 'secondary-mcp' ? 'sub' : 'main'}`);
       const label = localLink ? '连接电脑 ›' : isMcp ? 'MCP 地址和连法 ›' : href;
