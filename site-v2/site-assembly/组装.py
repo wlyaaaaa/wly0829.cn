@@ -1407,14 +1407,9 @@ def finish_page_heads():
         path.write_text(text, encoding='utf-8')
 
 
-# 1440、900、4K 横竖 150% 中图像内容框的最大 CSS 尺寸，已扣掉边框。
-INTERFACE_GRID_BOX = (336, 243.8125)
-INTERFACE_PROJECT_BOXES = {
-    'steam-millennium-config-backup': (426, 309.265625),
-    'pcconfig': (131.328125, 235.015625),
-    'wly0829.cn': (338, 245.265625),
-}
-# 通行密钥弹窗的卡片沿用已采用的横裁，弹窗仍读取整张竖图。
+# 缩略图按长边出档，最后一档是原图或已选取景的实际尺寸。
+INTERFACE_THUMB_EDGES = (384, 640, 960, 1440, 2160)
+# 卡片沿用已选取景，弹窗读取整张原图。
 INTERFACE_CROPS = {
     '/live/project/interfaces/ai-cli-profile-manager/01.webp': (8, 208, 1200, 798),
     '/live/project/interfaces/passwordcenter/01.webp': (44, 278, 850, 752),
@@ -1425,19 +1420,65 @@ INTERFACE_CROPS = {
 }
 
 
-def interface_thumb_width(project, index, count, image):
-    if project == 'agents':
-        page_count = min(4, count - (index // 4) * 4)
-        if page_count == 4:
-            box = (181.1875, 110)
-        else:
-            # 少于四张时图片框高度随相邻卡片伸展，按列宽封顶。
-            box = (376.359375 if page_count <= 2 else 181.1875, math.inf)
-    elif count == 1:
-        box = (770.796875, math.inf)
-    else:
-        box = INTERFACE_PROJECT_BOXES.get(project, INTERFACE_GRID_BOX)
-    return math.ceil(2 * min(box[0], box[1] * image.width / image.height))
+def encode_interface_thumb(image, size, budget):
+    resized = image.resize(size, Image.LANCZOS)
+    options = [{'quality': 82}, {'quality': 72}, {'quality': 62}]
+    if size == image.size:
+        options.insert(1, {'lossless': True})
+    smallest = None
+    for option in options:
+        buffer = BytesIO()
+        resized.save(buffer, 'WEBP', method=6, alpha_quality=100, exact=True,
+                     icc_profile=image.info.get('icc_profile'), **option)
+        data = buffer.getvalue()
+        if len(data) <= budget:
+            return data
+        if smallest is None or len(data) < len(smallest):
+            smallest = data
+    if size == image.size and image.mode == 'RGB':
+        # 少数本已压得很小的界面，保留像素位置，只收窄颜色范围。
+        palette = resized.quantize(colors=128, dither=Image.Dither.NONE)
+        buffer = BytesIO()
+        palette.save(buffer, 'WEBP', lossless=True, method=6, exact=True,
+                     icc_profile=image.info.get('icc_profile'))
+        return min(smallest, buffer.getvalue(), key=len)
+    return smallest
+
+
+def interface_thumb_variants(original_url):
+    rel = original_url.lstrip('/')
+    original = SITE / rel
+    source = S / rel
+    raw = source.read_bytes()
+    budget = original.stat().st_size * 4 // 5
+    crop = INTERFACE_CROPS.get(original_url)
+    variants = []
+    with Image.open(source) as photo:
+        image = ImageOps.exif_transpose(photo)
+        if crop:
+            image = image.crop(crop)
+        edge = max(image.size)
+        mode = 'RGBA' if image.has_transparency_data else 'RGB'
+        icc_profile = image.info.get('icc_profile')
+        pixels = image.convert(mode)
+        if icc_profile:
+            pixels.info['icc_profile'] = icc_profile
+        lengths = [n for n in INTERFACE_THUMB_EDGES if n * 1.15 < edge]
+        smallest_larger = math.inf
+        for length in reversed([*lengths, edge]):
+            size = tuple(math.ceil(n * length / edge) for n in image.size)
+            key = hashlib.sha256(raw + f'interface-{size}-{crop}-{budget}-webp-v3'.encode()).hexdigest()
+            cached = ART_CACHE / f'thumb-{key}.webp'
+            if not cached.exists():
+                atomic_write_bytes(cached, encode_interface_thumb(pixels, size, budget))
+            byte_count = cached.stat().st_size
+            if byte_count >= smallest_larger:
+                continue  # 尺寸更大的图同样省流量。
+            smallest_larger = byte_count
+            output = original.with_name(f'{original.stem}-thumb-{length}.webp')
+            shutil.copy2(cached, output)
+            variants.append([*size, '/' + output.relative_to(SITE).as_posix()])
+    return variants[::-1]
 
 
 def build_interface_thumbnails():
@@ -1446,40 +1487,15 @@ def build_interface_thumbnails():
         return
     projects = json.loads(manifest.read_text(encoding='utf-8'))
     count = 0
-    for project, shots in projects.items():
-        for index, shot in enumerate(shots):
-            thumb_url, original_url = shot[:2]
-            original = SITE / original_url.lstrip('/')
-            raw = original.read_bytes()
-            crop = INTERFACE_CROPS.get(original_url)
-            with Image.open(original) as source:
-                image = ImageOps.exif_transpose(source)
-                if crop:
-                    image = image.crop(crop)
-                width = min(image.width, interface_thumb_width(project, index, len(shots), image))
-                if width == image.width and not crop:
-                    shot[0] = original_url
-                    continue
-                if not thumb_url or thumb_url == original_url:
-                    thumb_url = '/' + original.with_name(original.stem + '-thumb.webp').relative_to(SITE).as_posix()
-                key = hashlib.sha256(raw + f'interface-{width}-{crop}-q82-lanczos-v1'.encode()).hexdigest()
-                cached = ART_CACHE / f'thumb-{key}.webp'
-                if not cached.exists():
-                    height = math.ceil(image.height * width / image.width)
-                    mode = 'RGBA' if image.has_transparency_data else 'RGB'
-                    resized = image.convert(mode).resize((width, height), Image.LANCZOS)
-                    encoded = BytesIO()
-                    resized.save(encoded, 'WEBP', quality=82, method=6, alpha_quality=100, exact=True,
-                                 icc_profile=image.info.get('icc_profile'))
-                    atomic_write_bytes(cached, encoded.getvalue())
-            if cached.stat().st_size >= len(raw) and not crop:
-                shot[0] = original_url
-                continue
-            shutil.copy2(cached, SITE / thumb_url.lstrip('/'))
-            shot[0] = thumb_url
-            count += 1
+    for shots in projects.values():
+        for shot in shots:
+            legacy, original = shot[:2]
+            shot[0] = interface_thumb_variants(original)
+            if legacy and legacy != original:
+                (SITE / legacy.lstrip('/')).unlink(missing_ok=True)
+            count += len(shot[0])
     manifest.write_text(json.dumps(projects, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
-    print(f'实况项目界面：生成 {count} 张卡片缩略图', flush=True)
+    print(f'实况项目界面：生成 {count} 张尺寸分档缩略图', flush=True)
 
 
 def build_live():
@@ -1487,7 +1503,6 @@ def build_live():
     if source.is_dir():
         shutil.copytree(source, SITE / 'live', ignore=shutil.ignore_patterns(
             '_fixtures', '__pycache__', '*.py', '*.ps1', '*.md', 'pages.json'))
-        build_interface_thumbnails()
 
 
 def build_live_fallback():
@@ -1540,6 +1555,7 @@ def assemble(rule_pages):
     print(f'项目里的网页 {n_html} 张换上了真页眉')
     exec(compile((HERE / '压图.py').read_text(encoding='utf-8'), str(HERE / '压图.py'), 'exec'), compression := {})
     step(compression['optimize'], SITE, illustrations)
+    step(build_interface_thumbnails)
     step(finish_page_heads)
 
 
