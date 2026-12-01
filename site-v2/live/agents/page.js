@@ -82,21 +82,29 @@
     const x = hostData(d, h), rows = [];
     const add = (ok, good, bad, extra = {}) => rows.push({ ok, text: ok === false ? bad : good, ...extra });
     const entry = x.entry || {};
-    add(entry.current ?? null, RULE_CHECK, ruleMismatch);
+    // name、read：判不出时写哪一项、是读数里根本没有（没读到），还是读到了却看不出照不照规矩（待核实）
+    add(entry.current ?? null, RULE_CHECK, ruleMismatch, { name: RULE_CHECK, read: x.entry != null });
     if (h.id !== 'antigravity') {
       const off = x.memory === false && Object.values(x.memory_options || {}).every(v => v !== true);
-      add(x.memory === true ? false : x.memory === false ? off : null, '自带记忆关着', '自带记忆开着，和规矩不一样');
+      add(x.memory === true ? false : x.memory === false ? off : null, '自带记忆关着', '自带记忆开着，和规矩不一样', { name: '自带记忆', read: x.memory != null });
     }
     const eager = typeof x.approval === 'string' && /EAGER/.test(x.approval);
-    add(x.waits_for_owner === false || eager ? true : x.waits_for_owner === true ? false : null, '动手前不停下等批准', '动手前会停下等批准，和规矩不一样');
-    return { pass: rows.filter(r => r.ok === true).length, fail: rows.filter(r => r.ok === false), unknown: rows.filter(r => r.ok == null).length, total: rows.length };
+    add(x.waits_for_owner === false || eager ? true : x.waits_for_owner === true ? false : null, '动手前不停下等批准', '动手前会停下等批准，和规矩不一样',
+      { name: '动手前等不等批准', read: x.waits_for_owner != null || x.approval != null });
+    const open = rows.filter(r => r.ok == null);
+    return { pass: rows.filter(r => r.ok === true).length, fail: rows.filter(r => r.ok === false), unknown: open.length, total: rows.length,
+      unread: open.filter(r => !r.read), pending: open.filter(r => r.read) };
   }
   function scoreCard(d, h) {
     const c = checks(d, h), x = hostData(d, h), health = list(d.health?.providers).find(p => p.id === h.id) || {};
     const issues = list(health.issues);
     const owner = health.status === 'owner', ignored = health.status === 'ignored', failed = issues.length || c.fail.length;
     const tone = failed ? (owner ? 'owner' : 'repair') : c.unknown ? 'off' : 'ok';
-    const word = owner ? `要${T.you(viewer)}看` : failed ? keep(`差 ${failed} 处`) : c.unknown ? `${keep(`${c.unknown} 项`)}待核实` : '全对上';
+    const word = owner ? `要${T.you(viewer)}看` : failed ? keep(`差 ${failed} 处`) : c.unknown ? `${keep(`${c.unknown} 项`)}${keep(c.pending.length ? '待核实' : '没读到')}` : '全对上';
+    // 一项都没核上时不写“0 项照规矩”、圆环不画 0/N；卡底写是哪几项、为什么、什么时候补上（M1340）
+    const none = !c.pass && !c.fail.length && c.unknown, names = rows => rows.map(r => keep(r.name)).join('、');
+    const later = keepWords(state?.offline ? '这块没存下来，连上后补上。' : '这一轮读数里没有，等下一轮读到再补上。');
+    const open = [c.unread.length && `${names(c.unread)}${keep('没读到')}：${later}`, c.pending.length && `${names(c.pending)}${keepWords('读到了，还看不出照不照规矩。')}`].filter(Boolean).join('');
     const statusText = html => (h.id === 'codex' && !html.includes('<') ? html.replace(/\bPlugin\w+:[\w-]+@[\w-]+|钩子说明|钩子，?|说明|它是干什么的/g,
       word => word.startsWith('Plugin') ? `<span class="ag-truncate" title="${word}">${word}</span>` : `<span class="ag-status-word">${word}</span>`) : html).replace(/(^Codex |」)装着/, '$1' + keep('装着'));
     const fixer = i => F(i.handler_text, '谁在修') || (i.handler ? `${F(i.handler, '谁在修')}${i.repairing === false ? '' : '在修'}` : '');
@@ -115,9 +123,9 @@
     return `<article class="ag-score tp-flashable${dim(h.id)}" data-host="${h.id}">
       <header><span>${h.name}</span><small>${ruleStatus(x.entry)} · <wbr>${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` · <wbr>${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
       <div class="ag-score__main"><div><p class="ag-score__word" data-tone="${tone}">${word}</p>${fix}
-        <p class="tp-small">设置 ${c.unknown || c.fail.length ? `${keep(`${c.total} 项里`)} ${keep(`${c.pass} 项照规矩`)}` : keep(`${c.total} 项都照规矩`)}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
-        ${T.ring(c.pass, c.total, { color: T.TONE[tone] || T.TONE.repair })}</div>
-      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? '这家没有自带记忆。' : ''}${c.unknown ? '有设置待核实。' : '没有需要处理的差异。'}</p>`}</article>`;
+        <p class="tp-small">${none ? `${keep('照不照规矩')}${keep('还看不出')}` : `设置 ${c.unknown || c.fail.length ? `${keep(`${c.total} 项里`)} ${keep(`${c.pass} 项照规矩`)}` : keep(`${c.total} 项都照规矩`)}`}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
+        ${T.ring(none ? null : c.pass, c.total, { color: T.TONE[tone] || T.TONE.repair })}</div>
+      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? '这家没有自带记忆。' : ''}${c.unknown ? open : '没有需要处理的差异。'}</p>`}</article>`;
   }
   // 首卡不另写“截至”：它就是这一轮的 d.at，顶栏“读到”或大标题区已经写过（页头同一时刻只说一次，本人 11-24 16:13 看图点头，M746）
   const statusSection = d => `<section class="tp-panel" id="status"><div class="tp-panel__head"><h2>三家现在管得对不对</h2></div>

@@ -385,7 +385,7 @@ a.aw-line:hover { background: #f5f0fb; color: inherit; }
 .aw-timeline summary { color: inherit; font-weight: 600; cursor: pointer; }
 .aw-facts > div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; padding: 7px 0; font-size: 15.5px; }
 .aw-facts dt { color: var(--muted); }
-.aw-facts dd { overflow-wrap: anywhere; }
+.aw-facts dd { overflow-wrap: anywhere; text-wrap: pretty; } /* 词不拆、末行不只剩一两个字（M1566） */
 .aw-timeline .aw-facts { border-top: 1px solid #ffffffd0; margin-top: 10px; }
 .aw-work-pair a.aw-more-link { color: #00813f; }
 .aw-work-pair a.aw-more-link:hover { text-decoration: underline; }

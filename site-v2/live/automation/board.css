@@ -113,7 +113,10 @@
 .tp .au-go a { display: inline-block; padding: 4px 2px; font-size: 22px; font-weight: 700; line-height: 1; color: #8a8981; text-decoration: none; transition: color .15s ease, transform .15s ease; }
 .au-row:hover .au-go a { color: var(--tp-green-ink); transform: translateX(3px); }
 .au-model, .tp .au-model .tp-link { white-space: normal; text-wrap: wrap; }
-.au-name b, .au-state { white-space: nowrap; }
+.au-state { white-space: nowrap; }
+/* 任务名放得下就一行；放不下（1440 宽的“主副机 MCP 每周治理”）按词折，不伸进“现在”列贴着灰点（M1339）。1760 起名字格够宽，照旧一行 */
+.au-name b { white-space: normal; text-wrap: balance; }
+@media (min-width: 1760px) { .au-name b { white-space: nowrap; } }
 .au-warn { color: var(--tp-amber); font-weight: 700; }
 .au-warn a.tp-link { color: var(--tp-amber); white-space: normal; }
 .tp a.tp-link.au-warn { white-space: normal; }
@@ -163,10 +166,11 @@
   .au-table thead th:nth-child(6) { width: 72px; }
   .au-table thead th:nth-child(7) { width: 24px; }
   .au-table td, .au-table th { padding-inline: 6px; }
-  .au-name b { white-space: normal; text-wrap: balance; }
   .au-table td.au-model { padding-inline-start: 0; }
   .au-now { gap: 6px; }
-  .au-table .au-pausebtn { padding-inline: 5px; }
+  .au-table .au-pausebtn { padding-inline: 4px; }
+  /* “暂停到…”在 72 宽的开关格里不折成“暂停／到…”；已暂停的两行字照旧 */
+  .au-switch:not([data-mode="paused"]) + .au-pausebtn { white-space: nowrap; }
 }
 .au-state { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #fff; background: var(--tp-green); }
 .au-state[data-mode="off"] { background: var(--tp-gray); }
