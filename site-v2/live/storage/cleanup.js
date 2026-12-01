@@ -126,6 +126,10 @@
     const items = g.week.map(run => {
       const result = run.result === 'warn' ? '部分完成' : run.result === 'error' ? '出错' : '跑完';
       const summary = [when(run.finished_at), result, removalText(run)].filter(Boolean).join(' · ');
+      const shownStart = when(run.started_at);
+      const reason = run.result === 'error' || run.result === 'warn' ? K.field(run.error, '运行说明', viewer) : '';
+      const timing = [shownStart && `开始 ${shownStart}`, reason].filter(Boolean);
+      const receiptNote = timing.length ? `<p class="cl-sub">${timing.map(esc).join('<br>')}</p>` : '';
       const disks = receiptRows(receiptVolumes(run), viewer, '清理磁盘记录', '磁盘名称及前后余量', v => {
         const free = v.free_before != null && v.free_after != null ? `空闲 ${amount(v.free_before, '清理前余量')} → ${amount(v.free_after, '清理后余量')}`
           : v.free_after != null ? `清理后还剩 ${amount(v.free_after, '清理后余量')}` : v.free_before != null ? `清理前还剩 ${amount(v.free_before, '清理前余量')}` : '';
@@ -136,7 +140,7 @@
           ? `移除文件大小 ${amount(r.freed_bytes, '规则清理量')}` : '';
         return esc([ruleLabel(r, viewer), size].filter(Boolean).join(' · '));
       });
-      return `<details class="st-detail" data-key="${esc('cleanup-' + (run.id || run.finished_at))}"><summary class="live-disclosure">${esc(summary)}</summary><p class="cl-sub">各盘<br>${disks}</p><p class="cl-sub">各规则<br>${rules}</p></details>`;
+      return `<details class="st-detail" data-key="${esc('cleanup-' + (run.id || run.finished_at))}"><summary class="live-disclosure">${esc(summary)}</summary>${receiptNote}<p class="cl-sub">各盘<br>${disks}</p><p class="cl-sub">各规则<br>${rules}</p></details>`;
     });
     return `<details class="st-detail" data-key="cleanup-receipts"><summary class="live-disclosure">近 7 天逐轮明细</summary>${items.join('')}</details>`;
   }
