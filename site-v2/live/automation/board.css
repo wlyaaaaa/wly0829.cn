@@ -105,7 +105,6 @@
   .au-table thead th:nth-child(3) { width: 22%; }
   .au-table thead th:nth-child(6) { width: 184px; }
   .au-table td.au-last { padding-right: 6px; }
-  .au-last-summary .live-unit { white-space: normal; }
   .au-last .au-today { text-wrap: wrap; }
 }
 @media (min-width: 1760px) { .au-table td.au-model { padding-inline: 8px 0; } }
