@@ -42,6 +42,7 @@
   const F = (v, name) => T.field(v, viewer, name);
   const P = window.AutomationPresentation, notices = P.settingNotices();
   const wordsIn = html => P.keepWords(R.asOwner(html, viewer));
+  const ledIn = html => P.keepWords(R.asOwner(html, viewer), 'led');   // 总览“上次结果”：横屏也按单字规则切（见 presentation.js wordsIn）
   const cn = (v, id) => id === 'message-review' ? R.catName(id, viewer)
     : viewer === 'owner' || typeof v !== 'string' ? v : v.replace(/^替你/, '替本人');
   const you = () => T.you(viewer);
@@ -710,11 +711,11 @@
     const briefHtml = brief && (typeof result === 'object' ? F({ ...result, value: brief, text: brief }, '上次结果') : esc(brief));
     const preview = once ? briefHtml.replace('这一轮没做成', '那次没做成') : briefHtml;
     const summary = text ? `<span class="au-last-summary" id="${id}">${preview
-      ? `<span data-last-preview>${wordsIn(keepDates(preview))}</span><span data-last-full>${wordsIn(text)}</span>` : wordsIn(text)}</span>
+      ? `<span data-last-preview>${ledIn(keepDates(preview))}</span><span data-last-full>${ledIn(text)}</span>` : ledIn(text)}</span>
       <button type="button" class="au-how" data-last-result="${esc(c.id)}" aria-controls="${id} ${id}-full" aria-expanded="${open}" hidden>${open ? '收起' : '展开&nbsp;›'}</button>` : '';
     const foot = detail ? `<small${today ? ' class="au-today"' : ''}>${detail}</small>` : duplicate ? '—' : '';
     // 窄窗（页面宽不到 1440）点开时格子里留预览，全文放这一行，横跨整张表；平时和宽窗都不显示，切换只靠 board.css 按宽度判
-    const full = text ? `<tr class="au-fullrow" id="${id}-full"><td colspan="7"><div class="au-full">${detail ? `<small>${detail}</small>` : ''}<p>${wordsIn(text)}</p></div></td></tr>` : '';
+    const full = text ? `<tr class="au-fullrow" id="${id}-full"><td colspan="7"><div class="au-full">${detail ? `<small>${detail}</small>` : ''}<p>${ledIn(text)}</p></div></td></tr>` : '';
     return [today ? foot + summary : summary + foot, full];
   }
   // 近 30 天：小柱图和“成 N · 坏 N”，从几号起记；成坏怎么数的口径放在这一类的页上（表里只留数，照第一屏图）
