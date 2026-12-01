@@ -98,6 +98,20 @@ const run = (hoursAgo, extra = {}) => {
   return { started_at: new Date(end - 600000).toISOString(), finished_at: end.toISOString(), result: 'ok', freed_bytes: 10 * GiB, protected_deleted: 0, ...extra };
 };
 
+test('自动清理逐轮明细保留历史失败的开始时间和原因', () => {
+  const elements = new Map(['cleanup-card', 'cleanup-total', 'cleanup-trend'].map(id => [id, { querySelectorAll: () => [] }]));
+  const w = load({ getElementById: id => elements.get(id) });
+  w.LiveUI.nowrap = text => text;
+  const runs = [run(1), run(7, { id: 'midnight', result: 'error', error: '自动清理在每周扫描时中断' })];
+  for (const viewer of ['owner', 'public']) {
+    w.StorageCleanup.render({ cleanup: { interval_hours: 6, runs } }, viewer);
+    const detail = elements.get('cleanup-total').innerHTML.match(/data-key="cleanup-midnight"[^]*?<\/details>/)?.[0];
+    assert.match(detail, /出错/);
+    assert.match(detail, /开始/);
+    assert.match(detail, /自动清理在每周扫描时中断/);
+  }
+});
+
 test('存储容量和走势图都按 1024 进制写 Windows 单位', () => {
   const { StorageKit: K, StorageCleanup: C } = load();
   assert.equal(K.size(1_073_741_824), '1 GB');
