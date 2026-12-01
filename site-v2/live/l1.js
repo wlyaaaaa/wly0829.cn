@@ -740,8 +740,8 @@
     fitCard('needs');
     paintHTML(p.summary, [['know', '要你知道'], ['later', '你放着']].map(([k, label]) => {
       const text = `${addressed(label)} ${quantity(counts, k)} 件`;
-      return counts[k] > 0 ? `<a class="head__tail--link" href="${esc(href('needs') + '#' + k)}">${text} ›</a>` : text;
-    }).join(' · ') + (count === 0 ? '' : oldestWait(d, all, end)));
+      return counts[k] > 0 ? `<a class="head__tail--link" href="${esc(href('needs') + '#' + k)}">${U.withChevron(text)}</a>` : text;
+    }).join(counts.know > 0 ? ' ' : ' · ') + (count === 0 ? '' : oldestWait(d, all, end, counts.later > 0)));
     p.closed.hidden = p.foot.hidden = !(project && !all.length);
     if (!p.closed.hidden) { paintHTML(p.closed, `近 7 天下去的 ${quantity(d, 'closed7')} 条`); p.closed.onclick = () => { location.href = href('needs') + '#closed'; }; }
   }
@@ -757,9 +757,9 @@
     const text = count || exact ? `等你 ${exact ? '' : '至少 '}${count} 件` : '等你的事 · 加载中';
     return { count: count || exact ? count : null, exact, text };
   }
-  function oldestWait(d, rows, end) {
+  function oldestWait(d, rows, end, followsLink) {
     const age = (d.waiting_scope && d.waiting_scope !== 'choose_do' ? null : d.waiting_oldest_days) ?? Math.max(-1, ...rows.map(it => waitDays(it, end) ?? -1));
-    return age >= 0 ? ` · 等着办的最久 ${waitText(age)}` : '';
+    return age >= 0 ? `${followsLink ? ' ' : ' · '}等着办的最久 ${waitText(age)}` : '';
   }
   const CLOSED = { done: '你办完了', declined: '你说不办了', expired: '展示期已到', ai_closed: 'AI 关的', acknowledged: '本人已知', merged: '并进了别的条', unknown: '当时只记了关闭' };
   function closedNoticeRow({ id, item, closed }) {
@@ -841,7 +841,7 @@
     const keepUnits = (html, parts) => parts.reduce((out, part) => out.replace(esc(part), () => `<span class="live-unit">${esc(part)}</span>`), html);
     const { plan, current, label } = U.chatFields.planInfo(c);
     const locked = viewer === 'public' && c.content_locked;
-    const progress = locked ? esc(label) : c.detail && plan[current] && label ? `<a class="more" href="${esc(route(`/live/chat/?id=${encodeURIComponent(c.id)}`) + '#plan-box')}">${esc(label)} ›</a>` : '', worked = keepUnits(chatWords(timing || (!modern && (Object.hasOwn(c, 'elapsed_seconds') ? gap('elapsed_seconds', '历时') : work || gap('elapsed_seconds', '历时'))) || '', c), (timing ? timings : work.split(' · ')).filter(Boolean));
+    const progress = locked ? esc(label) : c.detail && plan[current] && label ? `<a class="more" href="${esc(route(`/live/chat/?id=${encodeURIComponent(c.id)}`) + '#plan-box')}">${U.withChevron(esc(label))}</a>` : '', worked = keepUnits(chatWords(timing || (!modern && (Object.hasOwn(c, 'elapsed_seconds') ? gap('elapsed_seconds', '历时') : work || gap('elapsed_seconds', '历时'))) || '', c), (timing ? timings : work.split(' · ')).filter(Boolean));
     // 有当前计划才用当前一步，旧回复从对话详情的原始记录展开。
     const currentStep = c.state === 'running' && plan[current];
     const stepField = currentStep && currentStep.text != null && !c.content_locked && U.chatFields.field(currentStep.text, currentStep, c);
@@ -861,7 +861,7 @@
       metaParts.push(previous ? `<span class="live-unit">${previous} ${visibilityMark}</span>` : visibilityMark);
     }
     const meta = metaParts.map(part => `<span class="chat-meta-part">${part}</span>`).join(' ');
-    return { key: c.id, cls: 'row row--chat row--compact', html: `${lamp(c)}<div class="row__text"><p class="row__main">${chatTitle(c, heading)}<span class="row__meta">${meta}</span></p>${locked ? '<p class="row__sub">计划、思考摘要和回复仅本人可见</p>' : preview}${progress || worked ? `<p class="row__sub chat-progress-line">${[progress, worked].filter(Boolean).join(' · ')}</p>` : ''}${detail}</div><div class="row__acts">${chatActions(c)}</div>` };
+    return { key: c.id, cls: 'row row--chat row--compact', html: `${lamp(c)}<div class="row__text"><p class="row__main">${chatTitle(c, heading)}<span class="row__meta">${meta}</span></p>${locked ? '<p class="row__sub">计划、思考摘要和回复仅本人可见</p>' : preview}${progress || worked ? `<p class="row__sub chat-progress-line">${[progress, worked].filter(Boolean).join(locked ? ' · ' : ' ')}</p>` : ''}${detail}</div><div class="row__acts">${chatActions(c)}</div>` };
   }
 
   function chatSecondStamp(at, precision) {
@@ -913,15 +913,16 @@
     const counts = d.last_counts && d.running == null && d.waiting == null && d.done72 == null ? d.last_counts : d;
     return { counts, observed: counts === d ? observed : counts.at, old: old || counts !== d };
   }
-  function chatCardHead({ summary, recorded, marker, url, stamps, stopped }) {
+  function chatCardHead({ summary = [], recorded, marker, url, stamps, stopped, reply }) {
     const arrow = url ? ' <span class="head__tail chat-head-arrow" aria-hidden="true">›</span>' : '';
     const title = `<span class="chat-head-title"><span class="head__lead">AI 对话</span> <small class="chat-head-scope">不含定时和自动</small>${arrow}</span>`;
     const stamp = recorded ? `<span data-recorded="${esc(recorded)}">${esc(recorded)} 记录：</span> ` : '';
-    let counts = summary && esc(summary).replace(/截至 (?:\d{1,2}-\d{2} )?\d{2}:\d{2}|近 72 小时/g, '<span class="live-unit">$&</span>');
-    if (stopped) {
-      const jump = `<a class="head__tail--link" href="${esc(url + '#stopped')}">${esc(stopped)} ›</a>`;
-      counts = counts.split(esc(stopped)).map(part => part && `<a class="head__link" style="display:inline" href="${esc(url)}">${part}</a>`).join(jump);
-    }
+    const words = text => esc(sp(text)).replace(/截至 (?:\d{1,2}-\d{2} )?\d{2}:\d{2}|近 72 小时/g, '<span class="live-unit">$&</span>');
+    const regular = text => text && `<a class="head__link" style="display:inline" href="${esc(url)}">${text}</a>`;
+    const first = summary.filter(Boolean).map(words).join(' · '), last = reply && words(reply);
+    const counts = stopped ? (first ? regular(first) + ' · ' : '') +
+      `<a class="head__tail--link" href="${esc(url + '#stopped')}">${U.withChevron(esc(stopped))}</a>` + (last ? ' ' + regular(last) : '')
+      : [first, last].filter(Boolean).join(' · ');
     const stats = counts ? ` <span class="head__tail chat-head-summary" style="font-size:13.5px;white-space:normal;overflow-wrap:anywhere"${stamps ? ` data-stamps="${esc(stamps.join('|'))}"` : ''}>${stamp}${counts}</span>` : '';
     const link = stopped
       ? `<span class="head__link chat-head-link"><a class="head__link" href="${esc(url)}">${title}</a>${stats}</span>`
@@ -970,11 +971,12 @@
     const boardSeen = board && colTotal('working') != null && recordStamp(board.as_of ?? blockAt(d));
     const boardReply = done && doneAt ? `截至 ${doneAt} 的${done}` : done;
     const boardCount = key => colTotal(key) ?? U.collectionText('', board.columns[key]);
-    const boardSummary = board && join([`在干 ${boardCount('working')}${board.quota_exhausted > 0 ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${boardSeen ? `（${boardSeen} 记录）` : ''}`, addressed(`等你 ${boardCount('waiting')}`),
-      `停下没归档 ${boardCount('stopped')}`, boardReply || `近 72 小时已回复 ${U.collectionText('', history)}`]);
-    const summary = boardSummary || join(pieces);
-    const stopped = colTotal('stopped') > 0 ? `停下没归档 ${boardCount('stopped')}` : '';
-    const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: board ? [boardSeen, done && doneAt].filter(Boolean) : stamps, stopped });
+    const stoppedLabel = board && `停下没归档 ${boardCount('stopped')}`;
+    const stopped = colTotal('stopped') > 0 ? stoppedLabel : '';
+    const summary = board ? [`在干 ${boardCount('working')}${board.quota_exhausted > 0 ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${boardSeen ? `（${boardSeen} 记录）` : ''}`,
+      addressed(`等你 ${boardCount('waiting')}`), !stopped && stoppedLabel] : pieces;
+    const reply = board && (boardReply || `近 72 小时已回复 ${U.collectionText('', history)}`);
+    const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: board ? [boardSeen, done && doneAt].filter(Boolean) : stamps, stopped, reply });
     const note = join(board ? ['working', 'waiting'].map(countNote) : [olderRows('running', running.n, runningAt),
       olderRows('waiting', counts.waiting, recordStamp(counts === d ? observed : counts.at))]);
     // 标题伸到插画上，窄窗的说明按画窗宽度让开。
@@ -1240,23 +1242,24 @@
     p.note.hidden = !note;
     const noteText = (reason && !offline && connection ? esc(connection) + ' · ' : '') + U.fieldHtml(
       typeof note === 'string' ? note.replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, (_, m, d) => `${m.padStart(2, '0')}-${d.padStart(2, '0')}`) : note, { name: '手机情况', kind: viewer });
-    const noteLink = noteText && !noteText.includes('<button') ? `<a class="card__note-text head__tail--link" href="${esc(route('/live/phone/#grp-collect'))}">${noteText} ›</a>`
+    const noteLink = noteText && !noteText.includes('<button') ? `<a class="card__note-text head__tail--link" href="${esc(route('/live/phone/#grp-collect'))}">${U.withChevron(noteText, true)}</a>`
       : `<span class="card__note-text">${noteText}</span>`;
     paintHTML(p.note, `${reason && !offline ? lamp(received?.gap) : ''}${noteLink}${reason ? U.actions({ id: 'phone', text: reason }, [{ kind: 'copy', label: '问情况', intent: 'ask' }]) : ''}`);
   }
 
-  function shortRow(it, sub, link, status = it, mark = '', ask = false) {
+  function shortRow(it, sub, link, status = it, { fresh = '', mark = '', ask = false } = {}) {
     const own = /\/backup\//.test(link || '') ? '资料' : /\/issue\//.test(link || '') ? 'AI 事项' : /\/project\//.test(link || '') ? '项目变化' : '自动任务';
     const fields = (Array.isArray(it.name) ? it.name : [it.name || it.text || it]).map(v => ({ visibility: it.visibility, public: it.public, rewrite: it.rewrite, ...(v && typeof v === 'object' ? v : { text: v }) }));
     const parts = fields.map((field, i) => U.fieldHtml(field, { name: fields.length > 1 ? i ? '变化' : '项目' : own, place: 'label', kind: viewer }));
     const names = parts.join(' · '), hidden = viewer === 'public' && fields.some(f => f.visibility === 'owner' || f.public === 'owner' || f.hidden);
+    const change = !hidden && own === '项目变化' && parts.length === 2 && parts[1];
     const linkedNames = own === '资料' ? names.replace(/(AI 恢复上下文|&[\w#]+;|.)?$/u, '<span class="l1-unit">$1 ›</span>') : `${names} ›`;
     const label = hidden ? `<span class="row__title">${names}</span>`
-      : own === '项目变化' && parts.length === 2 && parts[1] ? `<a href="${esc(route(link))}">${parts[0]}</a> · <a class="home-detail-link" href="${esc(route(link + '#changes'))}">${parts[1]} ›</a>`
+      : change ? `<a href="${esc(route(link))}">${parts[0]}</a> · <a class="home-detail-link" href="${esc(route(link + '#changes'))}">${parts[1]}&nbsp;<span class="live-unit">›${fresh}</span></a>`
       : link ? `<a class="home-detail-link" href="${esc(route(link))}">${linkedNames}</a>` : names;
     const notes = fields.map(field => U.fieldHtml({ ...field, value: null, text: null, label: null }, { name: own, kind: viewer })).filter(Boolean);
     const note = [...new Set(notes)].join(' '), subHtml = (Array.isArray(sub) ? sub : [sub]).filter(Boolean).map(v => U.fieldHtml(v, { name: '说明', kind: viewer })).join(' · ');
-    return { key: it.id, cls: 'row row--flat', html: `${lamp(status)}<div class="row__text"><p class="row__main">${label}${note ? ` <span class="head__rewrite">${note}</span>` : ''}${mark}</p>${subHtml ? `<p class="row__sub">${subHtml}</p>` : ''}</div><div class="row__acts">${U.actions(it, ask && !it.actions?.length ? [{ kind: 'copy', label: '问情况', intent: 'ask' }] : it.actions)}</div>` };
+    return { key: it.id, cls: 'row row--flat', html: `${lamp(status)}<div class="row__text"><p class="row__main">${label}${note ? ` <span class="head__rewrite">${note}</span>` : ''}${change ? '' : fresh}${mark}</p>${subHtml ? `<p class="row__sub">${subHtml}</p>` : ''}</div><div class="row__acts">${U.actions(it, ask && !it.actions?.length ? [{ kind: 'copy', label: '问情况', intent: 'ask' }] : it.actions)}</div>` };
   }
   function paintBatchCards(data) {
     for (const id of ['agents', 'automation', 'ledger']) {
@@ -1359,7 +1362,8 @@
       const title = Number.isInteger(d.projects.total) ? [`共 ${d.projects.total} 个项目`, counts] : counts;
       paintHTML(parts.projects.head, cardHead(typeof title === 'string' ? title.replace(/\s*·\s*\d+\s*个冻结/, '') : title, '项目', { lamp: false, href: href('projects') }));
     }
-    const changes = (d.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`, '', fresh('project-changes', c.at) + projectTag(c.project)));
+    const changes = (d.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`, '',
+      { fresh: fresh('project-changes', c.at), mark: projectTag(c.project) }));
     if (!changes.length && ['unknown', 'partial', 'stale'].includes(d.projects.changes_q)) changes.push({ key: 'unread', cls: 'row row--flat', html: '<p class="row__text row__sub">项目变化正在重试</p>' });
     paintList(parts.projects.changes, changes);
     const changesStatus = parts.projects['changes-status'], cutoff = d.projects.changes_at;
@@ -1511,9 +1515,11 @@
       const said = g => { const why = g.reason ?? g.why; return sp(U.fieldText(why, viewer) || '').trim() ? U.fieldHtml(why, { name: '异常说明', kind: viewer }) : name(g); };
       // 这一句用电脑页页顶“已确认异常”那行同一个颜色和字重，一眼看得出；旁边的说明照旧浅灰
       const destinations = { stutter: '/live/computer/#grp-stutter', network: '/live/computer/#grp-network', disk: '/live/storage/#disks-card', protection: '/live/security/#grp-protection' };
-      const linked = (g, html) => destinations[g.key] && !html.includes('<button')
-        ? `<a class="head__tail--link" href="${esc(route(destinations[g.key]))}">${html} ›</a>` : html;
-      const text = `<b>${sure.length === 1 ? `要处理：${linked(sure[0], said(sure[0]))}` : `${sure.length} 项要处理：${sure.slice(0, 3).map(g => linked(g, name(g))).join('、')}${sure.length > 3 ? ' 等' : ''}`}</b>`;
+      const linked = (g, html, wrap = false) => destinations[g.key] && !html.includes('<button')
+        ? `<a class="head__tail--link" href="${esc(route(destinations[g.key]))}">${U.withChevron(html, wrap)}</a>` : html;
+      const groups = sure.slice(0, 3).map(g => linked(g, name(g)));
+      const separated = groups.map((group, i) => group + (i === groups.length - 1 ? '' : group.startsWith('<a ') ? ' ' : '、')).join('');
+      const text = `<b>${sure.length === 1 ? `要处理：${linked(sure[0], said(sure[0]), true)}` : `${sure.length} 项要处理：${separated}${sure.length > 3 ? ' 等' : ''}`}</b>`;
       const reason = plain(U.fieldHtml(data.why, { name: '状态说明', kind: viewer }));
       const repeatedReason = sure.length === 1 && reason === plain(said(sure[0]));
       state.note = state.note.split(' · ').map(part => /^\d+ 项要处理$/.test(sp(part).trim()) ? text : repeatedReason && plain(part) === reason ? '' : part).filter(Boolean).join(' · ');
@@ -1548,7 +1554,8 @@
       : [lackNote, stutterNote, ...(state.note || staleText).split(' · ').filter(text => !redundantCutoff(text) && !((lackNote || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text)), grayNote, alreadyDated(cutoff) ? '' : cutoff].filter(Boolean).join(' · ');
     p.status.dataset.missingGroups = lackNote || stutterNote ? 'yes' : '';
     // “·”前用不断行空格，折行时“·”跟着前一段，不挂到下一行开头（r83 返修第三轮复看）
-    const groupedNote = ['computer', 'needs'].includes(id) ? U.itemTextUnits(note) : note;
+    const statusText = id === 'computer' ? note.replace(/(›(?:<\/span>)?<\/a><\/b>) · /g, '$1 ') : note;
+    const groupedNote = ['computer', 'needs'].includes(id) ? U.itemTextUnits(statusText) : statusText;
     const statusHtml = hasReadingGroups ? groupedNote.replace(/ · /g, '\u00a0· ') : groupedNote;
     p.status.hidden = !note; paintHTML(p.status, id === 'computer' ? keepComputerWords(statusHtml) : statusHtml);
     Light.tone(cards[id], cardTone(id, data, state));

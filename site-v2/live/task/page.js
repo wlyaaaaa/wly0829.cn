@@ -434,7 +434,7 @@
       ['谁配的', field(d.configured_by, '配置者')],
       ['所属项目', projectCell],
       typeof d.ledger_id === 'string' && ['关联账本', link(route('/live/issue/', { id: d.ledger_id }), '看这件事')],
-      kind === 'plan' && resultHref && ['结果去向', link(route(resultHref), '在实况里看结果')],
+      kind === 'plan' && resultHref && ['结果去向', `<a href="${esc(route(resultHref))}">${U.withChevron('在实况里看结果')}</a>`],
     ].filter(row => row?.[1]);
     $('about-title').textContent = kind === 'pickup' ? '这个动作' : '这个任务';
     U.html($('facts'), rows.map(([k, v, css]) => {

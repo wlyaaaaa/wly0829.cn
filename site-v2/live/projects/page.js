@@ -371,7 +371,7 @@
       : html;
     const first = plain.match(/^[^。！？\n]*[。！？]?/)?.[0] || plain;
     const preview = keepChangeWords ? first : [...first].slice(0, 80).join('');
-    const link = text => changeHref ? `<a href="${esc(route(changeHref))}">${text} <span class="more__chev" aria-hidden="true">›</span></a>` : text;
+    const link = text => changeHref ? `<a href="${esc(route(changeHref))}">${text}&nbsp;<span class="more__chev" aria-hidden="true">›</span></a>` : text;
     if (preview === plain) return link(full);
     return `<details class="pj-short" data-fold-anchor><summary><span>${link(esc(preview) + (preview.length < first.length ? '…' : ''))}</span><span class="more"><span class="disclosure-closed">展开全文</span><span class="disclosure-open">收起全文</span> <span class="more__chev" aria-hidden="true">›</span></span></summary><div class="row__sub">${full}</div></details>`;
   }
@@ -750,7 +750,7 @@
       const published = d?.published ? `网站上次发布 ${stamp(d.published)}` : '';
       const site = home?.site_project_id || 'wly0829.cn';
       U.html($('published'), published
-        ? `<a class="head__tail--link" href="${esc(route(`/live/project/?id=${encodeURIComponent(site)}#website-status`))}">${esc(published)} ›</a>`
+        ? `<a class="head__tail--link" href="${esc(route(`/live/project/?id=${encodeURIComponent(site)}#website-status`))}">${U.withChevron(esc(published))}</a>`
         : esc(published));
       if (d) homeRead.done();
       if (p.has('fixture') && !frozenOnly) {

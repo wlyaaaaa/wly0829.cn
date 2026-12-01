@@ -740,7 +740,7 @@
         <dl class="phone-details phone-collection-chain">${collectionChain(d)}${phoneAutomatic('32')}</dl>
         <h3 class="use-two__k">最近的空档</h3><ul class="rows">${gaps}</ul>
         ${pcOffline() && runs == null ? '' : `<p class="use-note">个人采集 ${fh(d?.app_version ?? unread(), '采集版本')} · 近 24 小时${fh(runText, '采集次数')}</p>`}${helpers}${sms}
-        <p class="phone-links">${d?.task_id ? `<a href="${esc(route(`/live/task/?id=${encodeURIComponent(d.task_id)}#run-results`))}">计划任务里每一轮的记录 ›</a>` : ''}
+        <p class="phone-links">${d?.task_id ? `<a href="${esc(route(`/live/task/?id=${encodeURIComponent(d.task_id)}#run-results`))}">${U.withChevron('计划任务里每一轮的记录')}</a>` : ''}
           <a href="${route('/live/notifications/')}">通知发送回执 ›</a>
           ${d?.project_href ? `<a href="${esc(route(d.project_href))}">手机日记本 ›</a>` : ''}</p>`;
     }

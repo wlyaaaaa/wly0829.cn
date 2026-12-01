@@ -1126,7 +1126,7 @@
     const said = g => { const why = g.reason ?? g.why, text = why == null ? '' : U.fieldText(why).trim(); return text && text !== U.fieldText(g.name).trim() ? '：' + U.fieldHtml(why, { name: '异常说明' }) : ''; };
     const confirmed = groups.confirmed.map(g => g.key === 'network' ? networkLoss(g) : g).map(g => {
       const summary = label(g) + said(g);
-      const heading = g.key === 'protection' ? `<a href="${esc(route('/live/security/') + '#grp-protection')}">${summary} ›</a>` : summary;
+      const heading = g.key === 'protection' ? `<a href="${esc(route('/live/security/') + '#grp-protection')}">${U.withChevron(summary, true)}</a>` : summary;
       return `${heading}（${[at(g) && esc(at(g)) + ' 读到', who(g)].filter(Boolean).join('，')}）`;
     });
     const unread = g => {
@@ -1145,7 +1145,7 @@
         g.ai_fixing === true ? 'AI 在逐个核对'
           : screening && g.strong === 0 ? `这些线索待核对，眼下不用${you}处理。`
           : `下一步：交给 AI 逐个核对签名和安装位置，${you}不用自己查；现在还没有 AI 接手`].filter(Boolean);
-      return `<a href="${esc(href)}">${label(g)}${screening ? ' · 看是哪几个 ›' : ''}</a>（${esc(fields.join('；'))}）`;
+      return `<a href="${esc(href)}">${label(g)}${screening ? ' · ' + U.withChevron('看是哪几个') : ''}</a>（${esc(fields.join('；'))}）`;
     });
     // M666：后台给了缺组 missing_readings 就照它写（两版都写出缺的组名），能对上分组的带上次读到的时刻。
     const givenMissing = Array.isArray(computer?.missing_readings) ? [...new Set(computer.missing_readings.map(g => sp(U.fieldText(g?.name ?? g)).trim()).filter(Boolean))] : null;

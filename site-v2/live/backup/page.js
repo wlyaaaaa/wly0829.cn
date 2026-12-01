@@ -229,9 +229,9 @@
       if (c.skip) return [name, localNote ? said(localNote, '本机原件说明') : '—', '不适用', '—', '—'];
       const detail = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), copy && c.why, key === 'local' && esc(D.sourceSubset(copy, stamp)), c.retired && copy.reason && said(copy.reason, '停用说明')].filter(Boolean).join(' · ');
       const project = key === 'local' && id === 'devconfig'
-        ? `<a href="${esc(route('/live/project/?id=devconfig-backup') + '#config')}">看这个包收了什么 ›</a>`
+        ? `<a href="${esc(route('/live/project/?id=devconfig-backup') + '#config')}">${U.withChevron('看这个包收了什么')}</a>`
         : key === 'g' && id === 'codex_conversations'
-          ? `<a href="${esc(route('/live/project/?id=codex-memory') + '#growth')}">看比上一份多收了什么 ›</a>` : '';
+          ? `<a href="${esc(route('/live/project/?id=codex-memory') + '#growth')}">${U.withChevron('看比上一份多收了什么')}</a>` : '';
       const location = locationHtml(copy, key === 'local' ? set.local_paths : null, localNote, '位置待更新');
       return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || '—', evidenceTime(c.content), evidenceTime(c.checked)];
     });
