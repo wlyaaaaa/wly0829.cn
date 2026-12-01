@@ -677,7 +677,11 @@
     if (it.kind === 'know') sub = elapsed(it.episode_at || it.born);
     if (it.rewrite === 'pending' && it.at) sub = [sub, `${U.date(it.at)} ${U.time(it.at)}`].filter(Boolean).join(' · ');
     // 标题和来源整句显示，放不下就换行，不按字数截成“…”（M760）
-    if (U.originName(it.origin, it)) sub = join([sub, U.capText(U.originName(it.origin, it), Infinity, true)]);
+    const originName = U.originName(it.origin, it);
+    if (originName) {
+      const originTag = U.visitorLabel(it.origin, ['$', 'name', 'label', 'text', 'title'], '事项来源', viewer);
+      sub = join([sub, U.capText(originName, Infinity, true) + (originTag ? ` <span class="head__rewrite">${originTag}</span>` : '')]);
+    }
     // 后面还接“ · ”的一段，句尾“。”去掉，不写成“约好的办理时间到了。 · 社区与网站查询”（和等你的事页同一个规矩，r83 返修第三轮复看）
     if (sub) sub = String(sub).replace(/。((?:<\/[a-z]+>)*) · /g, '$1 · ');
     if (viewer === 'public' && it.visibility === 'owner') sub = '';
@@ -689,11 +693,13 @@
     const heading = title(it, U.capText(it.text, Infinity, true), 'items');
     const headingWords = heading.replace(/(?:Chrome 打开|副号|\d{1,2} 月 \d{1,2} 日)(?![^<>]*>)/g,
       word => viewer === 'owner' || word === 'Chrome 打开' ? keepWord(word) : word);
+    const linkTag = viewer === 'owner' && it.visitor_labels?.href === 'hidden'
+      ? ` <span class="head__rewrite">${U.visitorLabel(it, 'href', '事项链接', viewer)}</span>` : '';
     return {
       key: it.id,
       cls: 'row',
       html: `${lamp({ ...it, level: it.light })}<div class="row__text">
-          <p class="row__main"><span class="row__kind">${addressed(KIND[it.kind])}</span>${headingWords}${fresh}${marks}</p>
+          <p class="row__main"><span class="row__kind">${addressed(KIND[it.kind])}</span>${headingWords}${linkTag}${fresh}${marks}</p>
           ${sub ? `<p class="row__sub">${sub}</p>` : ''}${detail}
         </div><div class="row__acts">${U.goActions(it, loud && !actions.some(a => a.label === '问情况') ? [{ kind: 'copy', label: '问情况', intent: 'ask' }, ...actions] : actions)}</div>`,
     };
