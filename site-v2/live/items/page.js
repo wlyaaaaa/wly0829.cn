@@ -67,16 +67,10 @@
   function retryNote(button, show) {
     const next = button.nextElementSibling;
     const note = next?.hasAttribute('data-page-retry') ? next : null;
-    if (!show && note) {
-      note.remove();
-      if (button.parentElement.hasAttribute('data-page-retry-controls')) button.parentElement.replaceWith(button);
-    }
+    if (!show) note?.remove();
     if (!show || note) return;
-    if (button.id === 'closed-next') {
-      button.insertAdjacentHTML('beforebegin', '<div data-page-retry-controls style="display:flex;justify-content:center;align-items:baseline;gap:10px;flex-wrap:wrap"></div>');
-      button.previousElementSibling.append(button);
-    }
-    button.insertAdjacentHTML('afterend', '<span class="row__sub" role="status" data-page-retry>续页这会儿读不到，过几分钟再点一次</span>');
+    const style = button.id === 'closed-next' ? ' style="display:block;text-align:center;margin:0 0 10px"' : '';
+    button.insertAdjacentHTML('afterend', `<span class="row__sub" role="status" data-page-retry${style}>续页这会儿读不到，过几分钟再点一次</span>`);
   }
   const cards = new Map(), collections = new Map();
   const boardColumns = new Map();
@@ -870,7 +864,8 @@
     button.hidden = !next;
     button.disabled = !!read?.loading;
     button.toggleAttribute('data-needs-pc', !read?.exhausted);
-    button.style.marginInline = read?.exhausted ? '0' : '';
+    button.style.backgroundColor = read?.exhausted ? 'rgb(255 255 255 / .6)' : '';
+    button.style.color = read?.exhausted ? 'var(--ink)' : '';
     U.html(button, read?.label || '再往前读 ›', false);
     retryNote(button, !button.hidden && read?.exhausted);
   }
