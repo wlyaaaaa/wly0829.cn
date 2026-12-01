@@ -249,7 +249,7 @@
     if (b?.percent == null) return U.collectionText('电量', b || x);
     const old = b.q === 'stale' || b.stale === true || Number.isFinite(b.stale_after) && Number.isFinite(t) && (now - t) / 1000 > b.stale_after;
     const when = Number.isFinite(t) ? [U.date(b.at) !== U.date(now) && U.date(b.at), U.time(b.at)].filter(Boolean).join(' ') : '';
-    return `${old || laptopUnavailable(x) ? '上次读到的' : ''}电量 ${b.percent}%${b.charging ? ' · 接着电源' : ''}${when ? ` · ${when}` : ''}`;
+    return `${old || laptopUnavailable(x) ? '上次读到的' : ''}电量 ${b.percent}%${b.charging ? '\u00a0· 接着电源' : ''}${when ? `\u00a0· ${when}` : ''}`;
   };
   function hostRows(key) {
     const items = key === 'machine' ? [['os', '系统'], ['displays', '屏幕'], ['os-update', '系统更新']] : [['net', '连接']];
@@ -1307,11 +1307,12 @@
         const shown = rows.filter(row => ['host', 'storage', 'screens'].includes(row.group)).length + (rows.some(row => row.screen) ? 1 : 0);
         const former = rows.filter(row => row.group === 'former').length;
         // 数和单位不拆行（“32 GB”不折成“32 / GB”）。
-        const summary = rows.filter(row => row.brief).map(row => `<div><dt>${esc(row.label)}</dt><dd>${unitHtml(row.brief === true ? row.spec : row.brief, row.label)}</dd></div>`).join('');
+        const narrowSpec = matchMedia('(max-width: 1439px)').matches;
+        const summary = rows.filter(row => row.brief).map(row => `<div><dt>${esc(row.label)}</dt><dd>${tieDots(unitHtml(row.brief === true ? row.spec : row.brief, row.label), narrowSpec)}</dd></div>`).join('');
         return `<div class="dev-spec">${pill}${notes ? `<p class="row__sub">${notes}</p>` : ''}
           <dl class="desktop-config__summary">${summary}</dl>
           <button class="desktop-config__action" type="button" aria-controls="desktop-config" aria-expanded="${!hardwarePane.hidden}" data-desktop-config-toggle>
-            <span>全部配置（${shown} 项${former ? `，另有以前的主屏 ${former} 台` : ''}）</span><span>收起</span><span aria-hidden="true">›</span></button></div>`;
+            <span>全部配置（${shown}\u00a0项${former ? `，另有以前的主屏 ${former}\u00a0台` : ''}）</span><span>收起</span><span aria-hidden="true">›</span></button></div>`;
       }
       let hw = [].concat(x.hw || []).filter(Boolean).flatMap(s => typeof s === 'object' ? [s] : sp(s).split(' · '));
       if (x.id === 'main') for (const [id, label] of [['gpu-model', '显卡'], ['cpu-model', 'CPU']]) { const m = metric(id); if (m?.value && !hw.some(s => typeof s === 'object' && s.hidden_what && s.hidden_what === m.value.hidden_what || typeof s === 'string' && (s.startsWith(label + '：') || s.startsWith(label + ':') || sp(m.value).startsWith(s) || s.includes(sp(m.value))))) hw.unshift(typeof m.value === 'object' ? m.value : `${label}：${sp(m.value)}`); }
@@ -1352,6 +1353,12 @@
       : x.id === 'secondary_laptop' && x.state === 'offline' ? x.offline_since
       : x.id === 'phone' && x.presence?.state === 'offline' ? x.offline_since : null;
     return Number.isFinite(Date.parse(since)) ? `${stamp(since)} 起离线` : '';
+  }
+  // 分隔点跟着前一个词、不落到行首：只把文字里“ · ”前面的空格换成不折行的空格，标签不动，宽窗样子不变（首卡设备规格）。
+  // 窄于 1440 时另外：带连字符的型号（DDR5-6400、SFX-L）连成一个，不从连字符处折；数和后面的汉字单位（16 核、32 线程）连着。宽窗不做，包了字的像素会变
+  function tieDots(html, narrow = false) {
+    return html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token
+      : (narrow ? token.replace(/(\d) (?=[\u3400-\u9fff])/g, '$1\u00a0').replace(/[0-9A-Za-z]+(?:-[0-9A-Za-z]+)+/g, '<span class="computer-unit">$&</span>') : token).replaceAll(' · ', '\u00a0· '));
   }
   function unitHtml(text, name = '硬件信息') { const body = U.fieldHtml(text, { name }); return body.includes('live-mark') ? body : body.replace(/踏雪|\d+(?:[.,]\d+)*\s*(?:[GMKT]B|ms|GHz|MHz|Hz|℃|次|个|%)/g, '<span class="computer-unit">$&</span>'); }
   function mainMcpResults(results) {
