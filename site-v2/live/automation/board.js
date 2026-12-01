@@ -683,6 +683,7 @@
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
   const categoryReadings = new Map();
   const expandedResults = new Set();
+  const resultSentences = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
   const categoryReading = (c, key, value, at = state?.shownAt || state?.data?.at) => P.reading(categoryReadings, c.id + ':' + key, value, at);
   function lastCell(c, problem) {
     const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
@@ -702,7 +703,12 @@
     const copy = once ? words.replace('这一轮没做成', '那次没做成') : words;
     const text = c.id === 'auto-repair' ? copy.replace(/\p{Script=Han}{5,8}[。！？]$/u, '<span class="au-nobr">$&</span>') : copy;
     const open = expandedResults.has(c.id), id = `last-result-${esc(c.id)}`;
-    const summary = text ? `<span class="au-last-summary" id="${id}">${wordsIn(text)}</span>
+    const sentences = c.id === 'ai-commitments' && text ? [...resultSentences.segment(U.fieldText(result, viewer).trim())] : [];
+    const brief = sentences.length > 2 ? sentences.slice(0, 2).map(x => x.segment).join('').trimEnd() : '';
+    const briefHtml = brief && (typeof result === 'object' ? F({ ...result, value: brief, text: brief }, '上次结果') : esc(brief));
+    const preview = once ? briefHtml.replace('这一轮没做成', '那次没做成') : briefHtml;
+    const summary = text ? `<span class="au-last-summary" id="${id}">${preview
+      ? `<span data-last-preview${open ? ' hidden' : ''}>${wordsIn(keepDates(preview))}</span><span${open ? '' : ' hidden'}>${wordsIn(text)}</span>` : wordsIn(text)}</span>
       <button type="button" class="au-how" data-last-result="${esc(c.id)}" aria-controls="${id}" aria-expanded="${open}" hidden>${open ? '收起' : '展开&nbsp;›'}</button>` : '';
     const foot = detail ? `<small${today ? ' class="au-today"' : ''}>${detail}</small>` : duplicate ? '—' : '';
     return today ? foot + summary : summary + foot;
@@ -825,7 +831,7 @@
       const summary = button.previousElementSibling;
       const long = summary.scrollHeight > parseFloat(getComputedStyle(summary).lineHeight) * 4 + 1;
       summary.classList.toggle('is-clipped', long && button.getAttribute('aria-expanded') !== 'true');
-      button.hidden = !long;
+      button.hidden = !long && !summary.querySelector('[data-last-preview]');
     }
   }
   function automationReading(d) {
@@ -984,7 +990,12 @@
       if (open) expandedResults.add(id); else expandedResults.delete(id);
       expand.setAttribute('aria-expanded', String(open));
       expand.innerHTML = open ? '收起' : '展开&nbsp;›';
-      expand.previousElementSibling.classList.toggle('is-clipped', !open);
+      const preview = expand.previousElementSibling.querySelector('[data-last-preview]');
+      if (preview) {
+        preview.hidden = open;
+        preview.nextElementSibling.hidden = !open;
+      }
+      measureResults();
       return;
     }
     const toggle = e.target.closest('[data-toggle]'), pause = e.target.closest('[data-pause]');

@@ -135,3 +135,8 @@
   .ak-run__body { overflow-wrap: anywhere; }
   .ak-run__tag i { flex: 0 0 10px; }
 }
+@media (max-width: 1024px) {
+  .ak-hero { grid-template-columns: minmax(0, 1fr) 32%; }
+  .ak-hero__art { width: 32%; }
+  .ak-run { grid-template-columns: 14px 132px 78px minmax(0, 1fr) auto; column-gap: 8px; }
+}
