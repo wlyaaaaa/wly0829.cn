@@ -450,12 +450,17 @@
   const scheduleFallback = scheduleNode?.textContent;
   function cleanupSchedule(reading) {
     const { hours, c } = reading || {};
-    const interval = hours ? `每 ${hours} 小时${c.interval_source === 'fallback' ? '（计划任务的设置这次没读到，先按默认算）' : ''}` : '';
-    if (c?.boot_trigger !== true) return interval ? `${interval}清一轮：` : scheduleFallback;
+    const interval = hours ? `每 ${hours} 小时` : '';
+    const fallbackNote = c?.interval_source === 'fallback' ? '（计划任务的设置这次没读到，先按默认算）' : '';
+    const cycle = interval && `${interval}清一轮${fallbackNote}`;
+    if (c?.boot_trigger !== true) return cycle ? `${cycle}：` : scheduleFallback;
     const delay = c.boot_delay_seconds;
-    if (!(delay > 0)) return interval ? `${interval}和开机时各清一轮：` : '开机时清一轮：';
+    if (!(delay > 0)) {
+      if (!cycle) return '开机时清一轮：';
+      return fallbackNote ? `${cycle}，开机时也清一轮：` : `${interval}和开机时各清一轮：`;
+    }
     const delayText = delay % 60 === 0 ? `${delay / 60} 分钟` : `${delay} 秒`;
-    return interval ? `${interval}清一轮，开机 ${delayText}后也清一轮：` : `开机 ${delayText}后清一轮：`;
+    return cycle ? `${cycle}，开机 ${delayText}后也清一轮：` : `开机 ${delayText}后清一轮：`;
   }
 
   let lastTrend = null, observer = null, lastCleanup, readingViewer;
