@@ -1149,8 +1149,10 @@
       const archive = offline() && (m?.archive_status ?? g.archive_status ?? (m?.read_error && {
         at: m.last_success_at ?? m.source_at ?? m.sampled_at ?? (m.timestamp_basis === 'sample' || m.value != null ? m.at : null),
       }));
-      const reason = archive || m?.read_error ? esc(U.collectionText('', { ...m, source_at: m?.at }, null, 'value', archive))
-        : unreadNote(m?.at ? { ...g, at: m.at } : g);
+      // 随站数据里这一项的时刻跟同一括号里别的组一个写法：“最后读到 几点”；没记下时刻照旧写这份数据没有读数
+      const stamp = archive && U.archiveStamp(archive.at);
+      const reason = archive ? esc(stamp ? `最后读到 ${stamp}` : '这份数据里没有这一项的读数')
+        : m?.read_error ? esc(U.collectionText('', { ...m, source_at: m?.at })) : unreadNote(m?.at ? { ...g, at: m.at } : g);
       return [`${label(g)}（${reason}）`];
     };
     const you = U.you(addressKind);
