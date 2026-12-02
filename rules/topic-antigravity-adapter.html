@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E543" data-rule-page="topic-antigravity-adapter">
+<main class="rules-page" data-rule-release="E545" data-rule-page="topic-antigravity-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="antigravity-适配">Antigravity 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#入口和规则加载"><span class="toc-number">01</span><span class="toc-label">入口和规则加载</span></a></li>
@@ -81,20 +81,20 @@
 </ul>
 <h2 id="思考档位和原生子代理">思考档位和原生子代理</h2>
 <ul>
-<li>本家（Gemini）一律用原生子代理，型号和档位照模型清单。</li>
+<li>派本家（Gemini）走原生子代理，不经共用包装器。型号和档位照模型清单；例外见<a href="topic-execution-coordination.html#%E5%8E%9F%E7%94%9F%E6%B4%BE%E5%8F%91%E4%B8%8E%E5%8E%9F%E7%BA%BF%E7%A8%8B%E6%8E%A5%E7%BB%AD">原生派发与原线程接续</a>。</li>
 <li>原生入口：<code>invoke_subagent</code> 派一组任务（可选沿用当前目录、隔离的 Git 工作树或共享目录，默认从独立上下文开始，可以并发）；<code>define_subagent</code> 在对话里临时定义角色，可复用的角色文件按 Google 文档放：工作区 <code>.agents/agents/&lt;name&gt;.md</code>（或 <code>&lt;name&gt;/agent.md</code>），全局 <code>~/.gemini/config/agents/</code>，插件 <code>&lt;插件根&gt;/agents/</code>（<a href="https://antigravity.google/docs/subagents#agent-location-and-discovery">子代理文档</a>、<a href="https://antigravity.google/docs/build-plugins#subagents">插件文档</a>）；<code>manage_subagents</code> 列出、停止；<code>send_message</code> 给运行中的子代理续派指示。</li>
 <li>档位能指定（本人 2026-11-19 说测过）。型号按角色文件的 <code>model</code> 选类别：子代理文档列 <code>inherit</code>、<code>flash</code>、<code>pro</code>，插件文档另列 <code>flash_lite</code>；Google 文档没写各类别对应哪一款；本机已核到 <code>flash</code> 落在 <code>gemini-4-hydrogen-tiered-high</code>（Hydrogen <code>high</code>，2026-12-01 子代理日志），<code>pro</code>、<code>flash_lite</code> 还没核，核对前不把 <code>pro</code> 当成 Neon。定不住清单要的型号怎么办，到时候问本人。</li>
 <li>原生并发上限待实测。名额满了，要紧的活先问本人等不等；不要紧的照清单换能胜任的。成组开工的 <code>/swarm</code> 只在本人要时用。</li>
 </ul>
 <h2 id="派别家共用包装器">派别家（共用包装器）</h2>
 <ul>
-<li>GPT 和 Claude 的型号只经共用包装器 <code>E:\.agents\tools\Invoke-ClaudeGptChild.ps1</code> 派，显式带 <code>-ParentHarness Antigravity -SessionId '&lt;完整对话号&gt;'</code>（对话号用 Antigravity 的完整 <code>conversationId</code>，不截短）；<code>-Model</code>、<code>-Effort</code> 照模型清单写明，不靠默认。派之前思考摘要写一句“我要派 Opus 5.5（xhigh）”这样的话（型号写正式名，档位只写一次），途中和最后一条也说一声，型号和档位照这样写。</li>
-<li>派 Astra 默认禁止；确需派，由根会话按模型清单 <code>routing.astra_dispatch</code> 查授权边界，再用共用包装器填报 <code>-AstraBasis</code> 与 <code>-AstraReason</code>。子代理一律交回主持。原线程接续按派发说明。</li>
+<li>经共用包装器只派 GPT 和 Claude 的型号；用 <code>E:\.agents\tools\Invoke-ClaudeGptChild.ps1</code>，显式带 <code>-ParentHarness Antigravity -SessionId '&lt;完整对话号&gt;'</code>（对话号用 Antigravity 的完整 <code>conversationId</code>，不截短）；<code>-Model</code>、<code>-Effort</code> 照模型清单写明，不靠默认。派之前思考摘要写一句“我要派 Opus 5.5（xhigh）”这样的话（型号写正式名，档位只写一次），途中和最后一条也说一声，型号和档位照这样写。</li>
+<li>派 Astra 默认禁止；符合模型清单 <code>routing.astra_dispatch</code> 的条件时，根会话照别家的派法经共用包装器派，写清型号、档位、用途和理由。子代理一律交回主持。原线程接续按派发说明。</li>
 <li>默认结果目录是 <code>E:\Cache\Antigravity\Temp\&lt;对话号前 8 位&gt;\gpt-children</code>，子任务交回写在它任务目录的 <code>to-parent.md</code>。命令、单子模板、怎么等、怎么验收见 <code>dispatch-work</code> 技能；全部参数见派发说明；修改仓库用任务专用工作树。</li>
 <li>Claude 订阅那一路全机共用 3 个名额。名额满了，要紧的活先问本人等不等，问的同时做不依赖它的；不要紧的照清单换能胜任的。</li>
-<li>派出的型号调不动，按实际原因处理：登录失效先修好，再接回原任务；回执说经包装器派的 GPT 因订阅、额度或账号用不了，照模型清单 <code>model_unavailable</code> 办：先停下问本人有没有别的 Codex 账号可换，本人说没有再换后备，例外也见那里；说 Claude、Gemini 用不了，照模型清单那一行“这家用不了交谁”办（那一行列的同家别的池子、免费后备、别家或等恢复）。都照报错原样告诉本人。经包装器实际派出的 Claude 调不通时，按模型清单 <code>model_unavailable</code> 查 Antigravity 的同一型号、同一档位（原通道连线重试走完仍不通也试），能用就自动改走、回执写明；没有同档或那边也不通，回执保留原来的失败原因。派前已有未到期的 Claude 拒绝记录时，照<a href="topic-claude-adapter.html">Claude 适配</a>走同型号、同档位的后备。短时限流、满载交包装器自动重试，不算用不了。</li>
+<li>派出的型号调不动，按实际原因处理：登录失效先修好，再接回原任务；回执说经包装器派的 GPT 因订阅、额度或账号用不了，照模型清单 <code>model_unavailable</code> 办：先停下问本人有没有别的 Codex 账号可换，本人说没有再换后备，例外也见那里；说 Claude、Gemini 用不了，照模型清单那一行“这家用不了交谁”办（那一行列的同家别的池子、免费后备、别家或等恢复）。都照报错原样告诉本人。经包装器实际派出的 Claude 调不通时，按模型清单 <code>model_unavailable</code> 查 Antigravity 的同一型号、同一档位（原通道连线重试走完仍不通也试），能用就自动改走、回执写明；没有同档或那边也不通，回执保留原来的失败原因。派前已有未到期的 Claude 拒绝记录时，也按模型清单 <code>model_unavailable</code> 走同型号、同档位的后备。短时限流、满载交包装器自动重试，不算用不了。</li>
 <li>包装器起的子任务没有桌面身份，要密码中心桌面身份的步骤不交给它们。</li>
-<li>不碰桌面 Claude、Codex：不启动、关闭、操作它们的界面，不读写它们的会话和设置；用它们的型号只走包装器。</li>
+<li>不碰桌面 Claude、Codex：不启动、关闭、操作它们的界面，不读写它们的会话和设置；派它们的型号按本节走共用包装器。</li>
 </ul>
 <h2 id="钩子">钩子</h2>
 <p>钩子挂在插件 <code>personal-env</code> 的 <code>hooks.json</code>，由 PCConfig 的安装器管理，程序做法见运维说明，这里只写要的结果。两条厂商事实决定了怎么用：钩子脚本出错（非零退出）时 Antigravity 会忽略它、照常往下跑，所以钩子只递信息和提醒，不当身份门，拦东西要靠它正常返回的拒绝；<code>PreInvocation</code> 每次模型调用前都触发，一条本人消息可能触发好几次，原话和本人消息清单按真实消息去重，不能当成本人说了好几遍。</p>
@@ -182,8 +182,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E543</dd></div>
-        <div><dt>发布</dt><dd>2026-12-02 19:38 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E545</dd></div>
+        <div><dt>发布</dt><dd>2026-12-02 22:38 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -197,7 +197,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html" aria-current="page">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 13,033 字<br>Antigravity 适配 7,420 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 13,239 字<br>Antigravity 适配 7,467 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
