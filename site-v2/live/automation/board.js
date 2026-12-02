@@ -419,7 +419,7 @@
         const title = hasReason ? first.slice(0, -reason.length - 1).replace(/时，(?=AI 中途退出)/u, '时 ') : first;
         const version = rest.find(part => /^仍用第\s*\d+\s*版$/u.test(part));
         const detail = [project === '翻译官' ? '' : project, hasReason && reason, ...rest.filter(part => part !== version)].filter(Boolean);
-        return { title, detail, version };
+        return { title, detail, version, whole: true };   // whole：这格就是把这一轮那句原因拆开写的
       }
     }
     const href = T.path(p.href), work = href && list(d.works).find(w => T.path(w.href) === href);
@@ -695,13 +695,23 @@
   const expandedResults = new Set();
   const resultSentences = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
   const categoryReading = (c, key, value, at = state?.shownAt || state?.data?.at) => P.reading(categoryReadings, c.id + ':' + key, value, at);
+  // 同一行「现在」有没有把这一轮为什么没做成说清（页内说明「已定」那条）：翻译官那格就是把这一轮那句原因拆开写；
+  // 别的类「现在」写事项或毛病的标题，标题本身写着这一轮的原因才算说清。没说清的，「上次结果」照常写原因和时间
+  // （M807：AI 约好的事「现在」写的是事项标题，原来只要编号对上就只写“这一轮没做成”，原因和时间都丢了）
+  const flat = value => U.fieldText(value, viewer).replace(/\s+/g, '').replace(/[。.]$/u, '');
+  function nowSaysWhy(d, c, p, r) {
+    const why = flat(r.text);
+    if (!why) return true;   // 回包里这一轮没带原因（旧轮、后台还没装）：照原来的兜底只写“这一轮没做成”
+    const copy = problemCopy(d, p, c.id);
+    return copy.whole ? flat(p.text) === why : [copy.title, ...(copy.detail || [])].map(flat).join('').includes(why);
+  }
   // 回两样：格子里的字，和窄窗点开时接在这一行下面的全文那一行（没有可展开的字就是空）
-  function lastCell(c, problem) {
+  function lastCell(d, c, problem) {
     const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const today = todayText(c);
     if (!r) return [`${today ? `<small>${today}</small>` : ''}<span class="tp-muted">${r === false ? '最近没有运行记录' : '—'}</span>`, ''];
     const once = r.counts_as_round === false || r.run_id === problem?.run_id && problem?.counts_as_round === false;
-    if (r.success === false && r.run_id && r.run_id === problem?.run_id) {
+    if (r.success === false && r.run_id && r.run_id === problem?.run_id && nowSaysWhy(d, c, problem, r)) {
       const at = clock(r.started_at || r.at);
       return [`${today ? `<small class="au-today">${today}</small>` : ''}<span class="au-last-summary">${at ? esc(at) + ' ' : ''}${once ? '那次没做成' : '这一轮没做成'}${P.readingNote(old)}</span>`, ''];
     }
@@ -765,7 +775,7 @@
     return `<section class="tp-panel au-board" id="types">
       <table class="tp-table au-table"><thead><tr><th scope="col">任务</th><th scope="col">现在</th><th scope="col">上次结果</th><th scope="col">近 30 天</th><th scope="col">用谁</th><th scope="col">开关</th><th scope="col" aria-label="进这一类"></th></tr></thead>
       <tbody>${cats.map(c => {
-        const g = c.how_to || {}, p = pauseOf(d, c.id), [last, full] = lastCell(c, !p && c.problem);
+        const g = c.how_to || {}, p = pauseOf(d, c.id), [last, full] = lastCell(d, c, !p && c.problem);
         return `<tr id="cat-${c.id}" data-row="${c.id}" class="au-row${p ? ' is-paused' : ''}" data-mode="${esc(mode(c) || '')}">
           <th scope="row"><a class="au-name" href="${esc(catPath(c.id))}"><b>${P.keepWords(F(cn(c.title, c.id)))}</b><span>${wordsIn(esc(g.short || ''))}</span></a><a class="au-how" href="${esc(howPath(c.id))}">怎么干&nbsp;›</a></th>
           <td class="au-nowcell">${nowCell(d, c, v)}</td><td class="au-last">${last}</td><td>${trendCell(c)}</td><td class="au-model">${modelCell(c)}</td>
