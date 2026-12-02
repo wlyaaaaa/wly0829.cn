@@ -36,7 +36,8 @@
   // 两处字一样不一样：去掉首尾空白、多余空格和句末句号再比（同一句只显示一次，主控 11-26 10:02）
   const said = v => U.fieldText(v ?? '', audience).trim().replace(/\s+/g, ' ').replace(/[。.]$/, '');
   const sameText = (a, b) => !!said(a) && said(a) === said(b);
-  const words = (...values) => values.filter(Boolean).map(value => field(value)).join(' · ');
+  // “·”跟后一项走，折行时不挂在行尾（M1573）
+  const words = (...values) => values.filter(Boolean).map(value => field(value)).join(' ·&nbsp;');
   const instant = value => {
     const date = typeof value === 'number' ? new Date(value * 1000) : new Date(value || NaN);
     return Number.isFinite(date.valueOf()) ? date.toISOString() : '';
@@ -302,8 +303,9 @@
       { label: verification ? '核实结论' : '原问题验收', text: outcome }, { label: '谁验的', text: run.verified_by }, { label: '结束时间', text: at(run.end_at) },
       { label: '上次原问题验收', text: !outcome && prior && roundOutcome(prior, false) },
       ...list(run.facts).filter(fact => !['这轮交付', '验收人'].includes(fact.label))]);
-    const title = words(run.label, !run.end_at && run.executor !== '派活程序' && run.chat_state_text, ...chatActivity(run), outcome || host)
-      .replace(/<[^>]*>|上次动静/g, part => part.startsWith('<') ? part : '<span class="live-unit">上次动静</span>');
+    // 窄窗按词折，“交给了”“暂时不修”不拆开；横屏原样（presentation.js 的 'narrow'）
+    const title = P.keepWords(words(run.label, !run.end_at && run.executor !== '派活程序' && run.chat_state_text, ...chatActivity(run), outcome || host)
+      .replace(/<[^>]*>|上次动静/g, part => part.startsWith('<') ? part : '<span class="live-unit">上次动静</span>'), 'narrow');
     return { title, body: labels ? `<dl class="aw-facts">${labels}</dl>` : empty('还没有本轮结果') };
   }
   function rounds(data, row) {

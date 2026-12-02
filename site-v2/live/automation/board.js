@@ -677,7 +677,7 @@
       sub = [main === '空着' ? '' : main, sub].filter(Boolean).join(' · ');
       main = owed?.next ? `${entry} · <span class="au-nobr">下一件 ${esc(when(owed.next))}</span>` : entry;
     }
-    return `<div class="au-now" data-tone="${tone}"><span class="au-now__dot" aria-hidden="true"></span><p><b>${wordsIn(main)}</b>${sub ? `<small>${wordsIn(sub)}</small>` : ''}</p></div>`;
+    return `<div class="au-now" data-tone="${tone}"><span class="au-now__dot" aria-hidden="true"></span><p><b>${wordsIn(dotNext(main))}</b>${sub ? `<small>${wordsIn(dotNext(sub))}</small>` : ''}</p></div>`;
   }
   // AI 约好的事先写今天的读数，再写上一次结果。
   function todayText(c) {
@@ -688,6 +688,8 @@
   }
   const keepDates = html => html.replace(/<[^>]*>|(?:\d{1,2}-\d{1,2}|\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
+  // 分隔用的“·”跟后一项走：点后的空格换成不断行的，折行时“·”落到下一行开头，不挂在行尾（M1573）
+  const dotNext = html => html.replace(/ · /g, ' ·&nbsp;');
   const categoryReadings = new Map();
   const expandedResults = new Set();
   const resultSentences = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
@@ -706,14 +708,14 @@
     const bare = s => s.trim().replace(/[。.]$/, '');
     const duplicate = typeof headline === 'string' && typeof r.text === 'string' && bare(headline) === bare(r.text);
     const result = c.id === 'translator' ? R.oneVersion(r.text) : r.text;
-    const detail = [today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' · ');
-    const words = duplicate ? '' : keepDates(F(result, '上次结果'));
+    const detail = [today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' ·&nbsp;');
+    const words = duplicate ? '' : dotNext(keepDates(F(result, '上次结果')));
     const copy = once ? words.replace('这一轮没做成', '那次没做成') : words;
     const text = c.id === 'auto-repair' ? copy.replace(/\p{Script=Han}{5,8}[。！？]$/u, '<span class="au-nobr">$&</span>') : copy;
     const open = expandedResults.has(c.id), id = `last-result-${esc(c.id)}`;
     const sentences = c.id === 'ai-commitments' && text ? [...resultSentences.segment(U.fieldText(result, viewer).trim())] : [];
     const brief = sentences.length > 2 ? sentences.slice(0, 2).map(x => x.segment).join('').trimEnd() : '';
-    const briefHtml = brief && (typeof result === 'object' ? F({ ...result, value: brief, text: brief }, '上次结果') : esc(brief));
+    const briefHtml = brief && dotNext(typeof result === 'object' ? F({ ...result, value: brief, text: brief }, '上次结果') : esc(brief));
     const preview = once ? briefHtml.replace('这一轮没做成', '那次没做成') : briefHtml;
     const summary = text ? `<span class="au-last-summary" id="${id}">${preview
       ? `<span data-last-preview>${ledIn(keepDates(preview))}</span><span data-last-full>${ledIn(text)}</span>` : ledIn(text)}</span>
@@ -734,7 +736,8 @@
     const hasCounts = known(success) || known(failed), old = successAt === failedAt ? successAt : null;
     if (!days?.length && !hasCounts) return '—';
     const agrees = (key, value) => !known(value) || days.reduce((total, day) => total + (day[key] ?? 0), 0) === value;
-    const chart = days?.length && agrees('success', success) && agrees('failed', failed) ? T.posneg(days, { width: 140, height: 30 }) : '';
+    // 栏窄时图只横着缩、高度不缩（board.css 窄窗给定高度），30 根柱还看得出（M1577）；栏够宽时图照原比例，跟原来一样
+    const chart = days?.length && agrees('success', success) && agrees('failed', failed) ? T.posneg(days, { width: 140, height: 30 }).replace('<svg ', '<svg preserveAspectRatio="none" ') : '';
     const since = T.stamp(s?.recorded_since), late = since && since > (T.stamp(s.from) || 0) + 86400000;
     // 颜色跟柱图一样：成是绿字，坏了才是红字（M1096：原来整行一坏就全红，成也成了红字）
     const note = at => at ? `<small>${P.readingNote(at)}</small>` : '';
@@ -749,7 +752,8 @@
     const [model, effort] = [choice.model, choice.effort].filter(Boolean).map(esc);
     const family = R.agentsPath(R.familyOf(choice));
     const arrow = family ? '&nbsp;›' : '';
-    const text = `<span class="au-nobr">${model}${effort ? '&#8239;·' : arrow}</span>` + (effort ? ` <span class="au-nobr">${effort}${arrow}</span>` : '');
+    // 型号一整块；“·”跟档位和箭头在一起，窄栏折在点前面（M1573，原来 M902 是折在点后面）
+    const text = effort ? `<span class="au-nobr">${model}&#8239;</span><wbr><span class="au-nobr">· ${effort}${arrow}</span>` : `<span class="au-nobr">${model}${arrow}</span>`;
     return (family ? link(family, text) : text) + (old ? ` <span class="au-nobr">${P.readingNote(old)}</span>` : '');
   }
   // 类别表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页。
