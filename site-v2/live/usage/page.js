@@ -481,7 +481,9 @@
         function showRecentNote() {
           const node = el.querySelector('[data-x="rcount"]');
           const total = snapshot?.total;
-          const line = [Number.isInteger(total) ? `所选时段共 ${total.toLocaleString('zh-CN')} 条前台记录` : '', notice].filter(Boolean).join(' · ');
+          const archived = U.offline?.() && snapshot?.data?.recent_page?.has_more === false && snapshot.count < total
+            ? `这份数据只带了最新 ${snapshot.count} 条` : '';
+          const line = [Number.isInteger(total) ? `所选时段共 ${total.toLocaleString('zh-CN')} 条前台记录` : '', archived, notice].filter(Boolean).join(' · ');
           node.hidden = !line;
           U.html(node, line);
         }

@@ -1134,7 +1134,11 @@
     const unread = g => {
       if (readingRecovered(g.key, g)) return [];
       const m = LIGHT_READINGS[g.key] && metric(LIGHT_READINGS[g.key]);
-      const reason = m?.read_error ? esc(U.collectionText('', { ...m, source_at: m.at })) : unreadNote(m?.at ? { ...g, at: m.at } : g);
+      const archive = offline() && (m?.archive_status ?? g.archive_status ?? (m?.read_error && {
+        at: m.last_success_at ?? m.source_at ?? m.sampled_at ?? (m.timestamp_basis === 'sample' || m.value != null ? m.at : null),
+      }));
+      const reason = archive || m?.read_error ? esc(U.collectionText('', { ...m, source_at: m?.at }, null, 'value', archive))
+        : unreadNote(m?.at ? { ...g, at: m.at } : g);
       return [`${label(g)}（${reason}）`];
     };
     const you = U.you(addressKind);
