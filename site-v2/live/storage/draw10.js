@@ -13,7 +13,7 @@
     if (!t) return '';
     const to = sampleEnd(t);
     const interval = t.window?.from && to ? `统计区间 ${when(t.window.from)} — ${when(to)}` : to && `统计截至 ${when(to)}`;
-    return [t.measurement === 'sample_estimate' && '累计读写量按记录估算', interval,
+    return [t.measurement === 'sample_estimate' && '累计读写量按 Windows 记的各程序读写估算，含文件、网络和设备，看不出写进了哪块盘；SSD 实际写了多少看“磁盘健康”的累计写入', interval,
       t.read_at && when(t.read_at) !== when(to) && `排行读取完成 ${when(t.read_at)}`, t.q === 'stale' && '旧读数'].filter(Boolean).join(' · ');
   }
   const hidden = (x, viewer) => viewer !== 'owner' && K.locked(x);
