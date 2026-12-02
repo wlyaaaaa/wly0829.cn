@@ -1559,7 +1559,8 @@ def build_live_fallback():
         if '{out}' not in command:
             raise ValueError('命令缺少 {out}')
         out.parent.mkdir(parents=True, exist_ok=True)
-        result = subprocess.run(command.replace('{out}', str(out)), shell=True, timeout=120,
+        # 带正文的导出在电脑忙时要 4 分钟以上（2026-12-03 实测 256 秒），上限留足
+        result = subprocess.run(command.replace('{out}', str(out)), shell=True, timeout=900,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                 text=True, encoding='utf-8', errors='replace')
         if result.returncode:
