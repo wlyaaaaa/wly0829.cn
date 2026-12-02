@@ -176,6 +176,10 @@
     return {value:point.value,unit:'次',caption:interval(a,b)||stamp(a)};
   }
   L.add(hero);
+  // 从哪进来就回哪（M896）：手机页、项目页点进来的，左上返回回那一页、落回点开时的位置；实况首页点进来或直接打开的照旧回实况首页
+  const back=document.querySelector('[data-back]');
+  try{const from=new URL(document.referrer),name={'/live/phone/':'手机','/live/project/':'项目'}[from.pathname];if(from.origin===location.origin&&name){back.href=from.pathname+from.search;back.textContent=name;}}catch{}
+  back.addEventListener('click',U.restoreBack);
   document.querySelectorAll('.stage a[href^="/live/"]').forEach(a=>{if(fixture){const u=new URL(a.href);u.searchParams.set('fixture',params.get('fixture'));a.href=u;}});
   // 还没读到明细（读不到接口、正在读）时 all 是 null：没有数就不写“平常大约多久”，不报脚本错（M552）
   const mode=key=>{const bins=new Map();(all||[]).filter(r=>r.status==='sent'&&typeof r[key]==='number').forEach(r=>bins.set(r[key],(bins.get(r[key])??0)+1));return [...bins].sort((a,b)=>b[1]-a[1])[0]?.[0];};
