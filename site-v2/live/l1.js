@@ -9,7 +9,7 @@
   // 只切展示文字，保留原来的标签、标点和时刻。词之间给换行点，词里面不断。
   const wordSegmenter = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
   const wordUnit = /[\p{L}\p{N}]/u;
-  const oneHan = /^\p{Script=Han}$/u;
+  const oneHan = /^\p{Script=Han}$/u, longToken = /^[A-Za-z0-9_]{17,}$/;
   // 卡名和读数短标签按一个单元走，标签之外仍可按词换行。
   const protectedUnit = /(AI[ \t]*(?:自动任务账本|使用记录|对话)|(?:计划|自动)任务|停下(?:\s*·\s*)?没归档|上次(?:运行失败|读到在跑)|运行状态(?:未读到|没读到)|读数暂缺|读不准|磁盘余量|网络丢包|防护状态|住宅线路|手机流量|文件夹|验证码|子任务(?:产物)?|(?:公开|访客)版|\b[A-Z][ \t]*盘(?:软件原件|项目原件)?|(?:(?:上次(?:截至)?|记录到|截至) )?(?:(?:\d{4}-)?\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?|(?:\d{4}-)?\d{1,2}-\d{2}|\d+(?:[.,]\d+)*[ \t]*(?:批次|毫秒|微秒|分钟|小时|个月|GiB|MiB|KiB|TB|GB|MB|KB|℃|%|项|件|天|年|秒|份|个|台|条|次|轮|处|部|组|类|页|字|张|本|套|块|笔|段|种|人|家|场|枚|批|名|位|步|行|遍|样|包|卷|箱|倍|元))/g;
   const keepWord = word => '<span class="l1-unit">' + esc(word) + '</span>';
@@ -44,8 +44,9 @@
           words[words.length - 1] += word;
         } else words.push(word);
       }
+      // 比一行还长的英文串（任务名里的长标识）不包成一块，放不下时照常在串里折，不伸到插画底下被盖住。
       const markup = words.map((word, i) => wordUnit.test(word) ?
-        (i && wordUnit.test(words[i - 1]) ? '<wbr>' : '') + keepWord(word) : esc(word)).join('');
+        (i && wordUnit.test(words[i - 1]) ? '<wbr>' : '') + (longToken.test(word) ? esc(word) : keepWord(word)) : esc(word)).join('');
       const text = document.createElement('template');
       text.innerHTML = markup;
       node.replaceWith(text.content);
@@ -165,7 +166,7 @@
         alignHomeCardTops(alignTops);
         return;
       }
-      previewCards.forEach(card => card.style.removeProperty('min-height'));
+      [...previewCards, cards.backups].forEach(card => card.style.removeProperty('min-height'));
       alignHomeCardTops(false);
       if (unreadable) return;
       if (narrow) {
@@ -181,9 +182,9 @@
       alignHomeCardTops(alignTops);
       const [left, right] = columns.map(({ lastElementChild: card }) => card.offsetTop + card.offsetHeight);
       const diff = left - right;
-      const card = previewCards[Number(diff > 0)];
-      // 窄双栏已经齐顶，不再从备份上方撑高对话卡。
-      if (diff && Math.abs(diff) <= maxBalancePadding && (!alignTops || diff > 0)) card.style.minHeight = (card.offsetHeight + Math.abs(diff)) + 'px';
+      // 窄双栏已经齐顶，不再从备份上方撑高对话卡：哪栏短，就撑高这栏齐顶的那张（备份或计划任务）。
+      const card = (alignTops ? topPair : previewCards)[Number(diff > 0)];
+      if (diff && Math.abs(diff) <= maxBalancePadding) card.style.minHeight = (card.offsetHeight + Math.abs(diff)) + 'px';
     });
   }
   function fitCard(id, counts = shown, card = cards[id], p = parts[id]) {
