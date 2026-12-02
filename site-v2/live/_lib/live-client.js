@@ -493,7 +493,9 @@
     const r = e.reading;
     if (r && e.data === null && e.warming && e.listeners.size) {
       clearTimeout(r.retry);
-      r.retry = later(() => { if (!document.hidden && e.reading === r) read(e); }, Math.min(15000, 2000 * 2 ** r.tries++));
+      const wait = Math.min(15000, 2000 * 2 ** r.tries++);
+      r.retryAt = Date.now() + wait;
+      r.retry = later(() => { if (!document.hidden && e.reading === r) read(e); }, wait);
       return;
     }
     e.answered = true;
@@ -539,7 +541,14 @@
       shownAt: resourceAt, failingSince, cutoffAt: upTo, publicPaused, offline: disconnected, warming: !publicPaused && e.warming,
       text, reason, hostOff: off, silent, pageAt: disconnected ? shownUpTo() : null,
       pageAtText: disconnected && shownUpTo() ? shortStamp(shownUpTo()) : '',
-      pageText: disconnected ? line(shownUpTo()) : pairNotice, pairNotice, phase: stage, say, conn };
+      pageText: disconnected ? line(shownUpTo()) : pairNotice, pairNotice, phase: stage, say, conn,
+      nextAt: publicPaused ? null : nextReadAt(e), readFailed: !publicPaused && !!e.failure };
+  }
+  // 这一份下次几点再读（M1568：首页 AI 对话卡写“HH:MM 再读”）：读失败等已安排的重试，还在准备等既有的退避，其余按到期轮询；
+  // 只把已有的安排报出来，不另排时间；已经过了的（正在读）不报
+  function nextReadAt(e) {
+    const at = e.failure?.retryAt ?? e.reading?.retryAt ?? (e.requestedAt ? e.requestedAt + pollEvery(e) * 1000 : null);
+    return at > Date.now() ? new Date(at).toISOString() : null;
   }
   function connInfo() {
     if (publicPaused) return { stage: 'paused' };
@@ -802,6 +811,7 @@
     const delays = notListening ? [2000, 2000, 2000, 2000, 6000] : [2000, 4000];
     const delay = f.tries < delays.length ? delays[f.tries] : RETRY_MS;
     f.tries++;
+    f.retryAt = Date.now() + delay;
     f.retry = later(() => { if (!document.hidden && e.token === device() && e.failure === f) read(e); }, delay);
     if (backupPages && offline()) { emit(e); if (backupAllowed()) await fallback; }
   }
