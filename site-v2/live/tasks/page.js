@@ -432,11 +432,14 @@
   function drawUpcoming(items) {
     const list = dataAt ? upcomingTasks(page?.upcoming ?? items, dataAt) : [], box = $('upcoming');
     const complete = dataAt && page?.unreadable_total === 0 && (Array.isArray(page?.upcoming) || !page?.next && page?.total != null);
-    box.hidden = !list.length && !complete;
-    box.querySelector('.part').textContent = dataAt ? `${complete ? '24 小时排程' : '已读到的排程'} · ${nextAt(dataAt)} 起${complete ? '' : ' 24 小时'}` : '24 小时排程';
+    // 回包里没有排程、读到的任务也都没有下次时间：照 M1340 的说法写没读到、什么时候补上，右栏不只剩一条链接（M1377）
+    const unread = dataAt && !list.length && !complete && !Array.isArray(page?.upcoming) && !items.some(t => taskNext(t));
+    box.hidden = !list.length && !complete && !unread;
+    box.querySelector('.part').textContent = dataAt && !unread ? `${complete ? '24 小时排程' : '已读到的排程'} · ${nextAt(dataAt)} 起${complete ? '' : ' 24 小时'}` : '24 小时排程';
     const entry = t => ({ key: t.id, cls: 'row row--flat', html: `<time class="row__meta" datetime="${esc(taskNext(t))}">${nextAt(taskNext(t))}</time><a class="row__title" href="${esc(route(`/live/task/?id=${encodeURIComponent(t.id)}`))}">${keepTaskWords(U.fieldHtml(taskName(t), { name: '自动任务', place: 'title', kind: viewer }))}</a>` });
     const split = U.shouldFold(list.length - 6) ? 6 : list.length;
-    const firstRows = list.length ? list.slice(0, split).map(entry) : empty(complete ? '没有排定运行的任务' : '');
+    const firstRows = list.length ? list.slice(0, split).map(entry)
+      : empty(complete ? '没有排定运行的任务' : unread ? U.offline?.() ? '这块没存下来，连上后补上。' : '这一轮没读到，下一轮读到会自动补上。' : '');
     U.list(box.querySelector('ul'), firstRows, { animate: false });
     U.list(box.querySelector('details ul'), list.slice(split).map(entry), { animate: false });
     box.querySelector('details').hidden = list.length === split;

@@ -36,7 +36,8 @@
   // 两处字一样不一样：去掉首尾空白、多余空格和句末句号再比（同一句只显示一次，主控 11-26 10:02）
   const said = v => U.fieldText(v ?? '', audience).trim().replace(/\s+/g, ' ').replace(/[。.]$/, '');
   const sameText = (a, b) => !!said(a) && said(a) === said(b);
-  const words = (...values) => values.filter(Boolean).map(value => field(value)).join(' · ');
+  // “·”跟后一项走，折行时不挂在行尾（M1573）
+  const words = (...values) => values.filter(Boolean).map(value => field(value)).join(' ·&nbsp;');
   const instant = value => {
     const date = typeof value === 'number' ? new Date(value * 1000) : new Date(value || NaN);
     return Number.isFinite(date.valueOf()) ? date.toISOString() : '';

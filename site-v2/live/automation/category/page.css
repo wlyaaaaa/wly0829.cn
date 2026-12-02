@@ -129,6 +129,8 @@
 @media (max-width: 1150px) {
   .ak-hero { grid-template-columns: minmax(0, 1fr) 38%; }
   .ak-hero__art { width: 38%; }
+  /* 照片按整卡宽算、右栏按去掉左内边距算，窄窗时字会伸进照片十来个像素；字收在照片左边以外（M1579） */
+  .ak-hero__copy { padding-right: 20px; }
   .ak-hero__state .ak-hero__handler { white-space: normal; overflow-wrap: anywhere; }
   /* 窄窗（900 左右）放不下左右两栏：“最近几轮”占满一行，每条照 1440 的列宽排开；“接下来几次”“这一类”接在下面（M902） */
   .ak-grid { grid-template-columns: minmax(0, 1fr); }

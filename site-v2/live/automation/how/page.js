@@ -25,6 +25,8 @@
     return T.dayKey(at) === T.dayKey(new Date().toISOString()) ? `暂停到今天 ${T.clock(at)}` : `暂停到 ${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日 ${T.clock(at)}`;
   };
   const card = (title, body, extra = '') => `<section class="tp-panel ah-card"${extra}><h2>${title}</h2>${body}</section>`;
+  // 前端拼的句子接后台原句：前一句以中文标点收尾就直接接上，不多一个空格（M1444）
+  const joinSentences = parts => parts.filter(Boolean).reduce((all, part) => all + (all && !/[。！？；：，、）”」]$/u.test(all) ? ' ' : '') + part, '');
   function readingNumber(key, number, at) {
     const [value, old] = P.reading(readings, key, T.known(number) ? number : null, at);
     return [value, P.readingNote(old || P.staleAt(state))];
@@ -99,7 +101,7 @@
     const dispatchNote = (id === 'auto-repair' || id === 'message-review') && interval ? `派活程序每 ${interval}查一次${dispatchOld}。` : '';
     // 关着的类：“关着”只在页头那个标签说一次；下面几格说各自的事，平时怎么开工写成“打开后……”，不再每格重复关着（看图 11-27：页头说关着，下面却像在跑；复看：一页说了三次关着）
     const trigger = g.trigger;
-    const base = [dispatchNote, trigger].filter(Boolean).join(' ');
+    const base = joinSentences([dispatchNote, trigger]);
     const start = off ? g.offStart || (base ? `打开后，${base}` : '') : base || g.offStart || '';
     const steps = list(g.steps);
     // “15–20 句”这种区间整块不折行（看图 14：第一步标题在横线后断开）；标题包成一个块，绿底是弹性排布，不包会拆成几块、伸出卡外
@@ -123,10 +125,10 @@
       if (repair && q === '修到上限还没好，为什么不一定找本人？') q = `${repairCaption ? repairCaption + '，' : ''}为什么不一定找本人？`;
       return `<p><b>${P.keepWords(esc(q))}</b>${P.keepWords(esc(a))}</p>`;
     }).join('');
-    const failure = esc([failurePolicy(policy, at, repairRounds, repairNote), g.failure].filter(Boolean).join(' '));
+    const failure = esc(joinSentences([failurePolicy(policy, at, repairRounds, repairNote), g.failure]));
     const timingText = timing(policy, at);
     const cost = ['weekly-laptop', 'weekly-mcp'].includes(id) ? `${timingText ? `<p>${esc(timingText)}</p>` : ''}<p>${esc(g.cost?.replace(/，时长上限见上面[。]?$/, '。'))}</p>`
-      : `<p>${esc(g.costFull ? g.cost : [timingText, g.cost].filter(Boolean).join(' '))}</p>`;
+      : `<p>${esc(g.costFull ? g.cost : joinSentences([timingText, g.cost]))}</p>`;
     paint(page.root, `<nav class="ak-crumb" aria-label="当前位置"><a href="/live/">实况</a><a href="/live/automation/">自动任务</a><a href="${esc(T.path('/live/automation/category/', { type: id }))}">${name}</a><strong aria-current="page">怎么干</strong></nav>
       ${old ? `<p class="tp-note">截至 ${esc(old)}</p>` : ''}
       <div class="ah-head"><div><h1>${name}怎么干</h1><p>${esc(g.short || '')}${g.short ? '。' : ''}${schedule}</p></div>
@@ -143,7 +145,7 @@
           ? esc(g.result).replace('AI 自动任务账本的', T.link('/live/ledger/?kind=promised#kinds', 'AI 自动任务账本&nbsp;›') + ' 的')
           : esc(g.result)}</p>`) : ''}
       </div><aside class="tp-panel ah-side"><a href="${esc(T.path('/live/automation/category/', { type: id }))}">这一类的页 <i>›</i></a><a href="/live/automation/">自动任务 <i>›</i></a><a href="/live/ledger/">AI 自动任务账本 <i>›</i></a></aside></div>
-      ${model ? `<p class="ah-foot">用谁：${g.who ? esc(g.who) + ' ' : ''}${off ? '打开后用' : '现在是'} ${model}${P.readingNote(modelAt)}，换代跟着模型清单走。</p>` : ''}`);
+      ${model ? `<p class="ah-foot">用谁：${joinSentences([g.who && esc(g.who), `${off ? '打开后用' : '现在是'} ${model}${P.readingNote(modelAt)}，换代跟着模型清单走。`])}</p>` : ''}`);
     if (!landed) { landed = true; if (location.hash) T.reveal(location.hash.slice(1)); }
   }
   let queued = 0;
