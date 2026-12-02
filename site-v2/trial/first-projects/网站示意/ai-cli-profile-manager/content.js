@@ -208,7 +208,6 @@ window.PAGE_DATA = {
       "width": 1983,
       "height": 793,
       "detail": [
-        "AI 模型：AI 背后真正算出回答的那部分；同一个 AI 助手可以换用不同的模型。",
         "别家模型：不是这个 AI 工具自家厂商出的模型，比如在 Codex 里用 DeepSeek、GLM、Qwen。",
         "这一页和子页：这一页是 AI 发射台的总览，三件大事另有三张子页细讲。",
         "原版指什么：Codex、Claude Code 这些工具都是厂商发的原样，发射台不改它们的界面，也不另做一个聊天窗口。",
@@ -463,7 +462,6 @@ window.PAGE_DATA = {
       "height": 724,
       "detail": [
         "**先说几个词**",
-        "AI 模型：AI 背后真正算出回答的那部分；同一个 AI 助手可以换用不同的模型。",
         "本地 AI：装在电脑上、在本机算的 AI 程序，和 Claude、Codex 这种在网上算的不是一回事。",
         "Codex 桌面版：OpenAI 出的 AI 编程助手 Codex 的电脑窗口版，能替人读写文件、跑命令，原本用 OpenAI 自己的模型。",
         "别家模型：OpenAI 以外的公司在网上提供的 AI 模型。",
