@@ -20,7 +20,7 @@
   let board = null, dataAt = null, batchAt = null, pick = p.get('group') || '', projectList = null, projectKey = '', generation = 0;
   let runningReading = null, maintenanceRowsAt = null;
   const taskLiveWords = new WeakMap();
-  const { keepRowWords: keepTaskWords, reading, readingNote: retainedNote } = window.AutomationPresentation;
+  const { keepRowWords: keepTaskWords, keepWords, reading, readingNote: retainedNote } = window.AutomationPresentation;
   const readings = new Map();
   function taskWords() {
     for (const el of document.querySelectorAll('[data-task-state]')) {
@@ -34,7 +34,7 @@
   }
   const nextAt = at => `${U.date(at) === U.date(now || Date.now()) ? '今天' : U.date(at)} ${U.time(at)}`;
   const MODE = { event: '有事才跑', on_demand: '叫了才跑', resident: '一直开着', service_loop: '一直开着' };
-  const empty = text => text ? [{ key: 'empty', cls: 'row row--flat row--empty lb-row--empty', html: `<span></span><p class="row__sub">${U.fieldHtml(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|加载中|正在读|正在准备/.test(sp(text)) ? '这块没存下来，连上后补上。' : text, { name: '自动任务', place: 'body', kind: viewer })}</p>` }] : [];
+  const empty = (text, words = html => html) => text ? [{ key: 'empty', cls: 'row row--flat row--empty lb-row--empty', html: `<span></span><p class="row__sub">${words(U.fieldHtml(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|加载中|正在读|正在准备/.test(sp(text)) ? '这块没存下来，连上后补上。' : text, { name: '自动任务', place: 'body', kind: viewer }))}</p>` }] : [];
   // 上次出错、这次没读到运行状态的任务，后台标 scheduled_issue 并算进“项要处理”，表里也按要处理排前面
   const confirmedFailure = t => t.confirmed_failure === true && t.level === 'yellow' && t.last?.result === 'failed';
   const attention = t => maintenance ? ['red', 'amber'].includes(U.status(t).tone) : confirmedFailure(t) || ['failed', 'warn'].includes(taskState(t)) || t.scheduled_issue === true;
@@ -83,8 +83,12 @@
   const bar = U.topbar({ ask: () => `请看实况${pageName}：${headline || U.collectionText()}。请说明现在的情况。` });
   L.add(hero); document.querySelectorAll('.stage a[href^="/live/"]').forEach(a => a.href = route(a.getAttribute('href')));
   const changesBox = $('changes').closest('.l2-col');
+  let changesTouched = false, changesAuto = false;   // 本人点过“变化”就不再替他展开、收起
   // 右栏是固定高度、栏内滚动的：点开“变化”时把栏滚到展开内容的开头，点了马上看得到
   $('changes-box').addEventListener('toggle', e => {
+    // 缺排程时页面自己展开、收起的（drawUpcoming），不跟着滚，顶上“没读到”那句留在原处
+    if (e.target.dataset.auto) { delete e.target.dataset.auto; return; }
+    changesTouched = true; e.target.removeAttribute('data-filled');
     if (!e.target.open) return;
     const side = $('task-side'), head = $('changes-title');
     // 展开的内容是一点点长出来的，跟着长几帧，直到“变化”标题停在栏顶
@@ -396,7 +400,7 @@
     $('sources').hidden = !sideHidden;
     U.list($('sources'), sideHidden ? [{ key: 'hidden', cls: 'row row--flat', html: `<p class="row__sub">另有 ${d.hidden} 个${U.fieldHtml(d.hidden_what || '任务', { name: '任务', place: 'label', kind: viewer })}，${U.fieldHtml({ hidden: 1 }, { place: 'body', kind: viewer })}</p>` }] : []);
     const moved = changeCounts(page);
-    U.html(changesTitle, moved?.title || '任务变化');
+    U.html(changesTitle, moved?.title ? keepWords(esc(moved.title), 'narrow') : '任务变化');   // 宽不到 1920 时日期时刻不断开（“12-02｜21:54”）；横屏原样，后面的 › 不挪
     const detailLock = viewer === 'public' && Array.isArray(d.changes7) && d.changes7.length && !d.changes7.some(c => typeof c.owner_detail === 'string')
       ? [{ key: 'detail-lock', cls: 'row row--flat', html: `<span></span><p class="row__sub">${U.fieldHtml({ value: null, visibility: 'owner', hidden_what: '每条变化的详情（任务在电脑上的原名和最近运行时间）' }, { place: 'body', kind: viewer })}</p>` }] : [];
     const changeEmpty = maintenance && !Object.hasOwn(d, 'changes7') ? '任务变化在计划任务页查看。'
@@ -432,11 +436,18 @@
   function drawUpcoming(items) {
     const list = dataAt ? upcomingTasks(page?.upcoming ?? items, dataAt) : [], box = $('upcoming');
     const complete = dataAt && page?.unreadable_total === 0 && (Array.isArray(page?.upcoming) || !page?.next && page?.total != null);
-    box.hidden = !list.length && !complete;
-    box.querySelector('.part').textContent = dataAt ? `${complete ? '24 小时排程' : '已读到的排程'} · ${nextAt(dataAt)} 起${complete ? '' : ' 24 小时'}` : '24 小时排程';
+    // 回包里没有排程、读到的任务也都没有下次时间：照 M1340 的说法写没读到、什么时候补上，右栏不只剩一条链接（M1377）
+    const unread = dataAt && !list.length && !complete && !Array.isArray(page?.upcoming) && !items.some(t => taskNext(t));
+    box.hidden = !list.length && !complete && !unread;
+    // 没读到排程、又有变化时，默认展开“近 7 天的变化”填上右栏；本人点过就不再替他开关，读到排程后收回（M1377）
+    const changes = $('changes-box'), fill = !!unread && Array.isArray(page?.changes7) && page.changes7.length > 0;
+    if (!changesTouched && changes.open !== fill && (fill || changesAuto)) { changes.dataset.auto = '1'; changes.open = changesAuto = fill; changes.toggleAttribute('data-filled', fill); }
+    box.querySelector('.part').textContent = dataAt && !unread ? `${complete ? '24 小时排程' : '已读到的排程'} · ${nextAt(dataAt)} 起${complete ? '' : ' 24 小时'}` : '24 小时排程';
     const entry = t => ({ key: t.id, cls: 'row row--flat', html: `<time class="row__meta" datetime="${esc(taskNext(t))}">${nextAt(taskNext(t))}</time><a class="row__title" href="${esc(route(`/live/task/?id=${encodeURIComponent(t.id)}`))}">${keepTaskWords(U.fieldHtml(taskName(t), { name: '自动任务', place: 'title', kind: viewer }))}</a>` });
     const split = U.shouldFold(list.length - 6) ? 6 : list.length;
-    const firstRows = list.length ? list.slice(0, split).map(entry) : empty(complete ? '没有排定运行的任务' : '');
+    const firstRows = list.length ? list.slice(0, split).map(entry)
+      : unread ? empty(U.offline?.() ? '这块没存下来，连上后补上。' : '这一轮没读到，下一轮读到会自动补上。', keepTaskWords)   // 按词折，“自动”不拆开
+      : empty(complete ? '没有排定运行的任务' : '');
     U.list(box.querySelector('ul'), firstRows, { animate: false });
     U.list(box.querySelector('details ul'), list.slice(split).map(entry), { animate: false });
     box.querySelector('details').hidden = list.length === split;
