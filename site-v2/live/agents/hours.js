@@ -114,10 +114,9 @@
       const legend = `<p class="ag-hlegend" aria-hidden="true">${KINDS.map(key).join('')}${anyRest ? key(['rest', '没分出类']) : ''}</p>`;
       const span = (Date.parse(p.as_of) - Date.parse(period === 'all' ? first || p.window_start : p.window_start)) / 3600000;
       const one = v => v < 10 ? T.dec(Math.round(v * 10) / 10) : T.int(Math.round(v));
-      const named = kinds => kinds.map(([, label]) => label).join('、');
-      const kept = [...KINDS.filter(([k]) => !lack.has(k)), ...(anyRest ? [['rest', '没分出类的']] : [])];
+      // 说法跟首页智能体卡一致：“合计只算了（当时）读到的；{哪几家的哪几类}这一轮没读到，下一轮读到会自动补上。”断线时后半句照本页 M1340 的说法
       const gone = last?.gone || (what => `${what}这一轮没读到，下一轮读到会自动补上。`);
-      const lackNote = lack.size ? `${gone(named(KINDS.filter(([k]) => lack.has(k))))}${kept.length ? `合计和横条只算了${named(kept)}，所以数前面写“至少”。` : ''}` : '';
+      const lackNote = lack.size ? `合计只算了${last?.offline ? '当时' : ''}读到的；${gone(`${cols.filter(c => c.h !== ALL).map(c => c.h.name).join('、')} 的${KINDS.filter(([k]) => lack.has(k)).map(([, label]) => label).join('、')}`)}` : '';
       const notes = [
         !lack.size && mine.total > 0 && span >= .25 && `这 ${one(span)} 小时里平均同时 ${one(mine.total / 60 / span)} 个在干`,
         mine.split && '自动任务这一行还算了各家自带的定时和后台程序开的对话；自动任务页只算派活程序派出的每一轮，所以两边的数可能对不上',
@@ -134,7 +133,7 @@
   }
 
   window.AgentsHours = {
-    html(d, viewer, opts = {}) { last = { d, viewer, only: opts.only || null, asof: opts.asof || null, missing: opts.missing || null, gone: opts.gone || null }; return render(d, viewer, last.only); },
+    html(d, viewer, opts = {}) { last = { d, viewer, only: opts.only || null, asof: opts.asof || null, missing: opts.missing || null, gone: opts.gone || null, offline: !!opts.offline }; return render(d, viewer, last.only); },
   };
   // 切时间段只重画这一块；页面每轮读数整页重画时照记着的时间段画
   document.addEventListener('click', e => {
