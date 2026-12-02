@@ -20,7 +20,7 @@
   const style = document.createElement('style');
   style.textContent = '#wly-preview-view{gap:6px;order:-1}#wly-preview-view svg{display:block;flex:none;width:16px;height:16px}'
     + '#wly-preview-view:active{transform:none}'
-    + '#topbar[data-view-mount]:not(:has(#wly-preview-view)){visibility:hidden}'
+    + (!live ? '#topbar[data-view-mount]:not(:has(#wly-preview-view)){visibility:hidden}' : '')
     + '#topbar[data-view-mount] :is(.brand__word,.ch){transition:none}'
     + `#wly-preview-view.is-switching svg{animation:wly-view-turn ${TURN}ms cubic-bezier(.45,.1,.45,.9) var(--wly-view-at,0ms) infinite}`
     + '@keyframes wly-view-turn{to{transform:rotate(1turn)}}';
@@ -38,7 +38,7 @@
     const pending = !publicView && !known && (paired() || location.hash.startsWith('#pair='));
     const mounting = !button;
     if (!button) {
-      button = document.createElement('button'); button.id = 'wly-preview-view'; button.type = 'button';
+      button = bar.querySelector('#wly-preview-view') || document.createElement('button'); button.id = 'wly-preview-view'; button.type = 'button';
       button.className = 'pill live-view-pill';
       // 实况页右边按钮多，1440 宽时这颗照普通的左右各 15 会贴上居中的站名；左右各收 3，站名照样居中、字和按钮隔开约 16
       button.style.paddingInline = '12px';
@@ -70,7 +70,7 @@
       : ['本人版', '本人版只有可信设备能看'];
     label.textContent = text; button.title = tip; button.setAttribute('aria-label', tip); button.disabled = pending;
     if (mounting) {
-      group.prepend(button);
+      if (!button.isConnected) group.prepend(button);
       // 顶栏按完整一排按钮做第一次排版，窄窗直接进入落定的位置。
       dispatchEvent(new Event('resize'));
       requestAnimationFrame(() => delete bar.dataset.viewMount);
@@ -89,7 +89,8 @@
   };
   if (!bar) return;
   bar.dataset.viewMount = '';
-  const observer = new MutationObserver(() => { if (bar.querySelector('.live-at')) start(); });
+  const ready = () => bar.querySelector('.live-at:not(:disabled)');
+  const observer = new MutationObserver(() => { if (ready()) start(); });
   function start() {
     if (button) return;
     observer.disconnect();
@@ -98,8 +99,8 @@
     if (known || !live && publicView) settle();
     else if (spinning) setTimeout(settle, 8000);
   }
-  if (live && document.readyState === 'loading' && !bar.querySelector('.live-at')) {
-    observer.observe(bar, { childList: true, subtree: true });
+  if (live && document.readyState === 'loading' && !ready()) {
+    observer.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
     addEventListener('DOMContentLoaded', start, { once: true });
   } else start();
 })();

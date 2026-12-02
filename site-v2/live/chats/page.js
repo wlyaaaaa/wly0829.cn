@@ -118,11 +118,14 @@
   }
   // —— M915 第一批：后台回包带 board（四栏、三家额度、页头数）时照设计第 3–5 节摆；没有 board 的旧回包照旧 ——
   const { KINDS, peopleIn, totalOf, listedOf, bySortAt, statusKind, dayClock, ownerWords, withdrawal, quotaWindow, quotaRecovery, sortVerb, helperList } = U.chatFields;
-  // 在干和状态不明的分界照后台 live_chat_board.py 的 status_fields：这一轮没结束、离最后一条记录不到 2 小时算在干（30 分钟起在原因里写“已经 N 分钟没动静”），
-  // 满 2 小时还没有这一轮的结束记录就标状态不明、进“停下了，没归档”（M928 机制写清；数字改了要跟着改）
-  // 按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/live_chat_board.py 的 status_fields 查 idle 与 timedelta(hours=2) 的比较，现满 2 小时无新记录且没结束记录转为状态不明；变了改这句
-  const IDLE_LIMIT = '2 小时';
-  const UNKNOWN_RULE = `超过 ${IDLE_LIMIT}没有新记录、也没有这一轮结束记录的对话会列在这里，原因见各行`;
+  let activeIdleSeconds = null;
+  const idleSeconds = d => Number.isInteger(d?.status_unknown_after_seconds) && d.status_unknown_after_seconds > 0 ? d.status_unknown_after_seconds : null;
+  const idleLimitSeconds = () => activeIdleSeconds ?? (recentSources?.viewer === viewer ? idleSeconds(recentSources.data) : null) ?? 7200;
+  function unknownRule() {
+    const seconds = idleLimitSeconds();
+    const limit = seconds % 3600 === 0 ? `${seconds / 3600} 小时` : `${seconds / 60} 分钟`;
+    return `满 ${limit}没有新记录、也没有这一轮结束记录的对话会列在这里，原因见各行`;
+  }
   // 排序时刻缺失时可显示已有的最后记录，仍按后台的排序规则摆。
   function whenCell(c) {
     const sorted = Number.isFinite(Date.parse(c.sort_at)), at = sorted ? c.sort_at : c.at;
@@ -133,7 +136,7 @@
   function statusPill(c, label = boardRowState(c)) {
     const kind = statusKind(c), k = KINDS[kind] || KINDS.unknown;
     const mark = kind === 'archived' ? `${window.LiveBoard.icon('check', 'chat-status__ico')}` : '';
-    return `<span class="chat-status" data-tone="${k.tone}"${kind === 'running' ? ' data-breathe' : ''}${kind === 'unknown' ? ` title="${esc(UNKNOWN_RULE)}"` : ''}>${mark}${esc(label)}</span>`;
+    return `<span class="chat-status" data-tone="${k.tone}"${kind === 'running' ? ' data-breathe' : ''}${kind === 'unknown' ? ` title="${esc(unknownRule())}"` : ''}>${mark}${esc(label)}</span>`;
   }
   // 状态原因由后台提供。拿到的是两分钟前的状态时，标它自己的观测时刻。
   function statusReason(c, extra = '') {
@@ -433,6 +436,7 @@
     if (next !== viewer) {
       listWithdrawal = '';
       homeChats = activeChats = baseBoard = fullBoard = fullBoardStatus = null; recentUsable = false; pages.clear(); archivedPages.clear();
+      activeIdleSeconds = null;
       pinRows = []; pinReadings.clear(); quotaReadings.clear(); lastStats = null; lastHours.clear();
       if (homeFullKind !== next) homeFull = null;
       lastAutomation = homeFull?.automation ?? null;
@@ -588,7 +592,7 @@
   const BOARD = {
     working: { name: '在干', about: '按进入这一类的时刻，新的在上' },
     waiting: { name: '等你', about: '要你回答或选一下才能接着做' },
-    stopped: { name: '停下了，没归档', about: `没归档就不算做完：接着做，或者归档。“进展待确认”：${UNKNOWN_RULE}` },
+    stopped: { name: '停下了，没归档', get about() { return `没归档就不算做完：接着做，或者归档。“进展待确认”：${unknownRule()}`; } },
     archived: { name: '做完了 · 已归档', about: '' },
   };
   const colName = key => key === 'waiting' && viewer === 'public' ? '等本人' : BOARD[key].name;
@@ -910,6 +914,7 @@
   } });
   window.Live.watch('chats', null, { phase(s) { if (!listWithdrawal && !activeChats && !homeChats?.active) activeRead.set(s); }, data(d, meta) {
     readViewer(meta);
+    if (d && d.q !== 'warming') activeIdleSeconds = idleSeconds(d);
     if (d) listWithdrawal = '';
     activeChats = Array.isArray(d?.active) ? d : null; activeAt = d?.at ?? meta.at;
     const nextBoard = readBoard(d);
@@ -924,6 +929,7 @@
     if (message && !listWithdrawal) {
       listWithdrawal = message;
       activeChats = baseBoard = null; archivedPages.clear();
+      activeIdleSeconds = null;
       pinRows = []; pinReadings.clear(); quotaReadings.clear(); lastStats = null;
       U.html($('chat-pins'), ''); $('chat-pins').hidden = true;
       if ($('chat-quota')) { U.html($('chat-quota'), ''); $('chat-quota').hidden = true; }
@@ -949,7 +955,10 @@
     if (firstRecent) draw(); else U.anchor(draw);
   };
   window.Live.watch('chats', { window: '72h' }, { phase(s) { if (!recentUsable && !withdrawal(s)) recentRead.set(s); }, data(d, meta) {
-    readViewer(meta); recentSources = { data: d, viewer }; drawSources(); recentWarming = d?.q === 'warming';
+    readViewer(meta);
+    const before = idleLimitSeconds();
+    recentSources = { data: d, viewer }; drawSources(); recentWarming = d?.q === 'warming';
+    if (idleLimitSeconds() !== before && (homeChats || activeChats || boardOf())) U.anchor(() => render(homeChats, activeAt ?? homeAt));
     if (recentWarming) renderStats({ q: 'warming' }); else if (d) renderStats(d.stats);
     if (!recentWarming || !recentUsable) {
       recentUsable = Array.isArray(d?.items);

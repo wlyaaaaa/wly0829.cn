@@ -139,7 +139,9 @@
         ${g.failure ? card('坏了会怎样', `<p>${failure}</p>`) : ''}
         ${g.off ? card('关了会怎样', `<p>${esc(g.off)}${/[。！？]$/.test(g.off) ? '' : '。'}</p>`) : ''}
         ${g.cost ? card('花多少时间', cost) : ''}
-        ${g.result ? card('结果去哪', `<p>${esc(g.result)}</p>`) : ''}
+        ${g.result ? card('结果去哪', `<p>${id === 'ai-commitments'
+          ? esc(g.result).replace('AI 自动任务账本的', T.link('/live/ledger/?kind=promised#kinds', 'AI 自动任务账本&nbsp;›') + ' 的')
+          : esc(g.result)}</p>`) : ''}
       </div><aside class="tp-panel ah-side"><a href="${esc(T.path('/live/automation/category/', { type: id }))}">这一类的页 <i>›</i></a><a href="/live/automation/">自动任务 <i>›</i></a><a href="/live/ledger/">AI 自动任务账本 <i>›</i></a></aside></div>
       ${model ? `<p class="ah-foot">用谁：${g.who ? esc(g.who) + ' ' : ''}${off ? '打开后用' : '现在是'} ${model}${P.readingNote(modelAt)}，换代跟着模型清单走。</p>` : ''}`);
     if (!landed) { landed = true; if (location.hash) T.reveal(location.hash.slice(1)); }
