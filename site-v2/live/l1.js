@@ -1256,12 +1256,14 @@
     const kind = value('net_kind'), trafficId = m.traffic_today ? 'traffic_today' : 'traffic_today_mobile';
     const wifiField = value('ssid') && typeof value('ssid') === 'object' ? { visibility: m.ssid?.visibility, ...value('ssid') } : m.ssid;
     // 上网那行只在行尾写一次“截至”（同这张卡别的行）；行尾读不到时间才把流量自己的时间写在流量后面（M532）
-    const netCutoff = readingTimes(['net_kind', 'carrier', 'ssid']), trafficCutoff = netCutoff.length ? [] : readingTimes([trafficId]);
+    const netCutoff = readingTimes(['net_kind', 'carrier', 'ssid', 'vpn_active']), trafficCutoff = netCutoff.length ? [] : readingTimes([trafficId]);
     const trafficUse = value(trafficId) == null ? [] : [esc(`${dayLabel(m[trafficId], '上次')}手机流量 ${quantity(m[trafficId], 'value', U.gb.scaled)}`), ...trafficCutoff];
     const wifiName = value('ssid') != null || m.ssid?.visibility ? U.fieldHtml(wifiField, { name: 'WiFi 名称', kind: viewer }) : U.collectionText("WiFi 名称", m.ssid);
     const carrier = value('carrier');
     const net = kind === 'wifi' ? ['WiFi', wifiName] : kind && typeof kind === 'object' ? [U.fieldHtml(kind, { name: '联网方式', kind: viewer })] : kind === 'none' ? ['没网']
       : ['sim1', 'sim2'].includes(kind) ? [kind.toUpperCase(), carrier ? U.fieldHtml(typeof carrier === 'object' ? { visibility: m.carrier?.visibility, ...carrier } : m.carrier, { name: '运营商', kind: viewer }) : U.collectionText('运营商', m.carrier)] : [U.collectionText()];
+    // 上网那行末尾写 VPN 开没开（M1494，本人 12-03 02:58 同意，两版都写）：测到的是手机现在上网走没走 VPN，不一定是出海；没网或这一项读不到就不写
+    const vpn = typeof value('vpn_active') === 'boolean' && kind && kind !== 'none' ? [value('vpn_active') ? 'VPN 开着' : 'VPN 没开'] : [];
     const storage = textPhrases([value('storage_free') == null ? U.collectionText('剩余空间', m.storage_free) : `还剩 ${quantity(m.storage_free, 'value', U.gb.scaled)}`, value('storage_total') == null ? U.collectionText('总容量', m.storage_total) : `共 ${quantity(m.storage_total, 'value', U.gb.scaled)}`]);
     const days = value('storage_days_to_full');
     const growth = days != null && days <= 60 ? textPhrases([value('storage_week_growth') != null && `这周涨 ${quantity(m.storage_week_growth, 'value', U.gb.scaled)}`, `照这样${isLower(m.storage_days_to_full, 'value') || days < 1 ? '' : '约'} ${quantity(m.storage_days_to_full, 'value', daysText)}满`]) : '';
@@ -1269,7 +1271,7 @@
     const pendingStorage = textPhrases([...new Set(['storage_week_growth', 'storage_days_to_full'].filter(id => m[id]?.value === null && m[id]?.accumulating).map(id => U.accumulatingText(m[id].accumulating)))]);
     const rows = [
       ['电量', battery, ['battery', 'charging', 'battery_temp'], m.battery],
-      ['上网', wrapPhrases([...net, ...trafficUse]), ['net_kind', 'carrier', 'ssid']],
+      ['上网', wrapPhrases([...net, ...vpn, ...trafficUse]), ['net_kind', 'carrier', 'ssid', 'vpn_active']],
       ['存储', storage + (growth ? `<small>${growth}</small>` : '') + (pendingStorage ? `<small class="accumulating-note">${pendingStorage}</small>` : ''), ['storage_free', 'storage_total'], m.storage_free],
       ...(memory ? [['内存', memory, ['memory_used', 'memory_total'], m.memory_used]] : []),
       ...(offline ? [[screenLabel, textPhrases([duration, unlocks]), ['screen_on', 'unlocks']]] : []),
