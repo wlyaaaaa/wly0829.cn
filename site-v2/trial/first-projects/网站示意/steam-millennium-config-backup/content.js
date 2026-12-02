@@ -326,7 +326,7 @@ window.PAGE_DATA = {
       "height": 887,
       "detail": [
         "核对查什么：清单上每个文件的大小和校验码逐个对，多一个、少一个、对不上一个都不认。",
-        "系统备份在哪：自动往备份盘另存快照的做法已经停了，平时要取回核心设置，从每天的系统备份里按文件取回；整台电脑的系统备份怎么上两块备份盘，在〔电脑大本营〕的〔备份与恢复〕那页。",
+        "系统备份在哪：自动往备份盘另存快照的做法已经停了，平时要取回核心设置，从每天的系统备份里按文件取回；整台电脑的系统备份怎么上两块备份盘，在〔电脑大本营〕的〔备份与恢复〕那页。图上写的“以前另存到备份盘上的快照都还在”说满了：只有盘上还留着的那几份，才能这样核对、取回。",
         "出处：`tools/millennium_backup.py`、`tools/Invoke-MillenniumBackup.ps1`、`tools/backup_file_warnings.py`、`README.md`；〔电脑大本营〕的 `docs/recovery/steam_millennium_backup.md`"
       ],
       "buttons": [
