@@ -40,6 +40,14 @@
 .page--usage .use-days .chart__vals { justify-content: flex-start; flex-wrap: wrap; gap: 8px 14px; }
 .page--usage .use-days .vz-bars__plot { height: 190px; }
 .page--usage .use-days .use-compare-key { margin-left: 46px; }
+/* M806（汇报页 M806COLOR1202 选 A）：“每天用了多久”两张图的柱子颜色压实、少淡出；颜色本身在 page.js 的 IN_USE_HUE、LAST_WEEK_HUE */
+.page--usage [data-x="days"] linearGradient[id$="-active"] stop:first-child, .page--usage [data-x="cmp"] linearGradient[id$="-this"] stop:first-child { stop-opacity:.95; }
+.page--usage [data-x="days"] linearGradient[id$="-active"] stop:last-child, .page--usage [data-x="cmp"] linearGradient[id$="-this"] stop:last-child { stop-opacity:.62; }
+.page--usage [data-x="cmp"] linearGradient[id$="-last"] stop:first-child { stop-opacity:.55; }
+.page--usage [data-x="cmp"] linearGradient[id$="-last"] stop:last-child { stop-opacity:.32; }
+/* M806：“用在哪”两张排行的进度条 6 像素、圆头、浅灰底槽，颜色仍按分类 */
+.page--usage .use-where .vz-rank__bar { height:6px; border-radius:3px; background:rgb(20 20 19 / .06); }
+.page--usage .use-where .vz-rank__bar > i { min-width:6px; border-radius:3px; background:linear-gradient(90deg, color-mix(in srgb, var(--c) 72%, #fff), var(--c)); }
 .page--usage .use-days:has([data-x="cmp"] .vz-bars__plot.is-empty) { grid-template-columns: minmax(0,1fr); gap: 16px; }
 .page--usage [data-x="cmp"]:has(.vz-bars__plot.is-empty) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding-top: 12px; border-top: 1px solid var(--hair); }
 .page--usage [data-x="cmp"]:has(.vz-bars__plot.is-empty) .chart__head { display: block; min-height: 0; }

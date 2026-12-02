@@ -289,6 +289,8 @@
     return { response, packet: await response.json() };
   }
   const sync = C.sync();
+  // 每天用了多久两张图的配色（汇报页 M806COLOR1202 选 A）：在用＝正绿，上周同一天＝浅暖灰；柱子深浅在 index.html
+  const IN_USE_HUE = '#00A650', LAST_WEEK_HUE = '#a9a293';
   const chapters = [
     { key: 'day', name: '时间线', pic: '/live/img/s1900-usage-clock-v1.webp', palette: ['apricot', 'pink'],
       line: (d) => { const w = longestWork(d?.day, workIdx()); return w ? `连续在用最长一段 ${S.partial(d.day, 'spans') ? '至少 ' : ''}${dur(w[1] - w[0])}（${md(w[0])} ${hm(w[0])}–${md(w[1]) === md(w[0]) ? '' : md(w[1]) + ' '}${hm(w[1])}）` : ''; },
@@ -358,19 +360,19 @@
       line: (d) => { const l = daysForView(d); if (!l?.length) return ''; const a = l.slice(-8, -1).filter((x) => x.active != null && !cutStart(d, x.day)); return a.length ? `${a[0].day.slice(5)}–${a.at(-1).day.slice(5)} ${a.length} 个整天日均 ${lowerRows(a, 'active') ? '至少 ' : ''}${dur(a.reduce((s, x) => s + x.active, 0) / a.length)}` : ''; },
       build(el) {
         el.innerHTML = `<div class="use-two use-days"><div><div data-x="days"></div><p class="use-compare-key" data-x="days-key"></p></div><div><div data-x="cmp"></div><p class="use-compare-key" data-x="cmp-key"></p></div></div>`;
-        const days = V.bars(el.querySelector('[data-x="days"]'), { title: '每天的在用时长', ceil: 24 * 3600, axisStep: 6 * 3600, labelWidth: 34, series: [{ id: 'active', label: '在用', hue: 'pink' }] });
+        const days = V.bars(el.querySelector('[data-x="days"]'), { title: '每天的在用时长', ceil: 24 * 3600, axisStep: 6 * 3600, labelWidth: 34, series: [{ id: 'active', label: '在用', hue: IN_USE_HUE }] });
         // 右图每根柱是一天：浅色是上周同一天，深色是这一天；图例的数随指着的那一天变，不是 7 天合计。
-        const cmp = V.bars(el.querySelector('[data-x="cmp"]'), { title: '近 7 天每天和上周同一天比', ceil: 24 * 3600, axisStep: 6 * 3600, series: [{ id: 'last', label: '上周同一天', hue: 'apricot', soft: true }, { id: 'this', label: '当天', hue: 'pink' }] });
+        const cmp = V.bars(el.querySelector('[data-x="cmp"]'), { title: '近 7 天每天和上周同一天比', ceil: 24 * 3600, axisStep: 6 * 3600, series: [{ id: 'last', label: '上周同一天', hue: LAST_WEEK_HUE }, { id: 'this', label: '当天', hue: IN_USE_HUE }] });
         return { set: () => {
           const list = comparisonDays(usage), key = el.querySelector('[data-x="cmp-key"]');
           const cutoff = comparisonCutoff(usage, list);
           renderDays(usage, days, cmp, list, cutoff);
           const first = daysForView(usage)?.[0], cut = first && cutStart(usage, first.day);
-          U.html(el.querySelector('[data-x="days-key"]'), `<span><i style="--c:${V.hues.pink}"></i>在用时长</span>`
+          U.html(el.querySelector('[data-x="days-key"]'), `<span><i style="--c:${IN_USE_HUE}"></i>在用时长</span>`
             + (cut ? `<span>${esc(first.day.slice(5))} 从 ${esc(hm(cut))} 算起（${esc(sp(usage?.window?.label || rangeLabel()))}的起点）</span>` : ''));
           key.hidden = list.length < 14;
-          if (!key.hidden) U.html(key, [['上周同一天', list.slice(-14, -7), 'apricot'], ['当天', list.slice(-7), 'pink']]
-            .map(([name, rows, hue]) => `<span><i style="--c:${V.hues[hue]}"></i>${name} ${rows[0].day.slice(5)}–${rows.at(-1).day.slice(5)}</span>`).join('')
+          if (!key.hidden) U.html(key, [['上周同一天', list.slice(-14, -7), LAST_WEEK_HUE], ['当天', list.slice(-7), IN_USE_HUE]]
+            .map(([name, rows, hue]) => `<span><i style="--c:${hue}"></i>${name} ${rows[0].day.slice(5)}–${rows.at(-1).day.slice(5)}</span>`).join('')
             + `<span>每根柱是一天，不是 7 天合计</span>`
             + (cutoff ? `<span>今天只算到 ${esc(hm(cutoff))}，上周同一天按全天算</span>` : ''));
         } };
