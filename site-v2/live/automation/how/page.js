@@ -91,6 +91,7 @@
     const policy = c.execution_policy || {};
     const [repairRounds, repairNote] = readingNumber('repair_limit', policy.repair_limit, at);
     const repairCaption = repairRounds == null ? '' : `修满 ${repairRounds} 轮${repairNote}还没好`;
+    // 页底“用谁”里型号包成一整块（1920 原来折成“GPT-6.2｜Sol”），那句话窄窗按词折、横屏原样
     const [model, modelAt] = P.reading(readings, 'model', c.model && [c.model, c.model_effort].filter(Boolean).map(esc).join(' · '), at);
     const [scheduleText, scheduleAt] = P.reading(readings, 'schedule', F(c.schedule_text, '开工条件'), at);
     const [setting, settingAt] = P.reading(readings, 'setting', m && c.setting, at);
@@ -145,7 +146,7 @@
           ? esc(g.result).replace('AI 自动任务账本的', T.link('/live/ledger/?kind=promised#kinds', 'AI 自动任务账本&nbsp;›') + ' 的')
           : esc(g.result)}</p>`) : ''}
       </div><aside class="tp-panel ah-side"><a href="${esc(T.path('/live/automation/category/', { type: id }))}">这一类的页 <i>›</i></a><a href="/live/automation/">自动任务 <i>›</i></a><a href="/live/ledger/">AI 自动任务账本 <i>›</i></a></aside></div>
-      ${model ? `<p class="ah-foot">用谁：${joinSentences([g.who && esc(g.who), `${off ? '打开后用' : '现在是'} ${model}${P.readingNote(modelAt)}，换代跟着模型清单走。`])}</p>` : ''}`);
+      ${model ? `<p class="ah-foot">用谁：${P.keepWords(joinSentences([g.who && esc(g.who), `${off ? '打开后用' : '现在是'} <span class="ah-keep">${model}</span>${P.readingNote(modelAt)}，换代跟着模型清单走。`]), 'narrow')}</p>` : ''}`);
     if (!landed) { landed = true; if (location.hash) T.reveal(location.hash.slice(1)); }
   }
   let queued = 0;

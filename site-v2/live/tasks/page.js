@@ -83,8 +83,12 @@
   const bar = U.topbar({ ask: () => `请看实况${pageName}：${headline || U.collectionText()}。请说明现在的情况。` });
   L.add(hero); document.querySelectorAll('.stage a[href^="/live/"]').forEach(a => a.href = route(a.getAttribute('href')));
   const changesBox = $('changes').closest('.l2-col');
+  let changesTouched = false, changesAuto = false;   // 本人点过“变化”就不再替他展开、收起
   // 右栏是固定高度、栏内滚动的：点开“变化”时把栏滚到展开内容的开头，点了马上看得到
   $('changes-box').addEventListener('toggle', e => {
+    // 缺排程时页面自己展开、收起的（drawUpcoming），不跟着滚，顶上“没读到”那句留在原处
+    if (e.target.dataset.auto) { delete e.target.dataset.auto; return; }
+    changesTouched = true; e.target.removeAttribute('data-filled');
     if (!e.target.open) return;
     const side = $('task-side'), head = $('changes-title');
     // 展开的内容是一点点长出来的，跟着长几帧，直到“变化”标题停在栏顶
@@ -435,6 +439,9 @@
     // 回包里没有排程、读到的任务也都没有下次时间：照 M1340 的说法写没读到、什么时候补上，右栏不只剩一条链接（M1377）
     const unread = dataAt && !list.length && !complete && !Array.isArray(page?.upcoming) && !items.some(t => taskNext(t));
     box.hidden = !list.length && !complete && !unread;
+    // 没读到排程、又有变化时，默认展开“近 7 天的变化”填上右栏；本人点过就不再替他开关，读到排程后收回（M1377）
+    const changes = $('changes-box'), fill = !!unread && Array.isArray(page?.changes7) && page.changes7.length > 0;
+    if (!changesTouched && changes.open !== fill && (fill || changesAuto)) { changes.dataset.auto = '1'; changes.open = changesAuto = fill; changes.toggleAttribute('data-filled', fill); }
     box.querySelector('.part').textContent = dataAt && !unread ? `${complete ? '24 小时排程' : '已读到的排程'} · ${nextAt(dataAt)} 起${complete ? '' : ' 24 小时'}` : '24 小时排程';
     const entry = t => ({ key: t.id, cls: 'row row--flat', html: `<time class="row__meta" datetime="${esc(taskNext(t))}">${nextAt(taskNext(t))}</time><a class="row__title" href="${esc(route(`/live/task/?id=${encodeURIComponent(t.id)}`))}">${keepTaskWords(U.fieldHtml(taskName(t), { name: '自动任务', place: 'title', kind: viewer }))}</a>` });
     const split = U.shouldFold(list.length - 6) ? 6 : list.length;

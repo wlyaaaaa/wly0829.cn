@@ -30,7 +30,8 @@
   // 先保护完整日期和短语，再切普通中文。长英文、地址和路径仍由原容器换行。
   const wrap = (html, pattern, at) => html.split(pattern).map((part, index) => index % 2
     ? (/^[<&]/.test(part) ? part : part.endsWith('›') ? '&nbsp;›' : keep(part)) : part.replace(/\p{Script=Han}{2,}/gu, run => wordsIn(run, at))).join('');
-  const keepWords = (html, at) => wrap(html, units, at);
+  // at 传 'narrow'：只在宽不到 1920 时切词，横屏原样不动（经过卡标题、怎么干页页底）
+  const keepWords = (html, at) => at === 'narrow' && wide ? html : wrap(html, units, at);
   const keepRowWords = (html, at) => wrap(html, rowUnits, at);
   // 只把日期时刻包成不断开的一块，别的字照原样折（M1584：“12-｜07 23:15”）
   const dateUnits = unitsFor([markup, dates]);
