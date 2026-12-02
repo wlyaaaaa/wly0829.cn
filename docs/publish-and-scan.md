@@ -62,7 +62,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 ```powershell
 $env:WLY_LIVE_PCCONFIG_ROOT = 'E:\PCConfig'
-$env:WLY_LIVE_FALLBACK_CMD = 'python -B -X utf8 E:\PCConfig\tools\remote-computer-mcp\export_public_fallback.py --strict --out "{out}"'
+$env:WLY_LIVE_FALLBACK_CMD = 'python -B -X utf8 E:\PCConfig\tools\remote-computer-mcp\export_public_fallback.py --strict --with-content --out "{out}"'
 npm run build
 ```
 

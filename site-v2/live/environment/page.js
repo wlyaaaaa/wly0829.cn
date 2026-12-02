@@ -11,11 +11,14 @@
   };
   const unit = html => `<span class="live-unit">${html}</span>`;
   const keepWords = (html, words) => html.replace(words, unit);
-  function wrapCardLine(card, words) {
+  function wrapCardLine(card, words, taskId) {
     // 牌面组件先把纯文字写入，保留其余标记和淡入，只包首个文字节点里的词。
     const node = card?.querySelector('.grp__said')?.firstChild;
     if (node?.nodeType !== Node.TEXT_NODE) return;
-    const plain = esc(node.textContent), wrapped = keepWords(plain, words);
+    const plain = esc(node.textContent);
+    const wrapped = taskId ? plain.split(' · ').map(piece => piece.startsWith('官网最新版') && piece.includes('查一次')
+      ? `<a href="/live/task/?id=${encodeURIComponent(taskId)}#run-results">${U.withChevron(keepWords(piece, words), true)}</a>` : keepWords(piece, words)).join(' · ')
+      : keepWords(plain, words);
     if (wrapped === plain) return;
     const template = document.createElement('template');
     template.innerHTML = wrapped;
@@ -343,7 +346,7 @@
       boards[g.key].set([g]);
       if (g.adaptive) boards[g.key].data(g);
       const card = boards[g.key].cards()[0], failed = !offline() && !g.wait && !g.adaptive && !Array.isArray(data[g.key]?.items);
-      if (g.key === 'software') wrapCardLine(card, /官网最新版|没开机|开机后|补查|下次|装机登记|每天刷新|最近/g);
+      if (g.key === 'software') wrapCardLine(card, /官网最新版|没开机|开机后|补查|下次|装机登记|每天刷新|最近/g, data.software?.task_id);
       if (g.key === 'startup') wrapCardLine(card, /[^\s·][^·]* · (?:至少 )?\d[\d,.]* 项/g);
       card?.classList.toggle('is-unread', failed);
       let say = card?.querySelector('[data-unread]');

@@ -113,15 +113,35 @@
   .au-table thead th:nth-child(3) { width: 22%; }
   .au-table thead th:nth-child(6) { width: 184px; }
   .au-table td.au-last { padding-right: 6px; }
-  .au-last-summary .live-unit { white-space: normal; }
   .au-last .au-today { text-wrap: wrap; }
 }
 @media (min-width: 1760px) { .au-table td.au-model { padding-inline: 8px 0; } }
+/* 页面宽不到 1440 时点开“上次结果”：这一行不撑高，格子里留原来的预览，全文另起一行横跨整张表（样子照智能体页钩子表点开后那块：
+   .ag-detailrow 灰底、.ag-hook 白卡左边一道色条）。1440 起（含 4K 竖屏）照旧在格子里展开，这一行一直不显示（M1339） */
+.au-fullrow { display: none; }
+.au-row:has(+ .au-fullrow:last-child) > * { border-bottom: 0; }
+.au-table .au-fullrow > td { padding: 14px 16px 18px; background: #f8f8f5; }
+.au-full { padding: 12px 14px; border: 1px solid var(--tp-line); border-left: 4px solid var(--tp-green); border-radius: 10px; background: #fff; }
+.au-full small { display: block; font-size: 12.5px; line-height: 19px; color: #6c6b64; }
+.au-full p { margin: 2px 0 0; font-size: 14px; line-height: 22px; }
+/* 「AI 约好的事」：收着露前两句，点开在格子里换成全文 */
+.au-last-summary [data-last-full], .au-row:has([data-last-result][aria-expanded="true"]) [data-last-preview] { display: none; }
+.au-row:has([data-last-result][aria-expanded="true"]) [data-last-full] { display: inline; }
+@media (width < 1440px) {
+  .au-row:has([data-last-result][aria-expanded="true"]) + .au-fullrow { display: table-row; }
+  .au-row:has([data-last-result][aria-expanded="true"]) > * { border-bottom: 1px solid var(--tp-hair); }
+  .au-row:has([data-last-result][aria-expanded="true"]) [data-last-preview] { display: inline; }
+  .au-row:has([data-last-result][aria-expanded="true"]) [data-last-full] { display: none; }
+  .au-row:has([data-last-result][aria-expanded="true"]) .au-last-summary:not(:has([data-last-preview])) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+}
 .au-go { text-align: right; }
 .tp .au-go a { display: inline-block; padding: 4px 2px; font-size: 22px; font-weight: 700; line-height: 1; color: #8a8981; text-decoration: none; transition: color .15s ease, transform .15s ease; }
 .au-row:hover .au-go a { color: var(--tp-green-ink); transform: translateX(3px); }
 .au-model, .tp .au-model .tp-link { white-space: normal; text-wrap: wrap; }
-.au-name b, .au-state { white-space: nowrap; }
+.au-state { white-space: nowrap; }
+/* 任务名放得下就一行；放不下（1440 宽的“主副机 MCP 每周治理”）按词折，不伸进“现在”列贴着灰点（M1339）。1760 起名字格够宽，照旧一行 */
+.au-name b { white-space: normal; text-wrap: balance; }
+@media (min-width: 1760px) { .au-name b { white-space: nowrap; } }
 .au-warn { color: var(--tp-amber); font-weight: 700; }
 .au-warn a.tp-link { color: var(--tp-amber); white-space: normal; }
 .tp a.tp-link.au-warn { white-space: normal; }
@@ -171,10 +191,11 @@
   .au-table thead th:nth-child(6) { width: 72px; }
   .au-table thead th:nth-child(7) { width: 24px; }
   .au-table td, .au-table th { padding-inline: 6px; }
-  .au-name b { white-space: normal; text-wrap: balance; }
   .au-table td.au-model { padding-inline-start: 0; }
   .au-now { gap: 6px; }
-  .au-table .au-pausebtn { padding-inline: 5px; }
+  .au-table .au-pausebtn { padding-inline: 4px; }
+  /* “暂停到…”在 72 宽的开关格里不折成“暂停／到…”；已暂停的两行字照旧 */
+  .au-switch:not([data-mode="paused"]) + .au-pausebtn { white-space: nowrap; }
 }
 .au-state { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #fff; background: var(--tp-green); }
 .au-state[data-mode="off"] { background: var(--tp-gray); }

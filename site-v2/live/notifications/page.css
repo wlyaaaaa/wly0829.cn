@@ -53,6 +53,7 @@
 .page--notifications details[open] > .delivery-more .more__chev { rotate: 90deg; }
 #overview .grp__main.is-single { display: block; }
 #overview .grp__lead { width: 100%; }
+#overview .notify-gap-note { margin: 4px 0 0; font-size: 12px; line-height: 18px; color: #68665f; overflow-wrap: anywhere; }
 
 /* 一眼看懂：首屏一句话、没到的几条、其余收进“全部记录” */
 .page--notifications .notify-problems { color: var(--ink, #2b2a27); }
@@ -97,7 +98,8 @@
 #attention .delivery-detail ul { margin: 0 0 4px; padding: 0; list-style: none; }
 #attention .delivery-detail li { color: var(--ink, #2b2a27); }
 #attention .delivery-detail code { padding: 0 5px; border-radius: 6px; background: rgb(0 0 0 / .05); font-size: 13px; }
-#attention .stut__card:has(.notify-detail[open]) { background: #fff; box-shadow: inset 0 0 0 1.5px rgb(163 106 33 / .3), 0 10px 24px -14px rgb(163 106 33 / .45); }
+/* 点开明细后的外框用不带状态含义的中性浅灰：棕橙是“还没确认到没到”、玫红是“没到”，展开不能借这两种颜色（M877） */
+#attention .stut__card:has(.notify-detail[open]) { background: #fff; box-shadow: inset 0 0 0 1.5px rgb(120 118 110 / .22), 0 10px 24px -14px rgb(60 58 52 / .28); }
 .delivery-table .notify-other, .page--notifications #email-gaps .notify-other { color: var(--muted); font-size: 13px; }
 /* 窗口窄时一行一张，免得字挤成一长条 */
 @media (max-width: 1199px) {

@@ -33,6 +33,7 @@
   const readingProjects = new Set(['chineseasr', 'localocr', 'proxyclean', 'sunshine-remote-streaming']);
   const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
     : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
+    : id === 'pc-panel-hub' ? ['/live/project/pc-panel-hub.js', '/live/project/pc-panel-hub.css']
     : id === 'video-scaffold' ? ['/live/project/film-project.js', '/live/project/film-project.css']
     : id === 'public-project-private-backup' ? ['/live/project/companion.js', '/live/project/companion.css'] : ['passwordcenter', 'key', 'vault-tool'].includes(id)
       ? ['/live/project/precise-projects.js', '/live/project/precise-projects.css']
@@ -366,7 +367,7 @@
     const shortTitle = custom?.artifactFileIcon || custom?.artifactCompactRow;
     const compactTitle = custom?.artifactTitles && typeof title === 'string' ? title.replace(/\b([a-f0-9]{8})[a-f0-9]{52}([a-f0-9]{4})(?=\.)/gi, '$1…$2') : title;
     const name = nameHidden ? '成品名称仅本人可见' : titleVisible
-      ? custom?.artifactTitles ? text(compactTitle) : [!canShorten && !shortTitle && proj?.name && text(proj.name), text(shortTitle ? trim(caption) : caption)].filter(Boolean).join(' · ')
+      ? (typeof custom?.artifactTitle === 'function' && custom.artifactTitle(it)) || (custom?.artifactTitles ? text(compactTitle) : [!canShorten && !shortTitle && proj?.name && text(proj.name), text(shortTitle ? trim(caption) : caption)].filter(Boolean).join(' · '))
       : '';
     // M684：本人版成品名称旁按后台 visitor_labels.title 挂签；后台还没标、但访客版另有名字（public_title 和本人版的名字不一样）的，就是成品改了名字，挂第二种签。
     const ownerTitle = custom?.artifactTitles ? it.title : it.recent_title || it.title;
@@ -424,7 +425,7 @@
     return {
       key: item.id,
       cls: 'row row--flat pj-item',
-      html: `<span>${custom?.artifactFileIcon ? custom.headingIcon('file') : ''}</span><div class="row__text"><p class="row__main"><span class="row__title">${keepWords(name, false, true)}</span>${nameTag}</p><p class="row__sub">${keepWords([explanation ? U.fieldHtml(explanation, { name: '产物说明', kind: projectViewer }) : '', note].filter(Boolean).join(' · '), false, true)}</p>${solves}${details}${action ? `<div class="acts">${action}</div>` : noteLine}</div><span class="pj-at">${sharedAt ? '' : esc(date)}</span>`,
+      html: `${custom?.artifactThumb?.(it) || `<span>${custom?.artifactFileIcon ? custom.headingIcon('file') : ''}</span>`}<div class="row__text"><p class="row__main"><span class="row__title">${keepWords(name, false, true)}</span>${nameTag}</p><p class="row__sub">${keepWords([explanation ? U.fieldHtml(explanation, { name: '产物说明', kind: projectViewer }) : '', note].filter(Boolean).join(' · '), false, true)}</p>${solves}${details}${action ? `<div class="acts">${action}</div>` : noteLine}</div><span class="pj-at">${sharedAt ? '' : esc(date)}</span>`,
     };
   }
 
@@ -1233,7 +1234,7 @@
       if (custom?.board) {
         const graph = id === 'pcconfig' ? (key, title) => graphBlock(key === 'artifacts' ? 'pc-artifacts-legacy' : key, title) : graphBlock;
         left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, pcActions, historyRange, artifactAt, artifactStart, defaultArtifactRange,
-          arts, dayStamp, changeLog, changeIssue, changeRow, loadMoreChanges: () => loadChanges() }).filter(b => b.key !== 'pc-artifacts-legacy'));
+          arts, dayStamp, changeLog, changeIssue, changeRow, loadMoreChanges: () => loadChanges(), block, fill, kvRow, metricHref, value, animate }).filter(b => b.key !== 'pc-artifacts-legacy'));
       }
       for (const card of custom?.ownsSections ? [] : window.ProjectAdditions?.cards(id, proj, projectViewer, additions, stamp) || []) { const b = graphBlock(card.key, card.title); b.group = card.key; window.ProjectAdditions.render(card, b, (el, h, ...rest) => U.html(el, keepWords(h), ...rest), window.LiveViz.bars); left.push(b); }
       if (id === 'pcconfig' && !custom?.ownsSections && additions.softwareRead) left.push(softwareUnavailable(additions.softwareRead));
@@ -1351,7 +1352,7 @@
         const empty = arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? artStatus : versionMore ? '加载中'
           : artifactVersion ? b.versionFailed || '这版没有改动记录' : artifactRange === 'all' ? '还没有产物' : recentEmpty;
         const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : '';
-        const label = artifactVersion ? `${artifactVersion} 规则改动` : (custom?.artifactLabel ?? custom?.artifactTitle ?? '成品');
+        const label = artifactVersion ? `${artifactVersion} 规则改动` : (custom?.artifactLabel ?? (typeof custom?.artifactTitle === 'string' ? custom.artifactTitle : '成品'));
         const reportedTotal = artifactRange === 'all' ? arts?.total : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'];
         const total = beyondCutoff && artifactRange !== 'all' ? null : reportedTotal ??
           (Array.isArray(arts?.items) && !arts.next && (projectViewer === 'public' || complete) ? loadedItems.length : null);
@@ -1671,7 +1672,7 @@
     const n = (html.match(/class="pj-cell[ "]/g) || []).length + (html.match(/class="pj-cell pj-cell--wide"/g) || []).length;
     strip.hidden = !html; strip.dataset.units = n;
     U.html(strip, keepWords(html.replace(/数据截止(?=\s+\d)/g, '数据截至'))); fitStrip();
-    if (interfaceProjects.has(id) && !custom?.interfaceCard && !interfaceLoad) {
+    if (interfaceProjects.has(id) && !custom?.interfaceCard && !custom?.ownsInterface && !interfaceLoad) {
       const anchor = custom?.interfaceAnchor?.();
       interfaceLoad = import('/live/project/interface.js').then(module => module.mountInterface(id, anchor || strip, keepWords, { framed: !anchor, note: custom?.interfaceNote, headingIcon: custom?.headingIcon?.('interface') }))
         .catch(() => { interfaceLoad = null; });

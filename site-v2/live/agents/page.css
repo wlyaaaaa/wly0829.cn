@@ -29,7 +29,7 @@
 .ag-score__word { margin: 0 0 4px; font-family: var(--black); font-size: clamp(22px, 3.2vw - 6px, 40px); line-height: 1.1; text-wrap: balance; }
 .ag-score__word[data-tone="ok"] { color: var(--tp-green-ink); }
 .ag-score__word[data-tone="repair"], .ag-score__word[data-tone="owner"] { color: var(--tp-amber); }
-.ag-score__word[data-tone="off"] { color: var(--tp-gray); font-size: min(30px, 2.8vw); }
+.ag-score__word[data-tone="off"] { color: var(--tp-gray); font-size: clamp(18px, 4vw - 17px, 30px); }
 .ag-score .tp-small { margin: 0; }
 .ag-diff { margin: 4px 0 0; padding: 4px 16px 14px 18px; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 13.5px; line-height: 20px; }
 .ag-diff li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: baseline; }
@@ -113,6 +113,9 @@
 .ag-config td.ag-same { text-align: left; color: #3d3d3a; }
 .ag-same__who { display: inline-block; margin-right: 10px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .ag-config td .tp-link { display: inline-block; margin-left: 10px; font-weight: 500; }
+/* 没读到时句子长，“看开场页 ›”会挤到下一行：间距放在句子末尾，挤下去时跟上面的字左对齐（正常读数不走这里） */
+.ag-config td .ag-unread { margin-right: 10px; }
+.ag-config td .ag-unread + .tp-link { margin-left: 0; }
 .ag-tool-name { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 :is(.ag-keep, .ag-status-word) { white-space: nowrap; }
 .ag-foot { margin: 12px 0 0; }
@@ -189,6 +192,21 @@ section > .ag-hooks { align-items: start; }
 .ag-hook-facts dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 /* 钩子“最近一次塞给 AI 的原样”：summary 带 live-disclosure 躲开第二层通用的“展开后把 ::after 转 90 度”，“收起”两个字也不许被挤得折行（照 F1） */
 .ag-hook .tp-details > summary::after { flex: none; white-space: nowrap; }
+/* 点开出过错的格子，说明卡上方的“这 7 天出错 N 次”（HOOKERR1201，照本人选的改后图） */
+.ag-errcard { padding: 14px 16px 12px; border: 1px solid var(--tp-line); border-left: 4px solid var(--tp-red); border-radius: 10px; background: #fff; }
+.ag-errcard h4 { margin: 0 0 10px; font-size: 17px; font-weight: 800; }
+.ag-errrun + .ag-errrun { margin-top: 12px; }
+.ag-errrun p { margin: 0; font-size: 14.5px; line-height: 1.6; }
+.ag-errrun p:first-child { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 16px; }
+.ag-errrun time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ag-errrun .ag-errtech { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.ag-errrun > .ag-errtech { margin-top: 2px; }
+.ag-errcard .fold > div > .ag-errrun:first-child { margin-top: 12px; }
+/* 底下是“还有 N 次”按钮时，按钮自带的上下内边距叠在卡片内边距上，卡底收一点，跟标题上方的留白一样 */
+.ag-errcard:has(> .more) { padding-bottom: 8px; }
+.ag-errcard .more { margin: 6px 0 0; font-size: 14px; font-weight: 700; letter-spacing: 0; color: var(--tp-green-ink); }
+.ag-errcard .more:hover { background: rgb(0 166 80 / .1); color: var(--tp-green-ink); }
+.ag-errcard .more[aria-expanded="true"] .ag-errmore__shut, .ag-errcard .more:not([aria-expanded="true"]) .ag-errmore__open { display: none; }
 
 /* 六、从规则仓项目页搬来的两块：你跟三家说了多少、三家常用的技能（“AI 最常被拦在哪”本人 03:00 取消）。
    右上切换和“三家各干了多少活”同一种（.tp-seg）；点一家：这家的行和小签亮起来、别家的柱段和横条变淡，数换成这一家的。 */

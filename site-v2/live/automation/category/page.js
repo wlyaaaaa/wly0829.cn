@@ -44,7 +44,7 @@
     const card = p.reason === 'login';
     const text = card ? '' : U.fieldText(p.text, viewer).replace(/^停着[：:，,]\s*/, '');
     const since = p.started_at && !(text && text.includes(T.clock(p.started_at))) ? ` · ${esc(when(p.started_at))} 起` : '';
-    return (card ? link(p.href || '/live/items/', `登录过期，登录命令在等${you()}的事里 ›`, 'tp-link au-warn') : esc(text || '额度用完')) + since + (known(p.check_count) ? ` · 期间看了 ${int(p.check_count)} 次` : '');
+    return (card ? link(p.href || '/live/items/', `登录过期，登录命令在等${you()}的事里 ›`, 'tp-link au-warn') : esc(text || '额度用完')) + since + (known(p.check_count) && !text.includes('期间看了') ? ` · 期间看了 ${int(p.check_count)} 次` : ''); // 后台的字里已写就不再补（同总览 checks）
   }
 
   // —— 一轮的样子：灯、几个字的结局 ——
@@ -277,10 +277,10 @@
     const queue = id === 'auto-repair' && known(d.counts?.queue) ? `<p class="ak-queue">现在排着等修的：<b>${int(d.counts.queue)} 件</b></p>` : '';
     const body = mode(c) === 'off' ? '<p class="ak-up__none">关着，不用排时间。</p>'
       : mode(c) === 'paused' ? `<p class="ak-up__none">${esc(pausedText(c.setting?.until_at) || '暂停中')}</p>`
-      : rows.length ? `${schedule ? `<p class="ak-up__how">${schedule}</p>` : ''}<ul class="ak-up">${rows.map((u, i) => `<li${i === 0 ? ' class="is-next"' : ''}><time>${esc(when(u.at))}</time><span>${F(u.text, '要做什么')}</span></li>`).join('')}</ul>`
+      : rows.length ? `${schedule ? `<p class="ak-up__how">${schedule}</p>` : ''}<ul class="ak-up">${rows.map((u, i) => `<li${i === 0 ? ' class="is-next"' : ''}><time>${esc(when(u.at))}</time><span>${P.keepDates(F(u.text, '要做什么'))}</span></li>`).join('')}</ul>`
       : `<p class="ak-up__none">${T.stamp(next) > Date.now() ? `下次 <time>${esc(when(next))}</time>。`
         : stalled(d) ? '派活程序这会儿没按时跑，下次几点暂时算不出；它恢复后会重新排。'
-        : F(c.state?.waiting_for ?? c.waiting_for, '在等什么') || schedule}</p>`;
+        : P.keepDates(F(c.state?.waiting_for ?? c.waiting_for, '在等什么') || schedule)}</p>`;
     return `<section class="tp-panel ak-panel"><div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">◷</span><h2>接下来几次</h2></div>${body}${queue}</section>`;
   }
 
@@ -395,6 +395,7 @@
   // —— 画 ——
   let queued = 0;
   const schedule = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };
+  P.onWideChange(schedule);   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
   function draw() {
     const d = state?.data;
     if (T.viewerOf(state) !== viewer || state?.meta?.publicationRevoked) readings.clear();

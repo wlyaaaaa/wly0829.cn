@@ -247,7 +247,7 @@
 
   const cleanupWords = text => esc(text).replace(/访问|碰到|文件大小|缓存|远端分支/g, '<span class="live-unit">$&</span>');
 
-  function tiles(g, viewer) {
+  function tiles(g, viewer, taskId) {
     if (!g) return `<ul class="cl-tiles is-gray">${[['ok', '出错'], ['shield', '保护名单被删'], ['clock', '下次']].map(([i, k]) => `<li>${ICON[i]}<div><b>${k}</b><span class="cl-dash">—</span></div></li>`).join('')}</ul>`;
     const n = g.week.length, err = g.errors.length;
     // 最近出错那一轮写出原因：先露 3 条，其余收进“还有 N 项”（M328）
@@ -270,7 +270,8 @@
       g.running && [progress(g.running, viewer, g), g.c.q === 'stale' && '旧读数'].filter(Boolean).join(' · '),
       g.estimated && `下次时间按上次结束加 ${g.hours} 小时估算`,
       !g.running && g.last && g.hours && `超过 ${lateHours(g.hours)} 小时没跑完一轮就标“没按时跑”`].filter(Boolean).map(cleanupWords)].filter(Boolean).join('<br>');
-    const third = `<li${g.estimated || !g.next ? ' data-tone="gray"' : ''}>${ICON.clock}<div><b>${esc(nextText)}</b>${g.next ? '' : '<span class="cl-dash">—</span>'}${nextNote ? `<span>${nextNote}</span>` : ''}</div></li>`;
+    const task = taskId ? `<span><a href="/live/task/?id=${encodeURIComponent(taskId)}#run-results"><span class="live-unit">计划任务里</span><wbr>${U.withChevron('每一轮的记录')}</a></span>` : '';
+    const third = `<li${g.estimated || !g.next ? ' data-tone="gray"' : ''}>${ICON.clock}<div><b>${esc(nextText)}</b>${g.next ? '' : '<span class="cl-dash">—</span>'}${nextNote ? `<span>${nextNote}</span>` : ''}${task}</div></li>`;
     // 按需更新快核（M928）核法：E:/PCConfig/tools/auto_cleanup_conversations.py 的 preserve_quotes，现 Codex、Claude 清前确认原话已存，缺时补存并回读，通过才继续；变了改下方提示
     const kept = num(g.last?.skipped_unsaved_conversations);
     const firstTile = g.last ? first : `<li data-tone="gray">${ICON.ok}<div><b>出错</b><span class="cl-dash">—</span></div></li>`;
@@ -482,7 +483,7 @@
     const hasDiskRemoval = Object.values(g?.last?.removed_by_volume || {}).some(row => removalBytes(row) != null);
     K.put(document.getElementById('cleanup-vols-k'), hasDiskRemoval ? '各盘 · 最近一轮腾出 / 现在还剩' : '各盘 · 现在还剩');
     K.put(document.getElementById('cleanup-vols'), volumes(d, g, viewer));
-    K.put(document.getElementById('cleanup-tiles'), tiles(g, viewer));
+    K.put(document.getElementById('cleanup-tiles'), tiles(g, viewer, d?.cleanup?.task_id));
     K.put(document.getElementById('cleanup-rules'), rules(g, viewer));
     const data = trendData(d, g);
     K.put(document.getElementById('cleanup-trend-k'), data ? `各盘空闲 · 近 ${data.win} 天${data.last ? ` · 读数截至 ${esc(K.dayKey(data.last))}` : ''}` : '各盘空闲');

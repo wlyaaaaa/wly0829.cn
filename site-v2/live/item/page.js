@@ -122,7 +122,7 @@
     if (typeof readout === 'string') readout = readout.replace(/，此后没有新读数[。]?$/u, '');
     const missing = [...new Set(d.partial || [])].map(key => d.missing_names?.[key] || (/[一-鿿]/u.test(key) ? key : d.missing?.[key])).filter(Boolean);
     const checkResult = check?.text || { authenticated: '已登录', expired: '登录已过期', timeout: '检查超时', unknown: '未核实' }[check?.status];
-    const checkText = [check?.checked_at && esc(when(check.checked_at)), checkResult && say(checkResult, '核验结果')].filter(Boolean).join(' · ');
+    const checkText = [check?.checked_at && `<span class="rec-tail">${esc(when(check.checked_at))}</span>`, checkResult && say(checkResult, '核验结果')].filter(Boolean).join(' · ');
     const notes = (issue ? [status.note] : [
       missing.length && `缺：${missing.map(name => say(name, '缺少读数')).join('、')}`,
       checkText && `最后确认（来源核验）：${checkText}`,

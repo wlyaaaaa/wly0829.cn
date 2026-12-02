@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 
 const code = name => readFileSync(new URL('../site-v2/live/' + name, import.meta.url), 'utf8');
 const token = 't'.repeat(43);
+const matchMedia = () => ({ matches: true, addEventListener() {} });
 function client(origin, key, response, isPublic = false) {
   const calls = [];
   let popups = 0;
@@ -51,7 +52,7 @@ test('automation settings require pairing, use each origin own path, and never r
 
 test('automation lamp reads the background-AI level, reason and attention count, and turns gray without a level', () => {
   const window = {};
-  vm.runInNewContext(code('automation/presentation.js'), { window });
+  vm.runInNewContext(code('automation/presentation.js'), { window, matchMedia });
   const { lamp, tag } = window.AutomationPresentation;
   const data = { level: 'blue', why: '示例备份由 AI 接手', attention_count: 0, failed: 17 };
   assert.deepEqual({ ...lamp(data) }, { level: 'blue', why: data.why, attention: 0 });
@@ -85,7 +86,7 @@ test('automation work page shows one work and the read-only categories for owner
         date: value => value.slice(0, 10), time: value => value.slice(11, 16),
         html(el, html) { el.innerHTML = html; } },
       LiveLight: { lightUp() {} }, LiveBoard: { icon: () => '' } };
-    const context = { window, URL, URLSearchParams, requestAnimationFrame() {},
+    const context = { window, URL, URLSearchParams, matchMedia, requestAnimationFrame() {},
       location: new URL('https://wly0829.cn/live/automation/' + (detail ? '?work=' + detail.work.id : type ? '?type=' + type : '')),
       document: { getElementById: id => ({ 'work-queue': root, 'automation-legacy': {}, 'automation-setting': dialog })[id], querySelector: () => ({}) } };
     vm.createContext(context);
@@ -110,12 +111,12 @@ test('automation work page shows one work and the read-only categories for owner
     const waiting = render(audience, '', {}, { work: verification, rounds: [
       { id: 'r1', label: '验收', end_at: '2026-11-21T00:00:00Z', verdict: 'not_fixed', proof: { business: '没修好' } },
     ] });
-    assert.match(waiting, /等回执再核实.*核实结论.*还不能确认/s);
+    assert.match(waiting.replace(/<[^>]+>/g, ''), /等回执再核实.*核实结论.*还不能确认/s);
     assert.doesNotMatch(waiting, /is-future|修理路线|关单|没修好/);
     const confirmed = render(audience, '', {}, { work: { ...verification, group: 'done', state_text: '已经核实' }, rounds: [
       { id: 'r2', label: '验收', end_at: '2026-11-21T01:00:00Z', verdict: 'fixed', proof: { business: '回执符合原条件' } },
     ] });
-    assert.match(confirmed, /已经核实.*核实结论.*回执符合原条件/s);
+    assert.match(confirmed.replace(/<[^>]+>/g, ''), /已经核实.*核实结论.*回执符合原条件/s);
     assert.doesNotMatch(confirmed, /is-future|修理路线|关单/);
     for (const type of ['ai-review', 'ai-stalled']) {
       assert.match(render(audience, type), /这一类只显示，不派人修.*管：.*比如.*不管：/s);

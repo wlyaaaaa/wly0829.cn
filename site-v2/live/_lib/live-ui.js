@@ -1829,6 +1829,70 @@
     grow.observe(document.body);
     wait();
   });
+  // 锚点通常在读数后才出现。等目标和它上方的布局稳定，再落一次，手动阅读时立即让开。
+  if (!homePath && /^\/live\//.test(window.location?.pathname || '')) {
+    let cancelFragment = () => {};
+    const landFragment = () => {
+      cancelFragment();
+      let id;
+      try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
+      if (!id || id.startsWith('pair=')) return;
+      const input = new AbortController(), start = performance.now(), expires = start + 30000;
+      // 冷开时浏览器也会尝试滚到片段。先把这一次留在页顶，免得落在加载中的占位上。
+      const deferNative = document.createElement('style');
+      deferNative.textContent = ':target { scroll-margin-top: 1000000px !important; }';
+      document.head.append(deferNative);
+      let timer, frame, lastTarget, lastTop, lastHeight, stableSince, landedTop;
+      cancelFragment = () => { input.abort(); clearTimeout(timer); cancelAnimationFrame(frame); deferNative.remove(); };
+      for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'pagehide'])
+        window.addEventListener(event, cancelFragment, { capture: true, passive: true, signal: input.signal });
+      function check(now) {
+        const target = document.getElementById(id);
+        if (target) {
+          if (target.childElementCount === 1 && target.firstElementChild.matches('details:not([open])'))
+            target.firstElementChild.open = true;
+          for (let box = target; box && box !== document.body; box = box.parentElement) {
+            if (box.matches('details:not([open])')) box.open = true;
+            if (box.matches('.fold:not(.is-open)')) {
+              if (box._liveOpen) box._liveOpen();
+              else if (box.id) document.querySelector(`button[aria-controls="${CSS.escape(box.id)}"][aria-expanded="false"]:not([hidden])`)?.click();
+            }
+          }
+          target.querySelector('.grp__head .grp__chev[aria-expanded="false"]:not([hidden])')?.click();
+        }
+        const rect = target?.getBoundingClientRect(), top = rect && rect.top + scrollY;
+        const visible = rect?.height > 0 && getComputedStyle(target).visibility === 'visible';
+        const visibleAndLoaded = visible && document.readyState !== 'loading' && document.fonts?.status !== 'loading' &&
+          !root.classList.contains('mo-vt') && !target.closest('[aria-busy="true"]');
+        if (!visibleAndLoaded || target !== lastTarget || Math.abs(top - lastTop) > 1 || Math.abs(rect.height - lastHeight) > 1)
+          stableSince = now;
+        const quiet = now - stableSince;
+        const loadingAbove = visibleAndLoaded && quiet >= 900 && now - start < 15000 &&
+          [...document.querySelectorAll('[aria-busy="true"]')].some(el => {
+            const r = el.getBoundingClientRect();
+            return r.height > 0 && r.top < rect.bottom && !el.closest('[inert]');
+          });
+        const ready = visibleAndLoaded && !loadingAbove;
+        if (ready && quiet >= 900 && (landedTop == null || Math.abs(rect.top - landedTop) > 12)) {
+          deferNative.remove();
+          anchor.stop();
+          target.scrollIntoView({ block: 'start', behavior: 'instant' });
+          landedTop = target.getBoundingClientRect().top;
+          stableSince = now;
+        }
+        const settling = landedTop != null && now - stableSince >= 2800;
+        if (now >= expires || settling && !loadingAbove) {
+          cancelFragment();
+        } else {
+          lastTarget = target; lastTop = top; lastHeight = rect?.height;
+          timer = setTimeout(() => { frame = requestAnimationFrame(check); }, 90);
+        }
+      }
+      frame = requestAnimationFrame(check);
+    };
+    window.addEventListener('hashchange', landFragment);
+    if (!returned && navigationType !== 'back_forward') landFragment();
+  }
   function foldKey(node) {
     let key = '';
     while (node) {
@@ -2070,5 +2134,17 @@
       unavailable_since: row.unavailable_since || expired,
       last_online: row.last_online || (row.state === 'online' && age >= 0 ? row.observed_at : null) };
   }
-  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
+  const linkWords = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
+  function withChevron(html, wrap = false) {
+    const unit = words => `<span class="live-unit">${words} ›</span>`;
+    if (!wrap) return unit(html);
+    if (/<span class="live-unit">[^<>]*<\/span>$/.test(html)) return html.replace(/<\/span>$/, ' ›</span>');
+    const run = html.match(/[\p{L}\p{N}]+[，。！？；：）】”’]*$/u)?.[0];
+    if (!run) return `${html}&nbsp;›`;
+    const last = linkWords ? [...linkWords.segment(run)].findLast(part => part.isWordLike)?.index ?? 0 : 0;
+    const negated = run.search(/未启用[，。！？；：）】”’]*$/u);
+    const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
+    return html.slice(0, -tail.length) + unit(tail);
+  }
+  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
 })();
