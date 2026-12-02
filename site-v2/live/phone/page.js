@@ -15,6 +15,8 @@
   const USAGE_ORDER = ['on', 'active', 'away', 'off', 'sleep', 'shutdown', 'unrecorded', 'pending'];
   const USAGE_HUES = { on: '#00A650', active: 'teal', away: 'apricot', off: '#8f9bb3', sleep: 'violet', shutdown: '#3a4459', unrecorded: 'stone', pending: 'teal' };
   const USAGE_LABELS = { unrecorded: '没记录', pending: '等下一轮传上来' };
+  // 断线看随站数据时，“等下一轮”是存那份数据那一刻的说法，电脑关着不会再有下一轮：照实写存的时候还没收到（M1541）
+  const ARCHIVED_PENDING = '存这份数据时还没收到';
   const usageRank = id => { const k = USAGE_ORDER.indexOf(id); return k < 0 ? USAGE_ORDER.length : k; };
   let phone = null, viewer = 'public', done = false, linkOff = '', trafficProject = null, trafficDays = null, trafficDaysWatch = null;
   const ranges = {}, shownRanges = {}, watches = {}, generations = {}, chartStates = {};
@@ -214,6 +216,12 @@
     const shown = lanes.map(([key, name]) => [name, data?.rows?.[key], key]).filter(([, row]) => row?.spans?.length);
     const parts = shown.map(([name, row, key]) => { const at = recordedTo(row), to = seconds(row.to); return Number.isFinite(at) ? [name, at, to - at, key] : null; }).filter(Boolean);
     if (!parts.length) return '';
+    // 断线看随站数据：各条记到的实际时刻带日期，跟页顶横幅同一写法；不写导出那一刻的“等下一轮”“超过多久没新记录”（M1541）
+    if (pcOffline()) {
+      const dated = new Map();
+      for (const [name, at] of parts) { const when = U.archiveStamp(iso(at)) || clock(at); dated.set(when, [...(dated.get(when) || []), name]); }
+      return [...dated].map(([at, names]) => `${names.join('、')}记到 ${at}`).join('，') + '。';
+    }
     const waiting = parts.filter(([, , tail]) => tail > 60 && tail <= pendingSeconds());
     const late = parts.filter(([, , tail]) => tail > pendingSeconds()), times = new Map();
     for (const [name, at] of parts) times.set(clock(at), [...(times.get(clock(at)) || []), name]);
@@ -260,7 +268,7 @@
       const since = s.id === 'network-timeline' ? seconds(phone?.collect?.since) : NaN, day = data.rows?.day;
       const sinceStart = Number.isFinite(since) && day?.spans?.[0]?.[1] == null && seconds(day.from) < since && since < seconds(day.to)
         && Math.abs((day.spans[1]?.[0] ?? NaN) - since) <= 60 ? since : null;
-      const pendingLabel = s.id === 'collect-timeline' ? '等下一轮采' : USAGE_LABELS.pending;
+      const pendingLabel = pcOffline() ? ARCHIVED_PENDING : s.id === 'collect-timeline' ? '等下一轮采' : USAGE_LABELS.pending;
       return { ...data, sinceStart, states: [...states, { id: 'unrecorded', label: '没记录', hue: 'stone' }, { id: 'pending', label: pendingLabel, hue: 'teal', pattern: 'hatch' }],
         rows: Object.fromEntries(Object.entries(data.rows).map(([key, row]) => [key, { ...row, recorded_to: Number.isFinite(recordedTo(row)) ? iso(recordedTo(row)) : null, spans: markSpans(row, states.length, states.length + 1, since, omitted, s.id === 'collect-timeline' ? recordedTo(data.rows?.runs) : NaN) }])) };
     }
@@ -292,7 +300,7 @@
       if (marked(data.states[state]?.label)) li.querySelector('.vz-legend__name b').textContent = '';
       li.querySelectorAll('.vz-legend__vals > span').forEach((cell, i) => {
         const value = values[i], label = rows.length > 1 && cell.querySelector('small')?.textContent;
-        if (/没记录|没读到|缺口|下一轮/.test(data.states[state]?.label || '')) cell.className = 'row__sub';
+        if (/没记录|没读到|缺口|下一轮|还没收到/.test(data.states[state]?.label || '')) cell.className = 'row__sub';
         const none = always && label && !value && (li.dataset.state === 'shutdown' || rows[i] === 'computer');
         const zero = fixedNetwork && completeNetwork && li.dataset.state !== 'unrecorded';
         cell.style.display = value > 0 || none || zero ? '' : 'none';
@@ -324,7 +332,7 @@
       if (key === 'computer' && to > from && !totals[key].some((n, i) => n > 0 && !['unrecorded', 'pending'].includes(data.states[i]?.id))) {
         const has = id => data.states.some((state, i) => state.id === id && totals[key][i] > 0);
         const gap = !has('pending') ? '电脑这段没有使用记录'
-          : has('unrecorded') ? row.gap || '电脑较早的这段没有使用记录，较新的等下一轮传上来' : '电脑这段等下一轮传上来';
+          : has('unrecorded') ? row.gap || `电脑较早的这段没有使用记录，较新的${pcOffline() ? ARCHIVED_PENDING : '等下一轮传上来'}` : `电脑这段${pcOffline() ? ARCHIVED_PENDING : '等下一轮传上来'}`;
         el.insertAdjacentHTML('afterend', `<p class="phone-computer-gap use-note">${esc(stamp(row.from))} 至 ${esc(stamp(row.to))} ${fh(gap, '缺失原因')}${pcOffline() ? `。${missing}` : ''}</p>`);
         continue;
       }
@@ -405,7 +413,7 @@
   function usageDays(s) {
     const d = s?.daily_states;
     if (!d || !Array.isArray(d.days)) return null;
-    const states = (d.states || []).map((st, i) => ({ ...st, i, label: USAGE_LABELS[st.id] || st.label, hue: USAGE_HUES[st.id] || ['teal', 'violet', 'pink', 'apricot'][i % 4], pattern: st.id === 'pending' ? 'hatch' : undefined }))
+    const states = (d.states || []).map((st, i) => ({ ...st, i, label: (st.id === 'pending' && pcOffline() ? ARCHIVED_PENDING : USAGE_LABELS[st.id]) || st.label, hue: USAGE_HUES[st.id] || ['teal', 'violet', 'pink', 'apricot'][i % 4], pattern: st.id === 'pending' ? 'hatch' : undefined }))
       .sort((a, b) => usageRank(a.id) - usageRank(b.id) || a.i - b.i);
     return { states, days: d.days, phoneOff: s.phone_power?.off_spans };
   }
@@ -764,7 +772,7 @@
     if (key === 'collect') {
       const gaps = d?.gaps == null ? `<li>${paragraph(null)}</li>` : shortList([...d.gaps].sort((a, b) => Date.parse(b.from) - Date.parse(a.from)), (g, i) => `<li class="row">
         <div class="row__text">${g.text === phone?.why ? '' : `<p class="row__main">${fh(g.text, '手机空档')}</p>`}
-          <p class="row__sub">${stampHtml(g.from)}${g.to && stamp(g.to) !== stamp(g.from) ? `–${stampHtml(g.to)}` : ''} · ${g.to && stamp(g.to) === stamp(g.from) ? '不到 1 分钟' : '这段'}${g.kind === 'not_run' ? '没采集' : waitingGap(g) ? '等下一轮记录' : '缺记录'}</p></div>
+          <p class="row__sub">${stampHtml(g.from)}${g.to && stamp(g.to) !== stamp(g.from) ? `–${stampHtml(g.to)}` : ''} · ${g.to && stamp(g.to) === stamp(g.from) ? '不到 1 分钟' : '这段'}${g.kind === 'not_run' ? '没采集' : waitingGap(g) ? (pcOffline() ? ARCHIVED_PENDING : '等下一轮记录') : '缺记录'}</p></div>
         <span class="row__acts">${U.actions({ id: `phone-gap-${i}`, text: g.text }, [{ kind: 'copy', label: '问情况',
           text: `帮我看看手机：${sp(g.text)}，${stamp(g.from)}，卡在哪。` }])}</span></li>`, '条', true, 5) || `<li>${paragraph('这段时间没有空档')}</li>`;
       const sms = phoneAutomatic('34', d?.helpers?.find(h => h.name === '短信备份'));
@@ -788,7 +796,7 @@
       ${d?.growth_text ? paragraph(d.growth_text) : ''}
       <p class="phone-links"><a href="${route('/live/backup/?id=personal_media')}">手机照片备份到哪天 ›</a></p>`;
     const s = d?.system;
-    // 更新看近 7 天；新装、卸载很少，看近 90 天（本人 11-24 00:39）。近 90 天的覆盖不全写清从哪天起有，旧后台没有 changes90 按“未读到”（M642）。
+    // 更新看近 7 天；新装、卸载很少，看近 90 天（本人 11-24 00:39）。近 90 天的覆盖不全写清从哪天起有，旧后台没有 changes90 写“待补读数”（M642）。
     const changeRows = (rows, showHidden = false) => shortList([...rows].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
       a => `<p class="use-note">${stampHtml(a.at)} · ${listName(a, false, showHidden)}</p>`, '条');
     const updated = Array.isArray(d?.changes7) ? d.changes7.filter(a => a.kind === 'updated') : null;
@@ -798,7 +806,8 @@
     const partial90 = !!items90 && Number.isFinite(start90) && Number.isFinite(first90) && first90 - start90 >= 86400000;
     const from90 = partial90 ? U.date(c90.coverage.from) : '';
     const recent = (kind, word) => {
-      if (!items90) return paragraph(`近 90 天的${word}记录未读到`);
+      // 回包到了却缺这一项写“待补读数”；回包还没到交给 paragraph 写加载中或断线说法（读取状态四种说法，M1258）
+      if (!items90) return paragraph(d ? `近 90 天的${word}记录待补读数` : null);
       const rows = items90.filter(a => a.kind === kind);
       return rows.length ? changeRows(rows, true) : paragraph(partial90 ? `这段记录里没有${word}` : `近 90 天没有${word}`);
     };
