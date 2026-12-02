@@ -297,8 +297,12 @@
   // “最近一次记录于 00:19”只有时分，隔天看分不清是哪天，照这一项的原时刻改写。在线时照旧（M1541、M1629 同一病根）
   const offlineStamp = at => offline() && U.archiveStamp(iso(at) || '') || '';
   const stampAt = at => offlineStamp(at) || U.time(at);
-  const BAKED_CUTOFF = /^((?:这次没读到[，,]\s*)?(?:最近一次记录于|数据截[止至])\s*)\d\d:\d\d(?!\d)/;
-  const dated = (text, at) => typeof text === 'string' && offlineStamp(at) && BAKED_CUTOFF.test(text) ? text.replace(BAKED_CUTOFF, `$1${offlineStamp(at)}`) : text;
+  // 只在句子里的时分就是这一项原时刻的时分时才改写；对不上说明句子写的不是这一项的时刻，照原样不动
+  const BAKED_CUTOFF = /^((?:这次没读到[，,]\s*)?(?:最近一次记录于|数据截[止至])\s*)(\d\d:\d\d)(?!\d)/;
+  const dated = (text, at) => {
+    const stamp = typeof text === 'string' && offlineStamp(at), hit = stamp && BAKED_CUTOFF.exec(text);
+    return hit && hit[2] === stamp.slice(-5) ? text.replace(BAKED_CUTOFF, `$1${stamp}`) : text;
+  };
   const gb = v => v / 2 ** 30;
   const pressureLine = () => 'mem-pressure';
   const bucket = s => s?.id === 'disk-free' && s.chart_window?.bucket_seconds === DAY ? '日值'
