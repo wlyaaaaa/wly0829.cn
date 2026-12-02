@@ -145,6 +145,8 @@
 .page--phone .phone-temp .chart__y { left:100%; margin-left:8px; text-align:left; }
 .page--phone .phone-temp .chart__stroke { stroke-width:1.2; }
 .page--phone .phone-temp .chart__wait { right:0; left:auto; max-width:45%; }
+/* 温度曲线叠在电量曲线上，两条线的缺测段来自同一批电池读数；缺测说明只留电量那条写的一份，不然两份同一句叠在同一处（M1546） */
+.page--phone .phone-temp .chart__gap-note { display:none; }
 .page--phone [data-key="network"] .phone-details { grid-template-columns:minmax(0,1fr); margin-inline:12px; }
 .page--phone [data-key="network"] .phone-details > div { display:grid; grid-template-columns:minmax(130px,1fr) minmax(0,2fr); }
 .page--phone [data-key="storage"] .grp__figs { grid-template-columns:.8fr 1.2fr 1.2fr .8fr; }
