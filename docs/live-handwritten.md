@@ -25,3 +25,12 @@
 | finance.js:103–104 | “近 13 个月 N 笔消费，其中 100 元以上 N 笔”“有记录以来 N 笔……（YYYY年M月起）” | 窗口 13 个月、门槛 100 元 | 账房后台 `purchase_counts` 的窗口和 `count_at_least_100` 门槛 |
 
 说明书三条约定的原文放在 daily-preferences `docs/live.contract.json` 的 `manual.conventions`，月度更新时就地核。
+
+## 使用时间（`site-v2/live/usage/`）
+
+每轮按本轮工作副本里的使用时间页面源码和 TimeAudit 仓库（`E:/Projects/Tools/TimeAudit`）现役采集脚本核对。门槛时长从回包 `computer/usage` 的 `idle_threshold_seconds` 取（后台读 `TimeAudit.ahk` 的 `maxIdleTime`），不在这张表里。
+
+| 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
+|---|---|---|---|
+| page.js:225 | 「键鼠静止」图例“键鼠和手柄都停满 2 分钟，电脑也没在放声音才算”（时长随回包变，“手柄”“放声音”是手写） | 手柄有操作、电脑在放声音时，键鼠停再久也不算键鼠静止 | `TimeAudit.ahk` 的 `CaptureActiveWindowCore`：键鼠（`A_TimeIdlePhysical`）和 XInput 手柄（`SampleGamepadInput` 记的 `lastGamepadInput`）都满 `maxIdleTime` 才判暂离，`IsSystemAudioPlaying()`（默认输出设备有声音）为真时不判；TimeAudit `PERSONAL_ACTIVITY_READER.md` 同写 |
+| page.js:390 | “哪个程序在前台最久”旁“只算在用的时候，键鼠静止不算” | 前台程序排行不含键鼠静止的时段 | 回包 `computer/usage` 的 `note`（现为“……键鼠静止等系统状态和缺测时段不计入”） |

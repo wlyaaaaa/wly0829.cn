@@ -90,6 +90,8 @@
 .page--usage [data-key="day"] .vz-legend__vals > span { display:flex; align-items:baseline; gap:8px; white-space:nowrap; }
 .page--usage [data-key="day"] .vz-legend__vals small { min-width:92px; }
 .page--usage [data-key="day"] .vz-tl__row:not([data-row="day2"]) .is-now { display:none; }
+/* 键鼠静止那句说明只在空格和逗号处换行，不把“声音”拆成两行（M1072） */
+.page--usage [data-key="day"] .vz-legend__item[data-state="away"] .vz-legend__note { word-break:keep-all; }
 .page--usage [data-x="sw"] .chart__head { justify-content: flex-start; gap: 18px; }
 .page--usage [data-x="sw"] .chart__vals { margin-left: 0; }
 .page--usage .grp__status { font-size: 13px; font-weight: 400; color: var(--muted); }
