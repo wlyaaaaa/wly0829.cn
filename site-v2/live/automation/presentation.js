@@ -28,19 +28,37 @@
   const units = unitsFor(baseUnits);
   const rowUnits = unitsFor([...baseUnits, /入口核对|要(?:你|本人)定|修不住/, /(?<![\w/\\:.-])[A-Za-z]{2,12}(?![\w/\\:.-])/, /[ \t]+›/]);
   // 先保护完整日期和短语，再切普通中文。长英文、地址和路径仍由原容器换行。
-  const wrap = (html, pattern) => html.split(pattern).map((part, index) => index % 2
-    ? (/^[<&]/.test(part) ? part : part.endsWith('›') ? '&nbsp;›' : keep(part)) : part.replace(/\p{Script=Han}{2,}/gu, wordsIn)).join('');
-  const keepWords = html => wrap(html, units);
-  const keepRowWords = html => wrap(html, rowUnits);
-  function wordsIn(part) {
-    if (part.length <= 4) return keep(part);
+  const wrap = (html, pattern, at) => html.split(pattern).map((part, index) => index % 2
+    ? (/^[<&]/.test(part) ? part : part.endsWith('›') ? '&nbsp;›' : keep(part)) : part.replace(/\p{Script=Han}{2,}/gu, run => wordsIn(run, at))).join('');
+  const keepWords = (html, at) => wrap(html, units, at);
+  const keepRowWords = (html, at) => wrap(html, rowUnits, at);
+  // 常领着后一个词的单字：分词切成单字时跟后面的词走，“追加原报告”断成“追加／原报告”，不断成“追加原／报告”（M1566）
+  const lead = /^[原新旧总各每该已未再又都也还才就不没被把将从向对另仍均并]$/u;
+  function group(segments, led) {
     const words = [];
-    for (const { segment } of segmenter.segment(part)) {
-      const prev = words.at(-1);
-      if (prev && prev.length + segment.length <= 6 && (single.test(segment) || single.test(prev))) words[words.length - 1] += segment;
+    for (let i = 0; i < segments.length; i++) {
+      const segment = segments[i], prev = words.at(-1), next = segments[i + 1];
+      if (led && lead.test(segment) && next && next.length < 6) words.push(segment + segments[++i]);
+      else if (prev && prev.length + segment.length <= 6 && (single.test(segment) || single.test(prev))) words[words.length - 1] += segment;
       else words.push(segment);
     }
     return words.map(keep).join('<wbr>');
+  }
+  // 横屏（页面宽 1920 起，含 4K 横屏）照原来的切法，窄窗的修法不带过去（本人 12-01 15:36「竖屏不能反过来影响横屏展示」）：
+  // 宽不到 1920 才用上面的单字规则。两处是横屏本身拆词的修法，各自传 at：总览“上次结果”传 'led'，横屏也用单字规则（修“本｜人版”“记｜录”）；
+  // 经过卡原来横屏整段按字折，传 'fine'，横屏只在分出的词里不断开（修“仍有一｜项”“条件不｜足”），词和词之间照旧能断。
+  // 宽窄由这里存着：加载时取一次，变化事件后约 300 毫秒确认真变了才改，再调各页用 onWideChange 交来的重画入口；
+  // 排版一律用存着的，不现场量宽。整页截图时视口会一闪而过地变宽变窄，别的路径那一刻重画也切不到另一套。
+  // 计划任务页没有不带数据的重画入口，等下一次刷新读数。
+  const wideScreen = matchMedia('(width >= 1920px)'), redraws = [];
+  let wide = wideScreen.matches, settling;
+  wideScreen.addEventListener('change', () => { clearTimeout(settling); settling = setTimeout(() => { if (wideScreen.matches !== wide) { wide = wideScreen.matches; redraws.forEach(redraw => redraw()); } }, 300); });
+  const onWideChange = redraw => redraws.push(redraw);
+  function wordsIn(part, at) {
+    if (part.length <= 4) return keep(part);
+    const segments = Array.from(segmenter.segment(part), ({ segment }) => segment);
+    if (at === 'fine' && wide) return segments.map(keep).join('<wbr>');
+    return group(segments, at === 'led' || !wide);
   }
   function settingNotices() {
     let current, pending;
@@ -83,5 +101,5 @@
     return seen.get(key) || [null, null];
   }
   const readingNote = at => at ? `（${window.LiveUI.time(at)} 的数）` : '';
-  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, settingNotices, settingReadback, retrying, staleAt, reading, readingNote };
+  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, onWideChange, settingNotices, settingReadback, retrying, staleAt, reading, readingNote };
 })();

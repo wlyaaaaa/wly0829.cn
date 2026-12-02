@@ -289,7 +289,7 @@
     const text = row.label === '原证据' && row.text === '结果连续读不到'
       ? '计划任务连续两次没有交回运行结果。' : row.text;
     const tag = audience === 'owner' ? U.visitorLabel(row, 'text', row.label, audience) : '';
-    return `<div><dt>${field(row.label)}</dt><dd>${field(text, row.label)}${tag ? ` ${tag}` : ''}</dd></div>`;
+    return `<div><dt>${field(row.label)}</dt><dd>${P.keepWords(field(text, row.label), 'fine')}${tag ? ` ${tag}` : ''}</dd></div>`;
   }).join('');
   function roundOutcome(run, verification) {
     const business = run.proof?.business;
@@ -516,5 +516,6 @@
     state = next; bar?.set(next); paint();
   };
   watching = Live.watch(resource, {}, { phase });
+  P.onWideChange(() => state && paint());   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
   ready();
 })();
