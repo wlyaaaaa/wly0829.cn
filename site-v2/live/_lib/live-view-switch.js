@@ -3,13 +3,17 @@
 // 点了弹全站现成的“这台设备还不是可信设备”（trust-modal.js），不切换；本人照旧能切。
 // 本人 11-24 15:30（M735）：按钮放进页眉，右边第一颗（“几点读到”左边）。只有实况各页和规则页分公开版、本人版，
 // 也只有这两处加载本文件，所以别的页面没有这颗按钮。
-// 本人 11-28 01:17（M1151）：字只写要去的那一版（本人版上写“公开版”，公开版上写“本人版”），左边一个切换图标；
-// 点一下图标像刷新那样转起来，切过去，切完停下。图标是两道首尾相追的箭头（一黑一绿），不跟页眉“几点读到”那颗单箭头刷新图标同一个。
+// 本人 12-03 02:25（M1619）：「右上角显示公开版=公开版，本人版=本人版」。字写现在正文是哪一版，不再写点了去哪一版
+// （替换 11-28 01:17 M1151 的“写要去的那一版”）；左边一个切换图标，点一下像刷新那样转起来，切过去，切完停下。
+// 图标是两道首尾相追的箭头（一黑一绿），不跟页眉“几点读到”那颗单箭头刷新图标同一个。
+// 现在是哪一版只认页面正在画正文的那份数据：实况由 live-client.js 在本页主数据每次画出时报 shown()，规则页按自己读到的原文报；
+// 旁路读口和上一次的结果都不改这个字。还说不准时写“确认中”，不先猜成本人版。
 (() => {
   'use strict';
   const key = 'wly-live-view', site = /(^|\.)wly0829\.cn$/i.test(location.hostname);
   const bar = document.getElementById('topbar'), live = location.pathname.startsWith('/live/');
-  let publicView = sessionStorage.getItem(key) === 'public', owner = false, invalid = false, known = false, button, label;
+  // owner／invalid：这台设备核过是不是本人（只管点下去怎么办）；shown：正文现在是哪一版（只管字）
+  let publicView = sessionStorage.getItem(key) === 'public', owner = false, invalid = false, shown = null, button, label;
   // 点下去先转半圈再重载。新页在固定位置接着转，角度从点下去那一刻算。
   const RESUME = 'wly-live-view-switch-at', TURN = 900;
   const resume = (() => { try { const v = JSON.parse(sessionStorage.getItem(RESUME)); sessionStorage.removeItem(RESUME); return v && Date.now() - v.at < 20000 ? v : null; } catch { return null; } })();
@@ -32,10 +36,14 @@
     stopping = setTimeout(() => { spinning = 0; button?.classList.remove('is-switching'); button?.removeAttribute('aria-busy'); }, Math.ceil((elapsed + TURN / 2) / TURN) * TURN - elapsed);
   }
   const paired = () => { try { return /^[A-Za-z0-9_-]{43}$/.test(localStorage.getItem('wly-cockpit-device') || ''); } catch { return false; } };
+  // 正文还没报到时：主动看公开版、正式站上没配对的设备，读口只会给公开版，直接写公开版；其余写“确认中”
+  const version = () => shown || (publicView || site && !paired() && !location.hash.startsWith('#pair=') ? 'public' : null);
+  // 配对过、没被判失效的设备看着公开版（断连用随站正文、本人版暂时读不到）：点一下重读本人版，不弹可信设备说明
+  const mine = () => owner || paired() && !invalid;
   function render() {
     const group = bar?.querySelector('.topbar__group--right');
     if (!group) return;
-    const pending = !publicView && !known && (paired() || location.hash.startsWith('#pair='));
+    const now = version();
     const mounting = !button;
     if (!button) {
       button = bar.querySelector('#wly-preview-view') || document.createElement('button'); button.id = 'wly-preview-view'; button.type = 'button';
@@ -49,9 +57,11 @@
       }
       button.onclick = () => {
         if (spinning) return;
+        const now = version();
         // 看本人版只有可信设备能做：不是本人（访客、配对已失效）就弹现成的说明框，不切换、不转
-        if (!publicView && !owner) return void window.TrustModal?.show();
-        sessionStorage.setItem(key, publicView ? 'owner' : 'public');
+        if (!publicView && now !== 'owner' && !mine()) return void window.TrustModal?.show();
+        // 本人版上切到公开版；公开版上回本人版（断连、暂时读不到时只是重读，不把偏好记成一直看公开版）
+        sessionStorage.setItem(key, now === 'owner' ? 'public' : 'owner');
         spinning = Date.now();
         try { sessionStorage.setItem(RESUME, JSON.stringify({ at: spinning })); } catch { /* 记不下：新页面照常显示，只少接着转那一段 */ }
         button.style.setProperty('--wly-view-at', '0ms'); button.classList.add('is-switching'); button.setAttribute('aria-busy', 'true');
@@ -62,13 +72,14 @@
         }, TURN / 2);
       };
     }
-    // 字写点了去哪一版；配对失效的设备看不了本人版，直接写“配对已失效”（点了弹可信设备说明框）
-    const [text, tip] = pending ? ['确认中', '正在确认这台设备可以查看哪一版']
-      : publicView ? ['本人版', '切回本人版']
-      : invalid ? ['配对已失效', '这台设备的配对已失效，重新配对后才能看本人版']
-      : owner ? ['公开版', '切到公开版，看访客看到的样子']
-      : ['本人版', '本人版只有可信设备能看'];
-    label.textContent = text; button.title = tip; button.setAttribute('aria-label', tip); button.disabled = pending;
+    // 字写现在这一版；点了怎么办写在提示里。配对失效的设备照样写公开版，失效的原因放提示（点了弹可信设备说明框）
+    const [text, tip] = !now ? ['确认中', '正在确认这台设备可以查看哪一版']
+      : now === 'owner' ? ['本人版', '现在是本人版，点一下切到公开版，看访客看到的样子']
+      : publicView ? ['公开版', '现在是公开版，点一下切回本人版']
+      : invalid ? ['公开版', '现在是公开版。这台设备的配对已失效，重新配对后才能看本人版']
+      : mine() ? ['公开版', '现在是公开版，本人版暂时读不到，点一下重读本人版']
+      : ['公开版', '现在是公开版，本人版只有可信设备能看'];
+    label.textContent = text; button.title = tip; button.setAttribute('aria-label', tip); button.disabled = !now;
     if (mounting) {
       if (!button.isConnected) group.prepend(button);
       // 顶栏按完整一排按钮做第一次排版，窄窗直接进入落定的位置。
@@ -80,11 +91,18 @@
     isPublic: () => publicView,
     headers: token => ({ ...(!site ? { 'X-Wly-View': publicView ? 'public' : 'owner' } : {}),
       ...(!publicView && token ? { 'X-Cockpit-Device': token } : {}) }),
+    // 读口回包核过这台设备：只改点下去怎么办，不改右上角的字
     owner: viewer => {
-      known = true;
       if (viewer?.device === 'invalid') { invalid = true; owner = false; }
       if (viewer?.kind === 'owner') { invalid = false; owner = true; }
-      if (button) { render(); settle(); }
+      if (button) render();
+    },
+    // 正文画的是哪一版：'owner'／'public'；null 是还没有能显示的那一版
+    shown: kind => {
+      const next = kind === 'owner' || kind === 'public' ? kind : null;
+      if (next === shown) return;
+      shown = next;
+      if (button) { render(); if (shown) settle(); }
     }
   };
   if (!bar) return;
@@ -95,8 +113,8 @@
     if (button) return;
     observer.disconnect();
     render();
-    // 规则页公开版没有回包，实况等第一份结果再停。
-    if (known || !live && publicView) settle();
+    // 规则页公开版没有回包，实况等正文第一份结果再停。
+    if (shown || !live && publicView) settle();
     else if (spinning) setTimeout(settle, 8000);
   }
   if (live && document.readyState === 'loading' && !ready()) {

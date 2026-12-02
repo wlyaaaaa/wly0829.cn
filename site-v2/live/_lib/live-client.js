@@ -588,6 +588,10 @@
     return { ...state, say, data: publicPaused ? null : data, fallbackNote: note,
       meta: { ...state.meta, fallbackNote: note } };
   }
+  // 正文现在是哪一版：暂停公开、随站正文一律是公开版；手上有数照这份数的受众；没数时只认这一份自己回包说的，还没回过就是还不知道
+  const shownVersion = (e, state) => state.publicPaused || state.meta.source === 'fallback' ? 'public'
+    : state.data !== null ? (state.meta.viewer?.kind === 'owner' ? 'owner' : 'public')
+    : e.answeredViewer ? (e.answeredViewer === 'owner' ? 'owner' : 'public') : null;
   function emit(e, onlyPhase = false) {
     const usingBackup = !!backupAllowed();
     if (usingBackup) loadFallback();
@@ -602,6 +606,8 @@
     document.documentElement?.classList?.toggle('live-offline', offline());
     window.LiveLight?.offline(offline());
     window.LiveUI?.connection?.(state);
+    // 右上角写正文现在是哪一版（本人 12-03 02:25，M1619）：只认本页主数据这一份，旁路读口回得再晚也不改
+    if (isMain(e) && e.listeners.size && e.token === device()) window.LiveView?.shown?.(shownVersion(e, state));
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
       const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}`;
@@ -645,6 +651,8 @@
     storedViewer(e.identity, viewer);
     if (viewer.kind !== e.viewer.kind) forgetData(e);
     e.viewer = viewer;
+    // 这一份自己回包说的受众；右上角的版本只认它，别的读口代填的、上次存下的都不算（M1619）
+    e.answeredViewer = viewer.kind;
     if (ownerConfirmed && liveHome) {
       // 首页主包未答时，独立读口也能证实这是本人版。
       const main = currentEntries().find(other => other !== e && overview(other) && other.listeners.size &&
@@ -656,7 +664,7 @@
       for (const other of entries.values()) {
         if (other.identity !== e.identity) continue;
         if (other !== e && other.viewer.kind === 'owner') {
-          other.viewer = viewer;
+          other.viewer = viewer; other.answeredViewer = viewer.kind;
           forgetData(other); clearFailure(other);
           if (itemDetail(other)) other.status = 403;
           emit(other);
