@@ -152,22 +152,22 @@ window.PAGE_DATA = {
     {
       "id": "project-01",
       "title": "封面",
-      "image": "assets/总览-01-v1.webp",
+      "image": "assets/总览-01-v2.webp",
       "width": 1983,
       "height": 793,
       "detail": [
         "是什么：一套给 Typora 换外观的薄荷色主题，外加三种导出 PDF 的样式，和把它们装上、接进菜单的几个小程序。",
         "Typora：一款写 Markdown 的编辑软件，边写边显示排好的样子；Markdown 是用几个简单符号标出标题、列表、表格的纯文本写法。",
-        "怎么装上：用户跟 AI（这里指 Claude、Codex 这类 AI 助手）说一声，让它装主题、配好导出；重启 Typora，在“主题”菜单里选“Verdant Mint”。",
+        "怎么装上：用户跟 AI 说一声，让它装主题、配好导出；重启 Typora，在“主题”菜单里选“Verdant Mint”。",
         "不带什么：不含 Typora 软件本身和它的正版许可，也不带把稿子变成 PDF 的转换程序；导出 PDF 要另配一个转换程序，只用主题用不着。",
         "许可：MIT 开源许可，谁都可以免费用、改、转给别人，带上原来的版权说明就行。",
         "出了问题：没有自动提醒，出问题直接跟 AI 说。",
-        "代码仓库：放这个项目全部代码的地方（网站上一个项目一页，一个项目就是一套管一类事的程序或做法），公开放在 GitHub（存放和分享程序代码的网站）上，下面一行点开就能看。",
+        "代码仓库：公开放在 GitHub 上，下面一行点开就能看。",
         "源码：`wlyaaaaa/typora-theme-pack`",
-        "出处：`README.md`、`NOTICE.md`、`LICENSE`（出处指这一张讲的内容，在项目里哪几份文件能对上）"
+        "出处：`README.md`、`NOTICE.md`、`LICENSE`"
       ],
       "buttons": [],
-      "imageText": "薄荷稿纸\n给写作软件 Typora 铺一张薄荷绿的稿纸，一篇稿子还能在菜单里一点，导出原版、个人、公司三种 PDF。"
+      "imageText": "薄荷稿纸\n给写作软件 Typora 铺一张薄荷绿的稿纸，一篇稿子还能在菜单里一点，导出原版、个人、公司三种 PDF。\n怎么用 → 让 AI 装好主题、配好 PDF 导出；写完一篇，在 Typora 的“导出”菜单里点“原版”“个人”或“公司”，就出 PDF。"
     },
     {
       "id": "project-02",
