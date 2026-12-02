@@ -257,19 +257,23 @@
       // 齐顶后重新比较下方卡片的实际高度。齐顶前为了填短栏额外展开的备份行也可以收回。
       const heightFrom = measured.map((items, i) => items.slice(layout[i].indexOf(topPair[i])));
       const minBackups = Math.min(counts.backups, max('backups'));
-      const waitingChoices = new Set([0, counts.autoWaiting, max('autoWaiting')]);
-      if (allowOverflow) waitingChoices.add(available.autoWaiting);
-      let result;
-      for (let backups = counts.backups; backups >= minBackups; backups--) {
-        for (const autoWaiting of waitingChoices) {
-          for (let tasks = max('tasks'); tasks >= min('tasks'); tasks--) {
-            const c = candidate({ ...counts, tasks, autoWaiting, backups }, heightFrom);
-            if (better(c, result)) result = c;
+      const listed = [counts.autoWaiting, max('autoWaiting'), allowOverflow ? available.autoWaiting : 0].filter(n => n > 0);
+      const search = waitingChoices => {
+        let result;
+        for (let backups = counts.backups; backups >= minBackups; backups--) {
+          for (const autoWaiting of waitingChoices) {
+            for (let tasks = max('tasks'); tasks >= min('tasks'); tasks--) {
+              const c = candidate({ ...counts, tasks, autoWaiting, backups }, heightFrom);
+              if (better(c, result)) result = c;
+            }
           }
         }
-      }
+        return result;
+      };
+      // 自动任务逐项列着、差的又能靠撑高齐顶那张卡补齐（56 像素以内）时就逐项列，补不齐才考虑收成「另 N 类在等」。
       // 即使还差一点没贴齐，也保留实际更接近的摆法。不能退回齐顶前算出的条数。
-      return result.counts;
+      const byItem = listed.length ? search(new Set(listed)) : null;
+      return (byItem?.gap <= maxBalancePadding ? byItem : search(new Set([0, ...listed]))).counts;
     }
     const defaults = [];
     let best;
