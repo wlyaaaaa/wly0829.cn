@@ -38,6 +38,7 @@ OPERATOR_SHORT_NAMES = {"中国电信": "电信", "中国联通": "联通", "中
 BUCKET = "wly0829-access-logs-shanghai"
 SOURCE = "wly0829-img-media-shanghai"
 PIXEL_URL = f"https://{SOURCE}.oss-cn-shanghai.aliyuncs.com/_v.gif"
+PIXEL_URL_V6 = f"https://{SOURCE}.cn-shanghai.oss.aliyuncs.com/_v.gif"
 MAX_EXIT_INTERVAL = timedelta(minutes=45)
 SLS_ENDPOINT = "cn-shanghai.dualstack.log.aliyuncs.com"
 SLS_SQL_PAGE = 10000
@@ -192,11 +193,19 @@ def parse_line(line):
         raise ValueError("Incomplete OSS log")
     ip = ip_text(fields[0])
     stamp = datetime.strptime(fields[3], "%d/%b/%Y:%H:%M:%S %z").astimezone(TZ)
-    method, uri, protocol = fields[4].split()
+    status = int(fields[5])
+    request = fields[4].split()
+    if len(request) == 2:
+        method, uri = request
+        target = unquote(uri) if uri.lower().startswith("%2f") else uri
+        if (re.fullmatch(r"[A-Z-]+", method) and target.startswith("/")
+                and unquote(urlsplit(target).path) != "/_v.gif"):
+            return None  # OSS can omit the protocol on ordinary non-beacon requests.
+    method, uri, protocol = request
     if not protocol.startswith("HTTP/"):
         raise ValueError("Invalid request protocol")
     path, params = parse_uri(uri)
-    return {"time": stamp, "ip": ip, "method": method, "status": int(fields[5]),
+    return {"time": stamp, "ip": ip, "method": method, "status": status,
             "path": path, "params": params, "ua": fields[9],
             "bucket": fields[15], "operation": fields[14],
             "identity": (fields[15], fields[11]) if fields[11] != "-" else line.strip()}
@@ -455,27 +464,30 @@ class SnapshotQueryTimeout(RuntimeError):
     pass
 
 
-def sls_logs(args, start, end, legacy_fallback=False, *, deadline=None):
+def sls_logs(args, start, end, legacy_fallback=False, *, deadline=None, latest=False):
     if not args.sls_project:
         raise ValueError("SLS 项目未配置；请指定 --sls-project")
-    snapshot = getattr(args, "snapshot_beacons", False)
-    cv_query = getattr(args, "cv", False) and not legacy_fallback and not snapshot
+    snapshot = not latest and getattr(args, "snapshot_beacons", False)
+    cv_query = not latest and getattr(args, "cv", False) and not legacy_fallback and not snapshot
     deep_read = getattr(args, "deep_read", False)
-    sql_paging = (deep_read or snapshot) and not cv_query
+    sql_paging = latest or ((deep_read or snapshot) and not cv_query)
     records, offset, second_only = [], 0, False
     left, right = int(start.timestamp()), int(end.timestamp())
-    page_size = SLS_SQL_PAGE if sql_paging else 10000 if cv_query else 100
-    deadline = getattr(args, "snapshot_deadline", None) if snapshot else deadline
+    page_size = 1 if latest else SLS_SQL_PAGE if sql_paging else 10000 if cv_query else 100
+    if snapshot and deadline is None:
+        deadline = getattr(args, "snapshot_deadline", None)
     search = f"__topic__:oss_access_log AND bucket:{SOURCE}"
     if cv_query:
         search += (" | SELECT * WHERE regexp_like(request_uri, '(?i)x-cv-session(?:=|%3d)[A-Za-z0-9-]+"
                    "|x-event(?:=|%3d)entry|x-network-probe(?:=|%3d)[A-Za-z0-9_-]+') LIMIT 10000")
-    elif sql_paging or legacy_fallback:
+    elif not latest and (sql_paging or legacy_fallback):
         search += ' AND (request_uri: "/_v.gif" OR request_uri: "%2F_v.gif")'
     while True:
         # 原始查询每页最多 100 条；SQL 大页减少中断后补查积压的逐页开销。
         page_query = search
-        if snapshot:
+        if latest:
+            page_query += " | SELECT __time__, request_id ORDER BY __time__ DESC, request_id DESC LIMIT 1"
+        elif snapshot:
             limit = f"{offset}, {page_size}" if second_only else str(page_size)
             page_query += f" | SELECT {SLS_SNAPSHOT_FIELDS} ORDER BY __time__ ASC, request_id ASC LIMIT {limit}"
         elif sql_paging:
@@ -488,7 +500,7 @@ def sls_logs(args, start, end, legacy_fallback=False, *, deadline=None):
                    "--logstore", args.sls_logstore, "--region", "cn-shanghai",
                    "--endpoint", SLS_ENDPOINT, "--read-timeout", "20", "--connect-timeout", "10",
                    "--profile", args.profile, "--body", json.dumps(body)]
-        bounded = deep_read or deadline is not None
+        bounded = latest or deep_read or deadline is not None
         attempts, diagnostics = (2 if bounded else 3), []
         for attempt in range(attempts):
             # 有截止的任务一页最多两次，每次最多 25 秒，不叠加 CLI 网络重试。
@@ -536,6 +548,17 @@ def sls_logs(args, start, end, legacy_fallback=False, *, deadline=None):
                 if offset >= 50000:
                     raise RuntimeError("SLS snapshot second exceeds paging limit")
             continue
+        if latest:
+            if not data:
+                return []
+            row = data[0]
+            identity = row.get("request_id") if isinstance(row, dict) else None
+            if not isinstance(identity, str) or identity in {"", "-"}:
+                raise ValueError("Invalid SLS access-log schema")
+            try:
+                return [{"time": datetime.fromtimestamp(float(row["__time__"]), TZ)}]
+            except (KeyError, TypeError, ValueError, OverflowError) as error:
+                raise ValueError("Invalid SLS access-log schema") from error
         records.extend(parse_sls_row(row) for row in data)
         if cv_query and len(data) == page_size:
             raise RuntimeError("SLS 专用链接查询达到单次上限；未将截断日志当作完整结果")
@@ -811,7 +834,7 @@ def load_records(paths, extra_records=(), file_range=None):
                 except (ValueError, IndexError):
                     malformed += 1
                     continue
-                if file_range and not file_range[0] <= row["time"] < file_range[1]:
+                if row is None or (file_range and not file_range[0] <= row["time"] < file_range[1]):
                     continue
                 records.append(row)
     return records, malformed
@@ -838,7 +861,7 @@ def classified_beacon(row):
             and row["method"] == "GET" and row["operation"] == "GetObject"
             and (event in {"view", "perf", "entry", "leave", "resume", "heartbeat"} or
                  event == "action" and params.get("action") in {"email_copy", "external_link", "download", "project_link"})
-            and params.get("audience") in {"external", "internal"})
+            and params.get("audience") in {"external", "internal", "unknown"})
 
 
 def excluded_open(row, reason):
@@ -847,33 +870,77 @@ def excluded_open(row, reason):
             or row["method"] != "GET" or row["operation"] != "GetObject"
             or not BEACON_ID.fullmatch(p["v"]) or not BEACON_ID.fullmatch(p["id"])):
         return None
-    paired = p["audience"] == "internal" and p.get("audience-source") == "device"
-    return 0 if paired or reason == "self" else {"monitor": 1, "bot": 2}.get(reason)
+    return {"shared_exit": 0, "self": 0, "monitor": 1, "bot": 2}.get(reason)
 
 
 def send_exit_probe(path):
-    nonce = secrets.token_urlsafe(18)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as stream:
-        stream.write(nonce + "\n")
-    try:
-        subprocess.run(["curl.exe", "--ipv4", "--noproxy", "*", "--silent", "--head", "--max-time", "4",
-                        f"{PIXEL_URL}?x-network-probe={nonce}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except (OSError, subprocess.TimeoutExpired):
-        pass  # No matching OSS receipt means no coverage for this probe.
+        for family, url in ((4, PIXEL_URL), (6, PIXEL_URL_V6)):
+            nonce, at = secrets.token_urlsafe(18), datetime.now(TZ)
+            try:
+                command = ["curl.exe", "--disable", f"--ipv{family}", "--noproxy", "*", "--silent", "--head",
+                           "--max-time", "4", "--output", os.devnull, "--write-out", "%{size_request} %{http_code}"]
+                options = dict(stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                target = f"{url}?x-network-probe={nonce}"
+                response = subprocess.run([*command, target], **options)
+                if family == 6 and response.returncode == 6:  # System DNS may omit AAAA.
+                    host = urlsplit(url).hostname
+                    try:
+                        with urlopen(f"https://dns.alidns.com/resolve?name={host}&type=AAAA", timeout=4) as dns:
+                            answer = next((row["data"] for row in json.load(dns).get("Answer", []) if row["type"] == 28), None)
+                        if answer:
+                            at = datetime.now(TZ)
+                            binding = f"{host}:443:[{ipaddress.IPv6Address(answer)}]"
+                            response = subprocess.run([*command, "--resolve", binding, target], **options)
+                    except (OSError, ValueError):
+                        pass  # Keep the original DNS failure if no valid address could be used.
+                size, code = response.stdout.split()
+                outcome = f"http_{code}" if code != "000" else "sent_no_response" if int(size) else "not_sent"
+            except OSError:
+                outcome = "not_sent"
+            except (ValueError, subprocess.TimeoutExpired):
+                outcome = "unknown"
+            stream.write(f"{nonce} {at.isoformat()} {family} {outcome}\n")
+            stream.flush()
 
 
-def exit_observations(records, probes):
-    observed = set()
+def read_exit_probes(path):
+    probes = {}
+    if path.is_file():
+        for line in path.read_text("utf-8").splitlines():
+            fields = line.split()
+            if len(fields) == 1:
+                probes[fields[0]] = (4, None, "legacy")
+            elif len(fields) == 4 and fields[2] in {"4", "6"}:
+                nonce, at, family, outcome = fields
+                try:
+                    at = datetime.fromisoformat(at)
+                except ValueError:
+                    continue  # The last append can be interrupted.
+                if at.tzinfo is not None:
+                    probes[nonce] = (int(family), at, outcome)
+    return probes
+
+
+def exit_key(address):
+    return str(address if address.version == 4 else ipaddress.ip_network((address, 64), strict=False))
+
+
+def exit_observations(records, probes, *, received=None):
+    observed = {4: set(), 6: set()}
     for row in records:
         nonce = row["params"].get("network-probe")
         if nonce not in probes or row["bucket"] != SOURCE or row["path"] != "/_v.gif" or row["method"] != "HEAD" or row["status"] != 200:
             continue
         address = ipaddress.ip_address(row["ip"])
-        if address.version == 4 and address.is_global and not address.is_multicast:
-            observed.add((row["time"], str(address)))
-    return sorted(observed)
+        family = 4 if isinstance(probes, (set, frozenset)) else probes[nonce][0]
+        if address.version == family and address.is_global and not address.is_multicast:
+            observed[family].add((row["time"], exit_key(address)))
+            if received is not None:
+                received.add(nonce)
+    return {family: sorted(points) for family, points in observed.items()}
 
 
 def archive_result(args, now, deadline):
@@ -890,27 +957,70 @@ def archive_result(args, now, deadline):
     return dict(state="ok", at=max(hours), archive_hours=sorted(hours))
 
 
-def live_source_results(args, rows, probes, now, deadline, *, archive=False, beacons=()):
+def probe_source_result(rows, probes, now, start):
+    received = set()
+    cutoff = datetime.combine(start, datetime.min.time(), TZ)
+    observations = exit_observations((row for row in rows if row["time"] >= cutoff), probes, received=received)
+    grace = now - timedelta(minutes=5)
+    gaps, details = [], []
+    for family, points in observations.items():
+        reasons, missed = Counter(), []
+        for nonce, (version, at, outcome) in probes.items():
+            if version != family or at is None or at < cutoff or nonce in received:
+                continue
+            if outcome == "http_200" and at > grace:
+                reasons["HTTP 200，等阿里云日志"] += 1
+                continue
+            if outcome.startswith("http_") and outcome != "http_200":
+                reason = f"返回 HTTP {outcome[5:]}"
+            else:
+                reason = {"not_sent": "没发出", "unknown": "是否发出未知"}.get(outcome, "已发出但无有效回执")
+            reasons[reason] += 1
+            missed.append(at)
+        intervals = []
+        for (a, before), (b, after) in zip(points, points[1:]):
+            if before != after:
+                reasons["出口变了，有些来访无法确认"] += 1
+            elif b - a <= MAX_EXIT_INTERVAL:
+                continue
+            elif not any(a <= at <= b for at in missed):
+                reasons["有效回执间隔过长，原因未知"] += 1
+            intervals.append((a, b))
+        gaps.extend(intervals + [(at, at) for at in missed if not any(a <= at <= b for a, b in intervals)])
+        notes = "、".join(f"{reason}（{count} 次）" if count > 1 else reason for reason, count in reasons.items())
+        if notes or len(points) < 2:
+            details.append(f"IPv{family}：{notes or '还没有两次有效回执'}")
+    if gaps:
+        gap_from, gap_to = max(gaps, key=lambda gap: (gap[1], gap[0]))
+        return dict(state="error", at=gap_to, gap_count=len(gaps), gap_from=gap_from, gap_to=gap_to,
+                    detail="；".join(details))
+    ready = all(len(points) >= 2 for points in observations.values())
+    at = max((points[-1][0] for points in observations.values() if points), default=now)
+    return dict(state="ok" if ready else "missing", at=at, detail="；".join(details))
+
+
+def live_source_results(args, rows, probes, now, deadline, *, archive=False, beacons=(), probe_start=None):
     beacon_at = max((row["time"] for row in beacons if classified_beacon(row)), default=None)
     result = {"16": dict(state="ok", at=beacon_at)} if beacon_at else {}
-    observations = exit_observations(rows, probes)
-    if len(observations) >= 2:
-        gaps = [(start, end) for (start, before), (end, after) in zip(observations, observations[1:])
-                if end - start > MAX_EXIT_INTERVAL or before != after]
-        result["19"] = (dict(state="error", at=gaps[-1][1], gap_count=len(gaps),
-                             gap_from=gaps[-1][0], gap_to=gaps[-1][1], detail="这段的来访没算进去") if gaps
-                        else dict(state="ok", at=observations[-1][0]))
+    result["19"] = probe_source_result(rows, probes, now, probe_start or (now.date() - timedelta(days=1)))
+    begin, end = now - timedelta(minutes=30), now + timedelta(seconds=1)
     if time.monotonic() < deadline:
-        direct = argparse.Namespace(**(vars(args) | dict(cv=False, snapshot_beacons=False)))
-        end = now - timedelta(minutes=3)
         try:
-            latest = sls_logs(direct, end - timedelta(minutes=30), end, deadline=min(deadline, time.monotonic() + 25))
-            for key, subset in (("16", filter(classified_beacon, latest)), ("18", latest)):
-                if last := max((row["time"] for row in subset), default=None):
-                    result[key] = dict(state="ok", at=max(last, result.get(key, {}).get("at", last)))
+            latest = sls_logs(args, begin, end, latest=True, deadline=min(deadline, time.monotonic() + 25))
+            if latest:
+                result["18"] = dict(state="ok", at=latest[0]["time"])
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
-            detail = "查询超时" if isinstance(error, (SnapshotQueryTimeout, subprocess.TimeoutExpired)) else "程序没记下原因"
+            detail = "查询超时" if isinstance(error, (SnapshotQueryTimeout, subprocess.TimeoutExpired)) else getattr(error, "category", "程序没记下原因")
             result["18"] = dict(state="error", at=datetime.now(TZ), detail=detail)
+    # The ordinary monitor query filters for CV links; it cannot date general page beacons.
+    if (beacon_at is None or beacon_at < begin) and time.monotonic() < deadline:
+        beacon_args = argparse.Namespace(**(vars(args) | dict(snapshot_beacons=True)))
+        try:
+            recent = sls_logs(beacon_args, begin, end, deadline=min(deadline, time.monotonic() + 25))
+            if last := max((row["time"] for row in recent if classified_beacon(row)), default=None):
+                result["16"] = dict(state="ok", at=last)
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+            pass  # Retain the last known classified beacon when a request fails.
     if archive:
         try:
             result["17"] = archive_result(args, now, deadline)
@@ -921,15 +1031,28 @@ def live_source_results(args, rows, probes, now, deadline, *, archive=False, bea
 
 def analyze(paths, start, end, include_self=False, include_monitor=False, extra_records=(), file_range=None, networks=None, history=None, city=None, org=None, deep_since=None, cv_only=False, launch_at=None, page=None, entry=None, *, external_only=False, exit_probes=None, on_events=None, on_excluded_opens=None):
     records, malformed = load_records(paths, extra_records, file_range)
-    observations = exit_observations(records, exit_probes or set()) if external_only else []
-    exit_times = [stamp for stamp, _ in observations]
+    observations = exit_observations(records, exit_probes or {}) if external_only else {}
+    exit_times = {family: [stamp for stamp, _ in points] for family, points in observations.items()}
 
-    def observed_exit(stamp):
-        index = bisect.bisect_right(exit_times, stamp)
-        if 0 < index < len(observations):
-            (before, first), (after, last) = observations[index - 1:index + 1]
+    def network_exclusion(row):
+        address = ipaddress.ip_address(row["ip"])
+        if not address.is_global or address.is_multicast:
+            return "internal_network"
+        stamp, key = row["time"], exit_key(address)
+        times, points = exit_times[address.version], observations[address.version]
+        left, right = bisect.bisect_left(times, stamp), bisect.bisect_right(times, stamp)
+        if left != right:
+            if any(key == value for _, value in points[left:right]):
+                return "shared_exit"
+            if (left or right < len(points)) and all(key != value for _, value in points[max(0, left - 1):right + 1]):
+                return ""
+        elif 0 < left < len(points):
+            (before, first), (after, last) = points[left - 1:left + 1]
+            if key not in (first, last):
+                return ""
             if first == last and after - before <= MAX_EXIT_INTERVAL:
-                return first
+                return "shared_exit"
+        return "network_unverified"
 
     records = [row for row in records if launch_at is None or row["time"] >= launch_at]
     history = history if history is not None else {}
@@ -950,7 +1073,7 @@ def analyze(paths, start, end, include_self=False, include_monitor=False, extra_
     def exclusion(row):
         params, ua = row["params"], row["ua"]
         monitor = params["monitor"] == "1" or "cockpitmonitor" in ua.lower()
-        if params["self"] == "1" and not include_self:
+        if params["self"] == "1" and not include_self and (not external_only or deep_since is not None):
             return "self"
         if monitor and not include_monitor:
             return "monitor"
@@ -961,14 +1084,9 @@ def analyze(paths, start, end, include_self=False, include_monitor=False, extra_
         if external_only:
             if not classified_beacon(row):
                 return "unclassified"
-            if params["audience"] == "internal":
-                return "internal"
-            address = ipaddress.ip_address(row["ip"])
-            if not address.is_global or address.is_multicast:
-                return "internal_network"
-            home = observed_exit(row["time"]) if address.version == 4 else None
-            if home is None or str(address) == home:
-                return "network_unverified" if home is None else "shared_exit"
+            if deep_since is not None and params["audience"] != "external":
+                return "internal" if params["audience"] == "internal" else "unclassified"
+            return network_exclusion(row)
         return ""
     for row in records:
         if row["path"] == "/_v.gif" and row["status"] == 200:
@@ -985,7 +1103,7 @@ def analyze(paths, start, end, include_self=False, include_monitor=False, extra_
     visitors, ips, pages, refs, devices = set(), set(), Counter(), Counter(), Counter()
     no_id = 0
     events, ai_requests, uncertain_days, view_ids = [], defaultdict(list), set(), set()
-    excluded_opens = {}
+    excluded_opens, ipv6_opens = {}, {}
     for row in records:
         if row["bucket"] == SOURCE and row["path"] == "/_v.gif" and row["status"] == 200 and not exclusion(row) and row["params"]["v"] and row["params"]["event"] != "action":
             stamp, visitor = row["time"].isoformat(), row["params"]["v"]
@@ -999,7 +1117,7 @@ def analyze(paths, start, end, include_self=False, include_monitor=False, extra_
             continue
         if not external_only or classified_beacon(row):
             daily[day]["log_lines"] += 1
-            if external_only and observed_exit(row["time"]) and ipaddress.ip_address(row["ip"]).version == 4:
+            if external_only and network_exclusion(row) in ("", "shared_exit"):
                 daily[day]["covered"] = True
         for name in AI_BOTS:
             if name.casefold() in row["ua"].casefold():
@@ -1013,8 +1131,14 @@ def analyze(paths, start, end, include_self=False, include_monitor=False, extra_
                 key, at = (row["params"]["v"], row["params"]["id"]), row["time"]
                 prev_at, prev_kind = excluded_opens.get(key, (at, kind))
                 excluded_opens[key] = min(prev_at, at), min(prev_kind, kind)
-            if reason in {"network_unverified", "shared_exit"} or (beacon and row["params"].get("audience") == "unknown"):
+            if reason == "network_unverified":
                 uncertain_days.add(day)
+            p = row["params"]
+            if (reason in {"network_unverified", "shared_exit"} and ":" in row["ip"] and p["event"] == "view"
+                    and p["p"].startswith("/") and BEACON_ID.fullmatch(p["v"]) and BEACON_ID.fullmatch(p["id"])):
+                instance = (p["v"], p["id"])
+                if reason == "shared_exit" or instance not in ipv6_opens:
+                    ipv6_opens[instance] = reason
             filtered[reason] += 1
             continue
         if row["method"] != "GET" or row["operation"] != "GetObject":
@@ -1068,16 +1192,19 @@ def analyze(paths, start, end, include_self=False, include_monitor=False, extra_
         if on_excluded_opens:
             on_excluded_opens(excluded_opens.values(), archive_readable, external_since)
         if on_events:
-            sink = lambda events, locations: on_events(events, locations, observations, archive_readable)
+            sink = lambda events, locations: on_events(events, locations, observations[4], archive_readable)
     enhancements = visitor_metrics(events, history, start, end, networks, city, org, deep_since, cv_only, sink)
     enhancements["ai_crawler_lower_bound"] = {"by_ua": {name: {"requests": len(values), "dates": dict(Counter(values))} for name, values in ai_requests.items()},
                                                "note": "只是下限，看不到只抓网页的爬虫；UA 声称身份不代表经过身份验证。"}
+    ipv6_counts = Counter(reason for instance, reason in ipv6_opens.items() if instance not in view_ids)
     return {**enhancements, "count_scope": "external_only" if external_only else "legacy_or_diagnostic",
             "external_since": external_since,
             "timezone": "Asia/Shanghai", "start": start.isoformat(), "end": end.isoformat(), "daily": output_daily,
             "total": total,
             "top_pages": dict(pages.most_common(20)), "referrers": dict(refs.most_common(20)), "device_classes": dict(devices),
             "log_coverage": {"files": len(paths), "malformed_lines": malformed, "duplicate_lines": duplicates,
+                             **({"ipv6_opens": {key: ipv6_counts[key] for key in ("network_unverified", "shared_exit")}}
+                                if external_only else {}),
                              "first_observed": min((r["time"] for r in records), default=None),
                              "last_observed": max((r["time"] for r in records), default=None), "complete": False},
             "filtered_lines": dict(filtered), "pageviews_without_visitor_id": no_id,
@@ -1259,7 +1386,7 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
                 snapshot_error = "snapshot_registry_unavailable"
         archive_due = bool(snapshot_paths)
         args.snapshot_beacons = beacon_only
-        exit_probes = set(probe_path.read_text("utf-8").splitlines()) if external_only and probe_path.is_file() else set()
+        exit_probes = read_exit_probes(probe_path) if external_only else {}
         if args.legacy_archive:
             with gzip.open(args.legacy_archive, "rt", encoding="utf-8") as stream:
                 archive = json.load(stream)
@@ -1361,7 +1488,7 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
         if official_probe and args.monitor_sources.is_file():
             selected["source_results_lane2"] = live_source_results(
                 args, recent[1] if recent else records, exit_probes, checked_at, snapshot_deadline + 45,
-                archive=archive_due, beacons=records if recent else ())
+                archive=archive_due, beacons=records if recent else (), probe_start=recent[4] if recent else start)
         print(json.dumps(selected, ensure_ascii=False, indent=2, default=lambda value: value.isoformat()))
     except (OSError, ValueError, RuntimeError, struct.error, subprocess.TimeoutExpired) as error:
         if isinstance(error, CloudCommandError):

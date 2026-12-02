@@ -67,9 +67,21 @@ class VisitorTests(unittest.TestCase):
         (self.root / "visits.log").write_text(old + rows, "utf-8")
         result = self.era_cli("--logs-dir", self.root, "--start", START, "--end", END)
         self.assertEqual((result["count_scope"], result["external_since"]), ("external_only", "2026-10-12T10:00:00+08:00"))
-        self.assertEqual(result["total"], {"unique_visitors": 1, "unique_ips": 1, "pageviews": 1})
-        self.assertEqual((result["top_pages"], result["device_classes"]), ({"/public/": 1}, {"电脑": 1}))
-        self.assertEqual((result["daily"][0]["coverage"], result["daily"][1]["pageviews"]), ("before_external_scope", 1))
+        self.assertEqual(result["total"], {"unique_visitors": 3, "unique_ips": 1, "pageviews": 3})
+        self.assertEqual((result["top_pages"], result["device_classes"]), ({"/public/": 1, "/": 2}, {"电脑": 3}))
+        self.assertEqual((result["daily"][0]["coverage"], result["daily"][1]["pageviews"]), ("before_external_scope", 3))
+
+    def test_ipv6_visits_across_changed_home_prefix_and_uncovered_edge(self):
+        start = datetime(2026, 10, 12, 9, 30, tzinfo=query.TZ)
+        home, moved, outside = "2001:4860:1::", "2001:4860:2::", "2001:4860:3::"
+        proofs = [(0, home), (45, home), (120, moved)]
+        rows = "".join(self.probe(start + timedelta(minutes=m), str(m), prefix + "1") for m, prefix in proofs)
+        for m, prefix, key, flags in [(0, home, "same-second", {}), (30, home, "same-prefix", {}), (60, home, "ambiguous", {}),
+                                       (61, home, "ambiguous", {}), (60, outside, "visit", {"x-audience": "unknown"}),
+                                       (60, outside, "monitor", {"x-monitor": "1"}), (125, outside, "no-right-end", {})]:
+            rows += log((start + timedelta(minutes=m)).strftime("%d/%b/%Y:%H:%M:%S %z"), ip=prefix + "2", extra={"x-id": key} | flags)
+        result = self.analyze([rows], external_only=True, exit_probes={str(m): (6, None, "http_200") for m, _ in proofs})
+        self.assertEqual((result["total"]["pageviews"], result["log_coverage"]["ipv6_opens"]), (1, {"network_unverified": 2, "shared_exit": 2}))
 
     def test_launch_exact_boundary_applies_to_totals_cv_and_deep_read(self):
         args = self.era_fixture(); config = self.root / "cache/site-era.json"; config.parent.mkdir()
