@@ -76,7 +76,7 @@
   // 断线、整份为空、这一格是空的或 unknown 时照它显示，写明那次的原时刻；旧状态只用来显示，办理照旧看服务确认（M1537）
   const lastGood = { owner: {}, public: {} };
   const noReading = grant => !grant || typeof grant.state !== 'string' || grant.state === 'unknown';
-  function remember(value, kind) {
+  function rememberReading(value, kind) {
     const kept = lastGood[kind === 'owner' ? 'owner' : 'public'];
     for (const [key, field] of Object.entries(fields)) {
       const grant = value?.[field];
@@ -731,7 +731,7 @@
     }
     render();
   }
-  window.Live.watch('access', {}, { data(value, m) { remember(value, m?.viewer?.kind); state = m.source === 'fallback' ? value : keepShown(value); if (pending?.action !== 'windows') winMessage = ''; }, link: renderLink });
+  window.Live.watch('access', {}, { data(value, m) { rememberReading(value, m?.viewer?.kind); state = m.source === 'fallback' ? value : keepShown(value); if (pending?.action !== 'windows') winMessage = ''; }, link: renderLink });
   // 进场那一下绿点逐个亮起；之后状态变了灯立刻跟着变
   document.body.classList.add('auth-entering'); setTimeout(() => document.body.classList.remove('auth-entering'), 2600);
   render(); document.body.classList.add('is-ready');
