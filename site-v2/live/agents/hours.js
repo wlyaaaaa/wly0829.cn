@@ -93,7 +93,7 @@
       <div class="ag-hside">${seg}${asof ? `<span class="tp-asof">${esc(asof)}</span>` : ''}</div></div>`;
     grow = grow && !!p;
     let body;
-    if (!m) body = '<p class="tp-empty">工时统计暂缺。</p>';
+    if (!m) body = `<p class="tp-empty">${esc(last?.missing || '工时统计暂缺。')}</p>`;
     else if (!p) body = `<p class="tp-empty">${esc(PERIODS.find(x => x[0] === period)[1])}的工时后台还没送来，先看“今天”。</p>`;
     else {
       const cols = (host ? [host] : HOSTS).map(h => ({ h, s: scope(p.hosts?.[h.id]) }));
@@ -122,7 +122,7 @@
   }
 
   window.AgentsHours = {
-    html(d, viewer, opts = {}) { last = { d, viewer, only: opts.only || null, asof: opts.asof || null }; return render(d, viewer, last.only); },
+    html(d, viewer, opts = {}) { last = { d, viewer, only: opts.only || null, asof: opts.asof || null, missing: opts.missing || null }; return render(d, viewer, last.only); },
   };
   // 切时间段只重画这一块；页面每轮读数整页重画时照记着的时间段画
   document.addEventListener('click', e => {
