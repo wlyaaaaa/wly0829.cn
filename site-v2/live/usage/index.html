@@ -90,6 +90,8 @@
 .page--usage [data-key="day"] .vz-legend__vals > span { display:flex; align-items:baseline; gap:8px; white-space:nowrap; }
 .page--usage [data-key="day"] .vz-legend__vals small { min-width:92px; }
 .page--usage [data-key="day"] .vz-tl__row:not([data-row="day2"]) .is-now { display:none; }
+/* 页面窄于 1200 时三列放不下“11-23 至 11-24 13 小时 11 分钟”这一行（实测要 196 像素），时长伸进隔壁栏叠字：改两列、不再往右缩进（M1072） */
+@media (max-width: 1199px) { .page--usage [data-key="day"] .vz-legend { margin-left:0; grid-template-columns:repeat(2,minmax(0,1fr)); } }
 /* 键鼠静止那句说明放得下时只在空格和逗号处换行，不把“声音”拆成两行；栏太窄放不下才在字中间折（M1072） */
 .page--usage [data-key="day"] .vz-legend__item[data-state="away"] .vz-legend__note { word-break:keep-all; overflow-wrap:anywhere; }
 .page--usage [data-x="sw"] .chart__head { justify-content: flex-start; gap: 18px; }
