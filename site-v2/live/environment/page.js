@@ -79,7 +79,9 @@
   // 下次几点先用后台给的 next_run_at；没给就照“每天零点后查一次”算到试的那天的第二天零点后。
   function unfinished(d, checked) {
     if (![d?.scope, d?.text].some(t => typeof t === 'string' && t.includes('本轮盘查未完成'))) return null;
-    const tried = validAt(d.attempted_at) && !(validAt(checked) && Date.parse(d.attempted_at) <= Date.parse(checked)) ? d.attempted_at : null;
+    // 这一轮开始查的时刻（attempted_at）不晚于上次查完的时刻，就是这一轮已经查完了，不算没查完
+    if (validAt(d.attempted_at) && validAt(checked) && Date.parse(d.attempted_at) <= Date.parse(checked)) return null;
+    const tried = validAt(d.attempted_at) || null;
     const next = validAt(d.next_run_at) ? stamp(d.next_run_at) : tried ? `${U.date(Date.parse(tried) + 86400000).replace('-', '\u2011')}\u00a0零点后` : '';
     return { tried, next };
   }
