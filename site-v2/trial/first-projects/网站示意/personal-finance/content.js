@@ -197,7 +197,7 @@ window.PAGE_DATA = {
         "怎么叫它：跟 AI 随口一句钱的事，由技能〔对账报数〕接住。",
         "> 这一页只讲做法，不放我的任何金额、账户、欠款和收入。",
         "代码仓库：personal-finance（私有）",
-        "出处：项目规则 `AGENTS.md`（写给 AI 的做事规定）；技能说明 `SKILL.md`；`README.md`、`tools/export_live.py`"
+        "出处：项目规则 `AGENTS.md`；技能说明 `SKILL.md`；`README.md`、`tools/export_live.py`"
       ],
       "buttons": [
         {
