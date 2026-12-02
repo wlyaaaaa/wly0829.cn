@@ -317,8 +317,8 @@ def watch_build(stop, seen):
 
 
 class CaptureGate:
-    def __init__(self, pause_file):
-        self.pause_file = pause_file
+    def __init__(self, pause_file, busy_ok=False):
+        self.pause_file, self.busy_ok = pause_file, busy_ok
         # Pending scenes in both versions wait together. A deliberate pause does not use this budget.
         self.waited, self.reason = 0, ''
 
@@ -340,6 +340,10 @@ class CaptureGate:
                     return True
 
     def wait(self):
+        if self.busy_ok:
+            # 满载也拍：照常读数留证，不等空档；对出差异的场景另用默认模式重拍再判。
+            self.pause()
+            return psutil.cpu_percent(.25)
         while self.waited < WAIT_LIMIT:
             self.pause()
             started = time.monotonic()
@@ -387,7 +391,9 @@ def capture(browser, dist, routes, out, objects, packets, clock, fingerprint, ga
                 stop.set()
                 watcher.join()
             building = seen.is_set() or build_running()
-            if cpu_after >= CPU_LIMIT or building:
+            if gate.busy_ok:
+                row['busy'] = cpu >= CPU_LIMIT or cpu_after >= CPU_LIMIT or building
+            elif cpu_after >= CPU_LIMIT or building:
                 row.update(cpu_before=cpu, cpu_after=cpu_after)
                 image.unlink(missing_ok=True)
                 gate.blocked(started, cpu_after, building, f"场景排到队尾重拍 {row['key']}")
@@ -402,7 +408,7 @@ def capture(browser, dist, routes, out, objects, packets, clock, fingerprint, ga
         raise RuntimeError(f'拍摄期间成品已换版：{dist.root}')
     elapsed = round(time.monotonic() - began, 2)
     save(out / 'capture.json', dict(version=version, source=source, fixture=fingerprint, browser=browser.version,
-                                   seconds=elapsed, rows=rows, session_kind='local_render'))
+                                   seconds=elapsed, rows=rows, session_kind='local_render', busy_ok=gate.busy_ok))
     print(f"场景 {len(rows)} · 完整 {sum(row['ok'] for row in rows)} · 拍摄 {elapsed:.2f} 秒", flush=True)
 
 
@@ -425,6 +431,8 @@ def main():
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--pages', required=True, help='逗号分隔的本站路径、@路径文件或 all')
     parser.add_argument('--pause-file', type=Path, help='标记文件存在时暂停新场景，删除后继续')
+    parser.add_argument('--busy-ok', action='store_true',
+                        help='CPU 满载或正在组装时也拍，逐场景照记读数；对出差异的页另用默认模式重拍再判')
     args = parser.parse_args()
     old, new = Dist(args.old), Dist(args.new)
     routes = select_routes(args.pages, old, new)
@@ -433,7 +441,7 @@ def main():
     packets, clock = json.loads(packet_bytes), json.loads(clock_bytes)
     args.out.mkdir(parents=True, exist_ok=False)
     before, after = args.out / 'old', args.out / 'new'
-    gate = CaptureGate(args.pause_file)
+    gate = CaptureGate(args.pause_file, args.busy_ok)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', headless=True,
             args=['--disable-sync', '--disable-background-networking', '--enable-unsafe-swiftshader',
