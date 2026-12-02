@@ -5,6 +5,7 @@
   "/cockpit/stutter/": "/cockpit/stutter/",
   "/live/#chats": "/live/#chats",
   "/live/#needs": "/live/#needs",
+  "/live/agents/": "/live/agents/",
   "/live/automation/": "/live/automation/",
   "/live/backup/?id=personal_media": "/live/backup/?id=personal_media",
   "/live/ledger/": "/live/ledger/",
