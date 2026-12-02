@@ -221,6 +221,8 @@
   const STATE_NOTE_KEYS = { 'screen-off': 'display_off', sleep: 'sleep', off: 'off' };
   // 关机离线怎么算（本人 11-23 17:20：电脑卡死期间属于关机，不属于缺测）；哪段算关机由后台按这条算好给，页面照画（M593）
   const OFF_NOTE = '◆ 是开机或重启的时刻，前面那段空白算关机，从最后一次采到算起（卡死后重启也算）';
+  // 键鼠静止怎么算（M1072）：门槛取回包 idle_threshold_seconds，读不到不写数；手柄、放声音两条只能手写，核法见 docs/live-handwritten.md「使用时间」
+  const awayNote = (d) => { const s = Math.round(Number(d?.idle_threshold_seconds)); return `键鼠和手柄都停满${s > 0 ? ` ${s % 60 ? `${s} 秒` : `${s / 60} 分钟`}` : '设定的时长'}，电脑也没在放声音才算`; };
   function stateNotes(d) {
     const notes = d?.summary?.state_notes, out = new Map();
     if (!notes || typeof notes !== 'object') return out;
@@ -295,7 +297,7 @@
         const rows = ['day', 'day1', 'day2'].map(key => ({ key, label: '' }));
         const tl = block('day', el.firstElementChild, V.timeline(el.firstElementChild, { rows, actualEnd: true }));
         return { set: () => {
-          const d = usage, unnoted = stateNotes(d), states = statesForView(d?.states || []).map(s => s.id === 'off' ? { ...s, note: OFF_NOTE } : unnoted.has(s.id) ? { ...s, note: unnoted.get(s.id) } : s), payload = {};
+          const d = usage, unnoted = stateNotes(d), states = statesForView(d?.states || []).map(s => s.id === 'off' ? { ...s, note: OFF_NOTE } : unnoted.has(s.id) ? { ...s, note: unnoted.get(s.id) } : s.id === 'away' ? { ...s, note: awayNote(d) } : s), payload = {};
           const gap = states.length;
           states.push({ id: 'unrecorded', label: '缺测', hue: 'stone' });
           const strips = dayStrips(d?.day && { ...d.day, spans: d.day.spans?.map(([t, i]) => [t, i ?? gap]) });
@@ -385,7 +387,7 @@
         el.innerHTML = `<div class="use-where">
           <p class="use-note" data-x="where-lag" hidden></p>
           <div data-x="share"></div>
-          <div><p class="use-two__k">哪个程序在前台最久<small>只算人在用（键鼠在动）的时候</small></p><p class="use-note" data-x="apps-dates" hidden></p><div data-x="apps"></div></div>
+          <div><p class="use-two__k">哪个程序在前台最久<small>只算在用的时候，键鼠静止不算</small></p><p class="use-note" data-x="apps-dates" hidden></p><div data-x="apps"></div></div>
           <div class="use-windows"><p class="use-two__k">窗口标题排行</p><p class="use-note" data-x="titles-dates" hidden></p><div data-x="titles"></div><p class="use-note" data-x="tnote" hidden></p></div>
         </div>`;
         const shareHost = el.querySelector('[data-x="share"]'), appHost = el.querySelector('[data-x="apps"]'), titleHost = el.querySelector('[data-x="titles"]');
