@@ -80,7 +80,7 @@ test('automation work page shows one work and the read-only categories for owner
     const listeners = new Map(), root = { querySelectorAll: () => [], addEventListener() {} };
     const dialog = { querySelector: () => ({ addEventListener() {} }) };
     const window = { Live: { watch(key, _, events) { listeners.set(key, events.phase); } },
-      LiveUI: { esc: String, fieldHtml: value => value ?? '', fieldText: String, topbar() {}, minutes: n => `${n} 分钟`,
+      LiveUI: { esc: String, fieldHtml: value => value ?? '', fieldText: String, visitorLabel: () => '', topbar() {}, minutes: n => `${n} 分钟`,
         status: data => ({ lamp: data?.level ? `<span data-level="${data.level}"></span>` : '' }),
         date: value => value.slice(0, 10), time: value => value.slice(11, 16),
         html(el, html) { el.innerHTML = html; } },
