@@ -249,10 +249,21 @@
   // “出错 N 次”那栏的原因只在词与词之间折行：两个字以上的词、数和后面的单位各自连着，不拆成“访／问”“运／行”（M1172，跟 M1154、M1155 同一修法）
   const reasonSeg = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
   const reasonKeep = /(\d+(?:[.,]\d+)*\s?(?:[KMGT]?B|项|次|个|件|分钟|小时|天)|访问|碰到|文件大小|缓存|远端分支)/;
-  const reasonWords = text => !reasonSeg ? cleanupWords(text) : String(text ?? '').split(reasonKeep).map((part, i) => i % 2
-    ? `<span class="live-unit">${esc(part)}</span>`
-    : Array.from(reasonSeg.segment(part), ({ segment, isWordLike }) => isWordLike && segment.length > 1 && /\p{Script=Han}/u.test(segment)
-      ? `<span class="live-unit">${esc(segment)}</span>` : esc(segment)).join('')).join('');
+  const reasonUnit = text => `<span class="live-unit">${esc(text)}</span>`;
+  // 一段连着的汉字按词分；单字并进前面不到 4 个字的词，开头的单字并进后面的词（“清理出错”“被拒绝”整块折）
+  const reasonRun = run => {
+    const parts = [];
+    let carry = '';
+    for (const { segment } of reasonSeg.segment(run)) {
+      if (segment.length === 1 && parts.length && parts[parts.length - 1].length < 4) parts[parts.length - 1] += segment;
+      else if (segment.length === 1 && !parts.length) carry += segment;
+      else { parts.push(carry + segment); carry = ''; }
+    }
+    if (carry) parts.push(carry);
+    return parts.map(part => part.length > 1 ? reasonUnit(part) : esc(part)).join('');
+  };
+  const reasonWords = text => !reasonSeg ? cleanupWords(text) : String(text ?? '').split(reasonKeep).map((part, i) => i % 2 ? reasonUnit(part)
+    : part.split(/([\u3400-\u9fff]+)/).map((piece, j) => j % 2 ? reasonRun(piece) : esc(piece)).join('')).join('');
 
   function tiles(g, viewer, taskId) {
     if (!g) return `<ul class="cl-tiles is-gray">${[['ok', '出错'], ['shield', '保护名单被删'], ['clock', '下次']].map(([i, k]) => `<li>${ICON[i]}<div><b>${k}</b><span class="cl-dash">—</span></div></li>`).join('')}</ul>`;
