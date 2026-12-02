@@ -418,6 +418,26 @@
     const text = `还有 ${n} ${unit} ›`;
     paintHTML(more, id === 'backups' ? `<span>${text}</span>` : text, more === parts[id].more);
   }
+  // 一块没有能用的数时写哪一句（M1568、M850），说法只用 project/AGENTS.md 那四种：首页请求失败或这块读失败写“正在重试”，
+  // 回包到了缺数（还在准备也算）写“待补读数”，都带实况客户端已安排的下一次几点再读；首页第一次还在路上的写“加载中”。
+  // arrived：首页回包到了没有（对话卡按这块有没有对象算）；why：后台给的原因，有就顶替“待补读数”
+  function readStateText(d, arrived = !!d, why = '') {
+    const failed = d?.read_error || lastState?.readFailed;
+    if (!arrived && !failed && !lastState?.warming) return '加载中';
+    // 只写还没到的那次：数据回调比状态回调先到时，手上的 nextAt 可能是上一轮的、已经过了
+    const next = timed(lastState?.nextAt) && Date.parse(lastState.nextAt) > Date.now() ? lastState.nextAt : null;
+    return `${failed ? '正在重试' : why || '待补读数'}${next ? ` · ${U.time(next)} 再读` : ''}`;
+  }
+  const chatsReadText = d => readStateText(d);
+  // 自动任务、备份这两张状态卡这块没数时标题下写哪一句（M850）：断线交回 emptyCard 写“这块没存下来，连上后补上。”，还在准备写“加载中”，
+  // 其余照上面写清缺着、几点再读。后台 gap 是“没读到……”这类只说缺了的，意思就是待补读数，不照抄；给了别的原因才照写
+  function statusReadNotice(d, arrived) {
+    if (lastState?.offline) return null;
+    if (d?.q === 'warming') return '加载中';
+    const gap = String(U.fieldText(d?.gap ?? '', viewer) || '').trim();
+    const why = gap && !/没读到|读不到|没读全|状态不明/.test(gap) && !U.isMissingText(gap) && !U.isCutoffNote(gap) ? gap : '';
+    return readStateText(d, arrived, why);
+  }
   function emptyCard(id, d, readNotice = null) {
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
     card.classList.add('card--empty'); card.classList.toggle('card--warming', warming);
@@ -425,7 +445,9 @@
     const statusCard = ['backups', 'tasks', 'automation'].includes(id);
     const caption = statusCard ? name : d?.text || `${name} · ${d?.read_error ? '正在重试' : '加载中'}`;
     // 电脑连不上、这块又没存下来：标题照常写卡名，下面一行灰色小字说没存下来；卡名不在这句里再写一遍，每张卡同一个字号（r83 返修）
-    const gone = !warming && !!lastState?.offline, text = warming ? '加载中' : gone ? U.offlineCardText() : caption;
+    // AI 对话卡分清还在路上、回包到了没数、读失败三种，带几点再读（M1568）；对话卡断线照原样
+    const gone = (named || !warming) && !!lastState?.offline;
+    const text = gone ? U.offlineCardText() : named ? (typeof d?.text === 'object' && d.text ? d.text : chatsReadText(d)) : warming ? '加载中' : caption;
     const header = U.head(name, { lamp: false, href: href(id) });
     paintHTML(p.head, readNotice !== null ? header + (readNotice ? `<br><span class="row__sub">${esc(readNotice)}</span>` : '') : named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
       : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name));
@@ -453,6 +475,8 @@
   const reconnecting = '连不上，正在重连';
   const cardBody = id => cards[id].querySelector('.card__body');
   const readingNote = (id, value) => U.blockNote(cardBody(id), timed(value) ? { fallbackNote: `这是 ${recordStamp(value)} 的数。` } : null, keepWords);
+  // AI 对话卡手上是上次的数时（M1568）：卡头已经写着这些数自己的时刻（“几点记录”“截至几点”）就不再写；没写才写“这是 HH:MM 的数。”，时刻用对话自己的采时
+  const chatsOldNote = () => /\d{1,2}:\d{2}/.test(parts.chats.head?.textContent || '') ? U.blockNote(cardBody('chats'), null) : readingNote('chats', cutoffAt('chats', home?.chats));
   const chatHistoryReady = d => Number.isInteger(d?.board?.columns?.archived?.total) ||
     [d, d?.last_counts].some(sample => sample?.done72 != null && timed(sample.window?.to));
   const cardWarming = (id, data) => data?.q === 'warming' && !(id === 'chats' && chatHistoryReady(data));
@@ -570,9 +594,13 @@
     const moment = window.LiveProjectMoments?.headline(it, true) || '';
     const cutoff = !moment && (h?.at || h?.source_at) && recordStamp(blockAt(h), h?.at_precision);
     const recent = changed && !lastState?.offline && fresh('project-changes', changed) ? '<span class="project-recent">刚改</span>' : '';
-    const nameNote = viewer === 'public' && it.name && typeof it.name === 'object' ? U.fieldHtml({ ...it.name, text: null, value: null }, { name: '项目名', kind: viewer }) : '';
+    // 访客版里项目名整个藏着的卡（M1232）：标题只写“仅本人可见”，箭头和入口照旧，下面不再把同一个名字对象再转成一句说明；
+    // 判法跟 fieldHtml 里访客版藏起来的那一支一样，改写过说法的名字、本人版都不算。标题格 1440 宽只有 92 像素、17 像素字，“项目名称仅本人可见”在哪个页宽都折成两行、从词中间断开，五个字的“仅本人可见”一行放得下；跟访客看不到的 AI 对话标题同一个说法
+    const n = it.name && typeof it.name === 'object' ? it.name : null;
+    const hiddenName = viewer === 'public' && !!n && (U.privateField(n) || n.visibility === 'pending' || n.rewrite === 'pending' && n.value == null && n.text == null);
+    const nameNote = !hiddenName && viewer === 'public' && n ? U.fieldHtml({ ...n, text: null, value: null }, { name: '项目名', kind: viewer }) : '';
     // M767：本人版里后台标了 visitor_labels.name 的项目（hidden／rewritten），格子里项目名下面挂同一种小签；访客版只挂其中的“对外换了说法”（M930），没标的不挂
-    const nameTag = nameNote ? '' : U.visitorLabel(it, ['$', 'name'], '这个项目', viewer);
+    const nameTag = nameNote || hiddenName ? '' : U.visitorLabel(it, ['$', 'name'], '这个项目', viewer);
     const look = typeof projectLooks === 'undefined' || projectLooks === null ? null : window.LiveProjectLook?.of(it.id, projectLooks);
     const style = look && !look.known ? ` style="background:linear-gradient(135deg,${look.glow[0]},${look.glow[1]})"` : '';
     // AI 百工谱这格的读数是现役规则版本号（E 加数字）：点了去规则页，绿字带箭头（本人 11-24 13:00）
@@ -580,7 +608,7 @@
     const formats = h?.id === 'capability' && h.scope ? '<br>' + (typeof h.scope === 'string'
       ? textPhrases(h.scope.split(' · ')) : U.fieldHtml(h.scope, { name: '输出格式', kind: viewer })) : '';
     const reading = rule ? '' : (value && typeof value === 'string' ? esc(sp(value)) : U.fieldHtml(value, { name: '项目读数', kind: viewer })) + formats;
-    return `<li class="project-cell" data-key="${esc(it.id)}"${style}><a class="home-detail-link" href="${esc(route(it.href || `/live/project/?id=${encodeURIComponent(it.id)}`))}">${projectIcon(it)}${newProjectLabel(it)}<span class="project-name">${U.fieldHtml(it.name || it.label || it.title || it.id, { name: '项目', place: 'label', kind: viewer })}</span><span aria-hidden="true">›</span></a>${nameTag ? `<small class="project-mark">${nameTag}</small>` : ''}<small class="project-reading">${rule ? `<a class="b6-go" href="/rules/">${esc(sp(value))} ›</a>` : reading}</small>${cutoff || moment ? `<small class="project-cutoff">${U.nowrap(moment || `数据截至 ${cutoff}`)}</small>` : ''}${nameNote ? `<small>${nameNote}</small>` : ''}${changed ? `<small class="project-changed">${U.nowrap(`最近改动：${[U.date(changed), U.time(changed)].filter(Boolean).join(' ')}`)}${recent}</small>` : ''}${it.phase == null && it.phase_gap ? `<small>${U.fieldHtml(it.phase_gap, { name: '项目分档', kind: viewer })}</small>` : ''}</li>`;
+    return `<li class="project-cell" data-key="${esc(it.id)}"${style}><a class="home-detail-link" href="${esc(route(it.href || `/live/project/?id=${encodeURIComponent(it.id)}`))}">${projectIcon(it)}${newProjectLabel(it)}<span class="project-name">${hiddenName ? '仅本人可见' : U.fieldHtml(it.name || it.label || it.title || it.id, { name: '项目', place: 'label', kind: viewer })}</span><span aria-hidden="true">›</span></a>${nameTag ? `<small class="project-mark">${nameTag}</small>` : ''}<small class="project-reading">${rule ? `<a class="b6-go" href="/rules/">${esc(sp(value))} ›</a>` : reading}</small>${cutoff || moment ? `<small class="project-cutoff">${U.nowrap(moment || `数据截至 ${cutoff}`)}</small>` : ''}${nameNote ? `<small>${nameNote}</small>` : ''}${changed ? `<small class="project-changed">${U.nowrap(`最近改动：${[U.date(changed), U.time(changed)].filter(Boolean).join(' ')}`)}${recent}</small>` : ''}${it.phase == null && it.phase_gap ? `<small>${U.fieldHtml(it.phase_gap, { name: '项目分档', kind: viewer })}</small>` : ''}</li>`;
   }
   function renderProjectGroups(data) {
     projectExtraLinks(data);
@@ -1012,13 +1040,15 @@
     const stopped = colTotal('stopped') > 0 ? stoppedLabel : '';
     const summary = board ? [`在干 ${boardCount('working')}${board.quota_exhausted > 0 ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${boardSeen ? `（${boardSeen} 记录）` : ''}`,
       addressed(`等你 ${boardCount('waiting')}`), !stopped && stoppedLabel] : pieces;
-    const reply = board && (boardReply || `近 72 小时已回复 ${U.collectionText('', history)}`);
+    // 缺的那一项不写“加载中”：首页回包已经到了，照 M1568 写“待补读数 · HH:MM 再读”（读失败写“正在重试”）
+    const pendingText = text => /^(.*?)加载中$/.test(text) ? `${text.replace(/加载中$/, '')}${chatsReadText(d)}` : text;
+    const reply = board && (boardReply || `近 72 小时已回复 ${pendingText(U.collectionText('', history))}`);
     const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: board ? [boardSeen, done && doneAt].filter(Boolean) : stamps, stopped, reply });
     const note = textPhrases(board ? ['working', 'waiting'].map(countNote) : [olderRows('running', running.n, runningAt),
       olderRows('waiting', counts.waiting, recordStamp(counts === d ? observed : counts.at))]);
     // 标题伸到插画上，窄窗的说明按画窗宽度让开。
     const countLine = note ? `<span class="row__sub chat-count-note" style="flex:1 1 100%;margin-inline-end:clamp(0px,calc(1100px - 100vw),max(0px,calc(var(--win) - 30px)));white-space:normal;overflow-wrap:anywhere">${note}</span>` : '';
-    paintHTML(p.head, heading + countLine + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(U.collectionText(missing.join('、')))}</span>` : ''));
+    paintHTML(p.head, heading + countLine + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(pendingText(U.collectionText(`${missing.join('、')}：`)))}</span>` : ''));
     // 这张卡不列后台的对话（本人定的）；后台自动任务这会儿在跑的另起一行，点了到自动任务页
     const background = !lastState?.offline && window.LiveBatchHome.backgroundRunning(home?.automation);
     p.background.hidden = !(background?.n > 0);
@@ -1321,7 +1351,7 @@
       if (id === 'automation') {
         const d = data[id];
         if (hasAutomation(d)) paintHomeStatusCard(id, d);
-        else emptyCard(id, d, d && !lastState?.offline ? d.q === 'warming' ? '加载中' : '' : null);
+        else emptyCard(id, d, statusReadNotice(d, !!data && 'automation' in data));
         continue;
       }
       const card = cards[id], p = parts[id];
@@ -1332,7 +1362,9 @@
       Light.tone(card, view.tone === 'repair' ? 'blue' : view.tone === 'owner' ? 'amber' : view.tone === 'ok' ? 'green' : 'off');
     }
   }
-  const hasAutomation = d => d && d.q !== 'warming' && (d.card?.categories || d.results_today || d.running || d.problems);
+  // 后台读不到自动任务时给的兜底（今天几轮这些数全是 null、status“没数据”）不算有数，照没数那样写（M850）
+  const countedToday = r => !!r && Object.entries(r).some(([k, v]) => /^(?:finished_runs|failed_runs|runs_today|repaired)$/.test(k) && v != null);
+  const hasAutomation = d => d && d.q !== 'warming' && (d.card?.categories || countedToday(d.results_today) || d.running || d.problems);
   function paintHomeStatusCard(id, data, config = lastState, audience = viewer) {
     const card = cards[id], p = parts[id], offline = !!config?.offline;
     const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : config?.now || data?.at || home?.at)
@@ -1411,7 +1443,7 @@
   }
   function renderRest(d) {
     if (hasCardData('backups', d.backups)) paintHomeStatusCard('backups', d.backups);
-    else emptyCard('backups', d.backups);
+    else emptyCard('backups', d.backups, d.backups?.q === 'warming' ? null : statusReadNotice(d.backups, true));
     if (d.projects.q !== 'warming') {
       const text = d.projects.text;
       const counts = isLower(d.projects, 'active') || !text ? projectCount(d.projects) : text;
@@ -1965,7 +1997,7 @@
           labelCard(card);
         }
         reads[id].done(false);
-        readingNote(id, saved ? cutoffAt(id, d) || at : partialComputer.shownAt);
+        if (id === 'chats' && saved) chatsOldNote(); else readingNote(id, saved ? cutoffAt(id, d) || at : partialComputer.shownAt);
         continue;
       }
       emptyCard(id, null, loading ? '' : reconnecting);
@@ -1997,7 +2029,9 @@
     if (compact) {
       for (const id of IDS) {
         const title = U.head(addressed(NAME[id]), { lamp: false, href: href(id) });
-        paintHTML(parts[id].head, title);
+        // AI 对话卡：首页一打开就读不到（请求失败，或回包到了还没数），只剩标题时也写自己的那句和几点再读（M1568）；第一次还在路上、断线照原样
+        const say = id === 'chats' && !lastState?.offline && (lastState?.readFailed || lastState?.warming) ? chatsReadText(null) : '';
+        paintHTML(parts[id].head, title + (say ? `<br><span class="row__sub">${esc(say)}</span>` : ''));
         labelCard(cards[id]);
       }
     } else {
@@ -2068,7 +2102,8 @@
       for (const id of HOME_IDS) d[id] = { ...U.withoutSnapshotCutoff(d[id], meta.at), items: Array.isArray(d[id]?.items) ? d[id].items : [] };
       if (meta.source !== 'fallback' && kind === viewer && home && homeProject === project) {
         for (const id of warmingHome) {
-          if (!cardWarming(id, d[id])) continue;
+          // AI 对话这块这一轮回来是空的或只有读失败，也留着上次的数和它原来的采时，不退回“加载中”（M1568）；有效的 0 算新数
+          if (!cardWarming(id, d[id]) && !(id === 'chats' && !hasCardData(id, d[id]))) continue;
           const previous = home[id], stamp = cutoffAt(id, previous);
           const hasPrevious = id === 'projects' ? previous?.items?.length || Number.isInteger(previous?.active)
             : id === 'agents' ? previous?.today || previous?.providers?.length : hasCardData(id, previous);
@@ -2198,6 +2233,17 @@
       if (compact || !home && (state.offline || ['none', 'gone'].includes(state.phase))) {
         unreadable();
       }
+      // AI 对话卡还没数、或近 72 小时那一项还写着待补读数／正在重试时，每次读完照最新情况重写那一句和几点再读（M1568）
+      if (home && !compact && !state.offline && cards.chats.classList.contains('card--empty')) emptyCard('chats', home.chats);
+      else if (home && !compact && !state.offline && !cardWarming('chats', home.chats) && /待补读数|正在重试|再读/.test(parts.chats.head?.textContent || '')) {
+        const render = () => renderChats(home.chats);
+        if (firstLink || settling()) render(); else U.anchor(render);
+      }
+      // 自动任务、备份这块还没数时同样每次读完重写（M850）
+      if (home && !compact && !state.offline) {
+        if (cards.automation.classList.contains('card--empty') && !hasAutomation(home.automation)) emptyCard('automation', home.automation, statusReadNotice(home.automation, true));
+        if (cards.backups.classList.contains('card--empty') && !hasCardData('backups', home.backups) && home.backups?.q !== 'warming') emptyCard('backups', home.backups, statusReadNotice(home.backups, true));
+      }
       if (home && !changed && !state.offline && timed(oldNow) && timed(state.now)) {
         const passed = row => Date.parse(oldNow) < Date.parse(row.retry_at) && Date.parse(row.retry_at) <= Date.parse(state.now);
         if (home.tasks.card?.attention?.some(passed)) paintTaskCard();
@@ -2211,7 +2257,10 @@
       const fallbackNote = state.fallbackNote || state.meta?.fallbackNote;
       for (const id of HOME_IDS) {
         const shortDelay = warmingHome.includes(id) && homeWaiting(state) && hasCardData(id, home?.[id]) && timed(cutoffAt(id, home[id]));
-        const note = shortDelay ? '' : /^数据截止\s/.test(fallbackNote) ? '' : fallbackNote;
+        // 对话、自动任务、备份这块是空卡时卡上没有数，不挂“这是 HH:MM 的数。”，标题下那句已经写着正在重试或待补读数（M850）
+        const blank = ['chats', 'automation', 'backups'].includes(id) && cards[id].classList.contains('card--empty');
+        const note = shortDelay || blank ? '' : /^数据截止\s/.test(fallbackNote) ? '' : fallbackNote;
+        if (id === 'chats' && note && hasCardData(id, home?.[id]) && !cards[id].classList.contains('card--empty')) { chatsOldNote(); continue; }
         U.blockNote(cards[id].querySelector('.card__body'), { fallbackNote: note }, keepWords);
       }
       if (restoreY != null && home && state.meta?.status && state.meta.rev === paintedRev) requestAnimationFrame(restoreHome);
