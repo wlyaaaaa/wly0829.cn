@@ -463,6 +463,11 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 #automation .hc-body .b6-big > a > span { max-width: 100%; }
 #automation .hc-foot a { color: #00A650; font-weight: 650; }
 #automation .automation-corner { display: none; }
+/* 自动任务毛病行：题名和原因合成的说明最多两行，超出用省略号；“修好了，等验收 ›”“下一轮…”另起一段照常露出（M1216、M1263）。
+   只往下裁，左边的分隔点照常露出。 */
+#automation .hc-meta:has(> .hc-say), #automation .home-phrases > span:has(> .hc-say) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: visible clip; overflow-wrap: anywhere;
+}
 @media (min-width: 1025px) {
   #automation [data-key="excerpt"] .hc-fact { white-space: normal; }
   #automation [data-key="excerpt"] .hc-fact wbr { display: revert; }
