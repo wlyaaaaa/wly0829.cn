@@ -221,7 +221,7 @@
     // 两张总列表后台已经截好 72 小时（照它发布的时刻），不再按这台的钟另截一次，免得和按钮上的数对不上
     const rows = got.rows.filter(r => categories.includes(r.category) && (got.board || inWindow(r))
       // 暂缓的轮次照暂缓显示，不算“跑完的”也不算“没做成的”（没有单独的“暂时不修”筛选，主控 11-25）
-      && (!filter.family || r.family === filter.family) && (!filter.status || r.status === filter.status && !r.deferred));
+      && (!filter.family || r.family === filter.family) && (!filter.status || r.status === filter.status && !r.deferred && !r.away));
     let live, done, counts, doneRounds = null;
     const counted = (status, actual) => {
       if (got.board && !filter.family && !filter.status && known(got.totals[status])) return got.totals[status];
@@ -281,9 +281,10 @@
     return '';
   }
   // 暂缓（暂时不修）是灰点，和没做成的红点分开（M674）
-  const tone = r => r.status === 'running' ? 'run' : r.deferred ? 'off' : r.status === 'incomplete' ? 'bad' : r.status === 'completed' ? 'ok' : 'off';
+  const tone = r => r.status === 'running' ? 'run' : r.deferred || r.away ? 'off' : r.status === 'incomplete' ? 'bad' : r.status === 'completed' ? 'ok' : 'off';
   // 暂缓的轮次大字只写“暂时不修”，为什么放着单独写一行小字（主控 11-25；QA 11-26 从下面那行拆出来）
-  const endText = r => r.deferred ? '暂时不修' : `没做成：${F(R.shortTitle(r.reason), '原因') || '原因没记下'}`;
+  // 笔记本真离线（M1457）不算故障：大字只写后台那句“笔记本这周没连上”，不写“没做成：”
+  const endText = r => r.deferred ? '暂时不修' : r.away ? F(R.shortTitle(r.reason || r.summary), '结局') || '笔记本这周没连上' : `没做成：${F(R.shortTitle(r.reason), '原因') || '原因没记下'}`;
   function card(d, v, c) {
     const r = c.run, since = T.stamp(r.startedAt);
     let head = `<p class="au-card__cat">${catLabel(d, c.category)}</p>`;
@@ -488,8 +489,8 @@
     const doneWhat = `${filter.status === 'incomplete' ? '没做成' : '跑完'}的`;
     // 下面实际有几种结局，标题下面一行用点的颜色说清是哪几类（“已经结束的轮次：绿点跑完，红点没做成。”），看得出不止“跑完”一类（r83 返修，主控 g4 第 2 条）。
     // 几类只说一遍，不在图例前再列一遍；标题仍和按钮同一个叫法，所以写在标题下面；只有一种、又正好是标题那种时不写
-    const doneKinds = ['跑完', '没做成', '暂时不修'].filter(k => v.done.some(c => (c.run.deferred ? '暂时不修' : c.status === 'incomplete' ? '没做成' : c.status === 'completed' ? '跑完' : '') === k));
-    const dots = { 跑完: '绿点跑完', 没做成: '红点没做成', 暂时不修: '灰点暂时不修' };
+    const doneKinds = ['跑完', '没做成', '暂时不修', '没查'].filter(k => v.done.some(c => (c.run.deferred ? '暂时不修' : c.run.away ? '没查' : c.status === 'incomplete' ? '没做成' : c.status === 'completed' ? '跑完' : '') === k));
+    const dots = { 跑完: '绿点跑完', 没做成: '红点没做成', 暂时不修: '灰点暂时不修', 没查: '灰点笔记本没连上、这周没查' };
     const kindsNote = doneKinds.length && !(doneKinds.length === 1 && `${doneKinds[0]}的` === doneWhat)
       ? `<p class="tp-small au-kindsnote">已经结束的轮次：${doneKinds.map(k => dots[k]).join('，')}。</p>` : '';
     // 按钮和标题上的数是轮数（后台两张列表的 total），自动修理同一件的几轮收在一张卡里，卡片张数会少：都读完了、张数确实少时，标题下面说一句（复查挑过对不上）

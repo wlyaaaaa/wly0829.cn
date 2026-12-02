@@ -52,9 +52,9 @@
     if (r.emptyCheck) return { text: '空查', tone: 'off' };
     if (r.excerptFallback) return { text: '没写成摘要', tone: 'bad' };
     const label = typeof r.statusLabel === 'string' && r.statusLabel.trim() ? F(r.statusLabel, '状态') : '';
-    const [text, tone] = r.status === 'running' ? ['正在跑', 'run'] : r.deferred ? ['暂时不修', 'off'] : r.status === 'incomplete' ? ['没做成', 'bad']
+    const [text, tone] = r.status === 'running' ? ['正在跑', 'run'] : r.deferred ? ['暂时不修', 'off'] : r.away ? ['没查', 'off'] : r.status === 'incomplete' ? ['没做成', 'bad']
       : r.status === 'completed' ? ['做成', 'ok'] : ['没记下结局', 'off'];
-    return { text: label || text, tone };
+    return { text: r.away ? text : label || text, tone };
   }
   const range = r => {
     const a = r.startedAt || r.queuedAt, b = r.finishedAt;
