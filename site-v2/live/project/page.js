@@ -1938,10 +1938,11 @@
     link(state) {
       projectLink = state;
       if (typeof documents === 'function') documents();
+      // 正文是本人版就装上文档区；暖机、连不上时由它自己等，不等项目摘要齐了才装（M1621）
       else if (!documents && state.data && state.meta.source === 'net' && state.viewer.kind === 'owner' &&
-          !state.offline && !window.LiveView?.isPublic()) {
+          !window.LiveView?.isPublic()) {
         documents = import('/live/project/documents.js').then(module => {
-          documents = module.mount(id, custom?.documentsAnchor?.() || board, () => projectLink);
+          documents = module.mount(id, custom?.documentsAnchor?.() || board, () => projectLink, !!custom?.documentsAnchor);
         }).catch(() => { documents = null; });
       }
       const notFound = projectNotFound(state.meta);
