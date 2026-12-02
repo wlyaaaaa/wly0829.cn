@@ -10,7 +10,8 @@
   const STATION_OF = { SessionStart: 'start', Rules: 'start', PostCompactRewake: 'start', UserPromptSubmit: 'message', PreInvocation: 'message',
     PreToolUse: 'pre-tool', PermissionRequest: 'pre-tool', AutoReview: 'pre-tool', PostToolUse: 'post-tool', PreCompact: 'compact',
     SubagentStart: 'helper', SubagentStop: 'helper', Stop: 'stop', Notify: 'stop', Keepalive: 'idle', StopFailure: 'error', FailureRetry: 'error' };
-  const HOOK_GROUPS = [['in_use', '在用'], ['disabled', '停用'], ['unconfirmed', '未确认生效']];
+  // 在用的钩子不在表格下面再列一遍：在用几条写进表格上方三家那一行，每条点表格格子看（M1620）
+  const HOOK_GROUPS = [['disabled', '停用'], ['unconfirmed', '未确认生效']];
   const REASONS = [['larger_orders', '单子比想的大'], ['rework', '返工'], ['missed_follow_up', '漏想的后续活'], ['long_tests', '长测试'], ['scope_added', '中途加需求']];
   const SIZES = [['small', '小单'], ['medium', '中单'], ['large', '大单']];
 
@@ -520,11 +521,12 @@
     if (!hooks) return `<section class="tp-panel" id="hooks">${top}<p class="tp-empty">钩子清单暂缺。</p></section>`;
     const head = HOSTS.map(h => {
       const t = totals[h.id] || {};
-      const parts = [`登记 ${int(hostHooks(d, h).length)} 条`, known(t.runs) ? `跑 ${big(t.runs, 'hooks-' + h.id)} 次` : '', known(t.median_ms) && `中位 ${ms(t.median_ms)}`,
+      const parts = [`登记 ${int(hostHooks(d, h).length)} 条`, `在用 ${int(hostHooks(d, h).filter(hook => hook.group === 'in_use').length)} 条`, known(t.runs) ? `跑 ${big(t.runs, 'hooks-' + h.id)} 次` : '', known(t.median_ms) && `中位 ${ms(t.median_ms)}`,
         known(t.blocked) && `拦 ${int(t.blocked)} 次`, known(t.errors) ? `出错 ${int(t.errors)} 次` : unmeasuredErrors(t) && '未采到'];
-      const note = outcomeShort(t) ? `拦、错只算记了的 ${keep(`${int(t.blocked_samples)} 次`)}` : '';
-      return `<p class="ag-hooktotal${dim(h.id)}" data-host="${h.id}"><span class="tp-hostname">${h.name}</span> ${parts.map(part => `<span>${part || ''}</span>`).join(' ')} <small class="tp-small">${note}</small></p>`;
+      return `<p class="ag-hooktotal${dim(h.id)}" data-host="${h.id}"><span class="tp-hostname">${h.name}</span> ${parts.map(part => `<span>${part || ''}</span>`).join(' ')}</p>`;
     }).join('');
+    // 拦、错只算了记过的那部分时，各家记了几次写进下面那句灰字，三家那一行只放数，任何宽度都对齐（M1620）
+    const sampled = HOSTS.filter(h => outcomeShort(totals[h.id])).map(h => `${h.name} ${keep(`${int(totals[h.id].blocked_samples)} 次`)}`);
     const body = STATIONS.map(([id, label]) => {
       const host = expanded?.startsWith(id + '/') && HOSTS.find(h => h.id === expanded.split('/')[1]);
       const detail = host ? hostHooks(d, host).filter(r => stationOf(r) === id).map(hook => hookCard(d, hook, true)).join('') : '';
@@ -532,8 +534,8 @@
         ${id === 'push' ? '' : `<tr id="hook-detail-${id}" class="ag-detailrow"${host ? '' : ' hidden'}><td colspan="4">${host ? `<p class="tp-sub">${label} · <span class="tp-hostname" data-host="${host.id}">${host.name}</span></p><div class="ag-hooks">${errorCard(d, id, host)}${detail}</div>` : ''}</td></tr>`}`;
     }).join('');
     return `<section class="tp-panel" id="hooks">${top}
-      <div class="ag-hooktotals">${head}</div>${HOSTS.some(h => totals[h.id]?.runs && totals[h.id].blocked == null && totals[h.id].errors == null) ? '<p class="tp-small">拦了几次、出错几次这两样还没采上，先只有次数和耗时。</p>' : ''}${HOSTS.some(h => outcomeShort(totals[h.id]))
-        ? '<p class="tp-small">旧日志只记了次数和耗时，没记拦没拦、错没错；拦和错只按记了的那部分算，更早的那部分没采上，不算 0。</p>' : ''}
+      <div class="ag-hooktotals">${head}</div>${HOSTS.some(h => totals[h.id]?.runs && totals[h.id].blocked == null && totals[h.id].errors == null) ? '<p class="tp-small">拦了几次、出错几次这两样还没采上，先只有次数和耗时。</p>' : ''}${sampled.length
+        ? `<p class="tp-small">旧日志只记了次数和耗时，没记拦没拦、错没错；拦和错只按记了的那部分算（${sampled.join('、')}），更早的那部分没采上，不算 0。</p>` : ''}
       <table class="tp-table ag-hooktable"><thead><tr><th scope="col">当口</th>${HOSTS.map(h => `<th scope="col" data-host="${h.id}"${dimAttr(h.id)}><i class="tp-swatch"></i>${h.name}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>
       <p class="tp-small ag-foot">格子越深跑得越多；点开可看这个当口的钩子和最近一次塞给 AI 的原样。</p>${hookGroups(d, hooks)}</section>`;
   }
@@ -565,7 +567,7 @@
     const headAt = asof(d.at, headerAt);
     const html = `<div class="tp-head"><div><h1>智能体</h1><p>三家 AI 被管得对不对、估工期准不准、干了多少活，再往下是三家怎么被管：设置和钩子。</p></div>
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
-      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计') }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
+      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
     T.paint(page.root, html);
     const rows = feed(d), reason = d.work_stats?.unavailable_reason;
     if (reason && !rows.some(row => row.text)) rows.push({ text: WORK_UNAVAILABLE.get(reason) ?? reason });

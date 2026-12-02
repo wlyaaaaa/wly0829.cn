@@ -14,6 +14,9 @@
   const sum = values => values.reduce((total, value) => total + (value ?? 0), 0);
   const hrs = (n, raw) => n === 0 && raw === 0 ? '0' : (n / 10).toLocaleString('zh-CN', { minimumFractionDigits: n < 1000 ? 1 : 0, maximumFractionDigits: 1 });
   const fog = '<span class="tp-fog">统计暂缺</span>';
+  // 某一类三家合起来都没读到（M728）：格子写“没读到”，合计和横条只算读到的几行，数前面标“至少”，表下一句说清缺哪几行、什么时候补上
+  const unread = '<span class="tp-fog">没读到</span>';
+  const least = html => `<span class="ag-hleast"><small>至少</small> ${html}</span>`;
   // 某一家（或全部）这一段：合计、三类、没分出类的。某一类有采集覆盖且没有活动时，后台会明确给 0。
   function scope(x, hosts = []) {
     const total = known(x?.actual_minutes) ? x.actual_minutes : null, split = x?.by_activity && typeof x.by_activity === 'object';
@@ -45,28 +48,29 @@
     const step = T.niceMax(Math.max(max / 60, 1) / 5), n = Math.max(4, Math.ceil(max / 60 / step - 1e-9));
     return { max: step * n * 60, ticks: Array.from({ length: n + 1 }, (_, i) => step * i) };
   }
-  function bars(rows, title) {
+  function bars(rows, title, lack) {
     const { max, ticks } = axis(Math.max(...rows.map(r => r.s.total || 0)));
     const pct = m => `${Math.min(100, m / max * 100)}%`;
     const line = r => {
       const parts = segs(r.s, r.h.color);
       const pick = r.h.id === 'all' ? 'data-only="all"' : `data-pick="${r.h.id}"`;
-      const hours = hrs(r.s.display, r.s.total), value = r.s.total == null ? fog : `<b>${esc(hours)}</b>`;
-      return `<button type="button" class="ag-hbar${r.h.id === 'all' ? ' is-all' : ''}" ${pick} style="--host:${r.h.color}" aria-label="${esc(`${title(r.h)} ${r.s.total == null ? '统计暂缺' : hours + ' 小时'}`)}">
+      const hours = hrs(r.s.display, r.s.total), value = r.s.total == null ? fog : lack.size ? `<small>至少</small> <b>${esc(hours)}</b>` : `<b>${esc(hours)}</b>`;
+      return `<button type="button" class="ag-hbar${r.h.id === 'all' ? ' is-all' : ''}" ${pick} style="--host:${r.h.color}" aria-label="${esc(`${title(r.h)} ${r.s.total == null ? '统计暂缺' : `${lack.size ? '至少 ' : ''}${hours} 小时`}`)}">
         <span class="ag-hbar__name">${esc(r.h.name)}</span>
         <span class="ag-hbar__track"><span class="ag-hbar__fill${grow ? ' is-grow' : ''}" style="width:${r.s.total ? pct(r.s.total) : '0%'}">${parts.map(x =>
           `<i class="ag-hseg" data-kind="${x.k}" style="flex:${x.v}" title="${esc(`${r.h.name} · ${x.label} ${hrs(r.s.parts[x.k], x.v)} 小时`)}"></i>`).join('')}</span>
           <span class="ag-hbar__num" style="left:${r.s.total ? pct(r.s.total) : '0%'}">${value}</span></span></button>`;
     };
     const grid = ticks.map(t => `<i class="ag-hgrid" style="left:${t / (max / 60) * 100}%"><span>${esc(T.dec(t))}</span></i>`).join('');
-    return `<div class="ag-hchart"><div class="ag-hplot"><div class="ag-hgrids" aria-hidden="true">${grid}</div>${rows.map(line).join('')}</div>
+    return `<div class="ag-hchart${lack.size ? ' is-least' : ''}"><div class="ag-hplot"><div class="ag-hgrids" aria-hidden="true">${grid}</div>${rows.map(line).join('')}</div>
       <p class="ag-hunit" aria-hidden="true">小时</p></div>`;
   }
   // 行名点了去哪（本人 11-25 23:15 选 A，照 L-agents-v3）：普通对话、子代理去 AI 对话页，自动任务去自动任务页；行名黑字后面一个灰“›”
   const ROW_HREF = { conversation: '/live/chats/', subagent: '/live/chats/', automatic: '/live/automation/' };
-  function table(cols, rest) {
-    const cell = (s, k) => s.total == null || (k !== 'total' && (!s.split || s.parts[k] == null)) ? fog
-      : esc(k === 'total' ? hrs(s.display, s.total) : hrs(s.parts[k], k === 'rest' ? s.rest : s.kinds[k]));
+  function table(cols, rest, lack) {
+    const cell = (s, k) => lack.has(k) ? unread : s.total == null || (k !== 'total' && (!s.split || s.parts[k] == null)) ? fog
+      : k === 'total' ? (lack.size ? least(esc(hrs(s.display, s.total))) : esc(hrs(s.display, s.total)))
+      : esc(hrs(s.parts[k], k === 'rest' ? s.rest : s.kinds[k]));
     const head = cols.map(c => `<th scope="col" class="${c.h.id === 'all' ? 'is-all' : ''}" style="--host:${c.h.color}"><button type="button" class="ag-hpick" ${c.h.id === 'all' ? 'data-only="all"' : `data-pick="${c.h.id}"`} aria-pressed="${cols.length === 1 || c.h.id === 'all'}">${c.h.id === 'all' ? '' : '<i class="tp-swatch"></i>'}${esc(c.h.name)}</button></th>`).join('');
     const name = (k, label) => ROW_HREF[k] ? `<a class="ag-hrowlink" href="${ROW_HREF[k]}">${label}<span aria-hidden="true">›</span></a>` : label;
     const row = ([k, label]) => `<tr${k === 'total' ? ' class="is-sum"' : ''}><th scope="row">${name(k, label)}</th>${cols.map(c => `<td class="${c.h.id === 'all' ? 'is-all' : ''}">${cell(c.s, k)}</td>`).join('')}</tr>`;
@@ -96,6 +100,9 @@
     if (!m) body = `<p class="tp-empty">${esc(last?.missing || '工时统计暂缺。')}</p>`;
     else if (!p) body = `<p class="tp-empty">${esc(PERIODS.find(x => x[0] === period)[1])}的工时后台还没送来，先看“今天”。</p>`;
     else {
+      // 这一段和“全部”那段三家合起来都是空的一类，才算没读到；只是这一段没干（比如刚过零点还没跑自动任务）照旧写统计暂缺
+      const nil = (q, k) => !!q?.total?.by_activity && typeof q.total.by_activity === 'object' && !known(q.total.by_activity[k]?.actual_minutes);
+      const lack = new Set(KINDS.map(([k]) => k).filter(k => nil(p, k) && nil(m.periods.all || p, k)));
       const cols = (host ? [host] : HOSTS).map(h => ({ h, s: scope(p.hosts?.[h.id]) }));
       const measured = cols.map(c => c.s).filter(s => s.total != null);
       if (!host) cols.push({ h: ALL, s: scope(p.total, measured.every(s => s.split) ? measured : []) });
@@ -107,22 +114,26 @@
       const legend = `<p class="ag-hlegend" aria-hidden="true">${KINDS.map(key).join('')}${anyRest ? key(['rest', '没分出类']) : ''}</p>`;
       const span = (Date.parse(p.as_of) - Date.parse(period === 'all' ? first || p.window_start : p.window_start)) / 3600000;
       const one = v => v < 10 ? T.dec(Math.round(v * 10) / 10) : T.int(Math.round(v));
+      // 说法跟首页智能体卡一致：“合计只算了（当时）读到的；{哪几家的哪几类}这一轮没读到，下一轮读到会自动补上。”断线时后半句照本页 M1340 的说法
+      const gone = last?.gone || (what => `${what}这一轮没读到，下一轮读到会自动补上。`);
+      const lackNote = lack.size ? `合计只算了${last?.offline ? '当时' : ''}读到的；${gone(`${host ? `${host.name} ` : '三家'}的${KINDS.filter(([k]) => lack.has(k)).map(([, label]) => label).join('、')}`)}` : '';
       const notes = [
-        mine.total > 0 && span >= .25 && `这 ${one(span)} 小时里平均同时 ${one(mine.total / 60 / span)} 个在干`,
+        !lack.size && mine.total > 0 && span >= .25 && `这 ${one(span)} 小时里平均同时 ${one(mine.total / 60 / span)} 个在干`,
         mine.split && '自动任务这一行还算了各家自带的定时和后台程序开的对话；自动任务页只算派活程序派出的每一轮，所以两边的数可能对不上',
         mine.total != null && !mine.split && '这一段后台还没分出普通对话、子代理、自动任务，只有合计',
         mine.running > 0 && `现在还在干的 ${T.int(mine.running)} 件算到此刻`,
         mine.missing > 0 && `另有 ${T.int(mine.missing)} 段没记下开始或结束的时刻，没算进来`,
       ].filter(Boolean);
-      body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && s.rest > 0))}</div><div>${bars(rows, h => `${title} · ${h.name}`)}${legend}</div></div>
-        ${notes.length ? `<p class="tp-small ag-hnote">${esc(notes.join('；'))}。</p>` : ''}`;
+      const said = lackNote + (notes.length ? `${notes.join('；')}。` : '');
+      body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && s.rest > 0), lack)}</div><div>${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}</div></div>
+        ${said ? `<p class="tp-small ag-hnote">${esc(said)}</p>` : ''}`;
     }
     grow = false;
     return `<section class="tp-panel ag-hours" id="hours">${head}${body}</section>`;
   }
 
   window.AgentsHours = {
-    html(d, viewer, opts = {}) { last = { d, viewer, only: opts.only || null, asof: opts.asof || null, missing: opts.missing || null }; return render(d, viewer, last.only); },
+    html(d, viewer, opts = {}) { last = { d, viewer, only: opts.only || null, asof: opts.asof || null, missing: opts.missing || null, gone: opts.gone || null, offline: !!opts.offline }; return render(d, viewer, last.only); },
   };
   // 切时间段只重画这一块；页面每轮读数整页重画时照记着的时间段画
   document.addEventListener('click', e => {
