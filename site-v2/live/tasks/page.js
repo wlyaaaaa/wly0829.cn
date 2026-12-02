@@ -362,7 +362,9 @@
       // 卡头第二行：有缺口、有灯的原因先写；都没有就写这一组排在前面的几件
       const names = list.slice(0, 3).filter(t => viewer === 'owner' || !(t.hidden || t.hidden_block || t.content_locked)).map(t => U.fieldText(taskName(t), viewer)).filter(name => name && !/(?:仅本人可见|可信设备可见|正在换说法)$/.test(name.trim()));
       const about = [gap && U.fieldHtml(gap, { kind: viewer }), status.note, groupHidden && U.fieldHtml(groupName, { name: '任务分组', place: 'body', kind: viewer }), scope === 'ai-today' && group?.project_name && U.fieldHtml(group.project_name, { name: '项目', place: 'body', kind: viewer })].filter(Boolean);
-      U.html(s.sub, keepGroupWords(about.length ? about.join(' · ') : names.length ? `${U.fieldHtml(names.join('、'), { kind: viewer })}${size > names.length ? ' 等' : ''}` : ''));
+      // 每个任务名连同后面的顿号（最后一个连同“等”）包成一段，折行只落在两段之间；一个任务名比整行还长才在它里面断（M1575）
+      const nameUnits = names.map((n, i) => `<span class="task-sub-name">${U.fieldHtml(n, { kind: viewer })}${i < names.length - 1 ? '、' : size > names.length ? ' 等' : ''}</span>`).join('<wbr>');
+      U.html(s.sub, keepGroupWords(about.length ? about.join(' · ') : nameUnits));
       const row = t => task(t, page.coverage, retain || d.q === 'stale' ? maintenanceRowsAt : null);
       const remaining = Math.max(0, Math.max(size, list.length) - visible);
       s.groupRows = list; s.size = size; s.rowOf = row;
@@ -485,7 +487,26 @@
       if (s && !s.more.hidden && s.more.getAttribute('aria-expanded') !== 'true') s.more.click();
       if (c && document.readyState === 'complete') c.el.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
+    evenHeads();
   }
+  // 窄于 1920 时，同一排几张分组卡的卡头一样高，由最高那张撑开，几张表的表头连成一条线（M1575）。
+  // 先清掉上次撑的高度量出各卡本来多高，再按每排最高的撑；1920 起照原样各自高（第三排「用途未登记」本来就高一截）。
+  // 用脚本是因为 CSS subgrid 会让展开一张卡时同排别的卡跟着拉长，也会把“展开”按钮挪到排底。
+  const wideBoard = matchMedia('(width >= 1920px)');
+  function evenHeads() {
+    const cards = [...$('groups').querySelectorAll('.lb > .lb-card')], rows = new Map();
+    for (const c of cards) c.style.removeProperty('--task-head-h');
+    if (wideBoard.matches) return;
+    for (const c of cards) if (c.offsetParent) { const top = Math.round(c.getBoundingClientRect().top); rows.set(top, [...rows.get(top) || [], c]); }
+    for (const row of rows.values()) {
+      if (row.length < 2) continue;
+      const tallest = Math.max(...row.map(c => c.querySelector('.lb-card__head').getBoundingClientRect().height));
+      for (const c of row) c.style.setProperty('--task-head-h', `${tallest}px`);
+    }
+  }
+  let headsWidth = 0;
+  new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w !== headsWidth) { headsWidth = w; requestAnimationFrame(evenHeads); } }).observe($('groups'));
+  document.fonts?.ready.then(() => requestAnimationFrame(evenHeads));
   $('group-pick').addEventListener('change', e => {
     pick = e.target.value; const u = new URL(location.href); pick ? u.searchParams.set('group', pick) : u.searchParams.delete('group'); history.replaceState(history.state, '', u);
     if (board) pickGroup();
