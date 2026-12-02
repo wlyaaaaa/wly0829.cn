@@ -23,7 +23,8 @@
     "看实况": ["button-live-v2.compressed.webp", "10.02rem"],
     "去〔手机直取〕技能页": ["button-15-v1.compressed.webp", "11.04rem"],
     "去〔收信取码〕技能页": ["button-16-v1.compressed.webp", "10.85rem"],
-    "去〔手机日记本〕项目页": ["button-17-v1.compressed.webp", "11.06rem"]
+    "去〔手机日记本〕项目页": ["button-17-v1.compressed.webp", "11.06rem"],
+    "去实况看：转给我办的事项": ["button-items-v1.webp", "11rem"]
   },
   "sections": {
     "总览": {"slug": "project", "file": "project.html", "title": "我的说明书", "meta": "我的说明书", "nav": "项目", "imagePrefix": "总览"},
