@@ -228,10 +228,12 @@
     return {set:draw};
   }
   // “每小时发了多少”图下那句：哪段没记录、为什么（M1335）；没有空档时整块收起
-  function gapNote(el){
-    el.innerHTML='<p class="notify-gap-note"></p>';
-    const line=el.firstChild;el.hidden=true;
-    return {set:(g,data)=>{const text=data?.gap_note||'';line.textContent=text;el.hidden=!text;}};
+  // 由本页写进这组卡的空位，不挂看板的 build：挂了 build，断线又没读数时这张卡不再整卡变灰、写“没收到读数”（看板判缺数时看有没有 build）
+  function gapNote(){
+    const el=$('overview').querySelector('.grp__extra');if(!el)return;
+    let line=el.querySelector('.notify-gap-note');
+    if(!line){el.innerHTML='<p class="notify-gap-note"></p>';line=el.firstChild;}
+    const text=payload?.gap_note||'';line.textContent=text;el.hidden=!text;
   }
   function historyChapter(el){
     el.addEventListener('toggle',rememberBatchFold,true);
@@ -270,9 +272,10 @@
     boards.overview.set([{key:'overview',...page?.groups?.find(g=>g.key==='overview'),name:'每小时发了多少',wait,line:payload?.scope||U.collectionText(),palette:['teal','blue'],
       figures:[figure('peak',payload&&!payload.complete?'有记录的一小时最多':'一小时最多',peak,['total']),figure('latest-hour','最后一小时没到',series('attention').at(-1)??null,['attention','failed','pending','unconfirmed'])],
       chips:[{key:'hourly',label:'每小时的提醒',unit:'次',floor:0,lines:[{id:'sent',label:'到了',hue:'teal'},{id:'attention',label:'没到或没确认',hue:'apricot'}]}],
-      say:()=>payload?.note||'每小时到了多少、没到多少',build:gapNote}]);
+      say:()=>payload?.note||'每小时到了多少、没到多少'}]);
     boards.history.set([{key:'history',...page?.groups?.find(g=>g.key==='history'),name:'每一次',wait,line:!all?U.collectionText():(historyScope||'正在重试'),palette:['blue','teal'],figures:[],build:historyChapter}]);
     if(payload)Object.values(boards).forEach(b=>b.data(payload));
+    gapNote();
     if(all){heroRead.done();L.lightUp([hero,...Object.values(boards).flatMap(b=>b.cards())]);}
     if(all===null&&['none','gone'].includes(phase))rates.set(null);
     loadingRows();
