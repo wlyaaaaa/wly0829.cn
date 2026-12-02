@@ -44,13 +44,14 @@
   const ruleMismatch = `${RULE_CHECK} · 没比对上`;
   const rulePart = text => `<span class="ag-rule-part">${text}</span>`;
   const ruleVersion = value => typeof value === 'string' && /^E[1-9]\d*$/.test(value) ? value : '';
-  function ruleStatus(entry) {
+  // 版本没读到：卡头写短的，设置表那格照页顶写什么时候补上（M1340）
+  function ruleStatus(entry, unread = '版本没读到') {
     const version = ruleVersion(entry?.version);
     if (entry?.current === false) {
       const hint = version ? ` title="采样时拿这家开场读的文件跟本机现用的 ${version} 比，对不上。这家实际读的是哪版，这里看不出。"` : '';
       return `<span class="ag-rule-mismatch"${hint}>没比对上</span>`;
     }
-    return entry?.current === true && version ? `${rulePart(`${version} · `)}<wbr>${rulePart('跟本机现用的一致')}` : '版本待核实';
+    return entry?.current === true && version ? `${rulePart(`${version} · `)}<wbr>${rulePart('跟本机现用的一致')}` : unread;
   }
   // 页顶那一排：全部｜Claude｜Codex｜Antigravity，和本页切时段的按钮同一种样子，一眼看得出能点
   const picker = () => `<div class="tp-seg ag-pick" role="group" aria-label="看哪一家"><button type="button" data-only="all" aria-pressed="${!only}">全部</button>${HOSTS.map(h =>
@@ -71,7 +72,7 @@
       if (host === 'antigravity' && /^(Antigravity 不记这个数|查不到)：本机只存压缩/u.test(value)) {
         return '这家不记这个数：本机只存压缩后的摘要，不存压缩那一刻装了多少 token。';
       }
-      return value || '压缩线待核实';
+      return value || keepWords(gone('压缩线'));
     }
     const count = limit % 10000 === 0 ? `${int(limit / 10000)} 万` : `${int(limit)} `;
     const scope = config.compact_scope === 'total' ? '总' : config.compact_scope === 'body_after_prefix' ? '新增' : '';
@@ -83,21 +84,30 @@
     const x = hostData(d, h), rows = [];
     const add = (ok, good, bad, extra = {}) => rows.push({ ok, text: ok === false ? bad : good, ...extra });
     const entry = x.entry || {};
-    add(entry.current ?? null, RULE_CHECK, ruleMismatch);
+    // name、read：判不出时写哪一项、是读数里根本没有（没读到），还是读到了却看不出照不照规矩（待核实）
+    add(entry.current ?? null, RULE_CHECK, ruleMismatch, { name: RULE_CHECK, read: x.entry != null });
     if (h.id !== 'antigravity') {
       const off = x.memory === false && Object.values(x.memory_options || {}).every(v => v !== true);
-      add(x.memory === true ? false : x.memory === false ? off : null, '自带记忆关着', '自带记忆开着，和规矩不一样');
+      add(x.memory === true ? false : x.memory === false ? off : null, '自带记忆关着', '自带记忆开着，和规矩不一样', { name: '自带记忆', read: x.memory != null });
     }
     const eager = typeof x.approval === 'string' && /EAGER/.test(x.approval);
-    add(x.waits_for_owner === false || eager ? true : x.waits_for_owner === true ? false : null, '动手前不停下等批准', '动手前会停下等批准，和规矩不一样');
-    return { pass: rows.filter(r => r.ok === true).length, fail: rows.filter(r => r.ok === false), unknown: rows.filter(r => r.ok == null).length, total: rows.length };
+    add(x.waits_for_owner === false || eager ? true : x.waits_for_owner === true ? false : null, '动手前不停下等批准', '动手前会停下等批准，和规矩不一样',
+      { name: '动手前等不等批准', read: x.waits_for_owner != null || x.approval != null });
+    const open = rows.filter(r => r.ok == null);
+    return { pass: rows.filter(r => r.ok === true).length, fail: rows.filter(r => r.ok === false), unknown: open.length, total: rows.length,
+      unread: open.filter(r => !r.read), pending: open.filter(r => r.read) };
   }
   function scoreCard(d, h) {
     const c = checks(d, h), x = hostData(d, h), health = list(d.health?.providers).find(p => p.id === h.id) || {};
     const issues = list(health.issues);
     const owner = health.status === 'owner', ignored = health.status === 'ignored', failed = issues.length || c.fail.length;
     const tone = failed ? (owner ? 'owner' : 'repair') : c.unknown ? 'off' : 'ok';
-    const word = owner ? `要${T.you(viewer)}看` : failed ? keep(`差 ${failed} 处`) : c.unknown ? `${keep(`${c.unknown} 项`)}待核实` : '全对上';
+    const word = owner ? `要${T.you(viewer)}看` : failed ? keep(`差 ${failed} 处`) : c.unknown ? `${keep(`${c.unknown} 项设置`)}${keep(c.pending.length ? '待核实' : '没读到')}` : '全对上';
+    // 一项都没核上时不写“0 项照规矩”、圆环不画 0/N；卡底写是哪几项、为什么、什么时候补上（M1340）
+    const none = !c.pass && !c.fail.length && c.unknown, names = rows => rows.map(r => keep(r.name)).join('、');
+    const later = state?.offline ? `${keep('没读到')}：${keepWords('这块没存下来，连上后补上。')}`
+      : `，${keepWords(`这一轮${c.unread.length > 1 ? '都' : ''}没读到，下一轮读到会自动补上。`)}`;
+    const open = [c.unread.length && `${names(c.unread)}${later}`, c.pending.length && `${names(c.pending)}${keepWords('读到了，还看不出照不照规矩。')}`].filter(Boolean).join('');
     const statusText = html => (h.id === 'codex' && !html.includes('<') ? html.replace(/\bPlugin\w+:[\w-]+@[\w-]+|钩子说明|钩子，?|说明|它是干什么的/g,
       word => word.startsWith('Plugin') ? `<span class="ag-truncate" title="${word}">${word}</span>` : `<span class="ag-status-word">${word}</span>`) : html).replace(/(^Codex |」)装着/, '$1' + keep('装着'));
     const fixer = i => F(i.handler_text, '谁在修') || (i.handler ? `${F(i.handler, '谁在修')}${i.repairing === false ? '' : '在修'}` : '');
@@ -114,11 +124,11 @@
     const fix = !owner && lead ? `<p class="ag-fix">${fixLink(lead, fixText(lead))}</p>` : '';
     const hooks = hostHooks(d, h);
     return `<article class="ag-score tp-flashable${dim(h.id)}" data-host="${h.id}">
-      <header><span>${h.name}</span><small>${ruleStatus(x.entry)} · <wbr>${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` · <wbr>${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
+      <header><span>${h.name}</span><small>${x.entry ? ruleStatus(x.entry) : '版本没读到'} · <wbr>${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` · <wbr>${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
       <div class="ag-score__main"><div><p class="ag-score__word" data-tone="${tone}">${word}</p>${fix}
-        <p class="tp-small">设置 ${c.unknown || c.fail.length ? `${keep(`${c.total} 项里`)} ${keep(`${c.pass} 项照规矩`)}` : keep(`${c.total} 项都照规矩`)}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
-        ${T.ring(c.pass, c.total, { color: T.TONE[tone] || T.TONE.repair })}</div>
-      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? '这家没有自带记忆。' : ''}${c.unknown ? '有设置待核实。' : '没有需要处理的差异。'}</p>`}</article>`;
+        <p class="tp-small">${none ? `${keep('照不照规矩')}${keep('还看不出')}` : c.unknown || c.fail.length ? `${keep(`${c.total} 项${!owner && !failed && c.unknown ? '' : '设置'}里`)} ${keep(`${c.pass} 项照规矩`)}` : `${keep(`${c.total} 项设置`)}${keep('都照规矩')}`}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
+        ${T.ring(none ? null : c.pass, c.total, { color: T.TONE[tone] || T.TONE.repair })}</div>
+      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? '这家没有自带记忆。' : ''}${c.unknown ? open : '没有需要处理的差异。'}</p>`}</article>`;
   }
   // 首卡不另写“截至”：它就是这一轮的 d.at，顶栏“读到”或大标题区已经写过（页头同一时刻只说一次，本人 11-24 16:13 看图点头，M746）
   const statusSection = d => `<section class="tp-panel" id="status"><div class="tp-panel__head"><h2>三家现在管得对不对</h2></div>
@@ -253,9 +263,11 @@
       ${per.length ? `<p class="tp-small">${per.map(({ h, r }) => `<span class="ag-perhost${dim(h.id)}"><span data-host="${h.id}" class="tp-hostname">${h.name}</span> ${BASES.map(([id, label]) => `${esc(name(label).replace('（对照）', ''))} ${int(find(r, id).hits)}/${int(find(r, id).samples)}`).join(' · ')}</span>`).join('<br>')}</p>` : ''}
       <p class="tp-small">${split ? `三种的口径一样：${F(split.tail, '口径')}<br>` : ''}“全按中等大小算”只是对照：假设每件都按中等估，不是程序开工时真给的数。</p>`;
   }
+  // 工时、工期统计整块没送来时写缺的是哪块、什么时候补上，和页顶三张卡同一说法（M1340）
+  const gone = what => state?.offline ? `${what}没读到：这块没存下来，连上后补上。` : `${what}这一轮没读到，下一轮读到会自动补上。`;
   function estimateSection(d) {
     const ws = d.work_stats;
-    if (!ws) return `<section class="tp-panel" id="estimate"><div class="tp-panel__head"><h2>工期准不准</h2></div><p class="tp-empty">工期统计暂缺。</p></section>`;
+    if (!ws) return `<section class="tp-panel" id="estimate"><div class="tp-panel__head"><h2>工期准不准</h2></div><p class="tp-empty">${gone('工期统计')}</p></section>`;
     if (ws.unavailable_reason) return `<section class="tp-panel" id="estimate"><div class="tp-panel__head"><h2>工期准不准</h2></div><p class="tp-empty">${esc(ws.unavailable_reason)}</p></section>`;
     // 时间那排在标题行右边（照 16:35 点头的图），准的比例、实际是估的几倍、超时原因、三种估法跟着换；按周走势本来就按周画，不跟着换
     // 施工账统计与本页同次生成，后端只在这项的时间戳省掉小数秒。
@@ -356,7 +368,7 @@
     const entries = HOSTS.map(h => x(h).entry || {});
     const tools = h => {
       const { tools, tools_scope } = x(h);
-      if (!Array.isArray(tools)) return '工具清单暂缺';
+      if (!Array.isArray(tools)) return keepWords(gone('工具清单'));
       const scope = {
         claude: ['Claude Code 里没有', '查了 Claude Code 的本机设置；普通聊天、Cowork 的连接器在云端，本机看不到，没算进来。'],
         codex: ['用户设置里没有', tools.length ? F(tools_scope) : '只查了用户设置。'],
@@ -367,9 +379,9 @@
         `<span class="ag-tool-name">${F(t.name)}${i < tools.length - 1 ? '、' : ''}</span>`).join('<wbr>') : none;
       return value + (note ? `<small>${note.replace(/为准|未计入/g, keep)}</small>` : '');
     };
-    const unlock = h => { const t = U.fieldText(d.unlock?.[h.name], viewer); return t ? esc(t.replace(/^已登记的 ?(Claude|Codex|Antigravity) ?桌面版/, '已登记的桌面版').replace(/^(Claude|Codex|Antigravity) ?/, '')).replace(/验证有效期/g, keep) : '解除授权的说明暂缺'; };
+    const unlock = h => { const t = U.fieldText(d.unlock?.[h.name], viewer); return t ? esc(t.replace(/^已登记的 ?(Claude|Codex|Antigravity) ?桌面版/, '已登记的桌面版').replace(/^(Claude|Codex|Antigravity) ?/, '')).replace(/验证有效期/g, keep) : keepWords(gone('解除授权的说明')); };
     const memory = h => h.id === 'antigravity' ? `这家没有${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
-      : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : '记忆设置待核实';
+      : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : keepWords(gone('记忆设置'));
     const compact = h => compactReadout(x(h), h.id);
     const waits = HOSTS.map(h => x(h).waits_for_owner === false || /EAGER/.test(String(x(h).approval || '')));
     const versions = entries.map(e => ruleVersion(e.version));
@@ -388,9 +400,9 @@
       : ['规则页放的是网站上发布的那版，', `${schedule}，`, '所以可能比本机现用的旧 ›'];
     const rulesLink = link('/rules/', parts.map(rulePart).join('<wbr>'));
     const rows = [
-      row(`<span title="${ruleHint}">${RULE_CHECK}</span> ${link('/live/project/?id=agents#rule-history', '逐版记录 ›')}`, entries.map(ruleStatus), { diff: entries.map(e => e.current === false) }),
+      row(`<span title="${ruleHint}">${RULE_CHECK}</span> ${link('/live/project/?id=agents#rule-history', '逐版记录 ›')}`, entries.map(e => ruleStatus(e, keepWords(gone('版本')))), { diff: entries.map(e => e.current === false) }),
       // 开场页那一格点进开场页，直接落在这一家（本人 11-24 01:36 定 FEDQ2 选 A）
-      row('入口规则多少字', HOSTS.map((h, i) => `${known(entries[i].characters) ? `${int(entries[i].characters)} 字` : '字数暂缺'}${link(`/live/agents/opening/?family=${h.id}`, '看开场页 ›')}`)),
+      row('入口规则多少字', HOSTS.map((h, i) => `${known(entries[i].characters) ? `${int(entries[i].characters)} 字` : `<span class="ag-unread">${keepWords(gone('字数'))}</span>`}${link(`/live/agents/opening/?family=${h.id}`, '看开场页 ›')}`)),
       row('自带记忆', HOSTS.map(memory), { diff: HOSTS.map(h => x(h).memory === true) }),
       row('对话装多满会压缩', HOSTS.map(compact)),
       row('动手前停不停下等批准', HOSTS.map((h, i) => waits[i] ? `不停，直接动手<a class="tp-link" href="#hooks-pre-tool">要拦的几样在钩子“动工具前” ›</a>` : '会停下等批准'),
@@ -478,6 +490,24 @@
       ${notes.filter(Boolean).map(note => `<p class="ag-hook__num">${keepWords(F(note))}</p>`).join('')}`}
       ${sample?.text != null ? `<details class="tp-details" id="sample-${esc(hook.host + '-' + hook.key)}"><summary class="live-disclosure">最近一次塞给 AI 的原样 · ${esc(when(sample.at))}</summary><pre>${F(sample.text, '这次塞的内容')}</pre></details>` : ''}</article>`;
   }
+  // 点开出过错的格子，说明卡上方先列这 7 天出错的几轮（HOOKERR1201，M1435）：句子是后台对照表给的，没有句子只写时间和技术码，网页不自己编
+  const errorsOpen = new Set();
+  function errorCard(d, station, h) {
+    const hs = d.hook_stats || {}, cell = (hs.periods?.['7d'] || hs).cells?.[station]?.[h.id], runs = list(cell?.error_runs);
+    if (!runs.length) return '';
+    const key = `${station}/${h.id}`, open = errorsOpen.has(key), rest = runs.slice(1), at = r => `${T.day(r.at)} ${T.clock(r.at)}`;
+    const run = r => {
+      const reasons = list(r.reasons), text = reasons.map(x => keepWords(F(x.text))).filter(Boolean).join(' ');
+      const codes = [...new Set(reasons.map(x => [x.last_step ?? x.step, x.error_type ?? x.reason_code ?? x.category].filter(Boolean).join(' · ')).filter(Boolean))];
+      const tech = `技术：${esc([r.hook, codes.join('；')].filter(Boolean).join(' · '))}`;
+      return `<div class="ag-errrun"><p><time>${esc(at(r))}</time><span${text ? '' : ' class="ag-errtech"'}>${text || tech}</span></p>${text ? `<p class="ag-errtech">${tech}</p>` : ''}</div>`;
+    };
+    const same = rest.every(r => r.same_reason_as_latest === true) && (rest.length > 1 ? '都是同样原因' : '同样原因');
+    const label = [`还有 ${int(rest.length)} 次`, rest.length === 1 && at(rest[0]), same].filter(Boolean).join(' · ');
+    // 其余几次用全站共用的展开（.fold 往下长开、.more 按钮），点了就地开合，读数重画时照记着的开合画
+    const more = rest.length ? `<div class="fold${open ? ' is-open' : ''}"><div>${rest.map(run).join('')}</div></div><button type="button" class="more" data-errmore="${key}" aria-expanded="${open}"><span class="ag-errmore__shut">${label}</span><span class="ag-errmore__open">收起</span><span class="more__chev" aria-hidden="true">›</span></button>` : '';
+    return `<article class="ag-errcard"><h4>这 7 天出错 ${int(known(cell.errors) ? cell.errors : runs.length)} 次</h4>${run(runs[0])}${more}</article>`;
+  }
   const hookGroups = (d, hooks) => HOOK_GROUPS.map(([id, label]) => {
     const rows = hooks.filter(hook => hook.group === id);
     return `<section aria-labelledby="hook-group-${id}"><h3 id="hook-group-${id}" class="tp-sub">${label} · ${int(d.hook_coverage?.groups?.[id] ?? rows.length)} 条</h3>
@@ -499,7 +529,7 @@
       const host = expanded?.startsWith(id + '/') && HOSTS.find(h => h.id === expanded.split('/')[1]);
       const detail = host ? hostHooks(d, host).filter(r => stationOf(r) === id).map(hook => hookCard(d, hook, true)).join('') : '';
       return `<tr id="hooks-${id}"><th scope="row">${label}</th>${HOSTS.map(h => hookCell(d, hooks, id, h, hv, p)).join('')}</tr>
-        ${id === 'push' ? '' : `<tr id="hook-detail-${id}" class="ag-detailrow"${host ? '' : ' hidden'}><td colspan="4">${host ? `<p class="tp-sub">${label} · <span class="tp-hostname" data-host="${host.id}">${host.name}</span></p><div class="ag-hooks">${detail}</div>` : ''}</td></tr>`}`;
+        ${id === 'push' ? '' : `<tr id="hook-detail-${id}" class="ag-detailrow"${host ? '' : ' hidden'}><td colspan="4">${host ? `<p class="tp-sub">${label} · <span class="tp-hostname" data-host="${host.id}">${host.name}</span></p><div class="ag-hooks">${errorCard(d, id, host)}${detail}</div>` : ''}</td></tr>`}`;
     }).join('');
     return `<section class="tp-panel" id="hooks">${top}
       <div class="ag-hooktotals">${head}</div>${HOSTS.some(h => totals[h.id]?.runs && totals[h.id].blocked == null && totals[h.id].errors == null) ? '<p class="tp-small">拦了几次、出错几次这两样还没采上，先只有次数和耗时。</p>' : ''}${HOSTS.some(h => outcomeShort(totals[h.id]))
@@ -535,7 +565,7 @@
     const headAt = asof(d.at, headerAt);
     const html = `<div class="tp-head"><div><h1>智能体</h1><p>三家 AI 被管得对不对、估工期准不准、干了多少活，再往下是三家怎么被管：设置和钩子。</p></div>
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
-      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at) }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
+      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计') }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
     T.paint(page.root, html);
     const rows = feed(d), reason = d.work_stats?.unavailable_reason;
     if (reason && !rows.some(row => row.text)) rows.push({ text: WORK_UNAVAILABLE.get(reason) ?? reason });
@@ -584,6 +614,13 @@
     }
     const moved = window.AgentsMoved?.click(e.target);
     if (moved) { T.keep(page.root, moved, draw); return; }
+    const errMore = e.target.closest('[data-errmore]');
+    if (errMore) {
+      const id = errMore.dataset.errmore, open = !errorsOpen.delete(id);
+      if (open) errorsOpen.add(id);
+      errMore.setAttribute('aria-expanded', open); errMore.previousElementSibling.classList.toggle('is-open', open);
+      return;
+    }
     const cell = e.target.closest('[data-cell]'), seg = e.target.closest('[data-tseg]'), more = e.target.closest('[data-models]');
     if (cell) { expanded = expanded === cell.dataset.cell ? null : cell.dataset.cell; T.keep(page.root, `[data-cell="${cell.dataset.cell}"]`, draw); }
     if (more) { const id = more.dataset.models; modelsOpen.has(id) ? modelsOpen.delete(id) : modelsOpen.add(id); T.keep(page.root, `[data-models="${id}"]`, draw); }

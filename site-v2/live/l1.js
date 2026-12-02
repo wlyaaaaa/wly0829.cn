@@ -5,13 +5,20 @@
   const U = window.LiveUI;
   const Light = window.LiveLight;
   const { esc, sp } = U;
+  const { wrapPhrases } = window.LiveBatchHome;
   // 只切展示文字，保留原来的标签、标点和时刻。词之间给换行点，词里面不断。
   const wordSegmenter = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
   const wordUnit = /[\p{L}\p{N}]/u;
-  const oneHan = /^\p{Script=Han}$/u;
+  const oneHan = /^\p{Script=Han}$/u, longToken = /^[A-Za-z0-9_]{17,}$/;
   // 卡名和读数短标签按一个单元走，标签之外仍可按词换行。
-  const protectedUnit = /(AI[ \t]*(?:自动任务账本|使用记录|对话)|(?:计划|自动)任务|停下(?:\s*·\s*)?没归档|上次(?:运行失败|读到在跑)|运行状态(?:未读到|没读到)|读数暂缺|读不准|磁盘余量|网络丢包|防护状态|住宅线路|手机流量|文件夹|验证码|子任务(?:产物)?|(?:公开|访客)版|\b[A-Z][ \t]*盘(?:软件原件|项目原件)?|(?:(?:上次(?:截至)?|记录到|截至) )?(?:(?:\d{4}-)?\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?|(?:\d{4}-)?\d{1,2}-\d{2}|\d+(?:[.,]\d+)*[ \t]*(?:毫秒|分钟|小时|个月|GiB|MiB|KiB|GB|MB|KB|℃|%|项|件|天|年|秒|份|个|台|条|次|轮|处|部|组|类|页|字|张|本|套|块|笔|段|种|人|家|场|枚))/g;
+  const protectedUnit = /(AI[ \t]*(?:自动任务账本|使用记录|对话)|(?:计划|自动)任务|停下(?:\s*·\s*)?没归档|上次(?:运行失败|读到在跑)|运行状态(?:未读到|没读到)|读数暂缺|读不准|磁盘余量|网络丢包|防护状态|住宅线路|手机流量|文件夹|验证码|子任务(?:产物)?|(?:公开|访客)版|\b[A-Z][ \t]*盘(?:软件原件|项目原件)?|(?:(?:上次(?:截至)?|记录到|截至) )?(?:(?:\d{4}-)?\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?|(?:\d{4}-)?\d{1,2}-\d{2}|\d+(?:[.,]\d+)*[ \t]*(?:批次|毫秒|微秒|分钟|小时|个月|GiB|MiB|KiB|TB|GB|MB|KB|℃|%|项|件|天|年|秒|份|个|台|条|次|轮|处|部|组|类|页|字|张|本|套|块|笔|段|种|人|家|场|枚|批|名|位|步|行|遍|样|包|卷|箱|倍|元))/g;
   const keepWord = word => '<span class="l1-unit">' + esc(word) + '</span>';
+  const fittedLine = (html, style = '') => `<span style="display:inline-block;max-inline-size:100%;vertical-align:top${style}">${html}</span>`;
+  function connectionLine(text, noteSize = '') {
+    const parts = text.match(/^(.*?)(（[^（）]+）)$/);
+    const note = parts ? `<wbr><span class="l1-unit"${noteSize ? ` style="font-size:${noteSize}"` : ''}>${esc(parts[2])}</span>` : '';
+    return fittedLine(esc(parts ? parts[1] : text)) + note;
+  }
   function keepWords(html) {
     if (!wordSegmenter || !html) return html;
     const template = document.createElement('template');
@@ -37,8 +44,9 @@
           words[words.length - 1] += word;
         } else words.push(word);
       }
+      // 比一行还长的英文串（任务名里的长标识）不包成一块，放不下时照常在串里折，不伸到插画底下被盖住。
       const markup = words.map((word, i) => wordUnit.test(word) ?
-        (i && wordUnit.test(words[i - 1]) ? '<wbr>' : '') + keepWord(word) : esc(word)).join('');
+        (i && wordUnit.test(words[i - 1]) ? '<wbr>' : '') + (longToken.test(word) ? esc(word) : keepWord(word)) : esc(word)).join('');
       const text = document.createElement('template');
       text.innerHTML = markup;
       node.replaceWith(text.content);
@@ -104,6 +112,12 @@
   const previewCards = [cards.chats, cards.tasks], alignTolerance = 8, maxBalancePadding = 56;
   const topPair = [cards.backups, cards.tasks];
   const narrowBoard = matchMedia('(max-width: 1024px)');
+  const fitChatSummary = () => {
+    cards.chats.style.setProperty('--chat-summary-width', narrowBoard.matches ? 'calc(100% + 20px - var(--win))' : 'none');
+    cards.chats.style.setProperty('--chat-reply-spacing', narrowBoard.matches ? '-.01em' : 'normal');
+  };
+  narrowBoard.addEventListener('change', fitChatSummary);
+  fitChatSummary();
   let shown = defaultCounts, chatTotal = 0, chatWorking = false, needsTotal = 0;
   const chatMore = (active, done) => Math.max(chatTotal - (chatWorking ? active : done), 0);
   const directRows = list => [...list.children].filter(row => row.dataset.key && !row.classList.contains('row--preview-note'));
@@ -152,7 +166,7 @@
         alignHomeCardTops(alignTops);
         return;
       }
-      previewCards.forEach(card => card.style.removeProperty('min-height'));
+      [...previewCards, cards.backups].forEach(card => card.style.removeProperty('min-height'));
       alignHomeCardTops(false);
       if (unreadable) return;
       if (narrow) {
@@ -168,9 +182,9 @@
       alignHomeCardTops(alignTops);
       const [left, right] = columns.map(({ lastElementChild: card }) => card.offsetTop + card.offsetHeight);
       const diff = left - right;
-      const card = previewCards[Number(diff > 0)];
-      // 窄双栏已经齐顶，不再从备份上方撑高对话卡。
-      if (diff && Math.abs(diff) <= maxBalancePadding && (!alignTops || diff > 0)) card.style.minHeight = (card.offsetHeight + Math.abs(diff)) + 'px';
+      // 窄双栏已经齐顶，不再从备份上方撑高对话卡：哪栏短，就撑高这栏齐顶的那张（备份或计划任务）。
+      const card = (alignTops ? topPair : previewCards)[Number(diff > 0)];
+      if (diff && Math.abs(diff) <= maxBalancePadding) card.style.minHeight = (card.offsetHeight + Math.abs(diff)) + 'px';
     });
   }
   function fitCard(id, counts = shown, card = cards[id], p = parts[id]) {
@@ -243,18 +257,23 @@
       // 齐顶后重新比较下方卡片的实际高度。齐顶前为了填短栏额外展开的备份行也可以收回。
       const heightFrom = measured.map((items, i) => items.slice(layout[i].indexOf(topPair[i])));
       const minBackups = Math.min(counts.backups, max('backups'));
-      const waitingChoices = new Set([counts.autoWaiting, max('autoWaiting'), 0]);
-      let original, result;
-      for (let backups = counts.backups; backups >= minBackups; backups--) {
-        for (const autoWaiting of waitingChoices) {
-          for (let tasks = max('tasks'); tasks >= min('tasks'); tasks--) {
-            const c = candidate({ ...counts, tasks, autoWaiting, backups }, heightFrom);
-            if (backups === counts.backups && autoWaiting === counts.autoWaiting && better(c, original)) original = c;
-            if (better(c, result)) result = c;
+      const listed = [counts.autoWaiting, max('autoWaiting'), allowOverflow ? available.autoWaiting : 0].filter(n => n > 0);
+      const search = waitingChoices => {
+        let result;
+        for (let backups = counts.backups; backups >= minBackups; backups--) {
+          for (const autoWaiting of waitingChoices) {
+            for (let tasks = max('tasks'); tasks >= min('tasks'); tasks--) {
+              const c = candidate({ ...counts, tasks, autoWaiting, backups }, heightFrom);
+              if (better(c, result)) result = c;
+            }
           }
         }
-      }
-      return (result.gap <= maxBalancePadding ? result : original).counts;
+        return result;
+      };
+      // 自动任务逐项列着、差的又能靠撑高齐顶那张卡补齐（56 像素以内）时就逐项列，补不齐才考虑收成「另 N 类在等」。
+      // 即使还差一点没贴齐，也保留实际更接近的摆法。不能退回齐顶前算出的条数。
+      const byItem = listed.length ? search(new Set(listed)) : null;
+      return (byItem?.gap <= maxBalancePadding ? byItem : search(new Set([0, ...listed]))).counts;
     }
     const defaults = [];
     let best;
@@ -352,7 +371,7 @@
       '<p class="card__head" data-part="head"></p><div class="b6-body" data-part="batch"></div>'])),
     projects: `<p class="card__head" data-part="head"></p><ul class="rows project-changes" data-part="changes"></ul>
       <p class="row__sub" data-part="changes-status" hidden></p>
-      <button class="more" type="button" data-part="more-changes" hidden>全部变化 · 近 7 天 <span class="more__chev">›</span></button>
+      <button class="more" type="button" data-part="more-changes" hidden>${wrapPhrases(['全部变化', '近 7 天 <span class="more__chev">›</span>'])}</button>
       <div class="fold" data-part="changes-box"><div><ul class="rows project-changes"></ul><button class="more" type="button" hidden>再看一些 ›</button></div></div>
       <div class="project-groups" data-part="main"></div>
       <nav class="card__foot project-footer" aria-label="项目卡相关入口">
@@ -460,8 +479,16 @@
     const pieces = sp(text).split(' · '), cutoff = pieces.filter(U.isCutoffNote);
     const gap = pieces.filter(s => !cutoff.includes(s) && (U.isMissingText(s) || /暂时读不到|没存下来/.test(s))), known = pieces.filter(s => !gap.includes(s) && !cutoff.includes(s));
     const note = [...gap, ...cutoff];
-    if (['电脑', 'AI 自动任务账本', '项目'].includes(name)) return U.head([name, ...known, ...note].filter(Boolean).join(' · '), options);
-    return U.head(known.join(' · ') || name, options) + (note.length ? `<br><span class="row__sub">${esc(note.join(' · '))}</span>` : '');
+    const named = ['电脑', 'AI 自动任务账本', '项目'].includes(name);
+    // arrowInTail：箭头放进最后一段，跟住末尾的词，不在窄栏里单独掉一行（手机卡）。
+    const head = U.head((named ? [name, ...known, ...note] : known).filter(Boolean).join(' · ') || name, options)
+      .replace(/(<span class="head__tail">)([\s\S]*?)(<\/span>)(<span class="head__tail">›<\/span>)/, (_, start, tail, end, arrow) => {
+        const phrases = tail.split(' · ');
+        if (!options?.arrowInTail) return start + wrapPhrases(phrases) + end + arrow;
+        phrases[phrases.length - 1] = U.withChevron(phrases.at(-1), true).replace(/ ›<\/span>$/, `${arrow}</span>`);
+        return start + wrapPhrases(phrases) + end;
+      });
+    return head + (!named && note.length ? `<br><span class="row__sub">${textPhrases(note)}</span>` : '');
   };
   const daysText = n => n < 1 ? '不到 1 天' : n < 365 ? `${Math.round(n)} 天` : `${Math.round(n / 365)} 年`;
   const waitDays = (it, end) => {
@@ -550,7 +577,8 @@
     const style = look && !look.known ? ` style="background:linear-gradient(135deg,${look.glow[0]},${look.glow[1]})"` : '';
     // AI 百工谱这格的读数是现役规则版本号（E 加数字）：点了去规则页，绿字带箭头（本人 11-24 13:00）
     const rule = it.id === 'agents' && h?.id === 'release' && typeof value === 'string' && /^E\d+$/.test(String(h.value ?? h.text ?? ''));
-    const formats = h?.id === 'capability' && h.scope ? '<br>' + U.fieldHtml(h.scope, { name: '输出格式', kind: viewer }) : '';
+    const formats = h?.id === 'capability' && h.scope ? '<br>' + (typeof h.scope === 'string'
+      ? textPhrases(h.scope.split(' · ')) : U.fieldHtml(h.scope, { name: '输出格式', kind: viewer })) : '';
     const reading = rule ? '' : (value && typeof value === 'string' ? esc(sp(value)) : U.fieldHtml(value, { name: '项目读数', kind: viewer })) + formats;
     return `<li class="project-cell" data-key="${esc(it.id)}"${style}><a class="home-detail-link" href="${esc(route(it.href || `/live/project/?id=${encodeURIComponent(it.id)}`))}">${projectIcon(it)}${newProjectLabel(it)}<span class="project-name">${U.fieldHtml(it.name || it.label || it.title || it.id, { name: '项目', place: 'label', kind: viewer })}</span><span aria-hidden="true">›</span></a>${nameTag ? `<small class="project-mark">${nameTag}</small>` : ''}<small class="project-reading">${rule ? `<a class="b6-go" href="/rules/">${esc(sp(value))} ›</a>` : reading}</small>${cutoff || moment ? `<small class="project-cutoff">${U.nowrap(moment || `数据截至 ${cutoff}`)}</small>` : ''}${nameNote ? `<small>${nameNote}</small>` : ''}${changed ? `<small class="project-changed">${U.nowrap(`最近改动：${[U.date(changed), U.time(changed)].filter(Boolean).join(' ')}`)}${recent}</small>` : ''}${it.phase == null && it.phase_gap ? `<small>${U.fieldHtml(it.phase_gap, { name: '项目分档', kind: viewer })}</small>` : ''}</li>`;
   }
@@ -581,7 +609,7 @@
     artifacts.parentElement.style.marginLeft = artifacts.hidden ? '0' : '';
     if (!artifacts.hidden) {
       artifacts.href = route(recent.href);
-      paintHTML(artifacts, keepWord(`成品${recent.count_7d != null ? ` · 近 7 天 ${recent.count_7d} 件` : ''} ›`));
+      paintHTML(artifacts, recent.count_7d == null ? keepWord('成品 ›') : wrapPhrases(['成品', keepWord(`近 7 天 ${recent.count_7d} 件 ›`)]));
     }
   }
 
@@ -597,6 +625,7 @@
   const lamp = data => U.status(data, { small: true }).lamp;
   const tags = (list) => list.filter(Boolean).map(([t, cls]) => `<span class="tag${cls ? ' ' + cls : ''}">${t}</span>`).join('');
   const join = (list) => list.filter(Boolean).map(sp).join(' · ');
+  const textPhrases = parts => wrapPhrases(parts.filter(Boolean).map(text => esc(sp(text))));
   const title = (it, text, resource) => { const own = resource === 'chats' ? 'AI 对话' : '事项', field = { visibility: it.visibility, public: it.public, rewrite: it.rewrite, hidden_what: it.hidden_what, ...(text && typeof text === 'object' ? text : { text }) }, hidden = viewer === 'public' && (field.visibility === 'owner' || field.public === 'owner' || field.hidden), words = U.fieldHtml(field, { name: own, place: 'title', kind: viewer }) || (lastState?.offline ? '' : U.collectionText()), note = hidden || (field.rewrite === 'pending' || field.hidden) && !field.text && !field.value ? U.fieldHtml(field, { name: field.hidden_what || (resource === 'chats' ? '这场对话的内容' : '这件事'), kind: viewer }) : ''; return (hidden ? `<span class="row__title">${words}</span>` : `<a class="row__title home-detail-link" href="${esc(route(`/live/${resource === 'chats' ? 'chat' : 'item'}/?id=${encodeURIComponent(it.id)}`))}">${words}</a>`) + (note ? `<span class="row__meta">${note}</span>` : ''); };
   let home = null, at = null, source = null, seen = null, lastState = null, laptopState, homeProject;
   let aiMessages = null;   // 首页的 AI 留言（ai-messages 读口），画在页顶那张卡里
@@ -664,27 +693,26 @@
     // 卡上不单独放“复制给 AI”，问情况就是复制给 AI（M458，定稿卡-等你的事）
     const actions = (it.actions || []).filter(a => a.intent !== 'done').map(a => a.intent === 'ask' ? { ...a, label: '问情况' } : a);
     const value = (v, label, format = v => v) => v == null ? '' : U.fieldHtml(v && typeof v === 'object' ? { ...v, value: format(v.value) ?? v.value, text: format(v.text) ?? v.text } : format(v), { name: label, kind: viewer });
-    let sub = '';
+    let sub = [];
     if (loud) {
       const age = waitDays(it, end);
-      sub = [age != null && (age ? `等了 ${waitText(age)}` : '等了不到 1 天'), it.minutes != null && `约 ${it.minutes} 分钟`, it.due && `${U.date(it.due)} 前`, value(U.capText(it.now, 60, true), '为什么'), value(it.mobile, '在哪办', v => MOBILE[v])].filter(Boolean).join(' · ');
-      if (!sub && !lastState?.offline) sub = U.collectionText('等待时间、用时和办理说明');
+      sub = [age != null && (age ? `等了 ${waitText(age)}` : '等了不到 1 天'), it.minutes != null && `约 ${it.minutes} 分钟`, it.due && `${U.date(it.due)} 前`, value(U.capText(it.now, 60, true), '为什么'), value(it.mobile, '在哪办', v => MOBILE[v])].filter(Boolean);
+      if (!sub.length && !lastState?.offline) sub = [U.collectionText('等待时间、用时和办理说明')];
     }
     if (it.kind === 'later') {
       const from = it.act_from || it.due;
-      sub = from ? join([`${U.date(from)} 起该办了`, it.minutes && `约 ${it.minutes} 分钟`]) : join(['有空再办', it.minutes && `约 ${it.minutes} 分钟`]);
+      sub = [from ? `${U.date(from)} 起该办了` : '有空再办', it.minutes && `约 ${it.minutes} 分钟`];
     }
-    if (it.kind === 'know') sub = elapsed(it.episode_at || it.born);
-    if (it.rewrite === 'pending' && it.at) sub = [sub, `${U.date(it.at)} ${U.time(it.at)}`].filter(Boolean).join(' · ');
+    if (it.kind === 'know') sub = [elapsed(it.episode_at || it.born)];
+    if (it.rewrite === 'pending' && it.at) sub.push(`${U.date(it.at)} ${U.time(it.at)}`);
     // 标题和来源整句显示，放不下就换行，不按字数截成“…”（M760）
     const originName = U.originName(it.origin, it);
     if (originName) {
       const originTag = U.visitorLabel(it.origin, ['$', 'name', 'label', 'text', 'title'], '事项来源', viewer);
-      sub = join([sub, U.capText(originName, Infinity, true) + (originTag ? ` <span class="head__rewrite">${originTag}</span>` : '')]);
+      sub.push(U.capText(originName, Infinity, true) + (originTag ? ` <span class="head__rewrite">${originTag}</span>` : ''));
     }
-    // 后面还接“ · ”的一段，句尾“。”去掉，不写成“约好的办理时间到了。 · 社区与网站查询”（和等你的事页同一个规矩，r83 返修第三轮复看）
-    if (sub) sub = String(sub).replace(/。((?:<\/[a-z]+>)*) · /g, '$1 · ');
-    if (viewer === 'public' && it.visibility === 'owner') sub = '';
+    const description = viewer === 'public' && it.visibility === 'owner' ? '' : wrapPhrases(sub.filter(Boolean).map((text, i, parts) =>
+      i < parts.length - 1 ? String(text).replace(/。((?:<\/[a-z]+>)*)$/, '$1') : String(text)));
     const fresh = seen.isNew(it.episode_at || it.born, at) ? tags([['新', 'tag--new']]) : '';
     // 本人版给完整版，不挂“仅你可见”；访客版整件藏掉的，本人版挂“访客看不到”（M648）。
     // M684：后台在 visitor_labels 里标了这件事（'$'、text、title）的，照它挂两种签之一；没标的照旧。
@@ -700,7 +728,7 @@
       cls: 'row',
       html: `${lamp({ ...it, level: it.light })}<div class="row__text">
           <p class="row__main"><span class="row__kind">${addressed(KIND[it.kind])}</span>${headingWords}${linkTag}${fresh}${marks}</p>
-          ${sub ? `<p class="row__sub">${sub}</p>` : ''}${detail}
+          ${description ? `<p class="row__sub">${description}</p>` : ''}${detail}
         </div><div class="row__acts">${U.goActions(it, loud && !actions.some(a => a.label === '问情况') ? [{ kind: 'copy', label: '问情况', intent: 'ask' }, ...actions] : actions)}</div>`,
     };
   }
@@ -732,13 +760,18 @@
     // 新私事规则（本人 11-24 02:56）：访客版不再按件藏，也不再写“另有 N 件……只有本人看得到”。
     const hidden = 0;
     if (!rows.length && count != null) {
-      const note = count === 0 ? '没有在等的事' : `${exact ? `有 ${count} 件 · ` : ''}电脑开机后自动补上是哪几件`;
+      const note = count === 0 ? '没有在等的事' : wrapPhrases([exact && `有 ${count} 件`, '电脑开机后自动补上是哪几件']);
       rows.push({ key: 'empty', cls: 'row row--flat row--preview-note', html: `<span></span><p class="row__sub">${note}</p>` });
     }
     paintList(p.main, rows, { animate: false });
     needsTotal = (project ? all.length : count - hidden - (extra ? 1 : 0)) + Number(!!focusedRow && targetIndex < 0);
     fitCard('needs');
-    paintHTML(p.summary, [['know', '要你知道'], ['later', '你放着']].map(([k, label]) => `${addressed(label)} ${quantity(counts, k)} 件`).join(' · ') + (count === 0 ? '' : oldestWait(d, all, end)));
+    const summary = [['know', '要你知道'], ['later', '你放着']].map(([k, label]) => {
+      const text = `${addressed(label)} ${quantity(counts, k)} 件`;
+      const html = counts[k] > 0 ? `<a class="head__tail--link" href="${esc(href('needs') + '#' + k)}">${U.withChevron(text)}</a>` : text;
+      return { html, separator: counts.know <= 0 };
+    });
+    paintHTML(p.summary, wrapPhrases([...summary, { html: count !== 0 && oldestWait(d, all, end), separator: counts.later <= 0 }]));
     p.closed.hidden = p.foot.hidden = !(project && !all.length);
     if (!p.closed.hidden) { paintHTML(p.closed, `近 7 天下去的 ${quantity(d, 'closed7')} 条`); p.closed.onclick = () => { location.href = href('needs') + '#closed'; }; }
   }
@@ -756,7 +789,7 @@
   }
   function oldestWait(d, rows, end) {
     const age = (d.waiting_scope && d.waiting_scope !== 'choose_do' ? null : d.waiting_oldest_days) ?? Math.max(-1, ...rows.map(it => waitDays(it, end) ?? -1));
-    return age >= 0 ? ` · 等着办的最久 ${waitText(age)}` : '';
+    return age >= 0 ? keepWord(`等着办的最久 ${waitText(age)}`) : '';
   }
   const CLOSED = { done: '你办完了', declined: '你说不办了', expired: '展示期已到', ai_closed: 'AI 关的', acknowledged: '本人已知', merged: '并进了别的条', unknown: '当时只记了关闭' };
   function closedNoticeRow({ id, item, closed }) {
@@ -765,7 +798,7 @@
     const label = U.fieldHtml(outcome, { name: '了结情况', kind: viewer })
       .replace(/(<[^>]*>)|(?:你|本人)?办完了|已?核实/g, (word, tag) => tag || `<span class="live-unit">${word}</span>`);
     const link = title({ ...item, id: item?.id || id }, item?.text || '查看原事项', 'items');
-    return { key: id, cls: 'row row--flat', html: `<div class="row__text"><p class="row__main" style="margin-inline-end: clamp(0px, calc(1280px - 100vw), 14px)">${U.date(closed.at)} ${U.time(closed.at)} · ${label} · ${link}</p></div>` };
+    return { key: id, cls: 'row row--flat', html: `<div class="row__text"><p class="row__main" style="margin-inline-end: clamp(0px, calc(1280px - 100vw), 14px)">${wrapPhrases([`${U.date(closed.at)} ${U.time(closed.at)}`, label, link])}</p></div>` };
   }
   // 展开后的事项详情整段照原文显示，不按字数截（M690）；卡面收起时那一行摘要的字数限制不动
   function noticeDetail(item, id, revoked) {
@@ -778,7 +811,9 @@
   }
 
   // —— AI 对话 ——
-  const who = c => [(U.draw10.bareModel || U.draw10.modelName)(c), c.effort].filter(Boolean).map(v => U.fieldHtml(v, { name: '型号', kind: viewer })).join(' · ');
+  // 对话行的型号、状态是短句，照原样排在同一行里；点两边用不断行空格，折行只落在各段之间，点不会挂在行首行尾。
+  const metaJoin = parts => parts.filter(Boolean).join('&nbsp;·&nbsp;');
+  const who = c => metaJoin([(U.draw10.bareModel || U.draw10.modelName)(c), c.effort].filter(Boolean).map(v => U.fieldHtml(v, { name: '型号', kind: viewer })));
   function chatActions(c) {
     const label = value => typeof value === 'string' && value ? value : !value?.hidden && value?.visibility !== 'owner' && typeof (value?.text ?? value?.value) === 'string' ? value.text ?? value.value : '打开对话';
     const actions = (c.actions?.length ? c.actions : [{ kind: 'copy', label: '问情况', intent: 'ask' }]).map(a => a.kind === 'open' ? { ...a, label: label(a.label) } : a);
@@ -815,30 +850,32 @@
     const rows = helpers.filter(h => U.fieldText(h.owner_detail, kind).trim()).map(h => {
       const label = U.fieldHtml(h.title ?? h.model_text ?? h.model, { name: '帮手名', kind });
       const detail = U.fieldHtml(h.owner_detail, { name: '帮手详情', kind });
-      return `<li>${[label, detail].filter(Boolean).join(' · ')}</li>`;
+      return `<li>${wrapPhrases([label, detail])}</li>`;
     });
     return rows.length ? `<details class="row__sub" style="overflow-wrap:anywhere"><summary>帮手详情</summary><ul class="helpers" style="white-space:normal">${rows.join('')}</ul></details>` : '';
   }
   function chatRow(c, { heading, finished, hint } = {}) {
     const ago = finished || elapsed(c.at), quota = !U.chatFields.statusKind(c) && U.chatFields.quota(c, viewer);
     const word = quota ? U.fieldText(U.chatProgressText(c.text, c, viewer), viewer) : U.chatFields.rowState(c, viewer);
-    const state = lastState?.offline ? join([`离线前${word}`, ago]) : c.content_locked || ['stopped', 'done', 'running'].includes(c.state) ? join([word, ago]) : word;
+    const plainParts = parts => metaJoin(parts.filter(Boolean).map(text => esc(sp(text))));
+    const state = lastState?.offline ? plainParts([`离线前${word}`, ago]) : c.content_locked || ['stopped', 'done', 'running'].includes(c.state) ? plainParts([word, ago]) : esc(word);
     const helperRows = U.chatFields.helperList ? U.chatFields.helperList(c) : Array.isArray(c.helpers) ? c.helpers : c.helpers?.active || [];
     const helpers = U.chatFields.workingHelpers(c);
     const detail = helperRows.some(h => h.owner_detail != null) ? chatHelperDetails(helperRows, viewer) : '';
-    const e = c.estimate, work = [e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, e?.worked_min != null && `已干 ${Math.round(e.worked_min)} 分钟`, Math.round(e?.over_min) > 0 && `超 ${Math.round(e.over_min)} 分钟`].filter(Boolean).join(' · ');
+    const e = c.estimate, work = [e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, e?.worked_min != null && `已干 ${Math.round(e.worked_min)} 分钟`, Math.round(e?.over_min) > 0 && `超 ${Math.round(e.over_min)} 分钟`].filter(Boolean);
     const gap = (key, label) => {
       const g = Array.isArray(c.field_gaps) ? c.field_gaps.find(g => g.field === key) : c.field_gaps?.[key];
       return U.fieldText(typeof g === 'string' ? g : g?.reason || g?.gap, viewer).trim() || U.collectionText(label);
     };
     const modern = Object.hasOwn(c, 'worked_seconds');
     const span = sec => [Math.floor(sec / 3600) && `${Math.floor(sec / 3600)} 小时`, Math.floor(sec / 60) % 60 && `${Math.floor(sec / 60) % 60} 分`, (sec % 60 || sec === 0) && `${sec % 60} 秒`].filter(Boolean).join(' ');
-    const timings = [Number.isFinite(c.elapsed_seconds) && `历时 ${span(c.elapsed_seconds)}`, Number.isFinite(c.worked_seconds) && `实际工时 ${span(c.worked_seconds)}`].filter(Boolean), timing = timings.join(' · ');
-    // 时长整段不折行（R14-05：“实际工时 4 小时 53 分”的“分”掉到下一行）：每段时长包进现有的 .live-unit，放不下时整段挪到下一行，在“·”处折；AI 对话页同一个办法
-    const keepUnits = (html, parts) => parts.reduce((out, part) => out.replace(esc(part), () => `<span class="live-unit">${esc(part)}</span>`), html);
+    const timings = [Number.isFinite(c.elapsed_seconds) && `历时 ${span(c.elapsed_seconds)}`, Number.isFinite(c.worked_seconds) && `实际工时 ${span(c.worked_seconds)}`].filter(Boolean);
+    const workParts = timings.length ? timings : modern ? [] : !Object.hasOwn(c, 'elapsed_seconds') && work.length ? work : [gap('elapsed_seconds', '历时')];
     const { plan, current, label } = U.chatFields.planInfo(c);
     const locked = viewer === 'public' && c.content_locked;
-    const progress = locked ? esc(label) : c.detail && plan[current] && label ? `<a class="more" href="${esc(route(`/live/chat/?id=${encodeURIComponent(c.id)}`) + '#plan-box')}">${esc(label)} ›</a>` : '', worked = keepUnits(chatWords(timing || (!modern && (Object.hasOwn(c, 'elapsed_seconds') ? gap('elapsed_seconds', '历时') : work || gap('elapsed_seconds', '历时'))) || '', c), (timing ? timings : work.split(' · ')).filter(Boolean));
+    const progress = locked ? esc(label) : c.detail && plan[current] && label ? `<a class="more" href="${esc(route(`/live/chat/?id=${encodeURIComponent(c.id)}`) + '#plan-box')}">${U.withChevron(esc(label))}</a>` : '';
+    const worked = [...new Set(workParts.map(text => chatWords(text, c)))];
+    const timing = wrapPhrases([{ html: progress }, ...worked.map((html, i) => ({ html, separator: i > 0 || !!locked }))]);
     // 有当前计划才用当前一步，旧回复从对话详情的原始记录展开。
     const currentStep = c.state === 'running' && plan[current];
     const stepField = currentStep && currentStep.text != null && !c.content_locked && U.chatFields.field(currentStep.text, currentStep, c);
@@ -851,14 +888,14 @@
     const lockedMeta = locked ? [c.stage, c.project_name, started && ('开始于 ' + started),
       c.compaction?.count > 0 && ('压缩 ' + c.compaction.count + ' 次'),
       ...new Set(helperRows.map(h => h.model || h.model_text).filter(Boolean))].filter(Boolean).map(esc) : [];
-    const metaParts = [[U.chatFields.appTag(c), who(c)].filter(Boolean).join(' '), esc(state), hint && esc(hint), helperText && esc((lastState?.offline ? '离线前' : '') + helperText), ...lockedMeta].filter(Boolean);
+    const metaParts = [[U.chatFields.appTag(c), who(c)].filter(Boolean).join(' '), state, hint && esc(hint), helperText && esc((lastState?.offline ? '离线前' : '') + helperText), ...lockedMeta].filter(Boolean);
     const visibilityMark = U.visitorHiddenMark(c, '这场对话', viewer);
     if (visibilityMark) {
       const previous = metaParts.pop() || '';
       metaParts.push(previous ? `<span class="live-unit">${previous} ${visibilityMark}</span>` : visibilityMark);
     }
     const meta = metaParts.map(part => `<span class="chat-meta-part">${part}</span>`).join(' ');
-    return { key: c.id, cls: 'row row--chat row--compact', html: `${lamp(c)}<div class="row__text"><p class="row__main">${chatTitle(c, heading)}<span class="row__meta">${meta}</span></p>${locked ? '<p class="row__sub">计划、思考摘要和回复仅本人可见</p>' : preview}${progress || worked ? `<p class="row__sub chat-progress-line">${[progress, worked].filter(Boolean).join(' · ')}</p>` : ''}${detail}</div><div class="row__acts">${chatActions(c)}</div>` };
+    return { key: c.id, cls: 'row row--chat row--compact', html: `${lamp(c)}<div class="row__text"><p class="row__main">${chatTitle(c, heading)}<span class="row__meta">${meta}</span></p>${locked ? '<p class="row__sub">计划、思考摘要和回复仅本人可见</p>' : preview}${timing ? `<p class="row__sub chat-progress-line">${timing}</p>` : ''}${detail}</div><div class="row__acts">${chatActions(c)}</div>` };
   }
 
   function chatSecondStamp(at, precision) {
@@ -897,7 +934,7 @@
     const count = d.unconnected_source_count, positive = Number.isInteger(count) && count > 0;
     const label = count === null ? '没有记录' : positive ? '还有 ' + count + ' 个没接上' : '';
     const list = positive && Array.isArray(d.unconnected_sources) ? d.unconnected_sources : [];
-    const rows = list.map(item => '<li>' + [item.tool, item.path, item.reason].filter(Boolean).map(esc).join(' · ') + '</li>').join('');
+    const rows = list.map(item => `<li>${textPhrases([item.tool, item.path, item.reason])}</li>`).join('');
     host.hidden = !label;
     paintHTML(host, rows ? '<details class="row__sub"><summary class="more">' + label + '</summary><ul>' + rows + '</ul></details>' : label ? '<p class="row__sub">' + label + '</p>' : '', false);
   }
@@ -910,13 +947,23 @@
     const counts = d.last_counts && d.running == null && d.waiting == null && d.done72 == null ? d.last_counts : d;
     return { counts, observed: counts === d ? observed : counts.at, old: old || counts !== d };
   }
-  function chatCardHead({ summary, recorded, marker, url, stamps }) {
+  function chatCardHead({ summary = [], recorded, marker, url, stamps, stopped, reply }) {
     const arrow = url ? ' <span class="head__tail chat-head-arrow" aria-hidden="true">›</span>' : '';
     const title = `<span class="chat-head-title"><span class="head__lead">AI 对话</span> <small class="chat-head-scope">不含定时和自动</small>${arrow}</span>`;
     const stamp = recorded ? `<span data-recorded="${esc(recorded)}">${esc(recorded)} 记录：</span> ` : '';
-    const counts = summary && esc(summary).replace(/截至 (?:\d{1,2}-\d{2} )?\d{2}:\d{2}|近 72 小时/g, '<span class="live-unit">$&</span>');
-    const stats = counts ? ` <span class="head__tail chat-head-summary" style="font-size:13.5px;white-space:normal;overflow-wrap:anywhere"${stamps ? ` data-stamps="${esc(stamps.join('|'))}"` : ''}>${stamp}${counts}</span>` : '';
-    const link = url ? `<a class="head__link chat-head-link" href="${esc(url)}">${title}${stats}</a>` : title;
+    // 「在干 4（其中额度用完 1）」和「（11:42 记录）」各自整块，放不下时在两块之间折，不把括号里的数拆到下一行。
+    const words = text => esc(sp(text)).replace(/在干 [^（\s]+（[^（）]+）|（[^（）]+ 记录）|截至 (?:\d{1,2}-\d{2} )?\d{2}:\d{2}|近 72 小时/g, '<span class="live-unit">$&</span>');
+    const regular = text => text && `<a class="head__link" style="display:inline" href="${esc(url)}">${text}</a>`;
+    const first = summary.filter(Boolean).map(words);
+    const last = reply && fittedLine(sp(reply).split(/(?<=的)(?=近 72 小时)/).map(keepWord).join('<wbr>'), ';letter-spacing:var(--chat-reply-spacing)');
+    const stoppedText = stopped && U.withChevron(esc(stopped), true).replace(' ›</span>', '&nbsp;›</span>');
+    const stoppedLink = stopped && `<a class="head__tail--link" href="${esc(url + '#stopped')}">${fittedLine(stoppedText)}</a>`;
+    const counts = stopped ? wrapPhrases([...first.map(regular), stoppedLink, { html: regular(last), separator: false }])
+      : wrapPhrases([...first, last]);
+    const stats = counts ? ` <span class="head__tail chat-head-summary" style="${stopped ? 'max-inline-size:var(--chat-summary-width);' : ''}font-size:13.5px;white-space:normal;overflow-wrap:anywhere"${stamps ? ` data-stamps="${esc(stamps.join('|'))}"` : ''}>${stamp}${counts}</span>` : '';
+    const link = stopped
+      ? `<span class="head__link chat-head-link"><a class="head__link" href="${esc(url)}">${title}</a>${stats}</span>`
+      : url ? `<a class="head__link chat-head-link" href="${esc(url)}">${title}${stats}</a>` : title;
     return link + (marker ? `<span class="head__marker">${U.fieldHtml(marker, { name: 'AI 对话', kind: viewer })}</span>` : '');
   }
   function renderChats(d) {
@@ -961,14 +1008,16 @@
     const boardSeen = board && colTotal('working') != null && recordStamp(board.as_of ?? blockAt(d));
     const boardReply = done && doneAt ? `截至 ${doneAt} 的${done}` : done;
     const boardCount = key => colTotal(key) ?? U.collectionText('', board.columns[key]);
-    const boardSummary = board && join([`在干 ${boardCount('working')}${board.quota_exhausted > 0 ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${boardSeen ? `（${boardSeen} 记录）` : ''}`, addressed(`等你 ${boardCount('waiting')}`),
-      `停下没归档 ${boardCount('stopped')}`, boardReply || `近 72 小时已回复 ${U.collectionText('', history)}`]);
-    const summary = boardSummary || join(pieces);
-    const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: board ? [boardSeen, done && doneAt].filter(Boolean) : stamps });
-    const note = join(board ? ['working', 'waiting'].map(countNote) : [olderRows('running', running.n, runningAt),
+    const stoppedLabel = board && `停下没归档 ${boardCount('stopped')}`;
+    const stopped = colTotal('stopped') > 0 ? stoppedLabel : '';
+    const summary = board ? [`在干 ${boardCount('working')}${board.quota_exhausted > 0 ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${boardSeen ? `（${boardSeen} 记录）` : ''}`,
+      addressed(`等你 ${boardCount('waiting')}`), !stopped && stoppedLabel] : pieces;
+    const reply = board && (boardReply || `近 72 小时已回复 ${U.collectionText('', history)}`);
+    const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: board ? [boardSeen, done && doneAt].filter(Boolean) : stamps, stopped, reply });
+    const note = textPhrases(board ? ['working', 'waiting'].map(countNote) : [olderRows('running', running.n, runningAt),
       olderRows('waiting', counts.waiting, recordStamp(counts === d ? observed : counts.at))]);
     // 标题伸到插画上，窄窗的说明按画窗宽度让开。
-    const countLine = note ? `<span class="row__sub chat-count-note" style="flex:1 1 100%;margin-inline-end:clamp(0px,calc(1100px - 100vw),max(0px,calc(var(--win) - 30px)));white-space:normal;overflow-wrap:anywhere">${esc(note)}</span>` : '';
+    const countLine = note ? `<span class="row__sub chat-count-note" style="flex:1 1 100%;margin-inline-end:clamp(0px,calc(1100px - 100vw),max(0px,calc(var(--win) - 30px)));white-space:normal;overflow-wrap:anywhere">${note}</span>` : '';
     paintHTML(p.head, heading + countLine + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(U.collectionText(missing.join('、')))}</span>` : ''));
     // 这张卡不列后台的对话（本人定的）；后台自动任务这会儿在跑的另起一行，点了到自动任务页
     const background = !lastState?.offline && window.LiveBatchHome.backgroundRunning(home?.automation);
@@ -1051,7 +1100,7 @@
     const m = Object.fromEntries((d.metrics || []).map((x) => [x.id, x]));
     const val = (x, f) => (x && x.value != null ? f(x) : null);
     const fmtTemp = n => `${Math.round(n)}℃`;
-    const pair = (use, temperature) => join([val(use, x => quantity(x, 'value', n => `${Math.round(n)}%`)), temperature]) || null;
+    const pair = (use, temperature) => wrapPhrases([val(use, x => quantity(x, 'value', n => `${Math.round(n)}%`)), temperature]) || null;
     const sampleTime = node => {
       const stamp = computerSampleAt(node);
       if (!timed(stamp)) return null;
@@ -1069,8 +1118,8 @@
       const notes = sources.map(([label, node]) => [label, shared.has(node) ? null : sampleTime(node)]).filter(([, sample]) => sample);
       if (!notes.length) return text;
       const same = notes.length === sources.length && notes.every(([, sample]) => sample.key === notes[0][1].key);
-      const detail = same ? notes[0][1].text : join(notes.map(([label, sample]) => `${label} ${sample.text}`));
-      return text + timeNote(detail);
+      const detail = same ? esc(notes[0][1].text) : textPhrases(notes.map(([label, sample]) => `${label} ${sample.text}`));
+      return text + `<small>${detail}</small>`;
     };
     const uptime = screen?.uptime ?? m.uptime?.value;
     const summary = typeof d.text === 'string' ? d.text : '';
@@ -1091,44 +1140,53 @@
     if (growthTop?.visibility === 'owner' && viewer === 'public') growthReading = fileGrowth(growthTop);
     else if (Number.isFinite(growthTop?.bytes)) {
       const until = timed(growthTop.at) && `截至 ${U.date(growthTop.at)} ${U.time(growthTop.at)}`;
-      growthReading = (growthTop.bytes > 0 ? `${fileGrowth(growthTop.name)} · 多占 ${U.nowrap(U.gb(growthTop.bytes))}` : '已测类别都没有增加')
+      growthReading = (growthTop.bytes > 0 ? wrapPhrases([fileGrowth(growthTop.name), `多占 ${U.nowrap(U.gb(growthTop.bytes))}`]) : '已测类别都没有增加')
         + timeNote(until);
     }
     // 读数不是今天的（离线旧页过了半夜）写日期，不叫“今天”（M062）
     const trafficAt = traffic?.from || traffic?.to, trafficDay = timed(trafficAt) && day(trafficAt) !== day(!lastState?.offline && lastState?.now || Date.now()) ? U.date(trafficAt) : '今天';
-    const trafficText = traffic?.upload != null && traffic?.download != null ? `${trafficDay} ${quantity({ value: traffic.upload + traffic.download, q: isLower(traffic, 'upload') || isLower(traffic, 'download') ? 'partial' : 'ok' }, 'value', trafficBytes)}` : traffic?.upload != null || traffic?.download != null ? join([`上传 ${quantity(traffic, 'upload', trafficBytes)}`, `下载 ${quantity(traffic, 'download', trafficBytes)}`]) : '';
+    const trafficText = traffic?.upload != null && traffic?.download != null ? `${trafficDay} ${quantity({ value: traffic.upload + traffic.download, q: isLower(traffic, 'upload') || isLower(traffic, 'download') ? 'partial' : 'ok' }, 'value', trafficBytes)}` : '';
+    const trafficReading = trafficText ? `<span class="traffic-day">${U.nowrap(trafficText)}</span>` : traffic?.upload != null || traffic?.download != null
+      ? textPhrases([`上传 ${quantity(traffic, 'upload', trafficBytes)}`, `下载 ${quantity(traffic, 'download', trafficBytes)}`]) : '';
     const diskFree = m['disk-free'], diskTime = sampleTime(diskFree)?.text;
+    const drive = [diskFree?.drive, diskFree?.note, diskFree?.label].find(value => typeof value === 'string' && /^[A-Z]\s*[:：]?\s*(?:盘(?:剩余)?)?$/i.test(value.trim()))?.trim()[0].toUpperCase();
+    const diskHref = drive ? `/live/storage/#storage-disk-${drive}` : '/live/storage/#disks-card';
     const trafficTime = traffic?.to && `${offline || oldReading(traffic) ? '上次截至' : '截至'} ${recordStamp(traffic.to)}`;
     const trafficHour = timed(traffic?.to) && day(traffic.to) !== day(Date.parse(traffic.to) - 3600000) ? '近一小时（含昨晚）' : '近一小时';
     const memorySpec = U.memorySpec?.(d?.hardware?.memory ?? d?.memory?.spec, d?.hardware?.source_at);   // 频率、时序、同步：回包里有才写（M654）
     const rows = [
       // CPU、显卡、内存三行和下面几行一样整行能点：名字后带“ ›”，读数整块是链接，到电脑页“CPU 和显卡”“内存”那一组（M708）
       ['CPU', withReadings(pair(m.cpu, temperature), ['占用', m.cpu], ['温度', cpu]), m.cpu, '/live/computer/#grp-cpu'],
-      ['显卡', withReadings(join([val(m.gpu, x => (text => Number(x?.value) < 90 ? `<span class="kv-good">${text}</span>` : text)(quantity(x, 'value', n => `${Math.round(n)}%`))), val(m['gpu-temp'], x => quantity(x, 'value', fmtTemp))]) || null, ['占用', m.gpu], ['温度', m['gpu-temp']]), null, '/live/computer/#grp-cpu'],
-      ['内存', (text => text && memorySpec ? `${text}<small>${memorySpec.split(' · ').map(part => `<span class="live-unit">${esc(part)}</span>`).join(' · ')}</small>` : text)(withReadings(used != null || total != null ? `用了 ${U.nowrap(quantity(m.memory, 'value', U.gb))} · ${U.nowrap(`共 ${quantity(m['memory-total'], 'value', U.gb)}`)}` : null,
+      ['显卡', withReadings(wrapPhrases([val(m.gpu, x => (text => Number(x?.value) < 90 ? `<span class="kv-good">${text}</span>` : text)(quantity(x, 'value', n => `${Math.round(n)}%`))), val(m['gpu-temp'], x => quantity(x, 'value', fmtTemp))]) || null, ['占用', m.gpu], ['温度', m['gpu-temp']]), null, '/live/computer/#grp-cpu'],
+      ['内存', (text => text && memorySpec ? `${text}<small>${textPhrases(memorySpec.split(' · '))}</small>` : text)(withReadings(used != null || total != null ? wrapPhrases([`用了 ${U.nowrap(quantity(m.memory, 'value', U.gb))}`, U.nowrap(`共 ${quantity(m['memory-total'], 'value', U.gb)}`)]) : null,
         ['已用', m.memory], ['总容量', m['memory-total']])), null, '/live/computer/#grp-memory'],
-      ['最紧的盘', val(m['disk-free'], x => { const label = x.note || (x.drive ? sp(x.drive).replace(/([A-Za-z]):?\s*(?:盘)?/g, '$1 盘') : x.label === '最紧的盘' ? '' : typeof x.label === 'string' ? x.label.replace(/剩余$/, '') : x.label) || ''; const growth = diskGrowth(x); return `<span class="disk-note">${U.fieldHtml(label, { name: '磁盘', kind: viewer })}</span> 还剩 ${U.nowrap(quantity(x, 'value', U.gb))}${timeNote(diskTime)}${growth ? `<small>${U.nowrap(growth)}</small>` : ''}`; }), diskFree, '/live/storage/'],
-      ['近 7 天占空间涨得最多', growthReading, false, '/live/storage/'],
-      ['海外流量', traffic ? `<span class="traffic-day">${U.nowrap(trafficText)}</span>` + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`${trafficHour} ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + (traffic.q === 'partial' && traffic.gap ? `<small>${U.fieldHtml(traffic.gap, { name: '流量说明', kind: viewer })}</small>` : '') : null, false, '/live/traffic/'],
+      ['最紧的盘', val(m['disk-free'], x => { const label = x.note || (x.drive ? sp(x.drive).replace(/([A-Za-z]):?\s*(?:盘)?/g, '$1 盘') : x.label === '最紧的盘' ? '' : typeof x.label === 'string' ? x.label.replace(/剩余$/, '') : x.label) || ''; const growth = diskGrowth(x); return `<span class="disk-note">${U.fieldHtml(label, { name: '磁盘', kind: viewer })}</span> 还剩 ${U.nowrap(quantity(x, 'value', U.gb))}${timeNote(diskTime)}${growth ? `<small>${U.nowrap(growth)}</small>` : ''}`; }), diskFree, diskHref],
+      ['近 7 天占空间涨得最多', growthReading, false, '/live/storage/#category-growth'],
+      ['海外流量', traffic ? trafficReading + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`${trafficHour} ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + (traffic.q === 'partial' && traffic.gap ? `<small>${U.fieldHtml(traffic.gap, { name: '流量说明', kind: viewer })}</small>` : '') : null, false, '/live/traffic/'],
       ['设备', devices.filter(x => x.id !== 'main').map(x => {
-        if (x.id === 'phone') return `<a class="kv__link kv-device-state" href="${esc(route('/live/phone/'))}">${esc(phone || '手机连接线路未记录')}</a>`;
+        if (x.id === 'phone') {
+          const text = phone || '手机连接线路未记录';
+          const line = connectionLine(text, 'clamp(12px,7.8cqi,1em)');
+          return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:100%;font-size:clamp(13px,8.5cqi,1em);white-space:normal;overflow-wrap:anywhere" href="${esc(route('/live/phone/'))}">${line}</a>`;
+        }
         const name = { secondary: '笔记本', secondary_laptop: '笔记本', remote: '远程' }[x.id] || sp(x.label || x.name || x.title || x.text) || x.id;
         // 笔记本连不上时和旁边手机一样写从几点起（后台 offline_since，M918）
         const offSince = x.state === 'offline' && x.id === 'secondary_laptop' && Number.isFinite(Date.parse(x.offline_since))
           ? `\u00a0· ${U.date(x.offline_since) !== U.date(Date.now()) ? `${U.date(x.offline_since)} ` : ''}${U.time(x.offline_since)} 起` : '';
         // 笔记本的本轮连接读数晚了，还能显示后台留的最近一次在线时间。
         const lastOnline = x.availability === 'unavailable' && ['secondary', 'secondary_laptop'].includes(x.id) && recordStamp(x.last_online);
-        // 状态内部的“·”跟前面的字，设备之间的“·”跟后一台，避免挤出一行只有箭头和分隔点。
+        // 状态内部的“·”照旧，各台设备之间由设备行的间距分开。
         const since = x.availability === 'unavailable' && timed(x.unavailable_since) ? `\u00a0· 自 ${U.date(x.unavailable_since)} ${U.time(x.unavailable_since)} 起` : '';
         const status = x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince
           : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态正在重试${since}` : U.collectionText('状态');
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
-          const line = esc(`${name}${status} ›`).replace(/正在重试|((?:\d{2}-\d{2} )?\d{2}:\d{2})( 起 ›)$/g,
-            (word, stamp, end) => stamp ? `<span class="kv-device-time"><span class="l1-unit">${stamp}</span>${end}</span>` : `<span class="l1-unit">${word}</span>`);
-          return `<a class="kv__link kv-device-state" href="${esc(route('/live/laptop/'))}">${line}</a>`;
+          const reading = (name + status).match(/^(.*?) ((?:\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?(?: 起)?)$/);
+          const label = reading ? `${fittedLine(esc(reading[1]))} <wbr>${U.withChevron(esc(reading[2]))}`
+            : U.withChevron(esc(name + status), true);
+          return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:100%;white-space:normal" href="${esc(route('/live/laptop/'))}">${label}</a>`;
         }
         return `<span class="kv-device-state">${esc(name + status)}</span>`;
-      }).map((html, i) => i ? `<span>·\u00a0${html}</span>` : html).join(''), null, '', '/live/computer/'],
+      }).join(''), null, '', '/live/computer/'],
     ];
     const kvValue = (label, value) => value == null ? `<span class="row__sub">${esc(U.collectionText(label))}</span>` : /没有记录|还在采集|开始记/.test(value) && !value.includes('<') ? `<span class="row__sub">${value}</span>` : U.itemTextUnits(value);
     paintHTML(p.kv, rows.filter(([, v]) => !offline || v != null).map(([k, v, hot, link, labelLink]) => `<div class="kv__row">${lamp(hot)}<dt>${labelLink ? `<a href="${esc(route(labelLink))}">${k} ›</a>` : link ? `<span class="kv__label${k.length > 9 ? ' kv__label--wide' : ''}">${esc(k)} ›</span>` : esc(k)}</dt><dd>${link ? `<a class="kv__link" href="${esc(route(link))}" aria-label="${k}，查看详情">${kvValue(k, v)}</a>` : kvValue(k, v)}</dd></div>`).join(''));
@@ -1188,56 +1246,73 @@
       const metric = m[id], sampled = metric?.source_at ?? metric?.at;
       if (!timed(sampled) || value(id) == null) return '';
       return `${offline || oldReading(metric) ? '上次' : '截至'} ${U.date(sampled)} ${U.time(sampled)}`;
-    }))].filter(Boolean).map(text => `<span class="phone-reading-time">${esc(text)}</span>`).join(' · ');
+    }))].filter(Boolean).map(text => `<span class="phone-reading-time">${esc(text)}</span>`);
     const usageCutoff = !unknown && readingTimes(['screen_on', 'unlocks']);
-    const head = cardHead(phoneHead, '手机', { href: href('phone') }).replace(/(<span class="head__tail">[\s\S]*<span class="head__tail">›<\/span>)/, '<span class="phone-head-tail">$1</span>');
-    paintHTML(p.head, head + (usageCutoff ? `<br><span class="row__sub phone-head-cutoffs">${usageCutoff}</span>` : '') + (screenGap ? `<br><span class="row__sub">${U.fieldHtml(screenGap, { name: '亮屏情况', kind: viewer })}</span>` : ''));
+    const head = cardHead(phoneHead, '手机', { href: href('phone'), arrowInTail: true }).replace(/(<span class="head__tail">[\s\S]*?)(<\/a>)/, '<span class="phone-head-tail">$1</span>$2');
+    paintHTML(p.head, head + (usageCutoff?.length ? `<br><span class="row__sub phone-head-cutoffs">${wrapPhrases(usageCutoff)}</span>` : '') + (screenGap ? `<br><span class="row__sub">${U.fieldHtml(screenGap, { name: '亮屏情况', kind: viewer })}</span>` : ''));
     cards.phone.dataset.phoneState = d?.state || 'unknown';
     const charging = value('charging'), temp = value('battery_temp');
-    const battery = join([value('battery') == null ? U.collectionText('电量', m.battery) : quantity(m.battery, 'value', n => `${n}%`), charging == null ? '' : charging ? '在充电' : '没充电', temp == null ? '' : quantity(m.battery_temp, 'value', n => `${n}℃`)]);
+    const battery = textPhrases([value('battery') == null ? U.collectionText('电量', m.battery) : quantity(m.battery, 'value', n => `${n}%`), charging == null ? '' : charging ? '在充电' : '没充电', temp == null ? '' : quantity(m.battery_temp, 'value', n => `${n}℃`)]);
     const kind = value('net_kind'), trafficId = m.traffic_today ? 'traffic_today' : 'traffic_today_mobile';
     const wifiField = value('ssid') && typeof value('ssid') === 'object' ? { visibility: m.ssid?.visibility, ...value('ssid') } : m.ssid;
     // 上网那行只在行尾写一次“截至”（同这张卡别的行）；行尾读不到时间才把流量自己的时间写在流量后面（M532）
-    const netCutoff = readingTimes(['net_kind', 'carrier', 'ssid']), trafficCutoff = !netCutoff && readingTimes([trafficId]);
-    const trafficUse = value(trafficId) == null ? '' : ` · ${esc(`${dayLabel(m[trafficId], '上次')}手机流量 ${quantity(m[trafficId], 'value', U.gb.scaled)}`)}${trafficCutoff ? ' · ' + trafficCutoff : ''}`;
+    const netCutoff = readingTimes(['net_kind', 'carrier', 'ssid']), trafficCutoff = netCutoff.length ? [] : readingTimes([trafficId]);
+    const trafficUse = value(trafficId) == null ? [] : [esc(`${dayLabel(m[trafficId], '上次')}手机流量 ${quantity(m[trafficId], 'value', U.gb.scaled)}`), ...trafficCutoff];
     const wifiName = value('ssid') != null || m.ssid?.visibility ? U.fieldHtml(wifiField, { name: 'WiFi 名称', kind: viewer }) : U.collectionText("WiFi 名称", m.ssid);
-    const net = (kind === 'wifi' ? `WiFi${wifiName ? ` · ${wifiName}` : ''}` : kind && typeof kind === 'object' ? U.fieldHtml(kind, { name: '联网方式', kind: viewer }) : kind === 'none' ? '没网' : ['sim1', 'sim2'].includes(kind) ? [kind.toUpperCase(), value('carrier') ? U.fieldHtml(value('carrier') && typeof value('carrier') === 'object' ? { visibility: m.carrier?.visibility, ...value('carrier') } : m.carrier, { name: '运营商', kind: viewer }) : U.collectionText("运营商", m.carrier)].filter(Boolean).join(' · ') : U.collectionText()) + trafficUse;
-    const storage = join([value('storage_free') == null ? U.collectionText("剩余空间", m.storage_free) : `还剩 ${quantity(m.storage_free, 'value', U.gb.scaled)}`, value('storage_total') == null ? U.collectionText("总容量", m.storage_total) : `共 ${quantity(m.storage_total, 'value', U.gb.scaled)}`]);
+    const carrier = value('carrier');
+    const net = kind === 'wifi' ? ['WiFi', wifiName] : kind && typeof kind === 'object' ? [U.fieldHtml(kind, { name: '联网方式', kind: viewer })] : kind === 'none' ? ['没网']
+      : ['sim1', 'sim2'].includes(kind) ? [kind.toUpperCase(), carrier ? U.fieldHtml(typeof carrier === 'object' ? { visibility: m.carrier?.visibility, ...carrier } : m.carrier, { name: '运营商', kind: viewer }) : U.collectionText('运营商', m.carrier)] : [U.collectionText()];
+    const storage = textPhrases([value('storage_free') == null ? U.collectionText('剩余空间', m.storage_free) : `还剩 ${quantity(m.storage_free, 'value', U.gb.scaled)}`, value('storage_total') == null ? U.collectionText('总容量', m.storage_total) : `共 ${quantity(m.storage_total, 'value', U.gb.scaled)}`]);
     const days = value('storage_days_to_full');
-    const growth = days != null && days <= 60 ? join([value('storage_week_growth') != null && `这周涨 ${quantity(m.storage_week_growth, 'value', U.gb.scaled)}`, `照这样${isLower(m.storage_days_to_full, 'value') || days < 1 ? '' : '约'} ${quantity(m.storage_days_to_full, 'value', daysText)}满`]) : '';
-    const memory = join([value('memory_used') == null ? '' : `已用 ${quantity(m.memory_used, 'value', U.gb.scaled)}`, value('memory_total') == null ? '' : `共 ${quantity(m.memory_total, 'value', U.gb.scaled)}`]);
-    const pendingStorage = [...new Set(['storage_week_growth', 'storage_days_to_full'].filter(id => m[id]?.value === null && m[id]?.accumulating).map(id => U.accumulatingText(m[id].accumulating)))].join(' · ');
+    const growth = days != null && days <= 60 ? textPhrases([value('storage_week_growth') != null && `这周涨 ${quantity(m.storage_week_growth, 'value', U.gb.scaled)}`, `照这样${isLower(m.storage_days_to_full, 'value') || days < 1 ? '' : '约'} ${quantity(m.storage_days_to_full, 'value', daysText)}满`]) : '';
+    const memory = textPhrases([value('memory_used') == null ? '' : `已用 ${quantity(m.memory_used, 'value', U.gb.scaled)}`, value('memory_total') == null ? '' : `共 ${quantity(m.memory_total, 'value', U.gb.scaled)}`]);
+    const pendingStorage = textPhrases([...new Set(['storage_week_growth', 'storage_days_to_full'].filter(id => m[id]?.value === null && m[id]?.accumulating).map(id => U.accumulatingText(m[id].accumulating)))]);
     const rows = [
-      ['电量', esc(battery), ['battery', 'charging', 'battery_temp'], m.battery],
-      ['上网', net, ['net_kind', 'carrier', 'ssid']],
-      ['存储', U.nowrap(storage) + (growth ? `<small>${U.nowrap(growth)}</small>` : '') + (pendingStorage ? `<small class="accumulating-note">${U.nowrap(pendingStorage)}</small>` : ''), ['storage_free', 'storage_total'], m.storage_free],
-      ...(memory ? [['内存', esc(memory), ['memory_used', 'memory_total'], m.memory_used]] : []),
-      ...(offline ? [[screenLabel, esc(join([duration, unlocks])), ['screen_on', 'unlocks']]] : []),
+      ['电量', battery, ['battery', 'charging', 'battery_temp'], m.battery],
+      ['上网', wrapPhrases([...net, ...trafficUse]), ['net_kind', 'carrier', 'ssid']],
+      ['存储', storage + (growth ? `<small>${growth}</small>` : '') + (pendingStorage ? `<small class="accumulating-note">${pendingStorage}</small>` : ''), ['storage_free', 'storage_total'], m.storage_free],
+      ...(memory ? [['内存', memory, ['memory_used', 'memory_total'], m.memory_used]] : []),
+      ...(offline ? [[screenLabel, textPhrases([duration, unlocks]), ['screen_on', 'unlocks']]] : []),
     ];
     paintHTML(p.kv, unknown ? '' : rows.map(([label, html, ids, status]) => {
       const warn = ['amber', 'red'].includes(U.status(status).tone), cutoff = readingTimes(ids);
       // 每行和电脑卡能点的行一个样子：名字后带“ ›”，读数整块是链接、整行能点，到手机页对应那一组；“问情况”按钮放在链接外面（M708）
       const group = { 电量: 'battery', 上网: 'network', 存储: 'storage', 内存: 'storage' }[label] || (ids.includes('screen_on') ? 'usage' : '');
       const title = group ? `<span class="kv__label">${esc(label)} ›</span>` : esc(label);
-      const reading = `${html}${cutoff ? ` <small>${cutoff}</small>` : ''}`;
+      const reading = `${html}${cutoff.length ? ` <small>${wrapPhrases(cutoff)}</small>` : ''}`;
       return `<div class="kv__row">${lamp(status)}<dt>${title}</dt><dd>${group ? `<a class="kv__link" href="${esc(href('phone'))}#grp-${group}" aria-label="${esc(label)}，查看详情">${reading}</a>` : reading}${warn ? U.actions({ id: `phone-${ids[0]}`, text: `${label} ${sp(html.replace(/<[^>]*>/g, ''))}` }, [{ kind: 'copy', label: '问情况', intent: 'ask' }]) : ''}</dd></div>`;
     }).join(''));
     const receivedAt = received?.last_at;
     const arrival = receivedAt ? lastState?.offline ? `上次收到 ${recordStamp(receivedAt)}` : `${U.ago(receivedAt, lastState?.now || at)}收到` : '还没收到数据';
-    const note = reason || (!offline && !unknown ? join([connection || U.collectionText('连接线路'), arrival, received?.complete30 === true ? '近 30 天收全了' : received?.complete30 === false ? '' : U.collectionText('近 30 天', received)]) : '');
-    p.note.hidden = !note;
-    paintHTML(p.note, `${reason && !offline ? lamp(received?.gap) : ''}<span class="card__note-text">${reason && !offline && connection ? esc(connection) + ' · ' : ''}${U.fieldHtml(typeof note === 'string' ? note.replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, (_, m, d) => `${m.padStart(2, '0')}-${d.padStart(2, '0')}`) : note, { name: '手机情况', kind: viewer })}</span>${reason ? U.actions({ id: 'phone', text: reason }, [{ kind: 'copy', label: '问情况', intent: 'ask' }]) : ''}`);
+    const connected = !offline && (!unknown || reason) && (connection || !reason && U.collectionText('连接线路'));
+    const notes = reason ? [reason] : offline || unknown ? [] : [arrival,
+      received?.complete30 === true ? '近 30 天收全了' : received?.complete30 === false ? '' : U.collectionText('近 30 天', received)];
+    const noteParts = notes.filter(Boolean).map(value => U.fieldHtml(typeof value === 'string'
+      ? sp(value).replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, (_, m, d) => `${m.padStart(2, '0')}-${d.padStart(2, '0')}`) : value, { name: '手机情况', kind: viewer })).filter(Boolean);
+    if (connected) noteParts.unshift(connectionLine(sp(connected)));
+    p.note.hidden = !noteParts.length;
+    const canLink = noteParts.length && !noteParts.some(part => part.includes('<button'));
+    if (canLink) noteParts[noteParts.length - 1] = U.withChevron(noteParts.at(-1), true);
+    const noteText = wrapPhrases(noteParts);
+    const noteLink = canLink ? `<a class="card__note-text head__tail--link" href="${esc(route('/live/phone/#grp-collect'))}">${noteText}</a>`
+      : `<span class="card__note-text">${noteText}</span>`;
+    paintHTML(p.note, `${reason && !offline ? lamp(received?.gap) : ''}${noteLink}${reason ? U.actions({ id: 'phone', text: reason }, [{ kind: 'copy', label: '问情况', intent: 'ask' }]) : ''}`);
   }
 
-  function shortRow(it, sub, link, status = it, mark = '', ask = false) {
+  function shortRow(it, sub, link, status = it, { fresh = '', mark = '', ask = false } = {}) {
     const own = /\/backup\//.test(link || '') ? '资料' : /\/issue\//.test(link || '') ? 'AI 事项' : /\/project\//.test(link || '') ? '项目变化' : '自动任务';
     const fields = (Array.isArray(it.name) ? it.name : [it.name || it.text || it]).map(v => ({ visibility: it.visibility, public: it.public, rewrite: it.rewrite, ...(v && typeof v === 'object' ? v : { text: v }) }));
-    const names = fields.map((field, i) => U.fieldHtml(field, { name: fields.length > 1 ? i ? '变化' : '项目' : own, place: 'label', kind: viewer })).join(' · '), hidden = viewer === 'public' && fields.some(f => f.visibility === 'owner' || f.public === 'owner' || f.hidden);
-    const linkedNames = own === '资料' ? names.replace(/(AI 恢复上下文|&[\w#]+;|.)?$/u, '<span class="l1-unit">$1 ›</span>') : `${names} ›`;
-    const label = hidden ? `<span class="row__title">${names}</span>` : link ? `<a class="home-detail-link" href="${esc(route(link))}">${linkedNames}</a>` : names;
+    const parts = fields.map((field, i) => U.fieldHtml(field, { name: fields.length > 1 ? i ? '变化' : '项目' : own, place: 'label', kind: viewer }));
+    const names = wrapPhrases(parts), hidden = viewer === 'public' && fields.some(f => f.visibility === 'owner' || f.public === 'owner' || f.hidden);
+    const change = !hidden && own === '项目变化' && parts.length === 2 && parts[1];
+    const withArrow = parts.map((part, i) => i === parts.length - 1 ? own === '资料'
+      ? part.replace(/(AI 恢复上下文|&[\w#]+;|.)?$/u, '<span class="l1-unit">$1 ›</span>') : `${part} ›` : part);
+    const label = hidden ? `<span class="row__title">${names}</span>`
+      : change ? wrapPhrases([`<a href="${esc(route(link))}">${parts[0]}</a>`, `<a class="home-detail-link" href="${esc(route(link + '#changes'))}">${parts[1]}&nbsp;<span class="live-unit">›${fresh}</span></a>`])
+      : link ? `<a class="home-detail-link" href="${esc(route(link))}">${wrapPhrases(withArrow)}</a>` : names;
     const notes = fields.map(field => U.fieldHtml({ ...field, value: null, text: null, label: null }, { name: own, kind: viewer })).filter(Boolean);
-    const note = [...new Set(notes)].join(' '), subHtml = (Array.isArray(sub) ? sub : [sub]).filter(Boolean).map(v => U.fieldHtml(v, { name: '说明', kind: viewer })).join(' · ');
-    return { key: it.id, cls: 'row row--flat', html: `${lamp(status)}<div class="row__text"><p class="row__main">${label}${note ? ` <span class="head__rewrite">${note}</span>` : ''}${mark}</p>${subHtml ? `<p class="row__sub">${subHtml}</p>` : ''}</div><div class="row__acts">${U.actions(it, ask && !it.actions?.length ? [{ kind: 'copy', label: '问情况', intent: 'ask' }] : it.actions)}</div>` };
+    const note = [...new Set(notes)].join(' '), subHtml = wrapPhrases((Array.isArray(sub) ? sub : [sub]).filter(Boolean).map(v => U.fieldHtml(v, { name: '说明', kind: viewer })));
+    return { key: it.id, cls: 'row row--flat', html: `${lamp(status)}<div class="row__text"><p class="row__main">${label}${note ? ` <span class="head__rewrite">${note}</span>` : ''}${change ? '' : fresh}${mark}</p>${subHtml ? `<p class="row__sub">${subHtml}</p>` : ''}</div><div class="row__acts">${U.actions(it, ask && !it.actions?.length ? [{ kind: 'copy', label: '问情况', intent: 'ask' }] : it.actions)}</div>` };
   }
   function paintBatchCards(data) {
     for (const id of ['agents', 'automation', 'ledger']) {
@@ -1278,7 +1353,8 @@
       el.hidden = !rows.length;
       paintList(el, rows, { animate: false });
     }
-    if (view.waitingNames?.length) paintHTML(p.more, `另 ${view.waitingNames.length} 类在等：${esc(view.waitingNames.join('、'))}`, false);
+    if (view.waitingNames?.length) paintHTML(p.more, `另 ${view.waitingNames.length} 类在等：${view.waitingNames.map((name, i, names) =>
+      keepWord(name + (i < names.length - 1 ? '、' : ''))).join('<wbr>')}`, false);
     p.summary.hidden = !view.footer;
     paintHTML(p.summary, view.footer || '', false);
     Light.tone(card, offline ? 'off' : { owner: 'amber', ok: 'green', repair: 'blue', off: 'off' }[view.tone]);
@@ -1340,7 +1416,8 @@
       const title = Number.isInteger(d.projects.total) ? [`共 ${d.projects.total} 个项目`, counts] : counts;
       paintHTML(parts.projects.head, cardHead(typeof title === 'string' ? title.replace(/\s*·\s*\d+\s*个冻结/, '') : title, '项目', { lamp: false, href: href('projects') }));
     }
-    const changes = (d.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`, '', fresh('project-changes', c.at) + projectTag(c.project)));
+    const changes = (d.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`, '',
+      { fresh: fresh('project-changes', c.at), mark: projectTag(c.project) }));
     if (!changes.length && ['unknown', 'partial', 'stale'].includes(d.projects.changes_q)) changes.push({ key: 'unread', cls: 'row row--flat', html: '<p class="row__text row__sub">项目变化正在重试</p>' });
     paintList(parts.projects.changes, changes);
     const changesStatus = parts.projects['changes-status'], cutoff = d.projects.changes_at;
@@ -1407,12 +1484,12 @@
     const last = [row?.recorded_at, unread?.recorded_at].find(timed), until = stutterThrough(row, unread);
     const unit = text => `<span class="live-unit">${esc(text)}</span>`;
     if (row?.read_error || unread?.read_error) {
-      if (last) return unit(`卡顿上次有效帧 ${recordStamp(last)}`);
+      if (last) return [unit(`卡顿上次有效帧 ${recordStamp(last)}`)];
     } else if (noStutterFrames(row, unread)) {
       const reason = '<span class="l1-unit stutter-frame-note">卡顿判不了：这段前台程序没出合格的帧</span>';
-      return until ? `${reason} · ${unit(`数据到 ${U.time(until)}`)}` : '';
-    } else if (last || until) return '';
-    return `<span class="live-unit">卡顿 · ${row?.read_error || unread?.read_error ? '正在重试' : '加载中'}</span>`;
+      return until ? [reason, unit(`数据到 ${U.time(until)}`)] : [];
+    } else if (last || until) return [];
+    return ['卡顿', row?.read_error || unread?.read_error ? '正在重试' : '加载中'];
   }
   function paintStatus(id, data) {
     const p = parts[id], end = cutoffAt(id, data), stamp = recordStamp(end, data?.at_precision);
@@ -1449,7 +1526,7 @@
     const readingLabel = html => hasReadingGroups ? `<span class="l1-unit">${html}</span>` : html;
     const lacking = hasReadingGroups && Array.isArray(data?.missing_readings) ? [...new Set(data.missing_readings.map(g => sp(U.fieldText(g?.name ?? g, viewer)).trim()).filter(name => name && !(temperatureFresh && name === 'CPU 温度')))] : [];
     const stutterMissing = id === 'computer' && lacking.includes('卡顿');
-    const stutterNote = stutterMissing ? stutterGapNote(data) : '';
+    const stutterNote = stutterMissing ? stutterGapNote(data) : [];
     if (stutterMissing) lacking.splice(lacking.indexOf('卡顿'), 1);
     const plain = text => sp(String(text).replace(/<[^>]*>/g, '')).trim();
     const savedReading = text => plain(text).match(/^(最近一次记录于\s+(?:(?:\d{4}-)?\d\d-\d\d\s+)?\d\d:\d\d)(?:[，,](?:此后没有新读数))?[。.]?$/)?.[1] || '';
@@ -1485,22 +1562,36 @@
     }
     const grayNote = grayTotal > 0 && `读不准：${graySummary.join('；')}${grayTotal > 2 ? ` 等 ${grayTotal} 项` : ''}`;
     const state = U.status(['ledger', 'projects'].includes(id) ? null : gray || id === 'needs' ? { ...data, gray_count: 0 } : data, { showZeroFixing: id === 'needs' });
+    let statusParts = (state.note || staleText).split(/ · (?![^<]*>)/);
     // M1010：电脑卡的“N 项要处理”写出是什么事；卡小，一件时写“要处理：”加那句说明（和电脑页页顶同一句，如“有防火墙配置未启用”），没说明写组名，几件时只列组名
     const sure = id === 'computer' && Array.isArray(data?.attention_summary?.confirmed) ? data.attention_summary.confirmed : [];
     if (sure.length && sure.length === data.attention_count && state.note) {
       const name = g => readingLabel(U.fieldHtml(g.name, { name: '检测分组', kind: viewer }));
       const said = g => { const why = g.reason ?? g.why; return sp(U.fieldText(why, viewer) || '').trim() ? U.fieldHtml(why, { name: '异常说明', kind: viewer }) : name(g); };
       // 这一句用电脑页页顶“已确认异常”那行同一个颜色和字重，一眼看得出；旁边的说明照旧浅灰
-      const text = `<b>${sure.length === 1 ? `要处理：${said(sure[0])}` : `${sure.length} 项要处理：${sure.slice(0, 3).map(name).join('、')}${sure.length > 3 ? ' 等' : ''}`}</b>`;
+      const destinations = { stutter: '/live/computer/#grp-stutter', network: '/live/computer/#grp-network', disk: '/live/storage/#disks-card', protection: '/live/security/#grp-protection' };
+      const linked = (g, html, wrap = false) => destinations[g.key] && !html.includes('<button')
+        ? `<a class="head__tail--link" href="${esc(route(destinations[g.key]))}"${wrap ? ' style="display:inline-block;max-inline-size:100%;vertical-align:top"' : ''}>${U.withChevron(html, wrap)}</a>` : html;
+      const groups = sure.slice(0, 3).map(g => linked(g, name(g)));
+      // 冒号标签跟着第一组读；带箭头的组之后另起一段，同行时隔一个分隔空当，折行时整组换到下一行。
+      const pieces = [`${sure.length} 项要处理：${groups[0]}`];
+      for (let i = 1; i < groups.length; i++) {
+        if (groups[i - 1].startsWith('<a ')) pieces.push(groups[i]);
+        else pieces[pieces.length - 1] += '、' + groups[i];
+      }
+      if (sure.length > 3) pieces[pieces.length - 1] += ' 等';
+      const text = sure.length === 1 ? [`<b>要处理：${linked(sure[0], said(sure[0]), true)}</b>`] : pieces.map(piece => `<b>${piece}</b>`);
       const reason = plain(U.fieldHtml(data.why, { name: '状态说明', kind: viewer }));
       const repeatedReason = sure.length === 1 && reason === plain(said(sure[0]));
-      state.note = state.note.split(' · ').map(part => /^\d+ 项要处理$/.test(sp(part).trim()) ? text : repeatedReason && plain(part) === reason ? '' : part).filter(Boolean).join(' · ');
+      statusParts = statusParts.flatMap(part => /^\d+ 项要处理$/.test(sp(part).trim()) ? text : repeatedReason && plain(part) === reason ? [] : [part]);
     }
     // M666：缺读数两版都写出缺的组名：“2 组待补读数 · 卡顿、程序身份筛查”（字段 data.computer / data.phone 的 missing_readings）
     // 相邻几组原因一样时并成一句，写在最后一组后面（“CPU 温度、磁盘余量、网络丢包（最近一次记录于 10:26，此后没有新读数）”），不每组各写一遍（r83 返修第三轮）
     const lackReasons = lacking.map(name => lackWhy.get(name) && U.fieldText(lackWhy.get(name), viewer).trim() ? U.fieldHtml(lackWhy.get(name), { name: '缺数原因', kind: viewer }) : '');
     const lackTitle = `${lacking.length} 组待补读数`;
-    const lackNote = lacking.length ? `${lackTitle} · ${lacking.map((name, i) => keepWord(name) + (lackReasons[i] && lackReasons[i] !== lackReasons[i + 1] ? `（${lackReasons[i]}）` : '')).join('、')}` : '';
+    // 每组（连同它的括号原因和顿号）各是一段，跟在标题后面照常接排，放不下时整组换行；顿号后面不画分隔点，顿号收窄半字，免得和段间空当叠成一大块空白。
+    const lackNote = lacking.length ? [lackTitle, ...lacking.map((name, i) => fittedLine(keepWord(name) +
+      (lackReasons[i] && lackReasons[i] !== lackReasons[i + 1] ? `（${lackReasons[i]}）` : '') + (i < lacking.length - 1 ? '<span style="letter-spacing:-.5em">、</span>' : '')))] : [];
     // 卡头另写的“最近一次记录于 10:26”这类话，某组待补读数的原因里已经写过，就不再单独写一遍（一项只说一次）
     const lackSaid = lackReasons.map(r => sp(String(r).replace(/<[^>]*>/g, ''))), saidInLack = text => { const t = sp(String(text).replace(/<[^>]*>/g, '')).trim(); return !!t && lackSaid.some(r => r.includes(t)); };
     p.head.querySelector(':scope > .lamp')?.remove();
@@ -1509,7 +1600,7 @@
       if (id === 'phone' && lastState?.offline) p.head.firstElementChild.dataset.tone = 'gray';
     }
     if (id === 'backups' && data?.attention_count > 1 && U.fieldText(data.why, viewer).trim().endsWith(`等 ${data.attention_count} 项`)) {
-      state.note = state.note.split(' · ').filter(part => part !== `${data.attention_count} 项要处理`).join(' · ');
+      statusParts = statusParts.filter(part => part !== `${data.attention_count} 项要处理`);
     }
     const chatGap = id === 'chats' && (state.tone === 'gray' || gray) && chatGapNote(data, chatStamps.length ? '' : chatReading);
     const alreadyDated = text => [...oldDetails].some(reason => sameNote(reason, text));
@@ -1522,13 +1613,14 @@
       shownCutoffs.push(value);
       return false;
     };
-    const note = typeof chatGap === 'string' ? [chatGap, ...(state.note || '').split(' · ').filter(text => /项要处理$|^AI 在修/.test(sp(text))), !chatGap && cutoff].filter(Boolean).join(' · ')
-      : [lackNote, stutterNote, ...(state.note || staleText).split(' · ').filter(text => !redundantCutoff(text) && !((lackNote || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text)), grayNote, alreadyDated(cutoff) ? '' : cutoff].filter(Boolean).join(' · ');
-    p.status.dataset.missingGroups = lackNote || stutterNote ? 'yes' : '';
-    // “·”前用不断行空格，折行时“·”跟着前一段，不挂到下一行开头（r83 返修第三轮复看）
-    const groupedNote = ['computer', 'needs'].includes(id) ? U.itemTextUnits(note) : note;
-    const statusHtml = hasReadingGroups ? groupedNote.replace(/ · /g, '\u00a0· ') : groupedNote;
-    p.status.hidden = !note; paintHTML(p.status, id === 'computer' ? keepComputerWords(statusHtml) : statusHtml);
+    const note = typeof chatGap === 'string' ? [chatGap, ...statusParts.filter(text => state.note && /项要处理$|^AI 在修/.test(sp(text))), !chatGap && cutoff]
+      : [...lackNote, ...stutterNote, ...statusParts.filter(text => !redundantCutoff(text) && !((lackNote.length || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text)), grayNote, alreadyDated(cutoff) ? '' : cutoff];
+    p.status.dataset.missingGroups = lackNote.length || stutterNote.length ? 'yes' : '';
+    const statusHtml = wrapPhrases(note.filter(Boolean).map((text, i, phrases) => ({
+      html: ['computer', 'needs'].includes(id) ? U.itemTextUnits(text) : text,
+      separator: (id !== 'computer' || !/›(?:<\/span>)?<\/a><\/b>$/.test(phrases[i - 1])) && !/、(?:<\/span>)*$/.test(phrases[i - 1] || ''),
+    })));
+    p.status.hidden = !statusHtml; paintHTML(p.status, id === 'computer' ? keepComputerWords(statusHtml) : statusHtml);
     Light.tone(cards[id], cardTone(id, data, state));
   }
   const headline = (it, withLabel = true) => {
@@ -2019,7 +2111,7 @@
       renderCards(d);
       const published = timed(d.published) ? `网站上次发布 ${changeTime(d.published)}` : '';
       parts.projects.published.hidden = !published;
-      paintHTML(parts.projects.published, published && d.projects.site_project_id ? `<a class="more" href="${esc(route(`/live/project/?id=${encodeURIComponent(d.projects.site_project_id)}`))}">${keepWord(published + ' ›')}</a>` : published);
+      paintHTML(parts.projects.published, published && d.projects.site_project_id ? `<a class="more" href="${esc(route(`/live/project/?id=${encodeURIComponent(d.projects.site_project_id)}#website-status`))}">${keepWord(published + ' ›')}</a>` : published);
       for (const card of Object.values(cards)) labelCard(card);
       document.querySelectorAll('.board .card__head,.board .row__text,.board .row__main,.board .rows>.row>.row__sub,.board .kv__row,.board .card__note,.board .project-cell small').forEach(el => { el.title = (el.matches('#chats .row__text') ? el.querySelector('.row__main')?.textContent || '' : el.textContent).trim(); });
       seen.done(at);
@@ -2166,7 +2258,12 @@
     }
     if (!revoked) hardwareOverlay ||= changed;
     if (!changed && temperatureCurrent === freshTemperature(computerTemperature(computer))) return;
-    const render = () => { renderComputer(computer, home.screen, home.phone); paintStatus('computer', computer); };
+    const render = () => {
+      const height = cards.computer.offsetHeight;
+      renderComputer(computer, home.screen, home.phone);
+      paintStatus('computer', computer);
+      if (cards.computer.offsetHeight !== height) balanceHome();
+    };
     if (settling()) render(); else U.anchor(render);
   } });
 

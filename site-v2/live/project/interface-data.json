@@ -28,8 +28,8 @@
     ["/live/project/interfaces/pcconfig/03-thumb.webp", "/live/project/interfaces/pcconfig/03.webp", "手机上的自动宏：收到验证码自动复制、电脑剪贴板推到手机；MacroDroid 是别人做的 App（11月24日本人截图）", true, "手机自动宏"]
   ],
   "pc-panel-hub": [
-    ["/live/project/interfaces/pc-panel-hub/01-thumb.webp", "/live/project/interfaces/pc-panel-hub/01.png", "机箱竖屏这一刻的画面：时间天气、CPU、显卡、内存、硬盘读写和最忙的几个程序（11月26日 10:54，程序自己写出的那一帧）"],
-    ["/live/project/interfaces/pc-panel-hub/02-thumb.webp", "/live/project/interfaces/pc-panel-hub/02.webp", "曲面屏平时的样子：没事时只在壁纸上显示手机电量和时间（11月26日晚上，AI 在后台截）"]
+    [null, "/live/project/interfaces/pc-panel-hub/01.webp", "机箱竖屏实拍：时间、天气、CPU、显卡、内存、硬盘读写与程序排行。\n（12月1日 05:36，程序写出的一帧）", true, "12月1日 05:36 程序写出的一帧"],
+    [null, "/live/project/interfaces/pc-panel-hub/02.webp", "曲面屏平时的样子：没事时只在壁纸上显示手机电量和时间（11月26日晚上，AI 在后台截）", false, "平时的样子：没事时只在壁纸上显示手机电量和时间（11月26日晚上）"]
   ],
   "localocr": [
     ["/live/project/interfaces/localocr/01-thumb.webp", "/live/project/interfaces/localocr/01.webp", "原图：一张测试用的采购单，有标题、六列表格和合计"],

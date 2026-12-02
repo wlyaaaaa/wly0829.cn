@@ -3,7 +3,9 @@
   'use strict';
   const U = window.LiveUI, L = window.LiveLight, { esc } = U, $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search), hero = $('hero'), search = $('search');
-  if (params.has('fixture') && !new URL($('back').href).searchParams.has('fixture')) $('back').href += `?fixture=${encodeURIComponent(params.get('fixture'))}`;
+  const back = new URL($('back').href);
+  if (params.has('fixture') && !back.searchParams.has('fixture')) back.searchParams.set('fixture', params.get('fixture'));
+  $('back').href = back.pathname + back.search + '#grp-apps';
   let data = null, viewer = 'public', lit = false, linkOff = false, shown = 30;
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const pcOffline = () => linkOff || !!U.offline?.(), blank = () => pcOffline() ? '—' : U.collectionText();

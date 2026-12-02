@@ -415,6 +415,7 @@
   }
   function facts(d, kind) {
     const link = (url, value) => value ? `<a href="${esc(url)}">${value} ›</a>` : '';
+    const resultHref = typeof d.result_href === 'string' && /^\/live\/[\w/-]+\/(?:\?[^#]*)?#[\w-]+$/.test(d.result_href) && d.result_href;
     const project = typeof d.project === 'string' && d.project !== 'project-b9c775111c7c33539ba1941c'
       ? link(route('/live/project/', { id: d.project }), field(d.project_name, '项目名')) : field(d.project_name, '项目名');
     // M767：所属项目在访客版看不到的（后台标 visitor_labels.project_name），本人版在项目名后挂签
@@ -433,6 +434,7 @@
       ['谁配的', field(d.configured_by, '配置者')],
       ['所属项目', projectCell],
       typeof d.ledger_id === 'string' && ['关联账本', link(route('/live/issue/', { id: d.ledger_id }), '看这件事')],
+      kind === 'plan' && resultHref && ['结果去向', `<a href="${esc(route(resultHref))}">${U.withChevron('在实况里看结果')}</a>`],
     ].filter(row => row?.[1]);
     $('about-title').textContent = kind === 'pickup' ? '这个动作' : '这个任务';
     U.html($('facts'), rows.map(([k, v, css]) => {

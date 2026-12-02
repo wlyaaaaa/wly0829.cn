@@ -249,7 +249,7 @@
     if (b?.percent == null) return U.collectionText('电量', b || x);
     const old = b.q === 'stale' || b.stale === true || Number.isFinite(b.stale_after) && Number.isFinite(t) && (now - t) / 1000 > b.stale_after;
     const when = Number.isFinite(t) ? [U.date(b.at) !== U.date(now) && U.date(b.at), U.time(b.at)].filter(Boolean).join(' ') : '';
-    return `${old || laptopUnavailable(x) ? '上次读到的' : ''}电量 ${b.percent}%${b.charging ? ' · 接着电源' : ''}${when ? ` · ${when}` : ''}`;
+    return `${old || laptopUnavailable(x) ? '上次读到的' : ''}电量 ${b.percent}%${b.charging ? '\u00a0· 接着电源' : ''}${when ? `\u00a0· ${when}` : ''}`;
   };
   function hostRows(key) {
     const items = key === 'machine' ? [['os', '系统'], ['displays', '屏幕'], ['os-update', '系统更新']] : [['net', '连接']];
@@ -296,7 +296,7 @@
   const gb = v => v / 2 ** 30;
   const pressureLine = () => 'mem-pressure';
   const bucket = s => s?.id === 'disk-free' && s.chart_window?.bucket_seconds === DAY ? '日值'
-    : ({ hour_mean: '小时均值', minute_mean: '分钟均值', five_minute_sample: '每 5 分钟一次', daily_sustained_load_mean: '高负载日均', daily_load_mean: '上次高负载日均', daily: '日值' })[s?.aggregation] || (s?.group === '长期' ? '高负载日均' : span === '7d' ? '小时均值' : '分钟均值');
+    : ({ hour_mean: '小时均值', minute_mean: '分钟均值', five_minute_sample: matchMedia('(max-width: 960px)').matches ? '5\u00a0分钟一次' : '每\u00a05\u00a0分钟一次', daily_sustained_load_mean: '高负载日均', daily_load_mean: '上次高负载日均', daily: '日值' })[s?.aggregation] || (s?.group === '长期' ? '高负载日均' : span === '7d' ? '小时均值' : '分钟均值');
   const weaveBucket = () => span === '7d' ? '小时均值' : '分钟均值';
   const historyName = s => typeof s?.basis === 'string' && s.basis.includes(' · ') ? s.basis.split(' · ')[0] : OLD_HISTORY[s?.id];
   function hottestReadDisk() {
@@ -325,7 +325,7 @@
     const text = id === 'threads' ? `${Math.round(value).toLocaleString('en-US')} ${unit || '个'}` : id === 'net-loss' && unit === '%' && !Stat.partial(m) ? lossText(value) : Stat.partial(m) ? Stat.text(value, unit, m) : undefined;
     const origin = m.timestamp_basis === 'provider_read' ? '传感器读回' : '实测';
     const caption = disk ? (offline() ? '上次已读盘最高温' : '已读盘最高温')
-      : [id === 'net-jitter' ? '最近 15 次探测' : ratio ? '按已用／总容量' : '', (stale(m) || offline() || m.read_error === true ? '上次' : '') + origin].filter(Boolean).join(' · ');
+      : [id === 'net-jitter' ? '最近 15\u00a0次探测' : ratio ? '按已用／总容量' : '', (stale(m) || offline() || m.read_error === true ? '上次' : '') + origin].filter(Boolean).join('\u00a0· ');
     return { value, unit, at: stamp, caption, text, basis: m.basis, gap: Stat.gap(m) };
   }
   const sameBasis = (live, s) => !!live?.basis && s?.basis === live.basis;
@@ -369,7 +369,7 @@
       ? `高负载 ${duration.replaceAll(' ', '\u00a0')}` : '';
     const old = day?.state === 'not_read' || pointerTime == null && (stale(s) ||
       !long && s?.stale_after > 0 && Date.now() - Date.parse(stamp) > (period + s.stale_after) * 1000);
-    return { value: unit === 'B' ? gb(value) : value, unit: unit === 'B' || unit === 'GiB' ? 'GB' : unit, at: stamp, caption: [old ? '上次' : '', count, label].filter(Boolean).join(' · '), dateOnly: long };
+    return { value: unit === 'B' ? gb(value) : value, unit: unit === 'B' || unit === 'GiB' ? 'GB' : unit, at: stamp, caption: [old ? '上次' : '', count, label].filter(Boolean).join('\u00a0· '), dateOnly: long };
   }
   const DAY = 86400, BEIJING_OFFSET = 8 * 3600;
   const beijingDay = t => Math.floor((t + BEIJING_OFFSET) / DAY) * DAY - BEIJING_OFFSET;
@@ -913,6 +913,21 @@
   const refresh = () => keepWeavePosition(() => {
     if (readSavedCharts() !== savedChartPack) paintCharts(false);
     const list = groups(); board.set(list);
+    const disk = metric('disk-free');
+    const drive = [disk?.drive, disk?.note, disk?.label].find(value => typeof value === 'string' && /^[A-Z]\s*[:：]?\s*(?:盘(?:剩余)?)?$/i.test(value.trim()))?.trim()[0].toUpperCase();
+    const diskLinks = $('board').querySelector('[data-key="disk"] .grp__gf');
+    if (diskLinks) {
+      const target = drive ? `storage-disk-${drive}` : 'disks-card';
+      let link = diskLinks.parentElement.querySelector('[data-storage-jump]');
+      if (!link) {
+        link = document.createElement('a');
+        link.dataset.storageJump = '';
+        link.className = 'gf';
+        diskLinks.before(link);
+      }
+      link.href = route('/live/storage/') + '#' + target;
+      link.textContent = drive ? `看 ${drive} 盘 ›` : '每块盘 ›';
+    }
     // 沿用读完后的严重程度顺序，避免「在读」的组和读完的组交换位置。
     const priority = { red: 0, yellow: 1, ok: 2, none: 3 };
     pendingOrder = [...list].sort((a, b) => Number(!!a.adaptive) - Number(!!b.adaptive) || (priority[a.level] ?? 2) - (priority[b.level] ?? 2));
@@ -1057,7 +1072,22 @@
     }
     return up?.value && typeof up.value === 'object' ? up.value : up?.value != null ? `${Stat.text(up.value, up.unit, up)} · 连续开机${Stat.gap(up) ? ` · ${Stat.gap(up)}` : ''}` : tagText('cpu') || (offline() ? '电脑' : U.collectionText());
   }
-  const keepHeroWords = html => html.replace(/<[^>]*>|\d{1,2}:\d{2}(?::\d{2})?|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
+  // 首卡说明和窄窗的画上浮签只在词与词之间换行：词、时刻、数和单位各自连在一起，分隔点跟着前一个词、不落到行首（M1172、M1540）
+  const heroSeg = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
+  const heroKeep = /(\d{1,2}:\d{2}(?::\d{2})?|\d+(?:[.,]\d+)*\s?(?:[GMKT]?B(?:\/s)?|ms|[GM]?Hz|W|%|℃|小时|分钟|秒|天|个|项|组|次)(?![A-Za-z])|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|哪几个|卡顿|确认|读到|接手|运行)/;
+  const heroRun = run => {
+    if (run.length <= 4 || !heroSeg) return `<span class="live-unit">${run}</span>`;
+    const parts = [];
+    for (const { segment } of heroSeg.segment(run)) {
+      if (segment.length === 1 && parts.length && parts[parts.length - 1].length < 4) parts[parts.length - 1] += segment; else parts.push(segment);
+    }
+    return parts.map(part => part.length > 1 ? `<span class="live-unit">${part}</span>` : part).join('');
+  };
+  const heroWords = text => text.replace(/[\u3400-\u9fff]+/g, heroRun);
+  const keepHeroWords = html => html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token
+    : token.replaceAll(' · ', '\u00a0· ').replaceAll(' ›', '\u00a0›').split(heroKeep).map((part, i) => i % 2 ? `<span class="live-unit">${part}</span>` : heroWords(part)).join(''));
+  // 原来的写法：只把时刻和几个词连在一起。宽窗的画上浮签和串流说明照用，样子不变；窄窗的浮签才按词分（M1540）
+  const keepWideWords = html => html.replace(/<[^>]*>|\d{1,2}:\d{2}(?::\d{2})?|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
     token => token.startsWith('<') ? token : `<span class="live-unit">${token}</span>`);
   function renderCount(c) {
     const extra = ['yellow', 'red'].includes(computer?.stability?.level) ? [{ key: 'stability', name: '台式机稳定性', level: computer.stability.level, reason: computer.stability.text }] : [];
@@ -1093,8 +1123,14 @@
     const who = g => g.ai_fixing === true ? 'AI 已接手' : '还没有 AI 接手';
     const label = g => U.fieldHtml(g.name, { name: '检测分组' });
     // 已确认的那组写出是什么（用回包里同一句说明，如“防护状态：有防火墙配置未启用”），读到时刻和谁在处理放括号里；和安全页页顶同一种写法（M1010）
-    const said = g => { const why = g.reason ?? g.why, text = why == null ? '' : U.fieldText(why).trim(); return text && text !== U.fieldText(g.name).trim() ? '：' + U.fieldHtml(why, { name: '异常说明' }) : ''; };
-    const confirmed = groups.confirmed.map(g => g.key === 'network' ? networkLoss(g) : g).map(g => `${label(g)}${said(g)}（${[at(g) && esc(at(g)) + ' 读到', who(g)].filter(Boolean).join('，')}）`);
+    const said = g => { const why = g.reason ?? g.why, text = why == null ? '' : U.fieldText(why).trim(); return text && text !== U.fieldText(g.name).trim() ? U.fieldHtml(why, { name: '异常说明' }) : ''; };
+    const confirmed = groups.confirmed.map(g => g.key === 'network' ? networkLoss(g) : g).map(g => {
+      const name = label(g), reason = said(g);
+      const heading = g.key === 'protection'
+        ? `<a href="${esc(route('/live/security/') + '#grp-protection')}">${reason ? `${name}：<span style="display:inline-block;max-inline-size:100%;vertical-align:top">${U.withChevron(reason, true)}</span>` : U.withChevron(name)}</a>`
+        : name + (reason ? '：' + reason : '');
+      return `${heading}（${[at(g) && esc(at(g)) + ' 读到', who(g)].filter(Boolean).join('，')}）`;
+    });
     const unread = g => {
       if (readingRecovered(g.key, g)) return [];
       const m = LIGHT_READINGS[g.key] && metric(LIGHT_READINGS[g.key]);
@@ -1111,7 +1147,7 @@
         g.ai_fixing === true ? 'AI 在逐个核对'
           : screening && g.strong === 0 ? `这些线索待核对，眼下不用${you}处理。`
           : `下一步：交给 AI 逐个核对签名和安装位置，${you}不用自己查；现在还没有 AI 接手`].filter(Boolean);
-      return `<a href="${esc(href)}">${label(g)}${screening ? ' · 看是哪几个 ›' : ''}</a>（${esc(fields.join('；'))}）`;
+      return `<a href="${esc(href)}">${label(g)}${screening ? ' · ' + U.withChevron('看是哪几个') : ''}</a>（${esc(fields.join('；'))}）`;
     });
     // M666：后台给了缺组 missing_readings 就照它写（两版都写出缺的组名），能对上分组的带上次读到的时刻。
     const givenMissing = Array.isArray(computer?.missing_readings) ? [...new Set(computer.missing_readings.map(g => sp(U.fieldText(g?.name ?? g)).trim()).filter(Boolean))] : null;
@@ -1179,6 +1215,7 @@
       ? ['net-loss', '丢包'] : ['download', '下载'];
   }
   function renderTags() {
+    const narrow = matchMedia('(max-width: 1100px)').matches;
     const frame = hero.querySelector('.mach').getBoundingClientRect(), scale = Math.max(frame.width / 2000, frame.height / 667);
     const point = ([x, y]) => [(x / 100 * 2000 * scale - (2000 * scale - frame.width) / 2) / frame.width * 100, (y / 100 * 667 * scale - (667 * scale - frame.height) / 2) / frame.height * 100];
     const NAME = { cpu: 'CPU', gpu: '显卡', memory: '内存', disk: '磁盘', power: '整机', network: '网络' };
@@ -1192,10 +1229,10 @@
       const body = U.fieldHtml(text || empty, { name: NAME[t.key] }), marker = body.includes('live-mark');
       const shown = ['gpu', 'power'].includes(t.key) && !marker && typeof text === 'string' && text.includes('上次实测')
         ? `<span>${body.replaceAll('上次实测', '<span class="mach__tag-note">上次实测</span>')}</span>` : body;
-      return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><${marker ? 'span' : 'a'} class="mach__tag${text ? '' : ' is-none'}"${offline() && !text ? ' hidden' : ''}${marker ? '' : ` href="#grp-${go}" data-goto="${go}"`} style="left:${Math.min(94, Math.max(12, at[0]))}%;top:${at[1]}%">${U.status(reading, { small: true }).lamp}${keepHeroWords(shown)}</${marker ? 'span' : 'a'}>`;
+      return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><${marker ? 'span' : 'a'} class="mach__tag${text ? '' : ' is-none'}"${offline() && !text ? ' hidden' : ''}${marker ? '' : ` href="#grp-${go}" data-goto="${go}"`} style="left:${Math.min(94, Math.max(12, at[0]))}%;top:${at[1]}%">${U.status(reading, { small: true }).lamp}${(narrow ? keepHeroWords : keepWideWords)(shown)}</${marker ? 'span' : 'a'}>`;
     }).join(''));
     // 窄窗把长浮签折在插画里。宽窗沿用浮签的单行排版和原来的避让边界。
-    const narrow = matchMedia('(max-width: 1100px)').matches, body = hero.querySelector('.card__body');
+    const body = hero.querySelector('.card__body');
     const left = narrow ? frame.left + 12 : body.getBoundingClientRect().right - parseFloat(getComputedStyle(body).paddingRight) + 16;
     const right = (narrow ? frame.right : hero.querySelector('.card__glass').getBoundingClientRect().right) - 12;
     for (const tag of part('tags').querySelectorAll('.mach__tag:not([hidden])')) {
@@ -1280,7 +1317,8 @@
       const pc = x.pc || PC[x.id];
       const detail = { phone: '/live/phone/', secondary_laptop: '/live/laptop/' }[x.id];
       const connect = pc ? `<a class="dev-pill" href="/mcp/?pc=${esc(pc)}" data-needs-pc>${detail ? '远程连接 ›' : inner}</a>` : '';
-      const readingLink = `${reading} ›`;
+      // 窄于 1440 时状态按词连着折（“读不到”不拆开），› 不单独落到行首；整句包成一段，免得每个词在弹性布局里各占一格。宽窗照旧（M1172 同一病根）
+      const readingLink = !unavailable && matchMedia('(max-width: 1439px)').matches ? `<span>${devWords(reading)}\u00a0›</span>` : `${reading} ›`;
       const detailReading = unavailable ? `<span class="dev-laptop-unavailable">${readingLink.replace(/\d\d-\d\d \d\d:\d\d 起 ›/g, '<span>$&</span>')}</span>` : readingLink;
       const pill = detail ? `<a class="dev-pill" href="${esc(route(detail))}">${badge}${detailReading}</a>${connect}` : connect || `<span class="dev-pill">${inner}</span>`;
       const notes = [x.name, x.text].map(value => U.fieldHtml(value, { name: '设备信息' })).filter(html => html.includes('live-mark')).join(' ');
@@ -1291,11 +1329,12 @@
         const shown = rows.filter(row => ['host', 'storage', 'screens'].includes(row.group)).length + (rows.some(row => row.screen) ? 1 : 0);
         const former = rows.filter(row => row.group === 'former').length;
         // 数和单位不拆行（“32 GB”不折成“32 / GB”）。
-        const summary = rows.filter(row => row.brief).map(row => `<div><dt>${esc(row.label)}</dt><dd>${unitHtml(row.brief === true ? row.spec : row.brief, row.label)}</dd></div>`).join('');
+        const narrowSpec = matchMedia('(max-width: 1439px)').matches;
+        const summary = rows.filter(row => row.brief).map(row => `<div><dt>${esc(row.label)}</dt><dd>${tieDots(unitHtml(row.brief === true ? row.spec : row.brief, row.label), narrowSpec)}</dd></div>`).join('');
         return `<div class="dev-spec">${pill}${notes ? `<p class="row__sub">${notes}</p>` : ''}
           <dl class="desktop-config__summary">${summary}</dl>
           <button class="desktop-config__action" type="button" aria-controls="desktop-config" aria-expanded="${!hardwarePane.hidden}" data-desktop-config-toggle>
-            <span>全部配置（${shown} 项${former ? `，另有以前的主屏 ${former} 台` : ''}）</span><span>收起</span><span aria-hidden="true">›</span></button></div>`;
+            <span>全部配置（${shown}\u00a0项${former ? `，另有以前的主屏 ${former}\u00a0台` : ''}）</span><span>收起</span><span aria-hidden="true">›</span></button></div>`;
       }
       let hw = [].concat(x.hw || []).filter(Boolean).flatMap(s => typeof s === 'object' ? [s] : sp(s).split(' · '));
       if (x.id === 'main') for (const [id, label] of [['gpu-model', '显卡'], ['cpu-model', 'CPU']]) { const m = metric(id); if (m?.value && !hw.some(s => typeof s === 'object' && s.hidden_what && s.hidden_what === m.value.hidden_what || typeof s === 'string' && (s.startsWith(label + '：') || s.startsWith(label + ':') || sp(m.value).startsWith(s) || s.includes(sp(m.value))))) hw.unshift(typeof m.value === 'object' ? m.value : `${label}：${sp(m.value)}`); }
@@ -1337,6 +1376,25 @@
       : x.id === 'phone' && x.presence?.state === 'offline' ? x.offline_since : null;
     return Number.isFinite(Date.parse(since)) ? `${stamp(since)} 起离线` : '';
   }
+  // 分隔点跟着前一个词、不落到行首：只把文字里“ · ”前面的空格换成不折行的空格，标签不动，宽窗样子不变（首卡设备规格）。
+  // 窄于 1440 时另外：带连字符的型号（DDR5-6400、SFX-L）连成一个，不从连字符处折；数和后面的汉字单位（16 核、32 线程）连着。宽窗不做，包了字的像素会变
+  // 设备格里的状态按词分开连着：单字跟后面以“不”开头的词连成一个（读不到、连不上），别的单字跟前一个词；私事标记过的原样
+  function devWords(html) {
+    if (!heroSeg || html.includes('live-mark')) return html;
+    return html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token : token.replace(/[\u3400-\u9fff]+/g, run => {
+      const words = [...heroSeg.segment(run)].map(x => x.segment), parts = [];
+      for (let i = 0; i < words.length; i++) {
+        if (words[i].length === 1 && words[i + 1]?.startsWith('不')) words[i + 1] = words[i] + words[i + 1];
+        else if (words[i].length === 1 && parts.length) parts[parts.length - 1] += words[i];
+        else parts.push(words[i]);
+      }
+      return parts.map(part => `<span class="live-unit">${part}</span>`).join('');
+    }));
+  }
+  function tieDots(html, narrow = false) {
+    return html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token
+      : (narrow ? token.replace(/(\d) (?=[\u3400-\u9fff])/g, '$1\u00a0').replace(/[0-9A-Za-z]+(?:-[0-9A-Za-z]+)+/g, '<span class="computer-unit">$&</span>') : token).replaceAll(' · ', '\u00a0· '));
+  }
   function unitHtml(text, name = '硬件信息') { const body = U.fieldHtml(text, { name }); return body.includes('live-mark') ? body : body.replace(/踏雪|\d+(?:[.,]\d+)*\s*(?:[GMKT]B|ms|GHz|MHz|Hz|℃|次|个|%)/g, '<span class="computer-unit">$&</span>'); }
   function mainMcpResults(results) {
     const group = (title, entries) => {
@@ -1364,7 +1422,7 @@
       const nameNote = [x.name, x.state].map(value => U.fieldHtml(value, { name: '远程入口' })).filter(html => html.includes('live-mark')).join(' · ');
       const stamp = readingStamp(x.state === 'online' && x.authenticated_at || x.at), stampText = stamp && `${esc(stamp)} ${probed ? '探测' : '实测'}`;
       // 串流和旁边两条 MCP 一样标上读到的时刻（M759）。
-      if (x.connection_type === 'moonlight') return `<div class="dev-spec" id="moonlight-stream" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub">${[nameNote, stampText, ...[x.host, x.connect_hint].filter(Boolean).map(value => keepHeroWords(U.fieldHtml(value, { name: '串流连接信息' })))].filter(Boolean).join(' · ')} <a class="more" href="${esc(route('/live/project/?id=sunshine-remote-streaming'))}#now">串流细节 › 随身桌面</a></p>${x.streaming ? window.ComputerDraw10?.streaming(x.streaming, netViewer, streamProject) || '' : ''}</div>`;
+      if (x.connection_type === 'moonlight') return `<div class="dev-spec" id="moonlight-stream" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub">${[nameNote, stampText, ...[x.host, x.connect_hint].filter(Boolean).map(value => keepWideWords(U.fieldHtml(value, { name: '串流连接信息' })))].filter(Boolean).join('\u00a0· ')} <a class="more" href="${esc(route('/live/project/?id=sunshine-remote-streaming'))}#now">串流细节\u00a0› 随身桌面</a></p>${x.streaming ? window.ComputerDraw10?.streaming(x.streaming, netViewer, streamProject) || '' : ''}</div>`;
       // MCP 接口本身只认 AI 客户端，浏览器打开是一页 405；“MCP 地址”改去连接电脑页，那里写着地址和怎么连。
       const mcpPage = isMcp && !localLink && route(`/mcp/?pc=${x.id === 'secondary-mcp' ? 'sub' : 'main'}`);
       const label = localLink ? '连接电脑 ›' : isMcp ? 'MCP 地址和连法 ›' : href;
