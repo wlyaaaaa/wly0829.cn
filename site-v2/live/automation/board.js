@@ -847,8 +847,11 @@
     }
   }
   function automationReading(d) {
-    const r = Live.automaticResult?.(d?.automatic_results?.['06'], {failure: '没更新'});
-    return r ? `<span class="au-automatic-reading"><b>自动任务读数（每分钟更新）</b>　${esc(r.inline)}</span>` : '';
+    const row = d?.automatic_results?.['06'];
+    // 这份读数出错就是发布停了、手上还是旧的那份：照实写停了和手上那份几点的，不把程序报错码摆到页顶；各任务自己的成败在表里照旧
+    const last = row?.state === 'error' && Live.automaticTime?.(dispatchReadingAt(d));
+    const text = row?.state === 'error' ? `实况读数停止更新${last ? ` · 上次读到 ${last}` : ''}` : Live.automaticResult?.(row, {failure: '没更新'})?.inline;
+    return text ? `<span class="au-automatic-reading"><b>自动任务读数（每分钟更新）</b>　${esc(text)}</span>` : '';
   }
   function heading(d) {
     const at = dispatchReadingAt(d), stamp = T.stamp(at), interval = d?.dispatch?.interval_seconds;
