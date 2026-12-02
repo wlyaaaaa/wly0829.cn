@@ -121,6 +121,8 @@
 #changes .pj-item--change .pj-at { font-size: 13px; line-height: 23px; color: #6b6a64; }
 #changes .pj-list-group .list { border-bottom: 0; }
 #active .pj-card .pj-fig__v.is-long .pj-stat-piece { display: inline; white-space: normal; }
+/* 卡上一句话只在标点和空格处换行，不把“一起”这类词拆到两行；一段长过整行才硬断（M1240） */
+#active .pj-card .pj-fig__v.is-long .pj-stat-piece { word-break: keep-all; overflow-wrap: anywhere; }
 /* 窗口不到 1280 宽时，整句读数不再两行截断，按正文字号写、不加粗；一句短话放不下也换行，不切掉（M248）。1440 宽和手机（按 1440 等比缩小）不受影响 */
 @media (max-width: 1279px) { #active .pj-card .pj-fig__v.is-long { display: block; -webkit-line-clamp: unset; font-size: 14px; font-weight: 400; line-height: 21px; } #active .pj-card .pj-fig__v:not(.is-long) { white-space: normal; overflow-wrap: anywhere; } #active .pj-card .pj-fig__v:not(.is-long) .pj-stat-piece { display: inline; white-space: normal; } }
 /* 下面几块和画册一套：大标题加绿条；本地还没推的改动排成小卡，有没推提交的放大排前；成品按项目一张卡；变化卡片按内容多少自然排两栏。 */
@@ -205,8 +207,8 @@
 <meta property="og:description" content="查看各个项目的当前状态和需要关注的进展。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7238f8afcd2f2ab0d3dfd51fb63a1ccfc02ea08052ab8c855b30878d3d49f385/%E5%85%AC%E7%94%A8/fonts/ui-e2e78713f0ef3aed.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f201c5d120e928b4815a05563ffa530bf0aca529fcf6f3b9699851341b7cb662/%E5%85%AC%E7%94%A8/fonts/live-51d5b3f0b8919800.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dad0271b886f08518c5d6fdb67e0d8dfe9280296efcd12519b5fc8acedd47e98/%E5%85%AC%E7%94%A8/fonts/ui-37dd71bf00ac63c7.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/000bfd3caa1b3c0b9944e2a441600fe32773dc98f4a54d48c183657b5a14c32b/%E5%85%AC%E7%94%A8/fonts/live-19285e13b56cb903.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body class="page page--live page--l2"><header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">

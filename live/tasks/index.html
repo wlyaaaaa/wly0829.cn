@@ -51,12 +51,18 @@
 #upcoming .row { grid-template-columns: 100px minmax(0, 1fr); min-height: 0; padding: 4px 0; font-size: 13px; line-height: 18px; }
 #upcoming .row__meta { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #upcoming summary { margin-top: 6px; font-size: 13px; }
-.page--tasks .lb-card__sub { display: block; overflow: visible; text-wrap: pretty; }
+/* 分组卡说明以任务名为单位折行，只在顿号后面换行；一个任务名比整行还长时才在它里面断，先断在空格处，最后才从字中间断（M1575） */
+.page--tasks .lb-card__sub { display: block; overflow: visible; text-wrap: pretty; word-break: keep-all; overflow-wrap: anywhere; }
+.page--tasks .lb-card__sub .task-sub-name { display: inline-block; max-width: 100%; }
 .page--tasks .lb-card__sub:empty { display: none; }
-.page--tasks .lb-card[data-key="unregistered"] .lb-card__sub { overflow-wrap: anywhere; }
 .page--tasks .lb-card__head { min-height: 98px; padding-right: calc(34% + 14px); }
+/* 窄于 1920 时同一排卡头一样高，高度由 page.js 的 evenHeads 按这一排最高的那张给（M1575） */
+@media (width < 1920px) { .page--tasks .lb-card__head { min-height: max(98px, var(--task-head-h, 0px)); } }
 .page--tasks .lb-card__words { padding-right: 0; }
 .page--tasks .lb-card[data-art="daily"] .lb-card__head { padding-right: calc(32% + 10px); }
+/* 卡头字多、变高时，插画按高放大会伸到字底下（用途未登记的长编号压住插画，M878）：插画只在字栏右边那块里缩放，淡出的边照旧 */
+.page--tasks .lb-card__art { box-sizing: border-box; padding-left: calc(8% - 10px); background-origin: content-box; }
+.page--tasks .lb-card[data-art="daily"] .lb-card__art { padding-left: calc(10% - 6px); }
 .page--tasks #groups .lb { grid-auto-rows: auto; grid-auto-flow: row; row-gap: var(--lb-gap); }
 .page--tasks #groups .lb > .lb-card { align-self: stretch; grid-row-end: auto !important; }
 /* 有一张卡展开时，同一排别的卡不跟着拉长 */
@@ -80,6 +86,12 @@
 .page--tasks .task-compact .task-purpose { white-space: normal; overflow: visible; text-overflow: clip; text-wrap: pretty; }
 .task-compact .lb-cell--time > * { overflow: visible; }
 .task-compact .lb-cell--time > :is(time, small, [data-task-state]) { white-space: normal; overflow-wrap: normal; }
+/* 上次、下次运行的字（连同“（11-26 01:27 的数）”这类补充小字）同样只在标点和空格处折行（M1575）。窄于 1920 时下次运行一栏放不下一句没有标点的话（“会话状态变化时”），
+   改成两行折得一样长，不剩一个字单独一行；1920 起这一栏放得下，横屏保持原样 */
+.page--tasks .task-compact .lb-cell--time > :is(small, [data-task-state]) { word-break: keep-all; overflow-wrap: anywhere; }
+@media (width < 1920px) {
+  .page--tasks .task-compact .lb-cell--time:not(.task-last) > [data-task-state] { word-break: normal; text-wrap: balance; }
+}
 .task-compact .task-last > span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
 /* 已停用的下次运行只有“停用”，把多余列宽留给完整的上次结果。 */
 .page--tasks:not(.tasks--ai-today) .lb-card[data-key="disabled"] { --lb-row-cols: 10px minmax(0, 1fr) minmax(94px, .42fr) minmax(60px, .42fr) 64px; }
@@ -142,8 +154,8 @@ body.page--tasks .lb-row.notice-target { outline: 2px solid rgb(38 60 55 / .6); 
 <meta property="og:description" content="按用途查看 Windows 任务计划程序的登记、运行情况和最近变化。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7238f8afcd2f2ab0d3dfd51fb63a1ccfc02ea08052ab8c855b30878d3d49f385/%E5%85%AC%E7%94%A8/fonts/ui-e2e78713f0ef3aed.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f201c5d120e928b4815a05563ffa530bf0aca529fcf6f3b9699851341b7cb662/%E5%85%AC%E7%94%A8/fonts/live-51d5b3f0b8919800.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dad0271b886f08518c5d6fdb67e0d8dfe9280296efcd12519b5fc8acedd47e98/%E5%85%AC%E7%94%A8/fonts/ui-37dd71bf00ac63c7.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/000bfd3caa1b3c0b9944e2a441600fe32773dc98f4a54d48c183657b5a14c32b/%E5%85%AC%E7%94%A8/fonts/live-19285e13b56cb903.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body class="page page--live page--l2 page--board page--tasks"><header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">
@@ -188,6 +200,6 @@ body.page--tasks .lb-row.notice-target { outline: 2px solid rgb(38 60 55 / .6); 
 </div>
 <div id="groups"><p class="part" hidden data-keep>按用途</p><ul class="rows list" id="task-empty"><li class="row row--flat row--empty" data-key="wait"><span></span><p class="row__sub">加载中</p></li></ul></div>
 <button class="more" type="button" id="next" hidden data-needs-pc>还有更多 ›</button></main>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ec6fc82d1a52d96ceaf33e6aae6cab85f76a05443856fbf922a5b81780c496ca/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/28591f5a8b4cee1cbe6951f1860dc19d670b241bfec5e6bfbac50e1e7c84c125/live/_lib/live-client.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/eb00676cf2ba8bef9ce4223fcc20c93aff54a2efdb5130e3186976830fee0608/live/_lib/live-ui.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0b0ac15a1196e21faaba47127a219a29719d1a6457fc4ecf809608acb5bf42ae/live/_lib/live-light.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4459a693e49e035941555833437b0b39b48de72b98fc99735165d3648820cbdd/live/_lib/live-board.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ba537f4516d8775192a174551388abc55a2ebe4afe4dbd18340f5110a8e008bd/live/automation/presentation.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/889b5dbb978e2c386ade885762d6884d4ef9b0d242bbfd52222c7ebbec2fb68b/live/tasks/page.js"></script><script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ec6fc82d1a52d96ceaf33e6aae6cab85f76a05443856fbf922a5b81780c496ca/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/28591f5a8b4cee1cbe6951f1860dc19d670b241bfec5e6bfbac50e1e7c84c125/live/_lib/live-client.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/eb00676cf2ba8bef9ce4223fcc20c93aff54a2efdb5130e3186976830fee0608/live/_lib/live-ui.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0b0ac15a1196e21faaba47127a219a29719d1a6457fc4ecf809608acb5bf42ae/live/_lib/live-light.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4459a693e49e035941555833437b0b39b48de72b98fc99735165d3648820cbdd/live/_lib/live-board.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d43aafaeee0f6c2e0f2e92b42a88c38cdd798866daed0431134b2b3f3266ddb0/live/automation/presentation.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b9937cf689fe54be7a57a5b7616b72bf8aee779b9b466ddbc901b817f649a02a/live/tasks/page.js"></script><script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body></html>

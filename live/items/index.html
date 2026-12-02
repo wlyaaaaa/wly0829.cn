@@ -105,6 +105,8 @@
 .page--items .lbp-title p > span { display: inline-block; }
 .page--items #closed[data-wide] .lb-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
 .page--items #closed[data-wide] .lb-rows:not(:has(> .lb-item:nth-child(4))) { grid-template-columns: minmax(0, 1fr); }
+/* 窄栏（859 宽以下）按钮排到说明下面时，同一排两张卡等高，矮的那张按钮紧跟自己的说明，不沉到卡底（M1543）；宽栏按钮在右边，照旧 */
+@container (max-width: 859px) { .page--items #groups #closed[data-wide] .lb-item { align-content: start; } }
 .page--items #closed .lb-item:has(a.row__title) { position: relative; }
 .page--items #closed .lb-item a.row__title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: 1; }
 .page--items #closed .lb-item a.row__title:focus-visible { outline: none; }
@@ -188,8 +190,8 @@ body:has(.items-selection.is-open) .stage { padding-bottom:110px; }
 <meta property="og:description" content="查看需要本人决定或动手的事项，以及每件事的来由和处理步骤。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7238f8afcd2f2ab0d3dfd51fb63a1ccfc02ea08052ab8c855b30878d3d49f385/%E5%85%AC%E7%94%A8/fonts/ui-e2e78713f0ef3aed.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f201c5d120e928b4815a05563ffa530bf0aca529fcf6f3b9699851341b7cb662/%E5%85%AC%E7%94%A8/fonts/live-51d5b3f0b8919800.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dad0271b886f08518c5d6fdb67e0d8dfe9280296efcd12519b5fc8acedd47e98/%E5%85%AC%E7%94%A8/fonts/ui-37dd71bf00ac63c7.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/000bfd3caa1b3c0b9944e2a441600fe32773dc98f4a54d48c183657b5a14c32b/%E5%85%AC%E7%94%A8/fonts/live-19285e13b56cb903.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head><body class="page page--live page--l2 page--board page--items"><header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">
   <div class="topbar__glass"></div>

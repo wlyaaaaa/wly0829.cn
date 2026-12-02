@@ -42,6 +42,11 @@
   -webkit-mask-image:var(--phone-art-fade);
   mask-image:var(--phone-art-fade);
 }
+/* 页头插画按 3:1 居中，卡比画高时上下各露一截空：上下边也淡出，不留一刀硬边（M1238）。读数标签按画幅定位，所以不改成铺满裁切。 */
+.page--phone .card--machine .mach > img {
+  -webkit-mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);
+  mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);
+}
 .phone-unread .head__lead { color:var(--muted); }
 .page--phone .phone-range { display:flex; align-items:center; justify-content:space-between; gap:20px; margin:0 0 18px; font-size:14px; }
 .page--phone .phone-gap { position:absolute; top:50%; transform:translateY(-50%); text-align:center; color:var(--ink-soft); font-size:12px; white-space:nowrap; pointer-events:none; }
@@ -70,7 +75,13 @@
   container-type:inline-size;
 }
 .page--phone .phone-start { position:absolute; inset:auto auto 100% 0; translate:min(0px,calc(100cqi - 100%)); width:max-content; padding-bottom:4px; font-size:12px; color:var(--ink-soft); white-space:nowrap; pointer-events:none; }
-.page--phone [data-key="collect"] .vz-legend { grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px 20px; }
+/* 采集图例按实际宽度排列数：每列至少 180，放不下就少一列，词不从中间拆（M1525）。宽屏仍是 4 列。 */
+.page--phone [data-key="collect"] .vz-legend { grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px 20px; container-type:inline-size; }
+/* 不到 4 列时，“电脑怎么连手机”和“采集状态”两组之间多空一点；从“收到了”起算后一组，不按行号。 */
+.page--phone [data-key="collect"] .vz-legend__item:is([data-state="ok"],[data-state="ok"] ~ .vz-legend__item) { order:2; }
+@container (max-width:779.98px) {
+  .page--phone [data-key="collect"] .vz-legend::after { content:""; order:1; grid-column:1 / -1; height:6px; }
+}
 .page--phone [data-key="collect"] .vz-tl__row:first-child { padding-top:20px; }
 .page--phone [data-key="collect"] .vz-legend__vals { flex-direction:row; flex-wrap:wrap; gap:0 8px; font-size:12px; }
 .page--phone [data-key="collect"] .vz-legend__vals small { min-width:0; margin-right:4px; }
@@ -149,7 +160,6 @@
 @media (max-width:600px) {
   .page--phone [data-key="storage"] .vz-share { grid-template-columns:minmax(0,1fr); }
   .page--phone :is(.phone-changes,.phone-details) { grid-template-columns:minmax(0,1fr); }
-  .page--phone [data-key="collect"] .vz-legend { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 </style>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/39dcc108d2e16c10296f3da2c9e6ae50fd556a4a3239947ee14d1a71ca1eaf45/motion/motion.js"></script>
@@ -165,8 +175,8 @@
 <meta property="og:description" content="手机 · 实况的当前状态与相关记录。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7238f8afcd2f2ab0d3dfd51fb63a1ccfc02ea08052ab8c855b30878d3d49f385/%E5%85%AC%E7%94%A8/fonts/ui-e2e78713f0ef3aed.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f201c5d120e928b4815a05563ffa530bf0aca529fcf6f3b9699851341b7cb662/%E5%85%AC%E7%94%A8/fonts/live-51d5b3f0b8919800.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dad0271b886f08518c5d6fdb67e0d8dfe9280296efcd12519b5fc8acedd47e98/%E5%85%AC%E7%94%A8/fonts/ui-37dd71bf00ac63c7.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/000bfd3caa1b3c0b9944e2a441600fe32773dc98f4a54d48c183657b5a14c32b/%E5%85%AC%E7%94%A8/fonts/live-19285e13b56cb903.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body class="page page--live page--l2 page--data page--phone">
