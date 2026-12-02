@@ -418,14 +418,25 @@
     const text = `还有 ${n} ${unit} ›`;
     paintHTML(more, id === 'backups' ? `<span>${text}</span>` : text, more === parts[id].more);
   }
-  // AI 对话卡这一项没有能用的数时写哪一句（M1568），说法只用 project/AGENTS.md 那四种：首页请求失败或对话这块读失败写“正在重试”，
-  // 回包到了缺数（还在准备也算）写“待补读数”，都带实况客户端已安排的下一次几点再读；首页第一次还在路上的写“加载中”
-  function chatsReadText(d) {
+  // 一块没有能用的数时写哪一句（M1568、M850），说法只用 project/AGENTS.md 那四种：首页请求失败或这块读失败写“正在重试”，
+  // 回包到了缺数（还在准备也算）写“待补读数”，都带实况客户端已安排的下一次几点再读；首页第一次还在路上的写“加载中”。
+  // arrived：首页回包到了没有（对话卡按这块有没有对象算）；why：后台给的原因，有就顶替“待补读数”
+  function readStateText(d, arrived = !!d, why = '') {
     const failed = d?.read_error || lastState?.readFailed;
-    if (!d && !failed && !lastState?.warming) return '加载中';
+    if (!arrived && !failed && !lastState?.warming) return '加载中';
     // 只写还没到的那次：数据回调比状态回调先到时，手上的 nextAt 可能是上一轮的、已经过了
     const next = timed(lastState?.nextAt) && Date.parse(lastState.nextAt) > Date.now() ? lastState.nextAt : null;
-    return `${failed ? '正在重试' : '待补读数'}${next ? ` · ${U.time(next)} 再读` : ''}`;
+    return `${failed ? '正在重试' : why || '待补读数'}${next ? ` · ${U.time(next)} 再读` : ''}`;
+  }
+  const chatsReadText = d => readStateText(d);
+  // 自动任务、备份这两张状态卡这块没数时标题下写哪一句（M850）：断线交回 emptyCard 写“这块没存下来，连上后补上。”，还在准备写“加载中”，
+  // 其余照上面写清缺着、几点再读。后台 gap 是“没读到……”这类只说缺了的，意思就是待补读数，不照抄；给了别的原因才照写
+  function statusReadNotice(d, arrived) {
+    if (lastState?.offline) return null;
+    if (d?.q === 'warming') return '加载中';
+    const gap = String(U.fieldText(d?.gap ?? '', viewer) || '').trim();
+    const why = gap && !/没读到|读不到|没读全|状态不明/.test(gap) && !U.isMissingText(gap) && !U.isCutoffNote(gap) ? gap : '';
+    return readStateText(d, arrived, why);
   }
   function emptyCard(id, d, readNotice = null) {
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
@@ -1338,7 +1349,7 @@
       if (id === 'automation') {
         const d = data[id];
         if (hasAutomation(d)) paintHomeStatusCard(id, d);
-        else emptyCard(id, d, d && !lastState?.offline ? d.q === 'warming' ? '加载中' : '' : null);
+        else emptyCard(id, d, statusReadNotice(d, !!data && 'automation' in data));
         continue;
       }
       const card = cards[id], p = parts[id];
@@ -1349,7 +1360,9 @@
       Light.tone(card, view.tone === 'repair' ? 'blue' : view.tone === 'owner' ? 'amber' : view.tone === 'ok' ? 'green' : 'off');
     }
   }
-  const hasAutomation = d => d && d.q !== 'warming' && (d.card?.categories || d.results_today || d.running || d.problems);
+  // 后台读不到自动任务时给的兜底（今天几轮这些数全是 null、status“没数据”）不算有数，照没数那样写（M850）
+  const countedToday = r => !!r && Object.entries(r).some(([k, v]) => /^(?:finished_runs|failed_runs|runs_today|repaired)$/.test(k) && v != null);
+  const hasAutomation = d => d && d.q !== 'warming' && (d.card?.categories || countedToday(d.results_today) || d.running || d.problems);
   function paintHomeStatusCard(id, data, config = lastState, audience = viewer) {
     const card = cards[id], p = parts[id], offline = !!config?.offline;
     const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : config?.now || data?.at || home?.at)
@@ -1428,7 +1441,7 @@
   }
   function renderRest(d) {
     if (hasCardData('backups', d.backups)) paintHomeStatusCard('backups', d.backups);
-    else emptyCard('backups', d.backups);
+    else emptyCard('backups', d.backups, d.backups?.q === 'warming' ? null : statusReadNotice(d.backups, true));
     if (d.projects.q !== 'warming') {
       const text = d.projects.text;
       const counts = isLower(d.projects, 'active') || !text ? projectCount(d.projects) : text;
@@ -2224,6 +2237,11 @@
         const render = () => renderChats(home.chats);
         if (firstLink || settling()) render(); else U.anchor(render);
       }
+      // 自动任务、备份这块还没数时同样每次读完重写（M850）
+      if (home && !compact && !state.offline) {
+        if (cards.automation.classList.contains('card--empty') && !hasAutomation(home.automation)) emptyCard('automation', home.automation, statusReadNotice(home.automation, true));
+        if (cards.backups.classList.contains('card--empty') && !hasCardData('backups', home.backups) && home.backups?.q !== 'warming') emptyCard('backups', home.backups, statusReadNotice(home.backups, true));
+      }
       if (home && !changed && !state.offline && timed(oldNow) && timed(state.now)) {
         const passed = row => Date.parse(oldNow) < Date.parse(row.retry_at) && Date.parse(row.retry_at) <= Date.parse(state.now);
         if (home.tasks.card?.attention?.some(passed)) paintTaskCard();
@@ -2237,7 +2255,9 @@
       const fallbackNote = state.fallbackNote || state.meta?.fallbackNote;
       for (const id of HOME_IDS) {
         const shortDelay = warmingHome.includes(id) && homeWaiting(state) && hasCardData(id, home?.[id]) && timed(cutoffAt(id, home[id]));
-        const note = shortDelay ? '' : /^数据截止\s/.test(fallbackNote) ? '' : fallbackNote;
+        // 对话、自动任务、备份这块是空卡时卡上没有数，不挂“这是 HH:MM 的数。”，标题下那句已经写着正在重试或待补读数（M850）
+        const blank = ['chats', 'automation', 'backups'].includes(id) && cards[id].classList.contains('card--empty');
+        const note = shortDelay || blank ? '' : /^数据截止\s/.test(fallbackNote) ? '' : fallbackNote;
         if (id === 'chats' && note && hasCardData(id, home?.[id]) && !cards[id].classList.contains('card--empty')) { chatsOldNote(); continue; }
         U.blockNote(cards[id].querySelector('.card__body'), { fallbackNote: note }, keepWords);
       }
