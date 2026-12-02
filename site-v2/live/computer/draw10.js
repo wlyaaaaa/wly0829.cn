@@ -25,7 +25,7 @@
       const state = issue || ({ none: '运行正常', maintenance: '正在维护' })[x.state] || (known ? `官方标为 ${x.state}` : '还没取到过');
       const stale = at && (U.isStale(x) || x.gap || x.refresh_error
         || (Number.isFinite(x.stale_after) && Date.now() - Date.parse(x.at) > x.stale_after * 1000));
-      const attempt = stamp(x.refresh_attempted_at) && U.time(x.refresh_attempted_at);
+      const attempt = stamp(x.refresh_attempted_at) && (U.offline() && U.archiveStamp(x.refresh_attempted_at) || U.time(x.refresh_attempted_at));
       const reason = x.refresh_error && officialFailure(x.refresh_error);
       const suffix = reason ? `：${reason}` : known ? '' : '，没取到';
       const failure = x.refresh_error && `${[attempt, known ? '更新失败' : '试过'].filter(Boolean).join(' ')}${suffix}`;
