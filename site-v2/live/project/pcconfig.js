@@ -133,8 +133,11 @@
     const online = host.state === 'online', offline = host.state === 'offline', protectedNow = protection.status === 'protected';
     const webOk = ingress.phase === 'healthy' && ingress.public_status === 'reachable';
     const webState = webOk ? 'ok' : ingress.public_status === 'unreachable' || ingress.status === 'fail' ? 'bad' : '';
-    const remoteCounts = [say('现有日志', amount(Math.floor(remote.window?.seconds / 60), '分钟')),
-      join(amount(remote.total, '次'), say('桌面', number(remote.desktop)))].filter(Boolean);
+    // 远程次数的范围照后台口径（M1382）：主机日志记满 24 小时写“近 24 小时”；不满照用后台的 explanation_text（“现有日志覆盖 M 分钟”），后台没给才自己按整分钟补
+    const span = remote.window?.seconds, fullDay = finite(span) && span >= 86400;
+    const covered = fullDay ? '' : typeof remote.explanation_text === 'string' && remote.explanation_text || (finite(span) ? '现有日志覆盖 ' + amount(Math.floor(span / 60), '分钟') : '');
+    const times = amount(remote.total, '次'), desk = say('桌面', number(remote.desktop));
+    const remoteCounts = (fullDay ? [say('近 24 小时', times), desk] : [covered, join(covered ? say('共', times) : times, desk)]).filter(Boolean);
     const wiring = '<div class="pc-signals">' +
       connection('AI 经它办事', online ? '通' : offline ? '未连通' : '', online ? 'ok' : offline ? 'bad' : '', seconds(latency.median_seconds), [
         finite(latency.p95_seconds) && '95% 在 ' + seconds(latency.p95_seconds) + '内返回',
@@ -317,7 +320,13 @@
     ];
   }
 
+  // 主机日志不满 24 小时时，读数名“近 24 小时干了几次”说大了，换成跟项目列表页一样的“AI 远程用电脑”；满 24 小时照后台给的名字（M1382）
+  const partialDay = m => m?.id === 'remote' && typeof m.label === 'string' && finite(m.value?.window?.seconds) && m.value.window.seconds < 86400;
+  const partialIn = s => Array.isArray(s?.metrics) && s.metrics.some(partialDay);
+  const adapt = p => !Array.isArray(p.sections) || !p.sections.some(partialIn) ? p
+    : { ...p, sections: p.sections.map(s => partialIn(s) ? { ...s, metrics: s.metrics.map(m => partialDay(m) ? { ...m, label: 'AI 远程用电脑' } : m) } : s) };
+
   window.ProjectPages ??= {};
-  window.ProjectPages.pcconfig = { board, grid, ownsSections: true, noArtifacts: true, changes: { shown: 5 },
+  window.ProjectPages.pcconfig = { board, grid, adapt, ownsSections: true, noArtifacts: true, changes: { shown: 5 },
     interfaceCard: 'pc-interface', interfaceNote: '11 月 24 日本人截图 · 点图看大图' };
 })();
