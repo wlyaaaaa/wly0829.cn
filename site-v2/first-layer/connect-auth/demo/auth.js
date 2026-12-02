@@ -64,11 +64,25 @@
     const text = own ? window.Live.stamp(own) : '';
     const note = document.createElement('span');
     const reading = document.createElement('span');
+    // 这一格没有自己的采样时刻就不写时间，不造“时间未知”（M1537；本人 11-29：读不到的不写“未知”）
+    if (!own) return null;
     note.className = text && !freshRead ? 'cell__observation is-old' : 'cell__observation';
-    reading.textContent = previous && own ? window.Live.automaticTime(new Date(own).toISOString())
-      : freshRead ? text.slice(-5) + ' 读到' : text ? `${text} 的状态` : '时间未知';
+    reading.textContent = previous ? window.Live.automaticTime(new Date(own).toISOString())
+      : freshRead ? text.slice(-5) + ' 读到' : `${text} 的状态`;
     note.append(reading);
     return note;
+  }
+  // 每格最近一次有效读数（真实状态加正数采样时刻），按本人版、访客版分开记，只在本页内存里。
+  // 断线、整份为空、这一格是空的或 unknown 时照它显示，写明那次的原时刻；旧状态只用来显示，办理照旧看服务确认（M1537）
+  const lastGood = { owner: {}, public: {} };
+  const noReading = grant => !grant || typeof grant.state !== 'string' || grant.state === 'unknown';
+  function rememberReading(value, kind) {
+    const kept = lastGood[kind === 'owner' ? 'owner' : 'public'];
+    for (const [key, field] of Object.entries(fields)) {
+      const grant = value?.[field];
+      if (noReading(grant) || !(Number.isFinite(grant.observed_at_unix) && grant.observed_at_unix > 0)) continue;
+      if (!(kept[key]?.observed_at_unix > grant.observed_at_unix)) kept[key] = grant;
+    }
   }
   const fresh = key => {
     const at = state?.[fields[key]]?.observed_at_unix ?? Date.parse(meta.at) / 1000;
@@ -590,7 +604,10 @@
     renderDirectoryFault();
     cancelButton.disabled = busy && !attempt;
     for (const [key, cell] of Object.entries(cells)) {
-      const grant = state?.[fields[key]], active = key === 'win' ? grant?.state === 'unlocked' : remainingMinutes(grant, now) > 0;
+      const real = state?.[fields[key]], kept = noReading(real) ? lastGood[meta.viewer?.kind === 'owner' ? 'owner' : 'public'][key] : null;
+      // 用上次的有效读数时，状态按那次采样的时刻算（“几点的状态：到今天几点”），不当成现在的
+      const grant = kept || real, at = kept ? kept.observed_at_unix : now;
+      const active = key === 'win' ? grant?.state === 'unlocked' : remainingMinutes(grant, at) > 0;
       const privateState = grant?.state === 'private';
       const guardFault = key === 'pd' && !directoryFault.hidden;
       const privateDisplay = privateState || guardFault && meta.viewer?.kind !== 'owner';
@@ -598,15 +615,17 @@
       cell.classList.toggle('is-private', privateDisplay);
       cell.classList.toggle('has-receipt', !disconnected && !!lockedAt[key]);
       const stateLine = cell.querySelector('.cell__state');
-      const loading = reading && !disconnected && !state;
-      stateLine.textContent = loading ? '加载中' : !state ? disconnected ? '状态未知' : missingStatus
+      const loading = reading && !disconnected && !state && !kept;
+      // 一次都没读到过：断线写“正在重试”，回包到了这一格缺读数写“待补读数”，不造“状态未知”（M1537）
+      stateLine.textContent = loading ? '加载中' : !state && !kept ? disconnected ? '正在重试' : missingStatus
         : privateDisplay ? disconnected ? '可信设备可见' : '' : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '待核对')
-        : active ? untilText(grant.expires_at_unix * 1000, now) : !grant || grant.state === 'unknown' ? '状态未知' : key === 'pd' ? '锁着' : '关着';
+        : active ? untilText(grant.expires_at_unix * 1000, at) : noReading(grant) ? '待补读数' : key === 'pd' ? '锁着' : '关着';
       if (privateDisplay && !disconnected) {
         const note = document.createElement('button'); note.type = 'button'; note.className = 'trust-note'; note.dataset.trustView = '';
         note.textContent = '可信设备可见'; stateLine.append(note);
       }
-      if (!(guardFault && privateDisplay) && (state || disconnected)) stateLine.append(' · ', observation(grant, guardFault));
+      const seen = !(guardFault && privateDisplay) && (state || kept) ? observation(grant, guardFault) : null;
+      if (seen) stateLine.append(' · ', seen);
       let result = cell.querySelector('.cell__receipt');
       if (!result) { result = document.createElement('p'); result.className = 'cell__receipt'; result.setAttribute('aria-live', 'polite'); stateLine.after(result); }
       if (key === 'win' && windowsHint && !windowsHints[windowsHint]()) windowsHint = '';
@@ -624,7 +643,7 @@
         // Windows 解锁也随时能点：读数旧了、读不准照样开码格，由电脑那头按真状态办
         const anytime = (kind === 'close' || kind === 'unlock') && !local;
         const why = disconnected ? offlineNote.lastElementChild.textContent : !state ? missingStatus : !anytime && !state.entry ? '正在检查办理入口' : local ? '' : busy ? '正在办上一步'
-          : pending ? '还有一步在等确认' : !anytime && !privateState && (!fresh(key) || kind !== 'unlock' && !state.state_version) ? staleStatus : '';
+          : pending ? '还有一步在等确认' : !anytime && !privateState && (kept || !fresh(key) || kind !== 'unlock' && !state.state_version) ? staleStatus : '';
         b.disabled = !!why; if (why) { b.dataset.disabledReason = why; b.title = why; }
         const sampled = grant?.observed_at_unix;
         if (why === staleStatus && Number.isFinite(sampled) && sampled > 0 && Math.abs(now - sampled) > 120) {
@@ -712,7 +731,7 @@
     }
     render();
   }
-  window.Live.watch('access', {}, { data(value, m) { state = m.source === 'fallback' ? value : keepShown(value); if (pending?.action !== 'windows') winMessage = ''; }, link: renderLink });
+  window.Live.watch('access', {}, { data(value, m) { rememberReading(value, m?.viewer?.kind); state = m.source === 'fallback' ? value : keepShown(value); if (pending?.action !== 'windows') winMessage = ''; }, link: renderLink });
   // 进场那一下绿点逐个亮起；之后状态变了灯立刻跟着变
   document.body.classList.add('auth-entering'); setTimeout(() => document.body.classList.remove('auth-entering'), 2600);
   render(); document.body.classList.add('is-ready');

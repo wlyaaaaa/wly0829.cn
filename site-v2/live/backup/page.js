@@ -73,11 +73,15 @@
       : problems[copy?.state] || problems[current] || (copy?.stale === true ? problems.stale : copy?.refresh_state === 'failed' ? '本次未刷新' : ''));
     const status = retired ? '已停用，保留旧副本' : copy?.status_text ? (U.fieldText?.(copy.status_text, viewer) ?? sp(copy.status_text))
       : confirmed ? original ? '已确认有原件' : '上次确认有副本' : '';
-    const quantity = copy?.count == null ? '' : `${count(copy, 'count', n => n.toLocaleString('en-US'))} 份${copy.count_basis === 'verified_managed_logical_files' ? '受管逻辑文件' : ''}`;
+    // 带归档数的副本（电脑使用记录的 H 盘）：count 是这一轮核过的受管文件数，归档另有 archive_count 和各自日期，两样分开写，不把文件数写成备份份数（M781、M1069）
+    const archives = Number.isInteger(copy?.archive_count) ? copy.archive_count : null;
+    const archiveDates = archives == null ? [] : (copy.archive_dates || []).filter(at => Number.isFinite(Date.parse(at))).map(at => stamp(at));
+    const quantity = copy?.count == null ? '' : archives != null ? `${count(copy, 'count', n => n.toLocaleString('en-US'))} 个受管文件`
+      : `${count(copy, 'count', n => n.toLocaleString('en-US'))} 份${copy.count_basis === 'verified_managed_logical_files' ? '受管逻辑文件' : ''}`;
     const content = copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : '内容日期'}` : '';
     const listedAt = (summary?.target === key ? summary.checked_at : null) ?? copy?.checked_at;
     const checked = confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} 清单核对` : '';
-    const rest = [status, quantity && `已读 ${quantity}`].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
+    const rest = [status, quantity && `${archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${archives} 份归档`].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
     const unverified = [['count', '份数'], ['bytes', '大小'], ['content_at', '内容日期'], ['checked_at', '核对时间']]
       .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked)).map(([k, label]) => [k, label, absentReason(copy, k)]);
     const unknown = unverified.filter(([key, , reason]) => key !== 'count' && !reason).map(([, label]) => label);
@@ -106,7 +110,8 @@
     const evidence = rest.map(value => value === '上次确认有副本'
       ? `<span class="backup-evidence-label">${esc(value)}</span>`
       : esc(value).replace('保留旧副本', '<span class="backup-phrase">保留旧副本</span>'));
-    return { name, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content, quantity, why: reasons.join(' · '), anomaly, confirmed, retired };
+    const archiveList = archiveDates.length ? `<span class="backup-evidence-label">归档日期：</span>${archiveDates.map(at => `<span class="live-unit">${esc(at)}</span>`).join('、')}` : '';
+    return { name, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content, quantity, archiveList, why: reasons.join(' · '), anomaly, confirmed, retired };
   }
   function copySummary(d) {
     const copies = PLACES.map(([key, name]) => copyEvidence(d[key], key, name, d.copy_summary));
@@ -155,7 +160,7 @@
       document.title = '一类备份 · 实况';
       for (const key of ['meta', 'actions', 'copies', 'cloud', 'points', 'points-result', 'coverage', 'media-counts']) $(key).replaceChildren();
       $('copy-overview').querySelector('div').replaceChildren();
-      for (const key of ['meta', 'coverage', 'copies-section', 'cloud-section', 'points-section', 'media-section', 'copy-overview']) $(key).hidden = true;
+      for (const key of ['meta', 'coverage', 'copies-section', 'cloud-section', 'points-section', 'media-section', 'copy-overview', 'how-section']) $(key).hidden = true;
       $('rec').hidden = $('files-section').hidden = !filesWatch && !filesState;
       renderVerification();
     } else if (id && !offline()) heroRead.set({ phase: 'none', data: null });
@@ -204,6 +209,68 @@
     }).join('');
     return `<div class="dossier-card__part backup-history"><p class="dossier-card__sub">最近几次备份</p><ul aria-label="最近几次备份">${tags.join('')}</ul>${reasons}</div>`;
   }
+  // 怎么备的（M928 讲清机制）：照后台 mechanism 写这类做什么用、各去处怎么备、留多久删什么；种类代号换成人话，
+  // 没对上说法的代号不写、不猜，计划任务名、钟点、天数、大小都从字段取，不手抄。
+  const RUN_KIND = {
+    windows: (at, by) => by && `${at ? at + ' ' : ''}由${by} 跑`,
+    with_cold_round: (at, by) => `${at ? at + ' ' : ''}跟着 H 盘冷备一起复制${by ? `（${by}）` : ''}`,
+    with_task: (at, by) => by && `跟着${by} 一起备${at ? `（${at}）` : ''}`,
+    after_task: (at, by) => by && `${by} 跑完后接着传${at ? `（${at}）` : ''}`,
+    original: () => '原件就放在 G 盘，不另备', retired: () => '已停用，不再定时备',
+    manual_on_change: () => '不定时跑，内容有改动时人工核对一遍', on_change: () => '内容一有变动就备',
+    project_maintenance: () => '由所属项目自己上传和维护',
+  };
+  const KEEP_KIND = {
+    g: { original: 'G 盘这份就是原件', package: '打成一个包', mirror: '跟本机保持一样', archive: '只留着旧的那份', verified_material: '存核对过的那份',
+      image: '做整盘镜像', restore_points: '按恢复点存', inventory: '只存清单，不存软件本身', encrypted_recovery_set: '存密码中心自己加密过的恢复包',
+      context_versions: '每次存成完整的一版，整份读回核对过才换成当前版，没成就留着旧版' },
+    h: { source_follow_verified_prune: '先只加不删，G 盘上已经删掉、核对过的文件，H 盘才跟着删', veeam_chain_generation_v1: '把当前这条镜像链整条复制过去',
+      content_addressed_point_v1: '按内容存恢复点，相同的内容只存一份', password_center_verified_recovery_set_v1: '由密码中心自己的入口写入并核对恢复包',
+      context_versions: '复制 G 盘的当前版，复制前整份再核一遍', with_timeaudit: '跟着电脑使用记录那类一起复制' },
+  };
+  function runText(s) {
+    if (!s) return [];
+    const at = s.time_beijing ? `${Number(s.cadence_days) > 1 ? `每 ${s.cadence_days} 天` : '每天'} ${s.time_beijing}` : '', by = s.task_name ? `计划任务 ${s.task_name}` : '';
+    return [RUN_KIND[s.kind]?.(at, by) || '', [s.enabled === false && '这个计划任务现在关着', s.maintenance_enabled === false && '这一步现在关着',
+      Array.isArray(s.trigger_types) && s.trigger_types.includes('Logon') && '登录时也跑一次', s.requires_login === true && '要登录着才跑',
+      s.catch_up === true && '错过了开机后补跑', Number(s.retry_count) > 0 && `没成重试 ${s.retry_count} 次`,
+      s.native_schedule_enabled === false && 'Veeam 自己的定时关着，只由这个计划任务启动'].filter(Boolean)];
+  }
+  function keepText(p, target, run) {
+    if (!p) return [];
+    const n = value => Number(value) > 0 ? value : null, months = n(p.full_every_calendar_months);
+    const folders = [...(p.excluded_directory_names || []), ...(p.media_excluded_directory_names || [])].filter(name => typeof name === 'string');
+    return [!(p.kind === 'original' && run?.kind === 'original') && KEEP_KIND[target]?.[p.kind],
+      ...(p.kind === 'image' ? [months && `${months == 1 ? '每个月' : `每 ${months} 个月`}做一次完整的，其余做增量`, n(p.retention_backup_days) && `保留最近 ${p.retention_backup_days} 天`,
+        p.last_full_utc && `上次完整的是 ${U.date(p.last_full_utc)}`, p.next_full_due_utc && `下次完整的在 ${U.date(p.next_full_due_utc)} 前`] : []),
+      n(p.retention_count) && `保留最近 ${p.retention_count} 份`, p.versioning === false && '不留旧版本',
+      n(p.quarantine_days) && (target === 'h' ? `删之前先留 ${p.quarantine_days} 天` : `本机删掉的先留 ${p.quarantine_days} 天再删`),
+      p.include_git_metadata === true && '连 Git 记录一起复制', folders.length && `不收这几个文件夹：${folders.join('、')}`,
+      target === 'h' && n(p.minimum_free_bytes) && `H 盘至少留出 ${U.gb(p.minimum_free_bytes)} 空间`].filter(Boolean);
+  }
+  function renderHow() {
+    const m = set.mechanism, section = $('how-section'), note = $('how-note');
+    section.hidden = false;
+    if (!m || typeof m !== 'object') {
+      U.html($('how'), ''); $('how').hidden = true;
+      note.textContent = offline() ? missing('备份方式') : '待补读数'; note.hidden = false;
+      return;
+    }
+    const schedule = m.schedule || {};
+    const line = target => {
+      const [run, notes = []] = runText(schedule[target]);
+      const main = [run, ...keepText(m[`${target}_policy`], target, schedule[target])].filter(Boolean).join('，');
+      return [main, notes.join('，')].filter(Boolean).join('；');
+    };
+    const rows = [['做什么用', m.purpose != null && said(m.purpose, '这类备份的用途')],
+      ...[...PLACES.filter(([key]) => key !== 'local'), ...Object.entries(CLOUDS)].map(([key, name]) => [name, esc(line(key))])]
+      .filter(([, value]) => value);
+    U.html($('how'), rows.map(([name, value]) => `<div class="rec-fact"><dt>${esc(name)}</dt><dd>${value}${/[。！？]$/.test(value.replace(/<[^>]*>/g, '').trim()) ? '' : '。'}</dd></div>`).join(''));
+    $('how').hidden = !rows.length;
+    const seen = Object.values(schedule).map(s => s?.observed_at).filter(at => Number.isFinite(Date.parse(at))).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+    note.textContent = !rows.length ? '待补读数' : seen ? `计划任务的设置是 ${stamp(seen)} 读到的` : '';
+    note.hidden = !note.textContent;
+  }
   function verificationTime(row) {
     return row.at && row.at_precision && !['run_completed', 'not_recorded'].includes(row.at_precision) ? stamp(row.at) : '';
   }
@@ -213,10 +280,14 @@
     const { copies, ...summary } = copySummary(set);
     U.html($('head'), lampTo(summary.lamp) + U.head(set.name || '一类备份', { lamp: false }));
     const size = set.bytes == null ? set.missing?.bytes === 'read_failed' ? '大小待更新' : U.collectionText('大小', set, null, 'bytes') : [count(set, 'bytes', U.gb), D.sizeEvidence(set, stamp)].filter(Boolean).join(' · ');
-    U.html($('meta'), `${size ? `<span>${esc(size)}</span>` : ''}${gap(set)}`); $('meta').hidden = !$('meta').textContent;
+    // 备份计划从计划任务和备份程序本身读（schedule）：只在每天定点跑一次时给钟点，保留几份是备份程序轮换已核对归档的上限（M1069）
+    const keep = set.schedule?.retention_verified_count;
+    const plan = [set.schedule?.time_local && `每天 ${set.schedule.time_local} 备份`, Number.isInteger(keep) && keep > 0 && `最多保留最近 ${keep} 份已核对的归档`].filter(Boolean);
+    U.html($('meta'), `${size ? `<span>${esc(size)}</span>` : ''}${plan.map(text => `<span>${esc(text)}</span>`).join('')}${gap(set)}`); $('meta').hidden = !$('meta').textContent;
     const overview = $('copy-overview');
     U.html(overview.querySelector('div'), [summary.text && `<p>${said(summary.text, '副本情况摘要')}</p>`, summary.why && `<p>${summary.why}</p>`].filter(Boolean).join(''));
     overview.hidden = !summary.text && !summary.why;
+    renderHow();
     U.html($('actions'), actionHtml(set));
     Light.tone(hero, set);
     $('media-section').hidden = id !== 'personal_media';
@@ -229,7 +300,7 @@
       if (key === 'local' && (localPackage || runs.length)) name = '本机原件';
       const copy = set[key], c = copies[i], localNote = key === 'local' && set.local_location_note;
       if (c.skip) return [name, localNote ? said(localNote, '本机原件说明') : '—', '不适用', '—', '—'];
-      const detail = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), copy && c.why, key === 'local' && esc(D.sourceSubset(copy, stamp)), c.retired && copy.reason && said(copy.reason, '停用说明')].filter(Boolean).join(' · ');
+      const detail = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), c.archiveList, copy && c.why, key === 'local' && esc(D.sourceSubset(copy, stamp)), c.retired && copy.reason && said(copy.reason, '停用说明')].filter(Boolean).join(' · ');
       const project = key === 'local' && id === 'devconfig'
         ? `<a href="${esc(route('/live/project/?id=devconfig-backup') + '#config')}">看这个包收了什么 ›</a>`
         : key === 'g' && id === 'codex_conversations'
@@ -325,7 +396,7 @@
     }
     if (!set) {
       $('rec').hidden = false;
-      for (const key of ['copies-section', 'cloud-section', 'points-section', 'media-section']) $(key).hidden = true;
+      for (const key of ['copies-section', 'cloud-section', 'points-section', 'media-section', 'how-section']) $(key).hidden = true;
       if (!mainRevoked) {
         $('files-section').hidden = true;
         U.html($('head'), lampTo(U.status(d).lamp) + U.head('恢复材料 · 校验结果', { lamp: false }));
