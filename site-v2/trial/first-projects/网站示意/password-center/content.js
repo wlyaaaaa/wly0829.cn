@@ -9,7 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "local-secret-broker",
   "buttonArt": {
-    "看本项目实况": ["cover-live-v1.webp", "9rem"],
+    "看本项目实况": ["cover-live-v1.webp", "13rem"],
     "回〔密码中心〕项目页": [
       "button-01-01.compressed.webp",
       "9rem"
@@ -57,7 +57,9 @@ window.PROJECT_CONFIG = {
     "去〔加密保险箱〕项目页": [
       "button-02-06.compressed.webp",
       "9rem"
-    ]
+    ],
+    "AI 拿密码却看不见，怎么做到的，去〔密码取用〕": ["button-cover-01-v1.webp", "17rem"],
+    "给文件上锁、开锁，去〔文件上锁〕": ["button-cover-02-v1.webp", "17rem"]
   },
   "detailArt": [
     "button-01-07.compressed.webp",
@@ -238,10 +240,11 @@ window.PAGE_DATA = {
     {
       "id": "project-01",
       "title": "封面",
-      "image": "assets/总览-01-v1.webp",
+      "image": "assets/总览-01-v2.webp",
       "width": 1983,
       "height": 793,
       "detail": [
+        "怎么用：平时不用管它。AI 替我跑一个要用密码的程序时，只报一个事先登记好的编号；密码中心照编号启动登记过的那个程序，把那一条凭据直接交给它，AI 从头到尾看不到密码（〔密码取用〕细讲）。要紧的事、读私人资料，先请我验证一次。",
         "AI 指谁：这里指 Claude、Codex 这类 AI 助手；跟它说话，就是在它们的对话框里打字。",
         "私人资料：短信、聊天、照片、证件这类只属于我自己的东西。",
         "验证身份：做要紧的事、读私人资料之前，先请我确认一次是我自己。",
@@ -256,15 +259,27 @@ window.PAGE_DATA = {
       ],
       "buttons": [
         {
-          "label": "去〔密码取用〕技能页",
+          "label": "AI 拿密码却看不见，怎么做到的，去〔密码取用〕",
           "href": "/password-center/local-secret-broker.html"
         },
         {
-          "label": "去〔文件上锁〕技能页",
+          "label": "给文件上锁、开锁，去〔文件上锁〕",
           "href": "/password-center/authorization-file-broker.html"
         }
       ],
-      "imageText": "密码中心\n我的密码和私人资料都锁在这里，AI 要用先得过我这一关，放行到点自己作废。"
+      "imageText": "密码中心\n我的密码和私人资料都锁在这里，AI 要用先得过我这一关，放行到点自己作废。\n怎么用 → AI 办事要用密码时，不用我把密码发给它：它自己来这里取，密码直接递给要用密码的程序，AI 看不见。",
+      "buttonArea": [
+        3.85,
+        3.5,
+        19
+      ],
+      "buttonAreas": {
+        "看本项目实况": [
+          75.5,
+          49,
+          15
+        ]
+      }
     },
     {
       "id": "project-02",
