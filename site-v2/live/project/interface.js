@@ -7,7 +7,7 @@ function showImage(image, url, failed = null, retrying) {
   image.src = url;
 }
 
-export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize, foldRest = false, foldLabel = '', headingIcon } = {}) {
+export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize, foldRest = false, foldLabel = '', headingIcon, figureHosts } = {}) {
   const unavailable = () => {
     const note = Object.assign(document.createElement('p'), { className: 'pj-note', textContent: '待补读数' });
     if (embedded) host.append(note);
@@ -126,7 +126,14 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   const size = pager ? pageSize : shots.length;
   const pages = Math.ceil(shots.length / size);
   let galleryPage = 0;
+  const movedFigures = figureHosts && new WeakMap();
   function drawRange(target, start, end) {
+    const moved = movedFigures && (movedFigures.get(target) || []);
+    if (moved) {
+      for (const figure of moved) figure.remove();
+      moved.length = 0;
+      movedFigures.set(target, moved);
+    }
     target.innerHTML = shots.slice(start, end).map(([variants, , label, , short = label]) => {
       const [w, h] = variants.at(-1);
       return `
@@ -142,6 +149,12 @@ export async function mountInterface(id, host, words = html => html, { embedded 
       thumbVariants.set(thumb, shots[index][0]);
       observer.observe(button);
       button.onclick = () => { show(index); dialog.showModal(); };
+      const figureHost = figureHosts?.[target === grid ? offset : index];
+      if (figureHost) {
+        const figure = button.parentElement;
+        figureHost.append(figure);
+        moved.push(figure);
+      }
     });
   }
   function draw() {
@@ -166,9 +179,11 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   if (!foldRest) { draw(); return; }
   drawRange(grid, 0, 1);
   const more = section.querySelector(':scope > .more'), rest = section.querySelector('.fold');
-  window.LiveUI.fold(more, rest, () => drawRange(rest.querySelector('.pj-interface-rest'), 1, shots.length));
+  const restGrid = rest.querySelector('.pj-interface-rest');
+  window.LiveUI.fold(more, rest, () => drawRange(restGrid, 1, shots.length));
   more.addEventListener('click', () => {
     const open = more.getAttribute('aria-expanded') === 'true';
+    movedFigures?.get(restGrid)?.forEach(figure => { figure.hidden = !open; });
     more.firstChild.textContent = open ? '收起 ' : `${moreLabel} `;
   });
 }
