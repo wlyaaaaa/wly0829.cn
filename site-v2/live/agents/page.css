@@ -113,6 +113,9 @@
 .ag-config td.ag-same { text-align: left; color: #3d3d3a; }
 .ag-same__who { display: inline-block; margin-right: 10px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .ag-config td .tp-link { display: inline-block; margin-left: 10px; font-weight: 500; }
+/* 没读到时句子长，“看开场页 ›”会挤到下一行：间距放在句子末尾，挤下去时跟上面的字左对齐（正常读数不走这里） */
+.ag-config td .ag-unread { margin-right: 10px; }
+.ag-config td .ag-unread + .tp-link { margin-left: 0; }
 .ag-tool-name { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 :is(.ag-keep, .ag-status-word) { white-space: nowrap; }
 .ag-foot { margin: 12px 0 0; }
@@ -199,6 +202,8 @@ section > .ag-hooks { align-items: start; }
 .ag-errrun .ag-errtech { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
 .ag-errrun > .ag-errtech { margin-top: 2px; }
 .ag-errcard .fold > div > .ag-errrun:first-child { margin-top: 12px; }
+/* 底下是“还有 N 次”按钮时，按钮自带的上下内边距叠在卡片内边距上，卡底收一点，跟标题上方的留白一样 */
+.ag-errcard:has(> .more) { padding-bottom: 8px; }
 .ag-errcard .more { margin: 6px 0 0; font-size: 14px; font-weight: 700; letter-spacing: 0; color: var(--tp-green-ink); }
 .ag-errcard .more:hover { background: rgb(0 166 80 / .1); color: var(--tp-green-ink); }
 .ag-errcard .more[aria-expanded="true"] .ag-errmore__shut, .ag-errcard .more:not([aria-expanded="true"]) .ag-errmore__open { display: none; }

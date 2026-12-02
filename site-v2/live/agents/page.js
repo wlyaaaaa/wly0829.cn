@@ -402,7 +402,7 @@
     const rows = [
       row(`<span title="${ruleHint}">${RULE_CHECK}</span> ${link('/live/project/?id=agents#rule-history', '逐版记录 ›')}`, entries.map(e => ruleStatus(e, keepWords(gone('版本')))), { diff: entries.map(e => e.current === false) }),
       // 开场页那一格点进开场页，直接落在这一家（本人 11-24 01:36 定 FEDQ2 选 A）
-      row('入口规则多少字', HOSTS.map((h, i) => `${known(entries[i].characters) ? `${int(entries[i].characters)} 字` : keepWords(gone('字数'))}${link(`/live/agents/opening/?family=${h.id}`, '看开场页 ›')}`)),
+      row('入口规则多少字', HOSTS.map((h, i) => `${known(entries[i].characters) ? `${int(entries[i].characters)} 字` : `<span class="ag-unread">${keepWords(gone('字数'))}</span>`}${link(`/live/agents/opening/?family=${h.id}`, '看开场页 ›')}`)),
       row('自带记忆', HOSTS.map(memory), { diff: HOSTS.map(h => x(h).memory === true) }),
       row('对话装多满会压缩', HOSTS.map(compact)),
       row('动手前停不停下等批准', HOSTS.map((h, i) => waits[i] ? `不停，直接动手<a class="tp-link" href="#hooks-pre-tool">要拦的几样在钩子“动工具前” ›</a>` : '会停下等批准'),

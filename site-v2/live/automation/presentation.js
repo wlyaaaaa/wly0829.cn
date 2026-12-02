@@ -36,9 +36,10 @@
   const dateUnits = unitsFor([markup, dates]);
   const keepDates = html => html.split(dateUnits).map((part, i) => i % 2 && !/^[<&]/.test(part) ? keep(part) : part).join('');
   // 分词把一个词切进前后两段（“并回｜读了”）时，前一段的末字挪到后一段，这个词不拆开（M1584）
-  const torn = /^(?:回读)$/u;
+  // 浏览器分词切错的两字词，碰到新的往这里加
+  const torn = new Set(['回读']);
   const mend = segments => segments.forEach((segment, i) => { const prev = segments[i - 1];
-    if (prev?.length > 1 && torn.test(prev.at(-1) + segment[0])) { segments[i - 1] = prev.slice(0, -1); segments[i] = prev.at(-1) + segment; } });
+    if (prev?.length > 1 && torn.has(prev.at(-1) + segment[0])) { segments[i - 1] = prev.slice(0, -1); segments[i] = prev.at(-1) + segment; } });
   // 常领着后一个词的单字：分词切成单字时跟后面的词走，“追加原报告”断成“追加／原报告”，不断成“追加原／报告”（M1566）
   const lead = /^[原新旧总各每该已未再又都也还才就不没被把将从向对另仍均并]$/u;
   function group(segments, led) {
