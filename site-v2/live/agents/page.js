@@ -44,13 +44,14 @@
   const ruleMismatch = `${RULE_CHECK} · 没比对上`;
   const rulePart = text => `<span class="ag-rule-part">${text}</span>`;
   const ruleVersion = value => typeof value === 'string' && /^E[1-9]\d*$/.test(value) ? value : '';
-  function ruleStatus(entry) {
+  // 版本没读到：卡头写短的，设置表那格照页顶写什么时候补上（M1340）
+  function ruleStatus(entry, unread = '版本没读到') {
     const version = ruleVersion(entry?.version);
     if (entry?.current === false) {
       const hint = version ? ` title="采样时拿这家开场读的文件跟本机现用的 ${version} 比，对不上。这家实际读的是哪版，这里看不出。"` : '';
       return `<span class="ag-rule-mismatch"${hint}>没比对上</span>`;
     }
-    return entry?.current === true && version ? `${rulePart(`${version} · `)}<wbr>${rulePart('跟本机现用的一致')}` : '版本待核实';
+    return entry?.current === true && version ? `${rulePart(`${version} · `)}<wbr>${rulePart('跟本机现用的一致')}` : unread;
   }
   // 页顶那一排：全部｜Claude｜Codex｜Antigravity，和本页切时段的按钮同一种样子，一眼看得出能点
   const picker = () => `<div class="tp-seg ag-pick" role="group" aria-label="看哪一家"><button type="button" data-only="all" aria-pressed="${!only}">全部</button>${HOSTS.map(h =>
@@ -71,7 +72,7 @@
       if (host === 'antigravity' && /^(Antigravity 不记这个数|查不到)：本机只存压缩/u.test(value)) {
         return '这家不记这个数：本机只存压缩后的摘要，不存压缩那一刻装了多少 token。';
       }
-      return value || '压缩线待核实';
+      return value || keepWords(gone('压缩线'));
     }
     const count = limit % 10000 === 0 ? `${int(limit / 10000)} 万` : `${int(limit)} `;
     const scope = config.compact_scope === 'total' ? '总' : config.compact_scope === 'body_after_prefix' ? '新增' : '';
@@ -367,7 +368,7 @@
     const entries = HOSTS.map(h => x(h).entry || {});
     const tools = h => {
       const { tools, tools_scope } = x(h);
-      if (!Array.isArray(tools)) return '工具清单暂缺';
+      if (!Array.isArray(tools)) return keepWords(gone('工具清单'));
       const scope = {
         claude: ['Claude Code 里没有', '查了 Claude Code 的本机设置；普通聊天、Cowork 的连接器在云端，本机看不到，没算进来。'],
         codex: ['用户设置里没有', tools.length ? F(tools_scope) : '只查了用户设置。'],
@@ -378,9 +379,9 @@
         `<span class="ag-tool-name">${F(t.name)}${i < tools.length - 1 ? '、' : ''}</span>`).join('<wbr>') : none;
       return value + (note ? `<small>${note.replace(/为准|未计入/g, keep)}</small>` : '');
     };
-    const unlock = h => { const t = U.fieldText(d.unlock?.[h.name], viewer); return t ? esc(t.replace(/^已登记的 ?(Claude|Codex|Antigravity) ?桌面版/, '已登记的桌面版').replace(/^(Claude|Codex|Antigravity) ?/, '')).replace(/验证有效期/g, keep) : '解除授权的说明暂缺'; };
+    const unlock = h => { const t = U.fieldText(d.unlock?.[h.name], viewer); return t ? esc(t.replace(/^已登记的 ?(Claude|Codex|Antigravity) ?桌面版/, '已登记的桌面版').replace(/^(Claude|Codex|Antigravity) ?/, '')).replace(/验证有效期/g, keep) : keepWords(gone('解除授权的说明')); };
     const memory = h => h.id === 'antigravity' ? `这家没有${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
-      : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : '记忆设置待核实';
+      : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : keepWords(gone('记忆设置'));
     const compact = h => compactReadout(x(h), h.id);
     const waits = HOSTS.map(h => x(h).waits_for_owner === false || /EAGER/.test(String(x(h).approval || '')));
     const versions = entries.map(e => ruleVersion(e.version));
@@ -399,9 +400,9 @@
       : ['规则页放的是网站上发布的那版，', `${schedule}，`, '所以可能比本机现用的旧 ›'];
     const rulesLink = link('/rules/', parts.map(rulePart).join('<wbr>'));
     const rows = [
-      row(`<span title="${ruleHint}">${RULE_CHECK}</span> ${link('/live/project/?id=agents#rule-history', '逐版记录 ›')}`, entries.map(ruleStatus), { diff: entries.map(e => e.current === false) }),
+      row(`<span title="${ruleHint}">${RULE_CHECK}</span> ${link('/live/project/?id=agents#rule-history', '逐版记录 ›')}`, entries.map(e => ruleStatus(e, keepWords(gone('版本')))), { diff: entries.map(e => e.current === false) }),
       // 开场页那一格点进开场页，直接落在这一家（本人 11-24 01:36 定 FEDQ2 选 A）
-      row('入口规则多少字', HOSTS.map((h, i) => `${known(entries[i].characters) ? `${int(entries[i].characters)} 字` : '字数暂缺'}${link(`/live/agents/opening/?family=${h.id}`, '看开场页 ›')}`)),
+      row('入口规则多少字', HOSTS.map((h, i) => `${known(entries[i].characters) ? `${int(entries[i].characters)} 字` : `<span class="ag-unread">${keepWords(gone('字数'))}</span>`}${link(`/live/agents/opening/?family=${h.id}`, '看开场页 ›')}`)),
       row('自带记忆', HOSTS.map(memory), { diff: HOSTS.map(h => x(h).memory === true) }),
       row('对话装多满会压缩', HOSTS.map(compact)),
       row('动手前停不停下等批准', HOSTS.map((h, i) => waits[i] ? `不停，直接动手<a class="tp-link" href="#hooks-pre-tool">要拦的几样在钩子“动工具前” ›</a>` : '会停下等批准'),
@@ -489,6 +490,24 @@
       ${notes.filter(Boolean).map(note => `<p class="ag-hook__num">${keepWords(F(note))}</p>`).join('')}`}
       ${sample?.text != null ? `<details class="tp-details" id="sample-${esc(hook.host + '-' + hook.key)}"><summary class="live-disclosure">最近一次塞给 AI 的原样 · ${esc(when(sample.at))}</summary><pre>${F(sample.text, '这次塞的内容')}</pre></details>` : ''}</article>`;
   }
+  // 点开出过错的格子，说明卡上方先列这 7 天出错的几轮（HOOKERR1201，M1435）：句子是后台对照表给的，没有句子只写时间和技术码，网页不自己编
+  const errorsOpen = new Set();
+  function errorCard(d, station, h) {
+    const hs = d.hook_stats || {}, cell = (hs.periods?.['7d'] || hs).cells?.[station]?.[h.id], runs = list(cell?.error_runs);
+    if (!runs.length) return '';
+    const key = `${station}/${h.id}`, open = errorsOpen.has(key), rest = runs.slice(1), at = r => `${T.day(r.at)} ${T.clock(r.at)}`;
+    const run = r => {
+      const reasons = list(r.reasons), text = reasons.map(x => keepWords(F(x.text))).filter(Boolean).join(' ');
+      const codes = [...new Set(reasons.map(x => [x.last_step ?? x.step, x.error_type ?? x.reason_code ?? x.category].filter(Boolean).join(' · ')).filter(Boolean))];
+      const tech = `技术：${esc([r.hook, codes.join('；')].filter(Boolean).join(' · '))}`;
+      return `<div class="ag-errrun"><p><time>${esc(at(r))}</time><span${text ? '' : ' class="ag-errtech"'}>${text || tech}</span></p>${text ? `<p class="ag-errtech">${tech}</p>` : ''}</div>`;
+    };
+    const same = rest.every(r => r.same_reason_as_latest === true) && (rest.length > 1 ? '都是同样原因' : '同样原因');
+    const label = [`还有 ${int(rest.length)} 次`, rest.length === 1 && at(rest[0]), same].filter(Boolean).join(' · ');
+    // 其余几次用全站共用的展开（.fold 往下长开、.more 按钮），点了就地开合，读数重画时照记着的开合画
+    const more = rest.length ? `<div class="fold${open ? ' is-open' : ''}"><div>${rest.map(run).join('')}</div></div><button type="button" class="more" data-errmore="${key}" aria-expanded="${open}"><span class="ag-errmore__shut">${label}</span><span class="ag-errmore__open">收起</span><span class="more__chev" aria-hidden="true">›</span></button>` : '';
+    return `<article class="ag-errcard"><h4>这 7 天出错 ${int(known(cell.errors) ? cell.errors : runs.length)} 次</h4>${run(runs[0])}${more}</article>`;
+  }
   const hookGroups = (d, hooks) => HOOK_GROUPS.map(([id, label]) => {
     const rows = hooks.filter(hook => hook.group === id);
     return `<section aria-labelledby="hook-group-${id}"><h3 id="hook-group-${id}" class="tp-sub">${label} · ${int(d.hook_coverage?.groups?.[id] ?? rows.length)} 条</h3>
@@ -510,7 +529,7 @@
       const host = expanded?.startsWith(id + '/') && HOSTS.find(h => h.id === expanded.split('/')[1]);
       const detail = host ? hostHooks(d, host).filter(r => stationOf(r) === id).map(hook => hookCard(d, hook, true)).join('') : '';
       return `<tr id="hooks-${id}"><th scope="row">${label}</th>${HOSTS.map(h => hookCell(d, hooks, id, h, hv, p)).join('')}</tr>
-        ${id === 'push' ? '' : `<tr id="hook-detail-${id}" class="ag-detailrow"${host ? '' : ' hidden'}><td colspan="4">${host ? `<p class="tp-sub">${label} · <span class="tp-hostname" data-host="${host.id}">${host.name}</span></p><div class="ag-hooks">${detail}</div>` : ''}</td></tr>`}`;
+        ${id === 'push' ? '' : `<tr id="hook-detail-${id}" class="ag-detailrow"${host ? '' : ' hidden'}><td colspan="4">${host ? `<p class="tp-sub">${label} · <span class="tp-hostname" data-host="${host.id}">${host.name}</span></p><div class="ag-hooks">${errorCard(d, id, host)}${detail}</div>` : ''}</td></tr>`}`;
     }).join('');
     return `<section class="tp-panel" id="hooks">${top}
       <div class="ag-hooktotals">${head}</div>${HOSTS.some(h => totals[h.id]?.runs && totals[h.id].blocked == null && totals[h.id].errors == null) ? '<p class="tp-small">拦了几次、出错几次这两样还没采上，先只有次数和耗时。</p>' : ''}${HOSTS.some(h => outcomeShort(totals[h.id]))
@@ -595,6 +614,13 @@
     }
     const moved = window.AgentsMoved?.click(e.target);
     if (moved) { T.keep(page.root, moved, draw); return; }
+    const errMore = e.target.closest('[data-errmore]');
+    if (errMore) {
+      const id = errMore.dataset.errmore, open = !errorsOpen.delete(id);
+      if (open) errorsOpen.add(id);
+      errMore.setAttribute('aria-expanded', open); errMore.previousElementSibling.classList.toggle('is-open', open);
+      return;
+    }
     const cell = e.target.closest('[data-cell]'), seg = e.target.closest('[data-tseg]'), more = e.target.closest('[data-models]');
     if (cell) { expanded = expanded === cell.dataset.cell ? null : cell.dataset.cell; T.keep(page.root, `[data-cell="${cell.dataset.cell}"]`, draw); }
     if (more) { const id = more.dataset.models; modelsOpen.has(id) ? modelsOpen.delete(id) : modelsOpen.add(id); T.keep(page.root, `[data-models="${id}"]`, draw); }
