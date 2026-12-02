@@ -134,10 +134,6 @@
     const unavailable = !docs.text && !code.text && !lines.text;
     const at = active && stamp(size?.at || size?.collected_at || size?.date);
     const cutoff = at ? `${unavailable || U.isStale(size) || U.offline?.() ? '上次截止' : '截止'} ${at}` : '';
-    // 截止下面一行小字写排期，跟项目详情读数条同一句（M1610）：daily_at 是北京时间“03:00”，next_run_at 是下次开始时间；都没给的不写
-    const daily = active && /^\d\d:\d\d$/.test(size?.daily_at || '') ? size.daily_at : '', next = active && stamp(size?.next_run_at);
-    // 两半各自不断开，窄了只在“·”处折成两行
-    const plan = [daily && `每天 ${daily} 开始量`, next && `下次 ${next}${daily ? '' : ' 开始量'}`].filter(Boolean).map(t => `<span class="live-unit">${esc(t)}</span>`).join(' · ');
     const reading = ({ text, prefix, coverage }) => {
       if (!text) return '<small>统计待更新</small>';
       const note = coverage && active && viewer === 'public' ? `<small>${esc(coverage)}</small>` : esc(coverage);
@@ -147,7 +143,14 @@
       : lines.text ? `<small>${esc(lines.prefix + lines.text + lines.coverage)}</small>` : reading(code);
     return `<tr><th scope="row">${label}</th>${unavailable ? '<td colspan="2"><small>统计待更新</small></td>'
       : `<td>${reading(docs)}</td><td>${codeReading}</td>`}
-      <td class="pj-summary__cutoff">${esc(cutoff)}${plan ? `<small>${plan}</small>` : ''}</td></tr>`;
+      <td class="pj-summary__cutoff">${esc(cutoff)}</td></tr>`;
+  }
+  // 规模表下面单独一行小字写排期，跟项目详情读数条同一句（M1610）：在用名册 code_size 的 daily_at（北京时间“03:00”）和 next_run_at；都没给的不写
+  // 两半各自不断开，窄了只在逗号后折行
+  function sizePlan(size) {
+    const daily = /^\d\d:\d\d$/.test(size?.daily_at || '') ? size.daily_at : '', next = stamp(size?.next_run_at);
+    const halves = [daily && `每天 ${daily} 开始量`, next && `下次 ${next}${daily ? '' : ' 开始量'}`].filter(Boolean);
+    return halves.length ? `<small class="pj-summary__plan">${halves.map((t, i) => `<span class="live-unit">${esc(t)}${i < halves.length - 1 ? '，' : ''}</span>`).join('')}</small>` : '';
   }
   function renderSummary(summary, activeSize, frozenSize) {
     const changed = summary?.changed_7d;
@@ -162,7 +165,8 @@
     U.html($('pj-summary'), (frozenOnly ? '' : activityRow + note)
       + `<table class="pj-summary__sizes" aria-describedby="pj-size-count-note"><colgroup><col><col><col><col></colgroup>
         <thead><tr><td><small id="pj-size-count-note">不计空格</small></td><th scope="col">文档</th><th scope="col">代码</th><td></td></tr></thead>
-        <tbody>${frozenOnly ? '' : sizeLine('在用', activeSize, true)}${sizeLine('冻结<wbr><span class="live-unit">（单独计算）</span>', frozenSize)}</tbody></table>`);
+        <tbody>${frozenOnly ? '' : sizeLine('在用', activeSize, true)}${sizeLine('冻结<wbr><span class="live-unit">（单独计算）</span>', frozenSize)}</tbody></table>`
+      + (frozenOnly ? '' : sizePlan(activeSize)));
   }
   function renderHead() {
     const roster = key => { const state = states.get(key); return state?.viewer?.kind === viewer ? state.data : null; };
