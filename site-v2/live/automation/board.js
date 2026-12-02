@@ -42,6 +42,7 @@
   const F = (v, name) => T.field(v, viewer, name);
   const P = window.AutomationPresentation, notices = P.settingNotices();
   const wordsIn = html => P.keepWords(R.asOwner(html, viewer));
+  const ledIn = html => P.keepWords(R.asOwner(html, viewer), 'led');   // 总览“上次结果”：横屏也按单字规则切（见 presentation.js wordsIn）
   const cn = (v, id) => id === 'message-review' ? R.catName(id, viewer)
     : viewer === 'owner' || typeof v !== 'string' ? v : v.replace(/^替你/, '替本人');
   const you = () => T.you(viewer);
@@ -583,11 +584,12 @@
 
   // 停等条：哪几类因为登录过期、额度用完停着，几点起，期间看了几次（后台 check_count）；
   // 接上以后读 feed 里 kind=resumed 的那行（provider＋started_at 对上同一段等待），写“几点接上”，24 小时后不再出
-  const checks = n => known(n) ? ` · 期间看了 ${int(n)} 次` : '';
+  // 后台的 text 里已经写了“期间看了 N 次”就不再补一遍
+  const checks = (n, said = '') => known(n) && !said.includes('期间看了') ? ` · 期间看了 ${int(n)} 次` : '';
   function pauses(d) {
     const names = ids => list(d.categories).filter(c => list(ids).includes(c.id)).map(c => U.fieldText(cn(c.title, c.id), viewer)).join('、');
     const now = list(d.provider_pauses).filter(p => list(p.categories).length).map(p =>
-      `<p class="tp-note au-pause" data-tone="warn">${esc(names(p.categories))}停着：${pauseText(p)}${checks(p.check_count)}</p>`);
+      `<p class="tp-note au-pause" data-tone="warn">${esc(names(p.categories))}停着：${pauseText(p)}${checks(p.check_count, pauseText(p))}</p>`);
     const waiting = new Set(list(d.provider_pauses).map(p => `${p.provider}|${p.started_at}`));
     const back = list(d.feed).filter(f => f.kind === 'resumed' && f.provider && T.stamp(f.started_at) && T.stamp(f.resumed_at || f.at) > Date.now() - 86400000
       && !waiting.has(`${f.provider}|${f.started_at}`)).map(f => {
@@ -639,7 +641,7 @@
     const live = v.live.find(x => x.category === c.id)?.run;
     const waiting = F(st.waiting_for ?? c.waiting_for, '在等什么');
     let tone = 'idle', main, sub = F(c.schedule_text, '排期说明');
-    if (p) { tone = 'warn'; main = `停着：${pauseText(p)}${checks(p.check_count)}`; }
+    if (p) { tone = 'warn'; main = `停着：${pauseText(p)}`; main += checks(p.check_count, main); }
     else if (pr && (pr.headline || pr.title || pr.text)) {
       const { title, detail = [], version } = problemCopy(d, pr, c.id);
       const headline = F(title, '哪里坏了');
@@ -690,14 +692,15 @@
   const expandedResults = new Set();
   const resultSentences = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
   const categoryReading = (c, key, value, at = state?.shownAt || state?.data?.at) => P.reading(categoryReadings, c.id + ':' + key, value, at);
+  // 回两样：格子里的字，和窄窗点开时接在这一行下面的全文那一行（没有可展开的字就是空）
   function lastCell(c, problem) {
     const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const today = todayText(c);
-    if (!r) return `${today ? `<small>${today}</small>` : ''}<span class="tp-muted">${r === false ? '最近没有运行记录' : '—'}</span>`;
+    if (!r) return [`${today ? `<small>${today}</small>` : ''}<span class="tp-muted">${r === false ? '最近没有运行记录' : '—'}</span>`, ''];
     const once = r.counts_as_round === false || r.run_id === problem?.run_id && problem?.counts_as_round === false;
     if (r.success === false && r.run_id && r.run_id === problem?.run_id) {
       const at = clock(r.started_at || r.at);
-      return `${today ? `<small class="au-today">${today}</small>` : ''}<span class="au-last-summary">${at ? esc(at) + ' ' : ''}${once ? '那次没做成' : '这一轮没做成'}${P.readingNote(old)}</span>`;
+      return [`${today ? `<small class="au-today">${today}</small>` : ''}<span class="au-last-summary">${at ? esc(at) + ' ' : ''}${once ? '那次没做成' : '这一轮没做成'}${P.readingNote(old)}</span>`, ''];
     }
     const headline = problem?.headline || problem?.title || problem?.text;
     const bare = s => s.trim().replace(/[。.]$/, '');
@@ -713,10 +716,12 @@
     const briefHtml = brief && (typeof result === 'object' ? F({ ...result, value: brief, text: brief }, '上次结果') : esc(brief));
     const preview = once ? briefHtml.replace('这一轮没做成', '那次没做成') : briefHtml;
     const summary = text ? `<span class="au-last-summary" id="${id}">${preview
-      ? `<span data-last-preview${open ? ' hidden' : ''}>${wordsIn(keepDates(preview))}</span><span${open ? '' : ' hidden'}>${wordsIn(text)}</span>` : wordsIn(text)}</span>
-      <button type="button" class="au-how" data-last-result="${esc(c.id)}" aria-controls="${id}" aria-expanded="${open}" hidden>${open ? '收起' : '展开&nbsp;›'}</button>` : '';
+      ? `<span data-last-preview>${ledIn(keepDates(preview))}</span><span data-last-full>${ledIn(text)}</span>` : ledIn(text)}</span>
+      <button type="button" class="au-how" data-last-result="${esc(c.id)}" aria-controls="${id} ${id}-full" aria-expanded="${open}" hidden>${open ? '收起' : '展开&nbsp;›'}</button>` : '';
     const foot = detail ? `<small${today ? ' class="au-today"' : ''}>${detail}</small>` : duplicate ? '—' : '';
-    return today ? foot + summary : summary + foot;
+    // 窄窗（页面宽不到 1440）点开时格子里留预览，全文放这一行，横跨整张表；平时和宽窗都不显示，切换只靠 board.css 按宽度判
+    const full = text ? `<tr class="au-fullrow" id="${id}-full"><td colspan="7"><div class="au-full">${detail ? `<small>${detail}</small>` : ''}<p>${ledIn(text)}</p></div></td></tr>` : '';
+    return [today ? foot + summary : summary + foot, full];
   }
   // 近 30 天：小柱图和“成 N · 坏 N”，从几号起记；成坏怎么数的口径放在这一类的页上（表里只留数，照第一屏图）
   function trendCell(c) {
@@ -755,11 +760,11 @@
     return `<section class="tp-panel au-board" id="types">
       <table class="tp-table au-table"><thead><tr><th scope="col">任务</th><th scope="col">现在</th><th scope="col">上次结果</th><th scope="col">近 30 天</th><th scope="col">用谁</th><th scope="col">开关</th><th scope="col" aria-label="进这一类"></th></tr></thead>
       <tbody>${cats.map(c => {
-        const g = c.how_to || {}, p = pauseOf(d, c.id);
+        const g = c.how_to || {}, p = pauseOf(d, c.id), [last, full] = lastCell(c, !p && c.problem);
         return `<tr id="cat-${c.id}" data-row="${c.id}" class="au-row${p ? ' is-paused' : ''}" data-mode="${esc(mode(c) || '')}">
           <th scope="row"><a class="au-name" href="${esc(catPath(c.id))}"><b>${P.keepWords(F(cn(c.title, c.id)))}</b><span>${wordsIn(esc(g.short || ''))}</span></a><a class="au-how" href="${esc(howPath(c.id))}">怎么干&nbsp;›</a></th>
-          <td class="au-nowcell">${nowCell(d, c, v)}</td><td class="au-last">${lastCell(c, !p && c.problem)}</td><td>${trendCell(c)}</td><td class="au-model">${modelCell(c)}</td>
-          <td class="au-switchcell">${switchCell(c, offline)}</td><td class="au-go"><a href="${esc(catPath(c.id))}" aria-label="进${esc(U.fieldText(cn(c.title, c.id), viewer))}这一类">›</a></td></tr>`;
+          <td class="au-nowcell">${nowCell(d, c, v)}</td><td class="au-last">${last}</td><td>${trendCell(c)}</td><td class="au-model">${modelCell(c)}</td>
+          <td class="au-switchcell">${switchCell(c, offline)}</td><td class="au-go"><a href="${esc(catPath(c.id))}" aria-label="进${esc(U.fieldText(cn(c.title, c.id), viewer))}这一类">›</a></td></tr>${full}`;
       }).join('')}</tbody></table>
       <p class="tp-small au-foot">点一行看这一类；不叫 AI 的备份、同步、守护在 ${link('/live/tasks/', '计划任务 ›')}；一件件修了什么、约了什么在 ${link('/live/ledger/', 'AI 自动任务账本 ›')}。摘一句每答完一次就跑一下、单独记数，不算在上面“进行中”“近 72 小时跑完的”里。</p>${scheduled(d)}</section>`;
   }
@@ -977,6 +982,7 @@
       schedule();
     } });
   new ResizeObserver(measureResults).observe(page.root);
+  P.onWideChange(schedule);   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
   document.fonts.ready.then(measureResults);
   const tickerWindow = document.querySelector('#tp-ticker .tp-ticker__window');
   const tickerTrack = tickerWindow.firstElementChild;
@@ -1004,12 +1010,7 @@
       if (open) expandedResults.add(id); else expandedResults.delete(id);
       expand.setAttribute('aria-expanded', String(open));
       expand.innerHTML = open ? '收起' : '展开&nbsp;›';
-      const preview = expand.previousElementSibling.querySelector('[data-last-preview]');
-      if (preview) {
-        preview.hidden = open;
-        preview.nextElementSibling.hidden = !open;
-      }
-      measureResults();
+      measureResults();   // 预览和全文哪个露出来、窄窗下面那一行显不显示，都由 board.css 照按钮的 aria-expanded 和页面宽定
       return;
     }
     const toggle = e.target.closest('[data-toggle]'), pause = e.target.closest('[data-pause]');
