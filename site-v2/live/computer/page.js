@@ -293,6 +293,12 @@
   }
   function hostChapter(el) { return { set() { U.html(el, hostRows('machine')); } }; }
   const iso = time => Number.isFinite(time) ? new Date(time * 1000).toISOString() : Number.isFinite(Date.parse(time)) ? time : null;
+  // 断线、关机看随站数据时，时刻跟页顶横幅同一写法：今天只写时分，别的日子带月日；存数据时后台写好的
+  // “最近一次记录于 00:19”只有时分，隔天看分不清是哪天，照这一项的原时刻改写。在线时照旧（M1541、M1629 同一病根）
+  const offlineStamp = at => offline() && U.archiveStamp(iso(at) || '') || '';
+  const stampAt = at => offlineStamp(at) || U.time(at);
+  const BAKED_CUTOFF = /^((?:这次没读到[，,]\s*)?(?:最近一次记录于|数据截[止至])\s*)\d\d:\d\d(?!\d)/;
+  const dated = (text, at) => typeof text === 'string' && offlineStamp(at) && BAKED_CUTOFF.test(text) ? text.replace(BAKED_CUTOFF, `$1${offlineStamp(at)}`) : text;
   const gb = v => v / 2 ** 30;
   const pressureLine = () => 'mem-pressure';
   const bucket = s => s?.id === 'disk-free' && s.chart_window?.bucket_seconds === DAY ? '日值'
@@ -396,7 +402,7 @@
     }
     return gaps;
   }
-  const readingCaption = r => [r.caption, r.at && (r.dateOnly ? U.date(r.at) : U.time(r.at))].filter(Boolean).join(' ');
+  const readingCaption = r => [r.caption, r.at && (r.dateOnly ? U.date(r.at) : stampAt(r.at))].filter(Boolean).join(' ');
   const readingText = r => r.text && typeof r.text === 'object' ? r.text : [r.text ?? Stat.text(r.value, r.unit), readingCaption(r)].filter(Boolean).join(' · ');
 
   const hasSamples = s => s?.points?.some(p => Number.isFinite(p[1]));
@@ -420,7 +426,8 @@
     return { ...g, at, source_at: at, reason: swap(g.reason), why: swap(g.why) };
   }
   function scopeGroupStatus(card) {
-    const { why, reason, stale_text: savedCutoff } = card;
+    const at = card.source_at ?? card.at;
+    const [why, reason, savedCutoff] = [card.why, card.reason, card.stale_text].map(text => dated(text, at));
     const reportedCutoff = [why, reason].find(text => typeof text === 'string' && U.isReadingCutoff(text));
     const cutoff = savedCutoff || (!card.read_error && U.staleText({ ...card, stale: true })) || reportedCutoff;
     const describe = text => {
@@ -640,10 +647,10 @@
       const age = (Date.now() - Date.parse(x.at)) / 1000, limit = exitLimit(x);
       const stale = U.isStale(x) || Number.isFinite(age) && (age < 0 || limit != null && age > limit);
       const cutoff = stale && U.staleText({ at: x.at, stale: true });
-      const status = stale ? x.gap || cutoff || U.collectionText()
-        : x.ok === true ? (id === 'claude' ? `线路通${x.fixed_ip === false ? '，出口不是固定 IP' : ''}` : '通') : x.ok === false ? `不通${x.since ? ` · 从 ${U.time(x.since)} 起` : ''}` : U.collectionText();
+      const status = stale ? dated(x.gap, x.at) || cutoff || U.collectionText()
+        : x.ok === true ? (id === 'claude' ? `线路通${x.fixed_ip === false ? '，出口不是固定 IP' : ''}` : '通') : x.ok === false ? `不通${x.since ? ` · 从 ${stampAt(x.since)} 起` : ''}` : U.collectionText();
       const note = stale ? [id === 'claude' && x.gap && cutoff, probing && '正在测…', exitBasis(x)].filter(Boolean).join(' · ')
-        : x.ms && typeof x.ms === 'object' ? x.ms : id === 'claude' && x.ok == null ? exitBasis(x) : [x.ms != null && (x.ms >= 1000 ? `${Number((x.ms / 1000).toFixed(x.ms < 10000 ? 2 : 1))} 秒` : `${Math.round(x.ms)} ms`), x.at && `${U.time(x.at)} 核验`, probing && '正在测…', id === 'claude' && x.fixed_ip === true && '出口是固定 IP ✓', exitBasis(x)].filter(Boolean).join(' · ');
+        : x.ms && typeof x.ms === 'object' ? x.ms : id === 'claude' && x.ok == null ? exitBasis(x) : [x.ms != null && (x.ms >= 1000 ? `${Number((x.ms / 1000).toFixed(x.ms < 10000 ? 2 : 1))} 秒` : `${Math.round(x.ms)} ms`), x.at && `${stampAt(x.at)} 核验`, probing && '正在测…', id === 'claude' && x.fixed_ip === true && '出口是固定 IP ✓', exitBasis(x)].filter(Boolean).join(' · ');
       return { id, name: names[id] || [x.label, x.name, x.title, x.text].find(v => sp(v) && !/^(?:没有记录|这一项)$/.test(sp(v))) || id, lamp: U.status(stale ? { level: 'gray' } : x, { small: true }).lamp, status, note };
     });
   }
@@ -1086,7 +1093,7 @@
   }
   // 首卡说明和窄窗的画上浮签只在词与词之间换行：词、时刻、数和单位各自连在一起，分隔点跟着前一个词、不落到行首（M1172、M1540）
   const heroSeg = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
-  const heroKeep = /(\d{1,2}:\d{2}(?::\d{2})?|\d+(?:[.,]\d+)*\s?(?:[GMKT]?B(?:\/s)?|ms|[GM]?Hz|W|%|℃|小时|分钟|秒|天|个|项|组|次)(?![A-Za-z])|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|哪几个|卡顿|确认|读到|接手|运行)/;
+  const heroKeep = /((?:\d{2}-\d{2}[ \u00a0])?\d{1,2}:\d{2}(?::\d{2})?|\d+(?:[.,]\d+)*\s?(?:[GMKT]?B(?:\/s)?|ms|[GM]?Hz|W|%|℃|小时|分钟|秒|天|个|项|组|次)(?![A-Za-z])|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|哪几个|卡顿|确认|读到|接手|运行)/;
   const heroRun = run => {
     if (run.length <= 4 || !heroSeg) return `<span class="live-unit">${run}</span>`;
     const parts = [];
@@ -1099,7 +1106,7 @@
   const keepHeroWords = html => html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token
     : token.replaceAll(' · ', '\u00a0· ').replaceAll(' ›', '\u00a0›').split(heroKeep).map((part, i) => i % 2 ? `<span class="live-unit">${part}</span>` : heroWords(part)).join(''));
   // 原来的写法：只把时刻和几个词连在一起。宽窗的画上浮签和串流说明照用，样子不变；窄窗的浮签才按词分（M1540）
-  const keepWideWords = html => html.replace(/<[^>]*>|\d{1,2}:\d{2}(?::\d{2})?|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
+  const keepWideWords = html => html.replace(/<[^>]*>|(?:\d{2}-\d{2}[ \u00a0])?\d{1,2}:\d{2}(?::\d{2})?|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
     token => token.startsWith('<') ? token : `<span class="live-unit">${token}</span>`);
   function renderCount(c) {
     const extra = ['yellow', 'red'].includes(computer?.stability?.level) ? [{ key: 'stability', name: '台式机稳定性', level: computer.stability.level, reason: computer.stability.text }] : [];
