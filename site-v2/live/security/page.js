@@ -526,8 +526,8 @@
       if (impersonation && d?.groups?.some(g => ['impersonation', 'audits.impersonation'].includes(g.key) && ['red', 'yellow'].includes(g.level))) U.html(impersonation.querySelector('.grp__said'), '');
       if (impersonation) formatImpersonation(impersonation);
       if (audit && d?.groups?.some(g => ['audits', 'audit'].includes(g.key) && ['red', 'yellow'].includes(g.level))) U.html(audit, '<a class="security-audit-link" href="#grp-impersonation" data-security-goto>见“程序身份筛查” ›</a>');
-      // 卡头那句各类时刻（M1574）折行时，“最近一次记录于 10:03；”“其余 7 类最近一次记录于 09:03”各自整段换行，不在“记录”和“于 10:03”之间断开
-      else if (audit && !audit.children.length && /最近一次记录于 \d/.test(audit.textContent)) U.html(audit, U.esc(audit.textContent).replace(/(?:其余 \d+ 类)?最近一次记录于 (?:\d{2}-\d{2} )?\d{2}:\d{2}；?/g, '<span style="white-space:nowrap">$&</span>'));
+      // 卡头那句各类时刻（M1574）只在“、”“；”后面换行，每段连着自己的类名整段换（同页线索说明用的 clueSegs），不出现没有主语的“最近一次记录于 10:03；”一行
+      else if (audit && !audit.children.length && /最近一次记录于 \d/.test(audit.textContent)) U.html(audit, clueSegs(audit.textContent, /([、；])/g));
     });
     const summary = document.getElementById('board').querySelector('[data-key="protection"] .grp__figs');
     if (d && summary) protection(summary, true).set();
