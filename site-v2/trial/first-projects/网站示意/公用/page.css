@@ -112,3 +112,21 @@ code {font:.85em/1.6 SiteConsolas,Consolas,monospace;padding:.1em .35em;border:1
 .owner-note summary {width:fit-content;padding:.2rem .75rem;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:600}
 .owner-note summary:hover,.owner-note summary:focus-visible {border-color:var(--link)}
 .owner-note p {margin:.6rem .75rem .15rem}
+/* 图上由代码叠的数（性能实测快照这类，见 page.js 的 overlay）：盖在图上、跟图一起缩放；图还没出来时一起藏着，
+   全站动效让图“从糊变清楚”时，数跟着图一起糊、一起清楚。没有 overlays 的图节不会出现这一层。 */
+.picture-overlay {position:absolute;left:0;top:0;width:100%;container-type:inline-size;pointer-events:none;line-height:1;
+  font-family:"Times New Roman",Times,"Noto Serif","Liberation Serif","Noto Serif SC","Songti SC",SimSun,serif;font-variant-numeric:lining-nums}
+.picture-overlay > span {position:absolute;transform:translate(-50%,-50%) rotate(var(--overlay-rotate,0deg));white-space:nowrap}
+.shot-layer:has(> .picture-overlay) {position:relative}
+:is(.picture, .shot-layer):has(> img[data-cover-pending]) > .picture-overlay {opacity:0}
+html.mo-hide #pictures > .picture:not([data-initial-cover], .mo-shown) > .picture-overlay {opacity:0}
+html.mo-on #pictures > .picture.mo-focus > .picture-overlay {
+  animation:
+    mo-fade-in calc(var(--mo-focus-fade) * var(--mo-speed)) linear,
+    mo-focus calc(var(--mo-focus) * var(--mo-speed)) var(--mo-focus-ease) calc(var(--mo-focus-fade) * var(--mo-speed)) backwards;
+  animation-fill-mode: both, backwards;
+}
+html.mo-on #pictures > .picture.mo-focus.mo-quick > .picture-overlay {
+  animation-duration: calc(var(--mo-focus-quick-fade) * var(--mo-speed)), calc(var(--mo-focus-quick) * var(--mo-speed));
+  animation-delay: 0s, calc(var(--mo-focus-quick-fade) * var(--mo-speed));
+}
