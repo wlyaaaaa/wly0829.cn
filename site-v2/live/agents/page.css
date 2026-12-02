@@ -124,7 +124,7 @@
 .ag-hookhead { justify-content: flex-start; align-items: center; flex-wrap: wrap; row-gap: 8px; }
 .ag-hookhead .ag-hooklead { flex: 1 1 65%; margin: 0; font-size: 15px; font-weight: 500; color: #6c6b64; text-wrap: pretty; }
 .ag-hookhead .tp-asof { margin-left: auto; }
-.ag-hooktotals { display: grid; grid-template-columns: 118px repeat(5, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 0 0 10px; }
+.ag-hooktotals { display: grid; grid-template-columns: 118px repeat(6, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 0 0 10px; }
 .ag-hooktotal { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; margin: 0; font-size: 15px; line-height: 24px; color: #3d3d3a; }
 .ag-hooktotal .tp-hostname { padding-left: 10px; border-left: 4px solid var(--host); }
 .ag-hooktotal > span:not(.tp-hostname) { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
@@ -157,7 +157,7 @@
 .ag-hooktable tr:has(.ag-heat-copy) td { vertical-align: top; }
 #hooks-push td { padding-inline: 12px; border-left: 2px solid var(--tp-hair); font-size: clamp(12px, 1.25vw, 14px); }
 @media (max-width: 1024px) {
-  .ag-hooktotals { grid-template-columns: 104px repeat(5, max-content) minmax(0, 1fr); column-gap: 6px; }
+  .ag-hooktotals { grid-template-columns: 104px repeat(6, max-content) minmax(0, 1fr); }
   .ag-hooktable thead th:first-child { width: 82px; }
   .ag-hooktable th:first-child { padding-inline: 6px; }
   .ag-hooktable tbody th { white-space: normal; }
