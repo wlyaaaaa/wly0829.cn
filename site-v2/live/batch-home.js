@@ -206,6 +206,12 @@
     return { text, field, reason, link, name, ask, point };
   }
   const homeShort = (text, limit) => ([...text].length + (text.match(/\p{Script=Han}/gu) || []).length) / 2 <= limit ? text : '';
+  // 自动任务毛病行的题名：那件活的短标题，依次取后台 short_title、subject、headline（3b1953c1 起 headline 是关联工作的标题、当轮主题或类别名）。
+  // 跟类别名、原因同字的不重写；对访客藏起来的、长到不像标题的（旧包把整段回执当 headline）不上首页，这一行只留类别名（M1263）。
+  const homeSubject = (row, ui, viewer) => [row.short_title, row.subject, row.headline]
+    .filter(value => viewer === 'owner' || !(value && typeof value === 'object' && U.privateField(value)))
+    .map(value => ui.text(value).trim())
+    .find(text => text && text !== ui.name(row) && text !== ui.reason(row) && !/[\r\n]/.test(text) && homeShort(text, 60));
   const taskScheduleNow = options => Date.parse(options.offline ? options.liveNow || options.now : options.now);
   function homeFollowup(row, tone, kind, options, ui, active = false) {
     const { retry_at: retry, next_at: next } = row;
@@ -441,9 +447,10 @@
         : active ? `${offline ? '当时在干' : '在干'}${activity ? `：${esc(activity)}` : ''}`
           : tone === 'closed' ? base.state === 'paused' ? '暂停' : '关着' : tone === 'ok' ? '照常'
             : homeUnit(homeClock(row.next_at, options, ['weekly-rules', 'weekly-laptop', 'weekly-mcp', 'weekly-live'].includes(row.id))) || ui.field(row.waiting_for);
-      const short = problem ? esc(homeShort(ui.text(row.short_title), 10)) : '';
-      const cause = problem ? esc(ui.reason(row)) : '';
-      const reason = short && cause ? `${short}：${cause}` : short || cause;
+      // 说明先写题名再写原因，合成一段，首页最多两行、超出用省略号（样式见首页 .hc-say）；
+      // 后面的“修好了，等验收 ›”“下一轮…”另起一段照常露出，全文点进详情看（M1216、M1263）。
+      const say = problem ? [esc(homeSubject(row, ui, viewer) || ''), esc(ui.reason(row))].filter(Boolean).join('：') : '';
+      const reason = say && `<span class="hc-say">${say}</span>`;
       const follow = problem ? homeFollowup(row, tone, 'automation', { ...options, statusAt }, ui, active) : '';
       const previous = problem && count(row.previous_version)
         ? `${offline ? '当时用' : '先用'}${homeUnit(`第 ${row.previous_version} 版`)}` : '';
