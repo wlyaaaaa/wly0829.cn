@@ -157,7 +157,7 @@
 .ag-hooktable tr:has(.ag-heat-copy) td { vertical-align: top; }
 #hooks-push td { padding-inline: 12px; border-left: 2px solid var(--tp-hair); font-size: clamp(12px, 1.25vw, 14px); }
 @media (max-width: 1024px) {
-  .ag-hooktotals { grid-template-columns: 104px repeat(6, max-content) minmax(0, 1fr); column-gap: 6px; }
+  .ag-hooktotals { grid-template-columns: 104px repeat(6, max-content) minmax(0, 1fr); }
   .ag-hooktable thead th:first-child { width: 82px; }
   .ag-hooktable th:first-child { padding-inline: 6px; }
   .ag-hooktable tbody th { white-space: normal; }
