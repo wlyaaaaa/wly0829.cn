@@ -53,8 +53,12 @@
     return lowerText(m, 'value', sp(text));
   }
   function netText() { const kind = val('net_kind'); return kind == null ? unread() : kind === 'wifi' ? `WiFi${val('ssid') != null ? ` ${sp(val('ssid'))}` : ''}` : kind === 'none' ? '没网' : `${sp(kind).toUpperCase()}${val('carrier') ? ` ${sp(val('carrier'))}` : ''}`; }
-  function readingDay(id) {
+  function readingDay(id, archived = pcOffline()) {
     const m = metric(id), at = m?.period_date || m?.coverage?.from || m?.at;
+    if (archived) {
+      const stamp = U.archiveStamp(at, 'date');
+      return stamp ? `${stamp} ` : '上次';
+    }
     if (!Number.isFinite(Date.parse(at))) return '上次';
     return U.date(at) === U.date(Date.now()) ? '今天' : `${U.date(at)} `;
   }
@@ -74,7 +78,7 @@
   // 采到了、今天没用（亮屏和解锁都是 0、不是读不全、带统计到哪一刻）写成一句；还没采到是 null 加 gap，不走这句（统筹 11-17 04:55）
   function idleToday() {
     const on = metric('screen_on'), un = metric('unlocks'), until = on?.coverage?.to || on?.at;
-    return readingDay('screen_on') === '今天' && ['online', 'partial'].includes(phone?.state) && on?.value === 0 && un?.value === 0 && !isPartial(on, 'value') && !isPartial(un, 'value') && until
+    return readingDay('screen_on', false) === '今天' && ['online', 'partial'].includes(phone?.state) && on?.value === 0 && un?.value === 0 && !isPartial(on, 'value') && !isPartial(un, 'value') && until
       ? `今天还没用过（统计到 ${U.time(until)}）` : '';
   }
   // 本人版给完整版，不挂“仅你可见”；对外换了说法的照旧提一句。
@@ -153,11 +157,28 @@
     return round?.state === 'online' && !round.read_error && age >= 0 && age <= PENDING_SECONDS;
   };
   function roundText(round) {
-    if (pcOffline() || round?.read_error) return round?.text;
+    if (pcOffline()) {
+      const archive = round?.archive_status;
+      const confirmed = U.archiveStamp(archive ? archive.confirmed_at : round?.confirmed_at);
+      const received = U.archiveStamp(archive ? archive.received_at : round?.at);
+      // confirmed 是知道的手机最近一轮采集，received 是电脑手里最近那一轮的执行记录（后台 collection_status）
+      if (confirmed) return `最后一次采集在 ${confirmed}${received && received !== confirmed ? `，电脑收到的是 ${received} 那一轮` : ''}`;
+      return received ? `电脑最后收到的是 ${received} 那一轮` : '这份数据里没记下采集时刻';
+    }
+    if (round?.read_error) return round?.text;
     if (roundOnTime()) return `手机约 30 分钟采一次，上次 ${window.Live.automaticTime(round.at)} 采的，下一轮还没到`;
     const age = seconds(phone?.at) - seconds(round?.at);
     return round?.state === 'offline' && age > PENDING_SECONDS
       ? `手机已经 ${Math.ceil(age / 60)} 分钟没采了，超过 35 分钟算晚` : round?.text;
+  }
+  function helperText(helper) {
+    const live = helper.text || (helper.state === 'online' ? '在跑' : helper.state === 'offline' ? '没在跑' : unread());
+    if (!pcOffline() || !['MacroDroid', 'TailSocks'].includes(helper.name)) return live;
+    const archive = helper.archive_status;
+    const state = { online: '在跑', offline: '没在跑', frozen: '进程被冻结' }[archive?.state ?? (live === '进程已冻结' ? 'frozen' : helper.state)];
+    const at = U.archiveStamp(archive ? archive.at : helper.checked_at || helper.source_at || helper.at);
+    if (!state) return '这份数据里没有它的运行记录';
+    return at ? `${at} 时${state}` : `最后一次看是${state}，没记下几点`;
   }
   // 只有这次收到的使用记录末尾仍可在等下一轮；历史空档和已经确认的缺口保留原判。
   const waitingGap = g => g?.kind === 'data_gap' && !g.recovered && roundOnTime()
@@ -800,6 +821,11 @@
     return rows.length ? `<dl class="phone-spec">${rows.map(([label, html]) => `<div><dt>${label}</dt><dd>${html}</dd></div>`).join('')}</dl>${at}` : '';
   }
   function compareText(text) {
+    if (pcOffline() && typeof text === 'string' && /^今天截至\s+\d\d:\d\d[，,]/.test(text)) {
+      const usage = phone?.usage, archive = usage?.archive_status;
+      const at = U.archiveStamp(archive ? archive.at : usage?.comparison?.current_to);
+      return text.replace(/^今天截至\s+\d\d:\d\d/, at ? `截至 ${at}` : '没记下统计到几点');
+    }
     if (typeof text !== 'string' || !/^(?:今天亮屏)?比近\s*7\s*天平均[多少]\s*\d+(?:\.\d+)?\s*分钟[。.]?$/.test(text.trim())) return text;
     const on = metric('screen_on');
     const at = [phone?.usage?.comparison?.current_to, on?.coverage?.to, on?.at_precision === 'date' ? null : on?.at]
@@ -1003,7 +1029,9 @@
     const helpers = phone?.collect?.helpers || [], routeName = !linkOff && ['online', 'partial'].includes(phone?.state) && { lan: '家里 WiFi', tailscale: 'Tailscale', bluetooth: '蓝牙' }[phone?.link?.route];
     const connected = phone?.state === 'online' || phone?.state === 'partial' && !lastOnline;
     // 电脑连接状态跟页顶一致，即使手机读数来自上次。
-    U.html(part('devs'), [{ ...phone?.link, name: ({ computer: '电脑', phone: '手机' })[phone?.link?.device || phone?.link?.id || 'computer'] || phone?.link?.label || phone?.link?.name || phone?.link?.title || phone?.link?.text || phone?.link?.device || phone?.link?.id, state: phone?.state, text: linkOff || `${connected ? '连着' : phone?.state === 'offline' ? '连不上' : unread()}${routeName ? ` · 经 ${routeName}` : ''}` },{ name: '个人采集', ...phone?.collect?.collector }, ...helpers.filter(h => ['MacroDroid', 'TailSocks'].includes(h.name))].map(h => `<span class="dev-pill">${U.status(h, { small: true }).lamp}<b>${fh(h.name, '辅助应用', 'label')}</b>${fh(h.text || (h.state === 'online' ? '在跑' : h.state === 'offline' ? '没在跑' : unread()), '设备状态')}</span>`).join('') + phoneAutomatic('33'));
+    const collector = { name: '个人采集', ...phone?.collect?.collector };
+    if (pcOffline()) collector.text = roundText(collector);
+    U.html(part('devs'), [{ ...phone?.link, name: ({ computer: '电脑', phone: '手机' })[phone?.link?.device || phone?.link?.id || 'computer'] || phone?.link?.label || phone?.link?.name || phone?.link?.title || phone?.link?.text || phone?.link?.device || phone?.link?.id, state: phone?.state, text: linkOff || `${connected ? '连着' : phone?.state === 'offline' ? '连不上' : unread()}${routeName ? ` · 经 ${routeName}` : ''}` }, collector, ...helpers.filter(h => ['MacroDroid', 'TailSocks'].includes(h.name))].map(h => `<span class="dev-pill">${U.status(h, { small: true }).lamp}<b>${fh(h.name, '辅助应用', 'label')}</b>${fh(helperText(h), '设备状态')}</span>`).join('') + phoneAutomatic('33'));
     const s = phone?.apps?.system;
     U.html(part('system'), specHtml(s, phone?.device));   // 规格只摆取到过的项，不写“未读到”（本人 11-24 01:40）
     U.html(part('lines'), tags.map(t => `<line x1="${t[3][0]}" y1="${t[3][1]}" x2="${t[4][0]}" y2="${t[4][1]}"/>`).join(''), false);
