@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta name="referrer" content="strict-origin-when-cross-origin">
+<head><meta name="referrer" content="strict-origin-when-cross-origin"><link rel="expect" href="#topbar" blocking="render">
 <meta charset="utf-8">
 <meta name="viewport" content="width=1440">
 <title>卡顿和帧率 · 实况</title>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/610c2f27fce041bcf816c38ca94fe0d12d778c3db5ff14d27d2f4bc600da2599/connect-auth/glass.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bf03b7701b9d884d8d223eb2822391d8c2ac54bcb323a53103f77ce39db9c604/live/_lib/live.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3c3e368440c4fda4be07806ba1055ba6e805e2679aa803084a6f0ed17cb351c4/live/_lib/live.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/6f34dd30004771cdf2ae72deb2b5d71cab01a2735a2dc919bd3e9d3d4c7e2594/live/_lib/live-page.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/be913dad39b62857f865f72c1f4887c85221854e2e0e9fa4a103bc3891864bb7/live/_lib/live-viz.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/6b3059db7cb2ab4f162cecc4ea7714127181269d7b8a0a3b51f127af9522c46c/live/_lib/live-viz.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/868809c2af4f01a57b6c7848d72ad1b450ea97dafeda78c0393abc0d42888d58/motion/motion.css">
 <style>
 .page--smooth { --col: min(1360px, calc(100vw - 84px)); }
@@ -144,7 +144,27 @@
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body class="page page--live page--l2 page--data page--smooth">
-<header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float"></header>
+<header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">
+  <div class="topbar__glass"></div>
+
+  <nav class="topbar__group" aria-label="主导航">
+    <a class="pill" href="/live/" aria-current="page">实况</a>
+    <a class="pill" href="/principles/">原理</a>
+    <a class="pill" href="/rules/">规则</a>
+    <a class="pill" href="/skills/">技能</a>
+    <a class="pill" href="/projects/">项目</a>
+  </nav>
+
+  <a class="brand" href="/" aria-label="Inside a Personal Agent，回首页">
+    <span class="brand__lamp"></span>
+    <span class="brand__word">Inside a Personal Agent</span>
+  </a>
+
+  <div class="topbar__group topbar__group--right"><button id="wly-preview-view" class="pill live-view-pill" type="button" disabled>确认中</button><button class="pill live-at" type="button" aria-live="polite" title="点一下重读" disabled></button><button class="pill live-ask" type="button" disabled>问情况</button>
+    <a class="pill" href="/mcp/">连接电脑</a>
+    <a class="pill" href="/computer-access/">授权与状态</a>
+  </div>
+</header>
 <main class="stage" id="stage">
   <div class="field" aria-hidden="true"></div>
   <a class="back" href="/live/computer/" data-back data-mo-rise>电脑</a>
@@ -166,15 +186,15 @@
   <section class="vz-board" id="board" data-mo-rise aria-label="卡顿和帧率各组"></section>
 </main>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0fdc68d6a9ab565927380e2fa565dc0d40c184537a0cbcce527b78748434599a/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/cf82b4cefab7ae308c5873fcdb50a70acdb312bcf1549bb96a98cd4a7cc1cb46/live/_lib/live-client.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d918392c73a867df9175246f6a3e8c964524a62cfee80bc2e1df922cb507554b/live/_lib/live-ui.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ec6fc82d1a52d96ceaf33e6aae6cab85f76a05443856fbf922a5b81780c496ca/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/28591f5a8b4cee1cbe6951f1860dc19d670b241bfec5e6bfbac50e1e7c84c125/live/_lib/live-client.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/eb00676cf2ba8bef9ce4223fcc20c93aff54a2efdb5130e3186976830fee0608/live/_lib/live-ui.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0b0ac15a1196e21faaba47127a219a29719d1a6457fc4ecf809608acb5bf42ae/live/_lib/live-light.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/83b80de20ba593d09030cbb8a67df9bd5c92ec844485dd9f688e6fdc7bfb05ef/live/_lib/live-chart.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/350e60d00972718e3c27b73a23f0a9716a62ab603b8007913f54898e5f682613/live/_lib/live-viz.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2d581748c072cb53320d48880cc7dea8f34f99e4af0e8e89fb75718aeb4fb702/live/_lib/live-stat.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f86227dabc63d3f60da5fcdf5355f494bdef05511829e2fa5c29b852158a8658/live/smooth/detail.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/1ed82126d459dc72297e9a6524d2dab1de92462ffd843df04021727395048d1e/live/smooth/page.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/814bdd82dcd86bd37c2c46ed980eb64187fdec95f2a38ac1e4ffa45b945c9de4/live/smooth/page.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>

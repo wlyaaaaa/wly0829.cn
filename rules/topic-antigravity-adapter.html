@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E538" data-rule-page="topic-antigravity-adapter">
+<main class="rules-page" data-rule-release="E539" data-rule-page="topic-antigravity-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="antigravity-适配">Antigravity 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#入口和规则加载"><span class="toc-number">01</span><span class="toc-label">入口和规则加载</span></a></li>
@@ -71,7 +71,7 @@
 <li>活动版约法和导航由规则发布器写进 Antigravity 读的全局规则位置（插件 <code>personal-env</code> 的规则目录，具体落点以发布器为准），加载时已在上下文；后面接着 Antigravity 入口结尾“Gemini 容易错的（主持时）”那段。专题按文中当版的绝对路径读。规则源码 <code>E:\.agents\AI-CHARTER.md</code> 不是活动规则，插件规则不引用它；插件里的规则入口只由发布器写，PCConfig 的安装器不写同一份。</li>
 <li>Antigravity 对规则有两条硬限制：展开后单个规则文件最多 24,000 字节，超出按行截掉；全局和常驻规则共用约 20,000 token 的预算，超了会把部分正文降成文件指针。所以约法和入口结尾分文件放，约法太长时按章节切成几份，每份都随版本核对；约法要整段进上下文，被截断或降成文件指针就算入口没装好。发布器只估算自己部署的全局规则（目前为 <code>AGENTS.md</code>、<code>personal-env-e-rules-002.md</code> 和 <code>personal-env-e-rules-ending.md</code>）：每份的 UTF-8 字节数除以 3 后向上取整再相加，后两份先扣除 YAML 触发条件。合计超过 20,000 不发：把约法里的细则挪进专题、留一句指路，或删重复，不为凑数删本人要的意思。</li>
 <li>项目里的 <code>AGENTS.md</code>、<code>GEMINI.md</code> 和 <code>.agents/rules/*.md</code> 会沿工作目录往上加载。在规则源码仓库 <code>E:\.agents</code> 里工作时，根目录 <code>AGENTS.md</code> 提供短项目说明，约法源码 <code>AI-CHARTER.md</code> 不会被自动发现；以全局规则里的活动版为准，源码只是待审材料。</li>
-<li>Antigravity 没有原生的压缩前后事件；长对话压缩后规则是否原样还在，待实测。</li>
+<li>Antigravity 没有原生的压缩前后事件。全局规则（约法各份和入口结尾）在系统规则区，压缩不动它（2026-12-01 长对话压缩后 Antigravity 自查确认）；压缩掉的是读过的专题、技能和项目规则正文，用到时重读，钩子会递读过清单。</li>
 </ul>
 <h2 id="身份">身份</h2>
 <p>Antigravity 现在是普通智能体，不是最高权限智能体（本人 2026-11-18 定：先不登记）。它的桌面程序没有 Windows 包族，也没有代码签名，密码中心认不准是不是它本身；等 Google 出签名版，或查到可信的安装来源，再按<a href="topic-authorization.html#%E5%8F%97%E4%BF%A1%E4%BB%BB%E7%9A%84-ai">用户授权</a>登记。在那之前：</p>
@@ -83,7 +83,7 @@
 <ul>
 <li>本家（Gemini）一律用原生子代理，型号和档位照模型清单。</li>
 <li>原生入口：<code>invoke_subagent</code> 派一组任务（可选沿用当前目录、隔离的 Git 工作树或共享目录，默认从独立上下文开始，可以并发）；<code>define_subagent</code> 在对话里临时定义角色，可复用的角色文件按 Google 文档放：工作区 <code>.agents/agents/&lt;name&gt;.md</code>（或 <code>&lt;name&gt;/agent.md</code>），全局 <code>~/.gemini/config/agents/</code>，插件 <code>&lt;插件根&gt;/agents/</code>（<a href="https://antigravity.google/docs/subagents#agent-location-and-discovery">子代理文档</a>、<a href="https://antigravity.google/docs/build-plugins#subagents">插件文档</a>）；<code>manage_subagents</code> 列出、停止；<code>send_message</code> 给运行中的子代理续派指示。</li>
-<li>档位能指定（本人 2026-11-19 说测过）。型号按角色文件的 <code>model</code> 选类别：子代理文档列 <code>inherit</code>、<code>flash</code>、<code>pro</code>，插件文档另列 <code>flash_lite</code>；Google 文档没写各类别对应 Neon、Hydrogen 哪一款，本机核对等额度恢复，核对前不把 <code>pro</code> 当成 Neon。定不住清单要的型号怎么办，到时候问本人。</li>
+<li>档位能指定（本人 2026-11-19 说测过）。型号按角色文件的 <code>model</code> 选类别：子代理文档列 <code>inherit</code>、<code>flash</code>、<code>pro</code>，插件文档另列 <code>flash_lite</code>；Google 文档没写各类别对应哪一款；本机已核到 <code>flash</code> 落在 <code>gemini-4-hydrogen-tiered-high</code>（Hydrogen <code>high</code>，2026-12-01 子代理日志），<code>pro</code>、<code>flash_lite</code> 还没核，核对前不把 <code>pro</code> 当成 Neon。定不住清单要的型号怎么办，到时候问本人。</li>
 <li>原生并发上限待实测。名额满了，要紧的活先问本人等不等；不要紧的照清单换能胜任的。成组开工的 <code>/swarm</code> 只在本人要时用。</li>
 </ul>
 <h2 id="派别家共用包装器">派别家（共用包装器）</h2>
@@ -173,8 +173,8 @@
 <ul>
 <li><strong>钩子</strong>：开场核对活动版、每轮北京时间、各次模型调用前取资料状态、生图拦截和登录网页提醒照常；未安装前资料状态按不明办。这些状态提示不授予权限。桌面对话里的显式用户输入有客户端消息编号时才入本人原话档；同号只存一次，钩子注入和命令行会话排除。符合这一来源的消息可以按<a href="topic-rule-release.html#%E5%8F%91%E5%B8%83%E5%92%8C%E5%9B%9E%E9%80%80">发布规则</a>提供批准。</li>
 <li><strong>没有压缩前后、子代理起止事件</strong>：压缩后的接续和帮手开场分别由<a href="#%E9%92%A9%E5%AD%90">钩子</a>的 <code>PreInvocation</code> 和 <code>PreToolUse</code> 补位。宿主的原生子代理可用 <code>manage_subagents</code> 查看和停止。项目侧没有可用于自动登记原生子代理起止、补收结束回执的事件，长任务沿用长任务记录，经包装器派出的任务看包装器回执。</li>
-<li><strong>原生子代理的类别对应哪款型号、名额上限</strong>：等额度恢复本机核对（档位能指定，本人 2026-11-19 说测过），影响本家能不能照清单派 Neon、Hydrogen。</li>
-<li><strong>自动记忆、压缩后规则是否原样还在</strong>：待实测或核实。</li>
+<li><strong>原生子代理的 <code>pro</code>、<code>flash_lite</code> 对应哪款型号、名额上限</strong>（<code>flash</code> 已核到是 Hydrogen <code>high</code>，见上文）：本机核对（档位能指定，本人 2026-11-19 说测过），影响本家能不能照清单派 Neon、Hydrogen。</li>
+<li><strong>自动记忆</strong>：待实测或核实。</li>
 <li><strong>实况、思考摘要标记与打开对话</strong>：实况“AI 对话”已显示 Antigravity 原生提问和轮末提问的待答状态，答复后更新。思考摘要的“能／不能”标记已按完整对话号生效。从实况点“打开对话”可在主驾驶打开已登记的原对话。手机提问通知未接直跳原对话。</li>
 <li><strong>自动任务的结论回执</strong>：现有回执入口只支持 Claude 和 Codex。Antigravity 的自动任务结论还没有接入实况“自动任务”；长期按时跑或以后某天要做的事，照 cockpit 技能登记成实况“自动任务”或“AI 约好的事”。</li>
 <li><strong>最高权限</strong>：没登记，见上文“身份”。</li>
@@ -182,8 +182,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E538</dd></div>
-        <div><dt>发布</dt><dd>2026-12-01 06:45 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E539</dd></div>
+        <div><dt>发布</dt><dd>2026-12-01 23:52 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -197,7 +197,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html" aria-current="page">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 12,502 字<br>Antigravity 适配 7,279 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 12,502 字<br>Antigravity 适配 7,464 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
@@ -205,7 +205,7 @@
 </main>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0fdc68d6a9ab565927380e2fa565dc0d40c184537a0cbcce527b78748434599a/live/_lib/live-view-switch.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ec6fc82d1a52d96ceaf33e6aae6cab85f76a05443856fbf922a5b81780c496ca/live/_lib/live-view-switch.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e2a4b5391ae76c98303ff86b161d0485aa2b8552a01bbf7fbdcab0222dc2a3b2/rules/rules.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
