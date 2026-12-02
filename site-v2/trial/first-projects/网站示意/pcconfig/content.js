@@ -519,7 +519,7 @@ window.PAGE_DATA = {
     {
       "id": "project-12",
       "title": "一块显卡，几个本地 AI 排队用",
-      "image": "assets/总览-12-v3.webp",
+      "image": "assets/总览-12-v4.webp",
       "width": 1983,
       "height": 793,
       "detail": [
@@ -531,12 +531,12 @@ window.PAGE_DATA = {
         "出处：`tools/local_gpu_broker/`（`broker.py` 开头的路数和内存数）、`tools/managed-component-ollama.ps1`；`docs/runtime/video_scaffold.md`（网页拍片借显卡那段）；`registries/managed_software_catalog.json`（Ollama 停用那条）、`docs/governance/scheduled_task_purpose_catalog.md`（登录起排队服务、每 5 分钟自检那两项）"
       ],
       "buttons": [],
-      "imageText": "一块显卡，几个本地 AI 排队用\n\n本地 AI，就是装在我电脑上、在本机算的 AI 程序：跑 AI 模型的、认图片里的字的、录音转文字的，都要用显卡。一个调度程序给它们发“号牌”：谁要用先领号，用完或者程序关了就收回，不让几个同时挤爆显卡的内存。\n号牌认准是哪个程序领的，那个程序没了、号牌到期，都自动收回；AI 模型的回答照样一边生成一边显示。\n〔一人制片厂〕把网页拍成视频时，渲染也来领号，而且最多 4 路可以同时借显卡，每多借一路先算内存还够不够；它和认字、转写之间仍是轮流用：认字、转写一排上队，新的渲染就先不加入，正在跑的一结束就轮到它们。\n开动之前先看这台电脑扛不扛得动：内存、显卡内存够不够；台式机的标准，不硬套给笔记本。"
+      "imageText": "一块显卡，几个本地 AI 排队用\n\n本地 AI，就是装在我电脑上、在本机算的 AI 程序：认图片里的字的、录音转文字的，都要用显卡。一个调度程序给它们发“号牌”：谁要用先领号，用完或者程序关了就收回，不让几个同时挤爆显卡的内存。\n号牌认准是哪个程序领的，那个程序没了、号牌到期，都自动收回。\n〔一人制片厂〕把网页拍成视频时，渲染也来领号，而且最多 4 路可以同时借显卡，每多借一路先算内存还够不够；它和认字、转写之间仍是轮流用：认字、转写一排上队，新的渲染就先不加入，正在跑的一结束就轮到它们。\n开动之前先看这台电脑扛不扛得动：内存、显卡内存够不够；台式机的标准，不硬套给笔记本。"
     },
     {
       "id": "project-13",
       "title": "我所有的代码仓库，一本账",
-      "image": "assets/总览-13-v6.webp",
+      "image": "assets/总览-13-v7.webp",
       "width": 1983,
       "height": 793,
       "detail": [
@@ -556,7 +556,7 @@ window.PAGE_DATA = {
         "出处：`docs/contracts/pcconfig.path-project-config.md`；`registries/repository-paths.json`、`website-projects.json`、`public-project-private-companion.json`；`tools/Update-RepositoryPaths.ps1`；`docs/runtime/dashboard-api-contract.md`（两种版本、网站项目登记两节）；`tools/remote-computer-mcp/collect_dashboard_facts.py`；`E:/.agents/skills/project-entry-gate/references/git-gates.md`、规则仓 `docs/contracts/agents.protected-actions.md`"
       ],
       "buttons": [],
-      "imageText": "我所有的代码仓库，一本账\n\n新仓库自动补进账，清理程序一概不碰\n配对过的设备看全部项目，别人看网站名单\n网站上显示和 GitHub 上公开，是两张名单\n公开、删除、转移之前，先核清范围\n改了名，账和还在用旧名的程序跟着改"
+      "imageText": "我所有的代码仓库，一本账\n\n新仓库自动登记，清理程序不会误删它\n我的设备看全部项目，访客只看我挑出来上站的\n网站上列不列、代码公不公开，是两回事\n公开、删除、转移前，先查清会带走或丢掉什么\n仓库改了名，账和用旧名的程序一起改"
     },
     {
       "id": "project-14",
