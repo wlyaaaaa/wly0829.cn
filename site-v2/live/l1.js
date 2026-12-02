@@ -1584,8 +1584,9 @@
     // 相邻几组原因一样时并成一句，写在最后一组后面（“CPU 温度、磁盘余量、网络丢包（最近一次记录于 10:26，此后没有新读数）”），不每组各写一遍（r83 返修第三轮）
     const lackReasons = lacking.map(name => lackWhy.get(name) && U.fieldText(lackWhy.get(name), viewer).trim() ? U.fieldHtml(lackWhy.get(name), { name: '缺数原因', kind: viewer }) : '');
     const lackTitle = `${lacking.length} 组待补读数`;
-    const lackNote = lacking.length ? [lackTitle, lacking.map((name, i) => fittedLine(keepWord(name) +
-      (lackReasons[i] && lackReasons[i] !== lackReasons[i + 1] ? `（${lackReasons[i]}）` : '') + (i < lacking.length - 1 ? '、' : ''))).join('')] : [];
+    // 每组（连同它的括号原因和顿号）各是一段，跟在标题后面照常接排，放不下时整组换行；顿号后面不画分隔点，顿号收窄半字，免得和段间空当叠成一大块空白。
+    const lackNote = lacking.length ? [lackTitle, ...lacking.map((name, i) => fittedLine(keepWord(name) +
+      (lackReasons[i] && lackReasons[i] !== lackReasons[i + 1] ? `（${lackReasons[i]}）` : '') + (i < lacking.length - 1 ? '<span style="letter-spacing:-.5em">、</span>' : '')))] : [];
     // 卡头另写的“最近一次记录于 10:26”这类话，某组待补读数的原因里已经写过，就不再单独写一遍（一项只说一次）
     const lackSaid = lackReasons.map(r => sp(String(r).replace(/<[^>]*>/g, ''))), saidInLack = text => { const t = sp(String(text).replace(/<[^>]*>/g, '')).trim(); return !!t && lackSaid.some(r => r.includes(t)); };
     p.head.querySelector(':scope > .lamp')?.remove();
@@ -1612,7 +1613,7 @@
     p.status.dataset.missingGroups = lackNote.length || stutterNote.length ? 'yes' : '';
     const statusHtml = wrapPhrases(note.filter(Boolean).map((text, i, phrases) => ({
       html: ['computer', 'needs'].includes(id) ? U.itemTextUnits(text) : text,
-      separator: id !== 'computer' || !/›(?:<\/span>)?<\/a><\/b>$/.test(phrases[i - 1]),
+      separator: (id !== 'computer' || !/›(?:<\/span>)?<\/a><\/b>$/.test(phrases[i - 1])) && !/、(?:<\/span>)*$/.test(phrases[i - 1] || ''),
     })));
     p.status.hidden = !statusHtml; paintHTML(p.status, id === 'computer' ? keepComputerWords(statusHtml) : statusHtml);
     Light.tone(cards[id], cardTone(id, data, state));
