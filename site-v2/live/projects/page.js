@@ -277,8 +277,9 @@
     const days = h?.id === 'contribution_days' || h?.data_through;
     const supplied = v?.window ? v.text || h?.text : h?.text || v?.text;
     let value = short || (days && Number.isFinite(v) ? v : supplied || (v ?? (h?.rewrite === 'pending' ? sp(h) : null)));
+    // 电脑大本营远程次数：后台数主机日志，服务重载时旧日志留 25 小时接着算；记满 24 小时写“近 24 小时”，不满照实写覆盖的整分钟数。后台没给原句时照它的说法补，不加“约”
     if (v?.window && typeof value === 'object' && Number.isFinite(seconds) && seconds >= 0 && Number.isFinite(v.total)) {
-      value = seconds >= 86400 ? `近 24 小时按现有日志共 ${v.total} 次` : `现有日志覆盖约 ${Math.floor(seconds / 60)} 分钟，共 ${v.total} 次`;
+      value = seconds >= 86400 ? `近 24 小时 ${v.total} 次` : `现有日志覆盖 ${Math.floor(seconds / 60)} 分钟，共 ${v.total} 次`;
     }
     if (value == null) return '';
     if (typeof value === 'object') return sp(value);
@@ -291,7 +292,8 @@
     const text = [reading, unit].filter(Boolean).map(sp).join(' ');
     return window.LiveProjectViz.lower(h, 'value') && !text.includes('至少') && /\d/.test(reading) ? `至少 ${text}` : text;
   };
-  const recent = it => !it.changed?.at ? '' : `<small class="pj-recent" title="${esc(stamp(it.changed?.at))}">${esc(window.LiveProjectViz.ago(it.changed?.at, window.Live.now?.() || Date.now()))}</small>`;
+  // 字包进一个 span：卡上这行是 flex，不包的话“2 天”和“前改动”各算一格，中间被 gap 撑出空（M1580）
+  const recent = it => !it.changed?.at ? '' : `<small class="pj-recent" title="${esc(stamp(it.changed?.at))}"><span>${esc(window.LiveProjectViz.ago(it.changed?.at, window.Live.now?.() || Date.now()))}</span></small>`;
   const rosterStat = text => display(text).replace(/(?<![\d.,])\d{4,}(?=\s*(?:笔|件))/g, n => n.replace(/\B(?=(\d{3})+(?!\d))/g, ',')).split(/(\d[\d,.]*\s*(?:万)?\s*(?:项|份|个|字|行|次|笔|件))/).filter(Boolean).map(part => `<span class="pj-stat-piece">${dateHtml(U.fieldHtml(part, { name: '项目读数', kind: viewer }))}</span>`).join('');
   // 只包读数里的文字，像“共 77 分钟”这样一整块换行。
   const rosterUnit = /(?<![\d.,:])(?:(?:至少|大约|共|约)\s*)?[+-]?\d+(?:[.,]\d+)*(?:\/\d+)?\s*(?:(?:万|亿)?\s*(?:毫秒|分钟|小时|[项份个字行次笔件部天秒分条页期倍万亿处种组])|(?:TB|GB|MB|KB|B)(?:\/s)?|[%％])(?![a-z])/gi;
