@@ -260,7 +260,9 @@
   }
   // M767：本人版里访客看不到的项目（后台标 visitor_labels.name=hidden），名字旁挂“访客看不到”；访客版只挂其中的“对外换了说法”（M930），没标的不挂
   const projectTag = (it, kind = viewer) => U.visitorLabel(it, ['$', 'name'], '这个项目', kind);
-  const name = (it, kind = viewer) => { const field = it.name || it.label || '', hidden = kind === 'public' && (field?.hidden || field?.visibility === 'owner' || field?.public === 'owner'), text = U.fieldHtml(field, { name: '项目', place: 'label', kind }), note = (hidden ? U.fieldHtml(field, { name: '项目名', kind }) : U.visibilityNote(it, kind, it.hidden_what || '这个项目')) || projectTag(it, kind); return (it.href ? `<a class="row__title" href="${esc(route(it.href))}">${text} <span class="more__chev">›</span></a>` : `<span class="row__title">${text}</span>`) + (note ? `<span class="row__meta">${note}</span>` : ''); };
+  // M1600：访客版名字遮住的卡，标题已写“项目名称仅本人可见”，下面不再拿同一个名字对象写第二遍；别的可见范围说明照旧
+  const nameNote = (it, hidden, kind = viewer) => hidden ? '' : U.visibilityNote(it, kind, it.hidden_what || '这个项目') || projectTag(it, kind);
+  const name = (it, kind = viewer) => { const field = it.name || it.label || '', hidden = kind === 'public' && (field?.hidden || field?.visibility === 'owner' || field?.public === 'owner'), text = U.fieldHtml(field, { name: '项目', place: 'label', kind }), note = nameNote(it, hidden, kind); return (it.href ? `<a class="row__title" href="${esc(route(it.href))}">${text} <span class="more__chev">›</span></a>` : `<span class="row__title">${text}</span>`) + (note ? `<span class="row__meta">${note}</span>` : ''); };
   const beijingOffset = 8 * 60 * 60 * 1000;
   const localYear = () => new Date(Date.now() + beijingOffset).getUTCFullYear();
   const stamp = at => {
@@ -322,7 +324,7 @@
       const hidden = viewer === 'public' && (it.name?.hidden || it.name?.visibility === 'owner' || it.name?.public === 'owner');
       const shown = newProjectLabel(it) + U.fieldHtml(it.name || it.label || it.title || it.id, { name: '项目', place: 'label', kind: viewer })
         .replace(/名册(?![^<>]*>)/g, '<span style="white-space:nowrap">$&</span>');
-      const note = (hidden ? U.fieldHtml(it.name, { name: '项目名', kind: viewer }) : U.visibilityNote(it, viewer, it.hidden_what || '这个项目')) || projectTag(it);
+      const note = nameNote(it, hidden);
       const h = it.headline, fields = [h?.text, h?.value?.text, h?.value, h];
       const marked = fields.find(v => v && typeof v === 'object' && (v.hidden || v.hidden_block || ['owner', 'pending', 'rewritten'].includes(v.visibility) || v.public === 'owner' || v.public === 'rewrite' || v.rewrite));
       const original = dateWords(String(headline(it)).trim());
@@ -364,11 +366,15 @@
       // AI 百工谱的读数是现役规则版本号（E 加数字）：读数名和版本号点了去规则页，名字后带箭头，和项目页能点的读数一个样子（本人 11-24 13:00）
       const rule = it.id === 'agents' && h?.id === 'release' && !marked && /^E\d+$/.test(text);
       const labelLine = label && !labelHidden ? `<small class="pj-fig__sub" title="${esc(typeof label === 'string' ? label : '')}">${rule ? `<a class="row__title" href="/rules/">${labelHtml} <span class="more__chev">›</span></a>` : labelHtml}</small>` : '';
-      const labelTag = labelBody !== labelHtml ? labelBody : label && U.visitorRewrittenField(h, 'label', '这个读数名', viewer);
+      // M1601：同一个代表读数只挂一颗“对外换了说法”，照实际改写的字段放：只改了名挂名旁，只改了值挂值旁，名和值都改了在值旁挂一颗说两处；没有改写标记不挂
+      const labelOwn = labelBody !== labelHtml ? labelBody : '', valueOwn = valueHtml.includes('live-mark--reworded') || labelOwn.includes('live-mark--reworded');
+      const labelRewritten = !labelOwn && !!label && !!U.visitorRewrittenField(h, 'label', '这个读数名', viewer);
+      const valueRewritten = !valueOwn && !!U.visitorRewrittenField(h, ['$', 'value', 'text'], '这个读数', viewer);
+      const labelTag = labelOwn || (labelRewritten && !valueRewritten && !valueHtml.includes('live-mark--reworded') ? U.visitorRewrittenTag('这个读数名', '', viewer) : '');
       const labelMark = labelTag ? `<small class="pj-fig__mark">${labelTag}</small>` : '';
       const valueLine = rule ? `<a class="pj-fig__link pj-fig__v" title="${esc(text)}" href="/rules/">${valueHtml}</a>`
         : `<span class="pj-fig__v${/还没读到|还在采集|开始记|没有记录/.test(text) ? ' row__sub' : ''}${[...text].length > 11 ? ' is-long' : ''}" title="${esc(marked ? '' : text)}">${valueHtml}</span>`;
-      const valueTag = !valueHtml.includes('live-mark--reworded') && U.visitorRewrittenField(h, ['$', 'value', 'text'], '这个读数', viewer);
+      const valueTag = valueRewritten && U.visitorRewrittenTag(labelRewritten ? '这个读数的名字和数' : '这个读数', '', viewer);
       const valueMark = valueTag ? `<small class="pj-fig__mark">${valueTag.replace('<button ', '<button style="margin-left:0" ')}</small>` : '';
       const reading = (hasText ? labelLine + labelMark + valueLine + valueMark : '') + (hasText || through ? scopeHtml + readAt : '');
       return { key: it.id, href: it.href, secret: hidden, group: PHASE_GROUPS[groupOf(it)] || '未分档', cls: 'pj-fig', html: `${status.lamp}${it.href ? `<a class="pj-fig__link" title="${esc(it.name || it.label || it.title || it.id)}" href="${esc(route(it.href))}">${shown} ›</a>` : `<span class="pj-fig__k">${shown}</span>`}${reading}${hasText && window.LiveProjectViz.lower(h, 'value') && window.LiveProjectViz.gap(h) ? `<small class="pj-fig__sub">${dateHtml(U.fieldHtml(window.LiveProjectViz.gap(h), { name: '读数说明', kind: viewer }))}</small>` : ''}${recent(it)}${phase ? `<small class="pj-fig__sub">${U.fieldHtml(phase, { name: '项目分档', kind: viewer })}</small>` : ''}${status.note ? `<small class="pj-fig__sub">${dateHtml(status.note)}</small>` : ''}${note ? `<small class="pj-fig__mark">${note}</small>` : ''}` };
