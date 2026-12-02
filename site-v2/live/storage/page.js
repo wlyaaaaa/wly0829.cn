@@ -38,7 +38,7 @@
     U.html(rankMore, left > RANK_STEP ? `再看 ${RANK_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : `再看剩下 ${left} 个 <span class="more__chev">›</span>`);
   }
   rankMore.addEventListener('click', () => { rankShown += RANK_STEP; drawRank(); });
-  const ssdRead = U.reading($('ssd-panel'), { ghost: loadingRow, name: '谁在大量写 SSD', slow: false });
+  const ssdRead = U.reading($('ssd-panel'), { ghost: loadingRow, name: '程序写入量排行', slow: false });
   U.fold($('ssd-more'), $('ssd-box'), null, true);
   const ssdMoreLabel = () => U.html($('ssd-more'), $('ssd-more').getAttribute('aria-expanded') === 'true' ? '收起原表 ‹' : '展开原表 ›');
   $('ssd-more').addEventListener('click', ssdMoreLabel);
@@ -49,7 +49,7 @@
   function renderssd(table) {
     const tableLocked = viewer !== 'owner' && K.locked(table);
     const { visible: rows, hidden } = K.splitRows(tableLocked ? [] : table?.rows, viewer);
-    hiddenCount('ssd-private', tableLocked ? 'SSD 读写排行内容仅本人可见' : K.hiddenRows(hidden, 'SSD 读写记录', '进程名称、读写数据和程序路径'));
+    hiddenCount('ssd-private', tableLocked ? '程序读写排行内容仅本人可见' : K.hiddenRows(hidden, '程序读写记录', '进程名称、读写数据和程序路径'));
     const { sampleNote, sampleCount, sampleSeconds } = window.StorageDraw10;
     const seconds = sampleSeconds(table);
     const original = storageColumns(table, rows);
@@ -77,7 +77,7 @@
     });
     rankRows = rows.length ? ranked : [];
     const emptySsd = Array.isArray(table?.rows) && Number.isFinite(Date.parse(table.at)) && table.state === 'ok';
-    rankEmpty = rows.length || tableLocked || hidden ? [] : [{ key: 'empty', cls: 'vz-rank__row vz-rank__row--empty', html: `<span class="vz-rank__none">${esc(U.offline?.() ? missed : emptySsd ? '还没有 SSD 写入统计' : 'SSD 写入统计正在重试')}</span>` }];
+    rankEmpty = rows.length || tableLocked || hidden ? [] : [{ key: 'empty', cls: 'vz-rank__row vz-rank__row--empty', html: `<span class="vz-rank__none">${esc(U.offline?.() ? missed : emptySsd ? '还没有程序写入统计' : '程序写入统计正在重试')}</span>` }];
     drawRank();
     U.html($('ssd-period'), tableLocked ? '' : esc(field(table?.window?.label, '统计期间').split(/[，,]/)[0]));
     U.html($('ssd-count'), tableLocked ? '' : sampleCount(table, rows.length + hidden, ranked.length));

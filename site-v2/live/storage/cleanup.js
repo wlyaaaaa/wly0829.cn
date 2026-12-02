@@ -246,16 +246,23 @@
   }
 
   const cleanupWords = text => esc(text).replace(/访问|碰到|文件大小|缓存|远端分支/g, '<span class="live-unit">$&</span>');
+  // “出错 N 次”那栏的原因只在词与词之间折行：两个字以上的词、数和后面的单位各自连着，不拆成“访／问”“运／行”（M1172，跟 M1154、M1155 同一修法）
+  const reasonSeg = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
+  const reasonKeep = /(\d+(?:[.,]\d+)*\s?(?:[KMGT]?B|项|次|个|件|分钟|小时|天)|访问|碰到|文件大小|缓存|远端分支)/;
+  const reasonWords = text => !reasonSeg ? cleanupWords(text) : String(text ?? '').split(reasonKeep).map((part, i) => i % 2
+    ? `<span class="live-unit">${esc(part)}</span>`
+    : Array.from(reasonSeg.segment(part), ({ segment, isWordLike }) => isWordLike && segment.length > 1 && /\p{Script=Han}/u.test(segment)
+      ? `<span class="live-unit">${esc(segment)}</span>` : esc(segment)).join('')).join('');
 
   function tiles(g, viewer, taskId) {
     if (!g) return `<ul class="cl-tiles is-gray">${[['ok', '出错'], ['shield', '保护名单被删'], ['clock', '下次']].map(([i, k]) => `<li>${ICON[i]}<div><b>${k}</b><span class="cl-dash">—</span></div></li>`).join('')}</ul>`;
     const n = g.week.length, err = g.errors.length;
     // 最近出错那一轮写出原因：先露 3 条，其余收进“还有 N 项”（M328）
     const fails = err ? failures(g.errors[0], viewer) || [] : [], restFails = fails.slice(3);
-    const failRow = f => `<span>${cleanupWords(f.text)}</span>`;
+    const failRow = f => `<span>${reasonWords(f.text)}</span>`;
     const failHtml = fails.slice(0, 3).map(failRow).join('') + (restFails.length ? `<details class="cl-fail-more" data-fold-count="${restFails.length}"><summary class="more live-disclosure"><span class="disclosure-closed">还有 ${restFails.reduce((n, f) => n + f.n, 0)} 项</span><span class="disclosure-open">收起</span> <span class="more__chev" aria-hidden="true">›</span></summary>${restFails.map(failRow).join('')}</details>` : '');
-    const first = g.last?.result === 'warn' ? `<li data-tone="amber">${ICON.warn}<div><b>部分完成</b><span>${esc(K.field(g.last.error, '运行说明', viewer))}</span></div></li>`
-      : err ? `<li data-tone="amber">${ICON.warn}<div><b>出错 ${err} 次</b><span>${esc(K.field(g.errors[0].error, '清理出错原因', viewer) || '最近一次出错没有写原因')}</span>${failHtml}</div></li>`
+    const first = g.last?.result === 'warn' ? `<li data-tone="amber">${ICON.warn}<div><b>部分完成</b><span>${reasonWords(K.field(g.last.error, '运行说明', viewer))}</span></div></li>`
+      : err ? `<li data-tone="amber">${ICON.warn}<div><b>出错 ${err} 次</b><span>${reasonWords(K.field(g.errors[0].error, '清理出错原因', viewer) || '最近一次出错没有写原因')}</span>${failHtml}</div></li>`
       : `<li>${ICON.ok}<div><b>出错 0 次</b>${g.week.some(r => r.result === 'warn') ? '' : `<span>近 7 天 ${n} 轮都跑完</span>`}</div></li>`;
     const hits = g.week.reduce((s, r) => s + (num(r.protected_hits) || 0), 0);
     const deleted = `<span class="live-unit">保护名单</span><wbr><span class="live-unit">被删 ${g.deleted} 件</span>`;
@@ -294,7 +301,8 @@
   }
 
   // —— 各盘空闲走势：同一坐标，自己画一张 SVG（几条线、还没开始记、缺测斜线、清理那一下的绿点） ——
-  // 横轴固定画到今天：近 30 天（历史满 45 天时近 60 天）。数据开始前那段写“还没开始记”，中间和末尾缺的画斜线写“没记录”。
+  // 横轴固定画到今天：近 30 天（历史满 45 天时近 60 天）。数据开始前那段写“还没开始记”，中间和末尾缺的画斜线写“没记录”，
+  // 这两处都是图上各盘全都没有读数的地方；哪块盘比别的盘晚开始记，标题行写明它从哪天起才有记录（M1336）。
   const dayStart = t => Date.parse(`${K.dayId(t)}T00:00:00+08:00`);
   function trendData(d, g, now = Date.now()) {
     const vols = (d?.volumes || []).filter(v => K.letter(v) !== 'F');
@@ -325,8 +333,9 @@
       if (!(bytes >= 50 * K.GiB) || !Number.isFinite(x.free_after) || !series.some(s => s.id === K.letter(x))) continue;
       marks.push({ id: K.letter(x), t: at(r.finished_at), v: x.free_after, bytes, partial: !removalComplete(r) });
     }
+    const late = series.map(s => ({ id: s.id, at: s.pts.find(p => p[1] != null)[0] })).filter(s => dayStart(s.at) > dayStart(first));
     return { series, from, to, win, last: gaps.at(-1)?.[1] === to ? last : null,
-      before: first - from > DAY / 2 ? [from, first] : null, gaps, marks };
+      before: first - from > DAY / 2 ? [from, first] : null, gaps, marks, late };
   }
 
   function ticks(max) {
@@ -349,6 +358,8 @@
   function drawTrend(host, data) {
     if (!host) return;
     if (!data) { host.innerHTML = '<p class="cl-sub">各盘的空闲走势还没有记录。</p>'; return; }
+    // 还没开始记、没记录的地方是图上每块盘都没有读数；只画了一块盘时直接写盘符
+    const whose = data.series.length === 1 ? `${data.series[0].id} 盘` : '各盘都';
     const W = Math.max(320, host.clientWidth || 720), H = 236, L = 64, R = 34, T = 30, B = 26;
     const x = t => L + (t - data.from) / (data.to - data.from) * (W - L - R);
     const max = Math.max(...data.series.flatMap(s => s.pts.map(p => p[1] ?? 0)));
@@ -360,12 +371,13 @@
       const x0 = x(data.before[0]), x1 = x(data.before[1]);
       svg.push(`<rect class="cl-before" x="${x0.toFixed(1)}" y="${T}" width="${(x1 - x0).toFixed(1)}" height="${H - T - B}"/><line class="cl-start" x1="${x1.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${T}" y2="${H - B}"/>`);
       const wide = x1 - x0 > 90;
-      svg.push(`<text class="cl-gaptxt" x="${(wide ? (x0 + x1) / 2 : x0).toFixed(1)}" y="${wide ? (T + H - B) / 2 + 4 : T - 8}" text-anchor="${wide ? 'middle' : 'start'}">还没开始记</text>`);
+      svg.push(`<text class="cl-gaptxt" x="${(wide ? (x0 + x1) / 2 : x0).toFixed(1)}" y="${wide ? (T + H - B) / 2 + 4 : T - 8}" text-anchor="${wide ? 'middle' : 'start'}">${esc(whose)}还没开始记</text>`);
     }
     for (const [a, b] of data.gaps) {
       const x0 = x(a), x1 = x(b);
       svg.push(`<rect x="${x0.toFixed(1)}" y="${T}" width="${(x1 - x0).toFixed(1)}" height="${H - T - B}" fill="url(#cl-hatch)"/>`);
-      if (x1 - x0 > 46) svg.push(`<text class="cl-gaptxt" x="${((x0 + x1) / 2).toFixed(1)}" y="${T - 8}" text-anchor="middle">没记录</text>`);
+      const label = `${whose}没记录`;
+      if (x1 - x0 > label.length * 13 + 8) svg.push(`<text class="cl-gaptxt" x="${((x0 + x1) / 2).toFixed(1)}" y="${T - 8}" text-anchor="middle">${esc(label)}</text>`);
     }
     const n = Math.max(2, Math.min(5, Math.floor((W - L - R) / 130)));
     for (let i = 0; i < n; i++) { const t = data.from + (data.to - data.from) * i / (n - 1); svg.push(`<text class="cl-xtxt" x="${x(t).toFixed(1)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${esc(i === n - 1 ? '今天' : K.dayKey(t))}</text>`); }
@@ -486,7 +498,8 @@
     K.put(document.getElementById('cleanup-tiles'), tiles(g, viewer, d?.cleanup?.task_id));
     K.put(document.getElementById('cleanup-rules'), rules(g, viewer));
     const data = trendData(d, g);
-    K.put(document.getElementById('cleanup-trend-k'), data ? `各盘空闲 · 近 ${data.win} 天${data.last ? ` · 读数截至 ${esc(K.dayKey(data.last))}` : ''}` : '各盘空闲');
+    const late = data?.late.map(s => `${s.id} 盘 ${K.dayKey(s.at)} 起才有记录`).join('，');
+    K.put(document.getElementById('cleanup-trend-k'), data ? `各盘空闲 · 近 ${data.win} 天${data.last ? ` · 读数截至 ${esc(K.dayKey(data.last))}` : ''}${late ? ` · ${esc(late)}` : ''}` : '各盘空闲');
     const host = document.getElementById('cleanup-trend');
     const key = JSON.stringify(data);
     if (key !== lastTrend?.key || host.clientWidth !== lastTrend?.w) { lastTrend = { key, w: host.clientWidth, data }; drawTrend(host, data); }
