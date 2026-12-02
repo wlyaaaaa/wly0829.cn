@@ -427,22 +427,25 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 .hc-line { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: start; gap: 0 8px; padding: 6px 0; border-bottom: 1px solid #263f4019; }
 .hc-line > .hc-light { grid-column: 1; margin: 6px 0 0; }
 .hc-row-name { display: flex; grid-column: 2; grid-row: 1; align-items: baseline; gap: 0 12px; min-width: 0; font-size: 14.5px; font-weight: 700; line-height: 22px; }
-.hc-row-name > a, .hc-fact, .hc-explain, .hc-upcoming > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-row-name > a, .hc-fact, .hc-upcoming > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hc-row-name > a { color: inherit; text-decoration: none; flex-shrink: 0; max-width: 100%; }
-.hc-row-name > a > wbr, .hc-fact wbr, .hc-meta wbr, .hc-upcoming wbr { display: none; }
+.hc-row-name > a > wbr, .hc-fact wbr, .hc-upcoming wbr { display: none; }
 .hc-fact:has(.hc-extra-date) { flex: 1; container-type: inline-size; }
 @container (max-width: 145px) { .hc-extra-date { display: none; } }
 .hc-row-name > a:is(:hover,:focus-visible), .hc-upcoming > a:is(:hover,:focus-visible) { color: #00813f; text-decoration: underline; }
 .hc-controls { display: flex; grid-column: 3; grid-row: 1; justify-content: flex-end; align-items: center; gap: 8px; }
 .hc-controls .btn { margin: 0; min-height: 24px; padding: 3px 10px; }
-.hc-meta { display: flex; grid-column: 2 / -1; gap: 0 6px; min-width: 0; min-height: 0; }
-.hc-meta > .hc-next { flex: none; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.hc-meta > .hc-explain:not(.hc-narrow) + .hc-next::before { content: "· "; }
+.hc-meta { grid-column: 2 / -1; min-width: 0; min-height: 0; }
+/* 点画在后一句之前。该句换到行首时，点落在栏外，被自然裁掉。 */
+.home-phrases { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .85em; overflow: clip; }
+.home-phrases > span { position: relative; max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
+.home-phrases__dot { position: absolute; inset-inline-end: 100%; inline-size: .85em; text-align: center; }
+.phone-head-tail .home-phrases { display: inline-flex; max-inline-size: 100%; }
+.phone-head-tail .home-phrases { vertical-align: top; }
 .hc-fact, .hc-meta, .hc-rounds, .hc-fold, .hc-foot { color: #485450; font-size: 13px; font-weight: 500; line-height: 21px; }
 .hc-meta .hc-repair { color: #1674bc !important; }
 .hc-meta .hc-owner, .page--live .hc-next [data-slot="ask"].btn.btn--sm { color: #aa5307 !important; }
 .page--live .hc-next [data-slot="ask"].btn.btn--sm { background: none; box-shadow: none; padding: 0; min-height: 0; }
-.hc-next:has(> .hc-repair), .hc-next:has(> .hc-owner) { overflow: visible; }
 .hc-line:not(.hc-problem) > .hc-meta { display: none; }
 .hc-line .hc-narrow { display: none; }
 .hc-line:not(.hc-problem):has(> .hc-light[data-kind="off"]) .hc-row-name { color: #5f6865; font-weight: 550; }
@@ -490,16 +493,15 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
   .hc-line .hc-narrow { display: inline; }
   .hc-big > small { flex-basis: 100%; }
   .hc-meta, .hc-line:not(.hc-problem) > .hc-meta { display: block; }
-  .hc-meta > :is(.hc-explain, .hc-next) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
   :is(#tasks,#automation) .hc-row-name > a, #tasks .hc-upcoming > a { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
   .hc-upcoming { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
   .hc-upcoming > b { grid-column: 1 / -1; }
-  .hc-meta > .hc-explain.hc-narrow + .hc-next::before { content: "· "; }
-  .hc-meta > .hc-explain.hc-colon + .hc-next::before { content: "："; }
   #automation .hc-line { column-gap: 5px; }
   #automation .hc-controls { gap: 4px; }
-  #automation .hc-line:has(.hc-rounds) { grid-template-columns: 12px minmax(0, 1fr) fit-content(calc(100% - 5em)); }
-  #automation .hc-controls:has(.hc-rounds) { min-width: 0; }
+  /* 名称栏至少留够名称最长的一段（只按名称算，不按下面的说明行），轮数和按钮挤不下时按钮换到下一行，名称不压住轮数（M1552）。 */
+  #automation .hc-line:has(.hc-rounds) { grid-template-columns: 12px minmax(auto, 1fr) fit-content(calc(100% - 5em)); }
+  #automation .hc-line:has(.hc-rounds) > .hc-row-name { min-width: min-content; }
+  #automation .hc-controls:has(.hc-rounds) { min-width: 0; flex-wrap: wrap; row-gap: 2px; }
   #automation .hc-controls:has(.hc-rounds) .btn { flex: none; }
   #automation .hc-rounds { min-width: 0; text-align: end; }
   #automation .hc-line[data-key="excerpt"]:has(.hc-rounds) { grid-template-columns: 12px minmax(0, 1fr) fit-content(calc(100% - 4.5em)); }
@@ -519,8 +521,8 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 <meta property="og:description" content="电脑、计划任务、自动任务、备份、项目和 AI 当前进展的实时总览。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dad0271b886f08518c5d6fdb67e0d8dfe9280296efcd12519b5fc8acedd47e98/%E5%85%AC%E7%94%A8/fonts/ui-37dd71bf00ac63c7.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/000bfd3caa1b3c0b9944e2a441600fe32773dc98f4a54d48c183657b5a14c32b/%E5%85%AC%E7%94%A8/fonts/live-19285e13b56cb903.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/768eb532fccfc6be73a933213884a1f7dd3f7024e69f3e1ec8c4b0d828d96507/%E5%85%AC%E7%94%A8/fonts/ui-cee0b67fa42d412b.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/205a6fca6738b4add5cf25e1567664a6faf6a23f8ca88fad64dfada406570198/%E5%85%AC%E7%94%A8/fonts/live-f2ce53f3c4d46876.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body class="page page--live live-first-read">
@@ -656,15 +658,15 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ec6fc82d1a52d96ceaf33e6aae6cab85f76a05443856fbf922a5b81780c496ca/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/28591f5a8b4cee1cbe6951f1860dc19d670b241bfec5e6bfbac50e1e7c84c125/live/_lib/live-client.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/eb00676cf2ba8bef9ce4223fcc20c93aff54a2efdb5130e3186976830fee0608/live/_lib/live-ui.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/585ae8b8441023f0a45d6560ec0fdd56f3d2ec8038db0a9c4581a4fb56c2fbb8/live/_lib/live-ui.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0b0ac15a1196e21faaba47127a219a29719d1a6457fc4ecf809608acb5bf42ae/live/_lib/live-light.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/1324ff85b236bb221d16f65f4d6b0b1cc94303d8d1ea7a5123523964a63aa63d/live/_lib/live-project-look.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2785ac2eeba5290980e3f3c72611090d383c4b4b447346d299e6798ecdba383f/live/_lib/live-project-look.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/60181e912e5e7f07669cbeee783b5044911e1b065467e7574988f98babba2143/live/_lib/live-project-moments.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/fe2cb1a8e1ec861828b33d968236db3249fd0638389076d731ecedc64808e9e8/live/chats/draw10.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e22621619ed44d628047a7e892e4789fd0261b9cc0e49b89b471b72bf7c56e78/live/_lib/live-runs.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f9fa4b70465a5fb72a70192a93f27350ad215aaab610426377e7e7353978f6ca/live/batch-home.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7b7be9c67fcab7d35e6e4bb92342b237e8df33cb325ba8d1825a6922858bf135/live/l1.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4592bd6ed87fcf0430f6501fd5deb54cfac898578f2d3154952d8981e2c1e8cc/live/batch-home.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e5b433ac9cbee66c762c2636dd89f5704e245e3419e5c673b85d681d97eb29fe/live/l1.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>

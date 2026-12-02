@@ -21,8 +21,8 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dad0271b886f08518c5d6fdb67e0d8dfe9280296efcd12519b5fc8acedd47e98/%E5%85%AC%E7%94%A8/fonts/ui-37dd71bf00ac63c7.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/6fa3cc94186616908209a4ab187486eb18f4dbcccf8638fb292eb8028e66e892/%E5%85%AC%E7%94%A8/fonts/article-102cc4f5b491bd3b.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/768eb532fccfc6be73a933213884a1f7dd3f7024e69f3e1ec8c4b0d828d96507/%E5%85%AC%E7%94%A8/fonts/ui-cee0b67fa42d412b.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/412f41b70c508c2a04b61e57b2d243c940de52c988b057d8486fe5fbb6390dc0/%E5%85%AC%E7%94%A8/fonts/article-971c2d93a2807336.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E540" data-rule-page="topic-antigravity-adapter">
+<main class="rules-page" data-rule-release="E543" data-rule-page="topic-antigravity-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="antigravity-适配">Antigravity 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#入口和规则加载"><span class="toc-number">01</span><span class="toc-label">入口和规则加载</span></a></li>
@@ -120,7 +120,7 @@
 <tr>
 <td><code>PreToolUse</code></td>
 <td>自带生图只给 GPT 额度真用完的本单后备；要登录的网页提醒走包装器；派帮手（<code>invoke_subagent</code>）时补北京时间、资料状态、型号来源和工程位置</td>
-<td>默认拦 <code>generate_image</code> 和明确点名的 <code>image-generator</code> 子代理；包装器确认 GPT 有未到期的实际拒绝记录，或在当前任务收到 GPT 结构化 <code>usageLimitExceeded</code> 且可安全重派时，放行生图后备；登录网页改在每轮首次调用时提醒</td>
+<td>默认拦 <code>generate_image</code> 和明确点名的 <code>image-generator</code> 子代理；包装器在本单生成开始前收到 GPT 结构化 <code>usageLimitExceeded</code> 且可安全重派时，放行生图后备；登录网页改在每轮首次调用时提醒</td>
 </tr>
 <tr>
 <td><code>PostToolUse</code></td>
@@ -146,7 +146,7 @@
 <li>要登录、要用本人 Chrome 或本人账号、要截本人 Chrome 的，默认经包装器派 Sol 操作本人 Chrome，型号和档位按模型清单「操作电脑和浏览器、截图」一行。GPT 因额度、订阅或账号用不了时，派给 Sol 的这一单照模型清单 <code>model_unavailable</code> 先停下问换号；本人说没有，主持确认这一单能安全重做后，改走 Antigravity CLI 的 <code>/browser</code> 接本人当前 Chrome（每次新连接要本人在 Chrome 点“允许”），连不上的交接见 <code>browser-control-continuity</code> 技能。</li>
 </ul>
 <h2 id="生图">生图</h2>
-<p>画面照 <code>image-generation</code> 技能写好提示，默认经包装器交 GPT 生图。GPT 有未到期的额度拒绝记录，或本单在生成前收到 GPT 的结构化 <code>usageLimitExceeded</code> 且能安全重派时，包装器才交 Antigravity 自带生图；一张图一单，产物接入 <code>generation.json</code> 并注明来源，触发条件见模型清单「凡是看得见的」一行。</p>
+<p>画面照 <code>image-generation</code> 技能写好提示，经包装器实派 GPT 生图。本单在生成前收到 GPT 的结构化 <code>usageLimitExceeded</code> 且能安全重派时，包装器才交 Antigravity 自带生图；一张图一单，产物接入 <code>generation.json</code> 并注明来源，触发条件见模型清单「凡是看得见的」一行。</p>
 <h2 id="临时目录">临时目录</h2>
 <p>任务临时文件放 <code>E:\Cache\Antigravity\Temp\&lt;对话号前 8 位&gt;</code>，子代理用自己的子目录（例如 <code>&lt;会话目录&gt;\sub-&lt;名字&gt;</code>），运行中只清理自己建的；会话和子任务的临时目录按<a href="topic-engineering-delivery.html#%E4%B8%8B%E8%BD%BD%E4%B8%B4%E6%97%B6%E6%96%87%E4%BB%B6%E5%92%8C%E6%B8%85%E7%90%86">规则表</a>由自动清理处理。</p>
 <h2 id="技能mcp-和记忆">技能、MCP 和记忆</h2>
@@ -159,7 +159,7 @@
 <ul>
 <li>要本人选的当场用 <code>ask_question</code> 给选项（大工程不弹选项，题挂到那一页，禁令见 design-with-owner 技能“怎么问”）。这一轮结束时还在等本人回话或动手，在最后一条回复的最后一行写“【等你】&lt;一句人话&gt;”（同 Codex），没有等本人的事就不写。</li>
 <li>Antigravity 桌面根对话用 <code>antigravity:&lt;完整对话号&gt;</code>，和 Claude、Codex 共用同一套实况事项和手机通知，什么时候响、什么时候登记、答了怎么撤照 cockpit 技能。要本人知道、做或选的事照<a href="topic-capabilities-runtime.html#%E6%B1%87%E6%8A%A5%E7%BD%91%E7%AB%99%E5%92%8C%E8%87%AA%E5%8A%A8%E8%BF%90%E8%A1%8C%E7%9A%84%E4%B8%9C%E8%A5%BF">能力与运行方式</a>由 AI 判断后登记实况。</li>
-<li>发现项目整体有毛病时，在当前对话下另派一个独立任务去完善，交代照<a href="topic-execution-coordination.html#%E5%8F%91%E7%8E%B0%E9%A1%B9%E7%9B%AE%E6%95%B4%E4%BD%93%E6%9C%89%E6%AF%9B%E7%97%85">分工与并行施工</a>，施工照模型清单经共用包装器派 Sol，疑难按派 Astra 的禁令处理；Antigravity 能不能由 AI 自己另开顶层对话还没核实，核实前不另开。</li>
+<li>顺带发现的毛病按约法处理。需要问本人是否另修的，在最后一条回复写清毛病、影响、估时并问要不要修，收尾用上面的“【等你】”。可直接修或本人已同意修的，需要施工子代理时在当前对话下按模型清单经共用包装器派 Sol，疑难仍按 Astra 的禁令处理。AI 自己另开顶层对话的能力尚未核实，核实前不另开。</li>
 </ul>
 <h2 id="额度和-ai-点数">额度和 AI 点数</h2>
 <ul>
@@ -182,8 +182,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E540</dd></div>
-        <div><dt>发布</dt><dd>2026-12-02 14:59 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E543</dd></div>
+        <div><dt>发布</dt><dd>2026-12-02 19:38 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -197,7 +197,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html" aria-current="page">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 12,502 字<br>Antigravity 适配 7,464 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 13,033 字<br>Antigravity 适配 7,420 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>

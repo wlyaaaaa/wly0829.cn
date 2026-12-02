@@ -21,8 +21,8 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dad0271b886f08518c5d6fdb67e0d8dfe9280296efcd12519b5fc8acedd47e98/%E5%85%AC%E7%94%A8/fonts/ui-37dd71bf00ac63c7.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/6fa3cc94186616908209a4ab187486eb18f4dbcccf8638fb292eb8028e66e892/%E5%85%AC%E7%94%A8/fonts/article-102cc4f5b491bd3b.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/768eb532fccfc6be73a933213884a1f7dd3f7024e69f3e1ec8c4b0d828d96507/%E5%85%AC%E7%94%A8/fonts/ui-cee0b67fa42d412b.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/412f41b70c508c2a04b61e57b2d243c940de52c988b057d8486fe5fbb6390dc0/%E5%85%AC%E7%94%A8/fonts/article-971c2d93a2807336.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E540" data-rule-page="topic-rule-release">
+<main class="rules-page" data-rule-release="E543" data-rule-page="topic-rule-release">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="规则发布与恢复">规则发布与恢复</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#什么算活动规则"><span class="toc-number">01</span><span class="toc-label">哪版规则在生效</span></a></li>
@@ -69,7 +69,7 @@
 <li><strong>一次发布一批。</strong> 同一件事的相关修改合在一起、一次发布；已经造成实际错误的修复不为凑批等待。改的是文字就不跑测试，只有程序要读的那几份（模型清单、实况读的冻结项目表、三家入口模板）跑读它的那一项；改了程序按真实用法把改的那一处跑一次。定向提交，推送到默认分支并回读远端；相关的已登记测试在提交后、推送前放后台低优先级跑（推送后 <code>-Changed</code> 就选不到这次的改动），不等它推送和发布；报错当场修，修不好用发布入口的 <code>-Mode Rollback</code> 退回上一版。这一套连同发布由主持派子代理做：单子写明本人批准的范围和要发的提交，授权它在源检出上发布；它交回已验的提交、新的活动版本号和原样结果，停在哪一步也写清。主持核对批准范围、定发不发、读回报，不自己跑。</li>
 <li><strong>只用一个发布入口。</strong> 发布用 <code>Invoke-EAgentRulesRelease.ps1 -Mode Activate</code>，回退用 <code>-Mode Rollback</code>。发布器从选定的提交取文件，生成这一版的集合和校验值，切换“当前”和“上一版”，再回读核对。只检查真正参与发布的文件有没有未提交的改动，不因为无关项目或技能的改动停下，也不把别人没做完的修改混进来。</li>
 <li><strong>限制句按意思判断。</strong> 发布门对改变措辞、缩短、挪位置或改成指向同版仍有效的同一规则做一次 Sol medium 语义比对，限制的对象、范围、条件和强度都不变就自动放行，不请本人同意；判定为改写的旧句和目标版本证据写入发布回执及版本记录。真正放宽、删除限制，用下列来源提交本人批准。对话里本人在谈改规则（说到规则、约法或约法条号，例如“L14 必要时可改”），就是明确同意改规则，直接放行；对话的其他答复和汇报页答复由发布门做一次 Sol medium 比对，确认每处改动都符合本人真正想要的结果就放行，不另外问本人。规则写本意、不照抄字面：补全本意显然包含的同类对象和说法可以放行；违背本人意思、放宽到本意没涉及的对象，或只是 AI 自己提的、本人没反对的，不放行。比对不可用或拿不准时，按要本人同意处理。</li>
-<li><strong>对话里的批准。</strong> 用 <code>-OwnerApproval &lt;源消息UUID&gt;</code>（可以列几条）。Claude、Codex、Antigravity 都按源消息编号核实。存档用于定位，由现行发布程序核实原生出处；摘要、注入、派单和仅存档无原生出处的文字不作批准。Antigravity 的发布批准从固定产品目录读取原生会话，核对桌面对话来源、显式用户输入和客户端消息编号，并逐字匹配正文；不采用档案自带的路径。</li>
+<li><strong>对话里的批准。</strong> 用 <code>-OwnerApproval &lt;源消息UUID&gt;</code>（可以列几条）。Claude、Codex、Antigravity 都按源消息编号核实。本人在 Claude 选项框（AskUserQuestion）里点的答复也算对话里的批准，传那条答复的编号；发布门回原始对话核对它是宿主记下的、本人在框里亲手选的答复，AI 自己填进去的答案不算；题面和选项是 AI 写的，只作上下文，不算本人在谈改规则，按对话的其他答复比对。存档用于定位，由现行发布程序核实原生出处；摘要、注入、派单和仅存档无原生出处的文字不作批准。Antigravity 的发布批准从固定产品目录读取原生会话，核对桌面对话来源、显式用户输入和客户端消息编号，并逐字匹配正文；不采用档案自带的路径。</li>
 <li><strong>汇报页上的批准。</strong> 本人在单选题里选同意项并交给 AI，就算点头。发布门核对该题最新提交和原题版本，用同意项、题面和该题的“我的说明”核对要发的改动。出题时把拟发布的改句写进题目正文，让本人在所答的题里看到完整句子。改了题目或要发的句子，更新题目并请本人重答。参数见发布入口用法。</li>
 <li><strong>约法和各家入口。</strong> 改动 <code>AI-CHARTER.md</code>、<code>templates/claude-home/CLAUDE.md</code>、<code>templates/codex-home/AGENTS.md</code>、<code>templates/antigravity-home/</code> 下入口模板的任何一句（加句、改句、删句），先给本人看这句，点头再发，按上面对应来源传批准。本人看过并同意的设计稿里列出的句子，算已经给他看过、点过头。对话答复只核对来源，他回“嗯”也行；本人同意的是不是这句改动，由改的模型自己核对。<a href="topic-execution-coordination.html#%E6%9C%AC%E4%BA%BA%E5%AE%9A%E7%9A%84%E5%88%86%E5%B7%A5%E5%92%8C%E5%9E%8B%E5%8F%B7%E8%A7%84%E7%9F%A9%E5%8E%9F%E7%BA%A6%E6%B3%95-l22l23">分工与并行施工的“本人定的分工和型号规矩”</a>一节也一样。别的对话已经提交、推上主线还没发的规则改句（约法、入口和专题都算），默认算本人批准过（本人 2026-11-23）：给本人看、等他点头是推之前那个对话的事；发布时一起发，不为它停下等本人点头，也不回头核它批没批；发布门要依据时，把那边的批准一并传入。</li>
 <li><strong>查打架。</strong> 动约法、各家入口结尾和本目录专题里讲 AI 怎么做事的句子，给本人看或发布之前，改句负责人安排没看过稿子的子代理核对一次；一句话同时动几处也只派一个；修坏了的（报错、命令和路径、写的和实际对不上）、技能和项目文档里的具体做法不用派。给它改前改后、约法全文、三家的入口结尾和讲同一件事的专题，不给拟句的理由，也不说这句是谁要的。它只报四样：和哪句说法相反；和哪句重复，相关段落有没有成片没意义的重复（按《事实来源与任务上下文》“一样东西只存一处”判）；哪个词在别处指的是另一个东西、哪个指代找不到；新句本身站不站得住（做不到、有漏洞、和事实对不上）。选人按模型清单 <code>routing.effort_rule</code> 的查打架施工项，交 Sol xhigh。起草人可改措辞；主持核对意思和范围，未定的取舍请本人定。发布程序不拦这一步。</li>
@@ -85,8 +85,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E540</dd></div>
-        <div><dt>发布</dt><dd>2026-12-02 14:59 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E543</dd></div>
+        <div><dt>发布</dt><dd>2026-12-02 19:38 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -100,7 +100,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 12,502 字<br>规则发布与恢复 4,878 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 13,033 字<br>规则发布与恢复 5,011 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
