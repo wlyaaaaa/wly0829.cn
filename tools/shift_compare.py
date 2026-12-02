@@ -7,9 +7,12 @@ import json
 import mimetypes
 import re
 import time
+from collections import deque
 from pathlib import Path
+from threading import Event, Thread
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
 
+import psutil
 from PIL import Image
 from playwright.sync_api import Error as BrowserError, sync_playwright
 
@@ -21,6 +24,8 @@ MCP = 'https://mcp.wly0829.cn/computer-access/'
 LIVE = 'https://live.wly0829.cn/computer-access/live/v1/'
 VIEWS = ((1920, 1080), (2560, 1440), (1440, 2560), (1440, 1000), (900, 1200))
 VIEW_SCALE = {(2560, 1440): 1.5, (1440, 2560): 1.5}
+CPU_LIMIT, WAIT_LIMIT, POLL_INTERVAL = 90, 45 * 60, 60
+BUILD_SCRIPTS = ('/scripts/build-site.py', '/site-assembly/组装.py')
 DETAILS = {
     '/live/item/': '/live/items/',
     '/live/chat/': '/live/chats/',
@@ -237,11 +242,14 @@ def frames(page, image, route, replay):
     return layout, observations
 
 
-def scenario(ctx, dist, objects, packets, clock, requested, viewport, out):
+def scene_row(requested, viewport):
     width, height = viewport
-    key = f'{requested}|{width}x{height}'
-    image = out / (hashlib.sha256(key.encode()).hexdigest()[:16] + '.png')
-    row = dict(key=key, path=requested, width=width, height=height, actual=requested, ok=False, image=None)
+    return dict(key=f'{requested}|{width}x{height}', path=requested, width=width, height=height, actual=requested, ok=False,
+                image=None, missing=[], cpu_before=None, cpu_after=None)
+
+
+def scenario(ctx, dist, objects, packets, clock, row, image):
+    requested = row['path']
     route_path = urlsplit(requested).path
     if route_path not in dist.pages and not dist.file(requested).is_file():
         return dict(row, absent=True, ok=True)
@@ -290,28 +298,106 @@ def scenario(ctx, dist, objects, packets, clock, requested, viewport, out):
     return row
 
 
-def capture(browser, dist, routes, out, objects, packets, clock, fingerprint):
+def build_running():
+    for proc in psutil.process_iter():
+        try:
+            if proc.name().lower().startswith(('python', 'py.exe')) and any(
+                    ('/' + arg.replace('\\', '/').lower()).endswith(BUILD_SCRIPTS) for arg in proc.cmdline()):
+                return True
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+    return False
+
+
+def watch_build(stop, seen):
+    while not stop.wait(.5):
+        if build_running():
+            seen.set()
+            return
+
+
+class CaptureGate:
+    def __init__(self, pause_file):
+        self.pause_file = pause_file
+        # Pending scenes in both versions wait together. A deliberate pause does not use this budget.
+        self.waited, self.reason = 0, ''
+
+    def blocked(self, started, cpu, building, retry=''):
+        now = time.monotonic()
+        self.waited += now - started
+        self.reason = f'整机 CPU {cpu:g}%' + ('，正在组装整站' if building else '')
+        print(f'{retry or "等拍摄空档"}：{self.reason}', flush=True)
+        time.sleep(min(POLL_INTERVAL, max(0, WAIT_LIMIT - self.waited)))
+        self.waited += time.monotonic() - now
+
+    def pause(self):
+        if self.pause_file and self.pause_file.exists():
+            print(f'拍摄已暂停：{self.pause_file}', flush=True)
+            while True:
+                time.sleep(POLL_INTERVAL)
+                if not self.pause_file.exists():
+                    print('暂停标记已删除，继续拍摄', flush=True)
+                    return True
+
+    def wait(self):
+        while self.waited < WAIT_LIMIT:
+            self.pause()
+            started = time.monotonic()
+            cpu = psutil.cpu_percent(.25)
+            building = cpu < CPU_LIMIT and build_running()
+            if cpu >= CPU_LIMIT or building:
+                self.blocked(started, cpu, building)
+            elif not self.pause():
+                return cpu
+
+
+def capture(browser, dist, routes, out, objects, packets, clock, fingerprint, gate):
     out.mkdir()
     began = time.monotonic()
-    rows = []
+    rows = [scene_row(route, view) for view in VIEWS for route in routes]
+    pending = deque(rows)
     version = dist.identity['release_id']
     source = dist.identity.get('source_commit', 'Unknown')
     print(f'本机成品 {version} · 源码 {source} · Chrome {browser.version}', flush=True)
     script = Path(__file__).with_name('shift_compare_page.js').read_text('utf8')
-    for width, height in VIEWS:
-        for route in routes:
-            ctx = browser.new_context(viewport={'width': width, 'height': height}, locale='zh-CN',
-                                      timezone_id='Asia/Shanghai', service_workers='block', device_scale_factor=VIEW_SCALE.get((width, height), 1))
+    while pending:
+        row = pending.popleft()
+        width, height = row['width'], row['height']
+        cpu = gate.wait()
+        if cpu is None:
+            row['error'] = f'累计 45 分钟等不到拍摄空档：{gate.reason}'
+        else:
+            started = time.monotonic()
+            image = out / (hashlib.sha256(row['key'].encode()).hexdigest()[:16] + '.png')
+            stop, seen = Event(), Event()
+            watcher = Thread(target=watch_build, args=(stop, seen))
+            watcher.start()
             try:
-                ctx.add_init_script(INIT)
-                ctx.add_init_script(script)
-                row = scenario(ctx, dist, objects, packets, clock, route, (width, height), out)
-                rows.append(row)
+                ctx = browser.new_context(viewport={'width': width, 'height': height}, locale='zh-CN',
+                                          timezone_id='Asia/Shanghai', service_workers='block',
+                                          device_scale_factor=VIEW_SCALE.get((width, height), 1))
+                try:
+                    ctx.add_init_script(INIT)
+                    ctx.add_init_script(script)
+                    shot = scenario(ctx, dist, objects, packets, clock, dict(row), image)
+                    cpu_after = psutil.cpu_percent(.25)
+                finally:
+                    ctx.close()
             finally:
-                ctx.close()
-            if not row['ok']:
-                print(f"未拍全 {route} {width}×{height} {row.get('error', '')} 缺资源或回包 {len(row['missing'])}", flush=True)
-        print(f'{width}×{height} 完成 {len(routes)} 个场景', flush=True)
+                stop.set()
+                watcher.join()
+            building = seen.is_set() or build_running()
+            if cpu_after >= CPU_LIMIT or building:
+                row.update(cpu_before=cpu, cpu_after=cpu_after)
+                image.unlink(missing_ok=True)
+                gate.blocked(started, cpu_after, building, f"场景排到队尾重拍 {row['key']}")
+                pending.append(row)
+                continue
+            row.update(shot, cpu_before=cpu, cpu_after=cpu_after)
+        if not row['ok']:
+            print(f"未拍全 {row['path']} {width}×{height} {row.get('error', '')} 缺资源或回包 {len(row['missing'])}", flush=True)
+        if not any((other['width'], other['height']) == (width, height) for other in pending):
+            print(f'{width}×{height} 完成 {len(routes)} 个场景', flush=True)
     if read(dist.root / 'release-identity.json') != dist.identity:
         raise RuntimeError(f'拍摄期间成品已换版：{dist.root}')
     elapsed = round(time.monotonic() - began, 2)
@@ -338,6 +424,7 @@ def main():
     for name in ('old', 'new', 'fixture', 'out'):
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--pages', required=True, help='逗号分隔的本站路径、@路径文件或 all')
+    parser.add_argument('--pause-file', type=Path, help='标记文件存在时暂停新场景，删除后继续')
     args = parser.parse_args()
     old, new = Dist(args.old), Dist(args.new)
     routes = select_routes(args.pages, old, new)
@@ -346,13 +433,14 @@ def main():
     packets, clock = json.loads(packet_bytes), json.loads(clock_bytes)
     args.out.mkdir(parents=True, exist_ok=False)
     before, after = args.out / 'old', args.out / 'new'
+    gate = CaptureGate(args.pause_file)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', headless=True,
             args=['--disable-sync', '--disable-background-networking', '--enable-unsafe-swiftshader',
                   '--disable-gpu-compositing', '--disable-lcd-text'])
         try:
-            capture(browser, old, routes, before, new.objects | old.objects, packets, clock, fingerprint)
-            capture(browser, new, routes, after, old.objects | new.objects, packets, clock, fingerprint)
+            capture(browser, old, routes, before, new.objects | old.objects, packets, clock, fingerprint, gate)
+            capture(browser, new, routes, after, old.objects | new.objects, packets, clock, fingerprint, gate)
         finally:
             browser.close()
     return compare(before, after, args.out)
