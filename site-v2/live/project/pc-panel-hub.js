@@ -3,6 +3,8 @@ import { mountInterface } from '/live/project/interface.js';
 const U = window.LiveUI;
 const { esc } = U;
 const frameOriginal = '/live/project/interfaces/pc-panel-hub/01.webp';
+// 1 倍以上、2 倍以内的屏，组装出的档位缩得太狠或压得太软，小字发碎，改用这张 288×1152 定稿图；换 01.webp 时同步重出（decided/pc-panel-hub.md）。
+const frameHiDpi = '/live/project/pc-panel-hub.webp';
 const frameShot = fetch('/live/project/interface-data.json')
   .then(response => response.ok ? response.json() : null)
   .then(manifest => manifest?.['pc-panel-hub']?.[0])
@@ -10,11 +12,12 @@ const frameShot = fetch('/live/project/interface-data.json')
 
 const frameSizes = new ResizeObserver(async entries => {
   const [variants, original = frameOriginal] = await frameShot || [];
+  const density = window.devicePixelRatio;
   for (const { target, contentRect: { width, height } } of entries) {
     if (!target.isConnected || !width || !height) continue;
-    const scale = 2 * window.devicePixelRatio;
+    const scale = 2 * density;
     const picked = variants?.find(([w, h]) => w >= width * scale && h >= height * scale);
-    const src = picked?.[2] || variants?.at(-1)?.[2] || original;
+    const src = density > 1 && density <= 2 ? frameHiDpi : picked?.[2] || variants?.at(-1)?.[2] || original;
     if (target.dataset.frameSrc === src && target.hasAttribute('src')) continue;
     target.dataset.frameSrc = src;
     target.onerror = () => { target.onerror = null; target.src = src + '?retry=1'; };
