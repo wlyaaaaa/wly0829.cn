@@ -176,14 +176,14 @@ window.PAGE_DATA = {
     {
       "id": "project-01",
       "title": "封面",
-      "image": "assets/总览-01-v4.webp",
+      "image": "assets/总览-01-v5.webp",
       "width": 2172,
       "height": 724,
       "detail": [
         "是什么样的程序：一个 Windows 小窗口，用 Windows 自带的脚本语言 PowerShell 写成，新旧两版 PowerShell 都能跑，不用另装别的。",
-        "窗口里只有两个按钮：“检查并修复上网问题”和“关闭代理，恢复普通上网”；检查详情另开一个窗口看。以前另有一个维护工具窗口，已经撤了。",
+        "窗口里只有两个按钮：“检查并修复上网问题”和“关闭代理，恢复普通上网”；检查详情另开一个窗口看。",
         "不在后台跑：不开机自启，也不用任何 AI 模型，判断全靠读电脑上现成的状态：Windows 的代理设置、哪个程序在本机开着哪个入口、网络往哪儿走的路线表、正在运行的程序和服务。",
-        "代码公开：源代码放在 GitHub（存放和分享程序代码的网站）上，公开，谁都能下载来用，仓库地址见出处。",
+        "代码公开：源代码公开放在 GitHub 上，谁都能下载来用，仓库地址见出处。",
         "出处：GitHub `wlyaaaaa/ProxyClean` 的 `README.md`、`AGENTS.md`、`ControlCenter.xaml`、`ControlCenter.ps1`、`00-打开 ProxyClean.vbs`、`LICENSE`；仓库公开见它的 GitHub 仓库页（标着 Public）"
       ],
       "buttons": [
@@ -192,7 +192,7 @@ window.PAGE_DATA = {
           "href": "/proxyclean/proxy-network.html"
         }
       ],
-      "imageText": "代理清道夫\n\nWindows 上的一个小工具。代理软件（让电脑绕道上外网的软件）关掉或换掉以后，Windows 里还有设置指着它，电脑就上不了网；它找出这几项，只修坏掉的。它也能把正开着的代理软件连同后台的部件一起关干净，换用别的代理软件时不被旧的绊住。"
+      "imageText": "代理清道夫\n\nWindows 上的一个小工具。代理软件（让电脑绕道上外网的软件）关掉或换掉以后，Windows 里还有设置指着它，电脑就上不了网；它找出这几项，只修坏掉的。它也能把正开着的代理软件连同后台的部件一起关干净，换用别的代理软件时不被旧的绊住。\n怎么用 → 上不了网，打开它点“检查并修复上网问题”；要换别的代理软件，先点“关闭代理，恢复普通上网”。"
     },
     {
       "id": "project-02",
