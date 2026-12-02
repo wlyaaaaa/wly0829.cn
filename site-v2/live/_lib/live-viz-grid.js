@@ -105,8 +105,9 @@
     const cloud = ['drive', 'photos'].includes(key), detail = [], missing = [];
     if (state === 'unknown' && unread && !U.offline?.()) return '<td data-state="unknown">—</td>';
     if (c?.state === 'missing') return `<td data-state="gap"><b>${cloud ? '云端还没有' : '缺'}</b></td>`;
+    // 带归档数的副本，count 是核过的受管文件数，不写成份数（M781，同单类页）
     if (U.offline?.()) {
-      const values = [c?.content_at ? U.date(c.content_at) : '', c?.count != null ? `${count(c, 'count')} 份` : '', c?.bytes != null ? count(c, 'bytes') : '', c?.sent != null && c?.total != null ? pair(c, key) : [c?.sent != null ? `已传 ${transferCount(c, 'sent', key)}` : '', c?.total != null ? `共 ${transferCount(c, 'total', key)}` : ''].filter(Boolean).join(' · ') || (c?.waiting > 0 || c?.stable > 0 ? `在等 ${transferCount(pending(c), 'count', key)}` : '')].filter(Boolean);
+      const values = [c?.content_at ? U.date(c.content_at) : '', c?.count != null ? `${count(c, 'count')} ${Number.isInteger(c.archive_count) ? '个受管文件' : '份'}` : '', c?.bytes != null ? count(c, 'bytes') : '', c?.sent != null && c?.total != null ? pair(c, key) : [c?.sent != null ? `已传 ${transferCount(c, 'sent', key)}` : '', c?.total != null ? `共 ${transferCount(c, 'total', key)}` : ''].filter(Boolean).join(' · ') || (c?.waiting > 0 || c?.stable > 0 ? `在等 ${transferCount(pending(c), 'count', key)}` : '')].filter(Boolean);
       return `<td data-state="${state}">${state === 'unknown' ? '' : `<b>${labels[state]}</b>`}${(values.length ? values : state === 'unknown' ? [emptyText('')] : []).map(t => `<small>${esc(t)}</small>`).join('')}${gap(c)}</td>`;
     }
     if (state !== 'none') {
