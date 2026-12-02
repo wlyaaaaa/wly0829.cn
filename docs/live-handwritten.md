@@ -33,4 +33,4 @@
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
 | page.js:225 | 「键鼠静止」图例“键鼠和手柄都停满 2 分钟，电脑也没在放声音才算”（时长随回包变，“手柄”“放声音”是手写） | 手柄有操作、电脑在放声音时，键鼠停再久也不算键鼠静止 | `TimeAudit.ahk` 的 `CaptureActiveWindowCore`：键鼠（`A_TimeIdlePhysical`）和 XInput 手柄（`SampleGamepadInput` 记的 `lastGamepadInput`）都满 `maxIdleTime` 才判暂离，`IsSystemAudioPlaying()`（默认输出设备有声音）为真时不判；TimeAudit `PERSONAL_ACTIVITY_READER.md` 同写 |
-| page.js:390 | “哪个程序在前台最久”旁“只算在用的时候，键鼠静止不算” | 前台程序排行不含键鼠静止的时段 | 回包 `computer/usage` 的 `note`（现为“……键鼠静止等系统状态和缺测时段不计入”） |
+| page.js:392 | “哪个程序在前台最久”旁“只算在用的时候，键鼠静止不算” | 前台程序排行不含键鼠静止的时段 | 回包 `computer/usage` 的 `note`（现为“……键鼠静止等系统状态和缺测时段不计入”） |
