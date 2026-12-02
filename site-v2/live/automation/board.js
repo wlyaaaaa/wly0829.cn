@@ -337,9 +337,13 @@
     const tick = x.last_tick_at || x.heartbeat_at;
     const tickAt = T.stamp(tick);
     const failure = x.last_failure, failedStart = failure?.started_at, failedAt = when(failedStart);
-    const failureText = at => `<span class="live-unit">${esc(at)} 那一圈没跑完</span>（${R.original(esc(failure.reason || '当时没留下原因'))}）`;
+    const failureText = at => {
+      if (!failure.stage) return `<span class="live-unit">${esc(at)} 那一圈没跑完</span>（${R.original(esc(failure.reason || '当时没留下原因'))}）`;
+      const cause = failure.database_busy ? '：存派活记录的库当时被占着，没读写成' : '，程序出错';
+      return `<span data-dispatch-failure><time class="live-unit">${esc(at)}</time> 那一圈派活停在“${esc(failure.stage)}”这一步${cause}，这一圈没做完。</span>`;
+    };
     const failed = failedAt ? failureText(failedAt) : '';
-    const withFailure = status => [status, failed].filter(Boolean).join('；');
+    const withFailure = status => [status, failed].filter(Boolean).join(failure?.stage ? '。' : '；');
     if (T.stamp(at) != null) {
       if (tickAt != null) lastDispatch.tick = { value: tick, at };
       if (interval != null) lastDispatch.interval = { value: interval, at };
@@ -367,6 +371,7 @@
     const successAt = T.stamp(finished), failureEnd = T.stamp(failure?.finished_at) ?? T.stamp(failure?.started_at);
     if (failed && (successAt == null || successAt < failureEnd ||
         x.last_result === 'failed' && T.stamp(x.last_finished_at) === failureEnd)) {
+      if (failure.stage) return withFailure(plan && `派活程序${plan}`);
       return `派活程序 ${[failed, plan].filter(Boolean).join('，')}`;
     }
     const lastTick = failed ? finished : priorTick?.value ?? (tickAt != null ? tick : null);
@@ -683,6 +688,7 @@
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
   const categoryReadings = new Map();
   const expandedResults = new Set();
+  const resultSentences = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
   const categoryReading = (c, key, value, at = state?.shownAt || state?.data?.at) => P.reading(categoryReadings, c.id + ':' + key, value, at);
   function lastCell(c, problem) {
     const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
@@ -702,7 +708,12 @@
     const copy = once ? words.replace('这一轮没做成', '那次没做成') : words;
     const text = c.id === 'auto-repair' ? copy.replace(/\p{Script=Han}{5,8}[。！？]$/u, '<span class="au-nobr">$&</span>') : copy;
     const open = expandedResults.has(c.id), id = `last-result-${esc(c.id)}`;
-    const summary = text ? `<span class="au-last-summary" id="${id}">${wordsIn(text)}</span>
+    const sentences = c.id === 'ai-commitments' && text ? [...resultSentences.segment(U.fieldText(result, viewer).trim())] : [];
+    const brief = sentences.length > 2 ? sentences.slice(0, 2).map(x => x.segment).join('').trimEnd() : '';
+    const briefHtml = brief && (typeof result === 'object' ? F({ ...result, value: brief, text: brief }, '上次结果') : esc(brief));
+    const preview = once ? briefHtml.replace('这一轮没做成', '那次没做成') : briefHtml;
+    const summary = text ? `<span class="au-last-summary" id="${id}">${preview
+      ? `<span data-last-preview${open ? ' hidden' : ''}>${wordsIn(keepDates(preview))}</span><span${open ? '' : ' hidden'}>${wordsIn(text)}</span>` : wordsIn(text)}</span>
       <button type="button" class="au-how" data-last-result="${esc(c.id)}" aria-controls="${id}" aria-expanded="${open}" hidden>${open ? '收起' : '展开&nbsp;›'}</button>` : '';
     const foot = detail ? `<small${today ? ' class="au-today"' : ''}>${detail}</small>` : duplicate ? '—' : '';
     return today ? foot + summary : summary + foot;
@@ -730,9 +741,11 @@
   function modelCell(c) {
     const [choice, old] = categoryReading(c, 'model', c.model && { host: c.host, model: c.model, effort: c.model_effort });
     if (!choice) return '—';
-    const text = [choice.model, choice.effort].filter(Boolean).map(v => `<span class="au-nobr">${esc(v)}</span>`).join('&#8239;·<wbr> ');
+    const [model, effort] = [choice.model, choice.effort].filter(Boolean).map(esc);
     const family = R.agentsPath(R.familyOf(choice));
-    return (family ? link(family, `${text}&nbsp;›`) : text) + (old ? ` <span class="au-nobr">${P.readingNote(old)}</span>` : '');
+    const arrow = family ? '&nbsp;›' : '';
+    const text = `<span class="au-nobr">${model}${effort ? '&#8239;·' : arrow}</span>` + (effort ? ` <span class="au-nobr">${effort}${arrow}</span>` : '');
+    return (family ? link(family, text) : text) + (old ? ` <span class="au-nobr">${P.readingNote(old)}</span>` : '');
   }
   // 类别表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页。
   function table(d, v) {
@@ -744,7 +757,7 @@
       <tbody>${cats.map(c => {
         const g = c.how_to || {}, p = pauseOf(d, c.id);
         return `<tr id="cat-${c.id}" data-row="${c.id}" class="au-row${p ? ' is-paused' : ''}" data-mode="${esc(mode(c) || '')}">
-          <th scope="row"><a class="au-name" href="${esc(catPath(c.id))}"><b>${F(cn(c.title, c.id))}</b><span>${wordsIn(esc(g.short || ''))}</span></a><a class="au-how" href="${esc(howPath(c.id))}">怎么干&nbsp;›</a></th>
+          <th scope="row"><a class="au-name" href="${esc(catPath(c.id))}"><b>${P.keepWords(F(cn(c.title, c.id)))}</b><span>${wordsIn(esc(g.short || ''))}</span></a><a class="au-how" href="${esc(howPath(c.id))}">怎么干&nbsp;›</a></th>
           <td class="au-nowcell">${nowCell(d, c, v)}</td><td class="au-last">${lastCell(c, !p && c.problem)}</td><td>${trendCell(c)}</td><td class="au-model">${modelCell(c)}</td>
           <td class="au-switchcell">${switchCell(c, offline)}</td><td class="au-go"><a href="${esc(catPath(c.id))}" aria-label="进${esc(U.fieldText(cn(c.title, c.id), viewer))}这一类">›</a></td></tr>`;
       }).join('')}</tbody></table>
@@ -823,9 +836,9 @@
   function measureResults() {
     for (const button of page.root.querySelectorAll('[data-last-result]')) {
       const summary = button.previousElementSibling;
-      const long = summary.scrollHeight > parseFloat(getComputedStyle(summary).lineHeight) * 4 + 1;
+      const long = button.dataset.lastResult !== 'ai-commitments' && summary.scrollHeight > parseFloat(getComputedStyle(summary).lineHeight) * 4 + 1;
       summary.classList.toggle('is-clipped', long && button.getAttribute('aria-expanded') !== 'true');
-      button.hidden = !long;
+      button.hidden = !long && !summary.querySelector('[data-last-preview]');
     }
   }
   function automationReading(d) {
@@ -842,9 +855,16 @@
     const side = d ? [reading, dispatchText(d)].filter(Boolean).join(' · ')
       : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? '加载中' : '';
     const automaticReading = automationReading(d);
+    const failure = d?.dispatch?.last_failure;
+    const detail = failure?.stage && failure.original_error ? `<details class="au-dispatch-error" id="au-dispatch-error-${T.stamp(failure.started_at)}">
+      <summary class="au-how live-disclosure"><span class="disclosure-closed">原始报错&nbsp;›</span><span class="disclosure-open">收起原始报错</span></summary>
+      <code>${esc(failure.original_error)}</code></details>` : '';
+    const readingSide = side || automaticReading ? `${side ? `<span>${side}</span>` : ''}${automaticReading}` : '';
+    const right = detail ? `<div class="tp-head__side"><div>${readingSide ? `<p>${readingSide}</p>` : ''}${detail}</div></div>`
+      : readingSide ? `<p class="tp-head__side">${readingSide}</p>` : '';
     return `<div class="tp-head"><div><h1>自动任务</h1><p>${wordsIn(`后台 AI 替${you()}干的${kinds(d)}活。在干什么、刚干完什么、几点跑、用谁、开没开。`)}</p>
       <p class="au-crosslinks">也看：${link('/live/chats/', 'AI 对话 ›')} · ${link('/live/agents/', '智能体 ›')}</p></div>
-      ${side || automaticReading ? `<p class="tp-head__side">${side ? `<span>${side}</span>` : ''}${automaticReading}</p>` : ''}</div>`;
+      ${right}</div>`;
   }
   function draw() {
     const d = state?.data;
@@ -984,7 +1004,12 @@
       if (open) expandedResults.add(id); else expandedResults.delete(id);
       expand.setAttribute('aria-expanded', String(open));
       expand.innerHTML = open ? '收起' : '展开&nbsp;›';
-      expand.previousElementSibling.classList.toggle('is-clipped', !open);
+      const preview = expand.previousElementSibling.querySelector('[data-last-preview]');
+      if (preview) {
+        preview.hidden = open;
+        preview.nextElementSibling.hidden = !open;
+      }
+      measureResults();
       return;
     }
     const toggle = e.target.closest('[data-toggle]'), pause = e.target.closest('[data-pause]');

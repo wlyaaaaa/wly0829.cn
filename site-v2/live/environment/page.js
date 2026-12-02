@@ -316,7 +316,9 @@
       const installed = validAt(d.current_observed_at) || legacyDaily.map(r => r.current_observed_at).filter(validAt)
         .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
       const inventory = installed && `装机登记${Number(d.refresh_seconds) === 86400 || legacyDaily.length ? '每天刷新，' : ''}最近 ${stamp(installed)}`;
-      line = [snapshot(checkedAt(key), key), schedule(seconds, next, '官网最新版', '，没开机就开机后补查'), inventory].filter(Boolean).join(' · ');
+      const catchUp = !Object.hasOwn(d, 'target_start_when_available') || d.target_start_when_available === true
+        ? '，没开机就开机后补查' : '';
+      line = [snapshot(checkedAt(key), key), schedule(seconds, next, '官网最新版', catchUp), inventory].filter(Boolean).join(' · ');
       figures = [];
     }
     if (key === 'runtime' && r) {

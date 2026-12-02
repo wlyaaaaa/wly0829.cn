@@ -300,6 +300,9 @@
     const end = r.finishedAt || r.lastAt, after = r.resumedBy ? other(r.resumedBy) : null;
     const later = r.resumedBy ? `<p class="ar-msg__more"><a href="${esc(R.runPath(category, r.resumedBy))}">${after ? `${esc(clockOf(r, after.startedAt))} ` : '后来'}那一轮接着做 ›</a></p>` : '';
     const note = programCopy(r, F(r.receipt.closingNote, '结局'));
+    const stopText = programCopy(r, F(r.stop?.text, '原因'));
+    const stopTag = viewer === 'owner' && stopText ? U.visitorLabel(r.stop, 'text', '这次停止的原因', viewer) : '';
+    const taggedStop = html => stopTag ? withTag(html.replace(/\p{Script=Han}{2,6}[。！？]?$/u, '<span class="live-unit">$&</span>'), stopTag) : html;
     let body, tone, original = '', used = '';
     if (r.excerptFallback && r.receipt.originalText.trim()) {
       const reply = originalReply(r.receipt.originalText);
@@ -308,7 +311,7 @@
       if (!inline) original = '<div class="ar-reply" data-excerpt-original></div>';
     }
     if (note) {
-      body = note + used;
+      body = (stopTag ? note.replace(stopText, () => taggedStop(stopText)) : note) + used;
       tone = r.deferred ? 'off' : r.status === 'incomplete' ? 'bad' : 'ok';
     } else if (r.deferred) {
       // 为什么先放着：后台的 reason 写的就是这一轮暂缓的原因（两轮复查仍没达到原条件、交给谁接着查），原样写出来；
@@ -319,12 +322,12 @@
     } else if (r.excerptFallback) {
       const reason = U.fieldText(r.stop?.text || r.reason, viewer).trim()
         .match(/^这次没写成摘要，用了原来的回复。\s*原因：\s*([\s\S]+)$/u)?.[1];
-      body = `这次用了原来的回复。${reason ? `<br>原因：${esc(reason)}` : ''}${used}`; tone = 'bad';
+      body = `这次用了原来的回复。${reason ? `<br>原因：${taggedStop(esc(reason))}` : ''}${used}`; tone = 'bad';
     } else if (r.status === 'incomplete') {
-      const why = programCopy(r, F(r.stop?.text, '原因') || F(r.reason, '原因') || '原因没记下');
+      const why = stopText || programCopy(r, F(r.reason, '原因') || '原因没记下');
       // 后台的原因句里已经写了“停在「这一步」”的，不再另写一遍“停在：……”
       const stepWords = plainOf(r.stop?.step), step = stepWords && !plainOf(r.stop?.text || r.reason).includes(stepWords) ? `停在：${F(r.stop.step, '这一步')}。` : '', until = T.stamp(r.stop?.until) ? `${esc(T.when(r.stop.until))} 再接着做。` : '';
-      body = `没收到结论：${why}${/[。！？]$/.test(why) ? '' : '。'}${step}${until}`; tone = 'bad';
+      body = `没收到结论：${taggedStop(why + (/[。！？]$/.test(why) ? '' : '。'))}${step}${until}`; tone = 'bad';
     } else {
       // “这次带入：……”那串明细在对话卡头写了，结论里不再写一遍
       const plainSummary = typeof r.summary === 'string' && lastWords ? r.summary.replace(SCAN, '').match(/[^。！？\n]+[。！？]*|\n+/g) : null;

@@ -27,12 +27,18 @@
   };
   const join = (...parts) => parts.filter(Boolean).join(' · ');
   const keepTerms = html => html.replace(/“在打游戏”|“在玩”|在不在玩|不在玩|卡没卡|在打游戏|打游戏|不知道|最慢一帧|没响应|微信|关机|\d+(?:\.\d+)?[ \t]*毫秒/g, '<span class="smooth-term">$&</span>');
-  const missingProgram = '没记下是哪个程序';
+  const missingProgram = '帧源未记录';
   const hours = total => total < 60 ? `${Math.floor(total)} 秒` :
     [total >= 3600 && `${Math.floor(total / 3600)} 小时`, `${Math.floor(total / 60) % 60} 分`].filter(Boolean).join(' ');
-  const wallpaper = /^(?:wallpaper(?:32|64|ui|engine)?|webwallpaper32|ui32)(?:\.exe)?$/i;
-  const frameSource = name => wallpaper.test(name || '') ? '动态壁纸' : U.programName(name);
-  const program = name => wallpaper.test(name || '') ? '动态壁纸（Wallpaper Engine）' : U.programName(name);
+  const wallpaper = /^wallpaper(?:32|64)(?:\.exe)?$/i;
+  const wallpaperSettings = /^wallpaperui(?:\.exe)?$/i;
+  const wallpaperName = name => wallpaper.test(name || '') ? '动态壁纸' :
+    wallpaperSettings.test(name || '') ? '壁纸设置窗口' : '';
+  const frameSource = name => wallpaperName(name) || U.programName(name);
+  const program = name => {
+    const label = wallpaperName(name);
+    return label ? `${label}（Wallpaper Engine）` : U.programName(name);
+  };
   const modeName = label => U.sp(label).replace(/全屏\s*[/／]\s*无边框全屏|无边框全屏|全屏/g, '最大化窗口').replace(/普通窗口形态/g, '普通窗口');
   const block = name => data?.blocks?.[name] || data?.[name];
   const CLOSE_AFTER = 30 * 60, GAME_FRESH_FOR = 15;
@@ -86,8 +92,8 @@
     const game = finite(counts.game) && (counts.game > 0 || summary?.game_complete === true && !noGame && !unknown) ?
       `游戏画面卡 ${counts.game} 次` : '';
     const currentFPS = playing && status.frame && finite(status.game_fps) && status.game_fps > 0;
-    const scope = U.offline?.() || !data.game_status && !hardwareStatus ? '' : !fg ? '当前游戏状态待核对' : playing
-      ? `正在玩${name || '游戏'} · ${currentFPS ? `现在 ${Math.round(status.game_fps)} 帧` : '当前帧率待采集'}`
+    const scope = U.offline?.() || !data.game_status && !hardwareStatus ? '' : !fg ? '现在在不在打游戏没读到' : playing
+      ? `正在玩${name || '游戏'} · ${currentFPS ? `现在 ${Math.round(status.game_fps)} 帧` : '帧率这会儿没读到'}`
       : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : '近 24 小时打没打游戏没记全';
     let detail = [played, game, stopped].filter(Boolean).join('，');
     if (!playing && unknown) detail = join(detail, '认不出是游戏的程序，不量游戏画面卡');
@@ -97,14 +103,15 @@
     const pronoun = U.you(window.Live.viewerKind());
     const warnings = [];
     if (!fg && (data.game_status || hardwareStatus) && !U.offline?.()) warnings.push(`电脑记录工具这会儿没报上前台是哪个程序，所以不知道${pronoun}现在在不在玩`);
-    if (playing && !currentFPS) warnings.push('帧率没有覆盖全部游戏时段，卡顿次数只算有帧率的时段');
+    if (playing && !currentFPS) warnings.push('没读到帧率的这段时间量不了游戏画面卡，卡了几次可能少算');
     if (h?.at && !complete && !U.offline?.()) warnings.push('前台程序的记录中间断了一段，那段时间玩没玩游戏、画面卡没卡不知道');
     const end = cutoff(classifiedWindow()?.to);
     const footer = join(end && `数据截至 ${end}`, `每 ${PAGE_REFRESH_MINUTES} 分钟自动更新`);
     const head = exact || observed > 0 ? `近 24 小时${exact ? '' : '至少'}卡了 ${observed} 次` : '卡顿和帧率';
     const lamp = part('head').querySelector('.lamp')?.outerHTML || '';
     const heading = keepTerms(U.head(join(head, scope), { lamp: false }));
-    U.html(part('head'), `${lamp}<span class="smooth-headline">${heading}</span><span class="head__cutoff">${U.esc(footer)}</span>`);
+    U.html(part('head'), `${lamp}<span class="smooth-headline" style="display:flex;flex-wrap:wrap">${heading}</span><span class="head__cutoff">${U.esc(footer)}</span>`);
+    part('head').querySelector('.head__tail')?.style.setProperty('white-space', 'nowrap');
     part('count').hidden = !detail;
     U.html(part('count'), detail && `<b>${keepTerms(U.nowrap(detail))}</b>`);
     part('note').hidden = !warnings.length;
@@ -126,7 +133,10 @@
   function eventTitle(e) {
     if (e.kind === 'hang') {
       const duration = seconds(e.last_observed) - e.start;
-      return `${program(e.process_name) || '程序'} 卡住${finite(duration) && duration > 0 ? ` ${+duration.toFixed(1)} 秒` : ''}`;
+      const threshold = method().hang_threshold_seconds;
+      const length = finite(duration) && duration > 0 ? ` ${+duration.toFixed(1)} 秒` :
+        duration === 0 && finite(threshold) ? `，至少 ${threshold} 秒` : '';
+      return `${program(e.process_name) || '程序'} 卡住${length}`;
     }
     const severe = method().severe_min_ms;
     const grade = finite(severe) && e.max_frame_ms >= severe ? '画面严重卡' : '画面卡';
@@ -196,10 +206,13 @@
         marker.style.cssText = `position:absolute;inset:0 auto 0 ${(e.start - from) / (to - from) * 100}%;width:3px;background:${eventKinds.find(k => k.id === e.kind).color};border-radius:3px;pointer-events:none`;
         plot.append(marker);
       }
-      const noGame = history()?.played === false;
+      const h = history(), noGame = h?.played === false;
       U.html(legends, eventKinds.map(({ id, label, color }) => {
         const value = counts[id], absent = id === 'game' && noGame;
-        return !absent && !finite(value) ? '' : `<li style="--swatch:${absent ? '#aaa9a5' : color}">${label}${absent ? '：没打游戏' : ` ${value} 次`}</li>`;
+        const unknown = id === 'game' && !absent && !finite(value) && h?.complete !== true;
+        if (!absent && !unknown && !finite(value)) return '';
+        const reading = absent ? '：没打游戏' : unknown ? '<small>（这段打没打游戏没记全，没法数）</small>' : ` ${value} 次`;
+        return `<li style="--swatch:${absent ? '#aaa9a5' : color}">${label}${reading}</li>`;
       }).join(''));
       dailyHost.hidden = !hasDays;
       if (hasDays) daily.set({ labels: days.map(d => ({ text: d.day.slice(5), title: d.day })),
@@ -221,13 +234,12 @@
     rail.innerHTML = '<div></div><span class="smooth-frame-point" hidden></span>';
     const stack = rail.firstElementChild, point = rail.lastElementChild;
     let sources = [];
-    const label = ({ name, fps }, pointing = false) => join(name || (pointing ?
-      '这段时间还没记下是哪个程序画的' : missingProgram), finite(fps) && `${Math.round(fps)} 帧`);
+    const label = ({ name, fps }) => join(name || missingProgram, finite(fps) && `${Math.round(fps)} 帧`);
     sync.add({ mark() {}, point(at) {
       const source = at == null ? null : sources.find(s => s.start <= at && at < s.end);
       point.hidden = !source;
       point.toggleAttribute('data-game', Boolean(source?.game));
-      if (source) U.html(point, U.nowrap(label(source, true)), false);
+      if (source) U.html(point, U.nowrap(label(source)), false);
     } });
     function draw() {
       const width = rail.clientWidth, from = seconds(framePack.from), span = seconds(framePack.to) - from;
@@ -500,7 +512,7 @@
       }));
       const ranked = sources.map((r, i) => {
         const name = r.process_name ? program(r.process_name) : missingProgram;
-        const shown = appLabel(r.display_label || name);
+        const shown = appLabel(r.process_name && !wallpaperName(r.process_name) && r.display_label || name);
         const icon = shown.icon || icons.get(U.sp(name).toLowerCase()) || (wallpaper.test(r.process_name || '') ? '🖼️' : '');
         return row(r, `source:${i}`, shown.name, 'stone', metrics(r, [...fields, ['stutter_events', '卡顿', '次']]), icon);
       });
@@ -537,7 +549,7 @@
       <div><dt>卡顿怎么量</dt><dd><ul><li data-method="game"></li><li data-method="hang"></li><li>平时（不在游戏里）很短的顿一下记不到，现在没有能直接拿来数的读数。</li></ul></dd></div>
       <div><dt>怎么算“在打游戏”</dt><dd data-method="playing"></dd></div>
       <div><dt>多久更新</dt><dd data-method="period"></dd></div>
-      <div><dt>什么时候不记</dt><dd><ul><li>关机、睡眠时不记，时间轴上写“关机”“睡眠”；死机到重启那段也算关机。</li><li>锁屏、关屏、离开电脑的时段不算卡顿。</li></ul></dd></div></dl>`);
+      <div><dt>什么时候不记</dt><dd><ul><li>关机、睡眠时不记；时间轴上关机那段写“关机”，死机到重启那段也算关机；睡眠那段写“没记录”。</li><li>锁屏、关屏、离开电脑的时段不算卡顿。</li></ul></dd></div></dl>`);
     return { set() {
       const { game_min_ms: micro, severe_min_ms: severe, hang_threshold_seconds: hang,
         game_window_seconds: gameSample, hang_sample_seconds: hangSample, hardware_sample_seconds: hardwareSample } = method();
@@ -557,6 +569,14 @@
   function fpsContext() {
     const status = gameStatus(), h = status.history;
     const latest = h?.latest_session, start = seconds(latest?.start), end = seconds(latest?.end);
+    const recent = h?.played === true && finite(end);
+    const sources = data?.fps?.sources || [];
+    const others = recent ? sources.filter(s => seconds(s.start) < start || seconds(s.end) > end) : sources;
+    const onlyWallpaper = others.length > 0 && others.every(s => wallpaper.test(s.process_name || '')) &&
+      (!recent || finite(start));
+    const frame = status.frame?.process_name;
+    const wallpaperContext = onlyWallpaper && !wallpaperSettings.test(frame || '') && '曲线是动态壁纸画的，不算打游戏';
+    const currentFrame = frame && `现在出帧的是 ${program(frame)}`;
     if (h?.played == null) {
       const uncovered = data?.summary?.game_uncovered_seconds;
       const gap = finite(uncovered) && uncovered > 0 ? `缺了 ${hours(uncovered).replace(/ 分$/, ' 分钟')}` : '不全';
@@ -565,16 +585,10 @@
         ? `${startDate} ${U.time(iso(start))}–${startDate === endDate ? '' : endDate + ' '}${U.time(iso(end))}`
         : `截至 ${endDate} ${U.time(iso(end))}`);
       const lastPlayed = latest && [`上次玩${playedTitle(latest)}`, when].filter(Boolean).join(' ');
-      const duration = finite(start) && end > start && `${Math.floor((end - start) / 60)} 分`;
-      return join(`近 24 小时的游戏记录${gap}，玩没玩游戏现在说不准`, lastPlayed, duration);
+      const duration = finite(start) && end > start && (end - start < 60 ? '不到 1 分钟' : `${Math.floor((end - start) / 60)} 分`);
+      return join(`近 24 小时的游戏记录${gap}，玩没玩游戏现在说不准`, wallpaperContext || currentFrame, lastPlayed, duration);
     }
     const noGame = h?.played === false;
-    const recent = h?.played === true && finite(end);
-    const sources = data?.fps?.sources || [];
-    const others = recent ? sources.filter(s => seconds(s.start) < start || seconds(s.end) > end) : sources;
-    const isWallpaper = s => wallpaper.test(s.process_name || '');
-    const onlyWallpaper = others.length > 0 && others.every(isWallpaper) &&
-      (!recent || finite(start));
     if (recent) {
       const began = finite(start) && U.time(iso(start)), ended = U.time(iso(end));
       const when = began ? `${U.date(iso(start)) === U.date(iso(end)) ? began : cutoff(start)}-${ended}` : `截至 ${cutoff(end)}`;
@@ -587,9 +601,7 @@
     const previous = noGame ? latest || h.previous_session : null;
     const previousEnd = seconds(previous?.end);
     const lastPlayed = finite(previousEnd) && `上次玩：${U.date(iso(previousEnd))}${playedTitle(previous)}${sessionLength(previous) ? ' ' + sessionLength(previous) : ''}`;
-    const frame = status.frame?.process_name;
-    return join(noGame && '近 24 小时没打游戏', noGame && onlyWallpaper ? '曲线是动态壁纸画的，不算打游戏' :
-      frame && `现在出帧的是 ${frameSource(frame)}`, lastPlayed);
+    return join(noGame && '近 24 小时没打游戏', noGame && wallpaperContext || currentFrame, lastPlayed);
   }
   function renderFpsContext(el) {
     if (el) U.html(el, keepTerms(U.nowrap(fpsContext())), false);
@@ -599,7 +611,7 @@
     const use = key => ({ sourceNotes: false, grafana, wait: data ? false : undefined,
       level: key === 'stutters' ? stutterLevel(data) : 'none' });
     const end = cutoff(classifiedWindow()?.to), sourceAt = seconds(data?.fps?.sources_at);
-    const stutterLine = end && (data.stutters.classified_read_error ? `这块最后统计到 ${end}` : `近 24 小时 · 截至 ${end}`);
+    const stutterLine = end && `近 24 小时 · ${data.stutters.classified_read_error ? '这块最后统计到' : '截至'} ${end}`;
     const frameSeries = framePack.series.filter(s => s.unit === 'FPS');
     const latest = Math.max(...frameSeries.map(s => s.points.at(-1)?.[0] ?? -Infinity));
     const exactFrame = sourceAt >= latest && sourceAt < latest + FRAME_MINUTE_SECONDS;

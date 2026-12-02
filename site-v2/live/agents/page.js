@@ -43,8 +43,9 @@
   const ruleHint = '每次采样时，拿三家开场要读的规矩文件跟本机现用的那版比一次，看是不是同一版。';
   const ruleMismatch = `${RULE_CHECK} · 没比对上`;
   const rulePart = text => `<span class="ag-rule-part">${text}</span>`;
+  const ruleVersion = value => typeof value === 'string' && /^E[1-9]\d*$/.test(value) ? value : '';
   function ruleStatus(entry) {
-    const version = typeof entry?.version === 'string' && /^E[1-9]\d*$/.test(entry.version) ? esc(entry.version) : '';
+    const version = ruleVersion(entry?.version);
     if (entry?.current === false) {
       const hint = version ? ` title="采样时拿这家开场读的文件跟本机现用的 ${version} 比，对不上。这家实际读的是哪版，这里看不出。"` : '';
       return `<span class="ag-rule-mismatch"${hint}>没比对上</span>`;
@@ -286,13 +287,15 @@
     if (m[1] === 'gpt') { const [ver, ...name] = m[2].split('-'); return `GPT-${ver} ${name.map(s => s[0].toUpperCase() + s.slice(1)).join(' ')}`; }
     return 'Gemini ' + m[2].split('-').map(s => /^\d/.test(s) ? s : s[0].toUpperCase() + s.slice(1)).join(' ');
   };
-  const summaryModel = row => /^gpt-6-luna$/.test(row.model) && row.effort === 'low';
   // 各时段读取对应 work。工时沿用登记的完工用时，缺数写未送来。
   const workFor = (d, h) => inPeriod(d, period, h)?.work || null;
   function workCard(d, h) {
     const w = workFor(d, h), lost = missing(d, h);
-    const models = list(w?.models).filter(m => !summaryModel(m)).sort((a, b) => b.count - a.count);
-    const orders = !w ? null : known(w.work_orders) ? w.work_orders : known(w.orders) ? w.orders - list(w.models).filter(summaryModel).reduce((s, m) => s + m.count, 0) : null;
+    const legacy = !Array.isArray(w?.work_models);
+    const legacySummary = m => m.model === 'gpt-6-luna' && m.effort === 'low';
+    const models = (legacy ? list(w?.models).filter(m => !legacySummary(m)) : [...w.work_models]).sort((a, b) => b.count - a.count);
+    const excluded = legacy ? list(w?.models).filter(legacySummary).reduce((s, m) => s + m.count, 0) : 0;
+    const orders = known(w?.work_orders) ? w.work_orders : known(w?.orders) ? w.orders - excluded : null;
     // 一件没开工、也没有完工用时，就是 0 小时（沿 r79）
     const minutes = !w ? null : known(w.actual_minutes) ? w.actual_minutes : w.starts === 0 ? 0 : null;
     const cell = (label, value, unit, key, fmt) => `<div class="ag-work__row"><span>${label}</span>${!w ? '<b class="tp-fog">后台还没送来</b>' : lost && key !== 'orders' ? `<b class="tp-fog">还没采上</b>`
@@ -303,7 +306,8 @@
     return `<article class="ag-work${dim(h.id)}" data-host="${h.id}"><header>${h.name}</header>
       ${cell('开工', w?.starts, '件', 'starts')}${cell('登记工时', known(minutes) ? minutes / 60 : null, '小时', 'hours', 'dec')}${cell('派出去', orders, '单', 'orders')}
       <div class="ag-modelbox">${!w ? '<p class="tp-muted ag-models__none">后台还没送来</p>' : shown.length ? `<ul class="ag-models">${shown.map(m => `<li><span>${esc(MODEL(m.model))} · ${esc(m.effort)}</span><b>${int(m.count)}</b></li>`).join('')}</ul>` : '<p class="tp-muted ag-models__none">没有派单</p>'}${more}</div>
-      ${lost ? '<p class="tp-small">开工和登记工时这一家还没采上，派单数是派活工具记的。</p>' : ''}</article>`;
+      ${lost ? '<p class="tp-small">开工和登记工时这一家还没采上，派单数是派活工具记的。</p>' : ''}
+      ${w?.unclassified_orders > 0 ? `<p class="tp-small">另有 ${int(w.unclassified_orders)} 单是早期记下的，看不出是不是干活派的，没算进来。</p>` : ''}</article>`;
   }
   function workSection(d) {
     const ws = d.work_stats;
@@ -368,7 +372,21 @@
       : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : '记忆设置待核实';
     const compact = h => compactReadout(x(h), h.id);
     const waits = HOSTS.map(h => x(h).waits_for_owner === false || /EAGER/.test(String(x(h).approval || '')));
-    const rulesLink = link('/rules/', `${rulePart('规则页放的是网站上发布的那版，')}<wbr>${rulePart('每天 07:20 查一次、有新版才换，')}<wbr>${rulePart('所以可能比本机现用的旧 ›')}`);
+    const versions = entries.map(e => ruleVersion(e.version));
+    const matches = new Set(entries.filter(e => e.current === true).map(e => ruleVersion(e.version)).filter(Boolean));
+    const local = versions.every(v => v && v === versions[0]) ? versions[0]
+      : matches.size === 1 ? [...matches][0] : '';
+    const published = ruleVersion(d.published_rules_version);
+    const update = d.rules_update;
+    const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(update?.local_time) ? ` ${update.local_time} ` : '';
+    const same = local && published === local;
+    const schedule = update?.enabled === false ? '每天自动查新的那项关着，规则页不会自己换新'
+      : update?.updates_on_version_change === false ? `每天${clock}只查不换`
+      : `每天${clock}查一次、有新版${same ? '就' : '才'}换`;
+    const parts = same ? [`规则页现在也是 ${local}，`, `${schedule} ›`]
+      : published && local ? [`规则页现在是网站上发布的 ${published}，`, `比本机现用的 ${local} 旧；`, `${schedule} ›`]
+      : ['规则页放的是网站上发布的那版，', `${schedule}，`, '所以可能比本机现用的旧 ›'];
+    const rulesLink = link('/rules/', parts.map(rulePart).join('<wbr>'));
     const rows = [
       row(`<span title="${ruleHint}">${RULE_CHECK}</span> ${link('/live/project/?id=agents#rule-history', '逐版记录 ›')}`, entries.map(ruleStatus), { diff: entries.map(e => e.current === false) }),
       // 开场页那一格点进开场页，直接落在这一家（本人 11-24 01:36 定 FEDQ2 选 A）

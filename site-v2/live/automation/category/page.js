@@ -199,10 +199,13 @@
     const failedReceiptOnce = receipt?.success === false && (receipt.counts_as_round === false || !otherAt && failedOnce);
     const resultTitle = otherAt ? `${esc(otherAt)} ${failedReceiptOnce ? '那次没做成' : receipt.success === false ? '这一轮没做成' : '这一轮的结果'}` : '上次结果';
     const resultBody = id === 'translator' ? translatorResult(c, R.oneVersion(rawResult, true), otherAt || failedReceiptOnce) : rawResult;
+    const receiptRun = receipt?.run_id && rows.find(r => r.category === id && r.id === String(receipt.run_id) && r.status !== 'running' && r.href);
+    const result = receiptRun ? link(receiptRun.href, `${resultTitle}&nbsp;›`) : resultTitle;
+    const promises = id === 'ai-commitments' ? link('/live/ledger/?kind=promised#kinds', 'AI 约好的事清单&nbsp;›') : '';
     return `<section class="glass ak-hero"><div class="ak-hero__copy">
         <div class="ak-hero__title"><h1>${title}</h1>${model ? (family ? `<a class="ak-pill" href="${esc(T.path(family))}">${model}</a>` : `<span class="ak-pill">${model}</span>`) : ''}</div>
         <p class="ak-hero__state">${lastText}${lastText ? '<span class="ak-sep">·</span>' : ''}现在：<span class="ak-dot" data-tone="${tone}"></span><b data-tone="${tone}">${status}</b></p>
-        ${resultBody ? `<p class="ak-hero__last">${resultTitle}：${wordsIn(resultBody)}${P.readingNote(receiptAt)}</p>` : ''}
+        ${resultBody || promises ? `<p class="ak-hero__last">${resultBody ? `${result}${receiptRun ? ' ' : '：'}${wordsIn(resultBody)}${P.readingNote(receiptAt)}` : ''}${resultBody && promises ? ' · ' : ''}${promises}</p>` : ''}
         <p class="ak-hero__what">${wordsIn(description)}</p>
         <div class="ak-hero__ctl au-switchcell">${switchCell(c)}<a class="ak-how" href="${esc(T.path('/live/automation/how/', { type: id }))}">怎么干 <span aria-hidden="true">›</span></a></div>
       </div>${heroArt}</section>`;

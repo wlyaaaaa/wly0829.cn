@@ -101,11 +101,24 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   next.onclick = () => show(selected + 1);
   dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
 
+  const thumbVariants = new WeakMap();
+  const thumbSizes = new ResizeObserver(entries => {
+    for (const { target, contentRect: { width, height } } of entries) {
+      if (!width || !height) continue;
+      const variants = thumbVariants.get(target);
+      const limit = 2 * window.devicePixelRatio;
+      const fit = getComputedStyle(target).objectFit === 'contain' ? Math.max : Math.min;
+      const [pixels, , url] = variants.find(([w, h]) => fit(w / width, h / height) >= limit) || variants.at(-1);
+      if (pixels <= Number(target.dataset.thumbWidth || 0)) continue;
+      target.dataset.thumbWidth = pixels;
+      showImage(target, url);
+    }
+  });
   const observer = new IntersectionObserver(entries => {
-    for (const { target, isIntersecting } of entries) if (isIntersecting) {
+    for (const { target, isIntersecting } of entries) {
       const thumb = target.querySelector('img');
-      showImage(thumb, thumb.dataset.thumb);
-      observer.unobserve(target);
+      if (isIntersecting) thumbSizes.observe(thumb, { box: 'device-pixel-content-box' });
+      else thumbSizes.unobserve(thumb);
     }
   }, { rootMargin: '0px 0px 160px' });
   const grid = section.querySelector('.pj-interface-grid');
@@ -114,16 +127,19 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   const pages = Math.ceil(shots.length / size);
   let galleryPage = 0;
   function drawRange(target, start, end) {
-    target.innerHTML = shots.slice(start, end).map(([, , label, , short = label]) => `
+    target.innerHTML = shots.slice(start, end).map(([variants, , label, , short = label]) => {
+      const [w, h] = variants.at(-1);
+      return `
       <figure>
         <button type="button" class="pj-interface-thumb" aria-haspopup="dialog" aria-label="看大图：${esc(label)}">
-          <img decoding="async" alt=""><span class="pj-interface-zoom" aria-hidden="true"></span>
+          <img width="${w}" height="${h}" decoding="async" alt=""><span class="pj-interface-zoom" aria-hidden="true"></span>
         </button>
         <figcaption>${words(esc(embedded ? short : label))}</figcaption>
-      </figure>`).join('');
+      </figure>`;
+    }).join('');
     target.querySelectorAll('.pj-interface-thumb').forEach((button, offset) => {
       const index = start + offset, thumb = button.querySelector('img');
-      thumb.dataset.thumb = shots[index][0];
+      thumbVariants.set(thumb, shots[index][0]);
       observer.observe(button);
       button.onclick = () => { show(index); dialog.showModal(); };
     });
@@ -131,6 +147,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   function draw() {
     const start = galleryPage * size;
     observer.disconnect();
+    thumbSizes.disconnect();
     drawRange(grid, start, start + size);
     if (pager) {
       pager.querySelector('span').textContent = `${galleryPage + 1} / ${pages} · 共 ${shots.length} 张`;

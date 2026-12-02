@@ -25,3 +25,15 @@
 | finance.js:103–104 | “近 13 个月 N 笔消费，其中 100 元以上 N 笔”“有记录以来 N 笔……（YYYY年M月起）” | 窗口 13 个月、门槛 100 元 | 账房后台 `purchase_counts` 的窗口和 `count_at_least_100` 门槛 |
 
 说明书三条约定的原文放在 daily-preferences `docs/live.contract.json` 的 `manual.conventions`，月度更新时就地核。
+
+## 项目列表
+
+| 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
+|---|---|---|---|
+| _lib/live-project-viz.js:25（projects/page.js 一并调用） | 跟项目详情里的“影响改动”不是一种算法，两个数别拿来比。 | 项目列表和详情里的两个读数口径 | 名册按项目计数，见 PCConfig `tools/remote-computer-mcp/cockpit_projects.py:751–777、830–842` 和 `public_dashboard_changes.py:121–130`；再对照项目详情的“影响改动”定义 |
+
+## 备份
+
+| 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
+|---|---|---|---|
+| backups/page.js:294 | G、H 两盘的份数算的范围不一样：G 盘是热镜像，中转区（_staging）里还没归档的文件也一起数；H 盘冷备照规则不收中转区，另外还数了手机恢复包、留存包这些 G 盘这一格没算进来的文件。所以两边份数不一样，不等于 H 盘少备了；H 盘备没备全，看它那一格的状态。 | 两盘计数口径和核对状态 | PCConfig `tools/Invoke-CoreRecoveryMaintenance.ps1:1296–1311`、`tools/PersonalReplica.Cold.ps1:206–213、246–252` 的 H 冷备排除规则，`tools/remote-computer-mcp/public_dashboard_storage.py:303–318、1287–1307` 的两盘份数汇总 |

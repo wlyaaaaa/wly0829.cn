@@ -290,7 +290,7 @@
       ['phone', '手机采集', '手机记到几时、电脑收到了什么', addresses.phone],
       ['mail', '通知回执', '哪条没送到、为什么', addresses.notify],
       ['disk', '备份', '每类副本、能恢复到哪天', addresses.backups],
-      ['wave', '卡顿与流畅', '当时发生了什么', addresses.smooth],
+      ['wave', '卡顿和帧率', '当时发生了什么', addresses.smooth],
       ['calendar', '计划任务', '名下任务的运行和成败', addresses.tasks],
     ].map(([ico, label, desc, url]) => '<li><a href="' + esc(route(url)) + '">' + icon(ico) +
       '<span>' + title(label) + small(desc) + '</span><span aria-hidden="true">›</span></a></li>').join('');
