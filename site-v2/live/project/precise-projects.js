@@ -137,10 +137,13 @@
     const credentials = cell(m, 'credential_updates') || {}, recovery = cell(m, 'recovery_set') || {};
     const checks = [['G_readback_verified', 'G 盘读回'], ['private_git_readback_verified', '私有 Git 读回'], ['H_set_readback_verified', 'H 盘恢复集读回'], ['H_pointer_readback_verified', 'H 盘指针读回']];
     const task = cell(m, 'credential_task');
-    add('recovery', '过期提醒和恢复', '计划任务 · 每天',
+    // 几点检查、下次几点照计划任务字段写（M1616，写法同规模格 M1610）：credential_task.daily_at（北京时间“18:17”）、next_run_at；只给一个写那半句，都没给写待补读数
+    const taskDaily = /^\d\d:\d\d$/.test(task?.daily_at || '') ? task.daily_at : '', taskNext = Number.isFinite(Date.parse(task?.next_run_at)) ? stamp(task.next_run_at) : '';
+    const taskPlan = [taskDaily && `每天 ${taskDaily} 检查`, taskNext && `下次 ${taskNext}${taskDaily ? '' : ' 检查'}`].filter(Boolean).map(noBreak).join('，') || `检查时间${pending}`;
+    add('recovery', '过期提醒和恢复', taskDaily ? '计划任务 · 每天' : '计划任务',
       `<section class="pp-inset"><b>凭据</b><div class="pp-triplet">${[['expired', '已过期'], ['expiring_within_14_days', '14 天内到期'], ['reported_update_required', '要更新']].map(([key, label]) => tile(fmt(credentials[key]), esc(label))).join('')}</div>
       ${task?.failed === true && task.href ? `<div class="pp-warning">${link(route(task.href), '这次计划任务记失败')} </div>` : ''}
-      <small>每天 18:17 检查${m.credential_updates?.at ? ' · ' + esc(cut(m.credential_updates.at, stamp)) : ''}</small></section>
+      <small>${taskPlan}${m.credential_updates?.at ? ' · ' + esc(cut(m.credential_updates.at, stamp)) : ''}</small></section>
       <section class="pp-inset"><b>恢复集</b><strong class="pp-big">${recovery.complete === true ? '完整' : recovery.complete === false ? '待核对' : pending} · ${valueUnit(recovery.asset_count, '项')}</strong>
       <div class="pp-legend">${checks.map(([key, label]) => mark(recovery[key] === true ? '✓ ' + label : recovery[key] === false ? label + '待核对' : label + '待补读数', recovery[key] === true ? 'green' : '')).join('')}</div>
       <small>${esc(cut(m.recovery_set?.at, stamp))} · 恢复演练另算</small> ${link(route('/live/backup/?id=password_center_recovery_sets'), '副本详情 · 备份')}</section>`, '',
