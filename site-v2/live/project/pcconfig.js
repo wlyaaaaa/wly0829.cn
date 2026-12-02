@@ -62,6 +62,9 @@
       (tail ? '<span class="pc-nowrap">' + esc(tail) + ' ' + arrow + '</span>' : ' ' + arrow) + '</a>';
   };
   const links = (...items) => items.some(Boolean) ? '<div class="pc-links">' + items.filter(Boolean).join('') + '</div>' : '';
+  // 自动修理多久一轮照后台 dispatch.interval_seconds 写（M1617）；没给写待补读数，不写死
+  const dispatchEvery = s => !(Number.isFinite(s) && s > 0) ? '每轮间隔待补读数'
+    : s % 3600 === 0 ? `每 ${s / 3600} 小时一轮` : s % 60 === 0 ? `每 ${s / 60} 分钟一轮` : `每 ${s} 秒一轮`;
 
   function recentArtifacts(viewer, route, stamp, guarded) {
     const pack = artifactViews.get(viewer);
@@ -263,7 +266,7 @@
       row(title('上轮 AI 体检') + small(at('inspection')), paragraph(numbers(v('inspection'), { fixed: '修好', closed: '关闭', following: '继续跟进' }))) +
       row(title('定时任务提醒时限'), limits && `<p>${signalWords(limits)}</p>`, small(at('delivery_watch'))) +
       row(title('现存自动任务结论'), paragraph(amount(v('automation_receipts'), '份'))) +
-      row(title('故障自动接手'), links(jump(addresses.auto, '现在由自动任务里的“自动修理”', '接手，每 5 分钟一轮'))) +
+      row(title('故障自动接手'), links(jump(addresses.auto, '现在由自动任务里的“自动修理”', `接手，${dispatchEvery(data.dispatch?.interval_seconds)}`))) +
       links(jump('/pcconfig/incidents.html', '讲解：故障值班'));
 
     const clean = v('cleanup'), health = v('collector_health'), gpu = v('gpu_lease'), signals = v('source_evidence');
