@@ -22,7 +22,7 @@
       const name = x.name ?? (x.id === 'claude' ? 'Claude' : x.id === 'openai' ? 'OpenAI' : x.id);
       const issue = ({ minor: '部分服务异常', major: '服务严重异常', critical: '重大故障' })[x.state];
       const at = stamp(x.at), known = x.state != null;
-      const state = issue || (x.state === 'none' ? '运行正常' : known ? '状态未知' : '还没取到过');
+      const state = issue || ({ none: '运行正常', maintenance: '正在维护' })[x.state] || (known ? `官方标为 ${x.state}` : '还没取到过');
       const stale = at && (U.isStale(x) || x.gap || x.refresh_error
         || (Number.isFinite(x.stale_after) && Date.now() - Date.parse(x.at) > x.stale_after * 1000));
       const attempt = stamp(x.refresh_attempted_at) && U.time(x.refresh_attempted_at);
@@ -42,11 +42,14 @@
       return `<section class="computer-official"><p class="row__sub">${line}</p>${notices.join('')}</section>`;
     }).join('');
   }
+  const LOGIN_TEXT = { authenticated: '已登录', expired: '登录已过期', timeout: '检查超时', unknown: '未核实' };
+  const loginText = x => x.status == null && !x.checked_at ? ''
+    : (typeof x.text === 'string' && x.text.trim()) || LOGIN_TEXT[x.status] || '';
   function logins(d, viewer = 'public') {
-    const items = allowed(d?.site_logins, viewer) ? (d.site_logins.items || []).filter(x => allowed(x, viewer)) : [];
+    const items = allowed(d?.site_logins, viewer) ? (d.site_logins.items || []).filter(x => allowed(x, viewer) && loginText(x)) : [];
     if (!items.length) return '';
     const rows = items.map(x => {
-      const status = (typeof x.text === 'string' && x.text.trim()) || ({ authenticated: '已登录', expired: '登录过期', timeout: '检查超时', unknown: '状态未知' })[x.status] || '没有记录';
+      const status = loginText(x);
       const shown = x.id === 'muse' ? E(status).replace(/状态$/, '<span class="computer-login-term">状态</span>') : E(status);
       return `<li class="row__sub">${dotted(`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, E(stamp(x.checked_at)))}</li>`;
     });
