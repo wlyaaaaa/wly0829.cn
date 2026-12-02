@@ -134,6 +134,10 @@
     const unavailable = !docs.text && !code.text && !lines.text;
     const at = active && stamp(size?.at || size?.collected_at || size?.date);
     const cutoff = at ? `${unavailable || U.isStale(size) || U.offline?.() ? '上次截止' : '截止'} ${at}` : '';
+    // 截止下面一行小字写排期，跟项目详情读数条同一句（M1610）：daily_at 是北京时间“03:00”，next_run_at 是下次开始时间；都没给的不写
+    const daily = active && /^\d\d:\d\d$/.test(size?.daily_at || '') ? size.daily_at : '', next = active && stamp(size?.next_run_at);
+    // 两半各自不断开，窄了只在“·”处折成两行
+    const plan = [daily && `每天 ${daily} 开始量`, next && `下次 ${next}${daily ? '' : ' 开始量'}`].filter(Boolean).map(t => `<span class="live-unit">${esc(t)}</span>`).join(' · ');
     const reading = ({ text, prefix, coverage }) => {
       if (!text) return '<small>统计待更新</small>';
       const note = coverage && active && viewer === 'public' ? `<small>${esc(coverage)}</small>` : esc(coverage);
@@ -143,7 +147,7 @@
       : lines.text ? `<small>${esc(lines.prefix + lines.text + lines.coverage)}</small>` : reading(code);
     return `<tr><th scope="row">${label}</th>${unavailable ? '<td colspan="2"><small>统计待更新</small></td>'
       : `<td>${reading(docs)}</td><td>${codeReading}</td>`}
-      <td class="pj-summary__cutoff">${esc(cutoff)}</td></tr>`;
+      <td class="pj-summary__cutoff">${esc(cutoff)}${plan ? `<small>${plan}</small>` : ''}</td></tr>`;
   }
   function renderSummary(summary, activeSize, frozenSize) {
     const changed = summary?.changed_7d;

@@ -1615,9 +1615,12 @@
     // 最后一格“规模 截止”：文档字数、代码行数是哪天量的（写成“11月26日 13:30”），数旧了再挂“旧了”（本人 11-28 SP1）
     // 写实际量出来的时刻（size.at）；夜里核对的时刻（source_at）只在没有 size.at 时顶上
     const sizeAt = size && (size.at || size.source_at), sizeDay = sizeAt && dayStamp(sizeAt), old = isStale(size);
+    // 日期下面一行小字写排期（M1610）：后台给的 daily_at（北京时间“03:00”）和 next_run_at；写“开始量”，因为夜检常要几点之后才量完。两个都没给的照旧不写
+    const daily = /^\d\d:\d\d$/.test(size?.daily_at || '') ? size.daily_at : '', next = Number.isFinite(Date.parse(size?.next_run_at)) ? dayStamp(size.next_run_at) : '';
+    const plan = daily && next ? `每天 ${daily} 开始量 · 下次 ${next}` : daily ? `每天 ${daily} 开始量` : next ? `下次 ${next} 开始量` : '';
     // “旧了”签挂在格名“规模 截止”旁边（设计图在右上角），不压在日期下面
     if (sizeDay && (size.text || size.docs_chars != null || size.code_lines != null || Number.isFinite(size.code_chars))) tail.push(cell(old ? '规模数据截至<span class="pj-old">旧了</span>' : '规模数据截至', sizeDay.split(' ').map(t => `<span class="pj-no-split">${esc(t)}</span>`).join(' '),
-      { kind: 'scale', title: `文档、代码的数据截至 ${sizeDay}${old ? '，旧了' : ''}` }));
+      { kind: 'scale', sub: esc(plan), title: `文档、代码的数据截至 ${sizeDay}${old ? '，旧了' : ''}${plan ? `；${plan}` : ''}` }));
     return { head, tail };
   }
   // 近 30 天提交：总数＋一条小折线（后端 projects 的 activity，按天，缺少计数的日子不画，总数写“至少”）
