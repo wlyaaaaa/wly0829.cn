@@ -65,7 +65,9 @@
     const stale = b.stale === true || b.q === 'stale' || b.state === 'stale';
     const U = window.LiveUI, at = Object.hasOwn(b, 'source_at') ? b.source_at : (b.window?.to ?? b.to ?? b.at);
     const sampled = typeof at === 'string' && Number.isFinite(Date.parse(at)) ? `${U.date(at)} ${U.time(at)}` : '';
-    const last = U.olderNote?.(at, b)?.replace(/^数据截止 /, '上次记录 ') || (U.isCutoffNote(b.stale_text) ? b.stale_text : '');
+    // 断线看随站数据：后台那句“最近一次记录于 …”是导出那一刻写的，当天的只写了时分；照块自己的时刻重排，跟页顶横幅同一写法（M1629，与 M1541 同根）。在线照旧用后台原句
+    const stamped = offline && U.isCutoffNote(b.stale_text) && U.archiveStamp?.(at, b.at_precision);
+    const last = U.olderNote?.(at, b)?.replace(/^数据截止 /, '上次记录 ') || (stamped ? `最近一次记录于 ${stamped}` : U.isCutoffNote(b.stale_text) ? b.stale_text : '');
     const text = offline ? empty ? U.offlineCardText() : last
       : stale ? [last || (sampled && `上次记录 ${sampled}`), U.isCutoffNote(b.reason) && last ? '' : b.reason].map(sp).filter(Boolean).join(' · ')
       : b.state === 'computing' && !partial ? '加载中' : empty ? U.collectionText('', b)
