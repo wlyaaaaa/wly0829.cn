@@ -437,10 +437,10 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 .hc-controls .btn { margin: 0; min-height: 24px; padding: 3px 10px; }
 .hc-meta { grid-column: 2 / -1; min-width: 0; min-height: 0; }
 /* 点画在后一句之前。该句换到行首时，点落在栏外，被自然裁掉。 */
-.home-phrases { display: flex; flex-wrap: wrap; column-gap: .85em; overflow: clip; }
+.home-phrases { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .85em; overflow: clip; }
 .home-phrases > span { position: relative; max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
 .home-phrases__dot { position: absolute; inset-inline-end: 100%; inline-size: .85em; text-align: center; }
-.chat-meta-part > .home-phrases, .phone-head-tail .home-phrases { display: inline-flex; max-inline-size: 100%; }
+.phone-head-tail .home-phrases { display: inline-flex; max-inline-size: 100%; }
 .phone-head-tail .home-phrases { vertical-align: top; }
 .hc-fact, .hc-meta, .hc-rounds, .hc-fold, .hc-foot { color: #485450; font-size: 13px; font-weight: 500; line-height: 21px; }
 .hc-meta .hc-repair { color: #1674bc !important; }
@@ -498,8 +498,10 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
   .hc-upcoming > b { grid-column: 1 / -1; }
   #automation .hc-line { column-gap: 5px; }
   #automation .hc-controls { gap: 4px; }
-  #automation .hc-line:has(.hc-rounds) { grid-template-columns: 12px minmax(0, 1fr) fit-content(calc(100% - 5em)); }
-  #automation .hc-controls:has(.hc-rounds) { min-width: 0; }
+  /* 名称栏至少留够名称最长的一段（只按名称算，不按下面的说明行），轮数和按钮挤不下时按钮换到下一行，名称不压住轮数（M1552）。 */
+  #automation .hc-line:has(.hc-rounds) { grid-template-columns: 12px minmax(auto, 1fr) fit-content(calc(100% - 5em)); }
+  #automation .hc-line:has(.hc-rounds) > .hc-row-name { min-width: min-content; }
+  #automation .hc-controls:has(.hc-rounds) { min-width: 0; flex-wrap: wrap; row-gap: 2px; }
   #automation .hc-controls:has(.hc-rounds) .btn { flex: none; }
   #automation .hc-rounds { min-width: 0; text-align: end; }
   #automation .hc-line[data-key="excerpt"]:has(.hc-rounds) { grid-template-columns: 12px minmax(0, 1fr) fit-content(calc(100% - 4.5em)); }
