@@ -26,9 +26,24 @@
   const truth = (value, yes, no, name, green = false) => typeof value === 'boolean'
     ? status(value ? yes : no, green && value) : field(value, name);
   const read = (name, value, detail = '') => U.html(page.querySelector(`[data-metric="${name}"] dd`),
-    `<strong>${value}</strong>${detail ? `<small>${detail}</small>` : ''}`);
+    `<strong>${keep(value)}</strong>${detail ? `<small>${keep(detail)}</small>` : ''}`);
   const remoteToggle = $('laptop-remote-toggle'), remotePanel = $('laptop-remote');
   const remoteWords = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
+  // 窄格里只在词与词之间换行（M1226、M1525）：时刻、数和单位、带连字符的英文词连在一起；四个字以内的一串汉字整串连着，更长的按词连着。
+  const keepUnit = /(\d{1,2}:\d{2}|\d+(?:[.,]\d+)*\s?(?:[GMKT]?B(?:\/s)?|%|小时|分钟|秒|天|个)(?![A-Za-z])|[A-Za-z]+(?:-[A-Za-z]+)+)/;
+  const keepSpan = text => `<span class="laptop-keep">${text}</span>`;
+  const keepRun = run => {
+    if (run.length <= 4 || !remoteWords) return keepSpan(run);
+    const parts = [];
+    for (const { segment } of remoteWords.segment(run)) {
+      if (segment.length === 1 && parts.length && parts[parts.length - 1].length < 4) parts[parts.length - 1] += segment; else parts.push(segment);
+    }
+    return parts.map(part => part.length > 1 ? keepSpan(part) : part).join('');
+  };
+  const keepText = text => text.split(keepUnit).map((part, i) => i % 2 ? keepSpan(part) : part.replace(/[\u3400-\u9fff]+/g, keepRun)).join('');
+  const keep = html => String(html ?? '').replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token : keepText(token));
+  // 页头三行（M1226）：数和单位之间、分隔点前面换成不折行的空格，宽窗样子不变；窄窗只在词之间折（样式里的 keep-all）
+  const tie = html => String(html ?? '').replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token : token.replace(/(\d)\s+(?=(?:[GMKT]?B|小时|分钟|秒|天|%)(?![A-Za-z]))/g, '$1\u00a0').replaceAll(' · ', '\u00a0· '));
   const wrapBackupDetail = note => note.split(/(?<=[、，；])/).map(clause => {
     const words = remoteWords ? remoteWords.segment(clause) : [{ segment: clause }];
     const content = Array.from(words, ({ segment, isWordLike }, index) =>
@@ -161,7 +176,7 @@
       }
       const [label, icon] = programs.get(typeof name === 'string' ? name.toLowerCase().replace(/\.exe$/, '') : '') || [name, 'apps'];
       const original = label !== name ? ` title="${U.esc(name)}"` : '';
-      return `<tr><td><span class="laptop-program"${original}><svg class="laptop-icon" aria-hidden="true"><use href="#li-${icon}"/></svg><span>${field(label, '程序名')}</span></span></td><td>${measure(sampled ? row.cpu_pct : null, 'CPU', pct)}</td><td>${measure(row.memory_bytes, '内存', processMemory)}</td></tr>`;
+      return `<tr><td><span class="laptop-program"${original}><svg class="laptop-icon" aria-hidden="true"><use href="#li-${icon}"/></svg><span>${keep(field(label, '程序名'))}</span></span></td><td>${keep(measure(sampled ? row.cpu_pct : null, 'CPU', pct))}</td><td>${keep(measure(row.memory_bytes, '内存', processMemory))}</td></tr>`;
     }).join('');
   }
 
@@ -199,8 +214,8 @@
     // 在线时“●”单独一格，后面整段折行后跟“在线”两个字对齐（不回到圆点底下）
     const rest = `${stamp}${U.esc(readings)}${note ? ` · ${field(note, '读取原因')}` : ''}${rule}`;
     $('laptop-state').classList.toggle('laptop-state--dot', checked);
-    U.html($('laptop-state'), checked ? `<span class="laptop-good" aria-hidden="true">●</span><span>${status('在线', true)}${rest}</span>`
-      : `${keepWords(status(headline, false))}${rest}`);
+    U.html($('laptop-state'), tie(checked ? `<span class="laptop-good" aria-hidden="true">●</span><span>${status('在线', true)}${rest}</span>`
+      : `${keepWords(status(headline, false))}${rest}`));
     const missing = pending ? '加载中' : unavailable;
     const display = (value, name) => value == null && pending ? missing : field(value, name);
     const capacity = (value, name, format) => finite(value) ? field(`${name} ${format(value)}`, name) : display(value, name);
@@ -213,9 +228,9 @@
     const memoryRatio = finite(memory?.used) && finite(memory?.total) && memory.total > 0 ? 100 * memory.used / memory.total : null;
     const uptime = checked || last ? (Date.parse(x?.at) - Date.parse(x?.boot_at)) / 60000 : NaN;
     const sampled = !!at(x?.cpu_sample_at);
-    U.html($('laptop-hardware'), [display(cpuName(x?.cpu_model), 'CPU 型号'), capacity(memory?.total, '系统识别内存', gb),
-      capacity(x?.disk_capacity_bytes, '硬盘', gb)].join(' · '));
-    U.html($('laptop-system'), `${display(osName(x?.os), '系统版本')} · ${Number.isFinite(uptime) && uptime >= 0 ? `已开机 ${U.esc(elapsed(Math.floor(uptime)))}` : display(null, '开机时长')}`);
+    U.html($('laptop-hardware'), tie([display(cpuName(x?.cpu_model), 'CPU 型号'), capacity(memory?.total, '系统识别内存', gb),
+      capacity(x?.disk_capacity_bytes, '硬盘', gb)].join(' · ')));
+    U.html($('laptop-system'), tie(`${display(osName(x?.os), '系统版本')} · ${Number.isFinite(uptime) && uptime >= 0 ? `已开机 ${U.esc(elapsed(Math.floor(uptime)))}` : display(null, '开机时长')}`));
     const batteryAt = time(battery?.at, now), batteryOld = !checked || battery?.q === 'stale' || battery?.stale === true || !fresh(battery?.at, battery?.stale_after);
     read('battery', metric(battery?.percent, '电量', pct), pending ? '' : [truth(battery?.charging, '已接电源', '未接电源', '供电状态'),
       batteryAt && U.esc(`${batteryAt}${batteryOld ? ' 的数' : ''}`)].filter(Boolean).join(' · '));

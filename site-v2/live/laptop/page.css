@@ -82,3 +82,16 @@
 .laptop-notes .laptop-ok::before { background: #00a650; }
 #laptop[data-device-state="offline"] { filter: grayscale(1); }
 #laptop[data-device-state="offline"] :is(.laptop-metrics,.laptop-panels) { opacity: .73; }
+
+/* 窄格折行（M1226、M1525）：格子标题不折；大读数随窗口宽度收字号，整数带单位放得进一行；
+   读数提示只在词与词之间换行；进程表的占用不拆开。 */
+.laptop-metrics dt { white-space: nowrap; }
+.laptop-metrics strong { font-size: clamp(22px, 2.5vw, 34px); }
+.laptop-metrics [data-metric="remote"] strong { white-space: normal; }
+.laptop-panel td:not(:first-child) { white-space: nowrap; }
+@media (max-width: 1040px) {
+  #laptop-state, #laptop-hardware, #laptop-system { word-break: keep-all; }
+  .laptop-metrics > div { padding-inline: 14px; }
+  .laptop-panel td, .laptop-panel th { padding-inline: 10px; }
+  .laptop-program { gap: 8px; }
+}

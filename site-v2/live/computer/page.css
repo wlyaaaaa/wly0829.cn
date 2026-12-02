@@ -254,3 +254,35 @@
   -webkit-mask-composite: source-in;
   mask-image: linear-gradient(270deg, #000 0%, #000 30%, rgb(0 0 0 / .93) 38%, rgb(0 0 0 / .78) 47%, rgb(0 0 0 / .55) 56%, rgb(0 0 0 / .32) 65%, rgb(0 0 0 / .14) 74%, rgb(0 0 0 / .04) 82%, transparent 90%), linear-gradient(180deg, #000 60%, transparent);
   mask-composite: intersect; }
+
+/* 窄格折行（M1172、M1203、M1230、M1540）：首卡说明里连好的词、时刻、读数照一句话排，不再各占一格（窄窗的画上浮签也这样，宽窗浮签照旧）；
+   窄窗小格里读数和单位连在一起、收小读数字号。宽窗只有首卡说明跟着变，别的样子不变。 */
+.page--computer .hero__note > .live-unit { display: contents; }
+@media (max-width: 1100px) {
+  .page--computer .mach__tag { word-break: keep-all; }
+  .page--computer .mach__tag > .live-unit { display: contents; }
+  .page--computer .vz-chip-cell__v .vz-reading__value:has(> b) { white-space: nowrap !important; overflow: visible !important; text-overflow: clip !important; }
+  .page--computer .grp__chips .vz-chip-cell__v .vz-reading__value > b { font-size: clamp(16px, 1.95vw, 22px); }
+  .page--computer .grp__chips .vz-chip-cell__v .vz-reading__value > small { font-size: 12px; }
+  .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__k { white-space: nowrap; }
+  /* 内存已用容量小格的“每 5 分钟一次”整个连着（窄到 960 以下页面上写成“5 分钟一次”）；窄到 1060 以下，上下文切换的单位“万次/秒”放到读数下面一行，三位数也放得下（M1175、M1230） */
+  .page--computer .grp[data-key="memory"] .vz-chip-cell[data-key="used"] .vz-reading__caption { word-break: keep-all; }
+}
+@media (max-width: 1060px) {
+  .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__v .vz-reading__value > small { display: block; line-height: 16px; }
+}
+/* 首卡设备区（同一病根）：窄于 1440 时规格、电量、串流说明这些小字和“全部配置”按钮只在空格和标点处折，词不拆开；
+   分隔点、“串流细节 ›”的 › 前面是不折行的空格，不落到行首。1440 及以上样子不变 */
+@media (max-width: 1439px) {
+  .page--computer .hero__devs .dev-spec > .row__sub, .page--computer .desktop-config__summary dd, .page--computer .desktop-config__action { word-break: keep-all; }
+}
+
+/* “谁在占”（M1215）：按每一栏的实际宽度，不看窗口宽。栏窄到程序名放不下时，占用挪到程序名下面，名字整个露出来、只在词之间折；
+   栏够宽（1920、2560、1440 宽都是 327px 以上）照旧一行，样子不变。 */
+.page--computer .grp[data-key="apps"] .grp-trio > * { container: apps-col / inline-size; }
+@container apps-col (max-width: 256px) {
+  .page--computer .grp[data-key="apps"] .vz-rank.has-mark .vz-rank__row { grid-template-columns: 30px minmax(0, 1fr); gap: 2px 8px; padding-right: 8px; }
+  .page--computer .grp[data-key="apps"] .vz-rank__row > .vz-mark { grid-row: 1 / span 2; }
+  .page--computer .grp[data-key="apps"] .vz-rank__row > :is(.vz-rank__name, .vz-rank__v) { grid-column: 2; justify-self: start; }
+  .page--computer .grp[data-key="apps"] .vz-rank__label { white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; }
+}
