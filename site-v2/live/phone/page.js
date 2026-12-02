@@ -992,7 +992,10 @@
       const statusShowsReason = U.status(g).tone !== 'none';
       const lineText = phone?.state === 'unknown' ? unread() : [display, !statusShowsReason && g?.why && humanText(g.why)].filter(text => text && (key !== 'collect' || text !== names[key])).join(' · ');
       const unique = distinctNotes(lineText, statusShowsReason && sp(g?.why), statusShowsReason && sp(g?.stale_text));
-      const blockText = unique(sourceBlock !== raw && b?.reason ? b.reason : b?.text);
+      // 断线时块里的“最近一次记录于”已照读数时刻带上日期（M1629），跟状态那句后台原句字面不再相同；两边是同一次读数（时刻相同）就只留状态那句，不写两遍
+      const sameReading = pcOffline() && statusShowsReason && U.isCutoffNote(b?.text) && [g?.why, g?.stale_text].some(U.isCutoffNote)
+        && seconds(block?.source_at ?? block?.window?.to ?? block?.to ?? block?.at) === seconds(g?.source_at ?? g?.at);
+      const blockText = sameReading ? '' : unique(sourceBlock !== raw && b?.reason ? b.reason : b?.text);
       const gaps = partial.map(o => o.gap).filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
       return { ...g, key, name, pic: groupPics[key], palette: palettes[i], missingNames, reason: compact && typeof reason === 'string' && reason && !marked(reason) ? [...new Set([lineText, humanText(reason)].filter(Boolean))].join(' · ') : reason,
         line: lineText, wait: !done || b?.wait || !chartDone.has(key),
