@@ -45,13 +45,21 @@
   const LOGIN_TEXT = { authenticated: '已登录', expired: '登录已过期', timeout: '检查超时', unknown: '未核实' };
   const loginText = x => x.status == null && !x.checked_at ? ''
     : (typeof x.text === 'string' && x.text.trim()) || LOGIN_TEXT[x.status] || '';
+  // 最近一次确认到的登录结果（后台 last_confirmed_status、last_confirmed_at）：跟这次检查不是同一次时并排写出来，
+  // 比如这次检查超时、最近确认已登录是几天前；就是这一次的结果时不重复写（M1625）
+  const CONFIRMED_TEXT = { authenticated: '已登录', expired: '登录已过期' };
+  const confirmedText = x => {
+    const word = CONFIRMED_TEXT[x.last_confirmed_status], at = stamp(x.last_confirmed_at);
+    const same = x.status === x.last_confirmed_status && Date.parse(x.checked_at) === Date.parse(x.last_confirmed_at);
+    return word && at && !same ? `最近确认${word} ${at}` : '';
+  };
   function logins(d, viewer = 'public') {
-    const items = allowed(d?.site_logins, viewer) ? (d.site_logins.items || []).filter(x => allowed(x, viewer) && loginText(x)) : [];
+    const items = allowed(d?.site_logins, viewer) ? (d.site_logins.items || []).filter(x => allowed(x, viewer) && (loginText(x) || confirmedText(x))) : [];
     if (!items.length) return '';
     const rows = items.map(x => {
       const status = loginText(x);
       const shown = x.id === 'muse' ? E(status).replace(/状态$/, '<span class="computer-login-term">状态</span>') : E(status);
-      return `<li class="row__sub">${dotted(`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, E(stamp(x.checked_at)))}</li>`;
+      return `<li class="row__sub">${dotted(`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, E(stamp(x.checked_at)), E(confirmedText(x)))}</li>`;
     });
     return `<h3 class="grp-split__k computer-logins-heading">电脑登录</h3><ul class="rows computer-logins">${rows.join('')}</ul>`;
   }
