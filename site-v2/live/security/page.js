@@ -307,6 +307,23 @@
     const reading = Number.isFinite(Date.parse(at)) ? [`数据截至 ${stamp(at)}`, cadence].filter(Boolean).join(' · ') : '';
     return reading ? { ...g, reason: reading, ...(missing.test(U.sp(g.why)) ? { why: reading } : {}) } : g;
   }
+  // 行为审计卡头那句由各小类的“最近一次记录于 …”去重拼成。后台某一轮只更新了其中几类时，各类停在不同时刻，
+  // 只写两个时刻读着像打哑谜：并成一句，写明各指哪几类；所有小类都停着时，类数最多的那个时刻写“其余 N 类”（M1574）
+  const auditStamp = /^最近一次记录于\s+((?:\d{2}-\d{2}\s+)?\d{2}:\d{2})$/;
+  function auditStamps(groups) {
+    const subs = audits.map(([key, title]) => [groups.find(g => g.key === `audits.${key}`), title]).filter(([g]) => g);
+    const times = new Map();
+    for (const [g, title] of subs) {
+      const at = auditStamp.exec(U.sp(g.reason))?.[1];
+      if (at) times.set(at, [...(times.get(at) || []), title]);
+    }
+    if (times.size < 2) return groups;
+    const rows = [...times], all = rows.reduce((n, [, names]) => n + names.length, 0) === subs.length;
+    const most = rows.reduce((a, b) => b[1].length > a[1].length ? b : a), rest = all && most[1].length > 1 ? most : null;
+    const said = [...rows.filter(row => row !== rest), ...(rest ? [rest] : [])]
+      .map(row => `${row === rest ? `其余 ${row[1].length} 类` : row[1].join('、')}最近一次记录于 ${row[0]}`).join('；');
+    return groups.map(g => subs.some(([s]) => s === g) && auditStamp.test(U.sp(g.reason)) ? { ...g, reason: said } : g);
+  }
   const summaryGroup = d => d?.groups?.find(g => (g.key ?? g.id) === 'summary');
   const sentences = items => items.flatMap(item => U.sp(item).split('；').map(s => s.trim()).filter(Boolean));
   function headerStatusData(d) {
@@ -487,7 +504,7 @@
   });
   D.mount({ resource: 'computer/security', statusData: headerStatusData, board: { ...board, blocks(d, map, offline) {
     const legacy = summaryGroup(d);
-    board.blocks(d?.groups ? { ...d, groups: d.groups.filter(g => g !== legacy).map(g => lastRead(g, d)) } : d, map, offline);
+    board.blocks(d?.groups ? { ...d, groups: auditStamps(d.groups.filter(g => g !== legacy).map(g => lastRead(g, d))) } : d, map, offline);
   } }, merge: lifecycleData, render(d) {
     data = d;
     const life = d?.lifecycle, points = life?.series?.[0]?.points, step = life?.step ?? (points?.length > 1 ? points[1][0] - points[0][0] : null);
@@ -509,6 +526,8 @@
       if (impersonation && d?.groups?.some(g => ['impersonation', 'audits.impersonation'].includes(g.key) && ['red', 'yellow'].includes(g.level))) U.html(impersonation.querySelector('.grp__said'), '');
       if (impersonation) formatImpersonation(impersonation);
       if (audit && d?.groups?.some(g => ['audits', 'audit'].includes(g.key) && ['red', 'yellow'].includes(g.level))) U.html(audit, '<a class="security-audit-link" href="#grp-impersonation" data-security-goto>见“程序身份筛查” ›</a>');
+      // 卡头那句各类时刻（M1574）折行时，“最近一次记录于 10:03；”“其余 7 类最近一次记录于 09:03”各自整段换行，不在“记录”和“于 10:03”之间断开
+      else if (audit && !audit.children.length && /最近一次记录于 \d/.test(audit.textContent)) U.html(audit, U.esc(audit.textContent).replace(/(?:其余 \d+ 类)?最近一次记录于 (?:\d{2}-\d{2} )?\d{2}:\d{2}；?/g, '<span style="white-space:nowrap">$&</span>'));
     });
     const summary = document.getElementById('board').querySelector('[data-key="protection"] .grp__figs');
     if (d && summary) protection(summary, true).set();
