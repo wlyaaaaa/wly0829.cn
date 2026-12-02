@@ -181,6 +181,7 @@
   .au-table td.au-model { padding-inline: 5px 0; }
   .au-last-summary .au-date { white-space: normal; }
   .au-pausebtn { margin: 6px 0 0; }
+  .au-trend .tp-chart { height: 30px; }   /* 只横着缩，柱子保持原高（M1577） */
 }
 @media (max-width: 1100px) {
   .au-board { padding-inline: 14px; }

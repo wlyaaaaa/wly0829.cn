@@ -119,16 +119,16 @@
     };
     const list1 = issues.length ? issues.map(i => `<li><span class="tp-dot" data-tone="${owner ? 'owner' : 'repair'}"></span><span>${keepWords(statusText(issueText(i)))}${issues.length > 1 && fixText(i)
         ? `<small>${fixLink(i, fixText(i))}</small>` : ''}</span></li>`).join('')
-      : c.fail.map(r => `<li><span class="tp-dot" data-tone="repair"></span><span>${r.href ? `<a href="${esc(r.href)}">${statusText(esc(r.text))}</a>` : esc(r.text)}</span></li>`).join('');
+      : c.fail.map(r => `<li><span class="tp-dot" data-tone="repair"></span><span>${r.href ? `<a href="${esc(r.href)}">${keepWords(statusText(esc(r.text)))}</a>` : keepWords(esc(r.text))}</span></li>`).join('');
     const lead = issues.find(i => fixer(i)) || issues.find(i => known(i.round));
     const fix = !owner && lead ? `<p class="ag-fix">${fixLink(lead, fixText(lead))}</p>` : '';
     const hooks = hostHooks(d, h);
     return `<article class="ag-score tp-flashable${dim(h.id)}" data-host="${h.id}">
-      <header><span>${h.name}</span><small>${x.entry ? ruleStatus(x.entry) : '版本没读到'} · <wbr>${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` · <wbr>${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
+      <header><span>${h.name}</span><small>${x.entry ? ruleStatus(x.entry) : '版本没读到'} ·&nbsp;${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ·&nbsp;${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
       <div class="ag-score__main"><div><p class="ag-score__word" data-tone="${tone}">${word}</p>${fix}
         <p class="tp-small">${none ? `${keep('照不照规矩')}${keep('还看不出')}` : c.unknown || c.fail.length ? `${keep(`${c.total} 项${!owner && !failed && c.unknown ? '' : '设置'}里`)} ${keep(`${c.pass} 项照规矩`)}` : `${keep(`${c.total} 项设置`)}${keep('都照规矩')}`}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
         ${T.ring(none ? null : c.pass, c.total, { color: T.TONE[tone] || T.TONE.repair })}</div>
-      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? '这家没有自带记忆。' : ''}${c.unknown ? open : '没有需要处理的差异。'}</p>`}</article>`;
+      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? keepWords('这家没有自带记忆。') : ''}${c.unknown ? open : keepWords('没有需要处理的差异。')}</p>`}</article>`;
   }
   // 首卡不另写“截至”：它就是这一轮的 d.at，顶栏“读到”或大标题区已经写过（页头同一时刻只说一次，本人 11-24 16:13 看图点头，M746）
   const statusSection = d => `<section class="tp-panel" id="status"><div class="tp-panel__head"><h2>三家现在管得对不对</h2></div>
