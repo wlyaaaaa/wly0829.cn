@@ -870,7 +870,7 @@ def excluded_open(row, reason):
             or row["method"] != "GET" or row["operation"] != "GetObject"
             or not BEACON_ID.fullmatch(p["v"]) or not BEACON_ID.fullmatch(p["id"])):
         return None
-    return {"shared_exit": 0, "self": 0, "monitor": 1, "bot": 2}.get(reason)
+    return {"shared_exit": 0, "self": 0, "internal": 0, "monitor": 1, "bot": 2}.get(reason)
 
 
 def send_exit_probe(path):
@@ -922,6 +922,16 @@ def read_exit_probes(path):
                 if at.tzinfo is not None:
                     probes[nonce] = (int(family), at, outcome)
     return probes
+
+
+def read_home_ipv6_history(path):
+    try:
+        points = [(datetime.fromisoformat(at), ipaddress.IPv6Network(prefix)) for at, prefix in json.loads(path.read_text("utf-8"))]
+    except TypeError as error:
+        raise ValueError("无效的家庭 IPv6 历史") from error
+    if any(at.tzinfo is None or net.prefixlen != 64 or not net.is_global or net.is_multicast for at, net in points):
+        raise ValueError("家庭 IPv6 历史只接受带时区的全局 /64 观察点")
+    return [(at.astimezone(TZ), str(net)) for at, net in points]
 
 
 def exit_key(address):
@@ -1029,9 +1039,11 @@ def live_source_results(args, rows, probes, now, deadline, *, archive=False, bea
     return result
 
 
-def analyze(paths, start, end, include_self=False, include_monitor=False, extra_records=(), file_range=None, networks=None, history=None, city=None, org=None, deep_since=None, cv_only=False, launch_at=None, page=None, entry=None, *, external_only=False, exit_probes=None, on_events=None, on_excluded_opens=None):
+def analyze(paths, start, end, include_self=False, include_monitor=False, extra_records=(), file_range=None, networks=None, history=None, city=None, org=None, deep_since=None, cv_only=False, launch_at=None, page=None, entry=None, *, external_only=False, exit_probes=None, on_events=None, on_excluded_opens=None, home_ipv6_history=()):
     records, malformed = load_records(paths, extra_records, file_range)
     observations = exit_observations(records, exit_probes or {}) if external_only else {}
+    if external_only and home_ipv6_history:
+        observations[6] = sorted(set(observations[6]).union(home_ipv6_history))
     exit_times = {family: [stamp for stamp, _ in points] for family, points in observations.items()}
 
     def network_exclusion(row):
@@ -1055,6 +1067,8 @@ def analyze(paths, start, end, include_self=False, include_monitor=False, extra_
         return "network_unverified"
 
     records = [row for row in records if launch_at is None or row["time"] >= launch_at]
+    trusted = {p["v"] for row in records if classified_beacon(row) and (p := row["params"]).get("audience-source") == "device"
+               and p["audience"] == "internal" and BEACON_ID.fullmatch(p["v"])} if external_only else set()
     history = history if history is not None else {}
     external_since = history.get("external_since") if external_only else None
     if external_only and (observed := min((row["time"].isoformat() for row in records if classified_beacon(row)), default=None)):
@@ -1073,7 +1087,8 @@ def analyze(paths, start, end, include_self=False, include_monitor=False, extra_
     def exclusion(row):
         params, ua = row["params"], row["ua"]
         monitor = params["monitor"] == "1" or "cockpitmonitor" in ua.lower()
-        if params["self"] == "1" and not include_self and (not external_only or deep_since is not None):
+        marked_self = params["self"] == "1" and not include_self
+        if marked_self and not external_only:
             return "self"
         if monitor and not include_monitor:
             return "monitor"
@@ -1082,10 +1097,14 @@ def analyze(paths, start, end, include_self=False, include_monitor=False, extra_
         if not ("Mozilla/" in ua and BROWSER.search(ua)) and not (monitor and include_monitor):
             return "non_browser"
         if external_only:
+            if marked_self:
+                return "self"
+            if params["audience"] == "internal" or (params["audience"] == "unknown" and params["v"] in trusted):
+                return "internal"
             if not classified_beacon(row):
                 return "unclassified"
             if deep_since is not None and params["audience"] != "external":
-                return "internal" if params["audience"] == "internal" else "unclassified"
+                return "unclassified"
             return network_exclusion(row)
         return ""
     for row in records:
@@ -1324,6 +1343,7 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
     parser.add_argument("--start", type=date.fromisoformat)
     parser.add_argument("--end", type=date.fromisoformat)
     parser.add_argument("--logs-dir", type=Path, help="只分析本地日志，不访问 OSS 或 SLS")
+    parser.add_argument("--home-ipv6-history", type=Path, help="只读补算：经过核对的家庭 IPv6 时间与 /64 观察点 JSON")
     parser.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE)
     parser.add_argument("--aliyun", default=r"E:\Tools\aliyun-cli\aliyun.exe")
     parser.add_argument("--profile", default="website-images")
@@ -1387,6 +1407,7 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
         archive_due = bool(snapshot_paths)
         args.snapshot_beacons = beacon_only
         exit_probes = read_exit_probes(probe_path) if external_only else {}
+        home_ipv6_history = read_home_ipv6_history(args.home_ipv6_history) if args.external_only and args.home_ipv6_history else ()
         if args.legacy_archive:
             with gzip.open(args.legacy_archive, "rt", encoding="utf-8") as stream:
                 archive = json.load(stream)
@@ -1448,7 +1469,8 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
             if on_excluded_opens:
                 exclusions = lambda rows, archive, since: on_excluded_opens(rows, archive, since, args, sync, checked_at, start, end)
         output = analyze(paths, start, end, args.include_self, args.include_monitor, records, file_range, networks, history, args.city, args.org, args.since, args.cv and recent is None, args.launch_at, args.page, args.entry,
-                         external_only=external_only, exit_probes=exit_probes, on_events=sink, on_excluded_opens=exclusions)
+                         external_only=external_only, exit_probes=exit_probes, on_events=sink, on_excluded_opens=exclusions,
+                         home_ipv6_history=home_ipv6_history)
         output["site_scope"] = {"mode": "frozen_legacy" if args.legacy_archive else "new_site" if args.launch_at else "all_observed", "launch_at": args.launch_at}
         output["offline_network_databases"] = networks.metadata if networks else database_state
         cv_output = output
@@ -1456,7 +1478,7 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
             cv_paths, cv_records, cv_sync, cv_range, cv_start = recent
             cv_output = analyze(cv_paths, cv_start, end, args.include_self, args.include_monitor, cv_records, cv_range,
                                 networks, history, cv_only=True, launch_at=args.launch_at, page=args.page, entry=args.entry,
-                                external_only=external_only, exit_probes=exit_probes)
+                                external_only=external_only, exit_probes=exit_probes, home_ipv6_history=home_ipv6_history)
             cv_output.update(site_scope=output["site_scope"], sync=cv_sync)
             cv_output["log_coverage"]["sources"] = cv_sync["sources"]
         if not local_only and not args.page and not args.entry and external_only:
