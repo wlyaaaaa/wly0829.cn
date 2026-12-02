@@ -25,6 +25,7 @@
 //   c.set({ from, to, series, missing_intervals, off_spans, bucket_seconds })   每分钟重读后再调一次。返回这张图有没有线。
 //                                     missing_intervals 可省；[from, to, 原因文字?] 使用 Unix 秒，左闭右开；[] 表示没有缺测。
 //                                     off_spans 是使用记录确认的关机区间，同样用 Unix 秒，只分类斜纹中相交的部分。
+//                                     sleep_spans 可省，是睡眠区间，格式同 off_spans，斜纹里相交的部分写“睡眠”。
 //                                     bucket_seconds 可省；点读只用所在桶的样本，首桶可从图窗起点截断。
 //                                     series.chart_window 可单独给 from/to、bucket_seconds、bucket_offset_seconds、missing_intervals。
 //   c.show(ids, { title, unit, floor, ceil, stack })   换成另几条线（300 毫秒淡换，纵轴范围和单位跟着换）
@@ -52,7 +53,7 @@
   let uid = 0;
 
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const shutdownText = ([from, to]) => `关机 ${clock.format(new Date(from * 1000))}–${clock.format(new Date(to * 1000))}`;
+  const shutdownText = ([from, to, kind]) => `${kind === 'sleep' ? '睡眠' : '关机'} ${clock.format(new Date(from * 1000))}–${clock.format(new Date(to * 1000))}`;
   const dayKey = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' });
   const spaced = (s) => (window.LiveUI?.fieldText?.(s) ?? (typeof s === 'object' ? '' : String(s ?? ''))).replace(/([一-鿿])([0-9A-Za-z])/g, '$1 $2').replace(/([0-9A-Za-z%℃])([一-鿿])/g, '$1 $2');
   const esc = (s) => (window.LiveUI?.fieldText?.(s) ?? (typeof s === 'object' ? '' : String(s ?? ''))).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -428,17 +429,17 @@
           if (!explicit && end - start < 2) return [];
           const pieces = [];
           let cursor = start;
-          for (const [offStart, offEnd] of split ? tracks[i].time.offSpans : together) {
+          for (const [offStart, offEnd, kind] of split ? tracks[i].time.offSpans : together) {
             const a = Math.max(cursor, x(offStart)), b = Math.min(end, x(offEnd));
             if (!(a < b)) continue;
             if (cursor < a) pieces.push([cursor, a, reason, from, offStart, i, explicit]);
-            pieces.push([a, b, '', null, null, i, explicit, shutdownText([offStart, offEnd])]);
+            pieces.push([a, b, '', null, null, i, explicit, shutdownText([offStart, offEnd, kind]), kind]);
             cursor = b; from = offEnd;
           }
           if (cursor < end) pieces.push([cursor, end, reason, from, to, i, explicit]);
           return pieces;
         });
-        for (const [a, b, reason, from, to, i, explicit, off] of classified) {
+        for (const [a, b, reason, from, to, i, explicit, off, kind] of classified) {
           const width = b - a;
           const track = tracks[i], top = pad.top + i * laneHeight;
           const gap = el('g', { class: 'chart__gap', ...(track.id ? { 'data-line': track.id } : {}) });
@@ -452,7 +453,7 @@
           if (!reason && !off) continue;
           const fits = label.getComputedTextLength() + 12 <= width;
           if (!fits) {
-            if (width > 54) label.textContent = off ? '关机' : '没记录';
+            if (width > 54) label.textContent = off ? (kind === 'sleep' ? '睡眠' : '关机') : '没记录';
             else label.remove();
           }
           // SVG 整体对读屏隐藏，图下的说明始终可读。
@@ -460,7 +461,7 @@
           note.className = 'chart__gap-note';
           note.style.cssText = fits ? 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'
             : 'margin:4px 0 0;font-size:12px;color:#68665f;overflow-wrap:anywhere';
-          note.textContent = off ? `${off}，电脑关着，这段没有读数` : `${gapTime(from)}–${gapTime(to)} 没有读数，${explanation}`;
+          note.textContent = off ? `${off}，电脑${kind === 'sleep' ? '睡着' : '关着'}，这段没有读数` : `${gapTime(from)}–${gapTime(to)} 没有读数，${explanation}`;
           gapNotes ??= host.appendChild(document.createElement('div'));
           gapNotes.append(note);
         }
@@ -755,7 +756,9 @@
       const readWindow = (frame, timing) => ({ t0: Date.parse(frame.from) / 1000, t1: Date.parse(frame.to) / 1000,
         bucketSeconds: Number.isFinite(timing.bucket_seconds) && timing.bucket_seconds > 0 ? timing.bucket_seconds : 0,
         offset: timing.bucket_offset_seconds ?? 0, missingIntervals: Array.isArray(timing.missing_intervals) ? timing.missing_intervals : null,
-        offSpans: (Array.isArray(timing.off_spans) ? timing.off_spans : []).filter(s => Number.isFinite(s?.[0]) && Number.isFinite(s[1]) && s[0] < s[1]).sort(([a], [b]) => a - b) });
+        offSpans: [...(Array.isArray(timing.off_spans) ? timing.off_spans : []).map(s => [s?.[0], s?.[1]]),
+          ...(Array.isArray(timing.sleep_spans) ? timing.sleep_spans : []).map(s => [s?.[0], s?.[1], 'sleep'])]
+          .filter(s => Number.isFinite(s[0]) && Number.isFinite(s[1]) && s[0] < s[1]).sort(([a], [b]) => a - b) });
       data = { ...readWindow(span, payload), hasValues };
       on = next.map(l => ({ ...l, time: l.series.chart_window ? readWindow({ ...span, ...l.series.chart_window }, { ...payload, ...l.series.chart_window }) : data }));
       const durations = on.filter(l => l.series.from && l.series.chart_window).map(l => l.time);
