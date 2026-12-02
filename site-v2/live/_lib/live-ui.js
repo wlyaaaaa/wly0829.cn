@@ -745,7 +745,8 @@
   }
   const itemWrites = new Set();
   function itemReopenAction(item) {
-    if (!item.closed || !item.owner_actions?.includes('reopen')) return null;
+    // 本人版认后台给的 reopen 动作；访客版回包不带写入字段，只给 reopen_visible，照样摆这颗按钮，点了由共用拦截弹可信设备说明（M1463）
+    if (!item.closed || !(item.owner_actions?.includes('reopen') || item.reopen_visible === true)) return null;
     const saved = savedWrites()[item.id];
     if (saved?.intent === 'reopen' && saved.version === item.item_version) return null;
     return { kind: 'direct', intent: 'reopen', label: INTENT.reopen };

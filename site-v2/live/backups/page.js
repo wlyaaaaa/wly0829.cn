@@ -344,8 +344,9 @@
     const big = (text, known) => known ? `<b>${tableText(text)}</b>` : `<small>${esc(text)}</small>`;
     const card = (label, value, extra = '', cls = '') => `<div class="${cls}"><span>${esc(label)}</span>${value}${extra}</div>`;
     function requiredUnread() {
+      // required_unread 只数副本没记内容日期的类，这几类照样核过有副本，不写成“没确认有副本”（M849）
       const n = d.summary?.targets?.g?.required_unread;
-      return Number.isInteger(n) && n > 0 ? `<small>还有 ${n} 类应备资料没确认有副本</small>` : '';
+      return Number.isInteger(n) && n > 0 ? `<small>还有 ${n} 类没有记录副本内容日期</small>` : '';
     }
     const cards = [], gUnread = requiredUnread(), hRequired = sets.filter(s => s.h?.required === true), hCopies = sets.filter(s => hConfirmed(s.h));
     if (!offline() || totals.g || gUnread) cards.push(card(`G 盘${totals.g_partial ? '已核对的最新副本' : '最新副本'}`, big(totals.g ? stamp(totals.g) : '没有副本日期记录', totals.g != null), gUnread));
