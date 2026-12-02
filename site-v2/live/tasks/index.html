@@ -38,7 +38,7 @@
 #task-side { align-self: stretch; }
 /* 右边一栏展开“再看”“变化”时在栏里滚动，不把左边标题、中间大卡和下面的搜索往下推 */
 #task-side { contain: size; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-#task-side:has(#changes-box[open]) { scroll-snap-type: y proximity; }
+#task-side:has(#changes-box[open]:not([data-filled])) { scroll-snap-type: y proximity; }   /* 缺排程时页面自己展开的不吸附，顶上“没读到”那句不被滚走（M1377） */
 #changes > li { scroll-snap-align: end; }
 #changes-title { scroll-snap-align: start; }
 /* 首屏统计格按字的长短排，标签不折成两行 */
