@@ -7,7 +7,7 @@ import json
 import mimetypes
 import re
 import time
-from collections import Counter, deque
+from collections import deque
 from pathlib import Path
 from threading import Event, Thread
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
@@ -24,7 +24,7 @@ MCP = 'https://mcp.wly0829.cn/computer-access/'
 LIVE = 'https://live.wly0829.cn/computer-access/live/v1/'
 VIEWS = ((1920, 1080), (2560, 1440), (1440, 2560), (1440, 1000), (900, 1200))
 VIEW_SCALE = {(2560, 1440): 1.5, (1440, 2560): 1.5}
-CPU_LIMIT, WAIT_LIMIT = 90, 45 * 60
+CPU_LIMIT, WAIT_LIMIT, POLL_INTERVAL = 90, 45 * 60, 60
 BUILD_SCRIPTS = ('/scripts/build-site.py', '/site-assembly/组装.py')
 DETAILS = {
     '/live/item/': '/live/items/',
@@ -244,8 +244,7 @@ def frames(page, image, route, replay):
 
 def scene_row(requested, viewport):
     width, height = viewport
-    key = f'{requested}|{width}x{height}'
-    return dict(key=key, path=requested, width=width, height=height, actual=requested, ok=False,
+    return dict(key=f'{requested}|{width}x{height}', path=requested, width=width, height=height, actual=requested, ok=False,
                 image=None, missing=[], cpu_before=None, cpu_after=None)
 
 
@@ -321,30 +320,34 @@ class CaptureGate:
     def __init__(self, pause_file):
         self.pause_file = pause_file
         # Pending scenes in both versions wait together. A deliberate pause does not use this budget.
-        self.waited, self.notice_at, self.reason = 0, 0, ''
+        self.waited, self.reason = 0, ''
 
     def blocked(self, started, cpu, building, retry=''):
         now = time.monotonic()
         self.waited += now - started
         self.reason = f'整机 CPU {cpu:g}%' + ('，正在组装整站' if building else '')
-        if retry or now >= self.notice_at:
-            print(f'{retry or "等拍摄空档"}：{self.reason}', flush=True)
-            self.notice_at = now + 30
+        print(f'{retry or "等拍摄空档"}：{self.reason}', flush=True)
+        time.sleep(min(POLL_INTERVAL, max(0, WAIT_LIMIT - self.waited)))
+        self.waited += time.monotonic() - now
+
+    def pause(self):
+        if self.pause_file and self.pause_file.exists():
+            print(f'拍摄已暂停：{self.pause_file}', flush=True)
+            while True:
+                time.sleep(POLL_INTERVAL)
+                if not self.pause_file.exists():
+                    print('暂停标记已删除，继续拍摄', flush=True)
+                    return True
 
     def wait(self):
         while self.waited < WAIT_LIMIT:
-            if self.pause_file and self.pause_file.exists():
-                print(f'拍摄已暂停：{self.pause_file}', flush=True)
-                while self.pause_file.exists():
-                    time.sleep(.5)
-                print('暂停标记已删除，继续拍摄', flush=True)
+            self.pause()
             started = time.monotonic()
             cpu = psutil.cpu_percent(.25)
             building = cpu < CPU_LIMIT and build_running()
             if cpu >= CPU_LIMIT or building:
-                time.sleep(.75)
                 self.blocked(started, cpu, building)
-            elif not (self.pause_file and self.pause_file.exists()):
+            elif not self.pause():
                 return cpu
 
 
@@ -352,7 +355,7 @@ def capture(browser, dist, routes, out, objects, packets, clock, fingerprint, ga
     out.mkdir()
     began = time.monotonic()
     rows = [scene_row(route, view) for view in VIEWS for route in routes]
-    pending, done = deque(rows), Counter()
+    pending = deque(rows)
     version = dist.identity['release_id']
     source = dist.identity.get('source_commit', 'Unknown')
     print(f'本机成品 {version} · 源码 {source} · Chrome {browser.version}', flush=True)
@@ -393,8 +396,7 @@ def capture(browser, dist, routes, out, objects, packets, clock, fingerprint, ga
             row.update(shot, cpu_before=cpu, cpu_after=cpu_after)
         if not row['ok']:
             print(f"未拍全 {row['path']} {width}×{height} {row.get('error', '')} 缺资源或回包 {len(row['missing'])}", flush=True)
-        done[width, height] += 1
-        if done[width, height] == len(routes):
+        if not any((other['width'], other['height']) == (width, height) for other in pending):
             print(f'{width}×{height} 完成 {len(routes)} 个场景', flush=True)
     if read(dist.root / 'release-identity.json') != dist.identity:
         raise RuntimeError(f'拍摄期间成品已换版：{dist.root}')
