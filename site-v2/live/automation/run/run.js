@@ -502,8 +502,9 @@
     // 访客版对话藏着时后台不给 state，看 metadata 里记的状态
     const ended = ['done', 'stopped', 'failed', 'ended_unknown'];
     const conversationState = ended.includes(d?.state) ? d.state : c.state || c.meta?.state || d?.state;
+    // 后台给 unknown＝原来在跑、这会儿采样旧了，跟对话列表取共用状态表同一个说法，不写“状态不明”；没给状态的不挂（M1627，同 M1626、M1537）
     const talkState = program || waitingForConversation && !c.resource && !c.meta ? '' : { running: '对话还在跑', done: '对话已结束', stopped: '对话已结束', failed: '对话出错停了',
-      ended_unknown: '对话已结束', unknown: '对话状态不明' }[conversationState] || '';
+      ended_unknown: '对话已结束', unknown: `对话${CV.STATE.unknown}` }[conversationState] || '';
     // 本人版：后台标了这份对话对访客藏着（unavailable_reason=private 或给了 hidden_why），在原位挂“访客看不到”；标 rewritten 的挂“对外换了说法”（M684）
     const labeled = U.visitorFieldKind({ visitor_labels: r.labels }, 'conversation');
     const tag = viewer !== 'owner' ? (c.reason === 'private' || c.why || labeled !== 'rewritten' ? '' : U.visitorRewrittenTag('这一轮的对话', '', viewer)) : c.reason === 'private' || c.why || labeled === 'hidden' ? U.visitorHiddenTag('这一轮的对话', c.why.replace(/^访客看不到[：:]\s*/, ''), viewer)
