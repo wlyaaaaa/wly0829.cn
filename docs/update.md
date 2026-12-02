@@ -342,7 +342,7 @@ python -B -X utf8 tools/update.py --batch $batch convert
 # 提交本轮稿件生成的网页源、采用的图、相关列表和随站数据；在这份干净的检出构建。
 # 在此 PowerShell 会话设置发布同版的实况备用包环境，以下以 E:/PCConfig 为例。
 $env:WLY_LIVE_PCCONFIG_ROOT = 'E:/PCConfig'
-$env:WLY_LIVE_FALLBACK_CMD = 'python -B -X utf8 E:/PCConfig/tools/remote-computer-mcp/export_public_fallback.py --strict --out "{out}"'
+$env:WLY_LIVE_FALLBACK_CMD = 'python -B -X utf8 E:/PCConfig/tools/remote-computer-mcp/export_public_fallback.py --strict --with-content --out "{out}"'
 npm run build
 python -B -X utf8 tools/update.py --batch $batch scan --dist dist
 # 外壳、排版引擎或共享脚本有变化时，用这一行代替上一行
