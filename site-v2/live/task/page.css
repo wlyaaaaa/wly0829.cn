@@ -63,6 +63,9 @@ h1 .task-provider { margin-left: .6em; }
 .task-week__key > span { display: inline-flex; align-items: center; gap: 4px; }
 .task-week__key .task-mark { width: 10px; height: 10px; border-radius: 2px; }
 .task-dot[data-state="accepted"] { background: #5c7e9b; border-color: transparent; }
+/* 结果格放不下整句时在逗号处折行（“已结束，／结果未确认”），不压到右边的用时；点留在第一行（M1448） */
+.page--task .task-row > .task-result { white-space: normal; word-break: keep-all; align-items: flex-start; }
+.page--task .task-row > .task-result > .task-dot { margin-top: calc((1.45em - 9px) / 2); }
 .task-result[data-state="failed"] { color: #a83948; }
 .task-result[data-state="ok"], .task-result[data-state="done"] { color: #187041; }
 /* 部分完成的那一轮和那一天：沿用计划任务列表“要留意”的黄点和字色（M381、M676） */
@@ -126,6 +129,11 @@ h1 .task-provider { margin-left: .6em; }
   .page--task[data-variant="plan"] .task-row > :is(time, .task-row__duration) { white-space: normal; }
   .page--task[data-variant="plan"] .task-row > span:nth-child(4) { overflow-wrap: break-word; }
   .page--task[data-variant="plan"] .task-row > .task-link { grid-column: 4; }
+  /* AI 定时窄屏：时刻、结果、用时收窄，成果格不被挤成一个字宽、竖着排（M1448）；“看对话”跟计划任务一样落到成果下面 */
+  .page--task[data-variant="schedule"] .task-row { grid-template-columns: 96px 104px 72px minmax(0, 1fr); gap: 6px; }
+  .page--task[data-variant="schedule"] .task-row > .task-row__duration { white-space: normal; }
+  .page--task[data-variant="schedule"] .task-row > span:nth-child(4) { word-break: keep-all; }
+  .page--task[data-variant="schedule"] .task-row > .task-link { grid-column: 4; }
   .task-fact-word { white-space: nowrap; }
 }
 /* 展开和收起共用列表开头的位置，短页收起时也能保住按钮。 */
