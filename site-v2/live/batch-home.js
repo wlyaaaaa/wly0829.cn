@@ -93,15 +93,10 @@
     const hostWork = Object.fromEntries(ids.map(id => [id, workSplit(period?.hosts?.[id])]));
     const measured = Object.values(hostWork).filter(s => s.total != null);
     const totalWork = workSplit(period?.total, measured.every(s => s.split) ? measured : []);
-    // 合计没算进的：哪几家哪几项后台没给（null）。整家没给的单列；其余按“哪几家缺”把项归在一起（M1340 的口径：写清缺哪块、什么时候补上）
-    const whole = act ? ids.filter(id => hostWork[id].total == null) : [];
-    const groups = new Map();
-    if (act) for (const [k, label] of WORK_KINDS) {
-      const who = ids.filter(id => !whole.includes(id) && hostWork[id].split && hostWork[id].kinds[k] == null);
-      if (who.length) groups.set(who.join(), { who, what: [...(groups.get(who.join())?.what || []), label] });
-    }
-    const gaps = [...[...groups.values()].map(({ who, what }) => `${who.length === ids.length ? '' : `${who.map(id => entries[id]).join('、')} 的`}${what.join('、')}`),
-      ...whole.map(id => entries[id])];
+    // 哪几类没读到，判法照智能体页（agents/hours.js，M728）：后台对 Claude、Codex 某一类没有记录也给 null，单看某家某类是 null 不算；
+    // 今天这段和“全部”那段三家合计里这一类都是 null，才算这一类没读到（回包没有 periods.all 时只看今天这段）
+    const nil = q => k => !!q?.total?.by_activity && typeof q.total.by_activity === 'object' && !finite(q.total.by_activity[k]?.actual_minutes);
+    const lack = act ? WORK_KINDS.filter(([k]) => nil(period)(k) && nil(act.periods?.all || period)(k)).map(([, label]) => label) : [];
     const rows = Object.entries(entries).map(([key, name]) => {
       const p = items(d.providers).find(x => x.id === key) || { id: key, name, status: 'missing' };
       const t = items(today?.providers).find(x => x.id === key) || null, last = t?.last_at || {};
@@ -122,7 +117,7 @@
     const span = act ? (Date.parse(act.as_of) - Date.parse(act.window_start)) / 3600000 : NaN;
     const dateLabel = offline ? (date ? R.todayLabel(date).replace(/^今天\s*/, '') : '') : R.todayLabel(date);
     return { rows, date: dateLabel, workAt, workHref: workHref(),
-      work: totalWork, gaps: totalWork.total == null ? [] : gaps, together: sumHours > 0 && span >= .25 ? sumHours / span : null, said: total.messages, noToday: !today, noActivity: !!today && !act, at: time(d.at) };
+      work: totalWork, lack: totalWork.total == null ? [] : lack, together: sumHours > 0 && span >= .25 ? sumHours / span : null, said: total.messages, noToday: !today, noActivity: !!today && !act, at: time(d.at) };
   }
   // 首页 AI 账本卡：新账起（后台清零重算，从正式生效那一刻算），AI 在跟几件、今天到日子、跟得最久、新账起进了结。
   // 取数照数据约定 §11：data.ledger.new_ledger = {started_at, open, opened, closed, due, overdue, next_due, opened_7d?, closed_7d?}，每个数 {count, href}；
@@ -553,9 +548,10 @@
       // 后台明确给了 0、也没登记开工才是“还没开工”；后台没给的是缺数，写“工时统计暂缺”，不当没开工（M839）
       const noWork = t => t.work.total === 0 && t.starts === 0;
       const totalHours = hours(v.work);
-      // 合计里有几家几项后台没给时，大字下面写明这个数只算了读到的、缺哪几项、什么时候补上，免得读成全天的数（M1340 的说法）
-      const gapList = v.gaps.join('，'), gapSay = gapList && `${gapList}${/[A-Za-z]$/.test(gapList) ? ' ' : ''}${offline ? '没读到：这块没存下来，连上后补上' : '这一轮没读到，下一轮读到会自动补上'}`;
-      const gapNote = gapSay ? `<p class="b6-muted">${esc(`这个数只算了${offline ? '当时' : ''}读到的；${gapSay}。`)}</p>` : '';
+      // 有一类没读到时，大数前面标灰色“至少”，大字下面一句写明这个数只算了读到的、缺哪几类、什么时候补上，免得读成全天的数；
+      // 说法跟智能体页“干了多少”那句一样，只是开头用“这个数”（卡上只有一个大数）。平均同时几个在干这句也照智能体页先不写（M728、M1340）
+      const lack = v.lack.length > 0, what = `三家的${v.lack.join('、')}`;
+      const gapNote = lack ? `<p class="b6-muted">${esc(`这个数只算了${offline ? '当时' : ''}读到的；${offline ? `${what}没读到：这块没存下来，连上后补上。` : `${what}这一轮没读到，下一轮读到会自动补上。`}`)}</p>` : '';
       // 回包里的版号是采集时的比较依据。规则页展示网站另行发布的正文。
       const ruleVersion = typeof d.rule_version === 'string' && /^E[1-9]\d*$/.test(d.rule_version) ? esc(d.rule_version) : '';
       const ruleAt = Number.isFinite(Date.parse(d.at)) ? U.time(d.at) : '';
@@ -584,7 +580,7 @@
           : v.noActivity ? `<div class="b6-big"><strong>${offline ? '工时统计没读到：这块没存下来，连上后补上。' : '工时统计这一轮没读到，下一轮读到会自动补上。'}</strong><span class="b6-big__aside">${saidAll}</span></div>`
           // 这句点进智能体页“三家干了多少”那块（#hours），时间直接选“今天”和这里对得上（?hours=today），不预先选哪一家（M738）
           // 小时数是叠加的（同时在干的分别算），写明“叠加”，旁边小字“平均同时 N 个在干”，一天过 24 小时也看得懂（主控 11-26 03:50 点名）
-          : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${offline ? homeUnit(reading) + ' ' : '今天'}${totalHours == null ? U.withChevron('三家工时统计暂缺') : `三家叠加干了 ${U.withChevron(`<em>${esc(totalHours)}</em> 小时`)}`}</a></strong><span class="b6-big__aside">${wrapPhrases([v.together && `平均同时 ${esc(together(v.together))} 个在干`, saidAll])}</span></div>${gapNote}`) + `
+          : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${offline ? homeUnit(reading) + ' ' : '今天'}${totalHours == null ? U.withChevron('三家工时统计暂缺') : `三家叠加干了 ${U.withChevron(`${lack ? '<small>至少</small> ' : ''}<em>${esc(totalHours)}</em> 小时`)}`}</a></strong><span class="b6-big__aside">${wrapPhrases([!lack && v.together && `平均同时 ${esc(together(v.together))} 个在干`, saidAll])}</span></div>${gapNote}`) + `
         <ul class="b6-hosts">${v.rows.map(row => `<li class="b6-host" style="--host:${row.color}"><a class="b6-host__name" href="${esc(route(row.workHref))}"><i aria-hidden="true"></i>${esc(row.name)}</a>${chip(row)}${work(row)}</li>`).join('')}</ul>
         <p class="b6-foot b6-foot--split"><span>${ruleSample}</span>${openingLink}</p>` };
     }
