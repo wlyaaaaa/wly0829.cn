@@ -32,6 +32,13 @@
     ? (/^[<&]/.test(part) ? part : part.endsWith('›') ? '&nbsp;›' : keep(part)) : part.replace(/\p{Script=Han}{2,}/gu, run => wordsIn(run, at))).join('');
   const keepWords = (html, at) => wrap(html, units, at);
   const keepRowWords = (html, at) => wrap(html, rowUnits, at);
+  // 只把日期时刻包成不断开的一块，别的字照原样折（M1584：“12-｜07 23:15”）
+  const dateUnits = unitsFor([markup, dates]);
+  const keepDates = html => html.split(dateUnits).map((part, i) => i % 2 && !/^[<&]/.test(part) ? keep(part) : part).join('');
+  // 分词把一个词切进前后两段（“并回｜读了”）时，前一段的末字挪到后一段，这个词不拆开（M1584）
+  const torn = /^(?:回读)$/u;
+  const mend = segments => segments.forEach((segment, i) => { const prev = segments[i - 1];
+    if (prev?.length > 1 && torn.test(prev.at(-1) + segment[0])) { segments[i - 1] = prev.slice(0, -1); segments[i] = prev.at(-1) + segment; } });
   // 常领着后一个词的单字：分词切成单字时跟后面的词走，“追加原报告”断成“追加／原报告”，不断成“追加原／报告”（M1566）
   const lead = /^[原新旧总各每该已未再又都也还才就不没被把将从向对另仍均并]$/u;
   function group(segments, led) {
@@ -57,6 +64,7 @@
   function wordsIn(part, at) {
     if (part.length <= 4) return keep(part);
     const segments = Array.from(segmenter.segment(part), ({ segment }) => segment);
+    if (at === 'led') mend(segments);
     if (at === 'fine' && wide) return segments.map(keep).join('<wbr>');
     return group(segments, at === 'led' || !wide);
   }
@@ -101,5 +109,5 @@
     return seen.get(key) || [null, null];
   }
   const readingNote = at => at ? `（${window.LiveUI.time(at)} 的数）` : '';
-  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, onWideChange, settingNotices, settingReadback, retrying, staleAt, reading, readingNote };
+  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, keepDates, onWideChange, settingNotices, settingReadback, retrying, staleAt, reading, readingNote };
 })();
