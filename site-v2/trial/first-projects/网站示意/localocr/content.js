@@ -25,7 +25,11 @@ window.PROJECT_CONFIG = {
     "回〔识字放大镜〕项目页": [
       "return-project-v1.compressed.webp",
       "16rem"
-    ]
+    ],
+    "去实况看：最近一次模型自检": ["go-models-live-v1.webp", "26rem"]
+  },
+  "overlays": {
+    "project-14": {"data": "sources/pages/localocr/performance-snapshot.json", "items": [{"text": "{tiers.gpu_fast.median_seconds|seconds}", "x": 23.2, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.cpu.median_seconds|seconds}", "x": 46.0, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.strong.median_seconds|seconds}", "x": 68.7, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.gpu_fast.median_seconds|seconds}", "x": 67.6, "y": 77.4, "size": 2.4, "color": "#1D1813", "weight": 700}, {"text": "{snapshot_date|month}", "x": 78.9, "y": 18.4, "size": 1.75, "color": "#1D1813", "weight": 700, "rotate": -6.5}, {"text": "{snapshot_date|day}", "x": 83.8, "y": 17.3, "size": 1.75, "color": "#1D1813", "weight": 700, "rotate": -6.5}, {"text": "{total_count|thousands}", "x": 91.0, "y": 21.8, "size": 1.55, "color": "#1D1813", "weight": 700, "rotate": -6.5}], "values": {"snapshot_date": "2026-12-02", "snapshot_date_label": "12 月 2 日快照", "total_count": 5722, "tiers": {"gpu_fast": {"count": 4814, "median_seconds": 1.12}, "cpu": {"count": 403, "median_seconds": 4.2}, "strong": {"count": 505, "median_seconds": 47.27}}, "cpu_full_excluded_count": 121, "cpu_uncovered_count": 387, "unusable_timing_count": 422, "unreadable_manifest_count": 0, "method": "取本机留存的单页已完成识字任务，按实际运行档位统计开始至结束的记录时间差中位数。结束时间记到秒的任务，核对 CPU 时覆盖到该秒末。按 TimeAudit 每秒左右的整机 CPU 采样，剔除期间读数触及 100% 或采样无法覆盖全程的任务；相邻读数间隔超过 2 秒视为缺测。"}}
   },
   "detailArt": [
     "detail-v1.compressed.webp",
@@ -427,6 +431,34 @@ window.PAGE_DATA = {
       ],
       "buttons": [],
       "imageText": "只管住自己吃多少，显卡真能算才算能用\n内存有两条线。一条管自己：识字服务连同下面所有子程序，加起来吃得太多就停。一条看全局：整台电脑剩的内存不多了，也停。难在识字跑在 Linux 子系统里，那里看到的只是子系统分到的内存，那边看着还宽裕，整台电脑可能已经快满了；所以它隔一会儿就去问 Windows 真正还剩多少。超了只停自己这一组，不去动用户别的程序。\n“显卡能用”也要真算一次才算。服务开起来、认得出显卡，不等于显卡真能算：代数够不够、真算会不会出错，只有算一次才知道。所以每个干活的子程序第一次用显卡前，先在上面真做一道 AI 模型最常做的计算题，过了才开始识字。"
+    },
+    {
+      "id": "project-14",
+      "detail": [
+        "这张回答什么：交给它一张图，大概要等多久。数是从这台电脑真实跑过的识字任务里算出来的，不是拿样例跑分。",
+        "三档各是什么：快模型就是普通识字用的 PP-OCRv6 中档，平时跑在显卡上；CPU 那档是同一类普通识字放到处理器上跑，显卡正被别的本地 AI 占着、管显卡排队的程序连不上，或者用户点名要用 CPU 时，走这条；强模型就是第 2 张说的整页模型 PaddleOCR-VL，读多栏、公式这类难页。",
+        "怎么算：只取一页的、跑完了的任务，按实际跑在哪一档分开，每档取从开始到结束用时的中位数（一半任务比它快、一半比它慢）；印章上的张数是三档加起来。",
+        "满载时的不算：电脑 CPU 跑满时测出来的偏慢，不代表平时。〔电脑心电图〕差不多每秒记一次整台电脑的 CPU 占用，任务期间碰到过 100% 的剔掉；那段时间 CPU 读数断了两秒以上、对不全的，也不算。",
+        "为什么只把难页交给强模型：强模型慢得多，所以“自动”先用快模型读一遍，只把难读的页交给它（见第 4 张）；多数图因此停在最快那一档。",
+        "数会跟着换：图上的秒数、张数和日期是网页叠上去的，每次更新网站重跑一遍统计程序就换，不用重画图。",
+        "出处：网站仓库 `tools/snapshot-localocr-performance.py`（统计程序）和它写出的 `sources/pages/localocr/performance-snapshot.json`；识字服务的任务记录 `_server/jobs`；`localocr/model_profiles.json`"
+      ],
+      "title": "实测：一张图，多快读完",
+      "imageText": "实测：一张图，多快读完\n普通的图　约 N 秒　显卡上的快模型\n显卡被占　约 N 秒　改用 CPU 接着读\n难读的图　约 N 秒　换更细的强模型重读\nN 月 N 日快照　本机单页任务 N 张　满载时段不算，取中位数\n难读的才换强模型，所以多数图只花 N 秒。",
+      "image": "assets/总览-14-v1.webp",
+      "width": 1774,
+      "height": 887,
+      "buttons": [
+        {
+          "label": "去实况看：最近一次模型自检",
+          "href": "/live/project/?id=localocr#models"
+        }
+      ],
+      "buttonArea": [
+        2.5,
+        3.2,
+        40
+      ]
     }
   ],
   "skill": [
