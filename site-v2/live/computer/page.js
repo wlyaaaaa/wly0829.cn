@@ -713,7 +713,7 @@
   }
   function exitField(value, name) {
     const html = U.fieldHtml(value, { name });
-    return typeof value === 'string' ? html.replace(/出口(?:是固定 IP ✓|不是固定 IP)/g, '<span class="exit-word">$&</span>') : html;
+    return typeof value === 'string' ? html.replace(/出口(?:是固定 IP ✓|不是固定 IP)|\d+ (?:秒|分钟)内有效/g, '<span class="exit-word">$&</span>') : html;
   }
   function exitsChapter(el) {
     el.innerHTML = '<div data-host-readings></div><section class="vz-exits" id="exits"><div class="exit-head"><p class="grp-split__k">连得上吗</p><p class="exit-guard" hidden></p></div><div data-exits></div><div data-draw10-network></div></section>';
