@@ -1292,7 +1292,7 @@
     const name = { pcconfig: '电脑大本营', timeaudit: '电脑心电图', 'phone-collector': '手机日记本' }[project];
     const row = document.createElement('div');
     row.className = 'live-system-project';
-    row.innerHTML = `属于〈${esc(name)}〉 · <a href="/live/project/?id=${esc(encodeURIComponent(project))}">项目实况 <span class="more__chev">›</span></a>`;
+    row.innerHTML = `属于${esc(name)} · <a href="/live/project/?id=${esc(encodeURIComponent(project))}">项目实况 <span class="more__chev">›</span></a>`;
     title.after(row);
     // 与项目详情的“项目介绍”共用封面登记：按项目 ID 反查讲解页的目录名。
     fetch('/live/project/cover-links.json').then(r => r.ok ? r.json() : {}).then(links => {

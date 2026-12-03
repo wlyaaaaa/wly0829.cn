@@ -63,9 +63,6 @@
   /* 计划任务宽屏的标题栏垂直居中，留住原来标题的位置。 */
   .lbp-title > div:has(> .live-system-project) { margin-block-end: -24px; }
 }
-@media (max-width: 1000px) {
-  .page--phone .card--hero .card__head + .live-system-project { padding-inline-start: 0; }
-}
 
 .hero__note {
   display: flex;
