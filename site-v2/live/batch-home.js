@@ -77,7 +77,9 @@
     const rest = total == null ? 0 : !split ? total : finite(x.unclassified_minutes) ? x.unclassified_minutes : 0;
     const parts = Object.fromEntries(Object.entries({ ...kinds, rest }).map(([k, v]) => [k, v == null ? null
       : hosts.length && hosts.every(host => host.parts[k] != null) ? addUp(hosts.map(host => host.parts[k])) : Math.round(v / 6)]));
-    const reconciled = Math.abs(addUp(Object.values(kinds)) + rest - total) < 1e-6;
+    // 后台每个分钟数各舍到两位小数，分项相加跟总数会差 0.01 分钟这类零头；这种也算分全了，不然这家改用总数舍入，
+    // 卡头合计（用各家分项相加）就跟这家写的差 0.1 小时（M1334：Claude 791.64 分钟、分项和 791.63，写 13.2，合计却按 13.1 算）
+    const reconciled = Math.abs(addUp(Object.values(kinds)) + rest - total) < .05;
     return { total, kinds, split, display: split && reconciled ? addUp(Object.values(parts)) : Math.round(total / 6), parts };
   }
   // 写成几小时，照智能体页：后台确认的 0 写“0”，其余一位小数
