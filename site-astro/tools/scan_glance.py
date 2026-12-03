@@ -336,6 +336,17 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                     # 回顶后页眉要下一帧才恢复可点，等两帧再查控件，否则会把上一帧收起的页眉误报成点不到。
                     page.evaluate("async () => {window.scrollTo({top:0,left:0,behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}")
                     settle(page, activity, pending, all_images=True)
+                    # 等有限的页眉过渡和讲解图对焦播完；持续动效照常运行。
+                    page.evaluate("""async () => {
+                      const bar = document.querySelector('#topbar.topbar');
+                      const animations = (bar?.getAnimations({subtree:true}) || []).filter(a => a instanceof CSSTransition);
+                      for (const image of document.querySelectorAll('#pictures > .picture > img'))
+                        animations.push(...image.getAnimations().filter(a => a.animationName === 'mo-focus'));
+                      const moving = animations.filter(a => a.playState === 'running' || a.pending);
+                      if (moving.length) await Promise.race([
+                        Promise.allSettled(moving.map(a => a.finished)), new Promise(r => setTimeout(r, 3500))
+                      ]);
+                    }""")
                     page.evaluate(script + "\n;void 0;"); dom = page.evaluate("(config)=>window.scanGlance(config)", config)
                     row["failures"].extend(classify_images(dom["failures"], (proxy_results or {}) | resource_errors)); row["hints"].extend(dom["hints"])
                     for item in link_items:
