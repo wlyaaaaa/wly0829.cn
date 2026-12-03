@@ -42,7 +42,7 @@
   const F = (v, name) => T.field(v, viewer, name);
   const P = window.AutomationPresentation, notices = P.settingNotices();
   // 总览排期和短提示的常用词有时被浏览器切错，先用现有的整词样式保护。
-  const wordsIn = html => P.keepWords(R.asOwner(html, viewer).replace(/<[^>]*>|重置|接着跑|登录|回执|远控|台式机|问题/gu,
+  const wordsIn = html => P.keepWords(R.asOwner(html, viewer).replace(/<[^>]*>|重置|接着跑|登录|回执|远控|台式机|同一问题|问题/gu,
     word => word.startsWith('<') ? word : `<span class="au-nobr">${word}</span>`));
   const ledIn = html => P.keepWords(R.asOwner(html, viewer), 'led');   // 总览“上次结果”：横屏也按单字规则切（见 presentation.js wordsIn）
   const cn = (v, id) => id === 'message-review' ? R.catName(id, viewer)
@@ -724,7 +724,7 @@
     const bare = s => s.trim().replace(/[。.]$/, '');
     const duplicate = typeof headline === 'string' && typeof r.text === 'string' && bare(headline) === bare(r.text);
     const result = c.id === 'translator' ? R.oneVersion(r.text) : r.text;
-    const detail = [today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' ·&nbsp;');
+    const detail = [today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' ' + T.lineDot);
     const words = duplicate ? '' : dotNext(keepDates(F(result, '上次结果')));
     const copy = once ? words.replace('这一轮没做成', '那次没做成') : words;
     const text = c.id === 'auto-repair' ? copy.replace(/\p{Script=Han}{5,8}[。！？]$/u, '<span class="au-nobr">$&</span>') : copy;
