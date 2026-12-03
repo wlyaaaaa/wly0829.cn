@@ -17,6 +17,9 @@ cases = (
                 "runs": [{**run, "started": time(-900), "finished": time(-895), "cause": {"visibility": "owner", "text": "本人才能看到的合成起因"}}],
                 "last": {"start": time(-900), "end": time(-895), "result": "ok"}}),
     ("schedule", {**d, "automation_group": "ai-schedule", "scheduler": "codex",
+                  "runs": [{**run, "result": "done", "reply_confirmed": True}],
+                  "last": {"run_key": run["run_key"], "start": time(-60), "end": time(-57),
+                           "result": "done", "reply_confirmed": True},
                   "upcoming_runs": [time(240), time(-1), time(180), time(240), time(480)]}),
 )
 with sync_playwright() as pw:
@@ -45,6 +48,8 @@ with sync_playwright() as pw:
             expect(page.locator("#runs table a")).to_have_attribute("href", "/live/chat/?id=chat-fixture")
         else:
             assert page.locator("#future-runs time").all_text_contents() == ["今天 13:00", "今天 14:00", "今天 18:00"]
+            expect(page.locator("#task-status .task-result")).to_have_text("对话已回复")
+            expect(page.locator("#runs .task-result")).to_have_text("对话已回复")
             expect(page.locator("#runs")).to_contain_text("写好一份结果")
         context.close()
     browser.close()
