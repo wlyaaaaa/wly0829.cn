@@ -58,6 +58,9 @@
     const said = [pick(t.problem?.reason), t.last?.result === 'warn' && pick(t.last.output), pick(t.output), pick(t.status_note), pick(t.why)].find(v => v && !/^(?:任务有当前问题|运行有异常|有 \d+ 件事要留意)$/.test(v));
     return said || '后台只标了要留意，没给具体原因，点进去看最近几次';
   }
+  // 列表那一行的原因只放第一句；后台把好几项状态用“；”拼成一长串时整段留在详情页，悬停也看得到（M1633）
+  const cut = v => typeof v === 'string' ? v.match(/^(.+?)[；;。](?=\s*\S)/su)?.[1] ?? v : v;
+  const firstSentence = v => typeof v?.text === 'string' && cut(v.text) !== v.text ? { ...v, text: cut(v.text) } : cut(v);
   const notRunningReason = t => ({ disabled: '停用', on_demand: '按需', never: '从没跑过' })[t.not_running_reason];
   // 看板：列名和列宽；每组的徽章、插画；不认识的组用通用齿轮和现成插画，按 id 固定分色
   const COLUMNS = [
@@ -193,8 +196,10 @@
       const failed = confirmedFailure(t), shownAt = failed ? last.end || lastAt : lastAt;
       const oldAt = Number.isFinite(Date.parse(t.last_read_at)) ? stamp(t.last_read_at) : '';
       const oldNext = oldAt && Number.isFinite(Date.parse(t.last_read_next_at)) ? `原定 ${nextAt(t.last_read_next_at)}（${oldAt} 的数）` : '';
+      // 常驻的任务出错停下时，右栏写“原定一直开着”，跟左边这次的状态分开（M1633）
+      const mode = MODE[t.mode] === '一直开着' && failed && state !== 'running' ? `原定${MODE[t.mode]}` : MODE[t.mode];
       const scheduled = state === 'disabled' ? '停用' : next ? nextAt(next) : oldNext
-        || (MODE[t.mode] || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t) || '—'));
+        || (mode || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t) || '—'));
       const triggerTitle = !next && Array.isArray(t.trigger_types) && t.trigger_types.length ? ` title="${esc(`触发方式：${t.trigger_types.join('、')}`)}"` : '';
       // 这轮未更新时，仍显示后端保留的上次结果及读数时刻。
       const shown = t.source_readable === false && !retainedResult(t) ? 'unread' : state === 'warn' ? 'warn' : lastState;
@@ -202,7 +207,8 @@
       const lastWord = shown === 'unread' ? '—' : shown === 'warn' ? lastState === 'warn' ? '部分完成' : shortStatus.warn
         : lastState === 'unknown' ? ended(last) ? '已结束，结果未确认' : state === 'disabled' ? '停用前结果不明' : unknownWhy(t) || shortStatus.unknown : shortStatus[lastState] || shortStatus.unknown;
       const lastTitle = shown === 'warn' ? ` title="${esc(warnWhy(t))}"` : '';
-      const why = (failed || shown === 'warn') && !hidden ? `<p class="lb-sub task-why">${U.fieldHtml(failed ? t.problem_reason ?? last.reason ?? t.why : warnWhy(t), { name: '原因', place: 'body', kind: viewer })}</p>` : '';
+      const showWhy = (failed || shown === 'warn') && !hidden, whyFull = showWhy ? failed ? t.problem_reason ?? last.reason ?? t.why : warnWhy(t) : undefined, whyLine = firstSentence(whyFull);
+      const why = showWhy ? `<p class="lb-sub task-why"${whyLine !== whyFull ? ` title="${esc(U.fieldText(whyFull, viewer))}"` : ''}>${U.fieldHtml(whyLine, { name: '原因', place: 'body', kind: viewer })}</p>` : '';
       const registeredPurpose = t.purpose ?? sentence;
       const purposeText = typeof registeredPurpose === 'string' ? registeredPurpose.split(/[。；，]/u, 1)[0].trim() : registeredPurpose;
       const purpose = !hidden && purposeText && (typeof purposeText !== 'string' || !/^(?:在跑|正在跑|到点没跑|已停用|停用|所需状态未读到)$/u.test(purposeText))
