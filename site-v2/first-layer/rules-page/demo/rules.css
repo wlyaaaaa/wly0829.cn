@@ -520,3 +520,144 @@ body {
 
 .rules-body table code { font-size: .9em; }
 .rules-body table strong { font-weight: 500; color: var(--ink); }
+
+/* —— 常见情形（M1686；本人 12-04 01:50 选“放最上面，先露 4 条”）——
+   题目下面、三栏原文上面：两列，先露前 4 条，其余点“展开另外 N 条”（rules.js）；窗口窄到三栏要缩时改一列。
+   “看原文 →”跳到下面约法那一段，落地时那段淡淡亮一下。 */
+.rules-title:has(+ .rules-common) { margin-bottom: 56px; }
+
+.rules-common {
+  width: min(88%, 70rem);
+  margin: 0 auto calc(var(--text) * 5.2);
+  font-size: var(--text);
+  scroll-margin-top: var(--stick);
+}
+
+.rules-common > h2 {
+  margin: 0 0 20px;
+  font-family: var(--sans);
+  font-size: 1.36em;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: .02em;
+  color: var(--ink);
+}
+
+.rules-common__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(40px, 3.6vw, 72px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: common-case;
+}
+
+.rules-common__case {
+  position: relative;
+  counter-increment: common-case;
+  padding: 22px 0 30px 1.55em;
+  border-top: 1px solid var(--line);
+}
+.rules-common__case[hidden] { display: none; }
+.rules-common__case.is-revealed { animation: rules-common-reveal .5s cubic-bezier(.2, .7, .2, 1) both; }
+.rules-common__case.is-revealed:nth-child(2n) { animation-delay: .06s; }
+
+@keyframes rules-common-reveal {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+.rules-common__case h3 {
+  margin: 0 0 .5em;
+  font-family: var(--sans);
+  font-size: 1.04em;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: .015em;
+  color: var(--ink);
+}
+.rules-common__case h3::before {
+  content: counter(common-case) ".";
+  position: absolute;
+  left: 0;
+  font-weight: 400;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.rules-common__case p {
+  margin: .5em 0 0;
+  font-size: .94em;
+  line-height: 1.78;
+  letter-spacing: var(--track);
+  color: var(--ink-soft);
+}
+.rules-common__case p strong { font-weight: 600; color: var(--ink); }
+
+/* 结论：先读这一句就知道会怎样 */
+.rules-common__case .rules-common__lead {
+  margin: 0 0 .85em;
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.7;
+  color: var(--ink);
+}
+
+.rules-common__source {
+  display: inline-block;
+  margin-top: .85em;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.6;
+  letter-spacing: .03em;
+  color: #00A650;
+  text-decoration: none;
+}
+.rules-common__source span { display: inline-block; transition: transform .25s ease; }
+.rules-common__source:hover span { transform: translateX(3px); }
+
+.rules-common__more {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  margin: 14px auto 0;
+  padding: 9px 22px;
+  border: 1px solid #d9d5ca;
+  border-radius: 999px;
+  background: #fff;
+  font-family: var(--sans);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: .03em;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.rules-common__more:hover { border-color: #00A650; box-shadow: 0 3px 12px rgb(0 166 80 / .12); }
+.rules-common__arrow { display: inline-block; transition: transform .3s ease; }
+.rules-common__more[aria-expanded="true"] .rules-common__arrow { transform: rotate(180deg); }
+
+.rules-common__next {
+  margin: 34px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  line-height: 1.6;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+
+/* 从“看原文 →”跳过来：那一段淡淡亮一下再退掉，字和排版不动 */
+.rules-body :is(p, li):has(> span:target) { animation: rules-arrive 2.8s ease-out; }
+
+@keyframes rules-arrive {
+  0%, 40% { background: rgb(0 166 80 / .08); box-shadow: 0 0 0 .4em rgb(0 166 80 / .08); }
+  100% { background: rgb(0 166 80 / 0); box-shadow: 0 0 0 .4em rgb(0 166 80 / 0); }
+}
+
+@media (max-width: 1139.98px) {
+  .rules-common__list { grid-template-columns: minmax(0, 1fr); }
+}

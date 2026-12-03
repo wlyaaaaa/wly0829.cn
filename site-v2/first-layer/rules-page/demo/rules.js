@@ -1,3 +1,22 @@
+// 规则约法页最上面的常见情形：先露前几条，其余点按钮展开、再点收起（本人 12-04 01:50，M1686）。
+(() => {
+  const button = document.querySelector('[data-common-toggle]');
+  if (!button) return;
+  const extra = [...document.querySelectorAll('[data-common-more]')];
+  const text = button.querySelector('[data-common-toggle-text]');
+  button.addEventListener('click', () => {
+    const open = button.getAttribute('aria-expanded') !== 'true';
+    button.setAttribute('aria-expanded', String(open));
+    text.textContent = open ? '收起' : '展开另外 ' + extra.length + ' 条';
+    for (const card of extra) {
+      card.hidden = !open;
+      card.classList.toggle('is-revealed', open);
+    }
+    // 收起时按钮跑到窗口上面去了，就把它拉回眼前
+    if (!open && button.getBoundingClientRect().top < 0) button.scrollIntoView({ block: 'center' });
+  });
+})();
+
 // 规则文章页的目录：
 // 1. 点目录，在本页滑到那一节，标题落在浮动页眉下面（位置由 CSS 的 scroll-margin-top 定）。
 // 2. 往下读时标出读到的那一项：标题进到窗口上面四成就算读到；滑到底时标最后一个露出来的。
