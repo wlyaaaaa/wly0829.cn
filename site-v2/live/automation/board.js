@@ -642,8 +642,12 @@
     const live = v.live.find(x => x.category === c.id)?.run;
     const waiting = F(st.waiting_for ?? c.waiting_for, '在等什么');
     let tone = 'idle', main, sub = F(c.schedule_text, '排期说明');
-    if (p) { tone = 'warn'; main = `停着：${pauseText(p)}`; main += checks(p.check_count, main); }
-    else if (pr && (pr.headline || pr.title || pr.text)) {
+    if (p) {
+      tone = 'warn';
+      const reset = p.reason !== 'login' && when(p.reset_at);
+      main = p.reason === 'login' ? '停着 · 登录过期，登录后接着跑'
+        : `停着 · 额度用完，${reset ? `<span class="au-nobr">${esc(reset)}</span> 重置后接着跑` : '恢复后接着跑'}`;
+    } else if (pr && (pr.headline || pr.title || pr.text)) {
       const { title, detail = [], version } = problemCopy(d, pr, c.id);
       const headline = F(title, '哪里坏了');
       const name = F(c.title, '类别'), prefix = `${name} · `;
