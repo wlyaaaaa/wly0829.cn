@@ -237,7 +237,7 @@
     return [title, counts, at(run.progress_at) && `${hm(run.progress_at)} 读到`, gap].filter(Boolean).join(' · ');
   }
 
-  // 一轮里出错的项按件数从多到少：“规则中文名 · 原因 · N 项”；没有 failures 的旧回执返回 null，照旧只写件数（M328）
+  // 一轮里出错的项按件数从多到少：“规则中文名 · 原因 · N 项”；没有 failures 的旧回执返回 null，沿用回执说明（M328）
   function failures(run, viewer) {
     const list = Array.isArray(run?.failures) ? run.failures.filter(f => f && typeof f === 'object') : [];
     if (!list.length) return null;
@@ -246,7 +246,7 @@
   }
 
   const cleanupWords = text => esc(text).replace(/访问|碰到|文件大小|缓存|远端分支/g, '<span class="live-unit">$&</span>');
-  // “出错 N 次”那栏的原因只在词与词之间折行：两个字以上的词、数和后面的单位各自连着，不拆成“访／问”“运／行”（M1172，跟 M1154、M1155 同一修法）
+  // “近 7 天 N 轮出错”那栏的原因只在词与词之间折行：两个字以上的词、数和后面的单位各自连着，不拆成“访／问”“运／行”（M1172，跟 M1154、M1155 同一修法）
   const reasonSeg = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
   const reasonKeep = /(\d+(?:[.,]\d+)*\s?(?:[KMGT]?B|项|次|个|件|分钟|小时|天)|访问|碰到|文件大小|缓存|远端分支)/;
   const reasonUnit = text => `<span class="live-unit">${esc(text)}</span>`;
@@ -264,17 +264,22 @@
   };
   const reasonWords = text => !reasonSeg ? cleanupWords(text) : String(text ?? '').split(reasonKeep).map((part, i) => i % 2 ? reasonUnit(part)
     : part.split(/([\u3400-\u9fff]+)/).map((piece, j) => j % 2 ? reasonRun(piece) : esc(piece)).join('')).join('');
+  const summaryWords = text => text.split(/(\d{2}:\d{2}|\d+ 轮)/).map((part, i) => i % 2 ? reasonUnit(part) : reasonWords(part)).join('');
 
   function tiles(g, viewer, taskId) {
     if (!g) return `<ul class="cl-tiles is-gray">${[['ok', '出错'], ['shield', '保护名单被删'], ['clock', '下次']].map(([i, k]) => `<li>${ICON[i]}<div><b>${k}</b><span class="cl-dash">—</span></div></li>`).join('')}</ul>`;
-    const n = g.week.length, err = g.errors.length;
+    const n = g.week.length, err = g.errors.length, latestError = g.errors[0];
     // 最近出错那一轮写出原因：先露 3 条，其余收进“还有 N 项”（M328）
-    const fails = err ? failures(g.errors[0], viewer) || [] : [], restFails = fails.slice(3);
+    const fails = failures(latestError, viewer) || [], restFails = fails.slice(3);
+    const failedItems = num(latestError?.error_count) ?? (fails.length ? fails.reduce((sum, f) => sum + f.n, 0) : null);
+    const finished = latestError?.finished_at;
+    const errorAt = U.date(finished) === U.date(new Date().toISOString()) ? hm(finished) : when(finished);
+    const errorSummary = `共 ${n} 轮 · 最近出错的一轮 ${errorAt}${failedItems == null ? '' : `，${failedItems} 项没办完`}`;
     const failRow = f => `<span>${reasonWords(f.text)}</span>`;
     const failHtml = fails.slice(0, 3).map(failRow).join('') + (restFails.length ? `<details class="cl-fail-more" data-fold-count="${restFails.length}"><summary class="more live-disclosure"><span class="disclosure-closed">还有 ${restFails.reduce((n, f) => n + f.n, 0)} 项</span><span class="disclosure-open">收起</span> <span class="more__chev" aria-hidden="true">›</span></summary>${restFails.map(failRow).join('')}</details>` : '');
     const first = g.last?.result === 'warn' ? `<li data-tone="amber">${ICON.warn}<div><b>部分完成</b><span>${reasonWords(K.field(g.last.error, '运行说明', viewer))}</span></div></li>`
-      : err ? `<li data-tone="amber">${ICON.warn}<div><b>出错 ${err} 次</b><span>${reasonWords(K.field(g.errors[0].error, '清理出错原因', viewer) || '最近一次出错没有写原因')}</span>${failHtml}</div></li>`
-      : `<li>${ICON.ok}<div><b>出错 0 次</b>${g.week.some(r => r.result === 'warn') ? '' : `<span>近 7 天 ${n} 轮都跑完</span>`}</div></li>`;
+      : err ? `<li data-tone="amber">${ICON.warn}<div><b>${summaryWords(`近 7 天 ${err} 轮出错`)}</b><span>${summaryWords(errorSummary)}</span>${failHtml || `<span>${reasonWords(K.field(latestError.error, '清理出错原因', viewer) || '最近一次出错没有写原因')}</span>`}</div></li>`
+      : `<li>${ICON.ok}<div><b>${reasonWords('近 7 天没出错')}</b>${g.week.some(r => r.result === 'warn') ? '' : `<span>${summaryWords(`${n} 轮都跑完`)}</span>`}</div></li>`;
     const hits = g.week.reduce((s, r) => s + (num(r.protected_hits) || 0), 0);
     const deleted = `<span class="live-unit">保护名单</span><wbr><span class="live-unit">被删 ${g.deleted} 件</span>`;
     const second = g.deleted ? `<li data-tone="red">${ICON.shield}<div><b>${deleted}</b><span>近 7 天 · 要马上看</span></div></li>`
