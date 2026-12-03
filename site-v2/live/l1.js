@@ -1650,7 +1650,10 @@
     const grayNote = grayTotal > 0 && `读不准：${graySummary.join('；')}${grayTotal > 2 ? ` 等 ${grayTotal} 项` : ''}`;
     // M1010：电脑卡的“N 项要处理”写出是什么事；卡小，一件时写“要处理：”加那句说明（和电脑页页顶同一句，如“有防火墙配置未启用”），没说明写组名，几件时只列组名
     const sure = id === 'computer' && Array.isArray(data?.attention_summary?.confirmed) ? data.attention_summary.confirmed : [];
-    const groupsByHandling = id === 'computer' ? [...sure, ...data?.attention_summary?.review || []].filter(g => g.handling?.state) : [];
+    const groupsByHandling = id === 'computer' ? [...new Map(
+      [...data?.attention_summary?.unread || [], ...data?.attention_summary?.review || [], ...sure]
+        .filter(g => g.handling?.state).map(g => [g.key, g])
+    ).values()] : [];
     const showGroups = groupsByHandling.length && groupsByHandling.length >= (data.attention_count || 0);
     const state = U.status(['ledger', 'projects'].includes(id) ? null : gray || id === 'needs' ? { ...data, gray_count: 0 } : data,
       { showZeroFixing: id === 'needs', showHandling: !showGroups && !(id === 'needs' && home?.issue_summary) });
@@ -1673,7 +1676,7 @@
           const name = U.fieldHtml(g.name, { name: '检测分组', kind: viewer, place: 'label' });
           return `<a class="head__tail--link" href="${esc(route('/live/computer/#' + section))}">${U.withChevron(name)}</a>`;
         });
-        return [`<b>${items.length} 项${key === 'fixing' ? ' ' : ''}${label}${schedule ? `（${schedule}）` : ''}：${names.join('　')}</b>`];
+        return [`<b>${items.length} 项${key === 'fixing' ? ' ' : ''}${addressed(label)}${schedule ? `（${schedule}）` : ''}：${names.join('　')}</b>`];
       });
       statusParts = [...statusParts.filter(part => !/^\d+ 项要处理$|^AI 在修 \d+ 件$/.test(plain(part))), ...grouped];
     } else if (sure.length && sure.length === data.attention_count && state.note) {

@@ -1183,6 +1183,7 @@
     };
     const unreadNote = g => { if (g.key === 'stutter') return stutterNote(g); const stamp = at(g); return stamp ? '最后读到 ' + esc(stamp) : '没有可用的上次记录'; };
     const who = g => U.issueHandling(g.handling, g.text).html;
+    const reported = new Set([...groups.confirmed, ...groups.review].map(g => g.key));
     const label = g => U.fieldHtml(g.name, { name: '检测分组' });
     // 已确认的那组写出是什么（用回包里同一句说明，如“防护状态：有防火墙配置未启用”），读到时刻和谁在处理放括号里；和安全页页顶同一种写法（M1010）
     const said = g => {
@@ -1211,7 +1212,8 @@
       const stamp = archive && U.archiveStamp(archive.at);
       const reason = archive ? esc(stamp ? `最后读到 ${stamp}` : U.offlineCardText())
         : m?.read_error ? esc(U.collectionText('', { ...m, source_at: m?.at })) : unreadNote(m?.at ? { ...g, at: m.at } : g);
-      return [`${label(g)}（${reason}）`];
+      const handling = !reported.has(g.key) && who(g);
+      return [`${label(g)}（${[reason, handling].filter(Boolean).join('，')}）`];
     };
     const review = groups.review.map(g => {
       const href = route('/live/security/') + '#grp-impersonation';
@@ -1536,7 +1538,7 @@
     const gap = gapText ? `<small class="row__sub">${U.fieldHtml(gapText, { name: '重启前可参考的信息' })}</small>` : '';
     const why = typeof d.why === 'string' && (d.missing_readings?.length || d.attention_summary?.unread?.length)
       ? d.why.replace(/^判断状态的读数不完整[，,。]?/, '') : d.why;
-    const handled = [...d.attention_summary?.confirmed || [], ...d.attention_summary?.review || []].some(g => g.handling);
+    const handled = [...d.attention_summary?.confirmed || [], ...d.attention_summary?.review || [], ...d.attention_summary?.unread || []].some(g => g.handling);
     const note = U.status({ ...d, why, attention_count: null, gray_count: null }, { showZeroFixing: false, showHandling: !handled }).note;
     const hardwareNote = computer && !offline() && publicationRevoked(hardware?.meta) ? `<span>${esc(publicationNote('电脑读数'))}</span>` : '';
     part('note').hidden = !(said || note || links || hardwareNote);
