@@ -28,6 +28,7 @@
   overscroll-behavior: contain;
 }
 .principles-page .rules-meta .mentioned { grid-template-columns: 1fr; gap: 14px; }
+.principles-page .mentioned-former { display: block; font-size: .9em; color: var(--muted); }
 .principles-page .publication-note {
   margin: 0;
   padding: 12.5px 0;
