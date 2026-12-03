@@ -21,7 +21,7 @@
   let only = null;
   const modelsOpen = new Set();  // 哪几家的型号清单展开了全部
   const drawn = new Set();       // 图只在第一次出现时描线、长柱
-  const cellsBefore = new Map(); // 同一时段每格最近一次有时刻的读数
+  const cellsBefore = new Map(); // 每格按当前钩子集合保留各时段最近一次有时刻的读数
   const F = (v, name) => field(v, viewer, name);
   const keep = html => `<span class="ag-keep">${html}</span>`;
   const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
@@ -46,13 +46,13 @@
   const rulePart = text => `<span class="ag-rule-part">${text}</span>`;
   const ruleVersion = value => typeof value === 'string' && /^E[1-9]\d*$/.test(value) ? value : '';
   // 版本没读到：卡头写短的，设置表那格照页顶写什么时候补上（M1340）
-  function ruleStatus(entry, unread = '版本没读到') {
+  function ruleStatus(entry, unread = '版本没读到', header = false) {
     const version = ruleVersion(entry?.version);
     if (entry?.current === false) {
       const hint = version ? ` title="采样时拿这家开场读的文件跟本机现用的 ${version} 比，对不上。这家实际读的是哪版，这里看不出。"` : '';
       return `<span class="ag-rule-mismatch"${hint}>没比对上</span>`;
     }
-    return entry?.current === true && version ? `${rulePart(`${version} · `)}<wbr>${rulePart('跟本机现用的一致')}` : unread;
+    return entry?.current === true && version ? `${header ? `${rulePart(version)} <wbr>${T.lineDot}` : `${rulePart(`${version} · `)}<wbr>`}${rulePart('跟本机现用的一致')}` : unread;
   }
   // 页顶那一排：全部｜Claude｜Codex｜Antigravity，和本页切时段的按钮同一种样子，一眼看得出能点
   const picker = () => `<div class="tp-seg ag-pick" role="group" aria-label="看哪一家"><button type="button" data-only="all" aria-pressed="${!only}">全部</button>${HOSTS.map(h =>
@@ -125,7 +125,7 @@
     const fix = !owner && lead ? `<p class="ag-fix">${fixLink(lead, fixText(lead))}</p>` : '';
     const hooks = hostHooks(d, h);
     return `<article class="ag-score tp-flashable${dim(h.id)}" data-host="${h.id}">
-      <header><span>${h.name}</span><small>${x.entry ? ruleStatus(x.entry) : '版本没读到'} ·&nbsp;${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ·&nbsp;${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
+      <header><span>${h.name}</span><small>${ruleStatus(x.entry, undefined, true)} ${T.lineDot}${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ${T.lineDot}${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
       <div class="ag-score__main"><div><p class="ag-score__word" data-tone="${tone}">${word}</p>${fix}
         <p class="tp-small">${none ? `${keep('照不照规矩')}${keep('还看不出')}` : c.unknown || c.fail.length ? `${keep(`${c.total} 项${!owner && !failed && c.unknown ? '' : '设置'}里`)} ${keep(`${c.pass} 项照规矩`)}` : `${keep(`${c.total} 项设置`)}${keep('都照规矩')}`}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
         ${T.ring(none ? null : c.pass, c.total, { color: T.TONE[tone] || T.TONE.repair })}</div>
@@ -384,7 +384,11 @@
     const memory = h => h.id === 'antigravity' ? `这家没有${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
       : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : keepWords(gone('记忆设置'));
     const compact = h => compactReadout(x(h), h.id);
-    const waits = HOSTS.map(h => x(h).waits_for_owner === false || /EAGER/.test(String(x(h).approval || '')));
+    const waits = HOSTS.map(h => {
+      const { waits_for_owner, approval } = x(h);
+      if (waits_for_owner === false || /EAGER/.test(String(approval || ''))) return false;
+      return waits_for_owner === true || approval != null ? true : null;
+    });
     const versions = entries.map(e => ruleVersion(e.version));
     const matches = new Set(entries.filter(e => e.current === true).map(e => ruleVersion(e.version)).filter(Boolean));
     const local = versions.every(v => v && v === versions[0]) ? versions[0]
@@ -393,12 +397,14 @@
     const update = d.rules_update;
     const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(update?.local_time) ? ` ${update.local_time} ` : '';
     const same = local && published === local;
+    const scheduled = update?.enabled === false || Boolean(clock);
     const schedule = update?.enabled === false ? '每天自动查新的那项关着，规则页不会自己换新'
-      : update?.updates_on_version_change === false ? `每天${clock}只查不换`
+      : !clock ? gone('日更安排') : update.updates_on_version_change === false ? `每天${clock}只查不换`
       : `每天${clock}查一次、有新版${same ? '就' : '才'}换`;
     const parts = same ? [`规则页现在也是 ${local}，`, `${schedule} ›`]
       : published && local ? [`规则页现在是网站上发布的 ${published}，`, `比本机现用的 ${local} 旧；`, `${schedule} ›`]
-      : ['规则页放的是网站上发布的那版，', `${schedule}，`, '所以可能比本机现用的旧 ›'];
+      : scheduled ? ['规则页放的是网站上发布的那版，', `${schedule}，`, '所以可能比本机现用的旧 ›']
+      : ['规则页放的是网站上发布的那版。', `${schedule} ›`];
     const rulesLink = link('/rules/', parts.map(rulePart).join('<wbr>'));
     const rows = [
       row(`<span title="${ruleHint}">${RULE_CHECK}</span> ${link('/live/project/?id=agents#rule-history', '逐版记录 ›')}`, entries.map(e => ruleStatus(e, keepWords(gone('版本')))), { diff: entries.map(e => e.current === false) }),
@@ -406,8 +412,8 @@
       row('入口规则多少字', HOSTS.map((h, i) => `${known(entries[i].characters) ? `${int(entries[i].characters)} 字` : `<span class="ag-unread">${keepWords(gone('字数'))}</span>`}${link(`/live/agents/opening/?family=${h.id}`, '看开场页 ›')}`)),
       row('自带记忆', HOSTS.map(memory), { diff: HOSTS.map(h => x(h).memory === true) }),
       row('对话装多满会压缩', HOSTS.map(compact)),
-      row('动手前停不停下等批准', HOSTS.map((h, i) => waits[i] ? `不停，直接动手<a class="tp-link" href="#hooks-pre-tool">要拦的几样在钩子“动工具前” ›</a>` : '会停下等批准'),
-        { diff: waits.map(w => !w) }),
+      row('动手前停不停下等批准', waits.map(w => w === false ? `不停，直接动手<a class="tp-link" href="#hooks-pre-tool">要拦的几样在钩子“动工具前” ›</a>`
+        : w === true ? '会停下等批准' : keepWords(gone('审批设置'))), { diff: waits.map(w => w === true) }),
       row('谁能自己解开资料锁', HOSTS.map(unlock), { note: link('/rules/topic-authorization.html', '规则 ›') }),
       row('多接的工具', HOSTS.map(tools), { note: ['电脑接口、Google 以外', asof(d.tools_at, d.at)].map(esc).filter(Boolean).join('<br>') }),
       sandboxRow(d),
@@ -433,7 +439,11 @@
     const cell = hv?.cells?.[station]?.[h.id];
     const group = hooks.filter(r => r.host === h.name && stationOf(r) === station);
     const count = group.length;
-    if (!count) return `<td class="ag-heat ag-heat--none${dim(h.id)}">${notes.join('<br>') || '这个当口没有登记'}</td>`;
+    const key = `${station}/${h.id}`;
+    if (!count) {
+      cellsBefore.delete(key);
+      return `<td class="ag-heat ag-heat--none${dim(h.id)}">${notes.join('<br>') || '这个当口没有登记'}</td>`;
+    }
     const retry = count === 1 && group[0].retry_receipts;
     const all = cell && hv.from_at && d.hook_stats?.periods?.all?.cells?.[station]?.[h.id];
     const measured = cell?.runs ?? (known(all?.runs) ? 0 : null);
@@ -441,8 +451,11 @@
     const sample = known(retry?.count) ? { ...source, runs: retry.count, days: retry.days, at: d.at }
       : known(measured) ? { ...source, runs: measured, at: hv?.at || d.at } : null;
     const noLog = group.every(r => r.no_run_log);
-    const key = `${station}/${h.id}`, flashKey = `${p}/${key}`, before = cellsBefore.get(flashKey);
-    if (sample && T.stamp(sample.at) != null) cellsBefore.set(flashKey, sample);
+    const members = JSON.stringify(group.map(r => [r.key, r.group === 'disabled', !!r.no_run_log]).sort());
+    let cached = cellsBefore.get(key);
+    if (cached?.members !== members) cellsBefore.set(key, cached = { members, periods: new Map() });
+    const before = cached.periods.get(p);
+    if (sample && T.stamp(sample.at) != null) cached.periods.set(p, sample);
     const reading = sample || (!noLog && before) || {};
     const runs = reading.runs, old = !sample && T.clock(reading.at);
     const max = Math.max(1, runs || 0, ...hooks.map(r => r.retry_receipts?.count).filter(known),
@@ -454,7 +467,7 @@
     const elapsed = ms(reading.median_ms);
     const loading = !known(runs) && !noLog;
     const stats = known(runs) ? `<span>${countText}</span>${elapsed ? ` <span>${elapsed}</span>` : ''}`
-      : noLog ? '<span class="ag-heat-no-count">跑的时候不留记录，没有次数</span>' : '<span class="ag-heat-note">次数加载中</span>';
+      : noLog ? '<span class="ag-heat-no-count">跑的时候不留记录，没有次数</span>' : `<span class="ag-heat-note">${keepWords(gone('次数'))}</span>`;
     const badges = [known(reading.blocked) && reading.blocked > 0 && `<span class="ag-badge" data-tone="repair">拦 ${int(reading.blocked)}</span>`,
       known(reading.errors) && reading.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(reading.errors)}</span>` : reading.errorsUnmeasured && '<span class="tp-small">未采到</span>'].filter(Boolean).join(' ');
     const markers = badges ? `<span class="ag-heat-badges">${badges}</span>` : '';
@@ -553,6 +566,9 @@
     return thisWeek.map(({ h, w }) => ({ actor: h.name, text: `这周开工 ${int(w.starts)} 件，干了 ${hours(w.actual_minutes)} 小时`, href: '#work', tone: 'info' }));
   }
 
+  function measureCardSeparators() {
+    T.fitDots(page.root, '.ag-score > header small');
+  }
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
@@ -569,6 +585,7 @@
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
       ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
     T.paint(page.root, html);
+    measureCardSeparators();
     const rows = feed(d), reason = d.work_stats?.unavailable_reason;
     if (reason && !rows.some(row => row.text)) rows.push({ text: WORK_UNAVAILABLE.get(reason) ?? reason });
     page.tick.set(rows.length || !state.offline ? rows : [{ text: '正在重连' }], { off: state.offline });
@@ -585,6 +602,8 @@
   let landed = hookId === 'hooks' || STATIONS.some(([id]) => hookId === `hooks-${id}`), pinHooks;
   const page = T.boot({ resource: 'agents', ask: () => '请看实况智能体页：三家规则、钩子和设置有没有对上，工期估得准不准。先用大白话说，别动手。',
     onState(next) { state = next; draw(); pinHooks?.(); } });
+  new ResizeObserver(measureCardSeparators).observe(page.root);
+  document.fonts.ready.then(measureCardSeparators);
   if (landed && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') {
     const input = new AbortController();
     let timer;

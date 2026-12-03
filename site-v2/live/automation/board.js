@@ -41,7 +41,9 @@
   const catPath = id => T.path('/live/automation/category/', { type: id }), howPath = id => T.path('/live/automation/how/', { type: id });
   const F = (v, name) => T.field(v, viewer, name);
   const P = window.AutomationPresentation, notices = P.settingNotices();
-  const wordsIn = html => P.keepWords(R.asOwner(html, viewer));
+  // 总览排期和短提示的常用词有时被浏览器切错，先用现有的整词样式保护。
+  const wordsIn = html => P.keepWords(R.asOwner(html, viewer).replace(/<[^>]*>|重置|接着跑|登录|回执|远控|台式机|问题/gu,
+    word => word.startsWith('<') ? word : `<span class="au-nobr">${word}</span>`));
   const ledIn = html => P.keepWords(R.asOwner(html, viewer), 'led');   // 总览“上次结果”：横屏也按单字规则切（见 presentation.js wordsIn）
   const cn = (v, id) => id === 'message-review' ? R.catName(id, viewer)
     : viewer === 'owner' || typeof v !== 'string' ? v : v.replace(/^替你/, '替本人');
@@ -528,7 +530,7 @@
     const r = d.results_7d || {};
     // 没有数时后台说了为什么空（如翻译官没登记项目），就照写那句。
     const cell = (label, value, unit, tail, key, why) => `<div class="au-win"><p class="au-win__label">${label}</p>
-      ${known(value) ? `<p class="tp-big">${big(value, 'win-' + key)}<small>${unit}</small></p>${tail ? `<p class="au-win__tail">${tail}</p>` : ''}`
+      ${known(value) ? `<p class="tp-big">${big(value, 'win-' + key)}<small>${unit}</small></p>${tail ? `<p class="au-win__tail">${wordsIn(tail)}</p>` : ''}`
         : why ? `<p class="tp-big tp-fog">—</p><p class="au-win__tail">${why}</p>` : '<p class="tp-big tp-fog">—</p>'}</div>`;
     const translatorWhy = F(r.translator_versions_missing ?? list(d.categories).find(c => c.id === 'translator')?.result_7d?.missing_reason, '为什么空着');
     return `<section class="tp-panel au-wins" id="results"><div class="tp-panel__head"><h2>近 7 天替${you()}做成了</h2><span class="tp-asof">截至 ${esc(when(r.at || d.at))}</span></div>
@@ -642,8 +644,12 @@
     const live = v.live.find(x => x.category === c.id)?.run;
     const waiting = F(st.waiting_for ?? c.waiting_for, '在等什么');
     let tone = 'idle', main, sub = F(c.schedule_text, '排期说明');
-    if (p) { tone = 'warn'; main = `停着：${pauseText(p)}`; main += checks(p.check_count, main); }
-    else if (pr && (pr.headline || pr.title || pr.text)) {
+    if (p) {
+      tone = 'warn';
+      const reset = p.reason !== 'login' && when(p.reset_at);
+      main = p.reason === 'login' ? '停着 · 登录过期，登录后接着跑'
+        : `停着 · 额度用完，${reset ? `<span class="au-nobr">${esc(reset)}</span> 重置后接着跑` : '恢复后接着跑'}`;
+    } else if (pr && (pr.headline || pr.title || pr.text)) {
       const { title, detail = [], version } = problemCopy(d, pr, c.id);
       const headline = F(title, '哪里坏了');
       const name = F(c.title, '类别'), prefix = `${name} · `;
@@ -689,8 +695,7 @@
   }
   const keepDates = html => html.replace(/<[^>]*>|(?:\d{1,2}-\d{1,2}|\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
-  // 分隔用的“·”跟后一项走：点后的空格换成不断行的，折行时“·”落到下一行开头，不挂在行尾（M1573）
-  const dotNext = html => html.replace(/ · /g, ' ·&nbsp;');
+  const dotNext = html => html.replace(/ · /g, ' ' + T.lineDot);
   const categoryReadings = new Map();
   const expandedResults = new Set();
   const resultSentences = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
@@ -763,8 +768,8 @@
     const [model, effort] = [choice.model, choice.effort].filter(Boolean).map(esc);
     const family = R.agentsPath(R.familyOf(choice));
     const arrow = family ? '&nbsp;›' : '';
-    // 型号一整块；“·”跟档位和箭头在一起，窄栏折在点前面（M1573，原来 M902 是折在点后面）
-    const text = effort ? `<span class="au-nobr">${model}&#8239;</span><wbr><span class="au-nobr">· ${effort}${arrow}</span>` : `<span class="au-nobr">${model}${arrow}</span>`;
+    // 型号一整块；档位和箭头一起走。
+    const text = effort ? `<span class="au-nobr">${model}&#8239;</span><wbr><span class="au-nobr">${T.lineDot}${effort}${arrow}</span>` : `<span class="au-nobr">${model}${arrow}</span>`;
     return (family ? link(family, text) : text) + (old ? ` <span class="au-nobr">${P.readingNote(old)}</span>` : '');
   }
   // 类别表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页。
@@ -860,6 +865,7 @@
       summary.classList.toggle('is-clipped', long && button.getAttribute('aria-expanded') !== 'true');
       button.hidden = !long && !summary.querySelector('[data-last-preview]');
     }
+    T.fitDots(page.root, '.au-now b, .au-now small, .au-last, .au-model, .au-full');
   }
   function automationReading(d) {
     const row = d?.automatic_results?.['06'];
