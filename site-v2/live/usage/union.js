@@ -66,11 +66,12 @@
         const track = V.timeline(el.querySelector('[data-union-track]'), { rows: [{ key: 'union', label: '去掉重叠', short: '去掉重叠' }] });
         const set = () => {
           const result = combine(getUsage(), phone), available = result?.known > 0;
-          U.html(el.querySelector('[data-union-values]'), [['total', '去掉重叠后一共'], ['computer', '只用电脑'], ['phone', '只用手机'], ['overlap', '两边同时亮着']].map(([key, label]) => `<div><span>${U.fieldHtml(label)}</span><b>${U.fieldHtml(available ? V.dur(result[key]) : U.offline?.() ? '这块没存下来' : U.collectionText())}</b></div>`).join(''));
+          const keepUnits = text => window.LiveWords(text, /\d+ (?:小时|分钟|秒)/g);
+          U.html(el.querySelector('[data-union-values]'), [['total', '去掉重叠后一共'], ['computer', '只用电脑'], ['phone', '只用手机'], ['overlap', '两边同时亮着']].map(([key, label]) => `<div><span>${U.fieldHtml(label)}</span><b>${available ? keepUnits(V.dur(result[key])) : U.fieldHtml(U.offline?.() ? '这块没存下来' : U.collectionText())}</b></div>`).join(''));
           track.set(available ? { states: [{ id: 'computer', label: '只用电脑', hue: 'teal' }, { id: 'phone', label: '只用手机', hue: 'violet' }, { id: 'both', label: '两边同时亮着', hue: '#00A650' }], rows: { union: result } } : null);
           const note = '近 24 小时（手机的时间带只记这么长）。只合计两边都有记录的时段；电脑按在用状态，手机按亮屏，亮屏不代表一直在操作。';
-          U.html(el.querySelector('[data-union-note]'), U.fieldHtml(`${note}${gapText(result, V.dur)}`));
-          U.html(el.querySelector('[data-union-comparison]'), U.fieldHtml(comparisonText(getUsage()?.comparison, V.dur, U.offline?.() ? '这块没存下来' : U.collectionText())));
+          U.html(el.querySelector('[data-union-note]'), keepUnits(`${note}${gapText(result, V.dur)}`));
+          U.html(el.querySelector('[data-union-comparison]'), keepUnits(comparisonText(getUsage()?.comparison, V.dur, U.offline?.() ? '这块没存下来' : U.collectionText())));
         };
         if (!started) {
           started = true;
