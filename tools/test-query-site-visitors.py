@@ -71,6 +71,42 @@ class VisitorTests(unittest.TestCase):
         self.assertEqual((result["top_pages"], result["device_classes"]), ({"/public/": 1}, {"电脑": 1}))
         self.assertEqual((result["daily"][0]["coverage"], result["daily"][1]["pageviews"]), ("before_external_scope", 1))
 
+    def test_owner_exclusion_summary_groups_trusted_device_and_home(self):
+        start = datetime(2026, 10, 12, 10, tzinfo=query.TZ)
+        rows = self.probe(start - timedelta(minutes=1), "before") + self.probe(start + timedelta(minutes=1), "after")
+        rows += log(v="self-tag", ip="2001:4860:1::2", extra={"x-id": "self", "x-self": "1"})
+        rows += log(v="trusted-device", extra={"x-id": "paired", "x-audience": "internal", "x-audience-source": "device"})
+        rows += log(v="trusted-device", extra={"x-id": "unknown", "x-audience": "unknown"})
+        rows += log(v="at-home", ip="93.184.216.36", extra={"x-id": "home"})
+        rows += log(v="program", extra={"x-id": "program", "x-audience": "internal", "x-self": "1", "x-monitor": "1"})
+        rows += log(v="crawler", ua=UA + " crawler", extra={"x-id": "crawler", "x-audience": "internal"})
+        exclusions = []
+        result = self.analyze([rows], external_only=True, exit_probes={"before", "after"},
+                              on_excluded_opens=lambda opens, *_: exclusions.extend(kind for _, kind in opens))
+        self.assertEqual(result["total"]["pageviews"], 0)
+        self.assertEqual(sorted(exclusions), [0, 0, 0, 0, 1, 2])
+
+    def test_ipv6_visits_across_changed_home_prefix_and_uncovered_edge(self):
+        start = datetime(2026, 10, 12, 9, 30, tzinfo=query.TZ)
+        home, moved, outside = "2001:4860:1::", "2001:4860:2::", "2001:4860:3::"
+        proofs = [(0, home), (45, home), (120, moved)]
+        rows = "".join(self.probe(start + timedelta(minutes=m), str(m), prefix + "1") for m, prefix in proofs)
+        for m, prefix, key, flags in [(0, home, "same-second", {}), (30, home, "same-prefix", {}), (60, home, "ambiguous", {}),
+                                       (61, home, "ambiguous", {}), (60, outside, "visit", {"x-audience": "unknown"}),
+                                       (60, outside, "monitor", {"x-monitor": "1"}), (125, outside, "no-right-end", {})]:
+            rows += log((start + timedelta(minutes=m)).strftime("%d/%b/%Y:%H:%M:%S %z"), ip=prefix + "2", extra={"x-id": key} | flags)
+        result = self.analyze([rows], external_only=True, exit_probes={str(m): (6, None, "http_200") for m, _ in proofs})
+        self.assertEqual((result["total"]["pageviews"], result["log_coverage"]["ipv6_opens"]), (1, {"network_unverified": 2, "shared_exit": 2}))
+
+    def test_verified_ipv6_history_supplements_missing_probes(self):
+        history = self.root / "home.json"
+        history.write_text(json.dumps([[f"2026-10-12T{hh}:00+08:00", "2001:4860:1::/64"]
+                                       for hh in ("09:50", "10:10")]), "utf-8")
+        self.root.joinpath("opens.log").write_text(log(v="home", ip="2001:4860:1::2", extra={"x-id": "home"}) +
+                                                  log(v="outside", ip="2001:4860:2::2", extra={"x-id": "outside"}), "utf-8")
+        result = self.era_cli("--logs-dir", self.root, "--start", START, "--end", END, "--home-ipv6-history", history)
+        self.assertEqual((result["total"]["pageviews"], result["log_coverage"]["ipv6_opens"]["shared_exit"]), (1, 1))
+
     def test_launch_exact_boundary_applies_to_totals_cv_and_deep_read(self):
         args = self.era_fixture(); config = self.root / "cache/site-era.json"; config.parent.mkdir()
         config.write_text('{"launch_at":"2026-10-12T11:00:00+08:00"}', "utf-8")
