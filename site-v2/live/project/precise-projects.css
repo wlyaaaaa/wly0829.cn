@@ -79,6 +79,8 @@
 .pp-row > span { font-weight: 650; }
 .pp-note { margin-top: 3px; }
 .pp-nowrap { white-space: nowrap; }
+.pp-package-line .live-parts { column-gap: 1.05em; vertical-align: baseline; }
+.pp-package-line .live-parts__dot { inline-size: 1.05em; margin-inline-start: -1.05em; }
 [data-precise-project] [data-card="more-data"]:has(.pp-readouts:not(.pp-two)) .pj-sec,
 [data-precise-project] [data-card="more-data"] .pj-viz:has(.pp-readouts:not(.pp-two)) { display: flex; flex: 1; flex-direction: column; }
 .pp-readouts:not(.pp-two) { display: grid; flex: 1; grid-auto-rows: 1fr; }

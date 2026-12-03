@@ -23,9 +23,10 @@
 .smooth-headline { display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: baseline; column-gap: 14px; margin-right: calc(var(--win) * -.35); }
 .page--smooth #hero .head__tail { font-size: clamp(15px, 1.35vw, 20px); font-weight: 650; text-wrap: pretty; }
 .page--smooth #hero .head__tail::before { content: '·'; margin-right: 8px; }
-.page--smooth #hero .hero__count { margin-top: clamp(12px, 3vw, 42px); color: var(--ink); font-size: clamp(16px, 1.68vw, 24px); }
+.page--smooth #hero .hero__count { margin-top: clamp(12px, 3vw, 42px); color: var(--ink-soft); font-size: clamp(15px, 1.1vw, 18px); font-weight: 400; }
 .page--smooth #hero .hero__note { margin-top: 8px; color: #9a4d18; }
-.page--smooth #hero .hero__note > span { text-wrap: balance; }
+.page--smooth #hero .hero__note > span { flex-basis: 100%; }
+.page--smooth #hero .smooth-clause { display: inline-block; max-width: 100%; }
 .page--smooth #hero .hero__links { margin-top: clamp(18px, 3vw, 44px); }
 .page--smooth #hero .hero__links .more { font-size: clamp(16px, 1.25vw, 19px); }
 .page--smooth .l2-nav--data > span { color: var(--ink-soft); font-size: 15px; }

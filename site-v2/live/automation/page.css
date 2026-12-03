@@ -277,6 +277,7 @@ a.aw-line:hover { background: #f5f0fb; color: inherit; }
 .aw-type-hero .aw-art { height: 170px; align-self: center; }
 .aw-type-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 28px; }
 .aw-type-top h1 { font-size: 42px; }
+.aw-type-hero .aw-warning { padding-inline: 0; }
 .aw-type-top--lines { align-items: start; flex-wrap: nowrap; margin-top: 8px; }
 .aw-covers { flex: 1.2; font-size: 16px; line-height: 1.6; color: var(--ink-soft); }
 .aw-covers b, .aw-off b { color: var(--ink); }
@@ -360,6 +361,8 @@ a.aw-line:hover { background: #f5f0fb; color: inherit; }
 .aw-work-state { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 28px; line-height: 1.3; }
 .aw-work-state .lamp { margin: 0; }
 .aw-work-meta { margin-top: 6px !important; color: var(--muted); font-size: 15px; }
+.aw-work-meta a { color: #00813f; }   /* “已修 N 次（…）›”点了到那一轮（M1638） */
+.aw-work-meta a:hover { text-decoration: underline; }
 .aw-work-next { margin-top: 12px !important; color: var(--ink-soft); font-size: 15.5px; }
 .aw-work-pair .aw-control { margin-top: 14px; }
 .aw-took { font-size: 17px; font-weight: 600; padding: 4px 0; }

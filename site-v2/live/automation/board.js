@@ -41,7 +41,9 @@
   const catPath = id => T.path('/live/automation/category/', { type: id }), howPath = id => T.path('/live/automation/how/', { type: id });
   const F = (v, name) => T.field(v, viewer, name);
   const P = window.AutomationPresentation, notices = P.settingNotices();
-  const wordsIn = html => P.keepWords(R.asOwner(html, viewer));
+  // 总览排期和短提示的常用词有时被浏览器切错，先用现有的整词样式保护。
+  const wordsIn = html => P.keepWords(R.asOwner(html, viewer).replace(/<[^>]*>|重置|接着跑|登录|回执|远控|台式机|同一问题|问题/gu,
+    word => word.startsWith('<') ? word : `<span class="au-nobr">${word}</span>`));
   const ledIn = html => P.keepWords(R.asOwner(html, viewer), 'led');   // 总览“上次结果”：横屏也按单字规则切（见 presentation.js wordsIn）
   const cn = (v, id) => id === 'message-review' ? R.catName(id, viewer)
     : viewer === 'owner' || typeof v !== 'string' ? v : v.replace(/^替你/, '替本人');
@@ -221,7 +223,7 @@
     // 两张总列表后台已经截好 72 小时（照它发布的时刻），不再按这台的钟另截一次，免得和按钮上的数对不上
     const rows = got.rows.filter(r => categories.includes(r.category) && (got.board || inWindow(r))
       // 暂缓的轮次照暂缓显示，不算“跑完的”也不算“没做成的”（没有单独的“暂时不修”筛选，主控 11-25）
-      && (!filter.family || r.family === filter.family) && (!filter.status || r.status === filter.status && !r.deferred));
+      && (!filter.family || r.family === filter.family) && (!filter.status || r.status === filter.status && !r.deferred && !r.away));
     let live, done, counts, doneRounds = null;
     const counted = (status, actual) => {
       if (got.board && !filter.family && !filter.status && known(got.totals[status])) return got.totals[status];
@@ -281,9 +283,10 @@
     return '';
   }
   // 暂缓（暂时不修）是灰点，和没做成的红点分开（M674）
-  const tone = r => r.status === 'running' ? 'run' : r.deferred ? 'off' : r.status === 'incomplete' ? 'bad' : r.status === 'completed' ? 'ok' : 'off';
+  const tone = r => r.status === 'running' ? 'run' : r.deferred || r.away ? 'off' : r.status === 'incomplete' ? 'bad' : r.status === 'completed' ? 'ok' : 'off';
   // 暂缓的轮次大字只写“暂时不修”，为什么放着单独写一行小字（主控 11-25；QA 11-26 从下面那行拆出来）
-  const endText = r => r.deferred ? '暂时不修' : `没做成：${F(R.shortTitle(r.reason), '原因') || '原因没记下'}`;
+  // 笔记本真离线（M1457）不算故障：大字只写后台那句“笔记本这周没连上”，不写“没做成：”
+  const endText = r => r.deferred ? '暂时不修' : r.away ? F(R.shortTitle(r.reason || r.summary), '结局') || '笔记本这周没连上' : `没做成：${F(R.shortTitle(r.reason), '原因') || '原因没记下'}`;
   function card(d, v, c) {
     const r = c.run, since = T.stamp(r.startedAt);
     let head = `<p class="au-card__cat">${catLabel(d, c.category)}</p>`;
@@ -418,7 +421,7 @@
         const title = hasReason ? first.slice(0, -reason.length - 1).replace(/时，(?=AI 中途退出)/u, '时 ') : first;
         const version = rest.find(part => /^仍用第\s*\d+\s*版$/u.test(part));
         const detail = [project === '翻译官' ? '' : project, hasReason && reason, ...rest.filter(part => part !== version)].filter(Boolean);
-        return { title, detail, version };
+        return { title, detail, version, whole: true };   // whole：这格就是把这一轮那句原因拆开写的
       }
     }
     const href = T.path(p.href), work = href && list(d.works).find(w => T.path(w.href) === href);
@@ -488,8 +491,8 @@
     const doneWhat = `${filter.status === 'incomplete' ? '没做成' : '跑完'}的`;
     // 下面实际有几种结局，标题下面一行用点的颜色说清是哪几类（“已经结束的轮次：绿点跑完，红点没做成。”），看得出不止“跑完”一类（r83 返修，主控 g4 第 2 条）。
     // 几类只说一遍，不在图例前再列一遍；标题仍和按钮同一个叫法，所以写在标题下面；只有一种、又正好是标题那种时不写
-    const doneKinds = ['跑完', '没做成', '暂时不修'].filter(k => v.done.some(c => (c.run.deferred ? '暂时不修' : c.status === 'incomplete' ? '没做成' : c.status === 'completed' ? '跑完' : '') === k));
-    const dots = { 跑完: '绿点跑完', 没做成: '红点没做成', 暂时不修: '灰点暂时不修' };
+    const doneKinds = ['跑完', '没做成', '暂时不修', '没查'].filter(k => v.done.some(c => (c.run.deferred ? '暂时不修' : c.run.away ? '没查' : c.status === 'incomplete' ? '没做成' : c.status === 'completed' ? '跑完' : '') === k));
+    const dots = { 跑完: '绿点跑完', 没做成: '红点没做成', 暂时不修: '灰点暂时不修', 没查: '灰点笔记本没连上、这周没查' };
     const kindsNote = doneKinds.length && !(doneKinds.length === 1 && `${doneKinds[0]}的` === doneWhat)
       ? `<p class="tp-small au-kindsnote">已经结束的轮次：${doneKinds.map(k => dots[k]).join('，')}。</p>` : '';
     // 按钮和标题上的数是轮数（后台两张列表的 total），自动修理同一件的几轮收在一张卡里，卡片张数会少：都读完了、张数确实少时，标题下面说一句（复查挑过对不上）
@@ -527,7 +530,7 @@
     const r = d.results_7d || {};
     // 没有数时后台说了为什么空（如翻译官没登记项目），就照写那句。
     const cell = (label, value, unit, tail, key, why) => `<div class="au-win"><p class="au-win__label">${label}</p>
-      ${known(value) ? `<p class="tp-big">${big(value, 'win-' + key)}<small>${unit}</small></p>${tail ? `<p class="au-win__tail">${tail}</p>` : ''}`
+      ${known(value) ? `<p class="tp-big">${big(value, 'win-' + key)}<small>${unit}</small></p>${tail ? `<p class="au-win__tail">${wordsIn(tail)}</p>` : ''}`
         : why ? `<p class="tp-big tp-fog">—</p><p class="au-win__tail">${why}</p>` : '<p class="tp-big tp-fog">—</p>'}</div>`;
     const translatorWhy = F(r.translator_versions_missing ?? list(d.categories).find(c => c.id === 'translator')?.result_7d?.missing_reason, '为什么空着');
     return `<section class="tp-panel au-wins" id="results"><div class="tp-panel__head"><h2>近 7 天替${you()}做成了</h2><span class="tp-asof">截至 ${esc(when(r.at || d.at))}</span></div>
@@ -641,8 +644,12 @@
     const live = v.live.find(x => x.category === c.id)?.run;
     const waiting = F(st.waiting_for ?? c.waiting_for, '在等什么');
     let tone = 'idle', main, sub = F(c.schedule_text, '排期说明');
-    if (p) { tone = 'warn'; main = `停着：${pauseText(p)}`; main += checks(p.check_count, main); }
-    else if (pr && (pr.headline || pr.title || pr.text)) {
+    if (p) {
+      tone = 'warn';
+      const reset = p.reason !== 'login' && when(p.reset_at);
+      main = p.reason === 'login' ? '停着 · 登录过期，登录后接着跑'
+        : `停着 · 额度用完，${reset ? `<span class="au-nobr">${esc(reset)}</span> 重置后接着跑` : '恢复后接着跑'}`;
+    } else if (pr && (pr.headline || pr.title || pr.text)) {
       const { title, detail = [], version } = problemCopy(d, pr, c.id);
       const headline = F(title, '哪里坏了');
       const name = F(c.title, '类别'), prefix = `${name} · `;
@@ -688,19 +695,28 @@
   }
   const keepDates = html => html.replace(/<[^>]*>|(?:\d{1,2}-\d{1,2}|\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
-  // 分隔用的“·”跟后一项走：点后的空格换成不断行的，折行时“·”落到下一行开头，不挂在行尾（M1573）
-  const dotNext = html => html.replace(/ · /g, ' ·&nbsp;');
+  const dotNext = html => html.replace(/ · /g, ' ' + T.lineDot);
   const categoryReadings = new Map();
   const expandedResults = new Set();
   const resultSentences = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
   const categoryReading = (c, key, value, at = state?.shownAt || state?.data?.at) => P.reading(categoryReadings, c.id + ':' + key, value, at);
+  // 同一行「现在」有没有把这一轮为什么没做成说清（页内说明「已定」那条）：翻译官那格就是把这一轮那句原因拆开写；
+  // 别的类「现在」写事项或毛病的标题，标题本身写着这一轮的原因才算说清。没说清的，「上次结果」照常写原因和时间
+  // （M807：AI 约好的事「现在」写的是事项标题，原来只要编号对上就只写“这一轮没做成”，原因和时间都丢了）
+  const flat = value => U.fieldText(value, viewer).replace(/\s+/g, '').replace(/[。.]$/u, '');
+  function nowSaysWhy(d, c, p, r) {
+    const why = flat(r.text);
+    if (!why) return true;   // 回包里这一轮没带原因（旧轮、后台还没装）：照原来的兜底只写“这一轮没做成”
+    const copy = problemCopy(d, p, c.id);
+    return copy.whole ? flat(p.text) === why : [copy.title, ...(copy.detail || [])].map(flat).join('').includes(why);
+  }
   // 回两样：格子里的字，和窄窗点开时接在这一行下面的全文那一行（没有可展开的字就是空）
-  function lastCell(c, problem) {
+  function lastCell(d, c, problem) {
     const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const today = todayText(c);
     if (!r) return [`${today ? `<small>${today}</small>` : ''}<span class="tp-muted">${r === false ? '最近没有运行记录' : '—'}</span>`, ''];
     const once = r.counts_as_round === false || r.run_id === problem?.run_id && problem?.counts_as_round === false;
-    if (r.success === false && r.run_id && r.run_id === problem?.run_id) {
+    if (r.success === false && r.run_id && r.run_id === problem?.run_id && nowSaysWhy(d, c, problem, r)) {
       const at = clock(r.started_at || r.at);
       return [`${today ? `<small class="au-today">${today}</small>` : ''}<span class="au-last-summary">${at ? esc(at) + ' ' : ''}${once ? '那次没做成' : '这一轮没做成'}${P.readingNote(old)}</span>`, ''];
     }
@@ -708,7 +724,7 @@
     const bare = s => s.trim().replace(/[。.]$/, '');
     const duplicate = typeof headline === 'string' && typeof r.text === 'string' && bare(headline) === bare(r.text);
     const result = c.id === 'translator' ? R.oneVersion(r.text) : r.text;
-    const detail = [today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' ·&nbsp;');
+    const detail = [today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' ' + T.lineDot);
     const words = duplicate ? '' : dotNext(keepDates(F(result, '上次结果')));
     const copy = once ? words.replace('这一轮没做成', '那次没做成') : words;
     const text = c.id === 'auto-repair' ? copy.replace(/\p{Script=Han}{5,8}[。！？]$/u, '<span class="au-nobr">$&</span>') : copy;
@@ -752,8 +768,8 @@
     const [model, effort] = [choice.model, choice.effort].filter(Boolean).map(esc);
     const family = R.agentsPath(R.familyOf(choice));
     const arrow = family ? '&nbsp;›' : '';
-    // 型号一整块；“·”跟档位和箭头在一起，窄栏折在点前面（M1573，原来 M902 是折在点后面）
-    const text = effort ? `<span class="au-nobr">${model}&#8239;</span><wbr><span class="au-nobr">· ${effort}${arrow}</span>` : `<span class="au-nobr">${model}${arrow}</span>`;
+    // 型号一整块；档位和箭头一起走。
+    const text = effort ? `<span class="au-nobr">${model}&#8239;</span><wbr><span class="au-nobr">${T.lineDot}${effort}${arrow}</span>` : `<span class="au-nobr">${model}${arrow}</span>`;
     return (family ? link(family, text) : text) + (old ? ` <span class="au-nobr">${P.readingNote(old)}</span>` : '');
   }
   // 类别表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页。
@@ -764,7 +780,7 @@
     return `<section class="tp-panel au-board" id="types">
       <table class="tp-table au-table"><thead><tr><th scope="col">任务</th><th scope="col">现在</th><th scope="col">上次结果</th><th scope="col">近 30 天</th><th scope="col">用谁</th><th scope="col">开关</th><th scope="col" aria-label="进这一类"></th></tr></thead>
       <tbody>${cats.map(c => {
-        const g = c.how_to || {}, p = pauseOf(d, c.id), [last, full] = lastCell(c, !p && c.problem);
+        const g = c.how_to || {}, p = pauseOf(d, c.id), [last, full] = lastCell(d, c, !p && c.problem);
         return `<tr id="cat-${c.id}" data-row="${c.id}" class="au-row${p ? ' is-paused' : ''}" data-mode="${esc(mode(c) || '')}">
           <th scope="row"><a class="au-name" href="${esc(catPath(c.id))}"><b>${P.keepWords(F(cn(c.title, c.id)))}</b><span>${wordsIn(esc(g.short || ''))}</span></a><a class="au-how" href="${esc(howPath(c.id))}">怎么干&nbsp;›</a></th>
           <td class="au-nowcell">${nowCell(d, c, v)}</td><td class="au-last">${last}</td><td>${trendCell(c)}</td><td class="au-model">${modelCell(c)}</td>
@@ -849,6 +865,7 @@
       summary.classList.toggle('is-clipped', long && button.getAttribute('aria-expanded') !== 'true');
       button.hidden = !long && !summary.querySelector('[data-last-preview]');
     }
+    T.fitDots(page.root, '.au-now b, .au-now small, .au-last, .au-model, .au-full');
   }
   function automationReading(d) {
     const row = d?.automatic_results?.['06'];

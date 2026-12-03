@@ -412,6 +412,8 @@
       // 电脑已经同意、链接也用掉了，是这个浏览器存不下（无痕窗口、禁了网站存储这类）
       return '电脑同意了，但这个浏览器存不下配对（可能是无痕窗口或禁了网站存储），换个正常窗口再让 AI 发一个链接';
     }
+    if ([403, 429].includes(response.status) && body?.error === 'public_request_rate_limited') return '点得太快了，电脑没处理这次配对，这条链接还能用，稍后再点';
+    if ([403, 429].includes(response.status) && body?.error === 'public_origin_not_allowed') return '电脑没处理这次配对，请从实况重新打开这条链接';
     // 兑换时个人资料没解锁、无限制授权也没开（403），或读不到授权状态（503）：电脑没用掉这条链接，照实说
     const refused = {
       cockpit_pair_authorization_required: '要先在电脑上解锁个人资料或开着无限制授权，才能把这台加成可信设备；这条链接还能用',
@@ -493,7 +495,9 @@
     const r = e.reading;
     if (r && e.data === null && e.warming && e.listeners.size) {
       clearTimeout(r.retry);
-      r.retry = later(() => { if (!document.hidden && e.reading === r) read(e); }, Math.min(15000, 2000 * 2 ** r.tries++));
+      const wait = Math.min(15000, 2000 * 2 ** r.tries++);
+      r.retryAt = Date.now() + wait;
+      r.retry = later(() => { if (!document.hidden && e.reading === r) read(e); }, wait);
       return;
     }
     e.answered = true;
@@ -539,7 +543,14 @@
       shownAt: resourceAt, failingSince, cutoffAt: upTo, publicPaused, offline: disconnected, warming: !publicPaused && e.warming,
       text, reason, hostOff: off, silent, pageAt: disconnected ? shownUpTo() : null,
       pageAtText: disconnected && shownUpTo() ? shortStamp(shownUpTo()) : '',
-      pageText: disconnected ? line(shownUpTo()) : pairNotice, pairNotice, phase: stage, say, conn };
+      pageText: disconnected ? line(shownUpTo()) : pairNotice, pairNotice, phase: stage, say, conn,
+      nextAt: publicPaused ? null : nextReadAt(e), readFailed: !publicPaused && !!e.failure };
+  }
+  // 这一份下次几点再读（M1568：首页 AI 对话卡写“HH:MM 再读”）：读失败等已安排的重试，还在准备等既有的退避，其余按到期轮询；
+  // 只把已有的安排报出来，不另排时间；已经过了的（正在读）不报
+  function nextReadAt(e) {
+    const at = e.failure?.retryAt ?? e.reading?.retryAt ?? (e.requestedAt ? e.requestedAt + pollEvery(e) * 1000 : null);
+    return at > Date.now() ? new Date(at).toISOString() : null;
   }
   function connInfo() {
     if (publicPaused) return { stage: 'paused' };
@@ -588,6 +599,10 @@
     return { ...state, say, data: publicPaused ? null : data, fallbackNote: note,
       meta: { ...state.meta, fallbackNote: note } };
   }
+  // 正文现在是哪一版：暂停公开、随站正文一律是公开版；手上有数照这份数的受众；没数时只认这一份自己回包说的，还没回过就是还不知道
+  const shownVersion = (e, state) => state.publicPaused || state.meta.source === 'fallback' ? 'public'
+    : state.data !== null ? (state.meta.viewer?.kind === 'owner' ? 'owner' : 'public')
+    : e.answeredViewer ? (e.answeredViewer === 'owner' ? 'owner' : 'public') : null;
   function emit(e, onlyPhase = false) {
     const usingBackup = !!backupAllowed();
     if (usingBackup) loadFallback();
@@ -602,6 +617,8 @@
     document.documentElement?.classList?.toggle('live-offline', offline());
     window.LiveLight?.offline(offline());
     window.LiveUI?.connection?.(state);
+    // 右上角写正文现在是哪一版（本人 12-03 02:25，M1619）：只认本页主数据这一份，旁路读口回得再晚也不改
+    if (isMain(e) && e.listeners.size && e.token === device()) window.LiveView?.shown?.(shownVersion(e, state));
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
       const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}`;
@@ -645,6 +662,8 @@
     storedViewer(e.identity, viewer);
     if (viewer.kind !== e.viewer.kind) forgetData(e);
     e.viewer = viewer;
+    // 这一份自己回包说的受众；右上角的版本只认它，别的读口代填的、上次存下的都不算（M1619）
+    e.answeredViewer = viewer.kind;
     if (ownerConfirmed && liveHome) {
       // 首页主包未答时，独立读口也能证实这是本人版。
       const main = currentEntries().find(other => other !== e && overview(other) && other.listeners.size &&
@@ -656,7 +675,7 @@
       for (const other of entries.values()) {
         if (other.identity !== e.identity) continue;
         if (other !== e && other.viewer.kind === 'owner') {
-          other.viewer = viewer;
+          other.viewer = viewer; other.answeredViewer = viewer.kind;
           forgetData(other); clearFailure(other);
           if (itemDetail(other)) other.status = 403;
           emit(other);
@@ -794,6 +813,7 @@
     const delays = notListening ? [2000, 2000, 2000, 2000, 6000] : [2000, 4000];
     const delay = f.tries < delays.length ? delays[f.tries] : RETRY_MS;
     f.tries++;
+    f.retryAt = Date.now() + delay;
     f.retry = later(() => { if (!document.hidden && e.token === device() && e.failure === f) read(e); }, delay);
     if (backupPages && offline()) { emit(e); if (backupAllowed()) await fallback; }
   }
@@ -1160,7 +1180,6 @@
     if (!token || token !== viewerToken) return { ok: false, text: site ? '请先连接电脑，再打开这项内容' : '本机预览不能打开电脑上的文件，请从正式实况打开' };
     if (!itemId || !target) return { ok: false, text: '没有可打开的目标，请重读后再试' };
     const antigravity = target === 'conversation' && /^antigravity:/i.test(itemId);
-    const itemPage = /^\/live\/(?:items?\/)?$/.test(location.pathname);
     const unconfirmed = { ok: false, text: '电脑还没确认打开结果，请先在电脑上核对' };
     try {
       const url = site ? 'https://mcp.wly0829.cn/computer-access/api/cockpit/open' : '/__computer/cockpit/open';
@@ -1178,15 +1197,15 @@
       }
       const antigravityError = typeof body?.error === 'string' && body.error.startsWith('antigravity_');
       const fixed = response.status === 503 && target === 'conversation' && antigravityError && antigravityOpenMessages[body.error];
-      if (itemPage && (body?.completion_unknown === true || response.ok && body?.status !== 'pass' ||
-          response.status >= 500 && !fixed && body?.status !== 'error')) return unconfirmed;
+      if (body?.completion_unknown === true || response.ok && body?.status !== 'pass' ||
+          response.status >= 500 && !fixed && !(response.status === 503 && body?.error === 'cockpit_desktop_unavailable')) return unconfirmed;
       const text = fixed ? fixed.find(message => message === body.message?.replaceAll?.('主驾驶', '台式机')) || fixed[0]
         : !antigravity && !antigravityError && ![404, 503].includes(response.status) && typeof body?.message === 'string' && /[一-鿿]/.test(body.message) ? body.message : '';
       return { ok: response.ok, text: text || (response.ok ? '已在电脑上打开'
         : response.status === 403 ? '设备已失效，没打开，请重新连接电脑'
         : response.status === 404 ? '目标已不存在，没打开，请重读后再试'
         : response.status === 429 ? '点得太快了，没打开，稍后再试' : '电脑没打开，稍后再试') };
-    } catch { return itemPage ? unconfirmed : { ok: false, text: '连不上电脑，没打开，稍后再试' }; }
+    } catch { return unconfirmed; }
   }
   async function automationSetting(data) {
     await pairing;

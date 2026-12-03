@@ -21,7 +21,9 @@
   const parse = at => typeof at === 'string' && Date.parse(at);
   const time = at => parse(at) && at.length > 10 ? minute.format(new Date(at)) : '';
   const say = (label, value) => value ? label + ' ' + value : '';
-  const numbers = (value, labels) => join(...Object.entries(labels).map(([key, name]) => say(name, number(value[key]))));
+  const numberParts = (value, labels) => Object.entries(labels).map(([key, name]) => say(name, number(value[key]))).filter(Boolean);
+  const numbers = (value, labels) => join(...numberParts(value, labels));
+  const keepParts = parts => U.dottedParts(parts.map(text => `<span class="live-parts__keep">${esc(text)}</span>`));
   const task = key => '/live/task/?id=task-' + {
     nightly: 'a0f1e885d401f70a9b57e87f', governance: '0178e14375c388a4e0737b81', cleanup: 'ef6d2a31e84f3a8a5b28e7a8',
   }[key];
@@ -62,6 +64,9 @@
       (tail ? '<span class="pc-nowrap">' + esc(tail) + ' ' + arrow + '</span>' : ' ' + arrow) + '</a>';
   };
   const links = (...items) => items.some(Boolean) ? '<div class="pc-links">' + items.filter(Boolean).join('') + '</div>' : '';
+  // 自动修理多久一轮照后台 dispatch.interval_seconds 写（M1617）；没给写待补读数，不写死
+  const dispatchEvery = s => !(Number.isFinite(s) && s > 0) ? '每轮间隔待补读数'
+    : s % 3600 === 0 ? `每 ${s / 3600} 小时一轮` : s % 60 === 0 ? `每 ${s / 60} 分钟一轮` : `每 ${s} 秒一轮`;
 
   function recentArtifacts(viewer, route, stamp, guarded) {
     const pack = artifactViews.get(viewer);
@@ -177,9 +182,11 @@
       ['runtimes', 'PowerShell', '#runtimes'], ['startup', '开机启动', '#startup']]
       .map(([key, label, hash]) => jump(addresses.env + hash, say(label, number(metric(key).count)) || label));
     const maintenanceState = ({ pass: '通过', fail: '未通过' })[maintenance.status], nextGovernance = format(governance.next_run_at);
+    const differences = U.dottedParts(Object.entries({ task_differences: '任务清单差', task_added: '新增', task_changed: '变化', task_removed: '移除', startup_differences: '开机启动差' })
+      .map(([key, label]) => say(label, number(reconcile[key]))).filter(Boolean).map(text => `<span class="live-parts__keep">${esc(text)}</span>`));
     const register = '<div class="pc-stats">' + counts + '</div>' + small(at('registry', '登记变化时更新')) +
       row(title('上次对账') + small(format(metric('reconciliation').at)),
-        paragraph(numbers(reconcile, { task_differences: '任务清单差', task_added: '新增', task_changed: '变化', task_removed: '移除', startup_differences: '开机启动差' })),
+        differences && `<p>${differences}</p>`,
         links(rec('governance', '对账逐项', '条'))) +
       row(title('软件治理'), (maintenanceState ? tag(maintenanceState, maintenance.status === 'pass' ? 'ok' : 'bad') : '') +
         paragraph(join(maintenance.execution_status === 'error' && '运行有错误', say('后续', amount(maintenance.attention, '项')))) +
@@ -212,7 +219,8 @@
         lineGroup(say('本轮开始', format(nightly.started_at)), join(stage, say('已完成', amount(nightly.completed_count, '项')))) +
         links(nightlyNext && jump(task('nightly'), '下次 ' + nightlyNext)) +
         small(resultAt && say(thisResult ? '本轮结果截至' : '最近完成的一轮截至', format(resultAt))) +
-        paragraph(join(numbers(scope, { checked: '查过', unconfigured: '没有自检' }), numbers(result, { passed: '通过', failed: '未通过', unknown: '未知' }))) +
+        `<p>${keepParts([...numberParts(scope, { checked: '查过', unconfigured: '没有自检' }),
+          ...numberParts(result, { passed: '通过', failed: '未通过', unknown: '未知' })])}</p>` +
         links(rec('nightly_progress', '逐项目进度', '条')), small(at('nightly_schedule'))) +
       row(title('诊断现场'), paragraph(numbers(freeze, { retained: '现存', week: '近 7 天', partial: '不完整' })) +
         small(blackbox && join(blackbox, at('blackbox_retained_span'))),
@@ -258,12 +266,12 @@
       ['pwsh7', 'git', 'python'].map(key => managed.get(key)).filter(item => item && U.fieldText(item.current_version, viewer))
         .map(item => managedTool(U.fieldText(item.name, viewer), U.fieldText(item.current_version, viewer), format(item.current_observed_at))).join('');
 
-    const limits = numbers(v('delivery_watch'), { not_started_minutes: '没开工（分）', ended_grace_minutes: '收尾等（分）', max_silence_minutes: '没结果（分）' });
+    const limits = keepParts(numberParts(v('delivery_watch'), { not_started_minutes: '没开工（分）', ended_grace_minutes: '收尾等（分）', max_silence_minutes: '没结果（分）' }));
     const duty = row(title('故障收件箱') + small(at('inbox')), paragraph(numbers(v('inbox'), { changes: '变化记录', record_only: '只留本机', recovered: '恢复记录' }))) +
       row(title('上轮 AI 体检') + small(at('inspection')), paragraph(numbers(v('inspection'), { fixed: '修好', closed: '关闭', following: '继续跟进' }))) +
-      row(title('定时任务提醒时限'), limits && `<p>${signalWords(limits)}</p>`, small(at('delivery_watch'))) +
+      row(title('定时任务提醒时限'), limits && `<p>${limits}</p>`, small(at('delivery_watch'))) +
       row(title('现存自动任务结论'), paragraph(amount(v('automation_receipts'), '份'))) +
-      row(title('故障自动接手'), links(jump(addresses.auto, '现在由自动任务里的“自动修理”', '接手，每 5 分钟一轮'))) +
+      row(title('故障自动接手'), links(jump(addresses.auto, '现在由自动任务里的“自动修理”', `接手，${dispatchEvery(data.dispatch?.interval_seconds)}`))) +
       links(jump('/pcconfig/incidents.html', '讲解：故障值班'));
 
     const clean = v('cleanup'), health = v('collector_health'), gpu = v('gpu_lease'), signals = v('source_evidence');

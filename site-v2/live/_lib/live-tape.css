@@ -85,6 +85,8 @@ a.tp-ticker__item:hover { color: #fff; }
 .tp-head__side { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 18px; font-size: 14px; color: #57564f; }
 .tp-note { margin: 0 0 12px; padding: 10px 16px; border-radius: 10px; background: var(--tp-amber-soft); font-size: 14px; line-height: 22px; color: #6b4a00; }
 .tp-note[data-tone="off"] { background: rgb(20 20 19 / .05); color: #57564f; }
+.tp-line-dot.is-folded { font-size: 0; }
+.tp-line-dot.is-folded::after { content: "\A"; white-space: pre; }
 
 /* ============ 块 ============ */
 .tp-panel {
