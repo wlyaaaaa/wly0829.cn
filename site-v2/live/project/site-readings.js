@@ -193,6 +193,11 @@
     return { el, anchor };
   };
   const gallery = holder('gallery'), documents = holder('documents');
+  // 来访人明细还没到（加载中、正在重试）时卡里先放跟明细里一样的标题，状态写在标题下面；明细一到这块就收起，标题位置不动（M1621）。
+  // 这张卡只在正文确认是本人版时才有，所以标题不用等回包。样子照明细自己的标题（PCConfig owner_site_ui 的 .list-head h1），见 site-readings.css。
+  documents.el.prepend(Object.assign(document.createElement('div'), { className: 'site-documents__head', role: 'heading',
+    innerHTML: `<svg class="site-documents__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons.people}"/></svg>来访人 <span class="site-documents__tag">访客看不到</span>` }));
+  documents.el.firstChild.setAttribute('aria-level', '3');
   document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/live/project/site-readings.css' }));
   function adapt(data) {
     const headline = typeof data.headline === 'string' ? data.headline : data.headline?.id;
