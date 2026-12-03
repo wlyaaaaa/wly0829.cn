@@ -365,8 +365,9 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .b6-hosts--band:has(> li:last-child > .b6-band--gap) + .b6-band-axis { margin-top: 8px; }
 .b6-band { position: relative; display: block; flex: 1 1 100%; height: 24px; margin-top: 2px; border-bottom: 1px solid #d3d8d5; text-decoration: none !important; }
 .b6-band__bars { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--end, 100%)) 0 0); }
+/* 浅色那截同色少掺白（62:38），顶上一道 1 像素家色细边：Claude 的浅橙跟卡中间的暖黄底同色系，不加读不出深浅两截 */
 .b6-band__bars > i { position: absolute; bottom: 0; width: calc(100% / 96 - 1.5px); min-height: 2px; border-radius: 1px 1px 0 0;
-  background: linear-gradient(to top, var(--host) var(--talk), color-mix(in srgb, var(--host) 50%, #fff) 0); }
+  background: linear-gradient(to top, var(--host) var(--talk), color-mix(in srgb, var(--host) 62%, #fff) 0); box-shadow: inset 0 1px 0 var(--host); }
 .b6-band__now { position: absolute; top: -3px; bottom: -1px; width: 2px; translate: -50% 0; border-radius: 1px; background: #00A650; pointer-events: none; }
 .b6-band--gap { display: flex; align-items: flex-end; height: auto; min-height: 24px; border: 0; color: #4a5756; font-size: 12.5px; line-height: 18px; }
 .b6-band-axis { position: relative; height: 44px; border-top: 1px solid #bcc3c0; color: #4a5756; font-size: 12.5px; line-height: 18px; }
@@ -384,6 +385,7 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .b6-body .b6-band-legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 16px; margin: 0 0 8px; color: #4a5756; font-size: 12.5px; line-height: 18px; }
 .b6-band-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: #5f6866; vertical-align: -1px; }
 .b6-band-legend i[data-kind="auto"] { background: #c6cbc9; }
+.b6-body .b6-band-none { margin: -2px 0 8px; color: #4a5756; font-size: 12.5px; line-height: 18px; }
 @media (max-width: 1024px) { .b6-band__bars > i { width: calc(100% / 96 - 1px); } }
 .b6-empty { margin: 14px 0 10px; font-size: 16px; color: #0a532b; font-weight: 600; }
 /* 这两张卡每家一行、跟得最久一整句要宽一点：字让开得少一点，伸进画朝玻璃那一侧已经淡没的地方 */
