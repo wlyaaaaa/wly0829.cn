@@ -1,23 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 492" width="900" height="492" role="img" aria-labelledby="s07n-title s07n-desc">
   <title id="s07n-title">什么事叫我们、怎么叫，送不到时怎么补</title>
-  <desc id="s07n-desc">对话里要我们答的，手机响，回原对话答；真要我们离开对话去办的，登进“等你的事”，手机和邮件同时到，AI 核实办完才关；AI 自己能办的、正常等待和例行检查，不响，同一件事也不响两遍。手机 2 分钟没送到补邮件，邮件也没送到，实况上记一条。派出去的助手和自动任务不直接叫我们，只发留言或登卡，修好就撤。右边是手机锁屏上的三条示意通知。</desc>
+  <desc id="s07n-desc">对话里 AI 提问或交出结果，手机响，回原对话看或答；真要我们离开对话去办的，登进“等你的事”，手机和邮件同时到，AI 核实办完才关；AI 自己能办的、正常等待和例行检查，不响，同一件事也不响两遍。手机 2 分钟没送到补邮件，邮件也没送到，实况上记一条。派出去的助手和自动任务不直接叫我们，只发留言或登卡，修好就撤。右边是手机锁屏上的三条示意通知。</desc>
   <style>
     .s07n-clock { font-size: 40px; font-weight: 300; fill: var(--v-ink); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
     .s07n-stop { fill: none; stroke: var(--v-faint); stroke-width: 1.25; stroke-linecap: round; }
   </style>
 
-  <!-- 一、对话里要我们答的 -->
-  <text x="28" y="84" class="v-t v-t--b">对话里要我们答的</text>
-  <text x="28" y="101" class="v-g">就在那个对话里问</text>
+  <!-- 一、对话里提问或交出结果 -->
+  <text x="28" y="84" class="v-t v-t--b">对话里的提问和结果</text>
+  <text x="28" y="101" class="v-g">就在那个对话里</text>
   <path class="v-l" d="M230,88 L410,88"/>
   <path class="v-l v-l--we" d="M410,88 L590,88"/>
   <circle class="v-a" cx="230" cy="88" r="6"/>
   <circle class="v-w" cx="410" cy="88" r="6"/>
   <circle class="v-w" cx="590" cy="88" r="6"/>
-  <text x="230" y="72" class="v-t" text-anchor="middle">AI 提问</text>
+  <text x="230" y="72" class="v-t" text-anchor="middle">AI 提问或交出结果</text>
   <text x="410" y="72" class="v-t" text-anchor="middle">手机响</text>
   <text x="410" y="112" class="v-g" text-anchor="middle">人不在电脑前、夜里也照常响</text>
-  <text x="590" y="72" class="v-t" text-anchor="middle">回原对话答</text>
+  <text x="590" y="72" class="v-t" text-anchor="middle">回原对话看或答</text>
 
   <!-- 二、真要我们离开对话去办的 -->
   <text x="28" y="174" class="v-t v-t--b">真要我们离开对话去办的</text>
@@ -85,7 +85,7 @@
   <text x="713" y="183" class="v-t v-t--b">等你回答｜原理页配图</text>
   <text x="713" y="202" class="v-g">两张配图先改哪一张？</text>
   <rect class="v-fill-p" x="701" y="224" width="168" height="56" rx="12"/>
-  <text x="713" y="247" class="v-t v-t--b">做完了｜原理页配图</text>
+  <text x="713" y="247" class="v-t v-t--b">已回复｜原理页配图</text>
   <text x="713" y="266" class="v-g">第 7 节的表换成了机制图</text>
   <rect class="v-fill-p" x="701" y="288" width="168" height="56" rx="12"/>
   <text x="713" y="311" class="v-t v-t--b">急·5分钟｜网站发布</text>
