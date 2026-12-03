@@ -1,5 +1,4 @@
 /* 实况 · 自动任务（新版）：版式。共用的行情屏样子在 /live/_lib/live-tape.css；原来的单件活、小类、按项目看仍用 page.css（在 /live/automation/work/）。 */
-::highlight(au-folded-dot) { color: transparent; }
 
 .page--automation-board .tp-head { flex-wrap: wrap; row-gap: 0; }
 .page--automation-board .tp-head__side { margin-inline-start: auto; text-align: right; }

@@ -42,7 +42,7 @@
   const F = (v, name) => T.field(v, viewer, name);
   const P = window.AutomationPresentation, notices = P.settingNotices();
   // 总览排期和短提示的常用词有时被浏览器切错，先用现有的整词样式保护。
-  const wordsIn = html => P.keepWords(R.asOwner(html, viewer).replace(/<[^>]*>|重置|接着跑|登录|回执|台式机|问题/gu,
+  const wordsIn = html => P.keepWords(R.asOwner(html, viewer).replace(/<[^>]*>|重置|接着跑|登录|回执|远控|台式机|问题/gu,
     word => word.startsWith('<') ? word : `<span class="au-nobr">${word}</span>`));
   const ledIn = html => P.keepWords(R.asOwner(html, viewer), 'led');   // 总览“上次结果”：横屏也按单字规则切（见 presentation.js wordsIn）
   const cn = (v, id) => id === 'message-review' ? R.catName(id, viewer)
@@ -695,8 +695,7 @@
   }
   const keepDates = html => html.replace(/<[^>]*>|(?:\d{1,2}-\d{1,2}|\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
-  // 点跟后一项一起排，折行处由 measureResults 隐藏点，不改变字的位置。
-  const dotNext = html => html.replace(/ · /g, ' ·&nbsp;');
+  const dotNext = html => html.replace(/ · /g, ' ' + T.lineDot);
   const categoryReadings = new Map();
   const expandedResults = new Set();
   const resultSentences = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
@@ -770,7 +769,7 @@
     const family = R.agentsPath(R.familyOf(choice));
     const arrow = family ? '&nbsp;›' : '';
     // 型号一整块；档位和箭头一起走。
-    const text = effort ? `<span class="au-nobr">${model}&#8239;</span><wbr><span class="au-nobr">· ${effort}${arrow}</span>` : `<span class="au-nobr">${model}${arrow}</span>`;
+    const text = effort ? `<span class="au-nobr">${model}&#8239;</span><wbr><span class="au-nobr">${T.lineDot}${effort}${arrow}</span>` : `<span class="au-nobr">${model}${arrow}</span>`;
     return (family ? link(family, text) : text) + (old ? ` <span class="au-nobr">${P.readingNote(old)}</span>` : '');
   }
   // 类别表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页。
@@ -866,22 +865,7 @@
       summary.classList.toggle('is-clipped', long && button.getAttribute('aria-expanded') !== 'true');
       button.hidden = !long && !summary.querySelector('[data-last-preview]');
     }
-    if (!CSS.highlights) return;
-    const folded = new Highlight();
-    for (const cell of page.root.querySelectorAll('.au-nowcell, .au-last, .au-model, .au-full')) {
-      const words = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), before = new Range();
-      const pattern = cell.classList.contains('au-model') ? /^· /g : /·(?=\u00a0)/g;
-      for (let node; (node = words.nextNode());) for (const { index } of node.data.matchAll(pattern)) {
-        const dot = new Range();
-        dot.setStart(node, index); dot.setEnd(node, index + 1);
-        const box = dot.getBoundingClientRect();
-        if (!box.width) continue;
-        before.selectNodeContents(cell); before.setEnd(node, index);
-        const prev = [...before.getClientRects()].filter(r => r.width).at(-1);
-        if (!prev || Math.abs(prev.top - box.top) >= box.height / 2) folded.add(dot);
-      }
-    }
-    CSS.highlights.set('au-folded-dot', folded);
+    T.fitDots(page.root, '.au-now b, .au-now small, .au-last, .au-model, .au-full');
   }
   function automationReading(d) {
     const row = d?.automatic_results?.['06'];

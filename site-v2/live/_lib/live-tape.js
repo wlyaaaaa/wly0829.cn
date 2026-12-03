@@ -235,6 +235,19 @@
     return true;
   };
 
-  window.LiveTape = { HOSTS, TONE, list, known, stamp, clock, day, dayKey, when, int, dec, pct, hours, duration, ms, path, link, fog, field, plain, you: U.you,
+  const lineDot = '<span class="tp-line-dot" aria-hidden="true">·&nbsp;</span>';
+  // 先照原宽度排一次。折了的点换成换行，点和空格都不再占下一行的宽度。
+  function fitDots(root, scope) {
+    const dots = [...root.querySelectorAll('.tp-line-dot')];
+    dots.forEach(dot => dot.classList.remove('is-folded'));
+    const before = new Range();
+    dots.filter(dot => {
+      before.selectNodeContents(dot.closest(scope) || dot.parentElement);
+      before.setEndBefore(dot);
+      const prev = [...before.getClientRects()].filter(r => r.width).at(-1), box = dot.getBoundingClientRect();
+      return box.width && (!prev || Math.abs(prev.top - box.top) >= box.height / 2);
+    }).forEach(dot => dot.classList.add('is-folded'));
+  }
+  window.LiveTape = { HOSTS, TONE, list, known, stamp, clock, day, dayKey, when, int, dec, pct, hours, duration, ms, path, link, fog, field, plain, you: U.you, lineDot, fitDots,
     hostOf, count, big, ticker, ring, line, columns, posneg, niceMax, boot, viewerOf, stateNote, placeholder, paint, keep, reveal, esc };
 })();
