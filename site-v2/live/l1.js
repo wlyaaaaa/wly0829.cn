@@ -177,14 +177,19 @@
       const gap = parseFloat(getComputedStyle(columns[0]).rowGap) || 0;
       // 手机沿用固定宽度的双栏外观，条数上限仍按设备屏幕判断。
       const narrowTouch = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) <= 700;
-      applyBalancedCounts(balanceDesktopCards(gap, !narrowTouch, alignTops), anchor);
+      const fill = !lastState?.offline && [...previewCards, cards.backups, cards.automation]
+        .every(card => !card.matches('.card--empty,.card--warming'));
+      applyBalancedCounts(balanceDesktopCards(gap, !narrowTouch, alignTops, fill), anchor);
       sizeChatReplies(cards.chats, expandedReplies);
       alignHomeCardTops(alignTops);
       const [left, right] = columns.map(({ lastElementChild: card }) => card.offsetTop + card.offsetHeight);
       const diff = left - right;
       // 窄双栏已经齐顶，不再从备份上方撑高对话卡：哪栏短，就撑高这栏齐顶的那张（备份或计划任务）。
       const card = (alignTops ? topPair : previewCards)[Number(diff > 0)];
-      if (diff && Math.abs(diff) <= maxBalancePadding) card.style.minHeight = (card.offsetHeight + Math.abs(diff)) + 'px';
+      const rest = Math.abs(diff);
+      const padLimit = lastState?.offline ? maxBalancePadding : fill ? maxBalancePadding + alignTolerance : 0;
+      if (rest && rest <= padLimit)
+        card.style.minHeight = (card.offsetHeight + Math.min(rest, maxBalancePadding)) + 'px';
     });
   }
   function fitCard(id, counts = shown, card = cards[id], p = parts[id]) {
@@ -226,7 +231,7 @@
       return heights.get(key);
     };
   }
-  function balanceDesktopCards(gap, allowOverflow, alignTops) {
+  function balanceDesktopCards(gap, allowOverflow, alignTops, fill) {
     const layout = columns.map(column => [...column.children]), previews = [];
     const measured = layout.map(items => items.map(card => {
       if (cardGroups[card.id]) return measurePreview(card, previews);
@@ -241,12 +246,21 @@
     const candidate = (counts, heightFrom = measured) => {
       const [left, right] = heightFrom.map(items => items.reduce((sum, height) => sum + height(counts), (items.length - 1) * gap));
       const diff = left - right, rows = keys.reduce((sum, key) => sum + counts[key], 0);
-      return { counts, diff, gap: Math.abs(diff), rows };
+      return { counts, diff, gap: Math.abs(diff), height: Math.max(left, right), rows };
     };
     const better = (a, b) => !b || Number(a.gap > alignTolerance) < Number(b.gap > alignTolerance) ||
       (a.gap <= alignTolerance && b.gap <= alignTolerance
         ? a.rows > b.rows || a.rows === b.rows && a.gap < b.gap
         : a.gap > alignTolerance && b.gap > alignTolerance && (a.gap < b.gap || a.gap === b.gap && a.rows > b.rows));
+    // 宽屏补短栏就够，不为多露几行同时把两边拉长。
+    const compact = fill && !alignTops;
+    const fits = c => c.gap <= (compact ? maxBalancePadding : alignTolerance);
+    const betterPreview = (a, b) => {
+      if (!b || !compact || !fits(a) && !fits(b)) return better(a, b);
+      if (fits(a) !== fits(b)) return fits(a);
+      const space = a.height + a.gap - b.height - b.gap;
+      return space < 0 || space === 0 && better(a, b);
+    };
     const max = key => Math.min(available[key], defaultCounts[key]);
     // 在干的对话不拿来配平高度：最多 5 行一直列全。
     // 在线时备份保持定稿的三项预览；断线时沿用原先的伸缩范围。
@@ -280,8 +294,8 @@
     function searchDefault(index, counts) {
       if (index === keys.length) {
         const c = candidate(counts);
-        if (better(c, best)) best = c;
-        if (allowOverflow && best.gap > alignTolerance) defaults.push(c);
+        if (betterPreview(c, best)) best = c;
+        if (allowOverflow && !fits(best)) defaults.push(c);
         return;
       }
       const key = keys[index];
@@ -292,7 +306,7 @@
     }
     try {
       searchDefault(0, {});
-      if (!allowOverflow || best.gap <= alignTolerance) return fitBelowAlignedTops(best.counts);
+      if (!allowOverflow || fits(best)) return fitBelowAlignedTops(best.counts);
       // 从每种默认摆法只给短侧的一张卡加行；按超出的条数逐层找，找到就不试更多。
       const queue = [], seen = new Set();
       const grow = (c, id, side, extra) => {
@@ -310,10 +324,10 @@
       for (let i = 0; i < queue.length; i++) {
         const c = queue[i];
         if (aligned && c.extra > aligned.extra) break;
-        if (better(c, best)) best = c;
-        if (c.gap <= alignTolerance) {
+        if (betterPreview(c, best)) best = c;
+        if (fits(c)) {
           const beyond = Number(c.diff > 0) !== c.side && c.gap > 0;
-          if (!aligned || c.gap < aligned.gap || c.gap === aligned.gap && !beyond && aligned.beyond) aligned = { ...c, beyond };
+          if (!aligned || (compact ? betterPreview(c, aligned) : c.gap < aligned.gap || c.gap === aligned.gap && !beyond && aligned.beyond)) aligned = { ...c, beyond };
         } else if (!aligned && Number(c.diff > 0) === c.side) {
           grow(c, c.id, c.side, c.extra + 1);
         }
@@ -1060,9 +1074,13 @@
     // 停下没归档的（出错、叫停、回完了没归档、状态不明）照改前一样列在卡上，排在在干、等你后面；几行露在外面照旧由卡高定，其余进“还有 N 个”
     const active = rows ? [...bySortAt([...colItems('working'), ...colItems('waiting')]), ...bySortAt(colItems('stopped'))] : (d.active || []).filter(c => c.state !== 'done');
     const working = board ? active.length > 0 || colTotal('working') > 0 || colTotal('waiting') > 0 : active.length > 0 || runningNow > 0 || d.waiting > 0;
-    const all = rows ? (working ? active : bySortAt(colItems('archived'))) : [...new Map((working ? active : [...d.recent || [], ...d.fallback || []]).map(c => [c.id, c])).values()].sort((a, b) => rank(a) - rank(b) || Date.parse(b.at) - Date.parse(a.at));
+    // 首页看板的归档栏可以只有总数；这种回包的已完成预览仍在 recent。
+    const recent = Array.isArray(board?.columns.archived?.items) ? bySortAt(colItems('archived')) :
+      [...new Map([...(d.recent || []), ...(d.fallback || [])].filter(c => c.state === 'done' && (!rows || c.archived === true))
+        .map(c => [c.id, c])).values()]
+        .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const all = rows ? (working ? active : recent) : [...new Map((working ? active : [...d.recent || [], ...d.fallback || []]).map(c => [c.id, c])).values()].sort((a, b) => rank(a) - rank(b) || Date.parse(b.at) - Date.parse(a.at));
     const activePreview = working ? all : [];
-    const recent = rows ? bySortAt(colItems('archived')) : [...new Map([...(d.recent || []), ...(d.fallback || [])].filter(c => c.state === 'done').map(c => [c.id, c])).values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const preview = chatPreviewRows([...activePreview, ...recent.slice(0, 13)]);
     for (const id of expandedReplies) if (!preview.some(row => row.key === id)) expandedReplies.delete(id);
     const activeEnd = activePreview.length;
