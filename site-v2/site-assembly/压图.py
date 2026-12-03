@@ -1,16 +1,18 @@
 """Prune unused assembly assets and optimize the remaining images by format."""
 import argparse
+import hashlib
 import html
 import re
 import struct
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from functools import cache as memoize
 from io import BytesIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.parse import unquote
 
-from PIL import Image
+from PIL import Image, __version__ as PILLOW_VERSION, features
 
 IMAGE_REF = re.compile(r"""(?<=["'`(])[^"'`\r\n<>(){}]+?\.(?:png|webp|jpe?g|gif|svg|avif|ico|json)\b""", re.I)
 IMAGE_EXT = {'.png', '.webp', '.jpg', '.jpeg', '.gif', '.svg', '.avif', '.ico'}
@@ -33,10 +35,7 @@ def is_lossless_webp(path):
     return False
 
 
-def replace_smaller(path, data):
-    saved = path.stat().st_size - len(data)
-    if saved <= 0:
-        return 0
+def write_atomic(path, data):
     stream = NamedTemporaryFile(dir=path.parent, delete=False)
     temporary = Path(stream.name)
     try:
@@ -45,12 +44,17 @@ def replace_smaller(path, data):
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def replace_smaller(path, data):
+    saved = path.stat().st_size - len(data)
+    if saved <= 0:
+        return 0
+    write_atomic(path, data)
     return saved
 
 
 def compress_webp(path):
-    if not is_lossless_webp(path):
-        return None
     output = BytesIO()
     with Image.open(path) as image:
         metadata = {key: image.info[key] for key in ('icc_profile', 'exif', 'xmp') if image.info.get(key)}
@@ -82,31 +86,70 @@ def compress_png(path):
     return replace_smaller(path, data)
 
 
-def compress_images(paths, *, site=None):
+def compress_images(paths, *, site=None, cache=None):
     encoders = {'.webp': compress_webp, '.png': compress_png}
     # JPEG、已有损或动图 WebP、SVG、GIF、AVIF 和 ICO 按现有编码原样发布。
     unique = {path.resolve() for path in paths if path.suffix.lower() in encoders}
     ordered = sorted(unique)
+    if cache is not None:
+        cache.mkdir(parents=True, exist_ok=True)
+        versions = (PILLOW_VERSION, features.version('webp'), zlib.ZLIB_RUNTIME_VERSION)
+        recipe = hashlib.sha256(Path(__file__).read_bytes() + repr(versions).encode('ascii'))
+
+    def compress(path):
+        suffix = path.suffix.lower()
+        if suffix == '.webp' and not is_lossless_webp(path):
+            return None, None, False
+        if cache is None:
+            return encoders[suffix](path), None, False
+        # One writer per assembly path, even when two paths start with identical bytes.
+        digest = recipe.copy()
+        digest.update(path.relative_to(site).as_posix().encode('utf-8') + b'\0')
+        with path.open('rb') as source:
+            key = hashlib.file_digest(source, lambda: digest).hexdigest()
+        entry = cache / (key + suffix)
+        if entry.is_file():
+            # 空记录表示这次编码没有缩小；只保存确实变小的副本。
+            size = entry.stat().st_size
+            return (replace_smaller(path, entry.read_bytes()) if size else 0), entry, True
+        saved = encoders[suffix](path)
+        write_atomic(entry, path.read_bytes() if saved else b'')
+        return saved, entry, False
+
+    current = set()
+    reused = encoded = 0
     with ThreadPoolExecutor(max_workers=4) as pool:
         savings = 0
         count = 0
-        for path, saved in zip(ordered, pool.map(lambda path: encoders[path.suffix.lower()](path), ordered)):
+        for path, (saved, entry, hit) in zip(ordered, pool.map(compress, ordered)):
             if saved is None:
                 continue
+            if entry is not None:
+                current.add(entry)
+            reused += hit
+            encoded += not hit
             savings += saved
             count += saved > 0
-            if site is not None:
+            if site is not None and not hit:
                 status = f'省 {saved} 字节' if saved else '未变小，原样保留'
                 print(f'压图：{path.relative_to(site).as_posix()}，{status}', flush=True)
+    if cache is not None:
+        for entry in cache.iterdir():
+            if entry not in current and entry.is_file():
+                entry.unlink()
+        print(f'压图缓存：复用 {reused} 张，编码 {encoded} 张', flush=True)
     print(f'压图：压小 {count} 张，省 {savings} 字节', flush=True)
     return count, savings
 
 
-def optimize(site, _illustrations=()):
-    site = site.resolve()
-    images = {p.resolve() for p in site.rglob('*') if p.suffix.lower() in IMAGE_EXT}
-    jsons = {p.resolve() for p in site.rglob('*.json')}
-    texts = {p: p.read_bytes().decode('utf-8') for p in site.rglob('*')
+def optimize(site, _illustrations=(), cache=None):
+    resolve = memoize(Path.resolve)
+    site = resolve(site)
+    paths = tuple(site.rglob('*'))
+    images = {resolve(p) for p in paths if p.suffix.lower() in IMAGE_EXT}
+    jsons = {resolve(p) for p in site.rglob('*.json')}
+    assets = images | jsons
+    texts = {p: p.read_bytes().decode('utf-8') for p in paths
              if (p.suffix in ('.html', '.css', '.js') or p.name == 'project.json') and not p.name.endswith('.b64.js')}
 
     def target(file, token):
@@ -114,14 +157,18 @@ def optimize(site, _illustrations=()):
         if ':' in ref or '${' in ref:
             return None
         base = site if ref.startswith('/') else file.parent
-        candidates = [(base / ref.lstrip('/')).resolve()]
+        path = resolve(base / ref.lstrip('/'))
+        if path in assets:
+            return path
         if '/' not in ref:
-            candidates.append((file.parent / 'assets/buttons' / ref).resolve())
-        return next((p for p in candidates if p in images or p in jsons), None)
+            path = resolve(file.parent / 'assets/buttons' / ref)
+            if path in assets:
+                return path
+        return None
 
     used = {p for f, text in texts.items() for m in IMAGE_REF.finditer(text) if (p := target(f, m[0]))}
     # 被引用的 JSON 里写全的图和 JSON 也算有人用（例如实况项目外观表 looks.json 列的 47 幅画），顺着引用一层层找。
-    scanned = {f.resolve() for f in texts}
+    scanned = {resolve(f) for f in texts if f.name == 'project.json'}
     pending = [p for p in used if p in jsons and p not in scanned]
     while pending:
         found = pending.pop()
@@ -138,15 +185,16 @@ def optimize(site, _illustrations=()):
         json_removed.append(dict(path=p.relative_to(site).as_posix(), bytes=p.stat().st_size))
         p.unlink()
     removed = []
+    home_images = resolve(site / 'images')
     for p in sorted(images - used):
-        if p.is_relative_to((site / 'images').resolve()):
+        if p.is_relative_to(home_images):
             continue
         removed.append(dict(path=p.relative_to(site).as_posix(), bytes=p.stat().st_size))
         p.unlink()
         images.remove(p)
     print(f'素材整理：拿掉未引用图 {len(removed)} 张、未引用 JSON {len(json_removed)} 份')
     # 根首页的透明标题图层沿用已验收的原图。
-    return compress_images(images - {site / 'images/screen1-textlayer-v2.webp'}, site=site)
+    return compress_images(images - {site / 'images/screen1-textlayer-v2.webp'}, site=site, cache=cache)
 
 
 if __name__ == '__main__':
