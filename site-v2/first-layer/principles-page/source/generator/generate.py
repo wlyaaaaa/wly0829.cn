@@ -179,7 +179,7 @@ def build(published, site=SITE, output=OUTPUT):
         for row in names[kind]:
             name = escape(row["name"] or row["matched"])
             link = f'<a href="{escape(row["href"], quote=True)}">{name}</a>' if row["href"] else name
-            former = (f'<small class="mentioned-former">文中叫‘{escape(row["matched"])}’</small>'
+            former = (f'<small class="mentioned-former">文中叫“{escape(row["matched"])}”</small>'
                       if row["name"] and row["name"] != row["matched"] else "")
             meta += f'<li data-slug="{escape(row["slug"])}">{link}{former}</li>'
         meta += '</ul></dd></div>'
