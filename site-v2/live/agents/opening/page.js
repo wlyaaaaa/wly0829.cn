@@ -37,7 +37,6 @@
     });
     const c = d.charter && typeof d.charter === 'object' ? d.charter : null, ref = d.charter_href || c?.href || '';
     return { active, hosts, hasHosts: Boolean(raw), charter: c && { version: plain(c.version) || null },
-      settingsSample: d.antigravity_settings_sample,
       rulesHref: T.path(ref) ? ref : '/rules/', modes: modesOf(d) };
   }
   function file(f, h) {
@@ -289,10 +288,8 @@
     const SAYS = { observed: `${h.id === 'antigravity' ? '设置页取样时列过这些文件。' : `${h.name} 自己的界面上列着这一份。`}`,
       inferred: '文件和大小是磁盘上的实数，开对话读不读，是照厂商写的加载规则推的。' };
     const used = Object.keys(SAYS).filter(k => r.files.some(f => f.load === k));
-    const sample = agyEstimate(r) && m.settingsSample;
     return `<section ${attrs}><div class="op-files__head"><h2>${esc(whenOpen(o))}读这 ${int(r.count)} 份</h2>${sum}</div>
       <p class="op-files__how">${agyEstimate(r) ? '<b>按 Antigravity 设置页的算法估</b> · ' : ''}${howCounted(r)}${r.nonblank ? '字数按非空白字符计。' : '旧字数含空格、换行和文件头。'}</p>
-      ${sample ? `<p class="op-files__how">设置页截图 ${stampText(sample)} 收到 · ${esc(sample.version || '当时的规则版本没记')} · ${int(sample.tokens)} token</p>` : ''}
       ${r.files.length ? rows : `<p class="tp-empty">${esc(whenOpen(o))}，${h.name} 没有要读的规矩文件。</p>`}
       ${repeatsTotal ? '' : `<p class="op-files__total">${total.filter(Boolean).join(' · ')}</p>`}
       ${used.length ? `<ul class="op-files__legend">${used.map(k => `<li>${used.length > 1 ? ev(k) : ''}<span>${SAYS[k]}</span></li>`).join('')}</ul>` : ''}</section>`;
