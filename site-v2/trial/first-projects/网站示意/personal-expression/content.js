@@ -333,6 +333,7 @@ window.PAGE_DATA = {
   "代笔": [
     {
       "id": "代笔-01",
+      "buttonArea": [4, 2.5, 60],
       "title": "封面",
       "image": "assets/代笔-01-v1.webp",
       "width": 2172,
@@ -351,7 +352,8 @@ window.PAGE_DATA = {
         {
           "label": "去〔替我回话〕技能页",
           "href": "/agents/reply-as-me.html"
-        }
+        },
+        {"label": "看本项目实况", "href": "/live/project/?id=personal-expression"}
       ],
       "imageText": "代笔\n存档前，我想好要说什么，AI 照对方是谁、我们多熟，参考我亲手说过的话，把这条消息写自然。"
     },
@@ -398,3 +400,10 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #代笔-01 .picture-actions > a:last-child { width: 13.5571rem; }
+  #代笔-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0468rem; }
+  #代笔-01 .picture-actions > a:first-child { order: -2; }
+  #代笔-01 .picture-actions > a:last-child { order: -1; }
+` }));

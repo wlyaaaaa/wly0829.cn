@@ -465,7 +465,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 考场〕项目页",
           "href": "/cacb/project.html"
-        }
+        },
+        {"label": "看本项目实况", "href": "/live/project/?id=codex-agent-model-benchmark"}
       ],
       "imageText": "阅卷监考\nAI 交卷以后，程序判对错、另一位 AI 匿名评好坏、逐个动作查守没守规矩，三路分开算清。"
     },
@@ -539,3 +540,7 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #阅卷监考-01 .picture-actions > a:last-child { width: 17.0838rem; }
+` }));

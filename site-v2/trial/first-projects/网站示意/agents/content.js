@@ -9,6 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "model-research",
   "buttonArt": {
+    "看实况 · 规则版本": ["live-rule-history-v2.compressed.webp", "14.3505rem"],
     "看本项目实况": ["cover-live-v1.webp", "13.5rem"],
     "去〔一本规矩〕": [
       "button-01-01-v1.compressed.webp",
@@ -889,7 +890,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
-        }
+        },
+        {"label": "看实况 · 规则版本", "href": "/live/project/?id=agents#rule-history"}
       ],
       "imageText": "一本规矩\n我各家 AI 共用的一本规矩：只在一处改，Claude、Codex、Antigravity 三家和派出去干活的 AI 读到的都是同一版，改坏了能整套退回上一版。"
     },

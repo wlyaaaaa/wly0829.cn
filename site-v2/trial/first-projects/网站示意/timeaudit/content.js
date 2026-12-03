@@ -9,6 +9,9 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": null,
   "buttonArt": {
+    "看实况 · 记全了吗": ["live-coverage-v3.compressed.webp", "13.0467rem"],
+    "看实况 · CPU 和显卡": ["live-cpu-gpu-v2.compressed.webp", "15.9968rem"],
+    "看实况 · 谁在占": ["live-apps-v3.compressed.webp", "12.6572rem"],
     "去〔记录不断线〕": [
       "button-01-v1.compressed.webp",
       "12rem"
@@ -480,6 +483,7 @@ window.PAGE_DATA = {
   "记录不断线": [
     {
       "id": "记录不断线-01",
+      "buttonArea": [0.8, 4.7, 42],
       "title": "封面",
       "image": "assets/记录不断线-01-v2.webp",
       "width": 2172,
@@ -494,7 +498,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑心电图〕项目页",
           "href": "/timeaudit/project.html"
-        }
+        },
+        {"label": "看实况 · 记全了吗", "href": "/live/project/?id=timeaudit"}
       ],
       "imageText": "记录不断线\n这套电脑记录坏了自己爬起来，断在哪查得出，换了电脑也找得回。"
     },
@@ -713,6 +718,7 @@ window.PAGE_DATA = {
   "每秒体征": [
     {
       "id": "每秒体征-01",
+      "buttonArea": [0.8, 1.4, 42],
       "title": "封面",
       "image": "assets/每秒体征-01-v3.webp",
       "width": 2172,
@@ -738,7 +744,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑心电图〕项目页",
           "href": "/timeaudit/project.html"
-        }
+        },
+        {"label": "看实况 · CPU 和显卡", "href": "/live/computer/#grp-cpu"}
       ],
       "imageText": "每秒体征\n每一秒记下这台电脑的温度、功率、忙不忙和画面顺不顺，没有真读数就空着、不拿假数凑，事后翻到哪一秒都是真读数。"
     },
@@ -972,7 +979,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑心电图〕项目页",
           "href": "/timeaudit/project.html"
-        }
+        },
+        {"label": "看实况 · 谁在占", "href": "/live/apps/#board"}
       ],
       "imageText": "程序底细\n我电脑上每个程序什么时候来、谁带来的、怎么走的、花了多少资源都留了底，还能回头查电脑上到底跑过什么。"
     },
