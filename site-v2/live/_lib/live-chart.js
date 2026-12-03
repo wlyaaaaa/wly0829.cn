@@ -50,6 +50,7 @@
     ribbon: { top: 3, bottom: 1, left: 0, lines: 0, h: 28 },   // 织锦里的一行丝带（LiveViz.weave）
   };
   const BUCKET = 7;                     // 每 7 个像素一桶取平均：线是静的
+  const GAP_LABEL = '没记录';
   let uid = 0;
 
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -236,10 +237,12 @@
   };
   const date = at => { const format = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }); return at ? format.format(new Date(at)).replace(format.format(new Date()).slice(0, 5), '') : ''; };
   const md = d => date(d);
-  function gapTime(t) {
-    const d = new Date(t * 1000);
-    const seconds = d.getUTCSeconds();
-    return `${md(d)} ${clock.format(d)}${seconds ? ':' + String(seconds).padStart(2, '0') : ''}`;
+  function gapRange(from, to, bucketSeconds) {
+    const start = new Date(from * 1000), end = new Date(to * 1000);
+    const startDay = md(start), endDay = md(end);
+    const withSeconds = bucketSeconds > 0 && bucketSeconds < 60;
+    const time = d => clock.format(d) + (withSeconds ? ':' + String(d.getUTCSeconds()).padStart(2, '0') : '');
+    return `${startDay} ${time(start)}–${startDay === endDay ? '' : endDay + ' '}${time(end)}`;
   }
   function when(t, data) {
     const d = new Date(t * 1000), text = clock.format(d), span = data.t1 - data.t0;
@@ -448,12 +451,12 @@
           if (!reason && !off && width <= 54) continue;
           const label = el('text', { x: (a + b) / 2, y: top + laneHeight / 2 + (tracks.length > 1 ? 4 : 0), fill: '#a8a69e', 'font-size': 12, 'text-anchor': 'middle' });
           const explanation = off || (track.label && reason ? `${track.label}：${reason}` : reason);
-          label.textContent = explanation || '没记录';
+          label.textContent = explanation || GAP_LABEL;
           gap.append(label);
           if (!reason && !off) continue;
           const fits = label.getComputedTextLength() + 12 <= width;
           if (!fits) {
-            if (width > 54) label.textContent = off ? (kind === 'sleep' ? '睡眠' : '关机') : '没记录';
+            if (width > 54) label.textContent = off ? (kind === 'sleep' ? '睡眠' : '关机') : GAP_LABEL;
             else label.remove();
           }
           // SVG 整体对读屏隐藏，图下的说明始终可读。
@@ -461,7 +464,8 @@
           note.className = 'chart__gap-note';
           note.style.cssText = fits ? 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'
             : 'margin:4px 0 0;font-size:12px;color:#68665f;overflow-wrap:anywhere';
-          note.textContent = off ? `${off}，电脑${kind === 'sleep' ? '睡着' : '关着'}，这段没有读数` : `${gapTime(from)}–${gapTime(to)} 没有读数，${explanation}`;
+          note.textContent = off ? `${off}，电脑${kind === 'sleep' ? '睡着' : '关着'}，这段${GAP_LABEL}`
+            : `${gapRange(from, to, track.time.bucketSeconds)} ${GAP_LABEL}，${explanation}`;
           gapNotes ??= host.appendChild(document.createElement('div'));
           gapNotes.append(note);
         }
