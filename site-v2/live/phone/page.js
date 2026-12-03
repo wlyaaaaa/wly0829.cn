@@ -26,6 +26,9 @@
   // 流量柱图图例：电脑断开时图上是断开前的读数，这一格断开前就没有记录；写明原因，不留空白。
   const trafficMissing = () => pcOffline() ? '电脑断开前没有记录' : '这天没有可用的流量读数';
   const lowerText = (o, key, text) => o?.[key] != null && isPartial(o, key) && !/^不到/.test(sp(text)) ? `至少 ${sp(text)}` : sp(text);
+  // 页顶大字和插画上的读数：只统计了一部分时写“至少”，跟实况首页手机卡同一个条件（l1.js isLower：标了 lower_bound／at_least，或 partial 里列了这一项，没给列表时看 q）；读数旧了（q 为 stale）也照样写。下面各组的大数仍照 isPartial（M1634）
+  const atLeast = m => [m, m?.value].some(x => x?.lower_bound === true || x?.at_least === true || x?.isPartial === true) || (Array.isArray(m?.partial) ? m.partial.includes('value') : m?.q === 'partial');
+  const topReading = id => { const text = reading(id), n = val(id); return n != null && typeof n !== 'object' && atLeast(metric(id)) && !/^(?:至少|不到)/.test(sp(text)) ? `至少 ${sp(text)}` : text; };
   const val = id => { const m = metric(id), b = V.blockState(m, pcOffline()); return isPartial(m, 'value') && typeof m.value === 'number' ? m.value : b?.empty || b?.wait || typeof m?.value === 'string' && !m.value.trim() ? null : m?.value ?? null; };
   const fh = (value, name = '手机', place = 'body') => U.fieldHtml(value, { name, place, kind: viewer });
   const readValue = id => typeof val(id) === 'object' && val(id) != null ? val(id) : reading(id);
@@ -54,7 +57,7 @@
     const text = m.unit === 'B' ? bytes(n) : m.unit === '℃' ? temperature(n) : m.unit === 's' ? V.dur(n) : typeof n === 'number' ? C.value(n, m.unit) : sp(n);
     return lowerText(m, 'value', sp(text));
   }
-  function netText() { const kind = val('net_kind'); return kind == null ? unread() : kind === 'wifi' ? `WiFi${val('ssid') != null ? ` ${sp(val('ssid'))}` : ''}` : kind === 'none' ? '没网' : `${sp(kind).toUpperCase()}${val('carrier') ? ` ${sp(val('carrier'))}` : ''}`; }
+  function netText() { const kind = val('net_kind'); return kind == null ? unread() : kind === 'wifi' ? `Wi-Fi${val('ssid') != null ? ` ${sp(val('ssid'))}` : ''}` : kind === 'none' ? '没网' : `${sp(kind).toUpperCase()}${val('carrier') ? ` ${sp(val('carrier'))}` : ''}`; }
   function readingDay(id, archived = pcOffline()) {
     const m = metric(id), at = m?.period_date || m?.coverage?.from || m?.at;
     if (archived) {
@@ -71,8 +74,8 @@
     if (d?.state === 'offline') return `电脑连不上手机${at(d.offline?.since) ? ` · ${at(d.offline.since)} 起` : ''}`;
     const screenOn = val('screen_on');
     const primary = screenOn == null && (d?.metrics || []).find(m => typeof val(m.id) === 'number');
-    if (screenOn != null) return `${readingDay('screen_on')}亮屏 ${reading('screen_on')}`;
-    if (primary) return `${marked(primary.label) ? ({unlocks:'解锁',battery:'电量',battery_temp:'电池温度',screen_on:'亮屏',storage_free:'存储剩',storage_used:'存储已用',memory_used:'内存已用'})[primary.id] || '手机' : sp(primary.label || '')} ${reading(primary.id)}`.trim();
+    if (screenOn != null) return `${readingDay('screen_on')}亮屏 ${topReading('screen_on')}`;
+    if (primary) return `${marked(primary.label) ? ({unlocks:'解锁',battery:'电量',battery_temp:'电池温度',screen_on:'亮屏',storage_free:'存储剩',storage_used:'存储已用',memory_used:'内存已用'})[primary.id] || '手机' : sp(primary.label || '')} ${topReading(primary.id)}`.trim();
     // 一样读数都没有、连接证据也不够时，整句写“手机连接正在核对”（主持 11-26 定）
     if (!d || d.state === 'unknown') return pcOffline() ? '手机' : d?.presence?.state === 'unknown' ? '手机连接正在核对' : '手机实况正在重试';
     return `${readingDay('screen_on')}亮屏 ${reading('screen_on')}`;
@@ -287,9 +290,6 @@
     host.querySelectorAll('.phone-start, .phone-computer-gap, .phone-gap').forEach(node => node.remove());
     if (!data) return;
     const rows = Array.from(host.querySelectorAll('.vz-tl__row'), el => el.dataset.row).filter(k => data.rows[k]?.spans?.length), totals = stateTotals(data);
-    const day = data.rows.day, covered = key === 'network' && day && data.states.reduce((sum, state, i) =>
-      ['unrecorded', 'pending'].includes(state.id) ? sum : sum + (totals.day?.[i] || 0), 0);
-    const completeNetwork = covered > 0 && covered >= seconds(day.to) - seconds(day.from);
     for (const li of host.querySelectorAll('.vz-legend__item')) {
       const state = data.states.findIndex(s => s.id === li.dataset.state), values = rows.map(k => data.states.reduce((n, s, i) => n + (s.label === data.states[state]?.label ? totals[k][i] || 0 : 0), 0));
       // 使用记录的关机（两台）、睡眠（只有电脑）这段没有也照样列出，写明没记录到，不让人以为没加（本人 11-24 20:34）
@@ -302,8 +302,10 @@
         const value = values[i], label = rows.length > 1 && cell.querySelector('small')?.textContent;
         if (/没记录|没读到|缺口|下一轮|还没收到/.test(data.states[state]?.label || '')) cell.className = 'row__sub';
         const none = always && label && !value && (li.dataset.state === 'shutdown' || rows[i] === 'computer');
-        const zero = fixedNetwork && completeNetwork && li.dataset.state !== 'unrecorded';
+        // 上网图例固定四项里没用到的写“0 分钟”，字号字重跟用到的一样、灰色；当天有没记录的时段也照写（NETLEGEND1128、M1268）
+        const zero = fixedNetwork && li.dataset.state !== 'unrecorded' && !(value > 0);
         cell.style.display = value > 0 || none || zero ? '' : 'none';
+        cell.classList.toggle('is-zero', zero);
         if (none) {
           const text = li.dataset.state === 'sleep' ? '未记录到睡眠'
             : Array.isArray(data.rows[rows[i]].off_spans) ? '未记录到关机'
@@ -654,7 +656,7 @@
           const dailyHost = chartHost(traffic, '近 30 天每天流量');
           dailyHost.classList.add('phone-traffic-bars');
           const dailySeries = [
-            { id: 'sim1', label: 'SIM1', hue: 'teal' }, { id: 'sim2', label: 'SIM2', hue: 'violet' }, { id: 'wifi', label: 'WiFi', hue: 'blue' },
+            { id: 'sim1', label: 'SIM1', hue: 'teal' }, { id: 'sim2', label: 'SIM2', hue: 'violet' }, { id: 'wifi', label: 'Wi-Fi', hue: 'blue' },
           ];
           const daily = V.bars(dailyHost, { stack: true, unit: 'B', series: dailySeries, get missingText() { return trafficMissing(); } });
           const meta = document.createElement('div'); traffic.append(meta);
@@ -671,7 +673,7 @@
         paintRank(charts.appsHost, charts.apps, ranking?.items, 'bytes', 'B');
         const limits = phone.network.traffic.limits?.map(l => `<p class="use-note">${formattedHtml(l.sim, sp(l.sim).toUpperCase(), 'SIM 卡')} 在手机里设的上限 ${formattedHtml(l.limit, lowerText(l, 'limit', bytes(l.limit)), '流量上限')} · 本月还剩 ${formattedHtml(l.remaining, lowerText(l, 'remaining', bytes(l.remaining)), '剩余流量')}${l.reset_day ? ` · 每月 ${fh(l.reset_day, '流量重置日')} 日重置` : ''}</p>`).join('') || '';
         U.html(charts.meta,
-          `<p class="use-note">系统调试（含无线调试）本月 WiFi ${readHtml('traffic_debug_wifi_month', '系统调试流量')} · TailSocks 本月手机流量 ${readHtml('traffic_tailsocks_mobile_month', 'TailSocks 流量')}</p>` + limits);
+          `<p class="use-note">系统调试（含无线调试）本月 Wi-Fi ${readHtml('traffic_debug_wifi_month', '系统调试流量')} · TailSocks 本月手机流量 ${readHtml('traffic_tailsocks_mobile_month', 'TailSocks 流量')}</p>` + limits);
       });
     }
     else if (key === 'collect') tl('collect-timeline', '近 30 天', ['link', 'usage', 'location', 'packages', 'runs'].map((k, i) => ({ key: k, label: ['电脑连手机', '使用记录', '定位', '装机清单', '采集执行情况'][i] })));
@@ -768,7 +770,7 @@
     if (key === 'network') return `<dl class="phone-details">
       ${[['default_data_sim', '默认数据卡'], ['sim1', 'SIM1'], ['sim2', 'SIM2'], ['sim_seconds', '今天走 SIM 卡'], ['network_switches', '今天切网']]
         .filter(([id], i) => !metric(id)?.note && (i < 3 || val(id) != null || ['ok', 'stale', 'partial'].includes(d?.traffic?.state))).map(([id, label]) => detail(label, readValue(id))).join('')}
-      ${val('net_kind') === 'wifi' && metric('ssid') ? `<div><dt>WiFi 名</dt><dd>${reading('ssid') ? `${readHtml('ssid', 'WiFi 名')}${note(metric('ssid'), '') ? ' · ' : ''}` : ''}${note(metric('ssid'), '')}</dd></div>` : ''}</dl>`;
+      ${val('net_kind') === 'wifi' && metric('ssid') ? `<div><dt>Wi-Fi 名</dt><dd>${reading('ssid') ? `${readHtml('ssid', 'Wi-Fi 名')}${note(metric('ssid'), '') ? ' · ' : ''}` : ''}${note(metric('ssid'), '')}</dd></div>` : ''}</dl>`;
     if (key === 'collect') {
       const gaps = d?.gaps == null ? `<li>${paragraph(null)}</li>` : shortList([...d.gaps].sort((a, b) => Date.parse(b.from) - Date.parse(a.from)), (g, i) => `<li class="row">
         <div class="row__text">${g.text === phone?.why ? '' : `<p class="row__main">${fh(g.text, '手机空档')}</p>`}
@@ -860,7 +862,7 @@
     if (key === 'usage') return shownRanges.usage === '7d' ? '' : compareText(phone?.usage?.compare_text) || '';
     // 末尾接 VPN 开没开，跟实况首页手机卡“上网”那行同一写法（M1494）：没网或这一项读不到就不写
     const vpn = typeof val('vpn_active') === 'boolean' && val('net_kind') && val('net_kind') !== 'none' ? ` · VPN ${val('vpn_active') ? '开着' : '没开'}` : '';
-    if (key === 'network') return val('net_kind') == null && pcOffline() ? '' : `${pcOffline() ? '上网走' : '现在走'} ${val('net_kind') === 'wifi' ? 'WiFi' : netText()}${vpn}`;
+    if (key === 'network') return val('net_kind') == null && pcOffline() ? '' : `${pcOffline() ? '上网走' : '现在走'} ${val('net_kind') === 'wifi' ? 'Wi-Fi' : netText()}${vpn}`;
     if (key === 'collect') return (r?.gap?.text || phone?.collect?.gaps?.some(g => g.kind === 'data_gap' && !g.recovered && !waitingGap(g))) ? '有数据缺口，见最近的空档' : (r?.complete30 == null ? pcOffline() ? '' : U.collectionText("近 30 天") : r.complete30 ? '近 30 天数据收全了' : phone?.collect?.since ? `线路从 ${U.date(phone.collect.since)} 起才有记录` : '近 30 天数据有缺');
     if (key === 'battery') return val('charging') == null ? pcOffline() ? '' : U.collectionText("充电状态 · ") : val('charging') ? '在充电' : '没充电';
     if (key === 'storage') return [!pcOffline() || val('storage_free') != null ? `还剩 ${reading('storage_free')}` : '', !pcOffline() || val('storage_total') != null ? `共 ${reading('storage_total')}` : ''].filter(Boolean).join(' · ');
@@ -976,7 +978,7 @@
         if (block.reason && inStatus(raw.reason) && b.text.endsWith(block.reason)) b.text = b.text.slice(0, -block.reason.length).replace(/ · $/, '');
       }
       const source = key === 'network' && ['ok', 'stale', 'partial'].includes(phone?.network?.traffic?.state)
-        ? [['traffic_today_mobile', `${readingDay('traffic_today_mobile')}手机流量`], ...(metric('traffic_month_mobile') ? [['traffic_month_mobile', '本月手机流量']] : [['traffic_month_sim1', '本月 SIM1'], ['traffic_month_sim2', '本月 SIM2']]), ['traffic_month_wifi', '本月 WiFi']] : figures[key];
+        ? [['traffic_today_mobile', `${readingDay('traffic_today_mobile')}手机流量`], ...(metric('traffic_month_mobile') ? [['traffic_month_mobile', '本月手机流量']] : [['traffic_month_sim1', '本月 SIM1'], ['traffic_month_sim2', '本月 SIM2']]), ['traffic_month_wifi', '本月 Wi-Fi']] : figures[key];
       const figs = source.filter(([id]) => (id !== 'last_received' || !received) && (!pcOffline() || val(id) != null || metric(id)?.accumulating || id === 'last_received' && phone?.received?.last_at) && (!['charges_today', 'full_duration', 'max_temp', 'storage_week_growth', 'storage_days_to_full'].includes(id) || val(id) != null || metric(id)?.accumulating)).map(([id, label]) => {
         const m = metric(id), n = val(id);
         const value = typeof n === 'number' && m?.unit && m.unit !== '℃' && !isPartial(m, 'value') && !(m.unit === 'B' && Math.abs(n) < 1024 && n !== 0) ? { value: n, unit: m.unit } : { text: reading(id) };
@@ -1037,7 +1039,9 @@
     hero.classList.toggle('phone-unread', done && phone?.state === 'unknown' && !pcOffline());
     const heading = headText(phone), headingGap = /没有记录|还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|没读全|没记录|暂时读不到/.test(heading);
     const headingAt = /电量\s*\d{1,3}\s*%/.test(heading) && batteryAt();
-    U.html(part('head'), U.status(phone).lamp + U.head(headingGap || marked(heading) ? '手机' : [heading, headingAt].filter(Boolean).join(' · '), { lamp: false }));
+    // 大字里的“至少”用小字，跟下面各组大数里的“至少”一个样子，并跟后面的数连在一起折行；只换大字那一段（灯后、后半句和截止说明之前）的第一处（M1634）
+    U.html(part('head'), (U.status(phone).lamp + U.head(headingGap || marked(heading) ? '手机' : [heading, headingAt].filter(Boolean).join(' · '), { lamp: false }))
+      .replace(/^((?:(?!<span class="head__(?:tail|cutoff|marker)").)*?)至少 (<span class="live-unit">[^<]*<\/span>)?/s, '$1<span class="head__keep"><small class="head__lower">至少</small> $2</span>'));
     const screen = metric('screen_on'), usage = phone?.blocks?.usage, usageHasCutoff = U.isStale(usage) &&
       (U.isReadingCutoff(usage.stale_text || usage.reason) || Number.isFinite(Date.parse(usage.source_at ?? usage.at)));
     let old = pcOffline() ? phone?.state === 'unknown' ? missing : '' : phone?.state === 'offline' ? [U.staleText({ ...phone, stale: true }, phone.received?.last_at), phone.offline?.cause].filter(Boolean).join(' · ')
@@ -1054,19 +1058,21 @@
     const lastOnline = lastOnlineNote(phone, pcOffline());
     const notes = [noteText, esc(lastOnline)].filter(Boolean).join('<br>');
     part('note').hidden = !notes; U.html(part('note'), notes);
-    const helpers = phone?.collect?.helpers || [], routeName = !linkOff && ['online', 'partial'].includes(phone?.state) && { lan: '家里 WiFi', tailscale: 'Tailscale', bluetooth: '蓝牙' }[phone?.link?.route];
+    const helpers = phone?.collect?.helpers || [], routeName = !linkOff && ['online', 'partial'].includes(phone?.state) && { lan: '家里 Wi-Fi', tailscale: 'Tailscale', bluetooth: '蓝牙' }[phone?.link?.route];
     const connected = phone?.state === 'online' || phone?.state === 'partial' && !lastOnline;
     // 电脑连接状态跟页顶一致，即使手机读数来自上次。
     const collector = { name: '个人采集', ...phone?.collect?.collector };
     if (pcOffline()) collector.text = roundText(collector);
-    U.html(part('devs'), [{ ...phone?.link, name: ({ computer: '电脑', phone: '手机' })[phone?.link?.device || phone?.link?.id || 'computer'] || phone?.link?.label || phone?.link?.name || phone?.link?.title || phone?.link?.text || phone?.link?.device || phone?.link?.id, state: phone?.state, text: linkOff || `${connected ? '连着' : phone?.state === 'offline' ? '连不上' : unread()}${routeName ? ` · 经 ${routeName}` : ''}` }, collector, ...helpers.filter(h => ['MacroDroid', 'TailSocks'].includes(h.name))].map(h => `<span class="dev-pill">${U.status(h, { small: true }).lamp}<b>${fh(h.name, '辅助应用', 'label')}</b>${fh(helperText(h), '设备状态')}</span>`).join('') + phoneAutomatic('33'));
+    // 采集和辅助应用后台说没在跑（state offline，冻结算 frozen）时，前面点一颗琥珀小灯，跟全站有毛病的标签同一个画法；在跑的照旧不点。断线看随站数据时字写的是当时的记录，不点（M1635）
+    const flagged = h => !pcOffline() && h?.level == null && ['offline', 'frozen'].includes(h?.state) ? { ...h, level: 'yellow' } : h;
+    U.html(part('devs'), [{ ...phone?.link, name: ({ computer: '电脑', phone: '手机' })[phone?.link?.device || phone?.link?.id || 'computer'] || phone?.link?.label || phone?.link?.name || phone?.link?.title || phone?.link?.text || phone?.link?.device || phone?.link?.id, state: phone?.state, text: linkOff || `${connected ? '连着' : phone?.state === 'offline' ? '连不上' : unread()}${routeName ? ` · 经 ${routeName}` : ''}` }, flagged(collector), ...helpers.filter(h => ['MacroDroid', 'TailSocks'].includes(h.name)).map(flagged)].map(h => `<span class="dev-pill">${U.status(h, { small: true }).lamp}<b>${fh(h.name, '辅助应用', 'label')}</b>${fh(helperText(h), '设备状态')}</span>`).join('') + phoneAutomatic('33'));
     const s = phone?.apps?.system;
     U.html(part('system'), specHtml(s, phone?.device));   // 规格只摆取到过的项，不写“未读到”（本人 11-24 01:40）
     U.html(part('lines'), tags.map(t => `<line x1="${t[3][0]}" y1="${t[3][1]}" x2="${t[4][0]}" y2="${t[4][1]}"/>`).join(''), false);
     U.html(part('tags'), tags.map(([key, label, id, pt, pos]) => {
-      const value = id === 'sim2' ? (sp(val('net_kind')).startsWith('sim') ? netText() : reading('default_data_sim')) : reading(id);
+      const value = id === 'sim2' ? (sp(val('net_kind')).startsWith('sim') ? netText() : reading('default_data_sim')) : topReading(id);
       if (marked(value) || !value && pcOffline()) return '';
-      const text = /还在采集|开始记/.test(value) || label && value.startsWith(label) ? value : label + value;
+      const text = /还在采集|开始记/.test(value) || label && value.startsWith(label) ? value : label ? `${label} ${value}` : value;   // 名称和读数之间留空：“解锁 31 次”“电量 11%”“解锁 至少 77 次”，在线、断线一样（M1634、v28 复看 05-4）
       const timed = id === 'battery' && val(id) != null && batteryAt();
       return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><a class="mach__tag" href="#grp-${key}" data-goto="${key}" style="left:${pos[0]}%;top:${pos[1]}%">${fh(text, label || '手机读数', 'button')}${timed ? `<small>${esc(timed)}</small>` : ''}</a>`;
     }).join(''));
