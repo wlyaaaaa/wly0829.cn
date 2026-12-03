@@ -1,7 +1,7 @@
 """Generate local rule previews. Styling lives in template.html, rules.css, rules.js."""
 import argparse
 from datetime import datetime, timedelta, timezone
-from difflib import unified_diff
+from difflib import get_close_matches, unified_diff
 from hashlib import sha256
 from html import escape, unescape
 import json
@@ -30,6 +30,9 @@ MD = MarkdownIt("commonmark", {"html": True}).enable("table")
 AST = mistune.create_markdown(renderer="ast", plugins=["table"])
 BLOCKS = set("p div h1 h2 h3 h4 h5 h6 li ul ol pre blockquote table thead tbody tr th td hr".split())
 LIST_LABEL = re.compile(r"^\*\*([㐀-鿿]+：)\*\*(?=[㐀-鿿])")
+COMMON_CASES = HERE.parent / "常见情形.json"
+COMMON_SHOWN = 4  # 按顺序前几条先露，其余点开看（本人 12-04 01:50）
+COMMON_LABELS = (("触发", "什么时候触发"), ("系统怎么做", "系统怎么做"), ("要本人做什么", "要我做什么"), ("例子", "例子"))
 
 
 def normalized(text):
@@ -65,6 +68,105 @@ def source_text(node, list_item=False):
 
 def slug(text):
     return re.sub(r"\s", "-", re.sub(r"[^\w\-\s]", "", text.lower()))
+
+
+# 常见情形（M1686）：规则页最上面手写的一份，访客和本人看同一版，数据在 ../常见情形.json。
+# 程序只做机器说得准的两件事：核每条的依据句还在不在本版约法里；按依据句现找“看原文 →”落在哪一段。
+# 依据句找不到时只在构建提示里列出（附本版最像的一句），不挡组装，页上也不标；还对不对由更新网页那轮的 AI 判。
+def plain(text):
+    return normalized(text).replace("**", "")
+
+
+def charter_paragraphs(doc):
+    """约法每段（p，和不含 p 的 li）的跳转名：段尾有条号的叫 rule-L条号，没有的取开头 16 个字，同名加序号。只算不改页面。"""
+    rows, used = [], set(doc["ids"])
+    for tag in doc["soup"].find_all(["p", "li"]):
+        if tag.name == "li" and tag.find("p", recursive=False):
+            continue
+        text = normalized(tag.get_text())
+        if not text:
+            continue
+        refs = re.search(r"（(L\d+)(?:、L\d+)*）$", text)
+        base = "rule-" + slug(text[:16])
+        name = tag.get("id") or ("rule-" + refs[1] if refs else base)
+        if not tag.has_attr("id"):
+            if name in used:
+                name = base
+            stem, serial = name, 1
+            while name in used:
+                serial += 1
+                name = f"{stem}-{serial}"
+            used.add(name)
+        rows.append((name, tag, plain(text)))
+    return rows
+
+
+def locate(rows, keys, stored):
+    """先按依据句找所在那段，找不到退回存的跳转名；返回 (跳转名, 段落, 是不是按依据句找到的)。"""
+    for key in keys:
+        for name, tag, text in rows:
+            if key in text:
+                return name, tag, True
+    return next(((name, tag, False) for name, tag, _ in rows if name == stored), (None, None, False))
+
+
+def anchor_at(doc, tag, name):
+    """在段首放一个空的 span 当跳转点：字和排版都不变（段落本身带 id 会被当成小组名排）。"""
+    if tag.get("id") == name or tag.find("span", id=name, recursive=False):
+        return
+    tag.insert(0, doc["soup"].new_tag("span", id=name))
+    doc["ids"].add(name)
+
+
+def common_cases(public, owner, release):
+    """返回常见情形那一块的 HTML 和构建提示。public、owner 是约法的公开稿和本人原文（本人原文就是活动版约法）。"""
+    data = json.loads(COMMON_CASES.read_text(encoding="utf-8-sig"))
+    public_rows, owner_rows = charter_paragraphs(public), charter_paragraphs(owner)
+    owner_sentences = [s for _, _, text in owner_rows for s in re.split(r"(?<=[。！？；：])", text) if s.strip()]
+    notes, cards, checked = [], [], {}
+    for number, row in enumerate(data["情形"], 1):
+        label = f"常见情形第 {number} 条「{row['标题']}」"
+        keys = [plain(BeautifulSoup(MD.renderInline(s), "html.parser").get_text()) for s in row["依据句"]]
+        for sentence, key in zip(row["依据句"], keys):
+            if not any(key in text for _, _, text in owner_rows):
+                near = get_close_matches(key, owner_sentences, n=1, cutoff=0.5)
+                notes.append(f"{label}依据句在本版约法里找不到：「{sentence}」；"
+                             + (f"本版最像的一句：「{near[0]}」" if near else "本版没有相近的句子"))
+        name, owner_tag, by_sentence = locate(owner_rows, keys, row.get("锚点"))
+        public_tag = None
+        if name:
+            # 两版用同一个跳转名：本人设备换成原文后，同一个链接照样落到同一段
+            public_tag = locate(public_rows, keys, name)[1]
+            if public_tag is None:
+                public_tag = locate(public_rows, [], row.get("锚点"))[1]
+        if name and public_tag is not None:
+            if not by_sentence:
+                notes.append(f"{label}依据句都找不到，“看原文 →”退回存的锚点 #{name}")
+            anchor_at(owner, owner_tag, name)
+            anchor_at(public, public_tag, name)
+            target = name
+        else:
+            notes.append(f"{label}“看原文 →”找不到对应段落（{'公开版里没有这段' if name else '存的锚点也没了'}），改指约法开头")
+            target = "rules-body"
+        checked[row.get("核过的版号", "")] = checked.get(row.get("核过的版号", ""), 0) + 1
+        details = "".join(f'<p><strong>{shown}：</strong>{escape(row[key])}</p>' for key, shown in COMMON_LABELS)
+        cards.append(f'<li class="rules-common__case"{" hidden data-common-more" if number > COMMON_SHOWN else ""}>'
+                     f'<h3>{escape(row["标题"])}</h3><p class="rules-common__lead">{escape(row["结论"])}</p>{details}'
+                     f'<a class="rules-common__source" href="#{escape(target, quote=True)}">看原文 <span aria-hidden="true">→</span></a></li>')
+    stale = {version: count for version, count in checked.items() if version != release}
+    if stale:
+        notes.append("常见情形核过的版号：" + "、".join(f"{v or '没写'}（{c} 条）" for v, c in stale.items())
+                     + f"，本版 {release}：对照约法从那一版到本版的改动，看情形还对不对、有没有要加的")
+    more = len(cards) - COMMON_SHOWN
+    toggle = (f'\n    <button class="rules-common__more" type="button" aria-expanded="false" aria-controls="rules-common-list"'
+              f' data-common-toggle>'
+              f'<span data-common-toggle-text>展开另外 {more} 条</span><span class="rules-common__arrow" aria-hidden="true">↓</span></button>'
+              if more > 0 else "")
+    html = ('  <section class="rules-common" id="rules-common" aria-labelledby="rules-common-heading">\n'
+            '    <h2 id="rules-common-heading">常见情形</h2>\n    <ol class="rules-common__list" id="rules-common-list">\n      '
+            + "\n      ".join(cards) + "\n    </ol>" + toggle
+            + '\n    <p class="rules-common__next">下面是约法原文<span aria-hidden="true"> ↓</span></p>\n  </section>\n')
+    return html, notes
 
 
 # 公开稿（本人 11-24 定稿）：访客版按全局《个人资料与数据处理》的两层边界，从本人稿自动生成，每个新规则版本照样能出。
@@ -275,6 +377,9 @@ def toc_entries(doc, items):
 def make_toc(doc, config):
     items = config.get(doc["path"].name, {}).get("toc")
     result, major = [], 0
+    if doc["output"] == "index.html":  # 约法页最上面是常见情形，目录给它一个 00（本人 12-04 01:50）
+        result.append('<li class="toc-level-1"><a href="#rules-common"><span class="toc-number">00</span>'
+                      '<span class="toc-label">常见情形</span></a></li>')
     for tag, label, level in toc_entries(doc, items):
         major += level == 1  # 只给大项编号，小项缩进、不编号
         mark = f'<span class="toc-number">{major:02}</span>' if level == 1 else ''
@@ -364,8 +469,7 @@ def document_parts(doc, documents, config):
                 charter_words=f'{documents[0]["word_count"]:,}', topic_words=topic_words)
 
 
-def write_owner_pages(release, topics, config, metadata_raw, destination):
-    docs = documents_for(release, topics, None)
+def write_owner_pages(release, docs, config, metadata_raw, destination):
     hashes = {row["relative_path"]: row["sha256"]
               for row in json.loads(metadata_raw.decode("utf-8-sig"))["files"]}
     for doc in docs:
@@ -431,6 +535,14 @@ def main():
             raise ValueError("规则发布文件与目录版号不一致")
         date = datetime.fromisoformat(metadata["created_at_utc"]).astimezone(timezone(timedelta(hours=8)))
         template = Template((HERE / "template.html").read_text(encoding="utf-8"))
+        # 本人原文先读进来：常见情形按它核依据句，两版约法在同一段放同一个跳转点
+        owner_documents = (documents_for(release, topics_in_release, None) if args.owner_out
+                           else [load_document(release / "AGENTS.md", "index.html")])
+        common, notes = common_cases(documents[0], owner_documents[0], version)
+        for note in notes:
+            print(note, file=sys.stderr)
+        print(f"常见情形：{common.count('rules-common__case')} 条，"
+              + (f"{len(notes)} 处要核（见上）" if notes else f"依据句都在 {version} 约法里"))
         rewrite_links(documents, release)
         charter_title = escape(documents[0]["title"].get_text())
         header = header_html()
@@ -452,6 +564,7 @@ def main():
             public_mark = ('<p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span>'
                            + ('<span class="rules-public-mark__note">个别内容仅本人可见</span>' if note else '') + '</p>')
             page = template.substitute(title=title, kicker=kicker, header=header, charter=charter, public_mark=public_mark,
+                                       common=common if doc["output"] == "index.html" else "",
                                        version=escape(version), date=date.strftime("%Y-%m-%d %H:%M"),
                                        page_key=Path(doc["output"]).stem, topics=topics, **parts)
             if policy["hide"] and (hit := re.search("|".join(map(re.escape, policy["hide"])), page)):
@@ -462,7 +575,7 @@ def main():
         destination = args.owner_out.resolve()
         if destination.is_relative_to(HERE.parents[3]):
             raise ValueError("本人正文必须放在网站工作树外")
-        write_owner_pages(release, topics_in_release, config, metadata_raw, destination)
+        write_owner_pages(release, owner_documents, config, metadata_raw, destination)
 
 
 if __name__ == "__main__":
