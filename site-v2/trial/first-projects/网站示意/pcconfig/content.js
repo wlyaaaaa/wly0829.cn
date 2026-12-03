@@ -294,7 +294,7 @@ window.PAGE_DATA = {
     {
       "id": "project-02",
       "title": "它管哪些事",
-      "image": "assets/总览-02-v11.webp",
+      "image": "assets/总览-02-v12.webp",
       "width": 1774,
       "height": 887,
       "detail": [
