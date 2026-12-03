@@ -58,9 +58,13 @@
     const current = original ? copy?.original_state ?? copy?.state : copy?.state;
     const published = copy?.at_precision === 'h_recovery_set_published';
     const hasConfirmation = copy && (Object.hasOwn(copy, 'confirmed_state') || Object.hasOwn(copy, 'confirmed_at'));
+    // 这一去处自己的副本证据（copy_evidence，M382）先算：证实有就算有，证据说还不能证实就不算；旧随站包没有这个字段时照原来的判法。
+    // latest_usable.basis=backup_completed 是备份完成的时刻，单写“备份完成”，不当内容日期
+    const ev = original ? null : copy?.copy_evidence, evReady = ev?.state === 'ready';
+    const usable = ev?.latest_usable?.place === key && Number.isFinite(Date.parse(ev.latest_usable.at)) ? ev.latest_usable : null;
     const confirmed = original ? current === 'confirmed' || current === 'ready' && copy.original_state == null
-      : hasConfirmation ? copy.confirmed_state === 'complete' && !!copy.confirmed_at
-      : !published && ['ready', 'complete', 'completed'].includes(current) && !!copy?.content_at;
+      : evReady || ev?.state !== 'unknown' && (hasConfirmation ? copy.confirmed_state === 'complete' && !!copy.confirmed_at
+      : !published && ['ready', 'complete', 'completed'].includes(current) && !!copy?.content_at);
     const problems = original ? { failed: '原件读取失败', missing: '原件缺失', stale: '原件记录已过期', partial: '只核实部分原件' } : PROTECTION;
     // G、H 盘这一轮按备上、没备上的份数分了档（outcome.state）：少数没备上写“大部分成功”，较多没备上写“部分成功”，和备份总表一个说法（M780）
     const exact = copy?.outcome?.exact === true;
@@ -78,12 +82,13 @@
     const archiveDates = archives == null ? [] : (copy.archive_dates || []).filter(at => Number.isFinite(Date.parse(at))).map(at => stamp(at));
     const quantity = copy?.count == null ? '' : archives != null ? `${count(copy, 'count', n => n.toLocaleString('en-US'))} 个受管文件`
       : `${count(copy, 'count', n => n.toLocaleString('en-US'))} 份${copy.count_basis === 'verified_managed_logical_files' ? '受管逻辑文件' : ''}`;
-    const content = copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : '内容日期'}` : '';
+    const content = copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : '内容日期'}` : evReady ? '没有记录副本内容日期' : '';
+    const completed = !copy?.content_at && usable?.basis === 'backup_completed' ? `备份完成 ${stamp(usable.at)}` : '';
     const listedAt = (summary?.target === key ? summary.checked_at : null) ?? copy?.checked_at;
     const checked = confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} 清单核对` : '';
-    const rest = [status, quantity && `${archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${archives} 份归档`].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
+    const rest = [status, quantity && `${archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${archives} 份归档`, completed].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
     const unverified = [['count', '份数'], ['bytes', '大小'], ['content_at', '内容日期'], ['checked_at', '核对时间']]
-      .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked)).map(([k, label]) => [k, label, absentReason(copy, k)]);
+      .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked) && !(k === 'content_at' && evReady)).map(([k, label]) => [k, label, absentReason(copy, k)]);
     const unknown = unverified.filter(([key, , reason]) => key !== 'count' && !reason).map(([, label]) => label);
     if (!confirmed && !anomaly && !retired) unknown.push(original ? '原件' : '完整性');
     const reasons = unverified.filter(([key, , reason]) => key === 'count' || reason).map(([key, label, reason]) => {
