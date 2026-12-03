@@ -67,6 +67,9 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone .hero__devs .dev-pill { flex-shrink:0; height:auto; min-height:30px; max-width:calc(100cqi - var(--gut) - 16px); padding-block:5px; align-items:flex-start; line-height:20px; white-space:normal; text-wrap:balance; }
 .page--phone .hero__devs .dev-pill > .lamp { margin-top:6px; }
 .page--phone .hero__devs .dev-pill > b { flex:none; }
+@media (max-width:1000px) {
+  .page--phone .hero__devs .dev-pill:has(>.lamp[data-tone="amber"]) > span:last-child { max-inline-size:8em; }
+}
 .page--phone .phone-range { display:flex; align-items:center; justify-content:space-between; gap:20px; margin:0 0 18px; font-size:14px; }
 .page--phone .phone-gap { position:absolute; top:50%; transform:translateY(-50%); text-align:center; color:var(--ink-soft); font-size:12px; white-space:nowrap; pointer-events:none; }
 .page--phone .phone-chart .chart--hero .chart__plot { height:220px; }
