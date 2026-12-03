@@ -277,6 +277,7 @@ a.aw-line:hover { background: #f5f0fb; color: inherit; }
 .aw-type-hero .aw-art { height: 170px; align-self: center; }
 .aw-type-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 28px; }
 .aw-type-top h1 { font-size: 42px; }
+.aw-type-hero .aw-warning { padding-inline: 0; }
 .aw-type-top--lines { align-items: start; flex-wrap: nowrap; margin-top: 8px; }
 .aw-covers { flex: 1.2; font-size: 16px; line-height: 1.6; color: var(--ink-soft); }
 .aw-covers b, .aw-off b { color: var(--ink); }
