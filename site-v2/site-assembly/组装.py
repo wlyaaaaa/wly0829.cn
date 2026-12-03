@@ -840,7 +840,8 @@ def generate_rule_pages():
         topics.append('antigravity-adapter')
     generated = [RULES_SRC / name for name in ['index.html', *(f'topic-{topic}.html' for topic in topics)]]
     sources = input_key([*rule_inputs(release), RULES_SRC / 'build.py', RULES_SRC / 'template.html',
-                        RULES_SRC.parent / '目录.json', S / '配置/规则公开改写.json', HEADER_SRC / 'index.html', WALL_SRC / 'index.html'])
+                        RULES_SRC.parent / '目录.json', RULES_SRC.parent / '常见情形.json',
+                        S / '配置/规则公开改写.json', HEADER_SRC / 'index.html', WALL_SRC / 'index.html'])
     key = hashlib.sha256((sources + '|'.join(version(name) for name in ('beautifulsoup4', 'markdown-it-py', 'mistune'))).encode()).hexdigest()
     cached = CACHE / 'rules-source' / key
     if OWNER_RULES != PRIVATE_OWNER_RULES and OWNER_RULES.is_relative_to(HERE.parents[1]):
@@ -849,15 +850,23 @@ def generate_rule_pages():
     owner_mark = cached / 'owner.sha256'
     owner_sha = hashlib.sha256(owner_file.read_bytes()).hexdigest() if owner_file.is_file() else ''
     owner_fresh = owner_mark.is_file() and owner_sha == owner_mark.read_text(encoding='ascii')
+    # 常见情形依据句没对上的提示（规则页 build.py 打在 stderr）随生成结果存一份：缓存命中也照样提示、记进回执，没核的每次组装都报。
+    notes_file = cached / 'common-cases.txt'
     if not FULL and (cached / '.complete').is_file() and owner_fresh:
         for path in generated:
             shutil.copy2(cached / path.name, path)
+        notes = notes_file.read_text(encoding='utf-8').splitlines() if notes_file.is_file() else []
+        for line in notes:
+            print(line, file=sys.stderr)
     else:
         # 规则生成器只接受工作树外的本人稿输出。
         with TemporaryDirectory(prefix='owner-rules-') as staging:
-            subprocess.run([sys.executable, '-X', 'utf8', '-I', str(RULES_SRC / 'build.py'), '--release', str(release),
-                            '--owner-out', staging], check=True)
+            result = subprocess.run([sys.executable, '-X', 'utf8', '-I', str(RULES_SRC / 'build.py'), '--release', str(release),
+                                     '--owner-out', staging], stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
+            sys.stderr.write(result.stderr)
+            result.check_returncode()
             payload = (Path(staging) / owner_file.name).read_bytes()
+        notes = [line for line in result.stderr.splitlines() if line.startswith('常见情形')]
         OWNER_RULES.mkdir(parents=True, exist_ok=True)
         atomic_write_bytes(owner_file, payload)
         owner_sha = hashlib.sha256(payload).hexdigest()
@@ -865,8 +874,9 @@ def generate_rule_pages():
         for path in generated:
             shutil.copy2(path, cached / path.name)
         owner_mark.write_text(owner_sha, encoding='ascii')
+        notes_file.write_text('\n'.join(notes), encoding='utf-8')
         (cached / '.complete').write_text(key, encoding='ascii')
-    return generated, {'release': release.name, 'sha256': owner_sha, 'path': str(owner_file)}
+    return generated, {'release': release.name, 'sha256': owner_sha, 'path': str(owner_file), 'common_case_notes': notes}
 
 
 def build_rules(generated):
