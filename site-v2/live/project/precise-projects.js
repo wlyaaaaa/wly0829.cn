@@ -19,7 +19,7 @@
   const tile = (value, note, accent = true) => `<div class="pp-tile"><strong${accent ? ' class="pp-big"' : ''}>${value}</strong><div>${note}</div></div>`;
   const valueUnit = (n, unit) => Number.isFinite(n) ? noBreak(`${fmt(n)} <small>${unit}</small>`) : pending;
   const mark = (label, tone = '') => `<span class="pp-tag${tone ? ' pp-tag--' + tone : ''}">${esc(label)}</span>`;
-  const cut = (at, stamp, prefix = '截止') => at ? `${prefix} ${stamp(at)}` : '';
+  const cut = (at, stamp, prefix = '截至') => at ? `${prefix} ${stamp(at)}` : '';
   const metrics = data => Object.fromEntries((data.sections || []).flatMap(s => (s.metrics || []).map(m => [m.id, m])));
   const cell = (m, key) => m[key]?.value;
   const metricText = (m, key, viewer) => {
@@ -143,7 +143,7 @@
     add('recovery', '过期提醒和恢复', taskDaily ? '计划任务 · 每天' : '计划任务',
       `<section class="pp-inset"><b>凭据</b><div class="pp-triplet">${[['expired', '已过期'], ['expiring_within_14_days', '14 天内到期'], ['reported_update_required', '要更新']].map(([key, label]) => tile(fmt(credentials[key]), esc(label))).join('')}</div>
       ${task?.failed === true && task.href ? `<div class="pp-warning">${link(route(task.href), '这次计划任务记失败')} </div>` : ''}
-      <small>${taskPlan}${m.credential_updates?.at ? ' ' + noBreak('· ' + esc(cut(m.credential_updates.at, stamp, '截至'))) : ''}</small></section>
+      <small>${U.dottedParts([taskPlan, m.credential_updates?.at && noBreak(esc(cut(m.credential_updates.at, stamp)))])}</small></section>
       <section class="pp-inset"><b>恢复集</b><strong class="pp-big">${recovery.complete === true ? '完整' : recovery.complete === false ? '待核对' : pending} · ${valueUnit(recovery.asset_count, '项')}</strong>
       <div class="pp-legend">${checks.map(([key, label]) => mark(recovery[key] === true ? '✓ ' + label : recovery[key] === false ? label + '待核对' : label + '待补读数', recovery[key] === true ? 'green' : '')).join('')}</div>
       <small>${esc(cut(m.recovery_set?.at, stamp, '截至'))} · 恢复演练另算</small> ${link(route('/live/backup/?id=password_center_recovery_sets'), '副本详情 · 备份')}</section>`, '',
@@ -210,7 +210,7 @@
     const fileText = Number.isFinite(file.bytes) ? `在 · ${safe(U.trafficBytes(file.bytes))}` : metricText(m, 'local_file', viewer);
     add('vault', '手边的保险箱', job, `<strong class="pp-big">${fileText}</strong><p>最后改动 ${dateLabel(modified, stamp)}</p>
       <p>每晚只看文件大小和日期，${noBreak('不打开')}、${noBreak('不解密')}。</p>
-      ${row('密钥备份', `${Number.isFinite(backup.versions) ? '存了 ' + fmt(backup.versions) + ' 版' : pending} · 最后入库 ${dateLabel(backup.changed, stamp)} ${link(route(keyPage), '去 Key')}`, backup.at && `Key 截止 ${dateLabel(backup.at, stamp)}`)}`,
+      ${row('密钥备份', `${Number.isFinite(backup.versions) ? '存了 ' + fmt(backup.versions) + ' 版' : pending} · 最后入库 ${dateLabel(backup.changed, stamp)} ${link(route(keyPage), '去 Key')}`, backup.at && `Key 截至 ${dateLabel(backup.at, stamp)}`)}`,
       cut(m.local_file?.at, stamp), '界面只对应这份保险箱的文件属性。');
     const required = cell(m, 'windows_required_packages');
     add('capabilities', '能做什么', job, `<div class="pp-pair">${tile(valueUnit(cell(m, 'slot_capacity'), '套'), '两套解锁，任一套都能打开<br>' + link('/vault-tool/双层密码.html', '双层密码怎么用'))}
@@ -237,7 +237,7 @@
       ${rows(m, [['tracked_files', 'Git 已跟踪文件'], ['test_definitions', '测试定义']], viewer)}
       ${row('代码', valueUnit(cell(m, 'code_chars'), '字'))}
       <div class="pp-row pp-legacy-row"><span>旧日志可辨操作</span><div>${noBreak(`${Number.isFinite(legacy) ? fmt(legacy) + '次' : metricText(m, 'legacy_ops', viewer)}${Number.isFinite(counts) ? '（' + fmt(counts) + '类）' : ''}`)}${cell(m, 'log_modified') ? ` <small class="pp-note pp-nowrap">${safe(date(cell(m, 'log_modified'), stamp))}后没再写</small>` : ''} ${link(records('legacy_ops'), '明细')}</div></div></div>`,
-      [cut(d.size?.at, stamp), cut(m.legacy_ops?.at, stamp, '旧日志截止')].filter(Boolean).join(' · '),
+      [cut(d.size?.at, stamp), cut(m.legacy_ops?.at, stamp, '旧日志截至')].filter(Boolean).join(' · '),
       '字数不计空白。词数每个汉字算一词，连续的英文字母、数字和下划线也算一词。旧日志只统计留下记录的操作。');
   }
 

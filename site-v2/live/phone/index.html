@@ -22,8 +22,9 @@
 .page--phone .grp.is-open[data-key="usage"] .grp__figs { grid-column:2 / -1; grid-row:2; position:static; opacity:1; visibility:visible; pointer-events:auto; display:flex; flex-wrap:wrap; gap:6px 36px; width:auto; margin-top:10px; }
 .page--phone .grp.is-open[data-key="usage"] .grp__fig { width:auto; }
 .page--phone .grp[data-key="usage"]:is(.is-gone,:not(:has(.grp__extra:not([hidden])))) .card__pic { display:none; }
-.page--phone .grp__line:has(>.grp__said:not(:empty)) > .grp__status:not(:empty)::before,
-.page--phone .grp__status[data-leading-note] > [data-block]:first-child::before { content:'· '; }
+.page--phone .grp__line:has(>.grp__said:not(:empty)) > .grp__status:not(:empty)::before { content:'·'; margin-inline-end:.3em; }
+.page--phone .grp__status[data-leading-note] > [data-block]:first-child::before { content:' · '; }
+html .page--phone .grp__line { column-gap:.3em; }
 .page--phone .grp[data-key="network"] { --pic-x:78%; --pic-y:56%; }
 .page--phone .grp.is-open:is([data-key="usage"],[data-key="network"])[data-pic] {
   --win:min(29%,360px);
@@ -57,13 +58,18 @@
 .page--phone .card--machine .head__lead { white-space:normal; overflow-wrap:normal; word-break:keep-all; }
 .page--phone .card--machine .card__head > .head__tail { margin-left:14px; white-space:nowrap; }
 .page--phone .card--machine .card__head > :is(.head__cutoff,.head__marker) { display:block; margin-left:0; }
-.page--phone .head__keep { white-space:nowrap; }
+.page--phone :is(.head__keep,.phone-keep) { white-space:nowrap; }
+.page--phone .card--machine .hero__note:not([hidden]) { display:block; }
+.page--phone .card--machine:has(.phone-keep) .mach::after { mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent); }
 .page--phone .head__lower { font-family:var(--sans); font-size:17px; line-height:1; font-weight:500; letter-spacing:.03em; color:var(--muted); }
 /* 页头设备那排小标签：一行放得下的照旧一行（可以比这排的 380 宽一点，到文字栏右边留 16 像素为止）；放不下才在标签里换行，各行字数匀开，不伸到插画底下；灯和名字留在第一行（同实况首页“设备读数在文字栏内换行”） */
 .page--phone .card--machine .card__body { container-type:inline-size; }
 .page--phone .hero__devs .dev-pill { flex-shrink:0; height:auto; min-height:30px; max-width:calc(100cqi - var(--gut) - 16px); padding-block:5px; align-items:flex-start; line-height:20px; white-space:normal; text-wrap:balance; }
 .page--phone .hero__devs .dev-pill > .lamp { margin-top:6px; }
 .page--phone .hero__devs .dev-pill > b { flex:none; }
+@media (max-width:1000px) {
+  .page--phone .hero__devs .dev-pill:has(>.lamp[data-tone="amber"]) > span:last-child { max-inline-size:8em; }
+}
 .page--phone .phone-range { display:flex; align-items:center; justify-content:space-between; gap:20px; margin:0 0 18px; font-size:14px; }
 .page--phone .phone-gap { position:absolute; top:50%; transform:translateY(-50%); text-align:center; color:var(--ink-soft); font-size:12px; white-space:nowrap; pointer-events:none; }
 .page--phone .phone-chart .chart--hero .chart__plot { height:220px; }
@@ -138,6 +144,10 @@
 .page--phone .phone-days__plot > .vz-wait { position:absolute; inset:0; display:grid; place-items:center; padding:0; }
 .page--phone .phone-days__hl { fill:rgb(20 20 19 / .045); }
 .page--phone .phone-days__x { display:flex; margin-top:6px; }
+.phone-traffic-bars { container-type:inline-size; }
+@container (max-width:650px) {
+  .phone-traffic-bars .vz-bars__lab:nth-last-child(even):not(.is-on) { color:transparent; text-shadow:none; }
+}
 .phone-traffic-bars .vz-bars__lab:first-child:has(+ .vz-bars__lab > small) > small { translate: -8px 0; }
 .phone-traffic-bars .vz-bars__lab:first-child:has(> small) + .vz-bars__lab > small { translate: 8px 0; }
 .page--phone .phone-days__lab { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; font-size:13px; line-height:18px; letter-spacing:.02em; color:#68665f; font-variant-numeric:tabular-nums; white-space:nowrap; transition:color calc(150ms * var(--sp)) ease; }
@@ -171,7 +181,7 @@
 .page--phone [data-key="storage"] [data-figure-gap] { margin:4px 0 0; letter-spacing:0; text-wrap:pretty; }
 .page--phone [data-key="apps"] .grp__line { flex-direction:column; gap:3px; }
 .page--phone [data-key="apps"] :is(.grp__said,.grp__status,.grp__cutoff) { white-space:normal; overflow:visible; max-width:none; margin-left:0; }
-.page--phone :is([data-key="battery"],[data-key="storage"]) .grp__line { flex-wrap:wrap; gap:3px 8px; }
+.page--phone :is([data-key="battery"],[data-key="storage"]) .grp__line { flex-wrap:wrap; gap:3px .3em; }
 .page--phone :is([data-key="battery"],[data-key="storage"]) :is(.grp__said,.grp__status) { white-space:normal; overflow:visible; }
 .page--phone :is([data-key="battery"],[data-key="storage"]) .grp__cutoff { flex:none; max-width:100%; overflow:visible; white-space:normal; }
 @media (max-width:1350px) {

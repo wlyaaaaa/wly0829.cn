@@ -1508,7 +1508,7 @@
       }
       const subtitle = clean(line);
       html(it.card.querySelector('.grp__said'), field(subtitle, '', 'body', true) + (name !== esc(sp(g.name)) ? field(g.name, BLOCK_NAME[g.key] || '这一组', 'body', true) : ''));
-      html(it.card.querySelector('.grp__cutoff'), esc([...cutoff].map(([text, names]) => `${cutoff.size > 1 && names.size ? [...names].join('、') + ' · ' : ''}${text}`).join(' · ')));
+      html(it.card.querySelector('.grp__cutoff'), esc([...cutoff].map(([text, names]) => `${cutoff.size > 1 && names.size ? [...names].join('、') + ' · ' : ''}${window.LiveUI.displayCutoff(text)}`).join(' · ')));
       const reasonInLine = typeof g.why === 'string' && subtitle.split(' · ').includes(sp(g.why));
       const status = window.LiveUI.status(reasonInLine ? { ...g, text: g.why } : g, { missingNames: g.missingNames ?? undefined,
         cutoffShown: text => [...cutoff.keys()].some(shown => window.LiveUI.sameCutoffNote(shown, text)) });
