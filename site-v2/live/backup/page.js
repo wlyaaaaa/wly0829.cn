@@ -116,7 +116,7 @@
       ? `<span class="backup-evidence-label">${esc(value)}</span>`
       : esc(value).replace('保留旧副本', '<span class="backup-phrase">保留旧副本</span>'));
     const archiveList = archiveDates.length ? `<span class="backup-evidence-label">归档日期：</span>${archiveDates.map(at => `<span class="live-unit">${esc(at)}</span>`).join('、')}` : '';
-    return { name, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content, quantity, archiveList, why: reasons.join(' · '), anomaly, confirmed, retired };
+    return { name, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content, quantity, archiveList, reasons, why: reasons.join(' · '), anomaly, confirmed, retired };
   }
   function copySummary(d) {
     const copies = PLACES.map(([key, name]) => copyEvidence(d[key], key, name, d.copy_summary));
@@ -305,7 +305,11 @@
       if (key === 'local' && (localPackage || runs.length)) name = '本机原件';
       const copy = set[key], c = copies[i], localNote = key === 'local' && set.local_location_note;
       if (c.skip) return [name, localNote ? said(localNote, '本机原件说明') : '—', '不适用', '—', '—'];
-      const detail = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), c.archiveList, copy && c.why, key === 'local' && esc(D.sourceSubset(copy, stamp)), c.retired && copy.reason && said(copy.reason, '停用说明')].filter(Boolean).join(' · ');
+      const source = key === 'local' && D.sourceSubsetParts(copy, stamp);
+      const rest = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), c.archiveList];
+      const retired = c.retired && copy.reason && said(copy.reason, '停用说明');
+      const detail = source?.length ? U.dottedParts([...rest, ...c.reasons, ...source, retired])
+        : [...rest, copy && c.why, retired].filter(Boolean).join(' · ');
       const project = key === 'local' && id === 'devconfig'
         ? `<a href="${esc(route('/live/project/?id=devconfig-backup') + '#config')}">看这个包收了什么 ›</a>`
         : key === 'g' && id === 'codex_conversations'
