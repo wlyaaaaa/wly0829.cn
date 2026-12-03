@@ -283,6 +283,7 @@ function cutoffText(at, now, prefix) {
   } catch { return ''; }
 }
 const aiCellAt = source => [source?.source_at, source?.at].find(value => Number.isFinite(Date.parse(value)));
+const aiCellPartial = source => source?.q === 'partial' || source?.q === 'stale' && source.gap === '只显示有记录的部分';
 function aiCellView(source, meta, owner, pending, now) {
   const at = aiCellAt(source);
   const stamp = Date.parse(at), age = (Date.parse(now) || Date.now()) - stamp;
@@ -290,9 +291,13 @@ function aiCellView(source, meta, owner, pending, now) {
   const last = source?.q === 'stale' && /^上次\s*(\d+)\s*个在干(?:\s*·|$)/.exec(source.text ?? '');
   const n = ['unknown', 'warming'].includes(source?.q) || age < 0 ? null
     : last && Number.isFinite(stamp) ? Number(last[1]) : cellFacts('ai', source).n;
+  const partial = aiCellPartial(source);
+  if (partial && n === 0) {
+    return { ...cellView('ai', { n: null }, owner, false, down), incompleteZero: true };
+  }
   const view = cellView('ai', { n }, owner, pending || source?.q === 'warming', down);
   if (!view.num) return view;
-  if (source?.q === 'partial' || source?.q === 'stale' && source.gap === '只显示有记录的部分') {
+  if (partial) {
     view.unit = '个以上';
     view.label = `AI 在干活，至少 ${view.num} 个`;
   }
@@ -334,7 +339,7 @@ function renderScreen(data, meta, pending = false, now) {
     const read = (entry, values, info) => id === 'ai' ? aiCellView(entry, info, owner, pending, now)
       : cellView(id, values, owner, pending || waiting, down);
     let view = read(source, facts, meta);
-    const previous = lastReadings.get(id);
+    const previous = lastReadings.get(view.incompleteZero ? 'ai-complete' : id);
     const hasUptime = Number.isFinite(facts.uptime), time = Date.parse(at);
     const priorTime = Date.parse(previous?.at);
     const samePartial = id === 'ai' && time === priorTime && source?.q === 'stale' && previous.source.q === 'partial' && facts.n === previous.facts.n;
@@ -344,7 +349,10 @@ function renderScreen(data, meta, pending = false, now) {
       ({ source, at } = previous);
       view = read(source, previous.facts, { ...meta, at, source: 'copy' });
     } else if (!view.off && source && (view.num || hasUptime) && Number.isFinite(time)) {
-      lastReadings.set(id, { source, at, facts, hasNumber: !!view.num });
+      const reading = { source, at, facts, hasNumber: !!view.num };
+      lastReadings.set(id, reading);
+      // 不完整的下限可以照常显示，但不能替代本页最后一次完整的 AI 读数。
+      if (id === 'ai' && !aiCellPartial(source)) lastReadings.set('ai-complete', reading);
     }
     const age = (Date.parse(now) || Date.now()) - Date.parse(at);
     if (id !== 'ai' && !view.off && (view.num || view.sub) && (retain || isOldReading(source, meta, age))) {
