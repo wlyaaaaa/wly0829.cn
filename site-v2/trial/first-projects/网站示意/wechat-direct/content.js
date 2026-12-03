@@ -9,7 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "wechat-direct",
   "buttonArt": {
-    "看实况 · 消息备料": ["live-prep-v2.compressed.webp", "16.403rem"],
+    "看实况 · 消息备料": ["live-prep-v3.compressed.webp", "12.8488rem"],
     "看实况 · 存过档的聊天": ["live-archives-v2.compressed.webp", "16.3124rem"],
     "看本项目实况": ["cover-live-v1.webp", "12rem"],
     "去〔代管微信〕技能页": [

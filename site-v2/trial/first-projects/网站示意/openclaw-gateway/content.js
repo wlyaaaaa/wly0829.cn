@@ -9,6 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": null,
   "buttonArt": {
+    "分块页实况牌匾": ["live-project-v3.compressed.webp", "11.9963rem"],
     "看本项目实况": ["cover-live-v1.webp", "8.8rem"],
     "去〔电脑大本营〕项目页": [
       "go-pcconfig-v1.compressed.webp",
@@ -494,7 +495,7 @@ window.PAGE_DATA = {
   ]
 };
 
-document.head.append(Object.assign(document.createElement('style'), { textContent: `
-  #upgrade-01 .picture-actions > a:last-child { width: 15.1737rem; }
-  #upgrade-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.1502rem; }
-` }));
+if (["upgrade"].includes(document.body.dataset.page)) {
+  const art = window.PROJECT_CONFIG.buttonArt;
+  art["看本项目实况"] = art["分块页实况牌匾"];
+}

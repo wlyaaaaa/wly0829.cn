@@ -9,7 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": null,
   "buttonArt": {
-    "看实况 · 能退回哪一天": ["live-restore-day-v2.compressed.webp", "10.8413rem"],
+    "看实况 · 能退回哪一天": ["live-restore-day-v3.compressed.webp", "9.6985rem"],
     "看本项目实况": ["cover-live-v1.webp", "12rem"],
     "去〔对话存得牢〕": [
       "go-archive-v1.compressed.webp",

@@ -9,7 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "vault-workflow",
   "buttonArt": {
-    "看实况 · 能做什么": ["live-capabilities-v2.compressed.webp", "15.1361rem"],
+    "看实况 · 能做什么": ["live-capabilities-v3.compressed.webp", "13.1808rem"],
     "看本项目实况": ["cover-live-v1.webp", "10.4rem"],
     "去〔双层密码〕": [
       "go-double-v1.compressed.webp",

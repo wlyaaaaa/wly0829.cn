@@ -9,7 +9,8 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "project",
   "buttonArt": {
-    "看实况 · 装的是哪版": ["live-installed-v2.compressed.webp", "16.9583rem"],
+    "分块页实况牌匾": ["live-project-v3.compressed.webp", "13.2843rem"],
+    "看实况 · 装的是哪版": ["live-installed-v3.compressed.webp", "13.6919rem"],
     "看本项目实况": ["cover-live-v1.webp", "10.8rem"],
     "去〔桌面换模型〕": [
       "button-01.compressed.webp",
@@ -896,7 +897,7 @@ window.PAGE_DATA = {
   ]
 };
 
-document.head.append(Object.assign(document.createElement('style'), { textContent: `
-  :is(#组队干活-01, #长任务托管-01) .picture-actions > a:last-child { width: 15.2485rem; }
-  :is(#组队干活-01, #长任务托管-01) .picture-actions > a:last-child > img { object-position: center; translate: 0 0.074rem; }
-` }));
+if (["组队干活", "长任务托管"].includes(document.body.dataset.page)) {
+  const art = window.PROJECT_CONFIG.buttonArt;
+  art["看本项目实况"] = art["分块页实况牌匾"];
+}
