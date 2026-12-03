@@ -42,9 +42,14 @@
       return `<section class="computer-official"><p class="row__sub">${line}</p>${notices.join('')}</section>`;
     }).join('');
   }
-  const LOGIN_TEXT = { authenticated: '已登录', expired: '登录已过期', timeout: '检查超时', unknown: '未核实' };
-  const loginText = x => x.status == null && !x.checked_at ? ''
-    : (typeof x.text === 'string' && x.text.trim()) || LOGIN_TEXT[x.status] || '';
+  const LOGIN_TEXT = { authenticated: '已登录', expired: '登录已过期', timeout: '检查超时' };
+  function loginText(x) {
+    if (x.status == null && !x.checked_at) return '';
+    const text = typeof x.text === 'string' ? x.text.trim() : '';
+    if (text && !/^(?:状态未知|未核实)[。.]?$/.test(text)) return text;
+    if (x.status === 'unknown' && x.checked_at) return U.offline() ? U.offlineCardText() : '这一轮没读到，下一轮补上。';
+    return LOGIN_TEXT[x.status] || '';
+  }
   // 最近一次确认到的登录结果（后台 last_confirmed_status、last_confirmed_at）：跟这次检查不是同一次时并排写出来，
   // 比如这次检查超时、最近确认已登录是几天前；就是这一次的结果时不重复写（M1625）
   const CONFIRMED_TEXT = { authenticated: '已登录', expired: '登录已过期' };
