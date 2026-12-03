@@ -60,7 +60,7 @@
       const status = loginText(x);
       const shown = x.id === 'muse' ? E(status).replace(/状态$/, '<span class="computer-login-term">状态</span>') : E(status);
       const confirmed = confirmedText(x);
-      return `<li class="row__sub">${dotted(`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, E(stamp(x.checked_at)), confirmed && `<span class="live-unit">${E(confirmed)}</span>`)}</li>`;
+      return `<li class="row__sub">${U.dottedParts([`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, stamp(x.checked_at) && `<span class="live-parts__keep">${E(stamp(x.checked_at))}</span>`, confirmed && `<span class="live-parts__keep">${E(confirmed)}</span>`])}</li>`;
     });
     return `<h3 class="grp-split__k computer-logins-heading">电脑登录</h3><ul class="rows computer-logins">${rows.join('')}</ul>`;
   }
