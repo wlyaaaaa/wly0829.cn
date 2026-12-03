@@ -41,7 +41,9 @@
   const catPath = id => T.path('/live/automation/category/', { type: id }), howPath = id => T.path('/live/automation/how/', { type: id });
   const F = (v, name) => T.field(v, viewer, name);
   const P = window.AutomationPresentation, notices = P.settingNotices();
-  const wordsIn = html => P.keepWords(R.asOwner(html, viewer));
+  // 总览排期和短提示的常用词有时被浏览器切错，先用现有的整词样式保护。
+  const wordsIn = html => P.keepWords(R.asOwner(html, viewer).replace(/<[^>]*>|重置|接着跑|登录|回执|台式机|问题/gu,
+    word => word.startsWith('<') ? word : `<span class="au-nobr">${word}</span>`));
   const ledIn = html => P.keepWords(R.asOwner(html, viewer), 'led');   // 总览“上次结果”：横屏也按单字规则切（见 presentation.js wordsIn）
   const cn = (v, id) => id === 'message-review' ? R.catName(id, viewer)
     : viewer === 'owner' || typeof v !== 'string' ? v : v.replace(/^替你/, '替本人');
@@ -528,7 +530,7 @@
     const r = d.results_7d || {};
     // 没有数时后台说了为什么空（如翻译官没登记项目），就照写那句。
     const cell = (label, value, unit, tail, key, why) => `<div class="au-win"><p class="au-win__label">${label}</p>
-      ${known(value) ? `<p class="tp-big">${big(value, 'win-' + key)}<small>${unit}</small></p>${tail ? `<p class="au-win__tail">${tail}</p>` : ''}`
+      ${known(value) ? `<p class="tp-big">${big(value, 'win-' + key)}<small>${unit}</small></p>${tail ? `<p class="au-win__tail">${wordsIn(tail)}</p>` : ''}`
         : why ? `<p class="tp-big tp-fog">—</p><p class="au-win__tail">${why}</p>` : '<p class="tp-big tp-fog">—</p>'}</div>`;
     const translatorWhy = F(r.translator_versions_missing ?? list(d.categories).find(c => c.id === 'translator')?.result_7d?.missing_reason, '为什么空着');
     return `<section class="tp-panel au-wins" id="results"><div class="tp-panel__head"><h2>近 7 天替${you()}做成了</h2><span class="tp-asof">截至 ${esc(when(r.at || d.at))}</span></div>
