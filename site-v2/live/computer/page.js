@@ -381,7 +381,9 @@
       ? `高负载 ${duration.replaceAll(' ', '\u00a0')}` : '';
     const old = day?.state === 'not_read' || pointerTime == null && (stale(s) ||
       !long && s?.stale_after > 0 && Date.now() - Date.parse(stamp) > (period + s.stale_after) * 1000);
-    return { value: unit === 'B' ? gb(value) : value, unit: unit === 'B' || unit === 'GiB' ? 'GB' : unit, at: stamp, caption: [old ? '上次' : '', count, label].filter(Boolean).join('\u00a0· '), dateOnly: long };
+    const caption = old && s?.group === '内存' && /^(分钟|小时)均值$/.test(label)
+      ? `上次${label}` : [old ? '上次' : '', count, label].filter(Boolean).join('\u00a0· ');
+    return { value: unit === 'B' ? gb(value) : value, unit: unit === 'B' || unit === 'GiB' ? 'GB' : unit, at: stamp, caption, dateOnly: long };
   }
   const DAY = 86400, BEIJING_OFFSET = 8 * 3600;
   const beijingDay = t => Math.floor((t + BEIJING_OFFSET) / DAY) * DAY - BEIJING_OFFSET;
@@ -894,7 +896,7 @@
     const one = payload?.series?.find(x => x.id === (s?.id ?? c.lines[0]?.id)), frame = one?.from ? one : payload;
     const days = one?.group === '长期' ? shownChartGroups.get('长期')?.day_coverage : null;
     const missed = days?.filter(d => d.state === 'not_read').length;
-    const coverage = days?.length ? ['只看持续至少 1 分钟的高负载', missed && `${missed} 天缺负载记录`].filter(Boolean).join(' · ') : '';
+    const coverage = days?.length ? ['只看持续至少\u00a01\u00a0分钟的高负载', missed && `${missed} 天缺负载记录`].filter(Boolean).join(' · ') : '';
     if (s?.max == null) return coverage || null;
     const at = new Date(s.maxAt * 1000).toISOString(), hours = (Date.parse(frame.to) - Date.parse(frame.from)) / 3600000;
     const when = hours > 30 * 24 ? U.date(at) : `${hours > 36 || U.date(at) !== U.date(frame.to) ? U.date(at) + ' ' : ''}${U.time(at)}`;
@@ -1146,7 +1148,15 @@
     const who = g => g.ai_fixing === true ? 'AI 已接手' : '还没有 AI 接手';
     const label = g => U.fieldHtml(g.name, { name: '检测分组' });
     // 已确认的那组写出是什么（用回包里同一句说明，如“防护状态：有防火墙配置未启用”），读到时刻和谁在处理放括号里；和安全页页顶同一种写法（M1010）
-    const said = g => { const why = g.reason ?? g.why, text = why == null ? '' : U.fieldText(why).trim(); return text && text !== U.fieldText(g.name).trim() ? U.fieldHtml(why, { name: '异常说明' }) : ''; };
+    const said = g => {
+      const name = U.fieldText(g.name).trim(), detail = g.key === 'protection' ? judge(g.key) : null;
+      const related = ['red', 'yellow', 'blue'].includes(detail?.level) ? [detail.reason, detail.why] : [];
+      const why = [g.reason, g.why, ...related].find(value => {
+        const text = U.fieldText(value).trim();
+        return text && text !== name;
+      });
+      return why == null ? '' : U.fieldHtml(why, { name: '异常说明' });
+    };
     const confirmed = groups.confirmed.map(g => g.key === 'network' ? networkLoss(g) : g).map(g => {
       const name = label(g), reason = said(g);
       const heading = g.key === 'protection'
@@ -1160,9 +1170,9 @@
       const archive = offline() && (m?.archive_status ?? g.archive_status ?? (m?.read_error && {
         at: m.last_success_at ?? m.source_at ?? m.sampled_at ?? (m.timestamp_basis === 'sample' || m.value != null ? m.at : null),
       }));
-      // 随站数据里这一项的时刻跟同一括号里别的组一个写法：“最后读到 几点”；没记下时刻照旧写这份数据没有读数
+      // 随站数据有最后读到的时刻就保留；没存下时刻时写断线的说明，不显示在线重试状态。
       const stamp = archive && U.archiveStamp(archive.at);
-      const reason = archive ? esc(stamp ? `最后读到 ${stamp}` : '这份数据里没有这一项的读数')
+      const reason = archive ? esc(stamp ? `最后读到 ${stamp}` : U.offlineCardText())
         : m?.read_error ? esc(U.collectionText('', { ...m, source_at: m?.at })) : unreadNote(m?.at ? { ...g, at: m.at } : g);
       return [`${label(g)}（${reason}）`];
     };
@@ -1451,7 +1461,7 @@
       const nameNote = [x.name, x.state].map(value => U.fieldHtml(value, { name: '远程入口' })).filter(html => html.includes('live-mark')).join(' · ');
       const stamp = readingStamp(x.state === 'online' && x.authenticated_at || x.at), stampText = stamp && `${esc(stamp)} ${probed ? '探测' : '实测'}`;
       // 串流和旁边两条 MCP 一样标上读到的时刻（M759）。
-      if (x.connection_type === 'moonlight') return `<div class="dev-spec" id="moonlight-stream" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub">${[nameNote, stampText, ...[x.host, x.connect_hint].filter(Boolean).map(value => keepWideWords(U.fieldHtml(value, { name: '串流连接信息' })))].filter(Boolean).join('\u00a0· ')} <a class="more" href="${esc(route('/live/project/?id=sunshine-remote-streaming'))}#now">串流细节\u00a0› 随身桌面</a></p>${x.streaming ? window.ComputerDraw10?.streaming(x.streaming, netViewer, streamProject) || '' : ''}</div>`;
+      if (x.connection_type === 'moonlight') return `<div class="dev-spec" id="moonlight-stream" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub">${[nameNote, stampText, ...[x.host, x.connect_hint].filter(Boolean).map(value => keepWideWords(U.fieldHtml(value, { name: '串流连接信息' })))].filter(Boolean).join('\u00a0· ')} <a class="more" href="${esc(route('/live/project/?id=sunshine-remote-streaming'))}#now">串流细节\u00a0› 随身桌面\u00a0›</a></p>${x.streaming ? window.ComputerDraw10?.streaming(x.streaming, netViewer, streamProject) || '' : ''}</div>`;
       // MCP 接口本身只认 AI 客户端，浏览器打开是一页 405；“MCP 地址”改去连接电脑页，那里写着地址和怎么连。
       const mcpPage = isMcp && !localLink && route(`/mcp/?pc=${x.id === 'secondary-mcp' ? 'sub' : 'main'}`);
       const label = localLink ? '连接电脑 ›' : isMcp ? 'MCP 地址和连法 ›' : href;
