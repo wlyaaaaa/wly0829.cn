@@ -18,6 +18,9 @@
 .page--phone [data-key="collect"] .grp__fig { grid-template-rows:36px 30px; }
 .page--phone [data-key="network"] .grp__fig:is([data-key="sim1"],[data-key="sim2"]) .grp__fv { font-size:14px; font-weight:400; }
 .page--phone .grp[data-key="usage"] { --pic-y:32%; }
+/* “今天怎么用的”这页一直展开、没有收起按钮，卡头四格（亮屏、最长连续亮屏、打开应用、解锁）展开时也照常显示，排在标题那行下面，不然合计和最长两格哪儿都看不到（M1328） */
+.page--phone .grp.is-open[data-key="usage"] .grp__figs { grid-column:2 / -1; grid-row:2; position:static; opacity:1; visibility:visible; pointer-events:auto; display:flex; flex-wrap:wrap; gap:6px 36px; width:auto; margin-top:10px; }
+.page--phone .grp.is-open[data-key="usage"] .grp__fig { width:auto; }
 .page--phone .grp[data-key="usage"]:is(.is-gone,:not(:has(.grp__extra:not([hidden])))) .card__pic { display:none; }
 .page--phone .grp__line:has(>.grp__said:not(:empty)) > .grp__status:not(:empty)::before,
 .page--phone .grp__status[data-leading-note] > [data-block]:first-child::before { content:'· '; }
