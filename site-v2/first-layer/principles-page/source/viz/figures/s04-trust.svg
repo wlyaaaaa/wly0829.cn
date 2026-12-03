@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-labelledby="s04t-title s04t-desc">
+  <title id="s04t-title">三类 AI 入口的身份怎么认、能不能自己打开密码中心、碰上重大的事怎么办，以及各管各的五道门</title>
+  <desc id="s04t-desc">三行是三类 AI 入口。最高权限智能体是登记过的 Codex、Claude 桌面版：密码中心沿真实进程链追到登记的桌面应用，要在本人的 Windows 管理员账户下，别的账户和命令行冒充不了；它凭加密凭据自己打开密码中心，取用常规凭据不用我们验证，原截止内能自己锁、解资料，出于信任，照样受规则约束；五类高危仍要本人再验，开着无限制授权才免。Antigravity 尚未登记最高权限，和它们守同一套规矩，不能免验打开密码中心，差别只在保存、更新凭据，API 密钥平时走加密副本；五类高危仍要本人再验，无限制授权也能开给它的对话。电脑远程控制经 MCP 接给手机上的 AI，走 OAuth 登录、接入时强制送达规则；没有自解锁凭据，拿不到密码，虽有几十种工具乃至 Windows 的 SYSTEM 权限；每件重大的事都要本人验证。三类都受全机共用的资料锁约束。底下五道门：动作授权、本人验证、个人资料锁、无限制授权、Windows 管理员权限，各管各的，互不顶替。</desc>
+  <style>
+    .s04t-no { fill: #fff; stroke: var(--v-faint); stroke-width: 1.25; }
+    .s04t-door { fill: var(--paper, #faf9f5); stroke: #bcbbb1; stroke-width: 1.25; }
+  </style>
+
+  <!-- 列名 -->
+  <g class="v-g">
+    <text x="222" y="44">身份怎么认</text>
+    <text x="418" y="44">打开密码中心</text>
+    <text x="640" y="44" text-anchor="middle">私人资料</text>
+    <text x="708" y="44">碰上重大的事</text>
+  </g>
+  <path class="v-sep" d="M28,58 H872"/>
+
+  <!-- 私人资料：三类都受同一把资料锁 -->
+  <rect class="v-fill-we" x="610" y="72" width="60" height="284" rx="6"/>
+  <text x="640" y="376" class="v-g" text-anchor="middle">资料锁全机共用</text>
+  <text x="640" y="391" class="v-g" text-anchor="middle">三类都受它约束</text>
+
+  <!-- 三条轨道 -->
+  <path class="v-l" d="M34,112 H714 M34,222 H714 M34,332 H714"/>
+
+  <!-- 一、最高权限智能体 -->
+  <circle class="v-a" cx="34" cy="112" r="6"/>
+  <text x="28" y="100" class="v-t v-t--b">最高权限智能体</text>
+  <text x="28" y="134" class="v-g">登记过的 Codex、Claude 桌面版</text>
+  <circle class="v-p" cx="228" cy="112" r="6"/>
+  <text x="222" y="100" class="v-t">密码中心现场核验</text>
+  <text class="v-g"><tspan x="222" y="134">沿真实进程链追到登记的桌面应用，</tspan><tspan x="222" y="149">要在本人的 Windows 管理员账户下，</tspan><tspan x="222" y="164">别的账户、命令行冒充不了</tspan></text>
+  <circle class="v-a" cx="424" cy="112" r="6"/>
+  <text x="418" y="100" class="v-t">凭加密凭据自己打开</text>
+  <text class="v-g"><tspan x="418" y="134">取用常规凭据不用我们验证，</tspan><tspan x="418" y="149">原截止内能自己锁、解资料；</tspan><tspan x="418" y="164">出于信任，照样受规则约束</tspan></text>
+  <circle class="v-w0" cx="714" cy="112" r="5.25"/>
+  <text x="708" y="100" class="v-t">五类高危仍要本人再验</text>
+  <text x="708" y="134" class="v-g">开着无限制授权才免</text>
+
+  <!-- 二、Antigravity -->
+  <circle class="v-a" cx="34" cy="222" r="6"/>
+  <text x="28" y="210" class="v-t v-t--b">Antigravity</text>
+  <text x="28" y="244" class="v-g">Google 的桌面客户端</text>
+  <circle class="v-p" cx="228" cy="222" r="6"/>
+  <text x="222" y="210" class="v-t">尚未登记最高权限</text>
+  <text x="222" y="244" class="v-g">和它们守同一套规矩</text>
+  <circle class="v-w0" cx="424" cy="222" r="5.25"/>
+  <text x="418" y="210" class="v-t">不能免验打开</text>
+  <text class="v-g"><tspan x="418" y="244">差别只在保存、更新凭据；</tspan><tspan x="418" y="259">API 密钥平时走加密副本</tspan></text>
+  <circle class="v-w0" cx="714" cy="222" r="5.25"/>
+  <text x="708" y="210" class="v-t">五类高危仍要本人再验</text>
+  <text x="708" y="244" class="v-g">无限制授权也能开给它的对话</text>
+
+  <!-- 三、电脑远程控制 -->
+  <circle class="v-a" cx="34" cy="332" r="6"/>
+  <text x="28" y="320" class="v-t v-t--b">电脑远程控制</text>
+  <text x="28" y="354" class="v-g">经 MCP 接给手机上的 AI</text>
+  <circle class="v-p" cx="228" cy="332" r="6"/>
+  <text x="222" y="320" class="v-t">OAuth 登录</text>
+  <text x="222" y="354" class="v-g">接入时强制送达规则</text>
+  <circle class="s04t-no" cx="424" cy="332" r="5.4"/>
+  <text x="418" y="320" class="v-t">拿不到密码</text>
+  <text class="v-g"><tspan x="418" y="354">没有自解锁凭据；</tspan><tspan x="418" y="369">虽有几十种工具，</tspan><tspan x="418" y="384">乃至 Windows 的 SYSTEM 权限</tspan></text>
+  <circle class="v-w" cx="714" cy="332" r="6"/>
+  <text x="708" y="320" class="v-t">每件重大的事都要本人验证</text>
+
+  <!-- 五道门 -->
+  <path class="v-sep" d="M28,414 H872"/>
+  <text x="28" y="456" class="v-t v-t--b">五道门各管各的，互不顶替</text>
+  <g class="v-t" text-anchor="middle">
+    <rect class="v-w" x="250" y="434" width="6" height="34" rx="3"/><rect class="s04t-door" x="262" y="434" width="106" height="34" rx="6"/>
+    <text x="315" y="455.5">动作授权</text>
+    <rect class="v-w" x="375" y="434" width="6" height="34" rx="3"/><rect class="s04t-door" x="387" y="434" width="106" height="34" rx="6"/>
+    <text x="440" y="455.5">本人验证</text>
+    <rect class="v-w" x="500" y="434" width="6" height="34" rx="3"/><rect class="s04t-door" x="512" y="434" width="106" height="34" rx="6"/>
+    <text x="565" y="455.5">个人资料锁</text>
+    <rect class="v-w" x="625" y="434" width="6" height="34" rx="3"/><rect class="s04t-door" x="637" y="434" width="106" height="34" rx="6"/>
+    <text x="690" y="455.5">无限制授权</text>
+    <rect class="v-w" x="750" y="434" width="6" height="34" rx="3"/><rect class="s04t-door" x="762" y="434" width="106" height="34" rx="6"/>
+    <text x="815" y="455.5">管理员权限</text>
+  </g>
+  <g class="v-g" text-anchor="middle">
+    <text x="315" y="488">这件事准不准做</text>
+    <text x="440" y="488">此刻是不是本人</text>
+    <text x="565" y="488">私人资料开没开</text>
+    <text x="690" y="488">有没有放开手脚</text>
+    <text x="815" y="488">Windows 系统级</text>
+  </g>
+</svg>
