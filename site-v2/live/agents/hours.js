@@ -124,9 +124,10 @@
         mine.running > 0 && `现在还在干的 ${T.int(mine.running)} 件算到此刻`,
         mine.missing > 0 && `另有 ${T.int(mine.missing)} 段没记下开始或结束的时刻，没算进来`,
       ].filter(Boolean);
-      const said = lackNote + (notes.length ? `${notes.join('；')}。` : '');
+      // 缺数那句和常驻说明是两件事，各占一行（第 28 版看样：拼在一起时 1440 宽把“对不上”拆开）
+      const said = [lackNote, notes.length ? `${notes.join('；')}。` : ''].filter(Boolean);
       body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && s.rest > 0), lack)}</div><div>${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}</div></div>
-        ${said ? `<p class="tp-small ag-hnote">${esc(said)}</p>` : ''}`;
+        ${said.length ? `<p class="tp-small ag-hnote">${said.map(esc).join('<br>')}</p>` : ''}`;
     }
     grow = false;
     return `<section class="tp-panel ag-hours" id="hours">${head}${body}</section>`;
