@@ -1276,6 +1276,32 @@
   }
   header();
 
+  function systemProjectLinks() {
+    // 系统页归属和搜索摘要无关；pages.json 在组装时不随站发布。
+    const project = {
+      '/live/computer/': 'pcconfig', '/live/laptop/': 'pcconfig',
+      '/live/security/': 'pcconfig', '/live/startup/': 'pcconfig',
+      '/live/traffic/': 'pcconfig', '/live/notifications/': 'pcconfig',
+      '/live/backups/': 'pcconfig', '/live/tasks/': 'pcconfig',
+      '/live/smooth/': 'timeaudit', '/live/usage/': 'timeaudit', '/live/power/': 'timeaudit',
+      '/live/phone/': 'phone-collector',
+    }[location.pathname];
+    if (!project) return;
+    const title = document.querySelector('#hero .card__head, .laptop-hero h1, .lbp-title h1');
+    if (!title) return;
+    const name = { pcconfig: '电脑大本营', timeaudit: '电脑心电图', 'phone-collector': '手机日记本' }[project];
+    const row = document.createElement('div');
+    row.className = 'live-system-project';
+    row.innerHTML = `属于〈${esc(name)}〉 · <a href="/live/project/?id=${esc(encodeURIComponent(project))}">项目实况 <span class="more__chev">›</span></a>`;
+    title.after(row);
+    // 与项目详情的“项目介绍”共用封面登记：按项目 ID 反查讲解页的目录名。
+    fetch('/live/project/cover-links.json').then(r => r.ok ? r.json() : {}).then(links => {
+      const slug = Object.keys(links).find(slug => links[slug] === project);
+      if (slug) row.insertAdjacentHTML('beforeend', ` · <a href="/${esc(encodeURIComponent(slug))}/project.html">讲解 <span class="more__chev">↗</span></a>`);
+    }).catch(() => {});
+  }
+  systemProjectLinks();
+
   // 沿用页顶离线提示的样式；不占条目编号，页面重读不会把配对结果收掉。
   window.Live?.paired?.then(text => {
     const notices = document.getElementById('notices');
