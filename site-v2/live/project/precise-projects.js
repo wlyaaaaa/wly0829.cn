@@ -112,8 +112,8 @@
     const chartDays = cell(m, 'days30');
     add('usage', '替程序递了多少密码', '接口实时 · 有取用就记',
       `<div class="pp-usage"><div><span>近 30 天取用</span><strong class="pp-big">${valueUnit(cell(m, 'successful30'), '次')}</strong>
-        <p>${noBreak(`交给程序 <b>${n('delivered30')}</b>`)} · ${noBreak(`${self} <b>${n('copied30')}</b>`)}</p>
-        <p>近 7 天：${noBreak(`交给程序 <b>${n('delivered7')}</b>`)} · ${noBreak(`${self} <b>${n('copied7')}</b>`)}</p>
+        <p>${U.dottedParts([noBreak(`交给程序 <b>${n('delivered30')}</b>`), noBreak(`${self} <b>${n('copied30')}</b>`)])}</p>
+        <p>${U.dottedParts([noBreak(`近 7 天：交给程序 <b>${n('delivered7')}</b>`), noBreak(`${self} <b>${n('copied7')}</b>`)])}</p>
         <p>最近一次取用 ${safe(date(last, stamp))}</p>
         <p>累计 ${valueUnit(lifetime.total, '次')}${lifetime.since ? '（' + esc(stamp(lifetime.since)) + '起）' : ''}</p></div>
         <div><b>近 30 天每天取用</b>${Number.isFinite(chartDays) ? '（有取用 ' + fmt(chartDays) + ' 天）' : ''}
@@ -123,11 +123,14 @@
     const desktop = cell(m, 'desktop_version');
     const mobile = cell(m, 'mobile_version'), mobileCode = cell(m, 'mobile_code');
     const pack = cell(m, 'recent_package');
-    const packageLine = pack?.version ? `${fmt(pack.count ?? m.packages?.count)} 个 · ${esc(pack.version)} · ${safe(date(pack.file_at, stamp))} · ${esc(U.trafficBytes(pack.bytes))} ${link(records('packages'), '明细')}`
+    const packageLine = pack?.version ? `<span class="pp-package-line">${U.dottedParts([
+      noBreak(`${fmt(pack.count ?? m.packages?.count)} 个`), noBreak(esc(pack.version)), dateLabel(pack.file_at, stamp),
+      noBreak(`${esc(U.trafficBytes(pack.bytes))} ${link(records('packages'), '明细')}`),
+    ])}</span>`
       : m.packages?.count === 0 ? '0 个' : link(records('packages'), '明细');
     const androidAt = m.mobile_version?.at, newPackage = cell(m, 'newer_package');
     add('installed', '装到哪一版', '装新版时顺带记',
-      row('电脑程序装的版本', safe(desktop?.version), [desktop?.source, Number.isFinite(desktop?.epoch) && '安装内部编号 ' + fmt(desktop.epoch), date(m.desktop_installed?.at, stamp)].filter(Boolean).map(esc).join(' · ')) +
+      row('电脑程序装的版本', safe(desktop?.version), U.dottedParts([desktop?.source && esc(desktop.source), Number.isFinite(desktop?.epoch) && noBreak('安装内部编号 ' + fmt(desktop.epoch)), dateLabel(m.desktop_installed?.at, stamp)])) +
       row('手机装的版本', `${safe(mobile)}${Number.isFinite(mobileCode) ? '（内部版 ' + fmt(mobileCode) + '）' : ''}`, safe(date(androidAt, stamp))) +
       row('本地安装包', packageLine) +
       row('还没装到手机的新包', typeof newPackage === 'boolean' ? newPackage ? '有' : '没有' : metricText(m, 'newer_package', viewer), m.newer_package?.checked_at ? `每晚核对 · 最近成功 ${dateLabel(m.newer_package.checked_at, stamp)}` : '') +

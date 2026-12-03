@@ -112,3 +112,6 @@ button.chat-quota__cell:is(:hover, :focus-visible), button.chat-quota__cell[aria
 .chat-pins li [data-tone="lilac"] { background: #efeeeb; color: #575751; }
 .chat-pins li .chat-reason, .chat-pins__grid p { font-size: 13px; overflow-wrap: anywhere; }
 .chat-pins li .chat-reason { margin-top: 3px; }
+@media (max-width: 1000px) {
+  .chat-pins li .chat-reason { margin-inline-end: -8px; letter-spacing: .01em; }
+}

@@ -150,7 +150,8 @@
     const seen = Date.parse(c.status_observed_at), asOf = Date.parse(boardOf()?.as_of);
     const old = Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 ? `${dayClock(c.status_observed_at)} 的状态` : '';
     const reason = words && words !== rowState(c, viewer) ? esc(words) : '';
-    const text = phrases([...extra, reason, esc(old)]);
+    const observed = extra.length ? esc(old).replace(/的状态$/, '<span class="live-parts__keep">的状态</span>') : esc(old);
+    const text = phrases([...extra, reason, observed]);
     return text ? `<p class="row__sub chat-reason">${text}</p>` : '';
   }
   function chatTitle(c, keepArrow = false) {
@@ -659,7 +660,10 @@
     const rows = ({ id, name, group, note }) => {
       const cards = group.map(c => {
         const word = boardRowState(c), label = isCurrentQuota(c, boardOf()) && short[statusKind(c)] || word;
-        const detail = [who(c, 'body', true).replace(/ · /g, '\u00a0·\u00a0'), label !== word && esc(word), dayClock(c.sort_at) && esc(`${dayClock(c.sort_at)} ${ownerWords(sortVerb(c), viewer)}`)];
+        const keep = html => `<span class="live-parts__keep">${html}</span>`;
+        const [model, ...effort] = who(c, 'body', true).split(' · ');
+        const detail = [model && keep(model), ...effort, label !== word && esc(word),
+          dayClock(c.sort_at) && keep(esc(`${dayClock(c.sort_at)} ${ownerWords(sortVerb(c), viewer)}`))];
         return `<li>${statusPill(c, label)}<div>${chatTitle(c).title}${statusReason(c, detail)}</div></li>`;
       });
       return `<div data-pin-source="${id}"><h3>${name}</h3>${cards.length ? `<ul>${cards.join('')}</ul>` : ''}${note ? `<p>${esc(note)}</p>` : ''}</div>`;
