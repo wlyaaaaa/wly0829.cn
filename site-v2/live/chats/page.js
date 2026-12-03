@@ -82,8 +82,14 @@
   }
   function helperTime(h, now, recorded) {
     const time = recorded ? recorded.activity : helperAt(h, now);
-    return time ? ` <span class="live-unit">· <span class="helper__at">${esc(time)}</span></span>` : '';
+    return time ? `<span class="helper__at">${esc(time)}</span>` : '';
   }
+  // 一行里几段之间的分隔点画在段前的空当里：放不下另起一行时，行首那个点被裁掉，行尾也不留点（M1578，同实况首页 M1483 的排法）
+  const phraseDot = '<span class="chat-phrases__dot" aria-hidden="true">· </span>';
+  const phrases = (parts, cls = '') => {
+    const list = parts.filter(Boolean);
+    return list.length < 2 && !cls ? list[0] || '' : `<span class="chat-phrases${cls ? ' ' + cls : ''}">${list.map((html, i) => `<span>${i ? phraseDot : ''}${html}</span>`).join(' ')}</span>`;
+  };
   const clockWithSeconds = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
   function duration(seconds) {
     const hours = Math.floor(seconds / 3600), mins = Math.floor(seconds / 60) % 60, secs = seconds % 60;
@@ -139,12 +145,12 @@
     return `<span class="chat-status" data-tone="${k.tone}"${kind === 'running' ? ' data-breathe' : ''}${kind === 'unknown' ? ` title="${esc(unknownRule())}"` : ''}>${mark}${esc(label)}</span>`;
   }
   // 状态原因由后台提供。拿到的是两分钟前的状态时，标它自己的观测时刻。
-  function statusReason(c, extra = '') {
+  function statusReason(c, extra = []) {
     const words = U.chatFields.statusReasonText(c, viewer);
     const seen = Date.parse(c.status_observed_at), asOf = Date.parse(boardOf()?.as_of);
     const old = Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 ? `${dayClock(c.status_observed_at)} 的状态` : '';
     const reason = words && words !== rowState(c, viewer) ? esc(words) : '';
-    const text = [extra, reason, esc(old)].filter(Boolean).join(' · ');
+    const text = phrases([...extra, reason, esc(old)]);
     return text ? `<p class="row__sub chat-reason">${text}</p>` : '';
   }
   function chatTitle(c, keepArrow = false) {
@@ -172,9 +178,10 @@
     const activity = [stillWorking ? '对话已结束' : !column && completed && !U.chatFields.quota(c, viewer) && stateText(c), stillWorking && `后台帮手另在处理（${stillWorking} 个）`, clock].filter(Boolean).join(' · ');
     const timing = [Number.isFinite(c.elapsed_seconds) && `历时 ${duration(c.elapsed_seconds)}`, Number.isFinite(actual) && `实际工时 ${duration(actual)}`,
       e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, Math.round(e?.over_min) > 0 && `超 ${Math.round(e.over_min)} 分钟`, startedAt && `${startLabel} ${stamp(startedAt)}`, activity].filter(Boolean).join(' · ');
-    // 这一行不在一段中间折（R14-05 同类：“2 小时前在动”的“2”和“小时”也会拆开）：“·”隔开的每一段包进现有的 .live-unit，放不下时整段挪到下一行，只在“·”处折；
-    // 在干、等你那格和停下、做完那行同一份；实况首页同一个办法
-    const timingHtml = timing.split(' · ').map(part => `<span class="live-unit">${esc(part)}</span>`).join(' · ');
+    // 这一行不在一段中间折（R14-05 同类：“2 小时前在动”的“2”和“小时”也会拆开）：“·”隔开的每一段整段排，放不下时整段挪到下一行，只在“·”处折，
+    // 折开的地方行首、行尾都不留点（M1578）；在干、等你那格和停下、做完那行同一份；实况首页同一个办法
+    const timingParts = timing ? timing.split(' · ').map(part => esc(part).replace(/^历时 (.+)$/, '历时 <span class="chat-green">$1</span>')) : [];
+    const timingHtml = timingParts.length > 1 ? phrases(timingParts) : timingParts[0] ? `<span class="live-unit">${timingParts[0]}</span>` : '';
     const { name, marked, title, href } = chatTitle(c, column === 'waiting');
     // “访客看不到”小签只挂在标题那一行（同实况首页的事项、单场对话页），模型那一行不再重复挂一个（M692）
     const titleMark = locked || U.visitorHiddenMark(c, '这场对话', viewer) ? '' : (marked ? chatCell(name, '对话名', c) : viewer === 'owner' && name.visibility === 'owner' ? '' : U.visibilityNote(name, viewer, '对话名'));
@@ -214,7 +221,7 @@
     const source = origin ? `<span class="chat-tag">${esc(origin)}</span>` : '';
     const attribution = [U.chatFields.appTag(c), who(c, 'body', true), source].filter(Boolean).join(' ');
     const modelLine = attribution ? `<span class="chat-model">${attribution}</span>` : '';
-    const context = [modelLine, titleMark, timing && `<span data-steady>${timingHtml.replace(/^(<span class="live-unit">)?历时 (.+?)(?=<\/span>| · |$)/, '$1历时 <span class="chat-green">$2</span>')}</span>`].filter(Boolean).join('');
+    const context = [modelLine, titleMark, timingHtml && `<span data-steady>${timingHtml}</span>`].filter(Boolean).join('');
     const runningPreview = !Array.isArray(c.helpers) && !Array.isArray(c.helpers?.items);
     const groupedPreview = runningPreview && helpers.length === 1 && helpers[0].private_count;
     const busyCount = helperPeople(helpers), allCount = c.helper_counts?.total ?? c.helpers?.total;
@@ -228,7 +235,7 @@
     const lockedMeta = [stage, project && `所属项目 ${project}`].filter(Boolean).join(' · ');
     const meta = lockedMeta ? `<p class="row__sub">${esc(lockedMeta)}</p>` : '';
     const reason = column ? statusReason(c) : '';
-    return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html: `${column ? whenCell(c) : lamp(c)}<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p>${detailAction}<div class="row__acts">${rowActions}</div><div class="row__text">${lockLine}${completed ? [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('') : context && `<p class="row__sub chat-context">${context}</p>`}${reason}${meta}${steps}${latest}${thought}${locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || ''}${completed && timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${helpers.length ? `<ul class="helpers">${helperPreview}${[...helperFirst, ...helperRest].map((h, i) => { const later = i >= helperFirst.length ? ' hidden' : ''; const recordedQuota = completed && U.chatFields.pastHelperQuota(h, viewer); return h.private_count ? `<li class="helper helper--sum"${later}>${U.visibilityNote({ visibility: 'owner', hidden_what: `其中 ${h.private_count} 个${groupedPreview ? '在干的' : ''}帮手` }, viewer)}</li>` : h.q === 'warming' ? `<li class="helper"${later}>正在准备</li>` : `<li class="helper"${later}><div><span class="helper__who" style="display:inline-flex;align-items:center;gap:8px">${lamp(h)}<span class="chat-tag">帮手</span>${who(h)}${U.visitorWholeHidden(c) ? '' : U.visitorHiddenMark(h, '这个帮手', viewer)}</span>${helperTitle(h, c) ? ` · ${helperTitle(h, c)}` : ''}${helperTime(h, at, recordedQuota)}${U.draw10?.helperDetailHtml?.(h, viewer) || ''}</div><span class="helper__at">${esc(recordedQuota?.label || stateText(h))}</span></li>`; }).join('')}${helperRest.length ? `<li class="helper helper--more"><button class="more" type="button" data-helpers-more>${helperButton(helperRest.length, !helperFirst.length)}</button></li>` : ''}</ul>` : ''}</div>` };
+    return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html: `${column ? whenCell(c) : lamp(c)}<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p>${detailAction}<div class="row__acts">${rowActions}</div><div class="row__text">${lockLine}${completed ? [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('') : context && `<p class="row__sub chat-context">${context}</p>`}${reason}${meta}${steps}${latest}${thought}${locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || ''}${completed && timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${helpers.length ? `<ul class="helpers">${helperPreview}${[...helperFirst, ...helperRest].map((h, i) => { const later = i >= helperFirst.length ? ' hidden' : ''; const recordedQuota = completed && U.chatFields.pastHelperQuota(h, viewer); return h.private_count ? `<li class="helper helper--sum"${later}>${U.visibilityNote({ visibility: 'owner', hidden_what: `其中 ${h.private_count} 个${groupedPreview ? '在干的' : ''}帮手` }, viewer)}</li>` : h.q === 'warming' ? `<li class="helper"${later}>正在准备</li>` : `<li class="helper"${later}><div>${phrases([`<span class="helper__who" style="display:inline-flex;align-items:center;gap:8px">${lamp(h)}<span class="chat-tag">帮手</span>${who(h)}${U.visitorWholeHidden(c) ? '' : U.visitorHiddenMark(h, '这个帮手', viewer)}</span>`, helperTitle(h, c), helperTime(h, at, recordedQuota)])}${U.draw10?.helperDetailHtml?.(h, viewer) || ''}</div><span class="helper__at">${esc(recordedQuota?.label || stateText(h))}</span></li>`; }).join('')}${helperRest.length ? `<li class="helper helper--more"><button class="more" type="button" data-helpers-more>${helperButton(helperRest.length, !helperFirst.length)}</button></li>` : ''}</ul>` : ''}</div>` };
   }
   const stamp = at => `${U.date(at)} ${U.time(at)}`.trim();
   function readAt(at) {
@@ -301,7 +308,7 @@
       const links = [value ? `<a class="chat-stat-link" href="${esc(route(`/live/agents/?hours=${key}#hours`))}">干了 ${value.partial ? '至少 ' : ''}<strong>${hoursText(value.minutes)}</strong><small>小时</small>${short}${cutoff} ›</a>` : esc(missingHours),
         key === 'today' && Number.isInteger(runs) && runs >= 0 && `<a class="chat-stat-link" href="${esc(route('/live/automation/?date=today'))}">自动任务另跑了 <strong>${runs}</strong><small>轮</small> ›</a>`].filter(Boolean);
       if (!host.firstChild) delete host._html;
-      U.html(host, links.map(link => ` <span class="chat-stat-piece">· ${link}</span>`).join(''), false);
+      U.html(host, links.map(link => ` <span class="chat-stat-piece">${phraseDot}${link}</span>`).join(''), false);
     });
   }
   // 同时在干的采样不跟着整页的时间走。旧数照画，标自己的时刻。
@@ -394,8 +401,7 @@
         // 别家的型号在 Antigravity 里跑的那行（例：Claude Opus 5.5）后面写“（Antigravity 里用）”，和本家那行分得清（主持 11-26 06:4x 定，照交回第 2 题 A）
         const viaAg = m.vendor === 'antigravity' && !/^Gemini/i.test(String(U.draw10?.modelName?.(m) ?? m.model ?? '')) ? '（Antigravity 里用）' : '';
         const model = (U.draw10?.modelHtml(m, { name: '型号', place: 'body', kind: viewer }) ?? U.fieldHtml(m.model, { name: '型号', place: 'body' })) + (viaAg && (m.model || m.model_text) ? viaAg : '');
-        const counts = `${n(m.opened, m, 'opened', '对话')} · ${n(m.helpers, m, 'helpers', '帮手')}`;
-        return `<p class="chat-model-row"><small>${model || '型号没记下'} · ${counts}${m.gap && !modelGap ? ' · ' + gapHtml(m.gap) : ''}</small></p>`;
+        return `<p class="chat-model-row"><small>${phrases([model || '型号没记下', n(m.opened, m, 'opened', '对话'), n(m.helpers, m, 'helpers', '帮手'), m.gap && !modelGap && gapHtml(m.gap)])}</small></p>`;
       };
       const open = $('chat-counts').querySelector(`details[data-models="${key}"]`)?.open;
       const modelList = models ? models.map(modelRow).join('')
@@ -404,7 +410,7 @@
       const at = d?.window?.to, now = boardOf()?.as_of;
       const old = (holding || U.offline?.() || Date.parse(now) - Date.parse(at) > 120000) && dayClock(at);
       const notes = [...new Set([old && `${old} 的数`, d?.gap, modelGap].filter(Boolean))].map(gap => `<p><small>${gapHtml(gap)}</small></p>`).join('');
-      return `<div><h2>${label}</h2><p>${n(d?.opened, sure(d), 'opened', '对话')} · ${n(d?.helpers, d, 'helpers', '帮手')} <small>${n(d?.manual_opened, d, 'manual_opened', '本人对话')}</small><span class="chat-stat-links" data-links="${key}"></span></p>${notes}${modelList}</div>`;
+      return `<div><h2>${label}</h2><p>${phrases([n(d?.opened, sure(d), 'opened', '对话'), `${n(d?.helpers, d, 'helpers', '帮手')} <small>${n(d?.manual_opened, d, 'manual_opened', '本人对话')}</small>`], 'chat-count-line').replace(/<\/span>$/, `<span class="chat-stat-links" data-links="${key}"></span></span>`)}</p>${notes}${modelList}</div>`;
     }).join('');
     U.html($('chat-counts'), counts);
     statLinks();
@@ -496,7 +502,7 @@
       const reading = text => `<span class="live-unit">（${esc(text)}）</span>`;
       const notes = [active && U.nowrap(active) + (seen && !sameTime ? reading(seen) : ''),
         done && `近 72 小时已回复 ${U.nowrap(done)}${cutoff && !sameTime ? reading(cutoff) : ''}`].filter(Boolean);
-      const note = notes.length ? notes.join(' · ') + (sameTime ? reading(seen) : '') : U.fieldHtml(d.text, { name: 'AI 对话', kind: viewer });
+      const note = notes.length ? phrases(notes.map((text, i) => i === notes.length - 1 && sameTime ? text + reading(seen) : text), 'chat-head-phrases') : U.fieldHtml(d.text, { name: 'AI 对话', kind: viewer });
       U.html($('chat-note'), note + chatReading(), false);
       L.tone($('hero'), status);
     }
@@ -622,7 +628,7 @@
     const pieces = [esc(`在干 ${num('working')}${quota}`), waitingN > 0 ? `<b class="chat-head-wait">${esc(waiting)}</b>` : esc(waiting),
       esc(`停下没归档 ${num('stopped')}`), esc(`近 72 小时做完 ${num('archived')}`)].filter(Boolean).map(x => `<span class="chat-head-piece">${x}</span>`);
     const reading = chatReading(asOf ? `<span class="chat-head-piece">${esc(asOf)}</span>` : '');
-    U.html($('chat-note'), pieces.join(' · ') + (reading ? `<br>${reading}` : ''), false);
+    U.html($('chat-note'), phrases(pieces, 'chat-head-phrases') + (reading ? `<br>${reading}` : ''), false);
     heroRead.done();
   }
   // 三家额度条：每格写“没有额度用完的记录”或“额度用完 · 5 小时额度 · 预计 19:00 恢复 · 卡住 3 场对话、1 个自动任务 ›”，读不到写“没读到”和原因。
@@ -653,7 +659,7 @@
     const rows = ({ id, name, group, note }) => {
       const cards = group.map(c => {
         const word = boardRowState(c), label = isCurrentQuota(c, boardOf()) && short[statusKind(c)] || word;
-        const detail = [who(c, 'body', true), label !== word && esc(word), dayClock(c.sort_at) && esc(`${dayClock(c.sort_at)} ${ownerWords(sortVerb(c), viewer)}`)].filter(Boolean).join(' · ');
+        const detail = [who(c, 'body', true).replace(/ · /g, '\u00a0·\u00a0'), label !== word && esc(word), dayClock(c.sort_at) && esc(`${dayClock(c.sort_at)} ${ownerWords(sortVerb(c), viewer)}`)];
         return `<li>${statusPill(c, label)}<div>${chatTitle(c).title}${statusReason(c, detail)}</div></li>`;
       });
       return `<div data-pin-source="${id}"><h3>${name}</h3>${cards.length ? `<ul>${cards.join('')}</ul>` : ''}${note ? `<p>${esc(note)}</p>` : ''}</div>`;
@@ -674,7 +680,7 @@
     if (!quotas) { if (host) host.hidden = true; return; }
     if (!host) { host = Object.assign(document.createElement('section'), { id: 'chat-quota', className: 'chat-quota' }); host.setAttribute('aria-label', '三家额度'); $('chat-pins').after(host); }
     host.hidden = false;
-    const quotaText = parts => `<span class="chat-quota__text">${parts.map(part => `<span class="live-unit">· ${part}</span>`).join(' ')}</span>`;
+    const quotaText = parts => phrases(parts, 'chat-quota__text');
     const cells = SOFT.map(([id, name]) => {
       const reading = quotas[id] || {}, why = U.fieldText(reading.reason, viewer).trim();
       const reasons = why.split('。').map(s => s.trim()).filter(Boolean), actual = reasons.filter(word => !refreshReason(word));

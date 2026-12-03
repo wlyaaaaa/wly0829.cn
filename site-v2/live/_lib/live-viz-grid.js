@@ -12,12 +12,11 @@
     const place = places[o?.size_source];
     return !place ? '' : [o.size_source === 'local' ? `${place}原件` : `${place}副本`, o.size_at && stamp(o.size_at).trim()].filter(Boolean).join(' · ');
   }
-  function sourceSubset(o, stamp) {
-    if (!o?.source_subset_confirmed_at) return '';
+  function sourceSubsetParts(o, stamp) {
+    if (!o?.source_subset_confirmed_at) return [];
     const files = Number.isFinite(o.source_subset_files) ? ` ${o.source_subset_files.toLocaleString('zh-CN')} 个文件` : '';
-    // 日期时刻整段不拆，跟前面的“·”连着；放不下时只在“·”前面折（第 28 版样图里“12-”和“02 18:56”被拆开）
-    const when = stamp(o.source_subset_confirmed_at).trim().replace(/(\d)-(\d)/g, '$1\u2011$2').replace(/ /g, '\u00a0');
-    return `上次核对受管源树${files} ·\u00a0${when}`;
+    const when = stamp(o.source_subset_confirmed_at).trim();
+    return [esc(`上次核对受管源树${files}`), when && `<span class="live-parts__keep">${esc(when)}</span>`];
   }
   const BACKUP_FAILURES = {
     cold_group_failed: '这轮冷备份没备齐',
@@ -138,5 +137,5 @@
     const ahead = Math.min(v.days_to_full, 60), end = v.days_to_full > 0 && v.free != null && last[1] != null ? last[0] + ahead * 86400 : null;
     return { from: h.from, to: end ? new Date(end * 1000).toISOString() : h.to, series: [{ id: 'free', unit: 'GB', points }, { id: 'forecast', unit: 'GB', points: end ? [[last[0], v.free / 2 ** 30], [end, v.free / 2 ** 30 * (1 - ahead / v.days_to_full)]] : [] }] };
   }
-  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, backupFailureReason, backupRestoreNote };
+  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubsetParts, backupFailureReason, backupRestoreNote };
 })();
