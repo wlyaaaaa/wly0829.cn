@@ -51,11 +51,12 @@
   function bars(rows, title, lack) {
     const { max, ticks } = axis(Math.max(...rows.map(r => r.s.total || 0)));
     const pct = m => `${Math.min(100, m / max * 100)}%`;
+    const [none, noneWord] = lack.size ? [unread, '没读到'] : [fog, '统计暂缺'];
     const line = r => {
       const parts = segs(r.s, r.h.color);
       const pick = r.h.id === 'all' ? 'data-only="all"' : `data-pick="${r.h.id}"`;
-      const hours = hrs(r.s.display, r.s.total), value = r.s.total == null ? fog : lack.size ? `<small>至少</small> <b>${esc(hours)}</b>` : `<b>${esc(hours)}</b>`;
-      return `<button type="button" class="ag-hbar${r.h.id === 'all' ? ' is-all' : ''}" ${pick} style="--host:${r.h.color}" aria-label="${esc(`${title(r.h)} ${r.s.total == null ? '统计暂缺' : `${lack.size ? '至少 ' : ''}${hours} 小时`}`)}">
+      const hours = hrs(r.s.display, r.s.total), value = r.s.total == null ? none : lack.size ? `<small>至少</small> <b>${esc(hours)}</b>` : `<b>${esc(hours)}</b>`;
+      return `<button type="button" class="ag-hbar${r.h.id === 'all' ? ' is-all' : ''}" ${pick} style="--host:${r.h.color}" aria-label="${esc(`${title(r.h)} ${r.s.total == null ? noneWord : `${lack.size ? '至少 ' : ''}${hours} 小时`}`)}">
         <span class="ag-hbar__name">${esc(r.h.name)}</span>
         <span class="ag-hbar__track"><span class="ag-hbar__fill${grow ? ' is-grow' : ''}" style="width:${r.s.total ? pct(r.s.total) : '0%'}">${parts.map(x =>
           `<i class="ag-hseg" data-kind="${x.k}" style="flex:${x.v}" title="${esc(`${r.h.name} · ${x.label} ${hrs(r.s.parts[x.k], x.v)} 小时`)}"></i>`).join('')}</span>
@@ -68,7 +69,9 @@
   // 行名点了去哪（本人 11-25 23:15 选 A，照 L-agents-v3）：普通对话、子代理去 AI 对话页，自动任务去自动任务页；行名黑字后面一个灰“›”
   const ROW_HREF = { conversation: '/live/chats/', subagent: '/live/chats/', automatic: '/live/automation/' };
   function table(cols, rest, lack) {
-    const cell = (s, k) => lack.has(k) ? unread : s.total == null || (k !== 'total' && (!s.split || s.parts[k] == null)) ? fog
+    // 合计一个数都没有、又有一类没读到时，合计也写“没读到”，不写“统计暂缺”（那是这段没干）
+    const cell = (s, k) => lack.has(k) || (k === 'total' && s.total == null && lack.size) ? unread
+      : s.total == null || (k !== 'total' && (!s.split || s.parts[k] == null)) ? fog
       : k === 'total' ? (lack.size ? least(esc(hrs(s.display, s.total))) : esc(hrs(s.display, s.total)))
       : esc(hrs(s.parts[k], k === 'rest' ? s.rest : s.kinds[k]));
     const head = cols.map(c => `<th scope="col" class="${c.h.id === 'all' ? 'is-all' : ''}" style="--host:${c.h.color}"><button type="button" class="ag-hpick" ${c.h.id === 'all' ? 'data-only="all"' : `data-pick="${c.h.id}"`} aria-pressed="${cols.length === 1 || c.h.id === 'all'}">${c.h.id === 'all' ? '' : '<i class="tp-swatch"></i>'}${esc(c.h.name)}</button></th>`).join('');
@@ -124,9 +127,10 @@
         mine.running > 0 && `现在还在干的 ${T.int(mine.running)} 件算到此刻`,
         mine.missing > 0 && `另有 ${T.int(mine.missing)} 段没记下开始或结束的时刻，没算进来`,
       ].filter(Boolean);
-      const said = lackNote + (notes.length ? `${notes.join('；')}。` : '');
+      // 缺数那句和常驻说明是两件事，各占一行（第 28 版看样：拼在一起时 1440 宽把“对不上”拆开）
+      const said = [lackNote, notes.length ? `${notes.join('；')}。` : ''].filter(Boolean);
       body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && s.rest > 0), lack)}</div><div>${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}</div></div>
-        ${said ? `<p class="tp-small ag-hnote">${esc(said)}</p>` : ''}`;
+        ${said.length ? `<p class="tp-small ag-hnote">${said.map(esc).join('<br>')}</p>` : ''}`;
     }
     grow = false;
     return `<section class="tp-panel ag-hours" id="hours">${head}${body}</section>`;
