@@ -904,7 +904,8 @@
     failedReceipts.get(key(plan))?.close();
     failedReceipts.delete(key(plan));
     const receipt = itemReceipt('正在保存…', rows.length > 1 ? rows.length + ' 件' : nameOf(rows[0]));
-    const onAccepted = () => receipt.set('busy', ITEM_RECEIPT_ACCEPTED);
+    const acceptedText = !batch && writes[0]?.intent === 'close_report' ? '已提交，正在关闭' : ITEM_RECEIPT_ACCEPTED;
+    const onAccepted = () => receipt.set('busy', acceptedText);
     let refresh = false;
     try {
       const copying = follow.length ? copy(follow.map(({ item, intent }) => live.copy(item, intent === 'decline_copy' ? 'decline' : intent)).join('\n\n')) : null;
@@ -945,7 +946,7 @@
         count(accepted, ITEM_RECEIPT_ACCEPTED), count(unsure.length - accepted, ITEM_RECEIPT_UNKNOWN),
       ].filter(Boolean).join('，') : saved.length ? savedText(saved[0]) : failed.length
         ? (receipts[failed[0].item.id]?.status === 'missing' ? ITEM_RECEIPT_MISSING : '没保存上：' + failureText(failed[0]))
-        : unsure.length ? (accepted ? ITEM_RECEIPT_ACCEPTED : ITEM_RECEIPT_UNKNOWN) : copyText;
+        : unsure.length ? (accepted ? acceptedText : ITEM_RECEIPT_UNKNOWN) : copyText;
       const details = [
         ...(!batch && head !== copyText ? [nameOf(writes[0].item)] : []),
         ...(batch ? failed.map(p => '「' + nameOf(p.item) + '」：' + failureText(p)) : []),
