@@ -425,7 +425,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 传令站〕项目页",
           "href": "/openclaw-gateway/project.html"
-        }
+        },
+        {"label": "看本项目实况", "href": "/live/project/?id=openclawgateway"}
       ],
       "imageText": "升级不翻车\n把 OpenClaw 升到新版：先看该不该动，备好份再装，换上的真是新版、手机那头没被放成谁都能指挥，才算升好。"
     },
@@ -492,3 +493,8 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #upgrade-01 .picture-actions > a:last-child { width: 15.1737rem; }
+  #upgrade-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.1502rem; }
+` }));

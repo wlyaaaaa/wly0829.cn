@@ -9,6 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": null,
   "buttonArt": {
+    "看实况 · 出片时的检查": ["live-film-checks-v2.compressed.webp", "19.4579rem"],
     "看本项目实况": ["cover-live-v1.webp", "11.4rem"],
     "去〔纪实镜头〕": [
       "button-01-v1.compressed.webp",
@@ -510,7 +511,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔一人制片厂〕项目页",
           "href": "/video-scaffold/project.html"
-        }
+        },
+        {"label": "看本项目实况", "href": "/live/project/?id=video-scaffold"}
       ],
       "imageText": "纪实镜头\n真截图、真文件、手机屏幕和原声录音，拍成像在桌前实拍的镜头，跟着旁白一行行读下去。"
     },
@@ -690,6 +692,7 @@ window.PAGE_DATA = {
   "出片质检": [
     {
       "id": "出片质检-01",
+      "buttonArea": [1.6, 4.7, 46],
       "title": "封面",
       "image": "assets/出片质检-01-v1.webp",
       "width": 2172,
@@ -706,7 +709,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔一人制片厂〕项目页",
           "href": "/video-scaffold/project.html"
-        }
+        },
+        {"label": "看实况 · 出片时的检查", "href": "/live/project/?id=video-scaffold#film-checks"}
       ],
       "imageText": "出片质检\n片子出门前，字、画面、声音一关关自动核过，返工后再拿成片证明改到位了。"
     },
@@ -916,7 +920,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔一人制片厂〕项目页",
           "href": "/video-scaffold/project.html"
-        }
+        },
+        {"label": "看本项目实况", "href": "/live/project/?id=video-scaffold"}
       ],
       "imageText": "网页拍成片\n把会动、会响、能点的网页一帧一帧算出来，拍成 4K、每秒 60 帧的成片，机器再慢也不丢一帧。"
     },
@@ -1065,7 +1070,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔一人制片厂〕项目页",
           "href": "/video-scaffold/project.html"
-        }
+        },
+        {"label": "看本项目实况", "href": "/live/project/?id=video-scaffold"}
       ],
       "imageText": "图文动画\n一段配好音的讲解，排成一页页会动的图文：每个字、每张图都在被念到的那一刻才出现，一个字都不早。"
     },
@@ -1209,3 +1215,8 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  :is(#纪实镜头-01, #网页拍成片-01, #图文动画-01) .picture-actions > a:last-child { width: 12.8238rem; }
+  :is(#纪实镜头-01, #网页拍成片-01, #图文动画-01) .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0177rem; }
+` }));

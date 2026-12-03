@@ -8,6 +8,12 @@ window.PROJECT_CONFIG = {
   "background": "assets/背景-v1.webp",
   "skillNav": "phone-direct",
   "buttonArt": {
+    "看实况 · 恢复点": ["live-restore-v2.compressed.webp", "16.9427rem"],
+    "看实况 · 总接线": ["live-wiring-v2.compressed.webp", "17.0083rem"],
+    "看实况 · 最近几次保养": ["live-software-runs-v2.compressed.webp", "17.1686rem"],
+    "看实况 · 电脑户口本": ["live-register-v2.compressed.webp", "16.9505rem"],
+    "看实况 · 手机采集": ["live-phone-collect-v2.compressed.webp", "16.8853rem"],
+    "看实况 · 卡顿明细": ["live-smooth-v2.compressed.webp", "16.8776rem"],
     "去〔备份与恢复〕": [
       "go-backup-v1.compressed.webp",
       "12rem"
@@ -592,7 +598,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑大本营〕项目页",
           "href": "/pcconfig/project.html"
-        }
+        },
+        {"label": "看实况 · 恢复点", "href": "/live/backups/#restore"}
       ],
       "imageText": "备份与恢复\n\n系统盘每天一份镜像，常用的文件夹再存进两块备份盘；换新电脑、笔记本出事、台式机坏了，都有照原样回来的路。"
     },
@@ -717,7 +724,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑大本营〕项目页",
           "href": "/pcconfig/project.html"
-        }
+        },
+        {"label": "看实况 · 总接线", "href": "/live/project/?id=pcconfig#pc-wiring"}
       ],
       "imageText": "AI 远程操作\n\n人在外面，在手机上跟 AI 说一句，它就在家里的电脑上干活，做完在对话里回我；台式机和笔记本上的 AI，也能这样操作对方。连接坏了自己修，电脑停在登录界面也照样能维护。"
     },
@@ -1066,7 +1074,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑大本营〕项目页",
           "href": "/pcconfig/project.html"
-        }
+        },
+        {"label": "看实况 · 最近几次保养", "href": "/live/task/?id=task-0178e14375c388a4e0737b81#run-results"}
       ],
       "imageText": "软件保养\n\n我电脑上十来样编程工具和 AI 助手，每周自己查新版，升级前认准版本、升完试过真能用，坏了能退。Codex 桌面版坏了，接得回手上的活；Claude 桌面版关掉了，只清它自己留下的。"
     },
@@ -1201,7 +1210,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑大本营〕项目页",
           "href": "/pcconfig/project.html"
-        }
+        },
+        {"label": "看实况 · 电脑户口本", "href": "/live/project/?id=pcconfig#pc-register"}
       ],
       "imageText": "电脑户口本\n\n电脑上每块硬盘、每个最外层的文件夹、每项设置真正在哪改、每个开机自启和到点自己运行的程序，都登记在册：归谁、干什么、坏了怎么恢复。册上只记“本该怎样”，此刻怎样一律当场去电脑上查；每周拿册子和电脑对一次账，要搬文件夹、要换电脑，都先翻它。"
     },
@@ -1339,7 +1349,8 @@ window.PAGE_DATA = {
         {
           "label": "去〔手机直取〕技能页",
           "href": "/pcconfig/phone-direct.html"
-        }
+        },
+        {"label": "看实况 · 手机采集", "href": "/live/phone/#grp-collect"}
       ],
       "imageText": "手机互通\n\n手机上的通知和来电在台式机上弹出来，复制的文字在手机、台式机、笔记本三处互通，新录音和截图自己回到电脑；出门在外自己换路，换了新手机也原样接上。"
     },
@@ -1600,7 +1611,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑大本营〕项目页",
           "href": "/pcconfig/project.html"
-        }
+        },
+        {"label": "看实况 · 卡顿明细", "href": "/live/smooth/#board"}
       ],
       "imageText": "（医馆匾额）卡顿问诊\n\n（题跋）我问一句“刚才为什么卡”，AI 把那段时间的系统记录、内存黑匣子（每五秒记一次内存的后台记录）、电脑使用和性能记录合起来看，说出几个可能的原因和还缺什么证据；要抓更重的证据时，也不让诊断本身把电脑拖垮。"
     },
@@ -1643,3 +1655,8 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #phone-link-01 .picture-actions > a:first-child { order: -2; }
+  #phone-link-01 .picture-actions > a:last-child { order: -1; }
+` }));

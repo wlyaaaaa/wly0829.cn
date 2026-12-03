@@ -8,6 +8,7 @@ window.PROJECT_CONFIG = {
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
   "buttonArt": {
+    "看实况 · 老师备了什么": ["live-prepared-v2.compressed.webp", "16.6848rem"],
     "看本项目实况": ["cover-live-v1.webp", "10.8rem"],
     "去〔动手实验课〕": [
       "go-lab-v1.compressed.webp",
@@ -355,6 +356,7 @@ window.PAGE_DATA = {
   "lab": [
     {
       "id": "lab-01",
+      "buttonArea": [0.9, 33.8, 42],
       "title": "封面",
       "image": "assets/动手实验课-01-v5.webp",
       "width": 2172,
@@ -368,7 +370,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 私塾〕项目页",
           "href": "/learning/project.html"
-        }
+        },
+        {"label": "看实况 · 老师备了什么", "href": "/live/project/?id=career-development#career-prepared"}
       ],
       "imageText": "动手实验课\n实验先猜结果、只改一处、跑一遍，再到输出里找依据。比如找证据句：\n第一次：证据在第 3 句，AI 答“3”。\n换一次：同一条证据挪到第 5 句，提示里的示例也不写 5，AI 还是答“5”。\n两次都对，说明它不是照抄示例，也不是固定挑某个位置。"
     }

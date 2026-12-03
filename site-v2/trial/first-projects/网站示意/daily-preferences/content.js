@@ -13,6 +13,9 @@ window.PROJECT_CONFIG = {
     "4rem"
   ],
   "buttonArt": {
+    "看实况 · 最近改过的": ["live-recent-v2.compressed.webp", "11.4234rem"],
+    "看实况 · 材料和依据": ["live-materials-v2.compressed.webp", "11.3568rem"],
+    "看实况 · 每月花多少": ["live-spending-v2.compressed.webp", "11.6632rem"],
     "看本项目实况": ["cover-live-v1.webp", "10.8rem"],
     "去〔记得我是谁〕技能页": [
       "button-01-v1.compressed.webp",
@@ -711,7 +714,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔我的说明书〕项目页",
           "href": "/daily-preferences/project.html"
-        }
+        },
+        {"label": "看实况 · 最近改过的", "href": "/live/project/?id=daily-preferences#manual-recent"}
       ],
       "imageText": "说错就改\n我一改口，AI 分得清是补一句、临时变一变、说错了还是收回，只改真受牵连的那几条认识，还成立的旧话一句不丢。"
     },
@@ -943,7 +947,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔我的说明书〕项目页",
           "href": "/daily-preferences/project.html"
-        }
+        },
+        {"label": "看实况 · 材料和依据", "href": "/live/project/?id=daily-preferences#manual-materials"}
       ],
       "imageText": "有据可查\n关于我的每一条认识，都翻得回当时依据的那一版原文；哪些材料真读过、哪些句子准许拿去用，也一笔笔记着。"
     },
@@ -1081,7 +1086,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔我的说明书〕项目页",
           "href": "/daily-preferences/project.html"
-        }
+        },
+        {"label": "看实况 · 每月花多少", "href": "/live/project/?id=personal-finance#finance-spending"}
       ],
       "imageText": "花销对账\n一笔钱在购物平台、钱包、银行卡各留一份记录，这里把它们核成一笔，算清真花了多少、买了什么、退了什么。"
     },
@@ -1244,7 +1250,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔我的说明书〕项目页",
           "href": "/daily-preferences/project.html"
-        }
+        },
+        {"label": "看实况 · 材料和依据", "href": "/live/project/?id=daily-preferences#manual-materials"}
       ],
       "imageText": "新材料入库\n邮件、手机、网页、聊天里的新材料接进来，每一轮说清变了什么、对我的理解哪里要跟着改。"
     },
