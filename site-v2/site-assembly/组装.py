@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
 from importlib import import_module
 from importlib.metadata import version
@@ -72,6 +73,7 @@ PIPE = S / 'trial' / 'first-projects'
 WEB = PIPE / '网站示意'
 sys.path.insert(0, str(HERE.parents[1] / 'scripts'))
 import live_fallback
+import rules_snapshot
 sys.path.insert(0, str(HERE.parents[1] / 'scripts/content-refresh'))
 from editorial_ledger import atomic_write_bytes
 sys.path.insert(0, str(PIPE / '工具'))
@@ -96,7 +98,7 @@ def input_key(paths):
     with ThreadPoolExecutor(max_workers=8) as pool:
         hashes = list(pool.map(content, ordered))
     for path, hashed in zip(ordered, hashes):
-        digest.update(str(path).encode('utf-8') + b'\0')
+        digest.update(rules_snapshot.source_key(path).encode('utf-8') + b'\0')
         digest.update(hashed)
         digest.update(b'\0')
     return digest.hexdigest()
@@ -140,24 +142,12 @@ def source_files():
             yield path
 
 
-def rule_release():
-    pointer = Path('E:/.agents/releases/current-rules.json')
-    pinned = os.environ.get('WLY_RULES_RELEASE', '').strip()
-    if pinned and not re.fullmatch(r'E[1-9]\d*', pinned):
-        raise ValueError('WLY_RULES_RELEASE 要写成 E455 这样的版本号')
-    release_id = pinned or json.loads(pointer.read_text(encoding='utf-8-sig'))['current']['release_id']
-    release = pointer.parent / release_id
-    if not (release / 'release.json').is_file():
-        raise ValueError(f'规则版本不存在：{release_id}')
-    return release, [] if pinned else [pointer]
-
-
 def rule_inputs(selected=None):
     if selected is None and (signed := signed_rule_pages()):
         proof, pages = signed
         return [proof, *pages]
-    release, pointer = selected or rule_release()
-    return [*pointer, *sorted(p for p in release.rglob('*') if p.is_file())]
+    release = selected or Path(os.environ[rules_snapshot.ENV])
+    return sorted(p for p in release.rglob('*') if p.is_file())
 
 
 def signed_rule_pages():
@@ -825,14 +815,13 @@ def build_header():
 
 
 def generate_rule_pages():
-    selected = rule_release()
-    release, _ = selected
+    release = Path(os.environ[rules_snapshot.ENV])
     topics = ['authorization', 'protected-actions', 'privacy-data', 'context-sources', 'execution-coordination',
               'engineering-delivery', 'capabilities-runtime', 'rule-release', 'claude-adapter', 'codex-adapter']
     if (release / 'docs/contracts/agents.antigravity-adapter.md').is_file():
         topics.append('antigravity-adapter')
     generated = [RULES_SRC / name for name in ['index.html', *(f'topic-{topic}.html' for topic in topics)]]
-    sources = input_key([*rule_inputs(selected), RULES_SRC / 'build.py', RULES_SRC / 'template.html',
+    sources = input_key([*rule_inputs(release), RULES_SRC / 'build.py', RULES_SRC / 'template.html',
                         RULES_SRC.parent / '目录.json', S / '配置/规则公开改写.json', HEADER_SRC / 'index.html', WALL_SRC / 'index.html'])
     key = hashlib.sha256((sources + '|'.join(version(name) for name in ('beautifulsoup4', 'markdown-it-py', 'mistune'))).encode()).hexdigest()
     cached = CACHE / 'rules-source' / key
@@ -1604,7 +1593,6 @@ def assemble(rule_pages):
 
 
 def main():
-    global OUT, CACHE, ART_CACHE, FULL
     ap = argparse.ArgumentParser()
     ap.add_argument('--只检查', action='store_true')
     ap.add_argument('--output', type=Path, default=OUT)
@@ -1613,6 +1601,12 @@ def main():
     ap.add_argument('--cache-dir', type=Path, default=CACHE, help='可指定空目录测全冷构建')
     ap.add_argument('--defer-cache-prune', action='store_true', help=argparse.SUPPRESS)
     args = ap.parse_args()
+    with (nullcontext() if args.只检查 else rules_snapshot.for_build()):
+        run_assembly(args)
+
+
+def run_assembly(args):
+    global OUT, CACHE, ART_CACHE, FULL
     OUT = args.output.resolve()
     CACHE, FULL = args.cache_dir.resolve(), args.full
     ART_CACHE = CACHE / 'art' / version('Pillow')

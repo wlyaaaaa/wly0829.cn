@@ -44,7 +44,7 @@ class ButtonConfigTests(unittest.TestCase):
             (web / '公用/page-loader.js').write_text('')
             (root / '项目页配页眉.css').write_text('')
             table = root / '归属表.md'
-            table.write_text('## 技能表\n\n| 状态 |\n| --- |\n', encoding='utf-8')
+            table.write_text('## 项目表\n\n| 项目ID | 中文名 |\n| --- | --- |\n\n## 技能表\n\n| 技能ID | 归属项目ID |\n| --- | --- |\n', encoding='utf-8')
             project = web / 'demo'
             project.mkdir()
             (project / 'project.html').write_text('<head></head><body data-page="project"><header class="site-header"></header></body>')
