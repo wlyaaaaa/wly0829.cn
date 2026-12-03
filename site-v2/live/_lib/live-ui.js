@@ -153,7 +153,13 @@
   const esc = (s) => String(s && typeof s === 'object' ? fieldText(s) : typeof s === 'number' && !Number.isFinite(s) ? '' : s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   // 只包展示文字；各宽度都把读数、完整时长、日期和时刻连在一起。
   const tight = matchMedia('(max-width: 1440px)');
-  const nowrap = s => esc(s).replace(/数据截止(?=\s+\d)/g, '数据截至').replace(/AI[ \t]+在修[ \t]+\d+[ \t]+件|（(?:(?:记录到|截至|上次)\s*)?(?:\d{1,2}-\d{2}\s+)?\d{1,2}:\d{2}(?::\d{2})?）|(?:还剩|共)\s*\d+(?:\.\d+)?\s*[GMKT]B|\d+[ \t]*(?:天|小时|分钟|秒|分)(?:[ \t]*\d+[ \t]*(?:天|小时|分钟|秒|分))+(?:前|后)?|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|\d+×\d+|\d+(?:[.,]\d+)*[ \t]*(?:[GMKT]?B(?:\/s)?|kWh|ms|FPS|[GM]?Hz|W|%|℃|°C|小时|分钟|秒|分|天|个月|年|个|件|项|次|份|台|条|帧(?:\/秒)?)(?:前|后)?/g, '<span class="live-unit">$&</span>');
+  const displayCutoff = text => text.replace(/数据截止(?=\s+\d)/g, '数据截至');
+  const dottedParts = parts => {
+    const visible = parts.filter(Boolean), dot = '<span class="live-parts__dot" aria-hidden="true">· </span>';
+    return visible.length < 2 ? visible[0] || '' : '<span class="live-parts">' +
+      visible.map((part, i) => '<span>' + (i ? dot : '') + part + '</span>').join(' ') + '</span>';
+  };
+  const nowrap = s => displayCutoff(esc(s)).replace(/AI[ \t]+在修[ \t]+\d+[ \t]+件|（(?:(?:记录到|截至|上次)\s*)?(?:\d{1,2}-\d{2}\s+)?\d{1,2}:\d{2}(?::\d{2})?）|(?:还剩|共)\s*\d+(?:\.\d+)?\s*[GMKT]B|\d+[ \t]*(?:天|小时|分钟|秒|分)(?:[ \t]*\d+[ \t]*(?:天|小时|分钟|秒|分))+(?:前|后)?|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|\d+×\d+|\d+(?:[.,]\d+)*[ \t]*(?:[GMKT]?B(?:\/s)?|kWh|ms|FPS|[GM]?Hz|W|%|℃|°C|小时|分钟|秒|分|天|个月|年|个|件|项|次|份|台|条|帧(?:\/秒)?)(?:前|后)?/g, '<span class="live-unit">$&</span>');
   tight.addEventListener?.('change', () => {
     for (const span of document.querySelectorAll('main .live-unit:not(.l1-unit)')) { const parent = span.parentNode; span.replaceWith(...span.childNodes); parent.normalize(); }
     const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT), nodes = []; let node;
@@ -674,7 +680,7 @@
   }
   // 正文用默认 place；标题、按钮、格名传本块 name，标记另用默认 place 放在正文。
   function fieldHtml(value, { name = '', place = 'body', kind = viewer, marker = false, plain = false } = {}) {
-    const v = value && typeof value === 'object' ? value : {}, s = fieldText(value, kind).replace(/^数据截止(?=\s+\d)/, '数据截至');
+    const v = value && typeof value === 'object' ? value : {}, s = displayCutoff(fieldText(value, kind));
     if (!plain && kind === 'public' && place === 'body') {
       const old = /^(〔这句可信设备可见〕|文件名可信设备可见[。.]?)(.*)$/s.exec(s);
       if (old) return privacyLock(old[1].startsWith('文件名') ? '这批文件的具体名称' : name || '这段原文') + esc(old[2]);
@@ -2158,5 +2164,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
+  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
 })();

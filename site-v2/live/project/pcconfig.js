@@ -180,9 +180,11 @@
       ['runtimes', 'PowerShell', '#runtimes'], ['startup', '开机启动', '#startup']]
       .map(([key, label, hash]) => jump(addresses.env + hash, say(label, number(metric(key).count)) || label));
     const maintenanceState = ({ pass: '通过', fail: '未通过' })[maintenance.status], nextGovernance = format(governance.next_run_at);
+    const differences = U.dottedParts(Object.entries({ task_differences: '任务清单差', task_added: '新增', task_changed: '变化', task_removed: '移除', startup_differences: '开机启动差' })
+      .map(([key, label]) => say(label, number(reconcile[key]))).filter(Boolean).map(text => `<span class="live-parts__keep">${esc(text)}</span>`));
     const register = '<div class="pc-stats">' + counts + '</div>' + small(at('registry', '登记变化时更新')) +
       row(title('上次对账') + small(format(metric('reconciliation').at)),
-        paragraph(numbers(reconcile, { task_differences: '任务清单差', task_added: '新增', task_changed: '变化', task_removed: '移除', startup_differences: '开机启动差' })),
+        differences && `<p>${differences}</p>`,
         links(rec('governance', '对账逐项', '条'))) +
       row(title('软件治理'), (maintenanceState ? tag(maintenanceState, maintenance.status === 'pass' ? 'ok' : 'bad') : '') +
         paragraph(join(maintenance.execution_status === 'error' && '运行有错误', say('后续', amount(maintenance.attention, '项')))) +

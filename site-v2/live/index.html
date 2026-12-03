@@ -356,6 +356,37 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .b6-host__work { color: #4a5756 !important; font-size: 13.5px; }
 .b6-foot--split { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; color: #44504c; }
 .b6-rule-part { white-space: nowrap; }
+/* 智能体卡每家今天的时间带（本人 12-03 AGENTCARD1203 选 B、AGENTBAND1203 选 A，照 after-v4、band-explain-v2）：每家那一行下面一条 0–24 点的细带，
+   每一刻钟一根小柱，家色深的是对话（含子代理）、同色浅的是自动任务，同一刻钟两样都有时下深上浅叠成一根；没干活的地方只剩底线。
+   三家共用底下一行刻度和一根绿色“现在”竖线；竖线只画在带子和刻度里，到名字那行断开。柱子画到读数那一刻（--end），右边不画 */
+.b6-hosts--band { gap: 10px; margin-bottom: 0; }
+/* 最后一家的底线就是刻度线；它暂缺（只有一句字）时刻度离开一点，免得看成一条全空的带子 */
+.b6-hosts--band > li:last-child > .b6-band { border-bottom-color: transparent; }
+.b6-hosts--band:has(> li:last-child > .b6-band--gap) + .b6-band-axis { margin-top: 8px; }
+.b6-band { position: relative; display: block; flex: 1 1 100%; height: 24px; margin-top: 2px; border-bottom: 1px solid #d3d8d5; text-decoration: none !important; }
+.b6-band__bars { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--end, 100%)) 0 0); }
+/* 浅色那截同色少掺白（62:38），顶上一道 1 像素家色细边：Claude 的浅橙跟卡中间的暖黄底同色系，不加读不出深浅两截 */
+.b6-band__bars > i { position: absolute; bottom: 0; width: calc(100% / 96 - 1.5px); min-height: 2px; border-radius: 1px 1px 0 0;
+  background: linear-gradient(to top, var(--host) var(--talk), color-mix(in srgb, var(--host) 62%, #fff) 0); box-shadow: inset 0 1px 0 var(--host); }
+.b6-band__now { position: absolute; top: -3px; bottom: -1px; width: 2px; translate: -50% 0; border-radius: 1px; background: #00A650; pointer-events: none; }
+.b6-band--gap { display: flex; align-items: flex-end; height: auto; min-height: 24px; border: 0; color: #4a5756; font-size: 12.5px; line-height: 18px; }
+.b6-band-axis { position: relative; height: 44px; border-top: 1px solid #bcc3c0; color: #4a5756; font-size: 12.5px; line-height: 18px; }
+.b6-band-axis > span { position: absolute; top: 5px; translate: -50% 0; white-space: nowrap; }
+.b6-band-axis > span:first-of-type { translate: none; }
+.b6-band-axis > span:last-of-type { translate: -100% 0; }
+.b6-band-axis > span::before { content: ""; position: absolute; top: -5px; left: 50%; width: 1px; height: 4px; background: #bcc3c0; }
+.b6-band-axis > span:first-of-type::before { left: 0; }
+.b6-band-axis > span:last-of-type::before { left: auto; right: 0; }
+.b6-band-axis__now { position: absolute; top: -2px; height: 26px; width: 2px; translate: -50% 0; border-radius: 1px; background: #00A650; }
+.b6-band-axis__now[data-short] { height: 7px; }
+.b6-band-axis > small { position: absolute; top: 24px; translate: -50% 0; white-space: nowrap; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; color: #00A650; }
+.b6-band-axis > small[data-edge="start"] { translate: none; }
+.b6-band-axis > small[data-edge="end"] { translate: -100% 0; }
+.b6-body .b6-band-legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 16px; margin: 0 0 8px; color: #4a5756; font-size: 12.5px; line-height: 18px; }
+.b6-band-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: #5f6866; vertical-align: -1px; }
+.b6-band-legend i[data-kind="auto"] { background: #c6cbc9; }
+.b6-body .b6-band-none { margin: -2px 0 8px; color: #4a5756; font-size: 12.5px; line-height: 18px; }
+@media (max-width: 1024px) { .b6-band__bars > i { width: calc(100% / 96 - 1px); } }
 .b6-empty { margin: 14px 0 10px; font-size: 16px; color: #0a532b; font-weight: 600; }
 /* 这两张卡每家一行、跟得最久一整句要宽一点：字让开得少一点，伸进画朝玻璃那一侧已经淡没的地方 */
 .page--live .board :is(#agents,#ledger).b6-card[data-pic="right"] .card__body { padding-right: min(21%, 150px); }
@@ -528,7 +559,7 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 
 <header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float"></header>
 
-<!-- 排版：左栏放等你的事、AI 对话、备份和智能体；右栏放电脑、手机、自动任务、账本和计划任务。
+<!-- 排版：左栏放等你的事、AI 对话、智能体、备份和 AI 账本；右栏放电脑、手机、计划任务和自动任务。
      出事时才有的横条（连不上、AI 出口不通、手机通知没送到、只看某个项目）在两栏上面。
      l1.js 等第一份内容和分栏摆好，再给视口内的块接全站入场。 -->
 <main class="stage" id="stage">
@@ -557,21 +588,21 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
         </div>
       </article>
 
-      <article class="card" id="backups" data-pic="right">
-        <div class="card__glow" aria-hidden="true"></div>
-        <img class="card__tint" src="/live/img/backups.webp" alt="" aria-hidden="true">
-        <div class="card__glass glass">
-          <span class="card__pic" aria-hidden="true"><img src="/live/img/backups.webp" width="1000" height="1000" alt=""></span>
-          <div class="card__body"></div>
-        </div>
-      </article>
-
       <article class="card b6-card" id="agents" data-pic="right">
         <div class="card__glow" aria-hidden="true"></div>
         <img class="card__tint" src="/live/img/home-agents-v1.webp" loading="lazy" alt="" aria-hidden="true">
         <div class="card__glass glass">
           <span class="card__pic" aria-hidden="true"><img src="/live/img/home-agents-v1.webp" width="1000" height="1000" loading="lazy" alt=""></span>
           <div class="card__body"><p class="card__head" data-part="head"><span class="head__lead">智能体</span></p><div class="b6-body" data-part="batch"></div></div>
+        </div>
+      </article>
+
+      <article class="card" id="backups" data-pic="right">
+        <div class="card__glow" aria-hidden="true"></div>
+        <img class="card__tint" src="/live/img/backups.webp" alt="" aria-hidden="true">
+        <div class="card__glass glass">
+          <span class="card__pic" aria-hidden="true"><img src="/live/img/backups.webp" width="1000" height="1000" alt=""></span>
+          <div class="card__body"></div>
         </div>
       </article>
 

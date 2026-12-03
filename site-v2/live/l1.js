@@ -11,7 +11,7 @@
   const wordUnit = /[\p{L}\p{N}]/u;
   const oneHan = /^\p{Script=Han}$/u, longToken = /^[A-Za-z0-9_]{17,}$/;
   // 卡名和读数短标签按一个单元走，标签之外仍可按词换行。
-  const protectedUnit = /(AI[ \t]*(?:自动任务账本|使用记录|对话)|(?:计划|自动)任务|停下(?:\s*·\s*)?没归档|上次(?:运行失败|读到在跑)|运行状态(?:未读到|没读到)|读数暂缺|读不准|磁盘余量|网络丢包|防护状态|住宅线路|手机流量|文件夹|验证码|子任务(?:产物)?|(?:公开|访客)版|\b[A-Z][ \t]*盘(?:软件原件|项目原件)?|(?:(?:上次(?:截至)?|记录到|截至) )?(?:(?:\d{4}-)?\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?|(?:\d{4}-)?\d{1,2}-\d{2}|\d+(?:[.,]\d+)*[ \t]*(?:批次|毫秒|微秒|分钟|小时|个月|GiB|MiB|KiB|TB|GB|MB|KB|℃|%|项|件|天|年|秒|份|个|台|条|次|轮|处|部|组|类|页|字|张|本|套|块|笔|段|种|人|家|场|枚|批|名|位|步|行|遍|样|包|卷|箱|倍|元))/g;
+  const protectedUnit = /(AI[ \t]*(?:自动任务账本|使用记录|对话)|(?:计划|自动)任务|停下(?:\s*·\s*)?没归档|上次(?:运行失败|读到在跑)|运行状态(?:未读到|没读到)|读数暂缺|读不准|磁盘余量|网络丢包|防护状态|住宅线路|手机流量|文件夹|验证码|密码中心|子任务(?:产物)?|(?:公开|访客)版|\b[A-Z][ \t]*盘(?:软件原件|项目原件)?|(?:(?:上次(?:截至)?|记录到|截至) )?(?:(?:\d{4}-)?\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?|(?:\d{4}-)?\d{1,2}-\d{2}|\d+(?:[.,]\d+)*[ \t]*(?:批次|毫秒|微秒|分钟|小时|个月|GiB|MiB|KiB|TB|GB|MB|KB|℃|%|项|件|天|年|秒|份|个|台|条|次|轮|处|部|组|类|页|字|张|本|套|块|笔|段|种|人|家|场|枚|批|名|位|步|行|遍|样|包|卷|箱|倍|元))/g;
   const keepWord = word => '<span class="l1-unit">' + esc(word) + '</span>';
   const fittedLine = (html, style = '') => `<span style="display:inline-block;max-inline-size:100%;vertical-align:top${style}">${html}</span>`;
   function connectionLine(text, noteSize = '') {
@@ -53,9 +53,25 @@
     }
     return template.innerHTML;
   }
-  const needsDate = /(<[^>]*>)|(?<!\d)\d{1,2}[ \t]*(?:月(?:[ \t]*\d{1,2}[ \t]*日)?|日)/g;
-  const unitsFor = (el, html) => keepWords(el.closest('#needs') && html
-    ? html.replace(needsDate, (part, tag) => tag || '<wbr>' + keepWord(part) + '<wbr>') : html);
+  // 等你的事里的日期（“12 月”“12 月 10 日”）整块不断开，跟住后面紧接着的那个词一起走，不单挂在上一行末尾（“要你做 · 12 月／在笔记本试一次……”）：
+  // 日期连同紧跟的单字和第一个词包成一块（“12 月在笔记本”“12 月 10 日上午”，最多带到第一个词和它后面的单字、四个字为止），块前可以换行，块后接着是字时也可以换行，接着是标点时不换
+  const needsDate = /(<[^>]*>)|(?<!\d)(\d{1,2}[ \t]*(?:月(?:[ \t]*\d{1,2}[ \t]*日)?|日))(\p{Script=Han}{0,8})/gu;
+  function dateHead(run) {
+    let head = '', word = false;
+    for (const { segment } of wordSegmenter && run ? wordSegmenter.segment(run) : []) {
+      const long = [...segment].length > 1;
+      if (long && word || [...head].length >= 4) break;
+      head += segment;
+      word ||= long;
+    }
+    return head;
+  }
+  function keepDate(all, tag, date, run, offset, html) {
+    if (tag) return tag;
+    const head = dateHead(run), tail = run.slice(head.length), next = tail || html.charAt(offset + all.length);
+    return '<wbr>' + keepWord(date + head) + (wordUnit.test(next) ? '<wbr>' : '') + tail;
+  }
+  const unitsFor = (el, html) => keepWords(el.closest('#needs') && html ? html.replace(needsDate, keepDate) : html);
   const paintHTML = (el, html, fade) => U.html(el, unitsFor(el, html), fade);
   let viewer = 'public', addressKind = 'public';
   const viewerKind = state => (state.viewer?.kind ?? state.meta?.viewer?.kind) === 'owner' ? 'owner' : 'public';
@@ -110,7 +126,6 @@
   const cardGroups = { needs: ['needs'], chats: ['active', 'done'], tasks: ['tasks'], backups: ['backups'], automation: ['autoWaiting'] };
   const defaultCounts = Object.fromEntries(Object.entries(previewRange).map(([id, [, max]]) => [id, max]));
   const previewCards = [cards.chats, cards.tasks], alignTolerance = 8, maxBalancePadding = 56;
-  const topPair = [cards.backups, cards.tasks];
   const narrowBoard = matchMedia('(max-width: 1024px)');
   const fitChatSummary = () => {
     cards.chats.style.setProperty('--chat-summary-width', narrowBoard.matches ? 'calc(100% + 20px - var(--win))' : 'none');
@@ -148,12 +163,6 @@
     return reading;
   }
   let balanceFrame = 0;
-  function alignHomeCardTops(enabled) {
-    for (const card of topPair) card.style.removeProperty('margin-block-start');
-    if (!enabled) return;
-    const diff = topPair[1].offsetTop - topPair[0].offsetTop;
-    if (diff) topPair[Number(diff < 0)].style.marginBlockStart = Math.abs(diff) + 'px';
-  }
   function balanceHome() {
     if (balanceFrame) return;
     balanceFrame = requestAnimationFrame(() => {
@@ -161,13 +170,8 @@
       const reading = sizeChatReplies(cards.chats, expandedReplies);
       const anchor = settling() ? update => update() : U.anchor;
       const unreadable = document.body.classList.contains('live-unreadable'), narrow = !unreadable && columns[0].offsetLeft === columns[1].offsetLeft;
-      const alignTops = !unreadable && !narrow && narrowBoard.matches;
-      if (reading || !unreadable && !narrow && (parts.chats['recent-more'].open && !parts.chats['recent-more'].hidden || parts.needs.main.querySelector('details[open]'))) {
-        alignHomeCardTops(alignTops);
-        return;
-      }
-      [...previewCards, cards.backups].forEach(card => card.style.removeProperty('min-height'));
-      alignHomeCardTops(false);
+      if (reading || !unreadable && !narrow && (parts.chats['recent-more'].open && !parts.chats['recent-more'].hidden || parts.needs.main.querySelector('details[open]'))) return;
+      previewCards.forEach(card => card.style.removeProperty('min-height'));
       if (unreadable) return;
       if (narrow) {
         applyCounts(defaultCounts);
@@ -177,14 +181,18 @@
       const gap = parseFloat(getComputedStyle(columns[0]).rowGap) || 0;
       // 手机沿用固定宽度的双栏外观，条数上限仍按设备屏幕判断。
       const narrowTouch = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) <= 700;
-      applyBalancedCounts(balanceDesktopCards(gap, !narrowTouch, alignTops), anchor);
+      const fill = !lastState?.offline && [...previewCards, cards.backups, cards.automation]
+        .every(card => !card.matches('.card--empty,.card--warming'));
+      applyBalancedCounts(balanceDesktopCards(gap, !narrowTouch, fill), anchor);
       sizeChatReplies(cards.chats, expandedReplies);
-      alignHomeCardTops(alignTops);
       const [left, right] = columns.map(({ lastElementChild: card }) => card.offsetTop + card.offsetHeight);
       const diff = left - right;
-      // 窄双栏已经齐顶，不再从备份上方撑高对话卡：哪栏短，就撑高这栏齐顶的那张（备份或计划任务）。
-      const card = (alignTops ? topPair : previewCards)[Number(diff > 0)];
-      if (diff && Math.abs(diff) <= maxBalancePadding) card.style.minHeight = (card.offsetHeight + Math.abs(diff)) + 'px';
+      // 左栏由 AI 对话收尾，右栏由计划任务收尾，备份按内容自然排。
+      const card = previewCards[Number(diff > 0)];
+      const rest = Math.abs(diff);
+      const padLimit = lastState?.offline ? maxBalancePadding : fill ? maxBalancePadding + alignTolerance : 0;
+      if (rest && rest <= padLimit)
+        card.style.minHeight = (card.offsetHeight + Math.min(rest, maxBalancePadding)) + 'px';
     });
   }
   function fitCard(id, counts = shown, card = cards[id], p = parts[id]) {
@@ -226,7 +234,7 @@
       return heights.get(key);
     };
   }
-  function balanceDesktopCards(gap, allowOverflow, alignTops) {
+  function balanceDesktopCards(gap, allowOverflow, fill) {
     const layout = columns.map(column => [...column.children]), previews = [];
     const measured = layout.map(items => items.map(card => {
       if (cardGroups[card.id]) return measurePreview(card, previews);
@@ -238,50 +246,35 @@
       return keys.map((key, i) => [key, groups[i].length]);
     }));
     const keys = Object.keys(available);
-    const candidate = (counts, heightFrom = measured) => {
-      const [left, right] = heightFrom.map(items => items.reduce((sum, height) => sum + height(counts), (items.length - 1) * gap));
+    const candidate = counts => {
+      const [left, right] = measured.map(items => items.reduce((sum, height) => sum + height(counts), (items.length - 1) * gap));
       const diff = left - right, rows = keys.reduce((sum, key) => sum + counts[key], 0);
-      return { counts, diff, gap: Math.abs(diff), rows };
+      return { counts, diff, gap: Math.abs(diff), height: Math.max(left, right), rows };
     };
     const better = (a, b) => !b || Number(a.gap > alignTolerance) < Number(b.gap > alignTolerance) ||
       (a.gap <= alignTolerance && b.gap <= alignTolerance
         ? a.rows > b.rows || a.rows === b.rows && a.gap < b.gap
         : a.gap > alignTolerance && b.gap > alignTolerance && (a.gap < b.gap || a.gap === b.gap && a.rows > b.rows));
+    // 补短栏就够，不为多露几行同时把两边拉长。
+    const fits = c => c.gap <= (fill ? maxBalancePadding : alignTolerance);
+    const betterPreview = (a, b) => {
+      if (!b || !fill || !fits(a) && !fits(b)) return better(a, b);
+      if (fits(a) !== fits(b)) return fits(a);
+      const space = a.height + a.gap - b.height - b.gap;
+      return space < 0 || space === 0 && better(a, b);
+    };
     const max = key => Math.min(available[key], defaultCounts[key]);
     // 在干的对话不拿来配平高度：最多 5 行一直列全。
     // 在线时备份保持定稿的三项预览；断线时沿用原先的伸缩范围。
     const min = key => key === 'active' || key === 'backups' && !lastState?.offline
       ? max(key) : Math.min(available[key], previewRange[key][0]);
-    function fitBelowAlignedTops(counts) {
-      if (!alignTops) return counts;
-      // 齐顶后重新比较下方卡片的实际高度。齐顶前为了填短栏额外展开的备份行也可以收回。
-      const heightFrom = measured.map((items, i) => items.slice(layout[i].indexOf(topPair[i])));
-      const minBackups = Math.min(counts.backups, max('backups'));
-      const listed = [counts.autoWaiting, max('autoWaiting'), allowOverflow ? available.autoWaiting : 0].filter(n => n > 0);
-      const search = waitingChoices => {
-        let result;
-        for (let backups = counts.backups; backups >= minBackups; backups--) {
-          for (const autoWaiting of waitingChoices) {
-            for (let tasks = max('tasks'); tasks >= min('tasks'); tasks--) {
-              const c = candidate({ ...counts, tasks, autoWaiting, backups }, heightFrom);
-              if (better(c, result)) result = c;
-            }
-          }
-        }
-        return result;
-      };
-      // 自动任务逐项列着、差的又能靠撑高齐顶那张卡补齐（56 像素以内）时就逐项列，补不齐才考虑收成「另 N 类在等」。
-      // 即使还差一点没贴齐，也保留实际更接近的摆法。不能退回齐顶前算出的条数。
-      const byItem = listed.length ? search(new Set(listed)) : null;
-      return (byItem?.gap <= maxBalancePadding ? byItem : search(new Set([0, ...listed]))).counts;
-    }
     const defaults = [];
     let best;
     function searchDefault(index, counts) {
       if (index === keys.length) {
         const c = candidate(counts);
-        if (better(c, best)) best = c;
-        if (allowOverflow && best.gap > alignTolerance) defaults.push(c);
+        if (betterPreview(c, best)) best = c;
+        if (allowOverflow && !fits(best)) defaults.push(c);
         return;
       }
       const key = keys[index];
@@ -292,7 +285,7 @@
     }
     try {
       searchDefault(0, {});
-      if (!allowOverflow || best.gap <= alignTolerance) return fitBelowAlignedTops(best.counts);
+      if (!allowOverflow || fits(best)) return best.counts;
       // 从每种默认摆法只给短侧的一张卡加行；按超出的条数逐层找，找到就不试更多。
       const queue = [], seen = new Set();
       const grow = (c, id, side, extra) => {
@@ -310,15 +303,15 @@
       for (let i = 0; i < queue.length; i++) {
         const c = queue[i];
         if (aligned && c.extra > aligned.extra) break;
-        if (better(c, best)) best = c;
-        if (c.gap <= alignTolerance) {
+        if (betterPreview(c, best)) best = c;
+        if (fits(c)) {
           const beyond = Number(c.diff > 0) !== c.side && c.gap > 0;
-          if (!aligned || c.gap < aligned.gap || c.gap === aligned.gap && !beyond && aligned.beyond) aligned = { ...c, beyond };
+          if (!aligned || (fill ? betterPreview(c, aligned) : c.gap < aligned.gap || c.gap === aligned.gap && !beyond && aligned.beyond)) aligned = { ...c, beyond };
         } else if (!aligned && Number(c.diff > 0) === c.side) {
           grow(c, c.id, c.side, c.extra + 1);
         }
       }
-      return fitBelowAlignedTops((aligned || best).counts);
+      return (aligned || best).counts;
     } finally {
       previews.forEach(clone => clone.remove());
     }
@@ -1060,9 +1053,13 @@
     // 停下没归档的（出错、叫停、回完了没归档、状态不明）照改前一样列在卡上，排在在干、等你后面；几行露在外面照旧由卡高定，其余进“还有 N 个”
     const active = rows ? [...bySortAt([...colItems('working'), ...colItems('waiting')]), ...bySortAt(colItems('stopped'))] : (d.active || []).filter(c => c.state !== 'done');
     const working = board ? active.length > 0 || colTotal('working') > 0 || colTotal('waiting') > 0 : active.length > 0 || runningNow > 0 || d.waiting > 0;
-    const all = rows ? (working ? active : bySortAt(colItems('archived'))) : [...new Map((working ? active : [...d.recent || [], ...d.fallback || []]).map(c => [c.id, c])).values()].sort((a, b) => rank(a) - rank(b) || Date.parse(b.at) - Date.parse(a.at));
+    // 首页看板的归档栏可以只有总数；这种回包的已完成预览仍在 recent。
+    const recent = Array.isArray(board?.columns.archived?.items) ? bySortAt(colItems('archived')) :
+      [...new Map([...(d.recent || []), ...(d.fallback || [])].filter(c => c.state === 'done' && (!rows || c.archived === true))
+        .map(c => [c.id, c])).values()]
+        .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const all = rows ? (working ? active : recent) : [...new Map((working ? active : [...d.recent || [], ...d.fallback || []]).map(c => [c.id, c])).values()].sort((a, b) => rank(a) - rank(b) || Date.parse(b.at) - Date.parse(a.at));
     const activePreview = working ? all : [];
-    const recent = rows ? bySortAt(colItems('archived')) : [...new Map([...(d.recent || []), ...(d.fallback || [])].filter(c => c.state === 'done').map(c => [c.id, c])).values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const preview = chatPreviewRows([...activePreview, ...recent.slice(0, 13)]);
     for (const id of expandedReplies) if (!preview.some(row => row.key === id)) expandedReplies.delete(id);
     const activeEnd = activePreview.length;

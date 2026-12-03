@@ -40,11 +40,10 @@
   const keep = text => `<span class="su-keep">${esc(text)}</span>`;
   function from(r) {
     const list = sourcesOf(r), mixed = new Set(list.map(s => s.enabled)).size > 1, seen = new Set();
-    // 来源名和“开机时”之间的点号跟住来源名，折行只在点号后面折
     return list.map(s => {
       const label = SOURCES[s.source] || sp(s.source || ''), when = TRIGGERS[s.trigger] || '', state = mixed && SETTINGS[s.enabled] ? `（${SETTINGS[s.enabled]}）` : '';
       const labelHtml = SOURCE_BREAK[s.source] ? SOURCE_BREAK[s.source].map(keep).join('') : esc(label);
-      return { key: `${label}|${when}|${state}`, html: [label && labelHtml, when && keep(when)].filter(Boolean).join('&nbsp;· ') + (state ? keep(state) : '') };
+      return { key: `${label}|${when}|${state}`, html: U.dottedParts([label && labelHtml, when && keep(when)]) + (state ? keep(state) : '') };
     }).filter(p => p.html && !seen.has(p.key) && seen.add(p.key)).map(p => p.html);
   }
   // 长英文名只在词间折：一长串没有空格的（LibreHardwareMonitor、com.vivo.pcsuite）在大小写交界和点号、下划线后面留可折的地方；
