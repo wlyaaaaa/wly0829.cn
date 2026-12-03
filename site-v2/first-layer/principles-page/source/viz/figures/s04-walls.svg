@@ -28,7 +28,7 @@
     <text x="336" y="-3" class="s4-cell">重启要输混合主密码</text>
     <text x="336" y="16" class="s4-small">不认人脸、蓝牙 · SIM 卡 PIN</text>
     <path class="v-l s4-aside-line" d="M542 0h44"/><circle class="v-w0" cx="592" cy="0" r="5"/>
-    <text class="s4-sub"><tspan x="610" y="-4">关机也要密码，定时开机联网；</tspan><tspan x="610" y="17">我们下令后，一联网就抹掉</tspan></text>
+    <text class="s4-sub"><tspan x="610" y="-14">关机也要密码，</tspan><tspan x="610" y="7">定时开机联网；</tspan><tspan x="610" y="28">我们下令后，一联网就抹掉</tspan></text>
   </g>
 
   <g transform="translate(0 206)" style="--d: 0.23s">
