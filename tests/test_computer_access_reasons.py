@@ -1,4 +1,4 @@
-"""授权页：状态未读到或过旧时禁用按钮写原因；连不上时三格不留操作按钮。
+"""授权页：首读及断线时，页面上的操作按钮不可点击，并说明原因。
 读最终成品 dist，用本机预览和合成读层，不连接真实电脑。"""
 import importlib.util
 import json
@@ -12,19 +12,23 @@ DIST = ROOT / 'dist'
 CHROME = Path(r'C:\Program Files\Google\Chrome\Application\chrome.exe')
 TOOLS = ROOT / 'site-astro' / 'tools'
 
-INFO = """() => ({states: [...document.querySelectorAll('.cell__state')].map(e => e.textContent),
+INFO = """() => ({rendered: !!document.querySelector('.cell[data-key="win"] .cell__receipt'),
   buttons: [...document.querySelectorAll('.cell__acts button')].map(b => ({disabled: b.disabled,
     reason: b.dataset.disabledReason || '', title: b.title}))})"""
 
 LIVE = """mode => { window.Live = {refresh() {}, watch(resource, query, callbacks) {
   const now = Date.now(), at = new Date(now - 600000).toISOString();
   const meta = {source: 'net', at, viewer: {kind: 'owner'}};
+  const offline = mode !== 'loading';
+  // 旧数代表断线前读到的状态；在线时锁定、解锁等操作可以不等新读数。
   if (mode === 'stale') callbacks.data({entry: '/computer-access/', state_version: 'synthetic',
     personal_data: {state: 'unlocked', expires_at_unix: now / 1000 + 3600},
     unrestricted: {state: 'inactive'}, windows: {state: 'locked'},
     policy: {default_minutes: 1440, minimum_minutes: 30, maximum_minutes: 4320, factor: {available: false}}}, meta);
-  callbacks.link({meta, viewer: meta.viewer, offline: mode === 'error',
-    link: {state: mode === 'error' ? 'offline' : mode === 'stale' ? 'online' : 'unknown', basis: 'browser'}});
+  callbacks.link({meta, viewer: meta.viewer, offline, hostOff: false,
+    phase: {loading: 'idle', stale: 'ready', error: 'gone'}[mode],
+    conn: offline ? {stage: 'lost', say: 'Connection lost'} : {stage: 'online', connected: false},
+    link: {state: offline ? 'offline' : 'unknown', basis: 'browser'}});
 }}; }"""
 
 
@@ -62,15 +66,12 @@ class ComputerAccessReasonTests(unittest.TestCase):
                                 info = page.evaluate(INFO)
                                 context.close()
                                 self.assertEqual(errors, [])
-                                if mode == 'error':
-                                    self.assertEqual(info['states'], ['连不上'] * 3)
-                                    self.assertEqual(info['buttons'], [])
-                                    continue
-                                disabled = [b for b in info['buttons'] if b['disabled']]
-                                self.assertTrue(disabled, info)
-                                self.assertEqual(len(disabled), len(info['buttons']), info)
-                                for b in disabled:
-                                    self.assertTrue(b['reason'], b)
+                                self.assertTrue(info['rendered'], info)
+                                if mode != 'loading':
+                                    self.assertTrue(info['buttons'], info)
+                                for b in info['buttons']:
+                                    self.assertTrue(b['disabled'], b)
+                                    self.assertTrue(b['reason'].strip(), b)
                                     self.assertEqual(b['title'], b['reason'], b)
                     browser.close()
             finally:
