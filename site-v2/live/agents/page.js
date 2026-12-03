@@ -553,6 +553,23 @@
     return thisWeek.map(({ h, w }) => ({ actor: h.name, text: `这周开工 ${int(w.starts)} 件，干了 ${hours(w.actual_minutes)} 小时`, href: '#work', tone: 'info' }));
   }
 
+  function measureCardSeparators() {
+    if (!CSS.highlights) return;
+    const folded = new Highlight();
+    for (const small of page.root.querySelectorAll('.ag-score > header small')) {
+      const words = document.createTreeWalker(small, NodeFilter.SHOW_TEXT), other = new Range();
+      for (let node; (node = words.nextNode());) for (const { index } of node.data.matchAll(/ ·(?=\u00a0| $)/g)) {
+        const dot = new Range();
+        dot.setStart(node, index + 1); dot.setEnd(node, index + 2);
+        const box = dot.getBoundingClientRect(), end = node.parentElement.classList.contains('ag-rule-part');
+        other.selectNodeContents(small);
+        if (end) other.setStartAfter(node.parentElement); else other.setEnd(node, index + 1);
+        const near = [...other.getClientRects()].filter(r => r.width).at(end ? 0 : -1);
+        if (box.width && (!near || Math.abs(near.top - box.top) >= box.height / 2)) folded.add(dot);
+      }
+    }
+    CSS.highlights.set('ag-folded-dot', folded);
+  }
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
@@ -569,6 +586,7 @@
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
       ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
     T.paint(page.root, html);
+    measureCardSeparators();
     const rows = feed(d), reason = d.work_stats?.unavailable_reason;
     if (reason && !rows.some(row => row.text)) rows.push({ text: WORK_UNAVAILABLE.get(reason) ?? reason });
     page.tick.set(rows.length || !state.offline ? rows : [{ text: '正在重连' }], { off: state.offline });
@@ -585,6 +603,8 @@
   let landed = hookId === 'hooks' || STATIONS.some(([id]) => hookId === `hooks-${id}`), pinHooks;
   const page = T.boot({ resource: 'agents', ask: () => '请看实况智能体页：三家规则、钩子和设置有没有对上，工期估得准不准。先用大白话说，别动手。',
     onState(next) { state = next; draw(); pinHooks?.(); } });
+  new ResizeObserver(measureCardSeparators).observe(page.root);
+  document.fonts.ready.then(measureCardSeparators);
   if (landed && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') {
     const input = new AbortController();
     let timer;

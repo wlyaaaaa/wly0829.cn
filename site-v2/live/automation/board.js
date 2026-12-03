@@ -689,7 +689,7 @@
   }
   const keepDates = html => html.replace(/<[^>]*>|(?:\d{1,2}-\d{1,2}|\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
-  // 分隔用的“·”跟后一项走：点后的空格换成不断行的，折行时“·”落到下一行开头，不挂在行尾（M1573）
+  // 点跟后一项一起排，折行处由 measureResults 隐藏点，不改变字的位置。
   const dotNext = html => html.replace(/ · /g, ' ·&nbsp;');
   const categoryReadings = new Map();
   const expandedResults = new Set();
@@ -763,7 +763,7 @@
     const [model, effort] = [choice.model, choice.effort].filter(Boolean).map(esc);
     const family = R.agentsPath(R.familyOf(choice));
     const arrow = family ? '&nbsp;›' : '';
-    // 型号一整块；“·”跟档位和箭头在一起，窄栏折在点前面（M1573，原来 M902 是折在点后面）
+    // 型号一整块；档位和箭头一起走。
     const text = effort ? `<span class="au-nobr">${model}&#8239;</span><wbr><span class="au-nobr">· ${effort}${arrow}</span>` : `<span class="au-nobr">${model}${arrow}</span>`;
     return (family ? link(family, text) : text) + (old ? ` <span class="au-nobr">${P.readingNote(old)}</span>` : '');
   }
@@ -860,6 +860,22 @@
       summary.classList.toggle('is-clipped', long && button.getAttribute('aria-expanded') !== 'true');
       button.hidden = !long && !summary.querySelector('[data-last-preview]');
     }
+    if (!CSS.highlights) return;
+    const folded = new Highlight();
+    for (const cell of page.root.querySelectorAll('.au-nowcell, .au-last, .au-model, .au-full')) {
+      const words = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), before = new Range();
+      const pattern = cell.classList.contains('au-model') ? /^· /g : /·(?=\u00a0)/g;
+      for (let node; (node = words.nextNode());) for (const { index } of node.data.matchAll(pattern)) {
+        const dot = new Range();
+        dot.setStart(node, index); dot.setEnd(node, index + 1);
+        const box = dot.getBoundingClientRect();
+        if (!box.width) continue;
+        before.selectNodeContents(cell); before.setEnd(node, index);
+        const prev = [...before.getClientRects()].filter(r => r.width).at(-1);
+        if (!prev || Math.abs(prev.top - box.top) >= box.height / 2) folded.add(dot);
+      }
+    }
+    CSS.highlights.set('au-folded-dot', folded);
   }
   function automationReading(d) {
     const row = d?.automatic_results?.['06'];
