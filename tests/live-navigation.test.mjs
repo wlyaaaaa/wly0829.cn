@@ -21,6 +21,7 @@ function boot(path, previous, previousPublic = false) {
   const document = {
     documentElement: { childNodes: [] }, addEventListener() {},
     getElementById: () => ({ querySelector: () => true, querySelectorAll: () => [] }),
+    querySelector: () => null,
     querySelectorAll: () => [link],
   };
   const event = { button: 0, currentTarget: link, preventDefault() { this.defaultPrevented = true; } };
