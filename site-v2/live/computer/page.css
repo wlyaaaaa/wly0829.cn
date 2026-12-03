@@ -61,6 +61,7 @@
 .computer-responsiveness .card__glass { padding: 22px 32px; }
 .computer-responsiveness dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 0; }
 .computer-responsiveness dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.computer-responsiveness .computer-reaction-term { white-space: nowrap; }
 .computer-responsiveness .l2-part { margin: 0; }
 .computer-responsiveness__detail { margin: 16px 0 8px; }
 .computer-responsiveness .row__sub { margin-bottom: 0; }
@@ -207,7 +208,13 @@
     width: max-content; max-width: calc(100% - 24px); height: auto; min-height: 36px; padding-block: 5px;
     white-space: normal; overflow-wrap: anywhere;
   }
-  .page--computer .vz-chip-cell[data-key="threads"] .vz-reading__value { font-size: clamp(14px, 1.55vw, 22px); white-space: nowrap !important; }
+  .page--computer .vz-chip-cell:is([data-key="loss"], [data-key="threads"]) .vz-reading__value {
+    font-size: clamp(16px, 1.95vw, 22px); font-weight: 600; white-space: nowrap !important;
+  }
+  .page--computer .grp__say { word-break: keep-all; }
+  .page--computer #moonlight-stream > .row__sub > a.more {
+    display: block; width: fit-content; max-width: 100%; margin-inline: 0; padding-inline: 0; translate: none;
+  }
   .page--computer .hero__devs .dev-pill { white-space: normal; overflow-wrap: anywhere; }
   .page--computer .hero__devs .row__sub { overflow-wrap: anywhere; }
   .page--computer :is(.mach__tag-note, .computer-login-term, .hero__devs .dev-spec summary.more, .hero__devs [data-remote$="-mcp"] a.more,
@@ -272,8 +279,8 @@
   .page--computer .grp__chips .vz-chip-cell__v .vz-reading__value > b { font-size: clamp(16px, 1.95vw, 22px); }
   .page--computer .grp__chips .vz-chip-cell__v .vz-reading__value > small { font-size: 12px; }
   .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__k { white-space: nowrap; }
-  /* 内存已用容量小格的“每 5 分钟一次”整个连着（窄到 960 以下页面上写成“5 分钟一次”）；窄到 1060 以下，上下文切换的单位“万次/秒”放到读数下面一行，三位数也放得下（M1175、M1230） */
-  .page--computer .grp[data-key="memory"] .vz-chip-cell[data-key="used"] .vz-reading__caption { word-break: keep-all; }
+  /* 内存小格的均值口径和“5 分钟一次”不拆；上下文切换的单位在 1060 以下另起一行（M1175、M1230、M1585）。 */
+  .page--computer .grp[data-key="memory"] .vz-chip-cell .vz-reading__caption { word-break: keep-all; }
 }
 @media (max-width: 1060px) {
   .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__v .vz-reading__value > small { display: block; line-height: 16px; }
