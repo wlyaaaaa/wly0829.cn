@@ -10,7 +10,9 @@
     "去〔保险箱存取〕技能页": ["go-skill-v1.compressed.webp", "15rem"],
     "去〔文件上锁〕技能页": ["go-file-v1.compressed.webp", "14rem"],
     "回〔加密保险箱〕项目页": ["return-project-v1.compressed.webp", "15rem"],
-    "去〔密码中心〕项目页": ["go-password-v1.compressed.webp", "14rem"]
+    "去〔密码中心〕项目页": ["go-password-v1.compressed.webp", "14rem"],
+    "去实况看：代码有多大": ["go-size-live-v1.webp", "21rem"],
+    "去〔双层密码〕看：诱饵密码怎么藏住第二层": ["go-double-detail-v1.webp", "24rem"]
   },
   "detailArt": ["detail-v1.compressed.webp", "4rem"],
   "sections": {

@@ -25,7 +25,11 @@
     "回〔识字放大镜〕项目页": [
       "return-project-v1.compressed.webp",
       "16rem"
-    ]
+    ],
+    "去实况看：最近一次模型自检": ["go-models-live-v1.webp", "26rem"]
+  },
+  "overlays": {
+    "project-14": {"data": "sources/pages/localocr/performance-snapshot.json", "items": [{"text": "{tiers.gpu_fast.median_seconds|seconds}", "x": 23.2, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.cpu.median_seconds|seconds}", "x": 46.0, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.strong.median_seconds|seconds}", "x": 68.7, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.gpu_fast.median_seconds|seconds}", "x": 67.6, "y": 77.4, "size": 2.4, "color": "#1D1813", "weight": 700}, {"text": "{snapshot_date|month}", "x": 78.9, "y": 18.4, "size": 1.75, "color": "#1D1813", "weight": 700, "rotate": -6.5}, {"text": "{snapshot_date|day}", "x": 83.8, "y": 17.3, "size": 1.75, "color": "#1D1813", "weight": 700, "rotate": -6.5}, {"text": "{total_count|thousands}", "x": 91.0, "y": 21.8, "size": 1.55, "color": "#1D1813", "weight": 700, "rotate": -6.5}]}
   },
   "sections": {
     "总览": {

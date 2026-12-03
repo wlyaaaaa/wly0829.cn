@@ -46,6 +46,37 @@ function fitPictures() {
   pictures.style.setProperty('--picture-scale',Math.min(1,width / pictures.offsetWidth));
   pictures.style.setProperty('--picture-area-width',`${width}px`);
 }
+// 图上会变的数（性能实测快照这类）由代码叠在图上，换数不用重出图。项目配置 overlays 按图节编号写：
+// items 里每条一个数，x、y 是这个数中心在画幅里的百分比位置，size 是字高占画幅宽的百分比；
+// values 是快照数据，组装时从 data 指的文件重新读进来。没有 overlays 的图节不受影响。
+const overlayFormats = {
+  seconds: v => (v < 10 ? (Math.round(v * 10) / 10).toFixed(1) : String(Math.round(v))),
+  thousands: v => Math.round(v).toLocaleString('en-US'),
+  month: v => String(Number(String(v).slice(5, 7))),
+  day: v => String(Number(String(v).slice(8, 10))),
+};
+function overlayText(template, values) {
+  return template.replace(/\{([\w.]+)(?:\|(\w+))?\}/g, (_, path, format) => {
+    const value = path.split('.').reduce((node, key) => node?.[key], values);
+    return value == null || value === '' ? '—' : format ? overlayFormats[format](value) : String(value);
+  });
+}
+function overlay(item) {
+  const spec = config.overlays?.[item.id];
+  if (!spec) return null;
+  const layer = document.createElement('div');
+  layer.className = 'picture-overlay';
+  layer.setAttribute('aria-hidden', 'true');
+  layer.style.aspectRatio = `${item.width}/${item.height}`;
+  for (const mark of spec.items) {
+    const span = document.createElement('span');
+    span.textContent = overlayText(mark.text, spec.values || {});
+    Object.assign(span.style, {left: `${mark.x}%`, top: `${mark.y}%`, fontSize: `${mark.size}cqw`, color: mark.color || '', fontWeight: mark.weight || ''});
+    if (mark.rotate) span.style.setProperty('--overlay-rotate', `${mark.rotate}deg`);
+    layer.append(span);
+  }
+  return layer;
+}
 const notes = pictures.querySelector(':scope > .owner-note, :scope > .owner-notes');
 const firstPicture = pictures.querySelector('[data-initial-cover]');
 let active, opener, originalRect, openedId;
@@ -61,13 +92,24 @@ data.forEach((item,index) => {
     if (image.naturalWidth) image.removeAttribute('data-cover-pending');
     else image.addEventListener('load', () => image.removeAttribute('data-cover-pending'), { once: true });
   }
+  const marks = overlay(item);
+  if (marks) figure.querySelector(':scope > img').after(marks);
   figure.insertAdjacentHTML('beforeend', `<div class="picture-actions"></div><button class="more${config.detailArt ? ' art' : ''}" type="button" title="细节 ${count} 条" aria-label="展开细节：${title}" aria-expanded="false" aria-controls="details"><span class="more-label">展开细节</span><b>${count}</b>${config.detailArt ? '' : '<i aria-hidden="true">→</i>'}</button>`);
   const actions = figure.querySelector('.picture-actions');
-  if (item.buttonArea) {
-    const [left, bottom, width] = item.buttonArea;
-    actions.classList.add('picture-actions--placed');
-    Object.assign(actions.style, {left: `${left}%`, bottom: `${bottom}%`, maxWidth: `${width}%`});
-  }
+  const place = (group, [left, bottom, width]) => {
+    group.classList.add('picture-actions--placed');
+    Object.assign(group.style, {left: `${left}%`, bottom: `${bottom}%`, maxWidth: `${width}%`});
+  };
+  if (item.buttonArea) place(actions, item.buttonArea);
+  // 个别按钮要放到画里另一块空处时，图节可按按钮的字记 buttonAreas: {"看本项目实况": [左距, 底距, 可用宽度]}。
+  const groupFor = label => {
+    if (!item.buttonAreas?.[label]) return actions;
+    const group = document.createElement('div');
+    group.className = 'picture-actions';
+    place(group, item.buttonAreas[label]);
+    actions.after(group);
+    return group;
+  };
   item.buttons.forEach(button => {
     const el = document.createElement(button.href ? 'a' : 'button');
     const art = config.buttonArt?.[button.label];
@@ -82,7 +124,7 @@ data.forEach((item,index) => {
     label.textContent = button.label;
     el.append(label);
     if (button.href) el.href = button.href;else {el.type = 'button';el.disabled = true;el.title = '页面尚未建立';}
-    actions.append(el);
+    groupFor(button.label).append(el);
   });
   figure.querySelector('.more').addEventListener('click',event => openDetails(item,event.currentTarget));
   if (figure !== firstPicture) pictures.insertBefore(figure, notes);
@@ -156,6 +198,8 @@ function fillDetails(item) {
     const imageLayer = document.createElement('div');imageLayer.className = 'shot-layer';imageLayer.dataset.picture = item.id;
     imageLayer.innerHTML = `<img src="${item.image}" data-cover-pending width="${item.width}" height="${item.height}" alt="${escapeHtml(item.title)}">`;
     const image = imageLayer.firstElementChild;
+    const marks = overlay(item);
+    if (marks) imageLayer.append(marks);
     const show = () => image.decode().then(() => image.removeAttribute('data-cover-pending'), () => {});
     image.addEventListener('load', show);
     if (image.naturalWidth) show();

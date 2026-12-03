@@ -22,6 +22,8 @@ PAGES = ("/live/projects/、项目详情和讲解页项目列表", "/live/agents
          "/live/items/、/live/chats/、/live/ledger/ 和实况值守", "/live/computer/、/live/laptop/ 和电脑大本营",
          "/live/environment/ 和电脑大本营", "/live/phone/、应用子页和电脑页设备卡", "/live/backups/ 和电脑大本营",
          "实况首页、项目详情、变化汇总", "/rules/ 和各页备用包")
+# 后台缺完整值时撤掉这一项、只给替代项（PCConfig cockpit_projects.py 同一规则）；替代项在，就不算网页缺
+SUBSTITUTES = {("projects/career-development", "learning/learning_minutes"): "learning/known_minutes"}
 
 
 def optional(path, read=read_json):
@@ -197,7 +199,8 @@ def compare(groups, seen, previous):
                 continue
             live, source = set(seen[bucket]), set(expected.get(bucket, []))
             gone = set(retired.get(bucket, []))
-            row["missing"].extend(sorted(f"{bucket} {entry}" for entry in source - live))
+            missing = {entry for entry in source - live if SUBSTITUTES.get((bucket, entry)) not in live}
+            row["missing"].extend(sorted(f"{bucket} {entry}" for entry in missing))
             row["retired"].extend(sorted(f"{bucket} {entry}" for entry in live & gone))
         before = old.get("fingerprints", {})
         if old:
