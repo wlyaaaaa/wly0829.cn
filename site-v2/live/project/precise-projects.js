@@ -143,10 +143,10 @@
     add('recovery', '过期提醒和恢复', taskDaily ? '计划任务 · 每天' : '计划任务',
       `<section class="pp-inset"><b>凭据</b><div class="pp-triplet">${[['expired', '已过期'], ['expiring_within_14_days', '14 天内到期'], ['reported_update_required', '要更新']].map(([key, label]) => tile(fmt(credentials[key]), esc(label))).join('')}</div>
       ${task?.failed === true && task.href ? `<div class="pp-warning">${link(route(task.href), '这次计划任务记失败')} </div>` : ''}
-      <small>${taskPlan}${m.credential_updates?.at ? ' · ' + esc(cut(m.credential_updates.at, stamp)) : ''}</small></section>
+      <small>${taskPlan}${m.credential_updates?.at ? ' ' + noBreak('· ' + esc(cut(m.credential_updates.at, stamp, '截至'))) : ''}</small></section>
       <section class="pp-inset"><b>恢复集</b><strong class="pp-big">${recovery.complete === true ? '完整' : recovery.complete === false ? '待核对' : pending} · ${valueUnit(recovery.asset_count, '项')}</strong>
       <div class="pp-legend">${checks.map(([key, label]) => mark(recovery[key] === true ? '✓ ' + label : recovery[key] === false ? label + '待核对' : label + '待补读数', recovery[key] === true ? 'green' : '')).join('')}</div>
-      <small>${esc(cut(m.recovery_set?.at, stamp))} · 恢复演练另算</small> ${link(route('/live/backup/?id=password_center_recovery_sets'), '副本详情 · 备份')}</section>`, '',
+      <small>${esc(cut(m.recovery_set?.at, stamp, '截至'))} · 恢复演练另算</small> ${link(route('/live/backup/?id=password_center_recovery_sets'), '副本详情 · 备份')}</section>`, '',
       '过期提醒按每天检查结果更新。恢复集完整表示登记的副本都已核对。');
     add('desktop-speed', '电脑上这几步有多快', '一次性快照',
       `<div class="pp-speeds">${desktopTimings.map(([label, duration, moment = '12月1日 · 估算']) =>
