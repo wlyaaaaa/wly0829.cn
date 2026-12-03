@@ -332,13 +332,10 @@
   }
   window.addEventListener('resize', balanceHome);
   const notices = $('notices');
-  const ISSUE_SECTIONS = [['fixing', 'AI 在修'], ['queued', '排着'], ['none', '没人管']];
 
   // 每块先搭好骨架（只搭一次），以后只换里面变了的地方
   const SHELL = {
     needs: `<p class="card__head" data-part="head"></p>
-      <p class="row__sub" style="margin-left:var(--gut)" data-part="issues" hidden></p>
-      <div data-part="issue-fold" hidden>${ISSUE_SECTIONS.map(([key]) => `<div class="fold" id="needs-issues-${key}" inert aria-hidden="true"><ul class="rows"></ul></div>`).join('')}</div>
       <ul class="rows" data-part="main"></ul>
       <p class="row__sub needs-summary" data-part="summary"></p>
       <button class="more" type="button" data-part="more" hidden></button>
@@ -383,7 +380,7 @@
     const body = cards[id].querySelector('.card__body');
     if (SHELL[id]) {
       body.innerHTML = keepWords(SHELL[id]);
-      body.querySelector(id === 'needs' ? '[data-part="issue-fold"]' : '[data-part="head"]').insertAdjacentHTML('afterend', '<p class="row__sub" data-part="gap" hidden></p><p class="row__sub" data-part="status" hidden></p>');
+      body.querySelector('[data-part="head"]').insertAdjacentHTML('afterend', '<p class="row__sub" data-part="gap" hidden></p><p class="row__sub" data-part="status" hidden></p>');
     }
     if (!SHELL[id]) {
       const head = body.querySelector('[data-part=head]');
@@ -447,7 +444,7 @@
     const header = U.head(name, { lamp: false, href: href(id) });
     paintHTML(p.head, readNotice !== null ? header + (readNotice ? `<br><span class="row__sub">${esc(readNotice)}</span>` : '') : named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
       : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name));
-    for (const [key, el] of Object.entries(p)) if (key !== 'head') { if (!['more-changes', 'issues', 'issue-fold'].includes(key) && !el.querySelector?.('[data-part]')) paintHTML(el, ''); el.hidden = true; }
+    for (const [key, el] of Object.entries(p)) if (key !== 'head') { if (key !== 'more-changes' && !el.querySelector?.('[data-part]')) paintHTML(el, ''); el.hidden = true; }
     if (!statusCard) paintStatus(id, d);
     else Light.tone(card, 'off');
   }
@@ -758,38 +755,6 @@
   }
 
   const savedNeed = item => viewer === 'owner' && U.justSaved(item);
-  function renderIssueSummary(d) {
-    const p = parts.needs;
-    const ready = Number.isInteger(d?.total);
-    p.issues.hidden = p['issue-fold'].hidden = !ready;
-    if (!ready) return;
-    const at = recordStamp(d.queued.next_at);
-    const total = ISSUE_SECTIONS.map(([key, label], i) => {
-      const count = d[key].count, line = `${label} ${count}${key === 'queued' && at ? `（${at} 接）` : ''}`;
-      const html = `<span${count > 0 ? ' hidden' : ''}>${line}</span><button${count > 0 ? '' : ' hidden'} class="more" type="button" style="font:inherit;height:auto;margin:0;padding:0;translate:none;color:var(--ink-soft)" data-issues="${key}" aria-controls="needs-issues-${key}">${line}<span class="more__chev" aria-hidden="true">›</span></button>`;
-      return { html: (i ? '' : `没好的 ${d.total} 件：`) + html };
-    });
-    paintHTML(p.issues, wrapPhrases(total), false);
-    const buttons = [...p.issues.querySelectorAll('[data-issues]')];
-    for (const btn of buttons) {
-      const { count, items } = d[btn.dataset.issues], box = $(btn.getAttribute('aria-controls'));
-      if (!btn.hasAttribute('aria-expanded')) {
-        U.fold(btn, box, null, true);
-        btn.addEventListener('click', () => {
-          if (btn.getAttribute('aria-expanded') === 'true') buttons.find(other => other !== btn && other.getAttribute('aria-expanded') === 'true')?.click();
-        });
-      }
-      if (!count && btn.getAttribute('aria-expanded') === 'true') btn.click();
-      paintList(box.firstElementChild, (items || []).map(item => {
-        const name = U.fieldHtml(item.title, { name: '待处理事项', kind: viewer, place: 'label' });
-        const { words, lamp } = U.issueHandling(item.handling, item.text);
-        const href = typeof item.href === 'string' && /^\/live\//.test(item.href) ? route(item.href) : '';
-        const line = words ? wrapPhrases([name, href ? U.withChevron(words, true) : words]) : href ? U.withChevron(name, true) : name;
-        const html = href ? `<a class="head__tail--link" href="${esc(href)}">${line}</a>` : line;
-        return { key: item.id, cls: 'row row--preview-note', html: `${lamp || '<span></span>'}<div class="row__sub">${html}</div>` };
-      }), { animate: false });
-    }
-  }
   function renderNeeds(d, target, end = d.at) {
     const p = parts.needs;
     if (!project && viewer === 'owner') U.pruneReceipts(d.items);
@@ -827,9 +792,7 @@
       const html = counts[k] > 0 ? `<a class="head__tail--link" href="${esc(href('needs') + '#' + k)}">${U.withChevron(text)}</a>` : text;
       return { html, separator: counts.know <= 0 };
     });
-    const recorded = recordStamp(blockAt(d), d.at_precision);
-    paintHTML(p.summary, wrapPhrases([...summary, { html: count !== 0 && oldestWait(d, all, end), separator: counts.later <= 0 },
-      recorded && keepWord(`最近一次记录于 ${recorded}`)]));
+    paintHTML(p.summary, wrapPhrases([...summary, { html: count !== 0 && oldestWait(d, all, end), separator: counts.later <= 0 }]));
     p.closed.hidden = p.foot.hidden = !(project && !all.length);
     if (!p.closed.hidden) { paintHTML(p.closed, `近 7 天下去的 ${quantity(d, 'closed7')} 条`); p.closed.onclick = () => { location.href = href('needs') + '#closed'; }; }
   }
@@ -1511,17 +1474,12 @@
     const hasTarget = focus?.section === 'needs' && (focus.item?.kind || focus.closed);
     if (needs.q === 'warming' || !hasTarget && !hasCardData('needs', needs)) {
       emptyCard('needs', needs);
-      if (Number.isInteger(d.issue_summary?.total)) {
-        card.classList.remove('card--empty', 'card--warming');
-        renderIssueSummary(d.issue_summary);
-      }
       return;
     }
     if (card.classList.contains('card--empty')) for (const [key, el] of Object.entries(parts.needs)) el.hidden = key === 'gap';
     card.classList.remove('card--empty', 'card--warming');
     renderNeeds(needs, focus, cutoffAt('needs', needs));
-    renderIssueSummary(d.issue_summary);
-    paintStatus('needs', { ...needs, ai_fixing_count: d.issue_summary?.fixing?.count ?? d.ai_fixing_count ?? needs.ai_fixing_count });
+    paintStatus('needs', needs);
   }
   function cutoffAt(id, data) {
     if (id === 'chats') {
@@ -1648,38 +1606,11 @@
       graySummary.push(labels.join('、') + (why ? `（${esc(why)}）` : ''));
     }
     const grayNote = grayTotal > 0 && `读不准：${graySummary.join('；')}${grayTotal > 2 ? ` 等 ${grayTotal} 项` : ''}`;
+    const state = U.status(['ledger', 'projects'].includes(id) ? null : gray || id === 'needs' ? { ...data, gray_count: 0 } : data, { showZeroFixing: id === 'needs' });
+    let statusParts = (state.note || staleText).split(/ · (?![^<]*>)/);
     // M1010：电脑卡的“N 项要处理”写出是什么事；卡小，一件时写“要处理：”加那句说明（和电脑页页顶同一句，如“有防火墙配置未启用”），没说明写组名，几件时只列组名
     const sure = id === 'computer' && Array.isArray(data?.attention_summary?.confirmed) ? data.attention_summary.confirmed : [];
-    const groupsByHandling = id === 'computer' ? [...new Map(
-      [...data?.attention_summary?.unread || [], ...data?.attention_summary?.review || [], ...sure]
-        .filter(g => g.handling?.state).map(g => [g.key, g])
-    ).values()] : [];
-    const showGroups = groupsByHandling.length && groupsByHandling.length >= (data.attention_count || 0);
-    const state = U.status(['ledger', 'projects'].includes(id) ? null : gray || id === 'needs' ? { ...data, gray_count: 0 } : data,
-      { showZeroFixing: id === 'needs', showHandling: !showGroups && !(id === 'needs' && home?.issue_summary) });
-    let statusParts = (state.note || staleText).split(/ · (?![^<]*>)/);
-    if (showGroups) {
-      const buckets = new Map();
-      for (const g of groupsByHandling) {
-        const key = g.handling.state;
-        if (!buckets.has(key)) buckets.set(key, []);
-        buckets.get(key).push(g);
-      }
-      const grouped = ['fixing', 'queued', 'retry', 'owner', 'none'].flatMap(key => {
-        const items = buckets.get(key);
-        if (!items?.length) return [];
-        const { label } = U.issueHandling({ state: key });
-        const next = items.map(g => g.handling.next_at).filter(timed).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
-        const at = recordStamp(next), schedule = at && (key === 'queued' ? at + ' 接' : key === 'retry' ? at : '');
-        const names = items.map(g => {
-          const section = { cpu: 'grp-power', stutter: 'stutters', protection: 'attention-protection', 'audits.impersonation': 'attention-impersonation' }[g.key] || `grp-${encodeURIComponent(g.key)}`;
-          const name = U.fieldHtml(g.name, { name: '检测分组', kind: viewer, place: 'label' });
-          return `<a class="head__tail--link" href="${esc(route('/live/computer/#' + section))}">${U.withChevron(name)}</a>`;
-        });
-        return [`<b>${items.length} 项${key === 'fixing' ? ' ' : ''}${addressed(label)}${schedule ? `（${schedule}）` : ''}：${names.join('　')}</b>`];
-      });
-      statusParts = [...statusParts.filter(part => !/^\d+ 项要处理$|^AI 在修 \d+ 件$/.test(plain(part))), ...grouped];
-    } else if (sure.length && sure.length === data.attention_count && state.note) {
+    if (sure.length && sure.length === data.attention_count && state.note) {
       const name = g => readingLabel(U.fieldHtml(g.name, { name: '检测分组', kind: viewer }));
       const said = g => { const why = g.reason ?? g.why; return sp(U.fieldText(why, viewer) || '').trim() ? U.fieldHtml(why, { name: '异常说明', kind: viewer }) : name(g); };
       // 这一句用电脑页页顶“已确认异常”那行同一个颜色和字重，一眼看得出；旁边的说明照旧浅灰
@@ -1730,8 +1661,7 @@
     const note = typeof chatGap === 'string' ? [chatGap, ...statusParts.filter(text => state.note && /项要处理$|^AI 在修/.test(sp(text))), !chatGap && cutoff]
       : [...lackNote, ...stutterNote, ...statusParts.filter(text => !redundantCutoff(text) && !((lackNote.length || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text) && !atSnapshot(text)), grayNote, alreadyDated(cutoff) ? '' : cutoff];
     p.status.dataset.missingGroups = lackNote.length || stutterNote.length ? 'yes' : '';
-    const statusHtml = wrapPhrases(note.filter(text => text && !(id === 'needs' && !cards.needs.classList.contains('card--empty') &&
-      recordStamp(blockAt(data), data?.at_precision) && /^最近一次记录于/.test(plain(text)))).map((text, i, phrases) => ({
+    const statusHtml = wrapPhrases(note.filter(Boolean).map((text, i, phrases) => ({
       html: ['computer', 'needs'].includes(id) ? U.itemTextUnits(text) : text,
       separator: (id !== 'computer' || !/›(?:<\/span>)?<\/a><\/b>$/.test(phrases[i - 1])) && !/、(?:<\/span>)*$/.test(phrases[i - 1] || ''),
     })));
