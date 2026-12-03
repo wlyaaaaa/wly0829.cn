@@ -95,11 +95,6 @@
 #record-body .record-toc__t small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; line-height: 19px; color: #6b6a64; }
 #record-body .book-row { scroll-margin-top: 96px; }
 .rec-dwell .book-col-name { width: 34%; }
-.rec-dwell .book-table th { white-space: normal; }
-@media (max-width: 1050px) {
-  .rec-dwell .book-col-name { width: 24%; }
-  .rec-dwell .book-col-median_seconds { width: 16%; }
-}
 .rec-page-path > span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 #record-body.rec-compact .book-table col:not(.book-col-no, .book-col-name) { width: 25%; }
 #record-body.rec-compact .book-table col.book-col-name { width: auto; }

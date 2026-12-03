@@ -581,7 +581,6 @@
         if (key === 'dates' && value && !Array.isArray(value) && typeof value === 'object')
           value = Object.keys(value).sort().map(day => day.replace(/^\d{4}-(\d\d)-(\d\d)$/, (_, m, d) => `${+m}月${+d}日`)).join('、');
         if (Array.isArray(value)) value = value.join('、');
-        if (pageDwell && key === 'observed_seconds' && r.samples === 0) value = '—';
         if (pageDwell && key.endsWith('_seconds') && Number.isFinite(value)) value = Number(value.toFixed(2));
         if (pageDwell && (value == null || value === '')) value = '—';
         if (typeof value === 'string' && (key.endsWith('_at') || key === 'through' || kind === 'time')) value = format(value);
