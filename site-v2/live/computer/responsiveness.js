@@ -27,7 +27,7 @@
     const hungReading = hung == null ? why(data.current_hung_gap) || '当前无响应状态未读到'
       : (fresh && hung === 0 ? '现在没有' : count(hung, '个')) + (hung > 0 && names.length ? ` · ${names.map(esc).join('、')}` : '') + (!fresh && stamp ? ` · ${stamp} 的数` : '');
     return {
-      values: [spike == null ? esc(data.frametime_gap || '没有可统计的帧时间样本') : count(spike, '次') + last(spike, data.last_spike_at),
+      values: [spike == null ? esc(data.frametime_gap || '没有可统计的帧时间样本').replace(/读取|还没有结果/g, '<span class="computer-reaction-term">$&</span>') : count(spike, '次') + last(spike, data.last_spike_at),
         hungReading,
         past == null ? why(data.recent_hung_gap) || '近 5 分钟无响应的程序未读到' : count(past, '个程序') + last(past, data.last_hung_at)],
       details: recent.length ? `<p class="l2-part">无响应明细 · 程序窗口不响应，和画面卡顿分开算</p>${rows(recent.slice(0, 5))}${more}` : '',
