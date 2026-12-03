@@ -13,6 +13,8 @@
   const SOURCES = { scheduled_task: '计划任务', registry_run: '注册表', registry_run_once: '注册表（只跑一次）', startup_folder: '启动文件夹',
     packaged_app: '应用自己的开机设置', service: '服务', driver: '驱动' };
   const TRIGGERS = { boot: '开机时', logon: '登录时', boot_logon: '开机和登录时' };
+  // 长的来源名折行时只在这里折（“应用自己的 / 开机设置”），不把“置”一个字甩到下一行
+  const SOURCE_BREAK = { packaged_app: ['应用自己的', '开机设置'], registry_run_once: ['注册表', '（只跑一次）'] };
   // 读取状态只用四种说法（加载中、正在重试、待补读数、有上次的数照常显示并标几点），见 ../project/AGENTS.md「不许做」
   const WAIT = '加载中', MISSING = '待补读数';
   const SETTINGS = { enabled: '启用', disabled: '停用', mixed: '部分启用', unknown: MISSING };
@@ -34,34 +36,44 @@
   const byName = (a, b) => rank(a) - rank(b) || (nameKey(a) < nameKey(b) ? -1 : nameKey(a) > nameKey(b) ? 1 : 0);
 
   // —— 一行：软件、从哪自启、设了自启、这次开机 ——
+  // 不许拆开的一小段（“开机和登录时”“（启用）”、时刻、“起来了”这类）：窄了折行只在这些段之间折，不甩一个字到下一行
+  const keep = text => `<span class="su-keep">${esc(text)}</span>`;
   function from(r) {
-    const list = sourcesOf(r), mixed = new Set(list.map(s => s.enabled)).size > 1;
-    const parts = list.map(s => [SOURCES[s.source] || sp(s.source || ''), TRIGGERS[s.trigger]].filter(Boolean).join(' · ') + (mixed && SETTINGS[s.enabled] ? `（${SETTINGS[s.enabled]}）` : ''));
-    return [...new Set(parts.filter(Boolean))].join('、') || MISSING;
+    const list = sourcesOf(r), mixed = new Set(list.map(s => s.enabled)).size > 1, seen = new Set();
+    // 来源名和“开机时”之间的点号跟住来源名，折行只在点号后面折
+    return list.map(s => {
+      const label = SOURCES[s.source] || sp(s.source || ''), when = TRIGGERS[s.trigger] || '', state = mixed && SETTINGS[s.enabled] ? `（${SETTINGS[s.enabled]}）` : '';
+      const labelHtml = SOURCE_BREAK[s.source] ? SOURCE_BREAK[s.source].map(keep).join('') : esc(label);
+      return { key: `${label}|${when}|${state}`, html: [label && labelHtml, when && keep(when)].filter(Boolean).join('&nbsp;· ') + (state ? keep(state) : '') };
+    }).filter(p => p.html && !seen.has(p.key) && seen.add(p.key)).map(p => p.html);
   }
+  // 长英文名只在词间折：一长串没有空格的（LibreHardwareMonitor、com.vivo.pcsuite）在大小写交界和点号、下划线后面留可折的地方；
+  // 带连字符的短词（V-Cache）整个不拆
+  const nameHtml = text => esc(text).replace(/[A-Za-z0-9._-]+/g, w => w.length >= 12 ? w.replace(/[a-z](?=[A-Z])|[._-](?=[A-Za-z0-9])/g, '$&<wbr>')
+    : /\w-\w/.test(w) ? `<span class="su-keep">${w}</span>` : w);
   function now(r, bootAt) {
     const list = sourcesOf(r);
     const clock = at => valid(at) ? (valid(bootAt) && U.date(at) !== U.date(bootAt) ? stamp(at) : U.time(at)) : '';
     const said = list.map(s => s.launch_text).filter(Boolean);
     if (failed(r)) {
       const bad = list.find(s => /失败/.test(s.launch_text || '')) || r;
-      return { tone: 'red', cls: 'bad', text: [clock(bad.launch_at || r.launch_at), '启动失败'].filter(Boolean).join(' '), title: said.join('；') };
+      return { tone: 'red', cls: 'bad', clock: clock(bad.launch_at || r.launch_at), word: '启动失败', title: said.join('；') };
     }
     if (r.launch_state === 'observed') {
       const proof = list.find(s => valid(s.launch_at) && s.launch_at === r.launch_at) || list.find(s => s.launch_text && !/未取得/.test(s.launch_text));
       const word = EVIDENCE.find(([re]) => re.test(proof?.launch_text || r.launch_text || ''))?.[1] || '起来了';
-      return { tone: 'green', cls: 'ok', text: [clock(r.launch_at), word].filter(Boolean).join(' '), title: said.join('；') };
+      return { tone: 'green', cls: 'ok', clock: clock(r.launch_at), word, title: said.join('；') };
     }
-    if (enabledAny(r)) return { tone: 'amber', cls: 'wait', text: '这次没确认', title: said.join('；') || '这次开机没找到它启动过的证据' };
-    return { tone: '', cls: 'none', text: '—', title: '设成停用，这次不该自己启动' };
+    if (enabledAny(r)) return { tone: 'amber', cls: 'wait', clock: '', word: '这次没确认', title: said.join('；') || '这次开机没找到它启动过的证据' };
+    return { tone: '', cls: 'none', clock: '', word: '—', title: '设成停用，这次不该自己启动' };
   }
   function row(r, bootAt, withNow = true) {
     const n = now(r, bootAt), raw = [...new Set(sourcesOf(r).map(s => s.raw_name).filter(Boolean))].join('\n');
-    const set = SETTINGS[r.enabled] || sp(r.state_text || '') || MISSING;
-    return `<div class="su-row"><span class="su-name"${raw ? ` title="${esc(raw)}"` : ''}>${esc(sp(r.name || r.raw_name || '没有名字'))}</span>` +
-      // 几个来源各成一段，折行时整段换到下一行，不把“（启用）”这类拆成两半
-      `<span class="su-from">${from(r).split('、').map((t, i, a) => `<span class="su-part">${esc(t)}${i < a.length - 1 ? '、' : ''}</span>`).join('')}</span><span class="su-set${r.enabled === 'disabled' ? ' su-set--off' : ''}">${esc(set)}</span>` +
-      (withNow ? `<span class="su-now su-now--${n.cls}"${n.title ? ` title="${esc(n.title)}"` : ''}>${n.tone ? `<span class="lamp lamp--sm" data-tone="${n.tone}" aria-hidden="true"></span>` : ''}<span>${esc(n.text)}</span></span>` : '') + '</div>';
+    const set = SETTINGS[r.enabled] || sp(r.state_text || '') || MISSING, parts = from(r);
+    return `<div class="su-row"><span class="su-name"${raw ? ` title="${esc(raw)}"` : ''}>${nameHtml(sp(r.name || r.raw_name || '没有名字'))}</span>` +
+      // 几个来源各成一段，折行时整段换到下一行
+      `<span class="su-from">${parts.length ? parts.map((t, i) => `<span class="su-part">${t}${i < parts.length - 1 ? '、' : ''}</span>`).join('') : esc(MISSING)}</span><span class="su-set${r.enabled === 'disabled' ? ' su-set--off' : ''}">${esc(set)}</span>` +
+      (withNow ? `<span class="su-now su-now--${n.cls}"${n.title ? ` title="${esc(n.title)}"` : ''}>${n.tone ? `<span class="lamp lamp--sm" data-tone="${n.tone}" aria-hidden="true"></span>` : ''}<span class="su-now__t">${[n.clock, n.word].filter(Boolean).map(keep).join(' ')}</span></span>` : '') + '</div>';
   }
   // “这次开机”那一列几种说法是什么意思（本人要页面上讲清机制，M928）：后台按哪种证据认的照实写
   const LEGEND = '<p class="su-say su-legend">“这次开机”那一列：“起来了”是开机或登录时真把它拉起来了；“见到在跑”“服务在跑”“驱动已载入”只说明这次开机后它在跑；“这次没确认”是设了启用、这次没找到它启动过的证据；“启动失败”是这次开机或登录时系统去启动它、结果报了错。</p>';
@@ -69,6 +81,9 @@
   // “这次没确认”的名单：这一列全是同一句，上面那行已经说了这次开机没见它启动，所以不摆这一列
   const UNC_COLS = '<div class="su-cols" aria-hidden="true"><span>软件</span><span>从哪自启</span><span>设了自启</span></div>';
   const say = text => `<p class="su-say">${esc(text)}</p>`;
+  // 按钮里的字整句包一层再放进去：按钮是弹性排版，字直接放在里面时，数和单位被包成不折行的小块以后两边的空格会被吃掉（“再看4 项›”）
+  const CHEV = '<span class="more__chev" aria-hidden="true">›</span>';
+  const pill = (text, chev = true) => `<span>${esc(text)}</span>${chev ? CHEV : ''}`;
 
   // —— 读数没到：照全站的写法（在读起雾、连不上写没存下来）；回包到了却没有这几段时写“待补读数” ——
   const reads = {
@@ -104,9 +119,9 @@
     const age = valid(s.checked_at) ? (Date.now() - Date.parse(s.checked_at)) / 86400000 : 0;
     const miss = unfinished(data.summary, s.checked_at);
     const done = valid(s.checked_at) ? `${miss ? '列的是' : '上次'} ${esc(stamp(s.checked_at))} ${miss ? '那一轮' : '查完'}${age > 1.5 ? `<span class="su-old">（${Math.floor(age)} 天没查了）</span>` : ''}` : MISSING;
-    // 窄了要折行时只在点号后面折：点号跟住前一段、两侧等距，不落到行首，也不把“补查”这类半句单甩到下一行
+    // 每段不拆开；段和段之间的点号画在空当里（样式），折行处那个点落在行首前面、看不见，行尾也不挂点
     U.html($('checked'), ['每天零点后查一次', miss && `<span class="su-old">${miss.tried ? `${esc(stamp(miss.tried))} 这一轮没查完` : '最近这一轮没查完'}</span>`, done,
-      miss?.next && `下次 ${esc(miss.next)}`, '当天开机会当场补查'].filter(Boolean).map((x, i, all) => `<span class="su-seg">${x}${i < all.length - 1 ? '<span class="su-dot">·</span>' : ''}</span>`).join(''));
+      miss?.next && `下次 ${esc(miss.next)}`, '当天开机会当场补查'].filter(Boolean).map(x => `<span class="su-seg">${x}</span>`).join(''));
     $('checked').hidden = false;
     const fig = (key, label, v) => `<div data-fig="${key}"><dt>${label}</dt><dd>${num(v) ? `<b>${v}</b><small>项</small>` : `<small>${MISSING}</small>`}</dd></div>`;
     // 启动失败单列一格、红字，只在后台给的 failed 大于 0 时出；这时“这次没确认”已不含失败的，四格加起来等于总数
@@ -143,7 +158,7 @@
     const fold = rows => rows.length ? `<div class="fold${open ? ' is-open' : ''}" data-more aria-hidden="${!open}"${open ? '' : ' inert'}><div>${rows.map(r => row(r, s.boot_at)).join('')}</div></div>` : '';
     U.html(box, `<p class="su-sub">${esc(counts)} · 没起来或有毛病的排前面，其余按名字。</p>${cols}` +
       bands.map((b, i) => `<div class="su-band"><b>${b.label}</b> · ${b.rows.length}</div>${b.rows.slice(0, shown[i]).map(r => row(r, s.boot_at)).join('')}${fold(b.rows.slice(shown[i]))}`).join('') +
-      (hidden ? `<div class="su-foot"><button class="more su-pill" type="button" data-toggle aria-expanded="${open}">${open ? '收起 ›' : `再看 ${hidden} 项 ›`}</button></div>` : '') + LEGEND);
+      (hidden ? `<div class="su-foot"><button class="more su-pill" type="button" data-toggle aria-expanded="${open}">${open ? pill('收起') : pill(`再看 ${hidden} 项`)}</button></div>` : '') + LEGEND);
   }
   $('important-box').addEventListener('click', e => {
     const btn = e.target.closest('[data-toggle]');
@@ -151,7 +166,7 @@
     importantOpen = btn.getAttribute('aria-expanded') !== 'true';
     for (const f of $('important-box').querySelectorAll('[data-more]')) { f.classList.toggle('is-open', importantOpen); f.inert = !importantOpen; f.setAttribute('aria-hidden', String(!importantOpen)); }
     btn.setAttribute('aria-expanded', String(importantOpen));
-    btn.textContent = importantOpen ? '收起 ›' : `再看 ${$('important-box').querySelectorAll('[data-more] .su-row').length} 项 ›`;
+    btn.innerHTML = importantOpen ? pill('收起') : pill(`再看 ${$('important-box').querySelectorAll('[data-more] .su-row').length} 项`);
   });
 
   // —— 其余三组：默认各露 5 项，底下“再看 25 项（还有 M 项）”通常每次再露 25 项，末尾不到 5 项时并入前一批（本人 11-26 选 SHIP7 A；全站长列表默认露一部分、逐段打开）。
@@ -211,14 +226,13 @@
     const batch = left <= GROUP_STEP + GROUP_TAIL ? left : GROUP_STEP;
     const waiting = busy && vis.length < groupShown[key], retry = groupFailed[key] && vis.length < groupShown[key];
     const fetchNext = !!d.next && vis.length < (retry ? groupShown[key] : shown + batch);
-    const more = left ? `<button class="more su-pill" type="button" data-group-more="${key}" value="${retry ? 0 : batch}"${fetchNext ? ' data-needs-pc' : ''}${waiting ? ' disabled' : ''}>${waiting ? WAIT
-      : retry ? '重试下一批 ›' : batch < left ? `再看 ${batch} 项（还有 ${left} 项）` : `再看剩下 ${left} 项`}</button>` : '';
-    const chevron = '<span class="more__chev" aria-hidden="true">›</span>';
-    const less = groupShown[key] > GROUP_FIRST ? `<button class="more su-pill" type="button" data-group-less="${key}">收起${chevron}</button>` : '';
+    const more = left ? `<button class="more su-pill" type="button" data-group-more="${key}" value="${retry ? 0 : batch}"${fetchNext ? ' data-needs-pc' : ''}${waiting ? ' disabled' : ''}>${waiting ? pill(WAIT, false)
+      : pill(retry ? '重试下一批' : batch < left ? `再看 ${batch} 项（还有 ${left} 项）` : `再看剩下 ${left} 项`)}</button>` : '';
+    const less = groupShown[key] > GROUP_FIRST ? `<button class="more su-pill" type="button" data-group-less="${key}">${pill('收起')}</button>` : '';
     const foot = more || less ? `<div class="su-foot">${more}${less}</div>` : '';
     const open = !!uncOpen[key], uncWait = open && unc.length < uncN && !!d.next;
     const uncList = open ? `<div class="su-unc__list">${unc.length ? UNC_COLS + unc.map(r => row(r, s?.boot_at, false)).join('') : ''}${uncWait ? say(groupFailed[key] ? '后面的名单点上面那行重试。' : WAIT) : ''}</div>` : '';
-    const uncLine = uncN ? `<div class="su-foot su-unc"><button class="more" type="button" data-unc="${key}" aria-expanded="${open}"${uncWait ? ' data-needs-pc' : ''}>另有 ${uncN} 项设了启用，这次开机没见它启动（多半是用到时才起） <span class="su-pill">${open ? '收起名单' : '点开看名单'}${chevron}</span></button></div>${uncList}` : '';
+    const uncLine = uncN ? `<div class="su-foot su-unc"><button class="more" type="button" data-unc="${key}" aria-expanded="${open}"${uncWait ? ' data-needs-pc' : ''}><span class="su-unc__say">另有 ${uncN} 项设了启用，这次开机没见它启动（多半是用到时才起）</span><span class="su-pill">${open ? '收起名单' : '点开看名单'}${CHEV}</span></button></div>${uncList}` : '';
     // “另有 N 项”那一行放在这组的表上方，点开的名单也在表上方
     U.html(list, uncLine + (vis.length ? cols + vis.slice(0, shown).map(r => row(r, s?.boot_at)).join('') : uncN || d.next ? '' : say('这一组没有自启动。')) + foot);
     list.querySelector('[data-unc]')?.setAttribute('aria-expanded', String(open));
@@ -276,7 +290,7 @@
     const start = valid(started) ? `<div class="su-change"><time>${esc(stamp(started))}</time><span class="su-tag" data-kind="start">开始记</span><span>${num(s.history_initial_count) ? `当时共 ${s.history_initial_count} 项` : '第一次查，记下当时的样子'}</span></div>` : '';
     const shown = items.slice(0, changesShown), total = num(d.total) ? d.total : items.length, left = Math.max(0, total - shown.length);
     const rows = shown.map(c => `<div class="su-change"><time>${esc(stamp(c.at))}</time><span class="su-tag" data-kind="${esc(c.kind)}">${esc(CHANGES[c.kind] || sp(c.state_text || '变了'))}</span><span>${esc(sp(c.name || '没有名字'))}${SOURCES[c.source] ? `<small>${esc(SOURCES[c.source])}</small>` : ''}</span></div>`).join('');
-    const more = left ? `<div class="su-foot"><button class="more su-pill" type="button" data-more-changes${loading.has('changes') ? ' disabled' : ''}>${loading.has('changes') ? WAIT : changesFailed ? '重试下一页 ›' : `再看 ${Math.min(25, left)} 条 · 还剩 ${left} 条`}</button></div>` : '';
+    const more = left ? `<div class="su-foot"><button class="more su-pill" type="button" data-more-changes${loading.has('changes') ? ' disabled' : ''}>${loading.has('changes') ? pill(WAIT, false) : pill(changesFailed ? '重试下一页' : left > 25 ? `再看 25 条（还有 ${left} 条）` : `再看剩下 ${left} 条`)}</button></div>` : '';
     const sub = `<p class="su-sub">${valid(started) ? `从 ${esc(stamp(started))} 起记 · ` : ''}只记新加、删掉、启用、停用，时刻是发现的时候。</p>`;
     U.html(box, sub + (items.length ? `<div class="su-changes">${rows}${left ? '' : start}</div>${more}`
       : `<div class="su-changes">${start}</div>${say(valid(started) ? '开始记以后还没发现变化。' : s ? MISSING : WAIT)}`));
