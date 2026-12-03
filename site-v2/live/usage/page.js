@@ -428,6 +428,9 @@
           }
           shareOpts.center = `应用使用时长${upTo(d?.blocks?.categories?.window?.to ?? d?.blocks?.categories?.at)}`;
           share.set(d?.categories ? d.categories.map((c) => ({ id: c.id, label: c.label || CAT[c.id] || c.id, value: c.seconds, hue: catHue(c.id) })) : null);
+          shareHost.querySelectorAll('.vz-share__name').forEach(el => {
+            if (el.textContent.includes('远程') && !el.firstElementChild) el.innerHTML = window.LiveWords(el.textContent, /远程/g);
+          });
           markShare();
           const programs = U.mergePrivateRows(appRows(d), { value: r => r.private_value, kind: viewer });
           apps.set(rankPercent(programs, lowerRows(d?.apps, 'seconds')));

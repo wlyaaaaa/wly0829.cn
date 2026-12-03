@@ -54,7 +54,8 @@
   };
   const marked=o=>o?.visibility==='owner'||o?.public==='owner',provided=field=>field&&typeof field==='object'&&!Array.isArray(field)?field.text??field.value:field;
   // 本人版原样给全；访客版藏起来的地方写“〈哪一样〉仅本人可见”。
-  const lock=what=>`<span class="notify-private">${esc(what)}仅本人可见</span>`;
+  const keepTableWords=text=>window.LiveWords(text,/仅本人可见|蓝牙|定稿|实况|个人/g);
+  const lock=what=>`<span class="notify-private">${esc(what)}${keepTableWords('仅本人可见')}</span>`;
   function shown(v,what,format=esc){
     if(v&&typeof v==='object'){
       if((v.hidden||v.hidden_block||marked(v))&&viewer!=='owner')return lock(what);
@@ -82,7 +83,7 @@
     const titles=reminderTitles(r).map(([text,tag])=>[shown(bare(text,category),'提醒标题',format),tag]).filter(([text])=>text);
     return titles.map(([text,tag],i)=>{
       const divider=i<titles.length-1?'；':'';
-      return text+(format&&tag&&divider?`<span class="notify-nw">${tag}${divider}</span>`:tag+divider);
+      return text+(format===keepTitleWords&&tag&&divider?`<span class="notify-nw">${tag}${divider}</span>`:tag+divider);
     }).join('');
   }
   // 同一件事走另一路（邮件那次看手机，手机那次看邮件）怎样：后台在 reminders[].other_channel 给；没给就写没有记录（M306）
@@ -249,7 +250,7 @@
       const table=rows=>'<table class="delivery-table"><thead><tr><th>时间</th><th>什么提醒</th><th>走哪路</th><th>到没到</th></tr></thead><tbody>'+rows.map(r=>{
         if(r.private_count||hiddenBatch(r))return `<tr><td colspan="4">${privateLine(r)}</td></tr>`;
         const k=kindOf(r),links=notificationLinks(r);
-        return `<tr data-status="${esc(k)}"><td>${shown(stamp(at(r)),'时刻')}</td><td>${what(r)}${links?`<div>${links}</div>`:''}</td><td><span class="notify-route">${shown(way(r),'路线')}</span></td>`
+        return `<tr data-status="${esc(k)}"><td>${shown(stamp(at(r)),'时刻')}</td><td>${what(r,keepTableWords)}${links?`<div>${links}</div>`:''}</td><td><span class="notify-route">${shown(way(r),'路线',keepTableWords)}</span></td>`
           +`<td><span class="notify-state">${shown(stateWord(r),'到没到')}</span>${k!=='sent'?`<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${otherLine(r,true)}</div>`:''}${took(r)?`<small class="notify-took">${shown(took(r),'耗时')}</small>`:''}</td></tr>`;
       }).join('')+'</tbody></table>';
       const groups=new Map();
