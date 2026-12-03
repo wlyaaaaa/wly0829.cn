@@ -151,24 +151,14 @@
 
   // —— 字 ——
   const esc = (s) => String(s && typeof s === 'object' ? fieldText(s) : typeof s === 'number' && !Number.isFinite(s) ? '' : s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  // 只包展示文字；各宽度都把读数、完整时长、日期和时刻连在一起。
-  const tight = matchMedia('(max-width: 1440px)');
   const displayCutoff = text => text.replace(/数据截止(?=\s+\d)/g, '数据截至');
   const dottedParts = parts => {
     const visible = parts.filter(Boolean), dot = '<span class="live-parts__dot" aria-hidden="true">· </span>';
     return visible.length < 2 ? visible[0] || '' : '<span class="live-parts">' +
       visible.map((part, i) => '<span>' + (i ? dot : '') + part + '</span>').join(' ') + '</span>';
   };
+  // 只包展示文字；各宽度都把读数、完整时长、日期和时刻连在一起。
   const nowrap = s => displayCutoff(esc(s)).replace(/AI[ \t]+在修[ \t]+\d+[ \t]+件|（(?:(?:记录到|截至|上次)\s*)?(?:\d{1,2}-\d{2}\s+)?\d{1,2}:\d{2}(?::\d{2})?）|(?:还剩|共)\s*\d+(?:\.\d+)?\s*[GMKT]B|\d+[ \t]*(?:天|小时|分钟|秒|分)(?:[ \t]*\d+[ \t]*(?:天|小时|分钟|秒|分))+(?:前|后)?|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|\d+×\d+|\d+(?:[.,]\d+)*[ \t]*(?:[GMKT]?B(?:\/s)?|kWh|ms|FPS|[GM]?Hz|W|%|℃|°C|小时|分钟|秒|分|天|个月|年|个|件|项|次|份|台|条|帧(?:\/秒)?)(?:前|后)?/g, '<span class="live-unit">$&</span>');
-  tight.addEventListener?.('change', () => {
-    for (const span of document.querySelectorAll('main .live-unit:not(.l1-unit)')) { const parent = span.parentNode; span.replaceWith(...span.childNodes); parent.normalize(); }
-    const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT), nodes = []; let node;
-    while ((node = walker.nextNode())) if (!node.parentElement.closest('script,style,svg,textarea,select')) nodes.push(node);
-    for (const text of nodes) {
-      const html = nowrap(text.textContent); if (html === esc(text.textContent)) continue;
-      const template = document.createElement('template'); template.innerHTML = html; text.replaceWith(template.content);
-    }
-  });
   // 汉字和数字、字母之间留一个空：后端给“2个在干”，页上写“2 个在干”
   const sp = (s) => String(s && typeof s === 'object' ? fieldText(s) : typeof s === 'number' && !Number.isFinite(s) ? '' : s ?? '')
     .replace(/数据截止 (\d{2}-\d{2}) (\d{2}:\d{2})/g, (s, d, t) => d === new Date(Date.now() + 8 * 3600000).toISOString().slice(5, 10) ? `数据截止 ${t}` : s)
