@@ -81,23 +81,27 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
   stand in for that explanation. For a method without automatic collection,
   state what the person supplies and what AI produces instead of inventing a
   collector. Readers must not need the owner's private memory to understand it.
-- Every project Overview, project module and Skill detail uses two full-width
-  reading tabs: `产品用法` and `技术与依据`, with product usage visible by
-  default. Reuse the established segmented tab style. Both complete bodies
-  are in the initial HTML; JavaScript only switches visibility and a no-JS
-  reader can still read both. Ordinary navigation to another module starts at
-  its product explanation, never at the previous page's scroll height. Existing
-  product, technical and inner-heading links select the owning tab on direct
-  load, refresh and browser history navigation.
-  `产品用法` owns the product essence, why it matters, actual starting point,
+- Every project Overview, project module and Skill detail is one column of
+  panels: each panel is a generated picture that carries the explanation,
+  a `细节` overlay with the exact facts behind it, and the buttons drawn in
+  the picture (see [Layout and interaction](layout-and-interaction.md#项目和技能讲解页画里的按钮)). The
+  panels, their `细节` text and buttons live in that project's `content.js`;
+  the initial HTML carries the page frame and title, and the panels are
+  rendered from `content.js`. How to write the panels is the standard the
+  owner approved on 2026-12-01 (EXPLAINSTD1201), recorded in
+  [docs/update.md section 6](../update.md#六讲解页的写法标准). Ordinary
+  navigation to another module starts at its first panel, never at the
+  previous page's scroll height.
+  The panels own the product essence, why it matters, actual starting point,
   necessary inputs, natural requests, complete user steps, results,
   success/problem/unavailable behavior, principles and useful visual results.
   An example and result alone do not explain how to use a product. A feature
   that is only designed or not installed must say what can actually be done
   now; do not invent a usable interface or turn maintenance evidence into use.
-  `技术与依据` owns current snapshots, exact models and versions, architecture,
-  commands, schemas, hashes, source/test/runtime/publish evidence, failures,
-  and recovery. Product evolution belongs to the product layer: explain the
+  `细节` owns exact models and versions, architecture, commands, failures,
+  recovery and the `出处` line for every number and name in the picture;
+  performance figures are dated snapshots overlaid by code, so a new number
+  does not need a new picture. Product evolution belongs to the panels: explain the
   original need, the new capability and the practical consequence at each
   meaningful stage. Each module owns the complete use and technical explanation
   of that function; Overview keeps an overall journey and linked capability
@@ -131,14 +135,14 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
   exceptions, failure handling and recovery from the active source topic.
   Logical ids, release metadata, hashes, canonical paths, full structured
   rule summaries and validation matrices belong to a separate technical
-  evidence layer. Rule technical evidence is expanded by default; selecting a
-  Skill's technical tab exposes its full reference without another closed box,
+  evidence layer. Rule technical evidence is expanded by default; a Skill
+  page's `细节` overlays carry its full reference without another closed box,
   and System composition is normal visible content, not a collapsed appendix.
   A short slogan is not a substitute for a 10k–20k source
   contract.
 - Skill details lead with when to use the capability, where to start, what to
   provide, an ordinary request, the actual process, result and recovery.
-  Dependencies and technical identity stay complete in the technical tab.
+  Dependencies and technical identity stay complete in the `细节` overlays.
   System leads with “what I want to do
   today”; dependency maps, project atlases, validation layers and system
   internals remain available but must not dominate the default reading path.
@@ -275,7 +279,7 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
 
 ### 页面首屏／看板式次序
 
-本网站每页首屏先放当前状态，再展开说明；首屏采用看板式的信息次序。
+实况页（`/live/` 下各页）首屏先放当前状态，再展开说明；首屏采用看板式的信息次序。根首页和讲解页以展示为先，不照这一条：讲解页首屏是封面图和一句介绍，写法见上文讲解页那段。
 
 ### 实况页上的标识
 
@@ -400,8 +404,8 @@ active protection contract; ordinary website editing does not acquire them.
   and extraction, password/keyfile and format choices, maintenance and recovery,
   dual-password containers, image carriers, AI metadata and local UI boundaries,
   and private ciphertext publication. Keep ordinary scenarios and actual
-  outcomes ahead of algorithms. Preserve the two reading tabs and actual
-  source module boundaries; do not create a web encryption service, another
+  outcomes ahead of algorithms. Preserve the split between the panels and
+  their `细节` overlays and the actual source module boundaries; do not create a web encryption service, another
   password manager or a new vault format. Verify with isolated fictional files,
   never the owner's real vault, password, keyfile or private plaintext. Tests,
   metadata inspection, actual cryptographic round trips, GUI interaction and

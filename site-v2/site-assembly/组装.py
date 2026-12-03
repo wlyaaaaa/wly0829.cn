@@ -1112,6 +1112,9 @@ RUNTIME_REFS = {
     'live/_lib/live-client.js': {'/__computer/cockpit-device/pair', '/__computer/cockpit/open', '/__computer/cockpit/automation-settings', '/__live/', '/live/_fixtures/', '/release-identity.json', '.json'},
     # 使用时间页自己取明细续页和拆出去的块：本机预览走 /__live/，后端给的补取地址以接口路径开头
     'live/usage/page.js': {'/__live/', '/computer-access/live/v1/computer/usage?'},
+    'live/project/copilot.js': {'/artifacts'},
+    'live/project/page.js': {'/artifacts', '/__live/'},
+    'live/project/site-readings.js': {'/__live/'},
     'rules/rules.js': {'/__live/'},
     # 首页拿链接里有没有这一段来定“这项任务／这类资料”的说法，不是链接
     'live/l1.js': {'/backup/', '/task/'},
@@ -1217,8 +1220,11 @@ def check_links():
         refs += re.findall(r'''"(?:href|image|background)":\s*"([^"]+)"''', text)
         refs += re.findall(r'''url\(["']?([^"')]+)''', text)
         if f.name != 'content.js':
-            refs += re.findall(r'''["'`](/[^"'`\r\n<>]*)["'`]''', text)
-            refs += re.findall(r'''["'`]([^"'`\r\n<>]*?\.(?:png|jpe?g|webp|svg|gif|avif|css|js|json|html|woff2?|ttf|mp4|webm)(?:[?#][^"'`\r\n<>]*)?)["'`]''', text, re.I)
+            # 带引号的 data URL 是一个完整 CSS 值，里面的引号不是链接边界。
+            literals = re.sub(r'''url\(\s*(["'])data:.*?\1\s*\)''', '', text, flags=re.I) if f.suffix == '.css' else text
+            refs += [ref for ref in re.findall(r'''["'`](/[^"'`\r\n<>]*)["'`]''', literals)
+                     if f.suffix != '.js' or ref.strip() != '/,']
+            refs += re.findall(r'''["'`]([^"'`\r\n<>]*?\.(?:png|jpe?g|webp|svg|gif|avif|css|js|json|html|woff2?|ttf|mp4|webm)(?:[?#][^"'`\r\n<>]*)?)["'`]''', literals, re.I)
         elif 'window.PROJECT_CONFIG = ' in text:
             config = json.JSONDecoder().raw_decode(text.split('window.PROJECT_CONFIG = ', 1)[1])[0]
             refs += [r for r in config.get('references', {}).values() if r]
@@ -1320,10 +1326,9 @@ body{background:#f7f2ec}.not-found{position:relative;margin-top:79px}.not-found>
 
 
 def build_page_heads(real_pages, skill_cards):
-    """只在组装副本的 head 里加正式地址、摘要、分享图和浅色声明，文字来自现有稿，并返回发布页面采用的正文图。"""
+    """只在组装副本的 head 里加正式地址、摘要、分享图和浅色声明，文字来自现有稿。"""
     from urllib.parse import quote
     metadata, titles = {}, {}
-    illustrations = set()
     live_descriptions = json.loads((S / 'live/pages.json').read_text(encoding='utf-8'))
     for pid, pages in real_pages.items():
         if not pages:
@@ -1337,7 +1342,6 @@ def build_page_heads(real_pages, skill_cards):
                 titles[path] = ' · '.join(filter(None, (page['名字'], project_name)))
             key = re.search(r'data-page="([^"]+)"', path.read_text(encoding='utf-8'))[1]
             cards = data[key]
-            illustrations.update((SITE / pid / card['image']).resolve() for card in cards)
             cover = cards[0]
             lines = [s.strip() for s in cover['imageText'].splitlines() if s.strip()]
             description = page['它是什么'] or ' '.join(lines[1:])
@@ -1404,7 +1408,6 @@ def build_page_heads(real_pages, skill_cards):
                 icon.save(SITE / name, 'PNG', optimize=True)
         elif source.is_file():
             shutil.copy2(source, SITE / name)
-    return illustrations
 
 
 def finish_page_heads():
@@ -1577,7 +1580,7 @@ def assemble(rule_pages):
     step(build_principles)
     step(build_not_found)
     step(build_live)
-    illustrations = step(build_page_heads, real_pages, scards)
+    step(build_page_heads, real_pages, scards)
     step(subset_fonts)
     step(web_fonts)
     real_p = [c['名字'] for c in pcards if c['真']]
@@ -1586,8 +1589,8 @@ def assemble(rule_pages):
     print(f'技能 {len(scards)} 个，做好的 {len(real_s)} 个：{"、".join(real_s) or "无"}')
     print(f'没做好的摆法：{SETTINGS["没做好的怎么摆"]}；列表页挂了 项目 {n_p} 张、技能 {n_s} 张')
     print(f'项目里的网页 {n_html} 张换上了真页眉')
-    exec(compile((HERE / '压图.py').read_text(encoding='utf-8'), str(HERE / '压图.py'), 'exec'), compression := {})
-    step(compression['optimize'], SITE, illustrations)
+    compression = runpy.run_path(str(HERE / '压图.py'))
+    step(compression['optimize'], SITE, (), CACHE / 'compressed')
     step(build_interface_thumbnails)
     step(finish_page_heads)
 
