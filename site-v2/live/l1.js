@@ -11,7 +11,7 @@
   const wordUnit = /[\p{L}\p{N}]/u;
   const oneHan = /^\p{Script=Han}$/u, longToken = /^[A-Za-z0-9_]{17,}$/;
   // 卡名和读数短标签按一个单元走，标签之外仍可按词换行。
-  const protectedUnit = /(AI[ \t]*(?:自动任务账本|使用记录|对话)|(?:计划|自动)任务|停下(?:\s*·\s*)?没归档|上次(?:运行失败|读到在跑)|运行状态(?:未读到|没读到)|读数暂缺|读不准|磁盘余量|网络丢包|防护状态|住宅线路|手机流量|文件夹|验证码|子任务(?:产物)?|(?:公开|访客)版|\b[A-Z][ \t]*盘(?:软件原件|项目原件)?|(?:(?:上次(?:截至)?|记录到|截至) )?(?:(?:\d{4}-)?\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?|(?:\d{4}-)?\d{1,2}-\d{2}|\d+(?:[.,]\d+)*[ \t]*(?:批次|毫秒|微秒|分钟|小时|个月|GiB|MiB|KiB|TB|GB|MB|KB|℃|%|项|件|天|年|秒|份|个|台|条|次|轮|处|部|组|类|页|字|张|本|套|块|笔|段|种|人|家|场|枚|批|名|位|步|行|遍|样|包|卷|箱|倍|元))/g;
+  const protectedUnit = /(AI[ \t]*(?:自动任务账本|使用记录|对话)|(?:计划|自动)任务|停下(?:\s*·\s*)?没归档|上次(?:运行失败|读到在跑)|运行状态(?:未读到|没读到)|读数暂缺|读不准|磁盘余量|网络丢包|防护状态|住宅线路|手机流量|文件夹|验证码|密码中心|子任务(?:产物)?|(?:公开|访客)版|\b[A-Z][ \t]*盘(?:软件原件|项目原件)?|(?:(?:上次(?:截至)?|记录到|截至) )?(?:(?:\d{4}-)?\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?|(?:\d{4}-)?\d{1,2}-\d{2}|\d+(?:[.,]\d+)*[ \t]*(?:批次|毫秒|微秒|分钟|小时|个月|GiB|MiB|KiB|TB|GB|MB|KB|℃|%|项|件|天|年|秒|份|个|台|条|次|轮|处|部|组|类|页|字|张|本|套|块|笔|段|种|人|家|场|枚|批|名|位|步|行|遍|样|包|卷|箱|倍|元))/g;
   const keepWord = word => '<span class="l1-unit">' + esc(word) + '</span>';
   const fittedLine = (html, style = '') => `<span style="display:inline-block;max-inline-size:100%;vertical-align:top${style}">${html}</span>`;
   function connectionLine(text, noteSize = '') {
@@ -53,9 +53,25 @@
     }
     return template.innerHTML;
   }
-  const needsDate = /(<[^>]*>)|(?<!\d)\d{1,2}[ \t]*(?:月(?:[ \t]*\d{1,2}[ \t]*日)?|日)/g;
-  const unitsFor = (el, html) => keepWords(el.closest('#needs') && html
-    ? html.replace(needsDate, (part, tag) => tag || '<wbr>' + keepWord(part) + '<wbr>') : html);
+  // 等你的事里的日期（“12 月”“12 月 10 日”）整块不断开，跟住后面紧接着的那个词一起走，不单挂在上一行末尾（“要你做 · 12 月／在笔记本试一次……”）：
+  // 日期连同紧跟的单字和第一个词包成一块（“12 月在笔记本”“12 月 10 日上午”，最多带到第一个词和它后面的单字、四个字为止），块前可以换行，块后接着是字时也可以换行，接着是标点时不换
+  const needsDate = /(<[^>]*>)|(?<!\d)(\d{1,2}[ \t]*(?:月(?:[ \t]*\d{1,2}[ \t]*日)?|日))(\p{Script=Han}{0,8})/gu;
+  function dateHead(run) {
+    let head = '', word = false;
+    for (const { segment } of wordSegmenter && run ? wordSegmenter.segment(run) : []) {
+      const long = [...segment].length > 1;
+      if (long && word || [...head].length >= 4) break;
+      head += segment;
+      word ||= long;
+    }
+    return head;
+  }
+  function keepDate(all, tag, date, run, offset, html) {
+    if (tag) return tag;
+    const head = dateHead(run), tail = run.slice(head.length), next = tail || html.charAt(offset + all.length);
+    return '<wbr>' + keepWord(date + head) + (wordUnit.test(next) ? '<wbr>' : '') + tail;
+  }
+  const unitsFor = (el, html) => keepWords(el.closest('#needs') && html ? html.replace(needsDate, keepDate) : html);
   const paintHTML = (el, html, fade) => U.html(el, unitsFor(el, html), fade);
   let viewer = 'public', addressKind = 'public';
   const viewerKind = state => (state.viewer?.kind ?? state.meta?.viewer?.kind) === 'owner' ? 'owner' : 'public';
