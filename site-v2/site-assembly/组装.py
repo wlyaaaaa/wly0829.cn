@@ -1320,10 +1320,9 @@ body{background:#f7f2ec}.not-found{position:relative;margin-top:79px}.not-found>
 
 
 def build_page_heads(real_pages, skill_cards):
-    """只在组装副本的 head 里加正式地址、摘要、分享图和浅色声明，文字来自现有稿，并返回发布页面采用的正文图。"""
+    """只在组装副本的 head 里加正式地址、摘要、分享图和浅色声明，文字来自现有稿。"""
     from urllib.parse import quote
     metadata, titles = {}, {}
-    illustrations = set()
     live_descriptions = json.loads((S / 'live/pages.json').read_text(encoding='utf-8'))
     for pid, pages in real_pages.items():
         if not pages:
@@ -1337,7 +1336,6 @@ def build_page_heads(real_pages, skill_cards):
                 titles[path] = ' · '.join(filter(None, (page['名字'], project_name)))
             key = re.search(r'data-page="([^"]+)"', path.read_text(encoding='utf-8'))[1]
             cards = data[key]
-            illustrations.update((SITE / pid / card['image']).resolve() for card in cards)
             cover = cards[0]
             lines = [s.strip() for s in cover['imageText'].splitlines() if s.strip()]
             description = page['它是什么'] or ' '.join(lines[1:])
@@ -1404,7 +1402,6 @@ def build_page_heads(real_pages, skill_cards):
                 icon.save(SITE / name, 'PNG', optimize=True)
         elif source.is_file():
             shutil.copy2(source, SITE / name)
-    return illustrations
 
 
 def finish_page_heads():
@@ -1577,7 +1574,7 @@ def assemble(rule_pages):
     step(build_principles)
     step(build_not_found)
     step(build_live)
-    illustrations = step(build_page_heads, real_pages, scards)
+    step(build_page_heads, real_pages, scards)
     step(subset_fonts)
     step(web_fonts)
     real_p = [c['名字'] for c in pcards if c['真']]
@@ -1586,8 +1583,8 @@ def assemble(rule_pages):
     print(f'技能 {len(scards)} 个，做好的 {len(real_s)} 个：{"、".join(real_s) or "无"}')
     print(f'没做好的摆法：{SETTINGS["没做好的怎么摆"]}；列表页挂了 项目 {n_p} 张、技能 {n_s} 张')
     print(f'项目里的网页 {n_html} 张换上了真页眉')
-    exec(compile((HERE / '压图.py').read_text(encoding='utf-8'), str(HERE / '压图.py'), 'exec'), compression := {})
-    step(compression['optimize'], SITE, illustrations)
+    compression = runpy.run_path(str(HERE / '压图.py'))
+    step(compression['optimize'], SITE, (), CACHE / 'compressed')
     step(build_interface_thumbnails)
     step(finish_page_heads)
 
