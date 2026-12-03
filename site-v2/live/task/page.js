@@ -503,7 +503,7 @@
       const amount = kind === 'plan' ? keepDuration(took || running) : took || running;
       const elapsed = took ? `用了 ${amount}` : running ? `已跑 ${amount}${cutoff}` : '—';
       const partial = r.result === 'warn' && r.reason_code === 'time_limit' && field(r.reason, '运行说明');
-      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || (r.due != null || scheduleResult(r.result, r) ? '' : '成果待补读数') : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? outsideLog(r) ? '这一轮不在已读的日志里' : 'Windows 日志没记触发方式' : '触发方式待补读数')}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
+      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || (r.due != null || failureResult(r.result) || scheduleResult(r.result, r) ? '' : '成果待补读数') : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? outsideLog(r) ? '这一轮不在已读的日志里' : 'Windows 日志没记触发方式' : '触发方式待补读数')}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
     }).join('')}</ol>`;
   }
   function checks(body) {
