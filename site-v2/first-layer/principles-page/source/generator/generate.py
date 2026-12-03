@@ -106,6 +106,9 @@ def make_names(kind, article, site):
             target = site / href.lstrip("/").split("#", 1)[0]
             if not href.startswith("/") or not (target.is_file() or (target / "index.html").is_file()):
                 href = ""
+            elif slug == "remote-control" and not name:
+                title = BeautifulSoup(target.read_text(encoding="utf-8"), "html.parser").title
+                name = title.get_text(strip=True).partition(" · ")[0] if title else ""
             found.append(dict(name=name, slug=slug, matched=matched, position=position, href=href))
     return sorted(found, key=lambda row: row["position"])
 
@@ -174,9 +177,11 @@ def build(published, site=SITE, output=OUTPUT):
     for kind, label in (("pages", "文中提到的页面"), ("projects", "文中提到的项目"), ("skills", "文中提到的技能")):
         meta += f'<div class="mentioned"><dt>{label}</dt><dd><ul>'
         for row in names[kind]:
-            name = escape(row["matched"])
+            name = escape(row["name"] or row["matched"])
             link = f'<a href="{escape(row["href"], quote=True)}">{name}</a>' if row["href"] else name
-            meta += f'<li data-slug="{escape(row["slug"])}">{link}</li>'
+            former = (f'<small class="mentioned-former">文中叫‘{escape(row["matched"])}’</small>'
+                      if row["name"] and row["name"] != row["matched"] else "")
+            meta += f'<li data-slug="{escape(row["slug"])}">{link}{former}</li>'
         meta += '</ul></dd></div>'
     meta += '</dl>'
     # 全站通用动效的约定（motion-brainstorm\demo\修复-opus.md“新页面怎么自动有全站动效”）：
