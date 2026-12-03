@@ -86,23 +86,29 @@
   const label = (state, variant) => ({
     ok: variant === 'pickup' ? '处理完' : variant === 'schedule' ? '完成' : '成功',
     done: variant === 'pickup' ? '处理完' : '已完成', failed: variant === 'pickup' ? '没处理成' : variant === 'schedule' ? '没跑成' : '出错',
-    running: offline ? '断开前在跑' : '正在跑', stopped: '中途停了', disabled: '停用', paused: '已暂停', never: '未运行', accepted: '已接手', skipped: '跳过',
+    running: offline ? '断开前在跑' : '正在跑', stopped: '中途停了', disabled: '停用', paused: '已暂停', never: '未运行', accepted: '已接手', skipped: '跳过', not_started: '到点未启动',
     warn: '部分完成',   // 只做完一部分的那一轮（后台 result=warn，如原话补漏“这次只补完一部分消息”），用列表“要留意”的黄色（M381）
   })[state] || '结果待补读数';
   // 计划任务某一轮没有明确结果时，照起止时刻、结果码写清已知情况。
   const unknownRun = r => !r ? '' : r.end == null && r.start != null ? '没记到结束' : r.exit_code != null ? '结果码没登记' : r.end != null ? '已结束，结果未确认' : '';
-  const result = (state, variant, run) => {
-    const result = ['ok', 'done', 'failed', 'warn', 'running', 'stopped', 'disabled', 'paused', 'never', 'accepted', 'skipped'].includes(state) ? state : 'unknown';
-    const tone = result === 'stopped' ? 'failed' : result;
-    return `<span class="task-result" data-state="${tone}"><i class="task-dot" data-state="${tone}" aria-hidden="true"></i>${result === 'unknown' && variant === 'plan' && esc(unknownRun(run)) || label(result, variant)}</span>`;
+  const scheduleResult = (state, run) => {
+    if (run?.end != null && run.reply_confirmed === true && ['done', 'ok', 'warn'].includes(state)) return '对话已回复';
+    return state === 'done' ? '对话已跑完，结果未读到' : '';
   };
-  const runTime = r => r.start ?? r.end;
+  const result = (state, variant, run) => {
+    const result = ['ok', 'done', 'failed', 'warn', 'running', 'stopped', 'disabled', 'paused', 'never', 'accepted', 'skipped', 'not_started'].includes(state) ? state : 'unknown';
+    const tone = result === 'stopped' ? 'failed' : result === 'not_started' ? 'unknown' : result;
+    const description = variant === 'schedule' ? scheduleResult(result, run) : result === 'unknown' && variant === 'plan' && unknownRun(run);
+    return `<span class="task-result" data-state="${tone}"><i class="task-dot" data-state="${tone}" aria-hidden="true"></i>${esc(description || label(result, variant))}</span>`;
+  };
+  const runTime = r => r.start ?? r.end ?? r.due;
   const keepRuns = rows => { for (const r of rows || []) { const t = time(r?.started ?? r?.start ?? r?.finished ?? r?.end); if (Number.isFinite(t)) olderRuns.set(Math.floor(t / 1000), r); } };
   const valid = Number.isFinite;
   function asRun(r) {
     const started = time(r.started ?? r.start), finished = time(r.finished ?? r.end);
     const start = valid(started) ? started : null, end = valid(finished) && finished <= now && (start == null || finished >= start) ? finished : null;
-    return { ...r, start, end, length: start != null && end != null && end >= start ? (end - start) / 1000 : null };
+    const due = r.result === 'not_started' ? time(r.scheduled_at) : NaN;
+    return { ...r, start, end, due: valid(due) ? due : null, length: start != null && end != null && end >= start ? (end - start) / 1000 : null };
   }
   function runsOf(d) {
     const list = Array.isArray(d.runs) && d.runs.length ? d.runs : d.recent || [], runs = new Map(), plan = variantOf(d) === 'plan';
@@ -110,6 +116,10 @@
     // 清理脚本比 Windows 调度器晚启动：这两份回执可以指向同一轮。
     const history = list.filter(r => r && !protectedField(r)).map(asRun);
     const last = d.last && !protectedField(d.last) ? asRun(d.last) : null;
+    if (variantOf(d) === 'schedule' && last && !last.run_key) {
+      const same = history.filter(run => runTime(run) === runTime(last));
+      if (same.length === 1) last.run_key = same[0].run_key;
+    }
     const candidates = last ? [...history, last] : history;
     const native = d.id === 'task-016904572d963efcbca591e0' ? candidates.filter(r => typeof r.run_key === 'string' && r.run_key) : [];
     const duplicates = new Set();
@@ -126,7 +136,7 @@
         run.start = alias.start; run.length = (run.end - run.start) / 1000;
       }
       // 同一轮：Windows 日志的开始时刻带毫秒，上次运行只记到秒，按秒合并，免得一轮显示成两行
-      const key = plan ? Math.floor(runTime(run) / 1000) : at, prior = runs.get(key);
+      const key = plan ? Math.floor(at / 1000) : variantOf(d) === 'schedule' ? run.run_key ?? at : at, prior = runs.get(key);
       if (!prior) runs.set(key, run);
       else {
         for (const [key, value] of Object.entries(run)) {
@@ -348,7 +358,7 @@
       || marked(field(d.status_text, '运行说明'), d, 'status_text', '运行说明'));
     const reason = skippedReason || partial;
     const stateHtml = result(state, kind, showLast ? last : null) + (reason ? ` · ${reason}` : '');
-    const textLast = showLast ? `${kind === 'pickup' ? '最近' : '上次'} ${esc(stamp(runTime(last), state !== 'skipped'))}${last.start == null ? ' 结束' : ''} ` : '';
+    const textLast = showLast ? `${state === 'not_started' ? '原定' : kind === 'pickup' ? '最近' : '上次'} ${esc(stamp(runTime(last), state !== 'skipped'))}${last.start == null && last.due == null ? ' 结束' : ''} ` : '';
     const due = upcoming[0], original = valid(time(d.next_plan?.original_at)) ? time(d.next_plan.original_at) : kind === 'plan' ? pastNext(d) : NaN;
     const estimatedDue = due === time(d.next_estimated_at) && due !== time(d.next_nominal_at);
     const pending = kind === 'plan' && text(d.next_plan?.pending_text);
@@ -442,7 +452,7 @@
       return `<div><dt>${k}</dt><dd${css ? ` class="${css}"` : ''}>${body}</dd></div>`;
     }).join('') || '<p>说明待补读数</p>', false);
   }
-  const timeCell = r => `<time datetime="${new Date(runTime(r)).toISOString()}">${stamp(runTime(r))}${r.start == null ? ' 结束' : ''}</time>`;
+  const timeCell = r => `<time datetime="${new Date(runTime(r)).toISOString()}">${r.due != null ? '原定 ' : ''}${stamp(runTime(r))}${r.start == null && r.due == null ? ' 结束' : ''}</time>`;
   const endStamp = r => r.start != null && dayStart(r.start) === dayStart(r.end) ? U.time(r.end) : stamp(r.end);
   const timeRange = r => r.start == null || r.end == null ? timeCell(r)
     : `<span>${timeCell(r)}–<wbr><time datetime="${new Date(r.end).toISOString()}">${endStamp(r)}</time></span>`;
@@ -451,8 +461,10 @@
     r.end != null && `${endStamp(r)} 结束`,
     r.exit_code != null && `退出码 ${text(r.exit_code)}`,
   ].filter(Boolean).map(esc).join(' · ');
-  const runOutput = (d, r) => r.output ?? (r.end != null && r.end === time(d.last?.end)
-    && r.end === time(d.output?.at) ? d.output : null);
+  const runOutput = (d, r) => {
+    const output = r.output ?? (r.end != null && r.end === time(d.last?.end) && r.end === time(d.output?.at) ? d.output : null);
+    return ['对话已回复', '对话已跑完，结果未读到'].includes(text(output)) ? null : output;
+  };
   const chatLink = r => typeof r.chat_id === 'string' && r.chat_id.length
     ? `<a class="task-link" href="${esc(route('/live/chat/', { id: r.chat_id }))}">看对话 ›</a>` : '';
   const linkedKey = d => d.results?.href?.match(/\/runs\/([^/]+)\/results$/)?.[1];
@@ -491,7 +503,7 @@
       const amount = kind === 'plan' ? keepDuration(took || running) : took || running;
       const elapsed = took ? `用了 ${amount}` : running ? `已跑 ${amount}${cutoff}` : '—';
       const partial = r.result === 'warn' && r.reason_code === 'time_limit' && field(r.reason, '运行说明');
-      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || '成果待补读数' : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? outsideLog(r) ? '这一轮不在已读的日志里' : 'Windows 日志没记触发方式' : '触发方式待补读数')}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, !!output, open.includes(runTime(r)))}</li>`;
+      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || (r.due != null || scheduleResult(r.result, r) ? '' : '成果待补读数') : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? outsideLog(r) ? '这一轮不在已读的日志里' : 'Windows 日志没记触发方式' : '触发方式待补读数')}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
     }).join('')}</ol>`;
   }
   function checks(body) {
