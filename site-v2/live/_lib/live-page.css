@@ -46,7 +46,23 @@
 .card--hero .card__head > .lamp { width: 14px; height: 14px; }
 .card--hero .head__lead { font-size: 34px; line-height: 44px; letter-spacing: .02em; }
 .card--hero .head__tail { font-size: 17px; }
-.card--hero .card__head + * { margin-top: 12px; }
+.card--hero :is(.card__head, .card__head + :where(.live-system-project)) + :not(:where(.live-system-project)) { margin-top: 12px; }
+.page--traffic #head + .live-system-project + .hero__note:not([hidden]) { margin-top: 24px; }
+
+.live-system-project {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+  letter-spacing: normal;
+}
+.card--hero .card__head + .live-system-project { margin-top: 4px; padding-inline-start: var(--gut); }
+.live-system-project a { color: var(--ink-soft); border-radius: 4px; text-underline-offset: .17em; white-space: nowrap; }
+.live-system-project a:hover { color: var(--ink); }
+@media (min-width: 1280px) {
+  /* 计划任务宽屏的标题栏垂直居中，留住原来标题的位置。 */
+  .lbp-title > div:has(> .live-system-project) { margin-block-end: -24px; }
+}
 
 .hero__note {
   display: flex;
