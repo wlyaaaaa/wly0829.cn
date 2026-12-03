@@ -545,13 +545,13 @@
       const titleCount = emptyWaiting ? '0 个' : countText;
       card.el.classList.toggle('lb-card--quiet', emptyWaiting);
       U.html(card.title, `<b>${label}</b><span class="lb-card__count">${esc(titleCount)}</span>`, false);
-      U.html(card.sub, esc(publicWaiting ? '要本人回答或选一下才能接着做' : COLUMN[key].about));
+      U.html(card.sub, esc([publicWaiting ? '要本人回答或选一下才能接着做' : COLUMN[key].about, emptyWaiting && idleWords()].filter(Boolean).join(' · ')));
       const pinnedOnly = key === 'running' && d.active?.some(c => c.state === 'running' && isPinned(c)) && !rows.length;
       const empty = pinnedOnly ? '这些对话已列在置顶区'
         : countText === '0 个' || countText === '0 场' && d.running === 0 ? `${U.offline?.() ? '断开前' : ''}没有${label}的对话`
           : countText ? '暂时只读到数量' : key === 'running' && none ? none : U.collectionText();
-      // “等你”没对话时和“在干”一样高：卡头照常，下面正中放一个勾和一句话，看着是有意空着，不是一大块空白（M534）
-      const idle = emptyWaiting && [{ key: 'idle', cls: 'chat-idle', html: `<span class="chat-idle__mark">${window.LiveBoard.icon('check')}</span><b>${U.offline?.() ? '断开前' : '现在'}没有对话在等${publicWaiting ? '本人' : '你'}回复</b>` }];
+      // “等你”没对话时收成顶上一条，那句话写在栏头一行里，“在干”在下面占满整行（M1657，CHATSWAIT1203 选 A；样式在 index.html）
+      const idle = emptyWaiting && [];
       U.list(card.main, idle || (main.length ? main : wait(empty)));
       U.list(card.rest, rest); card.more.hidden = !rest.length; U.html(card.more, `<span class="lb-more__open">展开（还有 ${restCount} 个）</span><span class="lb-more__shut">收起</span> <span class="more__chev">›</span>`);
     }
@@ -603,6 +603,7 @@
     archived: { name: '做完了 · 已归档', about: '' },
   };
   const colName = key => key === 'waiting' && viewer === 'public' ? '等本人' : BOARD[key].name;
+  const idleWords = () => `${U.offline?.() ? '断开前' : '现在'}没有对话在等${viewer === 'public' ? '本人' : '你'}回复`;
   // 额度条点了哪一家：在干、等你两栏只看被它卡住的（额度用完、过了预计恢复点，或后台标了 quota_affected 的）
   const stuckBy = (c, soft) => String(c.software || /^(claude|codex|antigravity):/i.exec(c.id)?.[1] || '').toLowerCase() === soft &&
     (['quota_exhausted', 'quota_overdue'].includes(statusKind(c)) || !!c.quota_affected);
@@ -741,14 +742,15 @@
     const about = key === 'waiting' && viewer === 'public' ? '要本人回答或选一下才能接着做' : BOARD[key].about;
     U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${esc(headingCount == null ? '加载中' : String(headingCount))}</span>`, false);
     const keepTogether = key === 'stopped' ? /其中 \d+ 场见置顶|\d+ 场|没归档|记录/g : /其中 \d+ 场见置顶|\d+ 场|没归档/g;
-    U.html(card.sub, esc([about, ...extra].filter(Boolean).join(' · ')).replace(keepTogether, '<span class="live-unit">$&</span>'));
     const emptyWaiting = key === 'waiting' && total === 0 && !listed && !quotaPick;
+    if (emptyWaiting) extra.push(idleWords());
+    U.html(card.sub, esc([about, ...extra].filter(Boolean).join(' · ')).replace(keepTogether, '<span class="live-unit">$&</span>'));
     card.el.classList.toggle('lb-card--quiet', emptyWaiting);
     const pickNote = quotaPick && (key === 'working' || key === 'waiting') ? [{ key: 'quota-pick', cls: 'row row--flat row--empty chat-pick', html: `<span></span><p class="row__sub">只看被 ${esc(SOFT.find(([id]) => id === quotaPick)?.[1] || '')} 额度卡住的 · <button type="button" class="more" data-quota-all>看全部 ›</button></p>` }] : [];
     const noRows = !Array.isArray(col?.items) && total > 0;
     const none = matched.length > picked.length && !picked.length ? '这些对话已列在置顶区' : noRows ? '暂时只读到数量' : total === 0 ? (key === 'working' ? '现在没有在干的对话' : key === 'stopped' ? '没有停下没归档的对话' : key === 'archived' ? '近 72 小时没有归档的对话' : '')
       : total == null ? (b.source_gaps?.length ? [...new Set(b.source_gaps.map(g => [g.source, g.reason].filter(Boolean).join(' · ')))].join('；') : '正在重试') : quotaPick ? '这一栏没有被它卡住的对话' : '暂时只读到数量';
-    const idle = emptyWaiting && [{ key: 'idle', cls: 'chat-idle', html: `<span class="chat-idle__mark">${window.LiveBoard.icon('check')}</span><b>${U.offline?.() ? '断开前' : '现在'}没有对话在等${viewer === 'public' ? '本人' : '你'}回复</b>` }];
+    const idle = emptyWaiting && [];   // 等你 0：那句话写在栏头一行里，下面不再放空列表（M1657）
     const cut = U.shouldFold(rows.length - 5) ? 5 : rows.length;
     const main = rows.slice(0, cut), rest = rows.slice(cut), restCount = picked.slice(cut).reduce((n, c) => n + (c.private_count || 1), 0);
     U.list(card.main, idle || [...pickNote, ...(main.length ? main : none ? wait(none) : [])]);
@@ -804,6 +806,7 @@
       heads.forEach(head => { const css = getComputedStyle(head), extra = css.boxSizing === 'border-box' ? 0 : head.getBoundingClientRect().height - parseFloat(css.height); if (head.getBoundingClientRect().height < tall) head.style.minHeight = `${tall - extra}px`; });
     }
     cards.forEach(el => { el.style.minHeight = ''; if (!evenSeen.has(el)) { evenSeen.add(el); evenWatch?.observe(el); } });
+    if (waitingCard.el.classList.contains('lb-card--quiet')) return;   // 等你 0 时上下叠着，不拉齐（M1657）
     const height = [0, 0], last = [];
     for (const el of cards) { const k = Math.min(1, Math.max(0, (parseInt(el.style.gridColumn, 10) || 1) - 1)); height[k] += el.getBoundingClientRect().height + 22; last[k] = el; }
     const low = height[0] < height[1] ? 0 : 1, gap = Math.abs(height[0] - height[1]);
