@@ -188,6 +188,12 @@ def scroll_through(page):
         card = hidden_cards.first.element_handle()
         card.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
         page.wait_for_function("el => el.classList.contains('is-in')", arg=card, timeout=5000)
+    # 插画和按钮图都下完再拍：没下完时图位只剩米色底和黑字标题、按钮是白底字牌，拍下来会被当成改坏。
+    # 等不到就落成这一场的 error（记“未拍全”），不当差别。
+    page.wait_for_function("""() => [...document.querySelectorAll('img[data-cover-pending]')]
+        .every(i => i.hasAttribute('data-cover-error') || !i.getClientRects().length) &&
+      [...document.querySelectorAll('#pictures :is(.pill--art, .more.art)')]
+        .every(c => c.classList.contains('has-button-art') || !c.getClientRects().length)""", timeout=30000)
     page.evaluate('visualCompare.scroll(0)')
     page.wait_for_function("""() => scrollY <= 1 &&
       document.querySelector('#topbar')?.dataset.state !== 'compact'""", timeout=5000)
