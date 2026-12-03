@@ -308,13 +308,15 @@
       .replace(/<[^>]*>|上次动静/g, part => part.startsWith('<') ? part : '<span class="live-unit">上次动静</span>'), 'narrow');
     return { title, body: labels ? `<dl class="aw-facts">${labels}</dl>` : empty('还没有本轮结果') };
   }
+  // 同一件已有账本详情时，“经过”只留最新一轮，每一轮在账本的“每看一次”
+  function ledgerSteps(data, row) {
+    const ledger = new URL(route(data.ledger_href) || '/', location.origin), id = ledger.searchParams.get('id');
+    return row.type_id !== 'acceptance' && row.type_id !== 'improvements' && id && id === (row.id || work) && ['/live/ledger/', '/live/issue/'].includes(ledger.pathname) ? route('/live/issue/#steps', { id }) : '';
+  }
   function rounds(data, row) {
     const events = list(data.rounds), open = !['done', 'decided'].includes(row.group);
-    const verification = row.type_id === 'acceptance';
-    const ledger = new URL(route(data.ledger_href) || '/', location.origin);
-    const ledgerId = ledger.searchParams.get('id');
-    if (!verification && row.type_id !== 'improvements' && ledgerId && ledgerId === (row.id || work) && ['/live/ledger/', '/live/issue/'].includes(ledger.pathname)) {
-      const href = route('/live/issue/#steps', { id: ledgerId });
+    const verification = row.type_id === 'acceptance', href = ledgerSteps(data, row);
+    if (href) {
       const latest = events.at(-1), prior = events.findLast(run => run !== latest && roundOutcome(run, false));
       const result = latest && roundResult(latest, false, prior);
       const body = result ? `<p class="aw-step"><time>${when(latest.at)}</time><span>${result.title}</span></p>${result.body}` : '';
@@ -338,10 +340,23 @@
     const result = field(data.result_text, '这件的结果');
     return `${route ? `<p class="aw-path-note">修理路线：${route}</p>` : ''}${result ? `<p class="aw-path-note">结果：${result}</p>` : ''}`;
   }
+  // 状态句末尾的时刻（“自己好了 · 下一次运行正常 · 12-03 00:27”）不进大字，挪到下一行小字（M1638）
+  const stateAt = /\s*·\s*((?:\d{4}-)?\d{1,2}-\d{1,2}\s+\d{1,2}:\d{2}|\d{1,2}:\d{2})\s*$/;
+  // “已修 N 次”写最近一次真修是几点、谁修、结果，点了到那一轮；有账本的到账本“每看一次”（M1638）
+  function repaired(data, row) {
+    // 第 N 次修理那一轮就是“已修 N 次”里最近的一次；第 N+1 次刚开工、还没算进次数时不指它
+    const tries = list(data.rounds).filter(run => Number.isInteger(run.round) && run.round > 0), run = tries.findLast(r => r.round === row.attempts) || tries.findLast(r => r.end_at);
+    if (!(row.attempts > 0)) return '';
+    if (!run) return esc(`已修 ${row.attempts} 次`);
+    const how = U.fieldText(roundOutcome(run, row.type_id === 'acceptance') || run.proof?.host || execution(run.execution), audience);
+    const said = `已修 ${row.attempts} 次（${row.attempts > 1 ? '最近一次 ' : ''}${[when(run.at), U.fieldText(run.actual_model || run.executor, audience)].filter(Boolean).join(' ')}${how ? `，${how}` : ''}）`;
+    return link(ledgerSteps(data, row) || `#round-${run.id}`, `${esc(said)}&nbsp;›`);
+  }
   function workPage(data) {
     const row = data.work || {};
-    const status = `<p class="aw-work-state">${lamp(row, false)}<span>${field(row.state_text, '状态')}</span></p>
-       <p class="aw-work-meta">${words(...chatActivity(row), row.attempts > 0 && `已修 ${row.attempts} 次`, at(data.next_at) && `下次看 ${when(data.next_at)}`)}</p>
+    const shownAt = typeof row.state_text === 'string' ? row.state_text.match(stateAt)?.[1] : '';
+    const status = `<p class="aw-work-state">${lamp(row, false)}<span>${field(shownAt ? row.state_text.replace(stateAt, '') : row.state_text, '状态')}</span></p>
+       <p class="aw-work-meta">${[words(shownAt, ...chatActivity(row)), repaired(data, row), words(at(data.next_at) && `下次看 ${when(data.next_at)}`)].filter(Boolean).join(' ·&nbsp;')}</p>
        ${data.next_step ? `<p class="aw-work-next"><b>接下来：</b>${field(data.next_step, '下一步')}</p>` : ''}`;
     const related = [
       [route(data.task_href || data.source?.href), '来源', data.source?.label || '来源'],

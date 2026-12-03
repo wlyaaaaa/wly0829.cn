@@ -18,7 +18,7 @@
   const hero = $('hero'), sections = new Map(), stamp = at => at ? `${U.date(at)} ${U.time(at)}` : U.collectionText();
   let viewer = 'public', page = null, rows = [], watch = null, cursor = null, query = p.get('q') || '', headline = '', now = null, coverageNote = '';
   let board = null, dataAt = null, batchAt = null, pick = p.get('group') || '', projectList = null, projectKey = '', generation = 0;
-  let runningReading = null, maintenanceRowsAt = null;
+  let runningReading = null, maintenanceRowsAt = null, statPick = maintenance ? '' : p.get('stat') || '';
   const taskLiveWords = new WeakMap();
   const { keepRowWords: keepTaskWords, keepWords, reading, readingNote: retainedNote } = window.AutomationPresentation;
   const readings = new Map();
@@ -158,6 +158,15 @@
     return { running: 'running', success: 'ok', never: 'never' }[t.state]
       || (['ok', 'failed'].includes(t.last?.result) ? t.last.result : 'unknown');
   }
+  // 页头数字格点了只看对应的任务，再点同一格回到全部（M350）。判法照后台算这几个数的口径，格里的数和筛出的行数对得上：
+  // 没写用途＝分在“用途未登记”；读到 Windows 设置＝scheduler_readable（没给看 source_readable）；要处理＝灯红黄或标了 scheduled_issue；新增、状态变化按 changes7 的 kind
+  const changeIds = kinds => new Set((page?.changes7 || []).filter(c => kinds.includes(c?.kind)).map(c => c.id));
+  const STAT = {
+    unregistered: { what: '没写用途', test: t => t.group === 'unregistered' }, readable: { what: '读到了 Windows 设置', test: t => (t.scheduler_readable ?? t.source_readable) === true },
+    running: { what: '已确认在跑', test: t => taskState(t) === 'running' }, added: { what: '新增', kinds: ['added'] }, changed: { what: '状态变化', kinds: ['disabled', 'missing', 'enabled'] },
+    attention: { what: '要处理', test: t => ['red', 'yellow'].includes(t.level) || t.scheduled_issue === true },
+  };
+  const statKeep = () => { const s = page && STAT[statPick]; if (!s?.kinds) return s?.test || null; const ids = changeIds(s.kinds); return t => ids.has(t.id); };
   function task(t, coverage, retainedAt) {
     const detail = route(`/live/task/?id=${encodeURIComponent(t.id)}`), last = t.last, lastAt = last?.start || last?.end;
     const resultKey = last?.result || t.result || ({ failed: 'failed', running: 'running' })[t.state] || '';
@@ -278,9 +287,9 @@
   }
   function drawGroup(s) {
     if (!s.groupRows) return;
-    const all = [...new Map([...s.groupRows, ...(s.loadedRows || [])].map(t => [t.id, t])).values()].filter(t => !s.preview.has(t.id));
+    const all = [...new Map([...s.groupRows, ...(s.keep ? [] : s.loadedRows || [])].map(t => [t.id, t])).values()].filter(t => !s.preview.has(t.id));
     const remaining = Math.max(all.length, s.size - s.preview.size);
-    const remote = s.remote && (s.loadedRows == null || s.cursor != null);
+    const remote = !s.keep && s.remote && (s.loadedRows == null || s.cursor != null);
     const flat = !remote && all.length === 1 && !U.shouldFold(remaining);
     const left = remaining - all.length;
     const main = s.groupRows.slice(0, s.preview.size);
@@ -317,7 +326,7 @@
       s.next.disabled = false; text.textContent = label;
       if (ticket === generation) {
         s.failed = revoked ? updating : !loaded;
-        drawGroup(s); L.lightUp([s.el]); taskWords();
+        if (s.keep && loaded) redraw(); else { drawGroup(s); L.lightUp([s.el]); taskWords(); }
       }
     }
   }
@@ -341,7 +350,9 @@
       if (maintenance) maintenanceRowsAt = rows.length ? dataAt : null;
     }
     const shown = U.order(fixture ? rows.filter(t => (!project || t.project === project) && sp(t.name).toLowerCase().includes(query.toLowerCase())) : rows, attention, `tasks:${scope || ''}:${project || ''}:${query}`);
-    const groups = taskGroups(page, shown);
+    // 选了数字格时，分组里靠“加载更多”取回的行也算进去；还没取回的在本函数末尾去取（M350）
+    const keep = statKeep(), full = taskGroups(page, keep ? [...shown, ...[...sections.values()].flatMap(s => s.loadedRows || [])] : shown);
+    const groups = keep ? Object.assign(new Map([...full].map(([id, list]) => [id, list.filter(keep)])), { labels: full.labels }) : full;
     const labels = new Map((page?.groups || d?.groups || []).map(g => [g.id, g.name || g.label || g.id]));
     if (!board) { $('groups').replaceChildren(); board = window.LiveBoard.create($('groups'), { columns: COLUMNS }); }
     let cards = 0;
@@ -355,11 +366,12 @@
       const group = registeredGroup((page.groups || []).find(g => g.id === id));
       const groupName = group?.name || group?.label || group?.title || group?.text;
       const incomplete = page.next != null && page.next !== '' || page.task_list_complete === false || group?.q === 'partial' || maintenance && page.q !== 'ok';
-      const count = groupCount(group, list.length, incomplete), size = maintenance ? list.length : group?.total ?? group?.known_total ?? list.length;
+      const whole = full.get(id), wholeSize = maintenance ? whole.length : group?.total ?? group?.known_total ?? whole.length;
+      const count = keep ? `筛出 ${list.length} 项` : groupCount(group, list.length, incomplete), size = keep ? list.length : wholeSize;
       const gap = group?.gap || (group?.q === 'partial' && group?.total == null ? U.collectionText('这一组的件数', group) : '');
       const groupHidden = viewer === 'public' && groupName && typeof groupName === 'object' && (groupName.hidden || groupName.visibility === 'owner' || groupName.public === 'owner' || groupName.rewrite === 'pending') && groupName.text == null && groupName.value == null;
-      const s = sections.get(id); s.remote = Array.isArray(group?.items) && list.length < size; s.preview = new Set(list.slice(0, visible).map(t => t.id));
-      const bare = (maintenance || group?.total === 0) && !list.length; s.el.hidden = bare; if (!bare) cards++;
+      const s = sections.get(id); s.remote = Array.isArray(group?.items) && whole.length < wholeSize; s.keep = !!keep; s.preview = new Set(list.slice(0, visible).map(t => t.id));
+      const bare = (keep || maintenance || group?.total === 0) && !list.length; s.el.hidden = bare; if (!bare) cards++;
       const name = (typeof LOOK === 'undefined' || !Object.hasOwn(LOOK, id) ? null : LOOK[id].name) || groupName || groups.labels?.get(id) || labels.get(id) || (id === 'ai-today' ? '今天 AI 后台自动维护' : id === 'other' ? '其他' : id), status = U.status(group);
       s.label = `${sp(name)}（${count}）`;
       U.html(s.title, `<b>${keepGroupWords(U.fieldHtml(name, { name: '任务分组', place: 'label', kind: viewer }))}</b><span class="lb-card__count">${U.fieldHtml(count, { kind: viewer })}</span>${status.lamp}`);
@@ -389,8 +401,9 @@
     const rounds = maintenanceRounds(d);
     const noTasks = maintenance && (d.q !== 'ok' || rounds !== 0)
       ? '—'
-      : query ? '没有这个名字的任务' : maintenance ? `${project ? '这个项目' : ''}今天没有 AI 后台自动维护` : '没有任务';
+      : keep ? '名册里没有对应的任务' : query ? '没有这个名字的任务' : maintenance ? `${project ? '这个项目' : ''}今天没有 AI 后台自动维护` : '没有任务';
     let none = $('task-empty'); if (!none) { none = document.createElement('ul'); none.className = 'rows list'; none.id = 'task-empty'; $('groups').append(none); } none.hidden = cards > 0; U.list(none, empty(noTasks));
+    statChip(keep, groups, full);
     const ranges = Array.isArray(d.coverage) ? d.coverage : [];
     const wording = ranges.length ? ranges.map(c => c.text).filter(Boolean) : [d.coverage?.text].filter(Boolean);
     coverageNote = U.offline?.() ? [] : wording.flatMap(value => U.fieldText(value, viewer).match(/从 \d{2,4}-\d{2}(?:-\d{2})? 开始记/gu) || []);
@@ -412,7 +425,8 @@
     }))]);
     taskHead(moved);
     cursor = d.next; nextPage.hidden = !cursor; nextPage.textContent = nextLabel; groupsRead.done(); changesRead.done(); L.lightUp([hero, $('groups'), $('changes')]);
-    if (!maintenance) drawUpcoming(listedTasks(groups)); U.land(); taskWords();
+    if (!maintenance) drawUpcoming(listedTasks(keep ? taskGroups(page, shown) : groups)); U.land(); taskWords();
+    if (keep) for (const [id, s] of sections) if (s.remote && !s.failed && !s.next.disabled && (s.loadedRows == null || s.cursor != null)) loadGroup(id, s.loadedRows != null);
   }
   async function readAllTasks(first, fetchPage, limit = 10) {
     let full = first;
@@ -695,9 +709,26 @@
     const countable = list.every(c => Object.hasOwn(kinds, c?.kind));
     return { since, title, empty, countable, added: list.filter(c => kinds[c?.kind] === 'added').length, changed: list.filter(c => kinds[c?.kind] === 'changed').length };
   }
+  // 选了数字格时，搜索栏那一排写清只看哪一格、筛出几项，带“看全部 ×”；状态变化里现在找不到的任务名册里没有，单写一句
+  function statChip(keep, groups, full) {
+    $('stat-filter').hidden = !keep;
+    if (!keep) return;
+    const s = STAT[statPick], known = new Set(listedTasks(full).map(t => t.id)), n = listedTasks(groups).length;
+    const gone = s.kinds ? [...changeIds(s.kinds)].filter(id => !known.has(id)).length : 0;
+    const pending = [...sections.values()].some(x => x.remote && (x.loadedRows == null || x.cursor != null)), since = s.kinds && changeCounts(page)?.since;
+    U.html($('stat-label'), esc(`只看${since && since !== '已读' ? since : ''}${s.what}的${pending ? `，已读到 ${n} 项` : ` ${n} 项`}${gone ? `，另 ${gone} 项现在找不到` : ''}`));
+  }
+  function redraw() { if (page && page.q !== 'warming' && scheduledPacket(page)) U.anchor(() => render({ ...page, items: rows })); }
+  function setStat(key) {
+    statPick = key; const u = new URL(location.href); key ? u.searchParams.set('stat', key) : u.searchParams.delete('stat'); history.replaceState(history.state, '', u);
+    redraw();
+  }
+  $('stats').addEventListener('click', e => { const b = e.target.closest('button[data-stat]'); if (b) setStat(statPick === b.dataset.stat ? '' : b.dataset.stat); });
+  $('stat-clear').addEventListener('click', () => setStat(''));
   function drawStats(moved = changeCounts(page)) {
     const icon = window.LiveBoard.icon, at = page && dataAt;
-    const cell = (key, glyph, value, label) => value == null || value === '' ? '' : `<div class="lbp-stat" data-stat="${key}">${icon(glyph)}<b${/\d/.test(sp(value)) ? '' : ' class="is-word"'}>${value}</b><small>${label}</small></div>`;
+    // 能筛的格画成按钮：点了格子描绿框、只看这几项，再点还原（M350，样子照等你的事页）
+    const cell = (key, glyph, value, label) => value == null || value === '' ? '' : `<${Object.hasOwn(STAT, key) ? `button type="button" aria-controls="groups" aria-pressed="${statPick === key}"` : 'div'} class="lbp-stat" data-stat="${key}">${icon(glyph)}<b${/\d/.test(sp(value)) ? '' : ' class="is-word"'}>${value}</b><small>${label}</small></${Object.hasOwn(STAT, key) ? 'button' : 'div'}>`;
     const number = (key, value) => { const [n, old] = reading(readings, key, value, at); return n == null ? '' : esc(n) + retainedNote(old); };
     U.html($('stats'), !maintenance && page ? [
       page?.purpose_unregistered_count != null ? purposeCount(page, cell) : '',
