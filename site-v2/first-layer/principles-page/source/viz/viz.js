@@ -63,17 +63,22 @@
     diagrams.observe(plate);
   };
 
-  // 第 10 节压缩图：图露出六成时，线从左往右画出来一遍
+  // 第 10 节压缩图：露出四分之一时画一遍；视口太矮时，滚到图就播
   hooks["viz-s10-compact"] = function (figure, compact) {
     if (!("IntersectionObserver" in window)) return;
     compact.classList.add("s10c-ready");
     var co = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
-        if (!en.isIntersecting || en.intersectionRatio < 0.6) return;
+        if (!en.isIntersecting) return;
+        var view = en.rootBounds;
+        var plot = en.boundingClientRect;
+        var cannotReachThreshold = view &&
+          Math.min(view.width, plot.width) * Math.min(view.height, plot.height) < plot.width * plot.height * 0.25;
+        if (en.intersectionRatio < 0.25 && !cannotReachThreshold) return;
         co.disconnect();
         compact.classList.replace("s10c-ready", "s10c-play");
       });
-    }, { threshold: 0.6 });
+    }, { threshold: [0, 0.25] });
     co.observe(compact);
   };
 
