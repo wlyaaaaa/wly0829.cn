@@ -946,7 +946,7 @@
       if (text) U.html(block, fh(text, names[key]));
       else block.remove();
     }
-    U.html(status, cleaned.innerHTML, false);
+    U.html(status, key === 'battery' ? cleaned.innerHTML.replace(/电池读数(?=[^<>]*(?:<|$))/g, '<span class="phone-battery-word">电池读数</span>') : cleaned.innerHTML, false);
   }
   function refresh() {
     const received = receivedTimes(phone?.received);
