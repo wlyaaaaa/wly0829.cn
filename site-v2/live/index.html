@@ -528,7 +528,7 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 
 <header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float"></header>
 
-<!-- 排版：左栏放等你的事、AI 对话、备份和智能体；右栏放电脑、手机、自动任务、账本和计划任务。
+<!-- 排版：左栏放等你的事、AI 对话、智能体、备份和 AI 账本；右栏放电脑、手机、计划任务和自动任务。
      出事时才有的横条（连不上、AI 出口不通、手机通知没送到、只看某个项目）在两栏上面。
      l1.js 等第一份内容和分栏摆好，再给视口内的块接全站入场。 -->
 <main class="stage" id="stage">
@@ -557,21 +557,21 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
         </div>
       </article>
 
-      <article class="card" id="backups" data-pic="right">
-        <div class="card__glow" aria-hidden="true"></div>
-        <img class="card__tint" src="/live/img/backups.webp" alt="" aria-hidden="true">
-        <div class="card__glass glass">
-          <span class="card__pic" aria-hidden="true"><img src="/live/img/backups.webp" width="1000" height="1000" alt=""></span>
-          <div class="card__body"></div>
-        </div>
-      </article>
-
       <article class="card b6-card" id="agents" data-pic="right">
         <div class="card__glow" aria-hidden="true"></div>
         <img class="card__tint" src="/live/img/home-agents-v1.webp" loading="lazy" alt="" aria-hidden="true">
         <div class="card__glass glass">
           <span class="card__pic" aria-hidden="true"><img src="/live/img/home-agents-v1.webp" width="1000" height="1000" loading="lazy" alt=""></span>
           <div class="card__body"><p class="card__head" data-part="head"><span class="head__lead">智能体</span></p><div class="b6-body" data-part="batch"></div></div>
+        </div>
+      </article>
+
+      <article class="card" id="backups" data-pic="right">
+        <div class="card__glow" aria-hidden="true"></div>
+        <img class="card__tint" src="/live/img/backups.webp" alt="" aria-hidden="true">
+        <div class="card__glass glass">
+          <span class="card__pic" aria-hidden="true"><img src="/live/img/backups.webp" width="1000" height="1000" alt=""></span>
+          <div class="card__body"></div>
         </div>
       </article>
 
