@@ -247,6 +247,20 @@ def allowed_routes(state):
     return sorted({row["route"] for row in publishable(state).values()} | set(state.get("references", [])))
 
 
+def locks_seal(attempt):
+    if attempt["dry_run"]:
+        return False
+    path = Path(attempt["directory"]) / "publish-receipt.json"
+    if not path.is_file():
+        return True
+    receipt = read_json(path)
+    # Older receipts only prove no upload if they stopped before the upload step.
+    upload_started = receipt.get("oss_upload_started", "upload_assets" in receipt.get("steps_seconds", {}))
+    return not (receipt.get("dry_run") is False and receipt.get("status") == "failed"
+                and receipt.get("completed_at_beijing") and receipt.get("uploaded_files") == 0
+                and not upload_started and not receipt.get("commit") and not receipt.get("deployment"))
+
+
 def seal(state, folder, dist):
     from publish_site import runtime
     manifest_path = dist / "release-manifest.json"
@@ -274,7 +288,7 @@ def seal(state, folder, dist):
               "release_id": manifest["release_id"], "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
               "pages": pages, "allowed_routes": allowed_routes(state), "html_hashes": hashes}
     identity = folder / "publisher-batch.json"
-    if identity.is_file() and read_json(identity) != frozen and any(not attempt["dry_run"] for attempt in state["attempts"]):
+    if identity.is_file() and read_json(identity) != frozen and any(locks_seal(attempt) for attempt in state["attempts"]):
         raise ValueError("已有实发回执，继续使用原成品")
     write_json(identity, frozen)
     return identity
