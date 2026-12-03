@@ -1123,6 +1123,9 @@ RUNTIME_REFS = {
     'live/_lib/live-client.js': {'/__computer/cockpit-device/pair', '/__computer/cockpit/open', '/__computer/cockpit/automation-settings', '/__live/', '/live/_fixtures/', '/release-identity.json', '.json'},
     # 使用时间页自己取明细续页和拆出去的块：本机预览走 /__live/，后端给的补取地址以接口路径开头
     'live/usage/page.js': {'/__live/', '/computer-access/live/v1/computer/usage?'},
+    'live/project/copilot.js': {'/artifacts'},
+    'live/project/page.js': {'/artifacts', '/__live/'},
+    'live/project/site-readings.js': {'/__live/'},
     'rules/rules.js': {'/__live/'},
     # 首页拿链接里有没有这一段来定“这项任务／这类资料”的说法，不是链接
     'live/l1.js': {'/backup/', '/task/'},
@@ -1228,8 +1231,11 @@ def check_links():
         refs += re.findall(r'''"(?:href|image|background)":\s*"([^"]+)"''', text)
         refs += re.findall(r'''url\(["']?([^"')]+)''', text)
         if f.name != 'content.js':
-            refs += re.findall(r'''["'`](/[^"'`\r\n<>]*)["'`]''', text)
-            refs += re.findall(r'''["'`]([^"'`\r\n<>]*?\.(?:png|jpe?g|webp|svg|gif|avif|css|js|json|html|woff2?|ttf|mp4|webm)(?:[?#][^"'`\r\n<>]*)?)["'`]''', text, re.I)
+            # 带引号的 data URL 是一个完整 CSS 值，里面的引号不是链接边界。
+            literals = re.sub(r'''url\(\s*(["'])data:.*?\1\s*\)''', '', text, flags=re.I) if f.suffix == '.css' else text
+            refs += [ref for ref in re.findall(r'''["'`](/[^"'`\r\n<>]*)["'`]''', literals)
+                     if f.suffix != '.js' or ref.strip() != '/,']
+            refs += re.findall(r'''["'`]([^"'`\r\n<>]*?\.(?:png|jpe?g|webp|svg|gif|avif|css|js|json|html|woff2?|ttf|mp4|webm)(?:[?#][^"'`\r\n<>]*)?)["'`]''', literals, re.I)
         elif 'window.PROJECT_CONFIG = ' in text:
             config = json.JSONDecoder().raw_decode(text.split('window.PROJECT_CONFIG = ', 1)[1])[0]
             refs += [r for r in config.get('references', {}).values() if r]
