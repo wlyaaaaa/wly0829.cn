@@ -30,6 +30,7 @@
 .chat-board > .lb:has(> .lb-card--quiet[data-key="waiting"]:not([hidden])) > .lb-card { grid-column: 1 / -1 !important; }
 .chat-board .lb-card--quiet[data-key="waiting"] { order: -1; }
 .chat-board .lb-card--quiet > .lb-card__head { grid-template-columns: 34px minmax(0, 1fr); min-height: 0; padding-block: 9px; border-radius: var(--lb-card-radius); }
+.chat-board .lb-card--quiet[data-key="waiting"] > .lb-card__head { background: linear-gradient(100deg, #fbf0ed, #fbeeea 55%, #fbf4f2); box-shadow: inset 0 0 0 1px #f8dedb; }
 .chat-board .lb-card--quiet .lb-card__badge { width: 34px; height: 34px; }
 .chat-board .lb-card--quiet .lb-card__badge .lb-ico { width: 18px; height: 18px; }
 .chat-board .lb-card--quiet .lb-card__words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 28px; padding-right: 120px; }
