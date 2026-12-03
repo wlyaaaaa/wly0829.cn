@@ -195,7 +195,7 @@
       ${chips()}
       ${rows.length ? bars(rows, hs, s, w)
         : `<p class="tp-empty">${missing.length === hs.length ? '这段时间的技能统计暂缺，正在重试。' : '这段时间没记到用过技能。'}</p>`}${never}${more}
-      <div class="ag-mfoot"><p class="tp-small">${notes.length ? `${esc(notes.join('；')).replace(/\d{2}-\d{2} 起才有记录/g, '<span class="ag-keep">$&</span>')}。` : ''}</p>${T.link(s.href, '全部技能 ›')}</div></section>`;
+      <div class="ag-mfoot"><p class="tp-small">${notes.length ? `${esc(notes.join('；')).replace(/\d{2}-\d{2} 起才有记录|没算进来/g, '<span class="ag-keep">$&</span>')}。` : ''}</p>${T.link(s.href, '全部技能 ›')}</div></section>`;
   }
   window.AgentsMoved = {
     html(d, kind, opts = {}) {
