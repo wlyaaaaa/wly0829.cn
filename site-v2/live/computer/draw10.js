@@ -59,7 +59,8 @@
     const rows = items.map(x => {
       const status = loginText(x);
       const shown = x.id === 'muse' ? E(status).replace(/状态$/, '<span class="computer-login-term">状态</span>') : E(status);
-      return `<li class="row__sub">${dotted(`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, E(stamp(x.checked_at)), E(confirmedText(x)))}</li>`;
+      const confirmed = confirmedText(x);
+      return `<li class="row__sub">${dotted(`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, E(stamp(x.checked_at)), confirmed && `<span class="live-unit">${E(confirmed)}</span>`)}</li>`;
     });
     return `<h3 class="grp-split__k computer-logins-heading">电脑登录</h3><ul class="rows computer-logins">${rows.join('')}</ul>`;
   }
