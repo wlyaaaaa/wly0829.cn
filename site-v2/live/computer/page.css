@@ -79,7 +79,7 @@
 .page--computer .computer-display { display: block; }
 .page--computer .display-recovery { margin-top: 3px; font-size: 13.5px; line-height: 20px; color: var(--muted); }
 .page--computer .display-recovery summary { font: inherit; }
-.page--computer .vz-chip-cell[data-key="threads"] .vz-reading__value { font-size: 22px; font-weight: 600; }
+.page--computer .vz-chip-cell[data-key="loss"] .vz-reading__value:has(+ .vz-reading__caption time):not(:has(> b)) { font-size: 22px; font-weight: 600; letter-spacing: .01em; }
 .page--computer .computer-logins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 28px; margin: 0; padding: 0; list-style: none; }
 .page--computer .computer-logins > li { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .page--computer #weave { --wn: 230px; --wv: 156px; }
@@ -208,9 +208,8 @@
     width: max-content; max-width: calc(100% - 24px); height: auto; min-height: 36px; padding-block: 5px;
     white-space: normal; overflow-wrap: anywhere;
   }
-  .page--computer .vz-chip-cell:is([data-key="loss"], [data-key="threads"]) .vz-reading__value {
-    font-size: clamp(16px, 1.95vw, 22px); font-weight: 600; white-space: nowrap !important;
-  }
+  .page--computer .computer-chip-term { white-space: nowrap; }
+  .page--computer .vz-chip-cell[data-key="loss"] .vz-reading__value:has(+ .vz-reading__caption time):not(:has(> b)) { font-size: clamp(16px, 1.95vw, 22px); letter-spacing: normal; white-space: nowrap !important; }
   .page--computer .grp__say { word-break: keep-all; }
   .page--computer #moonlight-stream > .row__sub > a.more {
     display: block; width: fit-content; max-width: 100%; margin-inline: 0; padding-inline: 0; translate: none;
@@ -279,11 +278,11 @@
   .page--computer .grp__chips .vz-chip-cell__v .vz-reading__value > b { font-size: clamp(16px, 1.95vw, 22px); }
   .page--computer .grp__chips .vz-chip-cell__v .vz-reading__value > small { font-size: 12px; }
   .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__k { white-space: nowrap; }
-  /* 内存小格的均值口径和“5 分钟一次”不拆；上下文切换的单位在 1060 以下另起一行（M1175、M1230、M1585）。 */
+  /* 内存小格的均值口径和“5 分钟一次”不拆；窄格里上下文切换的数字和单位也要留在同一行。 */
   .page--computer .grp[data-key="memory"] .vz-chip-cell .vz-reading__caption { word-break: keep-all; }
 }
 @media (max-width: 1060px) {
-  .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__v .vz-reading__value > small { display: block; line-height: 16px; }
+  .page--computer .grp__chips .vz-chip-cell[data-key="ctx"] .vz-chip-cell__v .vz-reading__value > small { margin-left: 2px; font-size: 11px; }
 }
 /* 首卡设备区（同一病根）：窄于 1440 时规格、电量、串流说明这些小字和“全部配置”按钮只在空格和标点处折，词不拆开；
    分隔点、“串流细节 ›”的 › 前面是不折行的空格，不落到行首。1440 及以上样子不变 */

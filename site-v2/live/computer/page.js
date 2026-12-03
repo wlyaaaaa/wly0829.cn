@@ -850,7 +850,12 @@
           const label = f.line === 'power-total' ? seriesName(s, f.label) : m?.note ? typeof m.note === 'object' ? m.note : `${sp(m.note)} 剩余${m.days_to_full == null ? '' : ` · ${fullText(m.days_to_full)}`}` : f.label;
           return { ...f, label, hue: SERIES_HUE[f.line], value: r.value, unit: r.unit, text: r.text, gap: r.gap, ...(g.key !== 'long' && (f.ceil === 100 || s?.unit === '%') ? { floor: 0, ceil: 100 } : {}) };
         }),
-        chips: g.chips, hero: typeof g.hero === 'function' ? g.hero(level) : g.hero, say: chartSummary, build: g.key === 'machine' ? hostChapter : g.build, titleFirst: true, readHeight: g.readHeight,
+        chips: g.chips, hero: typeof g.hero === 'function' ? g.hero(level) : g.hero,
+        say(c, sums, payload) {
+          const text = chartSummary(c, sums, payload);
+          return typeof text === 'string' ? text.replace(/(\d) (?=[KMGT]?B\b|万次\/秒)/g, '$1\u00a0') : text;
+        },
+        build: g.key === 'machine' ? hostChapter : g.build, titleFirst: true, readHeight: g.readHeight,
         grafana: range(grafana?.groups?.[g.group]),
       };
       if (j?.why === '没有记录' && j.lamp_missing?.includes('cpu-temp')) card.why = 'CPU 温度待采集';
@@ -936,6 +941,7 @@
   const refresh = () => keepWeavePosition(() => {
     if (readSavedCharts() !== savedChartPack) paintCharts(false);
     const list = groups(); board.set(list);
+    formatComputerChips();
     const disk = metric('disk-free');
     const drive = [disk?.drive, disk?.note, disk?.label].find(value => typeof value === 'string' && /^[A-Z]\s*[:：]?\s*(?:盘(?:剩余)?)?$/i.test(value.trim()))?.trim()[0].toUpperCase();
     const diskLinks = $('board').querySelector('[data-key="disk"] .grp__gf');
@@ -1100,15 +1106,46 @@
   // 首卡说明和窄窗的画上浮签只在词与词之间换行：词、时刻、数和单位各自连在一起，分隔点跟着前一个词、不落到行首（M1172、M1540）
   const heroSeg = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
   const heroKeep = /((?:\d{2}-\d{2}[ \u00a0])?\d{1,2}:\d{2}(?::\d{2})?|\d+(?:[.,]\d+)*\s?(?:[GMKT]?B(?:\/s)?|ms|[GM]?Hz|W|%|℃|小时|分钟|秒|天|个|项|组|次)(?![A-Za-z])|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|哪几个|卡顿|确认|读到|接手|运行)/;
-  const heroRun = run => {
-    if (run.length <= 4 || !heroSeg) return `<span class="live-unit">${run}</span>`;
+  const heroRun = (run, unit = 'live-unit') => {
+    if (run.length <= 4 || !heroSeg) return `<span class="${unit}">${run}</span>`;
     const parts = [];
     for (const { segment } of heroSeg.segment(run)) {
       if (segment.length === 1 && parts.length && parts[parts.length - 1].length < 4) parts[parts.length - 1] += segment; else parts.push(segment);
     }
-    return parts.map(part => part.length > 1 ? `<span class="live-unit">${part}</span>` : part).join('');
+    return parts.map(part => part.length > 1 ? `<span class="${unit}">${part}</span>` : part).join('');
   };
-  const heroWords = text => text.replace(/[\u3400-\u9fff]+/g, heroRun);
+  const heroWords = text => text.replace(/[\u3400-\u9fff]+/g, run => heroRun(run));
+  // 小格标题仍由共用卡片生成；保留原文，只给窄窗留词间的折行位置。
+  const chipParts = /([+＋]\s*(?:显卡|外设)|(?:共 )?\d+(?:\.\d+)?\s*[KMGT]?B\b|已用|容量|占用率|占用|剩余|最紧的盘|每秒|读写|次数|最高|温度|估算|功耗)/;
+  const chipTitle = text => esc(text).replaceAll(' · ', '\u00a0· ').split(chipParts)
+    .map((part, i) => i % 2 ? `<span class="computer-chip-term">${part}</span>`
+      : part.replace(/[\u3400-\u9fff]+/g, run => heroRun(run, 'computer-chip-term'))).join('');
+  // 线程数保留千分位。共用组件把它当普通文字，只补数和单位的标签。
+  function formatChipValue(root) {
+    const value = root?.querySelector('.vz-reading__value');
+    if (value?.childNodes.length !== 1 || value.firstChild.nodeType !== Node.TEXT_NODE) return;
+    const parts = /^(\d[\d,]*)\s+个$/.exec(value.textContent);
+    if (parts) value.innerHTML = `<b>${parts[1]}</b><small>个</small>`;
+  }
+  const chipValueWatch = new MutationObserver(changes => {
+    for (const root of new Set(changes.map(({ target }) => target.closest('.vz-chip-cell__v')))) formatChipValue(root);
+  });
+  let watchedChipValues = [];
+  function formatComputerChips() {
+    for (const label of boardHost.querySelectorAll('.vz-chip-cell:is([data-key="used"], [data-key="press"], [data-key="swap"], [data-key="vram"], [data-key="free"], [data-key="iops"], [data-key="watt"], [data-key="dtemp"]) .vz-chip-cell__k')) {
+      if (!label.children.length) {
+        const html = chipTitle(label.textContent);
+        if (html !== label.innerHTML) label.innerHTML = html;
+      }
+    }
+    const values = [...boardHost.querySelectorAll('.vz-chip-cell[data-key="threads"] .vz-chip-cell__v')];
+    if (values.length !== watchedChipValues.length || values.some((root, i) => root !== watchedChipValues[i])) {
+      chipValueWatch.disconnect();
+      for (const root of values) chipValueWatch.observe(root, { childList: true, subtree: true });
+      watchedChipValues = values;
+    }
+    for (const root of values) formatChipValue(root);
+  }
   const keepHeroWords = html => html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token
     : token.replaceAll(' · ', '\u00a0· ').replaceAll(' ›', '\u00a0›').split(heroKeep).map((part, i) => i % 2 ? `<span class="live-unit">${part}</span>` : heroWords(part)).join(''));
   // 原来的写法：只把时刻和几个词连在一起。宽窗的画上浮签和串流说明照用，样子不变；窄窗的浮签才按词分（M1540）
