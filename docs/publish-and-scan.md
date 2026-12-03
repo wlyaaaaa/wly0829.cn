@@ -24,6 +24,8 @@ npm run preview -- --host 127.0.0.1 --port 5194
 
 组装整站时 `压图.py` 先清理未引用的素材，再对保留的 PNG 和静态无损 WebP 尝试压小。已有损 WebP、JPEG 和矢量图沿用已有编码，首页已定稿的透明标题层保留原字节。OSS 改写和发布后旧对象回收沿用下文入口。
 
+压图仍是组装的固定步骤。原图内容和编码器没变就复用结果；没能压小的只留一条空记录。缓存放在当前工作副本的 `.cache/site-assembly/compressed/`，每次压图完成就清掉不再使用的条目。空间随在用图片大小变化，不按更新轮次或年份累积；清空缓存只会让下次重新压图。
+
 内容缓存放在忽略的 `.cache/site-assembly/`，删除后自动重建；规则页缓存按本轮规则版号、快照内容和模板内容取用。`python -B -X utf8 scripts/build-site.py --full --cache-dir .cache/cold-build` 用一个新的空缓存目录验证全冷构建。`python -B -X utf8 tests/test_incremental_build.py` 会实际改一页、对比增量与空缓存构建的完整文件名和 SHA-256（构建回执含时钟与耗时，单独排除），最后还原源文件。
 
 ## 扫描与公开词检查
@@ -39,6 +41,8 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 ```
 
 扫描默认 `published-diff`，按 Git 共享目录 `wly-oss/published.json` 比较上次成功发布与当前 HTML；外壳、排版引擎或共享脚本变化时用 `--pages all`。缺少成功记录时工具提示回退 `changed`，此时核实真实前版和累计范围。默认结果在 dist 同级 `scan-glance`，查看 `scan-result.json` 的逐页结果、截图、计时和 `dist_files_sha256`；`live_unavailable` 单列为实时接口不可用。
+
+扫描等页眉回顶过渡和讲解图对焦播完再取样，不把图牌正常接替备用字、备用字牌显示时暂未出现的数字、快讯横向滚动和卡图的装饰光晕当成遮挡或溢出；规则正文里借历史出处碰巧命中的日期、智能体页正常的「截至」读数也不算陈旧，来源滞后和技能汇总仍提示核对。
 
 扫描依赖 Playwright、Pillow 和 urllib3。电脑用 1536×860 的桌面上下文，手机用 390×844 的移动设备上下文（支持触摸、识别页面视口）；本站 `width=1440` 的页面在手机上按整页等比缩小，不按 390 宽重新排版。复用同一扫描输出目录可复用其中的 `oss-cache`；`proxy_stats`、`proxy_requests` 和 `attempts` 保存传输、缓存与重试证据。仅扫描静态稳定画面，不录屏。
 

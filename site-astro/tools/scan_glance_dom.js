@@ -20,6 +20,16 @@ window.scanGlance = config => {
     for (let a = e; a; a = a.parentElement) { const s = css(a), b = a.getBoundingClientRect(); if (/^(hidden|clip|auto|scroll)$/u.test(s.overflowX)) { left = Math.max(left, b.left + parseFloat(s.borderLeftWidth || 0)); right = Math.min(right, b.right - parseFloat(s.borderRightWidth || 0)); } if (/^(hidden|clip|auto|scroll)$/u.test(s.overflowY)) { top = Math.max(top, b.top + parseFloat(s.borderTopWidth || 0)); bottom = Math.min(bottom, b.bottom - parseFloat(s.borderBottomWidth || 0)); } }
     return right > left && bottom > top ? { left, right, top, bottom, width: right - left, height: bottom - top } : null; };
   const controlRect = e => [...e.getClientRects()].map(r => paint(r, e)).filter(Boolean).sort((a,b) => b.width*b.height-a.width*a.height)[0];
+  const marquee = e => !!(q.marquee && e.closest(q.marquee));
+  const shown = e => !!e && visible(e) && state(e).alpha > 0;
+  const shownArt = e => { const img = e.querySelector(':scope > img'); return img?.complete && img.naturalWidth > 0 && shown(img); };
+  const expectedHidden = e => {
+    const parent = e.parentElement;
+    if (e.matches('.picture > .picture-title-fallback')) return shownArt(parent);
+    if (e.matches('.pill--art.has-button-art > .button-label, .more.art.has-button-art > .more-label')) return shownArt(parent);
+    // 未切到图牌时，按钮靠备用字牌，数字跟图牌一起出现。
+    return e.matches('.more.art:not(.has-button-art) > b') && shown(parent.querySelector(':scope > .more-label'));
+  };
   const owner = e => { let a = e; while (a.parentElement && a !== body && /^(inline|contents)$/u.test(css(a).display)) a = a.parentElement; return a; };
   const hidden = [], clipped = [], overlaps = [], blank = [], placeholders = [], dates = [], duplicateHeadings = [], duplicateCards = [], overflowElements = [], records = [];
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT); let node;
@@ -36,11 +46,17 @@ window.scanGlance = config => {
   const inkPaint = r => glyphs(r).map(p => paint(p, r.e)).filter(Boolean), inkOverlap = (a, b) => inkPaint(a).some(p => inkPaint(b).some(q => Math.min(p.right, q.right) - Math.max(p.left, q.left) > t.glyph_overlap_px && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > t.glyph_overlap_px));
   const texts = records.filter(r => !r.why.length), hiddenSeen = new Set(), clippedSeen = new Set(), textMap = new Map(), groups = new Map();
   const exposed = new Set(texts.filter(r => r.rs.some(q => { const p = paint(q, r.e); return p && p.right > 0 && p.left < vw; })));
-  for (const r of records) if (r.why.length && !hiddenSeen.has(r.e)) { hiddenSeen.add(r.e); hidden.push(pack(r.e, r.text, r.why.join('; '), {}, r.r)); }
+  for (const r of records) if (r.why.length && !hiddenSeen.has(r.e) && !expectedHidden(r.e)) {
+    const why = r.why.filter(w => !marquee(r.e) || w !== '全部文字位于页面左右范围之外');
+    if (!why.length) continue;
+    const bar = r.e.closest('#topbar.topbar[data-hidden="true"]'), target = bar || r.e;
+    if (hiddenSeen.has(target)) continue;
+    hiddenSeen.add(target); hidden.push(bar ? pack(bar, '', '回到页顶后页眉仍未展开') : pack(r.e, r.text, why.join('; '), {}, r.r));
+  }
   for (const r of texts) { if (exposed.has(r)) { for (let a = r.e; a; a = a.parentElement) if (/^(A|ARTICLE|LI|SECTION|H1|H2|H3)$/u.test(a.tagName)) { if (!textMap.has(a)) textMap.set(a, []); textMap.get(a).push(r.text); }
     for (const a of new Set([r.block, r.block.parentElement].filter(Boolean))) { if (!groups.has(a)) groups.set(a, []); groups.get(a).push(r.text); } }
     // 走马灯（实况页顶上的实时快讯）靠位移让字从窗口里滚过，横向露半截是设计如此，只免横向；纵向裁字照查。
-    const marquee = !!(q.marquee && r.e.closest(q.marquee));
+    const inMarquee = marquee(r.e);
     let scrollLeft = -Infinity, scrollRight = Infinity;
     for (let a = r.e; a; a = a.parentElement) { const s = css(a), b = a.getBoundingClientRect(), left = b.left + parseFloat(s.borderLeftWidth || 0), right = b.right - parseFloat(s.borderRightWidth || 0), top = b.top + parseFloat(s.borderTopWidth || 0), bottom = b.bottom - parseFloat(s.borderBottomWidth || 0);
       // 文字必须在原生横滚的完整范围内可达；只裁当前窗口之外的横向部分，内部及纵向裁字照查。
@@ -53,8 +69,8 @@ window.scanGlance = config => {
       const taskTooltip = taskRow && taskRow.querySelector('a.row__title[href]') ? norm(a.title) : '';
       const ellipsis = s.textOverflow === 'ellipsis' && (buttonLabel.includes(r.text) || taskTooltip.includes(r.text));
       const withinScroll = scrollLeft >= left - t.clip_tolerance_px && scrollRight <= right + t.clip_tolerance_px;
-      const bounded = a.matches(q.clip_bounds), x = !ellipsis && !marquee && (bounded || /^(hidden|clip)$/u.test(s.overflowX)), y = bounded || /^(hidden|clip)$/u.test(s.overflowY), out = z => { const l = withinScroll ? Math.max(z.left, scrollLeft) : z.left, r = withinScroll ? Math.min(z.right, scrollRight) : z.right; return (x && r > l && (l < left - t.clip_tolerance_px || r > right + t.clip_tolerance_px)) || (y && (z.top < top - t.clip_tolerance_px || z.bottom > bottom + t.clip_tolerance_px)); }, escaped = r.rs.some(out) && glyphs(r).some(out);
-      const scrollExcess=(!ellipsis&&!marquee&&/^(hidden|clip)$/u.test(s.overflowX)&&a.scrollWidth>a.clientWidth+t.clip_tolerance_px)||(/^(hidden|clip)$/u.test(s.overflowY)&&a.scrollHeight>a.clientHeight+t.clip_tolerance_px), scaled=s.transform!=='none'||[...a.children].some(e=>css(e).transform!=='none');
+      const bounded = a.matches(q.clip_bounds), x = !ellipsis && !inMarquee && (bounded || /^(hidden|clip)$/u.test(s.overflowX)), y = bounded || /^(hidden|clip)$/u.test(s.overflowY), out = z => { const l = withinScroll ? Math.max(z.left, scrollLeft) : z.left, r = withinScroll ? Math.min(z.right, scrollRight) : z.right; return (x && r > l && (l < left - t.clip_tolerance_px || r > right + t.clip_tolerance_px)) || (y && (z.top < top - t.clip_tolerance_px || z.bottom > bottom + t.clip_tolerance_px)); }, escaped = r.rs.some(out) && glyphs(r).some(out);
+      const scrollExcess=(!ellipsis&&!inMarquee&&/^(hidden|clip)$/u.test(s.overflowX)&&a.scrollWidth>a.clientWidth+t.clip_tolerance_px)||(/^(hidden|clip)$/u.test(s.overflowY)&&a.scrollHeight>a.clientHeight+t.clip_tolerance_px), scaled=s.transform!=='none'||[...a.children].some(e=>css(e).transform!=='none');
       if ((x || y) && (escaped || (scrollExcess&&!scaled&&a===r.e))) { const key = sel(r.e) + '|' + sel(a); if (!clippedSeen.has(key)) { clippedSeen.add(key); clipped.push(pack(r.e, r.text, '文字越出画布、卡片或裁剪容器: ' + sel(a), { clipSelector: sel(a), clipRect: rect(b), scrollWidth:a.scrollWidth,clientWidth:a.clientWidth,scrollHeight:a.scrollHeight,clientHeight:a.clientHeight }, r.r)); } } }
     if (!exposed.has(r)) continue; const rx = /(?<![\p{L}\p{N}_])(?:TODO|undefined|NaN|null|lorem)(?![\p{L}\p{N}_])|\{\{|\uFFFD/giu; let match;
     while ((match = rx.exec(r.text))) placeholders.push(pack(r.e, r.text.slice(Math.max(0, match.index - 75), match.index + match[0].length + 90), '可见正文中的占位词或损坏字符', { match: match[0] }, r.r)); }
@@ -102,13 +118,19 @@ window.scanGlance = config => {
   }
   const dateSeen = new Set(), datePattern = /(?:19|20)\d{2}(?:[年./-]\d{1,2})?(?:[月./-]\d{1,2}日?)?|\d{1,2}月\d{1,2}日|\d{1,2}:\d{2}/u;
   for (const [e, pieces] of groups) { const text = norm(pieces.join(' ')), rx = /最新|截至|更新时间|数据时间|今日|当前/gu; let match;
-    while ((match = rx.exec(text))) { const context = text.slice(Math.max(0, match.index - 70), match.index + 110); if (!datePattern.test(context) || dateSeen.has(context)) continue; dateSeen.add(context); dates.push(pack(e, context, '原文包含时点词及邻近日期，需按文章语义核对')); } }
+    while ((match = rx.exec(text))) {
+      const context = text.slice(Math.max(0, match.index - 70), match.index + 110);
+      if (e.closest('#rules-body') && !/^(?:最新|截至|更新时间|数据时间|今日|当前)[：:\s]*(?:20\d{2}|\d{1,2}月\d{1,2}日)/u.test(text.slice(match.index))) continue;
+      if (match[0] === '截至' && location.pathname === '/live/agents/' && e.closest('#hours,#estimate,#settings,#hooks,#talk') && !/只记到/u.test(context)) continue;
+      if (!datePattern.test(context) || dateSeen.has(context)) continue;
+      dateSeen.add(context); dates.push(pack(e, context, '原文包含时点词及邻近日期，需按文章语义核对'));
+    } }
   const fullText = e => norm((textMap.get(e) || []).join(' ')), headings = new Map();
   for (const e of body.querySelectorAll('h1,h2,h3')) { const text = fullText(e); if (!text || !visible(e)) continue; if (!headings.has(text)) headings.set(text, []); headings.get(text).push(e); }
   for (const [text, es] of headings) if (es.length > 1) duplicateHeadings.push(pack(es[0], text, '可见标题原文相同', { count: es.length, selectors: es.map(sel), rects: es.map(e => rect(e.getBoundingClientRect())) }));
   const parents = new Map(); for (const e of body.querySelectorAll('a,article,li,section')) { const text = fullText(e); if (text.length <= t.duplicate_card_chars || !visible(e)) continue; if (!parents.has(e.parentElement)) parents.set(e.parentElement, new Map()); const map = parents.get(e.parentElement), key = e.tagName + '\u0000' + text; if (!map.has(key)) map.set(key, []); map.get(key).push(e); }
   for (const map of parents.values()) for (const es of map.values()) if (es.length > 1) duplicateCards.push(pack(es[0], fullText(es[0]), '同父、同类型卡片完整可见文字相同', { count: es.length, selectors: es.map(sel), rects: es.map(e => rect(e.getBoundingClientRect())) }));
-  for (const e of new Set([...texts.map(r => r.e), ...body.querySelectorAll('img')])) { if (!visible(e)) continue; const b = e.getBoundingClientRect(); if (b.left >= -t.clip_px && b.right <= vw + t.clip_px) continue;
+  for (const e of new Set([...texts.map(r => r.e), ...body.querySelectorAll('img')])) { if (!visible(e) || marquee(e) || e.matches('img.piece__glow[aria-hidden="true"]')) continue; const b = e.getBoundingClientRect(); if (b.left >= -t.clip_px && b.right <= vw + t.clip_px) continue;
     const probes = texts.filter(r => r.e === e).flatMap(r => r.rs); if (e.tagName === 'IMG') probes.push(b); if (!probes.some(q => { const p = paint(q, e); return p && p.right > 0 && p.left < vw; })) continue;
     let scrollable = false; for (let a = e; a && a !== body; a = a.parentElement) if (/^(auto|scroll)$/u.test(css(a).overflowX) && a.scrollWidth > a.clientWidth + t.clip_px) scrollable = true;
     if (!scrollable) overflowElements.push(pack(e, texts.filter(r => r.e === e).map(r => r.text).join(' ') || e.alt || '', '可见正文或图片元素越出页面左右范围')); }
