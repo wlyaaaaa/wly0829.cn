@@ -8,7 +8,7 @@
 .ag-chip--all { --host: #57564f; }
 
 .ag-scores { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.ag-score { border: 1px solid var(--tp-line); border-radius: 12px; overflow: hidden; background: #fff; }
+.ag-score { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; border: 1px solid var(--tp-line); border-radius: 12px; overflow: hidden; background: #fff; }
 .ag-score > header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; padding: 7px 16px; background: var(--host); color: #fff; }
 .ag-score > header > span { font-family: var(--black); font-size: 19px; letter-spacing: .02em; }
 .ag-score > header small { font-size: 12.5px; opacity: .92; }
@@ -23,7 +23,7 @@
 .ag-score > header a.ag-rulever:hover { text-decoration-color: #fff; }
 .ag-score > header .ag-rule-mismatch { color: #34260b; background: #ffe5aa; border-radius: 3px; padding: 0 3px; white-space: nowrap; }
 .ag-rule-part { white-space: nowrap; }
-.ag-score__main { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px 6px 18px; }
+.ag-score__main { display: flex; flex-wrap: wrap; align-items: center; align-self: start; gap: 12px; padding: 14px 16px 6px 18px; }
 .ag-score__main > div { flex: 1 1 min-content; }
 .ag-score__main .tp-ring { flex: none; }
 .ag-score__word { margin: 0 0 4px; font-family: var(--black); font-size: clamp(22px, 3.2vw - 6px, 40px); line-height: 1.1; text-wrap: balance; }
@@ -70,6 +70,8 @@
 /* 超时原因：图例在标题下面，柱子行距放宽，和右边“三种估法”分量匀一些 */
 .ag-reasons { gap: 20px; margin-top: 16px; }
 .ag-reasons .tp-bar__track { height: 22px; }
+.ag-reason-head small { display: inline-block; margin-left: 0; text-wrap: balance; }
+.ag-perhost, .ag-say { text-wrap: pretty; }
 .ag-bases { display: grid; gap: 8px; margin: 10px 0; }
 .ag-bases p { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 12px; border: 1px dashed var(--tp-line); border-radius: 9px; font-size: 14px; }
 .ag-est2 .ag-base .tp-bar { grid-template-columns: 164px minmax(0, 1fr) 72px; }
@@ -127,9 +129,8 @@
 .ag-hooktotals { display: grid; grid-template-columns: 118px repeat(6, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 0 0 10px; }
 .ag-hooktotal { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; margin: 0; font-size: 15px; line-height: 24px; color: #3d3d3a; }
 .ag-hooktotal .tp-hostname { padding-left: 10px; border-left: 4px solid var(--host); }
-.ag-hooktotal > span:not(.tp-hostname) { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.ag-hooktotal > span:not(.tp-hostname) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ag-hooktotal [data-num] { font-family: var(--black); }
-#hooks { padding-inline: clamp(12px, 4vw - 24px, 24px); }
 .ag-hooktable { table-layout: fixed; }
 .ag-hooktable tr[id] { scroll-margin-top: calc(var(--bar-bottom) + 16px); }
 .ag-hooktable thead th:first-child { width: clamp(96px, 10vw, 112px); }
@@ -153,10 +154,15 @@
 .ag-heat--none, .ag-heat-note { font-size: 12.5px; color: var(--muted); }
 .ag-heat-note { align-self: center; font-weight: 400; }
 .ag-heat-copy { grid-column: 1 / -1; padding-left: 6px; font-weight: 400; }
+#hooks-start .ag-heat-copy { text-align: left; }
+#hooks-start .ag-heat-note { text-align: left; }
 .ag-heat:has(.ag-heat-copy) button { align-content: start; }
 .ag-hooktable tr:has(.ag-heat-copy) td { vertical-align: top; }
 #hooks-push td { padding-inline: 12px; border-left: 2px solid var(--tp-hair); font-size: clamp(12px, 1.25vw, 14px); }
 @media (max-width: 1024px) {
+  .ag-pick { flex-wrap: nowrap; gap: 2px; }
+  .ag-pick button { padding-inline: 7px; white-space: nowrap; }
+  .ag-est > :last-child .tp-chart text:not([style]) { font-size: 17px; }
   .ag-hooktotals { grid-template-columns: 104px repeat(6, max-content) minmax(0, 1fr); }
   .ag-hooktable thead th:first-child { width: 82px; }
   .ag-hooktable th:first-child { padding-inline: 6px; }
@@ -180,7 +186,7 @@
 .ag-heat--none .ag-errorstatus { display: block; margin-top: 4px; font-size: inherit; }
 .ag-detailrow > td { padding: 14px 16px 18px !important; background: #f8f8f5; }
 .ag-hooks { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; }
-section > .ag-hooks { align-items: start; }
+#hooks > section { margin-top: 18px; }
 .ag-hook { padding: 12px 14px; border: 1px solid var(--tp-line); border-left: 4px solid var(--host); border-radius: 10px; background: #fff; }
 .ag-hook h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 15.5px; }
 .ag-truncate { display: inline-block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
