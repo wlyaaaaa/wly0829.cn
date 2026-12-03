@@ -3,6 +3,8 @@
   const U = window.LiveUI, R = window.LiveRuns, { esc } = U;
   const entries = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
   const OPENING = '/live/agents/opening/';
+  // 卡底“钩子 ›”：智能体页的钩子那一块（id="hooks"）
+  const HOOKS = '/live/agents/#hooks';
   const items = value => Array.isArray(value) ? value : [];
   const count = value => typeof value === 'number' && value >= 0;
   const num = value => count(value) ? esc(value) : '<span class="fog__text" aria-label="加载中">··</span>';
@@ -21,15 +23,21 @@
     const start = dayStart(now), t = Date.parse(now) || Date.now();
     const x = at => Math.max(0, Math.min(100, (at - start) / DAY_MS * 100)), here = x(t);
     let lastFailed = -Infinity, staggered = false;
-    const dots = points.map(p => {
-      const position = x(Date.parse(p.at));
+    // 点挨得近时，每个能点的点只认到左右相邻点一半为止的范围（M1202）：点哪个点的中心就进哪个点的记录，点的大小、位置、颜色不变。
+    // --gl、--gr 是到左右相邻点一半的距离，按时间条宽的百分数给，样式里换成像素；同一位置的几个点算一处，最边上的点不限
+    const placed = points.map(p => Number(x(Date.parse(p.at)).toFixed(2)));
+    const spots = [...new Set(placed)].sort((a, b) => a - b);
+    const reach = position => { const i = spots.indexOf(position);
+      return `;--gl:${i > 0 ? ((position - spots[i - 1]) / 2).toFixed(3) : 100};--gr:${i < spots.length - 1 ? ((spots[i + 1] - position) / 2).toFixed(3) : 100}`; };
+    const dots = points.map((p, index) => {
+      const position = placed[index], linked = typeof p.href === 'string' && p.href.startsWith('/live/');
       if (p.kind === 'bad') {
         staggered = Math.abs(position - lastFailed) < 2 && !staggered;
         lastFailed = position;
       }
-      const attrs = `class="b6-tb__dot" data-kind="${p.kind}" style="left:${position.toFixed(2)}%"${p.kind === 'bad' && staggered ? ' data-closely-spaced' : ''}`;
+      const attrs = `class="b6-tb__dot" data-kind="${p.kind}" style="left:${position.toFixed(2)}%${linked ? reach(position) : ''}"${p.kind === 'bad' && staggered ? ' data-closely-spaced' : ''}`;
       const tip = p.tip ? ` title="${esc(p.tip)}" aria-label="${esc(p.tip)}"` : ' aria-hidden="true"';
-      return typeof p.href === 'string' && p.href.startsWith('/live/') ? `<a ${attrs} href="${esc(route(p.href))}"${tip}></a>` : `<i ${attrs}${tip}></i>`;
+      return linked ? `<a ${attrs} href="${esc(route(p.href))}"${tip}></a>` : `<i ${attrs}${tip}></i>`;
     }).join('');
     return `<div class="b6-tb" role="group" aria-label="${esc(label)}"><span class="b6-tb__from">0 点</span><span class="b6-tb__to">24 点</span>
       <div class="b6-tb__line">${dots}<span class="b6-tb__now" data-edge="${here < 19 ? 'start' : here > 77 ? 'end' : ''}" style="left:${here.toFixed(2)}%"><small>${offline ? '当时' : '现在'} ${esc(U.time(new Date(t).toISOString()))}</small></span></div></div>`;
@@ -57,6 +65,49 @@
   // 工时按实际干活的时间算（本人 11-24 13:55 选 A，M728）：后台给了 today.activity（和智能体页“三家干了多少”同一份）就用它的 actual_minutes，没给照旧
   const HOST_COLOR = { claude: '#e8913f', codex: '#16a6c4', antigravity: '#7a63e8' };
   const hoursOf = m => count(m) ? m / 60 : null;
+  // 工时的舍法照智能体页“三家干了多少”（agents/hours.js 的 scope），两页的数才对得上（M728、M839）：先把每家按分项（普通对话、子代理、
+  // 自动任务、没分出类的）各舍到 0.1 小时，横加成这家，再竖加成合计。两边各写一份是暂时的，等两边都上线再合成一个共用函数。
+  // parts、display 的单位是 0.1 小时；total 为 null 是后台没给（缺数），0 是后台确认没干活。
+  const WORK_KINDS = [['conversation', '普通对话'], ['subagent', '子代理'], ['automatic', '自动任务']];
+  const finite = v => typeof v === 'number' && Number.isFinite(v);
+  const addUp = values => values.reduce((sum, value) => sum + (value ?? 0), 0);
+  function workSplit(x, hosts = []) {
+    const total = finite(x?.actual_minutes) ? x.actual_minutes : null, split = !!x?.by_activity && typeof x.by_activity === 'object';
+    const kinds = Object.fromEntries(WORK_KINDS.map(([k]) => [k, finite(x?.by_activity?.[k]?.actual_minutes) ? x.by_activity[k].actual_minutes : null]));
+    const rest = total == null ? 0 : !split ? total : finite(x.unclassified_minutes) ? x.unclassified_minutes : 0;
+    const parts = Object.fromEntries(Object.entries({ ...kinds, rest }).map(([k, v]) => [k, v == null ? null
+      : hosts.length && hosts.every(host => host.parts[k] != null) ? addUp(hosts.map(host => host.parts[k])) : Math.round(v / 6)]));
+    const reconciled = Math.abs(addUp(Object.values(kinds)) + rest - total) < 1e-6;
+    return { total, kinds, split, display: split && reconciled ? addUp(Object.values(parts)) : Math.round(total / 6), parts };
+  }
+  // 写成几小时，照智能体页：后台确认的 0 写“0”，其余一位小数
+  const workHours = s => s.display === 0 && s.total === 0 ? '0'
+    : (s.display / 10).toLocaleString('zh-CN', { minimumFractionDigits: s.display < 1000 ? 1 : 0, maximumFractionDigits: 1 });
+  // 每家今天的时间带（本人 12-03 AGENTCARD1203 选 B、AGENTBAND1203 选 A）：后台 activity.time_band.<家> = [[对话分钟, 自动任务分钟], …]，
+  // 第 0 格是北京时间 0 点起的一刻钟，到 as_of 所在那格为止；几个同时在干的分钟叠加，对话含它派出去的子代理。
+  // 某家没给是这家暂缺，整个 {} 是三家都暂缺（不画成全 0）；旧包根本没有 time_band 就不画带子，卡跟原来一样。
+  // 柱高三家用同一把尺：今天三家里最高那一格当满高，满高至少按 15 分钟算，干得少时柱子不会显得很高，三家能互相比；
+  // 高度按分钟数的平方根算（一格 60 分钟、一格 10 分钟，后者也有满高的四成，不会贴着底线看不见），谁高谁矮不变，准数悬停柱子看。
+  const SLOT_MIN = 15, SLOTS = 96;
+  const slotMinutes = value => finite(value) && value > 0 ? value : 0;
+  function bandView(act, ids, { now, offline }) {
+    const raw = act?.time_band;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const asOf = R.timed(act.as_of) ? Date.parse(act.as_of) : null;
+    const start = R.timed(act.window_start) ? Date.parse(act.window_start) : asOf != null ? dayStart(act.as_of) : dayStart(now);
+    const hosts = Object.fromEntries(ids.map(id => [id, Array.isArray(raw[id])
+      ? raw[id].slice(0, SLOTS).map(slot => [slotMinutes(slot?.[0]), slotMinutes(slot?.[1])]) : null]));
+    const given = Object.values(hosts).filter(Boolean);
+    const top = Math.max(SLOT_MIN, ...given.flat().map(([talk, auto]) => talk + auto));
+    const at = ms => Math.max(0, Math.min(100, (ms - start) / DAY_MS * 100));
+    // 柱子画到这一轮读数那一刻为止（as_of 所在那格只画到 as_of）；竖线在线时标此刻，断线或数不是今天的标读数那一刻
+    const end = asOf != null ? at(asOf) : Math.min(100, Math.max(0, ...given.map(slots => slots.length)) / SLOTS * 100);
+    const t = Date.parse(now), today = !offline && Number.isFinite(t) && dayStart(now) === dayStart(new Date(start).toISOString());
+    const line = today ? Math.max(end, at(t)) : end;
+    const lineAt = start + line / 100 * DAY_MS;
+    return { hosts, top, start, end, line, any: given.length > 0,
+      label: `${offline ? '当时' : today ? '现在' : '截至'} ${U.time(new Date(lineAt).toISOString())}` };
+  }
   function agentsView(d, { now, offline }) {
     const today = d.today && typeof d.today === 'object' ? d.today : null, total = today?.total || {};
     const act = today?.activity && typeof today.activity === 'object' ? today.activity : null;
@@ -66,6 +117,19 @@
       const query = [!offline && 'hours=today', family && 'family=' + family].filter(Boolean).join('&');
       return `/live/agents/${query ? '?' + query : ''}#hours`;
     };
+    // 各家和三家合计的小时数：取 activity 里跟智能体页选“今天”同一段（有 periods 用 periods.today），用上面同一种舍法，两页写的数一样。
+    // 合计跟智能体页“全部”一列一样：有数的几家都分了项，就把各家舍好的分项加起来。
+    // 整份 activity 没到（后台这一轮工时块没送到、在预热、旧包）就是缺数：不拿 providers 里的登记工时顶上来（那是另一本账，本人 11-24 定按实际干活算，
+    // WORKHOURS1124 选 A），大字写缺数那句，三家写“工时统计暂缺”，跟智能体页一样（M728 对账报告第 5 节）。
+    const ids = Object.keys(entries);
+    const period = act ? (act.periods && typeof act.periods === 'object' ? act.periods.today : act) : null;
+    const hostWork = Object.fromEntries(ids.map(id => [id, workSplit(period?.hosts?.[id])]));
+    const measured = Object.values(hostWork).filter(s => s.total != null);
+    const totalWork = workSplit(period?.total, measured.every(s => s.split) ? measured : []);
+    // 哪几类没读到，判法照智能体页（agents/hours.js，M728）：后台对 Claude、Codex 某一类没有记录也给 null，单看某家某类是 null 不算；
+    // 今天这段和“全部”那段三家合计里这一类都是 null，才算这一类没读到（回包没有 periods.all 时只看今天这段）
+    const nil = q => k => !!q?.total?.by_activity && typeof q.total.by_activity === 'object' && !finite(q.total.by_activity[k]?.actual_minutes);
+    const lack = act ? WORK_KINDS.filter(([k]) => nil(period)(k) && nil(act.periods?.all || period)(k)).map(([, label]) => label) : [];
     const rows = Object.entries(entries).map(([key, name]) => {
       const p = items(d.providers).find(x => x.id === key) || { id: key, name, status: 'missing' };
       const t = items(today?.providers).find(x => x.id === key) || null, last = t?.last_at || {};
@@ -79,14 +143,14 @@
         round: busy.map(i => i.round).find(r => count(r) && r > 0) || null, fixHref: R.runPage(fix.href) || null,
         workHref: workHref(key),
         // “上次”：这一家今天的数是证实的 0 时，用 last_at 里对应那一项（工时没有就看开工）
-        today: t ? { hours: hoursOf(act ? act.hosts?.[key]?.actual_minutes : t.actual_minutes), starts: t.starts, said: t.messages, last: last.work || last.starts || null } : null };
+        today: t ? { work: hostWork[key], starts: t.starts, said: t.messages, last: last.work || last.starts || null } : null };
     });
     // 叠加的小时数一天能过 24：算出“今天到现在几小时里平均同时几个在干”，写在大字旁边，一眼看得出数合不合理（主控 11-26 03:50）
-    const sumHours = hoursOf(act ? act.total?.actual_minutes : total.actual_minutes);
+    const sumHours = act ? hoursOf(act.total?.actual_minutes) : null;
     const span = act ? (Date.parse(act.as_of) - Date.parse(act.window_start)) / 3600000 : NaN;
     const dateLabel = offline ? (date ? R.todayLabel(date).replace(/^今天\s*/, '') : '') : R.todayLabel(date);
-    return { rows, date: dateLabel, workAt, workHref: workHref(),
-      hours: sumHours, together: sumHours > 0 && span >= .25 ? sumHours / span : null, said: total.messages, noToday: !today, at: time(d.at) };
+    return { rows, date: dateLabel, workAt, workHref: workHref(), band: bandView(act, ids, { now, offline }),
+      work: totalWork, lack: totalWork.total == null ? [] : lack, together: sumHours > 0 && span >= .25 ? sumHours / span : null, said: total.messages, noToday: !today, noActivity: !!today && !act, at: time(d.at) };
   }
   // 首页 AI 账本卡：新账起（后台清零重算，从正式生效那一刻算），AI 在跟几件、今天到日子、跟得最久、新账起进了结。
   // 取数照数据约定 §11：data.ledger.new_ledger = {started_at, open, opened, closed, due, overdue, next_due, opened_7d?, closed_7d?}，每个数 {count, href}；
@@ -512,13 +576,15 @@
         }
         return `<span class="b6-chip" data-kind="off">${row.status === 'ignored' ? `${own}定了不管` : '没数据'}</span>`;
       };
-      const hours = x => count(x) ? (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10) : null;
-      const noWork = t => (t.hours === 0 || t.hours == null && t.said === 0) && t.starts === 0;
-      const displayed = v.rows.map(({ today }) => today && (noWork(today) ? 0 : hours(today.hours)));
-      const rawSum = v.rows.reduce((sum, row) => sum + (row.today?.hours ?? 0), 0);
-      // 三家原值能对账时，卡头与各家显示值一起取整。读数缺项或原值不一致时保留账面总数。
-      const displayTotal = displayed.every(count) && count(v.hours) && Math.abs(rawSum - v.hours) < 1e-8
-        ? Math.round(displayed.reduce((sum, value) => sum + value, 0) * 10) / 10 : hours(v.hours);
+      // 几小时：跟智能体页选“今天”写的一样；后台没给（缺数）是 null
+      const hours = s => s && s.total != null ? workHours(s) : null;
+      // 后台明确给了 0、也没登记开工才是“还没开工”；后台没给的是缺数，写“工时统计暂缺”，不当没开工（M839）
+      const noWork = t => t.work.total === 0 && t.starts === 0;
+      const totalHours = hours(v.work);
+      // 有一类没读到时，大数前面标灰色“至少”，大字下面一句写明这个数只算了读到的、缺哪几类、什么时候补上，免得读成全天的数；
+      // 说法跟智能体页“干了多少”那句一样，只是开头用“这个数”（卡上只有一个大数）。平均同时几个在干这句也照智能体页先不写（M728、M1340）
+      const lack = v.lack.length > 0, what = `三家的${v.lack.join('、')}`;
+      const gapNote = lack ? `<p class="b6-muted">${esc(`这个数只算了${offline ? '当时' : ''}读到的；${offline ? `${what}没读到：这块没存下来，连上后补上。` : `${what}这一轮没读到，下一轮读到会自动补上。`}`).replace('这一轮没读到', '<span style="white-space:nowrap">这一轮没读到</span>')}</p>` : '';
       // 回包里的版号是采集时的比较依据。规则页展示网站另行发布的正文。
       const ruleVersion = typeof d.rule_version === 'string' && /^E[1-9]\d*$/.test(d.rule_version) ? esc(d.rule_version) : '';
       const ruleAt = Number.isFinite(Date.parse(d.at)) ? U.time(d.at) : '';
@@ -529,25 +595,55 @@
       ]);
       const opening = options.openingHref || OPENING;
       const openingLink = homeSafe(opening) ? `<a class="b6-go" href="${esc(route(opening))}">${wrapPhrases(['开场页', U.withChevron('三家')])}</a>` : wrapPhrases(['开场页', '三家']);
+      const saidText = (n, verb) => count(n)
+        ? link('/live/agents/#talk', U.withChevron(`${own}${verb} ${num(n)} 句`)) : `${own}说的句数暂缺`;
       const work = row => {
         const t = row.today;
-        if (!t) return `<span class="b6-host__work">${v.noToday ? '' : `${offline ? '当时' : '今天'}的数 ${num(null)}`}</span>`;
-        // 小时没读到、也没登记开工、你也没跟它说话：今天就是没干活，照别家没开工那样写，不留一个空着的“ 小时”（M839）
+        if (!t) return '<span class="b6-host__work">工时统计暂缺</span>';
         if (noWork(t)) return `<a class="b6-host__work" href="${esc(route(row.workHref))}">${wrapPhrases([`${offline ? '当时' : '今天'}还没开工${t.last ? '' : ' ›'}`, t.last && `上次 ${esc(U.date(t.last))} ›`])}</a>`;
         // “开工 N 件”是报了估时登记开工的件数，跟前面实际在干的小时数不是一回事（Codex 26 小时、开工 0 件），本人 11-26 04:27 选 A 去掉
-        const said = `${own}说 ${num(t.said)} 句`;
-        return `<span class="b6-host__work"><a href="${esc(route(row.workHref))}">${U.withChevron(`${num(hours(t.hours))} 小时`)}</a>&emsp;${count(t.said) ? link('/live/agents/#talk', U.withChevron(said)) : said}</span>`;
+        const shown = hours(t.work);
+        return `<span class="b6-host__work"><a href="${esc(route(row.workHref))}">${U.withChevron(shown == null ? '工时统计暂缺' : `${esc(shown)} 小时`)}</a>&emsp;${saidText(t.said, '说')}</span>`;
       };
+      const saidAll = saidText(v.said, '说了');
       // 平均同时几个在干：不到 10 写一位小数
       const together = x => x >= 10 ? Math.round(x) : Math.round(x * 10) / 10;
+      // 每家那一行下面的时间带：每一刻钟一根小柱，下面深色是对话、上面浅色是自动任务，总高是两样加起来；绿竖线只画在带子里，到名字那行断开。
+      // 带子点了跟这一行的小时数去同一处（智能体页“三家干了多少”，选好今天、只亮这一家）
+      const b = v.band;
+      const clock = i => i >= SLOTS ? '24:00' : U.time(new Date(b.start + i * SLOT_MIN * 60000).toISOString());
+      const mins = m => m >= 1 ? `${Math.round(m)} 分钟` : '不到 1 分钟';
+      // 三家都没给时不在每家下面各写一遍，只在三家下面写一行（见 axis）
+      const band = row => {
+        if (!b?.any) return '';
+        const slots = b.hosts[row.id];
+        if (!slots) return `<span class="b6-band b6-band--gap">时间带暂缺：${offline ? '这块没存下来，连上后补上' : '这一轮没读到，下一轮补上'}。</span>`;
+        const bars = slots.map(([talk, auto], i) => {
+          const sum = talk + auto;
+          if (!sum) return '';
+          const tip = [`${clock(i)}–${clock(i + 1)}`, talk && `对话 ${mins(talk)}`, auto && `自动任务 ${mins(auto)}`].filter(Boolean).join(' · ');
+          return `<i style="left:${(i / SLOTS * 100).toFixed(3)}%;height:${(Math.sqrt(sum / b.top) * 100).toFixed(1)}%;--talk:${(talk / sum * 100).toFixed(1)}%" title="${esc(tip)}"></i>`;
+        }).join('');
+        return `<a class="b6-band" href="${esc(route(row.workHref))}" aria-label="${esc(`${row.name} ${offline ? '当时' : '今天'}几点在干`)}">`
+          + `<span class="b6-band__bars" style="--end:${b.end.toFixed(2)}%">${bars}</span><i class="b6-band__now" style="left:${b.line.toFixed(2)}%"></i></a>`;
+      };
+      // 三条带子下面一行刻度（跟带子同宽、两端对齐），竖线接下来、底下写“现在 HH:MM”；竖线贴着刻度字时只画到刻度线，不穿过字。图例在刻度下面靠右
+      const near = b && [[0, 4.5], [25, 2], [50, 2], [75, 2], [100, 5]].some(([p, w]) => Math.abs(b.line - p) < w);
+      const axis = b?.any ? `<div class="b6-band-axis" aria-hidden="true">${[[0, '0 点'], [25, '6'], [50, '12'], [75, '18'], [100, '24 点']]
+        .map(([p, text]) => `<span style="left:${p}%">${text}</span>`).join('')}<i class="b6-band-axis__now" style="left:${b.line.toFixed(2)}%"${near ? ' data-short' : ''}></i>`
+        + `<small style="left:${b.line.toFixed(2)}%" data-edge="${b.line < 7 ? 'start' : b.line > 93 ? 'end' : ''}">${esc(b.label)}</small></div>`
+        + '<p class="b6-band-legend"><span><i></i>深色＝对话</span><span><i data-kind="auto"></i>浅色＝自动任务</span></p>'
+        : b ? `<p class="b6-band-none">三家的时间带暂缺：${offline ? '这块没存下来，连上后补上' : '这一轮没读到，下一轮补上'}。</p>` : '';
       return { tone, head: cardTitle('智能体', href, tone, status) + `<span class="b6-date">${esc(v.date)}</span>`, body:
         // 后台这一块没给今天的数（today 为空）：不画“··”免得像还在加载，写明没送到、最近一次是几点读到的（主持 11-24 06:12）
         (v.noToday ? `<div class="b6-big"><strong>${offline ? '当时的工时没有记录' : '今天的数还没送到'}</strong>${v.at ? `<span class="b6-big__aside">最近一次记录于 ${esc(v.at)}</span>` : ''}</div>`
+          // 今天的数来了、工时统计（activity）这一块没到：写缺数那句，不写“0 小时”，话照智能体页（M728）
+          : v.noActivity ? `<div class="b6-big"><strong>${offline ? '工时统计没读到：这块没存下来，连上后补上。' : '工时统计这一轮没读到，下一轮读到会自动补上。'}</strong><span class="b6-big__aside">${saidAll}</span></div>`
           // 这句点进智能体页“三家干了多少”那块（#hours），时间直接选“今天”和这里对得上（?hours=today），不预先选哪一家（M738）
           // 小时数是叠加的（同时在干的分别算），写明“叠加”，旁边小字“平均同时 N 个在干”，一天过 24 小时也看得懂（主控 11-26 03:50 点名）
-          : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${offline ? homeUnit(reading) + ' ' : '今天'}三家叠加干了 ${U.withChevron(`<em>${num(displayTotal)}</em> 小时`)}</a></strong><span class="b6-big__aside">${wrapPhrases([v.together && `平均同时 ${esc(together(v.together))} 个在干`, count(v.said) ? link('/live/agents/#talk', U.withChevron(`${own}说了 ${num(v.said)} 句`)) : `${own}说了 ${num(v.said)} 句`])}</span></div>`) + `
-        <ul class="b6-hosts">${v.rows.map(row => `<li class="b6-host" style="--host:${row.color}"><a class="b6-host__name" href="${esc(route(row.workHref))}"><i aria-hidden="true"></i>${esc(row.name)}</a>${chip(row)}${work(row)}</li>`).join('')}</ul>
-        <p class="b6-foot b6-foot--split"><span>${ruleSample}</span>${openingLink}</p>` };
+          : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${offline ? homeUnit(reading) + ' ' : '今天'}${totalHours == null ? U.withChevron('三家工时统计暂缺') : `三家叠加干了 ${U.withChevron(`${lack ? '<small>至少</small> ' : ''}<em>${esc(totalHours)}</em> 小时`)}`}</a></strong><span class="b6-big__aside">${wrapPhrases([!lack && v.together && `平均同时 ${esc(together(v.together))} 个在干`, saidAll])}</span></div>${gapNote}`) + `
+        <ul class="b6-hosts${b?.any ? ' b6-hosts--band' : ''}">${v.rows.map(row => `<li class="b6-host" style="--host:${row.color}"><a class="b6-host__name" href="${esc(route(row.workHref))}"><i aria-hidden="true"></i>${esc(row.name)}</a>${chip(row)}${work(row)}${band(row)}</li>`).join('')}</ul>${axis}
+        <p class="b6-foot b6-foot--split"><span>${ruleSample}</span>${openingLink}<a class="b6-go" href="${esc(route(HOOKS))}">钩子 ›</a></p>` };
     }
 
     // AI 自动任务账本卡（照“首页账本卡-v1”，本人 11-26 01:04 批照图施工）：欠着几件（大字）、放着几件 ›；今天要看的时间条；

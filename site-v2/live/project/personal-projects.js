@@ -135,7 +135,11 @@
     const m = d.readings, v = key => field(m[key], viewer), session = m.session?.value;
     const status = key => m[key]?.value == null ? unavailable : U.fieldText(m[key], viewer);
     const seconds = m.idle_seconds?.value, idle = Number.isFinite(seconds) ? `闲置 ${Math.floor(seconds / 60)} 分钟${seconds % 60 ? ` ${seconds % 60} 秒` : ''}启动` : '';
-    add('bubbles', '泡泡屏保', '开关、目标与这次常驻的实测状态。', `${idle ? `<p class="pp-idle">${idle} ${old(m.status)}</p>` : ''}
+    // 常驻程序停了以后，开关、快捷键、这次启动这些还是上次读到的样子：后台标了旧（q=stale）就在卡顶用灰色小字写一次几点读到的，醒目交给“旧了”签；同一时刻卡里不再重复写
+    const seen = metric => U.isStale(metric) && metric?.at ? `${date(metric.at)} 读到的` : '';
+    const was = ['status', 'enabled', 'hotkey', 'retry', 'session'].map(key => m[key]).find(seen);
+    const top = `${idle ? `<p class="pp-idle">${idle}${was ? '' : ` ${old(m.status)}`}</p>` : ''}${was ? `<p class="pp-muted">${seen(was)} ${old(was)}</p>` : ''}`;
+    add('bubbles', '泡泡屏保', '开关、目标与这次常驻的实测状态。', `${top}
       <div class="pp-stats">${stat('开关', status('enabled'))}${stat('快捷键', ({ 能: '已注册', 不能: '未注册' })[m.hotkey?.value] || status('hotkey'))}
       ${stat('出错后自己再试', status('retry'))}${stat('连续画面故障', n(m.consecutive_failures?.value), '次')}</div>
       <p>这次启动 ${session?.since ? `${date(session.since)} 起：试着放 ${n(session.attempts)} 次，出错 ${n(session.failures)} 次` : unavailable}</p>

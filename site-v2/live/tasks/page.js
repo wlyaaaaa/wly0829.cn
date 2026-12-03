@@ -18,7 +18,7 @@
   const hero = $('hero'), sections = new Map(), stamp = at => at ? `${U.date(at)} ${U.time(at)}` : U.collectionText();
   let viewer = 'public', page = null, rows = [], watch = null, cursor = null, query = p.get('q') || '', headline = '', now = null, coverageNote = '';
   let board = null, dataAt = null, batchAt = null, pick = p.get('group') || '', projectList = null, projectKey = '', generation = 0;
-  let runningReading = null, maintenanceRowsAt = null;
+  let runningReading = null, maintenanceRowsAt = null, statPick = maintenance ? '' : p.get('stat') || '';
   const taskLiveWords = new WeakMap();
   const { keepRowWords: keepTaskWords, keepWords, reading, readingNote: retainedNote } = window.AutomationPresentation;
   const readings = new Map();
@@ -58,6 +58,9 @@
     const said = [pick(t.problem?.reason), t.last?.result === 'warn' && pick(t.last.output), pick(t.output), pick(t.status_note), pick(t.why)].find(v => v && !/^(?:任务有当前问题|运行有异常|有 \d+ 件事要留意)$/.test(v));
     return said || '后台只标了要留意，没给具体原因，点进去看最近几次';
   }
+  // 列表那一行的原因只放第一句；后台把好几项状态用“；”拼成一长串时整段留在详情页，悬停也看得到（M1633）
+  const cut = v => typeof v === 'string' ? v.match(/^(.+?)[；;。](?=\s*\S)/su)?.[1] ?? v : v;
+  const firstSentence = v => typeof v?.text === 'string' && cut(v.text) !== v.text ? { ...v, text: cut(v.text) } : cut(v);
   const notRunningReason = t => ({ disabled: '停用', on_demand: '按需', never: '从没跑过' })[t.not_running_reason];
   // 看板：列名和列宽；每组的徽章、插画；不认识的组用通用齿轮和现成插画，按 id 固定分色
   const COLUMNS = [
@@ -158,6 +161,15 @@
     return { running: 'running', success: 'ok', never: 'never' }[t.state]
       || (['ok', 'failed'].includes(t.last?.result) ? t.last.result : 'unknown');
   }
+  // 页头数字格点了只看对应的任务，再点同一格回到全部（M350）。判法照后台算这几个数的口径，格里的数和筛出的行数对得上：
+  // 没写用途＝分在“用途未登记”；读到 Windows 设置＝scheduler_readable（没给看 source_readable）；要处理＝灯红黄或标了 scheduled_issue；新增、状态变化按 changes7 的 kind
+  const changeIds = kinds => new Set((page?.changes7 || []).filter(c => kinds.includes(c?.kind)).map(c => c.id));
+  const STAT = {
+    unregistered: { what: '没写用途', test: t => t.group === 'unregistered' }, readable: { what: '读到了 Windows 设置', test: t => (t.scheduler_readable ?? t.source_readable) === true },
+    running: { what: '已确认在跑', test: t => taskState(t) === 'running' }, added: { what: '新增', kinds: ['added'] }, changed: { what: '状态变化', kinds: ['disabled', 'enabled'] },
+    attention: { what: '要处理', test: t => ['red', 'yellow'].includes(t.level) || t.scheduled_issue === true },
+  };
+  const statKeep = () => { const s = page && STAT[statPick]; if (!s?.kinds) return s?.test || null; const ids = changeIds(s.kinds); return t => ids.has(t.id); };
   function task(t, coverage, retainedAt) {
     const detail = route(`/live/task/?id=${encodeURIComponent(t.id)}`), last = t.last, lastAt = last?.start || last?.end;
     const resultKey = last?.result || t.result || ({ failed: 'failed', running: 'running' })[t.state] || '';
@@ -184,8 +196,10 @@
       const failed = confirmedFailure(t), shownAt = failed ? last.end || lastAt : lastAt;
       const oldAt = Number.isFinite(Date.parse(t.last_read_at)) ? stamp(t.last_read_at) : '';
       const oldNext = oldAt && Number.isFinite(Date.parse(t.last_read_next_at)) ? `原定 ${nextAt(t.last_read_next_at)}（${oldAt} 的数）` : '';
+      // 常驻的任务出错停下时，右栏写“原定一直开着”，跟左边这次的状态分开（M1633）
+      const mode = MODE[t.mode] === '一直开着' && failed && state !== 'running' ? `原定${MODE[t.mode]}` : MODE[t.mode];
       const scheduled = state === 'disabled' ? '停用' : next ? nextAt(next) : oldNext
-        || (MODE[t.mode] || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t) || '—'));
+        || (mode || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t) || '—'));
       const triggerTitle = !next && Array.isArray(t.trigger_types) && t.trigger_types.length ? ` title="${esc(`触发方式：${t.trigger_types.join('、')}`)}"` : '';
       // 这轮未更新时，仍显示后端保留的上次结果及读数时刻。
       const shown = t.source_readable === false && !retainedResult(t) ? 'unread' : state === 'warn' ? 'warn' : lastState;
@@ -193,7 +207,8 @@
       const lastWord = shown === 'unread' ? '—' : shown === 'warn' ? lastState === 'warn' ? '部分完成' : shortStatus.warn
         : lastState === 'unknown' ? ended(last) ? '已结束，结果未确认' : state === 'disabled' ? '停用前结果不明' : unknownWhy(t) || shortStatus.unknown : shortStatus[lastState] || shortStatus.unknown;
       const lastTitle = shown === 'warn' ? ` title="${esc(warnWhy(t))}"` : '';
-      const why = (failed || shown === 'warn') && !hidden ? `<p class="lb-sub task-why">${U.fieldHtml(failed ? t.problem_reason ?? last.reason ?? t.why : warnWhy(t), { name: '原因', place: 'body', kind: viewer })}</p>` : '';
+      const showWhy = (failed || shown === 'warn') && !hidden, whyFull = showWhy ? failed ? t.problem_reason ?? last.reason ?? t.why : warnWhy(t) : undefined, whyLine = firstSentence(whyFull);
+      const why = showWhy ? `<p class="lb-sub task-why"${whyLine !== whyFull ? ` title="${esc(U.fieldText(whyFull, viewer))}"` : ''}>${U.fieldHtml(whyLine, { name: '原因', place: 'body', kind: viewer })}</p>` : '';
       const registeredPurpose = t.purpose ?? sentence;
       const purposeText = typeof registeredPurpose === 'string' ? registeredPurpose.split(/[。；，]/u, 1)[0].trim() : registeredPurpose;
       const purpose = !hidden && purposeText && (typeof purposeText !== 'string' || !/^(?:在跑|正在跑|到点没跑|已停用|停用|所需状态未读到)$/u.test(purposeText))
@@ -278,9 +293,9 @@
   }
   function drawGroup(s) {
     if (!s.groupRows) return;
-    const all = [...new Map([...s.groupRows, ...(s.loadedRows || [])].map(t => [t.id, t])).values()].filter(t => !s.preview.has(t.id));
+    const all = [...new Map([...s.groupRows, ...(s.keep ? [] : s.loadedRows || [])].map(t => [t.id, t])).values()].filter(t => !s.preview.has(t.id));
     const remaining = Math.max(all.length, s.size - s.preview.size);
-    const remote = s.remote && (s.loadedRows == null || s.cursor != null);
+    const remote = !s.keep && s.remote && (s.loadedRows == null || s.cursor != null);
     const flat = !remote && all.length === 1 && !U.shouldFold(remaining);
     const left = remaining - all.length;
     const main = s.groupRows.slice(0, s.preview.size);
@@ -317,7 +332,7 @@
       s.next.disabled = false; text.textContent = label;
       if (ticket === generation) {
         s.failed = revoked ? updating : !loaded;
-        drawGroup(s); L.lightUp([s.el]); taskWords();
+        if (s.keep && loaded) redraw(); else { drawGroup(s); L.lightUp([s.el]); taskWords(); }
       }
     }
   }
@@ -331,6 +346,8 @@
       page = null; rows = []; dataAt = null;
       waiting('加载中'); taskHead(null, false, true); return;
     }
+    // 后台更新前的旧回包也不展示已经退出名册的记录。
+    if (Array.isArray(d?.changes7)) d = { ...d, changes7: d.changes7.filter(c => c?.kind !== 'missing') };
     page = append ? { ...page, next: d.next } : d; const received = fixture && scope === 'ai-today' && d?.ai_today ? d.ai_today : d?.items ?? (d?.groups?.some(g => Array.isArray(g.items)) ? d.groups.flatMap(g => g.items || []) : maintenance && d ? [] : null);
     $('groups').dataset.audience = viewer;
     if (received == null) { waiting(U.collectionText('任务', d)); taskHead(); if (d != null) { groupsRead.done(false); changesRead.done(false); } return; }
@@ -341,7 +358,9 @@
       if (maintenance) maintenanceRowsAt = rows.length ? dataAt : null;
     }
     const shown = U.order(fixture ? rows.filter(t => (!project || t.project === project) && sp(t.name).toLowerCase().includes(query.toLowerCase())) : rows, attention, `tasks:${scope || ''}:${project || ''}:${query}`);
-    const groups = taskGroups(page, shown);
+    // 选了数字格时，分组里靠“加载更多”取回的行也算进去；还没取回的在本函数末尾去取（M350）
+    const keep = statKeep(), full = taskGroups(page, keep ? [...shown, ...[...sections.values()].flatMap(s => s.loadedRows || [])] : shown);
+    const groups = keep ? Object.assign(new Map([...full].map(([id, list]) => [id, list.filter(keep)])), { labels: full.labels }) : full;
     const labels = new Map((page?.groups || d?.groups || []).map(g => [g.id, g.name || g.label || g.id]));
     if (!board) { $('groups').replaceChildren(); board = window.LiveBoard.create($('groups'), { columns: COLUMNS }); }
     let cards = 0;
@@ -355,11 +374,12 @@
       const group = registeredGroup((page.groups || []).find(g => g.id === id));
       const groupName = group?.name || group?.label || group?.title || group?.text;
       const incomplete = page.next != null && page.next !== '' || page.task_list_complete === false || group?.q === 'partial' || maintenance && page.q !== 'ok';
-      const count = groupCount(group, list.length, incomplete), size = maintenance ? list.length : group?.total ?? group?.known_total ?? list.length;
+      const whole = full.get(id), wholeSize = maintenance ? whole.length : group?.total ?? group?.known_total ?? whole.length;
+      const count = keep ? `筛出 ${list.length} 项` : groupCount(group, list.length, incomplete), size = keep ? list.length : wholeSize;
       const gap = group?.gap || (group?.q === 'partial' && group?.total == null ? U.collectionText('这一组的件数', group) : '');
       const groupHidden = viewer === 'public' && groupName && typeof groupName === 'object' && (groupName.hidden || groupName.visibility === 'owner' || groupName.public === 'owner' || groupName.rewrite === 'pending') && groupName.text == null && groupName.value == null;
-      const s = sections.get(id); s.remote = Array.isArray(group?.items) && list.length < size; s.preview = new Set(list.slice(0, visible).map(t => t.id));
-      const bare = (maintenance || group?.total === 0) && !list.length; s.el.hidden = bare; if (!bare) cards++;
+      const s = sections.get(id); s.remote = Array.isArray(group?.items) && whole.length < wholeSize; s.keep = !!keep; s.preview = new Set(list.slice(0, visible).map(t => t.id));
+      const bare = (keep || maintenance || group?.total === 0) && !list.length; s.el.hidden = bare; if (!bare) cards++;
       const name = (typeof LOOK === 'undefined' || !Object.hasOwn(LOOK, id) ? null : LOOK[id].name) || groupName || groups.labels?.get(id) || labels.get(id) || (id === 'ai-today' ? '今天 AI 后台自动维护' : id === 'other' ? '其他' : id), status = U.status(group);
       s.label = `${sp(name)}（${count}）`;
       U.html(s.title, `<b>${keepGroupWords(U.fieldHtml(name, { name: '任务分组', place: 'label', kind: viewer }))}</b><span class="lb-card__count">${U.fieldHtml(count, { kind: viewer })}</span>${status.lamp}`);
@@ -389,8 +409,9 @@
     const rounds = maintenanceRounds(d);
     const noTasks = maintenance && (d.q !== 'ok' || rounds !== 0)
       ? '—'
-      : query ? '没有这个名字的任务' : maintenance ? `${project ? '这个项目' : ''}今天没有 AI 后台自动维护` : '没有任务';
+      : keep ? '名册里没有对应的任务' : query ? '没有这个名字的任务' : maintenance ? `${project ? '这个项目' : ''}今天没有 AI 后台自动维护` : '没有任务';
     let none = $('task-empty'); if (!none) { none = document.createElement('ul'); none.className = 'rows list'; none.id = 'task-empty'; $('groups').append(none); } none.hidden = cards > 0; U.list(none, empty(noTasks));
+    statChip(keep, groups, full);
     const ranges = Array.isArray(d.coverage) ? d.coverage : [];
     const wording = ranges.length ? ranges.map(c => c.text).filter(Boolean) : [d.coverage?.text].filter(Boolean);
     coverageNote = U.offline?.() ? [] : wording.flatMap(value => U.fieldText(value, viewer).match(/从 \d{2,4}-\d{2}(?:-\d{2})? 开始记/gu) || []);
@@ -408,11 +429,12 @@
     showChangeEmpty(changeEmpty);
     U.list($('changes'), changeEmpty ? empty(changeEmpty) : [...detailLock, ...(d.changes7 || []).map(c => ({
       key: c.id, cls: 'row row--flat',
-      html: `<span></span><div class="row__text"><p class="row__main"><a class="row__title" href="${esc(route(`/live/task/?id=${encodeURIComponent(c.id)}`))}">${keepTaskWords(U.fieldHtml(changeName(c) || '自动任务', { name: '自动任务', place: 'title', kind: viewer }))}</a><span class="row__meta">${keepTaskWords(U.nowrap({ added: '新增', disabled: '停用了', missing: '现在找不到', enabled: typeof c.label === 'string' && c.label || '又开启' }[c.kind] || '有变化'))} · ${U.nowrap(stamp(c.at))}</span></p>${changeDetail(c)}</div>`,
+      html: `<span></span><div class="row__text"><p class="row__main"><a class="row__title" href="${esc(route(`/live/task/?id=${encodeURIComponent(c.id)}`))}">${keepTaskWords(U.fieldHtml(changeName(c) || '自动任务', { name: '自动任务', place: 'title', kind: viewer }))}</a><span class="row__meta">${keepTaskWords(U.nowrap({ added: '新增', disabled: '停用了', enabled: typeof c.label === 'string' && c.label || '又开启' }[c.kind] || '有变化'))} · ${U.nowrap(stamp(c.at))}</span></p>${changeDetail(c)}</div>`,
     }))]);
     taskHead(moved);
     cursor = d.next; nextPage.hidden = !cursor; nextPage.textContent = nextLabel; groupsRead.done(); changesRead.done(); L.lightUp([hero, $('groups'), $('changes')]);
-    if (!maintenance) drawUpcoming(listedTasks(groups)); U.land(); taskWords();
+    if (!maintenance) drawUpcoming(listedTasks(keep ? taskGroups(page, shown) : groups)); U.land(); taskWords();
+    if (keep) for (const [id, s] of sections) if (s.remote && !s.failed && !s.next.disabled && (s.loadedRows == null || s.cursor != null)) loadGroup(id, s.loadedRows != null);
   }
   async function readAllTasks(first, fetchPage, limit = 10) {
     let full = first;
@@ -682,7 +704,7 @@
     if (page) heroRead.done(); taskWords();
   }
   function changeCounts(d) {
-    const list = d?.changes7, kinds = { added: 'added', disabled: 'changed', missing: 'changed', enabled: 'changed' };
+    const list = d?.changes7, kinds = { added: 'added', disabled: 'changed', enabled: 'changed' };
     if (!Array.isArray(list)) return null;
     // 旧包的 to 是组装时刻，只能证明记录起点。
     const modern = Object.hasOwn(d, 'changes_window');
@@ -695,9 +717,26 @@
     const countable = list.every(c => Object.hasOwn(kinds, c?.kind));
     return { since, title, empty, countable, added: list.filter(c => kinds[c?.kind] === 'added').length, changed: list.filter(c => kinds[c?.kind] === 'changed').length };
   }
+  // 选了数字格时，搜索栏那一排写清只看哪一格、筛出几项，带“看全部 ×”；状态变化里现在找不到的任务名册里没有，单写一句
+  function statChip(keep, groups, full) {
+    $('stat-filter').hidden = !keep;
+    if (!keep) return;
+    const s = STAT[statPick], known = new Set(listedTasks(full).map(t => t.id)), n = listedTasks(groups).length;
+    const gone = s.kinds ? [...changeIds(s.kinds)].filter(id => !known.has(id)).length : 0;
+    const pending = [...sections.values()].some(x => x.remote && (x.loadedRows == null || x.cursor != null)), since = s.kinds && changeCounts(page)?.since;
+    U.html($('stat-label'), esc(`只看${since && since !== '已读' ? since : ''}${s.what}的${pending ? `，已读到 ${n} 项` : ` ${n} 项`}${gone ? `，另 ${gone} 项现在找不到` : ''}`));
+  }
+  function redraw() { if (page && page.q !== 'warming' && scheduledPacket(page)) U.anchor(() => render({ ...page, items: rows })); }
+  function setStat(key) {
+    statPick = key; const u = new URL(location.href); key ? u.searchParams.set('stat', key) : u.searchParams.delete('stat'); history.replaceState(history.state, '', u);
+    redraw();
+  }
+  $('stats').addEventListener('click', e => { const b = e.target.closest('button[data-stat]'); if (b) setStat(statPick === b.dataset.stat ? '' : b.dataset.stat); });
+  $('stat-clear').addEventListener('click', () => setStat(''));
   function drawStats(moved = changeCounts(page)) {
     const icon = window.LiveBoard.icon, at = page && dataAt;
-    const cell = (key, glyph, value, label) => value == null || value === '' ? '' : `<div class="lbp-stat" data-stat="${key}">${icon(glyph)}<b${/\d/.test(sp(value)) ? '' : ' class="is-word"'}>${value}</b><small>${label}</small></div>`;
+    // 能筛的格画成按钮：点了格子描绿框、只看这几项，再点还原（M350，样子照等你的事页）
+    const cell = (key, glyph, value, label) => value == null || value === '' ? '' : `<${Object.hasOwn(STAT, key) ? `button type="button" aria-controls="groups" aria-pressed="${statPick === key}"` : 'div'} class="lbp-stat" data-stat="${key}">${icon(glyph)}<b${/\d/.test(sp(value)) ? '' : ' class="is-word"'}>${value}</b><small>${label}</small></${Object.hasOwn(STAT, key) ? 'button' : 'div'}>`;
     const number = (key, value) => { const [n, old] = reading(readings, key, value, at); return n == null ? '' : esc(n) + retainedNote(old); };
     U.html($('stats'), !maintenance && page ? [
       page?.purpose_unregistered_count != null ? purposeCount(page, cell) : '',

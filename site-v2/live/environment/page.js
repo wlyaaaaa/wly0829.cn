@@ -75,6 +75,16 @@
     else if (s > 0 && Number.isFinite(s)) period = s % 86400 === 0 ? `每 ${s / 86400} 天` : `每 ${Math.round(s / 3600)} 小时`;
     return [period && `${label}${period}查一次${note}`, w && `下次\u00a0${stamp(next)}`].filter(Boolean).join(' · ');
   }
+  // 开机启动每天零点后盘查一次。这一轮没跑完时后台照旧给上一轮、在 scope 里写“本轮盘查未完成”：写清几点没跑完、列的是哪一轮、下次几点（M993）。
+  // 下次几点先用后台给的 next_run_at；没给就照“每天零点后查一次”算到试的那天的第二天零点后。
+  function unfinished(d, checked) {
+    if (![d?.scope, d?.text].some(t => typeof t === 'string' && t.includes('本轮盘查未完成'))) return null;
+    // 这一轮开始查的时刻（attempted_at）不晚于上次查完的时刻，就是这一轮已经查完了，不算没查完
+    if (validAt(d.attempted_at) && validAt(checked) && Date.parse(d.attempted_at) <= Date.parse(checked)) return null;
+    const tried = validAt(d.attempted_at) || null;
+    const next = validAt(d.next_run_at) ? stamp(d.next_run_at) : tried ? `${U.date(Date.parse(tried) + 86400000).replace('-', '\u2011')}\u00a0零点后` : '';
+    return { tried, next };
+  }
   const softwareTiming = (d, rows) => {
     if (d?.target_schedule_enabled === false) return {};
     return {
@@ -331,11 +341,21 @@
     }
     if (key === 'startup' && rows) {
       const enabled = rows.filter(r => r.enabled === 'enabled' || r.enabled === true).length, disabled = rows.filter(r => r.enabled === 'disabled' || r.enabled === false).length;
-      line = [snapshot(checkedAt(key), key), schedule(d.refresh_interval_seconds ?? d.refresh_seconds, d.next_run_at), d.total != null && count(d.total, '项', d), ['yellow', 'red'].includes(d.level) ? sp(d.why || d.reason) : ''].filter(Boolean).join(' · ');
+      const checked = checkedAt(key), miss = unfinished(d, checked), seconds = d.refresh_interval_seconds ?? d.refresh_seconds;
+      const round = miss ? [miss.tried ? `${stamp(miss.tried)} 这一轮没查完` : '最近这一轮没查完', checked && `列的是 ${stamp(checked)} 那一轮`, schedule(seconds, null), miss.next && `下次\u00a0${miss.next}`]
+        : [snapshot(checked, key), schedule(seconds, d.next_run_at)];
+      line = [...round, d.total != null && count(d.total, '项', d), ['yellow', 'red'].includes(d.level) ? sp(d.why || d.reason) : ''].filter(Boolean).join(' · ');
       figures = [{ ...figures[0], text: count(enabled, '项', d, 'enabled') }, { ...figures[1], text: count(disabled, '项', d, 'disabled') }];
     }
     if (!d && !waiting) figures = [];
     return { ...d, key, name: names[key], pic: pictures[key], wait: waiting, level: d?.level, reason: '', line: sp(line), palette: ['apricot', 'pink'], figures, build: el => { const chapter = chapters[key](el); return { set() { chapter.set(); moreRecords(el, key); } }; } };
+  }
+  // 开机启动的全部明细在自启动页：块标题后面带 ›，点了去那页（ENVBOOTLINK1126）。点标题以外的卡头照旧展开收起。
+  const startupHref = '/live/startup/' + (params.has('fixture') ? `?fixture=${encodeURIComponent(params.get('fixture'))}` : '');
+  function linkTitle(card) {
+    const name = card?.querySelector('.grp__name'), text = name?.textContent.trim();
+    if (!text || name.querySelector('a')) return;
+    name.innerHTML = `<a class="head__link env-title-link" href="${esc(startupHref)}">${esc(text)}<span class="head__tail">›</span></a>`;
   }
   let lit = false;
   function paint() {
@@ -347,7 +367,7 @@
       if (g.adaptive) boards[g.key].data(g);
       const card = boards[g.key].cards()[0], failed = !offline() && !g.wait && !g.adaptive && !Array.isArray(data[g.key]?.items);
       if (g.key === 'software') wrapCardLine(card, /官网最新版|没开机|开机后|补查|下次|装机登记|每天刷新|最近/g, data.software?.task_id);
-      if (g.key === 'startup') wrapCardLine(card, /[^\s·][^·]* · (?:至少 )?\d[\d,.]* 项/g);
+      if (g.key === 'startup') { wrapCardLine(card, /[^\s·][^·]* · (?:至少 )?\d[\d,.]* 项/g); linkTitle(card); }
       card?.classList.toggle('is-unread', failed);
       let say = card?.querySelector('[data-unread]');
       if (failed && !say) { say = document.createElement('p'); say.dataset.unread = ''; say.className = 'env-note'; card.querySelector('.card__body').append(say); }

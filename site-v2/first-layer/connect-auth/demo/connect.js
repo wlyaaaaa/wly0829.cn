@@ -27,9 +27,23 @@
       ? `主机已开机 ${Math.floor(hours / 24)} 天 ${hours % 24} 小时`
       : `主机已开机 ${hours} 小时 ${Math.floor(seconds / 60) % 60} 分钟`;
   }
+  // “主机已开机”照回包 main.probe_method 说怎么测的、main.stale_after 说多久算失效；
+  // 过了有效期照常显示上次的开机时长，标几点的数；回包没给的那一半不写（M1073）
+  const HOST_PROBES = { hardware_sample: '主机硬件采样' };
+  const hostLimit = main => Number.isFinite(main?.stale_after) && main.stale_after > 0 ? main.stale_after : null;
+  const spanText = n => n % 60 || n < 120 ? `${n} 秒` : `${n / 60} 分钟`;
   function showUptime(main) {
-    mainUptime.textContent = uptimeText(main?.uptime_seconds);
+    const text = uptimeText(main?.uptime_seconds), limit = hostLimit(main), seen = main?.observed_at_unix;
+    const old = text && limit && Number.isFinite(seen) && Date.now() / 1000 - seen > limit;
+    mainUptime.textContent = old ? `${text} · ${window.Live.stamp(new Date(seen * 1000).toISOString())} 的数` : text;
     mainUptime.hidden = !mainUptime.textContent;
+  }
+  function hostNote() {
+    const main = data?.main;
+    if (mainUptime.hidden || !main) return '';
+    const how = HOST_PROBES[main.probe_method], limit = hostLimit(main);
+    if (!how && !limit) return '';
+    return `“主机已开机”${[how && `是按${how}判断的`, limit && `超过 ${spanText(limit)}没有新采样就不算数`].filter(Boolean).join('，')}，不代表 AI 一定连得上`;
   }
 
   // —— 分段选择：黑色的那块滑到选中的一格 ——
@@ -142,7 +156,9 @@
     }
     if (plan.say) out.push(el('p', 'say', pick.who === 'self' ? plan.say.split('；')[0] : plan.say));
     // 自己看桌面没有“它”，这一句不出
-    if (offlineNote || sampleNote || !plan.quiet) out.push(el('p', 'sheet__foot', offlineNote || sampleNote || '让它报出电脑名，报得出就是连上了。'));
+    const host = hostNote(), tail = plan.quiet ? '' : '让它报出电脑名，报得出就是连上了。';
+    const foot = offlineNote || sampleNote || (host ? `${host}${tail ? `；${tail}` : '。'}` : tail);
+    if (foot) out.push(el('p', 'sheet__foot', foot));
     return out;
   }
 
