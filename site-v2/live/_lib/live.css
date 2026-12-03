@@ -897,6 +897,12 @@ span.fog__slow { margin: 0 0 0 8px; }
 .page--live .board #projects .project-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .page--live.page--l2 .grp__title { overflow-wrap: anywhere; }
 .page--live.page--l2 .grp__acts { grid-column: 4; min-width: 0; }
+/* 分隔点画在段前空当里，换行时落到容器边界外。 */
+.live-parts { display:inline-flex; max-inline-size:100%; flex-wrap:wrap; align-items:baseline; column-gap:.85em; overflow:clip; vertical-align:top; }
+.live-parts > span { min-inline-size:0; max-inline-size:100%; }
+.live-parts__keep { white-space:nowrap; }
+.live-parts__dot { display:inline-block; inline-size:.85em; margin-inline-start:-.85em; text-align:center; }
+
 .page--live :is(.grp__fv,.vz-bars__lab,.vz-moment__t,.vz-tl__label,.vz-chip-cell__k,.dev-pill b) { white-space: nowrap; word-break: keep-all; }
 .page--live .vz-rank--detail .vz-rank__name { word-break: keep-all; }
 /* 本人选定 A：小锁胶囊、浅紫换说法标签、灰色加载条。 */

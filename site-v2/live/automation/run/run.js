@@ -91,7 +91,7 @@
     // 暂缓的轮次标题一律短（“这件活 · 第 N 轮 · 暂时不修”），说明写在“这一轮做成了什么”（主控 11-25）；没有这件活的名字时用这一类的名字打头
     const note = F(r.receipt.closingNote, '结局');
     const failure = note ? F(r.reason || r.stop?.text, '原因') || note : `没做成：${F(r.reason, '原因') || '原因没记下'}`;
-    const tail = r.deferred ? (lead ? '暂时不修' : `${esc(name())} · 暂时不修`) : r.status === 'incomplete' ? failure : r.status === 'running' ? (r.subject ? '' : F(r.summary, '这一轮') || '正在跑')
+    const tail = r.deferred ? (lead ? '暂时不修' : `${esc(name())} · 暂时不修`) : r.away ? F(r.reason || r.summary, '结局') || '笔记本这周没连上' : r.status === 'incomplete' ? failure : r.status === 'running' ? (r.subject ? '' : F(r.summary, '这一轮') || '正在跑')
       : firstSentence(withoutScan(R.withoutSubject(F(r.summary, '这一轮做了什么'), thing), r)) || '跑完了';
     // 暂缓、没做成的后半自己带着“暂时不修：”“没做成：”，前后用“ · ”接，免得一句里两个冒号（主控 11-25）
     return lead && tail ? `${lead}${r.deferred || r.status === 'incomplete' ? ' · ' : '：'}${tail}` : lead || tail;
@@ -140,7 +140,7 @@
   const loose = s => String(s || '').replace(/[\s，,。．.；;、：:！!？?「」『』“”"（）()·]/g, '');
 
   // —— 标题前的状态色点：正在跑绿点一闪一闪，跑完绿，暂缓灰，没做成红 ——
-  const toneOf = r => r.status === 'running' ? 'live' : r.deferred ? 'off' : r.status === 'incomplete' ? 'bad' : r.status === 'completed' ? 'ok' : 'off';
+  const toneOf = r => r.status === 'running' ? 'live' : r.deferred || r.away ? 'off' : r.status === 'incomplete' ? 'bad' : r.status === 'completed' ? 'ok' : 'off';
 
   // —— 三格：发生了什么、有什么影响、接下来。后台给的 three；“发生了什么”还等于后台标题那句（还没拆出单独一句）时先不画，
   // “没有记下……”这种空话不画，缺哪格就不画那格（单子第 4 条）——
@@ -312,7 +312,11 @@
     }
     if (note) {
       body = (stopTag ? note.replace(stopText, () => taggedStop(stopText)) : note) + used;
-      tone = r.deferred ? 'off' : r.status === 'incomplete' ? 'bad' : 'ok';
+      tone = r.deferred || r.away ? 'off' : r.status === 'incomplete' ? 'bad' : 'ok';
+    } else if (r.away) {
+      // 笔记本真离线（M1457）：照写后台那句，再说明按设计不算故障，灰色不标红
+      const why = stopText || programCopy(r, F(r.reason || r.summary, '结局') || '笔记本这周没连上');
+      body = `${why}${/[。！？]$/.test(why) ? '' : '。'}按设计不算故障，下周照常再查。`; tone = 'off';
     } else if (r.deferred) {
       // 为什么先放着：后台的 reason 写的就是这一轮暂缓的原因（两轮复查仍没达到原条件、交给谁接着查），原样写出来；
       // 这一轮做了什么（summary）另起一行，和原因是同一句的不再写（公网复核 11-26：暂缓原因没显示）
@@ -498,8 +502,9 @@
     // 访客版对话藏着时后台不给 state，看 metadata 里记的状态
     const ended = ['done', 'stopped', 'failed', 'ended_unknown'];
     const conversationState = ended.includes(d?.state) ? d.state : c.state || c.meta?.state || d?.state;
+    // 后台给 unknown＝原来在跑、这会儿采样旧了，跟对话列表取共用状态表同一个说法，不写“状态不明”；没给状态的不挂（M1627，同 M1626、M1537）
     const talkState = program || waitingForConversation && !c.resource && !c.meta ? '' : { running: '对话还在跑', done: '对话已结束', stopped: '对话已结束', failed: '对话出错停了',
-      ended_unknown: '对话已结束', unknown: '对话状态不明' }[conversationState] || '';
+      ended_unknown: '对话已结束', unknown: `对话${CV.STATE.unknown}` }[conversationState] || '';
     // 本人版：后台标了这份对话对访客藏着（unavailable_reason=private 或给了 hidden_why），在原位挂“访客看不到”；标 rewritten 的挂“对外换了说法”（M684）
     const labeled = U.visitorFieldKind({ visitor_labels: r.labels }, 'conversation');
     const tag = viewer !== 'owner' ? (c.reason === 'private' || c.why || labeled !== 'rewritten' ? '' : U.visitorRewrittenTag('这一轮的对话', '', viewer)) : c.reason === 'private' || c.why || labeled === 'hidden' ? U.visitorHiddenTag('这一轮的对话', c.why.replace(/^访客看不到[：:]\s*/, ''), viewer)

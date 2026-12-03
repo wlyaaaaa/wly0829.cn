@@ -43,7 +43,9 @@
   const md = (t) => dayKey(t).slice(5);
   const sec = (iso) => Date.parse(iso) / 1000;
   // 数字旁边写明算到几点：页头和“用在哪”各读各的汇总，截止时刻可能差几分钟（M349）。
-  const upTo = (iso) => { const t = sec(iso); return Number.isFinite(t) ? `（截至 ${md(t) === md(Date.now() / 1000) ? '' : md(t) + ' '}${hm(t)}）` : ''; };
+  // 时刻跟全站一个写法：今天只写时分，别的日子带月日（断线看随站数据时尤其要带，M1541）。
+  const dayTime = (t) => `${md(t) === md(Date.now() / 1000) ? '' : md(t) + ' '}${hm(t)}`;
+  const upTo = (iso) => { const t = sec(iso); return Number.isFinite(t) ? `（截至 ${dayTime(t)}）` : ''; };
   const FOCUS_MIN_SECONDS = 15 * 60;
   function rangeText(window) {
     const from = sec(window?.from), to = sec(window?.to);
@@ -63,7 +65,7 @@
   // 用在哪、专注时间读的是另一轮汇总的前台记录，截止时刻可能比使用状态时间带早一些：写明早多少，免得当成同一段（M349）。
   function foregroundLag(d, to) {
     const end = sec(d?.window?.to), t = sec(to);
-    return end - t >= 60 ? `前台记录汇总到 ${hm(t)}，比使用状态时间带（到 ${hm(end)}）早 ${dur(end - t)}` : '';
+    return end - t >= 60 ? `前台记录汇总到 ${dayTime(t)}，比使用状态时间带（到 ${dayTime(end)}）早 ${dur(end - t)}` : '';
   }
   function sourceReading(iso, meta) {
     if (!iso) return '';
@@ -481,7 +483,9 @@
         function showRecentNote() {
           const node = el.querySelector('[data-x="rcount"]');
           const total = snapshot?.total;
-          const line = [Number.isInteger(total) ? `所选时段共 ${total.toLocaleString('zh-CN')} 条前台记录` : '', notice].filter(Boolean).join(' · ');
+          const archived = U.offline?.() && snapshot?.data?.recent_page?.has_more === false && snapshot.count < total
+            ? `这份数据只带了最新 ${snapshot.count} 条` : '';
+          const line = [Number.isInteger(total) ? `所选时段共 ${total.toLocaleString('zh-CN')} 条前台记录` : '', archived, notice].filter(Boolean).join(' · ');
           node.hidden = !line;
           U.html(node, line);
         }

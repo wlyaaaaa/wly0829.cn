@@ -145,7 +145,7 @@
     ]) + '</div>', false);
 
     const mark = U.visitorHiddenTag('成品正文', '在电脑上打开成品需要可信设备', viewer);
-    const artifact = card(graphBlock, 'artifacts', '最近产物', 'stack', '两套评审材料，每套三件。用仓库自带的资料生成。', [], '', mark);
+    const artifact = card(graphBlock, 'artifacts', '最近产物', 'stack', '评审材料每套三件，用仓库自带的资料生成。', [], '', mark);
     list(artifact, 'projects/' + ID + '/artifacts', viewer, arts, {}, groups,
       row => files(row, viewer, pcActions, route),
       (items, state) => '共 ' + items.length + ' 套 ' + (state.total ?? state.items.length) + ' 份',

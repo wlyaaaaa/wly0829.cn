@@ -65,4 +65,8 @@
 .ag-hswatches .ag-hseg { width: 7px; }
 .ag-hswatches .ag-hseg:only-child { width: 18px; }
 .ag-hnote { margin: 14px 0 0; }
+/* 有一类没读到时（M728）：合计和横条上的数前面一个灰“至少”，横条右边多留出这两个字的位置 */
+.ag-hleast { white-space: nowrap; }
+:is(.ag-hleast, .ag-hbar__num) small { margin-right: 2px; font-family: var(--sans); font-size: 13px; font-weight: 500; line-height: 1; letter-spacing: .04em; color: var(--tp-gray); }
+.ag-hchart.is-least :is(.ag-hplot, .ag-hunit) { margin-right: 96px; }
 @keyframes ag-hgrow { from { scale: 0 1; } to { scale: 1 1; } }

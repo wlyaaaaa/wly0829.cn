@@ -61,12 +61,23 @@
 .chat-think__toggle[aria-expanded="true"] + .chat-think__full { display: block; }
 .page--chats .chat-think--fits > .chat-think__toggle { display: none; }
 .page--chats .lb-item .helpers { margin-top: 8px; }
-/* 帮手行在窄栏里（900 宽“在干”那栏）：型号和结局挤不下一行时，结局跟在最后一行靠右，不压在型号上；宽栏照旧左右两栏（M1545） */
+/* 这页“·”隔开的几段（帮手行、历时那行、页头件数、统计行、各型号、置顶和额度格）：分隔点画在段前空当里，
+   放不下另起一行时行首那个点被裁掉，行尾也不留点（M1578，同实况首页 M1483） */
+.page--chats .chat-phrases { --chat-gap: .85em; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--chat-gap); overflow-x: clip; }
+.page--chats .chat-phrases > span, .page--chats .chat-stat-links > .chat-stat-piece { max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
+/* 点是段里第一行的行内小块，跟字同一条基线（统计行有 24px 大数字，绝对定位的点会飘高），左移进段前空当，不占段宽 */
+.page--chats .chat-phrases__dot { display: inline-block; inline-size: var(--chat-gap); margin-inline-start: calc(-1 * var(--chat-gap)); text-align: center; white-space: nowrap; }
+.page--chats .chat-phrases > .chat-stat-links { display: contents; }
+.page--chats .chat-head-phrases { --chat-gap: 34px; row-gap: 4px; }   /* 页头件数原来是“段 · 段”各隔 14px，点和两边的空照旧 */
+/* 帮手行在窄栏里（900 宽“在干”那栏）：型号和结局挤不下一行时，结局跟在最后一行靠右，不压在型号上；宽栏照旧左右两栏（M1545）。
+   几段和结局排进同一个折行的盒子，帮手详情另起整行（M1578） */
 .page--chats .helpers { container-type: inline-size; }
 @container (max-width: 380px) {
-  .page--chats .helper:has(> div + .helper__at:last-child) { display: flow-root; }
-  .page--chats .helper:has(> div + .helper__at:last-child) > div { display: inline; }
-  .page--chats .helper:has(> div + .helper__at:last-child) > .helper__at:last-child { float: right; margin-left: 12px; }
+  .page--chats .helper:has(> div + .helper__at:last-child) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .85em; overflow: clip; }
+  .page--chats .helper:has(> div + .helper__at:last-child) > div,
+  .page--chats .helper:has(> div + .helper__at:last-child) > div > .chat-phrases { display: contents; }
+  .page--chats .helper:has(> div + .helper__at:last-child) > div > details { order: 2; flex-basis: 100%; }
+  .page--chats .helper:has(> div + .helper__at:last-child) > .helper__at:last-child { margin-left: auto; }
 }
 .page--chats .lb-card__note { margin: 0 22px 14px; }
 /* 页头卡、三家额度那一排、统计卡、最下面“近 30 天”那张跟中间四栏一样宽（四栏有意跟自动任务页一样宽，不动；主控 11-26 06:15 记的老毛病）；只改宽度，卡里的排法不动 */
@@ -77,7 +88,7 @@
 .page--chats .chat-counts h2 { display: flex; align-items: center; gap: 9px; }
 .page--chats .chat-counts h2::before, .page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) .lb-card__title::before { content: ""; flex: none; align-self: center; width: 5px; height: 18px; border-radius: 3px; background: #00A650; }
 .page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) .lb-card__title::before { height: 22px; margin-right: -2px; }
-.page--chats .chat-counts > div > p:first-of-type > strong { color: #00A650; }
+.page--chats .chat-counts > div > p:first-of-type > .chat-count-line > span > strong { color: #00A650; }
 .page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) :is(.row__acts .btn, .chat-detail-link) { border-color: #00A650; background: #fff; color: #00A650; font-weight: 600; }
 .page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) :is(.row__acts .btn, .chat-detail-link):is(:hover, :focus-visible) { border-color: #008a43; background: rgb(0 166 80 / .07); color: #008a43; }
 .page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) .chat-green { color: #00A650; font-weight: 600; }

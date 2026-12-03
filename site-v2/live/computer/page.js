@@ -91,7 +91,7 @@
   }
   for (const a of document.querySelectorAll('.stage a[href^="/live/"]')) a.href = route(a.getAttribute('href'));
 
-  const SUBPAGES = [['/live/storage/', '存储'], ['/live/traffic/', '海外流量'], ['/live/power/', '用电'], ['/live/smooth/', '卡顿和帧率'], ['/live/apps/', '谁在占'], ['/live/usage/', '使用时间'], ['/live/security/', '安全'], ['/live/environment/', '软件与环境']];
+  const SUBPAGES = [['/live/storage/', '存储'], ['/live/traffic/', '海外流量'], ['/live/power/', '用电'], ['/live/smooth/', '卡顿和帧率'], ['/live/apps/', '谁在占'], ['/live/usage/', '使用时间'], ['/live/security/', '安全'], ['/live/environment/', '软件与环境'], ['/live/startup/', '自启动']];
   part('grafana').insertAdjacentHTML('beforebegin', SUBPAGES.map(([path, label]) => `<a href="${esc(route(path))}">${esc(label)} ›</a>`).join(''));
 
   // “‹ 实况”：从第一层点进来的，退回去（第一层记着原来滚到哪）；别处来的直接去第一层
@@ -107,7 +107,7 @@
       figures: [{ key: 'cpu', label: 'CPU', line: 'cpu', ceil: 100 }, { key: 'gpu', label: '显卡', line: 'gpu', ceil: 100 }, { key: 'clock', label: 'CPU 频率', line: 'cpu-clock' }, { key: 'power', label: 'CPU 功率', line: 'cpu-power' }],
       chips: [
         { key: 'use', label: 'CPU 和显卡占用', lines: [L('cpu', 'CPU'), L('gpu', '显卡')], ceil: 100 },
-        { key: 'ccd', label: '两组核心负载', lines: [L('ccd0', '核心组 1'), L('ccd1', '核心组 2')], ceil: 100 },
+        { key: 'ccd', label: '两组核心\u200b负载', lines: [L('ccd0', '核心组 1'), L('ccd1', '核心组 2')], ceil: 100 },
         { key: 'clock', label: 'CPU 频率', lines: [L('cpu-clock', 'CPU 频率')], floor: 'auto' },
         { key: 'gclock', label: '显卡时钟', lines: [L('gpu-core-clock', '核心'), L('gpu-mem-clock', '显存')], floor: 'auto' },
         { key: 'power', label: '功率', lines: [L('cpu-power', 'CPU'), L('gpu-power', '显卡')] },
@@ -293,6 +293,16 @@
   }
   function hostChapter(el) { return { set() { U.html(el, hostRows('machine')); } }; }
   const iso = time => Number.isFinite(time) ? new Date(time * 1000).toISOString() : Number.isFinite(Date.parse(time)) ? time : null;
+  // 断线、关机看随站数据时，时刻跟页顶横幅同一写法：今天只写时分，别的日子带月日；存数据时后台写好的
+  // “最近一次记录于 00:19”只有时分，隔天看分不清是哪天，照这一项的原时刻改写。在线时照旧（M1541、M1629 同一病根）
+  const offlineStamp = at => offline() && U.archiveStamp(iso(at) || '') || '';
+  const stampAt = at => offlineStamp(at) || U.time(at);
+  // 只在句子里的时分就是这一项原时刻的时分时才改写；对不上说明句子写的不是这一项的时刻，照原样不动
+  const BAKED_CUTOFF = /^((?:这次没读到[，,]\s*)?(?:最近一次记录于|数据截[止至])\s*)(\d\d:\d\d)(?!\d)/;
+  const dated = (text, at) => {
+    const stamp = typeof text === 'string' && offlineStamp(at), hit = stamp && BAKED_CUTOFF.exec(text);
+    return hit && hit[2] === stamp.slice(-5) ? text.replace(BAKED_CUTOFF, `$1${stamp}`) : text;
+  };
   const gb = v => v / 2 ** 30;
   const pressureLine = () => 'mem-pressure';
   const bucket = s => s?.id === 'disk-free' && s.chart_window?.bucket_seconds === DAY ? '日值'
@@ -325,9 +335,11 @@
     const text = id === 'threads' ? `${Math.round(value).toLocaleString('en-US')} ${unit || '个'}` : id === 'net-loss' && unit === '%' && !Stat.partial(m) ? lossText(value) : Stat.partial(m) ? Stat.text(value, unit, m) : undefined;
     const origin = m.timestamp_basis === 'provider_read' ? '传感器读回' : '实测';
     const caption = disk ? (offline() ? '上次已读盘最高温' : '已读盘最高温')
-      : [id === 'net-jitter' ? '最近 15\u00a0次探测' : ratio ? '按已用／总容量' : '', (stale(m) || offline() || m.read_error === true ? '上次' : '') + origin].filter(Boolean).join('\u00a0· ');
+      : [id === 'net-jitter' ? probeCount(m) : ratio ? '按已用／总容量' : '', (stale(m) || offline() || m.read_error === true ? '上次' : '') + origin].filter(Boolean).join('\u00a0· ');
     return { value, unit, at: stamp, caption, text, basis: m.basis, gap: Stat.gap(m) };
   }
+  // 抖动、丢包按这一笔实际用了几次探测写，次数取回包的 sample_count；回包没给次数就不写次数（M1133）
+  const probeCount = (m, gap = '\u00a0') => Number.isInteger(m?.sample_count) && m.sample_count > 0 ? `最近 ${m.sample_count}${gap}次探测` : '';
   const sameBasis = (live, s) => !!live?.basis && s?.basis === live.basis;
   function reading(id, point, pointerTime, surface, shownSeries) {
     if (surface === 'figure' && (id.startsWith('app-') || ['n', 'long', 'last'].includes(id))) return null;
@@ -394,7 +406,7 @@
     }
     return gaps;
   }
-  const readingCaption = r => [r.caption, r.at && (r.dateOnly ? U.date(r.at) : U.time(r.at))].filter(Boolean).join(' ');
+  const readingCaption = r => [r.caption, r.at && (r.dateOnly ? U.date(r.at) : stampAt(r.at))].filter(Boolean).join(' ');
   const readingText = r => r.text && typeof r.text === 'object' ? r.text : [r.text ?? Stat.text(r.value, r.unit), readingCaption(r)].filter(Boolean).join(' · ');
 
   const hasSamples = s => s?.points?.some(p => Number.isFinite(p[1]));
@@ -410,15 +422,16 @@
   }
   // 丢包按后台给的一位小数写（13.3%），首屏读数签、网络卡和告警写同一个数。
   const lossText = v => `${Number(v.toFixed(1))}%`;
-  // 网络组的判断和丢包读数是同一个“最近 15 次探测丢包”。读数比判断新时，首屏、告警、网络卡都写读数的值和时刻（M021）。
+  // 网络组的判断和丢包读数是同一个“最近 N 次探测丢包”，N 取这一笔的 sample_count。读数比判断新时，首屏、告警、网络卡都写读数的值和时刻（M021、M1133）。
   function networkLoss(g) {
     const m = metric('net-loss'), at = iso(m?.at);
     if (!g || !Number.isFinite(m?.value) || m.unit !== '%' || !at || Date.parse(at) < (Date.parse(g.at) || 0)) return g || null;
-    const text = `最近 15 次探测丢包 ${lossText(m.value)}`, swap = s => typeof s === 'string' && /最近\s*15\s*次探测丢包/.test(s) ? text : s;
+    const text = `${probeCount(m, ' ') || '探测'}丢包 ${lossText(m.value)}`, swap = s => typeof s === 'string' && /最近\s*\d+\s*次探测丢包/.test(s) ? text : s;
     return { ...g, at, source_at: at, reason: swap(g.reason), why: swap(g.why) };
   }
   function scopeGroupStatus(card) {
-    const { why, reason, stale_text: savedCutoff } = card;
+    const at = card.source_at ?? card.at;
+    const [why, reason, savedCutoff] = [card.why, card.reason, card.stale_text].map(text => dated(text, at));
     const reportedCutoff = [why, reason].find(text => typeof text === 'string' && U.isReadingCutoff(text));
     const cutoff = savedCutoff || (!card.read_error && U.staleText({ ...card, stale: true })) || reportedCutoff;
     const describe = text => {
@@ -622,18 +635,26 @@
   }
 
   let exits = null, drawExits = () => {}, exitJump = "", exitsSettled = false, exitGuardOld = false;
+  // 各测点怎么测、多少秒内有效都照回包的 probe_method、stale_after 写；没给的不写那一半（M1073）
+  const EXIT_PROBES = { https_head: '从台式机发 HTTPS 请求测', residential_https: '从台式机经住宅线路发 HTTPS 请求测' };
+  const exitLimit = x => Number.isFinite(x?.stale_after) && x.stale_after > 0 ? x.stale_after : null;
+  const exitBasis = x => {
+    const limit = exitLimit(x), how = EXIT_PROBES[x?.probe_method] || '';
+    const valid = limit && `${limit % 60 || limit < 120 ? `${limit} 秒` : `${limit / 60} 分钟`}内有效`;
+    return [how, valid].filter(Boolean).join('，');
+  };
   function exitRows(items, state) {
     const names = { bilibili: '哔哩哔哩', claude: 'Claude', openai: 'OpenAI' };
     return [...new Set([...Object.keys(names), ...(items || []).map(x => x.id)])].map((id) => {
       const x = items?.find((r) => r.id === id) || {}, probing = state === 'probing' && id !== 'claude';
-      // 与后台 network_exits.rows 一样，分别看该测点的原时刻，旧主包可能仍保存 ok=true。
-      const age = (Date.now() - Date.parse(x.at)) / 1000;
-      const stale = U.isStale(x) || Number.isFinite(age) && (age < 0 || age > (id === 'claude' ? 75 : 180));
+      // 与后台 network_exits.rows 一样，分别看该测点的原时刻和它自己的有效秒数，旧主包可能仍保存 ok=true。
+      const age = (Date.now() - Date.parse(x.at)) / 1000, limit = exitLimit(x);
+      const stale = U.isStale(x) || Number.isFinite(age) && (age < 0 || limit != null && age > limit);
       const cutoff = stale && U.staleText({ at: x.at, stale: true });
-      const status = stale ? x.gap || cutoff || U.collectionText()
-        : x.ok === true ? (id === 'claude' ? `线路通${x.fixed_ip === false ? '，出口不是固定 IP' : ''}` : '通') : x.ok === false ? `不通${x.since ? ` · 从 ${U.time(x.since)} 起` : ''}` : U.collectionText();
-      const note = stale ? [id === 'claude' && x.gap && cutoff, probing && '正在测…'].filter(Boolean).join(' · ')
-        : x.ms && typeof x.ms === 'object' ? x.ms : id === 'claude' && x.ok == null ? '' : [x.ms != null && (x.ms >= 1000 ? `${Number((x.ms / 1000).toFixed(x.ms < 10000 ? 2 : 1))} 秒` : `${Math.round(x.ms)} ms`), x.at && `${U.time(x.at)} 核验`, probing && '正在测…', id === 'claude' && x.fixed_ip === true && '出口是固定 IP ✓'].filter(Boolean).join(' · ');
+      const status = stale ? dated(x.gap, x.at) || cutoff || U.collectionText()
+        : x.ok === true ? (id === 'claude' ? `线路通${x.fixed_ip === false ? '，出口不是固定 IP' : ''}` : '通') : x.ok === false ? `不通${x.since ? ` · 从 ${stampAt(x.since)} 起` : ''}` : U.collectionText();
+      const note = stale ? [id === 'claude' && x.gap && cutoff, probing && '正在测…', exitBasis(x)].filter(Boolean).join(' · ')
+        : x.ms && typeof x.ms === 'object' ? x.ms : id === 'claude' && x.ok == null ? exitBasis(x) : [x.ms != null && (x.ms >= 1000 ? `${Number((x.ms / 1000).toFixed(x.ms < 10000 ? 2 : 1))} 秒` : `${Math.round(x.ms)} ms`), x.at && `${stampAt(x.at)} 核验`, probing && '正在测…', id === 'claude' && x.fixed_ip === true && '出口是固定 IP ✓', exitBasis(x)].filter(Boolean).join(' · ');
       return { id, name: names[id] || [x.label, x.name, x.title, x.text].find(v => sp(v) && !/^(?:没有记录|这一项)$/.test(sp(v))) || id, lamp: U.status(stale ? { level: 'gray' } : x, { small: true }).lamp, status, note };
     });
   }
@@ -692,7 +713,7 @@
   }
   function exitField(value, name) {
     const html = U.fieldHtml(value, { name });
-    return typeof value === 'string' ? html.replace(/出口(?:是固定 IP ✓|不是固定 IP)/g, '<span class="exit-word">$&</span>') : html;
+    return typeof value === 'string' ? html.replace(/出口(?:是固定 IP ✓|不是固定 IP)|\d+ (?:秒|分钟)内有效/g, '<span class="exit-word">$&</span>') : html;
   }
   function exitsChapter(el) {
     el.innerHTML = '<div data-host-readings></div><section class="vz-exits" id="exits"><div class="exit-head"><p class="grp-split__k">连得上吗</p><p class="exit-guard" hidden></p></div><div data-exits></div><div data-draw10-network></div></section>';
@@ -1068,13 +1089,15 @@
   function headText(d) {
     const up = d.metrics?.find((m) => m.id === 'uptime');
     if (savedComputerAt && up?.value != null && typeof up.value !== 'object') {
-      return `${readingStamp(sampledAt(up) || savedComputerAt)} 记录 · 当时已开机 ${Stat.text(up.value, up.unit, up)}`;
+      // 横幅写的是整份随站数据的时刻；开机时长自己的实测时刻跟它不在同一分钟时，写明这是几点读到的开机时长（M1538）
+      const own = readingStamp(sampledAt(up)), whole = readingStamp(savedComputerAt);
+      return `${own && own !== whole ? `开机时长 ${own} 读到` : `${own || whole} 记录`} · 当时已开机 ${Stat.text(up.value, up.unit, up)}`;
     }
     return up?.value && typeof up.value === 'object' ? up.value : up?.value != null ? `${Stat.text(up.value, up.unit, up)} · 连续开机${Stat.gap(up) ? ` · ${Stat.gap(up)}` : ''}` : tagText('cpu') || (offline() ? '电脑' : U.collectionText());
   }
   // 首卡说明和窄窗的画上浮签只在词与词之间换行：词、时刻、数和单位各自连在一起，分隔点跟着前一个词、不落到行首（M1172、M1540）
   const heroSeg = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
-  const heroKeep = /(\d{1,2}:\d{2}(?::\d{2})?|\d+(?:[.,]\d+)*\s?(?:[GMKT]?B(?:\/s)?|ms|[GM]?Hz|W|%|℃|小时|分钟|秒|天|个|项|组|次)(?![A-Za-z])|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|哪几个|卡顿|确认|读到|接手|运行)/;
+  const heroKeep = /((?:\d{2}-\d{2}[ \u00a0])?\d{1,2}:\d{2}(?::\d{2})?|\d+(?:[.,]\d+)*\s?(?:[GMKT]?B(?:\/s)?|ms|[GM]?Hz|W|%|℃|小时|分钟|秒|天|个|项|组|次)(?![A-Za-z])|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|哪几个|卡顿|确认|读到|接手|运行)/;
   const heroRun = run => {
     if (run.length <= 4 || !heroSeg) return `<span class="live-unit">${run}</span>`;
     const parts = [];
@@ -1087,7 +1110,7 @@
   const keepHeroWords = html => html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token
     : token.replaceAll(' · ', '\u00a0· ').replaceAll(' ›', '\u00a0›').split(heroKeep).map((part, i) => i % 2 ? `<span class="live-unit">${part}</span>` : heroWords(part)).join(''));
   // 原来的写法：只把时刻和几个词连在一起。宽窗的画上浮签和串流说明照用，样子不变；窄窗的浮签才按词分（M1540）
-  const keepWideWords = html => html.replace(/<[^>]*>|\d{1,2}:\d{2}(?::\d{2})?|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
+  const keepWideWords = html => html.replace(/<[^>]*>|(?:\d{2}-\d{2}[ \u00a0])?\d{1,2}:\d{2}(?::\d{2})?|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
     token => token.startsWith('<') ? token : `<span class="live-unit">${token}</span>`);
   function renderCount(c) {
     const extra = ['yellow', 'red'].includes(computer?.stability?.level) ? [{ key: 'stability', name: '台式机稳定性', level: computer.stability.level, reason: computer.stability.text }] : [];
@@ -1134,7 +1157,13 @@
     const unread = g => {
       if (readingRecovered(g.key, g)) return [];
       const m = LIGHT_READINGS[g.key] && metric(LIGHT_READINGS[g.key]);
-      const reason = m?.read_error ? esc(U.collectionText('', { ...m, source_at: m.at })) : unreadNote(m?.at ? { ...g, at: m.at } : g);
+      const archive = offline() && (m?.archive_status ?? g.archive_status ?? (m?.read_error && {
+        at: m.last_success_at ?? m.source_at ?? m.sampled_at ?? (m.timestamp_basis === 'sample' || m.value != null ? m.at : null),
+      }));
+      // 随站数据里这一项的时刻跟同一括号里别的组一个写法：“最后读到 几点”；没记下时刻照旧写这份数据没有读数
+      const stamp = archive && U.archiveStamp(archive.at);
+      const reason = archive ? esc(stamp ? `最后读到 ${stamp}` : '这份数据里没有这一项的读数')
+        : m?.read_error ? esc(U.collectionText('', { ...m, source_at: m?.at })) : unreadNote(m?.at ? { ...g, at: m.at } : g);
       return [`${label(g)}（${reason}）`];
     };
     const you = U.you(addressKind);

@@ -83,11 +83,14 @@
     // 这不是失败：页面上灰点、写“暂时不修”，不写“没做成”、不标红（M674）。不管记的是跑完还是没做成，标了 deferred 的都照暂缓显示（主控 11-25 定）。
     // status 照后台原样；自动任务页“只看跑完的”“只看没做成的”两个筛选都不含暂缓的轮次（board.js）。
     const deferred = status !== 'running' && str(r.outcome) === 'deferred';
+    // 笔记本每周巡检真离线（outcome offline：台式机读到笔记本明确不在线）只记“笔记本这周没连上”，按设计不算故障（M1457）：
+    // 跟暂缓同一档灰点、不标红，不写“没做成”。读不出在不在线（outcome online_unreadable）照旧算没做成、标红
+    const away = status === 'incomplete' && category === 'weekly-laptop' && str(r.outcome) === 'offline';
     const checked = num(r.checked_messages) ?? num(r.messages);
     const emptyCheck = status === 'completed' && r.check_only === true && r.outcome === 'no_new' && (checked == null || checked === 0);
     const subject = r.subject && (r.subject.id || r.subject.title) ? { id: r.subject.id || r.subject.title, title: r.subject.title, href: T.path(r.subject.href), round: num(r.subject.round) } : null;
     return {
-      key: `${category}:${r.run_id}`, category, id: str(r.run_id), status, outcome: str(r.outcome), deferred, emptyCheck, trigger: r.trigger, who, family: familyOf(r.worker),
+      key: `${category}:${r.run_id}`, category, id: str(r.run_id), status, outcome: str(r.outcome), deferred, away, emptyCheck, trigger: r.trigger, who, family: familyOf(r.worker),
       excerptFallback: category === 'excerpt' && status === 'incomplete' && r.outcome === 'fallback',
       queuedAt: r.queued_at, startedAt: started, finishedAt: r.finished_at, lastAt: r.last_activity_at || r.finished_at || started,
       minutes, summary: r.summary, reason: r.reason, previousVersion: num(r.previous_version), activity: r.activity, subject,
@@ -232,6 +235,7 @@
           out.push({ at: r.finishedAt, actor, html: `<span><em>${label}</em>：${U.esc(summary)}</span>`, href: r.href, tone: empty ? 'info' : 'ok' });
         }
         if (r.deferred && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>暂时不修</em>：${U.esc(text(r.summary).replace(/^暂时不修\s*[·:：]\s*/, '') || '等下一次检查')}</span>`, href: r.href, tone: 'info' });
+        else if (r.away && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>没查</em>：${U.esc(text(r.reason) || text(r.summary) || '笔记本这周没连上')}</span>`, href: r.href, tone: 'info' });
         else if (r.status === 'incomplete' && T.stamp(r.finishedAt || r.lastAt)) {
           const reason = text(r.reason) || '没做成';
           out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>停了</em>：${U.esc(r.category === 'translator' ? stoppedBody(reason, r.previousVersion) : reason)}</span>`, href: r.href, tone: 'bad' });

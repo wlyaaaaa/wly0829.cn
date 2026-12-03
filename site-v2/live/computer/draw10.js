@@ -22,10 +22,10 @@
       const name = x.name ?? (x.id === 'claude' ? 'Claude' : x.id === 'openai' ? 'OpenAI' : x.id);
       const issue = ({ minor: '部分服务异常', major: '服务严重异常', critical: '重大故障' })[x.state];
       const at = stamp(x.at), known = x.state != null;
-      const state = issue || (x.state === 'none' ? '运行正常' : known ? '状态未知' : '还没取到过');
+      const state = issue || ({ none: '运行正常', maintenance: '正在维护' })[x.state] || (known ? `官方标为 ${x.state}` : '还没取到过');
       const stale = at && (U.isStale(x) || x.gap || x.refresh_error
         || (Number.isFinite(x.stale_after) && Date.now() - Date.parse(x.at) > x.stale_after * 1000));
-      const attempt = stamp(x.refresh_attempted_at) && U.time(x.refresh_attempted_at);
+      const attempt = stamp(x.refresh_attempted_at) && (U.offline() && U.archiveStamp(x.refresh_attempted_at) || U.time(x.refresh_attempted_at));
       const reason = x.refresh_error && officialFailure(x.refresh_error);
       const suffix = reason ? `：${reason}` : known ? '' : '，没取到';
       const failure = x.refresh_error && `${[attempt, known ? '更新失败' : '试过'].filter(Boolean).join(' ')}${suffix}`;
@@ -42,13 +42,25 @@
       return `<section class="computer-official"><p class="row__sub">${line}</p>${notices.join('')}</section>`;
     }).join('');
   }
+  const LOGIN_TEXT = { authenticated: '已登录', expired: '登录已过期', timeout: '检查超时', unknown: '未核实' };
+  const loginText = x => x.status == null && !x.checked_at ? ''
+    : (typeof x.text === 'string' && x.text.trim()) || LOGIN_TEXT[x.status] || '';
+  // 最近一次确认到的登录结果（后台 last_confirmed_status、last_confirmed_at）：跟这次检查不是同一次时并排写出来，
+  // 比如这次检查超时、最近确认已登录是几天前；就是这一次的结果时不重复写（M1625）
+  const CONFIRMED_TEXT = { authenticated: '已登录', expired: '登录已过期' };
+  const confirmedText = x => {
+    const word = CONFIRMED_TEXT[x.last_confirmed_status], at = stamp(x.last_confirmed_at);
+    const same = x.status === x.last_confirmed_status && Date.parse(x.checked_at) === Date.parse(x.last_confirmed_at);
+    return word && at && !same ? `最近确认${word} ${at}` : '';
+  };
   function logins(d, viewer = 'public') {
-    const items = allowed(d?.site_logins, viewer) ? (d.site_logins.items || []).filter(x => allowed(x, viewer)) : [];
+    const items = allowed(d?.site_logins, viewer) ? (d.site_logins.items || []).filter(x => allowed(x, viewer) && (loginText(x) || confirmedText(x))) : [];
     if (!items.length) return '';
     const rows = items.map(x => {
-      const status = (typeof x.text === 'string' && x.text.trim()) || ({ authenticated: '已登录', expired: '登录过期', timeout: '检查超时', unknown: '状态未知' })[x.status] || '没有记录';
+      const status = loginText(x);
       const shown = x.id === 'muse' ? E(status).replace(/状态$/, '<span class="computer-login-term">状态</span>') : E(status);
-      return `<li class="row__sub">${dotted(`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, E(stamp(x.checked_at)))}</li>`;
+      const confirmed = confirmedText(x);
+      return `<li class="row__sub">${U.dottedParts([`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, stamp(x.checked_at) && `<span class="live-parts__keep">${E(stamp(x.checked_at))}</span>`, confirmed && `<span class="live-parts__keep">${E(confirmed)}</span>`])}</li>`;
     });
     return `<h3 class="grp-split__k computer-logins-heading">电脑登录</h3><ul class="rows computer-logins">${rows.join('')}</ul>`;
   }

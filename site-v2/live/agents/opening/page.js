@@ -37,7 +37,6 @@
     });
     const c = d.charter && typeof d.charter === 'object' ? d.charter : null, ref = d.charter_href || c?.href || '';
     return { active, hosts, hasHosts: Boolean(raw), charter: c && { version: plain(c.version) || null },
-      settingsSample: d.antigravity_settings_sample,
       rulesHref: T.path(ref) ? ref : '/rules/', modes: modesOf(d) };
   }
   function file(f, h) {
@@ -240,7 +239,7 @@
   }
   function fileRow(f, i, r) {
     return `<div class="op-fr"${f.project ? ' data-scope="project"' : ''}><span class="op-fr__no">第 ${i + 1} 份</span>
-      <code class="op-fr__path">${esc(f.path || '没写路径')}</code><small class="op-fr__note">${fileNote(f, r)}</small>
+      <code class="op-fr__path">${pathParts(esc(f.path || '没写路径'))}</code><small class="op-fr__note">${fileNote(f, r)}</small>
       <span class="op-fr__num">${tokens(f.tokens)}</span>${ev(f.load)}</div>`;
   }
   function howCounted(r) {
@@ -282,17 +281,15 @@
     const size = known(full) ? `${int(full)} 字节` : old ? `${int(old.full)} 字节（${T.clock(old.asOf)} 的数）`
       : sized.length ? `${int(sized.length)} 份文件共 ${int(bytes)} 字节` : '';
     const total = [`合计 ${int(r.count)} 份`, words(r.characters), size,
-      known(r.tokens) ? `${int(r.tokens)} token` : 'token 只算了一部分'];
+      known(r.tokens) ? `<span class="op-token-unit">${int(r.tokens)} token</span>` : 'token 只算了一部分'];
     const onlyFile = r.files.length === 1 && r.count === 1 ? r.files[0] : null;
     const repeatsTotal = onlyFile?.read && known(r.bytes) && known(r.tokens) && r.bytes === onlyFile.bytes && r.tokens === onlyFile.tokens;
     // 签的说明只写这一家这种开法里真出现的那几种（Claude 全是“按加载规则推算”时，不再列一条用不上的“看到的”）
     const SAYS = { observed: `${h.id === 'antigravity' ? '设置页取样时列过这些文件。' : `${h.name} 自己的界面上列着这一份。`}`,
       inferred: '文件和大小是磁盘上的实数，开对话读不读，是照厂商写的加载规则推的。' };
     const used = Object.keys(SAYS).filter(k => r.files.some(f => f.load === k));
-    const sample = agyEstimate(r) && m.settingsSample;
     return `<section ${attrs}><div class="op-files__head"><h2>${esc(whenOpen(o))}读这 ${int(r.count)} 份</h2>${sum}</div>
       <p class="op-files__how">${agyEstimate(r) ? '<b>按 Antigravity 设置页的算法估</b> · ' : ''}${howCounted(r)}${r.nonblank ? '字数按非空白字符计。' : '旧字数含空格、换行和文件头。'}</p>
-      ${sample ? `<p class="op-files__how">设置页截图 ${stampText(sample)} 收到 · ${esc(sample.version || '当时的规则版本没记')} · ${int(sample.tokens)} token</p>` : ''}
       ${r.files.length ? rows : `<p class="tp-empty">${esc(whenOpen(o))}，${h.name} 没有要读的规矩文件。</p>`}
       ${repeatsTotal ? '' : `<p class="op-files__total">${total.filter(Boolean).join(' · ')}</p>`}
       ${used.length ? `<ul class="op-files__legend">${used.map(k => `<li>${used.length > 1 ? ev(k) : ''}<span>${SAYS[k]}</span></li>`).join('')}</ul>` : ''}</section>`;
@@ -382,7 +379,7 @@
     return `<aside class="tp-panel op-side">${title}${m.hosts.map(h => `<button type="button" class="op-cmp" data-family="${h.id}" data-host="${h.id}" aria-pressed="${h.id === family}">
       <span class="op-cmp__name"><i class="tp-swatch"></i>${h.name}</span>
       ${cmpNum(m, h)}
-      ${h.only.length ? `<span class="op-cmp__only">${h.only.map(s => esc(cut(s, 22))).join('<br>')}</span>` : ''}</button>
+        ${h.only.length ? `<span class="op-cmp__only">${h.only.map(s => `<span>${esc(cut(s, 18))}</span>`).join('')}</span>` : ''}</button>
       ${h.current === false ? `<p class="op-cmp__ver op-warn" data-host="${h.id}">${h.version ? `${link(m.rulesHref, esc(h.version))} ` : ''}不是当前版</p>` : ''}`).join('')}</aside>`;
   }
   function charterOnly(m) {
