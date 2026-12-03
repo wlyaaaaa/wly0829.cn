@@ -218,6 +218,12 @@
   .page--computer .stability-panel .grp__said { white-space: normal; word-break: normal; }
 }
 
+@media (721px <= width <= 1000px) {
+  .page--computer .grp:not([data-key="long"]) .grp__main:not(.is-single) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 20px;
+  }
+}
 @media (max-width: 720px) {
   .page--computer .chart__head:has(.vz-reading__caption) { display: block; }
   .page--computer .chart__vals:has(.vz-reading) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(135px,100%),1fr)); }
