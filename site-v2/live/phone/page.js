@@ -26,6 +26,9 @@
   // 流量柱图图例：电脑断开时图上是断开前的读数，这一格断开前就没有记录；写明原因，不留空白。
   const trafficMissing = () => pcOffline() ? '电脑断开前没有记录' : '这天没有可用的流量读数';
   const lowerText = (o, key, text) => o?.[key] != null && isPartial(o, key) && !/^不到/.test(sp(text)) ? `至少 ${sp(text)}` : sp(text);
+  // 页顶大字和插画上的读数：只统计了一部分时写“至少”，跟实况首页手机卡同一个条件（l1.js isLower：标了 lower_bound／at_least，或 partial 里列了这一项，没给列表时看 q）；读数旧了（q 为 stale）也照样写。下面各组的大数仍照 isPartial（M1634）
+  const atLeast = m => [m, m?.value].some(x => x?.lower_bound === true || x?.at_least === true || x?.isPartial === true) || (Array.isArray(m?.partial) ? m.partial.includes('value') : m?.q === 'partial');
+  const topReading = id => { const text = reading(id), n = val(id); return n != null && typeof n !== 'object' && atLeast(metric(id)) && !/^(?:至少|不到)/.test(sp(text)) ? `至少 ${sp(text)}` : text; };
   const val = id => { const m = metric(id), b = V.blockState(m, pcOffline()); return isPartial(m, 'value') && typeof m.value === 'number' ? m.value : b?.empty || b?.wait || typeof m?.value === 'string' && !m.value.trim() ? null : m?.value ?? null; };
   const fh = (value, name = '手机', place = 'body') => U.fieldHtml(value, { name, place, kind: viewer });
   const readValue = id => typeof val(id) === 'object' && val(id) != null ? val(id) : reading(id);
@@ -71,8 +74,8 @@
     if (d?.state === 'offline') return `电脑连不上手机${at(d.offline?.since) ? ` · ${at(d.offline.since)} 起` : ''}`;
     const screenOn = val('screen_on');
     const primary = screenOn == null && (d?.metrics || []).find(m => typeof val(m.id) === 'number');
-    if (screenOn != null) return `${readingDay('screen_on')}亮屏 ${reading('screen_on')}`;
-    if (primary) return `${marked(primary.label) ? ({unlocks:'解锁',battery:'电量',battery_temp:'电池温度',screen_on:'亮屏',storage_free:'存储剩',storage_used:'存储已用',memory_used:'内存已用'})[primary.id] || '手机' : sp(primary.label || '')} ${reading(primary.id)}`.trim();
+    if (screenOn != null) return `${readingDay('screen_on')}亮屏 ${topReading('screen_on')}`;
+    if (primary) return `${marked(primary.label) ? ({unlocks:'解锁',battery:'电量',battery_temp:'电池温度',screen_on:'亮屏',storage_free:'存储剩',storage_used:'存储已用',memory_used:'内存已用'})[primary.id] || '手机' : sp(primary.label || '')} ${topReading(primary.id)}`.trim();
     // 一样读数都没有、连接证据也不够时，整句写“手机连接正在核对”（主持 11-26 定）
     if (!d || d.state === 'unknown') return pcOffline() ? '手机' : d?.presence?.state === 'unknown' ? '手机连接正在核对' : '手机实况正在重试';
     return `${readingDay('screen_on')}亮屏 ${reading('screen_on')}`;
@@ -1037,7 +1040,9 @@
     hero.classList.toggle('phone-unread', done && phone?.state === 'unknown' && !pcOffline());
     const heading = headText(phone), headingGap = /没有记录|还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|没读全|没记录|暂时读不到/.test(heading);
     const headingAt = /电量\s*\d{1,3}\s*%/.test(heading) && batteryAt();
-    U.html(part('head'), U.status(phone).lamp + U.head(headingGap || marked(heading) ? '手机' : [heading, headingAt].filter(Boolean).join(' · '), { lamp: false }));
+    // 大字里的“至少”用小字，跟下面各组大数里的“至少”一个样子，并跟后面的数连在一起折行；只换大字那一段（灯后、后半句和截止说明之前）的第一处（M1634）
+    U.html(part('head'), (U.status(phone).lamp + U.head(headingGap || marked(heading) ? '手机' : [heading, headingAt].filter(Boolean).join(' · '), { lamp: false }))
+      .replace(/^((?:(?!<span class="head__(?:tail|cutoff|marker)").)*?)至少 (<span class="live-unit">[^<]*<\/span>)?/s, '$1<span class="head__keep"><small class="head__lower">至少</small> $2</span>'));
     const screen = metric('screen_on'), usage = phone?.blocks?.usage, usageHasCutoff = U.isStale(usage) &&
       (U.isReadingCutoff(usage.stale_text || usage.reason) || Number.isFinite(Date.parse(usage.source_at ?? usage.at)));
     let old = pcOffline() ? phone?.state === 'unknown' ? missing : '' : phone?.state === 'offline' ? [U.staleText({ ...phone, stale: true }, phone.received?.last_at), phone.offline?.cause].filter(Boolean).join(' · ')
@@ -1066,9 +1071,9 @@
     U.html(part('system'), specHtml(s, phone?.device));   // 规格只摆取到过的项，不写“未读到”（本人 11-24 01:40）
     U.html(part('lines'), tags.map(t => `<line x1="${t[3][0]}" y1="${t[3][1]}" x2="${t[4][0]}" y2="${t[4][1]}"/>`).join(''), false);
     U.html(part('tags'), tags.map(([key, label, id, pt, pos]) => {
-      const value = id === 'sim2' ? (sp(val('net_kind')).startsWith('sim') ? netText() : reading('default_data_sim')) : reading(id);
+      const value = id === 'sim2' ? (sp(val('net_kind')).startsWith('sim') ? netText() : reading('default_data_sim')) : topReading(id);
       if (marked(value) || !value && pcOffline()) return '';
-      const text = /还在采集|开始记/.test(value) || label && value.startsWith(label) ? value : label + value;
+      const text = /还在采集|开始记/.test(value) || label && value.startsWith(label) ? value : `${label}${label && /^(?:至少|不到)/.test(value) ? ' ' : ''}${value}`;   // “解锁 至少 77 次”，跟首页一样留空（M1634）
       const timed = id === 'battery' && val(id) != null && batteryAt();
       return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><a class="mach__tag" href="#grp-${key}" data-goto="${key}" style="left:${pos[0]}%;top:${pos[1]}%">${fh(text, label || '手机读数', 'button')}${timed ? `<small>${esc(timed)}</small>` : ''}</a>`;
     }).join(''));
