@@ -27,6 +27,9 @@
   };
   const join = (...parts) => parts.filter(Boolean).join(' · ');
   const keepTerms = html => html.replace(/“在打游戏”|“在玩”|在不在玩|不在玩|卡没卡|在打游戏|打游戏|不知道|最慢一帧|没响应|微信|关机|\d+(?:\.\d+)?[ \t]*毫秒/g, '<span class="smooth-term">$&</span>');
+  // 首屏几句只在逗号处换行：每个分句不拆开，逗号跟着前一句。
+  const clauses = text => text.split('，').map((part, i, all) =>
+    `<span class="smooth-clause">${keepTerms(U.nowrap(part))}${i < all.length - 1 ? '，' : ''}</span>`).join('');
   const missingProgram = '帧源未记录';
   const hours = total => total < 60 ? `${Math.floor(total)} 秒` :
     [total >= 3600 && `${Math.floor(total / 3600)} 小时`, `${Math.floor(total / 60) % 60} 分`].filter(Boolean).join(' ');
@@ -95,15 +98,23 @@
     const scope = U.offline?.() || !data.game_status && !hardwareStatus ? '' : !fg ? '现在在不在打游戏没读到' : playing
       ? `正在玩${name || '游戏'} · ${currentFPS ? `现在 ${Math.round(status.game_fps)} 帧` : '帧率这会儿没读到'}`
       : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : '近 24 小时打没打游戏没记全';
-    let detail = [played, game, stopped].filter(Boolean).join('，');
-    if (!playing && unknown) detail = join(detail, '认不出是游戏的程序，不量游戏画面卡');
-    else if (!playing && noGame) detail = join(detail, `${fg ? '没打游戏' : '近 24 小时没打游戏'}，不量游戏画面卡`);
-    detail = join(detail, summary?.game_complete === false && '游戏画面卡可能少算',
-      summary?.hang_complete === false && '程序卡住可能少算');
-    const pronoun = U.you(window.Live.viewerKind());
+    const counted = exact || observed > 0;
+    // 标题已写总次数：只有一种卡时写“都是…”，两种都有才分开写次数。
+    const only = counted && !(game && stopped) && (stopped && counts.hang === observed ? '程序卡住'
+      : game && counts.game === observed ? '游戏画面卡' : '');
+    const breakdown = only ? `记到的都是${only}` : [game, stopped].filter(Boolean).join('，');
+    // 标题后半句已说“认不出是不是游戏”“近 24 小时没打游戏”的，这里不再说一遍。
+    const unknownSaid = scope.includes('认不出是不是游戏'), noGameSaid = scope === '近 24 小时没打游戏';
+    const notMeasured = !playing && unknown ? (unknownSaid ? '这会儿不量游戏画面卡' : '认不出是游戏的程序，不量游戏画面卡')
+      : !playing && noGame ? (noGameSaid ? '不量游戏画面卡' : `${fg ? '没打游戏' : '近 24 小时没打游戏'}，不量游戏画面卡`) : '';
+    const frameWarn = playing && !currentFPS;
+    const short = [!frameWarn && summary?.game_complete === false && '游戏画面卡', summary?.hang_complete === false && '程序卡住'].filter(Boolean);
+    // 两种都可能少算时，标题的“至少”已经说了；只有一种时才点名是哪一种。
+    const undercount = short.length === 1 ? `${short[0]}可能少算` : '';
+    const detail = [played, breakdown, notMeasured, undercount].filter(Boolean).join('，');
     const warnings = [];
-    if (!fg && (data.game_status || hardwareStatus) && !U.offline?.()) warnings.push(`电脑记录工具这会儿没报上前台是哪个程序，所以不知道${pronoun}现在在不在玩`);
-    if (playing && !currentFPS) warnings.push('没读到帧率的这段时间量不了游戏画面卡，卡了几次可能少算');
+    if (!fg && (data.game_status || hardwareStatus) && !U.offline?.()) warnings.push('电脑记录工具这会儿没报上前台是哪个程序');
+    if (frameWarn) warnings.push('没读到帧率的这段时间量不了游戏画面卡，卡了几次可能少算');
     if (h?.at && !complete && !U.offline?.()) warnings.push('前台程序的记录中间断了一段，那段时间玩没玩游戏、画面卡没卡不知道');
     const end = cutoff(classifiedWindow()?.to);
     const footer = join(end && `数据截至 ${end}`, `每 ${PAGE_REFRESH_MINUTES} 分钟自动更新`);
@@ -113,9 +124,9 @@
     U.html(part('head'), `${lamp}<span class="smooth-headline" style="display:flex;flex-wrap:wrap">${heading}</span><span class="head__cutoff">${U.esc(footer)}</span>`);
     part('head').querySelector('.head__tail')?.style.setProperty('white-space', 'nowrap');
     part('count').hidden = !detail;
-    U.html(part('count'), detail && `<b>${keepTerms(U.nowrap(detail))}</b>`);
+    U.html(part('count'), detail && `<span>${clauses(detail)}</span>`);
     part('note').hidden = !warnings.length;
-    U.html(part('note'), warnings.map(text => `<span>${keepTerms(U.esc(text))}</span>`).join(''));
+    U.html(part('note'), warnings.map(text => `<span>${clauses(text)}</span>`).join(''));
   }
 
   function eventCounts(summary) {
@@ -288,11 +299,12 @@
         const x = Number(rect.getAttribute('x')) + width / 2;
         const y = Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')) / 2 + 3;
         const at = from + (x - 58) * span / rail.clientWidth;
-        const isOff = framePack.off_spans?.some(([start, end]) => start <= at && at < end);
+        const within = spans => Array.isArray(spans) && spans.some(([start, end]) => start <= at && at < end);
+        const isSleep = within(framePack.sleep_spans), isOff = within(framePack.off_spans);
         const caption = svgTag('text');
         const font = width >= 32 ? 9 : 8;
         for (const [key, val] of Object.entries({ x, y, 'text-anchor': 'middle', 'font-size': font, fill: '#6b6a64' })) caption.setAttribute(key, val);
-        caption.textContent = isOff ? '关机' : '没记录';
+        caption.textContent = isSleep ? '睡眠' : isOff ? '关机' : '没记录';
         gap.append(caption);
       }
       const area = svg.querySelector('.chart__area[fill$="-current)"]');
@@ -542,14 +554,14 @@
       <div><dt>帧率怎么量</dt><dd><p>显卡统计工具 RTSS 读每一张画面隔了多久；RTSS 没有帧数据时，换 PresentMon 从 Windows 的显示记录里读。有画面在出帧就记，不管是游戏还是动态壁纸画的，大图里标着每一段是哪个程序画的。有曲线不等于在打游戏。</p><ul>
       <li>帧率：按每两张画面隔多久算出的速度，每分钟取平均。</li>
       <li>平均帧率：一段时间里实际画了几张，除以秒数。画面忽快忽慢时它会比帧率低，两条差得越多越不稳。</li>
-      <li>最低 1%：最慢那 1% 画面的帧率，每分钟取最低的。</li>
+      <li>最低 1%：最慢那 1% 画面的帧率，每分钟取最低的。<span data-method="low-since"></span></li>
       <li>单帧耗时：每分钟最慢的那一张画了多久。</li>
       <li>帧时抖动：相邻两张画面用时差了多少，每分钟取最大的。</li>
       <li>帧率是每分钟的平均，单帧耗时是每分钟最慢的那一张，所以 120 帧的那一分钟里也可能有一张 40 毫秒的画面，两个数不矛盾。</li></ul></dd></div>
       <div><dt>卡顿怎么量</dt><dd><ul><li data-method="game"></li><li data-method="hang"></li><li>平时（不在游戏里）很短的顿一下记不到，现在没有能直接拿来数的读数。</li></ul></dd></div>
       <div><dt>怎么算“在打游戏”</dt><dd data-method="playing"></dd></div>
       <div><dt>多久更新</dt><dd data-method="period"></dd></div>
-      <div><dt>什么时候不记</dt><dd><ul><li>关机、睡眠时不记；时间轴上关机那段写“关机”，死机到重启那段也算关机；睡眠那段写“没记录”。</li><li>锁屏、关屏、离开电脑的时段不算卡顿。</li></ul></dd></div></dl>`);
+      <div><dt>什么时候不记</dt><dd><ul><li>关机、睡眠时不记；时间轴上关机那段写“关机”，死机到重启那段也算关机；<span data-method="sleep">睡眠那段写“没记录”</span>。</li><li>锁屏、关屏、离开电脑的时段不算卡顿。</li></ul></dd></div></dl>`);
     return { set() {
       const { game_min_ms: micro, severe_min_ms: severe, hang_threshold_seconds: hang,
         game_window_seconds: gameSample, hang_sample_seconds: hangSample, hardware_sample_seconds: hardwareSample } = method();
@@ -562,10 +574,23 @@
       change('playing', `游戏在前台、${pronoun}在用，才算在玩；游戏挂在后台不算，动态壁纸、微信、浏览器、游戏启动器也都不算。来回切换窗口时，“在玩”会跟着断断续续，这是正常的。`);
       const sampling = [finite(hardwareSample) && `后台每 ${hardwareSample} 秒记一次硬件读数`,
         finite(hangSample) && `约每 ${hangSample} 秒看一次有没有程序卡住`].filter(Boolean).join('，');
+      if (Array.isArray(data?.sleep_spans)) change('sleep', '睡眠那段写“睡眠”');
+      const since = lowFpsSince();
+      if (since !== undefined) change('low-since', since
+        ? `每局的最低 1% 从 ${since} 起算，之前的局没有这一项。`
+        : '每局的最低 1% 还没有一局记到，记到第一局才开始算。');
       change('period', `${sampling ? sampling + '。' : ''}这页每 ${PAGE_REFRESH_MINUTES} 分钟自动取一次新数。哪一块超过 ${CLOSE_AFTER / 60} 分钟没取到新数，那一块会写“最后记录于几点”。`);
     } };
   }
 
+  // 每局最低 1% 的起算日：北京日期或 null（还没有一局记到）；回包里没有这个字段时是 undefined。
+  function lowFpsSince() {
+    const holder = [history(), data?.game_status?.history, data].find(h => h && 'low_fps_since' in h);
+    if (!holder) return undefined;
+    const raw = holder.low_fps_since;
+    const m = typeof raw === 'string' && /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+    return m ? `${m[2]}-${m[3]}` : null;
+  }
   function fpsContext() {
     const status = gameStatus(), h = status.history;
     const latest = h?.latest_session, start = seconds(latest?.start), end = seconds(latest?.end);
@@ -664,6 +689,7 @@
     render(d) {
       data = d;
       framePack = LiveDetail.merge(d, ['fps', 'frametime', 'jitter']);
+      framePack.sleep_spans = d?.sleep_spans;
       const bounds = [d?.fps, d?.frametime, d?.jitter].find(p => p?.series?.some(measured));
       if (bounds) { framePack.from = bounds.from; framePack.to = bounds.to; }
       const sparse = sparseFrameMinutes(data?.fps?.sources || []);
