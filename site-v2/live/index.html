@@ -68,6 +68,8 @@
 .page--live #computer .kv__row:has(.kv__label--wide) dd { grid-column: 2 / -1; grid-row: 2; }
 .page--live :is(#tasks,#automation) .card__glow { transform: scale(.6); transform-origin: 25% 0; }
 .page--live #phone .head__lead { white-space: nowrap; }
+/* 手机卡卡头平时是块（大字自己折行），加载画面那一行照别的卡排成一行，“手机”和“加载中”之间留同样的空（M1544） */
+.page--live #phone .card__head.fog__head { display: flex; }
 .page--live:not(.live-empty-home) #phone .head__lead { font-size: clamp(24px, 1.75vw, 34px); }
 .page--live .board .row__title { word-break: normal; }
 /* 等你的事、AI 对话两张卡的标题：只在空格和标点处折行，连着的中文不从中间断开（“解锁”不拆成“解／锁”）；一段长过整行才硬断（M743） */
@@ -191,7 +193,7 @@
 .page--live #phone :is(.card__note,.card__note-text) { min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-wrap: pretty; }
 .page--live #phone .card__note > .btn { flex: none; }
 .page--live #computer .card__body > :is([data-part="gap"],[data-part="status"],[data-part="why"]),
-.page--live #phone .card__body > [data-missing-groups="yes"] { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-wrap: pretty; }   /* 卡头下面那段灰字（读数暂缺、读不准）最后一行不单剩“数）”“读数）”（r83 返修第三轮复看）；上面 #phone [data-part="head"] > .row__sub 那条管的是卡头里的“截至”小字，不是这一段 */
+.page--live #phone .card__body > :is([data-part="gap"],[data-part="status"]) { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-wrap: pretty; }   /* 卡头下面那段灰字（读数暂缺、读不准）最后一行不单剩“数）”“读数）”（r83 返修第三轮复看）；上面 #phone [data-part="head"] > .row__sub 那条管的是卡头里的“截至”小字，不是这一段 */
 .page--live #computer .card__body > [data-part="status"] { word-break: keep-all; }
 .page--live #computer .card__note { white-space: normal; overflow: visible; overflow-wrap: anywhere; text-wrap: pretty; }
 .page--live #computer .card__body > [data-part="status"] b { font-weight: 600; color: #3d3c38; }
@@ -229,7 +231,7 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .page--live:not(.live-unreadable) :is(#needs,#chats,#computer,#tasks,#automation,#backups) [data-part="head"]:has(> .lamp) > :is(.head__marker,.head__cutoff,.row__sub) { margin-left: 0; }
 @media (max-width: 1200px) {
  .page--live:not(.live-unreadable) #phone .card__head,
- .page--live #phone :is(.kv__row dd:has(.phone-reading-time), .card__note, [data-missing-groups="yes"]) { margin-inline-end: calc(24px - var(--win)); }
+ .page--live #phone :is(.kv__row dd:has(.phone-reading-time), .card__note, .card__body > :is([data-part="gap"],[data-part="status"])) { margin-inline-end: calc(24px - var(--win)); }   /* 卡头下的统计说明、读数暂缺那段灰字跟上下读数一样伸进画淡没的那截，不挤在画左边一窄条里（M1383） */
  .page--live #phone .phone-head-tail { max-width: 100%; white-space: normal; }
  .page--live #phone .phone-head-tail > .head__tail:first-child { white-space: normal; overflow-wrap: anywhere; }
 }
@@ -514,6 +516,11 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 }
 @media (max-width: 1024px) {
   .page--live .board #chats[data-pic="right"] .card__body { padding-right: min(31%, 128px); }
+  /* 等你的事、电脑两张卡窄屏时字别挤进一窄条（M1179）：等你的事跟同栏 AI 对话一样少让一点；电脑卡在三百来像素的右栏，画照计划任务的窄画和淡出，字伸进画淡没的那一截 */
+  .page--live .board #needs[data-pic="right"] .card__body { padding-right: min(31%, 128px); }
+  .page--live .board #computer[data-pic] { --win: 132px; }
+  .page--live .board #computer[data-pic="right"] .card__body { padding-right: 44px; }
+  .page--live #computer .card__pic { mask-image: linear-gradient(to left, #000 27%, #000a 39%, #0003 50%, transparent 67%); }
   .page--live .board #backups[data-pic] .card__body { padding-right: min(30%, 120px); }
   .page--live .board #tasks[data-pic] { --win: 140px; }
   .page--live .board #tasks[data-pic] .card__body { padding-right: min(21%, 92px); }
