@@ -56,6 +56,11 @@
 .page--phone .card--machine .card__head > :is(.head__cutoff,.head__marker) { display:block; margin-left:0; }
 .page--phone .head__keep { white-space:nowrap; }
 .page--phone .head__lower { font-family:var(--sans); font-size:17px; line-height:1; font-weight:500; letter-spacing:.03em; color:var(--muted); }
+/* 页头设备那排小标签：字长了在标签里换行，收在文字栏内，不伸到插画底下；灯和名字留在第一行（同实况首页“设备读数在文字栏内换行”） */
+.page--phone .hero__devs .dev-pill { height:auto; min-height:30px; max-width:100%; padding-block:5px; align-items:flex-start; line-height:20px; white-space:normal; text-wrap:pretty; }
+.page--phone .hero__devs .dev-pill > .lamp { margin-top:6px; }
+.page--phone .hero__devs .dev-pill > b { flex:none; }
+.page--phone .hero__devs { margin-right:16px; }
 .page--phone .phone-range { display:flex; align-items:center; justify-content:space-between; gap:20px; margin:0 0 18px; font-size:14px; }
 .page--phone .phone-gap { position:absolute; top:50%; transform:translateY(-50%); text-align:center; color:var(--ink-soft); font-size:12px; white-space:nowrap; pointer-events:none; }
 .page--phone .phone-chart .chart--hero .chart__plot { height:220px; }
