@@ -24,6 +24,8 @@ npm run preview -- --host 127.0.0.1 --port 5194
 
 组装整站时 `压图.py` 先清理未引用的素材，再对保留的 PNG 和静态无损 WebP 尝试压小。已有损 WebP、JPEG 和矢量图沿用已有编码，首页已定稿的透明标题层保留原字节。OSS 改写和发布后旧对象回收沿用下文入口。
 
+压图仍是组装的固定步骤。原图内容和编码器没变就复用结果；没能压小的只留一条空记录。缓存放在当前工作副本的 `.cache/site-assembly/compressed/`，每次压图完成就清掉不再使用的条目。空间随在用图片大小变化，不按更新轮次或年份累积；清空缓存只会让下次重新压图。
+
 内容缓存放在忽略的 `.cache/site-assembly/`，删除后自动重建；规则页缓存按本轮规则版号、快照内容和模板内容取用。`python -B -X utf8 scripts/build-site.py --full --cache-dir .cache/cold-build` 用一个新的空缓存目录验证全冷构建。`python -B -X utf8 tests/test_incremental_build.py` 会实际改一页、对比增量与空缓存构建的完整文件名和 SHA-256（构建回执含时钟与耗时，单独排除），最后还原源文件。
 
 ## 扫描与公开词检查
