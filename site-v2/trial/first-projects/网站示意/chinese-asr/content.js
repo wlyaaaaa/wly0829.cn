@@ -9,8 +9,8 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "chinese-asr",
   "buttonArt": {
-    "看实况 · 转完整了吗": ["live-receipts-v2.compressed.webp", "15.6113rem"],
-    "看实况 · 现在能用吗": ["live-ready-v2.compressed.webp", "14.833rem"],
+    "看实况 · 转完整了吗": ["live-receipts-v3.compressed.webp", "13.0147rem"],
+    "看实况 · 现在能用吗": ["live-ready-v3.compressed.webp", "12.7772rem"],
     "看本项目实况": ["cover-live-v1.webp", "8.6rem"],
     "去〔录音转文字〕技能页": [
       "button-01-v1.compressed.webp",

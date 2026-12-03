@@ -11,7 +11,7 @@ window.PROJECT_CONFIG = {
   "buttonArt": {
     "看实况 · 无限制授权": ["live-unrestricted-v2.compressed.webp", "8.9847rem"],
     "看实况 · 装到哪一版": ["live-installed-v2.compressed.webp", "9.2667rem"],
-    "看实况 · 副本各在哪里": ["live-copies-v2.compressed.webp", "9.3426rem"],
+    "看实况 · 副本各在哪里": ["live-copies-v3.compressed.webp", "8.8891rem"],
     "看本项目实况": ["cover-live-v1.webp", "13rem"],
     "回〔密码中心〕项目页": [
       "button-01-01.compressed.webp",

@@ -9,9 +9,9 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": null,
   "buttonArt": {
-    "看实况 · 记全了吗": ["live-coverage-v2.compressed.webp", "12.9282rem"],
+    "看实况 · 记全了吗": ["live-coverage-v3.compressed.webp", "13.0467rem"],
     "看实况 · CPU 和显卡": ["live-cpu-gpu-v2.compressed.webp", "15.9968rem"],
-    "看实况 · 谁在占": ["live-apps-v2.compressed.webp", "15.9444rem"],
+    "看实况 · 谁在占": ["live-apps-v3.compressed.webp", "12.6572rem"],
     "去〔记录不断线〕": [
       "button-01-v1.compressed.webp",
       "12rem"
