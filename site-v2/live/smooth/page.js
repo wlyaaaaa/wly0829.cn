@@ -27,6 +27,9 @@
   };
   const join = (...parts) => parts.filter(Boolean).join(' · ');
   const keepTerms = html => html.replace(/“在打游戏”|“在玩”|在不在玩|不在玩|卡没卡|在打游戏|打游戏|不知道|最慢一帧|没响应|微信|关机|\d+(?:\.\d+)?[ \t]*毫秒/g, '<span class="smooth-term">$&</span>');
+  // 首屏几句只在逗号处换行：每个分句不拆开，逗号跟着前一句。
+  const clauses = text => text.split('，').map((part, i, all) =>
+    `<span class="smooth-clause">${keepTerms(U.nowrap(part))}${i < all.length - 1 ? '，' : ''}</span>`).join('');
   const missingProgram = '帧源未记录';
   const hours = total => total < 60 ? `${Math.floor(total)} 秒` :
     [total >= 3600 && `${Math.floor(total / 3600)} 小时`, `${Math.floor(total / 60) % 60} 分`].filter(Boolean).join(' ');
@@ -106,11 +109,11 @@
       : !playing && noGame ? (noGameSaid ? '不量游戏画面卡' : `${fg ? '没打游戏' : '近 24 小时没打游戏'}，不量游戏画面卡`) : '';
     const frameWarn = playing && !currentFPS;
     const short = [!frameWarn && summary?.game_complete === false && '游戏画面卡', summary?.hang_complete === false && '程序卡住'].filter(Boolean);
-    const undercount = short.length === 2 ? '游戏画面卡和程序卡住都可能少算' : short.length ? `${short[0]}可能少算` : '';
+    // 两种都可能少算时，标题的“至少”已经说了；只有一种时才点名是哪一种。
+    const undercount = short.length === 1 ? `${short[0]}可能少算` : '';
     const detail = [played, breakdown, notMeasured, undercount].filter(Boolean).join('，');
-    const pronoun = U.you(window.Live.viewerKind());
     const warnings = [];
-    if (!fg && (data.game_status || hardwareStatus) && !U.offline?.()) warnings.push(`电脑记录工具这会儿没报上前台是哪个程序，所以不知道${pronoun}现在在不在玩`);
+    if (!fg && (data.game_status || hardwareStatus) && !U.offline?.()) warnings.push('电脑记录工具这会儿没报上前台是哪个程序');
     if (frameWarn) warnings.push('没读到帧率的这段时间量不了游戏画面卡，卡了几次可能少算');
     if (h?.at && !complete && !U.offline?.()) warnings.push('前台程序的记录中间断了一段，那段时间玩没玩游戏、画面卡没卡不知道');
     const end = cutoff(classifiedWindow()?.to);
@@ -121,9 +124,9 @@
     U.html(part('head'), `${lamp}<span class="smooth-headline" style="display:flex;flex-wrap:wrap">${heading}</span><span class="head__cutoff">${U.esc(footer)}</span>`);
     part('head').querySelector('.head__tail')?.style.setProperty('white-space', 'nowrap');
     part('count').hidden = !detail;
-    U.html(part('count'), detail && `<span>${keepTerms(U.nowrap(detail))}</span>`);
+    U.html(part('count'), detail && `<span>${clauses(detail)}</span>`);
     part('note').hidden = !warnings.length;
-    U.html(part('note'), warnings.map(text => `<span>${keepTerms(U.esc(text))}</span>`).join(''));
+    U.html(part('note'), warnings.map(text => `<span>${clauses(text)}</span>`).join(''));
   }
 
   function eventCounts(summary) {
