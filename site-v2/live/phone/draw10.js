@@ -1,10 +1,14 @@
 (() => {
   const U = window.LiveUI;
-  function diagnosis(d, viewer, now = Date.now()) {
+  function diagnosis(d, viewer, { archived, recentlyRan }) {
     if (!d || d.visibility === 'owner' && viewer !== 'owner') return '';
-    const old = d.q === 'stale' || d.at && d.stale_after != null && now - Date.parse(d.at) > d.stale_after * 1000;
+    const old = archived || d.q === 'stale' || d.at && d.stale_after != null && Date.now() - Date.parse(d.at) > d.stale_after * 1000;
+    const at = U.archiveStamp(d.at);
     const rows = (d.reasons || []).filter(r => r.visibility !== 'owner' || viewer === 'owner');
-    return `<h3 class="use-two__k">采集停下的原因</h3><p class="use-note">${U.esc(old ? '旧诊断；当前原因没有记录' : d.text || '没有记录')}${d.at ? ` · ${U.esc(U.date(d.at))} ${U.esc(U.time(d.at))}` : ''}</p>${rows.map(r => `<p class="use-note">${r.evidence === 'possible' ? '可能：' : old ? '当时记录：' : '记录条件：'}${U.esc(r.text)}${r.action ? `<br>${U.esc(r.action)}` : ''}</p>`).join('')}`;
+    const summary = !at ? archived ? '这块没存下来，连上后补上。' : d.text && d.text !== '没有记录' ? d.text : '这一轮没读到诊断，下一轮补上。'
+      : old ? `上次诊断：${at}${rows.length ? '' : '，当时没有记下停采原因'}。${!archived && recentlyRan ? '最近一轮有采集记录。' : ''}`
+      : `${at} 的诊断：${d.text || '没有记下停采原因'}`;
+    return `<h3 class="use-two__k">采集停下的原因</h3><p class="use-note">${U.esc(summary)}</p>${rows.map(r => `<p class="use-note">${r.evidence === 'possible' ? '可能：' : old ? '当时记录：' : '记录条件：'}${U.esc(r.text)}${r.action ? `<br>${U.esc(r.action)}` : ''}</p>`).join('')}`;
   }
   function traffic(d, viewer, now = Date.now()) {
     const metrics = (d?.sections || []).flatMap(s => s.metrics || []).filter(m => ['traffic_today_mobile', 'traffic_month_mobile', 'traffic_month_wifi'].includes(m.id) && m.value != null && (m.visibility !== 'owner' || viewer === 'owner'));
