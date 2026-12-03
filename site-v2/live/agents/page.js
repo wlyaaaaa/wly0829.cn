@@ -46,13 +46,13 @@
   const rulePart = text => `<span class="ag-rule-part">${text}</span>`;
   const ruleVersion = value => typeof value === 'string' && /^E[1-9]\d*$/.test(value) ? value : '';
   // 版本没读到：卡头写短的，设置表那格照页顶写什么时候补上（M1340）
-  function ruleStatus(entry, unread = '版本没读到') {
+  function ruleStatus(entry, unread = '版本没读到', header = false) {
     const version = ruleVersion(entry?.version);
     if (entry?.current === false) {
       const hint = version ? ` title="采样时拿这家开场读的文件跟本机现用的 ${version} 比，对不上。这家实际读的是哪版，这里看不出。"` : '';
       return `<span class="ag-rule-mismatch"${hint}>没比对上</span>`;
     }
-    return entry?.current === true && version ? `${rulePart(`${version} · `)}<wbr>${rulePart('跟本机现用的一致')}` : unread;
+    return entry?.current === true && version ? `${header ? `${rulePart(version)} <wbr>${T.lineDot}` : `${rulePart(`${version} · `)}<wbr>`}${rulePart('跟本机现用的一致')}` : unread;
   }
   // 页顶那一排：全部｜Claude｜Codex｜Antigravity，和本页切时段的按钮同一种样子，一眼看得出能点
   const picker = () => `<div class="tp-seg ag-pick" role="group" aria-label="看哪一家"><button type="button" data-only="all" aria-pressed="${!only}">全部</button>${HOSTS.map(h =>
@@ -125,7 +125,7 @@
     const fix = !owner && lead ? `<p class="ag-fix">${fixLink(lead, fixText(lead))}</p>` : '';
     const hooks = hostHooks(d, h);
     return `<article class="ag-score tp-flashable${dim(h.id)}" data-host="${h.id}">
-      <header><span>${h.name}</span><small>${x.entry ? ruleStatus(x.entry) : '版本没读到'} ·&nbsp;${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ·&nbsp;${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
+      <header><span>${h.name}</span><small>${ruleStatus(x.entry, undefined, true)} ${T.lineDot}${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ${T.lineDot}${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
       <div class="ag-score__main"><div><p class="ag-score__word" data-tone="${tone}">${word}</p>${fix}
         <p class="tp-small">${none ? `${keep('照不照规矩')}${keep('还看不出')}` : c.unknown || c.fail.length ? `${keep(`${c.total} 项${!owner && !failed && c.unknown ? '' : '设置'}里`)} ${keep(`${c.pass} 项照规矩`)}` : `${keep(`${c.total} 项设置`)}${keep('都照规矩')}`}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
         ${T.ring(none ? null : c.pass, c.total, { color: T.TONE[tone] || T.TONE.repair })}</div>
@@ -567,21 +567,7 @@
   }
 
   function measureCardSeparators() {
-    if (!CSS.highlights) return;
-    const folded = new Highlight();
-    for (const small of page.root.querySelectorAll('.ag-score > header small')) {
-      const words = document.createTreeWalker(small, NodeFilter.SHOW_TEXT), other = new Range();
-      for (let node; (node = words.nextNode());) for (const { index } of node.data.matchAll(/ ·(?=\u00a0| $)/g)) {
-        const dot = new Range();
-        dot.setStart(node, index + 1); dot.setEnd(node, index + 2);
-        const box = dot.getBoundingClientRect(), end = node.parentElement.classList.contains('ag-rule-part');
-        other.selectNodeContents(small);
-        if (end) other.setStartAfter(node.parentElement); else other.setEnd(node, index + 1);
-        const near = [...other.getClientRects()].filter(r => r.width).at(end ? 0 : -1);
-        if (box.width && (!near || Math.abs(near.top - box.top) >= box.height / 2)) folded.add(dot);
-      }
-    }
-    CSS.highlights.set('ag-folded-dot', folded);
+    T.fitDots(page.root, '.ag-score > header small');
   }
   function draw() {
     const d = state?.data;
