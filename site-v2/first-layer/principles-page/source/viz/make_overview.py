@@ -26,7 +26,7 @@ LAMP_X, LAMP_R = 585, 8.5
 LEFT = [
     (1, "每 1.5 秒", "内存守护采样", "ink", "dot", "ring", "", "ai"),
     (1, "每 5 秒", "内存黑匣子", "ink", "dot", "", "", "p"),
-    (1, "每 5 秒", "查待发通知", "ink", "dot", "", "", "we"),
+    (1, "每 5 秒", "查待发通知", "ink", "dot", "", "ring", "we"),
     (2, "每 5 分钟", "收报错和新消息", "ink>ai", "dot", "ring", "ring", "we"),
     (2, "每 10 分钟", "云端看电脑", "ink", "dot", "", "ring", "we"),
     (2, "每半小时", "收手机上的记录", "ink", "dot", "", "", "p"),
@@ -37,7 +37,7 @@ LEFT = [
     (3, "每 6 小时", "清掉到期的文件", "ink", "dot", "", "", "p"),
     (4, "每天", "系统备成镜像", "ink", "dot", "", "", "p"),
     (4, "每天", "热备", "ink", "dot", "", "", "p"),
-    (4, "每天", "备份 Codex 对话", "ink", "dot", "", "", "p"),
+    (4, "每天", "备份 Codex、Claude 对话", "ink", "dot", "", "", "p"),
     (5, "每周", "新照片判断去留", "ai", "", "dot", "ring", "we"),
     (5, "每周", "复核改过的规矩", "ai", "", "dot", "", "ai"),
     (5, "每周", "软件查新版", "ink", "dot", "", "", "p"),
@@ -170,6 +170,8 @@ def build(bands=False):
     groups = {"p": [], "ai": [], "we": []}
     for i, (tier, period, name, color, gp, ga, gc, end) in enumerate(LEFT):
         title = f"{period} {name}"
+        if name == "Claude 叫醒自己":
+            title += "（后台有活无人等时）"
         yo = SPAN_TOP + i * (SPAN_BOT - SPAN_TOP) / (n - 1)
         yp = slot(i, n, P_P)
         # 标签压在这条线外侧水平段的上方，线从左边缘起
