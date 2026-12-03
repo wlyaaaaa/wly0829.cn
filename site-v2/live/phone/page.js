@@ -1072,7 +1072,7 @@
     U.html(part('tags'), tags.map(([key, label, id, pt, pos]) => {
       const value = id === 'sim2' ? (sp(val('net_kind')).startsWith('sim') ? netText() : reading('default_data_sim')) : topReading(id);
       if (marked(value) || !value && pcOffline()) return '';
-      const text = /还在采集|开始记/.test(value) || label && value.startsWith(label) ? value : `${label}${label && /^(?:至少|不到)/.test(value) ? ' ' : ''}${value}`;   // “解锁 至少 77 次”，跟首页一样留空（M1634）
+      const text = /还在采集|开始记/.test(value) || label && value.startsWith(label) ? value : label ? `${label} ${value}` : value;   // 名称和读数之间留空：“解锁 31 次”“电量 11%”“解锁 至少 77 次”，在线、断线一样（M1634、v28 复看 05-4）
       const timed = id === 'battery' && val(id) != null && batteryAt();
       return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><a class="mach__tag" href="#grp-${key}" data-goto="${key}" style="left:${pos[0]}%;top:${pos[1]}%">${fh(text, label || '手机读数', 'button')}${timed ? `<small>${esc(timed)}</small>` : ''}</a>`;
     }).join(''));
