@@ -58,6 +58,8 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 规则页的公开稿和本人正文按同一个活动规则版本生成。`npm run build` 默认把本人正文写到当前工作副本的 `.publish/private/owner-rule-pages/<版号>.json`，可用 `WLY_OWNER_RULES_OUT` 改去处。`dist` 只含公开稿和供本机核对的构建回执，回执随成品保留在本机。正式发布通过公网回读后，发布器核对本轮规则页与本人正文的 SHA-256，把匹配的本人正文装到电脑服务供家网本人读口和配对设备读取。没有电脑服务运行目录、规则页沿用旧版或正文核对失败时，发布回执会写明原因。在规则日更和发布预演时，本人正文也先写在本轮私有目录。
 
+活动规则换版不等网站，网站也按组装冻结的规则版本发布，规则页在下次组装时跟上。若组装后「对外公开的边界」一节有变化，先按新边界重新组装。
+
 发布用的 `<dist>` 必须带实况随站备用文件 `live/_fallback.json`。将 `$env:WLY_LIVE_PCCONFIG_ROOT` 设为这次发布对应的 PCConfig 工作树，`$env:WLY_LIVE_FALLBACK_CMD` 指向同一工作树的导出器，然后 `npm run build`。下例用 `E:\PCConfig`：
 
 ```powershell
