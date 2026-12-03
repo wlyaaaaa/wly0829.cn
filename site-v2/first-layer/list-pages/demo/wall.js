@@ -11,11 +11,14 @@
   const root = document.documentElement;
   const wall = document.getElementById('wall');
   if (wall?.classList.contains('wall--skills')) {
-    const project = new URLSearchParams(location.search).get('project');
-    const matches = project ? pieces.filter((piece) => piece.dataset.group === project) : [];
-    if (matches.length) {
+    const query = new URLSearchParams(location.search);
+    const project = query.get('project');
+    const skills = new Set(query.getAll('skill').filter(Boolean).map(id => `s-${id}`));
+    const matchesProject = piece => skills.size ? skills.has(piece.id) : piece.dataset.group === project;
+    const matches = project ? pieces.filter(matchesProject) : [];
+    if (project && (matches.length || skills.size)) {
       for (const piece of pieces) {
-        if (piece.dataset.group !== project) piece.remove();
+        if (!matchesProject(piece)) piece.remove();
       }
       pieces = matches;
 
