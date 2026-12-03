@@ -7,13 +7,15 @@
 .page--startup #hero[data-pic] { --win: 200px; }
 .page--startup #hero .card__pic { -webkit-mask-image: linear-gradient(270deg, #000 0 50%, rgb(0 0 0 / .8) 62%, rgb(0 0 0 / .55) 74%, rgb(0 0 0 / .3) 85%, rgb(0 0 0 / .12) 93%, transparent 100%); mask-image: linear-gradient(270deg, #000 0 50%, rgb(0 0 0 / .8) 62%, rgb(0 0 0 / .55) 74%, rgb(0 0 0 / .3) 85%, rgb(0 0 0 / .12) 93%, transparent 100%); }
 .page--startup #hero .card__body { padding-right: 160px; }
-.su-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 40px; }
-.su-hero__main { min-width: 0; }
+.su-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main figs" "links figs"; align-items: center; column-gap: 40px; }
+.su-hero__main { grid-area: main; align-self: start; min-width: 0; }
 .page--startup #hero .head__tail { white-space: nowrap; }
 .page--startup #checked { margin-top: 10px; }
 .page--startup #checked .su-old { color: #c86400; }
-.page--startup #hero .hero__links { margin-top: 16px; }
-.su-figs { display: grid; grid-auto-flow: column; grid-auto-columns: auto; margin: 0; }
+/* 两个入口折成两行时左边照样对齐：整排往左挪 10px（字和上面对齐），不只挪第一个 */
+.page--startup #hero .hero__links { grid-area: links; align-self: start; margin: 16px 0 0 -10px; }
+.page--startup #hero .hero__links > .more:first-child { margin-left: 0; }
+.su-figs { grid-area: figs; display: grid; grid-auto-flow: column; grid-auto-columns: auto; margin: 0; }
 .su-figs > div { padding: 2px 30px 2px 28px; border-left: 1px solid rgb(95 103 96 / .16); }
 .su-figs > div:first-child { border-left: 0; padding-left: 0; }
 .su-figs dt { font-size: 13.5px; line-height: 20px; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
@@ -27,8 +29,10 @@
 .su-hero:has(.su-figs > div:nth-child(4)) { column-gap: 28px; }
 .su-figs:has(> div:nth-child(4)) > div { padding-left: 14px; padding-right: 14px; }
 .su-figs:has(> div:nth-child(4)) > div:first-child { padding-left: 0; }
-.page--startup #checked .su-seg { white-space: nowrap; }
-.page--startup #checked .su-dot { margin-left: 14px; }
+/* 查的时刻那几句：每句不拆开；句和句之间的点号画在空当正中，折行时落在行首前面被裁掉，行尾也不挂点 */
+.page--startup #checked { column-gap: 32px; overflow-x: clip; }
+.page--startup #checked .su-seg { position: relative; white-space: nowrap; }
+.page--startup #checked .su-seg + .su-seg::before { content: '·'; position: absolute; right: 100%; width: 32px; text-align: center; }
 
 /* 三张卡 */
 .su-card .card__glass { padding: 30px 32px 28px; }
@@ -38,20 +42,24 @@
 .su-title { margin: 0; font-family: var(--black); font-weight: 900; font-size: 28px; line-height: 36px; letter-spacing: .02em; color: var(--ink); }
 .su-sub { margin: 8px 0 0; font-size: 17px; line-height: 26px; letter-spacing: .03em; color: var(--muted); }
 .su-say { margin: 14px 0 0; font-size: 14px; line-height: 22px; color: var(--muted); }
+.su-sub, .su-say, .su-unc__say { text-wrap: pretty; }
 .su-box > .su-say:first-child { margin-top: 10px; }
 .su-legend { margin-top: 12px; font-size: 13px; line-height: 20px; }
 
 /* 一张表：软件、从哪自启、设了自启、这次开机。字号、列位置、粗细照本人选的那张图（软件名粗、其余常规） */
 .su-cols, .su-row { display: grid; grid-template-columns: minmax(0, 267fr) minmax(0, 299fr) minmax(0, 160fr) minmax(0, 239fr); column-gap: 18px; align-items: baseline; }
 .su-cols { margin-top: 22px; padding: 0 14px 8px 26px; font-size: 17.5px; letter-spacing: .04em; color: var(--muted); }
-.su-row { padding: 6px 14px 6px 26px; border-bottom: 1px solid rgb(95 103 96 / .1); font-size: 18.5px; line-height: 25px; color: var(--ink); }
-.su-row > span { min-width: 0; overflow-wrap: anywhere; }
+/* 一行各格从顶上对齐（折成两行的格不把别的格往下压） */
+.su-row { align-items: start; padding: 6px 14px 6px 26px; border-bottom: 1px solid rgb(95 103 96 / .1); font-size: 18.5px; line-height: 25px; color: var(--ink); }
+.su-row > span { min-width: 0; overflow-wrap: break-word; }
+.su-keep { white-space: nowrap; }
 .su-name { font-weight: 600; }
 .su-from { color: var(--ink-soft); }
 .su-part { display: inline-block; max-width: 100%; }
 .su-set--off { color: var(--muted); }
 .su-now { display: inline-flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
-.su-now > .lamp { align-self: center; }
+.su-now > .lamp { align-self: flex-start; margin-top: 8.5px; }
+.su-now__t { min-width: 0; }
 .su-now--none { color: var(--muted); }
 .su-now--wait { color: #c86400; }
 .su-now--bad { color: #b0150f; }
@@ -87,7 +95,7 @@
 .su-unc .su-pill { display: inline-flex; align-items: center; border-radius: 999px; white-space: nowrap; }
 .su-unc .more:hover .su-pill { background: rgb(255 255 255 / .85); }
 .su-unc .more[aria-expanded="true"] .more__chev,
-[data-group-less] .more__chev { rotate: -90deg; }
+[data-group-less] .more__chev, [data-toggle][aria-expanded="true"] .more__chev { rotate: -90deg; }
 .su-unc__list { margin: 0 14px 16px; padding: 8px 0; border-radius: 8px; background: rgb(228 230 248 / .72); }
 .su-group .fold > div { padding: 0 6px 6px; }
 .su-group .su-cols { margin-top: 2px; }
@@ -110,3 +118,15 @@
 .su-tag[data-kind="enabled"] { background: rgb(65 153 182 / .16); color: #2b7690; }
 .su-tag[data-kind="start"] { background: rgb(113 134 223 / .16); color: #4a5fb5; }
 .su-changes + .su-say { margin-top: 12px; }
+
+/* 窄窗（页面宽 1100 以下，如 900）：页顶三个数挪到那几句下面另起一行；三张卡的画收窄，表格宽一些，
+   “设了自启”“这次开机”两列定宽不折行，让“软件”“从哪自启”两列去折；两种表格列宽一样。宽窗样子不变 */
+@media (max-width: 1100px) {
+  .su-hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "figs" "links"; }
+  .su-figs { justify-self: start; margin-top: 18px; }
+  .su-card[data-pic], .su-card--short[data-pic] { --win: 132px; }
+  .su-card[data-pic="right"] .card__body { padding-right: 56px; }
+  .su-cols, .su-row, .su-group :is(.su-cols, .su-row) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 80px 150px; column-gap: 14px; }
+  .su-unc__list :is(.su-cols, .su-row) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 80px; }
+  .su-cols > span, .su-set { white-space: nowrap; }
+}
