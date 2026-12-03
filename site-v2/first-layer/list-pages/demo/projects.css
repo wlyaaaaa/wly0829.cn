@@ -1,0 +1,24 @@
+/* 沿用规则页小标题的字号和字距，横线续到画墙右缘。 */
+.wall-archive { margin-top: var(--gap-big); }
+
+.wall-archive h2 {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 14px;
+  color: #5d5d57;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: .06em;
+}
+
+.wall-archive h2::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid rgb(20 20 19 / .16);
+}
+
+.wall-archive .hang { margin-top: 0; }

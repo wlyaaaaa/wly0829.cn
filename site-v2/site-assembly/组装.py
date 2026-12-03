@@ -71,6 +71,7 @@ PRINCIPLES_GENERATOR = S / 'first-layer' / 'principles-page' / 'source' / 'gener
 WALL_SRC = S / 'first-layer' / 'list-pages' / 'demo'
 PIPE = S / 'trial' / 'first-projects'
 WEB = PIPE / '网站示意'
+PROJECT_PAGE_SOURCES = S.parent / 'sources' / 'pages'
 sys.path.insert(0, str(HERE.parents[1] / 'scripts'))
 import live_fallback
 import rules_snapshot
@@ -134,6 +135,7 @@ def source_files():
     records = json.loads((fonts / '登记.json').read_text(encoding='utf-8'))['fonts']
     inputs.update(fonts / record['file'] for record in records)
     inputs.update(overlay_sources())
+    inputs.update(PROJECT_PAGE_SOURCES.glob('*/page.json'))
     for path in sorted(inputs):
         name = path.name
         if path.parent == RULES_SRC and (name == 'index.html' or name.startswith('topic-') or name == 'self-check.json' or name.endswith('.diff.txt')):
@@ -708,8 +710,18 @@ def pick(cards, mode):
 def write_projects_page(path, cards, mode):
     order = {pid: i for i, pid in enumerate(SETTINGS.get('项目先后', []))}
     chosen = sorted(pick(cards, mode), key=lambda c: order.get(c['ID'], len(order)))   # 照“项目先后”，没列到的排最后
-    big = [c for c in chosen if c['核心']]
-    small = [c for c in chosen if not c['核心']]
+    # 两份早期项目页的登记网址还沿用旧 ID；冻结状态仍只从项目页读。
+    wall_ids = {'codex-agent-model-benchmark': 'cacb', 'openclaw': 'openclaw-gateway'}
+    archived_ids = set()
+    for source in PROJECT_PAGE_SOURCES.glob('*/page.json'):
+        page = json.loads(source.read_text(encoding='utf-8-sig'))
+        if page.get('status') == '冻结' and (match := re.fullmatch(r'/projects/([^/]+)/?', page.get('url', ''))):
+            pid = match[1]
+            archived_ids.add(wall_ids.get(pid, pid))
+    active = [c for c in chosen if c['ID'] not in archived_ids]
+    archived = [c for c in chosen if c['ID'] in archived_ids]
+    big = [c for c in active if c['核心']]
+    small = [c for c in active if not c['核心']]
     sections = []
     if big:
         sections.append('  <section class="hang hang--big" aria-label="最要紧的几个项目">\n'
@@ -717,8 +729,14 @@ def write_projects_page(path, cards, mode):
     if small:
         sections.append('  <section class="hang hang--small" aria-label="其余的项目">\n'
                         + '\n'.join(piece(c, 'p-' + c['ID']) for c in small) + '\n  </section>')
+    if archived:
+        sections.append('  <section class="wall-archive" aria-labelledby="wall-archive-title">\n'
+                        '    <h2 id="wall-archive-title">已存档（AI 不再维护）</h2>\n'
+                        '    <div class="hang hang--small">\n'
+                        + '\n'.join(piece(c, 'p-' + c['ID']) for c in archived) + '\n    </div>\n  </section>')
+    project_head = WALL_EXPECT + '<link rel="stylesheet" href="/wall/projects.css">\n'
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(PAGE.format(title='项目', header=make_header('项目'), main_class='wall', main_attr='', wall_expect=WALL_EXPECT,
+    path.write_text(PAGE.format(title='项目', header=make_header('项目'), main_class='wall', main_attr='', wall_expect=project_head,
                                 sections='\n\n'.join(sections)), encoding='utf-8')
     return len(chosen)
 
@@ -947,6 +965,7 @@ def build_wall_assets():
     out = SITE / 'wall'
     out.mkdir(exist_ok=True)
     shutil.copy2(WALL_SRC / 'wall.css', out / 'wall.css')
+    shutil.copy2(WALL_SRC / 'projects.css', out / 'projects.css')
     shutil.copy2(MATERIAL / 'wall-extra.css', out / 'wall-extra.css')
     js = (WALL_SRC / 'wall.js').read_text(encoding='utf-8')
     stop = "pieces.forEach((p) => p.addEventListener('click', (e) => e.preventDefault()));"
