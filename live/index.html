@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/610c2f27fce041bcf816c38ca94fe0d12d778c3db5ff14d27d2f4bc600da2599/connect-auth/glass.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/20a7223c52c9da60d281879b1314d5f7da80ea932221131993698d7cabac4865/live/_lib/live.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e5e0dd79dfba34a2760af512c3ed7c85982c033b9a6e7db9173f02da6e8246a7/live/_lib/live.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/868809c2af4f01a57b6c7848d72ad1b450ea97dafeda78c0393abc0d42888d58/motion/motion.css">
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/39dcc108d2e16c10296f3da2c9e6ae50fd556a4a3239947ee14d1a71ca1eaf45/motion/motion.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/1bec887293323a77c49872b31c30914cfb7650ee5ca0944600f8d4e077b9ebbf/live/_lib/live-motion.js"></script>
@@ -68,6 +68,8 @@
 .page--live #computer .kv__row:has(.kv__label--wide) dd { grid-column: 2 / -1; grid-row: 2; }
 .page--live :is(#tasks,#automation) .card__glow { transform: scale(.6); transform-origin: 25% 0; }
 .page--live #phone .head__lead { white-space: nowrap; }
+/* 手机卡卡头平时是块（大字自己折行），加载画面那一行照别的卡排成一行，“手机”和“加载中”之间留同样的空（M1544） */
+.page--live #phone .card__head.fog__head { display: flex; }
 .page--live:not(.live-empty-home) #phone .head__lead { font-size: clamp(24px, 1.75vw, 34px); }
 .page--live .board .row__title { word-break: normal; }
 /* 等你的事、AI 对话两张卡的标题：只在空格和标点处折行，连着的中文不从中间断开（“解锁”不拆成“解／锁”）；一段长过整行才硬断（M743） */
@@ -191,7 +193,7 @@
 .page--live #phone :is(.card__note,.card__note-text) { min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-wrap: pretty; }
 .page--live #phone .card__note > .btn { flex: none; }
 .page--live #computer .card__body > :is([data-part="gap"],[data-part="status"],[data-part="why"]),
-.page--live #phone .card__body > [data-missing-groups="yes"] { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-wrap: pretty; }   /* 卡头下面那段灰字（读数暂缺、读不准）最后一行不单剩“数）”“读数）”（r83 返修第三轮复看）；上面 #phone [data-part="head"] > .row__sub 那条管的是卡头里的“截至”小字，不是这一段 */
+.page--live #phone .card__body > :is([data-part="gap"],[data-part="status"]) { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-wrap: pretty; }   /* 卡头下面那段灰字（读数暂缺、读不准）最后一行不单剩“数）”“读数）”（r83 返修第三轮复看）；上面 #phone [data-part="head"] > .row__sub 那条管的是卡头里的“截至”小字，不是这一段 */
 .page--live #computer .card__body > [data-part="status"] { word-break: keep-all; }
 .page--live #computer .card__note { white-space: normal; overflow: visible; overflow-wrap: anywhere; text-wrap: pretty; }
 .page--live #computer .card__body > [data-part="status"] b { font-weight: 600; color: #3d3c38; }
@@ -229,7 +231,7 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .page--live:not(.live-unreadable) :is(#needs,#chats,#computer,#tasks,#automation,#backups) [data-part="head"]:has(> .lamp) > :is(.head__marker,.head__cutoff,.row__sub) { margin-left: 0; }
 @media (max-width: 1200px) {
  .page--live:not(.live-unreadable) #phone .card__head,
- .page--live #phone :is(.kv__row dd:has(.phone-reading-time), .card__note, [data-missing-groups="yes"]) { margin-inline-end: calc(24px - var(--win)); }
+ .page--live #phone :is(.kv__row dd:has(.phone-reading-time), .card__note, .card__body > :is([data-part="gap"],[data-part="status"])) { margin-inline-end: calc(24px - var(--win)); }   /* 卡头下的统计说明、读数暂缺那段灰字跟上下读数一样伸进画淡没的那截，不挤在画左边一窄条里（M1383） */
  .page--live #phone .phone-head-tail { max-width: 100%; white-space: normal; }
  .page--live #phone .phone-head-tail > .head__tail:first-child { white-space: normal; overflow-wrap: anywhere; }
 }
@@ -514,6 +516,11 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 }
 @media (max-width: 1024px) {
   .page--live .board #chats[data-pic="right"] .card__body { padding-right: min(31%, 128px); }
+  /* 等你的事、电脑两张卡窄屏时字别挤进一窄条（M1179）：等你的事跟同栏 AI 对话一样少让一点；电脑卡在三百来像素的右栏，画照计划任务的窄画和淡出，字伸进画淡没的那一截 */
+  .page--live .board #needs[data-pic="right"] .card__body { padding-right: min(31%, 128px); }
+  .page--live .board #computer[data-pic] { --win: 132px; }
+  .page--live .board #computer[data-pic="right"] .card__body { padding-right: 44px; }
+  .page--live #computer .card__pic { mask-image: linear-gradient(to left, #000 27%, #000a 39%, #0003 50%, transparent 67%); }
   .page--live .board #backups[data-pic] .card__body { padding-right: min(30%, 120px); }
   .page--live .board #tasks[data-pic] { --win: 140px; }
   .page--live .board #tasks[data-pic] .card__body { padding-right: min(21%, 92px); }
@@ -703,15 +710,15 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/83dd40647e1223e06f6596d84c564d737f43879c29f4fecac3788162e0a8e583/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/65413a0c52f6a831bd794b97b19a8685c7ee314d8a55d2398348f5e82e7a30f2/live/_lib/live-client.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/cdb0122df259b78f9424cde3f2ba712ae907f229b7b0e07444492e9f698c17b9/live/_lib/live-ui.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/6fba709fe3b80610f34aea2775c02b987caa7121c87e440676cd7c200f9863b7/live/_lib/live-ui.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0b0ac15a1196e21faaba47127a219a29719d1a6457fc4ecf809608acb5bf42ae/live/_lib/live-light.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2785ac2eeba5290980e3f3c72611090d383c4b4b447346d299e6798ecdba383f/live/_lib/live-project-look.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/60181e912e5e7f07669cbeee783b5044911e1b065467e7574988f98babba2143/live/_lib/live-project-moments.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/fe2cb1a8e1ec861828b33d968236db3249fd0638389076d731ecedc64808e9e8/live/chats/draw10.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e22621619ed44d628047a7e892e4789fd0261b9cc0e49b89b471b72bf7c56e78/live/_lib/live-runs.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/72c1dde88003074217eebb6ae296123ed10f64676202447d2f884fc2d204216e/live/batch-home.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9bb2482e123c5c2a75994ed19b2de284e55c6198e6a97511352a3e196db98a27/live/l1.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0663ef83d3a4eb5f56ae8eb2d869426621d3eb2aa783f99dbc6692c75d133825/live/batch-home.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8ac2377ab61f58a4108e288dd62ecc30f824f0bd8583552ed3cef6fd77b6085a/live/l1.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
