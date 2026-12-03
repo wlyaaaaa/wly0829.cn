@@ -57,7 +57,7 @@
     const text = m.unit === 'B' ? bytes(n) : m.unit === '℃' ? temperature(n) : m.unit === 's' ? V.dur(n) : typeof n === 'number' ? C.value(n, m.unit) : sp(n);
     return lowerText(m, 'value', sp(text));
   }
-  function netText() { const kind = val('net_kind'); return kind == null ? unread() : kind === 'wifi' ? `WiFi${val('ssid') != null ? ` ${sp(val('ssid'))}` : ''}` : kind === 'none' ? '没网' : `${sp(kind).toUpperCase()}${val('carrier') ? ` ${sp(val('carrier'))}` : ''}`; }
+  function netText() { const kind = val('net_kind'); return kind == null ? unread() : kind === 'wifi' ? `Wi-Fi${val('ssid') != null ? ` ${sp(val('ssid'))}` : ''}` : kind === 'none' ? '没网' : `${sp(kind).toUpperCase()}${val('carrier') ? ` ${sp(val('carrier'))}` : ''}`; }
   function readingDay(id, archived = pcOffline()) {
     const m = metric(id), at = m?.period_date || m?.coverage?.from || m?.at;
     if (archived) {
@@ -656,7 +656,7 @@
           const dailyHost = chartHost(traffic, '近 30 天每天流量');
           dailyHost.classList.add('phone-traffic-bars');
           const dailySeries = [
-            { id: 'sim1', label: 'SIM1', hue: 'teal' }, { id: 'sim2', label: 'SIM2', hue: 'violet' }, { id: 'wifi', label: 'WiFi', hue: 'blue' },
+            { id: 'sim1', label: 'SIM1', hue: 'teal' }, { id: 'sim2', label: 'SIM2', hue: 'violet' }, { id: 'wifi', label: 'Wi-Fi', hue: 'blue' },
           ];
           const daily = V.bars(dailyHost, { stack: true, unit: 'B', series: dailySeries, get missingText() { return trafficMissing(); } });
           const meta = document.createElement('div'); traffic.append(meta);
@@ -673,7 +673,7 @@
         paintRank(charts.appsHost, charts.apps, ranking?.items, 'bytes', 'B');
         const limits = phone.network.traffic.limits?.map(l => `<p class="use-note">${formattedHtml(l.sim, sp(l.sim).toUpperCase(), 'SIM 卡')} 在手机里设的上限 ${formattedHtml(l.limit, lowerText(l, 'limit', bytes(l.limit)), '流量上限')} · 本月还剩 ${formattedHtml(l.remaining, lowerText(l, 'remaining', bytes(l.remaining)), '剩余流量')}${l.reset_day ? ` · 每月 ${fh(l.reset_day, '流量重置日')} 日重置` : ''}</p>`).join('') || '';
         U.html(charts.meta,
-          `<p class="use-note">系统调试（含无线调试）本月 WiFi ${readHtml('traffic_debug_wifi_month', '系统调试流量')} · TailSocks 本月手机流量 ${readHtml('traffic_tailsocks_mobile_month', 'TailSocks 流量')}</p>` + limits);
+          `<p class="use-note">系统调试（含无线调试）本月 Wi-Fi ${readHtml('traffic_debug_wifi_month', '系统调试流量')} · TailSocks 本月手机流量 ${readHtml('traffic_tailsocks_mobile_month', 'TailSocks 流量')}</p>` + limits);
       });
     }
     else if (key === 'collect') tl('collect-timeline', '近 30 天', ['link', 'usage', 'location', 'packages', 'runs'].map((k, i) => ({ key: k, label: ['电脑连手机', '使用记录', '定位', '装机清单', '采集执行情况'][i] })));
@@ -770,7 +770,7 @@
     if (key === 'network') return `<dl class="phone-details">
       ${[['default_data_sim', '默认数据卡'], ['sim1', 'SIM1'], ['sim2', 'SIM2'], ['sim_seconds', '今天走 SIM 卡'], ['network_switches', '今天切网']]
         .filter(([id], i) => !metric(id)?.note && (i < 3 || val(id) != null || ['ok', 'stale', 'partial'].includes(d?.traffic?.state))).map(([id, label]) => detail(label, readValue(id))).join('')}
-      ${val('net_kind') === 'wifi' && metric('ssid') ? `<div><dt>WiFi 名</dt><dd>${reading('ssid') ? `${readHtml('ssid', 'WiFi 名')}${note(metric('ssid'), '') ? ' · ' : ''}` : ''}${note(metric('ssid'), '')}</dd></div>` : ''}</dl>`;
+      ${val('net_kind') === 'wifi' && metric('ssid') ? `<div><dt>Wi-Fi 名</dt><dd>${reading('ssid') ? `${readHtml('ssid', 'Wi-Fi 名')}${note(metric('ssid'), '') ? ' · ' : ''}` : ''}${note(metric('ssid'), '')}</dd></div>` : ''}</dl>`;
     if (key === 'collect') {
       const gaps = d?.gaps == null ? `<li>${paragraph(null)}</li>` : shortList([...d.gaps].sort((a, b) => Date.parse(b.from) - Date.parse(a.from)), (g, i) => `<li class="row">
         <div class="row__text">${g.text === phone?.why ? '' : `<p class="row__main">${fh(g.text, '手机空档')}</p>`}
@@ -862,7 +862,7 @@
     if (key === 'usage') return shownRanges.usage === '7d' ? '' : compareText(phone?.usage?.compare_text) || '';
     // 末尾接 VPN 开没开，跟实况首页手机卡“上网”那行同一写法（M1494）：没网或这一项读不到就不写
     const vpn = typeof val('vpn_active') === 'boolean' && val('net_kind') && val('net_kind') !== 'none' ? ` · VPN ${val('vpn_active') ? '开着' : '没开'}` : '';
-    if (key === 'network') return val('net_kind') == null && pcOffline() ? '' : `${pcOffline() ? '上网走' : '现在走'} ${val('net_kind') === 'wifi' ? 'WiFi' : netText()}${vpn}`;
+    if (key === 'network') return val('net_kind') == null && pcOffline() ? '' : `${pcOffline() ? '上网走' : '现在走'} ${val('net_kind') === 'wifi' ? 'Wi-Fi' : netText()}${vpn}`;
     if (key === 'collect') return (r?.gap?.text || phone?.collect?.gaps?.some(g => g.kind === 'data_gap' && !g.recovered && !waitingGap(g))) ? '有数据缺口，见最近的空档' : (r?.complete30 == null ? pcOffline() ? '' : U.collectionText("近 30 天") : r.complete30 ? '近 30 天数据收全了' : phone?.collect?.since ? `线路从 ${U.date(phone.collect.since)} 起才有记录` : '近 30 天数据有缺');
     if (key === 'battery') return val('charging') == null ? pcOffline() ? '' : U.collectionText("充电状态 · ") : val('charging') ? '在充电' : '没充电';
     if (key === 'storage') return [!pcOffline() || val('storage_free') != null ? `还剩 ${reading('storage_free')}` : '', !pcOffline() || val('storage_total') != null ? `共 ${reading('storage_total')}` : ''].filter(Boolean).join(' · ');
@@ -978,7 +978,7 @@
         if (block.reason && inStatus(raw.reason) && b.text.endsWith(block.reason)) b.text = b.text.slice(0, -block.reason.length).replace(/ · $/, '');
       }
       const source = key === 'network' && ['ok', 'stale', 'partial'].includes(phone?.network?.traffic?.state)
-        ? [['traffic_today_mobile', `${readingDay('traffic_today_mobile')}手机流量`], ...(metric('traffic_month_mobile') ? [['traffic_month_mobile', '本月手机流量']] : [['traffic_month_sim1', '本月 SIM1'], ['traffic_month_sim2', '本月 SIM2']]), ['traffic_month_wifi', '本月 WiFi']] : figures[key];
+        ? [['traffic_today_mobile', `${readingDay('traffic_today_mobile')}手机流量`], ...(metric('traffic_month_mobile') ? [['traffic_month_mobile', '本月手机流量']] : [['traffic_month_sim1', '本月 SIM1'], ['traffic_month_sim2', '本月 SIM2']]), ['traffic_month_wifi', '本月 Wi-Fi']] : figures[key];
       const figs = source.filter(([id]) => (id !== 'last_received' || !received) && (!pcOffline() || val(id) != null || metric(id)?.accumulating || id === 'last_received' && phone?.received?.last_at) && (!['charges_today', 'full_duration', 'max_temp', 'storage_week_growth', 'storage_days_to_full'].includes(id) || val(id) != null || metric(id)?.accumulating)).map(([id, label]) => {
         const m = metric(id), n = val(id);
         const value = typeof n === 'number' && m?.unit && m.unit !== '℃' && !isPartial(m, 'value') && !(m.unit === 'B' && Math.abs(n) < 1024 && n !== 0) ? { value: n, unit: m.unit } : { text: reading(id) };
@@ -1058,7 +1058,7 @@
     const lastOnline = lastOnlineNote(phone, pcOffline());
     const notes = [noteText, esc(lastOnline)].filter(Boolean).join('<br>');
     part('note').hidden = !notes; U.html(part('note'), notes);
-    const helpers = phone?.collect?.helpers || [], routeName = !linkOff && ['online', 'partial'].includes(phone?.state) && { lan: '家里 WiFi', tailscale: 'Tailscale', bluetooth: '蓝牙' }[phone?.link?.route];
+    const helpers = phone?.collect?.helpers || [], routeName = !linkOff && ['online', 'partial'].includes(phone?.state) && { lan: '家里 Wi-Fi', tailscale: 'Tailscale', bluetooth: '蓝牙' }[phone?.link?.route];
     const connected = phone?.state === 'online' || phone?.state === 'partial' && !lastOnline;
     // 电脑连接状态跟页顶一致，即使手机读数来自上次。
     const collector = { name: '个人采集', ...phone?.collect?.collector };
