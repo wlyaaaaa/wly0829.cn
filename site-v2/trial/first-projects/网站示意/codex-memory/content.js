@@ -9,6 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": null,
   "buttonArt": {
+    "看实况 · 能退回哪一天": ["live-restore-day-v3.compressed.webp", "9.6985rem"],
     "看本项目实况": ["cover-live-v1.webp", "12rem"],
     "去〔对话存得牢〕": [
       "go-archive-v1.compressed.webp",
@@ -496,7 +497,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 存档室〕项目页",
           "href": "/codex-memory/project.html"
-        }
+        },
+        {"label": "看实况 · 能退回哪一天", "href": "/live/backup/?id=codex_conversations#points-section"}
       ],
       "imageText": "换机不丢对话\n笔记本上的 Codex 对话和设置单独存一套，每天在家时传一份回台式机；换了电脑，整套取回、接着用。"
     },

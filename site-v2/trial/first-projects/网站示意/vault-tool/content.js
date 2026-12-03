@@ -9,6 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "vault-workflow",
   "buttonArt": {
+    "看实况 · 能做什么": ["live-capabilities-v3.compressed.webp", "13.1808rem"],
     "看本项目实况": ["cover-live-v1.webp", "10.4rem"],
     "去〔双层密码〕": [
       "go-double-v1.compressed.webp",
@@ -453,6 +454,7 @@ window.PAGE_DATA = {
   "double-password": [
     {
       "id": "double-password-01",
+      "buttonArea": [2.2, 4.7, 42],
       "title": "封面",
       "image": "assets/双层密码-01-v1.webp",
       "width": 2172,
@@ -473,7 +475,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔加密保险箱〕项目页",
           "href": "/vault-tool/project.html"
-        }
+        },
+        {"label": "看实况 · 能做什么", "href": "/live/project/?id=vault-tool#capabilities"}
       ],
       "imageText": "双层密码\n一个加密库，两个密码：诱饵密码打开外面那层，真密码打开藏着的那层，单看库文件看不出还藏着一层。"
     },

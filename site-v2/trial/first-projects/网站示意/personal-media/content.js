@@ -9,6 +9,8 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "personal-media",
   "buttonArt": {
+    "去〔手机直取〕技能页（分块首格）": ["button-06-v1.compressed.webp", "17.2112rem"],
+    "看实况 · 手机和相册": ["live-phone-copies-v2.compressed.webp", "11.8718rem"],
     "看本项目实况": ["cover-live-v1.webp", "13.6rem"],
     "去〔照片去留〕": [
       "button-01-v1.compressed.webp",
@@ -718,7 +720,8 @@ window.PAGE_DATA = {
         {
           "label": "去〔手机直取〕技能页",
           "href": "/pcconfig/phone-direct.html"
-        }
+        },
+        {"label": "看实况 · 手机和相册", "href": "/live/project/?id=personal-media#media-copies"}
       ],
       "imageText": "手机瘦身\n手机上的新东西先在电脑两块硬盘上存好、核过，再清出手机；手机只带回我选中的照片和视频。"
     },
@@ -1329,3 +1332,13 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #手机瘦身-01 .picture-actions > a:first-child { order: -2; }
+  #手机瘦身-01 .picture-actions > a:last-child { order: -1; }
+` }));
+
+if (document.body.dataset.page === "手机瘦身") {
+  const art = window.PROJECT_CONFIG.buttonArt;
+  art["去〔手机直取〕技能页"] = art["去〔手机直取〕技能页（分块首格）"];
+}

@@ -8,6 +8,8 @@ window.PROJECT_CONFIG = {
   "background": "assets/background.webp",
   "projectNav": "project",
   "buttonArt": {
+    "看实况 · 机箱竖屏": ["live-turzx-v2.compressed.webp", "12.6588rem"],
+    "看实况 · 曲面屏": ["live-hs2-v2.compressed.webp", "12.5554rem"],
     "看本项目实况": ["cover-live-v1.webp", "9.8rem"],
     "去〔竖屏仪表盘〕": [
       "button-01-v1.compressed.webp",
@@ -394,7 +396,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔机箱小屏〕项目页",
           "href": "/pc-panel-hub/project.html"
-        }
+        },
+        {"label": "看实况 · 机箱竖屏", "href": "/live/project/?id=pc-panel-hub#turzx"}
       ],
       "imageText": "竖屏仪表盘\n机箱里那条竖屏，换成我自己画的一整张电脑仪表盘：处理器、显卡、硬盘、网络、游戏帧数和天气一眼看全，时间每秒都准。"
     },
@@ -582,7 +585,8 @@ window.PAGE_DATA = {
         {
           "label": "去〔小屏自愈〕",
           "href": "/pc-panel-hub/小屏自愈.html"
-        }
+        },
+        {"label": "看实况 · 曲面屏", "href": "/live/project/?id=pc-panel-hub#hs2"}
       ],
       "imageText": "曲面屏\n机箱里水冷散热器顶上那块弯屏，成了一块透明的消息台：歌、游戏、手机消息和验证码，按弯屏的形状自己排好、分清轻重缓急。"
     },
@@ -777,7 +781,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔机箱小屏〕项目页",
           "href": "/pc-panel-hub/project.html"
-        }
+        },
+        {"label": "看实况 · 曲面屏", "href": "/live/project/?id=pc-panel-hub#hs2"}
       ],
       "imageText": "小屏自愈\n机箱里两块小屏跟着电脑睡、跟着电脑醒；画面送不动、设备掉了线，自己看得出坏在哪一环，能修的自己修，修不了的停手、说清该查什么。"
     },
@@ -933,3 +938,8 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #曲面屏-01 .picture-actions > a:first-child { order: -2; }
+  #曲面屏-01 .picture-actions > a:last-child { order: -1; }
+` }));

@@ -130,6 +130,15 @@ data.forEach((item,index) => {
   if (figure !== firstPicture) pictures.insertBefore(figure, notes);
 });
 fitPictures();
+// 首次定位时，浏览器可能还没等到由脚本插入的图节。
+if (location.hash) {
+  let id;
+  try { id = decodeURIComponent(location.hash.slice(1)); } catch {}
+  const target = id && document.getElementById(id);
+  if (target?.parentElement === pictures && target.matches('.picture')) {
+    target.scrollIntoView({block:'start',behavior:'instant'});
+  }
+}
 function buildPane(item) {
   const pane = document.createElement('div');pane.className = 'detail-pane';pane.dataset.picture = item.id;
   const entries = item.detail.map(parseItem), named = entries.map((entry,i)=>({...entry,i})).filter(e=>e.name && !['出处','源码'].includes(e.name));

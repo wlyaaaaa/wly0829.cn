@@ -9,6 +9,8 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "chinese-asr",
   "buttonArt": {
+    "看实况 · 转完整了吗": ["live-receipts-v3.compressed.webp", "13.0147rem"],
+    "看实况 · 现在能用吗": ["live-ready-v3.compressed.webp", "12.7772rem"],
     "看本项目实况": ["cover-live-v1.webp", "8.6rem"],
     "去〔录音转文字〕技能页": [
       "button-01-v1.compressed.webp",
@@ -621,7 +623,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔中文速记员〕项目页",
           "href": "/chinese-asr/project.html"
-        }
+        },
+        {"label": "看实况 · 转完整了吗", "href": "/live/project/?id=chineseasr#receipts"}
       ],
       "imageText": "回听核对\n录音转成的稿子，哪几处不能直接信、凭什么，一处处指出来，切成前后带点余音的小段，等人回听。"
     },
@@ -975,7 +978,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔中文速记员〕项目页",
           "href": "/chinese-asr/project.html"
-        }
+        },
+        {"label": "看实况 · 现在能用吗", "href": "/live/project/?id=chineseasr#ready"}
       ],
       "imageText": "开口输入\n在电脑的输入框里按 Win+H 张嘴就打字，第一句不丢，轻声的字不丢，字不跑错地方。"
     },

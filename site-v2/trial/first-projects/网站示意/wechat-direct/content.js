@@ -9,6 +9,8 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "wechat-direct",
   "buttonArt": {
+    "看实况 · 消息备料": ["live-prep-v3.compressed.webp", "12.8488rem"],
+    "看实况 · 存过档的聊天": ["live-archives-v2.compressed.webp", "16.3124rem"],
     "看本项目实况": ["cover-live-v1.webp", "12rem"],
     "去〔代管微信〕技能页": [
       "button-01-v1.compressed.webp",
@@ -480,6 +482,7 @@ window.PAGE_DATA = {
   "实时接话": [
     {
       "id": "实时接话-01",
+      "buttonArea": [1.8, 3, 66],
       "title": "封面",
       "image": "assets/实时接话-01-v2.webp",
       "width": 2172,
@@ -504,7 +507,8 @@ window.PAGE_DATA = {
         {
           "label": "去〔代管微信〕技能页",
           "href": "/wechat-direct/wechat-direct.html"
-        }
+        },
+        {"label": "看实况 · 消息备料", "href": "/live/project/?id=wechatdirect"}
       ],
       "imageText": "实时接话\nAI 守着一个微信聊天替人接话：对方说完、用户没接才开口，一条条像人在打字，有人插话就停。"
     },
@@ -685,7 +689,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔微信收发室〕项目页",
           "href": "/wechat-direct/project.html"
-        }
+        },
+        {"label": "看实况 · 存过档的聊天", "href": "/live/project/?id=wechatdirect#artifacts"}
       ],
       "imageText": "翻聊天记录\nAI 翻用户点名的那段微信聊天：每句谁说的有凭据，回的哪条、语音里说了什么一并带上，没找到也说清是哪种没找到，还能整段连图带走。"
     },
@@ -977,3 +982,8 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #实时接话-01 .picture-actions > a:first-child { order: -2; }
+  #实时接话-01 .picture-actions > a:last-child { order: -1; }
+` }));
