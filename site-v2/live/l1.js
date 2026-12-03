@@ -1021,10 +1021,12 @@
     const marker = typeof d.text === 'object' && d.text;
     // M915 的四栏数照 AI 对话页。当前对话沿用四栏口径，近 72 小时只报有回复的场数和它自己的截止。
     const board = d.board?.columns && typeof d.board.columns === 'object' ? d.board : null;
-    const colTotal = key => totalOf(board?.columns[key]), colItems = key => Array.isArray(board?.columns[key]?.items) ? board.columns[key].items : [];
-    const countNote = key => {
-      const listed = listedOf(board?.columns[key]), n = colTotal(key);
-      return listed > (n ?? 0) ? `${key === 'working' ? '在干' : addressed('等你')}清单列出 ${listed} 场` : '';
+    const colItems = key => Array.isArray(board?.columns[key]?.items) ? board.columns[key].items : [];
+    // 在干、等你两栏的计数和下面列出的是同一份回包同一刻的：后台按列出的行数算计数，清单比计数多时按清单算，卡头只写一个数，
+    // 跟卡上“还有 N 个”和列出来的行对得上；不再另起一行写“在干清单列出 N 场”，免得同一张卡上两个数打架（M1558）
+    const colTotal = key => {
+      const n = totalOf(board?.columns[key]), listed = ['working', 'waiting'].includes(key) ? listedOf(board?.columns[key]) : null;
+      return n == null ? n : Math.max(n, listed ?? 0);
     };
     const boardSeen = board && colTotal('working') != null && recordStamp(board.as_of ?? blockAt(d));
     const boardReply = done && doneAt ? `截至 ${doneAt} 的${done}` : done;
@@ -1037,7 +1039,7 @@
     const pendingText = text => /^(.*?)加载中$/.test(text) ? `${text.replace(/加载中$/, '')}${chatsReadText(d)}` : text;
     const reply = board && (boardReply || `近 72 小时已回复 ${pendingText(U.collectionText('', history))}`);
     const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: board ? [boardSeen, done && doneAt].filter(Boolean) : stamps, stopped, reply });
-    const note = textPhrases(board ? ['working', 'waiting'].map(countNote) : [olderRows('running', running.n, runningAt),
+    const note = textPhrases(board ? [] : [olderRows('running', running.n, runningAt),
       olderRows('waiting', counts.waiting, recordStamp(counts === d ? observed : counts.at))]);
     // 标题伸到插画上，窄窗的说明按画窗宽度让开。
     const countLine = note ? `<span class="row__sub chat-count-note" style="flex:1 1 100%;margin-inline-end:clamp(0px,calc(1100px - 100vw),max(0px,calc(var(--win) - 30px)));white-space:normal;overflow-wrap:anywhere">${note}</span>` : '';
@@ -1555,12 +1557,24 @@
     // 旧值可以显示，但只有温度本身有有效的新读数才收起它的缺读说明。
     const hasReadingGroups = id === 'computer' || id === 'phone';
     const readingLabel = html => hasReadingGroups ? `<span class="l1-unit">${html}</span>` : html;
-    const lacking = hasReadingGroups && Array.isArray(data?.missing_readings) ? [...new Set(data.missing_readings.map(g => sp(U.fieldText(g?.name ?? g, viewer)).trim()).filter(name => name && !(temperatureFresh && name === 'CPU 温度')))] : [];
+    const plain = text => sp(String(text).replace(/<[^>]*>/g, '')).trim();
+    const savedReading = text => plain(text).match(/^(最近一次记录于\s+(?:(?:\d{4}-)?\d\d-\d\d\s+)?\d\d:\d\d)(?:[，,](?:此后没有新读数))?[。.]?$/)?.[1] || '';
+    // 电脑断线时整张卡都是同一刻的旧数，页顶横幅已写“这是 HH:MM 的数据”：哪组只是“最近一次记录于”这一刻（前后两分钟内），
+    // 在这份数里它就是有的，不再写成待补读数，免得卡头写着 CPU 73℃、灰字又说 CPU 温度待补，一排组名后面同一个时刻（M1029）；比这份数更早就停了的照旧写。
+    // 手机卡断线时同样是这一刻的数（电量那行已标“上次 HH:MM”），一起照这条
+    const snapshotMinute = hasReadingGroups && lastState?.offline && timed(end) ? Math.floor(Date.parse(end) / 60000) : null;
+    const atSnapshot = text => {
+      const m = snapshotMinute != null && savedReading(text).match(/(?:(\d{4})-)?(?:(\d\d)-(\d\d)\s+)?(\d\d):(\d\d)$/);
+      if (!m) return false;
+      const base = new Date(Date.parse(end) + 8 * 3600000);
+      const minute = (Date.UTC(m[1] ? +m[1] : base.getUTCFullYear(), m[2] ? m[2] - 1 : base.getUTCMonth(), m[3] ? +m[3] : base.getUTCDate(), +m[4], +m[5]) - 8 * 3600000) / 60000;
+      return minute >= snapshotMinute - 2;
+    };
+    const current = new Set((gray || []).filter(g => atSnapshot(U.fieldText(g?.reason, viewer))).map(g => sp(U.fieldText(g?.name, viewer)).trim()));
+    const lacking = hasReadingGroups && Array.isArray(data?.missing_readings) ? [...new Set(data.missing_readings.map(g => sp(U.fieldText(g?.name ?? g, viewer)).trim()).filter(name => name && !(temperatureFresh && name === 'CPU 温度') && !current.has(name)))] : [];
     const stutterMissing = id === 'computer' && lacking.includes('卡顿');
     const stutterNote = stutterMissing ? stutterGapNote(data) : [];
     if (stutterMissing) lacking.splice(lacking.indexOf('卡顿'), 1);
-    const plain = text => sp(String(text).replace(/<[^>]*>/g, '')).trim();
-    const savedReading = text => plain(text).match(/^(最近一次记录于\s+(?:(?:\d{4}-)?\d\d-\d\d\s+)?\d\d:\d\d)(?:[，,](?:此后没有新读数))?[。.]?$/)?.[1] || '';
     const oldDetails = new Set();
     const lackWhy = new Map();
     for (const g of gray || []) {
@@ -1568,7 +1582,7 @@
       // 事项的登记时间不代表读数过期。旧回包里只有名册整体的“事项状态”属于读取结果。
       if (id === 'needs' && (name !== '事项状态' || data.items?.some(row =>
         sp(U.fieldText(row.text ?? row.title, viewer)).trim() === name))) continue;
-      if (name === 'CPU 温度' && temperatureFresh) continue;
+      if (name === 'CPU 温度' && temperatureFresh || current.has(name)) continue;
       if (stutterMissing && name.startsWith('卡顿')) continue;
       const recorded = savedReading(reason), lack = lacking.find(label => name === label || name.startsWith(label));
       if (recorded) oldDetails.add(recorded);
