@@ -568,15 +568,17 @@
       ]);
       const opening = options.openingHref || OPENING;
       const openingLink = homeSafe(opening) ? `<a class="b6-go" href="${esc(route(opening))}">${wrapPhrases(['开场页', U.withChevron('三家')])}</a>` : wrapPhrases(['开场页', '三家']);
+      const saidText = (n, verb) => count(n)
+        ? link('/live/agents/#talk', U.withChevron(`${own}${verb} ${num(n)} 句`)) : `${own}说的句数暂缺`;
       const work = row => {
         const t = row.today;
-        if (!t) return `<span class="b6-host__work">${v.noToday ? '' : `${offline ? '当时' : '今天'}的数 ${num(null)}`}</span>`;
+        if (!t) return '<span class="b6-host__work">工时统计暂缺</span>';
         if (noWork(t)) return `<a class="b6-host__work" href="${esc(route(row.workHref))}">${wrapPhrases([`${offline ? '当时' : '今天'}还没开工${t.last ? '' : ' ›'}`, t.last && `上次 ${esc(U.date(t.last))} ›`])}</a>`;
         // “开工 N 件”是报了估时登记开工的件数，跟前面实际在干的小时数不是一回事（Codex 26 小时、开工 0 件），本人 11-26 04:27 选 A 去掉
-        const said = `${own}说 ${num(t.said)} 句`, shown = hours(t.work);
-        return `<span class="b6-host__work"><a href="${esc(route(row.workHref))}">${U.withChevron(shown == null ? '工时统计暂缺' : `${esc(shown)} 小时`)}</a>&emsp;${count(t.said) ? link('/live/agents/#talk', U.withChevron(said)) : said}</span>`;
+        const shown = hours(t.work);
+        return `<span class="b6-host__work"><a href="${esc(route(row.workHref))}">${U.withChevron(shown == null ? '工时统计暂缺' : `${esc(shown)} 小时`)}</a>&emsp;${saidText(t.said, '说')}</span>`;
       };
-      const saidAll = count(v.said) ? link('/live/agents/#talk', U.withChevron(`${own}说了 ${num(v.said)} 句`)) : `${own}说了 ${num(v.said)} 句`;
+      const saidAll = saidText(v.said, '说了');
       // 平均同时几个在干：不到 10 写一位小数
       const together = x => x >= 10 ? Math.round(x) : Math.round(x * 10) / 10;
       return { tone, head: cardTitle('智能体', href, tone, status) + `<span class="b6-date">${esc(v.date)}</span>`, body:
