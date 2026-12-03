@@ -1,0 +1,24 @@
+{
+  "snapshot_date": "2026-12-02",
+  "snapshot_date_label": "12 月 2 日快照",
+  "total_count": 5722,
+  "tiers": {
+    "gpu_fast": {
+      "count": 4814,
+      "median_seconds": 1.12
+    },
+    "cpu": {
+      "count": 403,
+      "median_seconds": 4.2
+    },
+    "strong": {
+      "count": 505,
+      "median_seconds": 47.27
+    }
+  },
+  "cpu_full_excluded_count": 121,
+  "cpu_uncovered_count": 387,
+  "unusable_timing_count": 422,
+  "unreadable_manifest_count": 0,
+  "method": "取本机留存的单页已完成识字任务，按实际运行档位统计开始至结束的记录时间差中位数。结束时间记到秒的任务，核对 CPU 时覆盖到该秒末。按 TimeAudit 每秒左右的整机 CPU 采样，剔除期间读数触及 100% 或采样无法覆盖全程的任务；相邻读数间隔超过 2 秒视为缺测。"
+}

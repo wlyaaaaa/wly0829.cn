@@ -1,35 +1,67 @@
 {
   "week": {
-    "from": "2026-11-18",
-    "to": "2026-11-23"
+    "from": "2026-11-26",
+    "to": "2026-12-02"
   },
   "items": [
     {
       "skill": "report-page",
-      "change": "汇报页写明改了哪句，一点跳到下一处",
-      "say": "把这次改动更新到原汇报页，我从「最近更新」往下看。",
+      "change": "汇报页答复等 Codex 忙完再接着办",
+      "say": "我先把答复交上去，Codex 忙完手上这件再接着办。",
       "href": "/agents/report-page.html"
     },
     {
       "skill": "report-page",
-      "change": "汇报页各段能分别收起，想看再展开",
-      "say": "这页先收起用途和施工时间，把我需要拍板的事留在眼前。",
+      "change": "汇报页能直接画流程图和排期图",
+      "say": "把这几步怎么接、哪一步等我定、各自做到哪天，直接画在原汇报页上。",
       "href": "/agents/report-page.html"
     },
     {
-      "skill": "browser-control-continuity",
-      "change": "Cloudflare 直接沿用已登录的 Google 账号",
-      "say": "帮我去 Cloudflare 看一下这个站的配置，登录用我当前的 Google 账号。",
-      "href": "/agents/browser-control-continuity.html"
+      "skill": "cockpit",
+      "change": "要我办的事办完了，到点自动核实撤卡",
+      "say": "这件我自己去办，办没办成记录里查得到，到点替我查，查到了就把这张收掉。",
+      "href": ""
     },
     {
-      "skill": "cockpit",
-      "change": "家庭站的「我知道了」等按钮也能写回",
-      "say": "这件事我不办了，告诉我在家庭站点哪里，点了以后什么时候从列表里收起来。",
-      "href": ""
+      "skill": "image-generation",
+      "change": "生图直接存进指定的文件",
+      "say": "按原图改这一处，成品直接存到我写的那个文件路径。",
+      "href": "/agents/image-generation.html"
     }
   ],
   "history": [
+    {
+      "week": {
+        "from": "2026-11-18",
+        "to": "2026-11-23"
+      },
+      "items": [
+        {
+          "skill": "report-page",
+          "change": "汇报页写明改了哪句，一点跳到下一处",
+          "say": "把这次改动更新到原汇报页，我从「最近更新」往下看。",
+          "href": "/agents/report-page.html"
+        },
+        {
+          "skill": "report-page",
+          "change": "汇报页各段能分别收起，想看再展开",
+          "say": "这页先收起用途和施工时间，把我需要拍板的事留在眼前。",
+          "href": "/agents/report-page.html"
+        },
+        {
+          "skill": "browser-control-continuity",
+          "change": "Cloudflare 直接沿用已登录的 Google 账号",
+          "say": "帮我去 Cloudflare 看一下这个站的配置，登录用我当前的 Google 账号。",
+          "href": "/agents/browser-control-continuity.html"
+        },
+        {
+          "skill": "cockpit",
+          "change": "家庭站的「我知道了」等按钮也能写回",
+          "say": "这件事我不办了，告诉我在家庭站点哪里，点了以后什么时候从列表里收起来。",
+          "href": ""
+        }
+      ]
+    },
     {
       "week": {
         "from": "2026-11-11",

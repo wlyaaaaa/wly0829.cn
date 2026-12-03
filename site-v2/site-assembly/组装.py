@@ -102,6 +102,25 @@ def input_key(paths):
     return digest.hexdigest()
 
 
+def overlay_sources():
+    """讲解页图上叠数用的数据文件（项目配置 overlays 的 data，按仓库根写）：组装时读进页面，也算构建输入。"""
+    for config in sorted(WEB.glob('*/project.json')):
+        for spec in json.loads(config.read_text(encoding='utf-8-sig')).get('overlays', {}).values():
+            if spec.get('data'):
+                yield S.parent / spec['data']
+
+
+def fill_overlays(config, pid):
+    """把 overlays 的 data 文件原样放进 values；页面照 items 的格式叠到图上（见 公用/page.js）。"""
+    for card, spec in config.get('overlays', {}).items():
+        if spec.get('data'):
+            source = S.parent / spec['data']
+            if not source.is_file():
+                raise ValueError(f'{pid} 的 {card} 叠数据文件不存在：{spec["data"]}')
+            spec['values'] = json.loads(source.read_text(encoding='utf-8-sig'))
+            del spec['data']
+
+
 def source_files():
     names = subprocess.check_output(
         ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', S.name], cwd=S.parent
@@ -112,6 +131,7 @@ def source_files():
     fonts = MATERIAL / '字体'
     records = json.loads((fonts / '登记.json').read_text(encoding='utf-8'))['fonts']
     inputs.update(fonts / record['file'] for record in records)
+    inputs.update(overlay_sources())
     for path in sorted(inputs):
         name = path.name
         if path.parent == RULES_SRC and (name == 'index.html' or name.startswith('topic-') or name == 'self-check.json' or name.endswith('.diff.txt')):
@@ -1060,6 +1080,7 @@ def build_project_pages(real_pages):
         project_file.write_text(json.dumps(project, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         for value in buttons:
             value[0] = 'assets/buttons/' + value[0]
+        fill_overlays(config, pid)
         content.write_text(raw[:start] + json.dumps(config, ensure_ascii=False, indent=2) + tail, encoding='utf-8')
         for f in active:
             text = f.read_text(encoding='utf-8')
@@ -1538,7 +1559,8 @@ def build_live_fallback():
         if '{out}' not in command:
             raise ValueError('命令缺少 {out}')
         out.parent.mkdir(parents=True, exist_ok=True)
-        result = subprocess.run(command.replace('{out}', str(out)), shell=True, timeout=120,
+        # 带正文的导出在电脑忙时要 4 分钟以上（2026-12-03 实测 256 秒），上限留足
+        result = subprocess.run(command.replace('{out}', str(out)), shell=True, timeout=900,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                 text=True, encoding='utf-8', errors='replace')
         if result.returncode:

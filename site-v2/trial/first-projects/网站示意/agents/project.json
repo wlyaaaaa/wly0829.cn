@@ -129,7 +129,15 @@
     "去〔画图改图〕技能页": [
       "按钮-补586e927d-03.compressed.webp",
       "14.1rem"
-    ]
+    ],
+    "看实况：三家的钩子各跑了几次": ["agents-hooks-runs-v1.webp", "16.9rem"],
+    "去实况看：各家实际派了哪些型号": ["agents-models-used-v1.webp", "20.9rem"],
+    "去实况看：哪些站在等我登录": ["agents-login-needs-v1.webp", "17.6rem"],
+    "去〔网页跑腿〕看：登录页怎么递到我眼前": ["agents-login-page-v1.webp", "23.5rem"],
+    "看实况：三家各门技能用了几次": ["agents-skills-used-v1.webp", "19.0rem"],
+    "去〔一页说清〕看：要我拍板的题长什么样": ["agents-report-question-v1.webp", "17rem"],
+    "去〔AI 百工谱〕看：这页背后的程序": ["agents-page-program-v1.webp", "23rem"],
+    "去〔新模型摸底〕看：为什么这样分": ["agents-why-split-v1.webp", "20.9rem"]
   },
   "sections": {
     "总览": {
