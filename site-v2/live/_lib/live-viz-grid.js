@@ -15,7 +15,9 @@
   function sourceSubset(o, stamp) {
     if (!o?.source_subset_confirmed_at) return '';
     const files = Number.isFinite(o.source_subset_files) ? ` ${o.source_subset_files.toLocaleString('zh-CN')} 个文件` : '';
-    return `上次核对受管源树${files} · ${stamp(o.source_subset_confirmed_at).trim()}`;
+    // 日期时刻整段不拆，跟前面的“·”连着；放不下时只在“·”前面折（第 28 版样图里“12-”和“02 18:56”被拆开）
+    const when = stamp(o.source_subset_confirmed_at).trim().replace(/(\d)-(\d)/g, '$1\u2011$2').replace(/ /g, '\u00a0');
+    return `上次核对受管源树${files} ·\u00a0${when}`;
   }
   const BACKUP_FAILURES = {
     cold_group_failed: '这轮冷备份没备齐',
