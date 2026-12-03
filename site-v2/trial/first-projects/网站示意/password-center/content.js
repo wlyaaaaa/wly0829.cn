@@ -9,6 +9,9 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "local-secret-broker",
   "buttonArt": {
+    "看实况 · 无限制授权": ["live-unrestricted-v2.compressed.webp", "8.9847rem"],
+    "看实况 · 装到哪一版": ["live-installed-v2.compressed.webp", "9.2667rem"],
+    "看实况 · 副本各在哪里": ["live-copies-v2.compressed.webp", "9.3426rem"],
     "看本项目实况": ["cover-live-v1.webp", "13rem"],
     "回〔密码中心〕项目页": [
       "button-01-01.compressed.webp",
@@ -659,7 +662,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔密码中心〕项目页",
           "href": "/password-center/project.html"
-        }
+        },
+        {"label": "看本项目实况", "href": "/live/project/?id=passwordcenter"}
       ],
       "imageText": "四把钥匙\n四把钥匙任选一把，就能证明是我、打开整套密码；丢了哪一把都不会被锁在门外。"
     },
@@ -809,7 +813,8 @@ window.PAGE_DATA = {
         {
           "label": "去〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
-        }
+        },
+        {"label": "看实况 · 无限制授权", "href": "/computer-access/#cell-ur"}
       ],
       "imageText": "限时通行证\n我给 AI 的授权：给多久、给哪个对话先说清，验过身份才生效；到点自己作废，人在外面用手机也能收回。"
     },
@@ -1163,7 +1168,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔密码中心〕项目页",
           "href": "/password-center/project.html"
-        }
+        },
+        {"label": "看实况 · 装到哪一版", "href": "/live/project/?id=passwordcenter#installed"}
       ],
       "imageText": "手机密码库\n手机上带着和电脑同一本加密的密码库，断网也能查、能改；联网后两边的改动自动合到一起，撞了的逐条让我挑。"
     },
@@ -1352,7 +1358,8 @@ window.PAGE_DATA = {
         {
           "label": "去〔备份与恢复〕",
           "href": "/pcconfig/backup.html"
-        }
+        },
+        {"label": "看实况 · 副本各在哪里", "href": "/live/backup/?id=password_center_recovery_sets#copies-section"}
       ],
       "imageText": "密码存根\n电脑坏了、换了电脑，凭自己的备份，密码和上了锁的文件照样打得开。"
     },
@@ -1472,3 +1479,10 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #四把钥匙-01 .picture-actions > a:last-child { width: 8.2463rem; }
+  #四把钥匙-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0361rem; }
+  :is(#限时通行证-01, #密码存根-01) .picture-actions > a:first-child { order: -2; }
+  :is(#限时通行证-01, #密码存根-01) .picture-actions > a:last-child { order: -1; }
+` }));

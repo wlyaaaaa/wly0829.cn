@@ -9,6 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "project",
   "buttonArt": {
+    "看实况 · 装的是哪版": ["live-installed-v2.compressed.webp", "16.9583rem"],
     "看本项目实况": ["cover-live-v1.webp", "10.8rem"],
     "去〔桌面换模型〕": [
       "button-01.compressed.webp",
@@ -456,6 +457,7 @@ window.PAGE_DATA = {
   "桌面换模型": [
     {
       "id": "桌面换模型-01",
+      "buttonArea": [1, 2.8, 42],
       "title": "封面",
       "image": "assets/桌面换模型-01-v1.webp",
       "width": 2172,
@@ -473,7 +475,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 发射台〕项目页",
           "href": "/ai-cli-profile-manager/project.html"
-        }
+        },
+        {"label": "看实况 · 装的是哪版", "href": "/live/project/?id=ai-cli-profile-manager#installed"}
       ],
       "imageText": "桌面换模型\n在原版 Codex 桌面版的模型菜单里，官方模型旁边多出别家模型和本地 AI，选了就用，原版的界面、历史和工具一样不少。"
     },
@@ -601,7 +604,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 发射台〕项目页",
           "href": "/ai-cli-profile-manager/project.html"
-        }
+        },
+        {"label": "看本项目实况", "href": "/live/project/?id=ai-cli-profile-manager"}
       ],
       "imageText": "组队干活\n在 OpenAI 的 Codex 桌面版里，别家公司的 AI 当组长，把活分给 OpenAI 自己的 AI 在后台做；组员干到一半能提问，组长答了它接着干，用户不用在中间传话。"
     },
@@ -733,7 +737,8 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 发射台〕项目页",
           "href": "/ai-cli-profile-manager/project.html"
-        }
+        },
+        {"label": "看本项目实况", "href": "/live/project/?id=ai-cli-profile-manager"}
       ],
       "imageText": "长任务托管\n别的程序把一件长任务交给 AI，断了能回到原来那次对话接着干，交回的结果只写证明得了的。"
     },
@@ -890,3 +895,8 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  :is(#组队干活-01, #长任务托管-01) .picture-actions > a:last-child { width: 15.2485rem; }
+  :is(#组队干活-01, #长任务托管-01) .picture-actions > a:last-child > img { object-position: center; translate: 0 0.074rem; }
+` }));
