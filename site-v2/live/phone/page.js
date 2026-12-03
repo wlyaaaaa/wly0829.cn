@@ -1059,7 +1059,9 @@
     // 电脑连接状态跟页顶一致，即使手机读数来自上次。
     const collector = { name: '个人采集', ...phone?.collect?.collector };
     if (pcOffline()) collector.text = roundText(collector);
-    U.html(part('devs'), [{ ...phone?.link, name: ({ computer: '电脑', phone: '手机' })[phone?.link?.device || phone?.link?.id || 'computer'] || phone?.link?.label || phone?.link?.name || phone?.link?.title || phone?.link?.text || phone?.link?.device || phone?.link?.id, state: phone?.state, text: linkOff || `${connected ? '连着' : phone?.state === 'offline' ? '连不上' : unread()}${routeName ? ` · 经 ${routeName}` : ''}` }, collector, ...helpers.filter(h => ['MacroDroid', 'TailSocks'].includes(h.name))].map(h => `<span class="dev-pill">${U.status(h, { small: true }).lamp}<b>${fh(h.name, '辅助应用', 'label')}</b>${fh(helperText(h), '设备状态')}</span>`).join('') + phoneAutomatic('33'));
+    // 采集和辅助应用后台说没在跑（state offline，冻结算 frozen）时，前面点一颗琥珀小灯，跟全站有毛病的标签同一个画法；在跑的照旧不点。断线看随站数据时字写的是当时的记录，不点（M1635）
+    const flagged = h => !pcOffline() && h?.level == null && ['offline', 'frozen'].includes(h?.state) ? { ...h, level: 'yellow' } : h;
+    U.html(part('devs'), [{ ...phone?.link, name: ({ computer: '电脑', phone: '手机' })[phone?.link?.device || phone?.link?.id || 'computer'] || phone?.link?.label || phone?.link?.name || phone?.link?.title || phone?.link?.text || phone?.link?.device || phone?.link?.id, state: phone?.state, text: linkOff || `${connected ? '连着' : phone?.state === 'offline' ? '连不上' : unread()}${routeName ? ` · 经 ${routeName}` : ''}` }, flagged(collector), ...helpers.filter(h => ['MacroDroid', 'TailSocks'].includes(h.name)).map(flagged)].map(h => `<span class="dev-pill">${U.status(h, { small: true }).lamp}<b>${fh(h.name, '辅助应用', 'label')}</b>${fh(helperText(h), '设备状态')}</span>`).join('') + phoneAutomatic('33'));
     const s = phone?.apps?.system;
     U.html(part('system'), specHtml(s, phone?.device));   // 规格只摆取到过的项，不写“未读到”（本人 11-24 01:40）
     U.html(part('lines'), tags.map(t => `<line x1="${t[3][0]}" y1="${t[3][1]}" x2="${t[4][0]}" y2="${t[4][1]}"/>`).join(''), false);
