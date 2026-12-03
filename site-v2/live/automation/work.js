@@ -97,7 +97,7 @@
   const readonly = id => id === 'ai-review' || id === 'ai-stalled';
   const readonlyNote = '<p class="aw-readonly">这一类只显示，不派人修</p>';
   // 已撤的类（M802）：后台不再收它的开关和暂停，点了只回“已撤”，所以旧链接打开时不摆这两个按钮，只写已撤
-  const retired = id => id === 'improvements';
+  const retired = id => id === 'improvements' || id === 'ai-review';
   const retiredNote = '<p class="aw-readonly">这一类已撤，开关和暂停不再起作用，下面是撤之前的记录</p>';
   function control(action, id, label, config = {}) {
     // 后台回话之前开关留在原档，标上 aria-busy，由浮窗写“正在保存…”。
@@ -242,7 +242,7 @@
     const readOnly = readonly(data.id);
     const active = rows.filter(row => row.group !== 'done' && row.group !== 'decided');
     const past = rows.filter(row => !active.includes(row));
-    const controls = readOnly ? readonlyNote : retired(data.id) ? retiredNote
+    const controls = retired(data.id) ? retiredNote : readOnly ? readonlyNote
       : settingBar(data) + offReason(data);
     const counters = stats([['在修', c.occupied ?? c.running, 'run'], ['等复查', c.followup, 'queue'], [`要${own()}`, c.owner, 'owner'], ['7 天修好', c.repaired, 'done']]);
     const art = ART[data.id] || hero;
