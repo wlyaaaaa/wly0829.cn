@@ -135,15 +135,16 @@
     const m = d.readings, v = key => field(m[key], viewer), session = m.session?.value;
     const status = key => m[key]?.value == null ? unavailable : U.fieldText(m[key], viewer);
     const seconds = m.idle_seconds?.value, idle = Number.isFinite(seconds) ? `闲置 ${Math.floor(seconds / 60)} 分钟${seconds % 60 ? ` ${seconds % 60} 秒` : ''}启动` : '';
-    // 常驻程序停了以后，开关、快捷键这些还是上次读到的样子：后台标了旧（q=stale）就写明几点读到的，别看着像现在的状态
+    // 常驻程序停了以后，开关、快捷键、这次启动这些还是上次读到的样子：后台标了旧（q=stale）就在卡顶用灰色小字写一次几点读到的，醒目交给“旧了”签；同一时刻卡里不再重复写
     const seen = metric => U.isStale(metric) && metric?.at ? `${date(metric.at)} 读到的` : '';
-    const was = ['status', 'enabled', 'hotkey', 'retry'].map(key => m[key]).find(seen), top = [idle, seen(was)].filter(Boolean).join(' · ');
-    add('bubbles', '泡泡屏保', '开关、目标与这次常驻的实测状态。', `${top ? `<p class="pp-idle">${top} ${old(was || m.status)}</p>` : ''}
+    const was = ['status', 'enabled', 'hotkey', 'retry', 'session'].map(key => m[key]).find(seen);
+    const top = `${idle ? `<p class="pp-idle">${idle}${was ? '' : ` ${old(m.status)}`}</p>` : ''}${was ? `<p class="pp-muted">${seen(was)} ${old(was)}</p>` : ''}`;
+    add('bubbles', '泡泡屏保', '开关、目标与这次常驻的实测状态。', `${top}
       <div class="pp-stats">${stat('开关', status('enabled'))}${stat('快捷键', ({ 能: '已注册', 不能: '未注册' })[m.hotkey?.value] || status('hotkey'))}
       ${stat('出错后自己再试', status('retry'))}${stat('连续画面故障', n(m.consecutive_failures?.value), '次')}</div>
-      <p>这次启动 ${session?.since ? `${date(session.since)} 起：试着放 ${n(session.attempts)} 次，出错 ${n(session.failures)} 次${seen(m.session) && `（${seen(m.session)}）`}` : unavailable}</p>
+      <p>这次启动 ${session?.since ? `${date(session.since)} 起：试着放 ${n(session.attempts)} 次，出错 ${n(session.failures)} 次` : unavailable}</p>
       ${m.last_failure?.value ? `<p>上次出错：${v('last_failure')}</p>` : ''}`, m.status,
-      `可用实体屏：${v('target')}${seen(m.target) && `（${seen(m.target)}）`}。${idle ? `等待时间取自正在运行的翠幕屏保，${notes('读于', m.idle_seconds)}。` : ''}快捷键只表示已注册。试放、出错从本次启动起算。`);
+      `可用实体屏：${v('target')}。${idle ? `等待时间取自正在运行的翠幕屏保，${notes('读于', m.idle_seconds)}。` : ''}快捷键只表示已注册。试放、出错从本次启动起算。`);
     const monitor = m.wallpaper_monitors?.value, yes = m.background?.value;
     add('background', '壁纸和锁屏', '', `<div class="pp-big"><strong>${v('background')}</strong><span>${yes === '是' ? '还是选好的那张' : ''} ${old(m.background)}</span></div>
       ${row('核验时壁纸匹配的屏幕', monitor?.total != null ? `${n(monitor.matched)}/${n(monitor.total)} 块` : unavailable)}
