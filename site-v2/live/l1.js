@@ -1561,7 +1561,7 @@
     const savedReading = text => plain(text).match(/^(最近一次记录于\s+(?:(?:\d{4}-)?\d\d-\d\d\s+)?\d\d:\d\d)(?:[，,](?:此后没有新读数))?[。.]?$/)?.[1] || '';
     // 电脑断线时整张卡都是同一刻的旧数，页顶横幅已写“这是 HH:MM 的数据”：哪组只是“最近一次记录于”这一刻（前后两分钟内），
     // 在这份数里它就是有的，不再写成待补读数，免得卡头写着 CPU 73℃、灰字又说 CPU 温度待补，一排组名后面同一个时刻（M1029）；比这份数更早就停了的照旧写。
-    // 手机卡断线时同样是这一刻的数（电量那行已标“上次 HH:MM”），一起照这条
+    // 手机卡断线时同样是这一刻的数（电量那行已标“上次 HH:MM”），一起照这条；卡头状态句只剩“最近一次记录于”这一刻的，也不单独再写一遍
     const snapshotMinute = hasReadingGroups && lastState?.offline && timed(end) ? Math.floor(Date.parse(end) / 60000) : null;
     const atSnapshot = text => {
       const m = snapshotMinute != null && savedReading(text).match(/(?:(\d{4})-)?(?:(\d\d)-(\d\d)\s+)?(\d\d):(\d\d)$/);
@@ -1659,7 +1659,7 @@
       return false;
     };
     const note = typeof chatGap === 'string' ? [chatGap, ...statusParts.filter(text => state.note && /项要处理$|^AI 在修/.test(sp(text))), !chatGap && cutoff]
-      : [...lackNote, ...stutterNote, ...statusParts.filter(text => !redundantCutoff(text) && !((lackNote.length || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text)), grayNote, alreadyDated(cutoff) ? '' : cutoff];
+      : [...lackNote, ...stutterNote, ...statusParts.filter(text => !redundantCutoff(text) && !((lackNote.length || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text) && !atSnapshot(text)), grayNote, alreadyDated(cutoff) ? '' : cutoff];
     p.status.dataset.missingGroups = lackNote.length || stutterNote.length ? 'yes' : '';
     const statusHtml = wrapPhrases(note.filter(Boolean).map((text, i, phrases) => ({
       html: ['computer', 'needs'].includes(id) ? U.itemTextUnits(text) : text,

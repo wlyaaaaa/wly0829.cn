@@ -231,7 +231,7 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .page--live:not(.live-unreadable) :is(#needs,#chats,#computer,#tasks,#automation,#backups) [data-part="head"]:has(> .lamp) > :is(.head__marker,.head__cutoff,.row__sub) { margin-left: 0; }
 @media (max-width: 1200px) {
  .page--live:not(.live-unreadable) #phone .card__head,
- .page--live #phone :is(.kv__row dd:has(.phone-reading-time), .card__note, [data-missing-groups="yes"]) { margin-inline-end: calc(24px - var(--win)); }
+ .page--live #phone :is(.kv__row dd:has(.phone-reading-time), .card__note, .card__body > :is([data-part="gap"],[data-part="status"])) { margin-inline-end: calc(24px - var(--win)); }   /* 卡头下的统计说明、读数暂缺那段灰字跟上下读数一样伸进画淡没的那截，不挤在画左边一窄条里（M1383） */
  .page--live #phone .phone-head-tail { max-width: 100%; white-space: normal; }
  .page--live #phone .phone-head-tail > .head__tail:first-child { white-space: normal; overflow-wrap: anywhere; }
 }
