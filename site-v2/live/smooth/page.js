@@ -95,15 +95,23 @@
     const scope = U.offline?.() || !data.game_status && !hardwareStatus ? '' : !fg ? '现在在不在打游戏没读到' : playing
       ? `正在玩${name || '游戏'} · ${currentFPS ? `现在 ${Math.round(status.game_fps)} 帧` : '帧率这会儿没读到'}`
       : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : '近 24 小时打没打游戏没记全';
-    let detail = [played, game, stopped].filter(Boolean).join('，');
-    if (!playing && unknown) detail = join(detail, '认不出是游戏的程序，不量游戏画面卡');
-    else if (!playing && noGame) detail = join(detail, `${fg ? '没打游戏' : '近 24 小时没打游戏'}，不量游戏画面卡`);
-    detail = join(detail, summary?.game_complete === false && '游戏画面卡可能少算',
-      summary?.hang_complete === false && '程序卡住可能少算');
+    const counted = exact || observed > 0;
+    // 标题已写总次数：只有一种卡时写“都是…”，两种都有才分开写次数。
+    const only = counted && !(game && stopped) && (stopped && counts.hang === observed ? '程序卡住'
+      : game && counts.game === observed ? '游戏画面卡' : '');
+    const breakdown = only ? `记到的都是${only}` : [game, stopped].filter(Boolean).join('，');
+    // 标题后半句已说“认不出是不是游戏”“近 24 小时没打游戏”的，这里不再说一遍。
+    const unknownSaid = scope.includes('认不出是不是游戏'), noGameSaid = scope === '近 24 小时没打游戏';
+    const notMeasured = !playing && unknown ? (unknownSaid ? '这会儿不量游戏画面卡' : '认不出是游戏的程序，不量游戏画面卡')
+      : !playing && noGame ? (noGameSaid ? '不量游戏画面卡' : `${fg ? '没打游戏' : '近 24 小时没打游戏'}，不量游戏画面卡`) : '';
+    const frameWarn = playing && !currentFPS;
+    const short = [!frameWarn && summary?.game_complete === false && '游戏画面卡', summary?.hang_complete === false && '程序卡住'].filter(Boolean);
+    const undercount = short.length === 2 ? '游戏画面卡和程序卡住都可能少算' : short.length ? `${short[0]}可能少算` : '';
+    const detail = [played, breakdown, notMeasured, undercount].filter(Boolean).join('，');
     const pronoun = U.you(window.Live.viewerKind());
     const warnings = [];
     if (!fg && (data.game_status || hardwareStatus) && !U.offline?.()) warnings.push(`电脑记录工具这会儿没报上前台是哪个程序，所以不知道${pronoun}现在在不在玩`);
-    if (playing && !currentFPS) warnings.push('没读到帧率的这段时间量不了游戏画面卡，卡了几次可能少算');
+    if (frameWarn) warnings.push('没读到帧率的这段时间量不了游戏画面卡，卡了几次可能少算');
     if (h?.at && !complete && !U.offline?.()) warnings.push('前台程序的记录中间断了一段，那段时间玩没玩游戏、画面卡没卡不知道');
     const end = cutoff(classifiedWindow()?.to);
     const footer = join(end && `数据截至 ${end}`, `每 ${PAGE_REFRESH_MINUTES} 分钟自动更新`);
@@ -113,7 +121,7 @@
     U.html(part('head'), `${lamp}<span class="smooth-headline" style="display:flex;flex-wrap:wrap">${heading}</span><span class="head__cutoff">${U.esc(footer)}</span>`);
     part('head').querySelector('.head__tail')?.style.setProperty('white-space', 'nowrap');
     part('count').hidden = !detail;
-    U.html(part('count'), detail && `<b>${keepTerms(U.nowrap(detail))}</b>`);
+    U.html(part('count'), detail && `<span>${keepTerms(U.nowrap(detail))}</span>`);
     part('note').hidden = !warnings.length;
     U.html(part('note'), warnings.map(text => `<span>${keepTerms(U.esc(text))}</span>`).join(''));
   }
