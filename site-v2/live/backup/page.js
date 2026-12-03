@@ -190,11 +190,12 @@
     coverage.hidden = false;
   }
 
-  function locationHtml(copy, paths, note, empty = U.collectionText('备份位置')) {
+  function locationHtml(copy, paths, note, empty = U.collectionText('备份位置'), showFull = false) {
     const loc = copy?.location, entries = loc?.paths || paths || (loc?.path != null ? [{ path: loc.path }] : null);
     // 给配置搬家箱本机原件的“个”和原有展开箭头一个不断行的边界。
     const copyCountEnd = id === 'devconfig' && copy === set?.local ? '个&#8288;' : '个';
-    if (entries?.length) return `${pathHtml(entries[0].path)}${entries.length > 1 ? `<details><summary>共 ${entries.length} 个位置，另有 ${entries.length - 1} ${copyCountEnd}</summary><ul class="backup-locations">${entries.slice(1).map(p => `<li>${pathHtml(p.path)}</li>`).join('')}</ul></details>` : ''}`;
+    const path = value => showFull ? `<span class="backup-package-path">${pathHtml(value, '备份位置', true)}</span>` : pathHtml(value);
+    if (entries?.length) return `${path(entries[0].path)}${entries.length > 1 ? `<details><summary>共 ${entries.length} 个位置，另有 ${entries.length - 1} ${copyCountEnd}</summary><ul class="backup-locations">${entries.slice(1).map(p => `<li>${path(p.path)}</li>`).join('')}</ul></details>` : ''}`;
     if (note) return said(note, '本机原件说明');
     const gap = copy?.missing?.location, reason = gap?.reason_code ?? gap;
     // 用户目录的提示缩短后，自动排版会挤窄位置列。保留原来 15 个全角字的宽度，窄处仍能折行。
@@ -314,7 +315,7 @@
         ? `<a href="${esc(route('/live/project/?id=devconfig-backup') + '#config')}">看这个包收了什么 ›</a>`
         : key === 'g' && id === 'codex_conversations'
           ? `<a href="${esc(route('/live/project/?id=codex-memory') + '#growth')}">${U.withChevron('看比上一份多收了什么')}</a>` : '';
-      const location = locationHtml(copy, key === 'local' ? set.local_paths : null, localNote, '位置待更新');
+      const location = locationHtml(copy, key === 'local' ? set.local_paths : null, localNote, '位置待更新', id === 'codex_conversations' && (key === 'g' || key === 'h'));
       return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || '—', evidenceTime(c.content), evidenceTime(c.checked)];
     });
     if (localPackage) {

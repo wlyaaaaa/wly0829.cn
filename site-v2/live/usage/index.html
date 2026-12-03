@@ -38,6 +38,8 @@
 .page--usage .year-sum__amount { white-space: nowrap; }
 .page--usage .use-days .chart__head { display: grid; grid-template-columns: 1fr; gap: 8px; min-height: 58px; }
 .page--usage .use-days .chart__vals { justify-content: flex-start; flex-wrap: wrap; gap: 8px 14px; }
+.page--usage [data-x="cmp"] .chart__val { max-width: 100%; flex-wrap: wrap; row-gap: 0; }
+.page--usage [data-x="cmp"] .chart__val small { white-space: normal; }
 .page--usage .use-days .vz-bars__plot { height: 190px; }
 .page--usage .use-days .use-compare-key { margin-left: 46px; }
 /* M806（汇报页 M806COLOR1202 选 A）：“每天用了多久”两张图的柱子颜色压实、少淡出；颜色本身在 page.js 的 IN_USE_HUE、LAST_WEEK_HUE */

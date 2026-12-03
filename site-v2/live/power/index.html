@@ -55,6 +55,7 @@
 .page--power .grp[data-key="power"] .vz-chips { grid-template-columns: minmax(0, 1fr); }
 .page--power .grp:is([data-key="power"], [data-key="scenes"]) .grp__chapter { container-type: inline-size; }
 .page--power .grp[data-key="scenes"] .grp-split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.page--power .power-scenes-empty :is(.grp__fold, .grp__figs, .grp__status) { display: none; }
 .page--power .grp[data-key="scenes"] .vz-rank__list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
