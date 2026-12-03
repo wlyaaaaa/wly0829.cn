@@ -165,39 +165,44 @@
     const count = Number(d?.gray_count) || 0;
     const grayNote = marked.length ? `${count || marked.length} 项读数还不能确认 · 灰灯已标出 ${names(marked)}`
       : count ? `${count} 项读数还不能确认，读数里没标明具体是哪几项` : '';
-    return { text: [lead, ...tail].join(' · '), note: [grayNote, fixing(d)].filter(Boolean).join(' · ') };
+    return { text: [lead, ...tail].join(' · '), note: grayNote };
   }
   const staleStorage = d => d?.stale || d?.q === 'stale' || d?.gray_reason === 'stale';
-  const storageStatus = d => U.status(d && { ...d, attention_count: 0, ai_fixing_count: undefined, why: field(d.why, '状态说明'), stale_text: field(d.stale_text, '读数说明') });
-  // 谁在管：有 AI 在修写几件；一件都没有就直说“还没有 AI 接手”，不写“AI 在修 0 件”
-  const fixing = d => d?.ai_fixing_count > 0 ? `AI 在修 ${d.ai_fixing_count} 件` : d?.ai_fixing_count === 0 ? '还没有 AI 接手' : '';
+  const storageStatus = d => U.status(d && { ...d, attention_count: 0, ai_fixing_count: undefined, why: field(d.why, '状态说明'), stale_text: field(d.stale_text, '读数说明') }, { showHandling: false });
   // 页首说了自动清理出事，旁边直接写出了什么事、点了跳到下面“自动清理”那张卡
-  function cleanupWhy(d) {
+  function cleanupWhy(d, item) {
     const alarm = window.StorageCleanup?.alarm(d), g = alarm && window.StorageCleanup.digest(d);
-    if (!g) return '';
+    const handling = U.issueHandling(item?.handling ?? d?.cleanup?.handling, item?.text).html;
+    const who = handling ? `（${handling}）` : '';
+    if (!g) return (item || handling) && `<a href="#cleanup-card">${esc(field(item?.reason, '清理出错原因') || '自动清理')} ›</a>${who}`;
     // 有出错明细时页首直接写最多的两条原因，其余说“还有 N 项”；旧回执没有明细照旧写件数（M328）
     const fails = g.last?.result === 'error' && window.StorageCleanup.failures?.(g.last, viewer), restFails = fails ? fails.slice(2).reduce((n, f) => n + f.n, 0) : 0;
     const why = fails ? fails.slice(0, 2).map(f => f.text).join('；') + (restFails ? `；还有 ${restFails} 项` : '') : K.field(g.last?.error, '清理出错原因', viewer) || '这一轮没写原因';
     const reason = g.deleted > 0 ? '看被删的是哪几件' : g.last?.result === 'error' ? `出错原因：${why}` : `每 ${g.hours} 小时该跑一轮，上次是 ${when(g.last.finished_at)}`;
-    return `<a href="#cleanup-card">${esc(reason)}，看下面<span class="cleanup-link-name">“自动清理”</span> ›</a>`;
+    return `<a href="#cleanup-card">${esc(reason)}，看下面<span class="cleanup-link-name">“自动清理”</span> ›</a>${who}`;
   }
   function attention(d) {
     const volumes = d?.volumes || [];
     const disks = staleStorage(d) ? [] : volumes.filter(v => v.level !== 'gray' && K.letter(v) !== 'F')
       .map(v => ({ v, key: K.letter(v), f: K.forecast(v, d) })).filter(x => x.key && x.f.days < 14);
     const { visible: items, hidden } = K.splitRows(d?.attention_items, viewer);
-    const rows = new Map(items.filter(item => K.letter(item)).map(item => [K.letter(item), field(item.reason, '磁盘预警原因')]));
-    for (const { key, f } of disks) if (!rows.get(key)) rows.set(key, f.text);
-    const links = [...rows].map(([key, reason]) => {
-      const label = `${key} 盘${reason ? ` · ${reason}` : '需要留意'}`;
-      return volumes.some(v => K.letter(v) === key)
+    const rows = new Map(items.filter(item => K.letter(item)).map(item => [K.letter(item), item]));
+    for (const { key, f } of disks) if (!rows.get(key)?.reason) rows.set(key, { ...rows.get(key), reason: f.text });
+    const links = [...rows].map(([key, item]) => {
+      const reason = field(item.reason, '磁盘预警原因'), label = `${key} 盘${reason ? ` · ${reason}` : '需要留意'}`;
+      const target = volumes.some(v => K.letter(v) === key)
         ? `<a href="#storage-disk-${key}">${esc(label)}，查看余量和估算 ›</a>` : esc(label);
+      const who = U.issueHandling(item.handling, item.text).html;
+      return target + (who ? `（${who}）` : '');
     });
+    const cleanup = cleanupWhy(d, items.find(item => item.id === 'cleanup'));
+    if (cleanup) links.push(cleanup);
     const withheld = K.hiddenRows(hidden, '磁盘预警', '磁盘名称和预警原因');
     if (withheld) links.push(esc(withheld));
-    const unexplained = Math.max(0, (Number(d?.attention_count) || 0) - rows.size - hidden);
+    const known = rows.size + Number(!!cleanup) + hidden;
+    const unexplained = Math.max(0, (Number(d?.attention_count) || 0) - known);
     if (unexplained) links.push(`后台标了 ${unexplained} 项要留意，这次没给出项目和原因`);
-    const total = Math.max(Number(d?.attention_count) || 0, rows.size + hidden);
+    const total = known + unexplained;
     return links.length ? `<b>要留意 ${total || links.length} 项</b>：${links.join(' · ')}` : '';
   }
   function storageSummary(d) {
@@ -214,6 +219,7 @@
     return { ...status, tone, lamp, text: own?.text || '存储', note: status.note || (U.offline?.() ? '' : [healthMissing && diskHealthMissing, mappingMissing && '盘符映射待更新'].filter(Boolean).join(' · ')) };
   }
   const countFormat = new Intl.NumberFormat('zh-CN');
+  const lastDatabase = new Map();
   let storagePeriod = '24h';
   const figure = (label, html, title = '') => `<div class="pj-fig"><span class="pj-fig__k">${esc(label)}</span><span class="pj-fig__v" title="${esc(title)}">${html}</span></div>`;
   function databaseCell(row, key, label = key) {
@@ -226,17 +232,23 @@
   }
   function renderDatabase(table) {
     const tableLocked = viewer !== 'owner' && K.locked(table);
+    const retained = !tableLocked && !table?.rows?.length && lastDatabase.get(viewer);
+    if (tableLocked) lastDatabase.delete(viewer);
+    else if (table?.rows?.length) lastDatabase.set(viewer, table);
+    if (retained) table = retained;
     const { visible: rows, hidden } = K.splitRows(tableLocked ? [] : table?.rows, viewer);
     const columns = table?.columns || [], total = rows[0] === table?.rows?.[0] ? rows[0] : null;
     const withheld = tableLocked ? '数据库规模和分区明细仅本人可见' : K.hiddenRows(hidden, '数据库记录', '表与分区名称、占用和行数');
     const countKey = '记录行数 (估算)';
     const count = K.raw(total?.[countKey]);
     const estimate = fieldValue(total?.[countKey], countKey, n => n >= 1e8 ? `约 ${Number((n / 1e8).toFixed(2))} 亿行` : `约 ${countFormat.format(n)} 行`);
-    const at = table?.at ? `${when(table.at)} 读到` : '';
+    const stamp = table?.at && (retained && U.date(table.at) === U.date(Date.now()) ? U.time(table.at) : when(table.at));
+    const at = stamp ? `${retained ? '上次 ' : ''}${stamp} 读到` : '';
     K.put($('database-summary'), total
       ? figure('占用', databaseCell(total, '占用物理空间') || '—', at)
         + figure('记录行数', esc(estimate || '—'), estimate && !K.isPlaceholder(estimate) ? `估算 ${countFormat.format(count)} 行` : '')
-      : `<p class="pj-note">${esc(withheld || (U.offline?.() ? missed : U.collectionText('数据库规模')))}</p>`);
+        + (retained ? `<p class="pj-note" style="grid-column:1/-1">数据库规模待补读数${at ? ' · ' + U.nowrap(at) : ''}</p>` : '')
+      : `<p class="pj-note">${esc(withheld || (U.offline?.() ? missed : '数据库规模待补读数'))}</p>`);
     K.put($('database-table'), rows.length ? `${at ? `<p class="pj-note">${esc(at)}</p>` : ''}${withheld && total ? `<p class="pj-note">${esc(withheld)}</p>` : ''}<table><thead><tr>${columns.map(c => `<th scope="col">${htmlField(c.label, '列名')}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(c => `<td>${databaseCell(row, c.key, field(c.label, '记录内容'))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
     $('database-details').hidden = !rows.length;
   }
@@ -291,8 +303,8 @@
     const available = !!(d?.cleanup || d?.volumes?.length || d?.disks?.length || d?.categories?.length || d?.ssd_writers || d?.database || d?.totals?.metrics?.length || Object.values(d?.periods || {}).some(p => p.metrics?.length)), summary = storageSummary(visible);
     document.querySelector('.l2-board').hidden = $('ssd-box').hidden = !available; hero.classList.toggle('is-unavailable', !available && !U.offline?.());
     const title = field(d?.text, '存储标题');
-    U.html($('head'), summary.lamp + U.head(locked ? '存储 · 存储读数内容仅本人可见' : K.isPlaceholder(title) ? `存储 · ${title}` : summary.text, { lamp: false })); const warned = attention(visible), cleanup = cleanupWhy(visible), who = (warned || cleanup) && !String(summary.note || '').includes(fixing(visible)) ? fixing(visible) : '';
-    const heroNote = [warned, cleanup, summary.note, who].filter(Boolean).join(' · ');
+    U.html($('head'), summary.lamp + U.head(locked ? '存储 · 存储读数内容仅本人可见' : K.isPlaceholder(title) ? `存储 · ${title}` : summary.text, { lamp: false }));
+    const heroNote = [attention(visible), summary.note].filter(Boolean).join(' · ');
     U.html($('hero-note'), heroNote); $('hero-note').hidden = !heroNote;
     Light.tone(hero, summary.tone);
     const { visible: listed, hidden } = K.splitRows(d?.categories, viewer);
