@@ -399,11 +399,10 @@
       // 取数先画明细，再更新受众。用这一次更新后的身份写称呼。
       const report = (title, items, detail, start = ' · ', between = '；') => items.length
         ? `<b>${title} ${items.length} 组</b>${start}${items.map(detail).join(between)}` : '';
-      const who = g => g.ai_fixing === true ? 'AI 已接手' : '还没有 AI 接手';
+      const who = g => U.issueHandling(g.handling, g.text).html;
       // 页顶这几行的时刻和电脑页页顶同一种写法：今天的只写钟点，别的天带日期（M1010）
       const day = t => Number.isFinite(Date.parse(t)) ? [U.date(t) === U.date(Date.now()) ? '' : U.date(t), U.time(t)].filter(Boolean).join(' ') : '';
       if (groups) {
-        const you = U.you(document.documentElement.dataset.liveViewer);
         const name = g => U.fieldHtml(g.name, { name: '检测分组' });
         const lines = [
           report('已确认异常', groups.confirmed, g => `${name(g)}（${[g.at && U.esc(day(g.at)) + ' 读到', who(g)].filter(Boolean).join('，')}）`),
@@ -411,12 +410,10 @@
           report('需核实', groups.review, (g, i, items) => {
             const screening = /impersonation/.test(g.key || '');
             const fields = [Number.isInteger(g.programs) && (screening ? `${g.programs} 个程序没签名或路径不常见，要确认不是冒充的` : `${g.programs} 个程序名`),
-              g.strong > 0 && `其中 ${g.strong} 个要尽快确认`, g.at && `${day(g.at)} 读到`,
-              g.ai_fixing === true ? 'AI 在逐个核对'
-                : screening && g.strong === 0 ? `这些线索待核对，眼下不用${you}处理。`
-                : `下一步：交给 AI 逐个核对签名和安装位置，${you}不用自己查；现在还没有 AI 接手`].filter(Boolean);
+              g.strong > 0 && `其中 ${g.strong} 个要尽快确认`, day(g.at) && `${day(g.at)} 读到`].filter(Boolean);
             const end = i + 1 < items.length ? '）；' : '）';
-            const details = clueSegs(`（${fields.join('；')}${end}`, /([，；])/g);
+            const handling = who(g), prefix = fields.length ? clueSegs(`（${fields.join('；')}${handling ? '；' : end}`, /([，；])/g) : handling ? '（' : '';
+            const details = prefix + (handling ? handling + end : '');
             return `<a href="#grp-impersonation" data-goto="impersonation"><span class="security-seg">${i ? '' : '· '}${name(g)}</span>${screening ? '<span class="security-seg security-review-link"><span class="security-review-dot">&nbsp;· </span>看是哪几个 ›</span>' : ''}</a>${details}`;
           }, ' ', '')
         ].filter(Boolean);
