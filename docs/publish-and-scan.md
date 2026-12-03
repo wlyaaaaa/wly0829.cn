@@ -16,13 +16,15 @@ npm run preview -- --host 127.0.0.1 --port 5194
 
 `dist/.build-receipt.json` 记录真实源码身份、输入指纹、文件清单、构建时间与各步骤耗时，`release-manifest.json` 与 `release-identity.json` 由现有准备库封口；没有成功封口就不进入正式发布。源码未提交时记 `Unknown`，不冒充提交版本。可复现的发布清单不写每次变化的构建时钟，实际时间只在构建回执里。
 
-`site-v2/first-layer/rules-page/demo/` 的 `index.html` 和 `topic-*.html` 由活动规则生成，作为本地构建产物忽略。模板、样式和脚本仍在仓库。正式更新时把确应上线的规则首页和变化专题列进选页；构建回执的 `source_commit` 应与本轮源码提交一致。
+`site-v2/first-layer/rules-page/demo/` 的 `index.html` 和 `topic-*.html` 由本轮冻结的规则生成，作为本地构建产物忽略。模板、样式和脚本仍在仓库。正式更新时把确应上线的规则首页和变化专题列进选页；构建回执的 `source_commit` 应与本轮源码提交一致。
+
+普通组装和规则日更在确定版号时，从规则仓对应发布目录复制 `release.json`、约法和专题到 `E:/Cache/wly-site-build/rules-snapshot-*/<版号>/`。默认选活动版；指定旧版时只需在复制那一刻还能读取，已签规则页沿用签稿。每轮最多留一份临时副本，进程退出时自己删；意外中断的残留由现有网站缓存清理按一天未使用回收。规则文件不进 Git、`dist` 或 OSS。
 
 实况项目详情的「界面」卡由组装从登记的原图生成多档 WebP 缩略图。浏览器按卡片实际显示尺寸和屏幕像素密度选档，目标是宽高都达到屏幕实际占用像素的两倍，上限为源图取景的尺寸。点开时读取压过的全尺寸图片。界面图源和登记写法见 [实况项目界面图](../site-v2/site-assembly/AGENTS.md#实况项目界面图)。
 
 组装整站时 `压图.py` 先清理未引用的素材，再对保留的 PNG 和静态无损 WebP 尝试压小。已有损 WebP、JPEG 和矢量图沿用已有编码，首页已定稿的透明标题层保留原字节。OSS 改写和发布后旧对象回收沿用下文入口。
 
-内容缓存放在忽略的 `.cache/site-assembly/`，删除后自动重建；规则页缓存包含当前活动规则指针、实际规则和模板内容。`python -B -X utf8 scripts/build-site.py --full --cache-dir .cache/cold-build` 用一个新的空缓存目录验证全冷构建。`python -B -X utf8 tests/test_incremental_build.py` 会实际改一页、对比增量与空缓存构建的完整文件名和 SHA-256（构建回执含时钟与耗时，单独排除），最后还原源文件。
+内容缓存放在忽略的 `.cache/site-assembly/`，删除后自动重建；规则页缓存按本轮规则版号、快照内容和模板内容取用。`python -B -X utf8 scripts/build-site.py --full --cache-dir .cache/cold-build` 用一个新的空缓存目录验证全冷构建。`python -B -X utf8 tests/test_incremental_build.py` 会实际改一页、对比增量与空缓存构建的完整文件名和 SHA-256（构建回执含时钟与耗时，单独排除），最后还原源文件。
 
 ## 扫描与公开词检查
 
@@ -58,7 +60,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 规则页的公开稿和本人正文按同一个活动规则版本生成。`npm run build` 默认把本人正文写到当前工作副本的 `.publish/private/owner-rule-pages/<版号>.json`，可用 `WLY_OWNER_RULES_OUT` 改去处。`dist` 只含公开稿和供本机核对的构建回执，回执随成品保留在本机。正式发布通过公网回读后，发布器核对本轮规则页与本人正文的 SHA-256，把匹配的本人正文装到电脑服务供家网本人读口和配对设备读取。没有电脑服务运行目录、规则页沿用旧版或正文核对失败时，发布回执会写明原因。在规则日更和发布预演时，本人正文也先写在本轮私有目录。
 
-活动规则换版不等网站，网站也按组装冻结的规则版本发布，规则页在下次组装时跟上。若组装后「对外公开的边界」一节有变化，先按新边界重新组装。
+活动规则换版不等网站，网站也按组装冻结的规则版本发布，规则页在下次组装时跟上。成品保留规则文件和「对外公开的边界」一节的 SHA-256，发布时用现行边界对比冻结摘要。若边界有变化，先按新边界重新组装；发布不需要旧规则目录或临时副本。
 
 发布用的 `<dist>` 必须带实况随站备用文件 `live/_fallback.json`。将 `$env:WLY_LIVE_PCCONFIG_ROOT` 设为这次发布对应的 PCConfig 工作树，`$env:WLY_LIVE_FALLBACK_CMD` 指向同一工作树的导出器，然后 `npm run build`。下例用 `E:\PCConfig`：
 
@@ -173,7 +175,7 @@ gh workflow enable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
 
 停用工作流不会撤回线上部署或关闭 live 服务，期间 main 的函数改动不会自动上线；恢复后显式重部署当前 main，避免遗漏停用期间的改动。EdgeOne 的生产自动部署复选框由平台默认开启且不可操作，因此停止入口在 GitHub 工作流一侧。
 
-本机的规则页自动任务使用 `tools/update-rules-daily.py` 检查版本，由 PCConfig 登记和开启发布。版本变化时，以最近成功发布的源码构建并预演选页，范围通过后沿用现有发布器。
+本机的规则页自动任务使用 `tools/update-rules-daily.py` 检查版本，由 PCConfig 登记和开启发布。启用发布或预演时，日更在查公网前先冻结规则，版本变化时把快照交给最近成功发布的源码构建并预演选页。范围通过后沿用现有发布器。首次上线支持快照的源码后，用现有任务登记入口更新日更脚本；组装所用源码和已安装脚本都更新后，日更才会使用快照。
 
 ## 成品恢复
 

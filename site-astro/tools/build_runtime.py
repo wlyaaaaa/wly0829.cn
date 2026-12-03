@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / 'scripts/content-refresh'))
 from editorial_ledger import atomic_write_bytes, atomic_write_text
 import astro_rules
 import oss_origins
+import rules_snapshot
 
 def load(name, filename):
     spec = importlib.util.spec_from_file_location(name, ROOT / filename)
@@ -57,24 +58,27 @@ def public_boundary(path):
     if section is None: raise ValueError('未找到规则的对外公开边界：'+str(path))
     return section[1].strip()
 
-def verify_public_boundary(sources):
+def verify_public_boundary(sources, frozen_hash=None):
     releases = RULES_POINTER.parent
     pattern = re.escape(releases.as_posix()) + '/' + RULE_RELEASE + '/' + re.escape(PRIVACY_RULE)
     frozen = next((Path(name) for name in sources if re.fullmatch(pattern, name)), None)
-    if frozen is None:  # A build from signed pages does not use the active pointer.
-        if RULES_POINTER.as_posix() in sources: raise ValueError('成品缺少冻结的对外公开边界；请重新构建')
+    if frozen is None and frozen_hash is None:  # A build from signed pages does not use the active pointer.
+        if RULES_POINTER.as_posix() in sources or any(name.startswith(rules_snapshot.PREFIX) for name in sources):
+            raise ValueError('成品缺少冻结的对外公开边界；请重新构建')
         return
     active = read(RULES_POINTER)['current']['release_id']
     if not re.fullmatch(RULE_RELEASE, active): raise ValueError('活动规则版号无效')
-    if public_boundary(releases / active / PRIVACY_RULE) != public_boundary(frozen):
+    expected = frozen_hash if frozen is None else value_sha(public_boundary(frozen))
+    if value_sha(public_boundary(releases / active / PRIVACY_RULE)) != expected:
         raise ValueError('对外公开边界在组装后改变；请按现行规则重新构建')
 
 def verify_inputs(inputs, root=ROOT):
     sources = inputs['source_files_sha256']
-    changed = [name for name, expected in sources.items() if Path(name) != RULES_POINTER
+    changed = [name for name, expected in sources.items()
+               if not name.startswith(rules_snapshot.PREFIX) and Path(name) != RULES_POINTER
                and (oss.digest(root / name) if (root / name).is_file() else 'missing') != expected]
     if changed: raise ValueError('构建输入在冻结后改变：' + ', '.join(changed))
-    verify_public_boundary(sources)
+    verify_public_boundary(sources, inputs.get('rules_public_boundary_sha256'))
     if source_identity(root) != inputs['source_identity']:
         raise ValueError('源码身份在构建输入冻结后改变；请重新构建')
 

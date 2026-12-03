@@ -13,7 +13,6 @@ import sys
 from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 
-RELEASES = Path("E:/.agents/releases")
 ORIGIN = "https://wly0829.cn/"
 CONTROL_FILES = {"release-identity.json", "release-manifest.json", "sitemap.xml"}
 SHARED_CSS = Path("公用/page.css")
@@ -106,7 +105,16 @@ def build_rules_site(destination, shared):
 
 
 def update(args, result, log):
-    active = args.rules_release or read(RELEASES / "current-rules.json")["current"]["release_id"]
+    # The installed entry script lives outside the website checkout.
+    sys.path.insert(0, str(args.repo.resolve() / "scripts"))
+    import rules_snapshot
+    if args.publish or args.rehearse:
+        with rules_snapshot.capture(args.rules_release) as snapshot:
+            return update_site(args, result, log, snapshot.name, snapshot)
+    return update_site(args, result, log, rules_snapshot.active_release(), None)
+
+
+def update_site(args, result, log, active, snapshot):
     online = version(public(ORIGIN + "rules/"))
     result.update(active=active, online=online)
     if online == active:
@@ -146,7 +154,8 @@ def update(args, result, log):
         pcconfig = args.pcconfig.resolve()
         exporter = pcconfig / "tools/remote-computer-mcp/export_public_fallback.py"
         fallback = scratch / "fallback.json"
-        env = dict(os.environ, WLY_RULES_RELEASE=active, WLY_LIVE_PCCONFIG_ROOT=str(pcconfig),
+        env = dict(os.environ, WLY_RULES_RELEASE=active, WLY_RULES_SNAPSHOT=str(snapshot),
+                   WLY_LIVE_PCCONFIG_ROOT=str(pcconfig),
                    WLY_OWNER_RULES_OUT=str(scratch / "owner"),
                    WLY_LIVE_FALLBACK_CMD=f'copy /b /y "{fallback}" "{{out}}"')
         env.pop("WLY_RULES_SIGNED_PAGES", None)

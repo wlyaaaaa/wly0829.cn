@@ -30,6 +30,7 @@ LEGACY_REDIRECTS = {
 }
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'scripts/content-refresh'))
+import rules_snapshot
 
 
 def load(name, relative):
@@ -238,7 +239,7 @@ def source_inputs(runtime):
     paths = {name: ROOT / name for name in names if name}
     catalog = load('sealed_catalog', 'site-v2/site-assembly/组装.py')
     paths.update({p.relative_to(ROOT).as_posix(): p for p in catalog.source_files()})
-    paths.update({p.as_posix(): p for p in catalog.rule_inputs()})
+    paths.update({rules_snapshot.source_key(p): p for p in catalog.rule_inputs()})
     paths.update({p.as_posix(): p for p in catalog.external_inputs()})
     policy = Path('E:/PCConfig/registries/site_public_words.json')
     paths[policy.as_posix()] = policy
@@ -277,6 +278,9 @@ def seal(dist, runtime, timings, full=False):
     site_inputs['release-identity.json'] = runtime.input_record({**metadata, '@release-id': final['release_id']})
     inputs = {'schema': 'wly.site-input-fingerprints.v1', 'routes': route_inputs, 'site_files': site_inputs,
               'source_files_sha256': sources, 'source_identity': identity, 'build_environment': environment(runtime)}
+    if any(name.startswith(rules_snapshot.PREFIX) for name in sources):
+        privacy = Path(os.environ[rules_snapshot.ENV]) / runtime.PRIVACY_RULE
+        inputs['rules_public_boundary_sha256'] = runtime.value_sha(runtime.public_boundary(privacy))
     changed = [name for name, digest in fingerprints(paths, runtime).items() if sources[name] != digest]
     if changed:
         raise ValueError('构建输入在冻结后改变：' + ', '.join(changed))
@@ -300,6 +304,11 @@ def check_site_links(dist, cached_warnings=None):
 
 
 def build(dist, full=False, cache_dir=None, *, record_local=False):
+    with rules_snapshot.for_build():
+        return build_pinned(dist, full, cache_dir, record_local=record_local)
+
+
+def build_pinned(dist, full, cache_dir, *, record_local):
     started = time.monotonic()
     destination = dist
     dist = ROOT / '.cache/site-build' / hashlib.sha256(str(destination).encode()).hexdigest()[:16]

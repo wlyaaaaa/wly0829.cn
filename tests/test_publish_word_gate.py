@@ -250,7 +250,7 @@ class WordGateTests(unittest.TestCase):
         with patch('sys.argv', ['assembly', '--只检查', '--output', str(self.dist)]), \
              patch.object(assembly, 'load_public_policy', return_value=self.policy), \
              patch.object(assembly, 'load_formal_public_policy', return_value=self.policy), \
-             patch.object(assembly, 'check_links', return_value=[]), contextlib.redirect_stdout(io.StringIO()):
+             patch.object(assembly, 'check_links', return_value=([], [])), contextlib.redirect_stdout(io.StringIO()):
             (self.dist/'index.html').write_text('青词', 'utf-8'); assembly.main()
             term = '\u5bb6\u4eba'
             self.policy['words'].append(term)
