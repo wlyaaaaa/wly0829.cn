@@ -21,15 +21,21 @@
     const start = dayStart(now), t = Date.parse(now) || Date.now();
     const x = at => Math.max(0, Math.min(100, (at - start) / DAY_MS * 100)), here = x(t);
     let lastFailed = -Infinity, staggered = false;
-    const dots = points.map(p => {
-      const position = x(Date.parse(p.at));
+    // 点挨得近时，每个能点的点只认到左右相邻点一半为止的范围（M1202）：点哪个点的中心就进哪个点的记录，点的大小、位置、颜色不变。
+    // --gl、--gr 是到左右相邻点一半的距离，按时间条宽的百分数给，样式里换成像素；同一位置的几个点算一处，最边上的点不限
+    const placed = points.map(p => Number(x(Date.parse(p.at)).toFixed(2)));
+    const spots = [...new Set(placed)].sort((a, b) => a - b);
+    const reach = position => { const i = spots.indexOf(position);
+      return `;--gl:${i > 0 ? ((position - spots[i - 1]) / 2).toFixed(3) : 100};--gr:${i < spots.length - 1 ? ((spots[i + 1] - position) / 2).toFixed(3) : 100}`; };
+    const dots = points.map((p, index) => {
+      const position = placed[index], linked = typeof p.href === 'string' && p.href.startsWith('/live/');
       if (p.kind === 'bad') {
         staggered = Math.abs(position - lastFailed) < 2 && !staggered;
         lastFailed = position;
       }
-      const attrs = `class="b6-tb__dot" data-kind="${p.kind}" style="left:${position.toFixed(2)}%"${p.kind === 'bad' && staggered ? ' data-closely-spaced' : ''}`;
+      const attrs = `class="b6-tb__dot" data-kind="${p.kind}" style="left:${position.toFixed(2)}%${linked ? reach(position) : ''}"${p.kind === 'bad' && staggered ? ' data-closely-spaced' : ''}`;
       const tip = p.tip ? ` title="${esc(p.tip)}" aria-label="${esc(p.tip)}"` : ' aria-hidden="true"';
-      return typeof p.href === 'string' && p.href.startsWith('/live/') ? `<a ${attrs} href="${esc(route(p.href))}"${tip}></a>` : `<i ${attrs}${tip}></i>`;
+      return linked ? `<a ${attrs} href="${esc(route(p.href))}"${tip}></a>` : `<i ${attrs}${tip}></i>`;
     }).join('');
     return `<div class="b6-tb" role="group" aria-label="${esc(label)}"><span class="b6-tb__from">0 点</span><span class="b6-tb__to">24 点</span>
       <div class="b6-tb__line">${dots}<span class="b6-tb__now" data-edge="${here < 19 ? 'start' : here > 77 ? 'end' : ''}" style="left:${here.toFixed(2)}%"><small>${offline ? '当时' : '现在'} ${esc(U.time(new Date(t).toISOString()))}</small></span></div></div>`;

@@ -385,7 +385,11 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .b6-tb__dot[data-kind="bad"] { z-index: 1; }
 .b6-tb__dot[data-kind="next"] { border: 2px solid #6c7370; background: #fff; }
 #ledger .b6-tb__dot { width: 13px; height: 13px; }
-a.b6-tb__dot::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; }
+/* 点挨得近时各点能点到的范围只到和左右相邻点的一半（M1202）：--gl、--gr 由 batch-home.js 按时间条宽的百分数给，1cqw 是时间条宽的 1%；
+   点本身不接点击，只认这圈范围，所以点哪个点的中心就进哪个点；离得远的点照旧是点外 7 像素一圈，样子不变 */
+.b6-tb__line { container-type: inline-size; }
+a.b6-tb__dot { pointer-events: none; }
+a.b6-tb__dot::after { content: ""; position: absolute; inset: -7px; left: calc(50% - min(50% + 7px, var(--gl, 100) * 1cqw)); right: calc(50% - min(50% + 7px, var(--gr, 100) * 1cqw)); border-radius: 50%; pointer-events: auto; }
 a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166 80 / .2); outline: none; }
 .b6-tb__now { position: absolute; z-index: 2; top: 50%; width: 2px; height: 26px; translate: -50% -50%; border-radius: 2px; background: #00A650; pointer-events: none; }
 .b6-tb__now small {
