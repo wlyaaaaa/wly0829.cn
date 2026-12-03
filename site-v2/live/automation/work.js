@@ -96,9 +96,8 @@
   };
   const readonly = id => id === 'ai-review' || id === 'ai-stalled';
   const readonlyNote = '<p class="aw-readonly">这一类只显示，不派人修</p>';
-  // 已撤的类（M802）：后台不再收它的开关和暂停，点了只回“已撤”，所以旧链接打开时不摆这两个按钮，只写已撤
-  const retired = id => id === 'improvements';
-  const retiredNote = '<p class="aw-readonly">这一类已撤，开关和暂停不再起作用，下面是撤之前的记录</p>';
+  // 已撤的类只从旧链接看历史，不套用在役类的数字、开关和来源。
+  const retired = id => id === 'improvements' || id === 'ai-review';
   function control(action, id, label, config = {}) {
     // 后台回话之前开关留在原档，标上 aria-busy，由浮窗写“正在保存…”。
     const attrs = (config.checked == null ? '' : ` role="switch" aria-checked="${config.checked}"`) + (notices.waiting(id) ? ' aria-busy="true"' : '');
@@ -175,7 +174,7 @@
   }
   function websiteReadings(results) {
     return [['04', '各页读数（整包）'], ['05', '首页读数'], ['08', '访客版整理'],
-      ['12', '网站里自带的备用读数（每次发网站时换）'], ['13', '电脑连不上时用的云端备用读数（每 10 分钟查一次）'],
+      ['12', '网站里自带的备用读数（每次发网站时换；关机或连不上满 20 分钟时显示）'], ['13', '传到云端的关机依据（每 10 分钟查一次；不带读数，只用来分清关机还是连不上）'],
       ['14', '访客版说法检查']].map(([id, name]) => {
       const row = results?.[id], when = Live.automaticTime;
       const r = Live.automaticResult?.(row);
@@ -184,7 +183,7 @@
       const home = id === '05' && when(row.home_at), published = home && when(row.published_at);
       const saved = id === '13' && r.state === 'error' && when(row.last_ok_at);
       const detail = home && published && r.state === 'missing' ? `首页读数 ${home} 到了，发布时间还停在 ${published}`
-        : saved && !r.detail.includes('访客看到的还是') ? `${row.detail || '没传上去'}，访客看到的还是 ${saved} 那份` : r.detail;
+        : saved && !r.detail.includes('云端留的还是') ? `${row.detail || '没传上去'}，云端留的还是 ${saved} 那份` : r.detail;
       return `<li class="aw-automatic-reading"><b>${name}</b><span>${esc(r.text)}${detail ? `<small>${esc(detail)}</small>` : ''}</span></li>`;
     }).join('');
   }
@@ -237,28 +236,34 @@
   }
   function typePage(data) {
     const c = data.counts || {}, rows = list(data.works);
+    const active = rows.filter(row => row.group !== 'done' && row.group !== 'decided');
+    const past = rows.filter(row => !active.includes(row));
+    const work = (active.length || !retired(data.id) ? workRows(active, '这一类现在没有活') : '') + (past.length
+      ? `<details class="aw-past" data-fold-count="${past.length}"${active.length ? '' : ' open'}><summary class="aw-more-link">看这一类全部 ${rows.length} 件</summary>${workRows(past)}</details>` : '');
+    if (retired(data.id)) {
+      const descriptions = list(data.how_to?.description);
+      const note = descriptions.length === 1 ? U.fieldText(descriptions[0], audience).trim() : '';
+      return `<section class="glass aw-hero aw-type-hero"><img alt="" src="${esc(ART[data.id] || hero)}" class="aw-art">
+        <div class="aw-lead"><div class="aw-type-top"><h1>${field(data.title, '类型名称')}</h1></div>
+        <p class="aw-warning"><b>这一类已经撤了，不再接新活；以前各轮的记录还能从原来的链接打开。</b></p></div></section>`
+        + (note ? panel('怎么干', `<p>${P.keepWords(esc(note))}</p>`, { cls: 'aw-mechanism' }) : '')
+        + (rows.length ? asOwner(panel('这一类的活', work)) : '');
+    }
     // 四句是本人审定的原句，本人版照写；访客版里指本人的“你”都称“本人”（M1141：“你自己的事项”“你和访客”整页换称呼接不住，“要你本人”会成“要本人本人”）
     const [description, example, off, boundary] = list(data.how_to?.description).map(guideCopy);
     const readOnly = readonly(data.id);
-    const active = rows.filter(row => row.group !== 'done' && row.group !== 'decided');
-    const past = rows.filter(row => !active.includes(row));
-    const controls = readOnly ? readonlyNote : retired(data.id) ? retiredNote
-      : settingBar(data) + offReason(data);
+    const controls = readOnly ? readonlyNote : settingBar(data) + offReason(data);
     const counters = stats([['在修', c.occupied ?? c.running, 'run'], ['等复查', c.followup, 'queue'], [`要${own()}`, c.owner, 'owner'], ['7 天修好', c.repaired, 'done']]);
     const art = ART[data.id] || hero;
     const head = `<section class="glass aw-hero aw-type-hero"><img alt="" src="${esc(art)}" class="aw-art">
       <div class="aw-lead"><div class="aw-type-top"><h1>${lamp(data, false)}${field(data.title, '类型名称')}</h1><div class="aw-type-settings">${controls}</div></div>
-      <div class="aw-type-top aw-type-top--lines">${description ? `<p class="aw-covers"><b>管：</b>${P.keepWords(esc(description))}</p>` : '<span></span>'}${!readOnly && !retired(data.id) && off ? `<p class="aw-off"><b>关了：</b>${P.keepWords(esc(off))}</p>` : ''}</div>
+      <div class="aw-type-top aw-type-top--lines">${description ? `<p class="aw-covers"><b>管：</b>${P.keepWords(esc(description))}</p>` : '<span></span>'}${!readOnly && off ? `<p class="aw-off"><b>关了：</b>${P.keepWords(esc(off))}</p>` : ''}</div>
       ${counters}${example ? `<p class="aw-type-example"><span class="aw-example-tag">比如</span><span>${P.keepWords(esc(example))}</span></p>` : ''}</div></section>`;
-    const work = workRows(active, '这一类现在没有活') + (past.length
-      ? `<details class="aw-past" data-fold-count="${past.length}"${active.length ? '' : ' open'}><summary class="aw-more-link">看这一类全部 ${rows.length} 件</summary>${workRows(past)}</details>` : '');
     // 后台读不到来源时只给一行占位（label 就是“这里还看不到”、别的都没有），不当成一个来源画（M843：原来左右各写一遍）。
-    // 已撤的类不再收活，历史来源没有保留。
     const sources = list(data.sources).filter(row => row && (row.label ?? row.title) !== '这里还看不到');
-    const noSource = retired(data.id) ? '这一类已撤，不再收新活；撤之前从哪里收的活，这里没留记录' : '';
     const log = settingLog(data);
     const sourceRows = sources.map(row => sourceRow(row) + (data.id === 'website' && row.id === 'live-readings' ? websiteReadings(data.automatic_results) : '')).join('');
-    const lower = `<div class="aw-pair aw-type-pair">${panel('这一类的活', work)}${panel('从哪里发现', sourceRows ? `<ul class="aw-sources">${sourceRows}</ul>` : empty(noSource), { symbol: 'search' })}
+    const lower = `<div class="aw-pair aw-type-pair">${panel('这一类的活', work)}${panel('从哪里发现', sourceRows ? `<ul class="aw-sources">${sourceRows}</ul>` : empty(''), { symbol: 'search' })}
       ${panel('结果和趋势 · 近 7 天', results(data, rows), { symbol: 'check', cls: readOnly ? 'aw-wide' : '' })}${!readOnly && log ? panel('设置记录', log, { symbol: 'gear' }) : ''}</div>`;
     return asOwner(head) + mechanism(data) + asOwner(lower + (boundary ? `<p class="glass aw-type-boundary"><b>不管：</b>${esc(boundary)}</p>` : ''));
   }
@@ -308,13 +313,15 @@
       .replace(/<[^>]*>|上次动静/g, part => part.startsWith('<') ? part : '<span class="live-unit">上次动静</span>'), 'narrow');
     return { title, body: labels ? `<dl class="aw-facts">${labels}</dl>` : empty('还没有本轮结果') };
   }
+  // 同一件已有账本详情时，“经过”只留最新一轮，每一轮在账本的“每看一次”
+  function ledgerSteps(data, row) {
+    const ledger = new URL(route(data.ledger_href) || '/', location.origin), id = ledger.searchParams.get('id');
+    return row.type_id !== 'acceptance' && row.type_id !== 'improvements' && id && id === (row.id || work) && ['/live/ledger/', '/live/issue/'].includes(ledger.pathname) ? route('/live/issue/#steps', { id }) : '';
+  }
   function rounds(data, row) {
     const events = list(data.rounds), open = !['done', 'decided'].includes(row.group);
-    const verification = row.type_id === 'acceptance';
-    const ledger = new URL(route(data.ledger_href) || '/', location.origin);
-    const ledgerId = ledger.searchParams.get('id');
-    if (!verification && row.type_id !== 'improvements' && ledgerId && ledgerId === (row.id || work) && ['/live/ledger/', '/live/issue/'].includes(ledger.pathname)) {
-      const href = route('/live/issue/#steps', { id: ledgerId });
+    const verification = row.type_id === 'acceptance', href = ledgerSteps(data, row);
+    if (href) {
       const latest = events.at(-1), prior = events.findLast(run => run !== latest && roundOutcome(run, false));
       const result = latest && roundResult(latest, false, prior);
       const body = result ? `<p class="aw-step"><time>${when(latest.at)}</time><span>${result.title}</span></p>${result.body}` : '';
@@ -338,10 +345,23 @@
     const result = field(data.result_text, '这件的结果');
     return `${route ? `<p class="aw-path-note">修理路线：${route}</p>` : ''}${result ? `<p class="aw-path-note">结果：${result}</p>` : ''}`;
   }
+  // 状态句末尾的时刻（“自己好了 · 下一次运行正常 · 12-03 00:27”）不进大字，挪到下一行小字（M1638）
+  const stateAt = /\s*·\s*((?:\d{4}-)?\d{1,2}-\d{1,2}\s+\d{1,2}:\d{2}|\d{1,2}:\d{2})\s*$/;
+  // “已修 N 次”写最近一次真修是几点、谁修、结果，点了到那一轮；有账本的到账本“每看一次”（M1638）
+  function repaired(data, row) {
+    // 第 N 次修理那一轮就是“已修 N 次”里最近的一次；第 N+1 次刚开工、还没算进次数时不指它
+    const tries = list(data.rounds).filter(run => Number.isInteger(run.round) && run.round > 0), run = tries.findLast(r => r.round === row.attempts) || tries.findLast(r => r.end_at);
+    if (!(row.attempts > 0)) return '';
+    if (!run) return esc(`已修 ${row.attempts} 次`);
+    const how = U.fieldText(roundOutcome(run, row.type_id === 'acceptance') || run.proof?.host || execution(run.execution), audience);
+    const said = `已修 ${row.attempts} 次（${row.attempts > 1 ? '最近一次 ' : ''}${[when(run.at), U.fieldText(run.actual_model || run.executor, audience)].filter(Boolean).join(' ')}${how ? `，${how}` : ''}）`;
+    return link(ledgerSteps(data, row) || `#round-${run.id}`, `${esc(said)}&nbsp;›`);
+  }
   function workPage(data) {
     const row = data.work || {};
-    const status = `<p class="aw-work-state">${lamp(row, false)}<span>${field(row.state_text, '状态')}</span></p>
-       <p class="aw-work-meta">${words(...chatActivity(row), row.attempts > 0 && `已修 ${row.attempts} 次`, at(data.next_at) && `下次看 ${when(data.next_at)}`)}</p>
+    const shownAt = typeof row.state_text === 'string' ? row.state_text.match(stateAt)?.[1] : '';
+    const status = `<p class="aw-work-state">${lamp(row, false)}<span>${field(shownAt ? row.state_text.replace(stateAt, '') : row.state_text, '状态')}</span></p>
+       <p class="aw-work-meta">${[words(shownAt, ...chatActivity(row)), repaired(data, row), words(at(data.next_at) && `下次看 ${when(data.next_at)}`)].filter(Boolean).join(' ·&nbsp;')}</p>
        ${data.next_step ? `<p class="aw-work-next"><b>接下来：</b>${field(data.next_step, '下一步')}</p>` : ''}`;
     const related = [
       [route(data.task_href || data.source?.href), '来源', data.source?.label || '来源'],

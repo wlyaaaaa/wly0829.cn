@@ -303,7 +303,7 @@
         if (start) dates.push(`${label} ${when(start)}`);
       }
       if (validTime(chat.at)) dates.push(`主对话更新 ${when(chat.at)}`);
-      if (validTime(end)) dates.push(`${hasNewTimes() ? '数据截止' : '最近一条记录'} ${when(end)}`);
+      if (validTime(end)) dates.push(`${hasNewTimes() ? '数据截至' : '最近一条记录'} ${when(end)}`);
       const meta = [who(chat, true), U.chatFields.originLabel(chat, false), locked && stageLabel(chat), progress, ...dates, e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, timing, e?.over_min > 0 && `超了 ${U.minutes(e.over_min)}`, helpers === 0 ? '没有派帮手' : helpers && `帮手 ${helpers} 个`].filter(Boolean);
       const project = (chat.project || chat.project_name) && projectInfo(chat);
       const app = U.chatFields.appTag(chat);

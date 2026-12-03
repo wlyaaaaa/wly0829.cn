@@ -153,7 +153,13 @@
   const esc = (s) => String(s && typeof s === 'object' ? fieldText(s) : typeof s === 'number' && !Number.isFinite(s) ? '' : s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   // 只包展示文字；各宽度都把读数、完整时长、日期和时刻连在一起。
   const tight = matchMedia('(max-width: 1440px)');
-  const nowrap = s => esc(s).replace(/数据截止(?=\s+\d)/g, '数据截至').replace(/AI[ \t]+在修[ \t]+\d+[ \t]+件|（(?:(?:记录到|截至|上次)\s*)?(?:\d{1,2}-\d{2}\s+)?\d{1,2}:\d{2}(?::\d{2})?）|(?:还剩|共)\s*\d+(?:\.\d+)?\s*[GMKT]B|\d+[ \t]*(?:天|小时|分钟|秒|分)(?:[ \t]*\d+[ \t]*(?:天|小时|分钟|秒|分))+(?:前|后)?|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|\d+×\d+|\d+(?:[.,]\d+)*[ \t]*(?:[GMKT]?B(?:\/s)?|kWh|ms|FPS|[GM]?Hz|W|%|℃|°C|小时|分钟|秒|分|天|个月|年|个|件|项|次|份|台|条|帧(?:\/秒)?)(?:前|后)?/g, '<span class="live-unit">$&</span>');
+  const displayCutoff = text => text.replace(/数据截止(?=\s+\d)/g, '数据截至');
+  const dottedParts = parts => {
+    const visible = parts.filter(Boolean), dot = '<span class="live-parts__dot" aria-hidden="true">· </span>';
+    return visible.length < 2 ? visible[0] || '' : '<span class="live-parts">' +
+      visible.map((part, i) => '<span>' + (i ? dot : '') + part + '</span>').join(' ') + '</span>';
+  };
+  const nowrap = s => displayCutoff(esc(s)).replace(/AI[ \t]+在修[ \t]+\d+[ \t]+件|（(?:(?:记录到|截至|上次)\s*)?(?:\d{1,2}-\d{2}\s+)?\d{1,2}:\d{2}(?::\d{2})?）|(?:还剩|共)\s*\d+(?:\.\d+)?\s*[GMKT]B|\d+[ \t]*(?:天|小时|分钟|秒|分)(?:[ \t]*\d+[ \t]*(?:天|小时|分钟|秒|分))+(?:前|后)?|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|\d+×\d+|\d+(?:[.,]\d+)*[ \t]*(?:[GMKT]?B(?:\/s)?|kWh|ms|FPS|[GM]?Hz|W|%|℃|°C|小时|分钟|秒|分|天|个月|年|个|件|项|次|份|台|条|帧(?:\/秒)?)(?:前|后)?/g, '<span class="live-unit">$&</span>');
   tight.addEventListener?.('change', () => {
     for (const span of document.querySelectorAll('main .live-unit:not(.l1-unit)')) { const parent = span.parentNode; span.replaceWith(...span.childNodes); parent.normalize(); }
     const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT), nodes = []; let node;
@@ -227,9 +233,20 @@
   };
   const isMissingName = text => /^(?:没有标题|没有记录|没有名称|未命名|还没读到|暂未统计|这一项)$/.test(text.trim());
   const isMissingText = text => /^这次没读到$|没有记录|还在采集|开始记|还没读到|暂未统计|未登记|读取失败|不适用|没读全|还不准|加载中|正在重试/.test(text);
-  function collectionText(label = '', meta = {}, value, key = 'value') {
+  // 断线看随站数据时写读数的实际时刻，跟页顶横幅同一写法：今天只写时分，别的日子写月日和时分，不带年份；precision 为 'date' 只写月日。
+  function archiveStamp(value, precision) {
+    if (typeof value !== 'string') return '';
+    if (/^\d{4}-\d\d-\d\d$/.test(value)) return cutoffStamp(value, 'date');
+    if (!/(?:Z|[+-]\d\d:\d\d)$/.test(value)) return '';
+    return cutoffStamp(value, precision, window.Live?.clock?.() ?? Date.now());
+  }
+  function collectionText(label = '', meta = {}, value, key = 'value', archive = null) {
     const text = typeof value === 'object' ? fieldText(value) : typeof value === 'number' && !Number.isFinite(value) ? '' : String(value ?? '');
     if (text.trim()) return `${(meta?.lower_bound === true || meta?.q === 'partial' && (!Array.isArray(meta.partial) || meta.partial.includes(key))) && !/^(至少\s*|不到)/.test(text) ? '至少 ' : ''}${text}`;
+    if (offline() && archive) {
+      const at = archiveStamp(archive.at);
+      return label + (at ? `最后一次读到是 ${at}` : '这份数据里没有这一项的读数');
+    }
     const missing = meta?.missing?.[key];
     const codes = [missing?.reason_code, missing?.reason, missing?.text, missing, meta?.missing_reason, meta?.reason_code, meta?.reason, meta?.state, meta?.q];
     const code = meta?.applicable === false ? 'not_applicable' : codes.find(code => typeof code === 'string' && Object.hasOwn(missingReasons, code));
@@ -663,7 +680,7 @@
   }
   // 正文用默认 place；标题、按钮、格名传本块 name，标记另用默认 place 放在正文。
   function fieldHtml(value, { name = '', place = 'body', kind = viewer, marker = false, plain = false } = {}) {
-    const v = value && typeof value === 'object' ? value : {}, s = fieldText(value, kind).replace(/^数据截止(?=\s+\d)/, '数据截至');
+    const v = value && typeof value === 'object' ? value : {}, s = displayCutoff(fieldText(value, kind));
     if (!plain && kind === 'public' && place === 'body') {
       const old = /^(〔这句可信设备可见〕|文件名可信设备可见[。.]?)(.*)$/s.exec(s);
       if (old) return privacyLock(old[1].startsWith('文件名') ? '这批文件的具体名称' : name || '这段原文') + esc(old[2]);
@@ -745,7 +762,8 @@
   }
   const itemWrites = new Set();
   function itemReopenAction(item) {
-    if (!item.closed || !item.owner_actions?.includes('reopen')) return null;
+    // 本人版认后台给的 reopen 动作；访客版回包不带写入字段，只给 reopen_visible，照样摆这颗按钮，点了由共用拦截弹可信设备说明（M1463）
+    if (!item.closed || !(item.owner_actions?.includes('reopen') || item.reopen_visible === true)) return null;
     const saved = savedWrites()[item.id];
     if (saved?.intent === 'reopen' && saved.version === item.item_version) return null;
     return { kind: 'direct', intent: 'reopen', label: INTENT.reopen };
@@ -886,7 +904,8 @@
     failedReceipts.get(key(plan))?.close();
     failedReceipts.delete(key(plan));
     const receipt = itemReceipt('正在保存…', rows.length > 1 ? rows.length + ' 件' : nameOf(rows[0]));
-    const onAccepted = () => receipt.set('busy', ITEM_RECEIPT_ACCEPTED);
+    const acceptedText = !batch && writes[0]?.intent === 'close_report' ? '已提交，正在关闭' : ITEM_RECEIPT_ACCEPTED;
+    const onAccepted = () => receipt.set('busy', acceptedText);
     let refresh = false;
     try {
       const copying = follow.length ? copy(follow.map(({ item, intent }) => live.copy(item, intent === 'decline_copy' ? 'decline' : intent)).join('\n\n')) : null;
@@ -927,7 +946,7 @@
         count(accepted, ITEM_RECEIPT_ACCEPTED), count(unsure.length - accepted, ITEM_RECEIPT_UNKNOWN),
       ].filter(Boolean).join('，') : saved.length ? savedText(saved[0]) : failed.length
         ? (receipts[failed[0].item.id]?.status === 'missing' ? ITEM_RECEIPT_MISSING : '没保存上：' + failureText(failed[0]))
-        : unsure.length ? (accepted ? ITEM_RECEIPT_ACCEPTED : ITEM_RECEIPT_UNKNOWN) : copyText;
+        : unsure.length ? (accepted ? acceptedText : ITEM_RECEIPT_UNKNOWN) : copyText;
       const details = [
         ...(!batch && head !== copyText ? [nameOf(writes[0].item)] : []),
         ...(batch ? failed.map(p => '「' + nameOf(p.item) + '」：' + failureText(p)) : []),
@@ -2101,9 +2120,9 @@
     return [labels[d.protection] || missing, ...notes].join('，');
   }
 
-  // 电脑下面的八页：返回回电脑总览（各页 HTML 里写好），返回下面一排同层切换，这一页标出来（M016、M017）
+  // 电脑下面的九页：返回回电脑总览（各页 HTML 里写好），返回下面一排同层切换，这一页标出来（M016、M017）；自启动排在软件与环境后面（M934）
   (() => {
-    const pages = [['/live/storage/', '存储'], ['/live/traffic/', '海外流量'], ['/live/power/', '用电'], ['/live/smooth/', '卡顿和帧率'], ['/live/apps/', '谁在占'], ['/live/usage/', '使用时间'], ['/live/security/', '安全'], ['/live/environment/', '软件与环境']];
+    const pages = [['/live/storage/', '存储'], ['/live/traffic/', '海外流量'], ['/live/power/', '用电'], ['/live/smooth/', '卡顿和帧率'], ['/live/apps/', '谁在占'], ['/live/usage/', '使用时间'], ['/live/security/', '安全'], ['/live/environment/', '软件与环境'], ['/live/startup/', '自启动']];
     const back = document.querySelector?.('main a.back[href="/live/computer/"]');
     if (!back || !pages.some(([path]) => path === location.pathname)) return;
     const fixture = new URLSearchParams(location.search).get('fixture'), nav = document.createElement('nav');
@@ -2146,5 +2165,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
+  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
 })();

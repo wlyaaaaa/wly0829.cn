@@ -10,7 +10,8 @@
   const STATION_OF = { SessionStart: 'start', Rules: 'start', PostCompactRewake: 'start', UserPromptSubmit: 'message', PreInvocation: 'message',
     PreToolUse: 'pre-tool', PermissionRequest: 'pre-tool', AutoReview: 'pre-tool', PostToolUse: 'post-tool', PreCompact: 'compact',
     SubagentStart: 'helper', SubagentStop: 'helper', Stop: 'stop', Notify: 'stop', Keepalive: 'idle', StopFailure: 'error', FailureRetry: 'error' };
-  const HOOK_GROUPS = [['in_use', '在用'], ['disabled', '停用'], ['unconfirmed', '未确认生效']];
+  // 在用的钩子不在表格下面再列一遍：在用几条写进表格上方三家那一行，每条点表格格子看（M1620）
+  const HOOK_GROUPS = [['disabled', '停用'], ['unconfirmed', '未确认生效']];
   const REASONS = [['larger_orders', '单子比想的大'], ['rework', '返工'], ['missed_follow_up', '漏想的后续活'], ['long_tests', '长测试'], ['scope_added', '中途加需求']];
   const SIZES = [['small', '小单'], ['medium', '中单'], ['large', '大单']];
 
@@ -20,9 +21,10 @@
   let only = null;
   const modelsOpen = new Set();  // 哪几家的型号清单展开了全部
   const drawn = new Set();       // 图只在第一次出现时描线、长柱
-  const cellsBefore = new Map(); // 同一时段每格最近一次有时刻的读数
+  const cellsBefore = new Map(); // 每格按当前钩子集合保留各时段最近一次有时刻的读数
   const F = (v, name) => field(v, viewer, name);
   const keep = html => `<span class="ag-keep">${html}</span>`;
+  const estimateWords = html => html.replace(/<[^>]*>|(?:[\d,]+ )件|全按中等|基础工时|没算进来/gu, part => part.startsWith('<') ? part : keep(part));
   const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
   const keepWords = html => html.includes('<') ? html : html.replace(/\p{Script=Han}+/gu, text => {
     // 两边都是多字词才留换行点，单字和邻词一起走。
@@ -45,20 +47,20 @@
   const rulePart = text => `<span class="ag-rule-part">${text}</span>`;
   const ruleVersion = value => typeof value === 'string' && /^E[1-9]\d*$/.test(value) ? value : '';
   // 版本没读到：卡头写短的，设置表那格照页顶写什么时候补上（M1340）
-  function ruleStatus(entry, unread = '版本没读到') {
+  function ruleStatus(entry, unread = '版本没读到', header = false) {
     const version = ruleVersion(entry?.version);
     if (entry?.current === false) {
       const hint = version ? ` title="采样时拿这家开场读的文件跟本机现用的 ${version} 比，对不上。这家实际读的是哪版，这里看不出。"` : '';
       return `<span class="ag-rule-mismatch"${hint}>没比对上</span>`;
     }
-    return entry?.current === true && version ? `${rulePart(`${version} · `)}<wbr>${rulePart('跟本机现用的一致')}` : unread;
+    return entry?.current === true && version ? `${header ? `${rulePart(version)} <wbr>${T.lineDot}` : `${rulePart(`${version} · `)}<wbr>`}${rulePart('跟本机现用的一致')}` : unread;
   }
   // 页顶那一排：全部｜Claude｜Codex｜Antigravity，和本页切时段的按钮同一种样子，一眼看得出能点
   const picker = () => `<div class="tp-seg ag-pick" role="group" aria-label="看哪一家"><button type="button" data-only="all" aria-pressed="${!only}">全部</button>${HOSTS.map(h =>
     `<button type="button" data-only="${h.id}" style="--host:${h.color}" aria-pressed="${only === h.id}"><i class="tp-swatch"></i>${h.name}</button>`).join('')}</div>`;
   // 各块的图例：全部 + 三家，点一家整页只看它，再点一次或点“全部”回到三家
-  const chips = (hint = true) => `<p class="ag-mlegend"><button type="button" class="ag-chip ag-chip--all${only ? '' : ' is-on'}" data-only="all" aria-pressed="${!only}">全部</button>${HOSTS.map(h =>
-    `<button type="button" class="ag-chip${only === h.id ? ' is-on' : only ? ' is-off' : ''}" data-pick="${h.id}" aria-pressed="${only === h.id}" style="--host:${h.color}"><i class="tp-swatch"></i>${h.name}</button>`).join('')}
+  const chips = (hint = true) => `<p class="ag-mlegend"><span class="ag-mchips"><button type="button" class="ag-chip ag-chip--all${only ? '' : ' is-on'}" data-only="all" aria-pressed="${!only}">全部</button>${HOSTS.map(h =>
+    `<button type="button" class="ag-chip${only === h.id ? ' is-on' : only ? ' is-off' : ''}" data-pick="${h.id}" aria-pressed="${only === h.id}" style="--host:${h.color}"><i class="tp-swatch"></i>${h.name}</button>`).join('')}</span>
     ${hint ? `<span class="ag-mhint">${only ? `整页只看 ${HOSTS.find(h => h.id === only).name}，按它自己的数画 · 再点一次或点“全部”回到三家` : '点一家，整页只看它'}</span>` : ''}</p>`;
   const hostData = (d, h) => d.hosts?.[h.name] || {};
   const inventory = d => Array.isArray(d.hook_inventory) ? d.hook_inventory : null;
@@ -124,7 +126,7 @@
     const fix = !owner && lead ? `<p class="ag-fix">${fixLink(lead, fixText(lead))}</p>` : '';
     const hooks = hostHooks(d, h);
     return `<article class="ag-score tp-flashable${dim(h.id)}" data-host="${h.id}">
-      <header><span>${h.name}</span><small>${x.entry ? ruleStatus(x.entry) : '版本没读到'} ·&nbsp;${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ·&nbsp;${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
+      <header><span>${h.name}</span><small>${ruleStatus(x.entry, undefined, true)} ${T.lineDot}${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ${T.lineDot}${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
       <div class="ag-score__main"><div><p class="ag-score__word" data-tone="${tone}">${word}</p>${fix}
         <p class="tp-small">${none ? `${keep('照不照规矩')}${keep('还看不出')}` : c.unknown || c.fail.length ? `${keep(`${c.total} 项${!owner && !failed && c.unknown ? '' : '设置'}里`)} ${keep(`${c.pass} 项照规矩`)}` : `${keep(`${c.total} 项设置`)}${keep('都照规矩')}`}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
         ${T.ring(none ? null : c.pass, c.total, { color: T.TONE[tone] || T.TONE.repair })}</div>
@@ -213,7 +215,8 @@
     const total = hosts.reduce((s, h) => s + (est(d, h).overtime_reasons?.overdue || 0), 0);
     const max = Math.max(1, ...rows.map(r => r.parts.reduce((s, p) => s + p.n, 0)));
     // 图例挪到标题下面（照 16:35 点头的图），看得出它管这一整块；柱子行距放宽一点，和右边“三种估法”分量匀一些（本人：“右多左少”）
-    return `<p class="tp-sub">超时原因 <small>${only ? `${hosts[0]?.name || ''} ` : ''}超时共 ${int(total)} 件；“中途加需求”可能和别的原因同时算${other ? `，另有 ${int(other)} 件没写或写了别的原因` : ''}</small></p>
+    const note = `${only ? `${hosts[0]?.name || ''} ` : ''}超时共 ${int(total)} 件；“中途加需求”可能和别的原因同时算${other ? `，另有 ${int(other)} 件没写或写了别的原因` : ''}`;
+    return `<p class="tp-sub ag-reason-head">超时原因 <small>${esc(note).replace(/原因/g, keep)}</small></p>
       ${chips()}
       <div class="tp-bars ag-reasons">${rows.map(r => { const sum = r.parts.reduce((s, p) => s + p.n, 0); return `<div class="tp-bar"><span>${r.label}</span>
         <span class="tp-bar__track"><span class="ag-stack" style="width:${sum / max * 100}%">${r.parts.filter(p => p.n).map(p => `<span class="tp-bar__fill" style="--fill:${p.h.color};flex:${p.n}">${p.n}</span>`).join('')}</span></span>
@@ -249,7 +252,7 @@
     const bar = ([id, label], i) => { const r = find(rows, id);
       const note = split ? F(split.heads[i], '口径') : r.basis ? F(r.basis, '口径') : '';
       return `<div class="ag-base${id === 'all_medium' ? ' is-ref' : ''}"><div class="tp-bar"><span>${esc(name(label))}</span><span class="tp-bar__track"><span class="tp-bar__fill" style="--fill:${id === 'all_medium' ? '#cfcdc5' : '#8f8d85'};width:${share(r) * 100}%"></span></span><span class="tp-bar__num">${int(r.hits)}/${int(r.samples)}</span></div>
-        ${note ? `<p class="tp-small">${note}</p>` : ''}</div>`; };
+        ${note ? `<p class="tp-small">${estimateWords(note)}</p>` : ''}</div>`; };
     const p = find(rows, 'program_at_start'), a = find(rows, 'ai_reported'), gap = a.hits - p.hits;
     const same = p.samples === a.samples, close = same && Math.abs(gap) <= Math.max(2, Math.round(p.samples * .03));
     const say = !same ? `两个数算的件数不一样（${int(p.samples)} 件对 ${int(a.samples)} 件），先不放在一起比。`
@@ -259,9 +262,9 @@
     const scope = mine ? `${HOSTS.find(h => h.id === only).name} 的 ${int(p.samples)} 件` : only ? `${HOSTS.find(h => h.id === only).name} 单独的数还没出，这里是三家合起来的` : b.scope ? F(b.scope, '口径') : `同一批 ${int(p.samples)} 件`;
     return `<p class="tp-sub">三种估法各对上几件 <small>${scope.replace(/完工记录/g, keep)}，落在允许范围内算对上${asof(b.at, d.work_stats?.as_of) ? ` · ${esc(asof(b.at, d.work_stats?.as_of))}` : ''}</small></p>
       <div class="tp-bars">${BASES.map(bar).join('')}</div>
-      <p class="ag-say">${say}</p>
-      ${per.length ? `<p class="tp-small">${per.map(({ h, r }) => `<span class="ag-perhost${dim(h.id)}"><span data-host="${h.id}" class="tp-hostname">${h.name}</span> ${BASES.map(([id, label]) => `${esc(name(label).replace('（对照）', ''))} ${int(find(r, id).hits)}/${int(find(r, id).samples)}`).join(' · ')}</span>`).join('<br>')}</p>` : ''}
-      <p class="tp-small">${split ? `三种的口径一样：${F(split.tail, '口径')}<br>` : ''}“全按中等大小算”只是对照：假设每件都按中等估，不是程序开工时真给的数。</p>`;
+      <p class="ag-say">${estimateWords(say)}</p>
+      ${per.length ? `<p class="tp-small">${per.map(({ h, r }) => `<span class="ag-perhost${dim(h.id)}"><span data-host="${h.id}" class="tp-hostname">${h.name}</span> ${BASES.map(([id, label]) => keep(`${esc(name(label).replace('（对照）', ''))} ${int(find(r, id).hits)}/${int(find(r, id).samples)}`)).join(' ' + T.lineDot)}</span>`).join('<br>')}</p>` : ''}
+      <p class="tp-small">${split ? `三种的口径一样：${estimateWords(F(split.tail, '口径'))}<br>` : ''}“全按中等大小算”只是对照：假设每件都按中等估，不是程序开工时真给的数。</p>`;
   }
   // 工时、工期统计整块没送来时写缺的是哪块、什么时候补上，和页顶三张卡同一说法（M1340）
   const gone = what => state?.offline ? `${what}没读到：这块没存下来，连上后补上。` : `${what}这一轮没读到，下一轮读到会自动补上。`;
@@ -319,7 +322,7 @@
       ${cell('开工', w?.starts, '件', 'starts')}${cell('登记工时', known(minutes) ? minutes / 60 : null, '小时', 'hours', 'dec')}${cell('派出去', orders, '单', 'orders')}
       <div class="ag-modelbox">${!w ? '<p class="tp-muted ag-models__none">后台还没送来</p>' : shown.length ? `<ul class="ag-models">${shown.map(m => `<li><span>${esc(MODEL(m.model))} · ${esc(m.effort)}</span><b>${int(m.count)}</b></li>`).join('')}</ul>` : '<p class="tp-muted ag-models__none">没有派单</p>'}${more}</div>
       ${lost ? '<p class="tp-small">开工和登记工时这一家还没采上，派单数是派活工具记的。</p>' : ''}
-      ${w?.unclassified_orders > 0 ? `<p class="tp-small">另有 ${int(w.unclassified_orders)} 单是早期记下的，看不出是不是干活派的，没算进来。</p>` : ''}</article>`;
+      ${w?.unclassified_orders > 0 ? `<p class="tp-small">${estimateWords(`另有 ${int(w.unclassified_orders)} 单是早期记下的，看不出是不是干活派的，没算进来。`)}</p>` : ''}</article>`;
   }
   function workSection(d) {
     const ws = d.work_stats;
@@ -383,7 +386,11 @@
     const memory = h => h.id === 'antigravity' ? `这家没有${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
       : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : keepWords(gone('记忆设置'));
     const compact = h => compactReadout(x(h), h.id);
-    const waits = HOSTS.map(h => x(h).waits_for_owner === false || /EAGER/.test(String(x(h).approval || '')));
+    const waits = HOSTS.map(h => {
+      const { waits_for_owner, approval } = x(h);
+      if (waits_for_owner === false || /EAGER/.test(String(approval || ''))) return false;
+      return waits_for_owner === true || approval != null ? true : null;
+    });
     const versions = entries.map(e => ruleVersion(e.version));
     const matches = new Set(entries.filter(e => e.current === true).map(e => ruleVersion(e.version)).filter(Boolean));
     const local = versions.every(v => v && v === versions[0]) ? versions[0]
@@ -392,12 +399,14 @@
     const update = d.rules_update;
     const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(update?.local_time) ? ` ${update.local_time} ` : '';
     const same = local && published === local;
+    const scheduled = update?.enabled === false || Boolean(clock);
     const schedule = update?.enabled === false ? '每天自动查新的那项关着，规则页不会自己换新'
-      : update?.updates_on_version_change === false ? `每天${clock}只查不换`
+      : !clock ? gone('日更安排') : update.updates_on_version_change === false ? `每天${clock}只查不换`
       : `每天${clock}查一次、有新版${same ? '就' : '才'}换`;
     const parts = same ? [`规则页现在也是 ${local}，`, `${schedule} ›`]
       : published && local ? [`规则页现在是网站上发布的 ${published}，`, `比本机现用的 ${local} 旧；`, `${schedule} ›`]
-      : ['规则页放的是网站上发布的那版，', `${schedule}，`, '所以可能比本机现用的旧 ›'];
+      : scheduled ? ['规则页放的是网站上发布的那版，', `${schedule}，`, '所以可能比本机现用的旧 ›']
+      : ['规则页放的是网站上发布的那版。', `${schedule} ›`];
     const rulesLink = link('/rules/', parts.map(rulePart).join('<wbr>'));
     const rows = [
       row(`<span title="${ruleHint}">${RULE_CHECK}</span> ${link('/live/project/?id=agents#rule-history', '逐版记录 ›')}`, entries.map(e => ruleStatus(e, keepWords(gone('版本')))), { diff: entries.map(e => e.current === false) }),
@@ -405,8 +414,8 @@
       row('入口规则多少字', HOSTS.map((h, i) => `${known(entries[i].characters) ? `${int(entries[i].characters)} 字` : `<span class="ag-unread">${keepWords(gone('字数'))}</span>`}${link(`/live/agents/opening/?family=${h.id}`, '看开场页 ›')}`)),
       row('自带记忆', HOSTS.map(memory), { diff: HOSTS.map(h => x(h).memory === true) }),
       row('对话装多满会压缩', HOSTS.map(compact)),
-      row('动手前停不停下等批准', HOSTS.map((h, i) => waits[i] ? `不停，直接动手<a class="tp-link" href="#hooks-pre-tool">要拦的几样在钩子“动工具前” ›</a>` : '会停下等批准'),
-        { diff: waits.map(w => !w) }),
+      row('动手前停不停下等批准', waits.map(w => w === false ? `不停，直接动手<a class="tp-link" href="#hooks-pre-tool">要拦的几样在钩子“动工具前” ›</a>`
+        : w === true ? '会停下等批准' : keepWords(gone('审批设置'))), { diff: waits.map(w => w === true) }),
       row('谁能自己解开资料锁', HOSTS.map(unlock), { note: link('/rules/topic-authorization.html', '规则 ›') }),
       row('多接的工具', HOSTS.map(tools), { note: ['电脑接口、Google 以外', asof(d.tools_at, d.at)].map(esc).filter(Boolean).join('<br>') }),
       sandboxRow(d),
@@ -432,7 +441,11 @@
     const cell = hv?.cells?.[station]?.[h.id];
     const group = hooks.filter(r => r.host === h.name && stationOf(r) === station);
     const count = group.length;
-    if (!count) return `<td class="ag-heat ag-heat--none${dim(h.id)}">${notes.join('<br>') || '这个当口没有登记'}</td>`;
+    const key = `${station}/${h.id}`;
+    if (!count) {
+      cellsBefore.delete(key);
+      return `<td class="ag-heat ag-heat--none${dim(h.id)}">${notes.join('<br>') || '这个当口没有登记'}</td>`;
+    }
     const retry = count === 1 && group[0].retry_receipts;
     const all = cell && hv.from_at && d.hook_stats?.periods?.all?.cells?.[station]?.[h.id];
     const measured = cell?.runs ?? (known(all?.runs) ? 0 : null);
@@ -440,8 +453,11 @@
     const sample = known(retry?.count) ? { ...source, runs: retry.count, days: retry.days, at: d.at }
       : known(measured) ? { ...source, runs: measured, at: hv?.at || d.at } : null;
     const noLog = group.every(r => r.no_run_log);
-    const key = `${station}/${h.id}`, flashKey = `${p}/${key}`, before = cellsBefore.get(flashKey);
-    if (sample && T.stamp(sample.at) != null) cellsBefore.set(flashKey, sample);
+    const members = JSON.stringify(group.map(r => [r.key, r.group === 'disabled', !!r.no_run_log]).sort());
+    let cached = cellsBefore.get(key);
+    if (cached?.members !== members) cellsBefore.set(key, cached = { members, periods: new Map() });
+    const before = cached.periods.get(p);
+    if (sample && T.stamp(sample.at) != null) cached.periods.set(p, sample);
     const reading = sample || (!noLog && before) || {};
     const runs = reading.runs, old = !sample && T.clock(reading.at);
     const max = Math.max(1, runs || 0, ...hooks.map(r => r.retry_receipts?.count).filter(known),
@@ -453,7 +469,7 @@
     const elapsed = ms(reading.median_ms);
     const loading = !known(runs) && !noLog;
     const stats = known(runs) ? `<span>${countText}</span>${elapsed ? ` <span>${elapsed}</span>` : ''}`
-      : noLog ? '<span class="ag-heat-no-count">跑的时候不留记录，没有次数</span>' : '<span class="ag-heat-note">次数加载中</span>';
+      : noLog ? '<span class="ag-heat-no-count">跑的时候不留记录，没有次数</span>' : `<span class="ag-heat-note">${keepWords(gone('次数'))}</span>`;
     const badges = [known(reading.blocked) && reading.blocked > 0 && `<span class="ag-badge" data-tone="repair">拦 ${int(reading.blocked)}</span>`,
       known(reading.errors) && reading.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(reading.errors)}</span>` : reading.errorsUnmeasured && '<span class="tp-small">未采到</span>'].filter(Boolean).join(' ');
     const markers = badges ? `<span class="ag-heat-badges">${badges}</span>` : '';
@@ -520,11 +536,12 @@
     if (!hooks) return `<section class="tp-panel" id="hooks">${top}<p class="tp-empty">钩子清单暂缺。</p></section>`;
     const head = HOSTS.map(h => {
       const t = totals[h.id] || {};
-      const parts = [`登记 ${int(hostHooks(d, h).length)} 条`, known(t.runs) ? `跑 ${big(t.runs, 'hooks-' + h.id)} 次` : '', known(t.median_ms) && `中位 ${ms(t.median_ms)}`,
+      const parts = [`登记 ${int(hostHooks(d, h).length)} 条`, `在用 ${int(hostHooks(d, h).filter(hook => hook.group === 'in_use').length)} 条`, known(t.runs) ? `跑 ${big(t.runs, 'hooks-' + h.id)} 次` : '', known(t.median_ms) && `中位 ${ms(t.median_ms)}`,
         known(t.blocked) && `拦 ${int(t.blocked)} 次`, known(t.errors) ? `出错 ${int(t.errors)} 次` : unmeasuredErrors(t) && '未采到'];
-      const note = outcomeShort(t) ? `拦、错只算记了的 ${keep(`${int(t.blocked_samples)} 次`)}` : '';
-      return `<p class="ag-hooktotal${dim(h.id)}" data-host="${h.id}"><span class="tp-hostname">${h.name}</span> ${parts.map(part => `<span>${part || ''}</span>`).join(' ')} <small class="tp-small">${note}</small></p>`;
+      return `<p class="ag-hooktotal${dim(h.id)}" data-host="${h.id}"><span class="tp-hostname">${h.name}</span> ${parts.map(part => `<span>${part || ''}</span>`).join(' ')}</p>`;
     }).join('');
+    // 拦、错只算了记过的那部分时，各家记了几次写进下面那句灰字，三家那一行只放数，任何宽度都对齐（M1620）
+    const sampled = HOSTS.filter(h => outcomeShort(totals[h.id])).map(h => `${h.name} ${keep(`${int(totals[h.id].blocked_samples)} 次`)}`);
     const body = STATIONS.map(([id, label]) => {
       const host = expanded?.startsWith(id + '/') && HOSTS.find(h => h.id === expanded.split('/')[1]);
       const detail = host ? hostHooks(d, host).filter(r => stationOf(r) === id).map(hook => hookCard(d, hook, true)).join('') : '';
@@ -532,8 +549,8 @@
         ${id === 'push' ? '' : `<tr id="hook-detail-${id}" class="ag-detailrow"${host ? '' : ' hidden'}><td colspan="4">${host ? `<p class="tp-sub">${label} · <span class="tp-hostname" data-host="${host.id}">${host.name}</span></p><div class="ag-hooks">${errorCard(d, id, host)}${detail}</div>` : ''}</td></tr>`}`;
     }).join('');
     return `<section class="tp-panel" id="hooks">${top}
-      <div class="ag-hooktotals">${head}</div>${HOSTS.some(h => totals[h.id]?.runs && totals[h.id].blocked == null && totals[h.id].errors == null) ? '<p class="tp-small">拦了几次、出错几次这两样还没采上，先只有次数和耗时。</p>' : ''}${HOSTS.some(h => outcomeShort(totals[h.id]))
-        ? '<p class="tp-small">旧日志只记了次数和耗时，没记拦没拦、错没错；拦和错只按记了的那部分算，更早的那部分没采上，不算 0。</p>' : ''}
+      <div class="ag-hooktotals">${head}</div>${HOSTS.some(h => totals[h.id]?.runs && totals[h.id].blocked == null && totals[h.id].errors == null) ? '<p class="tp-small">拦了几次、出错几次这两样还没采上，先只有次数和耗时。</p>' : ''}${sampled.length
+        ? `<p class="tp-small">旧日志只记了次数和耗时，没记拦没拦、错没错；拦和错只按记了的那部分算（${sampled.join('、')}），更早的那部分没采上，不算 0。</p>` : ''}
       <table class="tp-table ag-hooktable"><thead><tr><th scope="col">当口</th>${HOSTS.map(h => `<th scope="col" data-host="${h.id}"${dimAttr(h.id)}><i class="tp-swatch"></i>${h.name}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>
       <p class="tp-small ag-foot">格子越深跑得越多；点开可看这个当口的钩子和最近一次塞给 AI 的原样。</p>${hookGroups(d, hooks)}</section>`;
   }
@@ -551,6 +568,9 @@
     return thisWeek.map(({ h, w }) => ({ actor: h.name, text: `这周开工 ${int(w.starts)} 件，干了 ${hours(w.actual_minutes)} 小时`, href: '#work', tone: 'info' }));
   }
 
+  function measureCardSeparators() {
+    T.fitDots(page.root, '.ag-score > header small');
+  }
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
@@ -565,8 +585,9 @@
     const headAt = asof(d.at, headerAt);
     const html = `<div class="tp-head"><div><h1>智能体</h1><p>三家 AI 被管得对不对、估工期准不准、干了多少活，再往下是三家怎么被管：设置和钩子。</p></div>
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
-      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计') }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
+      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
     T.paint(page.root, html);
+    measureCardSeparators();
     const rows = feed(d), reason = d.work_stats?.unavailable_reason;
     if (reason && !rows.some(row => row.text)) rows.push({ text: WORK_UNAVAILABLE.get(reason) ?? reason });
     page.tick.set(rows.length || !state.offline ? rows : [{ text: '正在重连' }], { off: state.offline });
@@ -583,6 +604,8 @@
   let landed = hookId === 'hooks' || STATIONS.some(([id]) => hookId === `hooks-${id}`), pinHooks;
   const page = T.boot({ resource: 'agents', ask: () => '请看实况智能体页：三家规则、钩子和设置有没有对上，工期估得准不准。先用大白话说，别动手。',
     onState(next) { state = next; draw(); pinHooks?.(); } });
+  new ResizeObserver(measureCardSeparators).observe(page.root);
+  document.fonts.ready.then(measureCardSeparators);
   if (landed && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') {
     const input = new AbortController();
     let timer;

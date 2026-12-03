@@ -12,10 +12,19 @@
     const place = places[o?.size_source];
     return !place ? '' : [o.size_source === 'local' ? `${place}原件` : `${place}副本`, o.size_at && stamp(o.size_at).trim()].filter(Boolean).join(' · ');
   }
+  // 备份总表那格要一整段纯文字（表格自己按词排），单类详情页用下面的 sourceSubsetParts 分段排
   function sourceSubset(o, stamp) {
     if (!o?.source_subset_confirmed_at) return '';
     const files = Number.isFinite(o.source_subset_files) ? ` ${o.source_subset_files.toLocaleString('zh-CN')} 个文件` : '';
-    return `上次核对受管源树${files} · ${stamp(o.source_subset_confirmed_at).trim()}`;
+    // 日期时刻整段不拆，跟前面的“·”连着；放不下时只在“·”前面折
+    const when = stamp(o.source_subset_confirmed_at).trim().replace(/(\d)-(\d)/g, '$1\u2011$2').replace(/ /g, '\u00a0');
+    return `上次核对受管源树${files} ·\u00a0${when}`;
+  }
+  function sourceSubsetParts(o, stamp) {
+    if (!o?.source_subset_confirmed_at) return [];
+    const files = Number.isFinite(o.source_subset_files) ? ` ${o.source_subset_files.toLocaleString('zh-CN')} 个文件` : '';
+    const when = stamp(o.source_subset_confirmed_at).trim();
+    return [esc(`上次核对受管源树${files}`), when && `<span class="live-parts__keep">${esc(when)}</span>`];
   }
   const BACKUP_FAILURES = {
     cold_group_failed: '这轮冷备份没备齐',
@@ -105,8 +114,9 @@
     const cloud = ['drive', 'photos'].includes(key), detail = [], missing = [];
     if (state === 'unknown' && unread && !U.offline?.()) return '<td data-state="unknown">—</td>';
     if (c?.state === 'missing') return `<td data-state="gap"><b>${cloud ? '云端还没有' : '缺'}</b></td>`;
+    // 带归档数的副本，count 是核过的受管文件数，不写成份数（M781，同单类页）
     if (U.offline?.()) {
-      const values = [c?.content_at ? U.date(c.content_at) : '', c?.count != null ? `${count(c, 'count')} 份` : '', c?.bytes != null ? count(c, 'bytes') : '', c?.sent != null && c?.total != null ? pair(c, key) : [c?.sent != null ? `已传 ${transferCount(c, 'sent', key)}` : '', c?.total != null ? `共 ${transferCount(c, 'total', key)}` : ''].filter(Boolean).join(' · ') || (c?.waiting > 0 || c?.stable > 0 ? `在等 ${transferCount(pending(c), 'count', key)}` : '')].filter(Boolean);
+      const values = [c?.content_at ? U.date(c.content_at) : '', c?.count != null ? `${count(c, 'count')} ${Number.isInteger(c.archive_count) ? '个受管文件' : '份'}` : '', c?.bytes != null ? count(c, 'bytes') : '', c?.sent != null && c?.total != null ? pair(c, key) : [c?.sent != null ? `已传 ${transferCount(c, 'sent', key)}` : '', c?.total != null ? `共 ${transferCount(c, 'total', key)}` : ''].filter(Boolean).join(' · ') || (c?.waiting > 0 || c?.stable > 0 ? `在等 ${transferCount(pending(c), 'count', key)}` : '')].filter(Boolean);
       return `<td data-state="${state}">${state === 'unknown' ? '' : `<b>${labels[state]}</b>`}${(values.length ? values : state === 'unknown' ? [emptyText('')] : []).map(t => `<small>${esc(t)}</small>`).join('')}${gap(c)}</td>`;
     }
     if (state !== 'none') {
@@ -135,5 +145,5 @@
     const ahead = Math.min(v.days_to_full, 60), end = v.days_to_full > 0 && v.free != null && last[1] != null ? last[0] + ahead * 86400 : null;
     return { from: h.from, to: end ? new Date(end * 1000).toISOString() : h.to, series: [{ id: 'free', unit: 'GB', points }, { id: 'forecast', unit: 'GB', points: end ? [[last[0], v.free / 2 ** 30], [end, v.free / 2 ** 30 * (1 - ahead / v.days_to_full)]] : [] }] };
   }
-  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, backupFailureReason, backupRestoreNote };
+  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, backupFailureReason, backupRestoreNote };
 })();

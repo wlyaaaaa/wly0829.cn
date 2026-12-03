@@ -108,7 +108,8 @@
   }
 
   // —— 帮手：顶上总数和各状态几个（只数数据里有的）；先列出错、在做的前 5 个，其余“看全部”后按批看 ——
-  const CREW = { done: '做完', running: '在做', failed: '出错', quota_exhausted: '因额度停下', waiting: '等回答', queued: '等着', reconnecting: '在重连', stopped: '已停止', unknown: '状态未知' };
+  // 后台给的 unknown 是“只读到开始、没有结束记录”，跟帮手那一行、过程记录同一个说法；后台没给状态的帮手不进任何一格，不写“未知”（M1626）
+  const CREW = { done: '做完', running: '在做', failed: '出错', quota_exhausted: '因额度停下', waiting: '等回答', queued: '等着', reconnecting: '在重连', stopped: '已停止', unknown: STATE.ended_unknown };
   const CREW_FIRST = ['failed', 'quota_exhausted', 'running', 'reconnecting', 'waiting', 'queued'];
   function crewState(h) {
     const kind = U.chatFields.statusKind(h);
@@ -117,7 +118,7 @@
     if (kind === 'archived' || kind === 'replied') return 'done';
     if (kind === 'interrupted' || kind.endsWith('_stopped')) return 'stopped';
     const state = Object.hasOwn(CREW, kind) ? kind : h.state;
-    return Object.hasOwn(CREW, state) ? state : 'unknown';
+    return Object.hasOwn(CREW, state) ? state : '';
   }
   function crewCounts() {
     const F = U.chatFields, rows = F.helperList(chat), totals = chat.helper_counts?.by_state;
@@ -126,6 +127,7 @@
     for (const state of ['done', 'running', 'failed']) if (Object.hasOwn(totals ?? {}, state)) counts[state] = 0;
     for (const h of rows) {
       const state = crewState(h);
+      if (!state) continue;
       counts[state] = (counts[state] || 0) + (h.private_count || 1);
     }
     return counts;

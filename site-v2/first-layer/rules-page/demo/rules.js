@@ -110,6 +110,8 @@
   };
   let owner = false, timer, active;
   function render(parts, original) {
+    // 右上角写现在这页是哪一版，跟着正文走（本人 12-03 02:25，M1619）
+    window.LiveView?.shown?.(original ? 'owner' : 'public');
     if (owner === original) return;
     owner = original;
     [title, list, body, count].forEach((node, i) => { node.innerHTML = parts[i]; });
@@ -128,9 +130,10 @@
     render(publicParts, false);
   }
   async function readOwner() {
-    if (document.hidden || isPublic() || !navigator.onLine || new URLSearchParams(location.search).has('fixture')) return;
+    if (document.hidden || !navigator.onLine) return;
     const token = device();
-    if (!token && !lan) return;
+    // 不读原文的（看公开版、示意数、没配对）就停在公开正文上
+    if (isPublic() || new URLSearchParams(location.search).has('fixture') || !token && !lan) return void render(publicParts, false);
     const request = active = new AbortController();
     const directLan = !token && lan;
     const base = official ? 'https://mcp.wly0829.cn/computer-access/live/v1/'
@@ -145,15 +148,14 @@
       if (active !== request) return;
       if (!value || value.release !== releaseId || isPublic() || token !== device()) {
         render(publicParts, false);
-        window.LiveView?.owner?.({ kind: 'public' });
       } else {
         const heading = new DOMParser().parseFromString(value.source_title, 'text/html').querySelector('[data-source-title]');
         if (!heading) throw new Error('Missing rule title');
-        render([heading.innerHTML, value.toc, value.body, '约法 ' + value.charter_words + ' 字<br>' + value.topic_words + ' 字'], true);
         window.LiveView?.owner?.({ kind: 'owner' });
+        render([heading.innerHTML, value.toc, value.body, '约法 ' + value.charter_words + ' 字<br>' + value.topic_words + ' 字'], true);
       }
     } catch {
-      if (active === request) { render(publicParts, false); window.LiveView?.owner?.({ kind: 'public' }); }
+      if (active === request) render(publicParts, false);
     } finally {
       if (active === request) timer = setTimeout(readOwner, 15000);
     }

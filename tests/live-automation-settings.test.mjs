@@ -118,10 +118,9 @@ test('automation work page shows one work and the read-only categories for owner
     ] });
     assert.match(confirmed.replace(/<[^>]+>/g, ''), /已经核实.*核实结论.*回执符合原条件/s);
     assert.doesNotMatch(confirmed, /is-future|修理路线|关单/);
-    for (const type of ['ai-review', 'ai-stalled']) {
-      assert.match(render(audience, type), /这一类只显示，不派人修.*管：.*比如.*不管：/s);
-      assert.doesNotMatch(render(audience, type), /data-setting|默认档位|关了：|设置记录/);
-    }
+    // ai-review 已撤，页面只写撤下提示，不再按在用的只读类验它的说明；两类都不该有设置控件
+    assert.match(render(audience, 'ai-stalled'), /这一类只显示，不派人修.*管：.*比如.*不管：/s);
+    for (const type of ['ai-review', 'ai-stalled']) assert.doesNotMatch(render(audience, type), /data-setting|默认档位|关了：|设置记录/);
     const backup = render(audience, 'backup');
     assert.match(backup, /<span class="aw-type__model">Sol · high<\/span>.*管：<\/b>(?:<[^>]+>)*测试范围.*关了：.*aw-example-tag">比如<.*不管：<\/b>要(?:你)?本人恢复原件/s);
     assert.doesNotMatch(backup, /设置记录/);

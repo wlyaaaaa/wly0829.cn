@@ -283,7 +283,7 @@ $catalog = (Resolve-Path -LiteralPath 'site-v2/live/_lib/live-opened-catalog.jso
 - **开场：** 活动规则的三家入口、规则仓 `docs/operations/context-hooks.md` → `/live/agents/opening/`。正文随规则发布自己跟；开场、恢复、压缩的触发机制变了才核说明。
 - **等你的事、AI 对话、AI 账本：** 各自的登记和采集接口 → 实况首页、`/live/items/`、`/live/chats/`、`/live/ledger/`。日常自己跟，不对；事项类别、按钮、关法，对话状态名，账本几轮、多久、何时交人这类机制改了，才核页面写死的说法和实况值守讲解。
 - **电脑、笔记本：** PCConfig `registries/machine.json`、`registries/remote_computer_mcp.secondary_laptop.json` → 实况首页电脑、`/live/computer/`、`/live/laptop/`、电脑大本营。手填字段照上面第 1 条；换硬件、换机、改角色时对一次设备卡和讲解。
-- **电脑页内部（软件、运行环境、自启动）：** PCConfig 实况接口 `projects/pcconfig/records?section=software`、`section=runtimes`、`section=startup`（对应 `docs/live.contract.json` 里的同名指标） → `/live/environment/`、电脑大本营。页头还读 `projects/pcconfig` 的 `data.environment` 或同名分组。要人看：新增、撤掉的栏目和分错类的。
+- **电脑页内部（软件、运行环境、自启动）：** PCConfig 实况接口 `projects/pcconfig/records?section=software`、`section=runtimes`、`section=startup`（对应 `docs/live.contract.json` 里的同名指标） → `/live/environment/`、电脑大本营。页头还读 `projects/pcconfig` 的 `data.environment` 或同名分组。`section=startup_summary`、`startup_own`、`startup_windows`、`startup_other`、`startup_changes`（PCConfig 每天零点后的开机自启盘查） → `/live/startup/`（自启动页）。要人看：新增、撤掉的栏目和分错类的。
 - **手机：** 手机桥写的真机规格（PCConfig `docs/runtime/phone-direct.md`）、手机采集导出、phone-collector 的 `config/phone-app-categories.json` → `/live/phone/` 和应用子页、电脑页设备卡的手机型号。要人看：换手机；采集新增一类字段或权限机制变了，核栏目、讲解和访客说法；“其他”照上面第 4 条。
 - **备份：** PCConfig `registries/core_recovery.json` 的 `backup_sets`、各备份与核验原回执 → 实况首页备份、`/live/backups/`、`/live/backup/`。各集合负责方产出回执，PCConfig 异步供数，第 1 条所列手填项随更新网页核。要人看：新增、退役的集合 ID，确认页面上有或撤了这一行；抽中详情分开看副本内容日和核对成功日；副本机制改了，搜电脑大本营讲备份的页。
 - **项目专项读数、成品、“变化”：** 项目接入单的栏目和指标、成品登记、Git“变化：” → 首页、项目页、变化汇总。成品和提交自己跟；接入单新加、已批准上页却没显示的栏目或指标要人看；百工谱“本周新会”照上面第 2 条。
