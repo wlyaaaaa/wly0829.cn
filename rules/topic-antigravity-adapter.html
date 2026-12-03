@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=1440">
 <title>Antigravity 适配 · 规则</title>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4b57530cdf3e3d52b6407b3b3a3778b20236f2f92582567ba4a7ef1114ee8545/rules/rules.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f1c75df460ffac25516548727a22c5c8dd881f103a609595f6478464ffe7860c/rules/rules.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/868809c2af4f01a57b6c7848d72ad1b450ea97dafeda78c0393abc0d42888d58/motion/motion.css">
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/39dcc108d2e16c10296f3da2c9e6ae50fd556a4a3239947ee14d1a71ca1eaf45/motion/motion.js"></script>
@@ -21,8 +21,8 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f61e8b20f3f81b44402fee530ee7eb124487c2a3dc266e98560031da67233a48/%E5%85%AC%E7%94%A8/fonts/ui-75272d520d0085bf.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/412f41b70c508c2a04b61e57b2d243c940de52c988b057d8486fe5fbb6390dc0/%E5%85%AC%E7%94%A8/fonts/article-971c2d93a2807336.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5bc3b55cf9eecde420674ab5dc43fe3a4313064469751c5d718f1a091b7434c0/%E5%85%AC%E7%94%A8/fonts/ui-1f592797c1aa483d.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c36efd52b105e3ba4d6909ac97b6a04de9baa79f9475b273895079bd5fe10086/%E5%85%AC%E7%94%A8/fonts/article-ff3c0bdb6820f963.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E549" data-rule-page="topic-antigravity-adapter">
+<main class="rules-page" data-rule-release="E554" data-rule-page="topic-antigravity-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="antigravity-适配">Antigravity 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#入口和规则加载"><span class="toc-number">01</span><span class="toc-label">入口和规则加载</span></a></li>
@@ -77,7 +77,7 @@
 <p>Antigravity 现在是普通智能体，不是最高权限智能体（本人 2026-11-18 定：先不登记）。它的桌面程序没有 Windows 包族，也没有代码签名，密码中心认不准是不是它本身；等 Google 出签名版，或查到可信的安装来源，再按<a href="topic-authorization.html#%E5%8F%97%E4%BF%A1%E4%BB%BB%E7%9A%84-ai">用户授权</a>登记。在那之前：</p>
 <ul>
 <li>不冒充 Claude、Codex 的桌面身份，不借它们的进程链、环境变量或会话号。agy 命令行、包装器起的 agy 子任务同样没有桌面身份。</li>
-<li>要用私人资料时，它作为根会话照<a href="topic-privacy-data.html#%E4%B8%AA%E4%BA%BA%E8%B5%84%E6%96%99%E7%9A%84%E9%94%81%E5%92%8C%E8%A7%A3%E9%94%81">个人资料与数据处理</a>“怎么解锁”办：自己判断要不要发起解锁，要就走现有解锁入口 <code>VerifyPersonalEnvironment</code>，请本人四选一验证一次，验证通过、资料能读之后再用（本人 2026-11-19 00:20）。它不是最高权限智能体，不能用 Runtime 因子自己锁、自己恢复。密码中心凭据没有受信任 AI 的免验证待遇，照<a href="topic-authorization.html#%E5%8F%97%E4%BF%A1%E4%BB%BB%E7%9A%84-ai">用户授权</a>办。本人要求开始、验收或重试无限制授权时，照<a href="topic-authorization.html#%E6%97%A0%E9%99%90%E5%88%B6%E6%8E%88%E6%9D%83">用户授权</a>直接打开本人接管入口 <code>Invoke-OwnerTakeover.ps1 -Operation Open</code>，由本人验证。普通技术活照常。</li>
+<li>要用私人资料时，它作为根会话照<a href="topic-privacy-data.html#%E4%B8%AA%E4%BA%BA%E8%B5%84%E6%96%99%E7%9A%84%E9%94%81%E5%92%8C%E8%A7%A3%E9%94%81">个人资料与数据处理</a>“怎么解锁”办：自己判断要不要发起解锁，要就走现有解锁入口 <code>VerifyPersonalEnvironment</code>，请本人四选一验证一次，验证通过、资料能读之后再用（本人 2026-11-19 00:20）。它不是最高权限智能体，不能用 Runtime 因子自己锁、自己恢复。密码中心凭据没有受信任 AI 的免验证待遇，照<a href="topic-authorization.html#%E5%8F%97%E4%BF%A1%E4%BB%BB%E7%9A%84-ai">用户授权</a>办。本人要求开始、验收或重试无限制授权时，照<a href="topic-authorization.html#%E6%97%A0%E9%99%90%E5%88%B6%E6%8E%88%E6%9D%83">用户授权</a>直接打开本人接管入口 <code>Invoke-OwnerTakeover.ps1 -Operation Open</code>，由本人验证；这次验证同时打开个人资料期。普通技术活照常。</li>
 </ul>
 <h2 id="思考档位和原生子代理">思考档位和原生子代理</h2>
 <ul>
@@ -133,9 +133,9 @@
 <td>程序已做；桌面上补一轮的效果待实测</td>
 </tr>
 <tr>
-<td>压缩前后、子代理起止</td>
-<td>Antigravity 没有对应事件</td>
-<td>缺口，见下文</td>
+<td>压缩前后、原生帮手起止</td>
+<td>没有专用事件；桌面帮手的通用事件已用于分段收单</td>
+<td>压缩后补位和收单边界见下文</td>
 </tr>
 </tbody>
 </table>
@@ -172,7 +172,7 @@
 <p>每项写缺什么、影响什么；接通或核实后改掉这一项。</p>
 <ul>
 <li><strong>钩子</strong>：开场核对活动版、每轮北京时间、各次模型调用前取资料状态、生图拦截和登录网页提醒照常；未安装前资料状态按不明办。这些状态提示不授予权限。桌面对话里的显式用户输入有客户端消息编号时才入本人原话档；同号只存一次，钩子注入和命令行会话排除。符合这一来源的消息可以按<a href="topic-rule-release.html#%E5%8F%91%E5%B8%83%E5%92%8C%E5%9B%9E%E9%80%80">发布规则</a>提供批准。</li>
-<li><strong>没有压缩前后、子代理起止事件</strong>：压缩后的接续和帮手开场分别由<a href="#%E9%92%A9%E5%AD%90">钩子</a>的 <code>PreInvocation</code> 和 <code>PreToolUse</code> 补位。宿主的原生子代理可用 <code>manage_subagents</code> 查看和停止。项目侧没有可用于自动登记原生子代理起止、补收结束回执的事件，长任务沿用长任务记录，经包装器派出的任务看包装器回执。</li>
+<li><strong>没有专用的压缩前后或子代理起止事件</strong>：压缩后的接续由 <code>PreInvocation</code> 补位。桌面原生帮手会发通用 <code>SessionStart</code>、<code>PreInvocation</code> 和 <code>Stop</code>，用来登记每段执行、向原派单对话补收结束回执；原对话空闲且还没收到结果时，由桌面 Sidecar 请求叫醒一次。宿主没发 <code>Stop</code> 时按已落盘的原生终止记录补收，不能核实的写「不知道」。仍可用 <code>manage_subagents</code> 查看和停止原生帮手，经包装器派出的任务看包装器回执。</li>
 <li><strong>原生子代理的 <code>pro</code>、<code>flash_lite</code> 对应哪款型号、名额上限</strong>（<code>flash</code> 已核到是 Hydrogen <code>high</code>，见上文）：本机核对（档位能指定，本人 2026-11-19 说测过），影响本家能不能照清单派 Neon、Hydrogen。</li>
 <li><strong>自动记忆</strong>：待实测或核实。</li>
 <li><strong>实况、思考摘要标记与打开对话</strong>：实况“AI 对话”已显示 Antigravity 原生提问和轮末提问的待答状态，答复后更新。思考摘要的“能／不能”标记已按完整对话号生效。从实况点“打开对话”可在主驾驶打开已登记的原对话。手机提问通知未接直跳原对话。</li>
@@ -182,8 +182,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E549</dd></div>
-        <div><dt>发布</dt><dd>2026-12-03 14:33 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E554</dd></div>
+        <div><dt>发布</dt><dd>2026-12-04 05:53 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -197,7 +197,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html" aria-current="page">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 13,379 字<br>Antigravity 适配 7,467 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 14,115 字<br>Antigravity 适配 7,562 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
@@ -206,7 +206,7 @@
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/83dd40647e1223e06f6596d84c564d737f43879c29f4fecac3788162e0a8e583/live/_lib/live-view-switch.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/34ed5a2fb386e07b0303f210e7cfcea5e96208eac86ff97c2ecafd073e4837cf/rules/rules.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bc7b734d579e3e512ba4f16395fbc1416e75a463c8c3bc486ccc811c2e3af586/rules/rules.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
