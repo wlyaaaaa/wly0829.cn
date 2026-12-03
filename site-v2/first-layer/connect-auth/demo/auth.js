@@ -90,7 +90,8 @@
     return online && meta.source === 'net' && (meta.status === 200 || meta.status === 304)
       && meta.dataRead > readAfter && Math.abs(clock() - at) <= 120;
   };
-  const grantKeys = (key, combined) => combined ? ['pd', 'ur'] : [key];
+  const grantKeys = key => key === 'ur' ? ['pd', 'ur'] : [key];
+  const ownerDeadlineGrant = () => state?.policy?.actions?.owner_deadline_grant === true;
   // Windows 那一格：读到状态后“锁屏”“解锁”两个按钮一直并排都在（本人 11-26 04:27：“能不能锁屏和解锁按钮同时显示呢”）。
   // 点了先看两分钟内的读数：不用办的（没锁点解锁、已锁点锁屏、没有登录会话、后台没开远程解锁）不开码格，卡上直接说一句（本人 04:34：“点解锁就提示一个东西就行了”）；
   // 锁着、读数旧了或读不准的照常开码格，由电脑那头按真状态办（电脑本来没锁时后台直接回已解锁，不提交密码；没有登录会话时不核码）
@@ -118,7 +119,12 @@
   }
   const entry = () => { if (state?.entry) window.open(state.entry, '_blank', 'noopener'); };
   const unsure = '结果还没确认，页面会自己再核对。';
+  const grantPolicyErrors = {
+    public_grant_page_outdated: '刷新页面后再试',
+    public_grant_policy_unavailable: '稍后再试',
+  };
   const errorMessages = {
+    ...grantPolicyErrors,
     totp_verification_failed: '码不对，这次没办成，请再输一次', invalid_totp: '码不对，这次没办成，请再输一次',
     public_totp_code_already_used: '码用过了，请等下一个再输',
     public_totp_format_invalid: '请填完整的六位码', public_factor_not_submitted: '验证码还没提交。请重新输入验证码，继续这次请求。',
@@ -182,6 +188,8 @@
     notice = window.SiteNotice?.() || null;
     notice?.set(ok ? 'ok' : 'fail', head, { name, hold: 7000 });
   }
+  const grantNames = { pd: '个人资料', ur: '无限制授权' };
+  const deadlineText = (key, expires) => `${grantNames[key]}${untilText(expires * 1000)}`;
   const keysOf = value => ['pd', 'ur'].filter(k => value?.[fields[k]] && value[fields[k]].state !== 'not_requested');
   // 两项一起办只办成一项（partial）：两项都有了结果就不用再查；还有一项没出结果的照旧查原号
   const openParts = value => keysOf(value).filter(k => ['unknown', 'pending', 'verifying'].includes(value[fields[k]].state));
@@ -234,9 +242,8 @@
     if (value.action) return [({ 'personal-data': '个人资料已锁上', unrestricted: '无限制授权已结束', windows: 'Windows 已锁屏', 'windows-unlock': 'Windows 已解锁' })[value.action], ''];
     const keys = keysOf(value), until = k => untilText(value[fields[k]].expires_at_unix * 1000);
     const verb = k => remainingMinutes(before?.[fields[k]], clock()) > 0 ? '已延长' : k === 'pd' ? '已解锁' : '已开启';
-    const name = { pd: '个人资料', ur: '无限制授权' };
-    if (keys.length === 1 && Number.isFinite(value[fields[keys[0]]]?.expires_at_unix)) return [`${name[keys[0]]}${verb(keys[0])} · ${until(keys[0])}`, ''];
-    if (keys.length === 2 && keys.every(k => Number.isFinite(value[fields[k]]?.expires_at_unix))) return ['两项都办好了', keys.map(k => `${name[k]}${until(k)}`).join(' · ')];
+    if (keys.length === 1 && Number.isFinite(value[fields[keys[0]]]?.expires_at_unix)) return [`${grantNames[keys[0]]}${verb(keys[0])} · ${until(keys[0])}`, ''];
+    if (keys.length === 2 && keys.every(k => Number.isFinite(value[fields[k]]?.expires_at_unix))) return ['两项都办好了', keys.map(k => deadlineText(k, value[fields[k]].expires_at_unix)).join(' · ')];
     return ['办好了', ''];
   }
   function remember(value) {
@@ -302,9 +309,8 @@
           shown = { at: clock(), parts: Object.fromEntries(drawn.map(k => [fields[k], next[fields[k]]])) };
           state = next; celebrate(fresh);
         }
-        const name = { pd: '个人资料', ur: '无限制授权' };
-        const lines = keys.map(k => ok.includes(k) ? `${name[k]}办成了${drawn.includes(k) ? ' · ' + untilText(value[fields[k]].expires_at_unix * 1000) : ''}`
-          : open.includes(k) ? `${name[k]}结果还没确认` : `${name[k]}没办成`);
+        const lines = keys.map(k => ok.includes(k) ? `${grantNames[k]}办成了${drawn.includes(k) ? ' · ' + untilText(value[fields[k]].expires_at_unix * 1000) : ''}`
+          : open.includes(k) ? `${grantNames[k]}结果还没确认` : `${grantNames[k]}没办成`);
         if (open.length) message(`${lines.join('；')}，页面会自己再核对。`);
         else { setOpen(null); toast(false, '办成一项，请看各自状态', lines.join('；')); }
       } else if (value.state === 'cancelled' && value.request_created === false) {
@@ -392,19 +398,29 @@
   function canRetryPending(key) {
     return !!pending && !pending.action && !pending.cancel_unconfirmed && pending.key === key && pending.state === 'pending' && pending.request_created && pending.factor_submitted === false;
   }
-  async function submit(key, hours, combined, code) {
+  async function submit(key, hours, code) {
     if (local) return entry();
     const retry = canRetryPending(key);
-    if (busy || cancelling || disconnected || (pending ? !retry : !grantKeys(key, combined).every(fresh) || !state?.state_version)) return;
+    if (busy || cancelling || disconnected || (pending ? !retry : !fresh(key) || !state?.state_version)) return;
+    const combined = key === 'ur';
+    if (combined && !ownerDeadlineGrant()) return toast(false, grantPolicyErrors.public_grant_policy_unavailable);
     const id = retry ? pending.request_id : requestId(); busy = true; actionSequence++;
-    begin(grantKeys(key, combined));
+    begin(grantKeys(key));
     try {
       remember({ request_id: id, state: 'pending', request_created: retry, factor_submitted: false });
-      attempt = createGrantAttempt({ requestId: id, existing: retry, body: { purpose: fields[key], combined, duration_hours: hours, state_version: state?.state_version, save_default: false },
-        api: (p, o) => apiRequest(base, p, o), onCreated: value => remember({ ...value, request_created: true, factor_submitted: false }),
+      attempt = createGrantAttempt({ requestId: id, existing: retry, body: { purpose: fields[key], combined,
+        ...(combined && { grant_policy: 'owner-deadline' }), duration_hours: hours, state_version: state?.state_version, save_default: false },
+        api: (p, o) => apiRequest(base, p, o), onCreated: value => {
+          remember({ ...value, request_created: true, factor_submitted: false });
+          const expires = value.summary?.expires_at_unix;
+          if (combined && value.state === 'pending' && value.request_id === id && grantKeys(key).every(k => expires?.[fields[k]] > 0))
+            message('预计 · ' + grantKeys(key).map(k => deadlineText(k, expires[fields[k]])).join(' · '));
+        },
         onVerificationStarted: () => remember({ ...pending, state: 'verifying', factor_submitted: true }) });
       render(); receipt(await attempt.run(code));
     } catch (error) {
+      const reason = error.data?.error || error.data?.code;
+      if (Object.hasOwn(grantPolicyErrors, reason)) { remember(null); failed(key, grantPolicyErrors[reason]); return; }
       const text = errorMessages[error.data?.error];
       if (text && text !== unsure && !grantResultNeedsQuery(pending)) failed(key, text); else { waiting([], false); message(text || unsure); }
     }
@@ -515,14 +531,13 @@
     root.dataset.key = key; bar.querySelector('.dealbar__deals').append(frag);
     const chips = [...root.querySelectorAll('.chip[data-h]')], own = root.querySelector('.chip--own input'), fill = root.querySelector('.chip--fill');
     const boxes = [...root.querySelectorAll('.code input')], go = root.querySelector('.go__btn');
-    const both = root.querySelector('.both input'), ownChip = own.closest('.chip--own'); let hours = '', touched = false;
+    const ownChip = own.closest('.chip--own'); let hours = '', touched = false;
     function pick(h) { hours = String(h); chips.forEach(c => c.setAttribute('aria-checked', String(c.dataset.h === hours))); own.value = chips.some(c => c.dataset.h === hours) ? '' : hours; ownChip.setAttribute('aria-checked', String(!!own.value)); }
-    // 还能加多少：总上限（72 小时）减去这次要办的那几项里剩得最多的（以分钟计）。
+    // 还能加多少：总上限（72 小时）减去所选项剩余的时长（以分钟计）。
     function room() {
       const p = state?.policy;
       if (!p || !Number.isFinite(p.maximum_minutes)) return null;
-      const keys = both.checked ? ['personal_data', 'unrestricted'] : [fields[key]];
-      return Math.max(0, p.maximum_minutes - Math.max(...keys.map(k => remainingMinutes(state[k], clock()) || 0)));
+      return Math.max(0, p.maximum_minutes - (remainingMinutes(state[fields[key]], clock()) || 0));
     }
     const roomHours = m => Number((m / 60).toFixed(2));
     // 填的超过还能加的，直接收回到上限（本人 11-24）
@@ -551,12 +566,11 @@
       own.disabled = m !== null && m < least;
       own.setAttribute('aria-label', `自己填几小时，0.5 到 ${m === null ? 72 : roomHours(m)}`);
       const minutes = durationMinutes(hours);
-      const keys = grantKeys(key, both.checked);
       if (key === 'win' && winUnlock) { go.disabled = busy || !!pending || disconnected || !canOfferWindowsUnlock() || !/^\d{6}$/.test(code()) || windowsUnlockCooldown > clock(); return; }
       if (root.classList.contains('is-lock')) { go.disabled = busy || !!pending || disconnected || !/^\d{6}$/.test(code()) || cooldownUntil > clock(); return; }
       go.textContent = retry ? '重新验证' : '验证';
       if (retry) { go.disabled = busy || disconnected || !/^\d{6}$/.test(code()) || cooldownUntil > clock(); return; }
-      go.disabled = busy || !!pending || !keys.every(fresh) || !/^\d{6}$/.test(code()) || minutes === null || !p?.factor?.available || cooldownUntil > clock() || minutes < p.minimum_minutes || keys.some(k => (remainingMinutes(state[fields[k]], clock()) || 0) + minutes > p.maximum_minutes);
+      go.disabled = busy || !!pending || !fresh(key) || !/^\d{6}$/.test(code()) || minutes === null || !p?.factor?.available || cooldownUntil > clock() || minutes < p.minimum_minutes || minutes > m;
     }
     // 整段码（粘贴、手机键盘的剪贴板条、短信自动填、苹果的一次性码）：格子不限 1 位，整段进来再分到各格。
     // 够 6 位就从第 1 格填满（在哪一格粘都一样），不够 6 位从这一格往后填；光标停在最后填上的那格。
@@ -580,9 +594,8 @@
       box.onkeydown = e => { if (e.key === 'Backspace' && !box.value) boxes[i - 1]?.focus(); if (e.key === 'Enter' && !go.disabled) go.click(); };
       box.onpaste = e => { e.preventDefault(); const digits = codeOf(e.clipboardData?.getData('text')); if (digits) spread(i, digits); };
     });
-    both.onchange = sync;
     // 提交时把光标从码格里拿走：回车提交后格子里不留闪着的光标和黑框（本人 11-24 M800）
-    go.onclick = () => { const typed = code(); boxes.forEach(b => { b.value = ''; }); if (boxes.includes(document.activeElement)) document.activeElement.blur(); if (key === 'win' && winUnlock) unlockWindows(typed); else if (root.classList.contains('is-lock')) lock(key, typed); else submit(key, hours, both.checked, typed); };
+    go.onclick = () => { const typed = code(); boxes.forEach(b => { b.value = ''; }); if (boxes.includes(document.activeElement)) document.activeElement.blur(); if (key === 'win' && winUnlock) unlockWindows(typed); else if (root.classList.contains('is-lock')) lock(key, typed); else submit(key, hours, typed); };
     deals[key] = { root, sync, defaults() { if (!touched && Number.isFinite(state?.policy?.default_minutes)) pick(state.policy.default_minutes / 60); },
       clear() { if (!root.classList.contains('is-waiting') && !root.classList.contains('has-error')) boxes.forEach(b => { b.placeholder = ''; }); } };
   }
@@ -714,6 +727,7 @@
             if (kind === 'close') lock(key);
             else window.TrustModal?.show();
           } else if (kind === 'open') {
+            if (key === 'ur' && !ownerDeadlineGrant()) { setOpen(null); render(); return toast(false, grantPolicyErrors.public_grant_policy_unavailable); }
             setOpen(openKey === key ? null : key, false);
             render();
             if (openKey) refreshCooldown();
