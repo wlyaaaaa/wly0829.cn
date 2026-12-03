@@ -232,8 +232,9 @@ def rewrite_links(documents, release):
     known = {}
     for doc in documents:
         known[str(doc["path"].resolve()).lower()] = doc
-        alias = Path("E:/.agents") / doc["path"].relative_to(release)
-        known[str(alias.resolve()).lower()] = doc
+        relative = doc["path"].relative_to(release)
+        for origin in (Path("E:/.agents"), Path("E:/.agents/releases") / release.name):
+            known[str((origin / relative).resolve()).lower()] = doc
     for doc in documents:
         for link in list(doc["soup"].find_all("a", href=True)):
             href = link["href"]
