@@ -290,9 +290,6 @@
     host.querySelectorAll('.phone-start, .phone-computer-gap, .phone-gap').forEach(node => node.remove());
     if (!data) return;
     const rows = Array.from(host.querySelectorAll('.vz-tl__row'), el => el.dataset.row).filter(k => data.rows[k]?.spans?.length), totals = stateTotals(data);
-    const day = data.rows.day, covered = key === 'network' && day && data.states.reduce((sum, state, i) =>
-      ['unrecorded', 'pending'].includes(state.id) ? sum : sum + (totals.day?.[i] || 0), 0);
-    const completeNetwork = covered > 0 && covered >= seconds(day.to) - seconds(day.from);
     for (const li of host.querySelectorAll('.vz-legend__item')) {
       const state = data.states.findIndex(s => s.id === li.dataset.state), values = rows.map(k => data.states.reduce((n, s, i) => n + (s.label === data.states[state]?.label ? totals[k][i] || 0 : 0), 0));
       // 使用记录的关机（两台）、睡眠（只有电脑）这段没有也照样列出，写明没记录到，不让人以为没加（本人 11-24 20:34）
@@ -305,8 +302,10 @@
         const value = values[i], label = rows.length > 1 && cell.querySelector('small')?.textContent;
         if (/没记录|没读到|缺口|下一轮|还没收到/.test(data.states[state]?.label || '')) cell.className = 'row__sub';
         const none = always && label && !value && (li.dataset.state === 'shutdown' || rows[i] === 'computer');
-        const zero = fixedNetwork && completeNetwork && li.dataset.state !== 'unrecorded';
+        // 上网图例固定四项里没用到的写“0 分钟”，字号字重跟用到的一样、灰色；当天有没记录的时段也照写（NETLEGEND1128、M1268）
+        const zero = fixedNetwork && li.dataset.state !== 'unrecorded' && !(value > 0);
         cell.style.display = value > 0 || none || zero ? '' : 'none';
+        cell.classList.toggle('is-zero', zero);
         if (none) {
           const text = li.dataset.state === 'sleep' ? '未记录到睡眠'
             : Array.isArray(data.rows[rows[i]].off_spans) ? '未记录到关机'
