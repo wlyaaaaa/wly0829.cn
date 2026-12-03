@@ -108,8 +108,4 @@
   #attention .notify-detail { display: grid; grid-template-columns: subgrid; }
   #attention .notify-detail > summary { grid-column: 3; justify-self: start; margin-left: 0; }
   #attention .notify-detail::details-content { grid-column: 1 / -1; }
-  .delivery-table th:nth-child(3) { width: 148px; }
-  .delivery-group[data-channel="email"] .delivery-table th:nth-child(1) { width: 9%; }
-  .delivery-group[data-channel="email"] .delivery-table th:nth-child(2) { width: 40%; }
-  .delivery-group[data-channel="email"] .delivery-table th:nth-child(3) { width: 12%; }
 }

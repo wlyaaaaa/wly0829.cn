@@ -94,11 +94,15 @@
       return {title:x?.title,tag:reminderTag(x),name:ok&&channelName(o.channel)||name,state:ok?stateWords[k]:'没有记录',at:ok&&Number.isFinite(parse(o.at))?o.at:null,code:ok&&k!=='sent'?o.error_code:null};
     });
   }
-  function otherLine(r){
+  function otherLine(r,html=false){
     const list=others(r),name=list[0].name;
-    if(list.length===1)return `同一件事走${name}：${[list[0].at&&stamp(list[0].at),list[0].state].filter(Boolean).join(' ')}`;
+    if(list.length===1){
+      const result=[list[0].at&&stamp(list[0].at),list[0].state].filter(Boolean).join(' ');
+      return html?`同一件事走${esc(name)}：${keepWords(result)}`:`同一件事走${name}：${result}`;
+    }
     const counts=new Map();for(const o of list)counts.set(o.state,(counts.get(o.state)??0)+1);
-    return `这 ${list.length} 件事走${name}：${counts.size===1?`都${list[0].state}`:[...counts].map(([s,n])=>`${s} ${n} 件`).join('、')}`;
+    const text=`这 ${list.length} 件事走${name}：${counts.size===1?`都${list[0].state}`:[...counts].map(([s,n])=>`${s} ${n} 件`).join('、')}`;
+    return html?esc(text):text;
   }
   const keepWords=text=>`<span class="notify-nw">${esc(text)}</span>`;
   const keepTitleWords=text=>text.split(/(（[^（）]+）|\([^()]+\)|对话|前端 QA|叫不醒)/g).map((part,i)=>i%2?keepWords(part):esc(part)).join('');
@@ -246,7 +250,7 @@
         if(r.private_count||hiddenBatch(r))return `<tr><td colspan="4">${privateLine(r)}</td></tr>`;
         const k=kindOf(r),links=notificationLinks(r);
         return `<tr data-status="${esc(k)}"><td>${shown(stamp(at(r)),'时刻')}</td><td>${what(r)}${links?`<div>${links}</div>`:''}</td><td><span class="notify-route">${shown(way(r),'路线')}</span></td>`
-          +`<td><span class="notify-state">${shown(stateWord(r),'到没到')}</span>${k!=='sent'?`<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div>`:''}${took(r)?`<small class="notify-took">${shown(took(r),'耗时')}</small>`:''}</td></tr>`;
+          +`<td><span class="notify-state">${shown(stateWord(r),'到没到')}</span>${k!=='sent'?`<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${otherLine(r,true)}</div>`:''}${took(r)?`<small class="notify-took">${shown(took(r),'耗时')}</small>`:''}</td></tr>`;
       }).join('')+'</tbody></table>';
       const groups=new Map();
       for(const r of history){const key=r.private_count||hiddenBatch(r)?'private':isMail(r)?'email':r.channel||'other';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}

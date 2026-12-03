@@ -296,7 +296,14 @@
   const IN_USE_HUE = '#00A650', LAST_WEEK_HUE = '#a9a293';
   const chapters = [
     { key: 'day', name: '时间线', pic: '/live/img/s1900-usage-clock-v1.webp', palette: ['apricot', 'pink'],
-      line: (d) => { const w = longestWork(d?.day, workIdx()); return w ? `连续在用最长一段 ${S.partial(d.day, 'spans') ? '至少 ' : ''}${dur(w[1] - w[0])}（${md(w[0])} ${hm(w[0])}–${md(w[1]) === md(w[0]) ? '' : md(w[1]) + ' '}${hm(w[1])}）` : ''; },
+      line: (d) => {
+        const w = longestWork(d?.day, workIdx());
+        if (!w) return '';
+        const range = `${md(w[0])} ${hm(w[0])}–${md(w[1]) === md(w[0]) ? '' : md(w[1]) + ' '}${hm(w[1])}`;
+        // 日期、时分和连接号放在一起；放不下整段从括号前换行。
+        const keep = range.replaceAll(' ', '\u00a0').replace(/[-–]/g, '\u2060$&\u2060');
+        return `连续在用最长一段 ${S.partial(d.day, 'spans') ? '至少 ' : ''}${dur(w[1] - w[0])}（${keep}）`;
+      },
       build(el) {
         el.innerHTML = '<div data-x="tl"></div><p class="use-note" data-x="tl-note" hidden></p>';
         const rows = ['day', 'day1', 'day2'].map(key => ({ key, label: '' }));
