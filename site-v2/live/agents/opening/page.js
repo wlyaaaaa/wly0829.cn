@@ -239,7 +239,7 @@
   }
   function fileRow(f, i, r) {
     return `<div class="op-fr"${f.project ? ' data-scope="project"' : ''}><span class="op-fr__no">第 ${i + 1} 份</span>
-      <code class="op-fr__path">${esc(f.path || '没写路径')}</code><small class="op-fr__note">${fileNote(f, r)}</small>
+      <code class="op-fr__path">${pathParts(esc(f.path || '没写路径'))}</code><small class="op-fr__note">${fileNote(f, r)}</small>
       <span class="op-fr__num">${tokens(f.tokens)}</span>${ev(f.load)}</div>`;
   }
   function howCounted(r) {
@@ -281,7 +281,7 @@
     const size = known(full) ? `${int(full)} 字节` : old ? `${int(old.full)} 字节（${T.clock(old.asOf)} 的数）`
       : sized.length ? `${int(sized.length)} 份文件共 ${int(bytes)} 字节` : '';
     const total = [`合计 ${int(r.count)} 份`, words(r.characters), size,
-      known(r.tokens) ? `${int(r.tokens)} token` : 'token 只算了一部分'];
+      known(r.tokens) ? `<span class="op-token-unit">${int(r.tokens)} token</span>` : 'token 只算了一部分'];
     const onlyFile = r.files.length === 1 && r.count === 1 ? r.files[0] : null;
     const repeatsTotal = onlyFile?.read && known(r.bytes) && known(r.tokens) && r.bytes === onlyFile.bytes && r.tokens === onlyFile.tokens;
     // 签的说明只写这一家这种开法里真出现的那几种（Claude 全是“按加载规则推算”时，不再列一条用不上的“看到的”）
@@ -379,7 +379,7 @@
     return `<aside class="tp-panel op-side">${title}${m.hosts.map(h => `<button type="button" class="op-cmp" data-family="${h.id}" data-host="${h.id}" aria-pressed="${h.id === family}">
       <span class="op-cmp__name"><i class="tp-swatch"></i>${h.name}</span>
       ${cmpNum(m, h)}
-      ${h.only.length ? `<span class="op-cmp__only">${h.only.map(s => esc(cut(s, 22))).join('<br>')}</span>` : ''}</button>
+        ${h.only.length ? `<span class="op-cmp__only">${h.only.map(s => `<span>${esc(cut(s, 18))}</span>`).join('')}</span>` : ''}</button>
       ${h.current === false ? `<p class="op-cmp__ver op-warn" data-host="${h.id}">${h.version ? `${link(m.rulesHref, esc(h.version))} ` : ''}不是当前版</p>` : ''}`).join('')}</aside>`;
   }
   function charterOnly(m) {
