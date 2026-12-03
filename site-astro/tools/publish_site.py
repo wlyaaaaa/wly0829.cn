@@ -568,7 +568,7 @@ def publish(args):
     output.mkdir(parents=True, exist_ok=False)
     receipt = {'schema': 'wly.publish-receipt.v1', 'status': 'running', 'dry_run': args.dry_run, 'output': str(output),
                'started_at_beijing': oss.stamp(), 'steps_seconds': {}, 'uploaded_files': 0,
-               'uploaded_bytes': 0, 'head': {}, 'get': {}}
+               'uploaded_bytes': 0, 'oss_upload_started': False, 'head': {}, 'get': {}}
     owned = False
 
     def step(name, function):
@@ -739,6 +739,7 @@ def publish(args):
                 return rel, row, False, head(item, args.dist)[1]
             except Exception:
                 pass
+            receipt['oss_upload_started'] = True
             net(CLI, 'ossutil', 'cp', args.dist/rel,
                     'oss://'+retention.BUCKET+'/'+row['key'], '--profile', 'website-images',
                     '--region', 'cn-shanghai', '--endpoint', 'oss-cn-shanghai.aliyuncs.com',
