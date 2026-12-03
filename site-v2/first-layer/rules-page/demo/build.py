@@ -30,6 +30,7 @@ MD = MarkdownIt("commonmark", {"html": True}).enable("table")
 AST = mistune.create_markdown(renderer="ast", plugins=["table"])
 BLOCKS = set("p div h1 h2 h3 h4 h5 h6 li ul ol pre blockquote table thead tbody tr th td hr".split())
 LIST_LABEL = re.compile(r"^\*\*([㐀-鿿]+：)\*\*(?=[㐀-鿿])")
+HAN_STRONG = re.compile(r"\*\*([^*\n]+[，。！？；：、）”’》」』…])\*\*(?=[㐀-鿿])")
 COMMON_CASES = HERE.parent / "常见情形.json"
 COMMON_SHOWN = 4  # 按顺序前几条先露，其余点开看（本人 12-04 01:50）
 COMMON_LABELS = (("触发", "什么时候触发"), ("系统怎么做", "系统怎么做"), ("要本人做什么", "要我做什么"), ("例子", "例子"))
@@ -59,6 +60,8 @@ def source_text(node, list_item=False):
     if kind in {"inline_html", "block_html"}:  # 原文里的 HTML 标签是标记，只算其中的字
         return dom_text(BeautifulSoup(node["raw"], "html.parser"))
     if "raw" in node:
+        if kind == "text":
+            return HAN_STRONG.sub(r"\1", unescape(node["raw"]))
         return node["raw"] if kind in {"codespan", "block_code"} else unescape(node["raw"])
     inline = {"paragraph", "heading", "block_text", "emphasis", "strong", "link", "table_cell"}
     children = node.get("children", [])
@@ -302,6 +305,19 @@ def load_document(path, output, policy=None):
     if policy:
         source = public_source(source, output, policy)
     soup = BeautifulSoup(MD.render(source), "html.parser")
+    # Repair only literal text left by CommonMark; do not reinterpret code or markup.
+    for text in soup.find_all(string=HAN_STRONG):
+        if type(text) is not NavigableString or text.find_parent(["code", "pre", "style", "script"]):
+            continue
+        pieces = []
+        for i, part in enumerate(HAN_STRONG.split(text)):
+            if i % 2:
+                strong = soup.new_tag("strong")
+                strong.string = part
+                pieces.append(strong)
+            elif part:
+                pieces.append(part)
+        text.replace_with(*pieces)
     # CommonMark treats a full-width colon followed immediately by Han text
     # as literal markers. Repair only labels in ordinary list text, not code.
     for item in soup.find_all("li"):
