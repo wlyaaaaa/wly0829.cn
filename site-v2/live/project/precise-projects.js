@@ -123,7 +123,10 @@
     const desktop = cell(m, 'desktop_version');
     const mobile = cell(m, 'mobile_version'), mobileCode = cell(m, 'mobile_code');
     const pack = cell(m, 'recent_package');
-    const packageLine = pack?.version ? `${fmt(pack.count ?? m.packages?.count)} 个 · ${esc(pack.version)} · ${dateLabel(pack.file_at, stamp)} · ${esc(U.trafficBytes(pack.bytes))} ${link(records('packages'), '明细')}`
+    const packageLine = pack?.version ? `<span class="pp-package-line">${U.dottedParts([
+      noBreak(`${fmt(pack.count ?? m.packages?.count)} 个`), noBreak(esc(pack.version)), dateLabel(pack.file_at, stamp),
+      noBreak(`${esc(U.trafficBytes(pack.bytes))} ${link(records('packages'), '明细')}`),
+    ])}</span>`
       : m.packages?.count === 0 ? '0 个' : link(records('packages'), '明细');
     const androidAt = m.mobile_version?.at, newPackage = cell(m, 'newer_package');
     add('installed', '装到哪一版', '装新版时顺带记',
