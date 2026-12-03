@@ -155,10 +155,11 @@
     const refreshLabels = { read: '本次已核对清单', failed: '清单核对失败', not_recorded: '没有核对记录', not_applicable: '本次无需核对清单' };
     const columnHead = (key, name) => {
       const { observed_at, refresh_counts } = d.columns?.[key] || {};
-      const reads = Object.entries({ read: '有核对记录', failed: '核对失败', not_recorded: '未登记', not_applicable: '不适用' })
+      const reads = Object.entries({ read: '有记录', failed: '核对失败', not_recorded: '没登记', not_applicable: '不适用' })
         .filter(([state]) => refresh_counts?.[state] > 0).map(([state, label]) => `${refresh_counts[state]} 类${label}`);
-      const time = reads.length && !batchFailed && observed_at ? `<small>核对时间<br>${tableText(stamp(observed_at).trim())}</small>` : '';
-      return `<th scope="col">${esc(name)}${time}${reads.map(read => `<small>${tableText(read)}</small>`).join('')}</th>`;
+      // 核对时刻和各类计数排成一行小字，窄列里自然折行，不再一项一行（M1636）
+      const parts = [reads.length && !batchFailed && observed_at && `${stamp(observed_at).trim()} 核对`, ...reads].filter(Boolean);
+      return `<th scope="col">${esc(name)}${parts.length ? `<small>${parts.map(tableText).join('&nbsp;· ')}</small>` : ''}</th>`;
     };
     const reasons = { generated_from_system_inventory: '由系统信息生成，没有原件目录', task_profile_binding_unavailable: '没登记来源目录', backup_manifest_unavailable: '备份清单无法使用', source_config_unavailable: '来源配置无法使用', read_failed: '核对失败' };
     const reason = value => {
@@ -355,7 +356,8 @@
       const groups = fullList || sets.length ? hGroup('应备', hRequired) + hGroup('上次确认有副本', hCopies) : '';
       const latestCopy = hCopies.map(s => Date.parse(s.h.content_at)).filter(Number.isFinite).sort((a, b) => b - a)[0];
       const hText = hRunAt ? `上一轮 ${stamp(hRunAt).trim()} 收完` : latestCopy ? `已核对的副本内容日期 ${stamp(latestCopy).trim()}` : '';
-      cards.push(card('H 盘', hText ? big(hText, true) : '', groups));
+      // 卡片标题写明这格只算哪一处、按什么计：H 盘按资料类，Drive 按文件（M1636）
+      cards.push(card('H 盘（按资料类计）', hText ? big(hText, true) : '', groups));
     }
     const pending = waiting(drive), readError = d.read_error === true;
     if (!offline() || drive.sent != null || drive.total != null) {
@@ -363,7 +365,11 @@
       const counts = [pending.count == null && offline() ? '' : `在等 ${D.transferCount(pending, 'count', 'drive')}`,
         drive.failed == null && offline() ? '' : `失败 ${drive.failed === 0 ? '0 个文件' : D.transferCount(drive, 'failed', 'drive')}`];
       const pairText = pair.replace(/^(至少 )?(.+)$/, (_, prefix, value) => esc(prefix || '') + tableUnit(value));
-      cards.push(card('Drive 已传 / 共', known ? `<b class="drive-numbers">${pairText}</b>` : `<small>${pairText}</small>`,
+      const driveSets = sets.filter(s => s.drive?.required === true);
+      const driveNames = driveSets.map(s => U.fieldText?.(s.name, viewer) ?? sp(s.name)).filter(Boolean);
+      const driveScope = driveNames.length && driveNames.length === driveSets.length && driveNames.length <= 2 ? driveNames.join('、') : driveSets.length ? `${driveSets.length} 类资料的文件` : '';
+      // 标题写这格只算哪类资料的文件，“已传”挪进读数，和本人批过的样子一致（BACKUPMECH1129）
+      cards.push(card(driveScope ? `Drive（${driveScope}）` : 'Drive', known ? `<b class="drive-numbers">已传${/^至少 /.test(pair) ? '' : ' '}${pairText}</b>` : `<small>${pairText}</small>`,
         `${drive.q === 'partial' ? '' : D.progress(drive.sent, drive.total)}<small>${counts.filter(Boolean).map(text => `<span class="drive-count">${esc(text)}</span>`).join(' · ')}</small>${readError ? '' : gap(drive, true)}`, 'backup-drive'));
     }
     if (!offline() || local.local_only != null) cards.push(card('有本地副本，整类没传云端', big(local.local_only == null ? U.collectionText() : (local.local_only === 0 && D.partial(local, 'local_only') ? '已读范围内 0' : D.count(local, 'local_only')) + ' 类', local.local_only != null), unknown ? '' : gap(local)));
