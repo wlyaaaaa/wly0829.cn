@@ -39,9 +39,8 @@
   <path class="v-l" d="M350,158 H652 M350,212 H652"/>
   <path class="s04s-bar" d="M385,149 H481 A9,9 0 0 1 481,167 H385 A9,9 0 0 1 385,149 Z"/>
   <text x="433" y="162" class="v-g" text-anchor="middle">五类高危也免验</text>
-  <path class="s04s-guide" d="M490,172 V233"/>
-  <text x="433" y="203" class="v-g" text-anchor="middle">读得到资料</text>
-  <text x="433" y="229" class="v-g" text-anchor="middle">不继承这次授权</text>
+  <path class="s04s-guide" d="M490,172 V189 M490,207 V233"/>
+  <text x="451" y="203" class="v-g" text-anchor="middle">读得到资料；不继承这次授权</text>
   <circle class="v-w" cx="376" cy="240" r="6"/>
   <circle class="v-o" cx="490" cy="240" r="5.4"/>
   <circle class="v-p" cx="606" cy="240" r="6"/>
