@@ -114,7 +114,7 @@
       : !retired && (current === 'failed' || copy?.failed > 0) ? 'failed' : '';
     const evidence = rest.map(value => value === '上次确认有副本'
       ? `<span class="backup-evidence-label">${esc(value)}</span>`
-      : esc(value).replace('保留旧副本', '<span class="backup-phrase">保留旧副本</span>'));
+      : esc(value).replace(/^((?:已读|核对过) [\d,.]+ (?:份|个受管文件))|保留旧副本/g, '<span class="backup-phrase">$&</span>'));
     const archiveList = archiveDates.length ? `<span class="backup-evidence-label">归档日期：</span>${archiveDates.map(at => `<span class="live-unit">${esc(at)}</span>`).join('、')}` : '';
     return { name, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content, quantity, archiveList, reasons, why: reasons.join(' · '), anomaly, confirmed, retired };
   }

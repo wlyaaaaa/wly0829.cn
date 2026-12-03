@@ -107,7 +107,7 @@
       figures: [{ key: 'cpu', label: 'CPU', line: 'cpu', ceil: 100 }, { key: 'gpu', label: '显卡', line: 'gpu', ceil: 100 }, { key: 'clock', label: 'CPU 频率', line: 'cpu-clock' }, { key: 'power', label: 'CPU 功率', line: 'cpu-power' }],
       chips: [
         { key: 'use', label: 'CPU 和显卡占用', lines: [L('cpu', 'CPU'), L('gpu', '显卡')], ceil: 100 },
-        { key: 'ccd', label: '两组核心负载', lines: [L('ccd0', '核心组 1'), L('ccd1', '核心组 2')], ceil: 100 },
+        { key: 'ccd', label: '两组核心\u200b负载', lines: [L('ccd0', '核心组 1'), L('ccd1', '核心组 2')], ceil: 100 },
         { key: 'clock', label: 'CPU 频率', lines: [L('cpu-clock', 'CPU 频率')], floor: 'auto' },
         { key: 'gclock', label: '显卡时钟', lines: [L('gpu-core-clock', '核心'), L('gpu-mem-clock', '显存')], floor: 'auto' },
         { key: 'power', label: '功率', lines: [L('cpu-power', 'CPU'), L('gpu-power', '显卡')] },
@@ -713,7 +713,7 @@
   }
   function exitField(value, name) {
     const html = U.fieldHtml(value, { name });
-    return typeof value === 'string' ? html.replace(/出口(?:是固定 IP ✓|不是固定 IP)/g, '<span class="exit-word">$&</span>') : html;
+    return typeof value === 'string' ? html.replace(/出口(?:是固定 IP ✓|不是固定 IP)|\d+ (?:秒|分钟)内有效/g, '<span class="exit-word">$&</span>') : html;
   }
   function exitsChapter(el) {
     el.innerHTML = '<div data-host-readings></div><section class="vz-exits" id="exits"><div class="exit-head"><p class="grp-split__k">连得上吗</p><p class="exit-guard" hidden></p></div><div data-exits></div><div data-draw10-network></div></section>';

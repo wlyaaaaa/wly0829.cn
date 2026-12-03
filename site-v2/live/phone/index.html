@@ -23,8 +23,16 @@
 .page--phone .grp.is-open[data-key="usage"] .grp__fig { width:auto; }
 .page--phone .grp[data-key="usage"]:is(.is-gone,:not(:has(.grp__extra:not([hidden])))) .card__pic { display:none; }
 .page--phone .grp__line:has(>.grp__said:not(:empty)) > .grp__status:not(:empty)::before { content:'·'; margin-inline-end:.3em; }
-.page--phone .grp__status[data-leading-note] > [data-block]:first-child::before { content:' · '; }
+.page--phone .grp:not([data-key="battery"]) .grp__status[data-leading-note] > [data-block]:first-child::before { content:' · '; }
 html .page--phone .grp__line { column-gap:.3em; }
+@media (max-width:1000px) {
+  .page--phone .grp:not([data-key="storage"]) .grp__line { overflow:clip; column-gap:.85em; }
+  .page--phone .grp:not([data-key="storage"]) .grp__status { position:relative; }
+  .page--phone .grp:not([data-key="storage"]) .grp__line:has(>.grp__said:not(:empty)) > .grp__status:not(:empty)::before {
+    position:absolute; inset-inline-end:100%; inline-size:.85em; text-align:center; margin:0;
+  }
+  .page--phone .phone-battery-word { white-space:nowrap; }
+}
 .page--phone .grp[data-key="network"] { --pic-x:78%; --pic-y:56%; }
 .page--phone .grp.is-open:is([data-key="usage"],[data-key="network"])[data-pic] {
   --win:min(29%,360px);
