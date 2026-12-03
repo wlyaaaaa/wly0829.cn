@@ -166,7 +166,7 @@
   const changeIds = kinds => new Set((page?.changes7 || []).filter(c => kinds.includes(c?.kind)).map(c => c.id));
   const STAT = {
     unregistered: { what: '没写用途', test: t => t.group === 'unregistered' }, readable: { what: '读到了 Windows 设置', test: t => (t.scheduler_readable ?? t.source_readable) === true },
-    running: { what: '已确认在跑', test: t => taskState(t) === 'running' }, added: { what: '新增', kinds: ['added'] }, changed: { what: '状态变化', kinds: ['disabled', 'missing', 'enabled'] },
+    running: { what: '已确认在跑', test: t => taskState(t) === 'running' }, added: { what: '新增', kinds: ['added'] }, changed: { what: '状态变化', kinds: ['disabled', 'enabled'] },
     attention: { what: '要处理', test: t => ['red', 'yellow'].includes(t.level) || t.scheduled_issue === true },
   };
   const statKeep = () => { const s = page && STAT[statPick]; if (!s?.kinds) return s?.test || null; const ids = changeIds(s.kinds); return t => ids.has(t.id); };
@@ -346,6 +346,8 @@
       page = null; rows = []; dataAt = null;
       waiting('加载中'); taskHead(null, false, true); return;
     }
+    // 后台更新前的旧回包也不展示已经退出名册的记录。
+    if (Array.isArray(d?.changes7)) d = { ...d, changes7: d.changes7.filter(c => c?.kind !== 'missing') };
     page = append ? { ...page, next: d.next } : d; const received = fixture && scope === 'ai-today' && d?.ai_today ? d.ai_today : d?.items ?? (d?.groups?.some(g => Array.isArray(g.items)) ? d.groups.flatMap(g => g.items || []) : maintenance && d ? [] : null);
     $('groups').dataset.audience = viewer;
     if (received == null) { waiting(U.collectionText('任务', d)); taskHead(); if (d != null) { groupsRead.done(false); changesRead.done(false); } return; }
@@ -427,7 +429,7 @@
     showChangeEmpty(changeEmpty);
     U.list($('changes'), changeEmpty ? empty(changeEmpty) : [...detailLock, ...(d.changes7 || []).map(c => ({
       key: c.id, cls: 'row row--flat',
-      html: `<span></span><div class="row__text"><p class="row__main"><a class="row__title" href="${esc(route(`/live/task/?id=${encodeURIComponent(c.id)}`))}">${keepTaskWords(U.fieldHtml(changeName(c) || '自动任务', { name: '自动任务', place: 'title', kind: viewer }))}</a><span class="row__meta">${keepTaskWords(U.nowrap({ added: '新增', disabled: '停用了', missing: '现在找不到', enabled: typeof c.label === 'string' && c.label || '又开启' }[c.kind] || '有变化'))} · ${U.nowrap(stamp(c.at))}</span></p>${changeDetail(c)}</div>`,
+      html: `<span></span><div class="row__text"><p class="row__main"><a class="row__title" href="${esc(route(`/live/task/?id=${encodeURIComponent(c.id)}`))}">${keepTaskWords(U.fieldHtml(changeName(c) || '自动任务', { name: '自动任务', place: 'title', kind: viewer }))}</a><span class="row__meta">${keepTaskWords(U.nowrap({ added: '新增', disabled: '停用了', enabled: typeof c.label === 'string' && c.label || '又开启' }[c.kind] || '有变化'))} · ${U.nowrap(stamp(c.at))}</span></p>${changeDetail(c)}</div>`,
     }))]);
     taskHead(moved);
     cursor = d.next; nextPage.hidden = !cursor; nextPage.textContent = nextLabel; groupsRead.done(); changesRead.done(); L.lightUp([hero, $('groups'), $('changes')]);
@@ -702,7 +704,7 @@
     if (page) heroRead.done(); taskWords();
   }
   function changeCounts(d) {
-    const list = d?.changes7, kinds = { added: 'added', disabled: 'changed', missing: 'changed', enabled: 'changed' };
+    const list = d?.changes7, kinds = { added: 'added', disabled: 'changed', enabled: 'changed' };
     if (!Array.isArray(list)) return null;
     // 旧包的 to 是组装时刻，只能证明记录起点。
     const modern = Object.hasOwn(d, 'changes_window');

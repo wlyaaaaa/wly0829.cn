@@ -1,4 +1,5 @@
 /* 实况 · 智能体：版式。共用的行情屏样子在 /live/_lib/live-tape.css。 */
+::highlight(ag-folded-dot) { color: transparent; }
 
 /* 看哪一家：页顶一排“全部｜Claude｜Codex｜Antigravity”，和切时段的按钮同一种样子；只看一家时别家的卡、行、列变淡 */
 .ag-headside { align-items: center; }
