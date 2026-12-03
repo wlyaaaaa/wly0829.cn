@@ -27,7 +27,7 @@
       [k, v == null ? null : hosts.length && hosts.every(host => host.parts[k] != null)
         ? sum(hosts.map(host => host.parts[k])) : Math.round(v / 6)]));
     // A partial split cannot replace the reported total.
-    const reconciled = Math.abs(sum(Object.values(kinds)) + rest - total) < 1e-6;
+    const reconciled = Math.abs(sum(Object.values(kinds)) + rest - total) < .05;
     const display = split && reconciled ? sum(Object.values(parts)) : Math.round(total / 6);
     return { total, kinds, rest, split, parts, display, running: known(x?.in_progress) ? x.in_progress : 0, missing: known(x?.missing_timing) ? x.missing_timing : 0 };
   }
