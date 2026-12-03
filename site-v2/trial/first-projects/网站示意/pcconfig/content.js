@@ -8,6 +8,7 @@ window.PROJECT_CONFIG = {
   "background": "assets/背景-v1.webp",
   "skillNav": "phone-direct",
   "buttonArt": {
+    "去〔手机直取〕技能页（分块首格）": ["go-phone-v1.compressed.webp", "15.3797rem"],
     "看实况 · 恢复点": ["live-restore-v2.compressed.webp", "16.9427rem"],
     "看实况 · 总接线": ["live-wiring-v2.compressed.webp", "17.0083rem"],
     "看实况 · 最近几次保养": ["live-software-runs-v2.compressed.webp", "17.1686rem"],
@@ -1660,3 +1661,8 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
   #phone-link-01 .picture-actions > a:first-child { order: -2; }
   #phone-link-01 .picture-actions > a:last-child { order: -1; }
 ` }));
+
+if (document.body.dataset.page === "phone-link") {
+  const art = window.PROJECT_CONFIG.buttonArt;
+  art["去〔手机直取〕技能页"] = art["去〔手机直取〕技能页（分块首格）"];
+}

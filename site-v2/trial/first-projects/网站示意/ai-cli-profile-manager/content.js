@@ -9,7 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "project",
   "buttonArt": {
-    "分块页实况牌匾": ["live-project-v3.compressed.webp", "13.2843rem"],
+    "分块页实况牌匾": ["live-project-v4.compressed.webp", "12.3986rem"],
     "看实况 · 装的是哪版": ["live-installed-v3.compressed.webp", "13.6919rem"],
     "看本项目实况": ["cover-live-v1.webp", "10.8rem"],
     "去〔桌面换模型〕": [

@@ -9,6 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "personal-media",
   "buttonArt": {
+    "去〔手机直取〕技能页（分块首格）": ["button-06-v1.compressed.webp", "17.2112rem"],
     "看实况 · 手机和相册": ["live-phone-copies-v2.compressed.webp", "11.8718rem"],
     "看本项目实况": ["cover-live-v1.webp", "13.6rem"],
     "去〔照片去留〕": [
@@ -1336,3 +1337,8 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
   #手机瘦身-01 .picture-actions > a:first-child { order: -2; }
   #手机瘦身-01 .picture-actions > a:last-child { order: -1; }
 ` }));
+
+if (document.body.dataset.page === "手机瘦身") {
+  const art = window.PROJECT_CONFIG.buttonArt;
+  art["去〔手机直取〕技能页"] = art["去〔手机直取〕技能页（分块首格）"];
+}
