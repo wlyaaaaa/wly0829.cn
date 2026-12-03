@@ -38,6 +38,7 @@
   const storageKey = 'site-v2-access-request';
   const lockIds = {}, lockedAt = {};
   let state = null, meta = {}, online = false, disconnected = false, openKey = null, busy = false, attempt = null, pending = null, winMessage = '', inlineAction = null;
+  let cancelling = false;
   let actionSequence = 0, readAfter = 0, serverClock;
   let reading = true;
   let cooldownUntil = 0, cooldownRead = null;
@@ -129,6 +130,10 @@
     public_request_temporarily_busy: '电脑正在办理其他请求，请稍后再试。',
     public_request_rate_limited: '这条连接提交太频繁，请稍后再试。',
     public_request_source_capacity: '这条连接有待确认的请求或近期记录已满，请稍后再试。',
+    public_origin_not_allowed: '请从授权与状态页重新进入。',
+    public_request_not_found: '电脑查不到原请求。',
+    public_request_csrf_invalid: '这次取消用的凭据已失效，请稍后再点一次。',
+    public_request_invalid: '电脑没认出这次请求，请重新打开授权与状态页再试。',
     public_access_response_unknown: unsure, public_action_result_unknown: unsure,
     public_duration_total_exceeds_72_hours: '超过 72 小时了，请少填些。', duration_limit: '超过 72 小时了，请少填些。',
     cancelled: '这次已取消。', disabled: '这一步已停用。',
@@ -235,7 +240,7 @@
     return ['办好了', ''];
   }
   function remember(value) {
-    pending = value && needsQuery(value) ? { request_id: value.request_id, action: value.action, state: value.state, factor_submitted: value.factor_submitted, request_created: value.request_created, key: openKey || pending?.key || ({ 'personal-data': 'pd', unrestricted: 'ur' }[value.action]) } : null;
+    pending = value && needsQuery(value) ? { request_id: value.request_id, action: value.action, state: value.state, factor_submitted: value.factor_submitted, request_created: value.request_created, cancel_unconfirmed: value.cancel_unconfirmed, key: openKey || pending?.key || ({ 'personal-data': 'pd', unrestricted: 'ur' }[value.action]) } : null;
     // Store no factor, CSRF token or local authority; reload only queries this ID.
     if (pending) sessionStorage.setItem(storageKey, JSON.stringify(pending)); else sessionStorage.removeItem(storageKey);
   }
@@ -324,6 +329,7 @@
     const grant = state?.[fields[key]];
     const again = unlock ? canOfferWindowsUnlock() : key === 'win' ? !['locked', 'no_session'].includes(grant?.state) : remainingMinutes(grant, clock()) > 0 || grant?.state === 'private';
     remember(null); waiting([], false); winMessage = ''; windowsUnlockReceipt = '';
+    if (old.cancel_unconfirmed) message('');
     toast(false, '上次的结果确认不了', !again ? '请看现在的状态' : needsCode ? '请输新码再办一次' : '请再按一次');
     if (unlock) {
       if (again) { setOpen('win', true, true); message(cooldownText(windowsUnlockCooldown) || '输动态码确认是本人'); }
@@ -331,41 +337,65 @@
     } else if (key && needsCode && again) openLock(key);
     else if (openKey === key) setOpen(null);   // 不再开码框时，收起刚才写着“结果还没确认”的那一栏
   }
-  // 锁定、结束、锁屏、解锁的结果没出来：起头那几次查完以后，每 30 秒再查一次原号，直到出结果或查不到（回执最多留五分钟），
+  // 锁定、结束、锁屏、解锁、取消的结果没出来：起头那几次查完以后，每 30 秒再查一次原号，直到出结果或查不到，
   // 不靠刷新或切回这个标签页（页面写着“会自己再核对”）。只查不重办
   let recheckTimer = 0;
-  function recheckLater() { clearTimeout(recheckTimer); recheckTimer = setTimeout(() => { if (pending?.action) query(); }, 30000); }
+  function recheckLater() { clearTimeout(recheckTimer); recheckTimer = setTimeout(() => { if (pending?.action || pending?.cancel_unconfirmed) query(); }, 30000); }
+  const cancelWaiting = '已提交取消，还没等到结果';
+  function cancelResult(value, submitted) {
+    if (['cancelled', 'succeeded', 'partial'].includes(value?.state)) return receipt(value);
+    const reason = value?.error || value?.code || value?.reason;
+    if (reason ? !['public_access_response_unknown', 'public_access_unavailable', 'public_action_result_unknown'].includes(reason) : ['failed', 'expired'].includes(value?.state)) {
+      message(''); toast(false, '没取消成', errorMessages[reason || value?.state] || '电脑拒绝了这次取消，请核对请求状态后再试。');
+      if (reason === 'public_request_not_found') remember(null);
+      else if (pending?.cancel_unconfirmed) remember({ ...pending, cancel_unconfirmed: false });
+    } else {
+      if (submitted && pending) remember({ ...pending, cancel_unconfirmed: true });
+      message(submitted ? cancelWaiting : '取消请求还没发出，页面会继续查原请求。');
+    }
+  }
   async function query(cancel = false) {
     if (local) return entry();
-    if (busy || !pending) return;
+    if (busy || cancelling || !pending) return;
     busy = true; if (cancel) actionSequence++; render();
     const old = pending;
+    let cancelSubmitted = false;
     try {
       const path = '/requests/' + encodeURIComponent(old.request_id);
       let value = await apiRequest(base, path);
       if (pending !== old) return;   // 查的途中这次请求已经有了结果（比如“取消请求”先回了话），这次查到的不再算数
-      if (old.action && value.error === 'public_request_not_found') return lost(old);
-      if (cancel && value.csrf_token) value = await apiRequest(base, path + '/cancel', { method: 'POST', csrf: value.csrf_token, body: {} });
+      if ((old.action || old.cancel_unconfirmed) && value.error === 'public_request_not_found') return lost(old);
+      if (cancel) {
+        if (value.csrf_token && grantResultNeedsQuery(value)) {
+          cancelSubmitted = true;
+          value = await apiRequest(base, path + '/cancel', { method: 'POST', csrf: value.csrf_token, body: {} });
+        }
+        return cancelResult(value, cancelSubmitted);
+      }
+      if (old.cancel_unconfirmed && grantResultNeedsQuery(value)) { message(cancelWaiting); return; }
       const awaitingCode = !old.action && old.factor_submitted === false && value.state === 'pending';
       receipt({ ...value, action: old.action || value.action, request_created: true,
         factor_submitted: value.factor_submitted ?? old.factor_submitted,
         ...(awaitingCode && { error: 'public_factor_not_submitted' }) });
     } catch (error) {
       if (pending !== old) return;
-      if (!pending?.action && canRestartUnsubmittedGrant(pending, null, error)) { message('码还没提交，请重新办。'); remember(null); }
+      if (cancel) cancelResult(error?.data, cancelSubmitted);
+      else if (old.cancel_unconfirmed && error?.data?.error === 'public_request_not_found') lost(old);
+      else if (old.cancel_unconfirmed) message(cancelWaiting);
+      else if (!pending?.action && canRestartUnsubmittedGrant(pending, null, error)) { message('码还没提交，请重新办。'); remember(null); }
       else if (pending?.action && error?.data?.error === 'public_request_not_found') lost(pending);
       else if (pending?.action === 'windows-unlock') windowsUnlockReceipt = '解锁结果待确认';
       else message(unsure);
     }
-    finally { busy = false; if (cancel || !pending) refreshAccess(); render(); if (pending?.action) recheckLater(); }
+    finally { busy = false; if (cancel || !pending) refreshAccess(); render(); if (pending?.action || pending?.cancel_unconfirmed) recheckLater(); }
   }
   function canRetryPending(key) {
-    return !!pending && !pending.action && pending.key === key && pending.state === 'pending' && pending.request_created && pending.factor_submitted === false;
+    return !!pending && !pending.action && !pending.cancel_unconfirmed && pending.key === key && pending.state === 'pending' && pending.request_created && pending.factor_submitted === false;
   }
   async function submit(key, hours, combined, code) {
     if (local) return entry();
     const retry = canRetryPending(key);
-    if (busy || disconnected || (pending ? !retry : !grantKeys(key, combined).every(fresh) || !state?.state_version)) return;
+    if (busy || cancelling || disconnected || (pending ? !retry : !grantKeys(key, combined).every(fresh) || !state?.state_version)) return;
     const id = retry ? pending.request_id : requestId(); busy = true; actionSequence++;
     begin(grantKeys(key, combined));
     try {
@@ -422,7 +452,7 @@
     }
     finally { busy = false; waiting([], false); refreshAccess(); render(); if (openKey) refreshCooldown(); if (pending) recovery.start(); }
   }
-  const recovery = createGrantRecovery(() => query(), { canQuery: () => !local && !!pending && !busy });
+  const recovery = createGrantRecovery(() => query(), { canQuery: () => !local && !!pending && !busy && !cancelling });
   // Windows 解锁：配对和没配对的设备都输六位码；正文只有请求号和码，不附状态版本
   async function unlockWindows(code) {
     if (local) return entry();
@@ -467,9 +497,17 @@
   }
   cancelButton.onclick = async () => {
     if (local) return entry();
-    if (attempt) { try { receipt(await attempt.cancel()); } catch { message('取消还没确认，页面会自己再核对。'); } finally { refreshAccess(); } }
-    else await query(true);
-    render();
+    if (cancelling || pending?.cancel_unconfirmed) return;
+    const current = attempt;
+    if (current) {
+      cancelling = true; render();
+      try { cancelResult(await current.cancel(), current.cancelSubmitted); }
+      catch (error) { cancelResult(error?.data, current.cancelSubmitted); }
+      finally { cancelling = false; refreshAccess(); render(); if (pending) recovery.start(); }
+    } else {
+      await query(true);
+      if (pending) recovery.start();
+    }
   };
   const deals = {};
   for (const key of ['pd', 'ur', 'win']) {
@@ -602,7 +640,7 @@
     if (unlocking() && !busy && !canOfferWindowsUnlock()) setOpen(null);
     offlineNote.hidden = !disconnected;
     renderDirectoryFault();
-    cancelButton.disabled = busy && !attempt;
+    cancelButton.disabled = cancelling || !!pending?.cancel_unconfirmed || !!attempt?.cancelSubmitted || busy && !attempt;
     for (const [key, cell] of Object.entries(cells)) {
       const real = state?.[fields[key]], kept = noReading(real) ? lastGood[meta.viewer?.kind === 'owner' ? 'owner' : 'public'][key] : null;
       // 用上次的有效读数时，状态按那次采样的时刻算（“几点的状态：到今天几点”），不当成现在的

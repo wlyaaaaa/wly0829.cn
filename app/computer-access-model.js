@@ -262,6 +262,7 @@ export function canRetryVerification(result) {
 // waits for create when necessary, and suppresses the old verification response.
 export function createGrantAttempt({ requestId, body, api, onCreated, onVerificationStarted = () => {}, existing = false }) {
   let createdPromise, current, cancelled = false, code = "", cancelPromise, factorSubmitted = false;
+  let cancelSubmitted = false;
   const rejectedBeforeCreation = failure => new Set([
     "public_state_changed", "public_totp_cooldown", "public_totp_anonymous_paused", "public_totp_not_ready",
     "public_duration_total_exceeds_72_hours", "personal_access_duration_hours_invalid",
@@ -279,6 +280,7 @@ export function createGrantAttempt({ requestId, body, api, onCreated, onVerifica
   });
   return {
     get factorSubmitted() { return factorSubmitted; },
+    get cancelSubmitted() { return cancelSubmitted; },
     async run(input) {
       code = input;
       createdPromise = existing ? api(`/requests/${encodeURIComponent(requestId)}`)
@@ -286,7 +288,8 @@ export function createGrantAttempt({ requestId, body, api, onCreated, onVerifica
       try { current = await createdPromise; }
       catch (failure) {
         code = "";
-        if (!existing && rejectedBeforeCreation(failure)) return cancelled ? null : rejectedResult(failure);
+        if (cancelled) return null;
+        if (!existing && rejectedBeforeCreation(failure)) return rejectedResult(failure);
         throw failure;
       }
       onCreated(current);
@@ -306,9 +309,10 @@ export function createGrantAttempt({ requestId, body, api, onCreated, onVerifica
         });
         return cancelled ? null : result;
       } catch (failure) {
+        if (cancelled) return null;
         if (!["public_request_temporarily_busy", "public_request_rate_limited"].includes(failure?.data?.error)) throw failure;
         factorSubmitted = false;
-        return cancelled ? null : { ...rejectedResult(failure), state: "pending", request_created: true };
+        return { ...rejectedResult(failure), state: "pending", request_created: true };
       }
     },
     cancel() {
@@ -321,7 +325,8 @@ export function createGrantAttempt({ requestId, body, api, onCreated, onVerifica
           if (!existing && rejectedBeforeCreation(failure)) return rejectedResult(failure, true);
           throw failure;
         }
-        if (["failed", "expired", "cancelled", "succeeded", "partial"].includes(prepared.state)) return prepared;
+        if (["failed", "expired", "cancelled", "succeeded", "partial"].includes(prepared.state) || !prepared.csrf_token) return prepared;
+        cancelSubmitted = true;
         return api(`/requests/${encodeURIComponent(prepared.request_id)}/cancel`, { method: "POST", csrf: prepared.csrf_token, body: {} });
       })();
       return cancelPromise;
