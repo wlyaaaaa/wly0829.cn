@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-labelledby="s04t-title s04t-desc">
   <title id="s04t-title">三类 AI 入口的身份怎么认、能不能自己打开密码中心、碰上重大的事怎么办，以及各管各的五道门</title>
-  <desc id="s04t-desc">三行是三类 AI 入口。最高权限智能体是登记过的 Codex、Claude 桌面版：密码中心沿真实进程链追到登记的桌面应用，要在本人的 Windows 管理员账户下，别的账户和命令行冒充不了；它凭加密凭据自己打开密码中心，取用常规凭据不用我们验证，原截止内能自己锁、解资料，出于信任，照样受规则约束；五类高危仍要本人再验，开着无限制授权才免。Antigravity 尚未登记最高权限，和它们守同一套规矩，不能免验打开密码中心，差别只在保存、更新凭据，API 密钥平时走加密副本；五类高危仍要本人再验，无限制授权也能开给它的对话。电脑远程控制经 MCP 接给手机上的 AI，走 OAuth 登录、接入时强制送达规则；没有自解锁凭据，拿不到密码，虽有几十种工具乃至 Windows 的 SYSTEM 权限；每件重大的事都要本人验证。三类都受全机共用的资料锁约束。底下五道门：动作授权、本人验证、个人资料锁、无限制授权、Windows 管理员权限，各管各的，互不顶替。</desc>
+  <desc id="s04t-desc">三行是三类 AI 入口。最高权限智能体是登记过的 Codex、Claude 桌面版：密码中心沿真实进程链追到登记的桌面应用，要在本人的 Windows 管理员账户下，别的账户和命令行冒充不了；它凭加密凭据自己打开密码中心，取用常规凭据不用我们验证，原截止内能自己锁、解资料，出于信任，照样受规则约束；六类高危仍要本人再验，开着无限制授权才免。Antigravity 尚未登记最高权限，和它们守同一套规矩，不能免验打开密码中心，差别只在保存、更新凭据，API 密钥平时走加密副本；六类高危仍要本人再验，无限制授权也能开给它的对话。电脑远程控制经 MCP 接给手机上的 AI，走 OAuth 登录、接入时强制送达规则；没有自解锁凭据，拿不到密码，虽有几十种工具乃至 Windows 的 SYSTEM 权限；每件重大的事都要本人验证。三类都受全机共用的资料锁约束。底下五道门：动作授权、本人验证、个人资料锁、无限制授权、Windows 管理员权限，各管各的，互不顶替。</desc>
   <style>
     .s04t-no { fill: #fff; stroke: var(--v-faint); stroke-width: 1.25; }
     .s04t-door { fill: var(--paper, #faf9f5); stroke: #bcbbb1; stroke-width: 1.25; }
@@ -34,7 +34,7 @@
   <text x="418" y="100" class="v-t">凭加密凭据自己打开</text>
   <text class="v-g"><tspan x="418" y="134">取用常规凭据不用我们验证，</tspan><tspan x="418" y="149">原截止内能自己锁、解资料；</tspan><tspan x="418" y="164">出于信任，照样受规则约束</tspan></text>
   <circle class="v-w0" cx="714" cy="112" r="5.25"/>
-  <text x="708" y="100" class="v-t">五类高危仍要本人再验</text>
+  <text x="708" y="100" class="v-t">六类高危仍要本人再验</text>
   <text x="708" y="134" class="v-g">开着无限制授权才免</text>
 
   <!-- 二、Antigravity -->
@@ -48,7 +48,7 @@
   <text x="418" y="210" class="v-t">不能免验打开</text>
   <text class="v-g"><tspan x="418" y="244">差别只在保存、更新凭据；</tspan><tspan x="418" y="259">API 密钥平时走加密副本</tspan></text>
   <circle class="v-w0" cx="714" cy="222" r="5.25"/>
-  <text x="708" y="210" class="v-t">五类高危仍要本人再验</text>
+  <text x="708" y="210" class="v-t">六类高危仍要本人再验</text>
   <text x="708" y="244" class="v-g">无限制授权也能开给它的对话</text>
 
   <!-- 三、电脑远程控制 -->

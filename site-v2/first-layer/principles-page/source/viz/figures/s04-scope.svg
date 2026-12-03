@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 500" width="680" height="500" role="img" aria-labelledby="s04s-title s04s-desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 520" width="680" height="520" role="img" aria-labelledby="s04s-title s04s-desc">
   <title id="s04s-title">开无限制授权时个人资料一起解锁，只开个人资料不带出无限制授权</title>
-  <desc id="s04s-desc">左边只开个人资料：浅绿竖带盖住这个对话、别的对话、别的 AI 和电脑 MCP 等远程入口，共用一个截止，到点一起锁回；不带出无限制授权，五类高危仍要再验本人。右边开无限制授权：同一次验证，绿边横条只横在这个对话上，竖带也一起盖住所有入口；别的对话和远程入口读得到资料，但不继承这次授权。授权到期或撤回，后台的活立即叫停，资料不跟着锁，到资料截止才锁回，截止取原来资料期和这次授权截止里晚的那个。关机、断电或重启时资料立即锁回，授权也到期。底下列出只开个人资料时仍要再验本人的五类事，清单外的照同一标准判。</desc>
+  <desc id="s04s-desc">左边只开个人资料：浅绿竖带盖住这个对话、别的对话、别的 AI 和电脑 MCP 等远程入口，共用一个截止，到点一起锁回；不带出无限制授权，六类高危仍要再验本人。右边开无限制授权：同一次验证，绿边横条只横在这个对话上，竖带也一起盖住所有入口；别的对话和远程入口读得到资料，但不继承这次授权。授权到期或撤回，后台的活立即叫停，资料不跟着锁，到资料截止才锁回，截止取原来资料期和这次授权截止里晚的那个。关机、断电或重启时资料立即锁回，授权也到期。底下列出只开个人资料时仍要再验本人的六类：批量导出或成批外发私人资料和聊天记录；银行卡信息，支付密码、网银密码和 Windows 登录密码；改验证或恢复方式、增减受信任的 AI、改授权设置，卸载或改松密码中心和资料锁；取 BitLocker 恢复密钥原文；GitHub 删库、转移和私有改公开；成批删除散在各处、人不好找的重要个人原件。清单外的新情况照同一标准判。</desc>
   <style>
     .s04s-bar { fill: #fff; stroke: var(--v-we); stroke-width: 1.5; }
     .s04s-guide { fill: none; stroke: var(--v-faint); stroke-width: 1.25; stroke-dasharray: 2 4; stroke-linecap: round; }
@@ -25,7 +25,7 @@
   <text x="235" y="117" class="v-g" text-anchor="middle">不带出无限制授权</text>
   <rect class="v-fill-we" x="178" y="130" width="114" height="110" rx="6"/>
   <path class="v-l" d="M156,158 H316 M156,212 H316"/>
-  <text x="235" y="149" class="v-g" text-anchor="middle">五类高危要再验本人</text>
+  <text x="235" y="149" class="v-g" text-anchor="middle">六类高危要再验本人</text>
   <circle class="v-w0" cx="235" cy="158" r="5"/>
   <circle class="v-w" cx="178" cy="240" r="6"/>
   <circle class="v-p" cx="292" cy="240" r="6"/>
@@ -38,7 +38,7 @@
   <rect class="v-fill-we" x="376" y="130" width="230" height="110" rx="6"/>
   <path class="v-l" d="M350,158 H652 M350,212 H652"/>
   <path class="s04s-bar" d="M385,149 H481 A9,9 0 0 1 481,167 H385 A9,9 0 0 1 385,149 Z"/>
-  <text x="433" y="162" class="v-g" text-anchor="middle">五类高危也免验</text>
+  <text x="433" y="162" class="v-g" text-anchor="middle">六类高危也免验</text>
   <path class="s04s-guide" d="M490,172 V189 M490,207 V233"/>
   <text x="451" y="203" class="v-g" text-anchor="middle">读得到资料；不继承这次授权</text>
   <circle class="v-w" cx="376" cy="240" r="6"/>
@@ -52,9 +52,9 @@
   <text x="606" y="278" class="v-g" text-anchor="middle">截止取原来资料期和</text>
   <text x="606" y="293" class="v-g" text-anchor="middle">这次授权截止里晚的</text>
 
-  <!-- 只开个人资料时仍要再验本人的五类 -->
+  <!-- 只开个人资料时仍要再验本人的六类 -->
   <path class="v-sep" d="M28,318 H652"/>
-  <text x="28" y="346" class="v-t v-t--b">只开个人资料时，这五类仍要再验本人</text>
+  <text x="28" y="346" class="v-t v-t--b">只开个人资料时，这六类仍要再验本人</text>
   <text x="252" y="346" class="v-g">开着无限制授权才免</text>
   <g class="v-t">
     <circle class="v-w0" cx="34" cy="368" r="4"/>
@@ -67,6 +67,8 @@
     <text x="48" y="432">取 BitLocker 恢复密钥原文</text>
     <circle class="v-w0" cx="34" cy="448" r="4"/>
     <text x="48" y="452">GitHub 删库、转移和私有改公开</text>
+    <circle class="v-w0" cx="34" cy="468" r="4"/>
+    <text x="48" y="472">成批删除散在各处、人不好找的重要个人原件</text>
   </g>
-  <text x="28" y="482" class="v-g">清单外的新情况照同一标准判：外人借 AI 一句话能做成、自己点几下做不到，做了又追不回或能留后门。</text>
+  <text x="28" y="502" class="v-g">清单外的新情况照同一标准判：外人借 AI 一句话能做成、自己点几下做不到，做了又追不回或能留后门。</text>
 </svg>

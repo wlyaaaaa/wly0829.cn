@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 504" width="1000" height="504" role="img" aria-labelledby="s04-walls-title s04-walls-desc">
   <title id="s04-walls-title">挡在哪一层</title>
-  <desc id="s04-walls-desc">六种情况下，小点都停在第一道墙前。手机丢了：重启要输混合主密码，不认人脸和蓝牙，SIM 卡有 PIN；关机也要密码，定时开机联网，我们下令后一联网就抹掉。电脑关着被拿走：整盘 BitLocker，开机密码谁也不知道。电脑开着被人坐上去：资料没解锁就还锁着，解锁了五类高危仍要再验，一重启资料解锁和授权全到期。拿手机号、邮箱找回 Google、微软账号：没绑手机号和邮箱，要账号密码加第二道验证。探测公网入口：通到电脑的入口都要凭证，解锁电脑、改锁另输动态码，出事在手机上一键锁电脑、收回授权。U 盘丢了：BitLocker。实心绿墙表示这条路上一定会遇到的防护，空心旁注表示有条件才发生的事。最右侧是受保护的数据，最后一份在离线冷备盘里。</desc>
+  <desc id="s04-walls-desc">六种情况下，小点都停在第一道墙前。手机丢了：重启要输混合主密码，不认人脸和蓝牙，SIM 卡有 PIN；关机也要密码，定时开机联网，我们下令后一联网就抹掉。电脑关着被拿走：整盘 BitLocker，开机密码谁也不知道。电脑开着被人坐上去：资料没解锁就还锁着，解锁了六类高危仍要再验，一重启资料解锁和授权全到期。拿手机号、邮箱找回 Google、微软账号：没绑手机号和邮箱，要账号密码加第二道验证。探测公网入口：通到电脑的入口都要凭证，解锁电脑、改锁另输动态码，出事在手机上一键锁电脑、收回授权。U 盘丢了：BitLocker。实心绿墙表示这条路上一定会遇到的防护，空心旁注表示有条件才发生的事。最右侧是受保护的数据，最后一份在离线冷备盘里。</desc>
   <defs>
     <g id="s04-first-wall">
       <rect class="v-w" x="305" y="-24" width="8" height="48" rx="4"/>
@@ -44,7 +44,7 @@
     <path class="v-l" d="M224 0h69"/><circle class="v-p s4-traveler" cx="293" cy="0" r="5.2"/>
     <use href="#s04-first-wall"/>
     <text x="336" y="-3" class="s4-cell">资料没解锁就还锁着</text>
-    <text x="336" y="16" class="s4-small">解锁了，五类高危仍要再验</text>
+    <text x="336" y="16" class="s4-small">解锁了，六类高危仍要再验</text>
     <path class="v-l s4-aside-line" d="M542 0h44"/><circle class="v-w0" cx="592" cy="0" r="5"/>
     <text class="s4-sub"><tspan x="610" y="-4">一重启，资料解锁</tspan><tspan x="610" y="17">和授权全到期</tspan></text>
   </g>
