@@ -9,6 +9,8 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "local-secret-broker",
   "buttonArt": {
+    "去〔备份与恢复〕（分块首格）": ["button-02-02.compressed.webp", "6.75rem"],
+    "去〔AI 百工谱〕项目页（分块首格）": ["button-02-03.compressed.webp", "6.7028rem"],
     "看实况 · 无限制授权": ["live-unrestricted-v2.compressed.webp", "8.9847rem"],
     "看实况 · 装到哪一版": ["live-installed-v2.compressed.webp", "9.2667rem"],
     "看实况 · 副本各在哪里": ["live-copies-v3.compressed.webp", "8.8891rem"],
@@ -1486,3 +1488,13 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
   :is(#限时通行证-01, #密码存根-01) .picture-actions > a:first-child { order: -2; }
   :is(#限时通行证-01, #密码存根-01) .picture-actions > a:last-child { order: -1; }
 ` }));
+
+if (document.body.dataset.page === "限时通行证") {
+  const art = window.PROJECT_CONFIG.buttonArt;
+  art["去〔AI 百工谱〕项目页"] = art["去〔AI 百工谱〕项目页（分块首格）"];
+}
+
+if (document.body.dataset.page === "密码存根") {
+  const art = window.PROJECT_CONFIG.buttonArt;
+  art["去〔备份与恢复〕"] = art["去〔备份与恢复〕（分块首格）"];
+}
