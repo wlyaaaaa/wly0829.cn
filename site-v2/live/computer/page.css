@@ -223,6 +223,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 20px;
   }
+  .page--computer .vz-chip-cell[data-key="ccd"] .vz-chip-cell__k { overflow-wrap: normal; }
 }
 @media (max-width: 720px) {
   .page--computer .chart__head:has(.vz-reading__caption) { display: block; }
