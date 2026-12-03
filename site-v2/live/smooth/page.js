@@ -113,6 +113,8 @@
     const undercount = short.length === 1 ? `${short[0]}可能少算` : '';
     const detail = [played, breakdown, notMeasured, undercount].filter(Boolean).join('，');
     const warnings = [];
+    const powerGap = U.sp(data.cpu_power_gap?.text);
+    if (powerGap) warnings.push('近 24 小时功耗记录：' + powerGap);
     if (!fg && (data.game_status || hardwareStatus) && !U.offline?.()) warnings.push('电脑记录工具这会儿没报上前台是哪个程序');
     if (frameWarn) warnings.push('没读到帧率的这段时间量不了游戏画面卡，卡了几次可能少算');
     if (h?.at && !complete && !U.offline?.()) warnings.push('前台程序的记录中间断了一段，那段时间玩没玩游戏、画面卡没卡不知道');
