@@ -104,9 +104,10 @@
     // 第三项写 'time' 的是时刻，照别的时刻列写成“11-23 19:59”，不露原始时间串
     'agents/skill_coverage': [['host', 'AI'], ['last_skill', '最近一次用技能', 'time'], ['completed', '账本记到', 'time'], ['state_text', '状态']],
     'phone-collector/daily': dailyCounts,
+    // 窄屏表头换行时保留完整的“次数”“未知”“中位数”和“时刻”。
     'wly0829.cn/dwell': [
-      ['page', '页面'], ['observed_seconds', '停留秒数'], ['samples', '有时长的次数'],
-      ['unknown_opens', '时长未知的次数'], ['median_seconds', '时长中位数（秒）'], ['last_report_at', '最后回传时刻'],
+      ['page', '页面'], ['observed_seconds', '停留秒数'], ['samples', '有时长的次\u2060数'],
+      ['unknown_opens', '时长未\u2060知的次\u2060数'], ['median_seconds', '时长中\u2060位\u2060数（秒）'], ['last_report_at', '最后回传时\u2060刻'],
     ],
     'wly0829.cn/speed': [['group', '地点和运营商'], ['ttfb', '首字节'], ['dom', '页面就绪'], ['load', '加载完成']],
     'wly0829.cn/crawlers': [['ua', '爬虫'], ['requests', '请求数'], ['dates', '日期']],
@@ -495,7 +496,9 @@
       U.html($('record-note'), knowledge ? `<span class="record-veil__tag"><b>${esc(`这里是${n == null ? '' : ` ${n.toLocaleString('zh-CN')} 条`}关于${name}的认识`)}</b><span>本人版能看到全部，所以不予展示</span></span>` : esc(`${name}的原文仅本人可见。`));
       return;
     }
-    U.html($('record-note'), [d.note && text(d.note), ...extra].filter(Boolean).join(wechatArchive ? '<br>' : ' · '));
+    const note = d.note && text(d.note);
+    const reading = pageDwell && note ? note.replace('否则算未知。', '否则算<span class="live-unit">未知。</span>') : note;
+    U.html($('record-note'), [reading, ...extra].filter(Boolean).join(wechatArchive ? '<br>' : ' · '));
   }
   function projectRecordTable(data, ordered) {
     const A = window.ProjectAdditions;
@@ -581,6 +584,7 @@
         if (key === 'dates' && value && !Array.isArray(value) && typeof value === 'object')
           value = Object.keys(value).sort().map(day => day.replace(/^\d{4}-(\d\d)-(\d\d)$/, (_, m, d) => `${+m}月${+d}日`)).join('、');
         if (Array.isArray(value)) value = value.join('、');
+        if (pageDwell && key === 'observed_seconds' && r.samples === 0) value = '—';
         if (pageDwell && key.endsWith('_seconds') && Number.isFinite(value)) value = Number(value.toFixed(2));
         if (pageDwell && (value == null || value === '')) value = '—';
         if (typeof value === 'string' && (key.endsWith('_at') || key === 'through' || kind === 'time')) value = format(value);
