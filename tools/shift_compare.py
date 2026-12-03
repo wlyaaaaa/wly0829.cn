@@ -1,4 +1,4 @@
-"""离线逐页比较两份已组装网站的访客画面。"""
+"""逐页比较两份已组装网站的访客画面；缺固定回包时从公网访客接口补齐。"""
 import argparse
 import base64
 import hashlib
@@ -8,9 +8,13 @@ import mimetypes
 import re
 import time
 from collections import deque
+from datetime import datetime
+from http.client import HTTPException
 from pathlib import Path
 from threading import Event, Thread
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+from zoneinfo import ZoneInfo
 
 import psutil
 from PIL import Image
@@ -152,11 +156,15 @@ class Replay:
             parsed = urlsplit(target)
             query = urlencode(sorted((k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k != 'opened'))
             target = parsed._replace(query=query).geturl()
+        public_read = req.method == 'GET' and target.startswith(LIVE) and req.resource_type in ('xhr', 'fetch')
         if packet := self.packets.get(target):
             if packet['status'] in (202, 429) or packet['status'] >= 500:
-                self.missing.add(f"固定回包 HTTP {packet['status']} {urlsplit(target).path}")
+                self.missing.add(target if public_read else f"固定回包 HTTP {packet['status']} {urlsplit(target).path}")
             headers = {**packet['headers'], 'access-control-allow-origin': '*'}
             return route.fulfill(status=packet['status'], headers=headers, body=base64.b64decode(packet['body']))
+        if public_read:
+            self.missing.add(target)
+            return route.fulfill(status=404)
         if req.resource_type in ('document', 'stylesheet', 'script', 'font', 'image', 'media', 'xhr', 'fetch'):
             if (local or target.startswith((LIVE, MCP, SITE + '/')) or '.oss.aliyuncs.com' in parts.netloc):
                 if not parts.path.endswith(('/favicon.ico', '/live/_fallback.json')):
@@ -361,10 +369,8 @@ class CaptureGate:
                 return cpu
 
 
-def capture(browser, dist, routes, out, objects, packets, clock, fingerprint, gate):
-    out.mkdir()
+def capture(browser, dist, rows, out, objects, packets, clock, gate):
     began = time.monotonic()
-    rows = [scene_row(route, view) for view in VIEWS for route in routes]
     pending = deque(rows)
     version = dist.identity['release_id']
     source = dist.identity.get('source_commit', 'Unknown')
@@ -409,13 +415,61 @@ def capture(browser, dist, routes, out, objects, packets, clock, fingerprint, ga
         if not row['ok']:
             print(f"未拍全 {row['path']} {width}×{height} {row.get('error', '')} 缺资源或回包 {len(row['missing'])}", flush=True)
         if not any((other['width'], other['height']) == (width, height) for other in pending):
-            print(f'{width}×{height} 完成 {len(routes)} 个场景', flush=True)
+            print(f'{width}×{height} 完成', flush=True)
     if read(dist.root / 'release-identity.json') != dist.identity:
         raise RuntimeError(f'拍摄期间成品已换版：{dist.root}')
     elapsed = round(time.monotonic() - began, 2)
-    save(out / 'capture.json', dict(version=version, source=source, fixture=fingerprint, browser=browser.version,
-                                   seconds=elapsed, rows=rows, session_kind='local_render', busy_ok=gate.busy_ok))
     print(f"场景 {len(rows)} · 完整 {sum(row['ok'] for row in rows)} · 拍摄 {elapsed:.2f} 秒", flush=True)
+    return dict(version=version, source=source, browser=browser.version, seconds=elapsed,
+                rows=rows, session_kind='local_render', busy_ok=gate.busy_ok)
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def get_public_packet(opener, url):
+    request = Request(url, headers={'X-Wly-View': 'public', 'Origin': SITE, 'Accept': 'application/json'})
+    try:
+        with opener.open(request, timeout=8) as response:
+            raw = response.read()
+            body = json.loads(raw)
+            if (response.status != 200 or body.get('data') is None or body.get('error') or body.get('q') == 'warming'
+                    or (body.get('viewer') or {}).get('kind') != 'public' or response.headers.get('X-Live-Source') == 'oss'):
+                return None
+            headers = {k.lower(): v for k, v in response.headers.items()
+                       if k.lower() in ('content-type', 'date', 'etag', 'access-control-expose-headers')
+                       or k.lower().startswith('x-live-')}
+            return dict(status=200, headers=headers, body=base64.b64encode(raw).decode('ascii'))
+    except (OSError, HTTPException, ValueError, AttributeError):
+        return None
+
+
+def fill_packets(path, packets, runs, retake):
+    opener = build_opener(NoRedirect())
+    added, attempted = {}, set()
+    while True:
+        gaps = [(row['key'], url) for run in runs for row in run['rows']
+                for url in row['missing'] if url.startswith(LIVE)]
+        todo = {url for _, url in gaps} - attempted
+        if not todo:
+            break
+        attempted.update(todo)
+        batch = set()
+        for url in sorted(todo):
+            if packet := get_public_packet(opener, url):
+                packets[url] = packet
+                added[url] = datetime.now(ZoneInfo('Asia/Shanghai')).isoformat(timespec='seconds')
+                batch.add(url)
+        if not batch:
+            break
+        save(tmp := path.with_suffix('.tmp'), packets)
+        tmp.replace(path)
+        keys = {key for key, url in gaps if url in batch}
+        print(f'固定回包补上 {len(batch)} 个 · 重拍 {len(keys)} 对场景', flush=True)
+        retake(keys)
+    return added, sorted(attempted - added.keys())
 
 
 def select_routes(value, old, new):
@@ -437,13 +491,14 @@ def main():
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--pages', required=True, help='逗号分隔的本站路径、@路径文件或 all')
     parser.add_argument('--pause-file', type=Path, help='标记文件存在时暂停新场景，删除后继续')
+    parser.add_argument('--no-fill', action='store_true', help='只离线回放，不联网或改固定回包')
     parser.add_argument('--busy-ok', action='store_true',
                         help='CPU 满载或正在组装时也拍，逐场景照记读数；对出差异的页另用默认模式重拍再判')
     args = parser.parse_args()
     old, new = Dist(args.old), Dist(args.new)
     routes = select_routes(args.pages, old, new)
-    clock_bytes, packet_bytes = ((args.fixture / name).read_bytes() for name in ('clock.json', 'public.json'))
-    fingerprint = hashlib.sha256(clock_bytes + b'\0' + packet_bytes).hexdigest()
+    packet_path = args.fixture / 'public.json'
+    clock_bytes, packet_bytes = (args.fixture / 'clock.json').read_bytes(), packet_path.read_bytes()
     packets, clock = json.loads(packet_bytes), json.loads(clock_bytes)
     args.out.mkdir(parents=True, exist_ok=False)
     before, after = args.out / 'old', args.out / 'new'
@@ -453,11 +508,36 @@ def main():
             args=['--disable-sync', '--disable-background-networking', '--enable-unsafe-swiftshader',
                   '--disable-gpu-compositing', '--disable-lcd-text'])
         try:
-            capture(browser, old, routes, before, new.objects | old.objects, packets, clock, fingerprint, gate)
-            capture(browser, new, routes, after, old.objects | new.objects, packets, clock, fingerprint, gate)
+            inputs = ((old, before, new.objects | old.objects), (new, after, old.objects | new.objects))
+            for _, out, _ in inputs:
+                out.mkdir()
+            runs = [capture(browser, dist, [scene_row(r, v) for v in VIEWS for r in routes],
+                            out, objects, packets, clock, gate) for dist, out, objects in inputs]
+
+            def retake(keys):
+                for run, (dist, out, objects) in zip(runs, inputs):
+                    rows = [scene_row(r['path'], (r['width'], r['height'])) for r in run['rows'] if r['key'] in keys]
+                    shot = capture(browser, dist, rows, out, objects, packets, clock, gate)
+                    run['seconds'] = round(run['seconds'] + shot['seconds'], 2)
+                    renewed = {r['key']: r for r in rows}
+                    run['rows'] = [renewed.get(r['key'], r) for r in run['rows']]
+
+            added, missing = ({}, []) if args.no_fill else fill_packets(packet_path, packets, runs, retake)
+            fingerprint = hashlib.sha256(clock_bytes + b'\0' + packet_path.read_bytes()).hexdigest()
+            for run, (_, out, _) in zip(runs, inputs):
+                save(out / 'capture.json', dict(run, fixture=fingerprint, fixture_clock=clock,
+                                               fixture_added=added, fixture_unfilled=missing))
         finally:
             browser.close()
-    return compare(before, after, args.out)
+    result = compare(before, after, args.out)
+    if added or missing:
+        with (args.out / 'compare.md').open('a', encoding='utf8') as report:
+            print(f'\n## 固定回包补齐\n\n回放时钟 {clock} 保持不变；补取的回包采集更晚。', file=report)
+            for url, at in [*added.items(), *((url, None) for url in missing)]:
+                print(f'- {"补上：" + at if at else "还缺："} `{url}`', file=report)
+            if len(added) + len(missing) >= 20:
+                print('\n缺项较多，建议整份重拍。', file=report)
+    return result
 
 
 if __name__ == '__main__':
