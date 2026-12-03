@@ -27,6 +27,13 @@
 .cl-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 2.42fr); }
 .cl-col { min-width: 0; padding: 22px 28px; }
 .cl-col + .cl-col { border-left: 1px solid var(--hair); }
+/* 只有一句说明时，左栏的底色跟内容收短，走势图留在原来的列。 */
+.cl-bottom:has(#cleanup-rules > .cl-sub:only-child) { background: none; box-shadow: none; }
+.cl-bottom:has(#cleanup-rules > .cl-sub:only-child) > .cl-col {
+  border: 0; border-radius: 20px; background: rgb(255 255 255 / .5);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .7), 0 1px 2px rgb(40 40 30 / .03);
+}
+.cl-bottom:has(#cleanup-rules > .cl-sub:only-child) > :first-child { align-self: start; }
 .cl-k { margin: 0 0 10px; font-size: 15px; line-height: 22px; font-weight: 700; color: var(--ink); }
 .cl-big { margin: 4px 0 8px; font-size: 68px; line-height: 1; font-weight: 800; letter-spacing: -.02em; color: #00A650; font-variant-numeric: tabular-nums; }
 .cl-sub { margin: 0; font-size: 13.5px; line-height: 21px; color: var(--muted); }
