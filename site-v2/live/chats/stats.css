@@ -67,6 +67,7 @@ body.chats-board.page--chats #recent-list { grid-template-columns: minmax(0, 1fr
 .chat-quota[hidden] { display: none; }
 .chat-quota__cell { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: baseline; align-content: center; gap: 0 7px; min-height: 50px; padding: 10px 18px; border: 1px solid rgb(20 20 19 / .06); border-radius: 18px; background: rgb(255 255 255 / .72); box-shadow: 0 6px 18px rgb(20 20 19 / .04); font: inherit; font-size: 13.5px; line-height: 20px; color: #5f5d57; text-align: left; }
 .chat-quota__cell b { font-size: 15px; font-weight: 600; color: var(--ink); }
+.chat-quota__cell > b::after { content: "·"; margin-inline-start: 7px; font-size: 13.5px; font-weight: 400; color: #5f5d57; }   /* 软件名和第一段之间的点（M1578） */
 .chat-quota__dot { align-self: center; width: 9px; height: 9px; border-radius: 50%; background: #9fd3b6; }
 .chat-quota__cell[data-state="unknown"] .chat-quota__dot { background: #c9c8c2; }
 .chat-quota__cell[data-state="denied"] { border-color: rgb(227 151 115 / .45); background: #fff2e9; }
@@ -82,10 +83,11 @@ button.chat-quota__cell:is(:hover, :focus-visible), button.chat-quota__cell[aria
   }
   .chat-quota__cell { grid-template-columns: auto minmax(0, 1fr) auto; }
   .chat-quota__text { grid-column: 2 / -1; grid-row: 2; }
+  .chat-quota__cell > b::after { content: none; }
   .chat-quota__cell > .more__chev { grid-column: 3; grid-row: 1; }
 }
 /* LINK1125：今天、近 7 天第一行后面“干了 X 小时 ›”“自动任务另跑了 N 轮 ›”，字照这一行，只多一个“›” */
-.chat-counts .chat-stat-piece { white-space: nowrap; } .chat-counts .chat-stat-link { color: inherit; text-decoration: none; }
+.chat-counts .chat-stat-link { color: inherit; text-decoration: none; }
 .chat-counts .chat-stat-link:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
 .chat-counts .chat-stat-link strong { margin: 0 2px 0 4px; }
 /* 帮手那一行：标签长（“额度用完 · 5 小时额度 · 预计 01:21 恢复”）时标签自己在右边折行，不把帮手名挤成半截 */
