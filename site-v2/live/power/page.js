@@ -158,7 +158,8 @@
   } });
   function groups() {
     const d = data, s = d?.summary, ac = d?.ac, rails = d?.rails, five = d?.five_volt, carbon = d?.carbon;
-    const scene = d?.scenes?.length ? [...d.scenes].sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1))[0] : null;
+    const scene = d?.scenes?.filter(r => Number.isFinite(r.kwh)).sort((a, b) => b.kwh - a.kwh)[0];
+    const scenesEmpty = !!d && !scene && !d.periods?.some(r => Number.isFinite(r.kwh));
     const app = d?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1))[0];
     const gameSeries = d?.efficiency?.series?.find(s => s.id === 'efficiency'), game = gameSeries ? C.sum(gameSeries) : null;
     const gameFigure = (key, label, value) => ({ ...fig(key, label, value, '帧/千焦耳'), text: value == null ? undefined : String(+value.toFixed(1)), gap: key === 'efficiency' ? readingNote(blockMeta(d, 'efficiency'), '游戏能效', value != null) : '' });
@@ -197,7 +198,9 @@
         },
       }, !!(d?.power || d?.days || s)),
       group({ key: 'scenes', name: '用电场景与峰谷', pic: '/live/img/use-where.webp', palette: ['blue', 'apricot'],
-        line: scene ? `近 24 小时${window.LiveUI.sp(scene.label)}耗电最多` : '近 24 小时按场景、峰谷分开看',
+        noReadings: scenesEmpty,
+        line: scenesEmpty ? off() ? window.LiveUI.offlineCardText() : '场景和峰谷这一轮没读到，下一轮补上。'
+          : scene ? `近 24 小时${window.LiveUI.sp(scene.label)}耗电最多` : '近 24 小时按场景、峰谷分开看',
         figures: [fig('scene', scene?.label || '最多的场景', scene?.kwh, 'kWh', scene, 'kwh'), ...['peak', 'valley'].map((key) => { const r = d?.periods?.find((r) => r.id === key); return fig(key, key === 'peak' ? '峰时' : '谷时', r?.kwh, '度', r, 'kwh'); })],
         build: (el) => ranks(el, [
           { key: 'scenes', title: '近 24 小时，电用在哪类场景', rows: () => { const list = data?.scenes; const total = list?.length && list.every((r) => r.kwh != null && !S.partial(r, 'kwh')) ? list.reduce((a, r) => a + r.kwh, 0) : null; return list?.map((r) => ({ ...row(r.id, r.label, r.kwh, 'kWh', total > 0 && r.kwh != null ? `${Math.round(r.kwh / total * 100)}%` : '', r, 'kwh'), hue: V.categoryHues[r.id] || 'stone' })) ?? null; } },
@@ -207,7 +210,7 @@
           const scenes = sum(data?.scenes), periods = sum(data?.periods), diff = scenes != null && periods != null ? periods - scenes : null;
           return '峰时 08–22 点；谷时 22–08 点。' + (diff > 0.05 ? `场景按前台程序分类合计 ${scenes.toFixed(2)} 度，峰谷按整机合计 ${periods.toFixed(2)} 度，差的 ${diff.toFixed(2)} 度没归到哪类场景。` : '');
         }),
-      }, !!(d?.scenes || d?.periods)),
+      }, !!d),
       group({ key: 'apps', name: '耗电应用', pic: '/live/img/head-apps.webp', palette: ['violet', 'blue'],
         line: app ? typeof appName(app) === 'object' ? window.LiveUI.sp(appName(app)) : `${window.LiveUI.sp(appName(app))}排在最前` : '按程序前台时段分摊部件能耗',
         figures: [{ ...fig('energy', appName(app) || '最多的应用', app?.kwh, 'kWh', app, 'kwh'), label: appName(app) || '最多的应用', text: app?.kwh == null ? '—' : S.text(app, 'kwh', appEnergy), gap: S.has(app) && app.gap }, fig('avg', '它在前台时的平均功率', app?.avg_w, 'W', app, 'avg_w'), fig('time', '它的前台时长', app?.seconds == null ? null : app.seconds / 3600, '小时', app, 'seconds')],
@@ -248,6 +251,7 @@
     })) }; },
     render(d, meta) {
       data = d; at = meta?.at || d?.window?.to || null; const list = groups(); board.set(list); window.LiveAdaptive?.tail($('board'), list);
+      $('board').querySelector('[data-key="scenes"]')?.classList.toggle('power-scenes-empty', !!list.find(g => g.key === 'scenes')?.noReadings);
       document.querySelectorAll('#board .grp__fv').forEach(v => { const m = /^(至少 )?([\d.]+) 度$/.exec(v.textContent); if (m) v.innerHTML = `${m[1] ? '<small>至少 </small>' : ''}<b>${m[2]}</b><small>度</small>`; });
       if (d?.note?.length) { const U = window.LiveUI; U.html($('hero').querySelector('[data-part="note"]'), [].concat(d.note).map((s) => `<span>${U.esc(U.sp(s).replace(/(\d+(?:\.\d+)?)\s*kWh/g, (_, n) => energy(Number(n))))}</span>`).join('')); }
       S.finish(d, { power: ['summary', 'power', 'days', 'carbon'], scenes: ['scenes', 'periods'], supply: ['ac', 'rails', 'five_volt'] });
