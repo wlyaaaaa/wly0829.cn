@@ -33,6 +33,8 @@
 /* 没好的、AI 约好再核展开后的那几件：不撑最小行高，各件上下等距，跟下面“要你做”同一个节奏（M1786） */
 .page--live #needs [data-part="issue-fold"] .row--preview-note { min-height: 0; padding-block: 8px; }
 .page--live #needs [data-part="issue-fold"] .row--preview-note:first-child { padding-top: 6px; }
+/* 展开着的那一组最后一件下面也画一根分隔线，看得出这一组到哪结束 */
+.page--live #needs [data-part="issue-fold"] .fold.is-open .row--preview-note:last-child { border-bottom: 1px solid var(--hair); }
 .page--live #phone .head__tail { display: inline; white-space: nowrap; }
 .page--live #phone .phone-head-tail { display: inline-block; white-space: nowrap; }
 .page--live #phone [data-part="head"] > .row__sub { display: inline-block; max-width: 100%; text-wrap: pretty; }
