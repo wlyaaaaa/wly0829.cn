@@ -402,7 +402,7 @@
     };
     const drawDaily = () => {
       const slot = state.daily;
-      if (!slot.at && !slot.rows.length && slot.status) U.html(daily, '<p class="site-cut">' + window.ProjectAdditions.readingHtml(slot.status, esc) + '</p>', false);
+      if (!slot.at && !slot.rows.length && slot.status) U.html(daily, '<p class="site-cut">' + window.ProjectAdditions.readingLine(slot.status, '近 7 天来访', esc) + '</p>', false);
       else dailyChart(daily, slot.rows, launch);
       reading(daily, slot);
     };
@@ -410,7 +410,7 @@
       const offset = list.page * first5;
       window.LiveViz.rank(rank, { show: first5, unit: '次', empty: list.total === 0 ? '这段时间没有打开记录' : PENDING }).set(list.rows.slice(offset, offset + first5).map(rankRow));
       const empty = list.total !== 0 && rank.querySelector('.vz-rank__none');
-      if (empty && list.status) empty.innerHTML = window.ProjectAdditions.readingHtml(list.status, esc);
+      if (empty && list.status) empty.innerHTML = window.ProjectAdditions.readingLine(list.status, '被打开最多的页', esc);
       reading(rank, list);
       pager(nav, list, list.total, list.rows.length, list.next, async next => {
         if (next * first5 >= list.rows.length && list.next) {

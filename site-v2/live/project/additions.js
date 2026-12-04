@@ -34,6 +34,11 @@
     }
     return status === U.waitWord || status === U.againWord ? U.waitCell(status) : field(status);
   }
+  // 整块在等（图表区、列表区）：用共用的整块一行，满 10 秒写已等多久，读失败写几秒后再读。
+  function readingLine(status = U.waitWord, name = '', field = U.fieldHtml) {
+    if (status?.[readUntil]) return U.waitLine(U.againWord, name, new Date(status.at).toISOString());
+    return status === U.waitWord || status === U.againWord ? U.waitLine(status, name) : field(status);
+  }
   const changeReadingHtml = issue => readingHtml(!issue || issue === true ? U.waitWord : issue, v => v === '待补读数' ? v : U.waitCell(U.againWord));
   const number = n => n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
   const paragraph = text => text ? `<p class="pj-note">${e(text)}</p>` : '';
@@ -199,7 +204,7 @@
     html(block.viz, card.html + (card.chart ? '<div style="overflow-x:auto"><div data-addition-chart style="min-width:0px"></div></div>' : '') + (card.after || ''));
     if (card.chart) bars(block.viz.querySelector('[data-addition-chart]'), options).set(card.chart);
   }
-  window.ProjectAdditions = { readingStatus, readingHtml, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
+  window.ProjectAdditions = { readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
     cards: (id, proj, viewer, source, stamp) => [batchProgress(source.batches, id, stamp), id === 'agents' && weekly(source.weekly), id === 'career-development' && showcase(proj.showcase), id === 'agents' && agentsMoved(source.corrections, (proj.sections || []).flatMap(s => s.metrics || []), viewer, stamp), id === 'wly0829.cn' && external(source.external, stamp), id === 'pcconfig' && software(source.software, stamp)].filter(Boolean),
   };
 })();
