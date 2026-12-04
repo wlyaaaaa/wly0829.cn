@@ -35,6 +35,8 @@ html:has(.page--task[data-variant="schedule"]) { --task-bg: #dff1f7; --task-tint
   mask-image: linear-gradient(90deg, transparent, #000 16%);
 }
 .page--task[data-variant="schedule"] .task-hero { --task-tint: #cfebf5; }
+/* 定时详情的插画边上用淡蓝光，沿用首卡的飘动。 */
+.page--task[data-variant="schedule"] .task-hero > .card__glow { --glow-pink: 133 180 221; }
 .task-hero h1 { margin: 0 0 7px; font: 800 38px/1.18 var(--sans); overflow-wrap: anywhere; }
 .task-hero .task-phrase { white-space: nowrap; }
 .task-hero p { margin: 4px 0; color: #4d515d; font-size: 15px; line-height: 1.48; overflow-wrap: anywhere; }
@@ -79,6 +81,11 @@ h1 .task-provider { margin-left: .6em; }
 .task-stat dd { margin: 0; font-size: 27px; font-weight: 750; line-height: 1.18; font-variant-numeric: tabular-nums; }
 .task-stat dd[data-unknown] { font-size: 25px; font-weight: 650; color: #545969; }
 .task-stat dd[data-why] { font-size: 19px; }
+.page--task[data-variant="schedule"] .task-stat { display: grid; grid-template-rows: auto auto 1fr; justify-content: stretch; justify-items: center; text-align: center; }
+.page--task[data-variant="schedule"] .task-stat dd:first-of-type { grid-row: 1; }
+.page--task[data-variant="schedule"] .task-stat dt { grid-row: 2; }
+.task-stat dd[data-missing], .task-reading__dash { color: #939daa; }
+.task-stat dd.task-stat__detail { grid-row: 3; color: #6b7080; font-size: 12px; line-height: 1.4; font-weight: 400; }
 /* “已读部分没有出错”合成一句、一行写完，格名已在句子里，不另起一行（主控 11-26 看 07a、07b） */
 .task-stat[data-whole] dt { display: none; }
 .task-stat[data-whole] dd { white-space: nowrap; }

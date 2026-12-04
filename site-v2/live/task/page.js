@@ -242,6 +242,19 @@
   function count(n, exact) {
     return Number.isInteger(n) && n >= 0 && (exact || n > 0) ? `${exact ? '' : '<small>至少 </small>'}${n}<small> 次</small>` : '';
   }
+  const readingDash = '<span class="task-reading__dash">—</span>';
+  function scheduleStats(readings) {
+    return [['total', 'total', '近 7 天'], ['completed', 'success', '完成'], ['failed', 'failure', '没跑成'],
+      ['average', 'average', '平均用时']].map(([name, key, title]) => {
+      const { state, value, reason, samples } = readings?.[name] ?? {};
+      const known = state === 'exact' || state === 'partial';
+      const average = key === 'average';
+      const formatted = !known || !Number.isFinite(value) ? '' : average ? duration(value / 1000) : count(value, true);
+      const number = formatted && !average && state === 'partial' ? '<small>至少 </small>' + formatted : formatted;
+      const note = field(reason, '读数说明') || (average && number && Number.isInteger(samples) && samples > 0 ? `按 ${samples} 次有起止时刻的运行计算` : '');
+      return `<div class="glass task-stat" data-stat="${key}"${key === 'failure' && (!number || value === 0) ? ' data-none' : ''}><dt>${title}</dt><dd${number ? '' : ' data-missing'}>${number || '—'}</dd>${note ? `<dd class="task-stat__detail">${note}</dd>` : ''}</div>`;
+    }).join('');
+  }
   // 后台按全部运行记录算好的统计（runs_summary）：分页以后只拿到最新 50 次，统计照它，不拿已载入的几条重算（M643）
   // 部分完成的轮次（result=warn，M381、M676）：新包单给 warn，unknown 只算真没结果，两个数都直接用；
   // 旧包没有 warn、部分完成还算在 unknown 里：全部轮次都已载入才按已载入的数出来再从 unknown 里减，没载入完又见到部分完成的，只说“没记到结果或部分完成”，不硬拆
@@ -308,9 +321,14 @@
       durations.length || !plan ? '' : running ? '还在跑' : counted.length ? '没记到结束' : ''];
     return { covered, outcome: outcomeTone(null, good.length, bad.length, exact && knownOutcomes), rows: kind === 'pickup' ? [['today', '今天', todayCount], total, success, average] : [total, success, failure, average], coverage };
   }
-  function readNotice(d, coverage, runs, covered) {
+  function readNotice(d, coverage, runs, covered, kind) {
     const from = time(coverage?.from), to = time(coverage?.to);
     const range = valid(from) && valid(to) && from <= to && to <= now ? `记录覆盖 ${stamp(from)} 至 ${stamp(to)}` : '';
+    if (kind === 'schedule') {
+      const history = d.schedule_readings?.history;
+      const gap = history?.state === 'complete' ? '' : `${runs.length ? '其余运行记录' : '运行记录'}：${field(history?.reason, '缺数原因') || readingDash}`;
+      return [esc(range), gap].filter(Boolean).join(' · ');
+    }
     const gap = covered ? '' : runs.length ? '其余运行记录待补读数' : '运行记录待补读数';
     const freshHistory = valid(to) && time(d.runs_at) === to && coverage.reliable !== false && !coverage.gap_reason;
     const reason = range && (text(d.gap).startsWith('最近一次记录于') || freshHistory && U.isReadingCutoff(text(d.gap))) ? '' : field(d.gap, '缺数原因');
@@ -395,13 +413,17 @@
     U.html($('task-acts'), acts, false);
     $('task-acts').hidden = !acts;
   }
-  function nextRuns(d) {
+  function nextRuns(d, kind) {
     const known = Array.isArray(d.upcoming_runs) ? d.upcoming_runs : [];
     if (['disabled', 'paused'].includes(d.state)) return [];
     const scheduled = Object.hasOwn(d, 'next_at') ? d.next_at : d.next;
     const next = Object.hasOwn(d.next_plan ?? {}, 'at') ? d.next_plan.at : scheduled;
     const period = Number(d.next_plan?.period_seconds) * 1000;
     const roll = t => valid(t) && t < now && !offline && period > 0 ? t + Math.ceil((now - t) / period) * period : t;
+    if (kind === 'schedule' && d.schedule_readings && Array.isArray(d.upcoming_runs)) {
+      // 后台已合并同一轮的预计时间和名义时间。
+      return [...new Set(known.map(time).filter(t => valid(t) && (offline || t >= now)))].sort((a, b) => a - b).slice(0, 3);
+    }
     return [...new Set([next, ...known].map(time).map(roll).filter(t => valid(t) && (offline || t >= now)))].sort((a, b) => a - b).slice(0, 3);
   }
   function schedulePrompt(d, kind) {
@@ -481,6 +503,9 @@
     if (!rows.length && kind === 'plan') {
       const summary = quiet !== quietMissing || d.days7?.length ? quiet : '';
       return `<p>${summary || '这段时间的运行记录待补读数'}</p>`;
+    }
+    if (!rows.length && kind === 'schedule') {
+      return d.schedule_readings?.history?.state === 'complete' ? '<p>近 7 天没有运行记录</p>' : '';
     }
     if (!rows.length) return neverRan(d, kind) ? '<p>跑过以后每一次都列在这里</p>' : d.coverage?.complete && Array.isArray(d.runs) && !d.runs.length
       ? '<p>已读区间内没有运行记录</p>' : '<p>这段时间的运行记录待补读数</p>';
@@ -575,7 +600,7 @@
   const bar = U.topbar({ ask: () => task ? `请看实况的任务「${text(task.name)}」，说明怎么跑、最近结果及该关注什么。` : '' });
   const stopChecks = () => { detailWatches.forEach(w => w.stop()); detailWatches = []; };
   function render(d) {
-    const page = pageOf(d), kind = variantOf(d), upcoming = nextRuns(d);
+    const page = pageOf(d), kind = variantOf(d), upcoming = nextRuns(d, kind);
     const { runs, duplicates } = runsOf(page ? { ...d, runs: [...d.runs, ...olderRuns.values()] } : d);
     const cursor = page ? deepCursor !== undefined ? deepCursor : page.next_cursor ?? null : null;
     const cutoff = dayStart(now) - 6 * DAY;
@@ -586,7 +611,7 @@
     document.body.dataset.variant = kind;
     document.body.dataset.scheme = kind === 'plan' ? d.group || 'other' : kind === 'pickup' ? d.illustration_key || ART[d.id] || 'pickup-repair' : 'moon-calendar';
     $('task-body').hidden = false;
-    const { rows, covered, outcome } = metrics(stats, runs, kind);
+    const { rows, covered, outcome } = kind === 'schedule' ? {} : metrics(stats, runs, kind);
     const quiet = quietWeek(d, runs, kind, covered) || (neverRan(d, kind) ? '还没跑过' : '');
     crumbs(d, kind); renderHero(stats, kind, upcoming, kind === 'pickup' && rows[0][2], runs, quiet);
     schedulePrompt(d, kind);
@@ -594,7 +619,7 @@
     $('task-stats').dataset.outcome = kind === 'plan' ? outcome : '';
     // “已读部分没有”要和格名连着读：合成一整句（“已读部分没有出错”）写在一行，格名不再另起一行（主控 11-26 看 07a、07b：原来拆成“已读部分没有／出错”两行）。
     // 出错那格读到的是 0 次（含“已读部分没有出错”）时不上粉色：粉色是有出错时的底色，0 次和“全成功不上色”同一个意思（M779）
-    write($('task-stats'), quiet ? '' : rows.map(([key, label, number, note, reason]) => {
+    write($('task-stats'), kind === 'schedule' ? scheduleStats(d.schedule_readings) : quiet ? '' : rows.map(([key, label, number, note, reason]) => {
       const whole = !number && reason === '已读部分没有', none = key === 'failure' && (whole || number === count(0, true));
       const display = kind === 'plan' && key === 'average' ? keepDuration(number) : number;
       return `<div class="glass task-stat" data-stat="${key}"${whole ? ' data-whole' : ''}${none ? ' data-none' : ''}><dt>${label}</dt><dd${number ? '' : reason ? ' data-unknown data-why' : ' data-unknown'}${note ? ` title="${esc(note)}"` : ''}>${display || esc(whole ? reason + label : reason || '待补读数')}</dd></div>`;
@@ -624,14 +649,16 @@
     const more = cursor || !page && left ? `<button type="button" class="more" data-runs-more${pageLoading ? ' disabled' : ''}>${pageLoading ? '加载中' : pageFailed || readMore}</button>` : '';
     U.html($('runs-rest'), (shown.length ? history(d, shown, kind, open) : '') + more + (detached ? history(d, [detached], kind, open, !shown.length) : ''), false);
     if (target >= 0 || detached) runsFold._liveOpen();
-    write($('run-coverage'), quiet ? '' : readNotice(d, d.coverage, runs, covered));
+    write($('run-coverage'), quiet && kind !== 'schedule' ? '' : readNotice(d, d.coverage, runs, covered, kind));
     $('future').hidden = kind !== 'schedule';
     if (kind === 'schedule') {
       U.html($('future-runs'), upcoming.map(t => `<li><time datetime="${new Date(t).toISOString()}">${esc(stamp(t, true))}</time></li>`).join(''), false);
-      const state = ['paused', 'disabled'].includes(d.state) ? label(d.state, kind) : '';
-      const gap = upcoming.length < 3 ? upcoming.length ? '其余时间待补读数' : '未来运行时间待补读数' : '';
+      const future = d.schedule_readings?.future;
+      const reason = field(future?.reason, '排期说明');
+      const gap = future?.state === 'complete' || !future && upcoming.length === 3 ? ''
+        : future?.state === 'none' && reason ? reason : `${upcoming.length ? '其余时间' : '未来运行时间'}：${reason || readingDash}`;
       const scheduleAt = time(d.source_at ?? d.at ?? packetAt);
-      write($('future-note'), state || [offline && upcoming.length && (valid(scheduleAt) ? `数据截至 ${U.time(scheduleAt)}` : '断开前的安排'), gap].filter(Boolean).join(' · '));
+      write($('future-note'), [offline && upcoming.length && (valid(scheduleAt) ? `数据截至 ${U.time(scheduleAt)}` : '断开前的安排'), gap].filter(Boolean).join(' · '));
     }
     facts(d, kind);
     stopChecks();
