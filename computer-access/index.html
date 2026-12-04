@@ -10,6 +10,13 @@
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/868809c2af4f01a57b6c7848d72ad1b450ea97dafeda78c0393abc0d42888d58/motion/motion.css">
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/39dcc108d2e16c10296f3da2c9e6ae50fd556a4a3239947ee14d1a71ca1eaf45/motion/motion.js"></script>
+<style>
+.cell__state[data-wait]::after { content: ''; display: inline-block; vertical-align: middle; width: 52px; height: 3px; margin-inline-start: 9px;
+  border-radius: 999px; background: linear-gradient(90deg, #e3e0d8 35%, #00a650 52%, #e3e0d8 70%); background-size: 260% 100%;
+  animation: auth-read-glide 1.7s ease-in-out infinite alternate; }
+.cell__state[data-wait="offline"]::after { margin-inline-start: 0; background: #aaa59a; }
+@keyframes auth-read-glide { from { background-position: 100% 0; } to { background-position: 0 0; } }
+</style>
 <meta name="color-scheme" content="only light">
 <style>:root{color-scheme:only light}</style>
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -17,9 +24,9 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="canonical" href="https://wly0829.cn/computer-access/">
 <meta property="og:url" content="https://wly0829.cn/computer-access/">
-<meta name="description" content="加载中">
+<meta name="description" content="看个人资料、无限制授权和 Windows 现在各是什么状态；本人在可信设备上可以直接在这里办。">
 <meta property="og:title" content="授权与状态">
-<meta property="og:description" content="加载中">
+<meta property="og:description" content="看个人资料、无限制授权和 Windows 现在各是什么状态；本人在可信设备上可以直接在这里办。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9f07073e00bab17f1ec0b3c92c28976b0011c497027f02f6796c334ea8ed61a9/connect-auth/img/pass.webp">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5bc3b55cf9eecde420674ab5dc43fe3a4313064469751c5d718f1a091b7434c0/%E5%85%AC%E7%94%A8/fonts/ui-1f592797c1aa483d.css">
@@ -62,7 +69,7 @@
       <div class="cell__glass glass">
         <span class="lamp" aria-hidden="true"></span>
         <h2 class="cell__name">个人资料</h2>
-        <p class="cell__state" aria-live="polite">加载中</p>
+        <p class="cell__state" aria-live="polite">&nbsp;</p>
         <p class="cell__state" data-directory-fault role="status" hidden></p>
         <details class="cell__state" data-directory-error hidden>
           <summary>原始报错 ›</summary>
@@ -77,7 +84,7 @@
       <div class="cell__glass glass">
         <span class="lamp" aria-hidden="true"></span>
         <h2 class="cell__name">无限制授权</h2>
-        <p class="cell__state" aria-live="polite">加载中</p>
+        <p class="cell__state" aria-live="polite">&nbsp;</p>
         <div class="cell__acts"></div>
       </div>
     </article>
@@ -87,7 +94,7 @@
       <div class="cell__glass glass">
         <span class="lamp" aria-hidden="true"></span>
         <h2 class="cell__name">Windows</h2>
-        <p class="cell__state" aria-live="polite">加载中</p>
+        <p class="cell__state" aria-live="polite">&nbsp;</p>
         <div class="cell__acts"></div>
       </div>
     </article>
@@ -153,7 +160,7 @@
 
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a13648471bd9dd1b6eaa14b65b50338e215f9e54842766f631dccfa8ab32f198/connect-auth/auth.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/03bf05b7cd0d26586c2c6fefc313b157926dfe1f2e80150bc7e808cf7c298920/connect-auth/auth.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
