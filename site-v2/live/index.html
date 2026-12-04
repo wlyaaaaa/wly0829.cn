@@ -492,6 +492,14 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 .hc-line > .hc-light { grid-column: 1; margin: 6px 0 0; }
 .hc-row-name { display: flex; grid-column: 2; grid-row: 1; align-items: baseline; gap: 0 12px; min-width: 0; font-size: 14.5px; font-weight: 700; line-height: 22px; }
 .hc-row-name > a, .hc-fact, .hc-upcoming > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 宽屏的计划任务重跑行用原来的上下留白容纳两行，避免首页重新配平两栏。 */
+@media (min-width: 1025px) {
+  #tasks .hc-line:has(.hc-fact) { box-sizing: border-box; min-height: 35px; padding-block: 0; align-items: center; }
+  #tasks .hc-line:has(.hc-fact) > .hc-light { margin-top: 0; }
+  #tasks .hc-row-name:has(.hc-fact) { align-items: center; }
+  #tasks .hc-row-name:has(.hc-fact) > a { max-width: calc(100% - min(104px, 45%) - 12px); }
+  #tasks .hc-fact { white-space: normal; text-overflow: clip; line-height: 16px; }
+}
 .hc-row-name > a { color: inherit; text-decoration: none; flex-shrink: 0; max-width: 100%; }
 .hc-row-name > a > wbr, .hc-fact wbr, .hc-upcoming wbr { display: none; }
 .hc-fact:has(.hc-extra-date) { flex: 1; container-type: inline-size; }
