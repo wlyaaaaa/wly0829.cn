@@ -641,18 +641,20 @@
 
     function onHidden() { if (document.hidden) stop(); else start(); }
 
-    function begin() {
+    async function begin() {
       if (destroyed) return;
       try {
-        geos.forEach(function (g, i) {
-          var f = new Fan(g, imgEl, BW, BH, env);
+        for (const [i, g] of geos.entries()) {
+          if (i && opts.nextFrame) await opts.nextFrame();
+          if (destroyed) return;
+          const f = new Fan(g, imgEl, BW, BH, env);
           if (opts.on && opts.on[i] === false) f.on = false;
           container.appendChild(f.canvas);
+          fans.push(f);
           f.init();
           f.canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); f.lost(); }, false);
           f.canvas.addEventListener('webglcontextrestored', function () { try { f.init(); draw(); } catch (err) { fail(err); } }, false);
-          fans.push(f);
-        });
+        }
         ready = true;
         if (fixed) pin(); else { wake = wakeAt(0); fans.forEach(function (f) { f.v = speedAt(f, 0); }); }
         applyShown();
