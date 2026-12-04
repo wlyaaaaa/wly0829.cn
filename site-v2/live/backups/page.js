@@ -13,7 +13,7 @@
   const protection = s => s.protection ?? D.protection(s.g?.retired === true ? { ...s, g: null } : s);
   const hasBackupProblem = state => ['gap', 'local_copy_no_cloud', 'stale'].includes(state);
   const TIER = { success: ['complete', '齐了'], mostly_successful: ['mostly', '大部分成功'], partial_success: ['partial', '部分成功'], failed: ['failed', '备份失败'] };
-  // 20 类资料按重要性固定排（本人 11-25 选的 A），总表、左栏、右栏都照这个顺序，不再按状态或副本日期挪：
+  // 20 类资料按重要性固定排（本人 11-25 选的 A），恢复点区以此为起点分栏：
   // 丢了找不回的 → 自己做的和记下的 → 重装电脑和 AI 时用的 → 旧存档和能重新下载的。后台新加的类排最后，更新网站时照重要性排进来（docs/update.md 第九节）
   const IMPORTANCE = [
     'password_center_recovery_sets', 'personal_data', 'personal_media', 'wechat', 'documents_and_local_saves',
@@ -46,7 +46,7 @@
   const detailReads = [U.reading($('sets').closest('.l2-col'), { ghost: U.ghost.rows(4) }), U.reading($('restore'), { ghost: U.ghost.rows(3), slow: false })];
   const bar = U.topbar({ ask: () => `请看实况备份：${headline || U.collectionText()}。请说明现在的情况。` });
   L.add(hero); U.fold($('more'), $('rest-box'), null, true); document.querySelector('[data-back]').href = route('/live/#backups');
-  // 右栏每类小标题右边的“展开／收起”：状态记在按钮的 aria-expanded 上，刷新重画时保留
+  // 恢复点类别的“展开／收起”：状态记在按钮的 aria-expanded 上，刷新重画时保留
   $('points').addEventListener('click', e => {
     const btn = e.target.closest('.backup-toggle');
     if (!btn) return;
@@ -54,6 +54,33 @@
     const set = () => btn.setAttribute('aria-expanded', String(!open));
     if (open) U.anchorFold(btn, set); else set();
   });
+  const widePoints = matchMedia('(min-width: 1440px)'), twoPoints = matchMedia('(min-width: 800px)');
+  let restoreRows = [];
+  function layoutRestorePoints() {
+    const root = $('points'), groups = restoreRows.filter(row => row.lines);
+    if (!groups.length) { U.list(root, restoreRows); return; }
+    const n = Math.min(groups.length, widePoints.matches ? 3 : twoPoints.matches ? 2 : 1);
+    const columns = Array.from({ length: n }, () => []), heights = columns.map(() => 0);
+    // 先给能展开的类别留栏尾，再按默认可见的行数，把其它类别补进较短的栏。
+    const shortest = () => heights.indexOf(Math.min(...heights));
+    const expandable = groups.filter(row => row.folds);
+    for (const row of expandable) {
+      const i = shortest();
+      columns[i].push(row); heights[i] += row.lines;
+    }
+    for (const row of groups.filter(row => !row.folds)) {
+      const i = shortest(), at = columns[i].findIndex(item => item.folds);
+      columns[i].splice(at < 0 ? columns[i].length : at, 0, row); heights[i] += row.lines;
+    }
+    const opened = new Set([...root.querySelectorAll('.backup-toggle[aria-expanded="true"]')].map(btn => btn.closest('.backup-group').dataset.key));
+    U.list(root, [restoreRows[0], { key: 'restore-columns', cls: 'backup-columns', html: '<ul class="rows"></ul>'.repeat(n) }, ...restoreRows.slice(groups.length + 1)]);
+    const lists = root.querySelector('.backup-columns').children;
+    columns.forEach((rows, i) => {
+      U.list(lists[i], rows);
+      for (const li of lists[i].children) if (opened.has(li.dataset.key)) li.querySelector('.backup-toggle')?.setAttribute('aria-expanded', 'true');
+    });
+  }
+  for (const rule of [widePoints, twoPoints]) rule.addEventListener('change', () => { if (data && restoreRows.length) layoutRestorePoints(); });
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   // 先保住时刻、数量和备份术语，通用分词只处理剩下的文字。
   const backupWords = new Intl.Segmenter('zh', { granularity: 'word' });
@@ -403,6 +430,7 @@
     data = d; const unavailable = !d || inventoryUnknown(d) && !d.restore?.length; document.querySelector('.l2-board').hidden = $('backup-summary').hidden = $('backup-matrix').hidden = unavailable;
     hero.toggleAttribute('data-publication-revoked', unavailable && revoked);
     if (unavailable) {
+      restoreRows = [];
       headline = revoked ? updating : missing();
       const title = U.head(headline, { lamp: false });
       const status = U.status(d);
@@ -428,7 +456,7 @@
     const rows = all.length ? sets.slice(0, limit).map(s => setRow(s, d)) : empty(emptySets ? '没有备份资料' : missing('要留意的几类'));
     if (d.verification && !all.some(s => s.id === 'recovery-kit')) rows.push({ key: 'verification', cls: 'row row--flat', html: `<span></span><a class="row__title" href="${esc(route('/live/backup/?id=recovery-kit'))}">恢复材料校验 ›</a>` });
     U.list($('sets'), rows); U.list($('rest'), sets.slice(limit).map(s => setRow(s, d))); $('more').hidden = sets.length <= limit; U.html($('more'), `<span class="more__shut">还有 ${Math.max(sets.length - 5, 0)} 条</span><span class="more__open">收起</span> <span class="more__chev">›</span>`);
-    // 右栏：最上面写最近一次恢复；每类一个小标题（右边“展开／收起”），下面只列能退回的日期；末尾说其余几类没有恢复点和恢复记录的去向（样子见 B2）
+    // 恢复区最上面写最近一次恢复，各类下面列能退回的日期，末尾说明其余几类的去向。
     const kindText = kind => kind === 'system' ? '整机恢复' : '文件恢复';
     const groups = byImportance((d.restore || []).filter(g => g.points?.length || g.restore_sessions?.last_at), g => g.set);
     const lastRestore = g => [[g.restore_sessions?.last_at, g.restore_sessions?.kind || g.kind, g.restore_sessions?.text], ...(g.points || []).map(pt => [pt.restored_at, g.kind])]
@@ -461,7 +489,8 @@
       const toggle = U.shouldFold(folded) ? `<button class="more backup-toggle" type="button" aria-expanded="false"><span class="more__shut">展开（还有 ${folded} 条）</span><span class="more__open">收起</span> <span class="more__chev" aria-hidden="true">›</span></button>` : '';
       const ownNote = line && own?.[2] && U.fieldHtml(D.backupRestoreNote(own[2]), { name: '恢复说明', kind: viewer });
       const subs = [scopes.length && `范围：${scopes.join('、')}`, line, ownNote, oldNote(g)].filter(Boolean).map(text => `<p class="row__sub">${text}</p>`).join('');
-      restored.push({ key: `restore:${g.set}:${g.kind}`, cls: 'row row--flat backup-group', html: `<span></span><div class="row__text"><p class="row__main backup-group__head"><a class="row__title" href="${esc(route(`/live/backup/?id=${encodeURIComponent(g.set)}`))}">${nameHtml(g, 'title')}</a><span class="row__meta">${kindText(g.kind)}点</span>${stale}${toggle}</p>${dates ? `<ul class="backup-dates">${dates}</ul>` : ''}${subs}</div>` });
+      const lines = 2 + (toggle ? 1 + newest.length - folded : newest.length) + (subs.match(/<p\b/g) || []).length;
+      restored.push({ key: `restore:${g.set}:${g.kind}`, cls: 'row row--flat backup-group', lines, folds: Boolean(toggle), html: `<span></span><div class="row__text"><p class="row__main backup-group__head"><a class="row__title" href="${esc(route(`/live/backup/?id=${encodeURIComponent(g.set)}`))}">${nameHtml(g, 'title')}</a><span class="row__meta">${kindText(g.kind)}点</span>${stale}${toggle}</p>${dates ? `<ul class="backup-dates">${dates}</ul>` : ''}${subs}</div>` });
     }
     if (groups.length) {
       const without = (d.sets || []).filter(s => s.name && !groups.some(g => g.set === s.id && g.points?.length)).length;
@@ -470,7 +499,8 @@
         .map(text => plain(text) ? esc(plain(text)) : U.fieldHtml(text, { name: '恢复说明', kind: viewer })).filter(html => !seen.has(html) && seen.add(html));
       if (without || notes.length) restored.push({ key: 'restore-rest', cls: 'row row--flat row--empty backup-rest', html: `<span></span><div class="row__text">${without ? `<p class="row__sub">其余 ${without} 类的恢复点情况见上面总表。</p>` : ''}${notes.length ? `<p class="row__sub">${notes.map(note => note.replace(/[。.]$/, '')).join('；')}。</p>` : ''}</div>` });
     }
-    U.list($('points'), restored.length ? restored : empty(restoreText(d)));
+    restoreRows = restored.length ? restored : empty(restoreText(d));
+    layoutRestorePoints();
     const coverage = [d.coverage?.local_note, d.columns?.local?.note].some(note => note && sp(note) === sp(d.coverage)) ? '' : U.fieldHtml(d.coverage, { name: '备份范围', place: 'body', kind: viewer });
     const foot = [esc(restLine), coverage].filter(Boolean).join('<br>');
     U.html($('coverage'), foot); $('coverage').hidden = !foot;

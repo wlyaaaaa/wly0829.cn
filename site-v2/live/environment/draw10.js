@@ -43,6 +43,10 @@
     const list = weeks(d);
     if (!list) return '';
     const n = list.length, end = n - 1, md = day => day.slice(5), month = day => `${+day.slice(5, 7)} 月`;
+    const first = list.findIndex(w => w.count !== null);
+    const tracks = first > n / 5
+      ? `repeat(${first}, minmax(0, 1fr)) repeat(${n - first}, minmax(0, ${4 * first / (n - first)}fr))`
+      : `repeat(${n}, minmax(0, 1fr))`;
     const range = w => w.from === w.to ? md(w.from) : `${md(w.from)} 到 ${md(w.to)}`;
     const counted = list.map(w => w.count).filter(c => c !== null), max = Math.max(0, ...counted);
     const today = dayKey(window.Live.now?.() || Date.now()), thisWeek = list[end].from <= today && today <= list[end].to;
@@ -70,16 +74,17 @@
     // 横轴只写几个字：每月 1 号所在那周写“N 月”，最后一根写“本周”；挨太近的让开
     const ticks = [];
     list.forEach((w, i) => {
-      const text = i === end ? (thisWeek ? '本周' : md(w.from)) : i === 0 ? month(w.from) : w.from.slice(8) === '01' ? month(w.from) : w.from.slice(5, 7) !== w.to.slice(5, 7) ? month(w.to) : '';
+      if (w.count === null) return;
+      const text = i === end ? (thisWeek ? '本周' : md(w.from)) : i === first ? month(w.from) : w.from.slice(8) === '01' ? month(w.from) : w.from.slice(5, 7) !== w.to.slice(5, 7) ? month(w.to) : '';
       if (!text) return;
       if (i !== end && (ticks.length && i - ticks.at(-1)[0] < 3 || end - i < 2)) return;
       ticks.push([i, text]);
     });
     const said = list.filter(w => w.count !== null).map(w => `${range(w)} ${w.count} 样`).join('，');
     const hidden = holes.length ? `；${list.filter(w => w.count === null).length} 周没记录` : '';
-    return `<figure class="env-weekly"><figcaption>近 ${span(d)} 天每周换了几样</figcaption>` +
-      `<div class="env-weekly__plot" style="--n:${n}" role="img" aria-label="${U.esc(said + hidden)}">${holes.join('')}${cols.join('')}</div>` +
-      `<div class="env-weekly__x" style="--n:${n}" aria-hidden="true">${ticks.map(([i, t]) => `<span style="grid-column:${i + 1}"${i === end && thisWeek ? ' class="is-now"' : ''}>${t}</span>`).join('')}</div></figure>`;
+    return `<figure class="env-weekly" style="--weekly-tracks:${tracks}"><figcaption>近 ${span(d)} 天每周换了几样</figcaption>` +
+      `<div class="env-weekly__plot" role="img" aria-label="${U.esc(said + hidden)}">${holes.join('')}${cols.join('')}</div>` +
+      `<div class="env-weekly__x" aria-hidden="true">${ticks.map(([i, t]) => `<span style="grid-column:${i + 1}"${i === end && thisWeek ? ' class="is-now"' : ''}>${t}</span>`).join('')}</div></figure>`;
   }
   function changes(d, viewer, limit = Infinity) {
     if (!Array.isArray(d?.items) || d.visibility === 'owner' && viewer !== 'owner') return '';
