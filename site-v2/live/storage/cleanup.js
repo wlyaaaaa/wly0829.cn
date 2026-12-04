@@ -317,18 +317,17 @@
   }
 
   // —— 各盘空闲走势：同一坐标，自己画一张 SVG（几条线、还没开始记、缺测斜线、清理那一下的绿点） ——
-  // 横轴固定画到今天：近 30 天（历史满 45 天时近 60 天）。数据开始前那段写“还没开始记”，中间和末尾缺的画斜线写“没记录”，
+  // 横轴是含今天的 30 个北京自然日。开头缺的在图外写“还没开始记”，中间和末尾缺的画斜线写“没记录”，
   // 这两处都是图上各盘全都没有读数的地方；哪块盘比别的盘晚开始记，标题行写明它从哪天起才有记录（M1336）。
   const dayStart = t => Date.parse(`${K.dayId(t)}T00:00:00+08:00`);
   function trendData(d, g, now = Date.now()) {
     const vols = (d?.volumes || []).filter(v => K.letter(v) !== 'F');
     const runs = (g?.week || []).filter(r => at(r.started_at) && at(r.finished_at));
-    const longest = Math.max(0, ...vols.map(v => { const p = (v.space_history?.points || []).filter(x => Number.isFinite(x?.[1])); return p.length ? (p.at(-1)[0] - p[0][0]) / 86400 : 0; }));
-    const win = longest >= 45 ? 60 : 30, from = now - win * DAY, to = now;
+    const win = 30, today = dayStart(now), from = today - (win - 1) * DAY, to = today + DAY - 1;
     const series = [];
     for (const v of vols.sort(K.order)) {
       const id = K.letter(v);
-      const pts = K.trail(v, d).filter(([t]) => t >= from && t <= to);
+      const pts = K.trail(v, d).filter(([t]) => t >= from && t <= now);
       const real = pts.filter(p => p[1] != null);
       if (real.length) series.push({ id, v, pts, color: K.hue(v), short: real.at(-1)[0] - real[0][0] < 3 * DAY });
     }
@@ -336,8 +335,9 @@
     const real = series.flatMap(s => s.pts.filter(p => p[1] != null).map(p => p[0]));
     const first = Math.min(...real), last = Math.max(...real);
     const recordedDays = new Set(real.map(dayStart));
+    const firstDay = dayStart(first);
     const gaps = [];
-    for (let t = dayStart(first) + DAY; t < to; t += DAY) {
+    for (let t = firstDay + DAY; t <= today; t += DAY) {
       if (recordedDays.has(t)) continue;
       const end = Math.min(t + DAY, to), prev = gaps.at(-1);
       if (prev?.[1] === t) prev[1] = end;
@@ -349,9 +349,9 @@
       if (!(bytes >= 50 * K.GiB) || !Number.isFinite(x.free_after) || !series.some(s => s.id === K.letter(x))) continue;
       marks.push({ id: K.letter(x), t: at(r.finished_at), v: x.free_after, bytes, partial: !removalComplete(r) });
     }
-    const late = series.map(s => ({ id: s.id, at: s.pts.find(p => p[1] != null)[0] })).filter(s => dayStart(s.at) > dayStart(first));
-    return { series, from, to, win, last: gaps.at(-1)?.[1] === to ? last : null,
-      before: first - from > DAY / 2 ? [from, first] : null, gaps, marks, late };
+    const late = series.map(s => ({ id: s.id, at: s.pts.find(p => p[1] != null)[0] })).filter(s => dayStart(s.at) > firstDay);
+    return { series, from, to, win, last: recordedDays.has(today) ? null : last,
+      before: firstDay > from ? [from, firstDay] : null, gaps, marks, late };
   }
 
   function ticks(max) {
@@ -386,8 +386,6 @@
     if (data.before) {
       const x0 = x(data.before[0]), x1 = x(data.before[1]);
       svg.push(`<rect class="cl-before" x="${x0.toFixed(1)}" y="${T}" width="${(x1 - x0).toFixed(1)}" height="${H - T - B}"/><line class="cl-start" x1="${x1.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${T}" y2="${H - B}"/>`);
-      const wide = x1 - x0 > 90;
-      svg.push(`<text class="cl-gaptxt" x="${(wide ? (x0 + x1) / 2 : x0).toFixed(1)}" y="${wide ? (T + H - B) / 2 + 4 : T - 8}" text-anchor="${wide ? 'middle' : 'start'}">${esc(whose)}还没开始记</text>`);
     }
     for (const [a, b] of data.gaps) {
       const x0 = x(a), x1 = x(b);
@@ -447,6 +445,10 @@
       svg.push(`<line class="cl-mark__stem" x1="${mx.toFixed(1)}" x2="${mx.toFixed(1)}" y1="${(py + 20).toFixed(1)}" y2="${(my - 5).toFixed(1)}"/><rect class="cl-mark__pill" x="${px.toFixed(1)}" y="${py.toFixed(1)}" width="${w.toFixed(1)}" height="20" rx="10"/><text class="cl-mark__txt" x="${(px + w / 2).toFixed(1)}" y="${(py + 14).toFixed(1)}" text-anchor="middle">${esc(label)}</text>`);
     });
     svg.push('<g class="cl-guide" aria-hidden="true"></g></svg>', '<div class="cl-hover" role="tooltip" hidden></div>');
+    if (data.before) {
+      const [a, b] = data.before, start = K.dayKey(a), end = K.dayKey(b - 1);
+      svg.push(`<p class="cl-sub">${esc(start === end ? start : start + ' 至 ' + end)} ${esc(whose)}还没开始记</p>`);
+    }
     host.innerHTML = svg.join('');
     const plot = host.querySelector('svg'), tip = host.querySelector('.cl-hover'), guide = plot.querySelector('.cl-guide');
     function show(clientX) {

@@ -619,10 +619,16 @@
   function throttle(el) {
     el.innerHTML = '<p class="grp-split__k">显卡降频原因</p><div data-x="tl"></div>';
     const view = V.timeline(el.lastElementChild, { rows: [{ key: 'day', label: '近 24 小时' }] });
-    const read = U.reading(el.lastElementChild, { ghost: U.ghost.chart(), slow: false });
+    const read = U.reading(el.lastElementChild, { ghost: '<span class="fog__note">正在读显卡降频原因</span>' + U.ghost.chart(), slow: false });
     const draw = () => {
       const s = series('gpu-throttle');
-      if (!savedChartsRead() && ((!shownChartGroups.has('机器自己') && !chartDone.has('机器自己')) || s?.state === 'computing')) { read.set({ phase: 'wait' }); return; }
+      const group = '机器自己', state = chartStates.get(group), pack = shownChartGroups.get(group);
+      const loaded = s?.timeline || s?.points?.length && s.states;
+      if (!loaded && (['none', 'gone'].includes(state?.phase) || pack?.state === 'unavailable' || s?.state === 'unavailable')) {
+        read.set(offline() ? { phase: 'gone' } : { phase: 'unavailable', say: '显卡降频原因正在重试' });
+        return;
+      }
+      if (!savedChartsRead() && ((!pack && !chartDone.has(group)) || s?.state === 'computing')) { read.set({ phase: 'wait' }); return; }
       read.done();
       if (s?.timeline) { view.set(s.timeline); return; }
       if (!s?.points?.length || !s.states) { view.set(null); return; }

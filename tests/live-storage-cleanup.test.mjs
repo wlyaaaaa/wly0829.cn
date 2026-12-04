@@ -93,6 +93,26 @@ test('走势图悬停只显示指向日期真实测过的余量', () => {
   assert.equal(K.tone({ level: 'yellow' }, { days: 85 }), 'green');
 });
 
+test('空闲趋势以含今天的 30 个北京日为窗，只标整日没有读数的缺口', () => {
+  const { StorageCleanup: C, StorageKit: K } = load();
+  const now = Date.parse('2026-12-04T08:30:00+08:00');
+  const start = Date.parse('2026-11-05T00:00:00+08:00');
+  const points = Array.from({ length: 30 }, (_, i) =>
+    [(start + i * K.DAY + (i === 29 ? 7 : 20) * 3600000) / 1000, 90 * GiB]);
+  const disk = (id, points) => ({ id, space_history: { points } });
+  const view = (primary) => C.trendData({ volumes: [disk('C:', primary), disk('V:', points.slice(17))] }, null, now);
+  const full = view(points);
+  assert.equal(full.from, start);
+  assert.equal(K.dayId(full.to), '2026-12-04');
+  assert.equal(full.before, null);
+  assert.equal(full.gaps.length, 0);
+  assert.equal(K.dayId(full.late[0].at), '2026-11-22');
+  const partial = view(points.slice(3).filter((_, i) => i !== 1));
+  assert.deepEqual(Array.from(partial.before), [start, start + 3 * K.DAY]);
+  assert.equal(partial.gaps.length, 1);
+  assert.deepEqual(Array.from(partial.gaps[0]), [start + 4 * K.DAY, start + 5 * K.DAY]);
+});
+
 const run = (hoursAgo, extra = {}) => {
   const end = new Date(Date.now() - hoursAgo * 3600000);
   return { started_at: new Date(end - 600000).toISOString(), finished_at: end.toISOString(), result: 'ok', freed_bytes: 10 * GiB, protected_deleted: 0, ...extra };
