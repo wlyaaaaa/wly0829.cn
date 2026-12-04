@@ -469,7 +469,7 @@
   function watchFiles() {
     if (!set || !filesOpen() || notApplicable(set.transfer_summary) || notApplicable(set[filesTarget])) return false;
     if (filesWatch) return true;
-    if (!filesState) filesStatus.textContent = id === 'personal_media' ? `正在读「${CLOUDS[filesTarget]}」的明细…` : '正在读逐项明细…';
+    if (!filesState) filesStatus.innerHTML = U.waitLine(U.waitWord, id === 'personal_media' ? `「${CLOUDS[filesTarget]}」的明细` : '逐项明细');
     filesWatch = window.Live.watch(filesResource(), filesQuery(null), {
       link(state) {
         if (state.data == null && ['idle', 'wait', 'slow'].includes(state.phase)) return;
@@ -528,7 +528,7 @@
       if (!nextPage) { fileLimit += 5; renderFiles(state); return; }
       const button = event.currentTarget;
       button.disabled = true;
-      button.textContent = '正在读…';
+      button.innerHTML = U.busyHtml();
       if (!await loadFiles(d.next) && button.isConnected && !$('files').inert) {
         button.disabled = false;
         button.textContent = '重试下一批 ›';

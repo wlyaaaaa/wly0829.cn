@@ -905,7 +905,7 @@
   async function loadChanges(b) {
     const cursor = changeLog?.next, epoch = changeEpoch, range = changeRange;
     if (!cursor || changeRefill || range !== shownChangeRange) return;
-    if (b) { b.page.disabled = true; U.html(b.page, '正在读', false); }
+    if (b) { b.page.disabled = true; U.html(b.page, U.busyHtml(), false); }
     try {
       const current = () => range === changeRange && epoch === changeEpoch && cursor === changeLog?.next && !changeRefill;
       const result = await retryPage(() => getChanges(cursor, range), current, state => publishChanges(retryStatus(state.nextAt)));
@@ -990,7 +990,7 @@
   async function loadArtifacts(b) {
     const generation = audience, cursor = arts?.next, label = b.page.innerHTML;
     if (!cursor) return;
-    b.page.disabled = true; U.html(b.page, '正在读', false);
+    b.page.disabled = true; U.html(b.page, U.busyHtml(), false);
     try {
       const current = () => generation === audience && cursor === arts?.next;
       const result = await retryPage(

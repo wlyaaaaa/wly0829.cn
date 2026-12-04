@@ -1075,7 +1075,7 @@
     if (ended) {
       U.html(weaveEnd, U.fieldHtml(offline() ? missing() : `${$('weave-title').querySelector('[aria-hidden="false"]').textContent}曲线${U.againWord}`, { name: '曲线状态' }));
     } else if (waiting.length) {
-      U.html(weaveEnd, `${waiting.map(g => esc(g.group)).join('、')}曲线正在读…`);
+      U.html(weaveEnd, U.waitLine(U.waitWord, `${waiting.map(g => g.group).join('、')}曲线`));
     }
     if (!plotted && !ready) {
       weaveRead ||= U.reading($('weave'), weaveReading);

@@ -323,12 +323,12 @@
     btn.addEventListener('click', async event => {
       if (offline() || loading.has(key)) return;
       const current = data[key], label = btn.textContent;
-      loading.add(key); btn.disabled = true; btn.textContent = '正在读…';
+      loading.add(key); U.waitBusy(btn, true);
       try { const s = await window.Live.get(recordResource(key, current.next), { section: resources[key], cursor: current.next }, key === 'software' && event.isTrusted ? softwareCard : undefined);
         if (data[key] !== current) return;
         if (s.data) { data[key] = { ...current, ...s.data, items: [...current.items, ...(s.data.items || [])] }; repaint(); }
         else btn.textContent = "重试下一页 ›";
-      } finally { loading.delete(key); btn.disabled = false; if (btn.textContent === '正在读…') btn.textContent = label; }
+      } finally { loading.delete(key); btn.disabled = false; if (U.isBusy(btn)) U.waitBusy(btn, false, U.esc(label)); }
       if (key !== 'software' && data[key]?.next && el.querySelector('.env-details')?.open && !btn.isConnected) el.querySelector('[data-more-records]')?.click();
     });
   }

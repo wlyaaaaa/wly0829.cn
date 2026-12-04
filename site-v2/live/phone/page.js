@@ -569,7 +569,7 @@
     for (const button of nav.querySelectorAll('[data-range]')) button.setAttribute('aria-pressed', String(button.dataset.range === (ranges[key] || '24h')));
     el.append(nav); nav.addEventListener('click', e => { const b = e.target.closest('[data-range]'); if (!b || pcOffline() || (ranges[key] || '24h') === b.dataset.range) return;
       ranges[key] = b.dataset.range; for (const x of nav.querySelectorAll('[data-range]')) x.setAttribute('aria-pressed', String(x === b));
-      nav.querySelector('[role="status"]').textContent = `正在读${b.textContent.trim()}…`;
+      nav.querySelector('[role="status"]').innerHTML = U.waitLine(U.waitWord, b.textContent.trim());
       watchCharts([key]); });
   }
   function buildChapter(el, group) {

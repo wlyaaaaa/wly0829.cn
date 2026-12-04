@@ -1262,7 +1262,7 @@
         const since = x.availability === 'unavailable' && timed(x.unavailable_since) ? `\u00a0· 自 ${U.date(x.unavailable_since)} ${U.time(x.unavailable_since)} 起` : '';
         const status = shutdown && isLaptop(x) ? savedLaptop || '状态在关机时读不到'
           : x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince
-          : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态${U.waitCell(U.againWord, '状态')}${since}` : U.collectionText('状态');
+          : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `${U.waitCell(U.againWord, '正在再读状态', true)}${since}` : U.collectionText('状态');
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
           const reading = (name + status).match(/^(.*?) ((?:\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?(?: 起)?)$/);
           const label = reading ? `${fittedLine(esc(reading[1]))} <wbr>${U.withChevron(esc(reading[2]))}`
