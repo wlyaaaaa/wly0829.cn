@@ -67,7 +67,7 @@
       const cutoff = at && (stale || state.loading || state.warming || state.failed) && `数据截至 ${date(at)}`;
       const empty = Array.isArray(packet?.items) && !packet.items.length && !state.next && !stale && !['partial', 'unknown', 'missing'].includes(packet.q);
       const emptyText = queryKey === 'projects/changes' ? '这段时间没有改动' : '还没有成品';
-      U.html(b.viz, '<div class="cp-list">' + (body || '<p class="cp-empty">' + (empty ? emptyText : esc(status || MISSING)) + '</p>')
+      U.html(b.viz, '<div class="cp-list">' + (body || '<p class="cp-empty">' + (empty ? emptyText : window.ProjectAdditions.readingHtml(status || MISSING, v => esc(U.fieldText(v, viewer)))) + '</p>')
         + '</div><div class="cp-foot"><span>' + [packet?.items && esc(label(items, state)), cutoff && U.nowrap(cutoff), state.failed && MISSING].filter(Boolean).join(' · ')
         + '</span>' + pager + '</div>', false);
     };
@@ -164,7 +164,7 @@
     list(changes, 'projects/changes', viewer, changeLog, { project: ID }, rows => rows,
       it => '<p class="cp-change"><time>' + esc(date(it.at, false)) + '</time><span>' + U.fieldHtml(it.text, { kind: viewer }) + '</span></p>',
       (items, state) => '共 ' + (state.total ?? items.length) + ' 条',
-      { status: changeIssue === true ? '加载中' : U.fieldText(changeIssue, viewer) || '加载中', stale: U.isStale(changeLog) || !!changeIssue || U.offline?.() });
+      { status: changeIssue === true ? '加载中' : changeIssue || '加载中', stale: U.isStale(changeLog) || !!changeIssue || U.offline?.() });
     return [pack, artifact, moreCard, changes];
   }
 

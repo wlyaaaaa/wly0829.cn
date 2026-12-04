@@ -58,11 +58,11 @@
       let packet;
       if (wanted * PAGE >= list.length) {
         block.companionLoading = true;
-        button.textContent = '加载中';
+        button.textContent = '正在读';
         try { packet = await load?.(); }
         finally { block.companionLoading = false; }
         if (!packet?.items?.[wanted * PAGE]) {
-          if (button.textContent === '加载中') button.textContent = '下一页 ›';
+          if (button.textContent === '正在读') button.textContent = '下一页 ›';
           return;
         }
       }
@@ -139,7 +139,7 @@
         return `<li><time>${esc(date(row.at))}</time><span class="tag companion-tag" data-tone="ok" title="${esc(project)}">${esc(project)}</span>
           <span class="companion-change-copy">${keepWords(U.fieldHtml(row.text, { name: '改动说明', kind: viewer }))}</span></li>`;
       }).join('')}</ol>`
-        : `<p class="companion-muted">${changeLog ? changeLog.total === 0 ? '没有改动记录' : PENDING : changeIssue ? '正在重试' : '加载中'}</p>`,
+        : `<p class="companion-muted">${changeLog ? changeLog.total === 0 ? '没有改动记录' : PENDING : window.ProjectAdditions.changeReadingHtml(changeIssue)}</p>`,
       foot: buttons => footer(buttons, cut(changeLog?.source_at || changeLog?.at))
     });
     const websiteBytes = get('website_bytes'), wechatBytes = get('wechat_bytes');

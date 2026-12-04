@@ -438,3 +438,5 @@ a.pj-cell:focus-visible { outline: 2px solid var(--pj-accent); outline-offset: -
 .pj-artifact-pages:not([hidden]) { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; }
 .pj-artifact-pages .more:disabled { opacity: .45; cursor: default; }
 #artifacts > .rows > .row--empty { min-height: 0; padding-block-end: 4px; }
+.page--project .wait--cell { vertical-align: middle; }
+.page--project .pj-retry-count { white-space: nowrap; }

@@ -5,9 +5,36 @@
   function readingStatus(state) {
     const status = state?.meta?.status, phase = state?.phase;
     if (state?.warming || status === 202) return '加载中';
-    if (state?.again || state?.offline || state?.meta?.sectionUnavailable || status >= 500 || phase === 'none' && status === 0) return '正在重试';
+    if (state?.again || state?.offline || state?.readFailed || state?.meta?.sectionUnavailable || status >= 500 || phase === 'none' && status === 0) return retryStatus(state.nextAt);
     return ['idle', 'wait', 'slow'].includes(phase) ? '加载中' : '待补读数';
   }
+  const readUntil = Symbol('下次再读');
+  const retryStatus = at => finite(Date.parse(at)) ? { [readUntil]: true, at: Date.parse(at) } : '正在重试';
+  const left = at => Math.ceil((at - Date.now()) / 1000);
+  const retryText = seconds => `这次没读到，${seconds} 秒后再读`;
+  let tick;
+  function updateCountdowns() {
+    let delay = Infinity;
+    for (const node of document.querySelectorAll('[data-pj-retry-at]')) {
+      const at = Number(node.dataset.pjRetryAt), seconds = left(at);
+      if (seconds <= 0) node.outerHTML = U.waitCell('正在重试');
+      else {
+        node.textContent = retryText(seconds);
+        delay = Math.min(delay, (at - Date.now()) % 1000 + 24);
+      }
+    }
+    tick = finite(delay) ? setTimeout(updateCountdowns, delay) : null;
+  }
+  function readingHtml(status = '加载中', field = U.fieldHtml) {
+    if (status?.[readUntil]) {
+      const seconds = left(status.at);
+      if (seconds <= 0) return U.waitCell('正在重试');
+      tick ??= setTimeout(updateCountdowns, (status.at - Date.now()) % 1000 + 24);
+      return `<span class="pj-retry-count" data-pj-retry-at="${status.at}">${retryText(seconds)}</span>`;
+    }
+    return status === '加载中' || status === '正在重试' ? U.waitCell(status) : field(status);
+  }
+  const changeReadingHtml = issue => readingHtml(!issue || issue === true ? '加载中' : issue, v => v === '待补读数' ? v : U.waitCell('正在重试'));
   const number = n => n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
   const paragraph = text => text ? `<p class="pj-note">${e(text)}</p>` : '';
   const link = (href, label) => href && /^(https?:\/\/|\/(?!\/))/.test(href) ? `<a href="${e(href)}">${e(label)}</a>` : e(label);
@@ -107,7 +134,7 @@
     const subject = viewer === 'owner' ? '你' : '本人';
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
     const day = talk?.date === today ? '今天' : /^\d{4}-\d\d-\d\d$/.test(talk?.date ?? '') ? stamp(talk.date) : '';
-    const said = day && finite(talk.total) ? `${e(day)}${subject}说了 <b>${talk.status === 'partial' ? '至少 ' : ''}${number(talk.total)}</b> 句` : talk ? '说话句数 · 待补读数' : '说话句数 · 加载中';
+    const said = day && finite(talk.total) ? `${e(day)}${subject}说了 <b>${talk.status === 'partial' ? '至少 ' : ''}${number(talk.total)}</b> 句` : talk ? '说话句数 · 待补读数' : `说话句数 · ${readingHtml()}`;
     const week = ['claude', 'codex', 'antigravity'].map(host => metrics.find(m => m.id === `${host}_d7`));
     const known = week.filter(m => finite(m?.value));
     // Antigravity 只记得到能核实的技能原文件读取，三家合起来一律写“至少”
@@ -172,7 +199,7 @@
     html(block.viz, card.html + (card.chart ? '<div style="overflow-x:auto"><div data-addition-chart style="min-width:0px"></div></div>' : '') + (card.after || ''));
     if (card.chart) bars(block.viz.querySelector('[data-addition-chart]'), options).set(card.chart);
   }
-  window.ProjectAdditions = { readingStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
+  window.ProjectAdditions = { readingStatus, readingHtml, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
     cards: (id, proj, viewer, source, stamp) => [batchProgress(source.batches, id, stamp), id === 'agents' && weekly(source.weekly), id === 'career-development' && showcase(proj.showcase), id === 'agents' && agentsMoved(source.corrections, (proj.sections || []).flatMap(s => s.metrics || []), viewer, stamp), id === 'wly0829.cn' && external(source.external, stamp), id === 'pcconfig' && software(source.software, stamp)].filter(Boolean),
   };
 })();

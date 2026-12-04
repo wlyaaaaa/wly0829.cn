@@ -107,7 +107,7 @@
     const today = dayOf(info?.newest) === date.format(new Date());
     const content = ready ? `${large(today ? '今天' : '', `${n(done)}/${n(vs.total)}`, '处走完')}${dots}
       <p class="mat-legend">${dot(true)}走完 ${dot(false)}<span>没走完（先用上次完整清单）</span></p>
-      ${vs.partial ? `<p class="mat-names">没走完的 ${count(vs.partial, '处')}：${names || rowsStatus}</p>` : ''}
+      ${vs.partial ? `<p class="mat-names">没走完的 ${count(vs.partial, '处')}：${names || window.ProjectAdditions.readingHtml(rowsStatus)}</p>` : ''}
       <p class="mat-small"><span class="mat-phrases">${phrases([
         `完整清单 最旧 ${stamp(info?.oldest) || '待补读数'}`,
         `最新 ${stamp(info?.newest) || '待补读数'}`,

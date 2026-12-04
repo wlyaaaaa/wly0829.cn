@@ -115,7 +115,8 @@
       const description = it.recent_detail && U.fieldHtml(it.recent_detail, { name: '产物说明', kind: viewer });
       return `<li><div>${artifactTitle(title)} ${tag}${description ? `<p class="row__sub">${description}</p>` : ''}</div><time>${esc(date(it.at, hasTime))}</time>${target ? U.actions({ id: `${ID}-${artPage}-${i}`, title }, [target]) : ''}</li>`;
     });
-    const status = artState ? window.ProjectAdditions.readingStatus(artState) : '加载中';
+    const { readingHtml, readingStatus } = window.ProjectAdditions;
+    const status = readingHtml(artState ? readingStatus(artState) : undefined);
     const at = art?.source_at || art?.at || current?.artifacts?.at;
     const old = rows.length && (loading || waitingPage || failed || artState?.warming || U.isStale(art) || U.offline?.());
     const dated = old ? cutoff(at, '数据截至') : cutoff(at, '截止');

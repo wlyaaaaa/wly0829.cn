@@ -85,7 +85,17 @@
     // 手上已有的只剩一条、后面也没得再读，就一起摆出来（M1190）
     const asked = Math.min(all.length, Math.max(RANK_STEP, state.shown)), last = Number.isFinite(state.total) ? state.total <= all.length : !state.load;
     const n = all.length - asked === 1 && last ? all.length : asked;
-    window.LiveViz.rank(host.querySelector(':scope > .pj-rank-list'), { show: Infinity, ...state.rank }).set(all.slice(0, n));
+    const list = host.querySelector(':scope > .pj-rank-list');
+    window.LiveViz.rank(list, { show: Infinity, ...state.rank }).set(all.slice(0, n));
+    const { readingHtml, retryStatus } = window.ProjectAdditions;
+    const source = new Map(all.slice(0, n).map(row => [String(row.key), row]));
+    for (const slot of list.querySelectorAll('.vz-rank__v > .vz-none')) {
+      const text = slot.textContent.trim();
+      if (text === '加载中' || text === '正在重试') {
+        const row = source.get(slot.closest('.vz-rank__row')?.dataset.key);
+        slot.innerHTML = readingHtml(text === '正在重试' ? retryStatus(row?.nextAt) : text);
+      }
+    }
     const left = (Number.isFinite(state.total) ? Math.max(state.total, all.length) : all.length) - n, end = left <= 0 && !state.load;
     btn.hidden = end && state.shown <= RANK_STEP;
     btn.toggleAttribute('data-open', end);
@@ -98,8 +108,8 @@
     if (state.shown < state.rows.length) { state.shown += RANK_STEP; drawRank(host); return; }
     if (!state.load || btn.disabled) return;
     note.hidden = true;
-    btn.disabled = true; btn.textContent = '加载中';
-    const read = state.reading = state.load(() => { btn.textContent = '正在重试'; });
+    btn.disabled = true; btn.textContent = '正在读';
+    const read = state.reading = state.load();
     const got = await read.catch(() => null);
     if (state.reading !== read || btn.parentElement !== host) return;
     state.reading = null;
@@ -193,7 +203,7 @@
     return { el, anchor };
   };
   const gallery = holder('gallery'), documents = holder('documents');
-  // 来访人明细还没到（加载中、正在重试）时卡里先放跟明细里一样的标题，状态写在标题下面；明细一到这块就收起，标题位置不动（M1621）。
+  // 来访人明细还没到时先放跟明细里一样的标题，状态在标题下面；明细一到标题位置不动（M1621）。
   // 这张卡只在正文确认是本人版时才有，所以标题不用等回包。样子照明细自己的标题（PCConfig owner_site_ui 的 .list-head h1），见 site-readings.css。
   documents.el.prepend(Object.assign(document.createElement('div'), { className: 'site-documents__head', role: 'heading',
     innerHTML: `<svg class="site-documents__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons.people}"/></svg>来访人 <span class="site-documents__tag">访客看不到</span>` }));
@@ -392,13 +402,15 @@
     };
     const drawDaily = () => {
       const slot = state.daily;
-      if (!slot.at && !slot.rows.length && slot.status) U.html(daily, '<p class="site-cut">' + esc(slot.status) + '</p>', false);
+      if (!slot.at && !slot.rows.length && slot.status) U.html(daily, '<p class="site-cut">' + window.ProjectAdditions.readingHtml(slot.status, esc) + '</p>', false);
       else dailyChart(daily, slot.rows, launch);
       reading(daily, slot);
     };
     const list = state.top_pages, drawRank = () => {
       const offset = list.page * first5;
-      window.LiveViz.rank(rank, { show: first5, unit: '次', empty: list.total === 0 ? '这段时间没有打开记录' : list.status || PENDING }).set(list.rows.slice(offset, offset + first5).map(rankRow));
+      window.LiveViz.rank(rank, { show: first5, unit: '次', empty: list.total === 0 ? '这段时间没有打开记录' : PENDING }).set(list.rows.slice(offset, offset + first5).map(rankRow));
+      const empty = list.total !== 0 && rank.querySelector('.vz-rank__none');
+      if (empty && list.status) empty.innerHTML = window.ProjectAdditions.readingHtml(list.status, esc);
       reading(rank, list);
       pager(nav, list, list.total, list.rows.length, list.next, async next => {
         if (next * first5 >= list.rows.length && list.next) {
@@ -414,7 +426,7 @@
       if (b.siteVisits !== state) return;
       const slot = state[id], draw = id === 'daily' ? drawDaily : drawRank;
       if ((result?.meta?.viewer?.kind || 'public') !== viewer || !Array.isArray(packet?.items)) {
-        slot.status = !cursor && result?.again ? '正在重试' : result?.warming ? '加载中' : PENDING;
+        slot.status = !cursor && result?.again ? window.ProjectAdditions.readingStatus(result) : result?.warming ? '加载中' : PENDING;
         if (!cursor) result?.again?.then(() => { if (b.siteVisits === state) void receive(id); });
         draw();
         return;

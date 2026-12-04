@@ -119,7 +119,8 @@
     const pager = `<div class="docs-pager">${total}<button type="button" class="more" data-docs-page="prev" ${!offset ? 'disabled' : ''}>‹ 上一页</button>
       <span>第 ${Math.ceil(offset / pageSize()) + 1} 页</span>
       <button type="button" class="more" data-docs-page="next" ${!packet?.next ? 'disabled' : ''}>下一页 ›</button></div>`;
-    const status = readState ? window.ProjectAdditions.readingStatus(readState) : '加载中';
+    const { readingHtml, readingStatus } = window.ProjectAdditions;
+    const status = readingHtml(readState ? readingStatus(readState) : undefined);
     const marks = (rows || []).map(finalMarks);
     const allBodiesHidden = marks.length && marks.every(row => row.bodyHidden);
     const commonTitle = marks.every(row => row.title === marks[0]?.title) ? marks[0]?.title || '' : '';
