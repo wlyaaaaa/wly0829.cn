@@ -374,6 +374,26 @@
     requestAnimationFrame(go);
   }
 
+  function issueHandling(handling, text) {
+    const { state, work_id, work_kind, owner_item_id } = handling || {};
+    const states = { fixing: ['AI 在修', 'blue'], queued: ['排着', 'amber'], retry: ['程序再试', 'gray'], owner: ['等你办', 'amber'], none: ['没人管', 'amber'] };
+    const [label, tone] = Object.hasOwn(states, state) ? states[state] : [];
+    let href = state === 'owner' && owner_item_id ? `/live/?item=${encodeURIComponent(owner_item_id)}#needs` : '';
+    if ((state === 'fixing' || state === 'queued') && work_id) {
+      const id = encodeURIComponent(work_id);
+      href = work_kind === 'automation' ? `/live/automation/?work=${id}` : work_kind === 'ledger' ? `/live/issue/?id=${id}` : '';
+    }
+    if (href && new URLSearchParams(location.search).has('fixture')) {
+      const url = new URL(href, location.origin);
+      url.searchParams.set('fixture', new URLSearchParams(location.search).get('fixture'));
+      href = url.pathname + url.search + url.hash;
+    }
+    const lamp = tone ? `<span class="lamp lamp--sm" style="display:inline-block;vertical-align:.06em" data-tone="${tone}" aria-hidden="true"></span> ` : '';
+    const provided = fieldText(text), words = label ? nowrap(provided.trim() ? provided : label) : '';
+    const html = words ? `<span class="live-unit">${lamp}${href ? `<a href="${esc(href)}">${withChevron(words, true)}</a>` : words}</span>` : '';
+    return { label, lamp, words, html };
+  }
+
   // 后端定灯，前端只画；ok/amber/off 仅接安装切换前的旧数据，不从 state、缺数或时间另判颜色。
   function sameReadingReason(data, cover) {
     const at = Date.parse(readingAt(data));
@@ -385,11 +405,11 @@
       && (!why || why === cover.why || isCutoffNote(why))
       || legacyRow && /^最近一次记录于/.test(cover.why || cover.stale_text || '');
   }
-  function status(data, { small = false, missingNames = {}, showZeroFixing = true, cutoffShown, cover } = {}) {
+  function status(data, { small = false, missingNames = {}, showZeroFixing = true, showHandling = true, cutoffShown, cover } = {}) {
     const tone = { green: 'green', yellow: 'amber', red: 'red', gray: 'gray', blue: 'blue', ok: 'green', amber: 'amber', off: 'gray' }[data?.level];
     if (!tone) return { tone: 'none', lamp: '', note: '' };
     const notes = [];
-    if (tone === 'blue') {
+    if (tone === 'blue' && showHandling) {
       const who = (window.Live?.viewerKind?.() ?? viewer) === 'owner' ? '你' : '本人';
       notes.push(`有问题，AI 已接手在修，不用${who}动手`);
     }
@@ -2181,5 +2201,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
+  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
 })();
