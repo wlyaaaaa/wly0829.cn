@@ -1661,6 +1661,7 @@
 
   // 更新期间锁住眼前的那行；高度动画完成后也不会把它推走。
   // 页面自己要落到某处（从别页点“看等你的事”这类落点）时先 anchor.stop()，还在锁的旧行不再把页面拉回去。
+  const readingViewport = () => `${window.innerWidth}/${window.devicePixelRatio}`;
   let anchorRun = 0;
   let foldRoom;
   function releaseFoldRoom() {
@@ -1683,14 +1684,14 @@
     foldRoom.style.height = `${foldRoom.offsetHeight + extra}px`;
   }
   function holdAnchor(element, top, folding = false) {
-    const end = performance.now() + 1000 * speed(), run = anchorRun;
+    const end = performance.now() + 1000 * speed(), run = anchorRun, viewport = readingViewport();
     const events = folding ? ['wheel', 'touchstart', 'pointerdown', 'keydown'] : ['wheel'];
     let cancelled = false;
     const stop = () => { for (const name of events) window.removeEventListener(name, stop, folding); cancelled = true; };
     for (const name of events) window.addEventListener(name, stop, { capture: folding, passive: true });
     function hold() {
       const el = element();
-      if (cancelled || run !== anchorRun || !el?.isConnected || !el.getClientRects().length || performance.now() >= end) { stop(); return; }
+      if (cancelled || run !== anchorRun || viewport !== readingViewport() || !el?.isConnected || !el.getClientRects().length || performance.now() >= end) { stop(); return; }
       const dy = el.getBoundingClientRect().top - top;
       if (Math.abs(dy) > .5) {
         if (folding && dy > 0) keepPageEnd(scrollY + dy);
@@ -1860,8 +1861,63 @@
     if (homePath) departingCard = e.target.closest('.board .card[id]');
     if (link) saveFolds();
   }, true);
+  const rememberZoom = (() => {
+    const main = /^\/live(?:\/|$)/.test(location.pathname) && document.querySelector('main');
+    if (!main) return;
+    let viewport = readingViewport(), point, frame = 0;
+    function remember() {
+      if (frame || restoring || viewport !== readingViewport() || point?.y === scrollY) return;
+      point = scrollY <= 2 ? { id: '', y: scrollY } : null;
+      if (point) return;
+      const line = Math.min(128, innerHeight / 3);
+      let distance = Infinity;
+      for (const block of main.querySelectorAll(':is(article,section,div,ul,ol,table,details,h2,h3)[id]:not(#notices,#item-action-receipts)')) {
+        const { top, bottom, width, height } = block.getBoundingClientRect();
+        const gap = Math.abs(top - line);
+        if (!width || height < 24 || bottom <= 64 || top >= innerHeight || gap >= distance) continue;
+        point = { id: block.id, top: top * devicePixelRatio, y: scrollY };
+        distance = gap;
+      }
+    }
+    function cancel() {
+      if (!frame && viewport === readingViewport()) return;
+      cancelAnimationFrame(frame); frame = 0; viewport = readingViewport(); point = null;
+      requestAnimationFrame(remember);
+    }
+    window.addEventListener('resize', () => {
+      const next = readingViewport();
+      if (next === viewport) return; // 只改窗口高度，不动阅读位置。
+      viewport = next;
+      cancelAnimationFrame(frame); frame = 0;
+      const at = point, run = anchorRun, hash = location.hash;
+      if (!at || restoring) { requestAnimationFrame(remember); return; }
+      // 先让各页的 resize 回调排好，再按同一块的屏幕位置补一次。
+      frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (viewport !== readingViewport()) return;
+        const block = at.id ? document.getElementById(at.id) : null;
+        const rect = block?.getBoundingClientRect();
+        if (!restoring && run === anchorRun && hash === location.hash && (!at.id || rect?.height)) {
+          const dy = at.id ? rect.top - at.top / devicePixelRatio : -scrollY;
+          if (Math.abs(dy) > 1) { anchor.stop(); window.scrollBy({ top: dy, behavior: 'instant' }); }
+          point = { id: at.id, top: (block?.getBoundingClientRect().top ?? 0) * devicePixelRatio, y: scrollY };
+        } else { point = null; remember(); }
+      }); });
+    });
+    for (const type of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel', 'keydown', 'hashchange']) {
+      window.addEventListener(type, e => {
+        if ((e.type === 'wheel' && e.ctrlKey) || (e.type === 'pointermove' && !e.buttons) || (e.type === 'keydown' && !/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| |Tab|Enter)$/.test(e.key))) return;
+        cancel();
+      }, { capture: true, passive: true });
+    }
+    window.addEventListener('pageshow', remember);
+    requestAnimationFrame(remember);
+    return remember;
+  })();
   let scrollSave;
-  window.addEventListener?.('scroll', () => { clearTimeout(scrollSave); scrollSave = setTimeout(saveFolds, 120); }, { passive: true });
+  window.addEventListener?.('scroll', () => {
+    clearTimeout(scrollSave); scrollSave = setTimeout(() => { saveFolds(); rememberZoom?.(); }, 120);
+  }, { passive: true });
   if (homePath) window.addEventListener('pagehide', () => { clearTimeout(scrollSave); saveFolds(); departingCard = null; });
   window.addEventListener?.('pageshow', e => {
     if (homePath || !returned || e.persisted) return;
