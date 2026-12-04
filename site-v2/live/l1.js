@@ -1577,7 +1577,7 @@
     if (reading && !ownGap && chatHistoryReady(d)) return '';
     if (shown && shown !== tried) return esc(`上次 ${shown} 的统计`);
     if (U.offline()) return esc(tried ? `上次记录于 ${tried}` : U.offlineCardText());
-    return gap ? '正在重试' : reading ? '加载中' : '';
+    return gap || reading ? U.waitCell(gap ? '正在重试' : '加载中', 'AI 对话读数') : '';
   }
   const stutterGroup = data => data?.groups?.find(g => g.key === 'stutter');
   const stutterUnread = data => data?.attention_summary?.unread?.find(g => g.key === 'stutter');
