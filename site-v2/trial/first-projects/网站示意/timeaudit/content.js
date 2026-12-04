@@ -48,6 +48,7 @@ window.PROJECT_CONFIG = {
       "button-09-v1.compressed.webp",
       "12rem"
     ],
+    "封面实况牌匾": ["cover-live-enamel-v3.webp", "7.65rem"],
     "看实况": [
       "button-live-v2.compressed.webp",
       "12rem"
@@ -1169,3 +1170,11 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+if (document.body.dataset.page === "project") {
+  const art = window.PROJECT_CONFIG.buttonArt;
+  art["看实况"] = art["封面实况牌匾"];
+  document.head.append(Object.assign(document.createElement('style'), { textContent:
+    '#project-01 .picture-actions { gap: 1.8rem; }'
+  }));
+}

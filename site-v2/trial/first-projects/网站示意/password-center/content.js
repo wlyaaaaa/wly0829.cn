@@ -10,8 +10,13 @@ window.PROJECT_CONFIG = {
   "skillNav": "local-secret-broker",
   "buttonArt": {
     "去〔备份与恢复〕（分块首格）": ["button-02-02.compressed.webp", "6.75rem"],
-    "去〔AI 百工谱〕项目页（分块首格）": ["button-02-03.compressed.webp", "6.7028rem"],
-    "看实况 · 无限制授权": ["live-unrestricted-v2.compressed.webp", "8.9847rem"],
+    "回〔密码中心〕项目页（限时通行证）": ["button-01-01.compressed.webp", "23rem"],
+    "去〔AI 百工谱〕项目页（限时通行证）": ["button-02-03.compressed.webp", "11.7rem"],
+    "去〔四把钥匙〕（限时通行证）": ["button-01-04.compressed.webp", "24.5rem"],
+    "去〔密码取用〕技能页（限时通行证）": ["button-01-02.compressed.webp", "22rem"],
+    "去〔手机密码库〕（限时通行证）": ["button-01-06.compressed.webp", "20rem"],
+    "去〔文件上锁〕技能页（限时通行证）": ["button-01-03.compressed.webp", "24.5rem"],
+    "看实况 · 无限制授权": ["live-unrestricted-v2.compressed.webp", "15.5rem"],
     "看实况 · 装到哪一版": ["live-installed-v2.compressed.webp", "9.2667rem"],
     "看实况 · 副本各在哪里": ["live-copies-v3.compressed.webp", "8.8891rem"],
     "看本项目实况": ["cover-live-v1.webp", "13rem"],
@@ -797,6 +802,7 @@ window.PAGE_DATA = {
   "限时通行证": [
     {
       "id": "限时通行证-01",
+      "buttonArea": [2, 7, 58],
       "title": "封面",
       "image": "assets/限时通行证-01-v1.webp",
       "width": 2172,
@@ -822,6 +828,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "限时通行证-02",
+      "buttonArea": [9.4, 6.3, 34],
       "title": "先摆清楚给多久给谁再验证",
       "image": "assets/限时通行证-02-v2.webp",
       "width": 1774,
@@ -846,6 +853,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "限时通行证-03",
+      "buttonArea": [6.1, 3.4, 29],
       "title": "只给这个对话就只认这一个",
       "image": "assets/限时通行证-03-v2.webp",
       "width": 1774,
@@ -869,6 +877,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "限时通行证-04",
+      "buttonArea": [4.8, 7, 28],
       "title": "人不在电脑前也收得回",
       "image": "assets/限时通行证-04-v3.webp",
       "width": 1774,
@@ -909,6 +918,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "限时通行证-06",
+      "buttonArea": [6.5, 3.1, 32],
       "title": "收比给容易",
       "image": "assets/限时通行证-06-v3.webp",
       "width": 1774,
@@ -967,6 +977,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "限时通行证-09",
+      "buttonArea": [3.6, 5.2, 28],
       "title": "顺手多办一件要我点头",
       "image": "assets/限时通行证-09-v4.webp",
       "width": 1774,
@@ -1483,6 +1494,7 @@ window.PAGE_DATA = {
 };
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #限时通行证-01 .picture-actions > a:first-child { width: 15.4rem; }
   #四把钥匙-01 .picture-actions > a:last-child { width: 8.2463rem; }
   #四把钥匙-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0361rem; }
   :is(#限时通行证-01, #密码存根-01) .picture-actions > a:first-child { order: -2; }
@@ -1491,7 +1503,10 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
 
 if (document.body.dataset.page === "限时通行证") {
   const art = window.PROJECT_CONFIG.buttonArt;
-  art["去〔AI 百工谱〕项目页"] = art["去〔AI 百工谱〕项目页（分块首格）"];
+  for (const label of ["回〔密码中心〕项目页", "去〔AI 百工谱〕项目页", "去〔四把钥匙〕",
+    "去〔密码取用〕技能页", "去〔手机密码库〕", "去〔文件上锁〕技能页"]) {
+    art[label] = art[label + "（限时通行证）"];
+  }
 }
 
 if (document.body.dataset.page === "密码存根") {
