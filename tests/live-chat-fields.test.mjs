@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const window = {}, document = {documentElement: {childNodes: []}, addEventListener() {}, getElementById: () => null};
 const sandbox = {window, document, location: {pathname: '/'}, Node: {TEXT_NODE: 3, ELEMENT_NODE: 1},
   matchMedia: () => ({}), MutationObserver: class {observe() {}}};
-for (const file of ['_lib/live-ui.js', 'chats/draw10.js']) {
+for (const file of ['_lib/live-wait.js', '_lib/live-ui.js', 'chats/draw10.js']) {
   vm.runInNewContext(await readFile(new URL(`../site-v2/live/${file}`, import.meta.url), 'utf8'), sandbox);
 }
 Object.assign(window.LiveUI, {date: () => '11-19', time: () => '20:06', ago: () => '2 分钟前'});

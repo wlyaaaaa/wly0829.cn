@@ -52,11 +52,14 @@
   function mount(host) {
     const { Live, LiveUI } = window;
     let embedded, fallback, latest, audience, pending, expiry, retry, previous;
-    let delay = POLL_MS, failed = false;
+    let delay = POLL_MS, failed = false, started = false;
+    host.hidden = false;
+    LiveUI.html(host, `<div class="card__glass glass">${LiveUI.waitCell(window.LiveUI.waitWord)}</div>`, false);
     function paint() {
       clearTimeout(expiry);
       const reading = latest || fallback;
       const data = reading?.data, freshFor = reading?.expires - performance.now();
+      if (!data && !started) return;
       const view = data == null ? null : readings(data, freshFor >= 0, LiveUI);
       const values = host.querySelector('dl')?.querySelectorAll('dd');
       host.hidden = data == null;
@@ -118,9 +121,7 @@
         paint();
       }
     }
-    if (RESOURCE) {
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) { paint(); poll(); } });
-    }
+    document.addEventListener('visibilitychange', () => { if (started && !document.hidden) { paint(); poll(); } });
     // 和电脑页共用同一个请求，从 link 取得内嵌块所在回包的服务端时钟。
     Live?.watch?.('computer', null, { link(state) {
       const data = state.data?.responsiveness;
@@ -133,7 +134,7 @@
         paint();
       }
     } });
-    poll();
+    LiveUI.near(host, () => { started = true; poll(); }, true);
     return (data, viewer) => {
       if (audience !== viewer) latest = null;
       audience = viewer;

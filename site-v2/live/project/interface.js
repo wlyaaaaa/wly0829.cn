@@ -91,7 +91,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
     status.hidden = false;
     status.innerHTML = window.ProjectAdditions.readingHtml();
     full.removeAttribute('src');
-    showImage(full, original, imageFailed, () => { status.innerHTML = window.ProjectAdditions.readingHtml('正在重试'); });
+    showImage(full, original, imageFailed, () => { status.innerHTML = window.ProjectAdditions.readingHtml(window.LiveUI.againWord); });
     full.alt = label;
     caption.textContent = label;
     previous.disabled = index === 0;

@@ -176,7 +176,7 @@
     last = d.materials;
     if (kind !== viewer) {
       viewer = kind;
-      rows = undefined; rowsStatus = '加载中';
+      rows = undefined; rowsStatus = U.waitWord;
       historyAt = historyPage = 0;
       subscription?.stop();
       const fixture = new URLSearchParams(location.search).has('fixture');

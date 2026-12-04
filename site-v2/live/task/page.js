@@ -497,7 +497,7 @@
   function extra(d, r, output = false, open = false) {
     const path = runPath(d, r), info = [times(r), marked(field(r.reason, '运行说明'), r, 'reason', '运行说明'), !output && marked(field(r.output, '运行成果'), r, 'output', '运行成果')].filter(Boolean);
     if (!open && !path && r.end == null && r.exit_code == null && !r.reason && !(!output && r.output)) return '';
-    return `<details class="task-run-extra" data-fold-anchor${open ? ' open' : ''}${path ? ` data-results="${esc(path)}"` : ''}><summary>这次的记录</summary>${info.map(v => `<p>${v}</p>`).join('')}${path ? '<div data-result-content>加载中</div>' : ''}</details>`;
+    return `<details class="task-run-extra" data-fold-anchor${open ? ' open' : ''}${path ? ` data-results="${esc(path)}"` : ''}><summary>这次的记录</summary>${info.map(v => `<p>${v}</p>`).join('')}${path ? '<div data-result-content>' + U.waitLine() + '</div>' : ''}</details>`;
   }
   function history(d, rows, kind, open, heads = true, quiet = '') {
     if (!rows.length && kind === 'plan') {
@@ -578,7 +578,7 @@
         if (!state.data && ['none', 'gone'].includes(state.phase)) {
           U.html(target, state.meta?.status === 403 ? field({ visibility: 'owner' }, '逐项结果')
             : state.meta?.publicationRevoked ? updating('逐项结果')
-              : receivedResponse(state) ? '逐项结果待补读数' : '正在重试', false);
+              : receivedResponse(state) ? '逐项结果待补读数' : U.againWord, false);
         }
         readingNote(target, state, resultAt);
       },
@@ -595,7 +595,7 @@
     U.html($('failure-text'), [times(r), why || (r.exit_code != null ? '只读到退出码，没有出错原因的记录' : '没有出错原因的记录'), output].filter(Boolean).map(v => `<p>${v}</p>`).join(''), false);
     const target = $('failure-checks');
     const resource = runPath(d, r);
-    U.html(target, resource ? '加载中' : '', false); readChecks(resource, target);
+    U.html(target, resource ? U.waitLine() : '', false); readChecks(resource, target);
   }
   const bar = U.topbar({ ask: () => task ? `请看实况的任务「${text(task.name)}」，说明怎么跑、最近结果及该关注什么。` : '' });
   const stopChecks = () => { detailWatches.forEach(w => w.stop()); detailWatches = []; };
@@ -646,7 +646,7 @@
     const shown = page || !U.shouldFold(rest.length - restShown) ? rest : rest.slice(0, restShown);
     const left = Math.max(0, total - first - shown.length - (detached ? 1 : 0));
     const readMore = left ? `再看 ${Math.min(RUN_BATCH, left)} 次（还有 ${left} 次） ›` : '再读更早的记录 ›';
-    const more = cursor || !page && left ? `<button type="button" class="more" data-runs-more${pageLoading ? ' disabled' : ''}>${pageLoading ? '加载中' : pageFailed || readMore}</button>` : '';
+    const more = cursor || !page && left ? `<button type="button" class="more" data-runs-more${pageLoading ? ' disabled' : ''}>${pageLoading ? U.waitCell(U.waitWord, '正在读', true) : pageFailed || readMore}</button>` : '';
     U.html($('runs-rest'), (shown.length ? history(d, shown, kind, open) : '') + more + (detached ? history(d, [detached], kind, open, !shown.length) : ''), false);
     if (target >= 0 || detached) runsFold._liveOpen();
     write($('run-coverage'), quiet && kind !== 'schedule' ? '' : readNotice(d, d.coverage, runs, covered, kind));
@@ -711,7 +711,7 @@
         if (valid(time(state.now))) now = time(state.now);
 
         if (state.meta?.status === 403 || protectedField(task)) empty('这项任务仅本人可见', true);
-        else if (task?.q === 'warming') empty('加载中');
+        else if (task?.q === 'warming') empty(U.waitWord);
         else if (task && (changed || before !== offline)) { render(task); reading.done(); }
         else if (!task && reading.phase !== 'retry' && !['idle', 'wait', 'slow'].includes(state.phase)) {
           const revoked = state.meta?.publicationRevoked;
@@ -720,7 +720,7 @@
               'task-stats', 'failure-text', 'failure-checks', 'runs', 'runs-rest', 'run-coverage', 'future-runs', 'future-note', 'facts']) $(key).replaceChildren();
           }
           empty(revoked ? updating('任务详情') : state.meta?.status === 404 ? '没有这个任务'
-            : state.publicPaused && state.say || (state.warming ? '加载中' : receivedResponse(state) ? '任务详情待补读数' : '正在重试'), false, revoked);
+            : state.publicPaused && state.say || (state.warming ? U.waitWord : receivedResponse(state) ? '任务详情待补读数' : U.againWord), false, revoked);
           reading.done();
         }
         changed = false;

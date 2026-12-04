@@ -30,11 +30,11 @@
     return stamp(b.episode_at || b.born) - stamp(a.episode_at || a.born);
   }
   const KIND = { do: '要你做', choose: '要你选', later: '你放着', know: '要你知道' }, CLOSED = { done: '你办完了', declined: '你说不办了', expired: '展示期已到', ai_closed: 'AI 已关闭这条事项', acknowledged: '本人已知', merged: '并进了别的条', unknown: '当时只记了关闭' };
-  const wait = text => [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.fieldHtml(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|正在准备|加载中|正在重试/.test(text) ? '这块没存下来，连上后补上。' : text, { kind: typeof text === 'object' ? 'public' : viewer })}</p>` }];
+  const wait = text => [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.fieldHtml(U.offline?.() && (/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|正在准备/.test(text) || text.includes(U.waitWord) || text.includes(U.againWord)) ? '这块没存下来，连上后补上。' : text, { kind: typeof text === 'object' ? 'public' : viewer })}</p>` }];
   function readGap(meta = {}, name = '', warming = false) {
     if (meta.status === 403) return { visibility: 'owner', hidden_what: name };
-    if (warming || meta.status === 202 || meta.sectionLoading) return '加载中';
-    return meta.status === 0 || meta.status >= 400 && ![404, 410].includes(meta.status) ? '正在重试' : '待补读数';
+    if (warming || meta.status === 202 || meta.sectionLoading) return U.waitWord;
+    return meta.status === 0 || meta.status >= 400 && ![404, 410].includes(meta.status) ? U.againWord : '待补读数';
   }
   const itemText = it => U.fieldText(U.itemTitleField(it), viewer);
   const closedText = it => it.closed?.kind === 'unknown' || it.closed?.text === '本人关掉了这份汇报' ? it.closed.text || '' : addressed(CLOSED[it.closed?.kind] || '', viewer);
@@ -64,7 +64,7 @@
   const board = window.LiveBoard.create($('groups'), { columns: [], cols: 2 });
   document.querySelector('.lbp-tools__end').insertAdjacentHTML('afterbegin', '<button id="open-next" class="more" type="button" hidden></button>');
   const openMore = $('open-next'); openMore.addEventListener('click', () => readOpen());
-  const retryText = '正在重试…';
+  const retryText = U.waitCell(U.againWord, '后续事项');
   function retryNote(button, show) {
     const next = button.nextElementSibling;
     const note = next?.hasAttribute('data-page-retry') ? next : null;
@@ -267,7 +267,7 @@
     'items/closed': [groupRead('closed', 4)], reports: [groupRead('reports', 3)],
   };
   function showRead(r, s) {
-    if (s.meta.publicationRevoked || s.phase === 'none' && readGap(s.meta) !== '正在重试') r.done(false);
+    if (s.meta.publicationRevoked || s.phase === 'none' && readGap(s.meta) !== U.againWord) r.done(false);
     else r.set(s);
   }
   for (const key of [...Object.keys(KIND), 'closed', 'reports']) U.fold($(key + '-more'), $(key + '-box'), null, true);
@@ -617,8 +617,8 @@
     retryNote(openMore, !openMore.hidden && openReading.exhausted);
     if (openMore.hidden) return;
     openMore.disabled = !!openReading.loading;
-    openMore.textContent = openReading.retrying ? retryText : openReading.loading ? '正在读后续事项' : openReading.withdrawn ||
-      (openReading.failed && !openReading.exhausted ? '重试后续事项 ›' : '继续读后续事项 ›');
+    openMore.innerHTML = openReading.retrying ? U.waitCell(U.againWord, '后续事项', true) : openReading.loading ? U.waitCell(U.waitWord, '正在读后续事项', true) : U.esc(openReading.withdrawn ||
+      (openReading.failed && !openReading.exhausted ? '重试后续事项 ›' : '继续读后续事项 ›'));
   }
   function watchOpen(render) {
     function draw(firstOpen) {
@@ -699,7 +699,7 @@
     const show = s => (resource === 'home' ? readers.home.slice(0, 1) : readers[resource]).forEach(r => showRead(r, s));
     subscribe({ phase(s) { if (s.data == null && !s.meta.publicationRevoked) show(s); }, data(d, meta) {
       viewer = meta.viewer?.kind || 'public';
-      const draw = () => d?.q === 'warming' ? missing('加载中', meta) : d ? render(d, meta) : unavailable(meta);
+      const draw = () => d?.q === 'warming' ? missing(U.waitWord, meta) : d ? render(d, meta) : unavailable(meta);
       if (first) draw(); else U.anchor(draw);
       if (d) {
         const shown = resource === 'home' && d.needs && !Object.hasOwn(d.needs, 'items') ? readers.home.slice(0, 1) : readers[resource];
@@ -746,7 +746,7 @@
     document.body.dataset.viewer = viewer;   // 本人版标题不收行
     pageTitle();
     at = meta.now || meta.at;
-    const needs = d.needs; if (d.q === 'warming' || needs?.q === 'warming') { missingHome('加载中', meta); return; } if (!needs) { missingHome(readGap(meta), meta); return; }
+    const needs = d.needs; if (d.q === 'warming' || needs?.q === 'warming') { missingHome(U.waitWord, meta); return; } if (!needs) { missingHome(readGap(meta), meta); return; }
     const page = openRows?.kind === viewer || openRows?.meta.publicationRevoked ? openRows : null;
     const embedded = !page?.items && Object.hasOwn(needs, 'items');
     const rows = embedded ? needs.items : page?.items;
@@ -819,7 +819,7 @@
     if (!meta.headerMissing) L.tone($('hero'), { ...needs, level: needs.header_level ?? needs.level });
     for (const key of Object.keys(KIND)) {
       const name = addressed(KIND[key], viewer);
-      const missing = U.publicationNote(name, page?.meta) || meta.blockMissing || (embedded || page ? readGap(page?.meta, name) : '加载中');
+      const missing = U.publicationNote(name, page?.meta) || meta.blockMissing || (embedded || page ? readGap(page?.meta, name) : U.waitWord);
       const empty = rows == null ? missing : partial ? '待补读数' : `没有${name}的事`;
       list(key, rows?.filter(it => it.kind === key).sort(itemOrder), empty, it => row(it, false, shared.get(it)), !meta.firstOpen && !page?.meta?.publicationRevoked && !meta.publicationRevoked, partial);
     }
@@ -890,7 +890,7 @@
   $('closed-next').addEventListener('click', () => {
     const cursor = next, kind = viewer;
     if (cursor == null) return;
-    const read = closedRead = { cursor, kind, loading: true, label: '正在读…' };
+    const read = closedRead = { cursor, kind, loading: true, label: U.waitCell(U.waitWord, '正在读', true) };
     showClosedMore();
     const follow = window.Live.watch('items/closed', { project, cursor }, { retrying(waiting, exhausted) {
       read.finished = !waiting; read.exhausted = exhausted;

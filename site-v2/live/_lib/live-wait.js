@@ -1,0 +1,158 @@
+// 实况等数、再读、读不到的共用样子：小格细条 waitCell、整块一行 waitLine、状态句 waitText、翻页按钮 waitBusy、首屏占位 paintWaits。
+// 实况各页由 live-ui.js 接过去用；授权与状态页（/computer-access/）不载 live-ui.js，直接用这里。样式在 live-wait.css。
+(() => {
+  'use strict';
+  const plain = s => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  // 实况页上照 live-ui.js 的转义（对象字段先取字）；别的页按普通转义。
+  const esc = s => window.LiveUI?.esc ? window.LiveUI.esc(s) : plain(s);
+  const WAIT_DELAY = 2500, WAIT_SLOW = 10000, WAIT_LONG = 60000;
+  const waitTrack = '<span class="wait__track" aria-hidden="true"><i></i></span>';
+  const waitLamp = '<span class="wait__lamp" aria-hidden="true"></span>';
+  // 等数的两个说法只在这里写：实况客户端和各页拿它们当“还在读”“这次没读到、会再读”的记号，画到页上一律换成下面的共用样子。
+  const waitWord = '加载中', againWord = '正在重试';
+  const smallWaitWords = /^(?:加载中|正在重试)[…。]*$/;
+  const isWait = text => typeof text === 'string' && smallWaitWords.test(text.trim());
+  const isAgain = text => isWait(text) && text.trim().startsWith(againWord);
+  // 一句话结尾带等数记号的（“项目变化正在重试”“等你的事 · 加载中”“上次记录于 09:12，正在重试”）：前半照写，记号换成细条。
+  const tailWait = /^([\s\S]*?\S)\s*(?:[·，,：:]\s*)?(加载中|正在重试)[…。]*$/;
+  // 等数的细条、整块一行各自按秒走字：读失败数“N 秒后再读”，整块等过 10 秒写“还在读，已等 N 秒”。同一块重画时接着原来的时刻算。
+  const waitBorn = new Map();
+  let waitTimer = 0;
+  const bornOf = key => {
+    const now = Date.now(), was = waitBorn.get(key);
+    const entry = was && now - was.seen < 4000 ? was : { born: now };
+    entry.seen = now;
+    waitBorn.set(key, entry);
+    return entry.born;
+  };
+  function lineSay(name, retry, left, age) {
+    const lead = name ? name + '：' : '';
+    if (left) return lead + (age >= WAIT_LONG ? '读了 ' + waited(age) + '还没读到' : '这次没读到');
+    if (retry) return '正在再读' + name;
+    return age >= WAIT_SLOW ? lead + '还在读，已等 ' + waited(age) : '正在读' + name;
+  }
+  function tickWaits() {
+    waitTimer = 0;
+    let delay = Infinity;
+    for (const node of document.querySelectorAll('[data-wait-at]')) {
+      const at = node.dataset.waitAt, left = waitLeft(at);
+      if (!left) { node.remove(); continue; }
+      const text = left + ' 秒后再读';
+      if (node.textContent !== text) node.textContent = text;
+      delay = Math.min(delay, waitTick(at));
+    }
+    for (const line of document.querySelectorAll('.wait[data-wait-born]')) {
+      const key = line.dataset.waitKey, entry = waitBorn.get(key) || { born: +line.dataset.waitBorn };
+      entry.seen = Date.now(); waitBorn.set(key, entry);
+      const left = !!line.querySelector('[data-wait-at]'), retry = line.dataset.retry === '1', age = Date.now() - entry.born;
+      const mode = left ? age >= WAIT_LONG ? 'long' : 'retry' : retry ? 'again' : age >= WAIT_SLOW ? 'slow' : 'read';
+      if (line.dataset.mode !== 'idle' && line.dataset.mode !== mode) line.dataset.mode = mode;
+      const say = line.querySelector(':scope > .wait__say'), text = lineSay(line.dataset.waitName || '', retry, left, age);
+      if (say && say.textContent !== text) say.textContent = text;
+      delay = Math.min(delay, 1000);
+    }
+    if (Number.isFinite(delay)) waitTimer = setTimeout(tickWaits, delay);
+  }
+  const startWaits = delay => { if (!waitTimer) waitTimer = setTimeout(tickWaits, delay); };
+  function waitLeftHtml(nextAt) {
+    const left = waitLeft(nextAt);
+    if (!left) return '';
+    startWaits(waitTick(nextAt));
+    return '<span class="wait__left" data-wait-at="' + esc(new Date(Date.parse(nextAt)).toISOString()) + '">' + left + ' 秒后再读</span>';
+  }
+  // 小格、列表里的一格、图表、单个数字：只放一条细条；读失败、有已安排的下一次时写“N 秒后再读”。
+  function waitCell(text = waitWord, name = '', named = false, nextAt = null) {
+    if (!smallWaitWords.test(text)) return esc(text);
+    const retry = text.startsWith(againWord);
+    return '<span class="wait wait--cell" data-mode="' + (retry ? 'again' : 'read') + '" role="status" aria-label="' +
+      esc(name + (retry ? '等下一次读' : '正在读')) + '">' + (named ? esc(name) + ' ' : '') + waitTrack + (retry ? waitLeftHtml(nextAt) : '') + '</span>';
+  }
+  // 整块、列表区、卡片正文在等：灯、一句话和细条。跟宽卡 reading() 同一套说法：等过 10 秒写已等多久，读失败写几秒后再读，久了写读了多久。
+  function waitLine(text = waitWord, name = '', nextAt = null) {
+    const retry = isAgain(text), left = retry && waitLeft(nextAt), key = name || '·';
+    const born = bornOf(key), age = Date.now() - born;
+    const mode = left ? age >= WAIT_LONG ? 'long' : 'retry' : retry ? 'again' : age >= WAIT_SLOW ? 'slow' : 'read';
+    startWaits(1000);
+    return '<span class="wait wait--mini wait--line" data-mode="' + mode + '" data-wait-born="' + born + '" data-wait-key="' + esc(key) + '" data-wait-name="' + esc(name) +
+      '" data-retry="' + (retry ? 1 : 0) + '" role="status">' + waitLamp + '<span class="wait__say">' + esc(lineSay(name, retry, left, age)) + '</span>' +
+      waitTrack + (left ? waitLeftHtml(nextAt) : '') + '</span>';
+  }
+  // 页面算出的状态句：整句是记号就画细条，句尾带记号的前半照写；别的字照 field（默认转义）原样。
+  // block 为真时（整块、列表区、卡片正文）画成 waitLine，句子前半当这一块的名字。
+  function waitText(text, { name = '', nextAt = null, field = s => esc(s), block = false } = {}) {
+    if (typeof text !== 'string') return field(text);
+    if (isWait(text)) return block ? waitLine(text.trim(), name, nextAt) : waitCell(text.trim(), name, false, nextAt);
+    const tail = tailWait.exec(text.trim());
+    if (!tail || tail[1].length > 60) return field(text);
+    const named = !name && tail[1].length <= 16 && !/[，。；\d]/.test(tail[1]);
+    if (block) return named ? waitLine(tail[2], tail[1], nextAt) : field(tail[1]) + ' ' + waitLine(tail[2], name, nextAt);
+    return field(tail[1]) + ' ' + waitCell(tail[2], name || tail[1], false, nextAt);
+  }
+  // 翻页、展开、点开才取的按钮：取的时候按钮里放“正在读”和细条，取完照原来的字。
+  const busyHtml = () => waitCell(waitWord, '正在读', true);
+  function waitBusy(button, busy, label) {
+    if (!button) return;
+    if (busy) {
+      if (!button.dataset.waitBusy) button.dataset.waitBusy = label ?? button.innerHTML;
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.innerHTML = busyHtml();
+      button._html = undefined;
+      return;
+    }
+    const was = button.dataset.waitBusy;
+    delete button.dataset.waitBusy;
+    button.removeAttribute('aria-busy');
+    button.disabled = false;
+    if (label != null) button.innerHTML = label; else if (was != null) button.innerHTML = was;
+    button._html = undefined;
+  }
+  // 页面自己重画过按钮的，就不算还在取。
+  function isBusy(button) {
+    if (!button?.dataset.waitBusy) return false;
+    if (button.querySelector(':scope > .wait')) return true;
+    delete button.dataset.waitBusy;
+    button.removeAttribute('aria-busy');
+    return false;
+  }
+  // 静态 HTML 里先占位的地方写 <span data-wait></span>（整块写 data-wait="line"），打开页面时画成共用样子，前 2.5 秒先不显。
+  function paintWaits(root = document) {
+    const idle = performance.now() < WAIT_DELAY;
+    for (const el of root.querySelectorAll('[data-wait]:empty')) {
+      el.innerHTML = el.dataset.wait === 'line' ? waitLine(waitWord, el.dataset.waitName || '') : waitCell(waitWord, el.dataset.waitName || '');
+      if (idle) el.firstElementChild.dataset.mode = 'idle';
+    }
+    if (idle) setTimeout(() => {
+      for (const el of root.querySelectorAll('[data-wait] > .wait[data-mode="idle"]')) el.dataset.mode = 'read';
+    }, WAIT_DELAY - performance.now());
+  }
+  const waitLeft = at => Math.max(0, Math.ceil((Date.parse(at || '') - Date.now()) / 1000)) || 0;
+  // 页眉和卡片按同一次读取时刻的秒界跳字。
+  const waitTick = at => (Math.max(0, Date.parse(at || '') - Date.now()) % 1000 || 0) + 24;
+  const waited = ms => {
+    const sec = Math.floor(ms / 1000), min = Math.floor(sec / 60), rest = sec % 60;
+    return !min ? sec + ' 秒' : min + (rest ? ' 分 ' + rest + ' 秒' : ' 分钟');
+  };
+  // 页面经 html() 画的片段：文字整句是等数记号、或句尾带记号的，换成共用细条。按钮、隐藏字和已经是细条的不动。
+  // 整块、列表区、卡片正文的那句（父元素只有这一句）画成整块一行，别处画成细条。
+  const waitBlocks = '.row--empty .row__sub,.row--flat > .row__sub,.au-empty,.pj-note,.tp-placeholder,.aw-load,.use-note,.tp-empty,.tp-note,.dk-empty,.ph-empty,.vz-rank__none,.hero__note,.l1-unreadable-note,.lb-empty,.grp__said';
+  function paintWaitWords(root) {
+    const found = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!/加载中|正在重试/.test(n.nodeValue) || !tailWait.test(n.nodeValue.trim())) continue;
+      if (n.parentElement?.closest('button,script,style,textarea,option,.wait,[aria-hidden="true"]')) continue;
+      found.push(n);
+    }
+    for (const n of found) {
+      const t = document.createElement('template');
+      const holder = n.parentElement, block = !!holder?.matches(waitBlocks) && holder.textContent.trim() === n.nodeValue.trim();
+      t.innerHTML = (/^\s/.test(n.nodeValue) ? ' ' : '') + waitText(n.nodeValue, { block }) + (/\s$/.test(n.nodeValue) ? ' ' : '');
+      n.replaceWith(t.content);
+    }
+    return found.length > 0;
+  }
+
+  if (document.body?.matches?.('.page--live')) paintWaits();
+  else if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', () => { if (document.body?.matches?.('.page--live')) paintWaits(); }, { once: true });
+  window.LiveWait = { busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords };
+})();

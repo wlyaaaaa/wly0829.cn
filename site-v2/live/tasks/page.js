@@ -17,8 +17,10 @@
   if (project) $('other-tasks').href = route(`/live/automation/?project=${encodeURIComponent(project)}`);
   const hero = $('hero'), sections = new Map(), stamp = at => at ? `${U.date(at)} ${U.time(at)}` : U.collectionText();
   let viewer = 'public', page = null, rows = [], watch = null, cursor = null, query = p.get('q') || '', headline = '', now = null, coverageNote = '';
-  let board = null, dataAt = null, batchAt = null, pick = p.get('group') || '', projectList = null, projectKey = '', generation = 0;
+  let board = null, dataAt = null, batchAt = null, pick = p.get('group') || '', projectList = [], projectsRequested = false, projectKey = '', generation = 0;
+  let projectListKind;
   let runningReading = null, maintenanceRowsAt = null, statPick = maintenance ? '' : p.get('stat') || '';
+  let projectPages = 1;
   const taskLiveWords = new WeakMap();
   const { keepRowWords: keepTaskWords, keepWords, reading, readingNote: retainedNote } = window.AutomationPresentation;
   const readings = new Map();
@@ -34,7 +36,7 @@
   }
   const nextAt = at => `${U.date(at) === U.date(now || Date.now()) ? '今天' : U.date(at)} ${U.time(at)}`;
   const MODE = { event: '有事才跑', on_demand: '叫了才跑', resident: '一直开着', service_loop: '一直开着' };
-  const empty = (text, words = html => html) => text ? [{ key: 'empty', cls: 'row row--flat row--empty lb-row--empty', html: `<span></span><p class="row__sub">${words(U.fieldHtml(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|加载中|正在读|正在准备/.test(sp(text)) ? '这块没存下来，连上后补上。' : text, { name: '自动任务', place: 'body', kind: viewer }))}</p>` }] : [];
+  const empty = (text, words = html => html) => text ? [{ key: 'empty', cls: 'row row--flat row--empty lb-row--empty', html: `<span></span><p class="row__sub">${words(U.fieldHtml(U.offline?.() && (/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|正在读|正在准备/.test(sp(text)) || sp(text).includes(U.waitWord)) ? '这块没存下来，连上后补上。' : text, { name: '自动任务', place: 'body', kind: viewer }))}</p>` }] : [];
   const confirmedFailure = t => t.confirmed_failure === true && t.level === 'yellow' && t.last?.result === 'failed';
   const scheduledAttention = t => Object.hasOwn(t, 'scheduled_attention') ? t.scheduled_attention
     : t.handling?.state !== 'retry' && (['red', 'yellow'].includes(t.level) || t.scheduled_issue === true)
@@ -323,7 +325,7 @@
     if (s.next.disabled) return false;
     const text = s.loadedRows != null || s.failed ? s.next : s.more.querySelector('.lb-more__shut'), label = text.textContent;
     s.next.disabled = true;
-    text.textContent = '加载中';
+    text.innerHTML = U.waitCell(U.waitWord, '正在读', true);
     let loaded = false, revoked = false;
     try {
       const r = await window.Live.get('tasks', { scope, project, q: query || null, group: id, cursor: append ? s.cursor : null });
@@ -355,7 +357,7 @@
     if (d?.q === 'warming') { page = d; waiting('正在准备'); taskHead(); groupsRead.done(); changesRead.done(); return; }
     if (d && !maintenance && !scheduledPacket(d)) {
       page = null; rows = []; dataAt = null;
-      waiting('加载中'); taskHead(null, false, true); return;
+      waiting(U.waitWord); taskHead(null, false, true); return;
     }
     // 后台更新前的旧回包也不展示已经退出名册的记录。
     if (Array.isArray(d?.changes7)) d = { ...d, changes7: d.changes7.filter(c => c?.kind !== 'missing') };
@@ -557,16 +559,26 @@
   });
   // “全部项目”：读到的任务里出现过的项目，加上项目清单里在用的项目；选了就带 project= 重开这一页
   function pickProjects() {
-    if (projectList === null) { projectList = []; Promise.resolve(window.Live.get?.('projects', { state: 'active' })).then(r => { projectList = Array.isArray(r?.data?.items) ? r.data.items : []; pickProjects(); }).catch(() => {}); }
     const open = v => v != null && v !== '' && !(typeof v === 'object' && (v.hidden || v.visibility === 'owner' || v.public === 'owner' || v.rewrite === 'pending') && v.text == null && v.value == null);
     const seen = new Map();
     for (const t of [...rows, ...[...sections.values()].flatMap(s => s.loadedRows || [])]) if (typeof t.project === 'string' && t.project && open(t.project_name) && !(viewer === 'public' && t.visibility === 'owner')) seen.set(t.project, sp(t.project_name));
-    for (const it of projectList) if (typeof it.id === 'string' && open(it.name) && !seen.has(it.id)) seen.set(it.id, sp(it.name));
+    if (projectListKind === viewer) for (const it of projectList) if (typeof it.id === 'string' && open(it.name) && !seen.has(it.id)) seen.set(it.id, sp(it.name));
     if (project && !seen.has(project)) seen.set(project, open(page?.project_name) ? sp(page.project_name) : '当前项目');
     const list = [...seen].sort((a, b) => a[1].localeCompare(b[1], 'zh-CN')), key = list.map(x => x.join('\u0001')).join('\u0002'), sel = $('project-pick');
     if (key !== projectKey) { projectKey = key; sel.replaceChildren(new Option('全部项目', ''), ...list.map(([id, name]) => new Option(name, id))); }
     sel.value = project || '';
   }
+  function readProjects() {
+    if (projectsRequested) return;
+    projectsRequested = true;
+    window.Live.get('projects', { state: 'active' }).then(r => {
+      projectListKind = r.meta?.viewer?.kind;
+      projectList = Array.isArray(r?.data?.items) ? r.data.items : []; pickProjects();
+    }).catch(() => {});
+  }
+  $('project-pick').addEventListener('pointerdown', readProjects);
+  $('project-pick').addEventListener('keydown', e => { if (['Enter', ' ', 'ArrowDown', 'ArrowUp', 'F4'].includes(e.key)) readProjects(); });
+  $('project-pick').addEventListener('click', readProjects);
   $('project-pick').addEventListener('change', e => { const u = new URL(location.href); e.target.value ? u.searchParams.set('project', e.target.value) : u.searchParams.delete('project'); u.searchParams.delete('group'); location.assign(u.pathname + u.search + u.hash); });
   function readingNote(s, alreadyAt) {
     const note = s.fallbackNote || s.meta?.fallbackNote || '';
@@ -592,11 +604,11 @@
       taskHead(null, true);
       groupsRead.done(false); changesRead.done(false); heroRead.done(false);
       if (board) pickGroup();
-      if (projectList !== null) pickProjects();
+      pickProjects();
     } else if (!page && !s.data) {
       $('coverage').hidden = true;
       const pending = s.warming || loadingBelowBanner(s) || ['idle', 'wait', 'slow'].includes(s.phase);
-      waiting(pending ? '加载中' : s.text || U.collectionText());
+      waiting(pending ? U.waitWord : s.text || U.collectionText());
       if (!pending && heroRead.phase !== 'retry') { taskHead(); heroRead.done(false); }
     }
     U.blockNote($('groups'), { fallbackNote: readingNote(s, dataAt) });
@@ -604,9 +616,10 @@
     taskWords();
   }
   function load() {
+    projectPages = 1;
     generation++; watch?.stop();
     for (const s of sections.values()) { s.loadedRows = null; s.cursor = null; s.failed = false; s.box._loaded = false; s.next.hidden = true; }
-    page = null; rows = []; dataAt = null; runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; waiting('加载中'); taskHead(null, false, true);
+    page = null; rows = []; dataAt = null; runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; waiting(U.waitWord); taskHead(null, false, true);
     watch = window.Live.watch('tasks', { scope, project, q: query || null }, {
       phase(s) {
         if (page || s.meta?.publicationRevoked) return;
@@ -642,7 +655,7 @@
           if (result.meta?.at === meta.at) return result;
           if (Date.parse(result.meta?.at) > Date.parse(meta.at)) void window.Live.get('tasks', { scope, project, q: query || null });
           return null;
-        }).then(all => {
+        }, project ? projectPages : 10).then(all => {
           if (ticket !== generation) return;
           if (revoked) for (const s of sections.values()) clearGroupRows(s);
           if (revoked || all !== page && (!all?.next || !page || page.next)) paint(all);
@@ -654,18 +667,28 @@
   $('q').value = query; let timer; $('search').addEventListener('submit', e => { e.preventDefault(); clearTimeout(timer); query = $('q').value.trim(); const u = new URL(location.href); query ? u.searchParams.set('q', query) : u.searchParams.delete('q'); history.replaceState(null, '', u); load(); }); $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => $('search').requestSubmit(), 300); });
   nextPage.addEventListener('click', async (event) => {
     const button = event.currentTarget, ticket = generation, label = button.textContent;
-    button.disabled = true; button.textContent = '加载中';
+    U.waitBusy(button, true);
     try {
       const r = await window.Live.get('tasks', { scope, project, q: query || null, cursor });
       if (ticket !== generation) return;
-      if (r.data && r.meta?.at === batchAt && r.meta?.viewer?.kind === viewer) U.anchor(() => render(r.data, true));
+      if (r.data && r.meta?.at === batchAt && r.meta?.viewer?.kind === viewer) {
+        projectPages++;
+        U.anchor(() => render(r.data, true));
+      }
       else if (r.meta?.publicationRevoked) showRevokedPage();
-      else U.html($('coverage'), U.fieldHtml(r.warming ? '加载中' : r.text || U.collectionText(), { name: '读取情况', place: 'body', kind: viewer }));
+      else U.html($('coverage'), U.fieldHtml(r.warming ? U.waitWord : r.text || U.collectionText(), { name: '读取情况', place: 'body', kind: viewer }));
     } finally {
       button.disabled = false;
-      if (button.textContent === '加载中') button.textContent = label;
+      if (U.isBusy(button)) U.waitBusy(button, false, U.esc(label));
     }
   });
+  if (project) {
+    let lastY = scrollY;
+    window.addEventListener('scroll', () => {
+      const down = scrollY > lastY; lastY = scrollY;
+      if (down && !nextPage.hidden && !nextPage.disabled && nextPage.getBoundingClientRect().top <= innerHeight * 2) nextPage.click();
+    }, { passive: true });
+  }
   function showRevokedPage() {
     nextPage.textContent = updating;
   }
@@ -686,13 +709,13 @@
   }
   function taskHead(moved, revoked = false, pending = false) {
     hero.toggleAttribute('data-publication-revoked', revoked);
-    if (pending || page?.q === 'warming') { headline = pending ? '加载中' : '正在准备'; U.html($('head'), U.head(headline)); $('note').hidden = true; $('count-note').hidden = true; $('asof').hidden = true; U.html($('stats'), ''); L.tone(hero, 'off'); if (!pending) heroRead.done(); return; }
+    if (pending || page?.q === 'warming') { headline = pending ? U.waitWord : '正在准备'; U.html($('head'), U.head(headline)); $('note').hidden = true; $('count-note').hidden = true; $('asof').hidden = true; U.html($('stats'), ''); L.tone(hero, 'off'); if (!pending) heroRead.done(); return; }
     const counts = page?.scheduled_counts, total = counts ? counts.registered : page?.total, rounds = maintenanceRounds(page);
     const [observed, roundsAt] = reading(readings, 'rounds', Number.isInteger(rounds) && (rounds > 0 || page?.q === 'ok') ? rounds : null, dataAt);
     // 新私事规则（本人 11-24 02:56）：访客版不再按项藏，总数旁边不再写“另有 N 项仅本人可见”。
     const ownerOnly = 0;
-    headline = revoked ? updating : maintenance ? observed != null ? `已观察到 ${observed} 次${retainedNote(roundsAt)}` : page ? '' : '加载中'
-      : total != null ? `登记 ${total} 项${ownerOnly ? ` · 另有 ${ownerOnly} 项仅本人可见` : ''}` : '加载中';
+    headline = revoked ? updating : maintenance ? observed != null ? `已观察到 ${observed} 次${retainedNote(roundsAt)}` : page ? '' : U.waitWord
+      : total != null ? `登记 ${total} 项${ownerOnly ? ` · 另有 ${ownerOnly} 项仅本人可见` : ''}` : U.waitWord;
     const cutoff = /^数据截止 /;
     const status = U.status(page && { ...page, why: cutoff.test(page.why) ? '任务名册暂时没更新' : page.why, stale_text: cutoff.test(page.stale_text) ? null : page.stale_text }, { showZeroFixing: false });
     const title = U.head(headline, { lamp: false });

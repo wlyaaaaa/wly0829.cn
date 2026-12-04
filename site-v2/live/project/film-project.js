@@ -32,7 +32,7 @@
       const previous = block.filmPage, next = previous + Number(button.dataset.page);
       if (next * size < rows.length) { draw(next); return; }
       if (!load) return;
-      button.disabled = true; button.textContent = '正在读';
+      button.disabled = true; button.innerHTML = U.busyHtml();
       block.filmPage = next;
       if (!await load()) draw(previous);
     };

@@ -27,7 +27,7 @@
   const CAT = V.categoryNames;
   const catHue = (c) => V.categoryHues[c] || 'stone';
   const dur = V.dur;
-  const YEAR_UNAVAILABLE = '近一年的统计正在重试';
+  const YEAR_UNAVAILABLE = '近一年的统计' + U.againWord;
   const missing = () => U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText();
   const read = (o, key, format = dur) => S.text(o, key, format);
   const lowerRows = (rows, key) => rows?.some((row) => S.partial(row, key));
@@ -361,7 +361,7 @@
             : '旧读数只含部分日期。');
           const yearState = usage?.deferred?.year && usage.blocks?.year?.state;
           const yearFailed = yearState === 'unavailable' || (!U.offline?.() && usage?.blocks?.year?.state === 'unavailable');
-          const unread = yearState === 'computing' ? '加载中' : yearFailed ? '正在重试' : usage?.year ? '近一年缺可用的使用记录' : missing();
+          const unread = yearState === 'computing' ? U.waitWord : yearFailed ? U.againWord : usage?.year ? '近一年缺可用的使用记录' : missing();
           U.html(el.querySelector('[data-x="total"]'), k.total != null ? `${k.lower ? '<b>至少</b> ' : ''}<span class="year-sum__amount"><b>${Math.round(k.total / 3600)}</b> <small>小时</small></span>` : `<span class="vz-none">${unread}</span>`);
           U.html(el.querySelector('[data-x="best"]'), k.best ? `最长的一天 <span class="live-unit">${k.lower ? '至少 ' : ''}${U.fieldHtml(dur(k.best.value))}</span> · ${U.nowrap(k.best.day)}` : '');
         } };
@@ -918,7 +918,7 @@
       Light.offline(state.offline);
       if (usage) renderLinks(usage);
       if (!usage && empty) {
-        const text = state.phase === 'gone' || state.meta.status >= 400 ? `${rangeLabel(usageRange)}的使用时间正在重试` : state.text || U.collectionText('使用时间');
+        const text = state.phase === 'gone' || state.meta.status >= 400 ? `${rangeLabel(usageRange)}的使用时间${U.againWord}` : state.text || U.collectionText('使用时间');
         U.html(part('head'), U.head(text, { lamp: false }));
         heroRead.done(); board.phase(state);
       }
@@ -1062,7 +1062,7 @@
     usageRange = button.dataset.range;
     for (const option of rangePicker.querySelectorAll('[data-range]')) option.setAttribute('aria-pressed', String(option === button));
     const shownAt = usage?.source_at ?? at;
-    rangeStatus.textContent = rawUsage ? (Number.isFinite(Date.parse(shownAt)) ? `${U.date(shownAt)} ${U.time(shownAt)} 的数` : '') : '加载中';
+    rangeStatus.innerHTML = rawUsage ? (Number.isFinite(Date.parse(shownAt)) ? `${U.date(shownAt)} ${U.time(shownAt)} 的数` : '') : U.waitCell();
     clearDeferredUsage();
     recoveryUsed = false;
     recovery = null;

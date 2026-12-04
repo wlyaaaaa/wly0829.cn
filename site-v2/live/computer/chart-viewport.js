@@ -4,14 +4,22 @@ window.watchComputerChartViewport = function (groups, subscribe) {
   const visible = new Set();
   const observed = new Set();
   let printing = false;
-  const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
-    for (const { target, isIntersecting } of entries) {
-      if (!observed.has(target)) continue;
-      if (isIntersecting) visible.add(target);
-      else visible.delete(target);
-    }
-    update();
-  }) : null;
+  let observer;
+  function observe() {
+    if (typeof IntersectionObserver !== 'function') return;
+    observer?.disconnect();
+    observer = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (!observed.has(target)) continue;
+        if (isIntersecting) visible.add(target);
+        else visible.delete(target);
+      }
+      update();
+    }, { rootMargin: `0px 0px ${scrollY ? innerHeight : 0}px 0px` });
+    observed.forEach(target => observer.observe(target));
+  }
+  observe();
+  if (!scrollY) window.addEventListener('scroll', observe, { once: true, passive: true });
 
   function update() {
     for (const [group, state] of subscriptions) {
@@ -70,6 +78,7 @@ window.watchComputerChartViewport = function (groups, subscribe) {
     },
     stop() {
       observer?.disconnect();
+      window.removeEventListener('scroll', observe);
       window.removeEventListener('beforeprint', beforePrint);
       window.removeEventListener('afterprint', afterPrint);
       for (const state of subscriptions.values()) {

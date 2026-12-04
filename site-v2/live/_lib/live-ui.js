@@ -13,6 +13,8 @@
 (() => {
   'use strict';
   const root = document.documentElement;
+  // 等数、再读、读不到的样子在 live-wait.js（授权与状态页也用它），这里照用。
+  const { busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords } = window.LiveWait;
 
   // 只改已经出页的字。原始数据、链接、按钮参数和表单值仍用来源的内容。
   const deviceNames = { 主: '台式机', 副: '笔记本' };
@@ -1492,7 +1494,9 @@
     const pendingLabel = '正在读';
     let label = pendingLabel, readingLabel = '', busy = false, paused = false, disconnected = false, last = null, countdown;
     function pendingText() {
-      const left = last?.readFailed && !disconnected && !paused && last.meta?.source !== 'fixture' && waitLeft(last.nextAt);
+      const emptyWait = !disconnected && !paused && !last?.data && /^(加载中|正在重试)$/.test(label);
+      const left = (last?.readFailed || emptyWait) && !disconnected && !paused && last.meta?.source !== 'fixture' && waitLeft(last.nextAt);
+      if (emptyWait && !left) return '';
       if (!left) return last?.readFailed && !readingLabel && !disconnected && !paused && label === pendingLabel ? '正在再读' : label;
       return left + ' 秒后再读';
     }
@@ -1631,17 +1635,14 @@
     const template = document.createElement('template');
     template.innerHTML = next;
     let cellsChanged = false;
-    if (typeof next === 'string' && /加载中|正在重试/.test(next) && document.body?.matches?.('.page--live') && !projectRead()) {
+    // 实况各页（项目详情也算）经这里画的字：等数记号一律换成共用细条，句尾带记号的前半照写。
+    if (typeof next === 'string' && /加载中|正在重试/.test(next) && document.body?.matches?.('.page--live')) {
       const narrow = el.matches?.('#laptop-state,#laptop-hardware,#laptop-system');
-      const parts = narrow ? template.content.textContent.split('·').map(s => s.trim()) : [next.trim()];
-      if ((narrow || el.matches?.(smallWaitNodes)) && parts.every(s => smallWaitWords.test(s))) {
-        template.innerHTML = waitCell(parts.find(s => s.startsWith('正在重试')) || parts[0], narrow ? '笔记本读数' : '');
+      const parts = narrow ? template.content.textContent.split('·').map(s => s.trim()) : [];
+      if (narrow && parts.every(s => smallWaitWords.test(s))) {
+        template.innerHTML = waitCell(parts.find(s => s.startsWith(againWord)) || parts[0], '笔记本读数');
         cellsChanged = true;
-      } else {
-        const cells = el.matches?.('#laptop-apps') ? ',td[colspan]' : el.matches?.('#laptop-notes') ? ',li'
-          : el.closest?.('.page--laptop [data-metric]') ? ',strong' : '';
-        for (const node of template.content.querySelectorAll(smallWaitNodes + cells)) if (replaceSmallWait(node)) cellsChanged = true;
-      }
+      } else if (paintWaitWords(template.content)) cellsChanged = true;
     }
     function patch(parent, target) {
       const old = [...parent.childNodes].filter(n => !n.classList?.contains('row__detail') && !n.classList?.contains('row__receipt') && !n.classList?.contains('live-fallback-note'));
@@ -2170,70 +2171,25 @@
     // 一个数
     value: () => blur('正在读'),
   };
-  const WAIT_DELAY = 2500, WAIT_SLOW = 10000, WAIT_LONG = 60000;
-  const waitTrack = '<span class="wait__track" aria-hidden="true"><i></i></span>';
-  const waitLamp = '<span class="wait__lamp" aria-hidden="true"></span>';
-  const smallWaitWords = /^(?:加载中|正在重试)[…]*$/;
-  const smallWaitNodes = '.vz-none,.vz-wait,.grp__fog,.laptop-keep,.laptop-missing,.row__meta';
-  const projectRead = () => /^\/live\/project(?:\/|$)/.test(location.pathname);
-  function waitCell(text, name = '', named = false) {
-    if (!smallWaitWords.test(text)) return esc(text);
-    const retry = text.startsWith('正在重试');
-    return '<span class="wait wait--cell" data-mode="' + (retry ? 'again' : 'read') + '" role="status" aria-label="' +
-      esc(name + (retry ? '等下一次读' : '正在读')) + '">' + (named ? esc(name) + ' ' : '') + waitTrack + '</span>';
-  }
-  function replaceSmallWait(node) {
-    if (node.children.length || !smallWaitWords.test(node.textContent.trim())) return;
-    node.removeAttribute('aria-label');
-    node.innerHTML = waitCell(node.textContent.trim());
-    return true;
-  }
-  const waitLeft = at => Math.max(0, Math.ceil((Date.parse(at || '') - Date.now()) / 1000)) || 0;
-  // 页眉和卡片按同一次读取时刻的秒界跳字。
-  const waitTick = at => (Math.max(0, Date.parse(at || '') - Date.now()) % 1000 || 0) + 24;
-  const waited = ms => {
-    const sec = Math.floor(ms / 1000), min = Math.floor(sec / 60), rest = sec % 60;
-    return !min ? sec + ' 秒' : min + (rest ? ' 分 ' + rest + ' 秒' : ' 分钟');
-  };
-  let lampOffset = 0;
-  // 只换现成的页面占位字。表格、按钮和项目详情保留原样，不改运行中生成的内容。
-  function startWaitLabels() {
-    if (!document.body?.matches?.('.page--live') || /^\/live\/project(?:\/|$)/.test(location.pathname)) return;
-    const miniWait = mode => '<span class="wait wait--mini" data-mode="' + mode + '" role="status">' + waitLamp + '正在读' + waitTrack + '</span>';
-    const paintLabels = mode => {
-      const selector = mode === 'read' ? '#tp-root .tp-placeholder, main :is(.aw-load,#laptop-state)'
-        : 'main :is(p,span,div,h1)[id], main :is(.head__lead,.aw-load,.row--empty .row__sub), #tp-root .tp-placeholder';
-      const leaves = [...document.querySelectorAll(selector)]
-        .filter(el => !el.children.length && el.textContent.trim() === '加载中' && !el.closest('button,td,th,svg'));
-      for (const el of leaves) {
-        el.innerHTML = miniWait(mode);
-      }
+  // 首开只读视口内；页面开始滚动后，才提前一屏读。已经开始的订阅由页面照原来节奏更新。
+  function near(node, start, afterScroll = false) {
+    if (!node) return;
+    if (typeof IntersectionObserver !== 'function') { start(); return; }
+    let observer;
+    const observe = () => {
+      observer?.disconnect();
+      observer = new IntersectionObserver(entries => {
+        if (!entries.some(({ isIntersecting, intersectionRect }) => isIntersecting && intersectionRect.height > 0)) return;
+        observer.disconnect();
+        window.removeEventListener('scroll', observe);
+        start();
+      }, { rootMargin: `0px 0px ${scrollY ? innerHeight : 0}px 0px` });
+      observer.observe(node);
     };
-    paintLabels('idle');
-    // 快讯页在首轮读取期间会整块重画，也会暂时收掉占位。只在启动读取的时限内更新。
-    const tape = document.getElementById('tp-root');
-    if (tape) {
-      const deadline = performance.now() + WAIT_DELAY;
-      const startOnly = new MutationObserver(() => {
-        const holder = tape.querySelector('.tp-placeholder');
-        if (!holder) return;
-        for (const cell of tape.querySelectorAll('.tp-head__side > span')) replaceSmallWait(cell);
-        if (holder.textContent.trim() === '加载中') holder.innerHTML = miniWait(performance.now() < deadline ? 'idle' : 'read');
-      });
-      startOnly.observe(tape, { childList: true });
-      setTimeout(() => startOnly.disconnect(), 15000);
-    }
-    setTimeout(() => {
-      paintLabels('read');
-      for (const node of document.querySelectorAll(smallWaitNodes)) replaceSmallWait(node);
-      for (const el of document.querySelectorAll('.wait--mini[data-mode="idle"]')) el.dataset.mode = 'read';
-    }, WAIT_DELAY);
-    const label = document.querySelector('#chat-loading[aria-label="加载中"]');
-    label?.setAttribute('aria-label', '正在读对话');
+    if (!scrollY) window.addEventListener('scroll', observe, { once: true, passive: true });
+    if (scrollY || !afterScroll) observe();
   }
-  if (document.body?.matches?.('.page--live')) startWaitLabels();
-  else if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', startWaitLabels, { once: true });
-
+  let lampOffset = 0;
   const retryingRead = state => (state?.phase === 'none' || state?.readFailed) && !state.publicPaused &&
     !state.meta?.publicationRevoked && !state.meta?.withdrawn &&
     (state.meta?.status === 0 && state.phase === 'none' && state.readFailed || state.meta?.status === 429 || state.meta?.status >= 500);
@@ -2441,5 +2397,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, waitCell, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
+  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

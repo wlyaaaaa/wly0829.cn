@@ -6,6 +6,7 @@ import vm from 'node:vm';
 const window = {}, document = {documentElement: {childNodes: []}, addEventListener() {}, getElementById: () => null};
 const sandbox = {window, document, location: {pathname: '/'}, Node: {TEXT_NODE: 3, ELEMENT_NODE: 1},
   matchMedia: () => ({}), MutationObserver: class {observe() {}}};
+vm.runInNewContext(await readFile(new URL('../site-v2/live/_lib/live-wait.js', import.meta.url), 'utf8'), sandbox);
 vm.runInNewContext(await readFile(new URL('../site-v2/live/_lib/live-ui.js', import.meta.url), 'utf8'), sandbox);
 const U = window.LiveUI;
 const plain = html => html.replace(/<[^>]*>/g, '');

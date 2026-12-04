@@ -479,7 +479,7 @@
     let note = '', lastWords = '';
     if (program || waitingForConversation) note = '';
     else if (!c.available) note = hiddenFromVisitor ? esc(hiddenText) : '这一轮的对话没存下来，看下面派活程序收到的结论。';
-    else if (!d) note = !P.retrying(chat) && (chat?.phase === 'none' || chat?.meta?.status >= 400) ? '这一轮的对话暂不可用。' : '正在读这一轮的对话…';
+    else if (!d) note = !P.retrying(chat) && (chat?.phase === 'none' || chat?.meta?.status >= 400) ? '这一轮的对话暂不可用。' : U.waitLine(P.retrying(chat) ? U.againWord : U.waitWord, '这一轮的对话', chat?.nextAt);
     else {
       const { out, gap, lastWords: previous } = middle(r, d, ai, locked);
       lastWords = previous;

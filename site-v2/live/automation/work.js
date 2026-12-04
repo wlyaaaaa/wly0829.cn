@@ -16,6 +16,7 @@
   const resource = work ? `automation/work/${segment(work)}` : type ? `automation/types/${segment(type)}` : 'automation';
   const bar = U.topbar({ ask: () => '请看实况这页的自动任务，说明现在在后台跑什么、在修什么、什么时候再验、要不要我出面。' });
   let legacyStop, state, configuration, busy = false, failedPause, didLand = false, category = false;
+  let queueRead, queueWaitExpiry;
   const readings = new Map();
   const notices = P.settingNotices();
   const ready = () => requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
@@ -390,6 +391,9 @@
   }
   function paint() {
     const data = state?.data;
+    if (queueWaitExpiry) clearTimeout(queueWaitExpiry);
+    queueRead?.done(false);
+    queueRead = null;
     if (!detail && (data?.enabled === false || (data && !Object.hasOwn(data, 'enabled') && !data.q) || !data && state?.meta?.status === 404)) {
       showLegacy();
       return;
@@ -401,7 +405,15 @@
       delete root._html;
       const loading = !data && (!state || P.retrying(state) || ['idle', 'wait', 'slow'].includes(state?.phase));
       const missing = state?.meta?.status === 404 ? state.meta.withdrawn ? (work ? '没有找到这件活' : '没有找到这一类') : '这件活或这一类暂时打不开' : '';
-      root.innerHTML = `<p class="glass aw-load">${loading ? '加载中' : field(missing || state?.text || '加载中')}</p>`;
+      const text = missing || state?.text || U.waitWord;
+      const waiting = loading || U.isWait(text);
+      const name = type === 'improvements' ? '主动改进清单' : '自动任务清单';
+      if (waiting && state?.readFailed && P.retrying(state) && Date.parse(state.nextAt) > Date.now()) {
+        root.innerHTML = '<div class="glass aw-load"></div>';
+        queueRead = U.reading(root.firstElementChild, { name, ghost: U.ghost.card(1, name) });
+        queueRead.set({ ...state, phase: 'retry' });
+        queueWaitExpiry = setTimeout(paint, Math.max(0, Date.parse(state.nextAt) - Date.now()) + 24);
+      } else root.innerHTML = `<p class="glass aw-load">${waiting ? U.waitCell(state?.readFailed || text === U.againWord ? U.againWord : U.waitWord, name) : field(text)}</p>`;
       return;
     }
     audience = state.meta?.viewer?.kind || data.audience || 'public';

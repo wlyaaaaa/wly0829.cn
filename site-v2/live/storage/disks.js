@@ -152,7 +152,7 @@
     // V 盘（开发盘）尚未纳入容量统计时，保留说明和原来的展开入口。
     const missingV = vols.length && !d.volumes.some(v => K.letter(v) === 'V') ? `<li><details class="dk-row is-missing" data-key="V"><summary class="dk-sum">${K.lamp('gray')}<b class="dk-name">V 盘</b><span class="dk-about">开发盘</span><span class="dk-cell"><span class="dk-bar is-gray">还没接进存储读数</span></span><span class="dk-left"><b>—</b><span>还没接进存储读数</span></span><span class="dk-go" aria-hidden="true">›</span></summary><div class="dk-more dk-more--one"><p class="dk-empty">V 盘尚未纳入容量统计。</p></div></details></li>` : '';
     const hidden = K.hiddenRows(volumes.hidden, '磁盘记录', '磁盘名称、用途、容量、走势和文件夹明细');
-    K.put(host, vols.length || hidden ? rows.map(r => r.html).join('') + missingV + (hidden ? `<li class="dk-empty">${esc(hidden)}</li>` : '') : `<li class="dk-empty">${esc(U.offline?.() ? '这块没存下来，连上后补上。' : '各盘容量正在重试')}</li>`);
+    K.put(host, vols.length || hidden ? rows.map(r => r.html).join('') + missingV + (hidden ? `<li class="dk-empty">${esc(hidden)}</li>` : '') : `<li class="dk-empty">${esc(U.offline?.() ? '这块没存下来，连上后补上。' : '各盘容量' + U.againWord)}</li>`);
     const measured = vols.map(v => v.directories_at).filter(Boolean).sort().at(-1);
     const gray = !!missingV || rows.some(r => /is-gray/.test(r.b.html));
     K.put(document.getElementById('disks-note'), `${legend(rows, gray)}${measured ? ` · 文件夹 ${esc(when(measured))} 量的` : ''}`);

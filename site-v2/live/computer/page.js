@@ -29,7 +29,7 @@
   const part = (name) => hero.querySelector(`[data-part="${name}"]`) || document.querySelector(`[data-part="${name}"]`);
   const notices = $('notices');
   Light.add(hero);
-  function showUnread(card, name, failed, message = `${name}正在重试`) {
+  function showUnread(card, name, failed, message = `${name}${U.againWord}`) {
     if (!card) return;
     card.classList.toggle('is-unread', failed);
     let say = card.querySelector('[data-unread]');
@@ -53,7 +53,7 @@
     return `${window.LiveEvents.render(d)}${note ? `<p class="row__sub">${U.fieldHtml(note, { name: '读数时间' })}</p>` : ''}<dl class="stability-counts">${rows}</dl>${window.DisplayRecovery?.html() || ''}
       ${Stat.gap(d.counts, 'clean_restart') ? `<p class="row__sub">${U.fieldHtml(Stat.gap(d.counts, 'clean_restart'), { name: '正常重启或关机' })}</p>` : ''}<p class="l2-part">异常事件${recent ? ` · ${U.fieldHtml(Stat.text(recent.length, '条', d, 'events_count'), { name: '事件数量' })}` : ''}</p>${recent == null ? `<p class="row__sub">${missing()}</p>` : recent.length ? list(shown.slice(0, 5)) + (shown.length > 5 ? `<details class="vz-more" data-fold-count="${rest}"><summary class="more"><span class="stability-more">展开（还有 ${rest} 条）</span><span class="stability-less">收起</span> <span class="more__chev">›</span></summary>${list(shown.slice(5))}</details>` : '') : '<p class="row__sub">近 30 天没有异常记录</p>'}`;
   }
-  let stabilityWatch = null, stabilityDetail = null, stabilityEl = null, recoveryPreview;
+  let stabilityWatch = null, stabilityDetail = null, stabilityEl = null, recoveryPreview, startStability;
   const stabilityHost = $('stability-title').closest('section');
   stabilityHost.replaceChildren();
   stabilityHost.removeAttribute('aria-labelledby');
@@ -72,13 +72,16 @@
         recoveryPreview.hidden = true;
         el.after(recoveryPreview);
         return { set() {
-        const href = computer?.stability?.href || 'computer/stability';
         if (stabilityWatch) return;
+        U.html(el, U.waitCell(U.waitWord));
         // 电脑连不上又没存下来：卡顶那行已经写了“这块没存下来”，下面不再写第二遍（r83 返修）
         const read = U.reading(el, { ghost: U.ghost.rows(3), name: '台式机稳不稳' });
         // 先占位再订阅：浏览器里存过这份数时 Live.watch 会当场回调 data，data 里又 renderStability → set()，不占位会重复订阅、无限递归
         stabilityWatch = true;
-        stabilityWatch = window.Live.watch(href.replace(/^.*\/live\/v1\//, '').replace(/^\/__live\//, ''), null, {
+        startStability = () => {
+          if (stabilityWatch !== true) return;
+          const href = computer?.stability?.href || 'computer/stability';
+          stabilityWatch = window.Live.watch(href.replace(/^.*\/live\/v1\//, '').replace(/^\/__live\//, ''), null, {
           data(d) {
             stabilityDetail = d;
             if (d) { U.html(el, stabilityDetails(d)); recoveryPreview.hidden = true; read.done(); }
@@ -86,8 +89,18 @@
           },
           phase(st) { if (st.data == null) { if (st.offline) { read.done(false); el.textContent = computer?.stability ? missing() : ''; } else read.set(st); } },
           link(st) { if (st.data == null && st.phase === 'none') { el.textContent = missing(); read.done(); } U.blockNote(el, st); },
-        }); } };
+          });
+          watchDisplayRecovery(computer?.display_recovery?.href);
+        };
+        U.near(el.closest('.grp'), startStability, true);
+        } };
       } }]);
+    const subtitle = stabilityHost.querySelector('.grp__said');
+    const word = subtitle?.textContent.trim();
+    if (U.isWait(word)) {
+      subtitle.innerHTML = U.waitCell(word, '台式机稳定性');
+      V.cardLineTitle(subtitle.parentElement);
+    }
     showUnread(stabilityBoard.cards()[0], '台式机稳不稳', !offline() && stateDone && !s && !stabilityDetail,
       mainRevoked ? publicationNote('台式机稳不稳') : undefined);
   }
@@ -370,7 +383,7 @@
         const window = period >= 86400 ? '这一天' : period >= 3600 ? '这一小时' : period === 300 ? '这 5 分钟' : '这一分钟';
         return { value: null, text: `${label} ${window}没采到`.trim() };
       }
-      return { value: null, text: s?.gap || metric(NOW[id] || id)?.gap || (!s && offline() ? missing() : s?.reason || (s || chartDone.size ? '没有记录' : '加载中')) };
+      return { value: null, text: s?.gap || metric(NOW[id] || id)?.gap || (!s && offline() ? missing() : s?.reason || (s || chartDone.size ? '没有记录' : U.waitWord)) };
     }
     const stamp = iso(source?.at ?? (long ? s?.last_measured_at : null)) || iso(last?.lastAt);
     const basis = s?.latest_instant_at && iso(source?.at) === s.latest_instant_at ? '即时实测' : source && source === temperature ? '分钟均值' : bucket(s);
@@ -505,13 +518,14 @@
 
   const APPS = [['cpu', 'CPU'], ['gpu', '显卡'], ['memory', '内存']];
   const appBlock = () => computer?.blocks?.apps_now;
-  const appGap = key => appBlock()?.rankings?.[key]?.missing_reason === 'read_failed' ? '进程明细正在重试' : '这类没有可用的进程明细';
+  const appGap = key => appBlock()?.rankings?.[key]?.missing_reason === 'read_failed' ? '进程明细' + U.againWord : '这类没有可用的进程明细';
   const sampleNote = at => iso(at) ? `${stale(appBlock()) || offline() ? '上次实测' : '采样'} ${window.Live.automaticTime(iso(at))}` : '';
   // 三个榜各先露 3 个（/computer 回包的 apps_now）。后台给了同一次采样的整份榜（computer/processes?group=cpu|gpu|memory，L1）时，
-  // 每个榜底下“再看 10 个”每点一次多摆 10 个，一直能看到底；下一批在点之前先取好，点下去马上接上。换了一次采样就从头重取，已展开的照样展开。
+  // 每个榜底下“再看 10 个”每点一次多摆 10 个；只取已经露出的批次，换了一次采样时保留展开的条数。
   // 后台没有这个读口（现役）或第一批就取不到时，照旧只列 3 个，不出按钮。续读的行只有程序名和读数（任务归属只跟着前 3 个）。
   const APP_FIRST = 3, APP_STEP = 10;
   const firstRanks = new Map();
+  let ranksStarted = false;
   const readRank = (k, limit) => window.Live.get('computer/processes', { group: k, limit: String(limit) });
   const rankRows = d => d.items.map(a => ({ ...a, at: d.source_at }));
   const appMore = Object.fromEntries(APPS.map(([k]) => [k, { at: null, rows: null, prev: null, next: null, total: null, shown: APP_FIRST, busy: false, failed: null, gen: 0 }]));
@@ -520,11 +534,11 @@
     const m = appMore[k];
     if (at === m.at) return;
     m.gen += 1; m.at = at; m.prev = m.rows || m.prev; m.rows = null; m.next = null; m.total = null; m.failed = null;
-    if (at) appFill(k);
+    if (at && ranksStarted) appFill(k);
   }
   async function appFill(k) {
     const m = appMore[k];
-    while (m.at && !m.busy && !m.failed && (m.rows == null || m.rows.length < m.shown + APP_STEP && m.next)) {
+    while (m.at && !m.busy && !m.failed && (m.rows == null || m.rows.length < m.shown && m.next)) {
       const gen = m.gen, first = m.rows == null;
       m.busy = true;
       let s = null;
@@ -533,7 +547,7 @@
           const prefetched = await firstRanks.get(k)?.request;
           firstRanks.delete(k);
           s = prefetched && Date.parse(prefetched.data?.source_at) === Date.parse(m.at) &&
-              prefetched.meta.viewer?.kind === netViewer ? prefetched : await readRank(k, Math.min(200, m.shown + APP_STEP));
+              prefetched.meta.viewer?.kind === netViewer ? prefetched : await readRank(k, Math.min(200, m.shown));
         } else s = await window.Live.get('computer/processes', { group: k, limit: String(APP_STEP), cursor: m.next });
       } catch { s = null; }
       m.busy = false;
@@ -611,7 +625,7 @@
     });
     const draw = () => {
       const entries = APPS.map(([k]) => [k, programRows(k)]), empty = !entries.some(([k, rows]) => rows.length || earlyRank(k).length);
-      el.querySelector('.grp-trio').hidden = empty; end.hidden = !empty || !computer; end.textContent = offline() ? missing() : '进程明细正在重试';
+      el.querySelector('.grp-trio').hidden = empty; end.hidden = !empty || !computer; U.html(end, offline() ? U.esc(missing()) : U.waitText('进程明细' + U.againWord));
       if (!empty) for (const [k, preview] of entries) {
         if (!offline()) appSample(k, preview[0]?.at || null);
         const rows = sampleRows(k) || (preview.length ? preview : earlyRank(k));
@@ -638,7 +652,7 @@
       const group = '机器自己', state = chartStates.get(group), pack = shownChartGroups.get(group);
       const loaded = s?.timeline || s?.points?.length && s.states;
       if (!loaded && (['none', 'gone'].includes(state?.phase) || pack?.state === 'unavailable' || s?.state === 'unavailable')) {
-        read.set(offline() ? { phase: 'gone' } : { phase: 'unavailable', say: '显卡降频原因正在重试' });
+        read.set(offline() ? { phase: 'gone' } : { phase: 'unavailable', say: '显卡降频原因' + U.againWord });
         return;
       }
       if (!savedChartsRead() && ((!pack && !chartDone.has(group)) || s?.state === 'computing')) { read.set({ phase: 'wait' }); return; }
@@ -1059,9 +1073,9 @@
     weaveCard.classList.toggle('has-no-charts', ended);
     weaveEnd.hidden = !ended && !waiting.length;
     if (ended) {
-      U.html(weaveEnd, U.fieldHtml(offline() ? missing() : `${$('weave-title').querySelector('[aria-hidden="false"]').textContent}曲线正在重试`, { name: '曲线状态' }));
+      U.html(weaveEnd, U.fieldHtml(offline() ? missing() : `${$('weave-title').querySelector('[aria-hidden="false"]').textContent}曲线${U.againWord}`, { name: '曲线状态' }));
     } else if (waiting.length) {
-      U.html(weaveEnd, `${waiting.map(g => esc(g.group)).join('、')}曲线正在读…`);
+      U.html(weaveEnd, U.waitLine(U.waitWord, `${waiting.map(g => g.group).join('、')}曲线`));
     }
     if (!plotted && !ready) {
       weaveRead ||= U.reading($('weave'), weaveReading);
@@ -1077,7 +1091,7 @@
 
   Light.add($('weave-card'));
   // 读前织锦也在雾里（一条糊开的珍珠光带），数到了由糊变清；读完没数时 weave 自己写“还没读到”
-  const weaveReading = { ghost: '<span class="fog__note">加载中</span>' + U.ghost.chart(), slow: false };
+  const weaveReading = { ghost: '<span class="fog__note">' + U.waitWord + '</span>' + U.ghost.chart(), slow: false };
   let weaveRead = U.reading($('weave'), weaveReading);
   const weaveReady = () => activeGroups().every(g => g.key === 'long' || chartDone.has(g.group));
   const weaveEnd = document.createElement('p'); weaveEnd.className = 'computer-chart-end'; weaveEnd.hidden = true; $('weave').after(weaveEnd);
@@ -1102,7 +1116,7 @@
       const publication = !offline() && publicationRevoked(state?.meta) ? publicationNote(g.name) : '';
       const block = pack?.state ? pack : pack?.blocks?.[g.group];
       const failure = block?.state === 'unavailable' ? block.gap || block.reason || '' : '';
-      const status = publication || (offline() ? failure : ended ? pack?.gap || `${g.name}曲线正在重试` : known.length ? '曲线还在读' : '');
+      const status = publication || (offline() ? failure : ended ? pack?.gap || `${g.name}曲线${U.againWord}` : known.length ? '曲线还在读' : '');
       const reason = card.querySelector('.grp__line')?.textContent.includes(U.fieldText(status)) ? '' : status;
       note.hidden = !known.length && !reason;
       U.html(note, keepChartWords([...known, U.fieldHtml(reason, { name: g.name })].filter(Boolean).join('　')));
@@ -1358,8 +1372,8 @@
       const pt = point(t.pt), at = point(t.at);
       const text = tagText(t.key, captions), reading = metric(({ cpu: 'cpu', gpu: 'gpu', memory: 'memory', disk: 'disk-free', power: 'power-total', network: 'net-down' })[t.key]);
       const go = t.key === 'gpu' ? 'cpu' : t.key;
-      const gap = offline() ? '' : pendingTags.includes(t.key) ? '加载中' : U.collectionText();
-      const pending = !text && /^(加载中|正在重试)$/.test(gap);
+      const gap = offline() ? '' : pendingTags.includes(t.key) ? U.waitWord : U.collectionText();
+      const pending = !text && U.isWait(gap);
       const empty = gap ? NAME[t.key] + ' ' + gap : '';
       const body = pending ? U.waitCell(gap, NAME[t.key], true) : U.fieldHtml(text || empty, { name: NAME[t.key] }), marker = body.includes('live-mark');
       return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><${marker ? 'span' : 'a'} class="mach__tag${text ? '' : ' is-none'}"${offline() && !text ? ' hidden' : ''}${marker ? '' : ` href="#grp-${go}" data-goto="${go}"`} style="left:${Math.min(94, Math.max(12, at[0]))}%;top:${at[1]}%">${U.status(reading, { small: true }).lamp}${(narrow ? keepHeroWords : keepWideWords)(body)}</${marker ? 'span' : 'a'}>`;
@@ -1536,7 +1550,7 @@
     return html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token
       : (narrow ? token.replace(/(\d) (?=[\u3400-\u9fff])/g, '$1\u00a0').replace(/[0-9A-Za-z]+(?:-[0-9A-Za-z]+)+/g, '<span class="computer-unit">$&</span>') : token).replaceAll(' · ', '\u00a0· '));
   }
-  function unitHtml(text, name = '硬件信息') { if (/^(加载中|正在重试)$/.test(text)) return U.waitCell(text, name); const body = U.fieldHtml(text, { name }); return body.includes('live-mark') ? body : body.replace(/踏雪|\d+(?:[.,]\d+)*\s*(?:[GMKT]B|ms|GHz|MHz|Hz|℃|次|个|%)/g, '<span class="computer-unit">$&</span>'); }
+  function unitHtml(text, name = '硬件信息') { if (U.isWait(text)) return U.waitCell(text, name); const body = U.fieldHtml(text, { name }); return body.includes('live-mark') ? body : body.replace(/踏雪|\d+(?:[.,]\d+)*\s*(?:[GMKT]B|ms|GHz|MHz|Hz|℃|次|个|%)/g, '<span class="computer-unit">$&</span>'); }
   function mainMcpResults(results) {
     const group = (title, entries) => {
       const rows = entries.map(([id, name]) => {
@@ -1561,7 +1575,9 @@
       const probed = x.state === 'unknown' && !!readingStamp(x.at);
       const state = x.state && typeof x.state === 'object' ? x.state : probed ? '这次没探出通不通' : ({ online: isMcp && !x.authenticated_at ? '入口通' : '通', offline: '不通', unknown: U.collectionText() })[x.state] || U.collectionText();
       const reading = savedComputerAt && x.state === 'online' ? `上次${state}` : state;
-      const inner = `${U.status(x, { small: true }).lamp}${U.fieldHtml(x.name || '远程入口', { name: '远程入口', place: 'label' })} · ${U.fieldHtml(reading, { name: '连接状态', place: 'label' })}`;
+      // 还在等连接状态时，入口名后面只放一条细条，下面不再另写一遍（QA 2026-12-05）。
+      const waiting = U.isWait(reading);
+      const inner = `${U.status(x, { small: true }).lamp}${U.fieldHtml(x.name || '远程入口', { name: '远程入口', place: 'label' })}${waiting ? ' ' + U.waitCell(reading, '连接状态') : ` · ${U.fieldHtml(reading, { name: '连接状态', place: 'label' })}`}`;
       const note = U.fieldHtml({ value: '', visibility: x.visibility }, { name: '连接地址', kind: netViewer });
       const href = typeof x.href === 'string' ? x.href : '', localLink = href.startsWith('/mcp/');
       const nameNote = [x.name, x.state].map(value => U.fieldHtml(value, { name: '远程入口' })).filter(html => html.includes('live-mark')).join(' · ');
@@ -1571,7 +1587,7 @@
       // MCP 接口本身只认 AI 客户端，浏览器打开是一页 405；“MCP 地址”改去连接电脑页，那里写着地址和怎么连。
       const mcpPage = isMcp && !localLink && route(`/mcp/?pc=${x.id === 'secondary-mcp' ? 'sub' : 'main'}`);
       const label = localLink ? '连接电脑 ›' : isMcp ? 'MCP 地址和连法 ›' : href;
-      const link = href && (netViewer === 'owner' || x.visibility !== 'owner') ? `<a class="more" href="${esc(mcpPage || href)}" data-needs-pc>${esc(label)}</a>` : note || U.fieldHtml(x.href || U.collectionText(), { name: '连接地址' });
+      const link = href && (netViewer === 'owner' || x.visibility !== 'owner') ? `<a class="more" href="${esc(mcpPage || href)}" data-needs-pc>${esc(label)}</a>` : note || (x.href || !waiting ? U.fieldHtml(x.href || U.collectionText(), { name: '连接地址' }) : '');
       const main = x.id === 'main-mcp';
       const observation = isMcp ? [[nameNote, stampText].filter(Boolean).join(' · '), link].filter(Boolean).join(' ')
         : [nameNote, stampText, link].filter(Boolean).join(' · ');
@@ -1629,7 +1645,7 @@
 
   // ================= 取数：/computer（读数、好坏、卡过、设备）和 /computer/charts（曲线） =================
   const heroRead = U.reading(hero.querySelector('.card__body'), {
-    ghost: '<span class="fog__note">加载中</span><p class="hero__count fog__text">开机时长<br>各组状态</p>' +
+    ghost: '<span class="fog__note">' + U.waitWord + '</span><p class="hero__count fog__text">开机时长<br>各组状态</p>' +
       '<div class="hero__devs">' + ['台式机', '笔记本', '手机', '远程连接'].map(name =>
         `<div class="dev-spec"><b>${name}</b><p class="row__sub">${U.ghost.value()}</p></div>`).join('') + '</div>',
     slow: false,
@@ -1660,7 +1676,7 @@
       computer = applyHardware(raw);
       watchStream(raw);
       responsiveness?.(raw?.responsiveness, netViewer);
-      watchDisplayRecovery(raw?.display_recovery?.href);
+      if (stabilityWatch && stabilityWatch !== true) watchDisplayRecovery(raw?.display_recovery?.href);
       renderStability();
       if (raw && !raw.devices?.length && !devicesWatch) devicesWatch = window.Live.watch('home', null, {
         data(d) { homeDevices = d?.computer?.devices || []; renderDevices(computer || {}); },
@@ -1669,6 +1685,7 @@
       grafana = d.grafana || null;
       at = meta.at;
       renderHero(d);
+      requestAnimationFrame(() => { if (!scrollY && stabilityHost.getBoundingClientRect().top < innerHeight) startStability?.(); });
       if (previousGroups !== activeGroups().map(g => g.group).join('\n')) watchCharts();
       else {
         if (charts) paintCharts(false);
@@ -1714,22 +1731,25 @@
     });
   }
   renderStability();
-  watchDisplayRecovery();
   function earlyRank(k) {
     const r = firstRanks.get(k)?.result;
     const kind = r?.meta.viewer?.kind;
     return !computer && !offline() && kind === window.Live.viewerKind() && Array.isArray(r?.data?.items)
       ? formatRank(k, rankRows(r.data), APP_FIRST, kind) : [];
   }
-  for (const [k] of APPS) {
-    const pending = {};
-    firstRanks.set(k, pending);
-    pending.request = readRank(k, APP_FIRST + APP_STEP).then(r => {
-      if ([200, 304].includes(r.meta.status)) pending.result = r;
-      if (computer) appRedraw?.(); else if (pending.result) refresh();
-      return pending.result;
-    });
-  }
+  U.near(board.cards().find(card => card.dataset.key === 'apps'), () => {
+    ranksStarted = true;
+    for (const [k] of APPS) {
+      if (appMore[k].at) { appFill(k); continue; }
+      const pending = {};
+      firstRanks.set(k, pending);
+      pending.request = readRank(k, APP_FIRST).then(r => {
+        if ([200, 304].includes(r.meta.status)) pending.result = r;
+        if (computer) appRedraw?.(); else if (pending.result) refresh();
+        return pending.result;
+      });
+    }
+  });
   // 硬件小包：页面看得见时约每 5 秒取一次，只换 CPU 占用、内存和 CPU 温度这几行，不重取整包（M519）
   // 小包不带 rev，data 只来第一次；每读完一次都会来的是 link。
   window.Live.watch('computer/hardware', null, {
@@ -1936,7 +1956,9 @@
     exitGuardOld = !result?.data || result.meta?.source === 'copy' || result.meta?.status >= 400;
     drawExits();
   };
-  probeExits(); document.querySelector('.live-at')?.addEventListener('click', probeExits);
+  U.near(board.cards().find(card => card.dataset.key === 'network'), () => {
+    probeExits(); document.querySelector('.live-at')?.addEventListener('click', probeExits);
+  });
   function finishExitAnchor(target) {
     if (exitJump !== 'waiting' || !target) return;
     exitJump = 'queued';

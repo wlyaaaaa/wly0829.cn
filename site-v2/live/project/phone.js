@@ -196,11 +196,11 @@
     const gapText = gap && !locked(v.gap, viewer) ? `${gapDay ? gapDay === todayDay() ? '今天' : md(gapDay) : '当天'}定位最长隔了 ${gap}` : '';
     const cut = mdTime(state.at || v.daily?.at);   // 旧格里的数配它实际那一批的截止时间
     // ‹ 更早 往前翻 14 天，翻到有记录的第一天变灰；翻过以后右边出“更晚 ›”翻回来
-    const nav = days.length ? `<div class="ph-nav"><button type="button" class="ph-earlier more"${canEarlier() ? '' : ' disabled'}><span class="ph-chev-l">‹</span>${state.paging ? '正在读' : '更早'}</button>${state.offset > 0 ? `<button type="button" class="ph-later more">更晚 <span class="more__chev">›</span></button>` : ''}</div>` : '';
+    const nav = days.length ? `<div class="ph-nav"><button type="button" class="ph-earlier more"${canEarlier() ? '' : ' disabled'}><span class="ph-chev-l">‹</span>${state.paging ? U.busyHtml() : '更早'}</button>${state.offset > 0 ? `<button type="button" class="ph-later more">更晚 <span class="more__chev">›</span></button>` : ''}</div>` : '';
     const open = wide.querySelector('.ph-explain')?.open;
     const explain = v.notes.length ? `<details class="pj-notes ph-explain"${open ? ' open' : ''}><summary class="live-disclosure" aria-controls="ph-diary-note"><span class="disclosure-closed">说明</span><span class="disclosure-open">收起说明</span><span class="disclosure-chev">›</span></summary></details>` : '<span></span>';
     const note = v.notes.length ? `<div class="ph-note" id="ph-diary-note"${open ? '' : ' hidden'}>${v.notes.map(wrapShort).join('<br>')}</div>` : '';
-    const empty = !days.length ? `<p class="ph-empty">${window.ProjectAdditions.readingHtml(state.retrying || (state.loading ? '加载中' : state.failed ? '待补读数' : ''), esc)}</p>` : '';
+    const empty = !days.length ? `<p class="ph-empty">${window.ProjectAdditions.readingHtml(state.retrying || (state.loading ? U.waitWord : state.failed ? '待补读数' : ''), esc)}</p>` : '';
     wide.innerHTML = `<div class="ph-head">${icon('book', 'ph-ico ph-ico--title')}<b class="ph-title">日记本：每天收到了什么</b></div>
       <div class="ph-body">${kinds ? `<ul class="ph-kinds" style="--r:${kindKeys.length}">${kinds}</ul>` : ''}<div class="ph-days">${grid || empty}${nav}</div></div>
       <div class="ph-foot">${explain}<span class="ph-gap">${wrapShort(gapText)}</span><span class="ph-cut">${cut ? esc(`截止 ${cut}`) : ''}</span></div>${note}`;

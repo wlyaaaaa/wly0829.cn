@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=1440"><title>自动任务 · 实况</title>
 <link rel="stylesheet" href="/header/topbar.css"><link rel="stylesheet" href="/connect-auth/glass.css"><link rel="stylesheet" href="/trust-modal/trust-modal.css">
-<link rel="stylesheet" href="/live/_lib/live.css"><link rel="stylesheet" href="/live/_lib/live-page.css"><link rel="stylesheet" href="/live/_lib/live-board.css"><link rel="stylesheet" href="/motion/motion.css"><script src="/motion/motion.js"></script>
+<link rel="stylesheet" href="/live/_lib/live-wait.css"><link rel="stylesheet" href="/live/_lib/live.css"><link rel="stylesheet" href="/live/_lib/live-page.css"><link rel="stylesheet" href="/live/_lib/live-board.css"><link rel="stylesheet" href="/motion/motion.css"><script src="/motion/motion.js"></script>
 <link rel="stylesheet" href="/live/automation/page.css"></head>
 <body class="page page--live page--l2 page--board page--automation">
 <header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float"></header>
 <main class="stage"><div class="field" aria-hidden="true"></div><a class="back" href="/live/#automation" data-back data-mo-rise>实况</a>
-<div id="work-queue" class="aw" data-mo-rise><p class="glass aw-load" role="status">加载中</p></div>
+<div id="work-queue" class="aw" data-mo-rise><p class="glass aw-load" role="status"><span data-wait="line"></span></p></div>
 <div id="automation-legacy" hidden>
 <div class="automation-top" data-mo-rise>
   <section class="glass automation-hero">
@@ -15,7 +15,7 @@
       <h1>自动任务</h1>
       <p class="automation-lead">AI 自己接活、按约定时间开工</p>
       <dl id="stats" class="automation-stats" aria-live="polite"></dl>
-      <p id="notice" class="row__sub" aria-live="polite">加载中</p>
+      <p id="notice" class="row__sub" aria-live="polite"><span data-wait="line"></span></p>
     </div>
   </section>
   <section class="glass automation-recent">
@@ -33,5 +33,5 @@
   </div></form>
 </dialog>
 </main>
-<script src="/trust-modal/trust-modal.js"></script><script src="/live/_lib/live-view-switch.js"></script><script src="/live/_lib/live-client.js"></script><script src="/live/_lib/live-ui.js"></script><script src="/header/topbar.js"></script><script src="/live/_lib/live-light.js"></script><script src="/live/_lib/live-board.js"></script><script src="/live/automation/presentation.js"></script><script src="/live/automation/page.js"></script><script src="/live/automation/work.js"></script>
+<script src="/trust-modal/trust-modal.js"></script><script src="/live/_lib/live-view-switch.js"></script><script src="/live/_lib/live-client.js"></script><script src="/live/_lib/live-wait.js"></script><script src="/live/_lib/live-ui.js"></script><script src="/header/topbar.js"></script><script src="/live/_lib/live-light.js"></script><script src="/live/_lib/live-board.js"></script><script src="/live/automation/presentation.js"></script><script src="/live/automation/page.js"></script><script src="/live/automation/work.js"></script>
 </body></html>
