@@ -306,6 +306,20 @@ function aiCellView(source, meta, owner, pending, now) {
   if (view.sub) view.label += `，${view.sub}`;
   return view;
 }
+// “今天 AI 后台自动维护”读不全时照 AI 格办：确证 N 次写“N 次以上”和截至时刻；只确证到 0 次，交给本页上一次完整读数。（M979）
+function maintenanceCellView(source, facts, meta, owner, pending, now) {
+  const partial = aiCellPartial(source);
+  if (partial && facts.n === 0) {
+    return { ...cellView('maintenance', { n: null }, owner, false, down), incompleteZero: true };
+  }
+  const view = cellView('maintenance', facts, owner, pending, down);
+  if (!partial || !view.num) return view;
+  view.unit = '次以上';
+  view.label = `今天 AI 后台自动维护，至少 ${view.num} 次`;
+  const stamp = cutoffText(source?.source_at ?? source?.at ?? meta?.at, now, '截至');
+  if (stamp) { view.sub = stamp; view.cutoff = true; view.label += `，${stamp}`; }
+  return view;
+}
 function isOldReading(source, meta, age) {
   return down.offline || ['copy', 'fallback'].includes(meta?.source) || source?.stale || source?.q === 'stale' || age >= 120000;
 }
@@ -334,12 +348,13 @@ function renderScreen(data, meta, pending = false, now) {
     const waiting = source?.q === 'warming';
     // “今天”的维护数不能沿用跨日的回包或页面内副本。其余读数继续沿用各自的上一次。
     const maintenance = id === 'maintenance';
-    if (maintenance && otherDay(lastReadings.get(id)?.at)) lastReadings.delete(id);
+    if (maintenance) for (const key of [id, 'maintenance-complete']) if (otherDay(lastReadings.get(key)?.at)) lastReadings.delete(key);
     const facts = cellFacts(id, waiting || source?.q === 'unknown' || (maintenance && otherDay(at)) ? null : source);
     const read = (entry, values, info) => id === 'ai' ? aiCellView(entry, info, owner, pending, now)
+      : maintenance ? maintenanceCellView(entry, values, info, owner, pending || waiting, now)
       : cellView(id, values, owner, pending || waiting, down);
     let view = read(source, facts, meta);
-    const previous = lastReadings.get(view.incompleteZero ? 'ai-complete' : id);
+    const previous = lastReadings.get(view.incompleteZero ? `${id}-complete` : id);
     const hasUptime = Number.isFinite(facts.uptime), time = Date.parse(at);
     const priorTime = Date.parse(previous?.at);
     const samePartial = id === 'ai' && time === priorTime && source?.q === 'stale' && previous.source.q === 'partial' && facts.n === previous.facts.n;
@@ -352,10 +367,10 @@ function renderScreen(data, meta, pending = false, now) {
       const reading = { source, at, facts, hasNumber: !!view.num };
       lastReadings.set(id, reading);
       // 不完整的下限可以照常显示，但不能替代本页最后一次完整的 AI 读数。
-      if (id === 'ai' && !aiCellPartial(source)) lastReadings.set('ai-complete', reading);
+      if ((id === 'ai' || maintenance) && !aiCellPartial(source)) lastReadings.set(`${id}-complete`, reading);
     }
     const age = (Date.parse(now) || Date.now()) - Date.parse(at);
-    if (id !== 'ai' && !view.off && (view.num || view.sub) && (retain || isOldReading(source, meta, age))) {
+    if (id !== 'ai' && !view.off && !view.cutoff && (view.num || view.sub) && (retain || isOldReading(source, meta, age))) {
       const stamp = cutoffText(at, now, '截至');
       if (stamp) { view.cutoff = true; view.sub = [view.sub, stamp].filter(Boolean).join('\n'); view.label += `，${stamp}`; }
     }
