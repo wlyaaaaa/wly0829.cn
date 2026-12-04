@@ -123,6 +123,11 @@
 .page--items .lbp-title h1, .page--items .lbp-side > .part { display: flex; align-items: center; gap: 10px; }
 .page--items .lbp-title h1::before, .page--items .lbp-side > .part::before, .page--items .lb-card__title::before { content: ""; flex: none; width: 5px; border-radius: 3px; background: #00A650; }
 .page--items .lbp-title h1::before { height: 30px; }
+/* 带 ?project= 只看一个项目时，筛选那一排写明看的是哪个项目，能一键清除（M1789；样子照计划任务页 #project-filter） */
+.page--items #project-filter { gap: 4px; padding: 0 4px 0 12px; height: 34px; border-radius: 12px; background: rgb(255 255 255 / .5); box-shadow: inset 0 0 0 1px rgb(20 20 19 / .06); font-size: 13.5px; color: var(--ink-soft); }
+.page--items #project-filter .more { margin: 0; translate: 0 0; }
+.page--items #project-label a { color: inherit; text-decoration: none; }
+.page--items #project-label a:hover { color: #00813f; }
 .page--items .lbp-side > .part::before { height: 15px; }
 .page--items .lb-card__title::before { display: inline-block; height: 21px; margin-right: 10px; vertical-align: -4px; }
 .page--items .lb-card__title:empty::before { content: none; }
