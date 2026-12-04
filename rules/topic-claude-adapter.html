@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E557" data-rule-page="topic-claude-adapter">
+<main class="rules-page" data-rule-release="E558" data-rule-page="topic-claude-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="claude-适配">Claude 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#身份"><span class="toc-number">01</span><span class="toc-label">身份</span></a></li>
@@ -126,6 +126,7 @@
 <li><strong>技能</strong>：<code>~/.claude/skills</code> 是指向 <code>~/.agents/skills</code> 的目录链接，和 Codex 共用同一个发现根和技能清单，不生成第二份副本。新技能写到 <code>E:\.agents\skills</code> 后走现有安装器，不在 <code>~/.claude/skills</code> 下直接新建。</li>
 <li><strong>临时目录</strong>：任务临时文件放 <code>E:\Cache\Claude\Temp\&lt;会话号前 8 位&gt;</code>，并把子进程的 <code>TEMP|TMP|TMPDIR</code> 指过去。子代理和主会话共用这个会话目录，所以子代理用自己的子目录（例如 <code>&lt;会话目录&gt;\sub-&lt;名字&gt;</code>），经包装器派出去的 GPT、Gemini 子任务放在 <code>&lt;会话目录&gt;\gpt-children</code> 下各自的任务目录；运行中只清理自己建的内容，不批量清理共享会话目录及 <code>personal-status</code> 状态缓存。会话和子任务的临时目录按<a href="topic-engineering-delivery.html#%E4%B8%8B%E8%BD%BD%E4%B8%B4%E6%97%B6%E6%96%87%E4%BB%B6%E5%92%8C%E6%B8%85%E7%90%86">规则表</a>由自动清理处理。宿主给的会话 scratchpad 路径超过 200 个字符，会让 pdftoppm、git 等工具报假失败，不当临时目录用。</li>
 <li><strong>档位子代理</strong>：规范源是 <code>templates/claude-home/agents/</code>，<code>~/.claude/agents</code> 是指向它的目录链接。</li>
+<li><strong>换账号、重装</strong>：换 Claude 账号或重装 Claude 后，照Claude 重装与换账号核对核对环境；本人说“恢复上一个账号的对话”时，照同页那一条恢复。</li>
 <li><strong>记忆</strong>：Claude 账号聊天记忆已关闭，Claude Code 的关闭配置为 <code>~/.claude/settings.json</code> 中的 <code>autoMemoryEnabled=false</code>；需要留下的内容统一按<a href="topic-context-sources.html#%E5%85%B1%E4%BA%AB%E7%BB%8F%E9%AA%8C%E7%9A%84%E8%90%BD%E7%82%B9">共享经验的落点</a>处理，Claude 工具的已核实教训归本专题。</li>
 <li><strong>MCP</strong>：用户级配置在当前 Claude 配置目录的 <code>.claude.json</code>（主机现役是 <code>%CLAUDE_CONFIG_DIR%\.claude.json</code>；<code>claude mcp add -s user</code>）。Google 业务按<a href="topic-capabilities-runtime.html#%E5%B8%B8%E7%94%A8%E5%85%A5%E5%8F%A3">能力与运行方式</a>，走 PCConfig 的 <code>google-workspace</code> stdio 入口，不接 claude.ai 的云连接器。电脑 MCP 只认目标机登记过的客户端；Claude 的 OAuth 回调固定为 <code>http://localhost:&lt;端口&gt;/callback</code>，不能复用 Codex 的 <code>127.0.0.1</code> 客户端，要在目标机登记独立的 Claude 客户端和固定回调端口。主机上的 Claude 日常用本机工具；点击、打字、开窗口和桌面截图等 Windows 桌面界面操作用本机电脑 MCP，默认在 Windows 子会话执行，见<a href="topic-capabilities-runtime.html#%E9%80%89%E8%83%BD%E5%8A%9B">不抢前台</a>。</li>
 <li><strong>浏览器</strong>：只读公开搜索、读取和不操作页面的只读站内搜索直接调用；网页操作、渲染、本地预览和截图默认经包装器派 GPT 走 AppServer，用本人 Chrome，型号和档位按模型清单「操作电脑和浏览器、截图」一行，截图交 Claude 看成品和抽查。具体通道、后台标签页、禁用的 Claude 浏览器、故障退路和 GPT 用不了时的后备先读 <code>browser-control-continuity</code> 技能；这是可由本人当场改的默认。</li>
@@ -143,8 +144,8 @@
 <li><strong>写路径和中文的坑</strong>：Bash 工具会先把命令里的双反斜杠变成单个（单引号里也一样），Bash 再吃掉引号外的反斜杠，所以引号外的 Windows 路径写一个还是两个反斜杠都会坏（<code>E:\\.agents\\skills</code> 最后成了 <code>E:.agentsskills</code>，读不到文件，写文件则落到别处）；在 Bash 里写路径用正斜杠 <code>E:/...</code> 或放进单引号。内联脚本里的 Windows 路径会让 <code>\3</code>、<code>\r</code> 这类被当成转义、写出控制字符；PowerShell 工具的命令要整体再解析一次，双引号字符串里的中文弯引号“”会被当成引号，整条命令报语法错、一步都不执行。所以含 Windows 路径、中文引号的文字（脚本、提交说明、文档片段）先用 Write 工具写成文件，路径用原始字符串，写完检查没有控制字符。给 <code>pwsh -File</code> 传数组参数会被拼成一个字符串，要传数组就在当前会话里用 <code>&amp;</code> 调用，或改用 <code>-Command</code>。</li>
 </ul>
 <h2 id="hook-和个人资料状态">Hook 和个人资料状态</h2>
-<p>约法和导航由发布器渲染进用户级 <code>~/.claude/CLAUDE.md</code>，加载入口时就已在上下文中。<code>SessionStart</code> 只核对入口与活动版本：一致只给短回执，不一致按提示先读本版根规则；不再注入约法全文或专题路径 JSON。</p>
-<p>根会话开对话、恢复和压缩以后，<code>SessionStart</code> 照<a href="topic-context-sources.html#%E5%8E%8B%E7%BC%A9%E5%89%8D%E5%90%8E">压缩前后</a>递工程和《他要什么》的位置，不再接旧摘要和原话；根对话开场另提醒标“能／不能给外人看”（见 cockpit 技能“AI 对话”）。压缩前 <code>PreCompact</code> 补存原话、给压缩留下任务位置。每轮仍递本人消息清单。</p>
+<p>约法和导航由发布器渲染进用户级 <code>~/.claude/CLAUDE.md</code>，加载入口时就已在上下文中。<code>SessionStart</code> 核对入口与活动版本：一致只给一行核验回执，不一致按提示先读本版根规则；不再注入约法全文或专题路径 JSON。</p>
+<p>根会话开对话、恢复和压缩以后，<code>SessionStart</code> 照<a href="topic-context-sources.html#%E5%8E%8B%E7%BC%A9%E5%89%8D%E5%90%8E">压缩前后</a>递工程和《他要什么》的位置，不再接旧摘要和原话；根对话开场另提醒标“能／不能给外人看”（见 cockpit 技能“AI 对话”）。Claude 桌面根会话新开时，第一轮顺手打开右侧“后台任务”卡（钩子会提醒；没有这个工具就跳过）。压缩前 <code>PreCompact</code> 补存原话、给压缩留下任务位置。同轮连发几条时仍递本人消息清单。</p>
 <p><code>UserPromptSubmit</code> 每条真实新消息带来会话坐标、可核实的型号和档位、共享资料状态及已核验的无限制授权。资料需求和本人验证由根负责，按<a href="topic-privacy-data.html#%E4%B8%AA%E4%BA%BA%E8%B5%84%E6%96%99%E7%9A%84%E9%94%81%E5%92%8C%E8%A7%A3%E9%94%81">个人资料锁与解锁</a>和<a href="topic-execution-coordination.html#%E6%B4%BE%E5%AD%90%E4%BB%A3%E7%90%86%E7%9A%84%E5%8E%9F%E5%88%99">派子代理的原则</a>“根核验规则和判断资料需求”一条执行；纯技术工作继续。同一条实况提醒、健康提醒每会话只提示一次或状态变化时再提示。</p>
 <p>收工（Stop）只查 3 样：资料锁拦住了还没处理、GPT 子任务在跑却没挂 Watch、给本人的回复主要是英文。命中的合成一次拦下，根照原因解锁重试或补做、补挂 Watch、改用中文重写；同轮第二次只提示。正常收工照原入口记实况、推手机。</p>
 <p>出错停下（宿主确认这一轮以错误结束：限流、服务忙、账号或计费出错等）时，<code>StopFailure</code> 把原因交给实况，确认后 2 分钟推手机；限流、服务忙的，原轮 10 分钟没动静才请原对话重试一次（桌面上实际续不续得上待实测）；额度用完、报错里读得出重置时间的，到那个点原轮仍没动静就请原对话接着做，读不出时间的照 10 分钟那次。</p>
@@ -170,8 +171,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E557</dd></div>
-        <div><dt>发布</dt><dd>2026-12-04 16:33 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E558</dd></div>
+        <div><dt>发布</dt><dd>2026-12-04 22:06 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -185,7 +186,7 @@
 <li><a href="topic-claude-adapter.html" aria-current="page">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 14,134 字<br>Claude 适配 13,811 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 14,134 字<br>Claude 适配 14,002 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
