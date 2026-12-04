@@ -1262,15 +1262,17 @@
         const since = x.availability === 'unavailable' && timed(x.unavailable_since) ? `\u00a0· 自 ${U.date(x.unavailable_since)} ${U.time(x.unavailable_since)} 起` : '';
         const status = shutdown && isLaptop(x) ? savedLaptop || '状态在关机时读不到'
           : x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince
-          : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `${U.waitCell(U.againWord, '正在再读状态', true)}${since}` : U.collectionText('状态');
+          : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态${U.againWord}${since}` : U.collectionText('状态');
+        // 设备行的字整句转义后再把“状态正在重试”换成共用细条（“正在再读状态”加细条），不让标记被当成字。
+        const waitIn = html => html.replace('状态' + U.againWord, () => U.waitCell(U.againWord, '正在再读状态', true));
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
           const reading = (name + status).match(/^(.*?) ((?:\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?(?: 起)?)$/);
           const label = reading ? `${fittedLine(esc(reading[1]))} <wbr>${U.withChevron(esc(reading[2]))}`
             : U.withChevron(shutdown && !savedLaptop
               ? esc(name + status).replace(/读不到$/, '<span class="live-unit">读不到</span>') : esc(name + status), true);
-          return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:100%;white-space:normal" href="${esc(route('/live/laptop/'))}">${label}</a>`;
+          return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:100%;white-space:normal" href="${esc(route('/live/laptop/'))}">${waitIn(label)}</a>`;
         }
-        return `<span class="kv-device-state">${esc(name + status)}</span>`;
+        return `<span class="kv-device-state">${waitIn(esc(name + status))}</span>`;
       }).join(''), null, '', '/live/computer/'],
     ];
     const kvValue = (label, value) => value == null ? `<span class="row__sub">${esc(U.collectionText(label))}</span>` : /没有记录|还在采集|开始记/.test(value) && !value.includes('<') ? `<span class="row__sub">${value}</span>` : U.itemTextUnits(value);
