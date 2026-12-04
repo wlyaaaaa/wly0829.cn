@@ -797,6 +797,8 @@ span[data-read] > .fog, [data-read] > span.fog { display: inline; }
 .page--items .lb-card > .fog .fog__hold { padding-bottom: 36px; }
 /* 等数的共用样子（细条、灯、整块一行、几秒后再读）在 live-wait.css，授权与状态页也用；这里只留实况各页的位置微调。 */
 .fog__text.grp__fog:has(.wait--cell) { filter: none; }
+/* 组卡展开着、正文那块已经在等时，标题下那根短条不显（留着位置不跳），一张卡只留正文那根在动。 */
+.grp.is-open:has(.grp__chapter[data-read]) .grp__line[data-read] > .fog { visibility: hidden; }
 .page--chats #active[data-read] { padding: 15px 23px; border: 1px solid rgb(20 20 19 / .07); border-radius: 22px; background: rgb(255 255 255 / .46); }
 .page--computer:has(.live-conn__row.is-reading-live .wait__say) #hero .fog__stage .wait > :not(.wait__track) { display: none; }
 span.fog .wait--quiet .wait__track { width: 48px; height: 3px; }
