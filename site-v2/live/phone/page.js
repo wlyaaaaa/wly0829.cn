@@ -696,8 +696,8 @@
       rangeBar(el, key, '电量和温度走势');
       const stack = document.createElement('div'); stack.className = 'phone-battery-overlay'; el.append(stack);
       const host = chartHost(stack, '淡色底是在充电 · 左轴电量，右轴温度'), chart = C.create(host, { size: 'hero', lines: [{ id: 'battery', label: '电量', hue: 'violet' }], floor: 0, ceil: 100, showStartDate: true, sync,
-        onRead([sample]) {
-          if (Number.isFinite(sample?.at)) host.querySelector('.chart__val b')?.append(` · ${stamp(new Date(sample.at * 1000).toISOString())}`);
+        onRead([sample], pointing) {
+          if (Number.isFinite(sample?.at)) host.querySelector('.chart__val b')?.append(` · ${pointing == null ? '曲线最后一点 ' : ''}${readingStamp(iso(sample.at))}`);
         } });
       const tempHost = chartHost(stack, '淡色底是在充电 · 左轴电量，右轴温度'); tempHost.parentElement.classList.add('phone-temp');
       const temp = C.create(tempHost, { size: 'hero', lines: [{ id: 'battery_temp', label: '电池温度', hue: 'pink' }], floor: 'auto', unit: '℃', sync,
@@ -883,7 +883,11 @@
     const vpn = typeof val('vpn_active') === 'boolean' && val('net_kind') && val('net_kind') !== 'none' ? ` · VPN ${val('vpn_active') ? '开着' : '没开'}` : '';
     if (key === 'network') return val('net_kind') == null && pcOffline() ? '' : `${pcOffline() ? '上网走' : '现在走'} ${val('net_kind') === 'wifi' ? 'Wi-Fi' : netText()}${vpn}`;
     if (key === 'collect') return (r?.gap?.text || phone?.collect?.gaps?.some(g => g.kind === 'data_gap' && !g.recovered && !waitingGap(g))) ? '有数据缺口，见最近的空档' : (r?.complete30 == null ? pcOffline() ? '' : U.collectionText("近 30 天") : r.complete30 ? '近 30 天数据收全了' : phone?.collect?.since ? `线路从 ${U.date(phone.collect.since)} 起才有记录` : '近 30 天数据有缺');
-    if (key === 'battery') return val('charging') == null ? pcOffline() ? '' : U.collectionText("充电状态 · ") : val('charging') ? '在充电' : '没充电';
+    if (key === 'battery') {
+      const charging = val('charging'), at = readingStamp(chargingAt());
+      if (charging == null) return pcOffline() ? '' : U.collectionText("充电状态 · ");
+      return [charging ? '在充电' : '没充电', at && `状态 ${at} 读到`].filter(Boolean).join(' · ');
+    }
     if (key === 'storage') return [!pcOffline() || val('storage_free') != null ? `还剩 ${reading('storage_free')}` : '', !pcOffline() || val('storage_total') != null ? `共 ${reading('storage_total')}` : ''].filter(Boolean).join(' · ');
     return phone?.apps?.text || '';
   }
@@ -902,9 +906,10 @@
   function phoneReadingTime(at) {
     return typeof at === 'string' && Number.isFinite(Date.parse(at)) ? U.time(at) : '';
   }
+  const chargingAt = () => metric('charging')?.source_at ?? metric('charging')?.at;
+  const readingStamp = at => phoneReadingTime(at) && (U.date(at) === U.date(Date.now()) ? U.time(at) : stamp(at));
   function receivedTimes(received) {
-    const when = at => phoneReadingTime(at) && (U.date(at) === U.date(Date.now()) ? U.time(at) : `${U.date(at)} ${U.time(at)}`);
-    const status = when(received?.phone_upto), last = when(received?.last_at);
+    const status = readingStamp(received?.phone_upto), last = readingStamp(received?.last_at);
     return [status && `采集器状态 ${status}`, last && `电脑最近收件 ${last}`].filter(Boolean).join(' · ');
   }
   function lastOnlineNote(d, disconnected) {
@@ -990,6 +995,11 @@
       const compact = key === 'battery' || key === 'storage', status = compact && g ? U.status(g, { missingNames }).note || '' : '';
       const inStatus = value => { const html = value && status && U.fieldHtml(value, { name: '状态说明' }); return html && status.includes(html); };
       const reason = inStatus(g?.reason) ? '' : g?.reason, summary = line(key);
+      // 卡头已单独标出充电状态的采时；同一笔电池读数的截至不再重复写。
+      if (key === 'battery' && b?.text && val('charging') != null && seconds(chargingAt()) === seconds(block.source_at ?? block.at)) {
+        const cutoff = `截至 ${stamp(chargingAt())}`;
+        b.text = b.text.split(' · ').filter(text => text !== cutoff).join(' · ');
+      }
       if (compact && b?.text && g) {
         const cutoff = U.olderNote?.(block.at, block) || '', at = block.source_at ?? block.at, statusAt = g.source_at ?? g.at;
         const sameCutoff = cutoff && seconds(at) === seconds(statusAt) && [status, sp(g.why)].some(text =>
