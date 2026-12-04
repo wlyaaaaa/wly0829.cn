@@ -270,5 +270,46 @@ function updateProgress() {
   detailBody.classList.toggle('can-scroll',max > 0 && detailBody.scrollTop < max-2);
 }
 detailBody.addEventListener('scroll',updateProgress,{passive:true});
-addEventListener('resize',()=>{fitPictures();if (dialog.open) {placeShot();updateProgress();}});
+const pictureViewport = () => `${innerWidth}/${devicePixelRatio}`;
+let fittedFor = pictureViewport(), readingPicture, rememberTimer;
+function rememberPicture() {
+  if (dialog.open || fittedFor !== pictureViewport()) return;
+  const y = scrollY, hash = location.hash;
+  readingPicture = { y, hash };
+  if (y <= 2) return;
+  const line = Math.min(128, innerHeight / 3);
+  let nearest = Infinity;
+  for (const picture of pictures.querySelectorAll('.picture[id]')) {
+    const { top, bottom } = picture.getBoundingClientRect(), distance = Math.abs(top - line);
+    if (bottom <= 0 || top >= innerHeight || distance >= nearest) continue;
+    nearest = distance;
+    readingPicture = { y, hash, id: picture.id, top: top * devicePixelRatio };
+  }
+}
+addEventListener('scroll', () => {
+  if (dialog.open || fittedFor !== pictureViewport() || readingPicture?.y === scrollY) return;
+  readingPicture = null; // 还在滚时按这次滚动走，别用停在上一张时的位置。
+  clearTimeout(rememberTimer);
+  rememberTimer = setTimeout(rememberPicture, 120);
+}, { passive: true });
+addEventListener('hashchange', rememberPicture);
+addEventListener('pageshow', rememberPicture);
+dialog.addEventListener('close', rememberPicture);
+rememberPicture();
+addEventListener('resize', () => {
+  const next = pictureViewport(), changed = fittedFor !== next, at = readingPicture;
+  fittedFor = next;
+  fitPictures();
+  if (dialog.open) { if (changed) readingPicture = null; placeShot(); updateProgress(); return; }
+  if (!changed) return; // 只变窗口高度时照常阅读。
+  clearTimeout(rememberTimer);
+  const picture = at?.id ? document.getElementById(at.id) : null;
+  if (!at || at.hash !== location.hash || (at.y > 2 && picture?.parentElement !== pictures)) {
+    rememberPicture(); return;
+  }
+  // 图节在这次 resize 已经排好；按同一图节离屏幕顶的距离补一次。
+  const dy = picture ? picture.getBoundingClientRect().top - at.top / devicePixelRatio : -scrollY;
+  if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: 'instant' });
+  readingPicture = { ...at, y: scrollY, top: (picture?.getBoundingClientRect().top ?? 0) * devicePixelRatio };
+});
 document.body.dataset.detailState = 'closed';
