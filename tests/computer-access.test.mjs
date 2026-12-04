@@ -583,7 +583,8 @@ test('v2 adapter reuses create/verify, queries uncertainty, cancels only the req
     const calls = [], original = { state_version: 'v1', personal_data: { state: 'unlocked' } };
     const env = { local: false, base: '', state: structuredClone(original), fields: { pd: 'personal_data' }, kinds: { pd: 'personal-data', ur: 'unrestricted', win: 'windows' }, meta: { viewer: { kind: 'owner' } },
       busy: false, pending: null, actionSequence: 0, disconnected: false, openKey: null, fresh: () => true, requestId: () => 'same-request', lockIds: {}, clock: () => 100, createGrantRecovery: () => ({ start() {} }), render() {}, message() {}, begin() {}, waiting() {}, failed() {}, unsure: 'unsure', grantResultNeedsQuery, notice: { prepend() {} },
-      refreshAccess() {}, cancelling: false, recheckLater() {}, localStorage: { getItem: () => 'synthetic-device' }, createGrantAttempt, canRestartUnsubmittedGrant, reductionFailureResult, errorMessages };
+      refreshAccess() {}, cancelling: false, recheckLater() {}, localStorage: { getItem: () => 'synthetic-device' }, createGrantAttempt, canRestartUnsubmittedGrant, reductionFailureResult, errorMessages,
+      grantPolicyErrors: { public_grant_page_outdated: errorMessages.public_grant_page_outdated, public_grant_policy_unavailable: errorMessages.public_grant_policy_unavailable }, ownerDeadlineGrant: () => true };
     env.remember = value => { env.pending = grantResultNeedsQuery(value) ? { ...value, key: value.key || env.pending?.key || 'pd' } : null; };
     env.receipt = value => { if (value) { env.result = value; env.remember(value); } };
     env.apiRequest = async (base, path, options) => {
@@ -599,10 +600,10 @@ test('v2 adapter reuses create/verify, queries uncertainty, cancels only the req
       return { request_id: 'same-request', state: outcome === 'unknown' ? 'succeeded' : outcome };
     };
     vm.runInNewContext(source.match(/  const grantKeys = [^\n]+/)[0] + '\n' + source.slice(source.indexOf('  const cancelWaiting'), source.indexOf('  cancelButton.onclick')) + '\nthis.submit=submit;this.query=query;this.lock=lock;', env);
-    await env.submit('pd', '8', true, '012345');
-    assert.equal(calls[0].options.body.state_version, 'v1'); assert.equal(calls[0].options.body.combined, true);
+    await env.submit('pd', '8', '012345');
+    assert.equal(calls[0].options.body.state_version, 'v1'); assert.equal(calls[0].options.body.combined, false); assert.equal(calls[0].options.body.grant_policy, undefined);
     assert.equal(calls[1].options.csrf, 'synthetic-csrf'); assert.equal(calls[1].options.body.totp, '012345');
-    if (outcome === 'unknown') { assert.equal(env.pending.factor_submitted, true); await env.submit('pd', '8', false, '123456'); assert.equal(calls.length, 2); await env.query(); assert.equal(calls[2].path, '/requests/same-request'); }
+    if (outcome === 'unknown') { assert.equal(env.pending.factor_submitted, true); await env.submit('pd', '8', '123456'); assert.equal(calls.length, 2); await env.query(); assert.equal(calls[2].path, '/requests/same-request'); }
     else if (outcome === 'busy') {
       assert.equal(env.pending.request_id, 'same-request');
       assert.equal(env.pending.factor_submitted, false);
@@ -610,19 +611,19 @@ test('v2 adapter reuses create/verify, queries uncertainty, cancels only the req
       await env.query();
       assert.equal(env.pending.request_id, 'same-request');
       assert.equal(env.pending.factor_submitted, false);
-      await env.submit('pd', '72', false, '123456');
+      await env.submit('pd', '72', '123456');
       assert.deepEqual(calls.slice(2).map(call => call.path), ['/requests/same-request', '/requests/same-request', '/requests/same-request/verify']);
       assert.equal(calls.at(-1).options.csrf, 'fresh-csrf');
       assert.equal(calls.at(-1).options.body.totp, '123456');
       assert.equal(env.result.state, 'succeeded');
       assert.equal(env.pending, null);
     } else assert.equal(env.result.state, outcome);
-    env.pending = null; env.fresh = () => false; const before = calls.length; await env.submit('pd', '8', false, '123456'); assert.equal(calls.length, before);
+    env.pending = null; env.fresh = () => false; const before = calls.length; await env.submit('pd', '8', '123456'); assert.equal(calls.length, before);
     env.fresh = () => true;
     for (const key of ['pd', 'ur', 'win']) { env.pending = null; await env.lock(key, key === 'pd' ? '123456' : undefined); assert.equal(calls.at(-1).options.device, 'synthetic-device'); assert.equal(calls.at(-1).path, '/locks/' + env.kinds[key]); }
     env.pending = { request_id: 'same-request' }; env.apiRequest = async (base, path, options) => { calls.push({ path, options }); return { request_id: 'same-request', state: options ? 'cancelled' : 'pending', csrf_token: 'new-csrf' }; };
     await env.query(true); assert.equal(calls.at(-1).path, '/requests/same-request/cancel'); assert.equal(calls.at(-1).options.csrf, 'new-csrf'); assert.deepEqual(env.state, original);
     env.local = true; let opened = 0; env.entry = () => { opened++; }; const count = calls.length;
-    await env.submit('pd', '8', false, '123456'); await env.query(); await env.lock('win'); assert.equal(opened, 3); assert.equal(calls.length, count);
+    await env.submit('pd', '8', '123456'); await env.query(); await env.lock('win'); assert.equal(opened, 3); assert.equal(calls.length, count);
   }
 });
