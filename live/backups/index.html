@@ -48,6 +48,13 @@
 <section class="l2-col" id="restore" data-mo-rise><p class="part" data-keep>恢复点与最近一次恢复</p><ul class="rows list" id="points"></ul></section></div></main>
 <style>
 .page--backups #backup-matrix { isolation: isolate; container-type: inline-size; }
+/* 最下面两块上下排、各占整行（BACKUPLAYOUT1204 选 B）：恢复点按宽度分几列，最近一次恢复和栏底说明占整行。
+   用分栏而不是网格：某一类展开一长串日期时，别的类挪到旁边几列补齐，不在它旁边空出一大块。 */
+.page--backups .l2-board { grid-template-columns: minmax(0, 1fr); }
+.page--backups #restore { margin-top: 34px; }
+.page--backups #points { columns: 340px; column-gap: 40px; }
+.page--backups #points > .row { break-inside: avoid; }
+.page--backups #points > :is(.backup-latest, .backup-rest, .row--empty) { column-span: all; }
 /* 恢复区在页尾，内容短时也要有足够的滚动距离让标题停在页眉下。 */
 .page--backups #restore:target { min-height: calc(84vh - var(--live-anchor-gap)); }
 .page--backups :is(#sets, #rest) > .notice-target { outline: none; box-shadow: inset 2px 0 0 #00a650; }
@@ -136,11 +143,11 @@
 .page--backups .backup-summary .backup-wait { color: #536896; font-weight: 600; }
 /* H 盘那两条可展开的类数用这一排的小字档，不跟上面的读数抢（M1636） */
 .page--backups .backup-summary details > summary { font-size: 13px; font-weight: 400; color: var(--muted); }
-/* 右栏每类一个小标题，“展开／收起”在小标题右边，下面只列能退回的日期（M781，样子 B2）；收起按钮和左栏“还有 N 条”同一个样子 */
+/* 恢复点每类一个小标题，“展开／收起”都在标题下面一行靠右。 */
 .page--backups .backup-group .row__text { grid-column: 2 / 4; }
-/* 窄窗时右栏一行放不下“类名 整机恢复 展开（还有 N 条）”：展开按钮折到下一行，类名不再挤成两行带“…”；一行放得下的不变 */
 .page--backups .backup-group__head { display: flex; flex-wrap: wrap; align-items: center; }
-.page--backups .backup-toggle { flex: none; height: 26px; margin: 0 0 0 auto; translate: none; white-space: nowrap; }
+.page--backups .backup-group__head:has(.backup-toggle)::after { content: ""; flex: 0 0 100%; order: 1; }
+.page--backups .backup-toggle { order: 2; flex: none; height: 26px; margin: 0 0 0 auto; translate: none; white-space: nowrap; }
 .page--backups .backup-toggle[aria-expanded="true"] .more__shut, .page--backups .backup-toggle:not([aria-expanded="true"]) .more__open { display: none; }
 .page--backups .backup-toggle[aria-expanded="true"] .more__chev { rotate: -90deg; }
 .page--backups .backup-dates { list-style: none; margin: 4px 0 0; padding: 0; }
@@ -168,7 +175,7 @@
   .page--backups .backup-grid .backup-narrow-detail { display: inline-block; color: var(--muted); font-size: 12px; text-decoration: underline; }
 }
 </style>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/83dd40647e1223e06f6596d84c564d737f43879c29f4fecac3788162e0a8e583/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/65413a0c52f6a831bd794b97b19a8685c7ee314d8a55d2398348f5e82e7a30f2/live/_lib/live-client.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e783655af19c24f9de8bdd30e0abc34795682ec7fc87d51f966cf20fd829b023/live/_lib/live-ui.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0b0ac15a1196e21faaba47127a219a29719d1a6457fc4ecf809608acb5bf42ae/live/_lib/live-light.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/622bd35a27a3ba29eb506035b2cb0c4ef19d43864fb7b4340d8e33036aeba1dd/live/_lib/live-viz-grid.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/1246725c66b6bbe3a964501a64f2c6f79bd63db8fc175b1e5528239d2a957e95/live/backups/page.js"></script><script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/83dd40647e1223e06f6596d84c564d737f43879c29f4fecac3788162e0a8e583/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/65413a0c52f6a831bd794b97b19a8685c7ee314d8a55d2398348f5e82e7a30f2/live/_lib/live-client.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0f9a906ba69b0a883468a787c6358c6f3162d8e3659b1eec4ce0c7e0f170ccf9/live/_lib/live-ui.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0b0ac15a1196e21faaba47127a219a29719d1a6457fc4ecf809608acb5bf42ae/live/_lib/live-light.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/622bd35a27a3ba29eb506035b2cb0c4ef19d43864fb7b4340d8e33036aeba1dd/live/_lib/live-viz-grid.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/1246725c66b6bbe3a964501a64f2c6f79bd63db8fc175b1e5528239d2a957e95/live/backups/page.js"></script><script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body></html>
 
