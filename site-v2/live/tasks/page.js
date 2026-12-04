@@ -108,8 +108,9 @@
   document.querySelectorAll('#groups > .part, #changes + .part').forEach(el => el.setAttribute('data-keep', ''));
   changesBox.querySelectorAll(':scope > .part').forEach(el => el.setAttribute('data-keep', ''));
   const loadingCard = U.ghost.card(1);
-  const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: loadingCard, name: '自动任务' });
-  const groupsRead = U.reading($('groups'), { ghost: U.ghost.rows(4) }), changesRead = U.reading(changesBox, { ghost: U.ghost.rows(3), slow: false });
+  const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: loadingCard, name: pageName });
+  const groupsRead = U.reading($('groups'), { ghost: (maintenance ? '' : '<p class="part">按用途</p>') + U.ghost.rows(4), retry: true }),
+    changesRead = U.reading(changesBox, { ghost: '<p class="part">任务变化</p>' + U.ghost.rows(3), retry: true });
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   // 后台按当天成功、出错的次数分了档（days7[].outcome.state，M779）：全成功绿、有出错但大部分成功黄、部分成功橙、全出错红；
   // 旧包的 failed 只表示当天有一轮出错，没有足够记录时用黄格提醒。
@@ -586,7 +587,7 @@
       $('coverage').hidden = true;
       const pending = s.warming || loadingBelowBanner(s) || ['idle', 'wait', 'slow'].includes(s.phase);
       waiting(pending ? '加载中' : s.text || U.collectionText());
-      if (!pending) { taskHead(); heroRead.done(false); }
+      if (!pending && heroRead.phase !== 'retry') { taskHead(); heroRead.done(false); }
     }
     U.blockNote($('groups'), { fallbackNote: readingNote(s, dataAt) });
     if (page && !maintenance) drawUpcoming(listedTasks(taskGroups(page, rows)));
@@ -600,9 +601,8 @@
       phase(s) {
         if (page || s.meta?.publicationRevoked) return;
         const loading = loadingBelowBanner(s), state = loading ? { phase: 'wait' } : s;
-        if (loading || ['idle', 'wait', 'slow'].includes(s.phase)) heroRead.set(state);
-        const template = loading ? loadingCard : undefined;
-        groupsRead.set(state, template); changesRead.set(state, template);
+        if (loading || ['idle', 'wait', 'slow', 'none'].includes(s.phase)) heroRead.set(state);
+        groupsRead.set(state); changesRead.set(state);
       },
       data(d, meta) {
         const kind = meta.viewer?.kind || 'public';

@@ -128,13 +128,14 @@
       read?.done(false); read = null; host.hidden = true;
       return;
     }
-    if (!(['none', 'gone'].includes(state.phase) || state.meta?.status >= 400)) return;
+    if (!(['wait', 'slow', 'none', 'gone'].includes(state.phase) || state.meta?.status >= 400)) return;
     if (!read) {
       U.html(host, shell(''));
-      read = U.reading(host.querySelector('.grp__chapter'), { name: `近 ${days} 天变化`, ghost: '' });
+      read = U.reading(host.querySelector('.grp__chapter'), { name: '软件变化',
+        ghost: '<p class="part">软件变化</p>' + U.ghost.rows(3), retry: true });
     }
     host.hidden = false;
-    read.set({ ...state, phase: 'none' });
+    read.set(state);
   }
   function draw() {
     const html = last ? changes(last.d, last.viewer, shown) : ''; host.hidden = !html; U.html(host, html ? shell(html) : '');

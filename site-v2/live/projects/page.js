@@ -55,7 +55,10 @@
   let viewer = 'public', homeViewer = 'public', home = null, changes = null, changeRows = null, changeViewer = 'public', next = null;
   const homeRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(1), name: '项目' });
   const projectGhost = `<div class="pj-figs pj-grid-ghost">${Array.from({ length: 4 }, () => '<div class="pj-fig"><span class="pj-fig__k fog__text">正在读项目</span><span class="pj-fig__v fog__text">正在读这一项</span></div>').join('')}</div>`;
-  const reads = Object.fromEntries(['active', 'frozen', 'changes'].map(key => [key, U.reading($(key), { ghost: key === 'changes' ? U.ghost.rows(4) : projectGhost, slow: key !== 'active' })]));
+  const reads = Object.fromEntries(['active', 'frozen', 'changes'].map(key => [key, U.reading($(key), {
+    ghost: key === 'changes' ? U.ghost.rows(4) : (key === 'frozen' ? '<p class="part">冻结的</p>' : '') + projectGhost,
+    retry: true,
+  })]));
   // 冻结那组平常收在“冻结 N 个”按钮后面、没有自己的小标题：连不上又没存下来时不另写“这块没存下来”，
   // 不然紧接在“在用的”那句下面再写一遍，读着像同一句连写两遍（D6 复查）；列表那边同样不写
   const headerUpdating = s => s?.meta?.publicationRevoked && !s.offline;

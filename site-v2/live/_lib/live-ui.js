@@ -1447,6 +1447,7 @@
     const pendingLabel = '正在读';
     let label = pendingLabel, readingLabel = '', busy = false, paused = false, disconnected = false, last = null;
     const show = (text, fade = true) => {
+      at.classList.toggle('is-pending-read', !paused && text === pendingLabel);
       at.setAttribute('aria-label', text || at.title);
       html(at, paused ? esc(text) : `<span class="live-refresh-icon" aria-hidden="true">${CONN_ICON}</span><span class="live-refresh-text">${esc(text)}</span>`, fade);
     };
@@ -2102,16 +2103,21 @@
     // 一个数
     value: () => blur('正在读'),
   };
-  function reading(el, { ghost: inner = ghost.card(), name = '', publicName = '', inline = false, slow = true } = {}) {
+  const retryingRead = state => (state?.phase === 'none' || state?.readFailed) && !state.publicPaused &&
+    !state.meta?.publicationRevoked && !state.meta?.withdrawn &&
+    (state.meta?.status === 0 && state.phase === 'none' && state.readFailed || state.meta?.status === 429 || state.meta?.status >= 500);
+  function reading(el, { ghost: inner = ghost.card(), name = '', publicName = '', inline = false, slow = true,
+    retry = !!name && (typeof inner === 'function' || inner.includes('fog__head')) } = {}) {
     const fog = document.createElement(inline ? 'span' : 'div');
     fog.className = 'fog';
     const card = el.closest('.card');
     let stage = '', shownName = '', shownGhost = inner;
     const displayName = state => {
       if (!publicName) return name;
-      const kind = state?.viewer?.kind || root.dataset.liveViewer;
-      if (kind) return kind === 'public' ? publicName : name;
       if (window.LiveView?.isPublic?.()) return publicName;
+      // 配过对、这个读口尚未答复时，跟页面原有的称呼一样先按本人写；明确失效或读到公开正文后照回包。
+      const kind = state?.viewer?.device === 'unavailable' ? '' : state?.viewer?.kind || root.dataset.liveViewer;
+      if (kind) return kind === 'public' ? publicName : name;
       try { return /^[A-Za-z0-9_-]{43}$/.test(localStorage.getItem('wly-cockpit-device') || '') ? name : publicName; }
       catch { return publicName; }
     };
@@ -2126,10 +2132,12 @@
       if (next === stage && label === shownName && template === shownGhost) {
         const note = next === 'gone' && fog.querySelector('.fog__say');
         if (note && note.textContent !== say) note.textContent = say;
+        const retryNote = next === 'retry' && fog.querySelector('.fog__note, .fog__slow');
+        if (retryNote && retryNote.textContent !== (say || '正在重试')) retryNote.textContent = say || '正在重试';
         return;
       }
       const was = stage, named = typeof template === 'function';
-      const repaint = template !== shownGhost || named && label !== shownName;
+      const repaint = template !== shownGhost || label !== shownName;
       shownName = label;
       shownGhost = template;
       stage = next;
@@ -2145,16 +2153,28 @@
         fog.innerHTML = (label ? `<p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">${esc(label)}</span></p>` : '') +
           `<p class="fog__say">${esc(say)}</p>`;
         fog.removeAttribute('aria-hidden');
-      } else if (!was || was === 'gone' || was === 'unavailable' || repaint) {
+      } else if (!was || ['gone', 'unavailable'].includes(was) || next === 'retry' || was === 'retry' || repaint) {
         const tag = inline ? 'span' : 'p';
         const content = named ? template(label) : template;
-        fog.innerHTML = content + (slow && !content.includes('fog__note') ? `<${tag} class="fog__slow">加载中</${tag}>` : '');
-        fog.setAttribute('aria-hidden', 'true');
+        fog.innerHTML = content + ((slow || next === 'retry') && !content.includes('fog__note') ? `<${tag} class="fog__slow">加载中</${tag}>` : '');
+        const head = fog.querySelector('.fog__head > .head__lead');
+        const kept = [...el.querySelectorAll(':scope > [data-keep]')];
+        if (head && label && !kept.some(h => h.textContent.trim() === label)) {
+          head.textContent = label; head.classList.replace('fog__text', 'fog__name');
+        }
+        if (next === 'retry') {
+          const note = fog.querySelector('.fog__note, .fog__slow');
+          note.textContent = say || '正在重试';
+        }
+        if (next === 'retry' || head?.matches('.fog__name') || fog.querySelector('.part') || kept.length) {
+          fog.removeAttribute('aria-hidden');
+          fog.querySelectorAll('.fog__text, .fog__chart').forEach(node => node.setAttribute('aria-hidden', 'true'));
+        } else fog.setAttribute('aria-hidden', 'true');
       }
       el.dataset.read = next;
       if (next === 'gone' || next === 'unavailable') el.removeAttribute('aria-busy'); else el.setAttribute('aria-busy', 'true');
-      const foggy = next === 'wait' || next === 'slow';
-      if (foggy && was !== 'wait' && was !== 'slow') { sync(el); sync(card); }
+      const foggy = ['wait', 'slow', 'retry'].includes(next);
+      if (foggy && !['wait', 'slow', 'retry'].includes(was)) { sync(el); sync(card); }
       card?.classList.toggle('is-fogged', foggy);
       card?.classList.toggle('is-slow', next === 'slow');
     }
@@ -2185,11 +2205,14 @@
     }
     show(offline() ? 'gone' : 'idle');
     return {
-      // 照 state.phase 摆：idle、wait、slow、gone 由这里摆；ready 等页面画好真内容后调 done()；none 直接撤掉雾，页面自己写“还没读到”
+      // ready 等页面画好后调 done()。暂时失败且没数的卡可以保留原占位，只换提示字。
       set(state, template = inner) {
         const next = state?.offline && state.data == null ? 'gone' : state?.phase || 'idle';
         if (next === 'ready') return;
         const label = displayName(state);
+        if (next === 'retry' || next !== 'gone' && retry && retryingRead(state)) {
+          show('retry', next === 'retry' || state.meta?.sectionUnavailable ? state.say : '', label, template); return;
+        }
         if (next === 'none') { show('unavailable', state.meta?.status === 403 ? privacyLock(label || '这部分内容') : state.meta?.sectionUnavailable ? esc(state.say) : '', label); return; }
         show(next, state.say, label, template);
       },

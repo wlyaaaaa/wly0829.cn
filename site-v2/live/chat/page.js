@@ -9,7 +9,7 @@
   const route = path => path + (params.has('fixture') ? `${path.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
   const hero = $('hero'), part = name => hero.querySelector(`[data-part="${name}"]`), rec = $('rec');
   const heroBody = hero.querySelector('.card__body');
-  const loading = $('chat-loading'), loadingRead = U.reading(loading, { ghost: U.ghost.card(2) });
+  const loading = $('chat-loading'), loadingRead = U.reading(loading, { name: 'AI 对话' });
   const runOf = chat => {
     const [type, run] = Array.isArray(chat?.automation_run) ? chat.automation_run : [];
     return typeof type === 'string' && type && typeof run === 'string' && run ? [type, run] : null;
@@ -313,7 +313,8 @@
   function lightUp() { if (lit) return; lit = true; L.lightUp([hero, $('plan-box'), $('now-box'), $('think-box'), $('helpers-box'), $('log-box'), $('notices')]); }
   function showLoading(state) {
     if (automationEntry && document.documentElement.classList.contains('chat-resolving')) return;
-    const phase = ['idle', 'wait', 'slow'].includes(state.phase) ? state.phase : 'slow';
+    const phase = !state.warming && !state.data && (state.meta?.status >= 500 || state.phase === 'none' && (state.readFailed || state.conn?.stage === 'retrying'))
+      ? 'retry' : ['idle', 'wait', 'slow'].includes(state.phase) ? state.phase : 'slow';
     loadingRead.set({ ...state, phase });
     hero.hidden = true;
     loading.hidden = phase === 'idle';

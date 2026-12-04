@@ -441,6 +441,7 @@ body.page--live .btn.btn--go:active { background: #007639; }
 .live-at::after, .live-refresh-text { grid-area: 1 / 1; margin-left: 23px; }
 .topbar .live-at:empty { pointer-events: none; }
 .topbar .live-at:empty::before { content: '正在读'; display: grid; place-items: center; }
+.topbar .live-at:empty::after { content: '正在读'; margin: 0; }
 .topbar .live-at:hover { background: transparent; box-shadow: none; color: #141413; }
 .topbar .live-at:hover::before { background: rgb(255 255 255 / .94); }
 .live-refresh-icon { position: absolute; left: 15px; top: calc(50% - 8px); display: block; width: 16px; height: 16px; transition: left var(--live-at-t) var(--live-at-ease); }
@@ -454,6 +455,13 @@ body.page--live .btn.btn--go:active { background: #007639; }
 .is-refreshing .live-refresh-text { opacity: 0; transition-duration: calc(var(--live-at-t) * .2); transition-delay: 0s; }
 /* 读不到、正在重试：字写“正在重试”，图标原地一直转（本人 11-24 20:34） */
 .topbar .live-at:is(.is-retrying, .is-reconnecting):not(.is-refreshing) .live-refresh-icon { animation: live-refresh-turn 1.4s linear infinite; }
+/* 初读用实际文字撑开，两边留相同的空。带读数的药丸和点下去收圆的动效沿用原来的摆法。 */
+.topbar .live-view-pill:disabled,
+.topbar .live-at.is-pending-read:not(.is-refreshing) { flex: none; justify-content: center; }
+.topbar .live-at.is-pending-read:not(.is-refreshing) { display: inline-flex; }
+.topbar .live-at.is-pending-read:not(.is-refreshing)::after { content: none; }
+.topbar .live-at.is-pending-read:not(.is-refreshing) .live-refresh-icon { position: static; flex: none; }
+.topbar .live-at.is-pending-read:not(.is-refreshing) .live-refresh-text { margin: 0; }
 @keyframes live-refresh-turn { to { rotate: 1turn; } }
 .topbar .live-ask { margin-right: 10px; }
 .head__link { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; color: inherit; text-decoration: none; border-radius: 8px; }
@@ -729,7 +737,7 @@ body:not(.page--automation, .page--ledger, [data-record="issue"]) .notice-target
 span[data-read] > .fog, [data-read] > span.fog { display: inline; }
 [data-read] > :not(.fog):not([data-keep]) { display: none !important; }
 [data-read="idle"] > .fog { visibility: hidden; }
-[data-read="wait"] > .fog, [data-read="slow"] > .fog { animation: fog-in calc(320ms * var(--sp)) ease both; }
+:is([data-read="wait"], [data-read="slow"], [data-read="retry"]) > .fog { animation: fog-in calc(320ms * var(--sp)) ease both; }
 @keyframes fog-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* 糊开的示意字：墨色很淡、糊得读不出，不是灰方块 */
@@ -794,9 +802,9 @@ span[data-read] > .fog, [data-read] > span.fog { display: inline; }
 .fog__slow { display: none; margin: 14px 0 0 var(--gut); font-size: 14.5px; line-height: 22px; letter-spacing: .05em; color: #8f8d86; }
 .card--record .fog__slow { margin-left: calc(var(--rec-text, 61px) - var(--rec-lamp, 36px)); }
 .rec-runs .fog__slow { margin-left: var(--rec-text, var(--gut)); }
-[data-read="slow"] .fog__slow { display: block; animation: fog-in calc(600ms * var(--sp)) ease both; }
+:is([data-read="slow"], [data-read="retry"]) .fog__slow { display: block; animation: fog-in calc(600ms * var(--sp)) ease both; }
 span.fog__slow { margin: 0 0 0 8px; }
-[data-read="slow"] span.fog__slow { display: inline; }
+:is([data-read="slow"], [data-read="retry"]) span.fog__slow { display: inline; }
 
 /* 存不下：卡收成一句话。名字清楚、深灰；下面一行浅灰；灯是灭着的灰圈；不动 */
 .fog__name { color: #5d5c56; }

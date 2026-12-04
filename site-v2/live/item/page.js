@@ -40,7 +40,7 @@
   nameBack('public');
   back.addEventListener('click', U.restoreBack);
   const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(2), name: '这件事' });
-  const detailsRead = U.reading($('rec'), { ghost: U.ghost.rows(4), slow: false });
+  const detailsRead = U.reading($('history-box'), { ghost: U.ghost.rows(4), retry: true });
   const more = $('events-more');
   $('earlier').setAttribute('data-needs-pc', '');
   U.fold(more, $('events-box-rest'), null, true);
@@ -445,7 +445,10 @@
       detailRetrying = waiting; detailExhausted = exhausted;
       if (!waiting) return;
       if (record) U.blockNote(heroBody, retryNote);
-      else empty(retryNote.fallbackNote, false, '这件事');
+      else {
+        heroRead.set({ phase: 'retry', say: retryNote.fallbackNote });
+        detailsRead.set({ phase: 'retry', say: retryNote.fallbackNote });
+      }
     },
     phase(s) {
       if (record || !issue && (detailRetrying || detailExhausted || s.meta.status === 404 || s.meta.publicationRevoked || archiveWatch)) return;
