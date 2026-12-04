@@ -195,6 +195,20 @@
 .page--storage #hero .hero__links { margin-top: 4px; }
 
 /* 小卡沿用样板的浅色底条，插画止于卡头。 */
+/* 滚过只露半截的玻璃卡时，Chrome 软件绘制会漏画滤镜层里的正文。滤镜单独铺在正文下。 */
+.page--storage :is(#categories-card, #ssd-card, #health-card)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-big);
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(24px) saturate(170%) brightness(1.04);
+  backdrop-filter: blur(24px) saturate(170%) brightness(1.04);
+}
+.page--storage :is(#categories-card, #ssd-card, #health-card) > .card__glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .page--storage .resource-card.storage-mini .grp__name { margin: 0; font-size: 23px; line-height: 30px; font-weight: 800; }
 .page--storage .resource-card.storage-mini .resource-head { min-height: 78px; padding: 20px 100px 12px 24px; box-sizing: border-box; }
 .page--storage #storage-totals-card .resource-head { padding-right: 24px; }
