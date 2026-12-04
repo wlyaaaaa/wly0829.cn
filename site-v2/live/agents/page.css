@@ -62,7 +62,7 @@
 .ag-acc__row .tp-small { margin: 0; }
 /* 准的比例：大数右边两行小字（按时几成、几件），四行都这样排；加了“全部”一行也不比右边两张图高 */
 .ag-acc__row > div { display: flex; align-items: center; gap: 12px; }
-.ag-acc__row .tp-small span { display: block; line-height: 19px; white-space: nowrap; }
+.ag-acc__row .tp-small > span { display: block; line-height: 19px; white-space: nowrap; }
 .ag-acc__row .tp-mid { font-size: 22px; }
 .ag-stack { display: flex; height: 100%; }
 .ag-stack .tp-bar__fill { min-width: 16px; }
