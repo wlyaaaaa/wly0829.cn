@@ -439,6 +439,7 @@
   const detailResource = `${issue ? 'ledger' : 'items'}/${encodeURIComponent(id)}`;
   const heroBody = hero.querySelector('.card__body');
   const retryNote = { fallbackNote: '正在重试…' };
+  const emptyDetail = (d, status) => !issue && status === 200 && d && Object.keys(d).length === 0;
   let detailWatch, detailRetrying = false, detailExhausted = false, legacy = issue && p.has('fixture');
   const watch = ledger => window.Live.watch(ledger ? ledgerResource : detailResource, ledger ? ledgerQuery : null, {
     retrying: issue ? undefined : (waiting, exhausted) => {
@@ -451,7 +452,7 @@
       }
     },
     phase(s) {
-      if (record || !issue && (detailRetrying || detailExhausted || s.meta.status === 404 || s.meta.publicationRevoked || archiveWatch)) return;
+      if (record || !issue && (detailRetrying || detailExhausted || s.meta.status === 404 || s.meta.publicationRevoked || archiveWatch || emptyDetail(s.data, s.meta.status))) return;
       heroRead.set(s); detailsRead.set(s);
     },
     data(d, meta) {
@@ -459,6 +460,7 @@
       if (kind !== viewer) { stopArchive(); clearRecord(); }
       viewer = kind;
       nameBack(viewer);
+      if (emptyDetail(d, meta.status)) return;
       if (!d) {
         if (!issue && meta.status === 404) return;
         if (!issue && Number.isFinite(closedAt)) showItem(null);
@@ -482,14 +484,16 @@
         queueMicrotask(() => { detailWatch?.stop?.(); watch(true); });
         return;
       }
-      const missingDetail = !issue && status === 404;
-      bar?.set(missingDetail ? { ...s, text: '读不到详情' } : s); L.offline(s.offline);
+      const missingDetail = !issue && (status === 404 || emptyDetail(s.data, status));
+      bar?.set(missingDetail ? { ...s, shownAt: null, phase: 'none', meta: { ...s.meta, status: 404 }, text: '读不到详情' } : s);
+      L.offline(s.offline);
 
       if (missingDetail) {
         viewer = s.viewer?.device === 'unavailable' && !window.LiveView?.isPublic?.() ? 'owner' : s.viewer?.kind || 'public';
         nameBack(viewer);
         stopArchive(); clearRecord();
-        empty('这一件现在读不到详情（实况接口回“没有这一件”）。', false, '这件事');
+        empty(status === 404 ? '这一件现在读不到详情（实况接口回“没有这一件”）。'
+          : '这一件现在读不到详情（实况接口回了，但这一件的内容是空的）。', false, '这件事');
         part('source').hidden = $('lead-more').hidden = true;
         (part('lead') || part('say')).insertAdjacentHTML('beforeend', `<p><a href="${esc(route('/live/items/'))}">${addressed('回“等你的事”看全部 ›', viewer)}</a></p>`);
         queueMicrotask(() => detailWatch?.stop());
