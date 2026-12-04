@@ -277,12 +277,16 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .page--live #needs .row__acts > .btn[data-slot="ask"]:not(.is-done, .is-busy, [aria-expanded="true"]):is(:hover, :focus-visible) {
   color: #008a43; border-color: #008a43; background: rgb(0 166 80 / .07);
 }
-/* 等你几件：没有状态灯时标题前一根绿竖条（有灯就只留灯）；件数的数字用强调绿 */
-.page--live .board #needs .card__head:not(:has(> .lamp)) .head__lead::before { content: ""; display: inline-block; width: 5px; height: .82em; margin-right: 10px; border-radius: 3px; background: #00A650; vertical-align: -.06em; }
+/* 等你几件：有状态灯就只留灯，否则竖条也用同一个标题左距。 */
+.page--live .board #needs .card__head:not(:has(> .lamp)):has(.head__lead) { position: relative; padding-left: 25px; }
+.page--live .board #needs .card__head:not(:has(> .lamp)) .head__lead::before { content: ""; position: absolute; top: calc(var(--headline-lamp-top, 11px) - 5px); left: 0; width: 5px; height: .82em; border-radius: 3px; background: #00A650; }
 .page--live .board #needs .head__lead .needs-num { color: #00A650; }
 /* 电脑卡：显卡占用（不到 90% 时）和最紧的盘还剩多少用强调绿；这一行亮了提醒灯（盘快满）就照旧黑字 */
 .page--live .board #computer .kv-good { color: #00A650; }
 .page--live .board #computer .kv__row:not(:has(> .lamp)) .kv__link:has(> .disk-note) > .live-unit { color: #00A650; }
+/* 显卡占用、温度的时刻各自刷新；由深灰过渡到同卡小字的灰，刷新时也看得清。 */
+.page--live #computer .kv__link[aria-label="显卡，查看详情"] > small .is-swapped { animation-name: gpu-time-color; }
+@keyframes gpu-time-color { from { color: #6a685f; } }
 /* 智能体、自动任务、AI 账本三张卡的画和别的卡同一种（H2，本人 11-26：首页混着两种插图）：整幅场景画贴卡片右边、铺满整张卡的高度，
    卡变高变矮跟着铺满，朝字那一侧淡进玻璃，玻璃后面垫同一张画的虚影；画的宽度、淡出和别的卡共用 live.css 的 .card[data-pic]。字让开的宽度照旧 */
 .page--live #automation { --pic-x: 44%; }
