@@ -205,8 +205,8 @@
   }
   function dailyBlock() {
     const d = daily?.data, items = d?.items, kind = daily?.viewer;
-    const title = n => `<p class="env-sub"><b>日用软件</b>${n ? ` · ${esc(n)}` : ''}<span>这里记现在的版本、最近一次换版本和官网比对结果</span></p>`;
-    if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return `${title('')}<div class="fog" aria-label="正在更新">${U.ghost.rows(3)}</div>`;
+    const title = n => `<p class="env-sub"><b>日用软件</b>${n ? ` · ${esc(n)}` : ''}</p>`;
+    if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return `<div class="fog" aria-label="正在更新">${U.ghost.rows(3)}</div>`;
     if (!items.length) return `${title('')}<p class="env-note">这一轮没有日用软件条目</p>`;
     const groups = { compared: [], other: [] };
     const field = (v, name) => U.fieldHtml(v, { name, kind });
@@ -230,7 +230,7 @@
     return `${title(`${items.length} 个`)}${cutoff ? `<p class="env-note">截止 ${esc(date(cutoff))}</p>` : ''}${group('已与官网比较', groups.compared)}${group('没法比新旧', groups.other)}${left > 0 ? `<button type="button" class="more" data-daily-more>还有 ${left} 个 ›</button>` : ''}`;
   }
   function software(el) {
-    el.innerHTML = '<p class="env-note"></p><div class="env-versions"></div><div data-software-more></div><div class="env-daily" id="daily-software"></div>';
+    el.innerHTML = '<p class="env-note"></p><p class="env-note env-table-note" hidden>这里记现在的版本、最近一次换版本和官网比对结果</p><div class="env-versions"></div><div data-software-more></div><div class="env-daily" id="daily-software"></div>';
     el.addEventListener('click', e => {
       if (e.target.closest('[data-latest-more]')) { latestShown += LATEST_STEP; if (e.isTrusted) window.Live.markOpened(softwareCard); repaint(); }
       if (e.target.closest('[data-daily-more]')) { dailyShown += DAILY_STEP; repaint(); }
@@ -240,6 +240,7 @@
       const note = el.querySelector('.env-note'), versions = el.querySelector('.env-versions');
       note.hidden = !!rows;
       if (!rows) note.textContent = missing('软件版本', d);
+      el.querySelector('.env-table-note').hidden = !rows?.length;
       U.html(versions, !rows ? '' : rows.length ? versionTable(rows) : '<p class="env-note">这一轮没有软件条目</p>');
       U.html(el.querySelector('.env-daily'), dailyBlock());
     } };

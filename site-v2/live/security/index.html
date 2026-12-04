@@ -20,6 +20,7 @@
 #hero [data-part="basis"] { margin-top: 10px; overflow-wrap: anywhere; }
 #hero [data-part="count"] { margin-right: min(calc(var(--win) * .55), 24%); }
 #hero [data-part="count"] > span { min-width: 0; overflow-wrap: break-word; }
+#hero .security-review-detail { display: block; font-size: 14px; line-height: 22px; color: var(--muted); }
 #hero [data-part="figures"] { margin-right: max(0px, calc(var(--win) * .4 - 28px)); }
 #hero [data-part="note"]:not([hidden]) { display: block; }
 #hero [data-part="note"] > span { display: block; margin-left: 0; font: inherit; color: inherit; }
@@ -62,6 +63,9 @@
 .page--security .security-seg { display: inline-block; max-width: 100%; }
 .page--security .security-life { margin-right: 24px; }
 .page--security .security-life .chart__plot { height: 240px; }
+.security-life .chart__val[data-line="start"] { order: -1; }
+/* 启动在线上层加粗，留出短空隙给重合在下方的退出线。 */
+.security-life .chart__line + .chart__line .chart__stroke { stroke-width: 3.2; stroke-dasharray: 7 4; stroke-linecap: butt; }
 .page--security .grp[data-key="impersonation"] .grp__chapter { padding-bottom: 12px; }
 .page--security .grp[data-key="impersonation"] .grp__head { min-height: 80px; padding-block: 10px; }
 @media (max-width:600px) {
