@@ -1241,7 +1241,7 @@
       const screening = /impersonation/.test(g.key || ''), info = screening ? screen.info : null;
       const fields = (screening ? [info.strong > 0 && `疑似冒充系统文件 ${info.strong} 个`,
         `AI 只读看文件、签名和安装来历，真有问题才告诉${U.you(netViewer)}`,
-        info.programs != null && `${info.programs} 个没签名或路径不常见的程序里挑出来的`, when(info.at) && `${when(info.at)} 读到`]
+        info.programs != null && `从 ${info.programs} 个没签名或路径不常见的程序里挑出来的`, when(info.at) && `${when(info.at)} 读到`]
         : [Number.isInteger(g.programs) && `${g.programs} 个程序名`, at(g) && `${at(g)} 读到`]).filter(Boolean).map(esc);
       const next = when(g.ai_next_at), state = g.handling?.state;
       const words = screening && { none: '等 AI 接手', queued: next ? `排着，${next} 接` : '排着等 AI 接', fixing: 'AI 在核' }[state];
