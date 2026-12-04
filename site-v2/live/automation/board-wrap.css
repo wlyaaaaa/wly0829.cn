@@ -1,3 +1,4 @@
 /* A word moves as a unit unless it is wider than the whole line. */
 .board-word { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.board-date { white-space: nowrap; }
 .board-keep { text-wrap: pretty; }
