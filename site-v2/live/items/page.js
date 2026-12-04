@@ -63,6 +63,22 @@
   // “近 7 天下去的”和别的组在同一块两栏里，接在短的那一栏下面（M504）
   const board = window.LiveBoard.create($('groups'), { columns: [], cols: 2 });
   document.querySelector('.lbp-tools__end').insertAdjacentHTML('afterbegin', '<button id="open-next" class="more" type="button" hidden></button>');
+  // M1789：带 ?project= 只看一个项目时，筛选那一排写明看的是哪个项目（项目名读一次 projects/<id>，完整首页回包带 filter.name 时也用它；读到前或读不到写项目编号），并能一键清除；不带 project 时不加这块
+  let projectName = null;
+  const projectScope = (link = false) => {
+    const named = projectName != null && projectName !== '', text = named ? U.fieldHtml(projectName, { name: '项目筛选', kind: viewer }) : esc(project);
+    return link && (!named || typeof projectName === 'string') ? `<a href="${esc(route('/live/project/?id=' + encodeURIComponent(project)))}">${text} ›</a>` : text;
+  };
+  const drawProjectFilter = () => { if (project) U.html($('project-label'), projectScope(true)); };
+  if (project) {
+    const all = new URL(location.href); all.searchParams.delete('project');
+    document.querySelector('.lbp-tools__end').insertAdjacentHTML('beforebegin', `<div class="l2-nav" id="project-filter"><span id="project-label"></span><a class="more more--link" id="project-clear" href="${esc(all.pathname + all.search + all.hash)}">清除项目筛选 ×</a></div>`);
+    drawProjectFilter();
+    window.Live.get(`projects/${encodeURIComponent(project)}`).then(read => {
+      const name = read?.data?.name;
+      if (projectName == null && name != null && name !== '') { projectName = name; drawProjectFilter(); renderSide(); }
+    }).catch(() => {});
+  }
   const openMore = $('open-next'); openMore.addEventListener('click', () => readOpen());
   const retryText = U.waitCell(U.againWord, '后续事项');
   function retryNote(button, show) {
@@ -297,7 +313,7 @@
     const last = days[days.length-1];
     // M946：后台每天数的是那天结束时清单上还挂着的全部事项，四类都算（你放着、要你知道也在里面），不只是要你做、要你选；不叫“未办／待办”，免得和页头“等你 N 件”对不上
     const also = addressed('含你放着、要你知道', viewer);
-    return `<p class="trend-last">全站 · 最后一天清单上共 <b>${last?.open == null ? '—' : esc(last.open)}</b> 件<span style="white-space: nowrap">（${also}）</span></p><svg class="needs-trend" viewBox="0 0 300 118" role="img" aria-label="近 7 天每天清单上共几件（${also}），缺数的日期留空">${scale}<path class="needs-trend__line" d="${path.trim()}"/>${days.map((d,i) => `${d.open == null ? '' : `<circle cx="${x(i)}" cy="${y(d.open)}" r="3"/>`}<text x="${x(i)}" y="108" text-anchor="middle"><title>${esc(d.open == null ? d.gap || '待补读数' : `清单上共 ${d.open} 件`)}</title>${esc(d.date.slice(5))}</text>`).join('')}</svg>`;
+    return `<p class="trend-last">${project ? projectScope() : '全站'} · 最后一天清单上共 <b>${last?.open == null ? '—' : esc(last.open)}</b> 件<span style="white-space: nowrap">（${also}）</span></p><svg class="needs-trend" viewBox="0 0 300 118" role="img" aria-label="近 7 天每天清单上共几件（${also}），缺数的日期留空">${scale}<path class="needs-trend__line" d="${path.trim()}"/>${days.map((d,i) => `${d.open == null ? '' : `<circle cx="${x(i)}" cy="${y(d.open)}" r="3"/>`}<text x="${x(i)}" y="108" text-anchor="middle"><title>${esc(d.open == null ? d.gap || '待补读数' : `清单上共 ${d.open} 件`)}</title>${esc(d.date.slice(5))}</text>`).join('')}</svg>`;
   }
   function renderSide() { U.html($('side-body'), sideHtml(openTrend, recentClosed)); }
   // 展开后的说明和问题整段照原文显示，不按字数截（M690，本人 11-24：字数上限是让写的人在这个字数内说清，不是显示时省略）。
@@ -760,6 +776,7 @@
       }
     }
     const partial = embedded ? needs.q === 'partial' : page?.cursor != null || page?.incomplete;
+    if (project) { if (d.filter?.id === project && d.filter.name != null) projectName = d.filter.name; drawProjectFilter(); }
     openTrend = needs.open_trend7; renderSide();
     pendingItems = new Set((rows || []).map(it => it.id)); if (reportsData) renderReports(reportsData);
     if (!project && meta.viewer?.kind === 'owner' && rows && !partial) U.pruneReceipts(rows);
