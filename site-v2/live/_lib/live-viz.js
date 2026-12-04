@@ -51,7 +51,7 @@
   const CAT_HUE = { ai: '#d4a72c', dev: 'teal', browser: 'blue', game: 'pink', social: 'violet', office: 'apricot', media: '#ac61bb', network: '#398b77', hardware: '#ae7844', system: '#697490', other: 'stone' };
   const CAT_NAME = { ai: 'AI', dev: '开发', browser: '浏览器', game: '游戏', social: '社交与通讯', office: '文档与办公', media: '影音与图片', network: '网络、下载与远程', hardware: '硬件监测与外设', system: '系统与维护', other: '其他应用' };
   const isOffline = () => !!window.LiveUI?.offline?.();
-  const missingHtml = text => window.LiveUI.isMissingText(text) ? `<span class="vz-none">${esc(sp(text))}</span>` : esc(sp(text));
+  const missingHtml = text => window.LiveUI.isMissingText(text) ? `<span class="vz-none">${window.LiveUI.waitText(sp(text))}</span>` : esc(sp(text));
   const readingHtml = text => /^\s*(?:至少 |不到 )?-?\d/.test(sp(text)) ? esc(sp(text)).replace(/(-?\d[\d.,]*)|([^\d\s-][^\d]*?)(?=\s*-?\d|\s*$)/g, (m, n, u) => n ? `<b>${n}</b>` : `<small>${u.trim()}</small>`) : missingHtml(text);
   const emptyText = (text) => isOffline() ? window.LiveUI.offlineCardText() : text;
   const BLOCK_NAME = { summary: '摘要', fps: '帧率', frametime: '单帧耗时', jitter: '抖动', foreground: '前台程序', stutters: '卡顿', resource: '资源', memory: '内存', bottleneck: '瓶颈', apps: '程序', modes: '窗口形态', usage: '使用状态', power: '功耗', days: '每日统计', periods: '峰谷', scenes: '场景', ac: '墙上输入', rails: '各轨电流', five_volt: '5V 供电', carbon: '碳排', efficiency: '能效', top: '资源排行', background: '后台程序', io: '磁盘读写', network: '网络', threads: '线程', leaks: '内存增长', hangs: '无响应', contention: '资源争抢', cpu: 'CPU', lifecycle: '进程生灭', year: '近一年', day: '短窗口', states: '使用状态', categories: '程序分类', hours: '几点在用', titles: '窗口标题', recent: '最近前台', focus: '专注', switches: '切窗口', apps_now: '此刻谁在占', temperatures: '温度' };
@@ -1010,7 +1010,7 @@
     const p = s?.points?.findLast(([, value]) => Number.isFinite(value));
     return p ? { id, label: s.label, value: p[1], unit: s.unit, at: p[0] } : null;
   }
-  const missingReading = (meta, keepPlot = false) => `<span ${keepPlot ? 'style="color:var(--muted);font-weight:400"' : 'class="vz-none"'}>${esc(emptyText(window.LiveUI.collectionText(meta.label, meta)))}</span>`;
+  const missingReading = (meta, keepPlot = false) => `<span ${keepPlot ? 'style="color:var(--muted);font-weight:400"' : 'class="vz-none"'}>${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText(meta.label, meta)))}</span>`;
   function displayReading(reading, id, point, t, surface, meta) {
     const r = reading?.(id, point, t, surface);
     if (!r) return null;
@@ -1041,7 +1041,7 @@
         if (!list || isOffline() && !list.length) { html(host, `<p class="vz-wait">${emptyText(window.LiveUI.collectionText())}</p>`); return; }
         html(host, list.map((f) => `<div class="vz-fig" data-key="${esc(f.key)}">
           <span class="vz-fig__k" title="${esc(sp(f.label))}">${field(f.label, '读数', 'label')}</span>
-          <span class="vz-fig__v">${f.text != null ? lowerBoundHtml(f, readingHtml(f.text)) : f.value == null ? `<span class="vz-none">${window.LiveUI.collectionText(f.label, f)}</span>` : lowerBoundHtml(f, fmtHtml(f.value, f.unit))}</span>
+          <span class="vz-fig__v">${f.text != null ? lowerBoundHtml(f, readingHtml(f.text)) : f.value == null ? `<span class="vz-none">${window.LiveUI.waitText(window.LiveUI.collectionText(f.label, f))}</span>` : lowerBoundHtml(f, fmtHtml(f.value, f.unit))}</span>
           ${f.frac == null ? '' : `<span class="vz-fig__bar"><i style="--c:${color(f.hue)};--v:${Math.min(Math.max(f.frac, 0), 1).toFixed(4)}"></i></span>`}
           ${[].concat(f.sub || []).filter(Boolean).map((x) => `<span class="vz-fig__sub">${esc(sp(x))}</span>`).join('')}
           ${field(f.label, '读数', 'label') !== esc(sp(f.label)) ? `<span class="vz-fig__sub">${field(f.label, '读数', 'body', true)}</span>` : ''}
@@ -1081,7 +1081,7 @@
       if (c.value != null) return lowerBoundHtml(c, fmtHtml(c.value, c.unit));
       const ids = (c.lines || []).map((l) => l.id ?? l);
       const got = ids.map(id => latestPoint(payload, id)).filter(Boolean);
-      if (!got.length) return `<span class="vz-none">${emptyText(window.LiveUI.collectionText(c.label, { ...payload, ...c }))}</span>`;
+      if (!got.length) return `<span class="vz-none">${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText(c.label, { ...payload, ...c })))}</span>`;
       return got.slice(0, 2).map((g) => lowerBoundHtml(c, fmtHtml(g.value, c.unit ?? g.unit))).join('<i class="vz-chip-cell__dot">·</i>');
     }
     return {
@@ -1102,8 +1102,8 @@
             if (lines.length && window.LiveChart) cell.chart = window.LiveChart.create(b.querySelector('.vz-chip-cell__spark'), { size: 'spark', lines, palette: c.palette || opts.palette, sync: opts.sync, ceil: c.ceil, floor: c.floor ?? 'auto',
               onRead: (values, t) => {
                 const current = cell.item;
-                const one = v => v.value == null ? `<span class="vz-none">${emptyText(window.LiveUI.collectionText(current.label, { ...payload, ...current, ...v }))}</span>` : fmtHtml(v.value, current.unit ?? v.unit);
-                html(cell.v, t == null ? valueHtml(current) : customValue(current, values, t) ?? (!values.length ? `<span class="vz-none">${emptyText(window.LiveUI.collectionText(current.label, { ...payload, ...current }))}</span>` : current.text != null
+                const one = v => v.value == null ? `<span class="vz-none">${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText(current.label, { ...payload, ...current, ...v })))}</span>` : fmtHtml(v.value, current.unit ?? v.unit);
+                html(cell.v, t == null ? valueHtml(current) : customValue(current, values, t) ?? (!values.length ? `<span class="vz-none">${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText(current.label, { ...payload, ...current })))}</span>` : current.text != null
                   ? esc(sp(values.map(v => `${values.length > 1 ? v.label + ' ' : ''}${v.value == null ? emptyText(window.LiveUI.collectionText(current.label, { ...payload, ...current, ...v })) : v.text}`).join('\n')))
                   : values.map(one).join('<i class="vz-chip-cell__dot">·</i>')));
               } });
@@ -1443,7 +1443,7 @@
             onRead: (vals, t) => {
               const cur = it.figs.get(f.key)?.f || f, point = vals[0];
               const custom = t != null ? displayReading(opts.reading, lineIds[0], point ?? null, t, 'figure', { ...payload, ...cur, ...point }) : null;
-              const value = t != null && (point || opts.reading) ? fmtHtml(point?.value, cur.unit ?? point?.unit) || `<span class="vz-none">${window.LiveUI.collectionText()}</span>` : figValue(cur, it.g);
+              const value = t != null && (point || opts.reading) ? fmtHtml(point?.value, cur.unit ?? point?.unit) || `<span class="vz-none">${window.LiveUI.waitText(window.LiveUI.collectionText())}</span>` : figValue(cur, it.g);
               html(v, custom ?? value, false);
             },
           }) : null;
