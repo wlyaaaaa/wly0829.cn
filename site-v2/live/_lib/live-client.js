@@ -217,6 +217,12 @@
     e.link = e.validatedLink = link;
   }
   const FRESH_WAIT_MS = 10000, MISSES_TO_DISCONNECT = 3, RETRY_MS = 10000;
+  // 一次读数最多等 60 秒：后台满载时要十几到几十秒才回，回来之前不掐断、不另发，同一块同一时间只有这一个请求在路上；
+  // 满 60 秒还没回才算这次没读到，照读失败重读。60 秒也是整包定时重读的间隔。
+  const READ_WAIT_MS = 60000;
+  // 原来请求 15 秒没回就掐断、隔 2、4 秒再发，第 15、32、51 秒各记一次读不到。现在请求不掐断，主数据到这几个时刻还没回
+  // 照样各记一次，“连不上”仍按连续三次读不到判，跟原来一样快出来；请求一回来照常清零。
+  const QUIET_MISS_MS = [15000, 32000, 51000];
   const SECTION_WAIT_MS = 20000, RECONNECTING = '连不上，正在重连';
   const sectionWaiting = e => e.sectionUnavailable && ['home', 'tasks'].includes(e.resource);
   const sectionDeadline = e => e.failSince + SECTION_WAIT_MS;
@@ -739,6 +745,19 @@
       : heartbeatStopped(e.validatedLink) ? e.validatedLink
       : { state: 'offline', basis: status ? 'response' : 'browser', reason }));
   }
+  // 主数据的请求还在路上、到了 QUIET_MISS_MS 那几刻还没回：照原来掐断时那样记一次读不到，不重发、不算这次读失败
+  function quietMiss(e) {
+    if (publicPaused || e.stopped || e.token !== device() || !isMain(e)) return;
+    if (confirmedHostOff || heartbeatStopped(e.validatedLink) || globalThis.navigator?.onLine === false) return;
+    noteReadFailure(e, true);
+    e.missReason = 'unreachable'; e.missStatus = 0;
+    if (!e.missCount) e.missSince = Date.now();
+    e.missCount = (e.missCount || 0) + 1;
+    markOld(e);
+    e.lagging = true;
+    awaitFresh(e);
+    emit(e);
+  }
   function clearFailure(e) {
     clearTimeout(e.failure?.retry);
     e.failure = null;
@@ -911,7 +930,7 @@
           for (let delay = 5000; ; delay *= 2) {
             error = null;
             const requestUrl = delay === 5000 ? url : target.url;
-            await fetchOnce(requestUrl, Math.min(15000, Math.max(1, deadline - Date.now()))).catch(failure => {
+            await fetchOnce(requestUrl, Math.min(READ_WAIT_MS, Math.max(1, deadline - Date.now()))).catch(failure => {
               error = failure; response = body = null;
             });
             if (obsolete() || e.stopped) return discarded();
@@ -925,14 +944,17 @@
           retrying(false, e.retryExhausted);
           if (error) throw error;
         } else {
-          await fetchOnce(url, 15000);
-          const legacy = !e.variantBase && variantBase(e.path);
-          if (!obsolete() && fixture === null && legacy && [400, 404, 405, 422, 501].includes(response.status) &&
-              !['live_publication_revoked', 'live_public_paused'].includes(body?.error)) {
-            e.etag = null;
-            e.variantBase = legacy;
-            await fetchOnce(readRequest(legacy, e.token).url, 15000);
-          }
+          const quiet = QUIET_MISS_MS.map(ms => later(() => { if (!obsolete()) quietMiss(e); }, ms));
+          try {
+            await fetchOnce(url, READ_WAIT_MS);
+            const legacy = !e.variantBase && variantBase(e.path);
+            if (!obsolete() && fixture === null && legacy && [400, 404, 405, 422, 501].includes(response.status) &&
+                !['live_publication_revoked', 'live_public_paused'].includes(body?.error)) {
+              e.etag = null;
+              e.variantBase = legacy;
+              await fetchOnce(readRequest(legacy, e.token).url, READ_WAIT_MS);
+            }
+          } finally { quiet.forEach(clearTimeout); }
         }
         if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return discarded();
       } catch {
@@ -1326,7 +1348,7 @@
     return changed;
   }
   window.Live = { reload: reloadPage, watch, refresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
-    get, refreshPath, reconnectMain, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware,
+    get, refreshPath, reconnectMain, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {
         const name = String(item.name || item.title || '自动任务').replace(/\s+/g, ' ').slice(0, 90);
