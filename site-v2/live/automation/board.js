@@ -42,6 +42,8 @@
   const F = (v, name) => T.field(v, viewer, name);
   const P = window.AutomationPresentation, notices = P.settingNotices();
   const waitCell = (s, name) => U.waitCell(s?.phase === 'none' || s?.readFailed ? U.againWord : U.waitWord, name);
+  // 整块、列表区在等：共用的整块一行（等过 10 秒写已等多久，读失败写几秒后再读）。
+  const waitBlock = s => U.waitLine(s?.phase === 'none' || s?.readFailed ? U.againWord : U.waitWord, '', s?.nextAt);
   const wordsIn = html => window.LiveBoardWrap.html(R.asOwner(html, viewer));
   const cn = (v, id) => id === 'message-review' ? R.catName(id, viewer)
     : viewer === 'owner' || typeof v !== 'string' ? v : v.replace(/^替你/, '替本人');
@@ -463,7 +465,7 @@
     const cards = running ? v.live : v.done;
     const sources = v.board ? [[status, board[status]]] : board ? Object.entries(board) : [...pages];
     const listName = running ? '进行中的轮次' : '跑完的轮次';
-    const waiting = `<p class="au-empty">${waitCell(sources.find(([, st]) => P.retrying(st))?.[1], listName)}</p>`;
+    const waiting = `<p class="au-empty">${waitBlock(sources.find(([, st]) => P.retrying(st))?.[1])}</p>`;
     const loading = sources.some(([, s]) => !Array.isArray(s?.data?.items) && P.retrying(s));
     const reading = affected(v.waiting) || (!running && v.paging) || loading && !cards.length;
     const missing = affected(v.missing) || (!running && v.pageFailed);
@@ -916,7 +918,7 @@
       const runList = ['running', 'done'].includes(filter.view) && !state?.publicPaused;
       T.paint(page.root, R.asOwner(heading(null) + buttons({}, { ...v, problems: null }) +
         (runList ? `<div class="au-list">${lists({}, v)}</div>` : state?.offline ? T.placeholder(state, '自动任务')
-          : `<p class="tp-placeholder">${waitCell(state, '自动任务')}</p>`), viewer));
+          : `<p class="tp-placeholder">${waitBlock(state)}</p>`), viewer));
       showListCountdown();
       page.tick.set([], { off: true, state });
       return;
