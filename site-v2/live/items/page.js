@@ -709,7 +709,7 @@
       states.set(resource, s);
       if (resource === 'home' && !s.meta.publicationRevoked) bar?.set(s);
       if (resource === 'home' && s.data && s.now && s.now !== at) render(s.data, { ...s.meta, now: s.now });
-      const offline = [...states.values()].find(x => x.offline); L.offline(!!offline); U.list($('notices'), offline ? [{ key: 'link', cls: 'notice glass', html: `<span class="lamp" aria-hidden="true"></span><span>${U.fieldHtml(offline.text, { kind: viewer })}</span>` }] : []);
+      L.offline(s.offline);
       const reportsWarming = resource === 'reports' && s.warming && !s.offline && !reportsUnavailable;
       if (s.data == null && (s.meta.publicationRevoked || s.phase === 'none' || reportsWarming)) {
         show(s);
