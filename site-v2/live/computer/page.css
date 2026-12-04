@@ -139,11 +139,16 @@
 /* 织锦的光沿卡顶飘，淡出在曲线和读数区之前。 */
 .page--computer #weave-card > .card__glow {
   mask-image: linear-gradient(#000, transparent 44px);
-  opacity: .65;
+  opacity: 1;
 }
 .page--computer #weave-card > .card__glow > .glow {
   transform: translate(18%, -23px) scaleY(.12);
   transform-origin: top;
+}
+.page--computer #weave-card > .card__glow .blob--a {
+  background:
+    radial-gradient(60% 65% at 34% 45%, rgb(var(--glow-a) / calc(.39 * var(--glow-alpha-a, 1))) 0%, rgb(var(--glow-a) / calc(.156 * var(--glow-alpha-a, 1))) 50%, transparent 100%),
+    radial-gradient(60% 65% at 66% 55%, rgb(var(--glow-b) / calc(.364 * var(--glow-alpha-b, 1))) 0%, rgb(var(--glow-b) / calc(.13 * var(--glow-alpha-b, 1))) 50%, transparent 100%);
 }
 .page--computer .weave-card__head .seg { margin-left: auto; }
 .page--computer .weave-card__head .seg [data-range] { transition-property: color; }
