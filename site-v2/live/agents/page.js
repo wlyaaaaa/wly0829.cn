@@ -571,7 +571,7 @@
     viewer = kind;
     if (!d) {
       T.paint(page.root, T.placeholder(null, '智能体'));
-      page.tick.set([{ text: '加载中' }], { off: true });
+      page.tick.set([], { off: true, state });
       return;
     }
     const headerAt = state.offline || state.conn?.stage === 'retrying' ? state.conn?.shownAt : state.shownAt;
@@ -584,7 +584,7 @@
     measureCardSeparators();
     const rows = feed(d), reason = d.work_stats?.unavailable_reason;
     if (reason && !rows.some(row => row.text)) rows.push({ text: WORK_UNAVAILABLE.get(reason) ?? reason });
-    page.tick.set(rows.length || !state.offline ? rows : [{ text: '正在重连' }], { off: state.offline });
+    page.tick.set(rows, { off: state.offline, state });
     if (!landed && location.hash === '#hours') {
       const section = document.getElementById('hours');
       // 跨页过渡期间下一帧可能晚于锚点定位。工时区画出来就滚到同一个锚点。

@@ -399,7 +399,7 @@
     const d = state?.data;
     if (!d) {
       T.paint(page.root, `${head()}${T.placeholder(state, '开场页')}<p class="tp-small op-fallback">规矩原文在${link('/rules/', '规则页 ›')}</p>`);
-      page.tick.set([], { off: true });
+      page.tick.set([], { off: true, state });
       return;
     }
     const m = model(d), h = m.hosts.find(x => x.id === family);
@@ -409,7 +409,7 @@
       ? `${tabs(m)}${metaRow(m, h)}${m.modes ? modeRow(m, h) : ''}<div class="op-grid">${m.modes ? `<div class="op-col">${filesCard(m, h)}${main}</div>` : main}${compare(m)}</div>`
       : charterOnly(m)}`);
     fresh = false;
-    page.tick.set(feed(m), { off: state.offline });
+    page.tick.set(feed(m), { off: state.offline, state });
     if (!landed && location.hash) landed = T.reveal(location.hash.slice(1));
   }
   const page = T.boot({ resource: 'agents/startup', back: '/live/agents/',

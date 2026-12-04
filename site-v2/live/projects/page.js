@@ -497,6 +497,12 @@
     const note = [lastFull ? `这是 ${esc(lastFull)} 读全的那一批` : gap, hidden && `另有 ${esc(hidden)} 个${esc(data.hidden_what || '项目变化')}没列在这里`, count].filter(Boolean).join(' · ');
     changesNote.hidden = !note; U.html(changesNote, note);
   }
+  let noticeTimer;
+  function retryNotice(at, text, line) {
+    const ms = Date.parse(at) - Date.now(), left = Math.ceil(ms / 1000);
+    line.textContent = left > 0 ? `${text}，${left} 秒后再读` : text;
+    if (left > 0) noticeTimer = setTimeout(retryNotice, ms % 1000 + 24, at, text, line);
+  }
   function link(key, s) {
     const rosterChanged = ['active', 'frozen'].includes(key) && states.get(key)?.data !== s.data;
     states.set(key, s);
@@ -509,7 +515,10 @@
     disconnected = s.offline; L.offline([...states.values()].some(x => x.offline));
     const notice = [...states].find(([name, x]) => x.offline || (!(name === 'home' && headerUpdating(x)) && !x.data && !x.warming && x.text && (x.text !== '没有记录' || s.conn?.stage !== 'retrying')));
     const connection = notice?.[1].offline ? notice[1].text.split(' · ')[0] : notice?.[1].text;
-    U.list($('notices'), notice ? [{ key: notice[0], cls: 'notice glass', html: `<span>${U.fieldHtml(connection, { name: '连接情况', kind: viewer })}</span>` }] : []);
+    const text = connection === '正在重试' ? `这次没读到${({ active: '在用项目', frozen: '冻结项目', changes: '项目变化' })[notice[0]] || (frozenOnly ? '冻结项目页汇总' : '项目汇总')}` : '';
+    clearTimeout(noticeTimer);
+    U.list($('notices'), notice ? [{ key: notice[0], cls: 'notice glass', html: `<span${text ? ' data-project-retry' : ''}>${U.fieldHtml(text || connection, { name: '连接情况', kind: viewer })}</span>` }] : []);
+    if (text) retryNotice(notice[1].nextAt, text, $('notices').querySelector(`[data-key="${notice[0]}"] [data-project-retry]`));
     if (!s.data && ['none', 'gone'].includes(s.phase)) { if (key === 'home' || key === 'active') renderOverview(states.get('active')?.data || home); if (key === 'changes') { changes = changeRows = next = null; renderChanges(); } if (key === 'active') renderActive(null); else if (!['home', 'changes'].includes(key)) fill(key, null); }
     const fallback = s.fallbackNote || s.meta?.fallbackNote || '';
     const fallbackNote = /^数据截止\s/.test(fallback) && (key === 'home' ? s.shownAt : s.data?.at) ? '' : fallback;
