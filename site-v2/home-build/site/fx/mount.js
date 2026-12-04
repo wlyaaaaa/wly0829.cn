@@ -17,8 +17,9 @@ const registry = [
 ];
 registry.forEach(d => { d.values = { ...HOME_CONFIG.fx[d.name] }; d.on = true; });
 layer.style.isolation = 'isolate'; // 子层 z-index 不越过后面的标题层。
-let active = [], localImage, timer, generation = 0, resolution = 0;
+let active = [], localImage, timer, resolution = 0;
 let started = false, bootAt = 0, paused = false;
+let preparing = false, prepareAgain = false;
 const drawCosts = new Map(), drawDue = new Map();
 // 只在绘制本身占满一帧时错开刷新；不数帧率，不改采样密度或任何效果。
 function drawFrame(def, now, paint) {
@@ -77,17 +78,36 @@ function protect(box) {
     if (!e.target.getContext('webgl2')?.isContextLost()) e.target.removeAttribute('data-fx-lost');
   }), true);
 }
-async function refresh() {
-  const ticket = ++generation;
+// 让浏览器先合成这一帧，再建下一组 WebGL 资源。
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+function firstArtPaint() {
+  if (!window.PerformanceObserver?.supportedEntryTypes?.includes('largest-contentful-paint')) return nextFrame();
+  return new Promise(resolve => {
+    // 点击、滚动可能结束浏览器的首图观测；这种情况下不让画布等到揭纸结束。
+    const finish = () => { clearTimeout(limit); observer.disconnect(); resolve(); };
+    const observer = new PerformanceObserver(entries => {
+      if (entries.getEntries().some(entry => entry.element === garden)) finish();
+    });
+    const limit = setTimeout(finish, 700);
+    observer.observe({ type: 'largest-contentful-paint', buffered: true });
+  });
+}
+async function waitForShaders(gl, extension, programs) {
+  while (!gl.isContextLost() && programs.some(p => !gl.getProgramParameter(p, extension.COMPLETION_STATUS_KHR))) {
+    await nextFrame();
+  }
+}
+async function prepareLayers() {
   // 镜头还没起来：副屏先用那张亮屏小图。
   if (!enabled()) { dispose(active); active = []; resolution = 0; home.screen?.still(); return; }
   try {
     await imagesReady();
-    // 白纸开场或缩回机箱先播完，再分配画布，避免慢机把第一帧卡住。
-    const paper = document.getAnimations().find(a => a.animationName === 'home-paper-wash');
-    await Promise.all([paper?.finished.catch(() => {}), window.__motionHomeReturnFinished]);
+    // 白纸先揭出原画，再在余下开场期间分批准备。返回首页的镜头过渡仍先播完。
+    if (!started) await new Promise(requestAnimationFrame);
+    await nextFrame();
+    await window.__motionHomeReturnFinished;
     const image = await imageSource();
-    if (ticket !== generation || !enabled()) return;
+    if (!enabled()) return;
     // 把固定电脑视口的缩小算进去，额外留 25% 放大余量；桌面和 Ctrl 缩放仍是原清晰度。
     const viewport = window.visualViewport;
     const displayScale = viewport ? Math.min(1, viewport.width * viewport.scale / innerWidth * 1.25) : 1;
@@ -96,12 +116,14 @@ async function refresh() {
     // 先释放旧上下文，重挂时最多仍是 12 张，不短暂翻倍到 24 张。
     const previous = new Map(active.map(i => [i.def.name, i.handle.time]));
     dispose(active); active = [];
-    // 给主动让出的上下文一个事件循环，再建下一组，8 张上限下也不短暂挤掉别的效果。
-    await new Promise(requestAnimationFrame);
-    if (ticket !== generation || !enabled()) return;
+    // 让开场先画，重挂时也让旧上下文先释放。
+    const paper = document.getAnimations().find(a => a.animationName === 'home-paper-wash');
+    const paperFinished = paper?.finished.catch(() => {});
+    if (paper) await firstArtPaint();
     const items = [];
     // 建立顺序与 z-index 无关。现在正好8张；意外再超限时，先舍弃灯效这一张。
     for (const def of selected().sort((a, b) => (a.name === 'lights' ? -1 : b.name === 'lights' ? 1 : 0))) {
+      await nextFrame();
       const box = document.createElement('div');
       box.dataset.fx = def.name;
       box.style.cssText = `position:absolute;inset:0;z-index:${def.z};opacity:0;pointer-events:none`;
@@ -115,6 +137,7 @@ async function refresh() {
       const ready = new Promise((resolve, reject) => {
         item.handle = window[def.api].mount(box, {
           ...def.values, image, resolution: next, skyContainer: item.skyBox, panel: home.screen?.fx,
+          deferPanel: true, nextFrame, waitForShaders,
           drawFrame: (now, paint) => drawFrame(def, now, paint),
           onReady(handle) { handle.pause(); resolve(handle); },
           onError(error) { console.error(`[home ${def.name}]`, error); reject(error); }
@@ -123,7 +146,7 @@ async function refresh() {
       });
       try { await ready; }
       catch (error) { dispose([item]); items.pop(); continue; }
-      if (ticket !== generation || !enabled()) { dispose(items); return; }
+      if (!enabled()) { dispose(items); return; }
       if (started) {
         const age = previous.get(def.name) ?? (performance.now() - bootAt) / 1000;
         item.handle.setTime?.(age);
@@ -138,6 +161,7 @@ async function refresh() {
       }
       item.handle.pause();
     }
+    await paperFinished;
     active = items; resolution = next;
     // 灯效没挂上，或副屏这一处没画成（小图进不了贴图）：副屏退回那张亮屏小图，字照常显示。
     if (!active.find(i => i.def.name === 'lights')?.handle.panelReady) home.screen?.still();
@@ -145,6 +169,14 @@ async function refresh() {
     else { active.forEach(i => { i.box.style.opacity = '1'; }); visibility(); }
     sendState();
   } catch (error) { console.error('[home fx image]', error); }
+}
+async function refresh() {
+  // 分批准备期间可能收到重复的 resize；这一组结束后只重查一次尺寸。
+  if (preparing) { prepareAgain = true; return; }
+  preparing = true;
+  try {
+    do { prepareAgain = false; await prepareLayers(); } while (prepareAgain);
+  } finally { preparing = false; }
 }
 function open() {
   started = true; bootAt = performance.now();

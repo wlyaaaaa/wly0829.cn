@@ -537,13 +537,16 @@
     return s;
   }
 
-  function program(gl, fragSrc) {
+  function program(gl, fragSrc, pending) {
     var p = gl.createProgram();
     var vs = compile(gl, gl.VERTEX_SHADER, VERT), fs = compile(gl, gl.FRAGMENT_SHADER, fragSrc);
     gl.attachShader(p, vs); gl.attachShader(p, fs);
     gl.bindAttribLocation(p, 0, 'aPos');
     gl.linkProgram(p);
     gl.deleteShader(vs); gl.deleteShader(fs);
+    return pending ? p : linked(gl, p);
+  }
+  function linked(gl, p) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
     return p;
   }
@@ -717,7 +720,7 @@
       var viewport = [x0, canvas.height - y1, x1 - x0, y1 - y0];
       var P = { def: def, key: def.key, canvas: canvas, R: R, gl: null, prog: null, tex: null, t: 0, s: 0, uT: null, uS: null, uPh: null, uAmt: null, ok: false };
 
-      P.init = function () {
+      P.init = function (initialProgram) {
         P.gl = gl;
         // 贴图只取这块画布周围的一小块原画（多留一圈边给取样用）
         var M = 24, sc = imgEl.naturalWidth / BW;
@@ -736,7 +739,7 @@
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        var p = P.prog = program(gl, def.frag);
+        var p = P.prog = initialProgram ? linked(gl, initialProgram) : program(gl, def.frag);
         gl.useProgram(p);
         gl.uniform1i(gl.getUniformLocation(p, 'uImg'), 0);
         gl.uniform4f(gl.getUniformLocation(p, 'uRect'), R.x0, R.y0, R.w, R.h);
@@ -804,11 +807,11 @@
     }
 
     function on(P) { return P.ok && par[P.key + 'On'] && par[P.key] > 0; }
-    var panelLive = false;   // 副屏这一处现在是不是画布在画
+    var panelLive = false, panelShown = !opts.deferPanel; // 等画布实际露出来，再替换副屏的底图状态
     function sync() {
       root.style.display = shown ? 'block' : 'none';
       canvas.style.display = patches.some(on) ? 'block' : 'none';
-      var live = !!panel && ready && !destroyed && shown && panelOk();
+      var live = !!panel && ready && !destroyed && shown && panelShown && panelOk();
       if (live !== panelLive) { panelLive = live; var tell = live ? panel.onLive : panel.onGone; if (tell) tell.call(panel); }
     }
     function drawAll() {
@@ -880,7 +883,7 @@
         if (ready && !running) { drawAll(); start(); }
       },
       setBootTime: function (v) { bootT = +v; if (ready && !running) drawAll(); },   // 截图自查用：把开机钉在第几秒
-      setVisible: function (v) { shown = !!v; sync(); },
+      setVisible: function (v) { shown = !!v; panelShown = true; sync(); },
       destroy: destroy
     };
 
@@ -889,18 +892,26 @@
       else if (global.console) console.warn('[lights]', err);
     }
 
-    function begin() {
+    async function begin() {
       if (destroyed) return;
       container.appendChild(root);
       root.appendChild(canvas);
       try { initContext(); } catch (err) { fail(err); return; }
       canvas.addEventListener('webglcontextlost', onLost, false);
       canvas.addEventListener('webglcontextrestored', onRestored, false);
-      DEFS.forEach(function (def) {
+      var ext = opts.waitForShaders && gl.getExtension('KHR_parallel_shader_compile');
+      for (const def of DEFS) {
+        if (opts.nextFrame) await opts.nextFrame();
+        if (destroyed) return;
         var P = makePatch(def);
-        try { P.init(); } catch (err) { P.ok = false; fail(new Error(def.key + ': ' + err.message)); }   // 这一样退回原画，别的照常
+        try {
+          const pending = ext && program(gl, def.frag, true);
+          if (pending) await opts.waitForShaders(gl, ext, [pending]);
+          if (destroyed) return;
+          P.init(pending);
+        } catch (err) { P.ok = false; fail(new Error(def.key + ': ' + err.message)); }   // 这一样退回原画，别的照常
         patches.push(P);
-      });
+      }
       ready = true;
       if (fixed) seek(+opts.time);
       sync();

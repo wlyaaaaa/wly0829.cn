@@ -371,13 +371,16 @@
     return s;
   }
 
-  function program(gl, fragSrc) {
+  function program(gl, fragSrc, pending) {
     var p = gl.createProgram();
     var vs = compile(gl, gl.VERTEX_SHADER, VERT), fs = compile(gl, gl.FRAGMENT_SHADER, fragSrc);
     gl.attachShader(p, vs); gl.attachShader(p, fs);
     gl.bindAttribLocation(p, 0, 'aPos');
     gl.linkProgram(p);
     gl.deleteShader(vs); gl.deleteShader(fs);
+    return pending ? p : linked(gl, p);
+  }
+  function linked(gl, p) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
     return p;
   }
@@ -449,12 +452,14 @@
       else if (global.console) console.warn('[waterfall]', err);
     }
 
-    function initGL() {
+    function initContext() {
       gl = canvas.getContext('webgl2', {
         alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false,
         preserveDrawingBuffer: fixed
       });
       if (!gl) throw new Error('WebGL2 不可用');
+    }
+    function initGL(programs) {
       resources = [];
       var quad = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -499,7 +504,7 @@
       var fb = gl.createFramebuffer();
       gl.viewport(0, 0, W, H);
       // 预处理 1：竖向抹匀
-      var pBlur = program(gl, FRAG_BLUR);
+      var pBlur = programs ? linked(gl, programs[0]) : program(gl, FRAG_BLUR);
       common(pBlur);
       // 每个采样点的间距；高斯半径 = 10 个点，默认抹 8 个单位：亮点抹掉，细水线留着
       gl.uniform1f(gl.getUniformLocation(pBlur, 'uSpread'), (opts.smear == null ? 8 : opts.smear) / 10);
@@ -507,7 +512,7 @@
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tBlur, 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       // 预处理 2：细节强弱
-      var pEn = program(gl, FRAG_EN);
+      var pEn = programs ? linked(gl, programs[1]) : program(gl, FRAG_EN);
       common(pEn);
       gl.uniform1i(gl.getUniformLocation(pEn, 'uBlur'), 1);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tEn, 0);
@@ -516,7 +521,7 @@
       gl.deleteFramebuffer(fb);
       gl.deleteProgram(pBlur); gl.deleteProgram(pEn);
 
-      prog = program(gl, FRAG_MAIN);
+      prog = programs ? linked(gl, programs[2]) : program(gl, FRAG_MAIN);
       common(prog);
       gl.uniform1i(gl.getUniformLocation(prog, 'uBlur'), 1);
       gl.uniform1i(gl.getUniformLocation(prog, 'uEn'), 2);
@@ -578,13 +583,20 @@
     }
 
     function onLost(e) { e.preventDefault(); stop(); ready = false; prog = null; }
-    function onRestored() { try { initGL(); ready = true; draw(); start(); } catch (err) { fail(err); } }
+    function onRestored() { try { initContext(); initGL(); ready = true; draw(); start(); } catch (err) { fail(err); } }
 
-    function begin() {
+    async function begin() {
       if (destroyed) return;
       try {
         container.appendChild(canvas);
-        initGL();
+        initContext();
+        var ext = opts.waitForShaders && gl.getExtension('KHR_parallel_shader_compile'), programs;
+        if (ext) {
+          programs = [FRAG_BLUR, FRAG_EN, FRAG_MAIN].map(frag => program(gl, frag, true));
+          await opts.waitForShaders(gl, ext, programs);
+          if (destroyed) return;
+        }
+        initGL(programs);
         ready = true;
         draw();
       } catch (err) { fail(err); return; }
