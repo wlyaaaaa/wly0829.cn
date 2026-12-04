@@ -581,7 +581,7 @@
     if (backLink && category && !fromReferrer) { backLink.textContent = listLabel || U.fieldText(name(), viewer); backLink.href = back; }
     // 快讯条照自动任务页：用每一轮的列表排开始、跑完、停了（摘一句不放）。后台的 feed 只留最近 30 条，常常全是摘一句，滤完就空了（M672）
     const news = R.ticker(board?.data, others?.rows?.length ? others.rows : siblings?.rows || null, viewer);
-    page.tick.set(news.length ? news : !d ? [{ text: '加载中' }] : board?.offline ? [{ text: '正在重连' }] : [], { off: !!board?.offline || !d });
+    page.tick.set(news, { off: !!board?.offline || !d, state: board?.offline ? board : state });
     if (!category || !id) { T.paint(page.root, '<p class="tp-placeholder" role="status">网址里没写是哪一轮。</p>'); return; }
     if (!d) { T.paint(page.root, T.placeholder(null, '这一轮')); return; }
     const r = R.detail(d, viewer);

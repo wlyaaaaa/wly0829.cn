@@ -417,14 +417,14 @@
   // 一块没有能用的数时写哪一句（M1568、M850），说法只用 project/AGENTS.md 那四种：首页请求失败或这块读失败写“正在重试”，
   // 回包到了缺数（还在准备也算）写“待补读数”，都带实况客户端已安排的下一次几点再读；首页第一次还在路上的写“加载中”。
   // arrived：首页回包到了没有（对话卡按这块有没有对象算）；why：后台给的原因，有就顶替“待补读数”
-  function readStateText(d, arrived = !!d, why = '') {
+  function readStateText(d, arrived = !!d, why = '', failedText = '正在重试') {
     const failed = d?.read_error || lastState?.readFailed;
     if (!arrived && !failed && !lastState?.warming) return '加载中';
     // 只写还没到的那次：数据回调比状态回调先到时，手上的 nextAt 可能是上一轮的、已经过了
     const next = timed(lastState?.nextAt) && Date.parse(lastState.nextAt) > Date.now() ? lastState.nextAt : null;
-    return `${failed ? '正在重试' : why || '待补读数'}${next ? ` · ${U.time(next)} 再读` : ''}`;
+    return `${failed ? failedText : why || '待补读数'}${next ? ` · ${U.time(next)} 再读` : ''}`;
   }
-  const chatsReadText = d => readStateText(d);
+  const chatsReadText = d => readStateText(d, !!d, '', '这次没读到');
   // 自动任务、备份这两张状态卡这块没数时标题下写哪一句（M850）：断线交回 emptyCard 写“这块没存下来，连上后补上。”，还在准备写“加载中”，
   // 其余照上面写清缺着、几点再读。后台 gap 是“没读到……”这类只说缺了的，意思就是待补读数，不照抄；给了别的原因才照写
   function statusReadNotice(d, arrived) {
@@ -2384,7 +2384,7 @@
           (cards.tasks.dataset.hasReadings === 'yes' || ['computer', 'needs', 'ledger'].some(earlyState))) paintHomeSection();
       // AI 对话卡还没数、或近 72 小时那一项还写着待补读数／正在重试时，每次读完照最新情况重写那一句和几点再读（M1568）
       if (home && !compact && !state.offline && cards.chats.classList.contains('card--empty')) emptyCard('chats', home.chats);
-      else if (home && !compact && !state.offline && !cardWarming('chats', home.chats) && /待补读数|正在重试|再读/.test(parts.chats.head?.textContent || '')) {
+      else if (home && !compact && !state.offline && !cardWarming('chats', home.chats) && /待补读数|这次没读到|再读/.test(parts.chats.head?.textContent || '')) {
         const render = () => renderChats(home.chats);
         if (firstLink || settling()) render(); else U.anchor(render);
       }

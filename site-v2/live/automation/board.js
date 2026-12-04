@@ -902,7 +902,7 @@
       const runList = ['running', 'done'].includes(filter.view) && !state?.publicPaused;
       T.paint(page.root, R.asOwner(heading(null) + buttons({}, { ...v, problems: null }) +
         (runList ? `<div class="au-list">${lists({}, v)}</div>` : T.placeholder(state, '自动任务')), viewer));
-      page.tick.set([{ text: '加载中' }], { off: true });
+      page.tick.set([], { off: true, state });
       return;
     }
     const v = view(d), all = !filter.view;
@@ -913,7 +913,7 @@
     if (all) measureResults();
     drawn = true;
     const news = feed(d);
-    page.tick.set(news.length || !state.offline ? news : [{ text: '正在重连' }], { off: state.offline });
+    page.tick.set(news, { off: state.offline, state });
     // 只在进页那一次按地址里的 #… 滚过去
     if (!landed) { landed = true; if (location.hash) T.reveal(location.hash.slice(1)); }
   }

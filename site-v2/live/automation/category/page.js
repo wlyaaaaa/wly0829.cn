@@ -407,7 +407,7 @@
       const note = !d && P.retrying(state) ? '加载中' : phase === 'slow' ? (state.warming ? '后台还在准备这一类的任务，准备好了这里会自己换上。' : '这一类自动任务要多读一会儿，读到后会自动显示。')
         : phase === 'idle' || phase === 'wait' ? '加载中' : '';
       T.paint(page.root, note ? `<p class="tp-placeholder" role="status">${note}</p>` : T.placeholder(null, '这一类自动任务'));
-      page.tick.set([{ text: '加载中' }], { off: true });
+      page.tick.set([], { off: true, state });
       return;
     }
     document.title = `${U.fieldText(cn(c.title), viewer)} · 自动任务 · 实况`;
@@ -416,7 +416,7 @@
       ${T.stateNote(state)}${when(old) ? `<p class="tp-note" data-tone="off">${esc(when(old))} 的数。</p>` : ''}${hero(d, c, info.rows)}${stats(c)}
       <div class="ak-grid">${recent(info.rows, info)}<div class="ak-side">${upcoming(d, c)}${about(d, c)}</div></div>`);
     const news = R.ticker(d, info.rows, viewer);
-    page.tick.set(news.length || !state.offline ? news : [{ text: '正在重连' }], { off: state.offline });
+    page.tick.set(news, { off: state.offline, state });
   }
 
   // 再往后翻一页：第一页没摆完先摆，摆完了才去读下一页
