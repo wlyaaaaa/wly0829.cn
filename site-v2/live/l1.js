@@ -1263,8 +1263,8 @@
         const status = shutdown && isLaptop(x) ? savedLaptop || '状态在关机时读不到'
           : x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince
           : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态${U.againWord}${since}` : U.collectionText('状态');
-        // 设备行的字整句转义后再把“状态正在重试”换成共用细条（“正在再读状态”加细条），不让标记被当成字。
-        const waitIn = html => html.replace('状态' + U.againWord, () => U.waitCell(U.againWord, '正在再读状态', true));
+        // 设备行的字整句转义后再把“状态正在重试”换成“状态还没读到”加共用细条（细条表示还在接着读），不让标记被当成字。
+        const waitIn = html => html.replace('状态' + U.againWord, () => '状态还没读到 ' + U.waitCell(U.againWord, name + '状态'));
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
           const reading = (name + status).match(/^(.*?) ((?:\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?(?: 起)?)$/);
           const label = reading ? `${fittedLine(esc(reading[1]))} <wbr>${U.withChevron(esc(reading[2]))}`
