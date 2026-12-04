@@ -258,6 +258,12 @@
     vt?.ready.catch(() => {});   // 浏览器自己放弃过渡（手机上两页宽度不同时会这样）不报未处理的错
     vt?.finished.catch(() => {});
     vt?.updateCallbackDone.catch(() => {});
+    // 浏览器把这一帧存进返回缓存，回来时脚本还没跑就先亮出它（M432）。正在长的板就停在这一帧，回来时从这里原路缩回。
+    if (pre?.el.isConnected) {
+      frozenSheet = { el: pre.el, from: pre.from, to: pre.to, duration: pre.duration,
+        at: Math.min(Number(pre.move.currentTime) || 0, pre.duration), opacity: Number(getComputedStyle(pre.el).opacity) };
+      pre.el.getAnimations().forEach(a => a.pause());
+    }
     if (dead || !e.activation) { vt?.skipTransition(); return; }
     // 浏览器返回只给 traverse 时，也保留原生快照，由到达页核对是否回到原卡。
     if (!e.activation.entry) return;
@@ -369,17 +375,30 @@
     homeCover = null;
   }
 
+  let fromCache = false;     // 这一次是从“返回秒开”缓存回来的（pageshow 先到，pagereveal 后到）
+  addEventListener('pageshow', e => { fromCache = e.persisted; });
   addEventListener('pagereveal', e => {
-    const vt = e.viewTransition;
+    const vt = e.viewTransition, cached = fromCache;
+    fromCache = false;
     vt?.ready.catch(() => {});   // 已经揭页、兼容跳过或浏览器取消过渡，都不用等待快照。
     vt?.finished.catch(() => {});
     vt?.updateCallbackDone.catch(() => {});
     if (webkit) document.querySelectorAll('.mo-home-snapshot').forEach(el => {
       if (el.dataset.moArrival) el.removeAttribute('data-mo-arrival'); else el.remove();
     });
-    document.querySelectorAll('.mo-sheet').forEach(x => x.remove());   // 从“返回秒开”缓存回来：打开时留下的板不能进新快照
+    // 从“返回秒开”缓存回来：打开时留下的板不能进新快照（正在原路缩回的那块除外）
+    document.querySelectorAll('.mo-sheet:not([data-mo-back])').forEach(x => x.remove());
     let rec = null;
     try { rec = readRecord(); sessionStorage.removeItem(KEY); } catch {}
+    if (cached && crossDoc && !webkit && /^\/live(?:\/|$)/.test(location.pathname)) {
+      // 实况从返回缓存回来（M432）：浏览器在本页脚本跑之前就把离开时存下的那一帧亮出来了，跨页过场要等到这里才开始，
+      // 再放就是首页先露出、旧页又整屏盖回来再缩。不放这段过场；点开时长到一半的板由 pageshow 从原处缩回那一块。
+      vt?.skipTransition();
+      clearNames();
+      revealed = true;
+      maybeStart();
+      return;
+    }
     if (rec?.home === 'in') window.HOME?.showAtEnd?.();
     compatReturn = homeReturn(rec);
     const compatible = webkit && (rec?.open || rec?.close || rec?.compatHome);
@@ -746,6 +765,7 @@
     } catch { return null; }
   }
   let pre = null;            // 正在长的板（跨页过渡接着用）
+  let frozenSheet = null;    // 离开时停住的板：页面进了返回缓存，回来时从这里缩回
   let clickedOpen = null;    // 点下去那一刻记下的：去哪、哪一块（位置、圆角、页眉底）、滚动位置
   function sheet(from, to, { fadeIn = false, fadeOut = false } = {}) {
     const el = document.createElement('div');
@@ -765,10 +785,27 @@
     const move = animate([k(from), k(to)], { duration, easing: cssVar('--mo-move'), fill: 'forwards' });
     if (fadeIn) animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade, easing: 'linear', fill: 'backwards' });
     if (fadeOut) animate([{ opacity: 1 }, { opacity: 0 }], { duration: fade, delay: duration - fade, easing: 'linear', fill: 'forwards' });
-    return { el, move, duration, t0: performance.now() };
+    return { el, move, duration, t0: performance.now(), from, to };
   }
   const fullBelow = top => ({ left: 0, top, width: innerWidth, height: innerHeight - top, radius: 0 });
-  const dropSheets = () => { pre = null; clickedOpen = null; document.querySelectorAll('.mo-sheet').forEach(x => x.remove()); };
+  const dropSheets = keep => { pre = null; clickedOpen = null; document.querySelectorAll('.mo-sheet').forEach(x => x !== keep && x.remove()); };
+  // 从返回缓存回来（M432）：浏览器先亮出的那一帧里，板停在离开那一刻长到的位置。从那里沿原曲线倒着缩回点开的那一块，最后淡掉；
+  // 用的时长就是它当时长了多久，和点开时同一条路。离开时板还没画出来（长了 0 毫秒）就直接摘掉。
+  function shrinkBack(s) {
+    const { el, at } = s;
+    el.getAnimations().forEach(a => a.cancel());   // 停住的旧动画回来后时钟已跳过，不再用它，照离开时记下的位置重放
+    if (at < 1 || !(s.opacity > 0)) { el.remove(); return; }
+    el.dataset.moBack = '';
+    const k = r => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: `${r.radius || 0}px` });
+    // 长的时候是 from→to；--mo-move 前后对称，倒着走就是 to→from 同一条曲线，从 duration - at 那一刻接着放。
+    const move = el.animate([k(s.to), k(s.from)], { duration: s.duration, easing: cssVar('--mo-move'), fill: 'forwards' });
+    move.currentTime = s.duration - at;
+    const fade = Math.min(ms('--mo-home-fade') * SPEED, at);
+    el.animate([{ opacity: s.opacity }, { opacity: 0 }], { duration: fade, delay: at - fade, easing: 'linear', fill: 'both' });
+    const done = () => el.remove();
+    move.finished.then(done, done);
+    setTimeout(done, at + 200);
+  }
   function barBottom() {
     const bar = document.getElementById('topbar');
     return bar && bar.dataset.hidden !== 'true' ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
@@ -811,8 +848,14 @@
       const s = sheet(rect, fullBelow(top), { fadeIn: true });
       setTimeout(() => { location.href = a.href; }, Math.max(0, s.duration - 60));
     });
-    // 从“返回秒开”缓存回来：打开时留下的板先摘掉
-    addEventListener('pageshow', e => { if (e.persisted) dropSheets(); });
+    // 从“返回秒开”缓存回来：离开时停住的板原路缩回，别的板先摘掉
+    addEventListener('pageshow', e => {
+      if (!e.persisted) return;
+      const back = frozenSheet;
+      frozenSheet = null;
+      dropSheets(back?.el);
+      if (back?.el.isConnected) shrinkBack(back);
+    });
   }
   if (on) {
     // 浏览器后退时不一定给 pageswap 目的地。保留离开的地址，回到打开它的页面再认父卡。
