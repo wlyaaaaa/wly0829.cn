@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../site-v2/live/_lib/live-ui.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../site-v2/live/_lib/live-wait.js', import.meta.url), 'utf8') + ';' +
+  readFileSync(new URL('../site-v2/live/_lib/live-ui.js', import.meta.url), 'utf8');
 const base = 'http://example.test';
 
 function boot(path, previous, previousPublic = false) {

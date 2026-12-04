@@ -125,7 +125,10 @@
       // 读到了、两台都没有这家的接法：照实说接不了，别写成像还在读（访客会干等）
       const none = !!known() && !known().endpoints?.main?.plans?.[pick.who] && !known().endpoints?.sub?.plans?.[pick.who];
       const label = segs.who?.querySelector(`.seg__opt[data-v="${pick.who}"]`)?.textContent.trim();
-      return [el('p', 'say', offlineNote || loadNote || (reading && !data ? '正在读这个接法…' : none && label ? `两台电脑现在都接不了“${label}”。` : '正在重试连接状态。'))];
+      // 还在读、读不到时用实况共用的整块一行（live-wait.js）：等过 10 秒写已等多久。
+      const W = window.LiveWait, said = offlineNote || (loadNote ? '' : reading && !data ? null : none && label ? `两台电脑现在都接不了“${label}”。` : '');
+      if (W && !said) { const p = el('p', 'say'); p.innerHTML = said === null ? W.waitLine(W.waitWord, '这个接法') : W.waitLine(W.againWord, '连接状态'); return [p]; }
+      return [el('p', 'say', said || (said === null ? '正在读这个接法…' : loadNote || '正在重试连接状态。'))];
     }
     // Claude、Codex：先写明是哪台上的程序去连
     if (plan.where) {
