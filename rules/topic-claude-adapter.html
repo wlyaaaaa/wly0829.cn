@@ -22,7 +22,7 @@
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5bc3b55cf9eecde420674ab5dc43fe3a4313064469751c5d718f1a091b7434c0/%E5%85%AC%E7%94%A8/fonts/ui-1f592797c1aa483d.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c36efd52b105e3ba4d6909ac97b6a04de9baa79f9475b273895079bd5fe10086/%E5%85%AC%E7%94%A8/fonts/article-ff3c0bdb6820f963.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/12a069f21e2b87c74a6d83a78c7dc2f3e994f3bd5d8ea513e2442dddbfb8307a/%E5%85%AC%E7%94%A8/fonts/article-1e3135093c0b4e28.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E555" data-rule-page="topic-claude-adapter">
+<main class="rules-page" data-rule-release="E556" data-rule-page="topic-claude-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="claude-适配">Claude 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#身份"><span class="toc-number">01</span><span class="toc-label">身份</span></a></li>
@@ -127,9 +127,9 @@
 <li><strong>临时目录</strong>：任务临时文件放 <code>E:\Cache\Claude\Temp\&lt;会话号前 8 位&gt;</code>，并把子进程的 <code>TEMP|TMP|TMPDIR</code> 指过去。子代理和主会话共用这个会话目录，所以子代理用自己的子目录（例如 <code>&lt;会话目录&gt;\sub-&lt;名字&gt;</code>），经包装器派出去的 GPT、Gemini 子任务放在 <code>&lt;会话目录&gt;\gpt-children</code> 下各自的任务目录；运行中只清理自己建的内容，不批量清理共享会话目录及 <code>personal-status</code> 状态缓存。会话和子任务的临时目录按<a href="topic-engineering-delivery.html#%E4%B8%8B%E8%BD%BD%E4%B8%B4%E6%97%B6%E6%96%87%E4%BB%B6%E5%92%8C%E6%B8%85%E7%90%86">规则表</a>由自动清理处理。宿主给的会话 scratchpad 路径超过 200 个字符，会让 pdftoppm、git 等工具报假失败，不当临时目录用。</li>
 <li><strong>档位子代理</strong>：规范源是 <code>templates/claude-home/agents/</code>，<code>~/.claude/agents</code> 是指向它的目录链接。</li>
 <li><strong>记忆</strong>：Claude 账号聊天记忆已关闭，Claude Code 的关闭配置为 <code>~/.claude/settings.json</code> 中的 <code>autoMemoryEnabled=false</code>；需要留下的内容统一按<a href="topic-context-sources.html#%E5%85%B1%E4%BA%AB%E7%BB%8F%E9%AA%8C%E7%9A%84%E8%90%BD%E7%82%B9">共享经验的落点</a>处理，Claude 工具的已核实教训归本专题。</li>
-<li><strong>MCP</strong>：用户级配置在 <code>%USERPROFILE%\.claude.json</code>（<code>claude mcp add -s user</code>）。Google 业务按<a href="topic-capabilities-runtime.html#%E5%B8%B8%E7%94%A8%E5%85%A5%E5%8F%A3">能力与运行方式</a>，走 PCConfig 的 <code>google-workspace</code> stdio 入口，不接 claude.ai 的云连接器。电脑 MCP 只认目标机登记过的客户端；Claude 的 OAuth 回调固定为 <code>http://localhost:&lt;端口&gt;/callback</code>，不能复用 Codex 的 <code>127.0.0.1</code> 客户端，要在目标机登记独立的 Claude 客户端和固定回调端口。主机上的 Claude 日常用本机工具；点击、打字、开窗口和桌面截图等 Windows 桌面界面操作用本机电脑 MCP，默认在 Windows 子会话执行，见<a href="topic-capabilities-runtime.html#%E9%80%89%E8%83%BD%E5%8A%9B">不抢前台</a>。</li>
+<li><strong>MCP</strong>：用户级配置在当前 Claude 配置目录的 <code>.claude.json</code>（主机现役是 <code>%CLAUDE_CONFIG_DIR%\.claude.json</code>；<code>claude mcp add -s user</code>）。Google 业务按<a href="topic-capabilities-runtime.html#%E5%B8%B8%E7%94%A8%E5%85%A5%E5%8F%A3">能力与运行方式</a>，走 PCConfig 的 <code>google-workspace</code> stdio 入口，不接 claude.ai 的云连接器。电脑 MCP 只认目标机登记过的客户端；Claude 的 OAuth 回调固定为 <code>http://localhost:&lt;端口&gt;/callback</code>，不能复用 Codex 的 <code>127.0.0.1</code> 客户端，要在目标机登记独立的 Claude 客户端和固定回调端口。主机上的 Claude 日常用本机工具；点击、打字、开窗口和桌面截图等 Windows 桌面界面操作用本机电脑 MCP，默认在 Windows 子会话执行，见<a href="topic-capabilities-runtime.html#%E9%80%89%E8%83%BD%E5%8A%9B">不抢前台</a>。</li>
 <li><strong>浏览器</strong>：只读公开搜索、读取和不操作页面的只读站内搜索直接调用；网页操作、渲染、本地预览和截图默认经包装器派 GPT 走 AppServer，用本人 Chrome，型号和档位按模型清单「操作电脑和浏览器、截图」一行，截图交 Claude 看成品和抽查。具体通道、后台标签页、禁用的 Claude 浏览器、故障退路和 GPT 用不了时的后备先读 <code>browser-control-continuity</code> 技能；这是可由本人当场改的默认。</li>
-<li><strong>要在新会话里验收的</strong>（MCP、技能）：用真正的新桌面会话，运行中的会话仍持旧 MCP。Hook 不用新开：运行中的会话安装后十几秒就换上新钩子（2026-11-07 看图上限实测，根会话和子代理都真触发了），当场真跑就能验。开验收会话或子代理都先想清楚档位并显式设定，不沿用根会话的档位（根会话的档位常比验收要的高；<code>start_session</code> 不传 <code>effort</code>、<code>model</code> 就沿用根会话的）：安装或触发检查按模型清单 <code>routing.scenarios</code> 的「Claude 装没装好的验收清单」一行；日常回答表现验收按通用档位，通常 medium，不开 max。也可以给可复制提示，首行注明型号和档位，让本人新开、选好后粘贴；结果交回或由根回读。MCP 原命令可按 <code>%USERPROFILE%\.claude.json</code> 的 <code>mcpServers</code> 跑 stdio 作补充，两种证据分开。嵌套 <code>claude -p</code> 没登录、也非新桌面会话，不能代替，不为它登录或转交凭据。</li>
+<li><strong>要在新会话里验收的</strong>（MCP、技能）：用真正的新桌面会话，运行中的会话仍持旧 MCP。Hook 不用新开：运行中的会话安装后十几秒就换上新钩子（2026-11-07 看图上限实测，根会话和子代理都真触发了），当场真跑就能验。开验收会话或子代理都先想清楚档位并显式设定，不沿用根会话的档位（根会话的档位常比验收要的高；<code>start_session</code> 不传 <code>effort</code>、<code>model</code> 就沿用根会话的）：安装或触发检查按模型清单 <code>routing.scenarios</code> 的「Claude 装没装好的验收清单」一行；日常回答表现验收按通用档位，通常 medium，不开 max。也可以给可复制提示，首行注明型号和档位，让本人新开、选好后粘贴；结果交回或由根回读。MCP 原命令可按同一份 <code>.claude.json</code> 里 <code>mcpServers</code> 的 stdio 项跑原命令作补充，两种证据分开。嵌套 <code>claude -p</code> 没登录、也非新桌面会话，不能代替，不为它登录或转交凭据。</li>
 <li><strong>权限</strong>：用户设置里全局使用 <code>permissions.defaultMode=bypassPermissions</code>，和 Codex 的完全访问对等；不用 auto 模式或 <code>autoMode</code> 条目复制授权。宿主固定拦截的操作（删除盘根或一级目录、<code>Remove-Item</code> 通配、前台长时间 sleep 等）不是停工理由：已确认可直接删除的对象用字面子路径，清理受阻按<a href="topic-engineering-delivery.html#%E4%B8%8B%E8%BD%BD%E4%B8%B4%E6%97%B6%E6%96%87%E4%BB%B6%E5%92%8C%E6%B8%85%E7%90%86">工程与交付</a>办理；长等候用后台任务或 Monitor。</li>
 <li><strong>给本人的回答写在回他那一轮的最后一段。</strong> 本人只看最终输出，不看思考摘要；两次工具调用之间的文字可能被缩成一句摘要，夹在中间的答案会被缩没。被子代理或命令唤醒的那一轮，本人等于没看见；那一轮得出的结论，留到他下一条消息时再说，或写进汇报页。本人在线等时可以先说一句结论，没核实的说成暂定；清理、登记放在写最后一段之前做，最后一段把答案完整再说一遍。本人问了问题、正在纠正你、等你答话时，这一轮只做答这句要的事，答完就结束这一轮（已经在跑的子任务照跑，没做完的下一轮接着做），不在同一轮里接着扩查、改东西；弹出收尾问题框后紧接着写最后一段，不再干别的。他中途发来新消息（会并进正在跑的这一轮），先把手上已有的答案连同对新消息能当场答的写成最后一段发出去，不攒着重写整段。</li>
 <li>桌面版自带说明里“提交、推送要先问”“收尾的小框里问要不要开工”这类，以约法为准，约法已经交给你的不问；收尾的小框用来问还没弄清的那一点。</li>
@@ -170,8 +170,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E555</dd></div>
-        <div><dt>发布</dt><dd>2026-12-04 15:01 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E556</dd></div>
+        <div><dt>发布</dt><dd>2026-12-04 15:37 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -185,7 +185,7 @@
 <li><a href="topic-claude-adapter.html" aria-current="page">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 14,115 字<br>Claude 适配 13,778 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 14,134 字<br>Claude 适配 13,811 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>

@@ -70,7 +70,10 @@
 .page--live #phone .head__lead { white-space: nowrap; }
 /* 手机卡卡头平时是块（大字自己折行），加载画面那一行照别的卡排成一行，“手机”和“加载中”之间留同样的空（M1544） */
 .page--live #phone .card__head.fog__head { display: flex; }
-.page--live:not(.live-empty-home) #phone .head__lead { font-size: clamp(24px, 1.75vw, 34px); }
+/* 手机卡标题跟别的卡一样大（“手机 ›”）；亮屏时长当重点数字，用智能体卡那套深绿大字（.b6-big）放一行，时长整组不拆开，放不下就整组换行（M1706） */
+.page--live #phone .phone-big { margin: 8px 0 4px; }
+.page--live #phone .phone-big__value { display: inline-block; white-space: nowrap; }
+.page--live #phone .phone-big + .phone-head-cutoffs { display: block; }
 .page--live .board .row__title { word-break: normal; }
 /* 等你的事、AI 对话两张卡的标题：只在空格和标点处折行，连着的中文不从中间断开（“解锁”不拆成“解／锁”）；一段长过整行才硬断（M743） */
 .page--live .board :is(#needs, #chats) .row__title { word-break: keep-all; overflow-wrap: break-word; }
@@ -718,7 +721,7 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/fe2cb1a8e1ec861828b33d968236db3249fd0638389076d731ecedc64808e9e8/live/chats/draw10.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e22621619ed44d628047a7e892e4789fd0261b9cc0e49b89b471b72bf7c56e78/live/_lib/live-runs.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0663ef83d3a4eb5f56ae8eb2d869426621d3eb2aa783f99dbc6692c75d133825/live/batch-home.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f9653399a0414a067ac7f041190ae8542940b12616b06fe18d280b1df4f56f41/live/l1.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f253cbb66a42f5a53673f73d69c7003d37c901a7ad2f76ef03909f57992e329d/live/l1.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
