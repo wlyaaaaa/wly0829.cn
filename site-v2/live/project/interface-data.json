@@ -36,9 +36,7 @@
     ["/live/project/interfaces/localocr/02-thumb.webp", "/live/project/interfaces/localocr/02.webp", "本机认出来的结果：六列、五行和合计都对（9月3日实际输出）"]
   ],
   "ai-cli-profile-manager": [
-    ["/live/project/interfaces/ai-cli-profile-manager/01-menu-thumb.webp", "/live/project/interfaces/ai-cli-profile-manager/01.webp", "选厂商和模型的列表：打开前先写清连哪、用谁（9月15日，列表里 DeepSeek V4 那几条后来下线了）"],
-    ["/live/project/interfaces/ai-cli-profile-manager/02-thumb.webp", "/live/project/interfaces/ai-cli-profile-manager/02.webp", "桌面版里选本机 Qwen3.8 27B 回答问题，思考摘要也是中文（9月15日）"],
-    ["/live/project/interfaces/ai-cli-profile-manager/05-thumb.webp", "/live/project/interfaces/ai-cli-profile-manager/05.webp", "最后用中文给出回答：照偏好库里的记录，列出喜欢吃的和口味倾向（9月15日）"]
+    ["/live/project/interfaces/ai-cli-profile-manager/01-menu-thumb.webp", "/live/project/interfaces/ai-cli-profile-manager/01.webp", "启动前先在这张菜单里选一套：连哪家、用哪个模型。图里挑了现在菜单里有代表性的几条。"]
   ],
   "wly0829.cn": [
     ["/live/project/interfaces/wly0829.cn/01-thumb.webp", "/live/project/interfaces/wly0829.cn/01.webp", "网站首页（11月26日 公网）"],
