@@ -133,13 +133,13 @@
     const sec = Math.floor(ms / 1000), min = Math.floor(sec / 60), rest = sec % 60;
     return !min ? sec + ' 秒' : min + (rest ? ' 分 ' + rest + ' 秒' : ' 分钟');
   };
-  // 页面经 html() 画的片段：文字整句是等数记号、或句尾带记号的，换成共用细条。按钮、隐藏字和已经是细条的不动。
+  // 页面经 html() 画的片段：句尾带等数记号的，当场换成共用细条；整句只是记号的（bare 为真时）也换。按钮、隐藏字和已经是细条的不动。
   // 整块、列表区、卡片正文的那句（父元素只有这一句）画成整块一行，别处画成细条。
   const waitBlocks = '.row--empty .row__sub,.row--flat > .row__sub,.au-empty,.pj-note,.tp-placeholder,.aw-load,.use-note,.tp-empty,.tp-note,.dk-empty,.ph-empty,.vz-rank__none,.hero__note,.l1-unreadable-note,.lb-empty,.grp__said';
-  function paintWaitWords(root) {
+  function paintWaitWords(root, bare = false) {
     const found = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      if (!/加载中|正在重试/.test(n.nodeValue) || !tailWait.test(n.nodeValue.trim())) continue;
+      if (!/加载中|正在重试/.test(n.nodeValue) || !(tailWait.test(n.nodeValue.trim()) || bare && isWait(n.nodeValue))) continue;
       if (n.parentElement?.closest('button,script,style,textarea,option,.wait,[aria-hidden="true"]')) continue;
       found.push(n);
     }
@@ -152,7 +152,22 @@
     return found.length > 0;
   }
 
-  if (document.body?.matches?.('.page--live')) paintWaits();
-  else if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', () => { if (document.body?.matches?.('.page--live')) paintWaits(); }, { once: true });
+  // 兜底：页面别处直接写到页上的“加载中／正在重试”（textContent、没走 LiveUI.html 的 innerHTML、整句只是记号的），落到页上后统一换成共用样子。
+  // 在观察回调里换（晚于写字的那段代码），页面紧接着按原字判断的代码照旧看得到原字；换上去的细条里不再有这两个词，不会来回触发。
+  function watchWaitWords() {
+    if (typeof MutationObserver !== 'function' || !document.body) return;
+    paintWaitWords(document.body, true);
+    new MutationObserver(records => {
+      const roots = new Set();
+      for (const r of records) {
+        const el = r.type === 'characterData' ? r.target.parentElement : r.target;
+        if (el?.isConnected && /加载中|正在重试/.test(el.textContent)) roots.add(el);
+      }
+      for (const el of roots) if (el.isConnected && ![...roots].some(o => o !== el && o.contains(el))) paintWaitWords(el, true);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+  const startLive = () => { if (document.body?.matches?.('.page--live')) { paintWaits(); watchWaitWords(); } };
+  if (document.body) startLive();
+  else if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', startLive, { once: true });
   window.LiveWait = { busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords };
 })();
