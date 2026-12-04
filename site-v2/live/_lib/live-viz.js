@@ -1258,12 +1258,9 @@
     const pend = (g) => g.fallbackLoading || !isOffline() && (g.wait ?? (!payload && lastPhase !== 'none' && lastPhase !== 'gone'));
     const PEND_NOTE = '<span class="fog__note grp__pend">加载中</span>';
     const CHAPTER_GHOST = '<div class="grp__ghost"><span class="fog__chart"><i class="fog__band"></i></span></div>';
-    // 整章在等时（展开着的组）用宽卡那套：灯、正在读／已等多久／几秒后再读；组名已在标题上，不重复。
     const fog = (it, el, ghost, first = false) => {
       if (!pend(it.g) || !window.LiveUI?.reading) return null;
-      const chapter = ghost === CHAPTER_GHOST;
-      const r = window.LiveUI.reading(el, { ghost: ghost || window.LiveUI.ghost.chart(), inline: el.tagName === 'SPAN', slow: first,
-        ...(chapter && { name: it.g.name || '', retry: true }) });
+      const r = window.LiveUI.reading(el, { ghost: ghost || window.LiveUI.ghost.chart(), inline: el.tagName === 'SPAN', slow: first });
       if (lastPhase && lastPhase !== 'idle') r.set({ phase: lastPhase });
       it.reads.push(r);
       return r;
