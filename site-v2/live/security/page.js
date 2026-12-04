@@ -411,14 +411,14 @@
             const fields = [day(g.at) && `上次 ${U.esc(day(g.at))}`, !reported.has(g.key) && who(g)].filter(Boolean);
             return name(g) + (fields.length ? `（${fields.join('，')}）` : '');
           }),
-          report('需核实', groups.review, (g, i, items) => {
+          report('需核实', groups.review, (g, i) => {
             const screening = /impersonation/.test(g.key || '');
             const fields = [Number.isInteger(g.programs) && (screening ? `${g.programs} 个程序没签名或路径不常见，要确认不是冒充的` : `${g.programs} 个程序名`),
               g.strong > 0 && `其中 ${g.strong} 个要尽快确认`, day(g.at) && `${day(g.at)} 读到`].filter(Boolean);
-            const end = i + 1 < items.length ? '）；' : '）';
-            const handling = who(g), prefix = fields.length ? clueSegs(`（${fields.join('；')}${handling ? '；' : end}`, /([，；])/g) : handling ? '（' : '';
-            const details = prefix + (handling ? handling + end : '');
-            return `<a href="#grp-impersonation" data-goto="impersonation"><span class="security-seg">${i ? '' : '· '}${name(g)}</span>${screening ? '<span class="security-seg security-review-link"><span class="security-review-dot">&nbsp;· </span>看是哪几个 ›</span>' : ''}</a>${details}`;
+            const handling = who(g);
+            const details = [clueSegs(fields.join('；'), /([，；])/g), handling].filter(Boolean).join('；');
+            const note = details ? `<small class="security-review-detail">${details}</small>` : '';
+            return `<a href="#grp-impersonation" data-goto="impersonation"><span class="security-seg">${i ? '' : '· '}${name(g)}</span>${screening ? '<span class="security-seg security-review-link"><span class="security-review-dot">&nbsp;· </span>看是哪几个 ›</span>' : ''}</a>${note}`;
           }, ' ', '')
         ].filter(Boolean);
         count.hidden = false;
@@ -473,8 +473,8 @@
   function lifecycle(el) {
     el.classList.add('security-life');
     const recent = at => `最近实测 ${U.esc(stamp(new Date(at * 1000).toISOString()))}`;
-    const chart = C.create(el, { size: 'mid', sync, floor: 0, title: '进程启动与退出', unit: '次', lines: [{ id: 'start', label: '启动', hue: 'teal' }, { id: 'exit', label: '退出', hue: 'apricot' }], onRead(values, t) {
-      const [start, exit] = values;
+    const chart = C.create(el, { size: 'mid', sync, floor: 0, title: '进程启动与退出', unit: '次', lines: [{ id: 'exit', label: '退出', hue: 'apricot' }, { id: 'start', label: '启动', hue: 'teal' }], onRead(values, t) {
+      const [exit, start] = values;
       const sharedAt = t == null && start?.at != null && start.at === exit?.at ? start.at : null;
       const title = el.querySelector('.chart__name');
       title.querySelector('.stat-gap')?.remove();

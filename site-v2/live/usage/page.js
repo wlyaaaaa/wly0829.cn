@@ -136,9 +136,10 @@
     const s = d?.summary, w = sp(d?.window?.label || rangeLabel());
     const activeLabel = typeof s?.active_label === 'string' && s.active_label.trim();
     const focusLabel = typeof s?.focus_label === 'string' && s.focus_label.trim();
-    const active = s?.active != null && `${activeLabel ? `${w} ${activeLabel}` : `${w}用了`} ${read(s, 'active')}${upTo(d?.window?.to)}`;
+    const active = s?.active != null && `${activeLabel ? `${w} ${activeLabel}` : `${w}用了`} ${read(s, 'active')}`;
     const focus = s?.focus != null && (active || focusLabel) && `${active ? '' : `${w} `}${focusLabel || '专注时间'} ${read(s, 'focus')}`;
-    return [active, focus].filter(Boolean).join(' · ') || missing();
+    const to = active && sec(d?.window?.to);
+    return [active, focus, Number.isFinite(to) && `数据截至 ${dayTime(to)}`].filter(Boolean).join(' · ') || missing();
   }
   function renderHero(d) {
     const display = ['ok', 'green'].includes(d?.level) ? { ...d, level: undefined } : d;
@@ -362,7 +363,7 @@
           const yearFailed = yearState === 'unavailable' || (!U.offline?.() && usage?.blocks?.year?.state === 'unavailable');
           const unread = yearState === 'computing' ? '加载中' : yearFailed ? '正在重试' : usage?.year ? '近一年缺可用的使用记录' : missing();
           U.html(el.querySelector('[data-x="total"]'), k.total != null ? `${k.lower ? '<b>至少</b> ' : ''}<span class="year-sum__amount"><b>${Math.round(k.total / 3600)}</b> <small>小时</small></span>` : `<span class="vz-none">${unread}</span>`);
-          U.html(el.querySelector('[data-x="best"]'), k.best ? `最长的一天 ${k.lower ? '至少 ' : ''}${U.fieldHtml(dur(k.best.value))} · ${U.fieldHtml(k.best.day)}` : '');
+          U.html(el.querySelector('[data-x="best"]'), k.best ? `最长的一天 <span class="live-unit">${k.lower ? '至少 ' : ''}${U.fieldHtml(dur(k.best.value))}</span> · ${U.nowrap(k.best.day)}` : '');
         } };
       } },
     { key: 'days', name: '每天用了多久', palette: ['teal', 'apricot'],

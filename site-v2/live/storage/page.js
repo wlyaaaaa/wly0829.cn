@@ -173,7 +173,7 @@
   function cleanupWhy(d, item) {
     const alarm = window.StorageCleanup?.alarm(d), g = alarm && window.StorageCleanup.digest(d);
     const handling = U.issueHandling(item?.handling ?? d?.cleanup?.handling, item?.text).html;
-    const who = handling ? `（${handling}）` : '';
+    const who = handling ? `<br class="storage-cleanup-followup">${handling}` : '';
     if (!g) return (item || handling) && `<a href="#cleanup-card">${esc(field(item?.reason, '清理出错原因') || '自动清理')} ›</a>${who}`;
     // 有出错明细时页首直接写最多的两条原因，其余说“还有 N 项”；旧回执没有明细照旧写件数（M328）
     const fails = g.last?.result === 'error' && window.StorageCleanup.failures?.(g.last, viewer), restFails = fails ? fails.slice(2).reduce((n, f) => n + f.n, 0) : 0;
