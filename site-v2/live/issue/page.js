@@ -65,7 +65,7 @@
   const bar = U.topbar({ ask: () => item ? `请看实况 AI 自动任务账本里的这一件 ${item.id}（${T(titleOf(item))}），用大白话说明它现在到哪一步、在等什么。` : '' });
   L.add(hero);
   const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(2), name: '这件事' });
-  const restRead = U.reading($('rest'), { ghost: U.ghost.rows(4), slow: false });
+  const restRead = U.reading($('rest'), { ghost: U.ghost.rows(4), slow: false, retry: true });
 
   // 现在是哪一种：了结了（修好、已恢复、定了不修、转给你）、欠着（AI 在修的或到点还没了结的）、放着（等约好的日子或某个结果）
   function stateOf(d) {
@@ -349,7 +349,7 @@
     const waiting = !s.offline && (s.data?.q === 'warming' || s.phase === 'none' && s.conn?.stage === 'retrying');
     const reading = waiting ? { ...s, phase: 'wait' } : s;
     heroRead.set(reading); restRead.set(reading);
-    return reading.phase;
+    return heroRead.phase;
   };
   if (!id) empty('没有说是哪一件');
   else window.Live.watch(`ledger/${encodeURIComponent(id)}`, null, {

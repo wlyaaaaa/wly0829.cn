@@ -146,7 +146,7 @@
     '备份区换新电脑的一条命令取回入口': '换新电脑时一条命令取回恢复材料',
   };
   const hero = $('hero'), heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(2), name: '一类备份' });
-  const copiesRead = U.reading($('copies'), { ghost: U.ghost.rows(3), slow: false });
+  const copiesRead = U.reading($('copies'), { ghost: U.ghost.rows(3), retry: true });
   const MATERIAL = { current: '当前材料', retained_historical: '保留的历史材料', technical_snapshot: '技术快照', registered_manifest_snapshot: '清单快照' };
   const ASSET_CATEGORY = { boot_media: '启动介质', recovery_tools: '恢复工具', bios_settings: 'BIOS 设置', documentation: '使用说明', windows_iso: 'Windows 安装镜像', winpe_build_material: 'WinPE 制作材料', drivers: '驱动程序', bios_drivers: 'BIOS 与驱动', hash_manifest: '校验清单', core_recovery: '恢复包核心材料' };
   let set = null, bundle = null, bundleSource, verification = null, verificationAt = null, viewer = 'public', mainRevoked = false, verificationRevoked = false;
@@ -583,7 +583,7 @@
     });
     if (id === 'recovery-kit') {
       $('verification').hidden = false;
-      const read = U.reading($('verified'), { ghost: U.ghost.rows(3), name: '这份备份核对的结果' });
+      const read = U.reading($('verified'), { ghost: U.ghost.rows(3), name: '这份备份核对的结果', retry: true });
       window.Live.watch('backups/recovery-kit/verification', point ? { point } : null, {
         phase(state) { if (!verification && !state.meta?.publicationRevoked) read.set(state); },
         data(data, meta) { viewer = meta.viewer.kind; verification = data; verificationAt = meta.at; },

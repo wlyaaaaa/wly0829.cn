@@ -713,7 +713,7 @@
         if (state.meta?.status === 403 || protectedField(task)) empty('这项任务仅本人可见', true);
         else if (task?.q === 'warming') empty('加载中');
         else if (task && (changed || before !== offline)) { render(task); reading.done(); }
-        else if (!task && !['idle', 'wait', 'slow'].includes(state.phase)) {
+        else if (!task && reading.phase !== 'retry' && !['idle', 'wait', 'slow'].includes(state.phase)) {
           const revoked = state.meta?.publicationRevoked;
           if (revoked) {
             for (const key of ['task-status', 'task-meta', 'task-purpose', 'task-week', 'task-acts', 'crumb-name', 'crumb-group',

@@ -57,7 +57,8 @@
   L.add($('hero')); U.fold($('recent-more'), $('recent-box'), null, true);
   document.querySelectorAll('#active > .part, #recent > .part').forEach(el => el.setAttribute('data-keep', ''));
   const heroRead = U.reading($('hero').querySelector('.card__body'), { ghost: U.ghost.card(1), name: 'AI 对话' });
-  const activeRead0 = U.reading($('active'), { ghost: U.ghost.rows(3), slow: false }), recentRead = U.reading($('recent'), { ghost: U.ghost.rows(4) });
+  const activeRead0 = U.reading($('active'), { ghost: '<p class="part">全部在干的、等着的</p>' + U.ghost.rows(3), retry: true }),
+    recentRead = U.reading($('recent'), { ghost: U.ghost.rows(4), retry: true });
   // 在干的列表不在卡里：电脑连不上又没存下来时，页头卡已经写了“这块没存下来”，这一栏整栏先收起，不在卡外再写一遍、也不留没字的空卡（r83 返修）
   const activeRead = { set(s) { const gone = !!s?.offline && s.data == null; $('active').hidden = gone; if (gone) activeRead0.done(false); else activeRead0.set(s); },
     done(...a) { $('active').hidden = false; return activeRead0.done(...a); }, get phase() { return activeRead0.phase; } };

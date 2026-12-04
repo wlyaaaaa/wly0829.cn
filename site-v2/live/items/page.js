@@ -155,7 +155,8 @@
   const labels = { ...KIND, reports: '等你答的汇报', closed: '近 7 天下去的' };
   for (const kind of ['do', 'choose', 'later', 'know', 'reports', 'closed']) {
     const c = board.card(kind, { icon: ({ do: 'sparkle', choose: 'chat', closed: 'check', reports: 'chat' })[kind] || 'clock', art: kind, tint: ({do:'peach',choose:'lilac',later:'cyan',know:'blue',reports:'pink',closed:'green'})[kind], ids: { el: kind, main: kind+'-list', rest: kind+'-rest', more: kind+'-more', box: kind+'-box', next: kind === 'closed' ? 'closed-next' : kind+'-next' } });
-    c.title.dataset.keep = ''; c.title.textContent = kind === 'reports' ? '' : addressed(labels[kind], pairedHere ? 'owner' : 'public');
+    c.el.firstElementChild.dataset.keep = '';
+    c.title.textContent = addressed(labels[kind], pairedHere ? 'owner' : 'public');
     c.sub.hidden = true; cards.set(kind, c);
     const option = $('kind-pick').appendChild(new Option(labels[kind], kind));
     titleParts.push([option, labels[kind]]);
@@ -234,7 +235,7 @@
     });
     for (const [kind, c] of cards) {
       c.el.hidden = kind === 'closed' && status === 'closed' ? picked === 'reports' :
-        (kind === 'reports' && !reportsUnavailable && (reportCount == null || reportCount === 0 && picked !== 'reports')) || !!picked && picked !== kind || !!status && (status === 'closed' ? kind !== 'closed' : kind === 'closed');
+        (kind === 'reports' && !reportsUnavailable && (reportCount == null && readers.reports[0].phase === 'ready' || reportCount === 0 && picked !== 'reports')) || !!picked && picked !== kind || !!status && (status === 'closed' ? kind !== 'closed' : kind === 'closed');
     }
     redrawClosed();
     board.only(picked && picked !== 'closed' && status !== 'closed' ? picked : null);
@@ -255,7 +256,16 @@
   }));
   $('search').addEventListener('submit', e => e.preventDefault());
   $('q').addEventListener('input', () => { query = $('q').value.trim().toLowerCase(); redrawItems(); if (reportsData) renderReports(reportsData); });
-  const readers = { home: [U.reading($('hero').querySelector('.card__body'), { ghost: U.ghost.card(1), name: '等你的事', publicName: addressed('等你的事', 'public') }), ...Object.keys(KIND).map(key => U.reading($(key), { ghost: U.ghost.rows(2), slow: false }))], 'items/closed': [U.reading($('closed'), { ghost: U.ghost.rows(4) })], reports: [U.reading($('reports'), { ghost: U.ghost.rows(3) })] };
+  const groupRead = (key, lines) => U.reading($(key), { ghost: U.ghost.rows(lines), retry: true });
+  const openReaders = Object.keys(KIND).map(key => groupRead(key, 2));
+  const readers = {
+    home: [U.reading($('hero').querySelector('.card__body'), { ghost: U.ghost.card(1), name: '等你的事', publicName: addressed('等你的事', 'public') }), ...openReaders],
+    'items/closed': [groupRead('closed', 4)], reports: [groupRead('reports', 3)],
+  };
+  function showRead(r, s) {
+    if (s.meta.publicationRevoked || s.phase === 'none' && readGap(s.meta) !== '正在重试') r.done(false);
+    else r.set(s);
+  }
   for (const key of [...Object.keys(KIND), 'closed', 'reports']) U.fold($(key + '-more'), $(key + '-box'), null, true);
   function sideHtml(trend, closed) {
     if (!Array.isArray(trend) && closed == null) {
@@ -669,9 +679,12 @@
         hidden: d?.hidden, hiddenCounts: d?.hidden_summary?.counts, cursor: items == null ? null : d.next, at: meta.at, depth: 1, target,
         meta };
       draw(replace);
+      if (items) openReaders.forEach(r => r.done());
       if (target > 1) readOpen();
     };
-    window.Live.watch('items', { project }, { data: refresh, link(s) {
+    window.Live.watch('items', { project }, { data: refresh, phase(s) {
+      if (!s.data && !openRows?.items) openReaders.forEach(r => showRead(r, s));
+    }, link(s) {
       if (!s.data && (s.meta.publicationRevoked || s.phase === 'none')) refresh(null, s.meta);
     } });
   }
@@ -681,13 +694,16 @@
     const subscribe = resource === 'home' ? cb => window.LiveHeader.watch(query, cb, { keepRevoked: true }) : cb => window.Live.watch(resource, query, cb);
     const label = resource === 'reports' ? '待答汇报' : resource === 'items/closed' ? labels.closed : '';
     const unavailable = (meta, warming) => missing(label && U.publicationNote(label, meta) || readGap(meta, label || addressed('等你的事', viewer), warming), meta);
-    const show = s => readers[resource].forEach(r => s.meta.publicationRevoked || s.phase === 'none' ? r.done(false) : r.set(s));
+    const show = s => readers[resource].forEach(r => showRead(r, s));
     subscribe({ phase(s) { if (s.data == null && !s.meta.publicationRevoked) show(s); }, data(d, meta) {
       viewer = meta.viewer?.kind || 'public';
       if (resource === 'home' && d?.needs && !Object.hasOwn(d.needs, 'items') && !openStarted) { openStarted = true; watchOpen(render); }
       const draw = () => d?.q === 'warming' ? missing('加载中', meta) : d ? render(d, meta) : unavailable(meta);
       if (first) draw(); else U.anchor(draw);
-      if (d) { readers[resource].forEach(r => r.done()); first = false; queueBalance(); }
+      if (d) {
+        const shown = resource === 'home' && d.needs && !Object.hasOwn(d.needs, 'items') ? readers.home.slice(0, 1) : readers[resource];
+        shown.forEach(r => r.done()); first = false; queueBalance();
+      }
       L.lightUp([$('hero'), $('groups'), $('closed'), $('reports'), $('notices')]); }, link(s) {
       states.set(resource, s);
       if (resource === 'home' && !s.meta.publicationRevoked) bar?.set(s);

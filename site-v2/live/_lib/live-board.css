@@ -177,6 +177,9 @@ body.page--board { --col: min(1856px, calc(100vw - 64px)); }
   mask-image: linear-gradient(90deg, transparent 0, #000 34%);
   pointer-events: none;
 }
+.page--items .lb-card[data-read] .lb-count { display: none; }
+.page--items .lb-card[data-read] .lb-card__art { filter: blur(5px); }
+.page--items .lb-card[data-read="wait"] > .fog > .fog__slow { display: block; }
 
 /* 列名一行：和每一行用同一套列宽 */
 .lb-card__cols {
