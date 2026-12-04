@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E554" data-rule-page="topic-engineering-delivery">
+<main class="rules-page" data-rule-release="E555" data-rule-page="topic-engineering-delivery">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="工程与交付">工程与交付</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#目标优先于实现"><span class="toc-number">01</span><span class="toc-label">目标优先于实现</span></a></li>
@@ -64,7 +64,7 @@
 <h2 id="目标优先于实现">目标优先于实现</h2>
 <ul>
 <li>先弄清真实目标，必要时指出错误前提、伪需求和更差的方案，不被现有代码、测试、计划或已经花掉的投入绑住。产品目标、功能要不要做、行为或验收不清楚就问本人，不拿“工程自主”替本人补定（约法 L8）。</li>
-<li><strong>好用算总账</strong>（约法 L7）：结果对不对、本人等多久、要本人操多少心、花多少钱，按任务一起权衡取最优；本人举的例子只是例子，别抓住一个例子只顾一头。</li>
+<li><strong>好用算总账</strong>（约法 L7）：结果对不对、本人等多久、要本人操多少心、花多少钱，按任务一起权衡取最优；本人举的例子只是例子，别抓住一个例子只顾一头。本机给人用的程序和接口，按电脑平常在用时人实际要等多久来判断快慢，平常工作把 CPU 用满也算：打开就该看到的要及时出现，需要等的操作尽早告诉人已经开始，等到影响正常使用就处理。只给本人或少数几个人用的，只管耗时；给更多人用的，按实际用法预计会有人同时用，挤到等太久或用不了，才专门管并发。</li>
 <li><strong>有没有用，以基座加 AI 为基准</strong>（约法 L10）。评估一个功能、工具、项目、技能或外部方案时，比的是“默认基座加上在它上面跑的 AI 现在能做到的”，不是它单独拿出来有没有用；AI 能做到什么按现在实际验证过的能力算，不按想象。AI 在基座上被问一句就能现做的，再单独做一份就是伪需求。有增量的部分优先吸收进最合适的现有的家：做事方法进基座规则，业务和资料进对应的项目、技能或材料库，按<a href="topic-context-sources.html#%E4%B8%80%E6%A0%B7%E4%B8%9C%E8%A5%BF%E5%8F%AA%E5%AD%98%E4%B8%80%E5%A4%84">一样东西只存一处</a>。三类情况保留独立：要在 AI 不在场时按时跑的（备份、看门狗等自动任务）；守凭据和安全边界的；高频机械活写成程序后明显更稳或更省额度的。产品审计判伪功能时也用这个基准。这条只改变评估时比的对象，不为它新加审计、关卡或工具，也不回头普查已有项目。</li>
 <li>本人确认过的功能、质量、体验和真实兼容是结果；架构、文件数、测试数量和流程形式都是可以替换的实现。本人指出的 bug 默认要修好，本人说只诊断、只审计或不改时除外。</li>
 <li>只加当前结果真正需要的实现：现有能力够用就复用，真不够才补。复杂本身不是错；没有更小的等价方案时就接受必要的复杂度做下去，不削功能、不写烂代码、不把决定推回本人。普通小事直接做，实质变化才做相称的设计和前后验证。</li>
@@ -189,7 +189,7 @@
 <p><strong>兜底和守卫只按结构化信号判断</strong>（工具调用、回执字段、机器状态），不靠猜模型的措辞；猜措辞的检查会越补越多，不做。</p>
 </li>
 <li>
-<p><strong>没验证就说不知道</strong>（约法 L6）。验证强度看现实风险和这次改动的范围：普通的小改只查直接相关的行为、接口、必要回归和生效回读；映射不明、运行环境、安装或权限受影响时相应扩大。只报告实际验证过的部分：比如只跑了测试，就不说已经装好或真能用；不为此把每件事都拆成好几层分别证明。电脑忙时测试报错或超时，由 AI 判断真假：像负载造成的（超时、起不来、等待或连接超时、计时断言失败）或拿不准的，先按假失败办，不修，其余相关验证通过后照常推送，交夜里的自动测试补跑，夜里不跑的那几项约成“等电脑空了再跑”的 AI 约好的事（见 cockpit 技能“往实况里加东西”），最后一条写明哪几项留给夜里的自动测试、哪几项约成了等电脑空了再跑（带编号），都写没验完；报错内容本身就说明逻辑错了的，按真问题当场修。真实入口、部署前检查和派单时登记的整件验收命令照原要求做。夜里同样这样判断，真问题当晚开始修、修完按原条件复验；负载类的不进实况，同一项连续 3 晚没跑成才进。</p>
+<p><strong>没验证就说不知道</strong>（约法 L6）。验证强度看现实风险和这次改动的范围：普通的小改只查直接相关的行为、接口、必要回归和生效回读；映射不明、运行环境、安装或权限受影响时相应扩大。只报告实际验证过的部分：比如只跑了测试，就不说已经装好或真能用；不为此把每件事都拆成好几层分别证明。电脑忙时，不挡交付的自动测试报错或超时，由 AI 判断真假：像负载造成的（超时、起不来、等待或连接超时、计时断言失败）或拿不准的，先按假失败办，不修，其余相关验证通过后照常推送，交夜里的自动测试补跑，夜里不跑的那几项约成“等电脑空了再跑”的 AI 约好的事（见 cockpit 技能“往实况里加东西”），最后一条写明哪几项留给夜里的自动测试、哪几项约成了等电脑空了再跑（带编号），都写没验完；报错内容本身就说明逻辑错了的，按真问题当场修。平常忙的时候，人在真实入口里确实等得久，不算假失败，算体验问题，照上文“好用算总账”办；偶尔碰上平时不会有的极端负载，写清当时的情况，不凭一次就说平常都慢。真实入口、部署前检查和派单时登记的整件验收命令照原要求做。夜里同样这样判断，真问题当晚开始修、修完按原条件复验；负载类的不进实况，同一项连续 3 晚没跑成才进。</p>
 </li>
 <li>
 <p><strong>不做安全深度扫描。</strong> 安全深度扫描已关掉：不运行 Codex Security、GitHub 式安全审计、deep scan、TAC access check 及其发现报告流程，本人以后明确撤回时除外。项目自带测试、聚焦的代码审查、架构审查和产品验收照常。</p>
@@ -262,8 +262,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E554</dd></div>
-        <div><dt>发布</dt><dd>2026-12-04 05:53 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E555</dd></div>
+        <div><dt>发布</dt><dd>2026-12-04 15:01 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -277,7 +277,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 14,115 字<br>工程与交付 18,744 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 14,115 字<br>工程与交付 18,973 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
