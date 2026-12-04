@@ -1262,17 +1262,20 @@
         const since = x.availability === 'unavailable' && timed(x.unavailable_since) ? `\u00a0· 自 ${U.date(x.unavailable_since)} ${U.time(x.unavailable_since)} 起` : '';
         const status = shutdown && isLaptop(x) ? savedLaptop || '状态在关机时读不到'
           : x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince
-          : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态${U.againWord}${since}` : U.collectionText('状态');
-        // 设备行的字整句转义后再把“状态正在重试”换成“状态还没读到”加共用细条（细条表示还在接着读），不让标记被当成字。
-        const waitIn = html => html.replace('状态' + U.againWord, () => '状态还没读到 ' + U.waitCell(U.againWord, name + '状态'));
+          : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态还没读到${since}` : U.collectionText('状态');
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
+          // 读不到状态是结论、不是在等，不放细条；“（自 几点 起）”不拆开，放不下整段折到下一行，跟卡头“（上次 几点）”一个写法；这一台单独占一行，下一台从新行接。
+          if (status.startsWith('状态还没读到')) {
+            const tail = status.slice('状态还没读到'.length).replace(/^\u00a0·\s*/, '');
+            return `<a class="kv__link kv-device-state" style="display:block;max-inline-size:100%;white-space:normal" href="${esc(route('/live/laptop/'))}">${tail ? `${esc(name + '状态还没读到')}<wbr><span class="live-unit">（${esc(tail)}） ›</span>` : U.withChevron(esc(name + '状态还没读到'), true)}</a>`;
+          }
           const reading = (name + status).match(/^(.*?) ((?:\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?(?: 起)?)$/);
           const label = reading ? `${fittedLine(esc(reading[1]))} <wbr>${U.withChevron(esc(reading[2]))}`
             : U.withChevron(shutdown && !savedLaptop
               ? esc(name + status).replace(/读不到$/, '<span class="live-unit">读不到</span>') : esc(name + status), true);
-          return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:100%;white-space:normal" href="${esc(route('/live/laptop/'))}">${waitIn(label)}</a>`;
+          return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:100%;white-space:normal" href="${esc(route('/live/laptop/'))}">${label}</a>`;
         }
-        return `<span class="kv-device-state">${waitIn(esc(name + status))}</span>`;
+        return `<span class="kv-device-state">${esc(name + status)}</span>`;
       }).join(''), null, '', '/live/computer/'],
     ];
     const kvValue = (label, value) => value == null ? `<span class="row__sub">${esc(U.collectionText(label))}</span>` : /没有记录|还在采集|开始记/.test(value) && !value.includes('<') ? `<span class="row__sub">${value}</span>` : U.itemTextUnits(value);
