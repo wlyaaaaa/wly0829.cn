@@ -28,7 +28,8 @@ MCP = 'https://mcp.wly0829.cn/computer-access/'
 LIVE = 'https://live.wly0829.cn/computer-access/live/v1/'
 VIEWS = ((1920, 1080), (2560, 1440), (1440, 2560), (1440, 1000), (900, 1200))
 VIEW_SCALE = {(2560, 1440): 1.5, (1440, 2560): 1.5}
-CPU_LIMIT, WAIT_LIMIT, POLL_INTERVAL = 90, 45 * 60, 60
+CPU_LIMIT = 90
+PAUSE_POLL_INTERVAL = 60
 BUILD_SCRIPTS = ('/scripts/build-site.py', '/site-assembly/组装.py')
 DETAILS = {
     '/live/item/': '/live/items/',
@@ -330,46 +331,15 @@ def watch_build(stop, seen):
             return
 
 
-class CaptureGate:
-    def __init__(self, pause_file, busy_ok=False):
-        self.pause_file, self.busy_ok = pause_file, busy_ok
-        # Pending scenes in both versions wait together. A deliberate pause does not use this budget.
-        self.waited, self.reason = 0, ''
-
-    def blocked(self, started, cpu, building, retry=''):
-        now = time.monotonic()
-        self.waited += now - started
-        self.reason = f'整机 CPU {cpu:g}%' + ('，正在组装整站' if building else '')
-        print(f'{retry or "等拍摄空档"}：{self.reason}', flush=True)
-        time.sleep(min(POLL_INTERVAL, max(0, WAIT_LIMIT - self.waited)))
-        self.waited += time.monotonic() - now
-
-    def pause(self):
-        if self.pause_file and self.pause_file.exists():
-            print(f'拍摄已暂停：{self.pause_file}', flush=True)
-            while True:
-                time.sleep(POLL_INTERVAL)
-                if not self.pause_file.exists():
-                    print('暂停标记已删除，继续拍摄', flush=True)
-                    return True
-
-    def wait(self):
-        if self.busy_ok:
-            # 满载也拍：照常读数留证，不等空档；对出差异的场景另用默认模式重拍再判。
-            self.pause()
-            return psutil.cpu_percent(.25)
-        while self.waited < WAIT_LIMIT:
-            self.pause()
-            started = time.monotonic()
-            cpu = psutil.cpu_percent(.25)
-            building = cpu < CPU_LIMIT and build_running()
-            if cpu >= CPU_LIMIT or building:
-                self.blocked(started, cpu, building)
-            elif not self.pause():
-                return cpu
+def wait_for_resume(pause_file):
+    if pause_file and pause_file.exists():
+        print(f'拍摄已暂停：{pause_file}', flush=True)
+        while pause_file.exists():
+            time.sleep(PAUSE_POLL_INTERVAL)
+        print('暂停标记已删除，继续拍摄', flush=True)
 
 
-def capture(browser, dist, rows, out, objects, packets, clock, gate):
+def capture(browser, dist, rows, out, objects, packets, clock, pause_file):
     began = time.monotonic()
     pending = deque(rows)
     version = dist.identity['release_id']
@@ -379,39 +349,30 @@ def capture(browser, dist, rows, out, objects, packets, clock, gate):
     while pending:
         row = pending.popleft()
         width, height = row['width'], row['height']
-        cpu = gate.wait()
-        if cpu is None:
-            row['error'] = f'累计 45 分钟等不到拍摄空档：{gate.reason}'
-        else:
-            started = time.monotonic()
-            image = out / (hashlib.sha256(row['key'].encode()).hexdigest()[:16] + '.png')
-            stop, seen = Event(), Event()
-            watcher = Thread(target=watch_build, args=(stop, seen))
-            watcher.start()
+        wait_for_resume(pause_file)
+        cpu_before = psutil.cpu_percent(.25)
+        build_before = build_running()
+        image = out / (hashlib.sha256(row['key'].encode()).hexdigest()[:16] + '.png')
+        stop, seen = Event(), Event()
+        watcher = Thread(target=watch_build, args=(stop, seen))
+        watcher.start()
+        try:
+            ctx = browser.new_context(viewport={'width': width, 'height': height}, locale='zh-CN',
+                                      timezone_id='Asia/Shanghai', service_workers='block',
+                                      device_scale_factor=VIEW_SCALE.get((width, height), 1))
             try:
-                ctx = browser.new_context(viewport={'width': width, 'height': height}, locale='zh-CN',
-                                          timezone_id='Asia/Shanghai', service_workers='block',
-                                          device_scale_factor=VIEW_SCALE.get((width, height), 1))
-                try:
-                    ctx.add_init_script(INIT)
-                    ctx.add_init_script(script)
-                    shot = scenario(ctx, dist, objects, packets, clock, dict(row), image)
-                    cpu_after = psutil.cpu_percent(.25)
-                finally:
-                    ctx.close()
+                ctx.add_init_script(INIT)
+                ctx.add_init_script(script)
+                shot = scenario(ctx, dist, objects, packets, clock, dict(row), image)
+                cpu_after = psutil.cpu_percent(.25)
             finally:
-                stop.set()
-                watcher.join()
-            building = seen.is_set() or build_running()
-            if gate.busy_ok:
-                row['busy'] = cpu >= CPU_LIMIT or cpu_after >= CPU_LIMIT or building
-            elif cpu_after >= CPU_LIMIT or building:
-                row.update(cpu_before=cpu, cpu_after=cpu_after)
-                image.unlink(missing_ok=True)
-                gate.blocked(started, cpu_after, building, f"场景排到队尾重拍 {row['key']}")
-                pending.append(row)
-                continue
-            row.update(shot, cpu_before=cpu, cpu_after=cpu_after)
+                ctx.close()
+        finally:
+            stop.set()
+            watcher.join()
+        busy = (max(cpu_before, cpu_after) >= CPU_LIMIT or build_before
+                or seen.is_set() or build_running())
+        row.update(shot, cpu_before=cpu_before, cpu_after=cpu_after, busy=busy)
         if not row['ok']:
             print(f"未拍全 {row['path']} {width}×{height} {row.get('error', '')} 缺资源或回包 {len(row['missing'])}", flush=True)
         if not any((other['width'], other['height']) == (width, height) for other in pending):
@@ -421,7 +382,7 @@ def capture(browser, dist, rows, out, objects, packets, clock, gate):
     elapsed = round(time.monotonic() - began, 2)
     print(f"场景 {len(rows)} · 完整 {sum(row['ok'] for row in rows)} · 拍摄 {elapsed:.2f} 秒", flush=True)
     return dict(version=version, source=source, browser=browser.version, seconds=elapsed,
-                rows=rows, session_kind='local_render', busy_ok=gate.busy_ok)
+                rows=rows, session_kind='local_render', busy_ok=True)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -493,7 +454,7 @@ def main():
     parser.add_argument('--pause-file', type=Path, help='标记文件存在时暂停新场景，删除后继续')
     parser.add_argument('--no-fill', action='store_true', help='只离线回放，不联网或改固定回包')
     parser.add_argument('--busy-ok', action='store_true',
-                        help='CPU 满载或正在组装时也拍，逐场景照记读数；对出差异的页另用默认模式重拍再判')
+                        help='兼容旧命令；默认已在 CPU 满载或正在组装时照拍')
     args = parser.parse_args()
     old, new = Dist(args.old), Dist(args.new)
     routes = select_routes(args.pages, old, new)
@@ -502,7 +463,6 @@ def main():
     packets, clock = json.loads(packet_bytes), json.loads(clock_bytes)
     args.out.mkdir(parents=True, exist_ok=False)
     before, after = args.out / 'old', args.out / 'new'
-    gate = CaptureGate(args.pause_file, args.busy_ok)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', headless=True,
             args=['--disable-sync', '--disable-background-networking', '--enable-unsafe-swiftshader',
@@ -512,12 +472,12 @@ def main():
             for _, out, _ in inputs:
                 out.mkdir()
             runs = [capture(browser, dist, [scene_row(r, v) for v in VIEWS for r in routes],
-                            out, objects, packets, clock, gate) for dist, out, objects in inputs]
+                            out, objects, packets, clock, args.pause_file) for dist, out, objects in inputs]
 
             def retake(keys):
                 for run, (dist, out, objects) in zip(runs, inputs):
                     rows = [scene_row(r['path'], (r['width'], r['height'])) for r in run['rows'] if r['key'] in keys]
-                    shot = capture(browser, dist, rows, out, objects, packets, clock, gate)
+                    shot = capture(browser, dist, rows, out, objects, packets, clock, args.pause_file)
                     run['seconds'] = round(run['seconds'] + shot['seconds'], 2)
                     renewed = {r['key']: r for r in rows}
                     run['rows'] = [renewed.get(r['key'], r) for r in run['rows']]
