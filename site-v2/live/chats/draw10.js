@@ -338,7 +338,9 @@
     const live = window.Live, query = { limit: 20, window: '30d' };
     const nextOf = d => d.has_more === false ? null : d.next ?? null;
     const freshPaging = () => ({ items: [], next: null, pending: false, shown: query.limit });
-    let baseStatus, recentStatus, history, paging = freshPaging(), replaced = false;
+    let baseStatus, recentStatus, history, count = null, paging = freshPaging(), replaced = false;
+    // 收起时标题用只取 1 场那份的总数（PERFCHAT1204），换了身份就先不写数。
+    const countTitle = () => `${doneTitle}${count?.total == null || count.kind !== live.viewerKind() ? '' : ` · ${count.total} 个`}`;
     const pageError = document.createElement('p');
     pageError.className = 'row__sub';
     pageError.setAttribute('role', 'status');
@@ -348,7 +350,7 @@
       history = null;
       paging = freshPaging();
       pageError.hidden = true;
-      summary.textContent = doneTitle;
+      summary.textContent = countTitle();
       U.html(range, '');
       U.list(list, [], { animate: false });
     }
@@ -441,6 +443,17 @@
       drawHistory();
     }
     let subscription;
+    // PERFCHAT1204 选“点开才取”，题面写明“那张卡、标题、条数和翻页都照旧在”：名单点开才取；
+    // 卡片在眼前或滑到附近时只取 1 场，用同一份的总数写标题，读不到照常写在卡里。展开期间由名单那份管。
+    U.near(done, () => live.watch('chats', { ...query, limit: 1 }, { data(d, meta) {
+      const kind = meta.viewer?.kind;
+      count = { total: Array.isArray(d?.items) ? d.total ?? null : null, kind };
+      if (subscription) return;
+      done.hidden = !Array.isArray(d?.items);
+      if (done.hidden) clearHistory();
+      else if (history?.kind === kind) { history.total = d.total; drawHistory(); }
+      else summary.textContent = countTitle();
+    }, link(state) { if (!subscription) doneUnavailable(state); } }));
     disclosure.addEventListener('toggle', () => {
       if (!disclosure.open) { subscription?.stop(); subscription = null; return; }
       if (subscription) return;
