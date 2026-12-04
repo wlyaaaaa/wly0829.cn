@@ -1157,6 +1157,18 @@
   // 原来的写法：只把时刻和几个词连在一起。宽窗的画上浮签和串流说明照用，样子不变；窄窗的浮签才按词分（M1540）
   const keepWideWords = html => html.replace(/<[^>]*>|(?:\d{2}-\d{2}[ \u00a0])?\d{1,2}:\d{2}(?::\d{2})?|上次传感器读回|程序身份筛查|防护状态|防火墙|网络丢包|后台任务|客户端连接|卡顿|确认|读到|接手|运行/g,
     token => token.startsWith('<') ? token : `<span class="live-unit">${token}</span>`);
+  // 程序身份筛查（SCREENING1204，本人 12-04 18:41 选 A「只核像冒充的」）：读字段只在这一处，和安全页 screeningOf 同一个定义。
+  // 新回包给 security_screening（programs、strong、at、q、last_review），只有 strong > 0 才在 attention_summary.review 里；
+  // 旧回包没有它时，从 review 里那一项取数，strong 不大于 0 的是普通线索，不进“需核实”。
+  function screeningOf(d, g) {
+    const all = g?.review || [], isScreening = x => /impersonation/.test(x?.key || '');
+    const row = all.find(isScreening), s = d?.security_screening && typeof d.security_screening === 'object' ? d.security_screening : null;
+    const src = s || row;
+    if (!src) return { info: null, review: all, row: null };
+    const strong = Number.isInteger(src.strong) ? src.strong : null, flagged = s ? !!row : strong > 0;
+    return { info: { programs: Number.isInteger(src.programs) ? src.programs : null, strong, at: src.at },
+      review: flagged ? all : all.filter(x => !isScreening(x)), row: flagged ? row : null };
+  }
   function renderCount(c) {
     const extra = ['yellow', 'red'].includes(computer?.stability?.level) ? [{ key: 'stability', name: '台式机稳定性', level: computer.stability.level, reason: computer.stability.text }] : [];
     const remote = (computer?.remote || []).filter(x => x.state === 'offline' || ['yellow', 'red', 'blue'].includes(x.level)).map(x => ({ ...x, key: 'remote-' + x.id, reason: x.why || x.text || '连不上' }));
@@ -1171,6 +1183,8 @@
       const bucket = ['gray', 'off'].includes(level) ? 'unread' : ['red', 'yellow', 'blue'].includes(level) ? key === 'audits.impersonation' ? 'review' : 'confirmed' : '';
       if (bucket) groups[bucket].push({ ...known, key, level, name: names[key] || known?.name || key });
     }
+    const screen = screeningOf(computer, groups);
+    groups.review = screen.review;
     const when = t => t && Number.isFinite(Date.parse(t)) ? [U.date(t) === U.date(Date.now()) ? '' : U.date(t), U.time(t)].filter(Boolean).join(' ') : '';
     const at = g => when(g.at);
     // 卡顿（M004、M616）：“最后读到”只写最后一笔合格帧（recorded_at），统计截止时刻另写“数据截止”（observed_at；
@@ -1223,11 +1237,15 @@
     };
     const review = groups.review.map(g => {
       const href = route('/live/security/') + '#grp-impersonation';
-      // 说清是什么、要做什么：程序身份筛查找出的是没签名或路径不常见的程序，要确认不是冒充的。
-      const screening = /impersonation/.test(g.key || '');
-      const fields = [Number.isInteger(g.programs) && (screening ? `${g.programs} 个程序没签名或路径不常见，要确认不是冒充的` : `${g.programs} 个程序名`),
-        g.strong > 0 && `其中 ${g.strong} 个要尽快确认`, at(g) && `${at(g)} 读到`].filter(Boolean).map(esc);
-      const handling = who(g);
+      // 程序身份筛查只有疑似冒充系统文件才进这里（SCREENING1204 选 A）：写有几个、AI 只读核对、真有问题才告诉本人，和安全页页顶同一套说法。
+      const screening = /impersonation/.test(g.key || ''), info = screening ? screen.info : null;
+      const fields = (screening ? [info.strong > 0 && `疑似冒充系统文件 ${info.strong} 个`,
+        `AI 只读看文件、签名和安装来历，真有问题才告诉${U.you(netViewer)}`,
+        info.programs != null && `${info.programs} 个没签名或路径不常见的程序里挑出来的`, when(info.at) && `${when(info.at)} 读到`]
+        : [Number.isInteger(g.programs) && `${g.programs} 个程序名`, at(g) && `${at(g)} 读到`]).filter(Boolean).map(esc);
+      const next = when(g.ai_next_at), state = g.handling?.state;
+      const words = screening && { none: '等 AI 接手', queued: next ? `排着，${next} 接` : '排着等 AI 接', fixing: 'AI 在核' }[state];
+      const handling = words ? U.issueHandling(g.handling, words).html : who(g);
       if (handling) fields.push(handling);
       return `<a${screening ? ' id="attention-impersonation"' : ''} href="${esc(href)}">${label(g)}${screening ? ' · ' + U.withChevron('看是哪几个') : ''}</a>${fields.length ? `（${fields.join('；')}）` : ''}`;
     });

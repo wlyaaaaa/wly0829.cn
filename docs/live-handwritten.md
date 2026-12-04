@@ -38,6 +38,12 @@
 |---|---|---|---|
 | backups/page.js:294 | G、H 两盘的份数算的范围不一样：G 盘是热镜像，中转区（_staging）里还没归档的文件也一起数；H 盘冷备照规则不收中转区，另外还数了手机恢复包、留存包这些 G 盘这一格没算进来的文件。所以两边份数不一样，不等于 H 盘少备了；H 盘备没备全，看它那一格的状态。 | 两盘计数口径和核对状态 | PCConfig `tools/Invoke-CoreRecoveryMaintenance.ps1:1296–1311`、`tools/PersonalReplica.Cold.ps1:206–213、246–252` 的 H 冷备排除规则，`tools/remote-computer-mcp/public_dashboard_storage.py:303–318、1287–1307` 的两盘份数汇总 |
 
+## 安全（`site-v2/live/security/`）
+
+| 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
+|---|---|---|---|
+| page.js:434 | 页顶程序身份筛查灰字里“多是开发工具、游戏、网盘这类” | 没签名或路径不常见的程序大多是哪几类（数从回包 `security_screening.programs` 取，类别是手写的） | 安全页「程序身份筛查」卡里实际列出的程序；后台 PCConfig 程序身份筛查的结果（`/computer/security` 的 `audits.impersonation` 明细）里占多数的是不是还是这几类 |
+
 ## 使用时间（`site-v2/live/usage/`）
 
 每轮按本轮工作副本里的使用时间页面源码和 TimeAudit 仓库（`E:/Projects/Tools/TimeAudit`）现役采集脚本核对。门槛时长从回包 `computer/usage` 的 `idle_threshold_seconds` 取（后台读 `TimeAudit.ahk` 的 `maxIdleTime`），不在这张表里。
