@@ -458,8 +458,10 @@
       return homeLine(row, ui, { tone, target: taskTarget(row), reason, next, question: ui.ask({ ...row, question_ref: action }), problem: true });
     });
     for (const row of retries.slice(0, 2)) {
+      const at = row.scheduled_retry_at;
+      const retryTime = U.date(at) === U.date(taskScheduleNow(options)) ? U.time(at) : `${U.date(at)} ${U.time(at)}`;
       lines.push(homeLine(row, ui, { tone: 'off', target: taskTarget(row),
-        fact: `${homeUnit(U.time(row.scheduled_retry_at))} 会自己再跑一次，先不算要处理` }));
+        fact: `${homeUnit(retryTime)} 会自己再跑一次，先不算要处理` }));
     }
     if (grouped.length) {
       const group = { id: 'backups', name: `另 ${grouped.length} 项备份任务` }, target = '/live/backups/';
