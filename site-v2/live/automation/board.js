@@ -860,6 +860,13 @@
 
   // —— 快讯：只放开始、跑完、停了，不放摘一句（runs.js 里拼）——
   const feed = d => { const got = collect(d); return R.ticker(d, got.legacy ? null : got.rows, viewer); };
+  // 快讯一条都没摆出来、又有一份轮次读口这次没读到或还在读时，照共用的等数说法写（正在读快讯／快讯这次没读到 · N 秒后再读），
+  // 不说成“最近没有新动静”；没读到的那份用它自己的下次再读时刻倒数（M1789）
+  function tickState(d) {
+    const got = collect(d), of = id => board ? board[id] : pages.get(id);
+    const failed = [...got.missing].map(of).find(st => st?.readFailed);
+    return failed ? { ...failed, data: null } : got.waiting.size ? { ...state, data: null, readFailed: false } : state;
+  }
 
   let drawn = false;
   function measureResults() {
@@ -932,7 +939,7 @@
     if (all) measureResults();
     drawn = true;
     const news = feed(d);
-    page.tick.set(news, { off: state.offline, state });
+    page.tick.set(news, { off: state.offline, state: news.length ? state : tickState(d) });
     // 只在进页那一次按地址里的 #… 滚过去
     if (!landed) { landed = true; if (location.hash) T.reveal(location.hash.slice(1)); }
   }
