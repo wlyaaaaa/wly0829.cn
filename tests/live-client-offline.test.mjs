@@ -87,7 +87,7 @@ test('only live pages follow the public selection; home and computer connection 
 });
 
 test('conversation wait labels require an explicit visible waiting state', () => {
-  const ui = readFileSync(new URL('../site-v2/live/_lib/live-ui.js', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('../site-v2/live/_lib/live-wait.js', import.meta.url), 'utf8') + ';' + readFileSync(new URL('../site-v2/live/_lib/live-ui.js', import.meta.url), 'utf8');
   const window = {}, document = {documentElement: {childNodes: []}, addEventListener() {}, getElementById: () => null};
   vm.runInNewContext(ui, {window, document, location: {pathname: '/'}, Node: {TEXT_NODE: 3, ELEMENT_NODE: 1},
     matchMedia: () => ({}), MutationObserver: class {observe() {}}});

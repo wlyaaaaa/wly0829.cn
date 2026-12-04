@@ -795,57 +795,11 @@ span[data-read] > .fog, [data-read] > span.fog { display: inline; }
 .lb-card > .fog .fog__stage > .wait { padding-left: calc(var(--lb-pad, 26px) + 18px); }
 /* 等你的事的旧状态行仍拿来占位，两列卡片不随着换字挪位。 */
 .page--items .lb-card > .fog .fog__hold { padding-bottom: 36px; }
-.wait { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; color: #6d6b65; }
-.wait { font-size: 15px; line-height: 24px; font-weight: 400; }
-.wait[data-mode="idle"] { visibility: hidden; }
-.wait__words { min-width: 0; }
-.wait__tail { display: block; font-size: 13.5px; line-height: 19px; color: #77736a; }
-.wait__tail[hidden] { display: none; }
-.wait__lamp { --l-base: #e4e2dc; --l-glow: rgb(150 162 196); flex: none; width: 11px; height: 11px; position: relative; border-radius: 50%; }
-.wait__lamp::before, .wait__lamp::after { content: ''; position: absolute; inset: 0; border-radius: 50%; }
-.wait__lamp::before { box-shadow: inset 0 0 0 1.5px #8d8980; opacity: 0; }
-.wait__lamp::after {
-  background: radial-gradient(circle at 34% 30%, #fff, #fdfdfb 26%, #e4e2dc 62%, #bdbab3);
-  box-shadow: 0 0 0 2px rgb(222 224 232 / .55), 0 0 9px 1px rgb(150 162 196 / .55);
-  animation: lamp-breathe calc(3.4s * var(--sp, 1)) ease-in-out var(--wait-delay, 0s) infinite;
-}
-.wait[data-mode="retry"] { color: #55524c; }
-.wait[data-mode="retry"] .wait__lamp::before { opacity: 1; }
-.wait[data-mode="retry"] .wait__lamp::after { opacity: 0; }
-.wait[data-mode^="long"] .wait__lamp::after {
-  --l-base: #f28a00; --l-glow: rgb(246 146 0);
-  background: radial-gradient(circle at 34% 30%, #fff4d8, #ffc247 26%, #f28a00 60%, #c86400);
-  box-shadow: 0 0 0 2px rgb(246 146 0 / .14), 0 0 9px 1px rgb(246 146 0 / .45);
-}
-.wait[data-mode^="long"] .wait__lamp { align-self: start; margin-top: 6px; }
-.wait[data-mode^="long"] .wait__track { align-self: start; margin-top: 10px; }
-.wait__track { position: relative; flex: none; width: min(128px, 100%); height: 4px; border-radius: 999px; overflow: hidden; background: rgb(20 20 19 / .07); }
-.wait__track > i {
-  position: absolute; inset: 0 auto 0 0; width: 42%; border-radius: inherit;
-  background: linear-gradient(90deg, transparent, #00a650 55%, rgb(85 231 158 / .9) 80%, transparent);
-  animation: wait-glide calc(1.7s * var(--sp, 1)) ease-in-out var(--wait-delay, 0s) infinite alternate;
-}
-@keyframes wait-glide { from { transform: translateX(-70%); } to { transform: translateX(210%); } }
-.wait:is([data-mode="retry"], [data-mode="long"]) .wait__track > i { animation: none; width: 0; background: #a5a198; }
-.wait[data-mode="long"] .wait__track > i { background: linear-gradient(90deg, #ffd38a, #f2a33a); }
-.wait:is([data-mode="retry"], [data-mode="long"]) .wait__track { background: rgb(20 20 19 / .13); }
-.wait:is([data-mode="retry"], [data-mode="long"]) .wait__track > i { min-width: 10px; }
-.wait--cell { display: inline-flex; flex-wrap: nowrap; gap: 5px; font: inherit; color: inherit; vertical-align: baseline; white-space: nowrap; }
-.wait--cell .wait__track { width: 34px; height: 3px; }
-.wait--cell[data-mode="again"] .wait__track > i { background: linear-gradient(90deg, transparent, #8d8980 58%, transparent); }
+/* 等数的共用样子（细条、灯、整块一行、几秒后再读）在 live-wait.css，授权与状态页也用；这里只留实况各页的位置微调。 */
 .fog__text.grp__fog:has(.wait--cell) { filter: none; }
 .page--chats #active[data-read] { padding: 15px 23px; border: 1px solid rgb(20 20 19 / .07); border-radius: 22px; background: rgb(255 255 255 / .46); }
 .page--computer:has(.live-conn__row.is-reading-live .wait__say) #hero .fog__stage .wait > :not(.wait__track) { display: none; }
-.wait[data-mode="long-again"] .wait__track > i { background: linear-gradient(90deg, transparent, #f2a33a 55%, transparent); }
-.wait--quiet > .wait__track, .wait--hush > .wait__track { width: min(96px, 100%); }
-.wait--hush > :not(.wait__track) { display: none; }
-.wait--mini { display: inline-flex; gap: 8px; vertical-align: middle; font-size: 14px; line-height: inherit; }
-.wait--mini .wait__track, span.fog .wait--quiet .wait__track { width: 48px; height: 3px; }
-.wait--mini .wait__lamp { width: 8px; height: 8px; }
-/* 小格、按钮、整块一行读失败时跟在细条后面的“N 秒后再读”，数字逐秒走 */
-.wait__left { font-size: 13.5px; color: #8d8980; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wait--cell .wait__left { margin-left: 3px; }
-button .wait--cell { vertical-align: middle; }
+span.fog .wait--quiet .wait__track { width: 48px; height: 3px; }
 span.fog .fog__stage { display: inline-block; vertical-align: middle; }
 .live-conn__row.is-reading-live > .live-conn__lamp { display: none; }
 .wait--ribbon { font-size: 17px; }
