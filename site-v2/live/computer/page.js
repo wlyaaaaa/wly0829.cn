@@ -1350,8 +1350,10 @@
       const pt = point(t.pt), at = point(t.at);
       const text = tagText(t.key, captions), reading = metric(({ cpu: 'cpu', gpu: 'gpu', memory: 'memory', disk: 'disk-free', power: 'power-total', network: 'net-down' })[t.key]);
       const go = t.key === 'gpu' ? 'cpu' : t.key;
-      const empty = offline() ? '' : `${NAME[t.key]} ${pendingTags.includes(t.key) ? '加载中' : U.collectionText()}`;
-      const body = U.fieldHtml(text || empty, { name: NAME[t.key] }), marker = body.includes('live-mark');
+      const gap = offline() ? '' : pendingTags.includes(t.key) ? '加载中' : U.collectionText();
+      const pending = !text && /^(加载中|正在重试)$/.test(gap);
+      const empty = gap ? NAME[t.key] + ' ' + gap : '';
+      const body = pending ? U.waitCell(gap, NAME[t.key], true) : U.fieldHtml(text || empty, { name: NAME[t.key] }), marker = body.includes('live-mark');
       return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><${marker ? 'span' : 'a'} class="mach__tag${text ? '' : ' is-none'}"${offline() && !text ? ' hidden' : ''}${marker ? '' : ` href="#grp-${go}" data-goto="${go}"`} style="left:${Math.min(94, Math.max(12, at[0]))}%;top:${at[1]}%">${U.status(reading, { small: true }).lamp}${(narrow ? keepHeroWords : keepWideWords)(body)}</${marker ? 'span' : 'a'}>`;
     }).join(''));
     const groups = Map.groupBy(captions, ([, caption]) => caption);
@@ -1526,7 +1528,7 @@
     return html.replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token
       : (narrow ? token.replace(/(\d) (?=[\u3400-\u9fff])/g, '$1\u00a0').replace(/[0-9A-Za-z]+(?:-[0-9A-Za-z]+)+/g, '<span class="computer-unit">$&</span>') : token).replaceAll(' · ', '\u00a0· '));
   }
-  function unitHtml(text, name = '硬件信息') { const body = U.fieldHtml(text, { name }); return body.includes('live-mark') ? body : body.replace(/踏雪|\d+(?:[.,]\d+)*\s*(?:[GMKT]B|ms|GHz|MHz|Hz|℃|次|个|%)/g, '<span class="computer-unit">$&</span>'); }
+  function unitHtml(text, name = '硬件信息') { if (/^(加载中|正在重试)$/.test(text)) return U.waitCell(text, name); const body = U.fieldHtml(text, { name }); return body.includes('live-mark') ? body : body.replace(/踏雪|\d+(?:[.,]\d+)*\s*(?:[GMKT]B|ms|GHz|MHz|Hz|℃|次|个|%)/g, '<span class="computer-unit">$&</span>'); }
   function mainMcpResults(results) {
     const group = (title, entries) => {
       const rows = entries.map(([id, name]) => {
@@ -1633,7 +1635,7 @@
 
   refresh();
   const responsiveness = window.ComputerResponsiveness?.mount($('responsiveness'));
-  U.connection({ conn: { stage: 'loading', say: '加载中' } });
+  U.connection({ conn: { stage: 'loading' } }, '电脑读数');
   window.Live.watch('computer', null, {
     phase(state) {
       if (state.data != null || mainRevoked) return;
@@ -1675,6 +1677,7 @@
     }),
     link: state => keepWeavePosition(() => {
       lastState = state;
+      U.connection(state, '电脑读数');
       const wasRevoked = mainRevoked;
       mainRevoked = !state.offline && !state.publicPaused && publicationRevoked(state.meta);
       gfState();
