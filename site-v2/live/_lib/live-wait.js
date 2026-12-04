@@ -6,6 +6,10 @@
   // 实况页上照 live-ui.js 的转义（对象字段先取字）；别的页按普通转义。
   const esc = s => window.LiveUI?.esc ? window.LiveUI.esc(s) : plain(s);
   const WAIT_DELAY = 2500, WAIT_SLOW = 10000, WAIT_LONG = 60000;
+  // 读失败后下一次几点读，全站一个说法：100 秒以内倒数“N 秒后再读”，再远写“HH:MM 再读”（北京时间）。
+  const WAIT_FAR = 100;
+  const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const againSay = at => { const left = waitLeft(at); return !left ? '' : left >= WAIT_FAR ? clock.format(new Date(Date.parse(at))) + ' 再读' : left + ' 秒后再读'; };
   const waitTrack = '<span class="wait__track" aria-hidden="true"><i></i></span>';
   const waitLamp = '<span class="wait__lamp" aria-hidden="true"></span>';
   // 等数的两个说法只在这里写：实况客户端和各页拿它们当“还在读”“这次没读到、会再读”的记号，画到页上一律换成下面的共用样子。
@@ -37,7 +41,7 @@
     for (const node of document.querySelectorAll('[data-wait-at]')) {
       const at = node.dataset.waitAt, left = waitLeft(at);
       if (!left) { node.remove(); continue; }
-      const text = left + ' 秒后再读';
+      const text = (node.dataset.waitLead || '') + againSay(at);
       if (node.textContent !== text) node.textContent = text;
       delay = Math.min(delay, waitTick(at));
     }
@@ -58,8 +62,33 @@
     const left = waitLeft(nextAt);
     if (!left) return '';
     startWaits(waitTick(nextAt));
-    return '<span class="wait__left" data-wait-at="' + esc(new Date(Date.parse(nextAt)).toISOString()) + '">' + left + ' 秒后再读</span>';
+    return '<span class="wait__left" data-wait-at="' + esc(new Date(Date.parse(nextAt)).toISOString()) + '">' + esc(againSay(nextAt)) + '</span>';
   }
+  // 页面拼成纯文字的状态句里要带“几秒后再读”时，先放一个记号 againMark(下一次时刻, 前缀)，画到页上（LiveUI.html）时由 paintAgainMarks 换成会走字的那一段；
+  // 落在属性里的记号换成当下的字。到点那一段连同前缀一起撤掉，不留半截“ · ”。
+  const MARK = '\u2063', MARK_AT = '\u2064', marks = /\u2063([^\u2063\u2064]*)\u2064([^\u2063]*)\u2063/g;
+  const againMark = (at, lead = '') => waitLeft(at) ? MARK + lead + MARK_AT + new Date(Date.parse(at)).toISOString() + MARK : '';
+  const hasAgainMark = s => typeof s === 'string' && s.includes(MARK);
+  function againHtml(at, lead = '') {
+    if (!waitLeft(at)) return '';
+    startWaits(waitTick(at));
+    return '<span class="wait__again" data-wait-at="' + esc(at) + '" data-wait-lead="' + esc(lead) + '">' + esc(lead + againSay(at)) + '</span>';
+  }
+  function paintAgainMarks(root) {
+    for (const el of root.querySelectorAll('*')) for (const a of el.attributes) if (a.value.includes(MARK)) a.value = plainMarks(a.value);
+    const found = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.nodeValue.includes(MARK)) found.push(n);
+    for (const n of found) {
+      // split 带两组括号：字、前缀、时刻、字……
+      const t = document.createElement('template'), parts = n.nodeValue.split(marks);
+      t.innerHTML = parts.map((part, i) => i % 3 === 0 ? esc(part) : i % 3 === 2 ? againHtml(part, parts[i - 1]) : '').join('');
+      n.replaceWith(t.content);
+    }
+    return found.length > 0;
+  }
+  // 还没进 DOM 的一段 HTML：标签外的记号换成会走字的那一段，标签里（属性）的换成当下的字。
+  const plainMarks = s => s.replace(marks, (_, lead, at) => waitLeft(at) ? lead + againSay(at) : '');
+  const againMarksHtml = html => html.split(/(<[^>]*>)/).map((part, i) => i % 2 ? plainMarks(part) : part.replace(marks, (_, lead, at) => againHtml(at, lead))).join('');
   // 小格、列表里的一格、图表、单个数字：只放一条细条；读失败、有已安排的下一次时写“N 秒后再读”。
   function waitCell(text = waitWord, name = '', named = false, nextAt = null) {
     if (!smallWaitWords.test(text)) return esc(text);
@@ -154,5 +183,5 @@
 
   if (document.body?.matches?.('.page--live')) paintWaits();
   else if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', () => { if (document.body?.matches?.('.page--live')) paintWaits(); }, { once: true });
-  window.LiveWait = { busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords };
+  window.LiveWait = { againSay, againMark, hasAgainMark, againHtml, againMarksHtml, paintAgainMarks, busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords };
 })();

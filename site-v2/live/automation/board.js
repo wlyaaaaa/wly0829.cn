@@ -886,7 +886,7 @@
       ? `<span class="au-reading-old au-reading-old--marked live-unit"><span class="lamp" data-tone="gray" aria-hidden="true"></span>${esc(whenRead)} 的数</span>`
       : `截至 ${esc(whenRead)}`);
     const side = d ? [reading, dispatchText(d)].filter(Boolean).join(' · ')
-      : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? waitCell(state, '自动任务读数') : '';
+      : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? '截至 ' + waitCell(state, '自动任务读数') : '';
     const automaticReading = automationReading(d);
     const failure = d?.dispatch?.last_failure;
     const detail = failure?.stage && failure.original_error ? `<details class="au-dispatch-error" id="au-dispatch-error-${T.stamp(failure.started_at)}">
@@ -905,7 +905,7 @@
     const node = page.root.querySelector('[data-run-next]');
     if (!node) return;
     const at = node.dataset.runNext, left = U.waitLeft(at);
-    node.textContent = left ? ` · ${left} 秒后再读` : '';
+    node.textContent = left ? ` · ${U.againSay(at)}` : '';
     if (left) listCountdown = setTimeout(showListCountdown, U.waitTick(at));
   }
   function draw() {

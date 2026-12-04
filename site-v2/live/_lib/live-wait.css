@@ -46,4 +46,6 @@
 /* 小格、按钮、整块一行读失败时跟在细条后面的“N 秒后再读”，数字逐秒走 */
 .wait__left { font-size: 13.5px; color: #8d8980; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wait--cell .wait__left { margin-left: 3px; }
+/* 状态句里跟在后面的“ · N 秒后再读”（againMark 画出来的），字号颜色随句子，不拆行 */
+.wait__again { white-space: nowrap; font-variant-numeric: tabular-nums; }
 button .wait--cell { vertical-align: middle; }
