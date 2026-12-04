@@ -134,3 +134,46 @@
 .env-daily .more { margin: 10px 0 0; translate: none; }
 .page--environment :is(#software, #runtimes, #startup, #software-changes) { scroll-margin-top: 76px; }
 .env-program > .env-note { display: block; margin-top: 4px; }
+
+/* 近 90 天变化（M1748，本人 12-04 ENVCHANGES1204 选 B）：有每周件数时左边一列变化、右边一周一根小柱；
+   没有每周件数时变化按列铺满整宽。小柱不能点，只有悬停提示。 */
+.env-changes { margin-top: 12px; }
+.env-changes--weekly { display: grid; grid-template-columns: minmax(0, 1fr) clamp(360px, 38%, 540px); column-gap: 64px; align-items: start; padding-right: 30px; }
+.env-changes--weekly .env-change { margin: 0; padding: 3px 0; font-size: 14px; line-height: 22px; color: #66645e; }
+.env-changes--weekly .env-change + .more { margin-top: 8px; }
+.env-changes .env-note { margin-top: 6px; }
+.env-weekly { margin: 0; padding-top: 3px; }
+.env-weekly figcaption { margin: 0 0 12px; font-size: 14px; line-height: 22px; letter-spacing: .02em; color: var(--ink-soft); }
+.env-weekly__plot, .env-weekly__x { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.env-weekly__plot { grid-template-rows: 196px; border-left: 1px solid rgb(95 103 96 / .16); border-bottom: 1px solid rgb(95 103 96 / .3); }
+.env-weekly__hole { grid-row: 1; display: grid; place-items: center; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgb(100 99 91 / .15) 0 1px, transparent 1px 6px); }
+.env-weekly__hole > span { padding: 0 6px; font-size: 12px; line-height: 18px; white-space: nowrap; color: #a8a69e; text-shadow: 0 1px 2px rgb(255 255 255 / .9); }
+.env-weekly__col { grid-row: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; }
+.env-weekly__col > i { display: block; width: min(56%, 22px); height: max(3px, calc(var(--h) * 1.6px)); border-radius: 3px 3px 0 0; background: #dad8d1; }
+.env-weekly__col > i.is-zero { height: 2px; border-radius: 0; background: #c9c7bf; }
+.env-weekly__col > b { margin-bottom: 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.env-weekly__col.is-now > i { background: #00A650; }
+.env-weekly__col.is-now > b { color: #00A650; }
+.env-weekly__x { margin-top: 6px; padding-left: 1px; font-size: 12px; line-height: 18px; color: #8f8d86; }
+.env-weekly__x > span { justify-self: center; white-space: nowrap; }
+.env-weekly__x > .is-now { color: #00A650; font-weight: 600; }
+.env-table.env-table--changes { margin-top: 2px; }
+.env-table.env-table--changes :is(th, td) { padding-block: 7px; line-height: 1.7; }
+.env-table.env-table--changes th:first-child { width: 8%; }
+.env-table.env-table--changes th:nth-child(2) { width: 34%; }
+.env-table.env-table--changes th:nth-child(3) { width: auto; }
+.env-table.env-table--changes th:last-child { width: 9%; }
+.env-table--changes td { white-space: normal; overflow: visible; overflow-wrap: anywhere; color: var(--ink-soft); }
+.env-table--changes td:is(:first-child, :last-child) { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.env-table--changes + .more { margin-top: 8px; }
+@media (max-width: 1100px) {
+  .env-changes--weekly { grid-template-columns: minmax(0, 1fr); padding-right: 0; }
+  .env-changes--weekly .env-weekly { order: -1; max-width: 640px; margin-bottom: 20px; }
+  .env-weekly__plot { grid-template-rows: 156px; }
+  .env-weekly__col > i { height: max(3px, calc(var(--h) * 1.24px)); }
+  .env-table.env-table--changes { font-size: 13px; }
+  .env-table.env-table--changes th:first-child { width: 10%; }
+  .env-table.env-table--changes th:nth-child(2) { width: 42%; }
+  .env-table.env-table--changes th:last-child { width: 10%; }
+}
