@@ -50,7 +50,7 @@
       if (next * size >= length) {
         if (!fetch) return;
         button.disabled = true;
-        button.textContent = '正在读';
+        button.innerHTML = U.busyHtml();
         host.dataset.page = next;
         if (!await fetch()) { host.dataset.page = page; draw(); }
         return;

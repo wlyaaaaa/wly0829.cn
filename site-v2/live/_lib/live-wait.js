@@ -88,14 +88,15 @@
     if (block) return named ? waitLine(tail[2], tail[1], nextAt) : field(tail[1]) + ' ' + waitLine(tail[2], name, nextAt);
     return field(tail[1]) + ' ' + waitCell(tail[2], name || tail[1], false, nextAt);
   }
-  // 翻页、展开、点开才取的按钮：取的时候按钮里放细条，取完照原来的字。
+  // 翻页、展开、点开才取的按钮：取的时候按钮里放“正在读”和细条，取完照原来的字。
+  const busyHtml = () => waitCell(waitWord, '正在读', true);
   function waitBusy(button, busy, label) {
     if (!button) return;
     if (busy) {
       if (!button.dataset.waitBusy) button.dataset.waitBusy = label ?? button.innerHTML;
       button.disabled = true;
       button.setAttribute('aria-busy', 'true');
-      button.innerHTML = waitCell(waitWord, '正在读', true);
+      button.innerHTML = busyHtml();
       button._html = undefined;
       return;
     }
@@ -153,5 +154,5 @@
 
   if (document.body?.matches?.('.page--live')) paintWaits();
   else if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', () => { if (document.body?.matches?.('.page--live')) paintWaits(); }, { once: true });
-  window.LiveWait = { WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords };
+  window.LiveWait = { busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords };
 })();

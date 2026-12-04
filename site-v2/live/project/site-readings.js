@@ -108,7 +108,7 @@
     if (state.shown < state.rows.length) { state.shown += RANK_STEP; drawRank(host); return; }
     if (!state.load || btn.disabled) return;
     note.hidden = true;
-    btn.disabled = true; btn.textContent = '正在读';
+    btn.disabled = true; btn.innerHTML = U.busyHtml();
     const read = state.reading = state.load();
     const got = await read.catch(() => null);
     if (state.reading !== read || btn.parentElement !== host) return;

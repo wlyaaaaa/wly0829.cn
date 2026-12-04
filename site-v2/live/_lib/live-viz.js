@@ -1252,7 +1252,7 @@
   function board(host, opts = {}) {
     host.classList.add('vz-board');
     const items = new Map();
-    let payload = null, list = [], litOnce = false, gone = '', lastPhase = null, blockData = null, blockMap = {}, offline = false;
+    let lastState = null, payload = null, list = [], litOnce = false, gone = '', lastPhase = null, blockData = null, blockMap = {}, offline = false;
     // 读前（LiveUI.reading，雾里显影）：还没拿到第一份数、也还没读完时，整组在雾里——那句话写“正在读…”、大数字糊着、走势小线和章里都在雾里；
     // “还没读到”只在读完确实没有（phase none）或这一组自己的数读完了还是空时才写。组给了 wait（true/false）就按组自己的读数走，不跟曲线那一读
     const pend = (g) => g.fallbackLoading || !isOffline() && (g.wait ?? (!payload && lastPhase !== 'none' && lastPhase !== 'gone'));
@@ -1510,7 +1510,10 @@
         cutoff.set(text, names);
       }
       const subtitle = clean(line);
-      html(it.card.querySelector('.grp__said'), field(subtitle, '', 'body', true) + (name !== esc(sp(g.name)) ? field(g.name, BLOCK_NAME[g.key] || '这一组', 'body', true) : ''));
+      // 这一读没成、已排好下一次时，组下那句用共用的整块一行写“这次没读到，N 秒后再读”。
+      const again = !payload && lastPhase === 'none' && lastState?.nextAt && window.LiveUI.isAgain?.(subtitle);
+      if (again) html(it.card.querySelector('.grp__said'), window.LiveUI.waitText(subtitle, { block: true, nextAt: lastState.nextAt }));
+      else html(it.card.querySelector('.grp__said'), field(subtitle, '', 'body', true) + (name !== esc(sp(g.name)) ? field(g.name, BLOCK_NAME[g.key] || '这一组', 'body', true) : ''));
       html(it.card.querySelector('.grp__cutoff'), esc([...cutoff].map(([text, names]) => `${cutoff.size > 1 && names.size ? [...names].join('、') + ' · ' : ''}${window.LiveUI.displayCutoff(text)}`).join(' · ')));
       const reasonInLine = typeof g.why === 'string' && subtitle.split(' · ').includes(sp(g.why));
       const status = window.LiveUI.status(reasonInLine ? { ...g, text: g.why } : g, { missingNames: g.missingNames ?? undefined,
@@ -1570,13 +1573,14 @@
       // 电脑不在线、这块没存下来（gone）时每组只写一句 state.say，不在每张小图里重复
       phase(state) {
         if (payload) return;
+        lastState = state;
         const next = state?.phase || null, done = (p) => p === 'none' || p === 'gone';
         if (done(lastPhase) && !done(next)) return;   // 读完了（没数、存不下）再重读时不回到雾里：那几句话留着，等数到了一起换
         lastPhase = next;
         const over = done(lastPhase);
         // 还在读：雾跟着 idle → wait → slow 走（自己带 wait 的组照样跟着这个节拍）
         if (!over) { for (const it of items.values()) if (pend(it.g)) for (const r of it.reads) r.set(state); return; }
-        if (lastPhase === 'none') for (const it of items.values()) it.chart?.wait(window.LiveUI.collectionText());
+        if (lastPhase === 'none') for (const it of items.values()) it.chart?.wait(window.LiveUI.collectionText(), lastState?.nextAt);
         gone = lastPhase === 'gone' ? emptyText(state.say || window.LiveUI.collectionText()) : '';
         for (const it of items.values()) { fill(it); paint(it); }
       },

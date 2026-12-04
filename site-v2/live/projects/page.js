@@ -418,7 +418,7 @@
   const rangeSeg = key => `<span class="tp-seg pj-tseg" role="group" aria-label="看哪一段">${RANGES.map(([id, label]) => `<button type="button" data-range-of="${key}" data-range="${id}" aria-pressed="${id === '7d'}">${label}</button>`).join('')}</span>`;
   const pick = { changes: '7d', artifacts: '7d' }, ranged = { changes: {}, artifacts: {} };
   const rangeWord = (key, range, state) => { const what = `${range === 'all' ? '全部时间' : rangeLabel(range)}的${key === 'changes' ? '变化' : '成品'}`;
-    return state === 'loading' ? `正在读${what}…` : `${what}后台还没送来，先看“近 7 天”。`; };
+    return state === 'loading' ? `${what}${U.waitWord}` : `${what}后台还没送来，先看“近 7 天”。`; };
   // 切档等数时，上一份画好的照旧留在页上，标“加载中 · 下面先留着近 7 天的”；同一档重读写“正在刷新”（页面说明：切换立即标亮，加载旧行保留并标当前读数范围）
   const shown = { changes: null, artifacts: null };
   const waitingNote = (key, range, kept) => {
@@ -608,7 +608,7 @@
     const range = pick.artifacts, own = ranged.artifacts[range];
     if (!own?.next) return;
     const label = button.textContent;
-    button.disabled = true; button.textContent = '正在读…';
+    button.disabled = true; button.innerHTML = U.busyHtml();
     try {
       const cursor = own.next, s = await window.Live.get('projects/artifacts', { range, cursor });
       if (cursor !== own.next || ranged.artifacts[range] !== own) return;
@@ -851,7 +851,7 @@
     const range = pick.changes, own = range === '7d' ? null : ranged.changes[range];
     if (!(own ? own.next : next)) return;
     const button = event.currentTarget, label = button.textContent;
-    button.disabled = true; button.textContent = (own ? own.rows : changeRows)?.length ? '已读到一部分，后面的接着读' : '正在读…';
+    button.disabled = true; button.innerHTML = (own ? own.rows : changeRows)?.length ? '已读到一部分，后面的接着读' : U.busyHtml();
     try {
       if (own) {
         // 近 30 天、全部：同一份回包接着翻，翻到的并进这一档

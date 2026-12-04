@@ -58,11 +58,11 @@
       let packet;
       if (wanted * PAGE >= list.length) {
         block.companionLoading = true;
-        button.textContent = '正在读';
+        button.innerHTML = U.busyHtml();
         try { packet = await load?.(); }
         finally { block.companionLoading = false; }
         if (!packet?.items?.[wanted * PAGE]) {
-          if (button.textContent === '正在读') button.textContent = '下一页 ›';
+          if (button.querySelector(':scope > .wait')) button.textContent = '下一页 ›';
           return;
         }
       }
