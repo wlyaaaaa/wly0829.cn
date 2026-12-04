@@ -1333,15 +1333,8 @@
       return `${offline || oldReading(metric) ? '上次' : '截至'} ${U.date(sampled)} ${U.time(sampled)}`;
     }))].filter(Boolean).map(text => `<span class="phone-reading-time">${esc(text)}</span>`);
     const usageCutoff = !unknown && readingTimes(['screen_on', 'unlocks']);
-    // 亮屏读到了：标题照别的卡只写“手机 ›”，亮屏时长当这张卡的重点数字，用智能体卡那套深绿大字放一行；解锁和型号跟在旁边小字（M1706）。
-    // 读不到亮屏、离线、状态不明时照原来的整句，只是字号跟别的卡标题一样
-    const big = !offline && !unknown && !screenGap && value('screen_on') != null && !U.isMissingText(text);
-    const bigAside = big ? join([value('unlocks') != null && unlocks, typeof model === 'string' && model.trim()]) : '';
-    const bigLine = big ? `<span class="b6-big phone-big"><strong><span class="phone-big__label">${esc(screenLabel)}</span> <span class="phone-big__value">${esc(duration).replace(/\d+(?:\.\d+)?/g, '<em>$&</em>').replace(/^至少\s*/, '<small>至少</small> ')}</span></strong>${bigAside ? `<span class="b6-big__aside">${textPhrases(bigAside.split(' · '))}</span>` : ''}</span>` : '';
-    const head = big ? cardHead('手机', '手机', { href: href('phone') }) + bigLine
-      : cardHead(phoneHead, '手机', { href: href('phone'), arrowInTail: true }).replace(/(<span class="head__tail">[\s\S]*?)(<\/a>)/, '<span class="phone-head-tail">$1</span>$2');
-    p.head.dataset.ask = phoneHead;
-    paintHTML(p.head, head + (usageCutoff?.length ? `${big ? '' : '<br>'}<span class="row__sub phone-head-cutoffs">${wrapPhrases(usageCutoff)}</span>` : '') + (screenGap ? `<br><span class="row__sub">${U.fieldHtml(screenGap, { name: '亮屏情况', kind: viewer })}</span>` : ''));
+    const head = cardHead(phoneHead, '手机', { href: href('phone'), arrowInTail: true }).replace(/(<span class="head__tail">[\s\S]*?)(<\/a>)/, '<span class="phone-head-tail">$1</span>$2');
+    paintHTML(p.head, head + (usageCutoff?.length ? `<br><span class="row__sub phone-head-cutoffs">${wrapPhrases(usageCutoff)}</span>` : '') + (screenGap ? `<br><span class="row__sub">${U.fieldHtml(screenGap, { name: '亮屏情况', kind: viewer })}</span>` : ''));
     cards.phone.dataset.phoneState = d?.state || 'unknown';
     const charging = value('charging'), temp = value('battery_temp');
     const battery = textPhrases([value('battery') == null ? U.collectionText('电量', m.battery) : quantity(m.battery, 'value', n => `${n}%`), charging == null ? '' : charging ? '在充电' : '没充电', temp == null ? '' : quantity(m.battery_temp, 'value', n => `${n}℃`)]);
@@ -1892,7 +1885,7 @@
   function ask() {
     if (!home) return '';
     const said = ['needs', 'chats', 'computer', 'phone', 'tasks', 'automation'].map(k =>
-      k === 'phone' ? parts.phone.head.dataset.ask || parts.phone.head.textContent.replace(/›/g, '').trim()
+      k === 'phone' ? parts.phone.head.textContent.replace(/›/g, '').trim()
         : TASK_PAGES.some(page => page.id === k) ? join([NAME[k], parts[k].status.textContent]) : home[k]?.text
     ).filter(Boolean).map(sp);
     return `请看实况${at ? `（${U.time(at)} 的数）` : ''}：${said.join('；')}。请说明现在的情况。`;
