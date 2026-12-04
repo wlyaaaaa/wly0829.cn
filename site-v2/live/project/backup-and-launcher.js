@@ -235,8 +235,8 @@
     ...settings,
     ownsSections: true, artifactGroup: 'verification', artifactLabel: '', compactArtifacts: true,
     artifactCompactRow: true, artifactFooter: verificationLinks, pictureSide: 'right',
-    interfaceCard: 'aicli-interface', interfaceFoldRest: true,
-    interfaceFoldLabel: '桌面版选本机 Qwen3.8 27B、按偏好库用中文回答',
+    interfaceCard: 'aicli-interface',
+    interfaceNote: '选好以后，在桌面版里用本机的 Qwen3.8 27B 回答问题，思考摘要也是中文；比如问它“我喜欢吃什么”，它会照偏好库里的记录列出喜欢吃的和口味倾向（9 月 15 日试过）。',
     grid: ['installed', 'aicli-interface', 'verification', 'changes', 'b2-go'],
     board(proj, viewer, graph, board, h) {
       const { metric, value: v, jump, card } = common(proj, graph, board, h);

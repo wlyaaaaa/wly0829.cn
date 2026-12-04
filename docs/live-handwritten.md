@@ -32,6 +32,12 @@
 |---|---|---|---|
 | _lib/live-project-viz.js:25（projects/page.js 一并调用） | 跟项目详情里的“影响改动”不是一种算法，两个数别拿来比。 | 项目列表和详情里的两个读数口径 | 名册按项目计数，见 PCConfig `tools/remote-computer-mcp/cockpit_projects.py:751–777、830–842` 和 `public_dashboard_changes.py:121–130`；再对照项目详情的“影响改动”定义 |
 
+## AI 发射台（`site-v2/live/project/`）
+
+| 文件 | 页面上写的 | 说的事 | 对照哪里 |
+|---|---|---|---|
+| interface-data.json（AI 发射台条目） | 启动菜单及图注 | 图里的六条来自现在的菜单 | AI 发射台菜单图跟现役菜单对得上，菜单改了重画 |
+
 ## 备份
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
