@@ -19,6 +19,9 @@
   const ARCHIVED_PENDING = '存这份数据时还没收到';
   const usageRank = id => { const k = USAGE_ORDER.indexOf(id); return k < 0 ? USAGE_ORDER.length : k; };
   let phone = null, viewer = 'public', done = false, linkOff = '', trafficProject = null, trafficDays = null, trafficDaysWatch = null;
+  let trafficOpen = false, trafficPhase, trafficStarted = false;
+  const trafficMetric = () => trafficProject?.viewer === viewer && trafficProject.data?.sections?.flatMap(s => s.metrics || [])
+    .find(m => m.id === 'traffic_days30' && m.expandable && (m.visibility !== 'owner' || viewer === 'owner'));
   const ranges = {}, shownRanges = {}, watches = {}, generations = {}, chartStates = {};
   const packs = new Map(), chartDone = new Set(), sync = C.sync(), metric = id => phone?.metrics?.find(m => m.id === id);
   const isPartial = (o, key) => o?.lower_bound === true || o?.at_least === true || o?.q === 'partial' && (o.partial == null || o.partial.includes(key));
@@ -685,6 +688,8 @@
           return d ? { ...l, title: l.title || l.text, text: d[2], sub: l.sub || (i === 0 || d[2] === '01' ? `${Number(d[1])} 月` : '') } : l;
         }) } : null;
         charts.daily.set(plot);
+        const wait = charts.dailyHost.querySelector('.vz-wait:not([hidden])');
+        if (wait?.textContent === '加载中') wait.innerHTML = U.waitCell('加载中');
         paintRank(charts.appsHost, charts.apps, ranking?.items, 'bytes', 'B');
         const limits = phone.network.traffic.limits?.map(l => `<p class="use-note">${formattedHtml(l.sim, sp(l.sim).toUpperCase(), 'SIM 卡')} 在手机里设的上限 ${formattedHtml(l.limit, lowerText(l, 'limit', bytes(l.limit)), '流量上限')} · 本月还剩 ${formattedHtml(l.remaining, lowerText(l, 'remaining', bytes(l.remaining)), '剩余流量')}${l.reset_day ? ` · 每月 ${fh(l.reset_day, '流量重置日')} 日重置` : ''}</p>`).join('') || '';
         U.html(charts.meta,
@@ -758,7 +763,9 @@
     const notes = groupMetrics(key).filter(m => m.note && !noNetworkCoverage(m.id)), all = Object.keys(names).flatMap(groupMetrics);
     return detailBody(key) + (notes.length ? `<dl class="phone-details">${notes.map(m =>
       `<div><dt>${fh(metricLabel(m, key), names[key], 'label')}</dt><dd>${readHtml(m.id, metricLabel(m, key))}${all.find(x => x.note === m.note) === m ? `<small class="phone-reading-note">${fh(m.note && typeof m.note === 'object' ? m.note : humanText(m.note), `${metricLabel(m, key)}说明`)}</small>` : ''}</dd></div>`).join('')}</dl>` : '')
-      + (key === 'network' ? (window.PhoneDraw10?.traffic(trafficProject?.viewer === viewer ? trafficProject.data : null, viewer) || '') + (window.PhoneDraw10?.days(trafficDays?.viewer === viewer ? trafficDays.data : null, viewer) || '') : '');
+      + (key === 'network' ? (window.PhoneDraw10?.traffic(trafficProject?.viewer === viewer ? trafficProject.data : null, viewer) || '') +
+        (window.PhoneDraw10?.days(trafficDays?.viewer === viewer ? trafficDays.data : null, viewer,
+          trafficMetric() && !['gone', 'paused'].includes(trafficPhase) && (trafficPhase === 'none' ? '正在重试' : '加载中'), trafficOpen) || '') : '');
   }
   function phoneAutomatic(id, previous) {
     const row = phone?.automatic_results?.[id], result = window.Live.automaticResult?.(row);
@@ -1043,6 +1050,8 @@
       if (card.dataset.key === 'usage' && !card.querySelector('.grp__extra:not([hidden])') && !card.querySelector('.grp__line').textContent.trim()) {
         U.html(card.querySelector('.grp__said'), chartDone.has('usage') ? `${shownRanges.usage === '7d' ? '近 7 天' : '今天'}的使用记录正在重试` : '加载中');
       }
+      const said = card.querySelector('.grp__said');
+      if (Object.hasOwn(names, card.dataset.key) && !watches[card.dataset.key] && !pcOffline() && /^(加载中)?$/.test(said.textContent.trim())) U.html(said, U.waitCell('加载中'), false);
       lineTip(card);
       for (const fig of card.querySelectorAll('.grp__fig')) { fig.toggleAttribute('data-lower', isPartial(metric(fig.dataset.key), 'value')); fig.toggleAttribute('data-accumulating', metric(fig.dataset.key)?.value === null && !!metric(fig.dataset.key)?.accumulating); }
     }
@@ -1142,15 +1151,26 @@
   groupHash();
   window.addEventListener('hashchange', groupHash);
   // 手机读数（phone）先订，当本页主数据：连不上时页顶写的“下面是几点的数据”、确认关机后重开这页留不留着上次那份，都说手机这一份；
-  // 项目文档那份（流量近 30 天用）排到下一拍再订（D6，同 M960 自动任务页的改法）
-  queueMicrotask(() => window.Live.watch('projects/phone-collector', null, { data(d, meta) {
+  function watchTraffic() { if (trafficStarted) return; trafficStarted = true; window.Live.watch('projects/phone-collector', null, { data(d, meta) {
     trafficProject = { data: d, viewer: meta.viewer?.kind };
-    if (!d?.sections?.some(s => s.metrics?.some(m => m.id === 'traffic_days30' && m.expandable))) { trafficDaysWatch?.stop(); trafficDaysWatch = null; trafficDays = null; }
-    if (!trafficDaysWatch && d?.sections?.some(s => s.metrics?.some(m => m.id === 'traffic_days30' && m.expandable))) trafficDaysWatch = window.Live.watch('projects/phone-collector/records', { section: 'traffic_days30' }, { data(rows, meta) { trafficDays = { data: rows, viewer: meta.viewer?.kind }; if (phone) refresh(); } });
+    if (!trafficMetric()) { trafficDaysWatch?.stop(); trafficDaysWatch = null; trafficDays = null; trafficPhase = undefined; }
     if (phone) refresh();
-  } }));
+  } }); }
+  $('board').addEventListener('toggle', e => {
+    if (e.target.id !== 'phone-traffic-days' || !e.target.isConnected) return;
+    trafficOpen = e.target.open;
+    if (!trafficOpen || !trafficMetric() || trafficDaysWatch) return;
+    trafficDaysWatch = window.Live.watch('projects/phone-collector/records', { section: 'traffic_days30' }, {
+      phase(s) { trafficPhase = s.phase; if (s.data == null && phone) refresh(); },
+      data(rows, meta) { trafficDays = { data: rows, viewer: meta.viewer?.kind }; if (phone) refresh(); },
+    });
+  }, true);
   window.Live.watch('phone', null, { phase(s) { if (s.data == null) read.set(s); },
-    data(d, meta) { phone = U.withoutSnapshotCutoff(d, meta.at); viewer = meta.viewer?.kind || 'public'; done = true; render(); read.done(); lightUp(); },
+    data(d, meta) {
+      const first = !done;
+      phone = U.withoutSnapshotCutoff(d, meta.at); viewer = meta.viewer?.kind || 'public'; done = true; render(); read.done(); lightUp();
+      if (first) for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key));
+    },
     link(s) {
       bar?.set(s); Light.offline(s.offline);
 
@@ -1200,5 +1220,10 @@
       link(s) { if (current === generations[key]) { chartStates[key] = s; U.blockNote($(`grp-${key}`), s); } },
     }); }
   }
-  watchCharts(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
+  function watchBlock(key) {
+    if (!watches[key]) watchCharts([key]);
+    if (key === 'network') watchTraffic();
+  }
+  for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key), key !== 'usage');
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

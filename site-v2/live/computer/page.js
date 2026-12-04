@@ -53,7 +53,7 @@
     return `${window.LiveEvents.render(d)}${note ? `<p class="row__sub">${U.fieldHtml(note, { name: '读数时间' })}</p>` : ''}<dl class="stability-counts">${rows}</dl>${window.DisplayRecovery?.html() || ''}
       ${Stat.gap(d.counts, 'clean_restart') ? `<p class="row__sub">${U.fieldHtml(Stat.gap(d.counts, 'clean_restart'), { name: '正常重启或关机' })}</p>` : ''}<p class="l2-part">异常事件${recent ? ` · ${U.fieldHtml(Stat.text(recent.length, '条', d, 'events_count'), { name: '事件数量' })}` : ''}</p>${recent == null ? `<p class="row__sub">${missing()}</p>` : recent.length ? list(shown.slice(0, 5)) + (shown.length > 5 ? `<details class="vz-more" data-fold-count="${rest}"><summary class="more"><span class="stability-more">展开（还有 ${rest} 条）</span><span class="stability-less">收起</span> <span class="more__chev">›</span></summary>${list(shown.slice(5))}</details>` : '') : '<p class="row__sub">近 30 天没有异常记录</p>'}`;
   }
-  let stabilityWatch = null, stabilityDetail = null, stabilityEl = null, recoveryPreview;
+  let stabilityWatch = null, stabilityDetail = null, stabilityEl = null, recoveryPreview, startStability;
   const stabilityHost = $('stability-title').closest('section');
   stabilityHost.replaceChildren();
   stabilityHost.removeAttribute('aria-labelledby');
@@ -72,13 +72,16 @@
         recoveryPreview.hidden = true;
         el.after(recoveryPreview);
         return { set() {
-        const href = computer?.stability?.href || 'computer/stability';
         if (stabilityWatch) return;
+        U.html(el, U.waitCell('加载中'));
         // 电脑连不上又没存下来：卡顶那行已经写了“这块没存下来”，下面不再写第二遍（r83 返修）
         const read = U.reading(el, { ghost: U.ghost.rows(3), name: '台式机稳不稳' });
         // 先占位再订阅：浏览器里存过这份数时 Live.watch 会当场回调 data，data 里又 renderStability → set()，不占位会重复订阅、无限递归
         stabilityWatch = true;
-        stabilityWatch = window.Live.watch(href.replace(/^.*\/live\/v1\//, '').replace(/^\/__live\//, ''), null, {
+        startStability = () => {
+          if (stabilityWatch !== true) return;
+          const href = computer?.stability?.href || 'computer/stability';
+          stabilityWatch = window.Live.watch(href.replace(/^.*\/live\/v1\//, '').replace(/^\/__live\//, ''), null, {
           data(d) {
             stabilityDetail = d;
             if (d) { U.html(el, stabilityDetails(d)); recoveryPreview.hidden = true; read.done(); }
@@ -86,7 +89,11 @@
           },
           phase(st) { if (st.data == null) { if (st.offline) { read.done(false); el.textContent = computer?.stability ? missing() : ''; } else read.set(st); } },
           link(st) { if (st.data == null && st.phase === 'none') { el.textContent = missing(); read.done(); } U.blockNote(el, st); },
-        }); } };
+          });
+          watchDisplayRecovery(computer?.display_recovery?.href);
+        };
+        U.near(el.closest('.grp'), startStability, true);
+        } };
       } }]);
     showUnread(stabilityBoard.cards()[0], '台式机稳不稳', !offline() && stateDone && !s && !stabilityDetail,
       mainRevoked ? publicationNote('台式机稳不稳') : undefined);
@@ -508,10 +515,11 @@
   const appGap = key => appBlock()?.rankings?.[key]?.missing_reason === 'read_failed' ? '进程明细正在重试' : '这类没有可用的进程明细';
   const sampleNote = at => iso(at) ? `${stale(appBlock()) || offline() ? '上次实测' : '采样'} ${window.Live.automaticTime(iso(at))}` : '';
   // 三个榜各先露 3 个（/computer 回包的 apps_now）。后台给了同一次采样的整份榜（computer/processes?group=cpu|gpu|memory，L1）时，
-  // 每个榜底下“再看 10 个”每点一次多摆 10 个，一直能看到底；下一批在点之前先取好，点下去马上接上。换了一次采样就从头重取，已展开的照样展开。
+  // 每个榜底下“再看 10 个”每点一次多摆 10 个；只取已经露出的批次，换了一次采样时保留展开的条数。
   // 后台没有这个读口（现役）或第一批就取不到时，照旧只列 3 个，不出按钮。续读的行只有程序名和读数（任务归属只跟着前 3 个）。
   const APP_FIRST = 3, APP_STEP = 10;
   const firstRanks = new Map();
+  let ranksStarted = false;
   const readRank = (k, limit) => window.Live.get('computer/processes', { group: k, limit: String(limit) });
   const rankRows = d => d.items.map(a => ({ ...a, at: d.source_at }));
   const appMore = Object.fromEntries(APPS.map(([k]) => [k, { at: null, rows: null, prev: null, next: null, total: null, shown: APP_FIRST, busy: false, failed: null, gen: 0 }]));
@@ -520,11 +528,11 @@
     const m = appMore[k];
     if (at === m.at) return;
     m.gen += 1; m.at = at; m.prev = m.rows || m.prev; m.rows = null; m.next = null; m.total = null; m.failed = null;
-    if (at) appFill(k);
+    if (at && ranksStarted) appFill(k);
   }
   async function appFill(k) {
     const m = appMore[k];
-    while (m.at && !m.busy && !m.failed && (m.rows == null || m.rows.length < m.shown + APP_STEP && m.next)) {
+    while (m.at && !m.busy && !m.failed && (m.rows == null || m.rows.length < m.shown && m.next)) {
       const gen = m.gen, first = m.rows == null;
       m.busy = true;
       let s = null;
@@ -533,7 +541,7 @@
           const prefetched = await firstRanks.get(k)?.request;
           firstRanks.delete(k);
           s = prefetched && Date.parse(prefetched.data?.source_at) === Date.parse(m.at) &&
-              prefetched.meta.viewer?.kind === netViewer ? prefetched : await readRank(k, Math.min(200, m.shown + APP_STEP));
+              prefetched.meta.viewer?.kind === netViewer ? prefetched : await readRank(k, Math.min(200, m.shown));
         } else s = await window.Live.get('computer/processes', { group: k, limit: String(APP_STEP), cursor: m.next });
       } catch { s = null; }
       m.busy = false;
@@ -1660,7 +1668,7 @@
       computer = applyHardware(raw);
       watchStream(raw);
       responsiveness?.(raw?.responsiveness, netViewer);
-      watchDisplayRecovery(raw?.display_recovery?.href);
+      if (stabilityWatch && stabilityWatch !== true) watchDisplayRecovery(raw?.display_recovery?.href);
       renderStability();
       if (raw && !raw.devices?.length && !devicesWatch) devicesWatch = window.Live.watch('home', null, {
         data(d) { homeDevices = d?.computer?.devices || []; renderDevices(computer || {}); },
@@ -1669,6 +1677,7 @@
       grafana = d.grafana || null;
       at = meta.at;
       renderHero(d);
+      requestAnimationFrame(() => { if (!scrollY && stabilityHost.getBoundingClientRect().top < innerHeight) startStability?.(); });
       if (previousGroups !== activeGroups().map(g => g.group).join('\n')) watchCharts();
       else {
         if (charts) paintCharts(false);
@@ -1714,22 +1723,25 @@
     });
   }
   renderStability();
-  watchDisplayRecovery();
   function earlyRank(k) {
     const r = firstRanks.get(k)?.result;
     const kind = r?.meta.viewer?.kind;
     return !computer && !offline() && kind === window.Live.viewerKind() && Array.isArray(r?.data?.items)
       ? formatRank(k, rankRows(r.data), APP_FIRST, kind) : [];
   }
-  for (const [k] of APPS) {
-    const pending = {};
-    firstRanks.set(k, pending);
-    pending.request = readRank(k, APP_FIRST + APP_STEP).then(r => {
-      if ([200, 304].includes(r.meta.status)) pending.result = r;
-      if (computer) appRedraw?.(); else if (pending.result) refresh();
-      return pending.result;
-    });
-  }
+  U.near(board.cards().find(card => card.dataset.key === 'apps'), () => {
+    ranksStarted = true;
+    for (const [k] of APPS) {
+      if (appMore[k].at) { appFill(k); continue; }
+      const pending = {};
+      firstRanks.set(k, pending);
+      pending.request = readRank(k, APP_FIRST).then(r => {
+        if ([200, 304].includes(r.meta.status)) pending.result = r;
+        if (computer) appRedraw?.(); else if (pending.result) refresh();
+        return pending.result;
+      });
+    }
+  });
   // 硬件小包：页面看得见时约每 5 秒取一次，只换 CPU 占用、内存和 CPU 温度这几行，不重取整包（M519）
   // 小包不带 rev，data 只来第一次；每读完一次都会来的是 link。
   window.Live.watch('computer/hardware', null, {
@@ -1936,7 +1948,9 @@
     exitGuardOld = !result?.data || result.meta?.source === 'copy' || result.meta?.status >= 400;
     drawExits();
   };
-  probeExits(); document.querySelector('.live-at')?.addEventListener('click', probeExits);
+  U.near(board.cards().find(card => card.dataset.key === 'network'), () => {
+    probeExits(); document.querySelector('.live-at')?.addEventListener('click', probeExits);
+  });
   function finishExitAnchor(target) {
     if (exitJump !== 'waiting' || !target) return;
     exitJump = 'queued';
