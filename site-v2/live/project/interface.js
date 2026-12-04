@@ -89,9 +89,9 @@ export async function mountInterface(id, host, words = html => html, { embedded 
     frame.classList.remove('is-scrollable');
     frame.removeAttribute('tabindex');
     status.hidden = false;
-    status.textContent = '加载中';
+    status.innerHTML = window.ProjectAdditions.readingHtml();
     full.removeAttribute('src');
-    showImage(full, original, imageFailed, () => { status.textContent = '正在重试'; });
+    showImage(full, original, imageFailed, () => { status.innerHTML = window.ProjectAdditions.readingHtml('正在重试'); });
     full.alt = label;
     caption.textContent = label;
     previous.disabled = index === 0;

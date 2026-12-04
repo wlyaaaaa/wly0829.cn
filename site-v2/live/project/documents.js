@@ -19,7 +19,7 @@ function connection() {
 
 // 项目正文确认是本人版（不是主动看的公开版、不是断连后的随站公开正文）：来访人卡留着位置（M1621）。
 // 项目摘要还在暖机、刚好连不上、页面在后台，都只影响什么时候去读，不把卡整块收起。
-// slot：这页给文档留了专门的卡（个人网站项目页的“来访人”），卡里用“加载中／正在重试”占位；别的项目页没有卡，读到了才放。
+// slot：有专门卡位的文档在等数时留细条；别的项目页读到了才放。
 function owner(state) {
   return state?.data != null && state.meta.source === 'net' && state.viewer.kind === 'owner' && !window.LiveView?.isPublic();
 }
@@ -34,13 +34,13 @@ export function mount(project, anchor, state, slot = false) {
     note?.remove();
     frame = size = route = list = current = waiting = note = loadedAt = timer = null;
   }
-  function showNote(text) {
+  function showNote(html) {
     if (!note) { note = document.createElement('p'); note.className = 'row__sub'; note.style.margin = '16px 0'; anchor.before(note); }
-    note.textContent = text;
+    note.innerHTML = html;
   }
   const loadedNote = () => {
     const time = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    return `页面载入于 ${time.format(loadedAt)}`;
+    return window.LiveUI.esc(`页面载入于 ${time.format(loadedAt)}`);
   };
   const shown = () => owner(state());
   const active = () => shown() && !state().offline && !document.hidden && navigator.onLine;
@@ -50,7 +50,7 @@ export function mount(project, anchor, state, slot = false) {
     if (waiting) { const request = waiting; waiting = null; request.abort(); }
     if (document.hidden) return;
     if (frame) showNote(loadedNote());
-    else if (slot && !absent || note) showNote('正在重试');
+    else if (slot && !absent || note) showNote(window.ProjectAdditions.readingHtml('正在重试'));
   }
 
   function address(raw, target) {
@@ -119,8 +119,7 @@ export function mount(project, anchor, state, slot = false) {
     waiting?.abort();
     const request = waiting = new AbortController();
     clearTimeout(timer); timer = null;
-    // 第一次读、手上还没有：卡里先写“加载中”，不让卡整块不见
-    if (slot && !absent && !frame && !note) showNote('加载中');
+    if (slot && !absent && !frame) showNote(window.ProjectAdditions.readingHtml());
     try {
       const fetchDoc = async raw => {
         const headers = target.token ? { 'X-Cockpit-Device': target.token } : {};
@@ -155,10 +154,11 @@ export function mount(project, anchor, state, slot = false) {
         timer = setTimeout(() => read(url), 60000);
       } else if (request === waiting) {
         clear();
-        // 后台说这个项目没有这份文档：收起，之后重读也不再先写“加载中”
+        // 后台说这个项目没有这份文档：收起，之后重读也不再留位。
         absent = error?.status === 404;
         if (error?.status !== 404 && error?.name !== 'AbortError' && active()) {
-          showNote('正在重试');
+          const { readingHtml, retryStatus } = window.ProjectAdditions;
+          showNote(readingHtml(retryStatus(new Date(Date.now() + 60000).toISOString())));
           timer = setTimeout(read, 60000);
         }
       }

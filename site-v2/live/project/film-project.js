@@ -32,7 +32,7 @@
       const previous = block.filmPage, next = previous + Number(button.dataset.page);
       if (next * size < rows.length) { draw(next); return; }
       if (!load) return;
-      button.disabled = true; button.textContent = '加载中';
+      button.disabled = true; button.textContent = '正在读';
       block.filmPage = next;
       if (!await load()) draw(previous);
     };
@@ -112,7 +112,7 @@
           const record = ctx.changeRow(row, start + i);
           return `<div class="${record.cls}">${record.html}</div>`;
         }).join('') || '<p>没有改动记录</p>'}</div>` });
-      else U.html(changes.viz, `<p>${ctx.changeIssue ? '正在重试' : '加载中'}</p>`, false);
+      else U.html(changes.viz, `<p>${window.ProjectAdditions.changeReadingHtml(ctx.changeIssue)}</p>`, false);
       more(detail, metrics);
       return [delivered, changes, detail];
     },

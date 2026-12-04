@@ -84,15 +84,19 @@
     return `${path}${path.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}${hash ? `#${hash}` : ''}`;
   };
   const enc = encodeURIComponent;
+  const { readingHtml, retryStatus } = window.ProjectAdditions;
   const missingText = state => window.ProjectAdditions?.readingStatus(state) || '待补读数';
   const missingMetric = (m = {}) => m.q === 'warming' ? '加载中' : m.read_error && m.refresh_seconds > 0 ? '正在重试' : '待补读数';
+  const metricMissingHtml = (m, text = missingMetric(m)) => readingHtml(text === '正在重试' ? retryStatus(m.nextAt) : text);
   function projectStatus(row, options) {
     if (['gray', 'off'].includes(row.level) && !row.why && !row.stale_text) {
       const at = row.read_error ? row.last_success_at || row.source_at : row.source_at || row.at;
       const cutoff = at && staleText({ ...row, stale: true }, at);
       if (row.read_error || !cutoff) {
         const why = U.isReadingCutoff(row.text) ? row.text : cutoff || missingMetric(row);
-        return U.status({ ...row, why }, options);
+        const status = U.status({ ...row, why }, options);
+        if (why === '加载中' || why === '正在重试') status.note = status.note.replace(why, metricMissingHtml(row, why));
+        return status;
       }
     }
     return U.status(row, options);
@@ -211,9 +215,9 @@
     if (m.value && typeof m.value === 'object') {
       const scalar = m.value.text ?? m.value.count ?? m.value.value;
       if (typeof scalar === 'number' || typeof scalar === 'string') return rawValue({ ...m, value: scalar, text: null });
-      const missing = missingMetric({ ...m, ...m.value }); return { html: `<span class="pj-none">${missing}</span>`, plain: missing, long: false };
+      const source = { ...m, ...m.value }, missing = missingMetric(source); return { html: `<span class="pj-none">${metricMissingHtml(source, missing)}</span>`, plain: missing === '待补读数' ? missing : '', long: false };
     }
-    if (m.value == null) return { html: `<span class="pj-none">${missingMetric(m)}</span>`, plain: '', long: false };
+    if (m.value == null) return { html: `<span class="pj-none">${metricMissingHtml(m)}</span>`, plain: '', long: false };
     if (['bytes', 'B', '字节'].includes(m.unit)) {
       const units = ['B', 'KB', 'MB', 'GB', 'TB'], power = m.value ? Math.min(4, Math.max(0, Math.floor(Math.log2(Math.abs(m.value)) / 10))) : 3;
       const n = num(m.value / 1024 ** power), unit = units[power];
@@ -674,7 +678,7 @@
   const isMore = (s) => s.id === 'more-data' || s.label === '更多数据';
   let proj = null, at = null, arts = null, artsState = null, projectViewer = 'public';
   let changeLog, changeHead, changeView, changeRead = 0, changeEpoch = 0, changeRefill = 0;
-  let activity, activityWatch, activityScope, audience = 0, changeIssue = '', correctionsWatch;
+  let activity, activityWatch, activityScope, activityRetryAt, audience = 0, changeIssue = '', correctionsWatch;
   const historyRanges = [['7d', '近 7 天'], ['30d', '近 30 天'], ['all', '全部']];
   const defaultChangeRange = custom?.changes?.range || (custom?.ownsChanges ? 'all' : '7d');
   let changeRange = defaultChangeRange, shownChangeRange = defaultChangeRange, artifactRange = '7d', localChanges = null;
@@ -721,7 +725,7 @@
   function softwareUnavailable(state) {
     const b = graphBlock('software-versions', '');
     b.group = b.key;
-    U.html(b.viz, `<p class="pj-note">${missingText(state)}</p>`, false);
+    U.html(b.viz, `<p class="pj-note">${readingHtml(missingText(state))}</p>`, false);
     return b;
   }
   function readAdditions(reads, watch) {
@@ -806,7 +810,7 @@
   async function retryPage(read, current, waiting) {
     let result = await read();
     while (current() && result?.again) {
-      waiting?.();
+      waiting?.(result);
       await result.again;
       if (!current()) return null;
       result = await read();
@@ -840,7 +844,7 @@
       try {
         while (replacement.next && replacement.items.length < loaded) {
           const current = () => read === changeRead;
-          const next = await retryPage(() => getChanges(replacement.next), current, () => publishChanges('正在重试'));
+          const next = await retryPage(() => getChanges(replacement.next), current, state => publishChanges(retryStatus(state.nextAt)));
           if (!current()) return;
           replacement = next?.meta?.status < 400 && extendChanges(replacement, changePacket(next));
           if (!replacement) { publishChanges(missingText(next)); return; }
@@ -878,15 +882,17 @@
         if (next === false && !activity.old) { activity = { ...activity, old: true }; if (!first) renderStrip(proj); }
         return;
       }
-      if (JSON.stringify(activity) === JSON.stringify(next)) return;
+      const retryAt = next === false ? meta?.nextAt : undefined;
+      if (JSON.stringify(activity) === JSON.stringify(next) && retryAt === activityRetryAt) return;
+      activityRetryAt = retryAt;
       activity = next; if (!first) renderStrip(proj);
     };
     // 订阅接收重读结果，get 复用首个请求。
     const subscription = activityWatch = window.Live.watch('projects', query, { data: show, link(state) {
-      if (state.offline || state.meta?.status >= 500) show(null, { ...state.meta, offline: state.offline });
+      if (state.offline || state.meta?.status >= 500) show(null, { ...state.meta, offline: state.offline, nextAt: state.nextAt });
     } });
-    reads.push(window.Live.get('projects', query).then(({ data, meta }) => {
-      if (activityWatch === subscription) show(data, meta);
+    reads.push(window.Live.get('projects', query).then(({ data, meta, nextAt }) => {
+      if (activityWatch === subscription) show(data, { ...meta, nextAt });
     }));
   }
   function changeRow(it, index) {
@@ -899,10 +905,10 @@
   async function loadChanges(b) {
     const cursor = changeLog?.next, epoch = changeEpoch, range = changeRange;
     if (!cursor || changeRefill || range !== shownChangeRange) return;
-    if (b) { b.page.disabled = true; U.html(b.page, '加载中', false); }
+    if (b) { b.page.disabled = true; U.html(b.page, '正在读', false); }
     try {
       const current = () => range === changeRange && epoch === changeEpoch && cursor === changeLog?.next && !changeRefill;
-      const result = await retryPage(() => getChanges(cursor, range), current, () => publishChanges('正在重试'));
+      const result = await retryPage(() => getChanges(cursor, range), current, state => publishChanges(retryStatus(state.nextAt)));
       if (!current()) return;
       const page = result?.meta?.status < 400 && changePacket(result);
       if (!page?.items?.length) {
@@ -938,14 +944,14 @@
     if (custom?.compactChangeNotes) {
       const summary = [esc(previousRange || ''), Number.isFinite(total) && `共 ${num(total)} 条`, cutoff && U.nowrap(`截至 ${historyStamp(cutoff)}`)].filter(Boolean);
       b.note.hidden = !summary.length && !status;
-      U.html(b.note, [summary.join(' · '), status && U.fieldHtml(status, { name: '改动记录', kind: projectViewer })].filter(Boolean).join('<br>'), false);
+      U.html(b.note, [summary.join(' · '), status && readingHtml(status, v => U.fieldHtml(v, { name: '改动记录', kind: projectViewer }))].filter(Boolean).join('<br>'), false);
       b.explain.hidden = !scope && !difference;
       U.html(b.explain, [scope, difference].filter(Boolean).map(esc).join('<br>'), false);
       return;
     }
     b.note.hidden = !count && !status && !cutoff && !scope;
     const summary = [esc(count), cutoff && U.nowrap(`数据截至 ${historyStamp(cutoff)}`)].filter(Boolean).join(' · ');
-    U.html(b.note, [summary, scope, difference, status && U.fieldHtml(status, { name: '改动记录', kind: projectViewer })].filter(Boolean).join('<br>'), false);
+    U.html(b.note, [summary, scope, difference, status && readingHtml(status, v => U.fieldHtml(v, { name: '改动记录', kind: projectViewer }))].filter(Boolean).join('<br>'), false);
   }
   function showArtifactCutoff(b) {
     if (!b || !artsState) return;
@@ -984,19 +990,19 @@
   async function loadArtifacts(b) {
     const generation = audience, cursor = arts?.next, label = b.page.innerHTML;
     if (!cursor) return;
-    b.page.disabled = true; U.html(b.page, '加载中', false);
+    b.page.disabled = true; U.html(b.page, '正在读', false);
     try {
       const current = () => generation === audience && cursor === arts?.next;
       const result = await retryPage(
         () => window.Live.get(`projects/${enc(id)}/artifacts${params.has('fixture') ? `-${enc(cursor)}` : ''}`, { cursor }), current,
-        () => { b.pageWaiting = true; U.html(b.page, '正在重试', false); showArtifactCutoff(b); });
+        () => { b.pageWaiting = true; showArtifactCutoff(b); });
       if (!current() || !sameViewer(result?.meta)) return;
       // 接着读到的一页：露出新来的头一批（这颗按钮只在已读到的都露完时才出）
       if (result?.meta?.status < 400 && Array.isArray(result.data?.items) && result.data.next !== cursor) { const before = b.groupSrc?.length || 0; arts = { ...result.data, items: [...arts.items, ...result.data.items] }; if (!artifactVersion && !b.artifactPager) { b.reveal ??= new Map(); b.reveal.set('', Math.max(0, before - (b.groupPreview || 0)) + (b.step || BATCH.rows)); } renderBoard(true); }
       else {
         const readAt = arts?.source_at || arts?.at, status = missingText(result);
         if (artifactVersion) b.versionFailed = status;
-        b.note.hidden = false; U.html(b.note, [status, readAt && `数据截至 ${esc(stamp(readAt))}`].filter(Boolean).join(' · '));
+        b.note.hidden = false; U.html(b.note, [readingHtml(status), readAt && `数据截至 ${esc(stamp(readAt))}`].filter(Boolean).join(' · '));
       }
     } finally { b.pageWaiting = false; showArtifactCutoff(b); b.page.disabled = false; U.html(b.page, label, false); }
   }
@@ -1023,7 +1029,7 @@
   const PAGE_NAMES = { '/': '首页', '/live/': '实况', '/skills/': '技能', '/projects/': '项目', '/rules/': '规则' };
   function pageRankRow(r) {
     const V = window.LiveProjectViz, partial = V.lower(r, 'opens');
-    return { key: r.page, name: r.title || r.name || PAGE_NAMES[r.page] || r.page, value: r.opens, text: r.opens == null ? missingMetric(r) : partial ? `至少 ${r.opens} 次` : undefined, sub: partial ? V.gap(r) : r.note, hue: 'blue' };
+    return { key: r.page, name: r.title || r.name || PAGE_NAMES[r.page] || r.page, value: r.opens, text: r.opens == null ? missingMetric(r) : partial ? `至少 ${r.opens} 次` : undefined, nextAt: r.nextAt, sub: partial ? V.gap(r) : r.note, hue: 'blue' };
   }
   async function loadGraph(b, m) {
     b.metric = m;
@@ -1042,7 +1048,7 @@
       if (!sameViewer(result?.meta) || !Array.isArray(result?.data?.items)) {
         b.chartLoaded = false;
         if (request.sourceAt && (!result?.meta || sameViewer(result.meta))) cutoff(request.sourceAt);
-        else b.viz.innerHTML = `<p class="pj-note">${missingText(result)}</p>`;
+        else b.viz.innerHTML = `<p class="pj-note">${readingHtml(missingText(result))}</p>`;
         balance(); return;
       }
       if (isStale(result.data)) staleAt ||= result.data.at || result.meta.at;
@@ -1285,7 +1291,7 @@
           const kind = isMore(s) ? 'kv' : 'figs';
           const b = block(s.id, kind), missing = !intro && !metrics.some(hasValue) && !s.hidden && !s.hidden_text;
           b.group = s.id; b.quiet = false;
-          if (missing) { if (!arrays.length && !s.items) { fill(b, { label: '', rows: [], empty: missingText() }, animate); b.quiet = true; into.push(b); } } else {
+          if (missing) { if (!arrays.length && !s.items) { fill(b, { label: '', rows: [], emptyHtml: readingHtml(missingText()) }, animate); b.quiet = true; into.push(b); } } else {
           // 卡里“最后一次发生”那一句有一句占了这张卡一半以上（至少两项），就只在卡底写一次；别的句子和不够一半的跟在各项下面，免得卡底一句被当成整张卡的
           const said = new Map(); for (const m of metrics) if (m.moment) said.set(m.moment, (said.get(m.moment) || 0) + 1);
           const [common = '', times = 0] = [...said].sort((a, b) => b[1] - a[1])[0] || [], moment = times > 1 && times * 2 > metrics.length ? common : '';
@@ -1351,7 +1357,7 @@
         const recentEmpty = beyondCutoff ? '待补读数' : '这段时间没有新成品';
         const empty = arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? artStatus : versionMore ? '加载中'
           : artifactVersion ? b.versionFailed || '这版没有改动记录' : artifactRange === 'all' ? '还没有产物' : recentEmpty;
-        const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : '';
+        const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : empty && readingHtml(empty, v => U.fieldHtml(metricText(v)));
         const label = artifactVersion ? `${artifactVersion} 规则改动` : (custom?.artifactLabel ?? (typeof custom?.artifactTitle === 'string' ? custom.artifactTitle : '成品'));
         const reportedTotal = artifactRange === 'all' ? arts?.total : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'];
         const total = beyondCutoff && artifactRange !== 'all' ? null : reportedTotal ??
@@ -1628,8 +1634,8 @@
   function commitsCell(cell) {
     const a = activity;
     const note = text => `<small class="pj-strip-note">${text}</small>`;
-    if (a === undefined) return note('加载中');
-    if (a === false) return custom?.quietCommitRetry && projectViewer === 'public' ? '' : note('正在重试');
+    if (a === undefined) return note(readingHtml());
+    if (a === false) return custom?.quietCommitRetry && projectViewer === 'public' ? '' : note(readingHtml(retryStatus(activityRetryAt)));
     if (!a) return id === 'agents' ? note('待补读数') : '';
     if (!a.commits.length) return '';
     const vals = a.commits.map(n => (typeof n === 'number' && Number.isFinite(n) ? n : null));
@@ -1758,9 +1764,9 @@
     if (cover) { cover.hidden = !d.cover; if (d.cover && cover.getAttribute('src') !== d.cover) cover.src = d.cover; }
   }
   function renderEmptyHero(text) {
-    hero.hidden = true; emptyHero.hidden = false; U.html(emptyHero, U.fieldHtml(text));
+    hero.hidden = true; emptyHero.hidden = false; U.html(emptyHero, readingHtml(text));
     $('pj-cover')?.remove();
-    U.html(part('head'), typeof text === 'object' ? U.fieldHtml(text) : U.head(text, { lamp: false }));
+    U.html(part('head'), readingHtml(text, v => typeof v === 'object' ? U.fieldHtml(v) : U.head(v, { lamp: false })));
     part('about').hidden = true;
     part('facts').hidden = true;
     part('links').hidden = true;
@@ -1854,13 +1860,13 @@
     if (first && emptyHero.hidden && !document.documentElement.classList.contains('live-public-paused')) {
       renderEmptyHero('加载中');
     }
-  }, 400);  // 数据慢时 0.4 秒内先写“加载中”，不让整页空着（原来要等 2.5 秒）
+  }, 400);  // 数据慢时先给读数留位。
   window.Live.watch(`projects/${enc(id)}`, null, window.Live.afterReady(lookReady, {
     data(raw, meta) {
       const viewer = meta.viewer?.kind || 'public';
       if (viewer !== projectViewer || !raw) {
         audience++; changeRead++; changeEpoch++; changeRefill = 0;
-        changeLog = changeHead = changeView = activity = undefined; changeIssue = '';
+        changeLog = changeHead = changeView = activity = activityRetryAt = undefined; changeIssue = '';
         localChanges = null;
         changeRange = shownChangeRange = defaultChangeRange; artifactRange = '7d';
         autoChanges = autoArtifacts = true;
@@ -1949,7 +1955,7 @@
       bar?.set(notFound ? { ...state, text: '刷新' } : state);
       if (disconnected !== state.offline) { disconnected = state.offline; if (proj && !first) { renderHero(proj); renderBoard(false); } }
       Light.offline(state.offline);
-      if (!proj && ['none', 'gone'].includes(state.phase)) {
+      if (!proj && (state.readFailed && !state.warming || ['none', 'gone'].includes(state.phase))) {
         clearTimeout(loading);
         if (!notFound) applyLook?.();
         renderEmptyHero(missingProject(state));
