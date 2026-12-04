@@ -72,7 +72,8 @@
     return '<wbr>' + keepWord(date + head) + (wordUnit.test(next) ? '<wbr>' : '') + tail;
   }
   const unitsFor = (el, html) => keepWords(el.closest('#needs') && html ? html.replace(needsDate, keepDate) : html);
-  const paintHTML = (el, html, fade) => U.html(el, unitsFor(el, html), fade);
+  // 状态句里“几秒后再读”的记号先换成会走字的那一段，再按词排（不然记号会被拆进好几个词块）。
+  const paintHTML = (el, html, fade) => U.html(el, unitsFor(el, typeof html === 'string' && window.LiveWait.hasAgainMark(html) ? window.LiveWait.againMarksHtml(html) : html), fade);
   let viewer = 'public', addressKind = 'public';
   const viewerKind = state => (state.viewer?.kind ?? state.meta?.viewer?.kind) === 'owner' ? 'owner' : 'public';
   function setViewer(state) {
@@ -414,15 +415,15 @@
     const text = `还有 ${n} ${unit} ›`;
     paintHTML(more, id === 'backups' ? `<span>${text}</span>` : text, more === parts[id].more);
   }
-  // 一块没有能用的数时写哪一句（M1568、M850），说法只用 project/AGENTS.md 那四种：首页请求失败或这块读失败写“正在重试”，
-  // 回包到了缺数（还在准备也算）写“待补读数”，都带实况客户端已安排的下一次几点再读；首页第一次还在路上的写“加载中”。
+  // 一块没有能用的数时写哪一句（M1568、M850），说法照 project/AGENTS.md：首页请求失败或这块读失败写“这次没读到”，
+  // 回包到了缺数（还在准备也算）写“待补读数”，都带实况客户端已安排的下一次再读（跟页顶同一个说法：“N 秒后再读”倒数，远了写几点）；首页第一次还在路上的写“加载中”。
   // arrived：首页回包到了没有（对话卡按这块有没有对象算）；why：后台给的原因，有就顶替“待补读数”
   function readStateText(d, arrived = !!d, why = '', failedText = U.againWord) {
     const failed = d?.read_error || lastState?.readFailed;
     if (!arrived && !failed && !lastState?.warming) return U.waitWord;
     // 只写还没到的那次：数据回调比状态回调先到时，手上的 nextAt 可能是上一轮的、已经过了
     const next = timed(lastState?.nextAt) && Date.parse(lastState.nextAt) > Date.now() ? lastState.nextAt : null;
-    return `${failed ? failedText : why || '待补读数'}${next ? ` · ${U.time(next)} 再读` : ''}`;
+    return `${failed ? failedText : why || '待补读数'}${next ? U.againMark(next, ' · ') : ''}`;
   }
   const chatsReadText = d => readStateText(d, !!d, '', '这次没读到');
   // 自动任务、备份这两张状态卡这块没数时标题下写哪一句（M850）：断线交回 emptyCard 写“这块没存下来，连上后补上。”，还在准备写“加载中”，
@@ -432,7 +433,7 @@
     if (d?.q === 'warming') return U.waitWord;
     const gap = String(U.fieldText(d?.gap ?? '', viewer) || '').trim();
     const why = gap && !/没读到|读不到|没读全|状态不明/.test(gap) && !U.isMissingText(gap) && !U.isCutoffNote(gap) ? gap : '';
-    return readStateText(d, arrived, why);
+    return readStateText(d, arrived, why, '这次没读到');
   }
   function emptyCard(id, d, readNotice = null) {
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';

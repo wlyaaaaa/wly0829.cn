@@ -14,7 +14,7 @@
   'use strict';
   const root = document.documentElement;
   // 等数、再读、读不到的样子在 live-wait.js（授权与状态页也用它），这里照用。
-  const { busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords } = window.LiveWait;
+  const { againSay, againMark, hasAgainMark, paintAgainMarks, busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords } = window.LiveWait;
 
   // 只改已经出页的字。原始数据、链接、按钮参数和表单值仍用来源的内容。
   const deviceNames = { 主: '台式机', 副: '笔记本' };
@@ -1408,7 +1408,7 @@
           const age = performance.now() - connWaitBorn, left = bannerRead.readFailed ? waitLeft(bannerRead.nextAt) : 0;
           const long = age >= WAIT_LONG && !!bannerRead.readFailed;
           wait.dataset.mode = left ? long ? 'long' : 'retry' : bannerRead.readFailed ? long ? 'long-again' : 'again' : 'read';
-          put(wait.querySelector('.wait__say'), left ? (long ? '读了 ' + waited(age) + '还没读到，' : '这次没读到，') + left + ' 秒后再读'
+          put(wait.querySelector('.wait__say'), left ? (long ? '读了 ' + waited(age) + '还没读到，' : '这次没读到，') + againSay(bannerRead.nextAt)
             : bannerRead.readFailed ? '正在再读' + bannerName : age >= WAIT_SLOW ? '还在读' + bannerName + '，已等 ' + waited(age) : '正在读' + bannerName);
           wait.querySelector('.wait__tail').hidden = !long;
           if (left && bar.dataset.until !== bannerRead.nextAt) {
@@ -1498,13 +1498,13 @@
       const left = (last?.readFailed || emptyWait) && !disconnected && !paused && last.meta?.source !== 'fixture' && waitLeft(last.nextAt);
       if (emptyWait && !left) return '';
       if (!left) return last?.readFailed && !readingLabel && !disconnected && !paused && label === pendingLabel ? '正在再读' : label;
-      return left + ' 秒后再读';
+      return againSay(last.nextAt);
     }
     function updatePending(fade = false) {
       clearTimeout(countdown);
       const text = pendingText();
       if (!busy) show(text, fade && text === label);
-      if (text.endsWith(' 秒后再读')) countdown = setTimeout(updatePending, waitTick(last.nextAt));
+      if (/秒后再读$| 再读$/.test(text)) countdown = setTimeout(updatePending, waitTick(last.nextAt));
     }
     const show = (text, fade = true) => {
       at.classList.toggle('is-pending-read', !paused && text === pendingLabel);
@@ -1644,6 +1644,8 @@
         cellsChanged = true;
       } else if (paintWaitWords(template.content)) cellsChanged = true;
     }
+    // 状态句里带着“几秒后再读”记号的（LiveWait.againMark），换成会走字的倒数。
+    if (hasAgainMark(next) && paintAgainMarks(template.content)) cellsChanged = true;
     function patch(parent, target) {
       const old = [...parent.childNodes].filter(n => !n.classList?.contains('row__detail') && !n.classList?.contains('row__receipt') && !n.classList?.contains('live-fallback-note'));
       const fresh = [...target.childNodes];
@@ -2228,7 +2230,7 @@
         const title = (card || el.closest('.dossier-card'))?.querySelector('.lb-card__title,.grp__name,:scope > h2');
         const ownTitle = fog.querySelector(':scope > :is(.fog__head,.part)') || el.querySelector(':scope > [data-keep]') || title;
         const namePart = ownTitle?.textContent.trim().includes(shownName) ? '' : shownName;
-        const until = left + ' 秒后再读', ageText = waited(age);
+        const until = againSay(state?.nextAt), ageText = waited(age);
         const text = left ? (namePart ? namePart + '：' : '') + (long ? '读了 ' + ageText + '还没读到，' : '这次没读到，') + until
           : failed ? '正在再读' + namePart : mode === 'slow' ? (namePart ? namePart + '：' : '') + '还在读，已等 ' + ageText : '正在读' + namePart;
         if (say.textContent !== text) say.textContent = text;
@@ -2398,5 +2400,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, againSay, againMark, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

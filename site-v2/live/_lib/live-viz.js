@@ -98,9 +98,15 @@
   function chartQuery(group, range, width) {
     return Number.isFinite(width) ? { group, range, points: Math.max(5, Math.min(4096, Math.round(width))) } : { group, range };
   }
+  // 图表要几个点按图实际排好的宽度算。还在等数时正文被雾盖着（display: none），先把雾的标记摘下量一下再装回，同一帧里做完，页面不闪。
   function chartWidth(host) {
-    const plots = host?.querySelectorAll('.chart__plot,.vz-tl__plot,.vz-bars__plot,.vz-share__ring') || [];
-    return Math.max(0, ...Array.from(plots, plot => plot.clientWidth));
+    if (!host) return 0;
+    const fogged = [host.closest('[data-read]'), ...host.querySelectorAll('[data-read]')].filter(Boolean).map(el => [el, el.getAttribute('data-read')]);
+    for (const [el] of fogged) el.removeAttribute('data-read');
+    const plots = host.querySelectorAll('.chart__plot,.vz-tl__plot,.vz-bars__plot,.vz-share__ring');
+    const width = Math.max(0, ...Array.from(plots, plot => plot.clientWidth));
+    for (const [el, was] of fogged) el.setAttribute('data-read', was);
+    return width;
   }
   function watchChart(resource, group, range, width, callbacks) {
     const measuredQuery = () => chartQuery(group, range, width());
