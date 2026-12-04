@@ -6,11 +6,14 @@ import json
 import os
 from pathlib import Path
 import re
+import ssl
 import runpy
 from shutil import copyfile
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 ORIGIN = "https://wly0829.cn/"
@@ -25,8 +28,16 @@ def read(path):
 
 
 def public(url):
-    with urlopen(Request(url, headers={"Cache-Control": "no-cache"}), timeout=30) as response:
-        return response.read()
+    for attempt in range(3):
+        try:
+            with urlopen(Request(url, headers={"Cache-Control": "no-cache"}), timeout=30) as response:
+                return response.read()
+        except (URLError, ssl.SSLEOFError) as error:
+            cause = error.reason if isinstance(error, URLError) else error
+            if not isinstance(cause, ssl.SSLEOFError) or attempt == 2:
+                raise
+            # 新连接被掐断常连着几秒，隔一会儿再试，免得三次挤在同一阵里。
+            time.sleep(10 * (attempt + 1))
 
 
 def version(html):
