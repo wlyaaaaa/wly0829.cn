@@ -236,13 +236,15 @@
   }
   function typePage(data) {
     const c = data.counts || {}, rows = list(data.works);
-    const active = rows.filter(row => row.group !== 'done' && row.group !== 'decided');
-    const past = rows.filter(row => !active.includes(row));
+    const improvements = data.id === 'improvements';
+    const active = improvements ? rows.slice(0, 3) : rows.filter(row => row.group !== 'done' && row.group !== 'decided');
+    const past = improvements ? rows.slice(active.length) : rows.filter(row => !active.includes(row));
     const work = (active.length || !retired(data.id) ? workRows(active, '这一类现在没有活') : '') + (past.length
-      ? `<details class="aw-past" data-fold-count="${past.length}"${active.length ? '' : ' open'}><summary class="aw-more-link">看这一类全部 ${rows.length} 件</summary>${workRows(past)}</details>` : '');
+      ? `<details class="aw-past"${improvements ? ' id="improvements-history"' : ''} data-fold-count="${past.length}"${active.length ? '' : ' open'}><summary class="aw-more-link">看这一类全部 ${rows.length} 件</summary>${workRows(past)}</details>` : '');
     if (retired(data.id)) {
       const descriptions = list(data.how_to?.description);
-      const note = descriptions.length === 1 ? U.fieldText(descriptions[0], audience).trim() : '';
+      const note = improvements ? '以前做的是收集 AI 和程序发现、其他类别不接的毛病和改进建议，核实后按件跟进。'
+        : descriptions.length === 1 ? U.fieldText(descriptions[0], audience).trim() : '';
       return `<section class="glass aw-hero aw-type-hero"><img alt="" src="${esc(ART[data.id] || hero)}" class="aw-art">
         <div class="aw-lead"><div class="aw-type-top"><h1>${field(data.title, '类型名称')}</h1></div>
         <p class="aw-warning"><b>这一类已经撤了，不再接新活；以前各轮的记录还能从原来的链接打开。</b></p></div></section>`
