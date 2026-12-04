@@ -3979,3 +3979,7 @@ window.PAGE_DATA = {
     }
   ]
 };
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #project-21 .picture-actions > a:last-child { translate: 0 -0.0625rem; }
+` }));
