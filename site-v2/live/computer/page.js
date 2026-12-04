@@ -1182,7 +1182,8 @@
       return [why, times].filter(Boolean).join('；') || '判断用的读数不全';
     };
     const unreadNote = g => { if (g.key === 'stutter') return stutterNote(g); const stamp = at(g); return stamp ? '最后读到 ' + esc(stamp) : '没有可用的上次记录'; };
-    const who = g => g.ai_fixing === true ? 'AI 已接手' : '还没有 AI 接手';
+    const who = g => U.issueHandling(g.handling, g.text).html;
+    const reported = new Set([...groups.confirmed, ...groups.review].map(g => g.key));
     const label = g => U.fieldHtml(g.name, { name: '检测分组' });
     // 已确认的那组写出是什么（用回包里同一句说明，如“防护状态：有防火墙配置未启用”），读到时刻和谁在处理放括号里；和安全页页顶同一种写法（M1010）
     const said = g => {
@@ -1197,7 +1198,7 @@
     const confirmed = groups.confirmed.map(g => g.key === 'network' ? networkLoss(g) : g).map(g => {
       const name = label(g), reason = said(g);
       const heading = g.key === 'protection'
-        ? `<a href="${esc(route('/live/security/') + '#grp-protection')}">${reason ? `${name}：<span style="display:inline-block;max-inline-size:100%;vertical-align:top">${U.withChevron(reason, true)}</span>` : U.withChevron(name)}</a>`
+        ? `<a id="attention-protection" href="${esc(route('/live/security/') + '#grp-protection')}">${reason ? `${name}：<span style="display:inline-block;max-inline-size:100%;vertical-align:top">${U.withChevron(reason, true)}</span>` : U.withChevron(name)}</a>`
         : name + (reason ? '：' + reason : '');
       return `${heading}（${[at(g) && esc(at(g)) + ' 读到', who(g)].filter(Boolean).join('，')}）`;
     });
@@ -1211,19 +1212,18 @@
       const stamp = archive && U.archiveStamp(archive.at);
       const reason = archive ? esc(stamp ? `最后读到 ${stamp}` : U.offlineCardText())
         : m?.read_error ? esc(U.collectionText('', { ...m, source_at: m?.at })) : unreadNote(m?.at ? { ...g, at: m.at } : g);
-      return [`${label(g)}（${reason}）`];
+      const handling = !reported.has(g.key) && who(g);
+      return [`${label(g)}（${[reason, handling].filter(Boolean).join('，')}）`];
     };
-    const you = U.you(addressKind);
     const review = groups.review.map(g => {
       const href = route('/live/security/') + '#grp-impersonation';
       // 说清是什么、要做什么：程序身份筛查找出的是没签名或路径不常见的程序，要确认不是冒充的。
       const screening = /impersonation/.test(g.key || '');
       const fields = [Number.isInteger(g.programs) && (screening ? `${g.programs} 个程序没签名或路径不常见，要确认不是冒充的` : `${g.programs} 个程序名`),
-        g.strong > 0 && `其中 ${g.strong} 个要尽快确认`, at(g) && `${at(g)} 读到`,
-        g.ai_fixing === true ? 'AI 在逐个核对'
-          : screening && g.strong === 0 ? `这些线索待核对，眼下不用${you}处理。`
-          : `下一步：交给 AI 逐个核对签名和安装位置，${you}不用自己查；现在还没有 AI 接手`].filter(Boolean);
-      return `<a href="${esc(href)}">${label(g)}${screening ? ' · ' + U.withChevron('看是哪几个') : ''}</a>（${esc(fields.join('；'))}）`;
+        g.strong > 0 && `其中 ${g.strong} 个要尽快确认`, at(g) && `${at(g)} 读到`].filter(Boolean).map(esc);
+      const handling = who(g);
+      if (handling) fields.push(handling);
+      return `<a${screening ? ' id="attention-impersonation"' : ''} href="${esc(href)}">${label(g)}${screening ? ' · ' + U.withChevron('看是哪几个') : ''}</a>${fields.length ? `（${fields.join('；')}）` : ''}`;
     });
     // M666：后台给了缺组 missing_readings 就照它写（两版都写出缺的组名），能对上分组的带上次读到的时刻。
     const givenMissing = Array.isArray(computer?.missing_readings) ? [...new Set(computer.missing_readings.map(g => sp(U.fieldText(g?.name ?? g)).trim()).filter(Boolean))] : null;
@@ -1538,7 +1538,8 @@
     const gap = gapText ? `<small class="row__sub">${U.fieldHtml(gapText, { name: '重启前可参考的信息' })}</small>` : '';
     const why = typeof d.why === 'string' && (d.missing_readings?.length || d.attention_summary?.unread?.length)
       ? d.why.replace(/^判断状态的读数不完整[，,。]?/, '') : d.why;
-    const note = U.status({ ...d, why, attention_count: null, gray_count: null }, { showZeroFixing: false }).note;
+    const handled = [...d.attention_summary?.confirmed || [], ...d.attention_summary?.review || [], ...d.attention_summary?.unread || []].some(g => g.handling);
+    const note = U.status({ ...d, why, attention_count: null, gray_count: null }, { showZeroFixing: false, showHandling: !handled }).note;
     const hardwareNote = computer && !offline() && publicationRevoked(hardware?.meta) ? `<span>${esc(publicationNote('电脑读数'))}</span>` : '';
     part('note').hidden = !(said || note || links || hardwareNote);
     U.html(part('note'), keepHeroWords(note + (said ? `<span>${U.fieldHtml(said, { name: '重启影响' })}</span>` : '') + gap) + links + hardwareNote);
