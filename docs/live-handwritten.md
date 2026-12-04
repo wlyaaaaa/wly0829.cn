@@ -44,6 +44,12 @@
 |---|---|---|---|
 | backups/page.js:294 | G、H 两盘的份数算的范围不一样：G 盘是热镜像，中转区（_staging）里还没归档的文件也一起数；H 盘冷备照规则不收中转区，另外还数了手机恢复包、留存包这些 G 盘这一格没算进来的文件。所以两边份数不一样，不等于 H 盘少备了；H 盘备没备全，看它那一格的状态。 | 两盘计数口径和核对状态 | PCConfig `tools/Invoke-CoreRecoveryMaintenance.ps1:1296–1311`、`tools/PersonalReplica.Cold.ps1:206–213、246–252` 的 H 冷备排除规则，`tools/remote-computer-mcp/public_dashboard_storage.py:303–318、1287–1307` 的两盘份数汇总 |
 
+## 自动任务（`site-v2/live/automation/`）
+
+| 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
+|---|---|---|---|
+| work.js:246 | 主动改进（已撤）“怎么干”卡：“以前做的是接 AI 和程序递来、别的类都不管的毛病和可改进处，由 AI 核实后一件件跟进。” | 这一类撤掉以前管什么 | PCConfig `tools/remote-computer-mcp/automation/how_to_copy.py` 主动改进那几句；这一类已撤、原句不再变，只有它恢复或改了范围才跟着改 |
+
 ## 安全（`site-v2/live/security/`）
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |

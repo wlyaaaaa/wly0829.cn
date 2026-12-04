@@ -243,7 +243,7 @@
       ? `<details class="aw-past"${improvements ? ' id="improvements-history"' : ''} data-fold-count="${past.length}"${active.length ? '' : ' open'}><summary class="aw-more-link">看这一类全部 ${rows.length} 件</summary>${workRows(past)}</details>` : '');
     if (retired(data.id)) {
       const descriptions = list(data.how_to?.description);
-      const note = improvements ? '以前做的是收集 AI 和程序发现、其他类别不接的毛病和改进建议，核实后按件跟进。'
+      const note = improvements ? '以前做的是接 AI 和程序递来、别的类都不管的毛病和可改进处，由 AI 核实后一件件跟进。'
         : descriptions.length === 1 ? U.fieldText(descriptions[0], audience).trim() : '';
       return `<section class="glass aw-hero aw-type-hero"><img alt="" src="${esc(ART[data.id] || hero)}" class="aw-art">
         <div class="aw-lead"><div class="aw-type-top"><h1>${field(data.title, '类型名称')}</h1></div>
