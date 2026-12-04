@@ -200,7 +200,7 @@
       const retry = !issue && (Object.hasOwn(t, 'scheduled_retry_at') ? t.scheduled_retry_at
         : t.handling?.state === 'retry' && t.handling.next_at);
       const retryNote = retry && !U.offline?.() && Date.parse(retry) > Date.parse(now)
-        ? `<small>${esc(U.time(retry))} 会自己再跑一次，先不算要处理</small>` : '';
+        ? `<small>${esc(`${U.date(retry) === U.date(now) ? '' : `${U.date(retry)} `}${U.time(retry)}`)} 会自己再跑一次，先不算要处理</small>` : '';
       const issueDot = failed ? confirmedFailure(t) ? 'warn' : 'failed' : issue ? 'warn' : '';
       const oldAt = Number.isFinite(Date.parse(t.last_read_at)) ? stamp(t.last_read_at) : '';
       const oldNext = oldAt && Number.isFinite(Date.parse(t.last_read_next_at)) ? `原定 ${nextAt(t.last_read_next_at)}（${oldAt} 的数）` : '';
