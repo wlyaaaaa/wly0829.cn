@@ -330,7 +330,7 @@
     const currentText = hasCurrent
       ? n(current.current, current, 'current', stale ? '上次采到时在干的主对话' : U.offline?.() ? '断开前在干的主对话' : '此刻在干的主对话') +
         (currentAt && (stale || !b) ? ` · ${U.nowrap(`${currentAt} 的数`)}` : '')
-      : lastAt ? U.nowrap(`上次采到时在干的主对话 ${last[1]} 个 · ${lastAt} 的数`) : '';
+      : lastAt ? U.nowrap(`上次采到时同时在干（含帮手） ${last[1]} 个 · ${lastAt} 的数`) : '';
     readingMerged = !hasCurrent && !!lastAt || stale && !!currentText;
     const holes = b && Array.isArray(current?.coverage_gaps) ? current.coverage_gaps.filter(g => Number.isFinite(Date.parse(g?.from)) && Number.isFinite(Date.parse(g?.to))) : [];
     const lastHole = holes.reduce((a, g) => !a || Date.parse(g.to) > Date.parse(a.to) ? g : a, null);
