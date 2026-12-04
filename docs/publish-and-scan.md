@@ -52,7 +52,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 ## 发布前浏览器检查
 
-发布前用浏览器核直达路由、自定义 404、键盘导航、电脑和手机无横向溢出、控制台无错。驾驶舱等分本人版和公开版的页面，用本人默认 Chrome 的新标签页核本人版，检查首屏、下一屏和实时数据，用完关闭本任务标签页；无头浏览器只检查公开版。授权与状态页同时核与驾驶舱的联动，不代本人提交授权、解锁或锁屏。本人只用截图报界面毛病时，修的人看原图，先从前端查；本人点明是数据问题，沿该读数查接口和来源。试「等你的事」的按钮用隔离登记，正式登记只写真事。预看页面用 PCConfig 的合成预览 `tools/remote-computer-mcp/preview_live.py`（另起空的运行目录，只有读口），本仓库 `tools/preview_site.py --upstream-port <它的端口>` 接上就是合成数据的页面；验写回只能在 PCConfig 后台测试的隔离实例里验（`tools/remote-computer-mcp/test_public_access_http.py`），写回怎么走见 PCConfig `docs/runtime/dashboard-api-contract.md`「事项办理 /computer-access/api/cockpit/actions」。
+发布前用浏览器核直达路由、自定义 404、键盘导航、电脑和手机无横向溢出、控制台无错。驾驶舱等分本人版和公开版的页面，用本人默认 Chrome 的新标签页核本人版，检查首屏、下一屏和实时数据，用完关闭本任务标签页；无头浏览器只检查公开版。授权与状态页同时核与驾驶舱的联动，不代本人提交授权、解锁或锁屏。本人只用截图报界面毛病时，修的人看原图，先从前端查；本人点明是数据问题，沿该读数查接口和来源。试「等你的事」的按钮用隔离登记，正式登记只写真事。预看页面用 PCConfig 的合成预览（怎么起见 PCConfig `tools/remote-computer-mcp/README.md`「实况合成事实开发实例」，只有读口），本仓库 `tools/preview_site.py --upstream-port <它打印的端口>` 接上后，实况页从这个本机测试实例读数；验写回只能在 PCConfig 后台测试的隔离实例里验（`tools/remote-computer-mcp/test_public_access_http.py`），写回怎么走见 PCConfig `docs/runtime/dashboard-api-contract.md`「事项办理 /computer-access/api/cockpit/actions」。
 构建会打印站内页面死链的出处文件和原链接，并把清单写到本地 `.build-receipt.json` 的 `page_link_warnings`。发现退役或改址遗留的链接时，按[撤页或改址](update.md#加页改名撤页或改址)处理。页面死链仅提示，资源、按钮和公开底线按原检查处理。选页预演会识别目标实况页自己的页面脚本生成的固定区块锚点。
 目录路由的 canonical、Open Graph 和 sitemap 地址核对为实际返回 200 的尾斜杠网址。
 新版普通公开页由组装器写入 canonical 和 Open Graph 正式地址（目录页保留尾斜杠、内容页保留 `.html`）；404 保持 noindex 且不加 canonical，站点所有权验证文件照常发布但不进 sitemap。
