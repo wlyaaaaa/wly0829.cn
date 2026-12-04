@@ -11,7 +11,7 @@ window.PROJECT_CONFIG = {
   "buttonArt": {
     "分块页实况牌匾": ["live-project-v4.compressed.webp", "12.3986rem"],
     "看实况 · 装的是哪版": ["live-installed-v3.compressed.webp", "13.6919rem"],
-    "看本项目实况": ["cover-live-v2.webp", "13.2rem"],
+    "看本项目实况": ["cover-live-v3.webp", "11.58rem"],
     "去〔桌面换模型〕": [
       "button-01.compressed.webp",
       "12rem"

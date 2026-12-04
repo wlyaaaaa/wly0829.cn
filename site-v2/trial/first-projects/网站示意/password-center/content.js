@@ -11,7 +11,7 @@ window.PROJECT_CONFIG = {
   "buttonArt": {
     "去〔备份与恢复〕（分块首格）": ["button-02-02.compressed.webp", "6.75rem"],
     "回〔密码中心〕项目页（限时通行证）": ["button-01-01.compressed.webp", "23rem"],
-    "去〔AI 百工谱〕项目页（限时通行证）": ["button-02-03.compressed.webp", "11.7rem"],
+    "去〔AI 百工谱〕项目页（限时通行证）": ["pass-agents-v2.webp", "15.04rem"],
     "去〔四把钥匙〕（限时通行证）": ["button-01-04.compressed.webp", "24.5rem"],
     "去〔密码取用〕技能页（限时通行证）": ["button-01-02.compressed.webp", "22rem"],
     "去〔手机密码库〕（限时通行证）": ["button-01-06.compressed.webp", "20rem"],
@@ -877,7 +877,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "限时通行证-04",
-      "buttonArea": [4.8, 7, 28],
+      "buttonArea": [4.8, 9.1, 28],
       "title": "人不在电脑前也收得回",
       "image": "assets/限时通行证-04-v3.webp",
       "width": 1774,
