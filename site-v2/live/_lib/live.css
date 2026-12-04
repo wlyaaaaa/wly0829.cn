@@ -828,6 +828,14 @@ span[data-read] > .fog, [data-read] > span.fog { display: inline; }
 @keyframes wait-glide { from { transform: translateX(-70%); } to { transform: translateX(210%); } }
 .wait:is([data-mode="retry"], [data-mode="long"]) .wait__track > i { animation: none; width: 0; background: #a5a198; }
 .wait[data-mode="long"] .wait__track > i { background: linear-gradient(90deg, #ffd38a, #f2a33a); }
+.wait:is([data-mode="retry"], [data-mode="long"]) .wait__track { background: rgb(20 20 19 / .13); }
+.wait:is([data-mode="retry"], [data-mode="long"]) .wait__track > i { min-width: 10px; }
+.wait--cell { display: inline-flex; flex-wrap: nowrap; gap: 5px; font: inherit; color: inherit; vertical-align: baseline; white-space: nowrap; }
+.wait--cell .wait__track { width: 34px; height: 3px; }
+.wait--cell[data-mode="again"] .wait__track > i { background: linear-gradient(90deg, transparent, #8d8980 58%, transparent); }
+.fog__text.grp__fog:has(.wait--cell) { filter: none; }
+.page--chats #active[data-read] { padding: 15px 23px; border: 1px solid rgb(20 20 19 / .07); border-radius: 22px; background: rgb(255 255 255 / .46); }
+.page--computer:has(.live-conn__row.is-reading-live .wait__say) #hero .fog__stage .wait > :not(.wait__track) { display: none; }
 .wait[data-mode="long-again"] .wait__track > i { background: linear-gradient(90deg, transparent, #f2a33a 55%, transparent); }
 .wait--quiet > .wait__track, .wait--hush > .wait__track { width: min(96px, 100%); }
 .wait--hush > :not(.wait__track) { display: none; }

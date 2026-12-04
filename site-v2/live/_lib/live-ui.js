@@ -1319,7 +1319,7 @@
   // 连上后灯变绿、写“已连上”，右边的画照样在，约 2 秒后收走这一行；卡里没别的事就整张收起。
   // 页面原来的提醒列表（#notices）整个搬进这张卡，各条照旧由各页自己画、按钮和跳转不变；配对失效的说明也放成一行。
   const CONN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M19.47 11.35A7.5 7.5 0 1 1 15.17 5.2"/><path d="M19.16 7.06 16.07 .66 12.27 8.82Z" fill="currentColor" stroke-width=".8"/></svg>';
-  let connBack = 0, connNow = 'online', connWaitBorn, connWaitTick, homeRead;
+  let connBack = 0, connNow = 'online', connWaitBorn, connWaitTick, bannerRead, bannerName;
   const pillHooks = new Set();   // 页眉读数按钮和连接条用同一份主读口状态
   const connStage = () => document.querySelector?.('body.page--live main.stage');
   const connFit = card => {
@@ -1346,7 +1346,7 @@
   }
   { const init = () => { const stage = connStage(); if (stage) connCard(stage); };
     if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', init, { once: true }); else init(); }
-  function connection(state, homeState = false) {
+  function connection(state, primary = '') {
     const stage = connStage();
     if (!stage) return;
     const card = connCard(stage), rows = card.querySelector('.live-conn__rows');
@@ -1370,10 +1370,11 @@
     document.body.classList.toggle('has-live-reading', !!c.connected);
     if (c.stage !== connNow) { connNow = c.stage; for (const hook of pillHooks) hook(c); }
     clearTimeout(connWaitTick);
-    if (homeState) homeRead = state;
-    const pending = homeRead && homeRead.data == null && !homeRead.publicPaused && !c.homePublication &&
-      !['lost', 'off', 'paused'].includes(c.stage) && (c.stage === 'loading' || c.stage === 'retrying' || homeRead.readFailed);
-    if (homeRead?.data != null) connWaitBorn = undefined;
+    if (primary) { bannerRead = state; bannerName = primary === true ? '实况' : primary; }
+    const pending = bannerRead && bannerRead.data == null && !bannerRead.publicPaused && !c.homePublication &&
+      !bannerRead.meta?.publicationRevoked && !bannerRead.meta?.withdrawn &&
+      !['lost', 'off', 'paused'].includes(c.stage) && (c.stage === 'loading' || c.stage === 'retrying' || bannerRead.readFailed);
+    if (bannerRead?.data != null) connWaitBorn = undefined;
     if (pending || c.homePublication || ['loading', 'retrying', 'lost', 'off'].includes(c.stage)) {
       clearTimeout(connBack); connBack = 0;
       if (!link) {
@@ -1383,7 +1384,7 @@
       }
       for (const el of [card, link]) { el.classList.remove('is-closing'); el.style.height = ''; }
       link.classList.remove('is-back');
-      link.dataset.stage = c.homePublication ? 'publication' : pending ? homeRead.readFailed ? 'retrying' : 'loading' : c.stage;
+      link.dataset.stage = c.homePublication ? 'publication' : pending ? bannerRead.readFailed ? 'retrying' : 'loading' : c.stage;
       const say = link.querySelector('b');
       if (pending) {
         connWaitBorn ??= performance.now();
@@ -1392,18 +1393,18 @@
           '<span class="wait wait--ribbon">' + waitLamp + '<span class="wait__words"><span class="wait__say"></span><small class="wait__tail" hidden>不用刷新，读到了自动补上</small></span>' + waitTrack + '</span>';
         const wait = say.firstElementChild, bar = wait.querySelector('.wait__track > i');
         const tick = () => {
-          const age = performance.now() - connWaitBorn, left = homeRead.readFailed ? waitLeft(homeRead.nextAt) : 0;
-          const long = age >= WAIT_LONG && !!homeRead.readFailed;
-          wait.dataset.mode = left ? long ? 'long' : 'retry' : homeRead.readFailed ? long ? 'long-again' : 'again' : 'read';
+          const age = performance.now() - connWaitBorn, left = bannerRead.readFailed ? waitLeft(bannerRead.nextAt) : 0;
+          const long = age >= WAIT_LONG && !!bannerRead.readFailed;
+          wait.dataset.mode = left ? long ? 'long' : 'retry' : bannerRead.readFailed ? long ? 'long-again' : 'again' : 'read';
           put(wait.querySelector('.wait__say'), left ? (long ? '读了 ' + waited(age) + '还没读到，' : '这次没读到，') + left + ' 秒后再读'
-            : homeRead.readFailed ? '正在再读实况' : age >= WAIT_SLOW ? '还在读实况，已等 ' + waited(age) : '正在读实况');
+            : bannerRead.readFailed ? '正在再读' + bannerName : age >= WAIT_SLOW ? '还在读' + bannerName + '，已等 ' + waited(age) : '正在读' + bannerName);
           wait.querySelector('.wait__tail').hidden = !long;
-          if (left && bar.dataset.until !== homeRead.nextAt) {
-            bar.dataset.until = homeRead.nextAt;
+          if (left && bar.dataset.until !== bannerRead.nextAt) {
+            bar.dataset.until = bannerRead.nextAt;
             bar.style.transition = 'none'; bar.style.width = '0%'; void bar.offsetWidth;
-            bar.style.transition = 'width ' + (Date.parse(homeRead.nextAt) - Date.now()) + 'ms linear'; bar.style.width = '100%';
+            bar.style.transition = 'width ' + (Date.parse(bannerRead.nextAt) - Date.now()) + 'ms linear'; bar.style.width = '100%';
           } else if (!left && bar.dataset.until) { delete bar.dataset.until; bar.removeAttribute('style'); }
-          connWaitTick = setTimeout(tick, 1000);
+          connWaitTick = setTimeout(tick, left ? waitTick(bannerRead.nextAt) : 1000);
         };
         tick();
       } else {
@@ -1489,7 +1490,7 @@
       clearTimeout(countdown);
       const text = pendingText();
       if (!busy) show(text, fade && text === label);
-      if (text.endsWith(' 秒后再读')) countdown = setTimeout(updatePending, 1000);
+      if (text.endsWith(' 秒后再读')) countdown = setTimeout(updatePending, waitTick(last.nextAt));
     }
     const show = (text, fade = true) => {
       at.classList.toggle('is-pending-read', !paused && text === pendingLabel);
@@ -1618,6 +1619,19 @@
     const first = el._html === undefined;
     const template = document.createElement('template');
     template.innerHTML = next;
+    let cellsChanged = false;
+    if (typeof next === 'string' && /加载中|正在重试/.test(next) && document.body?.matches?.('.page--live') && !projectRead()) {
+      const narrow = el.matches?.('#laptop-state,#laptop-hardware,#laptop-system');
+      const parts = narrow ? template.content.textContent.split('·').map(s => s.trim()) : [next.trim()];
+      if ((narrow || el.matches?.(smallWaitNodes)) && parts.every(s => smallWaitWords.test(s))) {
+        template.innerHTML = waitCell(parts.find(s => s.startsWith('正在重试')) || parts[0], narrow ? '笔记本读数' : '');
+        cellsChanged = true;
+      } else {
+        const cells = el.matches?.('#laptop-apps') ? ',td[colspan]' : el.matches?.('#laptop-notes') ? ',li'
+          : el.closest?.('.page--laptop [data-metric]') ? ',strong' : '';
+        for (const node of template.content.querySelectorAll(smallWaitNodes + cells)) if (replaceSmallWait(node)) cellsChanged = true;
+      }
+    }
     function patch(parent, target) {
       const old = [...parent.childNodes].filter(n => !n.classList?.contains('row__detail') && !n.classList?.contains('row__receipt') && !n.classList?.contains('live-fallback-note'));
       const fresh = [...target.childNodes];
@@ -1640,7 +1654,7 @@
       old.slice(fresh.length).forEach(n => n.remove());
     }
     if (first) {
-      el.innerHTML = next;
+      el.innerHTML = cellsChanged ? template.innerHTML : next;
       showDeviceNames(el);
     } else {
       showDeviceNames(template.content);
@@ -2148,7 +2162,24 @@
   const WAIT_DELAY = 2500, WAIT_SLOW = 10000, WAIT_LONG = 60000;
   const waitTrack = '<span class="wait__track" aria-hidden="true"><i></i></span>';
   const waitLamp = '<span class="wait__lamp" aria-hidden="true"></span>';
+  const smallWaitWords = /^(?:加载中|正在重试)[…]*$/;
+  const smallWaitNodes = '.vz-none,.vz-wait,.grp__fog,.laptop-keep,.laptop-missing,.row__meta';
+  const projectRead = () => /^\/live\/project(?:\/|$)/.test(location.pathname);
+  function waitCell(text, name = '', named = false) {
+    if (!smallWaitWords.test(text)) return esc(text);
+    const retry = text.startsWith('正在重试');
+    return '<span class="wait wait--cell" data-mode="' + (retry ? 'again' : 'read') + '" role="status" aria-label="' +
+      esc(name + (retry ? '等下一次读' : '正在读')) + '">' + (named ? esc(name) + ' ' : '') + waitTrack + '</span>';
+  }
+  function replaceSmallWait(node) {
+    if (node.children.length || !smallWaitWords.test(node.textContent.trim())) return;
+    node.removeAttribute('aria-label');
+    node.innerHTML = waitCell(node.textContent.trim());
+    return true;
+  }
   const waitLeft = at => Math.max(0, Math.ceil((Date.parse(at || '') - Date.now()) / 1000)) || 0;
+  // 页眉和卡片按同一次读取时刻的秒界跳字。
+  const waitTick = at => (Math.max(0, Date.parse(at || '') - Date.now()) % 1000 || 0) + 24;
   const waited = ms => {
     const sec = Math.floor(ms / 1000), min = Math.floor(sec / 60), rest = sec % 60;
     return !min ? sec + ' 秒' : min + (rest ? ' 分 ' + rest + ' 秒' : ' 分钟');
@@ -2168,13 +2199,14 @@
       }
     };
     paintLabels('idle');
-    // 快讯页启动时会由读口整块重画；只跟到第一份正文，或到这次启动的读取时限。
+    // 快讯页在首轮读取期间会整块重画，也会暂时收掉占位。只在启动读取的时限内更新。
     const tape = document.getElementById('tp-root');
     if (tape) {
       const deadline = performance.now() + WAIT_DELAY;
       const startOnly = new MutationObserver(() => {
         const holder = tape.querySelector('.tp-placeholder');
-        if (!holder) return startOnly.disconnect();
+        if (!holder) return;
+        for (const cell of tape.querySelectorAll('.tp-head__side > span')) replaceSmallWait(cell);
         if (holder.textContent.trim() === '加载中') holder.innerHTML = miniWait(performance.now() < deadline ? 'idle' : 'read');
       });
       startOnly.observe(tape, { childList: true });
@@ -2182,6 +2214,7 @@
     }
     setTimeout(() => {
       paintLabels('read');
+      for (const node of document.querySelectorAll(smallWaitNodes)) replaceSmallWait(node);
       for (const el of document.querySelectorAll('.wait--mini[data-mode="idle"]')) el.dataset.mode = 'read';
     }, WAIT_DELAY);
     const label = document.querySelector('#chat-loading[aria-label="加载中"]');
@@ -2240,7 +2273,7 @@
         bar.style.transition = 'width ' + (Date.parse(filled) - Date.now()) + 'ms linear';
         bar.style.width = '100%';
       } else if (!left && filled) { filled = ''; bar.removeAttribute('style'); }
-      timer = setTimeout(paint, mode === 'idle' ? Math.max(1, WAIT_DELAY - age) : 1000);
+      timer = setTimeout(paint, mode === 'idle' ? Math.max(1, WAIT_DELAY - age) : left ? waitTick(state?.nextAt) : 1000);
     }
     function show(next, say, label = displayName(), template = inner) {
       if (next === 'gone') {
@@ -2397,5 +2430,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
+  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, waitCell, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote };
 })();
