@@ -1264,7 +1264,7 @@
     }) : groups.unread.flatMap(unread);
     const known = computer?.attention_count != null || computer?.attention_groups != null || computer?.attention_summary || !!givenMissing?.length;
     const lines = [`<b>已确认异常 ${confirmed.length} 组</b>${confirmed.length ? ' · ' + confirmed.join('；') : ''}`,
-      lacking.length && `还有 ${lacking.length} 项待补读数（${lacking.join('、')}）`,
+      lacking.length && `还有 ${lacking.length} 项待补读数 · ${lacking.map((item, i) => `<span style="display:inline-block;max-inline-size:100%;vertical-align:top">${item}${i < lacking.length - 1 ? '、' : ''}</span>`).join('')}`,
       review.length && `<b>需核实 ${review.length} 组</b> · ${review.join('、')}`].filter(Boolean);
     part('count').hidden = !known;
     U.html(part('count'), known ? lines.map(line => `<span style="flex-basis:100%">${keepHeroWords(line)}</span>`).join('') : '');
