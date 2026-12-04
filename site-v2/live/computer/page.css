@@ -136,6 +136,15 @@
 .page--computer .card--machine.is-unread .card__glass, .page--computer .card--machine.is-unread .card__body { min-height: 0; }
 .page--computer .card--machine.is-unread .card__body { width: auto; padding: 22px 32px; }
 .page--computer .weave-card__head { align-items: center; }
+/* 织锦的光沿卡顶飘，淡出在曲线和读数区之前。 */
+.page--computer #weave-card > .card__glow {
+  mask-image: linear-gradient(#000, transparent 44px);
+  opacity: .65;
+}
+.page--computer #weave-card > .card__glow > .glow {
+  transform: translate(18%, -23px) scaleY(.12);
+  transform-origin: top;
+}
 .page--computer .weave-card__head .seg { margin-left: auto; }
 .page--computer .weave-card__head .seg [data-range] { transition-property: color; }
 
