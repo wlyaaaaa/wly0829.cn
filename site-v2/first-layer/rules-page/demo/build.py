@@ -176,10 +176,9 @@ def common_cases(public, owner, release):
 # 改写表是本机私有输入（site-v2/配置/规则公开改写.json，不进公开仓库）：
 #   {"替换": [{"old": 原词组, "new": 公开说法, "file": 可选，只改这一页}], "收起的词": [不对外点名的词]}
 #   旧格式（只有一个列表、每行带 file）照旧可用。
-# 1. 先按“替换”换掉确定的词组（每一处都换），能只改一处的只改那一处；
-# 2. 换完仍带“收起的词”的句子（以。！？；为界，加粗、行内代码、链接不拆开）从公开稿拿掉，整段空了就整段拿掉；
-# 3. 写着全局通用句的那一段（第一层边界本身）换完仍带收起的词时，公开稿只留开头的加粗小标题和这句通用句（兜底；
-#    平时由改写表把这一段改成不点名的说法，其余句子照原文放出）。
+# 1. 讲怎么保护私事的第一层边界段落，公开稿只留开头的加粗小标题和全局通用句，不逐词改写；
+# 2. 其余段落按“替换”换掉确定的词组（每一处都换），能只改一处的只改那一处；
+# 3. 换完仍带“收起的词”的句子（以。！？；为界，加粗、行内代码、链接不拆开）从公开稿拿掉，整段空了就整段拿掉。
 # 本人稿不经过这里，原样给配对设备。
 GENERIC = "公开版按实际情况说明事项的进展和结果。部分个人细节只在本人版显示。"
 SENTENCE_END = re.compile(r"[。！？；](?:[」”’）)]*)")
@@ -269,6 +268,13 @@ def public_line(line, pattern):
 
 
 def public_source(source, output, policy):
+    if output == "topic-privacy-data.html":
+        def summarize(match):
+            new = match[1] + " " + GENERIC
+            REWRITE_RESULTS.append(dict(file=output, old=match[0], new=new, occurrences=1, kind="收起句子"))
+            return new
+
+        source = re.sub(r"^(\*\*[^*\n]+\*\*).*" + re.escape(GENERIC) + r".*$", summarize, source, flags=re.M)
     for row in policy["replace"]:
         if row.get("file") not in (None, output):
             continue
@@ -288,9 +294,6 @@ def public_source(source, output, policy):
             result.append("" if pattern.search(line) else line)
             continue
         new, changed = public_line(line, pattern)
-        if changed and GENERIC.split("。")[0] in line:
-            label = re.match(r"^(\s*(?:[-*+]\s+)?)(\*\*[^*]+\*\*)?", line)
-            new = (label.group(1) or "") + ((label.group(2) + " ") if label.group(2) else "") + GENERIC
         if changed:
             REWRITE_RESULTS.append(dict(file=output, old=line, new=new, occurrences=1, kind="收起句子"))
         if changed and not new.strip():
