@@ -2,6 +2,8 @@
 
 从首屏判断台式机稳不稳、连不连得上、谁在占资源，再往下看对应读数和详情。
 
+电脑总览、硬件读数、近 5 分钟响应、稳定性、屏幕恢复、占用排行各自开读；已读到的部分沿用自己那份采时。（SPEED1204）
+
 共用要求见[仓库规则](../../../AGENTS.md)、[产品与内容合同](../../../docs/design/panel-content-contract.md#public-content-gate)、[布局与交互](../../../docs/design/layout-and-interaction.md#实况入口和本人操作)和[本机私有内容规则](../../../docs/design/private-content-rules.md#网站项目私有内容规则)（存在时）。
 
 ## 已定（照做，不再问本人）

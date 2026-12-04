@@ -332,14 +332,70 @@
         doneRead.set({ ...state, phase: state.phase === 'gone' ? 'gone' : 'none' });
       } else if (Array.isArray(state.data?.items)) { disclosure.hidden = false; doneRead.done(false); }
     }
-    let baseStatus, recentStatus, history;
+    const live = window.Live, query = { limit: 20, window: '30d' };
+    const nextOf = d => d.has_more === false ? null : d.next ?? null;
+    const freshPaging = () => ({ items: [], next: null, pending: false, shown: query.limit });
+    let baseStatus, recentStatus, history, paging = freshPaging(), replaced = false;
+    const pageError = document.createElement('p');
+    pageError.className = 'row__sub';
+    pageError.setAttribute('role', 'status');
+    pageError.hidden = true;
+    list.after(pageError);
     const drawHistory = (kind = history?.kind) => {
       if (!history || history.kind !== kind) return;
-      const { items, at, total } = history, visible = items.filter(c => !isPinned(c)), moved = items.length - visible.length;
+      const { at, total } = history, byId = new Map();
+      for (const c of [...history.items.slice(0, paging.shown), ...paging.items]) {
+        const id = c.id ?? c.key;
+        if (!byId.has(id)) byId.set(id, c);
+      }
+      const items = [...byId.values()], visible = items.filter(c => !isPinned(c)), moved = items.length - visible.length;
       U.html(summary, `${doneTitle}${total == null ? '' : ` · ${esc(total)} 个`}${moved ? `<span class="live-unit">（其中 ${moved} 场见置顶）</span>` : ''}`, false);
       const rows = visible.length ? visible.map(c => row(c, at, true)) : [{ key: 'empty', cls: 'row__sub', html: moved ? '这些对话已列在置顶区' : '这段时间没有完成的对话' }];
       U.list(list, rows, { animate: disclosure.open });
     };
+    async function readMore() {
+      const batch = paging, cursor = batch.next, kind = history?.kind;
+      if (!kind || !disclosure.open || disclosure.hidden || done.hidden || batch.pending || replaced) return;
+      const { top, bottom } = list.getBoundingClientRect();
+      if (bottom < 0 || top > innerHeight || bottom > 2 * innerHeight) return;
+      if (history.items.length > batch.shown) { batch.shown += query.limit; drawHistory(); return; }
+      if (cursor == null || live.offline()) return;
+      batch.pending = true;
+      try {
+        const r = await live.get('chats', { ...query, cursor });
+        if (batch !== paging || live.viewerKind() !== kind || r.meta?.viewer?.kind !== kind) return;
+        if (r.meta.status === 400 && r.meta.error === 'live_invalid_cursor') {
+          batch.next = null;
+          batch.replace = true;
+          const first = await live.get('chats', query, undefined, true);
+          if (batch === paging && Array.isArray(first?.data?.items) && first.meta?.viewer?.kind === kind &&
+              [200, 304].includes(first.meta.status)) paintFirst(first.data, first.meta);
+        } else if ([200, 304].includes(r.meta.status) && Array.isArray(r.data?.items)) {
+          batch.items.push(...r.data.items);
+          batch.next = nextOf(r.data) === cursor ? null : nextOf(r.data);
+          pageError.hidden = true;
+          drawHistory();
+        } else {
+          pageError.textContent = '这块暂时读不到';
+          pageError.hidden = false;
+        }
+      } finally { batch.pending = false; }
+    }
+    let lastScroll = window.scrollY;
+    window.addEventListener('scroll', () => {
+      const y = window.scrollY, down = y > lastScroll;
+      lastScroll = y;
+      if (down) readMore();
+    }, { passive: true });
+    // 替换较长的旧名单会让浏览器自动挪动页面；下一批等人再往下翻。
+    window.addEventListener('wheel', event => {
+      const resume = replaced || !pageError.hidden;
+      replaced = false;
+      if (resume && event.deltaY > 0) readMore();
+    }, { passive: true });
+    for (const event of ['pointerdown', 'keydown']) {
+      window.addEventListener(event, () => { replaced = false; }, { passive: true });
+    }
     const drawNotice = () => {
       const message = official({ official_status: baseStatus ?? recentStatus });
       notice.hidden = !message;
@@ -347,25 +403,41 @@
     };
     window.Live.watch('chats', null, { data(d) { baseStatus = d?.official_status; drawNotice(); } });
     window.Live.watch('chats', { window: '72h' }, { data(d) { recentStatus = d?.official_status; drawNotice(); } });
-    window.Live.watch('chats',{window:'30d'},{data(d,meta) {
-      const items = d?.items;
+    function paintFirst(d, meta) {
+      const items = d?.items, kind = meta.viewer?.kind;
       done.hidden = !Array.isArray(items);
       summary.textContent = `${doneTitle}${done.hidden || d.total == null ? '' : ` · ${d.total} 个`}`;
       if (done.hidden) {
         history = null;
+        paging = freshPaging();
+        pageError.hidden = true;
         U.html(range, '');
         U.list(list, [], { animate: false });
         return;
       }
+      if (history?.kind !== kind || paging.replace) {
+        if (paging.replace) {
+          replaced = true;
+          list.replaceChildren();
+        }
+        paging = freshPaging();
+        pageError.hidden = true;
+      }
+      if (!paging.items.length && !paging.pending && pageError.hidden) paging.next = nextOf(d);
       readViewer(meta);
       const { from, to } = d.coverage || {};
       const since = d.collection_started_at || d.since;
       const dates = [from && to && `记录覆盖 ${stamp(from)} 至 ${stamp(to)}`, since && `采集开始 ${stamp(since)}`, d.at && `历史更新 ${stamp(d.at)}`];
       const gap = d.gap ? U.fieldHtml(d.gap, { name: '对话记录范围', kind: meta.viewer.kind }) : '';
       U.html(range, [...dates.filter(Boolean).map(esc), gap].filter(Boolean).join(' · '));
-      history = { items, at: d.at || meta.at, total: d.total, kind: meta.viewer?.kind };
+      history = { items, at: d.at || meta.at, total: d.total, kind };
       drawHistory();
-    }, link: doneUnavailable });
+    }
+    live.watch('chats', query, { data: paintFirst, link(state) {
+      if (paging.replace && !paging.pending && !state.readFailed &&
+          [200, 304].includes(state.meta?.status) && Array.isArray(state.data?.items)) paintFirst(state.data, state.meta);
+      doneUnavailable(state);
+    } });
     return drawHistory;
   }
   U.draw10 = { badge, detail, compactionDisclosure, official, mount, modelName, bareModel, modelHue, modelRows, modelHtml, sourceHtml, helperDetailHtml };

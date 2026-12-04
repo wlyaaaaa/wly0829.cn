@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const RESOURCE = 'computer/responsiveness'; // 空值只读 computer 的内嵌块。
+  const RESOURCE = 'computer/responsiveness';
   const POLL_MS = 5000, FRESH_MS = 15000, MAX_POLL_MS = 60000;
   const remaining = (data, now) => Math.min(FRESH_MS, Date.parse(data.activity_last_sample_at) + FRESH_MS - now);
 
@@ -100,10 +100,11 @@
       let ok = false;
       try {
         const { data, meta, now, offline, publicPaused } = await Live.get(RESOURCE);
-        if (audience === viewer) {
-          if (publicPaused || meta.status === 403 || meta.viewer?.kind !== viewer) {
+        if (audience === viewer || audience === meta.viewer?.kind) {
+          if (publicPaused || meta.status === 403 || viewer && meta.viewer?.kind !== viewer) {
             latest = fallback = embedded = null;
           } else if ([200, 304].includes(meta.status) && meta.source !== 'fallback' && data && 'window_end' in data) {
+            audience = meta.viewer?.kind;
             if (data.read_status !== 'pending' || (latest || fallback)?.data.current_hung_count == null) latest = track(data, offline ? null : now, latest);
             ok = true;
           } else if (meta.status === 404) latest = null;
@@ -118,7 +119,7 @@
       }
     }
     if (RESOURCE) {
-      document.addEventListener('visibilitychange', () => { if (!document.hidden && audience !== undefined) { paint(); poll(); } });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) { paint(); poll(); } });
     }
     // 和电脑页共用同一个请求，从 link 取得内嵌块所在回包的服务端时钟。
     Live?.watch?.('computer', null, { link(state) {
@@ -132,13 +133,12 @@
         paint();
       }
     } });
+    poll();
     return (data, viewer) => {
-      const initial = audience === undefined;
       if (audience !== viewer) latest = null;
       audience = viewer;
       fallback = embedded?.data === data ? embedded : track(data, data?.window_end, fallback);
       paint();
-      if (initial) poll();
     };
   }
 

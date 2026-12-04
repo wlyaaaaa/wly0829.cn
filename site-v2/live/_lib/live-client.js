@@ -237,7 +237,8 @@
   let mainResource = null, pageFailSince = 0;
   // 翻页取的一批（带 cursor）只管它自己那一处：读不到不算整页连不上，也不当本页主数据（M553）
   const paged = e => new URLSearchParams(e.query).has('cursor');
-  const isMain = e => !paged(e) && (!mainResource || e.resource === mainResource);
+  const isMain = e => !paged(e) && (!mainResource || e.resource === mainResource) &&
+    !(liveHome && e.resource === 'home' && new URLSearchParams(e.query).get('view') === 'header');
   // 页面点开才取的那几批（展开的明细、翻页、项目变化）没读到时，等本页主数据下一次读到新的（这一读是在那批失败之后发出的），
   // 或者这一批自己原有的重读先读到了，就交回页面用同一批次再取一次（M982）。不另起计时、不另订：跟着原有的读数走；一直读不到就一直等。
   let mainBack = [];
@@ -838,6 +839,7 @@
   function fallbackBlock(path) {
     const file = fallbackFile;
     let block = file?.resources?.[path];
+    if (!block && variantBase(path)) block = file?.resources?.[variantBase(path)];
     // 手机图表按组分读。随站包里的默认时段是一份合并读数，各组从这份里取。
     if (!block && path.startsWith('phone/charts?')) {
       const query = new URLSearchParams(path.slice('phone/charts?'.length));
@@ -863,6 +865,10 @@
     return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.publication.audience}:${block.seq}`,
       source: 'fallback', viewer: block.viewer, addressKind: livePage && !publicView ? e.viewer.kind : 'public', fallbackNote: '' };
   }
+  function variantBase(path) {
+    if (path === 'automation?view=summary') return 'automation';
+    if (path === 'chats?limit=20&window=30d') return 'chats?window=30d';
+  }
   function read(e, isInitial = false, card, replace = false) {
     const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
     if ((!replace || bounded) && e.pending && e.requestVersion === publicationVersion) return e.pending;
@@ -885,7 +891,7 @@
       let response, body, directLan = false;
       if (demoSlow) await new Promise(resolve => later(resolve, demoSlow));
       try {
-        const target = fixture === null ? readRequest(e.path, e.token) : {
+        const target = fixture === null ? readRequest(e.variantBase || e.path, e.token) : {
           url: '/live/_fixtures/' + (fixture ? encodeURIComponent(fixture) + '/' : '') + e.resource + '.json',
           headers: {}, credentials: 'same-origin'
         };
@@ -918,7 +924,16 @@
           }
           retrying(false, e.retryExhausted);
           if (error) throw error;
-        } else await fetchOnce(url, 15000);
+        } else {
+          await fetchOnce(url, 15000);
+          const legacy = !e.variantBase && variantBase(e.path);
+          if (!obsolete() && fixture === null && legacy && [400, 404, 405, 422, 501].includes(response.status) &&
+              !['live_publication_revoked', 'live_public_paused'].includes(body?.error)) {
+            e.etag = null;
+            e.variantBase = legacy;
+            await fetchOnce(readRequest(legacy, e.token).url, 15000);
+          }
+        }
         if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return discarded();
       } catch {
         if (obsolete() || publicPaused || e.stopped) return discarded();
@@ -1026,7 +1041,9 @@
             /^\/live(?:\/(?:index\.html)?)?$/.test(location.pathname) &&
             response.status === 502 && body?.error === 'preview_upstream_not_listening';
           await retryOrSettle(notListening);
-          return obsolete() ? discarded() : emit(e);
+          if (obsolete()) return discarded();
+          const shown = emit(e);
+          return { ...shown, meta: { ...shown.meta, error: body?.error } };
         }
         clearFailure(e);
       }
@@ -1110,14 +1127,14 @@
     refresh();
   });
   window.addEventListener?.('online', () => refresh(false, true));
-  function get(resource, query, card) {
-    if (pairing) return pairing.then(() => get(resource, query, card));
+  function get(resource, query, card, fresh = false) {
+    if (pairing) return pairing.then(() => get(resource, query, card, fresh));
     const e = entry(resource, query);
     if (publicPaused) return Promise.resolve(present(e));
     e.stopped = false;
     if (e.pending) opened.card(card);
     // 返回同一份页面时，已经在这份页面内存里的明细可先画；新建页面没有这份内存。
-    if (returning && e.data !== null && (fixture !== null || e.viewer.kind === 'owner')) { read(e, true, card); return Promise.resolve(present(e)); }
+    if (!fresh && returning && e.data !== null && (fixture !== null || e.viewer.kind === 'owner')) { read(e, true, card); return Promise.resolve(present(e)); }
     // 没读到、又不是撤回或无权的：带上 again，本页主数据确认接通后它会完成，页面拿同一批次再取一次（M982）。
     // 手上留着上一次的数、这一次没读到（比如项目换代后重读改动记录失败）也算没读到，不然要等下一次换代才重读
     const settled = state => {
@@ -1125,7 +1142,7 @@
       if (fresh || publicPaused || e.withdrawn || e.listeners.size || [400, 403, 404, 410].includes(state.meta?.status)) return state;
       return { ...state, again: new Promise(resolve => mainBack.push({ at: Date.now(), entry: e, resolve })) };
     };
-    if (!paged(e)) return read(e, true, card).then(settled);
+    if (!paged(e)) return read(e, true, card, fresh).then(settled);
     // 这一批没读到（连不上或服务出错）：隔 2 秒、5 秒自己再取，还不行才交回页面在那一处写“这一批没读到”（M553）
     return (async () => {
       let state = await read(e, true, card);
