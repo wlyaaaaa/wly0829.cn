@@ -53,7 +53,7 @@
     return `${window.LiveEvents.render(d)}${note ? `<p class="row__sub">${U.fieldHtml(note, { name: '读数时间' })}</p>` : ''}<dl class="stability-counts">${rows}</dl>${window.DisplayRecovery?.html() || ''}
       ${Stat.gap(d.counts, 'clean_restart') ? `<p class="row__sub">${U.fieldHtml(Stat.gap(d.counts, 'clean_restart'), { name: '正常重启或关机' })}</p>` : ''}<p class="l2-part">异常事件${recent ? ` · ${U.fieldHtml(Stat.text(recent.length, '条', d, 'events_count'), { name: '事件数量' })}` : ''}</p>${recent == null ? `<p class="row__sub">${missing()}</p>` : recent.length ? list(shown.slice(0, 5)) + (shown.length > 5 ? `<details class="vz-more" data-fold-count="${rest}"><summary class="more"><span class="stability-more">展开（还有 ${rest} 条）</span><span class="stability-less">收起</span> <span class="more__chev">›</span></summary>${list(shown.slice(5))}</details>` : '') : '<p class="row__sub">近 30 天没有异常记录</p>'}`;
   }
-  let stabilityWatch = null, stabilityDetail = null, stabilityEl = null;
+  let stabilityWatch = null, stabilityDetail = null, stabilityEl = null, recoveryPreview;
   const stabilityHost = $('stability-title').closest('section');
   stabilityHost.replaceChildren();
   stabilityHost.removeAttribute('aria-labelledby');
@@ -68,18 +68,20 @@
       fallbackLoading: !s && !stabilityDetail && offline(),
       figures: [], build(el) {
         stabilityEl = el;
+        recoveryPreview = document.createElement('div');
+        recoveryPreview.hidden = true;
+        el.after(recoveryPreview);
         return { set() {
-        const href = computer?.stability?.href;
+        const href = computer?.stability?.href || 'computer/stability';
         if (stabilityWatch) return;
         // 电脑连不上又没存下来：卡顶那行已经写了“这块没存下来”，下面不再写第二遍（r83 返修）
-        if (!href) { el.textContent = offline() && !computer?.stability ? '' : missing(); return; }
         const read = U.reading(el, { ghost: U.ghost.rows(3), name: '台式机稳不稳' });
         // 先占位再订阅：浏览器里存过这份数时 Live.watch 会当场回调 data，data 里又 renderStability → set()，不占位会重复订阅、无限递归
         stabilityWatch = true;
         stabilityWatch = window.Live.watch(href.replace(/^.*\/live\/v1\//, '').replace(/^\/__live\//, ''), null, {
           data(d) {
             stabilityDetail = d;
-            if (d) { U.html(el, stabilityDetails(d)); read.done(); }
+            if (d) { U.html(el, stabilityDetails(d)); recoveryPreview.hidden = true; read.done(); }
             renderStability();
           },
           phase(st) { if (st.data == null) { if (st.offline) { read.done(false); el.textContent = computer?.stability ? missing() : ''; } else read.set(st); } },
@@ -204,7 +206,8 @@
   const expired = m => Number.isFinite(m?.stale_after) && m.stale_after > 0 && Date.now() - Date.parse(sampledAt(m)) > m.stale_after * 1000;
   const fresh = m => Number.isFinite(m?.value) && !!sampledAt(m) && m.q === 'ok' && !stale(m) && !m.read_error && !expired(m);
   const metric = (id) => {
-    const m = computer?.metrics?.find(m => m.id === id || m.id === METRIC_ALIAS[id]);
+    const earlyMetrics = !computer && !offline() && hardware?.meta.viewer?.kind === window.Live.viewerKind() && hardware.data?.metrics;
+    const m = (computer?.metrics || earlyMetrics || []).find(m => m.id === id || m.id === METRIC_ALIAS[id]);
     const b = V.blockState(m, gfOff);
     const at = sampledAt(m), old = stale(m) || expired(m);
     const keep = Number.isFinite(m?.value) && !!at && (old || m.read_error || offline());
@@ -508,6 +511,9 @@
   // 每个榜底下“再看 10 个”每点一次多摆 10 个，一直能看到底；下一批在点之前先取好，点下去马上接上。换了一次采样就从头重取，已展开的照样展开。
   // 后台没有这个读口（现役）或第一批就取不到时，照旧只列 3 个，不出按钮。续读的行只有程序名和读数（任务归属只跟着前 3 个）。
   const APP_FIRST = 3, APP_STEP = 10;
+  const firstRanks = new Map();
+  const readRank = (k, limit) => window.Live.get('computer/processes', { group: k, limit: String(limit) });
+  const rankRows = d => d.items.map(a => ({ ...a, at: d.source_at }));
   const appMore = Object.fromEntries(APPS.map(([k]) => [k, { at: null, rows: null, prev: null, next: null, total: null, shown: APP_FIRST, busy: false, failed: null, gen: 0 }]));
   let appRedraw = null;
   function appSample(k, at) {
@@ -523,14 +529,18 @@
       m.busy = true;
       let s = null;
       try {
-        s = await window.Live.get('computer/processes', first ? { group: k, limit: String(Math.min(200, m.shown + APP_STEP)) }
-          : { group: k, limit: String(APP_STEP), cursor: m.next });
+        if (first) {
+          const prefetched = await firstRanks.get(k)?.request;
+          firstRanks.delete(k);
+          s = prefetched && Date.parse(prefetched.data?.source_at) === Date.parse(m.at) &&
+              prefetched.meta.viewer?.kind === netViewer ? prefetched : await readRank(k, Math.min(200, m.shown + APP_STEP));
+        } else s = await window.Live.get('computer/processes', { group: k, limit: String(APP_STEP), cursor: m.next });
       } catch { s = null; }
       m.busy = false;
       if (gen !== m.gen) continue;
       const d = s?.data;
       if (!Array.isArray(d?.items)) { m.failed = first ? 'first' : 'page'; break; }
-      m.rows = first ? d.items.map(a => ({ ...a, at: d.source_at })) : [...m.rows, ...d.items.map(a => ({ ...a, at: d.source_at }))];
+      m.rows = first ? rankRows(d) : [...m.rows, ...rankRows(d)];
       m.next = d.items.length && d.next !== m.next ? d.next : null;
       m.total = Number.isFinite(d.total) ? d.total : m.rows.length;
       if (first) m.prev = null;
@@ -541,8 +551,11 @@
   function sampleRows(k) {
     const m = appMore[k], rows = m.rows || m.prev;
     if (!(m.shown > APP_FIRST && rows)) return null;
-    return rows.slice(0, m.shown).map((a, i) => {
-      const hidden = restricted(a) && netViewer !== 'owner' || a.visibility === 'pending' || a.name && typeof a.name === 'object';
+    return formatRank(k, rows, m.shown, netViewer);
+  }
+  function formatRank(k, rows, shown, kind) {
+    return rows.slice(0, shown).map((a, i) => {
+      const hidden = restricted(a) && kind !== 'owner' || a.visibility === 'pending' || a.name && typeof a.name === 'object';
       const name = hidden ? (typeof a.name === 'object' && a.name ? a.name : { visibility: a.visibility ?? 'owner', hidden_what: a.hidden_what, hidden_block: a.hidden_block }) : (U.programName?.(a.name) ?? a.name);
       return { key: `${k}-s${i}`, name, value: hidden ? null : a.value, unit: hidden ? null : a.unit, at: hidden ? null : a.at, sub: '' };
     });
@@ -597,11 +610,11 @@
       draw(); appFill(btn.dataset.appMore);
     });
     const draw = () => {
-      const entries = APPS.map(([k]) => [k, programRows(k)]), empty = !entries.some(([, rows]) => rows.length);
+      const entries = APPS.map(([k]) => [k, programRows(k)]), empty = !entries.some(([k, rows]) => rows.length || earlyRank(k).length);
       el.querySelector('.grp-trio').hidden = empty; end.hidden = !empty || !computer; end.textContent = offline() ? missing() : '进程明细正在重试';
       if (!empty) for (const [k, preview] of entries) {
         if (!offline()) appSample(k, preview[0]?.at || null);
-        const rows = sampleRows(k) || preview;
+        const rows = sampleRows(k) || (preview.length ? preview : earlyRank(k));
         const at = rows[0]?.at;
         const shared = rows.length > 1 && at && rows.every(row => Date.parse(row.at) === Date.parse(at)) ? sampleNote(at) : '';
         el.querySelector(`[data-sample="${k}"]`).textContent = shared ? ` · ${shared}` : '';
@@ -898,7 +911,8 @@
     const loading = !computer && offline();
     const wait = loading || !computer && !stateDone;
     if (!computer?.groups || j || computer.stutters != null) out.splice(1, 0, { ...st, ...j, partial: j?.missing_readings?.length ? j.missing_readings : j?.partial, missingNames: j?.missing_names, reason: j?.reason, wait, fallbackLoading: loading, readHeight: 108 });
-    out.push({ ...appsGroup(), ...judge('apps'), wait, fallbackLoading: loading });
+    const rankWaiting = wait && !APPS.some(([k]) => earlyRank(k).length);
+    out.push({ ...appsGroup(), ...judge('apps'), wait: rankWaiting, fallbackLoading: loading });
     return [...out.filter(g => !g.adaptive), ...out.filter(g => g.adaptive)]
       .map(g => g.why && g.why === g.reason && g.why !== g.text && g.why !== g.stale_text ? { ...g, reason: '' } : g);
   }
@@ -1636,7 +1650,7 @@
       computer = applyHardware(raw);
       watchStream(raw);
       responsiveness?.(raw?.responsiveness, netViewer);
-      window.DisplayRecovery?.watch(raw?.display_recovery?.href, () => { if (stabilityEl && stabilityDetail) U.html(stabilityEl, stabilityDetails(stabilityDetail)); });
+      watchDisplayRecovery(raw?.display_recovery?.href);
       renderStability();
       if (raw && !raw.devices?.length && !devicesWatch) devicesWatch = window.Live.watch('home', null, {
         data(d) { homeDevices = d?.computer?.devices || []; renderDevices(computer || {}); },
@@ -1678,6 +1692,33 @@
       U.blockNote(hero.querySelector('.card__body'), state);
     }),
   });
+  function watchDisplayRecovery(href = 'computer/displays/recovery') {
+    window.DisplayRecovery?.watch(href.replace(/^.*\/live\/v1\//, '').replace(/^\/(?:__live\/)?/, ''), () => {
+      if (stabilityDetail) U.html(stabilityEl, stabilityDetails(stabilityDetail));
+      else if (recoveryPreview) {
+        const html = window.DisplayRecovery.html();
+        recoveryPreview.hidden = !html;
+        U.html(recoveryPreview, html);
+      }
+    });
+  }
+  renderStability();
+  watchDisplayRecovery();
+  function earlyRank(k) {
+    const r = firstRanks.get(k)?.result;
+    const kind = r?.meta.viewer?.kind;
+    return !computer && !offline() && kind === window.Live.viewerKind() && Array.isArray(r?.data?.items)
+      ? formatRank(k, rankRows(r.data), APP_FIRST, kind) : [];
+  }
+  for (const [k] of APPS) {
+    const pending = {};
+    firstRanks.set(k, pending);
+    pending.request = readRank(k, APP_FIRST + APP_STEP).then(r => {
+      if ([200, 304].includes(r.meta.status)) pending.result = r;
+      if (computer) appRedraw?.(); else if (pending.result) refresh();
+      return pending.result;
+    });
+  }
   // 硬件小包：页面看得见时约每 5 秒取一次，只换 CPU 占用、内存和 CPU 温度这几行，不重取整包（M519）
   // 小包不带 rev，data 只来第一次；每读完一次都会来的是 link。
   window.Live.watch('computer/hardware', null, {
@@ -1686,11 +1727,11 @@
       hardware = state;
       const revoked = publicationRevoked(state.meta);
       const next = revoked ? mainComputer : applyHardware(computer);
-      if (next !== computer || revoked !== wasRevoked) keepWeavePosition(() => {
+      if (next !== computer || !computer && state.data || revoked !== wasRevoked) keepWeavePosition(() => {
         computer = next;
         if (revoked && charts) paintCharts(false);
         refresh();
-        if (computer) renderHero(computer);
+        if (computer) renderHero(computer); else renderTags();
       });
     },
   });

@@ -790,9 +790,9 @@
       }), { animate: false });
     }
   }
-  function renderNeeds(d, target, end = d.at) {
+  function renderNeeds(d, target, end = d.at, preview = false) {
     const p = parts.needs;
-    if (!project && viewer === 'owner') U.pruneReceipts(d.items);
+    if (!preview && !project && viewer === 'owner') U.pruneReceipts(d.items);
     const counts = { ...d.counts };
     const scoped = (project ? d.items.filter(it => it.project === project) : d.items).filter(it => {
       if (!savedNeed(it)) return true;
@@ -1413,8 +1413,8 @@
     const note = [...new Set(notes)].join(' '), subHtml = wrapPhrases((Array.isArray(sub) ? sub : [sub]).filter(Boolean).map(v => U.fieldHtml(v, { name: '说明', kind: viewer })));
     return { key: it.id, cls: 'row row--flat', html: `${lamp(status)}<div class="row__text"><p class="row__main">${label}${note ? ` <span class="head__rewrite">${note}</span>` : ''}${change ? '' : fresh}${mark}</p>${subHtml ? `<p class="row__sub">${subHtml}</p>` : ''}</div><div class="row__acts">${U.actions(it, ask && !it.actions?.length ? [{ kind: 'copy', label: '问情况', intent: 'ask' }] : it.actions)}</div>` };
   }
-  function paintBatchCards(data) {
-    for (const id of ['agents', 'automation', 'ledger']) {
+  function paintBatchCards(data, ids = ['agents', 'automation', 'ledger']) {
+    for (const id of ids) {
       if (id === 'automation') {
         const d = data[id];
         if (hasAutomation(d)) paintHomeStatusCard(id, d);
@@ -2054,7 +2054,8 @@
   }
 
   // —— 取数 ——
-  let watch, notice, scheduledWatch, partialComputerWatch, partialComputer;
+  let watch, notice, scheduledWatch;
+  const early = new Map(), earlyReads = new Map();
   function noticeFocus(data, kind) {
     const focus = data.focus, id = focus?.id || focusId;
     if (!id || (focus?.section && focus.section !== 'needs') || focus?.closed) return focus;
@@ -2106,25 +2107,44 @@
       }
     });
   }
+  function earlyState(id) {
+    const read = early.get(id);
+    return read && !read.offline && !read.publicPaused && !read.meta?.withdrawn &&
+      viewerKind(read) === viewer && hasCardData(id, read.data) ? read : null;
+  }
+  function paintEarly(id, read = earlyState(id)) {
+    if (!read) return false;
+    const card = cards[id], data = read.data;
+    for (const el of Object.values(parts[id])) el.hidden = false;
+    if (id === 'computer') renderComputer(data);
+    if (id === 'ledger') paintBatchCards({ ledger: data, at: read.shownAt }, [id]);
+    if (id === 'needs') {
+      if (!Array.isArray(data.items)) return false;
+      const header = early.get('header');
+      const summary = viewerKind(header || {}) === viewer ? header?.data : null;
+      seen ||= U.seen('needs', read.meta.source);
+      renderNeeds(data, null, blockAt(data) || read.shownAt, true);
+      renderIssueSummary(summary?.issue_summary);
+    }
+    if (id !== 'ledger') paintStatus(id, data);
+    card.classList.remove('card--empty', 'card--warming');
+    reads[id].done(false);
+    readingNote(id, (oldReading(data) || read.readFailed) ? blockAt(data) || read.shownAt : null);
+    labelCard(card);
+    return true;
+  }
   function paintHomeSection() {
-    const loading = lastState.meta.sectionLoading;
+    const loading = !lastState || ['idle', 'wait', 'slow'].includes(lastState.phase) || lastState.meta.sectionLoading;
     document.body.classList.remove('live-empty-home', 'live-unreadable');
     for (const id of HOME_IDS) {
       const card = cards[id], d = home?.[id];
       const saved = hasCardData(id, d) && !card.matches('.card--empty,.card--warming');
-      const separate = id === 'computer' && partialComputer?.viewer.kind === viewer && hasCardData(id, partialComputer.data);
-      if (saved || separate) {
-        if (!saved) {
-          for (const el of Object.values(parts.computer)) el.hidden = false;
-          renderComputer(partialComputer.data);
-          paintStatus(id, partialComputer.data);
-          card.classList.remove('card--empty');
-          labelCard(card);
-        }
+      if (saved) {
         reads[id].done(false);
-        if (id === 'chats' && saved) chatsOldNote(); else readingNote(id, saved ? cutoffAt(id, d) || at : partialComputer.shownAt);
+        if (id === 'chats') chatsOldNote(); else readingNote(id, cutoffAt(id, d) || at);
         continue;
       }
+      if (paintEarly(id)) continue;
       emptyCard(id, null, loading ? '' : reconnecting);
       readingNote(id, null);
       if (loading) reads[id].set({ phase: 'wait', viewer: { kind: viewer } });
@@ -2133,10 +2153,6 @@
     }
     balanceHome();
     showHome();
-  }
-  function stopPartialComputer() {
-    partialComputerWatch?.stop();
-    partialComputerWatch = partialComputer = null;
   }
   function unreadable(compact = !!lastState?.conn?.emptyHome) {
     const usingFallback = window.Live.fallbackLoading();
@@ -2198,7 +2214,8 @@
     watch?.stop();
     scheduledWatch?.stop();
     scheduledState = null;
-    stopPartialComputer();
+    earlyReads.forEach(read => read.stop());
+    earlyReads.clear(); early.clear();
     notice?.watch?.stop();
     notice = null;
     const callbacks = {
@@ -2282,6 +2299,7 @@
       // 出雾：回第一层恢复位置、从通知或 #needs 这类落点进来时不做动画（位置要一次到位，落点自己有先糊后清）
       for (const id of HOME_IDS) {
         if (absent.includes(id)) reads[id].set({ phase: 'wait' }); else reads[id].done(fade);
+        if (meta.source !== 'fallback' && !hasCardData(id, d[id])) paintEarly(id);
       }
       };
       const fade = entered && restoreY == null && !direct() && !d.focus;
@@ -2290,7 +2308,15 @@
       paintedRev = meta.rev;
       if (meta.status) netPainted = true;
       // 让共享客户端先完成首页订阅和打开计数的登记，再订阅详情。
-      queueMicrotask(() => { if (home === d) watchNotice(d); });
+      queueMicrotask(() => {
+        if (home !== d) return;
+        watchNotice(d);
+        if (meta.source === 'fallback') return;
+        for (const [id, read] of earlyReads) {
+          if (!hasCardData(id === 'header' ? 'needs' : id, d[id === 'header' ? 'needs' : id])) continue;
+          earlyReads.delete(id); early.delete(id); read.stop();
+        }
+      });
       focusCard();
       if (restoreY != null) {
         if (meta.status) requestAnimationFrame(restoreHome);
@@ -2322,16 +2348,8 @@
       if (state.meta?.sectionUnavailable) {
         paintHomeSection();
         renderNotices(state);
-        if (!partialComputerWatch && (!home || cards.computer.classList.contains('card--empty'))) {
-          partialComputerWatch = window.Live.watch('computer', null, { link(read) {
-            if (!lastState.meta?.sectionUnavailable) return;
-            partialComputer = read;
-            paintHomeSection();
-          } });
-        }
         return;
       }
-      stopPartialComputer();
       if (!compact && (changed || wasCompact || restoredSection) && home) {
         document.body.classList.remove('live-unreadable');
         const render = () => {
@@ -2361,6 +2379,8 @@
       if (compact || !home && (state.offline || ['none', 'gone'].includes(state.phase))) {
         unreadable();
       }
+      if (!home && !state.offline && !state.publicPaused &&
+          (cards.tasks.dataset.hasReadings === 'yes' || ['computer', 'needs', 'ledger'].some(earlyState))) paintHomeSection();
       // AI 对话卡还没数、或近 72 小时那一项还写着待补读数／正在重试时，每次读完照最新情况重写那一句和几点再读（M1568）
       if (home && !compact && !state.offline && cards.chats.classList.contains('card--empty')) emptyCard('chats', home.chats);
       else if (home && !compact && !state.offline && !cardWarming('chats', home.chats) && /待补读数|正在重试|再读/.test(parts.chats.head?.textContent || '')) {
@@ -2398,8 +2418,21 @@
     watch = window.Live.watch('home', { project }, callbacks);
     scheduledWatch = window.Live.watch('tasks', { scope: 'scheduled', project }, { phase: state => {
       scheduledState = state;
+      if (!home && state.data && !state.offline && viewerKind(state) === window.Live.viewerKind()) setViewer(state);
       paintTaskCard(state);
+      if (!home && state.data && !state.offline && cards.tasks.dataset.hasReadings === 'yes') paintHomeSection();
     } });
+    for (const [id, resource, query] of [['computer', 'computer', null], ['needs', 'items', { project }],
+      ['ledger', 'ledger', { project }], ['header', 'home', { project, view: 'header' }]]) {
+      earlyReads.set(id, window.Live.watch(resource, query, { link(read) {
+        early.set(id, read);
+        if (!home && read.data && viewerKind(read) === window.Live.viewerKind() &&
+            ['net', 'fixture'].includes(read.meta.source)) setViewer(read);
+        if (!home && !lastState?.offline && !lastState?.publicPaused &&
+            ['computer', 'needs', 'ledger'].some(earlyState)) paintHomeSection();
+        else if (home && id !== 'header' && !hasCardData(id, home[id])) paintEarly(id);
+      } }));
+    }
   }
   window.LiveProjectLook?.load().then(looks => { projectLooks = looks; if (home?.projects) renderProjectGroups(home.projects); });
   document.body.classList.add('live-empty-home');
@@ -2407,7 +2440,11 @@
   unreadable(true);
   subscribe();
   // AI 留言不随“只看某个项目”变，单独订一份；有变化就重画页顶那张卡
-  window.Live.watch('ai-messages', null, { data(d) { aiMessages = Array.isArray(d?.items) ? d.items : null; if (lastState) renderNotices(lastState); } });
+  window.Live.watch('ai-messages', null, { data(d, meta) {
+    aiMessages = Array.isArray(d?.items) ? d.items : null;
+    if (!home && d && viewerKind(meta) === window.Live.viewerKind()) setViewer(meta);
+    renderNotices(lastState || { meta });
+  } });
   // 只并硬件小包自己的五项。过期的真值可续作历史，缺值不盖最后一次成功读数。
   window.Live.watch('computer/hardware', null, { link(state) {
     const computer = home?.computer;

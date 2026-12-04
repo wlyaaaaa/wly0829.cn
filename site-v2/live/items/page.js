@@ -41,7 +41,8 @@
   // 后端结局原句已含“办完了／说不办了”时只写原句；原句开头是“你”还是“本人”都算同一句（后端 11-17 起写“本人办完了，AI 已核实”）
   const sameStart = (text, label) => !!text && sp(text).replace(/^(?:你|本人)/, '').startsWith(sp(label).replace(/^(?:你|本人)/, ''));
   const expiredText = /^展示期到了?(?=[，,、；;。\s]|$)/;
-  const waitingMs = it => Math.max(0, Date.parse(states.get('home')?.now || at) - Date.parse(it.episode_at || it.born));
+  const displayClock = () => U.offline?.() ? states.get('home')?.now || at : window.Live.clock();
+  const waitingMs = it => Math.max(0, Date.parse(displayClock()) - Date.parse(it.episode_at || it.born));
   const duration = ms => ms >= 86400000 ? `${Math.floor(ms / 86400000)} 天` : ms < 60000 ? '不到 1 分钟' : U.minutes(Math.floor(ms / 60000));
   const waited = it => { const ms = waitingMs(it); return Number.isFinite(ms) ? `已等${ms < 60000 ? '' : ' '}${duration(ms)}` : U.collectionText("等待时长"); };
   function itemAge(it) {
@@ -171,10 +172,10 @@
     balancePending = true;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       balancePending = false;
-      balanceBoard();
+      balanceBoard(true);
     }));
   }
-  function balanceBoard() {
+  function balanceBoard(persist = false) {
     const shown = [...cards].filter(([kind, c]) => kind !== 'closed' && !c.el.hidden);
     const history = cards.get('closed').el;
     const single = $('kind-pick').value || $('state-pick').value === 'closed';
@@ -214,7 +215,10 @@
       ? '1 / -1' : heights[0] <= heights[1] ? 1 : 2);
     history.toggleAttribute('data-wide', historyColumn === '1 / -1');
     assign(history, historyColumn);
-    if (collections.get('do')?.items) {
+    // 首批事项可以先画；等页眉与汇报的首读状态也落定，再记住两栏，免得按临时占位定下来。
+    const header = states.get('home'), reports = states.get('reports');
+    const settled = s => s?.data != null || ['none', 'gone'].includes(s?.phase);
+    if (persist && collections.get('do')?.items && settled(header) && settled(reports)) {
       if (collections.get('closed')?.items) placement.closed = historyColumn;
       boardColumns.set(view, placement);
       if (JSON.stringify(previous) !== JSON.stringify(placement)) try {
@@ -534,7 +538,7 @@
     const mobile = it.mobile && typeof it.mobile === 'object' ? it.mobile : ({ phone: '手机能办', computer: '要在电脑上办', in_person: '要本人到场' })[it.mobile];
     const endedAt = it.closed?.at;
     const endedLabel = endedAt ? [U.date(endedAt), U.time(endedAt)].filter(Boolean).join(' ') : it._landed && '时刻还没确认';
-    const sub = closed ? [...(sameStart(closing, closedText(it)) || it.closed?.kind === 'expired' && expiredText.test(sp(closing)) ? [closing] : [closedText(it), closing]), endedLabel, it.repeats > 1 && `同一件事关过 ${it.repeats} 次`] : [U.capText(it.now, 60, true), it.kind !== 'know' && mobile, it.kind !== 'know' && it.minutes != null ? `约 ${sp(it.minutes)} 分钟` : '', itemAge(it) || (it.kind === 'know' ? U.ago(it.episode_at || it.born, states.get('home')?.now || at) : waited(it)), deadline, U.originName(it.origin, it) && U.capText(U.originName(it.origin, it), Infinity, true)];
+    const sub = closed ? [...(sameStart(closing, closedText(it)) || it.closed?.kind === 'expired' && expiredText.test(sp(closing)) ? [closing] : [closedText(it), closing]), endedLabel, it.repeats > 1 && `同一件事关过 ${it.repeats} 次`] : [U.capText(it.now, 60, true), it.kind !== 'know' && mobile, it.kind !== 'know' && it.minutes != null ? `约 ${sp(it.minutes)} 分钟` : '', itemAge(it) || (it.kind === 'know' ? U.ago(it.episode_at || it.born, displayClock()) : waited(it)), deadline, U.originName(it.origin, it) && U.capText(U.originName(it.origin, it), Infinity, true)];
     if (closed && KIND[it.kind]) sub.unshift('原分类：' + (addressed(KIND[it.kind], viewer)));
     // 标题和来源整句显示，放不下就换行，不按字数截成“…”（M760，同 M690：字数上限是给写的人的，不是显示时省略）
     const titleText = U.itemTextUnits(U.fieldHtml(field, { name: closed ? '已关闭事项' : '待办事项', place: 'title', kind: viewer }));
@@ -606,7 +610,7 @@
     U.html(more, (key === 'closed' ? `<span class="lb-more__open">${label}</span><span class="lb-more__shut">收起</span>` : label) + ' <span class="more__chev">›</span>');
     details(ul); details($(key + '-rest')); renderSelection();
   }
-  let openRows = null, openReading = null, openStarted = false, readOpen;
+  let openRows = null, openReading = null, readOpen;
   function showOpenMore() {
     const picked = $('kind-pick').value;
     openMore.hidden = openRows?.cursor == null || !collections.get('do')?.partial || $('state-pick').value === 'closed' || !!picked && !Object.hasOwn(KIND, picked);
@@ -618,14 +622,12 @@
   }
   function watchOpen(render) {
     function draw(firstOpen) {
-      const s = states.get('home');
-      if (lastHome?.[1]?.headerMissing) {
-        U.anchor(() => missingHome(lastHome[1].blockMissing, lastHome[1]));
-        queueBalance();
-        return;
-      }
-      if (s?.data && s.viewer?.kind === openRows.kind) U.anchor(() => {
-        render(s.data, { ...s.meta, now: s.now, firstOpen });
+      const s = states.get('home'), meta = s?.meta;
+      const hasHeader = s?.viewer?.kind === openRows.kind && s.data?.needs && !s.warming;
+      if (openRows.items || hasHeader) U.anchor(() => {
+        render(hasHeader ? s.data : { needs: {} }, {
+          ...(hasHeader ? meta : openRows.meta), now: hasHeader ? s.now : openRows.at, firstOpen, headerMissing: !hasHeader,
+        });
         queueBalance();
       });
     }
@@ -694,10 +696,9 @@
     const subscribe = resource === 'home' ? cb => window.LiveHeader.watch(query, cb, { keepRevoked: true }) : cb => window.Live.watch(resource, query, cb);
     const label = resource === 'reports' ? '待答汇报' : resource === 'items/closed' ? labels.closed : '';
     const unavailable = (meta, warming) => missing(label && U.publicationNote(label, meta) || readGap(meta, label || addressed('等你的事', viewer), warming), meta);
-    const show = s => readers[resource].forEach(r => showRead(r, s));
+    const show = s => (resource === 'home' ? readers.home.slice(0, 1) : readers[resource]).forEach(r => showRead(r, s));
     subscribe({ phase(s) { if (s.data == null && !s.meta.publicationRevoked) show(s); }, data(d, meta) {
       viewer = meta.viewer?.kind || 'public';
-      if (resource === 'home' && d?.needs && !Object.hasOwn(d.needs, 'items') && !openStarted) { openStarted = true; watchOpen(render); }
       const draw = () => d?.q === 'warming' ? missing('加载中', meta) : d ? render(d, meta) : unavailable(meta);
       if (first) draw(); else U.anchor(draw);
       if (d) {
@@ -727,7 +728,6 @@
     U.html($('stats'), ''); U.html($('head'), ''); U.html($('note'), U.fieldHtml(note, { kind: meta.status === 403 ? 'public' : viewer }));
     L.tone($('hero'), 'off');
     renderHome({ needs: {} }, { ...meta, viewer: { kind: viewer }, headerMissing: true, blockMissing: meta.publicationRevoked ? '' : text });
-    if (meta.publicationRevoked && !openStarted) { openStarted = true; watchOpen(renderHome); }
   };
   // M981、M903：回执到了、卡已撤下（或挪进“你放着”）而清单统计还没跟上时，页头“等你 N 件”和四个数照页面上实际摆着的算；
   // 后台读数跟上以后（这件不在清单里了、或换成新版本）就照后台的数，不再另减另加
@@ -739,6 +739,7 @@
   }
   let lastHome = null;
   watch('home', renderHome, missingHome);
+  watchOpen(renderHome);
   function renderHome(d, meta) {
     lastHome = [d, meta];
     viewer = meta.viewer?.kind || 'public';
@@ -746,7 +747,8 @@
     pageTitle();
     at = meta.now || meta.at;
     const needs = d.needs; if (d.q === 'warming' || needs?.q === 'warming') { missingHome('加载中', meta); return; } if (!needs) { missingHome(readGap(meta), meta); return; }
-    const embedded = Object.hasOwn(needs, 'items'), page = !embedded && (openRows?.kind === viewer || openRows?.meta.publicationRevoked) ? openRows : null;
+    const page = openRows?.kind === viewer || openRows?.meta.publicationRevoked ? openRows : null;
+    const embedded = !page?.items && Object.hasOwn(needs, 'items');
     const rows = embedded ? needs.items : page?.items;
     // 刷新仍读到旧清单时，按同一份成功回执接回刚移走的那条。
     let restored = false;

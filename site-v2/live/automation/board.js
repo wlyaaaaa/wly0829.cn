@@ -898,7 +898,10 @@
     if (kind !== viewer || state?.meta?.publicationRevoked) { lastDispatch = {}; categoryReadings.clear(); expandedResults.clear(); }
     viewer = kind;
     if (!d) {
-      T.paint(page.root, heading(null) + buttons({}, { counts: {} }) + T.placeholder(null, '自动任务'));
+      const v = view({});
+      const runList = ['running', 'done'].includes(filter.view) && !state?.publicPaused;
+      T.paint(page.root, R.asOwner(heading(null) + buttons({}, { ...v, problems: null }) +
+        (runList ? `<div class="au-list">${lists({}, v)}</div>` : T.placeholder(state, '自动任务')), viewer));
       page.tick.set([{ text: '加载中' }], { off: true });
       return;
     }
@@ -948,7 +951,7 @@
       await new Promise(r => setTimeout(r, 320));
     }
     draw();
-    Live.get('automation', {}).then(read => {
+    Live.get('automation', { view: 'summary' }).then(read => {
       if (reply.status === 'unknown' && want && read.data && read.meta.status >= 200 && read.meta.status < 400) {
         P.settingReadback(update, rowOf(id, read.data)?.setting, want, when);
       }
@@ -991,7 +994,7 @@
   });
 
   let page;
-  page = T.boot({ resource: 'automation', back: '/live/#automation',
+  page = T.boot({ resource: 'automation', query: { view: 'summary' }, back: '/live/#automation',
     ask: () => '请看实况自动任务页：后台 AI 现在在干什么、刚跑完什么、哪类坏了或停着、要不要我出面。先用大白话说，别动手。',
     onState(next) {
       state = next;
