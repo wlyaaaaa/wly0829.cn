@@ -11,7 +11,8 @@
   const readUntil = Symbol('下次再读');
   const retryStatus = at => finite(Date.parse(at)) ? { [readUntil]: true, at: Date.parse(at) } : U.againWord;
   const left = at => Math.ceil((at - Date.now()) / 1000);
-  const retryText = seconds => `这次没读到，${seconds} 秒后再读`;
+  // 倒数照全站同一个说法（LiveWait.againSay：100 秒以内“N 秒后再读”，再远写几点）
+  const retryText = at => `这次没读到，${U.againSay(new Date(at).toISOString())}`;
   let tick;
   function updateCountdowns() {
     let delay = Infinity;
@@ -19,7 +20,7 @@
       const at = Number(node.dataset.pjRetryAt), seconds = left(at);
       if (seconds <= 0) node.outerHTML = U.waitCell(U.againWord);
       else {
-        node.textContent = retryText(seconds);
+        node.textContent = retryText(at);
         delay = Math.min(delay, (at - Date.now()) % 1000 + 24);
       }
     }
@@ -30,7 +31,7 @@
       const seconds = left(status.at);
       if (seconds <= 0) return U.waitCell(U.againWord);
       tick ??= setTimeout(updateCountdowns, (status.at - Date.now()) % 1000 + 24);
-      return `<span class="pj-retry-count" data-pj-retry-at="${status.at}">${retryText(seconds)}</span>`;
+      return `<span class="pj-retry-count" data-pj-retry-at="${status.at}">${retryText(status.at)}</span>`;
     }
     return status === U.waitWord || status === U.againWord ? U.waitCell(status) : field(status);
   }
