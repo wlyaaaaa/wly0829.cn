@@ -289,7 +289,7 @@
     const { url, headers, credentials } = window.Live.readRequest('computer/usage?' + query,
       /^[A-Za-z0-9_-]{43}$/.test(token) ? token : '');
     const response = await fetch(url, { headers, cache: 'no-store',
-      credentials, signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
+      credentials, signal: AbortSignal.any([signal, AbortSignal.timeout(window.Live.readWait)]) });
     return { response, packet: await response.json() };
   }
   const sync = C.sync();
