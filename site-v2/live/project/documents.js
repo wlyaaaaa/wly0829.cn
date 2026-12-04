@@ -126,7 +126,7 @@ export function mount(project, anchor, state, slot = false) {
         const result = await fetch(address(raw, target), {
           method: 'GET', headers, cache: 'no-store', credentials: 'omit',
           redirect: 'error', referrerPolicy: 'no-referrer',
-          signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)])
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(window.Live.readWait)])
         });
         if (!result.ok && result.status !== 400) throw Object.assign(new Error('Document unavailable'), { status: result.status });
         return result.json();

@@ -31,7 +31,8 @@ window.watchComputerChartViewport = function (groups, subscribe) {
         else {
           state.lastRead = Date.now();
           state.starting = true;
-          state.pending = state.lastRead + 15000;
+          // 滚出视野时，第一读还在路上就留着订阅，等它回来（最多等一次读数的时限），免得回包被丢掉
+          state.pending = state.lastRead + window.Live.readWait;
           state.watch = subscribe(group, ready => {
             state.lastRead = Date.now();
             if (ready && state.pending) {
