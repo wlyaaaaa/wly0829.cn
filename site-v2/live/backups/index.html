@@ -13,6 +13,13 @@
 <section class="l2-col" id="restore" data-mo-rise><p class="part" data-keep>恢复点与最近一次恢复</p><ul class="rows list" id="points"></ul></section></div></main>
 <style>
 .page--backups #backup-matrix { isolation: isolate; container-type: inline-size; }
+/* 最下面两块上下排、各占整行（BACKUPLAYOUT1204 选 B）：恢复点按宽度分几列，最近一次恢复和栏底说明占整行。
+   用分栏而不是网格：某一类展开一长串日期时，别的类挪到旁边几列补齐，不在它旁边空出一大块。 */
+.page--backups .l2-board { grid-template-columns: minmax(0, 1fr); }
+.page--backups #restore { margin-top: 34px; }
+.page--backups #points { columns: 340px; column-gap: 40px; }
+.page--backups #points > .row { break-inside: avoid; }
+.page--backups #points > :is(.backup-latest, .backup-rest, .row--empty) { column-span: all; }
 /* 恢复区在页尾，内容短时也要有足够的滚动距离让标题停在页眉下。 */
 .page--backups #restore:target { min-height: calc(84vh - var(--live-anchor-gap)); }
 .page--backups :is(#sets, #rest) > .notice-target { outline: none; box-shadow: inset 2px 0 0 #00a650; }
