@@ -35,10 +35,20 @@ html:has(.page--task[data-variant="schedule"]) { --task-bg: #dff1f7; --task-tint
   mask-image: linear-gradient(90deg, transparent, #000 16%);
 }
 .page--task[data-variant="schedule"] .task-hero { --task-tint: #cfebf5; }
-/* 覆盖共用动效写入的随机色和绿色专用浓度，保留光晕的渐变与飘动。 */
-.page--task .task-hero > .card__glow .blob--a {
+.page--task[data-variant="pickup"] .task-hero > .card__glow .blob--a {
   --glow-a: 133 180 221 !important;
   --glow-alpha-a: 1 !important;
+}
+/* 沿用共用的位移和呼吸，把光铺开到卡底，只提亮原底色。 */
+.page--task:not([data-variant="pickup"]) .task-hero > .card__glow .glow .blob--a {
+  background: none;
+}
+.page--task:not([data-variant="pickup"]) .task-hero > .card__glow .blob--a::before {
+  content: "";
+  position: absolute;
+  inset: -20% -80%;
+  background: radial-gradient(ellipse closest-side,
+    rgb(255 255 255 / .60), rgb(255 255 255 / .32) 42%, rgb(255 255 255 / .10) 72%, transparent);
 }
 .task-hero h1 { margin: 0 0 7px; font: 800 38px/1.18 var(--sans); overflow-wrap: anywhere; }
 .task-hero .task-phrase { white-space: nowrap; }
