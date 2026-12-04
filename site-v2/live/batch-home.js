@@ -433,7 +433,7 @@
     const other = shared ? wrapPhrases([
       count(total) && homeUnit(`在用 ${total} 项`) + (count(shared.registered)
         ? '（' + homeUnit(`登记 ${shared.registered} 项，`) + homeUnit(`停用的 ${shared.registered - total} 项不算`) + '）' : ''),
-      count(running) && (running > 0 || unknown === 0) && homeUnit(`${unknown > 0 ? '至少 ' : ''}${running} 项正在跑`),
+      count(running) && running > 0 && homeUnit(`${unknown > 0 ? '至少 ' : ''}${running} 项正在跑`),
       unknown > 0 && homeUnit(`待核对 ${unknown}`),
     ]) : wrapPhrases([count(total) && attention.length > 0 && homeUnit(`在用 ${total} 项`) + roster,
       n > 0 && warnings > 0 && homeUnit(`警告 ${warnings} 项`) + affected,
