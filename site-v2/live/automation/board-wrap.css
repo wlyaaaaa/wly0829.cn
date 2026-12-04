@@ -2,3 +2,7 @@
 .board-word { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .board-date { white-space: nowrap; }
 .board-keep { text-wrap: pretty; }
+/* Short prose in narrow settings cells can balance lines, including a final Latin word. */
+@media (max-width: 1100px) {
+  #settings .ag-config td.board-keep { text-wrap: balance; }
+}

@@ -3,9 +3,9 @@
   'use strict';
   const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
   // The browser's dictionary does not know some of the terms used on these boards.
-  const phrases = /(派活程序|旧扣时|都查压缩线|压缩线|那一刻|结束的时刻|技能读取|电脑空出来|空出来|没算进来|接着跑|同一问题|回读|时刻|算准|记下|看不出|本机|摘要|云端|没有|每次|叫醒|次数|为准|重置|登录|回执|远控|台式机)/u;
+  const phrases = /(派活程序|旧扣时|都查压缩线|压缩线|那一刻|结束的时刻|技能读取|电脑空出来|空出来|没算进来|接着跑|同一问题|回读|时刻|算准|记下|看不出|本机|摘要|云端|没有|每次|叫醒|次数|为准|重置|登录|回执|远控|台式机|[零〇一二两三四五六七八九十百千万亿]+\p{Script=Han})/u;
   const dateTime = /(?:(?<![\w/.-])(?:\d{4}-)?\d{1,2}-\d{1,2}(?![\w/.-])|\d{1,2}[ \t]*月[ \t]*\d{1,2}[ \t]*日)(?:[ \t]+(?:周[日一二三四五六][ \t]+)?\d{1,2}:\d{2}(?::\d{2})?)?|(?<![\d:])\d{1,2}:\d{2}(?::\d{2})?(?![\d:])/u;
-  const wordsRun = /[「“（《]?\p{Script=Han}+(?=约[ \t]*\d)|(?:约[ \t]*)?\d{1,2}(?:点|时)(?:\d{1,2}分)?(?:上线|开工|开跑)?|(?:\b(?:Claude|Codex|Antigravity)[ \t]+)?\d[\d,.]*[ \t]*(?:小时|分钟|秒|件|次|条|项|处|个)|[「“（《]?\p{Script=Han}+/u;
+  const wordsRun = /[「“（《]?\p{Script=Han}+(?=(?:约|第)[ \t]*\d)|(?:约[ \t]*)?\d{1,2}(?:点|时)(?:\d{1,2}分)?(?:上线|开工|开跑)?|(?<![\w./-])(?:第[ \t]*|(?:Claude|Codex|Antigravity)[ \t]+)?\d+(?:,\d{3})*(?:\.\d+)?[ \t]*(?:小时|分钟|\p{Script=Han})|[「“（《]?\p{Script=Han}+/u;
   const runs = new RegExp(`(?:(${dateTime.source})|${wordsRun.source})([，。；：、！？）」”》]*)`, 'gu');
   const leading = /^[原新旧总各每该已未再又都也还才就不没被把将从向对另仍均并]$/u;
   const unit = text => `<span class="board-word">${text}</span>`;
