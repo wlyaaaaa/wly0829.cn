@@ -1256,7 +1256,7 @@
     // 读前（LiveUI.reading，雾里显影）：还没拿到第一份数、也还没读完时，整组在雾里——那句话写“正在读…”、大数字糊着、走势小线和章里都在雾里；
     // “还没读到”只在读完确实没有（phase none）或这一组自己的数读完了还是空时才写。组给了 wait（true/false）就按组自己的读数走，不跟曲线那一读
     const pend = (g) => g.fallbackLoading || !isOffline() && (g.wait ?? (!payload && lastPhase !== 'none' && lastPhase !== 'gone'));
-    const PEND_NOTE = `<span class="fog__note grp__pend">${window.LiveUI.waitCell(window.LiveUI.waitWord, '这一组')}</span>`;
+    const PEND_NOTE = `<span class="fog__note grp__pend" aria-hidden="true">${window.LiveUI.waitWord}</span>`;   // 雾里只撑高度、看不见，不放细条（放了会让章里那句变静音）
     const CHAPTER_GHOST = '<div class="grp__ghost"><span class="fog__chart"><i class="fog__band"></i></span></div>';
     // 整章在等时（展开着的组）用宽卡那套：灯、正在读／已等多久／几秒后再读；组名已在标题上，不重复。
     const fog = (it, el, ghost, first = false) => {
