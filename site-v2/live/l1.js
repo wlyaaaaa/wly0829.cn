@@ -1715,7 +1715,15 @@
       statusParts = [...statusParts.filter(part => !/^\d+ 项要处理$|^AI 在修 \d+ 件$/.test(plain(part))), ...grouped];
     } else if (sure.length && sure.length === data.attention_count && state.note) {
       const name = g => readingLabel(U.fieldHtml(g.name, { name: '检测分组', kind: viewer }));
-      const said = g => { const why = g.reason ?? g.why; return sp(U.fieldText(why, viewer) || '').trim() ? U.fieldHtml(why, { name: '异常说明', kind: viewer }) : name(g); };
+      const said = g => {
+        const detail = g.key === 'protection' ? data.groups?.find(row => (row.key ?? row.id) === g.key) : null;
+        const related = ['red', 'yellow', 'blue'].includes(detail?.level) ? detail : null;
+        const why = [g.reason, g.why, related?.reason, related?.why].find(value => {
+          const text = U.fieldText(value, viewer).trim();
+          return text && text !== U.fieldText(g.name, viewer).trim();
+        });
+        return why == null ? name(g) : U.fieldHtml(why, { name: '异常说明', kind: viewer });
+      };
       // 这一句用电脑页页顶“已确认异常”那行同一个颜色和字重，一眼看得出；旁边的说明照旧浅灰
       const destinations = { stutter: '/live/computer/#grp-stutter', network: '/live/computer/#grp-network', disk: '/live/storage/#disks-card', protection: '/live/security/#grp-protection' };
       const linked = (g, html, wrap = false) => destinations[g.key] && !html.includes('<button')
@@ -1728,9 +1736,11 @@
         else pieces[pieces.length - 1] += '、' + groups[i];
       }
       if (sure.length > 3) pieces[pieces.length - 1] += ' 等';
-      const text = sure.length === 1 ? [`<b>要处理：${linked(sure[0], said(sure[0]), true)}</b>`] : pieces.map(piece => `<b>${piece}</b>`);
+      const one = sure[0], description = sure.length === 1 ? said(one) : '';
+      const at = one.key === 'protection' && description !== name(one) && recordStamp(one.at);
+      const text = sure.length === 1 ? [`<b>要处理：${linked(one, description, true)}${at ? U.nowrap(`（${at} 读到）`) : ''}</b>`] : pieces.map(piece => `<b>${piece}</b>`);
       const reason = plain(U.fieldHtml(data.why, { name: '状态说明', kind: viewer }));
-      const repeatedReason = sure.length === 1 && reason === plain(said(sure[0]));
+      const repeatedReason = sure.length === 1 && reason === plain(description);
       statusParts = statusParts.flatMap(part => /^\d+ 项要处理$/.test(sp(part).trim()) ? text : repeatedReason && plain(part) === reason ? [] : [part]);
     }
     // M666：缺读数两版都写出缺的组名：“2 组待补读数 · 卡顿、程序身份筛查”（字段 data.computer / data.phone 的 missing_readings）
