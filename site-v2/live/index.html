@@ -70,7 +70,10 @@
 .page--live #phone .head__lead { white-space: nowrap; }
 /* 手机卡卡头平时是块（大字自己折行），加载画面那一行照别的卡排成一行，“手机”和“加载中”之间留同样的空（M1544） */
 .page--live #phone .card__head.fog__head { display: flex; }
-.page--live:not(.live-empty-home) #phone .head__lead { font-size: clamp(24px, 1.75vw, 34px); }
+/* 手机卡标题跟别的卡一样大（“手机 ›”）；亮屏时长当重点数字，用智能体卡那套深绿大字（.b6-big）放一行，时长整组不拆开，放不下就整组换行（M1706） */
+.page--live #phone .phone-big { margin: 8px 0 4px; }
+.page--live #phone .phone-big__value { display: inline-block; white-space: nowrap; }
+.page--live #phone .phone-big + .phone-head-cutoffs { display: block; }
 .page--live .board .row__title { word-break: normal; }
 /* 等你的事、AI 对话两张卡的标题：只在空格和标点处折行，连着的中文不从中间断开（“解锁”不拆成“解／锁”）；一段长过整行才硬断（M743） */
 .page--live .board :is(#needs, #chats) .row__title { word-break: keep-all; overflow-wrap: break-word; }
