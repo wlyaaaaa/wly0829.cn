@@ -1393,6 +1393,8 @@ def build_page_heads(real_pages, skill_cards):
             title = html.unescape(re.sub(r'<[^>]*>', '', heading)).strip() + ' · 规则'
         if path.parent.name in ('mcp', 'computer-access'):
             title = {'mcp': '连接电脑', 'computer-access': '授权与状态'}[path.parent.name]
+            if path == SITE / 'computer-access/index.html':
+                access_description = '看个人资料、无限制授权和 Windows 现在各是什么状态；本人在可信设备上可以直接在这里办。'
         if title != original_title:
             text = re.sub(r'<title>.*?</title>', lambda _: f'<title>{html.escape(title)}</title>', text, count=1, flags=re.S)
         if path.is_relative_to(SITE / 'live'):
@@ -1415,7 +1417,7 @@ def build_page_heads(real_pages, skill_cards):
         if path == SITE / 'index.html' and image_tag:
             first = re.search(r'alt="([^"]+)"', image_tag)[1]
         description, image = metadata.get(path, (html.unescape(first), image))
-        description = re.split(r'(?<=[。！？])', description, maxsplit=1)[0]
+        description = access_description if path == SITE / 'computer-access/index.html' else re.split(r'(?<=[。！？])', description, maxsplit=1)[0]
         tags = '<meta name="color-scheme" content="only light">\n<style>:root{color-scheme:only light}</style>\n'
         tags += '<link rel="icon" href="/favicon.ico" sizes="any">\n<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n'
         if path != SITE / '404.html':
