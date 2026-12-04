@@ -140,7 +140,7 @@
     const found = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       if (!/加载中|正在重试/.test(n.nodeValue) || !(tailWait.test(n.nodeValue.trim()) || bare && isWait(n.nodeValue))) continue;
-      if (n.parentElement?.closest('button,script,style,textarea,option,.wait,[aria-hidden="true"]')) continue;
+      if (n.parentElement?.closest('button,script,style,textarea,option,.wait,[aria-hidden="true"]' + (bare ? ',.fog__hold' : ''))) continue;
       found.push(n);
     }
     for (const n of found) {
