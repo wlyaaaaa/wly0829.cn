@@ -317,7 +317,7 @@
     const error = done.querySelector('[data-error]'), doneRead = U.reading(error, { ghost: '' });
     const waiting = document.createElement('span');
     waiting.innerHTML = U.waitCell('加载中');
-    disclosure.after(waiting);
+    range.before(waiting);
     function doneUnavailable(state) {
       const message = withdrawal(state, doneTitle);
       if (message) {
@@ -344,6 +344,14 @@
     pageError.setAttribute('role', 'status');
     pageError.hidden = true;
     list.after(pageError);
+    function clearHistory() {
+      history = null;
+      paging = freshPaging();
+      pageError.hidden = true;
+      summary.textContent = doneTitle;
+      U.html(range, '');
+      U.list(list, [], { animate: false });
+    }
     const drawHistory = (kind = history?.kind) => {
       if (!history || history.kind !== kind) return;
       const { at, total } = history, byId = new Map();
@@ -366,7 +374,7 @@
       batch.pending = true;
       try {
         const r = await live.get('chats', { ...query, cursor });
-        if (batch !== paging || live.viewerKind() !== kind || r.meta?.viewer?.kind !== kind) return;
+        if (!disclosure.open || batch !== paging || live.viewerKind() !== kind || r.meta?.viewer?.kind !== kind) return;
         if (r.meta.status === 400 && r.meta.error === 'live_invalid_cursor') {
           batch.next = null;
           batch.replace = true;
@@ -404,21 +412,16 @@
       notice.hidden = !message;
       U.html(notice, esc(message).replaceAll('\n', '<br>'));
     };
-    window.Live.watch('chats', null, { data(d) { baseStatus = d?.official_status; drawNotice(); } });
+    window.Live.watch('chats', null, { data(d) { baseStatus = d?.official_status; drawNotice(); }, link(s) {
+      if (!disclosure.open && history && (s.publicPaused || s.meta?.viewer?.device === 'invalid' || live.viewerKind() !== history.kind)) clearHistory();
+    } });
     window.Live.watch('chats', { window: '72h' }, { data(d) { recentStatus = d?.official_status; drawNotice(); } });
     function paintFirst(d, meta) {
-      waiting.remove();
+      waiting.hidden = true;
       const items = d?.items, kind = meta.viewer?.kind;
       done.hidden = !Array.isArray(items);
       summary.textContent = `${doneTitle}${done.hidden || d.total == null ? '' : ` · ${d.total} 个`}`;
-      if (done.hidden) {
-        history = null;
-        paging = freshPaging();
-        pageError.hidden = true;
-        U.html(range, '');
-        U.list(list, [], { animate: false });
-        return;
-      }
+      if (done.hidden) { clearHistory(); return; }
       if (history?.kind !== kind || paging.replace) {
         if (paging.replace) {
           replaced = true;
@@ -437,13 +440,18 @@
       history = { items, at: d.at || meta.at, total: d.total, kind };
       drawHistory();
     }
-    // 收起时也有总数；第一批和总数同一份，后续仍等展开后往下翻。
-    U.near(done, () => live.watch('chats', query, { data: paintFirst, link(state) {
-      if (paging.replace && !paging.pending && !state.readFailed &&
-          [200, 304].includes(state.meta?.status) && Array.isArray(state.data?.items)) paintFirst(state.data, state.meta);
-      if (['none', 'gone'].includes(state.phase)) waiting.remove();
-      doneUnavailable(state);
-    } }), true);
+    let subscription;
+    disclosure.addEventListener('toggle', () => {
+      if (!disclosure.open) { subscription?.stop(); subscription = null; return; }
+      if (subscription) return;
+      waiting.hidden = !!history;
+      subscription = live.watch('chats', query, { data: paintFirst, link(state) {
+        if (paging.replace && !paging.pending && !state.readFailed &&
+            [200, 304].includes(state.meta?.status) && Array.isArray(state.data?.items)) paintFirst(state.data, state.meta);
+        if (['none', 'gone'].includes(state.phase)) waiting.hidden = true;
+        doneUnavailable(state);
+      } });
+    });
     return drawHistory;
   }
   U.draw10 = { badge, detail, compactionDisclosure, official, mount, modelName, bareModel, modelHue, modelRows, modelHtml, sourceHtml, helperDetailHtml };
