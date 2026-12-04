@@ -764,7 +764,7 @@
     additions.publicArtifactKey = key;
     const epoch = audience;
     const base = location.protocol === 'https:' ? 'https://live.wly0829.cn/computer-access/live/v1/' : '/__live/';
-    fetch(base + 'projects/' + enc(id) + '/artifacts', { credentials: 'omit', signal: AbortSignal.timeout(8000) })
+    fetch(base + 'projects/' + enc(id) + '/artifacts', { credentials: 'omit', signal: AbortSignal.timeout(window.Live.readWait) })
       .then(r => r.ok ? r.json() : null).catch(() => null).then(packet => {
         if (epoch !== audience || additions.publicArtifactKey !== key) return;
         if (packet?.viewer?.kind !== 'public' || !Array.isArray(packet.data?.items)) { delete additions.publicArtifactKey; return; }
