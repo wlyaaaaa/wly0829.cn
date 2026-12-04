@@ -25,7 +25,7 @@
     node.replaceWith(template.content);
   }
   const resources = { software: 'software', runtime: 'runtimes', startup: 'startup' }, observed = {};
-  const sectionsSettled = () => Object.keys(resources).every(key => ['none', 'gone', 'ready'].includes(phases[key]));
+  const softwareSettled = () => ['none', 'gone', 'ready'].includes(phases.software);
   const recordResource = (key, cursor) => params.has('fixture') ? `projects/pcconfig/records-${resources[key]}${cursor ? '-2' : ''}` : 'projects/pcconfig/records';
   const names = { software: '软件版本', runtime: '命令环境', startup: '开机启动' };
   const pictures = { software: '/live/img/grp-long.webp', runtime: '/live/img/grp-machine.webp', startup: '/live/img/tasks.webp' };
@@ -206,7 +206,7 @@
   function dailyBlock() {
     const d = daily?.data, items = d?.items, kind = daily?.viewer;
     const title = n => `<p class="env-sub"><b>日用软件</b>${n ? ` · ${esc(n)}` : ''}</p>`;
-    if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return `<div class="fog" aria-label="正在更新">${U.ghost.rows(3)}</div>`;
+    if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return U.waitCell('加载中');
     if (!items.length) return `${title('')}<p class="env-note">这一轮没有日用软件条目</p>`;
     const groups = { compared: [], other: [] };
     const field = (v, name) => U.fieldHtml(v, { name, kind });
@@ -231,6 +231,7 @@
   }
   function software(el) {
     el.innerHTML = '<p class="env-note"></p><p class="env-note env-table-note" hidden>这里记现在的版本、最近一次换版本和官网比对结果</p><div class="env-versions"></div><div data-software-more></div><div class="env-daily" id="daily-software"></div>';
+    U.near(el.querySelector('.env-daily'), watchDaily);
     el.addEventListener('click', e => {
       if (e.target.closest('[data-latest-more]')) { latestShown += LATEST_STEP; if (e.isTrusted) window.Live.markOpened(softwareCard); repaint(); }
       if (e.target.closest('[data-daily-more]')) { dailyShown += DAILY_STEP; repaint(); }
@@ -301,6 +302,7 @@
   function startup(el) {
     return { set() {
       const d = data.startup;
+      if (!d && !phases.startup) { U.html(el, U.waitCell('加载中')); return; }
       if (!d?.items) { U.html(el, `<p class="env-note">${missing('开机启动', d)}</p>`); return; }
       const gap = window.ComputerStat.gap(d, 'total');
       U.html(el, `<p class="env-note">${gap ? `${esc(gap)} · ` : ''}这里列出注册表和启动文件夹里的启动项。<a href="/live/tasks/">查看计划任务 ›</a></p><details class="env-details"${foldAttrs('startup-details')}><summary>查看开机启动明细</summary>${startupGroups(d.items, d.automatic_results)}</details>`);
@@ -395,7 +397,7 @@
     readingRows();
     if (!$('board').matches(':hover,:focus-within')) groups.sort((a, b) => (Number(!!a.adaptive) - Number(!!b.adaptive)) || ((({ red: 0, yellow: 1, blue: 2, gray: 3, none: 4, green: 5, ok: 5 })[a.level] ?? 4) - (({ red: 0, yellow: 1, blue: 2, gray: 3, none: 4, green: 5, ok: 5 })[b.level] ?? 4))).forEach(g => $('board').append(hosts[g.key]));
     const rows = list(data.software);
-    const settled = sectionsSettled();
+    const settled = softwareSettled();
     hero.classList.toggle('is-unread', !offline() && !rows && settled);
     // 页头和表共用分组，旧回包无法判断要谁更新时仍显示软件总数和落后数。
     if (rows) {
@@ -424,28 +426,38 @@
   }
   function repaint() { details().forEach(rememberFold); paint(); updateNotes(); }
   repaint();
+  window.EnvironmentDraw10?.mount();
   window.addEventListener('hashchange', () => { linkedSection = null; repaint(); });
   readingRows();
-  for (const [key, resource] of Object.entries(resources)) window.Live.watch(recordResource(key), { section: resource }, {
+  const queuedSections = new Set();
+  const watchSection = (key, resource) => {
+    if (queuedSections.has(key)) return;
+    queuedSections.add(key);
+    window.Live.watch(recordResource(key), { section: resource }, {
     phase(s) {
-      const wasSettled = sectionsSettled();
+      const wasSettled = softwareSettled();
       phases[key] = s.phase; boards[key].phase(s); readingRows();
       if (!s.data && key === 'software') heroRead.set(s);
-      // data 和 link 先于 phase，分区齐了要在这里补画没有软件名单的页头。
+      // 软件读完仍没有名单，就用原来的页名，不等后面的卡。
       const sectionEmpty = !s.data && ['none', 'gone'].includes(s.phase);
-      const headerReady = !list(data.software) && !wasSettled && sectionsSettled();
+      const headerReady = !list(data.software) && !wasSettled && softwareSettled();
       if (sectionEmpty || headerReady) repaint();
+      if (key === 'software' && !wasSettled && softwareSettled()) for (const k of ['runtime', 'startup']) U.near(hosts[k], () => watchSection(k, resources[k]));
     },
     data(d, meta) { if (key === 'software') softwareViewer = meta?.viewer?.kind || 'public'; data[key] = d; clocks[key] = d && validAt(meta?.at); if (d) boards[key].data({ series: [] }); repaint(); },
     link(s) { links[key] = s; if (key === 'software') { bar?.set(s); L.offline(s.offline); repaint(); } else if (s.offline) repaint(); else updateNotes(); },
-  });
-  window.Live.watch(params.has('fixture') ? 'projects/pcconfig/records-software_versions' : 'projects/pcconfig/records', { section: 'software_versions' }, {
+  }); };
+  for (const [key, resource] of Object.entries(resources)) {
+    if (key === 'software') watchSection(key, resource);
+    else U.near(hosts[key], () => watchSection(key, resource), true);
+  }
+  function watchDaily() { window.Live.watch(params.has('fixture') ? 'projects/pcconfig/records-software_versions' : 'projects/pcconfig/records', { section: 'software_versions' }, {
     data(d, meta) {
       if (!Array.isArray(d?.items)) return;
       daily = { data: d, viewer: meta?.viewer?.kind };
       repaint();
     },
-  });
+  }); }
   window.Live.watch('projects/pcconfig', null, { data(d) {
     // 后端 03:45：正式接入时这三组还在 registry 分组下、没有单独的 environment 分组，两种形状都给 data.environment，先读它
     header = d?.environment || d?.sections?.find(s => s.id === 'environment') || null;

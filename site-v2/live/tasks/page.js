@@ -17,8 +17,10 @@
   if (project) $('other-tasks').href = route(`/live/automation/?project=${encodeURIComponent(project)}`);
   const hero = $('hero'), sections = new Map(), stamp = at => at ? `${U.date(at)} ${U.time(at)}` : U.collectionText();
   let viewer = 'public', page = null, rows = [], watch = null, cursor = null, query = p.get('q') || '', headline = '', now = null, coverageNote = '';
-  let board = null, dataAt = null, batchAt = null, pick = p.get('group') || '', projectList = null, projectKey = '', generation = 0;
+  let board = null, dataAt = null, batchAt = null, pick = p.get('group') || '', projectList = [], projectsRequested = false, projectKey = '', generation = 0;
+  let projectListKind;
   let runningReading = null, maintenanceRowsAt = null, statPick = maintenance ? '' : p.get('stat') || '';
+  let projectPages = 1;
   const taskLiveWords = new WeakMap();
   const { keepRowWords: keepTaskWords, keepWords, reading, readingNote: retainedNote } = window.AutomationPresentation;
   const readings = new Map();
@@ -557,16 +559,26 @@
   });
   // “全部项目”：读到的任务里出现过的项目，加上项目清单里在用的项目；选了就带 project= 重开这一页
   function pickProjects() {
-    if (projectList === null) { projectList = []; Promise.resolve(window.Live.get?.('projects', { state: 'active' })).then(r => { projectList = Array.isArray(r?.data?.items) ? r.data.items : []; pickProjects(); }).catch(() => {}); }
     const open = v => v != null && v !== '' && !(typeof v === 'object' && (v.hidden || v.visibility === 'owner' || v.public === 'owner' || v.rewrite === 'pending') && v.text == null && v.value == null);
     const seen = new Map();
     for (const t of [...rows, ...[...sections.values()].flatMap(s => s.loadedRows || [])]) if (typeof t.project === 'string' && t.project && open(t.project_name) && !(viewer === 'public' && t.visibility === 'owner')) seen.set(t.project, sp(t.project_name));
-    for (const it of projectList) if (typeof it.id === 'string' && open(it.name) && !seen.has(it.id)) seen.set(it.id, sp(it.name));
+    if (projectListKind === viewer) for (const it of projectList) if (typeof it.id === 'string' && open(it.name) && !seen.has(it.id)) seen.set(it.id, sp(it.name));
     if (project && !seen.has(project)) seen.set(project, open(page?.project_name) ? sp(page.project_name) : '当前项目');
     const list = [...seen].sort((a, b) => a[1].localeCompare(b[1], 'zh-CN')), key = list.map(x => x.join('\u0001')).join('\u0002'), sel = $('project-pick');
     if (key !== projectKey) { projectKey = key; sel.replaceChildren(new Option('全部项目', ''), ...list.map(([id, name]) => new Option(name, id))); }
     sel.value = project || '';
   }
+  function readProjects() {
+    if (projectsRequested) return;
+    projectsRequested = true;
+    window.Live.get('projects', { state: 'active' }).then(r => {
+      projectListKind = r.meta?.viewer?.kind;
+      projectList = Array.isArray(r?.data?.items) ? r.data.items : []; pickProjects();
+    }).catch(() => {});
+  }
+  $('project-pick').addEventListener('pointerdown', readProjects);
+  $('project-pick').addEventListener('keydown', e => { if (['Enter', ' ', 'ArrowDown', 'ArrowUp', 'F4'].includes(e.key)) readProjects(); });
+  $('project-pick').addEventListener('click', readProjects);
   $('project-pick').addEventListener('change', e => { const u = new URL(location.href); e.target.value ? u.searchParams.set('project', e.target.value) : u.searchParams.delete('project'); u.searchParams.delete('group'); location.assign(u.pathname + u.search + u.hash); });
   function readingNote(s, alreadyAt) {
     const note = s.fallbackNote || s.meta?.fallbackNote || '';
@@ -592,7 +604,7 @@
       taskHead(null, true);
       groupsRead.done(false); changesRead.done(false); heroRead.done(false);
       if (board) pickGroup();
-      if (projectList !== null) pickProjects();
+      pickProjects();
     } else if (!page && !s.data) {
       $('coverage').hidden = true;
       const pending = s.warming || loadingBelowBanner(s) || ['idle', 'wait', 'slow'].includes(s.phase);
@@ -604,6 +616,7 @@
     taskWords();
   }
   function load() {
+    projectPages = 1;
     generation++; watch?.stop();
     for (const s of sections.values()) { s.loadedRows = null; s.cursor = null; s.failed = false; s.box._loaded = false; s.next.hidden = true; }
     page = null; rows = []; dataAt = null; runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; waiting('加载中'); taskHead(null, false, true);
@@ -642,7 +655,7 @@
           if (result.meta?.at === meta.at) return result;
           if (Date.parse(result.meta?.at) > Date.parse(meta.at)) void window.Live.get('tasks', { scope, project, q: query || null });
           return null;
-        }).then(all => {
+        }, project ? projectPages : 10).then(all => {
           if (ticket !== generation) return;
           if (revoked) for (const s of sections.values()) clearGroupRows(s);
           if (revoked || all !== page && (!all?.next || !page || page.next)) paint(all);
@@ -658,7 +671,10 @@
     try {
       const r = await window.Live.get('tasks', { scope, project, q: query || null, cursor });
       if (ticket !== generation) return;
-      if (r.data && r.meta?.at === batchAt && r.meta?.viewer?.kind === viewer) U.anchor(() => render(r.data, true));
+      if (r.data && r.meta?.at === batchAt && r.meta?.viewer?.kind === viewer) {
+        projectPages++;
+        U.anchor(() => render(r.data, true));
+      }
       else if (r.meta?.publicationRevoked) showRevokedPage();
       else U.html($('coverage'), U.fieldHtml(r.warming ? '加载中' : r.text || U.collectionText(), { name: '读取情况', place: 'body', kind: viewer }));
     } finally {
@@ -666,6 +682,13 @@
       if (button.textContent === '加载中') button.textContent = label;
     }
   });
+  if (project) {
+    let lastY = scrollY;
+    window.addEventListener('scroll', () => {
+      const down = scrollY > lastY; lastY = scrollY;
+      if (down && !nextPage.hidden && !nextPage.disabled && nextPage.getBoundingClientRect().top <= innerHeight * 2) nextPage.click();
+    }, { passive: true });
+  }
   function showRevokedPage() {
     nextPage.textContent = updating;
   }

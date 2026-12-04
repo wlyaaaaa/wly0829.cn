@@ -167,11 +167,16 @@
     pageFailed = false; draw(); fill();
     host.querySelector('[data-change-more]')?.focus({ preventScroll: true });
   });
-  window.Live.watch(RESOURCE, QUERY, {
-    data(d, meta) {
-      read?.done(false); read = null;
-      last = { d, viewer: meta.viewer?.kind }; pageFailed = false; if (Array.isArray(d?.items)) days = span(d); draw(); fill();
-    }, link: unavailable,
-  });
-  window.EnvironmentDraw10 = { changes, weeks };
+  function mount() {
+    host.hidden = false;
+    U.html(host, shell('<p class="part">软件变化</p>' + U.waitCell('加载中')));
+    if (location.hash === '#software-changes') requestAnimationFrame(() => host.scrollIntoView());
+    U.near(host, () => window.Live.watch(RESOURCE, QUERY, {
+      data(d, meta) {
+        read?.done(false); read = null;
+        last = { d, viewer: meta.viewer?.kind }; pageFailed = false; if (Array.isArray(d?.items)) days = span(d); draw(); fill();
+      }, link: unavailable,
+    }), true);
+  }
+  window.EnvironmentDraw10 = { changes, weeks, mount };
 })();

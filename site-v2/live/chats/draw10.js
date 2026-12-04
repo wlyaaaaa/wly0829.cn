@@ -308,13 +308,16 @@
   function mount({ row, readViewer, isPinned }) {
     const hero = document.querySelector('#hero .card__body'), notice = document.createElement('p'); notice.className = 'row__sub'; notice.dataset.official = ''; notice.hidden = true; hero.append(notice);
     const doneTitle = '近 30 天 · 做完的对话';
-    const done = Object.assign(document.createElement('section'), { id: 'chat-done30', className: 'card chat-stats', hidden: true });
+    const done = Object.assign(document.createElement('section'), { id: 'chat-done30', className: 'card chat-stats' });
     done.innerHTML = `<div class="card__glass glass"><div class="card__body"><details><summary class="part">${doneTitle}</summary><p class="row__sub" data-since></p><ul class="rows list"></ul></details><div data-error role="status"></div></div></div>`;
     document.querySelector('.chat-lower').after(done);
     const disclosure = done.querySelector('details'), summary = disclosure.querySelector('summary');
     const range = disclosure.querySelector('[data-since]'), list = disclosure.querySelector('ul');
     // 读不到时只写“这块暂时读不到”“这块没存下来”，不在小标题底下把“近 30 天 · 做完的对话”再写一遍（主控 11-26 06:15 看 r83 时记）
     const error = done.querySelector('[data-error]'), doneRead = U.reading(error, { ghost: '' });
+    const waiting = document.createElement('span');
+    waiting.innerHTML = U.waitCell('加载中');
+    disclosure.after(waiting);
     function doneUnavailable(state) {
       const message = withdrawal(state, doneTitle);
       if (message) {
@@ -391,7 +394,7 @@
     window.addEventListener('wheel', event => {
       const resume = replaced || !pageError.hidden;
       replaced = false;
-      if (resume && event.deltaY > 0) readMore();
+      if (event.deltaY > 0 && (resume || scrollY + innerHeight >= document.documentElement.scrollHeight - 1)) readMore();
     }, { passive: true });
     for (const event of ['pointerdown', 'keydown']) {
       window.addEventListener(event, () => { replaced = false; }, { passive: true });
@@ -404,6 +407,7 @@
     window.Live.watch('chats', null, { data(d) { baseStatus = d?.official_status; drawNotice(); } });
     window.Live.watch('chats', { window: '72h' }, { data(d) { recentStatus = d?.official_status; drawNotice(); } });
     function paintFirst(d, meta) {
+      waiting.remove();
       const items = d?.items, kind = meta.viewer?.kind;
       done.hidden = !Array.isArray(items);
       summary.textContent = `${doneTitle}${done.hidden || d.total == null ? '' : ` · ${d.total} 个`}`;
@@ -433,11 +437,13 @@
       history = { items, at: d.at || meta.at, total: d.total, kind };
       drawHistory();
     }
-    live.watch('chats', query, { data: paintFirst, link(state) {
+    // 收起时也有总数；第一批和总数同一份，后续仍等展开后往下翻。
+    U.near(done, () => live.watch('chats', query, { data: paintFirst, link(state) {
       if (paging.replace && !paging.pending && !state.readFailed &&
           [200, 304].includes(state.meta?.status) && Array.isArray(state.data?.items)) paintFirst(state.data, state.meta);
+      if (['none', 'gone'].includes(state.phase)) waiting.remove();
       doneUnavailable(state);
-    } });
+    } }), true);
     return drawHistory;
   }
   U.draw10 = { badge, detail, compactionDisclosure, official, mount, modelName, bareModel, modelHue, modelRows, modelHtml, sourceHtml, helperDetailHtml };

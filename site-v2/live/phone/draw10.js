@@ -26,9 +26,9 @@
       return `<p class="use-note">${labels[i]} · ${lower ? '至少 ' : ''}${U.esc(window.LiveChart.value(m.value, 'B'))}${old ? ' · 旧读数' : ''}${m.at ? ` · ${U.esc(U.date(m.at))} ${U.esc(U.time(m.at))}` : ''}${gap && !shared ? ` · ${gap}` : ''}</p>${note}`;
     }).join('');
   }
-  function days(d, viewer) {
-    if (!d?.items?.length || d.visibility === 'owner' && viewer !== 'owner') return '';
-    return `<details><summary class="more">近 30 天手机流量 <span class="more__chev" aria-hidden="true"><span class="disclosure-closed">▾</span><span class="disclosure-open">▴</span></span></summary>${d.items.filter(r => r.visibility !== 'owner' || viewer === 'owner').map(r => `<p class="use-note">${U.esc(r.date)}${[['mobile_bytes', '移动', r.q], ['wifi_bytes', 'Wi-Fi', r.wifi_q]].filter(([k]) => r[k] != null).map(([k, label, q]) => ` · ${label} ${r.lower_bound === true || r.at_least === true || q === 'partial' ? '至少 ' : ''}${U.esc(window.LiveChart.value(r[k], 'B'))}${q === 'stale' ? '（旧读数）' : ''}`).join('')}${r.text && r.text !== r.date ? ` · ${U.esc(r.text)}` : ''}</p>`).join('')}</details>`;
+  function days(d, viewer, waiting, open) {
+    if (d ? !d.items?.length || d.visibility === 'owner' && viewer !== 'owner' : !waiting) return '';
+    return `<details id="phone-traffic-days"${open ? ' open' : ''}><summary class="more">近 30 天手机流量 <span class="more__chev" aria-hidden="true"><span class="disclosure-closed">▾</span><span class="disclosure-open">▴</span></span></summary>${d ? d.items.filter(r => r.visibility !== 'owner' || viewer === 'owner').map(r => `<p class="use-note">${U.esc(r.date)}${[['mobile_bytes', '移动', r.q], ['wifi_bytes', 'Wi-Fi', r.wifi_q]].filter(([k]) => r[k] != null).map(([k, label, q]) => ` · ${label} ${r.lower_bound === true || r.at_least === true || q === 'partial' ? '至少 ' : ''}${U.esc(window.LiveChart.value(r[k], 'B'))}${q === 'stale' ? '（旧读数）' : ''}`).join('')}${r.text && r.text !== r.date ? ` · ${U.esc(r.text)}` : ''}</p>`).join('') : U.waitCell(waiting)}</details>`;
   }
   window.PhoneDraw10 = { diagnosis, traffic, days };
 })();
