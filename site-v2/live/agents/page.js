@@ -25,14 +25,7 @@
   const F = (v, name) => field(v, viewer, name);
   const keep = html => `<span class="ag-keep">${html}</span>`;
   const estimateWords = html => html.replace(/<[^>]*>|(?:[\d,]+ )件|全按中等|基础工时|没算进来/gu, part => part.startsWith('<') ? part : keep(part));
-  const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
-  const keepWords = html => html.includes('<') ? html : html.replace(/\p{Script=Han}+/gu, text => {
-    // 两边都是多字词才留换行点，单字和邻词一起走。
-    const words = Array.from(segmenter.segment(text));
-    const starts = [0, ...words.filter(({ segment }, i) => i && [...segment].length > 1 && [...words[i - 1].segment].length > 1)
-      .map(({ index }) => index)];
-    return starts.map((start, i) => keep(text.slice(start, starts[i + 1]))).join('<wbr>');
-  });
+  const keepWords = html => window.LiveBoardWrap.html(html);
   const shown = () => only ? HOSTS.filter(h => h.id === only) : HOSTS;
   const dim = id => only && id !== only ? ' ag-dim' : '';   // 只看一家时，别家的卡、行、列变淡
   const dimAttr = id => only && id !== only ? ' class="ag-dim"' : '';
@@ -587,6 +580,7 @@
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
       ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
     T.paint(page.root, html);
+    window.LiveBoardWrap.prose(page.root, 'p:not(.tp-big, .ag-mlegend), h2 > small, .ag-config :is(th, td), .ag-heat-copy, .ag-heat-no-count, .ag-heat--none, .ag-hook-facts dd');
     measureCardSeparators();
     const rows = feed(d), reason = d.work_stats?.unavailable_reason;
     if (reason && !rows.some(row => row.text)) rows.push({ text: WORK_UNAVAILABLE.get(reason) ?? reason });
