@@ -169,10 +169,12 @@
       .map(([state, n]) => `${esc(state === 'unknown' ? STATE.ended_unknown : CREW[state] || state)} ${n} 个`);
     const lead = counts.get('done') === helpers.length ? '都做完了' : results.join('、');
     const reasons = [...new Set(helpers.map(h => h.reason).filter(Boolean))].map(reason => `<span class="is-failed">（出错：${reason}）</span>`).join('');
-    const rows = helpers.map(h => {
+    const rows = helpers.map((h, i) => {
       const name = h.name || U.fieldHtml({ visibility: 'owner' }, { name: '帮手名', kind: viewer });
       const result = U.chatFields.helperUnits(esc(h.result)).replace('最后一次动静是', '<span class="live-unit">最后一次</span>动静是');
-      return `<div class="route-round__helper${h.failed ? ' is-failed' : ''}">${[esc(h.model), U.chatFields.helperUnits(name), result].filter(Boolean).join(' · ')}</div>`;
+      const key = `${round.key}-helper-${i}`;
+      const returned = h.returned ? `<div class="route-round__text" id="${key}" data-clip="${key}">交回：${h.returned}</div>${logMore(key)}` : '';
+      return `<div class="route-round__helper${h.failed ? ' is-failed' : ''}">${[esc(h.model), U.chatFields.helperUnits(name), result].filter(Boolean).join(' · ')}${returned}</div>`;
     });
     const disclosure = `<details class="route-round__helpers" data-fold-anchor${open ? ' open' : ''}><summary class="route-clip__more"><span>展开帮手</span><span>收起</span></summary>${rows.join('')}</details>`;
     return [`派了 ${helpers.length} 个帮手，${lead}${reasons}${summary}`, disclosure];
@@ -211,6 +213,9 @@
   }
   R.on('helpers', () => { if (chat) drawHelpers(); });
   R.on('log', () => { if (chat) { drawLog(); R.reclip(); } });
+  $('log').addEventListener('toggle', e => {
+    if (e.target.matches('.route-round__helpers[open]')) R.clip(e.target);
+  }, true);
 
   // 思考摘要一行几段用“ · ”接的（后台把英文原句和中文译文接成“原句 · 译文”）：每段包成一块，短的不从中间拆、要折在“ · ”处折，
   // 一段本身比一行还长的照常在块里折、不伸出去（主控 11-26 10:43，同首页时长不拆、账本那行的办法；样式在 index.html）。只拆字的部分，后面挂的签留在最后一块

@@ -213,7 +213,17 @@
       const words = who(h);
       const modelLabel = words.replace(/^型号没记下(?: · |$)/, '');
       const reason = failed && !contentLocked(h, viewer) ? chatCell(field(h.failure_reason, h, chat), '出错原因', chat, 0, true) : '';
-      return { state, failed, model: modelLabel, name: helperWords(h).name, reason, result: [label, activity].filter(Boolean).join(unknown ? '，' : ' · ') };
+      let returned = '';
+      if (!failed && !(viewer === 'public' && (U.visitorWholeHidden(chat) || U.visitorWholeHidden(h)))) {
+        const summary = h.localized?.summary?.text ? h.localized.summary : h.summary;
+        for (const [key, value] of [['reply', h.reply], ['latest_reply', h.latest_reply], ['summary', summary]]) {
+          if (viewer === 'public' && (U.visitorFieldKind(h, key) === 'hidden' || U.visitorFieldKind(value, ['$', 'text', 'value']) === 'hidden')) continue;
+          const body = field(value, h, chat, key);
+          if (visibleText(body)) returned = chatCell(body, '交回', chat, 0, true);
+          if (returned) break;
+        }
+      }
+      return { state, failed, model: modelLabel, name: helperWords(h).name, reason, returned, result: [label, activity].filter(Boolean).join(unknown ? '，' : ' · ') };
     }
     function events({ includeSteps = false } = {}) {
       const list = startTimes().map(([key, at, word]) => ({ key, at, word, name: esc(U.chatFields.originLabel(chat)) }));
