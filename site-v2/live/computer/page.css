@@ -154,10 +154,17 @@
 .page--computer .card--machine .mach { position: relative; grid-area: 1 / 2; min-height: 450px; }
 .page--computer .hero__devs, .page--computer .hero__devs.has-hardware { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); max-width: none; margin-left: 0; gap: 12px 20px; }
 .page--computer .hero__devs .dev-spec { min-width: 0; padding: 10px 0; border-top: 1px solid var(--hair); }
-.computer-mcp-results { border-top: 1px solid var(--hair); margin-top: 10px; padding-top: 8px; color: var(--ink-soft); font-size: 13px; }
+/* 主机 MCP 下面一整行：左边“实况服务”三项横排，右边“备用入口”，只用间距分开（COMPPHONE1204 选 B）。
+   备用入口的字不折行；一行放不下时整栏换到下一行。实况服务三项整项换行，项名只在括号前折。 */
+.page--computer .hero__devs .computer-mcp-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: start; gap: 10px 32px; }
+.computer-mcp-results { min-width: 0; color: var(--ink-soft); font-size: 13px; }
+.computer-mcp-results[data-group="实况服务"] { flex: 1 1 0; min-width: min(100%, 260px); }
+.computer-mcp-results[data-group="备用入口"] { flex: none; max-width: 100%; white-space: nowrap; }
 .computer-mcp-results > b { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
-.computer-mcp-results > div { margin-top: 8px; }
-.computer-mcp-results > div > span { display: block; }
+.computer-mcp-results > div { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 8px; }
+.computer-mcp-results > div > div { flex: none; max-width: 100%; }
+.computer-mcp-results > div > div > b > span { display: inline-block; white-space: nowrap; }
+.computer-mcp-results > div > div > span { display: block; white-space: nowrap; }
 .computer-mcp-observation .more { margin-left: 6px; }
 #moonlight-stream { scroll-margin-top: 85px; }
 .page--computer .hero__warns, .page--computer .hero__count, .page--computer .hero__note { margin-left: 0; }

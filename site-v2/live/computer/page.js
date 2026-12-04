@@ -1500,12 +1500,16 @@
       const rows = entries.map(([id, name]) => {
         const reading = window.Live.automaticResult?.(results?.[id]);
         const text = reading?.detail === '电脑还没登录' ? '等登录 · 电脑登录后才开始跑' : reading?.inline;
-        return text ? `<div><b>${name}</b><span>${esc(text)}</span></div>` : '';
+        // 项名只在括号前折（“本机取数程序 / （登录后才跑）”），不从词中间断
+        const label = name.split(/(?=（)/).map(part => `<span>${part}</span>`).join('');
+        return text ? `<div><b>${label}</b><span>${esc(text)}</span></div>` : '';
       }).join('');
-      return rows ? `<section class="computer-mcp-results"><b>${title}</b>${rows}</section>` : '';
+      return rows ? `<section class="computer-mcp-results" data-group="${title}"><b>${title}</b><div>${rows}</div></section>` : '';
     };
-    return group('实况服务', [['01', '实况服务自检（每 10 秒）'], ['02', '实况网页前台'], ['03', '本机取数程序（登录后才跑）']])
+    // 实况服务三项和备用入口在主机 MCP 下面并排占一整行，免得撑高“手机 | 主机 MCP”那一行（COMPPHONE1204 选 B）
+    const row = group('实况服务', [['01', '实况服务自检（每 10 秒）'], ['02', '实况网页前台'], ['03', '本机取数程序（登录后才跑）']])
       + group('备用入口', [['37', '台式机 SSH']]);
+    return row ? `<div class="dev-spec computer-mcp-row">${row}</div>` : '';
   }
   function remoteEntries(items, results) {
     if (!items?.length) return U.offline?.() ? '' : `<span class="dev-spec row__sub">远程入口${U.collectionText()}</span>`;
@@ -1529,7 +1533,7 @@
       const main = x.id === 'main-mcp';
       const observation = isMcp ? [[nameNote, stampText].filter(Boolean).join(' · '), link].filter(Boolean).join(' ')
         : [nameNote, stampText, link].filter(Boolean).join(' · ');
-      return `<div class="dev-spec" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub${isMcp ? ' computer-mcp-observation' : ''}">${observation}</p>${main ? mainMcpResults(results) : ''}</div>`;
+      return `<div class="dev-spec" data-remote="${esc(x.id || '')}"><span class="dev-pill">${inner}</span><p class="row__sub${isMcp ? ' computer-mcp-observation' : ''}">${observation}</p></div>${main ? mainMcpResults(results) : ''}`;
     }).join('');
   }
   function updateWarning() {
