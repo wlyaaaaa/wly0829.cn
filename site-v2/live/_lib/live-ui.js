@@ -2022,8 +2022,8 @@
       let id;
       try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
       if (!id || id.startsWith('pair=')) return;
-      // 一笔读数最多等 Live.readWait（28 秒）才回，落点窗口比它多 10 秒，慢回来的块也能落上。
-      const input = new AbortController(), start = performance.now(), expires = start + (window.Live?.readWait || 28000) + 10000;
+      // 一笔读数最多等 Live.readWait（28 秒）才回，没读到约 2 秒后再读一笔；落点窗口盖住这两笔再多留一点（约 70 秒），慢回来、重读才回来的块也能落上（M1341）。
+      const input = new AbortController(), start = performance.now(), expires = start + 2 * (window.Live?.readWait || 28000) + 14000;
       // 冷开时浏览器也会尝试滚到片段。先把这一次留在页顶，免得落在加载中的占位上。
       const deferNative = document.createElement('style');
       deferNative.textContent = ':target { scroll-margin-top: 1000000px !important; }';
