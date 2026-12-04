@@ -44,8 +44,17 @@ test('稀的：前面的 null 并成一段斜纹写记录起点，最高和本�
   assert.match(html, /title="11-23 到 11-29 · 71 样"><b>71<\/b>/);
   assert.match(html, /is-now" style="grid-column:14" title="11-30 到 12-04 · 23 样"><b>23<\/b>/);
   assert.match(html, /<span style="grid-column:14" class="is-now">本周<\/span>/);
+  assert.match(html, /--weekly-tracks:repeat\(11, minmax\(0, 1fr\)\) repeat\(3, minmax\(0, [\d.]+fr\)\)/);
+  assert.match(html, /env-weekly__x[^>]*><span style="grid-column:12">11 月<\/span>/);
   assert.doesNotMatch(html, /<b>15<\/b>/);
   assert.match(html, /<p class="row__sub env-change">12-04 · OpenAI\.Codex 1 → 2 · C: 盘<\/p>/);
+});
+
+test('只缺第一周：柱子等宽，月份从有记录的周起标', () => {
+  const weekly = sparse.map((w, i) => i ? { ...w, count: w.count ?? 1 } : w);
+  const html = load().changes({ ...base, weekly }, 'owner');
+  assert.match(html, /--weekly-tracks:repeat\(14, minmax\(0, 1fr\)\)"/);
+  assert.match(html, /env-weekly__x[^>]*><span style="grid-column:2">9 月<\/span>/);
 });
 
 test('没有每周件数：不画图，变化按列铺满', () => {

@@ -144,11 +144,11 @@
 .env-changes .env-note { margin-top: 6px; }
 .env-weekly { margin: 0; padding-top: 3px; }
 .env-weekly figcaption { margin: 0 0 12px; font-size: 14px; line-height: 22px; letter-spacing: .02em; color: var(--ink-soft); }
-.env-weekly__plot, .env-weekly__x { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.env-weekly__plot, .env-weekly__x { display: grid; grid-template-columns: var(--weekly-tracks); }
 .env-weekly__plot { grid-template-rows: 196px; border-left: 1px solid rgb(95 103 96 / .16); border-bottom: 1px solid rgb(95 103 96 / .3); }
 .env-weekly__hole { grid-row: 1; display: grid; place-items: center; pointer-events: none;
   background: repeating-linear-gradient(135deg, rgb(100 99 91 / .15) 0 1px, transparent 1px 6px); }
-.env-weekly__hole > span { padding: 0 6px; font-size: 12px; line-height: 18px; white-space: nowrap; color: #a8a69e; text-shadow: 0 1px 2px rgb(255 255 255 / .9); }
+.env-weekly__hole > span { padding: 0 3px; font-size: 12px; line-height: 18px; text-align: center; text-wrap: balance; color: #a8a69e; text-shadow: 0 1px 2px rgb(255 255 255 / .9); }
 .env-weekly__col { grid-row: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; }
 .env-weekly__col > i { display: block; width: min(56%, 22px); height: max(3px, calc(var(--h) * 1.6px)); border-radius: 3px 3px 0 0; background: #dad8d1; }
 .env-weekly__col > i.is-zero { height: 2px; border-radius: 0; background: #c9c7bf; }
