@@ -7,6 +7,7 @@
   const audits = [['elevated', '提权启动'], ['crashes', '非零退出'], ['short_lived', '不到 5 秒即退出'], ['lolbins', '脚本和系统工具调用'], ['silent', '后台外联'], ['destinations', '外联目的地类别'], ['services', 'svchost 服务对应'], ['lineage', '命令解释器启动关系'], ['sensitive', '凭据窗口期后台活动']];
   const statusNames = new Map([['protection', '防护状态'], ['impersonation', '程序身份筛查']]);
   let data = null, initial = true;
+  const viewer = () => window.Live?.viewerKind?.() || 'public';
   const stamp = at => at ? [U.date(at), U.time(at)].filter(Boolean).join(' ') : '';
   const windowText = (w, registry = false) => registry ? ['现存进程登记（含历史）', w?.to && `截至 ${stamp(w.to)}`].filter(Boolean).join(' · ')
     : w?.from && w.to ? `${stamp(w.from)} 至 ${stamp(w.to)}` : w?.to ? `截至 ${stamp(w.to)}` : '';
@@ -40,9 +41,24 @@
     const period = shared ? U.sp(common.label) || windowText(common) : '';
     return known.length ? [period, ...known.map(({ text }) => text)].filter(Boolean).join('，') : d?.text || missing();
   }
+  // 程序身份筛查（SCREENING1204，本人 12-04 18:41 选 A「只核像冒充的」）：读字段只在这一处。
+  // 新回包给 data.security_screening（programs、strong、at、q、last_review），只有疑似冒充系统文件（strong > 0）才在 attention_summary.review 里；
+  // 旧回包没有它时，从 review 里那一项取同样的数，strong 不大于 0 的当普通线索，不算“要核实”。
+  function screeningOf(d, g) {
+    const all = g?.review || [], isScreening = x => /impersonation/.test(x?.key || '');
+    const row = all.find(isScreening), s = d?.security_screening && typeof d.security_screening === 'object' ? d.security_screening : null;
+    const src = s || row;
+    if (!src) return { info: null, review: all, row: null };
+    const strong = Number.isInteger(src.strong) ? src.strong : null;
+    const flagged = s ? !!row : strong > 0;
+    const last = s?.last_review && (s.last_review.conclusion || s.last_review.text) ? s.last_review : null;
+    return { info: { programs: Number.isInteger(src.programs) ? src.programs : null, strong, at: src.at, last },
+      review: flagged ? all : all.filter(x => !isScreening(x)), row: flagged ? row : null };
+  }
   function conclusion(g, d) {
-    const confirmed = g.confirmed?.length ?? 0, review = g.review || [], unread = g.unread || [];
-    const programs = review.filter(x => /impersonation/.test(x.key || '') && Number.isInteger(x.programs)).reduce((n, x) => n + x.programs, 0);
+    const screen = screeningOf(d, g);
+    const confirmed = g.confirmed?.length ?? 0, review = screen.review, unread = g.unread || [];
+    const strong = screen.row && screen.info.strong > 0 ? screen.info.strong : 0;
     const firewall = d?.protection?.firewall?.enabled, block = d?.blocks?.protection;
     const at = [d?.protection?.firewall?.source_at, block?.source_at, block?.at].find(at => Number.isFinite(Date.parse(at)));
     const old = (U.isStale(block) || ['stale', 'unavailable'].includes(block?.state)) && at
@@ -50,8 +66,8 @@
     const setting = firewall === false ? '有防火墙配置未启用' + old
       : firewall == null && !unread.some(row => row.key === 'protection')
         ? at ? `防火墙上次记录于 ${stamp(at)}` : block?.state === 'computing' ? '防火墙状态加载中' : '防火墙状态正在重试' : '';
-    return [confirmed ? `已确认异常 ${confirmed} 组` : !unread.length && !review.length && !setting && '没发现确认的异常', setting,
-      review.length && `${review.length} 组要核实${programs ? `（${programs} 个程序待筛查）` : ''}`,
+    return [confirmed ? `已确认异常 ${confirmed} 组` : !unread.length && !review.length && !setting && '没有要核实的程序', setting,
+      review.length && `${review.length} 组要核实${strong ? `（${strong} 个疑似冒充系统文件）` : ''}`,
       unread.length && `${unread.length} 组待补读数`].filter(Boolean).join('，');
   }
   const firewallDisabled = d => d?.protection?.firewall?.enabled === false;
@@ -404,22 +420,43 @@
       const day = t => Number.isFinite(Date.parse(t)) ? [U.date(t) === U.date(Date.now()) ? '' : U.date(t), U.time(t)].filter(Boolean).join(' ') : '';
       if (groups) {
         const name = g => U.fieldHtml(g.name, { name: '检测分组' });
-        const reported = new Set([...groups.confirmed, ...groups.review].map(g => g.key));
+        const screen = screeningOf(data, groups);
+        // 疑似冒充系统文件在核时谁在管：沿后台 handling.state，none 待接、queued 排着（带几点接）、fixing 在核。
+        const screeningHandling = g => {
+          const state = g.handling?.state, next = day(g.ai_next_at);
+          const words = { none: '等 AI 接手', queued: next ? `排着，${next} 接` : '排着等 AI 接', fixing: 'AI 在核' }[state];
+          return words ? U.issueHandling(g.handling, words).html : who(g);
+        };
+        // 只有普通线索（没签名、路径不常见，但没有疑似冒充系统文件）时不算要核实，单写一行：粗体链接，下一行灰字写数和读到时刻。
+        const screenLine = ({ info, row }) => {
+          if (!info || row) return '';
+          const last = info.last && [U.fieldText(info.last.conclusion ?? info.last.text).trim().replace(/[。.]$/, ''), day(info.last.at)];
+          const fields = [info.programs != null && `${info.programs} 个程序没签名或路径不常见，多是开发工具、游戏、网盘这类`,
+            info.strong != null && `疑似冒充系统文件 ${info.strong} 个`, day(info.at) && `${day(info.at)} 读到`,
+            last?.[0] && `上次 AI 核过：${last[0]}${last[1] ? `（${last[1]}）` : ''}`].filter(Boolean);
+          const note = fields.length ? `<small class="security-review-detail">${clueSegs(fields.join('；'), /([，；])/g)}</small>` : '';
+          return `<a href="#grp-impersonation" data-goto="impersonation"><b><span class="security-seg">程序身份筛查</span><span class="security-seg security-review-link"><span class="security-review-dot">&nbsp;· </span>看是哪几个 ›</span></b></a>${note}`;
+        };
+        const reported = new Set([...groups.confirmed, ...screen.review].map(g => g.key));
         const lines = [
           report('已确认异常', groups.confirmed, g => `${name(g)}（${[g.at && U.esc(day(g.at)) + ' 读到', who(g)].filter(Boolean).join('，')}）`),
           report('待补读数', groups.unread, g => {
             const fields = [day(g.at) && `上次 ${U.esc(day(g.at))}`, !reported.has(g.key) && who(g)].filter(Boolean);
             return name(g) + (fields.length ? `（${fields.join('，')}）` : '');
           }),
-          report('需核实', groups.review, (g, i) => {
+          report('需核实', screen.review, (g, i) => {
             const screening = /impersonation/.test(g.key || '');
-            const fields = [Number.isInteger(g.programs) && (screening ? `${g.programs} 个程序没签名或路径不常见，要确认不是冒充的` : `${g.programs} 个程序名`),
-              g.strong > 0 && `其中 ${g.strong} 个要尽快确认`, day(g.at) && `${day(g.at)} 读到`].filter(Boolean);
-            const handling = who(g);
-            const details = [clueSegs(fields.join('；'), /([，；])/g), handling].filter(Boolean).join('；');
+            const info = screening ? screen.info : null;
+            const fields = screening ? [info.strong > 0 && `疑似冒充系统文件 ${info.strong} 个`,
+              `AI 只读看文件、签名和安装来历，真有问题才告诉${U.you(viewer())}`,
+              info.programs != null && `${info.programs} 个没签名或路径不常见的程序里挑出来的`, day(info.at) && `${day(info.at)} 读到`]
+              : [Number.isInteger(g.programs) && `${g.programs} 个程序名`, day(g.at) && `${day(g.at)} 读到`];
+            const handling = screening ? screeningHandling(g) : who(g);
+            const details = [clueSegs(fields.filter(Boolean).join('；'), /([，；])/g), handling].filter(Boolean).join('；');
             const note = details ? `<small class="security-review-detail">${details}</small>` : '';
             return `<a href="#grp-impersonation" data-goto="impersonation"><span class="security-seg">${i ? '' : '· '}${name(g)}</span>${screening ? '<span class="security-seg security-review-link"><span class="security-review-dot">&nbsp;· </span>看是哪几个 ›</span>' : ''}</a>${note}`;
-          }, ' ', '')
+          }, ' ', ''),
+          screenLine(screen)
         ].filter(Boolean);
         count.hidden = false;
         U.html(count, lines.map(line => `<span style="flex-basis:100%">${line}</span>`).join(''));
@@ -432,7 +469,7 @@
       if (verdict && !figures) { figures = document.createElement('p'); figures.className = 'hero__count'; figures.dataset.part = 'figures'; head.after(figures); }
       if (figures) { figures.hidden = !verdict; U.html(figures, verdict ? `<span>${counted(U.nowrap(title))}</span>` : ''); }
       const words = verdict ? U.head(verdict, { lamp: false }).replace(/，(?!结果不全)/g, '，<br>')
-        .replace('程序待筛查）', '<span class="security-count">$&</span>')
+        .replace(/\d+ 个疑似冒充系统文件）/, '<span class="security-count">$&</span>')
         : counted(U.head(title, { lamp: false })).replace(/(，)(?=提权)/, '$1<br>');
       U.html(head, U.status(headStatus).lamp + words);
     });
