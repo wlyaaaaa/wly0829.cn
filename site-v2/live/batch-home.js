@@ -401,38 +401,53 @@
   }
   function homeTasks(d, options, ui) {
     const card = d.card, legacyCounts = d.state_counts || {};
+    const counts = card?.scheduled_counts || d.scheduled_counts;
+    const shared = counts && Object.hasOwn(counts, 'running') ? counts : null;
     const legacyRows = () => items(d.items).map(row => ({ ...row, name: row.display_name ?? row.name,
       state: !row.state && row.last?.result === 'failed' ? 'failed' : row.state }));
     const rows = items(card?.rows ?? legacyRows())
       .filter(row => !homePrivate(row, options.viewer) && row.state !== 'disabled' && row.enabled !== false);
-    const legacyAttention = rows.filter(row => row.source_readable !== false && (row.problem === true || row.state === 'failed'));
+    const legacyAttention = shared ? rows.filter(row => row.scheduled_attention).map(row => ({ ...row,
+      state: row.state === 'late' ? 'late' : row.scheduled_attention,
+      reason_short: row.reason_short || row.problem_reason || row.last?.reason }))
+      : rows.filter(row => row.source_readable !== false && (row.problem === true || row.state === 'failed'));
     const failed = row => row.state === 'failed' || row.state === 'late';
     const attention = (card ? items(card.attention) : legacyAttention).filter(row =>
       !homePrivate(row, options.viewer) && (failed(row) || row.state === 'warn'));
     const problems = new Map(attention.map(row => [row.id, row]));
     const stateCounts = card?.state_counts || legacyCounts;
-    const n = attention.filter(failed).length, warnings = attention.length - n;
-    const total = Array.isArray(card?.rows) ? rows.length : count(d.total) && count(stateCounts.disabled) ? d.total - stateCounts.disabled : null;
+    const n = shared ? shared.failed : attention.filter(failed).length;
+    const warnings = shared ? count(n) && count(shared.attention) ? shared.attention - n : 0 : attention.length - n;
+    const total = shared ? shared.in_use : Array.isArray(card?.rows) ? rows.length : count(d.total) && count(stateCounts.disabled) ? d.total - stateCounts.disabled : null;
     const runningReading = card ? null : d.running_reading;
-    const running = runningReading?.count ?? stateCounts.running, unknown = stateCounts.unknown ?? (!card && d.unreadable_total);
+    const running = shared ? shared.running : runningReading?.count ?? stateCounts.running;
+    const unknown = shared ? shared.unverified : stateCounts.unknown ?? (!card && d.unreadable_total);
     const runningPrior = priorNumber(stateCounts.retained_fields?.running || (runningReading?.stale && runningReading?.at)
       || (options.offline && (card?.at || d.at)));
     const runningCount = `${runningReading?.partial ? '至少 ' : ''}${running} 项`;
     const named = attention.filter(row => !row.backup).sort((a, b) =>
       (b.consecutive_failures || 0) - (a.consecutive_failures || 0));
-    const grouped = attention.filter(row => row.backup), kind = row => homeTone(row, options.now, true);
+    const grouped = attention.filter(row => row.backup), kind = row => shared ? 'bad' : homeTone(row, options.now, true);
     const hasOrange = attention.some(row => kind(row) === 'bad');
     const old = card?.retained_fields, affected = priorNumber(old?.attention), roster = priorNumber(old?.rows);
-    const other = wrapPhrases([count(total) && attention.length > 0 && homeUnit(`在用 ${total} 项`) + roster,
+    const other = shared ? wrapPhrases([
+      count(total) && homeUnit(`在用 ${total} 项`) + (count(shared.registered)
+        ? '（' + homeUnit(`登记 ${shared.registered} 项，`) + homeUnit(`停用的 ${shared.registered - total} 项不算`) + '）' : ''),
+      count(running) && (running > 0 || unknown === 0) && homeUnit(`${unknown > 0 ? '至少 ' : ''}${running} 项正在跑`),
+      unknown > 0 && homeUnit(`待核对 ${unknown}`),
+    ]) : wrapPhrases([count(total) && attention.length > 0 && homeUnit(`在用 ${total} 项`) + roster,
       n > 0 && warnings > 0 && homeUnit(`警告 ${warnings} 项`) + affected,
       count(running) && (running > 0 || runningPrior) && homeUnit(`${runningCount}正在跑`) + runningPrior,
       unknown > 0 && homeUnit(`待核对 ${unknown}`) + priorNumber(stateCounts.retained_fields?.unknown)]);
-    const aside = [attention.length ? affected : roster || affected, other].filter(Boolean).join(' ');
-    const allGood = (!card || Array.isArray(card.attention)) && count(unknown) && unknown === 0;
+    const aside = shared ? other : [attention.length ? affected : roster || affected, other].filter(Boolean).join(' ');
+    const retries = shared ? rows.filter(row => !problems.has(row.id) && R.timed(row.scheduled_retry_at)
+      && Date.parse(row.scheduled_retry_at) > taskScheduleNow(options)) : [];
+    const allGood = (!card || Array.isArray(card.attention)) && count(unknown) && unknown === 0 && !retries.length;
     const title = n ? homeTotal(n, '项没跑成', options.href, ui, aside) :
       warnings ? homeTotal(warnings, '项有警告', options.href, ui, aside) :
       allGood ? homeTotal(total, '项都照常跑', options.href, ui, aside) :
         homeTotal(total, '项在用', options.href, ui, aside);
+    if (shared) named.sort((a, b) => Number(failed(b)) - Number(failed(a)));
     const lines = named.slice(0, 2).map(row => {
       const tone = kind(row);
       // 访客跟旧卡一样能点公开的问题行，按钮走共用可信设备说明。
@@ -442,6 +457,10 @@
       const next = homeFollowup(row, tone, 'tasks', options, ui);
       return homeLine(row, ui, { tone, target: taskTarget(row), reason, next, question: ui.ask({ ...row, question_ref: action }), problem: true });
     });
+    for (const row of retries.slice(0, 2)) {
+      lines.push(homeLine(row, ui, { tone: 'off', target: taskTarget(row),
+        fact: `${homeUnit(U.time(row.scheduled_retry_at))} 会自己再跑一次，先不算要处理` }));
+    }
     if (grouped.length) {
       const group = { id: 'backups', name: `另 ${grouped.length} 项备份任务` }, target = '/live/backups/';
       lines.push(homeLine(group, ui, { tone: grouped.some(row => kind(row) === 'bad') ? 'bad' : 'off', target,
@@ -449,12 +468,17 @@
         question: ui.link(target, '看备份 ›', 'b6-go'), problem: true }));
     }
     const upcomingAfter = taskScheduleNow(options);
-    const flexible = items(card?.upcoming).filter(row => !homePrivate(row, options.viewer) && Date.parse(row.next_at) > upcomingAfter)
+    const flexible = items(card?.upcoming).filter(row => !homePrivate(row, options.viewer) && Date.parse(row.next_at) > upcomingAfter
+      && !retries.some(retry => retry.id === row.id))
       .slice(0, 6).map((row, i) => ({ key: row.id, cls: 'hc-upcoming', html: `${i ? '' : '<b>接下来</b>'}
         ${homeUnit(homeClock(row.next_at, options))} ${ui.link(taskTarget(row), esc(ui.name(row)))}${priorNumber(old?.upcoming)}` }));
-    const markTone = row => homeTone(problems.get(row.id) || row, options.now, problems.has(row.id));
+    const markTone = row => problems.has(row.id) ? kind(problems.get(row.id)) : homeTone(row, options.now, false);
+    const sampled = shared && wrapPhrases([
+      R.timed(shared.roster_at) && homeUnit(`任务名册截至 ${homeClock(shared.roster_at, options)}`),
+      R.timed(shared.state_at) && Date.parse(shared.state_at) !== Date.parse(shared.roster_at) && homeUnit(`运行状态截至 ${homeClock(shared.state_at, options)}`),
+    ]);
     return { tone: hasOrange ? 'owner' : running > 0 || total != null && !attention.length && !unknown ? 'ok' : 'off',
-      lead: title + homeGrid(rows, markTone, taskTarget, '在用计划任务', ui), lines, flexible };
+      lead: title + homeGrid(rows, markTone, taskTarget, '在用计划任务', ui), lines, flexible, footer: sampled };
   }
   function homeAutomation(d, options, ui) {
     const { now, viewer, route, offline } = options, v = automationView(d, now);

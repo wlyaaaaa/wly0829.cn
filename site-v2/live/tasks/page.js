@@ -35,9 +35,11 @@
   const nextAt = at => `${U.date(at) === U.date(now || Date.now()) ? '今天' : U.date(at)} ${U.time(at)}`;
   const MODE = { event: '有事才跑', on_demand: '叫了才跑', resident: '一直开着', service_loop: '一直开着' };
   const empty = (text, words = html => html) => text ? [{ key: 'empty', cls: 'row row--flat row--empty lb-row--empty', html: `<span></span><p class="row__sub">${words(U.fieldHtml(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|加载中|正在读|正在准备/.test(sp(text)) ? '这块没存下来，连上后补上。' : text, { name: '自动任务', place: 'body', kind: viewer }))}</p>` }] : [];
-  // 上次出错、这次没读到运行状态的任务，后台标 scheduled_issue 并算进“项要处理”，表里也按要处理排前面
   const confirmedFailure = t => t.confirmed_failure === true && t.level === 'yellow' && t.last?.result === 'failed';
-  const attention = t => maintenance ? ['red', 'amber'].includes(U.status(t).tone) : confirmedFailure(t) || ['failed', 'warn'].includes(taskState(t)) || t.scheduled_issue === true;
+  const scheduledAttention = t => Object.hasOwn(t, 'scheduled_attention') ? t.scheduled_attention
+    : t.handling?.state !== 'retry' && (['red', 'yellow'].includes(t.level) || t.scheduled_issue === true)
+      ? (['failed', 'late'].includes(t.state) || t.last?.result === 'failed' ? 'failed' : 'warn') : null;
+  const attention = t => maintenance ? ['red', 'amber'].includes(U.status(t).tone) : !!scheduledAttention(t);
   // 没有下次时间的任务：按 Windows 登记的触发方式写“登录时”“开机时”这类，不写“没读到”
   function triggerWhen(t) {
     if (!Array.isArray(t.trigger_types)) return '';
@@ -163,12 +165,12 @@
       || (['ok', 'failed'].includes(t.last?.result) ? t.last.result : 'unknown');
   }
   // 页头数字格点了只看对应的任务，再点同一格回到全部（M350）。判法照后台算这几个数的口径，格里的数和筛出的行数对得上：
-  // 没写用途＝分在“用途未登记”；读到 Windows 设置＝scheduler_readable（没给看 source_readable）；要处理＝灯红黄或标了 scheduled_issue；新增、状态变化按 changes7 的 kind
+  // 没写用途＝分在“用途未登记”；新增、状态变化按 changes7 的 kind；要处理跟行灯共用后台判断。
   const changeIds = kinds => new Set((page?.changes7 || []).filter(c => kinds.includes(c?.kind)).map(c => c.id));
   const STAT = {
     unregistered: { what: '没写用途', test: t => t.group === 'unregistered' }, readable: { what: '读到了 Windows 设置', test: t => (t.scheduler_readable ?? t.source_readable) === true },
     running: { what: '已确认在跑', test: t => taskState(t) === 'running' }, added: { what: '新增', kinds: ['added'] }, changed: { what: '状态变化', kinds: ['disabled', 'enabled'] },
-    attention: { what: '要处理', test: t => ['red', 'yellow'].includes(t.level) || t.scheduled_issue === true },
+    attention: { what: '要处理', test: attention },
   };
   const statKeep = () => { const s = page && STAT[statPick]; if (!s?.kinds) return s?.test || null; const ids = changeIds(s.kinds); return t => ids.has(t.id); };
   function task(t, coverage, retainedAt) {
@@ -194,21 +196,27 @@
     const name = taskName(t), title = U.fieldHtml(name || '自动任务', { name: '自动任务', place: 'title', kind: viewer });
     if (!maintenance) {
       const state = taskState(t), lastState = lastAt ? last?.result || 'unknown' : state === 'never' ? 'never' : '';
-      const failed = confirmedFailure(t), shownAt = failed ? last.end || lastAt : lastAt;
+      const issue = scheduledAttention(t), failed = issue === 'failed', shownAt = failed ? last?.end || lastAt : lastAt;
+      const retry = !issue && (Object.hasOwn(t, 'scheduled_retry_at') ? t.scheduled_retry_at
+        : t.handling?.state === 'retry' && t.handling.next_at);
+      const retryNote = retry && !U.offline?.() && Date.parse(retry) > Date.parse(now)
+        ? `<small>${esc(U.time(retry))} 会自己再跑一次，先不算要处理</small>` : '';
+      const issueDot = failed ? confirmedFailure(t) ? 'warn' : 'failed' : issue ? 'warn' : '';
       const oldAt = Number.isFinite(Date.parse(t.last_read_at)) ? stamp(t.last_read_at) : '';
       const oldNext = oldAt && Number.isFinite(Date.parse(t.last_read_next_at)) ? `原定 ${nextAt(t.last_read_next_at)}（${oldAt} 的数）` : '';
       // 常驻的任务出错停下时，右栏写“原定一直开着”，跟左边这次的状态分开（M1633）
-      const mode = MODE[t.mode] === '一直开着' && failed && state !== 'running' ? `原定${MODE[t.mode]}` : MODE[t.mode];
+      const mode = MODE[t.mode] === '一直开着' && (failed || lastState === 'failed') && state !== 'running' ? `原定${MODE[t.mode]}` : MODE[t.mode];
       const scheduled = state === 'disabled' ? '停用' : next ? nextAt(next) : oldNext
         || (mode || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t) || '—'));
       const triggerTitle = !next && Array.isArray(t.trigger_types) && t.trigger_types.length ? ` title="${esc(`触发方式：${t.trigger_types.join('、')}`)}"` : '';
       // 这轮未更新时，仍显示后端保留的上次结果及读数时刻。
-      const shown = t.source_readable === false && !retainedResult(t) ? 'unread' : state === 'warn' ? 'warn' : lastState;
+      const shown = !issue && t.source_readable === false && !retainedResult(t) ? 'unread' : issue === 'warn' ? 'warn' : lastState;
       // 上次那一轮只做完一部分（last.result=warn，M381）写“部分完成”，黄点照旧
       const lastWord = shown === 'unread' ? '—' : shown === 'warn' ? lastState === 'warn' ? '部分完成' : shortStatus.warn
+        : shown === 'failed' && !failed ? '上次没跑成'
         : lastState === 'unknown' ? ended(last) ? '已结束，结果未确认' : state === 'disabled' ? '停用前结果不明' : unknownWhy(t) || shortStatus.unknown : shortStatus[lastState] || shortStatus.unknown;
       const lastTitle = shown === 'warn' ? ` title="${esc(warnWhy(t))}"` : '';
-      const showWhy = (failed || shown === 'warn') && !hidden, whyFull = showWhy ? failed ? t.problem_reason ?? last.reason ?? t.why : warnWhy(t) : undefined, whyLine = firstSentence(whyFull);
+      const showWhy = !!issue && !hidden, whyFull = showWhy ? failed ? t.problem_reason ?? last?.reason ?? t.why : warnWhy(t) : undefined, whyLine = firstSentence(whyFull);
       const why = showWhy ? `<p class="lb-sub task-why"${whyLine !== whyFull ? ` title="${esc(U.fieldText(whyFull, viewer))}"` : ''}>${U.fieldHtml(whyLine, { name: '原因', place: 'body', kind: viewer })}</p>` : '';
       const registeredPurpose = t.purpose ?? sentence;
       const purposeText = typeof registeredPurpose === 'string' ? registeredPurpose.split(/[。；，]/u, 1)[0].trim() : registeredPurpose;
@@ -223,11 +231,13 @@
       const fixNote = fixing ? `<p class="lb-sub task-fixing">AI 在修${fixAt ? ` · ${esc(nextAt(fixAt))} 接着修` : ''}</p>` : '';
       // 两版同一套按钮（本人禁令 11-24 14:16）：访客也摆“问情况”，点了由共用拦截弹可信设备说明框
       const actions = U.actions(t, t.actions || [{ kind: 'copy', label: '问情况', intent: 'ask' }]);
-      const outcomeDot = failed ? stateDot('warn') : stateDot(shown === 'unread' ? 'unknown' : shown);
+      const outcomeDot = stateDot(issueDot || (['failed', 'warn', 'unread'].includes(shown) ? 'unknown' : shown));
+      const lamp = issueDot || (fixing ? 'fixing' : ['failed', 'warn'].includes(state) ? 'unknown' : state);
+      const outcomeWord = failed ? t.state === 'late' ? '到点没跑' : shortStatus.failed : shown === 'warn' && !issue ? '上次部分完成' : lastWord;
       const running = failed && state === 'running' ? `<span data-task-state>${stateDot('running')}${shortStatus.running}</span>` : '';
-      return { key: t.id, cls: `row row--flat lb-row task-compact${attention(t) ? ' is-attention' : ''}${fixing ? ' is-fixing' : ''}`, html:
-        `<span class="lb-row__lamp">${failed ? stateDot('warn', '上次运行失败') : fixing ? stateDot('fixing', 'AI 在修') : stateDot(state, shortStatus[state])}</span><div class="lb-cell lb-cell--name"><p><a class="row__title" href="${esc(detail)}">${keepTaskWords(title)}</a></p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${keepTaskWords(purpose)}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>
-        <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState ? `<span data-task-state${lastTitle}>${outcomeDot}${esc(failed ? shortStatus.failed : lastWord)}</span>` : '—'}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${trouble ? week(t) : ''}</div>
+      return { key: t.id, cls: `row row--flat lb-row task-compact${issue ? ' is-attention' : ''}${fixing ? ' is-fixing' : ''}`, html:
+        `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p><a class="row__title" href="${esc(detail)}">${keepTaskWords(title)}</a></p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${keepTaskWords(purpose)}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>
+        <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${esc(outcomeWord)}</span>` : '—'}${retryNote}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${trouble ? week(t) : ''}</div>
         <div class="lb-cell lb-cell--time"><span data-task-state${triggerTitle}>${esc(scheduled)}</span></div><div class="row__acts">${actions}</div>` };
     }
     const nameBody = U.fieldHtml(name, { name: '自动任务', kind: viewer, marker: true });
@@ -617,7 +627,8 @@
           dataAt = maintenance ? packet?.at : Object.hasOwn(packet || {}, 'roster_at') ? packet.roster_at : packet?.at ?? meta.at;
           if (maintenance && U.date(page?.at) !== U.date(now)) readings.clear();
           const reading = scheduledRunning(packet);
-          if (reading && (!runningReading || Date.parse(reading.at) >= Date.parse(runningReading.at))) runningReading = reading;
+          if (packet?.scheduled_counts && Object.hasOwn(packet.scheduled_counts, 'running')) runningReading = reading;
+          else if (reading && (!runningReading || Date.parse(reading.at) >= Date.parse(runningReading.at))) runningReading = reading;
           if (page) U.anchor(() => render(packet)); else render(packet);
         };
         // 首批已到就先画，重读则留着原来的完整列表，等同一批分页到齐后再换。
@@ -660,6 +671,11 @@
   }
   function scheduledRunning(packet) {
     if (maintenance || !packet || !dataAt) return null;
+    const counts = packet.scheduled_counts;
+    if (counts && Object.hasOwn(counts, 'running')) {
+      const partial = counts.unverified > 0 || packet.total == null;
+      return counts.running == null || partial && counts.running === 0 ? null : { count: counts.running, at: counts.state_at, partial };
+    }
     if (Object.hasOwn(packet, 'running_reading')) return packet.running_reading;
     const items = packet.items || [];
     const pageOnly = !packet.state_counts && (packet.next != null || packet.total != null && items.length < packet.total);
@@ -670,8 +686,8 @@
   }
   function taskHead(moved, revoked = false, pending = false) {
     hero.toggleAttribute('data-publication-revoked', revoked);
-    if (pending || page?.q === 'warming') { headline = pending ? '加载中' : '正在准备'; U.html($('head'), U.head(headline)); $('note').hidden = true; $('asof').hidden = true; U.html($('stats'), ''); L.tone(hero, 'off'); if (!pending) heroRead.done(); return; }
-    const total = page?.total, rounds = maintenanceRounds(page);
+    if (pending || page?.q === 'warming') { headline = pending ? '加载中' : '正在准备'; U.html($('head'), U.head(headline)); $('note').hidden = true; $('count-note').hidden = true; $('asof').hidden = true; U.html($('stats'), ''); L.tone(hero, 'off'); if (!pending) heroRead.done(); return; }
+    const counts = page?.scheduled_counts, total = counts ? counts.registered : page?.total, rounds = maintenanceRounds(page);
     const [observed, roundsAt] = reading(readings, 'rounds', Number.isInteger(rounds) && (rounds > 0 || page?.q === 'ok') ? rounds : null, dataAt);
     // 新私事规则（本人 11-24 02:56）：访客版不再按项藏，总数旁边不再写“另有 N 项仅本人可见”。
     const ownerOnly = 0;
@@ -681,6 +697,9 @@
     const status = U.status(page && { ...page, why: cutoff.test(page.why) ? '任务名册暂时没更新' : page.why, stale_text: cutoff.test(page.stale_text) ? null : page.stale_text }, { showZeroFixing: false });
     const title = U.head(headline, { lamp: false });
     U.html($('head'), status.lamp + (revoked ? title.replace(/(计划任务正在更新|访客版，|稍后自动补上。)/g, '<span class="task-phrase">$&</span>') : title));
+    const inUse = !revoked && !maintenance && Number.isInteger(total) && Number.isInteger(counts?.in_use)
+      ? `在用 ${counts.in_use} 项，停用 ${total - counts.in_use} 项；首页的“没跑成”只算在用的这些。` : '';
+    U.html($('count-note'), keepTaskWords(esc(inUse))); $('count-note').hidden = !inUse;
     if (project) U.html($('project-label'), [linkedProject(project) && typeof page?.project_name === 'string' ? `<a href="${esc(route(`/live/project/?id=${encodeURIComponent(project)}`))}">${U.fieldHtml(page.project_name, { name: '项目筛选', kind: viewer })} ›</a>` : U.fieldHtml(page?.project_name || page?.project_name_gap || U.collectionText('项目名称', page), { name: '项目筛选', kind: viewer }), !maintenance && U.fieldHtml(total != null ? `${String(total).startsWith('至少') ? '' : '共 '}${total} 件` : U.collectionText('任务总数', page), { name: '项目筛选', kind: viewer })].filter(Boolean).join(' · '));
     // 小方块黄橙怎么分。按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现出错次数不超过成功次数算大部分成功；变了改这句
     const markedDays = rows.filter(t => Array.isArray(t.days7) && t.days7.some(dayTrouble)).flatMap(t => t.days7);
@@ -734,22 +753,30 @@
   $('stats').addEventListener('click', e => { const b = e.target.closest('button[data-stat]'); if (b) setStat(statPick === b.dataset.stat ? '' : b.dataset.stat); });
   $('stat-clear').addEventListener('click', () => setStat(''));
   function drawStats(moved = changeCounts(page)) {
-    const icon = window.LiveBoard.icon, at = page && dataAt;
+    const icon = window.LiveBoard.icon, counts = page?.scheduled_counts, at = counts?.roster_at || (page && dataAt);
+    const affected = counts ? counts.attention : page?.attention_count, failed = counts?.failed;
+    const explanation = affected > 0 && Number.isInteger(failed) && failed <= affected
+      ? failed === 0 ? `没有没跑成的，${affected} 项亮黄灯要看一眼`
+        : failed === affected ? '都是上一轮没跑成的' : `其中 ${failed} 项上一轮没跑成，另 ${affected - failed} 项亮黄灯要看一眼`
+      : '';
     // 能筛的格画成按钮：点了格子描绿框、只看这几项，再点还原（M350，样子照等你的事页）
     const cell = (key, glyph, value, label) => value == null || value === '' ? '' : `<${Object.hasOwn(STAT, key) ? `button type="button" aria-controls="groups" aria-pressed="${statPick === key}"` : 'div'} class="lbp-stat" data-stat="${key}">${icon(glyph)}<b${/\d/.test(sp(value)) ? '' : ' class="is-word"'}>${value}</b><small>${label}</small></${Object.hasOwn(STAT, key) ? 'button' : 'div'}>`;
     const number = (key, value) => { const [n, old] = reading(readings, key, value, at); return n == null ? '' : esc(n) + retainedNote(old); };
     U.html($('stats'), !maintenance && page ? [
       page?.purpose_unregistered_count != null ? purposeCount(page, cell) : '',
       // Windows 设置的确认数和用途登记是两回事（M452）。
-      cell('readable', 'check', number('readable', page.readable_total), '<span title="什么时候跑、跑哪个程序、开没开，都从 Windows 计划任务里读到了">项读到了 Windows 设置</span>'),
-      runningReading ? cell('running', 'play', esc(`${runningReading.partial ? '至少 ' : ''}${runningReading.count}`) + retainedNote(runningReading.stale || runningReading.at !== at ? runningReading.at : null), `截至${esc(nextAt(runningReading.at))} 已确认在跑${runningReading.pageOnly ? ' · 已读部分' : ''}`)
+      cell('readable', 'check', number('readable', counts ? counts.windows_readable : page.readable_total), '<span title="什么时候跑、跑哪个程序、开没开，都从 Windows 计划任务里读到了">项读到了 Windows 设置</span>'),
+      runningReading ? cell('running', 'play', esc(`${runningReading.partial ? '至少 ' : ''}${runningReading.count}`) + retainedNote(runningReading.stale ? runningReading.at : null), `截至${esc(nextAt(runningReading.at))} 已确认在跑${runningReading.pageOnly ? ' · 已读部分' : ''}`)
         : '',
       moved?.countable ? cell('added', 'plus', esc(moved.added), `${moved.since}新增`) : '',
       moved?.countable ? cell('changed', 'refresh', esc(moved.changed), `${moved.since}状态变化`) : '',
-      cell('attention', 'alert', number('attention', page.attention_count), '项要处理'),
+      cell('attention', 'alert', counts ? Number.isInteger(affected) ? esc(affected) : '' : number('attention', affected),
+        '项要处理' + (explanation ? `<br>${esc(explanation)}` : '')),
     ].join('') : '');
     const staleRows = maintenanceRowsAt && maintenanceRowsAt !== at ? ` · 维护明细${retainedNote(maintenanceRowsAt)}` : '';
-    U.html($('asof'), at ? esc(`${maintenance ? '维护记录' : '任务名册'}截至 ${U.date(at) === U.date(now || Date.now()) ? '' : `${U.date(at)} `}${U.time(at)}${staleRows}`) : ''); $('asof').hidden = !at;
+    const sampled = time => `${U.date(time) === U.date(now || Date.now()) ? '' : `${U.date(time)} `}${U.time(time)}`;
+    const runtime = counts?.state_at && Date.parse(counts.state_at) !== Date.parse(at) ? ` · 运行状态截至 ${sampled(counts.state_at)}` : '';
+    U.html($('asof'), at ? esc(`${maintenance ? '维护记录' : '任务名册'}截至 ${sampled(at)}${runtime}${staleRows}`) : ''); $('asof').hidden = !at;
   }
   load(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();
