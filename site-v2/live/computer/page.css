@@ -258,6 +258,13 @@
 .page--computer [data-key="long"] .vz-chip-cell:is([data-key="seconds"], [data-key="samples"], [data-key="heat"]) .vz-chip-cell__v > span {
   display: grid !important; grid-template-columns: 2.4em minmax(0,1fr); align-items: start;
 }
+/* 温度格第二行的「显卡核心」整词排，读数和日期可以一起换到下一行。 */
+.page--computer [data-key="long"] .vz-chip-cell[data-key="heat"] .vz-chip-cell__v > span:nth-child(2) {
+  display: flex !important; flex-wrap: wrap; align-items: start; column-gap: .35em; white-space: nowrap;
+}
+.page--computer [data-key="long"] .vz-chip-cell[data-key="heat"] .vz-chip-cell__v > span:nth-child(2) > .vz-reading {
+  flex: none; max-width: 100%;
+}
 .page--computer .computer-events__dot[data-count]::before {
   content: attr(data-count); position: absolute; left: 13px; top: -4px; white-space: nowrap;
   color: var(--ink-soft); font: 11px/14px var(--sans);
