@@ -1674,7 +1674,10 @@
         .filter(g => g.handling?.state).map(g => [g.key, g])
     ).values()] : [];
     const showGroups = groupsByHandling.length && groupsByHandling.length >= (data.attention_count || 0);
-    const state = U.status(['ledger', 'projects'].includes(id) ? null : gray || id === 'needs' ? { ...data, gray_count: 0 } : data,
+    // 「等你」卡有了总账那行（没好的 N 件：AI 在修 · 排着 · 没人管），原来那行「AI 在修 N 件」就由它代替，不再另写一遍；
+    // 首页有几条路会重画这块，以前哪条最后画就时有时无（HOMELINE1203、M1679）
+    const issueLine = id === 'needs' && Number.isInteger(home?.issue_summary?.total);
+    const state = U.status(['ledger', 'projects'].includes(id) ? null : gray || id === 'needs' ? { ...data, gray_count: 0, ...(issueLine && { ai_fixing_count: null }) } : data,
       { showZeroFixing: id === 'needs', showHandling: !showGroups && !(id === 'needs' && home?.issue_summary) });
     let statusParts = (state.note || staleText).split(/ · (?![^<]*>)/);
     if (showGroups) {
