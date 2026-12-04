@@ -1266,7 +1266,8 @@
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
           const reading = (name + status).match(/^(.*?) ((?:\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?(?: 起)?)$/);
           const label = reading ? `${fittedLine(esc(reading[1]))} <wbr>${U.withChevron(esc(reading[2]))}`
-            : U.withChevron(esc(name + status), true);
+            : U.withChevron(shutdown && !savedLaptop
+              ? esc(name + status).replace(/读不到$/, '<span class="live-unit">读不到</span>') : esc(name + status), true);
           return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:100%;white-space:normal" href="${esc(route('/live/laptop/'))}">${label}</a>`;
         }
         return `<span class="kv-device-state">${esc(name + status)}</span>`;
