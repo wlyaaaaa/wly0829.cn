@@ -1219,7 +1219,7 @@
     const who = g => U.issueHandling(g.handling, g.text).html;
     const reported = new Set([...groups.confirmed, ...groups.review].map(g => g.key));
     const label = g => U.fieldHtml(g.name, { name: '检测分组' });
-    // 已确认的那组写出是什么（用回包里同一句说明，如“防护状态：有防火墙配置未启用”），读到时刻和谁在处理放括号里；和安全页页顶同一种写法（M1010）
+    // 异常原因和跟进留在分组里，首行只报组名和读数时刻（M1771）。
     const said = g => {
       const name = U.fieldText(g.name).trim(), detail = g.key === 'protection' ? judge(g.key) : null;
       const related = ['red', 'yellow', 'blue'].includes(detail?.level) ? [detail.reason, detail.why] : [];
@@ -1229,12 +1229,14 @@
       });
       return why == null ? '' : U.fieldHtml(why, { name: '异常说明' });
     };
-    const confirmed = groups.confirmed.map(g => g.key === 'network' ? networkLoss(g) : g).map(g => {
-      const name = label(g), reason = said(g);
+    const confirmedGroups = groups.confirmed.map(g => g.key === 'network' ? networkLoss(g) : g);
+    const confirmedByKey = new Map(confirmedGroups.map(g => [g.key, g]));
+    const protectionHref = esc(route('/live/security/') + '#grp-protection');
+    const confirmed = confirmedGroups.map(g => {
+      const name = label(g), stamp = at(g);
       const heading = g.key === 'protection'
-        ? `<a id="attention-protection" href="${esc(route('/live/security/') + '#grp-protection')}">${reason ? `${name}：<span style="display:inline-block;max-inline-size:100%;vertical-align:top">${U.withChevron(reason, true)}</span>` : U.withChevron(name)}</a>`
-        : name + (reason ? '：' + reason : '');
-      return `${heading}（${[at(g) && esc(at(g)) + ' 读到', who(g)].filter(Boolean).join('，')}）`;
+        ? `<a id="attention-protection" href="${protectionHref}">${U.withChevron(name)}</a>` : name;
+      return heading + (stamp ? `<wbr><span class="computer-attention-at">（${esc(stamp)} 读到）</span>` : '');
     });
     const unread = g => {
       if (readingRecovered(g.key, g)) return [];
@@ -1277,15 +1279,20 @@
       return row ? unread({ ...row, key: row.key ?? key, name }) : [esc(name)];
     }) : groups.unread.flatMap(unread);
     const known = computer?.attention_count != null || computer?.attention_groups != null || computer?.attention_summary || !!givenMissing?.length;
-    const lines = [`<b>已确认异常 ${confirmed.length} 组</b>${confirmed.length ? ' · ' + confirmed.join('；') : ''}`,
+    const lines = [`<b>已确认异常 ${confirmed.length} 组</b>${confirmed.length ? '：' + confirmed.join('；') : ''}`,
       lacking.length && `还有 ${lacking.length} 项待补读数 · ${lacking.map((item, i) => `<span style="display:inline-block;max-inline-size:100%;vertical-align:top">${item}${i < lacking.length - 1 ? '、' : ''}</span>`).join('')}`,
       review.length && `<b>需核实 ${review.length} 组</b> · ${review.join('、')}`].filter(Boolean);
     part('count').hidden = !known;
     U.html(part('count'), known ? lines.map(line => `<span style="flex-basis:100%">${keepHeroWords(line)}</span>`).join('') : '');
-    part('warns').hidden = !warnings.length;
-    U.html(part('warns'), warnings.map((g) => g === update
-      ? `<li><a href="${esc(route('/live/security/') + '#grp-protection')}" style="white-space:nowrap">系统更新已装好，重启电脑后生效 ›</a></li>`
-      : `<li><a href="#grp-${esc(g.key)}" data-goto="${esc(g.key)}">${U.status(g, { small: true }).lamp}<b>${U.fieldHtml(g.name, { name: '要留意的事', place: 'label' })}</b></a> <span>${keys.includes(g.key) ? '' : '另列 · '}${typeof g.name === 'object' ? U.fieldHtml(g.name, { name: '要留意的事' }) + ' ' : ''}${U.fieldHtml(g.reason, { name: '原因' })}</span></li>`).join(''));
+    const sections = [...warnings, ...confirmedGroups.filter(g => !warnings.some(w => w.key === g.key))];
+    part('warns').hidden = !sections.length;
+    U.html(part('warns'), sections.map(g => {
+      if (g === update) return `<li><a href="${protectionHref}" style="white-space:nowrap">系统更新已装好，重启电脑后生效 ›</a></li>`;
+      const issue = confirmedByKey.get(g.key), followup = issue && who(issue);
+      const target = g.key === 'protection' ? `href="${protectionHref}"` : `href="#grp-${esc(g.key)}" data-goto="${esc(g.key)}"`;
+      const reason = g.reason ? U.fieldHtml(g.reason, { name: '原因' }) : issue ? said(issue) : '';
+      return `<li><a ${target}>${U.status(g, { small: true }).lamp}<b>${U.fieldHtml(g.name, { name: '要留意的事', place: 'label' })}</b></a> <span>${issue || keys.includes(g.key) ? '' : '另列 · '}${typeof g.name === 'object' ? U.fieldHtml(g.name, { name: '要留意的事' }) + ' ' : ''}${reason}</span>${followup ? `<span class="computer-attention-followup">${followup}</span>` : ''}</li>`;
+    }).join(''));
     if (litHero) Light.lightUp([part('warns')]);
   }
   hero.addEventListener('click', (e) => {

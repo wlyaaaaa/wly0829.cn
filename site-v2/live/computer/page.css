@@ -184,6 +184,10 @@
 .page--computer .mach__reading-times { margin: 10px 0 12px; font-size: 12px; line-height: 1.5; }
 .computer-impact > small { display: block; }
 .page--computer .hero__warns a, .page--computer .hero__devs .dev-pill { display: flex; gap: 8px; min-width: 0; min-height: 24px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: 14px; line-height: 24px; }
+.computer-attention-at { display: inline-block; white-space: nowrap; }
+.computer-attention-followup { display: block; }
+.computer-attention-followup > .live-unit { white-space: normal; }
+.page--computer .computer-attention-followup a { display: inline; }
 .dev-laptop-unavailable { min-width: 0; white-space: normal; }
 .dev-laptop-unavailable > span { white-space: nowrap; }
 .page--computer .computer-hw-item, .page--computer .remote-link > a { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
