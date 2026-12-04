@@ -88,6 +88,12 @@
           link(st) { if (st.data == null && st.phase === 'none') { el.textContent = missing(); read.done(); } U.blockNote(el, st); },
         }); } };
       } }]);
+    const subtitle = stabilityHost.querySelector('.grp__said');
+    const word = subtitle?.textContent.trim();
+    if (/^(加载中|正在重试)$/.test(word)) {
+      subtitle.innerHTML = U.waitCell(word, '台式机稳定性');
+      V.cardLineTitle(subtitle.parentElement);
+    }
     showUnread(stabilityBoard.cards()[0], '台式机稳不稳', !offline() && stateDone && !s && !stabilityDetail,
       mainRevoked ? publicationNote('台式机稳不稳') : undefined);
   }

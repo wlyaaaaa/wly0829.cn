@@ -531,7 +531,7 @@
     const changedAt = new Map((roster || []).map(it => [it.id, Date.parse(it.changed?.at) || 0]));
     const host = $('activity-chart'), rows = (data?.items || []).map((r, i) => [r, i]).sort(([a, i], [b, j]) => (changedAt.get(b.id) ?? -1) - (changedAt.get(a.id) ?? -1) || i - j).map(([r]) => r);
     if (!data || rows.length < 2 || U.offline?.() && !rows.some(r => r.commits?.some(Number.isFinite))) {
-      window.LiveProjectViz.heatmap(host, data, viewer, route); return;
+      window.LiveProjectViz.heatmap(host, data, viewer, route); labelActivityGap(host); return;
     }
     const days = data.days || [], first = days.findIndex((_, i) => rows.some(r => Number.isFinite(r.commits?.[i]))), start = first < 0 ? days.length : first;
     host.innerHTML = '<div class="pj-heat-halves"><div></div><div></div></div><div class="pj-heat-footer"></div>';
@@ -540,10 +540,15 @@
     halves.forEach((half, i) => window.LiveProjectViz.heatmap(half, { ...data, days: days.slice(start), items: (i ? rows.slice(midpoint) : rows.slice(0, midpoint)).map(r => ({ ...r, commits: r.commits?.slice(start) })) }, viewer, route, { aligned: true }));
     const footer = host.lastElementChild;
     footer.append(...[...halves[0].children].slice(1));
+    labelActivityGap(footer);
     [...halves[1].children].slice(1).forEach(el => el.remove());
     // 两半各自管点格子（heatmap 里已接好）；整块只留一格选中：点了这半的格子，另一半选着的那格取消。
     // 原来在整块上再接一遍 bindHeat，点右半的格子时左半同一位置会多冒一个读数小条。
     halves.forEach((half, i) => half.addEventListener('click', e => { if (e.isTrusted && e.target.closest('button.pj-heat-cell')) halves[1 - i].querySelector('button.pj-heat-cell.is-picked')?.click(); }));
+  }
+  function labelActivityGap(host) {
+    const key = host.querySelector('.pj-heat-legend .is-unknown')?.nextSibling;
+    if (key?.nodeValue === '加载中') key.nodeValue = '暂无读数';
   }
   function renderOverview(d) {
     if (frozenOnly) return;
@@ -636,7 +641,7 @@
     if (!U.shouldFold(items.length - cut)) cut = items.length;
     // 读不到和真没有分开（页面说明第 12 条）：名册到了、这一块没给或标了读不到，又一项改动都没读到，就写“本地改动暂时读不到”和后台给的原因；真没有改动不留空卡
     const unread = !items.length && (!unpushed || unpushed.q === 'unknown' || unpushed.q === 'error' || isStale(unpushed) || !Array.isArray(unpushed.items)) && !U.offline?.();
-    const note = unread ? ['本地改动正在重试', unpushed?.gap && field(unpushed.gap), unpushed?.at && `上次读到 ${stamp(unpushed.at)}`].filter(Boolean).join(' · ')
+    const note = unread ? [U.waitCell('正在重试', '本地改动'), unpushed?.gap && field(unpushed.gap), unpushed?.at && `上次读到 ${stamp(unpushed.at)}`].filter(Boolean).join(' · ')
       : unpushed?.items?.length ? [unpushed.at && `数据截至 ${stamp(unpushed.at)}`, unpushed.gap && field(unpushed.gap)].filter(Boolean).join(' · ') : '';
     section('unpushed', '本地还没推的改动', rows.slice(0, Math.max(cut, 1)), note);
     const box = $('unpushed');
