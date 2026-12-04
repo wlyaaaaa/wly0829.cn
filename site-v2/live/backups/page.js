@@ -247,12 +247,23 @@
       // G、H 盘这一轮按备上、没备上的份数分了档（outcome.state，M780）：少数没备上写“大部分成功”（黄）、较多没备上写“部分成功”（橙）、全没备上才是“备份失败”（红），
       // 和计划任务同一套颜色；后台没给分档或分不出的照旧
       const o = copy?.outcome;
+      // AI 使用记录的 status_text 也会带两家账本进度和补收安排，表里只取一句。
+      const usageNote = (key === 'g' || cold) && s.id === 'ai_usage_ledger' && copy?.status_text;
+      const usageSentences = usageNote ? sp(U.fieldText(usageNote, viewer)).split(/[。；\n]+/).map(s => s.trim()).filter(Boolean) : [];
+      const compactUsage = (state, label) => {
+        const failure = label === '备份失败' && U.fieldText(D.backupFailureReason(copy.failure_reason), viewer);
+        const summary = failure || usageSentences[1];
+        const note = [...new Set([textField(usageNote, '副本说明'), ...causes])];
+        cells.set(`${s.id}:${key}`, { state, label });
+        return cell(state, label, [summary !== label && summary], `<details class="backup-note"><summary>副本说明</summary><div>${note.join('<br>')}</div></details>`);
+      };
       const legacyTier = o?.state === 'warn' && /^本轮大部分成功(?:[，。]|$)/.test(told) && TIER.mostly_successful;
       const tier = (key === 'g' || cold) && (told || anomaly === problem('failed')) && (TIER[o?.state] || legacyTier);
       if (tier) {
         const exactCounts = o?.exact === true && Number.isInteger(o.ok) && Number.isInteger(o.failed);
         const split = ['mostly', 'partial'].includes(tier[0]) && exactCounts;
         if (tier[0] !== 'complete') tierSeen = true;
+        if (usageSentences.length > 1) return compactUsage(tier[0], tier[1]);
         const counts = split ? `这轮备上 ${o.ok} 份、没备上 ${o.failed} 份` : '';
         // 没备全、失败的那一档，后台给的这一轮说明（如“这轮未备份……”）也写上
         const said = !told && copy.status_text != null && sp(U.fieldText?.(copy.status_text, viewer) ?? copy.status_text).trim();
@@ -276,6 +287,7 @@
       // 证据说这一格有缺（如有文件跳过），不因为原状态是齐的就标绿（M382）
       const evGap = ev?.state === 'gap' && !told && !gEvidenceOnly && state === 'complete';
       const shownState = told || evGap ? 'gap' : gEvidenceOnly ? 'unknown' : state;
+      if (usageSentences.length > 1) return compactUsage(shownState, (told || evGap) && state === 'complete' ? '有缺' : gEvidenceOnly ? evidenceLabel : label);
       const shownLabel = told || (gEvidenceOnly && evidenceLabel) || (evGap && '有缺') || label;
       cells.set(`${s.id}:${key}`, { state: shownState, label: shownLabel });
       return cell(shownState, shownLabel, lines, causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '');

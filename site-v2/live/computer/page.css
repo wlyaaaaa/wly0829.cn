@@ -152,6 +152,7 @@
 .computer-mcp-observation .more { margin-left: 6px; }
 #moonlight-stream { scroll-margin-top: 85px; }
 .page--computer .hero__warns, .page--computer .hero__count, .page--computer .hero__note { margin-left: 0; }
+.page--computer .mach__reading-times { margin: 10px 0 12px; font-size: 12px; line-height: 1.5; }
 .computer-impact > small { display: block; }
 .page--computer .hero__warns a, .page--computer .hero__devs .dev-pill { display: flex; gap: 8px; min-width: 0; min-height: 24px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: 14px; line-height: 24px; }
 .dev-laptop-unavailable { min-width: 0; white-space: normal; }
@@ -216,7 +217,7 @@
   }
   .page--computer .hero__devs .dev-pill { white-space: normal; overflow-wrap: anywhere; }
   .page--computer .hero__devs .row__sub { overflow-wrap: anywhere; }
-  .page--computer :is(.mach__tag-note, .computer-login-term, .hero__devs .dev-spec summary.more, .hero__devs [data-remote$="-mcp"] a.more,
+  .page--computer :is(.computer-login-term, .hero__devs .dev-spec summary.more, .hero__devs [data-remote$="-mcp"] a.more,
     .computer-events__weeks > span, .grp:is([data-key="network"], [data-key="disk"]) .vz-chip-cell__v .vz-reading__value small) { white-space: nowrap; }
   .page--computer .vz-chip-cell[data-key="ccd"] .vz-chip-cell__v { line-break: strict; overflow-wrap: normal; }
   .page--computer .grp[data-key="cpu"] .vz-chip-cell[data-key="use"] .vz-chip-cell__k { word-break: normal; text-wrap: balance; }

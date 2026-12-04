@@ -1270,7 +1270,7 @@
     { key: 'power', pt: [59, 74], at: [50, 85] },
     { key: 'network', pt: [76.5, 43], at: [89, 32] },
   ];
-  function tagText(key) {
+  function tagText(key, captions) {
     const disk = metric('disk-free');
     const fields = { cpu: [['cpu', 'CPU'], ['cpu-temp', '温度']], gpu: [['gpu', '显卡'], ['gpu-temp', '温度']], memory: [[pressureLine(), '内存占用']],
       disk: [['disk-free', disk?.note ? `${sp(disk.note)}剩余` : '最紧的盘剩余']], power: [['power-total', seriesName(series('power-total'), '整机功率')]],
@@ -1279,11 +1279,21 @@
     const reads = fields[key].map(([id, label]) => [label, reading(id)]);
     const marked = reads.find(([, r]) => r.text && typeof r.text === 'object');
     if (marked) return marked[1].text;
-    const text = reads.filter(([, r]) => r.value != null).map(([label, r]) => `${U.fieldText(label)} ${readingText(r)}`).join(' · ');
-    if (text && key === 'disk' && disk?.days_to_full != null && snapshot('disk-free', null)?.value != null) return [text, fullText(disk.days_to_full), fullBasis(disk)].filter(Boolean).join(' · ');
+    const short = r => r.text ?? Stat.text(r.value, r.unit);
+    const remember = (name, r) => captions?.push([name, [readingCaption(r), !r.at && '没记下时刻'].filter(Boolean).join(' ')]);
     const used = key === 'memory' && reading('memory-capacity');
     if (typeof used?.text === 'object') return used.text;
-    return used?.value != null ? `内存 ${used.text ?? Chart.value(used.value, used.unit)}${Number.isFinite(metric('memory-total')?.value) ? ' / ' + capacity('memory-total') : ''} · ${readingCaption(used)}` : text;
+    if (used?.value != null) {
+      remember(key, used);
+      return `内存 ${used.text ?? Chart.value(used.value, used.unit)}${Number.isFinite(metric('memory-total')?.value) ? ' / ' + capacity('memory-total') : ''}`;
+    }
+    const values = reads.filter(([, r]) => r.value != null);
+    const text = values.map(([label, r], i) => {
+      remember(label === '温度' ? key + '-temp' : key, r);
+      return i && label === '温度' ? short(r) : `${U.fieldText(label)} ${short(r)}`;
+    }).join(' · ');
+    if (text && key === 'disk' && disk?.days_to_full != null && snapshot('disk-free', null)?.value != null) return [text, fullText(disk.days_to_full), fullBasis(disk)].filter(Boolean).join(' · ');
+    return text;
   }
 
   function networkTag() {
@@ -1294,19 +1304,26 @@
     const narrow = matchMedia('(max-width: 1100px)').matches;
     const frame = hero.querySelector('.mach').getBoundingClientRect(), scale = Math.max(frame.width / 2000, frame.height / 667);
     const point = ([x, y]) => [(x / 100 * 2000 * scale - (2000 * scale - frame.width) / 2) / frame.width * 100, (y / 100 * 667 * scale - (667 * scale - frame.height) / 2) / frame.height * 100];
-    const NAME = { cpu: 'CPU', gpu: '显卡', memory: '内存', disk: '磁盘', power: '整机', network: '网络' };
+    const NAME = { cpu: 'CPU', gpu: '显卡', memory: '内存', disk: '磁盘', power: '整机', network: '网络', 'cpu-temp': 'CPU 温度', 'gpu-temp': '显卡温度' };
+    const captions = [];
     const pendingTags = activeGroups().filter(g => ['memory', 'network'].includes(g.key) && !chartDone.has(g.group)).map(g => g.key);
     U.html(part('lines'), TAGS.map((t) => { const pt = point(t.pt), at = point(t.at); return `<line x1="${pt[0]}" y1="${pt[1]}" x2="${Math.min(94, Math.max(12, at[0]))}" y2="${at[1]}"/>`; }).join(''), false);
     U.html(part('tags'), TAGS.map((t) => {
       const pt = point(t.pt), at = point(t.at);
-      const text = tagText(t.key), reading = metric(({ cpu: 'cpu', gpu: 'gpu', memory: 'memory', disk: 'disk-free', power: 'power-total', network: 'net-down' })[t.key]);
+      const text = tagText(t.key, captions), reading = metric(({ cpu: 'cpu', gpu: 'gpu', memory: 'memory', disk: 'disk-free', power: 'power-total', network: 'net-down' })[t.key]);
       const go = t.key === 'gpu' ? 'cpu' : t.key;
       const empty = offline() ? '' : `${NAME[t.key]} ${pendingTags.includes(t.key) ? '加载中' : U.collectionText()}`;
       const body = U.fieldHtml(text || empty, { name: NAME[t.key] }), marker = body.includes('live-mark');
-      const shown = ['gpu', 'power'].includes(t.key) && !marker && typeof text === 'string' && text.includes('上次实测')
-        ? `<span>${body.replaceAll('上次实测', '<span class="mach__tag-note">上次实测</span>')}</span>` : body;
-      return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><${marker ? 'span' : 'a'} class="mach__tag${text ? '' : ' is-none'}"${offline() && !text ? ' hidden' : ''}${marker ? '' : ` href="#grp-${go}" data-goto="${go}"`} style="left:${Math.min(94, Math.max(12, at[0]))}%;top:${at[1]}%">${U.status(reading, { small: true }).lamp}${(narrow ? keepHeroWords : keepWideWords)(shown)}</${marker ? 'span' : 'a'}>`;
+      return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><${marker ? 'span' : 'a'} class="mach__tag${text ? '' : ' is-none'}"${offline() && !text ? ' hidden' : ''}${marker ? '' : ` href="#grp-${go}" data-goto="${go}"`} style="left:${Math.min(94, Math.max(12, at[0]))}%;top:${at[1]}%">${U.status(reading, { small: true }).lamp}${(narrow ? keepHeroWords : keepWideWords)(body)}</${marker ? 'span' : 'a'}>`;
     }).join(''));
+    const groups = Map.groupBy(captions, ([, caption]) => caption);
+    const captionLine = part('tag-readings');
+    captionLine.hidden = !captions.length;
+    U.html(captionLine, keepHeroWords([...groups].map(([caption, reads]) => {
+      const keys = reads.map(([key]) => key);
+      const labels = keys.filter(key => !key.endsWith('-temp') || !keys.includes(key.slice(0, -5))).map(key => NAME[key]);
+      return esc(`${groups.size === 1 ? '图中读数' : labels.join('、')}：${caption}`);
+    }).join('；')));
     // 窄窗把长浮签折在插画里。宽窗沿用浮签的单行排版和原来的避让边界。
     const body = hero.querySelector('.card__body');
     const left = narrow ? frame.left + 12 : body.getBoundingClientRect().right - parseFloat(getComputedStyle(body).paddingRight) + 16;
@@ -1553,7 +1570,7 @@
   function ask() {
     if (!computer) return '';
     const c = board.counts();
-    const said = [headText(computer), ...c.warn.map((g) => `${U.fieldText(g.name)}：${U.fieldText(g.reason)}`), ...TAGS.map((t) => tagText(t.key)).filter(Boolean)];
+    const said = [headText(computer), ...c.warn.map((g) => `${U.fieldText(g.name)}：${U.fieldText(g.reason)}`), ...TAGS.map((t) => tagText(t.key)), part('tag-readings').textContent].filter(Boolean);
     return `请看实况电脑${at ? `（${U.time(at)} 的数）` : ''}：${said.map(U.fieldText).join('；')}。请说明现在的情况。`;
   }
   const bar = U.topbar({ ask });
