@@ -1288,7 +1288,8 @@
     part('warns').hidden = !sections.length;
     U.html(part('warns'), sections.map(g => {
       if (g === update) return `<li><a href="${protectionHref}" style="white-space:nowrap">系统更新已装好，重启电脑后生效 ›</a></li>`;
-      const issue = confirmedByKey.get(g.key), followup = issue && who(issue);
+      const issue = confirmedByKey.get(g.key), handling = issue && U.issueHandling(issue.handling, issue.text);
+      const followup = handling && handling.html.replace(handling.lamp, '');
       const target = g.key === 'protection' ? `href="${protectionHref}"` : `href="#grp-${esc(g.key)}" data-goto="${esc(g.key)}"`;
       const reason = g.reason ? U.fieldHtml(g.reason, { name: '原因' }) : issue ? said(issue) : '';
       return `<li><a ${target}>${U.status(g, { small: true }).lamp}<b>${U.fieldHtml(g.name, { name: '要留意的事', place: 'label' })}</b></a> <span>${issue || keys.includes(g.key) ? '' : '另列 · '}${typeof g.name === 'object' ? U.fieldHtml(g.name, { name: '要留意的事' }) + ' ' : ''}${reason}</span>${followup ? `<span class="computer-attention-followup">${followup}</span>` : ''}</li>`;
