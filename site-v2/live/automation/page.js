@@ -145,10 +145,10 @@ window.LegacyAutomation = function (bar) {
         : P.reading(readings, keys[i], values[i], i === 1 ? runAt : rosterAt);
       const dated = i === 3 && !previousAt && value?.includes(' ');
       const text = dated ? value.split(' ').map(part => `<span class="live-unit">${part}</span>`).join(' ') : value;
-      return `<div><dt>${P.keepWords(label)}</dt><dd class="${value == null || previousAt ? 'is-word' : dated ? 'is-dated' : ''}">${text == null ? waiting ? U.waitCell('加载中', label) : '—' : retained(text, previousAt)}</dd></div>`;
+      return `<div><dt>${P.keepWords(label)}</dt><dd class="${value == null || previousAt ? 'is-word' : dated ? 'is-dated' : ''}">${text == null ? waiting ? U.waitCell(U.waitWord, label) : '—' : retained(text, previousAt)}</dd></div>`;
     }).join(''));
     const note = previousRecentAt ? P.readingNote(previousRecentAt)
-      : !display?.length ? waiting ? U.waitCell('加载中', '开工记录') : knownRecent ? '这段时间 AI 没有自己开工。' : '这段时间还没有可确认的开工记录。'
+      : !display?.length ? waiting ? U.waitCell(U.waitWord, '开工记录') : knownRecent ? '这段时间 AI 没有自己开工。' : '这段时间还没有可确认的开工记录。'
         : (activity ? activity.today_runs_q === 'partial' : partial) ? '按已读到的开工时间排列。' : '';
     const readFrom = activity?.first_read_at, readTo = activity?.at;
     const readNote = !previousRecentAt && time(readTo) && `开工回执读于 ${time(readFrom) && readFrom !== readTo ? `${time(readFrom)} 至 ` : ''}${time(readTo)}`;
@@ -167,7 +167,7 @@ window.LegacyAutomation = function (bar) {
     const issue = valid && !rosterTime && (packet?.q === 'stale' || packet?.gray_reason === 'stale') ? '清单暂未更新' : '';
     const message = connection?.publicPaused || connection?.offline ? esc(connection.text)
       : old && rosterTime ? `${rosterTime} 的清单` : valid ? rosterTime ? `清单截至 ${rosterTime}` : issue
-        : waiting ? U.waitCell(P.retrying(connection) ? '正在重试' : '加载中', '自动任务清单') : '';
+        : waiting ? U.waitCell(P.retrying(connection) ? U.againWord : U.waitWord, '自动任务清单') : '';
     U.html($('notice'), message); $('notice').hidden = !message;
     const schedules = scope.filter(t => t.automation_group === 'ai-schedule');
     const planned = schedules.filter(scheduledAgain)
@@ -187,7 +187,7 @@ window.LegacyAutomation = function (bar) {
       U.html(card.sub, [intro, gap].filter(Boolean).join(' · '));
       const limit = pickup || !U.shouldFold(shown.length - 4) ? shown.length : 4, remaining = shown.length - limit;
       U.list(card.main, shown.length ? shown.slice(0, limit).map(t => row(t, pickup)) : [{ key: 'empty', cls: 'row lb-row--empty automation-note',
-        html: waiting ? U.waitCell('加载中', name) : n === 0 ? '这组没有任务' : query && count(n) ? '没有符合筛选的任务' : '—' }]);
+        html: waiting ? U.waitCell(U.waitWord, name) : n === 0 ? '这组没有任务' : query && count(n) ? '没有符合筛选的任务' : '—' }]);
       U.list(card.rest, shown.slice(limit).map(t => row(t, pickup)));
       U.html(card.more, `<span class="lb-more__open">展开（还有 ${remaining} 项）</span><span class="lb-more__shut">收起</span> <span class="more__chev">›</span>`);
       card.more.hidden = !remaining;

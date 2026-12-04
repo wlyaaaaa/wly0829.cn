@@ -37,7 +37,7 @@
     const explicit = [d?.curve?.missing_intervals, d?.curve?.gaps].find(Array.isArray);
     const missing = d?.curve ? curveGaps(d.curve, explicit ?? d.gaps) : [];
     const plotted = d?.series?.some(s => s.points?.some(p => p[1] != null));
-    if (!plotted) trend.wait(U.offline?.() ? '这块没存下来，连上后补上。' : '流量曲线正在重试');
+    if (!plotted) trend.wait(U.offline?.() ? '这块没存下来，连上后补上。' : '流量曲线' + U.againWord);
     else {
       const chart = { from: d.curve?.from, to: d.curve?.to, series: d.series, bucket_seconds: 3600, off_spans: d.off_spans };
       // 旧包的顶层 gaps 只描述累计窗，曲线仍由实测点决定。
@@ -109,7 +109,7 @@
     const basis = table?.basis?.replace(/^今日|^今天/, period) || `${period}已记录的海外代理流量`;
     $('program-title').textContent = [basis, '按代理计数归到程序'].join(' · ');
     $('program-window').textContent = cutoff ? `数据截至 ${U.date(cutoff).slice(-5)} ${U.time(cutoff)}` : d ? '这份统计未标采集时刻' : '';
-    if (!source.length && !separate) { programs.wait(d ? '按程序的流量统计正在重试' : '加载中'); return; }
+    if (!source.length && !separate) { programs.wait(d ? '按程序的流量统计' + U.againWord : U.waitWord); return; }
     const measuredBytes = (value, lower) => Number.isFinite(value) ? bytes(value, lower) : '没采到';
     const rows = source.map(p => {
       const total = Number.isFinite(p.upload) && Number.isFinite(p.download) ? p.upload + p.download : null;
@@ -157,7 +157,7 @@
     U.html($('month-total'), `${amount ? `<span>${esc(amount)}</span>` : ''}<span>只算走代理的</span>${incomplete ? `<small>${incomplete}</small>` : ''}${gap ? `<small>${esc(gap)}</small>` : ''}${older ? `<small>${esc(older)}</small>` : ''}`);
   }
   function render(d) {
-    const absent = !d; $('traffic-empty').hidden = !absent; $('traffic-empty').innerHTML = `<span class="lamp" aria-hidden="true"></span>${U.offline?.() ? '这块没存下来，连上后补上。' : '正在重试'}`; document.querySelector('.l2-board').hidden = absent; hero.hidden = absent && !today;
+    const absent = !d; $('traffic-empty').hidden = !absent; $('traffic-empty').innerHTML = `<span class="lamp" aria-hidden="true"></span>${U.offline?.() ? '这块没存下来，连上后补上。' : U.againWord}`; document.querySelector('.l2-board').hidden = absent; hero.hidden = absent && !today;
     renderPrograms(d);
     renderTrend(d);
     if (absent) { if (today) renderMonth(today.month); trafficReads.forEach(r => r.done(false)); return; }
@@ -220,7 +220,7 @@
     if (U.offline?.() || button.dataset.days === days) return;
     days = button.dataset.days;
     const at = traffic?.source_at ?? traffic?.to ?? traffic?.at;
-    rangeStatus.textContent = traffic ? (Number.isFinite(Date.parse(at)) ? `${when(at)} 的数` : '') : '加载中';
+    rangeStatus.innerHTML = traffic ? (Number.isFinite(Date.parse(at)) ? `${when(at)} 的数` : '') : U.waitCell();
     const url = new URL(location.href); url.searchParams.set('days', days); history.replaceState(null, '', url);
     read();
   }));

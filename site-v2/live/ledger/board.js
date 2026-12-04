@@ -231,7 +231,7 @@
   // 一件只剩摘要、没有逐轮经过时，写一句为什么
   function gapText() {
     const got = pickedState?.data;
-    if (got === undefined) return '加载中';
+    if (got === undefined) return U.waitWord;
     const why = U.fieldText(got?.gap || got?.coverage?.gap || '', viewer).trim();
     return why ? `没有逐轮经过：${esc(why)}` : '账本只留了这一件的摘要，逐轮经过没有记下来。';
   }
@@ -299,7 +299,7 @@
     const it = { ...summary, ...fresh };
     const offlineGap = pickedState?.offlineMissing && (viewer === 'owner' ? '离线时没存这件的详情' : '');
     if (!it.id) return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2></div><p class="tp-empty">${!picked ? '点左边或上面任一件，这里看它的经过。'
-      : pickedState?.pending ? '加载中' : pickedState?.notFound ? '这件不在账上了，可能已经并进别的一件。'
+      : pickedState?.pending ? U.waitWord : pickedState?.notFound ? '这件不在账上了，可能已经并进别的一件。'
       : pickedState?.offlineMissing ? offlineGap : `<button type="button" class="lg-more" data-pick="${esc(picked)}">${retry}</button>`}</p></section>`;
     const events = list(pickedState?.data?.history).length ? list(pickedState.data.history) : list(d.history).filter(r => (r.issue || r.id) === (it.issue || it.id));
     const sorted = [...events].sort((a, b) => (stamp(a.at) || 0) - (stamp(b.at) || 0));
@@ -335,7 +335,7 @@
     }).join('');
     const next = nextOf(it), oldAt = when(pickedState?.shownAt);
     const note = oldAt && (pickedState?.pending || pickedState?.failed) ? readingNote(pickedState.shownAt)
-      : pickedState?.pending ? '加载中' : pickedState?.offlineMissing ? offlineGap : pickedState?.failed
+      : pickedState?.pending ? U.waitWord : pickedState?.offlineMissing ? offlineGap : pickedState?.failed
         ? `<button type="button" class="lg-more" data-pick="${esc(picked)}">${retry}</button>` : lines ? '' : gapText();
     const related = [it.task_name && `自动任务「${F(it.task_name)}」`, it.conversation_title && `对话「${F(it.conversation_title)}」`, it.project_name && `项目「${F(it.project_name)}」`].filter(Boolean).join(' · ');
     const chips = [it.state === 'working' && '正在办', it.repeat && (known(it.broken_30d) ? `近 ${int(repeatDays(d))} 天坏了 ${int(it.broken_30d)} 次` : it.reopen_count > 0 && `又出现过 ${int(it.reopen_count)} 次`), known(it.check_count) && `看过 ${int(it.check_count)} 次`, !it.settled && known(it.check_count) && maxChecks(it), it.done_when && `算完：${F(it.done_when, '怎么算完')}`].filter(Boolean);

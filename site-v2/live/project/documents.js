@@ -50,7 +50,7 @@ export function mount(project, anchor, state, slot = false) {
     if (waiting) { const request = waiting; waiting = null; request.abort(); }
     if (document.hidden) return;
     if (frame) showNote(loadedNote());
-    else if (slot && !absent || note) showNote(window.ProjectAdditions.readingHtml('正在重试'));
+    else if (slot && !absent || note) showNote(window.ProjectAdditions.readingHtml(window.LiveUI.againWord));
   }
 
   function address(raw, target) {

@@ -50,3 +50,33 @@ test('asset and detail links use ordinary copied URLs without local filesystem r
   assert.equal(ui.view({ text: '在线', state: 'ok' }, { icon: 'file:///E:/private/icon.png' }).icon, null);
   assert.equal(ui.view({ text: '在线', state: 'ok' }, { slot: 'cloud', icons: { cloud: '/_shared/cloud-1234.png' } }).icon, '/_shared/cloud-1234.png');
 });
+
+// 实况各页等数、再读的样子只从 _lib 的共用部件来（U.waitCell、U.waitLine、U.waitText、U.reading），页面里不再手写这两个字。
+test('live pages never hand-write waiting words outside the shared parts', async () => {
+  const { readdirSync } = await import('node:fs');
+  const root = new URL('../site-v2/live/', import.meta.url);
+  // 说明文字里讲到这个词、不是等数状态的地方写在这里（文件: 那一段字），现在没有。
+  const notWaiting = [];
+  const files = readdirSync(root, { recursive: true }).map(String).map(f => f.replaceAll('\\', '/'))
+    .filter(f => f.endsWith('.js') && !f.startsWith('_lib/'));
+  const code = src => {
+    let out = '', quote = '';
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (!quote && src.startsWith('//', i)) { const j = src.indexOf('\n', i); i = (j < 0 ? src.length : j) - 1; continue; }
+      if (!quote && src.startsWith('/*', i)) { const j = src.indexOf('*/', i + 2); i = (j < 0 ? src.length : j + 2) - 1; continue; }
+      if (quote && c === '\\') { out += src.slice(i, i + 2); i++; continue; }
+      if (!quote && /['"`]/.test(c)) quote = c; else if (c === quote || quote !== '`' && c === '\n') quote = '';
+      out += c;
+    }
+    return out;
+  };
+  const found = [];
+  for (const file of files) {
+    const text = code(readFileSync(new URL(file, root), 'utf8'));
+    for (const line of text.split('\n')) {
+      if (/加载中|正在重试/.test(line) && !notWaiting.some(([f, part]) => f === file && line.includes(part))) found.push(`${file}: ${line.trim().slice(0, 120)}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});

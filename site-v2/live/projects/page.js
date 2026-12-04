@@ -43,7 +43,7 @@
     const legacy = !at && isStale(data) && staleText(data);
     const merged = key === 'active' && !hero.hidden && Date.parse(data?.at) === Date.parse(home?.at);
     const time = at && !merged ? `${label.replace(/截止$/, '截至')} ${at}` : legacy ? `${label.replace(/截止$/, '')} · ${dateWords(legacy)}` : '';
-    const text = key === 'changes' && changesReadEmpty ? ['项目变化正在重试', time].filter(Boolean).join(' · ') : time;
+    const text = key === 'changes' && changesReadEmpty ? ['项目变化' + U.againWord, time].filter(Boolean).join(' · ') : time;
     let note = section.querySelector('[data-source-cutoff]');
     if (!text) { note?.remove(); return; }
     if (!note) { note = document.createElement('p'); note.className = 'row__sub'; note.dataset.sourceCutoff = ''; }
@@ -72,7 +72,7 @@
       reads[key].set(s);
       if (key === 'changes' && !s.offline && s.phase === 'none' && s.meta?.status !== 403) {
         const text = $('changes').querySelector(':scope > .fog .fog__say')?.lastChild;
-        if (text?.nodeValue === '正在重试') text.nodeValue = '项目变化正在重试';
+        if (text?.nodeValue === U.againWord) text.nodeValue = '项目变化' + U.againWord;
       }
     }
   };
@@ -195,7 +195,7 @@
     const cutoff = at ? ` <span class="row__meta">${U.isStale(source) ? '上次项目汇总' : '项目汇总截至'} ${esc(at)}${sameRoster ? '（含在用名册）' : ''}</span>` : '';
     // 页头已写“项目汇总截至／上次项目汇总 …”时，状态说明里同一时刻的“最近一次记录于／数据截止 …”不再说第二遍（M746）
     const status = U.status(source, { cutoffShown: text => !!at && U.sameCutoffNote(U.fieldText(text), U.staleText({ stale: true }, sourceAt)) });
-    const empty = U.offline?.() ? '这块没存下来，连上后补上。' : '项目正在重试';
+    const empty = U.offline?.() ? '这块没存下来，连上后补上。' : '项目' + U.againWord;
     const title = headerUpdating(states.get('home')) ? '项目页头正在更新' : text || (privateSummary ? '项目' : empty);
     U.html($('head'), status.lamp + U.head(title, { lamp: false }) + cutoff + (status.note ? ` <span class="row__meta">${dateHtml(status.note)}</span>` : '') + (!frozenOnly && privateSummary ? ` <span class="row__meta">${dateHtml(U.fieldHtml(home.text, { name: '项目说明', kind: viewer }))}</span>` : ''));
   }
@@ -228,7 +228,7 @@
     return U.shouldFold(rows.length - cut) ? cut : rows.length;
   }
   function fill(key, rows, none) {
-    if (rows == null) { rows = []; none = U.offline?.() ? (key === 'frozen' && !frozenOnly ? '' : '这块没存下来，连上后补上。') : ({ active: '在用的项目正在重试', frozen: '冻结的项目正在重试', changes: '项目变化正在重试' })[key]; $(`${key}`).style.minHeight = '0'; }
+    if (rows == null) { rows = []; none = U.offline?.() ? (key === 'frozen' && !frozenOnly ? '' : '这块没存下来，连上后补上。') : ({ active: '在用的项目' + U.againWord, frozen: '冻结的项目' + U.againWord, changes: '项目变化' + U.againWord })[key]; $(`${key}`).style.minHeight = '0'; }
     rows = withLook(key, rows);
     const total = rows.length;
     if (key !== 'frozen' || rows.length > STEP.frozen) rows = groupedRows(rows, key);
@@ -425,7 +425,7 @@
     const data = key === 'changes' ? kept.own?.data : kept.recent;
     const at = stamp(data?.source_at ?? data?.at);
     const label = kept.range !== range ? `${rangeLabel(kept.range)}的${key === 'changes' ? '变化' : '成品'}` : '';
-    return [label, at ? `${at} 的数` : '加载中'].filter(Boolean).join(' · ');
+    return [label, at ? `${at} 的数` : U.waitWord].filter(Boolean).join(' · ');
   };
   async function loadRange(key, range) {
     const had = ranged[key][range]?.state, prev = had === 'ok' ? ranged[key][range] : ranged[key][range]?.prev;
@@ -484,7 +484,7 @@
     changesReadEmpty = partial && !rows?.length && !hidden && !gap && !U.offline?.();
     if (['loading', 'missing'].includes(own.state)) fill('changes', [], rangeWord('changes', range, own.state));
     else if (changesReadEmpty) fill('changes', [], '');
-    else fill('changes', rows?.filter(it => it.name).map(changeRow), hidden || gap ? '' : incomplete ? '项目变化正在重试' : quiet);
+    else fill('changes', rows?.filter(it => it.name).map(changeRow), hidden || gap ? '' : incomplete ? '项目变化' + U.againWord : quiet);
     updateCutoff('changes', changes);
     // 读到的项目组都露完了才出“更多变化 ›”接着读（和成品那块“更多成品 ›”一样）
     const groupsLeft = !$('changes-more').hidden && $('changes-more').getAttribute('aria-expanded') !== 'true';
@@ -515,7 +515,7 @@
     disconnected = s.offline; L.offline([...states.values()].some(x => x.offline));
     const notice = [...states].find(([name, x]) => x.offline || (!(name === 'home' && headerUpdating(x)) && !x.data && !x.warming && x.text && (x.text !== '没有记录' || s.conn?.stage !== 'retrying')));
     const connection = notice?.[1].offline ? notice[1].text.split(' · ')[0] : notice?.[1].text;
-    const text = connection === '正在重试' ? `这次没读到${({ active: '在用项目', frozen: '冻结项目', changes: '项目变化' })[notice[0]] || (frozenOnly ? '冻结项目页汇总' : '项目汇总')}` : '';
+    const text = connection === U.againWord ? `这次没读到${({ active: '在用项目', frozen: '冻结项目', changes: '项目变化' })[notice[0]] || (frozenOnly ? '冻结项目页汇总' : '项目汇总')}` : '';
     clearTimeout(noticeTimer);
     U.list($('notices'), notice ? [{ key: notice[0], cls: 'notice glass', html: `<span${text ? ' data-project-retry' : ''}>${U.fieldHtml(text || connection, { name: '连接情况', kind: viewer })}</span>` }] : []);
     if (text) retryNotice(notice[1].nextAt, text, $('notices').querySelector(`[data-key="${notice[0]}"] [data-project-retry]`));
@@ -548,7 +548,7 @@
   }
   function labelActivityGap(host) {
     const key = host.querySelector('.pj-heat-legend .is-unknown')?.nextSibling;
-    if (key?.nodeValue === '加载中') key.nodeValue = '暂无读数';
+    if (key?.nodeValue === U.waitWord) key.nodeValue = '暂无读数';
   }
   function renderOverview(d) {
     if (frozenOnly) return;
@@ -641,7 +641,7 @@
     if (!U.shouldFold(items.length - cut)) cut = items.length;
     // 读不到和真没有分开（页面说明第 12 条）：名册到了、这一块没给或标了读不到，又一项改动都没读到，就写“本地改动暂时读不到”和后台给的原因；真没有改动不留空卡
     const unread = !items.length && (!unpushed || unpushed.q === 'unknown' || unpushed.q === 'error' || isStale(unpushed) || !Array.isArray(unpushed.items)) && !U.offline?.();
-    const note = unread ? [U.waitCell('正在重试', '本地改动'), unpushed?.gap && field(unpushed.gap), unpushed?.at && `上次读到 ${stamp(unpushed.at)}`].filter(Boolean).join(' · ')
+    const note = unread ? [U.waitCell(U.againWord, '本地改动'), unpushed?.gap && field(unpushed.gap), unpushed?.at && `上次读到 ${stamp(unpushed.at)}`].filter(Boolean).join(' · ')
       : unpushed?.items?.length ? [unpushed.at && `数据截至 ${stamp(unpushed.at)}`, unpushed.gap && field(unpushed.gap)].filter(Boolean).join(' · ') : '';
     section('unpushed', '本地还没推的改动', rows.slice(0, Math.max(cut, 1)), note);
     const box = $('unpushed');
@@ -754,7 +754,7 @@
     // 这一档一件都没有、但别的档有（或是近 30 天、全部）时照样留着这块，写一句没有，切换还点得到
     const quiet = !items.length && !recent?.hidden && !missing && (range !== '7d' || recent?.total > 0)
       ? range === 'all' ? '还没有登记过成品' : `${rangeLabel(range)}没有新登记的成品` : '';
-    const note = recent?.state === 'unread' ? '成品列表正在重试' : ['loading', 'missing'].includes(recent?.state) ? rangeWord('artifacts', range, recent.state) : items.length || recent?.hidden || missing || quiet ? [
+    const note = recent?.state === 'unread' ? '成品列表' + U.againWord : ['loading', 'missing'].includes(recent?.state) ? rangeWord('artifacts', range, recent.state) : items.length || recent?.hidden || missing || quiet ? [
       recent.waiting, recent.at && `成品数据截至 ${stamp(recent.at)}`, missing || recent.q === 'partial' && '只列已读到的成品', quiet,
       // 近 30 天、全部一页没列完：写清列了几件、这一档一共几件，下面“更多成品 ›”接着翻
       recent.next && Number.isInteger(count) && `已列出 ${items.length} 件，${rangeLabel(range)}共 ${count} 件`, recent.page_gap,

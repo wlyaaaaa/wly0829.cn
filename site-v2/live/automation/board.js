@@ -41,7 +41,7 @@
   const catPath = id => T.path('/live/automation/category/', { type: id }), howPath = id => T.path('/live/automation/how/', { type: id });
   const F = (v, name) => T.field(v, viewer, name);
   const P = window.AutomationPresentation, notices = P.settingNotices();
-  const waitCell = (s, name) => U.waitCell(s?.phase === 'none' || s?.readFailed ? '正在重试' : '加载中', name);
+  const waitCell = (s, name) => U.waitCell(s?.phase === 'none' || s?.readFailed ? U.againWord : U.waitWord, name);
   const wordsIn = html => window.LiveBoardWrap.html(R.asOwner(html, viewer));
   const cn = (v, id) => id === 'message-review' ? R.catName(id, viewer)
     : viewer === 'owner' || typeof v !== 'string' ? v : v.replace(/^替你/, '替本人');
@@ -481,7 +481,7 @@
     const loadedRows = v.board ? hardMissing.reduce((n, [key, st]) => n + (st?.data?.items?.length || 0) + (backPages.get(key)?.rows.length || 0), 0) : 0;
     const gap = loadedRows && !filter.family && !filter.status ? `${listName}先读到 ${int(loadedRows)} 轮，后面的还没读到` : cards.length ? `${listName}还有一部分没读到` : `${listName}这次没读到`;
     const again = hardMissing.map(([, st]) => st?.nextAt).filter(U.waitLeft).sort()[0];
-    const incomplete = hardMissing.length && !legacy ? `<p class="tp-note" data-tone="off">${gap} ${U.waitCell('正在重试', listName)}${again ? `<span data-run-next="${esc(again)}"></span>` : ''}</p>` : '';
+    const incomplete = hardMissing.length && !legacy ? `<p class="tp-note" data-tone="off">${gap} ${U.waitCell(U.againWord, listName)}${again ? `<span data-run-next="${esc(again)}"></span>` : ''}</p>` : '';
     if (filter.view === 'running') {
       const next = shownCats(d).filter(c => c.next_at).sort((a, b) => T.stamp(a.next_at) - T.stamp(b.next_at))[0];
       const idle = `<p class="au-empty">这会儿没在跑${next ? ` · 下一个：${esc(when(next.next_at))} ${catLabel(d, next.id)}` : ''}</p>`;

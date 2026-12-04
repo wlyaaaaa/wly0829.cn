@@ -417,9 +417,9 @@
   // 一块没有能用的数时写哪一句（M1568、M850），说法只用 project/AGENTS.md 那四种：首页请求失败或这块读失败写“正在重试”，
   // 回包到了缺数（还在准备也算）写“待补读数”，都带实况客户端已安排的下一次几点再读；首页第一次还在路上的写“加载中”。
   // arrived：首页回包到了没有（对话卡按这块有没有对象算）；why：后台给的原因，有就顶替“待补读数”
-  function readStateText(d, arrived = !!d, why = '', failedText = '正在重试') {
+  function readStateText(d, arrived = !!d, why = '', failedText = U.againWord) {
     const failed = d?.read_error || lastState?.readFailed;
-    if (!arrived && !failed && !lastState?.warming) return '加载中';
+    if (!arrived && !failed && !lastState?.warming) return U.waitWord;
     // 只写还没到的那次：数据回调比状态回调先到时，手上的 nextAt 可能是上一轮的、已经过了
     const next = timed(lastState?.nextAt) && Date.parse(lastState.nextAt) > Date.now() ? lastState.nextAt : null;
     return `${failed ? failedText : why || '待补读数'}${next ? ` · ${U.time(next)} 再读` : ''}`;
@@ -429,7 +429,7 @@
   // 其余照上面写清缺着、几点再读。后台 gap 是“没读到……”这类只说缺了的，意思就是待补读数，不照抄；给了别的原因才照写
   function statusReadNotice(d, arrived) {
     if (lastState?.offline) return null;
-    if (d?.q === 'warming') return '加载中';
+    if (d?.q === 'warming') return U.waitWord;
     const gap = String(U.fieldText(d?.gap ?? '', viewer) || '').trim();
     const why = gap && !/没读到|读不到|没读全|状态不明/.test(gap) && !U.isMissingText(gap) && !U.isCutoffNote(gap) ? gap : '';
     return readStateText(d, arrived, why);
@@ -439,11 +439,11 @@
     card.classList.add('card--empty'); card.classList.toggle('card--warming', warming);
     const named = id === 'chats', name = addressed(NAME[id]);
     const statusCard = ['backups', 'tasks', 'automation'].includes(id);
-    const caption = statusCard ? name : d?.text || `${name} · ${d?.read_error ? '正在重试' : '加载中'}`;
+    const caption = statusCard ? name : d?.text || `${name} · ${d?.read_error ? U.againWord : U.waitWord}`;
     // 电脑连不上、这块又没存下来：标题照常写卡名，下面一行灰色小字说没存下来；卡名不在这句里再写一遍，每张卡同一个字号（r83 返修）
     // AI 对话卡分清还在路上、回包到了没数、读失败三种，带几点再读（M1568）；对话卡断线照原样
     const gone = (named || !warming) && !!lastState?.offline;
-    const text = gone ? U.offlineCardText() : named ? (typeof d?.text === 'object' && d.text ? d.text : chatsReadText(d)) : warming ? '加载中' : caption;
+    const text = gone ? U.offlineCardText() : named ? (typeof d?.text === 'object' && d.text ? d.text : chatsReadText(d)) : warming ? U.waitWord : caption;
     const header = U.head(name, { lamp: false, href: href(id) });
     paintHTML(p.head, readNotice !== null ? header + (readNotice ? `<br><span class="row__sub">${esc(readNotice)}</span>` : '') : named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
       : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name));
@@ -611,7 +611,7 @@
     const limit = defaultCounts.projectGroup;
     const moreOpen = key => parts.projects.main.querySelector?.('.project-group--' + key + ' .project-more[open]:not([data-fold-flat])') ? ' open' : '';
     const person = '<svg class="project-group__icon" viewBox="0 0 24 24" width="1.3em" height="1.3em" fill="none" stroke="#e8913a" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.9-6.5 7.5-6.5s6.7 2.5 7.5 6.5"/></svg>';
-    const groups = projectGroups(data.items), labels = { daily: ['日用', '🖥️'], personal: ['个人', person], occasional: ['偶用', '🌐'], unknown: ['分档<wbr><span class="live-unit">加载中</span>', ''] };
+    const groups = projectGroups(data.items), labels = { daily: ['日用', '🖥️'], personal: ['个人', person], occasional: ['偶用', '🌐'], unknown: ['分档<wbr><span class="live-unit">' + U.waitCell() + '</span>', ''] };
     paintHTML(parts.projects.main, Object.entries(labels).filter(([key]) => groups[key].length).map(([key, [label, icon]]) => {
       const heading = key === 'unknown' ? `<span style="font:inherit;max-width:100%">${label}</span>` : `<span aria-hidden="true">${icon}</span>${label}`;
       return `<section class="project-group project-group--${key}"><h3>${heading}</h3><ul class="project-grid">${groups[key].slice(0, limit).map(projectTile).join('')}</ul>${groups[key].length > limit ? `<details class="project-more" data-fold-count="${groups[key].length - limit}"${moreOpen(key)}><summary>展开（还有 ${groups[key].length - limit} 个）</summary><ul class="project-grid">${groups[key].slice(limit).map(projectTile).join('')}</ul></details>` : ''}</section>`;
@@ -842,7 +842,7 @@
       count += Math.max(listed, known ? value : 0);
       exact = exact && known && value >= listed && !isLower(counts, kind);
     }
-    const text = count || exact ? `等你 ${exact ? '' : '至少 '}${count} 件` : '等你的事 · 加载中';
+    const text = count || exact ? `等你 ${exact ? '' : '至少 '}${count} 件` : '等你的事 · ' + U.waitWord;
     return { count: count || exact ? count : null, exact, text };
   }
   function oldestWait(d, rows, end) {
@@ -1073,7 +1073,7 @@
     const summary = board ? [`在干 ${boardCount('working')}${board.quota_exhausted > 0 ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${boardSeen ? `（${boardSeen} 记录）` : ''}`,
       addressed(`等你 ${boardCount('waiting')}`), !stopped && stoppedLabel] : pieces;
     // 缺的那一项不写“加载中”：首页回包已经到了，照 M1568 写“待补读数 · HH:MM 再读”（读失败写“正在重试”）
-    const pendingText = text => /^(.*?)加载中$/.test(text) ? `${text.replace(/加载中$/, '')}${chatsReadText(d)}` : text;
+    const pendingText = text => typeof text === 'string' && text.endsWith(U.waitWord) ? `${text.slice(0, -U.waitWord.length)}${chatsReadText(d)}` : text;
     const reply = board && (boardReply || `近 72 小时已回复 ${pendingText(U.collectionText('', history))}`);
     const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: board ? [boardSeen, done && doneAt].filter(Boolean) : stamps, stopped, reply });
     const note = textPhrases(board ? [] : [olderRows('running', running.n, runningAt),
@@ -1124,7 +1124,7 @@
     if (d?.presence?.state === 'offline') return lastState?.offline || oldReading(status) ? `手机调试连接上次未连通${stamp ? `（${stamp} 记录）` : ''}` : '手机离线';   // 旧记录照原意说是那一次调试连接没连上，免得旁边手机卡有新读数时读成手机现在离线（r83 返修第二轮）
     if (status?.state === 'offline' || d?.state === 'offline' || d?.offline === true) return lastState?.offline || oldReading(status) ? `电脑上次连不上手机${stamp ? `（${stamp} 记录）` : ''}` : '电脑连不上手机';
     // 后台给了 presence、两条路的证据都不够（unknown），调试连接也不是确实断了：写“手机连接状态暂时读不到”（主持 11-26 定）
-    if (d?.presence?.state === 'unknown') return lastState?.offline ? `手机连接待确认${stamp ? `（${stamp} 记录）` : ''}` : '手机连接状态正在重试';
+    if (d?.presence?.state === 'unknown') return lastState?.offline ? `手机连接待确认${stamp ? `（${stamp} 记录）` : ''}` : '手机连接状态' + U.againWord;
     if (name) return old ? `手机上次经${name}连接${stamp ? `（${stamp} 记录）` : ''}` : `手机经${name}连接`;
     if (!old && (status?.state === 'online' || !status && device?.state === 'online')) return '手机调试已连接，线路未记录';
     return d?.received?.last_at || d?.metrics?.some(v => v.id === 'battery' && v.value != null) ? '手机连接线路未记录' : null;
@@ -1262,7 +1262,7 @@
         const since = x.availability === 'unavailable' && timed(x.unavailable_since) ? `\u00a0· 自 ${U.date(x.unavailable_since)} ${U.time(x.unavailable_since)} 起` : '';
         const status = shutdown && isLaptop(x) ? savedLaptop || '状态在关机时读不到'
           : x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince
-          : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态正在重试${since}` : U.collectionText('状态');
+          : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态${U.waitCell(U.againWord, '状态')}${since}` : U.collectionText('状态');
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
           const reading = (name + status).match(/^(.*?) ((?:\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?(?: 起)?)$/);
           const label = reading ? `${fittedLine(esc(reading[1]))} <wbr>${U.withChevron(esc(reading[2]))}`
@@ -1320,7 +1320,7 @@
     const reason = offline ? d.offline?.cause : received?.gap?.text || (!(batteryHot || storageHot) && ['yellow', 'red'].includes(d?.level) ? d?.reason : null);
     const connection = phoneConnection(d)?.replace(/^手机((?:上次)?经)/, '电脑$1');
     // 卡底那行有原因时会写成“手机连接状态暂时读不到 · 原因”：卡头就不再说这句，照读不到的老说法写（判 C2b 末尾；留卡底原有那行，同 7ad0f7f13）
-    const text = unknown ? unclear && !(reason && connection) ? '手机连接状态正在重试' : U.collectionText("手机", d) : offline ? phoneOffText(d) : value('screen_on') != null ? `手机${usage}${value('unlocks') == null ? '' : ` · ${unlocks}`}` : d.text || `手机${usage} · ${unlocks}`;
+    const text = unknown ? unclear && !(reason && connection) ? '手机连接状态' + U.againWord : U.collectionText("手机", d) : offline ? phoneOffText(d) : value('screen_on') != null ? `手机${usage}${value('unlocks') == null ? '' : ` · ${unlocks}`}` : d.text || `手机${usage} · ${unlocks}`;
     const primary = metrics.find(x => typeof value(x.id) === 'number');
     const screenGap = !offline && !unknown && value('screen_on') == null ? m.screen_on?.gap || d?.blocks?.usage?.reason || d?.reason || usage : '';
     const fallbackHead = !offline && (screenGap || U.isMissingText(text)) ? join([value('screen_on') != null && usage, value('unlocks') != null && unlocks, value('battery') != null ? `电量 ${quantity(m.battery, 'value', n => `${n}%`)}` : primary && `${primary.label || ''} ${quantity(primary, 'value')} ${primary.unit || ''}`, !screenGap && text]) : text;
@@ -1493,7 +1493,7 @@
         paintHTML(p.head, U.head('计划任务', { href: href('tasks') }), false);
         const note = offline ? U.offlineCardText() : withdrawn ? ''
           : sectionFailure ? (loadingSection ? '' : reconnecting)
-          : d?.q === 'warming' || ['idle', 'wait', 'slow', undefined].includes(state?.phase) ? '加载中'
+          : d?.q === 'warming' || ['idle', 'wait', 'slow', undefined].includes(state?.phase) ? U.waitWord
           : state?.meta?.status === 403 ? U.fieldText(state.text, viewer) : '';
         p.status.hidden = !note;
         if (withdrawn) p.status.dataset.withdrawnText = note;
@@ -1519,7 +1519,7 @@
     }
     const changes = (d.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`, '',
       { fresh: fresh('project-changes', c.at), mark: projectTag(c.project) }));
-    if (!changes.length && ['unknown', 'partial', 'stale'].includes(d.projects.changes_q)) changes.push({ key: 'unread', cls: 'row row--flat', html: '<p class="row__text row__sub">项目变化正在重试</p>' });
+    if (!changes.length && ['unknown', 'partial', 'stale'].includes(d.projects.changes_q)) changes.push({ key: 'unread', cls: 'row row--flat', html: '<p class="row__text row__sub">项目变化' + U.againWord + '</p>' });
     paintList(parts.projects.changes, changes);
     const changesStatus = parts.projects['changes-status'], cutoff = d.projects.changes_at;
     const lastRead = d.projects.changes_q === 'stale' && timed(cutoff) ? [U.date(cutoff), U.time(cutoff)].join(' ') : '';
@@ -1577,7 +1577,7 @@
     if (reading && !ownGap && chatHistoryReady(d)) return '';
     if (shown && shown !== tried) return esc(`上次 ${shown} 的统计`);
     if (U.offline()) return esc(tried ? `上次记录于 ${tried}` : U.offlineCardText());
-    return gap || reading ? U.waitCell(gap ? '正在重试' : '加载中', 'AI 对话读数') : '';
+    return gap || reading ? U.waitCell(gap ? U.againWord : U.waitWord, 'AI 对话读数') : '';
   }
   const stutterGroup = data => data?.groups?.find(g => g.key === 'stutter');
   const stutterUnread = data => data?.attention_summary?.unread?.find(g => g.key === 'stutter');
@@ -1595,7 +1595,7 @@
       const reason = '<span class="l1-unit stutter-frame-note">卡顿判不了：这段前台程序没出合格的帧</span>';
       return until ? [reason, unit(`数据到 ${U.time(until)}`)] : [];
     } else if (last || until) return [];
-    return ['卡顿', row?.read_error || unread?.read_error ? '正在重试' : '加载中'];
+    return ['卡顿', row?.read_error || unread?.read_error ? U.againWord : U.waitWord];
   }
   function paintStatus(id, data) {
     const p = parts[id], end = cutoffAt(id, data), stamp = recordStamp(end, data?.at_precision);
@@ -1828,7 +1828,7 @@
     const top = new Set((home.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => c.id));
     const extra = [...items.values()].filter(c => !top.has(c.id));
     const rows = extra.map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`));
-    if (!rows.length) rows.push({ key: 'empty', cls: 'row row--flat', html: `<p class="row__text row__sub">${pending ? '加载中' : items.size ? '近 7 天的变化已在上面列出' : incomplete ? '近 7 天的变化正在重试' : '近 7 天没有变化'}</p>` });
+    if (!rows.length) rows.push({ key: 'empty', cls: 'row row--flat', html: `<p class="row__text row__sub">${pending ? U.waitWord : items.size ? '近 7 天的变化已在上面列出' : incomplete ? '近 7 天的变化' + U.againWord : '近 7 天没有变化'}</p>` });
     paintList(ul, rows, { animate: false });
   }
   U.fold(parts.projects['more-changes'], parts.projects['changes-box'], async box => {
@@ -1839,16 +1839,17 @@
       if (page !== changesPage || page.loading) return !!page.loaded;
       more.disabled = page.loading = true;
       projectChangesStatus(home.projects);
-      if (page.loaded) paintHTML(more, '加载中', false);
+      if (page.loaded) U.waitBusy(more, true);
       else paintProjectChanges(ul, page.items, true);
       const r = await window.Live.get('projects/changes', page.cursor ? { cursor: page.cursor } : null);
       if (page !== changesPage || !home) return !!changesPage?.loaded;
       more.disabled = page.loading = false;
       if (!r.data || r.warming && r.again || r.viewer?.kind && r.viewer.kind !== page.kind) {
         const waiting = r.warming && !!r.again;
-        if (!page.loaded && !waiting) paintList(ul, [{ key: 'error', cls: 'row row--flat', html: '<p class="row__text row__sub">近 7 天的变化正在重试</p>' }]);
+        if (!page.loaded && !waiting) paintList(ul, [{ key: 'error', cls: 'row row--flat', html: '<p class="row__text row__sub">近 7 天的变化' + U.againWord + '</p>' }]);
         const stamp = waiting && recordStamp(page.at);
-        paintHTML(more, waiting ? stamp ? `${esc(stamp)} 的数 · 继续取 ›` : '加载中' : '点此重试 ›', false);
+        if (U.isBusy(more)) U.waitBusy(more, false, '');
+        paintHTML(more, waiting ? stamp ? `${esc(stamp)} 的数 · 继续取 ›` : U.waitCell(U.waitWord, '正在读', true) : '点此重试 ›', false);
         more.hidden = false;
         // 首页主数据确认接通后，这一批（同一个翻页位置）自己再取一次，不用点；收起着就等下次展开再读（M982）
         r.again?.then(() => {
@@ -1876,7 +1877,7 @@
     const rows = [];
     const revoked = state.meta?.publicationRevoked;
     if (state.conn?.homePartial && !home) {
-      rows.push({ key: 'link', cls: 'l1-unreadable-note', html: '首页汇总这次没更新，正在重试。' });
+      rows.push({ key: 'link', cls: 'l1-unreadable-note', html: '首页汇总这次没更新，' + U.againWord + '。' });
     } else if (!revoked && !state.offline && state.conn?.stage !== 'retrying' && !home && state.text && state.phase === 'none') {
       rows.push({ key: 'link', cls: 'l1-unreadable-note', html: U.fieldHtml(state.text, { name: '连接情况', kind: viewer }) });
     }

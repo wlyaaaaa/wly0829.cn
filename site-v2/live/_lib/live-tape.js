@@ -41,7 +41,7 @@
     return url.pathname + url.search + url.hash;
   };
   const link = (href, label, cls = 'tp-link') => path(href) ? `<a class="${cls}" href="${esc(path(href))}">${label}</a>` : label;
-  const fog = (text = '加载中') => `<span class="tp-fog">${esc(text)}</span>`;
+  const fog = (text = U.waitWord) => `<span class="tp-fog">${U.waitText(text)}</span>`;
   // 后台给的字一律过这里：访客版藏起来的写清“〈哪一样〉仅本人可见”
   const field = (value, viewer, name = '') => value == null || value === '' ? '' : U.fieldHtml(value, { name, kind: viewer });
   const plain = (value, viewer) => U.fieldText(value, viewer);
@@ -216,8 +216,8 @@
   // 连接状态统一由页顶横幅显示。暂停公开仍在这里说明。
   const stateNote = (state, label) => state?.publicPaused ? `<p class="tp-note" data-tone="off">${esc(state.text)}</p>` : '';
   // 整页没存下来时直接说哪一块没存下来：“自动任务没存下来，连上后补上。”（这一页没有别的标题；首页有卡名的卡照旧写“这块没存下来，连上后补上。”）
-  const placeholder = (state, label) => `<p class="tp-placeholder" role="status">${esc(state?.offline ? `${label}没存下来，连上后补上。`
-    : ['none', 'error'].includes(state?.phase) ? '正在重试' : '加载中')}</p>`;
+  const placeholder = (state, label) => `<p class="tp-placeholder">${state?.offline ? `<span role="status">${esc(`${label}没存下来，连上后补上。`)}</span>`
+    : U.waitLine(['none', 'error'].includes(state?.phase) ? U.againWord : U.waitWord, '', state?.nextAt)}</p>`;
   // 保留展开、收起状态后整块重画
   function paint(root, html) {
     const open = new Map([...root.querySelectorAll('details[id]')].map(el => [el.id, el.open]));

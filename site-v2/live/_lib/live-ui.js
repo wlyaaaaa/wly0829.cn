@@ -1633,17 +1633,14 @@
     const template = document.createElement('template');
     template.innerHTML = next;
     let cellsChanged = false;
-    if (typeof next === 'string' && /加载中|正在重试/.test(next) && document.body?.matches?.('.page--live') && !projectRead()) {
+    // 实况各页（项目详情也算）经这里画的字：等数记号一律换成共用细条，句尾带记号的前半照写。
+    if (typeof next === 'string' && /加载中|正在重试/.test(next) && document.body?.matches?.('.page--live')) {
       const narrow = el.matches?.('#laptop-state,#laptop-hardware,#laptop-system');
-      const parts = narrow ? template.content.textContent.split('·').map(s => s.trim()) : [next.trim()];
-      if ((narrow || el.matches?.(smallWaitNodes)) && parts.every(s => smallWaitWords.test(s))) {
-        template.innerHTML = waitCell(parts.find(s => s.startsWith('正在重试')) || parts[0], narrow ? '笔记本读数' : '');
+      const parts = narrow ? template.content.textContent.split('·').map(s => s.trim()) : [];
+      if (narrow && parts.every(s => smallWaitWords.test(s))) {
+        template.innerHTML = waitCell(parts.find(s => s.startsWith(againWord)) || parts[0], '笔记本读数');
         cellsChanged = true;
-      } else {
-        const cells = el.matches?.('#laptop-apps') ? ',td[colspan]' : el.matches?.('#laptop-notes') ? ',li'
-          : el.closest?.('.page--laptop [data-metric]') ? ',strong' : '';
-        for (const node of template.content.querySelectorAll(smallWaitNodes + cells)) if (replaceSmallWait(node)) cellsChanged = true;
-      }
+      } else if (paintWaitWords(template.content)) cellsChanged = true;
     }
     function patch(parent, target) {
       const old = [...parent.childNodes].filter(n => !n.classList?.contains('row__detail') && !n.classList?.contains('row__receipt') && !n.classList?.contains('live-fallback-note'));
@@ -2175,14 +2172,122 @@
   const WAIT_DELAY = 2500, WAIT_SLOW = 10000, WAIT_LONG = 60000;
   const waitTrack = '<span class="wait__track" aria-hidden="true"><i></i></span>';
   const waitLamp = '<span class="wait__lamp" aria-hidden="true"></span>';
-  const smallWaitWords = /^(?:加载中|正在重试)[…]*$/;
-  const smallWaitNodes = '.vz-none,.vz-wait,.grp__fog,.laptop-keep,.laptop-missing,.row__meta';
-  const projectRead = () => /^\/live\/project(?:\/|$)/.test(location.pathname);
-  function waitCell(text, name = '', named = false) {
+  // 等数的两个说法只在这里写：实况客户端和各页拿它们当“还在读”“这次没读到、会再读”的记号，画到页上一律换成下面的共用样子。
+  const waitWord = '加载中', againWord = '正在重试';
+  const smallWaitWords = /^(?:加载中|正在重试)[…。]*$/;
+  const isWait = text => typeof text === 'string' && smallWaitWords.test(text.trim());
+  const isAgain = text => isWait(text) && text.trim().startsWith(againWord);
+  // 一句话结尾带等数记号的（“项目变化正在重试”“等你的事 · 加载中”“上次记录于 09:12，正在重试”）：前半照写，记号换成细条。
+  const tailWait = /^([\s\S]*?\S)\s*(?:[·，,：:]\s*)?(加载中|正在重试)[…。]*$/;
+  // 等数的细条、整块一行各自按秒走字：读失败数“N 秒后再读”，整块等过 10 秒写“还在读，已等 N 秒”。同一块重画时接着原来的时刻算。
+  const waitBorn = new Map();
+  let waitTimer = 0;
+  const bornOf = key => {
+    const now = Date.now(), was = waitBorn.get(key);
+    const entry = was && now - was.seen < 4000 ? was : { born: now };
+    entry.seen = now;
+    waitBorn.set(key, entry);
+    return entry.born;
+  };
+  function lineSay(name, retry, left, age) {
+    const lead = name ? name + '：' : '';
+    if (left) return lead + (age >= WAIT_LONG ? '读了 ' + waited(age) + '还没读到' : '这次没读到');
+    if (retry) return '正在再读' + name;
+    return age >= WAIT_SLOW ? lead + '还在读，已等 ' + waited(age) : '正在读' + name;
+  }
+  function tickWaits() {
+    waitTimer = 0;
+    let delay = Infinity;
+    for (const node of document.querySelectorAll('[data-wait-at]')) {
+      const at = node.dataset.waitAt, left = waitLeft(at);
+      if (!left) { node.remove(); continue; }
+      const text = left + ' 秒后再读';
+      if (node.textContent !== text) node.textContent = text;
+      delay = Math.min(delay, waitTick(at));
+    }
+    for (const line of document.querySelectorAll('.wait[data-wait-born]')) {
+      const key = line.dataset.waitKey, entry = waitBorn.get(key) || { born: +line.dataset.waitBorn };
+      entry.seen = Date.now(); waitBorn.set(key, entry);
+      const left = !!line.querySelector('[data-wait-at]'), retry = line.dataset.retry === '1', age = Date.now() - entry.born;
+      const mode = left ? age >= WAIT_LONG ? 'long' : 'retry' : retry ? 'again' : age >= WAIT_SLOW ? 'slow' : 'read';
+      if (line.dataset.mode !== 'idle' && line.dataset.mode !== mode) line.dataset.mode = mode;
+      const say = line.querySelector(':scope > .wait__say'), text = lineSay(line.dataset.waitName || '', retry, left, age);
+      if (say && say.textContent !== text) say.textContent = text;
+      delay = Math.min(delay, 1000);
+    }
+    if (Number.isFinite(delay)) waitTimer = setTimeout(tickWaits, delay);
+  }
+  const startWaits = delay => { if (!waitTimer) waitTimer = setTimeout(tickWaits, delay); };
+  function waitLeftHtml(nextAt) {
+    const left = waitLeft(nextAt);
+    if (!left) return '';
+    startWaits(waitTick(nextAt));
+    return '<span class="wait__left" data-wait-at="' + esc(new Date(Date.parse(nextAt)).toISOString()) + '">' + left + ' 秒后再读</span>';
+  }
+  // 小格、列表里的一格、图表、单个数字：只放一条细条；读失败、有已安排的下一次时写“N 秒后再读”。
+  function waitCell(text = waitWord, name = '', named = false, nextAt = null) {
     if (!smallWaitWords.test(text)) return esc(text);
-    const retry = text.startsWith('正在重试');
+    const retry = text.startsWith(againWord);
     return '<span class="wait wait--cell" data-mode="' + (retry ? 'again' : 'read') + '" role="status" aria-label="' +
-      esc(name + (retry ? '等下一次读' : '正在读')) + '">' + (named ? esc(name) + ' ' : '') + waitTrack + '</span>';
+      esc(name + (retry ? '等下一次读' : '正在读')) + '">' + (named ? esc(name) + ' ' : '') + waitTrack + (retry ? waitLeftHtml(nextAt) : '') + '</span>';
+  }
+  // 整块、列表区、卡片正文在等：灯、一句话和细条。跟宽卡 reading() 同一套说法：等过 10 秒写已等多久，读失败写几秒后再读，久了写读了多久。
+  function waitLine(text = waitWord, name = '', nextAt = null) {
+    const retry = isAgain(text), left = retry && waitLeft(nextAt), key = name || '·';
+    const born = bornOf(key), age = Date.now() - born;
+    const mode = left ? age >= WAIT_LONG ? 'long' : 'retry' : retry ? 'again' : age >= WAIT_SLOW ? 'slow' : 'read';
+    startWaits(1000);
+    return '<span class="wait wait--mini wait--line" data-mode="' + mode + '" data-wait-born="' + born + '" data-wait-key="' + esc(key) + '" data-wait-name="' + esc(name) +
+      '" data-retry="' + (retry ? 1 : 0) + '" role="status">' + waitLamp + '<span class="wait__say">' + esc(lineSay(name, retry, left, age)) + '</span>' +
+      waitTrack + (left ? waitLeftHtml(nextAt) : '') + '</span>';
+  }
+  // 页面算出的状态句：整句是记号就画细条，句尾带记号的前半照写；别的字照 field（默认转义）原样。
+  // block 为真时（整块、列表区、卡片正文）画成 waitLine，句子前半当这一块的名字。
+  function waitText(text, { name = '', nextAt = null, field = esc, block = false } = {}) {
+    if (typeof text !== 'string') return field(text);
+    if (isWait(text)) return block ? waitLine(text.trim(), name, nextAt) : waitCell(text.trim(), name, false, nextAt);
+    const tail = tailWait.exec(text.trim());
+    if (!tail || tail[1].length > 60) return field(text);
+    const named = !name && tail[1].length <= 16 && !/[，。；\d]/.test(tail[1]);
+    if (block) return named ? waitLine(tail[2], tail[1], nextAt) : field(tail[1]) + ' ' + waitLine(tail[2], name, nextAt);
+    return field(tail[1]) + ' ' + waitCell(tail[2], name || tail[1], false, nextAt);
+  }
+  // 翻页、展开、点开才取的按钮：取的时候按钮里放细条，取完照原来的字。
+  function waitBusy(button, busy, label) {
+    if (!button) return;
+    if (busy) {
+      if (!button.dataset.waitBusy) button.dataset.waitBusy = label ?? button.innerHTML;
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.innerHTML = waitCell(waitWord, '正在读', true);
+      button._html = undefined;
+      return;
+    }
+    const was = button.dataset.waitBusy;
+    delete button.dataset.waitBusy;
+    button.removeAttribute('aria-busy');
+    button.disabled = false;
+    if (label != null) button.innerHTML = label; else if (was != null) button.innerHTML = was;
+    button._html = undefined;
+  }
+  // 页面自己重画过按钮的，就不算还在取。
+  function isBusy(button) {
+    if (!button?.dataset.waitBusy) return false;
+    if (button.querySelector(':scope > .wait')) return true;
+    delete button.dataset.waitBusy;
+    button.removeAttribute('aria-busy');
+    return false;
+  }
+  // 静态 HTML 里先占位的地方写 <span data-wait></span>（整块写 data-wait="line"），打开页面时画成共用样子，前 2.5 秒先不显。
+  function paintWaits(root = document) {
+    const idle = performance.now() < WAIT_DELAY;
+    for (const el of root.querySelectorAll('[data-wait]:empty')) {
+      el.innerHTML = el.dataset.wait === 'line' ? waitLine(waitWord, el.dataset.waitName || '') : waitCell(waitWord, el.dataset.waitName || '');
+      if (idle) el.firstElementChild.dataset.mode = 'idle';
+    }
+    if (idle) setTimeout(() => {
+      for (const el of root.querySelectorAll('[data-wait] > .wait[data-mode="idle"]')) el.dataset.mode = 'read';
+    }, WAIT_DELAY - performance.now());
   }
   // 首开只读视口内；页面开始滚动后，才提前一屏读。已经开始的订阅由页面照原来节奏更新。
   function near(node, start, afterScroll = false) {
@@ -2202,12 +2307,6 @@
     if (!scrollY) window.addEventListener('scroll', observe, { once: true, passive: true });
     if (scrollY || !afterScroll) observe();
   }
-  function replaceSmallWait(node) {
-    if (node.children.length || !smallWaitWords.test(node.textContent.trim())) return;
-    node.removeAttribute('aria-label');
-    node.innerHTML = waitCell(node.textContent.trim());
-    return true;
-  }
   const waitLeft = at => Math.max(0, Math.ceil((Date.parse(at || '') - Date.now()) / 1000)) || 0;
   // 页眉和卡片按同一次读取时刻的秒界跳字。
   const waitTick = at => (Math.max(0, Date.parse(at || '') - Date.now()) % 1000 || 0) + 24;
@@ -2216,43 +2315,26 @@
     return !min ? sec + ' 秒' : min + (rest ? ' 分 ' + rest + ' 秒' : ' 分钟');
   };
   let lampOffset = 0;
-  // 只换现成的页面占位字。表格、按钮和项目详情保留原样，不改运行中生成的内容。
-  function startWaitLabels() {
-    if (!document.body?.matches?.('.page--live') || /^\/live\/project(?:\/|$)/.test(location.pathname)) return;
-    const miniWait = mode => '<span class="wait wait--mini" data-mode="' + mode + '" role="status">' + waitLamp + '正在读' + waitTrack + '</span>';
-    const paintLabels = mode => {
-      const selector = mode === 'read' ? '#tp-root .tp-placeholder, main :is(.aw-load,#laptop-state)'
-        : 'main :is(p,span,div,h1)[id], main :is(.head__lead,.aw-load,.row--empty .row__sub), #tp-root .tp-placeholder';
-      const leaves = [...document.querySelectorAll(selector)]
-        .filter(el => !el.children.length && el.textContent.trim() === '加载中' && !el.closest('button,td,th,svg'));
-      for (const el of leaves) {
-        el.innerHTML = miniWait(mode);
-      }
-    };
-    paintLabels('idle');
-    // 快讯页在首轮读取期间会整块重画，也会暂时收掉占位。只在启动读取的时限内更新。
-    const tape = document.getElementById('tp-root');
-    if (tape) {
-      const deadline = performance.now() + WAIT_DELAY;
-      const startOnly = new MutationObserver(() => {
-        const holder = tape.querySelector('.tp-placeholder');
-        if (!holder) return;
-        for (const cell of tape.querySelectorAll('.tp-head__side > span')) replaceSmallWait(cell);
-        if (holder.textContent.trim() === '加载中') holder.innerHTML = miniWait(performance.now() < deadline ? 'idle' : 'read');
-      });
-      startOnly.observe(tape, { childList: true });
-      setTimeout(() => startOnly.disconnect(), 15000);
+  // 页面经 html() 画的片段：文字整句是等数记号、或句尾带记号的，换成共用细条。按钮、隐藏字和已经是细条的不动。
+  // 整块、列表区、卡片正文的那句（父元素只有这一句）画成整块一行，别处画成细条。
+  const waitBlocks = '.row--empty .row__sub,.row--flat > .row__sub,.au-empty,.pj-note,.tp-placeholder,.aw-load,.use-note,.tp-empty,.tp-note,.dk-empty,.ph-empty,.vz-rank__none,.hero__note,.l1-unreadable-note,.lb-empty,.grp__said';
+  function paintWaitWords(root) {
+    const found = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!/加载中|正在重试/.test(n.nodeValue) || !tailWait.test(n.nodeValue.trim())) continue;
+      if (n.parentElement?.closest('button,script,style,textarea,option,.wait,[aria-hidden="true"]')) continue;
+      found.push(n);
     }
-    setTimeout(() => {
-      paintLabels('read');
-      for (const node of document.querySelectorAll(smallWaitNodes)) replaceSmallWait(node);
-      for (const el of document.querySelectorAll('.wait--mini[data-mode="idle"]')) el.dataset.mode = 'read';
-    }, WAIT_DELAY);
-    const label = document.querySelector('#chat-loading[aria-label="加载中"]');
-    label?.setAttribute('aria-label', '正在读对话');
+    for (const n of found) {
+      const t = document.createElement('template');
+      const holder = n.parentElement, block = !!holder?.matches(waitBlocks) && holder.textContent.trim() === n.nodeValue.trim();
+      t.innerHTML = (/^\s/.test(n.nodeValue) ? ' ' : '') + waitText(n.nodeValue, { block }) + (/\s$/.test(n.nodeValue) ? ' ' : '');
+      n.replaceWith(t.content);
+    }
+    return found.length > 0;
   }
-  if (document.body?.matches?.('.page--live')) startWaitLabels();
-  else if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', startWaitLabels, { once: true });
+  if (document.body?.matches?.('.page--live')) paintWaits();
+  else if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', () => paintWaits(), { once: true });
 
   const retryingRead = state => (state?.phase === 'none' || state?.readFailed) && !state.publicPaused &&
     !state.meta?.publicationRevoked && !state.meta?.withdrawn &&
@@ -2461,5 +2543,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, waitCell, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();
