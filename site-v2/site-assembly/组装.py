@@ -1455,7 +1455,6 @@ def finish_page_heads():
 INTERFACE_THUMB_EDGES = (384, 640, 960, 1440, 2160)
 # 卡片沿用已选取景，弹窗读取整张原图。
 INTERFACE_CROPS = {
-    '/live/project/interfaces/ai-cli-profile-manager/01.webp': (8, 208, 1200, 798),
     '/live/project/interfaces/passwordcenter/01.webp': (44, 278, 850, 752),
     '/live/project/interfaces/passwordcenter/02.webp': (44, 278, 850, 752),
     '/live/project/interfaces/passwordcenter/03.webp': (44, 278, 850, 752),
