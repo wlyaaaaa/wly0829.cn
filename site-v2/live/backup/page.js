@@ -156,15 +156,15 @@
   backLink.href = cameFrom ? cameFrom.pathname + cameFrom.search : route('/live/backups/');
   backLink.addEventListener('click', U.restoreBack);
   const bar = U.topbar({ ask: () => set ? `请看实况备份 ${sp(set.name || '一类备份')}：${copySummary(set).text}。请说明这类资料的副本和校验情况。` : '' });
-  function showUnavailable(text = missing()) {
+  function showUnavailable(text = missing(), clear = mainRevoked) {
     const title = U.head(text, { lamp: false });
     heroRead.done(false); copiesRead.done(false);
     U.html($('head'), lampTo('') + (mainRevoked ? title.replace('访客版', '<span class="backup-phrase">访客版</span>') : title));
     $('rec').hidden = true; Light.tone(hero, null);
-    if (mainRevoked) {
-      document.title = '一类备份 · 实况';
-      for (const key of ['meta', 'actions', 'copies', 'cloud', 'points', 'points-result', 'coverage', 'media-counts']) $(key).replaceChildren();
-      $('copy-overview').querySelector('div').replaceChildren();
+    if (clear) {
+      if (mainRevoked) document.title = '一类备份 · 实况';
+      for (const key of ['meta', 'actions', 'copies', 'cloud', 'points', 'points-result', 'coverage', 'media-counts', 'how', 'how-note', 'verified']) U.html($(key), '', false);
+      U.html($('copy-overview').querySelector('div'), '', false);
       for (const key of ['meta', 'coverage', 'copies-section', 'cloud-section', 'points-section', 'media-section', 'copy-overview', 'how-section']) $(key).hidden = true;
       $('rec').hidden = $('files-section').hidden = !filesWatch && !filesState;
       renderVerification();
@@ -570,7 +570,8 @@
         bundleSource = state.meta?.source; disconnected = state.offline; bar?.set(state); Light.offline(state.offline);
         mainRevoked = state.meta?.publicationRevoked;
 
-        if (mainRevoked) showUnavailable(updating('一类备份'));
+        if (state.publicPaused) { verification = verificationAt = null; verificationRevoked = false; showUnavailable(state.text, true); }
+        else if (mainRevoked) showUnavailable(updating('一类备份'));
         else if (!state.offline && [404, 503].includes(state.meta?.status) && state.data == null) showUnavailable();
         else if (set) renderSet();
         else if (bundle || state.phase === 'none') {

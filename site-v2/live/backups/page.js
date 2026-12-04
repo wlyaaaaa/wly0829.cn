@@ -426,7 +426,7 @@
     U.html($('backup-summary'), cards.join('') || `<p class="pj-note">${missing()}</p>`);
     return new Set(hCopies.map(s => s.id));
   }
-  function render(d, revoked = false) {
+  function render(d, revoked = false, paused = false) {
     data = d; const unavailable = !d || inventoryUnknown(d) && !d.restore?.length; document.querySelector('.l2-board').hidden = $('backup-summary').hidden = $('backup-matrix').hidden = unavailable;
     hero.toggleAttribute('data-publication-revoked', unavailable && revoked);
     if (unavailable) {
@@ -436,11 +436,11 @@
       const status = U.status(d);
       U.html($('head'), status.lamp + (revoked ? title.replace(/(备份总表正在更新|访客版，|稍后自动补上。)/g, '<span class="backup-phrase">$&</span>') : title));
       U.html($('note'), wrapSummary(status.note)); $('note').hidden = !status.note; L.tone(hero, d);
-      if (offline() || revoked) homeRead.done(false); else homeRead.set({ phase: 'none', data: null });
-      $('coverage').textContent = '';
-      if (revoked) {
+      if (offline() || revoked || paused) homeRead.done(false); else homeRead.set({ phase: 'none', data: null });
+      U.html($('coverage'), '', false);
+      if (revoked || paused) {
         cells.clear();
-        for (const id of ['backup-summary', 'backup-matrix', 'sets', 'rest', 'points']) $(id).replaceChildren();
+        for (const id of ['backup-summary', 'backup-matrix', 'sets', 'rest', 'points']) U.html($(id), '', false);
       }
       return;
     }
@@ -517,7 +517,8 @@
       if (data && !publicNow) U.anchor(() => render(d, meta.publicationRevoked)); else render(d, meta.publicationRevoked);
       if (d) detailReads.forEach(r => r.done());
     }, link(s) { const changed = disconnected !== s.offline; disconnected = s.offline; bar?.set(s); L.offline(s.offline);
-      if (s.data == null && (!s.offline && [404, 503].includes(s.meta?.status) || s.phase === 'none')) { detailReads.forEach(r => r.set(s)); render(null, s.meta?.publicationRevoked); }
+      if (s.publicPaused) render(null, false, true);
+      else if (s.data == null && (!s.offline && [404, 503].includes(s.meta?.status) || s.phase === 'none')) { detailReads.forEach(r => r.set(s)); render(null, s.meta?.publicationRevoked); }
       else if (s.data && (changed || data == null)) render(s.data);
     } });
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));

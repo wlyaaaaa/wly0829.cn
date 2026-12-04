@@ -1459,8 +1459,8 @@
       stage.inert = false;
       return;
     }
-    closePrivacyNote();
     stage.inert = true;
+    window.TrustModal?.hide();
     const selector = '.card,.grp,.book-group,.lb-card';
     const frames = [...stage.querySelectorAll(selector)].filter(el => el.getClientRects().length && !el.parentElement.closest(selector));
     if (!frames.length) {
