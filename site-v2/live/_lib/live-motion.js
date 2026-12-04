@@ -3,6 +3,11 @@
   const on = pseudo => document.getAnimations().filter(a => a.effect?.pseudoElement === pseudo);
   const length = a => Number(a.effect.getTiming().duration) || 0;
   const longest = list => list.reduce((best, a) => (!best || length(a) > length(best) ? a : best), null);
+  addEventListener('pagehide', e => {
+    if (!e.persisted || path(location.href) !== '/live/') return;
+    // 出页快照已经交给浏览器；让返回缓存留下首页本身，别留下展开到一半的盖板。
+    document.querySelectorAll('body > .mo-sheet').forEach(sheet => sheet.remove());
+  });
   addEventListener('pagereveal', ({ viewTransition: transition }) => {
     const source = window.navigation?.activation?.from?.url;
     if (!transition || !source || new URL(source).origin !== location.origin) return;

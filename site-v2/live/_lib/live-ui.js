@@ -1323,8 +1323,18 @@
   const pillHooks = new Set();   // 页眉读数按钮和连接条用同一份主读口状态
   const connStage = () => document.querySelector?.('body.page--live main.stage');
   const connFit = card => {
+    const link = card.querySelector('.live-conn__row[data-key="link"]:is([data-stage="lost"],[data-stage="off"]) b');
+    // 旧页仍可能在提醒列表里画同一句连接提示；只藏这句，保留不同的提醒和按钮。
+    for (const notice of card.querySelectorAll('#notices > li')) {
+      const text = notice.textContent.trim(), hidden = notice.dataset.duplicateConnection, action = notice.querySelector('a,button,details');
+      if (text === link?.textContent && (!notice.hidden || hidden) && !action) {
+        notice.hidden = true; notice.dataset.duplicateConnection = text;
+      } else if (hidden && (text !== hidden || action)) {
+        notice.hidden = false; delete notice.dataset.duplicateConnection;
+      }
+    }
     const was = card.hidden;
-    card.hidden = !card.querySelector('.live-conn__row') && !card.querySelector('#notices > li');
+    card.hidden = !card.querySelector('.live-conn__row, #notices > li:not([hidden])');
     if (!was || card.hidden || card.classList.contains('is-closing')) return;
     card.style.height = '0px'; void card.offsetHeight; card.style.height = card.scrollHeight + 'px';
     setTimeout(() => { if (!card.classList.contains('is-closing')) card.style.height = ''; }, 520);
@@ -1339,7 +1349,7 @@
     if (notices) notices.before(card); else if (after) after.after(card); else stage.prepend(card);
     if (notices) {
       card.append(notices);
-      new MutationObserver(() => connFit(card)).observe(notices, { childList: true });
+      new MutationObserver(() => connFit(card)).observe(notices, { childList: true, subtree: true, characterData: true });
     }
     connFit(card);
     return card;
@@ -1357,7 +1367,7 @@
     };
     const put = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
     const close = (el) => {
-      const only = !card.querySelector('#notices > li') && rows.children.length === 1, target = only ? card : el;
+      const only = !card.querySelector('#notices > li:not([hidden])') && rows.children.length === 1, target = only ? card : el;
       target.style.height = target.offsetHeight + 'px'; void target.offsetHeight;
       target.classList.add('is-closing');
       setTimeout(() => {
@@ -1572,9 +1582,10 @@
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
         const homeSummary = revoked && state.conn?.homePublication;
-        label = homeSummary ? pendingLabel : revoked ? '这块正在更新访客版，稍后自动补上。'
+        label = stage === 'off' ? '关机了' : disconnected ? '连不上'
+          : homeSummary ? pendingLabel : revoked ? '这块正在更新访客版，稍后自动补上。'
           : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}`
-          : readingLabel || (stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? (state.conn?.badge === '连不上' ? state.conn.badge : pendingLabel)
+          : readingLabel || (retry || stage === 'loading' ? (state.conn?.badge === '连不上' ? state.conn.badge : pendingLabel)
             : state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
         at.classList.toggle('is-retrying', retry || !!state.readFailed && !disconnected && state.meta?.source !== 'fixture');
         updatePending(true);
