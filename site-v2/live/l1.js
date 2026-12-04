@@ -2343,6 +2343,7 @@
       if (!home) setViewer(state);
       document.body.classList.toggle('live-empty-home', compact);
       document.body.classList.toggle('live-home-summary', !!state.conn?.homeSummary);
+      U.connection(state, true);
       bar?.set(state);
       Light.offline(state.offline);
       if (state.meta?.sectionUnavailable) {
@@ -2436,7 +2437,7 @@
   }
   window.LiveProjectLook?.load().then(looks => { projectLooks = looks; if (home?.projects) renderProjectGroups(home.projects); });
   document.body.classList.add('live-empty-home');
-  U.connection({ conn: { stage: 'loading', say: '加载中' } });
+  U.connection({ conn: { stage: 'loading' } }, true);
   unreadable(true);
   subscribe();
   // AI 留言不随“只看某个项目”变，单独订一份；有变化就重画页顶那张卡

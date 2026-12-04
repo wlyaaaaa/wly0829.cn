@@ -10,6 +10,13 @@
 <link rel="stylesheet" href="../../trust-modal/trust-modal.css">
 <link rel="stylesheet" href="/motion/motion.css">
 <script src="/motion/motion.js"></script>
+<style>
+.cell__state[data-wait]::after { content: ''; display: inline-block; vertical-align: middle; width: 52px; height: 3px; margin-inline-start: 9px;
+  border-radius: 999px; background: linear-gradient(90deg, #e3e0d8 35%, #00a650 52%, #e3e0d8 70%); background-size: 260% 100%;
+  animation: auth-read-glide 1.7s ease-in-out infinite alternate; }
+.cell__state[data-wait="offline"]::after { margin-inline-start: 0; background: #aaa59a; }
+@keyframes auth-read-glide { from { background-position: 100% 0; } to { background-position: 0 0; } }
+</style>
 </head>
 <body class="page page--auth">
 
@@ -47,7 +54,7 @@
       <div class="cell__glass glass">
         <span class="lamp" aria-hidden="true"></span>
         <h2 class="cell__name">个人资料</h2>
-        <p class="cell__state" aria-live="polite">加载中</p>
+        <p class="cell__state" aria-live="polite">&nbsp;</p>
         <p class="cell__state" data-directory-fault role="status" hidden></p>
         <details class="cell__state" data-directory-error hidden>
           <summary>原始报错 ›</summary>
@@ -62,7 +69,7 @@
       <div class="cell__glass glass">
         <span class="lamp" aria-hidden="true"></span>
         <h2 class="cell__name">无限制授权</h2>
-        <p class="cell__state" aria-live="polite">加载中</p>
+        <p class="cell__state" aria-live="polite">&nbsp;</p>
         <div class="cell__acts"></div>
       </div>
     </article>
@@ -72,7 +79,7 @@
       <div class="cell__glass glass">
         <span class="lamp" aria-hidden="true"></span>
         <h2 class="cell__name">Windows</h2>
-        <p class="cell__state" aria-live="polite">加载中</p>
+        <p class="cell__state" aria-live="polite">&nbsp;</p>
         <div class="cell__acts"></div>
       </div>
     </article>

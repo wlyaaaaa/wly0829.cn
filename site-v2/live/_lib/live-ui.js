@@ -1,8 +1,8 @@
 // 实况共用的小件：字和数怎么写、按钮（复制一句话／直接打开）、页眉右边“几点读到”和〔问情况〕、
-// 列表按条目更新（新的落下、下去的淡出、变了的淡换）、收着的往下长开、“新”字、加载中（雾里显影）。第一、二、三层页都用这一份。
+// 列表按条目更新（新的落下、下去的淡出、变了的淡换）、收着的往下长开、“新”字、等数提示。第一、二、三层页都用这一份。
 // 取数只走 window.Live（live-client.js）；这里不请求任何东西。
 //
-// 加载中怎么接（方案：front\brainstorm\加载中-独立.md 方向一“雾里显影”；什么时候算在读由 live-client.js 给 state.phase）：
+// 等数怎么接（什么时候算在读由 live-client.js 给 state.phase）：
 //   const r = LiveUI.reading(card.querySelector('.card__body'), { ghost: LiveUI.ghost.card(2), name: '这个任务' });
 //   Live.watch('tasks/x', null, { phase: (state) => { if (state.data == null) r.set(state); },
 //     link(state) { if (state.data == null) { 读完没数（phase 是 none）时自己写“还没读到”; return; } 画真内容(state.data); r.done(); } });
@@ -1319,7 +1319,7 @@
   // 连上后灯变绿、写“已连上”，右边的画照样在，约 2 秒后收走这一行；卡里没别的事就整张收起。
   // 页面原来的提醒列表（#notices）整个搬进这张卡，各条照旧由各页自己画、按钮和跳转不变；配对失效的说明也放成一行。
   const CONN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M19.47 11.35A7.5 7.5 0 1 1 15.17 5.2"/><path d="M19.16 7.06 16.07 .66 12.27 8.82Z" fill="currentColor" stroke-width=".8"/></svg>';
-  let connBack = 0, connNow = 'online';
+  let connBack = 0, connNow = 'online', connWaitBorn, connWaitTick, homeRead;
   const pillHooks = new Set();   // 页眉读数按钮和连接条用同一份主读口状态
   const connStage = () => document.querySelector?.('body.page--live main.stage');
   const connFit = card => {
@@ -1346,7 +1346,7 @@
   }
   { const init = () => { const stage = connStage(); if (stage) connCard(stage); };
     if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', init, { once: true }); else init(); }
-  function connection(state) {
+  function connection(state, homeState = false) {
     const stage = connStage();
     if (!stage) return;
     const card = connCard(stage), rows = card.querySelector('.live-conn__rows');
@@ -1369,7 +1369,12 @@
     const c = state.conn || { stage: 'online' };
     document.body.classList.toggle('has-live-reading', !!c.connected);
     if (c.stage !== connNow) { connNow = c.stage; for (const hook of pillHooks) hook(c); }
-    if (c.homePublication || ['loading', 'retrying', 'lost', 'off'].includes(c.stage)) {
+    clearTimeout(connWaitTick);
+    if (homeState) homeRead = state;
+    const pending = homeRead && homeRead.data == null && !homeRead.publicPaused && !c.homePublication &&
+      !['lost', 'off', 'paused'].includes(c.stage) && (c.stage === 'loading' || c.stage === 'retrying' || homeRead.readFailed);
+    if (homeRead?.data != null) connWaitBorn = undefined;
+    if (pending || c.homePublication || ['loading', 'retrying', 'lost', 'off'].includes(c.stage)) {
       clearTimeout(connBack); connBack = 0;
       if (!link) {
         link = row('link');
@@ -1378,18 +1383,47 @@
       }
       for (const el of [card, link]) { el.classList.remove('is-closing'); el.style.height = ''; }
       link.classList.remove('is-back');
-      link.dataset.stage = c.homePublication ? 'publication' : c.stage;
+      link.dataset.stage = c.homePublication ? 'publication' : pending ? homeRead.readFailed ? 'retrying' : 'loading' : c.stage;
       const say = link.querySelector('b');
-      if (c.homePublication && say.textContent !== c.say) {
-        say.innerHTML = esc(c.say).replace(/访客版|补上。/g, '<span class="live-unit">$&</span>');
-      } else if (['lost', 'off'].includes(c.stage) && say.textContent !== c.say) {
-        say.innerHTML = esc(c.say).replace(/这是 (?:\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的数据$/, '<span class="live-conn__data">$&</span>');
-      } else put(say, c.say);
+      if (pending) {
+        connWaitBorn ??= performance.now();
+        link.classList.add('is-reading-live');
+        if (!say.firstElementChild?.matches('.wait')) say.innerHTML =
+          '<span class="wait wait--ribbon">' + waitLamp + '<span class="wait__words"><span class="wait__say"></span><small class="wait__tail" hidden>不用刷新，读到了自动补上</small></span>' + waitTrack + '</span>';
+        const wait = say.firstElementChild, bar = wait.querySelector('.wait__track > i');
+        const tick = () => {
+          const age = performance.now() - connWaitBorn, left = homeRead.readFailed ? waitLeft(homeRead.nextAt) : 0;
+          const long = age >= WAIT_LONG && !!homeRead.readFailed;
+          wait.dataset.mode = left ? long ? 'long' : 'retry' : homeRead.readFailed ? long ? 'long-again' : 'again' : 'read';
+          put(wait.querySelector('.wait__say'), left ? (long ? '读了 ' + waited(age) + '还没读到，' : '这次没读到，') + left + ' 秒后再读'
+            : homeRead.readFailed ? '正在再读实况' : age >= WAIT_SLOW ? '还在读实况，已等 ' + waited(age) : '正在读实况');
+          wait.querySelector('.wait__tail').hidden = !long;
+          if (left && bar.dataset.until !== homeRead.nextAt) {
+            bar.dataset.until = homeRead.nextAt;
+            bar.style.transition = 'none'; bar.style.width = '0%'; void bar.offsetWidth;
+            bar.style.transition = 'width ' + (Date.parse(homeRead.nextAt) - Date.now()) + 'ms linear'; bar.style.width = '100%';
+          } else if (!left && bar.dataset.until) { delete bar.dataset.until; bar.removeAttribute('style'); }
+          connWaitTick = setTimeout(tick, 1000);
+        };
+        tick();
+      } else {
+        link.classList.remove('is-reading-live');
+        if (c.homePublication && say.textContent !== c.say) {
+          say.innerHTML = esc(c.say).replace(/访客版|补上。/g, '<span class="live-unit">$&</span>');
+        } else if (['lost', 'off'].includes(c.stage) && say.textContent !== c.say) {
+          say.innerHTML = esc(c.say).replace(/这是 (?:\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的数据$/, '<span class="live-conn__data">$&</span>');
+        } else if (c.say === '加载中') {
+          link.classList.add('is-reading-live');
+          if (!say.firstElementChild?.matches('.wait')) say.innerHTML =
+            '<span class="wait wait--ribbon" data-mode="read">' + waitLamp + '正在读' + waitTrack + '</span>';
+        } else put(say, c.say);
+      }
       put(link.querySelector('.live-conn__at'), '');
     } else if (link?.dataset.stage === 'loading') {
       link.remove();
     } else if (link && !link.classList.contains('is-back')) {
       const refreshed = ['retrying', 'publication'].includes(link.dataset.stage);
+      link.classList.remove('is-reading-live');
       link.classList.add('is-back');
       link.dataset.stage = 'back';
       const upTo = c.shownAt;
@@ -1445,7 +1479,18 @@
     at.disabled = askBtn.disabled = false;
     const pageTitle = document.title || '实况';
     const pendingLabel = '正在读';
-    let label = pendingLabel, readingLabel = '', busy = false, paused = false, disconnected = false, last = null;
+    let label = pendingLabel, readingLabel = '', busy = false, paused = false, disconnected = false, last = null, countdown;
+    function pendingText() {
+      const left = last?.readFailed && !disconnected && !paused && last.meta?.source !== 'fixture' && waitLeft(last.nextAt);
+      if (!left) return last?.readFailed && !readingLabel && !disconnected && !paused && label === pendingLabel ? '正在再读' : label;
+      return left + ' 秒后再读';
+    }
+    function updatePending(fade = false) {
+      clearTimeout(countdown);
+      const text = pendingText();
+      if (!busy) show(text, fade && text === label);
+      if (text.endsWith(' 秒后再读')) countdown = setTimeout(updatePending, 1000);
+    }
     const show = (text, fade = true) => {
       at.classList.toggle('is-pending-read', !paused && text === pendingLabel);
       at.setAttribute('aria-label', text || at.title);
@@ -1467,7 +1512,7 @@
           busy = false;
           at.classList.remove('is-reconnecting');
           at.removeAttribute('aria-busy');
-          show(label);
+          updatePending(true);
         }
         return;
       }
@@ -1483,7 +1528,7 @@
         const wait = shrink + Math.max(1, Math.ceil((elapsed - shrink) / turn)) * turn - elapsed;
         if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
         busy = false;
-        show(label, false); // 展开时只用按钮自己的淡入，让图标先让开。
+        updatePending(); // 展开时只用按钮自己的淡入，让图标先让开。
         at.classList.remove('is-refreshing');
         at.removeAttribute('aria-busy');
       }
@@ -1515,7 +1560,7 @@
           label = state.text;
           document.title = `${label} · 实况`;
           at.title = '点一下重读';
-          if (!busy) show(label);
+          updatePending(true);
           return;
         }
         const stage = state.conn?.stage;
@@ -1528,10 +1573,10 @@
         const homeSummary = revoked && state.conn?.homePublication;
         label = homeSummary ? pendingLabel : revoked ? '这块正在更新访客版，稍后自动补上。'
           : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}`
-          : readingLabel || (stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? state.conn?.badge || pendingLabel
+          : readingLabel || (stage === 'off' ? '关机了' : disconnected ? '连不上' : retry || stage === 'loading' ? (state.conn?.badge === '连不上' ? state.conn.badge : pendingLabel)
             : state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
-        at.classList.toggle('is-retrying', retry);
-        if (!busy) show(label);
+        at.classList.toggle('is-retrying', retry || !!state.readFailed && !disconnected && state.meta?.source !== 'fixture');
+        updatePending(true);
       },
     };
     pillHooks.add(c => { if (last && !paused) api.set({ ...last, conn: c }); });
@@ -2084,10 +2129,7 @@
     };
   }
 
-  // —— 加载中：雾里显影 ——
-  // 没到的字像隔着起雾的玻璃看过去（糊开的示意字，读不出写的什么）；背景沿用本页随机分配的光色，第一行一颗珍珠白小灯轻轻呼吸。
-  // 加载中不比正常的卡多动任何一样东西。数到了：雾里的字换成真字、由糊变清（900 毫秒，先用 160 毫秒显出来），灯换成后端状态色，背景光保持（live-light.js）。
-  // 示意字只说“正在读”，糊开后读不出，也不编数。
+  // —— 等数：标题留在原位，读数区域先留空、再显细条和等待状态 ——
   const pearl = (small) => `<span class="lamp lamp--pearl${small ? ' lamp--sm' : ''}" aria-hidden="true"></span>`;
   const blur = (text, cls = '') => `<span class="fog__text${cls ? ` ${cls}` : ''}">${esc(text)}</span>`;
   const FOG_LINES = ['正在读这一块最近的情况', '正在读这一块的数，读到了就在这里显出来', '正在读这一块现在怎样'];
@@ -2103,15 +2145,61 @@
     // 一个数
     value: () => blur('正在读'),
   };
+  const WAIT_DELAY = 2500, WAIT_SLOW = 10000, WAIT_LONG = 60000;
+  const waitTrack = '<span class="wait__track" aria-hidden="true"><i></i></span>';
+  const waitLamp = '<span class="wait__lamp" aria-hidden="true"></span>';
+  const waitLeft = at => Math.max(0, Math.ceil((Date.parse(at || '') - Date.now()) / 1000)) || 0;
+  const waited = ms => {
+    const sec = Math.floor(ms / 1000), min = Math.floor(sec / 60), rest = sec % 60;
+    return !min ? sec + ' 秒' : min + (rest ? ' 分 ' + rest + ' 秒' : ' 分钟');
+  };
+  let lampOffset = 0;
+  // 只换现成的页面占位字。表格、按钮和项目详情保留原样，不改运行中生成的内容。
+  function startWaitLabels() {
+    if (!document.body?.matches?.('.page--live') || /^\/live\/project(?:\/|$)/.test(location.pathname)) return;
+    const miniWait = mode => '<span class="wait wait--mini" data-mode="' + mode + '" role="status">' + waitLamp + '正在读' + waitTrack + '</span>';
+    const paintLabels = mode => {
+      const selector = mode === 'read' ? '#tp-root .tp-placeholder, main :is(.aw-load,#laptop-state)'
+        : 'main :is(p,span,div,h1)[id], main :is(.head__lead,.aw-load,.row--empty .row__sub), #tp-root .tp-placeholder';
+      const leaves = [...document.querySelectorAll(selector)]
+        .filter(el => !el.children.length && el.textContent.trim() === '加载中' && !el.closest('button,td,th,svg'));
+      for (const el of leaves) {
+        el.innerHTML = miniWait(mode);
+      }
+    };
+    paintLabels('idle');
+    // 快讯页启动时会由读口整块重画；只跟到第一份正文，或到这次启动的读取时限。
+    const tape = document.getElementById('tp-root');
+    if (tape) {
+      const deadline = performance.now() + WAIT_DELAY;
+      const startOnly = new MutationObserver(() => {
+        const holder = tape.querySelector('.tp-placeholder');
+        if (!holder) return startOnly.disconnect();
+        if (holder.textContent.trim() === '加载中') holder.innerHTML = miniWait(performance.now() < deadline ? 'idle' : 'read');
+      });
+      startOnly.observe(tape, { childList: true });
+      setTimeout(() => startOnly.disconnect(), 15000);
+    }
+    setTimeout(() => {
+      paintLabels('read');
+      for (const el of document.querySelectorAll('.wait--mini[data-mode="idle"]')) el.dataset.mode = 'read';
+    }, WAIT_DELAY);
+    const label = document.querySelector('#chat-loading[aria-label="加载中"]');
+    label?.setAttribute('aria-label', '正在读对话');
+  }
+  if (document.body?.matches?.('.page--live')) startWaitLabels();
+  else if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', startWaitLabels, { once: true });
+
   const retryingRead = state => (state?.phase === 'none' || state?.readFailed) && !state.publicPaused &&
     !state.meta?.publicationRevoked && !state.meta?.withdrawn &&
     (state.meta?.status === 0 && state.phase === 'none' && state.readFailed || state.meta?.status === 429 || state.meta?.status >= 500);
-  function reading(el, { ghost: inner = ghost.card(), name = '', publicName = '', inline = false, slow = true,
+  function reading(el, { ghost: inner = ghost.card(), name = '', publicName = '', inline = false,
     retry = !!name && (typeof inner === 'function' || inner.includes('fog__head')) } = {}) {
     const fog = document.createElement(inline ? 'span' : 'div');
     fog.className = 'fog';
-    const card = el.closest('.card');
-    let stage = '', shownName = '', shownGhost = inner;
+    const card = el.closest('.card, .lb-card, .grp'), delay = -(++lampOffset % 11) * 307;
+    let stage = '', shownName = '', state, born, timer, filled, seen = false;
+    fog.style.setProperty('--wait-delay', delay + 'ms');
     const displayName = state => {
       if (!publicName) return name;
       if (window.LiveView?.isPublic?.()) return publicName;
@@ -2121,76 +2209,104 @@
       try { return /^[A-Za-z0-9_-]{43}$/.test(localStorage.getItem('wly-cockpit-device') || '') ? name : publicName; }
       catch { return publicName; }
     };
-    // 所有在读的块同一个节拍：动画都从页面打开那一刻算起，谁先谁后进雾都对得上
-    const sync = (node) => node?.style.setProperty('--fog-sync', `${-Math.round(performance.now())}ms`);
+    function stop() { clearTimeout(timer); timer = 0; }
+    function paint() {
+      stop();
+      const wait = fog.querySelector('.wait');
+      if (!wait || !fog.isConnected) return;
+      const age = performance.now() - born, failed = stage === 'retry' || retryingRead(state);
+      const left = failed ? waitLeft(state?.nextAt) : 0;
+      const long = age >= WAIT_LONG && failed;
+      const mode = age < WAIT_DELAY && !failed ? 'idle' : left ? long ? 'long' : 'retry'
+        : failed ? long ? 'long-again' : 'again' : age >= WAIT_SLOW ? 'slow' : 'read';
+      wait.dataset.mode = mode;
+      wait.classList.toggle('wait--hush', !!state?.offline || offline());
+      if (mode !== 'idle') seen = true;
+      const say = wait.querySelector('.wait__say');
+      if (say) {
+        const title = (card || el.closest('.dossier-card'))?.querySelector('.lb-card__title,.grp__name,:scope > h2');
+        const ownTitle = fog.querySelector(':scope > :is(.fog__head,.part)') || el.querySelector(':scope > [data-keep]') || title;
+        const namePart = ownTitle?.textContent.trim().includes(shownName) ? '' : shownName;
+        const until = left + ' 秒后再读', ageText = waited(age);
+        const text = left ? (namePart ? namePart + '：' : '') + (long ? '读了 ' + ageText + '还没读到，' : '这次没读到，') + until
+          : failed ? '正在再读' + namePart : mode === 'slow' ? (namePart ? namePart + '：' : '') + '还在读，已等 ' + ageText : '正在读' + namePart;
+        if (say.textContent !== text) say.textContent = text;
+        wait.querySelector('.wait__tail').hidden = !long;
+      }
+      const bar = wait.querySelector('.wait__track > i');
+      if (left && filled !== state.nextAt) {
+        filled = state.nextAt;
+        bar.style.transition = 'none'; bar.style.width = '0%'; void bar.offsetWidth;
+        bar.style.transition = 'width ' + (Date.parse(filled) - Date.now()) + 'ms linear';
+        bar.style.width = '100%';
+      } else if (!left && filled) { filled = ''; bar.removeAttribute('style'); }
+      timer = setTimeout(paint, mode === 'idle' ? Math.max(1, WAIT_DELAY - age) : 1000);
+    }
     function show(next, say, label = displayName(), template = inner) {
       if (next === 'gone') {
         const detail = /(?:^|[?&])id(?:=|&|$)/.test(typeof location === 'object' ? location.search : '');
         if (!detail && window.Live?.offlineLoading?.()) next = 'wait';
         else say = detail ? '电脑连不上，这一条现在看不了' : offlineCardText();
       }
-      if (next === stage && label === shownName && template === shownGhost) {
-        const note = next === 'gone' && fog.querySelector('.fog__say');
-        if (note && note.textContent !== say) note.textContent = say;
-        const retryNote = next === 'retry' && fog.querySelector('.fog__note, .fog__slow');
-        if (retryNote && retryNote.textContent !== (say || '正在重试')) retryNote.textContent = say || '正在重试';
-        return;
-      }
-      const was = stage, named = typeof template === 'function';
-      const repaint = template !== shownGhost || label !== shownName;
-      shownName = label;
-      shownGhost = template;
       stage = next;
+      const content = typeof template === 'function' ? template(label) : template;
+      shownName = label || /class="fog__note[^"]*"[^>]*>\s*正在读([^<]+)/.exec(content)?.[1].trim() || '';
       if (!fog.isConnected) {
-        // 雾放在不靠数的小标题（data-keep）后面
-        const keep = [...el.children].filter((c) => c.matches('[data-keep]')).at(-1);
+        const keep = [...el.children].filter(c => c.matches('[data-keep]')).at(-1);
         if (keep) keep.after(fog); else el.prepend(fog);
       }
-      if (next === 'unavailable') {
-        fog.innerHTML = `<p class="fog__say"><span class="lamp" aria-hidden="true"></span>${say || '正在重试'}</p>`; fog.removeAttribute('aria-hidden');
-      } else if (next === 'gone') {
-        // 存不下：一句灰色、静止的话；卡上留名字和一颗灭着的灯
-        fog.innerHTML = (label ? `<p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">${esc(label)}</span></p>` : '') +
-          `<p class="fog__say">${esc(say)}</p>`;
-        fog.removeAttribute('aria-hidden');
-      } else if (!was || ['gone', 'unavailable'].includes(was) || next === 'retry' || was === 'retry' || repaint) {
-        const tag = inline ? 'span' : 'p';
-        const content = named ? template(label) : template;
-        fog.innerHTML = content + ((slow || next === 'retry') && !content.includes('fog__note') ? `<${tag} class="fog__slow">加载中</${tag}>` : '');
-        const head = fog.querySelector('.fog__head > .head__lead');
-        const kept = [...el.querySelectorAll(':scope > [data-keep]')];
-        if (head && label && !kept.some(h => h.textContent.trim() === label)) {
-          head.textContent = label; head.classList.replace('fog__text', 'fog__name');
+      if (next === 'gone' || next === 'unavailable' && say) {
+        stop();
+        fog.innerHTML = next === 'gone'
+          ? (label ? '<p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">' + esc(label) + '</span></p>' : '') + '<p class="fog__say">' + esc(say) + '</p>'
+          : '<p class="fog__say"><span class="lamp" aria-hidden="true"></span>' + say + '</p>';
+        seen = true;
+      } else {
+        if (!fog.querySelector('.wait') || template !== fog.template || label !== fog.label) {
+          const quiet = inline || !content || content.includes('fog__chart') && !shownName || /^<span class="fog__text/.test(content) ||
+            !!card?.querySelector('.fog .wait:not(.wait--quiet):not(.wait--mini)') && !fog.querySelector('.wait:not(.wait--quiet)');
+          const hold = '<' + (inline ? 'span' : 'div') + ' class="fog__hold">' + content + '</' + (inline ? 'span' : 'div') + '>';
+          const tag = inline ? 'span' : 'div';
+          fog.innerHTML = '<' + tag + ' class="fog__stage">' + hold + '<span class="wait' + (quiet ? ' wait--quiet' : '') + '" role="status">' +
+            (quiet ? '' : waitLamp + '<span class="wait__words"><span class="wait__say"></span><small class="wait__tail" hidden>不用刷新，读到了自动补上</small></span>') + waitTrack + '</span></' + tag + '>';
+          const area = fog.firstElementChild, body = area.firstElementChild, head = body.querySelector('.fog__head > .head__lead');
+          if (label && head) {
+            head.textContent = label; head.classList.replace('fog__text', 'fog__name');
+          }
+          for (const title of [...body.children].filter(node => node.matches('.part,.fog__head:has(.fog__name)'))) {
+            const kept = [...el.children].some(node => node.matches('[data-keep]:not([hidden])') && node.textContent.trim() === title.textContent.trim());
+            if (!kept) { title.querySelector('.fog__note')?.remove(); area.before(title); }
+            else title.remove();
+          }
+          fog.template = template;
+          fog.label = label;
+          filled = '';
         }
-        if (next === 'retry') {
-          const note = fog.querySelector('.fog__note, .fog__slow');
-          note.textContent = say || '正在重试';
-        }
-        if (next === 'retry' || head?.matches('.fog__name') || fog.querySelector('.part') || kept.length) {
-          fog.removeAttribute('aria-hidden');
-          fog.querySelectorAll('.fog__text, .fog__chart').forEach(node => node.setAttribute('aria-hidden', 'true'));
-        } else fog.setAttribute('aria-hidden', 'true');
+        born ??= performance.now();
+        paint();
       }
       el.dataset.read = next;
       if (next === 'gone' || next === 'unavailable') el.removeAttribute('aria-busy'); else el.setAttribute('aria-busy', 'true');
       const foggy = ['wait', 'slow', 'retry'].includes(next);
-      if (foggy && !['wait', 'slow', 'retry'].includes(was)) { sync(el); sync(card); }
       card?.classList.toggle('is-fogged', foggy);
       card?.classList.toggle('is-slow', next === 'slow');
     }
-    // 数到了、真内容已经画好：出雾。在雾里待过（或收成过一句话）的由糊变清；2.5 秒内就到的只淡入 200 毫秒
+    // 有真数才结束这一轮等候；失败时页面暂时清掉占位，回来仍从原来的时刻算。
     function done(animate = true) {
       const was = el.dataset.read;
       if (!was) return;
-      // 真在雾里露过面的（或收成过一句话的）才由糊变清；2.5 秒内就到的、本来藏着没露面的，只淡入 200 毫秒
-      const seen = was !== 'idle' && el.getClientRects().length > 0 && !!fog.textContent.trim();
+      const shown = seen && el.getClientRects().length > 0;
+      stop();
+      if (animate || stage !== 'retry' && !retryingRead(state)) born = undefined;
+      seen = false;
+      state = undefined;
       delete el.dataset.read;
       el.removeAttribute('aria-busy');
       fog.remove();
       stage = '';
       card?.classList.remove('is-fogged', 'is-slow');
       if (!animate) return;
-      const cls = seen ? 'is-clearing' : 'is-swapped';
+      const cls = shown ? 'is-clearing' : 'is-swapped';
       // 只动刚显出来的内容；不靠数、一直清楚的小标题（data-keep）不跟着糊
       for (const node of el.children) {
         // 一直清楚的小标题（data-keep）不糊，只把刚换上的字淡入
@@ -2206,9 +2322,10 @@
     show(offline() ? 'gone' : 'idle');
     return {
       // ready 等页面画好后调 done()。暂时失败且没数的卡可以保留原占位，只换提示字。
-      set(state, template = inner) {
+      set(incoming, template = inner) {
+        state = incoming;
         const next = state?.offline && state.data == null ? 'gone' : state?.phase || 'idle';
-        if (next === 'ready') return;
+        if (next === 'ready') { born = undefined; stop(); return; }
         const label = displayName(state);
         if (next === 'retry' || next !== 'gone' && retry && retryingRead(state)) {
           show('retry', next === 'retry' || state.meta?.sectionUnavailable ? state.say : '', label, template); return;

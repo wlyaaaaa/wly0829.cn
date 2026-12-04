@@ -40,7 +40,7 @@
   let state = null, meta = {}, online = false, disconnected = false, openKey = null, busy = false, attempt = null, pending = null, winMessage = '', inlineAction = null;
   let cancelling = false;
   let actionSequence = 0, readAfter = 0, serverClock;
-  let reading = true;
+  let reading = true, showRead = false;
   let cooldownUntil = 0, cooldownRead = null;
   let notice = null, shown = null;   // 这一页最近一张成功／失败浮窗；刚办成、新读数还没跟上时先照回执显示的那几项
   // Windows 解锁：自己的冷却、卡片上那行“待确认”；锁屏和解锁共用 Windows 那一块输码框，winUnlock 记开着的是解锁
@@ -667,8 +667,10 @@
       cell.classList.toggle('has-receipt', !disconnected && !!lockedAt[key]);
       const stateLine = cell.querySelector('.cell__state');
       const loading = reading && !disconnected && !state && !kept;
-      // 一次都没读到过：断线写“正在重试”，回包到了这一格缺读数写“待补读数”，不造“状态未知”（M1537）
-      stateLine.textContent = loading ? '加载中' : !state && !kept ? disconnected ? '正在重试' : missingStatus
+      // 等待提示只占状态行。断线由页顶说明，状态格保留上次有效读数或只留细条。
+      const waiting = loading && showRead ? 'reading' : disconnected && !state && !kept ? 'offline' : '';
+      if (waiting) stateLine.dataset.wait = waiting; else delete stateLine.dataset.wait;
+      stateLine.textContent = loading ? showRead ? '正在读' : '\u00a0' : !state && !kept ? disconnected ? '' : missingStatus
         : privateDisplay ? disconnected ? '可信设备可见' : '' : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '待核对')
         : active ? untilText(grant.expires_at_unix * 1000, at) : noReading(grant) ? '待补读数' : key === 'pd' ? '锁着' : '关着';
       if (privateDisplay && !disconnected) {
@@ -787,5 +789,6 @@
   // 进场那一下绿点逐个亮起；之后状态变了灯立刻跟着变
   document.body.classList.add('auth-entering'); setTimeout(() => document.body.classList.remove('auth-entering'), 2600);
   render(); document.body.classList.add('is-ready');
+  setTimeout(() => { showRead = true; if (reading && !state) render(); }, 2500);
   if (!local && pending) recovery.start();
 })().catch(() => { document.body.classList.add('is-ready'); const p = document.createElement('p'); p.textContent = '授权页面加载失败，请重新加载。'; document.getElementById('stage').prepend(p); });
