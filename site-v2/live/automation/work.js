@@ -239,8 +239,10 @@
     const improvements = data.id === 'improvements';
     const active = improvements ? rows.slice(0, 3) : rows.filter(row => row.group !== 'done' && row.group !== 'decided');
     const past = improvements ? rows.slice(active.length) : rows.filter(row => !active.includes(row));
+    const all = `看这一类全部 ${rows.length} 件`;
+    const foldLabel = improvements ? `<span class="disclosure-closed">${all}</span><span class="disclosure-open">收起</span>` : all;
     const work = (active.length || !retired(data.id) ? workRows(active, '这一类现在没有活') : '') + (past.length
-      ? `<details class="aw-past"${improvements ? ' id="improvements-history"' : ''} data-fold-count="${past.length}"${active.length ? '' : ' open'}><summary class="aw-more-link">看这一类全部 ${rows.length} 件</summary>${workRows(past)}</details>` : '');
+      ? `<details class="aw-past"${improvements ? ' id="improvements-history"' : ''} data-fold-count="${past.length}"${active.length ? '' : ' open'}><summary class="aw-more-link">${foldLabel}</summary>${workRows(past)}</details>` : '');
     if (retired(data.id)) {
       const descriptions = list(data.how_to?.description);
       const note = improvements ? '以前做的是接 AI 和程序递来、别的类都不管的毛病和可改进处，由 AI 核实后一件件跟进。'
