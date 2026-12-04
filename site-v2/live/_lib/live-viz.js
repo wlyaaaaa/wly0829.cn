@@ -1034,7 +1034,7 @@
   // ================= 数字块：名字在上，数在下（大字），一句小字，一条细条 =================
   function figures(host) {
     host.classList.add('vz-figs');
-    html(host, `<p class="vz-wait">${emptyText('加载中')}</p>`);
+    html(host, `<p class="vz-wait">${window.LiveUI?.waitText ? window.LiveUI.waitText(emptyText(window.LiveUI.waitWord)) : esc(emptyText('加载中'))}</p>`);
     return {
       set(list) {
         if (isOffline() && list) list = list.filter((f) => f.value != null || f.text && !/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|保留上次读数/.test(f.text));
@@ -1256,7 +1256,7 @@
     // 读前（LiveUI.reading，雾里显影）：还没拿到第一份数、也还没读完时，整组在雾里——那句话写“正在读…”、大数字糊着、走势小线和章里都在雾里；
     // “还没读到”只在读完确实没有（phase none）或这一组自己的数读完了还是空时才写。组给了 wait（true/false）就按组自己的读数走，不跟曲线那一读
     const pend = (g) => g.fallbackLoading || !isOffline() && (g.wait ?? (!payload && lastPhase !== 'none' && lastPhase !== 'gone'));
-    const PEND_NOTE = '<span class="fog__note grp__pend">加载中</span>';
+    const PEND_NOTE = `<span class="fog__note grp__pend">${window.LiveUI.waitCell(window.LiveUI.waitWord, '这一组')}</span>`;
     const CHAPTER_GHOST = '<div class="grp__ghost"><span class="fog__chart"><i class="fog__band"></i></span></div>';
     // 整章在等时（展开着的组）用宽卡那套：灯、正在读／已等多久／几秒后再读；组名已在标题上，不重复。
     const fog = (it, el, ghost, first = false) => {
@@ -1469,7 +1469,7 @@
       }
       if (f.text != null && (!isOffline() || !/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|保留上次读数/.test(f.text))) return lowerBoundHtml(f, readingHtml(f.text));
       if (f.value != null) return lowerBoundHtml(f, fmtHtml(f.value, f.unit));
-      if (g && pend(g)) return '<span class="fog__text grp__fog" aria-label="加载中">加载中</span>';   // 读前：糊开的示意字，不写“还没读到”
+      if (g && pend(g)) return `<span class="fog__text grp__fog">${window.LiveUI.waitCell(window.LiveUI.waitWord, typeof f.label === 'string' ? f.label : '')}</span>`;   // 读前：共用细条，不写“还没读到”
       const p = id && latestPoint(payload, id);
       return p ? lowerBoundHtml(f, fmtHtml(p.value, f.unit ?? p.unit)) : isOffline() ? '' : missingReading({ ...payload, ...payload?.series?.find(s => s.id === id), ...f });
     }
