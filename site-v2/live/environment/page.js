@@ -211,7 +211,8 @@
     const groups = { compared: [], other: [] };
     const field = (v, name) => U.fieldHtml(v, { name, kind });
     for (const row of items.slice(0, dailyShown)) {
-      const version = row.version ? esc(sp(row.version)) : row.installed === false ? '未安装' : U.ghost.value();
+      const name = field(row.name, '软件').replace(/<[^>]+>|桌面版/g, part => part.startsWith('<') ? part : unit(part));
+      const version = row.version ? unit(esc(sp(row.version))) : row.installed === false ? '未安装' : U.ghost.value();
       const change = row.installed_or_updated_on ? dailyChange({ at: row.installed_or_updated_on }, d)
         : Object.hasOwn(row, 'last_change') ? dailyChange(row.last_change, d) : null;
       const history = change ? esc(change.text) : row.date_gap ? '安装或升级日期未登记' : U.ghost.value();
@@ -219,9 +220,9 @@
       const comparison = { ...row.official_comparison, installed: row.installed, current_version: row.version };
       const comparable = !gap && !noVersion(comparison.target_version) && compared(comparison);
       const [month, day] = validAt(comparison.checked_at) ? U.date(comparison.checked_at).split('-').map(Number) : [];
-      const result = comparable ? `${isLatest(comparison) ? nowState(comparison).text : relations.behind} · 官网最新版 ${field(comparison.target_version, '官网最新版')}${month ? `<br>核对于 ${month} 月 ${day} 日` : ''}`
+      const result = comparable ? `${isLatest(comparison) ? keepWords(nowState(comparison).text, /已是最新/g) : unit(relations.behind)} · ${unit(`官网最新版 ${field(comparison.target_version, '官网最新版')}`)}${month ? `<br>核对于 ${month} 月 ${day} 日` : ''}`
         : gap ? field(gap, '不能比较的原因') : '比不了';
-      groups[comparable ? 'compared' : 'other'].push(`<li class="env-app"><b>${field(row.name, '软件')}</b><span>${version}</span>${row.installed === false ? '' : `<span class="env-app__change${change?.recent ? ' is-recent' : ''}">${history}</span>`}<span>${result}</span></li>`);
+      groups[comparable ? 'compared' : 'other'].push(`<li class="env-app"><b>${name}</b><span>${version}</span>${row.installed === false ? '' : `<span class="env-app__change${change?.recent ? ' is-recent' : ''}">${history}</span>`}<span>${result}</span></li>`);
     }
     const group = (label, cards) => cards.length ? `<p class="env-note">${label}</p><ul class="env-apps" aria-label="${label}">${cards.join('')}</ul>` : '';
     const cutoff = validAt(d.observed_at) || validAt(d.at);
