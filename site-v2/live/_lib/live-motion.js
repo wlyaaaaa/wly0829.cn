@@ -3,11 +3,7 @@
   const on = pseudo => document.getAnimations().filter(a => a.effect?.pseudoElement === pseudo);
   const length = a => Number(a.effect.getTiming().duration) || 0;
   const longest = list => list.reduce((best, a) => (!best || length(a) > length(best) ? a : best), null);
-  addEventListener('pagehide', e => {
-    if (!e.persisted || path(location.href) !== '/live/') return;
-    // 出页快照已经交给浏览器；让返回缓存留下首页本身，别留下展开到一半的盖板。
-    document.querySelectorAll('body > .mo-sheet').forEach(sheet => sheet.remove());
-  });
+  // 从返回缓存回到首页时不放跨页过场，点开时长到一半的板由全站 motion.js 原路缩回（M432）；下面只管重新载入的首页。
   addEventListener('pagereveal', ({ viewTransition: transition }) => {
     const source = window.navigation?.activation?.from?.url;
     if (!transition || !source || new URL(source).origin !== location.origin) return;
