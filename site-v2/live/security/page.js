@@ -449,7 +449,7 @@
             const info = screening ? screen.info : null;
             const fields = screening ? [info.strong > 0 && `疑似冒充系统文件 ${info.strong} 个`,
               `AI 只读看文件、签名和安装来历，真有问题才告诉${U.you(viewer())}`,
-              info.programs != null && `${info.programs} 个没签名或路径不常见的程序里挑出来的`, day(info.at) && `${day(info.at)} 读到`]
+              info.programs != null && `从 ${info.programs} 个没签名或路径不常见的程序里挑出来的`, day(info.at) && `${day(info.at)} 读到`]
               : [Number.isInteger(g.programs) && `${g.programs} 个程序名`, day(g.at) && `${day(g.at)} 读到`];
             const handling = screening ? screeningHandling(g) : who(g);
             const details = [clueSegs(fields.filter(Boolean).join('；'), /([，；])/g), handling].filter(Boolean).join('；');
