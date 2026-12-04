@@ -338,7 +338,7 @@
   const SHELL = {
     needs: `<p class="card__head" data-part="head"></p>
       <p class="row__sub" style="margin-left:var(--gut)" data-part="issues" hidden></p>
-      <div data-part="issue-fold" hidden>${ISSUE_SECTIONS.map(([key]) => `<div class="fold" id="needs-issues-${key}" inert aria-hidden="true"><ul class="rows"></ul></div>`).join('')}</div>
+      <div data-part="issue-fold" hidden>${[...ISSUE_SECTIONS.map(([key]) => key), 'reviews'].map(key => `<div class="fold" id="needs-issues-${key}" inert aria-hidden="true"><ul class="rows"></ul></div>`).join('')}</div>
       <ul class="rows" data-part="main"></ul>
       <p class="row__sub needs-summary" data-part="summary"></p>
       <button class="more" type="button" data-part="more" hidden></button>
@@ -758,21 +758,25 @@
   }
 
   const savedNeed = item => viewer === 'owner' && U.justSaved(item);
-  function renderIssueSummary(d) {
+  function renderIssueSummary(d, reviews) {
     const p = parts.needs;
     const ready = Number.isInteger(d?.total);
     p.issues.hidden = p['issue-fold'].hidden = !ready;
     if (!ready) return;
     const at = recordStamp(d.queued.next_at);
+    const button = (key, line, hidden = false) => `<button${hidden ? ' hidden' : ''} class="more" type="button" style="font:inherit;height:auto;margin:0;padding:0;translate:none;color:var(--ink-soft)" data-issues="${key}" aria-controls="needs-issues-${key}">${line}<span class="more__chev" aria-hidden="true">›</span></button>`;
     const total = ISSUE_SECTIONS.map(([key, label], i) => {
       const count = d[key].count, line = `${label} ${count}${key === 'queued' && at ? `（${at} 接）` : ''}`;
-      const html = `<span${count > 0 ? ' hidden' : ''}>${line}</span><button${count > 0 ? '' : ' hidden'} class="more" type="button" style="font:inherit;height:auto;margin:0;padding:0;translate:none;color:var(--ink-soft)" data-issues="${key}" aria-controls="needs-issues-${key}">${line}<span class="more__chev" aria-hidden="true">›</span></button>`;
+      const html = `<span${count > 0 ? ' hidden' : ''}>${line}</span>${button(key, line, !(count > 0))}`;
       return { html: (i ? '' : `没好的 ${d.total} 件：`) + html };
     });
+    if (reviews?.count > 0) total.push({ html: button('reviews', `AI 约好再核 ${reviews.count} 件`), separator: false });
+    else p.issues.querySelector('[data-issues="reviews"][aria-expanded="true"]')?.click();
     paintHTML(p.issues, wrapPhrases(total), false);
     const buttons = [...p.issues.querySelectorAll('[data-issues]')];
     for (const btn of buttons) {
-      const { count, items } = d[btn.dataset.issues], box = $(btn.getAttribute('aria-controls'));
+      const review = btn.dataset.issues === 'reviews';
+      const { count, items } = review ? reviews : d[btn.dataset.issues], box = $(btn.getAttribute('aria-controls'));
       if (!btn.hasAttribute('aria-expanded')) {
         U.fold(btn, box, null, true);
         btn.addEventListener('click', () => {
@@ -781,11 +785,12 @@
       }
       if (!count && btn.getAttribute('aria-expanded') === 'true') btn.click();
       paintList(box.firstElementChild, (items || []).map(item => {
-        const name = U.fieldHtml(item.title, { name: '待处理事项', kind: viewer, place: 'label' });
-        const { words, lamp } = U.issueHandling(item.handling, item.text);
+        const name = U.fieldHtml(review ? item.text : item.title, { name: review ? '再核事项' : '待处理事项', kind: viewer, place: 'label' });
+        const stamp = review && recordStamp(item.next_at);
+        const { words, lamp } = review ? { words: stamp && `${esc(stamp)} 再核` } : U.issueHandling(item.handling, item.text);
         const href = typeof item.href === 'string' && /^\/live\//.test(item.href) ? route(item.href) : '';
         const line = words ? wrapPhrases([name, href ? U.withChevron(words, true) : words]) : href ? U.withChevron(name, true) : name;
-        const html = href ? `<a class="head__tail--link" href="${esc(href)}">${line}</a>` : line;
+        const html = href ? `<a class="head__tail--link"${review ? ' style="display:block"' : ''} href="${esc(href)}">${line}</a>` : line;
         return { key: item.id, cls: 'row row--preview-note', html: `${lamp || '<span></span>'}<div class="row__sub">${html}</div>` };
       }), { animate: false });
     }
@@ -1544,14 +1549,14 @@
       emptyCard('needs', needs);
       if (Number.isInteger(d.issue_summary?.total)) {
         card.classList.remove('card--empty', 'card--warming');
-        renderIssueSummary(d.issue_summary);
+        renderIssueSummary(d.issue_summary, d.recovery_reviews);
       }
       return;
     }
     if (card.classList.contains('card--empty')) for (const [key, el] of Object.entries(parts.needs)) el.hidden = key === 'gap';
     card.classList.remove('card--empty', 'card--warming');
     renderNeeds(needs, focus, cutoffAt('needs', needs));
-    renderIssueSummary(d.issue_summary);
+    renderIssueSummary(d.issue_summary, d.recovery_reviews);
     paintStatus('needs', { ...needs, ai_fixing_count: d.issue_summary?.fixing?.count ?? d.ai_fixing_count ?? needs.ai_fixing_count });
   }
   function cutoffAt(id, data) {
@@ -2124,7 +2129,7 @@
       const summary = viewerKind(header || {}) === viewer ? header?.data : null;
       seen ||= U.seen('needs', read.meta.source);
       renderNeeds(data, null, blockAt(data) || read.shownAt, true);
-      renderIssueSummary(summary?.issue_summary);
+      renderIssueSummary(summary?.issue_summary, summary?.recovery_reviews);
     }
     if (id !== 'ledger') paintStatus(id, data);
     card.classList.remove('card--empty', 'card--warming');
