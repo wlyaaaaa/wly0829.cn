@@ -29,17 +29,76 @@
       inner: inner.length ? `${ranges(inner).join('、')} 那几天没抓到` : '' };
   }
   const visible = (d, viewer) => d.items.filter(r => r.visibility !== 'owner' || viewer === 'owner');
+  // 每周件数（本人 12-04 ENVCHANGES1204 选 B：左边一列变化，右边一周一根小柱）。后台只在第一页给，字段名只在这里写：
+  // [{ from: 'YYYY-MM-DD', to: 'YYYY-MM-DD', count: 整数或 null }]，北京时间周一到周日、旧到新，头尾两周可能不满 7 天；
+  // 整周早于记录起点的是 null（画斜纹“没记录”），0 是那周真没变。周数不固定（13 或 14），没有这个字段就不画图、列表铺满整宽。
+  const WEEKLY = 'weekly';
+  const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+  function weeks(d) {
+    const list = Array.isArray(d?.[WEEKLY]) ? d[WEEKLY] : [];
+    const ok = list.filter(w => DAY_RE.test(w?.from) && DAY_RE.test(w?.to) && (w.count === null || Number.isInteger(w.count) && w.count >= 0));
+    return ok.length && ok.length === list.length ? ok : null;
+  }
+  function weeklyChart(d) {
+    const list = weeks(d);
+    if (!list) return '';
+    const n = list.length, end = n - 1, md = day => day.slice(5), month = day => `${+day.slice(5, 7)} 月`;
+    const range = w => w.from === w.to ? md(w.from) : `${md(w.from)} 到 ${md(w.to)}`;
+    const counted = list.map(w => w.count).filter(c => c !== null), max = Math.max(0, ...counted);
+    const today = dayKey(window.Live.now?.() || Date.now()), thisWeek = list[end].from <= today && today <= list[end].to;
+    // 标数的柱：最高那根（并列取最近的）和最新这周
+    const peak = max > 0 ? list.findLastIndex(w => w.count === max) : -1;
+    const startDay = Number.isFinite(Date.parse(d?.coverage?.from)) ? dayKey(d.coverage.from) : '';
+    // 连着的 null 并成一段斜纹
+    const holes = list.reduce((out, w, i) => {
+      if (w.count !== null) return out;
+      const tail = out.at(-1);
+      if (tail && tail[1] === i - 1) tail[1] = i; else out.push([i, i]);
+      return out;
+    }, []).map(([a, b]) => {
+      const len = b - a + 1, beforeStart = startDay && list[b].to < startDay;
+      const text = len >= 4 && beforeStart ? `${md(startDay)} 前没记录` : len >= 2 ? '没记录' : '';
+      return `<span class="env-weekly__hole" style="grid-column:${a + 1} / ${b + 2}">${text ? `<span>${text}</span>` : ''}</span>`;
+    });
+    const cols = list.map((w, i) => {
+      const tip = `${range(w)} · ${w.count === null ? '没记录' : `${w.count} 样`}`;
+      if (w.count === null) return `<span class="env-weekly__col" style="grid-column:${i + 1}" title="${U.esc(tip)}"></span>`;
+      const now = i === end, label = (i === peak || now) && (w.count > 0 || now) ? `<b>${w.count}</b>` : '';
+      const bar = w.count > 0 ? `<i style="--h:${(w.count / max * 100).toFixed(2)}"></i>` : '<i class="is-zero"></i>';
+      return `<span class="env-weekly__col${now ? ' is-now' : ''}" style="grid-column:${i + 1}" title="${U.esc(tip)}">${label}${bar}</span>`;
+    });
+    // 横轴只写几个字：每月 1 号所在那周写“N 月”，最后一根写“本周”；挨太近的让开
+    const ticks = [];
+    list.forEach((w, i) => {
+      const text = i === end ? (thisWeek ? '本周' : md(w.from)) : i === 0 ? month(w.from) : w.from.slice(8) === '01' ? month(w.from) : w.from.slice(5, 7) !== w.to.slice(5, 7) ? month(w.to) : '';
+      if (!text) return;
+      if (i !== end && (ticks.length && i - ticks.at(-1)[0] < 3 || end - i < 2)) return;
+      ticks.push([i, text]);
+    });
+    const said = list.filter(w => w.count !== null).map(w => `${range(w)} ${w.count} 样`).join('，');
+    const hidden = holes.length ? `；${list.filter(w => w.count === null).length} 周没记录` : '';
+    return `<figure class="env-weekly"><figcaption>近 ${span(d)} 天每周换了几样</figcaption>` +
+      `<div class="env-weekly__plot" style="--n:${n}" role="img" aria-label="${U.esc(said + hidden)}">${holes.join('')}${cols.join('')}</div>` +
+      `<div class="env-weekly__x" style="--n:${n}" aria-hidden="true">${ticks.map(([i, t]) => `<span style="grid-column:${i + 1}"${i === end && thisWeek ? ' class="is-now"' : ''}>${t}</span>`).join('')}</div></figure>`;
+  }
   function changes(d, viewer, limit = Infinity) {
     if (!Array.isArray(d?.items) || d.visibility === 'owner' && viewer !== 'owner') return '';
     const title = `<b>近 ${span(d)} 天变化</b>`;
     if (!d.items.length) return d.gap ? `${title}<p class="env-note">${U.fieldHtml(typeof d.gap === 'string' ? dateText(d.gap) : d.gap, { name: '软件变化记录', kind: viewer })}</p>` : '';
+    const chart = weeklyChart(d);
     const rows = visible(d, viewer).map(r => {
       const versions = [...new Set([r.previous_version, r.version].filter(Boolean))];
       const kind = r.kind === 'updated' && versions.length === 2 ? '' : ({ installed: '新装', updated: '升级／版本变化', uninstalled: '卸载' })[r.kind] || r.kind;
       const suffix = typeof r.name === 'string' && versions.map(v => ` ${v}`).find(v => r.name.endsWith(v));
       const name = suffix ? r.name.slice(0, -suffix.length) : r.name;
       const versionText = versions.map(U.esc).join(' → ');
-      return `<p class="row__sub">${U.esc(dateText(r.date))} · ${kind ? `${U.esc(kind)} ` : ''}${U.fieldHtml(name, { name: '软件', kind: viewer })}${versionText ? ` ${versionText}` : ''}${r.drive ? ` · ${U.esc(r.drive)} 盘` : ''}</p>`;
+      const nameHtml = U.fieldHtml(name, { name: '软件', kind: viewer });
+      // 有小柱图时照 B 图左边一列一句；没有每周件数时按列铺满整宽（日期｜软件｜怎么变｜在哪个盘），不让右边空一大片
+      if (chart) return `<p class="row__sub env-change">${U.esc(dateText(r.date))} · ${kind ? `${U.esc(kind)} ` : ''}${nameHtml}${versionText ? ` ${versionText}` : ''}${r.drive ? ` · ${U.esc(r.drive)} 盘` : ''}</p>`;
+      const how = [kind && U.esc(kind), versionText].filter(Boolean).join(' ');
+      // 窄格里长包名在“.”后折，不从词中间断开
+      const breakable = nameHtml.replace(/(^|>)([^<]+)/g, (m, a, t) => a + t.replace(/\.(?=[A-Za-z])/g, '.<wbr>'));
+      return `<tr class="env-change"><td>${U.esc(dateText(r.date))}</td><td>${breakable}</td><td>${how}</td><td>${r.drive ? `${U.esc(r.drive)} 盘` : ''}</td></tr>`;
     });
     const head = rows.slice(0, limit);
     // 还没取的下一页：有总数就算进“还有几条”，没有总数也照样给“继续看”
@@ -50,7 +109,10 @@
     const cover = coverage(d);
     // 起点之前没记录造成的“快照缺口”已由上一句说清；起点之后真缺了日子才照后台原话说
     const gap = d.gap && !(d.q === 'partial' && cover.late && !cover.inner) ? d.gap : '';
-    return `${title}${head.join('')}${more}<p class="env-note">${U.esc(dateText([cover.late ? cover.note : d.text, d.q === 'stale' && '旧读数', cover.inner, gap].filter(Boolean).join(' · ')))}</p>`;
+    const note = `<p class="env-note">${U.esc(dateText([cover.late ? cover.note : d.text, d.q === 'stale' && '旧读数', cover.inner, gap].filter(Boolean).join(' · ')))}</p>`;
+    const list = chart ? head.join('')
+      : `<table class="env-table env-table--changes"><thead><tr><th>日期</th><th>软件</th><th>变化</th><th>位置</th></tr></thead><tbody>${head.join('')}</tbody></table>`;
+    return `${title}<div class="env-changes${chart ? ' env-changes--weekly' : ''}"><div class="env-changes__list">${list}${more}${note}</div>${chart}</div>`;
   }
   const host = document.createElement('section'); host.id = 'software-changes'; host.className = 'card grp grp--quiet'; host.hidden = true; document.getElementById('board').after(host);
   const shell = html => `<div class="card__glass glass"><div class="card__body"><div class="grp__chapter">${html}</div></div></div>`;
@@ -87,7 +149,8 @@
       paging = false;
       if (last?.d !== d) continue;
       if (!Array.isArray(s?.data?.items)) { pageFailed = true; draw(); return; }
-      last.d = { ...d, ...s.data, items: [...d.items, ...s.data.items], next: s.data.items.length && s.data.next !== d.next ? s.data.next : null };
+      // 每周件数只在第一页，续页接上来时留着第一页那份
+      last.d = { ...d, ...s.data, [WEEKLY]: d[WEEKLY], items: [...d.items, ...s.data.items], next: s.data.items.length && s.data.next !== d.next ? s.data.next : null };
       draw();
     }
   }
@@ -104,5 +167,5 @@
       last = { d, viewer: meta.viewer?.kind }; pageFailed = false; if (Array.isArray(d?.items)) days = span(d); draw(); fill();
     }, link: unavailable,
   });
-  window.EnvironmentDraw10 = { changes };
+  window.EnvironmentDraw10 = { changes, weeks };
 })();
