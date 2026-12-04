@@ -44,7 +44,7 @@
     const label = deviceLabel(before);
     if (label !== before) el.setAttribute(attr, label);
   }
-  const wordUnits = 'span.live-unit,span.l1-unit,span.ag-keep,span.item-word';
+  const wordUnits = 'span.live-unit,span.l1-unit,span.ag-keep,span.item-word,span.board-word,span.board-date';
   const wordText = node => node?.nodeType === Node.TEXT_NODE ? node :
     node?.matches?.(wordUnits) && !node.matches(rawText) &&
     node.childNodes.length === 1 && node.firstChild.nodeType === Node.TEXT_NODE ? node.firstChild : null;
