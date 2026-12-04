@@ -205,19 +205,28 @@
   }
   function dailyBlock() {
     const d = daily?.data, items = d?.items, kind = daily?.viewer;
-    const title = n => `<p class="env-sub"><b>日用软件</b>${n ? ` · ${esc(n)}` : ''}<span>这里记现在的版本和最近一次换版本</span></p>`;
+    const title = n => `<p class="env-sub"><b>日用软件</b>${n ? ` · ${esc(n)}` : ''}<span>这里记现在的版本、最近一次换版本和官网比对结果</span></p>`;
     if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return `${title('')}<div class="fog" aria-label="正在更新">${U.ghost.rows(3)}</div>`;
     if (!items.length) return `${title('')}<p class="env-note">这一轮没有日用软件条目</p>`;
-    const cards = items.slice(0, dailyShown).map(row => {
+    const groups = { compared: [], other: [] };
+    const field = (v, name) => U.fieldHtml(v, { name, kind });
+    for (const row of items.slice(0, dailyShown)) {
       const version = row.version ? esc(sp(row.version)) : row.installed === false ? '未安装' : U.ghost.value();
       const change = row.installed_or_updated_on ? dailyChange({ at: row.installed_or_updated_on }, d)
         : Object.hasOwn(row, 'last_change') ? dailyChange(row.last_change, d) : null;
       const history = change ? esc(change.text) : row.date_gap ? '安装或升级日期未登记' : U.ghost.value();
-      return `<li class="env-app"><b>${U.fieldHtml(row.name, { name: '软件', kind })}</b><span>${version}</span>${row.installed === false ? '' : `<span class="env-app__change${change?.recent ? ' is-recent' : ''}">${history}</span>`}</li>`;
-    }).join('');
+      const gap = row.official_comparison_gap;
+      const comparison = { ...row.official_comparison, installed: row.installed, current_version: row.version };
+      const comparable = !gap && !noVersion(comparison.target_version) && compared(comparison);
+      const [month, day] = validAt(comparison.checked_at) ? U.date(comparison.checked_at).split('-').map(Number) : [];
+      const result = comparable ? `${isLatest(comparison) ? nowState(comparison).text : relations.behind} · 官网最新版 ${field(comparison.target_version, '官网最新版')}${month ? `<br>核对于 ${month} 月 ${day} 日` : ''}`
+        : gap ? field(gap, '不能比较的原因') : '比不了';
+      groups[comparable ? 'compared' : 'other'].push(`<li class="env-app"><b>${field(row.name, '软件')}</b><span>${version}</span>${row.installed === false ? '' : `<span class="env-app__change${change?.recent ? ' is-recent' : ''}">${history}</span>`}<span>${result}</span></li>`);
+    }
+    const group = (label, cards) => cards.length ? `<p class="env-note">${label}</p><ul class="env-apps" aria-label="${label}">${cards.join('')}</ul>` : '';
     const cutoff = validAt(d.observed_at) || validAt(d.at);
     const left = items.length - dailyShown;
-    return `${title(`${items.length} 个`)}${cutoff ? `<p class="env-note">截止 ${esc(date(cutoff))}</p>` : ''}<ul class="env-apps">${cards}</ul>${left > 0 ? `<button type="button" class="more" data-daily-more>还有 ${left} 个 ›</button>` : ''}`;
+    return `${title(`${items.length} 个`)}${cutoff ? `<p class="env-note">截止 ${esc(date(cutoff))}</p>` : ''}${group('已与官网比较', groups.compared)}${group('没法比新旧', groups.other)}${left > 0 ? `<button type="button" class="more" data-daily-more>还有 ${left} 个 ›</button>` : ''}`;
   }
   function software(el) {
     el.innerHTML = '<p class="env-note"></p><div class="env-versions"></div><div data-software-more></div><div class="env-daily" id="daily-software"></div>';
