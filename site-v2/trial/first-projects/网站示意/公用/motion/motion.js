@@ -258,10 +258,12 @@
     vt?.ready.catch(() => {});   // 浏览器自己放弃过渡（手机上两页宽度不同时会这样）不报未处理的错
     vt?.finished.catch(() => {});
     vt?.updateCallbackDone.catch(() => {});
-    // 浏览器把这一帧存进返回缓存，回来时脚本还没跑就先亮出它（M432）。正在长的板就停在这一帧，回来时从这里原路缩回。
+    // 浏览器把这一帧存进返回缓存，回来时脚本还没跑就先亮出它（M432）。正在长的板就停在这一帧，回来时从这里缩回（M1787）。
     if (pre?.el.isConnected) {
-      frozenSheet = { el: pre.el, from: pre.from, to: pre.to, duration: pre.duration,
-        at: Math.min(Number(pre.move.currentTime) || 0, pre.duration), opacity: Number(getComputedStyle(pre.el).opacity) };
+      const r = pre.el.getBoundingClientRect();
+      frozenSheet = { el: pre.el, from: pre.from, at: Math.min(Number(pre.move.currentTime) || 0, pre.duration),
+        rect: { left: r.left, top: r.top, width: r.width, height: r.height, radius: parseFloat(getComputedStyle(pre.el).borderTopLeftRadius) || 0 },
+        opacity: Number(getComputedStyle(pre.el).opacity) };
       pre.el.getAnimations().forEach(a => a.pause());
     }
     if (dead || !e.activation) { vt?.skipTransition(); return; }
@@ -789,22 +791,28 @@
   }
   const fullBelow = top => ({ left: 0, top, width: innerWidth, height: innerHeight - top, radius: 0 });
   const dropSheets = keep => { pre = null; clickedOpen = null; document.querySelectorAll('.mo-sheet').forEach(x => x !== keep && x.remove()); };
-  // 从返回缓存回来（M432）：浏览器先亮出的那一帧里，板停在离开那一刻长到的位置。从那里沿原曲线倒着缩回点开的那一块，最后淡掉；
-  // 用的时长就是它当时长了多久，和点开时同一条路。离开时板还没画出来（长了 0 毫秒）就直接摘掉。
+  // 从返回缓存回来（M432）：浏览器先亮出的那一帧里，板停在离开那一刻长到的位置，这一帧在脚本跑之前就亮着、摘不掉。
+  // 页面自己画出第一帧起，板从停住的地方快速缩回点开的那一块、同时淡掉（M1787）：约 0.3 秒，只动 transform 和透明度，
+  // 主线程忙着刷新读数时也照样在走。下一帧再起动画：回来那一刻页面时钟还停在离开时，当场起的动画会被跳到结尾。
+  // 离开时板还没画出来（长了 0 毫秒）就直接摘掉。
   function shrinkBack(s) {
-    const { el, at } = s;
-    el.getAnimations().forEach(a => a.cancel());   // 停住的旧动画回来后时钟已跳过，不再用它，照离开时记下的位置重放
-    if (at < 1 || !(s.opacity > 0)) { el.remove(); return; }
+    const { el, at, rect: r, from: c } = s;
+    el.getAnimations().forEach(a => a.cancel());
+    if (at < 1 || !(s.opacity > 0) || !(r.width > 1 && r.height > 1)) { el.remove(); return; }
     el.dataset.moBack = '';
-    const k = r => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: `${r.radius || 0}px` });
-    // 长的时候是 from→to；--mo-move 前后对称，倒着走就是 to→from 同一条曲线，从 duration - at 那一刻接着放。
-    const move = el.animate([k(s.to), k(s.from)], { duration: s.duration, easing: cssVar('--mo-move'), fill: 'forwards' });
-    move.currentTime = s.duration - at;
-    const fade = Math.min(ms('--mo-home-fade') * SPEED, at);
-    el.animate([{ opacity: s.opacity }, { opacity: 0 }], { duration: fade, delay: at - fade, easing: 'linear', fill: 'both' });
+    Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`,
+      borderRadius: `${r.radius}px`, opacity: String(s.opacity), transformOrigin: '0 0' });
     const done = () => el.remove();
-    move.finished.then(done, done);
-    setTimeout(done, at + 200);
+    const duration = Math.min(at, 2 * ms('--mo-home-fade') * SPEED);
+    requestAnimationFrame(() => {
+      if (!el.isConnected) return;
+      const sx = c.width / r.width, sy = c.height / r.height;
+      const end = `translate(${c.left - r.left}px, ${c.top - r.top}px) scale(${sx}, ${sy})`;
+      const move = el.animate([{ transform: 'none' }, { transform: end }], { duration, easing: cssVar('--mo-move'), fill: 'forwards' });
+      el.animate([{ opacity: s.opacity }, { opacity: 0 }], { duration, easing: 'linear', fill: 'forwards' });
+      move.finished.then(done, done);
+    });
+    setTimeout(done, duration + 1000);
   }
   function barBottom() {
     const bar = document.getElementById('topbar');

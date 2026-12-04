@@ -3,7 +3,7 @@
   const on = pseudo => document.getAnimations().filter(a => a.effect?.pseudoElement === pseudo);
   const length = a => Number(a.effect.getTiming().duration) || 0;
   const longest = list => list.reduce((best, a) => (!best || length(a) > length(best) ? a : best), null);
-  // 从返回缓存回到首页时不放跨页过场，点开时长到一半的板由全站 motion.js 原路缩回（M432）；下面只管重新载入的首页。
+  // 从返回缓存回到首页时不放跨页过场，点开时长到一半的板由全站 motion.js 快速缩回（M432、M1787）；下面只管重新载入的首页。
   addEventListener('pagereveal', ({ viewTransition: transition }) => {
     const source = window.navigation?.activation?.from?.url;
     if (!transition || !source || new URL(source).origin !== location.origin) return;
