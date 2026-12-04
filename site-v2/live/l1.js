@@ -1163,6 +1163,8 @@
     const trafficBytes = bytes => U.trafficBytes(bytes);  // 按 1024 进位，和海外流量页同一个函数
     const p = parts.computer;
     const offline = lastState?.offline;
+    const shutdown = lastState?.hostOff && source === 'fallback';
+    const hasTraffic = row => [row?.upload, row?.download, row?.hour_bytes].some(Number.isFinite);
     const m = Object.fromEntries((d.metrics || []).map((x) => [x.id, x]));
     const val = (x, f) => (x && x.value != null ? f(x) : null);
     const fmtTemp = n => `${Math.round(n)}℃`;
@@ -1194,13 +1196,26 @@
     const temperatureHead = temperature && `CPU ${sampleTime(cpu)?.old ? '上次 ' : ''}${temperature}`;
     const bootTime = screen?.uptime != null ? sampleTime({ at: screen.computer_at, stale_after: screen.stale_after }) : sampleTime(m.uptime);
     paintHTML(p.head, U.itemTextUnits(keepComputerWords(cardHead([boot && boot + (bootTime && !(sharedNote && bootTime.text === cpuSample.text) ? `（${bootTime.text}）` : ''), temperatureHead, sharedNote, typeof d.text === 'object' && d.text], '电脑', { href: href('computer') }))));
-    const devices = (d.devices || []).map(U.laptopConnection);
+    const isLaptop = x => x.id === 'secondary' || x.id === 'secondary_laptop';
+    const devices = (d.devices || []).map(x => shutdown && isLaptop(x) ? x : U.laptopConnection(x));
+    const laptopReading = x => {
+      if (!x) return '';
+      const stamp = recordStamp(x.observed_at) || recordStamp(x.at);
+      if (stamp && ['online', 'offline'].includes(x.state)) return `上次读到${x.state === 'online' ? '在线' : '连不上'} · ${stamp}`;
+      const lastOnline = recordStamp(x.last_online);
+      return lastOnline ? `上次在线 ${lastOnline}` : '';
+    };
+    const savedLaptop = shutdown && (devices.filter(isLaptop).map(laptopReading).find(Boolean) ||
+      window.Live.fallbackResource('computer')?.devices?.filter(isLaptop).map(laptopReading).find(Boolean));
+    if (shutdown && !devices.some(isLaptop)) devices.push({ id: 'secondary_laptop' });
     laptopState = devices.find(x => x.id === 'secondary_laptop')?.state;
     const phone = phoneData || devices.some(x => x.id === 'phone') ? phoneConnection(phoneData, devices.find(x => x.id === 'phone')) : null;
     if (phone && !devices.some(x => x.id === 'phone')) devices.push({ id: 'phone' });
     const diskGrowth = x => x.growth == null ? '' : x.growth === 0 ? '本周已用无变化'
       : `本周已用${x.growth < 0 ? '减少' : '增加'} ${quantity(x, 'growth', n => U.gb(Math.abs(n)))}`;
-    const used = m.memory?.value, total = m['memory-total']?.value, traffic = d.traffic, growthTop = d.storage_growth_top;
+    const used = m.memory?.value, total = m['memory-total']?.value, growthTop = d.storage_growth_top;
+    const savedTraffic = shutdown && !hasTraffic(d.traffic) && window.Live.fallbackResource('computer/traffic');
+    const traffic = shutdown ? [d.traffic, savedTraffic].find(hasTraffic) : d.traffic;
     const fileGrowth = value => U.fieldHtml(value, { name: '分类占用', kind: viewer });
     let growthReading = `<span class="row__sub">${fileGrowth(d.storage_growth_gap || U.collectionText('分类对比'))}</span>`;
     if (growthTop?.visibility === 'owner' && viewer === 'public') growthReading = fileGrowth(growthTop);
@@ -1217,7 +1232,9 @@
     const diskFree = m['disk-free'], diskTime = sampleTime(diskFree)?.text;
     const drive = [diskFree?.drive, diskFree?.note, diskFree?.label].find(value => typeof value === 'string' && /^[A-Z]\s*[:：]?\s*(?:盘(?:剩余)?)?$/i.test(value.trim()))?.trim()[0].toUpperCase();
     const diskHref = drive ? `/live/storage/#storage-disk-${drive}` : '/live/storage/#disks-card';
-    const trafficTime = traffic?.to && `${offline || oldReading(traffic) ? '上次截至' : '截至'} ${recordStamp(traffic.to)}`;
+    const trafficTime = shutdown && traffic
+      ? (timed(traffic.to) ? `上次截至 ${recordStamp(traffic.to)}` : `随站读数 ${recordStamp(blockAt(traffic)) || recordStamp(at)}`)
+      : traffic?.to && `${offline || oldReading(traffic) ? '上次截至' : '截至'} ${recordStamp(traffic.to)}`;
     const trafficHour = timed(traffic?.to) && day(traffic.to) !== day(Date.parse(traffic.to) - 3600000) ? '近一小时（含昨晚）' : '近一小时';
     const memorySpec = U.memorySpec?.(d?.hardware?.memory ?? d?.memory?.spec, d?.hardware?.source_at);   // 频率、时序、同步：回包里有才写（M654）
     const rows = [
@@ -1243,7 +1260,8 @@
         const lastOnline = x.availability === 'unavailable' && ['secondary', 'secondary_laptop'].includes(x.id) && recordStamp(x.last_online);
         // 状态内部的“·”照旧，各台设备之间由设备行的间距分开。
         const since = x.availability === 'unavailable' && timed(x.unavailable_since) ? `\u00a0· 自 ${U.date(x.unavailable_since)} ${U.time(x.unavailable_since)} 起` : '';
-        const status = x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince
+        const status = shutdown && isLaptop(x) ? savedLaptop || '状态在关机时读不到'
+          : x.state === 'online' ? x.id === 'remote' ? '连得上' : '在线' : x.state === 'offline' ? '连不上' + offSince
           : lastOnline ? `上次在线 ${lastOnline}` : x.availability === 'unavailable' ? `状态正在重试${since}` : U.collectionText('状态');
         if (x.id === 'secondary' || x.id === 'secondary_laptop') {
           const reading = (name + status).match(/^(.*?) ((?:\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?(?: 起)?)$/);
@@ -2266,6 +2284,7 @@
       // 第一次画的时候没有“正在看的那一行”，不锚视口；锚了会跟着页顶横条长出来往下滚，把横条和页眉标题挤走
       const changed = !!lastState?.offline !== !!state.offline, firstLink = !lastState, oldNow = lastState?.now;
       const compact = !!state.conn?.emptyHome, wasCompact = !!lastState?.conn?.emptyHome;
+      const shutdownChanged = !!lastState?.hostOff !== !!state.hostOff;
       const restoredSection = lastState?.meta?.sectionUnavailable && lastState.meta.rev === state.meta?.rev;
       const warmingChanged = homeWaiting(lastState) !== homeWaiting(state);
       lastState = state;
@@ -2300,7 +2319,9 @@
         balanceHome();
       }
       const laptop = home?.computer?.devices?.find(x => x.id === 'secondary_laptop');
-      if (!changed && laptop && home.computer.q !== 'warming' && U.laptopConnection(laptop).state !== laptopState) {
+      const shutdownFallback = state.hostOff && source === 'fallback';
+      if (!changed && home && home.computer.q !== 'warming' && (shutdownChanged && source === 'fallback' ||
+          !shutdownFallback && laptop && U.laptopConnection(laptop).state !== laptopState)) {
         const render = () => renderComputer(home.computer, home.screen, home.phone);
         if (firstLink || settling()) render(); else U.anchor(render);
       }
