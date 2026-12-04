@@ -438,7 +438,7 @@
   const ledgerResource = p.has('fixture') && ledgerQuery.before ? 'ledger-earlier' : 'ledger';
   const detailResource = `${issue ? 'ledger' : 'items'}/${encodeURIComponent(id)}`;
   const heroBody = hero.querySelector('.card__body');
-  const retryNote = { fallbackNote: '正在重试…' };
+  const retryNote = { fallbackNote: U.againWord + '…' };
   const emptyDetail = (d, status) => !issue && status === 200 && d && Object.keys(d).length === 0;
   let detailWatch, detailRetrying = false, detailExhausted = false, legacy = issue && p.has('fixture');
   const watch = ledger => window.Live.watch(ledger ? ledgerResource : detailResource, ledger ? ledgerQuery : null, {

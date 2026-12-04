@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/header/topbar.css">
 <link rel="stylesheet" href="/connect-auth/glass.css">
 <link rel="stylesheet" href="/trust-modal/trust-modal.css">
-<link rel="stylesheet" href="/live/_lib/live.css">
+<link rel="stylesheet" href="/live/_lib/live-wait.css"><link rel="stylesheet" href="/live/_lib/live.css">
 <link rel="stylesheet" href="/live/_lib/live-page.css">
 <link rel="stylesheet" href="/live/_lib/live-record.css">
 <link rel="stylesheet" href="/live/_lib/live-route.css">
@@ -96,7 +96,7 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
   <div class="field" aria-hidden="true"></div>
   <a class="back" href="/live/chats/" data-back data-mo-rise>AI 对话</a>
   <ul class="notices" id="notices" aria-live="polite"></ul>
-  <div id="chat-loading" role="status" aria-label="加载中" hidden></div>
+  <div id="chat-loading" role="status" aria-label="正在读对话" hidden></div>
   <article class="card route-head route-head--card" id="hero" data-tone="off" data-pic="right" data-mo-rise hidden>
     <div class="card__glow" aria-hidden="true"></div>
     <div class="card__glass glass">
@@ -152,7 +152,7 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
 </main>
 <script src="/trust-modal/trust-modal.js"></script>
 <script src="/live/_lib/live-view-switch.js"></script><script src="/live/_lib/live-client.js"></script>
-<script src="/live/_lib/live-ui.js"></script>
+<script src="/live/_lib/live-wait.js"></script><script src="/live/_lib/live-ui.js"></script>
 <script src="/live/item/record-text.js"></script>
 <script src="/header/topbar.js"></script>
 <script src="/live/_lib/live-light.js"></script>

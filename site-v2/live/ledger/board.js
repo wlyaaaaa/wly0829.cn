@@ -231,7 +231,7 @@
   // 一件只剩摘要、没有逐轮经过时，写一句为什么
   function gapText() {
     const got = pickedState?.data;
-    if (got === undefined) return '加载中';
+    if (got === undefined) return U.waitWord;
     const why = U.fieldText(got?.gap || got?.coverage?.gap || '', viewer).trim();
     return why ? `没有逐轮经过：${esc(why)}` : '账本只留了这一件的摘要，逐轮经过没有记下来。';
   }
@@ -271,7 +271,7 @@
       <ul class="lg-settled">${groupRows(shown).map(({ rows: [r, ...rest] }) => `<li class="${[r, ...rest].some(x => x.id === picked) ? 'is-picked' : ''}"><span class="tp-tag" data-tone="${TONE[r.settled]}">${settledLabel(r.settled)}</span>
         <span><button type="button" class="lg-title" data-pick="${esc(r.id)}">${F(titleOf(r), '事项标题')}</button>${vtag(r, ['$', 'title', 'plain_title'], '这件事的说法')}${rest.length ? `<span class="lg-x">同样的 ${int(rest.length + 1)} 件</span>` : ''}${settledNote(r)}</span>${r.settled === 'to_owner' && r.owner_href ? link(r.owner_href, `已放进等${you()}的事 ›`) : ''}<time>${esc(rest.length ? span(rest.at(-1).at, r.at) : when(r.at))}</time></li>`).join('')
         || `<li class="tp-empty">${filter ? '已读到的记录里没有这一类。' : '已读到的记录里还没有了结的。'}</li>`}</ul>
-      <div class="lg-done__foot">${next ? `<button type="button" class="lg-more" data-older${olderBusy ? ' disabled' : ''}>${olderBusy ? '正在读…' : '看更早的 ›'}</button>` : ''}<span class="tp-small">已读到 ${int(rows.length)} 件${next ? '，还有更早的' : ''}</span></div></section>`;
+      <div class="lg-done__foot">${next ? `<button type="button" class="lg-more" data-older${olderBusy ? ' disabled' : ''}>${olderBusy ? U.busyHtml() : '看更早的 ›'}</button>` : ''}<span class="tp-small">已读到 ${int(rows.length)} 件${next ? '，还有更早的' : ''}</span></div></section>`;
   }
 
   // —— 点开一件 ——
@@ -299,7 +299,7 @@
     const it = { ...summary, ...fresh };
     const offlineGap = pickedState?.offlineMissing && (viewer === 'owner' ? '离线时没存这件的详情' : '');
     if (!it.id) return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2></div><p class="tp-empty">${!picked ? '点左边或上面任一件，这里看它的经过。'
-      : pickedState?.pending ? '加载中' : pickedState?.notFound ? '这件不在账上了，可能已经并进别的一件。'
+      : pickedState?.pending ? U.waitWord : pickedState?.notFound ? '这件不在账上了，可能已经并进别的一件。'
       : pickedState?.offlineMissing ? offlineGap : `<button type="button" class="lg-more" data-pick="${esc(picked)}">${retry}</button>`}</p></section>`;
     const events = list(pickedState?.data?.history).length ? list(pickedState.data.history) : list(d.history).filter(r => (r.issue || r.id) === (it.issue || it.id));
     const sorted = [...events].sort((a, b) => (stamp(a.at) || 0) - (stamp(b.at) || 0));
@@ -335,7 +335,7 @@
     }).join('');
     const next = nextOf(it), oldAt = when(pickedState?.shownAt);
     const note = oldAt && (pickedState?.pending || pickedState?.failed) ? readingNote(pickedState.shownAt)
-      : pickedState?.pending ? '加载中' : pickedState?.offlineMissing ? offlineGap : pickedState?.failed
+      : pickedState?.pending ? U.waitWord : pickedState?.offlineMissing ? offlineGap : pickedState?.failed
         ? `<button type="button" class="lg-more" data-pick="${esc(picked)}">${retry}</button>` : lines ? '' : gapText();
     const related = [it.task_name && `自动任务「${F(it.task_name)}」`, it.conversation_title && `对话「${F(it.conversation_title)}」`, it.project_name && `项目「${F(it.project_name)}」`].filter(Boolean).join(' · ');
     const chips = [it.state === 'working' && '正在办', it.repeat && (known(it.broken_30d) ? `近 ${int(repeatDays(d))} 天坏了 ${int(it.broken_30d)} 次` : it.reopen_count > 0 && `又出现过 ${int(it.reopen_count)} 次`), known(it.check_count) && `看过 ${int(it.check_count)} 次`, !it.settled && known(it.check_count) && maxChecks(it), it.done_when && `算完：${F(it.done_when, '怎么算完')}`].filter(Boolean);
@@ -410,7 +410,7 @@
     return `<section class="tp-panel lg-done lg-view" id="view"><div class="tp-panel__head"><h2>${VIEW[view]} ${int(total)} 件${view === 'due' ? '<small>过期的排最前</small>' : ''}</h2>
         <span class="tp-asof">${since ? `新账从 ${esc(day(since))} ${esc(T.clock(since))} 起算` : '新账正在重算'} · ${link('/live/ledger/', '看全部账本 ›')}</span></div>
       <ul class="lg-settled">${rows.map(row).join('') || `<li class="tp-empty">${!since ? '新账算好了这里列出来。' : d.view === view ? '这一类现在一件都没有。' : '这份清单后台还没给。'}</li>`}</ul>
-      <div class="lg-done__foot">${next ? `<button type="button" class="lg-more" data-viewmore${viewBusy ? ' disabled' : ''}>${viewBusy ? '正在读…' : '再读 50 件 ›'}</button>` : ''}<span class="tp-small">已列出 ${int(rows.length)} 件，共 ${int(total)} 件</span></div></section>`;
+      <div class="lg-done__foot">${next ? `<button type="button" class="lg-more" data-viewmore${viewBusy ? ' disabled' : ''}>${viewBusy ? U.busyHtml() : '再读 50 件 ›'}</button>` : ''}<span class="tp-small">已列出 ${int(rows.length)} 件，共 ${int(total)} 件</span></div></section>`;
   }
   async function readViewMore() {
     const d = state?.data, cursor = viewMore.length ? viewNext : d?.next;

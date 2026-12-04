@@ -7,7 +7,7 @@
   let point = params.get('point'), pointShown = '';
   const route = path => path + (params.has('fixture') ? `${path.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
   let disconnected = false;
-  const offline = () => U.offline?.() ?? disconnected, missing = (name = '一类备份') => offline() ? '这块没存下来，连上后补上。' : `${name}正在重试`;
+  const offline = () => U.offline?.() ?? disconnected, missing = (name = '一类备份') => offline() ? '这块没存下来，连上后补上。' : `${name}${U.againWord}`;
   const updating = name => `${name}正在更新访客版，稍后自动补上。`;
   const stamp = (at, meta, label = '时刻') => at ? `${U.date(at)} ${U.time(at)}` : offline() ? '—' : U.collectionText(label, meta);
   const said = (value, what = '备份内容') => U.fieldHtml(value == null ? offline() ? '—' : U.collectionText(what) : value, { name: what, kind: viewer });
@@ -337,9 +337,9 @@
     const hasRestorePoint = Number(restore?.count) > 0 && restore?.q !== 'unknown' || !!latest;
     $('points-section').querySelector('.dossier-icon').dataset.icon = hasRestorePoint ? 'restore' : 'clock';
     const dates = [...new Set([restore?.earliest_date, restore?.latest_date].filter(Boolean))].join(' 至 ');
-    const restoreMissing = offline() ? '这块没存下来，连上后补上。' : '恢复点清单正在重试';
+    const restoreMissing = offline() ? '这块没存下来，连上后补上。' : '恢复点清单' + U.againWord;
     const restoreResult = Object.hasOwn(set, 'restore_summary')
-      ? restore?.count == null || restore.q === 'unknown' ? said(restore?.reason === '这次没有读到恢复点清单' ? '恢复点清单正在重试' : restore?.reason || restoreMissing, '恢复点清单')
+      ? restore?.count == null || restore.q === 'unknown' ? said(restore?.reason === '这次没有读到恢复点清单' ? '恢复点清单' + U.againWord : restore?.reason || restoreMissing, '恢复点清单')
         : [restore.q === 'stale' && '上次记录', `恢复点 ${D.count(restore, 'count')} 个`, dates && `可退回 ${dates}`, restore.reason].filter(Boolean).map(value => said(value)).join(' · ')
       : esc(latest ? `最近可退回 ${stamp(latest.at)}` : groups?.length && groups.every(g => g.q === 'ok' && g.points?.length === 0 && !g.gap)
         ? '已核实没有恢复点' : Array.isArray(groups) ? '已读清单未列出这类恢复点' : restoreMissing);
@@ -469,7 +469,7 @@
   function watchFiles() {
     if (!set || !filesOpen() || notApplicable(set.transfer_summary) || notApplicable(set[filesTarget])) return false;
     if (filesWatch) return true;
-    if (!filesState) filesStatus.textContent = id === 'personal_media' ? `正在读「${CLOUDS[filesTarget]}」的明细…` : '正在读逐项明细…';
+    if (!filesState) filesStatus.innerHTML = U.waitLine(U.waitWord, id === 'personal_media' ? `「${CLOUDS[filesTarget]}」的明细` : '逐项明细');
     filesWatch = window.Live.watch(filesResource(), filesQuery(null), {
       link(state) {
         if (state.data == null && ['idle', 'wait', 'slow'].includes(state.phase)) return;
@@ -528,7 +528,7 @@
       if (!nextPage) { fileLimit += 5; renderFiles(state); return; }
       const button = event.currentTarget;
       button.disabled = true;
-      button.textContent = '正在读…';
+      button.innerHTML = U.busyHtml();
       if (!await loadFiles(d.next) && button.isConnected && !$('files').inert) {
         button.disabled = false;
         button.textContent = '重试下一批 ›';

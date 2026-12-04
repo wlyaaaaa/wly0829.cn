@@ -18,7 +18,7 @@
     return text && !K.isPlaceholder(text) && Number.isFinite(raw) ? format(raw) : text;
   }
   const missed = '这块没存下来，连上后补上。';
-  const loadingRow = '<p class="pj-note">加载中</p>';
+  const loadingRow = '<p class="pj-note">' + U.waitWord + '</p>';
   const homeRead = U.reading(hero.querySelector('.card__body'), { ghost: '', slow: false });
   const storageReads = [homeRead, U.reading($('cleanup-body'), { ghost: loadingRow, name: '自动清理', slow: false }), U.reading($('disks-box'), { ghost: loadingRow, name: '每块盘', slow: false }), U.reading($('categories'), { ghost: loadingRow, name: '按用途', slow: false })];
   const rank = document.createElement('ul');
@@ -77,7 +77,7 @@
     });
     rankRows = rows.length ? ranked : [];
     const emptySsd = Array.isArray(table?.rows) && Number.isFinite(Date.parse(table.at)) && table.state === 'ok';
-    rankEmpty = rows.length || tableLocked || hidden ? [] : [{ key: 'empty', cls: 'vz-rank__row vz-rank__row--empty', html: `<span class="vz-rank__none">${esc(U.offline?.() ? missed : emptySsd ? '还没有程序写入统计' : '程序写入统计正在重试')}</span>` }];
+    rankEmpty = rows.length || tableLocked || hidden ? [] : [{ key: 'empty', cls: 'vz-rank__row vz-rank__row--empty', html: `<span class="vz-rank__none">${esc(U.offline?.() ? missed : emptySsd ? '还没有程序写入统计' : '程序写入统计' + U.againWord)}</span>` }];
     drawRank();
     U.html($('ssd-period'), tableLocked ? '' : esc(field(table?.window?.label, '统计期间').split(/[，,]/)[0]));
     U.html($('ssd-count'), tableLocked ? '' : sampleCount(table, rows.length + hidden, ranked.length));
@@ -206,7 +206,7 @@
     return links.length ? `<b>要留意 ${total || links.length} 项</b>：${links.join(' · ')}` : '';
   }
   function storageSummary(d) {
-    if (!d || !d.volumes?.length && !d.categories?.length && !d.disks?.length && !d.ssd_writers?.rows?.length && !d.database?.rows?.length && !d.totals?.metrics?.length && !Object.values(d.periods || {}).some(p => p.metrics?.length)) return { text: U.offline?.() ? '存储' : '存储正在重试', ...storageStatus(d) };
+    if (!d || !d.volumes?.length && !d.categories?.length && !d.disks?.length && !d.ssd_writers?.rows?.length && !d.database?.rows?.length && !d.totals?.metrics?.length && !Object.values(d.periods || {}).some(p => p.metrics?.length)) return { text: U.offline?.() ? '存储' : '存储' + U.againWord, ...storageStatus(d) };
     const healthMissing = !d.disks?.some(hasDiskReading), mappingMissing = !d.disks?.length || d.disks.some(disk => !hasDiskVolumes(disk));
     const status = storageStatus(d), own = headline(d), problem = !U.offline?.() && readingProblem(d, status);
     // 读数问题放在标题，另有自动清理警报时把它一并显示。
@@ -277,7 +277,7 @@
     // 本人版也先露 5 类，其余收进“还有 N 类”，免得这张卡比旁边两张长出一大截（M460）
     const limit = U.shouldFold(list.length - 5) ? 5 : list.length;
     K.put($('categories'), list.length ? list.slice(0, limit).map(row).join('') : hidden ? '' :
-      `<li class="pj-note">${U.offline?.() ? missed : '各用途的占用正在重试'}。</li>`);
+      `<li class="pj-note">${U.offline?.() ? missed : '各用途的占用' + U.againWord}。</li>`);
     K.put($('categories-rest'), list.slice(limit).map(row).join(''));
     $('categories-more').hidden = list.length <= limit;
     moreCategories();
@@ -347,7 +347,7 @@
       realtimeTimer = setInterval(() => window.Live.get(resource), seconds * 1000);
     }
   }
-  U.connection({ conn: { stage: 'loading', say: '加载中' } });
+  U.connection({ conn: { stage: 'loading', say: U.waitWord } });
   window.Live.watch(resource, null, {
     phase(s) { if (s.data == null) { ssdRead.set(s); storageReads.forEach(r => r.set(s)); } },
     data(d, meta) {

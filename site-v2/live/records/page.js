@@ -36,7 +36,7 @@
   const enc = encodeURIComponent;
   // 只有 403 表示不给公开；404/503 表示这块暂时取不到，不推断为私人内容。
   const locked = s => s.meta?.status === 403 && s.meta?.viewer?.kind === 'public';
-  const missingText = (s, what = '这些记录') => s.offline || U.offline?.() ? '这块没存下来，连上后补上。' : [404, 503].includes(s.meta?.status) ? `${titleText(what, '这些记录')}正在重试` : U.collectionText();
+  const missingText = (s, what = '这些记录') => s.offline || U.offline?.() ? '这块没存下来，连上后补上。' : [404, 503].includes(s.meta?.status) ? `${titleText(what, '这些记录')}${U.againWord}` : U.collectionText();
   const missingHtml = (s, what) => locked(s) ? marker({ visibility: 'owner' }, 'public', titleText(what, '这些记录')) : U.fieldHtml(missingText(s, what), { name: '记录内容', kind: recordViewer });
   const skillUsageSection = id === 'agents' && ['skill_usage', 'skill_rows'].includes(section);
   const label = { results: '处理结果', archives: '档案检查', site_todo_missing_intros: '还没介绍页', ...(skillUsageSection ? { [section]: '技能使用' } : {}) };
@@ -453,7 +453,7 @@
     })();
   }
   const restCount = () => Math.max(0, (Number.isFinite(recordTotal) ? recordTotal : 0) - items.filter(r => r && !r.private_count).length);
-  const missingRest = () => `正在读其余${restCount() ? ` ${restCount()} 项` : '记录'}`;
+  const missingRest = () => `其余${restCount() ? ` ${restCount()} 项` : '记录'}${U.waitWord}`;
   // 我的说明书一组（两版同一套）：全文照旧铺开，上面一个目录列全每一项，点名字跳到那一项的全文（M421，本人 11-22 14:04 选 B）
   function drawToc(ordered) {
     tocRows = ordered;
@@ -480,7 +480,7 @@
       return `<li><a href="#" data-toc="${esc(key)}"${current}><span class="record-toc__n">${String(i + 1).padStart(2, '0')}</span><span class="record-toc__t"><b>${esc(name)}</b>${first ? `<small>${esc(first)}</small>` : ''}</span></a></li>`;
     });
     const total = Math.max(Number.isFinite(recordTotal) ? recordTotal : 0, rows.length);
-    U.html(box, `<p class="record-toc__head">这一组 ${total} 项${rows.length < total ? `<small>正在读其余 ${total - rows.length} 项</small>` : ''}</p><p class="record-toc__sub">点名字跳到那一项的全文；全文在下面，一个字不少</p><ol class="record-toc__list">${rows.join('')}</ol>`);
+    U.html(box, `<p class="record-toc__head">这一组 ${total} 项${rows.length < total ? `<small>${U.waitLine(U.waitWord, `其余 ${total - rows.length} 项`)}</small>` : ''}</p><p class="record-toc__sub">点名字跳到那一项的全文；全文在下面，一个字不少</p><ol class="record-toc__list">${rows.join('')}</ol>`);
   }
   // 说明书一类有几条：先读项目回包里这一类的条数，没有再读后台那一句里的数
   function knowledgeCount(row) {
@@ -538,7 +538,7 @@
       return { ...row, cells, detail: row.skillMore || row.detail || '', pick: { count: cells[2], last: r.last ? text(stamp(r.last)) : cells[6] }, sort: { ...row.sort, at: Date.parse(r.last_at) } };
     });
     const note = data.unrecorded30?.length ? `近 30 天账本里没有记录：${data.unrecorded30.join('、')}` : '';
-    return { columns, rows, note: text([note, 'Antigravity 只统计可确认的技能原文件读取次数。「没有记录」表示这段时间账本里没有可确认的读取。'].filter(Boolean).join(' · ')), empty: data.items == null ? '正在重试' : '0 项' };
+    return { columns, rows, note: text([note, 'Antigravity 只统计可确认的技能原文件读取次数。「没有记录」表示这段时间账本里没有可确认的读取。'].filter(Boolean).join(' · ')), empty: data.items == null ? U.againWord : '0 项' };
   }
   const siteTodoKey = r => r.id || JSON.stringify([r.kind, recordKey(r)]);
   function siteTodoTable(d, ordered) {

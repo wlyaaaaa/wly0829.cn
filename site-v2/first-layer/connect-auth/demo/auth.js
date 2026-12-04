@@ -670,7 +670,10 @@
       // 等待提示只占状态行。断线由页顶说明，状态格保留上次有效读数或只留细条。
       const waiting = loading && showRead ? 'reading' : disconnected && !state && !kept ? 'offline' : '';
       if (waiting) stateLine.dataset.wait = waiting; else delete stateLine.dataset.wait;
-      stateLine.textContent = loading ? showRead ? '正在读' : '\u00a0' : !state && !kept ? disconnected ? '' : missingStatus
+      // 还在读的状态行放实况共用的细条（live-wait.js），跟实况各页一个样子。
+      const readingBar = loading && showRead && window.LiveWait;
+      if (readingBar) stateLine.innerHTML = window.LiveWait.waitCell(window.LiveWait.waitWord, '授权状态');
+      else stateLine.textContent = loading ? showRead ? '正在读' : '\u00a0' : !state && !kept ? disconnected ? '' : missingStatus
         : privateDisplay ? disconnected ? '可信设备可见' : '' : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '待核对')
         : active ? untilText(grant.expires_at_unix * 1000, at) : noReading(grant) ? '待补读数' : key === 'pd' ? '锁着' : '关着';
       if (privateDisplay && !disconnected) {

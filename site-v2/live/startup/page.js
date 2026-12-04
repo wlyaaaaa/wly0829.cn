@@ -7,6 +7,7 @@
   const sections = { summary: 'startup_summary', own: 'startup_own', windows: 'startup_windows', other: 'startup_other', changes: 'startup_changes' };
   const recordResource = (key, cursor) => params.has('fixture') ? `${RESOURCE}-${sections[key]}${cursor ? '-2' : ''}` : RESOURCE;
   const data = {}, phases = {}, links = {}, loading = new Set();
+  const queued = new Set(), started = new Set();
   let viewer = 'public';
   const offline = () => !!U.offline?.();
   const GROUPS = [['own', '我们管的'], ['windows', 'Windows 自带'], ['other', '其他软件']];
@@ -16,7 +17,7 @@
   // 长的来源名折行时只在这里折（“应用自己的 / 开机设置”），不把“置”一个字甩到下一行
   const SOURCE_BREAK = { packaged_app: ['应用自己的', '开机设置'], registry_run_once: ['注册表', '（只跑一次）'] };
   // 读取状态只用四种说法（加载中、正在重试、待补读数、有上次的数照常显示并标几点），见 ../project/AGENTS.md「不许做」
-  const WAIT = '加载中', MISSING = '待补读数';
+  const WAIT = U.waitWord, MISSING = '待补读数';
   const SETTINGS = { enabled: '启用', disabled: '停用', mixed: '部分启用', unknown: MISSING };
   // 后台按哪种证据认的“这次起来了”：任务被开机或登录触发、服务在跑、驱动已载入、开机后见到进程（只说明开机后跑过）
   const EVIDENCE = [[/启动失败/, '启动失败'], [/触发/, '起来了'], [/服务/, '服务在跑'], [/驱动/, '驱动已载入'], [/进程/, '见到在跑']];
@@ -199,6 +200,7 @@
     let wrap = box.querySelector(':scope > .su-groups');
     if (!wrap) { box.innerHTML = `<p class="su-sub"></p><div class="su-groups"></div>`; box._html = undefined; wrap = box.querySelector('.su-groups'); }
     box.querySelector('.su-sub').textContent = `每组先露 ${GROUP_FIRST} 项，点“再看”分批展开。`;
+    let earlier;
     for (const [key, label] of GROUPS) {
       const g = groups.find(x => x.id === key);
       if (!g) { groupEls[key]?.remove(); continue; }
@@ -209,14 +211,17 @@
         : g.enabled_unconfirmed === 0 ? '都正常' : '';
       U.html(el.querySelector('.su-bar__state'), state, false);
       paintList(key);
+      readNear(key, el, earlier);
+      earlier = key;
     }
+    readNear('changes', $('changes-body'), earlier);
   }
   function paintList(key) {
     const el = groupEls[key];
     if (!el) return;
     const list = el.querySelector('.su-list'), d = data[key], s = summary();
     if (!Array.isArray(d?.items)) {
-      U.html(list, say(phases[key] === 'none' ? MISSING : offline() ? U.offlineCardText() : WAIT));
+      U.html(list, phases[key] === 'none' ? say(MISSING) : offline() ? say(U.offlineCardText()) : U.waitCell(WAIT));
       return;
     }
     const vis = d.items.filter(r => !unconfirmed(r)), unc = d.items.filter(unconfirmed), uncN = Math.max(uncTotal(key), unc.length);
@@ -284,6 +289,7 @@
     if (!items) {
       if (phases.changes === 'none') U.html(box, say(MISSING));
       else if (offline() && phases.changes === 'gone') U.html(box, '');
+      else if (!phases.changes) U.html(box, U.waitCell(WAIT));
       return;
     }
     const start = valid(started) ? `<div class="su-change"><time>${esc(stamp(started))}</time><span class="su-tag" data-kind="start">开始记</span><span>${num(s.history_initial_count) ? `当时共 ${s.history_initial_count} 项` : '第一次查，记下当时的样子'}</span></div>` : '';
@@ -325,7 +331,17 @@
     if (!lit && Object.keys(data).length) { lit = true; L.lightUp([hero, ...cards]); }
   }
   paint();
-  for (const key of Object.keys(sections)) window.Live.watch(recordResource(key), { section: sections[key] }, {
+  function readNear(key, el, earlier) {
+    if (started.has(key)) return;
+    const start = () => { if (!started.has(key)) { started.add(key); watch(key); } };
+    if (!queued.has(key)) {
+      queued.add(key);
+      U.near(el, start, !!earlier);
+    }
+    // 卡框没撑开时，后面几组会暂时挤到首屏；前一组画完再量。
+    if (earlier && (data[earlier] || ['none', 'gone'].includes(phases[earlier])) && el.getBoundingClientRect().top < innerHeight && !scrollY) start();
+  }
+  const watch = key => window.Live.watch(recordResource(key), { section: sections[key] }, {
     phase(s) {
       phases[key] = s.phase;
       if (s.data) return;
@@ -337,6 +353,7 @@
       data[key] = d && typeof d === 'object' ? d : undefined;
       if (key === 'changes') { changesShown = FIRST_CHANGES; changesFailed = false; }
       paint();
+      if (key === 'summary' && !summary()?.groups?.length) readNear('changes', $('changes-body'));
       for (const [k] of GROUPS) if (groupEls[k] && (k === key || key === 'summary')) { if (k === key) delete groupFailed[k]; fill(k); }
     },
     link(s) {
@@ -345,10 +362,12 @@
         bar?.set(s); L.offline(s.offline);
         U.list($('notices'), s.offline ? [{ key: 'offline', cls: 'notice glass', html: `<span class="lamp" aria-hidden="true"></span><span>${esc(sp(s.text))}</span>` }] : []);
         paint();
+        if (!summary()?.groups?.length && ['none', 'gone'].includes(s.phase)) readNear('changes', $('changes-body'));
       } else if (s.offline) paint();
       else if (key === 'changes') U.blockNote($('changes-body'), s);
       else { paintList(key); fill(key); }
     },
   });
+  watch('summary');
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

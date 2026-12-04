@@ -41,6 +41,9 @@
   const catPath = id => T.path('/live/automation/category/', { type: id }), howPath = id => T.path('/live/automation/how/', { type: id });
   const F = (v, name) => T.field(v, viewer, name);
   const P = window.AutomationPresentation, notices = P.settingNotices();
+  const waitCell = (s, name) => U.waitCell(s?.phase === 'none' || s?.readFailed ? U.againWord : U.waitWord, name);
+  // 整块、列表区在等：共用的整块一行（等过 10 秒写已等多久，读失败写几秒后再读）。
+  const waitBlock = s => U.waitLine(s?.phase === 'none' || s?.readFailed ? U.againWord : U.waitWord, '', s?.nextAt);
   const wordsIn = html => window.LiveBoardWrap.html(R.asOwner(html, viewer));
   const cn = (v, id) => id === 'message-review' ? R.catName(id, viewer)
     : viewer === 'owner' || typeof v !== 'string' ? v : v.replace(/^替你/, '替本人');
@@ -454,7 +457,6 @@
   }
   // 按下“全部”以外的按钮时，下面换成的那块
   function lists(d, v) {
-    const waiting = '<p class="au-empty">加载中</p>';
     // 七份列表都读完了、一份也没读到（连不上、服务出错这类）才退回老读数：照实说这会儿读不到（M980）。
     // 列表没读到时页面上没有“从几点起读不到”的时刻（摘要的“截至”是别的读数的时刻），所以不写几点起
     if (filter.view === 'problems') return sec('trouble', '出毛病的', v.problems.length, problemList(d, v));
@@ -462,6 +464,8 @@
     const affected = set => v.board ? set.has(status) : set.size > 0;
     const cards = running ? v.live : v.done;
     const sources = v.board ? [[status, board[status]]] : board ? Object.entries(board) : [...pages];
+    const listName = running ? '进行中的轮次' : '跑完的轮次';
+    const waiting = `<p class="au-empty">${waitBlock(sources.find(([, st]) => P.retrying(st))?.[1])}</p>`;
     const loading = sources.some(([, s]) => !Array.isArray(s?.data?.items) && P.retrying(s));
     const reading = affected(v.waiting) || (!running && v.paging) || loading && !cards.length;
     const missing = affected(v.missing) || (!running && v.pageFailed);
@@ -469,14 +473,17 @@
       .map(([key, st]) => P.staleAt(st) || (backPages.get(key)?.retrying ? st.meta?.at : '')).filter(T.stamp))];
     if (!stamps.length && loading && v.legacy && cards.length && T.stamp(state?.meta?.at || d.at)) stamps.push(state?.meta?.at || d.at);
     const datedRead = stamps.length ? `<p class="tp-note" data-tone="off">${stamps.length > 1 ? '其中有 ' : ''}${stamps.map(at => esc(when(at))).join('、')} 的数。</p>` : '';
-    const hardMissing = sources.some(([key, st]) => {
+    const hardMissing = sources.filter(([key, st]) => {
       const job = backPages.get(key);
       if (!Array.isArray(st?.data?.items)) return loaded(st) && !P.retrying(st);
       return !running && st.data.next != null && !job?.done && !job?.busy && !job?.retrying;
     });
-    const legacy = v.legacy && cards.length && hardMissing
+    const legacy = v.legacy && cards.length && hardMissing.length
       ? `<p class="tp-note" data-tone="off">轮次列表暂不可用：下面先用${kinds(d)}各自最近几次拼出来，点不开经过。</p>` : '';
-    const incomplete = hardMissing && !legacy ? `<p class="tp-note" data-tone="off">${running ? '进行中' : '跑完'}的轮次${cards.length ? '只列了一部分' : '暂不可用'}，正在重试。</p>` : '';
+    const loadedRows = v.board ? hardMissing.reduce((n, [key, st]) => n + (st?.data?.items?.length || 0) + (backPages.get(key)?.rows.length || 0), 0) : 0;
+    const gap = loadedRows && !filter.family && !filter.status ? `${listName}先读到 ${int(loadedRows)} 轮，后面的还没读到` : cards.length ? `${listName}还有一部分没读到` : `${listName}这次没读到`;
+    const again = hardMissing.map(([, st]) => st?.nextAt).filter(U.waitLeft).sort()[0];
+    const incomplete = hardMissing.length && !legacy ? `<p class="tp-note" data-tone="off">${gap} ${U.waitCell(U.againWord, listName)}${again ? `<span data-run-next="${esc(again)}"></span>` : ''}</p>` : '';
     if (filter.view === 'running') {
       const next = shownCats(d).filter(c => c.next_at).sort((a, b) => T.stamp(a.next_at) - T.stamp(b.next_at))[0];
       const idle = `<p class="au-empty">这会儿没在跑${next ? ` · 下一个：${esc(when(next.next_at))} ${catLabel(d, next.id)}` : ''}</p>`;
@@ -879,7 +886,7 @@
       ? `<span class="au-reading-old au-reading-old--marked live-unit"><span class="lamp" data-tone="gray" aria-hidden="true"></span>${esc(whenRead)} 的数</span>`
       : `截至 ${esc(whenRead)}`);
     const side = d ? [reading, dispatchText(d)].filter(Boolean).join(' · ')
-      : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? '加载中' : '';
+      : !state?.offline && (!state?.phase || ['idle', 'wait', 'slow'].includes(state.phase)) ? waitCell(state, '自动任务读数') : '';
     const automaticReading = automationReading(d);
     const failure = d?.dispatch?.last_failure;
     const detail = failure?.stage && failure.original_error ? `<details class="au-dispatch-error" id="au-dispatch-error-${T.stamp(failure.started_at)}">
@@ -892,6 +899,15 @@
       <p class="au-crosslinks">也看：${link('/live/chats/', 'AI 对话 ›')} · ${link('/live/agents/', '智能体 ›')}</p></div>
       ${right}</div>`;
   }
+  let listCountdown;
+  function showListCountdown() {
+    clearTimeout(listCountdown);
+    const node = page.root.querySelector('[data-run-next]');
+    if (!node) return;
+    const at = node.dataset.runNext, left = U.waitLeft(at);
+    node.textContent = left ? ` · ${left} 秒后再读` : '';
+    if (left) listCountdown = setTimeout(showListCountdown, U.waitTick(at));
+  }
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
@@ -901,7 +917,9 @@
       const v = view({});
       const runList = ['running', 'done'].includes(filter.view) && !state?.publicPaused;
       T.paint(page.root, R.asOwner(heading(null) + buttons({}, { ...v, problems: null }) +
-        (runList ? `<div class="au-list">${lists({}, v)}</div>` : T.placeholder(state, '自动任务')), viewer));
+        (runList ? `<div class="au-list">${lists({}, v)}</div>` : state?.offline ? T.placeholder(state, '自动任务')
+          : `<p class="tp-placeholder">${waitBlock(state)}</p>`), viewer));
+      showListCountdown();
       page.tick.set([], { off: true, state });
       return;
     }
@@ -910,6 +928,7 @@
       ${T.stateNote(state)}${pauses(d)}${buttons(d, v)}
       ${all ? `${table(d, v)}<div class="tp-grid au-top">${results(d)}${usage(d)}</div>` : `<div class="au-list">${lists(d, v)}</div>`}`, viewer));
     window.LiveBoardWrap.prose(page.root, '.tp-head p, .tp-note, .au-now p, .au-last-summary, .au-full p, .au-name > span, .au-foot, .au-win__tail, .au-sched .tp-sub > small');
+    showListCountdown();
     if (all) measureResults();
     drawn = true;
     const news = feed(d);

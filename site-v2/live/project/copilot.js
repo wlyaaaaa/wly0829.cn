@@ -149,7 +149,7 @@
     list(artifact, 'projects/' + ID + '/artifacts', viewer, arts, {}, groups,
       row => files(row, viewer, pcActions, route),
       (items, state) => '共 ' + items.length + ' 套 ' + (state.total ?? state.items.length) + ' 份',
-      { status: artsState ? window.ProjectAdditions.readingStatus(artsState) : '加载中', stale: U.isStale(arts) || artsState?.warming || U.offline?.() });
+      { status: artsState ? window.ProjectAdditions.readingStatus(artsState) : U.waitWord, stale: U.isStale(arts) || artsState?.warming || U.offline?.() });
 
     const size = date(d?.size?.at || get('docs_files')?.at), sample = ['selected', 'versions', 'reporting_seconds', 'launch_seconds'];
     const moreCard = card(graphBlock, 'more-data', '更多数据', 'bars', '只计生成文件所用的时间',
@@ -164,7 +164,7 @@
     list(changes, 'projects/changes', viewer, changeLog, { project: ID }, rows => rows,
       it => '<p class="cp-change"><time>' + esc(date(it.at, false)) + '</time><span>' + U.fieldHtml(it.text, { kind: viewer }) + '</span></p>',
       (items, state) => '共 ' + (state.total ?? items.length) + ' 条',
-      { status: changeIssue === true ? '加载中' : changeIssue || '加载中', stale: U.isStale(changeLog) || !!changeIssue || U.offline?.() });
+      { status: changeIssue === true ? U.waitWord : changeIssue || U.waitWord, stale: U.isStale(changeLog) || !!changeIssue || U.offline?.() });
     return [pack, artifact, moreCard, changes];
   }
 

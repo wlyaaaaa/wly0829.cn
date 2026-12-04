@@ -254,7 +254,7 @@
     const scope = total && `${known(info.days) ? `近 ${int(info.days)} 天` : '这段历史'}${total}`;
     const hint = [scope, when(old) && `${esc(when(old))} 的数`].filter(Boolean).join(' · ');
     const head = `<div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">≡</span><h2>最近几轮</h2>${hint ? `<small>${wordsIn(hint)}</small>` : ''}</div>`;
-    if (!runs?.data) return `<section class="tp-panel ak-panel ak-recent">${head}<p class="au-empty">加载中</p></section>`;
+    if (!runs?.data) return `<section class="tp-panel ak-panel ak-recent">${head}<p class="au-empty">${U.waitLine(runs && P.retrying(runs) ? U.againWord : U.waitWord, '', runs?.nextAt)}</p></section>`;
     if (!rows.length) {
       const next = catNext();
       const nextText = next ? `${mode(state?.data && catOf(state.data)) === 'off' ? '打开后' : ''}下一次 ${esc(when(next))}` : '';
@@ -263,7 +263,7 @@
     }
     const limit = !info.more && !U.shouldFold(rows.length - shown) ? rows.length : shown;
     const left = rows.length - limit, rest = left > 0 ? left : info.more ? null : 0;
-    const btn = rest === 0 ? '' : `<button type="button" class="ak-more" data-more${paging ? ' aria-busy="true"' : ''}>${paging ? '加载中' : `再看 ${int(info.more ? STEP : Math.min(STEP, rest))} 轮`} <span aria-hidden="true">›</span></button>`;
+    const btn = rest === 0 ? '' : `<button type="button" class="ak-more" data-more${paging ? ' aria-busy="true"' : ''}>${paging ? U.waitCell(U.waitWord, '正在读', true) : `再看 ${int(info.more ? STEP : Math.min(STEP, rest))} 轮`} <span aria-hidden="true">›</span></button>`;
     return `<section class="tp-panel ak-panel ak-recent">${head}<ol class="ak-runs">${rows.slice(0, limit).map(runRow).join('')}</ol>${btn}
       ${pageFailed ? '<p class="tp-small" role="status">这一批加载失败，可以再点一次。</p>' : ''}</section>`;
   }
@@ -404,8 +404,8 @@
     if (!c) {
       if (R.hasRoster(d)) { location.replace(T.path('/live/automation/')); return; }
       const phase = state?.phase;
-      const note = !d && P.retrying(state) ? '加载中' : phase === 'slow' ? (state.warming ? '后台还在准备这一类的任务，准备好了这里会自己换上。' : '这一类自动任务要多读一会儿，读到后会自动显示。')
-        : phase === 'idle' || phase === 'wait' ? '加载中' : '';
+      const note = !d && P.retrying(state) ? U.waitLine(U.againWord, '', state?.nextAt) : phase === 'slow' ? (state.warming ? '后台还在准备这一类的任务，准备好了这里会自己换上。' : U.waitLine())
+        : phase === 'idle' || phase === 'wait' ? U.waitLine() : '';
       T.paint(page.root, note ? `<p class="tp-placeholder" role="status">${note}</p>` : T.placeholder(null, '这一类自动任务'));
       page.tick.set([], { off: true, state });
       return;
