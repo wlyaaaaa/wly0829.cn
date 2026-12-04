@@ -36,6 +36,7 @@
 .chat-board .lb-card--quiet .lb-card__words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 28px; padding-right: 120px; }
 .chat-board .lb-card--quiet .lb-card__sub { margin: 0; }
 .chat-board .lb-card--quiet > :is(.lb-rows, .lb-fold, .lb-card__more) { display: none; }
+.chat-board .lb-card--quiet > .lb-card__note:empty { display: none; }
 .chat-board .lb-card--quiet .lb-card__art { width: 160px; }
 /* 每栏卡头的插画（画风变量：对清以后换图只改这里；暂时借自动任务页的画） */
 .page--chats .lb-card[data-art="running"] { --lb-art: url("/live/img/chats-col-running.webp"); }

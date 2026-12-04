@@ -732,6 +732,8 @@
     const all = columnRows(col, key === 'archived' ? laterArchived(b) : []);
     const matched = matchingRows(all, key), picked = unpinnedRows(matched);
     const total = totalOf(col), listed = peopleIn(all), moved = peopleIn(matched.filter(isPinned)), completed = key === 'stopped' || key === 'archived';
+    const next = key === 'archived' ? nextArchived(col) : null;
+    const countsOnly = completed && total > 0 && !all.length && next == null;
     const headingCount = key === 'working' ? listedWorking(col, picked) : total;
     const rows = picked.map(c => chat(c, b.as_of, completed, key));
     const name = colName(key), extra = [];
@@ -744,18 +746,17 @@
     const keepTogether = key === 'stopped' ? /其中 \d+ 场见置顶|\d+ 场|没归档|记录/g : /其中 \d+ 场见置顶|\d+ 场|没归档/g;
     const emptyWaiting = key === 'waiting' && total === 0 && !listed && !quotaPick;
     if (emptyWaiting) extra.push(idleWords());
-    U.html(card.sub, esc([about, ...extra].filter(Boolean).join(' · ')).replace(keepTogether, '<span class="live-unit">$&</span>'));
-    card.el.classList.toggle('lb-card--quiet', emptyWaiting);
+    U.html(card.sub, countsOnly ? '暂时只读到数量' : esc([about, ...extra].filter(Boolean).join(' · ')).replace(keepTogether, '<span class="live-unit">$&</span>'));
+    card.el.classList.toggle('lb-card--quiet', emptyWaiting || countsOnly);
     const pickNote = quotaPick && (key === 'working' || key === 'waiting') ? [{ key: 'quota-pick', cls: 'row row--flat row--empty chat-pick', html: `<span></span><p class="row__sub">只看被 ${esc(SOFT.find(([id]) => id === quotaPick)?.[1] || '')} 额度卡住的 · <button type="button" class="more" data-quota-all>看全部 ›</button></p>` }] : [];
     const noRows = !Array.isArray(col?.items) && total > 0;
     const none = matched.length > picked.length && !picked.length ? '这些对话已列在置顶区' : noRows ? '暂时只读到数量' : total === 0 ? (key === 'working' ? '现在没有在干的对话' : key === 'stopped' ? '没有停下没归档的对话' : key === 'archived' ? '近 72 小时没有归档的对话' : '')
       : total == null ? (b.source_gaps?.length ? [...new Set(b.source_gaps.map(g => [g.source, g.reason].filter(Boolean).join(' · ')))].join('；') : '正在重试') : quotaPick ? '这一栏没有被它卡住的对话' : '暂时只读到数量';
-    const idle = emptyWaiting && [];   // 等你 0：那句话写在栏头一行里，下面不再放空列表（M1657）
+    const idle = (emptyWaiting || countsOnly) && [];   // 栏头已经说明，下面不再放空列表。
     const cut = U.shouldFold(rows.length - 5) ? 5 : rows.length;
     const main = rows.slice(0, cut), rest = rows.slice(cut), restCount = picked.slice(cut).reduce((n, c) => n + (c.private_count || 1), 0);
     U.list(card.main, idle || [...pickNote, ...(main.length ? main : none ? wait(none) : [])]);
     U.list(card.rest, rest);
-    const next = key === 'archived' ? nextArchived(col) : null;
     card.more.hidden = !rest.length && next == null;
     U.html(card.more, `<span class="lb-more__open">展开${restCount ? `（还有 ${restCount} 个）` : ''}</span><span class="lb-more__shut">收起</span> <span class="more__chev">›</span>`);
     if (card.next) { card.next.hidden = next == null; if (key === 'archived') U.html(card.next, '继续读 ›'); }
@@ -831,6 +832,10 @@
     const recentBoardData = boardOf();
     U.html($('recent-link'), recentBoardData ? '近 72 小时做完的 ›' : '近 72 小时回看 ›');
     if (recentBoardData) { $('recent').hidden = false; recentRead.done(); return; }
+    if (doneCard.el.classList.contains('lb-card--quiet')) {
+      doneCard.el.classList.remove('lb-card--quiet');
+      U.html(doneCard.sub, '');
+    }
     const message = !recentUsable && withdrawal(recentState, '72 小时记录');
     if (message) {
       $('recent').hidden = false;
@@ -925,7 +930,7 @@
     if (s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked) { homeFull = null; lastHours.clear(); }
     if (s.meta?.viewer?.kind === viewer) statLinks();
   } });
-  window.Live.watch('chats', null, { phase(s) { if (!listWithdrawal && !activeChats && !homeChats?.active) activeRead.set(s); }, data(d, meta) {
+  window.Live.watch('chats', null, { phase(s) { if (!listWithdrawal && !boardOf() && !activeChats && !homeChats?.active) activeRead.set(s); }, data(d, meta) {
     readViewer(meta);
     if (d && d.q !== 'warming') activeIdleSeconds = idleSeconds(d);
     if (d) listWithdrawal = '';
@@ -967,7 +972,7 @@
     const draw = () => { renderRecent(); renderHeading(currentList(homeChats)); };
     if (firstRecent) draw(); else U.anchor(draw);
   };
-  window.Live.watch('chats', { window: '72h' }, { phase(s) { if (!recentUsable && !withdrawal(s)) recentRead.set(s); }, data(d, meta) {
+  window.Live.watch('chats', { window: '72h' }, { phase(s) { if (!boardOf() && !recentUsable && !withdrawal(s)) recentRead.set(s); }, data(d, meta) {
     readViewer(meta);
     const before = idleLimitSeconds();
     recentSources = { data: d, viewer }; drawSources(); recentWarming = d?.q === 'warming';
