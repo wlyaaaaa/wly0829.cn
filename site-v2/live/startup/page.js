@@ -17,7 +17,7 @@
   // 长的来源名折行时只在这里折（“应用自己的 / 开机设置”），不把“置”一个字甩到下一行
   const SOURCE_BREAK = { packaged_app: ['应用自己的', '开机设置'], registry_run_once: ['注册表', '（只跑一次）'] };
   // 读取状态只用四种说法（加载中、正在重试、待补读数、有上次的数照常显示并标几点），见 ../project/AGENTS.md「不许做」
-  const WAIT = '加载中', MISSING = '待补读数';
+  const WAIT = U.waitWord, MISSING = '待补读数';
   const SETTINGS = { enabled: '启用', disabled: '停用', mixed: '部分启用', unknown: MISSING };
   // 后台按哪种证据认的“这次起来了”：任务被开机或登录触发、服务在跑、驱动已载入、开机后见到进程（只说明开机后跑过）
   const EVIDENCE = [[/启动失败/, '启动失败'], [/触发/, '起来了'], [/服务/, '服务在跑'], [/驱动/, '驱动已载入'], [/进程/, '见到在跑']];

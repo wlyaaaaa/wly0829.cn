@@ -220,7 +220,7 @@
           +`${duration?`<small class="notify-took">${shown(duration,'耗时')}</small>`:''}</span>${detailHtml(r)}</div>`;
       });
       U.html(el.querySelector('[data-attention-groups]'),issues.length?`<div class="stut">${cards.slice(0,firstCount).join('')}</div>`
-        :`<p class="delivery-note">${Array.isArray(page?.attention_rows)?page.attention_window?.complete===false?`有记录的部分里，给${you()}的提醒都到了`:`近 24 小时给${you()}的提醒都到了`:page?.attention_rows===null?'没到的清单正在重试':'有记录的提醒都到了'}</p>`);
+        :`<p class="delivery-note">${Array.isArray(page?.attention_rows)?page.attention_window?.complete===false?`有记录的部分里，给${you()}的提醒都到了`:`近 24 小时给${you()}的提醒都到了`:page?.attention_rows===null?'没到的清单' + U.againWord:'有记录的提醒都到了'}</p>`);
       const remaining=cards.slice(firstCount);
       more.hidden=!remaining.length;
       if(more.hidden)more.open=false;
@@ -267,7 +267,7 @@
   function paint(){
     // 断线又没存下来：几张卡照常摆着，各自写“这块没存下来，连上后补上。”，不收成整页一行字（M552）
     if(all===null&&(!!U.offline?.()||phase==='gone'))return;
-    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=`<span class="lamp" aria-hidden="true"></span>正在重试`;return;}
+    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=U.waitLine(U.againWord);return;}
     const wait=all===null&&!['none','gone'].includes(phase),series=key=>payload?.series.find(s=>s.id===key)?.points.map(p=>p[1])||[];
     const known=series('total').filter(Number.isFinite),peak=known.length?Math.max(...known):null;
     const figure=(key,label,value,fields)=>({key,label,value,unit:'次',text:value!=null&&fields.some(k=>lower(page?.delivery24??page,k))?`至少 ${value} 次`:undefined});
@@ -278,7 +278,7 @@
       figures:[figure('peak',payload&&!payload.complete?'有记录的一小时最多':'一小时最多',peak,['total']),figure('latest-hour','最后一小时没到',series('attention').at(-1)??null,['attention','failed','pending','unconfirmed'])],
       chips:[{key:'hourly',label:'每小时的提醒',unit:'次',floor:0,lines:[{id:'sent',label:'到了',hue:'teal'},{id:'attention',label:'没到或没确认',hue:'apricot'}]}],
       say:()=>payload?.note||'每小时到了多少、没到多少'}]);
-    boards.history.set([{key:'history',...page?.groups?.find(g=>g.key==='history'),name:'每一次',wait,line:!all?U.collectionText():(historyScope||'正在重试'),palette:['blue','teal'],figures:[],build:historyChapter}]);
+    boards.history.set([{key:'history',...page?.groups?.find(g=>g.key==='history'),name:'每一次',wait,line:!all?U.collectionText():(historyScope||U.againWord),palette:['blue','teal'],figures:[],build:historyChapter}]);
     if(payload)Object.values(boards).forEach(b=>b.data(payload));
     gapNote();
     if(all){heroRead.done();L.lightUp([hero,...Object.values(boards).flatMap(b=>b.cards())]);}

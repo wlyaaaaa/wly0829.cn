@@ -169,7 +169,7 @@
   });
   function mount() {
     host.hidden = false;
-    U.html(host, shell('<p class="part">软件变化</p>' + U.waitCell('加载中')));
+    U.html(host, shell('<p class="part">软件变化</p>' + U.waitCell(U.waitWord)));
     if (location.hash === '#software-changes') requestAnimationFrame(() => host.scrollIntoView());
     U.near(host, () => window.Live.watch(RESOURCE, QUERY, {
       data(d, meta) {

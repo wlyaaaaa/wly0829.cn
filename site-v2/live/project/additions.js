@@ -4,12 +4,12 @@
   const U = window.LiveUI, e = U.esc, finite = Number.isFinite;
   function readingStatus(state) {
     const status = state?.meta?.status, phase = state?.phase;
-    if (state?.warming || status === 202) return '加载中';
+    if (state?.warming || status === 202) return U.waitWord;
     if (state?.again || state?.offline || state?.readFailed || state?.meta?.sectionUnavailable || status >= 500 || phase === 'none' && status === 0) return retryStatus(state.nextAt);
-    return ['idle', 'wait', 'slow'].includes(phase) ? '加载中' : '待补读数';
+    return ['idle', 'wait', 'slow'].includes(phase) ? U.waitWord : '待补读数';
   }
   const readUntil = Symbol('下次再读');
-  const retryStatus = at => finite(Date.parse(at)) ? { [readUntil]: true, at: Date.parse(at) } : '正在重试';
+  const retryStatus = at => finite(Date.parse(at)) ? { [readUntil]: true, at: Date.parse(at) } : U.againWord;
   const left = at => Math.ceil((at - Date.now()) / 1000);
   const retryText = seconds => `这次没读到，${seconds} 秒后再读`;
   let tick;
@@ -17,7 +17,7 @@
     let delay = Infinity;
     for (const node of document.querySelectorAll('[data-pj-retry-at]')) {
       const at = Number(node.dataset.pjRetryAt), seconds = left(at);
-      if (seconds <= 0) node.outerHTML = U.waitCell('正在重试');
+      if (seconds <= 0) node.outerHTML = U.waitCell(U.againWord);
       else {
         node.textContent = retryText(seconds);
         delay = Math.min(delay, (at - Date.now()) % 1000 + 24);
@@ -25,16 +25,16 @@
     }
     tick = finite(delay) ? setTimeout(updateCountdowns, delay) : null;
   }
-  function readingHtml(status = '加载中', field = U.fieldHtml) {
+  function readingHtml(status = U.waitWord, field = U.fieldHtml) {
     if (status?.[readUntil]) {
       const seconds = left(status.at);
-      if (seconds <= 0) return U.waitCell('正在重试');
+      if (seconds <= 0) return U.waitCell(U.againWord);
       tick ??= setTimeout(updateCountdowns, (status.at - Date.now()) % 1000 + 24);
       return `<span class="pj-retry-count" data-pj-retry-at="${status.at}">${retryText(seconds)}</span>`;
     }
-    return status === '加载中' || status === '正在重试' ? U.waitCell(status) : field(status);
+    return status === U.waitWord || status === U.againWord ? U.waitCell(status) : field(status);
   }
-  const changeReadingHtml = issue => readingHtml(!issue || issue === true ? '加载中' : issue, v => v === '待补读数' ? v : U.waitCell('正在重试'));
+  const changeReadingHtml = issue => readingHtml(!issue || issue === true ? U.waitWord : issue, v => v === '待补读数' ? v : U.waitCell(U.againWord));
   const number = n => n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
   const paragraph = text => text ? `<p class="pj-note">${e(text)}</p>` : '';
   const link = (href, label) => href && /^(https?:\/\/|\/(?!\/))/.test(href) ? `<a href="${e(href)}">${e(label)}</a>` : e(label);

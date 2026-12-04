@@ -91,9 +91,9 @@
     const source = new Map(all.slice(0, n).map(row => [String(row.key), row]));
     for (const slot of list.querySelectorAll('.vz-rank__v > .vz-none')) {
       const text = slot.textContent.trim();
-      if (text === '加载中' || text === '正在重试') {
+      if (text === U.waitWord || text === U.againWord) {
         const row = source.get(slot.closest('.vz-rank__row')?.dataset.key);
-        slot.innerHTML = readingHtml(text === '正在重试' ? retryStatus(row?.nextAt) : text);
+        slot.innerHTML = readingHtml(text === U.againWord ? retryStatus(row?.nextAt) : text);
       }
     }
     const left = (Number.isFinite(state.total) ? Math.max(state.total, all.length) : all.length) - n, end = left <= 0 && !state.load;
@@ -375,7 +375,7 @@
       return;
     }
     const prior = b.siteVisits, sameAudience = prior?.viewer === viewer;
-    const start = id => ({ rows: [], ...(sameAudience && { rows: prior[id].rows, at: prior[id].at, total: prior[id].total }), status: '加载中' });
+    const start = id => ({ rows: [], ...(sameAudience && { rows: prior[id].rows, at: prior[id].at, total: prior[id].total }), status: U.waitWord });
     const state = b.siteVisits = { viewer, daily: start('daily'), top_pages: { ...start('top_pages'), page: 0 } };
     b.signature = signature;
     const tags = [['dwell', '已观察的页面停留', 'file'], ['speed', '打开速度（按省份和运营商）', 'speed'], ['crawlers', '图片桶 AI 爬虫请求下限', 'picture']]
@@ -426,7 +426,7 @@
       if (b.siteVisits !== state) return;
       const slot = state[id], draw = id === 'daily' ? drawDaily : drawRank;
       if ((result?.meta?.viewer?.kind || 'public') !== viewer || !Array.isArray(packet?.items)) {
-        slot.status = !cursor && result?.again ? window.ProjectAdditions.readingStatus(result) : result?.warming ? '加载中' : PENDING;
+        slot.status = !cursor && result?.again ? window.ProjectAdditions.readingStatus(result) : result?.warming ? U.waitWord : PENDING;
         if (!cursor) result?.again?.then(() => { if (b.siteVisits === state) void receive(id); });
         draw();
         return;

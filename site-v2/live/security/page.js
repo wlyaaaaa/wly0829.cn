@@ -65,7 +65,7 @@
       ? `（${U.date(at)} ${U.time(at)} 的数）` : '';
     const setting = firewall === false ? '有防火墙配置未启用' + old
       : firewall == null && !unread.some(row => row.key === 'protection')
-        ? at ? `防火墙上次记录于 ${stamp(at)}` : block?.state === 'computing' ? '防火墙状态加载中' : '防火墙状态正在重试' : '';
+        ? at ? `防火墙上次记录于 ${stamp(at)}` : block?.state === 'computing' ? '防火墙状态' + U.waitWord : '防火墙状态' + U.againWord : '';
     return [confirmed ? `已确认异常 ${confirmed} 组` : !unread.length && !review.length && !setting && '没有要核实的程序', setting,
       review.length && `${review.length} 组要核实${strong ? `（${strong} 个疑似冒充系统文件）` : ''}`,
       unread.length && `${unread.length} 组待补读数`].filter(Boolean).join('，');

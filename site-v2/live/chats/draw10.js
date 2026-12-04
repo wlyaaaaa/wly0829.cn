@@ -316,7 +316,7 @@
     // 读不到时只写“这块暂时读不到”“这块没存下来”，不在小标题底下把“近 30 天 · 做完的对话”再写一遍（主控 11-26 06:15 看 r83 时记）
     const error = done.querySelector('[data-error]'), doneRead = U.reading(error, { ghost: '' });
     const waiting = document.createElement('span');
-    waiting.innerHTML = U.waitCell('加载中');
+    waiting.innerHTML = U.waitCell(U.waitWord);
     range.before(waiting);
     function doneUnavailable(state) {
       const message = withdrawal(state, doneTitle);

@@ -86,8 +86,8 @@
   const enc = encodeURIComponent;
   const { readingHtml, retryStatus } = window.ProjectAdditions;
   const missingText = state => window.ProjectAdditions?.readingStatus(state) || '待补读数';
-  const missingMetric = (m = {}) => m.q === 'warming' ? '加载中' : m.read_error && m.refresh_seconds > 0 ? '正在重试' : '待补读数';
-  const metricMissingHtml = (m, text = missingMetric(m)) => readingHtml(text === '正在重试' ? retryStatus(m.nextAt) : text);
+  const missingMetric = (m = {}) => m.q === 'warming' ? U.waitWord : m.read_error && m.refresh_seconds > 0 ? U.againWord : '待补读数';
+  const metricMissingHtml = (m, text = missingMetric(m)) => readingHtml(text === U.againWord ? retryStatus(m.nextAt) : text);
   function projectStatus(row, options) {
     if (['gray', 'off'].includes(row.level) && !row.why && !row.stale_text) {
       const at = row.read_error ? row.last_success_at || row.source_at : row.source_at || row.at;
@@ -95,7 +95,7 @@
       if (row.read_error || !cutoff) {
         const why = U.isReadingCutoff(row.text) ? row.text : cutoff || missingMetric(row);
         const status = U.status({ ...row, why }, options);
-        if (why === '加载中' || why === '正在重试') status.note = status.note.replace(why, metricMissingHtml(row, why));
+        if (why === U.waitWord || why === U.againWord) status.note = status.note.replace(why, metricMissingHtml(row, why));
         return status;
       }
     }
@@ -935,7 +935,7 @@
     const { loaded } = b, total = changeLog?.total, shown = changeShown(b);
     const previousRange = shownChangeRange !== changeRange && changeLog && historyRanges.find(([range]) => range === shownChangeRange)?.[1];
     const count = [previousRange, ...(loaded && !custom?.changes?.step ? [shown !== total && `最近 ${num(shown)} 条`, Number.isFinite(total) && `共 ${num(total)} 条`] : [])].filter(Boolean).join(' · ');
-    const status = changeIssue === true ? !changeLog && '加载中' : changeIssue || (!changeLog && '加载中');
+    const status = changeIssue === true ? !changeLog && U.waitWord : changeIssue || (!changeLog && U.waitWord);
     const cutoff = changeLog?.source_at || changeLog?.at;
     const scope = changeLog && '只列归这个项目的改动；同一天说法相同的并成一条；快照、机器人和合并提交不列。';
     const impact = proj?.changes7;
@@ -1353,9 +1353,9 @@
         const cutoff = arts?.source_at || arts?.at;
         const cutoffTime = Date.parse(cutoff?.length === 10 ? `${cutoff}T23:59:59+08:00` : cutoff);
         const beyondCutoff = !loadedItems.length && cutoffTime < start;
-        const artStatus = !artsState && proj.artifacts ? '加载中' : missingText(artsState);
+        const artStatus = !artsState && proj.artifacts ? U.waitWord : missingText(artsState);
         const recentEmpty = beyondCutoff ? '待补读数' : '这段时间没有新成品';
-        const empty = arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? artStatus : versionMore ? '加载中'
+        const empty = arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? artStatus : versionMore ? U.waitWord
           : artifactVersion ? b.versionFailed || '这版没有改动记录' : artifactRange === 'all' ? '还没有产物' : recentEmpty;
         const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : empty && readingHtml(empty, v => U.fieldHtml(metricText(v)));
         const label = artifactVersion ? `${artifactVersion} 规则改动` : (custom?.artifactLabel ?? (typeof custom?.artifactTitle === 'string' ? custom.artifactTitle : '成品'));
@@ -1858,7 +1858,7 @@
   let opening = [], revealTimer;
   const loading = setTimeout(() => {
     if (first && emptyHero.hidden && !document.documentElement.classList.contains('live-public-paused')) {
-      renderEmptyHero('加载中');
+      renderEmptyHero(U.waitWord);
     }
   }, 400);  // 数据慢时先给读数留位。
   window.Live.watch(`projects/${enc(id)}`, null, window.Live.afterReady(lookReady, {

@@ -84,7 +84,7 @@
     if (screenOn != null) return `${readingDay('screen_on')}亮屏 ${topReading('screen_on')}`;
     if (primary) return `${marked(primary.label) ? ({unlocks:'解锁',battery:'电量',battery_temp:'电池温度',screen_on:'亮屏',storage_free:'存储剩',storage_used:'存储已用',memory_used:'内存已用'})[primary.id] || '手机' : sp(primary.label || '')} ${topReading(primary.id)}`.trim();
     // 一样读数都没有、连接证据也不够时，整句写“手机连接正在核对”（主持 11-26 定）
-    if (!d || d.state === 'unknown') return pcOffline() ? '手机' : d?.presence?.state === 'unknown' ? '手机连接正在核对' : '手机实况正在重试';
+    if (!d || d.state === 'unknown') return pcOffline() ? '手机' : d?.presence?.state === 'unknown' ? '手机连接正在核对' : '手机实况' + U.againWord;
     return `${readingDay('screen_on')}亮屏 ${reading('screen_on')}`;
   }
   // 采到了、今天没用（亮屏和解锁都是 0、不是读不全、带统计到哪一刻）写成一句；还没采到是 null 加 gap，不走这句（统筹 11-17 04:55）
@@ -114,12 +114,12 @@
     const state = chartStates[key];
     if (chartPrivate(reading) || viewer === 'public' && state?.meta?.viewer?.kind === 'public' && state.meta.status === 403) return `${name}仅本人可见`;
     if (state?.publicPaused) return state.say || '公开实况已暂停';
-    if (!chartDone.has(key) || reading?.state === 'computing' || reading?.q === 'warming') return '加载中';
+    if (!chartDone.has(key) || reading?.state === 'computing' || reading?.q === 'warming') return U.waitWord;
     if (pcOffline() && !chartPack(key)) return missing;
     const reason = U.fieldText(reading?.gap || reading?.read_error || reading?.reason || reading?.note, viewer).trim();
     if (reason) return reason;
     if (Array.isArray(entries) && !entries.length) return `这段时间没有${name}记录`;
-    return chartPack(key) ? `${name}曲线缺这段读数` : `${name}曲线正在重试`;
+    return chartPack(key) ? `${name}曲线缺这段读数` : `${name}曲线${U.againWord}`;
   }
   function chartWait(host, key, name, reading, entries) {
     for (const el of host.querySelectorAll('.vz-wait:not([hidden]), .vz-rank__none')) el.textContent = chartMessage(key, name, reading, entries);
@@ -443,7 +443,7 @@
     const NS = 'http://www.w3.org/2000/svg', LEFT = 58, TOP = 10, DAY = 86400, lanes = [['phone', '手机'], ['computer', '电脑']];
     const id = `pd${Math.random().toString(36).slice(2, 8)}`;
     host.classList.add('phone-days');
-    host.innerHTML = '<div class="phone-days__plot"><svg aria-hidden="true"></svg><div class="chart__axis" aria-hidden="true"></div><p class="vz-wait">加载中</p><span class="vz-tip phone-days__tip" hidden></span></div><div class="phone-days__x"></div><ul class="vz-legend"></ul><p class="use-note phone-days__note" hidden></p>';
+    host.innerHTML = '<div class="phone-days__plot"><svg aria-hidden="true"></svg><div class="chart__axis" aria-hidden="true"></div><p class="vz-wait">' + U.waitCell() + '</p><span class="vz-tip phone-days__tip" hidden></span></div><div class="phone-days__x"></div><ul class="vz-legend"></ul><p class="use-note phone-days__note" hidden></p>';
     const plot = host.querySelector('.phone-days__plot'), svg = plot.querySelector('svg'), axis = plot.querySelector('.chart__axis'), wait = plot.querySelector('.vz-wait'), tip = plot.querySelector('.vz-tip');
     const xs = host.querySelector('.phone-days__x'), legend = host.querySelector('.vz-legend'), note = host.querySelector('.phone-days__note');
     let data = null, W = 0, hover = null, pinned = null, hovered = null, muted = null;
@@ -689,7 +689,7 @@
         }) } : null;
         charts.daily.set(plot);
         const wait = charts.dailyHost.querySelector('.vz-wait:not([hidden])');
-        if (wait?.textContent === '加载中') wait.innerHTML = U.waitCell('加载中');
+        if (wait?.textContent === U.waitWord) wait.innerHTML = U.waitCell(U.waitWord);
         paintRank(charts.appsHost, charts.apps, ranking?.items, 'bytes', 'B');
         const limits = phone.network.traffic.limits?.map(l => `<p class="use-note">${formattedHtml(l.sim, sp(l.sim).toUpperCase(), 'SIM 卡')} 在手机里设的上限 ${formattedHtml(l.limit, lowerText(l, 'limit', bytes(l.limit)), '流量上限')} · 本月还剩 ${formattedHtml(l.remaining, lowerText(l, 'remaining', bytes(l.remaining)), '剩余流量')}${l.reset_day ? ` · 每月 ${fh(l.reset_day, '流量重置日')} 日重置` : ''}</p>`).join('') || '';
         U.html(charts.meta,
@@ -765,7 +765,7 @@
       `<div><dt>${fh(metricLabel(m, key), names[key], 'label')}</dt><dd>${readHtml(m.id, metricLabel(m, key))}${all.find(x => x.note === m.note) === m ? `<small class="phone-reading-note">${fh(m.note && typeof m.note === 'object' ? m.note : humanText(m.note), `${metricLabel(m, key)}说明`)}</small>` : ''}</dd></div>`).join('')}</dl>` : '')
       + (key === 'network' ? (window.PhoneDraw10?.traffic(trafficProject?.viewer === viewer ? trafficProject.data : null, viewer) || '') +
         (window.PhoneDraw10?.days(trafficDays?.viewer === viewer ? trafficDays.data : null, viewer,
-          trafficMetric() && !['gone', 'paused'].includes(trafficPhase) && (trafficPhase === 'none' ? '正在重试' : '加载中'), trafficOpen) || '') : '');
+          trafficMetric() && !['gone', 'paused'].includes(trafficPhase) && (trafficPhase === 'none' ? U.againWord : U.waitWord), trafficOpen) || '') : '');
   }
   function phoneAutomatic(id, previous) {
     const row = phone?.automatic_results?.[id], result = window.Live.automaticResult?.(row);
@@ -993,7 +993,7 @@
           })),
         };
       }
-      if (done && phone?.state === 'unknown' && !pcOffline()) return { key, name, pic: groupPics[key], palette: palettes[i], ...given, line: `${name}正在重试`, empty: true, figures: [] };
+      if (done && phone?.state === 'unknown' && !pcOffline()) return { key, name, pic: groupPics[key], palette: palettes[i], ...given, line: `${name}${U.againWord}`, empty: true, figures: [] };
       const raw = phone?.blocks?.[key], group = given;
       const g = key === 'collect' ? collectionMeta(group) : group;
       const sourceBlock = key === 'collect' ? collectionMeta(raw) : raw;
@@ -1048,10 +1048,10 @@
       for (const node of card.querySelectorAll('.grp__said')) node.classList.toggle('row__sub', /这块还没算好/.test(node.textContent));
       tidyGroupStatus(card, card.dataset.key);
       if (card.dataset.key === 'usage' && !card.querySelector('.grp__extra:not([hidden])') && !card.querySelector('.grp__line').textContent.trim()) {
-        U.html(card.querySelector('.grp__said'), chartDone.has('usage') ? `${shownRanges.usage === '7d' ? '近 7 天' : '今天'}的使用记录正在重试` : '加载中');
+        U.html(card.querySelector('.grp__said'), chartDone.has('usage') ? `${shownRanges.usage === '7d' ? '近 7 天' : '今天'}的使用记录${U.againWord}` : U.waitWord);
       }
       const said = card.querySelector('.grp__said');
-      if (Object.hasOwn(names, card.dataset.key) && !watches[card.dataset.key] && !pcOffline() && /^(加载中)?$/.test(said.textContent.trim())) U.html(said, U.waitCell('加载中'), false);
+      if (Object.hasOwn(names, card.dataset.key) && !watches[card.dataset.key] && !pcOffline() && (!said.textContent.trim() || U.isWait(said.textContent))) U.html(said, U.waitCell(U.waitWord), false);
       lineTip(card);
       for (const fig of card.querySelectorAll('.grp__fig')) { fig.toggleAttribute('data-lower', isPartial(metric(fig.dataset.key), 'value')); fig.toggleAttribute('data-accumulating', metric(fig.dataset.key)?.value === null && !!metric(fig.dataset.key)?.accumulating); }
     }

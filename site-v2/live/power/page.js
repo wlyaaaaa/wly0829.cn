@@ -153,7 +153,7 @@
     const archive = measured && day !== '今天' ? ` · 数据截止 ${stamp(summaryCutoff(data))}` : '';
     const U = window.LiveUI;
     const headline = measured ? `${title} ${S.text(data.summary, 'today_kwh', energy)}${basis(data, 'summary') === 'wall' ? '' : '（估算）'}${archive}` : '用电';
-    const reading = measured || off() ? U.head(headline, { lamp: false }) : `<span class="row__sub">${U.nowrap(`${title}正在重试`)}</span>`;
+    const reading = measured || off() ? U.head(headline, { lamp: false }) : `<span class="row__sub">${U.waitText(`${title}${U.againWord}`)}</span>`;
     U.html(hero.querySelector('[data-part="head"]'), status.lamp + reading);
   } });
   function groups() {

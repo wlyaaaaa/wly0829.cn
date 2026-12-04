@@ -206,7 +206,7 @@
   function dailyBlock() {
     const d = daily?.data, items = d?.items, kind = daily?.viewer;
     const title = n => `<p class="env-sub"><b>日用软件</b>${n ? ` · ${esc(n)}` : ''}</p>`;
-    if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return U.waitCell('加载中');
+    if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return U.waitCell(U.waitWord);
     if (!items.length) return `${title('')}<p class="env-note">这一轮没有日用软件条目</p>`;
     const groups = { compared: [], other: [] };
     const field = (v, name) => U.fieldHtml(v, { name, kind });
@@ -254,7 +254,7 @@
     return `<li>${U.status({ level: 'yellow' }, { small: true }).lamp}<span>Ubuntu 运行环境：${esc(text)}</span></li>`;
   }
   function command(el) {
-    const runtimeValue = v => value(v, 'runtime').replace(/^命令环境加载中$/, '加载中');
+    const runtimeValue = v => (s => s === '命令环境' + U.waitWord ? U.waitWord : s)(value(v, 'runtime'));
     return { set() {
       const r = runtime(data.runtime);
       if (!r) { U.html(el, `<p class="env-note">${missing('命令环境', data.runtime)}</p>`); return; }
@@ -302,7 +302,7 @@
   function startup(el) {
     return { set() {
       const d = data.startup;
-      if (!d && !phases.startup) { U.html(el, U.waitCell('加载中')); return; }
+      if (!d && !phases.startup) { U.html(el, U.waitCell(U.waitWord)); return; }
       if (!d?.items) { U.html(el, `<p class="env-note">${missing('开机启动', d)}</p>`); return; }
       const gap = window.ComputerStat.gap(d, 'total');
       U.html(el, `<p class="env-note">${gap ? `${esc(gap)} · ` : ''}这里列出注册表和启动文件夹里的启动项。<a href="/live/tasks/">查看计划任务 ›</a></p><details class="env-details"${foldAttrs('startup-details')}><summary>查看开机启动明细</summary>${startupGroups(d.items, d.automatic_results)}</details>`);
@@ -384,7 +384,7 @@
       card?.classList.toggle('is-unread', failed);
       let say = card?.querySelector('[data-unread]');
       if (failed && !say) { say = document.createElement('p'); say.dataset.unread = ''; say.className = 'env-note'; card.querySelector('.card__body').append(say); }
-      if (say) { say.hidden = !failed; say.textContent = failed ? `${g.name}正在重试` : ''; }
+      if (say) { say.hidden = !failed; say.innerHTML = failed ? U.waitText(`${g.name}${U.againWord}`) : ''; }
       if (linkedSection !== location.hash && location.hash === `#${hosts[g.key].id}`) {
         linkedSection = location.hash;
         boards[g.key].open(g.key, true);

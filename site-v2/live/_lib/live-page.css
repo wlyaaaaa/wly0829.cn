@@ -769,7 +769,7 @@ a.row__title:hover { color: #00813f; }
 .grp__line > .fog .grp__pend { font-size: 14.5px; }
 .grp__fv .grp__fog { font-size: 17px; letter-spacing: .04em; }
 .grp__chapter > .fog { padding-top: 6px; }
-.grp__ghost .fog__chart { min-height: var(--grp-reading-height, 210px); }
+.grp__ghost .fog__chart { min-height: var(--grp-reading-height, 96px); }
 .grp--quiet .grp__ghost .fog__chart { min-height: 160px; }
 /* 使用时间这类一直展开的章：组的光只亮在名字那一带，不跑到下面的图后面（不然线后面多一团光晕） */
 /* 连不上：褪一点色 */

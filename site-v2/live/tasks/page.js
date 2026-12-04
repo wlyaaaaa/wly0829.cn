@@ -36,7 +36,7 @@
   }
   const nextAt = at => `${U.date(at) === U.date(now || Date.now()) ? '今天' : U.date(at)} ${U.time(at)}`;
   const MODE = { event: '有事才跑', on_demand: '叫了才跑', resident: '一直开着', service_loop: '一直开着' };
-  const empty = (text, words = html => html) => text ? [{ key: 'empty', cls: 'row row--flat row--empty lb-row--empty', html: `<span></span><p class="row__sub">${words(U.fieldHtml(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|加载中|正在读|正在准备/.test(sp(text)) ? '这块没存下来，连上后补上。' : text, { name: '自动任务', place: 'body', kind: viewer }))}</p>` }] : [];
+  const empty = (text, words = html => html) => text ? [{ key: 'empty', cls: 'row row--flat row--empty lb-row--empty', html: `<span></span><p class="row__sub">${words(U.fieldHtml(U.offline?.() && (/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|正在读|正在准备/.test(sp(text)) || sp(text).includes(U.waitWord)) ? '这块没存下来，连上后补上。' : text, { name: '自动任务', place: 'body', kind: viewer }))}</p>` }] : [];
   const confirmedFailure = t => t.confirmed_failure === true && t.level === 'yellow' && t.last?.result === 'failed';
   const scheduledAttention = t => Object.hasOwn(t, 'scheduled_attention') ? t.scheduled_attention
     : t.handling?.state !== 'retry' && (['red', 'yellow'].includes(t.level) || t.scheduled_issue === true)
@@ -325,7 +325,7 @@
     if (s.next.disabled) return false;
     const text = s.loadedRows != null || s.failed ? s.next : s.more.querySelector('.lb-more__shut'), label = text.textContent;
     s.next.disabled = true;
-    text.textContent = '加载中';
+    text.innerHTML = U.waitCell(U.waitWord, '正在读', true);
     let loaded = false, revoked = false;
     try {
       const r = await window.Live.get('tasks', { scope, project, q: query || null, group: id, cursor: append ? s.cursor : null });
@@ -357,7 +357,7 @@
     if (d?.q === 'warming') { page = d; waiting('正在准备'); taskHead(); groupsRead.done(); changesRead.done(); return; }
     if (d && !maintenance && !scheduledPacket(d)) {
       page = null; rows = []; dataAt = null;
-      waiting('加载中'); taskHead(null, false, true); return;
+      waiting(U.waitWord); taskHead(null, false, true); return;
     }
     // 后台更新前的旧回包也不展示已经退出名册的记录。
     if (Array.isArray(d?.changes7)) d = { ...d, changes7: d.changes7.filter(c => c?.kind !== 'missing') };
@@ -608,7 +608,7 @@
     } else if (!page && !s.data) {
       $('coverage').hidden = true;
       const pending = s.warming || loadingBelowBanner(s) || ['idle', 'wait', 'slow'].includes(s.phase);
-      waiting(pending ? '加载中' : s.text || U.collectionText());
+      waiting(pending ? U.waitWord : s.text || U.collectionText());
       if (!pending && heroRead.phase !== 'retry') { taskHead(); heroRead.done(false); }
     }
     U.blockNote($('groups'), { fallbackNote: readingNote(s, dataAt) });
@@ -619,7 +619,7 @@
     projectPages = 1;
     generation++; watch?.stop();
     for (const s of sections.values()) { s.loadedRows = null; s.cursor = null; s.failed = false; s.box._loaded = false; s.next.hidden = true; }
-    page = null; rows = []; dataAt = null; runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; waiting('加载中'); taskHead(null, false, true);
+    page = null; rows = []; dataAt = null; runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; waiting(U.waitWord); taskHead(null, false, true);
     watch = window.Live.watch('tasks', { scope, project, q: query || null }, {
       phase(s) {
         if (page || s.meta?.publicationRevoked) return;
@@ -667,7 +667,7 @@
   $('q').value = query; let timer; $('search').addEventListener('submit', e => { e.preventDefault(); clearTimeout(timer); query = $('q').value.trim(); const u = new URL(location.href); query ? u.searchParams.set('q', query) : u.searchParams.delete('q'); history.replaceState(null, '', u); load(); }); $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => $('search').requestSubmit(), 300); });
   nextPage.addEventListener('click', async (event) => {
     const button = event.currentTarget, ticket = generation, label = button.textContent;
-    button.disabled = true; button.textContent = '加载中';
+    U.waitBusy(button, true);
     try {
       const r = await window.Live.get('tasks', { scope, project, q: query || null, cursor });
       if (ticket !== generation) return;
@@ -676,10 +676,10 @@
         U.anchor(() => render(r.data, true));
       }
       else if (r.meta?.publicationRevoked) showRevokedPage();
-      else U.html($('coverage'), U.fieldHtml(r.warming ? '加载中' : r.text || U.collectionText(), { name: '读取情况', place: 'body', kind: viewer }));
+      else U.html($('coverage'), U.fieldHtml(r.warming ? U.waitWord : r.text || U.collectionText(), { name: '读取情况', place: 'body', kind: viewer }));
     } finally {
       button.disabled = false;
-      if (button.textContent === '加载中') button.textContent = label;
+      if (U.isBusy(button)) U.waitBusy(button, false, U.esc(label));
     }
   });
   if (project) {
@@ -709,13 +709,13 @@
   }
   function taskHead(moved, revoked = false, pending = false) {
     hero.toggleAttribute('data-publication-revoked', revoked);
-    if (pending || page?.q === 'warming') { headline = pending ? '加载中' : '正在准备'; U.html($('head'), U.head(headline)); $('note').hidden = true; $('count-note').hidden = true; $('asof').hidden = true; U.html($('stats'), ''); L.tone(hero, 'off'); if (!pending) heroRead.done(); return; }
+    if (pending || page?.q === 'warming') { headline = pending ? U.waitWord : '正在准备'; U.html($('head'), U.head(headline)); $('note').hidden = true; $('count-note').hidden = true; $('asof').hidden = true; U.html($('stats'), ''); L.tone(hero, 'off'); if (!pending) heroRead.done(); return; }
     const counts = page?.scheduled_counts, total = counts ? counts.registered : page?.total, rounds = maintenanceRounds(page);
     const [observed, roundsAt] = reading(readings, 'rounds', Number.isInteger(rounds) && (rounds > 0 || page?.q === 'ok') ? rounds : null, dataAt);
     // 新私事规则（本人 11-24 02:56）：访客版不再按项藏，总数旁边不再写“另有 N 项仅本人可见”。
     const ownerOnly = 0;
-    headline = revoked ? updating : maintenance ? observed != null ? `已观察到 ${observed} 次${retainedNote(roundsAt)}` : page ? '' : '加载中'
-      : total != null ? `登记 ${total} 项${ownerOnly ? ` · 另有 ${ownerOnly} 项仅本人可见` : ''}` : '加载中';
+    headline = revoked ? updating : maintenance ? observed != null ? `已观察到 ${observed} 次${retainedNote(roundsAt)}` : page ? '' : U.waitWord
+      : total != null ? `登记 ${total} 项${ownerOnly ? ` · 另有 ${ownerOnly} 项仅本人可见` : ''}` : U.waitWord;
     const cutoff = /^数据截止 /;
     const status = U.status(page && { ...page, why: cutoff.test(page.why) ? '任务名册暂时没更新' : page.why, stale_text: cutoff.test(page.stale_text) ? null : page.stale_text }, { showZeroFixing: false });
     const title = U.head(headline, { lamp: false });

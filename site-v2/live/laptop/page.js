@@ -3,9 +3,9 @@
   const U = window.LiveUI, $ = id => document.getElementById(id);
   const page = $('laptop');
   page.querySelector('[data-metric="remote"] dt').style.whiteSpace = 'nowrap';
-  let audience = 'public', headline = '加载中';
+  let audience = 'public', headline = U.waitWord;
   const bar = U.topbar({ ask: () => `请看实况笔记本页：${headline}。请说明目前的情况。` });
-  const unavailable = '正在重试';
+  const unavailable = U.againWord;
   const finite = value => typeof value === 'number' && Number.isFinite(value);
   const field = (value, name) => U.fieldHtml(value ?? `${name}${unavailable}`, { name, kind: audience });
   const measure = (value, name, format) => field(finite(value) ? format(value) : typeof value === 'object' ? value : null, name);
@@ -195,7 +195,7 @@
     page.dataset.deviceState = checked ? 'online' : pending ? 'loading' : 'offline';
     // 缺这一轮连接回执时不说“笔记本连不上”。
     const unconfirmed = seen || at(x?.last_online);
-    headline = checked ? '在线' : pending ? '加载中' : x?.state === 'offline' ? '笔记本连不上'
+    headline = checked ? '在线' : pending ? U.waitWord : x?.state === 'offline' ? '笔记本连不上'
       : unconfirmed ? (last ? `笔记本在线状态未重新确认 · ${last} 的数` : '笔记本在线状态未重新确认')
         : x ? '笔记本连接正在核对' : '电脑状态这次没带回笔记本读数';
     // 笔记本确认离线时：写从几点起连不上（后台 offline_since，M918）；observed_at 这时是确认离线那次探测，
@@ -216,7 +216,7 @@
     $('laptop-state').classList.toggle('laptop-state--dot', checked);
     U.html($('laptop-state'), tie(checked ? `<span class="laptop-good" aria-hidden="true">●</span><span>${status('在线', true)}${rest}</span>`
       : `${keepWords(status(headline, false))}${rest}`));
-    const missing = pending ? '加载中' : unavailable;
+    const missing = pending ? U.waitWord : unavailable;
     const display = (value, name) => value == null && pending ? missing : field(value, name);
     const capacity = (value, name, format) => finite(value) ? field(`${name} ${format(value)}`, name) : display(value, name);
     const missingMetric = name => `<span class="laptop-missing">${display(null, name)}</span>`;
@@ -253,7 +253,7 @@
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
       mcpAt ? U.esc(`${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`) : '');
     remoteResults(results);
-    U.html($('laptop-apps'), pending ? '<tr><td colspan="3">加载中</td></tr>' : processes(x?.processes, sampled));
+    U.html($('laptop-apps'), pending ? '<tr><td colspan="3">' + U.waitCell() + '</td></tr>' : processes(x?.processes, sampled));
     if (!pending && x) { procSample(x, sampled); drawProc(); }
 
     const notes = [], add = (text, cls = '') => notes.push(`<li class="${cls}">${text}</li>`);
@@ -265,7 +265,7 @@
     if (x?.reboot_pending === true) add('Windows 更新等重启', 'laptop-alert');
     if (!pending && (!laptopRule || !desktopRule)) add('两台电脑的规则版本还不能比较');
     if (!pending && x?.reboot_pending == null) add('Windows 更新的重启状态待核对');
-    if (!notes.length) add(pending ? '加载中' : '没有要注意的');
+    if (!notes.length) add(pending ? U.waitWord : '没有要注意的');
     const boot = time(x?.boot_at, state.now || Date.now());
     if (!pending) add(boot ? `最近一次开机 ${U.esc(boot)}` : '等待开机时刻更新', boot ? 'laptop-ok' : '');
     U.html($('laptop-notes'), notes.join(''));

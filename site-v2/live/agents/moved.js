@@ -194,7 +194,7 @@
     return `<section class="tp-panel ag-moved" id="skills-used">${head(key, '三家常用的技能', s.win.all.start, reading)}
       ${chips()}
       ${rows.length ? bars(rows, hs, s, w)
-        : `<p class="tp-empty">${missing.length === hs.length ? '这段时间的技能统计暂缺，正在重试。' : '这段时间没记到用过技能。'}</p>`}${never}${more}
+        : `<p class="tp-empty">${missing.length === hs.length ? U.waitText('这段时间的技能统计暂缺，' + U.againWord, { block: true }) : '这段时间没记到用过技能。'}</p>`}${never}${more}
       <div class="ag-mfoot"><p class="tp-small">${notes.length ? `${esc(notes.join('；')).replace(/\d{2}-\d{2} 起才有记录|没算进来/g, '<span class="ag-keep">$&</span>')}。` : ''}</p>${T.link(s.href, '全部技能 ›')}</div></section>`;
   }
   window.AgentsMoved = {

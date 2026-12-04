@@ -729,7 +729,7 @@
       gapNotes?.replaceChildren();
       flag.hidden = true;
       cursor = null;
-      wait.textContent = tiny ? '' : window.LiveUI?.offline?.() ? '这块没存下来，连上后补上。' : text;
+      wait.innerHTML = tiny ? '' : window.LiveUI?.offline?.() ? '这块没存下来，连上后补上。' : window.LiveUI?.waitText ? window.LiveUI.waitText(text) : text;
       wait.hidden = false;
       host.classList.add('is-empty');
       for (const b of Object.values(vals)) b.textContent = '—';
