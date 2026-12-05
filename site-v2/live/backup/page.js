@@ -194,8 +194,10 @@
     const loc = copy?.location, entries = loc?.paths || paths || (loc?.path != null ? [{ path: loc.path }] : null);
     // 给配置搬家箱本机原件的“个”和原有展开箭头一个不断行的边界。
     const copyCountEnd = id === 'devconfig' && copy === set?.local ? '个&#8288;' : '个';
-    const path = value => showFull ? `<span class="backup-package-path">${pathHtml(value, '备份位置', true)}</span>` : pathHtml(value);
-    if (entries?.length) return `${path(entries[0].path)}${entries.length > 1 ? `<details><summary>共 ${entries.length} 个位置，另有 ${entries.length - 1} ${copyCountEnd}</summary><ul class="backup-locations">${entries.slice(1).map(p => `<li>${path(p.path)}</li>`).join('')}</ul></details>` : ''}`;
+    // M1790：同 /live/backups/ 的“本地位置”：后台标了 visitor_labels.path=hidden 的本人版挂“访客看不到”，访客回包里这条路径是空的（空串或 null）写“这个位置仅本人可见”
+    const shown = value => showFull ? `<span class="backup-package-path">${pathHtml(value, '备份位置', true)}</span>` : pathHtml(value);
+    const path = (value, p) => viewer !== 'owner' && (value == null || value === '') ? esc('这个位置仅本人可见') : `${shown(value)}${p && U.visitorLabel(p, 'path', '这个位置', viewer) ? ` ${U.visitorLabel(p, 'path', '这个位置', viewer)}` : ''}`;
+    if (entries?.length) return `${path(entries[0].path, entries[0])}${entries.length > 1 ? `<details><summary>共 ${entries.length} 个位置，另有 ${entries.length - 1} ${copyCountEnd}</summary><ul class="backup-locations">${entries.slice(1).map(p => `<li>${path(p.path, p)}</li>`).join('')}</ul></details>` : ''}`;
     if (note) return said(note, '本机原件说明');
     const gap = copy?.missing?.location, reason = gap?.reason_code ?? gap;
     // 用户目录的提示缩短后，自动排版会挤窄位置列。保留原来 15 个全角字的宽度，窄处仍能折行。
@@ -515,12 +517,12 @@
     const number = n => n.toLocaleString('zh-CN');
     // 访客版旧回包在全部收起时用可列 0 加已收数量。
     const allHidden = hidden > 0 && (hidden === total || total === 0);
-    const size = allHidden ? (pending ? `这里是 ${number(hidden)} 个在等、没传成或还没核对的文件名，本人版能看到全部，所以不予展示`
-      : `这里是这次备份的 ${number(hidden)} 个文件名，本人版能看到全部，所以不予展示`)
-      : `${pending ? '这份清单只列在等、没传成或还没核对的文件' : '这份清单列的是这次备份的文件'}，${total == null ? '共几个还没核实' : `共 ${number(total)} 个`}`;
+    // M1790：文件名整份不给访客时，走全站“整块不给”的样子（共用部件 visitorBlock）；这页没配底图，照卡片本来的样子
+    const veil = allHidden ? U.visitorBlock(pending ? '{n}在等、没传成或还没核对的文件名' : '这次备份的{n}文件名', { count: hidden, unit: '个' }) : '';
+    const size = allHidden ? '' : `${pending ? '这份清单只列在等、没传成或还没核对的文件' : '这份清单列的是这次备份的文件'}，${total == null ? '共几个还没核实' : `共 ${number(total)} 个`}`;
     const hiddenText = hidden > 0 && hidden < total ? `其中 ${number(hidden)} 个的文件名只给本人看` : '';
     const showTime = id !== 'recovery-kit' || files.some(item => verificationTime(item));
-    U.html($('files'), `<p class="fe-l3b-note">${[id === 'personal_media' ? CLOUDS[filesTarget] : '', esc(size + (hiddenText ? `。${hiddenText}` : '')).replace(/本人版?/g, '<span class="backup-phrase">$&</span>'), oldest != null && `最早一份至少等了 ${said(oldest)} 天`].filter(Boolean).join(' · ')}${gap(d)}</p>`
+    U.html($('files'), veil + `<p class="fe-l3b-note">${[id === 'personal_media' ? CLOUDS[filesTarget] : '', esc(size + (hiddenText ? `。${hiddenText}` : '')).replace(/本人版?/g, '<span class="backup-phrase">$&</span>'), oldest != null && `最早一份至少等了 ${said(oldest)} 天`].filter(Boolean).join(' · ')}${gap(d)}</p>`
       + (d.types?.length ? table(['资料类别', '份数'], d.types.filter(t => t.type).map(t => [said(t.type), count(t, 'count') + gap(t)]), '资料类别') : !Array.isArray(d.types) && !offline() ? `<p class="fe-l3b-note">${esc(U.collectionText('资料分类', d))}</p>` : '')
       + (named.length ? table(['资料', '去处', '情况 / 原因', ...(showTime ? ['时刻'] : [])], named.slice(0, fileLimit).map(item => [fileName(item.name) + fileTag(item), said(CLOUDS[item.target]), `${STATE[item.state] ? said(STATE[item.state]) : ''}${item.reason ? `<small>${said(item.reason, '没传成的原因')}</small>` : ''}`, ...(showTime ? [id === 'recovery-kit' ? verificationTime(item) : stamp(item.at)] : [])]), '在等、没传成的资料') : '') + (U.olderNote?.(state.at, state) ? `<p class="fe-l3b-note">${esc(U.olderNote(state.at, state))}</p>` : ''));
     const nextPage = fileLimit >= named.length && Boolean(d.next);

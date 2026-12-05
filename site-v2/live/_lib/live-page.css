@@ -445,6 +445,8 @@ a.more { text-decoration: none; }
 .pj-fig__sub { margin-top: 1px; font-size: 12.5px; line-height: 18px; letter-spacing: .04em; color: #8f8d86; }
 .pj-text { font-size: 15.5px; line-height: 24px; }
 .pj-none { font-size: 14px; color: #a8a69e; }
+/* 项目页访客版看不到的数（VT1）：原位 ••••，后面挂紫色“访客看不到”；中文字体里的 • 是全角，换西文字体 */
+.pj-dots { font-family: "Segoe UI", Arial, Helvetica, sans-serif; letter-spacing: .08em; font-weight: 700; color: var(--ink); white-space: nowrap; }
 .pj-empty { grid-column: 1 / -1; padding: 12px 0; border-bottom: 1px solid var(--hair); }
 .pj-empty .row__sub { margin: 0; font-size: 14px; color: #a8a69e; }
 .is-stale .pj-fig__v b, .is-stale .pj-kv__v b { color: #6f6e68; }
