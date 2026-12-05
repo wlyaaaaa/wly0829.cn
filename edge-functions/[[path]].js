@@ -1,6 +1,11 @@
 const prefix = '/computer-access/live/v1/';
 const origins = new Set(['https://wly0829.cn', 'https://www.wly0829.cn']);
 const OSS_FALLBACK_URL = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
+const VISITOR_CONTENT = OSS_FALLBACK_URL.replace(/fallback\.json$/, 'visitor-content/');
+const VISITOR_AT = 'X-Live-Visitor-Content-At';
+const VISITOR_GENERATION = 'X-Live-Visitor-Content-Generation';
+const VISITOR_ERROR = 'X-Live-Edge-Error';
+const MAX_VISITOR_AGE = 15 * 60_000;
 const FALLBACK_POLICY = 'policy-11'; // Same generation as the PCConfig exporter and live client.
 const HOST_WATCH_URL = 'https://script.google.com/macros/s/AKfycbwxbVyy0EAmNy3WPr6C0ngEy1WaUOSakCzlAlleLWkEE2TgFGT6vu1bL-Kz0wxAi5O7Nw/exec';
 async function transformBytes(stream, bytes) {
@@ -58,8 +63,126 @@ async function cloudSnapshot(resource) {
   const instant = Date.now(), received = Date.parse(modified);
   const shutdown = value.v === 1 && Number.isInteger(value.seq) && value.host_off_basis === 'windows_poweroff' &&
     value.host_off_at === value.at && Date.parse(value.at) <= instant;
-  return {at, audience: proof.audience, hostOffAt: shutdown ? new Date(value.at).toISOString() : null,
+  return {at, audience: proof.audience, rules: proof.rules, hostOffAt: shutdown ? new Date(value.at).toISOString() : null,
     lastSeen: Number.isFinite(received) && received <= instant ? new Date(received).toISOString() : null};
+}
+
+function visitorRoute(url) {
+  const resource = url.pathname.slice(prefix.length);
+  if (['screen', 'access', 'connect', 'status', 'authorization', 'ai-messages'].includes(resource.split('/')[0]) ||
+      /^(?:items|tasks|chats|reports|ledger)\//.test(resource) && resource !== 'items/closed' ||
+      resource.startsWith('automation/') && resource !== 'automation/runs' && !/^automation\/types\/[a-z][a-z0-9-]*$/.test(resource)) return null;
+  // Omit URLSearchParams iteration and sort: the origin path only needs its string form.
+  const query = new Map(), decode = value => decodeURIComponent(value.replace(/\+/g, ' '));
+  for (const item of String(url.searchParams).split('&')) {
+    if (!item) continue;
+    const split = item.indexOf('='), key = decode(split < 0 ? item : item.slice(0, split));
+    if (key === 'refresh' || key === 'opened') continue;
+    if (query.has(key) || !['group', 'range', 'days', 'target', 'scope', 'view', 'window', 'status',
+      'state', 'limit', 'project', 'cursor', 'category', 'exclude', 'exclude_check_only'].includes(key)) return null;
+    query.set(key, split < 0 ? '' : decode(item.slice(split + 1)));
+  }
+  if (resource === 'chats' && (query.get('window') === '30d' || ['done', 'archived'].includes(query.get('state'))) ||
+      resource === 'ledger' && query.has('before')) return null;
+  const encode = value => encodeURIComponent(value).replace(/%20/g, '+')
+    .replace(/[!'()*]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
+  const q = Array.from(query.keys()).sort().map(key => encode(key) + '=' + encode(query.get(key))).join('&');
+  return resource + (q ? '?' + q : '');
+}
+
+function visitorFailure(debug, step, type, message) {
+  debug.error ||= [step, type, message].join(' | ');
+  return null;
+}
+
+function visitorException(debug, step, error) {
+  const type = /^(?:Error|TypeError|ReferenceError|RangeError|SyntaxError|URIError|AbortError|NetworkError|NotSupportedError)$/
+    .test(error?.name) ? error.name : 'Error';
+  const raw = typeof error?.message === 'string' ? error.message : '';
+  // Preserve common runtime diagnostics without putting upstream content, URLs or header values in a public header.
+  const names = new Set('query url request response headers snapshot index body bytes length constructor URL URLSearchParams Headers AbortController DecompressionStream TextDecoder Array Map Promise fetch setTimeout clearTimeout entries sort keys searchParams arrayBuffer json call apply'.split(' '));
+  const missing = raw.match(/^([A-Za-z_$][\w$.]{0,60}) is not (?:a function|a constructor|defined)$/);
+  const property = raw.match(/^Cannot read (?:properties of (?:null|undefined) \(reading '(\w+)'\)|property '(\w+)' of (?:null|undefined))$/);
+  const known = missing?.[1].split('.').every(name => names.has(name)) ||
+    property && names.has(property[1] || property[2]) ||
+    /^(?:URI malformed|Invalid URL|fetch failed|Failed to fetch|The operation was aborted|snapshot|Illegal invocation|Invalid argument)\.?$/i.test(raw);
+  const message = known ? raw : type === 'SyntaxError' ? 'Invalid JSON or runtime syntax' : 'Details omitted';
+  return visitorFailure(debug, step, type, message);
+}
+
+async function visitorReadout(request, url, headers, instant, debug) {
+  debug.step = 'route';
+  const route = visitorRoute(url);
+  if (!route) return null;
+  const pinned = request.headers.get(VISITOR_GENERATION);
+  if (pinned && !/^[a-f0-9]{32}$/.test(pinned)) return null;
+  const expired = () => {
+    if (!pinned) return null;
+    headers.set('Content-Type', 'application/json; charset=utf-8');
+    return new Response(request.method === 'HEAD' ? null
+      : JSON.stringify({error: 'live_visitor_generation_expired', text: '这份名单已变，请从第一页再读'}),
+      {status: 409, headers});
+  };
+  debug.step = 'start';
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 4800);
+  const options = {cache: 'no-store', signal: controller.signal, headers: {'Cache-Control': 'no-cache'}};
+  // OSS's automatic gzip representation drops the stored object's ETag.
+  const directoryOptions = {...options, headers: {...options.headers, 'Accept-Encoding': 'identity'}};
+  try {
+    debug.step = 'read-directory';
+    const [index, status] = await Promise.all([
+      fetch(VISITOR_CONTENT + 'index.json', directoryOptions),
+      cloudSnapshot().catch(error => visitorException(debug, 'read-metadata', error)),
+    ]);
+    if (!status || status.hostOffAt) return null;
+    if (index.status === 404) return expired();
+    if (!index.ok) return visitorFailure(debug, 'read-directory', 'HTTPError', String(index.status));
+    const indexVersion = index.headers.get('ETag');
+    if (!indexVersion) return visitorFailure(debug, 'read-directory', 'MetadataError', 'Missing ETag');
+    debug.step = 'parse-directory';
+    const manifest = await index.json();
+    if (manifest?.v !== 1 || manifest.policy !== FALLBACK_POLICY ||
+        !manifest.rules || manifest.rules !== status.rules || !Array.isArray(manifest.generations)) return null;
+    const selected = pinned ? manifest.generations.find(g => g?.id === pinned) : manifest.generations[0];
+    const at = Date.parse(selected?.at);
+    const published = Date.parse(selected?.published_at ?? selected?.at);
+    if (!/^[a-f0-9]{32}$/.test(selected?.id || '') ||
+        !Number.isFinite(at) || at > instant || !Number.isFinite(published) ||
+        published > instant || instant-published >= MAX_VISITOR_AGE) return expired();
+    const file = Object.prototype.hasOwnProperty.call(selected.routes || {}, route) ? selected.routes[route] : null;
+    if (!/^[a-f0-9]{64}$/.test(file || '')) return null;
+    const etag = '"visitor-' + selected.id + '-' + file + '"';
+    const conditional = (request.headers.get('If-None-Match') || '').split(',')
+      .some(value => ['*', etag].includes(value.trim().replace(/^W\//, '')));
+    let body = null, encoding = null;
+    if (!conditional && request.method === 'GET') {
+      debug.step = 'read-body';
+      const snapshot = await fetch(VISITOR_CONTENT + 'generations/' + selected.id + '/' + file + '.json.gz', options);
+      if (!snapshot.ok) return visitorFailure(debug, 'read-body', 'HTTPError', String(snapshot.status));
+      let bytes = new Uint8Array(await snapshot.arrayBuffer());
+      if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+        if (acceptsGzip(request.headers.get('Accept-Encoding'))) encoding = 'gzip';
+        else {
+          debug.step = 'decompress-body';
+          bytes = await gunzip(bytes);
+        }
+      }
+      body = bytes;
+    }
+    // A withdrawal may have removed the directory while this body was being read.
+    debug.step = 'confirm-directory';
+    const stillListed = await fetch(VISITOR_CONTENT + 'index.json', {...directoryOptions, method: 'HEAD'});
+    if (!stillListed.ok || stillListed.headers.get('ETag') !== indexVersion) return null;
+    debug.step = 'make-response';
+    headers.set('Content-Type', 'application/json; charset=utf-8');
+    headers.set('ETag', etag);
+    headers.set('X-Live-Source', 'visitor-content');
+    headers.set(VISITOR_AT, new Date(at).toISOString());
+    headers.set(VISITOR_GENERATION, selected.id);
+    if (encoding) headers.set('Content-Encoding', encoding);
+    return new Response(body, {status: conditional ? 304 : 200, headers});
+  } catch (error) { return visitorException(debug, debug.step, error); }
+  finally { clearTimeout(timer); }
 }
 
 async function externalShutdown() {
@@ -81,15 +204,25 @@ export default async function onRequest({request, env = {}}) {
   const screen = url.pathname === prefix + 'screen';
   const instant = Date.now(), now = new Date(instant).toISOString(), device = request.headers.get('X-Cockpit-Device') || '';
   const validDevice = /^[A-Za-z0-9_-]{43}$/.test(device);
-  const headers = new Headers({'Cache-Control': 'no-store', Vary: old ? 'Origin, Accept-Encoding, X-Cockpit-Device' : 'X-Cockpit-Device, Origin, Accept-Encoding', Date: new Date(instant).toUTCString()});
-  headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS'); headers.set('Access-Control-Allow-Headers', 'X-Cockpit-Device, If-None-Match');
-  headers.set('Access-Control-Expose-Headers', 'ETag, Date, X-Live-Source, X-Live-Fallback-Policy, X-Live-Fallback-Audience, X-Live-Connection, X-Live-Offline-Since, X-Live-Last-Seen'); headers.set('Access-Control-Max-Age', '86400');
+  const headers = new Headers({'Cache-Control': 'no-store', Vary: old ? 'Origin, Accept-Encoding, X-Cockpit-Device' : 'X-Cockpit-Device, Origin, Accept-Encoding, ' + VISITOR_GENERATION, Date: new Date(instant).toUTCString()});
+  headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS'); headers.set('Access-Control-Allow-Headers', 'X-Cockpit-Device, If-None-Match, ' + VISITOR_GENERATION);
+  headers.set('Access-Control-Expose-Headers', 'ETag, Date, X-Live-Source, X-Live-Fallback-Policy, X-Live-Fallback-Audience, X-Live-Connection, X-Live-Offline-Since, X-Live-Last-Seen, ' + VISITOR_AT + ', ' + VISITOR_GENERATION + ', ' + VISITOR_ERROR); headers.set('Access-Control-Max-Age', '86400');
   if (origins.has(request.headers.get('Origin'))) { headers.set('Access-Control-Allow-Origin', request.headers.get('Origin')); headers.set('Access-Control-Allow-Credentials', 'true'); }
   const reply = (value, status = 200) => { headers.set('Content-Type', 'application/json; charset=utf-8'); return new Response(request.method === 'HEAD' || status === 304 ? null : JSON.stringify(value), {status, headers}); };
   const fail = (error, text, status = 503) => reply({error, text, now}, status);
   if (!old && !url.pathname.startsWith(prefix)) return fail('not_found', '没有这个接口', 404);
   if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
   if (!['GET', 'HEAD'].includes(request.method)) return fail('method', '只接受读取', 405);
+  if (!old && !request.headers.has('X-Cockpit-Device')) {
+    const debug = {step: 'copy-headers'};
+    try {
+      const visitor = await visitorReadout(request, url, new Headers(Array.from(headers.entries())), instant, debug);
+      if (visitor) return visitor;
+    } catch (error) {
+      visitorException(debug, debug.step, error);
+    }
+    if (debug.error) headers.set(VISITOR_ERROR, debug.error);
+  }
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), old ? 6000 : 22000);
   let connection = 'unreachable';
   try {
