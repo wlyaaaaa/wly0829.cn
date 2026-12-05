@@ -126,6 +126,10 @@
 .ak-sub small[data-tone="bad"] { color: var(--tp-red); }
 .ak-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
 
+@media (width > 1150px) {
+  .ak-hero__state .ak-hero__handler--repair { white-space: normal; overflow-wrap: anywhere; }
+}
+
 @media (max-width: 1150px) {
   .ak-hero { grid-template-columns: minmax(0, 1fr) 38%; }
   .ak-hero__art { width: 38%; }
