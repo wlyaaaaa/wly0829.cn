@@ -52,6 +52,45 @@ class RetentionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Invalid website object keys'):
                 retention.plan_pin(self.preparation)
 
+    def test_dry_run_keeps_each_current_previous_and_inflight_pack_key(self):
+        index, part = 'live/_fallback.json', 'live/_fallback/home.json'
+        def rows(release):
+            return {rel: {**self.fingerprint, 'key': f'releases/{release}-{name}/{rel}'}
+                    for name, rel in [('index', index), ('body', part)]}
+
+        current, previous, pending, obsolete = (rows(name) for name in ('live', 'last', 'pending', 'old'))
+        manifest = lambda tag, objects: {'schema': 'wly.hybrid-release.v1', 'finalized_dist': True, 'release_id': tag,
+                                          'oss': {'asset_base_url': retention.BASE, 'objects': objects}}
+        plan = lambda tag, objects: {'schema': 'wly.oss-release-plan.v1', 'release_id': tag, 'asset_base_url': retention.BASE,
+                                      'objects': objects, 'github_files': {}}
+        active, predecessor = manifest('live', current), manifest('last', previous)
+        snapshot = self.preparation/'previous-publication.json'
+        retention.write(snapshot, predecessor)
+        retention.write(self.preparation/'oss-plan.json', {**plan('live', current),
+                        'previous_publication_sha256': retention.digest(snapshot)})
+        retention.write(self.shared/'rollback-retention.json', {'schema': 'wly.oss-rollback-retention.v1',
+                                                                'bucket': retention.BUCKET, 'records': {}})
+        pending_dir = self.root/'other-build'
+        retention.write(pending_dir/'oss-plan.json', plan('pending', pending))
+        old = sorted(row['key'] for row in obsolete.values())
+        managed = retention.read(self.shared/'managed.json')
+        managed['objects'] = {row['key']: row for release in (current, previous, pending, obsolete) for row in release.values()}
+        retention.write(self.shared/'managed.json', managed)
+        self.args.dry_run, self.args.rollback = True, None
+        with patch.object(retention, 'shared', return_value=self.shared), patch.object(retention, 'manifest', return_value=active), \
+             patch.object(retention, 'predecessor', return_value=active), \
+             patch.object(retention, 'oss_contract', return_value=SimpleNamespace(verify_manifest=lambda data: data)), \
+             patch.object(retention, 'exact_versions', return_value={key: [self.version(key)] for key in old}) as listing, \
+             patch.object(retention, 'command', return_value='live refs/heads/site-dist'), patch.object(retention, 'delete_exact') as delete:
+            retention.pin(pending_dir)
+            self.assertEqual(retention.collect(self.args), 0)
+        receipt = retention.read(self.args.report)
+        listing.assert_called_once_with('fake-cli', 'fixture', old)
+        delete.assert_not_called()
+        self.assertEqual((receipt['status'], receipt['retained_objects'], receipt['rollback_retained_objects']), ('dry_run', 6, 2))
+        self.assertEqual(receipt['planned_keys'], old)
+        self.assertFalse(receipt['deleted_keys'])
+
     def test_only_actual_boolean_latest_is_accepted(self):
         for latest in ('false', 'unknown', 'true', False, 1):
             before = {self.obsolete: [self.version(self.obsolete)]}; before[self.obsolete][0]['is_latest'] = latest

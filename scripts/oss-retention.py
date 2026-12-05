@@ -151,6 +151,7 @@ def rollback_keep(preparation, plan, commit=None, persist=True, immediate_only=F
         previous = oss_contract().verify_manifest(read(snapshot))
         if previous['oss']['asset_base_url'] not in oss_origins.aliases(BASE):
             raise ValueError('Previous publication belongs to another object target')
+        # Every split fallback body is an ordinary manifest object with its own key.
         objects = {row['key']: {'bytes': row['bytes'], 'sha256': row['sha256']} for row in previous['oss']['objects'].values()}
         for key in previous['oss'].get('reference_keys', []):
             objects.setdefault(key, {})
@@ -201,6 +202,7 @@ def plan_pin(preparation):
     plan = read(plan_path)
     if plan.get('schema') != 'wly.oss-release-plan.v1' or plan.get('test_only') or plan['asset_base_url'] not in oss_origins.aliases(BASE):
         raise ValueError('Only the existing Shanghai website generation is authorized')
+    # Pin the index and each fallback body by its planned key, just like other assets.
     objects = {row['key']: {'bytes': row['bytes'], 'sha256': row['sha256']} for row in plan['objects'].values()}
     for key in plan.get('reference_keys', []):
         # The permanent no-store visitor pixel is not a generated release object.
