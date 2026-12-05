@@ -370,7 +370,9 @@
   const returning = (() => { try { return performance.getEntriesByType('navigation')[0]?.type === 'back_forward'; } catch { return false; } })();
   const fromLive = document.referrer?.startsWith(location.origin + '/live/');
   const returningHome = liveHome && (returning || !!fromLive);
-  let timer, fallback, fallbackFile, clockOffset = 0, viewerToken = '', viewerKind = 'public', rejectedToken = '';
+  let timer, fallback, fallbackFile, fallbackCopy, fallbackTurn = 0;
+  const fallbackParts = new Map();
+  let clockOffset = 0, viewerToken = '', viewerKind = 'public', rejectedToken = '';
   const clock = () => new Date(Date.now() + clockOffset).toISOString();
   const time = (() => {
     const formatter = new Intl.DateTimeFormat('zh-CN', {
@@ -552,7 +554,11 @@
   function phase(e) {
     if (publicPaused) return 'paused';
     if (e.data !== null) return 'ready';
-    if (offline()) return 'gone';
+    if (offline()) {
+      const waiting = [];
+      if (backupAllowed() && !e.withdrawn && !itemDetail(e)) fallbackBlock(e.path, waiting);
+      return waiting.length ? 'wait' : 'gone';
+    }
     if (sectionWaiting(e)) return Date.now() < sectionDeadline(e) ? 'wait' : 'none';
     if (e.reading) return e.reading.slow ? 'slow' : e.reading.shown ? 'wait' : 'idle';
     return e.answered ? 'none' : 'idle';
@@ -611,8 +617,10 @@
       const at = visibleMain && (livePage && backupAllowed() ? dataAt(visibleMain) : bannerDataAt(visibleMain));
       const shownAt = at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => dataAt(visibleEntry(e))));
       const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
+      const waiting = [];
+      if (!shownAt && main && !main.withdrawn && backupAllowed()) fallbackBlock(main.path, waiting);
       const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的数据`
-        : backupAllowed() && fallbackFile ? '，这页的数据没存下来' : '';
+        : backupAllowed() && fallbackFile && !waiting.length ? '，这页的数据没存下来' : '';
       return { stage: off ? 'off' : 'lost', say: connectionTitle(off) + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
     }
     if (compactHome && main.publicationRevoked) {
@@ -668,7 +676,8 @@
     if (isMain(e) && e.listeners.size && e.token === device()) window.LiveView?.shown?.(shownVersion(e, state));
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
-      const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}:${state.meta.visitorAt || ''}`;
+      const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}:${state.meta.visitorAt || ''}` +
+        (state.meta.source === 'fallback' && isMain(e) ? `:${fallbackTurn}` : '');
       if (listener.version !== version && (state.data !== null || listener.version !== undefined)) {
         listener.version = version;
         listener.callbacks.data?.(state.data, state.meta);
@@ -839,7 +848,7 @@
     publicationVersion++;
     viewerKind = 'public';
     stopPolling();
-    fallback = fallbackFile = null;
+    resetFallback();
     confirmedHostOff = null;
     pageFailSince = 0;
     const all = currentEntries();
@@ -857,7 +866,7 @@
   // 一样资源回“公开判定更新中”（live_publication_revoked）：只空这一块、写明为什么，
   // 别的块照常显示、照常读，不清整页（M970；主控按工程卡“访客口径”定：只放宽不收紧，藏太多才是毛病）。
   function revokePublication(e, body) {
-    fallback = fallbackFile = null;
+    resetFallback();
     forgetData(e);
     clearFailure(e);
     e.withdrawn = true;
@@ -875,36 +884,95 @@
     f.tries++;
     f.retryAt = Date.now() + delay;
     f.retry = later(() => { if (!document.hidden && e.token === device() && e.failure === f) read(e); }, delay);
-    if (backupPages && offline()) { emit(e); if (backupAllowed()) await fallback; }
+    if (backupPages && offline()) {
+      emit(e);
+      if (backupAllowed()) {
+        await fallback;
+        while (backupAllowed() && !e.withdrawn && !itemDetail(e)) {
+          const waiting = [];
+          fallbackBlock(e.path, waiting);
+          if (!waiting.length) break;
+          await waiting[0];
+        }
+      }
+    }
+  }
+  function resetFallback() {
+    fallback = fallbackFile = fallbackCopy = null;
+    fallbackParts.clear();
+  }
+  const readFallbackJson = (url, signal = AbortSignal.timeout(15000)) => fetch(url, { cache: 'no-store', credentials: 'omit', signal })
+    .then(response => response.ok ? response.json() : null);
+  function fallbackKeys(path) {
+    return [path, variantBase(path), path.startsWith('phone/charts?') && 'phone/charts'].filter(Boolean);
+  }
+  function updateFallbackViews(id, supplement) {
+    if (backupAllowed()) for (const item of connectionEntries()) {
+      if (item.listeners.size && (id == null || supplement && isMain(item) || fallbackKeys(item.path).some(path => fallbackFile?.routes?.[path] === id))) emit(item);
+    }
   }
   function loadFallback() {
     if (!backupPages || fallback) return fallback;
-    const json = r => r.ok ? r.json() : null;
-    const options = { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(15000) };
-    const request = fetch('/release-identity.json', options).then(json).then(identity => {
+    const signal = AbortSignal.timeout(15000);
+    const request = readFallbackJson('/release-identity.json', signal).then(async identity => {
       const copy = identity?.live_fallback;
-      return copy ? fetch(localFallback ? copy.path : copy.origin + '/' + copy.key, options).then(json) : null;
-    }).catch(() => null).then(file => {
+      const file = copy ? await readFallbackJson(localFallback ? copy.path : copy.origin + '/' + copy.key, signal) : null;
+      return { copy, file };
+    }).catch(() => ({})).then(({ copy, file }) => {
       if (fallback !== request) return;
-      if (typeof file?.metadata_only !== 'boolean' || file.publication?.policy !== visitorPolicy || !validAudience(file.publication.audience)) {
+      if (typeof file?.metadata_only !== 'boolean' || file.publication?.policy !== visitorPolicy || !validAudience(file.publication.audience) ||
+          file.layout === 'page-packs' && (file.v !== 1 || file.metadata_only || !Number.isInteger(file.seq) || !file.packs || !file.routes || !stampOf(file.at))) {
         fallback = null;
         return;
       }
+      fallbackCopy = copy;
       fallbackFile = file;
-      if (backupAllowed()) for (const item of connectionEntries()) if (item.listeners.size) emit(item);
+      updateFallbackViews();
     });
     return fallback = request;
   }
-  function fallbackBlock(path) {
+  function fallbackPart(path, supplement) {
+    const file = fallbackFile, id = file.routes?.[path], relative = file.packs?.[id];
+    if (typeof relative !== 'string') return null;
+    const existing = fallbackParts.get(id);
+    if (existing && (existing.file || existing.promise || existing.retryAt > Date.now())) {
+      if (supplement) existing.supplement = true;
+      return existing;
+    }
+    const copy = fallbackCopy.packs?.[id], origin = copy?.origin || fallbackCopy.origin;
+    const url = localFallback ? copy?.path || new URL(relative, new URL(fallbackCopy.path, location.href)).pathname
+      : copy?.key && origin ? origin + '/' + copy.key : null;
+    if (!url) return null;
+    const part = { supplement };
+    fallbackParts.set(id, part);
+    part.promise = readFallbackJson(url).catch(() => null).then(body => {
+      if (fallbackFile !== file || fallbackParts.get(id) !== part) return;
+      part.promise = null;
+      if (body?.v === file.v && body.seq === file.seq && body.at === file.at &&
+          body.metadata_only === false && body.publication?.policy === file.publication.policy &&
+          body.publication.audience === file.publication.audience && body.publication.rules === file.publication.rules && body.resources) {
+        part.file = body;
+        if (part.supplement) fallbackTurn++;
+      } else part.retryAt = Date.now() + RETRY_MS;
+      updateFallbackViews(id, part.supplement);
+    });
+    return part;
+  }
+  function fallbackBlock(path, waiting, supplement = false) {
     const file = fallbackFile;
-    let block = file?.resources?.[path];
-    if (!block && variantBase(path)) block = file?.resources?.[variantBase(path)];
+    if (!file) return null;
     // 手机图表按组分读。随站包里的默认时段是一份合并读数，各组从这份里取。
-    if (!block && path.startsWith('phone/charts?')) {
-      const query = new URLSearchParams(path.slice('phone/charts?'.length));
-      const chart = file?.resources?.['phone/charts'];
-      if (chart?.data?.range === query.get('range') &&
-          chart.data.series?.some(row => row.group === query.get('group'))) block = chart;
+    const phoneQuery = path.startsWith('phone/charts?') && new URLSearchParams(path.slice('phone/charts?'.length));
+    let block;
+    for (const key of fallbackKeys(path)) {
+      const part = file.layout === 'page-packs' && fallbackPart(key, supplement);
+      if (part?.promise) { waiting?.push(part.promise); return null; }
+      const candidate = (file.layout === 'page-packs' ? part?.file : file)?.resources?.[key];
+      if (!candidate) continue;
+      if (phoneQuery && key === 'phone/charts' && (candidate.data?.range !== phoneQuery.get('range') ||
+          !candidate.data?.series?.some(row => row.group === phoneQuery.get('group')))) continue;
+      block = candidate;
+      break;
     }
     const at = block && Number.isInteger(file.seq) && block.seq === file.seq ? stampOf(block.at) : null;
     if ((file?.metadata_only === false || path === 'tasks?scope=scheduled') && at &&
@@ -912,7 +980,7 @@
     return null;
   }
   function fallbackResource(path) {
-    if (backupAllowed()) return fallbackBlock(path)?.block.data ?? null;
+    if (backupAllowed()) return fallbackBlock(path, undefined, true)?.block.data ?? null;
   }
   function visibleEntry(e) {
     if (e.withdrawn || !backupAllowed()) return e;
