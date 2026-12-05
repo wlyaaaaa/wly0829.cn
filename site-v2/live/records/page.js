@@ -75,6 +75,8 @@
   const route = (path) => path + (params.has('fixture') ? `&fixture=${enc(params.get('fixture'))}` : '');
   const hero = $('hero'), body = hero.querySelector('.card__body');
   let project = null, next = null, items = [], recordWatch = null, archiveOpen = false, recordViewer = 'public', projectRestricted = false;
+  let projectRead, recordReadState;
+  const packetGap = (s, d) => U.offline?.() ? U.offlineCardText() : U.waitMissing(s?.nextAt, d?.gap, d?.read_error || s?.readFailed);
   let sectionName = label[section] || '逐项明细', recordTotal = null, recordSource = null, groupPrivate = false;
   L.add(hero); L.tone(hero, 'none');
   // 这个项目自己的颜色和画（_lib/live-project-look.js，和项目页同一个）：页面底色、页头的画和光、账簿封皮随项目走；强调色不换
@@ -260,7 +262,7 @@
     if (U.offline?.() && rows == null) return `<p class="rec-part">${text(title)}</p><p class="fe-l3b-note">这块没存下来，连上后补上。</p>`;
     return `<p class="rec-part">${text(title)}</p>${Array.isArray(rows) ? rows.length ? table(['原因或状态', '数量'], rows.map((r) => [
       `${text(rowName(r))}${marker(r, recordViewer, '这项记录的内容') ? `<small>${marker(r, recordViewer, '这项记录的内容')}</small>` : ''}`, text(count(r.count, r.q ? r : data, 'count')),
-    ])) : '<p class="fe-l3b-note">这份范围内没有这一类记录</p>' : `<p class="fe-l3b-note">${U.collectionText()}</p>`}
+    ])) : '<p class="fe-l3b-note">这份范围内没有这一类记录</p>' : `<p class="fe-l3b-note">${esc(packetGap(projectRead, data))}</p>`}
       <p class="fe-l3b-note">${text([data?.note || note, U.olderNote?.(data?.at, { ...data, stale: true })].filter(Boolean).join(' · '))}${typeof data?.scope === 'string' && data.scope ? `<br>${text(data.scope)}` : ''}</p>`;
   }
   function summaries(d) {
@@ -279,7 +281,7 @@
       if ('quality_flags' in d) html += group('为什么没有可靠结论', d.quality_flags, '同一份资料可能有多个原因，各项不能直接相加。');
       if ('receipt_states' in d) {
         const r = d.receipt_states;
-        html += `<p class="rec-part">三组留存结果</p><p class="fe-l3b-note">${r?.total == null ? U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText("回执总数") : `统计 ${text(count(r.total, r, 'total', ' 份回执'))}`} · 回执数，不是去重录音数，不是准确率。${U.olderNote?.(r?.at, { ...r, stale: true }) ? `<br>${text(U.olderNote(r.at, { ...r, stale: true }))}` : ''}${typeof r?.scope === 'string' && r.scope ? `<br>${text(r.scope)}` : ''}</p>`;
+        html += `<p class="rec-part">三组留存结果</p><p class="fe-l3b-note">${r?.total == null ? '回执总数：' + esc(packetGap(projectRead, r)) : `统计 ${text(count(r.total, r, 'total', ' 份回执'))}`} · 回执数，不是去重录音数，不是准确率。${U.olderNote?.(r?.at, { ...r, stale: true }) ? `<br>${text(U.olderNote(r.at, { ...r, stale: true }))}` : ''}${typeof r?.scope === 'string' && r.scope ? `<br>${text(r.scope)}` : ''}</p>`;
         for (const [key, name, note] of [['execution', '执行怎样', '跑结束了，不等于整段都转到了。'], ['coverage', '整段有没有覆盖', '覆盖完整，不等于内容有把握。'], ['quality', '质量有没有把握', '这是模型的质量结论。']]) {
           html += group(name, { items: r?.[key], q: r?.q, partial: r?.partial, gap: r?.gap }, note);
         }
@@ -418,7 +420,7 @@
     const complete = Array.isArray(d.items) && !d.read_error && !d.hidden && d.next == null && !isStale(d) &&
       (d.coverage?.complete === true || d.coverage?.complete !== false && d.q === 'ok');
     const emptyNote = recordAt ? (complete ? '这份清单里没有这次的记录' : '暂时没有读到这一次的记录') : uncertain ? d.gap || '这组记录的范围暂未核实'
-      : d.text || d.gap || (siteTodo ? '没有记录' : d.items ? '这一份范围内没有记录' : U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText());
+      : d.text || d.gap || (siteTodo ? '没有记录' : d.items ? '这一份范围内没有记录' : packetGap(recordReadState, d));
     const dash = (siteSpeed || pageDwell) && rows.some(r => r.cells?.includes('—'));
     book.set(rows, {
       columns, caption: caption || (dash ? '— 表示这一项还没有记录' : ''), hasNext: next != null,
@@ -685,7 +687,7 @@
     $('record-section').hidden = $('record-title').hidden = false;
     const cursor = recordAt && params.get('cursor');
     recordWatch = window.Live.watch(`projects/${enc(id)}/records`, cursor ? { section, cursor } : { section }, {
-      data: (d, meta) => { recordViewer = meta.viewer?.kind || 'public'; drawRecords(withTime(d, meta)); recordsStaleAt = isStale(d) ? sourceTime(d) || meta.at : null; updateCutoff(); },
+      data: (d, meta) => { recordReadState = meta; recordViewer = meta.viewer?.kind || 'public'; drawRecords(withTime(d, meta)); recordsStaleAt = isStale(d) ? sourceTime(d) || meta.at : null; updateCutoff(); },
       phase: (s) => { if (s.data == null) ['none', 'gone'].includes(s.phase) ? recordRead.done(false) : recordRead.set(s); },
       link(s) {
         if (s.data == null && ['none', 'gone'].includes(s.phase)) {
@@ -768,7 +770,7 @@
     $('back').href = route(`/live/project/?id=${enc(id)}`);
     if (section !== 'results' && !archives) watchRecords();
     window.Live.watch(`projects/${enc(id)}`, null, {
-      data(d, meta) { if (d) projectRestricted = false; recordViewer = meta.viewer?.kind || 'public'; drawProject(d); projectStaleAt = isStale(d) ? d.at || meta.at : null; updateCutoff(); },
+      data(d, meta) { projectRead = meta; if (d) projectRestricted = false; recordViewer = meta.viewer?.kind || 'public'; drawProject(d); projectStaleAt = isStale(d) ? d.at || meta.at : null; updateCutoff(); },
       phase(s) {
         if (s.data != null || skillUsageSection && recordSource && !projectRestricted) return;
         if (['none', 'gone'].includes(s.phase)) { headRead.done(false); summaryRead?.done(false); }

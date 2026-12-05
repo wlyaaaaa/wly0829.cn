@@ -27,7 +27,7 @@
   const ranges = {}, shownRanges = {}, watches = {}, generations = {}, chartStates = {};
   const packs = new Map(), chartDone = new Set(), sync = C.sync(), metric = id => phone?.metrics?.find(m => m.id === id);
   const isPartial = (o, key) => o?.lower_bound === true || o?.at_least === true || o?.q === 'partial' && (o.partial == null || o.partial.includes(key));
-  const pcOffline = () => !!linkOff || !!U.offline?.(), unread = () => pcOffline() ? '' : U.collectionText(), missing = '这块没存下来，连上后补上。';
+  const pcOffline = () => !!linkOff || !!U.offline?.(), unread = (waiting = false) => pcOffline() ? '' : !done || waiting ? U.waitWord : pendingRead(), missing = '这块没存下来，连上后补上。';
   const networkTotals = ['sim_seconds', 'network_switches'];
   const noNetworkCoverage = id => networkTotals.includes(id) && metric(id)?.coverage?.observed_s === 0;
   const pendingRead = (state = phoneRead, reason = '', failed = state?.readFailed) => pcOffline() ? missing : U.waitMissing(state?.nextAt, reason, failed);
@@ -66,7 +66,7 @@
       if (/^(?:不适用|未登记)$/.test(reason)) return reason;
       if (phone?.presence?.state === 'offline') return '手机离线，没有留存读数';
       if (noNetworkCoverage(id)) return networkCoverageNote(id);
-      return !done || m?.q === 'warming' ? unread() : pendingRead(phoneRead, m?.gap || (U.isWait(reason) ? '' : reason), phoneRead?.readFailed || U.isAgain(reason));
+      return !done || m?.q === 'warming' ? unread(true) : pendingRead(phoneRead, m?.gap || (U.isWait(reason) ? '' : reason), phoneRead?.readFailed || U.isAgain(reason));
     }
     if (typeof n === 'object') return sp(n);
     const text = m.unit === 'B' ? bytes(n) : m.unit === '℃' ? temperature(n) : m.unit === 's' ? V.dur(n) : typeof n === 'number' ? C.value(n, m.unit) : sp(n);
@@ -110,7 +110,7 @@
     if (a.name == null && a.visibility === 'owner') return tag;
     // 流量排行的胶囊保持原大小，外层只占原来一行的高度，免得双列重新分行。
     const markStyle = keepRankHeight && tag.includes('live-mark--reworded') ? ' style="display:inline-block;block-size:1lh;vertical-align:top"' : '';
-    return `${fh(a.name ?? (pcOffline() ? '应用' : U.collectionText("应用 · ")), '应用名', 'label')}${tag ? ` <span class="phone-mark"${markStyle}>${tag}</span>` : ''}`;
+    return `${fh(a.name ?? (pcOffline() ? '应用' : '应用 · ' + unread()), '应用名', 'label')}${tag ? ` <span class="phone-mark"${markStyle}>${tag}</span>` : ''}`;
   };
   const paragraph = text => `<p class="use-note">${fh(text && typeof text === 'object' ? text : humanText(text))}</p>`;
   const detail = (label, text) => pcOffline() && !text ? '' : `<div><dt>${fh(label, '读数', 'label')}</dt><dd>${fh(text ?? unread(), sp(label))}</dd></div>`;
@@ -954,10 +954,10 @@
     const r = phone?.received;
     if (key === 'usage') return shownRanges.usage === '7d' ? '' : compareText(phone?.usage?.compare_text) || '';
     if (key === 'network') return val('net_kind') == null && !pcOffline() ? unread() : '';
-    if (key === 'collect') return (r?.gap?.text || phone?.collect?.gaps?.some(g => g.kind === 'data_gap' && !g.recovered && !waitingGap(g))) ? '有数据缺口，见最近的空档' : (r?.complete30 == null ? pcOffline() ? '' : U.collectionText("近 30 天") : r.complete30 ? '近 30 天数据收全了' : phone?.collect?.since ? `线路从 ${U.date(phone.collect.since)} 起才有记录` : '近 30 天数据有缺');
+    if (key === 'collect') return (r?.gap?.text || phone?.collect?.gaps?.some(g => g.kind === 'data_gap' && !g.recovered && !waitingGap(g))) ? '有数据缺口，见最近的空档' : (r?.complete30 == null ? pcOffline() ? '' : '近 30 天 · ' + unread() : r.complete30 ? '近 30 天数据收全了' : phone?.collect?.since ? `线路从 ${U.date(phone.collect.since)} 起才有记录` : '近 30 天数据有缺');
     if (key === 'battery') {
       const charging = val('charging'), at = readingStamp(chargingAt());
-      if (charging == null) return pcOffline() ? '' : U.collectionText("充电状态 · ");
+      if (charging == null) return pcOffline() ? '' : '充电状态 · ' + unread();
       return [charging ? '在充电' : '没充电', at && `状态 ${at} 读到`].filter(Boolean).join(' · ');
     }
     if (key === 'storage') return [!pcOffline() || val('storage_free') != null ? `还剩 ${reading('storage_free')}` : '', !pcOffline() || val('storage_total') != null ? `共 ${reading('storage_total')}` : ''].filter(Boolean).join(' · ');

@@ -83,11 +83,15 @@
   }
   const transferUnit = target => ({ drive: '个文件', photos: '项照片或视频' })[target] || '份';
   const transferCount = (o, key, target) => count(o, key) + (o?.[key] == null ? '' : ` ${transferUnit(target)}`);
-  function pair(o, target) {
+  function pair(o, target, nextAt) {
+    const missingPart = (label, key) => {
+      const text = U.collectionText(label, o, null, key);
+      return text.endsWith(U.waitWord) ? `${label}：${U.waitMissing(nextAt, o?.gap, o?.read_error)}` : text;
+    };
     if (o?.sent != null && o?.total != null) return `${o.lower_bound === true || partial(o, 'sent') || partial(o, 'total') ? '至少 ' : ''}${o.sent} / ${o.total}${target ? ' ' + transferUnit(target) : ''}`;
-    if (o?.sent == null && o?.total == null && !o?.missing?.sent && !o?.missing?.total) return U.offline?.() ? '' : U.collectionText('上传进度', o);
+    if (o?.sent == null && o?.total == null && !o?.missing?.sent && !o?.missing?.total) return U.offline?.() ? '' : missingPart('上传进度');
     return [['sent', '已传'], ['total', '总数']].map(([key, label]) => {
-      if (o?.[key] == null) return U.offline?.() ? '' : U.collectionText(label, o, null, key);
+      if (o?.[key] == null) return U.offline?.() ? '' : missingPart(label, key);
       return `${label} ${target ? transferCount(o, key, target) : count(o, key)}`;
     }).filter(Boolean).join(' · ');
   }

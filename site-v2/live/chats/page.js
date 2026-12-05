@@ -120,6 +120,7 @@
   }
   const knownCount = v => Number.isInteger(v) && v >= 0;
   const loadingPhase = state => !!state && (state.warming || ['idle', 'wait', 'slow'].includes(state.phase));
+  const listGap = (state, data) => U.offline?.() ? U.offlineCardText() : U.waitMissing(state?.nextAt, data?.gap, data?.read_error || state?.readFailed);
   const refreshReason = word => ['本轮还在读取', '正在读取', '正在重新采集，先显示上次已读结果', '对话还在读取，在干数按已确认的对话计算', '只补入本次确认的对话，完整名单正在读取'].includes(word);
   function sourceNote(el, state) {
     const note = state.fallbackNote || state.meta?.fallbackNote, at = dayClock(state.shownAt ?? state.meta?.at);
@@ -552,7 +553,7 @@
     if (!list) return;
     if (list.q === 'warming') U.list($('active-list'), wait('正在准备'));
     else if (!temporary || activeChats) {
-      const none = list.active?.length || list.hidden ? null : list.active == null || list.q === 'unknown' ? U.collectionText() : U.offline?.() ? '断开前没有在干或等着的对话' : '没有在干或等着的对话';
+      const none = list.active?.length || list.hidden ? null : list.active == null || list.q === 'unknown' ? listGap(list === activeChats ? activeListState : headerState, list) : U.offline?.() ? '断开前没有在干或等着的对话' : '没有在干或等着的对话';
       drawActive(list, listTime(list) ?? at, none);
       U.land();
     }
@@ -581,7 +582,7 @@
       const pinnedOnly = key === 'running' && d.active?.some(c => c.state === 'running' && isPinned(c)) && !rows.length;
       const empty = pinnedOnly ? '这些对话已列在置顶区'
         : countText === '0 个' || countText === '0 场' && d.running === 0 ? `${U.offline?.() ? '断开前' : ''}没有${label}的对话`
-          : countText ? '暂时只读到数量' : key === 'running' && none ? none : U.collectionText();
+          : countText ? '暂时只读到数量' : key === 'running' && none ? none : listGap(d === activeChats ? activeListState : headerState, d);
       // “等你”没对话时收成顶上一条，那句话写在栏头一行里，“在干”在下面占满整行（M1657，CHATSWAIT1203 选 A；样式在 index.html）
       const idle = emptyWaiting && [];
       U.list(card.main, idle || (main.length ? main : wait(empty)));
@@ -911,7 +912,7 @@
     recentRows = new Map(main.filter(row => row.count).map(row => [row.key, { count: row.count, i: row.i }]));
     U.html($('recent-title'), recentTitle + (endedLabel ? `<span class="lb-card__count">${esc(endedLabel)}</span>` : ''), false);
     U.list($('recent-list'), main.length ? main : wait(label === '0 个' ? '72 小时内没有可回看的对话'
-      : label ? '暂时只读到数量' : recentState?.warming ? U.waitWord : U.collectionText()));
+      : label ? '暂时只读到数量' : recentState?.warming ? U.waitWord : listGap(recentState, recentState?.data)));
     U.list($('recent-rest'), []);
     U.html($('recent-note'), esc([label && readAt(at), total != null && total > count ? `已列出 ${count} 个` : ''].filter(Boolean).join(' · ')) + (pages.get('')?.hidden ? ` ${U.hiddenMore?.(pages.get('').hidden, '场', pages.get('').hidden_what || '对话') || ''}` : ''));
     $('recent-next').hidden = nextRecentCursor() == null; U.html($('recent-next'), '继续读 ›');
@@ -938,7 +939,7 @@
   }
   // M915 设计第 10 节：整页只有一个时刻。四栏在时，顶栏“HH:MM 读到”和页头“截至”都用四栏那一次读到的时刻（board.as_of）；
   // 断线、暂停公开时照旧由顶栏自己说“最后一份”
-  let headerState = null;
+  let headerState = null, activeListState = null;
   const setBar = (s = headerState) => {
     if (!s) return;
     headerState = s;
@@ -948,7 +949,7 @@
   window.LiveHeader.watch(null, { phase(s) { if (!listWithdrawal && !homeChats && !activeChats) { heroRead.set(s); activeRead.set(s); } }, data(d, meta) {
     readViewer(meta); const draw = () => {
       homeChats = d?.chats || null; headerVisitorAt = meta.visitorAt; homeSources = { data: homeChats, viewer }; drawSources(); homeAt = meta.at;
-      if (!homeChats && !activeChats && !boardOf() && d?.q !== 'warming' && d != null) { missing(U.collectionText()); heroRead.done(false); activeRead.done(false); }
+      if (!homeChats && !activeChats && !boardOf() && d?.q !== 'warming' && d != null) { missing(listGap(activeListState || meta, activeListState?.data || d)); heroRead.done(false); activeRead.done(false); }
       render(homeChats, meta.at); renderRecent();
     };
     if (first) draw(); else U.anchor(draw); if (d?.chats) first = false; L.lightUp([$('hero'), $('active'), $('recent'), $('notices')]);
@@ -977,6 +978,7 @@
     if (s.meta?.viewer?.kind === viewer) statLinks();
   } });
   window.Live.watch('chats', null, { phase(s) { if (!listWithdrawal && !boardOf() && !activeChats && !homeChats?.active) activeRead.set(s); }, data(d, meta) {
+    activeListState = meta;
     readViewer(meta);
     if (d && d.q !== 'warming') activeIdleSeconds = idleSeconds(d);
     if (d) listWithdrawal = '';
@@ -990,6 +992,7 @@
     if (homeChats || activeChats || baseBoard) U.anchor(() => { render(homeChats, activeAt); if (!recentUsable) renderRecent(); });
     L.lightUp([$('active')]);
   }, link(s) {
+    activeListState = s;
     const message = withdrawal(s, '对话列表');
     if (message && !listWithdrawal) {
       listWithdrawal = message;
@@ -1010,6 +1013,7 @@
       render(homeChats, homeAt); renderRecent();
     }
     if (listWithdrawal) return;
+    if (s.data && !s.warming && !homeChats && !activeChats && !boardOf()) { missing(listGap(s, s.data)); heroRead.done(false); activeRead.done(false); }
     if (!s.data && (s.offline || s.meta?.status >= 400 || ['none', 'gone'].includes(s.phase))) drawPins(null, null, loadingPhase(s));
     else if (!$('chat-pins').hidden && s.offline !== pinsOffline) drawPins(baseBoard, s.data, loadingPhase(s));
     pinsOffline = s.offline;
@@ -1039,7 +1043,7 @@
       renderStats(null, message); redrawRecent(); return;
     }
     const offlineChanged = !!previous?.offline !== !!s.offline;
-    if (withdrawal(previous) && s.data) redrawRecent();
+    if (s.data && (withdrawal(previous) || !recentUsable && s.nextAt !== previous?.nextAt)) redrawRecent();
     if (offlineChanged && s.data?.stats) renderStats(s.data.stats);
     if (!s.offline && !loadingPhase(s) && [404, 503].includes(s.meta?.status) && !s.data) { if (!listWithdrawal && !activeChats && (!homeChats || homeChats.q === 'unknown')) { missing(U.againWord, true); heroRead.done(); activeRead.done(); } renderStats(null, '对话统计' + U.againWord); redrawRecent(); }
     if (s.offline) { if (!recentUsable) renderStats(lastStats); if (homeChats || activeChats || boardOf()) render(homeChats, homeAt); else missing(U.collectionText()); redrawRecent(); }

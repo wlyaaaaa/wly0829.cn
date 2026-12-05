@@ -1,15 +1,17 @@
 (() => {
   'use strict';
-  const V = window.LiveViz, C = window.LiveChart, D = window.LiveDetail, S = window.LiveStat, sync = C.sync();
+  const U = window.LiveUI, V = window.LiveViz, C = window.LiveChart, D = window.LiveDetail, S = window.LiveStat, sync = C.sync();
   const off = () => !!window.LiveUI.offline?.();
   const phrase = (value, format) => value && typeof value === 'object' ? value : format(value);
   // 程序名用电脑页已在用的叫法（Python、Google Chrome 这类），原始进程名不直接上页。
   const pname = value => window.LiveUI.programName?.(value) ?? value;
   const lineLabel = label => typeof label === 'string' ? label.replace(/^(均值|峰值)\s*·\s*(.+)$/, (_, kind, name) => `${kind} · ${pname(name)}`) : label;
-  const hues = ['teal', 'violet', 'pink', 'blue'], fmt = (v, u) => C.value(v, u) ?? (off() ? '' : window.LiveUI.collectionText());
-  const read = (r, key, unit) => S.text(r, key, (v) => fmt(v, unit));
+  const hues = ['teal', 'violet', 'pink', 'blue'], fmt = (v, u) => C.value(v, u) ?? unread();
+  const read = (r, key, unit) => { const text = S.text(r, key, (v) => fmt(v, unit)); return r?.[key] == null && U.isWait(text) ? unread('', r) : text; };
   const seriesText = (s, unit) => { const value = s?.points?.at(-1)?.[1]; return value == null ? (off() ? '' : window.LiveUI.collectionText(s?.label || '', s)) : S.text(s, 'points', () => fmt(value, unit)); };
-  let data = null;
+  let data = null, appRead;
+  const unread = (label = '', block) => off() ? '' : !data || block?.state === 'computing' ? U.waitWord
+    : [label, U.waitMissing(appRead?.nextAt, block?.gap || block?.reason, block?.read_error || appRead?.readFailed)].filter(Boolean).join(' · ');
   const join = (parts, separator = ' · ') => parts.filter(Boolean).map(window.LiveUI.sp).join(separator);
   const stamp = (at) => Number.isFinite(Date.parse(at)) ? join([window.LiveUI.date(at), window.LiveUI.time(at)], ' ') : '';
   const part = (label, r, key, unit) => off() && r?.[key] == null ? '' : `${label} ${read(r, key, unit)}`;
@@ -39,14 +41,14 @@
     const sampled = stamp(r.last_sample_at);
     return { ...base(r), text: part('CPU', r, 'cpu', '%'), sub: join([identity, sampled && `最后采样 ${sampled}`,
       metrics(r, '平均内存', data?.blocks?.background?.vram?.state !== 'unavailable' && r.vram != null),
-      rankPart('磁盘', r, 'io_rate', 'B/s'), rankPart('网络', r, 'network_rate', 'B/s'), r.signature ?? (off() ? '' : window.LiveUI.collectionText('签名'))]) };
+      rankPart('磁盘', r, 'io_rate', 'B/s'), rankPart('网络', r, 'network_rate', 'B/s'), r.signature ?? unread('签名', r)]) };
   }
   const rows = {
     top: topRow,
     io: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.write, text: off() && r.write == null ? '' : `写 ${fmt(r.write, 'GB')}`, hue: V.categoryHues[r.category] || 'stone', sub: join([part('读', r, 'read', 'GB'), join([part('读速', r, 'read_rate', 'B/s'), part('写速', r, 'write_rate', 'B/s')], ' / '), part('每秒读写', r, 'iops', '次')]) }),
     network: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.total, text: fmt(r.total, 'GB'), hue: V.categoryHues[r.category] || 'stone', sub: join([join([part('发送', r, 'send_rate', 'B/s'), part('接收', r, 'receive_rate', 'B/s')], ' / '), part('最大连接', r, 'connections', '个')]) }),
-    threads: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.threads, text: r.threads == null ? (off() ? '' : window.LiveUI.collectionText('线程数', r)) : `${fmt(r.threads, '个')}线程`, hue: V.categoryHues[r.category] || 'stone', sub: join([part('峰值', r, 'threads_peak', '个'), r.affinity == null ? (off() ? '' : window.LiveUI.collectionText("CPU 亲和性")) : /^全核/.test(window.LiveUI.sp(r.affinity)) ? '' : r.affinity, shared(r), part('专用', r, 'vram', 'GB')]) }),
-    leaks: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.memory_growth, text: r.memory_growth == null ? (off() ? '' : window.LiveUI.collectionText()) : `内存 +${fmt(r.memory_growth, 'GB')}`, hue: V.categoryHues[r.category] || 'stone', sub: join([off() && (r.memory_start == null || r.memory_end == null) ? '' : memoryRange(r, 'memory'), off() && (r.vram_start == null || r.vram_end == null) ? '' : `显存 ${memoryRange(r, 'vram')}`]) }),
+    threads: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.threads, text: r.threads == null ? (off() ? '' : part('线程数', r, 'threads', '个')) : `${fmt(r.threads, '个')}线程`, hue: V.categoryHues[r.category] || 'stone', sub: join([part('峰值', r, 'threads_peak', '个'), r.affinity == null ? unread('CPU 亲和性', r) : /^全核/.test(window.LiveUI.sp(r.affinity)) ? '' : r.affinity, shared(r), part('专用', r, 'vram', 'GB')]) }),
+    leaks: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.memory_growth, text: r.memory_growth == null ? unread('', r) : `内存 +${fmt(r.memory_growth, 'GB')}`, hue: V.categoryHues[r.category] || 'stone', sub: join([off() && (r.memory_start == null || r.memory_end == null) ? '' : memoryRange(r, 'memory'), off() && (r.vram_start == null || r.vram_end == null) ? '' : `显存 ${memoryRange(r, 'vram')}`]) }),
   };
   function rankRows(key, list) {
     const names = new Map(), seen = new Map();
@@ -155,7 +157,7 @@
       const list = keys.map((k, i) => ({ key: k, label: ['前台和后台怎样分资源', '应用 CPU 趋势', '应用内存趋势'][i], lines: all.filter((s) => s.id.startsWith(`${k}:`)).map((s) => ({ id: s.id, label: lineLabel(s.label), hue: s.hue })), unit: k === 'memory' ? 'GB' : '%', on: k === selected }));
       const picked = list.find((x) => x.key === selected);
       chart.show(picked.lines.map((s) => s.id), { title: picked.label, unit: picked.unit, floor: 0 });
-      if (payload) chart.set(payload); else chart.wait(off() ? '这块没存下来，连上后补上。' : window.LiveUI.collectionText());
+      if (payload) chart.set(payload); else chart.wait(off() ? U.offlineCardText() : unread('', data?.blocks?.[selected]));
       cells.set(list.filter((c) => c.key !== 'contention').map((c) => ({ ...c, text: trendReading(appPack(data?.[c.key]), c.unit) })), payload);
       el.querySelector('.apps-trend-back').setAttribute('aria-pressed', String(selected === 'contention'));
     }
@@ -233,7 +235,7 @@
     const title = pname(d?.hangs?.rows?.find(r => String(r.key) === key)?.label || '');
     const period = hangPeriod(d, row), range = period ? `<p class="use-note">记录时段 ${U.esc(period)}</p>` : '';
     const list = rows => rows.map(s => { const at = new Date(s.start * 1000).toISOString(); return `<p class="use-note">${U.esc(U.date(at))} ${U.esc(U.time(at))} · 无响应 ${U.esc(fmt(s.end-s.start,'s'))}</p>`; }).join('');
-    return `<h3 class="use-two__k">${U.fieldHtml(title, { name: '程序' })}的无响应记录</h3>${range}${!row?.spans ? U.collectionText('事件') : !spans.length ? '<p class="use-note">这段时间没有无响应记录</p>' : list(spans.slice(0,5)) + (spans.length > 5 ? `<details data-fold-count="${spans.length - 5}"><summary class="more">展开（还有 ${spans.length-5} 条）</summary>${list(spans.slice(5))}</details>` : '')}`;
+    return `<h3 class="use-two__k">${U.fieldHtml(title, { name: '程序' })}的无响应记录</h3>${range}${!row?.spans ? U.fieldHtml(unread('事件', row || d?.hangs)) : !spans.length ? '<p class="use-note">这段时间没有无响应记录</p>' : list(spans.slice(0,5)) + (spans.length > 5 ? `<details data-fold-count="${spans.length - 5}"><summary class="more">展开（还有 ${spans.length-5} 条）</summary>${list(spans.slice(5))}</details>` : '')}`;
   }
   const figure = (key, label, value, unit) => ({ key, label, value, unit });
   const leader = (key, fields) => fields.map(([k, label, unit], i) => S.figure(figure(k, !i && ['top', 'io'].includes(key) && data?.[key]?.[0]?.name ? phrase(pname(data[key][0].name), value => `${value} · ${label}`) : label, data?.[key]?.[0]?.[k], unit), data?.[key]?.[0], k));
@@ -253,7 +255,7 @@
     hero.querySelector('[data-part="count"]').hidden = true;
     const cpu = data?.contention?.series?.find((s) => s.id === 'fg_cpu');
     const U = window.LiveUI, head = hero.querySelector('[data-part="head"]'), note = hero.querySelector('[data-part="note"]'), n = hangCount(data);
-    const cpuText = cpu?.points?.at(-1)?.[1] == null ? (off() ? '' : U.collectionText('前台 CPU 占用')) : `前台 CPU 占用 ${seriesText(cpu, '%')}`;
+    const cpuText = cpu?.points?.at(-1)?.[1] == null ? unread('前台 CPU 占用', data?.contention) : `前台 CPU 占用 ${seriesText(cpu, '%')}`;
     const lower = S.partial(data?.hangs, 'rows') || S.partial(data?.hangs?.data, 'rows') || Object.values(data?.hangs?.data?.rows || {}).some((r) => S.partial(r, 'spans'));
     const block = data?.blocks?.hangs ?? data?.hangs;
     const cutoff = n > 0 && window.LiveUI.olderNote(block?.at ?? block?.window?.to, block);
@@ -272,7 +274,8 @@
   }
   const boardHost = document.getElementById('board');
   const board = V.board(boardHost, { key: 'apps', sync, onCount: headline });
-  D.mount({ resource: 'computer/apps', board, merge, render(d) {
+  D.mount({ resource: 'computer/apps', board, merge, render(d, state) {
+    appRead = state;
     data = d = d && { ...d, io: d.io?.slice().sort((a, b) => (b.write ?? -1) - (a.write ?? -1)),
       background: d.blocks?.background?.sort ? d.background : d.background?.slice().sort((a, b) => backgroundScore(b) - backgroundScore(a)) };
     const lead = (key) => d?.[key]?.[0]?.name ? phrase(pname(d[key][0].name), value => `排在最前的是 ${value}`) : Array.isArray(d?.[key]) ? '这段时间没采到' : '';
