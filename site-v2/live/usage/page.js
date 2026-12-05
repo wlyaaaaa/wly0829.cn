@@ -28,7 +28,8 @@
   const catHue = (c) => V.categoryHues[c] || 'stone';
   const dur = V.dur;
   const YEAR_UNAVAILABLE = '近一年的统计' + U.againWord;
-  const missing = () => U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText();
+  const missing = (block, d = usage) => U.offline?.() ? U.offlineCardText() : !d || block?.state === 'computing' ? U.waitWord
+    : U.waitMissing(usageRead?.nextAt, block?.gap || block?.reason, block?.read_error || usageRead?.readFailed);
   const read = (o, key, format = dur) => S.text(o, key, format);
   const lowerRows = (rows, key) => rows?.some((row) => S.partial(row, key));
   const clock = (iso) => U.time(iso);
@@ -73,7 +74,7 @@
     return `${old ? '上次记录' : '记录到'} ${clock(iso)}`;
   }
 
-  let viewer = 'public', usage = null, rawUsage = null, at = null, drawnOffline = false;
+  let viewer = 'public', usage = null, rawUsage = null, at = null, usageRead, drawnOffline = false;
   let shownRange = '72h';
   const rangeLabel = (range = shownRange) => rangePicker.querySelector(`[data-range="${range}"]`).textContent;
   const block = (key, host, view, unavailableText) => V.block(host, view, () => usage, key, unavailableText);
@@ -139,7 +140,7 @@
     const active = s?.active != null && `${activeLabel ? `${w} ${activeLabel}` : `${w}用了`} ${read(s, 'active')}`;
     const focus = s?.focus != null && (active || focusLabel) && `${active ? '' : `${w} `}${focusLabel || '专注时间'} ${read(s, 'focus')}`;
     const to = active && sec(d?.window?.to);
-    return [active, focus, Number.isFinite(to) && `数据截至 ${dayTime(to)}`].filter(Boolean).join(' · ') || missing();
+    return [active, focus, Number.isFinite(to) && `数据截至 ${dayTime(to)}`].filter(Boolean).join(' · ') || missing(s || d, d);
   }
   function renderHero(d) {
     const display = ['ok', 'green'].includes(d?.level) ? { ...d, level: undefined } : d;
@@ -414,7 +415,7 @@
           if (!lowerRows(usage?.categories, 'seconds')) return;
           shareHost.querySelectorAll('.vz-share__row').forEach((el) => { const c = usage.categories.find((c) => c.id === el.dataset.id); U.html(el.querySelector('.vz-share__v'), U.fieldHtml(read(c, 'seconds'))); el.querySelector('.vz-share__pct').hidden = true; });
           const known = usage.categories.filter((c) => c.seconds != null), total = known.length ? known.reduce((n, c) => n + c.seconds, 0) : null;
-          U.html(shareHost.querySelector('.vz-share__mid'), `<em>${total == null ? (U.offline?.() ? '' : U.collectionText()) : `至少 ${U.fieldHtml(dur(total))}`}</em><span>已读到的时长</span>`);
+          U.html(shareHost.querySelector('.vz-share__mid'), `<em>${total == null ? (U.offline?.() ? '' : esc(missing(usage?.blocks?.categories))) : `至少 ${U.fieldHtml(dur(total))}`}</em><span>已读到的时长</span>`);
         };
         shareHost.addEventListener('pointerover', markShare); shareHost.addEventListener('pointerleave', markShare);
         return { set: () => {
@@ -576,7 +577,7 @@
         } };
       } },
   ];
-  chapters.splice(1, 0, window.UsageUnion.create(() => usage, () => renderBoard(new Set(['union']))));
+  chapters.splice(1, 0, window.UsageUnion.create(() => usage, () => renderBoard(new Set(['union'])), missing));
   let changedChapters = null;
   for (const chapter of chapters) {
     const build = chapter.build;
@@ -806,7 +807,7 @@
 
   function renderTrack(d, rows, longest) {
     const from = sec(d?.focus_window?.from), to = sec(d?.focus_window?.to), day = 86400;
-    if (!d?.focus || !(to > from)) return `<p class="vz-wait">${esc(missing())}</p>`;
+    if (!d?.focus || !(to > from)) return `<p class="vz-wait">${esc(missing(d?.blocks?.focus, d))}</p>`;
     const position = (start, end, midnight) => `left:${(start - midnight) / day * 100}%;width:${(end - start) / day * 100}%`;
     const days = new Map();
     for (let midnight = dayStart(from); midnight < to; midnight += day) {
@@ -888,6 +889,7 @@
       if (!rawUsage && state.data == null && !['none', 'gone'].includes(state.phase)) { heroRead.set(state); board.phase(state); }
     },
     data(raw, meta) {
+      usageRead = meta;
       if (raw || [200, 204].includes(meta.status)) shownRange = usageRange;
       viewer = meta.viewer.kind; rawUsage = receiveUsageHead(raw, meta);
       drawnOffline = !!U.offline?.();
@@ -902,6 +904,7 @@
       if (!lit) { lit = true; requestAnimationFrame(() => Light.lightUp([hero, ...board.cards(), notices])); }
     },
     link(state) {
+      usageRead = state;
       const empty = state.data == null && ['none', 'gone'].includes(state.phase);
       if (empty && shownRange !== usageRange ||
           rawUsage && state.data == null && (state.publicPaused || state.viewer.kind !== viewer)) {

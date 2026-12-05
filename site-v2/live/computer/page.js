@@ -13,8 +13,13 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const offline = () => !!U.offline?.();
-  const missing = () => offline() ? U.offlineCardText() : U.collectionText();
-  const unread = (state = lastState, reason = '') => offline() ? U.offlineCardText() : U.waitMissing(state?.nextAt, reason, state?.readFailed);
+  const unread = (state = lastState, reason = '', failed = state?.readFailed) => offline() ? U.offlineCardText() : U.waitMissing(state?.nextAt, reason, failed);
+  const missing = (d, key) => offline() ? U.offlineCardText() : computer || lastState?.readFailed
+    ? unread(lastState, fieldGap(d, key) || d?.gap || d?.reason, d?.read_error || lastState?.readFailed) : U.waitWord;
+  function fieldGap(d, key) {
+    const gap = d?.missing?.[key];
+    return gap && typeof gap === 'object' ? U.fieldText({ ...gap, text: gap.text || gap.reason }, netViewer) : gap;
+  }
   const publicationRevoked = meta => meta?.status === 503 && meta.withdrawn;
   const publicationNote = name => `${U.fieldText(name) || '这块'}正在更新访客版，稍后自动补上。`;
   const daysText = n => n < 1 ? '不到 1 天' : n < 365 ? `${Math.round(n)} 天` : `${Math.round(n / 365)} 年`;
@@ -37,10 +42,12 @@
     if (failed && !say) { say = document.createElement('p'); say.dataset.unread = ''; say.className = 'computer-chart-end'; card.querySelector('.card__body').append(say); }
     if (say) { say.hidden = !failed; U.html(say, failed ? esc(message) : ''); }
   }
+  const stabilityMissing = (d, key) => unread(stabilityState, key === 'clean_restart' && (fieldGap(d.counts, key) || d.counts?.gap) ||
+    fieldGap(d, key) || key === 'recent' && fieldGap(d, 'events') || d.gap || d.text, d.read_error || stabilityState?.readFailed);
   function stabilityDetails(d) {
     const kinds = { bugcheck: '蓝屏', unexpected_power_loss: '非正常关机', whea_corrected: '硬件纠错', whea_fatal: '致命硬件错误', disk_error: '磁盘错误', clean_restart: '正常重启或关机' };
     const stamp = at => at && typeof at === 'object' ? U.fieldHtml(at, { name: '事件时间' }) : at ? `${U.date(at)} ${U.time(at)}` : '';
-    const rows = ['clean_restart'].map(key => `<div><dt>${kinds[key]}</dt><dd>${d?.counts?.[key] == null ? `<span class="vz-none">${missing()}</span>` : U.fieldHtml(typeof d.counts[key] === 'object' ? d.counts[key] : Stat.text(d.counts[key], '', d.counts, key), { name: kinds[key] })}</dd></div>`).join('');
+    const rows = ['clean_restart'].map(key => `<div><dt>${kinds[key]}</dt><dd>${d?.counts?.[key] == null ? `<span class="vz-none">${esc(stabilityMissing(d, key))}</span>` : U.fieldHtml(typeof d.counts[key] === 'object' ? d.counts[key] : Stat.text(d.counts[key], '', d.counts, key), { name: kinds[key] })}</dd></div>`).join('');
     const recent = (d?.events || d?.recent)?.filter(r => r.kind !== 'clean_restart').sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     // 同一分钟里一模一样的记录合成一行写“× 次数”，和上面时间带的合点一致。
     const merged = list => list.reduce((out, r) => {
@@ -51,10 +58,10 @@
     const list = rows => `<ul class="rows stability-events">${U.mergePrivateRows(rows, { value: r => r.text, kind: netViewer }).map(r => r.private_count ? `<li class="row">${U.privateSummary(r.private_count, { unit: '条' })}</li>` : `<li class="row"><div class="row__text"><p class="row__main">${U.fieldHtml(typeof r.text === 'object' ? r.text : sp(r.text || kinds[r.kind] || '').replaceAll('磁盘错误记录', '磁盘错误'), { name: '异常事件' })}${r.times > 1 ? ` <span class="stability-times">× ${r.times}</span>` : ''}</p><p class="row__sub"><time>${stamp(r.at)}</time></p></div></li>`).join('')}</ul>`;
     const note = U.olderNote?.(d?.at, d);
     const shown = recent ? merged(recent) : [], rest = shown.slice(5).reduce((n, r) => n + (r.times || 1), 0);
-    return `${window.LiveEvents.render(d)}${note ? `<p class="row__sub">${U.fieldHtml(note, { name: '读数时间' })}</p>` : ''}<dl class="stability-counts">${rows}</dl>${window.DisplayRecovery?.html() || ''}
-      ${Stat.gap(d.counts, 'clean_restart') ? `<p class="row__sub">${U.fieldHtml(Stat.gap(d.counts, 'clean_restart'), { name: '正常重启或关机' })}</p>` : ''}<p class="l2-part">异常事件${recent ? ` · ${U.fieldHtml(Stat.text(recent.length, '条', d, 'events_count'), { name: '事件数量' })}` : ''}</p>${recent == null ? `<p class="row__sub">${missing()}</p>` : recent.length ? list(shown.slice(0, 5)) + (shown.length > 5 ? `<details class="vz-more" data-fold-count="${rest}"><summary class="more"><span class="stability-more">展开（还有 ${rest} 条）</span><span class="stability-less">收起</span> <span class="more__chev">›</span></summary>${list(shown.slice(5))}</details>` : '') : '<p class="row__sub">近 30 天没有异常记录</p>'}`;
+    return `${window.LiveEvents.render(d, () => stabilityMissing(d, 'events'))}${note ? `<p class="row__sub">${U.fieldHtml(note, { name: '读数时间' })}</p>` : ''}<dl class="stability-counts">${rows}</dl>${window.DisplayRecovery?.html() || ''}
+      ${d.counts?.clean_restart != null && Stat.gap(d.counts, 'clean_restart') ? `<p class="row__sub">${U.fieldHtml(Stat.gap(d.counts, 'clean_restart'), { name: '正常重启或关机' })}</p>` : ''}<p class="l2-part">异常事件${recent ? ` · ${U.fieldHtml(Stat.text(recent.length, '条', d, 'events_count'), { name: '事件数量' })}` : ''}</p>${recent == null ? `<p class="row__sub">${esc(stabilityMissing(d, 'recent'))}</p>` : recent.length ? list(shown.slice(0, 5)) + (shown.length > 5 ? `<details class="vz-more" data-fold-count="${rest}"><summary class="more"><span class="stability-more">展开（还有 ${rest} 条）</span><span class="stability-less">收起</span> <span class="more__chev">›</span></summary>${list(shown.slice(5))}</details>` : '') : '<p class="row__sub">近 30 天没有异常记录</p>'}`;
   }
-  let stabilityWatch = null, stabilityDetail = null, stabilityEl = null, recoveryPreview, startStability;
+  let stabilityWatch = null, stabilityDetail = null, stabilityState, stabilityEl = null, recoveryPreview, startStability;
   const stabilityHost = $('stability-title').closest('section');
   stabilityHost.replaceChildren();
   stabilityHost.removeAttribute('aria-labelledby');
@@ -65,7 +72,8 @@
     const counts = [...sp(s?.text).matchAll(/(蓝屏|非正常关机|硬件纠错|致命硬件错误|磁盘错误(?:记录)?)\s*(\d+)\s*次/g)].map(m => `${m[1].replace('磁盘错误记录', '磁盘错误')} ${m[2]} 次`);
     if (stabilityDetail?.counts?.disk_error != null && !counts.some(x => x.startsWith('磁盘错误'))) counts.push(`磁盘错误 ${Stat.text(stabilityDetail.counts.disk_error, '次', stabilityDetail.counts, 'disk_error')}`);
     const stabilityRange = stabilityDetail?.q === 'partial' || s?.q === 'partial' ? '近 30 天内已保留的日志' : '近 30 天';
-    stabilityBoard.set([{ ...(stabilityDetail || s), level: undefined, key: 'stability', name: '台式机稳不稳', line: counts.length ? `${stabilityRange}：${counts.join('、')}` : s?.text || (offline() ? '' : missing()), palette: ['teal', 'violet'],
+    const summary = stabilityDetail ? stabilityMissing(stabilityDetail, 'summary') : stabilityState?.readFailed ? unread(stabilityState) : U.waitWord;
+    stabilityBoard.set([{ ...(stabilityDetail || s), level: undefined, key: 'stability', name: '台式机稳不稳', line: counts.length ? `${stabilityRange}：${counts.join('、')}` : s?.text || (offline() ? '' : summary), palette: ['teal', 'violet'],
       fallbackLoading: !s && !stabilityDetail && offline(),
       figures: [], build(el) {
         stabilityEl = el;
@@ -83,13 +91,27 @@
           if (stabilityWatch !== true) return;
           const href = computer?.stability?.href || 'computer/stability';
           stabilityWatch = window.Live.watch(href.replace(/^.*\/live\/v1\//, '').replace(/^\/__live\//, ''), null, {
-          data(d) {
-            stabilityDetail = d;
-            if (d) { U.html(el, stabilityDetails(d)); recoveryPreview.hidden = true; read.done(); }
-            renderStability();
+          phase(st) {
+            if (!st.data && !st.offline && !st.readFailed) read.set(st);
           },
-          phase(st) { if (st.data == null) { if (st.offline) { read.done(false); el.textContent = computer?.stability ? missing() : ''; } else read.set(st); } },
-          link(st) { if (st.data == null && st.phase === 'none') { el.textContent = missing(); read.done(); } U.blockNote(el, st); },
+          link(st) {
+            const prev = stabilityState;
+            stabilityState = st;
+            stabilityDetail = st.data;
+            if (st.data !== prev?.data || st.nextAt !== prev?.nextAt || st.offline !== prev?.offline || st.readFailed !== prev?.readFailed) {
+              if (st.data) { U.html(el, stabilityDetails(st.data)); recoveryPreview.hidden = true; read.done(); }
+              else if (st.publicPaused || st.meta?.withdrawn) {
+                U.html(el, esc(st.text));
+                read.done(false);
+              } else if (st.readFailed && !st.offline && computer?.stability?.text) read.set(st);
+              else if (prev?.data || st.offline || st.readFailed) {
+                U.html(el, st.offline && computer?.stability?.text ? esc(U.offlineCardText()) : '');
+                read.done(false);
+              }
+              renderStability();
+            }
+            U.blockNote(el, st);
+          },
           });
           watchDisplayRecovery(computer?.display_recovery?.href);
         };
@@ -256,13 +278,13 @@
     'Generic PnP Monitor': '通用显示器', 'VDD by MTT': '虚拟显示器（VDD by MTT）',
   })[value] || value : value;
   function hostText(id, m) {
-    if (m?.value == null) return missing();
+    if (m?.value == null) return m?.q === 'warming' ? U.waitWord : missing(m, 'value');
     if (typeof m.value === 'object' && !Array.isArray(m.value)) return m.value;
-    if (id === 'os-update') return ({ reboot_required: '装好了，等重启', updates_pending: m.pending == null ? '有没装的' : `有 ${m.pending} 个没装`, ok: '都装好了' })[m.value] || U.collectionText();
+    if (id === 'os-update') return ({ reboot_required: '装好了，等重启', updates_pending: m.pending == null ? '有没装的' : `有 ${m.pending} 个没装`, ok: '都装好了' })[m.value] || missing(m, 'value');
     if (id === 'displays') return m.value.length ? m.value.map(d => [
       sp(screenName(d.name)), window.ComputerDraw10.screenReading(d, v => U.fieldText(v, netViewer), true), d.primary === true && '主屏',
     ].filter(Boolean).join(' · ')).join('；') : m.q === 'ok' && !m.read_error ? '没有检测到屏幕' : U.collectionText('屏幕', m);
-    if (id === 'net') return m.value === 'wired' ? '有线' : m.value === 'wireless' ? `无线${m.ssid ? ` · ${m.ssid}` : ''}` : U.collectionText();
+    if (id === 'net') return m.value === 'wired' ? '有线' : m.value === 'wireless' ? `无线${m.ssid ? ` · ${m.ssid}` : ''}` : missing(m, 'value');
     return m.value;
   }
   // 笔记本在不在线只看连接那组（state、availability）；电量带自己读到的时间（battery.at），电量本身旧了或笔记本这会儿读不到时写“上次读到的”。
@@ -676,7 +698,7 @@
     return { set: draw };
   }
 
-  let exits = null, exitsVisitorAt, drawExits = () => {}, exitJump = "", exitsSettled = false, exitGuardOld = false;
+  let exits = null, exitsVisitorAt, exitsRead, drawExits = () => {}, exitJump = "", exitsSettled = false, exitGuardOld = false;
   // 各测点怎么测、多少秒内有效都照回包的 probe_method、stale_after 写；没给的不写那一半（M1073）
   const EXIT_PROBES = { https_head: '从台式机发 HTTPS 请求测', residential_https: '从台式机经住宅线路发 HTTPS 请求测' };
   const exitLimit = x => Number.isFinite(x?.stale_after) && x.stale_after > 0 ? x.stale_after : null;
@@ -693,8 +715,9 @@
       const age = ((Date.parse(visitorAt) || Date.now()) - Date.parse(x.at)) / 1000, limit = exitLimit(x);
       const stale = U.isStale(x) || Number.isFinite(age) && (age < 0 || limit != null && age > limit);
       const cutoff = stale && U.staleText({ at: x.at, stale: true });
-      const status = stale ? dated(x.gap, x.at) || cutoff || U.collectionText()
-        : x.ok === true ? (id === 'claude' ? `线路通${x.fixed_ip === false ? '，出口不是固定 IP' : ''}` : '通') : x.ok === false ? `不通${x.since ? ` · 从 ${stampAt(x.since)} 起` : ''}` : U.collectionText();
+      const gap = offline() ? U.offlineCardText() : probing || !exitsSettled && !state ? U.waitWord : U.waitMissing(exitsRead?.nextAt, x.gap, x.read_error || exitsRead?.readFailed);
+      const status = stale ? dated(x.gap, x.at) || cutoff || gap
+        : x.ok === true ? (id === 'claude' ? `线路通${x.fixed_ip === false ? '，出口不是固定 IP' : ''}` : '通') : x.ok === false ? `不通${x.since ? ` · 从 ${stampAt(x.since)} 起` : ''}` : gap;
       const note = stale ? [id === 'claude' && x.gap && cutoff, probing && '正在测…', exitBasis(x)].filter(Boolean).join(' · ')
         : x.ms && typeof x.ms === 'object' ? x.ms : id === 'claude' && x.ok == null ? exitBasis(x) : [x.ms != null && (x.ms >= 1000 ? `${Number((x.ms / 1000).toFixed(x.ms < 10000 ? 2 : 1))} 秒` : `${Math.round(x.ms)} ms`), x.at && `${stampAt(x.at)} 核验`, probing && '正在测…', id === 'claude' && x.fixed_ip === true && '出口是固定 IP ✓', exitBasis(x)].filter(Boolean).join(' · ');
       return { id, name: names[id] || [x.label, x.name, x.title, x.text].find(v => sp(v) && !/^(?:没有记录|这一项)$/.test(sp(v))) || id, lamp: U.status(stale ? { level: 'gray' } : x, { small: true }).lamp, status, note };
@@ -767,7 +790,7 @@
       if (!guard.hidden) U.html(guard, exitGuard(reading?.guard, saved === undefined ? exitsVisitorAt : null), false);
       U.html(el.querySelector('[data-draw10-network]'), window.ComputerDraw10?.network(computer, netViewer, computerVisitorAt, lastState) || '');
       const rows = exitRows(reading?.items || computer?.exits, reading?.state,
-        reading?.items ? saved === undefined ? exitsVisitorAt : null : computerVisitorAt).filter(r => !offline() || !['还没读到', '没有记录'].includes(r.status));
+        reading?.items ? saved === undefined ? exitsVisitorAt : null : computerVisitorAt).filter(r => !offline() || !['还没读到', '没有记录', U.offlineCardText()].includes(r.status));
       // 块已经说没存下来，下面不再列一串“没有记录”（r83 返修第二轮）。
       el.querySelector('.vz-exits').hidden = offline() && !rows.length;
       U.html(el.querySelector('[data-host-readings]'), hostRows('network'));
@@ -1149,7 +1172,7 @@
       const own = readingStamp(sampledAt(up)), whole = readingStamp(savedComputerAt);
       return `${own && own !== whole ? `开机时长 ${own} 读到` : `${own || whole} 记录`} · 当时已开机 ${Stat.text(up.value, up.unit, up)}`;
     }
-    return up?.value && typeof up.value === 'object' ? up.value : up?.value != null ? `${Stat.text(up.value, up.unit, up)} · 连续开机${Stat.gap(up) ? ` · ${Stat.gap(up)}` : ''}` : tagText('cpu') || (offline() ? '电脑' : U.collectionText());
+    return up?.value && typeof up.value === 'object' ? up.value : up?.value != null ? `${Stat.text(up.value, up.unit, up)} · 连续开机${Stat.gap(up) ? ` · ${Stat.gap(up)}` : ''}` : tagText('cpu') || (offline() ? '电脑' : missing(up, 'value'));
   }
   // 首卡说明和窄窗的画上浮签只在词与词之间换行：词、时刻、数和单位各自连在一起，分隔点跟着前一个词、不落到行首（M1172、M1540）
   const heroSeg = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
@@ -1413,7 +1436,7 @@
 
   const PC = { main: 'main', secondary: 'sub', secondary_laptop: 'sub' };   // 连接电脑页上的哪一台
   const DEV_NAME = { main: '台式机', secondary: '笔记本', secondary_laptop: '笔记本', phone: '手机' };
-    const DEV_STATE = { online: '在线', offline: '连不上', unknown: U.collectionText() };
+  const DEV_STATE = { online: '在线', offline: '连不上' };
   const hardwarePane = $('desktop-config');
   const hardwareToggle = () => hero.querySelector('[data-desktop-config-toggle]');
   hero.addEventListener('click', (event) => {
@@ -1477,7 +1500,7 @@
     U.html(part('devs'), list.filter(x => !offline() || ['online', 'offline'].includes(x.state) || hasHardware(x) || laptopUnavailable(x)).map((x) => {
       // 页面连不上时台式机不写“在线”（那是断开前的旧状态，和顶上“连不上电脑”打架），用现成的“连不上”（M741）。
       const isLaptop = x.id === 'secondary_laptop';
-      const reported = (isLaptop ? DEV_STATE[x.state] : x.text || DEV_STATE[x.state]) || '';
+      const reported = (isLaptop ? DEV_STATE[x.state] : x.text || DEV_STATE[x.state]) || (x.state === 'unknown' ? missing(x, 'state') : '');
       const disconnected = !isLaptop && offline() && (/^(电脑不在线|不在线)$/.test(x.text || '') || x.id === 'main' && !x.text && x.state === 'online');
       const unavailable = laptopUnavailable(x);
       const state = unavailable || offSinceText(x) || (disconnected ? '连不上' : reported);
@@ -1583,12 +1606,12 @@
     return row ? `<div class="dev-spec computer-mcp-row">${row}</div>` : '';
   }
   function remoteEntries(items, results) {
-    if (!items?.length) return U.offline?.() ? '' : `<span class="dev-spec row__sub">远程入口${U.collectionText()}</span>`;
+    if (!items?.length) return U.offline?.() ? '' : `<span class="dev-spec row__sub">远程入口 · ${esc(missing(computer, 'remote'))}</span>`;
     return items.filter(x => !U.offline?.() || x.state !== 'unknown').map(x => {
       const isMcp = x.id === 'main-mcp' || x.id === 'secondary-mcp';
       // 探过但没探出结果（超时、网络错）时 at 是那次探测的时间：写“这次没探出通不通”，时间写“探测”，不写“没有记录”配“实测”。
       const probed = x.state === 'unknown' && !!readingStamp(x.at);
-      const state = x.state && typeof x.state === 'object' ? x.state : probed ? '这次没探出通不通' : ({ online: isMcp && !x.authenticated_at ? '入口通' : '通', offline: '不通', unknown: U.collectionText() })[x.state] || U.collectionText();
+      const state = x.state && typeof x.state === 'object' ? x.state : probed ? '这次没探出通不通' : ({ online: isMcp && !x.authenticated_at ? '入口通' : '通', offline: '不通' })[x.state] || missing(x, 'state');
       const reading = savedComputerAt && x.state === 'online' ? `上次${state}` : state;
       // 还在等连接状态时，入口名后面只放一条细条，下面不再另写一遍（QA 2026-12-05）。
       const waiting = U.isWait(reading);
@@ -1602,7 +1625,7 @@
       // MCP 接口本身只认 AI 客户端，浏览器打开是一页 405；“MCP 地址”改去连接电脑页，那里写着地址和怎么连。
       const mcpPage = isMcp && !localLink && route(`/mcp/?pc=${x.id === 'secondary-mcp' ? 'sub' : 'main'}`);
       const label = localLink ? '连接电脑 ›' : isMcp ? 'MCP 地址和连法 ›' : href;
-      const link = href && (netViewer === 'owner' || x.visibility !== 'owner') ? `<a class="more" href="${esc(mcpPage || href)}" data-needs-pc>${esc(label)}</a>` : note || (x.href || !waiting ? U.fieldHtml(x.href || U.collectionText(), { name: '连接地址' }) : '');
+      const link = href && (netViewer === 'owner' || x.visibility !== 'owner') ? `<a class="more" href="${esc(mcpPage || href)}" data-needs-pc>${esc(label)}</a>` : note || (x.href || ['online', 'offline'].includes(x.state) || probed ? U.fieldHtml(x.href || missing(x, 'href'), { name: '连接地址' }) : '');
       const main = x.id === 'main-mcp';
       const observation = isMcp ? [[nameNote, stampText].filter(Boolean).join(' · '), link].filter(Boolean).join(' ')
         : [nameNote, stampText, link].filter(Boolean).join(' · ');
@@ -2014,6 +2037,7 @@
     }, (d, meta) => { exits = d; exitsVisitorAt = meta?.visitorAt; if (!computer) refresh(); drawExits(); }, active);
     if (!active()) return;
     exitsSettled = true;
+    exitsRead = result;
     exitGuardOld = !result?.data || result.meta?.source === 'copy' || result.meta?.status >= 400;
     drawExits();
   };

@@ -57,27 +57,29 @@
     const diff = c.current.active - c.before.active;
     return `电脑${current}比${previous}${diff === 0 ? '用得一样久' : `${diff > 0 ? '多' : '少'}用了 ${dur(Math.abs(diff))}`}（${current} ${period(c.window)}；${previous} ${period(c.before_window)}）。`;
   }
-  function create(getUsage, refresh) {
+  function create(getUsage, refresh, missing) {
     const U = window.LiveUI, V = window.LiveViz;
-    let phone = null, started = false;
+    let phone = null, phoneRead, started = false;
     return { key: 'union', name: '电脑或手机在用的时间', palette: ['teal', 'teal'], line: () => '',
       build(el) {
         el.innerHTML = '<div class="use-union-values" data-union-values></div><div data-union-track></div><p class="use-note" data-union-note></p><p class="use-note" data-union-comparison></p>';
         const track = V.timeline(el.querySelector('[data-union-track]'), { rows: [{ key: 'union', label: '去掉重叠', short: '去掉重叠' }] });
         const set = () => {
           const result = combine(getUsage(), phone), available = result?.known > 0;
+          const unread = U.offline?.() ? U.offlineCardText() : result ? '这段没有两边都覆盖的记录' : !getUsage()?.day ? missing(getUsage()?.blocks?.day)
+            : phoneRead?.data || phoneRead?.readFailed ? U.waitMissing(phoneRead.nextAt, phone?.gap, phoneRead.readFailed) : U.waitWord;
           const keepUnits = text => window.LiveWords(text, /\d+ (?:小时|分钟|秒)/g);
-          U.html(el.querySelector('[data-union-values]'), [['total', '去掉重叠后一共'], ['computer', '只用电脑'], ['phone', '只用手机'], ['overlap', '两边同时亮着']].map(([key, label]) => `<div><span>${U.fieldHtml(label)}</span><b>${available ? keepUnits(V.dur(result[key])) : U.fieldHtml(U.offline?.() ? '这块没存下来' : U.collectionText())}</b></div>`).join(''));
+          U.html(el.querySelector('[data-union-values]'), [['total', '去掉重叠后一共'], ['computer', '只用电脑'], ['phone', '只用手机'], ['overlap', '两边同时亮着']].map(([key, label]) => `<div><span>${U.fieldHtml(label)}</span><b>${available ? keepUnits(V.dur(result[key])) : U.fieldHtml(unread)}</b></div>`).join(''));
           track.set(available ? { states: [{ id: 'computer', label: '只用电脑', hue: 'teal' }, { id: 'phone', label: '只用手机', hue: 'violet' }, { id: 'both', label: '两边同时亮着', hue: '#00A650' }], rows: { union: result } } : null);
           const note = '近 24 小时（手机的时间带只记这么长）。只合计两边都有记录的时段；电脑按在用状态，手机按亮屏，亮屏不代表一直在操作。';
           U.html(el.querySelector('[data-union-note]'), keepUnits(`${note}${gapText(result, V.dur)}`));
-          U.html(el.querySelector('[data-union-comparison]'), keepUnits(comparisonText(getUsage()?.comparison, V.dur, U.offline?.() ? '这块没存下来' : U.collectionText())));
+          U.html(el.querySelector('[data-union-comparison]'), keepUnits(U.esc(comparisonText(getUsage()?.comparison, V.dur, missing()))));
         };
         if (!started) {
           started = true;
           window.Live.watch('phone/charts', { group: 'usage', range: '24h' }, {
             data(data, meta) { phone = meta.source === 'fixture' && data?.ranges ? data.ranges['24h'] : data; refresh(); },
-            phase(state) { if (state.data == null && ['none', 'gone'].includes(state.phase)) { phone = null; set(); } },
+            link(state) { phoneRead = state; if (!state.data) phone = null; set(); },
           });
         }
         return { set };

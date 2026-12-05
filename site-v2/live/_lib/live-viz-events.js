@@ -2,12 +2,12 @@
 (() => {
   const kinds = { bugcheck: ['蓝屏', '#c57691'], whea_corrected: ['硬件纠错', '#bf9354'], whea_fatal: ['致命硬件错误', '#c57691'], unexpected_power_loss: ['非正常关机', '#8c80bb'], disk_error: ['磁盘错误', '#629db8'] };
   window.LiveEvents = {
-    render(d) {
+    render(d, missing) {
       const U = window.LiveUI, esc = U.esc;
       const complete = Array.isArray(d?.events) && !!d.events_from && !!d.events_to;
       const rows = Array.isArray(d?.events) ? d.events : d?.recent;
       const end = Date.parse(d?.events_to || d?.at), start = Date.parse(d?.events_from) || end - 30 * 86400000;
-      if (!Array.isArray(rows) || !Number.isFinite(end) || !(end > start) || U.offline?.() && !complete && !rows.length) return `<p class="row__sub">${U.offline?.() ? '这块没存下来，连上后补上。' : window.LiveUI.collectionText("事件时间带")}</p>`;
+      if (!Array.isArray(rows) || !Number.isFinite(end) || !(end > start) || U.offline?.() && !complete && !rows.length) return `<p class="row__sub">${U.offline?.() ? esc(missing()) : '事件时间带 · ' + esc(missing())}</p>`;
       const stamp = at => `${U.date(at)} ${U.time(at)}`;
       const weeks = [];
       for (let t = start + 7 * 86400000; t < end; t += 7 * 86400000) weeks.push({ x: 100 * (t - start) / (end - start), date: U.date(new Date(t).toISOString()) });
@@ -37,7 +37,7 @@
           return `<button type="button" class="computer-events__dot${position <= 50 ? ' computer-events__dot--left' : ''}"${group.count > 1 ? ` data-count="×${group.count}"` : ''} style="left:${position}%;--event-color:${hue}" aria-label="${esc(text)}"><span>${esc(text)}</span></button>`;
         }).join('')}</div><small>${window.ComputerStat?.partial(d, 'events_count') ? '至少 ' : complete ? '' : '已读 '}${points.length} 次</small></div>`;
       }).join('');
-      const title = complete ? '事件时间带' : U.offline?.() ? '最近记录' : U.collectionText("最近记录 · 30 天完整事件");
+      const title = complete ? '事件时间带' : U.offline?.() ? '最近记录' : '最近记录 · 30 天完整事件 · ' + esc(missing());
       return `<section class="computer-events" aria-label="台式机事件时间带"><p class="row__sub">${title}${grouped ? ' · 时间相近的同类记录合在一个点' : ''}</p>${tracks}<div class="computer-events__weeks">${weeks.map(w => `<span style="left:${w.x}%">${w.date}</span>`).join('')}</div><div class="computer-events__axis"><span>${stamp(new Date(start).toISOString())}</span><span>${stamp(new Date(end).toISOString())} 北京时间</span></div></section>`;
     },
   };

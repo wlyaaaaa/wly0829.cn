@@ -527,7 +527,7 @@
     const missingTotal=!validCount(totals.total);
     headline=missingTotal?'近 24 小时的发送总数待汇总'
       :totals.total===0?`近 24 小时${dayEnd}没有给${you()}发提醒`
-      :`近 24 小时${dayEnd}给${you()}发了 ${countText(totalSource,'total',totals.total)} 次提醒${multi} · ${perChannel||(allArrived?'全部到了':`到了 ${validCount(totals.sent)?countText(totalSource,'sent',totals.sent):U.collectionText()} 次`)}`;
+      :`近 24 小时${dayEnd}给${you()}发了 ${countText(totalSource,'total',totals.total)} 次提醒${multi} · ${perChannel||(allArrived?'全部到了':validCount(totals.sent)?`到了 ${countText(totalSource,'sent',totals.sent)} 次`:`已到次数：${U.offline?.()?U.offlineCardText():U.waitMissing(readState?.nextAt,totalSource?.missing?.sent?.text,readState?.readFailed)}`)}`;
     const row=all[0];
     const gaps=d.coverage?.gaps||[],failed=d.read_error??(gaps.some(g=>g.reason==='log_unavailable')||/打不开|读取失败|读取超时/.test(provided(d.gap)||''));
     const sourceAt=Object.hasOwn(d,'source_at')?d.source_at:observed?.to??d.coverage?.at??d.at,stale=d.gray_reason==='stale'||d.q==='stale'||d.stale===true||d.state==='stale';
