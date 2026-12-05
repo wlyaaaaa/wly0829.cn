@@ -113,8 +113,10 @@ async function visitorReadout(request, url, headers, instant) {
         !manifest.rules || manifest.rules !== status.rules || !Array.isArray(manifest.generations)) return null;
     const selected = pinned ? manifest.generations.find(g => g?.id === pinned) : manifest.generations[0];
     const at = Date.parse(selected?.at);
+    const published = Date.parse(selected?.published_at ?? selected?.at);
     if (!/^[a-f0-9]{32}$/.test(selected?.id || '') ||
-        !Number.isFinite(at) || at > instant || instant-at >= MAX_VISITOR_AGE) return expired();
+        !Number.isFinite(at) || at > instant || !Number.isFinite(published) ||
+        published > instant || instant-published >= MAX_VISITOR_AGE) return expired();
     const file = Object.prototype.hasOwnProperty.call(selected.routes || {}, route) ? selected.routes[route] : null;
     if (!/^[a-f0-9]{64}$/.test(file || '')) return null;
     const etag = '"visitor-' + selected.id + '-' + file + '"';
