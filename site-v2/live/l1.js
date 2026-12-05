@@ -216,32 +216,37 @@
     shown = counts;
     for (const id of Object.keys(cardGroups)) fitCard(id);
   }
-  function measurePreview(card, previews) {
+  function measurePreview(card, width) {
     // 同宽副本走正式的预览显示规则，计入插画最小高度、「还有」换行和折叠提示。
     const clone = card.cloneNode(true), id = card.id, keys = cardGroups[id], heights = new Map();
-    Object.assign(clone.style, { position: 'absolute', visibility: 'hidden', width: getComputedStyle(card).width });
+    Object.assign(clone.style, { position: 'absolute', visibility: 'hidden', width });
     const p = Object.fromEntries([...clone.querySelectorAll('[data-part]')].map(el => [el.dataset.part, el]));
     p.more ??= clone.querySelector('.card__body > a.more');
     if (p['recent-more']) p['recent-more'].open = false;
     card.parentElement.append(clone);
-    previews.push(clone);
-    return counts => {
-      const key = keys.map(key => counts[key]).join(',');
-      if (!heights.has(key)) {
-        fitCard(id, counts, clone, p);
-        if (id === 'chats') sizeChatReplies(clone);
-        heights.set(key, clone.offsetHeight);
-      }
+    const keyOf = counts => keys.map(key => counts[key]).join(',');
+    const fit = counts => fitCard(id, counts, clone, p);
+    const adjust = () => { if (id === 'chats') sizeChatReplies(clone); };
+    const read = counts => heights.set(keyOf(counts), clone.offsetHeight);
+    return { clone, fit, adjust, read, height(counts) {
+      const key = keyOf(counts);
+      if (!heights.has(key)) { fit(counts); adjust(); read(counts); }
       return heights.get(key);
-    };
+    } };
+  }
+  function measureDefaults(previews) {
+    const rounds = Math.max(...previews.map(p => p.cases.length));
+    // 同一轮先摆好各卡，再一起量。每种条数用原样量出的高度来配平。
+    for (let i = 0; i < rounds; i++) {
+      const batch = previews.filter(p => p.cases[i]);
+      for (const p of batch) p.fit(p.cases[i]);
+      for (const p of batch) p.adjust();
+      for (const p of batch) p.read(p.cases[i]);
+    }
   }
   function balanceDesktopCards(gap, allowOverflow, fill) {
     const layout = columns.map(column => [...column.children]), previews = [];
-    const measured = layout.map(items => items.map(card => {
-      if (cardGroups[card.id]) return measurePreview(card, previews);
-      const height = card.offsetHeight;
-      return () => height;
-    }));
+    const sizes = layout.map(items => items.map(card => cardGroups[card.id] ? getComputedStyle(card).width : card.offsetHeight));
     const available = Object.fromEntries(Object.entries(cardGroups).flatMap(([id, keys]) => {
       const groups = previewGroups(cards[id]);
       return keys.map((key, i) => [key, groups[i].length]);
@@ -269,6 +274,21 @@
     // 在线时备份保持定稿的三项预览；断线时沿用原先的伸缩范围。
     const min = key => key === 'active' || key === 'backups' && !lastState?.offline
       ? max(key) : Math.min(available[key], previewRange[key][0]);
+    const options = Object.fromEntries(keys.map(key => {
+      const values = [];
+      for (let n = max(key); n >= min(key); n--) {
+        if (key !== 'autoWaiting' || n === max(key) || n === 0) values.push(n);
+      }
+      return [key, values];
+    }));
+    const measured = layout.map((items, column) => items.map((card, i) => {
+      const size = sizes[column][i], localKeys = cardGroups[card.id];
+      if (!localKeys) return () => size;
+      const probe = measurePreview(card, size);
+      const cases = localKeys.reduce((rows, key) => rows.flatMap(counts => options[key].map(n => ({ ...counts, [key]: n }))), [{}]);
+      previews.push({ ...probe, cases });
+      return probe.height;
+    }));
     const defaults = [];
     let best;
     function searchDefault(index, counts) {
@@ -279,12 +299,10 @@
         return;
       }
       const key = keys[index];
-      for (let n = max(key); n >= min(key); n--) {
-        if (key === 'autoWaiting' && n !== max(key) && n !== 0) continue;
-        searchDefault(index + 1, { ...counts, [key]: n });
-      }
+      for (const n of options[key]) searchDefault(index + 1, { ...counts, [key]: n });
     }
     try {
+      measureDefaults(previews);
       searchDefault(0, {});
       if (!allowOverflow || fits(best)) return best.counts;
       // 从每种默认摆法只给短侧的一张卡加行；按超出的条数逐层找，找到就不试更多。
@@ -314,7 +332,7 @@
       }
       return (aligned || best).counts;
     } finally {
-      previews.forEach(clone => clone.remove());
+      previews.forEach(({ clone }) => clone.remove());
     }
   }
   function applyBalancedCounts(counts, anchor) {

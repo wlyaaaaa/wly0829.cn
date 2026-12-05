@@ -358,14 +358,17 @@
         el.insertAdjacentHTML('afterend', `<p class="phone-computer-gap use-note">${esc(stamp(row.from))} 至 ${esc(stamp(row.to))} ${fh(gap, '缺失原因')}${pcOffline() ? `。${missing}` : ''}</p>`);
         continue;
       }
+      const labels = [];
       for (const [i, [at, state]] of row.spans.entries()) if (data.states[state]?.id === 'unrecorded') {
         const width = (Math.min(row.spans[i + 1]?.[0] ?? to, to) - Math.max(at, from)) / (to - from) * 100;
         if (width <= 8) continue;
-        plot.insertAdjacentHTML('beforeend', `<span class="phone-gap" style="left:${Math.max(0, (at - from) / (to - from) * 100)}%;width:${width}%">这段没记录</span>`);
-        // 这段比字窄就不往带子上硬塞：指着或点这段看提示，图例里有合计（M1546）。宽度变了会重排一遍。
-        const label = plot.lastElementChild;
-        if (label.scrollWidth > label.clientWidth + 1) label.remove();
+        labels.push(`<span class="phone-gap" style="left:${Math.max(0, (at - from) / (to - from) * 100)}%;width:${width}%">这段没记录</span>`);
       }
+      if (!labels.length) continue;
+      plot.insertAdjacentHTML('beforeend', labels.join(''));
+      // 一次量完再撤掉放不下的字，仍可指着或点那段看提示（M1546）。
+      const tooNarrow = [...plot.querySelectorAll('.phone-gap')].filter(label => label.scrollWidth > label.clientWidth + 1);
+      tooNarrow.forEach(label => label.remove());
     }
   }
   function paintRank(host, graph, items, field, unit) {
@@ -1186,6 +1189,11 @@
       U.blockNote(hero.querySelector('.card__body'), s);
     },
   });
+  function refreshCharts(pack) {
+    // 先给下一次卡片刷新换上曲线，不让旧卡再画同一轮。
+    board.data({ ...pack, series: [...packs.values()].flatMap(value => value.series || []) }, false);
+    refresh();
+  }
   function watchCharts(keys = Object.keys(names)) {
     for (const key of keys) {
     const current = generations[key] = (generations[key] || 0) + 1, span = ranges[key] || '24h';
@@ -1205,7 +1213,7 @@
         if (!p || p.q === 'warming') return;
         shownRanges[key] = span;
         chartDone.add(key); packs.set(key, { ...p, viewer: meta.viewer?.kind || 'public', series: (p.series || []).filter(s => s.group === key) });
-        board.data({ ...p, series: [...packs.values()].flatMap(p => p.series || []) }); refresh();
+        refreshCharts(p);
         if (phone) Light.tone(hero, U.status(phone).tone);
       },
       phase(s) {
@@ -1218,7 +1226,7 @@
               s.meta?.status === 403 || window.Live.fallbackResource('phone/charts') !== undefined) {
             shownRanges[key] = span; packs.delete(key);
           }
-          board.data({ series: [...packs.values()].flatMap(p => p.series || []) }); refresh();
+          refreshCharts();
         }
       },
       link(s) { if (current === generations[key]) { chartStates[key] = s; U.blockNote($(`grp-${key}`), s); } },

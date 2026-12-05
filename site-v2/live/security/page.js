@@ -100,22 +100,25 @@
   // 一行：时间、程序名（签名线索和分批读来的多类混排时，原因写在下一行小字），次数（排行前 3 上面的小标签里有，行里也照写，不空着）
   // 线索说明按“、”“，”“：”“ · ”分成几段，折行时整段换到下一行，不从“未知”“7 个”“git-remote-https.exe”这种词中间折开（L1）
   const clueSegs = (t, breaks = /(、|，|：| · )/g) => U.esc(t).replace(breaks, '$1\u0001').split('\u0001').filter(Boolean).map(s => `<span class="security-seg">${s}</span>`).join('');
-  function auditLine(c, source, count, why) {
-    const when = source.window && windowText(source.window, c.unit === '条');
-    return `<li><span class="vz-audit__t">${U.esc(stamp(source.time))}</span><span>${U.esc(U.sp(source.name))}${when && when !== c.period ? `<small class="stat-gap">${U.esc(when)}</small>` : ''}${why ? `<small class="stat-gap security-clue-why">${clueSegs(why)}</small>` : ''}</span><span class="vz-audit__c">${count == null ? '' : `${U.esc(S.text(source, 'count'))} ${c.unit}`}</span></li>`;
+  function auditLine({ unit, period }, source, why) {
+    const when = source.window && windowText(source.window, unit === '条');
+    return `<li><span class="vz-audit__t">${U.esc(stamp(source.time))}</span><span>${U.esc(U.sp(source.name))}${when && when !== period ? `<small class="stat-gap">${U.esc(when)}</small>` : ''}${why ? `<small class="stat-gap security-clue-why">${clueSegs(why)}</small>` : ''}</span><span class="vz-audit__c">${source.count == null ? '' : `${U.esc(S.text(source, 'count'))} ${unit}`}</span></li>`;
   }
   function auditListHtml(id) {
     const list = auditLists.get(id);
     if (!list) return '';
     const page = list.paged && auditPages[list.paged], shown = auditShown.get(id) ?? list.first;
-    const total = page?.rows ? page.total : list.lines.length, left = total - shown;
+    const total = page?.rows ? page.total : list.rows.length, left = total - shown;
     const waiting = page?.rows && page.rows.length < Math.min(total, shown) && !page.failed;
     const button = page?.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? '正在取…'
       : left > AUDIT_STEP ? `再看 ${AUDIT_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : left > 0 ? `再看剩下 ${left} 个 <span class="more__chev">›</span>` : '';
-    return `<ul class="vz-audit__rows">${list.lines.slice(0, shown).join('')}</ul>${button ? `<button class="more" type="button" data-audit-more="${U.esc(id)}"${waiting ? ' disabled' : ''}>${button}</button>` : ''}`;
+    // 列表保留未展示的原记录，只有已经露出的行才格式化日期、原因和次数。
+    const lines = list.rows.slice(0, shown).map(r => auditLine(list, r, list.mixed ? auditCategory(r) : '')).join('');
+    return `<ul class="vz-audit__rows">${lines}</ul>${button ? `<button class="more" type="button" data-audit-more="${U.esc(id)}"${waiting ? ' disabled' : ''}>${button}</button>` : ''}`;
   }
-  function auditGroup(id, note, lines, first, paged = null) {
-    auditLists.set(id, { lines, first, paged });
+  function auditGroup(id, { unit, period }, list) {
+    auditLists.set(id, { ...list, unit, period });
+    const { note } = list;
     return `<li class="security-audit-group" data-audit-id="${U.esc(id)}">${note ? `<p class="vz-note">${U.esc(note)}</p>` : ''}<div data-audit-list>${auditListHtml(id)}</div></li>`;
   }
   // 分批读口：第一批连同下一批一起取（够点一次），以后每点一次先把再下一批取好；换了一批读数（source_at 变了）就从头取
@@ -139,36 +142,32 @@
       if (first) { auditRefresh.forEach(f => f()); return auditFill(key); }
     }
     const host = document.querySelector(`[data-audit-id="${CSS.escape(id)}"] [data-audit-list]`);
-    if (host && auditLists.has(id)) { pagedLines(key); host.innerHTML = auditListHtml(id); }
+    if (host && auditLists.has(id)) { updatePagedRows(key); host.innerHTML = auditListHtml(id); }
   }
   // 分批读来的整份换掉手里的那份（同一批读数里排在前面的也照整份重排）；只有一种原因时原因照旧写在上面，多种混排时写在每行下面
-  function pagedLines(key) {
+  function updatePagedRows(key) {
     const page = auditPages[key], list = auditLists.get(`${key}|*`);
-    if (!page?.rows || !list?.c) return;
-    const c = list.c;
-    const cats = new Set(page.rows.map(auditCategory));
-    list.lines = page.rows.map(r => auditLine(c, r, r.count, key === 'impersonation' || cats.size > 1 ? auditCategory(r) : ''));
-    list.note = cats.size === 1 && key !== 'impersonation' ? [...cats][0] : '';
+    if (page?.rows && list) Object.assign(list, auditRowsFor(key, page.rows));
+  }
+  function auditRowsFor(key, rows) {
+    if (key === 'impersonation') return { rows, note: '', mixed: true };
+    const category = rows.length ? auditCategory(rows[0]) : '';
+    const mixed = rows.some((r, i) => i > 0 && auditCategory(r) !== category);
+    return { rows, note: mixed ? '' : category, mixed };
   }
   function auditRows(c) {
-    const lines = c.rows.map((r, i) => auditLine(c, c.source[i], r.count, c.key === 'impersonation' ? auditCategory(c.source[i]) : ''));
+    const registry = c.key === 'impersonation', id = `${c.key}|*`, first = registry ? 10 : 5;
     if (c.paged) {
-      const id = `${c.key}|*`, cats = new Set(c.source.map(auditCategory)), first = c.key === 'impersonation' ? 10 : 5;
-      const mixed = cats.size > 1 || c.key === 'impersonation';
-      const own = c.rows.map((r, i) => auditLine(c, c.source[i], r.count, mixed ? auditCategory(c.source[i]) : ''));
-      auditLists.set(id, { lines: own, first, paged: c.key, c, note: mixed ? '' : [...cats][0] || '' });
-      pagedLines(c.key);
-      const list = auditLists.get(id);
-      return `<li class="security-audit-group" data-audit-id="${U.esc(id)}">${list.note ? `<p class="vz-note">${U.esc(list.note)}</p>` : ''}<div data-audit-list>${auditListHtml(id)}</div></li>`;
+      return auditGroup(id, c, { first, paged: c.key, ...auditRowsFor(c.key, auditPages[c.key]?.rows ?? c.source) });
     }
-    if (c.key === 'impersonation') return auditGroup(`${c.key}|*`, '', lines, 10);
+    if (registry) return auditGroup(id, c, { first, ...auditRowsFor(c.key, c.source) });
     const groups = new Map();
-    c.rows.forEach((r, i) => {
-      const category = auditCategory(c.source[i]);
+    for (const r of c.source) {
+      const category = auditCategory(r);
       if (!groups.has(category)) groups.set(category, []);
-      groups.get(category).push(lines[i]);
-    });
-    return [...groups].map(([category, rows]) => auditGroup(`${c.key}|${category}`, category, rows, 5)).join('');
+      groups.get(category).push(r);
+    }
+    return [...groups].map(([note, rows]) => auditGroup(`${c.key}|${note}`, c, { rows, first, note })).join('');
   }
   document.addEventListener('click', e => {
     const btn = e.target.closest('[data-audit-more]');
@@ -236,8 +235,7 @@
           const gap = [...new Set(rows.filter(r => r.count == null || S.has(r)).map(r => r.gap || (r.count == null && !U.offline?.() ? U.collectionText('有程序计数') : '')).filter(Boolean))].join('；');
           const badges = top.slice(0, 3);
           ready.push({ ...status, key, paged, name, when: when === common ? '' : when, period: when, unit, scope, detail, count, gap, lower: stats?.at_least === true || rows.some(r => r.count == null || S.partial(r, 'count')), source: rows,
-            top: badges.filter(r => r.count != null || !U.offline?.()).map(r => ({ ...r, text: S.text(r, 'count') })),
-            rows: rows.map(r => ({ name: U.sp(r.name), count: r.count, time: stamp(r.time) })) });
+            top: badges.filter(r => r.count != null || !U.offline?.()).map(r => ({ ...r, text: S.text(r, 'count') })) });
         }
         heading.hidden = !common;
         heading.textContent = common ? `统计时段 ${common}` : '';
