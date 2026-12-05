@@ -360,7 +360,7 @@
       if (it.id === 'video-scaffold' && h?.id === 'films' && typeof scope === 'string') scope = scope.replace(/^已选的 (\d+) 组本地完整长版及各自成片目录；不是全历史或发布总数。.*$/s, '只算这台电脑上存着成片的 $1 部，不是做过的全部片子，也不是发出去的数量。');
       const labelHtml = label ? U.fieldHtml(label, { name: '项目读数', place: 'label', kind: viewer }) : '', labelBody = label ? U.fieldHtml(label, { kind: viewer }) : '';
       const scopeText = scope ? U.fieldHtml(scope, { name: '项目说明', kind: viewer }) : '';
-      const scopeTag = scopeText && !/live-mark--reworded|data-trust-view="private"/.test(scopeText) && U.visitorRewrittenField(h, 'scope', '这个读数的说明', viewer);
+      const scopeTag = scopeText && !scopeText.includes('live-mark--reworded') && !scopeText.includes('data-trust-view="private"') && U.visitorRewrittenField(h, 'scope', '这个读数的说明', viewer);
       const scopeHtml = scope ? `<small class="pj-fig__sub pj-fig__scope" title="${esc(typeof scope === 'string' ? scope : '')}">${dateHtml(scopeText)}${scopeTag ? ` ${scopeTag}` : ''}</small>` : '';
       // 代表数的时刻是“这件事最后一次发生”的：写那一句，不写“读取于”（M769）
       const moment = !marked && window.LiveProjectMoments?.headline(it);
