@@ -156,7 +156,7 @@
     if (pr && (pr.headline || pr.title || pr.text)) {
       const handler = pr.repairing === true ? 'AI 在修' : F(pr.handler_text, '谁在处理');
       const problem = F(pr.headline || pr.title || pr.text, '哪里坏了');
-      return ['warn', `出毛病 —— ${problem}${handler ? `<wbr><span class="au-nobr ak-hero__handler">（${handler}）</span>` : ''}`];
+      return ['warn', `出毛病 —— ${problem}${handler ? `<wbr><span class="au-nobr ak-hero__handler${id === 'auto-repair' ? ' ak-hero__handler--repair' : ''}">（${handler}）</span>` : ''}`];
     }
     if (c.running || st.kind === 'running' || live) return ['run', `正在跑${live && T.stamp(live.startedAt) ? `，${esc(T.clock(live.startedAt))} 起` : ''}${live?.activity ? ` —— ${F(live.activity, '正在干什么')}` : ''}`];
     const waiting = F(st.waiting_for ?? c.waiting_for, '在等什么');

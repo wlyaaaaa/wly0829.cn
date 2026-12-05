@@ -3,6 +3,7 @@
   'use strict';
   const U = window.LiveUI, V = window.LiveViz, C = window.LiveChart, Light = window.LiveLight, { esc, sp } = U;
   const shortDate = U.date;
+  const SIM1_HUE = 'teal';
   U.date = window.LiveChart.date;
   const $ = id => document.getElementById(id), hero = $('hero'), part = k => hero.querySelector(`[data-part="${k}"]`);
   const params = new URLSearchParams(location.search), route = href => href + (params.has('fixture') ? `${href.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
@@ -265,9 +266,9 @@
     if (Array.isArray(s?.timeline?.states) && s.timeline.rows) {
       // 锁屏用自己的颜色：和“没记录”同为石灰色时，点图例“锁屏”带子上看不出哪段亮了。
       // SIM1 跟下面“近 30 天每天流量”同一个青色；橙在实况里表示出毛病（M1268）
-      const hues = { wifi: 'blue', sim1: 'teal', sim2: 'violet', none: 'stone', off: '#8f9bb3' };
+      const hues = { wifi: 'blue', sim2: 'violet', none: 'stone', off: '#8f9bb3' };
       const usage = s.id === 'usage-timeline';
-      const states = s.timeline.states.map((state, i) => ({ ...state, label: s.group === 'collect' && state.id === 'tailscale' ? '远程线路' : state.label, hue: (usage && USAGE_HUES[state.id]) || state.hue || hues[state.id] || V.stateHues[state.id] || ['teal', 'violet', 'pink', 'apricot'][i % 4] }));
+      const states = s.timeline.states.map((state, i) => ({ ...state, label: s.group === 'collect' && state.id === 'tailscale' ? '远程线路' : state.label, hue: (s.id === 'network-timeline' && state.id === 'sim1' ? SIM1_HUE : usage && USAGE_HUES[state.id]) || state.hue || hues[state.id] || V.stateHues[state.id] || ['teal', 'violet', 'pink', 'apricot'][i % 4] }));
       if (!['network-timeline', 'usage-timeline', 'collect-timeline'].includes(s.id)) return { ...s.timeline, states };
       let data = s.id === 'collect-timeline' ? collectTimeline(s) : s.timeline;
       // 使用记录照近 7 天的顺序排（亮屏、在用、离开、锁屏、睡眠、关机），图例两张图一个顺序；横带上的状态号跟着换
@@ -674,7 +675,7 @@
           const dailyHost = chartHost(traffic, '近 30 天每天流量');
           dailyHost.classList.add('phone-traffic-bars');
           const dailySeries = [
-            { id: 'sim1', label: 'SIM1', hue: 'teal' }, { id: 'sim2', label: 'SIM2', hue: 'violet' }, { id: 'wifi', label: 'Wi-Fi', hue: 'blue' },
+            { id: 'sim1', label: 'SIM1', hue: SIM1_HUE }, { id: 'sim2', label: 'SIM2', hue: 'violet' }, { id: 'wifi', label: 'Wi-Fi', hue: 'blue' },
           ];
           const daily = V.bars(dailyHost, { stack: true, unit: 'B', series: dailySeries, get missingText() { return trafficMissing(); } });
           const meta = document.createElement('div'); traffic.append(meta);
