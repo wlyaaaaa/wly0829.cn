@@ -552,7 +552,8 @@
     // 两个时刻分开给（M982）：failingSince 是这一份从几点起读不到（这个窗口里读到过它、之后才读不到才有；没见过读得到的不给），
     // shownAt／meta.at 是手上最后一份是几点的
     const failingSince = !publicPaused && !(offlinePage && disconnected) && failingStamp(e);
-    return { meta: { at: publicPaused ? null : e.at, seq: e.seq, rev: e.rev, viewer, addressKind: e.addressKind, dataRead: e.dataRead, failingSince,
+    const nextAt = publicPaused ? null : nextReadAt(e), readFailed = !publicPaused && !!e.failure;
+    return { meta: { nextAt, readFailed, at: publicPaused ? null : e.at, seq: e.seq, rev: e.rev, viewer, addressKind: e.addressKind, dataRead: e.dataRead, failingSince,
       source: e.source, status: publicPaused ? 503 : e.status, withdrawn: !!e.withdrawn,
       ...(!publicPaused && !disconnected && e.visitorAt && { visitorAt: e.visitorAt }),
       sectionUnavailable: section, sectionLoading,
@@ -561,12 +562,12 @@
       text, reason, hostOff: off, silent, pageAt: disconnected ? shownUpTo() : null,
       pageAtText: disconnected && shownUpTo() ? shortStamp(shownUpTo()) : '',
       pageText: disconnected ? line(shownUpTo()) : pairNotice, pairNotice, phase: stage, say, conn,
-      nextAt: publicPaused ? null : nextReadAt(e), readFailed: !publicPaused && !!e.failure };
+      nextAt, readFailed };
   }
   // 这一份下次几点再读（M1568：首页 AI 对话卡写“HH:MM 再读”）：读失败等已安排的重试，还在准备等既有的退避，其余按到期轮询；
   // 只把已有的安排报出来，不另排时间；已经过了的（正在读）不报
   function nextReadAt(e) {
-    const at = e.failure?.retryAt ?? e.reading?.retryAt ?? (e.requestedAt ? e.requestedAt + pollEvery(e) * 1000 : null);
+    const at = e.failure?.retryAt ?? e.reading?.retryAt ?? (e.listeners.size && e.requestedAt ? e.requestedAt + pollEvery(e) * 1000 : null);
     return at > Date.now() ? new Date(at).toISOString() : null;
   }
   function connInfo() {

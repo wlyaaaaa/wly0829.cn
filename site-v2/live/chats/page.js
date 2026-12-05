@@ -397,19 +397,19 @@
       // 电脑连不上又没存下来：和页上别的空卡一个样子，写卡名“对话统计”加一句（r83 返修第二轮）
       if (!unavailable && stats?.q !== 'warming' && U.offline?.() && !lastHours.size) { $('chat-counts').dataset.read = 'gone'; U.html($('chat-counts'), '<div class="fog"><p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">对话统计</span></p><p class="fog__say">这块没存下来，连上后补上。</p></div>'); return; }
       delete $('chat-counts').dataset.read;
-      const text = unavailable || (stats?.q === 'warming' ? '正在准备' : U.collectionText('对话数量'));
+      const text = unavailable || (stats?.q === 'warming' || !hoursState || loadingPhase(hoursState) && !hoursState.readFailed ? U.waitWord : U.waitMissing(hoursState.nextAt, '', hoursState.readFailed));
       if (recentState?.publicPaused) U.html($('chat-counts'), `<p class="row__sub">${esc(text)}</p>`);
       else {
         U.html($('chat-counts'), [['today', '今天'], ['week', '近 7 天']].map(([key, label]) =>
-          `<div><h2>${label}</h2><p class="row__sub">${U.waitCell(U.isWait(text.replace(/^对话统计/, '')) ? text.replace(/^对话统计/, '') : text, '对话数量', true)}<span class="chat-stat-links" data-links="${key}"></span></p></div>`).join(''));
+          `<div><h2>${label}</h2><p class="row__sub">${U.waitText(text, { name: '对话数量', nextAt: hoursState?.nextAt })}<span class="chat-stat-links" data-links="${key}"></span></p></div>`).join(''));
         statLinks();
       }
       return;
     }
     delete $('chat-counts').dataset.read;
     function n(v, d, key, label) {
-      if (d?.q === 'warming') return '<span class="row__sub">正在准备</span>';
-      if (!Number.isFinite(v)) return `<span class="row__sub">${v != null ? U.fieldHtml(v, { name: label, place: 'body' }) : U.offline?.() ? '—' : esc(U.collectionText(label, d || stats))}</span>`;
+      if (d?.q === 'warming') return `<span class="row__sub">${U.waitCell(U.waitWord, label)}</span>`;
+      if (!Number.isFinite(v)) return `<span class="row__sub">${v != null ? U.fieldHtml(v, { name: label, place: 'body' }) : U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(hoursState?.nextAt, d?.missing?.[key]?.text || d?.gap, hoursState?.readFailed)}</span>`;
       const text = U.collectionText('', { ...d, lower_bound: [d?.lower_bound, d?.at_least, d?.isPartial].includes(true) }, v, key);
       if (text === '至少 0') return `${label} <span class="row__sub">暂无已确认记录</span>`;
       const prefix = key === 'manual_opened' && text.startsWith('至少 ') ? '至少 ' : '';
@@ -785,9 +785,9 @@
     if (key === 'working' && Number.isInteger(b.helpers_working) && b.helpers_working > 0) extra.push(`另有帮手 ${b.helpers_working} 个在做`);
     if (total != null && total > listed) extra.push(`共 ${total} 场，这次取到 ${listed} 场`);
     if (moved && key !== 'working') extra.push(`其中 ${moved} 场见置顶`);
-    if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场${total == null ? '，总数待更新' : `，汇总是 ${total} 场`}`);
+    if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场${total == null ? `，总数：${U.offline?.() ? U.offlineCardText() : U.waitMissing(recentState?.nextAt, col?.gap, recentState?.readFailed)}` : `，汇总是 ${total} 场`}`);
     const about = key === 'waiting' && viewer === 'public' ? '要本人回答或选一下才能接着做' : BOARD[key].about;
-    U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${headingCount == null ? U.waitCell(U.waitWord, name) : esc(String(headingCount))}</span>`, false);
+    U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${headingCount == null ? U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(recentState?.nextAt, col?.gap, recentState?.readFailed) : esc(String(headingCount))}</span>`, false);
     const keepTogether = key === 'stopped' ? /其中 \d+ 场见置顶|\d+ 场|没归档|记录/g : /其中 \d+ 场见置顶|\d+ 场|没归档/g;
     const emptyWaiting = key === 'waiting' && total === 0 && !listed && !quotaPick;
     if (emptyWaiting) extra.push(idleWords());

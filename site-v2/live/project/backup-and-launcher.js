@@ -5,12 +5,12 @@
   const n = value => Number.isFinite(value) ? digits.format(value) : '';
   const bytes = value => Number.isFinite(value) ? U.trafficBytes(value) : '';
   const join = (...parts) => parts.filter(Boolean).join(' · ');
-  const missing = '待补读数';
+  const missing = () => window.ProjectAdditions.missing();
   const dated = (stamp, at) => typeof at === 'string' && /^\d{4}-\d\d-\d\d/.test(at) ?
     stamp(at).replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, m, d) => `${y ? y + '年' : ''}${+m}月${+d}日`) : '';
-  const line = (label, value, note = '') => `<div class="b2-line"><span>${esc(label)}</span><b>${esc(value || missing)}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+  const line = (label, value, note = '') => `<div class="b2-line"><span>${esc(label)}</span><b>${esc(value || missing())}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
   const read = (value, unit) => Number.isFinite(value) ? `${n(value)} ${unit}` : '';
-  const stat = (label, value, note = '') => `<div class="b2-stat"><span>${esc(label)}</span><b>${esc(value || missing)}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+  const stat = (label, value, note = '') => `<div class="b2-stat"><span>${esc(label)}</span><b>${esc(value || missing())}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
   const stats = (...values) => `<div class="b2-stats">${values.join('')}</div>`;
   const paragraph = text => text ? `<p class="b2-lead">${esc(text)}</p>` : '';
   const note = text => text ? `<p class="b2-note">${esc(text)}</p>` : '';
@@ -58,7 +58,7 @@
     function card(key, title, html, reading = {}, description = '') {
       const b = graph(key, title);
       b.group = key;
-      if (html !== null) U.html(b.viz, html || note(missing), false);
+      if (html !== null) U.html(b.viz, html || note(missing()), false);
       for (const btn of b.viz.querySelectorAll('[data-b2-fold]:not([aria-expanded])')) {
         U.fold(btn, btn.nextElementSibling);
         btn.addEventListener('click', () => {
@@ -90,7 +90,7 @@
     const status = row?.outcome?.state === 'mostly_successful' ? row.status_text || '本轮部分成功'
       : row?.outcome?.state === 'failed' ? '本轮未完成' : '';
     return `<div class="b2-copy">${tag(label, status ? 'warn' : at && success ? 'ok' : '')}
-      <span>${esc(join(status, at || (checked && '最近确认 ' + checked)) || missing)}</span>
+      <span>${esc(join(status, at || (checked && '最近确认 ' + checked)) || missing())}</span>
       ${at && checked && checked !== at ? `<small>${esc('核对 ' + checked)}</small>` : ''}</div>`;
   }
 
@@ -112,7 +112,7 @@
       const copiesBody = (id, title, nextLabel) => {
         const data = copies(id);
         return `<div class="b2-copies">${diskCopy('G 盘', data.g, date)}${diskCopy('H 盘', data.h, date)}</div>
-          <div class="b2-foot"><span>${nextLabel} ${next(id, 'g') || missing}</span>${link(backup(id), title)}</div>`;
+          <div class="b2-foot"><span>${nextLabel} ${next(id, 'g') || missing()}</span>${link(backup(id), title)}</div>`;
       };
       const retained = v('retained'), configuredKeep = copies('devconfig').mechanism?.g_policy?.retention_count;
       const capture = boundary.skipped_file_count > 0 ? '这包有文件跳过' : boundary.warning_count > 0 ? '完成，有文件警告' : '';
@@ -148,7 +148,7 @@
   };
 
   function diskArchive(label, status, at, verified, count, detail = '') {
-    return `<div class="b2-disk"><b>${icon('repo')}${esc(label)}</b><span>${esc(join(status === 'complete' ? '完成' : status === 'failed' ? '未完成' : '', at) || missing)}</span>
+    return `<div class="b2-disk"><b>${icon('repo')}${esc(label)}</b><span>${esc(join(status === 'complete' ? '完成' : status === 'failed' ? '未完成' : '', at) || missing())}</span>
       <small>${esc(join(verified === true ? '读回已核' : verified === false ? '读回未通过' : '', detail, read(count, '个文件')))}</small></div>`;
   }
 
@@ -168,20 +168,20 @@
       const archive = v('archive_copies') || {}, hot = date(archive.hot_completed_at), cold = date(archive.cold_completed_at);
       const matched = archive.same_generation && archive.coverage_complete && archive.hot_readback_verified && archive.cold_readback_verified;
       const agreement = archive.same_generation === true ? join('同一代', read(archive.omitted_file_count, '个遗漏'))
-        : archive.same_generation === false ? '两份不同代' : missing;
+        : archive.same_generation === false ? '两份不同代' : missing();
       const recoverable = archive.hot_readback_verified === true ? hot : '';
       const total = v('conversations'), gained = v('new_conversations'), dropped = v('previous_only_conversations');
       const previous = Number.isFinite(total) && Number.isFinite(v('net_conversations')) ? total - v('net_conversations') : null;
       const bar = (label, count, change, text, positive) => {
         const percent = Number.isFinite(change) && count > 0 ? Math.max(0, Math.min(change / count * 100, 100)) : 0;
-        return `<div class="b2-bar"><span>${label}</span><b>${esc(read(count, '份') || missing)}</b><span class="b2-bar__track">
-          <span class="${positive ? 'is-new' : ''}" style="width:${percent}%"></span></span><small>${esc(Number.isFinite(change) ? text + ' ' + read(change, '份') : missing)}</small></div>`;
+        return `<div class="b2-bar"><span>${label}</span><b>${esc(read(count, '份') || missing())}</b><span class="b2-bar__track">
+          <span class="${positive ? 'is-new' : ''}" style="width:${percent}%"></span></span><small>${esc(Number.isFinite(change) ? text + ' ' + read(change, '份') : missing())}</small></div>`;
       };
       const scope = (v('comparison_window') || '').match(/当前存档 ([\d\s:-]+)；上一份 ([\d\s:-]+)/);
       const ledgerProgress = v('ledger_progress') || {};
       const ledger = (name, key) => {
         const at = date(v(key + '_ledger')), progress = ledgerProgress[key] || {};
-        return `<div class="b2-line"><b>${name} 记到</b><span>${esc(at || missing)}</span>
+        return `<div class="b2-line"><b>${name} 记到</b><span>${esc(at || missing())}</span>
           ${tag(progress.behind === true ? '旧了' : progress.partial === true ? '部分记入' : progress.failed === true ? '上轮未完成' : '', 'warn')}
           ${progress.window_end ? `<small>上轮截至 ${esc(date(progress.window_end))}</small>` : ''}</div>`;
       };
@@ -192,10 +192,10 @@
           <b class="b2-agreement">${esc(agreement)}</b>
           ${diskArchive('H 盘 · 冷副本', archive.cold_status, cold, archive.cold_readback_verified, archive.cold_file_count,
             archive.coverage_complete === true ? '覆盖完整' : archive.coverage_complete === false ? '覆盖不完整' : '')}
-          <div class="b2-schedule"><span>下一次热备 ${next('codex_conversations','g') || missing}</span><span>下一次冷备 ${next('codex_conversations','h') || missing}</span>
+          <div class="b2-schedule"><span>下一次热备 ${next('codex_conversations','g') || missing()}</span><span>下一次冷备 ${next('codex_conversations','h') || missing()}</span>
           ${link(backup('codex_conversations'), '每个副本的详情 · 备份页')}</div></div>`, metric('archive_copies')),
         card('stored', '存了什么', paragraph('只备还没归档的对话。') +
-          `<div class="b2-stored-total"><strong>${esc(n(total) || missing)}</strong>${Number.isFinite(total) ? '<b>份对话</b>' : ''}<span>一共 <b>${esc(bytes(v('total_bytes')) || missing)}</b></span></div>` +
+          `<div class="b2-stored-total"><strong>${esc(n(total) || missing())}</strong>${Number.isFinite(total) ? '<b>份对话</b>' : ''}<span>一共 <b>${esc(bytes(v('total_bytes')) || missing())}</b></span></div>` +
           '<div class="b2-stored-lines">' +
           (Number.isFinite(v('antigravity_conversations')) ? line('其中 Antigravity 桌面对话', read(v('antigravity_conversations'), '份')) : '') +
           line('对话记录文件', bytes(v('conversation_bytes')), '含压缩') +
@@ -210,7 +210,7 @@
           line('新收的图', read(v('new_images'), '张')), metric('new_conversations'), '两次备份间归档的对话，也算进“上一份有，这份没有”。'),
         card('ledger', '技能使用账本记到哪', paragraph('日备顺带把技能使用记进账本。') +
           ledger('Codex', 'codex') + ledger('Claude', 'claude') +
-          `<div class="b2-foot"><span>下一轮日备 ${next('codex_conversations','g') || missing} 接着记</span>${link('/live/agents/#skills-used', '技能用了多少 · 智能体')}</div>`,
+          `<div class="b2-foot"><span>下一轮日备 ${next('codex_conversations','g') || missing()} 接着记</span>${link('/live/agents/#skills-used', '技能用了多少 · 智能体')}</div>`,
           metric('ledger_progress').at ? metric('ledger_progress') : metric('codex_ledger')),
         card('repo', '仓库和旧东西', line('留下的旧配置小快照', read(v('old_config_snapshots'), '份'), '已停用') +
           paragraph('现在的设置归配置搬家箱。') + link(project('devconfig-backup','#config'), '看配置搬家箱') +
@@ -267,12 +267,12 @@
         Number.isFinite(v('tested30')) && '近 30 天 ' + read(v('tested30'), '套'));
       return [
         card('installed', '装的是哪版', paragraph(version && Number.isFinite(matching) && `装着 ${version}，${n(fileCount)} 个程序文件里 ${n(matching)} 个和源码一致。`) +
-          `<b class="b2-module-number">${esc(version || missing)}</b>` +
+          `<b class="b2-module-number">${esc(version || missing())}</b>` +
           (Number.isFinite(fileCount) && fileCount > 0 && Number.isFinite(matching) ?
             `<div class="b2-file-meter"><progress aria-label="与源码一致的文件" value="${matching}" max="${fileCount}"></progress><span>${matching}/${fileCount}</span></div>` : '') +
           (differentRows.length ? '<h3>不一致的 ' + n(differentRows.length) + ' 个</h3><div class="b2-difference-list">' +
             differentRows.slice(0, 5).join('') + fold(differentRows) + '</div>' :
-            fileCount > matching ? line('不一致的 ' + n(fileCount - matching) + ' 个', missing) : '') +
+            fileCount > matching ? line('不一致的 ' + n(fileCount - matching) + ' 个', missing()) : '') +
           line('桌面桥', join(bridgeVersion, Number.isFinite(bridge.running_processes) && read(bridge.running_processes, '个进程在跑')),
             v('bridge_installed') ? '启用记录 ' + short(v('bridge_installed')) : ''),
           metric('install_details').at ? metric('install_details') : metric('installed'),

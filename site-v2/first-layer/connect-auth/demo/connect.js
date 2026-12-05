@@ -5,7 +5,7 @@
   syncGlow();
 
   let data = null, offlineNote = '', sampleNote = '', reading = true;   // 第一次回话之前写“正在读…”，不写像没有这种接法的“还没读到”
-  let loadNote = '';   // 共用脚本没下到、又没有随站固定接法时，接法那里写的一句
+  let scriptRetryAt, connectRead;
   const pick = { who: 'chatgpt', pc: 'main' };
   // 固定的接法（地址、认证、客户端 ID、命令）构建时已从现役登记写进页面（组装.py 的 connect_fixed）：
   // 进页先照它画，不等实时读数；读到以后照读到的。没写进来的（试看页）照旧等读数。
@@ -126,9 +126,11 @@
       const none = !!known() && !known().endpoints?.main?.plans?.[pick.who] && !known().endpoints?.sub?.plans?.[pick.who];
       const label = segs.who?.querySelector(`.seg__opt[data-v="${pick.who}"]`)?.textContent.trim();
       // 还在读、读不到时用实况共用的整块一行（live-wait.js）：等过 10 秒写已等多久。
-      const W = window.LiveWait, said = offlineNote || (loadNote ? '' : reading && !data ? null : none && label ? `两台电脑现在都接不了“${label}”。` : '');
-      if (W && !said) { const p = el('p', 'say'); p.innerHTML = said === null ? W.waitLine(W.waitWord, '这个接法') : W.waitLine(W.againWord, '连接状态'); return [p]; }
-      return [el('p', 'say', said || (said === null ? '正在读这个接法…' : loadNote || '正在重试连接状态。'))];
+      const W = window.LiveWait, said = offlineNote || (none && label ? `两台电脑现在都接不了“${label}”。` : connectRead?.meta?.status === 403 && connectRead.viewer?.kind === 'public' ? '可信设备可见' : '');
+      const p = el('p', 'say', said);
+      if (!said && W) p.innerHTML = scriptRetryAt || connectRead?.readFailed ? W.waitLine(W.againWord, '连接状态', scriptRetryAt || connectRead.nextAt)
+        : reading ? W.waitLine(W.waitWord, '这个接法') : W.waitMissingHtml(connectRead?.nextAt, connectRead?.data?.gap);
+      return [p];
     }
     // Claude、Codex：先写明是哪台上的程序去连
     if (plan.where) {
@@ -230,7 +232,7 @@
       clearInterval(retry);
       removeEventListener('online', fetchClient);
       document.removeEventListener('visibilitychange', fetchClient);
-      if (loadNote) { loadNote = ''; reading = true; show(false); }
+      if (scriptRetryAt) { scriptRetryAt = null; reading = true; show(false); }
       resolve();
     };
     function fetchClient(first) {
@@ -240,7 +242,11 @@
       const s = document.createElement('script');
       s.src = '/live/_lib/live-client.js';
       s.onload = done;
-      s.onerror = () => { fetching = false; s.remove(); loadNote = '连接状态正在重试。'; reading = false; show(false); document.body.classList.add('is-ready'); retry ||= setInterval(fetchClient, 60000); };
+      s.onerror = () => {
+        fetching = false; s.remove(); reading = false;
+        if (!retry) { scriptRetryAt = new Date(Date.now() + 60000).toISOString(); retry = setInterval(() => { scriptRetryAt = new Date(Date.now() + 60000).toISOString(); fetchClient(); }, 60000); }
+        show(false); document.body.classList.add('is-ready');
+      };
       document.head.append(s);
     }
     addEventListener('online', fetchClient);
@@ -248,9 +254,10 @@
     fetchClient(true);
   });
   function renderLink(s) {
+    connectRead = s;
     const at = s.shownAt || s.cutoffAt;
-    if (!['idle', 'wait', 'slow'].includes(s.phase)) reading = false;
-    offlineNote = s.offline ? '电脑连不上' + (at ? ` · 北京时间 ${window.Live.stamp(at)} 的状态` : '') : '';
+    reading = ['idle', 'wait', 'slow'].includes(s.phase) || s.warming;
+    offlineNote = s.offline || s.hostOff ? '电脑连不上' + (at ? ` · 北京时间 ${window.Live.stamp(at)} 的状态` : '') : '';
     sampleNote = s.data && !s.offline && at && (s.warming || s.conn?.stage === 'retrying') ? `北京时间 ${window.Live.stamp(at)} 的状态` : '';
     document.body.classList.toggle('live-off', s.offline);
     showUptime(s.offline ? null : data?.main);

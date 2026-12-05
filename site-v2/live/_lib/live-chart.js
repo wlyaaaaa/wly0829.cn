@@ -308,6 +308,7 @@
     const tiny = kind === 'spark' || kind === 'ribbon';
     const hasHead = opts.head ?? !tiny;
     const formatValue = opts.formatValue ?? value;
+    const knownGap = reason => /^(?:不适用|没有记录|这段时间没有读数|[\s\S]*(?:仅本人可见|只对本人开放))$/.test(reason);
     let view = { ids: opts.show || all.map((l) => l.id), title: opts.title, unit: opts.unit, axisUnit: opts.axisUnit, floor: opts.floor, ceil: opts.ceil, stack: !!opts.stack };
     const band = opts.band ?? kind === 'hero';
     host.classList.add('chart', `chart--${kind}`);
@@ -344,7 +345,7 @@
       const shown = list.length ? list : all.filter((l) => view.ids.includes(l.id)).slice(0, 1);
       nameEl.textContent = spaced(list.length === 1 && !view.title ? list[0].series?.label || list[0].label : view.title || shown[0]?.label || '').replace(/\s*[(（](?:次|次\/秒|次\/s|个|人|项|份|条|秒|分钟|小时|%|℃|W|V|A|kWh|度|ms|FPS|MHz|GHz|[GMKT]?B(?:\/s)?)[)）]\s*$/, '');
       nameEl.title = nameEl.textContent;
-      valsEl.innerHTML = shown.map((l) => `<span class="chart__val" data-line="${esc(l.id)}" style="--c:${l.color}"><i class="chart__key"></i>${shown.length > 1 ? `<span class="chart__label">${esc(l.label)}</span>` : ''}<b>—</b></span>`).join('');
+      valsEl.innerHTML = shown.map((l) => `<span class="chart__val" data-line="${esc(l.id)}" style="--c:${l.color}"><i class="chart__key"></i>${shown.length > 1 ? `<span class="chart__label">${esc(l.label)}</span>` : ''}<b></b></span>`).join('');
       vals = Object.fromEntries([...valsEl.querySelectorAll('.chart__val')].map((n) => [n.dataset.line, n.querySelector('b')]));
     }
     heading([]);
@@ -621,14 +622,19 @@
         const p = t == null ? [...l.series.points].reverse().find((q) => q[1] != null && Number.isFinite(q[1]))
           : sample(l, t);
         const v = p && p[1] != null && Number.isFinite(p[1]) ? p[1] : null;
-        const unavailable = l.series.gap || l.series.reason;
+        const unavailable = window.LiveUI.fieldText(l.series.gap || l.series.reason);
         const off = t != null && v == null && l.time.offSpans.find(([a, b]) => a <= t && t < b);
         const reason = t != null && v == null && (off ? shutdownText(off) : gapAt(l, t)?.[2] ||
           (unavailable && !l.series.points.some(([, value]) => Number.isFinite(value)) && unavailable));
         const missing = l.time.bucketSeconds >= 86400 ? '这一天没采到' : l.time.bucketSeconds >= 3600 ? '这一小时没采到' : '这一分钟没采到';
-        const text = formatValue(v, view.unit || l.series.unit) || (window.LiveUI?.offline?.() ? '' : reason || (t != null && l.time.bucketSeconds ? missing : window.LiveUI.collectionText(l.label, l.series)));
+        const text = formatValue(v, view.unit || l.series.unit) || (window.LiveUI?.offline?.() ? '' : reason || (t != null ? (l.time.bucketSeconds ? missing : '这一刻没记录') : knownGap(unavailable) ? unavailable : window.LiveUI.collectionText('', l.series)));
         out.push({ id: l.id, label: l.label, value: v, unit: view.unit || l.series.unit, text, at: v == null ? null : p[0], ...(reason ? { reason } : {}) });
-        if (vals[l.id]) { vals[l.id].textContent = text; vals[l.id].style.cssText = v == null ? 'font-size:13.5px;font-weight:400;color:var(--muted)' : ''; }
+        if (vals[l.id]) {
+          if (v == null) vals[l.id].innerHTML = t == null && !['warming', 'computing'].includes(l.series.state || l.series.q) && window.LiveUI.isWait(text)
+            ? window.LiveUI.waitMissingHtml(payload?.nextAt, unavailable, window.LiveUI.isAgain(text)) : window.LiveUI.waitText(text, { nextAt: payload?.nextAt });
+          else vals[l.id].textContent = text;
+          vals[l.id].style.cssText = v == null ? 'font-size:13.5px;font-weight:400;color:var(--muted)' : '';
+        }
       }
       opts.onRead?.(out, t);
     }
@@ -732,19 +738,29 @@
       gapNotes?.replaceChildren();
       flag.hidden = true;
       cursor = null;
-      wait.innerHTML = tiny ? '' : window.LiveUI?.offline?.() ? '这块没存下来，连上后补上。' : window.LiveUI?.waitText ? window.LiveUI.waitText(text, { nextAt }) : text;
+      const U = window.LiveUI, W = window.LiveWait, off = U?.offline?.();
+      wait.innerHTML = tiny ? '' : off ? U.offlineCardText() : U.waitText(text, { nextAt });
+      const token = U.isWait(text) ? text.trim() : W.tailWait.exec(String(text ?? '').trim())?.[2];
       wait.hidden = false;
       host.classList.add('is-empty');
-      for (const b of Object.values(vals)) b.textContent = '—';
+      for (const [id, b] of Object.entries(vals)) {
+        b.innerHTML = !off && token ? U.waitCell(token, all.find(l => l.id === id)?.label) : '';
+        b.style.cssText = '';
+      }
       opts.onRead?.([], null);
     }
-    empty('加载中');
+    empty(window.LiveUI.waitWord);
 
     function render(fade, afterDraw) {
       const byId = new Map((payload?.series || []).map((s) => [s.id, s]));
       const next = all.filter((l) => view.ids.includes(l.id) && byId.has(l.id)).map((l) => ({ ...l, series: byId.get(l.id) }));
       heading(next);
-      if (!next.length) { empty(window.LiveUI.collectionText(opts.title || '', payload)); return false; }
+      if (!next.length) {
+        const U = window.LiveUI, text = U.collectionText('', payload), reason = U.fieldText(payload?.gap || payload?.reason);
+        empty(knownGap(reason) ? reason : payload && U.isWait(text) && !['warming', 'computing'].includes(payload.state || payload.q)
+          ? U.waitMissing(payload.nextAt, reason, U.isAgain(text)) : text, payload?.nextAt);
+        return false;
+      }
       let lo = Infinity, hi = -Infinity;
       if (view.stack) {
         const tot = new Map();
@@ -756,7 +772,7 @@
       const hasValues = Number.isFinite(lo);
       if (!hasValues) {
         if (!tiny && next.some(l => l.series.chart_window?.missing_intervals?.some(g => g[2]))) { lo = 0; hi = 1; }
-        else { empty([...new Set(next.map((l) => l.series.reason).filter(Boolean))].join('；') || (next.some((l) => l.series.state === 'computing') ? '加载中' : '这段时间没有读数')); return true; }
+        else { empty([...new Set(next.map((l) => l.series.reason).filter(Boolean))].join('；') || (next.some((l) => l.series.state === 'computing') ? window.LiveUI.waitWord : '这段时间没有读数'), payload?.nextAt); return true; }
       }
       unit = view.unit || next[0].series.unit;
       const span = next[0].series.from ? next[0].series : payload;

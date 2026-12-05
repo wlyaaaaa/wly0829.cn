@@ -258,14 +258,14 @@
     if (!rows.length) {
       const next = catNext();
       const nextText = next ? `${mode(state?.data && catOf(state.data)) === 'off' ? '打开后' : ''}下一次 ${esc(when(next))}` : '';
-      const empty = [info.total === 0 && '最近没有运行记录', nextText].filter(Boolean).join('，');
+      const empty = [info.total === 0 ? '最近没有运行记录' : runs?.offline ? '' : U.waitMissingHtml(runs?.nextAt, '', runs?.readFailed), nextText].filter(Boolean).join('，');
       return `<section class="tp-panel ak-panel ak-recent">${head}${empty ? `<p class="au-empty">${empty}。</p>` : ''}</section>`;
     }
     const limit = !info.more && !U.shouldFold(rows.length - shown) ? rows.length : shown;
     const left = rows.length - limit, rest = left > 0 ? left : info.more ? null : 0;
     const btn = rest === 0 ? '' : `<button type="button" class="ak-more" data-more${paging ? ' aria-busy="true"' : ''}>${paging ? U.waitCell(U.waitWord, '正在读', true) : `再看 ${int(info.more ? STEP : Math.min(STEP, rest))} 轮`} <span aria-hidden="true">›</span></button>`;
     return `<section class="tp-panel ak-panel ak-recent">${head}<ol class="ak-runs">${rows.slice(0, limit).map(runRow).join('')}</ol>${btn}
-      ${pageFailed ? '<p class="tp-small" role="status">这一批加载失败，可以再点一次。</p>' : ''}</section>`;
+      ${pageFailed || pageRetry ? `<p class="tp-small" role="status">${U.waitMissingHtml(pageRetry?.nextAt, '', true)}${pageFailed ? '，可以再点一次。' : ''}</p>` : ''}</section>`;
   }
   const catNext = () => { const c = catOf(state?.data); return c?.state?.next_at || c?.next_at || list(c?.upcoming)[0]?.at; };
 
@@ -291,8 +291,9 @@
     const [choice, modelAt] = reading('model', c.model && { host: c.host, model: c.model, effort: c.model_effort });
     const model = choice && [choice.model, choice.effort].filter(Boolean).map(esc).join(' · ');
     const [schedule, scheduleAt] = reading('schedule', F(c.schedule_text, '排期说明'));
-    const rows = [['做什么', esc(g.purpose || g.short || '')], ['谁来做', model ? model + P.readingNote(modelAt) + '（跟着模型清单走）' : '—'],
-      ['什么时候跑', mode(c) === 'off' && g.offWhen ? esc(g.offWhen) : schedule ? schedule + P.readingNote(scheduleAt) : '—']];
+    const miss = state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
+    const rows = [['做什么', esc(g.purpose || g.short || '') || miss], ['谁来做', model ? model + P.readingNote(modelAt) + '（跟着模型清单走）' : miss],
+      ['什么时候跑', mode(c) === 'off' && g.offWhen ? esc(g.offWhen) : schedule ? schedule + P.readingNote(scheduleAt) : miss]];
     if (['weekly-laptop', 'weekly-mcp'].includes(id) && g.off) rows.push(['关了会怎样', esc(g.off)]);
     const subs = list(c.subcategories);
     if (subs.length) rows.push(['各小类', `<div class="ak-subs">${subs.map(sub => {
@@ -404,9 +405,9 @@
     if (!c) {
       if (R.hasRoster(d)) { location.replace(T.path('/live/automation/')); return; }
       const phase = state?.phase;
-      const note = !d && P.retrying(state) ? U.waitLine(U.againWord, '', state?.nextAt) : phase === 'slow' ? (state.warming ? '后台还在准备这一类的任务，准备好了这里会自己换上。' : U.waitLine())
+      const note = !d && P.retrying(state) ? U.waitLine(U.againWord, '', state?.nextAt) : phase === 'slow' ? U.waitLine(U.waitWord, '这一类自动任务')
         : phase === 'idle' || phase === 'wait' ? U.waitLine() : '';
-      T.paint(page.root, note ? `<p class="tp-placeholder" role="status">${note}</p>` : T.placeholder(null, '这一类自动任务'));
+      T.paint(page.root, note ? `<p class="tp-placeholder" role="status">${note}</p>` : T.placeholder(state, '这一类自动任务'));
       page.tick.set([], { off: true, state });
       return;
     }

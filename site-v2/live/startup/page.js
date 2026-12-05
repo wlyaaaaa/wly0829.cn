@@ -17,8 +17,9 @@
   // 长的来源名折行时只在这里折（“应用自己的 / 开机设置”），不把“置”一个字甩到下一行
   const SOURCE_BREAK = { packaged_app: ['应用自己的', '开机设置'], registry_run_once: ['注册表', '（只跑一次）'] };
   // 读取状态只用四种说法（加载中、正在重试、待补读数、有上次的数照常显示并标几点），见 ../project/AGENTS.md「不许做」
-  const WAIT = U.waitWord, MISSING = '待补读数';
-  const SETTINGS = { enabled: '启用', disabled: '停用', mixed: '部分启用', unknown: MISSING };
+  const WAIT = U.waitWord;
+  const missing = (key = 'summary', reason = '') => offline() ? U.offlineCardText() : U.waitMissing(links[key]?.nextAt, reason, links[key]?.readFailed);
+  const SETTINGS = { enabled: '启用', disabled: '停用', mixed: '部分启用' };
   // 后台按哪种证据认的“这次起来了”：任务被开机或登录触发、服务在跑、驱动已载入、开机后见到进程（只说明开机后跑过）
   const EVIDENCE = [[/启动失败/, '启动失败'], [/触发/, '起来了'], [/服务/, '服务在跑'], [/驱动/, '驱动已载入'], [/进程/, '见到在跑']];
   const CHANGES = { added: '新加', removed: '删掉', enabled: '启用', disabled: '停用' };
@@ -67,12 +68,12 @@
     if (enabledAny(r)) return { tone: 'amber', cls: 'wait', clock: '', word: '这次没确认', title: said.join('；') || '这次开机没找到它启动过的证据' };
     return { tone: '', cls: 'none', clock: '', word: '—', title: '设成停用，这次不该自己启动' };
   }
-  function row(r, bootAt, withNow = true) {
+  function row(r, bootAt, withNow = true, key = 'summary') {
     const n = now(r, bootAt), raw = [...new Set(sourcesOf(r).map(s => s.raw_name).filter(Boolean))].join('\n');
-    const set = SETTINGS[r.enabled] || sp(r.state_text || '') || MISSING, parts = from(r);
+    const set = SETTINGS[r.enabled] || (r.enabled !== 'unknown' && sp(r.state_text || '')) || missing(key), parts = from(r);
     return `<div class="su-row"><span class="su-name"${raw ? ` title="${esc(raw)}"` : ''}>${nameHtml(sp(r.name || r.raw_name || '没有名字'))}</span>` +
       // 几个来源各成一段，折行时整段换到下一行
-      `<span class="su-from">${parts.length ? parts.map((t, i) => `<span class="su-part">${t}${i < parts.length - 1 ? '、' : ''}</span>`).join('') : esc(MISSING)}</span><span class="su-set${r.enabled === 'disabled' ? ' su-set--off' : ''}">${esc(set)}</span>` +
+      `<span class="su-from">${parts.length ? parts.map((t, i) => `<span class="su-part">${t}${i < parts.length - 1 ? '、' : ''}</span>`).join('') : esc(missing(key))}</span><span class="su-set${r.enabled === 'disabled' ? ' su-set--off' : ''}">${esc(set)}</span>` +
       (withNow ? `<span class="su-now su-now--${n.cls}"${n.title ? ` title="${esc(n.title)}"` : ''}>${n.tone ? `<span class="lamp lamp--sm" data-tone="${n.tone}" aria-hidden="true"></span>` : ''}<span class="su-now__t">${[n.clock, n.word].filter(Boolean).map(keep).join(' ')}</span></span>` : '') + '</div>';
   }
   // “这次开机”那一列几种说法是什么意思（本人要页面上讲清机制，M928）：后台按哪种证据认的照实写
@@ -111,19 +112,19 @@
       const gone = offline() && phases.summary === 'gone';
       if (phases.summary === 'none' || gone) {
         U.html($('head'), '<span class="head__lead">开机自启动</span>');
-        $('checked').textContent = gone ? U.offlineCardText() : `${MISSING} · 每天零点后查一次`; $('checked').hidden = false; $('figs').hidden = true;
+        U.html($('checked'), esc(gone ? U.offlineCardText() : `${missing()} · 每天零点后查一次`)); $('checked').hidden = false; $('figs').hidden = true;
       }
       return;
     }
     U.html($('head'), `<span class="head__lead">${num(s.total) ? `${s.total} 项开机自启动` : '开机自启动'}</span>${valid(s.boot_at) ? `<span class="head__tail">这次开机 ${esc(stamp(s.boot_at))}</span>` : ''}`);
     const age = valid(s.checked_at) ? (Date.now() - Date.parse(s.checked_at)) / 86400000 : 0;
     const miss = unfinished(data.summary, s.checked_at);
-    const done = valid(s.checked_at) ? `${miss ? '列的是' : '上次'} ${esc(stamp(s.checked_at))} ${miss ? '那一轮' : '查完'}${age > 1.5 ? `<span class="su-old">（${Math.floor(age)} 天没查了）</span>` : ''}` : MISSING;
+    const done = valid(s.checked_at) ? `${miss ? '列的是' : '上次'} ${esc(stamp(s.checked_at))} ${miss ? '那一轮' : '查完'}${age > 1.5 ? `<span class="su-old">（${Math.floor(age)} 天没查了）</span>` : ''}` : esc(missing());
     // 每段不拆开；段和段之间的点号画在空当里（样式），折行处那个点落在行首前面、看不见，行尾也不挂点
     U.html($('checked'), ['每天零点后查一次', miss && `<span class="su-old">${miss.tried ? `${esc(stamp(miss.tried))} 这一轮没查完` : '最近这一轮没查完'}</span>`, done,
       miss?.next && `下次 ${esc(miss.next)}`, '当天开机会当场补查'].filter(Boolean).map(x => `<span class="su-seg">${x}</span>`).join(''));
     $('checked').hidden = false;
-    const fig = (key, label, v) => `<div data-fig="${key}"><dt>${label}</dt><dd>${num(v) ? `<b>${v}</b><small>项</small>` : `<small>${MISSING}</small>`}</dd></div>`;
+    const fig = (key, label, v) => `<div data-fig="${key}"><dt>${label}</dt><dd>${num(v) ? `<b>${v}</b><small>项</small>` : `<small>${esc(missing())}</small>`}</dd></div>`;
     // 启动失败单列一格、红字，只在后台给的 failed 大于 0 时出；这时“这次没确认”已不含失败的，四格加起来等于总数
     U.html($('figs'), fig('observed', '这次起来了', s.observed) + fig('disabled', '停用', s.disabled) + fig('unconfirmed', '这次没确认', num(s.unconfirmed) ? s.unconfirmed : s.enabled_unconfirmed)
       + (num(s.failed) && s.failed > 0 ? fig('failed', '启动失败', s.failed) : ''));
@@ -136,12 +137,12 @@
     const box = $('important-box');
     if (!s) {
       $('important-title').textContent = '最要紧的';
-      if (phases.summary === 'none') U.html(box, say(MISSING));
+      if (phases.summary === 'none') U.html(box, say(missing()));
       else if (offline() && phases.summary === 'gone') U.html(box, '');
       return;
     }
     const imp = s.important && typeof s.important === 'object' ? s.important : null;
-    if (!imp) { $('important-title').textContent = '最要紧的'; U.html(box, say(MISSING)); return; }
+    if (!imp) { $('important-title').textContent = '最要紧的'; U.html(box, say(missing())); return; }
     const bands = [['own', '我们管的'], ['common', `${U.you(viewer)}常用的`]].map(([key, label]) => ({ key, label, rows: (Array.isArray(imp[key]) ? imp[key] : []).slice().sort(byName) })).filter(b => b.rows.length);
     const total = bands.reduce((n, b) => n + b.rows.length, 0);
     $('important-title').textContent = `最要紧的 ${total} 项`;
@@ -189,12 +190,12 @@
     const box = $('groups-box');
     if (!s) {
       $('groups-title').textContent = '其余 · 按来源分组';
-      if (phases.summary === 'none') U.html(box, say(MISSING));
+      if (phases.summary === 'none') U.html(box, say(missing()));
       else if (offline() && phases.summary === 'gone') U.html(box, '');
       return;
     }
     const groups = Array.isArray(s.groups) ? s.groups : null;
-    if (!groups) { $('groups-title').textContent = '其余 · 按来源分组'; U.html(box, say(MISSING)); return; }
+    if (!groups) { $('groups-title').textContent = '其余 · 按来源分组'; U.html(box, say(missing())); return; }
     const rest = groups.reduce((n, g) => n + (num(g.total) ? g.total : 0), 0);
     $('groups-title').textContent = `其余 ${rest} 项 · 按来源分组`;
     let wrap = box.querySelector(':scope > .su-groups');
@@ -221,7 +222,7 @@
     if (!el) return;
     const list = el.querySelector('.su-list'), d = data[key], s = summary();
     if (!Array.isArray(d?.items)) {
-      U.html(list, phases[key] === 'none' ? say(MISSING) : offline() ? say(U.offlineCardText()) : U.waitCell(WAIT));
+      U.html(list, d || phases[key] === 'none' || offline() ? say(missing(key)) : U.waitCell(WAIT));
       return;
     }
     const vis = d.items.filter(r => !unconfirmed(r)), unc = d.items.filter(unconfirmed), uncN = Math.max(uncTotal(key), unc.length);
@@ -230,15 +231,15 @@
     const batch = left <= GROUP_STEP + GROUP_TAIL ? left : GROUP_STEP;
     const waiting = busy && vis.length < groupShown[key], retry = groupFailed[key] && vis.length < groupShown[key];
     const fetchNext = !!d.next && vis.length < (retry ? groupShown[key] : shown + batch);
-    const more = left ? `<button class="more su-pill" type="button" data-group-more="${key}" value="${retry ? 0 : batch}"${fetchNext ? ' data-needs-pc' : ''}${waiting ? ' disabled' : ''}>${waiting ? pill(WAIT, false)
+    const more = left ? `<button class="more su-pill" type="button" data-group-more="${key}" value="${retry ? 0 : batch}"${fetchNext ? ' data-needs-pc' : ''}${waiting ? ' disabled aria-busy="true"' : ''}>${waiting ? U.busyHtml()
       : pill(retry ? '重试下一批' : batch < left ? `再看 ${batch} 项（还有 ${left} 项）` : `再看剩下 ${left} 项`)}</button>` : '';
     const less = groupShown[key] > GROUP_FIRST ? `<button class="more su-pill" type="button" data-group-less="${key}">${pill('收起')}</button>` : '';
     const foot = more || less ? `<div class="su-foot">${more}${less}</div>` : '';
     const open = !!uncOpen[key], uncWait = open && unc.length < uncN && !!d.next;
-    const uncList = open ? `<div class="su-unc__list">${unc.length ? UNC_COLS + unc.map(r => row(r, s?.boot_at, false)).join('') : ''}${uncWait ? say(groupFailed[key] ? '后面的名单点上面那行重试。' : WAIT) : ''}</div>` : '';
+    const uncList = open ? `<div class="su-unc__list">${unc.length ? UNC_COLS + unc.map(r => row(r, s?.boot_at, false, key)).join('') : ''}${uncWait ? groupFailed[key] ? say(`${U.waitMissing(null, '', true)}，点上面那行重试。`) : `<p class="su-say">${U.waitLine(WAIT, '自启动名单')}</p>` : ''}</div>` : '';
     const uncLine = uncN ? `<div class="su-foot su-unc"><button class="more" type="button" data-unc="${key}" aria-expanded="${open}"${uncWait ? ' data-needs-pc' : ''}><span class="su-unc__say">另有 ${uncN} 项设了启用，这次开机没见它启动（多半是用到时才起）</span><span class="su-pill">${open ? '收起名单' : '点开看名单'}${CHEV}</span></button></div>${uncList}` : '';
     // “另有 N 项”那一行放在这组的表上方，点开的名单也在表上方
-    U.html(list, uncLine + (vis.length ? cols + vis.slice(0, shown).map(r => row(r, s?.boot_at)).join('') : uncN || d.next ? '' : say('这一组没有自启动。')) + foot);
+    U.html(list, uncLine + (vis.length ? cols + vis.slice(0, shown).map(r => row(r, s?.boot_at, true, key)).join('') : uncN || d.next ? '' : say('这一组没有自启动。')) + foot);
     list.querySelector('[data-unc]')?.setAttribute('aria-expanded', String(open));
     U.blockNote(list, links[key]);
   }
@@ -287,7 +288,7 @@
     const box = $('changes-box'), d = data.changes, s = summary();
     const started = s?.history_started_at, items = Array.isArray(d?.items) ? d.items : null;
     if (!items) {
-      if (phases.changes === 'none') U.html(box, say(MISSING));
+      if (d || phases.changes === 'none') U.html(box, say(missing('changes')));
       else if (offline() && phases.changes === 'gone') U.html(box, '');
       else if (!phases.changes) U.html(box, U.waitCell(WAIT));
       return;
@@ -295,10 +296,10 @@
     const start = valid(started) ? `<div class="su-change"><time>${esc(stamp(started))}</time><span class="su-tag" data-kind="start">开始记</span><span>${num(s.history_initial_count) ? `当时共 ${s.history_initial_count} 项` : '第一次查，记下当时的样子'}</span></div>` : '';
     const shown = items.slice(0, changesShown), total = num(d.total) ? d.total : items.length, left = Math.max(0, total - shown.length);
     const rows = shown.map(c => `<div class="su-change"><time>${esc(stamp(c.at))}</time><span class="su-tag" data-kind="${esc(c.kind)}">${esc(CHANGES[c.kind] || sp(c.state_text || '变了'))}</span><span>${esc(sp(c.name || '没有名字'))}${SOURCES[c.source] ? `<small>${esc(SOURCES[c.source])}</small>` : ''}</span></div>`).join('');
-    const more = left ? `<div class="su-foot"><button class="more su-pill" type="button" data-more-changes${loading.has('changes') ? ' disabled' : ''}>${loading.has('changes') ? pill(WAIT, false) : pill(changesFailed ? '重试下一页' : left > 25 ? `再看 25 条（还有 ${left} 条）` : `再看剩下 ${left} 条`)}</button></div>` : '';
+    const more = left ? `<div class="su-foot"><button class="more su-pill" type="button" data-more-changes${loading.has('changes') ? ' disabled aria-busy="true"' : ''}>${loading.has('changes') ? U.busyHtml() : pill(changesFailed ? '重试下一页' : left > 25 ? `再看 25 条（还有 ${left} 条）` : `再看剩下 ${left} 条`)}</button></div>` : '';
     const sub = `<p class="su-sub">${valid(started) ? `从 ${esc(stamp(started))} 起记 · ` : ''}只记新加、删掉、启用、停用，时刻是发现的时候。</p>`;
     U.html(box, sub + (items.length ? `<div class="su-changes">${rows}${left ? '' : start}</div>${more}`
-      : `<div class="su-changes">${start}</div>${say(valid(started) ? '开始记以后还没发现变化。' : s ? MISSING : WAIT)}`));
+      : `<div class="su-changes">${start}</div>${say(valid(started) ? '开始记以后还没发现变化。' : d.total === 0 && !d.next && d.q !== 'unknown' ? '没有变化记录。' : s ? missing('changes') : WAIT)}`));
   }
   $('changes-box').addEventListener('click', async e => {
     if (!e.target.closest('[data-more-changes]')) return;
@@ -344,12 +345,14 @@
   const watch = key => window.Live.watch(recordResource(key), { section: sections[key] }, {
     phase(s) {
       phases[key] = s.phase;
+      links[key] = s;
       if (s.data) return;
       for (const r of readsOf(key)) { if (s.phase === 'none') r.done(false); else r.set(s); }
       if (['none', 'gone'].includes(s.phase)) paint();
     },
     data(d, meta) {
       if (meta?.viewer?.kind) viewer = meta.viewer.kind;
+      links[key] = { ...links[key], nextAt: meta?.nextAt, readFailed: meta?.readFailed };
       data[key] = d && typeof d === 'object' ? d : undefined;
       if (key === 'changes') { changesShown = FIRST_CHANGES; changesFailed = false; }
       paint();
@@ -364,7 +367,7 @@
         paint();
         if (!summary()?.groups?.length && ['none', 'gone'].includes(s.phase)) readNear('changes', $('changes-body'));
       } else if (s.offline) paint();
-      else if (key === 'changes') U.blockNote($('changes-body'), s);
+      else if (key === 'changes') { paintChanges(); U.blockNote($('changes-body'), s); }
       else { paintList(key); fill(key); }
     },
   });

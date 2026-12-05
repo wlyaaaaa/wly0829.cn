@@ -5,7 +5,8 @@
   const AGENTS = '/live/agents/', RULES = '/rules/', SKILLS = '/skills/?project=agents';
   const GUIDE = '/agents/project.html';
   const order = ['rule-history', 'rules', 'skills', 'quotes', 'artifacts', 'changes', 'weekly-new', 'code', 'usage-screenshots', 'agents-links'];
-  const num = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : '—';
+  const missing = () => window.ProjectAdditions.missing();
+  const num = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : missing();
   const lowerNum = (n, lower) => `${Number.isFinite(n) && lower ? '至少 ' : ''}${num(n)}`;
   const version = v => typeof v === 'string' && /^E\d+$/.test(v) ? v : '';
   const label = (source, host) => source?.find(x => x.host?.toLowerCase() === host.toLowerCase()) || {};
@@ -53,7 +54,7 @@
     const effective = history.current_version_at || active?.at;
     const providers = HOSTS.map(host => {
       const row = label(data.providers, host), status = row.current === true ? '入口一致' : row.current === false ? '入口有差异' : '';
-      return `<span class="ab-provider" data-match="${row.current}" title="${esc([status, stamp(row.at)].filter(Boolean).join(' · '))}"><b>${host}</b> ${version(row.version) || '—'}${old(row)}${status && row.current === false ? '<small>入口有差异</small>' : ''}</span>`;
+      return `<span class="ab-provider" data-match="${row.current}" title="${esc([status, stamp(row.at)].filter(Boolean).join(' · '))}"><b>${host}</b> ${version(row.version) || missing()}${old(row)}${status && row.current === false ? '<small>入口有差异</small>' : ''}</span>`;
     }).join('');
     const website = data.website || {}, daily = /^\d\d:\d\d/.exec(website.daily_at || '')?.[0];
     const checked = (data.providers || []).map(r => r.at).filter(Boolean).sort().at(-1);
@@ -63,14 +64,14 @@
       return counts.length ? `${lowerNum(counts.reduce((a, b) => a + b, 0), weeks.some(w => w.partial || w.published == null))} 次` : '—';
     };
     const max = Math.max(1, ...weeks.map(w => w.published || 0));
-    const bars = weeks.map(w => `<div><b>${lowerNum(w.published, w.partial && w.published > 0)}</b><span class="ab-bar-track"><i style="--amount:${(w.published || 0) / max}"></i></span><small>${esc(w.label)}</small><small>退回 ${num(w.rolled_back)}</small></div>`).join('');
+    const bars = weeks.map(w => `<div><b>${w.published == null ? '—' : lowerNum(w.published, w.partial && w.published > 0)}</b><span class="ab-bar-track"><i style="--amount:${(w.published || 0) / max}"></i></span><small>${esc(w.label)}</small><small>退回 ${w.rolled_back == null ? '—' : num(w.rolled_back)}</small></div>`).join('');
     const from = history.events_observed_from || history.observed_from;
     const details = block.viz.querySelector('.ab-events')?.open;
     const events = (history.events || []).filter(e => version(e.version));
     const timelineHtml = timeline(block, events, current, stamp);
     const rollbacks = from ? events.filter(e => e.kind === 'rolled_back').length : null;
     U.html(block.viz, `<div class="ab-version-row">
-      <div class="ab-version">${current ? `<a href="${RULES}">${current}</a>` : '—'}<p>${effective ? esc(day(stamp(effective))) + ' 生效' : ''}</p><p>累计切换 ${num(switches)} 次（含退回）</p></div>
+      <div class="ab-version">${current ? `<a href="${RULES}">${current}</a>` : missing()}<p>${effective ? esc(day(stamp(effective))) + ' 生效' : ''}</p><p>累计切换 ${switches == null && !from ? '—' : num(switches)} 次（含退回）</p></div>
       <div class="ab-history-window">${timelineHtml.windowHtml}</div>
       <div class="ab-weeks"><p>两周发布 ${published()}<br>有记录以来退回 ${rollbacks == null ? '—' : `${num(rollbacks)} 次`}</p><div class="ab-weeks-bars">${bars}</div></div>
     </div>
@@ -80,7 +81,7 @@
     </details>
     <div class="ab-alignment">
       <div><b>三家入口用的是这版吗</b><div class="ab-providers">${providers}</div></div>
-      <div class="ab-website"><span>网站规则正文 <b>${version(website.version) || '—'}</b>${old(website)}</span><small>${[website.at && `${stamp(website.at)} 查过`, daily && `每天 ${daily} 查一次`].filter(Boolean).map(esc).join(' · ')}</small></div>
+      <div class="ab-website"><span>网站规则正文 <b>${version(website.version) || missing()}</b>${old(website)}</span><small>${[website.at && `${stamp(website.at)} 查过`, daily && `每天 ${daily} 查一次`].filter(Boolean).map(esc).join(' · ')}</small></div>
       <div>${link(route(AGENTS + '#settings'), '各家详情去智能体')}${link(RULES, '读规则正文')}</div>
     </div>`);
     block.viz.onclick = event => {
@@ -169,12 +170,13 @@
     const lowerNote = partialHosts.length ? `表中${partialHosts.length === HOSTS.length ? '三家' : ` ${partialHosts.join('、')} `}的次数是已统计的下限。` : '';
     const rows = providers.map(s => {
       const fallback = s.host.toLowerCase();
-      return `<tr><th scope="row">${s.host}</th><td>${num(s.d7 ?? value(fallback + '_d7'))}</td><td>${num(s.d30 ?? value(fallback + '_d30'))}</td><td>${num(s.total ?? value(fallback + '_total'))}</td><td>${esc(stamp(s.at) || '—')} ${old(s)}</td></tr>`;
+      const total = s.total ?? value(fallback + '_total');
+      return `<tr><th scope="row">${s.host}</th><td>${num(s.d7 ?? value(fallback + '_d7'))}</td><td>${num(s.d30 ?? value(fallback + '_d30'))}</td><td>${num(total)}</td><td>${esc(stamp(s.at) || (total === 0 ? '—' : missing()))} ${old(s)}</td></tr>`;
     }).join('');
     const skillsBlock = make('skills', '技能 · 接上没有、用没用');
     U.html(skillsBlock.viz, `
       <div class="ab-flow">${tile('在供技能', `${link(SKILLS, num(value('supplied')), false)} 个<small>不含插件</small>`)}
-        ${tile('供应检查', text(supply?.value ?? supply?.text ?? '—', '供应检查', viewer) + cutoff(atOf(supply), supply))}
+        ${tile('供应检查', text(supply?.value ?? supply?.text ?? missing(), '供应检查', viewer) + cutoff(atOf(supply), supply))}
         ${tile('近30天有记录', `${num(recorded?.value)} 个${pluginScope ? `<small>${esc(pluginScope)}</small>` : ''}`)}</div>
       <p>${number(value('skills_30'), '次', window.LiveProjectViz.lower(used, 'value'))} <small>近 30 天在供技能合计</small></p>
       <table class="ab-skills"><thead><tr><th scope="col">AI</th><th scope="col">近 7 天</th><th scope="col">近 30 天</th><th scope="col">累计</th><th scope="col">记到哪天</th></tr></thead><tbody>${rows}</tbody></table>
@@ -206,7 +208,7 @@
         ${tile('近 7 天', num(quotes?.d7 ?? value('quotes_recent')?.['7']))}${tile('近 30 天', num(quotes?.d30 ?? value('quotes_30')))}</div>
       ${note('按北京时间自然日统计')}</div>
       <div class="ab-quote-latest"><b>最新存到</b>
-      <dl class="ab-archive">${archiveRows.map(r => `<dt>${r.host}</dt><dd>${esc(stamp(r.at) || '—')}</dd>`).join('')}</dl>
+      <dl class="ab-archive">${archiveRows.map(r => `<dt>${r.host}</dt><dd>${esc(stamp(r.at) || (r.total === 0 ? '—' : missing()))}</dd>`).join('')}</dl>
       ${note((quotes?.gaps || []).map(r => `${r.host}：${r.missing_months?.length ? `存档缺 ${r.missing_months.join('、')}` : ''}${r.unreadable_months?.length ? ` ${r.unreadable_months.join('、')} 有文件待补` : ''}`).join(' · '))}</div>
       ${footer(link(GUIDE + '#project-04', '讲解 · 原话怎么存'), cutoff(quoteAt, quotes || metric('quotes')))}`);
 

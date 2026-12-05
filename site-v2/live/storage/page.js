@@ -9,8 +9,12 @@
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   Light.add(hero); document.querySelectorAll('.l2-board .card').forEach(card => Light.add(card));
   let storage = null, viewer = 'public', lit = false, snapshotId, readAt;
+  let nextAt, readFailed, refreshing;
   const field = (value, label) => K.field(value, label, viewer);
-  const fieldDisplay = text => U.visitorPrivateText(text, viewer) || esc(text);
+  const waitMissing = (item, key, reason, block) => refreshing && !readFailed && !U.offline?.()
+    ? (block ? U.waitLine(U.waitWord, '数据库规模') : U.waitCell(U.waitWord, key || '读数'))
+    : K.waitMissing(nextAt, readFailed ? null : item, key, viewer, readFailed ? '' : reason, readFailed);
+  const fieldDisplay = (text, item, key) => text ? U.visitorPrivateText(text, viewer) || esc(text) : waitMissing(item, key);
   const htmlField = (value, label) => esc(field(value, label));
   const keepTotal = html => html.replace(/全盘(?:合计)?|合计/g, '<span style="white-space:nowrap">$&</span>');
   const hiddenCount = (id, text) => { $(id).textContent = text; $(id).hidden = !text; };
@@ -20,8 +24,10 @@
   }
   const missed = '这块没存下来，连上后补上。';
   const loadingRow = '<p class="pj-note">' + U.waitWord + '</p>';
-  const homeRead = U.reading(hero.querySelector('.card__body'), { ghost: '', slow: false });
-  const storageReads = [homeRead, U.reading($('cleanup-body'), { ghost: loadingRow, name: '自动清理', slow: false }), U.reading($('disks-box'), { ghost: loadingRow, name: '每块盘', slow: false }), U.reading($('categories'), { ghost: loadingRow, name: '按用途', slow: false })];
+  const homeRead = U.reading(hero.querySelector('.card__body'), { ghost: '', retry: true });
+  const cardRead = (id, name) => U.reading($(id).closest('.grp__chapter'), { ghost: loadingRow, name, retry: true });
+  const storageReads = [homeRead, cardRead('cleanup-body', '自动清理'), cardRead('disks-box', '每块盘'),
+    cardRead('categories', '按用途'), ...['storage-totals', 'database-summary', 'disk-health', 'cloud-draw10'].map(id => cardRead(id))];
   const rank = document.createElement('ul');
   rank.className = 'vz-rank__list';
   $('ssd-rank').classList.add('vz-rank', 'vz-rank--pill');
@@ -39,14 +45,14 @@
     U.html(rankMore, left > RANK_STEP ? `再看 ${RANK_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : `再看剩下 ${left} 个 <span class="more__chev">›</span>`);
   }
   rankMore.addEventListener('click', () => { rankShown += RANK_STEP; drawRank(); });
-  const ssdRead = U.reading($('ssd-panel'), { ghost: loadingRow, name: '程序写入量排行', slow: false });
+  const ssdRead = cardRead('ssd-panel', '程序写入量排行');
   const ssdMore = $('ssd-more'), ssdTable = $('ssd-table');
   const ssdOpen = () => ssdMore.getAttribute('aria-expanded') === 'true';
   let drawSsdTable;
-  // 收起时新回包只准备下次的绘制；重新展开仍用当前回包。
+  // 收起时新回包只准备下次绘制，展开后照常更新。
   U.fold(ssdMore, $('ssd-box'), () => { drawSsdTable?.(); return false; }, true);
   const ssdMoreLabel = () => U.html(ssdMore, ssdOpen() ? '收起原表 ‹' : '展开原表 ›');
-  $('ssd-more').addEventListener('click', ssdMoreLabel);
+  ssdMore.addEventListener('click', ssdMoreLabel);
   const storageColumns = (table, rows) => table?.columns?.length && table.columns.every(key => typeof key === 'string')
     ? [...table.columns] : Object.keys(rows[0] || {}).filter(key => !['rewrite', 'content_locked', 'visibility', 'public', 'hidden'].includes(key));
   const columnLabel = key => key === '进程' ? '进程名称' : key.replace(/\s*\([^)]+\)$/, '').replace(/\s*IOPS/, '每秒读写次数');
@@ -61,22 +67,22 @@
       const label = columnLabel(key), source = row[ssdTotals[key]];
       const placeholder = [field(source, label), field(row[key], label)].find(K.isPlaceholder);
       const total = K.raw(source);
-      return placeholder || (seconds && Number.isFinite(total) ? `${K.size(total * K.GiB / seconds, 2)}/s` : '—');
+      return placeholder || (seconds && Number.isFinite(total) ? `${K.size(total * K.GiB / seconds, 2)}/s` : '');
     };
     const value = (row, key) => key in ssdTotals ? rateValue(row, key) :
       fieldValue(row[key], columnLabel(key), n => key.endsWith('(MB/s)') ? `${K.size(n * K.MiB, 2)}/s`
-        : key.endsWith('(GB)') ? bytes(n * K.GiB, row, key) : String(Number(n.toFixed(Math.abs(n) < 10 ? 2 : 1)))) || '—';
+        : key.endsWith('(GB)') ? bytes(n * K.GiB, row, key) : String(Number(n.toFixed(Math.abs(n) < 10 ? 2 : 1))));
     const written = '累计写入 (GB)';
     const amounts = rows.map(row => fieldValue(row[written], columnLabel(written), n => n)).map(n => Number.isFinite(n) ? n : 0);
     const max = Math.max(1, ...amounts);
     const ranked = rows.map((row, i) => {   // 两版同一套（本人禁令 11-24 14:16）：两版排行一样长
-      const name = field(row['进程'], '进程名称') || (U.offline?.() ? '程序' : U.collectionText()), shown = value(row, written);
+      const name = field(row['进程'], '进程名称') || '程序', shown = value(row, written);
       const color = window.LiveViz.hues[['teal', 'violet', 'pink', 'blue'][i % 4]];
-      return { key: `${name}:${i}`, cls: 'vz-rank__row', html: `<span class="vz-rank__bar" aria-hidden="true"><i style="--c:${color};--v:${Math.max(amounts[i] / max, 0)}"></i></span><span class="vz-rank__name"><span class="vz-rank__label">${fieldDisplay(name)}</span></span><span class="vz-rank__v">${fieldDisplay(shown)}</span>` };
+      return { key: `${name}:${i}`, cls: 'vz-rank__row', html: `<span class="vz-rank__bar" aria-hidden="true"><i style="--c:${color};--v:${Math.max(amounts[i] / max, 0)}"></i></span><span class="vz-rank__name"><span class="vz-rank__label">${fieldDisplay(name)}</span></span><span class="vz-rank__v">${fieldDisplay(shown, row, written)}</span>` };
     });
     rankRows = rows.length ? ranked : [];
     const emptySsd = Array.isArray(table?.rows) && Number.isFinite(Date.parse(table.at)) && table.state === 'ok';
-    rankEmpty = rows.length || tableLocked || hidden ? [] : [{ key: 'empty', cls: 'vz-rank__row vz-rank__row--empty', html: `<span class="vz-rank__none">${esc(U.offline?.() ? missed : emptySsd ? '还没有程序写入统计' : '程序写入统计' + U.againWord)}</span>` }];
+    rankEmpty = rows.length || tableLocked || hidden ? [] : [{ key: 'empty', cls: 'vz-rank__row vz-rank__row--empty', html: `<span class="vz-rank__none">${emptySsd ? '还没有程序写入统计' : waitMissing(table)}</span>` }];
     drawRank();
     U.html($('ssd-period'), tableLocked ? '' : esc(field(table?.window?.label, '统计期间').split(/[，,]/)[0]));
     U.html($('ssd-count'), tableLocked ? '' : sampleCount(table, rows.length + hidden, ranked.length));
@@ -92,7 +98,7 @@
         seconds ? '读写均速按表内估算累计量除以同一统计区间的秒数。'
           : '缺统计区间的起止时间，读写均速无法计算。',
         noPath && `${noPath} 行没有程序路径。后台合并同名程序时会省略不一致的路径，这次未给各行缺失的原因。`].filter(Boolean);
-      K.put(ssdTable, `${notes.map(note => `<p class="pj-note">${esc(note)}</p>`).join('')}<table><thead><tr>${columns.map(key => `<th scope="col">${esc(key in ssdTotals ? `全时段${columnLabel(key)}` : table.column_labels?.[key] ?? columnLabel(key))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(key => `<td${key === '程序路径' ? ' class="ssd-path-cell"' : ''}>${fieldDisplay(value(row, key))}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+      K.put(ssdTable, `${notes.map(note => `<p class="pj-note">${esc(note)}</p>`).join('')}<table><thead><tr>${columns.map(key => `<th scope="col">${esc(key in ssdTotals ? `全时段${columnLabel(key)}` : table.column_labels?.[key] ?? columnLabel(key))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(key => `<td${key === '程序路径' ? ' class="ssd-path-cell"' : ''}>${fieldDisplay(value(row, key) || (key === '程序路径' ? '未给程序路径' : ''), row, key)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
     };
     if (ssdOpen()) drawSsdTable(); else K.put(ssdTable, '');
     ssdMore.hidden = !rows.length;
@@ -115,7 +121,7 @@
   const hasDiskVolumes = disk => Array.isArray(disk.volume) && disk.volume.length > 0 && disk.volume.every(id => typeof id === 'string' && /^[a-z]:?$/i.test(id));
   const hasDiskReading = disk => disk.life_remaining_pct != null || disk.written_tb != null;
   const diskLifeHeading = '<span style="white-space:nowrap">剩余寿命</span>';
-  const diskHealthMissing = `SSD ${diskLifeHeading}与累计写入待补读数`;
+  const diskHealthMissing = () => waitMissing(null, null, 'SSD 剩余寿命与累计写入待补读数');
   function renderHealth(disks) {
     const { visible, hidden } = K.splitRows(disks, viewer);
     const rows = visible.filter(hasDiskReading).map(disk => {
@@ -128,7 +134,7 @@
       const detail = [['剩余寿命', disk.life_remaining_pct_read_at], ['累计写入', disk.written_tb_read_at]]
         .filter(([, at]) => Number.isFinite(Date.parse(at)))
         .map(([label, at]) => `${label} ${when(at)} 读到`).join(' · ');
-      return `<tr><th scope="row" title="${esc(detail)}">${esc(name)}</th><td>${esc(life || '—')}</td><td>${esc(written || '—')}</td></tr>`;
+      return `<tr><th scope="row" title="${esc(detail)}">${esc(name)}</th><td>${fieldDisplay(life, disk, 'life_remaining_pct')}</td><td>${fieldDisplay(written, disk, 'written_tb')}</td></tr>`;
     });
     const gap = visible.find(disk => !hasDiskReading(disk) && hasDiskVolumes(disk) && disk.volume.some(id => K.letter(id) === 'D'))?.health_gap;
     const explain = field(gap, 'D 盘健康读数说明');
@@ -137,7 +143,7 @@
       rows.length && `<table class="st-health"><thead><tr><th scope="col">磁盘</th><th scope="col">${diskLifeHeading}</th><th scope="col">累计写入</th></tr></thead><tbody>${rows.join('')}</tbody></table>`,
       explain && `<p class="pj-note">${esc(K.isPlaceholder(explain) ? explain : `D 盘 · ${explain}`)}</p>`,
       withheld && `<p class="pj-note">${esc(withheld)}</p>`,
-      !rows.length && !withheld && `<p class="pj-note">${U.offline?.() ? missed : diskHealthMissing}</p>`,
+      !rows.length && !withheld && !explain && `<p class="pj-note">${diskHealthMissing()}</p>`,
     ].filter(Boolean).join(''));
   }
   // 页首一句话由存储页自己的数据定，轻重顺序：保护名单被删（红）> 自动清理出错或没按时跑（橙）> 有盘 14 天内会满（橙）> 都够用（绿）。
@@ -169,7 +175,7 @@
     if (!stale && status.tone !== 'gray' && !marked.length && !d?.gray_count && !unread.length && !missingV) return null;
     const names = list => list.map(v => K.letter(v) || K.volName(v)).join('、') + ' 盘';
     const at = d?.at || d?.measured;
-    const tail = [offline.length && `${names(offline)}离线`, lost.length && `${names(lost)}的容量待更新`, missingV && 'V 盘还没接进读数'].filter(Boolean);
+    const tail = [offline.length && `${names(offline)}离线`, lost.length && `${names(lost)}容量缺项` + U.againMark(nextAt, ' · '), missingV && 'V 盘还没接进读数'].filter(Boolean);
     const lead = stale ? (at ? `${when(at)} 的磁盘读数` : '磁盘读数已过期') : '磁盘读数不全';
     const count = Number(d?.gray_count) || 0;
     const grayNote = marked.length ? `${count || marked.length} 项读数还不能确认 · 灰灯已标出 ${names(marked)}`
@@ -225,55 +231,76 @@
     }
     const tone = own && !(own.tone === 'green' && status.tone === 'gray') ? own.tone : status.tone;
     const lamp = own ? `<span class="lamp" data-tone="${tone}" aria-hidden="true"></span>` : status.lamp;
-    return { ...status, tone, lamp, text: own?.text || '存储', note: status.note || (U.offline?.() ? '' : [healthMissing && diskHealthMissing, mappingMissing && '盘符映射待更新'].filter(Boolean).join(' · ')) };
+    return { ...status, tone, lamp, text: own?.text || '存储', note: status.note || (U.offline?.() ? '' : [healthMissing && diskHealthMissing(), mappingMissing && waitMissing(null, null, '盘符映射待更新')].filter(Boolean).join(' · ')) };
   }
   const countFormat = new Intl.NumberFormat('zh-CN');
-  const lastDatabase = new Map();
+  const lastDatabase = new Map(), lastNumbers = new Map();
   const databaseDetails = $('database-details'), databaseTable = $('database-table');
   let drawDatabaseTable;
   databaseDetails.addEventListener('toggle', () => { if (databaseDetails.open) drawDatabaseTable?.(); });
   let storagePeriod = '24h';
   const figure = (label, html, title = '') => `<div class="pj-fig"><span class="pj-fig__k">${esc(label)}</span><span class="pj-fig__v" title="${esc(title)}">${html}</span></div>`;
-  function databaseCell(row, key, label = key) {
-    const text = key === '记录行数 (估算)' ? fieldValue(row[key], label, n => countFormat.format(n)) : field(row[key], label);
-    if (key !== '占用物理空间') return fieldDisplay(text);
+  const statNote = html => `<small class="pj-note" style="display:block">${html}</small>`;
+  const previousAt = at => at ? '上次 ' + when(at) + ' 读到' : '';
+  function keepNumber(key, value, at) {
+    const id = viewer + ':' + key;
+    if (K.isPlaceholder(value)) { lastNumbers.delete(id); return { value }; }
+    if (value && !U.offline?.()) { const next = { value, at }; lastNumbers.set(id, next); return next; }
+    return value || U.offline?.() || !lastNumbers.has(id) ? { value } : { ...lastNumbers.get(id), old: true };
+  }
+  const markHeld = at => at ? ` · ${U.nowrap(previousAt(at))}` : '';
+  function databaseValue(row, key, label = key) {
+    const text = key === '记录行数 (估算)' ? fieldValue(row?.[key], label, n => countFormat.format(n)) : field(row?.[key], label);
+    if (key !== '占用物理空间') return text;
     // 旧接口给数据库体积的是已经按 1024 换算过的字符串。
     const match = /^(\d+(?:\.\d+)?)\s*(bytes?|[KMGT]?B)$/i.exec(text.trim());
     const divisor = match && ({ KB: K.KiB, MB: K.MiB, GB: K.GiB, TB: K.TiB }[match[2].toUpperCase()] || 1);
-    return fieldDisplay(match ? K.size(Number(match[1]) * divisor) : text);
+    return match ? K.size(Number(match[1]) * divisor) : text;
   }
   function renderDatabase(table) {
-    const tableLocked = viewer !== 'owner' && K.locked(table);
-    const retained = !tableLocked && !table?.rows?.length && lastDatabase.get(viewer);
+    const current = table, row = table?.rows?.[0];
+    const tableLocked = viewer !== 'owner' && (K.locked(table) || K.locked(row));
+    const retained = !tableLocked && !row && !U.offline?.() && lastDatabase.get(viewer);
     if (tableLocked) lastDatabase.delete(viewer);
     else if (table?.rows?.length) lastDatabase.set(viewer, table);
     if (retained) table = retained;
     const { visible: rows, hidden } = K.splitRows(tableLocked ? [] : table?.rows, viewer);
-    const columns = table?.columns || [], total = rows[0] === table?.rows?.[0] ? rows[0] : null;
+    const columns = table?.columns || [], total = !tableLocked ? row : null;
     const withheld = tableLocked ? '数据库规模和分区明细仅本人可见' : K.hiddenRows(hidden, '数据库记录', '表与分区名称、占用和行数');
     const countKey = '记录行数 (估算)';
     const count = K.raw(total?.[countKey]);
     const estimate = fieldValue(total?.[countKey], countKey, n => n >= 1e8 ? `约 ${Number((n / 1e8).toFixed(2))} 亿行` : `约 ${countFormat.format(n)} 行`);
-    const stamp = table?.at && (retained && U.date(table.at) === U.date(Date.now()) ? U.time(table.at) : when(table.at));
-    const at = stamp ? `${retained ? '上次 ' : ''}${stamp} 读到` : '';
-    K.put($('database-summary'), total
-      ? figure('占用', databaseCell(total, '占用物理空间') || '—', at)
-        + figure('记录行数', fieldDisplay(estimate || '—'), estimate && !K.isPlaceholder(estimate) ? `估算 ${countFormat.format(count)} 行` : '')
-        + (retained ? `<p class="pj-note" style="grid-column:1/-1">数据库规模待补读数${at ? ' · ' + U.nowrap(at) : ''}</p>` : '')
-      : `<p class="pj-note">${esc(withheld || (U.offline?.() ? missed : '数据库规模待补读数'))}</p>`);
-    drawDatabaseTable = () => K.put(databaseTable, rows.length ? `${at ? `<p class="pj-note">${esc(at)}</p>` : ''}${withheld && total ? `<p class="pj-note">${esc(withheld)}</p>` : ''}<table><thead><tr>${columns.map(c => `<th scope="col">${htmlField(c.label, '列名')}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(c => `<td>${databaseCell(row, c.key, field(c.label, '记录内容'))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
+    const at = table?.at ? (retained || readFailed ? previousAt(table.at) : when(table.at) + ' 读到') : '';
+    const space = keepNumber('db-space', withheld || databaseValue(total, '占用物理空间'), current?.at);
+    const lines = keepNumber('db-lines', withheld || estimate, current?.at);
+    const note = waitMissing(current, null, '数据库规模待补读数', true) + markHeld(retained || readFailed ? table?.at : space.old && space.at || lines.old && lines.at);
+    K.put($('database-summary'), withheld ? `<p class="pj-note">${esc(withheld)}</p>` : total || space.value || lines.value
+      ? figure('占用', space.value ? fieldDisplay(space.value) : statNote(waitMissing(current, '占用物理空间')), previousAt(space.old ? space.at : '') || at)
+        + figure('记录行数', lines.value ? fieldDisplay(lines.value) : statNote(waitMissing(current, countKey)), previousAt(lines.old ? lines.at : '') || (estimate && !K.isPlaceholder(estimate) ? `估算 ${countFormat.format(count)} 行` : ''))
+        + (!total || space.old || lines.old || readFailed ? `<p class="pj-note" style="grid-column:1/-1">${note}</p>` : '')
+      : `<p class="pj-note" style="grid-column:1/-1">${note}</p>`);
+    drawDatabaseTable = () => K.put(databaseTable, rows.length ? `${at ? `<p class="pj-note">${esc(at)}</p>` : ''}<table><thead><tr>${columns.map(c => `<th scope="col">${htmlField(c.label, '列名')}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(c => `<td>${fieldDisplay(databaseValue(row, c.key, field(c.label, '记录内容')), row, c.key)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
     if (databaseDetails.open) drawDatabaseTable(); else K.put(databaseTable, '');
     databaseDetails.hidden = !rows.length;
   }
   function renderTotals(d) {
-    const period = d?.periods?.[storagePeriod] || (storagePeriod === '24h' ? d?.totals : null);
-    U.html($('storage-totals'), ['估算累计磁盘写入', '估算累计磁盘读取'].map(label => {
+    const getPeriod = key => d?.periods?.[key] || (key === '24h' ? d?.totals : null);
+    const labels = ['估算累计磁盘写入', '估算累计磁盘读取'];
+    const figures = key => labels.map(label => {
+      const period = getPeriod(key);
       const metric = period?.metrics?.find(m => K.raw(m.label) === label);
-      const value = viewer !== 'owner' && K.locked(metric) ? `${label}仅本人可见` : fieldValue(metric?.value, label, n => bytes(n, metric, 'value'));
-      return figure(label.slice(-2), fieldDisplay(value || '—'));
-    }).join(''));
-    U.html($('storage-totals-period'), period?.from && period?.to ? `${when(period.from)} — ${when(period.to)}` : U.offline?.() ? missed : U.collectionText('统计期间'));
-    document.querySelectorAll('[data-storage-period]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.storagePeriod === storagePeriod)); b.disabled = !!U.offline?.() || !(d?.periods?.[b.dataset.storagePeriod] || b.dataset.storagePeriod === '24h' && d?.totals); });
+      const value = viewer !== 'owner' && (K.locked(period) || K.locked(metric)) ? `${label}仅本人可见` : fieldValue(metric?.value, label, n => bytes(n, metric, 'value'));
+      const kept = keepNumber(key + ':' + label, value, period?.to || period?.at || d?.at);
+      if (key !== storagePeriod) return '';
+      const note = !K.isPlaceholder(kept.value) && kept.value && (kept.old || readFailed)
+        ? statNote(waitMissing(metric || period, 'value') + markHeld(kept.at)) : '';
+      return figure(label.slice(-2), kept.value ? fieldDisplay(kept.value) + note : statNote(waitMissing(metric || period, 'value')));
+    }).join('');
+    figures(storagePeriod === '24h' ? '7d' : '24h');
+    U.html($('storage-totals'), figures(storagePeriod));
+    const period = getPeriod(storagePeriod), locked = viewer !== 'owner' && K.locked(period);
+    U.html($('storage-totals-period'), locked ? '统计期间仅本人可见' : period?.from && period?.to ? `${when(period.from)} — ${when(period.to)}` : waitMissing(period));
+    document.querySelectorAll('[data-storage-period]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.storagePeriod === storagePeriod)); b.disabled = !!U.offline?.(); });
   }
   document.querySelectorAll('[data-storage-period]').forEach(b => b.addEventListener('click', () => { storagePeriod = b.dataset.storagePeriod; renderTotals(storage); }));
   function measurement(d) {
@@ -290,7 +317,7 @@
     // 本人版也先露 5 类，其余收进“还有 N 类”，免得这张卡比旁边两张长出一大截（M460）
     const limit = U.shouldFold(list.length - 5) ? 5 : list.length;
     K.put($('categories'), list.length ? list.slice(0, limit).map(row).join('') : hidden ? '' :
-      `<li class="pj-note">${U.offline?.() ? missed : '各用途的占用' + U.againWord}。</li>`);
+      `<li class="pj-note">${waitMissing(null)}</li>`);
     K.put($('categories-rest'), list.slice(limit).map(row).join(''));
     $('categories-more').hidden = list.length <= limit;
     moreCategories();
@@ -301,7 +328,7 @@
   $('categories-more').addEventListener('click', moreCategories);
   function render(d) {
     const locked = viewer !== 'owner' && K.locked(d);
-    if (locked) d = null;
+    if (locked) { d = null; lastDatabase.delete(viewer); lastNumbers.clear(); }
     const cleanupLocked = viewer !== 'owner' && K.locked(d?.cleanup);
     const runs = K.splitRows(d?.cleanup?.runs, viewer);
     const gray = new Set(d?.gray_items?.map(K.letter));
@@ -309,12 +336,13 @@
       .map(v => gray.has(K.letter(v)) ? { ...v, level: 'gray' } : v),
       cleanup: !cleanupLocked && d.cleanup && { ...d.cleanup, runs: runs.visible } };
     const cleanupPrivate = cleanupLocked ? '自动清理结果仅本人可见' : K.hiddenRows(runs.hidden, '自动清理记录', '清理结果、腾出量和规则明细');
-    renderDatabase(d?.database); renderTotals(d); window.StorageDraw10?.render(d, viewer);
-    window.StorageCleanup?.render(visible, viewer, cleanupPrivate); window.StorageDisks?.render(d, viewer, visible);
+    renderDatabase(d?.database); renderTotals(d); window.StorageDraw10?.render(d, viewer, nextAt);
+    window.StorageCleanup?.render(visible, viewer, cleanupPrivate, nextAt); window.StorageDisks?.render(d, viewer, visible, nextAt);
     renderssd(d?.ssd_writers);
     renderHealth(d?.disks);
     const available = !!(d?.cleanup || d?.volumes?.length || d?.disks?.length || d?.categories?.length || d?.ssd_writers || d?.database || d?.totals?.metrics?.length || Object.values(d?.periods || {}).some(p => p.metrics?.length)), summary = storageSummary(visible);
-    document.querySelector('.l2-board').hidden = $('ssd-box').hidden = !available; hero.classList.toggle('is-unavailable', !available && !U.offline?.());
+    document.querySelector('.l2-board').hidden = locked || !available && !!U.offline?.();
+    $('ssd-box').hidden = !available; hero.classList.toggle('is-unavailable', !available && !U.offline?.());
     const title = field(d?.text, '存储标题');
     U.html($('head'), summary.lamp + U.head(locked ? '存储 · 存储读数内容仅本人可见' : K.isPlaceholder(title) ? `存储 · ${title}` : summary.text, { lamp: false }));
     const heroNote = [attention(visible), summary.note].filter(Boolean).join(' · ');
@@ -325,7 +353,7 @@
       const value = K.raw(c.bytes);
       return Number.isFinite(value) && !K.isPlaceholder(field(c.bytes, '分类占用')) ? value : -1;
     };
-    const all = listed.map(c => window.StorageGrowth.supplementUsage(c, visible.volumes, viewer))
+    const all = listed.map(c => window.StorageGrowth.supplementUsage(c, visible.volumes, viewer, nextAt))
       .sort((a, b) => usageBytes(b) - usageBytes(a));
     window.StorageGrowth.render(all, viewer, d?.growth7, d?.category_growth_note, visible);
     const categories = U.offline?.() ? all.filter(c => c.bytes != null || c.growth != null) : all;
@@ -338,8 +366,7 @@
       const local = [...new Set([c.cleaner, c.cleanup, categoryNote(c)].map(v => htmlField(v, '清理与测量说明')).filter(Boolean))];
       const tag = c.auto_clean === true ? '自动清' : c.auto_clean === false ? '不自动删' : field(c.auto_clean, '自动清理状态');
       const bar = Math.max(0, usageBytes(c)) / maxUsage * 100;
-      const amount = esc(fieldValue(c.bytes, '分类占用', n => bytes(n, c, 'bytes'))) ||
-        (c.id === 'recovery_versions' ? '各盘恢复包的大小待更新' : '占用量待更新');
+      const amount = fieldDisplay(fieldValue(c.bytes, '分类占用', n => bytes(n, c, 'bytes')), c, 'bytes');
       return `<li id="cleanup-${esc(c.id)}"><details data-key="${esc(c.id)}"><summary class="st-use"><span>${keepTotal(htmlField(c.name || c.label, '分类名称'))}</span><span class="st-use__bar" aria-hidden="true"><i style="width:${bar}%"></i></span><strong>${amount}</strong>${tag ? `<span class="st-tag">${esc(tag)}</span>` : '<span></span>'}<span class="st-use__arrow" aria-hidden="true">›</span></summary>
         <div class="st-use__detail">${[keepTotal(esc(usage)), esc(change), ...local].filter(Boolean).map(note => `<p class="row__sub">${note}</p>`).join('')}</div></details></li>`;
     }, hidden);
@@ -347,7 +374,11 @@
     if (!lit) { lit = true; Light.lightUp([hero, $('cleanup-card'), $('disks'), $('categories'), $('notices')]); }
   }
   const resource = 'computer/storage';
-  let realtimeTimer, realtimeSeconds;
+  let realtimeTimer, realtimeSeconds, realtimeNext;
+  const scheduledAt = at => {
+    const interval = realtimeNext > Date.now() && realtimeNext;
+    return interval && (interval < Date.parse(at) || !at) ? new Date(interval).toISOString() : at;
+  };
   function refreshCapacity(state) {
     const data = state.data;
     const current = state.meta.source === 'net' && [200, 304].includes(state.meta.status);
@@ -355,16 +386,31 @@
       ? (data?.refresh_mode === 'realtime' ? data.refresh_seconds : 0) : realtimeSeconds;
     if (seconds === realtimeSeconds) return;
     clearInterval(realtimeTimer);
-    realtimeSeconds = seconds;
+    realtimeSeconds = seconds; realtimeNext = null;
     if (Number.isFinite(seconds) && seconds > 0) {
-      realtimeTimer = setInterval(() => window.Live.get(resource), seconds * 1000);
+      realtimeNext = Date.now() + seconds * 1000;
+      realtimeTimer = setInterval(() => {
+        realtimeNext = Date.now() + seconds * 1000;
+        if (storage && !refreshing && !U.offline?.()) {
+          refreshing = true;
+          renderDatabase(storage.database); renderTotals(storage);
+        }
+        window.Live.get(resource);
+      }, seconds * 1000);
     }
   }
   U.connection({ conn: { stage: 'loading', say: U.waitWord } });
   window.Live.watch(resource, null, {
-    phase(s) { if (s.data == null) { ssdRead.set(s); storageReads.forEach(r => r.set(s)); } },
+    phase(s) {
+      if (s.data != null || s.phase === 'none' && !s.readFailed && s.meta.status === 200) return;
+      ssdRead.set(s); storageReads.forEach(r => r.set(s));
+    },
     data(d, meta) {
       viewer = meta.viewer.kind;
+      refreshing = false;
+      if (meta.source === 'net' && meta.status === 200) refreshCapacity({ data: d, meta });
+      nextAt = scheduledAt(meta.nextAt); readFailed = meta.readFailed;
+      if (meta.withdrawn || meta.publicationRevoked) { lastDatabase.clear(); lastNumbers.clear(); }
       const id = d ? `${viewer}:${meta.seq}:${meta.rev}:${meta.at}` : '';
       if (id !== snapshotId) readAt = d && meta.source === 'net' && meta.status === 200 ? new Date().toISOString() : null;
       snapshotId = id;
@@ -374,7 +420,15 @@
     link(s) {
       link(s);
       refreshCapacity(s);
-      if (s.phase === 'none') render(null); else if (storage && s.offline) render(storage);
+      const scheduled = scheduledAt(s.nextAt), changed = refreshing || readFailed !== s.readFailed || nextAt !== scheduled;
+      refreshing = false; nextAt = scheduled; readFailed = s.readFailed;
+      if (s.publicPaused || s.meta.withdrawn || s.meta.publicationRevoked) {
+        storage = null; lastDatabase.clear(); lastNumbers.clear(); render(null);
+        document.querySelector('.l2-board').hidden = true;
+      } else if (s.offline) render(storage);
+      else if (!storage && s.phase === 'none' && !readFailed && s.meta.status === 200) {
+        ssdRead.done(); storageReads.forEach(r => r.done()); renderDatabase(null); renderTotals(null);
+      } else if (storage && changed) { renderDatabase(storage.database); renderTotals(storage); }
       const at = s.meta?.at;
       const copy = s.meta?.source === 'fallback' && (s.fallbackNote || s.meta.fallbackNote);
       U.blockNote(hero.querySelector('.card__body'), { fallbackNote: s.offline ? '' : copy || (at ? `页面数据快照 ${when(at)}` : '') });

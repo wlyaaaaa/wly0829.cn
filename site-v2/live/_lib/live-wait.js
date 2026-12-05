@@ -69,6 +69,14 @@
   const MARK = '\u2063', MARK_AT = '\u2064', marks = /\u2063([^\u2063\u2064]*)\u2064([^\u2063]*)\u2063/g;
   const againMark = (at, lead = '') => waitLeft(at) ? MARK + lead + MARK_AT + new Date(Date.parse(at)).toISOString() + MARK : '';
   const hasAgainMark = s => typeof s === 'string' && s.includes(MARK);
+  // 回包缺项和请求失败共用倒数；只报读口本来就安排了的时刻。
+  const missingSay = (reason, failed) => {
+    const text = typeof reason === 'string' ? reason : reason && typeof reason === 'object'
+      ? window.LiveUI?.fieldText(reason, window.Live?.viewerKind?.()) : '';
+    return text?.trim() || (failed ? '这次没读到' : '待补读数');
+  };
+  const waitMissing = (at, reason, failed) => missingSay(reason, failed) + againMark(at, ' · ');
+  const waitMissingHtml = (at, reason, failed) => esc(missingSay(reason, failed)) + againHtml(at, ' · ');
   function againHtml(at, lead = '') {
     if (!waitLeft(at)) return '';
     startWaits(waitTick(at));
@@ -110,6 +118,7 @@
   // block 为真时（整块、列表区、卡片正文）画成 waitLine，句子前半当这一块的名字。
   function waitText(text, { name = '', nextAt = null, field = s => esc(s), block = false } = {}) {
     if (typeof text !== 'string') return field(text);
+    if (hasAgainMark(text)) return againMarksHtml(field(text));
     if (isWait(text)) return block ? waitLine(text.trim(), name, nextAt) : waitCell(text.trim(), name, false, nextAt);
     const tail = tailWait.exec(text.trim());
     if (!tail || tail[1].length > 60) return field(text);
@@ -198,5 +207,5 @@
   const startLive = () => { if (document.body?.matches?.('.page--live')) { paintWaits(); watchWaitWords(); } };
   if (document.body) startLive();
   else if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', startLive, { once: true });
-  window.LiveWait = { againSay, againMark, hasAgainMark, againHtml, againMarksHtml, paintAgainMarks, busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords };
+  window.LiveWait = { againSay, againMark, hasAgainMark, againHtml, againMarksHtml, paintAgainMarks, waitMissing, waitMissingHtml, busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords };
 })();

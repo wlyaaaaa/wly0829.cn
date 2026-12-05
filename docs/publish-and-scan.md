@@ -115,7 +115,11 @@ python -B -X utf8 site-astro/tools/publish_site.py --dist <dist> --scan-result <
 python -B -X utf8 site-astro/tools/publish_site.py --dist <dist> --scan-result <扫描结果绝对路径>
 ```
 
+正式发布（含按需更新批次）和只上传在拿到发布锁后、上传前检查 Git 共享目录 `wly-oss/published.json`：要发的源码必须包含公网现役版的源码提交，同一提交也可以。预演同样检查。不包含就先把现役版合进来再组装；要发的提交未知、现役记录或提交读不到、本地缺其中任一提交，也会拒发。
+
 可选参数：`--output <新目录>` 指定输出，默认在 `E:\Cache\wly-site-build\publish-runs` 的唯一目录；`--previous-manifest <文件>` 指定已核实成功前版，不传时自动发现；`--pages-timeout <秒>` 调整触发及等待 Pages 的期限，默认 1200 秒；`--source-commit <40位源码SHA>` 仅在构建来源缺失且已核真实作者输入时提供来源，否则优先使用构建回执，缺失记 Unknown。
+
+确需回退，或换机后确需在现役记录缺失时发布，在原命令上加 `--allow-rollback "具体理由"`。它只放行上面的源码检查；`publish-receipt.json` 和正式尝试的 `wly-oss/last-attempt.json` 都记有意回退、理由及两边的提交。预演只写本次输出的回执。
 
 从输出目录的 `publish-receipt.json` 读取上传计划、实际文件与字节、HEAD/GET 结果、源码与成品身份、Pages 运行网址、部署标识及每步耗时。`uploaded_only` 是只上传，`published` 是部署和公网回读通过；成功基线在 Git 共享目录 `wly-oss/published.json`。已部署但最终回读失败时，沿相同入口续发同版；恢复证明由发布器核验。
 
@@ -138,7 +142,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --dist <dist> --scan-result <
 
 ## 正式发布后回收 OSS 旧对象
 
-部署、公网回读和成功基线登记都通过后，发布器在同一把发布锁里回收旧对象。预演、仅上传以及发布失败时跳过回收。回收保护当前版和紧邻上一成功版完整发布清单中的对象及其引用，也保护仍在途的发布占用。上一版沿用本次发布已冻结并核过的清单。超出保留范围的对象按核对过大小、ETag 和版本的精确对象名回收。
+部署、公网回读和成功基线登记都通过后，发布器在同一把发布锁里回收旧对象。预演、仅上传以及发布失败时跳过回收。回收保护当前版和紧邻上一成功版完整发布清单中的对象及其引用，也保护仍在途的发布占用。上一版沿用本次发布已冻结并核过的清单。超出保留范围的对象按核对过大小、ETag 和版本的精确对象名回收；已结案的中断上传按 [OSS 资源契约](oss-publication.md#当前传送与回读)核对。各类内容的清理归属见 [OSS 自动清理](oss-publication.md#oss-自动清理)。
 
 选页发版保留未改页所需的旧资源，从保留的旧 HTML 及经核验的资源字节追到间接依赖。`publish-receipt.json` 的 `retained_reference_gaps` 如有条目，查看记录的页面或对象及原因。缺证据的上一版对象暂时保留，在本轮记录里记下这部分待查内容。
 
@@ -146,7 +150,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --dist <dist> --scan-result <
 
 发布成功和旧版清理分别记结果。用上版清单和本轮退役、改址记录核普通旧网址，确认 404/410 或实际到达新版目标。普通访问仍出旧字节时，在对应缓存来源处理后再读一次。OSS 回收补跑只覆盖对象清理，旧网址和缓存回查见 [收尾步骤](update.md#第-7-步-发布告诉本人收尾)。
 
-要补跑或预演回收，从 `publish-receipt.json` 的 `oss_retention.command` 取命令，用当前成功发布的输出目录：
+日常回收随发布自动执行。修复回收故障后需要验证时，从 `publish-receipt.json` 的 `oss_retention.command` 取命令，用当前成功发布的输出目录：
 
 ```powershell
 python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发布输出目录> --dry-run
@@ -163,7 +167,11 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 ## EdgeOne live 函数单独发布
 
-访客日常浏览优先从 OSS 的 `live/v1/visitor-content/index.json` 取当前代的对应正文，最多留上一代供翻页。根首页副屏、带设备头的请求、实况授权和活状态、办事以及未列入目录的读口按原路读电脑。一代自上次核准并上传目录的 `published_at` 起满 15 分钟（老目录用 `at`）、找不到正文或出现 Windows 正常关机凭据时沿原路。正文没变时续发目录，保留同一代；带已撤代号的续页回 409，网页去掉代号把同一页原样再读一次（边缘改用最新一代或问电脑），已显示的内容不清。正文和目录不缓存；送出前核目录仍是刚读的版本，撤回或换代后不发旧正文。正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 保留目录准备时刻 `at`，供页面判断读数是否旧；`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示。排查慢请求时，从回包的 Server-Timing 看目录、关机元数据、正文和最后目录确认分别花多久；live_edge 是云端成品这段在边缘用的总时长，目录和关机元数据并行，不能直接相加。
+访客日常浏览优先从 OSS 的 `live/v1/visitor-content/index.json` 取当前代的对应正文，最多留上一代供翻页。根首页副屏、带设备头的请求、实况授权和活状态、办事以及未列入目录的读口按原路读电脑。一代自上次核准并上传目录的 `published_at` 起满 15 分钟（老目录用 `at`）、找不到正文或出现 Windows 正常关机凭据时沿原路。正文没变时续发目录，保留同一代；开始读取时发现续页带的是已撤代号，回 409，网页去掉代号把同一页原样再读一次（边缘改用最新一代或问电脑），已显示的内容不清。
+
+正文和目录不缓存。送出前对原目录地址做 HEAD；ETag 不变直接返回，变化就限时重读目录。规则、选中的代号和准备时刻、该读口的正文文件都仍相同，且续发时刻有效，才返回已经读好的正文。不带代号的请求仍须选中首代，带代号的续页可从仍在目录内的上一代读取。撤回、无法确认或选中的正文变化时沿原路读电脑。这道确认也适用于 HEAD 和 304。访客接受 gzip 时，压缩已解开的正文，已压缩的直接送出；本地压缩失败则用可读的原文。
+
+正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 保留目录准备时刻 `at`，供页面判断读数是否旧；`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示。排查慢请求时，从回包的 Server-Timing 看目录、关机元数据、正文和最后目录确认分别花多久；`live_confirm` 包含需要时的目录重读，`live_edge` 是云端成品这段在边缘用的总时长。目录和关机元数据并行；目录确定对象后可趁元数据未回先取正文。送出前仍先核元数据、再确认目录。计时有重叠的步骤不能相加。
 
 新读口回电脑最多等 22 秒，算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒），旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的失败回包只带状态和时刻，读数仍从电脑直读。`/computer-access/state` 回源失败时返回 504。
 

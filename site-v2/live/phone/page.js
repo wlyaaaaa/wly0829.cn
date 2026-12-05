@@ -21,7 +21,7 @@
   const usageRank = id => { const k = USAGE_ORDER.indexOf(id); return k < 0 ? USAGE_ORDER.length : k; };
   let phoneVisitorAt;
   let phone = null, viewer = 'public', done = false, linkOff = '', trafficProject = null, trafficDays = null, trafficDaysWatch = null;
-  let trafficOpen = false, trafficPhase, trafficStarted = false;
+  let trafficOpen = false, trafficPhase, trafficRead, phoneRead, trafficStarted = false;
   const trafficMetric = () => trafficProject?.viewer === viewer && trafficProject.data?.sections?.flatMap(s => s.metrics || [])
     .find(m => m.id === 'traffic_days30' && m.expandable && (m.visibility !== 'owner' || viewer === 'owner'));
   const ranges = {}, shownRanges = {}, watches = {}, generations = {}, chartStates = {};
@@ -30,7 +30,8 @@
   const pcOffline = () => !!linkOff || !!U.offline?.(), unread = () => pcOffline() ? '' : U.collectionText(), missing = '这块没存下来，连上后补上。';
   const networkTotals = ['sim_seconds', 'network_switches'];
   const noNetworkCoverage = id => networkTotals.includes(id) && metric(id)?.coverage?.observed_s === 0;
-  const networkCoverageNote = () => pcOffline() ? missing : '这一轮没读到分网记录，下一轮补上。';
+  const pendingRead = (state = phoneRead, reason = '', failed = state?.readFailed) => pcOffline() ? missing : U.waitMissing(state?.nextAt, reason, failed);
+  const networkCoverageNote = id => pendingRead(phoneRead, metric(id)?.gap);
   // 流量柱图图例：电脑断开时图上是断开前的读数，这一格断开前就没有记录；写明原因，不留空白。
   const trafficMissing = () => pcOffline() ? '电脑断开前没有记录' : '这天没有可用的流量读数';
   const lowerText = (o, key, text) => o?.[key] != null && isPartial(o, key) && !/^不到/.test(sp(text)) ? `至少 ${sp(text)}` : sp(text);
@@ -57,11 +58,16 @@
   const bytes = n => n != null && typeof n === 'object' ? sp(n) : C.value(n, 'B') ?? unread();
   const temperature = n => n == null ? unread() : typeof n === 'number' ? `${Number(n.toFixed(1))}℃` : sp(n);
   const stamp = t => t && typeof t === 'object' ? sp(t) : t ? `${U.date(t)} ${U.time(t)}` : unread();
-  const humanText = text => sp(sp(text ?? (pcOffline() ? missing : unread())).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g, stamp).replace(/\b\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?\b/g, t => t.includes(' ') ? stamp(t.replace(' ', 'T') + '+08:00') : U.date(t)));
+  const humanText = text => window.LiveWait.hasAgainMark(text) ? text : sp(sp(text ?? (pcOffline() ? missing : unread())).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g, stamp).replace(/\b\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?\b/g, t => t.includes(' ') ? stamp(t.replace(' ', 'T') + '+08:00') : U.date(t)));
   function reading(id) {
     const m = metric(id), n = val(id);
-    if (noNetworkCoverage(id)) return networkCoverageNote();
-    if (n == null) return pcOffline() ? unread() : U.collectionText(marked(m?.label) ? '' : m?.label || '', m);
+    if (n == null) {
+      const reason = U.collectionText('', m);
+      if (/^(?:不适用|未登记)$/.test(reason)) return reason;
+      if (phone?.presence?.state === 'offline') return '手机离线，没有留存读数';
+      if (noNetworkCoverage(id)) return networkCoverageNote(id);
+      return !done || m?.q === 'warming' ? unread() : pendingRead(phoneRead, m?.gap || (U.isWait(reason) ? '' : reason), phoneRead?.readFailed || U.isAgain(reason));
+    }
     if (typeof n === 'object') return sp(n);
     const text = m.unit === 'B' ? bytes(n) : m.unit === '℃' ? temperature(n) : m.unit === 's' ? V.dur(n) : typeof n === 'number' ? C.value(n, m.unit) : sp(n);
     return lowerText(m, 'value', sp(text));
@@ -116,15 +122,16 @@
     const state = chartStates[key];
     if (chartPrivate(reading) || viewer === 'public' && state?.meta?.viewer?.kind === 'public' && state.meta.status === 403) return `${name}仅本人可见`;
     if (state?.publicPaused) return state.say || '公开实况已暂停';
+    if (state?.readFailed && !chartPack(key)) return pendingRead(state);
     if (!chartDone.has(key) || reading?.state === 'computing' || reading?.q === 'warming') return U.waitWord;
     if (pcOffline() && !chartPack(key)) return missing;
     const reason = U.fieldText(reading?.gap || reading?.read_error || reading?.reason || reading?.note, viewer).trim();
-    if (reason) return reason;
-    if (Array.isArray(entries) && !entries.length) return `这段时间没有${name}记录`;
-    return chartPack(key) ? `${name}曲线缺这段读数` : `${name}曲线${U.againWord}`;
+    if (Array.isArray(entries) && !entries.length) return reason || `这段时间没有${name}记录`;
+    if (reason) return pendingRead(state, reason);
+    return pendingRead(state);
   }
   function chartWait(host, key, name, reading, entries) {
-    for (const el of host.querySelectorAll('.vz-wait:not([hidden]), .vz-rank__none')) el.textContent = chartMessage(key, name, reading, entries);
+    for (const el of host.querySelectorAll('.vz-wait:not([hidden]), .vz-rank__none')) U.html(el, U.waitText(chartMessage(key, name, reading, entries), { name, block: true }));
   }
   function trafficBars(s) {
     const bars = s?.bars;
@@ -358,17 +365,14 @@
         el.insertAdjacentHTML('afterend', `<p class="phone-computer-gap use-note">${esc(stamp(row.from))} 至 ${esc(stamp(row.to))} ${fh(gap, '缺失原因')}${pcOffline() ? `。${missing}` : ''}</p>`);
         continue;
       }
-      const labels = [];
       for (const [i, [at, state]] of row.spans.entries()) if (data.states[state]?.id === 'unrecorded') {
         const width = (Math.min(row.spans[i + 1]?.[0] ?? to, to) - Math.max(at, from)) / (to - from) * 100;
         if (width <= 8) continue;
-        labels.push(`<span class="phone-gap" style="left:${Math.max(0, (at - from) / (to - from) * 100)}%;width:${width}%">这段没记录</span>`);
+        plot.insertAdjacentHTML('beforeend', `<span class="phone-gap" style="left:${Math.max(0, (at - from) / (to - from) * 100)}%;width:${width}%">这段没记录</span>`);
+        // 这段比字窄就不往带子上硬塞：指着或点这段看提示，图例里有合计（M1546）。宽度变了会重排一遍。
+        const label = plot.lastElementChild;
+        if (label.scrollWidth > label.clientWidth + 1) label.remove();
       }
-      if (!labels.length) continue;
-      plot.insertAdjacentHTML('beforeend', labels.join(''));
-      // 一次量完再撤掉放不下的字，仍可指着或点那段看提示（M1546）。
-      const tooNarrow = [...plot.querySelectorAll('.phone-gap')].filter(label => label.scrollWidth > label.clientWidth + 1);
-      tooNarrow.forEach(label => label.remove());
     }
   }
   function paintRank(host, graph, items, field, unit) {
@@ -671,7 +675,7 @@
       setters.push(() => {
         const state = phone?.network?.traffic?.state, available = ['ok', 'stale', 'partial'].includes(state);
         if (!available) {
-          U.html(traffic, paragraph(pcOffline() ? missing : U.collectionText("流量记录")));
+          U.html(traffic, paragraph(!done || state === 'computing' ? U.waitWord : pendingRead(phoneRead, phone?.network?.traffic?.gap)));
           charts = null; return;
         }
         if (!charts) {
@@ -771,7 +775,7 @@
       + (key === 'network' ? (window.PhoneDraw10?.traffic(trafficProject?.viewer === viewer ? trafficProject.data : null, viewer,
         Date.parse(trafficProject?.visitorAt) || Date.now()) || '') +
         (window.PhoneDraw10?.days(trafficDays?.viewer === viewer ? trafficDays.data : null, viewer,
-          trafficMetric() && !['gone', 'paused'].includes(trafficPhase) && (trafficPhase === 'none' ? U.againWord : U.waitWord), trafficOpen) || '') : '');
+          trafficMetric() && !['gone', 'paused'].includes(trafficPhase) && (trafficPhase === 'none' || trafficRead?.readFailed ? pendingRead(trafficRead) : U.waitWord), trafficOpen) || '') : '');
   }
   function phoneAutomatic(id, previous) {
     const row = phone?.automatic_results?.[id], result = window.Live.automaticResult?.(row);
@@ -812,7 +816,7 @@
       const helpers = shortList(d?.helpers?.filter(h => h.name && !['MacroDroid', 'TailSocks'].includes(h.name) && !(sms && h.name === '短信备份')) || [], h => `<p class="use-note">${fh(h.name, '辅助应用', 'label')} · ${fh(h.text ?? (h.state === 'online' ? '在跑' : h.state === 'offline' ? '没在跑' : unread()), '辅助应用状态')}</p>`);
       const runs = d?.runs24h, runText = typeof runs === 'number' ? `跑了 ${lowerText(d, 'runs24h', runs)} 次`
         : runs ?? U.collectionText('运行次数', d, null, 'runs24h');
-      return `${window.PhoneDraw10?.diagnosis(d?.diagnosis, viewer, { archived: pcOffline(), recentlyRan: roundOnTime(), visitorAt: phoneVisitorAt }) || ''}${d?.since ? '' : paragraph(d?.text)}
+      return `${window.PhoneDraw10?.diagnosis(d?.diagnosis, viewer, { archived: pcOffline(), recentlyRan: roundOnTime(), visitorAt: phoneVisitorAt, read: phoneRead }) || ''}${d?.since ? '' : paragraph(d?.text)}
         <dl class="phone-details phone-collection-chain">${collectionChain(d)}${phoneAutomatic('32')}</dl>
         <h3 class="use-two__k">最近的空档</h3><ul class="rows">${gaps}</ul>
         ${pcOffline() && runs == null ? '' : `<p class="use-note">个人采集 ${fh(d?.app_version ?? unread(), '采集版本')} · 近 24 小时${fh(runText, '采集次数')}</p>`}${helpers}${sms}
@@ -840,12 +844,12 @@
     const from90 = partial90 ? U.date(c90.coverage.from) : '';
     const recent = (kind, word) => {
       // 回包到了却缺这一项写“待补读数”；回包还没到交给 paragraph 写加载中或断线说法（读取状态四种说法，M1258）
-      if (!items90) return paragraph(d ? `近 90 天的${word}记录待补读数` : null);
+      if (!items90) return paragraph(done ? pendingRead(phoneRead, c90?.gap) : U.waitWord);
       const rows = items90.filter(a => a.kind === kind);
       return rows.length ? changeRows(rows, true) : paragraph(partial90 ? `这段记录里没有${word}` : `近 90 天没有${word}`);
     };
     const section = (title, body) => `<section><h3 class="use-two__k">${title}</h3>${body}</section>`;
-    const changes = section('更新 · 近 7 天', updated == null ? paragraph(null) : updated.length ? changeRows(updated) : paragraph('近 7 天没有更新'))
+    const changes = section('更新 · 近 7 天', updated == null ? paragraph(done ? pendingRead() : U.waitWord) : updated.length ? changeRows(updated) : paragraph('近 7 天没有更新'))
       + `<div class="phone-changes__side">${partial90 ? paragraph(`装卸记录从 ${from90} 起才有，近 90 天里 ${U.date(c90.window.from)} 到 ${from90} 没有记录`) : ''}${section('新装 · 近 90 天', recent('added', '新装'))}${section('卸载 · 近 90 天', recent('removed', '卸载'))}</div>`;
     return `<h3 class="use-two__k">应用装卸和更新</h3>${markNote('应用变化名称', [...(d?.changes7 || []), ...(items90 || [])].map(a => a.name ?? a))}<div class="phone-changes">${changes}</div>
       <dl class="phone-details">${[['model', '型号'], ['android', 'Android'], ['build', '系统版本']]
@@ -999,7 +1003,7 @@
           })),
         };
       }
-      if (done && phone?.state === 'unknown' && !pcOffline()) return { key, name, pic: groupPics[key], palette: palettes[i], ...given, line: `${name}${U.againWord}`, empty: true, figures: [] };
+      if (done && phone?.state === 'unknown' && !pcOffline()) return { key, name, pic: groupPics[key], palette: palettes[i], ...given, line: pendingRead(phoneRead, given?.why), empty: true, figures: [] };
       const raw = phone?.blocks?.[key], group = given;
       const g = key === 'collect' ? collectionMeta(group) : group;
       const sourceBlock = key === 'collect' ? collectionMeta(raw) : raw;
@@ -1054,7 +1058,7 @@
       for (const node of card.querySelectorAll('.grp__said')) node.classList.toggle('row__sub', /这块还没算好/.test(node.textContent));
       tidyGroupStatus(card, card.dataset.key);
       if (card.dataset.key === 'usage' && !card.querySelector('.grp__extra:not([hidden])') && !card.querySelector('.grp__line').textContent.trim()) {
-        U.html(card.querySelector('.grp__said'), chartDone.has('usage') ? `${shownRanges.usage === '7d' ? '近 7 天' : '今天'}的使用记录${U.againWord}` : U.waitWord);
+        U.html(card.querySelector('.grp__said'), U.waitText(chartDone.has('usage') ? pendingRead(chartStates.usage) : U.waitWord, { name: '使用记录', block: true }));
       }
       const said = card.querySelector('.grp__said');
       if (Object.hasOwn(names, card.dataset.key) && !watches[card.dataset.key] && !pcOffline() && (!said.textContent.trim() || U.isWait(said.textContent))) U.html(said, U.waitCell(U.waitWord), false);
@@ -1167,18 +1171,19 @@
     trafficOpen = e.target.open;
     if (!trafficOpen || !trafficMetric() || trafficDaysWatch) return;
     trafficDaysWatch = window.Live.watch('projects/phone-collector/records', { section: 'traffic_days30' }, {
-      phase(s) { trafficPhase = s.phase; if (s.data == null && phone) refresh(); },
-      data(rows, meta) { trafficDays = { data: rows, viewer: meta.viewer?.kind }; if (phone) refresh(); },
+      phase(s) { trafficPhase = s.phase; trafficRead = s; if (s.data == null && phone) refresh(); },
+      data(rows, meta) { trafficRead = meta; if (rows?.items || !trafficDays?.data?.items) trafficDays = { data: rows, viewer: meta.viewer?.kind }; if (phone) refresh(); },
     });
   }, true);
-  window.Live.watch('phone', null, { phase(s) { if (s.data == null) read.set(s); },
+  window.Live.watch('phone', null, { phase(s) { phoneRead = s; if (s.data == null) read.set(s); },
     data(d, meta) {
       const first = !done;
-      phoneVisitorAt = meta.visitorAt;
+      phoneVisitorAt = meta.visitorAt; phoneRead = meta;
       phone = U.withoutSnapshotCutoff(d, meta.at); viewer = meta.viewer?.kind || 'public'; done = true; render(); read.done(); lightUp();
       if (first) for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key));
     },
     link(s) {
+      phoneRead = s;
       bar?.set(s); Light.offline(s.offline);
 
       const next = s.conn?.stage === 'off' ? '关机了' : s.offline ? '连不上' : '';
@@ -1189,11 +1194,6 @@
       U.blockNote(hero.querySelector('.card__body'), s);
     },
   });
-  function refreshCharts(pack) {
-    // 先给下一次卡片刷新换上曲线，不让旧卡再画同一轮。
-    board.data({ ...pack, series: [...packs.values()].flatMap(value => value.series || []) }, false);
-    refresh();
-  }
   function watchCharts(keys = Object.keys(names)) {
     for (const key of keys) {
     const current = generations[key] = (generations[key] || 0) + 1, span = ranges[key] || '24h';
@@ -1208,16 +1208,18 @@
     watches[key] = V.watchChart('phone/charts', key, span, width, {
       data(d, meta) {
         if (current !== generations[key] || !d) return;
+        chartStates[key] = { ...chartStates[key], nextAt: meta.nextAt, readFailed: meta.readFailed };
         rangeStatus(key)?.replaceChildren();
         const p = meta.source === 'fixture' && d.ranges ? d.ranges[span] : d;
         if (!p || p.q === 'warming') return;
         shownRanges[key] = span;
         chartDone.add(key); packs.set(key, { ...p, viewer: meta.viewer?.kind || 'public', series: (p.series || []).filter(s => s.group === key) });
-        refreshCharts(p);
+        board.data({ ...p, series: [...packs.values()].flatMap(p => p.series || []) }); refresh();
         if (phone) Light.tone(hero, U.status(phone).tone);
       },
       phase(s) {
         if (current !== generations[key] || s.data != null) return;
+        chartStates[key] = s;
         if (!packs.has(key)) board.groupPhase(key, s);
         if (['none', 'gone', 'paused'].includes(s.phase)) {
           rangeStatus(key)?.replaceChildren();
@@ -1226,7 +1228,7 @@
               s.meta?.status === 403 || window.Live.fallbackResource('phone/charts') !== undefined) {
             shownRanges[key] = span; packs.delete(key);
           }
-          refreshCharts();
+          board.data({ series: [...packs.values()].flatMap(p => p.series || []) }); refresh();
         }
       },
       link(s) { if (current === generations[key]) { chartStates[key] = s; U.blockNote($(`grp-${key}`), s); } },

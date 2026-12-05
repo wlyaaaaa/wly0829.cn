@@ -43,11 +43,11 @@
     }).join('');
   }
   const LOGIN_TEXT = { authenticated: '已登录', expired: '登录已过期', timeout: '检查超时' };
-  function loginText(x) {
+  function loginText(x, read) {
     if (x.status == null && !x.checked_at) return '';
     const text = typeof x.text === 'string' ? x.text.trim() : '';
     if (text && !/^(?:状态未知|未核实)[。.]?$/.test(text)) return text;
-    if (x.status === 'unknown' && x.checked_at) return U.offline() ? U.offlineCardText() : '这一轮没读到，下一轮补上。';
+    if (x.status === 'unknown' && x.checked_at) return U.offline() ? U.offlineCardText() : U.waitMissing(read?.nextAt, '', read?.readFailed);
     return LOGIN_TEXT[x.status] || '';
   }
   // 最近一次确认到的登录结果（后台 last_confirmed_status、last_confirmed_at）：跟这次检查不是同一次时并排写出来，
@@ -58,11 +58,11 @@
     const same = x.status === x.last_confirmed_status && Date.parse(x.checked_at) === Date.parse(x.last_confirmed_at);
     return word && at && !same ? `最近确认${word} ${at}` : '';
   };
-  function logins(d, viewer = 'public') {
-    const items = allowed(d?.site_logins, viewer) ? (d.site_logins.items || []).filter(x => allowed(x, viewer) && (loginText(x) || confirmedText(x))) : [];
+  function logins(d, viewer = 'public', read) {
+    const items = allowed(d?.site_logins, viewer) ? (d.site_logins.items || []).filter(x => allowed(x, viewer) && (loginText(x, read) || confirmedText(x))) : [];
     if (!items.length) return '';
     const rows = items.map(x => {
-      const status = loginText(x);
+      const status = loginText(x, read);
       const shown = x.id === 'muse' ? E(status).replace(/状态$/, '<span class="computer-login-term">状态</span>') : E(status);
       const confirmed = confirmedText(x);
       return `<li class="row__sub">${U.dottedParts([`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, stamp(x.checked_at) && `<span class="live-parts__keep">${E(stamp(x.checked_at))}</span>`, confirmed && `<span class="live-parts__keep">${E(confirmed)}</span>`])}</li>`;
@@ -116,5 +116,5 @@
     if (!known.length && !note) return '';
     return `<details class="vz-more"><summary class="more">最近一次串流</summary>${known.map(([k, v]) => `<p class="row__sub">${E(k)} · ${v}</p>`).join('')}${note ? `<p class="row__sub">${note}</p>` : ''}</details>`;
   }
-  window.ComputerDraw10 = { network: (d, viewer, visitorAt) => official(d, viewer, visitorAt) + logins(d, viewer), official, logins, streaming, screenReading };
+  window.ComputerDraw10 = { network: (d, viewer, visitorAt, read) => official(d, viewer, visitorAt) + logins(d, viewer, read), official, logins, streaming, screenReading };
 })();

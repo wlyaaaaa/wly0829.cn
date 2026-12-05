@@ -56,7 +56,7 @@
   const emptyText = (text) => isOffline() ? window.LiveUI.offlineCardText() : text;
   const BLOCK_NAME = { summary: '摘要', fps: '帧率', frametime: '单帧耗时', jitter: '抖动', foreground: '前台程序', stutters: '卡顿', resource: '资源', memory: '内存', bottleneck: '瓶颈', apps: '程序', modes: '窗口形态', usage: '使用状态', power: '功耗', days: '每日统计', periods: '峰谷', scenes: '场景', ac: '墙上输入', rails: '各轨电流', five_volt: '5V 供电', carbon: '碳排', efficiency: '能效', top: '资源排行', background: '后台程序', io: '磁盘读写', network: '网络', threads: '线程', leaks: '内存增长', hangs: '无响应', contention: '资源争抢', cpu: 'CPU', lifecycle: '进程生灭', year: '近一年', day: '短窗口', states: '使用状态', categories: '程序分类', hours: '几点在用', titles: '窗口标题', recent: '最近前台', focus: '专注', switches: '切窗口', apps_now: '此刻谁在占', temperatures: '温度' };
   Object.assign(BLOCK_NAME, Object.fromEntries(['impersonation:仿冒与路径异常', 'elevated:提权', 'crashes:非零退出', 'short_lived:短命进程', 'lolbins:脚本和系统工具', 'silent:后台外联', 'destinations:外联类别', 'services:服务对应', 'lineage:启动关系', 'sensitive:凭据窗口期间的活动'].map((s) => { const [k, v] = s.split(':'); return [`audits.${k}`, v]; })));
-  function blockState(b, offline = false, raw) {
+  function blockState(b, offline = false, raw, nextAt) {
     if (!b?.state && !b?.q && b?.stale !== true) return null;
     offline ||= !!window.LiveUI?.offline?.();
     const known = (v) => typeof v === 'number' && Number.isFinite(v) || v && typeof v === 'object' && (Array.isArray(v.points) ? v.points.some((p) => p[1] != null && Number.isFinite(p[1])) : Object.values(v).some(known));
@@ -68,20 +68,22 @@
     // 断线看随站数据：后台那句“最近一次记录于 …”是导出那一刻写的，当天的只写了时分；照块自己的时刻重排，跟页顶横幅同一写法（M1629，与 M1541 同根）。在线照旧用后台原句
     const stamped = offline && U.isCutoffNote(b.stale_text) && U.archiveStamp?.(at, b.at_precision);
     const last = U.olderNote?.(at, b)?.replace(/^数据截止 /, '上次记录 ') || (stamped ? `最近一次记录于 ${stamped}` : U.isCutoffNote(b.stale_text) ? b.stale_text : '');
+    const reason = U.fieldText(b.reason || b.gap), plain = U.collectionText('', b);
+    const settledGap = empty && (/^(?:不适用|未登记|尚未采集|暂未统计)$/.test(plain) || /^(?:不适用|没有记录|这段时间没有读数|(?:仅|只)(?:采集|统计|记录|收集)(?!了一部分|有记录|已观察|已读|已采|已覆盖).+|.*(?:仅本人可见|只对本人开放))$/.test(reason)) && (reason || plain);
     const text = offline ? empty ? U.offlineCardText() : last
       : stale ? [last || (sampled && `上次记录 ${sampled}`), U.isCutoffNote(b.reason) && last ? '' : b.reason].map(sp).filter(Boolean).join(' · ')
-      : b.state === 'computing' && !partial ? '加载中' : empty ? U.collectionText('', b)
+      : b.state === 'computing' && !partial ? U.waitWord : empty ? settledGap || U.waitMissing(b.nextAt ?? nextAt, reason, b.readFailed)
       : sampled && !['warming', 'unknown', 'computing'].includes(b.state || b.q) ? `截至 ${sampled}` : '';
-    return { ...b, state: b.state || b.q || 'stale', empty, wait: !stale && !offline && !empty && !partial && b.state === 'computing', text };
+    return { ...b, state: b.state || b.q || 'stale', empty, settledGap, wait: !stale && !offline && !empty && !partial && b.state === 'computing', text };
   }
   function blockGroup(g, d, keys = [g.key], offline = false) {
     offline ||= isOffline();
-    const blocks = keys.map((key) => { const raw = key.split('.').reduce((v, k) => v?.[k], d); return { key, ...blockState(d?.blocks?.[key] || raw, offline, raw) }; }).filter((b) => b.state);
+    const blocks = keys.map((key) => { const raw = key.split('.').reduce((v, k) => v?.[k], d); return { key, ...blockState(d?.blocks?.[key] || raw, offline, raw, d?.nextAt) }; }).filter((b) => b.state);
     if (!blocks.length) return g;
     const levels = keys.map((key) => d?.groups?.find((x) => x.key === key)).filter(Boolean);
     const given = levels.sort((a, b) => (LEVEL_ORDER[a.level] ?? 3) - (LEVEL_ORDER[b.level] ?? 3))[0];
     const empty = blocks.every((b) => b.empty), wait = blocks.every((b) => b.wait);
-    return { ...g, ...(given ? { level: given.level, reason: offline ? g.reason : [...new Set(levels.map((x) => sp(x.reason)).filter(Boolean))].join('；') } : {}), blocks, wait, empty, ...(empty ? { level: 'none', line: offline ? window.LiveUI.offlineCardText() : g.unavailableText || '正在重试', reason: '' } : {}) };
+    return { ...g, ...(given ? { level: given.level, reason: offline ? g.reason : [...new Set(levels.map((x) => sp(x.reason)).filter(Boolean))].join('；') } : {}), blocks, wait, empty, ...(empty ? { level: 'none', line: offline ? window.LiveUI.offlineCardText() : g.unavailableText || [...new Set(blocks.map(b => b.text).filter(Boolean))].join('；'), reason: '' } : {}) };
   }
   function blockData(d, offline = false) {
     if (!d?.blocks) return d;
@@ -172,8 +174,9 @@
       const b = blockState(meta, meta?.cached === false && raw == null, raw);
       if (b?.wait || b?.empty) {
         read ||= window.LiveUI.reading(host, { ghost: window.LiveUI.ghost.chart(), name: BLOCK_NAME[key] || '', slow: false });
-        const phase = b.wait ? 'wait' : isOffline() ? 'gone' : unavailableText ? 'unavailable' : 'none';
-        read.set({ phase, say: phase === 'unavailable' ? esc(unavailableText) : b.text });
+        const knownGap = unavailableText || b.settledGap;
+        const phase = b.wait ? 'wait' : isOffline() ? 'gone' : knownGap ? 'unavailable' : 'none';
+        read.set({ phase, say: phase === 'unavailable' ? esc(knownGap) : b.text });
         return;
       }
       view.set(value); read?.done();
@@ -670,7 +673,7 @@
       if (!cell) { tip.hide(); return; }
       const d = days[cell.dataset.d], h = Number(cell.dataset.h), v = d.minutes[h];
       const g = cell.getBoundingClientRect(), b = host.getBoundingClientRect();
-      tip.show(`<b>${esc(d.label)}</b><span>${pad2(h)}:00–${pad2(h + 1)}:00</span><span>${v == null ? window.LiveUI.collectionText() : v ? `${what} ${Math.round(v)} 分钟` : '没用'}</span>`, g.left - b.left + g.width / 2, g.top - b.top - 34);
+      tip.show(`<b>${esc(d.label)}</b><span>${pad2(h)}:00–${pad2(h + 1)}:00</span><span>${v == null ? '没记录' : v ? `${what} ${Math.round(v)} 分钟` : '没用'}</span>`, g.left - b.left + g.width / 2, g.top - b.top - 34);
     });
     grid.addEventListener('pointerleave', () => tip.hide());
     return {
@@ -722,7 +725,7 @@
       const k = i ?? data.labels.length - 1, lab = data.labels[k];
       const raw = i == null ? (data.at || lab?.title || lab?.text) : (lab?.title || lab?.text), t = /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(raw || '') ? sec(raw.length === 10 ? `${raw}T00:00:00+08:00` : raw) : NaN;
       const when = Number.isFinite(t) ? `${md(t)}${raw.length > 10 ? ' ' + hm(t) : ''}` : raw;
-      html(vals, `<span class="chart__val vz-bars__when">${esc(when || '')}</span>${series.map((s) => `<span class="chart__val" style="--c:${s.color}"><i class="chart__key${s.soft ? ' is-soft' : ''}"></i>${series.length > 1 ? `<span class="chart__label">${esc(s.label)}</span>` : ''}<b${data.values[s.id]?.[k] == null ? ' style="font-size:13px;font-weight:400;color:var(--muted)"' : ''}>${data.quality?.[s.id]?.[k] === 'partial' && data.values[s.id]?.[k] != null ? '至少 ' : ''}${esc(formatValue(data.values[s.id]?.[k], s.unit ?? unit) ?? opts.missingText ?? window.LiveUI.collectionText(s.label, data))}</b>${data.notes?.[s.id]?.[k] ? `<small style="font-size:12px">${esc(data.notes[s.id][k])}</small>` : ''}</span>`).join('')}`);
+      html(vals, `<span class="chart__val vz-bars__when">${esc(when || '')}</span>${series.map((s) => `<span class="chart__val" style="--c:${s.color}"><i class="chart__key${s.soft ? ' is-soft' : ''}"></i>${series.length > 1 ? `<span class="chart__label">${esc(s.label)}</span>` : ''}<b${data.values[s.id]?.[k] == null ? ' style="font-size:13px;font-weight:400;color:var(--muted)"' : ''}>${data.quality?.[s.id]?.[k] === 'partial' && data.values[s.id]?.[k] != null ? '至少 ' : ''}${esc(formatValue(data.values[s.id]?.[k], s.unit ?? unit) ?? opts.missingText ?? '没记录')}</b>${data.notes?.[s.id]?.[k] ? `<small style="font-size:12px">${esc(data.notes[s.id][k])}</small>` : ''}</span>`).join('')}`);
       xs.querySelectorAll('.vz-bars__lab').forEach((n, j) => n.classList.toggle('is-on', j === i));
     }
     const el = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
@@ -1095,7 +1098,7 @@
       set(list, next) {
         if (next !== undefined) payload = next;
         if (isOffline() && list) list = list.filter((c) => c.value != null || c.text && !/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|保留上次读数/.test(c.text) || c.lines?.some(l => latestPoint(payload, l.id ?? l)));
-        if (!list || isOffline() && !list.length) { host.innerHTML = `<p class="vz-wait">${emptyText(window.LiveUI.collectionText())}</p>`; host.dataset.keys = ''; cells.clear(); return; }
+        if (!list || isOffline() && !list.length) { host.innerHTML = `<p class="vz-wait">${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText()))}</p>`; host.dataset.keys = ''; cells.clear(); return; }
         const keys = opts.reading ? JSON.stringify(list.map(c => [c.key, c.lines])) : list.map(c => c.key).join();
         if (host.dataset.keys !== keys) {
           host.dataset.keys = keys;
@@ -1109,9 +1112,9 @@
             if (lines.length && window.LiveChart) cell.chart = window.LiveChart.create(b.querySelector('.vz-chip-cell__spark'), { size: 'spark', lines, palette: c.palette || opts.palette, sync: opts.sync, ceil: c.ceil, floor: c.floor ?? 'auto',
               onRead: (values, t) => {
                 const current = cell.item;
-                const one = v => v.value == null ? `<span class="vz-none">${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText(current.label, { ...payload, ...current, ...v })))}</span>` : fmtHtml(v.value, current.unit ?? v.unit);
-                html(cell.v, t == null ? valueHtml(current) : customValue(current, values, t) ?? (!values.length ? `<span class="vz-none">${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText(current.label, { ...payload, ...current })))}</span>` : current.text != null
-                  ? esc(sp(values.map(v => `${values.length > 1 ? v.label + ' ' : ''}${v.value == null ? emptyText(window.LiveUI.collectionText(current.label, { ...payload, ...current, ...v })) : v.text}`).join('\n')))
+                const one = v => v.value == null ? `<span class="vz-none">${esc(emptyText(v.reason || '没记录'))}</span>` : fmtHtml(v.value, current.unit ?? v.unit);
+                html(cell.v, t == null ? valueHtml(current) : customValue(current, values, t) ?? (!values.length ? `<span class="vz-none">${esc(emptyText('没记录'))}</span>` : current.text != null
+                  ? esc(sp(values.map(v => `${values.length > 1 ? v.label + ' ' : ''}${v.value == null ? emptyText(v.reason || '没记录') : v.text}`).join('\n')))
                   : values.map(one).join('<i class="vz-chip-cell__dot">·</i>')));
               } });
             cells.set(c.key, cell);
@@ -1131,7 +1134,7 @@
           if (cell.chart && payload) cell.chart.set(payload);
         }
       },
-      wait(text) { host.innerHTML = `<p class="vz-wait">${esc(emptyText(text))}</p>`; host.dataset.keys = ''; cells.clear(); },
+      wait(text) { host.innerHTML = `<p class="vz-wait">${window.LiveUI.waitText(emptyText(text))}</p>`; host.dataset.keys = ''; cells.clear(); },
     };
   }
 
@@ -1166,7 +1169,7 @@
         if (!fold) html(rest, '');
         btn.hidden = !fold;
       },
-      wait(text) { html(top, `<li class="vz-moment vz-moment--empty">${esc(emptyText(text))}</li>`); btn.hidden = true; },
+      wait(text) { html(top, `<li class="vz-moment vz-moment--empty">${U.waitText(emptyText(text), { block: true })}</li>`); btn.hidden = true; },
     };
   }
 
@@ -1262,6 +1265,9 @@
     host.classList.add('vz-board');
     const items = new Map();
     let lastState = null, payload = null, list = [], litOnce = false, gone = '', lastPhase = null, blockData = null, blockMap = {}, offline = false;
+    const chartMissing = () => lastState?.meta?.status === 403 ? '这部分只对本人开放'
+      : lastState?.meta?.publicationRevoked ? '这块正在更新访客版，稍后自动补上。' : lastState?.meta?.withdrawn ? '没有记录'
+        : lastState?.readFailed ? window.LiveUI.againWord : window.LiveUI.waitMissing(lastState?.nextAt);
     // 读前（LiveUI.reading，雾里显影）：还没拿到第一份数、也还没读完时，整组在雾里——那句话写“正在读…”、大数字糊着、走势小线和章里都在雾里；
     // “还没读到”只在读完确实没有（phase none）或这一组自己的数读完了还是空时才写。组给了 wait（true/false）就按组自己的读数走，不跟曲线那一读
     const pend = (g) => g.fallbackLoading || !isOffline() && (g.wait ?? (!payload && lastPhase !== 'none' && lastPhase !== 'gone'));
@@ -1370,7 +1376,7 @@
             }),
           });
           if (g.titleFirst) it.card.querySelector('.chart__head').after(it.card.querySelector('.grp__say'));
-          if (!payload && lastPhase === 'none') it.chart.wait(window.LiveUI.collectionText());
+          if (!payload && lastPhase === 'none') it.chart.wait(chartMissing(), lastState?.nextAt);
           if (cl.length > 1) {
             it.chips = chips(it.card.querySelector('.grp__chips'), { palette: g.palette, sync: opts.sync, reading: opts.reading, onPick: (key) => pick(it, key) });
           } else it.card.querySelector('.grp__main').classList.add('is-single');
@@ -1452,7 +1458,7 @@
             onRead: (vals, t) => {
               const cur = it.figs.get(f.key)?.f || f, point = vals[0];
               const custom = t != null ? displayReading(opts.reading, lineIds[0], point ?? null, t, 'figure', { ...payload, ...cur, ...point }) : null;
-              const value = t != null && (point || opts.reading) ? fmtHtml(point?.value, cur.unit ?? point?.unit) || `<span class="vz-none">${window.LiveUI.waitText(window.LiveUI.collectionText())}</span>` : figValue(cur, it.g);
+              const value = t != null && (point || opts.reading) ? fmtHtml(point?.value, cur.unit ?? point?.unit) || `<span class="vz-none">${esc(emptyText(point?.reason || '没记录'))}</span>` : figValue(cur, it.g);
               html(v, custom ?? value, false);
             },
           }) : null;
@@ -1592,7 +1598,7 @@
         const over = done(lastPhase);
         // 还在读：雾跟着 idle → wait → slow 走（自己带 wait 的组照样跟着这个节拍）
         if (!over) { for (const it of items.values()) if (pend(it.g)) for (const r of it.reads) r.set(state); return; }
-        if (lastPhase === 'none') for (const it of items.values()) it.chart?.wait(window.LiveUI.collectionText(), lastState?.nextAt);
+        if (lastPhase === 'none') for (const it of items.values()) it.chart?.wait(chartMissing(), lastState?.nextAt);
         gone = lastPhase === 'gone' ? emptyText(state.say || window.LiveUI.collectionText()) : '';
         for (const it of items.values()) { fill(it); paint(it); }
       },

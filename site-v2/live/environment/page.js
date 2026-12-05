@@ -4,10 +4,11 @@
   const params = new URLSearchParams(location.search), data = {}, phases = {}, clocks = {}, links = {};
   let header = null, softwareViewer = 'public';
   const offline = () => !!U.offline?.();
-  const missing = (label = '', meta) => offline() ? '这块没存下来，连上后补上。' : U.collectionText(label, meta);
-  const fieldFallback = (label, meta, key) => {
+  const missing = (key, reason = '') => offline() ? U.offlineCardText() : U.waitMissing(links[key]?.nextAt, reason, links[key]?.readFailed);
+  const fieldFallback = (label, meta, key, source = 'software') => {
     const text = U.collectionText(label, meta, null, key);
-    return offline() || /(?:还没读到|尚未采集)$/.test(text) ? '—' : text;
+    if (/(?:不适用|未登记)$/.test(text)) return text;
+    return missing(source, (U.isWait(text) || window.LiveWait.tailWait.test(text) || /还没读到|尚未采集/.test(text)) ? meta?.gap : text);
   };
   const unit = html => `<span class="live-unit">${html}</span>`;
   const keepWords = (html, words) => html.replace(words, unit);
@@ -41,7 +42,7 @@
       : Object.hasOwn(d || {}, 'source_at') ? null : d?.at ?? observed[key];
     return [d?.checked_at, d?.source_at, sampled].find(validAt);
   };
-  const plain = (v, key, label = names[key] || '', meta = data[key]) => v == null || v === '' ? fieldFallback(label, meta) : typeof v === 'object' ? sp(v) : String(v);
+  const plain = (v, key, label = names[key] || '', meta = data[key]) => v == null || v === '' ? fieldFallback(label, meta, undefined, key) : typeof v === 'object' ? sp(v) : String(v);
   const value = (v, key, label, meta) => esc(sp(plain(v, key, label, meta)));
   const list = d => d?.items, runtime = d => d?.items && Object.assign({ windows: d.items[0]?.windows }, Object.fromEntries(d.items.map(r => [r.runtime_id || r.name, r])));
   // 两边版本都没读到、或比较结果不是“相同／落后／更新”的，算没法比，不算进“0 个落后”（M436）。
@@ -169,8 +170,8 @@
   function versionRow(r, timing) {
     const now = nowState(r), way = updateWay(r, timing);
     const wayText = esc(way).replace(/^(?:每周[日一二三四五六]自动|(?:你|本人)说一声，)|AI 来更新/g, '<span class="env-nw">$&</span>');
-    const current = r.installed === false ? '没装' : value(r.current_version, 'software', '装的版本', r);
-    const target = inactive(r) && noVersion(r.target_version) ? '—' : value(r.target_version, 'software', '最新版本', r);
+    const current = r.installed === false ? '没装' : esc(sp(noVersion(r.current_version) ? fieldFallback('', r, 'current_version') : r.current_version));
+    const target = inactive(r) && noVersion(r.target_version) ? '—' : esc(sp(noVersion(r.target_version) ? fieldFallback('', r, 'target_version') : r.target_version));
     const versionCell = text => r.component_id === 'git' ? text.replace(/\b\d+(?:\.[\da-z]+)+\b/gi, word => word.match(/[^.]+\.?/g).map(unit).join('<wbr>')) : text;
     return `<tr><td title="${value(r.name || r.component_id)}">${value(r.name || r.component_id, 'software', '软件名', r)}</td><td title="${current}">${versionCell(current)}</td><td title="${target}">${versionCell(target)}</td><td>${wayText}</td><td title="${esc(now.text)}">${now.text.split('，').map((s, i, all) => `<span class="env-nw">${i || !now.level ? '' : indicator({}, now.level)}${keepWords(esc(s), /仍落后|更新过/g)}${i < all.length - 1 ? '，' : ''}</span>`).join('')}</td></tr>`;
   }
@@ -206,16 +207,16 @@
   function dailyBlock() {
     const d = daily?.data, items = d?.items, kind = daily?.viewer;
     const title = n => `<p class="env-sub"><b>日用软件</b>${n ? ` · ${esc(n)}` : ''}</p>`;
-    if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return U.waitCell(U.waitWord);
+    if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return daily || links.daily?.readFailed ? esc(missing('daily', d?.gap)) : U.waitCell(U.waitWord);
     if (!items.length) return `${title('')}<p class="env-note">这一轮没有日用软件条目</p>`;
     const groups = { compared: [], other: [] };
     const field = (v, name) => U.fieldHtml(v, { name, kind });
     for (const row of items.slice(0, dailyShown)) {
       const name = field(row.name, '软件').replace(/<[^>]+>|桌面版/g, part => part.startsWith('<') ? part : unit(part));
-      const version = row.version ? unit(esc(sp(row.version))) : row.installed === false ? '未安装' : U.ghost.value();
+      const version = row.version ? unit(esc(sp(row.version))) : row.installed === false ? '未安装' : esc(missing('daily', row.version_gap));
       const change = row.installed_or_updated_on ? dailyChange({ at: row.installed_or_updated_on }, d)
         : Object.hasOwn(row, 'last_change') ? dailyChange(row.last_change, d) : null;
-      const history = change ? esc(change.text) : row.date_gap ? '安装或升级日期未登记' : U.ghost.value();
+      const history = change ? esc(change.text) : row.date_gap ? '安装或升级日期未登记' : esc(missing('daily'));
       const gap = row.official_comparison_gap;
       const comparison = { ...row.official_comparison, installed: row.installed, current_version: row.version };
       const comparable = !gap && !noVersion(comparison.target_version) && compared(comparison);
@@ -240,7 +241,7 @@
       const d = data.software, rows = list(d);
       const note = el.querySelector('.env-note'), versions = el.querySelector('.env-versions');
       note.hidden = !!rows;
-      if (!rows) note.textContent = missing('软件版本', d);
+      if (!rows) U.html(note, !d && !['none', 'gone'].includes(phases.software) && !links.software?.readFailed ? U.waitLine(U.waitWord, names.software) : esc(missing('software', d?.gap)));
       el.querySelector('.env-table-note').hidden = !rows?.length;
       U.html(versions, !rows ? '' : rows.length ? versionTable(rows) : '<p class="env-note">这一轮没有软件条目</p>');
       U.html(el.querySelector('.env-daily'), dailyBlock());
@@ -257,7 +258,7 @@
     const runtimeValue = v => (s => s === '命令环境' + U.waitWord ? U.waitWord : s)(value(v, 'runtime'));
     return { set() {
       const r = runtime(data.runtime);
-      if (!r) { U.html(el, `<p class="env-note">${missing('命令环境', data.runtime)}</p>`); return; }
+      if (!r) { U.html(el, `<p class="env-note">${!data.runtime && !['none', 'gone'].includes(phases.runtime) && !links.runtime?.readFailed ? U.waitLine(U.waitWord, names.runtime) : esc(missing('runtime', data.runtime?.gap))}</p>`); return; }
       const w = r.windows;
       U.html(el, `<p class="env-note">${window.ComputerStat.gap(data.runtime, 'risk') || window.ComputerStat.gap(data.runtime, 'shells') ? ` · ${esc(window.ComputerStat.gap(data.runtime, 'risk') || window.ComputerStat.gap(data.runtime, 'shells'))}` : ''}</p><ul class="env-differences">${commandRows(r).map(x => `<li>${x.lamp}<span>${keepWords(esc(x.text), /UTF-8）/g)}</span></li>`).join('')}${ubuntuReading()}</ul><details class="env-details"${foldAttrs('runtime-details')}><summary>版本、来源和编码明细</summary><p class="env-note">Windows 语言 ${cultures[w?.culture] ? esc(cultures[w.culture]) : value(w?.culture, 'runtime')} · ANSI 代码页 ${value(w?.ansi_code_page, 'runtime')} · OEM 代码页 ${value(w?.oem_code_page, 'runtime')}</p><div class="env-runtime">${[['powershell_core', 'PowerShell 7'], ['windows_powershell', 'Windows PowerShell']].map(([key, name]) => {
         const p = r[key];
@@ -303,7 +304,7 @@
     return { set() {
       const d = data.startup;
       if (!d && !phases.startup) { U.html(el, U.waitCell(U.waitWord)); return; }
-      if (!d?.items) { U.html(el, `<p class="env-note">${missing('开机启动', d)}</p>`); return; }
+      if (!d?.items) { U.html(el, `<p class="env-note">${esc(missing('startup', d?.gap))}</p>`); return; }
       const gap = window.ComputerStat.gap(d, 'total');
       U.html(el, `<p class="env-note">${gap ? `${esc(gap)} · ` : ''}这里列出注册表和启动文件夹里的启动项。<a href="/live/tasks/">查看计划任务 ›</a></p><details class="env-details"${foldAttrs('startup-details')}><summary>查看开机启动明细</summary>${startupGroups(d.items, d.automatic_results)}</details>`);
     } };
@@ -334,7 +335,7 @@
   }
   function group(key) {
     const d = data[key], waiting = !d && !['none', 'gone'].includes(phases[key]), rows = list(d), r = runtime(d);
-    let line = missing(names[key], d);
+    let line = waiting && !links[key]?.readFailed ? U.waitWord : missing(key, d?.gap);
     let figures = key === 'software' ? [{ key: 'total', label: '软件', unit: '个' }, { key: 'behind', label: '版本落后', unit: '个' }] : key === 'runtime' ? [{ key: 'risk', label: '可能乱码', unit: '处' }, { key: 'shells', label: '命令环境', unit: '套' }] : [{ key: 'enabled', label: '启用', unit: '项' }, { key: 'disabled', label: '停用', unit: '项' }];
     if (key === 'software' && rows) {
       const { seconds, next } = softwareTiming(d, rows);
@@ -384,7 +385,7 @@
       card?.classList.toggle('is-unread', failed);
       let say = card?.querySelector('[data-unread]');
       if (failed && !say) { say = document.createElement('p'); say.dataset.unread = ''; say.className = 'env-note'; card.querySelector('.card__body').append(say); }
-      if (say) { say.hidden = !failed; say.innerHTML = failed ? U.waitText(`${g.name}${U.againWord}`) : ''; }
+      if (say) { say.hidden = !failed; U.html(say, failed ? esc(missing(g.key, data[g.key]?.gap)) : ''); }
       if (linkedSection !== location.hash && location.hash === `#${hosts[g.key].id}`) {
         linkedSection = location.hash;
         boards[g.key].open(g.key, true);
@@ -436,6 +437,7 @@
     window.Live.watch(recordResource(key), { section: resource }, {
     phase(s) {
       const wasSettled = softwareSettled();
+      links[key] = s;
       phases[key] = s.phase; boards[key].phase(s); readingRows();
       if (!s.data && key === 'software') heroRead.set(s);
       // 软件读完仍没有名单，就用原来的页名，不等后面的卡。
@@ -444,8 +446,8 @@
       if (sectionEmpty || headerReady) repaint();
       if (key === 'software' && !wasSettled && softwareSettled()) for (const k of ['runtime', 'startup']) U.near(hosts[k], () => watchSection(k, resources[k]));
     },
-    data(d, meta) { if (key === 'software') softwareViewer = meta?.viewer?.kind || 'public'; data[key] = d; clocks[key] = d && validAt(meta?.at); if (d) boards[key].data({ series: [] }); repaint(); },
-    link(s) { links[key] = s; if (key === 'software') { bar?.set(s); L.offline(s.offline); repaint(); } else if (s.offline) repaint(); else updateNotes(); },
+    data(d, meta) { if (key === 'software') softwareViewer = meta?.viewer?.kind || 'public'; links[key] = { ...links[key], nextAt: meta?.nextAt, readFailed: meta?.readFailed }; data[key] = d; clocks[key] = d && validAt(meta?.at); if (d) boards[key].data({ series: [] }); repaint(); },
+    link(s) { const changed = links[key]?.nextAt !== s.nextAt || links[key]?.readFailed !== s.readFailed; links[key] = s; if (key === 'software') { bar?.set(s); L.offline(s.offline); repaint(); } else if (s.offline || changed) repaint(); else updateNotes(); },
   }); };
   for (const [key, resource] of Object.entries(resources)) {
     if (key === 'software') watchSection(key, resource);
@@ -453,10 +455,12 @@
   }
   function watchDaily() { window.Live.watch(params.has('fixture') ? 'projects/pcconfig/records-software_versions' : 'projects/pcconfig/records', { section: 'software_versions' }, {
     data(d, meta) {
-      if (!Array.isArray(d?.items)) return;
+      links.daily = { ...links.daily, nextAt: meta?.nextAt, readFailed: meta?.readFailed };
+      if (!Array.isArray(d?.items) && daily?.data?.items) return;
       daily = { data: d, viewer: meta?.viewer?.kind };
       repaint();
     },
+    link(s) { if (links.daily?.nextAt !== s.nextAt || links.daily?.readFailed !== s.readFailed) { links.daily = s; repaint(); } },
   }); }
   window.Live.watch('projects/pcconfig', null, { data(d) {
     // 后端 03:45：正式接入时这三组还在 registry 分组下、没有单独的 environment 分组，两种形状都给 data.environment，先读它

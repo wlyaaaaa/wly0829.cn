@@ -170,7 +170,7 @@
   const boards=Object.fromEntries(['attention','overview','history'].map(k=>[k,V.board($(k),{key:`notifications-v3-${k}`,sync,
     ...(k==='overview'?{reading:hourReading}:{})})]));
   const rates=V.figures($('delivery-rates'));
-  let page=null,all=null,issues=[],history=[],payload=null,viewer='public',now=null,cutoff=null,phase='idle',first=true,headline='',attentionScope='',historyScope='';
+  let page=null,all=null,issues=[],history=[],payload=null,viewer='public',now=null,cutoff=null,phase='idle',first=true,headline='',attentionScope='',historyScope='',readState;
   let reading=null,shown_=null,collecting=false,redraw=false,emailScope=null,emailOpenScope=null;
   let historyPending = location.hash === '#history' && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward';
   for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
@@ -224,7 +224,7 @@
       });
       const allArrived=Array.isArray(page?.attention_rows)&&page.attention_window?.complete!==false&&!issues.length;
       U.html(el.querySelector('[data-attention-groups]'),issues.length?`<div class="stut">${cards.slice(0,firstCount).join('')}</div>`
-        :`<p class="delivery-note${allArrived?' delivery-note--clear':''}">${Array.isArray(page?.attention_rows)?page.attention_window?.complete===false?`有记录的部分里，给${you()}的提醒都到了`:`近 24 小时给${you()}的提醒都到了`:page?.attention_rows===null?'没到的清单' + U.againWord:'有记录的提醒都到了'}</p>`);
+        :`<p class="delivery-note${allArrived?' delivery-note--clear':''}">${Array.isArray(page?.attention_rows)?page.attention_window?.complete===false?`有记录的部分里，给${you()}的提醒都到了`:`近 24 小时给${you()}的提醒都到了`:page?.attention_rows===null?(U.offline?.()?'这块没存下来，连上后补上。':U.waitMissingHtml(readState?.nextAt,'没到的清单待补读数',page?.read_error)):'有记录的提醒都到了'}</p>`);
       const remaining=cards.slice(firstCount);
       more.hidden=!remaining.length;
       if(more.hidden)more.open=false;
@@ -271,7 +271,7 @@
   function paint(){
     // 断线又没存下来：几张卡照常摆着，各自写“这块没存下来，连上后补上。”，不收成整页一行字（M552）
     if(all===null&&(!!U.offline?.()||phase==='gone'))return;
-    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=U.waitLine(U.againWord);return;}
+    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=readState?.readFailed?U.waitLine(U.againWord,'',readState.nextAt):U.waitMissingHtml(readState?.nextAt);return;}
     const wait=all===null&&!['none','gone'].includes(phase),series=key=>payload?.series.find(s=>s.id===key)?.points.map(p=>p[1])||[];
     const known=series('total').filter(Number.isFinite),peak=known.length?Math.max(...known):null;
     const figure=(key,label,value,fields)=>({key,label,value,unit:'次',text:value!=null&&fields.some(k=>lower(page?.delivery24??page,k))?`至少 ${value} 次`:undefined});
@@ -303,7 +303,7 @@
       if(U.offline?.()&&sent==null&&total==null)return null;
       const rate=validCount(sent)&&validCount(total)&&total>0&&sent<=total?sent/total:null,q=supplied?aggregate:d,markedValue=[sent,total].find(v=>v&&typeof v==='object');
       const sub=sent==null||total==null?[sent!=null?`到了 ${countText(q,'sent',sent)} 次`:'',total!=null?`共 ${countText(q,'total',total)} 次`:''].filter(Boolean).join(' · '):`到了 ${countText(q,'sent',sent)} / ${countText(q,'total',total)} 次`;
-      return {key,label:key==='all'?'全部':channel(aggregate||rows[0]||{channel:key}),text:markedValue??(rate!=null?`${Number((100*rate).toFixed(1))}%`:total===0?(full?'这 7 天没有发':'这部分没有发'):U.collectionText()),frac:rate,hue:full?['violet','teal','blue'][i<3?i:Array.from(key).reduce((n,c)=>(n+c.codePointAt(0))%3,0)]:'apricot',sub:markedValue||sub};
+      return {key,label:key==='all'?'全部':channel(aggregate||rows[0]||{channel:key}),text:markedValue??(rate!=null?`${Number((100*rate).toFixed(1))}%`:total===0?(full?'这 7 天没有发':'这部分没有发'):U.offline?.()?'这块没存下来，连上后补上。':U.waitMissing(readState?.nextAt, '', readState?.readFailed)),frac:rate,hue:full?['violet','teal','blue'][i<3?i:Array.from(key).reduce((n,c)=>(n+c.codePointAt(0))%3,0)]:'apricot',sub:markedValue||sub};
     }).filter(Boolean));
     const email=channels?.find(r=>kind(r)==='email');
     const emailDetails=$('email-gaps');
@@ -332,9 +332,9 @@
     const cards=rows.map(r=>r.private_count||hiddenBatch(r)
       ?`<li>${privateLine(r,'封')}</li>`
       :`<li><b>${esc(U.date(at(r))+' '+U.time(at(r)))}</b> · ${what(r)} · ${esc(stateWord(r))}<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div></li>`);
-    const missing=(emailOpenScope??emailScope)?.count>rows.length;
+    const missing=(emailOpenScope??emailScope)?.count>rows.length, shortfall=`还有 ${(emailOpenScope??emailScope)?.count-rows.length} 封邮件缺发送明细。`;
     U.html($('email-gaps').querySelector('[data-email-gaps]'),(cards.length?`<ul class="rows list">${cards.join('')}</ul>`:'')
-      +(missing?`<p class="delivery-note">${collecting?'正在查这一周的邮件…':U.offline?.()?'其余几封没有存到这份离线数据里。':`还有 ${(emailOpenScope??emailScope).count-rows.length} 封邮件缺发送明细。`}</p>`:''));
+      +(missing?`<p class="delivery-note">${collecting?U.waitLine(U.waitWord,'这一周的邮件'):U.offline?.()?'其余几封没有存到这份离线数据里。':reading?.next||reading?.failed?U.waitMissingHtml(reading?.failedAt||readState?.nextAt,shortfall,reading?.failed):esc(shortfall)}</p>`:''));
   }
   $('email-gaps').addEventListener('toggle',async e=>{
     if(!e.target.open){emailOpenScope=null;if(shown_)show(shown_);return;}
@@ -448,7 +448,7 @@
         if(batch!==reading)continue;
         const data=response?.data;
         const saved=response?.meta?.source==='fallback';
-        if((response?.meta?.status>=400&&!saved)||!Array.isArray(data?.rows)||data.next===cursor){batch.failed=true;show(batch);return;}
+        if((response?.meta?.status>=400&&!saved)||!Array.isArray(data?.rows)||data.next===cursor){batch.failed=true;batch.failedAt=response?.nextAt;show(batch);return;}
         if(!fixture&&(audience(response.meta)!==viewerKey||snapshot(data,response.meta)!==batch.version)){
           if(!rebased){
             rebased=true;
@@ -470,7 +470,7 @@
     if(!button)return;
     button.hidden=!reading?.next;
     button.disabled=collecting;
-    button.textContent=reading?.failed?(U.offline?.()?'更早的记录没有存下来，连上后再读 ›':'再试一次 ›'):'再显示更早的记录 ›';
+    button.innerHTML=collecting?U.busyHtml():reading?.failed?(U.offline?.()?'更早的记录没有存下来':U.waitMissingHtml(reading.failedAt,'',true)+' · 再试一次 ›'):'再显示更早的记录 ›';
   }
   function clearDelivery(){
     page=all=payload=emailScope=emailOpenScope=null;headline=attentionScope=historyScope='';issues=[];
@@ -579,6 +579,7 @@
   window.Live.watch(resource,null,{
     data(d,meta){
       const kind=audience(meta),sameViewer=kind===reading?.audience,available=Array.isArray(d?.rows)||!!(d?.delivery24||d?.delivery7);
+      if(!available&&sameViewer&&shown_&&!meta.withdrawn&&!meta.publicationRevoked)return;
       const version=available?snapshot(d,meta):null;
       viewer=meta.viewer.kind;redraw=true;
       if(available&&sameViewer&&version===reading.version){
@@ -590,6 +591,7 @@
       if(Array.isArray(d?.rows))appendRows(reading,d.rows);
     },
     link(s){
+      readState=s;
       const fallback=s.fallbackNote||s.meta?.fallbackNote;
       bar?.set(s.offline?{...s,cutoffAt:null}:s);L.offline(s.offline);
       const draw=redraw||now!==s.now||cutoff!==s.cutoffAt;
@@ -605,7 +607,7 @@
       const oldAt=retained?.source_at||retained?.window?.to||retained?.at||(fallback&&['copy','fallback'].includes(s.meta?.source)?s.shownAt:null);
       U.blockNote(hero.querySelector('.card__body'),!s.offline&&Number.isFinite(parse(oldAt))?{...s,fallbackNote:`${stamp(oldAt)} 的通知记录`}:s);
     },
-    phase(s){phase=s.phase;if(!s.data){heroRead.set(s);Object.values(boards).forEach(b=>b.phase(s));if(s.phase==='none')clearDelivery();}}
+    phase(s){readState=s;phase=s.phase;if(!s.data){heroRead.set(s);Object.values(boards).forEach(b=>b.phase(s));if(s.phase==='none')clearDelivery();}}
   });
   requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.add('is-ready')));
 })();

@@ -101,7 +101,7 @@
     grow = grow && !!p;
     let body;
     if (!m) body = `<p class="tp-empty">${esc(last?.missing || '工时统计暂缺。')}</p>`;
-    else if (!p) body = `<p class="tp-empty">${esc(PERIODS.find(x => x[0] === period)[1])}的工时后台还没送来，先看“今天”。</p>`;
+    else if (!p) body = `<p class="tp-empty">${esc(last?.gone?.(`${PERIODS.find(x => x[0] === period)[1]}的工时`) || U.waitMissing())}，先看“今天”。</p>`;
     else {
       // 这一段和“全部”那段三家合起来都是空的一类，才算没读到；只是这一段没干（比如刚过零点还没跑自动任务）照旧写统计暂缺
       const nil = (q, k) => !!q?.total?.by_activity && typeof q.total.by_activity === 'object' && !known(q.total.by_activity[k]?.actual_minutes);
@@ -118,7 +118,7 @@
       const span = (Date.parse(p.as_of) - Date.parse(period === 'all' ? first || p.window_start : p.window_start)) / 3600000;
       const one = v => v < 10 ? T.dec(Math.round(v * 10) / 10) : T.int(Math.round(v));
       // 说法跟首页智能体卡一致：“合计只算了（当时）读到的；{哪几家的哪几类}这一轮没读到，下一轮读到会自动补上。”断线时后半句照本页 M1340 的说法
-      const gone = last?.gone || (what => `${what}这一轮没读到，下一轮读到会自动补上。`);
+      const gone = last?.gone || (what => `${what}：${U.waitMissing()}`);
       const lackNote = lack.size ? `合计只算了${last?.offline ? '当时' : ''}读到的；${gone(`${host ? `${host.name} ` : '三家'}的${KINDS.filter(([k]) => lack.has(k)).map(([, label]) => label).join('、')}`)}` : '';
       const notes = [
         !lack.size && mine.total > 0 && span >= .25 && `这 ${one(span)} 小时里平均同时 ${one(mine.total / 60 / span)} 个在干`,
@@ -144,7 +144,7 @@
     const b = e.target.closest?.('[data-hperiod]'), sec = document.getElementById('hours');
     if (!b || !last || !sec || !sec.contains(b) || b.dataset.hperiod === period) return;
     period = b.dataset.hperiod; grow = true;
-    sec.outerHTML = render(last.d, last.viewer, last.only);
+    sec.outerHTML = window.LiveWait.againMarksHtml(render(last.d, last.viewer, last.only));
     const again = document.getElementById('hours');
     T.count(again);
     again.querySelector(`[data-hperiod="${period}"]`)?.focus({ preventScroll: true });

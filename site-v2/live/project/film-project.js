@@ -6,9 +6,10 @@
     timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   });
   const date = at => at && Number.isFinite(Date.parse(at)) ? stamp.format(new Date(at)) : '';
-  const unit = (n, suffix) => Number.isFinite(n) ? `${n.toLocaleString('zh-CN')} ${suffix}` : '—';
+  const missing = () => window.ProjectAdditions.missing();
+  const unit = (n, suffix) => Number.isFinite(n) ? `${n.toLocaleString('zh-CN')} ${suffix}` : missing();
   const minutes = n => {
-    if (!Number.isFinite(n)) return '—';
+    if (!Number.isFinite(n)) return missing();
     const s = Math.round(n);
     return `${Math.floor(s / 60)}分${s % 60}秒`;
   };
@@ -50,15 +51,15 @@
 
   function films(block, metrics, viewer, { records, route }) {
     const m = metrics.film_table;
-    if (!Array.isArray(m?.value)) { U.html(block.viz, '<p>待补读数</p>', false); return; }
+    if (!Array.isArray(m?.value)) { U.html(block.viz, '<p>' + esc(missing()) + '</p>', false); return; }
     const versions = metrics.versions?.value;
     const total = metrics.duration?.value?.seconds;
     const resolutions = [...new Set(m.value.map(row => row.height).filter(Number.isFinite))];
     const formats = resolutions.length === 1 && m.value.every(row => row.height === resolutions[0]) ?
       `这 ${m.value.length} 部都按 ${resolutions[0]}p 出片。` : '';
-    const missing = m.value.some(row => !Number.isFinite(row.seconds));
+    const incompleteDuration = m.value.some(row => !Number.isFinite(row.seconds));
     const heading = `<div class="film-stats">${stat(unit(m.value.length, '部'), '已登记成片')}
-      ${stat(minutes(total), missing ? '已记录片长' : '总片长')}${stat(
+      ${stat(minutes(total), incompleteDuration ? '已记录片长' : '总片长')}${stat(
       `${unit(versions?.count, '个版本')}${Number.isFinite(versions?.bytes) ? ` · ${(versions.bytes / 2 ** 30).toFixed(2)} GB` : ''}`, '留存文件', true)}</div>
       <p class="film-format">${formats}工具最高能出 4K。 ${link(intro, '看讲解')}</p>`;
     const links = `<div class="film-links">${link(records('checks'), '检查明细')}${link(records('versions'), '版本明细')}
@@ -71,7 +72,7 @@
         const title = U.fieldText(row.label, viewer) || `成片 ${offset + i + 1}`;
         const action = U.artifactAction(row, viewer, route);
         const opening = action ? U.actions({ id: `film-${offset + i}-${row.at || ''}`, title }, [action]) : '—';
-        return `<tr><th scope="row">${esc(title)}</th><td>${esc(date(row.at) || '—')}</td><td>${minutes(row.seconds)}</td>
+        return `<tr><th scope="row">${esc(title)}</th><td>${esc(date(row.at) || '—')}</td><td>${Number.isFinite(row.seconds) ? minutes(row.seconds) : '—'}</td>
           <td>${Number.isFinite(row.height) ? `${row.height}p${Number.isFinite(row.fps) ? ` · ${row.fps}帧` : ''}` : '—'}</td>
           <td>${unit(row.versions, '个')}</td><td>${results(row)}</td><td>${opening}</td></tr>`;
       }).join('')}</tbody></table>`;
@@ -91,7 +92,7 @@
 
   const registry = window.ProjectPages ||= {};
   registry[id] = {
-    ownsSections: true, ownsChanges: true, noArtifacts: true, quietCommitRetry: true,
+    ownsSections: true, ownsChanges: true, noArtifacts: true, readsArtifacts: true, quietCommitRetry: true,
     grid: ['artifacts', 'changes', 'more-data'],
     board(data, viewer, graph, root, ctx) {
       root.classList.add('film-board');
@@ -106,6 +107,10 @@
       const changes = card('changes', '最近改动', '接口实时 · 每 10 分钟读');
       const detail = card('more-data', '更多数据', '按各项来源更新');
       films(delivered, metrics, viewer, ctx);
+      const others = ctx.extraArtifactRows('video');
+      delivered.main.className = 'rows list';
+      delivered.main.hidden = !others;
+      U.html(delivered.main, others, false);
       const log = ctx.changeLog;
       if (log) pager(changes, { rows: log.items || [], total: log.total, size: 3, load: log.next && ctx.loadMoreChanges,
         after: cutoff(log.source_at || log.at), paint: (rows, start) => `<div class="film-changes">${rows.map((row, i) => {

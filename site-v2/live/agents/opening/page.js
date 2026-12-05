@@ -63,9 +63,13 @@
     const order = Object.keys(MODE_NAMES), ids = [...order.filter(k => raw[k]), ...Object.keys(raw).filter(k => !order.includes(k) && raw[k])];
     const out = ids.map(id => {
       const r = raw[id], project = plain(r.project_path) || null;
-      const hosts = {};
-      for (const h of HOSTS) hosts[h.id] = opened(r.hosts?.[h.name] ?? r.hosts?.[h.id]);
-      return { id, name: MODE_NAMES[id] || baseName(project) || id, project, hosts };
+      const hosts = {}, unavailable = new Set();
+      for (const h of HOSTS) {
+        const row = r.hosts?.[h.name] ?? r.hosts?.[h.id];
+        if (row?.available === false) unavailable.add(h.id);
+        hosts[h.id] = opened(row);
+      }
+      return { id, name: MODE_NAMES[id] || baseName(project) || id, project, hosts, unavailable };
     });
     return out.length ? out : null;
   }
@@ -195,7 +199,8 @@
   }
 
   // —— 画 ——
-  const words = n => known(n) ? `${int(n)} 字` : '—';
+  const missing = () => state?.offline ? U.offlineCardText() : U.waitMissing(state?.nextAt, '', state?.readFailed);
+  const words = n => known(n) ? `${int(n)} 字` : missing();
   // 规矩版本号点了去规则页（本人 11-24：“规则E多少多少可以跳转到规则页”），别的字不动
   function versionText(m, h) {
     if (!h.version) return '';
@@ -369,9 +374,9 @@
   }
   // 有开法时：几份、多少 token 跟着选的开法变；“只它有的几段”是全局入口原文里的，不跟开法变
   function cmpNum(m, h) {
-    if (!m.modes) return `<span class="op-cmp__num">${h.present ? `${words(h.characters)} · 只它有的 ${h.only.length} 段` : '—'}</span>`;
-    const r = modeOf(m).hosts[h.id];
-    const size = !r ? '—' : `${int(r.count)} 份 · ${!known(r.tokens) ? 'token 没算出来' : `${int(r.tokens)}${known(r.limit) ? ` / ${int(r.limit)}` : ''} token${staleNote(r)}`}`;
+    if (!m.modes) return `<span class="op-cmp__num">${h.present ? `${words(h.characters)} · 只它有的 ${h.only.length} 段` : missing()}</span>`;
+    const mode = modeOf(m), r = mode.hosts[h.id];
+    const size = !r ? mode.unavailable.has(h.id) ? '—' : missing() : `${int(r.count)} 份 · ${!known(r.tokens) ? `token：${missing()}` : `${int(r.tokens)}${known(r.limit) ? ` / ${int(r.limit)}` : ''} token${staleNote(r)}`}`;
     return `<span class="op-cmp__num">${size}</span>${h.present ? `<span class="op-cmp__num">只它有的 ${h.only.length} 段</span>` : ''}`;
   }
   function compare(m) {
