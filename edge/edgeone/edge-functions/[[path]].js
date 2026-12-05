@@ -110,6 +110,17 @@ function visitorException(debug, step, error) {
   return visitorFailure(debug, step, type, message);
 }
 
+async function visitorTimed(debug, name, run) {
+  const began = Date.now();
+  try { return await run(); }
+  finally { debug.timing.push(name + ';dur=' + (Date.now() - began)); }
+}
+
+function visitorTiming(headers, debug, instant) {
+  if (debug.timing.length)
+    headers.set('Server-Timing', [...debug.timing, 'live_edge;dur=' + (Date.now() - instant)].join(', '));
+}
+
 async function visitorReadout(request, url, headers, instant, debug) {
   debug.step = 'route';
   const route = visitorRoute(url);
@@ -119,6 +130,7 @@ async function visitorReadout(request, url, headers, instant, debug) {
   const expired = () => {
     if (!pinned) return null;
     headers.set('Content-Type', 'application/json; charset=utf-8');
+    visitorTiming(headers, debug, instant);
     return new Response(request.method === 'HEAD' ? null
       : JSON.stringify({error: 'live_visitor_generation_expired', text: '这份名单已变，请从第一页再读'}),
       {status: 409, headers});
@@ -131,8 +143,8 @@ async function visitorReadout(request, url, headers, instant, debug) {
   try {
     debug.step = 'read-directory';
     const [index, status] = await Promise.all([
-      fetch(VISITOR_CONTENT + 'index.json', directoryOptions),
-      cloudSnapshot().catch(error => visitorException(debug, 'read-metadata', error)),
+      visitorTimed(debug, 'live_directory', () => fetch(VISITOR_CONTENT + 'index.json', directoryOptions)),
+      visitorTimed(debug, 'live_metadata', cloudSnapshot).catch(error => visitorException(debug, 'read-metadata', error)),
     ]);
     if (!status || status.hostOffAt) return null;
     if (index.status === 404) return expired();
@@ -140,7 +152,7 @@ async function visitorReadout(request, url, headers, instant, debug) {
     const indexVersion = index.headers.get('ETag');
     if (!indexVersion) return visitorFailure(debug, 'read-directory', 'MetadataError', 'Missing ETag');
     debug.step = 'parse-directory';
-    const manifest = await index.json();
+    const manifest = await visitorTimed(debug, 'live_directory_json', () => index.json());
     if (manifest?.v !== 1 || manifest.policy !== FALLBACK_POLICY ||
         !manifest.rules || manifest.rules !== status.rules || !Array.isArray(manifest.generations)) return null;
     const selected = pinned ? manifest.generations.find(g => g?.id === pinned) : manifest.generations[0];
@@ -157,9 +169,12 @@ async function visitorReadout(request, url, headers, instant, debug) {
     let body = null, encoding = null;
     if (!conditional && request.method === 'GET') {
       debug.step = 'read-body';
-      const snapshot = await fetch(VISITOR_CONTENT + 'generations/' + selected.id + '/' + file + '.json.gz', options);
-      if (!snapshot.ok) return visitorFailure(debug, 'read-body', 'HTTPError', String(snapshot.status));
-      let bytes = new Uint8Array(await snapshot.arrayBuffer());
+      const [code, wire] = await visitorTimed(debug, 'live_body', async () => {
+        const snapshot = await fetch(VISITOR_CONTENT + 'generations/' + selected.id + '/' + file + '.json.gz', options);
+        return [snapshot.status, snapshot.ok ? await snapshot.arrayBuffer() : null];
+      });
+      if (!wire) return visitorFailure(debug, 'read-body', 'HTTPError', String(code));
+      let bytes = new Uint8Array(wire);
       if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
         if (acceptsGzip(request.headers.get('Accept-Encoding'))) encoding = 'gzip';
         else {
@@ -171,7 +186,8 @@ async function visitorReadout(request, url, headers, instant, debug) {
     }
     // A withdrawal may have removed the directory while this body was being read.
     debug.step = 'confirm-directory';
-    const stillListed = await fetch(VISITOR_CONTENT + 'index.json', {...directoryOptions, method: 'HEAD'});
+    const stillListed = await visitorTimed(debug, 'live_confirm', () =>
+      fetch(VISITOR_CONTENT + 'index.json', {...directoryOptions, method: 'HEAD'}));
     if (!stillListed.ok || stillListed.headers.get('ETag') !== indexVersion) return null;
     debug.step = 'make-response';
     headers.set('Content-Type', 'application/json; charset=utf-8');
@@ -179,6 +195,7 @@ async function visitorReadout(request, url, headers, instant, debug) {
     headers.set('X-Live-Source', 'visitor-content');
     headers.set(VISITOR_AT, new Date(at).toISOString());
     headers.set(VISITOR_GENERATION, selected.id);
+    visitorTiming(headers, debug, instant);
     if (encoding) headers.set('Content-Encoding', encoding);
     return new Response(body, {status: conditional ? 304 : 200, headers});
   } catch (error) { return visitorException(debug, debug.step, error); }
@@ -214,7 +231,7 @@ export default async function onRequest({request, env = {}}) {
   if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
   if (!['GET', 'HEAD'].includes(request.method)) return fail('method', '只接受读取', 405);
   if (!old && !request.headers.has('X-Cockpit-Device')) {
-    const debug = {step: 'copy-headers'};
+    const debug = {step: 'copy-headers', timing: []};
     try {
       const visitor = await visitorReadout(request, url, new Headers(Array.from(headers.entries())), instant, debug);
       if (visitor) return visitor;
@@ -222,6 +239,7 @@ export default async function onRequest({request, env = {}}) {
       visitorException(debug, debug.step, error);
     }
     if (debug.error) headers.set(VISITOR_ERROR, debug.error);
+    visitorTiming(headers, debug, instant);
   }
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), old ? 6000 : 22000);
   let connection = 'unreachable';
