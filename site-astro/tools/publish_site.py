@@ -219,8 +219,54 @@ def command(*args, timeout=None):
         raise subprocess.CalledProcessError(done.returncode, done.args, done.stdout, done.stderr)
     return done.stdout.strip()
 
+
+def check_published_source(source_commit, rollback_reason, receipt):
+    published, problem = {}, None
+    try:
+        published = retention.read(retention.shared()/'published.json')
+        if not isinstance(published, dict):
+            raise ValueError('记录不是 JSON 对象')
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        published = {}
+        problem = '读不到公网现役记录 wly-oss/published.json：' + str(error)
+    current = published.get('source_commit') or 'Unknown'
+    published_at = published.get('verified_at_beijing') or 'Unknown'
+    details = f'要发源码 {source_commit}；公网现役源码 {current}（发布时间 {published_at}）'
+    if problem is None and current == 'Unknown':
+        problem = '公网现役记录缺少可用的 source_commit'
+    if problem is None and source_commit == 'Unknown':
+        problem = '要发源码提交是 Unknown'
+    if problem is None:
+        for label, commit in (('公网现役', current), ('要发', source_commit)):
+            try:
+                if (isinstance(commit, str) and re.fullmatch('[a-f0-9]{40}', commit)
+                        and command('git', 'cat-file', '-t', commit) == 'commit'):
+                    continue
+            except subprocess.CalledProcessError:
+                pass
+            problem = f'本地仓库找不到{label}源码提交 {commit}'
+            break
+    if problem is None:
+        try:
+            command('git', 'merge-base', '--is-ancestor', current, source_commit)
+        except subprocess.CalledProcessError as error:
+            problem = ('要发源码不包含公网现役提交' if error.returncode == 1
+                       else 'Git 无法核对源码提交关系')
+    check = receipt['published_source_check'] = {
+        'status': 'intentional_rollback' if rollback_reason else 'failed' if problem else 'passed',
+        'source_commit': source_commit, 'published_source_commit': current, 'published_at_beijing': published_at}
+    if problem:
+        check['problem'] = problem
+    if rollback_reason:
+        check['reason'] = rollback_reason
+    elif problem:
+        raise ValueError(f'{details}。{problem}。先确认并把公网现役提交合进来，再重新组装。')
+    return published
+
+
 LAST_ATTEMPT_KEYS = ('schema', 'status', 'publication_status', 'dry_run', 'started_at_beijing', 'completed_at_beijing',
-                     'total_seconds', 'source_commit', 'source_commit_evidence', 'commit', 'deployment', 'error', 'oss_retention')
+                     'total_seconds', 'source_commit', 'source_commit_evidence', 'published_source_check',
+                     'commit', 'deployment', 'error', 'oss_retention')
 ATTEMPT_HISTORY_LIMIT = 20
 RETRY_DELAYS = (0.5, 1, 2, 2, 2, 2, 2, 2)  # 连接层错误最多重试 8 次；内容核对不一致、HTTP 状态和其他错误一律不重试
 PAGE_RETRY_DELAYS = (0.5, 1, 2, 4)  # 每个页面最多请求五次，仅重试传输错误和 HTTP 5xx
@@ -614,19 +660,6 @@ def publish(args):
             if claim.get('status') not in ('acquired', 'renewed'):
                 raise ValueError('Cannot acquire publication lock')
             owned = claim['status'] == 'acquired'
-        previous = step('previous_manifest', lambda: oss.verify_manifest(oss.read(args.previous_manifest))
-                        if args.previous_manifest else retention.predecessor())
-        previous_for_retention = previous
-        saved = {}
-        if previous:
-            saved_path = retention.shared()/'published.json'
-            saved = retention.read(saved_path) if saved_path.is_file() else {}
-            if saved.get('manifest', {}).get('release_id') == previous['release_id']:
-                previous = {**previous, '_build_files': saved.get('build_files', {})}
-            else:
-                if previous.get('publication_readback_required') and saved.get('manifest'):
-                    previous_for_retention = oss.verify_manifest(saved['manifest'])
-                saved = {}
         build = oss.read(args.dist/'.build-receipt.json') if (args.dist/'.build-receipt.json').is_file() else {}
         source_commit = args.source_commit or build.get('source_commit') or source.get('source_commit') or 'Unknown'
         if source_commit != 'Unknown' and not oss.re.fullmatch('[a-f0-9]{40}', source_commit):
@@ -634,6 +667,18 @@ def publish(args):
         receipt['source_commit'] = source_commit
         receipt['source_commit_evidence'] = ('explicit task baseline' if args.source_commit else
                 'build receipt' if build.get('source_commit') else 'source manifest' if source.get('source_commit') else 'Unknown')
+        saved = step('published_source_check', lambda: check_published_source(
+            source_commit, getattr(args, 'allow_rollback', None), receipt))
+        previous = step('previous_manifest', lambda: oss.verify_manifest(oss.read(args.previous_manifest))
+                        if args.previous_manifest else retention.predecessor())
+        previous_for_retention = previous
+        if previous:
+            if saved.get('manifest', {}).get('release_id') == previous['release_id']:
+                previous = {**previous, '_build_files': saved.get('build_files', {})}
+            else:
+                if previous.get('publication_readback_required') and saved.get('manifest'):
+                    previous_for_retention = oss.verify_manifest(saved['manifest'])
+                saved = {}
         batch = oss.read(args.update_batch) if getattr(args, 'update_batch', None) else None
         reconciliation = check_input_proofs(args.dist, source, previous, build, source_commit,
                                             enforce_drift=batch is None)
@@ -987,6 +1032,7 @@ if __name__ == '__main__':
     parser.add_argument('--previous-site-dist', type=Path, help='local prior Pages artifact for selected-page rehearsal')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--source-commit')
+    parser.add_argument('--allow-rollback', metavar='REASON', help='bypass the published source check and record why')
     parser.add_argument('--update-batch', type=Path, help='frozen accepted-page batch from tools/update.py')
     parser.add_argument('--pages-timeout', type=int, default=PAGES_CONFIRM_TIMEOUT,
                         help='total confirmation budget, including dispatch, queue and the 15-minute Pages job')
@@ -996,6 +1042,10 @@ if __name__ == '__main__':
     parser.add_argument('--defer-source-word-cleanup', action='store_true', help='compatibility flag; word hints never block')
     parser.add_argument('--lock-holder', default='codex:publish:'+ROOT.parent.name)
     options = parser.parse_args()
+    if options.dist and options.allow_rollback is not None:
+        options.allow_rollback = options.allow_rollback.strip()
+        if not options.allow_rollback:
+            parser.error('--allow-rollback 需要非空理由')
     if options.word_check_only:
         raise SystemExit(bool(check_publication_text(options.word_check_only, options.output)['blocking_hits']))
     if options.dist and options.output is None:
