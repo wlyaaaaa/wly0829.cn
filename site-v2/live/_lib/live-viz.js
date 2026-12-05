@@ -1249,11 +1249,13 @@
   // 每组是一张整宽的卡，图表章节始终展开：左边大图、右边数字小格，点一格切换大图。
   // 黄、红的组排在前面；quiet 不放灯、不排序，章里可放页面自己的东西（build）。
   const LEVEL_ORDER = { red: 0, yellow: 1, ok: 2, none: 3 };
-  function cardLineTitle(line) {
+  function cardLineText(line) {
     const part = (el) => [...el.childNodes].map((n) => n.nodeType !== 1 ? n.textContent : getComputedStyle(n).display === 'none' ? ''
       : (n.matches('span[data-block]') && n.previousElementSibling?.matches('span[data-block]') ? ' · ' : '') + n.textContent).join('')
       .replace(/\s+/g, ' ').replace(/(?: ?· ?)+/g, ' · ').replace(/^[\s·]+|[\s·]+$/g, '');
-    const tip = [...line.querySelectorAll(':scope > .grp__said, :scope > .grp__status, :scope > .grp__cutoff')].map(part).filter(Boolean).join(' · ');
+    return [...line.querySelectorAll(':scope > .grp__said, :scope > .grp__status, :scope > .grp__cutoff')].map(part).filter(Boolean).join(' · ');
+  }
+  function cardLineTitle(line, tip = cardLineText(line)) {
     if (tip) line.title = tip; else line.removeAttribute('title');
   }
   function board(host, opts = {}) {
@@ -1481,7 +1483,7 @@
       return p ? lowerBoundHtml(f, fmtHtml(p.value, f.unit ?? p.unit)) : isOffline() ? '' : missingReading({ ...payload, ...payload?.series?.find(s => s.id === id), ...f });
     }
 
-    function paint(it) {
+    function paint(it, titles) {
       if (it.g.private_count) { it.card.classList.add('grp--private'); html(it.card.querySelector('.grp__said'), window.LiveUI.privateSummary(it.g.private_count)); return; }
       const g = it.g, warn = !opts.quiet && (g.level === 'red' || g.level === 'yellow');
       // hasOther：页面说这组卡里另有上次的读数（比如网络卡的海外流量、连得上吗），曲线没存下来时只说曲线（r83 返修第二轮）
@@ -1527,7 +1529,8 @@
         cutoffShown: text => [...cutoff.keys()].some(shown => window.LiveUI.sameCutoffNote(shown, text)) });
       const visibleNotes = ['power', 'smooth', 'security'].includes(opts.key) ? sourceNotes.filter(b => b.state !== 'unavailable') : sourceNotes;
       html(it.card.querySelector('.grp__status'), [status.note, !g.empty && blockNotes(visibleNotes.map(b => ({ ...b, text: clean(b.text) })), subtitle, g.name)].filter(Boolean).join(' · '));
-      cardLineTitle(it.card.querySelector('.grp__line'));
+      const lineEl = it.card.querySelector('.grp__line');
+      if (titles) titles.push(lineEl); else cardLineTitle(lineEl);
       html(it.card.querySelector('.grp__gf'), g.grafana ? `<a class="gf" href="${esc(g.grafana)}" target="_blank" rel="noopener" data-gf data-needs-pc>Grafana <span class="more__chev">↗</span></a>` : '');
       window.LiveLight?.tone(it.card, g);
       settle(it, warn);
@@ -1551,13 +1554,13 @@
         host.style?.setProperty('--live-figure-count', Math.max(1, ...list.map(g => g.figures?.length || 0)));
         host.querySelector(':scope > .vz-wait')?.remove();
         if (isOffline() && !list.length) { host.innerHTML = `<p class="vz-wait">${emptyText(window.LiveUI.collectionText())}</p>`; items.clear(); opts.onCount?.(counts()); return; }
-        const fresh = [];
+        const fresh = [], titles = opts.key === 'computer' ? [] : null;
         for (const g of list) {
           let it = items.get(g.key);
           if (!it) { it = skeleton(g); items.set(g.key, it); fresh.push(it); }
           it.g = g;
           if (g.cutoffIds) setOpen(it);
-          paint(it);
+          paint(it, titles);
         }
         for (const [k, it] of items) if (!list.some((g) => g.key === k)) { it.card.remove(); items.delete(k); }
         // 重排：只在没有指着哪一组的时候挪
@@ -1566,6 +1569,7 @@
           want.forEach((card, i) => { if (host.children[i] !== card) host.insertBefore(card, host.children[i] || null); });
         }
         for (const it of items.values()) if (!it.g.cutoffIds) setOpen(it);
+        if (titles) titles.map(cardLineText).forEach((text, i) => cardLineTitle(titles[i], text));
         if (litOnce && fresh.length) window.LiveLight?.lightUp(fresh.map((it) => it.card));
         opts.onCount?.(counts());
       },
