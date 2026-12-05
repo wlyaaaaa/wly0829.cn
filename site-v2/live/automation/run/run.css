@@ -158,6 +158,8 @@ summary:hover > .ar-open, summary:hover > .ar-shut { text-decoration: underline;
 .ar-chat--sub .ar-msg__text { font-size: 15px !important; line-height: 25px !important; }
 /* 看不到、没存下来、正在读、没有逐步记录：一行灰字 */
 .ar-gap { padding: 12px 0 12px 60px; border-top: 1px solid var(--tp-hair); font-size: 15px; line-height: 24px; color: #6c6b64; }
+.ar-gap--veil { padding: 16px 0 8px; }
+.ar-gap--veil > .live-veil { margin: 0; }
 /* 还在跑：最后一行三个点一跳一跳，写这会儿在干什么 */
 .ar-dots { display: inline-flex; gap: 5px; margin-right: 10px; vertical-align: 2px; }
 .ar-dots i { width: 7px; height: 7px; border-radius: 50%; background: #9a988f; animation: ar-dot 1.2s ease-in-out infinite; }

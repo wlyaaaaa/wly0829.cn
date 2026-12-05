@@ -473,18 +473,21 @@
     const hiddenFromVisitor = !c.available && c.reason === 'private';
     const waitingForConversation = r.status === 'running' && !d && !program && !hiddenFromVisitor;
     // 被藏的对话照新私事规则写“…仅本人可见”（定稿卡-私事）
-    const hiddenText = c.why || '这一轮对话的计划、思考摘要和回复仅本人可见';
+    // M1790：整轮对话访客看不到，走全站“整块不给”的样子（共用部件 visitorBlock）；这页没有插画，照卡片本来的样子。后台给了别的原因就写在第二行
+    const hiddenText = c.why && !/仅本人可见|所以不予展示/.test(c.why) ? c.why : '本人版能看到全部，所以不予展示';
+    const veil = `<li class="ar-gap ar-gap--veil">${U.visitorBlock('这一轮对话的计划、思考摘要和回复', { note: hiddenText })}</li>`;
     const ai = d ? CV.who(d) || r.who?.text || 'AI' : r.who?.text || 'AI';
     const locked = !!d && U.chatFields.contentLocked(d, viewer);
     let note = '', lastWords = '';
     if (program || waitingForConversation) note = '';
-    else if (!c.available) note = hiddenFromVisitor ? esc(hiddenText) : '这一轮的对话没存下来，看下面派活程序收到的结论。';
+    else if (!c.available && hiddenFromVisitor) items.push({ html: veil });
+    else if (!c.available) note = '这一轮的对话没存下来，看下面派活程序收到的结论。';
     else if (!d) note = !P.retrying(chat) && (chat?.phase === 'none' || chat?.meta?.status >= 400) ? '这一轮的对话暂不可用。' : U.waitLine(P.retrying(chat) ? U.againWord : U.waitWord, '这一轮的对话', chat?.nextAt);
     else {
       const { out, gap, lastWords: previous } = middle(r, d, ai, locked);
       lastWords = previous;
       // 整场对访客锁着：照顶层页写哪几样仅本人可见，帮手照列（型号、状态）
-      if (locked) items.push({ html: `<li class="ar-gap">${CV.lockedFields}仅本人可见</li>` });
+      if (locked) items.push({ html: veil });
       else if (gap && out.length) items.push({ html: `<li class="ar-gap">${esc(gap)}，下面是这场对话的摘要和回复。</li>` });
       else if (!out.length) note = esc(gap || '这一轮说了什么没有存下来。');
       items.push(...out);

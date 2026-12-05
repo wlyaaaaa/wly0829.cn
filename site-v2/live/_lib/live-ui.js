@@ -576,6 +576,15 @@
   }
   // 新私事规则：访客侧不再画“另有 N 条仅本人可见”。
   const hiddenMore = () => '';
+  // M1790：访客那边一大块不给（整份列表、整段正文、一大组记录），全站同一个样子：后面一张糊开的列表，中间一张卡写“这里是……”和“本人版能看到全部，所以不予展示”
+  // （样子照本人 11-24 选的说明书明细页拼布被面 B，12-05 07:21 定为全站通用做法）。零散的一个标题、一个数不走这里，照旧“仅本人可见”或项目页的 ••••。
+  // what 写“关于××的认识”“这场对话的计划、思考摘要和回复”这类；count 给了就写“这里是 N 条……”，后台没给条数就不写数；数要放中间的，what 里写 {n}（如“这次备份的{n}文件名”）。
+  // art 是这页自己的底图名：样子在 live.css 的 .live-veil[data-veil="…"]，每页一张合它画风的图；没配图的照这页卡片本来的样子，不硬套别页的图。
+  function visitorBlock(what, { count = null, unit = '条', note = '本人版能看到全部，所以不予展示', art = '' } = {}) {
+    const n = Number.isFinite(count) && count > 0 ? ` ${count.toLocaleString('zh-CN')} ${unit}` : '';
+    const body = what.includes('{n}') ? what.replace(/\s*\{n\}\s*/, n) : `${n ? `${n.trimStart()}` : ''}${what}`;
+    return `<div class="live-veil"${art ? ` data-veil="${esc(art)}"` : ''} role="note"><span class="live-veil__ghost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="live-veil__tag"><b>${esc(`这里是${n && !what.includes('{n}') ? ' ' : ''}${body}`)}</b><span>${esc(note)}</span></span></div>`;
+  }
   function escapeNotes(text) {
     // 只让共用函数生成的固定结构通过，其余内容一律按文字显示。
     return String(text ?? '').split(/(<button type="button" class="trust-note live-mark live-mark--(?:owner(?: live-mark--group)?|rewritten|reworded)" title="[^"<>]*" data-trust-context="[^"<>]*" data-trust-explanation="[^"<>]*" aria-haspopup="dialog" data-trust-view>(?:<span class="live-mark__lock" aria-hidden="true">🔒<\/span>)?<span class="live-mark__label">[^<]*<\/span><\/button>)/g).map((part, index) => index % 2 ? part : esc(part)).join('');
@@ -691,7 +700,7 @@
     return [label, startedName].filter(Boolean).join(' · ');
   }
   // 正文用默认 place；标题、按钮、格名传本块 name，标记另用默认 place 放在正文。
-  function fieldHtml(value, { name = '', place = 'body', kind = viewer, marker = false, plain = false } = {}) {
+  function fieldHtml(value, { name = '', place = 'body', kind = viewer, marker = false, plain = false, tag = true } = {}) {
     const v = value && typeof value === 'object' ? value : {}, s = displayCutoff(fieldText(value, kind));
     if (!plain && kind === 'public' && place === 'body') {
       const old = /^(〔这句可信设备可见〕|文件名可信设备可见[。.]?)(.*)$/s.exec(s);
@@ -717,7 +726,9 @@
     if (kind === 'owner' && type !== 'rewritten') {
       // 本人版给完整版：有原字就照原字给，不画锁、不挂“仅你可见”；后台没给原字的空着。
       const shown = (v.value != null || v.text != null || typeof value === 'string') && !/^(?:[^<>]*：)?(?:正在换说法|可信设备可见|仅本人可见)$/.test(s) ? s : '';
-      return place === 'body' ? esc(shown) : esc(shown && !(place === 'title' && isMissingName(shown)) ? shown : name);
+      // M1790：后台标了只给本人的字段（visibility/public 为 owner、hidden、hidden_block），本人版原位自动挂“访客看不到”，全站一处管；页面自己已挂过签的传 tag: false
+      const own = tag && !marker && hidden && shown && place === 'body' ? ` ${visitorHiddenTag(fieldText(v.hidden_what) || name || '这一项', v.visitor_hidden_why, kind)}` : '';
+      return place === 'body' ? esc(shown) + own : esc(shown && !(place === 'title' && isMissingName(shown)) ? shown : name);
     }
     const visible = v.visibility !== 'pending' && (v.value != null || v.text != null) && (!hidden || kind === 'owner')
       && (type !== 'pending' || !/^(?:[^<>]*：)?正在换说法$/.test(s));
@@ -2400,5 +2411,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, againSay, againMark, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, againSay, againMark, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();
