@@ -142,11 +142,12 @@ async function visitorReadout(request, url, headers, instant, debug) {
   const directoryOptions = {...options, headers: {...options.headers, 'Accept-Encoding': 'identity'}};
   try {
     debug.step = 'read-directory';
-    const [index, status] = await Promise.all([
-      visitorTimed(debug, 'live_directory', () => fetch(VISITOR_CONTENT + 'index.json', directoryOptions)),
-      visitorTimed(debug, 'live_metadata', cloudSnapshot).catch(error => visitorException(debug, 'read-metadata', error)),
-    ]);
-    if (!status || status.hostOffAt) return null;
+    const online = visitorTimed(debug, 'live_metadata', cloudSnapshot)
+      .then(status => status && !status.hostOffAt ? status : null)
+      .catch(error => visitorException(debug, 'read-metadata', error));
+    const index = await visitorTimed(debug, 'live_directory', () =>
+      fetch(VISITOR_CONTENT + 'index.json', directoryOptions));
+    if (!index.ok && !await online) return null;
     if (index.status === 404) return expired();
     if (!index.ok) return visitorFailure(debug, 'read-directory', 'HTTPError', String(index.status));
     const indexVersion = index.headers.get('ETag');
@@ -154,13 +155,14 @@ async function visitorReadout(request, url, headers, instant, debug) {
     debug.step = 'parse-directory';
     const manifest = await visitorTimed(debug, 'live_directory_json', () => index.json());
     if (manifest?.v !== 1 || manifest.policy !== FALLBACK_POLICY ||
-        !manifest.rules || manifest.rules !== status.rules || !Array.isArray(manifest.generations)) return null;
+        !manifest.rules || !Array.isArray(manifest.generations)) return null;
+    const admitted = online.then(status => status?.rules === manifest.rules);
     const selected = pinned ? manifest.generations.find(g => g?.id === pinned) : manifest.generations[0];
     const at = Date.parse(selected?.at);
     const published = Date.parse(selected?.published_at ?? selected?.at);
     if (!/^[a-f0-9]{32}$/.test(selected?.id || '') ||
         !Number.isFinite(at) || at > instant || !Number.isFinite(published) ||
-        published > instant || instant-published >= MAX_VISITOR_AGE) return expired();
+        published > instant || instant-published >= MAX_VISITOR_AGE) return await admitted ? expired() : null;
     const file = Object.prototype.hasOwnProperty.call(selected.routes || {}, route) ? selected.routes[route] : null;
     if (!/^[a-f0-9]{64}$/.test(file || '')) return null;
     const etag = '"visitor-' + selected.id + '-' + file + '"';
@@ -169,10 +171,16 @@ async function visitorReadout(request, url, headers, instant, debug) {
     let body = null, encoding = null;
     if (!conditional && request.method === 'GET') {
       debug.step = 'read-body';
-      const [code, wire] = await visitorTimed(debug, 'live_body', async () => {
+      const bodyRead = visitorTimed(debug, 'live_body', async () => {
         const snapshot = await fetch(VISITOR_CONTENT + 'generations/' + selected.id + '/' + file + '.json.gz', options);
         return [snapshot.status, snapshot.ok ? await snapshot.arrayBuffer() : null];
-      });
+      }).then(packet => ({packet}), error => ({error}));
+      // Read the selected object while metadata is still in flight. Nothing can
+      // be sent until the rules match and the final directory check succeeds.
+      if (!await admitted) { controller.abort(); return null; }
+      const {packet, error} = await bodyRead;
+      if (error) throw error;
+      const [code, wire] = packet;
       if (!wire) return visitorFailure(debug, 'read-body', 'HTTPError', String(code));
       let bytes = new Uint8Array(wire);
       if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
@@ -183,7 +191,7 @@ async function visitorReadout(request, url, headers, instant, debug) {
         }
       }
       body = bytes;
-    }
+    } else if (!await admitted) return null;
     // A withdrawal may have removed the directory while this body was being read.
     debug.step = 'confirm-directory';
     const stillListed = await visitorTimed(debug, 'live_confirm', () =>
