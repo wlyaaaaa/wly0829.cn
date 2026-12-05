@@ -44,8 +44,10 @@ test('the owner version marks what visitors cannot see with the shared "访客�
   assert.match(plain(U.visitorHiddenMark({content_locked: true}, '这场对话', 'owner')), /^访客看不到$/);
 });
 
-test('the owner version shows the original words with no lock and no owner-only label', () => {
-  assert.equal(U.fieldHtml({text: '原文在这里', visibility: 'owner'}, {name: '事项', kind: 'owner'}), '原文在这里');
+test('the owner version shows the original words with no lock, and marks owner-only fields once with the shared tag (M1790)', () => {
+  // 本人 12-05：访客那边少了什么，本人版原位挂“访客看不到”，由共用的字段渲染一处管；页面自己已挂过签的传 tag: false。
+  assert.equal(plain(U.fieldHtml({text: '原文在这里', visibility: 'owner'}, {name: '事项', kind: 'owner'})), '原文在这里 访客看不到');
+  assert.equal(U.fieldHtml({text: '原文在这里', visibility: 'owner'}, {name: '事项', kind: 'owner', tag: false}), '原文在这里');
   assert.equal(U.fieldText({text: '原文在这里', visibility: 'pending', rewrite: 'pending'}, 'owner'), '原文在这里');
   assert.equal(U.visibilityNote({visibility: 'owner'}, 'owner', '事项'), '');
   assert.doesNotMatch(U.fieldHtml({value: null, visibility: 'pending', rewrite: 'pending'}, {name: '这件事的内容', kind: 'owner'}), /仅本人可见|仅你可见|🔒/);

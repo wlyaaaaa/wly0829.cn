@@ -112,7 +112,7 @@
       const title = U.fieldText(it.title || it.recent_title, viewer), target = U.artifactAction(it, viewer, x => x);
       const tag = U.visitorHiddenMark(it, '这份成品', viewer, { keys: ['$'] });
       const hasTime = it.at_precision !== 'date' && it.kind !== '我上过的课';
-      const description = it.recent_detail && U.fieldHtml(it.recent_detail, { name: '产物说明', kind: viewer });
+      const description = it.recent_detail && U.fieldHtml(it.recent_detail, { name: '产物说明', kind: viewer, tag: !tag });
       return `<li><div>${artifactTitle(title)} ${tag}${description ? `<p class="row__sub">${description}</p>` : ''}</div><time>${esc(date(it.at, hasTime))}</time>${target ? U.actions({ id: `${ID}-${artPage}-${i}`, title }, [target]) : ''}</li>`;
     });
     const { readingHtml, readingStatus } = window.ProjectAdditions;

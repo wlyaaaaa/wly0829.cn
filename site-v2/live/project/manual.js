@@ -133,13 +133,14 @@
       bar = `<div class="mn-month"><span>${esc(md(last))}</span><div class="mn-bar" role="img" aria-label="${esc(`从 ${md(last)} 到 ${md(next)}，今天 ${nowText}`)}"><i style="width:${pct}%"></i><em style="left:${pct}%"><span>${esc(nowText)}</span></em></div><span>${esc(md(next))}</span></div>`;
     }
     const rows = r.items.slice(0, viewer === 'owner' ? RECENT : 5).map(it => {
-      const title = viewer === 'owner' && typeof it.title === 'string' && it.title.trim() !== it.label ? it.title.trim() : '';
+      // 访客：后台给了标题（核心画像、资料速查两类）照写；标题没给的写一句“标题仅本人可见”，不加紫签、不加占位行（本人 12-05 07:13，M1790READ1205）
+      const raw = typeof it.title === 'string' ? it.title.trim() : '', title = raw !== it.label ? raw : '', hiddenTitle = viewer !== 'owner' && !raw;
       const tag = viewer === 'owner' && !TITLED.has(it.section) ? U.visitorHiddenTag('这张主题卡的标题和内容', '', viewer) : '';
       const when = viewer === 'owner' ? dash(it.at) : md(it.at);
       // 点回那一张所在的明细；后台给了 record_id 的带上 card=，明细页按它落到那一张
       const base = typeof it.href === 'string' && it.href.startsWith('/') ? it.href : records(it.section);
       const href = it.record_id != null && it.record_id !== '' ? `${base}${base.includes('?') ? '&' : '?'}card=${encodeURIComponent(it.record_id)}` : base;
-      return `<li class="mn-row${title ? '' : ' is-untitled'}"><a href="${esc(href)}"><span class="mn-row__cls">${esc(it.label || '')}</span>${title ? `<span class="mn-row__title">${esc(title)}</span>` : ''}<span class="mn-row__at">${esc(when)}</span><span class="more__chev">›</span></a>${tag}</li>`;
+      return `<li class="mn-row${title || hiddenTitle ? '' : ' is-untitled'}"><a href="${esc(href)}"><span class="mn-row__cls">${esc(it.label || '')}</span>${title ? `<span class="mn-row__title">${esc(title)}</span>` : hiddenTitle ? '<span class="mn-row__title mn-row__title--hidden">标题仅本人可见</span>' : ''}<span class="mn-row__at">${esc(when)}</span><span class="more__chev">›</span></a>${tag}</li>`;
     }).join('');
     return `${reads}${bar}${rows ? `<ul class="mn-rows">${rows}</ul>` : ''}`;
   }

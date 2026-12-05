@@ -47,6 +47,8 @@ body.page--route {
 .page--route .back { position: relative; z-index: 2; margin-bottom: 2px; }
 .route-ico { width: 1em; height: 1em; flex: none; display: block; }
 .route-art { display: block; background: center / contain no-repeat; pointer-events: none; user-select: none; }
+/* M1790：访客那边整场看不到的对话，正文位置的“整块不给”（共用部件 visitorBlock）配这页的画风：粉紫云、花树、光环，中间糊开的对话气泡；1983×793，12-05 生图 */
+.page--live .live-veil[data-veil="chat"] { --veil-art: url("/live/img/veil-chat-v1.webp"); --veil-ratio: 1983 / 793; margin: 0 0 20px; background-color: #efe8f7; }
 
 /* ============ 页头 ============ */
 .route-head { display: block; min-height: 196px; margin-bottom: 14px; }
