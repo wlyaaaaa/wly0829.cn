@@ -942,31 +942,37 @@ def send_exit_probe(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as stream:
         for family, url in ((4, PIXEL_URL), (6, PIXEL_URL_V6)):
-            nonce, at = secrets.token_urlsafe(18), datetime.now(TZ)
-            try:
-                command = ["curl.exe", "--disable", f"--ipv{family}", "--noproxy", "*", "--silent", "--head",
-                           "--max-time", "4", "--output", os.devnull, "--write-out", "%{size_request} %{http_code}"]
-                options = dict(stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                target = f"{url}?x-network-probe={nonce}"
-                response = subprocess.run([*command, target], **options)
-                if family == 6 and response.returncode == 6:  # System DNS may omit AAAA.
-                    host = urlsplit(url).hostname
-                    try:
-                        with urlopen(f"https://dns.alidns.com/resolve?name={host}&type=AAAA", timeout=4) as dns:
-                            answer = next((row["data"] for row in json.load(dns).get("Answer", []) if row["type"] == 28), None)
-                        if answer:
-                            at = datetime.now(TZ)
-                            binding = f"{host}:443:[{ipaddress.IPv6Address(answer)}]"
-                            response = subprocess.run([*command, "--resolve", binding, target], **options)
-                    except (OSError, ValueError):
-                        pass  # Keep the original DNS failure if no valid address could be used.
-                size, code = response.stdout.split()
-                outcome = f"http_{code}" if code != "000" else "sent_no_response" if int(size) else "not_sent"
-            except OSError:
-                outcome = "not_sent"
-            except (ValueError, subprocess.TimeoutExpired):
-                outcome = "unknown"
+            nonce = secrets.token_urlsafe(18)
+            command = ["curl.exe", "--disable", f"--ipv{family}", "--noproxy", "*", "--silent", "--head",
+                       "--max-time", "4", "--output", os.devnull, "--write-out", "%{size_request} %{http_code}"]
+            options = dict(stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            target = f"{url}?x-network-probe={nonce}"
+            for attempt in range(2):
+                at = datetime.now(TZ)
+                try:
+                    response = subprocess.run([*command, target], **options)
+                    if attempt == 0 and family == 6 and response.returncode == 6:  # System DNS may omit AAAA.
+                        host = urlsplit(url).hostname
+                        try:
+                            with urlopen(f"https://dns.alidns.com/resolve?name={host}&type=AAAA", timeout=4) as dns:
+                                answer = next((row["data"] for row in json.load(dns).get("Answer", []) if row["type"] == 28), None)
+                            if answer:
+                                binding = f"{host}:443:[{ipaddress.IPv6Address(answer)}]"
+                                command += ["--resolve", binding]
+                                at = datetime.now(TZ)
+                                response = subprocess.run([*command, target], **options)
+                        except (OSError, ValueError):
+                            pass  # Keep the original DNS failure if no valid address could be used.
+                    size, code = response.stdout.split()
+                    outcome = f"http_{code}" if code != "000" else "sent_no_response" if int(size) else "not_sent"
+                except OSError:
+                    outcome = "not_sent"
+                except (ValueError, subprocess.TimeoutExpired):
+                    outcome = "unknown"
+                if outcome != "not_sent" or attempt:
+                    break
+                time.sleep(1)
             stream.write(f"{nonce} {at.isoformat()} {family} {outcome}\n")
             stream.flush()
 
@@ -1037,9 +1043,9 @@ def probe_source_result(rows, probes, now, start):
     cutoff = datetime.combine(start, datetime.min.time(), TZ)
     observations = exit_observations((row for row in rows if row["time"] >= cutoff), probes, received=received)
     grace = now - timedelta(minutes=5)
-    gaps, details = [], []
+    gaps, details, recoveries = [], [], []
     for family, points in observations.items():
-        reasons, missed = Counter(), []
+        reasons, missed = Counter(), {}
         for nonce, (version, at, outcome) in probes.items():
             if version != family or at is None or at < cutoff or nonce in received:
                 continue
@@ -1051,26 +1057,40 @@ def probe_source_result(rows, probes, now, start):
             else:
                 reason = {"not_sent": "没发出", "unknown": "是否发出未知"}.get(outcome, "已发出但无有效回执")
             reasons[reason] += 1
-            missed.append(at)
+            missed[at] = reason
         intervals = []
         for (a, before), (b, after) in zip(points, points[1:]):
             if before != after:
                 reasons["出口变了，有些来访无法确认"] += 1
+                reason = "出口变了"
             elif b - a <= MAX_EXIT_INTERVAL:
                 continue
-            elif not any(a <= at <= b for at in missed):
-                reasons["有效回执间隔过长，原因未知"] += 1
-            intervals.append((a, b))
-        gaps.extend(intervals + [(at, at) for at in missed if not any(a <= at <= b for a, b in intervals)])
+            else:
+                last_miss = max((at for at in missed if a <= at <= b), default=None)
+                if last_miss is None:
+                    reasons["有效回执间隔过长，原因未知"] += 1
+                reason = missed.get(last_miss, "有效回执间隔过长")
+            intervals.append((a, b, reason))
+        family_gaps = intervals + [(at, at, reason) for at, reason in missed.items()
+                                   if not any(a <= at <= b for a, b, _ in intervals)]
+        if family_gaps:
+            gap = max(family_gaps, key=lambda gap: (gap[1], gap[0]))
+            recovery = gap[1] if gap in intervals else next((at for at, _ in points if at > gap[1]), None)
+            recoveries.append((gap, recovery, family))
+            gaps.extend((a, b) for a, b, _ in family_gaps)
         notes = "、".join(f"{reason}（{count} 次）" if count > 1 else reason for reason, count in reasons.items())
         if notes or len(points) < 2:
             details.append(f"IPv{family}：{notes or '还没有两次有效回执'}")
-    if gaps:
-        gap_from, gap_to = max(gaps, key=lambda gap: (gap[1], gap[0]))
-        return dict(state="error", at=gap_to, gap_count=len(gaps), gap_from=gap_from, gap_to=gap_to,
-                    detail="；".join(details))
     ready = all(len(points) >= 2 for points in observations.values())
     at = max((points[-1][0] for points in observations.values() if points), default=now)
+    if gaps:
+        (gap_from, gap_to, reason), recovered_at, family = max(recoveries, key=lambda entry: (entry[0][1], entry[0][0]))
+        history = dict(gap_count=len(gaps), gap_from=gap_from, gap_to=gap_to)
+        if any(recovery is None for _, recovery, _ in recoveries):
+            return dict(state="error", at=gap_to, detail="；".join(details), **history)
+        if gap_to.astimezone(TZ).date() == now.astimezone(TZ).date():
+            return dict(state="recovered", at=gap_to, recovered_at=recovered_at, detail=f"IPv{family} {reason}", **history)
+        return dict(state="ok", at=at, detail="；".join(details), **history)
     return dict(state="ok" if ready else "missing", at=at, detail="；".join(details))
 
 
