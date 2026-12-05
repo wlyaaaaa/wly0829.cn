@@ -148,7 +148,7 @@
   // 状态原因由后台提供。拿到的是两分钟前的状态时，标它自己的观测时刻。
   function statusReason(c, extra = []) {
     const words = U.chatFields.statusReasonText(c, viewer);
-    const seen = Date.parse(c.status_observed_at), asOf = Date.parse(boardOf()?.as_of);
+    const seen = Date.parse(c.status_observed_at), asOf = Date.parse(boardVisitorAt() || boardOf()?.as_of);
     const old = Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 ? `${dayClock(c.status_observed_at)} 的状态` : '';
     const reason = words && words !== rowState(c, viewer) ? esc(words) : '';
     const observed = extra.length ? esc(old).replace(/的状态$/, '<span class="live-parts__keep">的状态</span>') : esc(old);
@@ -303,7 +303,7 @@
       if (withheld || state?.publicPaused || state?.meta.withdrawn || state?.meta.publicationRevoked) lastHours.delete(key);
       else if (current && dayClock(at)) lastHours.set(key, current);
       const value = !withheld && !state?.publicPaused && !state?.meta.withdrawn && !state?.meta.publicationRevoked ? current || lastHours.get(key) : null;
-      const asOf = Date.parse(boardOf()?.as_of ?? home?.at), old = dayClock(value?.at);
+      const asOf = Date.parse(fullVisitorAt || (boardOf()?.as_of ?? home?.at)), old = dayClock(value?.at);
       const cutoff = old && (!current || state?.warming || state?.meta.failingSince || U.offline?.() || asOf - Date.parse(value.at) > 120000) ? `<small>（${esc(old)} 的数）</small>` : '';
       const short = value?.missing >= 0 ? `<small>（待补${value.missing === 0 ? '对话' : '帮手'}工时）</small>` : '';
       const missingHours = state?.publicPaused ? '' : U.offline?.() ? '对话和帮手工时没存下来'
@@ -316,7 +316,7 @@
     });
   }
   // 同时在干的采样不跟着整页的时间走。旧数照画，标自己的时刻。
-  let lastCurrent = null, lastStats = null;
+  let lastCurrent = null, lastStats = null, statsVisitorAt;
   const lapse = ms => {
     const minutes = Math.floor(ms / 60000), hours = Math.floor(minutes / 60), remainder = minutes % 60;
     return [hours && `${hours} 小时`, remainder && `${remainder} 分钟`].filter(Boolean).join(' ') || '不到 1 分钟';
@@ -325,7 +325,7 @@
     if (!lastCurrent) return;
     const { current, n } = lastCurrent, b = boardOf(), reading = $('chat-current-reading');
     const hasCurrent = Number.isFinite(current?.current), generic = current?.gap === '最近的对话记录已超过 120 秒';
-    const stale = generic || Date.parse(b?.as_of) - Date.parse(current?.at) >= 120000;
+    const stale = generic || Date.parse(statsVisitorAt || b?.as_of) - Date.parse(current?.at) >= 120000;
     const points = current?.series?.[0]?.points;
     const last = Array.isArray(points) ? points.findLast(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) : null;
     const currentAt = dayClock(current?.at);
@@ -411,7 +411,7 @@
       const modelList = models ? models.map(modelRow).join('')
         + `<details class="chat-models-more" data-fold-anchor data-models="${key}"${open ? ' open' : ''} hidden><summary class="more live-disclosure"><span class="disclosure-closed">展开（还有 <span class="chat-models-left">0</span> 个型号）</span><span class="disclosure-open">收起</span> <span class="more__chev" aria-hidden="true">›</span></summary></details>`
         : `<p class="row__sub">${esc(U.collectionText('各型号', stats))}</p>`;
-      const at = d?.window?.to, now = boardOf()?.as_of;
+      const at = d?.window?.to, now = statsVisitorAt || boardOf()?.as_of;
       const old = (holding || U.offline?.() || Date.parse(now) - Date.parse(at) > 120000) && dayClock(at);
       const notes = [...new Set([old && `${old} 的数`, d?.gap, modelGap].filter(Boolean))].map(gap => `<p><small>${gapHtml(gap)}</small></p>`).join('');
       return `<div><h2>${label}</h2><p>${phrases([n(d?.opened, sure(d), 'opened', '对话'), `${n(d?.helpers, d, 'helpers', '帮手')} <small>${n(d?.manual_opened, d, 'manual_opened', '本人对话')}</small>`], 'chat-count-line').replace(/<\/span>$/, `<span class="chat-stat-links" data-links="${key}"></span></span>`)}</p>${notes}${modelList}</div>`;
@@ -583,6 +583,11 @@
       return conflict ? { ...q, reset_at: null, reset_conflict: true } : q;
     });
     return { ...b, quotas };
+  }
+  let baseVisitorAt, fullVisitorAt, headerVisitorAt;
+  function boardVisitorAt() {
+    const board = boardOf();
+    return board && (board === fullBoard ? fullVisitorAt : board === baseBoard ? baseVisitorAt : headerVisitorAt);
   }
   function boardOf() {
     if (listWithdrawal) return null;
@@ -913,7 +918,7 @@
   };
   window.LiveHeader.watch(null, { phase(s) { if (!listWithdrawal && !homeChats && !activeChats) { heroRead.set(s); activeRead.set(s); } }, data(d, meta) {
     readViewer(meta); const draw = () => {
-      homeChats = d?.chats || null; homeSources = { data: homeChats, viewer }; drawSources(); homeAt = meta.at;
+      homeChats = d?.chats || null; headerVisitorAt = meta.visitorAt; homeSources = { data: homeChats, viewer }; drawSources(); homeAt = meta.at;
       if (!homeChats && !activeChats && !boardOf() && d?.q !== 'warming' && d != null) { missing(U.collectionText()); heroRead.done(false); activeRead.done(false); }
       render(homeChats, meta.at); renderRecent();
     };
@@ -926,12 +931,13 @@
     sourceNote($('hero').querySelector('.card__body'), s);
   } });
   window.Live.watch('home', null, { data(d, meta) {
-    homeFull = d; homeFullKind = meta.viewer?.kind;
+    homeFull = d; homeFullKind = meta.viewer?.kind; fullVisitorAt = meta.visitorAt;
     if (homeFullKind !== viewer) return;
     drawBackground(d?.automation); statLinks(); fitModels();
     const before = boardOf();
     fullBoardStatus = d?.chats ?? null;
     fullBoard = readBoard(fullBoardStatus);
+
     if (boardOf() !== before) {
       setBar();
       U.anchor(() => { render(homeChats, meta.at); renderRecent(); });
@@ -949,6 +955,7 @@
     const nextBoard = readBoard(d);
     if (!nextBoard) archivedPages.clear();   // 名单更新（as_of 变了）时已读的后续几批照旧留着，见 laterArchived
     baseBoard = nextBoard;
+    baseVisitorAt = meta.visitorAt;
     if (d && d.q !== 'warming') drawPins(baseBoard, d);
     setBar();
     if (homeChats || activeChats || baseBoard) U.anchor(() => { render(homeChats, activeAt); if (!recentUsable) renderRecent(); });
@@ -986,7 +993,7 @@
   window.Live.watch('chats', { window: '72h' }, { phase(s) { if (!boardOf() && !recentUsable && !withdrawal(s)) recentRead.set(s); }, data(d, meta) {
     readViewer(meta);
     const before = idleLimitSeconds();
-    recentSources = { data: d, viewer }; drawSources(); recentWarming = d?.q === 'warming';
+    recentSources = { data: d, viewer }; statsVisitorAt = meta.visitorAt; drawSources(); recentWarming = d?.q === 'warming';
     if (idleLimitSeconds() !== before && (homeChats || activeChats || boardOf())) U.anchor(() => render(homeChats, activeAt ?? homeAt));
     if (recentWarming) renderStats({ q: 'warming' }); else if (d) renderStats(d.stats);
     if (!recentWarming || !recentUsable) {

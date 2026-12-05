@@ -19,10 +19,10 @@
     return (chinese ? +parts.month + '月' + +parts.day + '日' : parts.month + '-' + parts.day)
       + (clock ? ' ' + parts.hour + ':' + parts.minute : '');
   }
-  function adapt(d) {
+  function adapt(d, meta) {
     document.body.classList.add('pj-copilot');
     const size = d.size;
-    const aged = size?.q === 'stale' && size.gap === size.stale_text
+    const aged = !meta?.visitorAt && size?.q === 'stale' && size.gap === size.stale_text
       && /^最近一次记录于 /.test(size.gap) && Date.now() - Date.parse(size.source_at) > size.stale_after * 1000;
     return { ...d, headline: null, size: aged ? { ...size, q: 'ok', stale: false, stale_after: null, gap: undefined, stale_text: undefined } : size };
   }

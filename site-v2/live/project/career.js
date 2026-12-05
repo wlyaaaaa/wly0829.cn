@@ -35,7 +35,7 @@
     return b;
   }
 
-  function progress(make, line, viewer) {
+  function progress(make, line, viewer, visitorAt) {
     const metrics = select(line, 'learning')?.metrics, m = get(metrics);
     const completed = value(m('completed')), started = value(m('started'));
     const total = completed?.total ?? completed?.prepared, done = completed?.done ?? completed?.count;
@@ -55,7 +55,7 @@
       <div class="career-tiles">${read('class_days', '有上课记录', detail(m('class_days')))}${read('days30', '近 30 天')}${read('days7', '近 7 天')}${read('known_minutes', '已记时长', missingNote)}</div>
       <div class="career-tiles career-tiles--practice">${read('quiz', '复习抽问答过')}${tile('自己动手练习', esc(groups || text(m('exercises'))))}</div>
       ${nextCard}`;
-    const stale = line?.stale_after && Date.now() - Date.parse(iso(line.checked_at)) > line.stale_after * 1000;
+    const stale = line?.stale_after && (Date.parse(visitorAt) || Date.now()) - Date.parse(iso(line.checked_at)) > line.stale_after * 1000;
     const through = [cutoff(line?.progress_at, '学习记录整理于'), cutoff(line?.checked_at, '最近核对', { stale: !!stale })].filter(Boolean).join(' · ');
     return card(make, 'career-progress', '学到哪了', 'book', (metrics?.some(m => m.value != null || m.text) ? body : MISSING) + foot(through, note(metrics)));
   }
@@ -150,7 +150,7 @@
       const lines = current.lines || [], i = Math.max(0, lines.findIndex(l => l.id === selected)), line = lines[i];
       const label = line && [line.name, line.status === 'current' ? '当前' : '收起', date(line.started_at) && `${date(line.started_at)}起`].filter(Boolean).join(' · ');
       const lineBody = `<div class="career-line"><span>${label ? `<b>${esc(label)}</b>` : MISSING}</span>${line?.status === 'archived' ? `<span>${esc([cutoff(line.ended_at, '收起于'), line.result].filter(Boolean).join(' · '))}</span>` : ''}<span>共 ${lines.length} 条 ${pager('line', i, lines.length)}</span></div>`;
-      return [card(make, 'career-line', '学习线', 'layers', lineBody), progress(make, line, viewer), prepared(make, line), ...(viewer === 'owner' ? [goal(make, line, viewer)] : [])];
+      return [card(make, 'career-line', '学习线', 'layers', lineBody), progress(make, line, viewer, history?.visitorAt), prepared(make, line), ...(viewer === 'owner' ? [goal(make, line, viewer)] : [])];
     };
     if (!subscription) {
       subscription = window.Live.watch(`projects/${ID}/artifacts`, null, { phase(state) {
