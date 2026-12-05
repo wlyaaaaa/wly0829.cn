@@ -169,6 +169,8 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 保留目录准备时刻 `at`，供页面判断读数是否旧；`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示。排查慢请求时，从回包的 Server-Timing 看目录、关机元数据、正文和最后目录确认分别花多久；`live_confirm` 包含需要时的目录重读，`live_edge` 是云端成品这段在边缘用的总时长。目录和关机元数据并行；目录确定对象后可趁元数据未回先取正文。送出前仍先核元数据、再确认目录。计时有重叠的步骤不能相加。
 
+访客的电脑、手机分组历史曲线只在近 24 小时或近 7 天、按 240、480、960、1920、2560 点取整段、且当前目录确有这一路时用成品。需要裁点的正文保留原来的采样点和统计，浏览器按实际图宽重画；任意点数、增量、即时读数或未备好的分组沿原路读电脑。
+
 新读口回电脑最多等 22 秒，算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒），旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的失败回包只带状态和时刻，读数仍从电脑直读。`/computer-access/state` 回源失败时返回 504。
 
 尝试读成品时发生异常，回电脑的响应带 `X-Live-Edge-Error`，给出步骤、错误类型和可公开的消息，不包含正文、目录地址或请求凭据。没有这一路、已经过期等正常回源情况不报执行异常。

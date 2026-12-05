@@ -79,11 +79,16 @@ function visitorRoute(url) {
     const split = item.indexOf('='), key = decode(split < 0 ? item : item.slice(0, split));
     if (key === 'refresh' || key === 'opened') continue;
     if (query.has(key) || !['group', 'range', 'days', 'target', 'scope', 'view', 'window', 'status',
-      'state', 'limit', 'project', 'cursor', 'category', 'exclude', 'exclude_check_only'].includes(key)) return null;
+      'state', 'limit', 'project', 'cursor', 'category', 'exclude', 'exclude_check_only', 'points'].includes(key)) return null;
     query.set(key, split < 0 ? '' : decode(item.slice(split + 1)));
   }
   if (resource === 'chats' && (query.get('window') === '30d' || ['done', 'archived'].includes(query.get('state'))) ||
       resource === 'ledger' && query.has('before')) return null;
+  if (query.has('points') && (!['computer/charts', 'phone/charts'].includes(resource) ||
+      !['240', '480', '960', '1920', '2560'].includes(query.get('points')) ||
+      !['24h', '7d'].includes(query.get('range')) ||
+      !query.get('group') || resource === 'computer/charts' && query.get('group') === '长期' ||
+      Array.from(query.keys()).some(key => !['group', 'range', 'points'].includes(key)))) return null;
   const encode = value => encodeURIComponent(value).replace(/%20/g, '+')
     .replace(/[!'()*]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
   const q = Array.from(query.keys()).sort().map(key => encode(key) + '=' + encode(query.get(key))).join('&');
