@@ -164,18 +164,22 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   const id = '1'.repeat(32), file = 'f'.repeat(64), rules = 'test-rules';
   const route = 'automation/types/auto-repair';
   const direct = {viewer: {kind: 'public'}, data: {via: 'origin'}};
-  let bodyReads = 0, invalidated = false;
+  let bodyReads = 0, invalidated = false, withdrawDuringBody = false;
+  const directoryHeaders = {ETag: '"current-directory"'};
   t.mock.method(Date, 'now', () => now);
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === oss) return Response.json({at, metadata_only: true, publication: {policy, audience, rules}});
     if (url === index) {
       assert.equal(options.cache, 'no-store');
       assert.equal(options.headers['Cache-Control'], 'no-cache');
-      return invalidated ? new Response(null, {status: 404})
-        : Response.json({v: 1, policy, rules, generations: [{id, at, routes: {[route]: file}}]});
+      if (invalidated) return new Response(null, {status: 404});
+      if (options.method === 'HEAD') return new Response(null, {headers: directoryHeaders});
+      return Response.json({v: 1, policy, rules, generations: [{id, at, routes: {[route]: file}}]},
+        {headers: directoryHeaders});
     }
     if (url.includes('/visitor-content/generations/')) {
       bodyReads++;
+      if (withdrawDuringBody) invalidated = true;
       return Response.json({viewer: {kind: 'public'}, data: {via: 'oss'}});
     }
     return Response.json(direct);
@@ -186,8 +190,9 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   assert.equal((await ready.json()).data.via, 'oss');
   assert.deepEqual(await (await call('tasks?scope=scheduled&cursor=351', 'GET', pinned)).json(), direct);
   assert.equal((await call(route, 'GET', {[header]: '2'.repeat(32)})).status, 409);
-  invalidated = true;
+  withdrawDuringBody = true;
+  assert.deepEqual(await (await call(route)).json(), direct);
   assert.deepEqual(await (await call(route)).json(), direct);
   assert.equal((await call(route, 'GET', pinned)).status, 409);
-  assert.equal(bodyReads, 1);
+  assert.equal(bodyReads, 2);
 });
