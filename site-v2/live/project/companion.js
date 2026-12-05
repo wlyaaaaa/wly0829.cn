@@ -1,10 +1,10 @@
 (() => {
   'use strict';
   const ID = 'public-project-private-backup', U = window.LiveUI, { esc } = U;
-  const PAGE = 5, PENDING = '待补读数', WEBSITE_ROW = 'companion-wly0829-cn';
+  const PAGE = 5, PENDING = () => window.ProjectAdditions.missing(), WEBSITE_ROW = 'companion-wly0829-cn';
   const grid = ['companion-catalog', 'companion-website', 'companion-wechat', 'companion-changes', 'more-data'];
-  const fmt = (n, unit = '') => Number.isFinite(n) ? n.toLocaleString('zh-CN') + (unit ? '\u00a0' + unit : '') : PENDING;
-  const bytes = n => Number.isFinite(n) ? U.trafficBytes(n) : PENDING;
+  const fmt = (n, unit = '') => Number.isFinite(n) ? n.toLocaleString('zh-CN') + (unit ? '\u00a0' + unit : '') : PENDING();
+  const bytes = n => Number.isFinite(n) ? U.trafficBytes(n) : PENDING();
   const dateFormat = new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   });
@@ -97,11 +97,11 @@
 
   function kit(block, get, source, key, route, mismatch) {
     const n = get(key + '_files'), missing = get(key + '_missing'), different = get(key + '_mismatch');
-    const status = Number.isFinite(missing) && Number.isFinite(different) ? summary(missing, different)[0] : PENDING;
+    const status = Number.isFinite(missing) && Number.isFinite(different) ? summary(missing, different)[0] : PENDING();
     const title = key === 'website' ? '网站这套' : '微信收发室这套';
     const docs = groups(get, key, 'doc');
     const code = get(key + '_code_files') === 0 ? '0 份' : groups(get, key, 'code');
-    const checked = status !== PENDING;
+    const checked = status !== PENDING();
     const failed = checked && (missing > 0 || different > 0);
     block.setHeading(`${title}：${status}`, '计划任务 · 每晚核对');
     const problem = mismatch && different > 0 ? `<code>${esc(mismatch.path)}</code>
@@ -139,7 +139,7 @@
         return `<li><time>${esc(date(row.at))}</time><span class="tag companion-tag" data-tone="ok" title="${esc(project)}">${esc(project)}</span>
           <span class="companion-change-copy">${keepWords(U.fieldHtml(row.text, { name: '改动说明', kind: viewer }))}</span></li>`;
       }).join('')}</ol>`
-        : `<p class="companion-muted">${changeLog ? changeLog.total === 0 ? '没有改动记录' : PENDING : window.ProjectAdditions.changeReadingHtml(changeIssue)}</p>`,
+        : `<p class="companion-muted">${changeLog ? changeLog.total === 0 ? '没有改动记录' : PENDING() : window.ProjectAdditions.changeReadingHtml(changeIssue)}</p>`,
       foot: buttons => footer(buttons, cut(changeLog?.source_at || changeLog?.at))
     });
     const websiteBytes = get('website_bytes'), wechatBytes = get('wechat_bytes');

@@ -6,16 +6,17 @@
     timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   });
   const date = at => at && Number.isFinite(Date.parse(at)) ? stamp.format(new Date(at)) : '';
-  const unit = (n, suffix) => Number.isFinite(n) ? `${n.toLocaleString('zh-CN')} ${suffix}` : '—';
+  const missing = () => window.ProjectAdditions.missing();
+  const unit = (n, suffix) => Number.isFinite(n) ? `${n.toLocaleString('zh-CN')} ${suffix}` : missing();
   const minutes = n => {
-    if (!Number.isFinite(n)) return '—';
+    if (!Number.isFinite(n)) return missing();
     const s = Math.round(n);
     return `${Math.floor(s / 60)}分${s % 60}秒`;
   };
   const link = (href, label) => `<a class="more more--link film-link" href="${esc(href)}">${esc(label)} <span class="more__chev">›</span></a>`;
   const cutoff = at => date(at) && `<small class="film-cut">截止 ${esc(date(at))}</small>`;
   const stat = (value, label, dim = false) => `<div${dim ? ' class="film-stat-dim"' : ''}><strong>${value}</strong><small>${label}</small></div>`;
-  const oneDecimal = n => Number.isFinite(n) ? n.toFixed(1) : '—';
+  const oneDecimal = n => Number.isFinite(n) ? n.toFixed(1) : missing();
 
   function pager(block, { rows, total = rows.length, size, paint, before = '', after = '', load }) {
     const last = Math.max(0, Math.ceil(total / size) - 1);
@@ -50,7 +51,7 @@
 
   function films(block, metrics, viewer, { records, route }) {
     const m = metrics.film_table;
-    if (!Array.isArray(m?.value)) { U.html(block.viz, '<p>待补读数</p>', false); return; }
+    if (!Array.isArray(m?.value)) { U.html(block.viz, '<p>' + esc(missing()) + '</p>', false); return; }
     const versions = metrics.versions?.value;
     const total = metrics.duration?.value?.seconds;
     const resolutions = [...new Set(m.value.map(row => row.height).filter(Number.isFinite))];
@@ -71,8 +72,8 @@
         const title = U.fieldText(row.label, viewer) || `成片 ${offset + i + 1}`;
         const action = U.artifactAction(row, viewer, route);
         const opening = action ? U.actions({ id: `film-${offset + i}-${row.at || ''}`, title }, [action]) : '—';
-        return `<tr><th scope="row">${esc(title)}</th><td>${esc(date(row.at) || '—')}</td><td>${minutes(row.seconds)}</td>
-          <td>${Number.isFinite(row.height) ? `${row.height}p${Number.isFinite(row.fps) ? ` · ${row.fps}帧` : ''}` : '—'}</td>
+        return `<tr><th scope="row">${esc(title)}</th><td>${esc(date(row.at) || missing())}</td><td>${minutes(row.seconds)}</td>
+          <td>${Number.isFinite(row.height) ? `${row.height}p${Number.isFinite(row.fps) ? ` · ${row.fps}帧` : ''}` : missing()}</td>
           <td>${unit(row.versions, '个')}</td><td>${results(row)}</td><td>${opening}</td></tr>`;
       }).join('')}</tbody></table>`;
     pager(block, { rows: m.value, size: 5, paint: tables, before: links, after: cutoff(m.at) });

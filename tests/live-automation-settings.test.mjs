@@ -90,6 +90,8 @@ test('automation work page shows one work and the read-only categories for owner
       location: new URL('https://wly0829.cn/live/automation/' + (detail ? '?work=' + detail.work.id : type ? '?type=' + type : '')),
       document: { getElementById: id => ({ 'work-queue': root, 'automation-legacy': {}, 'automation-setting': dialog })[id], querySelector: () => ({}) } };
     vm.createContext(context);
+    vm.runInContext(code('_lib/live-wait.js'), context);
+    window.LiveUI.waitMissingHtml = window.LiveWait.waitMissingHtml;
     vm.runInContext(code('automation/presentation.js'), context);
     vm.runInContext(code('automation/work.js'), context);
     listeners.get(detail ? 'automation/work/' + detail.work.id : type ? 'automation/types/' + type : 'automation')({ now: '2026-11-21T02:00:00Z', data: { ...types.find(row => row.id === type),

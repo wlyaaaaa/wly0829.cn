@@ -3,7 +3,7 @@
   const id = new URLSearchParams(location.search).get('id');
   const U = window.LiveUI, { esc } = U;
   document.body.dataset.equipmentProject = id;
-  const pending = '待补读数', nightly = '计划任务 · 每晚核对', live = '接口实时 · 每 10 分钟读';
+  const pending = () => window.ProjectAdditions.missing(), nightly = '计划任务 · 每晚核对', live = '接口实时 · 每 10 分钟读';
   const projects = { chineseasr: 'chinese-asr', localocr: 'localocr', proxyclean: 'proxyclean', 'sunshine-remote-streaming': 'sunshine-remote-streaming' };
   const fmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const year = fmt.formatToParts(Date.now()).find(part => part.type === 'year').value;
@@ -40,7 +40,7 @@
     const p = Object.fromEntries(fmt.formatToParts(time).map(part => [part.type, part.value]));
     return `${p.year === year ? '' : p.year + '年'}${p.month}月${p.day}日${dayOnly || dateOnly ? '' : ` ${p.hour}:${p.minute}`}`;
   };
-  const number = value => Number.isFinite(value) ? value.toLocaleString('zh-CN') : pending;
+  const number = value => Number.isFinite(value) ? value.toLocaleString('zh-CN') : pending();
   const link = (href, label) => `<a class="more more--link" href="${esc(href)}">${esc(label)} <span aria-hidden="true">›</span></a>`;
   const intro = (anchor, label = '项目介绍') => link(`/${projects[id]}/project.html#${anchor}`, label);
   const store = route => link(route('/live/storage/#disks-card'), '还剩多少地方 · 存储页');
@@ -52,7 +52,7 @@
   const galleryHint = '<span class="eq-gallery-hint">点图看大图</span>';
   const scaleCadence = '计划任务 · 代码变了才重量';
   const bar = (items, { overlap, labelsBelow = false } = {}) => {
-    if (!items.every(([, value]) => Number.isFinite(value) && value >= 0)) return `<p class="pj-note">${pending}</p>`;
+    if (!items.every(([, value]) => Number.isFinite(value) && value >= 0)) return `<p class="pj-note">${pending()}</p>`;
     const total = items.reduce((n, [, value]) => n + value, 0);
     if (!total) return '<p class="pj-note">这批记录共 0 项</p>';
     const segments = items.map(([, value], index) => `<i data-part="${index}" style="--part:${value}"></i>`).join('');
@@ -69,7 +69,7 @@
   };
 
   function modelCapacity(bytes, maximumFractionDigits = 2) {
-    return Number.isFinite(bytes) ? `${(bytes / 2 ** 30).toLocaleString('zh-CN', { maximumFractionDigits })} GB` : pending;
+    return Number.isFinite(bytes) ? `${(bytes / 2 ** 30).toLocaleString('zh-CN', { maximumFractionDigits })} GB` : pending();
   }
 
   function asrModels(data) {
@@ -83,12 +83,12 @@
     </tbody>`).join('');
     return `<div class="eq-model-list" id="asr-models"><h3>语音模型清单</h3>${body
       ? `<table><thead><tr><th>型号</th><th>大小</th><th>用途</th></tr></thead>${body}</table>`
-      : `<p class="pj-note">${pending}</p>`}</div>`;
+      : `<p class="pj-note">${pending()}</p>`}</div>`;
   }
 
   function asr({ m, value, field, timed, detail, card, route, more }) {
     const file = value('file_service'), cloud = value('cloud_review'), dictation = value('dictation_status');
-    const status = { auto: '开着', paused: '已暂停', expired: '已到期', error: '已暂停' }[cloud?.state] || pending;
+    const status = { auto: '开着', paused: '已暂停', expired: '已到期', error: '已暂停' }[cloud?.state] || pending();
     const freeUntil = date(cloud?.free_until, true);
     const freeExpired = freeUntil && Date.parse(cloud.free_until) <= Date.now();
     const freeLabel = !freeUntil ? '' : freeExpired
@@ -99,7 +99,7 @@
       : file?.status === 'ok' ? brief('文件转写服务正常', 'ok') : field('file_service');
     const fileCounts = [['排队', file?.queue_length], ['正在处理', file?.busy], ['显卡冲突', file?.gpu_conflict_count]]
       .filter(([, v]) => typeof v === 'boolean' || Number.isFinite(v)).map(([k, v]) => `${k} ${typeof v === 'boolean' ? (v ? '是' : '否') : number(v)}`).join(' · ');
-    const dictationRun = { running: '听写程序在运行', ready: '听写程序待启动', disabled: '听写已停用' }[dictation?.task_state] || pending;
+    const dictationRun = { running: '听写程序在运行', ready: '听写程序待启动', disabled: '听写已停用' }[dictation?.task_state] || pending();
     const started = date(dictation?.started_at), ready = date(dictation?.model_ready_at), lastText = date(dictation?.last_text_at), lastModel = date(dictation?.last_recognition_at);
     const speed = dictation?.cpu_checked && Number.isFinite(dictation.sample_count) && Number.isFinite(dictation.median_seconds)
       ? ` · 此前 ${number(dictation.sample_count)} 次，中位 ${number(dictation.median_seconds)} 秒` : '';
@@ -107,8 +107,8 @@
       : Number.isFinite(dictation?.sample_count) && dictation.sample_count > 0 ? '留存的用时待和当时的 CPU 采样核对。' : '';
     card('ready', '现在能用吗', live, [
       subsection('录音文件', `<p>${fileLine}${fileCounts ? ` · ${esc(fileCounts)}` : ''}</p>${row('最近一次本地转写', timed('local_latest'), cut(m.local_latest))}`),
-      subsection('自动交云端转', `<p>${brief(status, cloud?.state === 'auto' ? 'ok' : 'idle')}${freeLabel ? ` · ${freeLabel}` : ''}</p>${row('最近一次自动云转', latest ? esc([latest, lastResult].filter(Boolean).join(' · ')) : cloud?.last_result === 'none' ? '还没有自动转写记录' : pending)}`),
-      subsection(link(route('/live/task/?id=task-15271e7647f872143321e8ee'), 'Win+H 听写'), `<p>${brief([dictationRun, started && `${started} 启动`, ready && `${ready} 模型就绪`].filter(Boolean).join(' · '), dictation?.task_state === 'running' ? 'ok' : 'idle')}</p><p>${brief(lastText ? `最近一次听写出字 ${lastText}${speed}` : lastModel ? `最近一次听写识别 ${lastModel}${speed}` : pending)}</p>`),
+      subsection('自动交云端转', `<p>${brief(status, cloud?.state === 'auto' ? 'ok' : 'idle')}${freeLabel ? ` · ${freeLabel}` : ''}</p>${row('最近一次自动云转', latest ? esc([latest, lastResult].filter(Boolean).join(' · ')) : cloud?.last_result === 'none' ? '还没有自动转写记录' : pending())}`),
+      subsection(link(route('/live/task/?id=task-15271e7647f872143321e8ee'), 'Win+H 听写'), `<p>${brief([dictationRun, started && `${started} 启动`, ready && `${ready} 模型就绪`].filter(Boolean).join(' · '), dictation?.task_state === 'running' ? 'ok' : 'idle')}</p><p>${brief(lastText ? `最近一次听写出字 ${lastText}${speed}` : lastModel ? `最近一次听写识别 ${lastModel}${speed}` : pending())}</p>`),
     ].join(''), m.file_service, [speedScope, intro('project-05', 'Win+H 听写怎么用')]);
 
     const total = value('complete_audio'), local = value('local_complete'), cloudCount = value('cloud_complete'), overlap = value('overlap');
@@ -116,7 +116,7 @@
     card('inventory', '转好了多少', nightly, `<div class="eq-big">${number(total)} <small>段</small></div>`
       + (reconciles ? `<div>${bar([['本地', local - overlap, number(local)], ['', overlap], ['云端', cloudCount - overlap, number(cloudCount)]], { overlap: `两边都转过 ${number(overlap)}` })}
         <p class="pj-note">${number(local)} + ${number(cloudCount)} − ${number(overlap)} = ${number(total)}，同一段录音只算一次</p></div>` : '')
-      + row('云稿覆盖', Number.isFinite(value('cloud_hours')) ? `${number(Math.round(value('cloud_hours') * 100) / 100)} 小时` : pending), m.complete_audio);
+      + row('云稿覆盖', Number.isFinite(value('cloud_hours')) ? `${number(Math.round(value('cloud_hours') * 100) / 100)} 小时` : pending()), m.complete_audio);
 
     card('models', '为它装了什么', nightly, `<div class="eq-model-top"><div class="eq-big">${modelCapacity(value('models_bytes'), 1)}</div>
       <span>语音模型组件 <b>${field('model_components')}</b> ${detail('model_components')}</span></div>`
@@ -138,8 +138,8 @@
     card('interface', '界面', '', '', null);
     const service = value('service_readiness');
     const readiness = { ready: '识字服务就绪', on_demand: '用到时会启动', loading: '正在准备', busy: '正在处理' }[service?.readiness];
-    const gpu = { ready: '显卡就绪', not_probed: '显卡尚未探测' }[service?.gpu_status] || '显卡待补读数';
-    const jobs = Number.isFinite(service?.active_jobs_count) ? `${number(service.active_jobs_count)} 个` : pending;
+    const gpu = { ready: '显卡就绪', not_probed: '显卡尚未探测' }[service?.gpu_status] || window.ProjectAdditions.missing('显卡待补读数');
+    const jobs = Number.isFinite(service?.active_jobs_count) ? `${number(service.active_jobs_count)} 个` : pending();
     card('ready', '现在能交给它吗', live,
       `<div class="eq-ocr-ready">${readiness ? brief(readiness, service.readiness === 'ready' ? 'ok' : 'idle') : field('service_readiness')}</div>
       <p class="eq-ocr-detail">${gpu} · 正在处理 ${jobs}</p>`
@@ -149,7 +149,7 @@
     m.latest_completed || m.service_readiness);
 
     const models = value('escalated'), denominator = value('available_materials');
-    const percent = part => Number.isFinite(models?.total) && models.total > 0 ? `${(100 * part / models.total).toFixed(1)}%` : pending;
+    const percent = part => Number.isFinite(models?.total) && models.total > 0 ? `${(100 * part / models.total).toFixed(1)}%` : pending();
     const sufficient = value('sufficient'), unsure = value('low_confidence'), unknown = value('unknown');
     const matches = [sufficient, unsure, unknown, denominator].every(Number.isFinite) && sufficient + unsure + unknown === denominator;
     card('hard', '难认的有多少', nightly,
@@ -184,7 +184,7 @@
     const tun = typeof takeover === 'string' && takeover.includes('TUN 开着');
     const systemOnly = none && system === '开';
     const clash = html => html.replace(/Clash(?! Verge)/g, 'Clash Verge');
-    const reported = off ? '代理现在关着' : tun ? clash(takeover.split('（')[0]) : systemOnly ? 'Windows 系统代理' : none ? '没有活动 TUN' : pending;
+    const reported = off ? '代理现在关着' : tun ? clash(takeover.split('（')[0]) : systemOnly ? 'Windows 系统代理' : none ? '没有活动 TUN' : pending();
     const endpoint = (key, label) => `<span>${icon(icons[key])}${label}</span>`;
     const flow = `<div class="eq-flow"><div class="eq-track">
       ${endpoint('computer', '这台电脑')}<i aria-hidden="true">→</i>
@@ -193,14 +193,14 @@
       <div class="eq-system-proxy">Windows 系统代理：${field('system_proxy')}</div></div>`;
     const saved = (label, tunKey, proxyKey) => {
       const t = value(tunKey), p = value(proxyKey);
-      const state = ['开', '关'].includes(t) && ['开', '关'].includes(p) ? t === '开' && p === '关' ? '合' : '需核对' : pending;
+      const state = ['开', '关'].includes(t) && ['开', '关'].includes(p) ? t === '开' && p === '关' ? '合' : '需核对' : pending();
       return `<tr><th scope="row">${label}</th><td>${field(tunKey)}</td><td>${field(proxyKey)}</td>
         <td${state === '合' ? ' class="eq-saved-ok"' : ''}>${state}</td></tr>`;
     };
     const backupName = /^备用(.+?)保存的 TUN 开关$/.exec(U.fieldText(m.bird_tun?.label, viewer))?.[1];
     const backup = backupName ? `${esc(backupName)}（备用）${U.visitorRewrittenTag('备用客户端名称', '', viewer)}` : '备用客户端';
     const now = card('now', '现在谁在管上网', '计划任务 · 每 30 秒核验', `<div class="eq-network">${flow}<div>`
-      + stats([['实际接管', esc(reported)], ['同时运行', Number.isFinite(running) ? `${number(running)} 个` : pending], ['开关不合习惯', Number.isFinite(value('deviations')) ? `${number(value('deviations'))} 项` : field('deviations'), detail('deviations')], ['保存的设置合习惯', field('saved')]], 'eq-proxy-stats')
+      + stats([['实际接管', esc(reported)], ['同时运行', Number.isFinite(running) ? `${number(running)} 个` : pending()], ['开关不合习惯', Number.isFinite(value('deviations')) ? `${number(value('deviations'))} 项` : field('deviations'), detail('deviations')], ['保存的设置合习惯', field('saved')]], 'eq-proxy-stats')
       + `<h3>两家各自保存的开关</h3><table class="eq-proxy-table"><thead><tr><th>客户端</th><th>TUN</th><th>系统代理</th><th>合习惯</th></tr></thead><tbody>${saved('Clash Verge', 'clash_tun', 'clash_proxy')}${saved(backup, 'bird_tun', 'bird_proxy')}</tbody></table></div></div>`,
     m.takeover, [intro('project-04', '怎么认出接管的代理')]);
     now.footerLinks = link(route('/live/traffic/#program-card'), '谁在占流量 · 流量页')
@@ -208,7 +208,7 @@
 
     const undo = value('undo'), close = value('close');
     const repairs = Array.isArray(value('repair_events')) ? value('repair_events') : [];
-    const actions = [undo?.at && [undo.at, '改设置前留了一份撤销记录', ''], close?.at && [close.at, '用它关代理', esc(close.state_text || pending)],
+    const actions = [undo?.at && [undo.at, '改设置前留了一份撤销记录', ''], close?.at && [close.at, '用它关代理', esc(close.state_text || pending())],
       ...repairs.filter(item => item?.at).map(item => [item.at, U.fieldHtml(item.text || item.title, { kind: viewer }), esc(item.state_text || '')])].filter(Boolean);
     actions.sort((a, b) => Date.parse(b[0]) - Date.parse(a[0]));
     const timeline = actions.map(([at, label, result]) => `<li><time datetime="${esc(at)}">${esc(date(at))}</time><span>${label}${result ? ` · ${result}` : ''}</span></li>`);
@@ -256,7 +256,7 @@
       `<span class="stream-unit">${esc(reading)}${i < mode.length - 1 ? ' ·' : ''}</span>`).join('<wbr> ');
     const screen = (which, name) => `<span class="stream-screen" data-current="${current === which}">
       ${active && current === which ? '<small>正在抓这块</small>' : ''}<i aria-hidden="true"></i>${name}</span>`;
-    const status = active ? `正在往外送${capture ? ' · ' + capture.replace('（在线）', '') : ''}` : idle ? '现在没在送画面' : pending;
+    const status = active ? `正在往外送${capture ? ' · ' + capture.replace('（在线）', '') : ''}` : idle ? '现在没在送画面' : pending();
     card('now', '现在', '计划任务 · 每 10 分钟读',
       '<p class="stream-subtitle">现在主机在送画面吗，抓的是哪块屏？</p>'
       + `<div class="stream-now"><div class="stream-diagram">
@@ -264,19 +264,19 @@
         <span class="stream-arrow">${active ? '往外送' : '串流'} <b aria-hidden="true">→</b></span>
         <span class="stream-client"><i aria-hidden="true"></i>笔记本、手机</span></div>
         <div class="stream-current"><div class="stream-status">${brief(status, active ? 'ok' : 'idle')}</div>
-        ${row(active ? '抓屏状态' : idle ? '现用配置' : '串流抓的屏', capture ? esc(active ? '在线' : capture) : pending)}
-        ${row('这块屏的画面', modeLine || pending)}
+        ${row(active ? '抓屏状态' : idle ? '现用配置' : '串流抓的屏', capture ? esc(active ? '在线' : capture) : pending())}
+        ${row('这块屏的画面', modeLine || pending())}
         <p class="pj-note">这里写的是主机屏幕的参数。接收画质取决于串流设置和<span class="stream-unit">连接情况</span>。</p></div></div>`,
       m.session, [method && esc(method), intro('project-07', '主屏和备用屏怎么切换')]);
 
     const verify = value('path_check') || {};
     const verdict = { pass: '通过', warn: '有提醒', block: '受阻' }[verify.status];
-    const check = verdict ? brief(verdict + (verify.coverage === 'host-only' ? ' · 只验主机这边' : verify.coverage === 'host-and-selected-peer' ? ' · 主机和对端路径' : ''), verify.status === 'pass' ? 'ok' : 'idle') : pending;
+    const check = verdict ? brief(verdict + (verify.coverage === 'host-only' ? ' · 只验主机这边' : verify.coverage === 'host-and-selected-peer' ? ' · 主机和对端路径' : ''), verify.status === 'pass' ? 'ok' : 'idle') : pending();
     const connections = value('connections') || {};
     const since = date(connections.since);
     const counts = Number.isFinite(connections.count) && Number.isFinite(connections.disconnected)
-      ? `接入 ${number(connections.count)} 条 · 断开 ${number(connections.disconnected)} 条` : pending;
-    const withUnit = (key, unit) => Number.isFinite(value(key)) ? `${number(value(key))} ${unit}` : pending;
+      ? `接入 ${number(connections.count)} 条 · 断开 ${number(connections.disconnected)} 条` : pending();
+    const withUnit = (key, unit) => Number.isFinite(value(key)) ? `${number(value(key))} ${unit}` : pending();
     const reach = card('reach', '从外面连得上吗', '计划任务 · 每天体检',
       row(link(route('/live/task/?id=task-17be67a8cf5ded2d9b2664df'), '远程串流体检'), check + (m.path_check?.at ? `<small>${esc(date(m.path_check.at))}</small>` : ''))
       + row('现存日志最近一次接入', date(value('last_connection')) ? timedDate(value('last_connection')) : field('last_connection'))
@@ -301,10 +301,10 @@
     const failover = card('failover', '主屏没了接住没有', '计划任务 · 每 10 分钟读',
       (events.length ? `<ol class="eq-action-list">${events.map(({ at, text }, index) => `<li${Math.floor(index / pageSize) !== failoverPage ? ' hidden' : ''}>
         <time datetime="${esc(at)}">${timedDate(at)}</time><span>${esc(text)}</span></li>`).join('')}</ol>`
-        : `<p class="pj-note">${Array.isArray(saved) ? '现存日志没有换屏或恢复记录' : pending}</p>`)
+        : `<p class="pj-note">${Array.isArray(saved) ? '现存日志没有换屏或恢复记录' : pending()}</p>`)
       + `<div class="stream-checks">${row('传画面卡住（编码超时）', Number.isFinite(encoding.count) ?
-        `${windowStart ? esc(windowStart) + '起 ' : ''}${number(encoding.count)} 条${encoding.latest ? ' · 最近 ' + timedDate(encoding.latest) : ''}` : pending)}
-        ${row('自动换屏最近成功一轮', [checkTime && esc(checkTime), failedActions].filter(Boolean).join(' · ') || pending)}</div>`
+        `${windowStart ? esc(windowStart) + '起 ' : ''}${number(encoding.count)} 条${encoding.latest ? ' · 最近 ' + timedDate(encoding.latest) : ''}` : pending())}
+        ${row('自动换屏最近成功一轮', [checkTime && esc(checkTime), failedActions].filter(Boolean).join(' · ') || pending())}</div>`
       + (events.length ? `<nav class="eq-action-pages" aria-label="换屏记录翻页">
         <button class="more" type="button">‹ 更早</button><span>共 ${number(events.length)} 条 · 每页 ${pageSize} 条</span>
         <button class="more" type="button">较新 ›</button></nav>` : ''),
@@ -329,7 +329,7 @@
         `文档 ${number(files.docs)} · 代码 ${number(files.code)} · Git 跟踪 ${number(files.tracked)}${m.file_counts?.at ? `<small>规模截止 ${timedDate(m.file_counts.at)}</small>` : ''}` : field('file_counts'),
     }, '计划任务 · 每 10 分钟读');
   }
-  const timedDate = value => esc(date(value) || pending);
+  const timedDate = value => esc(date(value) || pending());
 
   const grids = {
     chineseasr: ['ready', 'artifacts', 'inventory', 'models', 'receipts', 'more-data', 'project-history', 'unpushed'],
@@ -356,13 +356,13 @@
     const m = Object.fromEntries((data.sections || []).flatMap(section => (section.metrics || []).map(metric => [metric.id, metric])));
     const value = key => viewer === 'public' && (m[key]?.visibility === 'owner' || m[key]?.hidden) ? null : m[key]?.value;
     const field = key => {
-      if (!m[key]) return pending;
+      if (!m[key]) return pending();
       const v = value(key);
       return Number.isFinite(v) && !m[key].visibility && !m[key].visitor_labels ? number(v)
-        : U.fieldHtml(m[key].value == null && m[key].count != null ? { ...m[key], value: m[key].count } : m[key], { name: m[key].label, kind: viewer }) || pending;
+        : U.fieldHtml(m[key].value == null && m[key].count != null ? { ...m[key], value: m[key].count } : m[key], { name: m[key].label, kind: viewer }) || pending();
     };
     const detail = (key, label = '明细') => m[key]?.section ? link(records(m[key].section), label) : '';
-    const timed = key => esc(date(value(key)) || pending);
+    const timed = key => esc(date(value(key)) || pending());
     const cards = [];
     const card = (key, title, tag, html, metric, notes = []) => {
       const b = graph(key, title);

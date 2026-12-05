@@ -77,13 +77,8 @@
     host.innerHTML = '<div class="tp-ticker" data-state="on" role="region" aria-label="实时快讯"><span class="tp-ticker__label"><span class="tp-ticker__dot" aria-hidden="true"></span>实时</span>' +
       '<div class="tp-ticker__window"><div class="tp-ticker__track"></div></div></div>';
     const bar = host.firstChild, track = bar.querySelector('.tp-ticker__track');
-    let last = '', known = new Set(), retryTimer;
-    function retryLine(at) {
-      const ms = Date.parse(at) - Date.now(), left = Math.ceil(ms / 1000);
-      const text = left > 0 ? `快讯这次没读到 · ${window.LiveWait.againSay(at)}` : '这次没读到快讯';
-      track.querySelectorAll('[data-tp-retry]').forEach(el => { el.textContent = text; });
-      if (left > 0) retryTimer = setTimeout(retryLine, ms % 1000 + 24, at);
-    }
+    let last = '', known = new Set(), retryAt;
+    const retryLine = (at, missing = false) => U.waitMissingHtml(at, missing ? '快讯待补读数' : '快讯这次没读到');
     function item(row, fresh) {
       const t = stamp(row.at), isNew = t && Date.now() - t < 10 * 60000;
       const body = `${row.at ? `<b>${esc(when(row.at))}</b>` : ''}${row.actor ? `<strong>${esc(row.actor)}</strong>` : ''}${row.html || esc(row.text || '')}${isNew ? '<i>新</i>' : ''}`;
@@ -96,10 +91,16 @@
       set(rows, { off = false, state } = {}) {
         rows = list(rows).filter(r => r && (r.text || r.html));
         bar.dataset.state = off ? 'off' : 'on';
-        const waiting = !rows.length && !!(off || state && !state.data), failed = waiting && !!(state?.readFailed || state?.offline);
-        const sign = JSON.stringify([waiting, failed, rows.map(r => [r.at, r.actor, r.text, r.html, r.tone])]);
-        clearTimeout(retryTimer);
-        if (sign === last) { if (failed) retryLine(state?.nextAt); return; }
+        const waiting = !rows.length && !!(off || state && !state.data), failed = waiting && !!state?.readFailed;
+        const offline = waiting && !!state?.offline, missing = waiting && !failed && state?.phase === 'none';
+        const sign = JSON.stringify([waiting, offline, failed, missing, rows.map(r => [r.at, r.actor, r.text, r.html, r.tone])]);
+        const nextAt = state?.nextAt, note = failed || missing;
+        if (sign === last) {
+          if (note && retryAt !== nextAt) track.querySelectorAll('[data-tp-retry]').forEach(el => { el.innerHTML = retryLine(nextAt, missing); });
+          retryAt = nextAt;
+          return;
+        }
+        retryAt = nextAt;
         last = sign;
         const keys = rows.map(r => `${r.at}|${r.actor}|${r.text || r.html}`);
         const first = known.size === 0;
@@ -107,8 +108,7 @@
         known = new Set(keys);
         // 两遍拼起来，滚到一半无缝接回开头；内容不够一屏时多拼几遍
         // 没有快讯时照样滚（动效一直开着），只把字写清：读不到这一页时不说成“没有新消息”
-        track.innerHTML = html || `<span class="tp-ticker__item"${failed ? ' data-tp-retry' : ''}>${waiting ? '正在读快讯' : '最近没有新动静，有新的会马上出现在这里'}</span>`;
-        if (failed) retryLine(state?.nextAt);
+        track.innerHTML = html || `<span class="tp-ticker__item"${note && !offline ? ' data-tp-retry' : ''}>${offline ? U.offlineCardText() : note ? retryLine(nextAt, missing) : waiting ? U.waitLine(U.waitWord, '快讯') : '最近没有新动静，有新的会马上出现在这里'}</span>`;
         // 内容不到一屏宽（只有“没消息、读不到”那一句，或快讯很短）：每一份后面空出一整屏宽再接下一份，
         // 屏上同一时间只露一遍，不再一排重复好几遍（M1008）；照样一直滚。内容够一屏的（多条快讯）照旧
         const win = bar.querySelector('.tp-ticker__window').clientWidth;
@@ -219,11 +219,12 @@
   const stateNote = (state, label) => state?.publicPaused ? `<p class="tp-note" data-tone="off">${esc(state.text)}</p>` : '';
   // 整页没存下来时直接说哪一块没存下来：“自动任务没存下来，连上后补上。”（这一页没有别的标题；首页有卡名的卡照旧写“这块没存下来，连上后补上。”）
   const placeholder = (state, label) => `<p class="tp-placeholder">${state?.offline ? `<span role="status">${esc(`${label}没存下来，连上后补上。`)}</span>`
-    : U.waitLine(['none', 'error'].includes(state?.phase) ? U.againWord : U.waitWord, '', state?.nextAt)}</p>`;
+    : state?.readFailed || state?.phase === 'error' ? U.waitLine(U.againWord, label, state?.nextAt)
+      : state?.phase === 'none' ? U.waitMissingHtml(state.nextAt) : U.waitLine(U.waitWord, label)}</p>`;
   // 保留展开、收起状态后整块重画
   function paint(root, html) {
     const open = new Map([...root.querySelectorAll('details[id]')].map(el => [el.id, el.open]));
-    root.innerHTML = html;
+    root.innerHTML = window.LiveWait.againMarksHtml(html);
     for (const el of root.querySelectorAll('details[id]')) if (open.has(el.id)) el.open = open.get(el.id);
     count(root);
     // 进页那一次柱子长出来、线描出来；之后每轮读数重画不再重播

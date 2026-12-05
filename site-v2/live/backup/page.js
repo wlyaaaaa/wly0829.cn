@@ -6,12 +6,12 @@
   const params = new URLSearchParams(location.search), id = params.get('id');
   let point = params.get('point'), pointShown = '';
   const route = path => path + (params.has('fixture') ? `${path.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
-  let disconnected = false;
+  let disconnected = false, nextAt = null;
   const offline = () => U.offline?.() ?? disconnected, missing = (name = '一类备份') => offline() ? '这块没存下来，连上后补上。' : `${name}${U.againWord}`;
   const updating = name => `${name}正在更新访客版，稍后自动补上。`;
   const stamp = (at, meta, label = '时刻') => at ? `${U.date(at)} ${U.time(at)}` : offline() ? '—' : U.collectionText(label, meta);
-  const said = (value, what = '备份内容') => U.fieldHtml(value == null ? offline() ? '—' : U.collectionText(what) : value, { name: what, kind: viewer });
-  const count = (item, key, format) => item?.[key] == null ? offline() ? '—' : U.collectionText(({ count: '份数', total: '总份数', bytes: '大小', failed: '失败份数' })[key] || '', item) : D.count(item, key, format);
+  const said = (value, what = '备份内容') => U.fieldHtml(value == null ? offline() ? '—' : U.waitMissing(nextAt) : value, { name: what, kind: viewer });
+  const count = (item, key, format) => item?.[key] == null ? offline() ? '—' : U.waitMissing(nextAt, U.fieldText(item?.gap, viewer), !!item?.read_error) : D.count(item, key, format);
   const gap = item => offline() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|未读/.test(item?.gap || '') ? '' : D.gap(item);
   let pointLimit = 5, assetLimit = 5, fileLimit = 5;
   const pathHtml = (value, what = '备份位置', showFull = false) => {
@@ -32,13 +32,13 @@
   function lampTo(html) { const slot = $('lamp'); if (!slot) return html; U.html(slot, html); slot.hidden = !html; return ''; }
   function evidenceTime(value) {
     const [, time, label] = /^(\S+ \d{2}:\d{2}) (.+)$/u.exec(value) || [];
-    return time ? `<span class="backup-time">${esc(time)}</span><small>${esc(label)}</small>` : esc(value) || '—';
+    return time ? `<span class="backup-time">${esc(time)}</span><small>${esc(label)}</small>` : esc(value) || (offline() ? '—' : U.waitMissingHtml(nextAt));
   }
   const table = (heads, rows, name = '副本各在哪里', caption = '') => {
     const absent = value => value == null || value === '' || /(?:还在采集|没有记录)$|^从 .* 开始记$|^(还没读到|—)(?:\s*份)?$/.test(value);
     if (!rows.length || rows.every(row => row.slice(1).every(absent))) return `<p class="fe-l3b-note">${esc(offline() ? missing(name) : [...new Set(rows.flat().filter(v => /^从 .* 开始记/.test(v)))].join(' · ') || U.collectionText(name))}</p>`;
     const unread = heads.map((name, i) => i && !['本地文件夹', '核对时间'].includes(heads[i]) && rows.length && rows.every(row => absent(row[i])) ? i : -1).filter(i => i >= 0), indices = heads.map((_, i) => i).filter(i => !unread.includes(i));
-    const note = [caption, unread.length ? offline() ? `${unread.map(i => heads[i]).join('、')}没存下来，连上后补上。` : U.collectionText(unread.map(i => heads[i]).join('、')) : ''].filter(Boolean).join(' · ');
+    const note = [caption, unread.length ? offline() ? `${unread.map(i => heads[i]).join('、')}没存下来，连上后补上。` : U.waitMissing(nextAt, unread.map(i => heads[i]).join('、') + '待补读数') : ''].filter(Boolean).join(' · ');
     return `<table class="fe-l3b-table">${note ? `<caption>${esc(note)}</caption>` : ''}<thead><tr>${indices.map(i => `<th>${heads[i]}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${indices.map(i => `<td>${absent(row[i]) ? `<span class="row__sub">${row[i]}</span>` : row[i]}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   };
 
@@ -97,7 +97,7 @@
     if (!confirmed && !anomaly && !retired) unknown.push(original ? '原件' : '完整性');
     const reasons = unverified.filter(([key, , reason]) => key === 'count' || reason).map(([key, label, reason]) => {
       if (key === 'count') {
-        if (reason === '等待读数更新') return '份数待更新';
+        if (reason === '等待读数更新') return U.waitMissing(nextAt);
         if (!reason || reason === '没有记录') return '没有可用的份数记录';
       }
       const text = reason === '没有记录' ? '<span class="backup-evidence-label">没有记录</span>' : said(reason, label);
@@ -163,7 +163,7 @@
   backLink.href = cameFrom ? cameFrom.pathname + cameFrom.search : route('/live/backups/');
   backLink.addEventListener('click', U.restoreBack);
   const bar = U.topbar({ ask: () => set ? `请看实况备份 ${sp(set.name || '一类备份')}：${copySummary(set).text}。请说明这类资料的副本和校验情况。` : '' });
-  function showUnavailable(text = missing(), clear = mainRevoked) {
+  function showUnavailable(text = offline() ? missing() : U.waitMissing(nextAt), clear = mainRevoked) {
     const title = U.head(text, { lamp: false });
     heroRead.done(false); copiesRead.done(false);
     U.html($('head'), lampTo('') + (mainRevoked ? title.replace('访客版', '<span class="backup-phrase">访客版</span>') : title));
@@ -175,7 +175,7 @@
       for (const key of ['meta', 'coverage', 'copies-section', 'cloud-section', 'points-section', 'media-section', 'copy-overview', 'how-section']) $(key).hidden = true;
       $('rec').hidden = $('files-section').hidden = !filesWatch && !filesState;
       renderVerification();
-    } else if (id && !offline()) heroRead.set({ phase: 'none', data: null });
+    }
   }
 
   function waiting(cloud) {
@@ -189,8 +189,8 @@
     if (!coverage) return;
     const stale = transfer?.q === 'stale' || cloud?.refresh_state === 'failed';
     const quantity = (source, key) => source?.[key] === 0 && (source.lower_bound || D.partial(source, key)) ? '已读范围内 0' : count(source, key);
-    const wait = pending.count == null ? '待传份数尚未核实' : pending.count === 0 && !pending.lower_bound && !stale ? '没有在等的' : `待传 ${quantity(pending, 'count')} ${D.transferUnit(filesTarget)}`;
-    const failure = cloud?.failed == null ? '失败份数尚未核实' : `失败 ${quantity(cloud, 'failed')} ${D.transferUnit(filesTarget)}`;
+    const wait = pending.count == null ? '待传份数：' + U.waitMissingHtml(nextAt) : pending.count === 0 && !pending.lower_bound && !stale ? '没有在等的' : `待传 ${quantity(pending, 'count')} ${D.transferUnit(filesTarget)}`;
+    const failure = cloud?.failed == null ? '失败份数：' + U.waitMissingHtml(nextAt) : `失败 ${quantity(cloud, 'failed')} ${D.transferUnit(filesTarget)}`;
     const since = pending.count > 0 && cloud?.pending_oldest_at ? ` · 最早一份从 <span class="backup-time">${esc(U.date(cloud.pending_oldest_at))}</span> 起在等` : '';
     const reason = (pending.lower_bound || cloud?.failed == null || stale) && (absentReason(cloud, pending.key) || absentReason(cloud, 'stable') || absentReason(cloud, 'failed') || cloud?.gap || transfer?.reason);
     U.html(coverage, notApplicable(transfer) || notApplicable(cloud) ? '云端传输不适用' : `${CLOUDS[filesTarget]} · ${stale ? '上次记录 · ' : ''}${wait} · ${failure}${since}${reason ? ` · ${said(reason, '云端传输说明')}` : ''}`);
@@ -209,7 +209,7 @@
     const gap = copy?.missing?.location, reason = gap?.reason_code ?? gap;
     // 用户目录的提示缩短后，自动排版会挤窄位置列。保留原来 15 个全角字的宽度，窄处仍能折行。
     if (reason === 'task_profile_binding_unavailable') return '<span style="display:block;inline-size:15em;max-inline-size:100%">等待计划任务确认用户目录</span>';
-    return said(({ generated_from_system_inventory: '由系统信息生成，没有原件目录', backup_manifest_unavailable: '备份清单待更新', source_config_unavailable: '等来源配置更新', not_recorded: '没有位置记录', read_failed: '位置待更新', not_applicable: '不适用' })[reason] || (offline() ? '—' : empty), '备份位置');
+    return said(({ generated_from_system_inventory: '由系统信息生成，没有原件目录', backup_manifest_unavailable: U.waitMissing(nextAt, '备份清单无法使用', true), source_config_unavailable: U.waitMissing(nextAt, '来源配置无法使用', true), not_recorded: '没有位置记录', read_failed: U.waitMissing(nextAt, '', true), not_applicable: '不适用' })[reason] || (offline() ? '—' : empty), '备份位置');
   }
   function backupHistory(runs) {
     if (!runs.length) return '';
@@ -268,7 +268,7 @@
     section.hidden = false;
     if (!m || typeof m !== 'object') {
       U.html($('how'), ''); $('how').hidden = true;
-      note.textContent = offline() ? missing('备份方式') : '待补读数'; note.hidden = false;
+      U.html(note, offline() ? esc(missing('备份方式')) : U.waitMissingHtml(nextAt)); note.hidden = false;
       return;
     }
     const schedule = m.schedule || {};
@@ -283,7 +283,7 @@
     U.html($('how'), rows.map(([name, value]) => `<div class="rec-fact"><dt>${esc(name)}</dt><dd>${value}${/[。！？]$/.test(value.replace(/<[^>]*>/g, '').trim()) ? '' : '。'}</dd></div>`).join(''));
     $('how').hidden = !rows.length;
     const seen = Object.values(schedule).map(s => s?.observed_at).filter(at => Number.isFinite(Date.parse(at))).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-    note.textContent = !rows.length ? '待补读数' : seen ? `计划任务的设置是 ${stamp(seen)} 读到的` : '';
+    U.html(note, !rows.length ? offline() ? esc(missing('备份方式')) : U.waitMissingHtml(nextAt) : seen ? `计划任务的设置是 ${esc(stamp(seen))} 读到的` : '');
     note.hidden = !note.textContent;
   }
   function verificationTime(row) {
@@ -294,7 +294,7 @@
     document.title = `${sp(set.name || '一类备份')} · 实况`;
     const { copies, ...summary } = copySummary(set);
     U.html($('head'), lampTo(summary.lamp) + U.head(set.name || '一类备份', { lamp: false }));
-    const size = set.bytes == null ? set.missing?.bytes === 'read_failed' ? '大小待更新' : U.collectionText('大小', set, null, 'bytes') : [count(set, 'bytes', U.gb), D.sizeEvidence(set, stamp)].filter(Boolean).join(' · ');
+    const size = set.bytes == null ? offline() || set.missing?.bytes && set.missing.bytes !== 'read_failed' ? U.collectionText('大小', set, null, 'bytes') : U.waitMissing(nextAt, '', set.missing?.bytes === 'read_failed') : [count(set, 'bytes', U.gb), D.sizeEvidence(set, stamp)].filter(Boolean).join(' · ');
     // 备份计划从计划任务和备份程序本身读（schedule）：只在每天定点跑一次时给钟点，保留几份是备份程序轮换已核对归档的上限（M1069）
     const keep = set.schedule?.retention_verified_count;
     const plan = [set.schedule?.time_local && `每天 ${set.schedule.time_local} 备份`, Number.isInteger(keep) && keep > 0 && `最多保留最近 ${keep} 份已核对的归档`].filter(Boolean);
@@ -324,8 +324,8 @@
         ? `<a href="${esc(route('/live/project/?id=devconfig-backup') + '#config')}">看这个包收了什么 ›</a>`
         : key === 'g' && id === 'codex_conversations'
           ? `<a href="${esc(route('/live/project/?id=codex-memory') + '#growth')}">${U.withChevron('看比上一份多收了什么')}</a>` : '';
-      const location = locationHtml(copy, key === 'local' ? set.local_paths : null, localNote, '位置待更新', id === 'codex_conversations' && (key === 'g' || key === 'h'));
-      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || '—', evidenceTime(c.content), evidenceTime(c.checked)];
+      const location = locationHtml(copy, key === 'local' ? set.local_paths : null, localNote, U.waitMissing(nextAt), id === 'codex_conversations' && (key === 'g' || key === 'h'));
+      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || (offline() ? '—' : U.waitMissingHtml(nextAt)), evidenceTime(c.content), evidenceTime(c.checked)];
     });
     if (localPackage) {
       const completed = `<span class="backup-time">${esc(stamp(localPackage.completed_at))}</span>`;
@@ -346,9 +346,9 @@
     const hasRestorePoint = Number(restore?.count) > 0 && restore?.q !== 'unknown' || !!latest;
     $('points-section').querySelector('.dossier-icon').dataset.icon = hasRestorePoint ? 'restore' : 'clock';
     const dates = [...new Set([restore?.earliest_date, restore?.latest_date].filter(Boolean))].join(' 至 ');
-    const restoreMissing = offline() ? '这块没存下来，连上后补上。' : '恢复点清单' + U.againWord;
+    const restoreMissing = offline() ? '这块没存下来，连上后补上。' : U.waitMissing(nextAt, '恢复点清单待补读数', restore?.read_error);
     const restoreResult = Object.hasOwn(set, 'restore_summary')
-      ? restore?.count == null || restore.q === 'unknown' ? said(restore?.reason === '这次没有读到恢复点清单' ? '恢复点清单' + U.againWord : restore?.reason || restoreMissing, '恢复点清单')
+      ? restore?.count == null || restore.q === 'unknown' ? said(restore?.reason === '这次没有读到恢复点清单' ? U.waitMissing(nextAt, '', true) : restore?.reason || restoreMissing, '恢复点清单')
         : [restore.q === 'stale' && '上次记录', `恢复点 ${D.count(restore, 'count')} 个`, dates && `可退回 ${dates}`, restore.reason].filter(Boolean).map(value => said(value)).join(' · ')
       : esc(latest ? `最近可退回 ${stamp(latest.at)}` : groups?.length && groups.every(g => g.q === 'ok' && g.points?.length === 0 && !g.gap)
         ? '已核实没有恢复点' : Array.isArray(groups) ? '已读清单未列出这类恢复点' : restoreMissing);
@@ -489,8 +489,8 @@
           U.html(files, `<p class="fe-l3b-note">${esc(updating('逐项明细'))}</p>`);
           return;
         }
-        if (filesUnavailable(state)) {
-          if (!filesState) U.html(files, `<p class="fe-l3b-note">${esc(missing('在等、没传成的资料'))}</p>`);
+        if (filesUnavailable(state) || !Array.isArray(state.data?.items)) {
+          if (!filesState) U.html(files, `<p class="fe-l3b-note">${state.offline ? esc(missing('在等、没传成的资料')) : U.waitMissingHtml(state.nextAt, U.fieldText(state.data?.gap, viewer), state.readFailed)}</p>`);
           return;
         }
         const head = JSON.stringify(state.data);
@@ -508,7 +508,7 @@
       if (filesRequest !== request) return false;
       filesRequest = null;
       if (state.meta?.publicationRevoked) filesStatus.textContent = updating('逐项明细');
-      if (filesUnavailable(state) || state.viewer?.kind !== filesState?.viewer?.kind) return false;
+      if (filesUnavailable(state) || state.viewer?.kind !== filesState?.viewer?.kind || !Array.isArray(state.data?.items)) return false;
       const prior = filesState.data.items || [], seen = new Set(prior.map(item => item.id));
       state = { ...state, data: { ...state.data, items: [...prior, ...(state.data.items || []).filter(item => !seen.has(item.id))] } };
       fileLimit += 5;
@@ -573,15 +573,16 @@
         const next = data?.sets?.find(item => item.id === id) || null;
         if (viewer !== meta.viewer.kind || (next && set ? notApplicable(next[filesTarget]) !== notApplicable(set[filesTarget])
           : !meta.publicationRevoked && !mainRevoked)) resetFiles();
+        if (!next && set && viewer === meta.viewer.kind && !meta.withdrawn && !meta.publicationRevoked && !Array.isArray(data?.sets)) return;
         viewer = meta.viewer.kind; bundle = data; set = next;
       },
       link(state) {
-        bundleSource = state.meta?.source; disconnected = state.offline; bar?.set(state); Light.offline(state.offline);
+        bundleSource = state.meta?.source; nextAt = state.nextAt; disconnected = state.offline; bar?.set(state); Light.offline(state.offline);
         mainRevoked = state.meta?.publicationRevoked;
 
         if (state.publicPaused) { verification = verificationAt = null; verificationRevoked = false; showUnavailable(state.text, true); }
         else if (mainRevoked) showUnavailable(updating('一类备份'));
-        else if (!state.offline && [404, 503].includes(state.meta?.status) && state.data == null) showUnavailable();
+        else if (!state.offline && [404, 503].includes(state.meta?.status) && state.data == null) showUnavailable(U.waitMissing(state.nextAt, '', state.readFailed));
         else if (set) renderSet();
         else if (bundle || state.phase === 'none') {
           showUnavailable();
@@ -602,7 +603,7 @@
           if (verificationRevoked) { assetLimit = 5; read.done(false); renderVerification(); }
           else if (!state.offline && [404, 503].includes(state.meta?.status) && !verification) read.set({ ...state, data: null, phase: 'none' });
           else if (verification) { renderVerification(); read.done(); }
-          else { read.set(state); if (state.phase === 'none') U.html($('verified'), `<p class="fe-l3b-note">${esc(missing('这份备份核对的结果'))}</p>`); }
+          else { read.set(state); if (state.phase === 'none') U.html($('verified'), `<p class="fe-l3b-note">${state.offline ? esc(missing('这份备份核对的结果')) : U.waitMissingHtml(state.nextAt, '', state.readFailed)}</p>`); }
           U.blockNote($('verification'), state);
         }
       });

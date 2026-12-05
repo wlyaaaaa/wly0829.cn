@@ -40,7 +40,7 @@
   const rulePart = text => `<span class="ag-rule-part">${text}</span>`;
   const ruleVersion = value => typeof value === 'string' && /^E[1-9]\d*$/.test(value) ? value : '';
   // 版本没读到：卡头写短的，设置表那格照页顶写什么时候补上（M1340）
-  function ruleStatus(entry, unread = '版本没读到', header = false) {
+  function ruleStatus(entry, unread = gone('版本'), header = false) {
     const version = ruleVersion(entry?.version);
     if (entry?.current === false) {
       const hint = version ? ` title="采样时拿这家开场读的文件跟本机现用的 ${version} 比，对不上。这家实际读的是哪版，这里看不出。"` : '';
@@ -100,8 +100,7 @@
     const word = owner ? `要${T.you(viewer)}看` : failed ? keep(`差 ${failed} 处`) : c.unknown ? `${keep(`${c.unknown} 项设置`)}${keep(c.pending.length ? '待核实' : '没读到')}` : '全对上';
     // 一项都没核上时不写“0 项照规矩”、圆环不画 0/N；卡底写是哪几项、为什么、什么时候补上（M1340）
     const none = !c.pass && !c.fail.length && c.unknown, names = rows => rows.map(r => keep(r.name)).join('、');
-    const later = state?.offline ? `${keep('没读到')}：${keepWords('这块没存下来，连上后补上。')}`
-      : `，${keepWords(`这一轮${c.unread.length > 1 ? '都' : ''}没读到，下一轮读到会自动补上。`)}`;
+    const later = `：${keepWords(gone(''))}。`;
     const open = [c.unread.length && `${names(c.unread)}${later}`, c.pending.length && `${names(c.pending)}${keepWords('读到了，还看不出照不照规矩。')}`].filter(Boolean).join('');
     const statusText = html => (h.id === 'codex' && !html.includes('<') ? html.replace(/\bPlugin\w+:[\w-]+@[\w-]+|钩子说明|钩子，?|说明|它是干什么的/g,
       word => word.startsWith('Plugin') ? `<span class="ag-truncate" title="${word}">${word}</span>` : `<span class="ag-status-word">${word}</span>`) : html).replace(/(^Codex |」)装着/, '$1' + keep('装着'));
@@ -260,16 +259,16 @@
       <p class="tp-small">${split ? `三种的口径一样：${estimateWords(F(split.tail, '口径'))}<br>` : ''}“全按中等大小算”只是对照：假设每件都按中等估，不是程序开工时真给的数。</p>`;
   }
   // 工时、工期统计整块没送来时写缺的是哪块、什么时候补上，和页顶三张卡同一说法（M1340）
-  const gone = what => state?.offline ? `${what}没读到：这块没存下来，连上后补上。` : `${what}这一轮没读到，下一轮读到会自动补上。`;
+  const gone = (what, reason = '') => `${what ? `${what}：` : ''}${state?.offline ? U.offlineCardText() : U.waitMissing(state?.nextAt, reason, state?.readFailed)}`;
   function estimateSection(d) {
     const ws = d.work_stats;
     if (!ws) return `<section class="tp-panel" id="estimate"><div class="tp-panel__head"><h2>工期准不准</h2></div><p class="tp-empty">${gone('工期统计')}</p></section>`;
-    if (ws.unavailable_reason) return `<section class="tp-panel" id="estimate"><div class="tp-panel__head"><h2>工期准不准</h2></div><p class="tp-empty">${esc(ws.unavailable_reason)}</p></section>`;
+    if (ws.unavailable_reason) return `<section class="tp-panel" id="estimate"><div class="tp-panel__head"><h2>工期准不准</h2></div><p class="tp-empty">${esc(gone('', ws.unavailable_reason))}</p></section>`;
     // 时间那排在标题行右边（照 16:35 点头的图），准的比例、实际是估的几倍、超时原因、三种估法跟着换；按周走势本来就按周画，不跟着换
     // 施工账统计与本页同次生成，后端只在这项的时间戳省掉小数秒。
     const recordedAt = ws.as_of === d.at ? '' : asof(ws.as_of, typeof d.at === 'string' && d.at.replace(/\.\d+(?=Z|[+-]\d\d:\d\d$)/, ''));
     const head = `<div class="tp-panel__head"><h2>工期准不准<small>落在估算程序给的允许范围内才算准，估多估少都算偏</small></h2><div class="ag-mhead">${timeSeg('est', estPeriod)}${recordedAt ? `<span class="tp-asof">${esc(recordedAt)}</span>` : ''}</div></div>`;
-    if (!HOSTS.every(h => inPeriod(d, estPeriod, h))) return `<section class="tp-panel" id="estimate">${head}<p class="tp-empty">${timeLabel(estPeriod)}的工期数后台还没送来，先看“全部”。</p></section>`;
+    if (!HOSTS.every(h => inPeriod(d, estPeriod, h))) return `<section class="tp-panel" id="estimate">${head}<p class="tp-empty">${gone(`${timeLabel(estPeriod)}的工期数`)}，先看“全部”。</p></section>`;
     const { split_minutes: splitAt, short, long } = ws.estimate_tolerance || {};
     const band = [long?.early_fraction, long?.late_fraction, splitAt].every(known) ? [1 - long.early_fraction, 1 + long.late_fraction] : null;
     const limit = band ? T.duration(splitAt * 60) : '';
@@ -306,14 +305,14 @@
     const orders = known(w?.work_orders) ? w.work_orders : known(w?.orders) ? w.orders - excluded : null;
     // 一件没开工、也没有完工用时，就是 0 小时（沿 r79）
     const minutes = !w ? null : known(w.actual_minutes) ? w.actual_minutes : w.starts === 0 ? 0 : null;
-    const cell = (label, value, unit, key, fmt) => `<div class="ag-work__row"><span>${label}</span>${!w ? '<b class="tp-fog">后台还没送来</b>' : lost && key !== 'orders' ? `<b class="tp-fog">还没采上</b>`
-      : known(value) ? `<b class="tp-mid">${big(value, `work-${h.id}-${key}-${period}`, fmt)}<small>${unit}</small></b>` : `<b class="tp-fog">统计暂缺</b>`}</div>`;
+    const cell = (label, value, unit, key, fmt) => `<div class="ag-work__row"><span>${label}</span>${!w || lost && key !== 'orders' || !known(value) ? `<b class="tp-fog">${gone('')}</b>`
+      : `<b class="tp-mid">${big(value, `work-${h.id}-${key}-${period}`, fmt)}<small>${unit}</small></b>`}</div>`;
     // 型号是普通清单，不做成像按钮的圆角小签；超过 4 种的“另 N 种”是真按钮，就地展开全部、再点收起（本人 11-23 23:53：“这种怎么都按不了？”）
     const fold = U.shouldFold(models.length - 4), open = modelsOpen.has(h.id), shown = open || !fold ? models : models.slice(0, 4);
     const more = fold ? `<button type="button" class="ag-more" data-models="${h.id}" aria-expanded="${open}">${open ? '收起' : `另 ${models.length - 4} 种`}<span class="tp-chev" aria-hidden="true"></span></button>` : '';
     return `<article class="ag-work${dim(h.id)}" data-host="${h.id}"><header>${h.name}</header>
       ${cell('开工', w?.starts, '件', 'starts')}${cell('登记工时', known(minutes) ? minutes / 60 : null, '小时', 'hours', 'dec')}${cell('派出去', orders, '单', 'orders')}
-      <div class="ag-modelbox">${!w ? '<p class="tp-muted ag-models__none">后台还没送来</p>' : shown.length ? `<ul class="ag-models">${shown.map(m => `<li><span>${esc(MODEL(m.model))} · ${esc(m.effort)}</span><b>${int(m.count)}</b></li>`).join('')}</ul>` : '<p class="tp-muted ag-models__none">没有派单</p>'}${more}</div>
+      <div class="ag-modelbox">${!w ? `<p class="tp-muted ag-models__none">${gone('')}</p>` : shown.length ? `<ul class="ag-models">${shown.map(m => `<li><span>${esc(MODEL(m.model))} · ${esc(m.effort)}</span><b>${int(m.count)}</b></li>`).join('')}</ul>` : '<p class="tp-muted ag-models__none">没有派单</p>'}${more}</div>
       ${lost ? '<p class="tp-small">开工和登记工时这一家还没采上，派单数是派活工具记的。</p>' : ''}
       ${w?.unclassified_orders > 0 ? `<p class="tp-small">${estimateWords(`另有 ${int(w.unclassified_orders)} 单是早期记下的，看不出是不是干活派的，没算进来。`)}</p>` : ''}</article>`;
   }
@@ -526,7 +525,7 @@
     const hooks = inventory(d), hs = d.hook_stats || {}, p = hookPeriod || (hs.periods || !d.hook_stats ? 'all' : '7d');
     const hv = hs.periods ? hs.periods[p] : p === '7d' ? hs : null, totals = hv?.totals || {};
     const top = `<div class="tp-panel__head ag-hookhead"><h2>钩子</h2>${timeSeg('hook', p)}${d.hook_intro ? `<p class="ag-hooklead">${keepWords(F(d.hook_intro))}</p>` : ''}${asof(hv?.at || hs.at || d.at) ? `<span class="tp-asof">${esc(asof(hv?.at || hs.at || d.at))}</span>` : ''}</div>`;
-    if (!hooks) return `<section class="tp-panel" id="hooks">${top}<p class="tp-empty">钩子清单暂缺。</p></section>`;
+    if (!hooks) return `<section class="tp-panel" id="hooks">${top}<p class="tp-empty">${gone('钩子清单')}</p></section>`;
     const head = HOSTS.map(h => {
       const t = totals[h.id] || {};
       const parts = [`登记 ${int(hostHooks(d, h).length)} 条`, `在用 ${int(hostHooks(d, h).filter(hook => hook.group === 'in_use').length)} 条`, known(t.runs) ? `跑 ${big(t.runs, 'hooks-' + h.id)} 次` : '', known(t.median_ms) && `中位 ${ms(t.median_ms)}`,
@@ -570,7 +569,7 @@
     if (kind !== viewer) cellsBefore.clear();
     viewer = kind;
     if (!d) {
-      T.paint(page.root, T.placeholder(null, '智能体'));
+      T.paint(page.root, T.placeholder(state, '智能体'));
       page.tick.set([], { off: true, state });
       return;
     }
@@ -578,7 +577,7 @@
     const headAt = asof(d.at, headerAt);
     const html = `<div class="tp-head"><div><h1>智能体</h1><p>三家 AI 被管得对不对、估工期准不准、干了多少活，再往下是三家怎么被管：设置和钩子。</p></div>
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
-      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
+      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, missing: gone, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
     T.paint(page.root, html);
     window.LiveBoardWrap.prose(page.root, 'p:not(.tp-big, .ag-mlegend), h2 > small, .ag-config :is(th, td), .ag-heat-copy, .ag-heat-no-count, .ag-heat--none, .ag-hook-facts dd');
     measureCardSeparators();
