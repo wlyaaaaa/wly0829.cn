@@ -211,6 +211,7 @@
     const cut = Date.now() - 3 * 86400000, out = [], cats = list(d?.categories);
     const title = id => U.fieldText(catName(id, viewer, cats.find(c => c.id === id)?.title), viewer);
     const text = v => U.fieldText(v, viewer) || '';
+    const say = v => U.visitorPrivateText(v, viewer, '这一轮的描述') || U.esc(v);
     const startBody = (body, actor) => {
       const words = asOwner(body, viewer).trim().replace(/[。.]$/u, ''), name = asOwner(actor, viewer).trim();
       return name && (words === name || words === `${name}正在进行`) ? '' : body;
@@ -228,17 +229,17 @@
       for (const r of rows) {
         if (r.category === 'excerpt' || r.legacy) continue;
         const actor = title(r.category), what = r.subject ? `${text(r.subject.title)}${r.subject.round ? ` 第 ${r.subject.round} 轮` : ''}` : text(r.summary);
-        if (r.status === 'running' && T.stamp(r.startedAt)) out.push({ at: r.startedAt, actor, html: `<span><em>开始</em>：${U.esc(startBody(what || '这一轮', actor))}</span>`, href: r.href, tone: 'ok' });
+        if (r.status === 'running' && T.stamp(r.startedAt)) out.push({ at: r.startedAt, actor, html: `<span><em>开始</em>：${say(startBody(what || '这一轮', actor))}</span>`, href: r.href, tone: 'ok' });
         if (r.status === 'completed' && !r.deferred && T.stamp(r.finishedAt)) {
           const empty = r.category === 'translator' && r.emptyCheck;
           const label = empty ? '空查' : '跑完', summary = text(r.summary) || (empty ? '查过，没有新消息' : '跑完了');
-          out.push({ at: r.finishedAt, actor, html: `<span><em>${label}</em>：${U.esc(summary)}</span>`, href: r.href, tone: empty ? 'info' : 'ok' });
+          out.push({ at: r.finishedAt, actor, html: `<span><em>${label}</em>：${say(summary)}</span>`, href: r.href, tone: empty ? 'info' : 'ok' });
         }
-        if (r.deferred && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>暂时不修</em>：${U.esc(text(r.summary).replace(/^暂时不修\s*[·:：]\s*/, '') || '等下一次检查')}</span>`, href: r.href, tone: 'info' });
-        else if (r.away && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>没查</em>：${U.esc(text(r.reason) || text(r.summary) || '笔记本这周没连上')}</span>`, href: r.href, tone: 'info' });
+        if (r.deferred && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>暂时不修</em>：${say(text(r.summary).replace(/^暂时不修\s*[·:：]\s*/, '') || '等下一次检查')}</span>`, href: r.href, tone: 'info' });
+        else if (r.away && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>没查</em>：${say(text(r.reason) || text(r.summary) || '笔记本这周没连上')}</span>`, href: r.href, tone: 'info' });
         else if (r.status === 'incomplete' && T.stamp(r.finishedAt || r.lastAt)) {
           const reason = text(r.reason) || '没做成';
-          out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>停了</em>：${U.esc(r.category === 'translator' ? stoppedBody(reason, r.previousVersion) : reason)}</span>`, href: r.href, tone: 'bad' });
+          out.push({ at: r.finishedAt || r.lastAt, actor, html: `<span><em>停了</em>：${say(r.category === 'translator' ? stoppedBody(reason, r.previousVersion) : reason)}</span>`, href: r.href, tone: 'bad' });
         }
       }
     } else {
@@ -251,7 +252,7 @@
         if (word === '开始' && !active.has(`${actor}|${T.stamp(r.at)}`)) continue;
         let body = text(r.text).replace(/^(正在跑|已经?跑完|停了)[：:]\s*/, '');
         if (word === '停了' && actor === title('translator')) body = stoppedBody(text(r.reason) || body, num(r.previous_version));
-        out.push({ at: r.at, actor, html: `<span><em>${word}</em>：${U.esc(word === '开始' ? startBody(body, actor) : body)}</span>`, href: r.href, tone: word === '停了' ? 'bad' : 'ok' });
+        out.push({ at: r.at, actor, html: `<span><em>${word}</em>：${say(word === '开始' ? startBody(body, actor) : body)}</span>`, href: r.href, tone: word === '停了' ? 'bad' : 'ok' });
       }
     }
     for (const p of list(d?.provider_pauses)) out.push({ at: p.started_at, actor: list(p.categories).map(title).join('、'), html: `<span><em>停了</em>：${p.reason === 'login' ? '登录过期' : '额度用完'}</span>`, tone: 'bad' });

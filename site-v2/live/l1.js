@@ -591,8 +591,7 @@
     const moment = window.LiveProjectMoments?.headline(it, true) || '';
     const cutoff = !moment && (h?.at || h?.source_at) && recordStamp(blockAt(h), h?.at_precision);
     const recent = changed && !lastState?.offline && fresh('project-changes', changed) ? '<span class="project-recent">刚改</span>' : '';
-    // 访客版里项目名整个藏着的卡（M1232）：标题只写“仅本人可见”，箭头和入口照旧，下面不再把同一个名字对象再转成一句说明；
-    // 判法跟 fieldHtml 里访客版藏起来的那一支一样，改写过说法的名字、本人版都不算。标题格 1440 宽只有 92 像素、17 像素字，“项目名称仅本人可见”在哪个页宽都折成两行、从词中间断开，五个字的“仅本人可见”一行放得下；跟访客看不到的 AI 对话标题同一个说法
+    // 访客版项目名整个藏着时，原位用“仅本人可见”小签；下面不重复，箭头及详情入口照旧。
     const n = it.name && typeof it.name === 'object' ? it.name : null;
     const hiddenName = viewer === 'public' && !!n && (U.privateField(n) || n.visibility === 'pending' || n.rewrite === 'pending' && n.value == null && n.text == null);
     const nameNote = !hiddenName && viewer === 'public' && n ? U.fieldHtml({ ...n, text: null, value: null }, { name: '项目名', kind: viewer }) : '';
@@ -605,7 +604,10 @@
     const formats = h?.id === 'capability' && h.scope ? '<br>' + (typeof h.scope === 'string'
       ? textPhrases(h.scope.split(' · ')) : U.fieldHtml(h.scope, { name: '输出格式', kind: viewer })) : '';
     const reading = rule ? '' : (value && typeof value === 'string' ? esc(sp(value)) : U.fieldHtml(value, { name: '项目读数', kind: viewer })) + formats;
-    return `<li class="project-cell" data-key="${esc(it.id)}"${style}><a class="home-detail-link" href="${esc(route(it.href || `/live/project/?id=${encodeURIComponent(it.id)}`))}">${projectIcon(it)}${newProjectLabel(it)}<span class="project-name">${hiddenName ? '仅本人可见' : U.fieldHtml(it.name || it.label || it.title || it.id, { name: '项目', place: 'label', kind: viewer })}</span><span aria-hidden="true">›</span></a>${nameTag ? `<small class="project-mark">${nameTag}</small>` : ''}<small class="project-reading">${rule ? `<a class="b6-go" href="/rules/">${esc(sp(value))} ›</a>` : reading}</small>${cutoff || moment ? `<small class="project-cutoff">${U.nowrap(moment || `数据截至 ${cutoff}`)}</small>` : ''}${nameNote ? `<small>${nameNote}</small>` : ''}${changed ? `<small class="project-changed">${U.nowrap(`最近改动：${[U.date(changed), U.time(changed)].filter(Boolean).join(' ')}`)}${recent}</small>` : ''}${it.phase == null && it.phase_gap ? `<small>${U.fieldHtml(it.phase_gap, { name: '项目分档', kind: viewer })}</small>` : ''}</li>`;
+    const projectHref = esc(route(it.href || `/live/project/?id=${encodeURIComponent(it.id)}`));
+    const link = hiddenName ? `<div class="home-project-hidden">${projectIcon(it)}${newProjectLabel(it)}${U.visitorPrivateTag('仅本人可见', viewer, '项目名称')}<a class="home-detail-link" href="${projectHref}" aria-label="看项目详情"><span aria-hidden="true">›</span></a></div>`
+      : `<a class="home-detail-link" href="${projectHref}">${projectIcon(it)}${newProjectLabel(it)}<span class="project-name">${U.fieldHtml(it.name || it.label || it.title || it.id, { name: '项目', place: 'label', kind: viewer })}</span><span aria-hidden="true">›</span></a>`;
+    return `<li class="project-cell" data-key="${esc(it.id)}"${style}>${link}${nameTag ? `<small class="project-mark">${nameTag}</small>` : ''}<small class="project-reading">${rule ? `<a class="b6-go" href="/rules/">${esc(sp(value))} ›</a>` : reading}</small>${cutoff || moment ? `<small class="project-cutoff">${U.nowrap(moment || `数据截至 ${cutoff}`)}</small>` : ''}${nameNote ? `<small>${nameNote}</small>` : ''}${changed ? `<small class="project-changed">${U.nowrap(`最近改动：${[U.date(changed), U.time(changed)].filter(Boolean).join(' ')}`)}${recent}</small>` : ''}${it.phase == null && it.phase_gap ? `<small>${U.fieldHtml(it.phase_gap, { name: '项目分档', kind: viewer })}</small>` : ''}</li>`;
   }
   function renderProjectGroups(data) {
     projectExtraLinks(data);
@@ -901,10 +903,14 @@
     return { field, label };
   }
   function chatTitle(c, { field, hidden, label } = chatHeading(c)) {
-    if (viewer === 'public' && c.content_locked) return c.detail === false ? '<span class="row__title">仅本人可见</span>' : title({ ...c, visibility: 'same' }, '仅本人可见', 'chats');
+    if (viewer === 'public' && c.content_locked) return U.visitorPrivateTag('仅本人可见', viewer, '这场对话的标题') +
+      (c.detail === false ? '' : ` <a class="row__title home-detail-link" href="${esc(route(`/live/chat/?id=${encodeURIComponent(c.id)}`))}" aria-label="看对话详情"><span aria-hidden="true">›</span></a>`);
     // 本人版里标题只给本人、后台又没给字（内容锁着的对话）：照 AI 对话页本人版写“无标题”，不拿卡名“AI 对话”当标题（r83 返修第三轮）
     const untitled = viewer !== 'public' && !field.hidden && field.rewrite !== 'pending' && field.text == null && field.value == null;
-    if (hidden) return `<span class="row__title">${untitled ? '无标题' : U.fieldHtml(field, { name: 'AI 对话', place: 'title', kind: viewer })}</span><span class="row__meta">${U.fieldHtml(field, { name: '对话名', kind: viewer })}</span>`;
+    if (hidden) {
+      const words = untitled ? '无标题' : U.fieldHtml(field, { name: 'AI 对话', place: 'title', kind: viewer });
+      return U.visitorPrivateText(words, viewer, '这场对话的标题') || `<span class="row__title">${words}</span><span class="row__meta">${U.fieldHtml(field, { name: '对话名', kind: viewer })}</span>`;
+    }
     const note = field.visibility === 'rewritten' || field.public === 'rewrite' ? U.fieldHtml({ visibility: 'rewritten' }, { kind: viewer }) : '';
     if (c.detail === false) return `<span class="row__title">${U.fieldHtml(label, { kind: viewer, place: 'title', name: '对话' })}</span>${note}`;
     return `${title(c, label, 'chats')}${note ? ` <span class="head__rewrite">${note}</span>` : ''}`;
@@ -959,7 +965,7 @@
       metaParts.push(previous ? `<span class="live-unit">${previous} ${visibilityMark}</span>` : visibilityMark);
     }
     const meta = metaParts.map(part => `<span class="chat-meta-part">${part}</span>`).join(' ');
-    return { key: c.id, cls: 'row row--chat row--compact', html: `${lamp(c)}<div class="row__text"><p class="row__main">${chatTitle(c, heading)}<span class="row__meta">${meta}</span></p>${locked ? '<p class="row__sub">计划、思考摘要和回复仅本人可见</p>' : preview}${timing ? `<p class="row__sub chat-progress-line">${timing}</p>` : ''}${detail}</div><div class="row__acts">${chatActions(c)}</div>` };
+    return { key: c.id, cls: 'row row--chat row--compact', html: `${lamp(c)}<div class="row__text"><p class="row__main">${chatTitle(c, heading)}<span class="row__meta">${meta}</span></p>${locked ? `<p class="row__sub">${U.visitorPrivateTag('计划、思考摘要和回复仅本人可见', viewer)}</p>` : preview}${timing ? `<p class="row__sub chat-progress-line">${timing}</p>` : ''}${detail}</div><div class="row__acts">${chatActions(c)}</div>` };
   }
 
   function chatSecondStamp(at, precision) {
