@@ -443,15 +443,18 @@
     return U.waitMissing(lastState?.nextAt, why, failed);
   }
   const chatsReadText = d => readStateText(d);
-  // 自动任务、备份这两张状态卡这块没数时标题下写哪一句（M850）：断线交回 emptyCard 写“这块没存下来，连上后补上。”，还在准备写“加载中”，
+  // 状态卡这块没数时标题下写哪一句（M850）：断线用原样的说明，还在准备用共用等数样子，
   // 其余照上面写清缺着、几点再读。后台 gap 是“没读到……”这类只说缺了的，意思就是待补读数，不照抄；给了别的原因才照写
   function statusReadNotice(d, arrived) {
     if (lastState?.offline) return null;
-    if (d?.q === 'warming') return U.waitWord;
+    if (!d?.read_error && !lastState?.readFailed && (d?.q === 'warming' || !arrived && lastState?.warming)) return U.waitWord;
     const gap = String(U.fieldText(d?.gap ?? '', viewer) || '').trim();
     const why = gap && !/没读到|读不到|没读全|状态不明/.test(gap) && !U.isMissingText(gap) && !U.isCutoffNote(gap) ? gap : '';
     return readStateText(d, arrived, why);
   }
+  const homeReadCards = ['chats', 'backups', 'automation'];
+  const showHomeReadNotice = id => homeReadCards.includes(id) && !lastState?.publicPaused && !lastState?.conn?.homePublication;
+  const homeReadNotice = () => statusReadNotice(null, false) ?? U.offlineCardText();
   function emptyCard(id, d, readNotice = null) {
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
     card.classList.add('card--empty'); card.classList.toggle('card--warming', warming);
@@ -461,7 +464,7 @@
     // 电脑连不上、这块又没存下来：标题照常写卡名，下面一行灰色小字说没存下来；卡名不在这句里再写一遍，每张卡同一个字号（r83 返修）
     // AI 对话卡分清还在路上、回包到了没数、读失败三种，带几点再读（M1568）；对话卡断线照原样
     const gone = (named || !warming) && !!lastState?.offline;
-    const text = gone ? U.offlineCardText() : named ? (typeof d?.text === 'object' && d.text ? d.text : chatsReadText(d)) : warming ? U.waitWord : caption;
+    const text = gone ? U.offlineCardText() : named ? (typeof d?.text === 'object' && d.text ? d.text : statusReadNotice(d, !!d)) : warming ? U.waitWord : caption;
     const header = U.head(name, { lamp: false, href: href(id) });
     paintHTML(p.head, readNotice !== null ? header + (readNotice ? `<br><span class="row__sub">${esc(readNotice)}</span>` : '') : named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
       : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name));
@@ -1558,7 +1561,7 @@
   }
   function renderRest(d) {
     if (hasCardData('backups', d.backups)) paintHomeStatusCard('backups', d.backups);
-    else emptyCard('backups', d.backups, d.backups?.q === 'warming' ? null : statusReadNotice(d.backups, true));
+    else emptyCard('backups', d.backups, statusReadNotice(d.backups, true));
     if (d.projects.q !== 'warming') {
       const text = d.projects.text;
       const counts = isLower(d.projects, 'active') || !text ? projectCount(d.projects) : text;
@@ -2200,9 +2203,10 @@
         continue;
       }
       if (paintEarly(id)) continue;
-      emptyCard(id, null, loading ? '' : reconnecting);
+      const ownNotice = showHomeReadNotice(id), waiting = loading && !(ownNotice && (lastState?.readFailed || lastState?.offline));
+      emptyCard(id, null, waiting ? '' : ownNotice ? homeReadNotice() : reconnecting);
       readingNote(id, null);
-      if (loading) reads[id].set({ phase: 'wait', viewer: { kind: viewer } });
+      if (waiting) reads[id].set({ phase: 'wait', viewer: { kind: viewer } });
       else reads[id].done(false);
       labelCard(card);
     }
@@ -2225,13 +2229,12 @@
     if (compact) {
       for (const id of IDS) {
         const title = U.head(addressed(NAME[id]), { lamp: false, href: href(id) });
-        // AI 对话卡：首页一打开就读不到（请求失败，或回包到了还没数），只剩标题时也写自己的那句和几点再读（M1568）；第一次还在路上、断线照原样
-        const say = id === 'chats' && !lastState?.offline && (lastState?.readFailed || lastState?.warming) ? chatsReadText(null) : '';
+        const say = showHomeReadNotice(id) && (lastState?.readFailed || lastState?.warming || lastState?.offline) ? homeReadNotice() : '';
         paintHTML(parts[id].head, title + (say ? `<br><span class="row__sub">${esc(say)}</span>` : ''));
         labelCard(cards[id]);
       }
     } else {
-      for (const id of HOME_IDS) emptyCard(id, null);
+      for (const id of HOME_IDS) emptyCard(id, null, showHomeReadNotice(id) ? homeReadNotice() : null);
       paintBatchCards({});
       if (!home) paintTaskCard();
     }
@@ -2298,13 +2301,13 @@
       const absent = meta.source === 'fallback' ? HOME_IDS.filter(id => d[id] == null) : [];
       for (const id of HOME_IDS) d[id] = { ...U.withoutSnapshotCutoff(d[id], meta.at), items: Array.isArray(d[id]?.items) ? d[id].items : [] };
       if (meta.source !== 'fallback' && kind === viewer && home && homeProject === project) {
-        for (const id of warmingHome) {
-          // AI 对话这块这一轮回来是空的或只有读失败，也留着上次的数和它原来的采时，不退回“加载中”（M1568）；有效的 0 算新数
-          if (!cardWarming(id, d[id]) && !(id === 'chats' && !hasCardData(id, d[id]))) continue;
+        for (const id of [...warmingHome, 'backups']) {
+          // 对话和备份这轮没读数时留上次的数和采时；有效的 0 算新数。
+          if (!cardWarming(id, d[id]) && !(['chats', 'backups'].includes(id) && !hasCardData(id, d[id]))) continue;
           const previous = home[id], stamp = cutoffAt(id, previous);
           const hasPrevious = id === 'projects' ? previous?.items?.length || Number.isInteger(previous?.active)
             : id === 'agents' ? previous?.today || previous?.providers?.length : hasCardData(id, previous);
-          if (hasPrevious && timed(stamp)) d[id] = { ...previous, stale: true, source_at: stamp, retained_at: stamp };
+          if (hasPrevious && timed(stamp) && !(id === 'backups' && (d[id].withdrawn || U.visitorWholeHidden(d[id])))) d[id] = { ...previous, stale: true, source_at: stamp, retained_at: stamp };
         }
         if (!d.automation.retained_at) retainAutomation(d.automation, home.automation, meta.now || meta.at);
         if (!d.tasks.retained_at) d.tasks = retainTasks(d.tasks, home.tasks);
@@ -2354,7 +2357,10 @@
       if (lastState) renderNotices(lastState);
       // 出雾：回第一层恢复位置、从通知或 #needs 这类落点进来时不做动画（位置要一次到位，落点自己有先糊后清）
       for (const id of HOME_IDS) {
-        if (absent.includes(id)) reads[id].set({ phase: 'wait' }); else reads[id].done(fade);
+        if (absent.includes(id) && homeReadCards.includes(id)) {
+          emptyCard(id, d[id], U.offlineCardText());
+          reads[id].done(false);
+        } else if (absent.includes(id)) reads[id].set({ phase: 'wait' }); else reads[id].done(fade);
         if (meta.source !== 'fallback' && !hasCardData(id, d[id])) paintEarly(id);
       }
       };
@@ -2447,7 +2453,7 @@
       // 自动任务、备份这块还没数时同样每次读完重写（M850）
       if (home && !compact && !state.offline) {
         if (cards.automation.classList.contains('card--empty') && !hasAutomation(home.automation)) emptyCard('automation', home.automation, statusReadNotice(home.automation, true));
-        if (cards.backups.classList.contains('card--empty') && !hasCardData('backups', home.backups) && home.backups?.q !== 'warming') emptyCard('backups', home.backups, statusReadNotice(home.backups, true));
+        if (cards.backups.classList.contains('card--empty') && !hasCardData('backups', home.backups)) emptyCard('backups', home.backups, statusReadNotice(home.backups, true));
       }
       if (home && !changed && !state.offline && timed(oldNow) && timed(state.now)) {
         const passed = row => Date.parse(oldNow) < Date.parse(row.retry_at) && Date.parse(row.retry_at) <= Date.parse(state.now);
