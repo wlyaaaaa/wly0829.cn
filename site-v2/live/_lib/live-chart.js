@@ -325,7 +325,8 @@
     plot.prepend(svg);
 
     let payload = null, data = null, on = [], vals = {}, headKey = null;
-    let gapNotes;
+    let gapNotes, drawnMode;
+    const modeAt = t => window.LiveUI?.offline?.() ? 0 : Math.abs(Date.now() / 1000 - t) < 90 ? 2 : 1;
     let W = 0, H = 0, sc = null, scaleOpts = null, unit = view.unit || '', hover = null, cursor = null, marked = null, markText = '', markEl = null;
     const x = (t) => pad.left + ((t - data.t0) / (data.t1 - data.t0)) * (W - pad.left);
     const y = (v) => {
@@ -365,6 +366,7 @@
       gapNotes?.replaceChildren();
       cursor = null;
       if (!data || !W || !H) { axis.innerHTML = ''; return; }
+      drawnMode = modeAt(data.t1);
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('width', W);
       svg.setAttribute('height', H);
@@ -494,7 +496,7 @@
           grid.append(el('line', { x1: pad.left, x2: W, y1: yy, y2: yy, class: v === sc.ticks[0] ? 'is-base' : '' }));
         }
         if (data.hasValues) for (const v of [...new Set(ys)]) labels.push(`<span class="chart__y" style="top:${y(v).toFixed(1)}px;width:${pad.left - 10}px">${esc(view.axisUnit === '' ? trim(v, 2) : v === 0 && unit !== 'GB' ? '0' : formatValue(v, unit))}</span>`);
-        const freshEnd = !window.LiveUI?.offline?.() && Math.abs(Date.now() / 1000 - data.t1) < 90;
+        const freshEnd = drawnMode === 2;
         const endText = freshEnd && on.some((l) => !l.series.stale && l.series.state !== 'stale' && l.series.points.at(-1)?.[1] != null && Math.abs(l.series.points.at(-1)[0] - data.t1) < 60) ? '现在' : when(data.t1, data);
         const endWidth = [...endText].reduce((n, c) => n + (/[一-鿿]/.test(c) ? 12 : 7), 0) + 14;
         const startText = opts.showStartDate && data.t1 - data.t0 > 36 * 3600 ? md(new Date(data.t0 * 1000)) : '';
@@ -831,7 +833,7 @@
 
     return {
       set(next) {
-        if (next?.fromFallback && next === payload && data) {
+        if (next === payload && data && (next?.fromFallback || resizeJobs.has(plot) && modeAt(data.t1) === drawnMode)) {
           if (!drawBatch?.has(plot)) readout(hover);
           return true;
         }
@@ -870,7 +872,9 @@
   const resizeJobs = new WeakMap();
   function watchResize(plot) {
     resizeBatch ??= new ResizeObserver(entries => {
-      const measured = entries.map(({ target }) => [resizeJobs.get(target), target.clientWidth, target.clientHeight]);
+      // 电脑页的绘图区没有内边距，SVG 和坐标字都绝对定位；画图不参与绘图区排版。
+      // 直接用观察器已经算好的尺寸。尺寸没变时 measure 只返回，不再改 SVG。
+      const measured = entries.map(({ target, contentRect }) => [resizeJobs.get(target), Math.round(contentRect.width), Math.round(contentRect.height)]);
       for (const [measure, w, h] of measured) measure?.(w, h);
     });
     resizeBatch.observe(plot);
