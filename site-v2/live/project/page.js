@@ -1279,7 +1279,7 @@
         const [about = '', ...told] = [...new Set(descriptions.map(metricNote).filter(Boolean))];
         // 后台在这一段的说明上标了 visitor_labels.note 的，说明后面挂现有的小签
         const noteText = sectionNote && metricNote(sectionNote), noteTag = noteText ? U.visitorLabel(s, 'note', '这一段的说明', projectViewer) : '';
-        const explain = [...told, !repeatedNote && noteText].filter(Boolean).map(text => U.fieldHtml(text, { name: '这一段的说明', kind: projectViewer }) + (text === noteText ? noteTag : ''));
+        const explain = [...told, !repeatedNote && noteText].filter(Boolean).map(text => U.fieldHtml(text, { name: '这一段的说明', kind: projectViewer, tag: !(text === noteText && noteTag) }) + (text === noteText ? noteTag : ''));
         // 代表数已经在页头那一条里，卡里不再写一遍
         const duplicate = m => (headId != null && m.id === headId && !!headline(proj)) || (id === 'agents' && s.id === 'skills' && s.metrics.length === 1 && m.value === proj.counts?.skills);
         const intro = readings && s.id === 'scale' ? s.metrics?.find(m => m.id === 'missing_intros') : null;
