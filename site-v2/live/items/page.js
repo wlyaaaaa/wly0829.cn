@@ -564,8 +564,8 @@
     const markSaid = mark.replace(/<[^>]*>|🔒/g, '').trim(), shownMark = privateTitle || markSaid === titleText.replace(/<[^>]*>/g, '').trim() ? '' : mark;
     // 已关掉的不再加“当时记录：”，直接说是什么事（本人 11-23 11:54）。
     const href = closed && closedHref(it);
-    const title = privateTitle ? privateTitle + (href ? ` <a class="row__title" href="${esc(href)}" aria-label="看事项详情">›</a>`
-      : !closed && it.detail ? ` <button class="row__title detail-toggle" type="button" data-detail="${esc(it.id)}" aria-label="看事项详情">›</button>` : '')
+    const title = privateTitle ? `<span class="item-private-title">${privateTitle}${href ? `<a class="row__title" href="${esc(href)}" aria-label="看事项详情">›</a>`
+      : !closed && it.detail ? `<button class="row__title detail-toggle" type="button" data-detail="${esc(it.id)}" aria-label="看事项详情">›</button>` : ''}</span>`
       : href ? `<a class="row__title" href="${esc(href)}">${titleText}</a>` : !closed && it.detail
       ? `<button class="row__title detail-toggle" type="button" data-detail="${esc(it.id)}">${wrapItemWords(detailTitle(titleText))}</button>`
       : `<span class="row__title">${closed ? titleText : wrapItemWords(titleText)}</span>`;
