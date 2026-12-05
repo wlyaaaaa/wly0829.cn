@@ -18,7 +18,7 @@
     ? (a, b) => Number(hasReading(b)) - Number(hasReading(a)) || (b.usage_seconds ?? -1) - (a.usage_seconds ?? -1)
     : (a, b) => Number(hasReading(b)) - Number(hasReading(a)) || (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0));
   const orderText = d => d?.items?.some(a => a.usage_seconds != null) ? d.usage_from && d.usage_to ? `按近 ${Math.max(1, Math.ceil((Date.parse(d.usage_to) - Date.parse(d.usage_from)) / 86400000))} 天用得多少排` : '按用得多少排' : '按最近更新排';
-  const used = a => a.usage_seconds == null ? blank() : `${isPartial(a, 'usage_seconds') ? '至少 ' : ''}${U.minutes(a.usage_seconds / 60)}`;
+  const used = a => a.usage_seconds == null ? '—' : `${isPartial(a, 'usage_seconds') ? '至少 ' : ''}${U.minutes(a.usage_seconds / 60)}`;
   const categoryName = (a, fallback = blank()) => {
     const category = a.category, id = category && typeof category === 'object' ? category.id || category.key : category;
     if (isPrivate(category) || category?.visibility === 'pending' || category?.value != null) return category;
@@ -71,7 +71,7 @@
     const since = data?.usage_from ? stamp(data.usage_from) : '';
     const lines = [preset && `装机清单里安装时间是“—”的 ${preset} 个：手机给它们报的是出厂或系统统一写入的默认时间，看不出真正哪天装的。`,
       outside && `标“不在装机清单”的 ${outside} 个（系统应用或应用分身）只在用量记录里出现。装机清单没有这些应用的安装和更新时间。`,
-      noUsage && `${noUsage} 个应用缺使用时长：${since ? `${since} 起，` : ''}用量没采到，不等于没打开过。`].filter(Boolean);
+      noUsage && `使用时长是“—”的 ${noUsage} 个：${since ? `${since} 起，` : ''}用量没采到，不等于没打开过。`].filter(Boolean);
     return lines.map(line => `<p class="use-note">${esc(line)}</p>`).join('');
   }
   function render() {

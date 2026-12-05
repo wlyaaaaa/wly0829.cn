@@ -4,21 +4,27 @@
   const U = window.LiveUI, e = U.esc, finite = Number.isFinite;
   let mainRead;
   const setMainRead = state => { mainRead = state; };
-  const missing = (reason = '', source = mainRead) => U.waitMissing(source?.nextAt, reason, source?.readFailed);
+  const offline = state => state?.offline || state?.hostOff || U.offline?.();
+  const confirmedAbsent = reason => /^(?:不适用|没有记录|没记录|没有历史记录|历史未采集|无记录|访客看不到|仅本人可见|可信设备可见)[。.]?$/.test(reason);
+  const missing = (reason = '', source = mainRead) => offline(source) || confirmedAbsent(reason) ? reason || '待补读数' : U.waitMissing(source?.nextAt, reason, source?.readFailed);
   function readingStatus(state) {
     const status = state?.meta?.status, phase = state?.phase;
+    if (offline(state)) return U.offlineCardText();
+    if (status === 403 && state?.meta?.viewer?.kind === 'public') return '仅本人可见';
     if (state?.warming || status === 202) return U.waitWord;
-    if (state?.again || state?.offline || state?.readFailed || state?.meta?.sectionUnavailable || status >= 500 || phase === 'none' && status === 0) return retryStatus(state.nextAt);
+    if (state?.again || state?.readFailed || state?.meta?.sectionUnavailable || status >= 500 || phase === 'none' && status === 0) return retryStatus(state.nextAt);
     return ['idle', 'wait', 'slow'].includes(phase) ? U.waitWord : missing(U.fieldText(state?.data?.gap), state);
   }
   const readUntil = Symbol('下次再读');
-  const retryStatus = at => finite(Date.parse(at)) ? { [readUntil]: true, at: Date.parse(at) } : U.againWord;
+  const retryStatus = at => offline() ? U.offlineCardText() : finite(Date.parse(at)) ? { [readUntil]: true, at: Date.parse(at) } : U.againWord;
   function readingHtml(status = U.waitWord, field = U.fieldHtml) {
+    if ((status === U.againWord || status?.[readUntil]) && offline()) return field(U.offlineCardText());
     if (status?.[readUntil]) return U.waitMissingHtml(new Date(status.at).toISOString(), '', true);
     return status === U.waitWord || status === U.againWord ? U.waitCell(status) : field(status);
   }
   // 整块在等（图表区、列表区）：用共用的整块一行，满 10 秒写已等多久，读失败写几秒后再读。
   function readingLine(status = U.waitWord, name = '', field = U.fieldHtml) {
+    if ((status === U.againWord || status?.[readUntil]) && offline()) return field(U.offlineCardText());
     if (status?.[readUntil]) return U.waitLine(U.againWord, name, new Date(status.at).toISOString());
     return status === U.waitWord || status === U.againWord ? U.waitLine(status, name) : field(status);
   }

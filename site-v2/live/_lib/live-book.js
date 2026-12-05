@@ -126,7 +126,7 @@
       const list = lists[p.id] || [];
       if (!list.length && !wait[p.id]) return '';
       const items = list.length ? list.map(r => `<span class="book-pick__item"><span class="book-pick__name" title="${r.title ?? ''}">${r.title ?? ''}</span><span class="book-pick__val">${p.value ? p.value(r) : r.cells?.[p.cell] ?? ''}</span></span>`).join('')
-        : `<span class="book-pick__none">${p.empty || UI().waitMissingHtml?.(undefined) || ''}</span>`;
+        : `<span class="book-pick__none">${p.empty || (UI().offline?.() ? UI().offlineCardText() : UI().waitMissingHtml?.()) || ''}</span>`;
       const sub = typeof p.sub === 'function' ? p.sub(list.length) : p.sub || '';
       return `<button type="button" class="book-pick" data-pick="${esc(p.id)}" data-tone="${esc(p.tone || 'green')}"${list.length ? '' : ' disabled'} data-mo-press><span class="book-pick__head">${ICON[p.icon] || ''}<b>${esc(p.title)}</b>${sub ? `<span class="book-pick__sub">${esc(sub)}</span>` : ''}${ICON.next}</span><span class="book-pick__list">${items}</span></button>`;
     }).join('');

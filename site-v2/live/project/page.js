@@ -85,7 +85,7 @@
   };
   const enc = encodeURIComponent;
   const { missing, setMainRead, readingHtml, readingLine, readingStatus: missingText, retryStatus } = window.ProjectAdditions;
-  const missingMetric = (m = {}) => m.q === 'warming' ? U.waitWord : m.read_error && m.refresh_seconds > 0 && m.nextAt ? U.againWord : missing(U.fieldText(m.unknown_text || m.gap, projectViewer), m.nextAt ? { nextAt: m.nextAt, readFailed: !!m.read_error } : undefined);
+  const missingMetric = (m = {}) => !U.offline?.() && m.q === 'warming' ? U.waitWord : !U.offline?.() && m.read_error && m.refresh_seconds > 0 && m.nextAt ? U.againWord : missing(U.fieldText(m.unknown_text || m.gap, projectViewer), m.nextAt ? { nextAt: m.nextAt, readFailed: !!m.read_error } : undefined);
   const metricMissingHtml = (m, text = missingMetric(m)) => readingHtml(text === U.againWord ? retryStatus(m.nextAt) : text);
   function projectStatus(row, options) {
     if (['gray', 'off'].includes(row.level) && !row.why && !row.stale_text) {
@@ -1651,7 +1651,7 @@
     if (!a.commits.length) return '';
     const vals = a.commits.map(n => (typeof n === 'number' && Number.isFinite(n) ? n : null));
     const known = vals.filter(n => n != null), total = known.reduce((s, n) => s + n, 0);
-    if (!known.length) return id === 'pcconfig' && projectViewer === 'public' ? '' : note(esc(missing()));
+    if (!known.length) return id === 'pcconfig' && projectViewer === 'public' ? '' : note('待补读数');
     const cutoff = a.old && a.at ? note(`数据截至 ${esc(dayStamp(a.at))}`) : '';
     if (!total && (proj?.phase === 'archived' || proj?.state === 'frozen')) return '';
     const unknown = known.length < vals.length || a.partial === true || a.q === 'partial';

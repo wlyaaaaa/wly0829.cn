@@ -69,7 +69,8 @@
     // 这次没读到、后台留着上次容量并给了说明（如“这次没读到网站素材桶的容量”）：容量旁照写原句，统计时刻照旧（M434）
     const old = (row, label) => !hidden(row, viewer) && row?.q === 'stale' && (readingAt(row)
       ? `${label} ${when(readingAt(row))} 的数` : `${label}原读数时刻没记下`);
-    const awaiting = U.waitMissing?.(nextAt, gap || '阿里云已用空间待补读数', a?.missing_reason === 'read_failed') || gap || '阿里云已用空间待补读数';
+    const awaiting = U.offline?.() ? gap || '阿里云已用空间待更新'
+      : U.waitMissing?.(nextAt, gap || '阿里云已用空间待补读数', a?.missing_reason === 'read_failed') || gap || '阿里云已用空间待补读数';
     const facts = [used || awaiting, !hidden(a, viewer) && used && gap, spend,
       typeof days === 'number' ? `余额按近 7 天日均可用 ${days} 天` : days, old(a, '空间'), old(b, '花费')];
     return { facts, note };

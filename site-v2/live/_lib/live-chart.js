@@ -308,6 +308,7 @@
     const tiny = kind === 'spark' || kind === 'ribbon';
     const hasHead = opts.head ?? !tiny;
     const formatValue = opts.formatValue ?? value;
+    const knownGap = reason => /^(?:不适用|没有记录|这段时间没有读数|[\s\S]*(?:仅本人可见|只对本人开放))$/.test(reason);
     let view = { ids: opts.show || all.map((l) => l.id), title: opts.title, unit: opts.unit, axisUnit: opts.axisUnit, floor: opts.floor, ceil: opts.ceil, stack: !!opts.stack };
     const band = opts.band ?? kind === 'hero';
     host.classList.add('chart', `chart--${kind}`);
@@ -619,12 +620,12 @@
         const p = t == null ? [...l.series.points].reverse().find((q) => q[1] != null && Number.isFinite(q[1]))
           : sample(l, t);
         const v = p && p[1] != null && Number.isFinite(p[1]) ? p[1] : null;
-        const unavailable = l.series.gap || l.series.reason;
+        const unavailable = window.LiveUI.fieldText(l.series.gap || l.series.reason);
         const off = t != null && v == null && l.time.offSpans.find(([a, b]) => a <= t && t < b);
         const reason = t != null && v == null && (off ? shutdownText(off) : gapAt(l, t)?.[2] ||
           (unavailable && !l.series.points.some(([, value]) => Number.isFinite(value)) && unavailable));
         const missing = l.time.bucketSeconds >= 86400 ? '这一天没采到' : l.time.bucketSeconds >= 3600 ? '这一小时没采到' : '这一分钟没采到';
-        const text = formatValue(v, view.unit || l.series.unit) || (window.LiveUI?.offline?.() ? '' : reason || (t != null ? (l.time.bucketSeconds ? missing : '这一刻没采到') : window.LiveUI.collectionText('', l.series)));
+        const text = formatValue(v, view.unit || l.series.unit) || (window.LiveUI?.offline?.() ? '' : reason || (t != null ? (l.time.bucketSeconds ? missing : '这一刻没记录') : knownGap(unavailable) ? unavailable : window.LiveUI.collectionText('', l.series)));
         out.push({ id: l.id, label: l.label, value: v, unit: view.unit || l.series.unit, text, at: v == null ? null : p[0], ...(reason ? { reason } : {}) });
         if (vals[l.id]) {
           if (v == null) vals[l.id].innerHTML = t == null && !['warming', 'computing'].includes(l.series.state || l.series.q) && window.LiveUI.isWait(text)
@@ -752,9 +753,9 @@
       const next = all.filter((l) => view.ids.includes(l.id) && byId.has(l.id)).map((l) => ({ ...l, series: byId.get(l.id) }));
       heading(next);
       if (!next.length) {
-        const U = window.LiveUI, text = U.collectionText('', payload);
-        empty(payload && U.isWait(text) && !['warming', 'computing'].includes(payload.state || payload.q)
-          ? U.waitMissing(payload.nextAt, U.fieldText(payload.gap || payload.reason), U.isAgain(text)) : text, payload?.nextAt);
+        const U = window.LiveUI, text = U.collectionText('', payload), reason = U.fieldText(payload?.gap || payload?.reason);
+        empty(knownGap(reason) ? reason : payload && U.isWait(text) && !['warming', 'computing'].includes(payload.state || payload.q)
+          ? U.waitMissing(payload.nextAt, reason, U.isAgain(text)) : text, payload?.nextAt);
         return false;
       }
       let lo = Infinity, hi = -Infinity;

@@ -73,7 +73,7 @@
   }
 
   function chart(series) {
-    if (!Array.isArray(series?.days) || !series.days.length) return `<p>${pending()}</p>`;
+    if (!Array.isArray(series?.days) || !series.days.length) return `<p>${Array.isArray(series?.days) ? '待补读数' : pending()}</p>`;
     const keys = ['claude', 'codex', 'other'], labels = ['Claude', 'Codex', '没标来源'];
     const totals = series.days.map(d => keys.reduce((sum, key) => sum + d[key], 0));
     const spread = [...totals].sort((a, b) => a - b);
@@ -194,7 +194,7 @@
       };
     }
     if (Array.isArray(timeline) && timeline.length) draw(Math.min(Number(box.viz.dataset.versionPage || 0), Math.floor((timeline.length - 1) / 5)));
-    else U.html(host, `<p>${pending()}</p>`, false);
+    else U.html(host, `<p>${Array.isArray(timeline) ? '待补读数' : pending()}</p>`, false);
     history(add, ctx);
     const keyRows = [
       ['tracked_files', '本仓已跟踪文件', '安全说明、实况接入文件和加密图片'],

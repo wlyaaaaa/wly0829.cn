@@ -97,7 +97,7 @@ function timing(metrics, reading) {
   const valid = samples.every(n => Number.isFinite(n) && n >= 0) && Number.isFinite(work) && work >= 0;
   const total = valid ? work + samples[3] : 0;
   const heading = total ? `最近一帧的 ${new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 }).format(total / 1000)} 秒怎么花的` : '最近一帧怎么花的';
-  if (total == null) return `<section class="ph-timing"><h3>${heading}</h3><p class="pj-note">${esc(window.ProjectAdditions.missing())}</p></section>`;
+  if (!total) return `<section class="ph-timing"><h3>${heading}</h3><p class="pj-note">${total === 0 ? '待补读数' : esc(window.ProjectAdditions.missing())}</p></section>`;
   const segments = samples.map((n, i) => `<span class="ph-t${i}" style="flex-grow:${n}"></span>`).join('');
   const legend = parts.map(([id, label], i) => `<li><span class="ph-t${i}" aria-hidden="true"></span>${label} ${reading(id, { unit: '' })} 毫秒</li>`).join('');
   return `<section class="ph-timing"><h3>${heading}</h3><div class="ph-bar" aria-hidden="true">${segments}</div><ul>${legend}</ul><p class="pj-note">干活共 ${reading('elapsed_ms', { unit: '' })} 毫秒</p></section>`;
