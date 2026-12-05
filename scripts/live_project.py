@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 
 BEIJING = timezone(timedelta(hours=8))
 DASHBOARD_REGISTRY = Path('E:/PCConfig/registries/dashboard_sources.json')
+BUILD_SCOPE = '本地成品；含已冻结项目的既成页面，图片按亮暗及尺寸分别计文件。'
 
 
 def read(path):
@@ -63,7 +64,8 @@ def point_build_alias(index, folder):
 
 
 def save(root, kind, metrics, at, scope, artifact=None, version=None, routes=(), *,
-         visitor_launch_at=None, require_registered=False, registered_paths=None, build_index=None):
+         visitor_launch_at=None, require_registered=False, registered_paths=None, build_index=None,
+         released_build=None):
     paths = read_live_paths(root, require_registered=require_registered, registered_paths=registered_paths)
     lock = Path(paths.get('public') or Path(root) / '.live/public.json').with_suffix('.lock')
     lock.parent.mkdir(parents=True, exist_ok=True)
@@ -74,13 +76,15 @@ def save(root, kind, metrics, at, scope, artifact=None, version=None, routes=(),
         try:
             if kind == 'visitors':
                 metrics = visitor_metrics(metrics, published_routes(root, paths))
-            save_views(root, paths, kind, metrics, at, scope, artifact, version, routes, visitor_launch_at, build_index)
+            save_views(root, paths, kind, metrics, at, scope, artifact, version, routes, visitor_launch_at,
+                       build_index, released_build)
         finally:
             handle.seek(0)
             msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def save_views(root, paths, kind, metrics, at, scope, artifact, version, routes, visitor_launch_at=None, build_index=None):
+def save_views(root, paths, kind, metrics, at, scope, artifact, version, routes, visitor_launch_at=None,
+               build_index=None, released_build=None):
     for audience in ('public', 'owner'):
         path = Path(paths.get(audience) or Path(root) / '.live' / (audience + '.json'))
         data = read(path) if path.is_file() else dict(v=1, metrics={}, times={}, scopes={}, artifacts=[], versions={})
@@ -109,6 +113,16 @@ def save_views(root, paths, kind, metrics, at, scope, artifact, version, routes,
         if kind == 'publication':
             routes = set(routes)
             data['published_routes'] = sorted(routes)
+            if released_build:
+                build_metrics, build_at = released_build
+                versions = data['versions']
+                prior_build_at = data['times'].get('build')
+                pending = versions.get('build') != versions.get('publication')
+                if not (pending and prior_build_at and datetime.fromisoformat(prior_build_at) > datetime.fromisoformat(build_at)):
+                    data['metrics'].update(build_metrics)
+                    data['times']['build'], data['scopes']['build'] = build_at, BUILD_SCOPE
+                    versions['build'] = version
+                    data['build_routes'] = data['published_routes']
             if data['metrics'].get('top_pages') is not None:
                 data['metrics']['top_pages'] = top_pages(((r['page'], r['opens']) for r in data['metrics']['top_pages']), routes)
             if data['metrics'].get('dwell') is not None:
@@ -142,6 +156,14 @@ def package(manifest, prefix):
         resource_bytes=sum(o['bytes'] for o in oss['objects'].values()), index_bytes=files['index.html']['bytes']).items()}
 
 
+def build_readings(dist, receipt, manifest, skills):
+    metrics = package(manifest, 'build_') | dict(build_seconds=receipt['seconds'],
+        build_redirects=len(receipt['legacy_redirects']),
+        pages=len(ET.parse(dist / 'sitemap.xml').findall('.//{http://www.sitemaps.org/schemas/sitemap/0.9}loc')),
+        projects=sum(k.endswith('/project.html') for k in manifest['files']), skills=skills)
+    return metrics, datetime.fromisoformat(receipt['prepared_at_beijing']).astimezone(BEIJING).isoformat()
+
+
 def build(root, dist, receipt, *, record_local=False):
     if receipt.get('status') != 'built':
         return
@@ -150,31 +172,29 @@ def build(root, dist, receipt, *, record_local=False):
     block = table.read_text('utf-8-sig').split('## 技能表', 1)[1].split('\n## ', 1)[0]
     rows = [[c.strip() for c in line.strip('| ').split('|')] for line in block.splitlines() if line.startswith('|')]
     skills = [dict(zip(rows[0], row)) for row in rows[2:]]
-    metrics = package(manifest, 'build_') | dict(build_seconds=receipt['seconds'],
-        build_redirects=len(receipt['legacy_redirects']),
-        pages=len(ET.parse(dist / 'sitemap.xml').findall('.//{http://www.sitemaps.org/schemas/sitemap/0.9}loc')),
-        projects=sum(k.endswith('/project.html') for k in manifest['files']),
-        skills=sum(r['状态'] == '做完' for r in skills))
-    at = datetime.fromisoformat(receipt['prepared_at_beijing']).astimezone(BEIJING).isoformat()
+    metrics, at = build_readings(dist, receipt, manifest, sum(r['状态'] == '做完' for r in skills))
     artifact = dict(at=at, kind='local-build', title=f"本地组装完成：{metrics['pages']} 个正式页面",
         recent_title='网站本地组装成品', recent_detail=f"这次组装输出了 {metrics['pages']} 个正式页面。",
         status='completed', public='owner', open=dict(source='website.build-ready'))
-    save(root, 'build', metrics, at, '本地成品；含已冻结项目的既成页面，图片按亮暗及尺寸分别计文件。',
+    save(root, 'build', metrics, at, BUILD_SCOPE,
          artifact, manifest['release_id'], manifest['routes'], require_registered=record_local,
          registered_paths=dashboard_paths() if record_local else {}, build_index=(dist / 'index.html').resolve(strict=True) if record_local else None)
 
 
-def publication(root, record):
+def publication(root, record, dist, build_receipt, *, retained_skills=None):
     if record.get('schema') != 'wly.site-publication.v1' or not record.get('deployment'):
         return
     at = datetime.fromisoformat(record['verified_at_beijing']).astimezone(BEIJING).isoformat()
     manifest = record['manifest']
+    skills_html = retained_skills if retained_skills is not None else (dist / 'skills/index.html').read_bytes()
+    released_build = build_readings(dist, build_receipt, manifest, skills_html.count(b'<a class="piece" id="s-'))
     metrics = package(manifest, 'published_') | dict(published=at[:16].replace('T', ' ').removeprefix('2026-') + ' 成功发布并回读')
     artifact = dict(at=at, kind='published-site', title=f"已发布网站：{metrics['published_html_files']} 个 HTML 文件",
         recent_title='已发布的网站', recent_detail=f"本次发布包含 {metrics['published_html_files']} 个网页文件，入口可查看网站首页。",
         status='completed', public='same', open=dict(source='website.published-ready', href='https://wly0829.cn/'))
     save(root, 'publication', metrics, at, '上次成功发布基线；HTML 文件含跳转和功能页，不等于正文篇数。',
-         artifact, manifest['release_id'], manifest['routes'], require_registered=True, registered_paths=dashboard_paths())
+         artifact, manifest['release_id'], manifest['routes'], require_registered=True, registered_paths=dashboard_paths(),
+         released_build=released_build)
 
 
 def published_routes(root, paths):
