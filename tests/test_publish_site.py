@@ -167,7 +167,7 @@ class PublishTests(unittest.TestCase):
                     {path.relative_to(root).as_posix(): publisher.oss.digest(path) for path in root.rglob('*') if path.is_file()}})
                 options = types.SimpleNamespace(output=folder/'run', dist=root, scan_result=scan, previous_manifest=None,
                     source_commit=None, dry_run=False, upload_only=False, lock_holder='fixture', upload_workers=1, pages_timeout=1,
-                    skip_retention=skip_retention)
+                    skip_retention=skip_retention, allow_rollback='fixture without a prior publication')
                 shared = folder/'shared'
                 bucket_sample = {'bytes': 1024, 'objects': 7, 'provider_updated_at': 1234}
                 def proof(item, dist):
@@ -247,6 +247,10 @@ class PublishTests(unittest.TestCase):
                 self.assertIn(f'-{version}-', history.name)
                 self.assertEqual(attempt['status'], 'failed' if fail_page else result['status'])
                 self.assertEqual((attempt['dry_run'], attempt['source_commit']), (False, 'Unknown'))
+                self.assertEqual(attempt['published_source_check'],
+                    publisher.retention.read(folder/'run/publish-receipt.json')['published_source_check'])
+                self.assertEqual((attempt['published_source_check']['status'], attempt['published_source_check']['reason']),
+                    ('intentional_rollback', options.allow_rollback))
                 self.assertTrue(attempt['completed_at_beijing'].endswith('+08:00'))
                 self.assertNotIn('head', attempt)
                 if not fail_page and not fail_cleanup: self.assertEqual(attempt['last_bucket_stat'], bucket_sample)
@@ -533,9 +537,11 @@ class PublishTests(unittest.TestCase):
             publisher.oss.write(root/'.build-receipt.json', {'source_commit': 'a'*40})
             fingerprints = {p.relative_to(root).as_posix(): publisher.oss.digest(p) for p in root.rglob('*') if p.is_file()}
             scan = folder/'scan.json'; publisher.oss.write(scan, {'failures': [], 'dist_files_sha256': fingerprints})
-            options = types.SimpleNamespace(output=folder/'run', dist=root, scan_result=scan, previous_manifest=None, source_commit=None, dry_run=True)
+            options = types.SimpleNamespace(output=folder/'run', dist=root, scan_result=scan, previous_manifest=None,
+                source_commit=None, dry_run=True, allow_rollback='fixture for unpublished files')
             real = publisher.command
             with unittest.mock.patch.object(publisher.retention, 'predecessor', return_value=None), \
+                 unittest.mock.patch.object(publisher.retention, 'shared', return_value=folder/'shared'), \
                  unittest.mock.patch.object(publisher, 'command', side_effect=lambda *a, **kw: '' if 'ls-remote' in a else real(*a, **kw)):
                 receipt = publisher.publish(options)
             self.assertEqual(receipt['status'], 'dry_run')
@@ -569,21 +575,25 @@ class PublishTests(unittest.TestCase):
     def test_dry_run_commits_a_local_orphan_without_remote_writes(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)/'dist'; root.mkdir()
+            commit = publisher.command('git', 'rev-parse', 'HEAD')
+            shared = root.parent/'shared'
+            publisher.retention.write(shared/'published.json', {'source_commit': commit})
             (root/'index.html').write_bytes(b'<h1>fixture</h1>\r\n')
             (root/'a.js').write_bytes(b'console.log(1)')
             publisher.oss.write(root/'release-manifest.json', {'fixture': True, 'release_id': 'fixture', 'files': publisher.oss.inventory(root)})
-            publisher.oss.finalize_dist(root, source_commit='a'*40)
-            publisher.oss.write(root/'.build-receipt.json', {'source_commit': 'a'*40})
+            publisher.oss.finalize_dist(root, source_commit=commit)
+            publisher.oss.write(root/'.build-receipt.json', {'source_commit': commit})
             scan = Path(temporary)/'scan.json'
             publisher.oss.write(scan, {'fixture': True, 'failures': [], 'dist_files_sha256':
                 {path.relative_to(root).as_posix(): publisher.oss.digest(path) for path in root.rglob('*') if path.is_file()}})
             options = types.SimpleNamespace(output=Path(temporary)/'run', dist=root, scan_result=scan, previous_manifest=None, source_commit=None, dry_run=True)
             real = publisher.command
-            with unittest.mock.patch.object(publisher.retention, 'predecessor', return_value=None), unittest.mock.patch.object(publisher.retention, 'shared') as shared, unittest.mock.patch.object(publisher, 'command', side_effect=lambda *args, **kwargs: '' if 'ls-remote' in args else real(*args)) as commands:
+            with unittest.mock.patch.object(publisher.retention, 'predecessor', return_value=None), unittest.mock.patch.object(publisher.retention, 'shared', return_value=shared), unittest.mock.patch.object(publisher, 'command', side_effect=lambda *args, **kwargs: '' if 'ls-remote' in args else real(*args)) as commands:
                 receipt = publisher.publish(options)
-            shared.assert_not_called()  # 干跑不写 last-attempt.json
+            self.assertFalse((shared/'last-attempt.json').exists())
+            self.assertEqual(receipt['published_source_check']['status'], 'passed')
             self.assertEqual((receipt['status'], receipt['site_dist']['parent'], receipt['uploaded_files']), ('dry_run', [], 0))
-            self.assertEqual((receipt['source_commit'], receipt['source_commit_evidence']), ('a'*40, 'build receipt'))
+            self.assertEqual((receipt['source_commit'], receipt['source_commit_evidence']), (commit, 'build receipt'))
             self.assertEqual(publisher.oss.read(Path(receipt['site_dist']['root'])/'release-identity.json')['source_commit'], receipt['source_commit'])
             self.assertFalse(any('push' in call.args or publisher.CLI in call.args or 'gh' in call.args for call in commands.call_args_list))
             self.assertFalse((Path(receipt['site_dist']['root'])/'.github/workflows/pages.yml').exists())
