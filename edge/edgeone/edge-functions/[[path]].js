@@ -96,9 +96,11 @@ async function visitorReadout(request, url, headers, instant) {
   };
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 4800);
   const options = {cache: 'no-store', signal: controller.signal, headers: {'Cache-Control': 'no-cache'}};
+  // OSS's automatic gzip representation drops the stored object's ETag.
+  const directoryOptions = {...options, headers: {...options.headers, 'Accept-Encoding': 'identity'}};
   try {
     const [index, status] = await Promise.all([
-      fetch(VISITOR_CONTENT + 'index.json', options),
+      fetch(VISITOR_CONTENT + 'index.json', directoryOptions),
       cloudSnapshot().catch(() => null),
     ]);
     if (!status || status.hostOffAt) return null;
@@ -130,7 +132,7 @@ async function visitorReadout(request, url, headers, instant) {
       body = bytes;
     }
     // A withdrawal may have removed the directory while this body was being read.
-    const stillListed = await fetch(VISITOR_CONTENT + 'index.json', {...options, method: 'HEAD'});
+    const stillListed = await fetch(VISITOR_CONTENT + 'index.json', {...directoryOptions, method: 'HEAD'});
     if (!stillListed.ok || stillListed.headers.get('ETag') !== indexVersion) return null;
     headers.set('Content-Type', 'application/json; charset=utf-8');
     headers.set('ETag', etag);
