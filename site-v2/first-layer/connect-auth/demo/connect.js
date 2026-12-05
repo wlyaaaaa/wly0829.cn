@@ -126,7 +126,7 @@
       const none = !!known() && !known().endpoints?.main?.plans?.[pick.who] && !known().endpoints?.sub?.plans?.[pick.who];
       const label = segs.who?.querySelector(`.seg__opt[data-v="${pick.who}"]`)?.textContent.trim();
       // 还在读、读不到时用实况共用的整块一行（live-wait.js）：等过 10 秒写已等多久。
-      const W = window.LiveWait, said = offlineNote || (none && label ? `两台电脑现在都接不了“${label}”。` : '');
+      const W = window.LiveWait, said = offlineNote || (none && label ? `两台电脑现在都接不了“${label}”。` : connectRead?.meta?.status === 403 && connectRead.viewer?.kind === 'public' ? '可信设备可见' : '');
       const p = el('p', 'say', said);
       if (!said && W) p.innerHTML = scriptRetryAt || connectRead?.readFailed ? W.waitLine(W.againWord, '连接状态', scriptRetryAt || connectRead.nextAt)
         : reading ? W.waitLine(W.waitWord, '这个接法') : W.waitMissingHtml(connectRead?.nextAt, connectRead?.data?.gap);
@@ -257,7 +257,7 @@
     connectRead = s;
     const at = s.shownAt || s.cutoffAt;
     reading = ['idle', 'wait', 'slow'].includes(s.phase) || s.warming;
-    offlineNote = s.offline ? '电脑连不上' + (at ? ` · 北京时间 ${window.Live.stamp(at)} 的状态` : '') : '';
+    offlineNote = s.offline || s.hostOff ? '电脑连不上' + (at ? ` · 北京时间 ${window.Live.stamp(at)} 的状态` : '') : '';
     sampleNote = s.data && !s.offline && at && (s.warming || s.conn?.stage === 'retrying') ? `北京时间 ${window.Live.stamp(at)} 的状态` : '';
     document.body.classList.toggle('live-off', s.offline);
     showUptime(s.offline ? null : data?.main);

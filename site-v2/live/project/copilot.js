@@ -68,7 +68,7 @@
       const empty = Array.isArray(packet?.items) && !packet.items.length && !state.next && !stale && !['partial', 'unknown', 'missing'].includes(packet.q);
       const emptyText = queryKey === 'projects/changes' ? '这段时间没有改动' : '还没有成品';
       U.html(b.viz, '<div class="cp-list">' + (body || '<p class="cp-empty">' + (empty ? emptyText : window.ProjectAdditions.readingHtml(status || MISSING(), v => esc(U.fieldText(v, viewer)))) + '</p>')
-        + '</div><div class="cp-foot"><span>' + [packet?.items && esc(label(items, state)), cutoff && U.nowrap(cutoff), state.failed && U.waitMissingHtml(state.failed.nextAt, state.failed.reason, state.failed.failed)].filter(Boolean).join(' · ')
+        + '</div><div class="cp-foot"><span>' + [packet?.items && esc(label(items, state)), cutoff && U.nowrap(cutoff), state.failed && (U.offline?.() ? '待补读数' : U.waitMissingHtml(state.failed.nextAt, state.failed.reason, state.failed.failed))].filter(Boolean).join(' · ')
         + '</span>' + pager + '</div>', false);
     };
     b.viz.onclick = async event => {
@@ -83,7 +83,7 @@
         const page = result?.data, at = packet?.source_at || packet?.at;
         if (result?.meta?.status === 202) { state.warming = true; draw(); return; }
         if (result?.meta?.viewer?.kind !== viewer || !page?.items?.length || page.next === state.next
-            || (at && at !== (page.source_at || page.at || result.meta.at))) { state.failed = { nextAt: result?.readFailed ? result.nextAt : null, reason: U.fieldText(page?.gap, viewer), failed: !result || result.readFailed || result.meta?.status >= 400 }; draw(); return; }
+            || (at && at !== (page.source_at || page.at || result.meta.at))) { const privatePage = viewer === 'public' && result?.meta?.status === 403; state.failed = privatePage ? { reason: '仅本人可见' } : { nextAt: result?.readFailed ? result.nextAt : null, reason: U.fieldText(page?.gap, viewer), failed: !result || result.readFailed || result.meta?.status >= 400 }; draw(); return; }
         state.failed = false;
         state.items.push(...page.items);
         state.next = page.next;
@@ -110,7 +110,7 @@
     const ordered = [...run.items].sort((a, b) => Object.keys(formats).indexOf(a.kind) - Object.keys(formats).indexOf(b.kind));
     const tiles = ordered.map((it, i) => {
       const target = U.artifactAction(it, viewer, route);
-      const action = target ? pcActions({ id: ID + '-' + it.title + '-' + it.at + '-' + i }, [target]) : '';
+      const action = target ? pcActions({ id: ID + '-' + it.title + '-' + it.at + '-' + i }, [target]) : '<small>待补读数</small>';
       return '<div class="cp-file"><span>' + esc(formats[it.kind] || U.fieldText(it.title, viewer)) + '</span>' + action + '</div>';
     }).join('');
     return '<section class="cp-run"><header><b>' + esc(run.group) + '</b><time>' + esc(date(run.at, false)) + '</time></header><div class="cp-files">' + tiles + '</div></section>';

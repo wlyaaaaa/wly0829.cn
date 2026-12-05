@@ -114,7 +114,7 @@
     if (state.reading !== read || btn.parentElement !== host) return;
     state.reading = null;
     btn.disabled = false;
-    note.hidden = !!got; U.html(note, got ? '' : U.waitMissingHtml(null, '', true), false);
+    note.hidden = !!got; U.html(note, got ? '' : U.offline?.() ? '待补读数' : U.waitMissingHtml(null, '', true), false);
     if (got) Object.assign(state, { shown: Math.min(state.shown, state.rows.length) + RANK_STEP, rows: [...state.rows, ...got.rows], load: got.load });
     drawRank(host);
   }

@@ -33,6 +33,8 @@
   const wait = text => [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.fieldHtml(U.offline?.() && (/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|正在准备/.test(text) || text.includes(U.waitWord) || text.includes(U.againWord)) ? '这块没存下来，连上后补上。' : text, { kind: typeof text === 'object' ? 'public' : viewer })}</p>` }];
   function readGap(meta = {}, name = '', warming = false) {
     if (meta.status === 403) return { visibility: 'owner', hidden_what: name };
+    if (U.offline?.()) return '这块没存下来，连上后补上。';
+    if (meta.withdrawn) return U.publicationNote(name || '这块', meta) || '没有这份记录';
     if (warming || meta.status === 202 || meta.sectionLoading) return U.waitWord;
     return U.waitMissing(meta.nextAt, '', meta.readFailed || meta.status === 0 || meta.status >= 400 && ![404, 410].includes(meta.status));
   }
@@ -312,7 +314,7 @@
     const last = days[days.length-1];
     // M946：后台每天数的是那天结束时清单上还挂着的全部事项，四类都算（你放着、要你知道也在里面），不只是要你做、要你选；不叫“未办／待办”，免得和页头“等你 N 件”对不上
     const also = addressed('含你放着、要你知道', viewer);
-    return `<p class="trend-last">${project ? projectScope() : '全站'} · 最后一天清单上共 <b>${last?.open == null ? U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(last?.gap, viewer)) : esc(last.open)}</b> 件<span style="white-space: nowrap">（${also}）</span></p><svg class="needs-trend" viewBox="0 0 300 118" role="img" aria-label="近 7 天每天清单上共几件（${also}），缺数的日期留空">${scale}<path class="needs-trend__line" d="${path.trim()}"/>${days.map((d,i) => `${d.open == null ? '' : `<circle cx="${x(i)}" cy="${y(d.open)}" r="3"/>`}<text x="${x(i)}" y="108" text-anchor="middle"><title>${esc(d.open == null ? d.gap || '待补读数' : `清单上共 ${d.open} 件`)}</title>${esc(d.date.slice(5))}</text>`).join('')}</svg>`;
+    return `<p class="trend-last">${project ? projectScope() : '全站'} · 最后一天清单上共 <b>${last?.open == null ? U.offline?.() ? '—' : U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(last?.gap, viewer)) : esc(last.open)}</b> 件<span style="white-space: nowrap">（${also}）</span></p><svg class="needs-trend" viewBox="0 0 300 118" role="img" aria-label="近 7 天每天清单上共几件（${also}），缺数的日期留空">${scale}<path class="needs-trend__line" d="${path.trim()}"/>${days.map((d,i) => `${d.open == null ? '' : `<circle cx="${x(i)}" cy="${y(d.open)}" r="3"/>`}<text x="${x(i)}" y="108" text-anchor="middle"><title>${esc(d.open == null ? d.gap || '待补读数' : `清单上共 ${d.open} 件`)}</title>${esc(d.date.slice(5))}</text>`).join('')}</svg>`;
   }
   function renderSide() { U.html($('side-body'), sideHtml(openTrend, recentClosed)); }
   // 展开后的说明和问题整段照原文显示，不按字数截（M690，本人 11-24：字数上限是让写的人在这个字数内说清，不是显示时省略）。
@@ -839,7 +841,7 @@
     }
     if (!meta.headerMissing) U.html($('stats'), Object.entries(KIND).map(([key, label]) => {
       const value = counts?.[key], bounded = lower(key);
-      const shown = value == null || bounded && value === 0 ? U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(counts?.gap, viewer)) : `${bounded ? '至少 ' : ''}${esc(value)}`;
+      const shown = value == null || bounded && value === 0 ? U.offline?.() ? '—' : U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(counts?.gap, viewer)) : `${bounded ? '至少 ' : ''}${esc(value)}`;
       const pressed = $('kind-pick').value === key && $('state-pick').value !== 'closed';
       return `<button class="lbp-stat" type="button" data-kind="${key}" aria-controls="groups" aria-pressed="${pressed}">${window.LiveBoard.icon('check')}<b${typeof value === 'number' && value > 0 ? ' class="is-some"' : ''}>${shown}</b><small>${addressed(label, viewer)}</small></button>`;
     }).join(''));
@@ -847,7 +849,7 @@
     for (const key of Object.keys(KIND)) {
       const name = addressed(KIND[key], viewer);
       const missing = U.publicationNote(name, page?.meta) || meta.blockMissing || (embedded || page ? readGap(page?.meta, name) : U.waitWord);
-      const empty = rows == null ? missing : partial ? U.waitMissing(page?.meta?.nextAt || states.get('home')?.nextAt) : `没有${name}的事`;
+      const empty = rows == null ? missing : partial ? U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(page?.meta?.nextAt || states.get('home')?.nextAt) : `没有${name}的事`;
       list(key, rows?.filter(it => it.kind === key).sort(itemOrder), empty, it => row(it, false, shared.get(it)), !meta.firstOpen && !page?.meta?.publicationRevoked && !meta.publicationRevoked, partial);
     }
     if (restored) { drawClosed(); followLanded(); }
@@ -886,7 +888,7 @@
     }
     next = d.next;
     const partial = next != null;
-    const empty = d.items == null ? U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), d.read_error) : partial ? '已读范围还没有这类事项' : '近 7 天没有下去的事';
+    const empty = d.items == null ? U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), d.read_error) : partial ? '已读范围还没有这类事项' : '近 7 天没有下去的事';
     const shown = d.items == null ? null : closedRows(withLanded('closed', closedItems));
     list('closed', shown, empty, it => row(it, true), true, partial);
     recentClosed = shown;
@@ -951,7 +953,7 @@
   const reportActions = it => viewer === 'owner' || (it.actions || []).some(a => a.intent === 'close_report') ? it : { ...it, actions: [...(it.actions || []), { kind: 'direct', intent: 'close_report', label: '关掉' }] };
   function renderReports(d, meta = states.get('reports') || {}) {
     if (!Array.isArray(d.items)) {
-      if (!reportsData) missingReports(U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), d.read_error));
+      if (!reportsData) missingReports(U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), d.read_error));
       return;
     }
     reportsData = d; reportsUnavailable = showCutoff('reports', d);

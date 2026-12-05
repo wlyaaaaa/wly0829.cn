@@ -528,7 +528,7 @@
         && checkedAt >= r.start && checkedAt <= now ? span((checkedAt - r.start) / 1000) : '';
       const cutoff = running && (offline || d.q === 'stale') ? `<small class="task-run-duration">数据截至 ${U.time(checkedAt)}</small>` : '';
       const amount = kind === 'plan' ? keepDuration(took || running) : took || running;
-      const elapsed = took ? `用了 ${amount}` : running ? `已跑 ${amount}${cutoff}` : r.start != null && r.end == null ? esc(miss('用时')) : '—';
+      const elapsed = took ? `用了 ${amount}` : running ? `已跑 ${amount}${cutoff}` : '—';
       const partial = r.result === 'warn' && r.reason_code === 'time_limit' && field(r.reason, '运行说明');
       return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || (r.due != null || failureResult(r.result) || scheduleResult(r.result, r) ? '' : esc(miss('成果'))) : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? outsideLog(r) ? '这一轮不在已读的日志里' : 'Windows 日志没记触发方式' : esc(miss('触发方式')))}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
     }).join('')}</ol>`;
@@ -659,7 +659,7 @@
       const future = d.schedule_readings?.future;
       const reason = field(future?.reason, '排期说明');
       const gap = future?.state === 'complete' || !future && upcoming.length === 3 ? ''
-        : future?.state === 'none' && reason ? reason : `${upcoming.length ? '其余时间' : '未来运行时间'}：${reason || esc(miss())}`;
+        : future?.state === 'none' ? reason || '没有排下一次' : `${upcoming.length ? '其余时间' : '未来运行时间'}：${reason || esc(miss())}`;
       const scheduleAt = time(d.source_at ?? d.at ?? packetAt);
       write($('future-note'), [offline && upcoming.length && (valid(scheduleAt) ? `数据截至 ${U.time(scheduleAt)}` : '断开前的安排'), gap].filter(Boolean).join(' · '));
     }

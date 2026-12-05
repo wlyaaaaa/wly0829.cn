@@ -5,7 +5,7 @@
     const old = archived || d.q === 'stale' || d.at && d.stale_after != null && (Date.parse(visitorAt) || Date.now()) - Date.parse(d.at) > d.stale_after * 1000;
     const at = U.archiveStamp(d.at);
     const rows = (d.reasons || []).filter(r => r.visibility !== 'owner' || viewer === 'owner');
-    const summary = !at ? archived ? U.offlineCardText() : U.waitMissing(read?.nextAt, d.text, read?.readFailed)
+    const summary = !at ? archived ? U.offlineCardText() : d.text && d.text !== '没有记录' ? d.text : U.waitMissing(read?.nextAt, '', read?.readFailed)
       : old ? `上次诊断：${at}${rows.length ? '' : '，当时没有记下停采原因'}。${!archived && recentlyRan ? '最近一轮有采集记录。' : ''}`
       : `${at} 的诊断：${d.text || '没有记下停采原因'}`;
     return `<h3 class="use-two__k">采集停下的原因</h3><p class="use-note">${U.esc(summary)}</p>${rows.map(r => `<p class="use-note">${r.evidence === 'possible' ? '可能：' : old ? '当时记录：' : '记录条件：'}${U.esc(r.text)}${r.action ? `<br>${U.esc(r.action)}` : ''}</p>`).join('')}`;

@@ -299,7 +299,7 @@
     const more = left ? `<div class="su-foot"><button class="more su-pill" type="button" data-more-changes${loading.has('changes') ? ' disabled aria-busy="true"' : ''}>${loading.has('changes') ? U.busyHtml() : pill(changesFailed ? '重试下一页' : left > 25 ? `再看 25 条（还有 ${left} 条）` : `再看剩下 ${left} 条`)}</button></div>` : '';
     const sub = `<p class="su-sub">${valid(started) ? `从 ${esc(stamp(started))} 起记 · ` : ''}只记新加、删掉、启用、停用，时刻是发现的时候。</p>`;
     U.html(box, sub + (items.length ? `<div class="su-changes">${rows}${left ? '' : start}</div>${more}`
-      : `<div class="su-changes">${start}</div>${say(valid(started) ? '开始记以后还没发现变化。' : s ? missing('changes') : WAIT)}`));
+      : `<div class="su-changes">${start}</div>${say(valid(started) ? '开始记以后还没发现变化。' : d.total === 0 && !d.next && d.q !== 'unknown' ? '没有变化记录。' : s ? missing('changes') : WAIT)}`));
   }
   $('changes-box').addEventListener('click', async e => {
     if (!e.target.closest('[data-more-changes]')) return;
