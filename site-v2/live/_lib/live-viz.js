@@ -1661,13 +1661,25 @@
         if (tag === 'select') { el.style.appearance = 'none'; el.style.whiteSpace = 'nowrap'; }
         return el;
       };
-      const ruler = pill('button'), selectRuler = pill('select'), clusters = [];
-      selectRuler.add(new Option(''));
-      events.append(ruler, selectRuler);
+      const clusters = [], rulers = new Map(), batch = document.createDocumentFragment();
+      const measurePill = (tag, text) => {
+        const key = tag + text;
+        if (rulers.has(key)) return;
+        const el = pill(tag);
+        if (tag === 'button') el.textContent = text; else el.add(new Option(text));
+        rulers.set(key, el);
+        batch.append(el);
+      };
+      // 批量量好原来的按钮和下拉框，聚合每次只取宽度，不再逐颗触发排版。
+      for (let i = 0; i < hits.length; i++) {
+        measurePill('button', label(i, i));
+        if (i > 0) measurePill('select', label(0, i));
+      }
+      events.append(batch);
+      const sizes = new Map(Array.from(rulers, ([key, el]) => [key, Math.ceil(el.getBoundingClientRect().width)]));
+      events.replaceChildren();
       const place = (first, last) => {
-        const text = label(first, last), single = first === last;
-        if (single) ruler.textContent = text; else selectRuler.options[0].text = text;
-        const size = Math.ceil((single ? ruler : selectRuler).getBoundingClientRect().width);
+        const size = sizes.get((first === last ? 'button' : 'select') + label(first, last));
         const center = (x(hits[first].t) + x(hits[last].t)) * width / 200;
         return { first, last, size, left: Math.max(0, Math.min(center - size / 2, width - size)) };
       };
@@ -1676,8 +1688,6 @@
         while (clusters.length && clusters.at(-1).left + clusters.at(-1).size + 4 > group.left) group = place(clusters.pop().first, i);
         clusters.push(group);
       }
-      ruler.remove();
-      selectRuler.remove();
       const pick = m => opts.sync?.mark(m.t, detail(m));
       for (const { first, last, size, left } of clusters) {
         const single = first === last, el = pill(single ? 'button' : 'select');
@@ -1755,8 +1765,9 @@
     }
 
     return {
-      set(next) {
+      set(next, nextMarks = marks) {
         payload = next;
+        marks = nextMarks;
         const list = (next?.series || []).filter((s) => !s.from && s.kind !== 'states' && !(opts.skip?.(s)) && s.points?.some((p) => p[1] != null));
         if (!list.length) { span = null; build([]); rowsEl.innerHTML = `<p class="vz-wait">${emptyText(next ? '这段时间没有读数' : window.LiveUI.collectionText())}</p>`; shape = ''; me.point(null); drawAxis(); drawMarks(); return; }
         const order = opts.order || [];

@@ -820,6 +820,10 @@
 
     return {
       set(next) {
+        if (next?.fromFallback && next === payload && data) {
+          readout(hover);
+          return true;
+        }
         payload = next;
         const had = render(false);
         if (data) {
