@@ -1,7 +1,7 @@
 const prefix = '/computer-access/live/v1/';
 const origins = new Set(['https://wly0829.cn', 'https://www.wly0829.cn']);
 const OSS_FALLBACK_URL = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
-const VISITOR_CONTENT = new URL('visitor-content/', OSS_FALLBACK_URL).href;
+const VISITOR_CONTENT = OSS_FALLBACK_URL.replace(/fallback\.json$/, 'visitor-content/');
 const VISITOR_AT = 'X-Live-Visitor-Content-At';
 const VISITOR_GENERATION = 'X-Live-Visitor-Content-Generation';
 const MAX_VISITOR_AGE = 15 * 60_000;
@@ -67,18 +67,25 @@ async function cloudSnapshot(resource) {
 }
 
 function visitorRoute(url) {
-  const resource = url.pathname.slice(prefix.length), query = new URLSearchParams(url.search);
+  const resource = url.pathname.slice(prefix.length);
   if (['screen', 'access', 'connect', 'status', 'authorization', 'ai-messages'].includes(resource.split('/')[0]) ||
       /^(?:items|tasks|chats|reports|ledger)\//.test(resource) && resource !== 'items/closed' ||
-      resource.startsWith('automation/') && resource !== 'automation/runs' && !/^automation\/types\/[a-z][a-z0-9-]*$/.test(resource) ||
-      resource === 'chats' && (query.get('window') === '30d' || ['done', 'archived'].includes(query.get('state'))) ||
+      resource.startsWith('automation/') && resource !== 'automation/runs' && !/^automation\/types\/[a-z][a-z0-9-]*$/.test(resource)) return null;
+  // Omit URLSearchParams iteration and sort: the origin path only needs its string form.
+  const query = new Map(), decode = value => decodeURIComponent(value.replace(/\+/g, ' '));
+  for (const item of String(url.searchParams).split('&')) {
+    if (!item) continue;
+    const split = item.indexOf('='), key = decode(split < 0 ? item : item.slice(0, split));
+    if (key === 'refresh' || key === 'opened') continue;
+    if (query.has(key) || !['group', 'range', 'days', 'target', 'scope', 'view', 'window', 'status',
+      'state', 'limit', 'project', 'cursor', 'category', 'exclude', 'exclude_check_only'].includes(key)) return null;
+    query.set(key, split < 0 ? '' : decode(item.slice(split + 1)));
+  }
+  if (resource === 'chats' && (query.get('window') === '30d' || ['done', 'archived'].includes(query.get('state'))) ||
       resource === 'ledger' && query.has('before')) return null;
-  query.delete('refresh'); query.delete('opened');
-  if (new Set(query.keys()).size !== [...query].length) return null;
-  for (const key of query.keys()) if (!['group', 'range', 'days', 'target', 'scope', 'view', 'window', 'status',
-    'state', 'limit', 'project', 'cursor', 'category', 'exclude', 'exclude_check_only'].includes(key)) return null;
-  query.sort();
-  const q = String(query).replace(/%7E/g, '~').replace(/\*/g, '%2A');
+  const encode = value => encodeURIComponent(value).replace(/%20/g, '+')
+    .replace(/[!'()*]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
+  const q = Array.from(query.keys()).sort().map(key => encode(key) + '=' + encode(query.get(key))).join('&');
   return resource + (q ? '?' + q : '');
 }
 
@@ -176,8 +183,12 @@ export default async function onRequest({request, env = {}}) {
   if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
   if (!['GET', 'HEAD'].includes(request.method)) return fail('method', '只接受读取', 405);
   if (!old && !request.headers.has('X-Cockpit-Device')) {
-    const visitor = await visitorReadout(request, url, headers, instant);
-    if (visitor) return visitor;
+    try {
+      const visitor = await visitorReadout(request, url, new Headers(Array.from(headers.entries())), instant);
+      if (visitor) return visitor;
+    } catch (error) {
+      console.warn('visitor_readout_unavailable', error?.name);
+    }
   }
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), old ? 6000 : 22000);
   let connection = 'unreachable';
