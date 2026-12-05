@@ -314,7 +314,7 @@
     document.querySelector('.chat-lower').after(done);
     const disclosure = done.querySelector('details'), summary = disclosure.querySelector('summary');
     const range = disclosure.querySelector('[data-since]'), list = disclosure.querySelector('ul');
-    // 读不到时只写“这块暂时读不到”“这块没存下来”，不在小标题底下把“近 30 天 · 做完的对话”再写一遍（主控 11-26 06:15 看 r83 时记）
+    // 读不到时写共用状态，不在小标题底下把“近 30 天 · 做完的对话”再写一遍。
     const error = done.querySelector('[data-error]'), doneRead = U.reading(error, { ghost: '' });
     const waiting = document.createElement('span');
     waiting.innerHTML = U.waitCell(U.waitWord);
@@ -333,7 +333,8 @@
         done.hidden = false;
         // 没存下来时卡里只留雾里那行标题和一句话，可展开的小标题先收起，不把“近 30 天 · 做完的对话”写两遍（r83 返修）
         disclosure.hidden = state.phase === 'gone';
-        doneRead.set({ ...state, phase: state.phase === 'gone' ? 'gone' : 'none' });
+        if (state.phase === 'gone') doneRead.set({ ...state, phase: 'gone' });
+        else { doneRead.done(false); U.html(error, `<p class="row__sub">${U.waitMissingHtml(state.nextAt, '', state.readFailed)}</p>`); }
       } else if (Array.isArray(state.data?.items)) { disclosure.hidden = false; doneRead.done(false); }
     }
     const live = window.Live, query = { limit: 20, window: '30d' };
@@ -375,6 +376,7 @@
       if (history.items.length > batch.shown) { batch.shown += query.limit; drawHistory(); return; }
       if (cursor == null || live.offline()) return;
       batch.pending = true;
+      pageError.hidden = false; U.html(pageError, U.waitLine(U.waitWord, '下一批对话'));
       try {
         const r = await live.get('chats', { ...query, cursor });
         if (!disclosure.open || batch !== paging || live.viewerKind() !== kind || r.meta?.viewer?.kind !== kind) return;
@@ -390,10 +392,10 @@
           pageError.hidden = true;
           drawHistory();
         } else {
-          pageError.textContent = '这块暂时读不到';
+          U.html(pageError, `${U.waitMissingHtml(null, '', true)}，往下翻再试。`);
           pageError.hidden = false;
         }
-      } finally { batch.pending = false; }
+      } finally { batch.pending = false; if (pageError.querySelector('.wait')) pageError.hidden = true; }
     }
     let lastScroll = window.scrollY;
     window.addEventListener('scroll', () => {

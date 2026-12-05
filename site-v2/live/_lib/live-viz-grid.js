@@ -94,13 +94,13 @@
   function backupCounts(sets) {
     return Object.fromEntries(['complete', 'gap', 'waiting', 'stale', 'local_copy_no_cloud', 'single', 'unknown'].map(k => [k, sets.filter(s => protection(s) === k).length]));
   }
-  function backupTotals(sets, summary = {}) {
+  function backupTotals(sets, summary = {}, nextAt) {
     const latest = key => sets.map(s => s[key]?.content_at).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) || null;
     const clouds = sets.filter(s => s.drive && s.drive.required !== false).map(s => s.drive), keys = ['sent', 'total', 'waiting', 'failed', 'stable'];
     const sum = key => { const values = clouds.map(c => c[key]).filter(n => n != null); return values.length ? values.reduce((a, n) => a + n, 0) : null; };
     const drive = Object.fromEntries(keys.map(k => [k, summary.drive?.[k] ?? sum(k)]));
     drive.partial = keys.filter(k => partial(summary.drive, k) || clouds.some(c => c[k] == null || partial(c, k)));
-    drive.q = drive.partial.length ? 'partial' : 'ok'; drive.gap = summary.drive?.gap || (drive.partial.length ? sets.filter(s => s.drive?.required !== false && keys.some(k => s.drive?.[k] == null)).map(s => s.name || s.id).join('、') + U.collectionText("的云端份数") : '');
+    drive.q = drive.partial.length ? 'partial' : 'ok'; drive.gap = summary.drive?.gap || (drive.partial.length ? sets.filter(s => s.drive?.required !== false && keys.some(k => s.drive?.[k] == null)).map(s => s.name || s.id).join('、') + "的云端份数：" + U.waitMissing(nextAt) : '');
     const unread = sets.filter(s => s.drive?.required !== false && keys.some(k => s.drive?.[k] == null)); if (unread.length && unread.every(s => s.drive?.state === 'missing')) drive.gap = unread.map(s => `${s.name || s.id}云端还没有`).join('；');
     drive.unaccounted = !drive.partial.length && drive.sent != null && drive.total != null ? Math.max(0, drive.total - drive.sent - ['waiting', 'failed', 'stable'].reduce((n, k) => n + (drive[k] ?? 0), 0)) : null;
     const out = { drive };

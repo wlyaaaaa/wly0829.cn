@@ -34,11 +34,11 @@
     const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(1), name: document.title.split(' · ')[0] });
     const params = new URLSearchParams(location.search);
     const route = (p) => p + (params.has('fixture') ? `${p.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
-    let data = null, at = null, link = null, lit = false, offline = false;
+    let data = null, at = null, read = null, link = null, lit = false, offline = false;
     const needsPc = () => document.querySelectorAll('[data-gf]').forEach((a) => a.setAttribute('data-needs-pc', ''));
     const draw = () => {
       board?.blocks(data, BLOCKS[resource.split('/')[1]], offline);
-      const d = window.LiveViz.blockData(data, offline); render(d, { at });
+      const d = window.LiveViz.blockData(data, offline); render(d, { at, nextAt: read?.nextAt, readFailed: read?.readFailed });
       if (board) board.data(combine ? combine(d) : merge(d, [])); needsPc();
       part('note').querySelectorAll('[data-why]').forEach(note => note.remove());
       const state = U.status(statusData(d));
@@ -66,7 +66,7 @@
     window.Live.watch(resource, null, {
       phase(s) { if (s.data == null) { heroRead.set(s); board?.phase(s); } },
       data(d, meta) {
-        data = d; at = meta.at; ready = d != null;
+        data = d; at = meta.at; read = meta; ready = d != null;
         U.html(part('head'), U.head(d?.text || (U.offline?.() ? document.title.split(' · ')[0] : U.collectionText('', d)), { lamp: false }));
         const notes = [].concat(d?.note || []).filter(Boolean);
         part('note').hidden = !notes.length;

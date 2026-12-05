@@ -27,7 +27,7 @@ window.LegacyAutomation = function (bar) {
   const readings = new Map();
   const retained = (value, at) => at
     ? `<span class="automation-gap">${value}<small>（<span class="live-unit">${esc(U.time(at))}</span><wbr> 的数）</small></span>` : value;
-  function cell(key, current, at = shownAt, empty = '—') {
+  function cell(key, current, at = shownAt, empty = rosterGap('', false)) {
     const [value, previousAt] = P.reading(readings, key, current, at);
     return value == null ? empty : retained(value, previousAt);
   }
@@ -97,12 +97,17 @@ window.LegacyAutomation = function (bar) {
     const day = bjDay(clock());
     const [next, previousNextAt] = pickup ? [] : nextReading(`task:${t.id}:next`, t, shownAt);
     const cells = pickup ? [read('trigger', field(trigger, '触发条件')), read(`today:${day}`, todayText, t.runs_at), read('recent', recent, t.runs_at)]
-      : [read('provider', provider(t)), read('schedule', field(t.schedule, '调度')), next ? retained(next, previousNextAt) : '—'];
+      : [read('provider', provider(t)), read('schedule', field(t.schedule, '调度')), next ? retained(next, previousNextAt) : rosterGap('下次时间', false)];
     const href = route('/live/task/', { id: t.id });
     // 两版同一套按钮（本人禁令 11-24 14:16）：访客也摆“问情况”，点了由共用拦截弹可信设备说明框
     const actions = U.actions(t, [{ kind: 'copy', label: '问情况', intent: 'ask' }]);
     const state = pickup ? last?.result : { running: 'running', failed: 'failed', warn: 'warn' }[t.state] || t.last?.result;
     return { key: t.id, cls: 'row row--flat lb-row', html: `<span class="lb-row__lamp">${dot(state, true)}</span><div class="lb-cell lb-cell--name"><a class="row__title" href="${esc(href)}">${P.keepRowWords(title)}</a></div>${cells.map(value => `<p class="lb-cell">${P.keepRowWords(value)}</p>`).join('')}<div class="row__acts">${actions}</div>` };
+  }
+  function rosterGap(name, waiting) {
+    if (connection?.offline) return '这块没存下来，连上后补上。';
+    if (waiting && !connection?.readFailed) return U.waitCell(U.waitWord, name);
+    return U.waitMissingHtml(connection?.nextAt, '', connection?.readFailed);
   }
   function renderSummary(all, planned, known, waiting, rosterAt) {
     const activity = packet?.automation_activity, historical = activity?.recent;
@@ -123,7 +128,7 @@ window.LegacyAutomation = function (bar) {
         }) : name;
       return {
         key: `${t.id}:${at}`, cls: 'row row--flat automation-run',
-        html: `<time datetime="${esc(at)}">${time(at)}</time><a href="${esc(route('/live/task/', { id: t.id }))}">${field(title, '任务名', 'title') || '—'}</a><span class="automation-result">${result(run) || '—'}</span>${dot(run.result)}`,
+        html: `<time datetime="${esc(at)}">${time(at)}</time><a href="${esc(route('/live/task/', { id: t.id }))}">${field(title, '任务名', 'title') || rosterGap('任务名', false)}</a><span class="automation-result">${result(run) || rosterGap('运行结果', false)}</span>${dot(run.result)}`,
       };
     }), { animate: false });
     const reads = all.map(today), partial = known.some(g => !count(g?.total)) || !!packet?.next
@@ -145,10 +150,10 @@ window.LegacyAutomation = function (bar) {
         : P.reading(readings, keys[i], values[i], i === 1 ? runAt : rosterAt);
       const dated = i === 3 && !previousAt && value?.includes(' ');
       const text = dated ? value.split(' ').map(part => `<span class="live-unit">${part}</span>`).join(' ') : value;
-      return `<div><dt>${P.keepWords(label)}</dt><dd class="${value == null || previousAt ? 'is-word' : dated ? 'is-dated' : ''}">${text == null ? waiting ? U.waitCell(U.waitWord, label) : '—' : retained(text, previousAt)}</dd></div>`;
+      return `<div><dt>${P.keepWords(label)}</dt><dd class="${value == null || previousAt ? 'is-word' : dated ? 'is-dated' : ''}">${text == null ? rosterGap(label, waiting) : retained(text, previousAt)}</dd></div>`;
     }).join(''));
     const note = previousRecentAt ? P.readingNote(previousRecentAt)
-      : !display?.length ? waiting ? U.waitCell(U.waitWord, '开工记录') : knownRecent ? '这段时间 AI 没有自己开工。' : '这段时间还没有可确认的开工记录。'
+      : !display?.length ? knownRecent ? '这段时间 AI 没有自己开工。' : rosterGap('开工记录', waiting)
         : (activity ? activity.today_runs_q === 'partial' : partial) ? '按已读到的开工时间排列。' : '';
     const readFrom = activity?.first_read_at, readTo = activity?.at;
     const readNote = !previousRecentAt && time(readTo) && `开工回执读于 ${time(readFrom) && readFrom !== readTo ? `${time(readFrom)} 至 ` : ''}${time(readTo)}`;
@@ -167,7 +172,7 @@ window.LegacyAutomation = function (bar) {
     const issue = valid && !rosterTime && (packet?.q === 'stale' || packet?.gray_reason === 'stale') ? '清单暂未更新' : '';
     const message = connection?.publicPaused || connection?.offline ? esc(connection.text)
       : old && rosterTime ? `${rosterTime} 的清单` : valid ? rosterTime ? `清单截至 ${rosterTime}` : issue
-        : waiting ? U.waitCell(P.retrying(connection) ? U.againWord : U.waitWord, '自动任务清单') : '';
+        : rosterGap('自动任务清单', waiting);
     U.html($('notice'), message); $('notice').hidden = !message;
     const schedules = scope.filter(t => t.automation_group === 'ai-schedule');
     const planned = schedules.filter(scheduledAgain)
@@ -187,7 +192,7 @@ window.LegacyAutomation = function (bar) {
       U.html(card.sub, [intro, gap].filter(Boolean).join(' · '));
       const limit = pickup || !U.shouldFold(shown.length - 4) ? shown.length : 4, remaining = shown.length - limit;
       U.list(card.main, shown.length ? shown.slice(0, limit).map(t => row(t, pickup)) : [{ key: 'empty', cls: 'row lb-row--empty automation-note',
-        html: waiting ? U.waitCell(U.waitWord, name) : n === 0 ? '这组没有任务' : query && count(n) ? '没有符合筛选的任务' : '—' }]);
+        html: n === 0 ? '这组没有任务' : query && count(n) ? '没有符合筛选的任务' : rosterGap(name, waiting) }]);
       U.list(card.rest, shown.slice(limit).map(t => row(t, pickup)));
       U.html(card.more, `<span class="lb-more__open">展开（还有 ${remaining} 项）</span><span class="lb-more__shut">收起</span> <span class="more__chev">›</span>`);
       card.more.hidden = !remaining;
@@ -199,6 +204,7 @@ window.LegacyAutomation = function (bar) {
     data(data, meta) {
       const kind = meta.viewer?.kind || 'public';
       if (kind !== viewer || meta.withdrawn || meta.publicationRevoked) readings.clear();
+      if (kind === viewer && packet?.groups?.length && !data?.groups?.length && !meta.withdrawn && !meta.publicationRevoked) return;
       packet = data; shownAt = data?.roster_at ?? data?.source_at ?? data?.at ?? meta.at; viewer = kind; render();
     },
     link(state) { connection = state; bar?.set(state); L.offline(state.offline); render(); },

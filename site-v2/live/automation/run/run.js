@@ -587,7 +587,7 @@
     const news = R.ticker(board?.data, others?.rows?.length ? others.rows : siblings?.rows || null, viewer);
     page.tick.set(news, { off: !!board?.offline || !d, state: board?.offline ? board : state });
     if (!category || !id) { T.paint(page.root, '<p class="tp-placeholder" role="status">网址里没写是哪一轮。</p>'); return; }
-    if (!d) { T.paint(page.root, T.placeholder(null, '这一轮')); return; }
+    if (!d) { T.paint(page.root, T.placeholder(state, '这一轮')); return; }
     const r = R.detail(d, viewer);
     watchChat(r.who?.program ? {} : r.conversation);
     // 压缩次数和顶层页同一个画法（draw10.detail 挂在卡头信息后面）；整块重画时留住展开没有

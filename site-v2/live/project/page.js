@@ -84,9 +84,8 @@
     return `${path}${path.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}${hash ? `#${hash}` : ''}`;
   };
   const enc = encodeURIComponent;
-  const { readingHtml, retryStatus } = window.ProjectAdditions;
-  const missingText = state => window.ProjectAdditions?.readingStatus(state) || '待补读数';
-  const missingMetric = (m = {}) => m.q === 'warming' ? U.waitWord : m.read_error && m.refresh_seconds > 0 ? U.againWord : '待补读数';
+  const { missing, setMainRead, readingHtml, readingLine, readingStatus: missingText, retryStatus } = window.ProjectAdditions;
+  const missingMetric = (m = {}) => m.q === 'warming' ? U.waitWord : m.read_error && m.refresh_seconds > 0 && m.nextAt ? U.againWord : missing(U.fieldText(m.unknown_text || m.gap, projectViewer), m.nextAt ? { nextAt: m.nextAt, readFailed: !!m.read_error } : undefined);
   const metricMissingHtml = (m, text = missingMetric(m)) => readingHtml(text === U.againWord ? retryStatus(m.nextAt) : text);
   function projectStatus(row, options) {
     if (['gray', 'off'].includes(row.level) && !row.why && !row.stale_text) {
@@ -389,9 +388,12 @@
     const whole = projectViewer === 'owner' && U.visitorWholeHidden(it, ['$']);
     const wholeTag = whole && !quiet ? U.visitorHiddenMark(it, '这份成品', projectViewer, { keys: ['$'] }) : '';
     const nameTag = !name || quiet || nameHidden ? '' : wholeTag || U.visitorLabel(it, ['$', 'title', 'recent_title'], '这份成品的名称', projectViewer) || (renamed ? U.visitorRewrittenTag('这份成品的名称', '', projectViewer) : '');
-    const changes = canShorten && Array.isArray(it.changes) && it.changes.length ? it.changes : display !== title ? [typeof title === 'string' ? title.replace(/([。！？])\s*；/g, '$1') : title] : [];
+    const explanation = titleVisible && !custom?.artifactTitles ? it.recent_detail || '' : '';
+    const explanationText = U.fieldText(explanation, projectViewer).trim();
+    const allChanges = canShorten && Array.isArray(it.changes) && it.changes.length ? it.changes : display !== title ? [typeof title === 'string' ? title.replace(/([。！？])\s*；/g, '$1') : title] : [];
+    const changes = explanationText ? allChanges.filter(change => U.fieldText(change, projectViewer).trim() !== explanationText) : allChanges;
     const changeItems = changes.map(change => `<p class="row__sub">${keepWords(text(change), false, true)}</p>`).join('');
-    const details = artifactVersion ? changeItems : changes.length ? `<details><summary class="live-disclosure">查看改动${Number.isFinite(it.change_count) ? `（${num(it.change_count)} 条）` : ''}</summary>${changeItems}</details>` : '';
+    const details = artifactVersion ? changeItems : changes.length ? `<details><summary class="live-disclosure">查看改动${Number.isFinite(it.change_count) ? `（${num(changes.length)} 条）` : ''}</summary>${changeItems}</details>` : '';
     const webLink = artifact => artifact.web_open || (typeof artifact.open === 'string' ? { href: artifact.open, label: '打开成品' } : null);
     const projected = projectViewer === 'owner' && !it.open && !it.web_open && additions.publicArtifacts?.find(item =>
       item.kind === it.kind && item.title === it.title && item.at === it.at);
@@ -411,8 +413,6 @@
     const noteLine = !artifactVersion && openNote && projectViewer === 'public' ? `<p class="row__sub">${esc(openNote)}</p>` : '';
     const canOpen = projectViewer === 'owner' && target && (typeof target.href === 'string' || !!target.href?.target && !!target.href?.item_id);
     const note = canOpen ? '' : marker(it, projectViewer, it.hidden_what || '产物文件');
-    // 没写说明就不写这一行（原来的兜底句“这项成品已有登记，内容说明待补充。”两版读着都像没写）
-    const explanation = titleVisible && !custom?.artifactTitles ? it.recent_detail || '' : '';
     const solution = canShorten && typeof it.solves === 'string' ? it.summary_zh || it.solves : it.solves;
     const distinctSolution = ![explanation, ...changes].some(value =>
       U.fieldText(value, projectViewer).trim() === U.fieldText(solution, projectViewer).trim());
@@ -558,7 +558,7 @@
     U.list(b.rest, [...all.slice(0, n), ...(open && !left ? unread : [])], { animate });
     b.box.classList.toggle('is-open', open); b.box.inert = !open; b.box.setAttribute('aria-hidden', String(!open));
     b.more.setAttribute('aria-expanded', String(open && !left));
-    const closed = [left && `展开（还有 ${num(left)} 条）`, !left && !open && !U.offline?.() && unread.length && '其余项目待补读数'].filter(Boolean).join(' · ');
+    const closed = [left && `展开（还有 ${num(left)} 条）`, !left && !open && !U.offline?.() && unread.length && esc(missing('其余项目待补读数'))].filter(Boolean).join(' · ');
     U.html(b.more, `${closed || '收起'} <span class="more__chev">›</span>`);
   }
   const blocks = new Map();
@@ -1025,7 +1025,7 @@
       while (artifactVersion && arts?.next && !arts.items?.some(versionHit)) {
         const cursor = arts.next;
         await loadArtifacts(b);
-        if (arts?.next === cursor) { b.versionFailed ||= '待补读数'; renderBoard(false); break; }
+        if (arts?.next === cursor) { b.versionFailed ||= missingText(artsState); renderBoard(false); break; }
       }
     } finally { b.versionRead = false; }
   }
@@ -1302,13 +1302,13 @@
           const kind = isMore(s) ? 'kv' : 'figs';
           const b = block(s.id, kind), missing = !intro && !metrics.some(hasValue) && !s.hidden && !s.hidden_text;
           b.group = s.id; b.quiet = false;
-          if (missing) { if (!arrays.length && !s.items) { fill(b, { label: '', rows: [], emptyHtml: readingHtml(missingText()) }, animate); b.quiet = true; into.push(b); } } else {
+          if (missing) { if (!arrays.length && !s.items) { fill(b, { label: '', rows: [], emptyHtml: readingHtml(window.ProjectAdditions.missing(U.fieldText(s.gap || s.text, projectViewer))) }, animate); b.quiet = true; into.push(b); } } else {
           // 卡里“最后一次发生”那一句有一句占了这张卡一半以上（至少两项），就只在卡底写一次；别的句子和不够一半的跟在各项下面，免得卡底一句被当成整张卡的
           const said = new Map(); for (const m of metrics) if (m.moment) said.set(m.moment, (said.get(m.moment) || 0) + 1);
           const [common = '', times = 0] = [...said].sort((a, b) => b[1] - a[1])[0] || [], moment = times > 1 && times * 2 > metrics.length ? common : '';
           const rows = metrics.map(m => moment && m.moment === moment ? { ...m, moment_shared: true } : m).map(kind === 'kv' ? kvRow : figRow);
           if (intro) rows.splice(Math.min(rows.length, SHOW.figs - 1), 0, readings.introRow(intro, metricHref(intro)));
-          fill(b, { label: s.label || '', about, explain, rows, note: '', hidden: s.items ? 0 : s.hidden, hiddenWhat: s.hidden_what, hiddenText: s.items ? '' : s.hidden_text, empty: s.text || '待补读数', moment }, animate);
+          fill(b, { label: s.label || '', about, explain, rows, note: '', hidden: s.items ? 0 : s.hidden, hiddenWhat: s.hidden_what, hiddenText: s.items ? '' : s.hidden_text, empty: window.ProjectAdditions.missing(U.fieldText(s.text || s.gap, projectViewer)), moment }, animate);
           into.push(b); headed = true; }
         }
         // 这一段只有逐项清单或图：卡头单独一块，写段名和那一句
@@ -1365,7 +1365,7 @@
         const cutoffTime = Date.parse(cutoff?.length === 10 ? `${cutoff}T23:59:59+08:00` : cutoff);
         const beyondCutoff = !loadedItems.length && cutoffTime < start;
         const artStatus = !artsState && proj.artifacts ? U.waitWord : missingText(artsState);
-        const recentEmpty = beyondCutoff ? '待补读数' : '这段时间没有新成品';
+        const recentEmpty = beyondCutoff ? missing(U.fieldText(arts?.gap, projectViewer), artsState) : '这段时间没有新成品';
         const empty = arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? artStatus : versionMore ? U.waitWord
           : artifactVersion ? b.versionFailed || '这版没有改动记录' : artifactRange === 'all' ? '还没有产物' : recentEmpty;
         const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : empty && readingHtml(empty, v => U.fieldHtml(metricText(v)));
@@ -1564,7 +1564,7 @@
     if (c.q === 'partial' && c.gap) out.push(`<small class="pj-strip-note pj-count-gap">${esc(c.gap)}</small>`);
     // 冻结的项目不再采名下任务、技能，不写“还在采集”
     const missing = ['tasks', 'skills'].filter(k => k in c && c[k] == null);
-    if (missing.length && !U.offline?.() && d.phase !== 'archived' && d.state !== 'frozen') out.push(`<small class="pj-strip-note pj-links-note">${missing.length === 2 ? '名下任务、技能待补读数' : `名下${missing[0] === 'tasks' ? '任务' : '技能'}待补读数`}</small>`);
+    if (missing.length && !U.offline?.() && d.phase !== 'archived' && d.state !== 'frozen') out.push(`<small class="pj-strip-note pj-links-note">${esc(window.ProjectAdditions.missing(missing.length === 2 ? '名下任务、技能待补读数' : `名下${missing[0] === 'tasks' ? '任务' : '技能'}待补读数`))}</small>`);
     return out.join('');
   }
   // 那一条里不点的几格：代表数、近 7 天影响改动；有多大放在最后
@@ -1647,11 +1647,11 @@
     const note = text => `<small class="pj-strip-note">${text}</small>`;
     if (a === undefined) return note(readingHtml());
     if (a === false) return custom?.quietCommitRetry && projectViewer === 'public' ? '' : note(readingHtml(retryStatus(activityRetryAt)));
-    if (!a) return id === 'agents' ? note('待补读数') : '';
+    if (!a) return id === 'agents' ? note(esc(missing())) : '';
     if (!a.commits.length) return '';
     const vals = a.commits.map(n => (typeof n === 'number' && Number.isFinite(n) ? n : null));
     const known = vals.filter(n => n != null), total = known.reduce((s, n) => s + n, 0);
-    if (!known.length) return id === 'pcconfig' && projectViewer === 'public' ? '' : note('待补读数');
+    if (!known.length) return id === 'pcconfig' && projectViewer === 'public' ? '' : note(esc(missing()));
     const cutoff = a.old && a.at ? note(`数据截至 ${esc(dayStamp(a.at))}`) : '';
     if (!total && (proj?.phase === 'archived' || proj?.state === 'frozen')) return '';
     const unknown = known.length < vals.length || a.partial === true || a.q === 'partial';
@@ -1751,18 +1751,18 @@
     part('about').hidden = !line; U.html(part('about'), line);
     // 详情补充提交内容、计数说明及缺口，已有读数留在读数条。
     // 提交时刻页头那行已写，这里只写这次改了什么
-    const changed = !ch ? U.offline?.() ? '' : `<span class="pj-none">待补读数</span>` : ch.text && !/^这次改动没有说明记录[。]?$/.test(U.fieldText(ch.text, projectViewer)) ? `<span>${U.fieldHtml(restricted(ch) ? ch : ch.text, { name: '提交说明', kind: projectViewer })}</span>` : '';
+    const changed = !ch ? U.offline?.() ? '' : `<span class="pj-none">${esc(window.ProjectAdditions.missing())}</span>` : ch.text && !/^这次改动没有说明记录[。]?$/.test(U.fieldText(ch.text, projectViewer)) ? `<span>${U.fieldHtml(restricted(ch) ? ch : ch.text, { name: '提交说明', kind: projectViewer })}</span>` : '';
     // 一行字里同一字号，代码先写字数、再写行数；没量字数的只写行数
     const codeText = !size ? '' : Number.isFinite(size.code_chars) ? `代码 ${[big(size.code_chars, '字'), big(size.code_lines, '行')].filter(Boolean).join('、')}` : size.code_lines != null ? `代码 ${big(size.code_lines, '行')}` : '';
     const sizeText = size && (size.text || [size.docs_chars != null && `文档 ${big(size.docs_chars, '字')}`, codeText].filter(Boolean).join(' · '));
-    const sized = !size ? U.offline?.() ? '' : `<span class="pj-none">待补读数</span>`
-      : `${esc(sizeText || '待补读数')}${size.at ? `<small>${esc(U.offline?.() || isStale(size) ? staleText(size, size.at) : size.moment || `${shortDate(size.at)} 取的`)}</small>` : ''}`;
+    const sized = !size ? U.offline?.() ? '' : `<span class="pj-none">${esc(window.ProjectAdditions.missing())}</span>`
+      : `${esc(sizeText || window.ProjectAdditions.missing())}${size.at ? `<small>${esc(U.offline?.() || isStale(size) ? staleText(size, size.at) : size.moment || `${shortDate(size.at)} 取的`)}</small>` : ''}`;
     part('facts').hidden = false;
     // 后台没给近 7 天改动数、而最近一次提交在 7 天以前：近 7 天就是 0 次
     const quiet = d.changes7 == null && Number.isFinite(Date.parse(ch?.at)) && (Date.parse(d.at || at) || Date.now()) - Date.parse(ch.at) > 7 * 86400000;
     // 后台说了为什么没数（changes7_gap）就只写原因，不再前面摆“没有记录”；数没核全（changes7_complete 为 false）写“至少”
     // 次数已在页头下那一条的“近 7 天影响改动”格里，这里不再写一遍，只留口径和缺口
-    const changes = [d.changes7 == null ? quiet ? '近 7 天 0 次' : d.changes7_gap ? null : '待补读数' : null, d.changes7_missing_note > 0 && `另有 ${num(d.changes7_missing_note)} 次提交没有填写变化说明`, !d.changes7_stale && d.changes7_at && `数据截至 ${dayStamp(d.changes7_at)}`, d.changes7_gap].filter(v => v !== false && v != null && v !== '').map(v => U.fieldHtml(v, { name: '近 7 天影响改动数', kind: projectViewer })).map((h, i) => /^数据截至 /.test(h) ? `${i ? ' ' : ''}<span class="pj-no-split">${i ? '· ' : ''}${h}</span>` : `${i ? ' · ' : ''}${h}`).join('');
+    const changes = [d.changes7 == null ? quiet ? '近 7 天 0 次' : window.ProjectAdditions.missing(U.fieldText(d.changes7_gap, projectViewer)) : null, d.changes7_missing_note > 0 && `另有 ${num(d.changes7_missing_note)} 次提交没有填写变化说明`, !d.changes7_stale && d.changes7_at && `数据截至 ${dayStamp(d.changes7_at)}`, d.changes7 != null && d.changes7_gap].filter(v => v !== false && v != null && v !== '').map(v => U.fieldHtml(v, { name: '近 7 天影响改动数', kind: projectViewer })).map((h, i) => /^数据截至 /.test(h) ? `${i ? ' ' : ''}<span class="pj-no-split">${i ? '· ' : ''}${h}</span>` : `${i ? ' · ' : ''}${h}`).join('');
     const impactNote = !window.ProjectAdditions?.personalDetail(id) && Number.isFinite(d.changes7) && Number.isFinite(d.changes7_missing_note)
       ? '<small class="pj-impact-note">只算写明了改了什么的提交</small>' : '';
     // 读数条已画出文档、代码和“规模 截止”的，这里整行不再画；读数条没有的（冻结项目借“仓库”卡的数）照画
@@ -1779,7 +1779,7 @@
     if (cover) { cover.hidden = !d.cover; if (d.cover && cover.getAttribute('src') !== d.cover) cover.src = d.cover; }
   }
   function renderEmptyHero(text) {
-    hero.hidden = true; emptyHero.hidden = false; U.html(emptyHero, readingHtml(text));
+    hero.hidden = true; emptyHero.hidden = false; U.html(emptyHero, readingLine(text, '项目'));
     $('pj-cover')?.remove();
     U.html(part('head'), readingHtml(text, v => typeof v === 'object' ? U.fieldHtml(v) : U.head(v, { lamp: false })));
     part('about').hidden = true;
@@ -1878,6 +1878,7 @@
   }, 400);  // 数据慢时先给读数留位。
   window.Live.watch(`projects/${enc(id)}`, null, window.Live.afterReady(lookReady, {
     data(raw, meta) {
+      setMainRead(meta);
       const viewer = meta.viewer?.kind || 'public';
       if (viewer !== projectViewer || !raw) {
         audience++; changeRead++; changeEpoch++; changeRefill = 0;
@@ -1962,6 +1963,7 @@
       }
     },
     link(state) {
+      setMainRead(state);
       projectLink = state;
       if (typeof documents === 'function') documents();
       // 正文是本人版就装上文档区；暖机、连不上时由它自己等，不等项目摘要齐了才装（M1621）
