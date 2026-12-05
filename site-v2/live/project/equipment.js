@@ -149,7 +149,7 @@
     m.latest_completed || m.service_readiness);
 
     const models = value('escalated'), denominator = value('available_materials');
-    const percent = part => Number.isFinite(models?.total) && models.total > 0 ? `${(100 * part / models.total).toFixed(1)}%` : pending();
+    const percent = part => Number.isFinite(models?.total) && models.total > 0 ? `${(100 * part / models.total).toFixed(1)}%` : models?.total === 0 ? '待补读数' : pending();
     const sufficient = value('sufficient'), unsure = value('low_confidence'), unknown = value('unknown');
     const matches = [sufficient, unsure, unknown, denominator].every(Number.isFinite) && sufficient + unsure + unknown === denominator;
     card('hard', '难认的有多少', nightly,

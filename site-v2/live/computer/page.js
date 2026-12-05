@@ -483,8 +483,8 @@
       line: list == null ? '' : `近 24 小时卡过 ${Stat.text(list.length, '次', computer?.blocks?.stutters)}`,
       figures: list == null ? [] : [
         { key: 'n', label: `近 24 小时${Stat.gap(computer?.blocks?.stutters) ? ` · ${Stat.gap(computer.blocks.stutters)}` : ''}`, text: Stat.text(list.length, '次', computer?.blocks?.stutters) },
-        { key: 'long', label: '最长', text: longest ? `${longest} 秒` : list.length ? unread() : '—' },
-        { key: 'last', label: '最近一次', text: last?.at ? U.time(last.at) : list.length ? unread() : '—' },
+        { key: 'long', label: '最长', text: longest ? `${longest} 秒` : '—' },
+        { key: 'last', label: '最近一次', text: last?.at ? U.time(last.at) : '—' },
       ],
       grafana: range(grafana?.dashboards?.find((d) => /流畅/.test(d.title))?.url || grafana?.stutters),
       build: stutterChapter,

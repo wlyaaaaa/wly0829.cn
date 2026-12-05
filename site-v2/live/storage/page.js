@@ -133,7 +133,7 @@
     const withheld = K.hiddenRows(hidden, '磁盘健康记录', '磁盘名称、型号、寿命和累计写入');
     K.put($('disk-health'), [
       rows.length && `<table class="st-health"><thead><tr><th scope="col">磁盘</th><th scope="col">${diskLifeHeading}</th><th scope="col">累计写入</th></tr></thead><tbody>${rows.join('')}</tbody></table>`,
-      explain && `<p class="pj-note">${K.isPlaceholder(explain) ? esc(explain) : 'D 盘 · ' + waitMissing(null, null, explain)}</p>`,
+      explain && `<p class="pj-note">${esc(K.isPlaceholder(explain) ? explain : `D 盘 · ${explain}`)}</p>`,
       withheld && `<p class="pj-note">${esc(withheld)}</p>`,
       !rows.length && !withheld && !explain && `<p class="pj-note">${diskHealthMissing()}</p>`,
     ].filter(Boolean).join(''));

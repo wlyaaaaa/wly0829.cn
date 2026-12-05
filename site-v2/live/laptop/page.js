@@ -5,7 +5,7 @@
   page.querySelector('[data-metric="remote"] dt').style.whiteSpace = 'nowrap';
   let audience = 'public', headline = U.waitWord, readState;
   const bar = U.topbar({ ask: () => `请看实况笔记本页：${headline}。请说明目前的情况。` });
-  const unavailable = reason => readState?.offline ? U.offlineCardText() : U.waitMissing(readState?.nextAt, reason, readState?.readFailed);
+  const unavailable = reason => readState?.offline ? U.offlineCardText() : readState?.laptopOffline ? '没有留存读数' : U.waitMissing(readState?.nextAt, reason, readState?.readFailed);
   const finite = value => typeof value === 'number' && Number.isFinite(value);
   const field = (value, name) => U.fieldHtml(value ?? unavailable(), { name, kind: audience });
   const measure = (value, name, format) => field(finite(value) ? format(value) : typeof value === 'object' ? value : null, name);
@@ -182,8 +182,8 @@
   }
 
   function render(x, state = {}) {
-    readState = state;
     x = U.laptopConnection(x, state.meta?.visitorAt);
+    readState = { ...state, laptopOffline: x?.state === 'offline' };
     const updating = !state.offline && (state.warming || state.conn?.stage === 'retrying');
     const pending = !x && !state.offline && !state.readFailed && (updating || !state.phase || ['idle', 'wait', 'slow'].includes(state.phase));
     const now = Date.parse(state.now) || Date.now(), last = time(x?.at, now);

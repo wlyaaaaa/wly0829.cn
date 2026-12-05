@@ -61,9 +61,11 @@
   const humanText = text => window.LiveWait.hasAgainMark(text) ? text : sp(sp(text ?? (pcOffline() ? missing : unread())).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g, stamp).replace(/\b\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?\b/g, t => t.includes(' ') ? stamp(t.replace(' ', 'T') + '+08:00') : U.date(t)));
   function reading(id) {
     const m = metric(id), n = val(id);
-    if (noNetworkCoverage(id)) return networkCoverageNote(id);
     if (n == null) {
       const reason = U.collectionText('', m);
+      if (/^(?:不适用|未登记)$/.test(reason)) return reason;
+      if (phone?.presence?.state === 'offline') return '手机离线，没有留存读数';
+      if (noNetworkCoverage(id)) return networkCoverageNote(id);
       return !done || m?.q === 'warming' ? unread() : pendingRead(phoneRead, m?.gap || (U.isWait(reason) ? '' : reason), phoneRead?.readFailed || U.isAgain(reason));
     }
     if (typeof n === 'object') return sp(n);
@@ -124,8 +126,8 @@
     if (!chartDone.has(key) || reading?.state === 'computing' || reading?.q === 'warming') return U.waitWord;
     if (pcOffline() && !chartPack(key)) return missing;
     const reason = U.fieldText(reading?.gap || reading?.read_error || reading?.reason || reading?.note, viewer).trim();
+    if (Array.isArray(entries) && !entries.length) return reason || `这段时间没有${name}记录`;
     if (reason) return pendingRead(state, reason);
-    if (Array.isArray(entries) && !entries.length) return `这段时间没有${name}记录`;
     return pendingRead(state);
   }
   function chartWait(host, key, name, reading, entries) {

@@ -100,8 +100,11 @@
     const sum = key => { const values = clouds.map(c => c[key]).filter(n => n != null); return values.length ? values.reduce((a, n) => a + n, 0) : null; };
     const drive = Object.fromEntries(keys.map(k => [k, summary.drive?.[k] ?? sum(k)]));
     drive.partial = keys.filter(k => partial(summary.drive, k) || clouds.some(c => c[k] == null || partial(c, k)));
-    drive.q = drive.partial.length ? 'partial' : 'ok'; drive.gap = summary.drive?.gap || (drive.partial.length ? sets.filter(s => s.drive?.required !== false && keys.some(k => s.drive?.[k] == null)).map(s => s.name || s.id).join('、') + "的云端份数：" + U.waitMissing(nextAt) : '');
-    const unread = sets.filter(s => s.drive?.required !== false && keys.some(k => s.drive?.[k] == null)); if (unread.length && unread.every(s => s.drive?.state === 'missing')) drive.gap = unread.map(s => `${s.name || s.id}云端还没有`).join('；');
+    const unread = sets.filter(s => !s.private_count && s.drive?.required !== false && !s.drive?.retired && s.drive?.applicable !== false && s.drive?.state !== 'not_applicable' && keys.some(k => s.drive?.[k] == null));
+    const missing = unread.filter(s => s.drive?.state === 'missing').map(s => `${s.name || s.id}云端还没有`);
+    const waiting = unread.filter(s => s.drive?.state !== 'missing');
+    drive.q = drive.partial.length ? 'partial' : 'ok';
+    drive.gap = summary.drive?.gap || [...missing, drive.partial.length && waiting.length && !U.offline?.() && waiting.map(s => s.name || s.id).join('、') + '的云端份数：' + U.waitMissing(nextAt)].filter(Boolean).join('；');
     drive.unaccounted = !drive.partial.length && drive.sent != null && drive.total != null ? Math.max(0, drive.total - drive.sent - ['waiting', 'failed', 'stable'].reduce((n, k) => n + (drive[k] ?? 0), 0)) : null;
     const out = { drive };
     for (const k of ['g', 'h']) { out[k] = summary[k + '_latest_at'] ?? latest(k); out[k + '_partial'] = partial(summary, k + '_latest_at') || summary[k + '_latest_at'] == null && (sets.some(s => s[k]?.required !== false && (!s[k]?.content_at || copyState(s[k]) === 'unknown'))); }

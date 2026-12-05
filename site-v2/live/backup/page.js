@@ -11,7 +11,13 @@
   const updating = name => `${name}正在更新访客版，稍后自动补上。`;
   const stamp = (at, meta, label = '时刻') => at ? `${U.date(at)} ${U.time(at)}` : offline() ? '—' : U.collectionText(label, meta);
   const said = (value, what = '备份内容') => U.fieldHtml(value == null ? offline() ? '—' : U.waitMissing(nextAt) : value, { name: what, kind: viewer });
-  const count = (item, key, format) => item?.[key] == null ? offline() ? '—' : U.waitMissing(nextAt, U.fieldText(item?.gap, viewer), !!item?.read_error) : D.count(item, key, format);
+  const count = (item, key, format) => {
+    if (item?.[key] != null) return D.count(item, key, format);
+    if (offline()) return '—';
+    const label = ({ count: '份数', total: '总份数', bytes: '大小', failed: '失败份数' })[key] || '';
+    const known = U.collectionText(label, item, null, key);
+    return known.endsWith(U.waitWord) || known.endsWith(U.againWord) ? U.waitMissing(nextAt, U.fieldText(item?.gap, viewer), known.endsWith(U.againWord)) : known;
+  };
   const gap = item => offline() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|未读/.test(item?.gap || '') ? '' : D.gap(item);
   let pointLimit = 5, assetLimit = 5, fileLimit = 5;
   const pathHtml = (value, what = '备份位置', showFull = false) => {
@@ -30,15 +36,17 @@
   }
   // 档案卡页头：灯放进左上那枚小签里；没有小签（旧样子）就照旧摆在标题前。
   function lampTo(html) { const slot = $('lamp'); if (!slot) return html; U.html(slot, html); slot.hidden = !html; return ''; }
-  function evidenceTime(value) {
+  function evidenceTime(value, absence) {
     const [, time, label] = /^(\S+ \d{2}:\d{2}) (.+)$/u.exec(value) || [];
-    return time ? `<span class="backup-time">${esc(time)}</span><small>${esc(label)}</small>` : esc(value) || (offline() ? '—' : U.waitMissingHtml(nextAt));
+    return time ? `<span class="backup-time">${esc(time)}</span><small>${esc(label)}</small>` : esc(value) || (offline() || absence === '没有记录' || absence === '不适用' ? '—' : U.waitMissingHtml(nextAt));
   }
   const table = (heads, rows, name = '副本各在哪里', caption = '') => {
     const absent = value => value == null || value === '' || /(?:还在采集|没有记录)$|^从 .* 开始记$|^(还没读到|—)(?:\s*份)?$/.test(value);
     if (!rows.length || rows.every(row => row.slice(1).every(absent))) return `<p class="fe-l3b-note">${esc(offline() ? missing(name) : [...new Set(rows.flat().filter(v => /^从 .* 开始记/.test(v)))].join(' · ') || U.collectionText(name))}</p>`;
     const unread = heads.map((name, i) => i && !['本地文件夹', '核对时间'].includes(heads[i]) && rows.length && rows.every(row => absent(row[i])) ? i : -1).filter(i => i >= 0), indices = heads.map((_, i) => i).filter(i => !unread.includes(i));
-    const note = [caption, unread.length ? offline() ? `${unread.map(i => heads[i]).join('、')}没存下来，连上后补上。` : U.waitMissing(nextAt, unread.map(i => heads[i]).join('、') + '待补读数') : ''].filter(Boolean).join(' · ');
+    const missingNames = unread.map(i => heads[i]).join('、');
+    const note = [caption, unread.length ? offline() ? `${missingNames}没存下来，连上后补上。`
+      : unread.every(i => rows.every(row => /没有记录$|未登记$/.test(row[i]))) ? `${missingNames}没有记录` : U.waitMissing(nextAt, missingNames + '待补读数') : ''].filter(Boolean).join(' · ');
     return `<table class="fe-l3b-table">${note ? `<caption>${esc(note)}</caption>` : ''}<thead><tr>${indices.map(i => `<th>${heads[i]}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${indices.map(i => `<td>${absent(row[i]) ? `<span class="row__sub">${row[i]}</span>` : row[i]}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   };
 
@@ -325,7 +333,7 @@
         : key === 'g' && id === 'codex_conversations'
           ? `<a href="${esc(route('/live/project/?id=codex-memory') + '#growth')}">${U.withChevron('看比上一份多收了什么')}</a>` : '';
       const location = locationHtml(copy, key === 'local' ? set.local_paths : null, localNote, U.waitMissing(nextAt), id === 'codex_conversations' && (key === 'g' || key === 'h'));
-      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || (offline() ? '—' : U.waitMissingHtml(nextAt)), evidenceTime(c.content), evidenceTime(c.checked)];
+      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || (offline() ? '—' : U.waitMissingHtml(nextAt)), evidenceTime(c.content, absentReason(copy, 'content_at')), evidenceTime(c.checked, absentReason(copy, 'checked_at'))];
     });
     if (localPackage) {
       const completed = `<span class="backup-time">${esc(stamp(localPackage.completed_at))}</span>`;
@@ -490,7 +498,7 @@
           return;
         }
         if (filesUnavailable(state) || !Array.isArray(state.data?.items)) {
-          if (!filesState) U.html(files, `<p class="fe-l3b-note">${state.offline ? esc(missing('在等、没传成的资料')) : U.waitMissingHtml(state.nextAt, U.fieldText(state.data?.gap, viewer), state.readFailed)}</p>`);
+          if (!filesState) U.html(files, `<p class="fe-l3b-note">${state.offline ? esc(missing('在等、没传成的资料')) : state.meta?.status === 403 ? U.fieldHtml({ visibility: 'owner' }, { name: '逐项明细', kind: 'public' }) : state.meta?.withdrawn ? '没有这份逐项明细' : U.waitMissingHtml(state.nextAt, U.fieldText(state.data?.gap, viewer), state.readFailed)}</p>`);
           return;
         }
         const head = JSON.stringify(state.data);
@@ -582,7 +590,7 @@
 
         if (state.publicPaused) { verification = verificationAt = null; verificationRevoked = false; showUnavailable(state.text, true); }
         else if (mainRevoked) showUnavailable(updating('一类备份'));
-        else if (!state.offline && [404, 503].includes(state.meta?.status) && state.data == null) showUnavailable(U.waitMissing(state.nextAt, '', state.readFailed));
+        else if (!state.offline && [404, 503].includes(state.meta?.status) && state.data == null) showUnavailable(state.meta?.withdrawn ? '没有这类备份记录' : U.waitMissing(state.nextAt, '', state.readFailed));
         else if (set) renderSet();
         else if (bundle || state.phase === 'none') {
           showUnavailable();

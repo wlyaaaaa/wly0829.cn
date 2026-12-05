@@ -110,7 +110,7 @@
     const basis = table?.basis?.replace(/^今日|^今天/, period) || `${period}已记录的海外代理流量`;
     $('program-title').textContent = [basis, '按代理计数归到程序'].join(' · ');
     $('program-window').textContent = cutoff ? `数据截至 ${U.date(cutoff).slice(-5)} ${U.time(cutoff)}` : d ? '这份统计未标采集时刻' : '';
-    if (!source.length && !separate) { programs.wait(d ? missing('traffic', table?.gap) : U.waitWord); return; }
+    if (!source.length && !separate) { programs.wait(Array.isArray(table?.rows ?? d?.programs) && d.q === 'ok' && d.upload === 0 && d.download === 0 && !table?.gap ? '这段时间没有海外流量' : d ? missing('traffic', table?.gap) : U.waitWord); return; }
     const measuredBytes = (value, lower, reason) => Number.isFinite(value) ? bytes(value, lower) : missing('traffic', reason);
     const rows = source.map(p => {
       const total = Number.isFinite(p.upload) && Number.isFinite(p.download) ? p.upload + p.download : null;

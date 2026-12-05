@@ -16,7 +16,7 @@
   const link = (href, label) => `<a class="more more--link film-link" href="${esc(href)}">${esc(label)} <span class="more__chev">›</span></a>`;
   const cutoff = at => date(at) && `<small class="film-cut">截止 ${esc(date(at))}</small>`;
   const stat = (value, label, dim = false) => `<div${dim ? ' class="film-stat-dim"' : ''}><strong>${value}</strong><small>${label}</small></div>`;
-  const oneDecimal = n => Number.isFinite(n) ? n.toFixed(1) : missing();
+  const oneDecimal = n => Number.isFinite(n) ? n.toFixed(1) : '—';
 
   function pager(block, { rows, total = rows.length, size, paint, before = '', after = '', load }) {
     const last = Math.max(0, Math.ceil(total / size) - 1);
@@ -57,9 +57,9 @@
     const resolutions = [...new Set(m.value.map(row => row.height).filter(Number.isFinite))];
     const formats = resolutions.length === 1 && m.value.every(row => row.height === resolutions[0]) ?
       `这 ${m.value.length} 部都按 ${resolutions[0]}p 出片。` : '';
-    const missing = m.value.some(row => !Number.isFinite(row.seconds));
+    const incompleteDuration = m.value.some(row => !Number.isFinite(row.seconds));
     const heading = `<div class="film-stats">${stat(unit(m.value.length, '部'), '已登记成片')}
-      ${stat(minutes(total), missing ? '已记录片长' : '总片长')}${stat(
+      ${stat(minutes(total), incompleteDuration ? '已记录片长' : '总片长')}${stat(
       `${unit(versions?.count, '个版本')}${Number.isFinite(versions?.bytes) ? ` · ${(versions.bytes / 2 ** 30).toFixed(2)} GB` : ''}`, '留存文件', true)}</div>
       <p class="film-format">${formats}工具最高能出 4K。 ${link(intro, '看讲解')}</p>`;
     const links = `<div class="film-links">${link(records('checks'), '检查明细')}${link(records('versions'), '版本明细')}
@@ -72,8 +72,8 @@
         const title = U.fieldText(row.label, viewer) || `成片 ${offset + i + 1}`;
         const action = U.artifactAction(row, viewer, route);
         const opening = action ? U.actions({ id: `film-${offset + i}-${row.at || ''}`, title }, [action]) : '—';
-        return `<tr><th scope="row">${esc(title)}</th><td>${esc(date(row.at) || missing())}</td><td>${minutes(row.seconds)}</td>
-          <td>${Number.isFinite(row.height) ? `${row.height}p${Number.isFinite(row.fps) ? ` · ${row.fps}帧` : ''}` : missing()}</td>
+        return `<tr><th scope="row">${esc(title)}</th><td>${esc(date(row.at) || '—')}</td><td>${Number.isFinite(row.seconds) ? minutes(row.seconds) : '—'}</td>
+          <td>${Number.isFinite(row.height) ? `${row.height}p${Number.isFinite(row.fps) ? ` · ${row.fps}帧` : ''}` : '—'}</td>
           <td>${unit(row.versions, '个')}</td><td>${results(row)}</td><td>${opening}</td></tr>`;
       }).join('')}</tbody></table>`;
     pager(block, { rows: m.value, size: 5, paint: tables, before: links, after: cutoff(m.at) });

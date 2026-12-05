@@ -72,6 +72,8 @@
   const big = (value, key, fmt = 'int') => known(value)
     ? `<span data-num="${fmt === 'dec' ? Math.round(value * 10) / 10 : Math.round(value)}" data-key="${esc(key)}" data-fmt="${fmt}">${fmt === 'dec' ? dec(value) : int(value)}</span>` : '';
 
+  const terminalNote = state => state?.publicPaused || state?.meta?.publicationRevoked ? state.say || state.text
+    : state?.meta?.status === 403 ? '这部分只对本人开放' : state?.meta?.withdrawn ? '没有记录' : '';
   // —— 快讯条：一直从右往左滚；新来的一条从最前面推进来，10 分钟内的标“新” ——
   function ticker(host) {
     host.innerHTML = '<div class="tp-ticker" data-state="on" role="region" aria-label="实时快讯"><span class="tp-ticker__label"><span class="tp-ticker__dot" aria-hidden="true"></span>实时</span>' +
@@ -92,9 +94,9 @@
         rows = list(rows).filter(r => r && (r.text || r.html));
         bar.dataset.state = off ? 'off' : 'on';
         const waiting = !rows.length && !!(off || state && !state.data), failed = waiting && !!state?.readFailed;
-        const offline = waiting && !!state?.offline, missing = waiting && !failed && state?.phase === 'none';
-        const sign = JSON.stringify([waiting, offline, failed, missing, rows.map(r => [r.at, r.actor, r.text, r.html, r.tone])]);
-        const nextAt = state?.nextAt, note = failed || missing;
+        const offline = waiting && !!(state?.offline || state?.hostOff), terminal = waiting && terminalNote(state), missing = waiting && !failed && state?.phase === 'none';
+        const sign = JSON.stringify([waiting, offline, terminal, failed, missing, rows.map(r => [r.at, r.actor, r.text, r.html, r.tone])]);
+        const nextAt = state?.nextAt, note = !offline && !terminal && (failed || missing);
         if (sign === last) {
           if (note && retryAt !== nextAt) track.querySelectorAll('[data-tp-retry]').forEach(el => { el.innerHTML = retryLine(nextAt, missing); });
           retryAt = nextAt;
@@ -108,7 +110,7 @@
         known = new Set(keys);
         // 两遍拼起来，滚到一半无缝接回开头；内容不够一屏时多拼几遍
         // 没有快讯时照样滚（动效一直开着），只把字写清：读不到这一页时不说成“没有新消息”
-        track.innerHTML = html || `<span class="tp-ticker__item"${note && !offline ? ' data-tp-retry' : ''}>${offline ? U.offlineCardText() : note ? retryLine(nextAt, missing) : waiting ? U.waitLine(U.waitWord, '快讯') : '最近没有新动静，有新的会马上出现在这里'}</span>`;
+        track.innerHTML = html || `<span class="tp-ticker__item"${note ? ' data-tp-retry' : ''}>${offline ? U.offlineCardText() : terminal ? esc(terminal) : note ? retryLine(nextAt, missing) : waiting ? U.waitLine(U.waitWord, '快讯') : '最近没有新动静，有新的会马上出现在这里'}</span>`;
         // 内容不到一屏宽（只有“没消息、读不到”那一句，或快讯很短）：每一份后面空出一整屏宽再接下一份，
         // 屏上同一时间只露一遍，不再一排重复好几遍（M1008）；照样一直滚。内容够一屏的（多条快讯）照旧
         const win = bar.querySelector('.tp-ticker__window').clientWidth;
@@ -218,8 +220,8 @@
   // 连接状态统一由页顶横幅显示。暂停公开仍在这里说明。
   const stateNote = (state, label) => state?.publicPaused ? `<p class="tp-note" data-tone="off">${esc(state.text)}</p>` : '';
   // 整页没存下来时直接说哪一块没存下来：“自动任务没存下来，连上后补上。”（这一页没有别的标题；首页有卡名的卡照旧写“这块没存下来，连上后补上。”）
-  const placeholder = (state, label) => `<p class="tp-placeholder">${state?.offline ? `<span role="status">${esc(`${label}没存下来，连上后补上。`)}</span>`
-    : state?.readFailed || state?.phase === 'error' ? U.waitLine(U.againWord, label, state?.nextAt)
+  const placeholder = (state, label) => `<p class="tp-placeholder">${state?.offline || state?.hostOff ? `<span role="status">${esc(`${label}没存下来，连上后补上。`)}</span>`
+    : terminalNote(state) ? esc(terminalNote(state)) : state?.readFailed || state?.phase === 'error' ? U.waitLine(U.againWord, label, state?.nextAt)
       : state?.phase === 'none' ? U.waitMissingHtml(state.nextAt) : U.waitLine(U.waitWord, label)}</p>`;
   // 保留展开、收起状态后整块重画
   function paint(root, html) {

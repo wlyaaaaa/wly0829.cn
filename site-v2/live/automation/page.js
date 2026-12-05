@@ -150,7 +150,7 @@ window.LegacyAutomation = function (bar) {
         : P.reading(readings, keys[i], values[i], i === 1 ? runAt : rosterAt);
       const dated = i === 3 && !previousAt && value?.includes(' ');
       const text = dated ? value.split(' ').map(part => `<span class="live-unit">${part}</span>`).join(' ') : value;
-      return `<div><dt>${P.keepWords(label)}</dt><dd class="${value == null || previousAt ? 'is-word' : dated ? 'is-dated' : ''}">${text == null ? rosterGap(label, waiting) : retained(text, previousAt)}</dd></div>`;
+      return `<div><dt>${P.keepWords(label)}</dt><dd class="${value == null || previousAt ? 'is-word' : dated ? 'is-dated' : ''}">${text == null ? i === 3 && known[1]?.total === 0 ? '—' : rosterGap(label, waiting) : retained(text, previousAt)}</dd></div>`;
     }).join(''));
     const note = previousRecentAt ? P.readingNote(previousRecentAt)
       : !display?.length ? knownRecent ? '这段时间 AI 没有自己开工。' : rosterGap('开工记录', waiting)
