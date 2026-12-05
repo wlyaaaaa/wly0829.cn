@@ -712,15 +712,16 @@
     const me = { point, mark };
     opts.sync?.add(me);
 
-    function measure() {
-      const w = Math.round(plot.clientWidth), h = Math.round(plot.clientHeight);
+    function measure(w = plot.clientWidth, h = plot.clientHeight) {
       if (w === W && h === H) return;
       W = w; H = h;
       draw();
     }
-    new ResizeObserver(measure).observe(plot);
+    const resize = new ResizeObserver(() => measure());
+    resize.observe(plot);
 
     function empty(text, nextAt) {
+      drawBatch?.delete(plot);
       data = null;
       markEl = null;
       on = [];
@@ -737,7 +738,7 @@
     }
     empty('加载中');
 
-    function render(fade) {
+    function render(fade, afterDraw) {
       const byId = new Map((payload?.series || []).map((s) => [s.id, s]));
       const next = all.filter((l) => view.ids.includes(l.id) && byId.has(l.id)).map((l) => ({ ...l, series: byId.get(l.id) }));
       heading(next);
@@ -781,18 +782,28 @@
       sc = scale(lo, hi, scaleOpts);
       wait.hidden = true;
       host.classList.remove('is-empty');
-      W = 0;
-      measure();
-      readout(hover);
-      if (fade) fadeIn();
+      const finish = (w, h, fade) => {
+        W = 0;
+        measure(w, h);
+        readout(hover);
+        if (fade) fadeIn();
+        afterDraw?.();
+      };
+      if (drawBatch) {
+        if (!resizeJobs.has(plot)) {
+          resize.disconnect();
+          resizeJobs.set(plot, measure);
+          watchResize(plot);
+        }
+        drawBatch.set(plot, { finish, fade: fade || drawBatch.get(plot)?.fade });
+      } else finish(undefined, undefined, fade);
       return true;
     }
 
     // 第一次有线：露出三成时从左往右画出来（700 毫秒，--mo-out；坐标字不动）。只这一次；以后每分钟重读不再画。
     // 换时间窗（24 小时 / 7 天这类，整段长短变了）：和换线一样 300 毫秒淡换，不硬切。
     let drawn = false, lastSpan = 0, reveal, fade;
-    const rootStyle = () => getComputedStyle(document.documentElement);
-    const speed = () => parseFloat(rootStyle().getPropertyValue('--mo-speed')) || 1;
+    const speed = () => batchSpeed ?? readSpeed();
     function finishDraw(play) {
       if (play && reveal) return;
       visibility?.unobserve(plot);
@@ -821,12 +832,11 @@
     return {
       set(next) {
         if (next?.fromFallback && next === payload && data) {
-          readout(hover);
+          if (!drawBatch?.has(plot)) readout(hover);
           return true;
         }
         payload = next;
-        const had = render(false);
-        if (data) {
+        return render(false, () => {
           const span = data.t1 - data.t0;
           if (lastSpan ? Math.abs(span - lastSpan) > lastSpan * 0.1 : next.fadeNewCharts) fadeIn();
           // 随站包一次补齐各组，收包时就播放，避免未滚到的图只露坐标轴。
@@ -834,8 +844,7 @@
           else if (!drawn) drawIn();
           drawn = true;
           lastSpan = span;
-        }
-        return had;
+        });
       },
       show(ids, o = {}) {
         view = { ids: [].concat(ids), title: o.title, unit: o.unit, axisUnit: o.axisUnit, floor: o.floor, ceil: o.ceil, stack: !!o.stack };
@@ -845,9 +854,42 @@
       wait: empty,
       point,
       mark,
-      destroy() { finishDraw(false); if (pointerSource === source) clearPointer(); opts.sync?.remove?.(me); },
+      destroy() {
+        drawBatch?.delete(plot);
+        resize.disconnect();
+        if (resizeJobs.delete(plot)) resizeBatch.unobserve(plot);
+        finishDraw(false);
+        if (pointerSource === source) clearPointer();
+        opts.sync?.remove?.(me);
+      },
     };
   }
 
-  window.LiveChart = { date, create, sync, value, html, sum, buckets, finishReveals, hues: HUE };
+  // 一批曲线先量齐，再统一画。图多时，量下一张不会为刚画的曲线重排整页。
+  let drawBatch, batchSpeed, resizeBatch;
+  const resizeJobs = new WeakMap();
+  function watchResize(plot) {
+    resizeBatch ??= new ResizeObserver(entries => {
+      const measured = entries.map(({ target }) => [resizeJobs.get(target), target.clientWidth, target.clientHeight]);
+      for (const [measure, w, h] of measured) measure?.(w, h);
+    });
+    resizeBatch.observe(plot);
+  }
+  const readSpeed = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mo-speed')) || 1;
+  function batch(draw) {
+    if (drawBatch) return draw();
+    const jobs = drawBatch = new Map();
+    try { draw(); }
+    finally {
+      drawBatch = null;
+      if (jobs.size) {
+        const measured = Array.from(jobs, ([plot, job]) => [job, plot.clientWidth, plot.clientHeight]);
+        batchSpeed = readSpeed();
+        try { for (const [{ finish, fade }, w, h] of measured) finish(w, h, fade); }
+        finally { batchSpeed = undefined; }
+      }
+    }
+  }
+
+  window.LiveChart = { date, create, sync, value, html, sum, buckets, finishReveals, batch, hues: HUE };
 })();
