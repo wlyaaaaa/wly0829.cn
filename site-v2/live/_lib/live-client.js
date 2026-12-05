@@ -261,10 +261,10 @@
   const directDir = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
   const directMeta = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
   const directAge = 900_000, directHedge = 1_250, directBudget = 4_200;
-  let directFirst;
+  let directFirst, directSwitch = directOverride;
   function canReadDirect(e, card, replace) {
     return fixture === null && (location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn') &&
-      directOverride !== false && directKeys.has(e.path) && !e.variantBase && !e.token && !pairing &&
+      directSwitch !== false && directKeys.has(e.path) && !e.variantBase && !e.token && !pairing &&
       !card && !replace && !publicPaused && !offline();
   }
   async function directJson(url, signal, reason) {
@@ -282,6 +282,16 @@
     }
     return { value: await response.json(), clock };
   }
+  async function directDirectory(signal) {
+    try {
+      const directory = await directJson(directDir, signal, 'directory');
+      if (directOverride !== true && directSwitch !== false) directSwitch = directory.value?.direct_read === true;
+      return directory;
+    } catch (error) {
+      if (directSwitch === null) directSwitch = false;
+      throw error;
+    }
+  }
   function directOnline(packet) {
     const proof = packet?.publication;
     if (packet?.v !== 1 || packet.metadata_only !== true || packet.host_off_basis || packet.host_off_at ||
@@ -290,7 +300,7 @@
     return proof;
   }
   function directListed(index, proof, path, time) {
-    if (directOverride !== true && index?.direct_read !== true) throw Error('direct-disabled');
+    if (directOverride !== true && (directSwitch === false || index?.direct_read !== true)) throw Error('direct-disabled');
     if (index?.v !== 1 || index.policy !== visitorPolicy || index.rules !== proof.rules ||
         !Array.isArray(index.generations)) throw Error('public-rules');
     const row = index.generations[0];
@@ -303,9 +313,9 @@
   }
   async function readDirect(e, signal, allowed) {
     // Concurrent reads on this page can share the initial request, never the final confirmation.
-    const first = await (directFirst ||= directJson(directDir, AbortSignal.timeout(directBudget), 'directory')
+    const first = await (directFirst ||= directDirectory(AbortSignal.timeout(directBudget))
       .finally(() => { directFirst = null; }));
-    if (directOverride !== true && first.value?.direct_read !== true) throw Error('direct-disabled');
+    if (directSwitch === false) throw Error('direct-disabled');
     signal.throwIfAborted();
     const before = directOnline((await directJson(directMeta, signal, 'metadata')).value);
     const selected = directListed(first.value, before, e.path, first.clock);
@@ -319,7 +329,7 @@
     }
     const after = directOnline((await directJson(directMeta, signal, 'metadata')).value);
     if (after.audience !== before.audience || after.rules !== before.rules) throw Error('publication-changed');
-    const last = await directJson(directDir, signal, 'directory');
+    const last = await directDirectory(signal);
     const time = { lower: Math.max(first.clock.lower, last.clock.lower), upper: Math.min(first.clock.upper, last.clock.upper) };
     if (time.lower >= time.upper) throw Error('directory-date-changed');
     const confirmed = directListed(last.value, after, e.path, time);
@@ -351,10 +361,12 @@
         reason = why;
         clearTimeout(timer);
         original(cancelOriginal.signal).then(async packet => {
-          resolve(usableOriginal(packet) ? { packet } : await direct || { packet });
+          resolve(usableOriginal(packet) || directSwitch !== true ? { packet } : await direct || { packet });
         }, async error => { const result = await direct; if (result) resolve(result); else reject(error); });
       };
-      timer = setTimeout(() => startOriginal('direct-slow'), directHedge);
+      // Until the directory confirms opt-in, keep the normal request's start order.
+      if (directSwitch === null) startOriginal('discover-switch');
+      else timer = setTimeout(() => startOriginal('direct-slow'), directHedge);
     });
     const direct = readDirect(e, signal, allowed).then(packet => ({ packet, direct: true }), error => {
       directError = error?.message || 'direct-read';
