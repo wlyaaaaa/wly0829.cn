@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E558" data-rule-page="topic-execution-coordination">
+<main class="rules-page" data-rule-release="E559" data-rule-page="topic-execution-coordination">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="分工与并行施工">分工与并行施工</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#本人定的分工和型号规矩原约法-l22l23"><span class="toc-number">01</span><span class="toc-label">分工和选型号的规矩</span></a></li>
@@ -190,7 +190,7 @@
 <li>只有查不到可靠资料、且实测结果会改变决定时才实测。</li>
 <li>拿真实 AI 跑测试时，真技能、钩子和本人的 Chrome 都可能被触发，<code>--ignore-user-config</code>、<code>--ephemeral</code> 这类开关断不开它们：先确认题目不会动到本人的东西，先跑一个看有没有副作用，再批量。</li>
 <li>不写没有意义的机械测试和过度测试；测试只覆盖会改变结果的关键路径。</li>
-<li>证据已经足以说明结果就停，不为“完整证明”去重建、穷举，也不重跑已经通过的部分。</li>
+<li>证据已经足以说明结果就停，不为“完整证明”去重建、穷举，也不重跑已经通过的部分；别的线在同一版本、同一环境下已经跑出原样结果、足以说明的，同样直接用。</li>
 </ul>
 </li>
 <li><strong>替换后的旧实现</strong>按<a href="topic-engineering-delivery.html#%E4%BB%93%E5%BA%93%E5%92%8C%E8%BF%87%E7%A8%8B%E6%9D%90%E6%96%99">仓库和过程材料</a>删除。</li>
@@ -245,7 +245,7 @@
 <h2 id="多个任务同时改东西">多个任务同时改东西</h2>
 <ul>
 <li><strong>各用各的工作副本。</strong> 每个施工任务用自己的 worktree，合并冲突先理解对方改动，不覆盖。同一个对话拆出几条线一起改同一个项目时，各线照旧把自己的改动写进说明，拆单的那一方指定其中一条最后把这个项目受影响的说明合起来写顺。工作副本从本机已有仓库用 <code>git worktree add</code> 建；确需独立克隆（看外部项目、测 Git 行为）时放在本任务临时目录，用完按<a href="topic-engineering-delivery.html#%E4%B8%8B%E8%BD%BD%E4%B8%B4%E6%97%B6%E6%96%87%E4%BB%B6%E5%92%8C%E6%B8%85%E7%90%86">下载、临时文件和清理</a>处理。验证、合并推送、远端回读、活动检出快进和分支清理统一按<a href="topic-engineering-delivery.html#git-%E6%94%B6%E5%B0%BE">Git 收尾</a>，别人未提交或不能快进时不动并说明。只读和测试无需工作副本。手工删除已并入且干净的工作副本时，用 <code>git worktree remove &lt;精确路径&gt;</code>。目录已不存在的无损旧登记顺带清，分支和提交保留。盘未接上就留登记，手工清理脱离分支的工作副本前先把提交挂到分支。</li>
-<li><strong>依赖只等具体产物。</strong> 要用别的任务的产物时，说清等的是哪个提交、回执或文件，只有用到它的那一步等；源码接线、局部验证、合并预演这类准备照常先做。整单挂起“等某任务做完”属于过度串行。短锁（见下条）只锁那一下单点动作，不锁准备。</li>
+<li><strong>依赖只等具体产物。</strong> 要用别的任务的产物时，说清等的是哪个提交、回执或文件，只有用到它的那一步等；源码接线、局部验证、合并预演这类准备照常先做。整单挂起“等某任务做完”属于过度串行。短锁（见下条）只锁那一下单点动作，不锁准备。会把 CPU 吃满的重活（全套测试、整包构建、成批开浏览器这类）照怎样整体更早出结果来排：电脑还有空余、一起跑能更早做完的，照常并行；已经被别的重活占满时（别的对话、别的线开的也算），几件同时抢每件都慢下来，连本人正在用的东西也被挤慢，这时急着要结果的（本人在等，或者后面的活卡在它上面）照常跑，不急的（放后台、不等结果的测试这类）放低优先级让着它。为的是急的结果更早出来、本人用的不被拖慢，不为少占 CPU 让整体变慢（本人 2026-12-05：要的是提速、提高效率，不是省着用反而放慢）。</li>
 <li><strong>单点动作前加一把短锁。</strong> 安装或升级软件、发布规则、改自动任务这类会互相影响的动作，动手前用 <code>E:\.agents\tools\Invoke-ShortLock.ps1</code> 领锁，做完马上释放。同一种动作共用一个清楚、固定的锁名，持有人写当前宿主和真实任务号。先用 <code>-Mode Inspect -Name &lt;锁名&gt; -Json</code> 看现状，再用 <code>-Mode Acquire -Name &lt;锁名&gt; -Holder &lt;当前任务&gt; -Minutes 30 -Reason &lt;一句话&gt; -Json</code> 领锁；成功后才开始单点动作。别人的有效锁还在时，等它结束或先核对情况，不抢锁。需要续期时，同一持有人再次 Acquire；结束时在 <code>finally</code> 中用 <code>-Mode Release -Name &lt;锁名&gt; -Holder &lt;同一持有人&gt; -Json</code> 释放。短锁只避免并发相撞，不授予本人没有给的权限。</li>
 <li><strong>后台在做、本人在问。</strong> 同一件事可能后台 AI 正在做，本人同时在对话里问，或者别的对话已经做过。不上锁（锁没释放就真漏了，比多做一次更糟），谁动手都先看实况事项关了没有、进度写到哪，再看它归属的卡或文件写过没有。对话优先：本人问了就先用现成的答，不等后台，也不把后台正在做的重做一遍；本人说的新事实当场写进去；对话里做完就关事项，后台就不再开工。后台发现本人已在处理就改期再看，到时还没写才自己做；本人已经知道的不再告诉他。写之前重读最新内容，只补没有的，不拿开工时读到的旧版覆盖；转写、采集、看网站先查有没有现成结果，本人明说要重做才重做。</li>
 <li><strong>不动别人的东西。</strong> 保留其他任务的改动和没提交的内容，不用 <code>git add .</code>，不从标题、目录或历史推断某处归自己。放久了的归每晚自动修理收拾：项目登记的仓库目录里（冻结项目和任务的工作副本除外）超过 24 小时没人动、也没有对话或子任务在这个仓库上做的没提交改动，它看过后照项目规矩提交或删掉；拿不准该留该删、或留删会改变本人看到用到的，记“要你选”问本人。</li>
@@ -254,8 +254,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E558</dd></div>
-        <div><dt>发布</dt><dd>2026-12-04 22:06 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E559</dd></div>
+        <div><dt>发布</dt><dd>2026-12-05 10:46 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -269,7 +269,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 14,134 字<br>分工与并行施工 19,381 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 14,134 字<br>分工与并行施工 19,658 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>

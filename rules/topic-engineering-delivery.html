@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E558" data-rule-page="topic-engineering-delivery">
+<main class="rules-page" data-rule-release="E559" data-rule-page="topic-engineering-delivery">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="工程与交付">工程与交付</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#目标优先于实现"><span class="toc-number">01</span><span class="toc-label">目标优先于实现</span></a></li>
@@ -251,7 +251,7 @@
 <li><strong>公开仓库和私人配套库。</strong> 维护或准备公开一个仓库时，通过 <code>project-entry-gate</code> 技能的私人配套查询找到真实对应关系；新克隆没有本机链接不代表没有配套材料。内容迁移按<a href="topic-privacy-data.html#%E7%A7%81%E4%BA%BA%E4%BB%93%E5%BA%93%E6%94%B6%E5%8F%A3">私人仓库收口</a>执行；挪走当前文件不等于清理了 Git 历史。</li>
 </ul>
 <h2 id="日常技术默认">日常技术默认</h2>
-<p>Windows 用 PowerShell 7；Markdown、JSON、YAML 存 UTF-8 不带 BOM，含中文常量的 <code>.ps1</code> 带 BOM；非交互命令不弹控制台窗口，要本人看得见的窗口除外（交互登录的自动任务用 <code>pythonw</code> 这类无窗口程序启动，或改 S4U 跑在后台会话；<code>pwsh -WindowStyle Hidden</code> 仍会先闪出窗口、抢走全屏程序的焦点）；重型显卡任务走现有的串行入口。</p>
+<p>Windows 用 PowerShell 7；Markdown、JSON、YAML 存 UTF-8 不带 BOM，含中文常量的 <code>.ps1</code> 带 BOM；非交互命令不弹控制台窗口，要本人看得见的窗口除外（交互登录的自动任务用 <code>pythonw</code> 这类无窗口程序启动，或改 S4U 跑在后台会话；<code>pwsh -WindowStyle Hidden</code> 仍会先闪出窗口、抢走全屏程序的焦点）；重型显卡任务走现有的串行入口，会把 CPU 吃满的重活怎么排见<a href="topic-execution-coordination.html#%E5%A4%9A%E4%B8%AA%E4%BB%BB%E5%8A%A1%E5%90%8C%E6%97%B6%E6%94%B9%E4%B8%9C%E8%A5%BF">分工与并行施工</a>“依赖只等具体产物”。</p>
 <p>下载放 <code>E:\Downloads</code>。自己产生的脚本、日志、预览、测试和中间文件放任务自己的临时目录，各家的目录见各家适配专题：<a href="topic-claude-adapter.html#%E5%AE%BF%E4%B8%BB%E6%8E%A5%E7%BA%BF">Claude</a>（含会话目录、子代理隔离和长路径限制）、<a href="topic-codex-adapter.html#%E4%B8%B4%E6%97%B6%E7%9B%AE%E5%BD%95">Codex</a>、<a href="topic-antigravity-adapter.html#%E4%B8%B4%E6%97%B6%E7%9B%AE%E5%BD%95">Antigravity</a>。跨对话接着用的工程卡、账和交接放这个工程定好的位置（一般是项目里只在本机的目录，工程卡写明），工程收尾时没用了的随工程卡删。子进程的 <code>TEMP|TMP|TMPDIR</code> 指向本任务临时目录，收尾只清本任务的内容，方法见上面的“下载、临时文件和清理”。</p>
 <ul>
 <li><strong>Python 调 pwsh 的编码。</strong> pwsh 的标准输入输出跟控制台代码页走，<code>CREATE_NO_WINDOW</code> 或新控制台下默认是 GBK，按 <code>utf-8</code> 或 <code>utf-8-sig</code> 解会失败。命令开头显式把 <code>[Console]::InputEncoding</code>、<code>[Console]::OutputEncoding</code>、<code>$OutputEncoding</code> 设成无 BOM 的 UTF-8，stdin 传无 BOM 的字节（<code>utf-8-sig</code> 会带 BOM）并用 <code>[Console]::In</code> 读；<code>-Command -</code> 和 <code>$input</code> 在设置前就按旧编码读，含中文的脚本走 <code>-File</code> 或 <code>-EncodedCommand</code>。</li>
@@ -262,8 +262,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E558</dd></div>
-        <div><dt>发布</dt><dd>2026-12-04 22:06 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E559</dd></div>
+        <div><dt>发布</dt><dd>2026-12-05 10:46 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -277,7 +277,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 14,134 字<br>工程与交付 18,973 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 14,134 字<br>工程与交付 19,051 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
