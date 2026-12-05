@@ -79,6 +79,9 @@
 .page--live #phone .phone-big { margin: 8px 0 4px; }
 .page--live #phone .phone-big__value { display: inline-block; white-space: nowrap; }
 .page--live #phone .phone-big + .phone-head-cutoffs { display: block; }
+/* 大数字下面那几行小字（解锁和型号、截至、统计说明）照智能体卡大数字下面那行的行距排，1.55 倍行高，不再一行贴一行（M1750） */
+.page--live #phone .phone-big .b6-big__aside { line-height: 1.55; }
+.page--live #phone :is(.phone-big + .phone-head-cutoffs, .card__head:has(> .phone-big) + [data-part="gap"]) { line-height: 1.55; }
 .page--live .board .row__title { word-break: normal; }
 /* 等你的事、AI 对话两张卡的标题：只在空格和标点处折行，连着的中文不从中间断开（“解锁”不拆成“解／锁”）；一段长过整行才硬断（M743） */
 .page--live .board :is(#needs, #chats) .row__title { word-break: keep-all; overflow-wrap: break-word; }
