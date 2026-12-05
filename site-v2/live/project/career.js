@@ -165,6 +165,7 @@
       } });
     }
     artifactCard = card(make, 'artifacts', '成品', 'layers', '');
+    artifactCard.el.classList.toggle('career-artifacts--public', viewer === 'public');
     showArtifacts();
     const more = current.careerMore || [];
     const missingChanges = card(make, 'career-changes', '全部变化', 'clock', MISSING + foot(cutoff(d.changed?.at)));

@@ -274,6 +274,14 @@
         cloud && !(batchFailed && refresh === 'failed') && refreshLabels[refresh]];
       // 后台给了这份副本这一轮的状态（如“本轮大部分成功，有文件跳过”）就照它写、不再绿色“齐了”；没给照旧（M607）
       const told = state === 'complete' && copy?.status_text != null && sp(U.fieldText?.(copy.status_text, viewer) ?? copy.status_text).trim();
+      // 旧回包可能把逐条跳过日志直接拼进状态；总表只显示状态，日志并入已有的副本说明。
+      const docStatus = key === 'g' && s.id === 'documents_and_local_saves' && told;
+      const docSentences = docStatus ? docStatus.split(/(?<=。)\s*/) : [];
+      const logStart = docSentences.findIndex(line => line.startsWith('文档文件夹备份因源文件已不存在跳过了'));
+      const docLog = logStart >= 0 && docSentences.slice(logStart).join(' ');
+      const docSummary = docLog && (docSentences.slice(0, logStart).join(' ') || '原回执有源文件已不存在的跳过记录。');
+      const compact = value => sp(value).replace(/\s/g, '');
+      if (docLog && compact(docLog) !== compact(U.fieldText(copy.why, viewer))) causes.unshift(textField(docLog, '副本说明'));
       // G、H 盘这一轮按备上、没备上的份数分了档（outcome.state，M780）：少数没备上写“大部分成功”（黄）、较多没备上写“部分成功”（橙）、全没备上才是“备份失败”（红），
       // 和计划任务同一套颜色；后台没给分档或分不出的照旧
       const o = copy?.outcome;
@@ -302,7 +310,7 @@
         const link = narrowFailure ? `<a class="backup-narrow-detail" href="${esc(route('/live/backup/?id=devconfig#copies-section'))}">详情 ›</a>` : '';
         const note = causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '';
         cells.set(`${s.id}:${key}`, { state: tier[0], label: tier[1] });
-        return cell(tier[0], tier[1], [told !== tier[1] && told, !narrowFailure && said, counts, ...lines], note + link, failureNote);
+        return cell(tier[0], tier[1], [docSummary || (told !== tier[1] && told), !narrowFailure && said, counts, ...lines], note + link, failureNote);
       }
       const countReason = copy?.missing?.count;
       const countCode = countReason?.reason_code || countReason;
@@ -318,7 +326,8 @@
       const evGap = ev?.state === 'gap' && !told && !gEvidenceOnly && state === 'complete';
       const shownState = told || evGap ? 'gap' : gEvidenceOnly ? 'unknown' : state;
       if (usageSentences.length > 1) return compactUsage(shownState, (told || evGap) && state === 'complete' ? '有缺' : gEvidenceOnly ? evidenceLabel : label);
-      const shownLabel = told || (gEvidenceOnly && evidenceLabel) || (evGap && '有缺') || label;
+      const shownLabel = (docSummary && '有缺') || told || (gEvidenceOnly && evidenceLabel) || (evGap && '有缺') || label;
+      if (docSummary) lines.unshift(docSummary);
       cells.set(`${s.id}:${key}`, { state: shownState, label: shownLabel });
       return cell(shownState, shownLabel, lines, causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '');
     };
