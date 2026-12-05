@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import handle from '../edge/edgeone/edge-functions/[[path]].js';
 
 const oss = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
+const index = new URL('visitor-content/index.json', oss).href;
 const origin = 'https://live.wly0829.cn/computer-access/live/v1/';
 const isProbe = url => new URL(url).hostname === 'script.google.com';
 const at = '2026-11-17T12:00:00.000Z';
@@ -129,9 +130,10 @@ test('two external routes must both be down for twenty minutes; the root screen 
 
 test('origin withdrawals, missing details, temporary unavailability and empty statuses pass through', async () => {
   const restore = globalThis.fetch;
-  let upstream, cloudReads = 0;
+  let upstream, cloudReads = 0, directoryReads = 0;
   globalThis.fetch = async (url, opts) => {
-    if (url === oss) {cloudReads++; throw Error('unexpected fallback');}
+    if (url === oss) {cloudReads++; return new Response(null, {status: 404});}
+    if (url === index) {directoryReads++; return new Response(null, {status: 404});}
     assert.equal(opts.headers['If-None-Match'], '"same"');
     return upstream;
   };
@@ -153,6 +155,39 @@ test('origin withdrawals, missing details, temporary unavailability and empty st
       assert.equal(response.headers.get('X-Live-Source'), null);
       assert.deepEqual(await response.json(), payload);
     }
-    assert.equal(cloudReads, 0);
+    assert.deepEqual([directoryReads, cloudReads], [3, 3]);
   } finally { globalThis.fetch = restore; }
+});
+
+test('a missing route goes to the origin; an unavailable generation asks for the first page', async t => {
+  const now = Date.parse(at) + 1_000;
+  const id = '1'.repeat(32), file = 'f'.repeat(64), rules = 'test-rules';
+  const route = 'automation/types/auto-repair';
+  const direct = {viewer: {kind: 'public'}, data: {via: 'origin'}};
+  let bodyReads = 0, invalidated = false;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === oss) return Response.json({at, metadata_only: true, publication: {policy, audience, rules}});
+    if (url === index) {
+      assert.equal(options.cache, 'no-store');
+      assert.equal(options.headers['Cache-Control'], 'no-cache');
+      return invalidated ? new Response(null, {status: 404})
+        : Response.json({v: 1, policy, rules, generations: [{id, at, routes: {[route]: file}}]});
+    }
+    if (url.includes('/visitor-content/generations/')) {
+      bodyReads++;
+      return Response.json({viewer: {kind: 'public'}, data: {via: 'oss'}});
+    }
+    return Response.json(direct);
+  });
+  const header = 'X-Live-Visitor-Content-Generation', pinned = {[header]: id};
+  const ready = await call(route);
+  assert.equal(ready.headers.get(header), id);
+  assert.equal((await ready.json()).data.via, 'oss');
+  assert.deepEqual(await (await call('tasks?scope=scheduled&cursor=351', 'GET', pinned)).json(), direct);
+  assert.equal((await call(route, 'GET', {[header]: '2'.repeat(32)})).status, 409);
+  invalidated = true;
+  assert.deepEqual(await (await call(route)).json(), direct);
+  assert.equal((await call(route, 'GET', pinned)).status, 409);
+  assert.equal(bodyReads, 1);
 });

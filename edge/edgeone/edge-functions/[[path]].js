@@ -95,26 +95,31 @@ async function visitorReadout(request, url, headers, instant) {
       {status: 409, headers});
   };
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 4800);
-  const options = {cache: 'no-store', signal: controller.signal};
+  const options = {cache: 'no-store', signal: controller.signal, headers: {'Cache-Control': 'no-cache'}};
   try {
-    const [manifest, status] = await Promise.all([
-      fetch(VISITOR_CONTENT + 'index.json', options).then(r => r.ok ? r.json() : null),
+    const [index, status] = await Promise.all([
+      fetch(VISITOR_CONTENT + 'index.json', options),
       cloudSnapshot().catch(() => null),
     ]);
-    if (!status || status.hostOffAt || manifest?.v !== 1 || manifest.policy !== FALLBACK_POLICY ||
-        !manifest.rules || manifest.rules !== status.rules || !Array.isArray(manifest.generations)) return expired();
+    if (!status || status.hostOffAt) return null;
+    if (index.status === 404) return expired();
+    if (!index.ok) return null;
+    const manifest = await index.json();
+    if (manifest?.v !== 1 || manifest.policy !== FALLBACK_POLICY ||
+        !manifest.rules || manifest.rules !== status.rules || !Array.isArray(manifest.generations)) return null;
     const selected = pinned ? manifest.generations.find(g => g?.id === pinned) : manifest.generations[0];
-    const file = selected && Object.prototype.hasOwnProperty.call(selected.routes || {}, route) ? selected.routes[route] : null;
     const at = Date.parse(selected?.at);
-    if (!/^[a-f0-9]{32}$/.test(selected?.id || '') || !/^[a-f0-9]{64}$/.test(file || '') ||
+    if (!/^[a-f0-9]{32}$/.test(selected?.id || '') ||
         !Number.isFinite(at) || at > instant || instant-at >= MAX_VISITOR_AGE) return expired();
+    const file = Object.prototype.hasOwnProperty.call(selected.routes || {}, route) ? selected.routes[route] : null;
+    if (!/^[a-f0-9]{64}$/.test(file || '')) return null;
     const etag = '"visitor-' + selected.id + '-' + file + '"';
     const conditional = (request.headers.get('If-None-Match') || '').split(',')
       .some(value => ['*', etag].includes(value.trim().replace(/^W\//, '')));
     let body = null, encoding = null;
     if (!conditional && request.method === 'GET') {
       const snapshot = await fetch(VISITOR_CONTENT + 'generations/' + selected.id + '/' + file + '.json.gz', options);
-      if (!snapshot.ok) return expired();
+      if (!snapshot.ok) return null;
       let bytes = new Uint8Array(await snapshot.arrayBuffer());
       if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
         if (acceptsGzip(request.headers.get('Accept-Encoding'))) encoding = 'gzip';
@@ -129,7 +134,7 @@ async function visitorReadout(request, url, headers, instant) {
     headers.set(VISITOR_GENERATION, selected.id);
     if (encoding) headers.set('Content-Encoding', encoding);
     return new Response(body, {status: conditional ? 304 : 200, headers});
-  } catch { return expired(); }
+  } catch { return null; }
   finally { clearTimeout(timer); }
 }
 
