@@ -118,8 +118,14 @@
 .page--usage .focus-track__tick { color:var(--muted); }
 .page--usage [data-x="recent"] .vz-rank__name { display:block; white-space:normal; }
 .page--usage [data-x="recent"] .vz-rank__name small { display:block; margin:4px 0 0; overflow-wrap:anywhere; }
+/* 正文列放不下两个 188px 月历和 24px 间距时，把累计值提到日历上方。 */
+@media (width < 1044px) {
+  .page--usage .year-row { grid-template-columns: minmax(0, 1fr); }
+  .page--usage .year-sum { grid-row: 1; padding: 0 0 14px; border-left: 0; border-bottom: 1px solid var(--hair); }
+  .page--usage .year-row .vz-cal__month { flex-basis: max(min(var(--cal-month), 100%), calc((100% - 24px) / 2)); }
+}
 @media (max-width:600px) {
-  .page--usage :is(.use-two,.year-row) { grid-template-columns:minmax(0,1fr); }
+  .page--usage .use-two { grid-template-columns:minmax(0,1fr); }
   .page--usage .vz-cal__months { --cal-cell: 18px; --cal-month: 146px; }
 }
 </style>
