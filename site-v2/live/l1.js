@@ -1347,7 +1347,7 @@
     const readingTimes = ids => [...new Set(ids.map(id => {
       const metric = m[id], sampled = metric?.source_at ?? metric?.at;
       if (!timed(sampled) || value(id) == null) return '';
-      return `${offline || oldReading(metric) ? '上次' : '截至'} ${U.date(sampled)} ${U.time(sampled)}`;
+      return `截至 ${U.date(sampled)} ${U.time(sampled)}`;   // 读数时刻全站只写“截至”，手机离线、断线看旧数也一样，同一张卡不混用“上次”（M1664）
     }))].filter(Boolean).map(text => `<span class="phone-reading-time">${esc(text)}</span>`);
     const usageCutoff = !unknown && readingTimes(['screen_on', 'unlocks']);
     // 亮屏读到了：标题照别的卡只写“手机 ›”，亮屏时长当这张卡的重点数字，用智能体卡那套深绿大字放一行；解锁和型号跟在旁边小字（M1706）。
