@@ -1314,6 +1314,7 @@
     return `电脑连不上手机${since ? ` · ${since} 起` : ''}`;
   }
   // —— 手机：每样数自己的时刻；连不上时保留上一次，缺数不补零 ——
+  let phoneGapSkip = [];   // renderPhone 定：这几块的统计说明已挪到别处或不该接在卡头下，卡头下那句读数说明（renderCards 末尾）不再写
   function renderPhone(d) {
     const p = parts.phone, unknown = !d || d.state === 'unknown';
     const offline = d?.state === 'offline' || d?.offline === true, metrics = d?.metrics || [];
@@ -1340,7 +1341,9 @@
     const text = unknown ? unclear && !(reason && connection) ? '手机连接状态' + U.againWord : U.collectionText("手机", d) : offline ? phoneOffText(d) : value('screen_on') != null ? `手机${usage}${value('unlocks') == null ? '' : ` · ${unlocks}`}` : d.text || `手机${usage} · ${unlocks}`;
     const primary = metrics.find(x => typeof value(x.id) === 'number');
     const screenGap = !offline && !unknown && value('screen_on') == null ? m.screen_on?.gap || d?.blocks?.usage?.reason || d?.reason || usage : '';
-    const fallbackHead = !offline && (screenGap || U.isMissingText(text)) ? join([value('screen_on') != null && usage, value('unlocks') != null && unlocks, value('battery') != null ? `电量 ${quantity(m.battery, 'value', n => `${n}%`)}` : primary && `${primary.label || ''} ${quantity(primary, 'value')} ${primary.unit || ''}`, !screenGap && text]) : text;
+    // 读不到亮屏时卡头照原来整句；电量（或别的读数）下面各行已经写了，不再提到卡头写第二遍，剩不下字就写“手机”，后面照常接型号（M1805）。
+    // 状态不明时下面不画各行，照旧提到卡头
+    const fallbackHead = !offline && (screenGap || U.isMissingText(text)) ? join([value('screen_on') != null && usage, value('unlocks') != null && unlocks, unknown && (value('battery') != null ? `电量 ${quantity(m.battery, 'value', n => `${n}%`)}` : primary && `${primary.label || ''} ${quantity(primary, 'value')} ${primary.unit || ''}`), !screenGap && text]) || '手机' : text;
     // 手机型号：回包里手机的市场名（data.device，没有就用电脑那块登记的手机名 hw），接在“解锁 N 次”那一行后面；都没有就不写。
     const model = d?.device?.market_name ?? home?.computer?.devices?.find(x => x.id === 'phone')?.hw;
     const phoneHead = !unknown && typeof model === 'string' && model.trim() ? `${fallbackHead} · ${model.trim()}` : fallbackHead;
@@ -1353,6 +1356,11 @@
     // 亮屏读到了：标题照别的卡只写“手机 ›”，亮屏时长当这张卡的重点数字，用智能体卡那套深绿大字放一行；解锁和型号跟在旁边小字（M1706）。
     // 读不到亮屏、离线、状态不明时照原来的整句，只是字号跟别的卡标题一样
     const big = !offline && !unknown && !screenGap && value('screen_on') != null && !U.isMissingText(text);
+    // 卡头写整句时（离线、亮屏没读到），整块那句统计说明（回包 gap，取的是手机几组里头一组的原因，常是手机页应用改动、采集那几组的）不再接在卡头下：
+    // 亮屏没读到时它跟“亮屏统计这一轮没读到”两句打架；离线时亮屏、解锁自己的统计覆盖说明跟着那两个数挪到下面“今天亮屏”那行，写在“截至”上面（M1804、M1805）。
+    // 在线读到亮屏时照旧挂在大字下面
+    phoneGapSkip = big ? [] : [d, ...(offline ? [m.screen_on, m.unlocks] : [])];
+    const usageGaps = offline ? [...new Set([m.screen_on, m.unlocks].filter(x => x?.q === 'partial' && x.gap).map(x => x.gap))] : [];
     const bigAside = big ? join([value('unlocks') != null && unlocks, typeof model === 'string' && model.trim()]) : '';
     const bigLine = big ? `<span class="b6-big phone-big"><strong><span class="phone-big__label">${esc(screenLabel)}</span> <span class="phone-big__value">${esc(duration).replace(/\d+(?:\.\d+)?/g, '<em>$&</em>').replace(/^至少\s*/, '<small>至少</small> ')}</span></strong>${bigAside ? `<span class="b6-big__aside">${textPhrases(bigAside.split(' · '))}</span>` : ''}</span>` : '';
     // 整句卡头（改版前的样子）：亮屏没读到时照它画；读到了也拿它的字给顶栏“问情况”，复制出去的跟改版前一字不差（含截至、上次时刻和缺数原因）
@@ -1389,7 +1397,7 @@
       ['上网', wrapPhrases([...net, ...vpn, ...trafficUse]), ['net_kind', 'carrier', 'ssid', 'vpn_active']],
       ['存储', storage + (growth ? `<small>${growth}</small>` : '') + (pendingStorage ? `<small class="accumulating-note">${pendingStorage}</small>` : ''), ['storage_free', 'storage_total'], m.storage_free],
       ...(memory ? [['内存', memory, ['memory_used', 'memory_total'], m.memory_used]] : []),
-      ...(offline ? [[screenLabel, textPhrases([duration, unlocks]), ['screen_on', 'unlocks']]] : []),
+      ...(offline ? [[screenLabel, textPhrases([duration, unlocks]) + (usageGaps.length ? `<small>${usageGaps.map(g => U.fieldHtml(g, { name: '读数说明', kind: viewer })).join(' · ')}</small>` : ''), ['screen_on', 'unlocks']]] : []),
     ];
     paintHTML(p.kv, unknown ? '' : rows.map(([label, html, ids, status]) => {
       const warn = ['amber', 'red'].includes(U.status(status).tone), cutoff = readingTimes(ids);
@@ -1553,7 +1561,7 @@
     renderRest(d);
     paintBatchCards(d);
     paintTaskCard();
-    for (const id of HOME_IDS) { if (['needs', 'automation', 'backups'].includes(id)) continue; const warming = cardWarming(id, d[id]); cards[id].classList.toggle('card--warming', warming); if (warming && !parts[id].batch) paintHTML(parts[id].head, U.head('正在准备', { href: href(id) })); const gaps = [...new Set(statContainers(d[id]).filter(x => x.q === 'partial' && x.gap && !(id === 'computer' && (x === d[id].traffic || x === d[id].storage_growth_top))).map(x => x.gap))]; const shown = (parts[id].head?.textContent || '') + (parts[id].note?.textContent || ''); const unique = gaps.filter(g => !shown.includes(sp(g))); parts[id].gap.hidden = warming || !unique.length || ['chats','ledger','backups'].includes(id); paintHTML(parts[id].gap, unique.map(g => U.fieldHtml(g, { name: '读数说明', kind: viewer })).join(' · ')); if (!parts[id].batch && id !== 'projects' && !hasCardData(id, d[id])) emptyCard(id, d[id]); else cards[id].classList.remove('card--empty'); if (!parts[id].batch) paintStatus(id, d[id]); }
+    for (const id of HOME_IDS) { if (['needs', 'automation', 'backups'].includes(id)) continue; const warming = cardWarming(id, d[id]); cards[id].classList.toggle('card--warming', warming); if (warming && !parts[id].batch) paintHTML(parts[id].head, U.head('正在准备', { href: href(id) })); const gaps = [...new Set(statContainers(d[id]).filter(x => x.q === 'partial' && x.gap && !(id === 'computer' && (x === d[id].traffic || x === d[id].storage_growth_top)) && !(id === 'phone' && phoneGapSkip.includes(x))).map(x => x.gap))]; const shown = (parts[id].head?.textContent || '') + (parts[id].note?.textContent || ''); const unique = gaps.filter(g => !shown.includes(sp(g))); parts[id].gap.hidden = warming || !unique.length || ['chats','ledger','backups'].includes(id); paintHTML(parts[id].gap, unique.map(g => U.fieldHtml(g, { name: '读数说明', kind: viewer })).join(' · ')); if (!parts[id].batch && id !== 'projects' && !hasCardData(id, d[id])) emptyCard(id, d[id]); else cards[id].classList.remove('card--empty'); if (!parts[id].batch) paintStatus(id, d[id]); }
   }
   function renderHomeNeeds(d) {
     const needs = d.needs, focus = noticeFocus(d, viewer), card = cards.needs;
