@@ -493,7 +493,7 @@
       const ownNote = line && own?.[2] && U.fieldHtml(D.backupRestoreNote(own[2]), { name: '恢复说明', kind: viewer });
       const subs = [scopes.length && `范围：${scopes.join('、')}`, line, ownNote, oldNote(g)].filter(Boolean).map(text => `<p class="row__sub">${text}</p>`).join('');
       const lines = 2 + (toggle ? 1 + newest.length - folded : newest.length) + (subs.match(/<p\b/g) || []).length;
-      restored.push({ key: `restore:${g.set}:${g.kind}`, cls: 'row row--flat backup-group', lines, folds: Boolean(toggle), html: `<span></span><div class="row__text"><p class="row__main backup-group__head"><a class="row__title" href="${esc(route(`/live/backup/?id=${encodeURIComponent(g.set)}`))}">${nameHtml(g, 'title')}</a><span class="row__meta">${kindText(g.kind)}点</span>${stale}${toggle}</p>${dates ? `<ul class="backup-dates">${dates}</ul>` : ''}${subs}</div>` });
+      restored.push({ key: `restore:${g.set}:${g.kind}`, cls: 'row row--flat backup-group', lines, folds: Boolean(toggle), html: `<span></span><div class="row__text"><p class="row__main backup-group__head"><a class="row__title" href="${esc(route(`/live/backup/?id=${encodeURIComponent(g.set)}`))}">${nameHtml(g, 'title')}</a><span class="row__meta">${kindText(g.kind)}点</span>${stale}</p>${dates ? `<ul class="backup-dates">${dates}</ul>` : ''}${subs}${toggle}</div>` });
     }
     if (groups.length) {
       const without = (d.sets || []).filter(s => s.name && !groups.some(g => g.set === s.id && g.points?.length)).length;
