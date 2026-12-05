@@ -222,8 +222,9 @@
           +`${why?`<span class="notify-why">${esc(why)}</span>`:''}<span class="notify-other">${result.otherHtml??esc(otherLine(r))}</span>${notificationLinks(r)?`<span class="notify-link">${notificationLinks(r)}</span>`:''}`
           +`${duration?`<small class="notify-took">${shown(duration,'耗时')}</small>`:''}</span>${detailHtml(r)}</div>`;
       });
+      const allArrived=Array.isArray(page?.attention_rows)&&page.attention_window?.complete!==false&&!issues.length;
       U.html(el.querySelector('[data-attention-groups]'),issues.length?`<div class="stut">${cards.slice(0,firstCount).join('')}</div>`
-        :`<p class="delivery-note">${Array.isArray(page?.attention_rows)?page.attention_window?.complete===false?`有记录的部分里，给${you()}的提醒都到了`:`近 24 小时给${you()}的提醒都到了`:page?.attention_rows===null?'没到的清单' + U.againWord:'有记录的提醒都到了'}</p>`);
+        :`<p class="delivery-note${allArrived?' delivery-note--clear':''}">${Array.isArray(page?.attention_rows)?page.attention_window?.complete===false?`有记录的部分里，给${you()}的提醒都到了`:`近 24 小时给${you()}的提醒都到了`:page?.attention_rows===null?'没到的清单' + U.againWord:'有记录的提醒都到了'}</p>`);
       const remaining=cards.slice(firstCount);
       more.hidden=!remaining.length;
       if(more.hidden)more.open=false;
