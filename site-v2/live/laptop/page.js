@@ -181,12 +181,12 @@
   }
 
   function render(x, state = {}) {
-    x = U.laptopConnection(x);
+    x = U.laptopConnection(x, state.meta?.visitorAt);
     const updating = !state.offline && (state.warming || state.conn?.stage === 'retrying');
     const pending = !x && !state.offline && (updating || !state.phase || ['idle', 'wait', 'slow'].includes(state.phase));
     const now = Date.parse(state.now) || Date.now(), last = time(x?.at, now);
     // 三页用同一份笔记本连接回执；库存那组（at、read_error）只说下面读数是几点的，电量和 MCP 各看自己的时间（M253、M319）。
-    const fresh = (stamp, limit) => !!at(stamp) && !(finite(limit) && (now - Date.parse(stamp)) / 1000 > limit);
+    const fresh = (stamp, limit) => !!at(stamp) && !(finite(limit) && ((Date.parse(state.meta?.visitorAt) || now) - Date.parse(stamp)) / 1000 > limit);
     const seen = at(x?.observed_at);
     const checked = x?.state === 'online';
     const disconnected = state.offline || x?.state === 'offline';

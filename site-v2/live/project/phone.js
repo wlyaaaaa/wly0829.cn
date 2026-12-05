@@ -83,7 +83,7 @@
   const coverOf = c => { const v = c?.value && typeof c.value === 'object' ? c.value : null; return v && (md(v.first) || finite(v.days)) ? v : null; };
   // 用机、定位那两项后台另给一句“天天都有／缺 N 天”，照它写
   const tailOf = v => typeof v?.text === 'string' && v.text.includes('；') ? v.text.split('；').pop().trim() : '';
-  const stale = m => !!m && (m.stale === true || m.q === 'stale' || (finite(m.stale_after) && zoned(m.value) && Date.now() - Date.parse(m.value) > m.stale_after * 1000));
+  const stale = (m, visitorAt) => !!m && (m.stale === true || m.q === 'stale' || (finite(m.stale_after) && zoned(m.value) && (Date.parse(visitorAt) || Date.now()) - Date.parse(m.value) > m.stale_after * 1000));
   function kindRow(key, name, unit, m, subParts, viewer, extra = '') {
     if (!m) return '';
     const n = locked(m, viewer) ? hiddenHtml(`${name}的条数`) : finite(m.value) ? `<b>${esc(int(m.value))}</b><small>${esc(unit)}</small>` : '';
@@ -91,11 +91,11 @@
     const sub = subParts.filter(Boolean).map(wrapShort).join(' · ');
     return `<li class="ph-kind" data-kind="${key}">${icon(key)}<div class="ph-kind__main"><p class="ph-kind__top"><b class="ph-kind__name">${esc(name)}</b><span class="ph-kind__n">${n}</span></p>${sub || extra ? `<p class="ph-kind__sub">${sub}${extra}</p>` : ''}</div></li>`;
   }
-  function kindsHtml(v, viewer) {
+  function kindsHtml(v, viewer, visitorAt) {
     const since = c => [md(c?.first) && `${md(c.first)}起`, finite(c?.days) && `${int(c.days)} 天`];
     const uc = coverOf(v.usage.cover), lc = coverOf(v.location.cover), sc = coverOf(v.steps.cover), pc = coverOf(v.packages.cover);
     const last = v.steps.last, lastAt = zoned(last?.value) ? mdTime(last.value) : '';
-    const old = lastAt && stale(last) ? `<span class="ph-stale" title="${esc(isoText(last.stale_text || last.gap || ''))}">过期</span>` : '';
+    const old = lastAt && stale(last, visitorAt) ? `<span class="ph-stale" title="${esc(isoText(last.stale_text || last.gap || ''))}">过期</span>` : '';
     const stepDays = sc ? since(sc) : [finite(v.steps.days?.value) && `${int(v.steps.days.value)} 天有记录`];
     const pkgDays = pc ? since(pc) : [finite(v.packages.days?.value) && `${int(v.packages.days.value)} 天`];
     const now = v.packages.now, sys = v.packages.system;
@@ -186,8 +186,8 @@
   let wide = null, shown = null;
   function draw() {
     if (!wide || !shown) return;
-    const { v, viewer } = shown;
-    const kinds = kindsHtml(v, viewer), kindKeys = [...kinds.matchAll(/data-kind="(\w+)"/g)].map(m => m[1]);
+    const { v, viewer, visitorAt } = shown;
+    const kinds = kindsHtml(v, viewer, visitorAt), kindKeys = [...kinds.matchAll(/data-kind="(\w+)"/g)].map(m => m[1]);
     const days = state.rows.slice(state.offset, state.offset + PAGE).reverse();   // 左旧右新，今天在最右
     // 窗口窄（≤1100 像素）：14 天拆成上下两排各 7 天，不横着滑、不挤
     const rowKeys = kindKeys.length ? kindKeys : ROWS.map(r => r[1]), half = Math.ceil(days.length / 2);
@@ -206,7 +206,7 @@
       <div class="ph-foot">${explain}<span class="ph-gap">${wrapShort(gapText)}</span><span class="ph-cut">${cut ? esc(`截止 ${cut}`) : ''}</span></div>${note}`;
     realign();
   }
-  function diary(d, viewer, boardEl) {
+  function diary(d, viewer, boardEl, visitorAt) {
     const v = d.phoneView;
     if (!v) { wide?.remove(); wide = null; return; }
     if (!wide) {
@@ -222,7 +222,7 @@
     }
     if (wide.nextElementSibling !== boardEl || wide.parentNode !== boardEl.parentNode) boardEl.before(wide);
     if (state.viewer !== viewer) Object.assign(state, { key: '', viewer, rows: [], next: null, total: null, offset: 0, loading: false, paging: false, failed: false, retrying: false, at: null, section: null });
-    shown = { v, viewer };
+    shown = { v, viewer, visitorAt };
     draw();
     if (v.daily) loadDays(v.daily);
   }
@@ -256,9 +256,9 @@
   document.fonts?.ready?.then(realign);
   document.addEventListener('click', e => { if (e.target.closest?.('.pj-card[data-card="changes"] button, .pj-card[data-card="changes"] summary')) realign(); });
 
-  function board(d, viewer, graphBlock, boardEl) {
+  function board(d, viewer, graphBlock, boardEl, { visitorAt } = {}) {
     boardEl?.classList.add('pj-board--phone');
-    diary(d, viewer, boardEl);
+    diary(d, viewer, boardEl, visitorAt);
     const v = d.phoneView;
     if (!v) return [];
     const b = graphBlock('phone-go', '');

@@ -61,7 +61,7 @@
     return body + foot(note(section, viewer), cutoff(at, stale || !!noFreshRead));
   }
 
-  function moreData(metrics, section, size, viewer) {
+  function moreData(metrics, section, size, viewer, visitorAt) {
     const versions = metrics.signed_versions?.value;
     const signedNote = Number.isFinite(versions)
       ? `同一份定稿存过几次都算；上面的 ${count(versions)} 版是去掉重复后的数。`
@@ -78,7 +78,7 @@
     const liveStale = U.isStale(metrics.signed_30d) || stats.slice(0, 5).some(key => U.isStale(metrics[key]) || metrics[key]?.read_error);
     const checked = Date.parse(size?.source_at || fileAt);
     const filesStale = U.isStale(size) || files.some(key => U.isStale(metrics[key]) || metrics[key]?.read_error) ||
-      size?.stale_after > 0 && Date.now() - checked > size.stale_after * 1000;
+      size?.stale_after > 0 && (Date.parse(visitorAt) || Date.now()) - checked > size.stale_after * 1000;
     const times = [cutoff(through, liveStale), cutoff(fileAt, filesStale, '文件数')].filter(Boolean).join(' · ');
     const readable = stats.some(key => Number.isFinite(metrics[key]?.value));
     const unread = stats.some(key => !Number.isFinite(metrics[key]?.value));
@@ -154,7 +154,7 @@
     }
   }
 
-  function board(data, viewer, graphBlock, boardEl) {
+  function board(data, viewer, graphBlock, boardEl, { visitorAt } = {}) {
     boardEl.classList.add('pj-board--formal-docs');
     const card = (key, title, html) => {
       const b = graphBlock(key, title);
@@ -195,7 +195,7 @@
       `<div class="docs-items"><b>${esc(related.label)}</b> ${U.visitorLabel(related, 'label', '事项入口', viewer)}
         <span>进展、期限和下一步在原事项里</span><a class="more" href="${esc(related.href)}">去看 ›</a></div>` : missing;
     return [card('docs-made', '做成了多少', made(metrics, summary, viewer)), recent,
-      card('docs-more', '更多数据', moreData(metrics, more, data.size, viewer)),
+      card('docs-more', '更多数据', moreData(metrics, more, data.size, viewer, visitorAt)),
       card('docs-items', '', link)];
   }
 

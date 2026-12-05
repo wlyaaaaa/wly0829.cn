@@ -1,8 +1,8 @@
 (() => {
   const U = window.LiveUI;
-  function diagnosis(d, viewer, { archived, recentlyRan }) {
+  function diagnosis(d, viewer, { archived, recentlyRan, visitorAt }) {
     if (!d || d.visibility === 'owner' && viewer !== 'owner') return '';
-    const old = archived || d.q === 'stale' || d.at && d.stale_after != null && Date.now() - Date.parse(d.at) > d.stale_after * 1000;
+    const old = archived || d.q === 'stale' || d.at && d.stale_after != null && (Date.parse(visitorAt) || Date.now()) - Date.parse(d.at) > d.stale_after * 1000;
     const at = U.archiveStamp(d.at);
     const rows = (d.reasons || []).filter(r => r.visibility !== 'owner' || viewer === 'owner');
     const summary = !at ? archived ? '这块没存下来，连上后补上。' : d.text && d.text !== '没有记录' ? d.text : '这一轮没读到诊断，下一轮补上。'

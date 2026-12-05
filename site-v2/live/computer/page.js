@@ -216,31 +216,36 @@
   const stale = m => m?.q === 'stale' || m?.state === 'stale' || m?.stale === true;
   const restricted = m => m?.hidden || m?.hidden_block || m?.visibility === 'owner' || m?.public === 'owner' || m?.visibility === 'pending' || m?.rewrite === 'pending';
   const sampledAt = m => iso(m?.sampled_at ?? m?.source_at ?? m?.at);
-  const expired = m => Number.isFinite(m?.stale_after) && m.stale_after > 0 && Date.now() - Date.parse(sampledAt(m)) > m.stale_after * 1000;
-  const fresh = m => Number.isFinite(m?.value) && !!sampledAt(m) && m.q === 'ok' && !stale(m) && !m.read_error && !expired(m);
+  let computerVisitorAt, homeDevicesAt;
+  const hardwareReadAt = new WeakMap(), chartReadAt = new WeakMap();
+  const expired = (m, visitorAt) => Number.isFinite(m?.stale_after) && m.stale_after > 0 && (Date.parse(visitorAt) || Date.now()) - Date.parse(sampledAt(m)) > m.stale_after * 1000;
+  const fresh = (m, visitorAt) => Number.isFinite(m?.value) && !!sampledAt(m) && m.q === 'ok' && !stale(m) && !m.read_error && !expired(m, visitorAt);
   const metric = (id) => {
     const earlyMetrics = !computer && !offline() && hardware?.meta.viewer?.kind === window.Live.viewerKind() && hardware.data?.metrics;
     const m = (computer?.metrics || earlyMetrics || []).find(m => m.id === id || m.id === METRIC_ALIAS[id]);
     const b = V.blockState(m, gfOff);
-    const at = sampledAt(m), old = stale(m) || expired(m);
+    const readingAt = computer ? hardwareReadAt.has(m) ? hardwareReadAt.get(m) : computerVisitorAt : hardware?.meta.visitorAt;
+    const at = sampledAt(m), old = stale(m) || expired(m, readingAt);
     const keep = Number.isFinite(m?.value) && !!at && (old || m.read_error || offline());
     return m && { ...m, at, stale: old, value: restricted(m) && (netViewer !== 'owner' || m.visibility === 'pending') ? m : (b?.empty || b?.wait) && !keep ? null : m.value };
   };
   function applyHardware(d) {
     if (!d?.metrics || hardware?.meta?.viewer?.kind !== netViewer || offline()) return d;
-    const readings = hardware.data?.metrics?.filter(fresh) || [];
+    const readings = hardware.data?.metrics?.filter(m => fresh(m, hardware.meta.visitorAt)) || [];
     const metrics = d.metrics.map(row => {
       const reading = readings.find(m => m.id === row.id);
       if (!reading) return row;
       const next = { ...row, source_at: sampledAt(row) }, at = sampledAt(reading);
       if (!window.Live.mergeHardware([next], [{ ...reading, at }])) return row;
-      return { ...next, sampled_at: at, timestamp_basis: reading.timestamp_basis };
+      const merged = { ...next, sampled_at: at, timestamp_basis: reading.timestamp_basis };
+      hardwareReadAt.set(merged, hardware.meta.visitorAt);
+      return merged;
     });
     return metrics.some((m, i) => m !== d.metrics[i]) ? { ...d, metrics } : d;
   }
   function readingRecovered(key, group) {
     const m = LIGHT_READINGS[key] && metric(LIGHT_READINGS[key]);
-    return !offline() && fresh(m) && Date.parse(m.at) >= (Date.parse(group?.at) || 0);
+    return !offline() && fresh(m, hardwareReadAt.has(m) ? hardwareReadAt.get(m) : computerVisitorAt) && Date.parse(m.at) >= (Date.parse(group?.at) || 0);
   }
   const series = (id) => charts?.series?.find((s) => s.id === id) || null;
   const sumOf = (s, id) => Chart.sum((s || charts)?.series?.find((x) => x.id === id));
@@ -260,10 +265,10 @@
   }
   // 笔记本在不在线只看连接那组（state、availability）；电量带自己读到的时间（battery.at），电量本身旧了或笔记本这会儿读不到时写“上次读到的”。
   // 不再拿库存的 at 写“数据截止”，免得和“在线”打架（M253、M319）
-  const laptopBattery = (x, now) => {
+  const laptopBattery = (x, now, visitorAt) => {
     const b = x.battery, t = Date.parse(b?.at);
     if (b?.percent == null) return U.collectionText('电量', b || x);
-    const old = b.q === 'stale' || b.stale === true || Number.isFinite(b.stale_after) && Number.isFinite(t) && (now - t) / 1000 > b.stale_after;
+    const old = b.q === 'stale' || b.stale === true || Number.isFinite(b.stale_after) && Number.isFinite(t) && ((Date.parse(visitorAt) || now) - t) / 1000 > b.stale_after;
     const when = Number.isFinite(t) ? [U.date(b.at) !== U.date(now) && U.date(b.at), U.time(b.at)].filter(Boolean).join(' ') : '';
     return `${old || laptopUnavailable(x) ? '上次读到的' : ''}电量 ${b.percent}%${b.charging ? '\u00a0· 接着电源' : ''}${when ? `\u00a0· ${when}` : ''}`;
   };
@@ -396,7 +401,7 @@
     const count = surface === 'hero' && day && !/(?:samples|seconds)-90d$/.test(id) && duration
       ? `高负载 ${duration.replaceAll(' ', '\u00a0')}` : '';
     const old = day?.state === 'not_read' || pointerTime == null && (stale(s) ||
-      !long && s?.stale_after > 0 && Date.now() - Date.parse(stamp) > (period + s.stale_after) * 1000);
+      !long && s?.stale_after > 0 && (Date.parse(chartReadAt.get(s)) || Date.now()) - Date.parse(stamp) > (period + s.stale_after) * 1000);
     const caption = old && s?.group === '内存' && /^(分钟|小时)均值$/.test(label)
       ? `上次${label}` : [old ? '上次' : '', count, label].filter(Boolean).join('\u00a0· ');
     return { value: unit === 'B' ? gb(value) : value, unit: unit === 'B' || unit === 'GiB' ? 'GB' : unit, at: stamp, caption, dateOnly: long };
@@ -669,7 +674,7 @@
     return { set: draw };
   }
 
-  let exits = null, drawExits = () => {}, exitJump = "", exitsSettled = false, exitGuardOld = false;
+  let exits = null, exitsVisitorAt, drawExits = () => {}, exitJump = "", exitsSettled = false, exitGuardOld = false;
   // 各测点怎么测、多少秒内有效都照回包的 probe_method、stale_after 写；没给的不写那一半（M1073）
   const EXIT_PROBES = { https_head: '从台式机发 HTTPS 请求测', residential_https: '从台式机经住宅线路发 HTTPS 请求测' };
   const exitLimit = x => Number.isFinite(x?.stale_after) && x.stale_after > 0 ? x.stale_after : null;
@@ -678,12 +683,12 @@
     const valid = limit && `${limit % 60 || limit < 120 ? `${limit} 秒` : `${limit / 60} 分钟`}内有效`;
     return [how, valid].filter(Boolean).join('，');
   };
-  function exitRows(items, state) {
+  function exitRows(items, state, visitorAt) {
     const names = { bilibili: '哔哩哔哩', claude: 'Claude', openai: 'OpenAI' };
     return [...new Set([...Object.keys(names), ...(items || []).map(x => x.id)])].map((id) => {
       const x = items?.find((r) => r.id === id) || {}, probing = state === 'probing' && id !== 'claude';
       // 与后台 network_exits.rows 一样，分别看该测点的原时刻和它自己的有效秒数，旧主包可能仍保存 ok=true。
-      const age = (Date.now() - Date.parse(x.at)) / 1000, limit = exitLimit(x);
+      const age = ((Date.parse(visitorAt) || Date.now()) - Date.parse(x.at)) / 1000, limit = exitLimit(x);
       const stale = U.isStale(x) || Number.isFinite(age) && (age < 0 || limit != null && age > limit);
       const cutoff = stale && U.staleText({ at: x.at, stale: true });
       const status = stale ? dated(x.gap, x.at) || cutoff || U.collectionText()
@@ -693,7 +698,7 @@
       return { id, name: names[id] || [x.label, x.name, x.title, x.text].find(v => sp(v) && !/^(?:没有记录|这一项)$/.test(sp(v))) || id, lamp: U.status(stale ? { level: 'gray' } : x, { small: true }).lamp, status, note };
     });
   }
-  function exitGuard(guard) {
+  function exitGuard(guard, visitorAt) {
     let label = '待状态更新', tone = 'gray';
     switch (guard?.mode) {
       case 'observe': label = '只观察'; tone = 'amber'; break;
@@ -701,7 +706,7 @@
       case 'off': case 'disabled': case 'stopped': label = '没开'; break;
     }
     // 后台以 120 秒判定守护回执是否新鲜；停用取计划任务状态，守护回执早于停用不代表停用时刻。
-    const at = guard?.observed_at, stale = exitGuardOld || U.isStale(guard) || Date.now() - Date.parse(at) > 120000;
+    const at = guard?.observed_at, stale = exitGuardOld || U.isStale(guard) || (Date.parse(visitorAt) || Date.now()) - Date.parse(at) > 120000;
     const stamp = tone !== 'gray' && U.staleText({ at, stale }).replace(/^数据截止 /, '');
     const detail = route('/live/task/?id=task-da408b6346691a43dbb3d55c');
     return `代理守护　<span class="exit-guard__mode" data-tone="${tone}">${label}</span>${stamp ? ` · ${esc(stamp)}` : ''} <a class="exit-guard__detail more__chev" href="${esc(detail)}" aria-label="查看代理守护详情">›</a>`;
@@ -729,7 +734,7 @@
     const status = watching ? '在看着' : known ? labels[guard.state] : '等待守护状态更新';
     const observedAt = guard.observed_at;
     const observed = Date.parse(observedAt), now = Date.now();
-    const old = guard.stale === true || now - observed > 15000;
+    const old = guard.stale === true || (Date.parse(computerVisitorAt) || now) - observed > 15000;
     let cutoff = '';
     if (known && old && Number.isFinite(observed)) {
       const date = beijingDay(observed / 1000) !== beijingDay(now / 1000) ? U.date(observedAt) + ' ' : '';
@@ -757,9 +762,10 @@
       const saved = window.Live.fallbackResource('computer/exits');
       const reading = saved === undefined ? exits : saved;
       guard.hidden = saved === undefined ? !exitsSettled && (!reading || reading.state === 'probing' && !reading.guard) : !reading?.guard;
-      if (!guard.hidden) U.html(guard, exitGuard(reading?.guard), false);
-      U.html(el.querySelector('[data-draw10-network]'), window.ComputerDraw10?.network(computer, netViewer) || '');
-      const rows = exitRows(reading?.items || computer?.exits, reading?.state).filter(r => !offline() || !['还没读到', '没有记录'].includes(r.status));
+      if (!guard.hidden) U.html(guard, exitGuard(reading?.guard, saved === undefined ? exitsVisitorAt : null), false);
+      U.html(el.querySelector('[data-draw10-network]'), window.ComputerDraw10?.network(computer, netViewer, computerVisitorAt) || '');
+      const rows = exitRows(reading?.items || computer?.exits, reading?.state,
+        reading?.items ? saved === undefined ? exitsVisitorAt : null : computerVisitorAt).filter(r => !offline() || !['还没读到', '没有记录'].includes(r.status));
       // 块已经说没存下来，下面不再列一串“没有记录”（r83 返修第二轮）。
       el.querySelector('.vz-exits').hidden = offline() && !rows.length;
       U.html(el.querySelector('[data-host-readings]'), hostRows('network'));
@@ -790,11 +796,11 @@
       const query = first ? { probe: 1 } : null; first = false;
       result = await Promise.race([get(query), new Promise((resolve) => { timeout = setTimeout(() => resolve(null), until - Date.now()); })]);
       clearTimeout(timeout);
-      if (result?.data && active()) { last = result.data; paint(last); }
-      if (last?.state !== 'probing') break;
+      if (result?.data && active()) { last = result; paint(last.data, last.meta); }
+      if (last?.data.state !== 'probing') break;
       await new Promise((resolve) => setTimeout(resolve, Math.min(2000, Math.max(0, until - Date.now()))));
     }
-    if (last?.state === 'probing' && active()) paint({ ...last, state: 'ok' });
+    if (last?.data.state === 'probing' && active()) paint({ ...last.data, state: 'ok' }, last.meta);
     return result;
   }
 
@@ -1455,7 +1461,8 @@
     });
   }
   function renderDevices(d) {
-    const list = (d.devices?.length ? d.devices : homeDevices || []).map(U.laptopConnection);
+    const visitorAt = d.devices?.length ? computerVisitorAt : homeDevicesAt;
+    const list = (d.devices?.length ? d.devices : homeDevices || []).map(x => U.laptopConnection(x, visitorAt));
     const hasHardware = x => x.configuration?.length || [].concat(x.hw || []).some(Boolean);
     let hardware = '';
     part('devs').classList.toggle('has-hardware', list.some(hasHardware));
@@ -1494,7 +1501,7 @@
       let hw = [].concat(x.hw || []).filter(Boolean).flatMap(s => typeof s === 'object' ? [s] : sp(s).split(' · '));
       if (x.id === 'main') for (const [id, label] of [['gpu-model', '显卡'], ['cpu-model', 'CPU']]) { const m = metric(id); if (m?.value && !hw.some(s => typeof s === 'object' && s.hidden_what && s.hidden_what === m.value.hidden_what || typeof s === 'string' && (s.startsWith(label + '：') || s.startsWith(label + ':') || sp(m.value).startsWith(s) || s.includes(sp(m.value))))) hw.unshift(typeof m.value === 'object' ? m.value : `${label}：${sp(m.value)}`); }
       // 笔记本这会儿读不到时，下面的电量是上次读到的，写明，不跟“读不到”打架。
-      const battery = x.id === 'secondary_laptop' && (!offline() || x.battery?.percent != null) ? `<p class="row__sub">${U.fieldHtml(x.battery?.percent && typeof x.battery.percent === 'object' ? x.battery.percent : laptopBattery(x, Date.parse(lastState?.now || at) || Date.now()), { name: '电量' })}</p>` : '';
+      const battery = x.id === 'secondary_laptop' && (!offline() || x.battery?.percent != null) ? `<p class="row__sub">${U.fieldHtml(x.battery?.percent && typeof x.battery.percent === 'object' ? x.battery.percent : laptopBattery(x, Date.parse(lastState?.now || at) || Date.now(), visitorAt), { name: '电量' })}</p>` : '';
       // 笔记本的系统写在笔记本格里（原来夹在“机器自己”卡里）。
       const os = x.id === 'secondary_laptop' && x.os != null ? `<p class="row__sub">${U.fieldHtml(typeof x.os === 'object' ? x.os : `系统 ${sp(x.os)}`, { name: '笔记本系统' })}</p>` : '';
       hw = U.mergePrivateRows(hw, { kind: netViewer });
@@ -1671,6 +1678,7 @@
       addressKind = meta.addressKind || netViewer;
       const previousGroups = activeGroups().map(g => g.group).join('\n');
       mainComputer = raw;
+      computerVisitorAt = meta.visitorAt;
       savedComputerAt = meta.source === 'fallback' ? meta.at : null;
       mainRevoked = !offline() && publicationRevoked(meta);
       computer = applyHardware(raw);
@@ -1679,7 +1687,7 @@
       if (stabilityWatch && stabilityWatch !== true) watchDisplayRecovery(raw?.display_recovery?.href);
       renderStability();
       if (raw && !raw.devices?.length && !devicesWatch) devicesWatch = window.Live.watch('home', null, {
-        data(d) { homeDevices = d?.computer?.devices || []; renderDevices(computer || {}); },
+        data(d, meta) { homeDevices = d?.computer?.devices || []; homeDevicesAt = meta.visitorAt; renderDevices(computer || {}); },
       });
       const d = computer || {};
       grafana = d.grafana || null;
@@ -1856,7 +1864,11 @@
     const frame = frames.length ? { from: frames.reduce((a, p) => Date.parse(a) < Date.parse(p.from) ? a : p.from, frames[0].from),
       to: frames.reduce((a, p) => Date.parse(a) > Date.parse(p.to) ? a : p.to, frames[0].to) } : shownChartGroups.get('长期');
     charts = frame ? { from: frame.from, to: frame.to, fadeNewCharts: rangeChange, fromFallback: savedChartsRead(),
-      series: [...shownChartGroups].flatMap(([group, p]) => chartLines(group, p).map(s => appendMemorySample(timedSeries(s, p)))) } : null;
+      series: [...shownChartGroups].flatMap(([group, p]) => chartLines(group, p).map(s => {
+        const line = appendMemorySample(timedSeries(s, p));
+        chartReadAt.set(line, chartReadAt.get(p));
+        return line;
+      })) } : null;
     if (charts && !shownChartGroups.has('电源和温度') && !savedChartsRead() && !chartDone.has('电源和温度')) {
       for (const id of ['gpu-power', 'cpu-vcore', 'gpu-vcore']) charts.series.push({ id, group: '电源和温度', points: [], state: 'computing' });
     }
@@ -1923,7 +1935,7 @@
         // 带点数的读口撤回后会改读原查询，收到空数据时先清这组再等下一次读数。
         if (!d) { if (publicationRevoked(meta)) revokeChart(g.group, { phase: 'none', meta }); return; }
         chartStates.delete(g.group);
-        chartDone.add(g.group); chartGroups.set(g.group, d);
+        chartDone.add(g.group); chartGroups.set(g.group, d); chartReadAt.set(d, meta.visitorAt);
         paintCharts(rangeChange);
         refresh();
         renderTags();
@@ -1950,7 +1962,7 @@
       let r = await window.Live.get('computer/exits', query);
       if (r?.meta?.source === 'copy') r = await window.Live.get('computer/exits', query);
       return r;
-    }, (d) => { exits = d; if (!computer) refresh(); drawExits(); }, active);
+    }, (d, meta) => { exits = d; exitsVisitorAt = meta?.visitorAt; if (!computer) refresh(); drawExits(); }, active);
     if (!active()) return;
     exitsSettled = true;
     exitGuardOld = !result?.data || result.meta?.source === 'copy' || result.meta?.status >= 400;

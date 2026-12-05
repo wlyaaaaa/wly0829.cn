@@ -889,7 +889,7 @@
   }
   function heading(d) {
     const at = dispatchReadingAt(d), stamp = T.stamp(at), interval = d?.dispatch?.interval_seconds;
-    const old = P.staleAt(state) || (stamp != null && known(interval) && interval > 0 && Date.now() - stamp >= interval * 1000);
+    const old = P.staleAt(state) || (stamp != null && known(interval) && interval > 0 && (T.stamp(state?.meta?.visitorAt) ?? Date.now()) - stamp >= interval * 1000);
     const whenRead = when(at);
     const reading = whenRead && (old
       ? `<span class="au-reading-old au-reading-old--marked live-unit"><span class="lamp" data-tone="gray" aria-hidden="true"></span>${esc(whenRead)} 的数</span>`
