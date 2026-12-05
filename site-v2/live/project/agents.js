@@ -61,19 +61,19 @@
     const weeks = window.ProjectLayout.twoWeeks(history);
     const published = () => {
       const counts = weeks.map(w => w.published).filter(Number.isFinite);
-      return counts.length ? `${lowerNum(counts.reduce((a, b) => a + b, 0), weeks.some(w => w.partial || w.published == null))} 次` : missing();
+      return counts.length ? `${lowerNum(counts.reduce((a, b) => a + b, 0), weeks.some(w => w.partial || w.published == null))} 次` : '—';
     };
     const max = Math.max(1, ...weeks.map(w => w.published || 0));
-    const bars = weeks.map(w => `<div><b>${lowerNum(w.published, w.partial && w.published > 0)}</b><span class="ab-bar-track"><i style="--amount:${(w.published || 0) / max}"></i></span><small>${esc(w.label)}</small><small>退回 ${num(w.rolled_back)}</small></div>`).join('');
+    const bars = weeks.map(w => `<div><b>${w.published == null ? '—' : lowerNum(w.published, w.partial && w.published > 0)}</b><span class="ab-bar-track"><i style="--amount:${(w.published || 0) / max}"></i></span><small>${esc(w.label)}</small><small>退回 ${w.rolled_back == null ? '—' : num(w.rolled_back)}</small></div>`).join('');
     const from = history.events_observed_from || history.observed_from;
     const details = block.viz.querySelector('.ab-events')?.open;
     const events = (history.events || []).filter(e => version(e.version));
     const timelineHtml = timeline(block, events, current, stamp);
     const rollbacks = from ? events.filter(e => e.kind === 'rolled_back').length : null;
     U.html(block.viz, `<div class="ab-version-row">
-      <div class="ab-version">${current ? `<a href="${RULES}">${current}</a>` : missing()}<p>${effective ? esc(day(stamp(effective))) + ' 生效' : ''}</p><p>累计切换 ${num(switches)} 次（含退回）</p></div>
+      <div class="ab-version">${current ? `<a href="${RULES}">${current}</a>` : missing()}<p>${effective ? esc(day(stamp(effective))) + ' 生效' : ''}</p><p>累计切换 ${switches == null && !from ? '—' : num(switches)} 次（含退回）</p></div>
       <div class="ab-history-window">${timelineHtml.windowHtml}</div>
-      <div class="ab-weeks"><p>两周发布 ${published()}<br>有记录以来退回 ${rollbacks == null ? missing() : `${num(rollbacks)} 次`}</p><div class="ab-weeks-bars">${bars}</div></div>
+      <div class="ab-weeks"><p>两周发布 ${published()}<br>有记录以来退回 ${rollbacks == null ? '—' : `${num(rollbacks)} 次`}</p><div class="ab-weeks-bars">${bars}</div></div>
     </div>
     <details class="ab-events"${details ? ' open' : ''}><summary class="live-disclosure">逐版记录 ${num(events.length)} 条 <span class="disclosure-chev">›</span></summary>
       ${timelineHtml.list}${from && history.history_gap ? `<p class="ab-muted">${esc(stamp(from))} 开始记录发布和退回，之前只有留存版本。</p>` : ''}
@@ -170,7 +170,8 @@
     const lowerNote = partialHosts.length ? `表中${partialHosts.length === HOSTS.length ? '三家' : ` ${partialHosts.join('、')} `}的次数是已统计的下限。` : '';
     const rows = providers.map(s => {
       const fallback = s.host.toLowerCase();
-      return `<tr><th scope="row">${s.host}</th><td>${num(s.d7 ?? value(fallback + '_d7'))}</td><td>${num(s.d30 ?? value(fallback + '_d30'))}</td><td>${num(s.total ?? value(fallback + '_total'))}</td><td>${esc(stamp(s.at) || missing())} ${old(s)}</td></tr>`;
+      const total = s.total ?? value(fallback + '_total');
+      return `<tr><th scope="row">${s.host}</th><td>${num(s.d7 ?? value(fallback + '_d7'))}</td><td>${num(s.d30 ?? value(fallback + '_d30'))}</td><td>${num(total)}</td><td>${esc(stamp(s.at) || (total === 0 ? '—' : missing()))} ${old(s)}</td></tr>`;
     }).join('');
     const skillsBlock = make('skills', '技能 · 接上没有、用没用');
     U.html(skillsBlock.viz, `
@@ -207,7 +208,7 @@
         ${tile('近 7 天', num(quotes?.d7 ?? value('quotes_recent')?.['7']))}${tile('近 30 天', num(quotes?.d30 ?? value('quotes_30')))}</div>
       ${note('按北京时间自然日统计')}</div>
       <div class="ab-quote-latest"><b>最新存到</b>
-      <dl class="ab-archive">${archiveRows.map(r => `<dt>${r.host}</dt><dd>${esc(stamp(r.at) || missing())}</dd>`).join('')}</dl>
+      <dl class="ab-archive">${archiveRows.map(r => `<dt>${r.host}</dt><dd>${esc(stamp(r.at) || (r.total === 0 ? '—' : missing()))}</dd>`).join('')}</dl>
       ${note((quotes?.gaps || []).map(r => `${r.host}：${r.missing_months?.length ? `存档缺 ${r.missing_months.join('、')}` : ''}${r.unreadable_months?.length ? ` ${r.unreadable_months.join('、')} 有文件待补` : ''}`).join(' · '))}</div>
       ${footer(link(GUIDE + '#project-04', '讲解 · 原话怎么存'), cutoff(quoteAt, quotes || metric('quotes')))}`);
 

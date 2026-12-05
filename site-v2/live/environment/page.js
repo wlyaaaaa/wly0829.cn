@@ -7,6 +7,7 @@
   const missing = (key, reason = '') => offline() ? U.offlineCardText() : U.waitMissing(links[key]?.nextAt, reason, links[key]?.readFailed);
   const fieldFallback = (label, meta, key, source = 'software') => {
     const text = U.collectionText(label, meta, null, key);
+    if (/(?:不适用|未登记)$/.test(text)) return text;
     return missing(source, (U.isWait(text) || window.LiveWait.tailWait.test(text) || /还没读到|尚未采集/.test(text)) ? meta?.gap : text);
   };
   const unit = html => `<span class="live-unit">${html}</span>`;

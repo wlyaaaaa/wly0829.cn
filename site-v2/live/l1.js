@@ -1779,9 +1779,11 @@
     // M666：缺读数两版都写出缺的组名：“2 组待补读数 · 卡顿、程序身份筛查”（字段 data.computer / data.phone 的 missing_readings）
     // 相邻几组原因一样时并成一句，写在最后一组后面（“CPU 温度、磁盘余量、网络丢包（最近一次记录于 10:26，此后没有新读数）”），不每组各写一遍（r83 返修第三轮）
     const lackReasons = lacking.map(name => lackWhy.get(name) && U.fieldText(lackWhy.get(name), viewer).trim() ? U.fieldHtml(lackWhy.get(name), { name: '缺数原因', kind: viewer }) : '');
-    const lackTitle = lastState?.offline ? `${lacking.length} 组待补读数` : U.waitMissingHtml(lastState?.nextAt, `${lacking.length} 组待补读数`);
+    const lackTitle = `${lacking.length} 组待补读数`;
+    const canRetryLack = !lastState?.offline && lacking.some(name => !/^(?:不适用|(?:没有|未)登记|没有记录|尚未采集|暂未统计|盘未挂载|(?:已)?离线|仅本人可见)/.test(U.fieldText(lackWhy.get(name), viewer)));
+    const lackLead = canRetryLack ? U.waitMissingHtml(lastState?.nextAt, lackTitle) : lackTitle;
     // 每组（连同它的括号原因和顿号）各是一段，跟在标题后面照常接排，放不下时整组换行；顿号后面不画分隔点，顿号收窄半字，免得和段间空当叠成一大块空白。
-    const lackNote = lacking.length ? [lackTitle, ...lacking.map((name, i) => fittedLine(keepWord(name) +
+    const lackNote = lacking.length ? [lackLead, ...lacking.map((name, i) => fittedLine(keepWord(name) +
       (lackReasons[i] && lackReasons[i] !== lackReasons[i + 1] ? `（${lackReasons[i]}）` : '') + (i < lacking.length - 1 ? '<span style="letter-spacing:-.5em">、</span>' : '')))] : [];
     // 卡头另写的“最近一次记录于 10:26”这类话，某组待补读数的原因里已经写过，就不再单独写一遍（一项只说一次）
     const lackSaid = lackReasons.map(r => sp(String(r).replace(/<[^>]*>/g, ''))), saidInLack = text => { const t = sp(String(text).replace(/<[^>]*>/g, '')).trim(); return !!t && lackSaid.some(r => r.includes(t)); };

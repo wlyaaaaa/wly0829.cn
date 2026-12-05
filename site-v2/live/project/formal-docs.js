@@ -15,7 +15,7 @@
   const missingText = () => window.ProjectAdditions.missing();
   const count = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : missingText();
   const qty = (n, unit) => Number.isFinite(n) ? `${count(n)} <small>${unit}</small>` : missingText();
-  const missing = (state, failed = false) => '<p class="docs-unavailable">' + (state ? U.waitMissingHtml(state.nextAt, '', failed) : failed ? U.waitMissingHtml(null, '', true) : esc(missingText())) + '</p>';
+  const missing = (state, failed = false) => '<p class="docs-unavailable">' + (state?.meta?.status === 403 && state.meta.viewer?.kind === 'public' ? '仅本人可见' : state?.offline || U.offline?.() ? '待补读数' : state ? U.waitMissingHtml(state.nextAt, '', failed) : failed ? U.waitMissingHtml(null, '', true) : esc(missingText())) + '</p>';
 
   function adapt(raw) {
     const sections = raw.sections || [];
@@ -52,12 +52,12 @@
     const noFreshRead = metrics.signed_versions?.read_error;
     const table = `<table class="docs-table"><thead><tr><td></td><th scope="col">累计</th><th scope="col">页数</th><th scope="col">近 30 天</th><th scope="col">最近一次</th></tr></thead>
       <tbody>${rows.map(([key, name, pages, qualifier]) => `<tr><th scope="row">${name}</th><td>${qty(m(key)?.versions, '版')}</td>
-        <td>${Number.isFinite(pages) ? `<small>${qualifier}</small> ${qty(pages, '页')}` : missingText()}</td>
-        <td>${qty(m(key + '_30d'), '版')}</td><td>${date(m(key)?.latest) || missingText()}</td></tr>`).join('')}</tbody></table>`;
+        <td>${Number.isFinite(pages) ? `<small>${qualifier}</small> ${qty(pages, '页')}` : !qualifier ? '—' : missingText()}</td>
+        <td>${qty(m(key + '_30d'), '版')}</td><td>${date(m(key)?.latest) || (m(key)?.versions === 0 ? '—' : missingText())}</td></tr>`).join('')}</tbody></table>`;
     const totals = `<dl class="docs-totals"><div class="docs-primary"><dt>定稿</dt><dd>${qty(m('signed_versions'), '版')}</dd></div>
       <div><dt>合计</dt><dd>${qty(m('signed_pages'), '页')}</dd></div>
       <div><dt>近 30 天</dt><dd>${qty(m('signed_30d'), '版')}</dd></div>
-      <div><dt>最近一次</dt><dd class="docs-date">${date(m('signed_latest')) || missingText()}</dd></div></dl>`;
+      <div><dt>最近一次</dt><dd class="docs-date">${date(m('signed_latest')) || (m('signed_versions') === 0 ? '—' : missingText())}</dd></div></dl>`;
     const body = Number.isFinite(m('signed_versions')) ? totals + table + '<p class="docs-unavailable">上方定稿与表内三类统计有重叠，不能相加</p>' : missing();
     return body + foot(note(section, viewer), cutoff(at, stale || !!noFreshRead));
   }
@@ -197,7 +197,7 @@
     const related = data.related_items;
     const link = related?.href && related.label ?
       `<div class="docs-items"><b>${esc(related.label)}</b> ${U.visitorLabel(related, 'label', '事项入口', viewer)}
-        <span>进展、期限和下一步在原事项里</span><a class="more" href="${esc(related.href)}">去看 ›</a></div>` : missing();
+        <span>进展、期限和下一步在原事项里</span><a class="more" href="${esc(related.href)}">去看 ›</a></div>` : '<p class="docs-unavailable">待补读数</p>';
     return [card('docs-made', '做成了多少', made(metrics, summary, viewer)), recent,
       card('docs-more', '更多数据', moreData(metrics, more, data.size, viewer, visitorAt)),
       card('docs-items', '', link)];

@@ -674,6 +674,7 @@
       if (waiting) stateLine.dataset.wait = waiting; else delete stateLine.dataset.wait;
       const W = window.LiveWait;
       if (waiting && W) stateLine.innerHTML = W.waitCell(waiting === 'reading' ? W.waitWord : W.againWord, '授权状态');
+      else if (!state && accessRead?.meta?.status === 403 && accessRead.viewer?.kind === 'public' && !kept) stateLine.textContent = '可信设备可见';
       else if (!loading && !disconnected && !privateDisplay && noReading(grant) && W)
         stateLine.innerHTML = W.waitMissingHtml(accessRead?.nextAt, real?.unknown_text || real?.gap, accessRead?.readFailed);
       else stateLine.textContent = loading ? '\u00a0' : disconnected && noReading(grant) ? '' : privateDisplay ? disconnected ? '可信设备可见' : ''
@@ -776,7 +777,7 @@
     accessRead = s;
     meta = s.meta;
     window.CockpitViewer = s.viewer;
-    disconnected = s.offline;
+    disconnected = s.offline || s.hostOff;
     reading = ['idle', 'wait', 'slow'].includes(s.phase) || s.warming;
     online = !disconnected && s.link?.state === 'online';
     document.body.classList.toggle('has-live-reading', !!s.conn?.connected);

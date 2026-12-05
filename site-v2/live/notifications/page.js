@@ -224,7 +224,7 @@
       });
       const allArrived=Array.isArray(page?.attention_rows)&&page.attention_window?.complete!==false&&!issues.length;
       U.html(el.querySelector('[data-attention-groups]'),issues.length?`<div class="stut">${cards.slice(0,firstCount).join('')}</div>`
-        :`<p class="delivery-note${allArrived?' delivery-note--clear':''}">${Array.isArray(page?.attention_rows)?page.attention_window?.complete===false?`有记录的部分里，给${you()}的提醒都到了`:`近 24 小时给${you()}的提醒都到了`:page?.attention_rows===null?U.waitMissingHtml(readState?.nextAt,'没到的清单待补读数',page?.read_error):'有记录的提醒都到了'}</p>`);
+        :`<p class="delivery-note${allArrived?' delivery-note--clear':''}">${Array.isArray(page?.attention_rows)?page.attention_window?.complete===false?`有记录的部分里，给${you()}的提醒都到了`:`近 24 小时给${you()}的提醒都到了`:page?.attention_rows===null?(U.offline?.()?'这块没存下来，连上后补上。':U.waitMissingHtml(readState?.nextAt,'没到的清单待补读数',page?.read_error)):'有记录的提醒都到了'}</p>`);
       const remaining=cards.slice(firstCount);
       more.hidden=!remaining.length;
       if(more.hidden)more.open=false;
@@ -303,7 +303,7 @@
       if(U.offline?.()&&sent==null&&total==null)return null;
       const rate=validCount(sent)&&validCount(total)&&total>0&&sent<=total?sent/total:null,q=supplied?aggregate:d,markedValue=[sent,total].find(v=>v&&typeof v==='object');
       const sub=sent==null||total==null?[sent!=null?`到了 ${countText(q,'sent',sent)} 次`:'',total!=null?`共 ${countText(q,'total',total)} 次`:''].filter(Boolean).join(' · '):`到了 ${countText(q,'sent',sent)} / ${countText(q,'total',total)} 次`;
-      return {key,label:key==='all'?'全部':channel(aggregate||rows[0]||{channel:key}),text:markedValue??(rate!=null?`${Number((100*rate).toFixed(1))}%`:total===0?(full?'这 7 天没有发':'这部分没有发'):U.waitMissing(readState?.nextAt, '', readState?.readFailed)),frac:rate,hue:full?['violet','teal','blue'][i<3?i:Array.from(key).reduce((n,c)=>(n+c.codePointAt(0))%3,0)]:'apricot',sub:markedValue||sub};
+      return {key,label:key==='all'?'全部':channel(aggregate||rows[0]||{channel:key}),text:markedValue??(rate!=null?`${Number((100*rate).toFixed(1))}%`:total===0?(full?'这 7 天没有发':'这部分没有发'):U.offline?.()?'这块没存下来，连上后补上。':U.waitMissing(readState?.nextAt, '', readState?.readFailed)),frac:rate,hue:full?['violet','teal','blue'][i<3?i:Array.from(key).reduce((n,c)=>(n+c.codePointAt(0))%3,0)]:'apricot',sub:markedValue||sub};
     }).filter(Boolean));
     const email=channels?.find(r=>kind(r)==='email');
     const emailDetails=$('email-gaps');
@@ -332,9 +332,9 @@
     const cards=rows.map(r=>r.private_count||hiddenBatch(r)
       ?`<li>${privateLine(r,'封')}</li>`
       :`<li><b>${esc(U.date(at(r))+' '+U.time(at(r)))}</b> · ${what(r)} · ${esc(stateWord(r))}<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div></li>`);
-    const missing=(emailOpenScope??emailScope)?.count>rows.length;
+    const missing=(emailOpenScope??emailScope)?.count>rows.length, shortfall=`还有 ${(emailOpenScope??emailScope)?.count-rows.length} 封邮件缺发送明细。`;
     U.html($('email-gaps').querySelector('[data-email-gaps]'),(cards.length?`<ul class="rows list">${cards.join('')}</ul>`:'')
-      +(missing?`<p class="delivery-note">${collecting?U.waitLine(U.waitWord,'这一周的邮件'):U.offline?.()?'其余几封没有存到这份离线数据里。':U.waitMissingHtml(reading?.failedAt||readState?.nextAt,`还有 ${(emailOpenScope??emailScope).count-rows.length} 封邮件缺发送明细`,reading?.failed)}</p>`:''));
+      +(missing?`<p class="delivery-note">${collecting?U.waitLine(U.waitWord,'这一周的邮件'):U.offline?.()?'其余几封没有存到这份离线数据里。':reading?.next||reading?.failed?U.waitMissingHtml(reading?.failedAt||readState?.nextAt,shortfall,reading?.failed):esc(shortfall)}</p>`:''));
   }
   $('email-gaps').addEventListener('toggle',async e=>{
     if(!e.target.open){emailOpenScope=null;if(shown_)show(shown_);return;}
@@ -470,7 +470,7 @@
     if(!button)return;
     button.hidden=!reading?.next;
     button.disabled=collecting;
-    button.innerHTML=collecting?U.busyHtml():reading?.failed?(U.offline?.()?'更早的记录没有存下来，连上后再读 ›':U.waitMissingHtml(reading.failedAt,'',true)+' · 再试一次 ›'):'再显示更早的记录 ›';
+    button.innerHTML=collecting?U.busyHtml():reading?.failed?(U.offline?.()?'更早的记录没有存下来':U.waitMissingHtml(reading.failedAt,'',true)+' · 再试一次 ›'):'再显示更早的记录 ›';
   }
   function clearDelivery(){
     page=all=payload=emailScope=emailOpenScope=null;headline=attentionScope=historyScope='';issues=[];

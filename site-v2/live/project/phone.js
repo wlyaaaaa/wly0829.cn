@@ -200,7 +200,7 @@
     const open = wide.querySelector('.ph-explain')?.open;
     const explain = v.notes.length ? `<details class="pj-notes ph-explain"${open ? ' open' : ''}><summary class="live-disclosure" aria-controls="ph-diary-note"><span class="disclosure-closed">说明</span><span class="disclosure-open">收起说明</span><span class="disclosure-chev">›</span></summary></details>` : '<span></span>';
     const note = v.notes.length ? `<div class="ph-note" id="ph-diary-note"${open ? '' : ' hidden'}>${v.notes.map(wrapShort).join('<br>')}</div>` : '';
-    const status = state.retrying || (state.loading ? U.waitWord : state.failed ? U.waitMissing(null, '', true) : !v.daily ? window.ProjectAdditions.missing() : '');
+    const status = state.retrying || (state.loading ? U.waitWord : state.failed ? U.offline?.() ? '待补读数' : U.waitMissing(null, '', true) : !v.daily ? window.ProjectAdditions.missing() : '');
     const empty = status ? `<p class="ph-empty">${window.ProjectAdditions.readingLine(status, '每天收到的记录', esc)}</p>` : !days.length && state.at ? '<p class="ph-empty">没有记录</p>' : '';
     U.html(wide, `<div class="ph-head">${icon('book', 'ph-ico ph-ico--title')}<b class="ph-title">日记本：每天收到了什么</b></div>
       <div class="ph-body">${kinds ? `<ul class="ph-kinds" style="--r:${kindKeys.length}">${kinds}</ul>` : ''}<div class="ph-days">${grid}${nav}${empty}</div></div>

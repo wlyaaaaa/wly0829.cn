@@ -49,7 +49,7 @@
     const missing = missingDates.map(at => `<span class="pj-no-split">${esc(at)}</span>`).join('、<wbr>');
     const missingNote = missing && `<small>${missing}<wbr><span class="pj-no-split">${missingDates.length === 1 ? '那节没记时长' : '这几节没记时长'}</span></small>`;
     const meter = Number.isInteger(total) && total > 0 && Number.isFinite(done) ? `<div class="career-hero-num">${count(done)} / ${count(total, '课')} <small>课程上完</small></div>
-      <div class="career-meter" role="progressbar" aria-label="课程上完" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${Math.min(done, total)}" style="--lessons:${total}">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'is-done' : i === done && started ? 'is-started' : ''}"></i>`).join('')}</div>` : `<b>课程上完</b> · ${MISSING()}`;
+      <div class="career-meter" role="progressbar" aria-label="课程上完" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${Math.min(done, total)}" style="--lessons:${total}">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'is-done' : i === done && started ? 'is-started' : ''}"></i>`).join('')}</div>` : `<b>课程上完</b> · ${total === 0 ? '待补读数' : MISSING()}`;
     const lesson = started?.lessons?.map(it => `第 ${it.number} 课 · ${it.title}`).join('、');
     const body = `${meter}<p class="career-started"><b>开了头没上完</b> · ${esc(lesson || text(m('started')))}</p>
       <div class="career-tiles">${read('class_days', '有上课记录', detail(m('class_days')))}${read('days30', '近 30 天')}${read('days7', '近 7 天')}${read('known_minutes', '已记时长', missingNote)}</div>
@@ -84,7 +84,7 @@
       const href = /^https:\/\/wly0829\.cn\/live\/project\/\?id=[\w.-]+$/.test(it.open || '') ? related(new URL(it.open).pathname + new URL(it.open).search) : '';
       return href ? `<a href="${esc(href)}" title="${esc(it.title)}"><span>${esc([it.title?.split('：')[0], it.kind].filter(Boolean).join(' · '))}</span><b>›</b></a>` : esc(it.title);
     }).join('');
-    const html = `<div class="career-goal"><section><h4>进展</h4>${rows || MISSING()}</section><section><h4>${esc(a?.label?.replace(/篇数$/, '') || '资料')}</h4><div class="career-hero-num">${count(value(a), a?.unit)}</div>${row('目录文件', count(value(b), b?.unit))}</section><section><h4>可以拿来讲的作品</h4><div class="career-works">${items || MISSING()}</div></section></div>`;
+    const html = `<div class="career-goal"><section><h4>进展</h4>${rows || (metrics?.length === 0 ? '待补读数' : MISSING())}</section><section><h4>${esc(a?.label?.replace(/篇数$/, '') || '资料')}</h4><div class="career-hero-num">${count(value(a), a?.unit)}</div>${row('目录文件', count(value(b), b?.unit))}</section><section><h4>可以拿来讲的作品</h4><div class="career-works">${items || (showcase?.items?.length === 0 ? '待补读数' : MISSING())}</div></section></div>`;
     const when = [cutoff(line.progress_at, '进展截至'), cutoff(a?.at, `${a?.label?.replace(/资料篇数$/, '') || '资料'}截至`, a), cutoff(showcase?.at, '作品截至')].filter(Boolean).join(' · ');
     return card(make, 'career-goal', `这条线的目标：${name}`, 'goal', html + foot(when, note(metrics)), U.visitorHiddenTag('这条线的目标', '', viewer));
   }
@@ -122,7 +122,7 @@
     const dated = old ? cutoff(at, '数据截至') : cutoff(at, '截至');
     const empty = Array.isArray(art?.items) && !items.length ? range === 'all' ? '还没有产物' : '这段时间没有新成品' : status;
     U.html(artifactCard.viz, `<ul class="career-artifacts">${rows.join('')}</ul>${rows.length ? '' : empty}
-      <div class="career-foot"><span>${total != null ? `共 ${esc(total)} 份` : ''}${pages ? ` · ${artPage + 1}/${pages} 页 ${pager('art', artPage, pages, loading)}` : ''}</span><span>${[failed && U.waitMissingHtml(null, '', true), dated && U.nowrap(dated)].filter(Boolean).join(' · ')}</span></div>`, false);
+      <div class="career-foot"><span>${total != null ? `共 ${esc(total)} 份` : ''}${pages ? ` · ${artPage + 1}/${pages} 页 ${pager('art', artPage, pages, loading)}` : ''}</span><span>${[failed && (U.offline?.() ? '待补读数' : U.waitMissingHtml(null, '', true)), dated && U.nowrap(dated)].filter(Boolean).join(' · ')}</span></div>`, false);
     timeline.historyRange(artifactCard, range, pickArtifactRange);
   }
   async function turnArtifacts(step) {
@@ -149,7 +149,7 @@
     draw = () => {
       const lines = current.lines || [], i = Math.max(0, lines.findIndex(l => l.id === selected)), line = lines[i];
       const label = line && [line.name, line.status === 'current' ? '当前' : '收起', date(line.started_at) && `${date(line.started_at)}起`].filter(Boolean).join(' · ');
-      const lineBody = `<div class="career-line"><span>${label ? `<b>${esc(label)}</b>` : MISSING()}</span>${line?.status === 'archived' ? `<span>${esc([cutoff(line.ended_at, '收起于'), line.result].filter(Boolean).join(' · '))}</span>` : ''}<span>共 ${lines.length} 条 ${pager('line', i, lines.length)}</span></div>`;
+      const lineBody = `<div class="career-line"><span>${label ? `<b>${esc(label)}</b>` : current.lines?.length === 0 ? '待补读数' : MISSING()}</span>${line?.status === 'archived' ? `<span>${esc([cutoff(line.ended_at, '收起于'), line.result].filter(Boolean).join(' · '))}</span>` : ''}<span>共 ${lines.length} 条 ${pager('line', i, lines.length)}</span></div>`;
       return [card(make, 'career-line', '学习线', 'layers', lineBody), progress(make, line, viewer, history?.visitorAt), prepared(make, line), ...(viewer === 'owner' ? [goal(make, line, viewer)] : [])];
     };
     if (!subscription) {
@@ -168,7 +168,7 @@
     artifactCard.el.classList.toggle('career-artifacts--public', viewer === 'public');
     showArtifacts();
     const more = current.careerMore || [];
-    const missingChanges = card(make, 'career-changes', '全部变化', 'clock', MISSING() + foot(cutoff(d.changed?.at)));
+    const missingChanges = card(make, 'career-changes', '全部变化', 'clock', '待补读数' + foot(cutoff(d.changed?.at)));
     return [...draw(), artifactCard, missingChanges, card(make, 'career-more', '更多数据', 'size', `<div class="career-more">${more.length ? more.map(m => row(m.label, Number.isFinite(m.value) && m.value >= 10000 ? count(Math.round(m.value / 1000) / 10, `万${m.unit}`) : count(m.value, m.unit))).join('') : MISSING()}</div>` + foot(cutoff(d.size?.at, '截至', d.size), note(more)))];
   }
   document.addEventListener('click', e => {
