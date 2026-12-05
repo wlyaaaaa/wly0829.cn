@@ -82,7 +82,7 @@
     co.observe(compact);
   };
 
-  // 结尾那串环：整串露出来后褪色
+  // 结尾那串环进入视口后淡入标签
   hooks["viz-chain-end"] = function (end) {
     if (!("IntersectionObserver" in window)) return;
     end.classList.add("is-armed");
