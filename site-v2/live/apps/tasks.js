@@ -45,7 +45,9 @@
         : reading?.q === 'partial' ? '只列已返回的任务来源' : reading?.q === 'unknown' ? '任务来源' + U.againWord : '';
       const withheld = viewer === 'public' && current && !Object.hasOwn(current, 'task_readings');
       card.querySelector('[data-task-scope]').hidden = withheld && !rows.length;
-      note.textContent = [withheld && '按任务汇总的名称和资源读数仅本人可见', status, reading?.q !== 'stale' && timing].filter(Boolean).join(' · ');
+      const notes = [status, reading?.q !== 'stale' && timing].filter(Boolean);
+      if (withheld) U.html(note, [U.visitorPrivateTag('按任务汇总的名称和资源读数仅本人可见', viewer), ...notes.map(U.esc)].join(' · '));
+      else note.textContent = notes.join(' · ');
       note.hidden=!note.textContent;
       card.hidden=!rows.length&&!batch.length&&note.hidden;
       card.querySelector('[data-tasks]').hidden=!rows.length;

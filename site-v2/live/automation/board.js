@@ -323,9 +323,10 @@
     if (c.kind === 'repair' && c.subject.href) meta += ` · ${link(c.subject.href, '这件的全部经过 ›')}`;
     // M684：本人版这一轮所挂的对话访客那边不一样的（visitor_labels.conversation），在这行末挂签
     // 私事线 11-26：整轮藏的挂“访客看不到”（点开写是哪一种情况），换了说法的挂“对外换了说法”
+    const privateTitle = title.includes('data-trust-view="private"');
     meta += R.roundTag(r, viewer);
     return `<article class="au-card" data-tone="${tone(r)}" data-key="${esc(c.key)}"><span class="au-card__dot${r.status === 'running' ? ' is-live' : ''}" aria-hidden="true"></span>
-      <div class="au-card__body">${head}<h3 class="au-card__title">${r.href ? `<a href="${esc(r.href)}">${title}</a>` : title}</h3>${body}${why ? `<p class="au-card__meta">${why}</p>` : ''}<p class="au-card__meta">${meta}</p>${rounds}</div>${go(r.href)}</article>`;
+      <div class="au-card__body">${head}<h3 class="au-card__title">${r.href && !privateTitle ? `<a href="${esc(r.href)}">${title}</a>` : title}</h3>${body}${why ? `<p class="au-card__meta">${why}</p>` : ''}<p class="au-card__meta">${meta}</p>${rounds}</div>${go(r.href)}</article>`;
   }
   // 各类下次时间沿用派活间隔判断。
   const dispatchReadingAt = d => P.staleAt(state) || state?.shownAt || d?.at;
@@ -826,7 +827,8 @@
       const w = r.last_wake, started = w?.at || r.at;
       if (!T.stamp(started)) return '';
       const title = F(w?.chat_title, '那一场对话'), at = when(started), href = T.path(w?.chat_href);
-      const chat = href ? link(href, `${title || '那场对话'} ›`) : title;
+      const privateTitle = title.includes('data-trust-view="private"');
+      const chat = !href ? title : privateTitle ? title + ' ' + link(href, '看对话 ›') : link(href, `${title || '那场对话'} ›`);
       if (at === shown && href && chat) return `<small class="au-wake">上次跑的对话：${chat}</small>`;
       return `<small class="au-wake">上次跑：${esc(at)}${chat ? ` · ${chat}` : ''}</small>`;
     };

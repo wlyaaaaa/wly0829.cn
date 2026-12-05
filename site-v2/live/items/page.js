@@ -557,12 +557,16 @@
     const sub = closed ? [...(sameStart(closing, closedText(it)) || it.closed?.kind === 'expired' && expiredText.test(sp(closing)) ? [closing] : [closedText(it), closing]), endedLabel, it.repeats > 1 && `同一件事关过 ${it.repeats} 次`] : [U.capText(it.now, 60, true), it.kind !== 'know' && mobile, it.kind !== 'know' && it.minutes != null ? `约 ${sp(it.minutes)} 分钟` : '', itemAge(it) || (it.kind === 'know' ? U.ago(it.episode_at || it.born, displayClock()) : waited(it)), deadline, U.originName(it.origin, it) && U.capText(U.originName(it.origin, it), Infinity, true)];
     if (closed && KIND[it.kind]) sub.unshift('原分类：' + (addressed(KIND[it.kind], viewer)));
     // 标题和来源整句显示，放不下就换行，不按字数截成“…”（M760，同 M690：字数上限是给写的人的，不是显示时省略）
-    const titleText = U.itemTextUnits(U.fieldHtml(field, { name: closed ? '已关闭事项' : '待办事项', place: 'title', kind: viewer }));
+    const titleField = U.fieldHtml(field, { name: closed ? '已关闭事项' : '待办事项', place: 'title', kind: viewer });
+    const privateTitle = U.visitorPrivateText(titleField, viewer, '事项标题');
+    const titleText = U.itemTextUnits(titleField);
     // 占位行的标题已写清“〈哪一样〉仅本人可见”时，旁边不再重复同一句。
-    const markSaid = mark.replace(/<[^>]*>|🔒/g, '').trim(), shownMark = markSaid === titleText.replace(/<[^>]*>/g, '').trim() ? '' : mark;
+    const markSaid = mark.replace(/<[^>]*>|🔒/g, '').trim(), shownMark = privateTitle || markSaid === titleText.replace(/<[^>]*>/g, '').trim() ? '' : mark;
     // 已关掉的不再加“当时记录：”，直接说是什么事（本人 11-23 11:54）。
     const href = closed && closedHref(it);
-    const title = href ? `<a class="row__title" href="${esc(href)}">${titleText}</a>` : !closed && it.detail
+    const title = privateTitle ? privateTitle + (href ? ` <a class="row__title" href="${esc(href)}" aria-label="看事项详情">›</a>`
+      : !closed && it.detail ? ` <button class="row__title detail-toggle" type="button" data-detail="${esc(it.id)}" aria-label="看事项详情">›</button>` : '')
+      : href ? `<a class="row__title" href="${esc(href)}">${titleText}</a>` : !closed && it.detail
       ? `<button class="row__title detail-toggle" type="button" data-detail="${esc(it.id)}">${wrapItemWords(detailTitle(titleText))}</button>`
       : `<span class="row__title">${closed ? titleText : wrapItemWords(titleText)}</span>`;
     const subtitle = sub.filter(s => s && !(/正在换说法|仅本人可见/.test(sp(s)) && sp(s) === itemText(it)) && !(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读/.test(sp(s)))).map((s, i, all) => {

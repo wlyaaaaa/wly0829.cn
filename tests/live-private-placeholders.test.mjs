@@ -27,7 +27,9 @@ test('visitors see plain words where something is still withheld: no lock, no "�
   assert.equal(plain(U.fieldHtml(pending, {name: '这件事的内容', kind: 'public'})), '事项内容仅本人可见');
   assert.equal(U.fieldHtml({visibility: 'owner'}, {name: '待办事项', place: 'title', kind: 'public'}), '标题仅本人可见');
   assert.equal(plain(U.fieldHtml({value: null, visibility: 'owner', hidden_what: '对话标题'}, {kind: 'public'})), '对话标题仅本人可见');
-  assert.doesNotMatch(U.fieldHtml({value: null, visibility: 'owner', hidden_what: '对话标题'}, {kind: 'public'}), /🔒|<button/);
+  const tag = U.fieldHtml({value: null, visibility: 'owner', hidden_what: '对话标题'}, {kind: 'public'});
+  assert.doesNotMatch(tag, /🔒/);
+  assert.match(tag, /<button type="button" class="trust-note live-mark live-mark--rewritten"[^>]*data-trust-view="private"><span class="live-mark__label">对话标题仅本人可见<\/span><\/button>/);
   assert.equal(U.privateSummary(3, {unit: '项', what: '记录'}), '');
   assert.equal(U.hiddenMore(3, '项', '记录'), '');
   assert.equal(U.fieldHtml('来电号码：可信设备可见', {place: 'label', kind: 'public'}), '来电号码仅本人可见');

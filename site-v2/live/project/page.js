@@ -352,7 +352,7 @@
     const item = { ...it, id: `${id}-artifact-${index}-${it.at || ''}` };
     // 整件藏起来（content_locked 或整件标了不公开）才锁整行；只藏了标题的，说明和打开链接照常给，标题处写清藏的是名称。
     if (projectViewer === 'public' && (it.content_locked || restricted(it) || it.title === '一样私事成品')) {
-      return { key: item.id, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="row__title">成品名称仅本人可见</span></p></div><span class="pj-at">${esc(date)}</span>` };
+      return { key: item.id, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="row__title">${U.visitorPrivateTag('成品名称仅本人可见', projectViewer)}</span></p></div><span class="pj-at">${esc(date)}</span>` };
     }
     if (it.title === '一样私事成品') {
       const title = [it.title, date.split(' ')[0]].filter(Boolean).join(' · ');
@@ -372,7 +372,7 @@
     const caption = rulesVersion ? `${rulesVersion} 规则更新` : it.recent_title || (canShorten ? title : '已登记的成品');
     const shortTitle = custom?.artifactFileIcon || custom?.artifactCompactRow;
     const compactTitle = custom?.artifactTitles && typeof title === 'string' ? title.replace(/\b([a-f0-9]{8})[a-f0-9]{52}([a-f0-9]{4})(?=\.)/gi, '$1…$2') : title;
-    const name = nameHidden ? '成品名称仅本人可见' : titleVisible
+    const name = nameHidden ? U.visitorPrivateTag('成品名称仅本人可见', projectViewer) : titleVisible
       ? (typeof custom?.artifactTitle === 'function' && custom.artifactTitle(it)) || (custom?.artifactTitles ? text(compactTitle) : [!canShorten && !shortTitle && proj?.name && text(proj.name), text(shortTitle ? trim(caption) : caption)].filter(Boolean).join(' · '))
       : '';
     // M684：本人版成品名称旁按后台 visitor_labels.title 挂签；后台还没标、但访客版另有名字（public_title 和本人版的名字不一样）的，就是成品改了名字，挂第二种签。
@@ -384,7 +384,7 @@
     const quiet = projectViewer === 'owner' && U.visitorWholeHidden(proj, ['$', 'name']);
     const whole = projectViewer === 'owner' && U.visitorWholeHidden(it, ['$']);
     const wholeTag = whole && !quiet ? U.visitorHiddenMark(it, '这份成品', projectViewer, { keys: ['$'] }) : '';
-    const nameTag = !name || quiet ? '' : wholeTag || U.visitorLabel(it, ['$', 'title', 'recent_title'], '这份成品的名称', projectViewer) || (renamed ? U.visitorRewrittenTag('这份成品的名称', '', projectViewer) : '');
+    const nameTag = !name || quiet || nameHidden ? '' : wholeTag || U.visitorLabel(it, ['$', 'title', 'recent_title'], '这份成品的名称', projectViewer) || (renamed ? U.visitorRewrittenTag('这份成品的名称', '', projectViewer) : '');
     const changes = canShorten && Array.isArray(it.changes) && it.changes.length ? it.changes : display !== title ? [typeof title === 'string' ? title.replace(/([。！？])\s*；/g, '$1') : title] : [];
     const changeItems = changes.map(change => `<p class="row__sub">${keepWords(text(change), false, true)}</p>`).join('');
     const details = artifactVersion ? changeItems : changes.length ? `<details><summary class="live-disclosure">查看改动${Number.isFinite(it.change_count) ? `（${num(it.change_count)} 条）` : ''}</summary>${changeItems}</details>` : '';
@@ -1724,8 +1724,9 @@
     const anonymous = projectViewer === 'public' && /^project-[0-9a-f]{32}$/.test(d.id);
     const heading = titleText(d.name || (anonymous ? '项目名称仅本人可见' : d.id), anonymous ? '项目名称仅本人可见' : '项目');
     // M767：本人版里访客看不到的项目（后台标 visitor_labels.name=hidden），标题旁挂“访客看不到”
-    const visitorTag = U.visitorLabel(d, ['$', 'name'], '这个项目', projectViewer);
-    U.html(part('head'), status.lamp + U.head(heading, { lamp: false }) + tag + (visitorTag ? `<span class="head__rewrite">${visitorTag}</span>` : ''));
+    const privateTitle = U.visitorPrivateText(heading, projectViewer);
+    const visitorTag = privateTitle ? '' : U.visitorLabel(d, ['$', 'name'], '这个项目', projectViewer);
+    U.html(part('head'), status.lamp + (privateTitle || U.head(heading, { lamp: false })) + tag + (visitorTag ? `<span class="head__rewrite">${visitorTag}</span>` : ''));
     document.title = `${heading} · 实况`;
     const acts = heroActs(d); part('acts').hidden = !acts; U.html(part('acts'), acts);
     // 一行：最近改动 ｜ 一句话说明（没有说明时用后端那句，例如冻结项目的“已冻结，保留已有资料”）

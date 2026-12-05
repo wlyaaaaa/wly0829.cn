@@ -188,7 +188,8 @@
       const href = o.href || (o.labels?.href !== 'hidden' || viewer === 'owner' ? matching.map(x => T.path(x?.href)).find(Boolean) : '');
       const file = o.kind === 'document' && viewer === 'owner' && (o.file || matching.find(x => typeof x?.local_path === 'string')?.local_path);
       const fileName = file && file.split(/[\\/]/).filter(Boolean).at(-1);
-      return `<li><span class="ar-num">${i + 1}</span><p><b>${F(o.title, '做成的东西') || esc(o.where)}</b>${o.title ? U.visitorLabel({ visitor_labels: o.labels }, 'title', '这件东西的名字', viewer) : ''}${o.action || o.where ? ` <span class="ar-arrow">→</span> ${esc(o.action)}${o.where && o.title ? esc(o.where) : ''}${R.versionTail(o, viewer)}` : ''}</p>
+      const title = F(o.title, '做成的东西'), titlePrivate = title.includes('data-trust-view="private"');
+      return `<li><span class="ar-num">${i + 1}</span><p><b>${title || esc(o.where)}</b>${o.title && !titlePrivate ? U.visitorLabel({ visitor_labels: o.labels }, 'title', '这件东西的名字', viewer) : ''}${o.action || o.where ? ` <span class="ar-arrow">→</span> ${esc(o.action)}${o.where && o.title ? esc(o.where) : ''}${R.versionTail(o, viewer)}` : ''}</p>
       ${href || o.github ? `<span class="ar-out-go"><a class="tp-link" href="${esc(href || o.githubHref)}"${o.github && viewer !== 'owner' ? ' data-need-trusted="看提交"' : ''}>${esc(o.go)} ›</a>${o.github ? cantOpenTag() : U.visitorLabel({ visitor_labels: o.labels }, 'href', '这件东西的链接', viewer)}</span>`
         : `<span class="tp-small">${fileName ? esc(fileName) : o.kind === 'commit' ? '还没发布，没有能打开的地址' : receipt.href ? '' : '没有能打开的地址'}</span>`}</li>`;
     }).join('');

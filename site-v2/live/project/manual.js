@@ -1,7 +1,7 @@
 // 我的说明书（/live/project/?id=daily-preferences）自己的几块；page.js 只在四处接进来：adapt 改这一页的数据、strip 加关键数字第一格、board 加卡、columns 定卡放哪一栏。
 // 本人 11-27 定的样子：第一格“AI 共用的主题卡”；左栏“整理成主题卡的认识”（六类、明细、协作约定三条对外说法）＋最近改动（page.js 画），
 // 右栏“最近改过的 5 张”（四个小读数、月度总更新进度条、五行）＋“材料和依据”。原来“新不新”“最近产物”“更多数据”“材料攒了多少”“根据什么”不画。
-// 访客版同一套页面、同一份接口：能点进去的条目外面不挂签；本人版在访客看不到原文的类名旁挂全站同一个紫色“访客看不到”。
+// 访客版没有 details_hidden 时类名旁照旧不挂签；本人版仍挂“访客看不到”。
 // 每个数、每个“截止／更新”都照接口给的字段写，字段没给的那块不画（本人 11-27 14:41 禁令：不显示没人维护的标识）。
 // 数在哪：项目详情顶层 manual，见 read。
 (() => {
@@ -39,7 +39,7 @@
   const records = section => `/live/records/?project=daily-preferences&section=${encodeURIComponent(section)}`;
 
   // —— 数据：项目详情顶层 manual（后台 11-27 交的，本人版、访客版同结构）——
-  // cards{count,through}；groups[{section,label,count,updated}]；recent{latest_at,context_at,updated7,monthly{last,next},items[{section,label,title,at,href,record_id}]}；
+  // cards{count,through}；groups[{section,label,count,updated,details_hidden}]；recent{latest_at,context_at,updated7,monthly{last,next},items[{section,label,title,at,href,record_id}]}；
   // conventions[三句]；materials{records,providers,through,evidence,statements,basis_through}。各卡“说明”里的口径照旧取 sections 里的那几句。
   function read(raw) {
     const sections = Array.isArray(raw.sections) ? raw.sections : [];
@@ -107,7 +107,8 @@
     const mark = viewer === 'public' ? U.visitorRewrittenTag('这几条约定', '这几条是根据原约定整理的对外说法，两版显示相同。', viewer) : '';
     const conv = v.conventions.length ? `<div class="mn-conv">${mark}<ul>${v.conventions.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
     return `<ul class="mn-groups">${v.groups.map(g => {
-      const tag = viewer === 'owner' && HIDDEN.has(g.section) ? U.visitorHiddenTag(`这一类的认识原文，只看到${g.count > 2 ? '一句说明' : '每条的标题'}`, '', viewer) : '';
+      const tag = viewer === 'owner' && HIDDEN.has(g.section) ? U.visitorHiddenTag(`这一类的认识原文，只看到${g.count > 2 ? '一句说明' : '每条的标题'}`, '', viewer)
+        : g.details_hidden === true ? U.visitorPrivateTag('明细仅本人可见', viewer) : '';
       const meta = [finite(g.count) && `${int(g.count)} 张`, md(g.updated) && `本组更新 ${md(g.updated)}`].filter(Boolean).join(' · ');
       const rules = g.section === 'group-5' ? `<a class="more mn-rules" href="${RULES}">看通用规则 <span class="more__chev">›</span></a>` : '';
       return `<li class="mn-group"><div class="mn-group__main"><p class="mn-group__name"><b>${esc(g.label || '')}</b>${tag}</p>${meta ? `<p class="mn-group__meta">${esc(meta)}</p>` : ''}</div>
@@ -133,14 +134,14 @@
       bar = `<div class="mn-month"><span>${esc(md(last))}</span><div class="mn-bar" role="img" aria-label="${esc(`从 ${md(last)} 到 ${md(next)}，今天 ${nowText}`)}"><i style="width:${pct}%"></i><em style="left:${pct}%"><span>${esc(nowText)}</span></em></div><span>${esc(md(next))}</span></div>`;
     }
     const rows = r.items.slice(0, viewer === 'owner' ? RECENT : 5).map(it => {
-      // 访客：后台给了标题（核心画像、资料速查两类）照写；标题没给的写一句“标题仅本人可见”，不加紫签、不加占位行（本人 12-05 07:13，M1790READ1205）
+      // 访客：后台给了标题（核心画像、资料速查两类）照写；标题没给的在原位挂“标题仅本人可见”（M1796）
       const raw = typeof it.title === 'string' ? it.title.trim() : '', title = raw !== it.label ? raw : '', hiddenTitle = viewer !== 'owner' && !raw;
-      const tag = viewer === 'owner' && !TITLED.has(it.section) ? U.visitorHiddenTag('这张主题卡的标题和内容', '', viewer) : '';
+      const tag = viewer === 'owner' && !TITLED.has(it.section) ? U.visitorHiddenTag('这张主题卡的标题和内容', '', viewer) : hiddenTitle ? U.visitorPrivateTag('标题仅本人可见', viewer) : '';
       const when = viewer === 'owner' ? dash(it.at) : md(it.at);
       // 点回那一张所在的明细；后台给了 record_id 的带上 card=，明细页按它落到那一张
       const base = typeof it.href === 'string' && it.href.startsWith('/') ? it.href : records(it.section);
       const href = it.record_id != null && it.record_id !== '' ? `${base}${base.includes('?') ? '&' : '?'}card=${encodeURIComponent(it.record_id)}` : base;
-      return `<li class="mn-row${title || hiddenTitle ? '' : ' is-untitled'}"><a href="${esc(href)}"><span class="mn-row__cls">${esc(it.label || '')}</span>${title ? `<span class="mn-row__title">${esc(title)}</span>` : hiddenTitle ? '<span class="mn-row__title mn-row__title--hidden">标题仅本人可见</span>' : ''}<span class="mn-row__at">${esc(when)}</span><span class="more__chev">›</span></a>${tag}</li>`;
+      return `<li class="mn-row${title ? '' : ' is-untitled'}"><a href="${esc(href)}"><span class="mn-row__cls">${esc(it.label || '')}</span>${title ? `<span class="mn-row__title">${esc(title)}</span>` : ''}<span class="mn-row__at">${esc(when)}</span><span class="more__chev">›</span></a>${tag}</li>`;
     }).join('');
     return `${reads}${bar}${rows ? `<ul class="mn-rows">${rows}</ul>` : ''}`;
   }
