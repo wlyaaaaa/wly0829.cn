@@ -163,9 +163,11 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 ## EdgeOne live 函数单独发布
 
-实况先读电脑：新读口回源最多等 22 秒，算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒），旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的失败回包只带状态和时刻，读数仍从电脑直读。`/computer-access/state` 回源失败时返回 504。
+访客日常浏览优先从 OSS 的 `live/v1/visitor-content/index.json` 取当前代的对应正文，最多留上一代供翻页。根首页副屏、带设备头的请求、实况授权和活状态、办事以及未列入目录的读口按原路读电脑。一代自首次上传 `published_at` 起满 15 分钟（老目录用 `at`）、找不到正文或出现 Windows 正常关机凭据时沿原路；带已撤代号的续页回 409，网页去掉代号把同一页原样再读一次（边缘改用最新一代或问电脑），已显示的内容不清。正文和目录不缓存；送出前核目录仍是刚读的版本，撤回或换代后不发旧正文。正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 保留目录准备时刻 `at`，供页面判断读数是否旧；`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示。
 
-实况按[实况已定状态](../site-v2/live/AGENTS.md#已定照做不再问本人)展示。边缘回出 Windows 正常关机或双路探测关机依据时，页顶显示关机和离线起点，各页立即切到同一版 `release-identity.json` 指向的随站 `live/_fallback.json`。普通断连时，页顶写正在重连和本页上次读数的时刻。连续读不到满 20 分钟后，各页也切到同一份随站数据，仍写正在重连。切换后显示随站读口自身的采样时刻。首页沿用原有两栏和顺序，有正文的卡展示正文和采样时刻，缺正文的卡沿用原加载画面。计划任务卡的采样时刻与页顶横幅相同则只在横幅写，卡内统计各自的时刻照常显示。公网读同版 OSS 对象，家网预览读本地路径。随站使用访客正文，首页卡片和电脑页筛查说明按页面版本选称呼。上面的构建命令带 `--with-content`，导出的随站包带正文（`metadata_only: false`），验收时确认成品内待核栏目确有可显示的正文。只有时刻的条目不能作为已显示随站数据的证据。
+新读口回电脑最多等 22 秒，算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒），旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的失败回包只带状态和时刻，读数仍从电脑直读。`/computer-access/state` 回源失败时返回 504。
+
+实况按[实况已定状态](../site-v2/live/AGENTS.md#已定照做不再问本人)展示。边缘回出 Windows 正常关机或双路探测关机依据时，页顶显示关机和离线起点，各页立即切到同一版 `release-identity.json` 指向的随站 `live/_fallback.json`。普通断连时，页顶写正在重连和本页上次读数的时刻。连续读不到满 20 分钟后，各页也切到同一份随站数据，仍写正在重连。切换后显示随站读口自身的采样时刻。首页沿用原有两栏和顺序，有正文的卡展示正文和采样时刻，缺正文的卡沿用原加载画面。计划任务卡的采样时刻与页顶横幅相同则只在横幅写，卡内统计各自的时刻照常显示。公网读同版 OSS 对象，家网预览读本地路径。随站使用访客正文，首页卡片和电脑页筛查说明按页面版本选称呼。上面的构建命令带 `--with-content`，导出的随站包带正文（`metadata_only: false`），验收时确认成品内待核栏目确有可显示的正文。只有时刻的条目不能作为已显示随站数据的证据。收紧公开以后这份不跟着变，见[公开内容关](design/panel-content-contract.md#收紧公开以后断线备用数据还是收紧前的已知问题)。
 
 `live.wly0829.cn` 的实时状态转发由腾讯云 EdgeOne Pages（现称 Makers）项目承载。以后把 `edge/edgeone/edge-functions/[[path]].js` 的改动推送到 main，GitHub 工作流会更新函数专用部署分支，EdgeOne 自动发布；需要重发同一版时，也可以用下面的一条命令完成，无需再登录腾讯云。普通请求是“把最新 main 的 live 转发函数上线”，完成后应从公网主入口读到实际的新行为。前面的 `publish_site.py` 只更新 OSS 与 GitHub Pages，不会更新 EdgeOne 函数。
 
