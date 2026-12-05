@@ -97,8 +97,56 @@
     }
     return out;
   }
+  // 取点档位与后台导出访客图表成品的档位一致。
+  const chartPointSteps = [240, 480, 960, 1920, 2560];
+  const chartLimit = width => Number.isFinite(width) && width > 0 ? Math.max(5, Math.min(4096, Math.round(width))) : undefined;
   function chartQuery(group, range, width) {
-    return Number.isFinite(width) ? { group, range, points: Math.max(5, Math.min(4096, Math.round(width))) } : { group, range };
+    const limit = chartLimit(width);
+    const points = chartPointSteps.find(step => step >= limit) ?? limit;
+    return points == null ? { group, range } : { group, range, points };
+  }
+  // 与后台 live_chart_points.downsample 一致：每个时间桶留最低、最高和第一个空点。
+  function chartBucketPoints(source, limit) {
+    if (source.length <= limit) return source;
+    const last = source.length - 1, start = source[0][0];
+    let latest = last;
+    while (latest >= 0 && source[latest][1] === null) latest--;
+    if (latest < 0) return [source[0], source[last]];
+    const keep = new Set([0, last, latest]), slots = limit - keep.size;
+    const buckets = Math.max(1, Math.floor(slots / 3)), stride = (source[last][0] - start) / buckets || 1;
+    let bucket = -1, low = -1, high = -1, gap = -1;
+    function finishBucket() {
+      if (low >= 0) keep.add(low);
+      if (high >= 0) keep.add(high);
+      if (gap >= 0 && slots >= 3) keep.add(gap);
+      low = high = gap = -1;
+    }
+    for (let i = 0; i < last; i++) {
+      const [time, value] = source[i], next = Math.min(buckets - 1, Math.trunc((time - start) / stride));
+      if (next !== bucket) { finishBucket(); bucket = next; }
+      if (value === null) {
+        if (gap < 0) gap = i;
+      } else {
+        if (low < 0 || value < source[low][1]) low = i;
+        if (high < 0 || value > source[high][1]) high = i;
+      }
+    }
+    finishBucket();
+    return [...keep].sort((a, b) => a - b).map(i => source[i]);
+  }
+  function fitChartPoints(data, limit) {
+    if (!Array.isArray(data?.series)) return data;
+    const series = data.series.map(s => {
+      if (s.kind === 'states' || !Array.isArray(s.points)) return s;
+      // 从同一份原始点重新分桶；只对档位已经裁过的点再裁，会丢掉原来时间桶里的细节。
+      const raw = s.read_points;
+      const source = raw?.points ?? raw?.values?.map((v, i) => [raw.start + i * raw.step, v]) ??
+        (s.points.length > limit ? [...s.points].sort((a, b) => a[0] - b[0]) : s.points);
+      const points = chartBucketPoints(source, limit);
+      if (points === s.points) return s;
+      return { ...s, points, read_points: raw ?? { points: source } };
+    });
+    return series.some((s, i) => s !== data.series[i]) ? { ...data, series } : data;
   }
   // 图表要几个点按图实际排好的宽度算。还在等数时正文被雾盖着（display: none），先把雾的标记摘下量一下再装回，同一帧里做完，页面不闪。
   function chartWidth(host) {
@@ -111,41 +159,53 @@
     return width;
   }
   function watchChart(resource, group, range, width, callbacks) {
-    const measuredQuery = () => chartQuery(group, range, width());
+    const measure = () => chartLimit(width());
     const needsFull = state => !state.publicPaused && !state.warming && state.data == null &&
       (state.offline || state.meta?.status === 0 || state.meta?.status >= 400);
-    let current, points, resizeTimer, probeTimer, legacy = false, stopped = false;
-    function subscribe(query, useFull = false) {
+    let current, points, drawLimit, shown, resizeTimer, probeTimer, legacy = false, stopped = false;
+    function draw(data, meta) {
+      callbacks.data?.(points === drawLimit || meta?.source === 'fallback' ? data : fitChartPoints(data, drawLimit), meta);
+    }
+    function subscribe(limit, useFull = false) {
       clearTimeout(probeTimer);
       current?.stop();
       legacy = useFull;
+      const query = chartQuery(group, range, limit);
       points = query.points;
+      drawLimit = limit;
+      shown = null;
       let switching = false;
       const next = window.Live.watch(resource, query, points == null ? callbacks : {
-        data(data, meta) { if (!switching) callbacks.data?.(data, meta); },
+        data(data, meta) { if (!switching) draw(data, meta); },
         phase(state) { if (!switching) callbacks.phase?.(state); },
         link(state) {
           if (switching) return;
+          shown = state.data != null && !state.publicPaused && !state.meta?.publicationRevoked ? state : null;
           if (!needsFull(state)) { callbacks.link?.(state); return; }
           switching = true;
           // 旧接口和公开离线副本使用原查询；等 watch 返回后撤掉采样订阅。
           queueMicrotask(() => {
-            if (!stopped && current === next) subscribe(chartQuery(group, range), true);
+            if (!stopped && current === next) subscribe(undefined, true);
           });
         },
       });
       if (stopped) { next.stop(); return; }
       current = next;
-      if (legacy) probeTimer = setTimeout(() => subscribe(measuredQuery()), 5 * 60 * 1000);
+      if (legacy) probeTimer = setTimeout(() => subscribe(measure()), 5 * 60 * 1000);
     }
     function resize() {
       clearTimeout(resizeTimer);
       if (!legacy) resizeTimer = setTimeout(() => {
-        const query = measuredQuery();
-        if (!legacy && query.points !== points) subscribe(query);
+        const limit = measure();
+        if (legacy || limit === drawLimit) return;
+        if (chartQuery(group, range, limit).points !== points) subscribe(limit);
+        else {
+          drawLimit = limit;
+          if (shown) draw(shown.data, shown.meta);
+        }
       }, 150);
     }
-    subscribe(measuredQuery());
+    subscribe(measure());
     window.addEventListener('resize', resize);
     return { stop() {
       stopped = true;
