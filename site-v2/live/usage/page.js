@@ -536,7 +536,7 @@
             if (result.response.status === 400 && ['live_invalid_cursor', 'live_invalid_snapshot'].includes(result.packet?.error)) {
               const first = await readPage(5);
               if (!current()) return;
-              if (!valid(first)) { notice = '重新读取列表没有成功，再试一次'; return; }
+              if (!valid(first)) { notice = `${U.waitMissing(null, '', true)}，可以再试一次`; return; }
               notice = '记录已更新，已从最新一条重新显示';
               setRecent(usageForView(first.packet.data));
               shown = snapshot;
@@ -546,7 +546,7 @@
               if (!current()) return;
             }
             if (!valid(result)) {
-              notice = '重试下一批';
+              notice = `${U.waitMissing(null, '', true)}，可以重试下一批`;
               return;
             }
             const data = result.packet.data;
@@ -559,7 +559,7 @@
             if (el.querySelector('[data-x="rnote"]').hidden) showRecentPrivacy(addition);
             if (!renewed) notice = '';
           } catch {
-            if (!task.signal.aborted) notice = '重试下一批';
+            if (!task.signal.aborted) notice = `${U.waitMissing(null, '', true)}，可以重试下一批`;
           } finally {
             if (pending === task) {
               pending = null;

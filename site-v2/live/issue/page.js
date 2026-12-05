@@ -346,7 +346,7 @@
 
   let checkedViewer = false;
   const readBody = s => {
-    const waiting = !s.offline && (s.data?.q === 'warming' || s.phase === 'none' && s.conn?.stage === 'retrying');
+    const waiting = !s.offline && s.data?.q === 'warming';
     const reading = waiting ? { ...s, phase: 'wait' } : s;
     heroRead.set(reading); restRead.set(reading);
     return heroRead.phase;
@@ -356,7 +356,7 @@
     phase(s) { if (!item && !ended) readBody(s); },
     data(d, meta) {
       const kind = meta.viewer?.kind || 'public';
-      if (kind !== viewer && d?.q === 'warming' && item) { item = null; empty('正在准备'); }
+      if (kind !== viewer && item && (!d?.item?.id || d.q === 'warming')) { item = null; empty(U.waitWord); ended = false; }
       if (kind !== viewer) { viewer = kind; policy = undefined; repeat = undefined; repeatAsked = false; readings.clear(); }
       if (!d?.item?.id || d.q === 'warming') return;
       if (item?.id && item.id !== d.item.id) readings.clear();
@@ -392,7 +392,7 @@
         if (ended) return;
         const phase = readBody(s);
         if (phase === 'gone') empty('离线时没存这件的详情');
-        else if (phase === 'none') empty('这件暂时打不开');
+        else if (phase === 'none') { empty(U.waitMissing(s.nextAt, U.fieldText(s.data?.gap, viewer), s.readFailed)); ended = false; }
       } finally {
         const old = !ended && item && at && !s.offline && (s.warming || s.meta?.status >= 500) && !s.meta?.publicationRevoked;
         U.blockNote(hero.querySelector('.card__body'), old && !s.fallbackNote ? { fallbackNote: `截至 ${when(at)}` } : s);

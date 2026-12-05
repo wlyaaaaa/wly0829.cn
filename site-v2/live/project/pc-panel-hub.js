@@ -97,7 +97,7 @@ function timing(metrics, reading) {
   const valid = samples.every(n => Number.isFinite(n) && n >= 0) && Number.isFinite(work) && work >= 0;
   const total = valid ? work + samples[3] : 0;
   const heading = total ? `最近一帧的 ${new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 }).format(total / 1000)} 秒怎么花的` : '最近一帧怎么花的';
-  if (!total) return `<section class="ph-timing"><h3>${heading}</h3><p class="pj-note">待补读数</p></section>`;
+  if (!total) return `<section class="ph-timing"><h3>${heading}</h3><p class="pj-note">${total === 0 ? '待补读数' : esc(window.ProjectAdditions.missing())}</p></section>`;
   const segments = samples.map((n, i) => `<span class="ph-t${i}" style="flex-grow:${n}"></span>`).join('');
   const legend = parts.map(([id, label], i) => `<li><span class="ph-t${i}" aria-hidden="true"></span>${label} ${reading(id, { unit: '' })} 毫秒</li>`).join('');
   return `<section class="ph-timing"><h3>${heading}</h3><div class="ph-bar" aria-hidden="true">${segments}</div><ul>${legend}</ul><p class="pj-note">干活共 ${reading('elapsed_ms', { unit: '' })} 毫秒</p></section>`;
@@ -118,14 +118,14 @@ function screen(graph, key, title, about) {
 }
 
 function footer(ctx, path, label, explanation, at) {
-  return `<div class="ph-footer"><details class="pj-notes"><summary class="live-disclosure">说明 <span class="disclosure-chev">›</span></summary><p class="pj-note">${explanation}</p></details><a class="more" href="${esc(ctx.route(path))}">${label}</a><span class="pj-cut">${at ? `截至 ${esc(ctx.stamp(at))}` : '待补读数'}</span></div>`;
+  return `<div class="ph-footer"><details class="pj-notes"><summary class="live-disclosure">说明 <span class="disclosure-chev">›</span></summary><p class="pj-note">${explanation}</p></details><a class="more" href="${esc(ctx.route(path))}">${label}</a><span class="pj-cut">${at ? `截至 ${esc(ctx.stamp(at))}` : esc(window.ProjectAdditions.missing())}</span></div>`;
 }
 
 function render(proj, viewer, graph, board, ctx) {
   const metrics = new Map((proj.sections || []).flatMap(s => (s.metrics || []).map(m => [m.id, m])));
   const reading = (key, overrides = {}) => {
     const m = metrics.get(key);
-    return m && m.q !== 'unknown' ? ctx.value({ ...m, ...overrides }).html : '待补读数';
+    return m && m.q !== 'unknown' ? ctx.value({ ...m, ...overrides }).html : esc(window.ProjectAdditions.missing(U.fieldText(m?.unknown_text || m?.gap)));
   };
   const details = key => metrics.get(key) && ctx.metricHref(metrics.get(key));
   const at = key => metrics.get(key)?.at;
@@ -144,7 +144,7 @@ function render(proj, viewer, graph, board, ctx) {
   const savedZero = restarts?.value === 0;
   const savedAttempts = Number.isFinite(restarts?.value) && restarts.value > 0;
   const wallpaperReading = wallpaper?.value ? reading('wallpaper') : savedZero ? '保留的记录里 0 次'
-    : savedAttempts ? '保留的记录里没有成功回执' : '待补读数';
+    : savedAttempts ? '保留的记录里没有成功回执' : esc(window.ProjectAdditions.missing());
 
   U.html(vertical.readings, `${started?.value ? `<p class="pj-note ph-start">这一轮从 ${esc(ctx.stamp(started.value))} 起</p>` : ''}
     ${row('这一轮没重启、已连续送出', reading('sent'))}${row('这一轮送失败', reading('failed'))}
@@ -165,7 +165,7 @@ function render(proj, viewer, graph, board, ctx) {
     card.screenFooter.innerHTML = footer(ctx, path, label, explanation, until);
   }
   for (const [card, until] of [[vertical, at('sent')], [curved, at('hs2_updated')]]) {
-    card.screenFooter.querySelector('.pj-cut').textContent = until ? `截至 ${ctx.stamp(until)}` : '待补读数';
+    U.html(card.screenFooter.querySelector('.pj-cut'), until ? `截至 ${esc(ctx.stamp(until))}` : esc(window.ProjectAdditions.missing()), false);
   }
 
   const more = ctx.block('more-data', 'kv');
@@ -176,7 +176,7 @@ function render(proj, viewer, graph, board, ctx) {
     const refresh = !m.cadence && m.refresh_seconds === 600 ? null : m.refresh_seconds;
     return [ctx.kvRow({ ...m, refresh_seconds: refresh, note: key === 'self_score' ? '程序自己加权打的分' : undefined })];
   });
-  ctx.fill(more, { label: '更多数据', rows, empty: '待补读数', explain: ['规模读数按夜间检查更新。'] }, ctx.animate);
+  ctx.fill(more, { label: '更多数据', rows, empty: window.ProjectAdditions.missing(), explain: ['规模读数按夜间检查更新。'] }, ctx.animate);
   const cut = [at('self_score') && `读数截至 ${ctx.stamp(at('self_score'))}`, at('code_files') && `规模截至 ${ctx.stamp(at('code_files'))}`].filter(Boolean).join(' · ');
   more.cut.hidden = !cut;
   more.cut.textContent = cut;

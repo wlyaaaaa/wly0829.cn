@@ -14,7 +14,7 @@
   'use strict';
   const root = document.documentElement;
   // 等数、再读、读不到的样子在 live-wait.js（授权与状态页也用它），这里照用。
-  const { againSay, againMark, hasAgainMark, paintAgainMarks, busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords } = window.LiveWait;
+  const { againSay, againMark, waitMissing, waitMissingHtml, hasAgainMark, paintAgainMarks, busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords } = window.LiveWait;
 
   // 只改已经出页的字。原始数据、链接、按钮参数和表单值仍用来源的内容。
   const deviceNames = { 主: '台式机', 副: '笔记本' };
@@ -160,8 +160,9 @@
       visible.map((part, i) => '<span>' + (i ? dot : '') + part + '</span>').join(' ') + '</span>';
   };
   // 只包展示文字；各宽度都把读数、完整时长、日期和时刻连在一起。
-  const nowrap = s => displayCutoff(esc(s)).replace(/AI[ \t]+在修[ \t]+\d+[ \t]+件|（(?:(?:记录到|截至|上次)\s*)?(?:\d{1,2}-\d{2}\s+)?\d{1,2}:\d{2}(?::\d{2})?）|(?:还剩|共)\s*\d+(?:\.\d+)?\s*[GMKT]B|\d+[ \t]*(?:天|小时|分钟|秒|分)(?:[ \t]*\d+[ \t]*(?:天|小时|分钟|秒|分))+(?:前|后)?|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|\d+×\d+|\d+(?:[.,]\d+)*[ \t]*(?:[GMKT]?B(?:\/s)?|kWh|ms|FPS|[GM]?Hz|W|%|℃|°C|小时|分钟|秒|分|天|个月|年|个|件|项|次|份|台|条|帧(?:\/秒)?)(?:前|后)?/g, '<span class="live-unit">$&</span>');
+  const nowrapWords = s => displayCutoff(esc(s)).replace(/AI[ \t]+在修[ \t]+\d+[ \t]+件|（(?:(?:记录到|截至|上次)\s*)?(?:\d{1,2}-\d{2}\s+)?\d{1,2}:\d{2}(?::\d{2})?）|(?:还剩|共)\s*\d+(?:\.\d+)?\s*[GMKT]B|\d+[ \t]*(?:天|小时|分钟|秒|分)(?:[ \t]*\d+[ \t]*(?:天|小时|分钟|秒|分))+(?:前|后)?|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|\d+×\d+|\d+(?:[.,]\d+)*[ \t]*(?:[GMKT]?B(?:\/s)?|kWh|ms|FPS|[GM]?Hz|W|%|℃|°C|小时|分钟|秒|分|天|个月|年|个|件|项|次|份|台|条|帧(?:\/秒)?)(?:前|后)?/g, '<span class="live-unit">$&</span>');
   // 汉字和数字、字母之间留一个空：后端给“2个在干”，页上写“2 个在干”
+  const nowrap = s => hasAgainMark(s) ? s.split(/(\u2063[^\u2063]*\u2063)/).map((part, i) => i % 2 ? esc(part) : nowrapWords(part)).join('') : nowrapWords(s);
   const sp = (s) => String(s && typeof s === 'object' ? fieldText(s) : typeof s === 'number' && !Number.isFinite(s) ? '' : s ?? '')
     .replace(/数据截止 (\d{2}-\d{2}) (\d{2}:\d{2})/g, (s, d, t) => d === new Date(Date.now() + 8 * 3600000).toISOString().slice(5, 10) ? `数据截止 ${t}` : s)
     .replace(/([一-鿿])([0-9A-Za-z])/g, '$1 $2')
@@ -224,7 +225,7 @@
     return !!one && !!two && sp(`数据截止 ${one}`) === sp(`数据截止 ${two}`);
   };
   const isMissingName = text => /^(?:没有标题|没有记录|没有名称|未命名|还没读到|暂未统计|这一项)$/.test(text.trim());
-  const isMissingText = text => /^这次没读到$|没有记录|还在采集|开始记|还没读到|暂未统计|未登记|读取失败|不适用|没读全|还不准|加载中|正在重试/.test(text);
+  const isMissingText = text => /^这次没读到|待补读数|没有记录|还在采集|开始记|还没读到|暂未统计|未登记|读取失败|不适用|没读全|还不准|加载中|正在重试/.test(text);
   // 断线看随站数据时写读数的实际时刻，跟页顶横幅同一写法：今天只写时分，别的日子写月日和时分，不带年份；precision 为 'date' 只写月日。
   function archiveStamp(value, precision) {
     if (typeof value !== 'string') return '';
@@ -464,14 +465,13 @@
   function head(text, { lamp = true, href = '', tag = '', name = '' } = {}) {
     if (/^\/live\/(?:ledger|projects)\/(?:[?#]|$)/.test(href)) lamp = false;
     const raw = sp(text || collectionText());
-    const first = raw.split(' · ')[0], marked = !!text?.hidden_block || /^(?:[^<>]*：)?(?:可信设备可见|正在换说法|对外换了说法|换了说法)$/.test(first);
+    const parts = raw.split(/ · (?=(?:[^\u2063]*\u2063[^\u2063]*\u2063)*[^\u2063]*$)/);
+    const first = parts[0], marked = !!text?.hidden_block || /^(?:[^<>]*：)?(?:可信设备可见|正在换说法|对外换了说法|换了说法)$/.test(first);
     const names = { chats: 'AI 对话', items: '等你的事', tasks: '计划任务', automation: '自动任务', ledger: 'AI 自动任务账本', projects: '项目', project: '项目', computer: '电脑', phone: '手机', backups: '备份' };
     const own = name || names[href.split('/')[2]] || (marked || isReadingCutoff(raw) ? document.title?.split(' · ')[0] : '') || '实况';
-    const words = (marked ? [sp(own), ...raw.split(' · ').slice(1)] : raw.split(' · ')), cutoff = [...new Set(words.filter(isReadingCutoff))];
-    const s = words.filter(s => !cutoff.includes(s)).join(' · ') || own;
-    const i = s.indexOf(' · ');
-    const lead = i < 0 ? s : s.slice(0, i);
-    const tail = i < 0 ? '' : s.slice(i + 3);
+    const words = marked ? [sp(own), ...parts.slice(1)] : parts, cutoff = [...new Set(words.filter(isReadingCutoff))];
+    const [firstWord, ...rest] = words.filter(s => !cutoff.includes(s));
+    const lead = firstWord || own, tail = rest.join(' · ');
     const content = `<span class="${isMissingText(lead) ? 'row__sub' : 'head__lead'}">${nowrap(lead)}</span>${tail ? `<span class="head__tail">${nowrap(tail)}</span>` : ''}`;
     return `${lamp ? '<span class="lamp" aria-hidden="true"></span>' : ''}${href ? `<a class="head__link" href="${esc(href)}">${content}<span class="head__tail">›</span></a>` : content}${tag ? `<span class="tag tag--todo">${esc(tag)}</span>` : ''}${marked ? `<span class="head__marker">${fieldHtml(text && typeof text === 'object' ? text : first, { name: own, marker: true })}</span>` : ''}${cutoff.length ? `<span class="head__cutoff">${nowrap(cutoff.join(' · '))}</span>` : ''}`;
   }
@@ -2426,5 +2426,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, againSay, againMark, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

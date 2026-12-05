@@ -6,7 +6,7 @@
     timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric'
   });
   const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-  const missing = '待补读数';
+  const missing = () => window.ProjectAdditions.missing();
   const icons = {
     memory: '<path d="M3 8 12 3l9 5-9 5-9-5Zm0 4 9 5 9-5M3 16l9 5 9-5"/>',
     materials: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h3"/>'
@@ -88,7 +88,7 @@
     U.html(card.viz, latest
       ? `<p class="mm-reading"><strong>${esc(latest)}</strong><span>最新一条记录</span></p>
          <p class="mm-elapsed" data-record-date="${esc(date)}">${esc(elapsed(date))}</p>${timeline}`
-      : `<p class="pj-note">${missing}</p>`, false);
+      : `<p class="pj-note">${missing()}</p>`, false);
     const old = latest && sampled && (U.isStale(metric) || metric.read_error || U.offline?.());
     const cutoff = old ? `数据截至 ${sampled}` : latest && checked ? `每晚核对 · 最近成功 ${checked}` : sampled ? `截止 ${sampled}` : '';
     tail(card, cutoff, [metric.note]);
@@ -98,21 +98,21 @@
     const memory = metrics.memory_rows || {}, speech = metrics.speech_samples || {};
     const courses = metrics.courses || {}, lessons = metrics.course_lessons || {}, files = metrics.card_files || {};
     const count = number(memory.value);
-    const join = parts => parts.some(Boolean) ? parts.map(part => part || missing).join(' · ') : missing;
+    const join = parts => parts.some(Boolean) ? parts.map(part => part || missing()).join(' · ') : missing();
     const reading = (label, value, unit) => Number.isFinite(value) ? `<span class="mm-unit">${label} ${number(value, unit)}</span>` : '';
     const v = speech.value, c = courses.value;
     const rows = [
       ['本人的说话样本', join([reading('文字', v?.message_groups, '组'), reading('语音转文字', v?.voice_text_rows, '条')])],
       ['课程资料', join([number(c?.directories, '套'), reading('原文', c?.original_text_files, '份'), reading('做法说明', c?.method_documents, '份')])],
-      ['课程实际讲数（去重后）', number(lessons.value, '讲') || missing],
-      ['已保存的卡片文件', number(files.value, '份') ? `${number(files.value, '份')} <small>只数文件，不是人数</small>` : missing]
+      ['课程实际讲数（去重后）', number(lessons.value, '讲') || missing()],
+      ['已保存的卡片文件', number(files.value, '份') ? `${number(files.value, '份')} <small>只数文件，不是人数</small>` : missing()]
     ];
     const inputs = [memory, speech, courses, lessons, files];
-    const haveRows = rows.some(([, value]) => value !== missing);
+    const haveRows = rows.some(([, value]) => value !== missing());
     U.html(card.viz, count || haveRows
-      ? `<p class="mm-reading">${count ? `<strong>${count} <small>条</small></strong><span>AI 记着的事</span>` : missing}</p>
+      ? `<p class="mm-reading">${count ? `<strong>${count} <small>条</small></strong><span>AI 记着的事</span>` : missing()}</p>
          <dl class="mm-rows">${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`
-      : `<p class="pj-note">${missing}</p>`, false);
+      : `<p class="pj-note">${missing()}</p>`, false);
     const sampled = dateText(inputs.find(metric => metric.at)?.at || project.size?.at);
     const old = (count || haveRows) && (inputs.some(metric => U.isStale(metric) || metric.read_error) || U.offline?.());
     tail(card, sampled && `${old ? '数据截至' : '截止'} ${sampled}`, inputs.map(metric => metric.note));

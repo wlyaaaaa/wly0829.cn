@@ -5,7 +5,7 @@
   const MODEL = '/app/computer-access-model.js';
   let model = null, tries = 0;
   await new Promise(resolve => {
-    let fetching = false, note = null, retry = 0;
+    let fetching = false, note = null, retry = 0, retryAt;
     const script = src => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); fail(); }; document.head.append(s); });
     async function fetchShared(first) {
       if (fetching || (document.hidden && first !== true)) return;
@@ -14,8 +14,10 @@
         model ||= await import(tries ? `${MODEL}?retry=${tries}` : MODEL);
         if (!window.Live) await script('/live/_lib/live-client.js');
       } catch {
-        tries++; fetching = false; retry ||= setInterval(fetchShared, 60000);
-        if (!note) { note = document.createElement('p'); note.textContent = '授权页面加载失败，请重新加载。'; document.getElementById('stage').prepend(note); document.body.classList.add('is-ready'); }
+        tries++; fetching = false;
+        if (!retry) { retryAt = new Date(Date.now() + 60000).toISOString(); retry = setInterval(() => { retryAt = new Date(Date.now() + 60000).toISOString(); fetchShared(); }, 60000); }
+        if (!note) { note = document.createElement('p'); document.getElementById('stage').prepend(note); document.body.classList.add('is-ready'); }
+        const W = window.LiveWait; if (W) note.innerHTML = W.waitLine(W.againWord, '授权状态', retryAt); else note.textContent = '授权页面加载失败，请重新加载。';
         return;
       }
       clearInterval(retry); removeEventListener('online', fetchShared); document.removeEventListener('visibilitychange', fetchShared);
@@ -40,7 +42,7 @@
   let state = null, meta = {}, online = false, disconnected = false, openKey = null, busy = false, attempt = null, pending = null, winMessage = '', inlineAction = null;
   let cancelling = false;
   let actionSequence = 0, readAfter = 0, serverClock;
-  let reading = true, showRead = false;
+  let reading = true, showRead = false, accessRead = null;
   let cooldownUntil = 0, cooldownRead = null;
   let notice = null, shown = null;   // 这一页最近一张成功／失败浮窗；刚办成、新读数还没跟上时先照回执显示的那几项
   // Windows 解锁：自己的冷却、卡片上那行“待确认”；锁屏和解锁共用 Windows 那一块输码框，winUnlock 记开着的是解锁
@@ -666,16 +668,18 @@
       cell.classList.toggle('is-private', privateDisplay);
       cell.classList.toggle('has-receipt', !disconnected && !!lockedAt[key]);
       const stateLine = cell.querySelector('.cell__state');
-      const loading = reading && !disconnected && !state && !kept;
+      const loading = reading && !disconnected && !state && !kept && !accessRead?.readFailed;
       // 等待提示只占状态行。断线由页顶说明，状态格保留上次有效读数或只留细条。
-      const waiting = loading && showRead ? 'reading' : disconnected && !state && !kept ? 'offline' : '';
+      const waiting = loading && showRead ? 'reading' : disconnected && noReading(grant) ? 'offline' : '';
       if (waiting) stateLine.dataset.wait = waiting; else delete stateLine.dataset.wait;
-      // 还在读的状态行放实况共用的细条（live-wait.js），跟实况各页一个样子。
-      const readingBar = loading && showRead && window.LiveWait;
-      if (readingBar) stateLine.innerHTML = window.LiveWait.waitCell(window.LiveWait.waitWord, '授权状态');
-      else stateLine.textContent = loading ? showRead ? '正在读' : '\u00a0' : !state && !kept ? disconnected ? '' : missingStatus
-        : privateDisplay ? disconnected ? '可信设备可见' : '' : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '待核对')
-        : active ? untilText(grant.expires_at_unix * 1000, at) : noReading(grant) ? '待补读数' : key === 'pd' ? '锁着' : '关着';
+      const W = window.LiveWait;
+      if (waiting && W) stateLine.innerHTML = W.waitCell(waiting === 'reading' ? W.waitWord : W.againWord, '授权状态');
+      else if (!state && accessRead?.meta?.status === 403 && accessRead.viewer?.kind === 'public' && !kept) stateLine.textContent = '可信设备可见';
+      else if (!loading && !disconnected && !privateDisplay && noReading(grant) && W)
+        stateLine.innerHTML = W.waitMissingHtml(accessRead?.nextAt, real?.unknown_text || real?.gap, accessRead?.readFailed);
+      else stateLine.textContent = loading ? '\u00a0' : disconnected && noReading(grant) ? '' : privateDisplay ? disconnected ? '可信设备可见' : ''
+        : key === 'win' ? ({ locked: '已锁屏', unlocked: '没锁', no_session: '没有登录' }[grant?.state] || '待核对')
+        : active ? untilText(grant.expires_at_unix * 1000, at) : noReading(grant) ? missingStatus : key === 'pd' ? '锁着' : '关着';
       if (privateDisplay && !disconnected) {
         const note = document.createElement('button'); note.type = 'button'; note.className = 'trust-note'; note.dataset.trustView = '';
         note.textContent = '可信设备可见'; stateLine.append(note);
@@ -770,10 +774,11 @@
   window.addEventListener('resize', () => { if (openKey) setOpen(openKey); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { setOpen(null); render(); } });
   function renderLink(s) {
+    accessRead = s;
     meta = s.meta;
     window.CockpitViewer = s.viewer;
-    disconnected = s.offline;
-    if (!['idle', 'wait', 'slow'].includes(s.phase)) reading = false;
+    disconnected = s.offline || s.hostOff;
+    reading = ['idle', 'wait', 'slow'].includes(s.phase) || s.warming;
     online = !disconnected && s.link?.state === 'online';
     document.body.classList.toggle('has-live-reading', !!s.conn?.connected);
     document.body.classList.toggle('live-off', disconnected);

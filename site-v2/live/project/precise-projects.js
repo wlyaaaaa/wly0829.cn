@@ -3,21 +3,21 @@
   const U = window.LiveUI;
   const { esc } = U;
   const registry = window.ProjectPages ||= {};
-  const pending = '待补读数';
+  const pending = () => window.ProjectAdditions.missing();
   const nightly = '计划任务 · 每晚核对';
   const job = '计划任务 · 每晚';
   const vaultPage = '/live/project/?id=vault-tool';
   const vaultIntro = '/vault-tool/project.html';
   const keyPage = '/live/project/?id=key';
-  const fmt = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : pending;
-  const safe = text => esc(text ?? pending);
-  const date = (at, stamp) => at ? stamp(at) : pending;
+  const fmt = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : pending();
+  const safe = text => esc(text ?? pending());
+  const date = (at, stamp) => at ? stamp(at) : pending();
   const row = (label, value, note = '') => `<div class="pp-row"><span>${esc(label)}</span><div>${value}${note ? `<small class="pp-note">${note}</small>` : ''}</div></div>`;
   const noBreak = content => `<span class="pp-nowrap">${content}</span>`;
   const dateLabel = (at, stamp) => noBreak(safe(date(at, stamp)));
   const link = (href, label) => `<a class="more more--link pp-nowrap" href="${esc(href)}">${esc(label)} <span class="more__chev">›</span></a>`;
   const tile = (value, note, accent = true) => `<div class="pp-tile"><strong${accent ? ' class="pp-big"' : ''}>${value}</strong><div>${note}</div></div>`;
-  const valueUnit = (n, unit) => Number.isFinite(n) ? noBreak(`${fmt(n)} <small>${unit}</small>`) : pending;
+  const valueUnit = (n, unit) => Number.isFinite(n) ? noBreak(`${fmt(n)} <small>${unit}</small>`) : pending();
   const mark = (label, tone = '') => `<span class="pp-tag${tone ? ' pp-tag--' + tone : ''}">${esc(label)}</span>`;
   const cut = (at, stamp, prefix = '截至') => at ? `${prefix} ${stamp(at)}` : '';
   const metrics = data => Object.fromEntries((data.sections || []).flatMap(s => (s.metrics || []).map(m => [m.id, m])));
@@ -25,7 +25,7 @@
   const metricText = (m, key, viewer) => {
     const field = m[key], value = field?.value;
     if (Number.isFinite(value)) return esc([fmt(value), field.unit].filter(Boolean).join(' '));
-    return safe(U.fieldText(field?.text ?? value?.text ?? value, viewer) || pending);
+    return safe(U.fieldText(field?.text ?? value?.text ?? value, viewer) || pending());
   };
   const rows = (m, specs, viewer) => specs.map(([key, label]) => row(label, metricText(m, key, viewer))).join('');
 
@@ -73,7 +73,7 @@
   }
 
   function chart(series) {
-    if (!Array.isArray(series?.days) || !series.days.length) return `<p>${pending}</p>`;
+    if (!Array.isArray(series?.days) || !series.days.length) return `<p>${Array.isArray(series?.days) ? '待补读数' : pending()}</p>`;
     const keys = ['claude', 'codex', 'other'], labels = ['Claude', 'Codex', '没标来源'];
     const totals = series.days.map(d => keys.reduce((sum, key) => sum + d[key], 0));
     const spread = [...totals].sort((a, b) => a - b);
@@ -142,13 +142,13 @@
     const task = cell(m, 'credential_task');
     // 几点检查、下次几点照计划任务字段写（M1616，写法同规模格 M1610）：credential_task.daily_at（北京时间“18:17”）、next_run_at；只给一个写那半句，都没给写待补读数
     const taskDaily = /^\d\d:\d\d$/.test(task?.daily_at || '') ? task.daily_at : '', taskNext = Number.isFinite(Date.parse(task?.next_run_at)) ? stamp(task.next_run_at) : '';
-    const taskPlan = [taskDaily && `每天 ${taskDaily} 检查`, taskNext && `下次 ${taskNext}${taskDaily ? '' : ' 检查'}`].filter(Boolean).map(noBreak).join('，') || `检查时间${pending}`;
+    const taskPlan = [taskDaily && `每天 ${taskDaily} 检查`, taskNext && `下次 ${taskNext}${taskDaily ? '' : ' 检查'}`].filter(Boolean).map(noBreak).join('，') || `检查时间${pending()}`;
     add('recovery', '过期提醒和恢复', taskDaily ? '计划任务 · 每天' : '计划任务',
       `<section class="pp-inset"><b>凭据</b><div class="pp-triplet">${[['expired', '已过期'], ['expiring_within_14_days', '14 天内到期'], ['reported_update_required', '要更新']].map(([key, label]) => tile(fmt(credentials[key]), esc(label))).join('')}</div>
       ${task?.failed === true && task.href ? `<div class="pp-warning">${link(route(task.href), '这次计划任务记失败')} </div>` : ''}
       <small>${U.dottedParts([taskPlan, m.credential_updates?.at && noBreak(esc(cut(m.credential_updates.at, stamp)))])}</small></section>
-      <section class="pp-inset"><b>恢复集</b><strong class="pp-big">${recovery.complete === true ? '完整' : recovery.complete === false ? '待核对' : pending} · ${valueUnit(recovery.asset_count, '项')}</strong>
-      <div class="pp-legend">${checks.map(([key, label]) => mark(recovery[key] === true ? '✓ ' + label : recovery[key] === false ? label + '待核对' : label + '待补读数', recovery[key] === true ? 'green' : '')).join('')}</div>
+      <section class="pp-inset"><b>恢复集</b><strong class="pp-big">${recovery.complete === true ? '完整' : recovery.complete === false ? '待核对' : pending()} · ${valueUnit(recovery.asset_count, '项')}</strong>
+      <div class="pp-legend">${checks.map(([key, label]) => mark(recovery[key] === true ? '✓ ' + label : recovery[key] === false ? label + '待核对' : window.ProjectAdditions.missing(label + '待补读数'), recovery[key] === true ? 'green' : '')).join('')}</div>
       <small>${esc(cut(m.recovery_set?.at, stamp, '截至'))} · 恢复演练另算</small> ${link(route('/live/backup/?id=password_center_recovery_sets'), '副本详情 · 备份')}</section>`, '',
       '过期提醒按每天检查结果更新。恢复集完整表示登记的副本都已核对。');
     add('desktop-speed', '电脑上这几步有多快', '一次性快照',
@@ -168,9 +168,9 @@
     const archive = cell(m, 'archived_file') || {}, timeline = cell(m, 'archive_history')?.dates;
     const remote = cell(m, 'remote_match') || {};
     const saved = cell(m, 'encrypted_changed'), written = cell(m, 'encrypted_modified');
-    const amount = Number.isFinite(archive.count) ? valueUnit(archive.count, '张') : pending;
+    const amount = Number.isFinite(archive.count) ? valueUnit(archive.count, '张') : pending();
     const status = { match: '一致', behind: '远端落后', different: '远端和本机不同',
-      retry: remote.last_match_at ? '上次一致' : window.ProjectAdditions.readingHtml(window.ProjectAdditions.retryStatus(remote.nextAt)) }[remote.state] || pending;
+      retry: remote.last_match_at ? '上次一致' : window.ProjectAdditions.readingHtml(window.ProjectAdditions.retryStatus(remote.nextAt)) }[remote.state] || pending();
     const last = remote.last_match_at && esc(cut(remote.last_match_at, stamp, '最后一致'));
     const box = add('archive', '密钥存好了吗', nightly, `<div class="pp-triplet">
       ${tile(status, '远端私人仓库与本机' + (last ? `<small>${last}</small>` : ''), remote.state === 'match')}
@@ -194,7 +194,7 @@
       };
     }
     if (Array.isArray(timeline) && timeline.length) draw(Math.min(Number(box.viz.dataset.versionPage || 0), Math.floor((timeline.length - 1) / 5)));
-    else U.html(host, `<p>${pending}</p>`, false);
+    else U.html(host, `<p>${Array.isArray(timeline) ? '待补读数' : pending()}</p>`, false);
     history(add, ctx);
     const keyRows = [
       ['tracked_files', '本仓已跟踪文件', '安全说明、实况接入文件和加密图片'],
@@ -213,7 +213,7 @@
     const fileText = Number.isFinite(file.bytes) ? `在 · ${safe(U.trafficBytes(file.bytes))}` : metricText(m, 'local_file', viewer);
     add('vault', '手边的保险箱', job, `<strong class="pp-big">${fileText}</strong><p>最后改动 ${dateLabel(modified, stamp)}</p>
       <p>每晚只看文件大小和日期，${noBreak('不打开')}、${noBreak('不解密')}。</p>
-      ${row('密钥备份', `${Number.isFinite(backup.versions) ? '存了 ' + fmt(backup.versions) + ' 版' : pending} · 最后入库 ${dateLabel(backup.changed, stamp)} ${link(route(keyPage), '去 Key')}`, backup.at && `Key 截至 ${dateLabel(backup.at, stamp)}`)}`,
+      ${row('密钥备份', `${Number.isFinite(backup.versions) ? '存了 ' + fmt(backup.versions) + ' 版' : pending()} · 最后入库 ${dateLabel(backup.changed, stamp)} ${link(route(keyPage), '去 Key')}`, backup.at && `Key 截至 ${dateLabel(backup.at, stamp)}`)}`,
       cut(m.local_file?.at, stamp), '界面只对应这份保险箱的文件属性。');
     const required = cell(m, 'windows_required_packages');
     add('capabilities', '能做什么', job, `<div class="pp-pair">${tile(valueUnit(cell(m, 'slot_capacity'), '套'), '两套解锁，任一套都能打开<br>' + link('/vault-tool/双层密码.html', '双层密码怎么用'))}

@@ -436,14 +436,13 @@
   // 一块没有能用的数时写哪一句（M1568、M850），说法照 project/AGENTS.md：首页请求失败或这块读失败写“这次没读到”，
   // 回包到了缺数（还在准备也算）写“待补读数”，都带实况客户端已安排的下一次再读（跟页顶同一个说法：“N 秒后再读”倒数，远了写几点）；首页第一次还在路上的写“加载中”。
   // arrived：首页回包到了没有（对话卡按这块有没有对象算）；why：后台给的原因，有就顶替“待补读数”
-  function readStateText(d, arrived = !!d, why = '', failedText = U.againWord) {
+  function readStateText(d, arrived = !!d, why = '') {
     const failed = d?.read_error || lastState?.readFailed;
     if (!arrived && !failed && !lastState?.warming) return U.waitWord;
     // 只写还没到的那次：数据回调比状态回调先到时，手上的 nextAt 可能是上一轮的、已经过了
-    const next = timed(lastState?.nextAt) && Date.parse(lastState.nextAt) > Date.now() ? lastState.nextAt : null;
-    return `${failed ? failedText : why || '待补读数'}${next ? U.againMark(next, ' · ') : ''}`;
+    return U.waitMissing(lastState?.nextAt, why, failed);
   }
-  const chatsReadText = d => readStateText(d, !!d, '', '这次没读到');
+  const chatsReadText = d => readStateText(d);
   // 自动任务、备份这两张状态卡这块没数时标题下写哪一句（M850）：断线交回 emptyCard 写“这块没存下来，连上后补上。”，还在准备写“加载中”，
   // 其余照上面写清缺着、几点再读。后台 gap 是“没读到……”这类只说缺了的，意思就是待补读数，不照抄；给了别的原因才照写
   function statusReadNotice(d, arrived) {
@@ -451,7 +450,7 @@
     if (d?.q === 'warming') return U.waitWord;
     const gap = String(U.fieldText(d?.gap ?? '', viewer) || '').trim();
     const why = gap && !/没读到|读不到|没读全|状态不明/.test(gap) && !U.isMissingText(gap) && !U.isCutoffNote(gap) ? gap : '';
-    return readStateText(d, arrived, why, '这次没读到');
+    return readStateText(d, arrived, why);
   }
   function emptyCard(id, d, readNotice = null) {
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
@@ -511,7 +510,7 @@
   }
   const urgent = it => it.level === 'important' || ['red', 'yellow'].includes(it.light);
   const isLower = (object, key) => [object, object?.[key]].some(o => o?.lower_bound === true || o?.at_least === true || o?.isPartial === true) || (Array.isArray(object?.partial) ? object.partial.includes(key) : object?.q === 'partial');
-  const quantity = (object, key, format = String) => { if (object?.q === 'warming') return '正在准备'; if (object?.[key] == null) return U.collectionText(object?.label || '', object, null, key); const text = U.collectionText('', object, format(object[key]), key); return isLower(object, key) && !/^(至少\s*|不到)/.test(text) ? `至少 ${text}` : text; };
+  const quantity = (object, key, format = String) => { if (object?.q === 'warming') return U.waitWord; if (object?.[key] == null) return U.collectionText(object?.label || '', object, null, key); const text = U.collectionText('', object, format(object[key]), key); return isLower(object, key) && !/^(至少\s*|不到)/.test(text) ? `至少 ${text}` : text; };
   const cardHead = (text, name, options) => {
     if (Array.isArray(text)) return cardHead(text.filter(v => !v || typeof v !== 'object').filter(Boolean).join(' · '), name, options) + text.filter(v => v && typeof v === 'object').map(v => `<span class="head__marker">${U.fieldHtml(v, { name, kind: viewer })}</span>`).join('');
     if (text && typeof text === 'object') return U.head(name, options) + `<span class="head__marker">${U.fieldHtml(text, { name, kind: viewer })}</span>`;
@@ -1471,7 +1470,7 @@
         continue;
       }
       const card = cards[id], p = parts[id];
-      const view = window.LiveBatchHome.render(id, data[id], { viewer, route, href: href(id), offline: !!lastState?.offline, now: lastState?.now || data.at });
+      const view = window.LiveBatchHome.render(id, data[id], { viewer, route, href: href(id), offline: !!lastState?.offline, now: lastState?.now || data.at, nextAt: lastState?.nextAt, failed: lastState?.readFailed });
       U.html(p.head, view.head);
       U.html(p.batch, view.body);
       p.batch.hidden = false;
@@ -1486,7 +1485,7 @@
     const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : config?.now || data?.at || home?.at)
       || new Date().toISOString();
     const view = window.LiveBatchHome.homeCard(id, data, { viewer: audience, route, href: href(id), offline, now,
-      liveNow: window.Live.clock() });
+      liveNow: window.Live.clock(), nextAt: config?.nextAt });
     card.classList.remove('card--empty', 'card--warming');
     card.dataset.homeTotal = view.total ?? view.flexible.length;
     paintHTML(p.head, view.head, false);
@@ -1584,7 +1583,7 @@
     renderRest(d);
     paintBatchCards(d);
     paintTaskCard();
-    for (const id of HOME_IDS) { if (['needs', 'automation', 'backups'].includes(id)) continue; const warming = cardWarming(id, d[id]); cards[id].classList.toggle('card--warming', warming); if (warming && !parts[id].batch) paintHTML(parts[id].head, U.head('正在准备', { href: href(id) })); const gaps = [...new Set(statContainers(d[id]).filter(x => x.q === 'partial' && x.gap && !(id === 'computer' && (x === d[id].traffic || x === d[id].storage_growth_top)) && !(id === 'phone' && phoneGapSkip.includes(x))).map(x => x.gap))]; const shown = (parts[id].head?.textContent || '') + (parts[id].note?.textContent || ''); const unique = gaps.filter(g => !shown.includes(sp(g))); parts[id].gap.hidden = warming || !unique.length || ['chats','ledger','backups'].includes(id); paintHTML(parts[id].gap, unique.map(g => U.fieldHtml(g, { name: '读数说明', kind: viewer })).join(' · ')); if (!parts[id].batch && id !== 'projects' && !hasCardData(id, d[id])) emptyCard(id, d[id]); else cards[id].classList.remove('card--empty'); if (!parts[id].batch) paintStatus(id, d[id]); }
+    for (const id of HOME_IDS) { if (['needs', 'automation', 'backups'].includes(id)) continue; const warming = cardWarming(id, d[id]); cards[id].classList.toggle('card--warming', warming); if (warming && !parts[id].batch) paintHTML(parts[id].head, U.head(U.waitWord, { href: href(id) })); const gaps = [...new Set(statContainers(d[id]).filter(x => x.q === 'partial' && x.gap && !(id === 'computer' && (x === d[id].traffic || x === d[id].storage_growth_top)) && !(id === 'phone' && phoneGapSkip.includes(x))).map(x => x.gap))]; const shown = (parts[id].head?.textContent || '') + (parts[id].note?.textContent || ''); const unique = gaps.filter(g => !shown.includes(sp(g))); parts[id].gap.hidden = warming || !unique.length || ['chats','ledger','backups'].includes(id); paintHTML(parts[id].gap, unique.map(g => U.fieldHtml(g, { name: '读数说明', kind: viewer })).join(' · ')); if (!parts[id].batch && id !== 'projects' && !hasCardData(id, d[id])) emptyCard(id, d[id]); else cards[id].classList.remove('card--empty'); if (!parts[id].batch) paintStatus(id, d[id]); }
   }
   function renderHomeNeeds(d) {
     const needs = d.needs, focus = noticeFocus(d, viewer), card = cards.needs;
@@ -1626,7 +1625,7 @@
     if (reading && !ownGap && chatHistoryReady(d)) return '';
     if (shown && shown !== tried) return esc(`上次 ${shown} 的统计`);
     if (U.offline()) return esc(tried ? `上次记录于 ${tried}` : U.offlineCardText());
-    return gap || reading ? U.waitCell(gap ? U.againWord : U.waitWord, 'AI 对话读数') : '';
+    return gap || reading ? U.waitCell(gap ? U.againWord : U.waitWord, 'AI 对话读数', false, lastState?.nextAt) : '';
   }
   const stutterGroup = data => data?.groups?.find(g => g.key === 'stutter');
   const stutterUnread = data => data?.attention_summary?.unread?.find(g => g.key === 'stutter');
@@ -1799,8 +1798,10 @@
     // 相邻几组原因一样时并成一句，写在最后一组后面（“CPU 温度、磁盘余量、网络丢包（最近一次记录于 10:26，此后没有新读数）”），不每组各写一遍（r83 返修第三轮）
     const lackReasons = lacking.map(name => lackWhy.get(name) && U.fieldText(lackWhy.get(name), viewer).trim() ? U.fieldHtml(lackWhy.get(name), { name: '缺数原因', kind: viewer }) : '');
     const lackTitle = `${lacking.length} 组待补读数`;
+    const canRetryLack = !lastState?.offline && lacking.some(name => !/^(?:不适用|(?:没有|未)登记|没有记录|尚未采集|暂未统计|盘未挂载|(?:已)?离线|仅本人可见)/.test(U.fieldText(lackWhy.get(name), viewer)));
+    const lackLead = canRetryLack ? U.waitMissingHtml(lastState?.nextAt, lackTitle) : lackTitle;
     // 每组（连同它的括号原因和顿号）各是一段，跟在标题后面照常接排，放不下时整组换行；顿号后面不画分隔点，顿号收窄半字，免得和段间空当叠成一大块空白。
-    const lackNote = lacking.length ? [lackTitle, ...lacking.map((name, i) => fittedLine(keepWord(name) +
+    const lackNote = lacking.length ? [lackLead, ...lacking.map((name, i) => fittedLine(keepWord(name) +
       (lackReasons[i] && lackReasons[i] !== lackReasons[i + 1] ? `（${lackReasons[i]}）` : '') + (i < lacking.length - 1 ? '<span style="letter-spacing:-.5em">、</span>' : '')))] : [];
     // 卡头另写的“最近一次记录于 10:26”这类话，某组待补读数的原因里已经写过，就不再单独写一遍（一项只说一次）
     const lackSaid = lackReasons.map(r => sp(String(r).replace(/<[^>]*>/g, ''))), saidInLack = text => { const t = sp(String(text).replace(/<[^>]*>/g, '')).trim(); return !!t && lackSaid.some(r => r.includes(t)); };
@@ -1880,7 +1881,7 @@
     const top = new Set((home.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => c.id));
     const extra = [...items.values()].filter(c => !top.has(c.id));
     const rows = extra.map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`));
-    if (!rows.length) rows.push({ key: 'empty', cls: 'row row--flat', html: `<p class="row__text row__sub">${pending ? U.waitWord : items.size ? '近 7 天的变化已在上面列出' : incomplete ? '近 7 天的变化' + U.againWord : '近 7 天没有变化'}</p>` });
+    if (!rows.length) rows.push({ key: 'empty', cls: 'row row--flat', html: `<p class="row__text row__sub">${pending ? U.waitWord : items.size ? '近 7 天的变化已在上面列出' : incomplete ? U.waitMissing(changesPage?.nextAt, '近 7 天的变化待补读数') : '近 7 天没有变化'}</p>` });
     paintList(ul, rows, { animate: false });
   }
   U.fold(parts.projects['more-changes'], parts.projects['changes-box'], async box => {
@@ -1898,10 +1899,10 @@
       more.disabled = page.loading = false;
       if (!r.data || r.warming && r.again || r.viewer?.kind && r.viewer.kind !== page.kind) {
         const waiting = r.warming && !!r.again;
-        if (!page.loaded && !waiting) paintList(ul, [{ key: 'error', cls: 'row row--flat', html: '<p class="row__text row__sub">近 7 天的变化' + U.againWord + '</p>' }]);
+        if (!page.loaded && !waiting) paintList(ul, [{ key: 'error', cls: 'row row--flat', html: `<p class="row__text row__sub">${U.waitMissingHtml(r.nextAt, '', r.readFailed)} · 近 7 天的变化</p>` }]);
         const stamp = waiting && recordStamp(page.at);
         if (U.isBusy(more)) U.waitBusy(more, false, '');
-        paintHTML(more, waiting ? stamp ? `${esc(stamp)} 的数 · 继续取 ›` : U.waitCell(U.waitWord, '正在读', true) : '点此重试 ›', false);
+        paintHTML(more, waiting ? stamp ? `${esc(stamp)} 的数 · 继续取 ›` : U.waitCell(U.waitWord, '正在读', true) : `${U.waitMissingHtml(r.nextAt, '', r.readFailed)} · 点此重试 ›`, false);
         more.hidden = false;
         // 首页主数据确认接通后，这一批（同一个翻页位置）自己再取一次，不用点；收起着就等下次展开再读（M982）
         r.again?.then(() => {
@@ -1912,6 +1913,7 @@
       }
       for (const item of r.data.items || []) page.items.set(item.id, item);
       page.cursor = r.data.next;
+      page.nextAt = r.nextAt;
       page.at = r.data.source_at ?? r.data.at ?? r.meta?.at;
       page.loaded = true;
       page.incomplete = ['unknown', 'partial', 'stale'].includes(r.data.q);

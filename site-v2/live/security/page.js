@@ -2,11 +2,11 @@
 (() => {
   'use strict';
   const V = window.LiveViz, C = window.LiveChart, D = window.LiveDetail, U = window.LiveUI, S = window.LiveStat, sync = C.sync();
-  const missing = () => U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText();
+  const missing = (reason = '') => U.offline?.() ? U.offlineCardText() : data ? U.waitMissing(read.nextAt, reason, read.readFailed) : U.waitWord;
   const fmt = (v, unit) => C.value(v, unit) ?? missing();
   const audits = [['elevated', '提权启动'], ['crashes', '非零退出'], ['short_lived', '不到 5 秒即退出'], ['lolbins', '脚本和系统工具调用'], ['silent', '后台外联'], ['destinations', '外联目的地类别'], ['services', 'svchost 服务对应'], ['lineage', '命令解释器启动关系'], ['sensitive', '凭据窗口期后台活动']];
   const statusNames = new Map([['protection', '防护状态'], ['impersonation', '程序身份筛查']]);
-  let data = null, initial = true;
+  let data = null, read = {}, initial = true;
   const viewer = () => window.Live?.viewerKind?.() || 'public';
   const stamp = at => at ? [U.date(at), U.time(at)].filter(Boolean).join(' ') : '';
   const windowText = (w, registry = false) => registry ? ['现存进程登记（含历史）', w?.to && `截至 ${stamp(w.to)}`].filter(Boolean).join(' · ')
@@ -110,11 +110,11 @@
     const page = list.paged && auditPages[list.paged], shown = auditShown.get(id) ?? list.first;
     const total = page?.rows ? page.total : list.rows.length, left = total - shown;
     const waiting = page?.rows && page.rows.length < Math.min(total, shown) && !page.failed;
-    const button = page?.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? '正在取…'
+    const button = page?.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? U.busyHtml()
       : left > AUDIT_STEP ? `再看 ${AUDIT_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : left > 0 ? `再看剩下 ${left} 个 <span class="more__chev">›</span>` : '';
     // 列表保留未展示的原记录，只有已经露出的行才格式化日期、原因和次数。
     const lines = list.rows.slice(0, shown).map(r => auditLine(list, r, list.mixed ? auditCategory(r) : '')).join('');
-    return `<ul class="vz-audit__rows">${lines}</ul>${button ? `<button class="more" type="button" data-audit-more="${U.esc(id)}"${waiting ? ' disabled' : ''}>${button}</button>` : ''}`;
+    return `<ul class="vz-audit__rows">${lines}</ul>${button ? `<button class="more" type="button" data-audit-more="${U.esc(id)}"${waiting ? ' disabled aria-busy="true"' : ''}>${button}</button>` : ''}`;
   }
   function auditGroup(id, { unit, period }, list) {
     auditLists.set(id, { ...list, unit, period });
@@ -208,16 +208,16 @@
       const view = V.audit(el.querySelector('[data-audit]'), { rows: auditRows });
       const heading = el.firstElementChild;
       const set = () => {
-        const missing = [], ready = [], common = list === audits ? commonAuditPeriod() : '', fetch = [];
+        const unreadSections = [], ready = [], common = list === audits ? commonAuditPeriod() : '', fetch = [];
         for (const [key, title] of list) {
           const name = key === 'impersonation' && data?.summary?.impersonation === 0 ? '其他组件或路径异常（不计入高危仿冒）' : title;
           let rows = data?.audits?.[key];
-          if (!Array.isArray(rows) || rows.length && rows.every((r) => r.count == null)) { missing.push(name); continue; }
+          if (!Array.isArray(rows) || rows.length && rows.every((r) => r.count == null)) { unreadSections.push(name); continue; }
           if (key === 'services') rows = serviceRows(rows);
           const status = data?.groups?.find((g) => g.key === `audits.${key}`);
           const registry = key === 'services' || key === 'impersonation', unit = registry ? '条' : '次';
           const { stats, basis, when } = auditPeriod(key, rows, registry);
-          if (!rows.length && stats?.totals_q === 'unknown') { missing.push(name); continue; }
+          if (!rows.length && stats?.totals_q === 'unknown') { unreadSections.push(name); continue; }
           const count = stats?.returned_count ?? rows.reduce((n, r) => n + (r.count ?? 0), 0);
           const scope = key === 'crashes' ? '已列程序合计' : registry ? '已列' : '';
           // 签名线索的条数写明是在哪段统计范围里数的（照后台给的范围）。
@@ -232,7 +232,7 @@
             // 后台只给了前一部分（又没有分批读口、或读口还没取到）：照实写列了前几个、一共几个（看图的人说“仅显示已返回的”是技术话）
             stats?.truncated && !(paged && auditPages[key]?.rows) && (rows.length ? `只列出了前 ${rows.length} ${registry ? '条登记' : '个程序'}${Number.isFinite(stats.total) && stats.total > rows.length ? `，共 ${stats.total} ${registry ? '条' : '个'}` : ''}` : `仅显示已返回的${registry ? '登记' : '程序'}`)].filter(Boolean).join('；');
           const top = [...rows].sort((a, b) => b.count - a.count);
-          const gap = [...new Set(rows.filter(r => r.count == null || S.has(r)).map(r => r.gap || (r.count == null && !U.offline?.() ? U.collectionText('有程序计数') : '')).filter(Boolean))].join('；');
+          const gap = [...new Set(rows.filter(r => r.count == null || S.has(r)).map(r => r.count == null && !U.offline?.() ? `有程序计数：${missing(r.gap)}` : r.gap).filter(Boolean))].join('；');
           const badges = top.slice(0, 3);
           ready.push({ ...status, key, paged, name, when: when === common ? '' : when, period: when, unit, scope, detail, count, gap, lower: stats?.at_least === true || rows.some(r => r.count == null || S.partial(r, 'count')), source: rows,
             top: badges.filter(r => r.count != null || !U.offline?.()).map(r => ({ ...r, text: S.text(r, 'count') })) });
@@ -240,7 +240,7 @@
         heading.hidden = !common;
         heading.textContent = common ? `统计时段 ${common}` : '';
         view.set(ready.length ? ready : null);
-        el.lastElementChild.textContent = ready.length && missing.length && !U.offline?.() ? `${U.collectionText()}：${missing.join('、')}` : '';
+        U.html(el.lastElementChild, ready.length && unreadSections.length && !U.offline?.() ? U.esc(`${unreadSections.join('、')}：${missing()}`) : '');
         fetch.forEach(auditFill);
       };
       auditRefresh.push(set);
@@ -541,8 +541,8 @@
   D.mount({ resource: 'computer/security', statusData: headerStatusData, board: { ...board, blocks(d, map, offline) {
     const legacy = summaryGroup(d);
     board.blocks(d?.groups ? { ...d, groups: auditStamps(d.groups.filter(g => g !== legacy).map(g => lastRead(g, d))) } : d, map, offline);
-  } }, merge: lifecycleData, render(d) {
-    data = d;
+  } }, merge: lifecycleData, render(d, meta) {
+    data = d; read = meta;
     const life = d?.lifecycle, points = life?.series?.[0]?.points, step = life?.step ?? (points?.length > 1 ? points[1][0] - points[0][0] : null);
     const interval = step > 0 ? fmt(step, '秒') : null;
     const known = [

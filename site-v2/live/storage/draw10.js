@@ -58,7 +58,7 @@
     });
     return `<section class="st-cloud" aria-label="${E(label)}"><b>${E(name)}</b><p>${items.join(' ')}</p></section>`;
   }
-  function aliyun(a, b, viewer) {
+  function aliyun(a, b, viewer, nextAt) {
     const used = hidden(a, viewer) ? '阿里云已用空间仅本人可见' : capacity(a?.used_bytes, '已用', viewer);
     const days = hidden(b, viewer) ? null : billingDays(b, viewer);
     const month = hidden(b, viewer) ? '阿里云花费和余额估计仅本人可见' : K.field(b?.month_spend_yuan, '本月花费', viewer);
@@ -69,20 +69,22 @@
     // 这次没读到、后台留着上次容量并给了说明（如“这次没读到网站素材桶的容量”）：容量旁照写原句，统计时刻照旧（M434）
     const old = (row, label) => !hidden(row, viewer) && row?.q === 'stale' && (readingAt(row)
       ? `${label} ${when(readingAt(row))} 的数` : `${label}原读数时刻没记下`);
-    const facts = [used || gap || '阿里云已用空间待更新', !hidden(a, viewer) && used && gap, spend,
+    const awaiting = U.offline?.() ? gap || '阿里云已用空间待更新'
+      : U.waitMissing?.(nextAt, gap || '阿里云已用空间待补读数', a?.missing_reason === 'read_failed') || gap || '阿里云已用空间待补读数';
+    const facts = [used || awaiting, !hidden(a, viewer) && used && gap, spend,
       typeof days === 'number' ? `余额按近 7 天日均可用 ${days} 天` : days, old(a, '空间'), old(b, '花费')];
     return { facts, note };
   }
-  function cloud(d, viewer) {
+  function cloud(d, viewer, nextAt) {
     if (!d) return '';
-    const google = drive(d.google_drive, viewer), ali = aliyun(d.aliyun_oss, d.aliyun_billing, viewer);
+    const google = drive(d.google_drive, viewer), ali = aliyun(d.aliyun_oss, d.aliyun_billing, viewer, nextAt);
     const notes = [google?.note && ['Google 云盘', google.note], ali.note && ['阿里云', ali.note]].filter(Boolean);
     return (google ? cloudLine('Google 云盘', google.facts, viewer) : '') + cloudLine('阿里云', ali.facts, viewer, '阿里云对象存储') +
       (notes.length ? `<details class="st-detail" data-key="cloud"><summary class="live-disclosure">读数说明</summary>${notes.map(([name, note]) => `<p class="pj-note">${E(name)} · ${E(note)}</p>`).join('')}</details>` : '');
   }
-  function render(d, viewer) {
+  function render(d, viewer, nextAt) {
     const host = document.getElementById('cloud-draw10');
-    const html = cloud(d, viewer); host.hidden = !html; K.put(host, html);
+    const html = cloud(d, viewer, nextAt); host.hidden = !html; K.put(host, html);
   }
   window.StorageDraw10 = { render, cloud, sampleNote, sampleSeconds, sampleCount, drive, billing };
 })();

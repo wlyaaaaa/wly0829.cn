@@ -163,7 +163,9 @@
     if (pageOf(task)) loadOlder(); else { restShown += RUN_BATCH; render(task); }
   });
   const detailPath = () => `tasks/${encodeURIComponent(id)}`;
-  const updating = name => `${name}正在更新访客版，稍后自动补上。`, retryPage = '这批记录待补读数，点这里重试 ›';
+  let nextReadAt = null;
+  const updating = name => `${name}正在更新访客版，稍后自动补上。`, retryPage = state => U.waitMissingHtml(state?.nextAt, '', state?.readFailed ?? true) + ' · 点这里重试 ›';
+  const miss = (name = '', failed = false) => offline ? '这块没存下来，连上后补上。' : U.waitMissing(nextReadAt, name ? `${name}待补读数` : '', failed);
   const receivedResponse = state => state.meta?.status === 200 && !state.offline && !state.warming;
   // 照游标向后台取下一批（每批 50 次），失败后仍可点按钮重试。
   function loadOlder() {
@@ -174,11 +176,11 @@
       if (!task || who !== viewer || olderRuns !== loaded) return;
       const rows = state?.data?.runs, page = state?.data?.runs_page;
       if (!Array.isArray(rows) || !page || state.viewer?.kind !== viewer) {
-        pageFailed = state.meta?.publicationRevoked ? updating('最近几次') : retryPage;
+        pageFailed = state.meta?.publicationRevoked ? updating('最近几次') : retryPage(state);
         return;
       }
       keepRuns(rows); deepCursor = page.next_cursor ?? null;
-    }, () => { if (task && olderRuns === loaded) pageFailed = retryPage; }).finally(() => { pageLoading = false; if (task) render(task); });
+    }, () => { if (task && olderRuns === loaded) pageFailed = retryPage(); }).finally(() => { pageLoading = false; if (task) render(task); });
   }
   // 旧链接要看的那一次不在已取的几批里：带 ?run= 让后台单独给出这一行（selected_run）
   function askPicked() {
@@ -207,7 +209,7 @@
   const quietEmpty = '近 7 天没跑过';
   function week(days, runs, quiet) {
     const head = '<strong>近 7 天</strong>';
-    const unavailable = `<div class="task-week">${head}<span>每日结果待补读数</span></div>`;
+    const unavailable = `<div class="task-week">${head}<span>${esc(miss('每日结果'))}</span></div>`;
     if (quiet && !(Array.isArray(days) && days.some(dayReason))) {
       return quiet === quietMissing ? unavailable : `<div class="task-week"><strong>${quiet}</strong></div>`;
     }
@@ -329,7 +331,7 @@
       const gap = history?.state === 'complete' ? '' : `${runs.length ? '其余运行记录' : '运行记录'}：${field(history?.reason, '缺数原因') || readingDash}`;
       return [esc(range), gap].filter(Boolean).join(' · ');
     }
-    const gap = covered ? '' : runs.length ? '其余运行记录待补读数' : '运行记录待补读数';
+    const gap = covered ? '' : miss(runs.length ? '其余运行记录' : '运行记录');
     const freshHistory = valid(to) && time(d.runs_at) === to && coverage.reliable !== false && !coverage.gap_reason;
     const reason = range && (text(d.gap).startsWith('最近一次记录于') || freshHistory && U.isReadingCutoff(text(d.gap))) ? '' : field(d.gap, '缺数原因');
     return [...new Set([esc(range), reason, esc(gap)].filter(Boolean))].join(' · ');
@@ -367,7 +369,7 @@
   }
   function renderHero(d, kind, upcoming, todayCount, runs, quiet) {
     const name = d.display_name ?? d.name, last = runs[0];
-    U.html($('name'), (marked(field(name, '任务名'), d, ['display_name', 'name'], '任务名') || '任务名称待补读数') + (kind === 'schedule' ? provider(d.scheduler) : ''), false);
+    U.html($('name'), (marked(field(name, '任务名'), d, ['display_name', 'name'], '任务名') || esc(miss('任务名称'))) + (kind === 'schedule' ? provider(d.scheduler) : ''), false);
     document.title = `${text(name) || '任务详情'} · 实况`;
     const showLast = last && runTime(last) != null && runTime(last) <= now;
     const state = showLast ? last.result : ['disabled', 'paused', 'never'].includes(d.state) ? d.state : null;
@@ -388,10 +390,10 @@
     const oldRead = time(d.last_read_at), oldNext = time(d.last_read_next_at);
     const planStatus = stopped ? disabled ? disabledStatus(d) : showLast && label(d.state, kind)
       : valid(due) ? `${offline ? '原定' : '下次'} ${!offline && estimatedDue ? '预计 ' : ''}${stamp(due, true)}`
-      : valid(original) && !originalFinished ? `原定 ${stamp(original, true)}，${pending || '结果待更新'}`
+      : valid(original) && !originalFinished ? `原定 ${stamp(original, true)}，${pending || miss('结果')}`
       : valid(oldRead) && valid(oldNext) ? `原定 ${stamp(oldNext, true)} · 数据截至 ${U.time(oldRead)}`
       : resident ? d.schedule ? '' : MODE[d.mode] : kind === 'plan' && triggerLine(d) ? triggerLine(d)
-      : kind === 'plan' && Array.isArray(d.trigger_types) ? '没有排下一次' : kind !== 'pickup' ? '下次时间待补读数' : '';
+      : kind === 'plan' && Array.isArray(d.trigger_types) ? '没有排下一次' : kind !== 'pickup' ? miss('下次时间') : '';
     const failed = kind === 'plan' && d.confirmed_failure === true && d.level === 'yellow' && d.last?.result === 'failed' && !protectedField(d.last);
     const failedAt = failed && time(d.last.end ?? d.last.start);
     const warning = failed && `<span class="task-result" data-state="warn"><i class="task-dot" data-state="warn" aria-hidden="true"></i>上次${valid(failedAt) ? ` ${esc(stamp(failedAt))} ` : ''}出错</span>`;
@@ -438,12 +440,12 @@
       ['发给 AI 的原话', '<div class="task-prompt__text"></div>'],
       Object.hasOwn(send, delivery) && ['怎么发', send[delivery]],
       delivery === 'wake' && ['型号', '用原来那场对话的型号，这条定时自己不指定'],
-      delivery === 'new' && ['型号', displayModel || '待补读数'],
+      delivery === 'new' && ['型号', displayModel || esc(miss())],
       raw && typeof source === 'string' && ['改了会怎样', `<span class="task-prompt__source">原话从 ${source} 的定时定义里直接读，改了定时，这里下一次刷新就跟着变</span>`],
     ];
     U.html(facts, rows.filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''), false);
-    const prompt = facts.querySelector('.task-prompt__text'), value = raw || '原话待补读数';
-    if (prompt.textContent !== value) prompt.textContent = value;
+    const prompt = facts.querySelector('.task-prompt__text');
+    U.html(prompt, esc(raw || miss('原话')), false);
   }
   function facts(d, kind) {
     const link = (url, value) => value ? `<a href="${esc(url)}">${value} ›</a>` : '';
@@ -472,7 +474,7 @@
     U.html($('facts'), rows.map(([k, v, css]) => {
       const body = kind === 'plan' && !css ? keepFactWords(k === '时间安排' ? keepSchedule(v) : v) : v;
       return `<div><dt>${k}</dt><dd${css ? ` class="${css}"` : ''}>${body}</dd></div>`;
-    }).join('') || '<p>说明待补读数</p>', false);
+    }).join('') || `<p>${esc(miss('说明'))}</p>`, false);
   }
   const timeCell = r => `<time datetime="${new Date(runTime(r)).toISOString()}">${r.due != null ? '原定 ' : ''}${stamp(runTime(r))}${r.start == null && r.due == null ? ' 结束' : ''}</time>`;
   const endStamp = r => r.start != null && dayStart(r.start) === dayStart(r.end) ? U.time(r.end) : stamp(r.end);
@@ -502,16 +504,16 @@
   function history(d, rows, kind, open, heads = true, quiet = '') {
     if (!rows.length && kind === 'plan') {
       const summary = quiet !== quietMissing || d.days7?.length ? quiet : '';
-      return `<p>${summary || '这段时间的运行记录待补读数'}</p>`;
+      return `<p>${summary || esc(miss('这段时间的运行记录'))}</p>`;
     }
     if (!rows.length && kind === 'schedule') {
       return d.schedule_readings?.history?.state === 'complete' ? '<p>近 7 天没有运行记录</p>' : '';
     }
     if (!rows.length) return neverRan(d, kind) ? '<p>跑过以后每一次都列在这里</p>' : d.coverage?.complete && Array.isArray(d.runs) && !d.runs.length
-      ? '<p>已读区间内没有运行记录</p>' : '<p>这段时间的运行记录待补读数</p>';
-    const value = (v, name) => field(v, name) || '待补读数';
+      ? '<p>已读区间内没有运行记录</p>' : `<p>${esc(miss('这段时间的运行记录'))}</p>`;
+    const value = (v, name) => field(v, name) || esc(miss());
     if (kind === 'pickup') return `<table><thead><tr><th>时刻</th><th>起因</th><th>谁接的</th><th>结果</th><th></th></tr></thead><tbody>${rows.map(r =>
-      `<tr data-time="${runTime(r)}"><td>${timeCell(r)}${r.length == null ? "" : `<small class="task-run-duration">用了 ${duration(r.length)}</small>`}</td><td>${value(r.cause ?? r.trigger_text ?? (r.trigger === 'automation' ? d.trigger_text : null), '起因')}${extra(d, r, false, open.includes(runTime(r)))}</td><td>${provider(r.executor) || '待补读数'}</td><td>${result(r.result, kind, r)}</td><td>${chatLink(r)}</td></tr>`).join('')}</tbody></table>`;
+      `<tr data-time="${runTime(r)}"><td>${timeCell(r)}${r.length == null ? "" : `<small class="task-run-duration">用了 ${duration(r.length)}</small>`}</td><td>${value(r.cause ?? r.trigger_text ?? (r.trigger === 'automation' ? d.trigger_text : null), '起因')}${extra(d, r, false, open.includes(runTime(r)))}</td><td>${provider(r.executor) || esc(miss())}</td><td>${result(r.result, kind, r)}</td><td>${chatLink(r)}</td></tr>`).join('')}</tbody></table>`;
     const last = kind === 'plan' && d.state === 'running' && d.last?.result === 'running' && !protectedField(d.last) ? asRun(d.last) : null;
     const checkedAt = time(d.runs_at ?? d.source_at ?? d.at ?? packetAt);
     const logFrom = time(d.coverage?.from), logTo = time(d.coverage?.to);
@@ -528,7 +530,7 @@
       const amount = kind === 'plan' ? keepDuration(took || running) : took || running;
       const elapsed = took ? `用了 ${amount}` : running ? `已跑 ${amount}${cutoff}` : '—';
       const partial = r.result === 'warn' && r.reason_code === 'time_limit' && field(r.reason, '运行说明');
-      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || (r.due != null || failureResult(r.result) || scheduleResult(r.result, r) ? '' : '成果待补读数') : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? outsideLog(r) ? '这一轮不在已读的日志里' : 'Windows 日志没记触发方式' : '触发方式待补读数')}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
+      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || (r.due != null || failureResult(r.result) || scheduleResult(r.result, r) ? '' : esc(miss('成果'))) : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? outsideLog(r) ? '这一轮不在已读的日志里' : 'Windows 日志没记触发方式' : esc(miss('触发方式')))}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
     }).join('')}</ol>`;
   }
   function checks(body) {
@@ -570,15 +572,16 @@
         const current = d && meta.viewer?.kind === expected && viewer === expected;
         if (current && d.q === 'warming') return;
         const body = current && checks(d);
+        if (current && !body && resultAt && !meta.withdrawn && !meta.publicationRevoked) return;
         resultAt = body ? meta.at : null;
-        U.html(target, current ? body || '逐项结果待补读数' : '', false);
+        U.html(target, current ? body || U.waitMissingHtml(meta.nextAt, U.fieldText(d.gap, viewer), meta.readFailed || d.read_error) : '', false);
       },
       link(state) {
         if (!target.isConnected) return;
         if (!state.data && ['none', 'gone'].includes(state.phase)) {
           U.html(target, state.meta?.status === 403 ? field({ visibility: 'owner' }, '逐项结果')
             : state.meta?.publicationRevoked ? updating('逐项结果')
-              : receivedResponse(state) ? '逐项结果待补读数' : U.againWord, false);
+              : state.offline ? esc(state.say) : U.waitMissingHtml(state.nextAt, receivedResponse(state) ? '逐项结果待补读数' : '', state.readFailed), false);
         }
         readingNote(target, state, resultAt);
       },
@@ -622,7 +625,7 @@
     write($('task-stats'), kind === 'schedule' ? scheduleStats(d.schedule_readings) : quiet ? '' : rows.map(([key, label, number, note, reason]) => {
       const whole = !number && reason === '已读部分没有', none = key === 'failure' && (whole || number === count(0, true));
       const display = kind === 'plan' && key === 'average' ? keepDuration(number) : number;
-      return `<div class="glass task-stat" data-stat="${key}"${whole ? ' data-whole' : ''}${none ? ' data-none' : ''}><dt>${label}</dt><dd${number ? '' : reason ? ' data-unknown data-why' : ' data-unknown'}${note ? ` title="${esc(note)}"` : ''}>${display || esc(whole ? reason + label : reason || '待补读数')}</dd></div>`;
+      return `<div class="glass task-stat" data-stat="${key}"${whole ? ' data-whole' : ''}${none ? ' data-none' : ''}><dt>${label}</dt><dd${number ? '' : reason ? ' data-unknown data-why' : ' data-unknown'}${note ? ` title="${esc(note)}"` : ''}>${display || esc(whole ? reason + label : reason && !/待补读数/.test(reason) ? reason : miss(String(reason || '').replace(/待补读数$/, '')))}</dd></div>`;
     }).join(''), false);
     const total = page ? Math.max(runs.length, (Number(page.total) || 0) - duplicates.size) : runs.length;
     const second = r => Math.floor(runTime(r) / 1000);
@@ -656,7 +659,7 @@
       const future = d.schedule_readings?.future;
       const reason = field(future?.reason, '排期说明');
       const gap = future?.state === 'complete' || !future && upcoming.length === 3 ? ''
-        : future?.state === 'none' && reason ? reason : `${upcoming.length ? '其余时间' : '未来运行时间'}：${reason || readingDash}`;
+        : future?.state === 'none' ? reason || '没有排下一次' : `${upcoming.length ? '其余时间' : '未来运行时间'}：${reason || esc(miss())}`;
       const scheduleAt = time(d.source_at ?? d.at ?? packetAt);
       write($('future-note'), [offline && upcoming.length && (valid(scheduleAt) ? `数据截至 ${U.time(scheduleAt)}` : '断开前的安排'), gap].filter(Boolean).join(' · '));
     }
@@ -697,8 +700,8 @@
       phase(state) { if (!task && !state.meta?.publicationRevoked) reading.set(state); },
       data(d, meta) {
         const kind = meta.viewer?.kind || 'public';
-        if (kind === viewer && task && task.q !== 'warming' && d?.q === 'warming' && !meta.publicationRevoked) return;
-        viewer = kind; packetAt = meta.at; changed = true;
+        if (kind === viewer && task && task.q !== 'warming' && (!d || !Object.keys(d).length || d.q === 'warming') && !meta.withdrawn && !meta.publicationRevoked) return;
+        viewer = kind; packetAt = meta.at; nextReadAt = meta.nextAt; changed = true;
         if (olderViewer !== viewer || meta.publicationRevoked) { olderRuns = new Map(); deepCursor = undefined; pickedRun = null; pickAsked = pageFailed = false; olderViewer = viewer; }
         else if (pageOf(task)) keepRuns(task.runs);
         task = d;
@@ -706,6 +709,7 @@
       link(state) {
         bar?.set(state);
         const before = offline;
+        nextReadAt = state.nextAt;
         offline = !!state.offline;
         document.body.classList.toggle('task-offline', offline);
         if (valid(time(state.now))) now = time(state.now);
@@ -720,7 +724,7 @@
               'task-stats', 'failure-text', 'failure-checks', 'runs', 'runs-rest', 'run-coverage', 'future-runs', 'future-note', 'facts']) $(key).replaceChildren();
           }
           empty(revoked ? updating('任务详情') : state.meta?.status === 404 ? '没有这个任务'
-            : state.publicPaused && state.say || (state.warming ? U.waitWord : receivedResponse(state) ? '任务详情待补读数' : U.againWord), false, revoked);
+            : (state.publicPaused || state.offline) && state.say || (state.warming ? U.waitWord : miss(receivedResponse(state) ? '任务详情' : '', state.readFailed)), false, revoked);
           reading.done();
         }
         changed = false;

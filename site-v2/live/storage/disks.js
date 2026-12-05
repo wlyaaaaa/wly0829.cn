@@ -3,6 +3,7 @@
 (() => {
   'use strict';
   const U = window.LiveUI, K = window.StorageKit, { esc } = U;
+  const lastCapacity = new Map();
   const SEG = ['#f6b8cf', '#b5cdf6', '#d3c5f5', '#f8d4a6', '#bfe3f0'];
   const OTHER = '#bfe6dc', USED = '#c9d3e6';
   const when = s => s ? `${U.date(s)} ${U.time(s)}` : '';
@@ -49,8 +50,8 @@
     return { parts, over: sumOf(dirs.length) > used };
   }
 
-  function bar(v, barW, last, viewer) {
-    if (!(v.total > 0) || !Number.isFinite(v.free)) return { html: `<span class="dk-bar is-gray">${esc(v.state === 'offline' ? '盘没连上' : '容量待更新')}</span>` };
+  function bar(v, barW, last, viewer, missing) {
+    if (!(v.total > 0) || !Number.isFinite(v.free)) return { html: `<span class="dk-bar is-gray">${v.state === 'offline' ? '盘没连上' : missing}</span>` };
     if (v.state === 'offline') return { html: `<span class="dk-bar is-gray">${esc(K.offlineRead(v, viewer))}</span>` };
     const stale = beforeCleanup(v, last), seg = segments(v, barW, stale, viewer);
     const nameAndSize = p => `${p.name} ${K.size(p.bytes)}`;
@@ -71,11 +72,11 @@
     return { html, cap, caption, stale, none, over: seg.over, unsplit: seg.parts.some(p => p.unsplit && p.label), folders: seg.parts.some(p => !p.free && !p.unsplit && p.label) };
   }
 
-  function list(rows, empty, key, viewer, withheld) {
+  function list(rows, empty, key, viewer, withheld, nextAt) {
     const note = withheld ? `<p class="dk-empty">${esc(withheld)}</p>` : '';
     if (!rows.length) return note || `<p class="dk-empty">${esc(empty)}</p>`;
     const max = Math.max(1, ...rows.map(r => Number.isFinite(r.bytes) ? r.bytes : 0));
-    const li = r => `<li><span>${esc(r.name)}</span><b>${esc(r.size || '—')}</b>${Number.isFinite(r.bytes) ? `<i style="width:${(r.bytes / max * 100).toFixed(1)}%"></i>` : ''}</li>`;
+    const li = r => `<li><span>${esc(r.name)}</span><b>${r.size ? esc(r.size) : K.waitMissing(nextAt, r, 'bytes', viewer)}</b>${Number.isFinite(r.bytes) ? `<i style="width:${(r.bytes / max * 100).toFixed(1)}%"></i>` : ''}</li>`;
     const limit = rows.length;   // 两版同一套（本人禁令 11-24 14:16）：两版都列全
     const head = rows.slice(0, limit), rest = rows.slice(limit);
     return `<ul class="dk-list">${head.map(li).join('')}</ul>${note}${rest.length ? `<details class="dk-rest" data-key="${esc(key)}"><summary class="dk-rest__sum">还有 ${rest.length} 条</summary><ul class="dk-list">${rest.map(li).join('')}</ul></details>` : ''}`;
@@ -87,7 +88,7 @@
     return `多久满按走势图那条线算：${K.dayKey(f.start[0])} 空闲 ${K.size(f.start[1])} → ${K.dayKey(f.end[0])} ${K.size(f.end[1])}，${Math.round(f.span)} 天${change < 0 ? '少了' : '多了'} ${K.size(Math.abs(change))}${Number.isFinite(f.rate) ? `（日均${f.rate < 0 ? '少' : '多'} ${K.size(Math.abs(f.rate))}，含自动清理腾出的）` : ''}；照这个速度 ${K.HORIZON} 天内会用完才写天数`;
   }
 
-  function detail(v, b, forecast, viewer) {
+  function detail(v, b, forecast, viewer, nextAt) {
     // 插着的 U 盘（回包 removable）一条文件夹读数都没有：点开只写整盘用了多少、还剩多少，那句短说明就是盘条下后台给的原因，不再列用途和别的口径（本人 11-24 08:50，M683）
     if (v.removable === true && b?.none && Number.isFinite(v.used) && Number.isFinite(v.free)) {
       return `<div class="dk-more dk-more--one"><section class="dk-notes"><h4>口径</h4><p>${esc(`已用 ${K.size(v.used)}${Number.isFinite(v.total) ? ` / 共 ${K.size(v.total)}` : ''}，还剩 ${K.size(v.free)}`)}</p></section></div>`;
@@ -96,7 +97,7 @@
     const entries = (rows, label, name) => rows.visible.map(r => {
       const value = K.field(r.bytes, `${label}大小`, viewer);
       const bytes = !K.isPlaceholder(value) && value ? K.raw(r.bytes) : null;
-      return { name: name(r) || label, bytes, size: Number.isFinite(bytes) ? `${r.complete === false && bytes > 0 ? '至少 ' : ''}${K.size(bytes)}` : value };
+      return { name: name(r) || label, bytes, missing: r.missing, gap: r.gap, size: Number.isFinite(bytes) ? `${r.complete === false && bytes > 0 ? '至少 ' : ''}${K.size(bytes)}` : value };
     }).sort((a, b) => (b.bytes ?? -1) - (a.bytes ?? -1));
     const notes = [
       Number.isFinite(v.used) && Number.isFinite(v.total) && `已用 ${K.size(v.used)} / 共 ${K.size(v.total)}`,
@@ -109,24 +110,30 @@
       v.category_bytes_basis === 'allocated' ? '用途按文件在磁盘上实际占的空间统计' : v.category_bytes_basis === 'logical' ? '用途按文件本身的大小统计' : '',
     ].filter(Boolean);
     const key = K.letter(v) || v.id;
-    const folders = b?.none ? '' : `<section><h4>全部最大的文件夹${b?.stale ? ' · 清理前量的' : ''}</h4>${list(entries(dirs, '文件夹', r => folder(r, viewer)), b?.cap || '这块盘没有文件夹读数', `${key}-dirs`, viewer, K.hiddenRows(dirs.hidden, '文件夹记录', '文件夹名称和大小'))}</section>`;
+    const folders = b?.none ? '' : `<section><h4>全部最大的文件夹${b?.stale ? ' · 清理前量的' : ''}</h4>${list(entries(dirs, '文件夹', r => folder(r, viewer)), b?.cap || '这块盘没有文件夹读数', `${key}-dirs`, viewer, K.hiddenRows(dirs.hidden, '文件夹记录', '文件夹名称和大小'), nextAt)}</section>`;
     // 回包里这块盘一条用途都没登记（也不是访客版藏起来的）：不留“本盘用途”那一栏（M683）
-    const uses = !cats.visible.length && !cats.hidden ? '' : `<section><h4>本盘用途</h4>${list(entries(cats, '用途', r => K.field(r.label, '用途名称', viewer)), '没有登记的用途', `${key}-cats`, viewer, K.hiddenRows(cats.hidden, '用途记录', '用途名称和大小'))}</section>`;
+    const uses = !cats.visible.length && !cats.hidden ? '' : `<section><h4>本盘用途</h4>${list(entries(cats, '用途', r => K.field(r.label, '用途名称', viewer)), '没有登记的用途', `${key}-cats`, viewer, K.hiddenRows(cats.hidden, '用途记录', '用途名称和大小'), nextAt)}</section>`;
     const columns = 1 + !!folders + !!uses;
     return `<div class="dk-more${columns === 2 ? ' dk-more--two' : columns === 1 ? ' dk-more--one' : ''}">${folders}${uses}<section class="dk-notes"><h4>口径</h4>${notes.map(n => `<p>${esc(n)}</p>`).join('') || '<p>没有更多说明</p>'}</section></div>`;
   }
 
-  function row(v, barW, last, d, viewer) {
+  function row(v, barW, last, d, viewer, nextAt) {
     const unread = !(v.total > 0) || !Number.isFinite(v.free);
-    const free = unread ? (v.state === 'offline' ? '—' : '容量待更新') : `${v.state === 'offline' ? '当时还剩' : '还剩'} ${K.size(v.free)}`;
+    const on = v.state !== 'offline', id = viewer + ':' + v.id, hidden = viewer !== 'owner' && (K.locked(v.free) || K.locked(v.total));
+    const missing = !unread || !on ? '' : hidden ? '容量仅本人可见' : K.waitMissing(nextAt, v, 'free', viewer);
+    const stamp = U.fieldText(v.read_at ?? v.source_at ?? d?.at, viewer);
+    if (hidden) lastCapacity.delete(id);
+    else if (!unread && on && !U.offline?.()) lastCapacity.set(id, { free: v.free, at: stamp });
+    const old = unread && on && !hidden && !U.offline?.() && lastCapacity.get(id);
+    const free = unread ? old ? `上次还剩 ${K.size(old.free)}` : '' : `${on ? '还剩' : '当时还剩'} ${K.size(v.free)}`;
     const about = [K.purpose(v, viewer), Number.isFinite(v.total) ? K.size(v.total) : ''].filter(Boolean).join(' ');
-    const b = bar(v, barW, last, viewer);
+    const b = bar(v, barW, last, viewer, missing);
     const forecast = K.forecast(v, d), key = K.letter(v) || v.id;
-    const sub = unread ? (v.state === 'offline' ? '离线' : '容量待更新') : forecast.text;
+    const sub = unread ? !on ? '离线' : old?.at ? when(old.at) + ' 读到' : '' : forecast.text;
     const capacityAt = U.fieldText(v.read_at ?? v.source_at, viewer);
     const capacityNote = !unread && v.state !== 'offline' && at(capacityAt) != null
       ? `<small class="dk-cap">容量读于 <time datetime="${esc(capacityAt)}">${esc(when(capacityAt))}</time></small>` : '';
-    return { b, html: `<li><details class="dk-row" id="storage-disk-${esc(key)}" data-key="${esc(key)}"><summary class="dk-sum">${K.lamp(unread ? 'gray' : K.tone(v, forecast))}<b class="dk-name">${esc(K.volName(v, viewer))}</b><span class="dk-about">${esc(about)}</span><span class="dk-cell">${b.html}${capacityNote}${b.caption ? `<small class="dk-cap">${b.caption}</small>` : ''}</span><span class="dk-left"><b>${esc(free)}</b><span>${esc(sub)}</span></span><span class="dk-go" aria-hidden="true">›</span></summary>${detail(v, b, forecast, viewer)}</details></li>` };
+    return { b, html: `<li><details class="dk-row" id="storage-disk-${esc(key)}" data-key="${esc(key)}"><summary class="dk-sum">${K.lamp(unread ? 'gray' : K.tone(v, forecast))}<b class="dk-name">${esc(K.volName(v, viewer))}</b><span class="dk-about">${esc(about)}</span><span class="dk-cell">${b.html}${capacityNote}${b.caption ? `<small class="dk-cap">${b.caption}</small>` : ''}</span><span class="dk-left"><b>${esc(free)}</b><span>${esc(sub)}</span></span><span class="dk-go" aria-hidden="true">›</span></summary>${detail(v, b, forecast, viewer, nextAt)}</details></li>` };
   }
 
   function legend(rows, gray) {
@@ -140,19 +147,20 @@
     return `条的长度是整块盘 · ${items.join(' · ')}`;
   }
 
-  function render(d, viewer, visible = d) {
+  function render(d, viewer, visible = d, nextAt) {
     const host = document.getElementById('disks');
     if (!host) return;
+    if (!d) lastCapacity.clear();
     const volumes = K.splitRows(d?.volumes, viewer);
     const vols = [...(visible === d ? volumes.visible : visible?.volumes || volumes.visible)].sort(K.order);
     // 第一次画时整排卡可能还藏着（宽 0），按页面栏宽估：栏宽 min(1760, 视口 − 80)，减卡内边距 48，再减条以外几格 464。
     const barW = Math.max(240, (host.clientWidth || Math.min(1760, (window.innerWidth || 1600) - 80) - 48) - 464);
     const last = window.StorageCleanup?.digest(visible)?.last || null;
-    const rows = vols.map(v => row(v, barW, last, visible, viewer));
+    const rows = vols.map(v => row(v, barW, last, visible, viewer, nextAt));
     // V 盘（开发盘）尚未纳入容量统计时，保留说明和原来的展开入口。
     const missingV = vols.length && !d.volumes.some(v => K.letter(v) === 'V') ? `<li><details class="dk-row is-missing" data-key="V"><summary class="dk-sum">${K.lamp('gray')}<b class="dk-name">V 盘</b><span class="dk-about">开发盘</span><span class="dk-cell"><span class="dk-bar is-gray">还没接进存储读数</span></span><span class="dk-left"><b>—</b><span>还没接进存储读数</span></span><span class="dk-go" aria-hidden="true">›</span></summary><div class="dk-more dk-more--one"><p class="dk-empty">V 盘尚未纳入容量统计。</p></div></details></li>` : '';
     const hidden = K.hiddenRows(volumes.hidden, '磁盘记录', '磁盘名称、用途、容量、走势和文件夹明细');
-    K.put(host, vols.length || hidden ? rows.map(r => r.html).join('') + missingV + (hidden ? `<li class="dk-empty">${esc(hidden)}</li>` : '') : `<li class="dk-empty">${esc(U.offline?.() ? '这块没存下来，连上后补上。' : '各盘容量' + U.againWord)}</li>`);
+    K.put(host, vols.length || hidden ? rows.map(r => r.html).join('') + missingV + (hidden ? `<li class="dk-empty">${esc(hidden)}</li>` : '') : `<li class="dk-empty">${K.waitMissing(nextAt, d, 'volumes', viewer)}</li>`);
     const measured = vols.map(v => v.directories_at).filter(Boolean).sort().at(-1);
     const gray = !!missingV || rows.some(r => /is-gray/.test(r.b.html));
     K.put(document.getElementById('disks-note'), `${legend(rows, gray)}${measured ? ` · 文件夹 ${esc(when(measured))} 量的` : ''}`);

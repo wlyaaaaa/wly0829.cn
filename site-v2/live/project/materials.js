@@ -4,7 +4,7 @@
   const SECTIONS = new Set(['shelf', 'refresh', 'text', 'locators', 'more-data']);
   const BACKUPS = '/live/backups/', TASK = '/live/task/?id=task-98e3035efabf9eb294064378';
   const cadence = '每天 17:10 随每日备份刷新';
-  const missing = '<p class="pj-note">待补读数</p>', arrow = '<span class="more__chev">›</span>';
+  const missingText = () => window.ProjectAdditions.missing(), missing = () => '<p class="pj-note">' + esc(missingText()) + '</p>', arrow = '<span class="more__chev">›</span>';
   const paths = {
     shelf: '<path d="m2 8 10-5 10 5-10 5Z M2 12l10 5 10-5 M2 16l10 5 10-5"/>',
     search: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
@@ -15,7 +15,7 @@
     bolt: '<path d="m13 2-9 12h7l-1 8 10-13h-8Z"/>',
   };
   const icon = name => `<svg class="mat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
-  const n = value => Number.isFinite(value) ? value.toLocaleString('zh-CN') : '—';
+  const n = value => Number.isFinite(value) ? value.toLocaleString('zh-CN') : missingText();
   const count = (value, unit = '') => `<span class="mat-count">${n(value)}${unit ? ` ${unit}` : ''}</span>`;
   const phrases = parts => parts.map((part, i) => `<span>${i ? '· ' : ''}${part}</span>`).join(' ');
   const valueOf = (data, id) => data.readings[id]?.value;
@@ -60,7 +60,7 @@
   }
   function shelves(data) {
     const v = id => valueOf(data, id), refresh = v('refresh_partial'), coverage = v('text_coverage'), complete = v('text_complete');
-    const bytes = id => esc(v(id)?.text ?? (Number.isFinite(v(id)?.bytes) ? U.trafficBytes(v(id).bytes) : '—'));
+    const bytes = id => esc(v(id)?.text ?? (Number.isFinite(v(id)?.bytes) ? U.trafficBytes(v(id).bytes) : missingText()));
     const levels = [
       ['more-data', v('sources'), '处', '收录的来源', [
         `${count(refresh?.total, '处')}建了文件名清单（${count(v('nonempty_directories'), '处')}有条目）`,
@@ -83,7 +83,7 @@
     ];
     const rows = levels.map(([id, amount, unit, label, details]) => `<li ${id ? `id="${id}"` : ''}>${large('', n(amount), unit)}
       <strong>${label} ${count(amount, unit)}</strong><p class="mat-phrases mat-level-details">${phrases(details)}</p></li>`).join('');
-    return card('shelf', '书架能帮你找到多少', 'shelf', levels.some(row => Number.isFinite(row[1])) ? `<ol class="mat-levels">${rows}</ol>` : missing,
+    return card('shelf', '书架能帮你找到多少', 'shelf', levels.some(row => Number.isFinite(row[1])) ? `<ol class="mat-levels">${rows}</ol>` : missing(),
       [coverage?.text && esc(coverage.text), noteOf(data, 'shelf', 'more-data', 'text')].filter(Boolean).join('<br>'), daily(data.readings.sources, ` · ${cadence}`), { subtitle: '从宽到窄四层，越往下越准' });
   }
   function recentWork(data, key, title) {
@@ -109,17 +109,17 @@
       <p class="mat-legend">${dot(true)}走完 ${dot(false)}<span>没走完（先用上次完整清单）</span></p>
       ${vs.partial ? `<p class="mat-names">没走完的 ${count(vs.partial, '处')}：${names || window.ProjectAdditions.readingHtml(rowsStatus)}</p>` : ''}
       <p class="mat-small"><span class="mat-phrases">${phrases([
-        `完整清单 最旧 ${stamp(info?.oldest) || '待补读数'}`,
-        `最新 ${stamp(info?.newest) || '待补读数'}`,
-      ])}</span>清单里最新的文件改于 ${stamp(fileAt) || '待补读数'}</p>${recentWork(data, 'directories', '最近走完的来源')}` : missing;
+        `完整清单 最旧 ${stamp(info?.oldest) || missingText()}`,
+        `最新 ${stamp(info?.newest) || missingText()}`,
+      ])}</span>清单里最新的文件改于 ${stamp(fileAt) || missingText()}</p>${recentWork(data, 'directories', '最近走完的来源')}` : missing();
     const link = go(`/live/records/?project=${ID}&section=refresh_partial`, vs?.partial > 5 ? `全部 ${n(vs.partial)} 处` : '明细');
     return card('refresh', '新放进去的找得到吗', 'search', content, noteOf(data, 'refresh'), daily(data.readings.refresh_partial), { link });
   }
   function locators(data) {
     const found = valueOf(data, 'originals_present'), checked = valueOf(data, 'last_verified'), size = valueOf(data, 'size_mismatch');
     const content = Number.isFinite(found?.present) ? `${large('', `${n(found.present)}/${n(found.total)}`, '还在原处')}
-      <p>大小和收录时不同 <b>${Number.isFinite(size) ? count(size, '份') : '待补读数'}</b></p>
-      <p class="mat-checked">最近一次收录或核对原件<br><b>${stamp(checked) || '待补读数'}</b><br><span class="mat-small">（办事那天才会变）</span></p>` : missing;
+      <p>大小和收录时不同 <b>${Number.isFinite(size) ? count(size, '份') : missingText()}</b></p>
+      <p class="mat-checked">最近一次收录或核对原件<br><b>${stamp(checked) || missingText()}</b><br><span class="mat-small">（办事那天才会变）</span></p>` : missing();
     return card('locators', '记住的还对得上吗', 'disk', content + recentWork(data, 'originals', '最近核对的原件') + go(BACKUPS, '原件的备份副本 → 备份'),
       noteOf(data, 'locators'), daily(data.readings.originals_present));
   }
@@ -148,7 +148,7 @@
         <span>下次：${Number((newest || date.format(new Date())).slice(5, 7)) % 12 + 1}月个人项目更新
         ${(historyPage + 1) * HISTORY_PAGE < history.length ? '<button type="button" data-mat-step="1">‹ 更早</button>' : ''}
         ${historyPage ? '<button type="button" data-mat-step="-1">更新 ›</button>' : ''}</span></div></div>
-      <p class="mat-small">和左边每天的数不是同一天数的，不能相减</p>` : Array.isArray(history) ? '<p class="pj-note">还没盘点过</p>' : missing;
+      <p class="mat-small">和左边每天的数不是同一天数的，不能相减</p>` : Array.isArray(history) ? '<p class="pj-note">还没盘点过</p>' : missing();
     return card('inventory', '现场盘点', 'clip', `<p class="mat-inv-lead">另一种数法：到现场把这些地方走一遍</p>${content}`,
       U.fieldHtml(entry?.scope || data.notes.shelf, { kind: viewer }), cutoff(entry?.at || metric?.at || previous?.at, stale && !historyPage && !historyAt, entry ? '（这次盘点）' : '', '数据截至'));
   }

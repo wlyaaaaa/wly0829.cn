@@ -14,6 +14,7 @@
   const params = new URLSearchParams(location.search);
   const offline = () => !!U.offline?.();
   const missing = () => offline() ? U.offlineCardText() : U.collectionText();
+  const unread = (state = lastState, reason = '') => offline() ? U.offlineCardText() : U.waitMissing(state?.nextAt, reason, state?.readFailed);
   const publicationRevoked = meta => meta?.status === 503 && meta.withdrawn;
   const publicationNote = name => `${U.fieldText(name) || '这块'}正在更新访客版，稍后自动补上。`;
   const daysText = n => n < 1 ? '不到 1 天' : n < 365 ? `${Math.round(n)} 天` : `${Math.round(n / 365)} 年`;
@@ -29,12 +30,12 @@
   const part = (name) => hero.querySelector(`[data-part="${name}"]`) || document.querySelector(`[data-part="${name}"]`);
   const notices = $('notices');
   Light.add(hero);
-  function showUnread(card, name, failed, message = `${name}${U.againWord}`) {
+  function showUnread(card, name, failed, message = `${name}：${unread()}`) {
     if (!card) return;
     card.classList.toggle('is-unread', failed);
     let say = card.querySelector('[data-unread]');
     if (failed && !say) { say = document.createElement('p'); say.dataset.unread = ''; say.className = 'computer-chart-end'; card.querySelector('.card__body').append(say); }
-    if (say) { say.hidden = !failed; say.textContent = failed ? message : ''; }
+    if (say) { say.hidden = !failed; U.html(say, failed ? esc(message) : ''); }
   }
   function stabilityDetails(d) {
     const kinds = { bugcheck: '蓝屏', unexpected_power_loss: '非正常关机', whea_corrected: '硬件纠错', whea_fatal: '致命硬件错误', disk_error: '磁盘错误', clean_restart: '正常重启或关机' };
@@ -484,7 +485,7 @@
       figures: list == null ? [] : [
         { key: 'n', label: `近 24 小时${Stat.gap(computer?.blocks?.stutters) ? ` · ${Stat.gap(computer.blocks.stutters)}` : ''}`, text: Stat.text(list.length, '次', computer?.blocks?.stutters) },
         { key: 'long', label: '最长', text: longest ? `${longest} 秒` : '—' },
-        { key: 'last', label: '最近一次', text: last ? U.time(last.at) : '—' },
+        { key: 'last', label: '最近一次', text: last?.at ? U.time(last.at) : '—' },
       ],
       grafana: range(grafana?.dashboards?.find((d) => /流畅/.test(d.title))?.url || grafana?.stutters),
       build: stutterChapter,
@@ -584,7 +585,7 @@
     const m = appMore[k], total = m.rows ? m.total : null, left = total == null ? 0 : total - m.shown;
     const waiting = m.rows && m.rows.length < Math.min(total, m.shown) && !m.failed;
     const hidden = !(m.failed === 'page' || left > 0 || waiting);
-    const text = m.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? '正在取…'
+    const text = m.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? U.busyHtml()
       : left > APP_STEP ? `再看 ${APP_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : `再看剩下 ${left} 个 <span class="more__chev">›</span>`;
     return { hidden, waiting, text };
   }
@@ -631,7 +632,7 @@
     });
     const draw = () => {
       const entries = APPS.map(([k]) => [k, programRows(k)]), empty = !entries.some(([k, rows]) => rows.length || earlyRank(k).length);
-      el.querySelector('.grp-trio').hidden = empty; end.hidden = !empty || !computer; U.html(end, offline() ? U.esc(missing()) : U.waitText('进程明细' + U.againWord));
+      el.querySelector('.grp-trio').hidden = empty; end.hidden = !empty || !computer; U.html(end, esc(unread()));
       if (!empty) for (const [k, preview] of entries) {
         if (!offline()) appSample(k, preview[0]?.at || null);
         const rows = sampleRows(k) || (preview.length ? preview : earlyRank(k));
@@ -640,7 +641,7 @@
         el.querySelector(`[data-sample="${k}"]`).textContent = shared ? ` · ${shared}` : '';
         ranks[k].set(rows.length ? shared ? rows.map(a => ({ ...a, sub: a.gap })) : rows : null);
         const btn = el.querySelector(`[data-app-more="${k}"]`), state = appMoreButton(k);
-        btn.hidden = state.hidden || offline(); btn.disabled = state.waiting; U.html(btn, state.text);
+        btn.hidden = state.hidden || offline(); btn.disabled = state.waiting; if (state.waiting) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy'); U.html(btn, state.text);
       }
     };
     appRedraw = draw;
@@ -658,7 +659,7 @@
       const group = '机器自己', state = chartStates.get(group), pack = shownChartGroups.get(group);
       const loaded = s?.timeline || s?.points?.length && s.states;
       if (!loaded && (['none', 'gone'].includes(state?.phase) || pack?.state === 'unavailable' || s?.state === 'unavailable')) {
-        read.set(offline() ? { phase: 'gone' } : { phase: 'unavailable', say: '显卡降频原因' + U.againWord });
+        read.set(offline() ? { phase: 'gone' } : { phase: 'unavailable', say: '显卡降频原因：' + U.waitMissingHtml(state?.nextAt, s?.reason || pack?.gap, state?.readFailed) });
         return;
       }
       if (!savedChartsRead() && ((!pack && !chartDone.has(group)) || s?.state === 'computing')) { read.set({ phase: 'wait' }); return; }
@@ -724,7 +725,7 @@
     const watching = guard?.state === 'watching';
     row.toggleAttribute('data-watching', watching);
     if (!guard) {
-      U.html(row, '内存守护状态暂不可用', false);
+      U.html(row, `内存守护：${esc(unread())}`, false);
       return;
     }
     const labels = {
@@ -732,7 +733,7 @@
       error: '检查出错', action_failed: '回收动作未完成',
     };
     const known = watching || Object.hasOwn(labels, guard.state);
-    const status = watching ? '在看着' : known ? labels[guard.state] : '等待守护状态更新';
+    const status = watching ? '在看着' : known ? labels[guard.state] : unread(lastState, guard.reason);
     const observedAt = guard.observed_at;
     const observed = Date.parse(observedAt), now = Date.now();
     const old = guard.stale === true || (Date.parse(computerVisitorAt) || now) - observed > 15000;
@@ -764,7 +765,7 @@
       const reading = saved === undefined ? exits : saved;
       guard.hidden = saved === undefined ? !exitsSettled && (!reading || reading.state === 'probing' && !reading.guard) : !reading?.guard;
       if (!guard.hidden) U.html(guard, exitGuard(reading?.guard, saved === undefined ? exitsVisitorAt : null), false);
-      U.html(el.querySelector('[data-draw10-network]'), window.ComputerDraw10?.network(computer, netViewer, computerVisitorAt) || '');
+      U.html(el.querySelector('[data-draw10-network]'), window.ComputerDraw10?.network(computer, netViewer, computerVisitorAt, lastState) || '');
       const rows = exitRows(reading?.items || computer?.exits, reading?.state,
         reading?.items ? saved === undefined ? exitsVisitorAt : null : computerVisitorAt).filter(r => !offline() || !['还没读到', '没有记录'].includes(r.status));
       // 块已经说没存下来，下面不再列一串“没有记录”（r83 返修第二轮）。
@@ -1086,7 +1087,8 @@
     weaveCard.classList.toggle('has-no-charts', ended);
     weaveEnd.hidden = !ended && !waiting.length;
     if (ended) {
-      U.html(weaveEnd, U.fieldHtml(offline() ? missing() : `${$('weave-title').querySelector('[aria-hidden="false"]').textContent}曲线${U.againWord}`, { name: '曲线状态' }));
+      const state = activeGroups().map(g => chartStates.get(g.group)).find(s => s?.readFailed || s?.nextAt) ?? lastState;
+      U.html(weaveEnd, esc(unread(state)));
     } else if (waiting.length) {
       U.html(weaveEnd, U.waitLine(U.waitWord, `${waiting.map(g => g.group).join('、')}曲线`));
     }
@@ -1128,7 +1130,7 @@
       const publication = !offline() && publicationRevoked(state?.meta) ? publicationNote(g.name) : '';
       const block = pack?.state ? pack : pack?.blocks?.[g.group];
       const failure = block?.state === 'unavailable' ? block.gap || block.reason || '' : '';
-      const status = publication || (offline() ? failure : ended ? pack?.gap || `${g.name}曲线${U.againWord}` : known.length ? '曲线还在读' : '');
+      const status = publication || (offline() ? failure : ended ? unread(state, pack?.gap) : known.length ? U.waitWord : '');
       const reason = card.querySelector('.grp__line')?.textContent.includes(U.fieldText(status)) ? '' : status;
       note.hidden = !known.length && !reason;
       U.html(note, keepChartWords([...known, U.fieldHtml(reason, { name: g.name })].filter(Boolean).join('　')));

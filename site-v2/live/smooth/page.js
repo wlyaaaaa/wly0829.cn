@@ -26,6 +26,8 @@
     return `${U.date(stamp) === U.date(Date.now()) ? '' : `${U.date(stamp)} `}${U.time(stamp)}`;
   };
   const join = (...parts) => parts.filter(Boolean).join(' · ');
+  let hardwareRead;
+  const currentMissing = reason => U.waitMissing(hardwareRead?.nextAt, reason, hardwareRead?.readFailed);
   const keepTerms = html => html.replace(/“在打游戏”|“在玩”|在不在玩|不在玩|卡没卡|在打游戏|打游戏|不知道|最慢一帧|没响应|微信|关机|\d+(?:\.\d+)?[ \t]*毫秒/g, '<span class="smooth-term">$&</span>');
   // 首屏几句只在逗号处换行：每个分句不拆开，逗号跟着前一句。
   const clauses = text => text.split('，').map((part, i, all) =>
@@ -95,8 +97,8 @@
     const game = finite(counts.game) && (counts.game > 0 || summary?.game_complete === true && !noGame && !unknown) ?
       `游戏画面卡 ${counts.game} 次` : '';
     const currentFPS = playing && status.frame && finite(status.game_fps) && status.game_fps > 0;
-    const scope = U.offline?.() || !data.game_status && !hardwareStatus ? '' : !fg ? '现在在不在打游戏没读到' : playing
-      ? `正在玩${name || '游戏'} · ${currentFPS ? `现在 ${Math.round(status.game_fps)} 帧` : '帧率这会儿没读到'}`
+    const scope = U.offline?.() || !data.game_status && !hardwareStatus ? '' : !fg ? `当前游戏状态：${currentMissing()}` : playing
+      ? `正在玩${name || '游戏'} · ${currentFPS ? `现在 ${Math.round(status.game_fps)} 帧` : `当前帧率：${currentMissing()}`}`
       : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : '近 24 小时打没打游戏没记全';
     const counted = exact || observed > 0;
     // 标题已写总次数：只有一种卡时写“都是…”，两种都有才分开写次数。
@@ -711,7 +713,8 @@
         host.scrollIntoView({ block: 'start', behavior: 'instant' });
       });
     } });
-  window.Live.watch('computer/hardware', null, { data(d) {
+  window.Live.watch('computer/hardware', null, { data(d, meta) {
+    hardwareRead = meta;
     hardwareStatus = d?.game_status || null;
     renderHero();
     renderFpsContext(document.querySelector('[data-key="fps"] .grp__say'));

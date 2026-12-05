@@ -1,4 +1,4 @@
-// 电脑心电图（/live/project/?id=timeaudit）自己的几块；page.js 只在四处接进来：adapt 改这一页的数据、board 加卡、columns 定卡放哪一栏、noArtifacts 不画通用“最近产物”卡。
+// 电脑心电图（/live/project/?id=timeaudit）自己的几块；看板反复使用本页清单，其它类别用 page.js 的通用成品行。
 // 本人 11-27 21:59 选的乙稿：页头和那排读数照现有；下面三张（记全了吗／新到哪儿／卡顿留现场）、通栏“攒了多少、能翻回多早”、
 // 两张一排（近 24 小时整机测量／占多大地方、留下的看板／剪贴板），最后一排“最近改动”（page.js 画）＋“去哪看细节”。
 // 原来六张通用卡（攒了多少／占多大地方／记得全不全／留下的成品／卡顿留现场／更多数据）里的每个数都并进了这几张，一个不少；
@@ -286,10 +286,10 @@
   // —— 留下的看板：并成一张清单（看定义＝GitHub 上公开的定义，访客也能点；在本机打开：只有本人能用，访客点了弹可信设备弹窗） ——
   let pageAt = 0;
   const title = it => String(it.title || it.text || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim();
-  function dashboardsCard(p, list) {
+  function dashboardsCard(p, list, others) {
     const m = p.m('dashboards');
     const readings = automaticRows(p.automatic, [['23', 'Grafana 看板']], '三个：电脑状态总览、处理器和显卡、内存和网络');
-    if (!m && !list.length && !readings) return '';
+    if (!m && !list.length && !readings && !others) return '';
     const pages = Math.max(1, Math.ceil(list.length / PAGE));
     pageAt = Math.min(pageAt, pages - 1);
     const rows = list.slice(pageAt * PAGE, pageAt * PAGE + PAGE).map(it => {
@@ -303,7 +303,7 @@
     const total = count != null ? `全部 ${int(count)} 份${panels != null ? ` · ${int(panels)} 张图` : ''}` : m?.text || '';
     const pager = pages > 1 ? `<span class="ta-pager"><button type="button" class="ta-page" data-ta-page="-1" aria-label="上一页"${pageAt ? '' : ' disabled'}>‹</button><span>${pageAt + 1} / ${pages}</span><button type="button" class="ta-page" data-ta-page="1" aria-label="下一页"${pageAt < pages - 1 ? '' : ' disabled'}>›</button></span>` : '';
     const body = `${rows ? `<ul class="ta-dashes">${rows}</ul>` : ''}<div class="ta-dash-foot">${total ? `<a class="more ta-go" href="${esc(records(m?.section || 'dashboards'))}">${esc(total)} <span class="more__chev">›</span></a>` : '<span></span>'}${pager}</div>`;
-    return card('dashboards', 'board', '留下的看板', body + readings, { id: 'artifacts', note: notes(p.sec('results')?.note, metricNotes(m, '看板和图表')), at: m?.at, atLabel: '看板清单' });
+    return card('dashboards', 'board', '留下的看板', body + readings + (others ? `<ul class="rows list ta-other-artifacts">${others}</ul>` : ''), { id: 'artifacts', note: notes(p.sec('results')?.note, metricNotes(m, '看板和图表')), at: m?.at, atLabel: '看板清单' });
   }
 
   // —— 剪贴板：能翻回多少条，事件和库多大 ——
@@ -379,8 +379,8 @@
   // 上面四排是一块通栏（放在两栏卡片前面）；最后一排“最近改动＋去哪看细节”留在两栏里
   function draw() {
     if (!last) return;
-    const { raw, board } = last, p = pick(raw), clip = p.m('clipboard');
-    const sig = JSON.stringify([raw.sections, extra, viewing, pageAt, foldOpen]);
+    const { raw, board, others } = last, p = pick(raw), clip = p.m('clipboard');
+    const sig = JSON.stringify([raw.sections, extra, viewing, pageAt, foldOpen, others]);
     if (!wide) { wide = document.createElement('div'); wide.className = 'ta-wide'; }
     if (board && (wide.nextElementSibling !== board || wide.parentNode !== board.parentNode)) board.before(wide);
     if (sig === drawn) return;
@@ -389,7 +389,7 @@
     wide.innerHTML = row('ta-row--3', missedCard(p, extra.days, viewing), freshCard(p), freezeCard(p))
       + row('ta-row--1', retainedCard(p, clip))
       + row('ta-row--2', samplesCard(p), storageCard(p))
-      + row('ta-row--2', dashboardsCard(p, extra.dashboards), clipboardCard(p));
+      + row('ta-row--2', dashboardsCard(p, extra.dashboards, others), clipboardCard(p));
     const where = document.querySelector('#ta-where .pj-viz');
     if (where) U.html(where, whereHtml(extra.dashboards), false);
   }
@@ -403,11 +403,11 @@
       hidden: finite(raw.hidden) ? Math.max(0, raw.hidden - dropped.reduce((k, s) => k + (finite(s.hidden) ? s.hidden : 0), 0)) : raw.hidden,
     };
   }
-  function board(d, viewer, graphBlock, boardEl) {
+  function board(d, viewer, graphBlock, boardEl, ctx) {
     boardEl?.classList.add('pj-board--timeaudit');
     const raw = { ...d, sections: [...(d.timeaudit?.sections || []), ...(d.sections || [])] };
     viewing = viewer;
-    last = { raw, board: boardEl };
+    last = { raw, board: boardEl, others: ctx.extraArtifactRows('dashboard') };
     watch(raw, viewer);
     draw();
     const b = graphBlock('ta-where', '去哪看细节');
@@ -419,5 +419,5 @@
   // 最后一排：左“最近改动”、右“去哪看细节”；窗口窄时排成一栏（顺序见 timeaudit.css）；出现别的卡时交回 page.js 按高度摆
   const columns = keys => !keys.every(k => k in COLUMNS) ? null : window.matchMedia?.(NARROW).matches ? keys.map(() => 0) : keys.map(k => COLUMNS[k]);
 
-  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, board, columns, noArtifacts: true } });
+  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, board, columns, noArtifacts: true, readsArtifacts: true } });
 })();

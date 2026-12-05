@@ -74,7 +74,7 @@
     e.preventDefault();
     row.scrollIntoView({ block: 'center' });
   });
-  function supplementUsage(category, volumes, kind) {
+  function supplementUsage(category, volumes, kind, nextAt) {
     if (category.bytes != null) return category;
     const recovery = category.id === 'recovery_versions';
     const parts = volumes.filter(v => recovery ? ['G', 'H'].includes(K.letter(v)) : K.letter(v) !== 'V').flatMap(v =>
@@ -84,7 +84,8 @@
     const drives = [...new Set(parts.map(row => row.drive))];
     const complete = recovery && drives.length === 2 && parts.every(row => row.complete === true);
     const missingDrive = recovery && drives.length < 2 || parts.some(row => row.complete === false);
-    const note = complete ? '合计' : missingDrive ? '部分盘缺容量记录，合计待更新' : '全盘合计待更新';
+    const note = complete ? '合计' : (missingDrive ? '部分盘缺容量记录，合计' : '全盘合计') +
+      (U.offline?.() ? '待更新' : nextAt ? U.waitMissing(nextAt) : '待补读数');
     return { ...category, bytes: parts.reduce((sum, row) => sum + row.bytes, 0), complete,
       usage_note: `按 ${drives.join('、')} 盘已量到的${recovery ? '恢复包' : '同类目录'}${note}` };
   }

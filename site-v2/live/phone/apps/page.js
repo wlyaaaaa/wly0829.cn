@@ -8,7 +8,8 @@
   $('back').href = back.pathname + back.search + '#grp-apps';
   let data = null, viewer = 'public', lit = false, linkOff = false, shown = 30;
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const pcOffline = () => linkOff || !!U.offline?.(), blank = () => pcOffline() ? '—' : U.collectionText();
+  let read;
+  const pcOffline = () => linkOff || !!U.offline?.(), blank = (reason = '') => pcOffline() ? U.offlineCardText() : U.waitMissing(read?.nextAt, reason, read?.readFailed);
   const column = key => !pcOffline() || data?.items?.some(a => a[key] != null);
   const stamp = at => at ? clock.format(new Date(at)).replaceAll('/', '-').replace(new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric' }).format(new Date()).replace('年', '') + '-', '') : blank();
   const isPartial = (d, key) => d?.lower_bound === true || d?.at_least === true || d?.q === 'partial' && (d.partial == null || d.partial.includes(key));
@@ -87,12 +88,12 @@
     const total = data?.total == null ? `已读到 ${loaded} 个` : extra ? `表里 ${loaded} 个（装机清单 ${data.total} 个，另 ${extra} 个只在用量记录里）` : `${isPartial(data, 'total') ? '至少' : '共'} ${data.total} 个`;
     $('count').textContent = rows == null ? '' : `${searching ? `找到 ${rows.length} 个` : total}，当前显示 ${displayed.length} 个`;
     const sheet = list => `<div class="phone-apps__sheet"><table class="phone-apps__table"><thead><tr><th scope="col">应用</th>${column('category') ? '<th scope="col">类别</th>' : ''}${hasUsage ? '<th scope="col">使用时长</th>' : ''}${column('installed_at') ? '<th scope="col">安装时间</th>' : ''}${column('updated_at') ? '<th scope="col">最近更新</th>' : ''}</tr></thead><tbody>${list.map(appRow).join('')}</tbody></table></div>`;
-    const content = rows == null ? `<p class="use-note">${pcOffline() ? '这块没存下来，连上后补上。' : U.collectionText()}</p>` : !rows.length
-      ? `<p class="use-note">${searching ? `${partial ? '已读到的应用中' : ''}没有匹配的应用` : partial ? U.collectionText('应用') : '没有应用'}</p>`
+    const content = rows == null ? `<p class="use-note">${!data && !pcOffline() && !read?.readFailed && !['none', 'gone'].includes(read?.phase) ? U.waitLine(U.waitWord, '应用列表') : esc(blank(data?.gap))}</p>` : !rows.length
+      ? `<p class="use-note">${searching ? `${partial ? '已读到的应用中' : ''}没有匹配的应用` : partial ? esc(blank(data.gap)) : '没有应用'}</p>`
       : sheet(displayed) + (remaining ? `<button type="button" class="more" data-app-more>再看 ${Math.min(30, remaining)} 个（还有 ${remaining} 个应用） ›</button>` : '') + blanks(items, hasUsage);
     U.html($('apps-list'), content, false);
     for (const cell of $('apps-list').querySelectorAll('td')) cell.title = cell.textContent.trim();
-    if (items == null && !pcOffline()) { $('ordering').textContent = ''; $('count').textContent = ''; U.html($('apps-list'), '<p class="use-note">应用列表' + U.againWord + '</p>'); }
+    if (items == null) { $('ordering').textContent = ''; $('count').textContent = ''; }
     const hidden = hiddenApps(searching); $('hidden').hidden = !hidden; $('hidden').textContent = hidden;
   }
   search.addEventListener('input', () => { shown = 30; render(); });
@@ -103,12 +104,13 @@
   const bar = U.topbar({ ask: () => `请看手机全部应用${data?.total == null ? '' : `，${isPartial(data, 'total') ? '至少' : '共'} ${data.total} 个`}${search.value.trim() ? `，搜索“${search.value.trim()}”` : ''}，说明现在的情况。` });
   function lightUp() { if (!lit) { lit = true; L.lightUp([hero]); } }
   window.Live.watch('phone/apps', null, {
-    phase(s) { if (s.data == null) { headRead.set(s); listRead.set(s); } },
+    phase(s) { read = s; if (s.data == null) { headRead.set(s); listRead.set(s); } },
     data(d, meta) {
-      data = d; viewer = meta.viewer?.kind || 'public'; render(); headRead.done(); listRead.done();
+      read = meta; data = d; viewer = meta.viewer?.kind || 'public'; render(); headRead.done(); listRead.done();
       L.tone(hero, d); lightUp();
     },
     link(s) {
+      read = s;
       bar?.set(s); L.offline(s.offline);
 
       if (linkOff !== !!s.offline) { linkOff = !!s.offline; if (data) render(); }
