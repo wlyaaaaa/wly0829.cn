@@ -195,7 +195,8 @@ class PublishTests(unittest.TestCase):
                         'schema': 'wly.oss-incremental-verification.v1', 'release_id': source['release_id'], 'complete': True,
                         'objects': {rel: proof((rel, row), root)[1] for rel, row in source['oss']['objects'].items()}}},
                         'publication_readback_required': True}
-                with unittest.mock.patch.dict('sys.modules', {'live_project': types.SimpleNamespace(record=unittest.mock.Mock(side_effect=RuntimeError('record fixture failed')))}), \
+                record_live = unittest.mock.Mock(side_effect=RuntimeError('record fixture failed'))
+                with unittest.mock.patch.dict('sys.modules', {'live_project': types.SimpleNamespace(record=record_live)}), \
                      unittest.mock.patch.object(publisher.retention, 'predecessor', return_value=previous), \
                      unittest.mock.patch.object(publisher.retention, 'retired_predecessor_keys',
                         return_value={source['oss']['objects']['a.js']['key']} if revive else set()), \
@@ -212,6 +213,7 @@ class PublishTests(unittest.TestCase):
                     if fail_page:
                         with self.assertRaisesRegex(ValueError, 'Public HTML GET failed: https://example.invalid/'): publisher.publish(options)
                         cleanup.assert_not_called(); self.assertFalse((shared/'published.json').exists())
+                        record_live.assert_not_called()
                         failed = publisher.retention.read(folder/'run/publish-receipt.json')
                         self.assertEqual((len(failed['get']), failed['get_summary']['failed']), (4, 4))
                     else:
@@ -219,6 +221,7 @@ class PublishTests(unittest.TestCase):
                         self.assertEqual(result['status'], 'published')
                         self.assertEqual(result['publication_status'], 'published')
                         saved = publisher.retention.read(shared/'published.json')
+                        record_live.assert_called_once_with('publication', publisher.ROOT, saved, root, {}, retained_skills=None)
                         self.assertEqual(saved['manifest']['input_fingerprints'], {'fixture': 'kept'})
                         self.assertEqual(saved['build_files']['release-identity.json']['sha256'], publisher.oss.digest(root/'release-identity.json'))
                         self.assertIn('unchanged/index.html', result['get'])

@@ -819,6 +819,13 @@ def publish(args):
         receipt['status'] = 'published'
         receipt['publication_status'] = 'published'
         receipt['published_at_beijing'] = published_at
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        try:
+            import live_project
+            live_project.record('publication', ROOT, retention.read(retention.shared()/'published.json'),
+                                args.dist, build, retained_skills=retained.get('skills/index.html'))
+        except Exception as error:
+            print('发布已成功，实况登记失败：' + str(error), file=sys.stderr)
         rules = {rel: row for rel, row in source['files'].items() if rel.startswith('rules/') and rel.endswith('.html')}
         if rules and all(manifest['files'].get(rel) == row for rel, row in rules.items()):
             receipt['owner_rules'] = step('install_owner_rules', lambda: install_owner_rules(build.get('owner_rules')))
@@ -856,12 +863,6 @@ def publish(args):
                 receipt['oss_retention']['bucket_after'] = step('bucket_stat', lambda: retention.bucket_stat(CLI, 'website-images'))
             except Exception as error:
                 receipt['oss_retention'].update(bucket_stat_failed=True, bucket_after_error=str(error))
-        sys.path.insert(0, str(ROOT / 'scripts'))
-        try:
-            import live_project
-            live_project.record('publication', ROOT, retention.read(retention.shared()/'published.json'))
-        except Exception as error:
-            print('发布已成功，实况登记失败：' + str(error), file=sys.stderr)
         return receipt
     except (Exception, KeyboardInterrupt) as error:
         receipt.update(status='failed', error=str(error) or type(error).__name__)
