@@ -75,6 +75,13 @@ body.chats-board.page--chats #recent-list { grid-template-columns: minmax(0, 1fr
 .chat-quota__cell[data-state="denied"] b, .chat-quota__cell[data-state="denied"] em { font-style: normal; font-weight: 600; color: #c0531a; }
 button.chat-quota__cell { cursor: pointer; }
 button.chat-quota__cell:is(:hover, :focus-visible), button.chat-quota__cell[aria-pressed="true"] { border-color: rgb(227 151 115 / .9); background: #ffe9db; }
+/* 没事的几家收成一行小字，不带卡框，占这一排剩下的格子；三家都没事时整排就这一行（M1720） */
+.chat-quota__calm { grid-column: span var(--span, 3); align-self: center; margin: 0; padding: 0 18px; font-size: 13.5px; line-height: 20px; color: #5f5d57; }
+.chat-quota[data-calm="all"] { margin-block: 25px -7px; }   /* 只剩一行小字时上下留白一样（置顶卡和下面统计卡之间居中） */
+.chat-quota__calm-names { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.chat-quota__calm-name { display: inline-flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+.chat-quota__calm-name b { font-weight: 600; color: var(--ink); }
+.chat-quota__calm .chat-quota__dot { align-self: center; }
 @media (max-width: 1080px) {
   /* 窄窗口内让额度徽标在标题这一格换行，留出右边的详情按钮。 */
   .page--chats .lb-card[data-key="running"] .row--board .chat-status[data-tone="orange"] {
