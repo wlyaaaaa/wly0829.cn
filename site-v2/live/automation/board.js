@@ -860,7 +860,7 @@
 
   // —— 快讯：只放开始、跑完、停了，不放摘一句（runs.js 里拼）——
   const feed = d => { const got = collect(d); return R.ticker(d, got.legacy ? null : got.rows, viewer); };
-  // 快讯一条都没摆出来、又有一份轮次读口这次没读到或还在读时，照共用的等数说法写（正在读快讯／快讯这次没读到 · N 秒后再读），
+  // 快讯一条都没摆出来、又有一份轮次读口这次没读到或还在读时，照共用的等数说法写（正在读快讯／快讯这次没读到，N 秒后再读），
   // 不说成“最近没有新动静”；没读到的那份用它自己的下次再读时刻倒数（M1789）
   function tickState(d) {
     const got = collect(d), of = id => board ? board[id] : pages.get(id);
@@ -912,7 +912,7 @@
     const node = page.root.querySelector('[data-run-next]');
     if (!node) return;
     const at = node.dataset.runNext, left = U.waitLeft(at);
-    node.textContent = left ? ` · ${U.againSay(at)}` : '';
+    node.textContent = left ? `，${U.againSay(at)}` : '';
     if (left) listCountdown = setTimeout(showListCountdown, U.waitTick(at));
   }
   function draw() {
