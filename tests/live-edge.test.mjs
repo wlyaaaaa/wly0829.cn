@@ -172,6 +172,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
     if (url === index) {
       assert.equal(options.cache, 'no-store');
       assert.equal(options.headers['Cache-Control'], 'no-cache');
+      assert.equal(options.headers['Accept-Encoding'], 'identity');
       if (invalidated) return new Response(null, {status: 404});
       if (options.method === 'HEAD') return new Response(null, {headers: directoryHeaders});
       return Response.json({v: 1, policy, rules, generations: [{id, at, routes: {[route]: file}}]},
