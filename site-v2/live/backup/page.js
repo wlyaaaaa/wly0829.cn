@@ -345,7 +345,7 @@
     $('cloud-section').hidden = !targets.length;
     U.html($('cloud'), table(['去处', '位置', '已传 / 共', '在等', '没传成'], clouds.map(key => {
       const cloud = set[key], pending = waiting(cloud);
-      return [`${key === 'drive' ? 'Drive' : '照片云'}${cloud.scope ? `<small>${said(cloud.scope, '备份范围')}</small>` : ''}`, locationHtml(cloud), `${offline() && cloud.sent == null && cloud.total == null ? '—' : D.pair(cloud, key)}${cloud.q === 'partial' ? '' : D.progress(cloud.sent, cloud.total)}${gap(cloud)}`, `${D.transferCount(pending, 'count', key)}${cloud.eligible_at && pending.count > 0 ? `<small>${stamp(cloud.eligible_at)} 后再传</small>` : ''}`, D.transferCount(cloud, 'failed', key)];
+      return [`${key === 'drive' ? 'Drive' : '照片云'}${cloud.scope ? `<small>${said(cloud.scope, '备份范围')}</small>` : ''}`, locationHtml(cloud, null, null, U.waitMissing(nextAt, cloud.location_gap)), `${offline() && cloud.sent == null && cloud.total == null ? '—' : esc(D.pair(cloud, key, nextAt))}${cloud.q === 'partial' ? '' : D.progress(cloud.sent, cloud.total)}${gap(cloud)}`, `${pending.count == null && !offline() ? U.waitMissingHtml(nextAt, pending.gap) : D.transferCount(pending, 'count', key)}${cloud.eligible_at && pending.count > 0 ? `<small>${stamp(cloud.eligible_at)} 后再传</small>` : ''}`, cloud.failed == null && !offline() ? U.waitMissingHtml(nextAt, cloud.missing?.failed?.text) : D.transferCount(cloud, 'failed', key)];
     }), '云端这一轮'));
     if (!targets.includes(filesTarget) && targets.length) resetFiles(clouds[0] || targets[0]);
     const groups = bundle.restore?.filter(group => group.set === id);

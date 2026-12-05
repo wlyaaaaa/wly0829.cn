@@ -20,7 +20,8 @@
   const V = window.LiveChatView.create({ viewer: () => viewer, chat: () => chat, at: () => at, route, currentHeading: true });
   const { lockedFields, ACTIVE, marker, who, text, pending, field, replyBody, fieldTag, withTag, flatWords, chatCell, said, privateSaid, headerNote, chatTitle, when, actions,
     privatePlan, wholeOwner, chatState, stepWord, markOf, marks, visibleText, helperWords, stamp, workLine } = V;
-  let viewer = 'public', chat = null, at = null, first = true, changed = false, lit = false, lastOffline = false, leaving = false;
+  let viewer = 'public', chat = null, at = null, chatRead, first = true, changed = false, lit = false, lastOffline = false, leaving = false;
+  const detailGap = key => U.offline?.() ? U.offlineCardText() : U.waitMissing(chatRead?.nextAt, chat?.missing?.[key]?.text, chat?.read_error || chatRead?.readFailed);
   const bar = U.topbar({ ask: () => chat ? `请看实况对话 ${chat.id}（${sp(chatTitle(chat))}${at ? `，${U.time(at)} 的数` : ''}）：${U.fieldText(U.chatProgressText(chat.text, chat, viewer), viewer) || STATE[chat.state] || U.collectionText()}。请说明现在的情况。` : '' });
   L.add(hero);
   for (const el of document.querySelectorAll('[data-ico]')) el.innerHTML = R.ico(el.dataset.ico);
@@ -140,7 +141,7 @@
     if (!total && !helpers?.length) {
       U.html($('helpers-part'), total === 0 ? '0 个' : ''); $('helpers-tally').hidden = true;
       U.list($('helpers'), [], { animate: !first }); U.html($('helpers-more'), '');
-      note.hidden = false; U.html(note, total === 0 ? '没有派帮手' : esc(U.collectionText('帮手')));
+      note.hidden = false; U.html(note, total === 0 ? '没有派帮手' : esc('帮手：' + detailGap('helpers')));
       return;
     }
     const { open, rest } = R.tally(helpers, crewState, CREW_FIRST), order = [...open, ...rest];
@@ -163,7 +164,7 @@
   function roundWork(round, open) {
     const helpers = round.helpers.map(V.roundHelper);
     const summary = round.summary ? `<div>${round.summary}</div>` : '';
-    if (!helpers.length) return [round.knownEmpty ? '这一轮没派帮手。' + summary : summary || esc(U.collectionText()), ''];
+    if (!helpers.length) return [round.knownEmpty ? '这一轮没派帮手。' + summary : summary || esc(detailGap('helpers')), ''];
     const { counts } = R.tally(helpers, h => h.state || 'unknown', []);
     const results = [...counts].sort(([a], [b]) => Number(b === 'done') - Number(a === 'done'))
       .map(([state, n]) => `${esc(state === 'unknown' ? STATE.ended_unknown : CREW[state] || state)} ${n} 个`);
@@ -202,7 +203,7 @@
     }), { animate: !first });
     const note = $('log-note');
     note.hidden = list.length > 0;
-    U.html(note, list.length ? '' : esc(U.collectionText('过程记录')));
+    U.html(note, list.length ? '' : hasRoundList ? '没有过程记录' : esc('过程记录：' + detailGap('rounds')));
     const footer = $('log-more'), focused = footer.contains(document.activeElement);
     U.html(footer, list.length > LOG_FIRST ? batch.html : '', false);
     for (const button of footer.querySelectorAll('button')) {
@@ -372,6 +373,7 @@
       },
       link(state) {
         if (leaving) return;
+        chatRead = state;
         const withdrawal = U.chatFields.withdrawal(state, '这场对话');
         const status = state.meta?.status;
         const absent = status === 410 || status === 404 && state.meta?.withdrawn;

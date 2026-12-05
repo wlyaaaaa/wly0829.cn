@@ -77,7 +77,7 @@
       const name = [r.name, U.sp(r.category).replace(/\s*·\s*已签名$/, '')].filter(Boolean).map(U.sp).join(' · '), old = merged.get(name);
       if (!old) { merged.set(name, { ...r, name }); continue; }
       const partial = old.count == null || r.count == null || S.partial(old, 'count') || S.partial(r, 'count');
-      merged.set(name, { ...old, count: old.count == null && r.count == null ? null : (old.count ?? 0) + (r.count ?? 0), ...(partial ? { q: 'partial', partial: ['count'], gap: old.gap || r.gap || (U.offline?.() ? '部分服务计数未存全' : U.collectionText("有服务次数")) } : {}) });
+      merged.set(name, { ...old, count: old.count == null && r.count == null ? null : (old.count ?? 0) + (r.count ?? 0), ...(partial ? { q: 'partial', partial: ['count'], gap: old.gap || r.gap || (U.offline?.() ? '部分服务计数未存全' : '有服务次数：' + missing()) } : {}) });
     }
     return [...merged.values()];
   }

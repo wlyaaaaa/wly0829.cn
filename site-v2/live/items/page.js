@@ -290,7 +290,8 @@
   for (const key of [...Object.keys(KIND), 'closed', 'reports']) U.fold($(key + '-more'), $(key + '-box'), null, true);
   function sideHtml(trend, closed) {
     if (!Array.isArray(trend) && closed == null) {
-      const note = collections.get('closed')?.empty || U.collectionText();
+      const s = states.get('items/closed');
+      const note = collections.get('closed')?.empty || (s?.data || s?.readFailed ? readGap(s.meta) : U.offline?.() ? U.offlineCardText() : U.waitWord);
       return `<p>${U.fieldHtml(note, { kind: typeof note === 'object' ? 'public' : viewer })}</p>`;
     }
     if (!Array.isArray(trend)) return closed.length ? [...closed].sort((a,b) => Date.parse(b.closed?.at || 0) - Date.parse(a.closed?.at || 0)).slice(0, 4).map(it => {
@@ -808,7 +809,7 @@
     const lower = key =>counts?.q === 'partial' && (!Array.isArray(counts.partial) || counts.partial.includes(key));
     const waiting = (counts?.choose ?? 0) + (counts?.do ?? 0), waitingLower = ['choose', 'do'].some(lower);
     const total = waitingLower ? waiting || null : counts?.choose != null && counts?.do != null ? waiting : null;
-    const head = `${addressed('等你', viewer)} ${total == null ? U.collectionText() : `${waitingLower ? '至少 ' : ''}${total} 件`}`;
+    const head = addressed('等你', viewer) + (total == null ? '' : ` ${waitingLower ? '至少 ' : ''}${total} 件`);
     if (!meta.headerMissing) U.html($('head'), U.status({ ...needs, level: needs.header_level ?? needs.level }).lamp + U.head(head?.replace(/(等你|等本人)\s*·\s*(\d+\s*件)/, '$1 $2'), { lamp: false }));
     const waits = (rows || []).filter(it => ['choose', 'do'].includes(it.kind) && !hiddenByWrite(it) && !U.justSaved(it)).map(waitingMs).filter(Number.isFinite);
     const phone = needs.phone;
