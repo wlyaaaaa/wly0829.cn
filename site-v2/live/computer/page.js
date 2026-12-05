@@ -208,6 +208,7 @@
   const chartReadingHeights = { cpu: 573, memory: 311, network: 552, power: 311, machine: 522, long: 293 };
   const chartGroups = new Map(), chartDone = new Set(), chartStates = new Map();
   let shownChartGroups = chartGroups, savedChartPack, savedChartGroups;
+  let chartFrame = 0, weaveFrame = 0, pendingChartData = false, pendingChartFade = false;
   const readSavedCharts = () => window.Live.fallbackResource('computer/charts');
   const savedChartsRead = () => savedChartPack !== undefined;
   // 读数 id：示意数约定的名字，和开发实例现在给的名字（cpu-usage_percent 这种）都认
@@ -978,7 +979,7 @@
   for (const event of ['pointerout', 'focusout']) boardHost.addEventListener(event, () => {
     if (pendingOrder) requestAnimationFrame(() => keepWeavePosition(placeCards));
   });
-  const refresh = () => keepWeavePosition(() => {
+  const refresh = () => keepWeavePosition(() => Chart.batch(() => {
     if (readSavedCharts() !== savedChartPack) paintCharts(false);
     const list = groups(); board.set(list);
     formatComputerChips();
@@ -1022,7 +1023,7 @@
     document.querySelectorAll('.dev-pill[href^="/mcp/"]').forEach(a => a.setAttribute('data-needs-pc', ''));
     for (const text of $('board').querySelectorAll('.grp__said')) if (!text.querySelector('.live-mark')) U.html(text, U.nowrap(text.textContent), false);
     updateChartTargets();
-  });
+  }));
   function capacity(id) {
     const m = metric(id);
     return m?.value && typeof m.value === 'object' ? m.value : m?.value == null ? U.collectionText(m?.label || '', m) : Stat.text(m.unit === 'B' ? m.value / 2 ** 30 : m.value, m.unit === 'B' ? 'GB' : m.unit, m) + (Stat.gap(m) ? ` · ${Stat.gap(m)}` : '');
@@ -1050,11 +1051,11 @@
   function fitWeaveAxis() {
     const axis = weaveHost.querySelector('.vz-weave__axis'), end = axis.querySelector('.is-now');
     if (!end) return;
+    const ticks = [...axis.querySelectorAll('span:not(.is-now)')];
+    for (const tick of ticks) tick.hidden = false;
     const limit = end.getBoundingClientRect().left - 8;
-    for (const tick of axis.querySelectorAll('span:not(.is-now)')) {
-      tick.hidden = false;
-      tick.hidden = tick.getBoundingClientRect().right > limit;
-    }
+    const hide = ticks.map(tick => tick.getBoundingClientRect().right > limit);
+    ticks.forEach((tick, i) => { tick.hidden = hide[i]; });
   }
   new ResizeObserver(fitWeaveAxis).observe(weaveHost);
   function weaveData(d) {
@@ -1064,6 +1065,8 @@
   }
   let savedWeaveView, savedWeaveComputer;
   function paintWeave(view) {
+    cancelAnimationFrame(weaveFrame);
+    weaveFrame = 0;
     if (view?.fromFallback && view === savedWeaveView && computer === savedWeaveComputer) return;
     savedWeaveView = view;
     savedWeaveComputer = computer;
@@ -1092,7 +1095,7 @@
       return;
     }
     weaveSeries = new Map(data?.series.map(s => [s.id, s]));
-    weave.set(data, weaveMarks(data));
+    Chart.batch(() => weave.set(data, weaveMarks(data)));
     fitWeaveAxis();
     weaveRead?.done(plotted); weaveRead = null;
     $('weave').querySelectorAll('.vz-weave__name').forEach(el => { el.title = el.textContent; });
@@ -1701,7 +1704,7 @@
         requestAnimationFrame(() => requestAnimationFrame(() => {
           savedChartFrame = false;
           if (!readSavedCharts()) return;
-          paintCharts(false);
+          paintCharts(false, true);
           refresh();
           renderTags();
         }));
@@ -1863,7 +1866,7 @@
       stats: { ...Chart.sum({ points }), count: points.filter(([, v]) => Number.isFinite(v)).length },
       chart_window: { ...s.chart_window, from: lower, to: upper, missing_intervals: gaps } };
   }
-  function paintCharts(rangeChange) {
+  function paintCharts(rangeChange, nextFrame = false) {
     const pack = readSavedCharts();
     if (pack && savedChartFrame) return;
     const savedGroups = pack?.range === span && Date.parse(pack.from) < Date.parse(pack.to)
@@ -1893,8 +1896,30 @@
     if (charts && !shownChartGroups.has('电源和温度') && !savedChartsRead() && !chartDone.has('电源和温度')) {
       for (const id of ['gpu-power', 'cpu-vcore', 'gpu-vcore']) charts.series.push({ id, group: '电源和温度', points: [], state: 'computing' });
     }
-    board.data(charts);
-    paintWeave(charts);
+    // 调用方紧接着用 refresh 画新卡。这里只换它会读取的曲线，旧卡不再先画一遍。
+    board.data(charts, false);
+    if (nextFrame) {
+      cancelAnimationFrame(weaveFrame);
+      weaveFrame = requestAnimationFrame(() => keepWeavePosition(() => paintWeave(charts)));
+    } else paintWeave(charts);
+  }
+
+  function queueChartPaint(data, fade) {
+    pendingChartData ||= data;
+    pendingChartFade ||= fade;
+    if (chartFrame) return;
+    // 多个读口同帧回来只画一次；先给上方读数一次出屏机会。
+    chartFrame = requestAnimationFrame(() => {
+      chartFrame = requestAnimationFrame(() => keepWeavePosition(() => Chart.batch(() => {
+        chartFrame = 0;
+        const data = pendingChartData, fade = pendingChartFade;
+        pendingChartData = pendingChartFade = false;
+        if (data) paintCharts(fade, true); else if (!weaveFrame) paintWeave(charts);
+        refresh();
+        renderTags();
+        if (data && computer) renderGrafana();
+      })));
+    });
   }
 
   function revokeChart(group, state) {
@@ -1907,6 +1932,9 @@
     renderTags();
   }
   function watchCharts(rangeChange = false) {
+    cancelAnimationFrame(chartFrame);
+    chartFrame = 0;
+    pendingChartData = pendingChartFade = false;
     if (rangeChange) {
       weaveCard.style.minHeight = `${weaveCard.offsetHeight}px`;
       Chart.finishReveals();
@@ -1949,7 +1977,7 @@
         if (!['none', 'gone'].includes(chartStates.get(g.group)?.phase) || ['none', 'gone'].includes(state.phase)) chartStates.set(g.group, state);
         board.groupPhase(g.key, state);
         if (state.phase === 'none' || state.phase === 'gone') {
-          chartDone.add(g.group); paintWeave(charts); refresh(); renderTags();
+          chartDone.add(g.group); queueChartPaint(false, false);
         } else if (!chartDone.has(g.group) && !offline()) weaveRead?.set(state);
       }),
       data: (d, meta) => keepWeavePosition(() => {
@@ -1958,10 +1986,7 @@
         chartStates.delete(g.group);
         chartDone.add(g.group); chartGroups.set(g.group, d); chartReadAt.set(d, meta.visitorAt);
         if (meta.source === 'fallback' && readSavedCharts()) return;
-        paintCharts(rangeChange);
-        refresh();
-        renderTags();
-        if (computer) renderGrafana();
+        queueChartPaint(true, rangeChange);
       }),
       });
       // 收起订阅时已经连上了：这块上次挂的“旧数”说明一起收走，不留到连上以后（M741）。

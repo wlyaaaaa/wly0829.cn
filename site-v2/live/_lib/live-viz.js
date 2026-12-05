@@ -1569,9 +1569,10 @@
         if (litOnce && fresh.length) window.LiveLight?.lightUp(fresh.map((it) => it.card));
         opts.onCount?.(counts());
       },
-      data(next) {
+      data(next, repaint = true) {
         payload = next;
         gone = '';
+        if (!repaint) return;
         for (const it of items.values()) { fill(it); paint(it); }
       },
       blocks(data, map = {}, off = false) { blockData = data; blockMap = map; offline = off; },
@@ -1622,7 +1623,7 @@
     const rowsEl = host.querySelector('.vz-weave__rows'), over = host.querySelector('.vz-weave__over'), whenEl = host.querySelector('.vz-weave__when'), axisEl = host.querySelector('.vz-weave__axis');
     const events = host.querySelector('.vz-weave__events');
     const rows = new Map();
-    let payload = null, span = null, marks = [], shape = '', pointed = null;
+    let payload = null, span = null, marks = [], shape = '', pointed = null, drawnMarks;
     const AUTO = ['℃', 'MHz', 'V'];
     const x = (t) => (span ? ((t - span[0]) / (span[1] - span[0])) * 100 : 0);
     // 整张卡上的时刻小药丸：跟着 sync 一起指
@@ -1644,10 +1645,16 @@
     opts.sync?.add(me);
 
     function drawMarks() {
-      events.replaceChildren();
       const width = events.clientWidth;
-      if (!span || !width) return;
+      if (!span || !width) { events.replaceChildren(); drawnMarks = null; return; }
       const hits = marks.filter(m => m.t >= span[0] && m.t <= span[1]).sort((a, b) => a.t - b.t);
+      if (drawnMarks?.width === width && drawnMarks.from === span[0] && drawnMarks.to === span[1] &&
+          hits.length === drawnMarks.hits.length && hits.every((m, i) => {
+            const old = drawnMarks.hits[i];
+            return m.t === old.t && Object.is(m.seconds, old.seconds) && m.text === old.text;
+          })) return;
+      drawnMarks = { width, from: span[0], to: span[1], hits };
+      events.replaceChildren();
       if (!hits.length) return;
       const detail = m => Number.isFinite(m.seconds) ? `卡了 ${m.seconds} 秒` : m.text || '卡过';
       const fullTime = t => `${md(t)} ${hm(t)}:${pad2(bj(t).getUTCSeconds())}`;
@@ -1707,6 +1714,7 @@
       }
     }
     new ResizeObserver(drawMarks).observe(events);
+    document.fonts?.addEventListener('loadingdone', () => { drawnMarks = null; drawMarks(); });
     function drawAxis() {
       if (!span) { axisEl.innerHTML = ''; return; }
       const out = [];
