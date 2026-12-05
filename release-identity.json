@@ -1,10 +1,10 @@
 {
-  "release_id": "e9b57ce5f8bc100ce5fd8a7f892fb50c483fc3bf544931197dd4d516d6d9b21a",
-  "manifest_sha256": "7c472c57a5b022b6093160227624d7832824261c49f39769d59d4bb7b3adc1e5",
-  "source_commit": "2e22525e3bcb523eb2eb6edcac71310023cbe106",
+  "release_id": "d68c6d0d6eeb3802ee901821cbb5a1af16a3e309be53e78e635ffbf561471c38",
+  "manifest_sha256": "65bf6e2a742310384d443d7f575c0b82686a1b4d502ab93da018c15704f7bb76",
+  "source_commit": "914d8e27d9a6bd505d544eabe28047c2b630c269",
   "live_fallback": {
     "origin": "https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com",
-    "key": "releases/9b5b796820c5b64a69fe9a2e8434363a7e3ac6408a4874352625bd3e6040b03e/live/_fallback.json",
+    "key": "releases/deeedd104263795f7b3aaa92cb3567ab8afd8618d7f917a15675e0a8875ca8f9/live/_fallback.json",
     "path": "/live/_fallback.json"
   }
 }
