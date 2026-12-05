@@ -77,8 +77,6 @@ def _probe_once(item, timeout, legacy=False):
             response = error
         with response:
             row['http'] = response.status
-            source = response.headers.get('X-Live-Source') if name == 'api' else None
-            content_at = response.headers.get('X-Live-Visitor-Content-At') if source == 'visitor-content' else None
             body = response.read(MAX_BYTES + 1)
         row['bytes'] = len(body)
         if len(body) > MAX_BYTES:
@@ -97,21 +95,7 @@ def _probe_once(item, timeout, legacy=False):
             row['paused'] = not legacy and row['http'] == 503 and api_paused(data)
             row['valid'] = row['paused'] or row['warming'] or row['http'] == 200 and row['valid']
             age = (data.get('max_age_seconds') or 120) if legacy else 120
-            reference = time.time()
-            delivery_fresh = True
-            if not legacy and source == 'visitor-content':
-                row['read_source'] = source
-                try:
-                    made = datetime.fromisoformat(content_at)
-                    if made.utcoffset() is None: raise ValueError('no_content_timezone')
-                    content_age = reference - made.timestamp()
-                    row.update(content_at=made.isoformat(), content_age_seconds=round(content_age, 1))
-                    delivery_fresh = -15 <= content_age < 900 and data.get('viewer', {}).get('kind') == 'public'
-                    reference = made.timestamp()
-                except (TypeError, ValueError):
-                    delivery_fresh = False
-            row['fresh'] = (None if row['warming'] or row['paused'] else
-                            row['valid'] and delivery_fresh and -60 <= reference - stamp <= age)
+            row['fresh'] = None if row['warming'] or row['paused'] else row['valid'] and -60 <= time.time() - stamp <= age
             if not legacy: row['link_state'] = data['link'].get('state') if isinstance(data.get('link'), dict) else None
         else:
             row['valid'] = b'User-agent:' in body
