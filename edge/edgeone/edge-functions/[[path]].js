@@ -121,6 +121,21 @@ function visitorTiming(headers, debug, instant) {
     headers.set('Server-Timing', [...debug.timing, 'live_edge;dur=' + (Date.now() - instant)].join(', '));
 }
 
+function validVisitorDirectory(manifest) {
+  return manifest?.v === 1 && manifest.policy === FALLBACK_POLICY &&
+    manifest.rules && Array.isArray(manifest.generations);
+}
+
+const visitorGeneration = (manifest, pinned) => pinned
+  ? manifest.generations.find(g => g?.id === pinned) : manifest.generations[0];
+const visitorFile = (generation, route) => Object.prototype.hasOwnProperty.call(generation?.routes || {}, route)
+  ? generation.routes[route] : null;
+
+function visitorPublicationTime(generation, now) {
+  const published = Date.parse(generation?.published_at ?? generation?.at);
+  return published <= now && now - published < MAX_VISITOR_AGE ? published : NaN;
+}
+
 async function visitorReadout(request, url, headers, instant, debug) {
   debug.step = 'route';
   const route = visitorRoute(url);
@@ -140,13 +155,14 @@ async function visitorReadout(request, url, headers, instant, debug) {
   const options = {cache: 'no-store', signal: controller.signal, headers: {'Cache-Control': 'no-cache'}};
   // OSS's automatic gzip representation drops the stored object's ETag.
   const directoryOptions = {...options, headers: {...options.headers, 'Accept-Encoding': 'identity'}};
+  const directoryUrl = VISITOR_CONTENT + 'index.json';
   try {
     debug.step = 'read-directory';
     const online = visitorTimed(debug, 'live_metadata', cloudSnapshot)
       .then(status => status && !status.hostOffAt ? status : null)
       .catch(error => visitorException(debug, 'read-metadata', error));
     const index = await visitorTimed(debug, 'live_directory', () =>
-      fetch(VISITOR_CONTENT + 'index.json', directoryOptions));
+      fetch(directoryUrl, directoryOptions));
     if (!index.ok && !await online) return null;
     if (index.status === 404) return expired();
     if (!index.ok) return visitorFailure(debug, 'read-directory', 'HTTPError', String(index.status));
@@ -154,16 +170,14 @@ async function visitorReadout(request, url, headers, instant, debug) {
     if (!indexVersion) return visitorFailure(debug, 'read-directory', 'MetadataError', 'Missing ETag');
     debug.step = 'parse-directory';
     const manifest = await visitorTimed(debug, 'live_directory_json', () => index.json());
-    if (manifest?.v !== 1 || manifest.policy !== FALLBACK_POLICY ||
-        !manifest.rules || !Array.isArray(manifest.generations)) return null;
+    if (!validVisitorDirectory(manifest)) return null;
     const admitted = online.then(status => status?.rules === manifest.rules);
-    const selected = pinned ? manifest.generations.find(g => g?.id === pinned) : manifest.generations[0];
+    const selected = visitorGeneration(manifest, pinned);
     const at = Date.parse(selected?.at);
-    const published = Date.parse(selected?.published_at ?? selected?.at);
+    const published = visitorPublicationTime(selected, instant);
     if (!/^[a-f0-9]{32}$/.test(selected?.id || '') ||
-        !Number.isFinite(at) || at > instant || !Number.isFinite(published) ||
-        published > instant || instant-published >= MAX_VISITOR_AGE) return await admitted ? expired() : null;
-    const file = Object.prototype.hasOwnProperty.call(selected.routes || {}, route) ? selected.routes[route] : null;
+        !Number.isFinite(at) || at > instant || !Number.isFinite(published)) return await admitted ? expired() : null;
+    const file = visitorFile(selected, route);
     if (!/^[a-f0-9]{64}$/.test(file || '')) return null;
     const etag = '"visitor-' + selected.id + '-' + file + '"';
     const conditional = (request.headers.get('If-None-Match') || '').split(',')
@@ -183,20 +197,38 @@ async function visitorReadout(request, url, headers, instant, debug) {
       const [code, wire] = packet;
       if (!wire) return visitorFailure(debug, 'read-body', 'HTTPError', String(code));
       let bytes = new Uint8Array(wire);
+      const gzip = acceptsGzip(request.headers.get('Accept-Encoding'));
       if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-        if (acceptsGzip(request.headers.get('Accept-Encoding'))) encoding = 'gzip';
+        if (gzip) encoding = 'gzip';
         else {
           debug.step = 'decompress-body';
           bytes = await gunzip(bytes);
         }
+      } else if (gzip && bytes.length) {
+        try {
+          bytes = await transformBytes(new CompressionStream('gzip'), bytes);
+          encoding = 'gzip';
+        } catch { /* The fetch may already have decoded the body; it is safe to send as-is. */ }
       }
       body = bytes;
     } else if (!await admitted) return null;
-    // A withdrawal may have removed the directory while this body was being read.
+    // Confirm last: a renewed directory can still select the same immutable body.
     debug.step = 'confirm-directory';
-    const stillListed = await visitorTimed(debug, 'live_confirm', () =>
-      fetch(VISITOR_CONTENT + 'index.json', {...directoryOptions, method: 'HEAD'}));
-    if (!stillListed.ok || stillListed.headers.get('ETag') !== indexVersion) return null;
+    const stillListed = await visitorTimed(debug, 'live_confirm', async () => {
+      const head = await fetch(directoryUrl, {...directoryOptions, method: 'HEAD'});
+      const headVersion = head.headers.get('ETag');
+      if (!head.ok || !headVersion) return false;
+      if (headVersion === indexVersion) return true;
+      const refresh = await fetch(directoryUrl, directoryOptions);
+      const refreshedVersion = refresh.headers.get('ETag');
+      if (!refresh.ok || !refreshedVersion || refreshedVersion === indexVersion) return false;
+      const latest = await refresh.json();
+      if (!validVisitorDirectory(latest) || latest.rules !== manifest.rules) return false;
+      const confirmed = visitorGeneration(latest, pinned);
+      return !controller.signal.aborted && confirmed?.id === selected.id && Date.parse(confirmed.at) === at &&
+        visitorPublicationTime(confirmed, Date.now()) >= published && visitorFile(confirmed, route) === file;
+    });
+    if (!stillListed) return null;
     debug.step = 'make-response';
     headers.set('Content-Type', 'application/json; charset=utf-8');
     headers.set('ETag', etag);
