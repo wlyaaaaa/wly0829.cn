@@ -17,6 +17,7 @@
 .pj-board--career :is([data-card="career-progress"], [data-card="career-prepared"]) { min-height: 330px; }
 .pj-board--career [data-card="career-goal"] { order: 3; }
 .pj-board--career [data-card="artifacts"] { order: 7; min-height: 270px; }
+.pj-board--career [data-card="artifacts"]:has(> .career-artifacts--public) { align-self: start; min-height: 0; }
 .pj-board--career :is([data-card="changes"], [data-card="career-changes"]) { order: 5; }
 .pj-board--career:has([data-card="changes"]) [data-card="career-changes"] { display: none; }
 .pj-board--career:has([data-card="unpushed"]) :is([data-card="changes"], [data-card="career-changes"], [data-card="artifacts"]),
