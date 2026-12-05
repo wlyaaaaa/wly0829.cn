@@ -252,6 +252,36 @@
     return entries.get(e.identity + ':' + e.resource + (query.size ? '?' + query : ''))?.visitorGeneration;
   }
   const generationExpired = (response, body) => response.status === 409 && body?.error === 'live_visitor_generation_expired';
+  const homePackKeys = new Set(['home', 'home?view=header', 'computer', 'items', 'ledger', 'tasks?scope=scheduled']);
+  const homePackPage = site && liveHome && fixture === null &&
+    !['project', 'item'].some(key => new URLSearchParams(location.search).has(key));
+  let homePackStarted = false, homePackPending = null;
+  const publicReading = row => row?.v === 1 && row.viewer?.kind === 'public' && row.viewer.device !== 'invalid' &&
+    Number.isInteger(row.seq) && stampOf(row.at) && !row.error && row.q !== 'warming' && row.data != null;
+  function firstHomePart(e) {
+    if (!homePackPage || !homePackKeys.has(e.path) || e.answered || e.token || pairing || publicPaused || offline()) return null;
+    try { if (localStorage.getItem('wly-cockpit-device') !== null) return null; }
+    catch { return null; }
+    if (!homePackStarted) {
+      homePackStarted = true;
+      // Only requests already in flight share this result. Refreshes and later reads use the original routes.
+      homePackPending = fetch(base + 'pages/home-v1', { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(4800) })
+        .then(async response => {
+          if (response.status !== 200 || response.headers.get('X-Live-Source') !== 'visitor-content' ||
+              !/^[a-f0-9]{32}$/.test(response.headers.get(GENERATION) || '') ||
+              !stampOf(response.headers.get('X-Live-Visitor-Content-At'))) return null;
+          const packet = await response.json();
+          if (!publicReading(packet) || packet.data.page !== 'home' || !packet.data.resources) return null;
+          const headers = new Headers(response.headers);
+          headers.delete('ETag'); // The combined object's tag does not identify any individual route.
+          return { response: new Response(null, { headers }), resources: packet.data.resources };
+        }).catch(() => null).finally(() => { homePackPending = null; });
+    }
+    return homePackPending?.then(pack => {
+      const body = pack && Object.hasOwn(pack.resources, e.path) ? pack.resources[e.path] : null;
+      return publicReading(body) ? { response: pack.response, body } : null;
+    });
+  }
   const isMain = e => !paged(e) && (!mainResource || e.resource === mainResource) &&
     !(liveHome && e.resource === 'home' && new URLSearchParams(e.query).get('view') === 'header');
   // 页面点开才取的那几批（展开的明细、翻页、项目变化）没读到时，等本页主数据下一次读到新的（这一读是在那批失败之后发出的），
@@ -968,7 +998,11 @@
         } else {
           const quiet = QUIET_MISS_MS.map(ms => later(() => { if (!obsolete()) quietMiss(e); }, ms));
           try {
-            await fetchOnce(url, READ_WAIT_MS);
+            const bundled = isInitial && !replace && !target.headers['X-Cockpit-Device'] && firstHomePart(e);
+            const part = bundled && await bundled;
+            if (bundled && (obsolete() || e.stopped)) return discarded();
+            if (part && !publicPaused && !offline()) ({ response, body } = part);
+            else await fetchOnce(url, bundled ? Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)) : READ_WAIT_MS);
             const legacy = !e.variantBase && variantBase(e.path);
             if (!obsolete() && fixture === null && legacy && [400, 404, 405, 422, 501].includes(response.status) &&
                 !['live_publication_revoked', 'live_public_paused'].includes(body?.error)) {
