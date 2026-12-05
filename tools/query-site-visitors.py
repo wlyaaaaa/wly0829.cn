@@ -42,8 +42,8 @@ PIXEL_URL_V6 = f"https://{SOURCE}.cn-shanghai.oss.aliyuncs.com/_v.gif"
 MAX_EXIT_INTERVAL = timedelta(minutes=45)
 SLS_ENDPOINT = "cn-shanghai.dualstack.log.aliyuncs.com"
 SLS_SQL_PAGE = 10000
-SLS_SNAPSHOT_FIELDS = ("__time__, client_ip, request_uri, request_id, http_method, "
-                       "http_status, operation, bucket, user_agent")
+SLS_ROW_FIELDS = ("__time__, client_ip, request_uri, request_id, http_method, "
+                  "http_status, operation, bucket, user_agent")
 SNAPSHOT_QUERY_SECONDS = 210
 PREFIX = "access/" + SOURCE + "/"
 TOKEN = re.compile(r'"((?:\\.|[^"\\])*)"|\[([^\]]*)\]|([^\s"\[\]]+)')
@@ -87,17 +87,24 @@ class OfflineNetworks:
                               "cached_at": datetime.fromtimestamp((self.root / name).stat().st_mtime, TZ)} for name, url in urls.items()}}
 
     def prepare(self, addresses):
-        wanted = {v: sorted({int(ipaddress.ip_address(ip)) for ip in addresses if ipaddress.ip_address(ip).version == v}) for v in (4, 6)}
-        if not any(wanted.values()):
-            return
+        wanted = {4: set(), 6: set()}
+        for address in addresses:
+            ip = ipaddress.ip_address(address)
+            if (ip.version, int(ip)) not in self.asns:
+                wanted[ip.version].add(int(ip))
+        wanted = {version: sorted(values) for version, values in wanted.items()}
         pending = sum(map(len, wanted.values()))
+        if not pending:
+            return
         with gzip.open(self.root / "ip2asn-combined.tsv.gz", "rt", encoding="utf-8") as stream:
             for line in stream:
                 begin, end, asn, country, name = line.rstrip("\n").split("\t", 4)
                 version = 6 if ":" in begin else 4
                 if not wanted[version]:
                     continue
-                lo, hi = int(ipaddress.ip_address(begin)), int(ipaddress.ip_address(end))
+                family = socket.AF_INET6 if version == 6 else socket.AF_INET
+                lo = int.from_bytes(socket.inet_pton(family, begin), "big")
+                hi = int.from_bytes(socket.inet_pton(family, end), "big")
                 offset = bisect.bisect_left(wanted[version], lo)
                 while offset < len(wanted[version]) and wanted[version][offset] <= hi:
                     self.asns[(version, wanted[version][offset])] = f"AS{asn} {name}" if asn != "0" else "未知机构网络"
@@ -465,12 +472,68 @@ class SnapshotQueryTimeout(RuntimeError):
 
 
 def sls_logs(args, start, end, legacy_fallback=False, *, deadline=None, latest=False):
+    if getattr(args, "bulk_realtime", False) and not latest and not legacy_fallback:
+        try:
+            rows = _read_sls_pages(args, start, end, deadline=deadline, bulk=True)
+            return preserve_sls_event_order(args, rows, deadline)
+        except CloudCommandError as error:
+            if error.category not in ("请求参数无效", "CLI 调用失败", "连接超时", "连接中断"):
+                raise
+        except (ValueError, RuntimeError):
+            pass
+        # Keep the raw search as a fallback when SQL cannot return exact rows.
+    return _read_sls_pages(args, start, end, legacy_fallback, deadline=deadline, latest=latest)
+
+
+def preserve_sls_event_order(args, rows, deadline):
+    # SQL orders ties by request ID; the raw search doesn't. Replay only seconds
+    # where ordering can choose different measurements or attribution for a browser.
+    trusted = {p["v"] for row in rows if classified_beacon(row)
+               and (p := row["params"]).get("audience-source") == "device"
+               and p["audience"] == "internal" and BEACON_ID.fullmatch(p["v"])}
+    groups = defaultdict(list)
+    for row in rows:
+        p, ua = row["params"], row["ua"]
+        if (classified_beacon(row) and p["audience"] != "internal"
+                and not (p["audience"] == "unknown" and p["v"] in trusted)
+                and p["self"] != "1" and p["monitor"] != "1" and "cockpitmonitor" not in ua.lower()
+                and "Mozilla/" in ua and BROWSER.search(ua) and not BOT.search(ua)):
+            groups[(row["time"], p["v"])].append(row)
+    ties = set()
+    for (stamp, _), events in groups.items():
+        if len(events) < 2:
+            continue
+        visits = defaultdict(list)
+        for row in events:
+            visits[row["params"]["id"] or row["identity"]].append(row)
+        views = sum(any(r["params"]["event"] == "view" for r in visit) for visit in visits.values())
+        entries = {r["params"]["entry"] for r in events if r["params"]["entry"]}
+        if views > 1 or len(entries) > 1 or any(
+            len({(r["ip"], r["params"]["p"], r["ua"]) for r in visit}) > 1
+            or any(len({metric(r["params"], key) for r in visit} - {None}) > 1 for key in ("ttfb", "dom", "load"))
+            for visit in visits.values() if len(visit) > 1
+        ):
+            ties.add(stamp)
+    spans = {}
+    for index, row in enumerate(rows):
+        if (stamp := row["time"]) in ties:
+            spans.setdefault(stamp, [index, index + 1])[1] = index + 1
+    for stamp, (first, end) in spans.items():
+        raw = _read_sls_pages(args, stamp, stamp + timedelta(seconds=1), deadline=deadline)
+        if Counter(r["identity"] for r in raw) != Counter(r["identity"] for r in rows[first:end]):
+            raise ValueError("SLS rows changed while checking event order")
+        rows[first:end] = raw
+    return rows
+
+
+def _read_sls_pages(args, start, end, legacy_fallback=False, *, deadline=None, latest=False, bulk=False):
     if not args.sls_project:
         raise ValueError("SLS 项目未配置；请指定 --sls-project")
     snapshot = not latest and getattr(args, "snapshot_beacons", False)
     cv_query = not latest and getattr(args, "cv", False) and not legacy_fallback and not snapshot
     deep_read = getattr(args, "deep_read", False)
-    sql_paging = latest or ((deep_read or snapshot) and not cv_query)
+    cursor_paging = snapshot or bulk
+    sql_paging = latest or ((deep_read or cursor_paging) and not cv_query)
     records, offset, second_only = [], 0, False
     left, right = int(start.timestamp()), int(end.timestamp())
     page_size = 1 if latest else SLS_SQL_PAGE if sql_paging else 10000 if cv_query else 100
@@ -480,16 +543,16 @@ def sls_logs(args, start, end, legacy_fallback=False, *, deadline=None, latest=F
     if cv_query:
         search += (" | SELECT * WHERE regexp_like(request_uri, '(?i)x-cv-session(?:=|%3d)[A-Za-z0-9-]+"
                    "|x-event(?:=|%3d)entry|x-network-probe(?:=|%3d)[A-Za-z0-9_-]+') LIMIT 10000")
-    elif not latest and (sql_paging or legacy_fallback):
+    elif not latest and (snapshot or deep_read or legacy_fallback):
         search += ' AND (request_uri: "/_v.gif" OR request_uri: "%2F_v.gif")'
     while True:
-        # 原始查询每页最多 100 条；SQL 大页减少中断后补查积压的逐页开销。
+        # 原始查询每页最多 100 条；SQL 大页取同一批日志，筛选和去重仍在本机。
         page_query = search
         if latest:
             page_query += " | SELECT __time__, request_id ORDER BY __time__ DESC, request_id DESC LIMIT 1"
-        elif snapshot:
+        elif cursor_paging:
             limit = f"{offset}, {page_size}" if second_only else str(page_size)
-            page_query += f" | SELECT {SLS_SNAPSHOT_FIELDS} ORDER BY __time__ ASC, request_id ASC LIMIT {limit}"
+            page_query += f" | SELECT {SLS_ROW_FIELDS} ORDER BY __time__ ASC, request_id ASC LIMIT {limit}"
         elif sql_paging:
             page_query += f" | SELECT * ORDER BY __time__ ASC, request_id ASC LIMIT {offset}, {page_size}"
         body = {"from": left, "to": left + 1 if second_only else right,
@@ -529,7 +592,9 @@ def sls_logs(args, start, end, legacy_fallback=False, *, deadline=None, latest=F
             raise RuntimeError("SLS 查询未完成；未将部分日志当作完整结果")
         if int(meta.get("count", -1)) != len(data) or len(data) > page_size:
             raise ValueError("Incomplete SLS page")
-        if snapshot and len(data) == page_size:
+        if bulk and meta.get("isAccurate") is not True:
+            raise ValueError("SLS SQL did not report exact results")
+        if cursor_paging and len(data) == page_size:
             try:
                 timestamps = [int(row["__time__"]) for row in data]
             except (KeyError, TypeError, ValueError):
@@ -1406,6 +1471,7 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
                 snapshot_error = "snapshot_registry_unavailable"
         archive_due = bool(snapshot_paths)
         args.snapshot_beacons = beacon_only
+        args.bulk_realtime = args.external_only and not (beacon_only or args.cv or args.deep_read)
         exit_probes = read_exit_probes(probe_path) if external_only else {}
         home_ipv6_history = read_home_ipv6_history(args.home_ipv6_history) if args.external_only and args.home_ipv6_history else ()
         if args.legacy_archive:
