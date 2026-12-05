@@ -304,6 +304,7 @@
           const px = (v, side) => (v.endsWith('%') ? parseFloat(v) / 100 * side : parseFloat(v)) || 0;
           rec.home = 'out'; rec.bar = false;
           rec.pane = { left: b.left, top: b.top, width: b.width, height: b.height, radius: Math.min(px(rh, b.width), px(rv, b.height)) };
+          if (vt && crossDoc && !webkit) leaveBoard(rec.pane);
         }
       }
       // 2.8 点开一块（页面在那一块上写 data-mo-open，值可以是里面真正看得见的那个框的选择器）：
@@ -394,8 +395,8 @@
     try { rec = readRecord(); sessionStorage.removeItem(KEY); } catch {}
     if (cached && crossDoc && !webkit && (location.pathname === '/' || /^\/live(?:\/|$)/.test(location.pathname))) {
       // 实况和根首页从返回缓存回来（M432、M1793）：浏览器在本页脚本跑之前就把离开时存下的那一帧亮出来了，跨页过场要等到这里才开始，
-      // 再放就是本页先露出、旧页又整屏盖回来再缩（回根首页是旧页整屏回来再缩进副屏）。不放这段过场，页面停在离开时的样子；
-      // 点开时长到一半的板由 pageshow 从原处缩回那一块。讲解页这类轻页实测从返回缓存回来过场照常接上、没有盖回，照原过场。
+      // 再放就是本页先露出、旧页又整屏盖回来再缩。不放这段过场，页面停在离开时的位置；离开时停在那一帧里的板
+      // （实况是点开时长到一半的板，根首页是 leaveBoard 铺的满屏板）由 pageshow 从原处缩回那一块。讲解页这类轻页实测照常接上原过场、没有盖回，照原过场。
       vt?.skipTransition();
       clearNames();
       revealed = true;
@@ -796,13 +797,25 @@
   // 页面自己画出第一帧起，板从停住的地方快速缩回点开的那一块、同时淡掉（M1787）：约 0.3 秒，只动 transform 和透明度，
   // 主线程忙着刷新读数时也照样在走。下一帧再起动画：回来那一刻页面时钟还停在离开时，当场起的动画会被跳到结尾。
   // 离开时板还没画出来（长了 0 毫秒）就直接摘掉。
+  // 根首页点按钮或副屏一格离开（M1793）：首页没有点下去就长的板，新页由跨页过场从那一格长满屏。离开时铺一块满屏的板，
+  // 就是新页长满后的样子：它单独起名，这次跨页过场里不露面（motion.css），只留在存进返回缓存的那一帧里。
+  // 从返回缓存回来，浏览器先亮出的就是这块板，不再先露首页、旧页又盖回来；由 pageshow 照实况的板（shrinkBack）缩回点的那一格、同时淡掉。
+  function leaveBoard(pane) {
+    const el = document.createElement('div'), r = fullBelow(0);
+    el.className = 'mo-sheet';
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = 'position:fixed;z-index:99;pointer-events:none;margin:0;box-sizing:border-box;background:#faf9f6;' +
+      `left:0;top:0;width:${r.width}px;height:${r.height}px;view-transition-name:mo-home-board`;
+    (document.body || root).append(el);
+    frozenSheet = { el, from: pane, at: ms('--mo-home') * SPEED, rect: r, opacity: 1 };
+  }
   function shrinkBack(s) {
     const { el, at, rect: r, from: c } = s;
     el.getAnimations().forEach(a => a.cancel());
     if (at < 1 || !(s.opacity > 0) || !(r.width > 1 && r.height > 1)) { el.remove(); return; }
     el.dataset.moBack = '';
     Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`,
-      borderRadius: `${r.radius}px`, opacity: String(s.opacity), transformOrigin: '0 0' });
+      borderRadius: `${r.radius}px`, opacity: String(s.opacity), transformOrigin: '0 0', viewTransitionName: '' });
     const done = () => el.remove();
     const duration = Math.min(at, 2 * ms('--mo-home-fade') * SPEED);
     requestAnimationFrame(() => {
