@@ -689,6 +689,7 @@
     if (!host) { host = Object.assign(document.createElement('section'), { id: 'chat-quota', className: 'chat-quota' }); host.setAttribute('aria-label', '三家额度'); $('chat-pins').after(host); }
     host.hidden = false;
     const quotaText = parts => phrases(parts, 'chat-quota__text');
+    const calm = [];
     const cells = SOFT.map(([id, name]) => {
       const reading = quotas[id] || {}, why = U.fieldText(reading.reason, viewer).trim();
       const reasons = why.split('。').map(s => s.trim()).filter(Boolean), actual = reasons.filter(word => !refreshReason(word));
@@ -697,6 +698,7 @@
       const q = previous?.q ?? reading, cutoff = previous && dayClock(previous.at);
       const old = cutoff ? `${cutoff} 的状态` : '';
       if (reading.state === 'denied' || reading.state === 'no_denial') quotaReadings.set(id, { q: reading, at: b.as_of });
+      if (q.state === 'no_denial' && !old) { calm.push(name); return ''; }
       if (q.state === 'no_denial') return `<div class="chat-quota__cell" data-state="ok"><span class="chat-quota__dot"></span><b>${name}</b>${quotaText(['没有额度用完的记录', old].filter(Boolean))}</div>`;
       if (q.state !== 'denied') {
         const words = actual.length && !pending ? actual.map(esc) : [U.waitCell(pending ? U.waitWord : U.againWord, name)];
@@ -707,7 +709,13 @@
       const body = `<span class="chat-quota__dot"></span><b>${name}</b>${quotaText([`<em>${words[0]}</em>`, ...words.slice(1).map(esc)])}`;
       return !previous && stuck.length ? `<button type="button" class="chat-quota__cell" data-state="denied" data-soft="${id}" aria-pressed="${quotaPick === id}">${body} <span class="more__chev" aria-hidden="true">›</span></button>`
         : `<div class="chat-quota__cell" data-state="denied">${body}</div>`;
-    });
+    }).filter(Boolean);
+    // 没事的几家（这一轮读到没有额度用完的记录）不各占一格，收成一行小字，占这一排剩下的位置；额度用完、读不到或只剩上次状态的照原样单独一格（M1720）
+    if (calm.length) {
+      const names = calm.map(name => `<span class="chat-quota__calm-name"><span class="chat-quota__dot"></span><b>${name}</b></span>`).join('');
+      cells.push(`<p class="chat-quota__calm" style="--span:${SOFT.length - cells.length}">${quotaText([`<span class="chat-quota__calm-names">${names}</span>`, '没有额度用完的记录'])}</p>`);
+    }
+    host.dataset.calm = cells.length === 1 && calm.length ? 'all' : '';
     U.html(host, cells.join(''), false);
   }
   document.addEventListener('click', e => {
