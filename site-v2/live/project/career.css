@@ -80,6 +80,7 @@
 .career-artifacts .btn { white-space: nowrap; }
 .career-more .career-row { grid-template-columns: minmax(0, 1fr) max-content; }
 @media (max-width: 1100px) {
+  .pj-board--career [data-card="artifacts"] { min-height: 0; }
   .page--project #pj-board.pj-board--career, .career-goal, .career-more { grid-template-columns: minmax(0, 1fr); }
   :is(.career-goal > section + section, .career-more > .career-row + .career-row) { border-inline-start: 0; padding-inline-start: 0; }
 }
