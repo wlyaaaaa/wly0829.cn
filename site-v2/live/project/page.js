@@ -373,10 +373,11 @@
     const rulesVersion = it.kind === 'rules' && version;
     const caption = rulesVersion ? `${rulesVersion} 规则更新` : it.recent_title || (canShorten ? title : '已登记的成品');
     const shortTitle = custom?.artifactFileIcon || custom?.artifactCompactRow;
-    const repeatsProject = typeof caption === 'string' && sp(trim(caption)) === sp(proj?.name);
+    const projectName = sp(proj?.name);
+    const repeatsProject = projectName && typeof caption === 'string' && sp(caption).startsWith(projectName);
     const compactTitle = custom?.artifactTitles && typeof title === 'string' ? title.replace(/\b([a-f0-9]{8})[a-f0-9]{52}([a-f0-9]{4})(?=\.)/gi, '$1…$2') : title;
     const name = nameHidden ? U.visitorPrivateTag('成品名称仅本人可见', projectViewer) : titleVisible
-      ? (typeof custom?.artifactTitle === 'function' && custom.artifactTitle(it)) || (custom?.artifactTitles ? text(compactTitle) : [!canShorten && !shortTitle && !repeatsProject && proj?.name && text(proj.name), text(shortTitle || repeatsProject ? trim(caption) : caption)].filter(Boolean).join(' · '))
+      ? (typeof custom?.artifactTitle === 'function' && custom.artifactTitle(it)) || (custom?.artifactTitles ? text(compactTitle) : [!canShorten && !shortTitle && !repeatsProject && proj?.name && text(proj.name), text(shortTitle ? trim(caption) : caption)].filter(Boolean).join(' · '))
       : '';
     // M684：本人版成品名称旁按后台 visitor_labels.title 挂签；后台还没标、但访客版另有名字（public_title 和本人版的名字不一样）的，就是成品改了名字，挂第二种签。
     const ownerTitle = custom?.artifactTitles ? it.title : it.recent_title || it.title;
