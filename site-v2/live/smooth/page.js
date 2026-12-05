@@ -275,10 +275,10 @@
         const start = Math.max(inset, toX(source.start)), end = Math.min(width - inset, toX(source.end));
         return { item, game: source.game, start, end, atRight: end >= width - 16 };
       });
+      for (const row of items) row.size = row.item.getBoundingClientRect().width;
       items.sort((a, b) => Number(b.atRight) - Number(a.atRight) || Number(b.game) - Number(a.game) ||
         (b.end - b.start) - (a.end - a.start));
-      for (const { item, game, start, end, atRight } of items) {
-        const size = item.getBoundingClientRect().width;
+      for (const { item, game, start, end, atRight, size } of items) {
         const target = atRight ? end - size : (start + end - size) / 2;
         const min = atRight ? target : game ? Math.max(inset, start - size / 2 - 16) : start;
         const max = atRight ? target : game ? Math.min(width - inset - size, end - size / 2 + 16) : end - size;
@@ -294,13 +294,14 @@
     const svg = plot.querySelector('.chart__svg');
     function labelGaps() {
       const from = seconds(framePack.from), span = seconds(framePack.to) - from;
+      const railWidth = rail.clientWidth;
       for (const gap of svg.querySelectorAll('.chart__gap:not(:has(text))')) {
         const rect = gap.firstElementChild;
         const width = Number(rect.getAttribute('width'));
         if (width < 28) continue;
         const x = Number(rect.getAttribute('x')) + width / 2;
         const y = Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')) / 2 + 3;
-        const at = from + (x - 58) * span / rail.clientWidth;
+        const at = from + (x - 58) * span / railWidth;
         const within = spans => Array.isArray(spans) && spans.some(([start, end]) => start <= at && at < end);
         const isSleep = within(framePack.sleep_spans), isOff = within(framePack.off_spans);
         const caption = svgTag('text');

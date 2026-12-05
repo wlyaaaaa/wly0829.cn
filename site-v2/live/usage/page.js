@@ -847,8 +847,7 @@
   const board = V.board($('board'), { key: 'usage', quiet: true, sync });
   function renderBoard(changed = null, updateTime = false) {
     if (updateTime) {
-      changedChapters = new Set();
-      board.data({ from: usage?.window?.from, to: usage?.window?.to, series: [] });
+      board.data({ from: usage?.window?.from, to: usage?.window?.to, series: [] }, false);
     }
     changedChapters = changed;
     const display = rawUsage && { ...rawUsage, groups: rawUsage.groups?.map(g => ['ok', 'green'].includes(g.level) ? { ...g, level: undefined } : g) };

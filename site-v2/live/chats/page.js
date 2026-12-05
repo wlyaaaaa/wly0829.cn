@@ -31,6 +31,23 @@
     if (first) return `看帮手记录（${left > 5 ? `先看 5 条，共 ${left} 条` : `${left} 条`}） ›`;
     return left > 5 ? `再看 5 条帮手记录（还有 ${left} 条） ›` : `再看 ${left} 条帮手记录 ›`;
   }
+  const helperBatches = new Map();
+  let pruneHelperBatches = false;
+  function helperRows(key, first, rest, preview, render) {
+    const shown = Math.min(helperBatches.get(key)?.shown ?? 0, rest.length);
+    helperBatches.set(key, { rest, shown, render });
+    if (!pruneHelperBatches) {
+      pruneHelperBatches = true;
+      // 列表同步更新之后，放掉已移出页面的对话名单。
+      queueMicrotask(() => {
+        pruneHelperBatches = false;
+        const present = new Set([...document.querySelectorAll('li.row--chat[data-key] [data-helper-list]')].map(el => el.dataset.helperList));
+        for (const key of helperBatches.keys()) if (!present.has(key)) helperBatches.delete(key);
+      });
+    }
+    const left = rest.length - shown;
+    return `<ul class="helpers" data-helper-list="${esc(key)}">${preview}${first.map(render).join('')}${rest.slice(0, shown).map(render).join('')}${left ? `<li class="helper helper--more"><button class="more" type="button" data-helpers-more>${helperButton(left, !first.length && !shown)}</button></li>` : ''}</ul>`;
+  }
   // 一行放得下、也没截字的思考摘要，不摆“展开摘要”（点了也看不到更多）；没露出来的先不量
   const fitThoughts = () => document.querySelectorAll('.chat-think:not([data-cut]):has(> .chat-think__preview)').forEach(el => {
     const preview = el.querySelector('.chat-think__preview');
@@ -47,11 +64,16 @@
     }
     const btn = e.target.closest('[data-helpers-more]');
     if (!btn) return;
-    const later = [...btn.closest('.helpers').querySelectorAll(':scope > .helper[hidden]')];
-    later.slice(0, 5).forEach(li => li.hidden = false);
-    const left = later.length - 5;
+    const batch = helperBatches.get(btn.closest('.helpers').dataset.helperList);
+    if (!batch) return;
+    const later = batch.rest.slice(batch.shown, batch.shown + 5);
+    const rows = document.createElement('ul'), more = btn.closest('li');
+    U.html(rows, later.map(batch.render).join(''), false);
+    more.before(...rows.children);
+    batch.shown += later.length;
+    const left = batch.rest.length - batch.shown;
     if (left > 0) btn.textContent = helperButton(left, false);
-    else btn.closest('li').remove();
+    else more.remove();
   });
   const bar = U.topbar({ ask: () => `请看实况 AI 对话：${$('head').textContent}。请说明各段对话现在的情况。` });
   L.add($('hero')); U.fold($('recent-more'), $('recent-box'), null, true);
@@ -171,7 +193,7 @@
       : titleHtml ? `<span class="row__title">${titleHtml}</span>` : '';
     return { name, marked, title, href, privateTitle };
   }
-  function chat(c, at, completed = false, column = '') {
+  function chat(c, at, completed = false, column = '', scope = column || (completed ? 'recent' : 'active')) {
     if (c.private_count) return { key: c.key || c.id, cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.privateSummary(c.private_count, { unit: '场对话' })}</p>` };
     if (c.q === 'warming') return { key: c.id, cls: 'row row--flat', html: '<div class="row__text"><p class="row__sub">正在准备</p></div>' };
     const locked = contentLocked(c, viewer), [startedAt, startLabel] = locked ? U.chatStart(c) : [];
@@ -217,7 +239,7 @@
       `<span class="chat-think__preview">思考摘要${thoughtShort ? `<span class="chat-think__excerpt">：${thoughtShort}</span>` : ''}</span>` +
       '<button class="more chat-think__toggle" type="button" aria-expanded="false"><span class="chat-think__open">展开摘要</span><span class="chat-think__shut">收起摘要</span> <span class="more__chev" aria-hidden="true">›</span></button>' +
       `<p class="chat-think__full">${thoughtFull}</p></div>` : '';
-    // 帮手：在做和出错的先露前 5 个，其余收着按批看
+    // 帮手：在做和出错的先画前 5 个，其余等点按钮才画。
     const busy = h => h.private_count || ['running', 'failed'].includes(h.state) || ['running', 'reconnecting', 'queued', 'quota_exhausted', 'login_failed', 'failed'].includes(h.status_kind);
     const helperFirst = [...helpers.filter(busy), ...(locked ? helpers.filter(h => !busy(h)) : [])].slice(0, 5);
     const helperRest = helpers.filter(h => !helperFirst.includes(h));
@@ -230,6 +252,12 @@
     const groupedPreview = runningPreview && helpers.length === 1 && helpers[0].private_count;
     const busyCount = helperPeople(helpers), allCount = c.helper_counts?.total ?? c.helpers?.total;
     const helperPreview = runningPreview && helpers.length && !groupedPreview ? `<li class="row__sub">正在帮这场对话做事的有 ${busyCount} 个${knownCount(allCount) && allCount > busyCount ? `（一共 ${allCount} 个，${c.detail ? '全部在完整对话里' : '其余已结束'}）` : ''}</li>` : '';
+    const helperHtml = helpers.length ? helperRows(`${scope}:${c.id}`, helperFirst, helperRest, helperPreview, h => {
+      const recordedQuota = completed && U.chatFields.pastHelperQuota(h, viewer);
+      if (h.private_count) return `<li class="helper helper--sum">${U.visibilityNote({ visibility: 'owner', hidden_what: `其中 ${h.private_count} 个${groupedPreview ? '在干的' : ''}帮手` }, viewer)}</li>`;
+      if (h.q === 'warming') return '<li class="helper">正在准备</li>';
+      return `<li class="helper"><div>${phrases([`<span class="helper__who" style="display:inline-flex;align-items:center;gap:8px">${lamp(h)}<span class="chat-tag">帮手</span>${who(h)}${U.visitorWholeHidden(c) ? '' : U.visitorHiddenMark(h, '这个帮手', viewer)}</span>`, helperTitle(h, c), helperTime(h, at, recordedQuota)])}${U.draw10?.helperDetailHtml?.(h, viewer) || ''}</div><span class="helper__at">${esc(recordedQuota?.label || stateText(h))}</span></li>`;
+    }) : '';
     const waitBadge = waitLabel ? `<span class="chat-pill">${esc(waitLabel)}</span>` : '';
     const detailAction = href ? `<a class="btn btn--sm chat-detail-link" href="${href}" data-mo-press>${locked ? '看对话详情' : '看完整对话'} <span aria-hidden="true">›</span></a>` : '';
     const rowActions = locked ? '' : actions(c);
@@ -239,7 +267,7 @@
     const lockedMeta = [stage && esc(stage), project && `所属项目 ${U.visitorPrivateText(project, viewer, '所属项目的名称') || esc(project)}`].filter(Boolean).join(' · ');
     const meta = lockedMeta ? `<p class="row__sub">${lockedMeta}</p>` : '';
     const reason = column ? statusReason(c) : '';
-    return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html: `${column ? whenCell(c) : lamp(c)}<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p>${detailAction}<div class="row__acts">${rowActions}</div><div class="row__text">${lockLine}${completed ? [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('') : context && `<p class="row__sub chat-context">${context}</p>`}${reason}${meta}${steps}${latest}${thought}${locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || ''}${completed && timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${helpers.length ? `<ul class="helpers">${helperPreview}${[...helperFirst, ...helperRest].map((h, i) => { const later = i >= helperFirst.length ? ' hidden' : ''; const recordedQuota = completed && U.chatFields.pastHelperQuota(h, viewer); return h.private_count ? `<li class="helper helper--sum"${later}>${U.visibilityNote({ visibility: 'owner', hidden_what: `其中 ${h.private_count} 个${groupedPreview ? '在干的' : ''}帮手` }, viewer)}</li>` : h.q === 'warming' ? `<li class="helper"${later}>正在准备</li>` : `<li class="helper"${later}><div>${phrases([`<span class="helper__who" style="display:inline-flex;align-items:center;gap:8px">${lamp(h)}<span class="chat-tag">帮手</span>${who(h)}${U.visitorWholeHidden(c) ? '' : U.visitorHiddenMark(h, '这个帮手', viewer)}</span>`, helperTitle(h, c), helperTime(h, at, recordedQuota)])}${U.draw10?.helperDetailHtml?.(h, viewer) || ''}</div><span class="helper__at">${esc(recordedQuota?.label || stateText(h))}</span></li>`; }).join('')}${helperRest.length ? `<li class="helper helper--more"><button class="more" type="button" data-helpers-more>${helperButton(helperRest.length, !helperFirst.length)}</button></li>` : ''}</ul>` : ''}</div>` };
+    return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html: `${column ? whenCell(c) : lamp(c)}<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p>${detailAction}<div class="row__acts">${rowActions}</div><div class="row__text">${lockLine}${completed ? [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('') : context && `<p class="row__sub chat-context">${context}</p>`}${reason}${meta}${steps}${latest}${thought}${locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || ''}${completed && timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${helperHtml}</div>` };
   }
   const stamp = at => `${U.date(at)} ${U.time(at)}`.trim();
   function readAt(at) {
@@ -444,6 +472,7 @@
   function readViewer(meta) {
     const next = meta.viewer?.kind || 'public';
     if (next !== viewer) {
+      helperBatches.clear();
       listWithdrawal = '';
       homeChats = activeChats = baseBoard = fullBoard = fullBoardStatus = null; recentUsable = false; pages.clear(); archivedPages.clear();
       activeIdleSeconds = null;
@@ -1033,6 +1062,6 @@
       else { U.waitBusy(button, false, ''); U.html(button, r.warming ? '继续读 ›' : U.fieldHtml(r.text || U.collectionText(), { name: '继续读', place: 'button', kind: viewer })); }
     } finally { button.disabled = false; if (U.isBusy(button)) U.waitBusy(button, false, '继续读 ›'); }
   });
-  refreshHistory = U.draw10?.mount({ row: chat, readViewer, isPinned });
+  refreshHistory = U.draw10?.mount({ row: (c, at, completed) => chat(c, at, completed, '', 'history'), readViewer, isPinned });
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

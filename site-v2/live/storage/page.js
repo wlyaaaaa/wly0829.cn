@@ -40,8 +40,12 @@
   }
   rankMore.addEventListener('click', () => { rankShown += RANK_STEP; drawRank(); });
   const ssdRead = U.reading($('ssd-panel'), { ghost: loadingRow, name: '程序写入量排行', slow: false });
-  U.fold($('ssd-more'), $('ssd-box'), null, true);
-  const ssdMoreLabel = () => U.html($('ssd-more'), $('ssd-more').getAttribute('aria-expanded') === 'true' ? '收起原表 ‹' : '展开原表 ›');
+  const ssdMore = $('ssd-more'), ssdTable = $('ssd-table');
+  const ssdOpen = () => ssdMore.getAttribute('aria-expanded') === 'true';
+  let drawSsdTable;
+  // 收起时新回包只准备下次的绘制；重新展开仍用当前回包。
+  U.fold(ssdMore, $('ssd-box'), () => { drawSsdTable?.(); return false; }, true);
+  const ssdMoreLabel = () => U.html(ssdMore, ssdOpen() ? '收起原表 ‹' : '展开原表 ›');
   $('ssd-more').addEventListener('click', ssdMoreLabel);
   const storageColumns = (table, rows) => table?.columns?.length && table.columns.every(key => typeof key === 'string')
     ? [...table.columns] : Object.keys(rows[0] || {}).filter(key => !['rewrite', 'content_locked', 'visibility', 'public', 'hidden'].includes(key));
@@ -53,10 +57,6 @@
     hiddenCount('ssd-private', tableLocked ? '程序读写排行内容仅本人可见' : K.hiddenRows(hidden, '程序读写记录', '进程名称、读写数据和程序路径'));
     const { sampleNote, sampleCount, sampleSeconds } = window.StorageDraw10;
     const seconds = sampleSeconds(table);
-    const original = storageColumns(table, rows);
-    const totals = Object.entries(ssdTotals).flatMap(([rate, total]) => original.includes(total) ? [total, rate] : []);
-    const first = [...original.filter(key => key === '进程'), ...totals];
-    const columns = [...first, ...original.filter(key => !first.includes(key))];
     const rateValue = (row, key) => {
       const label = columnLabel(key), source = row[ssdTotals[key]];
       const placeholder = [field(source, label), field(row[key], label)].find(K.isPlaceholder);
@@ -66,8 +66,6 @@
     const value = (row, key) => key in ssdTotals ? rateValue(row, key) :
       fieldValue(row[key], columnLabel(key), n => key.endsWith('(MB/s)') ? `${K.size(n * K.MiB, 2)}/s`
         : key.endsWith('(GB)') ? bytes(n * K.GiB, row, key) : String(Number(n.toFixed(Math.abs(n) < 10 ? 2 : 1)))) || '—';
-    const noPath = rows.filter(row => !field(row['程序路径'], '程序路径')).length;
-    if (noPath && !columns.includes('程序路径')) columns.push('程序路径');
     const written = '累计写入 (GB)';
     const amounts = rows.map(row => fieldValue(row[written], columnLabel(written), n => n)).map(n => Number.isFinite(n) ? n : 0);
     const max = Math.max(1, ...amounts);
@@ -82,12 +80,22 @@
     drawRank();
     U.html($('ssd-period'), tableLocked ? '' : esc(field(table?.window?.label, '统计期间').split(/[，,]/)[0]));
     U.html($('ssd-count'), tableLocked ? '' : sampleCount(table, rows.length + hidden, ranked.length));
-    const notes = [sampleNote(table),
-      seconds ? '读写均速按表内估算累计量除以同一统计区间的秒数。'
-        : '缺统计区间的起止时间，读写均速无法计算。',
-      noPath && `${noPath} 行没有程序路径。后台合并同名程序时会省略不一致的路径，这次未给各行缺失的原因。`].filter(Boolean);
-    K.put($('ssd-table'), rows.length ? `${notes.map(note => `<p class="pj-note">${esc(note)}</p>`).join('')}<table><thead><tr>${columns.map(key => `<th scope="col">${esc(key in ssdTotals ? `全时段${columnLabel(key)}` : table.column_labels?.[key] ?? columnLabel(key))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(key => `<td${key === '程序路径' ? ' class="ssd-path-cell"' : ''}>${fieldDisplay(value(row, key))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
-    $('ssd-more').hidden = !rows.length;
+    drawSsdTable = () => {
+      if (!rows.length) return K.put(ssdTable, '');
+      const original = storageColumns(table, rows);
+      const totals = Object.entries(ssdTotals).flatMap(([rate, total]) => original.includes(total) ? [total, rate] : []);
+      const first = [...original.filter(key => key === '进程'), ...totals];
+      const columns = [...first, ...original.filter(key => !first.includes(key))];
+      const noPath = rows.filter(row => !field(row['程序路径'], '程序路径')).length;
+      if (noPath && !columns.includes('程序路径')) columns.push('程序路径');
+      const notes = [sampleNote(table),
+        seconds ? '读写均速按表内估算累计量除以同一统计区间的秒数。'
+          : '缺统计区间的起止时间，读写均速无法计算。',
+        noPath && `${noPath} 行没有程序路径。后台合并同名程序时会省略不一致的路径，这次未给各行缺失的原因。`].filter(Boolean);
+      K.put(ssdTable, `${notes.map(note => `<p class="pj-note">${esc(note)}</p>`).join('')}<table><thead><tr>${columns.map(key => `<th scope="col">${esc(key in ssdTotals ? `全时段${columnLabel(key)}` : table.column_labels?.[key] ?? columnLabel(key))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(key => `<td${key === '程序路径' ? ' class="ssd-path-cell"' : ''}>${fieldDisplay(value(row, key))}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+    };
+    if (ssdOpen()) drawSsdTable(); else K.put(ssdTable, '');
+    ssdMore.hidden = !rows.length;
     ssdMoreLabel();
   }
   const bar = U.topbar({ ask: () => storage && (viewer === 'owner' || !K.locked(storage)) ? `请看实况存储：${K.splitRows(storage.volumes, viewer).visible.map(v => `${volumeName(v, viewer)}还剩${bytes(v.free, v, 'free')}`).join('；')}。请说明现在的情况。` : '' });
@@ -221,6 +229,9 @@
   }
   const countFormat = new Intl.NumberFormat('zh-CN');
   const lastDatabase = new Map();
+  const databaseDetails = $('database-details'), databaseTable = $('database-table');
+  let drawDatabaseTable;
+  databaseDetails.addEventListener('toggle', () => { if (databaseDetails.open) drawDatabaseTable?.(); });
   let storagePeriod = '24h';
   const figure = (label, html, title = '') => `<div class="pj-fig"><span class="pj-fig__k">${esc(label)}</span><span class="pj-fig__v" title="${esc(title)}">${html}</span></div>`;
   function databaseCell(row, key, label = key) {
@@ -250,8 +261,9 @@
         + figure('记录行数', fieldDisplay(estimate || '—'), estimate && !K.isPlaceholder(estimate) ? `估算 ${countFormat.format(count)} 行` : '')
         + (retained ? `<p class="pj-note" style="grid-column:1/-1">数据库规模待补读数${at ? ' · ' + U.nowrap(at) : ''}</p>` : '')
       : `<p class="pj-note">${esc(withheld || (U.offline?.() ? missed : '数据库规模待补读数'))}</p>`);
-    K.put($('database-table'), rows.length ? `${at ? `<p class="pj-note">${esc(at)}</p>` : ''}${withheld && total ? `<p class="pj-note">${esc(withheld)}</p>` : ''}<table><thead><tr>${columns.map(c => `<th scope="col">${htmlField(c.label, '列名')}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(c => `<td>${databaseCell(row, c.key, field(c.label, '记录内容'))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
-    $('database-details').hidden = !rows.length;
+    drawDatabaseTable = () => K.put(databaseTable, rows.length ? `${at ? `<p class="pj-note">${esc(at)}</p>` : ''}${withheld && total ? `<p class="pj-note">${esc(withheld)}</p>` : ''}<table><thead><tr>${columns.map(c => `<th scope="col">${htmlField(c.label, '列名')}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(c => `<td>${databaseCell(row, c.key, field(c.label, '记录内容'))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
+    if (databaseDetails.open) drawDatabaseTable(); else K.put(databaseTable, '');
+    databaseDetails.hidden = !rows.length;
   }
   function renderTotals(d) {
     const period = d?.periods?.[storagePeriod] || (storagePeriod === '24h' ? d?.totals : null);
