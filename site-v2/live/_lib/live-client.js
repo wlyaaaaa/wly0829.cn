@@ -252,6 +252,130 @@
     return entries.get(e.identity + ':' + e.resource + (query.size ? '?' + query : ''))?.visitorGeneration;
   }
   const generationExpired = (response, body) => response.status === 409 && body?.error === 'live_visitor_generation_expired';
+  const directKeys = liveHome ? new Set(['home', 'home?view=header'])
+    : /^\/live\/computer(?:\/(?:index\.html)?)?$/.test(location.pathname) ? new Set(['computer', 'home?view=header'])
+    : /^\/live\/tasks(?:\/(?:index\.html)?)?$/.test(location.pathname) ? new Set(['tasks?scope=scheduled', 'home?view=header'])
+    : new Set();
+  const directQA = globalThis.navigator?.webdriver && window.__visitorDirectQA;
+  const directOverride = typeof directQA?.enabled === 'boolean' ? directQA.enabled : null;
+  const directDir = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
+  const directMeta = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
+  const directAge = 900_000, directHedge = 1_250, directBudget = 4_200;
+  let directFirst;
+  function canReadDirect(e, card, replace) {
+    return fixture === null && (location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn') &&
+      directOverride !== false && directKeys.has(e.path) && !e.variantBase && !e.token && !pairing &&
+      !card && !replace && !publicPaused && !offline();
+  }
+  async function directJson(url, signal, reason) {
+    const sent = performance.now();
+    const response = await fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal });
+    if (response.status !== 200) throw Error(reason);
+    let clock;
+    if (url === directDir) {
+      const received = performance.now(), raw = response.headers.get('Date'), date = Date.parse(raw);
+      if (!Number.isFinite(date) || new Date(date).toUTCString() !== raw ||
+          !/(?:^|,\s*)no-store(?:,|$)/i.test(response.headers.get('Cache-Control') || '') ||
+          Number(response.headers.get('Age') || 0) !== 0 ||
+          Date.parse(response.headers.get('Last-Modified')) > date) throw Error('directory-date');
+      clock = { lower: date - received, upper: date + 1_000 - sent, raw };
+    }
+    return { value: await response.json(), clock };
+  }
+  function directOnline(packet) {
+    const proof = packet?.publication;
+    if (packet?.v !== 1 || packet.metadata_only !== true || packet.host_off_basis || packet.host_off_at ||
+        !Number.isInteger(packet.seq) || !stampOf(packet.at) || proof?.policy !== visitorPolicy ||
+        !validAudience(proof.audience) || !validAudience(proof.rules)) throw Error('online-rules');
+    return proof;
+  }
+  function directListed(index, proof, path, time) {
+    if (directOverride !== true && index?.direct_read !== true) throw Error('direct-disabled');
+    if (index?.v !== 1 || index.policy !== visitorPolicy || index.rules !== proof.rules ||
+        !Array.isArray(index.generations)) throw Error('public-rules');
+    const row = index.generations[0];
+    const file = Object.hasOwn(row?.routes || {}, path) ? row.routes[path] : null;
+    if (!/^[a-f0-9]{32}$/.test(row?.id || '') || !validAudience(file)) throw Error('route-not-listed');
+    const now = performance.now(), published = Date.parse(row.published_at ?? row.at);
+    const lower = time.lower + now, upper = time.upper + now;
+    if (!(Date.parse(row.at) <= lower && published <= lower && upper - published < directAge)) throw Error('publication-time');
+    return { id: row.id, at: row.at, file, published };
+  }
+  async function readDirect(e, signal, allowed) {
+    // Concurrent reads on this page can share the initial request, never the final confirmation.
+    const first = await (directFirst ||= directJson(directDir, AbortSignal.timeout(directBudget), 'directory')
+      .finally(() => { directFirst = null; }));
+    if (directOverride !== true && first.value?.direct_read !== true) throw Error('direct-disabled');
+    signal.throwIfAborted();
+    const before = directOnline((await directJson(directMeta, signal, 'metadata')).value);
+    const selected = directListed(first.value, before, e.path, first.clock);
+    const etag = '"visitor-' + selected.id + '-' + selected.file + '"';
+    const unchanged = e.etag?.replace(/^W\//, '') === etag;
+    let body = null;
+    if (!unchanged) {
+      const url = new URL('generations/' + selected.id + '/' + selected.file + '.json.gz', directDir);
+      body = (await directJson(url.href, signal, 'body')).value;
+      if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
+    }
+    const after = directOnline((await directJson(directMeta, signal, 'metadata')).value);
+    if (after.audience !== before.audience || after.rules !== before.rules) throw Error('publication-changed');
+    const last = await directJson(directDir, signal, 'directory');
+    const time = { lower: Math.max(first.clock.lower, last.clock.lower), upper: Math.min(first.clock.upper, last.clock.upper) };
+    if (time.lower >= time.upper) throw Error('directory-date-changed');
+    const confirmed = directListed(last.value, after, e.path, time);
+    if (confirmed.id !== selected.id || confirmed.at !== selected.at || confirmed.file !== selected.file ||
+        confirmed.published < selected.published) throw Error('directory-changed');
+    signal.throwIfAborted();
+    if (!allowed()) throw Error('connection-changed');
+    const response = new Response(null, { status: unchanged ? 304 : 200, headers: {
+      'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+      Date: last.clock.raw, ETag: etag, 'X-Live-Source': 'visitor-content', [GENERATION]: selected.id,
+      'X-Live-Visitor-Content-At': selected.at,
+    } });
+    return { response, body };
+  }
+  function usableOriginal(packet) {
+    if (!packet) return false;
+    const { response, body } = packet;
+    return response.status === 304 || response.status === 200 && publicReading(body) ||
+      response.headers.get('X-Live-Connection') === 'host-off' || response.headers.get('X-Live-Source') === 'oss' ||
+      ['live_public_paused', 'live_publication_revoked'].includes(body?.error);
+  }
+  async function preferDirect(e, original, allowed) {
+    const started = performance.now(), cancelDirect = new AbortController(), cancelOriginal = new AbortController();
+    const signal = AbortSignal.any([cancelDirect.signal, AbortSignal.timeout(directBudget)]);
+    let startOriginal, timer, reason, directError;
+    const fallback = new Promise((resolve, reject) => {
+      startOriginal = why => {
+        if (reason) return;
+        reason = why;
+        clearTimeout(timer);
+        original(cancelOriginal.signal).then(async packet => {
+          resolve(usableOriginal(packet) ? { packet } : await direct || { packet });
+        }, async error => { const result = await direct; if (result) resolve(result); else reject(error); });
+      };
+      timer = setTimeout(() => startOriginal('direct-slow'), directHedge);
+    });
+    const direct = readDirect(e, signal, allowed).then(packet => ({ packet, direct: true }), error => {
+      directError = error?.message || 'direct-read';
+      startOriginal(directError);
+      return null;
+    });
+    try {
+      const result = await Promise.race([direct.then(value => value || fallback), fallback]);
+      if (result.direct) cancelOriginal.abort();
+      if (directQA?.trace) {
+        const headers = result.packet?.response.headers, received = performance.now();
+        directQA.trace.push({ route: e.path, path: result.direct ? 'direct' : 'original',
+          reason, directError, status: result.packet?.response.status, generation: headers?.get(GENERATION), etag: headers?.get('ETag'),
+          at: result.packet?.body?.at, preparedAt: headers?.get('X-Live-Visitor-Content-At'), received, ms: received - started });
+      }
+      return result.packet;
+    } finally {
+      clearTimeout(timer);
+      cancelDirect.abort();
+    }
+  }
   const homePackKeys = new Set(['home', 'home?view=header', 'computer', 'items', 'ledger', 'tasks?scope=scheduled']);
   const homePackPage = site && liveHome && fixture === null &&
     !['project', 'item'].some(key => new URLSearchParams(location.search).has(key));
@@ -1028,20 +1152,22 @@
         directLan = Boolean(target.lan);
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
         const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
+        const fetchPacket = async (requestUrl, signal, pinned) => {
+          const response = await fetch(requestUrl, { cache: 'no-store', credentials: target.credentials,
+            headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}),
+              ...(e.etag ? { 'If-None-Match': e.etag } : {}) }, signal });
+          if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return { response, body: null };
+          const body = response.status === 204 || response.status === 304 ? null
+            : await response.json().catch(error => { if (response.ok) throw error; return null; });
+          return { response, body };
+        };
         const fetchOnce = async (requestUrl, timeout) => {
           const signal = AbortSignal.timeout(timeout);
-          const send = async pinned => {
-            response = await fetch(requestUrl, { cache: 'no-store', credentials: target.credentials,
-              headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}),
-                ...(e.etag ? { 'If-None-Match': e.etag } : {}) }, signal });
-            if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return;
-            body = response.status === 204 || response.status === 304 ? null : await response.json().catch(error => { if (response.ok) throw error; return null; });
-          };
-          await send(generation);
+          ({ response, body } = await fetchPacket(requestUrl, signal, generation));
           // 整代已撤：原游标只再读一次，让边缘用当前一代或回电脑。
           if (!obsolete() && generation && generationExpired(response, body)) {
             retriedGeneration = true;
-            await send(null);
+            ({ response, body } = await fetchPacket(requestUrl, signal, null));
           }
         };
         if (bounded) {
@@ -1068,10 +1194,23 @@
           const quiet = QUIET_MISS_MS.map(ms => later(() => { if (!obsolete()) quietMiss(e); }, ms));
           try {
             const bundled = isInitial && !replace && !target.headers['X-Cockpit-Device'] && firstHomePart(e);
-            const part = bundled && await bundled;
-            if (bundled && (obsolete() || e.stopped)) return discarded();
-            if (part && !publicPaused && !offline()) ({ response, body } = part);
-            else await fetchOnce(url, bundled ? Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)) : READ_WAIT_MS);
+            if (!generation && canReadDirect(e, card, replace)) {
+              const original = async cancel => {
+                const part = bundled && await bundled;
+                if (obsolete() || e.stopped) return null;
+                if (part && !publicPaused && !offline()) return part;
+                const signal = AbortSignal.any([cancel, AbortSignal.timeout(Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)))]);
+                return fetchPacket(url, signal);
+              };
+              const packet = await preferDirect(e, original, () => !obsolete() && !e.stopped && !publicPaused && !offline());
+              if (!packet) return discarded();
+              ({ response, body } = packet);
+            } else {
+              const part = bundled && await bundled;
+              if (bundled && (obsolete() || e.stopped)) return discarded();
+              if (part && !publicPaused && !offline()) ({ response, body } = part);
+              else await fetchOnce(url, bundled ? Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)) : READ_WAIT_MS);
+            }
             const legacy = !e.variantBase && variantBase(e.path);
             if (!obsolete() && fixture === null && legacy && [400, 404, 405, 422, 501].includes(response.status) &&
                 !['live_publication_revoked', 'live_public_paused'].includes(body?.error)) {

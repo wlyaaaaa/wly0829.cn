@@ -210,6 +210,12 @@ gh workflow enable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
 
 本机的规则页自动任务使用 `tools/update-rules-daily.py` 检查版本，由 PCConfig 登记和开启发布。启用发布或预演时，日更在查公网前先冻结规则，版本变化时把快照交给最近成功发布的源码构建并预演选页。范围通过后沿用现有发布器。首次上线支持快照的源码后，用现有任务登记入口更新日更脚本；组装所用源码和已安装脚本都更新后，日更才会使用快照。
 
+## 访客直读
+
+正式站未配对的浏览器只在实况首页读 `home`、电脑页读 `computer`、计划任务页读 `tasks?scope=scheduled` 时尝试直读上海 OSS；这三页的共用页眉也可直读 `home?view=header`。其余读口、配对设备、手动操作和翻页游标沿用原路。后台默认关闭，开关是无缓存 `live/v1/visitor-content/index.json` 顶层的布尔值 `direct_read`。首次目录和正文后的最后一次目录都必须为 `true`。确认之前不交正文；1.25 秒还没确认就并发走原路，先有可用结果的先用。目录或正文缺失、过期、权限或代号变化时直接回原路。同一代同一文件续发可以继续使用，卡上仍显示原采样时刻。启停由后台改 `live_upload_oss.visitor_direct_read`，通过原有 `control <配置> refresh-direct` 写回并复核同一目录，不重发网页。
+
+发前量数用独立的匿名无头 Chrome。在导航前用 Playwright 注入 `context.add_init_script("window.__visitorDirectQA = { enabled: true, trace: [] };")` 强制开，`enabled: false` 强制只走原路；测试正常开关时省略 `enabled`，只留 `trace: []`。用本机候选静态文件回应正式站来源的请求，实况读口仍访问公网，避免本机预览来源看不到 OSS 响应的 `Date`。`trace` 记录每个候选读口实际选的路、代号和回包时刻。这个入口只供浏览器测试，普通访问没有开关；强制开不用于测撤回。
+
 ## 成品恢复
 
 发布回执保留源码 SHA、成品 SHA 和实际部署 ID，用于定位同一版。发现问题时先在源码修复，重新组装并发布，回读公网成品和涉及的页面。如确需恢复，紧邻上一版的对象由回收保留，可用该版已核的成品恢复。更早的版本可从可用源码重建，确认成品含所需资源后走同一发布入口。
