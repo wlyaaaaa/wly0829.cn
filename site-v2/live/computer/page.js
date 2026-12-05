@@ -207,7 +207,7 @@
   const rangeTitles = document.querySelectorAll('#weave-title [data-weave-title]');
   const chartReadingHeights = { cpu: 573, memory: 311, network: 552, power: 311, machine: 522, long: 293 };
   const chartGroups = new Map(), chartDone = new Set(), chartStates = new Map();
-  let shownChartGroups = chartGroups, savedChartPack;
+  let shownChartGroups = chartGroups, savedChartPack, savedChartGroups;
   const readSavedCharts = () => window.Live.fallbackResource('computer/charts');
   const savedChartsRead = () => savedChartPack !== undefined;
   // 读数 id：示意数约定的名字，和开发实例现在给的名字（cpu-usage_percent 这种）都认
@@ -1062,7 +1062,11 @@
     // 稀疏的分钟数据可能全在右端。像切换时间档一样淡入，让已有实测立即开始显现。
     return d ? { ...d, fadeNewCharts: true, series: list } : null;
   }
+  let savedWeaveView, savedWeaveComputer;
   function paintWeave(view) {
+    if (view?.fromFallback && view === savedWeaveView && computer === savedWeaveComputer) return;
+    savedWeaveView = view;
+    savedWeaveComputer = computer;
     const data = weaveData(view);
     const plotted = !!data?.series.some(s => s.kind !== 'states' && hasSamples(s));
     if (!plotted && offline()) {
@@ -1088,10 +1092,9 @@
       return;
     }
     weaveSeries = new Map(data?.series.map(s => [s.id, s]));
-    weave.set(data);
+    weave.set(data, weaveMarks(data));
     fitWeaveAxis();
     weaveRead?.done(plotted); weaveRead = null;
-    weaveMarks(data);
     $('weave').querySelectorAll('.vz-weave__name').forEach(el => { el.title = el.textContent; });
   }
 
@@ -1130,7 +1133,7 @@
   }
   const weaveMarks = data => {
     const start = Date.parse(data?.from) / 1000, end = Date.parse(data?.to) / 1000;
-    weave.marks((computer?.stutters || []).map(s => ({ t: Date.parse(s.at) / 1000, seconds: s.seconds })).filter(m => m.t >= start && m.t <= end));
+    return (computer?.stutters || []).map(s => ({ t: Date.parse(s.at) / 1000, seconds: s.seconds })).filter(m => m.t >= start && m.t <= end);
   };
 
   // ================= 页头：一句总的话、几组要留意、原因、重启会打断什么、设备 =================
@@ -1657,7 +1660,7 @@
         `<div class="dev-spec"><b>${name}</b><p class="row__sub">${U.ghost.value()}</p></div>`).join('') + '</div>',
     slow: false,
   });
-  let litHero = false, first = true;
+  let litHero = false, first = true, savedChartFrame = false;
   function lightUp() {
     if (litHero) return;
     litHero = true;
@@ -1692,6 +1695,17 @@
       const d = computer || {};
       grafana = d.grafana || null;
       at = meta.at;
+      if (first && raw && meta.source === 'fallback' && readSavedCharts()) {
+        // 已有的读数先出一帧，再铺整页曲线；不等各图重读。
+        savedChartFrame = true;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          savedChartFrame = false;
+          if (!readSavedCharts()) return;
+          paintCharts(false);
+          refresh();
+          renderTags();
+        }));
+      }
       renderHero(d);
       requestAnimationFrame(() => { if (!scrollY && stabilityHost.getBoundingClientRect().top < innerHeight) startStability?.(); });
       if (previousGroups !== activeGroups().map(g => g.group).join('\n')) watchCharts();
@@ -1850,14 +1864,21 @@
       chart_window: { ...s.chart_window, from: lower, to: upper, missing_intervals: gaps } };
   }
   function paintCharts(rangeChange) {
-    savedChartPack = readSavedCharts();
+    const pack = readSavedCharts();
+    if (pack && savedChartFrame) return;
+    const savedGroups = pack?.range === span && Date.parse(pack.from) < Date.parse(pack.to)
+      ? activeGroups().filter(g => !publicationRevoked(chartStates.get(g.group)?.meta)).map(g => g.group) : [];
+    const groupKey = savedGroups.join('\n');
+    // 各图单独的读口陆续回来时，随站图仍是同一份合包，不必把整页曲线再画一遍。
+    if (pack !== undefined && pack === savedChartPack && groupKey === savedChartGroups && !rangeChange) return;
+    savedChartPack = pack;
+    savedChartGroups = groupKey;
     shownChartGroups = chartGroups;
     if (savedChartsRead()) {
       shownChartGroups = new Map();
-      const savedWindow = savedChartPack?.range === span && Date.parse(savedChartPack.from) < Date.parse(savedChartPack.to);
-      if (savedWindow) for (const g of activeGroups()) {
-        const saved = { ...savedChartPack, series: (savedChartPack.series || []).filter(s => s.group === g.group) };
-        if (hasChartSamples(saved) && !publicationRevoked(chartStates.get(g.group)?.meta)) shownChartGroups.set(g.group, saved);
+      for (const group of savedGroups) {
+        const saved = { ...pack, series: (pack.series || []).filter(s => s.group === group) };
+        if (hasChartSamples(saved)) shownChartGroups.set(group, saved);
       }
     }
     const frames = [...shownChartGroups].filter(([g, p]) => g !== '长期' && Date.parse(p.from) < Date.parse(p.to)).map(([, p]) => p);
@@ -1936,6 +1957,7 @@
         if (!d) { if (publicationRevoked(meta)) revokeChart(g.group, { phase: 'none', meta }); return; }
         chartStates.delete(g.group);
         chartDone.add(g.group); chartGroups.set(g.group, d); chartReadAt.set(d, meta.visitorAt);
+        if (meta.source === 'fallback' && readSavedCharts()) return;
         paintCharts(rangeChange);
         refresh();
         renderTags();
