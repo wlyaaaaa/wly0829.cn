@@ -416,7 +416,7 @@
   }
   async function earlier() {
     if (searching || !next) return;
-    searching = true; $('earlier').disabled = true;
+    searching = true; U.waitBusy($('earlier'), true);
     const current = revision;
     try {
       do {
@@ -424,14 +424,14 @@
         const s = await window.Live.get(ledgerResource, { ...ledgerQuery, cursor }).catch(() => null);
         if (revision !== current) return;
         if (s?.meta?.status >= 400 || !Array.isArray(s?.data?.history) || pages.has(cursor) || (s.viewer?.kind && s.viewer.kind !== viewer)) {
-          if (!record) empty('这条账本暂时打不开');
-          else U.html($('earlier'), '这批记录待补读数，点这里重试 ›');
+          if (!record) empty(U.waitMissing(s?.nextAt, '', s?.readFailed ?? true));
+          else U.html($('earlier'), U.waitMissingHtml(s?.nextAt, '', s?.readFailed ?? true) + ' · 点这里重试 ›');
           return;
         }
         pages.set(cursor, s.data); next = s.data.next; collect(null, !next);
       } while (!record && next);
       if (!record) empty('未找到这条账本');
-    } finally { if (revision === current) searching = $('earlier').disabled = false; }
+    } finally { if (revision === current) { searching = false; const button = $('earlier'); if (U.isBusy(button)) U.waitBusy(button, false); button.disabled = false; } }
   }
   $('earlier').addEventListener('click', earlier);
   const ledgerQuery = { project: p.get('project') || from?.searchParams.get('project'), before: p.get('before') || from?.searchParams.get('before') };
@@ -467,12 +467,12 @@
         else clearRecord();
         return;
       }
-      if (d?.q === 'warming') { record = d; empty('正在准备'); return; }
+      if (d?.q === 'warming') { if (!record) empty(U.waitWord); return; }
       at = meta.at;
       if (!issue) { showItem(d); return; }
       if (!ledger && !d.item?.id) return;
       coverage = d.coverage;
-      if (ledger) { if (!Array.isArray(d.history)) { empty('这条账本暂时打不开'); return; } pages.set('', d); if (pages.size === 1) next = d.next; }
+      if (ledger) { if (!Array.isArray(d.history)) { if (!record) empty(U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), meta.readFailed)); return; } pages.set('', d); if (pages.size === 1) next = d.next; }
       collect(ledger ? null : d, ledger && !next);
       if (!record) { if (ledger && next) void earlier(); else empty('未找到这条账本'); }
     },
@@ -513,10 +513,10 @@
       const revoked = !issue && U.publicationNote('这件事', s.meta);
       if (revoked) { clearRecord(); empty(revoked, false, '这件事'); return; }
       if (record || searching && s.phase !== 'gone') { if (record && s.offline) render(); return; }
-      if (!issue && detailExhausted) { empty('这件事暂时打不开'); return; }
+      if (!issue && detailExhausted) { empty(U.waitMissing(s.nextAt, '', true)); return; }
       heroRead.set(s); detailsRead.set(s);
       if (s.phase === 'gone') empty(issue ? '离线时没存这件的详情' : s.say || '这块没存下来，连上后补上。');
-      else if (s.phase === 'none') empty(`${issue ? '这条账本' : '这件事'}暂时打不开`);
+      else if (s.phase === 'none') empty(U.waitMissing(s.nextAt, U.fieldText(s.data?.gap, viewer), s.readFailed));
       } finally {
         U.blockNote(heroBody, detailRetrying && record ? retryNote : s);
         U.blockNote($('rec'), s);

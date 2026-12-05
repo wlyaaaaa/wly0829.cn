@@ -3,11 +3,11 @@
   const U = window.LiveUI, $ = id => document.getElementById(id);
   const page = $('laptop');
   page.querySelector('[data-metric="remote"] dt').style.whiteSpace = 'nowrap';
-  let audience = 'public', headline = U.waitWord;
+  let audience = 'public', headline = U.waitWord, readState;
   const bar = U.topbar({ ask: () => `请看实况笔记本页：${headline}。请说明目前的情况。` });
-  const unavailable = U.againWord;
+  const unavailable = reason => readState?.offline ? U.offlineCardText() : U.waitMissing(readState?.nextAt, reason, readState?.readFailed);
   const finite = value => typeof value === 'number' && Number.isFinite(value);
-  const field = (value, name) => U.fieldHtml(value ?? `${name}${unavailable}`, { name, kind: audience });
+  const field = (value, name) => U.fieldHtml(value ?? unavailable(), { name, kind: audience });
   const measure = (value, name, format) => field(finite(value) ? format(value) : typeof value === 'object' ? value : null, name);
   const amount = (value, unit, digits = 1) => `${Number(value.toFixed(digits))} ${unit}`;
   const gb = (bytes, digits = 1) => amount(bytes / 2 ** 30, 'GB', digits);  // 按 1024 进位
@@ -157,7 +157,8 @@
     const waiting = proc.rows && proc.rows.length < Math.min(total, proc.shown);
     procButton.hidden = !(proc.failed === 'page' || left > 0 || waiting);
     procButton.disabled = !!waiting && !proc.failed;
-    U.html(procButton, proc.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? '正在取…'
+    if (waiting && !proc.failed) procButton.setAttribute('aria-busy', 'true'); else procButton.removeAttribute('aria-busy');
+    U.html(procButton, proc.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? U.busyHtml()
       : left > PROC_STEP ? `再看 ${PROC_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : `再看剩下 ${left} 个 <span class="more__chev">›</span>`);
   }
   procButton.addEventListener('click', () => {
@@ -168,7 +169,7 @@
 
   function processes(rows, sampled, count = PROC_FIRST) {
     if (!Array.isArray(rows)) return `<tr><td colspan="3">${field(rows, '进程占用')}</td></tr>`;
-    if (!rows.length) return '<tr><td colspan="3">没有读到正在跑的程序</td></tr>';
+    if (!rows.length) return '<tr><td colspan="3">这次没有正在跑的程序</td></tr>';
     return [...rows].sort((a, b) => (b.cpu_pct ?? -1) - (a.cpu_pct ?? -1)).slice(0, count).map(row => {
       const name = row.process_name;
       if (audience === 'public' && (hidden(row) || hidden(name))) {
@@ -181,9 +182,10 @@
   }
 
   function render(x, state = {}) {
+    readState = state;
     x = U.laptopConnection(x, state.meta?.visitorAt);
     const updating = !state.offline && (state.warming || state.conn?.stage === 'retrying');
-    const pending = !x && !state.offline && (updating || !state.phase || ['idle', 'wait', 'slow'].includes(state.phase));
+    const pending = !x && !state.offline && !state.readFailed && (updating || !state.phase || ['idle', 'wait', 'slow'].includes(state.phase));
     const now = Date.parse(state.now) || Date.now(), last = time(x?.at, now);
     // 三页用同一份笔记本连接回执；库存那组（at、read_error）只说下面读数是几点的，电量和 MCP 各看自己的时间（M253、M319）。
     const fresh = (stamp, limit) => !!at(stamp) && !(finite(limit) && ((Date.parse(state.meta?.visitorAt) || now) - Date.parse(stamp)) / 1000 > limit);
@@ -197,7 +199,7 @@
     const unconfirmed = seen || at(x?.last_online);
     headline = checked ? '在线' : pending ? U.waitWord : x?.state === 'offline' ? '笔记本连不上'
       : unconfirmed ? (last ? `笔记本在线状态未重新确认 · ${last} 的数` : '笔记本在线状态未重新确认')
-        : x ? '笔记本连接正在核对' : '电脑状态这次没带回笔记本读数';
+        : x ? '笔记本连接正在核对' : unavailable(note);
     // 笔记本确认离线时：写从几点起连不上（后台 offline_since，M918）；observed_at 这时是确认离线那次探测，
     // 不能当“最后确认在线”，改用 last_online，不然会出现“自 22:10 起连不上 · 最后确认在线 22:40”打架
     const laptopOff = x?.state === 'offline' && !checked, offSince = laptopOff ? time(x.offline_since, now) : '';
@@ -216,7 +218,7 @@
     $('laptop-state').classList.toggle('laptop-state--dot', checked);
     U.html($('laptop-state'), tie(checked ? `<span class="laptop-good" aria-hidden="true">●</span><span>${status('在线', true)}${rest}</span>`
       : `${keepWords(status(headline, false))}${rest}`));
-    const missing = pending ? U.waitWord : unavailable;
+    const missing = pending ? U.waitWord : unavailable(note);
     const display = (value, name) => value == null && pending ? missing : field(value, name);
     const capacity = (value, name, format) => finite(value) ? field(`${name} ${format(value)}`, name) : display(value, name);
     const missingMetric = name => `<span class="laptop-missing">${display(null, name)}</span>`;
@@ -244,7 +246,7 @@
     const mcp = state.data?.remote?.find?.(row => row.id === 'secondary-mcp');
     const mcpOld = mcp?.q === 'stale' || mcp?.stale === true, mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at, now);
     // 缺读提示仍用远程连接的大字。末词比 900 宽下的格子内宽略长，给它借 4px 右留白。
-    const mcpUnread = 'MCP · 等待探测';
+    const mcpUnread = `MCP · ${U.esc(unavailable())}`;
     const results = state.data?.automatic_results;
     const missingEntries = ['10', '25', '27', '28', '29', '31', '41'].filter(id =>
       results?.[id]?.state === 'missing' && results[id].detail !== '暂停中').length;
@@ -267,7 +269,7 @@
     if (!pending && x?.reboot_pending == null) add('Windows 更新的重启状态待核对');
     if (!notes.length) add(pending ? U.waitWord : '没有要注意的');
     const boot = time(x?.boot_at, state.now || Date.now());
-    if (!pending) add(boot ? `最近一次开机 ${U.esc(boot)}` : '等待开机时刻更新', boot ? 'laptop-ok' : '');
+    if (!pending) add(boot ? `最近一次开机 ${U.esc(boot)}` : `开机时刻：${U.esc(unavailable())}`, boot ? 'laptop-ok' : '');
     U.html($('laptop-notes'), notes.join(''));
   }
 

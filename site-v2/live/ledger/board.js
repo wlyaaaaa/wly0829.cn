@@ -6,7 +6,7 @@
   const T = window.LiveTape, U = window.LiveUI, Live = window.Live, { esc } = U;
   const { list, known, int, dec, when, big, stamp, day } = T, R = window.LiveRuns;
   const readings = new Map();
-  const retry = '这批记录待补读数，点这里重试 ›';
+  const retry = st => U.waitMissingHtml(st?.nextAt, '', st?.readFailed ?? true) + ' · 点这里重试 ›';
   function previous(key, value, at) {
     if (value == null) return readings.get(key) || [];
     if (stamp(at) != null) readings.set(key, [value, at]);
@@ -64,7 +64,8 @@
     const days = list(s.days_7);
     const pair = days.length ? pairBars(days)
       : `<div class="lg-pairs">${[['新进', s.opened_7d ?? s.new7, '#7a63e8'], ['了结', s.closed_7d, '#00a650']].map(([l, n, c]) =>
-        `<div class="tp-bar"><span>${l}</span><span class="tp-bar__track"><span class="tp-bar__fill" style="--fill:${c};width:${known(n) ? Math.min(100, n / Math.max(1, (s.opened_7d || 0), (s.closed_7d || 0)) * 100) : 0}%"></span></span><span class="tp-bar__num">${known(n) ? int(n) : '··'}</span></div>`).join('')}</div>`;
+        `<div class="tp-bar"><span>${l}</span><span class="tp-bar__track"><span class="tp-bar__fill" style="--fill:${c};width:${known(n) ? Math.min(100, n / Math.max(1, (s.opened_7d || 0), (s.closed_7d || 0)) * 100) : 0}%"></span></span><span class="tp-bar__num">${known(n) ? int(n) : state?.offline ? '这块没存下来' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed)}</span></div>`).join('')}</div>`;
+    const gap = () => state?.offline ? '这块没存下来' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
     const avg = s.average_days_to_close, trend = list(s.avg_close_days_7);
     // 后台按天给（三位小数）；不到一天写小时，不到一小时写分钟
     const peak = Math.max(avg || 0, ...trend.map(x => x.days || 0));
@@ -77,12 +78,12 @@
       ? `<span class="lg-dots">${Array.from({ length: oldest.check_limit }, (_, i) => `<i${i < oldest.check_count ? ' class="is-on"' : ''}></i>`).join('')}</span>看过 ${int(oldest.check_count)} 次 · 最多 ${int(oldest.check_limit)} 次` : '';
     return `<div class="tp-grid lg-top">
       <section class="tp-panel lg-cell"><h2>AI 手上</h2><p class="tp-big lg-hand">${big(open, 'open')}<small>件</small></p><p class="tp-small">${known(s.oldest_days) ? `最早一件记下 ${int(s.oldest_days)} 天了` : ''}</p></section>
-      <section class="tp-panel lg-cell lg-stat-chart"><h2>近 7 天 · <span class="live-unit">新进 ${known(s.opened_7d ?? s.new7) ? int(s.opened_7d ?? s.new7) : '··'}</span> · <span class="live-unit">了结 ${known(s.closed_7d) ? int(s.closed_7d) : '··'}</span></h2>${pair}
+      <section class="tp-panel lg-cell lg-stat-chart"><h2>近 7 天 · <span class="live-unit">新进 ${known(s.opened_7d ?? s.new7) ? int(s.opened_7d ?? s.new7) : gap()}</span> · <span class="live-unit">了结 ${known(s.closed_7d) ? int(s.closed_7d) : gap()}</span></h2>${pair}
         <p class="tp-legend"><span><i class="tp-swatch" style="background:#7a63e8"></i>新进</span><span><i class="tp-swatch" style="background:#00a650"></i>了结</span>${covFrom ? `<span>了结从 ${esc(when(covFrom))} 起才有记录，进出先不比</span>` : known(s.opened_7d) && known(s.closed_7d) ? `<span>${s.opened_7d > s.closed_7d ? '进的比出的多，在堆' : '出的不比进的少'}</span>` : ''}</p></section>
-      <section class="tp-panel lg-cell lg-stat-chart"><h2>平均多久了结</h2><p class="tp-big lg-average">${known(avg) ? `${big(avg * unit.per, 'avg', unit.per === 1440 ? 'int' : 'dec')}<small>${unit.name}</small>` : '<span class="tp-fog">还没采上</span>'}</p>
+      <section class="tp-panel lg-cell lg-stat-chart"><h2>平均多久了结</h2><p class="tp-big lg-average">${known(avg) ? `${big(avg * unit.per, 'avg', unit.per === 1440 ? 'int' : 'dec')}<small>${unit.name}</small>` : s.closed_7d === 0 ? '近 7 天没有了结的事' : gap()}</p>
         ${trend.filter(x => known(x.days)).length > 1 ? T.line({ series: [{ color: '#00a650', values: trend.map(x => known(x.days) ? x.days * unit.per : null) }], labels: trend.map(x => day(x.date + 'T12:00:00+08:00')), width: 300, height: 110, max: T.niceMax(Math.max(...trend.map(x => (x.days || 0) * unit.per), 1)), fmt: v => dec(v), draw: !drawn }) + `<p class="tp-small">每天往前 7 天的平均，单位${unit.name}；没有了结的日子空着。</p>` : '<p class="tp-small">只算近 7 天了结的，从 AI 接手算到了结。</p>'}</section>
       <section class="tp-panel lg-cell lg-oldest"><h2>跟得最久</h2>${oldest ? `<p class="lg-oldest__t">${link(oldest.href, F(titleOf(items.find(it => it.id === oldest.id) || oldest), '事项标题'))}</p>
-        <p class="tp-big">${big(oldest.days ?? oldest.age_days, 'oldest')}<small>天</small></p><p class="tp-small lg-oldest__n">${dots}${readingNote(oldestAt)}</p>` : `<p class="tp-empty">${s.oldest_text != null && U.fieldText(s.oldest_text, viewer).trim() && !(open > 0) ? F(s.oldest_text, '跟得最久') : s.open === 0 ? '没有未了结的事' : '—'}</p>`}</section></div>`;
+        <p class="tp-big">${big(oldest.days ?? oldest.age_days, 'oldest')}<small>天</small></p><p class="tp-small lg-oldest__n">${dots}${readingNote(oldestAt)}</p>` : `<p class="tp-empty">${s.oldest_text != null && U.fieldText(s.oldest_text, viewer).trim() && !(open > 0) ? F(s.oldest_text, '跟得最久') : s.open === 0 ? '没有未了结的事' : gap()}</p>`}</section></div>`;
   }
   function pairBars(days) {
     const max = T.niceMax(Math.max(1, ...days.flatMap(x => [x.opened || 0, x.closed || 0])));
@@ -231,7 +232,7 @@
   // 一件只剩摘要、没有逐轮经过时，写一句为什么
   function gapText() {
     const got = pickedState?.data;
-    if (got === undefined) return U.waitWord;
+    if (got === undefined) return U.waitLine();
     const why = U.fieldText(got?.gap || got?.coverage?.gap || '', viewer).trim();
     return why ? `没有逐轮经过：${esc(why)}` : '账本只留了这一件的摘要，逐轮经过没有记下来。';
   }
@@ -299,8 +300,8 @@
     const it = { ...summary, ...fresh };
     const offlineGap = pickedState?.offlineMissing && (viewer === 'owner' ? '离线时没存这件的详情' : '');
     if (!it.id) return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2></div><p class="tp-empty">${!picked ? '点左边或上面任一件，这里看它的经过。'
-      : pickedState?.pending ? U.waitWord : pickedState?.notFound ? '这件不在账上了，可能已经并进别的一件。'
-      : pickedState?.offlineMissing ? offlineGap : `<button type="button" class="lg-more" data-pick="${esc(picked)}">${retry}</button>`}</p></section>`;
+      : pickedState?.pending ? U.waitLine(pickedState?.readFailed ? U.againWord : U.waitWord, '', pickedState.nextAt) : pickedState?.notFound ? '这件不在账上了，可能已经并进别的一件。'
+      : pickedState?.offlineMissing ? offlineGap : `<button type="button" class="lg-more" data-pick="${esc(picked)}">${retry(pickedState)}</button>`}</p></section>`;
     const events = list(pickedState?.data?.history).length ? list(pickedState.data.history) : list(d.history).filter(r => (r.issue || r.id) === (it.issue || it.id));
     const sorted = [...events].sort((a, b) => (stamp(a.at) || 0) - (stamp(b.at) || 0));
     const groups = merge(sorted);
@@ -335,8 +336,8 @@
     }).join('');
     const next = nextOf(it), oldAt = when(pickedState?.shownAt);
     const note = oldAt && (pickedState?.pending || pickedState?.failed) ? readingNote(pickedState.shownAt)
-      : pickedState?.pending ? U.waitWord : pickedState?.offlineMissing ? offlineGap : pickedState?.failed
-        ? `<button type="button" class="lg-more" data-pick="${esc(picked)}">${retry}</button>` : lines ? '' : gapText();
+      : pickedState?.pending ? U.waitLine(pickedState?.readFailed ? U.againWord : U.waitWord, '', pickedState.nextAt) : pickedState?.offlineMissing ? offlineGap : pickedState?.failed
+        ? `<button type="button" class="lg-more" data-pick="${esc(picked)}">${retry(pickedState)}</button>` : lines ? '' : gapText();
     const related = [it.task_name && `自动任务「${F(it.task_name)}」`, it.conversation_title && `对话「${F(it.conversation_title)}」`, it.project_name && `项目「${F(it.project_name)}」`].filter(Boolean).join(' · ');
     const chips = [it.state === 'working' && '正在办', it.repeat && (known(it.broken_30d) ? `近 ${int(repeatDays(d))} 天坏了 ${int(it.broken_30d)} 次` : it.reopen_count > 0 && `又出现过 ${int(it.reopen_count)} 次`), known(it.check_count) && `看过 ${int(it.check_count)} 次`, !it.settled && known(it.check_count) && maxChecks(it), it.done_when && `算完：${F(it.done_when, '怎么算完')}`].filter(Boolean);
     return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2>${link('/live/issue/?id=' + encodeURIComponent(it.id), '完整经过 ›')}</div>
@@ -408,8 +409,8 @@
       return `<li>${tag}<span>${link(it.href || (it.id ? `/live/issue/?id=${encodeURIComponent(it.id)}` : ''), F(titleOf(it), '事项标题'))}${vtag(it, ['$', 'title', 'plain_title'], '这件事的说法')}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
     };
     return `<section class="tp-panel lg-done lg-view" id="view"><div class="tp-panel__head"><h2>${VIEW[view]} ${int(total)} 件${view === 'due' ? '<small>过期的排最前</small>' : ''}</h2>
-        <span class="tp-asof">${since ? `新账从 ${esc(day(since))} ${esc(T.clock(since))} 起算` : '新账正在重算'} · ${link('/live/ledger/', '看全部账本 ›')}</span></div>
-      <ul class="lg-settled">${rows.map(row).join('') || `<li class="tp-empty">${!since ? '新账算好了这里列出来。' : d.view === view ? '这一类现在一件都没有。' : '这份清单后台还没给。'}</li>`}</ul>
+        <span class="tp-asof">${since ? `新账从 ${esc(day(since))} ${esc(T.clock(since))} 起算` : U.waitCell(U.waitWord, '新账')} · ${link('/live/ledger/', '看全部账本 ›')}</span></div>
+      <ul class="lg-settled">${rows.map(row).join('') || `<li class="tp-empty">${!since ? '新账算好了这里列出来。' : d.view === view ? '这一类现在一件都没有。' : U.waitMissingHtml(state?.nextAt, '清单待补读数', state?.readFailed)}</li>`}</ul>
       <div class="lg-done__foot">${next ? `<button type="button" class="lg-more" data-viewmore${viewBusy ? ' disabled' : ''}>${viewBusy ? U.busyHtml() : '再读 50 件 ›'}</button>` : ''}<span class="tp-small">已列出 ${int(rows.length)} 件，共 ${int(total)} 件</span></div></section>`;
   }
   async function readViewMore() {
@@ -463,7 +464,7 @@
     const retrying = !withdrawn && Boolean(s?.again);
     pickedState = s?.data?.item?.id === id && T.viewerOf(s) === audience && !withdrawn
       ? { data: s.data, shownAt: s.data.at || s.shownAt || s.meta?.at, pending: retrying } : { ...(withdrawn ? null : previous), pending: retrying, failed: !retrying,
-        notFound: s?.meta?.status === 404, offlineMissing: s?.phase === 'gone' && !(s.meta?.status >= 400 && s.meta?.status < 500) };
+        nextAt: s?.nextAt, readFailed: s?.readFailed, notFound: s?.meta?.status === 404, offlineMissing: s?.phase === 'gone' && !(s.meta?.status >= 400 && s.meta?.status < 500) };
     draw();
     if (retrying) s.again.then(() => { if (pickedRead === read) pick(id, true); });
   }

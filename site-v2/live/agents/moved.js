@@ -88,7 +88,7 @@
       const n = v?.[h.id], later = start && starts[h.id] && starts[h.id] > start ? `${md(starts[h.id])} 起才有记录` : '';
       const notes = [known(n) && n === 0 && last[h.id] && lastText(last[h.id]), later].filter(Boolean).join(' · ');
       return `<li><button type="button" class="ag-fam${tone(h.id)}" data-pick="${h.id}" data-host="${h.id}" aria-pressed="${only === h.id}" style="--host:${h.color}">
-        <span class="ag-fam__name"><i class="tp-swatch"></i>${h.name}</span><span class="ag-fam__num">${known(n) ? `${lower[h.id] ? '至少 ' : ''}${int(n)} ${unit}` : '统计暂缺'}${notes ? `<small>${esc(notes)}</small>` : ''}</span></button></li>`;
+        <span class="ag-fam__name"><i class="tp-swatch"></i>${h.name}</span><span class="ag-fam__num">${known(n) ? `${lower[h.id] ? '至少 ' : ''}${int(n)} ${unit}` : esc(missingText())}${notes ? `<small>${esc(notes)}</small>` : ''}</span></button></li>`;
     }).join('')}</ul>`;
   }
   function stackCols(key, days, all, unit) {
@@ -160,6 +160,7 @@
       <p class="tp-small ag-mnote">按原话存档里${you()}发给每家的消息算，一条算一句，北京时间零点分天。${days.length && w.start && days[0].date > w.start ? `按天的柱子从 ${esc(md(days[0].date))} 起，更早的只算在合计里。` : ''}${t.gaps.length ? `${esc(t.gaps.join('、'))} 有几个月的档案缺了或读不了，这几家写的是至少。` : ''}</p></section>`;
   }
   // —— 二、三家常用的技能 ——
+  let missingText = () => U.waitMissing();
   function skillSection(s, summaryAt, stale) {
     const key = 'skills', p = period[key], w = s.win[p], f = only;
     const every = f ? (w.own[f] || []) : [...w.rows.values()].sort((a, b) => sum(b.v, HOSTS) - sum(a.v, HOSTS)).map(r => r.name);
@@ -194,13 +195,13 @@
     return `<section class="tp-panel ag-moved" id="skills-used">${head(key, '三家常用的技能', s.win.all.start, reading)}
       ${chips()}
       ${rows.length ? bars(rows, hs, s, w)
-        : `<p class="tp-empty">${missing.length === hs.length ? U.waitText('这段时间的技能统计暂缺，' + U.againWord, { block: true }) : '这段时间没记到用过技能。'}</p>`}${never}${more}
+        : `<p class="tp-empty">${missing.length === hs.length ? esc(missingText('这段时间的技能统计')) : '这段时间没记到用过技能。'}</p>`}${never}${more}
       <div class="ag-mfoot"><p class="tp-small">${notes.length ? `${esc(notes.join('；')).replace(/\d{2}-\d{2} 起才有记录|没算进来/g, '<span class="ag-keep">$&</span>')}。` : ''}</p>${T.link(s.href, '全部技能 ›')}</div></section>`;
   }
   window.AgentsMoved = {
     html(d, kind, opts = {}) {
       if (viewer !== kind) lastRefresh = undefined;
-      viewer = kind; only = opts.only || null; chips = opts.chips || (() => ''); if (opts.asof) asof = opts.asof;
+      viewer = kind; only = opts.only || null; chips = opts.chips || (() => ''); missingText = opts.missing || (() => U.waitMissing()); if (opts.asof) asof = opts.asof;
       return [d.message_stats && talkSection(talkModel(d.message_stats), d.at), d.skill_stats && skillSection(skillModel(d.skill_stats), d.at, opts.stale)].filter(Boolean).join('');
     },
     click(target) {

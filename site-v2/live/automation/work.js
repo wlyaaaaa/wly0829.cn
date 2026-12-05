@@ -51,7 +51,7 @@
     if (!iso) return '';
     return bjDay(iso) === bjDay(instant(state?.now) || new Date().toISOString()) ? U.time(iso) : `${U.date(iso)} ${U.time(iso)}`;
   };
-  const total = n => Number.isInteger(n) && n >= 0 ? n : '—';
+  const total = n => Number.isInteger(n) && n >= 0 ? n : null;
   const span = seconds => Number.isFinite(seconds) && seconds >= 0 ? U.minutes(seconds / 60) : '';
   const lamp = (data, small = true) => U.status(data, { small }).lamp;
   const pill = (text, tone) => text ? `<span class="aw-pill" data-tone="${esc(tone)}">${esc(text)}</span>` : '';
@@ -81,8 +81,8 @@
   const empty = text => `<p class="aw-empty">${text}</p>`;
   // 数字格按意思分底色，0 用灰字。
   const stats = values => `<dl class="automation-stats aw-stats">${values.map(([label, count, tone, id]) => {
-    const n = total(count), zero = n === 0 || n === '—';
-    return `<div data-tone="${zero ? 'zero' : tone}"><dt>${id ? `<a href="#${id}">${label}</a>` : label}</dt><dd>${n}</dd></div>`;
+    const n = total(count), zero = n === 0 || n == null;
+    return `<div data-tone="${zero ? 'zero' : tone}"><dt>${id ? `<a href="#${id}">${label}</a>` : label}</dt><dd>${n ?? (state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed))}</dd></div>`;
   }).join('')}</dl>`;
   const hero = '/live/img/automation-hero.webp', tea = '/live/automation/art-tea.webp';
   const dossier = '/live/automation/art-work.webp';
@@ -200,7 +200,7 @@
     const average = fixed.length ? fixed.reduce((sum, row) => sum + (Date.parse(row.outcome_at) - Date.parse(row.first_at)) / 1000, 0) / fixed.length : null;
     const max = Math.max(1, ...days);
     const cols = [['新进', r.new], ['修好', r.fixed], ['没修好', r.not_fixed], ['定了不修', r.wont_fix], ['暂时不修', r.deferred], [`转给${own()}`, r.to_owner]];
-    return `<div class="aw-results"><dl>${cols.map(([label, n]) => `<div${n ? '' : ' class="is-zero"'}><dt>${label}</dt><dd>${total(n)}</dd></div>`).join('')}</dl>
+    return `<div class="aw-results"><dl>${cols.map(([label, n]) => `<div${n ? '' : ' class="is-zero"'}><dt>${label}</dt><dd>${total(n) ?? (state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed))}</dd></div>`).join('')}</dl>
       <span class="aw-day-bars" title="近 7 天每天新进的件数" aria-hidden="true">${days.map(n => `<span style="--aw-bar:${Math.max(3, 46 * n / max)}px"></span>`).join('')}</span></div>
       <p class="aw-results__avg">${average != null ? `平均发现到修好 ${span(average)}（${fixed.length} 件）` : '近 7 天还没有修好的，算不出平均修好时长'}</p>`;
   }
@@ -406,14 +406,14 @@
       const loading = !data && (!state || P.retrying(state) || ['idle', 'wait', 'slow'].includes(state?.phase));
       const missing = state?.meta?.status === 404 ? state.meta.withdrawn ? (work ? '没有找到这件活' : '没有找到这一类') : '这件活或这一类暂时打不开' : '';
       const text = missing || state?.text || U.waitWord;
-      const waiting = loading || U.isWait(text);
+      const waiting = !state?.offline && (loading || U.isWait(text));
       const name = type === 'improvements' ? '主动改进清单' : '自动任务清单';
       if (waiting && state?.readFailed && P.retrying(state) && Date.parse(state.nextAt) > Date.now()) {
         root.innerHTML = '<div class="glass aw-load"></div>';
         queueRead = U.reading(root.firstElementChild, { name, ghost: U.ghost.card(1, name) });
         queueRead.set({ ...state, phase: 'retry' });
         queueWaitExpiry = setTimeout(paint, Math.max(0, Date.parse(state.nextAt) - Date.now()) + 24);
-      } else root.innerHTML = `<p class="glass aw-load">${waiting ? U.waitCell(state?.readFailed || text === U.againWord ? U.againWord : U.waitWord, name) : field(text)}</p>`;
+      } else root.innerHTML = `<p class="glass aw-load">${waiting ? U.waitLine(state?.readFailed || text === U.againWord ? U.againWord : U.waitWord, name, state?.nextAt) : data?.q === 'warming' ? U.waitLine(U.waitWord, name) : missing || state?.offline || state?.publicPaused ? field(text) : U.waitMissingHtml(state?.nextAt, U.isWait(text) ? '' : text, state?.readFailed)}</p>`;
       return;
     }
     audience = state.meta?.viewer?.kind || data.audience || 'public';
@@ -425,7 +425,7 @@
     const kind = category && list(data.categories).find(row => row.id === type);
     if (category && !kind) {
       delete root._html;
-      root.innerHTML = '<p class="glass aw-load">这件活或这一类暂时打不开</p>';
+      root.innerHTML = `<p class="glass aw-load">${state.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state.nextAt, '', state.readFailed)}</p>`;
       return;
     }
     const old = when(P.staleAt(state));

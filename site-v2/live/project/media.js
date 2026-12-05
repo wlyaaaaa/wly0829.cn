@@ -20,8 +20,9 @@
     return Array.from(scopeWords.segment(part), ({ segment, isWordLike }) =>
       isWordLike && /^[\u3400-\u9fff]{2,}$/.test(segment) ? keepScopeWord(segment) : esc(segment)).join('');
   }).join('');
-  const num = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : '—';
-  const gb = (n, digits = 2) => Number.isFinite(n) ? `${n.toFixed(digits)} GB` : '—';
+  const missingText = () => window.ProjectAdditions.missing();
+  const num = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : missingText();
+  const gb = (n, digits = 2) => Number.isFinite(n) ? `${n.toFixed(digits)} GB` : missingText();
   const beijingYear = (at = Date.now()) => new Date(new Date(at).getTime() + 8 * 3600000).getUTCFullYear();
   const day = (at, year = false) => {
     if (!at || !Number.isFinite(Date.parse(at))) return '';
@@ -29,7 +30,7 @@
     const [y, m, d] = date.split('-').map(Number);
     return `${year ? `${y}年` : ''}${m}月${d}日`;
   };
-  const missing = '<p class="pj-note media-missing">待补读数</p>';
+  const missing = () => '<p class="pj-note media-missing">' + esc(missingText()) + '</p>';
   const cutoff = (m, includePastYear = false, subject = '') => {
     const at = m?.source_at || m?.at;
     const date = day(at, includePastYear && beijingYear(at) !== beijingYear());
@@ -82,7 +83,7 @@
       const cellsHtml = cells.map((cell, i) => {
         const n = row === 3 ? all(cell) : cell[kind] || 0;
         const heat = n ? 7 + 69 * Math.sqrt(n / peak) : 0;
-        return `<td${i === width ? ' class="media-undated"' : ` style="--heat:${heat}%"`}${n >= 1000 ? ' data-wide-count' : ''}>${y ? num(n) : '—'}</td>`;
+        return `<td${i === width ? ' class="media-undated"' : ` style="--heat:${heat}%"`}${n >= 1000 ? ' data-wide-count' : ''}>${y ? num(n) : missingText()}</td>`;
       }).join('');
       return `<tr><th scope="row"><div class="media-type">${icon(kind)}<span>${label}</span> <strong>${num(counts[row])} <small>${['张', '个', '段', '件'][row]}</small></strong></div><div class="media-type-sub">${segments([sizes[row], ...subtitles[row]])}</div></th>${cellsHtml}</tr>`;
     }).join('');
@@ -92,7 +93,7 @@
       const item = m[key];
       if (!item) return '';
       const label = esc(item.label);
-      if (item.value == null) return `<p>${label} · ${esc(item.unknown_text || item.scope || '待补读数')}</p>`;
+      if (item.value == null) return `<p>${label} · ${esc(window.ProjectAdditions.missing(U.fieldText(item.unknown_text || item.scope)))}</p>`;
       if (key === 'audio_locatable' && Number.isFinite(recordings)) {
         return `<p>${label} · <strong class="media-compact">${num(recordings)} 段里 ${num(item.value)} 段</strong><small class="media-reading-note">${scopeHtml('只算转写里带每句话时间的录音。')}</small>${cutoff(item, true)}</p>`;
       }
@@ -101,14 +102,14 @@
       return `<p>${label} · <strong class="media-compact">${num(item.value)}${unit ? ` ${esc(unit)}` : ''}</strong>${scope ? `<br>${scopeHtml(scope)}` : ''}${cutoff(item, true)}</p>`;
     }).join('');
     return `<table class="media-years"><colgroup><col class="media-type-col"><col span="${width + 1}"></colgroup><thead><tr><td></td>${years.map(year => `<th scope="col">${year}</th>`).join('')}<th scope="col" class="media-undated">没日期</th></tr></thead><tbody>${rows}</tbody></table>
-      ${!y || !typesRead || !capacity ? missing : ''}${gaps.length ? `<p class="media-gaps">还缺：${gaps.join(' · ')}</p>` : ''}
+      ${!y || !typesRead || !capacity ? missing() : ''}${gaps.length ? `<p class="media-gaps">还缺：${gaps.join(' · ')}</p>` : ''}
       <div class="media-foot media-archive-foot"><div>${extra ? `<details class="media-pop"><summary class="more">说明 <span class="more__chev">›</span></summary><div class="media-extra">${extra}</div></details>` : ''}<span>${range}</span></div>${nav('year', y && start > oldest, yearPage > 0)}${cutoff(m.yearly?.at ? m.yearly : m.total)}</div>`;
   }
 
   const bar = (items, total) => `<div class="media-bar" aria-hidden="true">${items.map(([value, ink]) => `<i style="width:${total ? value / total * 100 : 0}%;--segment:${ink}"></i>`).join('')}</div>`;
   function categories(m, viewer) {
     const values = m.categories?.value, legacy = m.legacy_counts?.value;
-    if (!values) return missing + cutoff(m.categories);
+    if (!values) return missing() + cutoff(m.categories);
     const old = legacy ? `音频 ${num(legacy.audio)} · 录音 ${num(legacy.recordings)} · 视频 ${num(legacy.video)}` : '';
     const privateCount = m.private_category;
     const ranked = [...Object.entries(values).filter(([, n]) => Number.isFinite(n)), ['精选', m.featured?.value], ['旧标签', m.other?.value], ['private_category', privateCount?.value]]
@@ -133,9 +134,9 @@
     const amount = (n, size) => `<strong>${num(n)} 件 · ${gb(size)}</strong>`;
     const percent = value => phone ? (100 * value / phone).toFixed(1) : '0.0';
     const phoneTypes = p && kinds.slice(0, 2).map(type => `${types[type]} ${num(p[type])}`).join(' · ');
-    return `<div class="media-copy-wrap"><div class="media-copy"><b>带在手机上</b>${phone == null ? missing : amount(phone, m.phone_gb?.value)}
+    return `<div class="media-copy-wrap"><div class="media-copy"><b>带在手机上</b>${phone == null ? missing() : amount(phone, m.phone_gb?.value)}
       ${p ? `<span>电脑选好放手机的：${phoneTypes}</span>${bar([[p.image, inks[1]], [p.video, inks[3]]], phone)}<div class="media-copy-key">${kinds.slice(0, 2).map((type, i) => `<span><i style="--segment:${inks[i ? 3 : 1]}"></i>${types[type]} ${num(p[type])} 件（${percent(p[type])}%）</span>`).join('')}</div>` : ''}</div>
-      <div class="media-copy"><b>${icon('cloud')} Google 相册</b>${cloud ? `${amount(cloud.count, cloud.bytes / 2 ** 30)}<span>传到 Google 相册的照片和视频</span>` : missing}</div></div>
+      <div class="media-copy"><b>${icon('cloud')} Google 相册</b>${cloud ? `${amount(cloud.count, cloud.bytes / 2 ** 30)}<span>传到 Google 相册的照片和视频</span>` : missing()}</div></div>
       <div class="media-foot">${cutoff(m.phone, false, '手机')}${cutoff(m.google_photos, false, 'Google 相册')}</div>`;
   }
 
@@ -156,7 +157,7 @@
       }).join('')}</ul></details>`;
     }).join('');
     const count = d.artifacts?.count;
-    return `<div class="media-recent-list">${html || missing}</div><div class="media-foot">${nav('recent', days.length > start + perPage, recentPage > 0)}${count != null ? `<a class="more" href="#artifacts">全部 ${num(count)} 份 ›</a>` : ''}${cutoff(m.recent_days)}</div>`;
+    return `<div class="media-recent-list">${html || missing()}</div><div class="media-foot">${nav('recent', days.length > start + perPage, recentPage > 0)}${count != null ? `<a class="more" href="#artifacts">全部 ${num(count)} 份 ›</a>` : ''}${cutoff(m.recent_days)}</div>`;
   }
 
   function board(d, viewer, graphBlock, element) {

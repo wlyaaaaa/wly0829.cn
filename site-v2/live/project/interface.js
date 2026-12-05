@@ -9,7 +9,8 @@ function showImage(image, url, failed = null, retrying) {
 
 export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize, foldRest = false, foldLabel = '', headingIcon, figureHosts } = {}) {
   const unavailable = () => {
-    const note = Object.assign(document.createElement('p'), { className: 'pj-note', textContent: '待补读数' });
+    const note = Object.assign(document.createElement('p'), { className: 'pj-note' });
+    note.innerHTML = window.LiveUI.waitMissingHtml(null, '', true);
     if (embedded) host.append(note);
     else host.after(note);
   };
@@ -80,7 +81,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
     hint.hidden = !scrollable || frame.scrollHeight <= frame.clientHeight;
   }
   full.addEventListener('load', showReady);
-  function imageFailed() { status.textContent = '待补读数'; }
+  function imageFailed() { status.innerHTML = window.LiveUI.waitMissingHtml(null, '', true); }
   function show(index) {
     const [, original, label] = shots[index];
     selected = index;

@@ -23,12 +23,9 @@
 }
 .page--auth:not(.live-off) .cell__glass { min-height: 184px; }
 .page--auth:not(.live-off) .cell__acts { margin-top: 0; padding-top: 14px; }
-/* 读的时候状态行里已经放了共用细条（live-wait.js），这一根只在没有共用细条时补上（断线、没载到 live-wait.js），一格只留一根。 */
-.cell__state[data-wait]:not(:has(.wait))::after { content: ''; display: inline-block; vertical-align: middle; width: 52px; height: 3px; margin-inline-start: 9px;
-  border-radius: 999px; background: linear-gradient(90deg, #e3e0d8 35%, #00a650 52%, #e3e0d8 70%); background-size: 260% 100%;
-  animation: auth-read-glide 1.7s ease-in-out infinite alternate; }
-.cell__state[data-wait="offline"]::after { margin-inline-start: 0; background: #aaa59a; }
-@keyframes auth-read-glide { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* 断线说明只在页顶写，没留存状态的一格仍只摆原先那根灰细条。 */
+.cell__state[data-wait="offline"] .wait__track { width: 52px; background: #aaa59a; }
+.cell__state[data-wait="offline"] .wait__track > i { display: none; }
 </style>
 </head>
 <body class="page page--auth">

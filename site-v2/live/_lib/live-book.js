@@ -126,7 +126,7 @@
       const list = lists[p.id] || [];
       if (!list.length && !wait[p.id]) return '';
       const items = list.length ? list.map(r => `<span class="book-pick__item"><span class="book-pick__name" title="${r.title ?? ''}">${r.title ?? ''}</span><span class="book-pick__val">${p.value ? p.value(r) : r.cells?.[p.cell] ?? ''}</span></span>`).join('')
-        : `<span class="book-pick__none">${p.empty || UI().collectionText?.() || ''}</span>`;
+        : `<span class="book-pick__none">${p.empty || UI().waitMissingHtml?.(undefined) || ''}</span>`;
       const sub = typeof p.sub === 'function' ? p.sub(list.length) : p.sub || '';
       return `<button type="button" class="book-pick" data-pick="${esc(p.id)}" data-tone="${esc(p.tone || 'green')}"${list.length ? '' : ' disabled'} data-mo-press><span class="book-pick__head">${ICON[p.icon] || ''}<b>${esc(p.title)}</b>${sub ? `<span class="book-pick__sub">${esc(sub)}</span>` : ''}${ICON.next}</span><span class="book-pick__list">${items}</span></button>`;
     }).join('');
@@ -164,7 +164,7 @@
       const rowsNow = () => [...el.pages.querySelectorAll('tbody > .book-row')];
       const before = rowsNow(), had = new Set(before.map(tr => tr.dataset.key));
       if ((kind === 'data' || kind === 'group') && state.drawn) UI().html(el.pages, html, kind === 'data');
-      else { el.pages.innerHTML = html; el.pages._html = html; }
+      else { el.pages.innerHTML = window.LiveWait.againMarksHtml(html); el.pages._html = html; }
       // 局部更新不改 aria-expanded（共用件的约定），这里照状态对一遍
       el.pages.querySelectorAll('[data-book-group]').forEach(b => b.setAttribute('aria-expanded', String(state.openGroups.has(b.dataset.bookGroup))));
       el.pages.querySelectorAll('tr.book-row [data-book-open]').forEach(b => b.setAttribute('aria-expanded', String(state.open.has(b.closest('tr').dataset.key))));
@@ -178,9 +178,10 @@
       }
       state.drawn = true;
       if (el.picks) UI().html(el.picks, picksHtml(lists, o.picks, wait));
-      el.caption.hidden = !state.caption; el.caption.innerHTML = state.caption || '';
+      el.caption.hidden = !state.caption; UI().html(el.caption, state.caption, false);
       const label = state.groups ? '' : moreLabel(list.length - shown.length, state.hasNext, o.page, state.query);
-      el.foot.hidden = !label; el.more.querySelector('.book-more__t').textContent = state.busy ? '正在读…' : label || '再看';
+      el.foot.hidden = !label;
+      if (!state.busy) el.more.querySelector('.book-more__t').textContent = label || '再看';
       el.found.textContent = state.query.trim() && list.length ? `找到 ${list.length} 项` : '';
     }
     function set(rows, info = {}) {
@@ -249,10 +250,8 @@
       if (state.busy) return;
       const left = arrange(state.rows, { query: state.query }).length - state.shown;
       if (left <= 0 && state.hasNext && o.more) {
-        state.busy = true; el.more.disabled = true;
-        const text = el.more.querySelector('.book-more__t'), label = text.textContent;
-        text.textContent = '正在读…';
-        try { await o.more(); } finally { state.busy = false; el.more.disabled = false; text.textContent = label; }
+        state.busy = true; UI().waitBusy(el.more, true);
+        try { await o.more(); } finally { state.busy = false; UI().waitBusy(el.more, false); }
       }
       state.shown += o.page;
       draw('more');

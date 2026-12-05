@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const U = window.LiveUI, L = window.LiveLight, D = window.LiveDataViz, $ = id => document.getElementById(id), { esc, sp } = U;
-  let disconnected = false;
+  let disconnected = false, nextAt = null, failedRead = false;
   const offline = () => U.offline?.() ?? disconnected, missing = (name = '备份') => offline() ? '这块没存下来，连上后补上。' : `${name}暂时读不到`;
   const updating = '备份总表正在更新访客版，稍后自动补上。';
   const inventoryUnknown = d => !d?.sets?.length && d?.summary?.sets == null && (!d?.summary || d.summary.q === 'unknown');
@@ -94,26 +94,26 @@
     '副本(?:内容)?日期|原件记录日期|本机原件|恢复点(?:清单)?|恢复集(?:发布)?|保留旧副本|镜像|未?备入|删除|整组|回退|受管(?:源树|文件)?|份数|照片或视频待传|或视频|待传',
     '上次(?:确认|核对|仍有)|已确认|没核实|(?:本次)?没读到|读到记录|未登记|不适用|没有(?:副本|记录)?|有(?:原件|副本)|(?:备份|上传|读取)失败|(?:大)?部分成功',
   ].join('|') + ')');
-  const tableText = value => String(value ?? '').split(tableUnits)
+  const tableText = value => window.LiveWait.hasAgainMark(value) ? esc(value) : String(value ?? '').split(tableUnits)
     .map((part, i) => i % 2 ? tableUnit(part) : tableProse(part)).join('');
   const wrapSummary = html => html.replace(/ · (?![^<]*>)/g, '&nbsp;· ');
   const cutoffParts = note => note.split(' · ').filter(text => !U.isReadingCutoff(text));
   const points = (d, id) => (d.restore || []).filter(r => r.set === id).flatMap(r => (r.points || []).map(pt => ({ ...pt, kind: r.kind })));
-  const noRestoreList = '未登记恢复点清单', restoreListFailed = '恢复点清单更新失败';
+  const noRestoreList = '未登记恢复点清单', restoreListFailed = () => offline() ? '这块没存下来，连上后补上。' : U.waitMissing(nextAt, '恢复点清单更新失败', true);
   const restoreText = (d, s) => {
     const coverage = s?.restore_summary, group = d.restore?.find(r => r.set === s?.id);
     if (coverage?.count != null && coverage.q !== 'unknown') return coverage.count === 0 && !coverage.lower_bound && !D.partial(coverage, 'count')
       ? coverage.q === 'stale' ? '上次清单没有恢复点' : '没有恢复点' : `恢复点 ${D.count(coverage, 'count')} 个`;
     if (coverage?.reason) return ({
-      '这次没有读到恢复点清单': restoreListFailed,
-      '这次没读到备份数据': restoreListFailed,
+      '这次没有读到恢复点清单': restoreListFailed(),
+      '这次没读到备份数据': restoreListFailed(),
       '这类备份没有登记恢复点清单': noRestoreList,
     })[coverage.reason] || coverage.reason;
     const missingRestore = (s || d).missing?.restore;
     const code = missingRestore?.reason_code ?? missingRestore;
     if (code === 'not_applicable' || s?.restore?.applicable === false) return '不适用';
     if (code === 'not_recorded') return noRestoreList;
-    if (code === 'read_failed' || group?.read_error || !Array.isArray(d.restore) && d.read_error) return restoreListFailed;
+    if (code === 'read_failed' || group?.read_error || !Array.isArray(d.restore) && d.read_error) return restoreListFailed();
     if (group?.points?.length === 0 && !['partial', 'unknown'].includes(group.q)) return group.q === 'stale' ? '上次清单没有恢复点' : '没有恢复点';
     if (Array.isArray(d.restore) && !group && !D.partial(d, 'restore')) return noRestoreList;
     return '恢复点清单待核对';
@@ -361,7 +361,7 @@
     const partial = d.partial?.filter(key => !['g_latest_at', 'h_latest_at'].includes(key) && !(retained && key === 'source'));
     const dataForLamp = { ...d, attention_count: 0, gray_count: retained ? 0 : d.gray_count, partial };
     const state = U.status(dataForLamp);
-    headline = total == null ? U.collectionText('资料总数', supplied, null, 'sets') : `${number('sets', total)} 类资料`;
+    headline = total == null ? offline() ? U.collectionText('资料总数', supplied, null, 'sets') : U.waitMissing(nextAt, U.fieldText(supplied.gap, viewer), failedRead) : `${number('sets', total)} 类资料`;
     U.html($('head'), state.lamp + U.head(headline, { lamp: false }));
     const legacyCategories = !d.columns && fullList && ['ready', 'waiting', 'gaps', 'unknown', 'local_only', 'single'].reduce((n, key) => Number.isFinite(supplied[key]) ? n + supplied[key] : NaN, 0) === total;
     // “在等”按类数；同一屏云端格按文件写“在等 N 个文件”。有文件在等时不再写“0 类在等”，免得一处说 0、一处说 36。
@@ -375,7 +375,7 @@
       ['single', legacyCategories && supplied.single || null, '只有一份'],
     ].filter(([key, n]) => n != null && !(key === 'waiting' && n === 0 && filesWaiting)).map(([key, n, label]) => key === 'unknown' && n > 0 && !D.partial(supplied, key)
       ? `${n} 类尚未证实` : `${number(key, n)} 类${label}`).join(' · ');
-    const totals = D.backupTotals(sets.map(s => ({ ...s, name: U.fieldText?.(s.name, viewer) ?? sp(s.name) })), supplied), drive = totals.drive;
+    const totals = D.backupTotals(sets.map(s => ({ ...s, name: U.fieldText?.(s.name, viewer) ?? sp(s.name) })), supplied, nextAt), drive = totals.drive;
     const local = Object.hasOwn(supplied, 'local_only') ? supplied : { local_only: fromRows('local_copy_no_cloud'), q: unknown > 0 ? 'partial' : 'ok' };
     const notices = d.read_error === true ? cutoffParts(state.note) : [state.note];
     const stateNote = [...notices, d.attention_count > 0 && `${esc(d.attention_count)} 类亮红灯或黄灯`].filter(Boolean).join(' · ');
@@ -410,7 +410,7 @@
       const latestCopy = hCopies.map(s => Date.parse(s.h.content_at)).filter(Number.isFinite).sort((a, b) => b - a)[0];
       const hText = hRunAt ? `上一轮 ${stamp(hRunAt).trim()} 收完` : latestCopy ? `已核对的副本内容日期 ${stamp(latestCopy).trim()}` : '';
       // 卡片标题写明这格只算哪一处、按什么计：H 盘按资料类，Drive 按文件（M1636）
-      cards.push(card('H 盘（按资料类计）', hText ? big(hText, true) : '', groups));
+      cards.push(card('H 盘（按资料类计）', hText ? big(hText, true) : groups || offline() ? '' : `<small>${U.waitMissingHtml(nextAt, '', failedRead)}</small>`, groups));
     }
     const pending = waiting(drive), readError = d.read_error === true;
     if (!offline() || drive.sent != null || drive.total != null) {
@@ -425,8 +425,8 @@
       cards.push(card(driveScope ? `Drive（${driveScope}）` : 'Drive', known ? `<b class="drive-numbers">已传${/^至少 /.test(pair) ? '' : ' '}${pairText}</b>` : `<small>${pairText}</small>`,
         `${drive.q === 'partial' ? '' : D.progress(drive.sent, drive.total)}<small>${counts.filter(Boolean).map(text => `<span class="drive-count">${esc(text)}</span>`).join(' · ')}</small>${readError ? '' : gap(drive, true)}`, 'backup-drive'));
     }
-    if (!offline() || local.local_only != null) cards.push(card('有本地副本，整类没传云端', big(local.local_only == null ? U.collectionText() : (local.local_only === 0 && D.partial(local, 'local_only') ? '已读范围内 0' : D.count(local, 'local_only')) + ' 类', local.local_only != null), unknown ? '' : gap(local)));
-    U.html($('backup-summary'), cards.join('') || `<p class="pj-note">${missing()}</p>`);
+    if (!offline() || local.local_only != null) cards.push(card('有本地副本，整类没传云端', local.local_only == null ? `<small>${U.waitMissingHtml(nextAt, U.fieldText(local.gap, viewer), failedRead)}</small>` : big((local.local_only === 0 && D.partial(local, 'local_only') ? '已读范围内 0' : D.count(local, 'local_only')) + ' 类', true), unknown ? '' : gap(local)));
+    U.html($('backup-summary'), cards.join('') || `<p class="pj-note">${offline() ? esc(missing()) : U.waitMissingHtml(nextAt, '', failedRead)}</p>`);
     return new Set(hCopies.map(s => s.id));
   }
   function render(d, revoked = false, paused = false) {
@@ -434,12 +434,12 @@
     hero.toggleAttribute('data-publication-revoked', unavailable && revoked);
     if (unavailable) {
       restoreRows = [];
-      headline = revoked ? updating : missing();
+      headline = revoked ? updating : offline() || paused ? missing() : U.waitMissing(nextAt, U.fieldText(d?.gap, viewer), failedRead || d?.read_error);
       const title = U.head(headline, { lamp: false });
       const status = U.status(d);
       U.html($('head'), status.lamp + (revoked ? title.replace(/(备份总表正在更新|访客版，|稍后自动补上。)/g, '<span class="backup-phrase">$&</span>') : title));
       U.html($('note'), wrapSummary(status.note)); $('note').hidden = !status.note; L.tone(hero, d);
-      if (offline() || revoked || paused) homeRead.done(false); else homeRead.set({ phase: 'none', data: null });
+      homeRead.done(false);
       U.html($('coverage'), '', false);
       if (revoked || paused) {
         cells.clear();
@@ -515,11 +515,12 @@
   window.Live.watch('backups', null, { phase(s) { if (s.data == null && !s.meta?.publicationRevoked) { homeRead.set(s); detailReads.forEach(r => r.set(s)); } },
     data(d, meta) {
       const publicNow = viewer !== 'public' && meta.viewer.kind === 'public';
-      viewer = meta.viewer.kind;
+      if (viewer === meta.viewer.kind && !meta.withdrawn && !meta.publicationRevoked && data && !inventoryUnknown(data) && inventoryUnknown(d) && !d?.restore?.length) return;
+      viewer = meta.viewer.kind; nextAt = meta.nextAt; failedRead = meta.readFailed;
       if (publicNow) for (const id of ['sets', 'rest', 'points']) $(id).replaceChildren();
       if (data && !publicNow) U.anchor(() => render(d, meta.publicationRevoked)); else render(d, meta.publicationRevoked);
       if (d) detailReads.forEach(r => r.done());
-    }, link(s) { const changed = disconnected !== s.offline; disconnected = s.offline; bar?.set(s); L.offline(s.offline);
+    }, link(s) { const changed = disconnected !== s.offline; nextAt = s.nextAt; failedRead = s.readFailed; disconnected = s.offline; bar?.set(s); L.offline(s.offline);
       if (s.publicPaused) render(null, false, true);
       else if (s.data == null && (!s.offline && [404, 503].includes(s.meta?.status) || s.phase === 'none')) { detailReads.forEach(r => r.set(s)); render(null, s.meta?.publicationRevoked); }
       else if (s.data && (changed || data == null)) render(s.data);

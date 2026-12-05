@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const U=window.LiveUI, V=window.LiveViz, C=window.LiveChart;
-  function taskRows(d, viewer) {
+  function taskRows(d, viewer, read) {
     const items = d?.task_readings?.items;
     if (!items) {
       const confirmed = new Map();
@@ -10,12 +10,12 @@
           if (origin.id && origin.io) confirmed.set(origin.id, { ...origin.io, id: origin.id, name: origin.name });
         }
       }
-      return [...confirmed.values()].map(row => taskRow(row, false));
+      return [...confirmed.values()].map(row => taskRow(row, false, viewer, read));
     }
-    return items.map(row => taskRow(row, true, viewer));
+    return items.map(row => taskRow(row, true, viewer, read));
   }
-  function taskRow(row, withResources, viewer) {
-    const reading = (key, unit) => Number.isFinite(row[key]) ? C.value(row[key], unit) : '没有记录';
+  function taskRow(row, withResources, viewer, read) {
+    const reading = (key, unit) => Number.isFinite(row[key]) ? C.value(row[key], unit) : U.offline?.() ? U.offlineCardText() : U.waitMissing(read?.nextAt, row.gap, read?.readFailed);
     const cpu = reading('cpu', '%');
     const processIo = `进程读 / 写 ${reading('read_bytes_per_second', 'B/s')} / ${reading('write_bytes_per_second', 'B/s')}`;
     const network = ['receive_bytes_per_second', 'send_bytes_per_second'].some(key => Object.hasOwn(row, key))
@@ -35,19 +35,19 @@
   function mount() {
     const card=document.createElement('section'); card.className='card chat-stats'; card.hidden=true; card.id='apps-tasks'; card.style.margin='32px 0'; card.innerHTML='<div class="card__glass glass"><div class="card__body"><p class="part">按正在干的事看</p><p class="row__sub" data-task-scope>仅列出已明确对上任务的程序读数</p><p class="row__sub" data-task-note hidden></p><p class="row__sub" data-task-io hidden>进程读 / 写包含文件、网络和设备</p><div data-tasks></div><ul class="rows list" data-batches></ul></div></div>'; document.getElementById('board').before(card);
     const tasks=V.rank(card.querySelector('[data-tasks]'),{show:Infinity,top:false}), batches=card.querySelector('[data-batches]');
-    let current=null, viewer=null, names, namesViewer, requested=false, namesRead=false, observedRow=null;
+    let current=null, viewer=null, read, names, namesViewer, requested=false, namesRead=false, observedRow=null;
     function draw() {
-      const rows=taskRows(current, viewer), batch=batchRows(current, viewer === namesViewer ? names : undefined), reading=current?.task_readings;
+      const rows=taskRows(current, viewer, read), batch=batchRows(current, viewer === namesViewer ? names : undefined), reading=current?.task_readings;
       const note=card.querySelector('[data-task-note]');
       const seconds = (Date.parse(reading?.at) - Date.parse(reading?.from)) / 1000;
       const timing = seconds > 0 && rows.length ? `CPU 和读写取最近 ${Number(seconds.toFixed(1))} 秒的平均` : '';
       const status = reading?.q === 'stale' ? `上次任务读数 ${U.date(reading.at)} ${U.time(reading.at)}`
-        : reading?.q === 'partial' ? '只列已返回的任务来源' : reading?.q === 'unknown' ? '任务来源' + U.againWord : '';
+        : reading?.q === 'partial' ? '只列已返回的任务来源' : reading?.q === 'unknown' ? `任务来源：${U.offline?.() ? U.offlineCardText() : U.waitMissing(read?.nextAt, reading.gap, read?.readFailed)}` : '';
       const withheld = viewer === 'public' && current && !Object.hasOwn(current, 'task_readings');
       card.querySelector('[data-task-scope]').hidden = withheld && !rows.length;
       const notes = [status, reading?.q !== 'stale' && timing].filter(Boolean);
       if (withheld) U.html(note, [U.visitorPrivateTag('按任务汇总的名称和资源读数仅本人可见', viewer), ...notes.map(U.esc)].join(' · '));
-      else note.textContent = notes.join(' · ');
+      else U.html(note, notes.map(U.esc).join(' · '));
       note.hidden=!note.textContent;
       card.hidden=!rows.length&&!batch.length&&note.hidden;
       card.querySelector('[data-tasks]').hidden=!rows.length;
@@ -68,7 +68,7 @@
         } finally { namesRead = true; draw(); }
       });
     }
-    window.Live.watch('computer',null,{data(d, meta) { current=d; viewer=meta.viewer?.kind; draw(); }});
+    window.Live.watch('computer',null,{data(d, meta) { current=d; viewer=meta.viewer?.kind; read=meta; draw(); }});
   }
   U.taskDraw10={taskRows,batchRows,renderBatches}; mount();
 })();

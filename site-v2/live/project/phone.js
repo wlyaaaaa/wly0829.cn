@@ -86,8 +86,7 @@
   const stale = (m, visitorAt) => !!m && (m.stale === true || m.q === 'stale' || (finite(m.stale_after) && zoned(m.value) && (Date.parse(visitorAt) || Date.now()) - Date.parse(m.value) > m.stale_after * 1000));
   function kindRow(key, name, unit, m, subParts, viewer, extra = '') {
     if (!m) return '';
-    const n = locked(m, viewer) ? hiddenHtml(`${name}的条数`) : finite(m.value) ? `<b>${esc(int(m.value))}</b><small>${esc(unit)}</small>` : '';
-    if (!n) return '';
+    const n = locked(m, viewer) ? hiddenHtml(`${name}的条数`) : finite(m.value) ? `<b>${esc(int(m.value))}</b><small>${esc(unit)}</small>` : esc(window.ProjectAdditions.missing(U.fieldText(m.unknown_text || m.gap, viewer)));
     const sub = subParts.filter(Boolean).map(wrapShort).join(' · ');
     return `<li class="ph-kind" data-kind="${key}">${icon(key)}<div class="ph-kind__main"><p class="ph-kind__top"><b class="ph-kind__name">${esc(name)}</b><span class="ph-kind__n">${n}</span></p>${sub || extra ? `<p class="ph-kind__sub">${sub}${extra}</p>` : ''}</div></li>`;
   }
@@ -159,7 +158,7 @@
     const first = await fetchPage(daily.section, null, key);
     if (state.key !== key) return;
     state.loading = state.retrying = false;
-    if (!first) { state.failed = !state.rows.length; draw(); return; }
+    if (!first) { state.failed = true; draw(); return; }
     state.failed = false;
     state.rows = byDay(first.items); state.next = first.next || null; state.total = finite(first.total) ? first.total : null; state.at = first.at || daily.at; state.section = daily.section;
     state.offset = Math.min(state.offset, Math.max(0, state.rows.length - 1));
@@ -174,7 +173,8 @@
       const key = state.key, page = await fetchPage(state.section, state.next, key);
       if (state.key !== key) return;
       state.loading = state.paging = state.retrying = false;
-      if (page) { state.rows = byDay([...state.rows, ...page.items]); state.next = page.next || null; if (finite(page.total)) state.total = page.total; }
+      if (page) { state.failed = false; state.rows = byDay([...state.rows, ...page.items]); state.next = page.next || null; if (finite(page.total)) state.total = page.total; }
+      else { state.failed = true; draw(); return; }
     }
     state.offset = Math.min(state.offset + PAGE, Math.max(0, state.rows.length - PAGE));
     draw();
@@ -200,10 +200,11 @@
     const open = wide.querySelector('.ph-explain')?.open;
     const explain = v.notes.length ? `<details class="pj-notes ph-explain"${open ? ' open' : ''}><summary class="live-disclosure" aria-controls="ph-diary-note"><span class="disclosure-closed">说明</span><span class="disclosure-open">收起说明</span><span class="disclosure-chev">›</span></summary></details>` : '<span></span>';
     const note = v.notes.length ? `<div class="ph-note" id="ph-diary-note"${open ? '' : ' hidden'}>${v.notes.map(wrapShort).join('<br>')}</div>` : '';
-    const empty = !days.length ? `<p class="ph-empty">${window.ProjectAdditions.readingHtml(state.retrying || (state.loading ? U.waitWord : state.failed ? '待补读数' : ''), esc)}</p>` : '';
-    wide.innerHTML = `<div class="ph-head">${icon('book', 'ph-ico ph-ico--title')}<b class="ph-title">日记本：每天收到了什么</b></div>
-      <div class="ph-body">${kinds ? `<ul class="ph-kinds" style="--r:${kindKeys.length}">${kinds}</ul>` : ''}<div class="ph-days">${grid || empty}${nav}</div></div>
-      <div class="ph-foot">${explain}<span class="ph-gap">${wrapShort(gapText)}</span><span class="ph-cut">${cut ? esc(`截止 ${cut}`) : ''}</span></div>${note}`;
+    const status = state.retrying || (state.loading ? U.waitWord : state.failed ? U.waitMissing(null, '', true) : !v.daily ? window.ProjectAdditions.missing() : '');
+    const empty = status ? `<p class="ph-empty">${window.ProjectAdditions.readingLine(status, '每天收到的记录', esc)}</p>` : !days.length && state.at ? '<p class="ph-empty">没有记录</p>' : '';
+    U.html(wide, `<div class="ph-head">${icon('book', 'ph-ico ph-ico--title')}<b class="ph-title">日记本：每天收到了什么</b></div>
+      <div class="ph-body">${kinds ? `<ul class="ph-kinds" style="--r:${kindKeys.length}">${kinds}</ul>` : ''}<div class="ph-days">${grid}${nav}${empty}</div></div>
+      <div class="ph-foot">${explain}<span class="ph-gap">${wrapShort(gapText)}</span><span class="ph-cut">${cut ? esc(`截止 ${cut}`) : ''}</span></div>${note}`, false);
     realign();
   }
   function diary(d, viewer, boardEl, visitorAt) {

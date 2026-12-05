@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const U = window.LiveUI, { esc } = U;
-  const ID = 'work-delivery-copilot', MISSING = '待补读数', STEP = 5;
+  const ID = 'work-delivery-copilot', MISSING = () => window.ProjectAdditions.missing(), STEP = 5;
   const CAPABILITY = '同一套资料一次做出 Word、PPT、Excel 三种文件，三份内容是同一版';
   const formats = { docx: '需求文档 · Word', pptx: '评审演示稿 · PPT', xlsx: '执行跟踪表 · Excel' };
   const paths = {
@@ -32,7 +32,7 @@
   function fig(m, label, reading, tail = '') {
     const raw = m?.value, unit = esc(m?.unit || '');
     const body = reading ?? (Number.isFinite(raw) ? '<b>' + esc(unit === '秒' ? raw.toFixed(2) : raw.toLocaleString('zh-CN')) + '</b> ' + unit : null);
-    return '<div><span class="cp-label">' + label + '</span><div class="cp-value">' + (body ?? '<small>' + MISSING + '</small>')
+    return '<div><span class="cp-label">' + label + '</span><div class="cp-value">' + (body ?? '<small>' + MISSING() + '</small>')
       + '</div>' + (tail ? '<small class="cp-sub">' + esc(tail) + '</small>' : '') + '</div>';
   }
   const grid = (size, items) => '<div class="cp-grid cp-grid--' + size + '">' + items.join('') + '</div>';
@@ -67,8 +67,8 @@
       const cutoff = at && (stale || state.loading || state.warming || state.failed) && `数据截至 ${date(at)}`;
       const empty = Array.isArray(packet?.items) && !packet.items.length && !state.next && !stale && !['partial', 'unknown', 'missing'].includes(packet.q);
       const emptyText = queryKey === 'projects/changes' ? '这段时间没有改动' : '还没有成品';
-      U.html(b.viz, '<div class="cp-list">' + (body || '<p class="cp-empty">' + (empty ? emptyText : window.ProjectAdditions.readingHtml(status || MISSING, v => esc(U.fieldText(v, viewer)))) + '</p>')
-        + '</div><div class="cp-foot"><span>' + [packet?.items && esc(label(items, state)), cutoff && U.nowrap(cutoff), state.failed && MISSING].filter(Boolean).join(' · ')
+      U.html(b.viz, '<div class="cp-list">' + (body || '<p class="cp-empty">' + (empty ? emptyText : window.ProjectAdditions.readingHtml(status || MISSING(), v => esc(U.fieldText(v, viewer)))) + '</p>')
+        + '</div><div class="cp-foot"><span>' + [packet?.items && esc(label(items, state)), cutoff && U.nowrap(cutoff), state.failed && U.waitMissingHtml(state.failed.nextAt, state.failed.reason, state.failed.failed)].filter(Boolean).join(' · ')
         + '</span>' + pager + '</div>', false);
     };
     b.viz.onclick = async event => {
@@ -83,7 +83,7 @@
         const page = result?.data, at = packet?.source_at || packet?.at;
         if (result?.meta?.status === 202) { state.warming = true; draw(); return; }
         if (result?.meta?.viewer?.kind !== viewer || !page?.items?.length || page.next === state.next
-            || (at && at !== (page.source_at || page.at || result.meta.at))) { state.failed = true; draw(); return; }
+            || (at && at !== (page.source_at || page.at || result.meta.at))) { state.failed = { nextAt: result?.readFailed ? result.nextAt : null, reason: U.fieldText(page?.gap, viewer), failed: !result || result.readFailed || result.meta?.status >= 400 }; draw(); return; }
         state.failed = false;
         state.items.push(...page.items);
         state.next = page.next;
@@ -110,7 +110,7 @@
     const ordered = [...run.items].sort((a, b) => Object.keys(formats).indexOf(a.kind) - Object.keys(formats).indexOf(b.kind));
     const tiles = ordered.map((it, i) => {
       const target = U.artifactAction(it, viewer, route);
-      const action = target ? pcActions({ id: ID + '-' + it.title + '-' + it.at + '-' + i }, [target]) : '<small>' + MISSING + '</small>';
+      const action = target ? pcActions({ id: ID + '-' + it.title + '-' + it.at + '-' + i }, [target]) : '';
       return '<div class="cp-file"><span>' + esc(formats[it.kind] || U.fieldText(it.title, viewer)) + '</span>' + action + '</div>';
     }).join('');
     return '<section class="cp-run"><header><b>' + esc(run.group) + '</b><time>' + esc(date(run.at, false)) + '</time></header><div class="cp-files">' + tiles + '</div></section>';

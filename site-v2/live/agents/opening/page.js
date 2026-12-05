@@ -195,7 +195,8 @@
   }
 
   // —— 画 ——
-  const words = n => known(n) ? `${int(n)} 字` : '—';
+  const missing = () => state?.offline ? U.offlineCardText() : U.waitMissing(state?.nextAt, '', state?.readFailed);
+  const words = n => known(n) ? `${int(n)} 字` : missing();
   // 规矩版本号点了去规则页（本人 11-24：“规则E多少多少可以跳转到规则页”），别的字不动
   function versionText(m, h) {
     if (!h.version) return '';
@@ -369,9 +370,9 @@
   }
   // 有开法时：几份、多少 token 跟着选的开法变；“只它有的几段”是全局入口原文里的，不跟开法变
   function cmpNum(m, h) {
-    if (!m.modes) return `<span class="op-cmp__num">${h.present ? `${words(h.characters)} · 只它有的 ${h.only.length} 段` : '—'}</span>`;
+    if (!m.modes) return `<span class="op-cmp__num">${h.present ? `${words(h.characters)} · 只它有的 ${h.only.length} 段` : missing()}</span>`;
     const r = modeOf(m).hosts[h.id];
-    const size = !r ? '—' : `${int(r.count)} 份 · ${!known(r.tokens) ? 'token 没算出来' : `${int(r.tokens)}${known(r.limit) ? ` / ${int(r.limit)}` : ''} token${staleNote(r)}`}`;
+    const size = !r ? missing() : `${int(r.count)} 份 · ${!known(r.tokens) ? `token：${missing()}` : `${int(r.tokens)}${known(r.limit) ? ` / ${int(r.limit)}` : ''} token${staleNote(r)}`}`;
     return `<span class="op-cmp__num">${size}</span>${h.present ? `<span class="op-cmp__num">只它有的 ${h.only.length} 段</span>` : ''}`;
   }
   function compare(m) {
