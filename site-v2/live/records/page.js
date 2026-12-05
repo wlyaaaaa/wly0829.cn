@@ -375,8 +375,10 @@
     const privateRow = r => r?.visibility === 'owner' || r?.public === 'owner' || r?.hidden_block || r?.hidden;
     // 两版同一套：技能用量、说明书各组都照回包画；后台把整块标成只给本人的才收起（每条都是私事时也留各行，时间、状态照常，只藏字）。
     // M1000：说明书一类整块不给访客时，后台只给一行“这里是 N 条……所以不予展示”；不当成一项画进表，页头照定稿卡第 3 种写法写清几条、哪一类
-    const knowledgeBlock = knowledge && recordViewer === 'public' && items.length === 1 && !recordKey({ ...items[0], text: null }) && !items[0].title && /^这里是.*所以不予展示/.test(sp(U.fieldText(items[0].text, recordViewer)));
-    if (knowledgeBlock) recordTotal = knowledgeCount(items[0]) ?? null;
+    // M1790：后台现在常不给那一行，只给条数（items 空、total=N）或每条只剩标题；访客看不到原文的类都照 11-24 定稿图（拼布被面 B）整块写“这里是 N 条……”
+    const knowledgeBlock = knowledge && recordViewer === 'public' && !append && (items.length === 1 && !recordKey({ ...items[0], text: null }) && !items[0].title && /^这里是.*所以不予展示/.test(sp(U.fieldText(items[0].text, recordViewer)))
+      || !items.length && d.total > 0 || items.length > 0 && items.every(r => r.text == null && r.detail == null && !r.statements?.length));
+    if (knowledgeBlock) recordTotal = knowledgeCount(items[0]) ?? (Number.isFinite(d.total) && d.total > 0 ? d.total : items.length || null);
     if (knowledgeBlock) drawRecordTitle();
     groupPrivate = recordViewer === 'public' && (privateRow(d) || knowledgeBlock);
     $('record-body').hidden = groupPrivate;
@@ -491,9 +493,9 @@
   }
   function drawRecordNote(d, extra = []) {
     if (groupPrivate && recordViewer === 'public') {
-      const name = U.fieldText(sectionName) || '这一组', n = knowledge ? knowledgeCount(d.items?.[0]) : null;
-      // M1000：说明书一类访客看不到时，那一片铺一整块拼布被面，两行字写在中间那条绿针脚布标签上（样子在 page.css 的 .record-veil__tag）
-      U.html($('record-note'), knowledge ? `<span class="record-veil__tag"><b>${esc(`这里是${n == null ? '' : ` ${n.toLocaleString('zh-CN')} 条`}关于${name}的认识`)}</b><span>本人版能看到全部，所以不予展示</span></span>` : esc(`${name}的原文仅本人可见。`));
+      const name = U.fieldText(sectionName) || '这一组', n = knowledge ? knowledgeCount(d.items?.[0]) ?? (Number.isFinite(recordTotal) ? recordTotal : null) : null;
+      // M1000、M1790：一整组访客看不到时走全站同一个“整块不给”的样子（共用部件 visitorBlock）；说明书各类铺拼布被面（底图在 page.css 的 .live-veil[data-veil="quilt"]），别的项目照卡片本来的样子
+      U.html($('record-note'), U.visitorBlock(knowledge ? `关于${name}的认识` : `关于${name}的记录`, { count: n, art: knowledge ? 'quilt' : '' }));
       return;
     }
     const note = d.note && text(d.note);

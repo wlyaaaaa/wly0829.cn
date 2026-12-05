@@ -204,7 +204,10 @@
         const html = field(value, '本地位置'), plain = U.fieldText(value, viewer);
         return html === esc(plain) && /[\\/]/.test(plain) ? plain.split(/(?<=[\\/])(?=[^\\/])/).map(tableUnit).join('<wbr>') : html;
       };
-      return `${path(paths[0].path)}${paths.length > 1 ? `<details><summary>${tableText(`另有 ${paths.length - 1} 个`)}</summary>${paths.slice(1).map(p => path(p.path)).join('<br>')}</details>` : ''}`;
+      // M1790：后台在这条位置的 visitor_labels.path 标了 hidden 的，本人版原位挂“访客看不到”；访客回包里这条路径是空的（空串或 null）时写“这个位置仅本人可见”，不留空格子。
+      // 定稿 11-29 是路径两版照给，后台放回以后标记和空串都没了，这两样自动不出现。
+      const entry = p => viewer !== 'owner' && (p?.path == null || p.path === '') ? esc('这个位置仅本人可见') : `${path(p.path)}${U.visitorLabel(p, 'path', '这个位置', viewer) ? ` ${U.visitorLabel(p, 'path', '这个位置', viewer)}` : ''}`;
+      return `${entry(paths[0])}${paths.length > 1 ? `<details><summary>${tableText(`另有 ${paths.length - 1} 个`)}</summary>${paths.slice(1).map(entry).join('<br>')}</details>` : ''}`;
     };
     const copyCell = (s, key) => {
       const copy = s[key], retired = key === 'g' && copy?.retired === true;

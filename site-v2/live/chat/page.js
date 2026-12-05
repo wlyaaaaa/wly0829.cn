@@ -297,6 +297,9 @@
     rec.classList.toggle('route-body--locked', locked);
     $('now-box').hidden = $('log-box').hidden = locked;
     L.tone(hero, { ...chat, level: chat.header_level ?? chat.level });
+    // M1790：访客那边整场看不到的对话，正文那一大块走全站“整块不给”的样子（共用部件 visitorBlock，底图在 live-route.css 的 data-veil="chat"）；页头那句照旧写哪几样仅本人可见
+    $('chat-veil').hidden = !locked || viewer === 'owner';
+    U.html($('chat-veil'), $('chat-veil').hidden ? '' : U.visitorBlock('这场对话的计划、思考摘要和回复', { art: 'chat' }));
     if (locked) {
       for (const id of ['plan', 'plan-note', 'facts', 'now-step', 'now-text', 'thinking', 'log']) U.html($(id), '');
       $('think-box').querySelector('[data-thinking-original]')?.replaceChildren();

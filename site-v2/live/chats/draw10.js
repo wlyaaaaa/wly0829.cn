@@ -23,7 +23,8 @@
       v.hidden_what = inner.hidden_what ?? v.hidden_what;
       raw = inner.text ?? inner.value ?? inner.label;
     }
-    const options = { name: label, kind: viewer, plain: rawText };
+    // 卡片上私事只在卡上说一次（M1790 前就是这样），本人版逐字段的“访客看不到”只挂在详情里。
+    const options = { name: label, kind: viewer, plain: rawText, tag: !card };
     const hidden = v.hidden || v.hidden_block || v.visibility === 'owner' || v.public === 'owner' || /(?:仅本人可见|可信设备可见)$/.test(raw ?? '');
     if (card && viewer === 'public' && hidden) return '';
     if (viewer === 'public' && hidden) return U.fieldHtml({ ...v, text: null, value: null, hidden: true, hidden_what: label }, options);
