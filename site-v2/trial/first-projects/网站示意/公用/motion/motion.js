@@ -392,9 +392,10 @@
     document.querySelectorAll('.mo-sheet:not([data-mo-back])').forEach(x => x.remove());
     let rec = null;
     try { rec = readRecord(); sessionStorage.removeItem(KEY); } catch {}
-    if (cached && crossDoc && !webkit && /^\/live(?:\/|$)/.test(location.pathname)) {
-      // 实况从返回缓存回来（M432）：浏览器在本页脚本跑之前就把离开时存下的那一帧亮出来了，跨页过场要等到这里才开始，
-      // 再放就是首页先露出、旧页又整屏盖回来再缩。不放这段过场；点开时长到一半的板由 pageshow 从原处缩回那一块。
+    if (cached && crossDoc && !webkit && (location.pathname === '/' || /^\/live(?:\/|$)/.test(location.pathname))) {
+      // 实况和根首页从返回缓存回来（M432、M1793）：浏览器在本页脚本跑之前就把离开时存下的那一帧亮出来了，跨页过场要等到这里才开始，
+      // 再放就是本页先露出、旧页又整屏盖回来再缩（回根首页是旧页整屏回来再缩进副屏）。不放这段过场，页面停在离开时的样子；
+      // 点开时长到一半的板由 pageshow 从原处缩回那一块。讲解页这类轻页实测从返回缓存回来过场照常接上、没有盖回，照原过场。
       vt?.skipTransition();
       clearNames();
       revealed = true;
