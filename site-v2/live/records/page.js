@@ -592,7 +592,7 @@
         if (typeof value === 'string' && (key.endsWith('_at') || key === 'through' || kind === 'time')) value = format(value);
         // 本人版：后台在这一行的 visitor_labels 里标了这一列的（如原件书架的目录访客拿不到），格子里挂签
         const tag = U.visitorLabel(r, key, `这一行的${label}`, recordViewer);
-        return U.fieldHtml(value, { name: label, kind: recordViewer }) + (tag ? ` ${tag}` : '');
+        return U.fieldHtml(value, { name: label, kind: recordViewer, tag: !tag }) + (tag ? ` ${tag}` : '');
       });
       return { ...row, cells: [row.cells[0], ...cells] };
     });

@@ -33,7 +33,7 @@
     const resolved = plain(U.fieldText(raw, viewer)), words = Array.from(resolved);
     const clipped = limit && words.length > limit ? words.slice(0, limit).join('') + '…' : resolved;
     const inherited = viewer === 'owner' && v.visibility === 'owner' && !v.hidden && !v.hidden_block &&
-      (parent?.visibility === 'owner' || parent?.public === 'owner');
+      (parent?.visibility === 'owner' || parent?.public === 'owner' || parent?.content_locked || U.visitorWholeHidden(parent));
     return (card ? '' : label + '：') + U.fieldHtml({ ...v, ...(inherited && {visibility: undefined, public: undefined}), text: clipped, value: clipped }, options);
   }
   const apps = new Map([['claude', 'Claude'], ['codex', 'Codex'], ['antigravity', 'Antigravity']]);
