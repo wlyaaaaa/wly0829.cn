@@ -70,13 +70,13 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 ```powershell
 $env:WLY_LIVE_PCCONFIG_ROOT = 'E:\PCConfig'
-$env:WLY_LIVE_FALLBACK_CMD = 'python -B -X utf8 E:\PCConfig\tools\remote-computer-mcp\export_public_fallback.py --strict --with-content --out "{out}"'
+$env:WLY_LIVE_FALLBACK_CMD = 'python -B -X utf8 E:\PCConfig\tools\remote-computer-mcp\export_public_fallback.py --strict --with-content --page-packs --out "{out}"'
 npm run build
 ```
 
-构建和发布预演会核对随站备用包使用的访客规则及资源身份。涉及后端契约换版时，先用发布对应的后端生成边缘接口使用的探测元数据和随站备用包，再更新边缘接口及网站。普通本地构建可以省略备用包变量。
+构建会合回导出的分包，沿用原有的正文处理和访客规则核对，再用同批导出器把通过核对的正文写成分包。发布检查（含预演）再次按索引合回实际成品并复核；缺包、索引与正文或 OSS 清单不符、访客正文未通过检查都会拦住发布。旧版单文件仍用原命令（省去 `--page-packs`），走同一套正文检查。涉及后端契约换版时，先用发布对应的后端生成边缘接口使用的探测元数据和随站备用包，再更新边缘接口及网站。普通本地构建可以省略备用包变量。
 
-随站备用既可是一份正文，也可以是 `layout: page-packs` 的索引。确认关机或满足原断连条件后，网页先读索引，再按 `routes` 只取本页用到的分包；家网预览沿本地路径读，公网从 `release-identity.json` 中 `live_fallback.packs` 的实际对象 `key` 读取。分包须与索引的版本、时刻及公开规则吻合；显示各条原读数的时刻。未存下的读口照旧按缺数据显示。
+随站备用既可是一份正文，也可以是 `layout: page-packs` 的 `live/_fallback.json` 索引及 `live/_fallback/*.json` 正文。确认关机或满足原断连条件后，网页先读索引，再按 `routes` 只取本页用到的分包。家网预览沿本地相对路径读取；公网从 `release-identity.json` 的 `live_fallback.packs` 取每一包的 `origin` 和实际对象 `key`。索引和各包均列入发布清单，各用自己的对象键。分包须与索引的版本、时刻及公开规则吻合；显示各条原读数的时刻。未存下的读口照旧按缺数据显示。
 
 两条线实际发布时共用正式入口和发布锁。另一线先发就以最新正式成功成品为旧版重跑受影响页。
 
@@ -174,6 +174,8 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 正文和目录不缓存。送出前对原目录地址做 HEAD；ETag 不变直接返回，变化就限时重读目录。规则、选中的代号和准备时刻、该读口的正文文件都仍相同，且续发时刻有效，才返回已经读好的正文。不带代号的请求仍须选中首代，带代号的续页可从仍在目录内的上一代读取。撤回、无法确认或选中的正文变化时沿原路读电脑。这道确认也适用于 HEAD 和 304。访客接受 gzip 时，压缩已解开的正文，已压缩的直接送出；本地压缩失败则用可读的原文。
 
 正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 保留目录准备时刻 `at`，供页面判断读数是否旧；`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示。排查慢请求时，从回包的 Server-Timing 看目录、关机元数据、正文和最后目录确认分别花多久；`live_confirm` 包含需要时的目录重读，`live_edge` 是云端成品这段在边缘用的总时长。目录和关机元数据并行；目录确定对象后可趁元数据未回先取正文。送出前仍先核元数据、再确认目录。计时有重叠的步骤不能相加。
+
+项目已发布的普通分段按 `section` 取同代首批。首页 AI 留言照旧直读，遵守原到期规则。
 
 访客的电脑、手机分组历史曲线只在近 24 小时或近 7 天、按 240、480、960、1920、2560 点取整段、且当前目录确有这一路时用成品。需要裁点的正文保留原来的采样点和统计，浏览器按实际图宽重画；任意点数、增量、即时读数或未备好的分组沿原路读电脑。
 
