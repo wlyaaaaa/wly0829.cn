@@ -2,37 +2,19 @@
 (() => {
   'use strict';
   const U = window.LiveUI, e = U.esc, finite = Number.isFinite;
+  let mainRead;
+  const setMainRead = state => { mainRead = state; };
+  const missing = (reason = '', source = mainRead) => U.waitMissing(source?.nextAt, reason, source?.readFailed);
   function readingStatus(state) {
     const status = state?.meta?.status, phase = state?.phase;
     if (state?.warming || status === 202) return U.waitWord;
     if (state?.again || state?.offline || state?.readFailed || state?.meta?.sectionUnavailable || status >= 500 || phase === 'none' && status === 0) return retryStatus(state.nextAt);
-    return ['idle', 'wait', 'slow'].includes(phase) ? U.waitWord : '待补读数';
+    return ['idle', 'wait', 'slow'].includes(phase) ? U.waitWord : missing(U.fieldText(state?.data?.gap), state);
   }
   const readUntil = Symbol('下次再读');
   const retryStatus = at => finite(Date.parse(at)) ? { [readUntil]: true, at: Date.parse(at) } : U.againWord;
-  const left = at => Math.ceil((at - Date.now()) / 1000);
-  // 倒数照全站同一个说法（LiveWait.againSay：100 秒以内“N 秒后再读”，再远写几点）
-  const retryText = at => `这次没读到 · ${U.againSay(new Date(at).toISOString())}`;
-  let tick;
-  function updateCountdowns() {
-    let delay = Infinity;
-    for (const node of document.querySelectorAll('[data-pj-retry-at]')) {
-      const at = Number(node.dataset.pjRetryAt), seconds = left(at);
-      if (seconds <= 0) node.outerHTML = U.waitCell(U.againWord);
-      else {
-        node.textContent = retryText(at);
-        delay = Math.min(delay, (at - Date.now()) % 1000 + 24);
-      }
-    }
-    tick = finite(delay) ? setTimeout(updateCountdowns, delay) : null;
-  }
   function readingHtml(status = U.waitWord, field = U.fieldHtml) {
-    if (status?.[readUntil]) {
-      const seconds = left(status.at);
-      if (seconds <= 0) return U.waitCell(U.againWord);
-      tick ??= setTimeout(updateCountdowns, (status.at - Date.now()) % 1000 + 24);
-      return `<span class="pj-retry-count" data-pj-retry-at="${status.at}">${retryText(status.at)}</span>`;
-    }
+    if (status?.[readUntil]) return U.waitMissingHtml(new Date(status.at).toISOString(), '', true);
     return status === U.waitWord || status === U.againWord ? U.waitCell(status) : field(status);
   }
   // 整块在等（图表区、列表区）：用共用的整块一行，满 10 秒写已等多久，读失败写几秒后再读。
@@ -40,7 +22,7 @@
     if (status?.[readUntil]) return U.waitLine(U.againWord, name, new Date(status.at).toISOString());
     return status === U.waitWord || status === U.againWord ? U.waitLine(status, name) : field(status);
   }
-  const changeReadingHtml = issue => readingHtml(!issue || issue === true ? U.waitWord : issue, v => v === '待补读数' ? v : U.waitCell(U.againWord));
+  const changeReadingHtml = issue => readingHtml(!issue || issue === true ? U.waitWord : issue, v => U.fieldHtml(v));
   const number = n => n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
   const paragraph = text => text ? `<p class="pj-note">${e(text)}</p>` : '';
   const link = (href, label) => href && /^(https?:\/\/|\/(?!\/))/.test(href) ? `<a href="${e(href)}">${e(label)}</a>` : e(label);
@@ -136,11 +118,11 @@
   }
   // 规则仓项目页原来的“技能使用”“今天你跟 AI 说了几句”两块搬到智能体页（本人 11-24 02:45 选 B），这里只留一行链过去，带今天的两个数。
   // 被拦不提：本人 03:00 取消了“AI 被拦”那块（拦下次数里多少是真违规、多少是检查太宽没人核过）。
-  function agentsMoved(talk, metrics, viewer, stamp) {
+  function agentsMoved(talk, metrics, viewer, stamp, talkRead) {
     const subject = viewer === 'owner' ? '你' : '本人';
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
     const day = talk?.date === today ? '今天' : /^\d{4}-\d\d-\d\d$/.test(talk?.date ?? '') ? stamp(talk.date) : '';
-    const said = day && finite(talk.total) ? `${e(day)}${subject}说了 <b>${talk.status === 'partial' ? '至少 ' : ''}${number(talk.total)}</b> 句` : talk ? '说话句数 · 待补读数' : `说话句数 · ${readingHtml()}`;
+    const said = day && finite(talk.total) ? `${e(day)}${subject}说了 <b>${talk.status === 'partial' ? '至少 ' : ''}${number(talk.total)}</b> 句` : `说话句数 · ${readingHtml(talkRead ? readingStatus(talkRead) : talk ? missing() : U.waitWord)}`;
     const week = ['claude', 'codex', 'antigravity'].map(host => metrics.find(m => m.id === `${host}_d7`));
     const known = week.filter(m => finite(m?.value));
     // Antigravity 只记得到能核实的技能原文件读取，三家合起来一律写“至少”
@@ -205,7 +187,7 @@
     html(block.viz, card.html + (card.chart ? '<div style="overflow-x:auto"><div data-addition-chart style="min-width:0px"></div></div>' : '') + (card.after || ''));
     if (card.chart) bars(block.viz.querySelector('[data-addition-chart]'), options).set(card.chart);
   }
-  window.ProjectAdditions = { readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
-    cards: (id, proj, viewer, source, stamp) => [batchProgress(source.batches, id, stamp), id === 'agents' && weekly(source.weekly), id === 'career-development' && showcase(proj.showcase), id === 'agents' && agentsMoved(source.corrections, (proj.sections || []).flatMap(s => s.metrics || []), viewer, stamp), id === 'wly0829.cn' && external(source.external, stamp), id === 'pcconfig' && software(source.software, stamp)].filter(Boolean),
+  window.ProjectAdditions = { missing, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
+    cards: (id, proj, viewer, source, stamp) => [batchProgress(source.batches, id, stamp), id === 'agents' && weekly(source.weekly), id === 'career-development' && showcase(proj.showcase), id === 'agents' && agentsMoved(source.corrections, (proj.sections || []).flatMap(s => s.metrics || []), viewer, stamp, source.correctionsRead), id === 'wly0829.cn' && external(source.external, stamp), id === 'pcconfig' && software(source.software, stamp)].filter(Boolean),
   };
 })();

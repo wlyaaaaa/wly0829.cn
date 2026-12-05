@@ -84,7 +84,7 @@
     viewer = T.viewerOf(state);
     const c = category(d), g = c?.how_to;
     if (!c && R.hasRoster(d)) { location.replace(T.path('/live/automation/')); return; }
-    if (!d || !g) { T.paint(page.root, T.placeholder(d ? null : state, '这一类怎么干')); return; }
+    if (!d || !g) { T.paint(page.root, d && !state?.offline ? `<p class="tp-placeholder">${U.waitMissingHtml(state?.nextAt, '', state?.readFailed)}</p>` : T.placeholder(state, '这一类怎么干')); return; }
     const name = F(cn(c.title || g.title), '类别'), m = c.setting?.mode, old = T.when(P.staleAt(state));
     document.title = `${U.fieldText(cn(c.title || g.title), viewer)}怎么干 · 自动任务 · 实况`;
     const at = state.shownAt || d.at;

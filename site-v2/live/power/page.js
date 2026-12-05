@@ -1,14 +1,15 @@
 // 用电：正常的一组一行，点开看功耗曲线、场景和电源细项。
 (() => {
   'use strict';
-  const V = window.LiveViz, C = window.LiveChart, D = window.LiveDetail, S = window.LiveStat, $ = (id) => document.getElementById(id);
+  const V = window.LiveViz, C = window.LiveChart, D = window.LiveDetail, S = window.LiveStat, U = window.LiveUI, $ = (id) => document.getElementById(id);
   const sync = C.sync();
-  let data = null, at = null;
+  let data = null, at = null, read = {};
   const off = () => !!window.LiveUI.offline?.();
-  const energy = (v) => v == null ? (off() ? '—' : '等电量统计更新') : `${Number(v.toFixed(Math.abs(v) < 10 ? 2 : 1))} 度`;
-  const unit = (v, u) => u === '度' || u === 'kWh' ? energy(v) : C.value(v, u) ?? (off() ? '—' : window.LiveUI.collectionText());
-  const fig = (key, label, value, u, source, field = key) => S.figure({ key, label: window.LiveUI.sp(label), value, unit: u, ...(['度', 'kWh'].includes(u) ? { text: value == null ? '—' : energy(value) } : {}) }, source, field);
-  const row = (key, name, value, u, sub = '', source, field = key) => S.row({ key, name: window.LiveUI.sp(name), value, text: unit(value, u), sub }, source, field);
+  const unread = source => off() ? U.offlineCardText() : !data || source?.state === 'computing' || source?.q === 'warming' ? U.waitWord : U.waitMissing(read.nextAt, source?.gap || source?.reason, read.readFailed || failed(source));
+  const energy = (v) => v == null ? unread() : `${Number(v.toFixed(Math.abs(v) < 10 ? 2 : 1))} 度`;
+  const unit = (v, u) => u === '度' || u === 'kWh' ? energy(v) : C.value(v, u) ?? unread();
+  const fig = (key, label, value, u, source, field = key) => S.figure({ key, label: U.sp(label), value, unit: u, text: value == null ? unread(source) : ['度', 'kWh'].includes(u) ? energy(value) : undefined }, source, field);
+  const row = (key, name, value, u, sub = '', source, field = key) => S.row({ key, name: U.sp(name), value, text: value == null ? unread(source) : unit(value, u), sub }, source, field);
   const L = (id, label) => ({ id, label });
   const basis = (d, key) => d?.[key]?.basis || d?.blocks?.[key]?.basis || 'components';
   const totalTitle = (d) => window.LiveUI.sp(d?.power?.series?.find((s) => s.id === 'total')?.label || (basis(d, 'power') === 'wall' ? '实时整机总功耗' : '部件功耗合计（估算）')).replace(/\s*[（(]W[)）]/g, '').replace(/^实时/, off() ? '' : '实时');
@@ -79,7 +80,7 @@
     const name = appName(r), key = typeof name === 'string' && typeof r.name === 'string' ? r.name : `app-${index}`;
     const front = S.text(r, 'seconds', V.dur);
     const sub = [r.avg_w == null ? '' : `它在前台时 CPU＋显卡平均 ${S.text(r, 'avg_w', (v) => unit(v, 'W'))}`, r.seconds == null ? front : `窗口在前台共 ${front}`].filter(Boolean).join(' · ');
-    return { ...r, ...row(key, name, r.kwh, '度', sub, r, 'kwh'), name, text: r.kwh == null ? '—' : `计入电量 ${S.text(r, 'kwh', appEnergy)}`, hue: V.categoryHues[r.category] || 'stone' };
+    return { ...r, ...row(key, name, r.kwh, '度', sub, r, 'kwh'), name, text: r.kwh == null ? unread(r) : `计入电量 ${S.text(r, 'kwh', appEnergy)}`, hue: V.categoryHues[r.category] || 'stone' };
   }
   function appsNote() {
     const b = blockMeta(data, 'apps'), range = b?.kwh_label && b.window, from = stamp(range?.from, ''), to = stamp(range?.to ?? cutoff(b), from ? '' : undefined);
@@ -109,7 +110,7 @@
     const missing = note(el, '');
     return { set: () => {
       const rows = sections.map((s) => s.rows()), names = rows.flatMap((r) => r?.filter((x) => x.value == null).map((x) => x.name) || []);
-      rows.forEach((r, i) => { const shown = off() ? r?.filter((x) => x.value != null) : r; views[i].set(r?.length && !shown?.length ? null : shown?.map((x) => x.value == null ? { ...x, text: '—' } : x) ?? null); });
+      rows.forEach((r, i) => { const shown = off() ? r?.filter((x) => x.value != null) : r; views[i].set(r?.length && !shown?.length ? null : shown ?? null); });
       for (const label of el.querySelectorAll('[data-app-rank] .vz-rank__label')) {
         const node = label.firstChild;
         const icon = node?.nodeType === Node.TEXT_NODE && /^([\p{Extended_Pictographic}\p{Regional_Indicator}]\S*)\s+/u.exec(node.textContent);
@@ -121,7 +122,7 @@
         node.replaceWith(mark);
       }
       el.querySelectorAll('.grp-split__k').forEach((n, i) => { n.textContent = off() ? sections[i].title.replace(/^此刻的/, '') : sections[i].title; });
-      missing.hidden = off() || !names.length; missing.textContent = !off() && names.length ? `${window.LiveUI.collectionText()}：${[...new Set(names)].join('、')}` : '';
+      missing.hidden = off() || !names.length; U.html(missing, missing.hidden ? '' : U.esc(`${[...new Set(names)].map(U.sp).join('、')}：${unread()}`));
       if (p) { p.textContent = typeof text === 'function' ? text() : text; p.hidden = !p.textContent || rows.every((r) => r == null); }
     } };
   }
@@ -153,7 +154,7 @@
     const archive = measured && day !== '今天' ? ` · 数据截止 ${stamp(summaryCutoff(data))}` : '';
     const U = window.LiveUI;
     const headline = measured ? `${title} ${S.text(data.summary, 'today_kwh', energy)}${basis(data, 'summary') === 'wall' ? '' : '（估算）'}${archive}` : '用电';
-    const reading = measured || off() ? U.head(headline, { lamp: false }) : `<span class="row__sub">${U.waitText(`${title}${U.againWord}`)}</span>`;
+    const reading = measured || off() ? U.head(headline, { lamp: false }) : `<span class="row__sub">${U.waitText(unread(data?.summary), { name: title, block: true })}</span>`;
     U.html(hero.querySelector('[data-part="head"]'), status.lamp + reading);
   } });
   function groups() {
@@ -162,7 +163,7 @@
     const scenesEmpty = !!d && !scene && !d.periods?.some(r => Number.isFinite(r.kwh));
     const app = d?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1))[0];
     const gameSeries = d?.efficiency?.series?.find(s => s.id === 'efficiency'), game = gameSeries ? C.sum(gameSeries) : null;
-    const gameFigure = (key, label, value) => ({ ...fig(key, label, value, '帧/千焦耳'), text: value == null ? undefined : String(+value.toFixed(1)), gap: key === 'efficiency' ? readingNote(blockMeta(d, 'efficiency'), '游戏能效', value != null) : '' });
+    const gameFigure = (key, label, value) => ({ ...fig(key, label, value, '帧/千焦耳'), text: value == null ? unread(d?.efficiency) : String(+value.toFixed(1)), gap: key === 'efficiency' ? readingNote(blockMeta(d, 'efficiency'), '游戏能效', value != null) : '' });
     const month = { ...fig('month', `${carbonMonth(d)}${kind(d, 'carbon')}累计`, carbon?.month_kwh, '度', carbon, 'month_kwh'), gap: carbonNote(d, carbon?.month_kwh != null) };
     const known = [
       group({ key: 'power', name: '功耗与能耗', pic: '/live/img/grp-power.webp', palette: ['teal', 'violet', 'pink'],
@@ -177,14 +178,14 @@
           const readings = V.figures(box);
           const daily = document.createElement('div'); el.append(daily);
           const bars = V.block(daily, V.bars(daily, { title: `近 30 天每天${kind(d, 'days')}用电`, unit: '度', formatValue: energy, series: [{ id: 'energy', label: '累计', hue: 'teal' }] }), () => data, 'days');
-          const missing = note(el, '等用电读数更新');
+          const missing = note(el, '');
           return { set: () => {
             const x = data?.summary, c = data?.carbon, days = energyDays(data), b = blockMeta(data, 'days'), original = cutoff(b) ?? data?.days?.at ?? data?.days?.to;
             const stats = [fig('today', `${powerDay(data)}${kind(data, 'summary')}累计`, x?.today_kwh, '度', x, 'today_kwh'), todayPeak(x), fig('valley', powerDay(data) + '谷时', x?.today_valley_kwh, '度', x, 'today_valley_kwh'), { ...fig('month', `${carbonMonth(data)}${kind(data, 'carbon')}累计`, c?.month_kwh, '度', c, 'month_kwh'), sub: carbonNote(data, c?.month_kwh != null) }];
             const shown = off() ? stats.filter((f) => f.value != null) : stats; box.hidden = off() && !shown.length; readings.set(shown);
             box.querySelectorAll('.vz-fig__v').forEach((v) => { const m = /^(至少 )?([\d.]+) 度$/.exec(v.textContent); if (m) v.innerHTML = `${m[1] ? '<small>至少 </small>' : ''}<b>${m[2]}</b><small>度</small>`; });
             daily.hidden = days.length < 2;
-            const absent = stats.filter((f) => f.value == null).map((f) => f.label); if (daily.hidden) absent.push(`每日${kind(data, 'days')}用电`); missing.hidden = off() || !absent.length; missing.textContent = !off() && absent.length ? `等读数更新：${absent.join('、')}` : '';
+            const absent = stats.filter((f) => f.value == null).map((f) => f.label); if (daily.hidden) absent.push(`每日${kind(data, 'days')}用电`); missing.hidden = off() || !absent.length; U.html(missing, missing.hidden ? '' : U.esc(`${absent.join('、')}：${unread()}`));
             if (!daily.hidden) bars.set({
               labels: days.map(({ day }, i) => ({ text: i % 5 === 0 || i === days.length - 1 ? day.slice(5) : '', title: day })), values: { energy: days.map((r) => r.value) },
               quality: { energy: days.map((r) => r.source !== '当天摘要' && !(instant(r.asOf) > instant(original)) && (S.partial(data?.days, 'energy') || S.partial(b, 'energy')) ? 'partial' : '') },
@@ -199,7 +200,7 @@
       }, !!(d?.power || d?.days || s)),
       group({ key: 'scenes', name: '用电场景与峰谷', pic: '/live/img/use-where.webp', palette: ['blue', 'apricot'],
         noReadings: scenesEmpty,
-        line: scenesEmpty ? off() ? window.LiveUI.offlineCardText() : '场景和峰谷这一轮没读到，下一轮补上。'
+        line: scenesEmpty ? unread(blockMeta(d, 'scenes'))
           : scene ? `近 24 小时${window.LiveUI.sp(scene.label)}耗电最多` : '近 24 小时按场景、峰谷分开看',
         figures: [fig('scene', scene?.label || '最多的场景', scene?.kwh, 'kWh', scene, 'kwh'), ...['peak', 'valley'].map((key) => { const r = d?.periods?.find((r) => r.id === key); return fig(key, key === 'peak' ? '峰时' : '谷时', r?.kwh, '度', r, 'kwh'); })],
         build: (el) => ranks(el, [
@@ -213,7 +214,7 @@
       }, !!d),
       group({ key: 'apps', name: '耗电应用', pic: '/live/img/head-apps.webp', palette: ['violet', 'blue'],
         line: app ? typeof appName(app) === 'object' ? window.LiveUI.sp(appName(app)) : `${window.LiveUI.sp(appName(app))}排在最前` : '按程序前台时段分摊部件能耗',
-        figures: [{ ...fig('energy', appName(app) || '最多的应用', app?.kwh, 'kWh', app, 'kwh'), label: appName(app) || '最多的应用', text: app?.kwh == null ? '—' : S.text(app, 'kwh', appEnergy), gap: S.has(app) && app.gap }, fig('avg', '它在前台时的平均功率', app?.avg_w, 'W', app, 'avg_w'), fig('time', '它的前台时长', app?.seconds == null ? null : app.seconds / 3600, '小时', app, 'seconds')],
+        figures: [{ ...fig('energy', appName(app) || '最多的应用', app?.kwh, 'kWh', app, 'kwh'), label: appName(app) || '最多的应用', text: app?.kwh == null ? unread(app) : S.text(app, 'kwh', appEnergy), gap: S.has(app) && app.gap }, fig('avg', '它在前台时的平均功率', app?.avg_w, 'W', app, 'avg_w'), fig('time', '它的前台时长', app?.seconds == null ? null : app.seconds / 3600, '小时', app, 'seconds')],
         build: (el) => ranks(el, [{ key: 'apps', title: '前台场景耗电最多的程序', mark: false, show: 5, rows: () => data?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1)).map(appRow) ?? null }], appsNote),
       }, !!d?.apps),
       group({ key: 'efficiency', name: '游戏能效', pic: '/live/img/grp-cpu.webp', palette: ['violet', 'pink'],
@@ -224,7 +225,7 @@
           const s = data?.efficiency?.series?.find((s) => s.id === 'efficiency'), few = !s || s.points.filter(([, v]) => v != null && Number.isFinite(v)).length < 2;
           const value = C.sum(s)?.last, status = readingNote(blockMeta(data, 'efficiency'), '游戏能效', value != null);
           el.closest('.grp').querySelector('.grp__main').hidden = few; el.classList?.toggle('vz-note', !few || off()); el.hidden = !few && !status;
-          el.textContent = [few && (off() && value == null ? '这块没存下来，连上后补上。' : `游戏能效 ${value == null ? '等能效统计更新' : unit(value, '帧/千焦耳')}`), status].filter(Boolean).join(' · ');
+          U.html(el, U.waitText([few && (value == null ? unread(blockMeta(data, 'efficiency')) : `游戏能效 ${unit(value, '帧/千焦耳')}`), status].filter(Boolean).join(' · '), { name: '游戏能效', block: true }));
         } }; },
       }, !!d?.efficiency),
       group({ key: 'supply', name: '电源与供电余量', pic: '/live/img/card-power-supply.webp', palette: ['pink', 'apricot'],
@@ -250,7 +251,7 @@
       ...(s.id === 'efficiency' ? { chart_window: { ...s.chart_window, off_spans: [] } } : {}),
     })) }; },
     render(d, meta) {
-      data = d; at = meta?.at || d?.window?.to || null; const list = groups(); board.set(list); window.LiveAdaptive?.tail($('board'), list);
+      data = d; read = meta; at = meta?.at || d?.window?.to || null; const list = groups(); board.set(list); window.LiveAdaptive?.tail($('board'), list);
       $('board').querySelector('[data-key="scenes"]')?.classList.toggle('power-scenes-empty', !!list.find(g => g.key === 'scenes')?.noReadings);
       document.querySelectorAll('#board .grp__fv').forEach(v => { const m = /^(至少 )?([\d.]+) 度$/.exec(v.textContent); if (m) v.innerHTML = `${m[1] ? '<small>至少 </small>' : ''}<b>${m[2]}</b><small>度</small>`; });
       if (d?.note?.length) { const U = window.LiveUI; U.html($('hero').querySelector('[data-part="note"]'), [].concat(d.note).map((s) => `<span>${U.esc(U.sp(s).replace(/(\d+(?:\.\d+)?)\s*kWh/g, (_, n) => energy(Number(n))))}</span>`).join('')); }

@@ -484,7 +484,7 @@
     const loadedRows = v.board ? hardMissing.reduce((n, [key, st]) => n + (st?.data?.items?.length || 0) + (backPages.get(key)?.rows.length || 0), 0) : 0;
     const gap = loadedRows && !filter.family && !filter.status ? `${listName}先读到 ${int(loadedRows)} 轮，后面的还没读到` : cards.length ? `${listName}还有一部分没读到` : `${listName}这次没读到`;
     const again = hardMissing.map(([, st]) => st?.nextAt).filter(U.waitLeft).sort()[0];
-    const incomplete = hardMissing.length && !legacy ? `<p class="tp-note" data-tone="off">${gap} ${U.waitCell(U.againWord, listName)}${again ? `<span data-run-next="${esc(again)}"></span>` : ''}</p>` : '';
+    const incomplete = hardMissing.length && !legacy ? `<p class="tp-note" data-tone="off">${U.waitMissingHtml(again, gap, true)}</p>` : '';
     if (filter.view === 'running') {
       const next = shownCats(d).filter(c => c.next_at).sort((a, b) => T.stamp(a.next_at) - T.stamp(b.next_at))[0];
       const idle = `<p class="au-empty">这会儿没在跑${next ? ` · 下一个：${esc(when(next.next_at))} ${catLabel(d, next.id)}` : ''}</p>`;
@@ -622,11 +622,12 @@
   // 只有本人能点的按钮：访客版加 data-need-trusted，现成的可信设备弹框（trust-modal.js）在捕获阶段拦下、弹“这一步只有可信设备能做”；本人版不加，照常
   const ownerOnly = action => viewer === 'owner' ? '' : ` data-need-trusted="${esc(action)}"`;
   const waitingOn = id => notices.waiting(id) ? ' aria-busy="true"' : '';
+  const categoryGap = () => state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
   function switchCell(c, offline) {
     // 开关只照读数和后台回包里的 current 显示：后台回之前留在原档，浮窗写“正在保存…”
     const [setting, old] = categoryReading(c, 'setting', mode(c) && c.setting);
     const m = setting?.mode, until = setting?.until_at, paused = esc(pausedText(until) || '暂停中');
-    const text = m === 'on' ? '开着' : m === 'off' ? '关着' : m === 'paused' ? paused : '—';
+    const text = m === 'on' ? '开着' : m === 'off' ? '关着' : m === 'paused' ? paused : categoryGap();
     if (offline || !m || old) return `<span class="au-state" data-mode="${esc(m || '')}">${text}${P.readingNote(old)}</span>`;
     // 访客版照样摆同一套开关和“暂停到…”（M716，定稿：公开版保留已定按钮）；点了由现成的可信设备弹框拦下，只提示本人才能操作，什么都不改
     return `<button type="button" class="au-switch" role="switch" aria-checked="${m === 'on'}" data-toggle="${esc(c.id)}" data-mode="${esc(m)}"${waitingOn(c.id)}${ownerOnly('开关自动任务')} aria-label="${esc(U.fieldText(cn(c.title, c.id), viewer))} · ${text}"><i></i><span>${m === 'on' ? '开' : '关'}</span></button>
@@ -719,7 +720,7 @@
   function lastCell(d, c, problem) {
     const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const today = todayText(c);
-    if (!r) return [`${today ? `<small>${today}</small>` : ''}<span class="tp-muted">${r === false ? '最近没有运行记录' : '—'}</span>`, ''];
+    if (!r) return [`${today ? `<small>${today}</small>` : ''}<span class="tp-muted">${r === false ? '最近没有运行记录' : categoryGap()}</span>`, ''];
     const once = r.counts_as_round === false || r.run_id === problem?.run_id && problem?.counts_as_round === false;
     if (r.success === false && r.run_id && r.run_id === problem?.run_id && nowSaysWhy(d, c, problem, r)) {
       const at = clock(r.started_at || r.at);
@@ -755,21 +756,21 @@
     const [success, successAt] = categoryReading(c, 'success', compatible && known(current?.success) ? current.success : null, current?.at);
     const [failed, failedAt] = categoryReading(c, 'failed', compatible && known(current?.failed) ? current.failed : null, current?.at);
     const hasCounts = known(success) || known(failed), old = successAt === failedAt ? successAt : null;
-    if (!days?.length && !hasCounts) return '—';
+    if (!days?.length && !hasCounts) return categoryGap();
     const agrees = (key, value) => !known(value) || days.reduce((total, day) => total + (day[key] ?? 0), 0) === value;
     // 栏窄时图只横着缩、高度不缩（board.css 窄窗给定高度），30 根柱还看得出（M1577）；栏够宽时图照原比例，跟原来一样
     const chart = days?.length && agrees('success', success) && agrees('failed', failed) ? T.posneg(days, { width: 140, height: 30 }).replace('<svg ', '<svg preserveAspectRatio="none" ') : '';
     const since = T.stamp(s?.recorded_since), late = since && since > (T.stamp(s.from) || 0) + 86400000;
     // 颜色跟柱图一样：成是绿字，坏了才是红字（M1096：原来整行一坏就全红，成也成了红字）
     const note = at => at ? `<small>${P.readingNote(at)}</small>` : '';
-    const count = (label, value, tone, at) => `<span><span class="au-n" data-tone="${tone}">${label} ${known(value) ? int(value) : '—'}</span>${old ? '' : note(at)}</span>`;
-    const nums = hasCounts ? `<span class="au-trend__nums">${count('成', success, 'ok', successAt)}${count('坏', failed, failed > 0 ? 'bad' : '', failedAt)}</span>` : '—';
+    const count = (label, value, tone, at) => `<span><span class="au-n" data-tone="${tone}">${label} ${known(value) ? int(value) : categoryGap()}</span>${old ? '' : note(at)}</span>`;
+    const nums = hasCounts ? `<span class="au-trend__nums">${count('成', success, 'ok', successAt)}${count('坏', failed, failed > 0 ? 'bad' : '', failedAt)}</span>` : categoryGap();
     return `<div class="au-trend">${chart}${nums}${note(old)}${late ? `<small>${esc(T.day(s.recorded_since))} 起记</small>` : ''}</div>`;
   }
   // 用谁：点了到智能体页看这一家干了多少；认不出哪一家的照原样写字
   function modelCell(c) {
     const [choice, old] = categoryReading(c, 'model', c.model && { host: c.host, model: c.model, effort: c.model_effort });
-    if (!choice) return '—';
+    if (!choice) return categoryGap();
     const [model, effort] = [choice.model, choice.effort].filter(Boolean).map(esc);
     const family = R.agentsPath(R.familyOf(choice));
     const arrow = family ? '&nbsp;›' : '';
@@ -780,7 +781,7 @@
   // 类别表（照第一屏图）：任务和怎么干、现在、上次结果、近 30 天、用谁、开关、›。点一行到这一类的页，“怎么干 ›”到怎么干页。
   function table(d, v) {
     const cats = shownCats(d);
-    if (!cats.length) return `<section class="tp-panel" id="types">${T.placeholder(null, '自动任务清单')}</section>`;
+    if (!cats.length) return `<section class="tp-panel" id="types"><p class="tp-placeholder">${Array.isArray(d.categories) && !d.categories.length && d.q === 'ok' ? '没有登记自动任务' : categoryGap()}</p></section>`;
     const offline = state?.offline;
     return `<section class="tp-panel au-board" id="types">
       <table class="tp-table au-table"><thead><tr><th scope="col">任务</th><th scope="col">现在</th><th scope="col">上次结果</th><th scope="col">近 30 天</th><th scope="col">用谁</th><th scope="col">开关</th><th scope="col" aria-label="进这一类"></th></tr></thead>
@@ -908,15 +909,6 @@
       <p class="au-crosslinks">也看：${link('/live/chats/', 'AI 对话 ›')} · ${link('/live/agents/', '智能体 ›')}</p></div>
       ${right}</div>`;
   }
-  let listCountdown;
-  function showListCountdown() {
-    clearTimeout(listCountdown);
-    const node = page.root.querySelector('[data-run-next]');
-    if (!node) return;
-    const at = node.dataset.runNext, left = U.waitLeft(at);
-    node.textContent = left ? ` · ${U.againSay(at)}` : '';
-    if (left) listCountdown = setTimeout(showListCountdown, U.waitTick(at));
-  }
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
@@ -928,7 +920,6 @@
       T.paint(page.root, R.asOwner(heading(null) + buttons({}, { ...v, problems: null }) +
         (runList ? `<div class="au-list">${lists({}, v)}</div>` : state?.offline ? T.placeholder(state, '自动任务')
           : `<p class="tp-placeholder">${waitBlock(state)}</p>`), viewer));
-      showListCountdown();
       page.tick.set([], { off: true, state });
       return;
     }
@@ -937,7 +928,6 @@
       ${T.stateNote(state)}${pauses(d)}${buttons(d, v)}
       ${all ? `${table(d, v)}<div class="tp-grid au-top">${results(d)}${usage(d)}</div>` : `<div class="au-list">${lists(d, v)}</div>`}`, viewer));
     window.LiveBoardWrap.prose(page.root, '.tp-head p, .tp-note, .au-now p, .au-last-summary, .au-full p, .au-name > span, .au-foot, .au-win__tail, .au-sched .tp-sub > small');
-    showListCountdown();
     if (all) measureResults();
     drawn = true;
     const news = feed(d);

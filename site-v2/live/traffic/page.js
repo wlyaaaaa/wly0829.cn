@@ -11,10 +11,11 @@
   document.querySelectorAll('.l2-board .card').forEach(card => Light.add(card));
   let viewer = 'public', traffic = null, today = null, days = params.get('days') === '7' ? '7' : '1', watch = null, lit = false, trafficReads = [];
   let shownDays = days;
+  const missing = (name = 'traffic', reason = '') => { const s = states.get(name); return U.offline?.() ? U.offlineCardText() : U.waitMissing(s?.nextAt, reason, s?.readFailed); };
   const rangeStatus = $('traffic-range-status');
   const homeRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(1), name: '海外流量' });
   const bytes = (n, lower = false, unit = 'B') => {
-    if (!Number.isFinite(n)) return U.offline?.() ? '' : U.collectionText();
+    if (!Number.isFinite(n)) return U.offline?.() ? '' : missing();
     return `${lower ? '至少 ' : ''}${U.trafficBytes(n, unit)}`;
   };
   const formatBytes = (n, unit) => Number.isFinite(n) ? bytes(n, false, unit) : null;
@@ -109,16 +110,16 @@
     const basis = table?.basis?.replace(/^今日|^今天/, period) || `${period}已记录的海外代理流量`;
     $('program-title').textContent = [basis, '按代理计数归到程序'].join(' · ');
     $('program-window').textContent = cutoff ? `数据截至 ${U.date(cutoff).slice(-5)} ${U.time(cutoff)}` : d ? '这份统计未标采集时刻' : '';
-    if (!source.length && !separate) { programs.wait(d ? '按程序的流量统计' + U.againWord : U.waitWord); return; }
-    const measuredBytes = (value, lower) => Number.isFinite(value) ? bytes(value, lower) : '没采到';
+    if (!source.length && !separate) { programs.wait(d ? missing('traffic', table?.gap) : U.waitWord); return; }
+    const measuredBytes = (value, lower, reason) => Number.isFinite(value) ? bytes(value, lower) : missing('traffic', reason);
     const rows = source.map(p => {
       const total = Number.isFinite(p.upload) && Number.isFinite(p.download) ? p.upload + p.download : null;
       const original = U.fieldText(p.detail?.process_name ?? p.name, viewer).trim();
       const display = typeof p.display_label === 'string' ? p.display_label.trim() : '';
       const name = p.id === 'unknown' || original === '未归到程序' ? '未归到程序' : display || original;
-      const upload = measuredBytes(p.upload, partial(p, 'upload'));
-      const download = measuredBytes(p.download, partial(p, 'download'));
-      const text = measuredBytes(total, partial(p, 'upload') || partial(p, 'download'));
+      const upload = measuredBytes(p.upload, partial(p, 'upload'), p.gap);
+      const download = measuredBytes(p.download, partial(p, 'download'), p.gap);
+      const text = measuredBytes(total, partial(p, 'upload') || partial(p, 'download'), p.gap);
       const proxyClaude = separate && [name, original].some(label => /^Claude(?:\.exe)?$/i.test(label));
       const note = [proxyClaude && '按代理计数', sp(p.gap)].filter(Boolean).join(' · ');
       const sub = tightText([`上传 ${upload}`, `下载 ${download}`, note].filter(Boolean).join(' · '));
@@ -150,14 +151,14 @@
     const hasUpload = Number.isFinite(month?.upload), hasDownload = Number.isFinite(month?.download);
     const onlyOne = hasUpload !== hasDownload;
     const amount = hasUpload && hasDownload ? `本月累计 ${bytes(month.upload + month.download, partial(month, 'upload') || partial(month, 'download'))}`
-      : onlyOne ? `本月累计 ${bytes(hasUpload ? month.upload : month.download, true)}` : U.offline?.() ? '' : U.collectionText('本月累计', month);
+      : onlyOne ? `本月累计 ${bytes(hasUpload ? month.upload : month.download, true)}` : U.offline?.() ? '' : `本月累计：${missing(traffic ? 'traffic' : 'today', month?.gap)}`;
     const gap = (partial(month, 'upload') || partial(month, 'download')) && month.gap;
     const incomplete = onlyOne && !U.offline?.() && `本月累计只含${hasUpload ? '上传' : '下载'}`;
     const older = U.olderNote?.(month?.at || month?.to, month);
     U.html($('month-total'), `${amount ? `<span>${esc(amount)}</span>` : ''}<span>只算走代理的</span>${incomplete ? `<small>${incomplete}</small>` : ''}${gap ? `<small>${esc(gap)}</small>` : ''}${older ? `<small>${esc(older)}</small>` : ''}`);
   }
   function render(d) {
-    const absent = !d; $('traffic-empty').hidden = !absent; $('traffic-empty').innerHTML = `<span class="lamp" aria-hidden="true"></span>${U.offline?.() ? '这块没存下来，连上后补上。' : U.againWord}`; document.querySelector('.l2-board').hidden = absent; hero.hidden = absent && !today;
+    const absent = !d; $('traffic-empty').hidden = !absent; U.html($('traffic-empty'), absent ? `<span class="lamp" aria-hidden="true"></span>${esc(missing())}` : ''); document.querySelector('.l2-board').hidden = absent; hero.hidden = absent && !today;
     renderPrograms(d);
     renderTrend(d);
     if (absent) { if (today) renderMonth(today.month); trafficReads.forEach(r => r.done(false)); return; }
@@ -185,7 +186,7 @@
   }
   window.Live.watch('computer/traffic', { days: '1' }, {
     phase(s) { if (s.data == null) { if (s.offline || ['none', 'gone'].includes(s.phase)) { homeRead.done(false); renderHead(null); $('month-total').textContent = ''; } else homeRead.set(s); } },
-    data: renderHead,
+    data(d, meta) { states.set('today', { ...states.get('today'), nextAt: meta.nextAt, readFailed: meta.readFailed }); renderHead(d); },
     link(s) { link('today', s); if (s.phase === 'none') renderHead(null); U.blockNote(hero.querySelector('.card__body'), s); },
   });
   function read() {
@@ -200,18 +201,21 @@
     const resource = params.has('fixture') && days === '7' ? 'computer/traffic7' : 'computer/traffic';
     watch = window.Live.watch(resource, { days }, {
       phase(s) {
+        states.set('traffic', s);
         if (rangeStatus.textContent && ['ready', 'none', 'gone', 'paused'].includes(s.phase)) rangeStatus.textContent = '';
         if (s.data == null && !traffic) { if (s.offline || ['none', 'gone'].includes(s.phase)) render(null); else trafficReads.forEach(r => r.set(s)); }
       },
       data(d, meta) {
+        states.set('traffic', { ...states.get('traffic'), nextAt: meta.nextAt, readFailed: meta.readFailed });
+        if (!d && traffic && viewer === meta.viewer.kind && !meta.withdrawn && !meta.publicationRevoked && meta.status !== 403) return;
         if (viewer !== meta.viewer.kind) { clearPrograms(); viewer = meta.viewer.kind; }
         const shown = traffic != null; traffic = d; shownDays = days;
         if (shown) U.anchor(() => render(d)); else render(d);
         if (d) trafficReads.forEach(r => r.done());
       },
       link(s) {
-        if (!s.data && ['none', 'gone', 'paused'].includes(s.phase)) { traffic = null; render(null); }
         link('traffic', s);
+        if (!s.data && ['none', 'gone', 'paused'].includes(s.phase) && (!traffic || s.offline || s.publicPaused || viewer !== s.viewer?.kind || s.meta?.withdrawn || s.meta?.publicationRevoked || s.meta?.status === 403)) { traffic = null; render(null); }
         document.querySelectorAll('.l2-col').forEach(el => U.blockNote(el, s));
       },
     });

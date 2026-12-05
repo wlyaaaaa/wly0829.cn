@@ -4,7 +4,7 @@
   'use strict';
   const KiB = 2 ** 10, MiB = 2 ** 20, GiB = 2 ** 30, TiB = 2 ** 40;
   function size(n, digits) {
-    if (!Number.isFinite(n)) return '—';
+    if (!Number.isFinite(n)) return '';
     const a = Math.abs(n), sign = n < 0 ? '−' : '';
     if (a >= TiB) return `${sign}${Number((a / TiB).toFixed(2))} TB`;
     const [divisor, unit] = a >= GiB ? [GiB, 'GB'] : a >= MiB ? [MiB, 'MB'] : a >= KiB ? [KiB, 'KB'] : [1, 'B'];
@@ -19,7 +19,7 @@
   function field(value, label, viewer) {
     if (viewer !== 'owner' && locked(value)) return label + PRIVATE;
     const text = window.LiveUI.fieldText(raw(value), viewer);
-    if (!isPlaceholder(text)) return text;
+    if (!isPlaceholder(text)) return /^(?:[-—–…]+)$/.test(text.trim()) ? '' : text;
     if (viewer === 'owner') return '';
     return text.trim() === PRIVATE ? label + PRIVATE : text;
   }
@@ -30,6 +30,13 @@
   }
   // 新私事规则（本人 11-24 02:56）：访客侧不再写“另有 N 条……仅本人可见”。
   const hiddenRows = () => '';
+  function waitMissing(at, item, key, viewer, reason = '', failed = false) {
+    const missing = item?.missing?.[key], code = missing?.reason_code || missing?.reason || item?.missing_reason;
+    if (item?.applicable === false || code === 'not_applicable') return '不适用';
+    const gap = field(missing?.text || item?.gap, '读数说明', viewer);
+    return window.LiveUI.offline?.() ? '这块没存下来，连上后补上。'
+      : window.LiveWait.waitMissingHtml(at, gap || reason, failed || code === 'read_failed' || item?.read_error);
+  }
   // 盘的用途：后台给 volumes[].purpose 就用后台的。插着的 U 盘（回包 removable，F、H 和以后插的）盘符会变，只认后台给的，
   // 没给就只写盘符（本人 11-24 08:50：“按实际读数判断、不写死盘符；识别不出用途时写盘符即可”）；本机固定盘没给才按盘符对照。
   const PURPOSE = { C: '系统', D: '游戏', E: '软件', G: '数据', V: '开发盘' };
@@ -69,7 +76,7 @@
   }
   function forecast(v, d) {
     if (v?.state === 'offline') return { text: '离线' };
-    if (!(v?.total > 0) || !Number.isFinite(v.free)) return { text: '容量待更新' };
+    if (!(v?.total > 0) || !Number.isFinite(v.free)) return { text: '没有当前容量读数' };
     const pts = trail(v, d).filter(p => p[1] != null);
     if (!pts.length) return { text: '没有走势记录' };
     const end = pts.at(-1), start = pts.find(p => p[0] >= end[0] - (WINDOW + 0.5) * DAY), span = (end[0] - start[0]) / DAY;
@@ -85,7 +92,7 @@
   function put(el, html) {
     if (!el || el._storageHtml === html) return false;
     const open = new Set([...el.querySelectorAll('details[open][data-key]:not([data-fold-flat])')].map(d => d.dataset.key));
-    el.innerHTML = html; el._storageHtml = html;
+    el.innerHTML = window.LiveWait?.hasAgainMark(html) ? window.LiveWait.againMarksHtml(html) : html; el._storageHtml = html;
     if (html.includes('data-fold-count=')) window.LiveUI.fitNativeFolds(el);
     el.querySelectorAll('details[data-key]').forEach(d => { if (open.has(d.dataset.key)) d.open = true; });
     return true;
@@ -93,5 +100,5 @@
   const bj = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' });
   const dayKey = t => bj.format(new Date(t)).replace(/\//g, '-');
   const dayId = t => new Date(t + 8 * 3600000).toISOString().slice(0, 10);
-  window.StorageKit = { KiB, MiB, GiB, TiB, DAY, WINDOW, HORIZON, size, locked, raw, field, isPlaceholder, splitRows, hiddenRows, letter, volName, purpose, offlineRead, order, hue, days, trail, forecast, outlook, tone, lamp, put, dayKey, dayId };
+  window.StorageKit = { KiB, MiB, GiB, TiB, DAY, WINDOW, HORIZON, size, locked, raw, field, waitMissing, isPlaceholder, splitRows, hiddenRows, letter, volName, purpose, offlineRead, order, hue, days, trail, forecast, outlook, tone, lamp, put, dayKey, dayId };
 })();

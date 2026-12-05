@@ -570,8 +570,8 @@
   function render(id, data, options) {
     const { viewer, route, href, offline, now } = options;
     if (data == null && MISSING[id]) {
-      const name = MISSING[id], say = offline ? '这块没存下来，连上后补上。' : U.waitWord;
-      return { tone: 'off', head: cardTitle(name, href, 'off', '') + `<br><span class="row__sub">${esc(say)}</span>`, body: '' };
+      const name = MISSING[id], say = offline ? '这块没存下来，连上后补上。' : options.failed ? U.waitMissingHtml(options.nextAt, '', true) : U.waitCell(U.waitWord, name);
+      return { tone: 'off', head: cardTitle(name, href, 'off', '') + `<br><span class="row__sub">${say}</span>`, body: '' };
     }
     const own = viewer === 'owner' ? '你' : '本人', field = (v, name) => U.fieldHtml(v, { name, kind: viewer });
     const link = (path, text) => typeof path === 'string' && path.startsWith('/live/')
@@ -584,6 +584,7 @@
       ? `<a class="b6-go b6-go--wrap" href="${esc(route(path))}">${U.withChevron(text.replace(/。((?:<\/[a-z]+>)*)$/, '$1'), true)}</a>` : text;
     const attention = path => typeof path === 'string' && /^\/live\/(?:items?\/|[?#])/.test(path);
     const d = data || {};
+    const miss = reason => offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(options.nextAt, reason, d.read_error || options.failed);
     if (id === 'agents') {
       const v = agentsView(d, { now, offline }), reading = offline ? atThen(v.workAt) : '今天';
       const need = row => !offline && row.status === 'owner' && attention(row.href);
@@ -612,7 +613,7 @@
       // 有一类没读到时，大数前面标灰色“至少”，大字下面一句写明这个数只算了读到的、缺哪几类、什么时候补上，免得读成全天的数；
       // 说法跟智能体页“干了多少”那句一样，只是开头用“这个数”（卡上只有一个大数）。平均同时几个在干这句也照智能体页先不写（M728、M1340）
       const lack = v.lack.length > 0, what = `三家的${v.lack.join('、')}`;
-      const gapNote = lack ? `<p class="b6-muted">${esc(`这个数只算了${offline ? '当时' : ''}读到的；${offline ? `${what}没读到：这块没存下来，连上后补上。` : `${what}这一轮没读到，下一轮读到会自动补上。`}`).replace('这一轮没读到', '<span style="white-space:nowrap">这一轮没读到</span>')}</p>` : '';
+      const gapNote = lack ? `<p class="b6-muted">这个数只算了${offline ? '当时' : ''}读到的；${offline ? `${esc(what)}没读到：这块没存下来，连上后补上。` : miss(`${what}待补读数`)}</p>` : '';
       // 回包里的版号是采集时的比较依据。规则页展示网站另行发布的正文。
       const ruleVersion = typeof d.rule_version === 'string' && /^E[1-9]\d*$/.test(d.rule_version) ? esc(d.rule_version) : '';
       const ruleAt = Number.isFinite(Date.parse(d.at)) ? U.time(d.at) : '';
@@ -624,14 +625,14 @@
       const opening = options.openingHref || OPENING;
       const openingLink = homeSafe(opening) ? `<a class="b6-go" href="${esc(route(opening))}">${wrapPhrases(['开场页', U.withChevron('三家')])}</a>` : wrapPhrases(['开场页', '三家']);
       const saidText = (n, verb) => count(n)
-        ? link('/live/agents/#talk', U.withChevron(`${own}${verb} ${num(n)} 句`)) : `${own}说的句数暂缺`;
+        ? link('/live/agents/#talk', U.withChevron(`${own}${verb} ${num(n)} 句`)) : miss(`${own}说的句数待补读数`);
       const work = row => {
         const t = row.today;
-        if (!t) return '<span class="b6-host__work">工时统计暂缺</span>';
+        if (!t) return `<span class="b6-host__work">${miss('工时统计待补读数')}</span>`;
         if (noWork(t)) return `<a class="b6-host__work" href="${esc(route(row.workHref))}">${wrapPhrases([`${offline ? '当时' : '今天'}还没开工${t.last ? '' : ' ›'}`, t.last && `上次 ${esc(U.date(t.last))} ›`])}</a>`;
         // “开工 N 件”是报了估时登记开工的件数，跟前面实际在干的小时数不是一回事（Codex 26 小时、开工 0 件），本人 11-26 04:27 选 A 去掉
         const shown = hours(t.work);
-        return `<span class="b6-host__work"><a href="${esc(route(row.workHref))}">${U.withChevron(shown == null ? '工时统计暂缺' : `${esc(shown)} 小时`)}</a>&emsp;${saidText(t.said, '说')}</span>`;
+        return `<span class="b6-host__work"><a href="${esc(route(row.workHref))}">${U.withChevron(shown == null ? miss('工时统计待补读数') : `${esc(shown)} 小时`)}</a>&emsp;${saidText(t.said, '说')}</span>`;
       };
       const saidAll = saidText(v.said, '说了');
       // 平均同时几个在干：不到 10 写一位小数
@@ -645,7 +646,7 @@
       const band = row => {
         if (!b?.any) return '';
         const slots = b.hosts[row.id];
-        if (!slots) return `<span class="b6-band b6-band--gap">时间带暂缺：${offline ? '这块没存下来，连上后补上' : '这一轮没读到，下一轮补上'}。</span>`;
+        if (!slots) return `<span class="b6-band b6-band--gap">${miss('时间带待补读数')}</span>`;
         const bars = slots.map(([talk, auto], i) => {
           const sum = talk + auto;
           if (!sum) return '';
@@ -661,15 +662,15 @@
         .map(([p, text]) => `<span style="left:${p}%">${text}</span>`).join('')}<i class="b6-band-axis__now" style="left:${b.line.toFixed(2)}%"${near ? ' data-short' : ''}></i>`
         + `<small style="left:${b.line.toFixed(2)}%" data-edge="${b.line < 7 ? 'start' : b.line > 93 ? 'end' : ''}">${esc(b.label)}</small></div>`
         + '<p class="b6-band-legend"><span><i></i>深色＝对话</span><span><i data-kind="auto"></i>浅色＝自动任务</span></p>'
-        : b ? `<p class="b6-band-none">三家的时间带暂缺：${offline ? '这块没存下来，连上后补上' : '这一轮没读到，下一轮补上'}。</p>` : '';
+        : b ? `<p class="b6-band-none">${miss('三家的时间带待补读数')}</p>` : '';
       return { tone, head: cardTitle('智能体', href, tone, status) + `<span class="b6-date">${esc(v.date)}</span>`, body:
         // 后台这一块没给今天的数（today 为空）：不画“··”免得像还在加载，写明没送到、最近一次是几点读到的（主持 11-24 06:12）
-        (v.noToday ? `<div class="b6-big"><strong>${offline ? '当时的工时没有记录' : '今天的数还没送到'}</strong>${v.at ? `<span class="b6-big__aside">最近一次记录于 ${esc(v.at)}</span>` : ''}</div>`
+        (v.noToday ? `<div class="b6-big"><strong>${offline ? '当时的工时没有记录' : miss('今天的数还没送到')}</strong>${v.at ? `<span class="b6-big__aside">最近一次记录于 ${esc(v.at)}</span>` : ''}</div>`
           // 今天的数来了、工时统计（activity）这一块没到：写缺数那句，不写“0 小时”，话照智能体页（M728）
-          : v.noActivity ? `<div class="b6-big"><strong>${offline ? '工时统计没读到：这块没存下来，连上后补上。' : '工时统计这一轮没读到，下一轮读到会自动补上。'}</strong><span class="b6-big__aside">${saidAll}</span></div>`
+          : v.noActivity ? `<div class="b6-big"><strong>${miss('工时统计待补读数')}</strong><span class="b6-big__aside">${saidAll}</span></div>`
           // 这句点进智能体页“三家干了多少”那块（#hours），时间直接选“今天”和这里对得上（?hours=today），不预先选哪一家（M738）
           // 小时数是叠加的（同时在干的分别算），写明“叠加”，旁边小字“平均同时 N 个在干”，一天过 24 小时也看得懂（主控 11-26 03:50 点名）
-          : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${offline ? homeUnit(reading) + ' ' : '今天'}${totalHours == null ? U.withChevron('三家工时统计暂缺') : `三家叠加干了 ${U.withChevron(`${lack ? '<small>至少</small> ' : ''}<em>${esc(totalHours)}</em> 小时`)}`}</a></strong><span class="b6-big__aside">${wrapPhrases([!lack && v.together && `平均同时 ${esc(together(v.together))} 个在干`, saidAll])}</span></div>${gapNote}`) + `
+          : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${offline ? homeUnit(reading) + ' ' : '今天'}${totalHours == null ? U.withChevron(miss('三家工时统计待补读数')) : `三家叠加干了 ${U.withChevron(`${lack ? '<small>至少</small> ' : ''}<em>${esc(totalHours)}</em> 小时`)}`}</a></strong><span class="b6-big__aside">${wrapPhrases([!lack && v.together && `平均同时 ${esc(together(v.together))} 个在干`, saidAll])}</span></div>${gapNote}`) + `
         <ul class="b6-hosts${b?.any ? ' b6-hosts--band' : ''}">${v.rows.map(row => `<li class="b6-host" style="--host:${row.color}"><a class="b6-host__name" href="${esc(route(row.workHref))}"><i aria-hidden="true"></i>${esc(row.name)}</a>${chip(row)}${work(row)}${band(row)}</li>`).join('')}</ul>${axis}
         <p class="b6-foot b6-foot--split"><span>${ruleSample}</span>${openingLink}<a class="b6-go" href="${esc(route(HOOKS))}">钩子 ›</a></p>` };
     }
@@ -681,13 +682,13 @@
     const v = ledgerView(d, { viewer }), c = ledgerCard(d, { now: ledgerNow });
     const tone = d.repair && !offline ? 'repair' : !v.pending && (count(c.owed) || count(c.parked)) && !offline ? 'ok' : 'off';
     const head = cardTitle('AI 自动任务账本', href, tone, '');
-    if (v.pending) return { tone, head, body: `<div class="b6-big"><strong>正在重算</strong></div><p class="b6-muted">新账从正式生效那一刻起算，算好了这里写欠着几件、放着几件。</p>` };
+    if (v.pending) return { tone, head, body: `<div class="b6-big"><strong>${U.waitLine(U.waitWord, '新账')}</strong></div><p class="b6-muted">新账从正式生效那一刻起算，算好了这里写欠着几件、放着几件。</p>` };
     const dueLabel = offline ? `${homeUnit(atThen(dueAt))} 要看` : '今天要看';
-    const foot = `<p class="b6-foot b6-lg-foot">${wrapPhrases([c.due == null ? `${dueLabel} ${num(null)} 件` : `<a href="${esc(route(c.dueHref))}">${dueLabel} <b>${esc(c.due)}</b> 件</a>`, go(c.closedHref, `近 7 天了结 <b>${num(c.closed)}</b> 件`)])}</p>`;
+    const foot = `<p class="b6-foot b6-lg-foot">${wrapPhrases([c.due == null ? `${dueLabel} · ${miss('件数待补读数')}` : `<a href="${esc(route(c.dueHref))}">${dueLabel} <b>${esc(c.due)}</b> 件</a>`, go(c.closedHref, `近 7 天了结 ${c.closed == null ? miss('件数待补读数') : `<b>${num(c.closed)}</b> 件`}`)])}</p>`;
     if (c.owed === 0 && c.parked === 0) return { tone, head, body: `<p class="b6-empty">AI 暂无待跟事项</p>${foot}` };
     const clock = x => U.date(x) === U.date(ledgerNow) ? U.time(x) : time(x);
-    const top = `<div class="b6-lg"><a class="b6-lg__owed" href="${esc(route(c.owedHref))}">欠着 <em>${num(c.owed)}</em> 件</a><i class="b6-lg__sep" aria-hidden="true"></i>`
-      + `<a class="b6-lg__parked" href="${esc(route(c.parkedHref))}">放着 <b>${num(c.parked)}</b> 件<span class="b6-lg__chev">›</span></a></div>`;
+    const top = `<div class="b6-lg"><a class="b6-lg__owed" href="${esc(route(c.owedHref))}">欠着 ${c.owed == null ? miss('件数待补读数') : `<em>${num(c.owed)}</em> 件`}</a><i class="b6-lg__sep" aria-hidden="true"></i>`
+      + `<a class="b6-lg__parked" href="${esc(route(c.parkedHref))}">放着 ${c.parked == null ? miss('件数待补读数') : `<b>${num(c.parked)}</b> 件`}<span class="b6-lg__chev">›</span></a></div>`;
     const bar = timebar(c.today.map(r => ({ at: r.next_at, kind: c.late(r) ? 'late' : 'next', href: r.href,
       tip: `${U.fieldText(r.title, viewer)} · ${c.late(r) ? `到点没看，原定 ${clock(r.next_at)}` : `${clock(r.next_at)} 看`}` })), ledgerNow, route, offline ? '当时要看的' : '今天要看的', offline);
     // 列出来的每一件：标题点了到那件；到点没看的橙点、写“到点没看，原定几点”，还没到的绿点、写“几点看”

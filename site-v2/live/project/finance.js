@@ -14,7 +14,7 @@
   const finite = n => typeof n === 'number' && Number.isFinite(n);
   const yuan = n => `${n < 0 ? '−' : ''}¥${Math.round(Math.abs(n)).toLocaleString('zh-CN')}`;
   // 金额：有数写数；访客那份是 null，画“••••”；本人回包缺数时标待补
-  const money = (n, viewer) => finite(n) ? esc(yuan(n)) : viewer === 'owner' ? `<span class="fin-miss">待补读数</span>` : DOTS;
+  const money = (n, viewer) => finite(n) ? esc(yuan(n)) : viewer === 'owner' ? `<span class="fin-miss">${esc(window.ProjectAdditions.missing())}</span>` : DOTS;
   const kilo = n => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n));
   const ymd = s => /^(\d{4})-(\d\d)-(\d\d)/.exec(s || '');
   const md = s => { const m = ymd(s); return m ? `${+m[2]}月${+m[3]}日` : ''; };
@@ -196,7 +196,7 @@
 
   // —— 钱现在有多少：左下一张卡（page.js 的卡片骨架，和“最近改动”两栏摆齐）——
   function balanceHtml(b, viewer) {
-    if (!b) return `<p class="pj-note">待补读数</p>`;
+    if (!b) return `<p class="pj-note">${esc(window.ProjectAdditions.missing())}</p>`;
     const accounts = (Array.isArray(b.accounts) ? b.accounts : []).filter(a => a?.name);
     const big = [['能用的', b.usable], ['欠着的', b.owing], ['扣完还剩', b.remaining]]
       .map(([k, n]) => `<div><span>${k}</span><b><small>约</small>${money(n, viewer)}</b></div>`).join('');

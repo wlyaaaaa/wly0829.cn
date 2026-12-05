@@ -36,7 +36,7 @@
   const enc = encodeURIComponent;
   // 只有 403 表示不给公开；404/503 表示这块暂时取不到，不推断为私人内容。
   const locked = s => s.meta?.status === 403 && s.meta?.viewer?.kind === 'public';
-  const missingText = (s, what = '这些记录') => s.offline || U.offline?.() ? '这块没存下来，连上后补上。' : [404, 503].includes(s.meta?.status) ? `${titleText(what, '这些记录')}${U.againWord}` : U.collectionText();
+  const missingText = (s, what = '这些记录') => s.offline || U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(s.nextAt, '', s.readFailed || [404, 503].includes(s.meta?.status));
   const missingHtml = (s, what) => locked(s) ? marker({ visibility: 'owner' }, 'public', titleText(what, '这些记录')) : U.fieldHtml(missingText(s, what), { name: '记录内容', kind: recordViewer });
   const skillUsageSection = id === 'agents' && ['skill_usage', 'skill_rows'].includes(section);
   const label = { results: '处理结果', archives: '档案检查', site_todo_missing_intros: '还没介绍页', ...(skillUsageSection ? { [section]: '技能使用' } : {}) };
@@ -757,7 +757,7 @@
       // 这一批和第一批截止时刻不同 = 数据换了一版：先重读第一批，新的一版到了从头取。
       if (data && sourceTime(source) !== sourceTime(data)) await window.Live.get(`projects/${enc(id)}/records`, { section });
     } else {
-      U.html($('record-note'), locked(s) || s.offline ? missingHtml(s, sectionName) : '下一页可重试，当前记录仍可查看。');
+      U.html($('record-note'), locked(s) || s.offline ? missingHtml(s, sectionName) : U.waitMissingHtml(s.nextAt, '', s.readFailed) + ' · 下一页可重试，当前记录仍可查看。');
     }
   }
   if (!id) {

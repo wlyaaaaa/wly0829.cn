@@ -12,9 +12,10 @@
   };
   const files = stats.slice(5);
   const consumed = new Set(['made', 'recent', 'more-data']);
-  const count = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : '—';
-  const qty = (n, unit) => Number.isFinite(n) ? `${count(n)} <small>${unit}</small>` : '—';
-  const missing = '<p class="docs-unavailable">待补读数</p>';
+  const missingText = () => window.ProjectAdditions.missing();
+  const count = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : missingText();
+  const qty = (n, unit) => Number.isFinite(n) ? `${count(n)} <small>${unit}</small>` : missingText();
+  const missing = (state, failed = false) => '<p class="docs-unavailable">' + (state ? U.waitMissingHtml(state.nextAt, '', failed) : failed ? U.waitMissingHtml(null, '', true) : esc(missingText())) + '</p>';
 
   function adapt(raw) {
     const sections = raw.sections || [];
@@ -51,13 +52,13 @@
     const noFreshRead = metrics.signed_versions?.read_error;
     const table = `<table class="docs-table"><thead><tr><td></td><th scope="col">累计</th><th scope="col">页数</th><th scope="col">近 30 天</th><th scope="col">最近一次</th></tr></thead>
       <tbody>${rows.map(([key, name, pages, qualifier]) => `<tr><th scope="row">${name}</th><td>${qty(m(key)?.versions, '版')}</td>
-        <td>${Number.isFinite(pages) ? `<small>${qualifier}</small> ${qty(pages, '页')}` : '—'}</td>
-        <td>${qty(m(key + '_30d'), '版')}</td><td>${date(m(key)?.latest) || '—'}</td></tr>`).join('')}</tbody></table>`;
+        <td>${Number.isFinite(pages) ? `<small>${qualifier}</small> ${qty(pages, '页')}` : missingText()}</td>
+        <td>${qty(m(key + '_30d'), '版')}</td><td>${date(m(key)?.latest) || missingText()}</td></tr>`).join('')}</tbody></table>`;
     const totals = `<dl class="docs-totals"><div class="docs-primary"><dt>定稿</dt><dd>${qty(m('signed_versions'), '版')}</dd></div>
       <div><dt>合计</dt><dd>${qty(m('signed_pages'), '页')}</dd></div>
       <div><dt>近 30 天</dt><dd>${qty(m('signed_30d'), '版')}</dd></div>
-      <div><dt>最近一次</dt><dd class="docs-date">${date(m('signed_latest')) || '—'}</dd></div></dl>`;
-    const body = Number.isFinite(m('signed_versions')) ? totals + table + '<p class="docs-unavailable">上方定稿与表内三类统计有重叠，不能相加</p>' : missing;
+      <div><dt>最近一次</dt><dd class="docs-date">${date(m('signed_latest')) || missingText()}</dd></div></dl>`;
+    const body = Number.isFinite(m('signed_versions')) ? totals + table + '<p class="docs-unavailable">上方定稿与表内三类统计有重叠，不能相加</p>' : missing();
     return body + foot(note(section, viewer), cutoff(at, stale || !!noFreshRead));
   }
 
@@ -83,10 +84,10 @@
     const readable = stats.some(key => Number.isFinite(metrics[key]?.value));
     const unread = stats.some(key => !Number.isFinite(metrics[key]?.value));
     return (readable ? `<dl class="docs-metrics">${stats.map(render).join('')}</dl>` : '') +
-      (unread ? missing : '') + foot(note(section, viewer), times);
+      (unread ? missing() : '') + foot(note(section, viewer), times);
   }
 
-  let list, view, snapshot, packet, first, readState, retained = false, offset = 0, pending = false, failed = false, watched = false;
+  let list, view, snapshot, packet, first, readState, pageRead, retained = false, offset = 0, pending = false, failed = false, watched = false;
   function finalMarks(row) {
     const openNote = U.fieldText(row.open_note, view).trim();
     const bodyHidden = view === 'owner' && (openNote || U.visitorFieldKind(row, 'open') === 'hidden');
@@ -117,7 +118,7 @@
       ? `<span>${U.nowrap(`数据截至 ${date(at)}`)}</span>` : cutoff(at || snapshot?.at, U.isStale(snapshot));
     const total = Number.isFinite(packet?.total) ? `<small>共 ${count(packet.total)} 份</small>` : '';
     const pager = `<div class="docs-pager">${total}<button type="button" class="more" data-docs-page="prev" ${!offset ? 'disabled' : ''}>‹ 上一页</button>
-      <span>第 ${Math.ceil(offset / pageSize()) + 1} 页</span>
+      <span>${pending ? U.busyHtml() : `第 ${Math.ceil(offset / pageSize()) + 1} 页`}</span>
       <button type="button" class="more" data-docs-page="next" ${!packet?.next ? 'disabled' : ''}>下一页 ›</button></div>`;
     const { readingHtml, readingStatus } = window.ProjectAdditions;
     const status = readingHtml(readState ? readingStatus(readState) : undefined);
@@ -128,7 +129,7 @@
     const entryMarks = i => (allBodiesHidden ? '' : marks[i].body) + (commonTitle ? '' : marks[i].title);
     const body = rows?.length ? rows.map((row, i) => finalRow(row, entryMarks(i))).join('') : `<li>${rows ? '没有定稿' : status}</li>`;
     const header = common ? `<div class="docs-actions docs-final-marks">${common}</div>` : '';
-    const html = `${header}<ol class="docs-finals">${body}</ol>` + (failed || packet?.q === 'partial' ? missing : '') + foot(pager, time);
+    const html = `${header}<ol class="docs-finals">${body}</ol>` + (failed || packet?.q === 'partial' ? missing(failed ? pageRead : readState, failed) : '') + foot(pager, time);
     if (list._docsHtml !== html) {
       const focused = list.querySelector(':focus')?.dataset.docsPage;
       U.html(list, html, false);
@@ -139,10 +140,11 @@
   }
   async function turn(cursor) {
     const viewer = view, original = list;
-    pending = true; retained = failed = false; drawList();
+    pending = true; pageRead = null; retained = failed = false; drawList();
     try {
       const result = cursor ? await window.Live.get(resource, { cursor: String(cursor) }) : null;
       if (viewer !== view || original !== list) return;
+      pageRead = result;
       const next = cursor ? result?.meta?.viewer?.kind === view && result.data : first;
       if (Array.isArray(next?.items)) { packet = next; offset = cursor; }
       else if (result?.meta?.status === 202) retained = true;
@@ -184,7 +186,9 @@
       }, data(value, meta) {
         if (meta?.viewer?.kind !== view) return;
         first = value;
-        if (!offset || packet?.at !== value?.at && !pending) { packet = first; offset = 0; }
+        if (Array.isArray(value?.items) || value?.hidden || meta.withdrawn || meta.publicationRevoked) {
+          if (!offset || packet?.at !== value?.at && !pending) { packet = first; offset = 0; }
+        } else if (packet) retained = true;
         drawList();
       } });
     }
@@ -193,7 +197,7 @@
     const related = data.related_items;
     const link = related?.href && related.label ?
       `<div class="docs-items"><b>${esc(related.label)}</b> ${U.visitorLabel(related, 'label', '事项入口', viewer)}
-        <span>进展、期限和下一步在原事项里</span><a class="more" href="${esc(related.href)}">去看 ›</a></div>` : missing;
+        <span>进展、期限和下一步在原事项里</span><a class="more" href="${esc(related.href)}">去看 ›</a></div>` : missing();
     return [card('docs-made', '做成了多少', made(metrics, summary, viewer)), recent,
       card('docs-more', '更多数据', moreData(metrics, more, data.size, viewer, visitorAt)),
       card('docs-items', '', link)];

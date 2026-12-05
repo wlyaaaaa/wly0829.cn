@@ -114,7 +114,7 @@
     if (state.reading !== read || btn.parentElement !== host) return;
     state.reading = null;
     btn.disabled = false;
-    note.hidden = !!got; note.textContent = got ? '' : '待补读数';
+    note.hidden = !!got; U.html(note, got ? '' : U.waitMissingHtml(null, '', true), false);
     if (got) Object.assign(state, { shown: Math.min(state.shown, state.rows.length) + RANK_STEP, rows: [...state.rows, ...got.rows], load: got.load });
     drawRank(host);
   }
@@ -160,7 +160,7 @@
   const params = new URLSearchParams(location.search);
   if (params.get('id') !== ID || !document.getElementById('pj-board')) return;
 
-  const U = window.LiveUI, N = '—', PENDING = '待补读数';
+  const U = window.LiveUI, missingReading = () => window.ProjectAdditions.missing();
   const icons = {
     link: 'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
     layers: 'm12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5',
@@ -175,7 +175,7 @@
   };
   const icon = name => `<svg class="site-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`;
   const withIcon = (name, title) => icon(name) + esc(title);
-  const fmt = (v, unit) => Number.isFinite(v) ? `${number(v)} ${unit}` : N;
+  const fmt = (v, unit) => Number.isFinite(v) ? `${number(v)} ${unit}` : missingReading();
   const first5 = 5, dateKey = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' });
   const when = (at, clock = true) => {
     if (!at || !Number.isFinite(Date.parse(at))) return '';
@@ -261,7 +261,7 @@
   function edgeRelease(row, publishedAt, attemptParts, siteTone) {
     const L = window.Live, r = L.automaticResult?.(row), published = L.automaticTime?.(publishedAt);
     const separateAttempt = siteTone === 'warn';
-    const website = probeRow('网站', siteTone, published ? `${separateAttempt ? '上次成功' : '上次发布'} ${published}` : attemptParts.length ? '发布回执' : N,
+    const website = probeRow('网站', siteTone, published ? `${separateAttempt ? '上次成功' : '上次发布'} ${published}` : attemptParts.length ? '发布回执' : missingReading(),
       attemptParts.join(' · '), separateAttempt ? 'site-publish-attempt' : '');
     let edge = '';
     if (r) {
@@ -282,14 +282,14 @@
     const result = entries.every(([, r]) => r.success === true) ? '三个入口现在都能打开'
       : entries.some(([, r]) => r.success === false) ? '有入口这次没通过检查' : '最近一次入口检查';
     const probes = entries.map(([label, r]) => probeRow(label, r.success === true ? 'ok' : r.success === false ? 'warn' : 'unset',
-      r.success === true ? '能打开' : r.success === false ? '检查未通过' : N,
+      r.success === true ? '能打开' : r.success === false ? '检查未通过' : missingReading(),
       `近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}${r.unknown_24h > 0 ? ` · 另有 ${fmt(r.unknown_24h, '次')}未判定` : ''}`,
       r.failure_24h > 0 ? 'site-warn' : '')).join('');
     const expiry = [['wly0829.cn', '证书'], ['live.wly0829.cn', '证书'], ['mcp.wly0829.cn', '证书'], ['wly0829.cn', '域名']].map(([host, label]) => {
       const row = expirations.find(r => r.host === host && (r.kind === 'domain') === (label === '域名')) || {};
       const max = Math.max(1, ...expirations.filter(r => r.kind === row.kind).map(r => r.remaining_days || 0));
       const renew = ({ automatic: '自动续期', manual: '需要手动续期' })[row.renewal];
-      return `<li><b>${host} ${label}</b><span>${row.expires_at ? `到 ${esc(when(row.expires_at, false))}` : N} · ${Number.isFinite(row.remaining_days) && row.remaining_days < 0 ? `已过期 ${fmt(-row.remaining_days, '天')}` : `还剩 ${fmt(row.remaining_days, '天')}`}${renew ? ` · ${renew}` : ''}</span>
+      return `<li><b>${host} ${label}</b><span>${row.expires_at ? `到 ${esc(when(row.expires_at, false))}` : missingReading()} · ${Number.isFinite(row.remaining_days) && row.remaining_days < 0 ? `已过期 ${fmt(-row.remaining_days, '天')}` : `还剩 ${fmt(row.remaining_days, '天')}`}${renew ? ` · ${renew}` : ''}</span>
         <i aria-hidden="true" style="--remain:${Math.max(0, Math.min(100, (row.remaining_days || 0) / max * 100))}%"></i></li>`;
     }).join('');
     const attempt = m.publish_attempt?.value || {}, seconds = Number.isFinite(attempt.total_seconds) ? Math.round(attempt.total_seconds) : NaN;
@@ -311,16 +311,16 @@
       <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul>${viewer === 'owner' ? externalReadings(results) : ''}<ul class="site-expiries">${expiry}</ul>
         <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截至 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截至 ${esc(when(latest(expirations)))}` : ''}</p>
         ${link(inspect, '巡检记录 · 自动任务', 'site-go')}</section>
-      <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
+      <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || missingReading())}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
         ${edgeRelease(edge, publishedAt, attemptParts, state ? 'warn' : publishedAt ? 'ok' : 'missing')}
         ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · <span class="site-readback">${esc(readback)}</span>` : ''}</p>` : ''}
-        <p>本地最近一次组装：${[esc(when(localAt)), Object.hasOwn(relationLabel, local.relation) && relationLabel[local.relation]].filter(Boolean).join(' · ') || esc(N)}<span data-site-build-relation></span></p>
+        <p>本地最近一次组装：${[esc(when(localAt)), Object.hasOwn(relationLabel, local.relation) && relationLabel[local.relation]].filter(Boolean).join(' · ') || esc(missingReading())}<span data-site-build-relation></span></p>
         <p>${link(rules, '网站上的规则正文是哪一版 · AI 百工谱', 'site-go')}</p>
         ${link(release, '网站发布回执 · 自动任务', 'site-go')}${agoCut(releaseCut)}</section></div>`;
   }
 
   const pages = { '/': '首页', '/live/': '实况', '/skills/': '技能', '/projects/': '项目', '/rules/': '规则' };
-  const rankRow = row => ({ key: row.page, name: row.title || pages[row.page] || row.page, value: row.opens, text: row.opens == null ? PENDING : undefined, hue: '#00A650' });
+  const rankRow = row => ({ key: row.page, name: row.title || pages[row.page] || row.page, value: row.opens, text: row.opens == null ? window.ProjectAdditions.missing(U.fieldText(row.gap), row) : undefined, hue: '#00A650' });
   function dailyChart(host, rows, launch) {
     const max = Math.max(1, ...rows.flatMap(r => [r.visitors || 0, r.pageviews || 0]));
     const first = Number.isFinite(Date.parse(launch)) && dateKey.format(new Date(launch));
@@ -329,7 +329,7 @@
     U.html(host, `<div class="site-columns">${rows.map(r => {
       const isStart = first === r.date && U.time(launch) !== '00:00';
       const bars = isStart || !hasCounts(r)
-        ? `<span class="site-hatched">${isStart ? `${esc(U.time(launch))} 起` : N}</span>`
+        ? `<span class="site-hatched">${isStart ? `${esc(U.time(launch))} 起` : '—'}</span>`
         : [r.visitors, r.pageviews].map(v => `<i style="--bar:${100 * v / max}%"><b>${number(v)}</b></i>`).join('');
       return `<div><div class="site-bars" role="img" aria-label="${esc(`${when(r.date, false)}，来访 ${fmt(r.visitors, '个')}，打开 ${fmt(r.pageviews, '次')}`)}">${bars}</div><small>${esc(when(r.date, false))}</small></div>`;
     }).join('')}</div><p class="site-legend"><span>来访</span><span>打开</span></p>
@@ -411,9 +411,9 @@
     };
     const list = state.top_pages, drawRank = () => {
       const offset = list.page * first5;
-      window.LiveViz.rank(rank, { show: first5, unit: '次', empty: list.total === 0 ? '这段时间没有打开记录' : PENDING }).set(list.rows.slice(offset, offset + first5).map(rankRow));
+      window.LiveViz.rank(rank, { show: first5, unit: '次', empty: list.total === 0 ? '这段时间没有打开记录' : '待补读数' }).set(list.rows.slice(offset, offset + first5).map(rankRow));
       const empty = list.total !== 0 && rank.querySelector('.vz-rank__none');
-      if (empty && list.status) empty.innerHTML = window.ProjectAdditions.readingLine(list.status, '被打开最多的页', esc);
+      if (empty && list.status) U.html(empty, window.ProjectAdditions.readingLine(list.status, '被打开最多的页', esc), false);
       reading(rank, list);
       pager(nav, list, list.total, list.rows.length, list.next, async next => {
         if (next * first5 >= list.rows.length && list.next) {
@@ -429,13 +429,13 @@
       if (b.siteVisits !== state) return;
       const slot = state[id], draw = id === 'daily' ? drawDaily : drawRank;
       if ((result?.meta?.viewer?.kind || 'public') !== viewer || !Array.isArray(packet?.items)) {
-        slot.status = !cursor && result?.again ? window.ProjectAdditions.readingStatus(result) : result?.warming ? U.waitWord : PENDING;
+        slot.status = result ? window.ProjectAdditions.readingStatus(result) : U.waitMissing(null, '', true);
         if (!cursor) result?.again?.then(() => { if (b.siteVisits === state) void receive(id); });
         draw();
         return;
       }
       Object.assign(slot, { rows: cursor ? [...slot.rows, ...packet.items] : packet.items, total: packet.total, next: packet.next,
-        at: packet.source_at || packet.at || result.meta?.at, status: U.isStale(packet) ? PENDING : '' });
+        at: packet.source_at || packet.at || result.meta?.at, status: U.isStale(packet) ? window.ProjectAdditions.readingStatus(result) : '' });
       draw();
     }
     drawDaily(); drawRank();
@@ -449,11 +449,11 @@
     const row = (prefix, key) => { const n = value(`${prefix}_${key}`); return Number.isFinite(n) && key.endsWith('_bytes') ? U.trafficBytes(n) : fmt(n, '个'); };
     const bucket = source.bucket || {};
     return `<div class="site-size-figs">${[[value('pages'), '页'], [value('projects'), '个项目'], [value('skills'), '个技能']].map(([v,u]) => `<strong>${fmt(v,u)}</strong>`).join('')}</div>
-      <p class="site-cut">按本地组装 ${esc(when(local) || N)} 数的（项目含已冻结的）</p>
-      <table class="site-scale"><thead><tr><th scope="col">内容</th><th scope="col">线上版 <small>${esc(when(published) || N)}</small></th><th scope="col">本地组装 <small>${esc(when(local) || N)}</small></th></tr></thead>
+      <p class="site-cut">按本地组装 ${esc(when(local) || missingReading())} 数的（项目含已冻结的）</p>
+      <table class="site-scale"><thead><tr><th scope="col">内容</th><th scope="col">线上版 <small>${esc(when(published) || missingReading())}</small></th><th scope="col">本地组装 <small>${esc(when(local) || missingReading())}</small></th></tr></thead>
       <tbody>${sizes.map(([label,k]) => `<tr><th scope="row">${label}</th><td>${row('published',k)}</td><td>${row('build',k)}</td></tr>`).join('')}</tbody></table>
       <p class="site-cut">本地组装另有：旧地址跳转 ${fmt(value('build_redirects'), '个')} · 完整组装实测 ${fmt(value('build_seconds'), '秒')}</p>
-      <p class="site-cut">线上图片桶 ${fmt(bucket.objects, '个对象')} · ${Number.isFinite(bucket.used_bytes) ? U.trafficBytes(bucket.used_bytes) : N}${bucket.at ? ` · ${esc(when(bucket.at))}` : ''}</p>
+      <p class="site-cut">线上图片桶 ${fmt(bucket.objects, '个对象')} · ${Number.isFinite(bucket.used_bytes) ? U.trafficBytes(bucket.used_bytes) : missingReading()}${bucket.at ? ` · ${esc(when(bucket.at))}` : ''}</p>
       <a class="more more--link" href="/live/project/?id=public-project-private-backup#companion-wly0829-cn">配套核对 <span class="more__chev">›</span> 私有配套库</a>`;
   }
 
