@@ -710,6 +710,7 @@
   }
   const additions = {};
   const additionWatches = [];
+  let additionsAudience;
   function readSoftware(save, watch) {
     return watch('projects/pcconfig/records', { section: 'software_versions' }, {
       data(d, meta) { if (!sameViewer(meta)) return;
@@ -731,20 +732,23 @@
     return b;
   }
   function readAdditions(reads, watch) {
-    if (additionWatches.length) return;
-    const viewerEpoch = audience;
+    if (additionsAudience === audience) return;
+    const viewerEpoch = additionsAudience = audience;
     const save = (key, data) => {
       if (viewerEpoch !== audience) return;
       additions[key] = data;
       if (proj && !first) renderBoard(false);
     };
     if (id === 'agents') reads.push(fetch('/live/project/weekly-new.json', { signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.json() : null).then(d => save('weekly', d)).catch(() => {}));
-    additionWatches.push(watch('computer', null, { data(d, meta) {
-      if (!sameViewer(meta)) return;
-      if (id === 'wly0829.cn') save('external', d?.external);
-      if (id === 'pcconfig') additions.computer = d;
-      save('batches', d?.batch_progress);
-    } }));
+    // 自己画卡的项目不用通用批次进度；电脑户口本仍用电脑的远程连接读数。
+    if (id === 'pcconfig' || !(custom?.ownsSections || custom?.ownsBoard)) {
+      additionWatches.push(watch('computer', null, { data(d, meta) {
+        if (!sameViewer(meta)) return;
+        if (id === 'wly0829.cn') save('external', d?.external);
+        if (id === 'pcconfig') additions.computer = d;
+        save('batches', d?.batch_progress);
+      } }));
+    }
     if (id === 'pcconfig') {
       additionWatches.push(readSoftware(save, watch));
       additionWatches.push(watch('projects/pcconfig/records', { section: 'software' }, {
@@ -1234,7 +1238,7 @@
   const surveyRow = m => id === 'agents' && (/^fd03_/.test(m.id) || /^11-15 检查时/.test(String(m.label || '')));
   // 一段一张卡：同一段的数、逐项清单那几行、图都带同一个 group，摆的时候合进一张卡
   let visitorAt;
-  function renderBoard(animate) {
+  function renderBoard(animate, openingReadings) {
     if (custom?.ownsBoard) { arrange(custom.board(proj, projectViewer, graphBlock, board, { arts, artsState, changeLog, changeIssue, loadChanges, pcActions, route, visitorAt }), []); U.land(); return; }
     const left = [], right = [], V = window.LiveProjectViz;
     const allMetrics = (proj?.sections || []).flatMap(s => s.metrics || []), skillUsage = id === 'agents' ? V.skillData(allMetrics) : null;
@@ -1242,7 +1246,7 @@
     if (proj) {
       if (custom?.board) {
         const graph = id === 'pcconfig' ? (key, title) => graphBlock(key === 'artifacts' ? 'pc-artifacts-legacy' : key, title) : graphBlock;
-        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, pcActions, historyRange, artifactAt, artifactStart, defaultArtifactRange, visitorAt,
+        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, pcActions, historyRange, artifactAt, artifactStart, defaultArtifactRange, visitorAt, openingReadings,
           arts, dayStamp, changeLog, changeIssue, changeRow, loadMoreChanges: () => loadChanges(), block, fill, kvRow, metricHref, value, animate }).filter(b => b.key !== 'pc-artifacts-legacy'));
       }
       for (const card of custom?.ownsSections ? [] : window.ProjectAdditions?.cards(id, proj, projectViewer, additions, stamp) || []) { const b = graphBlock(card.key, card.title); b.group = card.key; window.ProjectAdditions.render(card, b, (el, h, ...rest) => U.html(el, keepWords(h), ...rest), window.LiveViz.bars); left.push(b); }
@@ -1859,7 +1863,7 @@
   }
 
   let artsWatch = null, projectLink, documents;
-  let opening = [], revealTimer;
+  let opening = [], openingReadings, revealTimer;
   const loading = setTimeout(() => {
     if (first && emptyHero.hidden && !document.documentElement.classList.contains('live-public-paused')) {
       renderEmptyHero(U.waitWord);
@@ -1879,6 +1883,7 @@
         correctionsWatch?.stop(); correctionsWatch = null; Object.keys(additions).forEach(key => delete additions[key]);
         artsWatch?.stop(); artsWatch = arts = artsState = null;
         opening = [];
+        openingReadings = null;
         if (!raw && custom?.interfaceCard) interfaceLoad = null;
       }
       projectViewer = viewer;
@@ -1921,24 +1926,27 @@
         });
       }
       if (first) {
+        if (raw) openingReadings ??= custom?.startReadings?.();
         const reveal = () => {
           if (!first || proj !== raw) return;
           clearTimeout(loading);
           clearTimeout(revealTimer);
           first = false;
           opening = [];
-          draw(false);
+          const readings = openingReadings;
+          openingReadings = null;
+          draw(false, readings);
         };
         // 辅助读数慢时先让项目能看，随后收取迟到的读数。
         clearTimeout(revealTimer);
         revealTimer = setTimeout(reveal, 2500);
         Promise.allSettled(reads).then(reveal);
       }
-      function draw(animate) {
+      function draw(animate, readings) {
         const render = () => {
           if (raw) renderHero(raw); else renderEmptyHero(missingProject({ meta }));
           main.hidden = side.hidden = false;
-          renderBoard(animate);
+          renderBoard(animate, readings);
           if (!animate) for (const el of [part('facts'), part('links')]) U.swapped(el);
         };
         if (animate) U.anchor(render); else render();

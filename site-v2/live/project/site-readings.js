@@ -365,7 +365,11 @@
       return probeRow(name, r.state, r.text, esc(r.detail));
     }).join('');
   }
-  function visitsCard(b, m, data, viewer) {
+  const visitSections = ['daily', 'top_pages'];
+  const readVisit = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor }).catch(() => null);
+  const startReadings = () => Object.fromEntries(visitSections.map(id => [id, readVisit(id)]));
+
+  function visitsCard(b, m, data, viewer, openingReadings) {
     const launch = data.website_status?.visitor_launch_at, value = id => m[id]?.value;
     const v = value('visitors'), p = value('pageviews'), dev = value('devices') || {}, cohort = value('cohorts') || {};
     const heading = viewer === 'owner' ? '近 7 天专用链接来的（/cv）' : '近 7 天专用链接来的';
@@ -391,7 +395,6 @@
       <ul class="site-probes site-visit-readings">${visitsReadings(data.automatic_results)}</ul>
       <div class="site-visit-foot"><div class="site-detail-links">${tags}</div>${agoCut(m.visitors?.at)}</div>`, false);
     const daily = b.viz.querySelector('[data-site-daily]'), rank = b.viz.querySelector('[data-site-ranks]'), nav = b.viz.querySelector('[data-site-rank-nav]');
-    const read = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor });
     const reading = (host, slot) => {
       host.parentElement.querySelector('[data-site-record-cut]')?.remove();
       const text = slot.status && slot.at ? when(slot.at) : '';
@@ -421,8 +424,8 @@
         drawRank();
       });
     };
-    async function receive(id, cursor) {
-      const result = await read(id, cursor).catch(() => null), packet = result?.data;
+    async function receive(id, cursor, request = readVisit(id, cursor)) {
+      const result = await request, packet = result?.data;
       if (b.siteVisits !== state) return;
       const slot = state[id], draw = id === 'daily' ? drawDaily : drawRank;
       if ((result?.meta?.viewer?.kind || 'public') !== viewer || !Array.isArray(packet?.items)) {
@@ -436,7 +439,7 @@
       draw();
     }
     drawDaily(); drawRank();
-    for (const id of ['daily', 'top_pages']) void receive(id);
+    for (const id of visitSections) void receive(id, null, openingReadings?.[id]);
   }
 
   const sizes = [['HTML 文件（含跳转和功能页）', 'html_files'], ['成品包图片', 'images'], ['网页引用的图片', 'used_images'],
@@ -454,7 +457,7 @@
       <a class="more more--link" href="/live/project/?id=public-project-private-backup#companion-wly0829-cn">配套核对 <span class="more__chev">›</span> 私有配套库</a>`;
   }
 
-  function board(data, viewer, graph, el) {
+  function board(data, viewer, graph, el, { openingReadings }) {
     if (!data) return [];
     el.dataset.siteProject = '';
     const m = data.siteMetrics, source = data.website_status || {}, out = [];
@@ -468,7 +471,7 @@
     const status = add('website-status', '');
     U.html(status.viz, statusCard(m, source, data.automatic_results, viewer), false);
     if (viewer === 'owner') readBuildRelation(status.viz, source);
-    visitsCard(add('visits', '有没有人来看', 'people'), m, data, viewer);
+    visitsCard(add('visits', '有没有人来看', 'people'), m, data, viewer, openingReadings);
     if (viewer === 'owner') place(add('website-visitors', '').viz, documents.el);
     U.html(add('scale', '网站有多大', 'layers').viz, sizeCard(m, source), false);
     place(add('website-gallery', '').viz, gallery.el);
@@ -485,6 +488,6 @@
     const rank = b => (order.indexOf(b.group || b.key) + 1) || order.length + 1;
     left.splice(0, left.length, ...left.filter(b => b.key !== 'external').sort((a, b) => rank(a) - rank(b)));
   }
-  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, board, orderSections, columns: keys => keys.map(() => 0),
+  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, board, startReadings, orderSections, columns: keys => keys.map(() => 0),
     interfaceAnchor: () => gallery.anchor, documentsAnchor: () => documents.anchor } });
 })();
