@@ -48,7 +48,7 @@
     const more = shown < events.length ? '<button type="button" data-rule-more>再看 12 条 ›</button>' : '';
     return { windowHtml, list, more };
   }
-  function ruleCard(block, data, history, active, switches, stamp, route) {
+  function ruleCard(block, data, history, active, switches, stamp, route, dayStamp) {
     const current = version(history.current_version) || version(active?.value);
     const effective = history.current_version_at || active?.at;
     const providers = HOSTS.map(host => {
@@ -95,11 +95,11 @@
       if (change) block.historyPage += Number(change.dataset.rulePage);
       else if (event.target.closest('[data-rule-more]')) block.historyShown = (block.historyShown || 12) + 12;
       else return;
-      ruleCard(block, data, history, active, switches, stamp, route);
+      ruleCard(block, data, history, active, switches, stamp, route, dayStamp);
     };
     U.html(block.explain, '对齐检查比对三家各自的入口文件。专题按每次任务需要读取。');
     block.explain.hidden = false;
-    block.cut.textContent = checked ? `截止 ${stamp(checked)}` : '';
+    block.cut.textContent = checked ? `截至 ${dayStamp(checked)}` : '';
     block.cut.hidden = !checked;
   }
 
@@ -130,7 +130,7 @@
     paint();
   }
 
-  function board(d, viewer, graphBlock, host, { additions, records, route, stamp }) {
+  function board(d, viewer, graphBlock, host, { additions, records, route, stamp, dayStamp }) {
     host.classList.add('pj-board--agents');
     const blocks = [], data = d.agents_board || {}, rules = data.rules || {}, quotes = data.quotes, skills = data.skills;
     const metrics = new Map((d.sections || []).flatMap(s => (s.metrics || []).map(m => [m.id, m])));
@@ -140,7 +140,7 @@
       const b = graphBlock(key, name); b.group = key; blocks.push(b); return b;
     };
     const note = str => str ? `<p class="ab-muted">${esc(str)}</p>` : '';
-    const cutoff = (at, data, caption = '截止') => at ? `<small>${caption} ${esc(stamp(at))} ${old(data)}</small>` : '';
+    const cutoff = (at, data, caption = '截至') => at ? `<small>${caption} ${esc(dayStamp(at))} ${old(data)}</small>` : '';
     const recordLink = (m, title) => {
       const section = typeof m?.section === 'string' ? m.section : m?.section?.value;
       return section ? link(records(section), title) : '';
@@ -152,7 +152,7 @@
     const changed = Number.isFinite(delta) && (delta === 0 ? '和上一版一样长' : `比${previous ? ' ' + previous : '上一版'} ${delta > 0 ? '多' : '少'} ${num(Math.abs(delta))} 字`);
     const retained = (rules.retained || []).filter(r => version(r.version));
     const docsChars = value('source_size')?.doc_characters ?? d.size?.docs_chars;
-    ruleCard(make('rule-history', '规则版本 · AI 现在照哪一版'), rules, history, active, value('switches'), stamp, route);
+    ruleCard(make('rule-history', '规则版本 · AI 现在照哪一版'), rules, history, active, value('switches'), stamp, route, dayStamp);
     card('rules', '规矩多长', `
       <p>${lengthVersion ? `${lengthVersion} 的约法和专题` : '约法和专题'} ${lengthVersion && current && lengthVersion !== current ? old({ stale: true }) : ''}</p>
       ${number(sizes.total, '字')}${Number.isFinite(sizes.charter) && Number.isFinite(sizes.topics) ? note(`约法 ${num(sizes.charter)} 字 + 专题 ${num(sizes.topics)} 字`) : ''}
@@ -212,6 +212,7 @@
 
     if (additions.weekly?.items?.length) weeklyCard(make('weekly-new', '新能办的事'), additions.weekly, stamp);
     const composition = metric('code_groups'), groups = composition?.value || {}, repo = value('source_size') || {};
+    const repoNotes = U.fieldText(metric('source_size')?.text, viewer);
     const parts = [['tools', '工具'], ['tests', '测试'], ['skills_plugins', '技能及插件'], ['other', '其他']];
     const lines = parts.every(([key]) => Number.isFinite(groups[key])) ? parts.reduce((sum, [key]) => sum + groups[key], 0) : null;
     const characters = repo.code_lines === lines ? repo.code_characters : d.size?.code_lines === lines ? d.size.code_chars : null;
@@ -220,7 +221,8 @@
       <div class="ab-composition"><dl>${parts.map(([key, name]) => `<dt><i class="is-${key}"></i>${name}</dt><dd>${num(groups[key])} 行</dd>`).join('')}</dl>
         ${lines == null ? '' : `<div>代码合计<br>${Number.isFinite(characters) ? `${number(characters, '字')}<small>${num(lines)} 行</small>` : number(lines, '行')}</div>`}</div>
       <div class="ab-tiles">${tile('文档', `${num(repo.doc_files)} 份`)}${tile('代码', `${num(repo.code_files)} 份`)}${tile('配置', `${num(repo.config_files)} 份`)}</div>
-      ${footer(cutoff(atOf(composition) || d.size?.at, composition || d.size, '数据截至'))}`);
+      ${footer(repoNotes && `<details><summary class="live-disclosure">说明 <span class="disclosure-chev">›</span></summary><p>${esc(repoNotes)}</p></details>`,
+        cutoff(atOf(composition) || d.size?.at, composition || d.size, '数据截至'))}`);
     U.html(make('usage-screenshots', '').head, '<b>10 月 8 日那时的用量截图</b>');
     const destinations = [
       [route(AGENTS + '#settings'), '三家读到哪版', '各家入口版本和现行版对齐情况', 'versions'],

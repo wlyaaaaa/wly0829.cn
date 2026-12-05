@@ -184,7 +184,7 @@
     const year = y !== +dateKey.format(new Date()).slice(0, 4) ? `${y}年` : '';
     return `${year}${m}月${d}日${clock && U.time(at) ? ` ${U.time(at)}` : ''}`;
   };
-  const agoCut = at => at ? `<p class="site-cut">截止 ${esc(when(at))}</p>` : '';
+  const agoCut = at => at ? `<p class="site-cut">截至 ${esc(when(at))}</p>` : '';
   const latest = rows => rows.map(r => r?.at).filter(Boolean).sort().at(-1);
   const route = path => {
     const url = new URL(path, location.href);
@@ -309,7 +309,7 @@
     if (commit === published.source_commit && readback) attemptParts.push(`<span class="site-readback">${esc(readback)}</span>`);
     return `<div class="site-halves">
       <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul>${viewer === 'owner' ? externalReadings(results) : ''}<ul class="site-expiries">${expiry}</ul>
-        <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截止 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截止 ${esc(when(latest(expirations)))}` : ''}</p>
+        <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截至 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截至 ${esc(when(latest(expirations)))}` : ''}</p>
         ${link(inspect, '巡检记录 · 自动任务', 'site-go')}</section>
       <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || N)}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
         ${edgeRelease(edge, publishedAt, attemptParts, state ? 'warn' : publishedAt ? 'ok' : 'missing')}
