@@ -9,7 +9,7 @@
   // 读失败后下一次几点读，全站一个说法：100 秒以内倒数“N 秒后再读”，再远写“HH:MM 再读”（北京时间）。
   const WAIT_FAR = 100;
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const againSay = at => { const left = waitLeft(at); return !left ? '' : left >= WAIT_FAR ? clock.format(new Date(Date.parse(at))) + ' 再读' : left + ' 秒后再读'; };
+  const againSay = at => { const left = waitLeft(at); return !left ? '' : left > WAIT_FAR ? clock.format(new Date(Date.parse(at))) + ' 再读' : left + ' 秒后再读'; };
   const waitTrack = '<span class="wait__track" aria-hidden="true"><i></i></span>';
   const waitLamp = '<span class="wait__lamp" aria-hidden="true"></span>';
   // 等数的两个说法只在这里写：实况客户端和各页拿它们当“还在读”“这次没读到、会再读”的记号，画到页上一律换成下面的共用样子。
