@@ -265,7 +265,7 @@
   const projectTag = (it, kind = viewer) => U.visitorLabel(it, ['$', 'name'], '这个项目', kind);
   // M1600：访客版名字遮住的卡，标题已写“项目名称仅本人可见”，下面不再拿同一个名字对象写第二遍；别的可见范围说明照旧
   const nameNote = (it, hidden, kind = viewer) => hidden ? '' : U.visibilityNote(it, kind, it.hidden_what || '这个项目') || projectTag(it, kind);
-  const name = (it, kind = viewer) => { const field = it.name || it.label || '', hidden = kind === 'public' && (field?.hidden || field?.visibility === 'owner' || field?.public === 'owner'), text = U.fieldHtml(field, { name: '项目', place: 'label', kind }), note = nameNote(it, hidden, kind); return (it.href ? `<a class="row__title" href="${esc(route(it.href))}">${text} <span class="more__chev">›</span></a>` : `<span class="row__title">${text}</span>`) + (note ? `<span class="row__meta">${note}</span>` : ''); };
+  const name = (it, kind = viewer) => { const field = it.name || it.label || '', hidden = kind === 'public' && (field?.hidden || field?.visibility === 'owner' || field?.public === 'owner'), text = U.fieldHtml(field, { name: '项目', place: 'label', kind }), note = nameNote(it, hidden, kind); const hiddenTitle = U.visitorPrivateText(text, kind); return hiddenTitle ? `<span class="pj-private-title">${hiddenTitle}${it.href ? `<a class="row__title" href="${esc(route(it.href))}" aria-label="看项目详情"><span class="more__chev" aria-hidden="true">›</span></a>` : ''}</span>` : (it.href ? `<a class="row__title" href="${esc(route(it.href))}">${text} <span class="more__chev">›</span></a>` : `<span class="row__title">${text}</span>`) + (note ? `<span class="row__meta">${note}</span>` : ''); };
   const beijingOffset = 8 * 60 * 60 * 1000;
   const localYear = () => new Date(Date.now() + beijingOffset).getUTCFullYear();
   const stamp = at => {
@@ -325,9 +325,10 @@
     fill('active', items?.filter(it => it.name || it.label).sort((a, b) => groupRank(a) - groupRank(b) || (Date.parse(b.changed?.at) || 0) - (Date.parse(a.changed?.at) || 0)).map(it => {
       const status = U.status(it, { small: true }), phase = it.phase === 'archived' ? '冻结' : it.phase_gap;
       const hidden = viewer === 'public' && (it.name?.hidden || it.name?.visibility === 'owner' || it.name?.public === 'owner');
-      const shown = newProjectLabel(it) + U.fieldHtml(it.name || it.label || it.title || it.id, { name: '项目', place: 'label', kind: viewer })
-        .replace(/名册(?![^<>]*>)/g, '<span style="white-space:nowrap">$&</span>');
-      const note = nameNote(it, hidden);
+      const words = U.fieldHtml(it.name || it.label || it.title || it.id, { name: '项目', place: 'label', kind: viewer });
+      const privateName = U.visitorPrivateText(words, viewer, '项目名称');
+      const shown = newProjectLabel(it) + (privateName || words.replace(/名册(?![^<>]*>)/g, '<span style="white-space:nowrap">$&</span>'));
+      const note = privateName ? '' : nameNote(it, hidden);
       const h = it.headline, fields = [h?.text, h?.value?.text, h?.value, h];
       const marked = fields.find(v => v && typeof v === 'object' && (v.hidden || v.hidden_block || ['owner', 'pending', 'rewritten'].includes(v.visibility) || v.public === 'owner' || v.public === 'rewrite' || v.rewrite));
       const original = dateWords(String(headline(it)).trim());
@@ -359,20 +360,20 @@
       if (it.id === 'video-scaffold' && h?.id === 'films' && typeof scope === 'string') scope = scope.replace(/^已选的 (\d+) 组本地完整长版及各自成片目录；不是全历史或发布总数。.*$/s, '只算这台电脑上存着成片的 $1 部，不是做过的全部片子，也不是发出去的数量。');
       const labelHtml = label ? U.fieldHtml(label, { name: '项目读数', place: 'label', kind: viewer }) : '', labelBody = label ? U.fieldHtml(label, { kind: viewer }) : '';
       const scopeText = scope ? U.fieldHtml(scope, { name: '项目说明', kind: viewer }) : '';
-      const scopeTag = scopeText && !scopeText.includes('live-mark--reworded') && U.visitorRewrittenField(h, 'scope', '这个读数的说明', viewer);
+      const scopeTag = scopeText && !/live-mark--reworded|data-trust-view="private"/.test(scopeText) && U.visitorRewrittenField(h, 'scope', '这个读数的说明', viewer);
       const scopeHtml = scope ? `<small class="pj-fig__sub pj-fig__scope" title="${esc(typeof scope === 'string' ? scope : '')}">${dateHtml(scopeText)}${scopeTag ? ` ${scopeTag}` : ''}</small>` : '';
       // 代表数的时刻是“这件事最后一次发生”的：写那一句，不写“读取于”（M769）
       const moment = !marked && window.LiveProjectMoments?.headline(it);
       const readAt = moment ? `<small class="pj-fig__sub">${dateHtml(esc(moment))}</small>`
         : observed && observed !== through && !marked && !mentionsTime(observed) && !(typeof scope === 'string' && scope.includes(observed)) ? `<small class="pj-fig__sub">读取于 ${esc(observed)}</small>` : '';
-      const labelHidden = viewer === 'public' && labelBody.includes('live-mark--owner') && (label?.hidden || label?.visibility === 'owner' || label?.public === 'owner' || /^〔?[^〔〕<>]*(?:仅本人可见|可信设备可见)〕?$/.test(labelHtml.trim()));
+      const labelHidden = viewer === 'public' && /live-mark--owner|data-trust-view="private"/.test(labelBody) && (label?.hidden || label?.visibility === 'owner' || label?.public === 'owner' || /^〔?[^〔〕<>]*(?:仅本人可见|可信设备可见)〕?$/.test(labelHtml.trim()));
       // AI 百工谱的读数是现役规则版本号（E 加数字）：读数名和版本号点了去规则页，名字后带箭头，和项目页能点的读数一个样子（本人 11-24 13:00）
       const rule = it.id === 'agents' && h?.id === 'release' && !marked && /^E\d+$/.test(text);
       const labelLine = label && !labelHidden ? `<small class="pj-fig__sub" title="${esc(typeof label === 'string' ? label : '')}">${rule ? `<a class="row__title" href="/rules/">${labelHtml} <span class="more__chev">›</span></a>` : labelHtml}</small>` : '';
       // M1601：同一个代表读数只挂一颗“对外换了说法”，照实际改写的字段放：只改了名挂名旁，只改了值挂值旁，名和值都改了在值旁挂一颗说两处；没有改写标记不挂
       const labelOwn = labelBody !== labelHtml ? labelBody : '', valueOwn = valueHtml.includes('live-mark--reworded') || labelOwn.includes('live-mark--reworded');
       const labelRewritten = !labelOwn && !!label && !!U.visitorRewrittenField(h, 'label', '这个读数名', viewer);
-      const valueRewritten = !valueOwn && !!U.visitorRewrittenField(h, ['$', 'value', 'text'], '这个读数', viewer);
+      const valueRewritten = !valueOwn && !valueHtml.includes('data-trust-view="private"') && !!U.visitorRewrittenField(h, ['$', 'value', 'text'], '这个读数', viewer);
       const labelTag = labelOwn || (labelRewritten && !valueRewritten && !valueHtml.includes('live-mark--reworded') ? U.visitorRewrittenTag('这个读数名', '', viewer) : '');
       const labelMark = labelTag ? `<small class="pj-fig__mark">${labelTag}</small>` : '';
       const valueLine = rule ? `<a class="pj-fig__link pj-fig__v" title="${esc(text)}" href="/rules/">${valueHtml}</a>`
@@ -380,7 +381,7 @@
       const valueTag = valueRewritten && U.visitorRewrittenTag(labelRewritten ? '这个读数的名字和数' : '这个读数', '', viewer);
       const valueMark = valueTag ? `<small class="pj-fig__mark">${valueTag.replace('<button ', '<button style="margin-left:0" ')}</small>` : '';
       const reading = (hasText ? labelLine + labelMark + valueLine + valueMark : '') + (hasText || through ? scopeHtml + readAt : '');
-      return { key: it.id, href: it.href, secret: hidden, group: PHASE_GROUPS[groupOf(it)] || '未分档', cls: 'pj-fig', html: `${status.lamp}${it.href ? `<a class="pj-fig__link" title="${esc(it.name || it.label || it.title || it.id)}" href="${esc(route(it.href))}">${shown} ›</a>` : `<span class="pj-fig__k">${shown}</span>`}${reading}${hasText && window.LiveProjectViz.lower(h, 'value') && window.LiveProjectViz.gap(h) ? `<small class="pj-fig__sub">${dateHtml(U.fieldHtml(window.LiveProjectViz.gap(h), { name: '读数说明', kind: viewer }))}</small>` : ''}${recent(it)}${phase ? `<small class="pj-fig__sub">${U.fieldHtml(phase, { name: '项目分档', kind: viewer })}</small>` : ''}${status.note ? `<small class="pj-fig__sub">${dateHtml(status.note)}</small>` : ''}${note ? `<small class="pj-fig__mark">${note}</small>` : ''}` };
+      return { key: it.id, href: it.href, secret: hidden, group: PHASE_GROUPS[groupOf(it)] || '未分档', cls: 'pj-fig', html: `${status.lamp}${privateName ? `<span class="pj-fig__k">${shown}${it.href ? ` <a href="${esc(route(it.href))}" aria-label="看项目详情">›</a>` : ''}</span>` : it.href ? `<a class="pj-fig__link" title="${esc(it.name || it.label || it.title || it.id)}" href="${esc(route(it.href))}">${shown} ›</a>` : `<span class="pj-fig__k">${shown}</span>`}${reading}${hasText && window.LiveProjectViz.lower(h, 'value') && window.LiveProjectViz.gap(h) ? `<small class="pj-fig__sub">${dateHtml(U.fieldHtml(window.LiveProjectViz.gap(h), { name: '读数说明', kind: viewer }))}</small>` : ''}${recent(it)}${phase ? `<small class="pj-fig__sub">${U.fieldHtml(phase, { name: '项目分档', kind: viewer })}</small>` : ''}${status.note ? `<small class="pj-fig__sub">${dateHtml(status.note)}</small>` : ''}${note ? `<small class="pj-fig__mark">${note}</small>` : ''}` };
     }), '没有在用的项目');
   }
   function shortText(value, { keepChangeWords = false, changeHref, ...options }) {
@@ -723,7 +724,7 @@
     // quiet：整张卡（这个项目）访客看不到时，卡头项目名旁已挂一个“访客看不到”，卡里各行的名称旁、“在电脑上打开”旁一个签都不再挂
     const rowHtml = (r, quiet = false) => {
       const one = r.members.length === 1, m = r.members[0], when = x => x.at ? stamp(x.at) : '', note = x => quiet ? '' : x.item.ownerNote || '';
-      const title = r.title + (quiet ? '' : r.tag);
+      const title = U.visitorPrivateText(r.title, audience, '这份成品的名称') || r.title + (quiet ? '' : r.tag);
       if (one) return `<li class="pj-art__row"><div class="pj-art__text"><p class="pj-art__title">${title}</p>${r.sub ? `<p class="pj-art__sub">${r.sub}</p>` : ''}${m.item.openNote ? `<p class="pj-art__sub">${keepRosterUnits(esc(m.item.openNote))}</p>` : ''}${m.open ? `<div class="acts">${openAction(m.item, m.open)}${note(m)}</div>` : note(m) ? `<div class="acts">${note(m)}</div>` : ''}</div><span class="pj-at">${esc(when(m))}</span></li>`;
       const caption = r.members.find(x => x.open)?.open.label;
       // 本人版的“访客看不到”签跟着自己的日期，成组不拆行；整组每份都挂同一个签时，只在组名旁挂一个

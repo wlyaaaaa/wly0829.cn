@@ -108,6 +108,7 @@ button.chat-quota__cell:is(:hover, :focus-visible), button.chat-quota__cell[aria
 .chat-pins li { position: relative; display: grid; grid-template-columns: auto minmax(0,1fr); align-items: start; gap: 12px; padding: 10px 13px; min-height: 62px; border: 1px solid rgb(20 20 19 / .08); border-radius: 16px; background: rgb(255 255 255 / .64); }
 .chat-pins li .row__title { font-weight: 650; }
 .chat-pins li a.row__title::after { content: ""; position: absolute; inset: 0; }
+.chat-pins li button[data-trust-view="private"] { position: relative; z-index: 1; }
 .chat-pins li [data-tone="orange"] { background: #ffe5e0; color: #aa3729; }
 .chat-pins li [data-tone="lilac"] { background: #efeeeb; color: #575751; }
 .chat-pins li .chat-reason, .chat-pins__grid p { font-size: 13px; overflow-wrap: anywhere; }

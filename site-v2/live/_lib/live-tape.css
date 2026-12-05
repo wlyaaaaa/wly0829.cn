@@ -67,6 +67,9 @@ html:has(body.page--tape) { background: #f7f7f5; }
 .tp-ticker__item + .tp-ticker__item::before { content: ""; width: 4px; height: 4px; margin: 0 22px 0 -22px; border-radius: 50%; background: rgb(255 255 255 / .35); }
 .tp-ticker__item b { font-family: var(--mono); font-weight: 600; color: #fff; }
 .tp-ticker__item strong { font-weight: 700; color: #fff; }
+.tp-ticker__item:has(> a[aria-label="看这一轮"]) { flex-shrink: 0; }
+.tp-ticker__item button[data-trust-view="private"] > .live-mark__label { white-space: nowrap; }
+.tp-ticker__item > a[aria-label="看这一轮"] { color: inherit; }
 .tp-ticker__item[data-tone="ok"] em { color: #4fd88c; }
 .tp-ticker__item[data-tone="repair"] em, .tp-ticker__item[data-tone="owner"] em { color: #ffc14d; }
 .tp-ticker__item[data-tone="bad"] em { color: #ff7a70; }

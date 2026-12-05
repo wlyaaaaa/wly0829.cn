@@ -10,6 +10,7 @@
   Light.add(hero); document.querySelectorAll('.l2-board .card').forEach(card => Light.add(card));
   let storage = null, viewer = 'public', lit = false, snapshotId, readAt;
   const field = (value, label) => K.field(value, label, viewer);
+  const fieldDisplay = text => U.visitorPrivateText(text, viewer) || esc(text);
   const htmlField = (value, label) => esc(field(value, label));
   const keepTotal = html => html.replace(/全盘(?:合计)?|合计/g, '<span style="white-space:nowrap">$&</span>');
   const hiddenCount = (id, text) => { $(id).textContent = text; $(id).hidden = !text; };
@@ -73,7 +74,7 @@
     const ranked = rows.map((row, i) => {   // 两版同一套（本人禁令 11-24 14:16）：两版排行一样长
       const name = field(row['进程'], '进程名称') || (U.offline?.() ? '程序' : U.collectionText()), shown = value(row, written);
       const color = window.LiveViz.hues[['teal', 'violet', 'pink', 'blue'][i % 4]];
-      return { key: `${name}:${i}`, cls: 'vz-rank__row', html: `<span class="vz-rank__bar" aria-hidden="true"><i style="--c:${color};--v:${Math.max(amounts[i] / max, 0)}"></i></span><span class="vz-rank__name"><span class="vz-rank__label">${esc(name)}</span></span><span class="vz-rank__v">${esc(shown)}</span>` };
+      return { key: `${name}:${i}`, cls: 'vz-rank__row', html: `<span class="vz-rank__bar" aria-hidden="true"><i style="--c:${color};--v:${Math.max(amounts[i] / max, 0)}"></i></span><span class="vz-rank__name"><span class="vz-rank__label">${fieldDisplay(name)}</span></span><span class="vz-rank__v">${fieldDisplay(shown)}</span>` };
     });
     rankRows = rows.length ? ranked : [];
     const emptySsd = Array.isArray(table?.rows) && Number.isFinite(Date.parse(table.at)) && table.state === 'ok';
@@ -85,7 +86,7 @@
       seconds ? '读写均速按表内估算累计量除以同一统计区间的秒数。'
         : '缺统计区间的起止时间，读写均速无法计算。',
       noPath && `${noPath} 行没有程序路径。后台合并同名程序时会省略不一致的路径，这次未给各行缺失的原因。`].filter(Boolean);
-    K.put($('ssd-table'), rows.length ? `${notes.map(note => `<p class="pj-note">${esc(note)}</p>`).join('')}<table><thead><tr>${columns.map(key => `<th scope="col">${esc(key in ssdTotals ? `全时段${columnLabel(key)}` : table.column_labels?.[key] ?? columnLabel(key))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(key => `<td${key === '程序路径' ? ' class="ssd-path-cell"' : ''}>${esc(value(row, key))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
+    K.put($('ssd-table'), rows.length ? `${notes.map(note => `<p class="pj-note">${esc(note)}</p>`).join('')}<table><thead><tr>${columns.map(key => `<th scope="col">${esc(key in ssdTotals ? `全时段${columnLabel(key)}` : table.column_labels?.[key] ?? columnLabel(key))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(key => `<td${key === '程序路径' ? ' class="ssd-path-cell"' : ''}>${fieldDisplay(value(row, key))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
     $('ssd-more').hidden = !rows.length;
     ssdMoreLabel();
   }
@@ -224,11 +225,11 @@
   const figure = (label, html, title = '') => `<div class="pj-fig"><span class="pj-fig__k">${esc(label)}</span><span class="pj-fig__v" title="${esc(title)}">${html}</span></div>`;
   function databaseCell(row, key, label = key) {
     const text = key === '记录行数 (估算)' ? fieldValue(row[key], label, n => countFormat.format(n)) : field(row[key], label);
-    if (key !== '占用物理空间') return esc(text);
+    if (key !== '占用物理空间') return fieldDisplay(text);
     // 旧接口给数据库体积的是已经按 1024 换算过的字符串。
     const match = /^(\d+(?:\.\d+)?)\s*(bytes?|[KMGT]?B)$/i.exec(text.trim());
     const divisor = match && ({ KB: K.KiB, MB: K.MiB, GB: K.GiB, TB: K.TiB }[match[2].toUpperCase()] || 1);
-    return esc(match ? K.size(Number(match[1]) * divisor) : text);
+    return fieldDisplay(match ? K.size(Number(match[1]) * divisor) : text);
   }
   function renderDatabase(table) {
     const tableLocked = viewer !== 'owner' && K.locked(table);
@@ -246,7 +247,7 @@
     const at = stamp ? `${retained ? '上次 ' : ''}${stamp} 读到` : '';
     K.put($('database-summary'), total
       ? figure('占用', databaseCell(total, '占用物理空间') || '—', at)
-        + figure('记录行数', esc(estimate || '—'), estimate && !K.isPlaceholder(estimate) ? `估算 ${countFormat.format(count)} 行` : '')
+        + figure('记录行数', fieldDisplay(estimate || '—'), estimate && !K.isPlaceholder(estimate) ? `估算 ${countFormat.format(count)} 行` : '')
         + (retained ? `<p class="pj-note" style="grid-column:1/-1">数据库规模待补读数${at ? ' · ' + U.nowrap(at) : ''}</p>` : '')
       : `<p class="pj-note">${esc(withheld || (U.offline?.() ? missed : '数据库规模待补读数'))}</p>`);
     K.put($('database-table'), rows.length ? `${at ? `<p class="pj-note">${esc(at)}</p>` : ''}${withheld && total ? `<p class="pj-note">${esc(withheld)}</p>` : ''}<table><thead><tr>${columns.map(c => `<th scope="col">${htmlField(c.label, '列名')}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(c => `<td>${databaseCell(row, c.key, field(c.label, '记录内容'))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
@@ -257,7 +258,7 @@
     U.html($('storage-totals'), ['估算累计磁盘写入', '估算累计磁盘读取'].map(label => {
       const metric = period?.metrics?.find(m => K.raw(m.label) === label);
       const value = viewer !== 'owner' && K.locked(metric) ? `${label}仅本人可见` : fieldValue(metric?.value, label, n => bytes(n, metric, 'value'));
-      return figure(label.slice(-2), esc(value || '—'));
+      return figure(label.slice(-2), fieldDisplay(value || '—'));
     }).join(''));
     U.html($('storage-totals-period'), period?.from && period?.to ? `${when(period.from)} — ${when(period.to)}` : U.offline?.() ? missed : U.collectionText('统计期间'));
     document.querySelectorAll('[data-storage-period]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.storagePeriod === storagePeriod)); b.disabled = !!U.offline?.() || !(d?.periods?.[b.dataset.storagePeriod] || b.dataset.storagePeriod === '24h' && d?.totals); });

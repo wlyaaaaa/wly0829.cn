@@ -925,10 +925,11 @@
     const row = (r, max, i) => {
       if (r.private_count) return { key: r.key, cls: 'vz-rank__row vz-rank__row--private', html: window.LiveUI.privateSummary(r.private_count) };
       const c = color(r.hue, i), m = markOf(r);
-      const name = field(r.name, opts.name || opts.title || '程序', 'title');
-      const marker = name !== esc(sp(r.name)) ? field(r.name, opts.name || '程序', 'body', true) : '';
+      const nameHtml = field(r.name, opts.name || opts.title || '程序', 'title');
+      const hiddenName = window.LiveUI.visitorPrivateText(nameHtml), name = hiddenName || nameHtml;
+      const marker = !hiddenName && name !== esc(sp(r.name)) ? field(r.name, opts.name || '程序', 'body', true) : '';
       // visitor_tag：页面给的本人版小签（U.visitorLabel 生成），挂在副行；name_tag 挂在名字那一行（标的是名字本身时用），名字自己带了签就都不再挂
-      const own = marker.includes('live-mark'), note = own ? marker : r.visitor_tag || '', nameTag = own ? '' : r.name_tag || '';
+      const own = marker.includes('live-mark'), note = own ? marker : hiddenName ? '' : r.visitor_tag || '', nameTag = own || hiddenName ? '' : r.name_tag || '';
       const sub = r.sub;
       return {
         key: r.key,

@@ -128,7 +128,7 @@
     const meta = parts.length ? `<span class="ak-line">${parts.join('&#8203;')}${why ? `<span class="ak-tail">${why}</span>` : ''}</span>` : '';
     return `<li class="ak-run" data-tone="${t.tone}"><span class="ak-run__node" aria-hidden="true"></span><time>${range(r)}</time>
       <span class="ak-run__tag"><i aria-hidden="true"></i>${t.text}</span>
-      <div class="ak-run__body"><b>${r.href ? `<a href="${esc(r.href)}">${wordsIn(title)}</a>` : wordsIn(title)}</b>${meta || why ? `<small${keepDetail ? ' class="ak-run__retained"' : ''}>${wordsIn(meta || why)}</small>` : ''}</div>
+      <div class="ak-run__body"><b>${r.href && !title.includes('data-trust-view="private"') ? `<a href="${esc(r.href)}">${wordsIn(title)}</a>` : wordsIn(title)}</b>${meta || why ? `<small${keepDetail ? ' class="ak-run__retained"' : ''}>${wordsIn(meta || why)}</small>` : ''}</div>
       ${r.href ? `<a class="ak-run__go" href="${esc(r.href)}">${r.countsAsRound === false ? '看这一次' : '看这一轮'} <span aria-hidden="true">›</span></a>` : ''}</li>`;
   }
   const allRuns = () => {

@@ -196,7 +196,7 @@
     const copyCountEnd = id === 'devconfig' && copy === set?.local ? '个&#8288;' : '个';
     // M1790：同 /live/backups/ 的“本地位置”：后台标了 visitor_labels.path=hidden 的本人版挂“访客看不到”，访客回包里这条路径是空的（空串或 null）写“这个位置仅本人可见”
     const shown = value => showFull ? `<span class="backup-package-path">${pathHtml(value, '备份位置', true)}</span>` : pathHtml(value);
-    const path = (value, p) => viewer !== 'owner' && (value == null || value === '') ? esc('这个位置仅本人可见') : `${shown(value)}${p && U.visitorLabel(p, 'path', '这个位置', viewer) ? ` ${U.visitorLabel(p, 'path', '这个位置', viewer)}` : ''}`;
+    const path = (value, p) => viewer !== 'owner' && (value == null || value === '') ? U.visitorPrivateTag('这个位置仅本人可见', viewer) : `${shown(value)}${p && U.visitorLabel(p, 'path', '这个位置', viewer) ? ` ${U.visitorLabel(p, 'path', '这个位置', viewer)}` : ''}`;
     if (entries?.length) return `${path(entries[0].path, entries[0])}${entries.length > 1 ? `<details><summary>共 ${entries.length} 个位置，另有 ${entries.length - 1} ${copyCountEnd}</summary><ul class="backup-locations">${entries.slice(1).map(p => `<li>${path(p.path, p)}</li>`).join('')}</ul></details>` : ''}`;
     if (note) return said(note, '本机原件说明');
     const gap = copy?.missing?.location, reason = gap?.reason_code ?? gap;

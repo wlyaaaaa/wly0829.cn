@@ -46,7 +46,7 @@
     return name ? '<span class="chat-tag chat-app">' + name + '</span>' : '';
   };
   const contentLocked = (row, viewer) => viewer === 'public' && row?.content_locked === true;
-  const contentLock = () => '计划、思考摘要和回复仅本人可见';
+  const contentLock = viewer => U.visitorPrivateTag('计划、思考摘要和回复仅本人可见', viewer);
   function detailReply(row) {
     if (!Object.hasOwn(row, 'latest_reply')) return row.reply;
     return row.reply?.at && row.reply.at === row.latest_reply?.at ? row.reply : row.latest_reply;
