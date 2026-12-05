@@ -829,7 +829,7 @@
       reveal?.cancel();
       curves.style.clipPath = '';
       if (play) {
-        const easing = rootStyle().getPropertyValue('--mo-out').trim() || 'cubic-bezier(.16,1,.3,1)';
+        const easing = getComputedStyle(document.documentElement).getPropertyValue('--mo-out').trim() || 'cubic-bezier(.16,1,.3,1)';
         reveal = curves.animate({ clipPath: ['inset(0 100% 0 0)', 'inset(0 0% 0 0)'] }, { duration: 700 * speed(), easing });
         reveals.set(plot, finishDraw);
         const animation = reveal;
