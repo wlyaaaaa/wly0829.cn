@@ -12,6 +12,17 @@
 <link rel="stylesheet" href="/motion/motion.css">
 <script src="/motion/motion.js"></script>
 <style>
+.page--auth:not(.live-off) .stage {
+  width: min(calc(var(--col) * 1.15), calc(100% - 48px));
+  min-height: calc(100dvh - var(--bar-bottom));
+  margin-top: var(--bar-bottom);
+  padding-block: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.page--auth:not(.live-off) .cell__glass { min-height: 184px; }
+.page--auth:not(.live-off) .cell__acts { margin-top: 0; padding-top: 14px; }
 /* 读的时候状态行里已经放了共用细条（live-wait.js），这一根只在没有共用细条时补上（断线、没载到 live-wait.js），一格只留一根。 */
 .cell__state[data-wait]:not(:has(.wait))::after { content: ''; display: inline-block; vertical-align: middle; width: 52px; height: 3px; margin-inline-start: 9px;
   border-radius: 999px; background: linear-gradient(90deg, #e3e0d8 35%, #00a650 52%, #e3e0d8 70%); background-size: 260% 100%;
