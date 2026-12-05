@@ -19,6 +19,7 @@
   // 断线看随站数据时，“等下一轮”是存那份数据那一刻的说法，电脑关着不会再有下一轮：照实写存的时候还没收到（M1541）
   const ARCHIVED_PENDING = '存这份数据时还没收到';
   const usageRank = id => { const k = USAGE_ORDER.indexOf(id); return k < 0 ? USAGE_ORDER.length : k; };
+  let phoneVisitorAt;
   let phone = null, viewer = 'public', done = false, linkOff = '', trafficProject = null, trafficDays = null, trafficDaysWatch = null;
   let trafficOpen = false, trafficPhase, trafficStarted = false;
   const trafficMetric = () => trafficProject?.viewer === viewer && trafficProject.data?.sections?.flatMap(s => s.metrics || [])
@@ -764,7 +765,8 @@
     const notes = groupMetrics(key).filter(m => m.note && !noNetworkCoverage(m.id)), all = Object.keys(names).flatMap(groupMetrics);
     return detailBody(key) + (notes.length ? `<dl class="phone-details">${notes.map(m =>
       `<div><dt>${fh(metricLabel(m, key), names[key], 'label')}</dt><dd>${readHtml(m.id, metricLabel(m, key))}${all.find(x => x.note === m.note) === m ? `<small class="phone-reading-note">${fh(m.note && typeof m.note === 'object' ? m.note : humanText(m.note), `${metricLabel(m, key)}说明`)}</small>` : ''}</dd></div>`).join('')}</dl>` : '')
-      + (key === 'network' ? (window.PhoneDraw10?.traffic(trafficProject?.viewer === viewer ? trafficProject.data : null, viewer) || '') +
+      + (key === 'network' ? (window.PhoneDraw10?.traffic(trafficProject?.viewer === viewer ? trafficProject.data : null, viewer,
+        Date.parse(trafficProject?.visitorAt) || Date.now()) || '') +
         (window.PhoneDraw10?.days(trafficDays?.viewer === viewer ? trafficDays.data : null, viewer,
           trafficMetric() && !['gone', 'paused'].includes(trafficPhase) && (trafficPhase === 'none' ? U.againWord : U.waitWord), trafficOpen) || '') : '');
   }
@@ -807,7 +809,7 @@
       const helpers = shortList(d?.helpers?.filter(h => h.name && !['MacroDroid', 'TailSocks'].includes(h.name) && !(sms && h.name === '短信备份')) || [], h => `<p class="use-note">${fh(h.name, '辅助应用', 'label')} · ${fh(h.text ?? (h.state === 'online' ? '在跑' : h.state === 'offline' ? '没在跑' : unread()), '辅助应用状态')}</p>`);
       const runs = d?.runs24h, runText = typeof runs === 'number' ? `跑了 ${lowerText(d, 'runs24h', runs)} 次`
         : runs ?? U.collectionText('运行次数', d, null, 'runs24h');
-      return `${window.PhoneDraw10?.diagnosis(d?.diagnosis, viewer, { archived: pcOffline(), recentlyRan: roundOnTime() }) || ''}${d?.since ? '' : paragraph(d?.text)}
+      return `${window.PhoneDraw10?.diagnosis(d?.diagnosis, viewer, { archived: pcOffline(), recentlyRan: roundOnTime(), visitorAt: phoneVisitorAt }) || ''}${d?.since ? '' : paragraph(d?.text)}
         <dl class="phone-details phone-collection-chain">${collectionChain(d)}${phoneAutomatic('32')}</dl>
         <h3 class="use-two__k">最近的空档</h3><ul class="rows">${gaps}</ul>
         ${pcOffline() && runs == null ? '' : `<p class="use-note">个人采集 ${fh(d?.app_version ?? unread(), '采集版本')} · 近 24 小时${fh(runText, '采集次数')}</p>`}${helpers}${sms}
@@ -1153,7 +1155,7 @@
   window.addEventListener('hashchange', groupHash);
   // 手机读数（phone）先订，当本页主数据：连不上时页顶写的“下面是几点的数据”、确认关机后重开这页留不留着上次那份，都说手机这一份；
   function watchTraffic() { if (trafficStarted) return; trafficStarted = true; window.Live.watch('projects/phone-collector', null, { data(d, meta) {
-    trafficProject = { data: d, viewer: meta.viewer?.kind };
+    trafficProject = { data: d, viewer: meta.viewer?.kind, visitorAt: meta.visitorAt };
     if (!trafficMetric()) { trafficDaysWatch?.stop(); trafficDaysWatch = null; trafficDays = null; trafficPhase = undefined; }
     if (phone) refresh();
   } }); }
@@ -1169,6 +1171,7 @@
   window.Live.watch('phone', null, { phase(s) { if (s.data == null) read.set(s); },
     data(d, meta) {
       const first = !done;
+      phoneVisitorAt = meta.visitorAt;
       phone = U.withoutSnapshotCutoff(d, meta.at); viewer = meta.viewer?.kind || 'public'; done = true; render(); read.done(); lightUp();
       if (first) for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key));
     },

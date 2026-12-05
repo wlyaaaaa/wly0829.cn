@@ -244,6 +244,14 @@
   let mainResource = null, pageFailSince = 0;
   // 翻页取的一批（带 cursor）只管它自己那一处：读不到不算整页连不上，也不当本页主数据（M553）
   const paged = e => new URLSearchParams(e.query).has('cursor');
+  const GENERATION = 'X-Live-Visitor-Content-Generation';
+  function firstPageGeneration(e) {
+    const query = new URLSearchParams(e.query);
+    if (!query.has('cursor')) return null;
+    query.delete('cursor');
+    return entries.get(e.identity + ':' + e.resource + (query.size ? '?' + query : ''))?.visitorGeneration;
+  }
+  const generationExpired = (response, body) => response.status === 409 && body?.error === 'live_visitor_generation_expired';
   const isMain = e => !paged(e) && (!mainResource || e.resource === mainResource) &&
     !(liveHome && e.resource === 'home' && new URLSearchParams(e.query).get('view') === 'header');
   // 页面点开才取的那几批（展开的明细、翻页、项目变化）没读到时，等本页主数据下一次读到新的（这一读是在那批失败之后发出的），
@@ -546,6 +554,7 @@
     const failingSince = !publicPaused && !(offlinePage && disconnected) && failingStamp(e);
     return { meta: { at: publicPaused ? null : e.at, seq: e.seq, rev: e.rev, viewer, addressKind: e.addressKind, dataRead: e.dataRead, failingSince,
       source: e.source, status: publicPaused ? 503 : e.status, withdrawn: !!e.withdrawn,
+      ...(!publicPaused && !disconnected && e.visitorAt && { visitorAt: e.visitorAt }),
       sectionUnavailable: section, sectionLoading,
       publicationRevoked: !publicPaused && e.status === 503 && !!e.publicationRevoked }, link, viewer, now,
       shownAt: resourceAt, failingSince, cutoffAt: upTo, publicPaused, offline: disconnected, warming: !publicPaused && e.warming,
@@ -629,7 +638,7 @@
     if (isMain(e) && e.listeners.size && e.token === device()) window.LiveView?.shown?.(shownVersion(e, state));
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
-      const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}`;
+      const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}:${state.meta.visitorAt || ''}`;
       if (listener.version !== version && (state.data !== null || listener.version !== undefined)) {
         listener.version = version;
         listener.callbacks.data?.(state.data, state.meta);
@@ -657,7 +666,7 @@
   }
   function forgetData(e) {
     Object.assign(e, { data: null, at: null, seq: -1, rev: null, etag: null, dataRead: null, lastCells: null,
-      fallbackNote: '', publicationRevoked: false });
+      fallbackNote: '', publicationRevoked: false, visitorAt: null, visitorGeneration: null });
   }
   function audience(e, viewer) {
     if (!viewer) return;
@@ -883,7 +892,7 @@
     const { block, at } = saved, file = fallbackFile;
     // 备用正文始终按访客权限展示。称呼沿用已确认的版面身份。
     return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.publication.audience}:${block.seq}`,
-      source: 'fallback', viewer: block.viewer, addressKind: livePage && !publicView ? e.viewer.kind : 'public', fallbackNote: '' };
+      source: 'fallback', viewer: block.viewer, addressKind: livePage && !publicView ? e.viewer.kind : 'public', fallbackNote: '', visitorAt: null };
   }
   function variantBase(path) {
     if (path === 'automation?view=summary') return 'automation';
@@ -908,7 +917,9 @@
     begin(e); awaitFresh(e);
     e.requestedAt = Date.now();
     const request = (async () => {
-      let response, body, directLan = false;
+      let response, body, directLan = false, retriedGeneration = false;
+      const retryDone = state => retriedGeneration && (state.data == null || state.meta.status < 200 || state.meta.status >= 400)
+        ? { ...state, data: null, meta: { ...state.meta, generationRetryFailed: true } } : state;
       if (demoSlow) await new Promise(resolve => later(resolve, demoSlow));
       try {
         const target = fixture === null ? readRequest(e.variantBase || e.path, e.token) : {
@@ -917,12 +928,22 @@
         };
         directLan = Boolean(target.lan);
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
+        const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
         const fetchOnce = async (requestUrl, timeout) => {
-          response = await fetch(requestUrl, { cache: 'no-store', credentials: target.credentials,
-            headers: { ...target.headers,
-              ...(e.etag ? { 'If-None-Match': e.etag } : {}) }, signal: AbortSignal.timeout(timeout) });
-          if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return;
-          body = response.status === 204 || response.status === 304 ? null : await response.json().catch(error => { if (response.ok) throw error; return null; });
+          const signal = AbortSignal.timeout(timeout);
+          const send = async pinned => {
+            response = await fetch(requestUrl, { cache: 'no-store', credentials: target.credentials,
+              headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}),
+                ...(e.etag ? { 'If-None-Match': e.etag } : {}) }, signal });
+            if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return;
+            body = response.status === 204 || response.status === 304 ? null : await response.json().catch(error => { if (response.ok) throw error; return null; });
+          };
+          await send(generation);
+          // 整代已撤：原游标只再读一次，让边缘用当前一代或回电脑。
+          if (!obsolete() && generation && generationExpired(response, body)) {
+            retriedGeneration = true;
+            await send(null);
+          }
         };
         if (bounded) {
           const deadline = Date.now() + 120000;
@@ -936,7 +957,7 @@
             });
             if (obsolete() || e.stopped) return discarded();
             const transient = error || response.status === 408 || response.status >= 500 || response.headers.get('X-Live-Source') === 'oss';
-            if (!transient || publicPaused || ['live_publication_revoked', 'live_public_paused'].includes(body?.error)) break;
+            if (!transient || retriedGeneration || publicPaused || ['live_publication_revoked', 'live_public_paused'].includes(body?.error)) break;
             retrying(true);
             await new Promise(resolve => later(resolve, Math.max(0, Math.min(delay, deadline - Date.now()))));
             if (obsolete() || e.stopped || publicPaused) return discarded();
@@ -971,10 +992,13 @@
         failed(e, 0, null, notListening ? 'service' : undefined);
         await retryOrSettle(notListening);
         if (obsolete()) return discarded();
-        return emit(e);
+        return retryDone(emit(e));
       }
       if (obsolete()) return discarded();
-      const oss = response.headers.get('X-Live-Source') === 'oss';
+      const source = response.headers.get('X-Live-Source'), oss = source === 'oss';
+      const visitor = source === 'visitor-content' && (response.status === 200 || response.status === 304);
+      const visitorAt = visitor && stampOf(response.headers.get('X-Live-Visitor-Content-At'));
+      const visitorGeneration = visitor && response.headers.get(GENERATION);
       if (!oss && body?.error === 'live_public_paused') return pausePublication(e);
       if (!oss && response.status === 503 && body?.error === 'live_publication_revoked') {
         revokePublication(e, body);
@@ -992,8 +1016,10 @@
         startPolling();
       }
       const responseNow = !oss && Number.isFinite(Date.parse(body?.now)) ? body.now : response.headers.get('Date');
-      if (Number.isFinite(Date.parse(responseNow))) { e.now = new Date(responseNow).toISOString(); clockOffset = Date.parse(responseNow) - Date.now(); }
-      const reportedVia = response.headers.get('X-Live-Connection');
+      if (Number.isFinite(Date.parse(responseNow))) e.now = new Date(responseNow).toISOString();
+      const clockAt = visitor ? Date.parse(response.headers.get('Date')) : Date.parse(responseNow);
+      if (Number.isFinite(clockAt)) clockOffset = clockAt - Date.now();
+      const reportedVia = !visitor && response.headers.get('X-Live-Connection');
       const via = offlinePage && reportedVia === 'host-off' ? 'unreachable' : reportedVia;
       const offSince = via === 'host-off' ? response.headers.get('X-Live-Offline-Since') : null;
       if (oss) {
@@ -1002,13 +1028,14 @@
         await retryOrSettle();
         if (obsolete()) return discarded();
         if (e.data !== null || offline()) settle(e);
-        return emit(e);
+        return retryDone(emit(e));
       }
       e.status = response.status; e.error = ''; e.publicationRevoked = false; e.sectionUnavailable = false;
       if (response.status === 304) {
         clearFailure(e); freshArrived(e); noteReadSuccess(e); e.missCount = 0; e.fallbackNote = ''; e.lagging = false;
         observedConnection(e, via === 'host-off' ? { state: 'offline', basis: 'response', reason: via, offSince }
-          : e.validatedLink?.basis === 'heartbeat' && !hostOffline(e.validatedLink) ? e.validatedLink : { state: 'online', basis: 'response' }, e.data !== null);
+          : !visitor && e.validatedLink?.basis === 'heartbeat' && !hostOffline(e.validatedLink) ? e.validatedLink : { state: 'online', basis: 'response' }, e.data !== null);
+        e.visitorAt = visitorAt; e.visitorGeneration = visitorGeneration;
         e.source = fixture === null ? 'net' : 'fixture';
       } else if (response.ok) {
         freshArrived(e); e.missCount = 0;
@@ -1020,10 +1047,10 @@
         if (!loadedRelease && fixture === null && isMain(e)) loadedRelease = releaseId();
         let renewed = false;
         // 公网回来的是弱标签 W/"live-…"；弱标签也要认出后台实例，否则后台重载后旧标签页停在旧数上
-        const instance = /^(?:W\/)?"live-([a-f0-9]{16})-/.exec(response.headers.get('ETag'))?.[1];
+        const instance = visitorGeneration || /^(?:W\/)?"live-([a-f0-9]{16})-/.exec(response.headers.get('ETag'))?.[1];
         const viewer = body?.viewer;
         audience(e, viewer);
-        const reportedLink = body?.link;
+        const reportedLink = visitor ? null : body?.link;
         const link = offlinePage && hostOffline(reportedLink) ? { ...reportedLink, reason: 'unreachable' }
           : reportedLink || { state: 'online', basis: 'response' };
         const hostOff = via === 'host-off' || hostOffline(link) ||
@@ -1046,6 +1073,7 @@
           if (e.path === ACCESS) e.dataRead = id;
           e.withdrawn = e.publicationRevoked = false;
           e.instance = instance;
+          e.visitorAt = visitorAt; e.visitorGeneration = visitorGeneration;
           e.stale_after = body.stale_after; e.refresh_seconds = body.refresh_seconds;
         }
         e.fallbackNote = '';
@@ -1058,7 +1086,7 @@
           if (body?.viewer) audience(e, body.viewer);
           forgetData(e);
         }
-        failed(e, response.status, body, via, offSince);
+        failed(e, response.status, retriedGeneration && generationExpired(response, body) ? null : body, via, offSince);
         if (![403, 404, 410].includes(response.status)) {
           const notListening = !site && fixture === null && e.resource === 'home' &&
             /^\/live(?:\/(?:index\.html)?)?$/.test(location.pathname) &&
@@ -1066,14 +1094,14 @@
           await retryOrSettle(notListening);
           if (obsolete()) return discarded();
           const shown = emit(e);
-          return { ...shown, meta: { ...shown.meta, error: body?.error } };
+          return retryDone({ ...shown, meta: { ...shown.meta, error: body?.error } });
         }
         clearFailure(e);
       }
       settle(e);
       const shown = emit(e);
       if (response.status === 304 || response.ok) mainConfirmed(e);
-      return shown;
+      return retryDone(shown);
     })().finally(() => { if (e.pending === request) e.pending = null; });
     return e.pending = request;
   }
@@ -1162,7 +1190,7 @@
     // 手上留着上一次的数、这一次没读到（比如项目换代后重读改动记录失败）也算没读到，不然要等下一次换代才重读
     const settled = state => {
       const fresh = state.data != null && state.meta?.status >= 200 && state.meta.status < 400;
-      if (fresh || publicPaused || e.withdrawn || e.listeners.size || [400, 403, 404, 410].includes(state.meta?.status)) return state;
+      if (fresh || publicPaused || e.withdrawn || e.listeners.size || state.meta?.generationRetryFailed || [400, 403, 404, 410].includes(state.meta?.status)) return state;
       return { ...state, again: new Promise(resolve => mainBack.push({ at: Date.now(), entry: e, resolve })) };
     };
     if (!paged(e)) return read(e, true, card, fresh).then(settled);
@@ -1170,7 +1198,7 @@
     return (async () => {
       let state = await read(e, true, card);
       for (const wait of [2000, 5000]) {
-        if (state.data != null || state.meta?.publicationRevoked || state.meta?.status >= 400 && state.meta.status < 500 || e.stopped) break;
+        if (state.data != null || state.meta?.publicationRevoked || state.meta?.generationRetryFailed || state.meta?.status >= 400 && state.meta.status < 500 || e.stopped) break;
         await new Promise(resolve => later(resolve, wait));
         state = await read(e, true, card);
       }

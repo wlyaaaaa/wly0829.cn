@@ -1009,11 +1009,13 @@
     paintHTML(host, rows ? '<details class="row__sub"><summary class="more">' + label + '</summary><ul>' + rows + '</ul></details>' : label ? '<p class="row__sub">' + label + '</p>' : '', false);
   }
 
+  let homeVisitorAt;
+  const homeReadingNow = () => homeVisitorAt || lastState?.now || Date.now();
   const oldReading = d => d?.stale || ['stale', 'old'].includes(d?.q) || ['stale', 'old'].includes(d?.state) || d?.read_error || /最近一次记录于/.test(sp(d?.stale_text || d?.text));
   // 在干、等回答按新样本自己的时刻（source_at）写，和根首页一样；完整统计（近 72 小时那一窗）的时刻不拿来顶（M606）
   function chatSnapshot(d) {
     const observed = blockAt(d);
-    const old = lastState?.offline || oldReading(d) || timed(observed) && new Date(lastState?.now || Date.now()) - Date.parse(observed) >= 120000;
+    const old = lastState?.offline || oldReading(d) || timed(observed) && new Date(homeReadingNow()) - Date.parse(observed) >= 120000;
     const counts = d.last_counts && d.running == null && d.waiting == null && d.done72 == null ? d.last_counts : d;
     return { counts, observed: counts === d ? observed : counts.at, old: old || counts !== d };
   }
@@ -1042,7 +1044,7 @@
     // 在干数用后台的新样本 running_sample {n, at, q}（和根首页同一个读数、同一个时刻）；旧包没有才退回原字段（M606）
     const sample = d.running_sample && typeof d.running_sample === 'object' ? d.running_sample : null;
     const running = sample ? { n: Number.isInteger(sample.n) && !['unknown', 'warming'].includes(sample.q) ? sample.n : null, at: sample.source_at ?? sample.at } : { n: counts.q === 'warming' ? null : counts.running, at: observed };
-    const runningOld = sample ? lastState?.offline || sample.q === 'stale' || timed(running.at) && new Date(lastState?.now || Date.now()) - Date.parse(running.at) >= 120000 : old;
+    const runningOld = sample ? lastState?.offline || sample.q === 'stale' || timed(running.at) && new Date(homeReadingNow()) - Date.parse(running.at) >= 120000 : old;
     const history = counts.done72 != null && timed(counts.window?.to) ? counts :
       d.last_counts?.done72 != null && timed(d.last_counts.window?.to) ? d.last_counts : counts;
     // 只有每个实际显示的数字都同一时间，开头才共用“几点记录”。
@@ -1149,8 +1151,8 @@
     return legacy ? { value: Number(legacy) } : null;
   }
   const computerSampleAt = row => row?.source_at ?? row?.at;
-  function oldComputerSample(row) {
-    const age = Date.parse(window.Live.clock()) - Date.parse(computerSampleAt(row));
+  function oldComputerSample(row, visitorAt = hardwareReadAt.has(row) ? hardwareReadAt.get(row) : homeVisitorAt) {
+    const age = Date.parse(visitorAt || window.Live.clock()) - Date.parse(computerSampleAt(row));
     return lastState?.offline || oldReading(row) || row?.state === 'unavailable' || age < 0 || row?.stale_after > 0 && age > row.stale_after * 1000;
   }
   const freshTemperature = row => Number.isFinite(row?.value) && timed(computerSampleAt(row)) && row.stale_after > 0 && row.q === 'ok' && !oldComputerSample(row);
@@ -1159,19 +1161,22 @@
   // 小包只改画出来的行。保留最近主包的原始读数供撤回时复原。
   const copyFastHardware = metrics => metrics?.map(row => fastHardwareIds.includes(row.id) ? { ...row } : row);
   let mainHardware, hardwareOverlay = false;
+  const hardwareReadAt = new WeakMap();
   function preserveComputerSamples(current, previous) {
     if (!current.metrics || !previous?.metrics) return;
     current.metrics = current.metrics.map(row => {
       if (!fastHardwareIds.includes(row.id)) return row;
       const prior = previous.metrics.find(sample => sample.id === row.id), priorAt = computerSampleAt(prior);
       if (!Number.isFinite(prior?.value) || !timed(priorAt) || Number.isFinite(row.value) && Date.parse(priorAt) <= Date.parse(computerSampleAt(row))) return row;
-      return { ...prior };
+      const kept = { ...prior };
+      hardwareReadAt.set(kept, hardwareReadAt.has(prior) ? hardwareReadAt.get(prior) : homeVisitorAt);
+      return kept;
     });
   }
   const keepComputerWords = html => html
     .replace(/(?:明细|记录到)(?![^<>]*>)/g, '<span class="live-unit">$&</span>')
     .replace(/(?:正在|上次|总容量|(?:\d{4}-)?\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?)(?![^<>]*>)/g, '<span class="l1-unit">$&</span>');
-  function renderComputer(d, screen, phoneData) {
+  function renderComputer(d, screen, phoneData, visitorAt = homeVisitorAt) {
     const trafficBytes = bytes => U.trafficBytes(bytes);  // 按 1024 进位，和海外流量页同一个函数
     const p = parts.computer;
     const offline = lastState?.offline;
@@ -1184,7 +1189,7 @@
     const sampleTime = node => {
       const stamp = computerSampleAt(node);
       if (!timed(stamp)) return null;
-      const old = !!oldComputerSample(node);
+      const old = !!oldComputerSample(node, hardwareReadAt.has(node) ? hardwareReadAt.get(node) : visitorAt);
       return { key: JSON.stringify([stamp, node?.timestamp_basis, old]), old, text: `${old ? '上次' : '记录到'} ${recordStamp(stamp)}` };
     };
     const cpuSample = m.cpu?.value != null ? sampleTime(m.cpu) : null;
@@ -1209,7 +1214,7 @@
     const bootTime = screen?.uptime != null ? sampleTime({ at: screen.computer_at, stale_after: screen.stale_after }) : sampleTime(m.uptime);
     paintHTML(p.head, U.itemTextUnits(keepComputerWords(cardHead([boot && boot + (bootTime && !(sharedNote && bootTime.text === cpuSample.text) ? `（${bootTime.text}）` : ''), temperatureHead, sharedNote, typeof d.text === 'object' && d.text], '电脑', { href: href('computer') }))));
     const isLaptop = x => x.id === 'secondary' || x.id === 'secondary_laptop';
-    const devices = (d.devices || []).map(x => shutdown && isLaptop(x) ? x : U.laptopConnection(x));
+    const devices = (d.devices || []).map(x => shutdown && isLaptop(x) ? x : U.laptopConnection(x, visitorAt));
     const laptopReading = x => {
       if (!x) return '';
       const stamp = recordStamp(x.observed_at) || recordStamp(x.at);
@@ -1462,7 +1467,7 @@
     const source = id === 'tasks' ? data.card || data : data;
     const sample = source?.source_at || source?.at;
     const stamp = !offline && (timed(data.retained_at) ? `（${recordStamp(data.retained_at)} 的数）`
-      : oldReading(source) && timed(sample) && Date.parse(now) - Date.parse(sample) >= 15 * 60000 && `数据截至 ${U.date(sample)} ${U.time(sample)}`);
+      : oldReading(source) && timed(sample) && Date.parse(config?.meta?.visitorAt || now) - Date.parse(sample) >= 15 * 60000 && `数据截至 ${U.date(sample)} ${U.time(sample)}`);
     p.status.hidden = !stamp;
     paintHTML(p.status, stamp ? U.nowrap(stamp) : '', false);
     p.lead.hidden = !view.lead;
@@ -2138,7 +2143,7 @@
     if (!read) return false;
     const card = cards[id], data = read.data;
     for (const el of Object.values(parts[id])) el.hidden = false;
-    if (id === 'computer') renderComputer(data);
+    if (id === 'computer') renderComputer(data, undefined, undefined, read.meta.visitorAt || null);
     if (id === 'ledger') paintBatchCards({ ledger: data, at: read.shownAt }, [id]);
     if (id === 'needs') {
       if (!Array.isArray(data.items)) return false;
@@ -2305,6 +2310,7 @@
       home = d;
       homeProject = project;
       mainHardware = metrics;
+      homeVisitorAt = meta.visitorAt;
       at = meta.at;
       source = meta.source;
       setViewer(meta);
@@ -2388,7 +2394,7 @@
       const laptop = home?.computer?.devices?.find(x => x.id === 'secondary_laptop');
       const shutdownFallback = state.hostOff && source === 'fallback';
       if (!changed && home && home.computer.q !== 'warming' && (shutdownChanged && source === 'fallback' ||
-          !shutdownFallback && laptop && U.laptopConnection(laptop).state !== laptopState)) {
+          !shutdownFallback && laptop && U.laptopConnection(laptop, homeVisitorAt).state !== laptopState)) {
         const render = () => renderComputer(home.computer, home.screen, home.phone);
         if (firstLink || settling()) render(); else U.anchor(render);
       }
@@ -2492,7 +2498,8 @@
       if (sample.read_error || !Number.isFinite(sample.value) || !Number.isFinite(stamp) || stamp > now || !['ok', 'stale'].includes(sample.q)) continue;
       if (!window.Live.mergeHardware([row], [{ ...sample, at: computerSampleAt(sample) }])) continue;
       Object.assign(row, { source: sample.source, timestamp_basis: sample.timestamp_basis });
-      if (oldComputerSample(sample)) Object.assign(row, { q: 'stale', state: 'stale' });
+      hardwareReadAt.set(row, state.meta?.visitorAt || null);
+      if (oldComputerSample(sample, state.meta?.visitorAt || null)) Object.assign(row, { q: 'stale', state: 'stale' });
       changed = true;
     }
     if (!revoked) hardwareOverlay ||= changed;

@@ -14,7 +14,7 @@
     if (/回包无法读取|内容认不出/.test(error)) return '官方状态页的内容读不出来';
     return '';
   }
-  function official(d, viewer = 'public') {
+  function official(d, viewer = 'public', visitorAt) {
     const ext = d?.external;
     if (!allowed(ext, viewer)) return '';
     if (!ext.official_status?.length) return ext.official_notice_zh ? `<p class="row__sub">${field(ext.official_notice_zh, '官方通告', viewer)}</p>` : '';
@@ -24,7 +24,7 @@
       const at = stamp(x.at), known = x.state != null;
       const state = issue || ({ none: '运行正常', maintenance: '正在维护' })[x.state] || (known ? `官方标为 ${x.state}` : '还没取到过');
       const stale = at && (U.isStale(x) || x.gap || x.refresh_error
-        || (Number.isFinite(x.stale_after) && Date.now() - Date.parse(x.at) > x.stale_after * 1000));
+        || (Number.isFinite(x.stale_after) && (Date.parse(visitorAt) || Date.now()) - Date.parse(x.at) > x.stale_after * 1000));
       const attempt = stamp(x.refresh_attempted_at) && (U.offline() && U.archiveStamp(x.refresh_attempted_at) || U.time(x.refresh_attempted_at));
       const reason = x.refresh_error && officialFailure(x.refresh_error);
       const suffix = reason ? `：${reason}` : known ? '' : '，没取到';
@@ -116,5 +116,5 @@
     if (!known.length && !note) return '';
     return `<details class="vz-more"><summary class="more">最近一次串流</summary>${known.map(([k, v]) => `<p class="row__sub">${E(k)} · ${v}</p>`).join('')}${note ? `<p class="row__sub">${note}</p>` : ''}</details>`;
   }
-  window.ComputerDraw10 = { network: (d, viewer) => official(d, viewer) + logins(d, viewer), official, logins, streaming, screenReading };
+  window.ComputerDraw10 = { network: (d, viewer, visitorAt) => official(d, viewer, visitorAt) + logins(d, viewer), official, logins, streaming, screenReading };
 })();
