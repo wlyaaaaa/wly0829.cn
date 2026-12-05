@@ -259,6 +259,7 @@ async function externalShutdown() {
 export default async function onRequest({request, env = {}}) {
   const url = new URL(request.url), old = url.pathname === '/computer-access/state';
   const screen = url.pathname === prefix + 'screen';
+  const homePack = url.pathname === prefix + 'pages/home-v1';
   const instant = Date.now(), now = new Date(instant).toISOString(), device = request.headers.get('X-Cockpit-Device') || '';
   const validDevice = /^[A-Za-z0-9_-]{43}$/.test(device);
   const headers = new Headers({'Cache-Control': 'no-store', Vary: old ? 'Origin, Accept-Encoding, X-Cockpit-Device' : 'X-Cockpit-Device, Origin, Accept-Encoding, ' + VISITOR_GENERATION, Date: new Date(instant).toUTCString()});
@@ -270,6 +271,9 @@ export default async function onRequest({request, env = {}}) {
   if (!old && !url.pathname.startsWith(prefix)) return fail('not_found', '没有这个接口', 404);
   if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
   if (!['GET', 'HEAD'].includes(request.method)) return fail('method', '只接受读取', 405);
+  const missingHomePack = () => fail('live_missing', '没有这份访客首页成品', 404);
+  if (homePack && (String(url.searchParams) || request.headers.has('X-Cockpit-Device') ||
+      request.headers.has(VISITOR_GENERATION))) return missingHomePack();
   if (!old && !request.headers.has('X-Cockpit-Device')) {
     const debug = {step: 'copy-headers', timing: []};
     try {
@@ -281,6 +285,7 @@ export default async function onRequest({request, env = {}}) {
     if (debug.error) headers.set(VISITOR_ERROR, debug.error);
     visitorTiming(headers, debug, instant);
   }
+  if (homePack) return missingHomePack(); // The reader falls back to the original routes; the computer has no bundle route.
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), old ? 6000 : 22000);
   let connection = 'unreachable';
   try {
