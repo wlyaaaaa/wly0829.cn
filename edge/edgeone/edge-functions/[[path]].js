@@ -104,6 +104,8 @@ async function visitorReadout(request, url, headers, instant) {
     if (!status || status.hostOffAt) return null;
     if (index.status === 404) return expired();
     if (!index.ok) return null;
+    const indexVersion = index.headers.get('ETag');
+    if (!indexVersion) return null;
     const manifest = await index.json();
     if (manifest?.v !== 1 || manifest.policy !== FALLBACK_POLICY ||
         !manifest.rules || manifest.rules !== status.rules || !Array.isArray(manifest.generations)) return null;
@@ -127,6 +129,9 @@ async function visitorReadout(request, url, headers, instant) {
       }
       body = bytes;
     }
+    // A withdrawal may have removed the directory while this body was being read.
+    const stillListed = await fetch(VISITOR_CONTENT + 'index.json', {...options, method: 'HEAD'});
+    if (!stillListed.ok || stillListed.headers.get('ETag') !== indexVersion) return null;
     headers.set('Content-Type', 'application/json; charset=utf-8');
     headers.set('ETag', etag);
     headers.set('X-Live-Source', 'visitor-content');
