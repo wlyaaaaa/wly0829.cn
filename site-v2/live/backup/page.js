@@ -79,7 +79,11 @@
       : confirmed ? original ? '已确认有原件' : '上次确认有副本' : '';
     // 带归档数的副本（电脑使用记录的 H 盘）：count 是这一轮核过的受管文件数，归档另有 archive_count 和各自日期，两样分开写，不把文件数写成备份份数（M781、M1069）
     const archives = Number.isInteger(copy?.archive_count) ? copy.archive_count : null;
-    const archiveDates = archives == null ? [] : (copy.archive_dates || []).filter(at => Number.isFinite(Date.parse(at))).map(at => stamp(at));
+    const archiveDates = archives == null ? [] : (copy.archive_dates || []).filter(at => Number.isFinite(Date.parse(at)));
+    // 归档日期是文件生成时间；逐份读大小，不用读数的新旧标记。
+    const archiveBytes = new Map((copy?.archives || []).map(({ at, bytes }) => [at, bytes]));
+    const allArchiveSizes = archiveDates.length > 0 && archiveDates.length === archives
+      && archiveDates.every(at => Number.isFinite(archiveBytes.get(at)));
     const quantity = copy?.count == null ? '' : archives != null ? `${count(copy, 'count', n => n.toLocaleString('en-US'))} 个受管文件`
       : `${count(copy, 'count', n => n.toLocaleString('en-US'))} 份${copy.count_basis === 'verified_managed_logical_files' ? '受管逻辑文件' : ''}`;
     const content = copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : '内容日期'}` : evReady ? '没有记录副本内容日期' : '';
@@ -88,7 +92,7 @@
     const checked = confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} 清单核对` : '';
     const rest = [status, quantity && `${archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${archives} 份归档`, completed].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
     const unverified = [['count', '份数'], ['bytes', '大小'], ['content_at', '内容日期'], ['checked_at', '核对时间']]
-      .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked) && !(k === 'content_at' && evReady)).map(([k, label]) => [k, label, absentReason(copy, k)]);
+      .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked) && !(k === 'content_at' && evReady) && !(k === 'bytes' && allArchiveSizes)).map(([k, label]) => [k, label, absentReason(copy, k)]);
     const unknown = unverified.filter(([key, , reason]) => key !== 'count' && !reason).map(([, label]) => label);
     if (!confirmed && !anomaly && !retired) unknown.push(original ? '原件' : '完整性');
     const reasons = unverified.filter(([key, , reason]) => key === 'count' || reason).map(([key, label, reason]) => {
@@ -115,7 +119,10 @@
     const evidence = rest.map(value => value === '上次确认有副本'
       ? `<span class="backup-evidence-label">${esc(value)}</span>`
       : esc(value).replace(/^((?:已读|核对过) [\d,.]+ (?:份|个受管文件))|保留旧副本/g, '<span class="backup-phrase">$&</span>'));
-    const archiveList = archiveDates.length ? `<span class="backup-evidence-label">归档日期：</span>${archiveDates.map(at => `<span class="live-unit">${esc(at)}</span>`).join('、')}` : '';
+    const archiveList = archiveDates.length ? `<span class="backup-evidence-label">归档日期：</span>${archiveDates.map(at => {
+      const bytes = archiveBytes.get(at);
+      return `<span class="live-unit">${esc(stamp(at))}${Number.isFinite(bytes) ? `（${esc(U.gb(bytes))}）` : ''}</span>`;
+    }).join('、')}` : '';
     return { name, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content, quantity, archiveList, reasons, why: reasons.join(' · '), anomaly, confirmed, retired };
   }
   function copySummary(d) {
