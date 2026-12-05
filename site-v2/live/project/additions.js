@@ -12,7 +12,7 @@
   const retryStatus = at => finite(Date.parse(at)) ? { [readUntil]: true, at: Date.parse(at) } : U.againWord;
   const left = at => Math.ceil((at - Date.now()) / 1000);
   // 倒数照全站同一个说法（LiveWait.againSay：100 秒以内“N 秒后再读”，再远写几点）
-  const retryText = at => `这次没读到，${U.againSay(new Date(at).toISOString())}`;
+  const retryText = at => `这次没读到 · ${U.againSay(new Date(at).toISOString())}`;
   let tick;
   function updateCountdowns() {
     let delay = Infinity;

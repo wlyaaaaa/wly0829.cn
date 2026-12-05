@@ -1419,7 +1419,7 @@
           const age = performance.now() - connWaitBorn, left = bannerRead.readFailed ? waitLeft(bannerRead.nextAt) : 0;
           const long = age >= WAIT_LONG && !!bannerRead.readFailed;
           wait.dataset.mode = left ? long ? 'long' : 'retry' : bannerRead.readFailed ? long ? 'long-again' : 'again' : 'read';
-          put(wait.querySelector('.wait__say'), left ? (long ? '读了 ' + waited(age) + '还没读到，' : '这次没读到，') + againSay(bannerRead.nextAt)
+          put(wait.querySelector('.wait__say'), left ? (long ? '读了 ' + waited(age) + '还没读到 · ' : '这次没读到 · ') + againSay(bannerRead.nextAt)
             : bannerRead.readFailed ? '正在再读' + bannerName : age >= WAIT_SLOW ? '还在读' + bannerName + '，已等 ' + waited(age) : '正在读' + bannerName);
           wait.querySelector('.wait__tail').hidden = !long;
           if (left && bar.dataset.until !== bannerRead.nextAt) {
@@ -2242,7 +2242,7 @@
         const ownTitle = fog.querySelector(':scope > :is(.fog__head,.part)') || el.querySelector(':scope > [data-keep]') || title;
         const namePart = ownTitle?.textContent.trim().includes(shownName) ? '' : shownName;
         const until = againSay(state?.nextAt), ageText = waited(age);
-        const text = left ? (namePart ? namePart + '：' : '') + (long ? '读了 ' + ageText + '还没读到，' : '这次没读到，') + until
+        const text = left ? (namePart ? namePart + '：' : '') + (long ? '读了 ' + ageText + '还没读到 · ' : '这次没读到 · ') + until
           : failed ? '正在再读' + namePart : mode === 'slow' ? (namePart ? namePart + '：' : '') + '还在读，已等 ' + ageText : '正在读' + namePart;
         if (say.textContent !== text) say.textContent = text;
         wait.querySelector('.wait__tail').hidden = !long;

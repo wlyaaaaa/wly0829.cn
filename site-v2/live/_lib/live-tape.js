@@ -80,7 +80,7 @@
     let last = '', known = new Set(), retryTimer;
     function retryLine(at) {
       const ms = Date.parse(at) - Date.now(), left = Math.ceil(ms / 1000);
-      const text = left > 0 ? `快讯这次没读到，${window.LiveWait.againSay(at)}` : '这次没读到快讯';
+      const text = left > 0 ? `快讯这次没读到 · ${window.LiveWait.againSay(at)}` : '这次没读到快讯';
       track.querySelectorAll('[data-tp-retry]').forEach(el => { el.textContent = text; });
       if (left > 0) retryTimer = setTimeout(retryLine, ms % 1000 + 24, at);
     }

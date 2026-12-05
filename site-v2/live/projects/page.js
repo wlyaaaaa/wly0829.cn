@@ -500,7 +500,7 @@
   let noticeTimer;
   function retryNotice(at, text, line) {
     const ms = Date.parse(at) - Date.now(), left = Math.ceil(ms / 1000);
-    line.textContent = left > 0 ? `${text}，${U.againSay(at)}` : text;
+    line.textContent = left > 0 ? `${text} · ${U.againSay(at)}` : text;
     if (left > 0) noticeTimer = setTimeout(retryNotice, ms % 1000 + 24, at, text, line);
   }
   function link(key, s) {

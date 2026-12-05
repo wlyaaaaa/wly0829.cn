@@ -423,7 +423,7 @@
     if (!arrived && !failed && !lastState?.warming) return U.waitWord;
     // 只写还没到的那次：数据回调比状态回调先到时，手上的 nextAt 可能是上一轮的、已经过了
     const next = timed(lastState?.nextAt) && Date.parse(lastState.nextAt) > Date.now() ? lastState.nextAt : null;
-    return `${failed ? failedText : why || '待补读数'}${next ? U.againMark(next, '，') : ''}`;
+    return `${failed ? failedText : why || '待补读数'}${next ? U.againMark(next, ' · ') : ''}`;
   }
   const chatsReadText = d => readStateText(d, !!d, '', '这次没读到');
   // 自动任务、备份这两张状态卡这块没数时标题下写哪一句（M850）：断线交回 emptyCard 写“这块没存下来，连上后补上。”，还在准备写“加载中”，
