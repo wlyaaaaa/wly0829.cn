@@ -16,7 +16,7 @@
   const marker = (v, kind, name = '内容') => v && (v.hidden || v.visibility || v.public || v.rewrite) ? window.LiveUI.fieldHtml({ text: kind === 'owner' ? '' : undefined, hidden: kind !== 'owner' && (v.hidden || v.visibility === 'owner' || v.public === 'owner'), visibility: v.visibility, public: v.public, rewrite: v.rewrite, hidden_what: v.hidden_what }, { name, kind }) : '';
   const isStale = data => data?.stale === true || data?.q === 'stale' || data?.state === 'stale';
   function staleText(data, at, now = Date.now()) {
-    return window.LiveUI.staleText(data, at || data?.at, now).replace(/^数据截止 /, '数据截至 ');
+    return cutoffDates(window.LiveUI.staleText(data, at || data?.at, now));
   }
   function showRefreshCutoff(el, state, format = stamp) {
     const data = state.data, shown = data?.source_at ?? state.shownAt ?? data?.at ?? state.meta?.at;
@@ -159,6 +159,8 @@
   const shortDate = stamp;
   // 照本人定的写法写成“11月26日 13:30”（只给了日期的只写日期）
   const dayStamp = (at, precision, year) => stamp(at, precision, year).replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, m, d) => `${y ? `${y}年` : ''}${+m}月${+d}日`);
+  const cutoffDates = text => text.replace(/(数据截[止至]|记录截至)(\s+)(?:(\d{4})-)?(\d\d)-(\d\d)/g,
+    (_, label, space, year, month, day) => `${label.replace('截止', '截至')}${space}${year ? `${year}年` : ''}${+month}月${+day}日`);
   const historyYear = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric' });
   const historyStamp = (at, precision) => dayStamp(at, precision, historyYear.format(Date.now()));
   const isStamp = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d(?:T|$)/.test(v);
@@ -371,9 +373,10 @@
     const rulesVersion = it.kind === 'rules' && version;
     const caption = rulesVersion ? `${rulesVersion} 规则更新` : it.recent_title || (canShorten ? title : '已登记的成品');
     const shortTitle = custom?.artifactFileIcon || custom?.artifactCompactRow;
+    const repeatsProject = typeof caption === 'string' && sp(trim(caption)) === sp(proj?.name);
     const compactTitle = custom?.artifactTitles && typeof title === 'string' ? title.replace(/\b([a-f0-9]{8})[a-f0-9]{52}([a-f0-9]{4})(?=\.)/gi, '$1…$2') : title;
     const name = nameHidden ? U.visitorPrivateTag('成品名称仅本人可见', projectViewer) : titleVisible
-      ? (typeof custom?.artifactTitle === 'function' && custom.artifactTitle(it)) || (custom?.artifactTitles ? text(compactTitle) : [!canShorten && !shortTitle && proj?.name && text(proj.name), text(shortTitle ? trim(caption) : caption)].filter(Boolean).join(' · '))
+      ? (typeof custom?.artifactTitle === 'function' && custom.artifactTitle(it)) || (custom?.artifactTitles ? text(compactTitle) : [!canShorten && !shortTitle && !repeatsProject && proj?.name && text(proj.name), text(shortTitle || repeatsProject ? trim(caption) : caption)].filter(Boolean).join(' · '))
       : '';
     // M684：本人版成品名称旁按后台 visitor_labels.title 挂签；后台还没标、但访客版另有名字（public_title 和本人版的名字不一样）的，就是成品改了名字，挂第二种签。
     const ownerTitle = custom?.artifactTitles ? it.title : it.recent_title || it.title;
@@ -1008,7 +1011,7 @@
       else {
         const readAt = arts?.source_at || arts?.at, status = missingText(result);
         if (artifactVersion) b.versionFailed = status;
-        b.note.hidden = false; U.html(b.note, [readingHtml(status), readAt && `数据截至 ${esc(stamp(readAt))}`].filter(Boolean).join(' · '));
+        b.note.hidden = false; U.html(b.note, [readingHtml(status), readAt && `数据截至 ${esc(dayStamp(readAt))}`].filter(Boolean).join(' · '));
       }
     } finally { b.pageWaiting = false; showArtifactCutoff(b); b.page.disabled = false; U.html(b.page, label, false); }
   }
@@ -1602,7 +1605,7 @@
       head.push(cell(readingLabel(m.label) + (film ? arrow : cadence), v.html, { kind: film ? 'film' : words ? 'text' : wrap ? 'wrap' : '', wide: film || (v.long ? sentence(v.plain) : words), title: `${metricText(m.label)} ${v.plain}`, href, arrow: '', sub: id === 'agents' && m.id === 'release' && m.at ? esc(`${stamp(m.at)} 生效`) : line }));
     }
     if (d.changes7 != null) {
-      const cutoff = d.changes7_stale && d.changes7_at && esc(`上次记录截至 ${stamp(d.changes7_at)}`);
+      const cutoff = d.changes7_stale && d.changes7_at && esc(`上次记录截至 ${dayStamp(d.changes7_at)}`);
       head.push(cell('近 7 天影响改动', `<b>${esc(num(d.changes7))}</b><small>次</small>`, { title: `近 7 天影响改动 ${num(d.changes7)} 次`, sub: cutoff || '' }));
     }
     const spark = commitsCell(cell);
@@ -1648,7 +1651,7 @@
     const vals = a.commits.map(n => (typeof n === 'number' && Number.isFinite(n) ? n : null));
     const known = vals.filter(n => n != null), total = known.reduce((s, n) => s + n, 0);
     if (!known.length) return id === 'pcconfig' && projectViewer === 'public' ? '' : note('待补读数');
-    const cutoff = a.old && a.at ? note(`数据截至 ${esc(stamp(a.at))}`) : '';
+    const cutoff = a.old && a.at ? note(`数据截至 ${esc(dayStamp(a.at))}`) : '';
     if (!total && (proj?.phase === 'archived' || proj?.state === 'frozen')) return '';
     const unknown = known.length < vals.length || a.partial === true || a.q === 'partial';
     const W = 120, H = 22, max = Math.max(1, ...known), step = vals.length > 1 ? W / (vals.length - 1) : W;
@@ -1718,7 +1721,7 @@
   }
   function renderHero(d) {
     hero.hidden = false; emptyHero.hidden = true;
-    // 部分读数有缺口时沿用灰灯和已有的具体说明；整页读数确实旧了才显示整页截止。
+    // 两版都标项目主包的时刻；整页旧读数已有截至说明时只写一次。
     const partial = d.q === 'partial' && !isStale(d) && !U.offline?.();
     const status = projectStatus(d, { cutoffShown: partial ? U.isCutoffNote : undefined });
     Light.tone(hero, d);
@@ -1739,8 +1742,11 @@
     const repo = !d.size && (d.sections || []).find(sec => sec?.id === 'repository')?.metrics || [], metric = key => repo.find(m => m?.id === key && Number.isFinite(m.value));
     const repoSize = (metric('docs_chars') || metric('code_lines')) && { docs_chars: metric('docs_chars')?.value, code_lines: metric('code_lines')?.value, at: (metric('docs_chars') || metric('code_lines')).at };
     const ch = d.changed, size = d.size || repoSize, stale = staleText(d, d.at || at), say = d.about || d.note;
-    const note = status.note;
-    const line = [ch?.at && `<span class="pj-when">最近一次提交：${esc(dayStamp(ch.at))}</span>`, say && `<span class="pj-about">${keepWords(U.fieldHtml(say, { name: '项目说明', kind: projectViewer }))}</span>`, stale && `<small class="pj-stale">${esc(stale)}</small>`, note && `<small class="pj-stale">${note}</small>`].filter(Boolean).join('');
+    const note = cutoffDates(status.note);
+    const sourceAt = d.source_at ?? d.at;
+    const cutoff = !stale && !/数据截[至止]|最后读到/.test(note) &&
+      Number.isFinite(Date.parse(sourceAt)) && `数据截至 ${dayStamp(sourceAt, d.at_precision)}`;
+    const line = [ch?.at && `<span class="pj-when">最近一次提交：${esc(dayStamp(ch.at))}</span>`, say && `<span class="pj-about">${keepWords(U.fieldHtml(say, { name: '项目说明', kind: projectViewer }))}</span>`, (stale || cutoff) && `<small class="pj-stale">${esc(stale || cutoff)}</small>`, note && `<small class="pj-stale">${note}</small>`].filter(Boolean).join('');
     part('about').hidden = !line; U.html(part('about'), line);
     // 详情补充提交内容、计数说明及缺口，已有读数留在读数条。
     // 提交时刻页头那行已写，这里只写这次改了什么
@@ -1755,7 +1761,7 @@
     const quiet = d.changes7 == null && Number.isFinite(Date.parse(ch?.at)) && (Date.parse(d.at || at) || Date.now()) - Date.parse(ch.at) > 7 * 86400000;
     // 后台说了为什么没数（changes7_gap）就只写原因，不再前面摆“没有记录”；数没核全（changes7_complete 为 false）写“至少”
     // 次数已在页头下那一条的“近 7 天影响改动”格里，这里不再写一遍，只留口径和缺口
-    const changes = [d.changes7 == null ? quiet ? '近 7 天 0 次' : d.changes7_gap ? null : '待补读数' : null, d.changes7_missing_note > 0 && `另有 ${num(d.changes7_missing_note)} 次提交没有填写变化说明`, !d.changes7_stale && d.changes7_at && `数据截至 ${stamp(d.changes7_at)}`, d.changes7_gap].filter(v => v !== false && v != null && v !== '').map(v => U.fieldHtml(v, { name: '近 7 天影响改动数', kind: projectViewer })).map((h, i) => /^数据截至 /.test(h) ? `${i ? ' ' : ''}<span class="pj-no-split">${i ? '· ' : ''}${h}</span>` : `${i ? ' · ' : ''}${h}`).join('');
+    const changes = [d.changes7 == null ? quiet ? '近 7 天 0 次' : d.changes7_gap ? null : '待补读数' : null, d.changes7_missing_note > 0 && `另有 ${num(d.changes7_missing_note)} 次提交没有填写变化说明`, !d.changes7_stale && d.changes7_at && `数据截至 ${dayStamp(d.changes7_at)}`, d.changes7_gap].filter(v => v !== false && v != null && v !== '').map(v => U.fieldHtml(v, { name: '近 7 天影响改动数', kind: projectViewer })).map((h, i) => /^数据截至 /.test(h) ? `${i ? ' ' : ''}<span class="pj-no-split">${i ? '· ' : ''}${h}</span>` : `${i ? ' · ' : ''}${h}`).join('');
     const impactNote = !window.ProjectAdditions?.personalDetail(id) && Number.isFinite(d.changes7) && Number.isFinite(d.changes7_missing_note)
       ? '<small class="pj-impact-note">只算写明了改了什么的提交</small>' : '';
     // 读数条已画出文档、代码和“规模 截止”的，这里整行不再画；读数条没有的（冻结项目借“仓库”卡的数）照画

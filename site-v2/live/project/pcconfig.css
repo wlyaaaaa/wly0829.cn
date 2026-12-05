@@ -34,8 +34,6 @@ body.page--project:has(.pj-board--pcconfig) { --pj-wash-2: #dceefa; --pj-tone-2:
 .pc-signals > * { position: relative; min-width: 0; }
 .pc-signals > :not(:last-child)::after { content: ""; position: absolute; z-index: 1; top: 49%; left: 100%; width: 13px; border-top: 2px solid var(--pj-accent); opacity: .65; }
 .pc-signal { display: flex; flex-direction: column; padding: 9px 11px; border: 1px solid var(--pc-divider); border-radius: 12px; background: var(--pc-inset); }
-.pc-signal__part { display: inline-block; white-space: nowrap; }
-.pc-signal__part:not(:last-child)::after { content: ' ·'; white-space: pre; }
 @media (min-width: 1101px) {
   .pj-board--pcconfig :is([data-card="pc-register"], [data-card="pc-recovery"], [data-card="software-versions"]) { align-self: stretch; }
 }
