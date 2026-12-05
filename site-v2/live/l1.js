@@ -1358,12 +1358,13 @@
     // 整句卡头（改版前的样子）：亮屏没读到时照它画；读到了也拿它的字给顶栏“问情况”，复制出去的跟改版前一字不差（含截至、上次时刻和缺数原因）
     const cutoffHtml = usageCutoff?.length ? `<span class="row__sub phone-head-cutoffs">${wrapPhrases(usageCutoff)}</span>` : '';
     const gapHtml = screenGap ? `<br><span class="row__sub">${U.fieldHtml(screenGap, { name: '亮屏情况', kind: viewer })}</span>` : '';
-    const sentenceHead = cardHead(phoneHead, '手机', { href: href('phone'), arrowInTail: true }).replace(/(<span class="head__tail">[\s\S]*?)(<\/a>)/, '<span class="phone-head-tail">$1</span>$2')
-      + (cutoffHtml ? `<br>${cutoffHtml}` : '') + gapHtml;
+    const headLine = cardHead(phoneHead, '手机', { href: href('phone'), arrowInTail: true }).replace(/(<span class="head__tail">[\s\S]*?)(<\/a>)/, '<span class="phone-head-tail">$1</span>$2');
+    const sentenceHead = headLine + (cutoffHtml ? `<br>${cutoffHtml}` : '') + gapHtml;
     const askBox = document.createElement('template');
     askBox.innerHTML = unitsFor(p.head, sentenceHead);
     p.head.dataset.ask = askBox.content.textContent.replace(/›/g, '').trim();
-    paintHTML(p.head, big ? cardHead('手机', '手机', { href: href('phone') }) + bigLine + cutoffHtml + gapHtml : sentenceHead);
+    // 手机离线时亮屏、解锁挪到下面“今天亮屏”那行，那行自己标了截至：卡头只留“手机离线 · 几点起 · 型号”，不再写同一个时刻（M1799）；“问情况”复制的字照旧
+    paintHTML(p.head, big ? cardHead('手机', '手机', { href: href('phone') }) + bigLine + cutoffHtml + gapHtml : offline ? headLine : sentenceHead);
     cards.phone.dataset.phoneState = d?.state || 'unknown';
     const charging = value('charging'), temp = value('battery_temp');
     const battery = textPhrases([value('battery') == null ? U.collectionText('电量', m.battery) : quantity(m.battery, 'value', n => `${n}%`), charging == null ? '' : charging ? '在充电' : '没充电', temp == null ? '' : quantity(m.battery_temp, 'value', n => `${n}℃`)]);
@@ -1640,6 +1641,9 @@
       [...el.querySelectorAll('.head__cutoff'), el].some(node => node.textContent.split(' · ').some(matchesCutoff))));
     const difference = Date.parse(home?.at ?? at) - Date.parse(end);
     const cutoff = endNote && !existing && (datedBackupCutoff || !cardCutoff(describedReading)) && data?.q !== 'warming' && difference >= 15 * 60 * 1000 ? esc(endNote) : '';
+    // 手机离线时这个时刻取的是电脑最后一次收到手机传来的数（received.last_at，见 cutoffAt）：照本卡卡底“N 分钟前收到”的说法写“上次收到”，
+    // 不写成“数据截至”，免得跟各行读数自己的“截至”分不清（M1799）；判重复照旧拿“数据截至”那句比
+    const cutoffText = cutoff && id === 'phone' && data?.state === 'offline' && !Object.hasOwn(data, 'source_at') && timed(data.received?.last_at) ? esc(`上次收到 ${stamp}`) : cutoff;
     const gray = Array.isArray(data?.gray_items) && data.gray_items.length ? data.gray_items : null, grayWhy = new Map();
     const temperature = id === 'computer' && computerTemperature(data);
     const temperatureFresh = freshTemperature(temperature);
@@ -1789,7 +1793,7 @@
       return false;
     };
     const note = typeof chatGap === 'string' ? [chatGap, ...statusParts.filter(text => state.note && /项要处理$|^AI 在修/.test(sp(text))), !chatGap && cutoff]
-      : [...lackNote, ...stutterNote, ...statusParts.filter(text => !redundantCutoff(text) && !((lackNote.length || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text) && !atSnapshot(text)), grayNote, alreadyDated(cutoff) ? '' : cutoff];
+      : [...lackNote, ...stutterNote, ...statusParts.filter(text => !redundantCutoff(text) && !((lackNote.length || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text) && !atSnapshot(text)), grayNote, alreadyDated(cutoff) ? '' : cutoffText];
     p.status.dataset.missingGroups = lackNote.length || stutterNote.length ? 'yes' : '';
     const statusHtml = wrapPhrases(note.filter(text => text && !(id === 'needs' && !cards.needs.classList.contains('card--empty') &&
       recordStamp(blockAt(data), data?.at_precision) && /^最近一次记录于/.test(plain(text)))).map((text, i, phrases) => ({
