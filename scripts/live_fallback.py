@@ -1,11 +1,41 @@
 """Validate the site's bundled visitor snapshot against the PCConfig exporter."""
 import json
 import os
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
 
 FALLBACK_POLICY = 'policy-11'
+FALLBACK_PATH = 'live/_fallback.json'
+PACK_PREFIX = 'live/_fallback/'
+PACK_NAME = re.compile(r'([a-z0-9-]+)\.json')
+
+
+def pack_files(paths):
+    packs = {}
+    for rel in paths:
+        if rel.startswith(PACK_PREFIX):
+            name = PACK_NAME.fullmatch(rel.removeprefix(PACK_PREFIX))
+            if not name:
+                raise ValueError('实况备用分包路径无效：' + rel)
+            packs[name[1]] = rel
+    return packs
+
+
+def index_packs(data):
+    if not isinstance(data, dict) or 'layout' not in data:
+        return {}
+    packs, routes = data.get('packs'), data.get('routes')
+    if (data['layout'] != 'page-packs' or type(data.get('v')) is not int or data['v'] != 1
+            or type(data.get('seq')) is not int or data.get('metadata_only') is not False
+            or 'resources' in data or 'retained' in data or not isinstance(packs, dict) or not packs
+            or not isinstance(routes, dict) or any(not isinstance(pack, str) for pack in routes.values())
+            or set(routes.values()) != packs.keys()
+            or any(not PACK_NAME.fullmatch(pack + '.json') or rel != f'_fallback/{pack}.json'
+                   for pack, rel in packs.items())):
+        raise ValueError('实况备用分包索引无效')
+    return {pack: 'live/' + rel for pack, rel in packs.items()}
 
 
 def load_exporter():
@@ -38,12 +68,28 @@ def valid_body(packet):
     return True
 
 
-def read_checked_fallback(path, *, assembling=False):
+def read_checked_fallback(path, *, assembling=False, oss_objects=None):
     try:
         data = json.loads(path.read_text('utf-8'))
     except (OSError, ValueError) as error:
         raise ValueError('实况垫底文件 live/_fallback.json 缺失或读不出。发布用的构建要先设 '
                          'WLY_LIVE_FALLBACK_CMD 再 npm run build') from error
+    packs = index_packs(data)
+    disk_packs = pack_files('live/' + file.relative_to(path.parent).as_posix()
+                            for file in (path.parent/'_fallback').rglob('*') if file.is_file())
+    if packs != disk_packs:
+        raise ValueError('实况备用分包索引和同目录的正文不一致')
+    if oss_objects is not None and (FALLBACK_PATH not in oss_objects or packs != pack_files(oss_objects)):
+        raise ValueError('实况备用分包索引和发布清单中的 OSS 对象不一致')
+    exporter = load_exporter() if packs else None
+    if packs:
+        join = getattr(exporter, 'read_website_fallback', None)
+        if join is None:
+            raise ValueError('请用支持随站分包的同批 PCConfig 导出器')
+        try:
+            data = join(path)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            raise ValueError('实况备用分包正文读不出，或与索引不匹配') from error
     resources = data.get('resources') if isinstance(data, dict) else None
     if not isinstance(resources, dict):
         raise ValueError('实况垫底文件 live/_fallback.json 的 resources 不是对象')
@@ -63,7 +109,8 @@ def read_checked_fallback(path, *, assembling=False):
     errors = [f'{reason} {", ".join(names)}' for reason, names in failures.items() if names]
     if errors:
         raise ValueError('实况垫底文件 live/_fallback.json：' + '；'.join(errors))
-    check = getattr(load_exporter(), 'check_fallback_publication', None)
+    exporter = exporter or load_exporter()
+    check = getattr(exporter, 'check_fallback_publication', None)
     if check is None:
         raise ValueError('实况导出器尚未更新到本次访客规则')
     changed = False
@@ -79,6 +126,8 @@ def read_checked_fallback(path, *, assembling=False):
                     changed = True
     # metadata_only 显式为 false 是带访客版正文的新包，交导出器按正文逐块复核；其余一律按只有时刻的旧包核（后台 11-25 06:56）
     check(data, require_metadata=data.get('metadata_only') is not False)
-    if changed:
+    if assembling and packs:
+        exporter.write_website_packs(path, data)
+    elif changed:
         path.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     return data

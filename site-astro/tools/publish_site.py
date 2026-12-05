@@ -156,9 +156,10 @@ def check_publication_text(dist, output=None):
     print(json.dumps({**report, 'status': 'blocked' if blocking else 'pass'}, ensure_ascii=False))
     return report
 
-def check_live_fallback(dist):
-    """发布（含干跑）前确认实况垫底文件覆盖所有固定公开入口。"""
-    data = live_fallback.read_checked_fallback(Path(dist)/'live/_fallback.json')
+def check_live_fallback(dist, manifest=None):
+    """发布（含干跑）前将随站分包合回，用同一套访客正文检查。"""
+    objects = manifest['oss']['objects'] if manifest is not None else None
+    data = live_fallback.read_checked_fallback(Path(dist)/live_fallback.FALLBACK_PATH, oss_objects=objects)
     return len(data['resources'])
 
 def check_input_proofs(dist, source, previous, build, source_commit, verify_source=True, enforce_drift=True):
@@ -631,7 +632,7 @@ def publish(args):
         source = oss.read(args.dist/oss.MANIFEST)
         if not source.get('finalized_dist'):
             raise ValueError('Run prepare-oss-release.py finalize-dist --dist '+str(args.dist)+' then scan that final dist')
-        receipt['live_fallback_resources'] = check_live_fallback(args.dist)
+        receipt['live_fallback_resources'] = check_live_fallback(args.dist, source)
         oss.verify_manifest(source, require_remote=False)
         fingerprints = step('hash_dist', lambda: {path.relative_to(args.dist).as_posix(): oss.digest(path)
                             for path in sorted(args.dist.rglob('*')) if path.is_file()})
