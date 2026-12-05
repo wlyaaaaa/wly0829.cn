@@ -90,7 +90,7 @@ export default async function onRequest({request, env = {}}) {
   if (!old && !url.pathname.startsWith(prefix)) return fail('not_found', '没有这个接口', 404);
   if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
   if (!['GET', 'HEAD'].includes(request.method)) return fail('method', '只接受读取', 405);
-  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), old ? 6000 : 10000);
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), old ? 6000 : 22000);
   let connection = 'unreachable';
   try {
     let query = url.searchParams;
@@ -103,10 +103,12 @@ export default async function onRequest({request, env = {}}) {
     // 新接口回源要 gzip：隧道里少传四五倍，回源那层也不再因替我们解压把 ETag 改成弱标签。
     // If-None-Match 按标准做弱比较，去掉 W/ 再交给源站（源站只认原样的标签）。
     const upstream = await fetch((env.LIVE_ORIGIN || 'https://mcp.wly0829.cn') + target + (String(query) ? '?' + query : ''), {
-      method: old ? 'GET' : request.method, headers: {Accept: 'application/json', 'Accept-Encoding': old ? 'identity' : 'gzip', ...(validDevice ? {'X-Cockpit-Device': device} : {}), ...(match ? {'If-None-Match': old ? match : match.replace(/W\//g, '')} : {})}, signal: controller.signal, redirect: 'manual', cache: 'no-store'});
+      method: old ? 'GET' : request.method, headers: {Accept: 'application/json', 'Accept-Encoding': old ? 'identity' : 'gzip', ...(validDevice ? {'X-Cockpit-Device': device} : {}), ...(match ? {'If-None-Match': old ? match : match.replace(/W\//g, '')} : {})}, signal: controller.signal, redirect: 'manual', cache: 'no-store',
+      // 服务方 fetch 默认读超时 15 秒，新接口调到 22000 毫秒，跟上面的 22 秒一致；旧入口 6 秒先断，不加。
+      ...(old ? {} : {eo: {timeoutSetting: {readTimeout: 22000}}})});
     const empty = request.method === 'HEAD' || [101, 103, 204, 205, 304].includes(upstream.status);
     if (empty) await upstream.body?.cancel();
-    // 新接口照旧读整包（10 秒内读不全才能改回云端备用包）。运行时通常已替我们解压；开头仍是 gzip 的 1f 8b 就原样转给浏览器并标上 gzip。
+    // 新接口照旧读整包（22 秒内读不全才能改回云端备用包）。运行时通常已替我们解压；开头仍是 gzip 的 1f 8b 就原样转给浏览器并标上 gzip。
     const bytes = empty || old ? null : new Uint8Array(await upstream.arrayBuffer());
     const gzipBytes = bytes?.[0] === 0x1f && bytes[1] === 0x8b;
     const packed = gzipBytes && /gzip/i.test(upstream.headers.get('Content-Encoding') || '');
@@ -150,7 +152,7 @@ export default async function onRequest({request, env = {}}) {
   query.delete('opened');
   const variant = String(query);
   const resource = url.pathname.slice(prefix.length) + (variant ? '?' + variant : '');
-  // 回源已用掉最多 10 秒，两路云端读取并行，避免探测再给浏览器的 15 秒限时叠加等待。
+  // 回源已用掉最多 22 秒，两路云端读取并行（最长 5 秒），整笔落在浏览器单笔 28 秒等候之内。
   const probe = externalShutdown();
   const snapshot = await cloudSnapshot(screen ? undefined : resource).catch(() => null);
   const windowsOff = screen || connection === 'unreachable' ? snapshot?.hostOffAt : null;
