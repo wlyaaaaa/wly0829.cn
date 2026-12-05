@@ -1516,7 +1516,7 @@
         cutoff.set(text, names);
       }
       const subtitle = clean(line);
-      // 这一读没成、已排好下一次时，组下那句用共用的整块一行写“这次没读到，N 秒后再读”。
+      // 这一读没成、已排好下一次时，组下那句用共用的整块一行写“这次没读到 · N 秒后再读”。
       const again = !payload && lastPhase === 'none' && lastState?.nextAt && window.LiveUI.isAgain?.(subtitle);
       if (again) html(it.card.querySelector('.grp__said'), window.LiveUI.waitText(subtitle, { block: true, nextAt: lastState.nextAt }));
       else html(it.card.querySelector('.grp__said'), field(subtitle, '', 'body', true) + (name !== esc(sp(g.name)) ? field(g.name, BLOCK_NAME[g.key] || '这一组', 'body', true) : ''));
