@@ -163,7 +163,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 ## EdgeOne live 函数单独发布
 
-访客日常浏览优先从 OSS 的 `live/v1/visitor-content/index.json` 取当前代的对应正文，最多留上一代供翻页。根首页副屏、带设备头的请求、实况授权和活状态、办事以及未列入目录的读口按原路读电脑。目录满 15 分钟、找不到正文或出现 Windows 正常关机凭据时沿原路；带已撤代号的续页回 409，请重读第一页。正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 只供判旧，`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示。
+访客日常浏览优先从 OSS 的 `live/v1/visitor-content/index.json` 取当前代的对应正文，最多留上一代供翻页。根首页副屏、带设备头的请求、实况授权和活状态、办事以及未列入目录的读口按原路读电脑。目录满 15 分钟、找不到正文或出现 Windows 正常关机凭据时沿原路；带已撤代号的续页回 409，请重读第一页。正文和目录不缓存；送出前核目录仍是刚读的版本，撤回或换代后不发旧正文。正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 只供判旧，`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示。
 
 新读口回电脑最多等 22 秒，算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒），旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的失败回包只带状态和时刻，读数仍从电脑直读。`/computer-access/state` 回源失败时返回 504。
 
