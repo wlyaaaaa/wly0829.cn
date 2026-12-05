@@ -361,17 +361,19 @@
       return { key: item.id, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="row__title">${esc(title)}</span></p></div>` };
     }
     const publicTitle = projectViewer === 'public' ? it.public_title : null, field = publicTitle ?? it.title ?? it.name ?? '产物';
+    const publicRule = id === 'agents' && it.kind === 'rules' && projectViewer === 'public';
     const prefix = `${sp(proj?.name)} · `, trim = title => typeof title === 'string' && title.startsWith(prefix) ? title.slice(prefix.length) : title;
     const text = value => U.fieldHtml(typeof value === 'string' ? metricText(value) : value, { name: '产物标题', kind: projectViewer });
     const title = trim(field), titleVisible = publicTitle != null || U.fieldText({ ...it, value: undefined, text: field }, projectViewer) === U.fieldText(field, projectViewer);
     const canShorten = id === 'agents' && titleVisible && typeof title === 'string';
     const legacy = canShorten && /。；/.test(title) && /^(E\d+)\s*[｜|：:]\s*([^。！？\n]+[。！？])/.exec(title);
-    const brief = canShorten ? trim(it.display_title) || null : null, version = canShorten && /^(E\d+)\s*[｜|：:]/.exec(title)?.[1];
+    const brief = canShorten && !(publicRule && publicTitle != null) ? trim(it.display_title) || null : null;
+    const version = publicRule ? publicRuleVersion(it) : canShorten && /^(E\d+)\s*[｜|：:]/.exec(title)?.[1];
     const display = typeof brief === 'string' && brief && version && !/^E\d+\b/.test(brief) ? `${version}｜${brief}` : brief ?? (legacy ? `${legacy[1]}｜${legacy[2]}` : title);
-    const titleCandidates = custom?.artifactTitles ? [field] : [it.recent_title, it.title];
+    const titleCandidates = (publicRule && publicTitle != null) || custom?.artifactTitles ? [field] : [it.recent_title, it.title];
     const nameHidden = projectViewer === 'public' && titleCandidates.some(v => restricted(v) || /(?:仅本人可见|可信设备可见)$/.test(sp(v)));
     const rulesVersion = it.kind === 'rules' && version;
-    const caption = rulesVersion ? `${rulesVersion} 规则更新` : it.recent_title || (canShorten ? title : '已登记的成品');
+    const caption = publicRule && publicTitle != null ? title : rulesVersion ? `${rulesVersion} 规则更新` : it.recent_title || (canShorten ? title : '已登记的成品');
     const shortTitle = custom?.artifactFileIcon || custom?.artifactCompactRow;
     const projectName = sp(proj?.name);
     const repeatsProject = projectName && typeof caption === 'string' && sp(caption).startsWith(projectName);
@@ -412,7 +414,7 @@
     const canOpen = projectViewer === 'owner' && target && (typeof target.href === 'string' || !!target.href?.target && !!target.href?.item_id);
     const note = canOpen ? '' : marker(it, projectViewer, it.hidden_what || '产物文件');
     // 没写说明就不写这一行（原来的兜底句“这项成品已有登记，内容说明待补充。”两版读着都像没写）
-    const explanation = titleVisible && !custom?.artifactTitles ? it.recent_detail || '' : '';
+    const explanation = publicRule && it.public_detail != null ? it.public_detail : titleVisible && !custom?.artifactTitles ? it.recent_detail || '' : '';
     const solution = canShorten && typeof it.solves === 'string' ? it.summary_zh || it.solves : it.solves;
     const distinctSolution = ![explanation, ...changes].some(value =>
       U.fieldText(value, projectViewer).trim() === U.fieldText(solution, projectViewer).trim());
@@ -437,6 +439,14 @@
       cls: 'row row--flat pj-item',
       html: `${custom?.artifactThumb?.(it) || `<span>${custom?.artifactFileIcon ? custom.headingIcon('file') : ''}</span>`}<div class="row__text"><p class="row__main"><span class="row__title">${keepWords(name, false, true)}</span>${nameTag}</p><p class="row__sub">${keepWords([explanation ? U.fieldHtml(explanation, { name: '产物说明', kind: projectViewer }) : '', note].filter(Boolean).join(' · '), false, true)}</p>${solves}${details}${action ? `<div class="acts">${action}</div>` : noteLine}</div><span class="pj-at">${sharedAt ? '' : esc(date)}</span>`,
     };
+  }
+
+  function extraArtifactRows(kind) {
+    const rows = (arts?.items || []).filter(it => it.kind !== kind).sort((a, b) => artifactAt(b) - artifactAt(a));
+    return rows.map((it, i) => {
+      const row = artifactRow(it, i);
+      return `<li class="${row.cls}">${row.html}</li>`;
+    }).join('');
   }
 
   // —— 一段的骨架：搭一次，以后只换里面变了的 ——
@@ -1017,7 +1027,10 @@
     } finally { b.pageWaiting = false; showArtifactCutoff(b); b.page.disabled = false; U.html(b.page, label, false); }
   }
   // 从规则页按版本跳进来（?artifact=E…）：这一版不在已读到的几页里，就接着往后读，读到这一版或读完为止（R55）
-  const versionHit = it => it.kind === 'rules' && typeof it.title === 'string' && /^(E\d+)\s*｜/.exec(it.title)?.[1] === artifactVersion;
+  const publicRuleVersion = it => [it.public_title, it.title, it.recent_title]
+    .map(value => /^(E\d+)\s*(?:[｜|：:]|规则更新)/.exec(U.fieldText(value, 'public'))?.[1]).find(Boolean);
+  const versionHit = it => it.kind === 'rules' && (projectViewer === 'public' ? publicRuleVersion(it)
+    : typeof it.title === 'string' && /^(E\d+)\s*｜/.exec(it.title)?.[1]) === artifactVersion;
   async function readVersion(b) {
     if (b.versionRead) return;
     b.versionRead = true;
@@ -1251,7 +1264,7 @@
       if (custom?.board) {
         const graph = id === 'pcconfig' ? (key, title) => graphBlock(key === 'artifacts' ? 'pc-artifacts-legacy' : key, title) : graphBlock;
         left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, pcActions, historyRange, artifactAt, artifactStart, defaultArtifactRange, visitorAt, openingReadings,
-          arts, dayStamp, changeLog, changeIssue, changeRow, loadMoreChanges: () => loadChanges(), block, fill, kvRow, metricHref, value, animate }).filter(b => b.key !== 'pc-artifacts-legacy'));
+          arts, extraArtifactRows, dayStamp, changeLog, changeIssue, changeRow, loadMoreChanges: () => loadChanges(), block, fill, kvRow, metricHref, value, animate }).filter(b => b.key !== 'pc-artifacts-legacy'));
       }
       for (const card of custom?.ownsSections ? [] : window.ProjectAdditions?.cards(id, proj, projectViewer, additions, stamp) || []) { const b = graphBlock(card.key, card.title); b.group = card.key; window.ProjectAdditions.render(card, b, (el, h, ...rest) => U.html(el, keepWords(h), ...rest), window.LiveViz.bars); left.push(b); }
       if (id === 'pcconfig' && !custom?.ownsSections && additions.softwareRead) left.push(softwareUnavailable(additions.softwareRead));
@@ -1339,7 +1352,7 @@
         }
       }
       const artifactsTarget = location.hash === '#artifacts';
-      // 电脑心电图把“最近产物”并进了自己的看板清单（timeaudit.js，那张卡的 id 就叫 artifacts），这里不再画通用的那张
+      // 有专用成品区的项目仍用自己的卡；其余类别可以在卡内接通用成品行。
       if ((id === 'pcconfig' || !custom?.noArtifacts) && (artifactsTarget || proj.artifacts || arts)) {
         const b = block('artifacts', 'rows');
         b.el.classList.add('pj-sec--flat'); b.artifacts = true; b.group = custom?.artifactGroup || 'artifacts';

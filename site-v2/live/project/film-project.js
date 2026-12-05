@@ -91,7 +91,7 @@
 
   const registry = window.ProjectPages ||= {};
   registry[id] = {
-    ownsSections: true, ownsChanges: true, noArtifacts: true, quietCommitRetry: true,
+    ownsSections: true, ownsChanges: true, noArtifacts: true, readsArtifacts: true, quietCommitRetry: true,
     grid: ['artifacts', 'changes', 'more-data'],
     board(data, viewer, graph, root, ctx) {
       root.classList.add('film-board');
@@ -106,6 +106,10 @@
       const changes = card('changes', '最近改动', '接口实时 · 每 10 分钟读');
       const detail = card('more-data', '更多数据', '按各项来源更新');
       films(delivered, metrics, viewer, ctx);
+      const others = ctx.extraArtifactRows('video');
+      delivered.main.className = 'rows list';
+      delivered.main.hidden = !others;
+      U.html(delivered.main, others, false);
       const log = ctx.changeLog;
       if (log) pager(changes, { rows: log.items || [], total: log.total, size: 3, load: log.next && ctx.loadMoreChanges,
         after: cutoff(log.source_at || log.at), paint: (rows, start) => `<div class="film-changes">${rows.map((row, i) => {
