@@ -115,7 +115,11 @@ python -B -X utf8 site-astro/tools/publish_site.py --dist <dist> --scan-result <
 python -B -X utf8 site-astro/tools/publish_site.py --dist <dist> --scan-result <扫描结果绝对路径>
 ```
 
+正式发布（含按需更新批次）和只上传在拿到发布锁后、上传前检查 Git 共享目录 `wly-oss/published.json`：要发的源码必须包含公网现役版的源码提交，同一提交也可以。预演同样检查。不包含就先把现役版合进来再组装；要发的提交未知、现役记录或提交读不到、本地缺其中任一提交，也会拒发。
+
 可选参数：`--output <新目录>` 指定输出，默认在 `E:\Cache\wly-site-build\publish-runs` 的唯一目录；`--previous-manifest <文件>` 指定已核实成功前版，不传时自动发现；`--pages-timeout <秒>` 调整触发及等待 Pages 的期限，默认 1200 秒；`--source-commit <40位源码SHA>` 仅在构建来源缺失且已核真实作者输入时提供来源，否则优先使用构建回执，缺失记 Unknown。
+
+确需回退，或换机后确需在现役记录缺失时发布，在原命令上加 `--allow-rollback "具体理由"`。它只放行上面的源码检查；`publish-receipt.json` 和正式尝试的 `wly-oss/last-attempt.json` 都记有意回退、理由及两边的提交。预演只写本次输出的回执。
 
 从输出目录的 `publish-receipt.json` 读取上传计划、实际文件与字节、HEAD/GET 结果、源码与成品身份、Pages 运行网址、部署标识及每步耗时。`uploaded_only` 是只上传，`published` 是部署和公网回读通过；成功基线在 Git 共享目录 `wly-oss/published.json`。已部署但最终回读失败时，沿相同入口续发同版；恢复证明由发布器核验。
 
