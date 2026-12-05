@@ -66,14 +66,16 @@
 .page--backups .backup-grid td[data-state] { background: transparent; color: var(--ink); border-radius: 0; }
 .page--backups .backup-grid td[data-state="gap"] { color: #a14b3a; box-shadow: inset 0 -1px #d8aa91; }
 .page--backups .backup-grid td[data-state="stale"] { color: #94631e; background: #fff0d6; border-radius: 8px; }
-.page--backups .backup-grid td[data-state="none"], .page--backups .backup-grid td[data-state="unknown"] { color: var(--muted); }
+.page--backups .backup-grid td[data-state="none"] { color: #838480; }
+.page--backups .backup-grid td[data-state="unknown"] { color: var(--muted); }
+.page--backups .backup-grid td:is(:nth-child(3), :nth-child(9), :nth-child(10)) { background: transparent; border-radius: 0; }
 .page--backups .backup-grid th:first-child { width: auto; }
 .page--backups .backup-grid th:not(:first-child) { width: auto; color: var(--ink); }
 .page--backups .backup-grid {
   --column-gap: 4px;
-  --drive-col: max(9.8cqw, 125px); --photos-col: max(9.75cqw, 121px);
-  --size-col: max(7.3cqw, 87px); --local-col: max(11.1cqw, 102px);
-  --disk-col: max(88px, calc(145px + (100cqw - 1280px) / 5));
+  --drive-col: max(9.15cqw, 117px); --photos-col: max(9.1cqw, 113px);
+  --size-col: max(7.3cqw, 87px); --local-col: max(12.25cqw, 112px);
+  --disk-col: max(92px, calc(153px + (100cqw - 1280px) / 5));
   --restore-col: max(9.3cqw, 87px);
   font-size: 13px; border-spacing: var(--column-gap);
 }
@@ -84,14 +86,15 @@
 .page--backups .backup-grid col:nth-child(7) { width: var(--drive-col); }
 .page--backups .backup-grid col:nth-child(8) { width: var(--photos-col); }
 .page--backups .backup-grid col:nth-child(9) { width: var(--restore-col); }
-.page--backups .backup-grid :is(th,td) { vertical-align: top; padding: 4px 7px; overflow-wrap: anywhere; line-height: 1.4; }
+.page--backups .backup-grid :is(th,td) { vertical-align: top; padding: 8px 7px; overflow-wrap: anywhere; line-height: 1.4; }
 .page--backups .backup-grid thead tr > th { padding-inline: 4px; color: var(--ink); font-weight: 600; border-bottom: 1px solid var(--hair); white-space: normal; }
 .page--backups .backup-grid caption { padding: 0 7px 6px; text-align: left; }
 .page--backups .backup-grid caption > span { display: block; }
 .page--backups .backup-grid small { margin-top: 2px; font-size: 11.5px; line-height: 1.35; }
 .page--backups .backup-grid :is(thead, td[data-copy]) small { color: var(--muted); font-weight: 400; white-space: normal; }
+.page--backups .backup-grid td[data-copy] small { color: #7b7c78; }
 .page--backups .backup-grid td[data-copy][data-state="complete"] { color: #176b4c; }
-.page--backups .backup-grid td[data-copy][data-state="waiting"] { color: #536896; }
+.page--backups .backup-grid td[data-copy][data-state="waiting"] { color: #a76320; }
 .page--backups .backup-grid td[data-copy="drive"] { padding-inline: 2px; }
 /* 窄格里的短标签不让最后一个字单独掉一行（“副本日期未登 / 记”“上次确认有副 / 本”）：多行时各行排匀，一行放得下的不变 */
 .page--backups .backup-grid td:is([data-copy], :nth-child(3)) > :is(b, small),
@@ -106,6 +109,7 @@
   .page--backups .backup-grid :is(th,td) { padding-inline: 3px; }
 }
 .page--backups .backup-grid b { font-weight: 400; }
+.page--backups .backup-grid td[data-copy]:is([data-state="complete"],[data-state="waiting"],[data-state="unknown"]) > b { font-size: 14px; }
 .page--backups .backup-grid td[data-copy]:is([data-state="complete"],[data-state="gap"],[data-state="stale"],[data-state="waiting"]) > b { font-weight: 600; font-variant-numeric: tabular-nums; }
 /* G、H 盘这一轮按备上多少分档，和计划任务同一套颜色（M780、M806）：大部分成功黄、部分成功橙、备份失败红；字用深一点的同色，格底一条粗色线 */
 .page--backups .backup-grid td[data-copy]:is([data-state="mostly"],[data-state="partial"],[data-state="failed"]) > b { font-weight: 600; white-space: nowrap; }
