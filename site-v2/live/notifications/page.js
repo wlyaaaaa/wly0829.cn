@@ -55,13 +55,13 @@
   const marked=o=>o?.visibility==='owner'||o?.public==='owner',provided=field=>field&&typeof field==='object'&&!Array.isArray(field)?field.text??field.value:field;
   // 本人版原样给全；访客版藏起来的地方写“〈哪一样〉仅本人可见”。
   const keepTableWords=text=>window.LiveWords(text,/仅本人可见|蓝牙|定稿|实况|个人/g);
-  const lock=what=>`<span class="notify-private">${esc(what)}${keepTableWords('仅本人可见')}</span>`;
+  const lock=what=>U.visitorPrivateTag(`${what}仅本人可见`, viewer);
   function shown(v,what,format=esc){
     if(v&&typeof v==='object'){
       if((v.hidden||v.hidden_block||marked(v))&&viewer!=='owner')return lock(what);
-      const t=provided(v);return t==null?'':format(String(t));
+      const t=provided(v);return t==null?'':U.visitorPrivateText(t,viewer,what)||format(String(t));
     }
-    return v==null?'':format(String(v));
+    return v==null?'':U.visitorPrivateText(v,viewer,what)||format(String(v));
   }
   const hiddenBatch=r=>viewer!=='owner'&&(r.hidden||marked(r));
   // 标题在本人版的 reminders[].title 里（一次可能含几件事）；开头和类别重名的那段去掉，免得写两遍（M306）
@@ -140,8 +140,11 @@
   // 明细 = 原始记录：提醒原标题、几个时刻精确到秒、原始原因代码。同一件事另一路怎样卡片上已经写了，一次含几件事或另一路也出了错时才在这里逐件写
   function detailHtml(r){
     const list=others(r),key=detailKey(r);
-    // 两版同一套（本人禁令 11-24 14:16）：回包里给了原标题就两版照写；访客回包没给的才写锁
-    const title=o=>viewer!=='owner'&&!o.title?lock('提醒原标题'):`提醒原标题：${o.title?esc(o.title):'没记下'}${o.title&&o.tag||''}`;
+    // 两版同一套（本人禁令 11-24 14:16）：回包里给了原标题就两版照写；访客没拿到原文的用小签
+    const title=o=>{
+      const withheld=U.visitorPrivateText(o.title,viewer,'提醒原标题');
+      return viewer!=='owner'&&!o.title?lock('提醒原标题'):`提醒原标题：${withheld||(o.title?esc(o.title):'没记下')}${!withheld&&o.title&&o.tag||''}`;
+    };
     const road=o=>`走${esc(o.name)}：${esc([o.at&&clock(o.at),o.state].filter(Boolean).join(' '))}${o.code?`（原始原因 <code>${esc(o.code)}</code>）`:''}`;
     const which=list.length>1?`<p>这次一起发了 ${list.length} 件事：</p><ul>${list.map(o=>`<li>${title(o)}<span class="notify-other"> · 同一件事${road(o)}</span></li>`).join('')}</ul>`
       :`<p>${title(list[0])}</p>${list[0].code?`<p>同一件事${road(list[0])}</p>`:''}`;
@@ -188,7 +191,7 @@
   document.querySelectorAll('.stage a[href^="/live/"]').forEach(a=>{if(fixture){const u=new URL(a.href);u.searchParams.set('fixture',params.get('fixture'));a.href=u;}});
   // 还没读到明细（读不到接口、正在读）时 all 是 null：没有数就不写“平常大约多久”，不报脚本错（M552）
   const mode=key=>{const bins=new Map();(all||[]).filter(r=>r.status==='sent'&&typeof r[key]==='number').forEach(r=>bins.set(r[key],(bins.get(r[key])??0)+1));return [...bins].sort((a,b)=>b[1]-a[1])[0]?.[0];};
-  // 新私事规则（本人 11-24 02:56）：不再合成“另有 N 次提醒仅本人可见”；后台还单条藏着的只写一句普通字。
+  // 新私事规则（本人 11-24 02:56）：不再合成“另有 N 次提醒仅本人可见”；后台还单条藏着的原位挂小签。
   const privateLine=(r)=>r.private_count?'':lock('这条提醒');
   const batchFolds=new Set();
   function rememberBatchFold(e){

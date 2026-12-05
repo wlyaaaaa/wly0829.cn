@@ -175,6 +175,11 @@
     attention: { what: '要处理', test: attention },
   };
   const statKeep = () => { const s = page && STAT[statPick]; if (!s?.kinds) return s?.test || null; const ids = changeIds(s.kinds); return t => ids.has(t.id); };
+  function taskTitle(title, href, words = true) {
+    const tag = U.visitorPrivateText(title, viewer, '任务名称');
+    return tag ? `<span class="task-private-title">${tag} <a class="row__title" href="${esc(href)}" aria-label="看任务详情">›</a></span>`
+      : `<a class="row__title" href="${esc(href)}">${words ? keepTaskWords(title) : title}</a>`;
+  }
   function task(t, coverage, retainedAt) {
     const detail = route(`/live/task/?id=${encodeURIComponent(t.id)}`), last = t.last, lastAt = last?.start || last?.end;
     const resultKey = last?.result || t.result || ({ failed: 'failed', running: 'running' })[t.state] || '';
@@ -238,12 +243,12 @@
       const outcomeWord = failed ? t.state === 'late' ? '到点没跑' : shortStatus.failed : shown === 'warn' && !issue ? '上次部分完成' : lastWord;
       const running = failed && state === 'running' ? `<span data-task-state>${stateDot('running')}${shortStatus.running}</span>` : '';
       return { key: t.id, cls: `row row--flat lb-row task-compact${issue ? ' is-attention' : ''}${fixing ? ' is-fixing' : ''}`, html:
-        `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p><a class="row__title" href="${esc(detail)}">${keepTaskWords(title)}</a></p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${keepTaskWords(purpose)}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>${retryNote}
+        `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p>${taskTitle(title, detail)}</p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${keepTaskWords(purpose)}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>${retryNote}
         <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${esc(outcomeWord)}</span>` : '—'}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${trouble ? week(t) : ''}</div>
         <div class="lb-cell lb-cell--time"><span data-task-state${triggerTitle}>${esc(scheduled)}</span></div><div class="row__acts">${actions}</div>` };
     }
     const nameBody = U.fieldHtml(name, { name: '自动任务', kind: viewer, marker: true });
-    const nameNote = (/live-mark|trust-note/.test(nameBody) ? nameBody.slice(nameBody.startsWith(`${title} `) ? title.length + 1 : 0) : '') || U.visitorLabel(t, ['$', 'name', 'display_name'], '这个任务的名字', viewer);
+    const nameNote = U.visitorPrivateText(title, viewer) ? '' : (/live-mark|trust-note/.test(nameBody) ? nameBody.slice(nameBody.startsWith(`${title} `) ? title.length + 1 : 0) : '') || U.visitorLabel(t, ['$', 'name', 'display_name'], '这个任务的名字', viewer);
     const status = U.status(t, { small: true });
     const unreliable = Array.isArray(coverage) && coverage.some(c => c?.id === t.id && c.reliable === false);
     const note = (!description.length || ['red', 'amber', 'blue'].includes(status.tone)) && status.note !== outcome && !/^(?:数据截止|这次没读到|没有记录)/.test(status.note) && status.note;
@@ -253,7 +258,7 @@
     const future = next && Date.parse(next) > (Date.parse(now) || Date.now());
     const nextText = next ? future ? esc(nextAt(next)) : '—' : nextField ? field(nextField, '下次运行') : reason || MODE[t.mode] || '';
     const nextNote = future && retainedAt ? `<small>${retainedNote(retainedAt)}</small>` : '';
-    return { key: t.id, cls: `row row--flat lb-row${attention(t) ? ' is-attention' : ''}`, html: `<span class="lb-row__lamp">${status.lamp}</span><div class="lb-cell lb-cell--name"><p class="lb-clip"><a class="row__title" href="${esc(detail)}">${title}</a></p>${projectCell ? `<p class="lb-sub">${projectCell}</p>` : ''}</div><p class="lb-cell lb-clip"${typeof text === 'string' && !privateField(t.text) ? ` title="${esc(text)}"` : ''}>${description.join(' ')}</p><div class="lb-cell lb-cell--time">${lastCell.filter(Boolean).join('')}</div><div class="lb-cell lb-cell--time">${nextText ? `<span>${nextText}</span>${nextNote}` : ''}</div><div class="row__acts">${U.actions(t, t.actions || [{ kind: 'copy', label: '问情况', intent: 'ask' }])}</div>${extra ? `<p class="lb-row__extra row__sub">${extra}</p>` : ''}${facts.length ? `<details class="lb-row__extra"><summary class="lb-link">运行详情</summary><p>${facts.join(' · ')}</p></details>` : ''}` };
+    return { key: t.id, cls: `row row--flat lb-row${attention(t) ? ' is-attention' : ''}`, html: `<span class="lb-row__lamp">${status.lamp}</span><div class="lb-cell lb-cell--name"><p class="lb-clip">${taskTitle(title, detail, false)}</p>${projectCell ? `<p class="lb-sub">${projectCell}</p>` : ''}</div><p class="lb-cell lb-clip"${typeof text === 'string' && !privateField(t.text) ? ` title="${esc(text)}"` : ''}>${description.join(' ')}</p><div class="lb-cell lb-cell--time">${lastCell.filter(Boolean).join('')}</div><div class="lb-cell lb-cell--time">${nextText ? `<span>${nextText}</span>${nextNote}` : ''}</div><div class="row__acts">${U.actions(t, t.actions || [{ kind: 'copy', label: '问情况', intent: 'ask' }])}</div>${extra ? `<p class="lb-row__extra row__sub">${extra}</p>` : ''}${facts.length ? `<details class="lb-row__extra"><summary class="lb-link">运行详情</summary><p>${facts.join(' · ')}</p></details>` : ''}` };
   }
   function taskDuration(d) {
     if (!d) return '';
@@ -442,7 +447,7 @@
     showChangeEmpty(changeEmpty);
     U.list($('changes'), changeEmpty ? empty(changeEmpty) : [...detailLock, ...(d.changes7 || []).map(c => ({
       key: c.id, cls: 'row row--flat',
-      html: `<span></span><div class="row__text"><p class="row__main"><a class="row__title" href="${esc(route(`/live/task/?id=${encodeURIComponent(c.id)}`))}">${keepTaskWords(U.fieldHtml(changeName(c) || '自动任务', { name: '自动任务', place: 'title', kind: viewer }))}</a><span class="row__meta">${keepTaskWords(U.nowrap({ added: '新增', disabled: '停用了', enabled: typeof c.label === 'string' && c.label || '又开启' }[c.kind] || '有变化'))} · ${U.nowrap(stamp(c.at))}</span></p>${changeDetail(c)}</div>`,
+      html: `<span></span><div class="row__text"><p class="row__main">${taskTitle(U.fieldHtml(changeName(c) || '自动任务', { name: '自动任务', place: 'title', kind: viewer }), route(`/live/task/?id=${encodeURIComponent(c.id)}`))}<span class="row__meta">${keepTaskWords(U.nowrap({ added: '新增', disabled: '停用了', enabled: typeof c.label === 'string' && c.label || '又开启' }[c.kind] || '有变化'))} · ${U.nowrap(stamp(c.at))}</span></p>${changeDetail(c)}</div>`,
     }))]);
     taskHead(moved);
     cursor = d.next; nextPage.hidden = !cursor; nextPage.textContent = nextLabel; groupsRead.done(); changesRead.done(); L.lightUp([hero, $('groups'), $('changes')]);
@@ -478,7 +483,7 @@
     const changes = $('changes-box'), fill = !!unread && Array.isArray(page?.changes7) && page.changes7.length > 0;
     if (!changesTouched && changes.open !== fill && (fill || changesAuto)) { changes.dataset.auto = '1'; changes.open = changesAuto = fill; changes.toggleAttribute('data-filled', fill); }
     box.querySelector('.part').textContent = dataAt && !unread ? `${complete ? '24 小时排程' : '已读到的排程'} · ${nextAt(dataAt)} 起${complete ? '' : ' 24 小时'}` : '24 小时排程';
-    const entry = t => ({ key: t.id, cls: 'row row--flat', html: `<time class="row__meta" datetime="${esc(taskNext(t))}">${nextAt(taskNext(t))}</time><a class="row__title" href="${esc(route(`/live/task/?id=${encodeURIComponent(t.id)}`))}">${keepTaskWords(U.fieldHtml(taskName(t), { name: '自动任务', place: 'title', kind: viewer }))}</a>` });
+    const entry = t => ({ key: t.id, cls: 'row row--flat', html: `<time class="row__meta" datetime="${esc(taskNext(t))}">${nextAt(taskNext(t))}</time>${taskTitle(U.fieldHtml(taskName(t), { name: '自动任务', place: 'title', kind: viewer }), route(`/live/task/?id=${encodeURIComponent(t.id)}`))}` });
     const split = U.shouldFold(list.length - 6) ? 6 : list.length;
     const firstRows = list.length ? list.slice(0, split).map(entry)
       : unread ? empty(U.offline?.() ? '这块没存下来，连上后补上。' : '这一轮没读到，下一轮读到会自动补上。', keepTaskWords)   // 按词折，“自动”不拆开

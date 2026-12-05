@@ -483,19 +483,19 @@
   const you = kind => kind === 'owner' ? '你' : '本人';
   const privateField = v => !!(v?.hidden_block || v?.hidden || v?.visibility === 'owner' || v?.public === 'owner');
   const pendingField = v => v?.visibility === 'pending' || v?.rewrite === 'pending';
-  function explanationButton(type, label, subject, explanation, group = false) {
+  function explanationButton(type, label, subject, explanation, group = false, view = '') {
     const lock = type === 'owner' ? '<span class="live-mark__lock" aria-hidden="true">🔒</span>' : '';
-    return `<button type="button" class="trust-note live-mark live-mark--${type}${group ? ' live-mark--group' : ''}" title="${esc(label)} · 点开看说明" data-trust-context="${esc(subject)}" data-trust-explanation="${esc(explanation)}" aria-haspopup="dialog" data-trust-view>${lock}<span class="live-mark__label">${esc(label)}</span></button>`;
+    return `<button type="button" class="trust-note live-mark live-mark--${type}${group ? ' live-mark--group' : ''}" title="${esc(label)} · 点开看说明" data-trust-context="${esc(subject)}" data-trust-explanation="${esc(explanation)}" aria-haspopup="dialog" data-trust-view${view ? `="${view}"` : ''}>${lock}<span class="live-mark__label">${esc(label)}</span></button>`;
   }
-  // 新私事规则（本人 11-24 02:56）：访客版只有被标对话里写的字能藏，写成普通字，不画锁、不打码、不变灰。
-  // 一大块的（hidden_block）原位写“这里是……，所以不予展示”；其余后台还标着藏的，只写“〈哪一样〉仅本人可见”这句普通字。
+  // 新私事规则（本人 11-24 02:56）：访客版沿后台给定的隐藏范围，不画锁、不打码、不变灰。
+  // 一大块的（hidden_block）原位写“这里是……，所以不予展示”；零散一处按原来的“〈哪一样〉仅本人可见”挂小签。
   const blockSentence = block => `这里是${String(block).replace(/^这里是|，?所以不予展示[。.]?$/g, '')}，所以不予展示`;
-  function privacyLock(what, { name = '', block = '' } = {}) {
+  function privacyLock(what, { name = '', block = '', tag = false } = {}) {
     if (block) return `<span class="live-mark live-mark--plain">${esc(blockSentence(block))}</span>`;
     const specific = name && /^这个项目的(?:内容|说明)$/.test(what || '') ? name : what;
     const subject = (specific || name || '这项内容').replace(/[，：:]$/, '');
     const label = /仅本人可见/.test(subject) ? subject : `${subject}仅本人可见`;
-    return `<span class="live-mark live-mark--plain">${esc(label)}</span>`;
+    return tag ? visitorPrivateTag(label, 'public') : `<span class="live-mark live-mark--plain">${esc(label)}</span>`;
   }
   function rewriteNote(name, kind) {
     // M930：两版同一个签“对外换了说法”（访客版原来写“换了说法”），点开的说明各按各的读者写。
@@ -511,7 +511,7 @@
       // 本人版给完整版：不画锁，不写“仅本人可见”。
       if (kind === 'owner') return '';
       if (plain) return item.hidden_block ? blockSentence(item.hidden_block) : `${label || '这项原文'}仅本人可见`;
-      return privacyLock(label.replace(/[，：:]$/, ''), { name: what, block: item.hidden_block });
+      return privacyLock(label.replace(/[，：:]$/, ''), { name: what, block: item.hidden_block, tag: kind === 'public' });
     }
     if (item?.visibility === 'rewritten' || item?.public === 'rewrite') {
       // 访客：只是把号码、私事句换成“仅本人可见”，不是换了说法，不再挂“换了说法”。
@@ -559,6 +559,14 @@
     if (kind !== 'owner') return explanationButton('reworded', '对外换了说法', what, reason || `${what}对外换了说法，本人版是原文。`);
     return explanationButton('reworded', '对外换了说法', what, `访客版看到的${what}是换过的说法，本人这边是原文。${reason}`);
   }
+  function visitorPrivateTag(label, kind = viewer, subject = '这项内容') {
+    if (kind !== 'public' || !label) return '';
+    const what = label.replace(/仅本人可见$/, '') || subject || '这项内容';
+    return explanationButton('rewritten', label, what, `访客版看不到${what}。本人版能看到原文。`, false, 'private');
+  }
+  // 只认单独出现的旧占位字，不从一句说明里摘词。
+  const visitorPrivateText = (text, kind = viewer, subject) => kind === 'public' && typeof text === 'string' &&
+    /^[^<>&。！？!?，,；;：:\r\n·]{0,42}仅本人可见$/.test(text.trim()) ? visitorPrivateTag(text.trim(), kind, subject) : '';
   // 按 visitor_labels 在原位挂两种签之一；keys 是这个位置显示的字段名（整块的位置带上 '$'）。
   function visitorLabel(item, keys, what, kind = viewer) {
     const type = visitorFieldKind(item, keys);
@@ -577,7 +585,7 @@
   // 新私事规则：访客侧不再画“另有 N 条仅本人可见”。
   const hiddenMore = () => '';
   // M1790：访客那边一大块不给（整份列表、整段正文、一大组记录），全站同一个样子：后面一张糊开的列表，中间一张卡写“这里是……”和“本人版能看到全部，所以不予展示”
-  // （样子照本人 11-24 选的说明书明细页拼布被面 B，12-05 07:21 定为全站通用做法）。零散的一个标题、一个数不走这里，照旧“仅本人可见”或项目页的 ••••。
+  // （样子照本人 11-24 选的说明书明细页拼布被面 B，12-05 07:21 定为全站通用做法）。零散的一个标题、一个数用 visitorPrivateTag 挂原说法的小签；项目页的 •••• 照旧。
   // what 写“关于××的认识”“这场对话的计划、思考摘要和回复”这类；count 给了就写“这里是 N 条……”，后台没给条数就不写数；数要放中间的，what 里写 {n}（如“这次备份的{n}文件名”）。
   // art 是这页自己的底图名：样子在 live.css 的 .live-veil[data-veil="…"]，每页一张合它画风的图；没配图的照这页卡片本来的样子，不硬套别页的图。
   function visitorBlock(what, { count = null, unit = '条', note = '本人版能看到全部，所以不予展示', art = '' } = {}) {
@@ -587,7 +595,7 @@
   }
   function escapeNotes(text) {
     // 只让共用函数生成的固定结构通过，其余内容一律按文字显示。
-    return String(text ?? '').split(/(<button type="button" class="trust-note live-mark live-mark--(?:owner(?: live-mark--group)?|rewritten|reworded)" title="[^"<>]*" data-trust-context="[^"<>]*" data-trust-explanation="[^"<>]*" aria-haspopup="dialog" data-trust-view>(?:<span class="live-mark__lock" aria-hidden="true">🔒<\/span>)?<span class="live-mark__label">[^<]*<\/span><\/button>)/g).map((part, index) => index % 2 ? part : esc(part)).join('');
+    return String(text ?? '').split(/(<button type="button" class="trust-note live-mark live-mark--(?:owner(?: live-mark--group)?|rewritten|reworded)" title="[^"<>]*" data-trust-context="[^"<>]*" data-trust-explanation="[^"<>]*" aria-haspopup="dialog" data-trust-view(?:="private")?>(?:<span class="live-mark__lock" aria-hidden="true">🔒<\/span>)?<span class="live-mark__label">[^<]*<\/span><\/button>)/g).map((part, index) => index % 2 ? part : esc(part)).join('');
   }
   function trustText(text, kind = viewer) {
     if (typeof text === 'number' && !Number.isFinite(text)) text = '';
@@ -704,14 +712,21 @@
     const v = value && typeof value === 'object' ? value : {}, s = displayCutoff(fieldText(value, kind));
     if (!plain && kind === 'public' && place === 'body') {
       const old = /^(〔这句可信设备可见〕|文件名可信设备可见[。.]?)(.*)$/s.exec(s);
-      if (old) return privacyLock(old[1].startsWith('文件名') ? '这批文件的具体名称' : name || '这段原文') + esc(old[2]);
+      if (old) return privacyLock(old[1].startsWith('文件名') ? '这批文件的具体名称' : name || '这段原文', { tag: tag && !old[2] }) + esc(old[2]);
     }
     if (kind === 'public') {
       // 旧的“待改”占位没有可给的原文，和私事一样显示。
-      if (privateField(v) || pendingField(v) && (v.value == null && v.text == null || v.visibility === 'pending')) return place === 'body' ? privacyLock(fieldText(v.hidden_what) || name, { block: v.hidden_block })
+      if (privateField(v) || pendingField(v) && (v.value == null && v.text == null || v.visibility === 'pending')) return place === 'body' ? privacyLock(fieldText(v.hidden_what) || name, { block: v.hidden_block, tag: tag && !plain })
         : esc(v.hidden_block ? blockSentence(v.hidden_block) : `${fieldText(v.hidden_what) || (place === 'title' ? '标题' : name || '这一项')}仅本人可见`);
       const old = typeof value === 'string' && /^(?:([^<>]*)：)?可信设备可见$/.exec(s);
-      if (old) return esc(`${old[1] || name || '这一项'}仅本人可见`);
+      if (old) {
+        const label = `${old[1] || name || '这一项'}仅本人可见`;
+        return place === 'body' && tag && !plain ? visitorPrivateTag(label, kind) : esc(label);
+      }
+      if (place === 'body' && tag && !plain) {
+        const hiddenTag = visitorPrivateText(s, kind, name);
+        if (hiddenTag) return hiddenTag;
+      }
       // M930：换了说法的正文，访客版同一处也挂“对外换了说法”；只把号码、私事句换成“仅本人可见”的照旧不挂（同 visibilityNote）
       if (place === 'body' && v.visibility === 'rewritten' && s && /仅本人可见/.test(s)) return esc(s);
     }
@@ -734,10 +749,10 @@
       && (type !== 'pending' || !/^(?:[^<>]*：)?正在换说法$/.test(s));
     if (place !== 'body') return esc(visible && (place !== 'title' || !isMissingName(s)) ? s : name);
     const what = fieldText(v.hidden_what) || (typeof value === 'string' && s.includes('：') ? s.slice(0, s.indexOf('：')) : ''), label = what || name;
-    if (type === 'owner' && !visible) return privacyLock(what, { name, block: v.hidden_block });
+    if (type === 'owner' && !visible) return privacyLock(what, { name, block: v.hidden_block, tag: kind === 'public' && tag && !plain });
     if (type === 'rewritten') return (visible ? esc(s) + ' ' : '') + rewriteNote(label, kind);
     // 旧“待改”占位但原字照给的，只给字；没给字的写清藏的是哪一样。
-    return visible ? esc(s) : privacyLock(what, { name, block: v.hidden_block });
+    return visible ? esc(s) : privacyLock(what, { name, block: v.hidden_block, tag: kind === 'public' && tag && !plain });
   }
   // 新私事规则：访客侧不再画“另有 N 条仅本人可见”（后台也不再按条藏）。
   function privateSummary() { return ''; }
@@ -2411,5 +2426,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, againSay, againMark, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, againSay, againMark, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

@@ -918,7 +918,7 @@ span.fog .fog__stage { display: inline-block; vertical-align: middle; }
 .page--live .live-mark.live-mark--owner { padding: 2px 9px; border-radius: 999px; background: #ececea; color: #666560; white-space: nowrap; }
 .page--live .live-mark__lock { font-size: 12px; filter: grayscale(1); }
 .page--live .live-mark.live-mark--rewritten { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #eee7f7; color: #7757a5; white-space: nowrap; }
-/* M684 本人版第二种标签“对外换了说法”：和紫色“访客看不到”同一套胶囊，换成琥珀色，一眼分得开。 */
+/* M684、M1796：“对外换了说法”与隐藏内容小签同一套胶囊，用琥珀色和紫色区分。 */
 .page--live .live-mark.live-mark--reworded { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #fbedd2; color: #8a5a00; white-space: nowrap; }
 .page--live button.trust-note.live-mark--reworded[data-trust-view] { border-color: #e9cf9d; }
 .page--live .live-mark.live-mark--pending { width: min(100%, 420px); gap: 12px; color: #96948e; white-space: nowrap; }
@@ -951,6 +951,8 @@ span.fog .fog__stage { display: inline-block; vertical-align: middle; }
 .page--live button.trust-note[data-trust-view]:hover { color: #474b45; background: #e1e4de; text-decoration-style: solid; }
 .page--live button.trust-note[data-trust-view]:focus-visible { outline: 2px solid #00A650; outline-offset: 3px; }
 .page--live .live-mark__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page--live button.live-mark[data-trust-view="private"] { max-inline-size: 100%; white-space: normal; }
+.page--live [data-trust-view="private"] > .live-mark__label { white-space: normal; }
 /* 离线复用各页现有横条，不另外叠一条；动效照常播（本人禁令：连不上时也不停）。 */
 .live-offline #notices > :is(.notice, .l1-unreadable-note) { padding: 14px 20px; border: 1px solid #d5d6d0; border-radius: 12px; background: #eeefeb; color: #4d5149; font-size: 16px; font-weight: 600; line-height: 1.6; }
 

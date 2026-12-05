@@ -51,9 +51,9 @@
       readingAt(b) && `花费 ${when(readingAt(b))} 的数`, K.field(b.gap, '花费说明', viewer)].filter(Boolean).join(' · ');
   }
   const readingAt = row => [row?.source_at, row?.at].find(at => Number.isFinite(Date.parse(at)));
-  function cloudLine(name, facts, label = name) {
+  function cloudLine(name, facts, viewer, label = name) {
     const items = facts.filter(Boolean).map((fact, i) => {
-      const text = E(fact).replace(/(?:共 )?\d+(?:\.\d+)? [KMGT]?B\b|\d{2}:\d{2} 的数/g, '<span class="st-cloud__unit">$&</span>');
+      const text = fact.split(' / ').map(part => U.visitorPrivateText?.(part, viewer) || E(part).replace(/(?:共 )?\d+(?:\.\d+)? [KMGT]?B\b|\d{2}:\d{2} 的数/g, '<span class="st-cloud__unit">$&</span>')).join(' / ');
       return `<span>${i ? '·&nbsp;' : ''}${text}</span>`;
     });
     return `<section class="st-cloud" aria-label="${E(label)}"><b>${E(name)}</b><p>${items.join(' ')}</p></section>`;
@@ -77,7 +77,7 @@
     if (!d) return '';
     const google = drive(d.google_drive, viewer), ali = aliyun(d.aliyun_oss, d.aliyun_billing, viewer);
     const notes = [google?.note && ['Google 云盘', google.note], ali.note && ['阿里云', ali.note]].filter(Boolean);
-    return (google ? cloudLine('Google 云盘', google.facts) : '') + cloudLine('阿里云', ali.facts, '阿里云对象存储') +
+    return (google ? cloudLine('Google 云盘', google.facts, viewer) : '') + cloudLine('阿里云', ali.facts, viewer, '阿里云对象存储') +
       (notes.length ? `<details class="st-detail" data-key="cloud"><summary class="live-disclosure">读数说明</summary>${notes.map(([name, note]) => `<p class="pj-note">${E(name)} · ${E(note)}</p>`).join('')}</details>` : '');
   }
   function render(d, viewer) {

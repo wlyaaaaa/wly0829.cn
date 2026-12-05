@@ -71,7 +71,8 @@
 .mn-viewer-public .mn-row__cls, .mn-viewer-public .mn-row__title, .mn-viewer-public .mn-row__at { font-size: 14.5px; line-height: 24px; font-weight: 700; color: var(--ink); }
 .mn-viewer-public .mn-row__title::before, .mn-viewer-public .mn-row__at::before { content: "·"; margin: 0 .55em; color: #8f8d86; font-weight: 400; }
 .mn-viewer-public .mn-row__at { font-weight: 600; color: #3d3c38; }
-.mn-viewer-public .mn-row__title--hidden { font-weight: 500; color: #8f8d86; }
+.mn-viewer-public .mn-row:has(> .live-mark) { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+.mn-viewer-public .mn-row:has(> .live-mark) > a { display: contents; }
 .mn-viewer-public .mn-row .more__chev { margin-left: auto; }
 
 /* ============ 右栏：材料和依据 ============ */

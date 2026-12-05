@@ -88,7 +88,9 @@
       const t = stamp(row.at), isNew = t && Date.now() - t < 10 * 60000;
       const body = `${row.at ? `<b>${esc(when(row.at))}</b>` : ''}${row.actor ? `<strong>${esc(row.actor)}</strong>` : ''}${row.html || esc(row.text || '')}${isNew ? '<i>新</i>' : ''}`;
       const cls = `tp-ticker__item${fresh ? ' is-new' : ''}`, tone = row.tone ? ` data-tone="${esc(row.tone)}"` : '';
-      return path(row.href) ? `<a class="${cls}"${tone} href="${esc(path(row.href))}">${body}</a>` : `<span class="${cls}"${tone}>${body}</span>`;
+      const href = path(row.href);
+      if (href && body.includes('data-trust-view="private"')) return `<span class="${cls}"${tone}>${body} <a href="${esc(href)}" aria-label="看这一轮">›</a></span>`;
+      return href ? `<a class="${cls}"${tone} href="${esc(href)}">${body}</a>` : `<span class="${cls}"${tone}>${body}</span>`;
     }
     return {
       set(rows, { off = false, state } = {}) {
