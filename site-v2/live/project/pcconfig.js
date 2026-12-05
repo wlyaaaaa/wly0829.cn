@@ -49,10 +49,10 @@
   const icon = key => '<svg class="pc-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[key] + '"/></svg>';
   const title = (text, mark = '') => '<b>' + esc(text) + '</b>' + mark;
   const tag = (text, state) => '<span class="pc-tag" data-pc-state="' + state + '">' + esc(text) + '</span>';
-  const words = text => esc(text).replace(/(?:桌面 \d[\d,]*|(?:主机|笔记本)截至 \d\d-\d\d \d\d:\d\d|\d\d-\d\d(?: \d\d:\d\d)?|(?:· )?\d[\d,.]* (?:[KMGT]?B|个文件|分钟|次|条|个)|状态读取|实时记录|定时检查)/g,
+  const words = text => esc(text).replace(/(?:桌面 \d[\d,]*|(?:(?:主机|笔记本)?截至 |下次 )?(?:\d{4}年)?\d{1,2}月\d{1,2}日(?: \d\d:\d\d)?|\d\d-\d\d(?: \d\d:\d\d)?|(?:· )?\d[\d,.]* (?:[KMGT]?B|个文件|分钟|次|条|个)|状态读取|实时记录|定时检查)/g,
     word => '<span class="pc-nowrap">' + word + '</span>');
   const small = (text, cls = '') => text ? '<small class="pc-small' + cls + '">' + words(text) + '</small>' : '';
-  const signalWords = text => (Array.isArray(text) ? text : text.split(' · ')).map(part => `<span class="pc-signal__part">${esc(part)}</span>`).join(' ');
+  const signalWords = text => keepParts(Array.isArray(text) ? text : text.split(' · '));
   const signalSmall = text => text ? `<small class="pc-small">${signalWords(text)}</small>` : '';
   const row = (head, body, foot = '') => '<div class="pc-row"><p class="pc-row__head">' + head + '</p>' + (body || U.ghost.value()) + foot + '</div>';
   const paragraph = (text, cls = '') => text ? '<p' + (cls ? ' class="' + cls + '"' : '') + '>' + words(text) + '</p>' : '';
@@ -83,7 +83,7 @@
     return (rows.length ? list(rows.slice(0, 5)) + rest : paragraph('还没有产物')) + (pack.hidden ? U.privateSummary(pack.hidden) : '');
   }
 
-  function board(data, viewer, block, boardEl, { additions, records, route, stamp }) {
+  function board(data, viewer, block, boardEl, { additions, records, route, stamp, dayStamp }) {
     boardEl.classList.add('pj-board--pcconfig');
     const guarded = val => val?.hidden || val?.hidden_block || val?.rewrite === 'pending' ||
       viewer === 'public' && (val?.private === true || val?.visibility === 'owner' || val?.public === 'owner');
@@ -95,7 +95,7 @@
     const has = (...keys) => keys.some(key => metric(key).value != null || finite(metric(key).count));
     const v = key => metric(key).value ?? {};
     const format = (at, precision) => parse(at) ? stamp(at, precision) : '';
-    const cutoff = (at, cadence) => parse(at) ? join('截至 ' + format(at), cadence) : cadence || '';
+    const cutoff = (at, cadence) => parse(at) ? join('截至 ' + dayStamp(at), cadence) : cadence || '';
     const at = (key, cadence) => { const m = metric(key); return m.value != null || finite(m.count) ? cutoff(m.at || m.source_at, cadence) : ''; };
     const masked = (data, key) => viewer === 'public' &&
       (guarded(data) || guarded(data?.[key]) || U.visitorFieldKind(data, key) === 'hidden')
@@ -123,7 +123,7 @@
     const watched = additions.computer?.remote || [];
     const host = watched.find(r => r.id === 'main-mcp') || {}, laptop = watched.find(r => r.id === 'secondary-mcp') || {};
     const hostWord = item => ({ online: '在线', offline: '离线' })[item.state];
-    const hostDate = (label, item) => hostWord(item) && parse(item.at) && label + '截至 ' + format(item.at);
+    const hostDate = (label, item) => hostWord(item) && parse(item.at) && label + '截至 ' + dayStamp(item.at);
     const machineReady = hostWord(host) || hostWord(laptop) || has('mcp_routes');
     const machine = '<p>主机 ' + (hostWord(host) || U.ghost.value()) + ' · 笔记本 ' + (hostWord(laptop) || U.ghost.value()) + '</p>' +
       (small(say('电脑 MCP 登记入口', amount(v('mcp_routes'), '个'))) || '<p>电脑 MCP 登记入口 ' + U.ghost.value() + '</p>') +
@@ -142,7 +142,7 @@
     const span = remote.window?.seconds, fullDay = finite(span) && span >= 86400;
     const covered = fullDay ? '' : typeof remote.explanation_text === 'string' && remote.explanation_text || (finite(span) ? '现有日志覆盖 ' + amount(Math.floor(span / 60), '分钟') : '');
     const times = amount(remote.total, '次'), desk = say('桌面', number(remote.desktop));
-    const remoteCounts = (fullDay ? [say('近 24 小时', times), desk] : [covered, join(covered ? say('共', times) : times, desk)]).filter(Boolean);
+    const remoteCounts = (fullDay ? [say('近 24 小时', times), desk] : [covered, covered ? say('共', times) : times, desk]).filter(Boolean);
     const wiring = '<div class="pc-signals">' +
       connection('AI 经它办事', online ? '通' : offline ? '未连通' : '', online ? 'ok' : offline ? 'bad' : '', seconds(latency.median_seconds), [
         finite(latency.p95_seconds) && '95% 在 ' + seconds(latency.p95_seconds) + '内返回',
@@ -261,7 +261,7 @@
     const cli = managed.get('codex'), cliVersion = U.fieldText(cli?.current_version, viewer) || (idleName === '已升级' ? idle.target_version : '');
     const cliNote = join(idleName && (idle.target_version !== cliVersion ? say(idleName, idle.target_version) : idleName), idle.reason === 'cli_in_use' && '现在命令行在用');
     const managedTool = (name, version, note) => `<div class="pc-row pc-tool"><p class="pc-tool__head">${title(name)}${version ? `<span class="pc-nowrap">${esc(version)}</span>` : ''}</p>${small(note)}</div>`;
-    const tools = toolRows + deviceNotes + small(join(cutoff(software?.at, '台式机每日采样'), say('下次', format(software?.next_run_at)))) +
+    const tools = toolRows + deviceNotes + small(join(cutoff(software?.at, '台式机每日采样'), say('下次', parse(software?.next_run_at) && dayStamp(software.next_run_at))), ' pc-device-note') +
       (cliVersion || cliNote ? managedTool('Codex 命令行', cliVersion, join(cliNote, format(cli?.current_observed_at) || at('codex_idle'))) : '') +
       ['pwsh7', 'git', 'python'].map(key => managed.get(key)).filter(item => item && U.fieldText(item.current_version, viewer))
         .map(item => managedTool(U.fieldText(item.name, viewer), U.fieldText(item.current_version, viewer), format(item.current_observed_at))).join('');

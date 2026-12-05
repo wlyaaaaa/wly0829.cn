@@ -8,7 +8,7 @@
   const day = at => { const p = parts(at); return p ? Date.UTC(p.year, p.month - 1, p.day) : NaN; };
   const age = at => { const n = (day(new Date().toISOString()) - day(at)) / 86400000; return n > 0 ? `${n} 天前` : Number.isFinite(n) ? '今天' : ''; };
   const count = (value, unit) => Number.isFinite(value) ? `<span class="career-number">${value.toLocaleString('zh-CN')}${unit ? ` <small>${esc(unit)}</small>` : ''}</span>` : MISSING;
-  const cutoff = (at, label = '截止', freshness) => [date(at, true) && `${label} ${date(at, true)}`, U.isStale(freshness) && '旧了'].filter(Boolean).join(' · ');
+  const cutoff = (at, label = '截至', freshness) => [date(at, true) && `${label} ${date(at, true)}`, U.isStale(freshness) && '旧了'].filter(Boolean).join(' · ');
   const get = metrics => id => metrics?.find(m => m.id === id);
   const note = metrics => (metrics || []).flatMap(m => [m.note, m.scope]).filter(Boolean);
   const value = m => m?.value ?? null;
@@ -73,7 +73,7 @@
       ${read('exercise_groups', '配套练习')}${row('题单', q + (line?.queue_at ? `<small>${esc(cutoff(line.queue_at))}</small>` : ''), detail(m('question_queue')))}
       ${row('题单问答记录', history?.questions != null ? `${count(history.questions, '题')} · ${count(history.records, '条')}（含初次授课）` : esc(text(m('question_history'))), detail(m('question_history')))}
       ${read('lecture_files', '讲义文件', '（含多种格式）')}${read('practice_files', '练习目录文件')}${recentList}`;
-    return card(make, 'career-prepared', '老师备了什么', 'school', (metrics?.some(m => m.value != null || m.text) ? body : MISSING) + foot(cutoff(line?.at, '截止', lectureMetric), note(metrics)));
+    return card(make, 'career-prepared', '老师备了什么', 'school', (metrics?.some(m => m.value != null || m.text) ? body : MISSING) + foot(cutoff(line?.at, '截至', lectureMetric), note(metrics)));
   }
 
   function goal(make, line, viewer) {
@@ -85,7 +85,7 @@
       return href ? `<a href="${esc(href)}" title="${esc(it.title)}"><span>${esc([it.title?.split('：')[0], it.kind].filter(Boolean).join(' · '))}</span><b>›</b></a>` : esc(it.title);
     }).join('');
     const html = `<div class="career-goal"><section><h4>进展</h4>${rows || MISSING}</section><section><h4>${esc(a?.label?.replace(/篇数$/, '') || '资料')}</h4><div class="career-hero-num">${count(value(a), a?.unit)}</div>${row('目录文件', count(value(b), b?.unit))}</section><section><h4>可以拿来讲的作品</h4><div class="career-works">${items || MISSING}</div></section></div>`;
-    const when = [cutoff(line.progress_at, '进展截止'), cutoff(a?.at, `${a?.label?.replace(/资料篇数$/, '') || '资料'}截止`, a), cutoff(showcase?.at, '作品截止')].filter(Boolean).join(' · ');
+    const when = [cutoff(line.progress_at, '进展截至'), cutoff(a?.at, `${a?.label?.replace(/资料篇数$/, '') || '资料'}截至`, a), cutoff(showcase?.at, '作品截至')].filter(Boolean).join(' · ');
     return card(make, 'career-goal', `这条线的目标：${name}`, 'goal', html + foot(when, note(metrics)), U.visitorHiddenTag('这条线的目标', '', viewer));
   }
 
@@ -119,7 +119,7 @@
     const status = readingHtml(artState ? readingStatus(artState) : undefined);
     const at = art?.source_at || art?.at || current?.artifacts?.at;
     const old = rows.length && (loading || waitingPage || failed || artState?.warming || U.isStale(art) || U.offline?.());
-    const dated = old ? cutoff(at, '数据截至') : cutoff(at, '截止');
+    const dated = old ? cutoff(at, '数据截至') : cutoff(at, '截至');
     const empty = Array.isArray(art?.items) && !items.length ? range === 'all' ? '还没有产物' : '这段时间没有新成品' : status;
     U.html(artifactCard.viz, `<ul class="career-artifacts">${rows.join('')}</ul>${rows.length ? '' : empty}
       <div class="career-foot"><span>${total != null ? `共 ${esc(total)} 份` : ''}${pages ? ` · ${artPage + 1}/${pages} 页 ${pager('art', artPage, pages, loading)}` : ''}</span><span>${[failed && MISSING, dated && U.nowrap(dated)].filter(Boolean).join(' · ')}</span></div>`, false);
@@ -168,7 +168,7 @@
     showArtifacts();
     const more = current.careerMore || [];
     const missingChanges = card(make, 'career-changes', '全部变化', 'clock', MISSING + foot(cutoff(d.changed?.at)));
-    return [...draw(), artifactCard, missingChanges, card(make, 'career-more', '更多数据', 'size', `<div class="career-more">${more.length ? more.map(m => row(m.label, Number.isFinite(m.value) && m.value >= 10000 ? count(Math.round(m.value / 1000) / 10, `万${m.unit}`) : count(m.value, m.unit))).join('') : MISSING}</div>` + foot(cutoff(d.size?.at, '截止', d.size), note(more)))];
+    return [...draw(), artifactCard, missingChanges, card(make, 'career-more', '更多数据', 'size', `<div class="career-more">${more.length ? more.map(m => row(m.label, Number.isFinite(m.value) && m.value >= 10000 ? count(Math.round(m.value / 1000) / 10, `万${m.unit}`) : count(m.value, m.unit))).join('') : MISSING}</div>` + foot(cutoff(d.size?.at, '截至', d.size), note(more)))];
   }
   document.addEventListener('click', e => {
     const lineButton = e.target.closest?.('[data-career-line]'), artButton = e.target.closest?.('[data-career-art]');

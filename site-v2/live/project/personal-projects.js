@@ -75,15 +75,15 @@
   function strip(d, viewer) {
     const m = d.readings;
     const [label, text, cutoff, href] = {
-      steam: [m.saved_at?.value ? `和 ${date(m.saved_at.value, 'day')} 衣橱比` : '与旧衣橱比较', m.changes?.value?.total == null ? unavailable : `${n(m.changes.value.total)} 处不同`, notes('截止', m.changes), '#comparison'],
-      emerald: ['现在在干什么', m.status?.value === '待命：没有能放的显示器' ? '待命 · 没有可用实体屏' : m.status?.value == null ? unavailable : U.fieldText(m.status, viewer), notes('截止', m.status), '#bubbles'],
-      github: ['有贡献的天数', m.contribution_days?.value == null ? unavailable : `${n(m.contribution_days.value)} 天`, notes('数据到', { at: m.data_through?.value }), '#contribution-snake'],
+      steam: [m.saved_at?.value ? `和 ${date(m.saved_at.value, 'day')} 衣橱比` : '与旧衣橱比较', m.changes?.value?.total == null ? unavailable : `${n(m.changes.value.total)} 处不同`, notes('截至', m.changes), '#comparison'],
+      emerald: ['现在在干什么', m.status?.value === '待命：没有能放的显示器' ? '待命 · 没有可用实体屏' : m.status?.value == null ? unavailable : U.fieldText(m.status, viewer), notes('截至', m.status), '#bubbles'],
+      github: ['有贡献的天数', m.contribution_days?.value == null ? unavailable : `${n(m.contribution_days.value)} 天`, notes('数据截至', { at: m.data_through?.value }), '#contribution-snake'],
       typora: ['上次核对接好的导出菜单', m.menus?.value == null ? unavailable : U.fieldText(m.menus, viewer), notes('核对于', m.menus), m.menus?.section ? records(m.menus.section) : '#theme'],
     }[page];
     return `<a class="pj-cell${page === 'emerald' ? ' pj-cell--wide' : ''}" data-pp-reading href="${href}"><span class="pj-cell__k">${label} <span class="more__chev">›</span></span><span class="pj-cell__v"><b>${esc(text)}</b></span><small class="pj-cell__sub">${esc(cutoff)}</small></a>`;
   }
 
-  function card(graph, key, title, subtitle, body, metric, explanation = '', dateLabel = '截止') {
+  function card(graph, key, title, subtitle, body, metric, explanation = '', dateLabel = '截至') {
     const b = graph(key, title);
     if (key === 'more-data') b.group = 'pp-more';
     U.html(b.head, `${heading(key, title)}${subtitle ? `<span>${subtitle}</span>` : ''}`, false);
@@ -114,9 +114,9 @@
       ${row('记着的插件', plugins ? `${n(plugins.count)} 个（启用 ${n(plugins.enabled)}）` : unavailable, detail(m.plugins))}
       ${row('记着的皮肤', themes ? `${n(themes.count)} 套（正在穿：${esc(active == null ? unavailable : active || '默认皮肤')}）` : unavailable, detail(m.themes))}
       <p class="pp-muted">旧衣橱最后一份异盘副本<br>${replicaText || unavailable}</p>
-      ${row('每份衣橱的换装记录', `${field(m.history, viewer)} 条`, detail(m.history))}<p class="pp-muted">每一份都能看比上一份多了、少了哪个插件，换了哪套皮肤。每周备份停用后不再新增，历史照留。${m.history?.at && m.history.at !== m.plugins?.at ? ` ${notes('换装记录截止', m.history)}` : ''}</p>`,
-      m.plugins, '可直接带回的文件和清单分开。插件和皮肤取最近一次比对。', '插件、皮肤 截止');
-    add('more-data', '更多数据', '', `${table(m, viewer, ['plugin_files', 'theme_files'])}<p class="pp-muted">${notes('截止', m.plugin_files)}</p>
+      ${row('每份衣橱的换装记录', `${field(m.history, viewer)} 条`, detail(m.history))}<p class="pp-muted">每一份都能看比上一份多了、少了哪个插件，换了哪套皮肤。每周备份停用后不再新增，历史照留。${m.history?.at && m.history.at !== m.plugins?.at ? ` ${notes('换装记录截至', m.history)}` : ''}</p>`,
+      m.plugins, '可直接带回的文件和清单分开。插件和皮肤取最近一次比对。', '插件、皮肤 截至');
+    add('more-data', '更多数据', '', `${table(m, viewer, ['plugin_files', 'theme_files'])}<p class="pp-muted">${notes('截至', m.plugin_files)}</p>
       ${table(m, viewer, ['docs_files', 'code_files', 'config_files', 'tracked_files', ...(Number.isFinite(d.size?.code_chars) ? [] : ['code_chars'])])}`,
       { at: d.size?.at }, '插件和皮肤文件来自 Steam 比对。项目规模取最近一次清点。');
   }
