@@ -175,7 +175,16 @@ test('a missing route goes to the origin; an unavailable generation asks for the
       assert.equal(options.headers['Accept-Encoding'], 'identity');
       if (invalidated) return new Response(null, {status: 404});
       if (options.method === 'HEAD') return new Response(null, {headers: directoryHeaders});
-      return Response.json({v: 1, policy, rules, generations: [{id, at, routes: {[route]: file}}]},
+      return Response.json({v: 1, policy, rules, generations: [{id, at, routes: {
+        [route]: file, 'computer/charts?group=cpu&points=480&range=24h': file,
+        'phone/charts?group=usage&points=960&range=7d': file,
+        'projects/pcconfig/records?section=software_changes': file,
+        'projects/wly0829.cn/records?section=daily': file,
+        'projects/pcconfig/records': file, 'tasks?section=daily': file,
+        'computer/charts?group=cpu&points=480&range=30d': file,
+        'computer/charts?points=480&range=24h': file,
+        'computer/charts?group=%E9%95%BF%E6%9C%9F&points=480&range=24h': file,
+      }}]},
         {headers: directoryHeaders});
     }
     if (url.includes('/visitor-content/generations/')) {
@@ -189,11 +198,23 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   const ready = await call(route);
   assert.equal(ready.headers.get(header), id);
   assert.equal((await ready.json()).data.via, 'oss');
+  for (const route of ['computer/charts?range=24h&points=480&group=cpu',
+    'phone/charts?range=7d&points=960&group=usage', 'projects/wly0829.cn/records?section=daily',
+    'projects/pcconfig/records?section=software_changes']) {
+    assert.equal((await (await call(route)).json()).data.via, 'oss', route);
+  }
+  for (const route of ['computer/charts?range=24h&points=481&group=cpu',
+    'computer/charts?range=24h&points=240&group=cpu', 'computer/charts?range=24h&points=480&group=cpu&since=1700000000',
+    'computer/charts?group=cpu&points=480&range=30d', 'computer/charts?points=480&range=24h',
+    'computer/charts?group=%E9%95%BF%E6%9C%9F&points=480&range=24h',
+    'projects/pcconfig/records', 'tasks?section=daily']) {
+    assert.deepEqual(await (await call(route)).json(), direct, route);
+  }
   assert.deepEqual(await (await call('tasks?scope=scheduled&cursor=351', 'GET', pinned)).json(), direct);
   assert.equal((await call(route, 'GET', {[header]: '2'.repeat(32)})).status, 409);
   withdrawDuringBody = true;
   assert.deepEqual(await (await call(route)).json(), direct);
   assert.deepEqual(await (await call(route)).json(), direct);
   assert.equal((await call(route, 'GET', pinned)).status, 409);
-  assert.equal(bodyReads, 2);
+  assert.equal(bodyReads, 6);
 });

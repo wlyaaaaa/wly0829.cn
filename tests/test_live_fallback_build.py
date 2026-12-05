@@ -136,3 +136,41 @@ def test_fallback_audience_changes_identity_and_object_without_changing_page(tmp
                         (dist / 'index.html').read_bytes()))
     assert records[0][0] != records[1][0]
     assert records[0][1:] == records[1][1:]
+
+
+def test_packed_fallback_rejoins_before_check_and_writes_checked_body(tmp_path, monkeypatch):
+    fallback = assembly.live_fallback
+    index = tmp_path/'live/_fallback.json'
+    part = index.parent/'_fallback/home.json'
+    part.parent.mkdir(parents=True)
+    header = {'v': 1, 'seq': 2, 'metadata_only': False, 'at': '2026-12-06T03:00:00+08:00',
+              'publication': {'policy': 'policy-11'}}
+    packet = {'v': 1, 'at': '2026-12-06T02:59:00+08:00', 'viewer': {'kind': 'public'},
+              'data': {'projects': {'items': [{'id': 'work-delivery-copilot', 'headline': {'id': 'usage'}}]}}}
+    index.write_text(json.dumps(dict(header, layout='page-packs', packs={'home': '_fallback/home.json'},
+                                     routes={'home': 'home'})), 'utf-8')
+    part.write_text(json.dumps(dict(header, resources={'home': packet})), 'utf-8')
+
+    def check(data, *, require_metadata):
+        assert not require_metadata
+        if data['resources']['home']['data']['projects']['items'][0]['headline'] is not None:
+            raise ValueError('unchecked body')
+
+    def write(path, data):
+        assert path == index
+        part.write_text(json.dumps(data), 'utf-8')
+
+    exporter = SimpleNamespace(read_website_fallback=lambda _: json.loads(part.read_text('utf-8')),
+                               check_fallback_publication=check, write_website_packs=write)
+    monkeypatch.setattr(fallback, 'load_exporter', lambda: exporter)
+    with pytest.raises(ValueError, match='unchecked body'):
+        fallback.read_checked_fallback(index)
+    fixed = fallback.read_checked_fallback(index, assembling=True)
+    objects = {'live/_fallback.json': {}, 'live/_fallback/home.json': {}}
+    assert fallback.read_checked_fallback(index, oss_objects=objects) == fixed
+    assert fixed['resources']['home']['at'] == packet['at']
+    with pytest.raises(ValueError, match='发布清单'):
+        fallback.read_checked_fallback(index, oss_objects={'live/_fallback.json': {}})
+    part.unlink()
+    with pytest.raises(ValueError, match='索引和同目录的正文'):
+        fallback.read_checked_fallback(index)
