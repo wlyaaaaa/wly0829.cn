@@ -56,6 +56,7 @@
 #upcoming > .part { margin: 0 0 6px; }
 #upcoming .row { grid-template-columns: 100px minmax(0, 1fr); min-height: 0; padding: 4px 0; font-size: 13px; line-height: 18px; }
 #upcoming .row__meta { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.page--tasks .task-private-title { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; max-width: 100%; }
 #upcoming .row--empty { grid-template-columns: 0 minmax(0, 1fr); }   /* 没有排程时那一句从栏左边起，不空出钟点那一列（M1377） */
 #upcoming summary { margin-top: 6px; font-size: 13px; }
 /* 分组卡说明以任务名为单位折行，只在顿号后面换行；一个任务名比整行还长时才在它里面断，先断在空格处，最后才从字中间断（M1575） */

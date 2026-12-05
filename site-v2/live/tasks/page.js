@@ -177,7 +177,7 @@
   const statKeep = () => { const s = page && STAT[statPick]; if (!s?.kinds) return s?.test || null; const ids = changeIds(s.kinds); return t => ids.has(t.id); };
   function taskTitle(title, href, words = true) {
     const tag = U.visitorPrivateText(title, viewer, '任务名称');
-    return tag ? `${tag} <a class="row__title" href="${esc(href)}" aria-label="看任务详情">›</a>`
+    return tag ? `<span class="task-private-title">${tag} <a class="row__title" href="${esc(href)}" aria-label="看任务详情">›</a></span>`
       : `<a class="row__title" href="${esc(href)}">${words ? keepTaskWords(title) : title}</a>`;
   }
   function task(t, coverage, retainedAt) {
