@@ -95,8 +95,13 @@
     }
     return out;
   }
+  // 取点档位与后台导出访客图表成品的档位一致。
+  const chartPointSteps = [240, 480, 960, 1920, 2560];
   function chartQuery(group, range, width) {
-    return Number.isFinite(width) ? { group, range, points: Math.max(5, Math.min(4096, Math.round(width))) } : { group, range };
+    if (!Number.isFinite(width) || width <= 0) return { group, range };
+    const measured = Math.max(5, Math.round(width));
+    const points = chartPointSteps.find(step => step >= measured) ?? Math.min(4096, measured);
+    return { group, range, points };
   }
   // 图表要几个点按图实际排好的宽度算。还在等数时正文被雾盖着（display: none），先把雾的标记摘下量一下再装回，同一帧里做完，页面不闪。
   function chartWidth(host) {
