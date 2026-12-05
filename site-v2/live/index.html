@@ -82,6 +82,12 @@
 /* 大数字下面那几行小字（解锁和型号、截至、统计说明）照智能体卡大数字下面那行的行距排，1.55 倍行高，不再一行贴一行（M1750） */
 .page--live #phone .phone-big .b6-big__aside { line-height: 1.55; }
 .page--live #phone :is(.phone-big + .phone-head-cutoffs, .card__head:has(> .phone-big) + [data-part="gap"]) { line-height: 1.55; }
+/* 手机卡卡头写整句时（手机离线、亮屏没读到、状态不明）：链接本身占一整行（#phone .head__link 是 block），下面的小字各占一行，
+   换行符不再另空出一行，小字照自己的 19px 行高排、不被卡头 16px 字的行高撑开；“几点起 · 型号”放不下换到下一行时跟大字左边对齐，不缩进（M1799） */
+.page--live #phone .card__head > br { display: none; }
+.page--live #phone .card__head > .row__sub { display: block; }
+.page--live #phone .head__lead:has(+ .phone-head-tail) { margin-right: 8px; }
+.page--live #phone .phone-head-tail > .head__tail:first-child { margin-left: 0; }
 .page--live .board .row__title { word-break: normal; }
 /* 等你的事、AI 对话两张卡的标题：只在空格和标点处折行，连着的中文不从中间断开（“解锁”不拆成“解／锁”）；一段长过整行才硬断（M743） */
 .page--live .board :is(#needs, #chats) .row__title { word-break: keep-all; overflow-wrap: break-word; }
