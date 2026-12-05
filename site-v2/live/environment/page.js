@@ -422,7 +422,8 @@
     for (const [key, s] of Object.entries(links)) {
       const state = { fallbackNote: s.fallbackNote, meta: { fallbackNote: s.meta?.fallbackNote } };
       if (key === 'software') U.blockNote(hero.querySelector('.card__body'), state);
-      boards[key].cards().forEach(el => U.blockNote(el, state));
+      // links 里还有日用软件（daily）这类不是独立卡的读口，没有自己的 board，跳过。
+      boards[key]?.cards().forEach(el => U.blockNote(el, state));
     }
   }
   function repaint() { details().forEach(rememberFold); paint(); updateNotes(); }
