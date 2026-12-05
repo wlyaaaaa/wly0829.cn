@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
 import ssl
 import subprocess
 import sys
@@ -24,6 +25,7 @@ from editorial_ledger import atomic_write_text
 BUCKET = 'wly0829-img-media-shanghai'
 BASE = oss_origins.configured_base()
 LOCK = r'E:\.agents\tools\Invoke-ShortLock.ps1'
+GENERATED_KEY = re.compile(r'releases/[0-9a-f]{64}/.+')
 
 
 def command(*args, timeout=None):
@@ -454,9 +456,15 @@ def collect_verified(args):
     absent = set(inspected) - set(before)
     for key in sorted(before):
         rows = before[key]; item = rows[0]; proof = managed['objects'][key]
+        # A superseded upload can reach OSS before its verification receipt is written.
+        # Its registered size and the fresh object version still identify it for deletion.
+        etag = item.get('etag') or ''
+        saved_etag = proof['etag']
+        etag_matches = (etag.upper() == saved_etag.upper() if saved_etag
+                        else finalized and GENERATED_KEY.fullmatch(key))
         if len(rows) != 1 or item['kind'] != 'version' or item['version_id'] != 'null' or item['is_latest'] is not True:
             deferred[key] = 'Unexpected object version; retained'
-        elif item['size'] != proof['bytes'] or not proof['etag'] or item['etag'].upper() != proof['etag'].upper():
+        elif item['size'] != proof['bytes'] or not etag or not etag_matches:
             deferred[key] = 'Missing or differing verification receipt; retained'
         else: targets.append(key)
     if protected.intersection(targets):

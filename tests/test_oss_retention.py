@@ -325,8 +325,12 @@ class RetentionTests(unittest.TestCase):
                    'oss': {'asset_base_url': retention.BASE, 'objects': {'live': {'key': self.keep}}}}
         snapshot = self.preparation/'previous-publication.json'
         previous_asset, previous_ref = 'releases/previous/asset.js', 'releases/previous/ref.js'
+        interrupted = f"releases/{'b'*64}/interrupted.js"
+        inflight = f"releases/{'c'*64}/pending.js"
         managed = retention.read(self.shared/'managed.json')
         managed['objects'].update({key: self.fingerprint for key in (previous_asset, previous_ref)})
+        managed['objects'][interrupted] = {**self.fingerprint, 'etag': ''}
+        managed['objects'][inflight] = {**managed['objects'].pop(self.pending), 'etag': ''}
         retention.write(self.shared/'managed.json', managed)
         objects = {name: {'key': key, **self.fingerprint}
                    for name, key in (('live', self.keep), ('previous', previous_asset))}
@@ -341,9 +345,9 @@ class RetentionTests(unittest.TestCase):
         pending = self.shared/'pins/future.json'
         retention.write(pending, {'schema': 'wly.oss-pin.v1', 'bucket': retention.BUCKET,
                                   'plan': str(future_plan), 'plan_sha256': retention.digest(future_plan),
-                                  'release_id': 'future', 'objects': {self.pending: self.fingerprint}})
+                                  'release_id': 'future', 'objects': {inflight: managed['objects'][inflight]}})
         self.args.rollback = None
-        before = {self.obsolete: [self.version(self.obsolete)]}
+        before = {key: [self.version(key)] for key in (interrupted, self.obsolete)}
         with patch.object(retention, 'shared', return_value=self.shared), patch.object(retention, 'manifest', return_value=current), \
              patch.object(retention, 'predecessor', return_value=current), \
              patch.object(retention, 'plan_pin', return_value=(self.shared/'pins/own.json', {}, plan)), \
@@ -352,9 +356,10 @@ class RetentionTests(unittest.TestCase):
              patch.object(retention, 'exact_versions', side_effect=[before, before, {}]) as lists, \
              patch.object(retention, 'delete_exact') as delete:
             self.assertEqual(retention.collect(self.args), 0)
-            self.assertEqual(lists.call_args_list[0].args[2], [self.obsolete])
-            self.assertEqual(delete.call_args.args[2], [self.obsolete])
+            self.assertEqual(lists.call_args_list[0].args[2], [interrupted, self.obsolete])
+            self.assertEqual(delete.call_args.args[2], [interrupted, self.obsolete])
             self.assertEqual(retention.retired_predecessor_keys({'release_id': 'previous'}), set())
+            self.assertEqual(retention.read(self.args.report)['deleted_objects'], 2)
         record = retention.read(inventory)['records'][snapshot_sha]
         self.assertEqual(set(record['objects']), {self.keep, previous_asset, previous_ref})
         self.assertTrue(pending.is_file())
