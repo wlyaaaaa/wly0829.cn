@@ -7,6 +7,102 @@ function showImage(image, url, failed = null, retrying) {
   image.src = url;
 }
 
+let styleReady;
+function loadStyle() {
+  return styleReady ||= new Promise((resolve, reject) => {
+    const style = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/live/project/interface.css' });
+    style.onload = resolve;
+    style.onerror = () => { style.remove(); styleReady = null; reject(new Error('interface.css')); };
+    document.head.append(style);
+  });
+}
+
+function imageView(shots, artifact = false) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'pj-interface-view';
+  dialog.setAttribute('aria-label', artifact ? '成品大图' : '界面大图');
+  dialog.innerHTML = `
+      <p class="pj-interface-status" role="status" hidden></p>
+      <figure><img decoding="async" alt="" hidden></figure>
+      <p class="pj-interface-caption"></p>
+      <p class="pj-interface-scroll" hidden>滚动看整张图 ↓</p>
+      <form class="pj-interface-controls" method="dialog">
+        ${artifact ? '<button type="button" class="btn btn--sm pj-interface-original" hidden>看原图</button>' : `
+          <button type="button" class="btn btn--sm">上一张</button>
+          <button type="button" class="btn btn--sm">下一张</button>
+          <a class="btn btn--sm pj-interface-original" target="_blank" rel="noopener" hidden>看原图</a>`}
+        <button type="submit" class="btn btn--sm" autofocus>关闭</button>
+      </form>`;
+
+  const [previous, next] = dialog.querySelectorAll('button');
+  const frame = dialog.querySelector('figure');
+  const full = frame.querySelector('img'), caption = dialog.querySelector('.pj-interface-caption');
+  const status = dialog.querySelector('.pj-interface-status'), hint = dialog.querySelector('.pj-interface-scroll');
+  const originalLink = dialog.querySelector('.pj-interface-original');
+  let selected = 0;
+  function showReady() {
+    const scrollable = shots[selected][3] || full.naturalHeight >= 3 * full.naturalWidth;
+    dialog.style.setProperty('--pj-interface-image-width', full.naturalWidth + 'px');
+    frame.classList.toggle('is-scrollable', scrollable);
+    if (scrollable) frame.tabIndex = 0;
+    else frame.removeAttribute('tabindex');
+    status.hidden = true;
+    full.hidden = false;
+    frame.scrollTop = 0;
+    if (artifact) {
+      const { width, height } = full.getBoundingClientRect();
+      originalLink.hidden = width >= full.naturalWidth && height >= full.naturalHeight;
+    } else {
+      originalLink.href = full.currentSrc || full.src;
+      originalLink.hidden = full.naturalWidth <= frame.clientWidth || !scrollable && !matchMedia('(max-width: 1100px)').matches;
+    }
+    hint.hidden = !scrollable || frame.scrollHeight <= frame.clientHeight;
+  }
+  full.addEventListener('load', showReady);
+  function imageFailed() { status.innerHTML = window.LiveUI.waitMissingHtml(null, '', true); }
+  function show(index) {
+    const [, original, label] = shots[index];
+    selected = index;
+    full.hidden = hint.hidden = true;
+    originalLink.hidden = true;
+    frame.classList.remove('is-scrollable');
+    frame.removeAttribute('tabindex');
+    status.hidden = false;
+    status.innerHTML = window.ProjectAdditions.readingHtml();
+    full.removeAttribute('src');
+    showImage(full, original, imageFailed, () => { status.innerHTML = window.ProjectAdditions.readingHtml(window.LiveUI.againWord); });
+    full.alt = label;
+    caption.textContent = label;
+    if (!artifact) {
+      previous.disabled = index === 0;
+      next.disabled = index === shots.length - 1;
+    }
+  }
+  if (artifact) {
+    originalLink.onclick = () => {
+      frame.classList.add('is-original');
+      frame.tabIndex = 0;
+      frame.focus();
+      originalLink.hidden = true;
+    };
+  } else {
+    previous.onclick = () => show(selected - 1);
+    next.onclick = () => show(selected + 1);
+  }
+  dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+  return { dialog, show };
+}
+
+export async function openArtifactImage(trigger) {
+  await loadStyle();
+  if (!trigger.isConnected) return;
+  const { dialog, show } = imageView([[null, trigger.dataset.artifactImage, trigger.dataset.imageLabel]], true);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  show(0);
+  dialog.showModal();
+}
+
 export async function mountInterface(id, host, words = html => html, { embedded = false, framed = !embedded, note = '', pageSize, foldRest = false, foldLabel = '', headingIcon, figureHosts } = {}) {
   const unavailable = () => {
     const note = Object.assign(document.createElement('p'), { className: 'pj-note' });
@@ -18,14 +114,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
   if (!manifest) return unavailable();
   const shots = manifest[id];
   if (!shots?.length) return;
-
-  const style = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/live/project/interface.css' });
-  const styled = await new Promise(resolve => {
-    style.onload = () => resolve(true);
-    style.onerror = () => { style.remove(); resolve(false); };
-    document.head.append(style);
-  });
-  if (!styled) return unavailable();
+  try { await loadStyle(); } catch { return unavailable(); }
 
   const { esc } = window.LiveUI;
   foldRest = foldRest && shots.length > 1;
@@ -46,61 +135,9 @@ export async function mountInterface(id, host, words = html => html, { embedded 
       <span aria-live="polite"></span>
       <button type="button" class="more" data-page-step="1">下一页 ›</button>
     </nav>` : ''}
-    ${note ? `<p class="pj-interface-note">${esc(note)}</p>` : ''}
-    <dialog class="pj-interface-view" aria-label="界面大图">
-      <p class="pj-interface-status" role="status" hidden></p>
-      <figure><img decoding="async" alt="" hidden></figure>
-      <p class="pj-interface-caption"></p>
-      <p class="pj-interface-scroll" hidden>滚动看整张图 ↓</p>
-      <form class="pj-interface-controls" method="dialog">
-        <button type="button" class="btn btn--sm">上一张</button>
-        <button type="button" class="btn btn--sm">下一张</button>
-        <a class="btn btn--sm pj-interface-original" target="_blank" rel="noopener" hidden>看原图</a>
-        <button type="submit" class="btn btn--sm" autofocus>关闭</button>
-      </form>
-    </dialog>`;
-
-  const dialog = section.querySelector('dialog');
-  const [previous, next] = dialog.querySelectorAll('button');
-  const frame = dialog.querySelector('figure');
-  const full = frame.querySelector('img'), caption = dialog.querySelector('.pj-interface-caption');
-  const status = dialog.querySelector('.pj-interface-status'), hint = dialog.querySelector('.pj-interface-scroll');
-  const originalLink = dialog.querySelector('.pj-interface-original');
-  let selected = 0;
-  function showReady() {
-    const scrollable = shots[selected][3] || full.naturalHeight >= 3 * full.naturalWidth;
-    dialog.style.setProperty('--pj-interface-image-width', full.naturalWidth + 'px');
-    frame.classList.toggle('is-scrollable', scrollable);
-    if (scrollable) frame.tabIndex = 0;
-    else frame.removeAttribute('tabindex');
-    status.hidden = true;
-    full.hidden = false;
-    frame.scrollTop = 0;
-    originalLink.href = full.currentSrc || full.src;
-    originalLink.hidden = full.naturalWidth <= frame.clientWidth || !scrollable && !matchMedia('(max-width: 1100px)').matches;
-    hint.hidden = !scrollable || frame.scrollHeight <= frame.clientHeight;
-  }
-  full.addEventListener('load', showReady);
-  function imageFailed() { status.innerHTML = window.LiveUI.waitMissingHtml(null, '', true); }
-  function show(index) {
-    const [, original, label] = shots[index];
-    selected = index;
-    full.hidden = hint.hidden = true;
-    originalLink.hidden = true;
-    frame.classList.remove('is-scrollable');
-    frame.removeAttribute('tabindex');
-    status.hidden = false;
-    status.innerHTML = window.ProjectAdditions.readingHtml();
-    full.removeAttribute('src');
-    showImage(full, original, imageFailed, () => { status.innerHTML = window.ProjectAdditions.readingHtml(window.LiveUI.againWord); });
-    full.alt = label;
-    caption.textContent = label;
-    previous.disabled = index === 0;
-    next.disabled = index === shots.length - 1;
-  }
-  previous.onclick = () => show(selected - 1);
-  next.onclick = () => show(selected + 1);
-  dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+    ${note ? `<p class="pj-interface-note">${esc(note)}</p>` : ''}`;
+  const { dialog, show } = imageView(shots);
+  section.append(dialog);
 
   const thumbVariants = new WeakMap();
   const thumbSizes = new ResizeObserver(entries => {

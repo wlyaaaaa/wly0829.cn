@@ -411,9 +411,12 @@
     const target = (!artifactVersion || projectViewer === 'owner') && U.artifactAction({ ...it, web_open: webOpen }, projectViewer,
       href => route(window.ProjectPreviewHref?.(href) || href));
     const openTag = quiet || whole ? '' : U.visitorLabel(it, 'open', '这份成品的正文', projectViewer);
+    const image = typeof target?.href === 'string' && /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i.test(target.href.split(/[?#]/, 1)[0]);
+    const imageLabel = image && titleVisible && !nameHidden ? U.fieldText(caption, projectViewer) : '';
+    const imageAction = image ? `<button type="button" class="btn btn--sm" aria-haspopup="dialog" data-artifact-image="${esc(target.href)}" data-image-label="${esc(imageLabel)}" data-mo-press>${esc(target.label)}</button>` : '';
     const action = target ? projectViewer === 'public' && typeof target.href === 'string'
-      ? `<a class="btn btn--sm" href="${esc(target.href)}"${/^https?:/i.test(target.href) ? ' target="_blank" rel="noopener"' : ''} data-mo-press>${esc(target.label)}</a>${U.visitorLabel(it, 'open', '这份成品的正文', projectViewer)}`
-      : pcActions(item, [target]) + (quiet || whole || custom?.artifactTitles ? '' : openTag || (openNote ? U.visitorHiddenTag('这份成品的正文', `访客版在打开链接的位置写：${openNote}`, projectViewer) : '')) : '';
+      ? (imageAction || `<a class="btn btn--sm" href="${esc(target.href)}"${/^https?:/i.test(target.href) ? ' target="_blank" rel="noopener"' : ''} data-mo-press>${esc(target.label)}</a>`) + U.visitorLabel(it, 'open', '这份成品的正文', projectViewer)
+      : (imageAction || pcActions(item, [target])) + (quiet || whole || custom?.artifactTitles ? '' : openTag || (openNote ? U.visitorHiddenTag('这份成品的正文', `访客版在打开链接的位置写：${openNote}`, projectViewer) : '')) : '';
     const noteLine = !artifactVersion && openNote && projectViewer === 'public' ? `<p class="row__sub">${esc(openNote)}</p>` : '';
     const canOpen = projectViewer === 'owner' && target && (typeof target.href === 'string' || !!target.href?.target && !!target.href?.item_id);
     const note = canOpen ? '' : marker(it, projectViewer, it.hidden_what || '产物文件');
@@ -1863,6 +1866,10 @@
     // 收起：重画出来的同一颗按钮放回刚才的位置，接着往下看，不跳到块头（M1191）
     if (close) U.anchorFold(btn, () => stepGroup(b, key, true), () => [...sec.querySelectorAll('.pj-step')].find(x => x.dataset.step === key), sec);
     else stepGroup(b, key, false);
+  });
+  board.addEventListener('click', e => {
+    const button = e.target.closest?.('[data-artifact-image]');
+    if (button) import('/live/project/interface.js').then(m => m.openArtifactImage(button)).catch(() => U.flash(button, '没打开，请重试'));
   });
   // 卡里两行收着的长读数：点一下看全，再点收回（是链接、按钮的不管）
   document.addEventListener('click', (e) => { const v = e.target.closest?.('.pj-card [data-clamp]'); if (v && !e.target.closest('a,button')) v.classList.toggle('is-full'); });
