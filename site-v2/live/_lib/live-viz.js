@@ -1172,10 +1172,12 @@
             if (lines.length && window.LiveChart) cell.chart = window.LiveChart.create(b.querySelector('.vz-chip-cell__spark'), { size: 'spark', lines, palette: c.palette || opts.palette, sync: opts.sync, ceil: c.ceil, floor: c.floor ?? 'auto',
               onRead: (values, t) => {
                 const current = cell.item;
+                const fade = t != null || cell.pointing ? 'opacity' : true;
+                cell.pointing = t != null;
                 const one = v => v.value == null ? `<span class="vz-none">${esc(emptyText(v.reason || '没记录'))}</span>` : fmtHtml(v.value, current.unit ?? v.unit);
                 html(cell.v, t == null ? valueHtml(current) : customValue(current, values, t) ?? (!values.length ? `<span class="vz-none">${esc(emptyText('没记录'))}</span>` : current.text != null
                   ? esc(sp(values.map(v => `${values.length > 1 ? v.label + ' ' : ''}${v.value == null ? emptyText(v.reason || '没记录') : v.text}`).join('\n')))
-                  : values.map(one).join('<i class="vz-chip-cell__dot">·</i>')));
+                  : values.map(one).join('<i class="vz-chip-cell__dot">·</i>')), fade);
               } });
             cells.set(c.key, cell);
           }
