@@ -13,8 +13,8 @@ window.PROJECT_CONFIG = {
     "看实况 · 现在能用吗": ["live-ready-v3.compressed.webp", "12.7772rem"],
     "看本项目实况": ["cover-live-v1.webp", "8.6rem"],
     "去〔录音转文字〕技能页": [
-      "button-01-v1.compressed.webp",
-      "8rem"
+      "button-01-v2.compressed.webp",
+      "11.94rem"
     ],
     "看实况": [
       "button-live-v2.compressed.webp",
@@ -33,16 +33,16 @@ window.PROJECT_CONFIG = {
       "12rem"
     ],
     "去〔认得出我〕技能页": [
-      "button-06-v1.compressed.webp",
-      "8rem"
+      "button-06-v2.compressed.webp",
+      "11.89rem"
     ],
     "去〔一人制片厂〕项目页": [
       "button-07-v1.compressed.webp",
       "17rem"
     ],
     "去〔微信收发室〕项目页": [
-      "button-08-v1.compressed.webp",
-      "8rem"
+      "button-08-v2.compressed.webp",
+      "12.64rem"
     ],
     "去〔电脑大本营〕项目页": [
       "button-09-v1.compressed.webp",
@@ -221,9 +221,14 @@ window.PROJECT_CONFIG = {
     "实况入口": ""
   }
 };
-// 封面的实况牌匾透明边较窄，纸条上略缩一点，和左边的技能牌匾等高。
+// 纸条上的新宽牌匾按同排旧图的可见高度排；画内第二张的回听牌匾单独缩小。
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
   #project-01.buttons-below .picture-actions > .pill--art:nth-child(2) { --paper-plaque-height: 3.3rem; }
+  .buttons-below .picture-actions > a[href="/chinese-asr/chinese-asr.html"] { --paper-plaque-height: 3.12rem; }
+  #project-08.buttons-below .picture-actions > a[href="/personal-media/media-person-self.html"] { --paper-plaque-height: 3.27rem; }
+  #project-11.buttons-below .picture-actions > a[href="/wechat-direct/project.html"] { --paper-plaque-height: 3.37rem; }
+  #chinese-asr-03.buttons-below .picture-actions > a[href="/wechat-direct/project.html"] { --paper-plaque-height: 3.27rem; }
+  #chinese-asr-02 .picture-actions > a[href="/chinese-asr/回听核对.html"] { width: 8.93rem; }
 ` }));
 
 window.PAGE_DATA = {
