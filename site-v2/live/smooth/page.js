@@ -250,7 +250,7 @@
     const stack = rail.firstElementChild, point = rail.lastElementChild;
     let sources = [];
     const label = ({ name, fps }) => join(name || missingProgram, finite(fps) && `${Math.round(fps)} 帧`);
-    sync.add({ mark() {}, point(at) {
+    sync.add({ surface: rail, mark() {}, point(at) {
       const source = at == null ? null : sources.find(s => s.start <= at && at < s.end);
       point.hidden = !source;
       point.toggleAttribute('data-game', Boolean(source?.game));
@@ -450,13 +450,16 @@
     const paintForeground = foregroundPaint(plot);
     cursor.className = 'smooth-sync-cursor'; cursor.hidden = true; plot.append(cursor);
     let from, to, drawLabels;
-    sync.add({ mark() {}, point(at) {
+    sync.add({ surface: plot, mark() {}, point(at) {
       cursor.hidden = at == null || !(to > from && at >= from && at <= to);
       if (!cursor.hidden) cursor.style.left = `${(at - from) / (to - from) * 100}%`;
     } });
     U.pointing(plot, event => {
-      const box = plot.getBoundingClientRect();
-      if (box.width && to > from) sync.at(from + (event.clientX - box.left) / box.width * (to - from));
+      const clientX = event.clientX;
+      sync.fromPointer(() => {
+        const box = plot.getBoundingClientRect();
+        return box.width && to > from ? from + (clientX - box.left) / box.width * (to - from) : null;
+      });
     }, () => sync.at(null));
     return { set(g) {
       const measuredSeries = framePack.series?.filter(measured) || [];
