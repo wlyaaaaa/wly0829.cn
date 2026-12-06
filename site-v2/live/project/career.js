@@ -117,7 +117,7 @@
     });
     const { readingHtml, readingStatus } = window.ProjectAdditions;
     const status = readingHtml(artState ? readingStatus(artState) : undefined);
-    const at = art?.source_at || art?.at || current?.artifacts?.at;
+    const at = art?.checked_at || art?.source_at || art?.at || current?.artifacts?.at;
     const old = rows.length && (loading || waitingPage || failed || artState?.warming || U.isStale(art) || U.offline?.());
     const dated = old ? cutoff(at, '数据截至') : cutoff(at, '截至');
     const empty = Array.isArray(art?.items) && !items.length ? range === 'all' ? '还没有产物' : '这段时间没有新成品' : status;
@@ -160,7 +160,8 @@
       }, data(data, meta) {
         if ((meta?.viewer?.kind || 'public') !== viewer || !data) return;
         const signature = JSON.stringify([data.items, data.next]);
-        if (signature !== first) { first = signature; art = data; artPage = 0; failed = false; draw(); }
+        if (signature !== first) { first = signature; art = { ...data }; artPage = 0; failed = false; draw(); }
+        else art.checked_at = data.checked_at;
         showArtifacts();
       } });
     }
