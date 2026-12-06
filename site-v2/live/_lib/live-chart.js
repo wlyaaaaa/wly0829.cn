@@ -20,6 +20,7 @@
 //     bridge: 7200,                                  多少秒以内的缺测接着画（spark 默认整段的三分之一、至少 2 小时，ribbon 2 小时，别的默认 0：缺测就断开）
 //     head: false,                                   不要头上那行名字和数（spark 默认不要）
 //     onRead: (vals, t) => {},                       头上的数变了（指着、不指）：vals = [{ id, label, value, unit, text, at }]，at 是实际采样的秒或 null，t 是指着的秒或 null
+//     headValue: (id, val, t) => null,               卡头自带读数时直接写这一份；返回 null 沿用通用读数。
 //     sync,
 //   });
 //   c.set({ from, to, series, missing_intervals, off_spans, bucket_seconds })   每分钟重读后再调一次。返回这张图有没有线。
@@ -264,20 +265,59 @@
     return out;
   }
 
-  // —— 几张图一起指同一分钟 ——
+  const batchReadings = draw => (window.LiveUI?.chartReadings ?? (run => run()))(draw);
+
+  // —— 同组可见的图一起指同一分钟；滑入视口时接上当前时刻 ——
   function sync() {
-    const charts = new Set();
+    const charts = new Map(), visible = new Set();
     let pointed = null, marked = null, said = '';
-    return {
-      add: (c) => { charts.add(c); if (pointed != null) c.point(pointed); if (marked != null) c.mark(marked, said); },
-      remove: (c) => charts.delete(c),
-      at: (t) => { pointed = t; for (const c of charts) c.point(t); },
-      mark: (t, text = '') => { marked = t; said = text; for (const c of charts) c.mark(t, text); },
+    const viewport = new IntersectionObserver(entries => {
+      const entering = [];
+      for (const { target, isIntersecting } of entries) {
+        const c = charts.get(target);
+        if (!c) continue;
+        if (isIntersecting) { visible.add(c); if (c.time?.() !== pointed) entering.push(c); }
+        else visible.delete(c);
+      }
+      if (entering.length) batchReadings(() => { for (const c of entering) c.point(pointed); });
+    });
+    const paint = t => {
+      if (t === pointed) return;
+      pointed = t;
+      for (const c of visible) if (!c.surface || c.surface.isConnected) c.point(t);
     };
+    const group = {
+      add(c) {
+        charts.set(c.surface ?? c, c);
+        if (c.surface) viewport.observe(c.surface);
+        else { visible.add(c); if (pointed != null) c.point(pointed); }
+        if (marked != null) c.mark(marked, said);
+      },
+      remove(c) { if (c.surface) viewport.unobserve(c.surface); visible.delete(c); charts.delete(c.surface ?? c); },
+      at: t => queuePoint(group, () => t, paint),
+      fromPointer: read => queuePoint(group, read, paint),
+      mark: (t, text = '') => { marked = t; said = text; for (const c of charts.values()) c.mark(t, text); },
+    };
+    return group;
   }
 
-  let pointerSource = null, pointerEvents = false;
+  const pointJobs = new Map();
+  let pointFrame = 0, scrolled = false, pointerSource = null, pointerEvents = false;
+  function schedulePoints() { if (!pointFrame) pointFrame = requestAnimationFrame(flushPoints); }
+  function queuePoint(group, read, paint) { pointJobs.set(group, { read, paint }); schedulePoints(); }
   function clearPointer() { const source = pointerSource; pointerSource = null; source?.clear(); }
+  function flushPoints() {
+    if (scrolled && pointerSource) {
+      const { plot, clientX, clientY } = pointerSource;
+      if (!plot.contains(document.elementFromPoint(clientX, clientY))) clearPointer();
+    }
+    scrolled = false;
+    pointFrame = 0;
+    // 同一帧只取最后一个位置，先量所有绘图区，再一起改光标、文字和动画。
+    const ready = Array.from(pointJobs.values(), ({ read, paint }) => [paint, read()]);
+    pointJobs.clear();
+    if (ready.length) batchReadings(() => { for (const [paint, time] of ready) paint(time); });
+  }
   const reveals = new Map();
   function finishReveals() { for (const finish of reveals.values()) finish(false); }
   let visibility, printing = false;
@@ -616,11 +656,22 @@
       return sampleAt(raw?.points || l.series.points, t, bucketSeconds, offset);
     };
     // 头上的数：平时是最后一分钟，指着时是那一分钟
-    function readout(t) {
+    function headHtml(node, next) {
+      if (opts.headValue) window.LiveUI.html(node, next, false);
+      else if (node.innerHTML !== next) node.innerHTML = next;
+    }
+    function noReadout(t) {
+      if (opts.headValue) for (const [id, node] of Object.entries(vals)) {
+        const custom = opts.headValue(id, null, t);
+        if (custom != null) headHtml(node, custom);
+      }
+      opts.onRead?.([], t);
+    }
+    function readout(t, samples) {
       const out = [];
-      for (const l of on) {
-        const p = t == null ? [...l.series.points].reverse().find((q) => q[1] != null && Number.isFinite(q[1]))
-          : sample(l, t);
+      for (const [i, l] of on.entries()) {
+        const p = t == null ? l.series.points.findLast(q => Number.isFinite(q[1]))
+          : samples ? samples[i] : sample(l, t);
         const v = p && p[1] != null && Number.isFinite(p[1]) ? p[1] : null;
         const unavailable = window.LiveUI.fieldText(l.series.gap || l.series.reason);
         const off = t != null && v == null && l.time.offSpans.find(([a, b]) => a <= t && t < b);
@@ -628,12 +679,16 @@
           (unavailable && !l.series.points.some(([, value]) => Number.isFinite(value)) && unavailable));
         const missing = l.time.bucketSeconds >= 86400 ? '这一天没采到' : l.time.bucketSeconds >= 3600 ? '这一小时没采到' : '这一分钟没采到';
         const text = formatValue(v, view.unit || l.series.unit) || (window.LiveUI?.offline?.() ? '' : reason || (t != null ? (l.time.bucketSeconds ? missing : '这一刻没记录') : knownGap(unavailable) ? unavailable : window.LiveUI.collectionText('', l.series)));
-        out.push({ id: l.id, label: l.label, value: v, unit: view.unit || l.series.unit, text, at: v == null ? null : p[0], ...(reason ? { reason } : {}) });
-        if (vals[l.id]) {
-          if (v == null) vals[l.id].innerHTML = t == null && !['warming', 'computing'].includes(l.series.state || l.series.q) && window.LiveUI.isWait(text)
-            ? window.LiveUI.waitMissingHtml(payload?.nextAt, unavailable, window.LiveUI.isAgain(text)) : window.LiveUI.waitText(text, { nextAt: payload?.nextAt });
-          else vals[l.id].textContent = text;
-          vals[l.id].style.cssText = v == null ? 'font-size:13.5px;font-weight:400;color:var(--muted)' : '';
+        const row = { id: l.id, label: l.label, value: v, unit: view.unit || l.series.unit, text, at: v == null ? null : p[0], ...(reason ? { reason } : {}) };
+        out.push(row);
+        const node = vals[l.id];
+        if (node) {
+          const custom = opts.headValue?.(l.id, row, t);
+          if (custom != null) headHtml(node, custom);
+          else if (v == null) headHtml(node, t == null && !['warming', 'computing'].includes(l.series.state || l.series.q) && window.LiveUI.isWait(text)
+            ? window.LiveUI.waitMissingHtml(payload?.nextAt, unavailable, window.LiveUI.isAgain(text)) : window.LiveUI.waitText(text, { nextAt: payload?.nextAt }));
+          else if (node._html !== undefined || node.textContent !== text) { delete node._html; node.textContent = text; }
+          if (!!node.style.fontSize !== (v == null)) node.style.cssText = v == null ? 'font-size:13.5px;font-weight:400;color:var(--muted)' : '';
         }
       }
       opts.onRead?.(out, t);
@@ -643,33 +698,39 @@
       hover = t;
       const off = !cursor || !data || t == null || t < data.t0 || t > data.t1;
       host.classList.toggle('is-pointing', !off);
-      tip.hidden = off || tiny;
+      if (tip.hidden !== (off || tiny)) tip.hidden = off || tiny;
       if (off) {
         cursor?.classList.remove('is-on');
-        if (data && t == null) readout(null); else opts.onRead?.([], t);
+        if (data && t == null) readout(null); else noReadout(t);
         return;
       }
       const xx = Math.round(x(t)) + .5;
-      const rule = cursor.querySelector('line');
-      rule.setAttribute('x1', xx);
-      rule.setAttribute('x2', xx);
+      const rule = cursor.firstElementChild;
+      const translateRule = `translateX(${xx}px)`;
+      if (rule.style.transform !== translateRule) rule.style.transform = translateRule;
+      const samples = on.map(l => sample(l, t));
       let below = 0;
-      for (const dot of cursor.querySelectorAll('circle')) {
-        const i = on.findIndex((it) => it.id === dot.dataset.line), l = on[i];
-        const p = sample(l, t);
+      for (const [i, l] of on.entries()) {
+        const dot = cursor.children[i + 1], p = samples[i];
         const ok = p && p[1] != null && Number.isFinite(p[1]);
-        dot.style.display = ok ? '' : 'none';
+        const display = ok ? '' : 'none';
+        if (dot.style.display !== display) dot.style.display = display;
         if (ok) {
           const at = l.time.bucketSeconds ? Math.max(p[0], data.t0, l.time.t0) : p[0];
-          dot.setAttribute('cx', x(at).toFixed(1)); dot.setAttribute('cy', y(p[1] + (view.stack ? below : 0)).toFixed(1));
+          const cx = x(at).toFixed(1), cy = y(p[1] + (view.stack ? below : 0)).toFixed(1);
+          const translateDot = `translate(${Number(cx)}px, ${Number(cy)}px)`;
+          if (dot.style.transform !== translateDot) dot.style.transform = translateDot;
         }
         below = ok ? below + p[1] : 0;
       }
-      cursor.classList.add('is-on');
-      const first = sample(on[0], t);
-      tip.textContent = when(first?.[0] ?? t, data);
-      tip.style.left = `${Math.min(Math.max(xx, pad.left + 30), W - 30)}px`;
-      readout(t);
+      if (!cursor.classList.contains('is-on')) cursor.classList.add('is-on');
+      if (!tiny) {
+        const label = when(samples[0]?.[0] ?? t, data);
+        if (tip.textContent !== label) tip.textContent = label;
+        const translateTip = `translateX(${Math.min(Math.max(xx, pad.left + 30), W - 30)}px)`;
+        if (tip.style.transform !== translateTip) tip.style.transform = translateTip;
+      }
+      readout(t, samples);
     }
 
     // 一刻：半透明粉色竖带（前后 10 分钟），大图顶上一颗小药丸写一句；跨度超过 8 天的图不画
@@ -690,34 +751,52 @@
       }
     }
 
-    const send = (t) => (opts.sync ? opts.sync.at(t) : point(t));
-    const source = { plot, clear: () => send(null) };
+    const source = { plot, clear: () => send(() => null) };
+    const send = read => opts.sync ? opts.sync.fromPointer(read) : queuePoint(source, read, t => { if (hover !== t) point(t); });
     if (!pointerEvents) {
       pointerEvents = true;
       window.addEventListener('pointermove', e => { if (pointerSource && e.pointerType === 'mouse' && !pointerSource.plot.contains(e.target)) clearPointer(); }, true);
       window.addEventListener('pointerout', e => { if (e.pointerType === 'mouse' && !e.relatedTarget) clearPointer(); });
-      window.addEventListener('scroll', () => {
-        if (!pointerSource) return;
-        const { plot, clientX, clientY } = pointerSource;
-        if (!plot.contains(document.elementFromPoint(clientX, clientY))) clearPointer();
-      }, true);
+      window.addEventListener('scroll', () => { if (pointerSource) { scrolled = true; schedulePoints(); } }, { capture: true, passive: true });
       window.addEventListener('blur', clearPointer);
       document.addEventListener('visibilitychange', () => { if (document.hidden) clearPointer(); });
     }
     const atPointer = (e) => {
       if (!data) return;
+      if (pointerSource && pointerSource !== source) clearPointer();
       pointerSource = e.pointerType === 'mouse' ? source : null;
       if (pointerSource) { source.clientX = e.clientX; source.clientY = e.clientY; }
-      const r = svg.getBoundingClientRect();
-      const px = Math.min(Math.max((e.clientX - r.left) * W / r.width - pad.left, 0), W - pad.left);
-      send(Math.round(data.t0 + (px / (W - pad.left)) * (data.t1 - data.t0)));
+      const clientX = e.clientX, offset = e.target === plot ? e.offsetX : null;
+      send(() => {
+        if (!data || W <= pad.left || !plot.isConnected) return null;
+        let local = offset;
+        if (local == null) {
+          const r = svg.getBoundingClientRect();
+          if (!r.width) return null;
+          local = (clientX - r.left) * W / r.width;
+        }
+        const px = Math.min(Math.max(local - pad.left, 0), W - pad.left);
+        return Math.round(data.t0 + (px / (W - pad.left)) * (data.t1 - data.t0));
+      });
     };
     if (tiny) {
-      plot.addEventListener('pointermove', atPointer);
+      let press, dragged = false;
+      if (host.closest('.vz-chip-cell')) {
+        plot.addEventListener('pointerdown', e => { press = e.button === 0 ? [e.clientX, e.clientY] : null; dragged = false; });
+        plot.addEventListener('pointercancel', () => { press = null; dragged = false; });
+        plot.addEventListener('click', e => {
+          if (e.detail && dragged) { e.preventDefault(); e.stopPropagation(); }
+          press = null; dragged = false;
+        });
+      }
+      plot.addEventListener('pointermove', e => {
+        if (press && e.buttons & 1) dragged ||= Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 6;
+        atPointer(e);
+      });
       plot.addEventListener('pointerleave', () => { if (pointerSource === source) clearPointer(); });
-    } else window.LiveUI.pointing(plot, atPointer, () => { if (pointerSource === source) clearPointer(); else send(null); });
+    } else window.LiveUI.pointing(plot, atPointer, () => { if (pointerSource === source) clearPointer(); else source.clear(); });
     plot.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') atPointer(e); });
-    const me = { point, mark };
+    const me = { point, mark, time: () => hover, surface: host.closest('.grp__fig,.vz-chip-cell,.vz-weave__row') || host };
     opts.sync?.add(me);
 
     function measure(w = plot.clientWidth, h = plot.clientHeight) {
@@ -744,10 +823,10 @@
       wait.hidden = false;
       host.classList.add('is-empty');
       for (const [id, b] of Object.entries(vals)) {
-        b.innerHTML = !off && token ? U.waitCell(token, all.find(l => l.id === id)?.label) : '';
+        headHtml(b, !off && token ? U.waitCell(token, all.find(l => l.id === id)?.label) : '');
         b.style.cssText = '';
       }
-      opts.onRead?.([], null);
+      noReadout(null);
     }
     empty(window.LiveUI.waitWord);
 
@@ -803,7 +882,7 @@
       const finish = (w, h, fade) => {
         W = 0;
         measure(w, h);
-        readout(hover);
+        if (!W || !H || hover != null && (hover < data.t0 || hover > data.t1)) readout(hover);
         if (fade) fadeIn();
         afterDraw?.();
       };
@@ -898,17 +977,19 @@
   const readSpeed = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mo-speed')) || 1;
   function batch(draw) {
     if (drawBatch) return draw();
-    const jobs = drawBatch = new Map();
-    try { draw(); }
-    finally {
-      drawBatch = null;
-      if (jobs.size) {
-        const measured = Array.from(jobs, ([plot, job]) => [job, plot.clientWidth, plot.clientHeight]);
-        batchSpeed = readSpeed();
-        try { for (const [{ finish, fade }, w, h] of measured) finish(w, h, fade); }
-        finally { batchSpeed = undefined; }
+    return batchReadings(() => {
+      const jobs = drawBatch = new Map();
+      try { return draw(); }
+      finally {
+        drawBatch = null;
+        if (jobs.size) {
+          const measured = Array.from(jobs, ([plot, job]) => [job, plot.clientWidth, plot.clientHeight]);
+          batchSpeed = readSpeed();
+          try { for (const [{ finish, fade }, w, h] of measured) finish(w, h, fade); }
+          finally { batchSpeed = undefined; }
+        }
       }
-    }
+    });
   }
 
   window.LiveChart = { date, create, sync, value, html, sum, buckets, finishReveals, batch, hues: HUE };

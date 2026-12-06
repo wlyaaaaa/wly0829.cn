@@ -984,9 +984,13 @@
   }
   const weaveCard = $('weave-card');
   // 上面的读数卡增减时，留住正在看的短期曲线。
+  let keepingWeave = false;
   function keepWeavePosition(update) {
+    if (keepingWeave) return update();
     const before = window.scrollY > 0 ? weaveCard.getBoundingClientRect() : null;
-    update();
+    keepingWeave = true;
+    try { update(); }
+    finally { keepingWeave = false; }
     if (!before || before.bottom <= 0 || before.top >= innerHeight) return;
     const delta = weaveCard.getBoundingClientRect().top - before.top;
     if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: 'instant' });
@@ -1000,8 +1004,10 @@
     });
     pendingOrder = null;
   }
-  for (const event of ['pointerout', 'focusout']) boardHost.addEventListener(event, () => {
-    if (pendingOrder) requestAnimationFrame(() => keepWeavePosition(placeCards));
+  let orderFrame = 0;
+  for (const event of ['pointerout', 'focusout']) boardHost.addEventListener(event, e => {
+    if (!pendingOrder || orderFrame || boardHost.contains(e.relatedTarget?.closest?.('.grp') ?? null)) return;
+    orderFrame = requestAnimationFrame(() => { orderFrame = 0; keepWeavePosition(placeCards); });
   });
   const refresh = () => keepWeavePosition(() => Chart.batch(() => {
     if (readSavedCharts() !== savedChartPack) paintCharts(false);

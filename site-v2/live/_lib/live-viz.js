@@ -1158,7 +1158,7 @@
       set(list, next) {
         if (next !== undefined) payload = next;
         if (isOffline() && list) list = list.filter((c) => c.value != null || c.text && !/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|保留上次读数/.test(c.text) || c.lines?.some(l => latestPoint(payload, l.id ?? l)));
-        if (!list || isOffline() && !list.length) { host.innerHTML = `<p class="vz-wait">${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText()))}</p>`; host.dataset.keys = ''; cells.clear(); return; }
+        if (!list || isOffline() && !list.length) { this.wait(window.LiveUI.collectionText()); return; }
         const keys = opts.reading ? JSON.stringify(list.map(c => [c.key, c.lines])) : list.map(c => c.key).join();
         if (host.dataset.keys !== keys) {
           host.dataset.keys = keys;
@@ -1172,10 +1172,12 @@
             if (lines.length && window.LiveChart) cell.chart = window.LiveChart.create(b.querySelector('.vz-chip-cell__spark'), { size: 'spark', lines, palette: c.palette || opts.palette, sync: opts.sync, ceil: c.ceil, floor: c.floor ?? 'auto',
               onRead: (values, t) => {
                 const current = cell.item;
+                const fade = t != null || cell.pointing ? 'opacity' : true;
+                cell.pointing = t != null;
                 const one = v => v.value == null ? `<span class="vz-none">${esc(emptyText(v.reason || '没记录'))}</span>` : fmtHtml(v.value, current.unit ?? v.unit);
                 html(cell.v, t == null ? valueHtml(current) : customValue(current, values, t) ?? (!values.length ? `<span class="vz-none">${esc(emptyText('没记录'))}</span>` : current.text != null
                   ? esc(sp(values.map(v => `${values.length > 1 ? v.label + ' ' : ''}${v.value == null ? emptyText(v.reason || '没记录') : v.text}`).join('\n')))
-                  : values.map(one).join('<i class="vz-chip-cell__dot">·</i>')));
+                  : values.map(one).join('<i class="vz-chip-cell__dot">·</i>')), fade);
               } });
             cells.set(c.key, cell);
           }
@@ -1194,7 +1196,13 @@
           if (cell.chart && payload) cell.chart.set(payload);
         }
       },
-      wait(text) { host.innerHTML = `<p class="vz-wait">${window.LiveUI.waitText(emptyText(text))}</p>`; host.dataset.keys = ''; cells.clear(); },
+      wait(text) {
+        for (const cell of cells.values()) cell.chart?.destroy();
+        cells.clear();
+        host.dataset.keys = '';
+        host.innerHTML = `<p class="vz-wait">${window.LiveUI.waitText(emptyText(text))}</p>`;
+      },
+      destroy() { for (const cell of cells.values()) cell.chart?.destroy(); cells.clear(); },
     };
   }
 
@@ -1425,14 +1433,11 @@
           const hero = it.card.querySelector('.grp__hero');
           it.view = view(first);
           it.chart = window.LiveChart.create(hero, { size: 'hero', lines, palette: g.palette, sync: opts.sync, ...it.view, show: ids(first), edgeDotLines: opts.edgeDotLines,
-            onRead: opts.reading && ((vals, t) => {
+            headValue: opts.reading && ((id, point, t) => {
               const c = it.g.chips?.find(x => x.key === it.pick);
-              if (!c) return;
-              for (const n of hero.querySelectorAll('.chart__val')) {
-                const id = n.dataset.line, p = vals.find(v => v.id === id);
-                const custom = displayReading(opts.reading, id, p ?? (t == null ? latestPoint(payload, id) : null), t, 'hero', { ...payload, ...c, ...p });
-                if (custom != null || t != null && !p) n.querySelector('b').innerHTML = custom ?? missingReading(c);
-              }
+              if (!c) return null;
+              const custom = displayReading(opts.reading, id, point ?? (t == null ? latestPoint(payload, id) : null), t, 'hero', { ...payload, ...c, ...point });
+              return custom ?? (t != null && !point ? missingReading(c) : null);
             }),
           });
           if (g.titleFirst) it.card.querySelector('.chart__head').after(it.card.querySelector('.grp__say'));
@@ -1506,7 +1511,7 @@
       const keys = opts.reading ? JSON.stringify(figs.map(f => [f.key, f.line, f.lines])) : figs.map(f => f.key).join();
       if (box.dataset.keys !== keys) {
         box.dataset.keys = keys;
-        if (opts.reading) for (const fig of it.figs.values()) fig.chart?.destroy?.();
+        for (const fig of it.figs.values()) fig.chart?.destroy();
         it.figs.clear();
         box.innerHTML = figs.map((f) => `<span class="grp__fig" data-key="${esc(f.key)}"><span class="grp__fk">${esc(sp(f.label))}</span><span class="grp__fv"></span><span class="row__sub" data-figure-gap hidden></span><span class="grp__spark"></span></span>`).join('');
         figs.forEach((f, i) => {
@@ -1613,13 +1618,24 @@
       return c;
     }
 
+    function discard(it) {
+      it.chart?.destroy();
+      it.chips?.destroy();
+      for (const fig of it.figs.values()) fig.chart?.destroy();
+      it.card.remove();
+    }
     const api = {
       set(groups) {
         list = (groups || []).map((g) => blockGroup(g, blockData, blockMap[g.key] || [g.key], offline));
         list = window.LiveUI?.mergePrivateRows?.(list, { value: g => g.name }) ?? list;
         host.style?.setProperty('--live-figure-count', Math.max(1, ...list.map(g => g.figures?.length || 0)));
         host.querySelector(':scope > .vz-wait')?.remove();
-        if (isOffline() && !list.length) { host.innerHTML = `<p class="vz-wait">${emptyText(window.LiveUI.collectionText())}</p>`; items.clear(); opts.onCount?.(counts()); return; }
+        if (isOffline() && !list.length) {
+          for (const it of items.values()) discard(it);
+          items.clear();
+          host.innerHTML = `<p class="vz-wait">${emptyText(window.LiveUI.collectionText())}</p>`;
+          opts.onCount?.(counts()); return;
+        }
         const fresh = [], titles = opts.key === 'computer' ? [] : null;
         for (const g of list) {
           let it = items.get(g.key);
@@ -1628,7 +1644,7 @@
           if (g.cutoffIds) setOpen(it);
           paint(it, titles);
         }
-        for (const [k, it] of items) if (!list.some((g) => g.key === k)) { it.card.remove(); items.delete(k); }
+        for (const [k, it] of items) if (!list.some((g) => g.key === k)) { discard(it); items.delete(k); }
         // 重排：只在没有指着哪一组的时候挪
         const want = order().map((g) => items.get(g.key).card);
         if (!host.querySelector('.grp:hover, .grp:focus-within') || fresh.length) {
@@ -1694,29 +1710,39 @@
     const events = host.querySelector('.vz-weave__events');
     const rows = new Map();
     let payload = null, span = null, marks = [], shape = '', pointed = null, drawnMarks;
+    let markWidth = 0, whenHalf = 0, markBounds = [];
     const AUTO = ['℃', 'MHz', 'V'];
     const x = (t) => (span ? ((t - span[0]) / (span[1] - span[0])) * 100 : 0);
+    function placeWhen() {
+      const center = x(pointed) * markWidth / 100, margin = whenHalf + 8;
+      whenEl.classList.toggle('is-low', pointed != null && markBounds.some(([left, right]) => left < center + margin && right > center - margin));
+    }
+    // 小药丸的时刻用等宽数字，等浏览器给宽度；每次指读不再量它和所有卡顿标记。
+    new ResizeObserver(([entry]) => {
+      whenHalf = entry.borderBoxSize[0].inlineSize / 2;
+      placeWhen();
+    }).observe(whenEl);
     // 整张卡上的时刻小药丸：跟着 sync 一起指
     const me = {
+      surface: host, time: () => pointed,
       point(t) {
         pointed = t;
         const off = t == null || !span || t < span[0] || t > span[1];
         whenEl.hidden = off;
         if (off) return;
-        whenEl.textContent = hm(t);
+        const label = hm(t);
+        if (whenEl.textContent !== label) whenEl.textContent = label;
         whenEl.style.left = `${x(t).toFixed(3)}%`;
         // 靠近顶上“卡了几秒”的药丸时让开：挪到底下时间轴上写
-        const w = whenEl.getBoundingClientRect();
-        const near = [...events.children].some((p) => { const r = p.getBoundingClientRect(); return r.left < w.right + 8 && r.right > w.left - 8; });
-        whenEl.classList.toggle('is-low', near);
+        placeWhen();
       },
       mark() {},
     };
     opts.sync?.add(me);
 
     function drawMarks() {
-      const width = events.clientWidth;
-      if (!span || !width) { events.replaceChildren(); drawnMarks = null; return; }
+      const width = markWidth = events.clientWidth;
+      if (!span || !width) { events.replaceChildren(); drawnMarks = null; markBounds = []; return; }
       const hits = marks.filter(m => m.t >= span[0] && m.t <= span[1]).sort((a, b) => a.t - b.t);
       if (drawnMarks?.width === width && drawnMarks.from === span[0] && drawnMarks.to === span[1] &&
           hits.length === drawnMarks.hits.length && hits.every((m, i) => {
@@ -1725,6 +1751,8 @@
           })) return;
       drawnMarks = { width, from: span[0], to: span[1], hits };
       events.replaceChildren();
+      markBounds = [];
+      whenEl.classList.remove('is-low');
       if (!hits.length) return;
       const detail = m => Number.isFinite(m.seconds) ? `卡了 ${m.seconds} 秒` : m.text || '卡过';
       const fullTime = t => `${md(t)} ${hm(t)}:${pad2(bj(t).getUTCSeconds())}`;
@@ -1769,6 +1797,7 @@
       for (const { first, last, size, left } of clusters) {
         const single = first === last, el = pill(single ? 'button' : 'select');
         Object.assign(el.style, { left: `${left}px`, width: `${size}px`, translate: 'none' });
+        markBounds.push([left, left + size]);
         if (single) {
           el.type = 'button';
           el.textContent = label(first, last);
@@ -1782,6 +1811,7 @@
         }
         events.append(el);
       }
+      placeWhen();
     }
     new ResizeObserver(drawMarks).observe(events);
     document.fonts?.addEventListener('loadingdone', () => { drawnMarks = null; drawMarks(); });

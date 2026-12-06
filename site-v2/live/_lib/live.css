@@ -947,12 +947,12 @@ span.fog .fog__stage { display: inline-block; vertical-align: middle; }
 .page--live .vz-rank__line > .vz-rank__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page--live .vz-rank__line > .live-mark { flex: none; }
 
-.page--live button.trust-note[data-trust-view] { border: 1px solid #cbcfc7; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; max-inline-size: min(100%, 16em); text-align: left; }
-.page--live button.trust-note[data-trust-view]:hover { color: #474b45; background: #e1e4de; text-decoration-style: solid; }
-.page--live button.trust-note[data-trust-view]:focus-visible { outline: 2px solid #00A650; outline-offset: 3px; }
+.page--live :is(button.trust-note[data-trust-view], a.live-mark[data-privacy-link]) { border: 1px solid #cbcfc7; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; max-inline-size: min(100%, 16em); text-align: left; }
+.page--live :is(button.trust-note[data-trust-view], a.live-mark[data-privacy-link]):hover { color: #474b45; background: #e1e4de; text-decoration-style: solid; }
+.page--live :is(button.trust-note[data-trust-view], a.live-mark[data-privacy-link]):focus-visible { outline: 2px solid #00A650; outline-offset: 3px; }
 .page--live .live-mark__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.page--live button.live-mark[data-trust-view="private"] { max-inline-size: 100%; white-space: normal; }
-.page--live [data-trust-view="private"] > .live-mark__label { white-space: normal; }
+.page--live :is(button.live-mark[data-trust-view="private"], a.live-mark[data-privacy-link]) { max-inline-size: 100%; white-space: normal; }
+.page--live :is([data-trust-view="private"], [data-privacy-link]) > .live-mark__label { white-space: normal; }
 /* 离线复用各页现有横条，不另外叠一条；动效照常播（本人禁令：连不上时也不停）。 */
 .live-offline #notices > :is(.notice, .l1-unreadable-note) { padding: 14px 20px; border: 1px solid #d5d6d0; border-radius: 12px; background: #eeefeb; color: #4d5149; font-size: 16px; font-weight: 600; line-height: 1.6; }
 
