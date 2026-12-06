@@ -1,5 +1,5 @@
-/* 沿用规则页小标题的字号和字距，横线续到画墙右缘。 */
-.wall-archive { margin-top: var(--gap-big); }
+/* 存档组名单独留出上方空白，横线续到画墙右缘。 */
+.wall-archive { margin-top: calc(var(--gap-big) + 20px); }
 
 .wall-archive h2 {
   position: relative;
@@ -8,8 +8,8 @@
   align-items: center;
   gap: 12px;
   margin: 0 0 14px;
-  color: #5d5d57;
-  font-size: 12.5px;
+  color: #43433d;
+  font-size: 14px;
   font-weight: 500;
   line-height: 20px;
   letter-spacing: .06em;
