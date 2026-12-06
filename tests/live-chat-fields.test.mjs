@@ -6,11 +6,24 @@ import vm from 'node:vm';
 const window = {}, document = {documentElement: {childNodes: []}, addEventListener() {}, getElementById: () => null};
 const sandbox = {window, document, location: {pathname: '/'}, Node: {TEXT_NODE: 3, ELEMENT_NODE: 1},
   matchMedia: () => ({}), MutationObserver: class {observe() {}}};
-for (const file of ['_lib/live-wait.js', '_lib/live-ui.js', 'chats/draw10.js']) {
+for (const file of ['_lib/live-wait.js', '_lib/live-ui.js', 'chats/draw10.js', '_lib/live-chat-view.js']) {
   vm.runInNewContext(await readFile(new URL(`../site-v2/live/${file}`, import.meta.url), 'utf8'), sandbox);
 }
 Object.assign(window.LiveUI, {date: () => '11-19', time: () => '20:06', ago: () => '2 分钟前'});
 const { plain, planInfo, rowState, stepWord, stepState, helperTotal, helperActivity } = window.LiveUI.chatFields;
+
+test('locked helper rows show supplied host and times without inventing missing values', () => {
+  const at = '2026-11-19T20:06:00+08:00';
+  const view = window.LiveChatView.create({ viewer: () => 'public', chat: () => ({}), at: () => at });
+  const base = { id: 'public-neutral-id', model: 'GPT-6.2 Sol', state: 'done', title: '隐藏的标题', content_locked: true, at };
+  const row = extra => view.helperRow({ ...base, ...extra }, 0);
+  assert.equal(row({}).meta, '帮手 · 完成于 20:06');
+  assert.equal(row({started_at: at}).meta, '帮手 · 20:06 开始');
+  assert.equal(row({software: 'codex', started_at: at, elapsed_seconds: 125}).activity, '20:06 开始 · 2 分 5 秒');
+  assert.equal(row({software: 'claude'}).model, 'Claude · GPT-6.2 Sol');
+  assert.equal(row({software: 'antigravity', model: null, elapsed_seconds: 0}).head, 'Antigravity');
+  assert.equal(row({elapsed_seconds: 0}).activity, '完成于 20:06 · 0 秒');
+});
 
 test('chat pages share the recorded plan, wait kinds and total helper count', () => {
   const plan = [{ status: 'completed' }, { status: 'in_progress' }, { status: 'pending' }];

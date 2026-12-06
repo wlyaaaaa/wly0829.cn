@@ -37,6 +37,7 @@
     return (card ? '' : label + '：') + U.fieldHtml({ ...v, ...(inherited && {visibility: undefined, public: undefined}), text: clipped, value: clipped }, options);
   }
   const apps = new Map([['claude', 'Claude'], ['codex', 'Codex'], ['antigravity', 'Antigravity']]);
+  const helperSoftware = row => apps.get(row.software) || '';
   function appName(row) {
     const legacy = /^(claude|codex|antigravity):/i.exec(row.id)?.[1].toLowerCase() || row.source;
     return apps.get(Object.hasOwn(row, 'software') ? row.software : legacy) || '';
@@ -174,7 +175,7 @@
   const helperUnits = html => html.replace(/(^|>)([^<]+)/g, (_, start, text) =>
     start + text.replace(/守根首页|守根|项目|施工|停下|设计|补块|加载|恢复|删除/g, '<span class="live-unit">$&</span>'));
   U.chatFields = { peopleIn, totalOf, listedOf, earlierCount, bySortAt, isRunning, field, cell, appTag, contentLocked, contentLock, detailReply, stageLabel, originLabel, plain, states, rowState, quota, repeatsState, stepState, stepWord, planInfo, helperTotal, workingHelpers, helperActivity,
-    KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, pastHelperQuota, helperUnits };
+    KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, pastHelperQuota, helperUnits, helperSoftware };
   const badge = c => c?.compaction?.count >= 1 ? `<span class="chat-pill">压缩过 ${esc(c.compaction.count)} 次</span>` : '';
   function compactionFacts(event) {
     const { trigger, pre_tokens: tokens, pre_context_ratio: ratio } = event || {};

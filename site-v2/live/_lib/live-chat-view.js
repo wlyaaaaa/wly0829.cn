@@ -70,6 +70,12 @@
     const ACTIVE = ['running', 'waiting', 'queued', 'reconnecting'];
     const model = d => U.draw10 ? U.draw10.modelName(d) : d.model;
     const who = (d, bare) => [U.fieldText(bare && U.draw10?.bareModel ? U.draw10.bareModel(d) : model(d), viewer), d.effort].filter(Boolean).join(' · ');
+    function helperWho(h) {
+      const software = U.chatFields.helperSoftware(h);
+      if (!software) return who(h);
+      const name = U.fieldText(Object.hasOwn(h, 'model_text') ? h.model_text : h.model, viewer);
+      return [software, name === software ? '' : name.startsWith(software + ' ') ? name.slice(software.length + 1) : name, h.effort].filter(Boolean).join(' · ');
+    }
     const text = v => typeof v === 'object' && v !== null ? v.text != null && v.text !== '' ? v.text : v.value ?? v.text : v;
     const pending = v => v?.rewrite === 'pending' && (text(v) == null || text(v) === '');
     function field(value, item, parent, key) {
@@ -188,12 +194,22 @@
       return { label, activity: U.chatFields.helperActivity(h, at) };
     }
 
-    // 帮手一行的内容：状态、名字、型号、最后记录时间、帮手原名、帮手详情和能不能点开。两页摆法不同、内容同一份
+    const duration = seconds => {
+      const hours = Math.floor(seconds / 3600), mins = Math.floor(seconds / 60) % 60, secs = seconds % 60;
+      return [hours && `${hours} 小时`, mins && `${mins} 分`, (secs || !seconds) && `${secs} 秒`].filter(Boolean).join(' ');
+    };
+    const helperTime = (h, activity) => [
+      validTime(h.started_at) ? `${stamp(h.started_at)} 开始` : activity,
+      Number.isFinite(h.elapsed_seconds) && h.elapsed_seconds >= 0 && duration(h.elapsed_seconds),
+    ].filter(Boolean).join(' · ');
+
+    // 帮手一行的内容：状态、名字、宿主和型号、时间、帮手原名、帮手详情和能不能点开。两页摆法不同、内容同一份
     function helperRow(d, index, spoken = () => false) {
       const key = d.id || `helper-${index}`;
       if (d.q === 'warming') return { key, warming: true };
-      const { name, detail } = helperWords(d), { label: state, activity } = helperStatus(d);
-      const model = who(d), head = name || U.fieldHtml(model || (!state ? '一个帮手' : ''));
+      const { name, detail } = helperWords(d), { label: state, activity: event } = helperStatus(d);
+      const activity = helperTime(d, event);
+      const model = helperWho(d), head = name || U.fieldHtml(model || (!state ? '一个帮手' : ''));
       const canOpen = !contentLocked(chat, viewer) && !contentLocked(d, viewer);
       const meta = ['帮手', name && model, activity].filter(Boolean).join(' · ');
       const details = { ...d };
@@ -263,7 +279,7 @@
       const stopped = kind === 'interrupted' || kind.endsWith('_stopped') || label === STATE.stopped;
       const state = unknown ? 'unknown' : failed ? 'failed' : stopped ? 'stopped' : kind === 'archived' ? 'done' :
         h.state === 'failed' ? label : h.state;
-      const words = who(h);
+      const words = helperWho(h);
       const modelLabel = words.replace(/^型号没记下(?: · |$)/, '');
       const reason = failed && !contentLocked(h, viewer) ? chatCell(field(h.failure_reason, h, chat), '出错原因', chat, 0, true) : '';
       let returned = '';
@@ -276,7 +292,7 @@
           if (returned) break;
         }
       }
-      return { state, failed, model: modelLabel, name: helperWords(h).name, reason, returned, result: [label, activity].filter(Boolean).join(unknown ? '，' : ' · ') };
+      return { state, failed, model: modelLabel, name: helperWords(h).name, reason, returned, result: [label, helperTime(h, activity)].filter(Boolean).join(unknown ? '，' : ' · ') };
     }
     function events({ includeSteps = false } = {}) {
       const list = startTimes().map(([key, at, word]) => ({ key, at, word, name: esc(U.chatFields.originLabel(chat)) }));
@@ -346,10 +362,6 @@
       const replyGap = Array.isArray(chat.field_gaps) ? chat.field_gaps.find(g => g.field === 'latest_reply') : chat.field_gaps?.latest_reply;
       const gapReason = typeof replyGap === 'string' ? replyGap : replyGap?.reason || replyGap?.gap;
       const missingReply = (typeof gapReason === 'string' ? gapReason.replace(/^最新回复[：: ]*/u, '').replace(/ · 没有最新回复[。.]?$/u, '') : gapReason) || '没有可显示的回复';
-      const duration = seconds => {
-        const hours = Math.floor(seconds / 3600), mins = Math.floor(seconds / 60) % 60, secs = seconds % 60;
-        return [hours && `${hours} 小时`, mins && `${mins} 分`, (secs || !seconds) && `${secs} 秒`].filter(Boolean).join(' ');
-      };
       const e = chat.estimate, actual = Object.hasOwn(chat, 'worked_seconds') ? chat.worked_seconds : Number.isFinite(e?.worked_min) ? Math.round(e.worked_min * 60) : null;
       const timing = [showElapsed && Number.isFinite(chat.elapsed_seconds) && `${automation ? 'AI 对话历时' : '历时'} ${duration(chat.elapsed_seconds)}`,
         showElapsed && Number.isFinite(actual) && `实际工时 ${duration(actual)}`].filter(Boolean).join(' · ');
