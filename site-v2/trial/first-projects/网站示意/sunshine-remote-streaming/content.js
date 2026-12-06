@@ -197,11 +197,7 @@ window.PAGE_DATA = {
   "project": [
     {
       "id": "project-01",
-      "buttonArea": [
-        9.3,
-        6,
-        34
-      ],
+      "buttonsBelow": true,
       "title": "封面",
       "image": "assets/总览-01-v2.webp",
       "width": 1983,
@@ -439,7 +435,7 @@ window.PAGE_DATA = {
   "窗口归位": [
     {
       "id": "窗口归位-01",
-      "buttonArea": [0.75, 4.7, 42],
+      "buttonArea": [0, 4.7, 42],
       "title": "封面",
       "image": "assets/窗口归位-01-v2.webp",
       "width": 2172,

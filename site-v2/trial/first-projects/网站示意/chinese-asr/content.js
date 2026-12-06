@@ -225,6 +225,7 @@ window.PAGE_DATA = {
   "project": [
     {
       "id": "project-01",
+      "buttonsBelow": true,
       "title": "封面",
       "image": "assets/总览-01-v2.webp",
       "width": 1983,
@@ -323,6 +324,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-05",
+      "buttonsBelow": true,
       "title": "任何输入框，按 Win+H 张嘴就打字",
       "image": "assets/总览-05-v3.webp",
       "width": 1983,
@@ -361,6 +363,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-07",
+      "buttonsBelow": true,
       "title": "模型装上先认准，退回不碰别的",
       "image": "assets/总览-07-v2.webp",
       "width": 1774,
@@ -378,6 +381,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-08",
+      "buttonsBelow": true,
       "title": "谁在哪一秒说了什么，一个字也不错位",
       "image": "assets/总览-08-v2.webp",
       "width": 1774,
@@ -436,6 +440,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-11",
+      "buttonsBelow": true,
       "title": "连着来几条语音，每条都整条交回",
       "image": "assets/总览-11-v5.webp",
       "width": 1774,
@@ -557,6 +562,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "chinese-asr-03",
+      "buttonsBelow": true,
       "title": "说要什么就走哪条路",
       "image": "assets/录音转文字-03-v2.webp",
       "width": 1774,
@@ -586,6 +592,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "chinese-asr-04",
+      "buttonsBelow": true,
       "title": "只碰点名的那一份",
       "image": "assets/录音转文字-04-v2.webp",
       "width": 1774,
@@ -688,6 +695,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "回听核对-05",
+      "buttonsBelow": true,
       "title": "两个模型不投票，也不把句子改顺",
       "image": "assets/回听核对-05-v2.webp",
       "width": 1774,
@@ -724,6 +732,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "回听核对-07",
+      "buttonsBelow": true,
       "title": "回听页只在本机打开，笔记钉在那一段上",
       "image": "assets/回听核对-07-v2.webp",
       "width": 1774,
@@ -741,6 +750,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "回听核对-08",
+      "buttonsBelow": true,
       "title": "一份稿子连同它的依据，打成一包",
       "image": "assets/回听核对-08-v3.webp",
       "width": 1774,
@@ -787,6 +797,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "长录音接力-02",
+      "buttonsBelow": true,
       "title": "切开拼回，一秒不扔一句不误删",
       "image": "assets/长录音接力-02-v2.webp",
       "width": 1774,
@@ -804,6 +815,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "长录音接力-03",
+      "buttonsBelow": true,
       "title": "断了接着转，拿不准的不乱来",
       "image": "assets/长录音接力-03-v2.webp",
       "width": 1774,
@@ -847,6 +859,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "长录音接力-05",
+      "buttonsBelow": true,
       "title": "只认内容，转过的不白转",
       "image": "assets/长录音接力-05-v4.webp",
       "width": 1774,
@@ -893,6 +906,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "长录音接力-07",
+      "buttonsBelow": true,
       "title": "两份稿并排，可能不全的也标出",
       "image": "assets/长录音接力-07-v2.webp",
       "width": 1983,
@@ -915,6 +929,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "长录音接力-08",
+      "buttonsBelow": true,
       "title": "云端自动转到点停，出错不撂挑子",
       "image": "assets/长录音接力-08-v6.webp",
       "width": 1774,
@@ -1020,6 +1035,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "开口输入-04",
+      "buttonsBelow": true,
       "title": "轻声的字不剪，听不清不乱打",
       "image": "assets/开口输入-04-v2.webp",
       "width": 1774,
