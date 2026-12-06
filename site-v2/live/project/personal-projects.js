@@ -174,7 +174,7 @@
 
   function typora(d, viewer, add) {
     const m = d.readings;
-    const editor = 'https://raw.githubusercontent.com/wlyaaaaa/typora-theme-pack/main/previews/typora-live-mint.png';
+    const editor = '/live/project/interfaces/typora-theme-pack/editor.png';
     const samples = [
       ['/live/project/interfaces/typora-theme-pack/original.png', '原版', 'MARKDOWN STANDARD', '中性、朴素、忠实原文'],
       ['/live/project/interfaces/typora-theme-pack/company.png', '公司', 'TEAM DOCUMENT', '公司内部、专业审阅'],

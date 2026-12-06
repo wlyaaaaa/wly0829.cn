@@ -1,5 +1,5 @@
 /* 原理页的示意图各是一个文件，组装时和别的图一样改成 OSS 地址；衬底按 viewBox 先占好位，图到了页面不跳。
-   第一屏总图在页头预取，其余滑到附近再取；取回来内联进衬底，图里的字才用得上页面字体和 viz.css，下面的动效也才够得着。
+   第一屏总图在页头预取，当前屏的图齐后先取下面一张，其余滑到附近再取；取回来内联进衬底，让页面字体和动效接管。
    慢就一直等，不设超时；真失败才隔 1、2.5、5 秒重取，和页眉 topbar.js 对图片的做法一样。
    第一屏总图、第 4 节、第 10 节压缩图和结尾环的动效，图到了、进入视野播一遍。 */
 (function () {
@@ -98,17 +98,19 @@
 
   var delays = [1000, 2500, 5000];
   // 取回图、内联进衬底，再接上这张图的动效；接动效和放进图在同一拍里，第一帧就是待播的样子
-  var load = function (plate) {
+  var load = function (plate, priority) {
+    if (plate.firstElementChild || plate.hasAttribute("data-viz-state")) return;
     var figure = plate.parentNode, source = plate.getAttribute("data-src"), tries = 0;
     var attempt = function (url) {
       plate.setAttribute("data-viz-state", tries ? "retry" : "pending");
-      fetch(url).then(function (response) {
+      fetch(url, { priority: priority }).then(function (response) {
         if (!response.ok) throw new Error("HTTP " + response.status);
         return response.text();
       }).then(function (text) {
         plate.insertAdjacentHTML("afterbegin", text);
         plate.removeAttribute("data-viz-state");
         if (hooks[figure.id]) hooks[figure.id](figure, plate);
+        schedule();
       }, function () {
         // 只有取图本身失败才重取；接动效出错不重取，免得同一张图放进去两遍
         if (tries >= delays.length) { plate.setAttribute("data-viz-state", "failed"); return; }
@@ -127,16 +129,24 @@
     plates.forEach(load);
     return;
   }
-  // 第一张（第一屏总图，页头已预取）马上放进去；其余滑到离视口一屏左右再取
-  var near = new IntersectionObserver(function (entries) {
-    entries.forEach(function (entry) {
-      if (!entry.isIntersecting) return;
-      near.unobserve(entry.target);
-      load(entry.target);
+  var frame, moved = scrollY > 0;
+  function schedule() {
+    if (frame) return;
+    frame = requestAnimationFrame(function () {
+      frame = 0;
+      var rows = Array.from(plates, function (plate) { return [plate, plate.getBoundingClientRect()]; });
+      var visible = rows.filter(function ([, rect]) { return rect.bottom > 0 && rect.top < innerHeight; });
+      visible.forEach(function ([plate]) { load(plate); });
+      if (!plates[0]?.firstElementChild || visible.some(function ([plate]) { return !plate.firstElementChild; })) return;
+      var next = rows.find(function ([, rect]) { return rect.top >= innerHeight; });
+      if (next) load(next[0], "low");
+      if (moved) rows.forEach(function ([plate, rect]) {
+        if (rect.bottom > -900 && rect.top < innerHeight + 900) load(plate);
+      });
     });
-  }, { rootMargin: "900px 0px" });
-  plates.forEach(function (plate, i) {
-    if (i === 0) load(plate);
-    else near.observe(plate);
-  });
+  }
+  addEventListener("scroll", function () { moved ||= scrollY > 0; schedule(); }, { passive: true });
+  addEventListener("resize", schedule);
+  if (plates.length) load(plates[0]);
+  schedule();
 })();

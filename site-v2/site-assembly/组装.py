@@ -1241,7 +1241,7 @@ def check_links():
             continue
         text = f.read_text(encoding='utf-8-sig')
         if f.suffix == '.html':
-            # 原理页的示意图是单独的 SVG 文件、滑到附近才取，HTML 只剩正文；数据另有下一条查。
+            # 原理页由 viz.js 单独取 SVG 示意图，HTML 只留正文和图位；数据另有下一条查。
             if f.stat().st_size > 200_000: bad.append((f.relative_to(OUT).as_posix(), 'HTML 超过 200KB'))
             embedded = re.search(r'''data:[^"'\s]{0,120};base64,[A-Za-z0-9+/=]{4096}''', text) or any(len(b.encode('utf-8')) > 8192 and re.search(r'(?:^|=)\s*[\[{]', b) for b in re.findall(r'<script[^>]*>(.*?)</script>', text, re.S | re.I))
             if embedded: bad.append((f.relative_to(OUT).as_posix(), 'HTML 内嵌大段 base64/JSON 数据'))
