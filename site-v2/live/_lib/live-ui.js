@@ -1626,7 +1626,25 @@
   }
 
   // —— 动 ——
+  let chartMotionSpeed, chartPace;
+  const chartSwaps = new WeakMap();
+  function chartReadings(draw) {
+    if (chartMotionSpeed !== undefined) return draw();
+    // 和全站动效一样，开页取一次速度。读计算样式会让浏览器立刻结算刚改过的读数。
+    chartMotionSpeed = chartPace ??= speed();
+    try { return draw(); }
+    finally { chartMotionSpeed = undefined; }
+  }
   function swapped(el) {
+    const current = chartSwaps.get(el);
+    if (chartMotionSpeed !== undefined) {
+      // 同 live-swap 的起止透明度和时长，用动画对象重播，不读 offsetWidth。
+      el.classList.remove('is-swapped');
+      if (current?.playState === 'running') return;
+      chartSwaps.set(el, el.animate({ opacity: [.15, 1] }, { duration: 200 * chartMotionSpeed, easing: 'ease' }));
+      return;
+    }
+    current?.cancel();
     el.classList.remove('is-swapped');
     void el.offsetWidth;
     el.classList.add('is-swapped');
@@ -1645,10 +1663,11 @@
     const dec = Math.max((a[i].split('.')[1] || '').length, (b[i].split('.')[1] || '').length);
     const parts = to.split(NUM);
     const text = (v) => parts.map((p, k) => p + (k < b.length ? (k === i ? v.toFixed(dec) : b[k]) : '')).join('');
-    const dur = 600 * speed(), t0 = performance.now();
-    const tick = (now) => {
+    const dur = 600 * (chartMotionSpeed ?? speed()), t0 = performance.now();
+    const tick = now => {
       const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-      node.textContent = p < 1 ? text(v0 + (v1 - v0) * e) : to;
+      const next = p < 1 ? text(v0 + (v1 - v0) * e) : to;
+      if (node.textContent !== next) node.textContent = next;
       if (p < 1) node._count = requestAnimationFrame(tick);
     };
     node._count = requestAnimationFrame(tick);
@@ -2426,5 +2445,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

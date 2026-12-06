@@ -333,6 +333,7 @@ a.more { text-decoration: none; }
 .chart__tip {
   position: absolute;
   bottom: 0;
+  left: 0;
   translate: -50% 0;
   height: 21px;
   padding: 0 8px;
@@ -764,6 +765,7 @@ a.row__title:hover { color: #00813f; }
 .vz-chip-cell__v b { font-size: 22px; font-weight: 600; letter-spacing: .01em; }
 .vz-chip-cell__dot { margin: 0 7px; font-style: normal; color: #c3c0b8; }
 .vz-chip-cell__spark { min-width: 0; pointer-events: none; }
+.vz-chip-cell__spark .chart__plot { pointer-events: auto; }
 
 .grp.is-gone .grp__figs, .grp.is-gone .grp__chapter { display: none; }
 .grp.is-gone .grp__line { color: #a8a69e; }
