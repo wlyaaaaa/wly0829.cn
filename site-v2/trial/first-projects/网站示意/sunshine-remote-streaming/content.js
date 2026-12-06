@@ -15,8 +15,8 @@ window.PROJECT_CONFIG = {
       "17.77rem"
     ],
     "去〔电脑大本营〕项目页": [
-      "button-02-v1.compressed.webp",
-      "16rem"
+      "button-02-v2.compressed.webp",
+      "18.17rem"
     ],
     "去〔机箱小屏〕项目页": [
       "button-03-v1.compressed.webp",
@@ -705,6 +705,7 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
   #project-01.buttons-below .picture-actions > .pill--art:nth-child(3) { --paper-plaque-height: 4.225rem; }
   :is(#project-02, #project-10) > .picture-actions { min-height: 6.698rem; }
   :is(#project-02, #project-10) .picture-actions > a[href="/sunshine-remote-streaming/tailscale-safe-exposure.html"] > img { object-position: center; translate: 0 .4rem; }
+  #project-02 .picture-actions > a[href="/pcconfig/project.html"] > img { translate: 0 .4rem; }
   #窗口归位-01 .picture-actions { gap: .35rem; }
   #窗口归位-01 .picture-actions > a:last-child { width: 14.9685rem; }
   #窗口归位-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0502rem; }
