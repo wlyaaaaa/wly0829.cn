@@ -202,9 +202,13 @@
     const ref = (name, html, href = '', note = '') => refs.push(dossier ? D.link({ label: name, html, href: href && route(href), note }) : fact(name, (href ? `<a href="${esc(route(href))}">${html} ›</a>` : html) + (note ? `<small>${note}</small>` : '')));
     const add = (name, href, label) => { if (href) ref(name, U.fieldHtml(label || name), href); };
     if (d.origin) {
-      const o = d.origin, mark = marker(o, viewer), name = U.originName(o, d);
-      if (viewer === 'public' && (o.visibility === 'owner' || o.public === 'owner' || o.hidden)) ref('来源', mark);
-      else if (name || o.href || o.query) ref('来源', say(name || o.query || '打开来源'), o.href, [name && o.query && say(o.query), mark].filter(Boolean).join(' · '));
+      const source = U.itemOrigin(d, viewer), query = viewer === 'public' && U.privateField(d.origin) ? '' : d.origin.query;
+      if (source.href && source.mark) {
+        const link = title => `<a href="${esc(route(source.href))}">${title} ›</a>`;
+        ref('来源', U.itemOriginHtml({ ...source, title: source.title || '打开来源' }, link), '', query && say(query));
+      } else if (source.title || source.model || source.href || query) {
+        ref('来源', U.itemOriginHtml(source) || say(query || '打开来源'), source.href, (source.title || source.model) && query && say(query));
+      }
     }
     if (d.project && typeof d.project === 'object') ref('所属项目', say(d.project));
     else if (d.project && d.origin?.href !== `/live/project/?id=${encodeURIComponent(d.project)}`) { if (typeof d.project_name === 'string' && d.project_name) add('所属项目', `/live/project/?id=${encodeURIComponent(d.project)}`, d.project_name); else if (d.project_name && typeof d.project_name === 'object') ref('所属项目', say(d.project_name)); }

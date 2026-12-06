@@ -359,10 +359,12 @@
             // 访客能看到这张卡就能进，那页里只给本人看的照那页原来的权限
             const href = closedHref({ ...d, id: btn.dataset.detail });
             const openLink = href ? `<a class="more item-open" href="${esc(href)}">看这件的详情 ›</a>` : '';
-            U.html(target, (d.detail_text ? `<p class="row__line" style="white-space: pre-line">${U.fieldHtml(d.detail_text, { kind: viewer })}</p>` : '') + (Array.isArray(d.questions) ? d.questions : []).map(q => `<p class="row__line" style="white-space: pre-line">${U.fieldHtml(U.capText(q.text && typeof q.text === 'object' ? q.text : q, Infinity), { kind: viewer })} </p><div class="item-options">${optionActions(d, q)}</div>`).join('') + (Array.isArray(d.history) ? d.history : []).filter(h => !ledgerOnly(h)).map(h => `<p class="row__sub">${U.date(h.occurred_at || h.at)} ${U.time(h.occurred_at || h.at)} · ${U.fieldHtml(h.text, { kind: viewer })}</p>`).join('') + (d.origin?.href ? `<a class="more" href="${esc(route(d.origin.href))}">${U.fieldHtml(U.originName(d.origin, d) || '打开来源', { name: '来源', place: 'label', kind: viewer })} ›</a>` : ''));
+            const source = U.itemOrigin(d, viewer);
+            const sourceLine = source.href ? U.itemOriginHtml({ ...source, title: source.title || '打开来源' }, title => `<a class="more" href="${esc(route(source.href))}">${title} ›</a>`) : U.itemOriginHtml(source);
+            U.html(target, (d.detail_text ? `<p class="row__line" style="white-space: pre-line">${U.fieldHtml(d.detail_text, { kind: viewer })}</p>` : '') + (Array.isArray(d.questions) ? d.questions : []).map(q => `<p class="row__line" style="white-space: pre-line">${U.fieldHtml(U.capText(q.text && typeof q.text === 'object' ? q.text : q, Infinity), { kind: viewer })} </p><div class="item-options">${optionActions(d, q)}</div>`).join('') + (Array.isArray(d.history) ? d.history : []).filter(h => !ledgerOnly(h)).map(h => `<p class="row__sub">${U.date(h.occurred_at || h.at)} ${U.time(h.occurred_at || h.at)} · ${U.fieldHtml(h.text, { kind: viewer })}</p>`).join(''));
             reading.done(); resolve(true);
             if (d.rewrite === 'pending' && itemText(d) != null && itemText(d) !== '') target.insertAdjacentHTML('afterbegin', `<p class="row__line">${U.fieldHtml(U.itemTitleField(d), { kind: viewer })}${d.at ? ` · ${U.date(d.at)} ${U.time(d.at)}` : ''}</p>`);
-            if (d.origin && !d.origin.href && U.originName(d.origin, d)) target.insertAdjacentHTML('beforeend', `<p class="row__sub">来源：${U.fieldHtml({ ...d.origin, text: U.originName(d.origin, d) }, { kind: viewer })}</p>`);
+            if (sourceLine) target.insertAdjacentHTML('beforeend', `<p class="row__sub">${source.href ? '' : '来源：'}${sourceLine}</p>`);
             if (!row.querySelector('.item-source')) target.insertAdjacentHTML('beforeend', runSource(d));
             if (d.closed) target.insertAdjacentHTML('beforeend', `<p class="row__sub">${U.fieldHtml(closedText(d), { kind: viewer })} · ${U.date(d.closed.at)} ${U.time(d.closed.at)}</p>${d.closed.to ? `<a class="more" href="${esc(route('/live/item/?id=' + encodeURIComponent(d.closed.to)))}">看并入的事 ›</a>` : ''}`);
             target.insertAdjacentHTML('beforeend', openLink);
@@ -556,7 +558,7 @@
     const mobile = it.mobile && typeof it.mobile === 'object' ? it.mobile : ({ phone: '手机能办', computer: '要在电脑上办', in_person: '要本人到场' })[it.mobile];
     const endedAt = it.closed?.at;
     const endedLabel = endedAt ? [U.date(endedAt), U.time(endedAt)].filter(Boolean).join(' ') : it._landed && '时刻还没确认';
-    const sub = closed ? [...(sameStart(closing, closedText(it)) || it.closed?.kind === 'expired' && expiredText.test(sp(closing)) ? [closing] : [closedText(it), closing]), endedLabel, it.repeats > 1 && `同一件事关过 ${it.repeats} 次`] : [U.capText(it.now, 60, true), it.kind !== 'know' && mobile, it.kind !== 'know' && it.minutes != null ? `约 ${sp(it.minutes)} 分钟` : '', itemAge(it) || (it.kind === 'know' ? U.ago(it.episode_at || it.born, displayClock()) : waited(it)), deadline, U.originName(it.origin, it) && U.capText(U.originName(it.origin, it), Infinity, true)];
+    const sub = closed ? [...(sameStart(closing, closedText(it)) || it.closed?.kind === 'expired' && expiredText.test(sp(closing)) ? [closing] : [closedText(it), closing]), endedLabel, it.repeats > 1 && `同一件事关过 ${it.repeats} 次`] : [U.capText(it.now, 60, true), it.kind !== 'know' && mobile, it.kind !== 'know' && it.minutes != null ? `约 ${sp(it.minutes)} 分钟` : '', itemAge(it) || (it.kind === 'know' ? U.ago(it.episode_at || it.born, displayClock()) : waited(it)), deadline];
     if (closed && KIND[it.kind]) sub.unshift('原分类：' + (addressed(KIND[it.kind], viewer)));
     // 标题和来源整句显示，放不下就换行，不按字数截成“…”（M760，同 M690：字数上限是给写的人的，不是显示时省略）
     const titleField = U.fieldHtml(field, { name: closed ? '已关闭事项' : '待办事项', place: 'title', kind: viewer });
@@ -571,12 +573,13 @@
       : href ? `<a class="row__title" href="${esc(href)}">${titleText}</a>` : !closed && it.detail
       ? `<button class="row__title detail-toggle" type="button" data-detail="${esc(it.id)}">${wrapItemWords(detailTitle(titleText))}</button>`
       : `<span class="row__title">${closed ? titleText : wrapItemWords(titleText)}</span>`;
+    const sourceText = closed ? '' : U.itemOriginHtml(U.itemOrigin(it, viewer));
     const subtitle = sub.filter(s => s && !(/正在换说法|仅本人可见/.test(sp(s)) && sp(s) === itemText(it)) && !(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读/.test(sp(s)))).map((s, i, all) => {
       let html = U.itemTextUnits(U.fieldHtml(s, { kind: viewer }));
       if (s === closing) html = html.replace(/(?:自动任务页|跟进(?=[。<]|$))(?![^<]*>)/g, '<span class="live-unit">$&</span>');
-      if (i < all.length - 1) html = html.replace(/。((?:<\/[a-z]+>)*)$/, '$1');
+      if (i < all.length - 1 || sourceText) html = html.replace(/。((?:<\/[a-z]+>)*)$/, '$1');
       return `<span class="item-bit${s === deadline || /^(?:已等|约 |挂了 |\d\d-\d\d|同一件事关过 )/.test(sp(s)) ? ' item-keep' : ''}">${closed ? html : wrapItemWords(html)}</span>`;
-    }).join('');   // 后面还接“ · ”的一段，句尾“。”去掉，不写成“到了。 · 约 2 分钟”（r83 返修第三轮）
+    }).join('') + (sourceText ? `<span class="item-bit">${wrapItemWords(sourceText)}</span>` : '');   // 后面还接“ · ”的一段，句尾“。”去掉，不写成“到了。 · 约 2 分钟”（r83 返修第三轮）
     // M225：卡片只报自己的记录时刻；整组采集时刻（stale_text/gap）已在页头说过，不再逐卡重复。
     const { lamp, note } = U.status({ ...it, source_at: itemRecordedAt(it), stale_text: null, gap: null, level: it.light }, { small: true });
     const detail = shared && (note === shared || note.startsWith(`${shared} · `)) ? note.slice(shared.length + 3) : note;

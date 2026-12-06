@@ -753,11 +753,8 @@
     if (it.kind === 'know') sub = [elapsed(it.episode_at || it.born)];
     if (it.rewrite === 'pending' && it.at) sub.push(`${U.date(it.at)} ${U.time(it.at)}`);
     // 标题和来源整句显示，放不下就换行，不按字数截成“…”（M760）
-    const originName = U.originName(it.origin, it);
-    if (originName) {
-      const originTag = U.visitorLabel(it.origin, ['$', 'name', 'label', 'text', 'title'], '事项来源', viewer);
-      sub.push(U.capText(originName, Infinity, true) + (originTag ? ` <span class="head__rewrite">${originTag}</span>` : ''));
-    }
+    const origin = U.itemOrigin(it, viewer);
+    sub.push(U.itemOriginHtml({ ...origin, mark: origin.mark ? `<span class="head__rewrite">${origin.mark}</span>` : '' }));
     const description = viewer === 'public' && it.visibility === 'owner' ? '' : wrapPhrases(sub.filter(Boolean).map((text, i, parts) =>
       i < parts.length - 1 ? String(text).replace(/。((?:<\/[a-z]+>)*)$/, '$1') : String(text)));
     const fresh = seen.isNew(it.episode_at || it.born, at) ? tags([['新', 'tag--new']]) : '';
