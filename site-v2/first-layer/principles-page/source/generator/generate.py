@@ -61,7 +61,7 @@ def add_viz(article, output):
             plate = (f'<div class="viz__plate"><img src="{escape(item["file"])}" alt="{escape(item["alt"])}" '
                      f'width="{w}" height="{h}" loading="lazy" decoding="async"></div>')
         else:
-            # 示意图各是一个文件，组装时和别的图一样改成 OSS 地址；viz.js 滑到附近才取回来内联进衬底，
+            # 示意图各是一个文件，组装时改成 OSS 地址；viz.js 取到后内联进衬底，
             # 图里的字照样用页面字体、受 viz.css 管，动效也够得着。衬底按 viewBox 先占好位，图到了页面不跳。
             w, h = re.search(r'viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"', source.read_text(encoding="utf-8")).groups()
             plate = f'<div class="viz__plate" data-src="{escape(item["file"])}" style="aspect-ratio:{w}/{h}"></div>'
