@@ -370,6 +370,8 @@
     return d?.total === 0 && !d.items?.length && d.coverage?.complete !== true &&
       (d.coverage?.complete === false || isStale(d) || d.q === 'partial' || d.q === 'unknown');
   }
+  const confirmedZero = d => !recordAt && d.total === 0 && d.items?.length === 0 && d.next == null &&
+    !d.hidden && !d.read_error && !d.lower_bound && !d.at_least && !d.isPartial && !uncertainEmpty(d);
   function drawRecords(d, append = false) {
     if (!d) {
       items = []; next = null; recordTotal = recordSource = null; groupPrivate = false;
@@ -392,7 +394,7 @@
     if (knowledgeBlock) recordTotal = knowledgeCount(items[0]) ?? (Number.isFinite(d.total) && d.total > 0 ? d.total : items.length || null);
     if (knowledgeBlock) drawRecordTitle();
     groupPrivate = recordViewer === 'public' && (privateRow(d) || knowledgeBlock);
-    $('record-body').hidden = groupPrivate;
+    $('record-body').hidden = groupPrivate || confirmedZero(d);
     if (groupPrivate) {
       book.set([]);
       drawRecordNote(d);
@@ -510,6 +512,13 @@
       return;
     }
     const note = d.note && text(d.note);
+    if (confirmedZero(d)) {
+      const cutoff = [d.text, d.gap, d.note].map(value => U.fieldText(value, recordViewer))
+        .find(value => value.startsWith('最近一次记录于') && U.isCutoffNote(value));
+      const at = cutoff ? '' : U.archiveStamp(sourceTime(d));
+      U.html($('record-note'), text(['现在 0 项', cutoff || (at && `最近一次记录于 ${at}`)].filter(Boolean).join(' · ')));
+      return;
+    }
     const reading = pageDwell && note ? note.replace('否则算未知。', '否则算<span class="live-unit">未知。</span>') : note;
     U.html($('record-note'), [reading, ...extra].filter(Boolean).join(wechatArchive ? '<br>' : ' · '));
   }
