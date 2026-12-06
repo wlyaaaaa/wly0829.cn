@@ -3,6 +3,9 @@
 .pill.pill--text {padding:.55rem .9rem;border:1px solid var(--link);border-radius:999px;background:var(--paper);color:var(--p);font:700 1rem/1.25 PageSans,sans-serif;white-space:nowrap}
 .pill--art {position:relative;min-height:1.5rem}
 .pill--art > img {position:absolute;inset:0;height:100%;object-fit:contain}
+/* 画下纸条按牌高排；有原图比例时，让比例定宽。未读到比例的备用字牌沿用原宽。 */
+.picture.buttons-below > .picture-actions > .pill--art {height:var(--paper-plaque-height,3.875rem)}
+.picture.buttons-below > .picture-actions > .pill--art[style*="aspect-ratio"] {width:auto}
 :is(.pill--art, .more.art) > :is(.button-label, .more-label) {
   position:absolute;inset:0;display:grid;place-items:center;padding:.08rem .25rem;
   border:1px solid var(--line);border-radius:.55rem;background:var(--paper);color:var(--ink);
