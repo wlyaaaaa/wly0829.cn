@@ -284,6 +284,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-04",
+      "buttonsBelow": true,
       "title": "画面踩着念到的那个字",
       "image": "assets/总览-04-v3.webp",
       "width": 1774,
@@ -326,6 +327,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-06",
+      "buttonsBelow": true,
       "title": "说过一次的毛病以后都替我查",
       "image": "assets/总览-06-v1.webp",
       "width": 1983,
@@ -345,6 +347,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-07",
+      "buttonsBelow": true,
       "title": "网页一帧一帧拍成片",
       "image": "assets/总览-07-v1.webp",
       "width": 1983,
@@ -963,6 +966,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "网页拍成片-04",
+      "buttonsBelow": true,
       "title": "声音也是代码算的，和画面同一把尺",
       "image": "assets/网页拍成片-04-v2.webp",
       "width": 1774,
@@ -1016,6 +1020,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "网页拍成片-07",
+      "buttonsBelow": true,
       "title": "拍两次，逐格比出一样不一样",
       "image": "assets/网页拍成片-07-v2.webp",
       "width": 1983,
@@ -1077,6 +1082,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "图文动画-02",
+      "buttonsBelow": true,
       "title": "字一个都不早",
       "image": "assets/图文动画-02-v2.webp",
       "width": 1774,
@@ -1182,6 +1188,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "图文动画-08",
+      "buttonAreas": {"去〔纪实镜头〕": [26.1, 2.9, 42]},
       "title": "它还管哪些事",
       "image": "assets/图文动画-08-v4.webp",
       "width": 1774,

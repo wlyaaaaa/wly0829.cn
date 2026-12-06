@@ -2309,6 +2309,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "design-with-owner-07",
+      "buttonArea": [4, 1.8, 42],
       "title": "两家问法的毛病正好相反",
       "image": "assets/先问再做-07-v2.webp",
       "width": 1983,
