@@ -756,6 +756,7 @@ def publish(args):
         receipt['oss_retention'] = {'status': 'skipped_by_request' if getattr(args, 'skip_retention', False) else 'pending_publication',
             'deleted_objects': 0, 'deleted_bytes': 0, 'rollback_ref': source.get('rollback_ref'),
             'command': ['python', '-B', '-X', 'utf8', 'site-astro/tools/publish_site.py', '--retention-only', str(output)]}
+        pin_path, planned_pin, _ = step('plan_pin', lambda: retention.plan_pin(preparation))
         if args.dry_run:
             check_input_proofs(args.dist, source, previous, build, source_commit, enforce_drift=batch is None)
             local_parent = getattr(args, 'previous_site_dist', None)
@@ -765,7 +766,6 @@ def publish(args):
                     artifact_commit(args.dist, plan, output, source_commit, local_parent))
             receipt['status'] = 'dry_run'
             return receipt
-        pin_path, planned_pin, _ = retention.plan_pin(preparation)
         receipt['oss_retention_pin'] = {'path': str(pin_path), 'plan_sha256': planned_pin['plan_sha256'],
             'registered_at_beijing': oss.stamp(), 'storage': 'plan_snapshot in shared Git pin'}
         oss.write(output/'publish-receipt.json', receipt)

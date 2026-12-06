@@ -26,6 +26,7 @@ BUCKET = 'wly0829-img-media-shanghai'
 BASE = oss_origins.configured_base()
 LOCK = r'E:\.agents\tools\Invoke-ShortLock.ps1'
 GENERATED_KEY = re.compile(r'releases/[0-9a-f]{64}/.+')
+UNMANAGED_REFERENCE_KEYS = {'_v.gif', 'live/v1/fallback.json', 'live/v1/visitor-content/index.json'}
 
 
 def command(*args, timeout=None):
@@ -205,8 +206,8 @@ def plan_pin(preparation):
     # Pin the index and each fallback body by its planned key, just like other assets.
     objects = {row['key']: {'bytes': row['bytes'], 'sha256': row['sha256']} for row in plan['objects'].values()}
     for key in plan.get('reference_keys', []):
-        # The permanent no-store visitor pixel is not a generated release object.
-        if key == '_v.gif': continue
+        # The visitor pixel and PCConfig's mutable read endpoints are not release objects.
+        if key in UNMANAGED_REFERENCE_KEYS: continue
         objects.setdefault(key, {})
     if not objects or any(not key.startswith('releases/') for key in objects):
         raise ValueError('Invalid website object keys')
