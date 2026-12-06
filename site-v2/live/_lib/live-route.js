@@ -35,7 +35,7 @@
   const batches = new Map(Object.entries(savedCounts || {}).map(([key, shown]) => [key, { shown }]));
   const batchCounts = () => Object.fromEntries([...batches].map(([key, b]) => [key, b.shown]));
   const on = (key, fn) => redraw.set(key, fn);
-  const again = key => { const fn = redraw.get(key); if (fn) fn(); };
+  const again = (key, act) => redraw.get(key)?.(act);
 
   // —— 航线 ——
   function stop(s, i, current) {
@@ -53,14 +53,14 @@
   const lineLess = () => '';
 
   // —— 分批看：先露 first 条，看全部后每批 step 条 ——
-  function batch(key, total, { first = 5, step = 20, unit = '个', what = '' } = {}) {
+  function batch(key, total, { first = 5, step = 20, unit = '个', what = '', earlier = false, count = total } = {}) {
     const b = batches.get(key) || { shown: 0 };
     Object.assign(b, { first, step });
     batches.set(key, b);
-    const cut = Math.min(total, b.shown || first), shown = total - cut <= 1 ? total : cut, left = total - shown, btns = [];
-    if (left > 0) btns.push(b.shown
-      ? `<button type="button" class="route-more" data-route-act="more" data-route-key="${esc(key)}">再看 ${Math.min(step, left)} ${unit}<span class="route-more__left">还有 ${left} ${unit}</span>${ico('chev')}</button>`
-      : `<button type="button" class="route-more" data-route-act="more" data-route-key="${esc(key)}">看全部 ${total} ${unit}${what}${ico('arrow')}</button>`);
+    const cut = Math.min(total, b.shown || first), shown = total - cut <= 1 ? total : cut, left = count == null ? 0 : count - shown, btns = [];
+    if (total > shown || earlier) btns.push(b.shown
+      ? `<button type="button" class="route-more" data-route-act="more" data-route-key="${esc(key)}">${left > 0 ? `再看 ${Math.min(step, left)} ${unit}<span class="route-more__left">还有 ${left} ${unit}</span>` : '再看一些'}${ico('chev')}</button>`
+      : `<button type="button" class="route-more" data-route-act="more" data-route-key="${esc(key)}">看全部${count == null ? '' : ` ${count} ${unit}`}${what}${ico('arrow')}</button>`);
     if (b.shown) btns.push(`<button type="button" class="route-more route-more--quiet" data-route-act="less" data-route-key="${esc(key)}">收起</button>`);
     return { shown, html: btns.join(''), open: !!b.shown };
   }
@@ -109,7 +109,7 @@
     if (act === 'more') grow(key);
     if (act === 'less') window.LiveUI.anchorFold(b, () => { batches.get(key).shown = 0; again(key); }, () =>
       [...document.querySelectorAll('[data-route-act="more"]')].find(button => button.dataset.routeKey === key));
-    else again(key);
+    else again(key, act);
     reclip();
   });
 
