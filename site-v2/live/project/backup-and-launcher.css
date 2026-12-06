@@ -71,11 +71,11 @@
 #config .b2-foot { margin-top: auto; }
 .b2-growth-window > span { white-space: nowrap; }
 #growth .b2-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.b2-bar { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr) 8em; align-items: center; gap: 9px; margin-block: 6px; }
+.b2-bar { display: grid; grid-template-columns: max-content 5.5em minmax(0, 1fr) 8em; align-items: center; gap: 9px; margin-block: 6px; }
 .b2-bar__track { position: relative; min-height: 17px; background: rgba(102, 119, 130, .16); border-radius: 5px; overflow: hidden; }
 .b2-bar > small { color: var(--ink); text-align: right; white-space: nowrap; }
-.b2-bar__track > span { position: absolute; inset: 0 0 0 auto; background: rgba(102, 119, 130, .39); }
-.b2-bar__track > .is-new { background: #00a650; }
+.b2-bar__track > span { position: absolute; inset: 0 auto 0 0; background: #667782; }
+.b2-bar__track > .is-current { background: #00a650; }
 .b2-module-number { font-size: clamp(25px, 3.2vw, 43px); color: #08773e; line-height: 1; }
 .b2-file-meter { display: flex; align-items: center; gap: 8px; }
 .b2-file-meter progress { flex: 1; height: 8px; appearance: none; border: 0; border-radius: 8px; overflow: hidden; accent-color: #00a650; background: #ead7a5; min-width: 0; }
