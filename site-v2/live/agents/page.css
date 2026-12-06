@@ -264,9 +264,8 @@
 .ag-hseg:hover { opacity: .82; }
 #skills-used .ag-hseg.is-lower { position: relative; background: var(--fill); }
 #skills-used .ag-hseg.is-lower::after {
-  content: ""; position: absolute; inset: 0 0 0 auto; width: min(10px, 40%); box-sizing: border-box;
-  background: color-mix(in srgb, var(--fill) 18%, #fff);
-  border: 1.5px dashed var(--fill); border-left: 0; pointer-events: none;
+  content: ""; position: absolute; inset: 0 0 0 auto; width: min(10px, 40%); pointer-events: none;
+  background: repeating-linear-gradient(135deg, transparent 0 3px, rgb(255 255 255 / .22) 3px 5px);
 }
 .ag-hseg.is-dim { opacity: .14; }
 .ag-hrow__num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
