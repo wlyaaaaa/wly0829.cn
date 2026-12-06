@@ -242,8 +242,8 @@
     Promise.all([loadedRelease, releaseId()]).then(([was, now]) => { if (was && now && was !== now) reloadPage(); });
   }
   let mainResource = null, pageFailSince = 0;
-  // 翻页取的一批（带 cursor）只管它自己那一处：读不到不算整页连不上，也不当本页主数据（M553）
-  const paged = e => new URLSearchParams(e.query).has('cursor');
+  // 翻页只管它自己那一处：读不到不算整页连不上，也不当本页主数据（M553）
+  const paged = e => new URLSearchParams(e.query).has('cursor') || e.resource.startsWith('chats/') && new URLSearchParams(e.query).has('before');
   const GENERATION = 'X-Live-Visitor-Content-Generation';
   function firstPageGeneration(e) {
     const query = new URLSearchParams(e.query);
