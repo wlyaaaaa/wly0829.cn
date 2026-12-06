@@ -1630,6 +1630,32 @@ def build_snapshot_images(images, editor):
     page.write_text(source.replace('id="project-preview">{}', 'id="project-preview">' + table, 1), encoding='utf-8')
 
 
+def compress_snapshot_images(images):
+    if not images:
+        return
+    page = SITE / 'live/project/index.html'
+    text = page.read_text(encoding='utf-8')
+    for address, _ in images.values():
+        original = SITE / address.lstrip('/')
+        if original.suffix not in {'.png', '.jpg', '.jpeg', '.webp', '.avif'}:
+            continue
+        size = original.stat().st_size
+        with Image.open(original) as photo:
+            if getattr(photo, 'is_animated', False):
+                continue
+            image = ImageOps.exif_transpose(photo)
+            pixels = image.convert('RGBA' if image.has_transparency_data else 'RGB')
+            data = encode_interface_thumb(pixels, image.size, size * 4 // 5)
+        if len(data) >= size:
+            continue
+        webp = original.with_suffix('.webp')
+        webp.write_bytes(data)
+        if webp != original:
+            original.unlink()
+            text = text.replace(json.dumps(address), json.dumps('/' + webp.relative_to(SITE).as_posix()))
+    page.write_text(text, encoding='utf-8')
+
+
 def build_live(previews, editor):
     source = S / 'live'
     if source.is_dir():
@@ -1694,6 +1720,7 @@ def assemble(rule_pages, previews, editor):
     print(f'项目里的网页 {n_html} 张换上了真页眉')
     compression = runpy.run_path(str(HERE / '压图.py'))
     step(compression['optimize'], SITE, (), CACHE / 'compressed')
+    step(compress_snapshot_images, previews)
     step(build_interface_thumbnails)
     step(finish_page_heads)
 
