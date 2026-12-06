@@ -677,6 +677,7 @@
       if (m.failed === 'page') m.failed = null; else m.shown += APP_STEP;
       draw(); appFill(btn.dataset.appMore);
     });
+    const paintedRanks = new Map();
     const draw = () => {
       const entries = APPS.map(([k]) => [k, programRows(k)]), empty = !entries.some(([k, rows]) => rows.length || earlyRank(k).length);
       el.querySelector('.grp-trio').hidden = empty; end.hidden = !empty || !computer; U.html(end, esc(unread()));
@@ -686,7 +687,13 @@
         const at = rows[0]?.at;
         const shared = rows.length > 1 && at && rows.every(row => Date.parse(row.at) === Date.parse(at)) ? sampleNote(at) : '';
         el.querySelector(`[data-sample="${k}"]`).textContent = shared ? ` · ${shared}` : '';
-        ranks[k].set(rows.length ? shared ? rows.map(a => ({ ...a, sub: a.gap })) : rows : null);
+        const shown = rows.length ? shared ? rows.map(a => ({ ...a, sub: a.gap })) : rows : null;
+        // 其他组的曲线每次到数会重排分组，排行没变化时不用再量一遍行的位置。
+        const key = JSON.stringify([netViewer, offline(), shown ?? appGap(k)]);
+        if (paintedRanks.get(k) !== key) {
+          paintedRanks.set(k, key);
+          ranks[k].set(shown);
+        }
         const btn = el.querySelector(`[data-app-more="${k}"]`), state = appMoreButton(k);
         btn.hidden = state.hidden || offline(); btn.disabled = state.waiting; if (state.waiting) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy'); U.html(btn, state.text);
       }
@@ -1458,11 +1465,13 @@
     const body = hero.querySelector('.card__body');
     const left = narrow ? frame.left + 12 : body.getBoundingClientRect().right - parseFloat(getComputedStyle(body).paddingRight) + 16;
     const right = (narrow ? frame.right : hero.querySelector('.card__glass').getBoundingClientRect().right) - 12;
-    for (const tag of part('tags').querySelectorAll('.mach__tag:not([hidden])')) {
-      const r = tag.getBoundingClientRect();
+    const tags = [...part('tags').querySelectorAll('.mach__tag:not([hidden])')];
+    const rects = tags.map(tag => tag.getBoundingClientRect());
+    tags.forEach((tag, i) => {
+      const r = rects[i];
       const shift = narrow ? Math.max(left - r.left, Math.min(0, right - r.right)) : Math.max(0, Math.min(left - r.left, right - r.right));
       if (r.width && shift) tag.style.left = `calc(${tag.style.left} + ${shift.toFixed(1)}px)`;
-    }
+    });
   }
 
   const PC = { main: 'main', secondary: 'sub', secondary_laptop: 'sub' };   // 连接电脑页上的哪一台
@@ -1729,66 +1738,74 @@
   refresh();
   const responsiveness = window.ComputerResponsiveness?.mount($('responsiveness'));
   U.connection({ conn: { stage: 'loading' } }, '电脑读数');
+  const paintMain = (raw, meta) => {
+    netViewer = meta.viewer?.kind || 'public';
+    addressKind = meta.addressKind || netViewer;
+    const previousGroups = activeGroups().map(g => g.group).join('\n');
+    mainComputer = raw;
+    computerVisitorAt = meta.visitorAt;
+    savedComputerAt = meta.source === 'fallback' ? meta.at : null;
+    computer = applyHardware(raw);
+    watchStream(raw);
+    responsiveness?.(raw?.responsiveness, netViewer);
+    if (stabilityWatch && stabilityWatch !== true) watchDisplayRecovery(raw?.display_recovery?.href);
+    gfState();
+    renderStability();
+    if (raw && !raw.devices?.length && !devicesWatch) devicesWatch = window.Live.watch('home', null, {
+      data(d, meta) { homeDevices = d?.computer?.devices || []; homeDevicesAt = meta.visitorAt; renderDevices(computer || {}); },
+    });
+    const d = computer || {};
+    grafana = d.grafana || null;
+    at = meta.at;
+    if (first && raw && meta.source === 'fallback' && readSavedCharts()) {
+      // 已有的读数先出一帧，再铺整页曲线；不等各图重读。
+      savedChartFrame = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        savedChartFrame = false;
+        if (!readSavedCharts()) return;
+        paintCharts(false, true);
+        refresh();
+        renderTags();
+      }));
+    }
+    requestAnimationFrame(() => { if (!scrollY && stabilityHost.getBoundingClientRect().top < innerHeight) startStability?.(); });
+    if (previousGroups !== activeGroups().map(g => g.group).join('\n')) watchCharts();
+    else {
+      if (charts) paintCharts(false);
+      refresh();
+    }
+    renderHero(d);
+    if (computer) drawExits();
+    if (raw) {
+      Light.tone(hero, tone(raw));
+      heroRead.done();
+      if (first) showAnchor();
+      first = false;
+    }
+    requestAnimationFrame(lightUp);
+  };
+  // Live 同一回包会先通知正文再通知状态。等状态到这一回调，两者一起画一次。
+  let mainChanged = false;
   window.Live.watch('computer', null, {
     phase(state) {
       if (state.data != null || mainRevoked) return;
       heroRead.set(state.offline ? { phase: 'wait' } : state);
       if (!stateDone && (state.phase === 'none' || state.phase === 'gone')) { stateDone = true; refresh(); }
     },
-    data: (raw, meta) => keepWeavePosition(() => {
-      netViewer = meta.viewer?.kind || 'public';
-      addressKind = meta.addressKind || netViewer;
-      const previousGroups = activeGroups().map(g => g.group).join('\n');
-      mainComputer = raw;
-      computerVisitorAt = meta.visitorAt;
-      savedComputerAt = meta.source === 'fallback' ? meta.at : null;
-      mainRevoked = !offline() && publicationRevoked(meta);
-      computer = applyHardware(raw);
-      watchStream(raw);
-      responsiveness?.(raw?.responsiveness, netViewer);
-      if (stabilityWatch && stabilityWatch !== true) watchDisplayRecovery(raw?.display_recovery?.href);
-      renderStability();
-      if (raw && !raw.devices?.length && !devicesWatch) devicesWatch = window.Live.watch('home', null, {
-        data(d, meta) { homeDevices = d?.computer?.devices || []; homeDevicesAt = meta.visitorAt; renderDevices(computer || {}); },
-      });
-      const d = computer || {};
-      grafana = d.grafana || null;
-      at = meta.at;
-      if (first && raw && meta.source === 'fallback' && readSavedCharts()) {
-        // 已有的读数先出一帧，再铺整页曲线；不等各图重读。
-        savedChartFrame = true;
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          savedChartFrame = false;
-          if (!readSavedCharts()) return;
-          paintCharts(false, true);
-          refresh();
-          renderTags();
-        }));
-      }
-      renderHero(d);
-      requestAnimationFrame(() => { if (!scrollY && stabilityHost.getBoundingClientRect().top < innerHeight) startStability?.(); });
-      if (previousGroups !== activeGroups().map(g => g.group).join('\n')) watchCharts();
-      else {
-        if (charts) paintCharts(false);
-        refresh();
-      }
-      gfState();
-      if (raw) {
-        Light.tone(hero, tone(raw));
-        heroRead.done();
-        if (first) showAnchor();
-        first = false;
-      }
-      requestAnimationFrame(lightUp);
-    }),
+    data() { mainChanged = true; },
     link: state => keepWeavePosition(() => {
+      const hasNewMain = mainChanged;
+      mainChanged = false;
       lastState = state;
       U.connection(state, '电脑读数');
       const wasRevoked = mainRevoked;
       mainRevoked = !state.offline && !state.publicPaused && publicationRevoked(state.meta);
-      gfState();
-      if (computer) { refresh(); renderHero(computer); renderStability(); drawExits(); }
-      else if (state.phase === 'gone') { paintWeave(charts); refresh(); }
+      if (hasNewMain) paintMain(state.data, state.meta);
+      else {
+        gfState();
+        if (computer) { refresh(); renderHero(computer); renderStability(); drawExits(); }
+        else if (state.phase === 'gone') { paintWeave(charts); refresh(); }
+      }
       bar?.set(state);
       Light.offline(state.offline);
       if (state.data == null && state.phase === 'none') {
