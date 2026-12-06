@@ -615,12 +615,24 @@
   // “来源码 · 型号”这样拼起来的逐段看：认得的来源码换成人话，是项目编号的换成项目名，认不出的、夹着内部编号的那段不写。
   const ORIGIN_NAMES = { 'news-quickcheck': '资讯查询', 'owner-intake': '新消息登记', 'report-page': '汇报页' };
   const internalCode = s => /^[\w.-]+$/u.test(s) && (/[-_]/.test(s) || /^[a-z0-9.]+$/.test(s)) && !/^(?:low|medium|high|xhigh|ultra|max)$/.test(s) || /\b[a-z][a-z0-9]*(?:-[a-z0-9]+){2,}\b/.test(s);
-  function originName(origin, item) {
-    const name = origin?.label || origin?.text || origin?.name;
-    if (!name || typeof name !== 'string') return name || '';
-    return name.split(' · ').map(s => s.trim()).filter(Boolean).map(s => Object.hasOwn(ORIGIN_NAMES, s) ? ORIGIN_NAMES[s]
+  function itemOrigin(item, kind) {
+    const o = item.origin || {}, publicView = kind === 'public', whole = privateField(o);
+    const plain = v => capText(fieldText(v, kind), Infinity, true);
+    const keys = ['$', 'title', 'label', 'text', 'name'];
+    const subject = whole ? plain(o.hidden_what) || '事项来源' : '来源对话标题';
+    const model = publicView && (whole || visitorFieldKind(o, 'model') === 'hidden') ? '' : fieldText(o.model, kind).trim();
+    const label = plain(o.label), restricted = publicView && (whole || privateField(o.title) ||
+      visitorFieldKind(o, keys) === 'hidden' || label.endsWith('仅本人可见'));
+    const legacy = plain(o.text || o.name).split(' · ').map(s => s.trim()).filter(s => s && s !== model).map(s => Object.hasOwn(ORIGIN_NAMES, s) ? ORIGIN_NAMES[s]
       : s === item?.project && typeof item?.project_name === 'string' ? item.project_name : internalCode(s) ? '' : s).filter(Boolean).join(' · ');
+    const name = restricted ? label.endsWith('仅本人可见') ? label : subject + '仅本人可见' : plain(o.title) || label || legacy;
+    const title = model && name.endsWith(' · ' + model) ? name.slice(0, -model.length - 3) : name;
+    const mark = restricted ? '' : visitorLabel(o, keys, subject, kind) || (whole ? visitorHiddenTag(subject, '', kind) : '');
+    const href = publicView && (whole || visitorFieldKind(o, ['$', 'href']) === 'hidden') ? '' : o.href;
+    return { title: esc(title), model: model === title ? '' : esc(model), mark, href };
   }
+  const itemOriginHtml = ({ title, model, mark }, link = s => s) =>
+    [title && link(title) + (mark ? ' ' + mark : ''), model].filter(Boolean).join('&nbsp;· ');
   function fieldText(value, kind = viewer) {
     if (typeof value === 'number' && !Number.isFinite(value)) return '';
     if (value && typeof value === 'object') {
@@ -2480,5 +2492,5 @@
     const tail = run.slice(negated < 0 ? last : Math.min(last, negated));
     return html.slice(0, -tail.length) + unit(tail);
   }
-  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, originName, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();
