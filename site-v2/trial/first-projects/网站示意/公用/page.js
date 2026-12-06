@@ -87,7 +87,7 @@ data.forEach((item,index) => {
   const title = escapeHtml(item.title);
   const fallbackTitle = index === 0 && item.title === '封面' ? escapeHtml(coverTitle) : title;
   if (figure !== firstPicture) {
-    figure.innerHTML = `<img ${index ? 'data-src' : 'src'}="${item.image}" data-cover-pending width="${item.width}" height="${item.height}" alt="${title}" ${index ? 'loading="lazy"' : 'fetchpriority="high"'}><h2 class="picture-title-fallback">${fallbackTitle}</h2>`;
+    figure.innerHTML = `<img ${index ? 'data-picture-src' : 'src'}="${item.image}" data-cover-pending width="${item.width}" height="${item.height}" alt="${title}" ${index ? '' : 'fetchpriority="high"'}><h2 class="picture-title-fallback">${fallbackTitle}</h2>`;
     const image = figure.firstElementChild;
     if (image.naturalWidth) image.removeAttribute('data-cover-pending');
     else image.addEventListener('load', () => image.removeAttribute('data-cover-pending'), { once: true });
@@ -139,6 +139,36 @@ if (location.hash) {
     target.scrollIntoView({block:'start',behavior:'instant'});
   }
 }
+const pictureImages = [...pictures.querySelectorAll(':scope > .picture > img')];
+let pictureFrame, moved = scrollY > 0;
+function queuePictureLoads() {
+  if (pictureFrame) return;
+  pictureFrame = requestAnimationFrame(() => {
+    pictureFrame = 0;
+    const rows = pictureImages.map(img => [img, img.getBoundingClientRect()]);
+    const load = (img, priority) => {
+      if (!img.dataset.pictureSrc) return;
+      img.fetchPriority = priority;
+      img.src = img.dataset.pictureSrc;
+      delete img.dataset.pictureSrc;
+    };
+    const visible = ({top, bottom}) => bottom > 0 && top < innerHeight;
+    for (const [img, rect] of rows) if (visible(rect)) load(img, 'auto');
+    if ([...pictures.querySelectorAll('.picture img')].some(img =>
+      visible(img.getBoundingClientRect()) && (!img.naturalWidth || !img.complete || img.hasAttribute('data-cover-pending')))) return;
+    const next = rows.find(([, rect]) => rect.top >= innerHeight)?.[0];
+    if (next) load(next, 'low');
+    if (moved) for (const [img, {top, bottom}] of rows)
+      if (bottom > -350 && top < innerHeight + 350) load(img, 'auto');
+  });
+}
+addEventListener('scroll', () => { moved ||= scrollY > 0; queuePictureLoads(); }, {passive:true});
+addEventListener('resize', queuePictureLoads);
+pictures.addEventListener('load', queuePictureLoads, true);
+new MutationObserver(queuePictureLoads).observe(pictures, {
+  subtree:true, childList:true, attributes:true, attributeFilter:['data-cover-pending']
+});
+queuePictureLoads();
 function buildPane(item) {
   const pane = document.createElement('div');pane.className = 'detail-pane';pane.dataset.picture = item.id;
   const entries = item.detail.map(parseItem), named = entries.map((entry,i)=>({...entry,i})).filter(e=>e.name && !['出处','源码'].includes(e.name));
