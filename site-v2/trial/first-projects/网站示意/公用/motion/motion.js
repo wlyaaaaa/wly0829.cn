@@ -792,7 +792,22 @@
     return { el, move, duration, t0: performance.now(), from, to };
   }
   const fullBelow = top => ({ left: 0, top, width: innerWidth, height: innerHeight - top, radius: 0 });
-  const dropSheets = keep => { pre = null; clickedOpen = null; document.querySelectorAll('.mo-sheet').forEach(x => x !== keep && x.remove()); };
+  let pendingOpenNotice;
+  function closeOpenNotice() {
+    pendingOpenNotice?.close();
+    pendingOpenNotice = null;
+  }
+  const dropSheets = keep => { pre = null; clickedOpen = null; closeOpenNotice(); document.querySelectorAll('.mo-sheet').forEach(x => x !== keep && x.remove()); };
+  const liveOpen = a => location.pathname.startsWith('/live/') && a.pathname.startsWith('/live/');
+  function showOpenPending(a, destination) {
+    // Chrome 取下一页期间仍在旧文档；例如收到无正文的响应时，旧文档不会收到导航完成事件。
+    const text = '这页还没打开';
+    pendingOpenNotice = window.SiteNotice?.(text);
+    pendingOpenNotice?.set('busy', text, { retryLabel: '重试', retry: () => {
+      if (a.isConnected && a.href === destination) a.click();
+      else location.assign(destination);
+    } });
+  }
   // 从返回缓存回来（M432）：浏览器先亮出的那一帧里，板停在离开那一刻长到的位置，这一帧在脚本跑之前就亮着、摘不掉。
   // 页面自己画出第一帧起，板从停住的地方快速缩回点开的那一块、同时淡掉（M1787）：约 0.3 秒，只动 transform 和透明度，
   // 主线程忙着刷新读数时也照样在走。下一帧再起动画：回来那一刻页面时钟还停在离开时，当场起的动画会被跳到结尾。
@@ -857,18 +872,34 @@
       const rect = boxRect((opener.dataset.moOpen && opener.querySelector(opener.dataset.moOpen)) || opener), top = home ? 0 : barBottom();
       if (rect.width < 2 || rect.height < 2 || rect.top + rect.height < top || rect.top > innerHeight) return;
       dropSheets();
+      const destination = a.href, fromLive = liveOpen(a);
       if (crossDoc && !webkit) {
         pre = sheet(rect, fullBelow(top), { fadeIn: true });
         if (!home) clickedOpen = { to: stripHash(a.href), rect: { ...rect, bar: top }, y: scrollY };
         const mine = pre;
-        setTimeout(() => { if (pre === mine) dropSheets(); }, 10000);   // 十秒还没跳走（被拦下、取消了）：收掉
+        setTimeout(() => {
+          if (pre !== mine) return;
+          if (!fromLive) { dropSheets(); return; }
+          // 让浏览器继续加载；只撤过场遮片，保留刚点的落点和重试入口。
+          mine.el.remove();
+          pre = null;
+          showOpenPending(a, destination);
+        }, 10000);
         return;
       }
       e.preventDefault();
       compatRoute(true);
       try { sessionStorage.setItem(`mo-open:${stripHash(a.href)}`, JSON.stringify({ back: stripHash(location.href), y: scrollY, rect, home })); } catch {}
       const s = sheet(rect, fullBelow(top), { fadeIn: true });
-      setTimeout(() => { location.href = a.href; }, Math.max(0, s.duration - 60));
+      setTimeout(() => {
+        if (fromLive && !s.el.isConnected) return;
+        location.href = fromLive ? destination : a.href;
+        if (fromLive) setTimeout(() => {
+          if (!s.el.isConnected) return;
+          s.el.remove();
+          showOpenPending(a, destination);
+        }, 10000);
+      }, Math.max(0, s.duration - 60));
     });
     // 从“返回秒开”缓存回来：离开时停住的板原路缩回，别的板先摘掉
     addEventListener('pageshow', e => {
@@ -882,6 +913,7 @@
   if (on) {
     // 浏览器后退时不一定给 pageswap 目的地。保留离开的地址，回到打开它的页面再认父卡。
     addEventListener('pagehide', () => {
+      closeOpenNotice();
       try { sessionStorage.setItem(SHEET_KEY, JSON.stringify({ from: stripHash(location.href), t: Date.now() })); } catch {}
     });
   }

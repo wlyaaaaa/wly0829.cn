@@ -417,6 +417,26 @@
     else { more = document.createElement('a'); more.className = 'more'; cards[id].querySelector('.card__body').append(more); parts[id].more = more; }
   }
   parts.chats['recent-more'].addEventListener('toggle', balanceHome);
+  let chatHeadPress, pendingChatHead;
+  parts.chats.head.addEventListener('pointerdown', e => {
+    if (e.button === 0 && e.target.closest('a[href]')) chatHeadPress = e.pointerId;
+  });
+  function releaseChatHead(e) {
+    if (e && e.pointerId !== chatHeadPress) return;
+    chatHeadPress = undefined;
+    // 先让鼠标松开后原生的 click 送到按下时的链接，再更新卡头。
+    if (pendingChatHead !== undefined) requestAnimationFrame(() => {
+      if (chatHeadPress === undefined && pendingChatHead !== undefined) paintChatHead(pendingChatHead);
+    });
+  }
+  window.addEventListener('pointerup', releaseChatHead);
+  window.addEventListener('pointercancel', releaseChatHead);
+  window.addEventListener('blur', () => releaseChatHead());
+  function paintChatHead(html) {
+    if (chatHeadPress !== undefined) { pendingChatHead = html; return; }
+    pendingChatHead = undefined;
+    paintHTML(parts.chats.head, html);
+  }
   cards.chats.addEventListener('click', event => {
     const button = event.target.closest('.chat-preview__toggle');
     if (!button) return;
@@ -466,9 +486,15 @@
     const gone = (named || !warming) && !!lastState?.offline;
     const text = gone ? U.offlineCardText() : named ? (typeof d?.text === 'object' && d.text ? d.text : statusReadNotice(d, !!d)) : warming ? U.waitWord : caption;
     const header = U.head(name, { lamp: false, href: href(id) });
-    paintHTML(p.head, readNotice !== null ? header + (readNotice ? `<br><span class="row__sub">${esc(readNotice)}</span>` : '') : named ? chatCardHead({ marker: typeof text === 'object' && text }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
-      : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name));
-    for (const [key, el] of Object.entries(p)) if (key !== 'head') { if (!['more-changes', 'issues', 'issue-fold'].includes(key) && !el.querySelector?.('[data-part]')) paintHTML(el, ''); el.hidden = true; }
+    const head = readNotice !== null ? header + (readNotice ? `<br><span class="row__sub">${esc(readNotice)}</span>` : '') : named ? chatCardHead({ marker: typeof text === 'object' && text, url: href('chats'), showArrow: false }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
+      : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name);
+    if (named && d) paintChatHead(head);
+    else {
+      if (named) pendingChatHead = undefined;
+      paintHTML(p.head, head);
+    }
+    // 项目变化折叠的内框和翻页按钮是常驻结构；等数时只藏起来，读回来仍用原来的展开入口。
+    for (const [key, el] of Object.entries(p)) if (key !== 'head') { if (!['more-changes', 'changes-box', 'issues', 'issue-fold'].includes(key) && !el.querySelector?.('[data-part]')) paintHTML(el, ''); el.hidden = true; }
     if (!statusCard) paintStatus(id, d);
     else Light.tone(card, 'off');
   }
@@ -923,8 +949,11 @@
     return { field, label };
   }
   function chatTitle(c, { field, hidden, label } = chatHeading(c)) {
-    if (viewer === 'public' && c.content_locked) return U.visitorPrivateTag('仅本人可见', viewer, '这场对话的标题') +
-      (c.detail === false ? '' : ` <a class="row__title home-detail-link" href="${esc(route(`/live/chat/?id=${encodeURIComponent(c.id)}`))}" aria-label="看对话详情"><span aria-hidden="true">›</span></a>`);
+    if (viewer === 'public' && c.content_locked) {
+      const url = c.detail === false ? '' : route(`/live/chat/?id=${encodeURIComponent(c.id)}`);
+      return U.visitorPrivateTag('仅本人可见', viewer, '这场对话的标题', url) +
+        (url ? ` <a class="row__title home-detail-link" href="${esc(url)}" aria-label="看对话详情"><span aria-hidden="true">›</span></a>` : '');
+    }
     // 本人版里标题只给本人、后台又没给字（内容锁着的对话）：照 AI 对话页本人版写“无标题”，不拿卡名“AI 对话”当标题（r83 返修第三轮）
     const untitled = viewer !== 'public' && !field.hidden && field.rewrite !== 'pending' && field.text == null && field.value == null;
     if (hidden) {
@@ -1039,8 +1068,8 @@
     const counts = d.last_counts && d.running == null && d.waiting == null && d.done72 == null ? d.last_counts : d;
     return { counts, observed: counts === d ? observed : counts.at, old: old || counts !== d };
   }
-  function chatCardHead({ summary = [], recorded, marker, url, stamps, stopped, reply }) {
-    const arrow = url ? ' <span class="head__tail chat-head-arrow" aria-hidden="true">›</span>' : '';
+  function chatCardHead({ summary = [], recorded, marker, url, stamps, stopped, reply, showArrow = true }) {
+    const arrow = url && showArrow ? ' <span class="head__tail chat-head-arrow" aria-hidden="true">›</span>' : '';
     const title = `<span class="chat-head-title"><span class="head__lead">AI 对话</span> <small class="chat-head-scope">不含定时和自动</small>${arrow}</span>`;
     const stamp = recorded ? `<span data-recorded="${esc(recorded)}">${esc(recorded)} 记录：</span> ` : '';
     // 「在干 4（其中额度用完 1）」和「（11:42 记录）」各自整块，放不下时在两块之间折，不把括号里的数拆到下一行。
@@ -1050,12 +1079,10 @@
     const last = reply && fittedLine(sp(reply).split(/(?<=的)(?=近 72 小时)/).map(keepWord).join('<wbr>'), ';letter-spacing:var(--chat-reply-spacing)');
     const stoppedText = stopped && U.withChevron(esc(stopped), true).replace(' ›</span>', '&nbsp;›</span>');
     const stoppedLink = stopped && `<a class="head__tail--link" href="${esc(url + '#stopped')}">${fittedLine(stoppedText)}</a>`;
-    const counts = stopped ? wrapPhrases([...first.map(regular), stoppedLink, { html: regular(last), separator: false }])
-      : wrapPhrases([...first, last]);
+    const counts = wrapPhrases([...first.map(regular), stoppedLink, { html: regular(last), separator: !stopped }]);
     const stats = counts ? ` <span class="head__tail chat-head-summary" style="${stopped ? 'max-inline-size:var(--chat-summary-width);' : ''}font-size:13.5px;white-space:normal;overflow-wrap:anywhere"${stamps ? ` data-stamps="${esc(stamps.join('|'))}"` : ''}>${stamp}${counts}</span>` : '';
-    const link = stopped
-      ? `<span class="head__link chat-head-link"><a class="head__link" href="${esc(url)}">${title}</a>${stats}</span>`
-      : url ? `<a class="head__link chat-head-link" href="${esc(url)}">${title}${stats}</a>` : title;
+    // 卡头链接留在原节点；开始重读或多一项“停下没归档”时只更新旁边的数字区域。
+    const link = url ? `<span${showArrow ? ' class="head__link chat-head-link"' : ''}><a class="head__link" href="${esc(url)}">${title}</a>${stats}</span>` : title;
     return link + (marker ? `<span class="head__marker">${U.fieldHtml(marker, { name: 'AI 对话', kind: viewer })}</span>` : '');
   }
   function renderChats(d) {
@@ -1114,7 +1141,7 @@
       olderRows('waiting', counts.waiting, recordStamp(counts === d ? observed : counts.at))]);
     // 标题伸到插画上，窄窗的说明按画窗宽度让开。
     const countLine = note ? `<span class="row__sub chat-count-note" style="flex:1 1 100%;margin-inline-end:clamp(0px,calc(1100px - 100vw),max(0px,calc(var(--win) - 30px)));white-space:normal;overflow-wrap:anywhere">${note}</span>` : '';
-    paintHTML(p.head, heading + countLine + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(pendingText(U.collectionText(`${missing.join('、')}：`)))}</span>` : ''));
+    paintChatHead(heading + countLine + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(pendingText(U.collectionText(`${missing.join('、')}：`)))}</span>` : ''));
     // 这张卡不列后台的对话（本人定的）；后台自动任务这会儿在跑的另起一行，点了到自动任务页
     const background = !lastState?.offline && window.LiveBatchHome.backgroundRunning(home?.automation);
     p.background.hidden = !(background?.n > 0);
@@ -1867,24 +1894,32 @@
     p['changes-status'].hidden = !note;
     paintHTML(p['changes-status'], note);
   }
+  function resetProjectChanges(box = parts.projects['changes-box']) {
+    changesPage = null;
+    delete box._loaded;
+    paintList(box.querySelector('.rows'), [], { animate: false });
+    const more = box.querySelector('button');
+    U.waitBusy(more, false, '再看一些 ›');
+    more.hidden = true;
+  }
   function checkProjectChanges() {
     const p = parts.projects, box = p['changes-box'];
     p['more-changes'].hidden = false;
-    if (changesPage && changesPage.kind !== viewer) {
-      changesPage = null;
-      delete box._loaded;
-      paintList(box.querySelector('.rows'), [], { animate: false });
-      box.querySelector('button').hidden = true;
-    }
+    if (changesPage && changesPage.kind !== viewer) resetProjectChanges(box);
     projectChangesStatus(home?.projects);
     if (!changesPage && p['more-changes'].getAttribute('aria-expanded') === 'true') box._liveOpen();
-    else if (changesPage?.loaded) paintProjectChanges(box.querySelector('.rows'), changesPage.items, false, changesPage.incomplete);
+    else if (changesPage?.loaded && !changesPage.loading) paintProjectChanges(box.querySelector('.rows'), changesPage.items, changesPage.status);
   }
-  function paintProjectChanges(ul, items, pending = false, incomplete = false) {
+  function paintProjectChanges(ul, items, status) {
     const top = new Set((home.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => c.id));
     const extra = [...items.values()].filter(c => !top.has(c.id));
     const rows = extra.map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`));
-    if (!rows.length) rows.push({ key: 'empty', cls: 'row row--flat', html: `<p class="row__text row__sub">${pending ? U.waitWord : items.size ? '近 7 天的变化已在上面列出' : incomplete ? U.waitMissing(changesPage?.nextAt, '近 7 天的变化待补读数') : '近 7 天没有变化'}</p>` });
+    if (status || !rows.length) {
+      const text = status?.loading ? U.waitLine(U.waitWord, '近 7 天的变化')
+        : status ? U.waitMissingHtml(status.nextAt, status.failed ? '近 7 天的变化这次没读到' : '近 7 天的变化待补读数', status.failed)
+        : items.size ? '近 7 天的变化已在上面列出' : '近 7 天没有变化';
+      rows.push({ key: 'empty', cls: 'row row--flat', html: `<p class="row__text row__sub">${text}</p>` });
+    }
     paintList(ul, rows, { animate: false });
   }
   U.fold(parts.projects['more-changes'], parts.projects['changes-box'], async box => {
@@ -1895,35 +1930,37 @@
       if (page !== changesPage || page.loading) return !!page.loaded;
       more.disabled = page.loading = true;
       projectChangesStatus(home.projects);
-      if (page.loaded) U.waitBusy(more, true);
-      else paintProjectChanges(ul, page.items, true);
-      const r = await window.Live.get('projects/changes', page.cursor ? { cursor: page.cursor } : null);
+      if (!more.hidden) U.waitBusy(more, true);
+      else paintProjectChanges(ul, page.items, { loading: true });
+      const cursor = page.cursor;
+      let r;
+      try { r = await window.Live.get('projects/changes', cursor ? { cursor } : null); }
+      catch { r = { readFailed: true }; }
       if (page !== changesPage || !home) return !!changesPage?.loaded;
       more.disabled = page.loading = false;
-      if (!r.data || r.warming && r.again || r.viewer?.kind && r.viewer.kind !== page.kind) {
-        const waiting = r.warming && !!r.again;
-        if (!page.loaded && !waiting) paintList(ul, [{ key: 'error', cls: 'row row--flat', html: `<p class="row__text row__sub">${U.waitMissingHtml(r.nextAt, '', r.readFailed)} · 近 7 天的变化</p>` }]);
-        const stamp = waiting && recordStamp(page.at);
-        if (U.isBusy(more)) U.waitBusy(more, false, '');
-        paintHTML(more, waiting ? stamp ? `${esc(stamp)} 的数 · 继续取 ›` : U.waitCell(U.waitWord, '正在读', true) : `${U.waitMissingHtml(r.nextAt, '', r.readFailed)} · 点此重试 ›`, false);
+      if (U.isBusy(more)) U.waitBusy(more, false, '');
+      if (!Array.isArray(r.data?.items) || r.readFailed || r.warming && r.again || r.viewer?.kind && r.viewer.kind !== page.kind) {
+        const status = page.status = { nextAt: r.nextAt, failed: !!r.readFailed || !r.warming };
+        paintProjectChanges(ul, page.items, status);
+        paintHTML(more, '点此重试 ›', false);
         more.hidden = false;
         // 首页主数据确认接通后，这一批（同一个翻页位置）自己再取一次，不用点；收起着就等下次展开再读（M982）
         r.again?.then(() => {
-          if (page !== changesPage || page.loading || parts.projects['more-changes'].getAttribute('aria-expanded') !== 'true') return;
+          if (page !== changesPage || page.status !== status || page.loading || parts.projects['more-changes'].getAttribute('aria-expanded') !== 'true') return;
           load().then(ok => { if (ok) parts.projects['changes-box']._loaded = true; });
         });
         return false;
       }
-      for (const item of r.data.items || []) page.items.set(item.id, item);
-      page.cursor = r.data.next;
-      page.nextAt = r.nextAt;
-      page.at = r.data.source_at ?? r.data.at ?? r.meta?.at;
+      for (const item of r.data.items) page.items.set(item.id, item);
+      const incomplete = ['warming', 'unknown', 'partial', 'stale'].includes(r.data.q);
+      const retry = incomplete && !r.data.next;
+      page.cursor = retry ? cursor : r.data.next;
+      page.status = incomplete ? { nextAt: r.nextAt } : null;
       page.loaded = true;
-      page.incomplete = ['unknown', 'partial', 'stale'].includes(r.data.q);
-      paintProjectChanges(ul, page.items, false, page.incomplete);
-      paintHTML(more, '再看一些 ›', false);
-      more.hidden = !page.cursor;
-      return true;
+      paintProjectChanges(ul, page.items, page.status);
+      paintHTML(more, retry ? '点此重试 ›' : '再看一些 ›', false);
+      more.hidden = !retry && !page.cursor;
+      return !retry;
     }
     more.onclick = load;
     return load();
@@ -1984,6 +2021,7 @@
   });
   const cardControl = 'a,button,input,select,textarea,summary,[contenteditable],[role="button"],[role="link"]';
   for (const card of Object.values(cards)) {
+    const headLink = () => card.querySelector(card.id === 'chats' ? '.card__head a.head__link' : '.head__link');
     card.addEventListener('pointerdown', e => {
       const control = e.target.closest(cardControl);
       if (e.button !== 0 || (control && control !== card)) return;
@@ -1992,12 +2030,19 @@
       window.addEventListener('pointerup', release); window.addEventListener('pointercancel', release);
     });
     card.addEventListener('click', e => {
-      const control = e.target.closest(cardControl);
-      if (e.defaultPrevented || (control && control !== card) || e.target.closest('.row[data-key], .project-cell') || window.getSelection()?.toString().trim()) return;
-      card.querySelector('.head__link')?.click();
+      // 按钮可能已把点中的字换成了读数细条。用点击发生时的路径判断谁接了这次点击。
+      const path = e.composedPath();
+      const inside = path.slice(0, path.indexOf(card));
+      if (e.defaultPrevented || inside.some(n => n.matches?.(`${cardControl},.project-cell`)) || window.getSelection()?.toString().trim()) return;
+      const row = inside.find(n => n.matches?.('.row[data-key]'));
+      if (row) {
+        if (card.id === 'chats') row.querySelector('a.home-detail-link')?.click();
+        return;
+      }
+      headLink()?.click();
     });
     card.addEventListener('keydown', e => {
-      if (e.target === card && e.key === 'Enter') { e.preventDefault(); card.querySelector('.head__link')?.click(); }
+      if (e.target === card && e.key === 'Enter') { e.preventDefault(); headLink()?.click(); }
     });
   }
   async function focusItem() {
@@ -2281,10 +2326,10 @@
       const kind = viewerKind(meta);
       if (!d) {
         setViewer(meta);
-        home = changesPage = null;
+        home = null;
+        resetProjectChanges();
         mainHardware = undefined;
         hardwareOverlay = false;
-        delete parts.projects['changes-box']._loaded;
         for (const id of HOME_IDS) {
           emptyCard(id, null);
           cards[id].querySelectorAll('.rows,.row__sub,.card__note,.kv').forEach(el => { el.replaceChildren(); delete el._html; });
