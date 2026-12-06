@@ -4,6 +4,21 @@ const policy = `<!doctype html><meta http-equiv="Content-Security-Policy" conten
 // M684（本人 11-24 定稿）：来访人栏目整块只给本人看，访客看不到。栏目标题旁后台写的“仅你可见”小牌，换成全站同一个“访客看不到”紫色小签（样子同实况的 .live-mark--rewritten）。
 const VISITOR_TAG = '<span class="tag" style="border-radius:999px;padding:1px 8px;background:#eee7f7;color:#7757a5;font-size:13px;line-height:20px;font-weight:400">访客看不到</span>';
 const ownerTag = html => html.replace(/(<h1>[^<]*)<span class="tag">仅你可见<\/span>(<\/h1>)/, `$1${VISITOR_TAG}$2`);
+const visitClock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+function visitCutoff(html, scanAt, latestAt) {
+  const scan = Date.parse(scanAt), latest = Date.parse(latestAt);
+  const cutoff = /<p class="cutoff">[^<]*<\/p>/;
+  return html.replace(/(<div class="list-dates">)([\s\S]*?)(<\/div>)/, (_, open, dates, close) => {
+    if (!Number.isFinite(scan)) return open + dates.replace('<p class="cutoff">数据截至 ', '<p class="cutoff">归档整理到 ') + close;
+    const scanText = visitClock.format(scan);
+    const text = !Number.isFinite(latest) ? `归档整理到 ${scanText}`
+      : Math.floor(scan / 60000) === Math.floor(latest / 60000) ? `最新一笔 ${scanText} · 归档已跟上`
+      : `最新一笔 ${visitClock.format(latest)} · 归档整理到 ${scanText}`;
+    const note = `<p class="cutoff">${text}</p>`;
+    return open + (cutoff.test(dates) ? dates.replace(cutoff, note) : dates + note) + close;
+  });
+}
 
 // 项目文档（PCConfig owner_documents）有两个读口：家里网站走局域网读口；
 // 公网 wly0829.cn 只给已配对设备，走 mcp.wly0829.cn/computer-access（只读 GET/HEAD）。没配对的不探。
@@ -140,11 +155,11 @@ export function mount(project, anchor, state, slot = false) {
         if (frame?.contentDocument?.querySelector('details[open],input:focus,textarea:focus,select:focus')) return;
         url = current || route;
       }
-      const { html } = await fetchDoc(url);
+      const { html, scan_through_at, latest_visit_at } = await fetchDoc(url);
       if (request === waiting && active() && target.token === connection()?.token) {
         if (typeof html !== 'string') throw new Error('Invalid document');
         note?.remove(); note = null; absent = false;
-        show(html, url);
+        show(project === 'wly0829.cn' ? visitCutoff(html, scan_through_at, latest_visit_at) : html, url);
       }
     } catch (error) {
       if (request === waiting && frame && active() && target.token === connection()?.token &&
