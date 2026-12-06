@@ -384,7 +384,7 @@
     return { value, unit, at: stamp, caption, text, basis: m.basis, gap: Stat.gap(m) };
   }
   // 抖动、丢包按这一笔实际用了几次探测写，次数取回包的 sample_count；回包没给次数就不写次数（M1133）
-  const probeCount = (m, gap = '\u00a0') => Number.isInteger(m?.sample_count) && m.sample_count > 0 ? `最近 ${m.sample_count}${gap}次探测` : '';
+  const probeCount = (m, gap = '\u00a0') => Number.isInteger(m?.sample_count) && m.sample_count > 0 ? `最近${gap}${m.sample_count}${gap}次探测` : '';
   const sameBasis = (live, s) => !!live?.basis && s?.basis === live.basis;
   function reading(id, point, pointerTime, surface, shownSeries) {
     if (surface === 'figure' && (id.startsWith('app-') || ['n', 'long', 'last'].includes(id))) return null;
@@ -1836,7 +1836,7 @@
       ...(['cpu', 'power'].includes(g.key) || g.key === 'memory' && snapshot(pressureLine()) == null ||
         g.key === 'network' && snapshot(networkTag()[0]) == null ? [hero.querySelector('.mach')] : []),
       // CPU 卡片还显示电源组的小图和机器组的显卡降频时间轴。
-      g.key === 'power' ? cpuCard?.querySelector('.grp__chips') : null,
+      g.key === 'power' ? cpuCard?.querySelector('.grp__main') : null,
       g.key === 'machine' ? cpuCard?.querySelector('[data-x="tl"]') : null,
       ...(g.key === 'long' ? [] : chartDone.has(g.group)
         ? rows.filter(row => groupsBySeries.get(row.dataset.series) === g.group)

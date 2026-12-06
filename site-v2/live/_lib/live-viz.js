@@ -1142,7 +1142,7 @@
         return { label: line.label || point?.label, point, override: displayReading(opts.reading, id, point, t, 'chip', meta) };
       });
       if (!entries.some(e => e.override != null)) return null;
-      return entries.map(({label, point, override}) => `<span style="display:block">${entries.length > 1 && label ? field(label) + ' ' : ''}${override ?? (point?.value == null ? missingReading(meta) : fmtHtml(point.value, c.unit ?? point.unit))}</span>`).join('');
+      return entries.map(({label, point, override}) => `<span style="display:block">${entries.length > 1 && label ? `<span class="vz-chip-cell__name">${field(label)}</span> ` : ''}${override ?? (point?.value == null ? missingReading(meta) : fmtHtml(point.value, c.unit ?? point.unit))}</span>`).join('');
     }
     function valueHtml(c) {
       const custom = customValue(c);
