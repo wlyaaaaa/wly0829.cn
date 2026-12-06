@@ -117,6 +117,13 @@
     return n;
   };
 
+  function waitingForStatus() {
+    const W = window.LiveWait, next = scriptRetryAt || connectRead?.nextAt;
+    if (!W || connectRead?.hostOff || connectRead?.publicPaused) return '';
+    if (scriptRetryAt || connectRead?.readFailed) return next ? W.waitLine(W.againWord, '连接状态', next) : W.waitMissingHtml(null, '', true);
+    return reading && connectRead && connectRead.phase !== 'idle' ? W.waitLine(W.waitWord, '连接状态') : '';
+  }
+
   // —— 画出这一种组合 ——
   function build() {
     const plan = plans()[pick.who];
@@ -163,7 +170,12 @@
     // 自己看桌面没有“它”，这一句不出
     const host = hostNote(), tail = plan.quiet ? '' : '让它报出电脑名，报得出就是连上了。';
     const foot = offlineNote || sampleNote || (host ? `${host}${tail ? `；${tail}` : '。'}` : tail);
-    if (foot) out.push(el('p', 'sheet__foot', foot));
+    const wait = waitingForStatus();
+    if (foot || wait) {
+      const note = el('p', 'sheet__foot', !wait || connectRead?.data ? foot : '');
+      if (wait) note.insertAdjacentHTML('beforeend', (note.textContent ? ' · ' : '') + wait);
+      out.push(note);
+    }
     return out;
   }
 
@@ -254,16 +266,18 @@
     fetchClient(true);
   });
   function renderLink(s) {
+    if (connectRead === s) return;
     connectRead = s;
     const at = s.shownAt || s.cutoffAt;
-    reading = ['idle', 'wait', 'slow'].includes(s.phase) || s.warming;
+    reading = ['idle', 'wait', 'slow'].includes(s.phase) || s.warming ||
+      (!s.data && !s.meta?.status && !s.readFailed && !!s.nextAt && navigator.onLine);
     offlineNote = s.offline || s.hostOff ? '电脑连不上' + (at ? ` · 北京时间 ${window.Live.stamp(at)} 的状态` : '') : '';
     sampleNote = s.data && !s.offline && at && (s.warming || s.conn?.stage === 'retrying') ? `北京时间 ${window.Live.stamp(at)} 的状态` : '';
     document.body.classList.toggle('live-off', s.offline);
     showUptime(s.offline ? null : data?.main);
     show(false);
   }
-  window.Live.watch('connect', {}, { data(value) { data = value; markSegs(true); }, link: renderLink });
+  window.Live.watch('connect', {}, { data(value) { data = value; markSegs(true); }, phase: renderLink, link: renderLink });
   window.addEventListener('focus', () => window.Live.refresh());
   markSegs(true);
   show(false);
