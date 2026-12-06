@@ -140,33 +140,42 @@ if (location.hash) {
   }
 }
 const pictureImages = [...pictures.querySelectorAll(':scope > .picture > img')];
+function loadPictureAsset(img, key, priority) {
+  if (!img.dataset[key]) return;
+  img.fetchPriority = priority;
+  img.src = img.dataset[key];
+  delete img.dataset[key];
+}
 let pictureFrame, moved = scrollY > 0;
 function queuePictureLoads() {
   if (pictureFrame) return;
   pictureFrame = requestAnimationFrame(() => {
     pictureFrame = 0;
     const rows = pictureImages.map(img => [img, img.getBoundingClientRect()]);
-    const load = (img, priority) => {
-      if (!img.dataset.pictureSrc) return;
-      img.fetchPriority = priority;
-      img.src = img.dataset.pictureSrc;
-      delete img.dataset.pictureSrc;
-    };
     const visible = ({top, bottom}) => bottom > 0 && top < innerHeight;
-    for (const [img, rect] of rows) if (visible(rect)) load(img, 'auto');
-    if ([...pictures.querySelectorAll('.picture img')].some(img =>
-      visible(img.getBoundingClientRect()) && (!img.naturalWidth || !img.complete || img.hasAttribute('data-cover-pending')))) return;
+    const visiblePictures = rows.filter(([, rect]) => visible(rect)).map(([img]) => img);
+    const buttons = [...pictures.querySelectorAll('.pill--art, .more.art')]
+      .map(control => [control, control.querySelector(':scope > img')]);
+    const visibleButtons = buttons.filter(([control]) => visible(control.getBoundingClientRect()));
+    for (const img of visiblePictures) loadPictureAsset(img, 'pictureSrc', 'auto');
+    for (const [, img] of visibleButtons) if (img) loadPictureAsset(img, 'buttonSrc', 'auto');
+    if (visiblePictures.some(img => img.dataset.imageState !== 'failed' &&
+      (!img.naturalWidth || !img.complete || img.hasAttribute('data-cover-pending'))) ||
+      visibleButtons.some(([control, img]) => img?.dataset.imageState !== 'failed' &&
+        !control.classList.contains('has-button-art'))) return;
     const next = rows.find(([, rect]) => rect.top >= innerHeight)?.[0];
-    if (next) load(next, 'low');
+    if (next) loadPictureAsset(next, 'pictureSrc', 'low');
     if (moved) for (const [img, {top, bottom}] of rows)
-      if (bottom > -350 && top < innerHeight + 350) load(img, 'auto');
+      if (bottom > -350 && top < innerHeight + 350) loadPictureAsset(img, 'pictureSrc', 'auto');
+    // 小按钮随后整页低优先级取；正文图仍只取下一张和附近的图。
+    for (const [, img] of buttons) if (img) loadPictureAsset(img, 'buttonSrc', 'low');
   });
 }
 addEventListener('scroll', () => { moved ||= scrollY > 0; queuePictureLoads(); }, {passive:true});
 addEventListener('resize', queuePictureLoads);
 pictures.addEventListener('load', queuePictureLoads, true);
 new MutationObserver(queuePictureLoads).observe(pictures, {
-  subtree:true, childList:true, attributes:true, attributeFilter:['data-cover-pending']
+  subtree:true, childList:true, attributes:true, attributeFilter:['data-cover-pending','data-image-state']
 });
 queuePictureLoads();
 function buildPane(item) {
