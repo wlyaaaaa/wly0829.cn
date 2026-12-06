@@ -1050,6 +1050,11 @@
   }
   function graphBlock(key, label) {
     const b = block(key, 'figs'); b.el.classList.add('pj-sec--chart');
+    if (id === 'agents' && custom?.ownsSections && key === 'rule-history') {
+      const events = proj?.sections?.find(s => s.id === 'rules')?.rule_history?.events || [];
+      const versions = new Set(events.map(e => e.version).filter(v => /^E\d+$/.test(v))).size;
+      if (versions) label += ` · 记录 ${num(versions)} 版`;
+    }
     U.html(b.head, `<b>${custom?.headingIcon?.(key) || ''}${keepWords(esc(label))}</b>`); b.main.hidden = true;
     if (!b.viz) { b.viz = document.createElement('div'); b.viz.className = 'pj-viz'; b.cutoff.after(b.viz); }
     drawRecordCutoff(b); return b;
