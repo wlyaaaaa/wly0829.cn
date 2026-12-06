@@ -215,17 +215,32 @@
       current?.stop();
     } };
   }
-  function blockNotes(blocks, line, name) {
+  function blockNotes(blocks, line, name, summarizeCutoffs) {
     const notes = new Map(), said = sp(line);
     for (const b of blocks || []) {
+      if (summarizeCutoffs && b.state === 'unavailable') continue; // 仍由安全页原有的缺项提示处理。
       const text = (b.text || '').replace(/数据截止 (?:\d{2}-\d{2} )?\d{2}:\d{2}/g, s => said.includes(sp(s)) ? '' : s).replace(/^[ ·]+|[ ·]+$/g, '');
       if (!text || said.includes(sp(text)) || isOffline() && b.empty) continue;
       const entry = notes.get(text) || { ...b, text, names: [] }; entry.names.push(BLOCK_NAME[b.key] || name); notes.set(text, entry);
     }
-    return [...notes.values()].map(b => {
-      const text = esc(sp(b.text)).replace(/(?:数据)?截至 (?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?/g, '<span class="live-unit">$&</span>');
-      return `<span data-block="${esc(b.key)}" data-state="${esc(b.state)}"${b.wait ? ' class="fog__text"' : ''}>${esc(sp([...new Set(b.names)].join('、')))} · ${text}</span>`;
-    }).join('');
+    const names = b => esc(sp([...new Set(b.names)].join('、')));
+    const wrap = (b, text) => `<span data-block="${esc(b.key)}" data-state="${esc(b.state)}"${b.wait ? ' class="fog__text"' : ''}>${text}</span>`;
+    const render = b => wrap(b, `${names(b)} · ${esc(sp(b.text)).replace(/(?:数据)?截至 (?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?/g, '<span class="live-unit">$&</span>')}`);
+    const entries = [...notes.values()];
+    if (summarizeCutoffs && !isOffline()) {
+      const dated = entries.filter(b => /^截至 \d{2}-\d{2} \d{2}:\d{2}$/.test(b.text) && !b.empty && !b.wait && b.state !== 'stale');
+      const at = b => Date.parse(b.source_at ?? b.window?.to ?? b.to ?? b.at);
+      const latest = dated.reduce((top, b) => !top || at(b) > at(top) ? b : top, null);
+      if (latest) {
+        const unit = text => `<span class="live-unit">${esc(text)}</span>`;
+        if (entries.length === 1 && latest.names.length === blocks.length) return wrap(latest, `各项记录都按时更新 · ${unit(latest.text)}`);
+        const late = dated.filter(b => b !== latest);
+        const short = late.length && late.every(b => b.text.slice(0, -5) === latest.text.slice(0, -5));
+        const normal = [...late.map(b => names(b) + unit(b.text)), '其余' + unit(short ? `截至 ${latest.text.slice(-5)}` : latest.text)].join('，');
+        return [...entries.filter(b => !dated.includes(b)).map(render), wrap(latest, normal)].join('');
+      }
+    }
+    return entries.map(render).join('');
   }
   function block(host, view, source, key, unavailableText = '') {
     let read = null;
@@ -1598,8 +1613,8 @@
       const reasonInLine = typeof g.why === 'string' && subtitle.split(' · ').includes(sp(g.why));
       const status = window.LiveUI.status(reasonInLine ? { ...g, text: g.why } : g, { missingNames: g.missingNames ?? undefined,
         cutoffShown: text => [...cutoff.keys()].some(shown => window.LiveUI.sameCutoffNote(shown, text)) });
-      const visibleNotes = ['power', 'smooth', 'security'].includes(opts.key) ? sourceNotes.filter(b => b.state !== 'unavailable') : sourceNotes;
-      html(it.card.querySelector('.grp__status'), [status.note, !g.empty && blockNotes(visibleNotes.map(b => ({ ...b, text: clean(b.text) })), subtitle, g.name)].filter(Boolean).join(' · '));
+      const visibleNotes = !g.summarizeCutoffs && ['power', 'smooth', 'security'].includes(opts.key) ? sourceNotes.filter(b => b.state !== 'unavailable') : sourceNotes;
+      html(it.card.querySelector('.grp__status'), [status.note, !g.empty && blockNotes(visibleNotes.map(b => ({ ...b, text: clean(b.text) })), subtitle, g.name, g.summarizeCutoffs)].filter(Boolean).join(' · '));
       const lineEl = it.card.querySelector('.grp__line');
       if (titles) titles.push(lineEl); else cardLineTitle(lineEl);
       html(it.card.querySelector('.grp__gf'), g.grafana ? `<a class="gf" href="${esc(g.grafana)}" target="_blank" rel="noopener" data-gf data-needs-pc>Grafana <span class="more__chev">↗</span></a>` : '');
