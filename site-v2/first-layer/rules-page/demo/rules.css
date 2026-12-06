@@ -1,6 +1,6 @@
 /* 规则文章页（约法和十个专题共用）
    排法学那张三列文章页：题目居中，下面左目录、中原文、右信息，顶对齐，列间大片留白。
-   以 1920×1065 为准；窗口宽 1440–2560 都按同一个比例排。想调的量都在 :root 里。 */
+   以 1920×1065 为准；规则页在更宽的窗口里把三列收在中间。 */
 
 :root {
   --paper: #faf9f5;
@@ -118,6 +118,11 @@ body {
   font-size: var(--text);
 }
 
+.rules-page[data-rule-page] .rules-layout {
+  max-width: 1960px;
+  margin-inline: auto;
+}
+
 /* 电脑窗口拉窄到放不下上面三列的下限（222 + 原文一行 + 262，约 1108 宽，再留出滚动条）：
    还是这三列，按 1108 宽时的比例一起缩，不再撑出横向滚动、右栏不被截掉。1440 宽和手机（按 1440 宽等比缩小）不受影响。 */
 @media (max-width: 1139.98px) {
@@ -206,6 +211,9 @@ body {
 @media (min-width: 1440px) and (orientation: landscape) {
   .rules-meta { width: max(100%, 22.75em); }
   .rules-meta dl > div { grid-template-columns: min(6.6em, calc(100% - 18.35em)) 1fr; }
+  .rules-page[data-rule-page] .rules-meta dl > div {
+    grid-template-columns: clamp(4.65em, calc(100% - 18.35em), 6.6em) 1fr;
+  }
 }
 
 .rules-meta dt {
