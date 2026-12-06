@@ -447,6 +447,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-11",
+      "buttonsBelow": true,
       "title": "旧曲线照样能看",
       "image": "assets/总览-11-v2.webp",
       "width": 1983,
