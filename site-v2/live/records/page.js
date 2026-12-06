@@ -18,6 +18,15 @@
   const artifactRecordFields = { freeze_records: 'at', phone_batch: 'last_received_at', inventory_report: 'at', governance: null };
   const recordAt = id === 'pcconfig' && Object.hasOwn(artifactRecordFields, section) && params.get('record');
   const archives = section === 'archives', knowledge = id === 'daily-preferences' && /^group-[0-5]$/.test(section);
+  const archiveFold = archives ? document.createElement('div') : null;
+  if (archiveFold) {
+    archiveFold.className = 'fold';
+    archiveFold.inert = true;
+    archiveFold.setAttribute('aria-hidden', 'true');
+    const records = $('record-section');
+    records.before(archiveFold);
+    archiveFold.append(records);
+  }
   const wechatArchive = id === 'wechatdirect' && ['archive_records', 'owner_archives'].includes(section);
   if (wechatArchive) {
     $('record-note').classList.add('rec-archive-note');
@@ -276,7 +285,7 @@
     if (archives) {
       html = group('媒体缺口的原因', d.media_gap_reasons, '缩略图不足和不可用媒体口径不同，各项不相加。') +
         group('说话人信息齐不齐', d.sender_identity_versions, '缺少的信息以后核对时补上。');
-      html += `<p class="rec-part">逐份档案</p><button class="more" id="archive-records" type="button" aria-expanded="${archiveOpen}">${archiveOpen ? '收起' : '展开'}逐份档案 ›</button>`;
+      html += `<p class="rec-part">逐份档案</p><button class="more" id="archive-records" type="button" aria-controls="record-section" aria-expanded="${archiveOpen}"><span>${archiveOpen ? '收起' : '展开'}逐份档案</span> <span class="more__chev" aria-hidden="true">›</span></button>`;
     } else {
       if ('quality_flags' in d) html += group('为什么没有可靠结论', d.quality_flags, '同一份资料可能有多个原因，各项不能直接相加。');
       if ('receipt_states' in d) {
@@ -704,9 +713,12 @@
     archiveOpen = !archiveOpen;
     if (archiveOpen) watchRecords();
     const set = () => {
-      $('record-section').hidden = $('record-title').hidden = !archiveOpen;
+      $('record-title').hidden = !archiveOpen;
+      archiveFold.inert = !archiveOpen;
+      archiveFold.setAttribute('aria-hidden', String(!archiveOpen));
+      archiveFold.classList.toggle('is-open', archiveOpen);
       btn.setAttribute('aria-expanded', String(archiveOpen));
-      btn.textContent = archiveOpen ? '收起逐份档案 ›' : '展开逐份档案 ›';
+      btn.firstElementChild.textContent = archiveOpen ? '收起逐份档案' : '展开逐份档案';
     };
     if (archiveOpen) set(); else U.anchorFold(btn, set);
   });
