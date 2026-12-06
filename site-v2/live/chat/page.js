@@ -160,6 +160,9 @@
 
   // —— 过程记录：每轮一块，展开列表和展开一行沿用原来的按钮 ——
   const LOG_FIRST = 5;
+  const redrawLog = () => { if (chat && !contentLocked(chat, viewer)) { drawLog(); R.reclip(); } };
+  const turnPager = window.LiveChatView.turnPager(`chats/${encodeURIComponent(id)}`, redrawLog);
+  let readEarlier = false;
   const logMore = key => `<button type="button" class="route-clip__more" data-clip-for="${key}" aria-controls="${key}" hidden>展开</button>`;
   function roundWork(round, open) {
     const helpers = round.helpers.map(V.roundHelper);
@@ -181,10 +184,13 @@
     return [`派了 ${helpers.length} 个帮手，${lead}${reasons}${summary}`, disclosure];
   }
   function drawLog() {
-    const { rows: list, hasRoundList } = V.rounds();
-    const batch = R.batch('log', list.length, { first: LOG_FIRST, step: 20, unit: '轮' });
-    const tally = list.length > batch.shown ? `${batch.open ? '已显示' : '最近'} ${batch.shown} 轮 · ` : '';
-    U.html($('log-part'), hasRoundList && list.length ? `${tally}共 ${list.length} 轮` : '');
+    const p = turnPager.state(), earlier = p?.before != null || !!p?.gap;
+    const { rows: list, hasRoundList } = V.rounds(p?.turns.values());
+    const count = p ? p.total ?? null : list.length;
+    const batch = R.batch('log', list.length, { first: LOG_FIRST, step: 20, unit: '轮', count, earlier });
+    readEarlier = earlier && list.length <= batch.shown;
+    const tally = (list.length > batch.shown || earlier) && batch.shown ? `${batch.open ? '已显示' : '最近'} ${batch.shown} 轮` : '';
+    U.html($('log-part'), hasRoundList && (list.length || p) ? [tally, count == null ? '' : `共 ${count} 轮`].filter(Boolean).join(' · ') : '');
     const opened = new Set([...$('log').querySelectorAll('.route-round__helpers[open]')].map(el => el.closest('li').dataset.key));
     const openedOriginals = new Set([...$('log').querySelectorAll('[data-original][open]')].map(el => el.dataset.original));
     U.list($('log'), list.slice(0, batch.shown).map(r => {
@@ -202,10 +208,14 @@
       return { key: r.key, cls: 'route-round', html: `<div class="route-round__head"><time>${esc(stamp(r.at))}</time><b>${esc(r.title)}</b></div>${body}` };
     }), { animate: !first });
     const note = $('log-note');
-    note.hidden = list.length > 0;
-    U.html(note, list.length ? '' : hasRoundList ? '没有过程记录' : esc('过程记录：' + detailGap('rounds')));
+    const hint = p?.error || (p?.gap || p?.recentGap ? '过程记录还在读' : '');
+    note.hidden = !hint && list.length > 0;
+    U.html(note, hint ? U.waitMissingHtml(null, hint) : list.length ? '' : hasRoundList ? '没有过程记录' : esc('过程记录：' + detailGap('rounds')));
     const footer = $('log-more'), focused = footer.contains(document.activeElement);
-    U.html(footer, list.length > LOG_FIRST ? batch.html : '', false);
+    U.html(footer, list.length > LOG_FIRST || earlier ? batch.html : '', false);
+    const more = footer.querySelector('[data-route-act="more"]');
+    if (p?.busy) U.waitBusy(more, true);
+    else if (U.isBusy(more)) U.waitBusy(more, false);
     for (const button of footer.querySelectorAll('button')) {
       button.setAttribute('aria-controls', 'log');
       button.setAttribute('aria-expanded', String(batch.open));
@@ -213,7 +223,7 @@
     if (focused && !footer.contains(document.activeElement)) footer.querySelector('button')?.focus({ preventScroll: true });
   }
   R.on('helpers', () => { if (chat) drawHelpers(); });
-  R.on('log', () => { if (chat) { drawLog(); R.reclip(); } });
+  R.on('log', act => { if (act === 'more' && readEarlier) void turnPager.more(); redrawLog(); });
   $('log').addEventListener('toggle', e => {
     if (e.target.matches('.route-round__helpers[open]')) R.clip(e.target);
   }, true);
@@ -303,7 +313,7 @@
     $('chat-veil').hidden = !locked || viewer === 'owner';
     U.html($('chat-veil'), $('chat-veil').hidden ? '' : U.visitorBlock('这场对话的计划、思考摘要和回复', { art: 'chat' }));
     if (locked) {
-      for (const id of ['plan', 'plan-note', 'facts', 'now-step', 'now-text', 'thinking', 'log']) U.html($(id), '');
+      for (const id of ['plan', 'plan-note', 'facts', 'now-step', 'now-text', 'thinking', 'log', 'log-part', 'log-note', 'log-more']) U.html($(id), '');
       $('think-box').querySelector('[data-thinking-original]')?.replaceChildren();
       $('plan-box').hidden = $('think-box').hidden = true;
       drawHelpers();
@@ -337,6 +347,7 @@
     window.LiveChatArrival?.show(hero);
   }
   function clearRendered() {
+    turnPager.update(null);
     document.title = 'AI 对话 · 实况';
     U.blockNote(heroBody, null);
     const fields = ['head', 'meta', 'say', 'acts', 'privacy', 'source'].map(part);
@@ -369,6 +380,7 @@
         if (run && !contentLocked(data, meta.viewer?.kind)) { leaving = true; window.LiveChatArrival.replace(runPage(run)); return; }
         if (data?.q === 'warming') return;
         if (!data && chat) clearRendered();
+        turnPager.update(data, meta.viewer?.kind);
         chat = data; at = meta.at; changed = true;
       },
       link(state) {

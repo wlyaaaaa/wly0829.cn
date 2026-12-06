@@ -7,6 +7,58 @@
 // 每次调用现读页面当前的 viewer、chat、at。
 (() => {
   'use strict';
+  const turnsGap = d => Array.isArray(d?.field_gaps) ? d.field_gaps.some(g => g.field === 'turns') : !!d?.field_gaps?.turns;
+  function turnPager(resource, redraw) {
+    const { Live, LiveUI: U } = window;
+    let page;
+    const merge = (p, d) => {
+      for (const t of d.turns || []) p.turns.set(t.number ?? t.id, t);
+      p.total = d.turn_count;
+    };
+    function update(d, kind) {
+      if (!d || !Object.hasOwn(d, 'turns_before') || U.chatFields.contentLocked(d, kind)) { page = null; return; }
+      if (page?.kind !== kind || page.id !== d.id) page = { id: d.id, kind, turns: new Map() };
+      merge(page, d);
+      page.recentGap = turnsGap(d);
+      if (!page.older) {
+        page.gap = page.recentGap;
+        if (!page.gap || d.turns_before != null) page.before = d.turns_before;
+      }
+    }
+    async function more() {
+      const p = page;
+      if (!p || p.busy || p.before == null && !p.gap) return;
+      p.busy = true; p.error = '';
+      const accepted = r => p === page && r.meta?.viewer?.kind === p.kind && [200, 304].includes(r.meta.status) &&
+        r.data?.id === p.id && Object.hasOwn(r.data, 'turns_before');
+      const expired = r => r.meta?.status === 400 && r.meta?.error === 'live_invalid_cursor';
+      const read = () => Live.get(resource, { before: p.before });
+      try {
+        let r = p.before != null && await read();
+        if (p !== page) return;
+        if (!r || expired(r)) {
+          const fresh = await Live.get(resource, null, undefined, true);
+          if (!accepted(fresh)) throw Error();
+          update(fresh.data, p.kind);
+          p.before = fresh.data.turns_before;
+          p.gap = turnsGap(fresh.data);
+          if (p.before == null) return;
+          r = await read();
+        }
+        if (!accepted(r)) { p.error = expired(r) ? '这批记录的读取位置变了，点按钮再试。' : '这批过程记录没读到，点按钮再试。'; return; }
+        // 续页若只出来一部分，空游标还不能证明到头；留住这次游标供重试。
+        merge(p, r.data);
+        p.older = true; p.gap = turnsGap(r.data);
+        if (!p.gap || r.data.turns_before != null) p.before = r.data.turns_before;
+      } catch {
+        p.error = '这批过程记录没读到，点按钮再试。';
+      } finally {
+        p.busy = false;
+        if (p === page) redraw();
+      }
+    }
+    return { update, more, state: () => page };
+  }
   function create({ viewer: viewerNow, chat: chatNow, at: atNow, route = path => path, currentHeading = false }) {
     const U = window.LiveUI, { esc } = U;
     let viewer = 'public', chat = null, at = null;
@@ -166,17 +218,18 @@
       ? [['session', chat.session_started_at, '对话开始'], ['turn', chat.turn_started_at, '本轮开始']]
       : [['born', chat.born, '本次记录起于']]).filter(([, t]) => validTime(t));
     const logCell = (value, label) => chatCell(value, label, chat, 0, true) || chatCell(value, label, chat);
-    function rounds() {
-      // 逐轮回包的字段只在这里读。旧回包只从实际记下的开始时刻中取轮，不拿最后动静当作派工时间。
-      const typed = Array.isArray(chat.turns) && chat.turns.length > 0;
-      const records = typed ? chat.turns : startTimes().map(([key, started_at, word]) => ({
+    function rounds(pagedTurns) {
+      // 没有逐轮字段的旧回包只从实际记下的开始时刻中取轮，不拿最后动静当作派工时间。
+      const typed = !!pagedTurns || Array.isArray(chat.turns) && chat.turns.length > 0;
+      const records = pagedTurns ? [...pagedTurns] : typed ? chat.turns : startTimes().map(([key, started_at, word]) => ({
         id: key, started_at, word, source: key === 'turn' && chat.session_started_at !== started_at ? undefined : chat.source,
         dispatched_by: chat.dispatched_by, question: key === 'session' ? chat.task_prompt : null,
       }));
-      const sorted = records.filter(r => validTime(r?.started_at)).sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+      const sorted = records.filter(r => validTime(r?.started_at)).sort((a, b) =>
+        (pagedTurns ? b.number - a.number : 0) || Date.parse(b.started_at) - Date.parse(a.started_at));
       const fallback = new Set();
       const list = sorted.filter(r => typed || !fallback.has(Date.parse(r.started_at)) && fallback.add(Date.parse(r.started_at))).map((r, i) => ({
-        id: r.id, key: `round-${Date.parse(r.started_at)}-${encodeURIComponent(r.id ?? i)}`, at: r.started_at, number: r.number, record: r, helpers: [],
+        id: r.id, key: pagedTurns && Number.isInteger(r.number) ? `round-${r.number}` : `round-${Date.parse(r.started_at)}-${encodeURIComponent(r.id ?? i)}`, at: r.started_at, number: r.number, record: r, helpers: [],
         question: r.question, summary: r.summary, reply: r.reply, pending: ACTIVE.includes(r.state) || !typed && i === 0 && ACTIVE.includes(chat.state),
         knownEmpty: Array.isArray(r.helper_ids) && r.helper_ids.length === 0 || !typed && countHelpers(chat) === 0,
       }));
@@ -349,5 +402,5 @@
     for (const [key, fn] of Object.entries(api)) out[key] = (...args) => { sync(); return fn(...args); };
     return out;
   }
-  window.LiveChatView = { create };
+  window.LiveChatView = { create, turnPager };
 })();
