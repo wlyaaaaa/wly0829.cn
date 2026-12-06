@@ -32,7 +32,6 @@ BLOCKS = set("p div h1 h2 h3 h4 h5 h6 li ul ol pre blockquote table thead tbody 
 LIST_LABEL = re.compile(r"^\*\*([㐀-鿿]+：)\*\*(?=[㐀-鿿])")
 HAN_STRONG = re.compile(r"\*\*([^*\n]+[，。！？；：、）”’》」』…])\*\*(?=[㐀-鿿])")
 COMMON_CASES = HERE.parent / "常见情形.json"
-COMMON_SHOWN = 4  # 按顺序前几条先露，其余点开看（本人 12-04 01:50）
 COMMON_LABELS = (("触发", "什么时候触发"), ("系统怎么做", "系统怎么做"), ("要本人做什么", "要我做什么"), ("例子", "例子"))
 
 
@@ -73,7 +72,8 @@ def slug(text):
     return re.sub(r"\s", "-", re.sub(r"[^\w\-\s]", "", text.lower()))
 
 
-# 常见情形（M1686）：规则页最上面手写的一份，访客和本人看同一版，数据在 ../常见情形.json。
+# 常见情形（M1686）：规则页手写的一份，访客和本人看同一版，数据在 ../常见情形.json；
+# 收在右栏“钩子”下面一行，点开才看（本人 12-07 02:51，M1881）。
 # 程序只做机器说得准的两件事：核每条的依据句还在不在本版约法里；按依据句现找“看原文 →”落在哪一段。
 # 依据句找不到时只在构建提示里列出（附本版最像的一句），不挡组装，页上也不标；还对不对由更新网页那轮的 AI 判。
 def plain(text):
@@ -153,22 +153,19 @@ def common_cases(public, owner, release):
             target = "rules-body"
         checked[row.get("核过的版号", "")] = checked.get(row.get("核过的版号", ""), 0) + 1
         details = "".join(f'<p><strong>{shown}：</strong>{escape(row[key])}</p>' for key, shown in COMMON_LABELS)
-        cards.append(f'<li class="rules-common__case"{" hidden data-common-more" if number > COMMON_SHOWN else ""}>'
-                     f'<h3>{escape(row["标题"])}</h3><p class="rules-common__lead">{escape(row["结论"])}</p>{details}'
+        cards.append(f'<li class="rules-common__case"><h3>{escape(row["标题"])}</h3>'
+                     f'<p class="rules-common__lead">{escape(row["结论"])}</p>{details}'
                      f'<a class="rules-common__source" href="#{escape(target, quote=True)}">看原文 <span aria-hidden="true">→</span></a></li>')
     stale = {version: count for version, count in checked.items() if version != release}
     if stale:
         notes.append("常见情形核过的版号：" + "、".join(f"{v or '没写'}（{c} 条）" for v, c in stale.items())
                      + f"，本版 {release}：对照约法从那一版到本版的改动，看情形还对不对、有没有要加的")
-    more = len(cards) - COMMON_SHOWN
-    toggle = (f'\n    <button class="rules-common__more" type="button" aria-expanded="false" aria-controls="rules-common-list"'
-              f' data-common-toggle>'
-              f'<span data-common-toggle-text>展开另外 {more} 条</span><span class="rules-common__arrow" aria-hidden="true">↓</span></button>'
-              if more > 0 else "")
-    html = ('  <section class="rules-common" id="rules-common" aria-labelledby="rules-common-heading">\n'
-            '    <h2 id="rules-common-heading">常见情形</h2>\n    <ol class="rules-common__list" id="rules-common-list">\n      '
-            + "\n      ".join(cards) + "\n    </ol>" + toggle
-            + '\n    <p class="rules-common__next">下面是约法原文<span aria-hidden="true"> ↓</span></p>\n  </section>\n')
+    # 右栏最后一行（组装时“钩子”加在上面那组的末尾，所以这行落在“钩子”下面），点了在右栏里往下展开（rules.js）
+    html = ('      <dl class="rules-common">\n        <div><dt>常见情形</dt><dd>'
+            '<button class="rules-common__toggle" type="button" aria-expanded="false" aria-controls="rules-common-list"'
+            f' data-common-toggle>{len(cards)} 条<span class="rules-common__arrow" aria-hidden="true"></span></button></dd></div>\n'
+            '      </dl>\n      <ol class="rules-common__list" id="rules-common-list" aria-label="常见情形" hidden>\n        '
+            + "\n        ".join(cards) + '\n      </ol>\n')
     return html, notes
 
 
@@ -396,9 +393,6 @@ def toc_entries(doc, items):
 def make_toc(doc, config):
     items = config.get(doc["path"].name, {}).get("toc")
     result, major = [], 0
-    if doc["output"] == "index.html":  # 约法页最上面是常见情形，目录给它一个 00（本人 12-04 01:50）
-        result.append('<li class="toc-level-1"><a href="#rules-common"><span class="toc-number">00</span>'
-                      '<span class="toc-label">常见情形</span></a></li>')
     for tag, label, level in toc_entries(doc, items):
         major += level == 1  # 只给大项编号，小项缩进、不编号
         mark = f'<span class="toc-number">{major:02}</span>' if level == 1 else ''

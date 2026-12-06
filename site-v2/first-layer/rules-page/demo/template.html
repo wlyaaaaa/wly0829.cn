@@ -14,7 +14,7 @@
 $header
 <main class="rules-page" data-rule-release="$version" data-rule-page="$page_key">
   <div class="rules-title">$kicker$source_title$public_mark</div>
-$common  <div class="rules-layout">
+  <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol>$toc</ol></nav>
     <article class="rules-body" id="rules-body">$body</article>
     <aside class="rules-meta" aria-label="版本与专题">
@@ -26,7 +26,7 @@ $common  <div class="rules-layout">
         <div class="meta-topics"><dt>专题</dt><dd><ul>$topics</ul></dd></div>
         <div><dt>字数</dt><dd data-rule-count>约法 $charter_words 字<br>$topic_words 字</dd></div>
       </dl>
-    </aside>
+$common    </aside>
   </div>
 </main>
 <script src="../../header/demo/topbar.js"></script>
