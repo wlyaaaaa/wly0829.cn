@@ -262,11 +262,22 @@
 .ag-hrow__fill { display: flex; min-width: 6px; height: 100%; }
 .ag-hseg { min-width: 4px; height: 100%; padding: 0; border: 0; background: var(--fill); cursor: pointer; transition: opacity .2s ease; }
 .ag-hseg:hover { opacity: .82; }
-.ag-hseg.is-lower { background: color-mix(in srgb, var(--fill) 18%, #fff); outline: 1.5px dashed var(--fill); outline-offset: -1.5px; }
+#skills-used .ag-hseg.is-lower { position: relative; background: var(--fill); }
+#skills-used .ag-hseg.is-lower::after {
+  content: ""; position: absolute; inset: 0 0 0 auto; width: min(10px, 40%); box-sizing: border-box;
+  background: color-mix(in srgb, var(--fill) 18%, #fff);
+  border: 1.5px dashed var(--fill); border-left: 0; pointer-events: none;
+}
 .ag-hseg.is-dim { opacity: .14; }
 .ag-hrow__num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ag-hrow__num b { font-family: var(--tp-num); font-size: 22px; }
 .ag-hrow__num small { margin-left: 3px; font-size: 13px; color: #57564f; }
+
+/* 工时横轴和单位同宽，右侧留给最长条的数字；单看一家时数字更大。 */
+#hours .ag-hchart { --ag-hours-label-room: 106px; }
+#hours .is-one .ag-hchart { --ag-hours-label-room: 128px; }
+#hours .ag-hchart :is(.ag-hplot, .ag-hunit) { margin-right: var(--ag-hours-label-room); }
+#hours .ag-hchart.is-least :is(.ag-hplot, .ag-hunit) { margin-right: calc(var(--ag-hours-label-room) + 34px); }
 .ag-skillmore { margin: 10px 0 0 -8px; }
 /* 展开后最下面“没用过的 N 个”：名字灰字、条空着、右边琥珀色“没用过”（和记录页同一个琥珀色 --book-warm） */
 .ag-unused { margin-top: 16px; }
