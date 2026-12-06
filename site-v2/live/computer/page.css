@@ -47,10 +47,14 @@
 .page--computer .stability-times { color: var(--muted); font-weight: 400; white-space: nowrap; }
 .page--computer .stability-less, .page--computer .vz-more[open] .stability-more { display: none; }
 .page--computer .vz-more[open] .stability-less { display: inline; }
+.page--computer .stability-gaps { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.page--computer .stability-gaps > p { flex: 1 1 260px; margin: 0; }
 .computer-responsiveness { margin-bottom: 20px; }
 .computer-responsiveness .card__glass { padding: 22px 32px; }
 .computer-responsiveness dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 0; }
+.computer-responsiveness dl:not(:has(dd:not([hidden]))) { display: flex; flex-wrap: wrap; gap: 4px 24px; }
 .computer-responsiveness dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.computer-responsiveness [data-shared-gap] { margin: 4px 0 0; }
 .computer-responsiveness .computer-reaction-term { white-space: nowrap; }
 .computer-responsiveness .l2-part { margin: 0; }
 .computer-responsiveness__detail { margin: 16px 0 8px; }
@@ -330,6 +334,15 @@
   .page--computer #board .grp[data-pic]:not([data-key="stutter"], [data-key="apps"]) [data-traffic-separate] { margin-left: 0; }
 }
 .page--computer .grp__chapter { container: computer-chapter / inline-size; }
+.page--computer .grp.is-open:is([data-key="cpu"], [data-key="power"], [data-key="machine"]) .grp__head { min-height: 64px; padding-bottom: 12px; }
+.page--computer .grp[data-key="long"] .grp__hero .chart__vals { column-gap: 12px; }
+.page--computer .grp[data-key="long"] .grp__hero .chart__val:has(.vz-reading__caption) {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; row-gap: 0;
+}
+.page--computer .grp[data-key="long"] .grp__hero .chart__val > b:has(.vz-reading),
+.page--computer .grp[data-key="long"] .grp__hero .chart__val .vz-reading { display: contents !important; }
+.page--computer .grp[data-key="long"] .grp__hero .chart__val .vz-reading__caption { grid-column: 1 / -1; }
+.page--computer .grp[data-key="long"] .grp__hero .grp__say { letter-spacing: 0; font-size: 14px; }
 .page--computer .grp__main:not(.is-single) {
   --grid-cols: 4;
   grid-template-columns: repeat(var(--grid-cols), minmax(0, 1fr));
