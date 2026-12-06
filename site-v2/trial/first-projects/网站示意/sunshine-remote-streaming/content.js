@@ -699,6 +699,9 @@ window.PAGE_DATA = {
 };
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  /* 封面上「只让自己连」和「看本项目实况」的透明边比「窗口归位」宽。 */
+  #project-01.buttons-below .picture-actions > .pill--art:first-child { --paper-plaque-height: 4.45rem; }
+  #project-01.buttons-below .picture-actions > .pill--art:nth-child(3) { --paper-plaque-height: 4.225rem; }
   #窗口归位-01 .picture-actions { gap: .35rem; }
   #窗口归位-01 .picture-actions > a:last-child { width: 14.9685rem; }
   #窗口归位-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0502rem; }
