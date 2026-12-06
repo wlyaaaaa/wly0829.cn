@@ -54,7 +54,8 @@
 .ag-hbar__fill.is-grow { animation: ag-hgrow .8s cubic-bezier(.3, .7, .3, 1) both; }
 .ag-hbar__num { position: absolute; top: 50%; translate: 8px -50%; font-family: var(--tp-num); font-size: 20px; line-height: 1; white-space: nowrap; }
 .ag-hbar__num .tp-fog { font-size: 13px; }
-.ag-hseg { display: block; height: 100%; min-width: 3px; background: var(--host); font-style: normal; }
+.ag-hseg { display: block; height: 100%; min-width: 3px; font-style: normal; }
+:where(#hours) .ag-hseg { background: var(--host); }
 .ag-hseg[data-kind="subagent"] { background: color-mix(in srgb, var(--host) 58%, #fff); }
 .ag-hseg[data-kind="automatic"] { background: color-mix(in srgb, var(--host) 30%, #fff); }
 .ag-hseg[data-kind="rest"] { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--host) 22%, #fff) 0 5px, #fff 5px 8px); }
