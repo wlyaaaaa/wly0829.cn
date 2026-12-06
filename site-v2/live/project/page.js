@@ -978,9 +978,10 @@
     const summary = [esc(count), cutoff && U.nowrap(`数据截至 ${historyStamp(cutoff)}`)].filter(Boolean).join(' · ');
     U.html(b.note, [summary, scope, difference, status && readingHtml(status, v => U.fieldHtml(v, { name: '改动记录', kind: projectViewer }))].filter(Boolean).join('<br>'), false);
   }
+  const artifactCutoff = () => arts?.checked_at || arts?.source_at || arts?.at;
   function showArtifactCutoff(b) {
     if (!b || !artsState) return;
-    if (!artifactVersion && (arts?.source_at || arts?.at)) return U.blockNote(b.el, { fallbackNote: '' });
+    if (!artifactVersion && artifactCutoff()) return U.blockNote(b.el, { fallbackNote: '' });
     const state = b.pageWaiting ? { ...artsState, data: arts, fallbackNote: true } : artsState;
     showRefreshCutoff(b.el, state, historyStamp);
   }
@@ -1379,7 +1380,7 @@
         const items = pageSize ? artifactPage(b, loadedItems, pageSize) : loadedItems;
         const versionMore = !!artifactVersion && !items.length && !!arts?.next && !b.versionFailed;
         const sharedAt = items.length > 1 && items[0].at && items.every(it => it.at === items[0].at && it.at_precision === items[0].at_precision);
-        const cutoff = arts?.source_at || arts?.at;
+        const cutoff = artifactCutoff();
         const cutoffTime = Date.parse(cutoff?.length === 10 ? `${cutoff}T23:59:59+08:00` : cutoff);
         const beyondCutoff = !loadedItems.length && cutoffTime < start;
         const artStatus = !artsState && proj.artifacts ? U.waitWord : missingText(artsState);
@@ -1397,7 +1398,7 @@
         fill(b, { label, about: sharedAt ? (custom?.artifactTitles ? stamp : historyStamp)(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, emptyHtml, headOnly: b.hasNext && !loadedItems.length && !beyondCutoff }, animate);
         if (!artifactVersion && !custom?.artifactCompactRow && !custom?.artifactTitles) {
           const summary = [Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`,
-            cutoff && `<span class="pj-nb">数据截至 ${esc(historyStamp(cutoff, arts?.at_precision))}</span>`, arts?.text && esc(metricText(arts.text))].filter(Boolean).join(' · ');
+            cutoff && `<span class="pj-nb">数据截至 ${esc(historyStamp(cutoff, arts?.checked_at ? undefined : arts?.at_precision))}</span>`, arts?.text && esc(metricText(arts.text))].filter(Boolean).join(' · ');
           b.note.hidden = !summary;
           U.html(b.note, summary, false);
         }
