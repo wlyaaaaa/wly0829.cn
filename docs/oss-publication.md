@@ -41,6 +41,8 @@ HTML 资源属性、srcset、内联 CSS 和 JSON 都按原页面地址解析；J
 
 实际回收保留当前版和紧邻上一成功版完整清单中的对象及其引用，以及仍在途的发布占用。随站备用索引与每个分包正文都是独立的清单对象，按各自的实际对象键保留；某个分包只要仍被其中一份清单或在途登记保留就不删。上一版取本次发布时已经冻结并核过的清单。对其余已登记素材核对精确对象名、版本、大小和 ETag。发版中断时，未写好回读回执的素材也可能已上传；相应登记结案后，正式发布生成的指纹键只要大小与上传前登记一致，就按本轮在 OSS 读到的版本和 ETag 清理。提交精确删除名单前，再核名单不碰保留范围、待删版本没有变；提交后回读实删结果。`--skip-retention` 仍跳过对象删除。
 
+网站引用的 `_v.gif`、`live/v1/fallback.json` 和 `live/v1/visitor-content/index.json` 仍列在引用清单，但不登记为网站在途对象。实时备用读数和访客目录继续由 PCConfig 写入及清理；网站上传的成品对象仍必须在 `releases/` 下。
+
 本次发布输出目录的 `oss-retention-plan.json` 保存精确计划，`oss-retention.json` 保存实删对象名、数量、字节数、删前和删后的 GetBucketStat 读数及残留。默认输出目录在 `E:\Cache\wly-site-build\publish-runs`，以 `publish-receipt.json` 内 `oss_retention.receipt` 为准。桶统计有延迟，实际删除按精确对象回读验收。补跑入口见 [发布与扫描](publish-and-scan.md#正式发布后回收-oss-旧对象)。
 
 CI 使用 Ubuntu，只部署成品，不运行源码构建、扫描、公开内容门或旧全包核验。`upload-pages-artifact@v5` 的官方 tar 代码始终排 `.git`、`.github`；当前设置 `include-hidden-files: true`，保留成品中其余隐藏文件，不使用不存在的 exclude 输入。实际定义见 [官方 action.yml](https://raw.githubusercontent.com/actions/upload-pages-artifact/v5/action.yml)。
