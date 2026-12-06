@@ -804,9 +804,40 @@
       ? ` <span>· 可用内存低于 ${gb(early)} GB 开始回收，</span><span>低于 ${gb(emergency)} GB 急救</span>` : '';
     const at = guard.last_trigger_at;
     const stamp = typeof at === 'string' ? Date.parse(at) : NaN;
-    const date = Number.isFinite(stamp) && beijingDay(stamp / 1000) !== beijingDay(now / 1000) ? U.date(at) + ' ' : '';
-    const last = Number.isFinite(stamp) ? `上次触发 ${date}${U.time(at)}` : at === null && known ? '还没触发过' : '';
-    U.html(row, `<span>内存守护　<span class="memory-guard__status">${status}</span>${cutoff}</span>${limits}${last ? ` <span>· ${last}</span>` : ''}`, false);
+    const eventTime = (value, ms = Date.parse(value)) => (beijingDay(ms / 1000) !== beijingDay(now / 1000) ? U.date(value) + ' ' : '') + U.time(value);
+    let last = Number.isFinite(stamp) ? `上次触发 ${eventTime(at, stamp)}` : at === null && known ? '还没触发过' : '';
+    const stages = {
+      state_write: '写状态', process_snapshot: '读进程清单', wsl_list: '读 WSL 系统列表',
+      process_reclaim: '回收进程内存', wsl_cache: '回收 WSL 缓存', ubuntu_cache: '回收 Ubuntu 缓存',
+      ocr_reclaim: '回收本地 OCR 占用',
+    };
+    const stageName = stage => Object.hasOwn(stages, stage) ? stages[stage] : '';
+    const segments = [];
+    const success = guard.last_success;
+    const succeededAt = Date.parse(success?.at);
+    if (Number.isFinite(succeededAt)) {
+      const stage = stageName(success.stage), delta = success.available_delta_bytes;
+      const effect = !Number.isFinite(delta) ? '' : delta > 0
+        ? `，可用内存多出 ${gb(delta)} GB` : '，可用内存没多出来';
+      if (Math.floor(stamp / 60000) === Math.floor(succeededAt / 60000)) {
+        last += `，${stage || '回收'}成功${effect}`;
+      } else {
+        segments.push(` <span>· ${esc(`最近成功 ${eventTime(success.at, succeededAt)}${stage ? ' ' + stage : ''}${effect}`)}</span>`);
+      }
+    }
+    let recovered = '';
+    const failureSize = 'font-size:clamp(12px,1.4vw,1em)';
+    for (const failure of guard.failures ?? []) {
+      const stage = stageName(failure.stage);
+      const text = `${eventTime(failure.at)} ${stage}失败：${failure.reason}`;
+      if (failure.later_success_at) {
+        if (!recovered) recovered = ` <span style="${failureSize}">· ${esc(`${text}，${eventTime(failure.later_success_at)} 已恢复`)}</span>`;
+      } else {
+        const limit = failure.timeout_seconds == null ? '' : `（限时 ${failure.timeout_seconds} 秒）`;
+        segments.push(` <span data-tone="amber" style="${failureSize};color:#a76500">· ${esc(text + limit)}</span>`);
+      }
+    }
+    U.html(row, `<span>内存守护　<span class="memory-guard__status">${status}</span>${cutoff}</span>${limits}${last ? ` <span>· ${last}</span>` : ''}${segments.join('')}${recovered}`, false);
   }
   function exitField(value, name) {
     const html = U.fieldHtml(value, { name });
