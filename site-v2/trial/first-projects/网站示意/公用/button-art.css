@@ -8,14 +8,14 @@
 .picture.buttons-below > .picture-actions > .pill--art[style*="aspect-ratio"] {width:auto}
 :is(.pill--art, .more.art) > :is(.button-label, .more-label) {
   position:absolute;inset:0;display:grid;place-items:center;padding:.08rem .25rem;
-  border:1px solid var(--line);border-radius:.55rem;background:var(--paper);color:var(--ink);
+  border:1px solid color-mix(in srgb,var(--p) 36%,var(--paper));border-radius:.65rem;
+  background:color-mix(in srgb,var(--p) 23%,var(--paper));color:var(--ink);
   font:700 .875rem/1.1 PageSans,sans-serif;text-align:center;
 }
-.more.art > .more-label {writing-mode:horizontal-tb;letter-spacing:0;font-size:.75rem;padding-inline:0}
+.more.art > .more-label {writing-mode:horizontal-tb;letter-spacing:0;font-size:.75rem;padding-inline:0;border-radius:1rem}
 :is(.pill--art, .more.art) > img,
 .more.art > b {opacity:0}
-/* 写字的白底牌只是按钮图迟迟不到时的备用：先空着等 1 秒，图到了就直接出图，正常进页不先闪一下白底字牌；
-   1 秒还没到才露出字牌，图到了再换。project-label-late 只管露不露（visibility），淡出仍归 project-button-out。 */
+/* 一秒还没出图才显示同位字牌；图片解码后在原位淡入。 */
 :is(.pill--art, .more.art) > :is(.button-label, .more-label) {animation:project-label-late 0s linear 1s both}
 :is(.pill--art, .more.art).has-button-art > img,
 .more.art.has-button-art > b {animation:project-button-in .16s both}
