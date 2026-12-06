@@ -175,6 +175,7 @@
   [data-cell="compact/claude"] .ag-heat-copy { font-size: 12px; }
   [data-cell="compact/claude"] .ag-heat-copy .ag-keep:not(.ag-heat-unit) { white-space: normal; }
   .ag-heat-stats:has(.ag-heat-no-count) { grid-area: 1 / 1 / 2 / -1; }
+  [data-cell="other/claude"] .ag-heat-stats:has(.ag-heat-no-count) { grid-column: 1; }
   .ag-heat-no-count { flex-basis: 100%; text-align: left; }
   #hooks-push td { padding-inline: 8px; }
   #hooks-push .ag-push-dot { display: none; }

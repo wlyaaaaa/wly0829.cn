@@ -461,7 +461,9 @@
     const elapsed = ms(reading.median_ms);
     const loading = !known(runs) && !noLog;
     const stats = known(runs) ? `<span>${countText}</span>${elapsed ? ` <span>${elapsed}</span>` : ''}`
-      : noLog ? '<span class="ag-heat-no-count">跑的时候不留记录，没有次数</span>' : `<span class="ag-heat-note">${keepWords(gone('次数'))}</span>`;
+      : noLog ? `<span class="ag-heat-no-count">${key === 'other/claude'
+        ? '<span class="ag-keep">跑的时候不留记录，</span><wbr><span class="ag-keep">没有次数</span>'
+        : '跑的时候不留记录，没有次数'}</span>` : `<span class="ag-heat-note">${keepWords(gone('次数'))}</span>`;
     const badges = [known(reading.blocked) && reading.blocked > 0 && `<span class="ag-badge" data-tone="repair">拦 ${int(reading.blocked)}</span>`,
       known(reading.errors) && reading.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(reading.errors)}</span>` : reading.errorsUnmeasured && '<span class="tp-small">未采到</span>'].filter(Boolean).join(' ');
     const markers = badges ? `<span class="ag-heat-badges">${badges}</span>` : '';
