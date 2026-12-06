@@ -79,11 +79,19 @@ function visitorRoute(url) {
     const split = item.indexOf('='), key = decode(split < 0 ? item : item.slice(0, split));
     if (key === 'refresh' || key === 'opened') continue;
     if (query.has(key) || !['group', 'range', 'days', 'target', 'scope', 'view', 'window', 'status',
-      'state', 'limit', 'project', 'cursor', 'category', 'exclude', 'exclude_check_only'].includes(key)) return null;
+      'state', 'limit', 'project', 'cursor', 'category', 'exclude', 'exclude_check_only', 'section', 'points'].includes(key)) return null;
     query.set(key, split < 0 ? '' : decode(item.slice(split + 1)));
   }
   if (resource === 'chats' && (query.get('window') === '30d' || ['done', 'archived'].includes(query.get('state'))) ||
       resource === 'ledger' && query.has('before')) return null;
+  if (query.has('points') && (!['computer/charts', 'phone/charts'].includes(resource) ||
+      !['240', '480', '960', '1920', '2560'].includes(query.get('points')) ||
+      !['24h', '7d'].includes(query.get('range')) ||
+      !query.get('group') || resource === 'computer/charts' && query.get('group') === '长期' ||
+      Array.from(query.keys()).some(key => !['group', 'range', 'points'].includes(key)))) return null;
+  const projectRecords = /^projects\/[a-zA-Z][a-zA-Z0-9_.-]{0,79}\/records$/.test(resource);
+  if ((projectRecords || query.has('section')) &&
+      (!projectRecords || !/^[a-zA-Z][a-zA-Z0-9_-]{0,79}$/.test(query.get('section') || ''))) return null;
   const encode = value => encodeURIComponent(value).replace(/%20/g, '+')
     .replace(/[!'()*]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
   const q = Array.from(query.keys()).sort().map(key => encode(key) + '=' + encode(query.get(key))).join('&');
@@ -259,6 +267,7 @@ async function externalShutdown() {
 export default async function onRequest({request, env = {}}) {
   const url = new URL(request.url), old = url.pathname === '/computer-access/state';
   const screen = url.pathname === prefix + 'screen';
+  const homePack = url.pathname === prefix + 'pages/home-v1';
   const instant = Date.now(), now = new Date(instant).toISOString(), device = request.headers.get('X-Cockpit-Device') || '';
   const validDevice = /^[A-Za-z0-9_-]{43}$/.test(device);
   const headers = new Headers({'Cache-Control': 'no-store', Vary: old ? 'Origin, Accept-Encoding, X-Cockpit-Device' : 'X-Cockpit-Device, Origin, Accept-Encoding, ' + VISITOR_GENERATION, Date: new Date(instant).toUTCString()});
@@ -270,6 +279,9 @@ export default async function onRequest({request, env = {}}) {
   if (!old && !url.pathname.startsWith(prefix)) return fail('not_found', '没有这个接口', 404);
   if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
   if (!['GET', 'HEAD'].includes(request.method)) return fail('method', '只接受读取', 405);
+  const missingHomePack = () => fail('live_missing', '没有这份访客首页成品', 404);
+  if (homePack && (String(url.searchParams) || request.headers.has('X-Cockpit-Device') ||
+      request.headers.has(VISITOR_GENERATION))) return missingHomePack();
   if (!old && !request.headers.has('X-Cockpit-Device')) {
     const debug = {step: 'copy-headers', timing: []};
     try {
@@ -281,6 +293,7 @@ export default async function onRequest({request, env = {}}) {
     if (debug.error) headers.set(VISITOR_ERROR, debug.error);
     visitorTiming(headers, debug, instant);
   }
+  if (homePack) return missingHomePack(); // The reader falls back to the original routes; the computer has no bundle route.
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), old ? 6000 : 22000);
   let connection = 'unreachable';
   try {
