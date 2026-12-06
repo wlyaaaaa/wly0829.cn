@@ -221,6 +221,11 @@ window.PROJECT_CONFIG = {
     "实况入口": ""
   }
 };
+// 封面的实况牌匾透明边较窄，纸条上略缩一点，和左边的技能牌匾等高。
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #project-01.buttons-below .picture-actions > .pill--art:nth-child(2) { --paper-plaque-height: 3.3rem; }
+` }));
+
 window.PAGE_DATA = {
   "project": [
     {
