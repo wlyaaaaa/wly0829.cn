@@ -1,19 +1,22 @@
-// 规则约法页最上面的常见情形：先露前几条，其余点按钮展开、再点收起（本人 12-04 01:50，M1686）。
+// 约法页右栏“钩子”下面的“常见情形”：点了在右栏里往下展开全部情形，再点收起（本人 12-07 02:51，M1881）。
+// 展开时右栏最高到窗口底、自己滚动（rules.css），并把这一行滚到右栏顶上，下面留给情形。
 (() => {
   const button = document.querySelector('[data-common-toggle]');
-  if (!button) return;
-  const extra = [...document.querySelectorAll('[data-common-more]')];
-  const text = button.querySelector('[data-common-toggle-text]');
+  const list = document.getElementById('rules-common-list');
+  const aside = button?.closest('.rules-meta');
+  if (!button || !list || !aside) return;
+  const row = button.closest('dl');
   button.addEventListener('click', () => {
     const open = button.getAttribute('aria-expanded') !== 'true';
     button.setAttribute('aria-expanded', String(open));
-    text.textContent = open ? '收起' : '展开另外 ' + extra.length + ' 条';
-    for (const card of extra) {
-      card.hidden = !open;
-      card.classList.toggle('is-revealed', open);
-    }
-    // 收起时按钮跑到窗口上面去了，就把它拉回眼前
-    if (!open && button.getBoundingClientRect().top < 0) button.scrollIntoView({ block: 'center' });
+    list.hidden = !open;
+    aside.classList.toggle('is-common-open', open);
+    for (const card of list.children) card.classList.toggle('is-revealed', open);
+    if (!open) return void (aside.scrollTop = 0);
+    aside.scrollTo({ top: row.offsetTop, behavior: 'smooth' });
+    // 页还在最上面、右栏没停住时，把页往下带一点让右栏停住，展开的整块都在窗口里
+    const gap = aside.getBoundingClientRect().top - parseFloat(getComputedStyle(aside).top);
+    if (gap > 1) scrollBy({ top: gap, behavior: 'smooth' });
   });
 })();
 
