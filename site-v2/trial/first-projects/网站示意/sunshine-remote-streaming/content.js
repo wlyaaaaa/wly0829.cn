@@ -11,8 +11,8 @@ window.PROJECT_CONFIG = {
   "buttonArt": {
     "看本项目实况": ["cover-live-v1.webp", "10rem"],
     "去〔只让自己连〕技能页": [
-      "button-01-v1.compressed.webp",
-      "16rem"
+      "button-01-v2.compressed.webp",
+      "17.77rem"
     ],
     "去〔电脑大本营〕项目页": [
       "button-02-v1.compressed.webp",
@@ -699,9 +699,12 @@ window.PAGE_DATA = {
 };
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
-  /* 封面上「只让自己连」和「看本项目实况」的透明边比「窗口归位」宽。 */
-  #project-01.buttons-below .picture-actions > .pill--art:first-child { --paper-plaque-height: 4.45rem; }
+  /* 封面上「只让自己连」宽牌匾和实况牌匾均按「窗口归位」的可见高度排。 */
+  #project-01.buttons-below > .picture-actions { min-height: 6.45rem; }
+  #project-01.buttons-below .picture-actions > .pill--art:first-child { --paper-plaque-height: 3.1rem; }
   #project-01.buttons-below .picture-actions > .pill--art:nth-child(3) { --paper-plaque-height: 4.225rem; }
+  :is(#project-02, #project-10) > .picture-actions { min-height: 6.698rem; }
+  :is(#project-02, #project-10) .picture-actions > a[href="/sunshine-remote-streaming/tailscale-safe-exposure.html"] > img { object-position: center; translate: 0 .4rem; }
   #窗口归位-01 .picture-actions { gap: .35rem; }
   #窗口归位-01 .picture-actions > a:last-child { width: 14.9685rem; }
   #窗口归位-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0502rem; }
