@@ -604,29 +604,18 @@
       if (total != null && (partial || filtered || total !== pieces)) count += (filtered ? ' · 当前列出 ' : ' · 已列出 ') + green(pieces) + ' 件';
     }
     U.html(cards.get(key).title, (addressed(labels[key], viewer)) + (count ? '<span class="lb-count">（' + count + '）</span>' : ''));
-    // M665：近 7 天下去的按事情本来的类别分组（要你做／要你选／你放着／要你知道），不再按“电脑办／手机办”分、不再有“其他”这一组（本人 11-24 02:21）。
-    const order = Object.keys(KIND), rank = it => { const i = order.indexOf(it?.kind); return i < 0 ? order.length : i; };
-    const method = it => Object.hasOwn(KIND, it?.kind) ? it.kind : '';
-    // M852：四组按“这组最近一次下去的时刻”排，刚办完的那组在最前；组里照旧新的在上；时刻相同的组照原来的先后（主控 11-25 17:08 转本人 17:03 的话后照建议 A 定，两版同一套）
+    // M1827（取代 M665、M852）：近 7 天下去的两版都不按类别分组，首批和续页合起来按下去的时间倒序。
+    // 时刻相同的保留回包原来的先后。
     if (key === 'closed') {
-      const when = it => Date.parse(it?.closed?.at) || 0, latest = new Map();
-      for (const it of items) latest.set(method(it), Math.max(latest.get(method(it)) ?? 0, when(it)));
-      items.sort((a, b) => latest.get(method(b)) - latest.get(method(a)) || rank(a) - rank(b) || when(b) - when(a));
+      const when = it => Date.parse(it.closed?.at) || 0;
+      items.sort((a, b) => when(b) - when(a));
     }
-    const grouped = key === 'closed' && items.length > 0 && method(items[0]) !== method(items.at(-1));
-    const groupName = kind => KIND[kind] ? addressed(KIND[kind], viewer) : '没写类别';
     // 两版都展示已读的全部事项，远端续页由另外的按钮负责。
     const ul = $(key + '-list'), limit = Infinity, main = items.slice(0, limit), rest = items.slice(limit), pinned = new Set([...ul.children].filter(n => n.matches('.is-expanded,[data-text-open="true"],:hover,:focus-within')).map(n => n.dataset.key));
     if (key !== 'closed') for (let i = rest.length - 1; i >= 0; i--) if (pinned.has(rest[i].id)) main.push(...rest.splice(i, 1));
     if (!U.shouldFold(rest.length)) main.push(...rest.splice(0));
-    const draw = (group, previous) => group.flatMap(it => {
-      if (!grouped) return [renderer(it)];
-      const current = method(it), heading = previous !== current;
-      previous = current;
-      return heading ? [{ key: 'method-' + current, cls: 'items-done-group', html: '<span>' + esc(groupName(current)) + '</span>' }, renderer(it)] : [renderer(it)];
-    });
-    U.list(ul, main.length ? draw(main) : wait(empty), { animate });
-    U.list($(key + '-rest'), draw(rest, method(main.at(-1))), { animate });
+    U.list(ul, main.length ? main.map(it => renderer(it)) : wait(empty), { animate });
+    U.list($(key + '-rest'), rest.map(it => renderer(it)), { animate });
     const more = $(key + '-more'), label = `还有 ${rest.length} 条`;
     more.hidden = !rest.length;
     U.html(more, (key === 'closed' ? `<span class="lb-more__open">${label}</span><span class="lb-more__shut">收起</span>` : label) + ' <span class="more__chev">›</span>');
