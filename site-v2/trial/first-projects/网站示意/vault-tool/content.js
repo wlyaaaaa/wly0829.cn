@@ -517,6 +517,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "double-password-04",
+      "buttonArea": [2.2, 4.7, 42],
       "title": "另一层在不在，程序也不知道",
       "image": "assets/双层密码-04-v2.webp",
       "width": 1774,

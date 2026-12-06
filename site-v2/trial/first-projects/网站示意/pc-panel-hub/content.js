@@ -288,6 +288,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-04",
+      "buttonsBelow": true,
       "title": "弯屏自己会排版",
       "image": "assets/总览-04-v1.webp",
       "width": 1983,

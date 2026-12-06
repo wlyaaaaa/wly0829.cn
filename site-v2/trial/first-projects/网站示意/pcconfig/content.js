@@ -368,6 +368,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-05",
+      "buttonArea": [4, 1, 42],
       "title": "在手机上，让 AI 直接操作家里的电脑",
       "image": "assets/总览-05-v6.webp",
       "width": 1983,
@@ -567,6 +568,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-14",
+      "buttonsBelow": true,
       "title": "几处小机关",
       "image": "assets/总览-14-v4.webp",
       "width": 1983,
@@ -979,6 +981,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "incidents-04",
+      "buttonsBelow": true,
       "title": "什么时候叫我，什么时候不吵我",
       "image": "assets/故障值班-04-v6.webp",
       "width": 1983,
