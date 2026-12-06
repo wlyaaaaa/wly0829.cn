@@ -681,11 +681,14 @@
       });
     } else if (key === 'network') {
       tl('network-timeline', '几点在用哪张网', [{ key: 'day', label: '上网' }]);
-      const traffic = document.createElement('div'); el.append(text, traffic);
+      const traffic = document.createElement('div'), days = document.createElement('div'); el.append(text, traffic, days);
       let charts = null;
       setters.push(() => {
+        U.html(days, window.PhoneDraw10?.days(trafficDays?.viewer === viewer ? trafficDays.data : null, viewer,
+          trafficMetric() && !['gone', 'paused'].includes(trafficPhase) && (trafficPhase === 'none' || trafficRead?.readFailed ? pendingRead(trafficRead) : U.waitWord), trafficOpen) || '');
         const state = phone?.network?.traffic?.state, available = ['ok', 'stale', 'partial'].includes(state);
         if (!available) {
+          if (charts) traffic.after(days);
           U.html(traffic, paragraph(!done || state === 'computing' ? U.waitWord : pendingRead(phoneRead, phone?.network?.traffic?.gap)));
           charts = null; return;
         }
@@ -693,13 +696,15 @@
           traffic.replaceChildren();
           const dailyHost = chartHost(traffic, '近 30 天每天流量');
           dailyHost.classList.add('phone-traffic-bars');
+          dailyHost.after(days);
           const dailySeries = [
             { id: 'sim1', label: 'SIM1', hue: SIM1_HUE }, { id: 'sim2', label: 'SIM2', hue: 'violet' }, { id: 'wifi', label: 'Wi-Fi', hue: 'blue' },
           ];
           const daily = V.bars(dailyHost, { stack: true, unit: 'B', series: dailySeries, get missingText() { return trafficMissing(); } });
           const meta = document.createElement('div'); traffic.append(meta);
           const appsHost = chartHost(traffic, '本月手机流量排行'), apps = V.rank(appsHost, { unit: 'B', show: Infinity, keepNameOnlyRows: true, more: n => `展开（还有 ${n} 条）` });
-          charts = { daily, dailyHost, apps, appsHost, meta };
+          const monthly = document.createElement('p'); monthly.className = 'use-note'; appsHost.before(monthly);
+          charts = { daily, dailyHost, apps, appsHost, meta, monthly };
         }
         const ranking = series(key, 'network-traffic-apps');
         const daily = trafficBars(series(key, 'network-traffic'));
@@ -712,8 +717,8 @@
         if (wait?.textContent === U.waitWord) wait.innerHTML = U.waitCell(U.waitWord);
         paintRank(charts.appsHost, charts.apps, ranking?.items, 'bytes', 'B');
         const limits = phone.network.traffic.limits?.map(l => `<p class="use-note">${formattedHtml(l.sim, sp(l.sim).toUpperCase(), 'SIM 卡')} 在手机里设的上限 ${formattedHtml(l.limit, lowerText(l, 'limit', bytes(l.limit)), '流量上限')} · 本月还剩 ${formattedHtml(l.remaining, lowerText(l, 'remaining', bytes(l.remaining)), '剩余流量')}${l.reset_day ? ` · 每月 ${fh(l.reset_day, '流量重置日')} 日重置` : ''}</p>`).join('') || '';
-        U.html(charts.meta,
-          `<p class="use-note">系统调试（含无线调试）本月 Wi-Fi ${readHtml('traffic_debug_wifi_month', '系统调试流量')} · TailSocks 本月手机流量 ${readHtml('traffic_tailsocks_mobile_month', 'TailSocks 流量')}</p>` + limits);
+        U.html(charts.meta, limits);
+        U.html(charts.monthly, `系统调试（含无线调试）本月 Wi-Fi ${readHtml('traffic_debug_wifi_month', '系统调试流量')} · TailSocks 本月手机流量 ${readHtml('traffic_tailsocks_mobile_month', 'TailSocks 流量')}`);
       });
     }
     else if (key === 'collect') tl('collect-timeline', '近 30 天', ['link', 'usage', 'location', 'packages', 'runs'].map((k, i) => ({ key: k, label: ['电脑连手机', '使用记录', '定位', '装机清单', '采集执行情况'][i] })));
@@ -779,8 +784,7 @@
     }).join('');
   }
   function details(key) {
-    if (key === 'network') return networkDetails() + (window.PhoneDraw10?.days(trafficDays?.viewer === viewer ? trafficDays.data : null, viewer,
-      trafficMetric() && !['gone', 'paused'].includes(trafficPhase) && (trafficPhase === 'none' || trafficRead?.readFailed ? pendingRead(trafficRead) : U.waitWord), trafficOpen) || '');
+    if (key === 'network') return networkDetails();
     if (key === 'usage' && idleToday()) return '';
     const notes = groupMetrics(key).filter(m => m.note && !noNetworkCoverage(m.id)), all = Object.keys(names).flatMap(groupMetrics);
     return detailBody(key) + (notes.length ? `<dl class="phone-details">${notes.map(m =>

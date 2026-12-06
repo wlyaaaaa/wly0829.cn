@@ -1675,6 +1675,36 @@
     node._count = requestAnimationFrame(tick);
     return true;
   }
+  // 读数位置只给等数文字换字号。有数的同格原样保留。
+  const valueSlot = '.b2-stat > b,.b2-stored-total > strong,.b2-module-number,.b2-bar > b,' +
+    '.grp__fv,.chart__val > b,.vz-reading__value,.vz-fig__v,.vz-chip-cell__v,.vz-rank__v,.vz-legend__big,.pj-fig__v,.pj-cell__v,.lbp-stat > b,' +
+    '.kv__row > dd,.b6-big strong,.b6-metrics b,.b6-ledger-top strong,.tp-big,.tp-mid,.backup-summary :is(b,small),' +
+    '.laptop-metrics strong,.task-stat dd,.automation-stats dd,.aw-stats dd,.aw-results dd,.fe-l3b-stats dd,' +
+    '.hero__count,.lb-card__count,.pz-count,.ag-mbig b,.cl-big,.use-focus-total,.year-sum__v';
+  const waitValueText = /待补读数|这次没读到|还没读到|等待读数|这块没存下来|还在采集|^\s*(?:加载中|正在重试|\d+ 秒后再读|\d\d:\d\d 再读)\s*$/;
+  function markWaitValues(root, host) {
+    const values = [...root.querySelectorAll(valueSlot)].reverse();
+    if (host.matches?.(valueSlot)) values.push(root);
+    let changed = false;
+    for (const value of values) {
+      const label = value.textContent.trim();
+      const lead = label.replace(/(?:\d+ 秒后再读|\d\d:\d\d 再读)$/, '');
+      if (value.querySelector('.wait-value') || /^(?:(?:至少|约|上次)\s*)?[+−-]?\d/.test(lead)) continue;
+      if (!waitValueText.test(label) && (!value.querySelector('.wait__again,.wait__left') || /\d/.test(lead))) continue;
+      const status = document.createElement('span');
+      status.className = 'wait-value';
+      const plainRetry = /^(待补读数|这次没读到)\s*(·\s*(?:\d+ 秒后再读|\d\d:\d\d 再读))$/.exec(label);
+      if (plainRetry && !value.querySelector('.wait__again,.live-mark,a')) {
+        const retry = document.createElement('span');
+        retry.className = 'wait__again';
+        retry.textContent = plainRetry[2];
+        status.append(plainRetry[1] + ' ', retry);
+      } else status.append(...value.childNodes);
+      value.replaceChildren(status);
+      changed = true;
+    }
+    return changed;
+  }
   // 换内容：一样就不动；不一样就换掉并淡换（第一次画不淡换）。'opacity' 直接显示目标值，再淡换。
   function html(el, next, fade = true) {
     if (el._html === next) return false;
@@ -1693,6 +1723,8 @@
     }
     // 状态句里带着“几秒后再读”记号的（LiveWait.againMark），换成会走字的倒数。
     if (hasAgainMark(next) && paintAgainMarks(template.content)) cellsChanged = true;
+    if ((cellsChanged || waitValueText.test(next) || /wait__(again|left)|加载中|正在重试/.test(next)) &&
+        markWaitValues(template.content, el)) cellsChanged = true;
     function patch(parent, target) {
       const old = [...parent.childNodes].filter(n => !n.classList?.contains('row__detail') && !n.classList?.contains('row__receipt') && !n.classList?.contains('live-fallback-note'));
       const fresh = [...target.childNodes];

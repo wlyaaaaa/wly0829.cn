@@ -48,4 +48,13 @@
 .wait--cell .wait__left { margin-left: 3px; }
 /* 状态句里跟在后面的“ · N 秒后再读”（againMark 画出来的），字号颜色随句子，不拆行 */
 .wait__again { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wait-value {
+  display: block; min-inline-size: 0; max-inline-size: 100%; white-space: normal; word-break: keep-all;
+  overflow-wrap: break-word; font-family: var(--sans, sans-serif); font-size: 14px; font-weight: 400;
+  line-height: 1.35; letter-spacing: normal; color: var(--muted, #6d6b65);
+}
+:has(> .wait-value) { min-inline-size: 0; }
+.wait-value .wait__again { display: inline-block; }
+.vz-reading:has(> .vz-reading__value > .wait-value) { grid-template-rows: minmax(26px, auto) 17px !important; }
+.vz-reading__value:has(> .wait-value) { white-space: normal !important; overflow: visible !important; }
 button .wait--cell { vertical-align: middle; }
