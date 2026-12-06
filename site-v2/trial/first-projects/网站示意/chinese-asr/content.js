@@ -45,8 +45,8 @@ window.PROJECT_CONFIG = {
       "12.64rem"
     ],
     "去〔电脑大本营〕项目页": [
-      "button-09-v1.compressed.webp",
-      "12rem"
+      "button-09-v2.compressed.webp",
+      "16.22rem"
     ],
     "回〔中文速记员〕项目页": [
       "button-10-v1.compressed.webp",
@@ -221,14 +221,16 @@ window.PROJECT_CONFIG = {
     "实况入口": ""
   }
 };
-// 纸条上的新宽牌匾按同排旧图的可见高度排；画内第二张的回听牌匾单独缩小。
+// 纸条上的牌匾按同排可见高度排；画内并排的牌匾在该图节单独对齐。
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
   #project-01.buttons-below .picture-actions > .pill--art:nth-child(2) { --paper-plaque-height: 3.3rem; }
   .buttons-below .picture-actions > a[href="/chinese-asr/chinese-asr.html"] { --paper-plaque-height: 3.12rem; }
   #project-08.buttons-below .picture-actions > a[href="/personal-media/media-person-self.html"] { --paper-plaque-height: 3.27rem; }
-  #project-11.buttons-below .picture-actions > a[href="/wechat-direct/project.html"] { --paper-plaque-height: 3.37rem; }
+  #project-11.buttons-below .picture-actions > .pill--art { --paper-plaque-height: 3.37rem; }
   #chinese-asr-03.buttons-below .picture-actions > a[href="/wechat-direct/project.html"] { --paper-plaque-height: 3.27rem; }
   #chinese-asr-02 .picture-actions > a[href="/chinese-asr/回听核对.html"] { width: 8.93rem; }
+  #开口输入-06 > .picture-actions { min-height: 4.8046875rem; }
+  #开口输入-06 .picture-actions > a[href="/pcconfig/project.html"] { width: 9.24rem; }
 ` }));
 
 window.PAGE_DATA = {
