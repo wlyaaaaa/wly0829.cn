@@ -15,8 +15,8 @@
   const REASONS = [['larger_orders', '单子比想的大'], ['rework', '返工'], ['missed_follow_up', '漏想的后续活'], ['long_tests', '长测试'], ['scope_added', '中途加需求']];
   const SIZES = [['small', '小单'], ['medium', '中单'], ['large', '大单']];
 
-  // 三块各自选时段。旧后台的钩子只给近 7 天时默认该段。
-  let state, viewer = 'public', expanded = null, period = 'all', estPeriod = 'all', hookPeriod = null;
+  // 三块各自选时段，打开时都选全部。
+  let state, viewer = 'public', expanded = null, period = 'all', estPeriod = 'all', hookPeriod = 'all';
   // 家别筛选全页共用，刷新回到全部。
   let only = null;
   const modelsOpen = new Set();  // 哪几家的型号清单展开了全部
@@ -522,7 +522,7 @@
       <div class="ag-hooks">${rows.map(hook => hookCard(d, hook)).join('')}</div></section>`;
   }).join('');
   function hooksSection(d) {
-    const hooks = inventory(d), hs = d.hook_stats || {}, p = hookPeriod || (hs.periods || !d.hook_stats ? 'all' : '7d');
+    const hooks = inventory(d), hs = d.hook_stats || {}, p = hookPeriod;
     const hv = hs.periods ? hs.periods[p] : p === '7d' ? hs : null, totals = hv?.totals || {};
     const top = `<div class="tp-panel__head ag-hookhead"><h2>钩子</h2>${timeSeg('hook', p)}${d.hook_intro ? `<p class="ag-hooklead">${keepWords(F(d.hook_intro))}</p>` : ''}${asof(hv?.at || hs.at || d.at) ? `<span class="tp-asof">${esc(asof(hv?.at || hs.at || d.at))}</span>` : ''}</div>`;
     if (!hooks) return `<section class="tp-panel" id="hooks">${top}<p class="tp-empty">${gone('钩子清单')}</p></section>`;
