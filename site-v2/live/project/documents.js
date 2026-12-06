@@ -10,11 +10,11 @@ function visitCutoff(html, scanAt, latestAt) {
   const scan = Date.parse(scanAt), latest = Date.parse(latestAt);
   const cutoff = /<p class="cutoff">[^<]*<\/p>/;
   return html.replace(/(<div class="list-dates">)([\s\S]*?)(<\/div>)/, (_, open, dates, close) => {
-    if (!Number.isFinite(scan)) return open + dates.replace('<p class="cutoff">数据截至 ', '<p class="cutoff">归档扫描到 ') + close;
+    if (!Number.isFinite(scan)) return open + dates.replace('<p class="cutoff">数据截至 ', '<p class="cutoff">归档整理到 ') + close;
     const scanText = visitClock.format(scan);
-    const text = !Number.isFinite(latest) ? `归档扫描到 ${scanText}`
-      : Math.floor(scan / 60000) === Math.floor(latest / 60000) ? `最新一笔和归档扫描的时间都是 ${scanText}`
-      : `最新一笔 ${visitClock.format(latest)} · 归档扫描到 ${scanText}`;
+    const text = !Number.isFinite(latest) ? `归档整理到 ${scanText}`
+      : Math.floor(scan / 60000) === Math.floor(latest / 60000) ? `最新一笔 ${scanText} · 归档已跟上`
+      : `最新一笔 ${visitClock.format(latest)} · 归档整理到 ${scanText}`;
     const note = `<p class="cutoff">${text}</p>`;
     return open + (cutoff.test(dates) ? dates.replace(cutoff, note) : dates + note) + close;
   });
