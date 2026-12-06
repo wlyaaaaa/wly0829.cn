@@ -91,10 +91,14 @@
   const reveals = { active: new Map(), frozen: new Map(), changes: new Map(), artifacts: new Map(), artcards: new Map() };
   let groupsShown = 0;
   const redraw = key => key === 'artifacts' || key === 'artcards' ? drawProjectExtras(lastOverview) : key === 'changes' ? renderChanges() : key === 'frozen' ? renderFrozen(states.get('frozen')?.data?.items) : renderActive(p.has('fixture') ? home?.items : states.get('active')?.data?.items);
-  $('stage').addEventListener('click', e => {
+  $('stage').addEventListener('click', async e => {
     const b = e.target.closest('button.pj-step[data-step-of]');
     if (!b) return;
     const key = b.dataset.stepOf, map = reveals[key], label = b.dataset.step, close = b.hasAttribute('data-open');
+    if (b.hasAttribute('data-page')) {
+      const range = pick[key];
+      if (!await moreGroup(key, range, label, b) || pick[key] !== range) return;
+    }
     const paint = () => {
       map.set(label, close ? 0 : (map.get(label) || 0) + MORE[key]);
       redraw(key);
@@ -230,11 +234,11 @@
     }
     return U.shouldFold(rows.length - cut) ? cut : rows.length;
   }
-  function fill(key, rows, none, html = false) {
+  function fill(key, rows, none, html = false, groups) {
     if (rows == null) { rows = []; const s = states.get(key); html = !U.offline?.(); none = html ? missingReading(s) : key === 'frozen' && !frozenOnly ? '' : '这块没存下来，连上后补上。'; $(`${key}`).style.minHeight = '0'; }
     rows = withLook(key, rows);
     const total = rows.length;
-    if (key !== 'frozen' || rows.length > STEP.frozen) rows = groupedRows(rows, key);
+    if (key !== 'frozen' || rows.length > STEP.frozen) rows = groupedRows(rows, key, groups);
     const first = key === 'changes' ? balancedChanges(rows) : key === 'frozen' && !frozenOnly ? 0 : Infinity;
     const limit = first + groupsShown, n = key !== 'changes' ? first : U.shouldFold(rows.length - limit) ? limit : rows.length;
     U.list($(`${key}-list`), rows.length ? rows.slice(0, n) : none ? [empty(none, key !== 'changes', html)] : []); U.list($(`${key}-rest`), key === 'changes' ? [] : rows.slice(n));
@@ -249,19 +253,20 @@
     } else { $(`${key}-more`).hidden = rows.length <= n; foldLabel(key, key === 'frozen' ? total : Math.max(0, rows.length - n)); }
     L.lightUp([hero, $('board'), $('notices')]);
   }
-  function groupedRows(rows, key) {
+  function groupedRows(rows, key, byProject) {
     const groups = new Map(), cls = key === 'changes' ? 'rows list' : 'pj-figs';
     for (const row of rows) { const label = row.group || ''; if (!groups.has(label)) groups.set(label, []); groups.get(label).push(row); }
     const list = items => `<ul class="${cls}">${items.map(r => `<li class="${r.cls}" data-key="${esc(r.key)}">${r.html}</li>`).join('')}</ul>`;
     return [...groups].map(([label, items]) => {
+      const group = byProject?.get(label);
       const first = items[0], title = key === 'changes' ? name({ name: first.groupLabel, href: first.href }, changeViewer) : U.fieldHtml(first.groupLabel ?? label, { name: '项目分类', kind: viewer });
       // 名册排三列，先露两整排、点一次再露两排；变化每组先 5 条、点一次再 5 条
       const extra = Math.max(0, items.length - STEP[key]), reveal = Math.min(extra, reveals[key].get(label) || 0);
       const personal = key === 'active' && label === '个人';
       const fold = personal ? extra > 0 : U.shouldFold(extra);
-      const open = (personal || U.shouldFold(extra - reveal)) && fold ? reveal : extra, left = extra - open;
-      const step = fold ? `<button class="more pj-step" type="button" data-step-of="${key}" data-step="${esc(label)}"${left ? '' : ' data-open'}>${left ? `展开（还有 ${left} 条）` : '收起'} <span class="more__chev">›</span></button>` : '';
-      return { key: `group:${label}`, cls: 'pj-list-group', html: `${key === 'changes' ? first.band || '' : ''}${label ? `<p class="part">${title}</p>` : ''}${list(items.slice(0, STEP[key] + open))}${step}` };
+      const left = group ? groupLeft(group, extra, reveal) : (personal || U.shouldFold(extra - reveal)) && fold ? extra - reveal : 0;
+      const step = group ? groupStep(key, group, extra, reveal) : fold ? `<button class="more pj-step" type="button" data-step-of="${key}" data-step="${esc(label)}"${left ? '' : ' data-open'}>${left ? `展开（还有 ${left} 条）` : '收起'} <span class="more__chev">›</span></button>` : '';
+      return { key: `group:${label}`, cls: 'pj-list-group', html: `${key === 'changes' ? first.band || '' : ''}${label ? `<p class="part">${title}</p>` : ''}${list(items.slice(0, items.length - left))}${step}` };
     });
   }
   // M767：本人版里访客看不到的项目（后台标 visitor_labels.name=hidden），名字旁挂“访客看不到”；访客版只挂其中的“对外换了说法”（M930），没标的不挂
@@ -410,7 +415,7 @@
     }), '没有冻结的项目');
   }
   const changesNote = document.createElement('p'); changesNote.className = 'row__sub'; changesNote.hidden = true; $('changes-footer').append(changesNote);
-  const changeRow = it => ({ key: it.id, project: it.project, group: it.project || it.id, groupLabel: it.name, secret: secretName(it.name, changeViewer),
+  const changeRow = it => ({ key: it.id, project: it.project, group: it.groupKey || it.project || it.id, groupLabel: it.name, secret: secretName(it.name, changeViewer),
     href: it.href || (it.project ? `/live/project/?id=${encodeURIComponent(it.project)}` : ''),
     cls: 'row row--flat pj-item pj-item--change',
     html: `<div class="row__text"><div class="row__sub">${keepRosterUnits(shortText((typeof it.text === 'string' ? display(it.text) : it.text) || (U.offline?.() ? '' : '这条变化缺说明'), { name: '项目变化', kind: changeViewer, keepChangeWords: true,
@@ -431,16 +436,63 @@
     const label = kept.range !== range ? `${rangeLabel(kept.range)}的${key === 'changes' ? '变化' : '成品'}` : '';
     return [rangeWord(key, range, ranged[key][range] || { state: 'loading' }), [label, at && `${at} 的数`].filter(Boolean).map(esc).join(' · ')].filter(Boolean).join(' · ');
   };
-  async function loadRange(key, range) {
+  const incompleteGroup = d => d?.q === 'partial' || d?.q === 'unknown' || d?.partial?.includes?.('total') || isStale(d);
+  const groupPack = d => Array.isArray(d?.groups) ? { ...d, groups: d.groups.map(g => ({ ...g, paged: !!g.next, incomplete: incompleteGroup(d) })) } : d;
+  const groupLeft = (g, extra, reveal) => g.next || g.paged && !reveal || U.shouldFold(extra - reveal) ? extra - reveal : 0;
+  function groupStep(key, group, extra, reveal) {
+    const left = groupLeft(group, extra, reveal);
+    const paged = group.next && left < MORE[key];
+    const remaining = group.next && key === 'changes' && !group.incomplete ? left + group.total - group.items.length : left;
+    const text = remaining ? `展开（还有 ${remaining} 条）` : group.next ? key === 'changes' ? '更多变化' : '更多成品' : '收起';
+    const button = group.next || group.paged && extra > 0 || U.shouldFold(extra) ? `<button class="more pj-step" type="button" data-step-of="${key}" data-step="${esc(group.key)}"${paged ? ' data-page' : !left && !group.next ? ' data-open' : ''}>${text} <span class="more__chev">›</span></button>` : '';
+    return button + (group.note ? `<p class="row__sub">${group.note}</p>` : '');
+  }
+  async function moreGroup(key, range, label, button) {
+    const kind = viewer, resource = `projects/${key}`, query = range === '7d' ? {} : { range };
+    const locate = () => {
+      const data = range === '7d' ? (changeViewer === viewer ? changes : null) : ranged[key][range]?.data;
+      return [data, data?.groups?.find(g => g.key === label)];
+    };
+    let [data, group] = locate();
+    if (!group?.next || group.busy) return false;
+    const pending = group;
+    group.busy = true;
+    U.waitBusy(button, true);
+    try {
+      for (const refreshed of [false, true]) {
+        const cursor = group.next;
+        const s = await window.Live.get(resource, { ...query, ...(key === 'changes' ? { view: 'groups' } : {}), project: label, cursor });
+        if (kind !== viewer || locate()[1] !== group) return false;
+        const d = s?.data, valid = !s?.readFailed && s?.meta?.status < 400 && s.meta.viewer?.kind === kind && Array.isArray(d?.items) && (d.key ?? label) === label;
+        if (valid && changeAt(data) !== changeAt(d) && !refreshed) {
+          if (range === '7d') await window.Live.get(resource, null, undefined, true);
+          else await loadRange(key, range, true);
+          [data, group] = locate();
+          if (pick[key] !== range || kind !== viewer || !group?.next) return !!group && kind === viewer;
+          continue;
+        }
+        if (valid && changeAt(data) === changeAt(d) && d.next !== cursor) {
+          group.items = group.items.concat(d.items); group.total = d.total; group.next = d.next;
+          group.incomplete = incompleteGroup(d);
+          group.note = group.incomplete && d.gap ? dateHtml(U.fieldHtml(d.gap, { kind })) : '';
+          return true;
+        }
+        group.note = `${missingReading({ ...s, nextAt: s?.readFailed ? s.nextAt : null }, U.fieldText(d?.gap, kind), true)} · 当前记录仍可查看。`;
+        if (pick[key] === range) drawRange(key);
+        return false;
+      }
+    } finally { pending.busy = false; U.waitBusy(button, false); }
+  }
+  async function loadRange(key, range, fresh = false) {
     const kind = viewer, had = ranged[key][range]?.state, prev = had === 'ok' ? ranged[key][range] : ranged[key][range]?.prev;
     if (had !== 'loading') ranged[key][range] = { state: 'loading', prev, kind };
     drawRange(key);
     if (had === 'loading') return;
     let s = null;
-    try { s = await window.Live.get(key === 'changes' ? 'projects/changes' : 'projects/artifacts', { range }); } catch { /* 读不到按还没送来写 */ }
+    try { s = await window.Live.get(key === 'changes' ? 'projects/changes' : 'projects/artifacts', { range }, undefined, fresh); } catch { /* 读不到按还没送来写 */ }
     if (kind !== viewer || ranged[key][range]?.kind !== kind) return;
     const d = s?.data, failed = !s || s.readFailed || s.meta?.status >= 400, restricted = restrictedRead(s);
-    ranged[key][range] = !failed && d && Array.isArray(d.items) && d.range === range ? { state: 'ok', data: d, rows: d.items, next: d.next || null, kind } :
+    ranged[key][range] = !failed && d?.range === range && (Array.isArray(d.groups) || Array.isArray(d.items)) ? { state: 'ok', data: groupPack(d), rows: d.items, next: d.next || null, kind } :
       { state: 'missing', prev: restricted ? null : prev, failed, offline: s?.offline || s?.hostOff, restricted, nextAt: s?.readFailed && !restricted ? s.nextAt : null, reason: U.fieldText(d?.gap, viewer), kind };
     if (restricted && shown[key]?.range === range) shown[key] = null;
     if (pick[key] === range) drawRange(key);
@@ -473,14 +525,15 @@
     const picked = pick.changes, mine = picked === '7d' ? changeViewer === viewer ? { data: changes, rows: changeRows, next } : { state: 'loading' } : ranged.changes[picked] || { state: 'loading' };
     const kept = !mine.restricted && ['loading', 'missing'].includes(mine.state) && (mine.prev ? { range: picked, own: mine.prev } : shown.changes?.viewer === viewer && shown.changes);
     const range = kept ? kept.range : picked, own = kept ? kept.own : mine;
-    if (!kept && own.state !== 'loading' && own.state !== 'missing' && own.rows) shown.changes = { range, own, viewer };
+    if (!kept && own.state !== 'loading' && own.state !== 'missing' && (own.rows || own.data?.groups)) shown.changes = { range, own, viewer };
     const roster = p.has('fixture') ? home?.items || [] : ['active', 'frozen'].flatMap(key => {
       const state = states.get(key);
       return state?.viewer?.kind === changeViewer ? state.data?.items || [] : [];
     });
     const projects = new Map(roster.map(it => [it.id, it]));
-    const rows = own.rows?.map(it => ({ ...it, name: it.name || projects.get(it.project)?.name || '项目变化', href: it.href || projects.get(it.project)?.href }));
     const data = own.data;
+    const groups = data?.groups && new Map(data.groups.map(g => [g.key, g]));
+    const rows = groups ? data.groups.flatMap(g => g.items.map(it => ({ ...it, project: g.project?.id || g.key, name: g.project?.name, href: g.project?.href, groupKey: g.key }))) : own.rows?.map(it => ({ ...it, name: it.name || projects.get(it.project)?.name || '项目变化', href: it.href || projects.get(it.project)?.href }));
     const partial = data?.q === 'partial' || Array.isArray(data?.partial) && data.partial.includes('total');
     const gap = data?.gap && (partial || isStale(data)) ? dateHtml(U.fieldHtml(data.gap, { kind: changeViewer })) : '';
     const lastFull = !partial && (isStale(data) || U.offline?.()) && Number.isInteger(data?.total)
@@ -492,14 +545,15 @@
     changesReadEmpty = partial && !rows?.length && !hidden && !gap && !U.offline?.();
     if (['loading', 'missing'].includes(own.state)) fill('changes', [], rangeWord('changes', range, own), true);
     else if (changesReadEmpty) fill('changes', [], '');
-    else fill('changes', rows?.filter(it => it.name).map(changeRow), hidden || gap ? '' : incomplete ? '项目变化' + U.againWord : quiet);
+    else fill('changes', rows?.filter(it => it.name).map(changeRow), hidden || gap ? '' : incomplete ? '项目变化' + U.againWord : quiet, false, groups);
     updateCutoff('changes', changes);
     // 读到的项目组都露完了才出“更多变化 ›”接着读（和成品那块“更多成品 ›”一样）
     const groupsLeft = !$('changes-more').hidden && $('changes-more').getAttribute('aria-expanded') !== 'true';
-    $('next').hidden = !!kept || !own.next || groupsLeft;
+    $('next').hidden = !!kept || !!groups || !own.next || groupsLeft;
     // 近 30 天、全部的头一页和近 7 天一样从最新的排起：写清这一档一共几条、列了几条，看得出点了哪档（和成品那块“已列出 N 件，近 30 天共 M 件”一样）
-    const listed = own.rows?.length || 0, count = !partial && range !== '7d' && own.state === 'ok' && Number.isInteger(data?.total) && data.total > listed
-      ? `已列出 ${listed} 条，${rangeLabel(range)}共 ${data.total.toLocaleString('zh-CN')} 条` : '';
+    const listed = rows?.length || 0, total = groups ? data.groups.reduce((sum, g) => sum + g.total, 0) : data?.total;
+    const count = !(groups ? incomplete : partial) && range !== '7d' && own.state === 'ok' && Number.isInteger(total) && total > listed
+      ? `已列出 ${listed} 条，${rangeLabel(range)}共 ${total.toLocaleString('zh-CN')} 条` : '';
     const waiting = kept ? waitingNote('changes', picked, kept) : '';
     changesWaiting.hidden = !waiting; U.html(changesWaiting, waiting);
     const note = [lastFull ? `这是 ${esc(lastFull)} 读全的那一批` : gap, hidden && `另有 ${esc(hidden)} 个${esc(data.hidden_what || '项目变化')}没列在这里`, count].filter(Boolean).join(' · ');
@@ -666,15 +720,16 @@
   function drawRecentArtifacts(recent, section, field, audience = 'public', roster = []) {
     const concealed = v => v?.visibility === 'pending' || v?.rewrite === 'pending' || audience === 'public' && (v?.hidden || v?.hidden_block || v?.visibility === 'owner' || v?.public === 'owner');
     // 按项目一张卡；同一项目里标题和说明都一样的几件合成一行写“×N”，每件的时刻各是一个按钮，去向和原来一样。不公开的成品单独一张、不带项目和图。
-    const groups = new Map(), items = recent?.items || [];
-    items.forEach((it, index) => {
+    const byProject = recent?.range === '7d' ? null : recent?.groups, groups = new Map();
+    const entries = byProject ? byProject.flatMap(g => g.items.map(it => [it, g])) : (recent?.items || []).map(it => [it]);
+    entries.forEach(([it, packet], index) => {
       const fields = [it, it.recent_title, it.title];
       if (audience === 'owner') fields.push(it.project, it.project?.name);
       // 整件藏起来（content_locked 或整件标了不公开）才归进“不公开的成品”；只藏了标题的照常列，说明和打开链接都给，标题处写清藏了名称。
       const hidden = fields.some(concealed);
-      const secret = it.title === '一样私事成品' || concealed(it) || audience === 'owner' && hidden || audience === 'public' && it.content_locked;
-      const gkey = secret ? 'private' : `p:${it.project?.id || (typeof it.project?.name === 'string' ? it.project.name : index)}`;
-      if (!groups.has(gkey)) groups.set(gkey, { key: gkey, secret, project: secret ? null : it.project, rows: [] });
+      const secret = packet ? packet.key === '_private' : it.title === '一样私事成品' || concealed(it) || audience === 'owner' && hidden || audience === 'public' && it.content_locked;
+      const gkey = packet?.key || (secret ? 'private' : `p:${it.project?.id || (typeof it.project?.name === 'string' ? it.project.name : index)}`);
+      if (!groups.has(gkey)) groups.set(gkey, { key: gkey, secret, project: secret ? null : packet ? packet.project : it.project, rows: [], packet });
       const group = groups.get(gkey);
       let title, sub = '', item = { ...it, id: `recent-artifact-${it.project?.id || ''}-${index}` }, open = null;
       if (secret) {
@@ -740,23 +795,24 @@
       const head = (g.secret ? `<span class="row__title">${name}</span>` : p?.href ? `<a class="row__title" href="${esc(route(p.href))}">${name} <span class="more__chev">›</span></a>` : `<span class="row__title">${name}</span>`) + (headTag ? ` ${headTag}` : '');
       // 卡里先 3 行，“展开（还有 N 条）”一次再露 5 行，露到底变“收起”（R97、R147；长列表表第 112 项）
       const extra = Math.max(0, g.rows.length - SHOW), reveal = Math.min(extra, reveals.artifacts.get(g.key) || 0);
-      const left = U.shouldFold(extra - reveal) ? extra - reveal : 0, open = extra - left;
-      const step = U.shouldFold(extra) ? `<button class="more pj-step" type="button" data-step-of="artifacts" data-step="${esc(g.key)}"${left ? '' : ' data-open'}>${left ? `展开（还有 ${left} 条）` : '收起'} <span class="more__chev">›</span></button>` : '';
+      const left = g.packet ? groupLeft(g.packet, extra, reveal) : U.shouldFold(extra - reveal) ? extra - reveal : 0, open = extra - left;
+      const step = g.packet ? groupStep('artifacts', g.packet, extra, reveal) : U.shouldFold(extra) ? `<button class="more pj-step" type="button" data-step-of="artifacts" data-step="${esc(g.key)}"${left ? '' : ' data-open'}>${left ? `展开（还有 ${left} 条）` : '收起'} <span class="more__chev">›</span></button>` : '';
       const header = g.secret && audience === 'public' ? '' : `<div class="pj-art__head">${g.secret ? miniPic('', null) : miniPic(p?.id, p?.name)}${head}</div>`;
       return { key: g.key, cls: 'pj-art', html: `${header}<ul class="pj-art__rows">${g.rows.slice(0, SHOW + open).map(r => rowHtml(r, quiet)).join('')}</ul>${step}` };
     });
     const range = recent?.range || '7d', count = range === '7d' ? recent?.count_7d : recent?.count;
+    const read = entries.length, next = byProject ? byProject.some(g => g.next) : recent?.next, incomplete = byProject && incompleteGroup(recent);
     // 还能往下翻的不算“未读到”；翻完了还比登记的少才写
-    const missing = !recent?.next && Number.isInteger(count) && count > items.length
-      ? `${rangeLabel(range)}登记 ${count} 件，还有至少 ${count - items.length} 件未读到`
+    const missing = !next && !incomplete && Number.isInteger(count) && count > read
+      ? `${rangeLabel(range)}登记 ${count} 件，还有至少 ${count - read} 件未读到`
       : '';
     // 这一档一件都没有、但别的档有（或是近 30 天、全部）时照样留着这块，写一句没有，切换还点得到
-    const quiet = !items.length && !recent?.hidden && !missing && (range !== '7d' || recent?.total > 0)
+    const quiet = !read && !recent?.hidden && !missing && !incomplete && (range !== '7d' || recent?.total > 0)
       ? range === 'all' ? '还没有登记过成品' : `${rangeLabel(range)}没有新登记的成品` : '';
-    const note = recent?.state === 'unread' ? '成品列表 · ' + U.waitMissingHtml(overviewRead?.nextAt, '', overviewRead?.readFailed) : ['loading', 'missing'].includes(recent?.state) ? rangeWord('artifacts', range, recent) : items.length || recent?.hidden || missing || quiet ? [
-      recent.waiting, recent.at && `成品数据截至 ${stamp(recent.at)}`, missing || recent.q === 'partial' && '只列已读到的成品', quiet,
+    const note = recent?.state === 'unread' ? '成品列表 · ' + U.waitMissingHtml(overviewRead?.nextAt, '', overviewRead?.readFailed) : ['loading', 'missing'].includes(recent?.state) ? rangeWord('artifacts', range, recent) : read || recent?.hidden || missing || quiet || incomplete ? [
+      recent.waiting, recent.at && `成品数据截至 ${stamp(recent.at)}`, missing || (incomplete || recent.q === 'partial') && '只列已读到的成品', incomplete && recent.gap && field(recent.gap), quiet,
       // 近 30 天、全部一页没列完：写清列了几件、这一档一共几件，下面“更多成品 ›”接着翻
-      recent.next && Number.isInteger(count) && `已列出 ${items.length} 件，${rangeLabel(range)}共 ${count} 件`, recent.page_gap,
+      next && !incomplete && Number.isInteger(count) && `已列出 ${read} 件，${rangeLabel(range)}共 ${count} 件`, recent.page_gap,
     ].filter(Boolean).join(' · ') : '';
     const cut = CARDS + (reveals.artcards.get('') || 0);
     const cardsLeft = U.shouldFold(cards.length - cut) ? cards.length - cut : 0, cardsShown = cards.length - cardsLeft;
@@ -772,7 +828,7 @@
         U.html(more, `${cardsLeft ? `展开（还有 ${cardsLeft} 个项目）` : '收起'} <span class="more__chev">›</span>`);
       }
     }
-    if ($('artifacts-next')) $('artifacts-next').hidden = !recent?.next || cardsLeft > 0;
+    if ($('artifacts-next')) $('artifacts-next').hidden = !!byProject || !recent?.next || cardsLeft > 0;
   }
   const acceptViewer = meta => {
     const kind = meta.viewer?.kind || 'public';
@@ -809,7 +865,8 @@
         changeRows = d.items; next = d.next;
       }
       const fresh = changes && changeAt(d) !== changeAt(changes);
-      changes = d; changeViewer = kind; renderChanges();
+      const groups = kind === changeViewer && !fresh && changeAt(d) && changes?.groups;
+      changes = Array.isArray(d.groups) && groups ? { ...d, groups } : groupPack(d); changeViewer = kind; renderChanges();
       if (fresh) refreshRanges('changes');
     });
     reads.changes.done();
