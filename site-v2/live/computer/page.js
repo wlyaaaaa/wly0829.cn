@@ -42,13 +42,31 @@
     if (failed && !say) { say = document.createElement('p'); say.dataset.unread = ''; say.className = 'computer-chart-end'; card.querySelector('.card__body').append(say); }
     if (say) { say.hidden = !failed; U.html(say, failed ? esc(message) : ''); }
   }
-  const stabilityMissing = (d, key) => unread(stabilityState, key === 'clean_restart' && (fieldGap(d.counts, key) || d.counts?.gap) ||
-    fieldGap(d, key) || key === 'recent' && fieldGap(d, 'events') || d.gap || d.text, d.read_error || stabilityState?.readFailed);
+  const stabilityMissing = (d, key) => offline() ? U.offlineCardText() : U.waitMissing(null,
+    key === 'clean_restart' && (fieldGap(d.counts, key) || d.counts?.gap) || fieldGap(d, key) ||
+    key === 'recent' && fieldGap(d, 'events') || d.gap || d.text || d.reason, d.read_error || stabilityState?.readFailed);
+  const stabilityCount = d => d.counts?.clean_restart;
+  const stabilityEvents = d => d.events || d.recent;
   function stabilityDetails(d) {
     const kinds = { bugcheck: '蓝屏', unexpected_power_loss: '非正常关机', whea_corrected: '硬件纠错', whea_fatal: '致命硬件错误', disk_error: '磁盘错误', clean_restart: '正常重启或关机' };
     const stamp = at => at && typeof at === 'object' ? U.fieldHtml(at, { name: '事件时间' }) : at ? `${U.date(at)} ${U.time(at)}` : '';
-    const rows = ['clean_restart'].map(key => `<div><dt>${kinds[key]}</dt><dd>${d?.counts?.[key] == null ? `<span class="vz-none">${esc(stabilityMissing(d, key))}</span>` : U.fieldHtml(typeof d.counts[key] === 'object' ? d.counts[key] : Stat.text(d.counts[key], '', d.counts, key), { name: kinds[key] })}</dd></div>`).join('');
-    const recent = (d?.events || d?.recent)?.filter(r => r.kind !== 'clean_restart').sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const count = stabilityCount(d);
+    const rows = count == null ? '' : `<dl class="stability-counts"><div><dt>${kinds.clean_restart}</dt><dd>${U.fieldHtml(typeof count === 'object' ? count : Stat.text(count, '', d.counts, 'clean_restart'), { name: kinds.clean_restart })}</dd></div></dl>`;
+    const recent = stabilityEvents(d)?.filter(r => r.kind !== 'clean_restart').sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const gaps = new Map();
+    const gap = (key, name) => {
+      const reason = stabilityMissing(d, key);
+      gaps.set(reason, [...(gaps.get(reason) || []), name]);
+    };
+    if (!recent) gap('events', '事件时间带');
+    if (count == null) gap('clean_restart', kinds.clean_restart);
+    if (!recent) gap('recent', '异常事件');
+    const timeline = recent ? window.LiveEvents.render(d, () => {
+      const reason = stabilityMissing(d, 'events'), names = gaps.get(reason);
+      if (names) gaps.delete(reason);
+      return names ? `${names.join('、')} · ${reason}` : reason;
+    }) : '';
+    const missingLines = gaps.size ? `<div class="stability-gaps">${[...gaps].map(([reason, names]) => `<p class="row__sub">${names.join('、')} · ${esc(reason)}</p>`).join('')}</div>` : '';
     // 同一分钟里一模一样的记录合成一行写“× 次数”，和上面时间带的合点一致。
     const merged = list => list.reduce((out, r) => {
       const key = typeof r.text === 'object' || typeof r.at === 'object' ? null : `${r.kind}|${sp(r.text || '')}|${stamp(r.at)}`, last = out.at(-1);
@@ -58,8 +76,8 @@
     const list = rows => `<ul class="rows stability-events">${U.mergePrivateRows(rows, { value: r => r.text, kind: netViewer }).map(r => r.private_count ? `<li class="row">${U.privateSummary(r.private_count, { unit: '条' })}</li>` : `<li class="row"><div class="row__text"><p class="row__main">${U.fieldHtml(typeof r.text === 'object' ? r.text : sp(r.text || kinds[r.kind] || '').replaceAll('磁盘错误记录', '磁盘错误'), { name: '异常事件' })}${r.times > 1 ? ` <span class="stability-times">× ${r.times}</span>` : ''}</p><p class="row__sub"><time>${stamp(r.at)}</time></p></div></li>`).join('')}</ul>`;
     const note = U.olderNote?.(d?.at, d);
     const shown = recent ? merged(recent) : [], rest = shown.slice(5).reduce((n, r) => n + (r.times || 1), 0);
-    return `${window.LiveEvents.render(d, () => stabilityMissing(d, 'events'))}${note ? `<p class="row__sub">${U.fieldHtml(note, { name: '读数时间' })}</p>` : ''}<dl class="stability-counts">${rows}</dl>${window.DisplayRecovery?.html() || ''}
-      ${d.counts?.clean_restart != null && Stat.gap(d.counts, 'clean_restart') ? `<p class="row__sub">${U.fieldHtml(Stat.gap(d.counts, 'clean_restart'), { name: '正常重启或关机' })}</p>` : ''}<p class="l2-part">异常事件${recent ? ` · ${U.fieldHtml(Stat.text(recent.length, '条', d, 'events_count'), { name: '事件数量' })}` : ''}</p>${recent == null ? `<p class="row__sub">${esc(stabilityMissing(d, 'recent'))}</p>` : recent.length ? list(shown.slice(0, 5)) + (shown.length > 5 ? `<details class="vz-more" data-fold-count="${rest}"><summary class="more"><span class="stability-more">展开（还有 ${rest} 条）</span><span class="stability-less">收起</span> <span class="more__chev">›</span></summary>${list(shown.slice(5))}</details>` : '') : '<p class="row__sub">近 30 天没有异常记录</p>'}`;
+    return `${timeline}${note ? `<p class="row__sub">${U.fieldHtml(note, { name: '读数时间' })}</p>` : ''}${rows}${missingLines}${window.DisplayRecovery?.html() || ''}
+      ${count != null && Stat.gap(d.counts, 'clean_restart') ? `<p class="row__sub">${U.fieldHtml(Stat.gap(d.counts, 'clean_restart'), { name: '正常重启或关机' })}</p>` : ''}${recent ? `<p class="l2-part">异常事件 · ${U.fieldHtml(Stat.text(recent.length, '条', d, 'events_count'), { name: '事件数量' })}</p>` : ''}${!recent ? '' : recent.length ? list(shown.slice(0, 5)) + (shown.length > 5 ? `<details class="vz-more" data-fold-count="${rest}"><summary class="more"><span class="stability-more">展开（还有 ${rest} 条）</span><span class="stability-less">收起</span> <span class="more__chev">›</span></summary>${list(shown.slice(5))}</details>` : '') : '<p class="row__sub">近 30 天没有异常记录</p>'}`;
   }
   let stabilityWatch = null, stabilityDetail = null, stabilityState, stabilityEl = null, recoveryPreview, startStability;
   const stabilityHost = $('stability-title').closest('section');
@@ -72,8 +90,13 @@
     const counts = [...sp(s?.text).matchAll(/(蓝屏|非正常关机|硬件纠错|致命硬件错误|磁盘错误(?:记录)?)\s*(\d+)\s*次/g)].map(m => `${m[1].replace('磁盘错误记录', '磁盘错误')} ${m[2]} 次`);
     if (stabilityDetail?.counts?.disk_error != null && !counts.some(x => x.startsWith('磁盘错误'))) counts.push(`磁盘错误 ${Stat.text(stabilityDetail.counts.disk_error, '次', stabilityDetail.counts, 'disk_error')}`);
     const stabilityRange = stabilityDetail?.q === 'partial' || s?.q === 'partial' ? '近 30 天内已保留的日志' : '近 30 天';
-    const summary = stabilityDetail ? stabilityMissing(stabilityDetail, 'summary') : stabilityState?.readFailed ? unread(stabilityState) : U.waitWord;
-    stabilityBoard.set([{ ...(stabilityDetail || s), level: undefined, key: 'stability', name: '台式机稳不稳', line: counts.length ? `${stabilityRange}：${counts.join('、')}` : s?.text || (offline() ? '' : summary), palette: ['teal', 'violet'],
+    const d = stabilityDetail;
+    const gaps = d ? [!d.events || !d.events_from || !d.events_to ? 'events' : '', !stabilityEvents(d) ? 'recent' : '', stabilityCount(d) == null ? 'clean_restart' : ''].filter(Boolean) : [];
+    const summary = counts.length ? `${stabilityRange}：${counts.join('、')}` : s?.text || (offline() ? '' : d ? stabilityMissing(d, 'summary') : stabilityState?.readFailed ? unread(stabilityState) : U.waitWord);
+    const say = sp(summary);
+    const label = gaps.some(key => sp(stabilityMissing(d, key)) === say) ? '' : say;
+    const line = d && gaps.length && !offline() ? label + U.againMark(stabilityState?.nextAt, label ? ' · ' : '') : summary;
+    stabilityBoard.set([{ ...(d || s), level: undefined, reason: d ? '' : s?.reason, key: 'stability', name: '台式机稳不稳', line, palette: ['teal', 'violet'],
       fallbackLoading: !s && !stabilityDetail && offline(),
       figures: [], build(el) {
         stabilityEl = el;
@@ -384,7 +407,7 @@
     return { value, unit, at: stamp, caption, text, basis: m.basis, gap: Stat.gap(m) };
   }
   // 抖动、丢包按这一笔实际用了几次探测写，次数取回包的 sample_count；回包没给次数就不写次数（M1133）
-  const probeCount = (m, gap = '\u00a0') => Number.isInteger(m?.sample_count) && m.sample_count > 0 ? `最近 ${m.sample_count}${gap}次探测` : '';
+  const probeCount = (m, gap = '\u00a0') => Number.isInteger(m?.sample_count) && m.sample_count > 0 ? `最近${gap}${m.sample_count}${gap}次探测` : '';
   const sameBasis = (live, s) => !!live?.basis && s?.basis === live.basis;
   function reading(id, point, pointerTime, surface, shownSeries) {
     if (surface === 'figure' && (id.startsWith('app-') || ['n', 'long', 'last'].includes(id))) return null;
@@ -426,7 +449,9 @@
       ? `高负载 ${duration.replaceAll(' ', '\u00a0')}` : '';
     const old = day?.state === 'not_read' || pointerTime == null && (stale(s) ||
       !long && s?.stale_after > 0 && (Date.parse(chartReadAt.get(s)) || Date.now()) - Date.parse(stamp) > (period + s.stale_after) * 1000);
-    const caption = old && s?.group === '内存' && /^(分钟|小时)均值$/.test(label)
+    const caption = long && surface === 'hero' && pointerTime == null
+      ? [old ? '上次实测' : label, count.replaceAll('\u00a0', '')].filter(Boolean).join('\u00a0· ')
+      : old && s?.group === '内存' && /^(分钟|小时)均值$/.test(label)
       ? `上次${label}` : [old ? '上次' : '', count, label].filter(Boolean).join('\u00a0· ');
     return { value: unit === 'B' ? gb(value) : value, unit: unit === 'B' || unit === 'GiB' ? 'GB' : unit, at: stamp, caption, dateOnly: long };
   }
@@ -1836,7 +1861,7 @@
       ...(['cpu', 'power'].includes(g.key) || g.key === 'memory' && snapshot(pressureLine()) == null ||
         g.key === 'network' && snapshot(networkTag()[0]) == null ? [hero.querySelector('.mach')] : []),
       // CPU 卡片还显示电源组的小图和机器组的显卡降频时间轴。
-      g.key === 'power' ? cpuCard?.querySelector('.grp__chips') : null,
+      g.key === 'power' ? cpuCard?.querySelector('.grp__main') : null,
       g.key === 'machine' ? cpuCard?.querySelector('[data-x="tl"]') : null,
       ...(g.key === 'long' ? [] : chartDone.has(g.group)
         ? rows.filter(row => groupsBySeries.get(row.dataset.series) === g.group)
