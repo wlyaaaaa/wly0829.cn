@@ -3,6 +3,7 @@
   const RESOURCE = 'computer/responsiveness';
   const POLL_MS = 5000, FRESH_MS = 15000, MAX_POLL_MS = 60000;
   const remaining = (data, now) => Math.min(FRESH_MS, Date.parse(data.activity_last_sample_at) + FRESH_MS - now);
+  const labels = ['近 5 分钟帧时间突增', '当前无响应', '近 5 分钟无响应'];
 
   function readings(data, fresh, { esc, time }) {
     const count = (n, unit) => `${esc(n)} ${unit}`;
@@ -27,19 +28,22 @@
       .replace(/读取|还没有结果/g, '<span class="computer-reaction-term">$&</span>') : '';
     const hungReading = hung == null ? why(data.current_hung_gap) || '当前无响应状态未读到'
       : (fresh && hung === 0 ? '现在没有' : count(hung, '个')) + (hung > 0 && names.length ? ` · ${names.map(esc).join('、')}` : '') + (!fresh && stamp ? ` · ${stamp} 的数` : '');
+    const values = [spike == null ? why(data.frametime_gap) || '没有可统计的帧时间样本' : count(spike, '次') + last(spike, data.last_spike_at),
+      hungReading, past == null ? why(data.recent_hung_gap) || '近 5 分钟无响应的程序未读到' : count(past, '个程序') + last(past, data.last_hung_at)];
+    const gaps = [spike, hung, past].map((n, i) => n == null ? values[i] : '');
+    const shared = gaps.find((text, i) => text && gaps.indexOf(text) < i);
+    const same = shared ? gaps.flatMap((text, i) => text === shared ? [i] : []) : [];
     return {
-      values: [spike == null ? why(data.frametime_gap) || '没有可统计的帧时间样本' : count(spike, '次') + last(spike, data.last_spike_at),
-        hungReading,
-        past == null ? why(data.recent_hung_gap) || '近 5 分钟无响应的程序未读到' : count(past, '个程序') + last(past, data.last_hung_at)],
+      values: values.map((text, i) => same.includes(i) ? '' : text),
+      shared: shared ? (same.length === labels.length ? '' : same.map(i => labels[i]).join('、') + ' · ') + shared : '',
       details: recent.length ? `<p class="l2-part">无响应明细 · 程序窗口不响应，和画面卡顿分开算</p>${rows(recent.slice(0, 5))}${more}` : '',
       end: end ? `统计到 ${end}` : '',
     };
   }
 
-  function markup({ values, details, end }) {
-    const fields = ['近 5 分钟帧时间突增', '当前无响应', '近 5 分钟无响应'].map((label, i) =>
-      `<div><dt class="l2-part">${label}</dt><dd class="row__main">${values[i]}</dd></div>`).join('');
-    return `<div class="card__glass glass"><dl>${fields}</dl><div class="computer-responsiveness__detail"${details ? '' : ' hidden'}>${details}</div><p class="row__sub" data-window-end${end ? '' : ' hidden'}>${end}</p></div>`;
+  function markup({ values, shared, details, end }) {
+    const fields = labels.map((label, i) => `<div><dt class="l2-part">${label}</dt><dd class="row__main"${values[i] ? '' : ' hidden'}>${values[i]}</dd></div>`).join('');
+    return `<div class="card__glass glass"><dl>${fields}</dl><p class="row__main" data-shared-gap${shared ? '' : ' hidden'}>${shared}</p><div class="computer-responsiveness__detail"${details ? '' : ' hidden'}>${details}</div><p class="row__sub" data-window-end${end ? '' : ' hidden'}>${end}</p></div>`;
   }
   const render = (data, now, ui) => markup(readings(data, remaining(data, now) >= 0, ui));
 
@@ -71,9 +75,15 @@
       } else {
         view.values.forEach((text, i) => {
           if (text === previous.values[i]) return;
+          values[i].hidden = !text;
           LiveUI.html(values[i], text, false);
           changed.push(values[i]);
         });
+        if (view.shared !== previous.shared) {
+          const gap = host.querySelector('[data-shared-gap]');
+          gap.hidden = !view.shared;
+          LiveUI.html(gap, view.shared, false);
+        }
         if (view.details !== previous.details) {
           const detail = host.querySelector('.computer-responsiveness__detail');
           const open = detail.querySelector('details[open]:not([data-fold-flat])');

@@ -15,9 +15,7 @@
 .page--computer .vz-chip-cell__v .vz-reading__value { white-space: normal !important; word-break: normal; overflow-wrap: anywhere; }
 .page--computer .vz-chip-cell__k { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .page--computer .vz-chip-cell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) 30px; }
-/* 窗口窄（如 1024 宽）时右边读数小格也排两列，不排成一长条比左边的图长出一大截（M460）；1440 宽本来就是两列 */
 @media (min-width: 721px) {
-  .page--computer .grp:not([data-key="long"]) .grp__chips.vz-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .page--computer .grp__chips .vz-chip-cell__k { white-space: normal; overflow: visible; text-overflow: clip; }
 }
 .page--computer .vz-chip-cell:disabled { cursor: default; translate: none; }
@@ -42,25 +40,21 @@
   white-space: normal !important;
   word-break: normal;
 }
-.page--computer .grp__main:has(.grp__hero.is-empty) { align-items: start; }
-.page--computer .grp[data-key="cpu"] .grp__lead:has(.grp__hero.chart:not(.is-empty)) {
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-}
 .page--computer .grp[data-key="cpu"] .grp__lamp:has(.lamp[data-tone="gray"]) { visibility: hidden; }
-.page--computer .grp[data-key="cpu"] .grp__hero.chart:not(.is-empty) { display: flex; flex: 1; flex-direction: column; }
-.page--computer .grp[data-key="cpu"] .grp__hero:not(.is-empty) .chart__plot { flex: 1; min-height: var(--chart-h); }
 /* 三列等宽对齐：最后一行不满三条时也按列排，不被拉宽。 */
 .page--computer .stability-events { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; }
 .page--computer .stability-events .row { min-width: 0; padding: 12px 0; border: 0; border-top: 1px solid var(--hair); }
 .page--computer .stability-times { color: var(--muted); font-weight: 400; white-space: nowrap; }
 .page--computer .stability-less, .page--computer .vz-more[open] .stability-more { display: none; }
 .page--computer .vz-more[open] .stability-less { display: inline; }
+.page--computer .stability-gaps { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.page--computer .stability-gaps > p { flex: 1 1 260px; margin: 0; }
 .computer-responsiveness { margin-bottom: 20px; }
 .computer-responsiveness .card__glass { padding: 22px 32px; }
 .computer-responsiveness dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 0; }
+.computer-responsiveness dl:not(:has(dd:not([hidden]))) { display: flex; flex-wrap: wrap; gap: 4px 24px; }
 .computer-responsiveness dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.computer-responsiveness [data-shared-gap] { margin: 4px 0 0; }
 .computer-responsiveness .computer-reaction-term { white-space: nowrap; }
 .computer-responsiveness .l2-part { margin: 0; }
 .computer-responsiveness__detail { margin: 16px 0 8px; }
@@ -256,10 +250,6 @@
 }
 
 @media (721px <= width <= 1000px) {
-  .page--computer .grp:not([data-key="long"]) .grp__main:not(.is-single) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 20px;
-  }
   .page--computer .vz-chip-cell[data-key="ccd"] .vz-chip-cell__k { overflow-wrap: normal; }
 }
 @media (max-width: 720px) {
@@ -278,10 +268,6 @@
   .page--computer #weave .vz-weave__v .vz-reading__caption { white-space: normal !important; }
   .page--computer #weave .vz-weave__v time { display: block; }
 }
-/* 长期先看一张主图，其余读数排在图下。 */
-.page--computer [data-key="long"] .grp__main { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.page--computer [data-key="long"] .vz-chips { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.page--computer [data-key="long"] .vz-chip-cell:last-child { grid-column: auto; }
 .page--computer .chart__head:has(+ .grp__say) .chart__name::after { content: none; }
 .page--computer [data-key="long"] .vz-chip-cell { align-content: start; grid-template-rows: auto minmax(0,1fr) 30px; }
 .page--computer [data-key="long"] .vz-chip-cell__v .vz-reading__value { white-space: nowrap !important; }
@@ -336,4 +322,77 @@
   .page--computer .grp[data-key="apps"] .vz-rank__row > .vz-mark { grid-row: 1 / span 2; }
   .page--computer .grp[data-key="apps"] .vz-rank__row > :is(.vz-rank__name, .vz-rank__v) { grid-column: 2; justify-self: start; }
   .page--computer .grp[data-key="apps"] .vz-rank__label { white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; }
+}
+
+/* 大图＋小格排成一张网格（M1835，本人 12-06 选 B）：大图装进和小格同款的白卡，占左上 2 列 × 2 行，
+   小格照原顺序填满余下的格子，最后一行不满时末尾的格补满整行。列数照这一章实际有多宽：
+   宽（1920、2560）4 列，中（1440、4K 竖屏）3 列，窄（900）2 列、大图占满一整行。各组同一个规则，别的页不动。
+   章往左对齐到组灯、往右伸进画淡没的那一截，让每格够宽、两个读数并排放得下。 */
+@media (min-width: 721px) {
+  .page--computer #board .grp[data-pic="right"]:not([data-key="stutter"], [data-key="apps"], .is-unread) .card__body { padding-right: calc(var(--win) * .5); }
+  .page--computer #board .grp[data-pic]:not([data-key="stutter"], [data-key="apps"]) :is(.grp__chapter, [data-traffic-separate]) { padding-left: 26px; }
+  .page--computer #board .grp[data-pic]:not([data-key="stutter"], [data-key="apps"]) [data-traffic-separate] { margin-left: 0; }
+}
+.page--computer .grp__chapter { container: computer-chapter / inline-size; }
+.page--computer .grp.is-open:is([data-key="cpu"], [data-key="power"], [data-key="machine"]) .grp__head { min-height: 64px; padding-bottom: 12px; }
+.page--computer .grp[data-key="long"] .grp__hero .chart__vals { column-gap: 12px; }
+.page--computer .grp[data-key="long"] .grp__hero .chart__val:has(.vz-reading__caption) {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; row-gap: 0;
+}
+.page--computer .grp[data-key="long"] .grp__hero .chart__val > b:has(.vz-reading),
+.page--computer .grp[data-key="long"] .grp__hero .chart__val .vz-reading { display: contents !important; }
+.page--computer .grp[data-key="long"] .grp__hero .chart__val .vz-reading__caption { grid-column: 1 / -1; }
+.page--computer .grp[data-key="long"] .grp__hero .grp__say { letter-spacing: 0; font-size: 14px; }
+.page--computer .grp__main:not(.is-single) {
+  --grid-cols: 4;
+  grid-template-columns: repeat(var(--grid-cols), minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+.page--computer .grp__main:not(.is-single) > .grp__chips { display: contents; }
+.page--computer .grp__main:not(.is-single) > .grp__chips > :not(.vz-chip-cell) { grid-column: 1 / -1; }
+.page--computer .grp__main:not(.is-single) > .grp__lead {
+  grid-column: span 2; grid-row: span 2;
+  display: flex; flex-direction: column; min-width: 0;
+  padding: 14px 18px 10px 16px; border-radius: 16px;
+  background: rgb(255 255 255 / .5);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .7), 0 1px 2px rgb(20 20 19 / .04);
+}
+.page--computer .grp__main:not(.is-single) .grp__hero.chart:not(.is-empty) { display: flex; flex: 1; flex-direction: column; }
+.page--computer .grp__main:not(.is-single) .grp__hero:not(.is-empty) .chart__plot { flex: 1; min-height: 168px; }
+/* 同一行里读数少的格，多出来的高度给小曲线，读数和小曲线之间不空一大块；各格小曲线的底边照样对齐。 */
+.page--computer .grp__main:not(.is-single) .vz-chip-cell { grid-column: auto; padding: 12px 16px 8px; row-gap: 6px; }
+.page--computer .grp__main:not(.is-single) .vz-chip-cell:not(:has(.vz-none)) { grid-template-rows: auto auto minmax(30px, 1fr); }
+.page--computer .grp__main:not(.is-single) .vz-chip-cell__spark.chart:not(.is-empty) { display: flex; flex-direction: column; min-height: 30px; }
+.page--computer .grp__main:not(.is-single) .vz-chip-cell__spark.chart:not(.is-empty) > .chart__plot { flex: 1; height: auto; min-height: 30px; }
+/* 小格里两个读数左右并排，中间一道细线；一个读数的靠左。说明只在“ · ”处折，数和单位不拆。
+   「近 90 天的高负载」每个读数名字和数同一行、带时长，并排放不下，照旧上下两行。 */
+.page--computer .grp:not([data-key="long"]) .grp__main:not(.is-single) .vz-chip-cell__v:has(> span + span) {
+  display: grid; grid-template-rows: auto auto; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 14px;
+}
+/* 两边的名字占同一行高，一边名字折成两行时，两个大数字仍在同一条线上。 */
+.page--computer .grp:not([data-key="long"]) .grp__main:not(.is-single) .vz-chip-cell__v:has(> span + span) > span {
+  display: grid !important; grid-row: span 2; grid-template-rows: subgrid; align-content: start;
+}
+.page--computer .grp:not([data-key="long"]) .grp__main:not(.is-single) .vz-chip-cell__v > span > .vz-chip-cell__name { grid-row: 1; align-self: end; }
+.page--computer .grp:not([data-key="long"]) .grp__main:not(.is-single) .vz-chip-cell__v > span > .vz-reading { grid-row: 2; align-self: start; }
+.page--computer .grp:not([data-key="long"]) .grp__main:not(.is-single) .vz-chip-cell__v > span + span { padding-left: 14px; border-left: 1px solid rgb(20 20 19 / .08); }
+.page--computer .grp__main:not(.is-single) .vz-chip-cell__v .vz-reading__caption { word-break: keep-all; overflow-wrap: normal; }
+.page--computer .grp__main:not(.is-single) .vz-chip-cell__v .vz-reading__value:has(> b) { white-space: nowrap !important; overflow: visible !important; text-overflow: clip !important; }
+@container computer-chapter (width >= 1180px) {
+  .page--computer .grp__main:not(.is-single) .vz-chip-cell:nth-of-type(4n+3):last-of-type,
+  .page--computer .grp__main:not(.is-single) .vz-chip-cell:nth-of-type(4n+1):nth-last-of-type(2),
+  .page--computer .grp__main:not(.is-single) .vz-chip-cell:nth-of-type(4n+2):last-of-type { grid-column: span 2; }
+  .page--computer .grp__main:not(.is-single) .vz-chip-cell:nth-of-type(4n+5):last-of-type { grid-column: 1 / -1; }
+}
+@container computer-chapter (840px <= width < 1180px) {
+  .page--computer .grp__main:not(.is-single) { --grid-cols: 3; }
+  .page--computer .grp__main:not(.is-single) .vz-chip-cell:nth-of-type(3n+4):last-of-type { grid-column: span 2; }
+  .page--computer .grp__main:not(.is-single) .vz-chip-cell:nth-of-type(3n+3):last-of-type { grid-column: 1 / -1; }
+}
+@container computer-chapter (width < 840px) {
+  .page--computer .grp__main:not(.is-single) { --grid-cols: 2; }
+  .page--computer .grp__main:not(.is-single) > .grp__lead { grid-column: 1 / -1; grid-row: auto; }
+  .page--computer .grp__main:not(.is-single) .grp__hero:not(.is-empty) .chart__plot { flex: none; height: var(--chart-h); }
+  .page--computer .grp__main:not(.is-single) .vz-chip-cell:nth-of-type(2n+1):last-of-type { grid-column: 1 / -1; }
 }
