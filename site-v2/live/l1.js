@@ -1639,22 +1639,35 @@
     if (!data || Object.hasOwn(data, 'source_at') || Object.hasOwn(data, 'at') || oldReading(data)) return blockAt(data);
     return home?.at ?? at;
   }
-  // AI 对话卡读数不全时只说一句：是正在重读，还是这次没读全；上面那行统计是几点的（M242）。
+  // 卡底只说明回包指出的缺项；单项有留存读数时用它自己的截止。
   function chatGapNote(d, shown) {
-    const reasons = [...(d.gray_items || []).map(g => g?.reason), ...Object.values(d.missing || {}).map(r => r?.reason_code ?? r?.reason ?? r)]
-      .map(r => sp(U.fieldText(r, viewer)));
     const tried = recordStamp(blockAt(d), d.at_precision);
-    const stillReading = reason => /还在读|正在读|warming/.test(reason);
-    const reading = reasons.some(stillReading), gap = d.read_error || d.refresh_error || reasons.some(r => r && !stillReading(r));
-    // 后台重载后续扫完整名单：上一份完整名单还在（做完数照常有），读不全的只是“本轮还在读取”，后台随手给同一项记的 read_failed 不算真失败；
-    // 卡头已写着名单自己的截止（截至 … 的近 72 小时已回复），这里不再说“没读全，正在重读”。没有留存名单或真读失败照旧。
-    const named = new Set((d.gray_items || []).map(g => U.fieldText(g?.name, viewer)));
-    const ownGap = d.read_error || d.refresh_error || [...(d.gray_items || []).map(g => g?.reason), ...Object.entries(d.missing || {}).filter(([key]) => !named.has(key)).map(([, r]) => r?.reason_code ?? r?.reason ?? r)]
-      .map(r => sp(U.fieldText(r, viewer))).some(r => r && !stillReading(r));
-    if (reading && !ownGap && chatHistoryReady(d)) return '';
-    if (shown && shown !== tried) return esc(`上次 ${shown} 的统计`);
-    if (U.offline()) return esc(tried ? `上次记录于 ${tried}` : U.offlineCardText());
-    return gap || reading ? U.waitCell(gap ? U.againWord : U.waitWord, 'AI 对话读数', false, lastState?.nextAt) : '';
+    if (U.offline()) return esc(shown && shown !== tried ? `上次 ${shown} 的统计` : tried ? `上次记录于 ${tried}` : U.offlineCardText());
+    const gray = d.gray_items || [], missing = Object.entries(d.missing || {});
+    if (cards.chats.classList.contains('card--empty')) {
+      const reasons = [...gray.map(g => g?.reason), ...missing.map(([, r]) => r?.reason_code ?? r?.reason ?? r)]
+        .map(r => sp(U.fieldText(r, viewer))).filter(Boolean);
+      const failed = d.read_error || d.refresh_error || reasons.some(r => !/还在读|正在读|warming/.test(r));
+      return failed || reasons.length ? U.waitCell(failed ? U.againWord : U.waitWord, 'AI 对话读数', false, lastState?.nextAt) : '';
+    }
+    if (!gray.length && !missing.length && !d.read_error && !d.refresh_error && d.lamp_state !== 'refreshing') return '';
+    const items = new Map();
+    for (const [rawName, item] of [...missing, ...gray.map(g => [g?.name, g])]) {
+      const name = sp(U.fieldText(rawName, viewer)).trim();
+      if (!name || /^(对话采集|AI 对话读数|readings)$/.test(name)) continue;
+      items.set(name, item?.source_at ?? item?.at ?? items.get(name));
+    }
+    if (!items.size) return '部分读数正在更新';
+    const names = [...items.keys()];
+    if (names.length > 1) return esc(names.join('、') + '正在更新');
+    const [name, sourceAt] = items.entries().next().value;
+    const { counts, observed } = chatSnapshot(d);
+    const history = [counts, d.last_counts].find(row => row?.done72 != null && timed(row.window?.to));
+    const sampleAt = d.board?.as_of ?? d.running_sample?.source_at ?? d.running_sample?.at ?? observed;
+    const previous = (name === '近 72 小时统计' ? history?.window.to : name === '在干名单' ? sampleAt : null) ?? sourceAt;
+    const latest = Math.max(...[observed, sampleAt, history?.window.to].filter(timed).map(Date.parse));
+    const cutoff = timed(previous) && Date.parse(previous) < latest && recordStamp(previous);
+    return esc(cutoff ? `${name}截至 ${cutoff}，正在更新` : `${name}正在更新`);
   }
   const stutterGroup = data => data?.groups?.find(g => g.key === 'stutter');
   const stutterUnread = data => data?.attention_summary?.unread?.find(g => g.key === 'stutter');
@@ -1842,7 +1855,8 @@
     if (id === 'backups' && data?.attention_count > 1 && U.fieldText(data.why, viewer).trim().endsWith(`等 ${data.attention_count} 项`)) {
       statusParts = statusParts.filter(part => part !== `${data.attention_count} 项要处理`);
     }
-    const chatGap = id === 'chats' && (state.tone === 'gray' || gray) && chatGapNote(data, chatStamps.length ? '' : chatReading);
+    const chatGap = id === 'chats' && data && (state.tone === 'gray' || gray || data.missing || data.read_error || data.refresh_error || data.lamp_state === 'refreshing') &&
+      chatGapNote(data, chatStamps.length ? '' : chatReading);
     const alreadyDated = text => [...oldDetails].some(reason => sameNote(reason, text));
     const shownCutoffs = [];
     const redundantCutoff = text => {
