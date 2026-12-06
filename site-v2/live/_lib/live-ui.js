@@ -559,8 +559,9 @@
     if (kind !== 'owner') return explanationButton('reworded', '对外换了说法', what, reason || `${what}对外换了说法，本人版是原文。`);
     return explanationButton('reworded', '对外换了说法', what, `访客版看到的${what}是换过的说法，本人这边是原文。${reason}`);
   }
-  function visitorPrivateTag(label, kind = viewer, subject = '这项内容') {
+  function visitorPrivateTag(label, kind = viewer, subject = '这项内容', href) {
     if (kind !== 'public' || !label) return '';
+    if (href) return `<a class="trust-note live-mark live-mark--rewritten" data-privacy-link href="${esc(href)}" title="看对话详情"><span class="live-mark__label">${esc(label)}</span></a>`;
     const what = label.replace(/仅本人可见$/, '') || subject || '这项内容';
     return explanationButton('rewritten', label, what, `访客版看不到${what}。本人版能看到原文。`, false, 'private');
   }
@@ -1665,7 +1666,8 @@
     const text = (v) => parts.map((p, k) => p + (k < b.length ? (k === i ? v.toFixed(dec) : b[k]) : '')).join('');
     const dur = 600 * (chartMotionSpeed ?? speed()), t0 = performance.now();
     const tick = now => {
-      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      // requestAnimationFrame 同一帧的时标可能比本次调用 performance.now() 更早。
+      const p = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 3);
       const next = p < 1 ? text(v0 + (v1 - v0) * e) : to;
       if (node.textContent !== next) node.textContent = next;
       if (p < 1) node._count = requestAnimationFrame(tick);
@@ -1673,7 +1675,7 @@
     node._count = requestAnimationFrame(tick);
     return true;
   }
-  // 换内容：一样就不动；不一样就换掉并淡换（第一次画不淡换）
+  // 换内容：一样就不动；不一样就换掉并淡换（第一次画不淡换）。'opacity' 直接显示目标值，再淡换。
   function html(el, next, fade = true) {
     if (el._html === next) return false;
     const first = el._html === undefined;
@@ -1701,8 +1703,9 @@
         if (n.nodeType === Node.TEXT_NODE) {
           cancelAnimationFrame(was._count);
           if (was.textContent !== n.textContent) {
-            const counted = fade && !first && !was.parentElement.closest('[data-steady]') && count(was, was.textContent, n.textContent);
-            if (!counted) { was.textContent = n.textContent; if (fade && !first && !was.parentElement.closest('[data-steady]')) swapped(was.parentElement); }
+            const animate = fade && !first && !was.parentElement.closest('[data-steady]');
+            const counted = animate && fade !== 'opacity' && count(was, was.textContent, n.textContent);
+            if (!counted) { was.textContent = n.textContent; if (animate) swapped(was.parentElement); }
           }
         } else if (n.nodeType === Node.ELEMENT_NODE) {
           for (const a of [...was.attributes]) if (!n.hasAttribute(a.name) && a.name !== 'aria-expanded') was.removeAttribute(a.name);
