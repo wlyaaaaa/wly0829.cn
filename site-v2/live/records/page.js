@@ -18,6 +18,15 @@
   const artifactRecordFields = { freeze_records: 'at', phone_batch: 'last_received_at', inventory_report: 'at', governance: null };
   const recordAt = id === 'pcconfig' && Object.hasOwn(artifactRecordFields, section) && params.get('record');
   const archives = section === 'archives', knowledge = id === 'daily-preferences' && /^group-[0-5]$/.test(section);
+  const archiveFold = archives ? document.createElement('div') : null;
+  if (archiveFold) {
+    archiveFold.className = 'fold';
+    archiveFold.inert = true;
+    archiveFold.setAttribute('aria-hidden', 'true');
+    const records = $('record-section');
+    records.before(archiveFold);
+    archiveFold.append(records);
+  }
   const wechatArchive = id === 'wechatdirect' && ['archive_records', 'owner_archives'].includes(section);
   if (wechatArchive) {
     $('record-note').classList.add('rec-archive-note');
@@ -276,7 +285,7 @@
     if (archives) {
       html = group('媒体缺口的原因', d.media_gap_reasons, '缩略图不足和不可用媒体口径不同，各项不相加。') +
         group('说话人信息齐不齐', d.sender_identity_versions, '缺少的信息以后核对时补上。');
-      html += `<p class="rec-part">逐份档案</p><button class="more" id="archive-records" type="button" aria-expanded="${archiveOpen}">${archiveOpen ? '收起' : '展开'}逐份档案 ›</button>`;
+      html += `<p class="rec-part">逐份档案</p><button class="more" id="archive-records" type="button" aria-controls="record-section" aria-expanded="${archiveOpen}"><span>${archiveOpen ? '收起' : '展开'}逐份档案</span> <span class="more__chev" aria-hidden="true">›</span></button>`;
     } else {
       if ('quality_flags' in d) html += group('为什么没有可靠结论', d.quality_flags, '同一份资料可能有多个原因，各项不能直接相加。');
       if ('receipt_states' in d) {
@@ -361,6 +370,8 @@
     return d?.total === 0 && !d.items?.length && d.coverage?.complete !== true &&
       (d.coverage?.complete === false || isStale(d) || d.q === 'partial' || d.q === 'unknown');
   }
+  const confirmedZero = d => !recordAt && d.total === 0 && d.items?.length === 0 && d.next == null &&
+    !d.hidden && !d.read_error && !d.lower_bound && !d.at_least && !d.isPartial && !uncertainEmpty(d);
   function drawRecords(d, append = false) {
     if (!d) {
       items = []; next = null; recordTotal = recordSource = null; groupPrivate = false;
@@ -383,7 +394,7 @@
     if (knowledgeBlock) recordTotal = knowledgeCount(items[0]) ?? (Number.isFinite(d.total) && d.total > 0 ? d.total : items.length || null);
     if (knowledgeBlock) drawRecordTitle();
     groupPrivate = recordViewer === 'public' && (privateRow(d) || knowledgeBlock);
-    $('record-body').hidden = groupPrivate;
+    $('record-body').hidden = groupPrivate || confirmedZero(d);
     if (groupPrivate) {
       book.set([]);
       drawRecordNote(d);
@@ -501,6 +512,13 @@
       return;
     }
     const note = d.note && text(d.note);
+    if (confirmedZero(d)) {
+      const cutoff = [d.text, d.gap, d.note].map(value => U.fieldText(value, recordViewer))
+        .find(value => value.startsWith('最近一次记录于') && U.isCutoffNote(value));
+      const at = cutoff ? '' : U.archiveStamp(sourceTime(d));
+      U.html($('record-note'), text(['现在 0 项', cutoff || (at && `最近一次记录于 ${at}`)].filter(Boolean).join(' · ')));
+      return;
+    }
     const reading = pageDwell && note ? note.replace('否则算未知。', '否则算<span class="live-unit">未知。</span>') : note;
     U.html($('record-note'), [reading, ...extra].filter(Boolean).join(wechatArchive ? '<br>' : ' · '));
   }
@@ -704,9 +722,12 @@
     archiveOpen = !archiveOpen;
     if (archiveOpen) watchRecords();
     const set = () => {
-      $('record-section').hidden = $('record-title').hidden = !archiveOpen;
+      $('record-title').hidden = !archiveOpen;
+      archiveFold.inert = !archiveOpen;
+      archiveFold.setAttribute('aria-hidden', String(!archiveOpen));
+      archiveFold.classList.toggle('is-open', archiveOpen);
       btn.setAttribute('aria-expanded', String(archiveOpen));
-      btn.textContent = archiveOpen ? '收起逐份档案 ›' : '展开逐份档案 ›';
+      btn.firstElementChild.textContent = archiveOpen ? '收起逐份档案' : '展开逐份档案';
     };
     if (archiveOpen) set(); else U.anchorFold(btn, set);
   });
