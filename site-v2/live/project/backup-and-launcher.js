@@ -172,10 +172,11 @@
       const recoverable = archive.hot_readback_verified === true ? hot : '';
       const total = v('conversations'), gained = v('new_conversations'), dropped = v('previous_only_conversations');
       const previous = Number.isFinite(total) && Number.isFinite(v('net_conversations')) ? total - v('net_conversations') : null;
+      const scale = Number.isFinite(previous) && Number.isFinite(total) ? Math.max(previous, total) : 0;
       const bar = (label, count, change, text, positive) => {
-        const percent = Number.isFinite(change) && count > 0 ? Math.max(0, Math.min(change / count * 100, 100)) : 0;
-        return `<div class="b2-bar"><span>${label}</span><b>${esc(read(count, '份') || missing())}</b><span class="b2-bar__track">
-          <span class="${positive ? 'is-new' : ''}" style="width:${percent}%"></span></span><small>${esc(Number.isFinite(change) ? text + ' ' + read(change, '份') : missing())}</small></div>`;
+        const percent = scale > 0 ? Math.max(0, count / scale * 100) : 0;
+        return `<div class="b2-bar"><span>${label}</span><b>${esc(read(count, '份') || missing())}</b><span class="b2-bar__track" aria-hidden="true">
+          <span class="${positive ? 'is-current' : ''}" style="width:${percent}%"></span></span><small>${esc(Number.isFinite(change) ? text + ' ' + read(change, '份') : missing())}</small></div>`;
       };
       const scope = (v('comparison_window') || '').match(/当前存档 ([\d\s:-]+)；上一份 ([\d\s:-]+)/);
       const ledgerProgress = v('ledger_progress') || {};
@@ -205,7 +206,7 @@
           `<div class="b2-disk-total">${line('G 盘存档目录合计', bytes(v('store_bytes')), '含前一份')}</div></div>`, metric('conversations')),
         card('growth', '比上一份多收的', (scope ? `<p class="b2-lead b2-growth-window"><span>上一份 ${esc(scope[2].trim())}</span> → <span>这一份 ${esc(scope[1].trim())}</span></p>`
           : paragraph(Number.isFinite(v('antigravity_conversations')) ? '下一份同范围的备份完成后可比较。' : '')) +
-          bar('上一份', previous, dropped, '这份没有了', false) + bar('这一份', total, gained, '新收', true) +
+          bar('上一份对话', previous, dropped, '这份没有了', false) + bar('这一份对话', total, gained, '新收', true) +
           stats(stat('新收的对话', read(gained, '份')), stat('上一份有，这份没有', read(dropped, '份')), stat('净多', read(v('net_conversations'), '份'))) +
           line('新收的图', read(v('new_images'), '张')), metric('new_conversations'), '两次备份间归档的对话，也算进“上一份有，这份没有”。'),
         card('ledger', '技能使用账本记到哪', paragraph('日备顺带把技能使用记进账本。') +
