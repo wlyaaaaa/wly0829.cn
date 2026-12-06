@@ -472,8 +472,7 @@
     const why = gap && !/没读到|读不到|没读全|状态不明/.test(gap) && !U.isMissingText(gap) && !U.isCutoffNote(gap) ? gap : '';
     return readStateText(d, arrived, why);
   }
-  const homeReadCards = ['chats', 'backups', 'automation'];
-  const showHomeReadNotice = id => homeReadCards.includes(id) && !lastState?.publicPaused && !lastState?.conn?.homePublication;
+  const showHomeReadNotice = () => !lastState?.publicPaused && !lastState?.conn?.homePublication;
   const homeReadNotice = () => statusReadNotice(null, false) ?? U.offlineCardText();
   function emptyCard(id, d, readNotice = null) {
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
@@ -487,7 +486,8 @@
     const text = gone ? U.offlineCardText() : named ? (typeof d?.text === 'object' && d.text ? d.text : statusReadNotice(d, !!d)) : warming ? U.waitWord : caption;
     const header = U.head(name, { lamp: false, href: href(id) });
     const head = readNotice !== null ? header + (readNotice ? `<br><span class="row__sub">${esc(readNotice)}</span>` : '') : named ? chatCardHead({ marker: typeof text === 'object' && text, url: href('chats'), showArrow: false }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
-      : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>` : cardHead(text, name);
+      : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>`
+      : d?.read_error && !d.text ? header + `<br><span class="row__sub">${U.waitMissingHtml(lastState?.nextAt, '', true)}</span>` : cardHead(text, name);
     if (named && d) paintChatHead(head);
     else {
       if (named) pendingChatHead = undefined;
@@ -532,10 +532,11 @@
     if (id === 'needs') return d.counts != null || (d.items || []).length > 0;
     if (id === 'automation') return hasAutomation(d);
     if (id === 'tasks') return !!d.card || d.readable_total != null;
-    if (['agents', 'ledger'].includes(id)) return d.items?.length || Object.keys(d).some(key => key !== 'items');
+    if (id === 'agents') return !!d.today || Array.isArray(d.providers);
+    if (id === 'ledger') return Object.hasOwn(d, 'new_ledger') || d.open != null || d.items?.length > 0;
     if (id === 'projects') return d.total != null || d.active != null || d.frozen != null || d.items?.length || d.changes?.length;
     if (id === 'phone') return d.state === 'offline' || !!d.link?.route || !!d.received?.last_at || (d.metrics || []).some(m => m.value != null);
-    return !!d.why || typeof d.text === 'object' && !!d.text || /开机|主机开了|\d\s*(?:℃|°C)/.test(d.text) || (d.metrics || []).some(m => m.value != null) || Number.isFinite(home?.screen?.uptime);
+    return !!d.why || typeof d.text === 'object' && !!d.text || /开机|主机开了|\d\s*(?:℃|°C)/.test(d.text) || (d.metrics || []).some(computerHasValue) || Number.isFinite(home?.screen?.uptime);
   }
   const urgent = it => it.level === 'important' || ['red', 'yellow'].includes(it.light);
   const isLower = (object, key) => [object, object?.[key]].some(o => o?.lower_bound === true || o?.at_least === true || o?.isPartial === true) || (Array.isArray(object?.partial) ? object.partial.includes(key) : object?.q === 'partial');
@@ -1196,28 +1197,37 @@
     const legacy = typeof data?.text === 'string' && data.text.match(/(?:CPU\s*)?(-?\d+(?:\.\d+)?)\s*(?:℃|°C)/)?.[1];
     return legacy ? { value: Number(legacy) } : null;
   }
-  const computerSampleAt = row => row?.source_at ?? row?.at;
+  const computerSampleAt = blockAt;
+  const computerFailed = row => row?.read_error || row?.refresh_error || ['unknown', 'unavailable', 'error', 'failed'].includes(row?.q) ||
+    ['unknown', 'unavailable', 'error', 'failed'].includes(row?.state);
+  function computerHasValue(row) {
+    return Number.isFinite(row?.value) && (!computerFailed(row) || row.q === 'stale' && timed(computerSampleAt(row)));
+  }
   function oldComputerSample(row, visitorAt = hardwareReadAt.has(row) ? hardwareReadAt.get(row) : homeVisitorAt) {
     const age = Date.parse(visitorAt || window.Live.clock()) - Date.parse(computerSampleAt(row));
-    return lastState?.offline || oldReading(row) || row?.state === 'unavailable' || age < 0 || row?.stale_after > 0 && age > row.stale_after * 1000;
+    return lastState?.offline || oldReading(row) || computerFailed(row) || age < 0 || age > (row?.stale_after > 0 ? row.stale_after : 86400) * 1000;
   }
   const freshTemperature = row => Number.isFinite(row?.value) && timed(computerSampleAt(row)) && row.stale_after > 0 && row.q === 'ok' && !oldComputerSample(row);
   let temperatureCurrent;
   const fastHardwareIds = ['cpu', 'cpu-temp', 'memory', 'memory-total', 'memory-available'];
+  const homeMetricIds = new Set([...fastHardwareIds, 'gpu', 'gpu-temp', 'disk-free', 'uptime']);
   // 小包只改画出来的行。保留最近主包的原始读数供撤回时复原。
   const copyFastHardware = metrics => metrics?.map(row => fastHardwareIds.includes(row.id) ? { ...row } : row);
   let mainHardware, hardwareOverlay = false;
   const hardwareReadAt = new WeakMap();
   function preserveComputerSamples(current, previous) {
-    if (!current.metrics || !previous?.metrics) return;
-    current.metrics = current.metrics.map(row => {
-      if (!fastHardwareIds.includes(row.id)) return row;
-      const prior = previous.metrics.find(sample => sample.id === row.id), priorAt = computerSampleAt(prior);
-      if (!Number.isFinite(prior?.value) || !timed(priorAt) || Number.isFinite(row.value) && Date.parse(priorAt) <= Date.parse(computerSampleAt(row))) return row;
-      const kept = { ...prior };
+    if (!previous?.metrics) return;
+    const samples = new Map((current.metrics || []).map(row => [row.id, row]));
+    for (const prior of previous.metrics) {
+      if (!homeMetricIds.has(prior.id) || !computerHasValue(prior) || !timed(computerSampleAt(prior))) continue;
+      const row = samples.get(prior.id);
+      const valid = computerHasValue(row), missing = !valid || computerFailed(row);
+      if (valid && Date.parse(computerSampleAt(row)) >= Date.parse(computerSampleAt(prior))) continue;
+      const kept = missing ? { ...prior, q: 'stale', read_error: true } : { ...prior };
       hardwareReadAt.set(kept, hardwareReadAt.has(prior) ? hardwareReadAt.get(prior) : homeVisitorAt);
-      return kept;
-    });
+      samples.set(prior.id, kept);
+    }
+    current.metrics = [...samples.values()];
   }
   const keepComputerWords = html => html
     .replace(/(?:明细|记录到)(?![^<>]*>)/g, '<span class="live-unit">$&</span>')
@@ -1229,30 +1239,37 @@
     const shutdown = lastState?.hostOff && source === 'fallback';
     const hasTraffic = row => [row?.upload, row?.download, row?.hour_bytes].some(Number.isFinite);
     const m = Object.fromEntries((d.metrics || []).map((x) => [x.id, x]));
-    const val = (x, f) => (x && x.value != null ? f(x) : null);
+    const val = (x, f) => computerHasValue(x) ? f(x) : null;
+    const missing = (label, row) => offline ? '' : row?.q === 'warming' ? U.waitCell(U.waitWord, label, true)
+      : `${esc(label)} ${U.waitMissingHtml(null, '', computerFailed(row))}`;
     const fmtTemp = n => `${Math.round(n)}℃`;
-    const pair = (use, temperature) => wrapPhrases([val(use, x => quantity(x, 'value', n => `${Math.round(n)}%`)), temperature]) || null;
+    const pair = (use, temperature, sensor) => wrapPhrases([
+      val(use, x => quantity(x, 'value', n => `${Math.round(n)}%`)) || missing('占用', use), temperature || missing('温度', sensor),
+    ]) || null;
     const sampleTime = node => {
       const stamp = computerSampleAt(node);
       if (!timed(stamp)) return null;
       const old = !!oldComputerSample(node, hardwareReadAt.has(node) ? hardwareReadAt.get(node) : visitorAt);
-      return { key: JSON.stringify([stamp, node?.timestamp_basis, old]), old, text: `${old ? '上次' : '记录到'} ${recordStamp(stamp)}` };
+      const failed = !!computerFailed(node);
+      return { key: JSON.stringify([stamp, node?.timestamp_basis, old, failed]), old, failed, text: `${old ? '上次' : '记录到'} ${recordStamp(stamp)}` };
     };
-    const cpuSample = m.cpu?.value != null ? sampleTime(m.cpu) : null;
+    const displayedTime = node => computerHasValue(node) && sampleTime(node);
+    const cpuSample = displayedTime(m.cpu);
     const sharedMemory = cpuSample ? [[m.memory, '内存已用'], [m['memory-total'], '内存总容量']].filter(([node]) =>
-      node?.value != null && sampleTime(node)?.key === cpuSample.key) : [];
+      displayedTime(node)?.key === cpuSample.key) : [];
     const shared = new Set(sharedMemory.length ? [m.cpu, ...sharedMemory.map(([node]) => node)] : []);
     const sharedNote = sharedMemory.length ? `CPU 占用、${sharedMemory.length === 2 ? '内存' : sharedMemory[0][1]} ${cpuSample.text}` : '';
     const timeNote = text => text ? `<small>${esc(text)}</small>` : '';
+    const sampleNote = sample => esc(sample.text) + (sample.failed && !offline ? ` · ${U.waitMissingHtml(null, '', true)}` : '');
     const withReadings = (text, ...sources) => {
       if (!text) return text;
-      const notes = sources.map(([label, node]) => [label, shared.has(node) ? null : sampleTime(node)]).filter(([, sample]) => sample);
+      const notes = sources.map(([label, node]) => [label, (!shared.has(node) || computerFailed(node)) && displayedTime(node)]).filter(([, sample]) => sample);
       if (!notes.length) return text;
       const same = notes.length === sources.length && notes.every(([, sample]) => sample.key === notes[0][1].key);
-      const detail = same ? esc(notes[0][1].text) : textPhrases(notes.map(([label, sample]) => `${label} ${sample.text}`));
+      const detail = same ? sampleNote(notes[0][1]) : wrapPhrases(notes.map(([label, sample]) => `${esc(label)} ${sampleNote(sample)}`));
       return text + `<small>${detail}</small>`;
     };
-    const uptime = screen?.uptime ?? m.uptime?.value;
+    const uptime = screen?.uptime ?? val(m.uptime, x => x.value);
     const summary = typeof d.text === 'string' ? d.text : '';
     const boot = Number.isFinite(uptime) ? `开机 ${U.minutes(Math.floor(uptime / 60))}` : summary.match(/(?:开机|主机开了)\s*\d+\s*小时(?:\s*[1-9]\d*\s*分钟)?/)?.[0].replace(/^主机开了/, '台式机开了');
     const cpu = computerTemperature(d), temperature = val(cpu, x => quantity(x, 'value', fmtTemp));
@@ -1276,7 +1293,7 @@
     if (phone && !devices.some(x => x.id === 'phone')) devices.push({ id: 'phone' });
     const diskGrowth = x => x.growth == null ? '' : x.growth === 0 ? '本周已用无变化'
       : `本周已用${x.growth < 0 ? '减少' : '增加'} ${quantity(x, 'growth', n => U.gb(Math.abs(n)))}`;
-    const used = m.memory?.value, total = m['memory-total']?.value, growthTop = d.storage_growth_top;
+    const growthTop = d.storage_growth_top;
     const savedTraffic = shutdown && !hasTraffic(d.traffic) && window.Live.fallbackResource('computer/traffic');
     const traffic = shutdown ? [d.traffic, savedTraffic].find(hasTraffic) : d.traffic;
     const fileGrowth = value => U.fieldHtml(value, { name: '分类占用', kind: viewer });
@@ -1292,7 +1309,7 @@
     const trafficText = traffic?.upload != null && traffic?.download != null ? `${trafficDay} ${quantity({ value: traffic.upload + traffic.download, q: isLower(traffic, 'upload') || isLower(traffic, 'download') ? 'partial' : 'ok' }, 'value', trafficBytes)}` : '';
     const trafficReading = trafficText ? `<span class="traffic-day">${U.nowrap(trafficText)}</span>` : traffic?.upload != null || traffic?.download != null
       ? textPhrases([`上传 ${quantity(traffic, 'upload', trafficBytes)}`, `下载 ${quantity(traffic, 'download', trafficBytes)}`]) : '';
-    const diskFree = m['disk-free'], diskTime = sampleTime(diskFree)?.text;
+    const diskFree = m['disk-free'], diskTime = displayedTime(diskFree);
     const drive = [diskFree?.drive, diskFree?.note, diskFree?.label].find(value => typeof value === 'string' && /^[A-Z]\s*[:：]?\s*(?:盘(?:剩余)?)?$/i.test(value.trim()))?.trim()[0].toUpperCase();
     const diskHref = drive ? `/live/storage/#storage-disk-${drive}` : '/live/storage/#disks-card';
     const trafficTime = shutdown && traffic
@@ -1302,11 +1319,14 @@
     const memorySpec = U.memorySpec?.(d?.hardware?.memory ?? d?.memory?.spec, d?.hardware?.source_at);   // 频率、时序、同步：回包里有才写（M654）
     const rows = [
       // CPU、显卡、内存三行和下面几行一样整行能点：名字后带“ ›”，读数整块是链接，到电脑页“CPU 和显卡”“内存”那一组（M708）
-      ['CPU', withReadings(pair(m.cpu, temperature), ['占用', m.cpu], ['温度', cpu]), m.cpu, '/live/computer/#grp-cpu'],
-      ['显卡', withReadings(wrapPhrases([val(m.gpu, x => (text => Number(x?.value) < 90 ? `<span class="kv-good">${text}</span>` : text)(quantity(x, 'value', n => `${Math.round(n)}%`))), val(m['gpu-temp'], x => quantity(x, 'value', fmtTemp))]) || null, ['占用', m.gpu], ['温度', m['gpu-temp']]), null, '/live/computer/#grp-cpu'],
-      ['内存', (text => text && memorySpec ? `${text}<small>${textPhrases(memorySpec.split(' · '))}</small>` : text)(withReadings(used != null || total != null ? wrapPhrases([`用了 ${U.nowrap(quantity(m.memory, 'value', U.gb))}`, U.nowrap(`共 ${quantity(m['memory-total'], 'value', U.gb)}`)]) : null,
+      ['CPU', withReadings(pair(m.cpu, temperature, cpu), ['占用', m.cpu], ['温度', cpu]), m.cpu, '/live/computer/#grp-cpu'],
+      ['显卡', withReadings(wrapPhrases([val(m.gpu, x => (text => Number(x?.value) < 90 ? `<span class="kv-good">${text}</span>` : text)(quantity(x, 'value', n => `${Math.round(n)}%`))) || missing('占用', m.gpu), val(m['gpu-temp'], x => quantity(x, 'value', fmtTemp)) || missing('温度', m['gpu-temp'])]) || null, ['占用', m.gpu], ['温度', m['gpu-temp']]), null, '/live/computer/#grp-cpu'],
+      ['内存', (text => text && memorySpec ? `${text}<small>${textPhrases(memorySpec.split(' · '))}</small>` : text)(withReadings(wrapPhrases([
+        val(m.memory, x => `用了 ${U.nowrap(quantity(x, 'value', U.gb))}`) || missing('已用', m.memory),
+        val(m['memory-total'], x => U.nowrap(`共 ${quantity(x, 'value', U.gb)}`)) || missing('总容量', m['memory-total']),
+      ]) || null,
         ['已用', m.memory], ['总容量', m['memory-total']])), null, '/live/computer/#grp-memory'],
-      ['最紧的盘', val(m['disk-free'], x => { const label = x.note || (x.drive ? sp(x.drive).replace(/([A-Za-z]):?\s*(?:盘)?/g, '$1 盘') : x.label === '最紧的盘' ? '' : typeof x.label === 'string' ? x.label.replace(/剩余$/, '') : x.label) || ''; const growth = diskGrowth(x); return `<span class="disk-note">${U.fieldHtml(label, { name: '磁盘', kind: viewer })}</span> 还剩 ${U.nowrap(quantity(x, 'value', U.gb))}${timeNote(diskTime)}${growth ? `<small>${U.nowrap(growth)}</small>` : ''}`; }), diskFree, diskHref],
+      ['最紧的盘', val(m['disk-free'], x => { const label = x.note || (x.drive ? sp(x.drive).replace(/([A-Za-z]):?\s*(?:盘)?/g, '$1 盘') : x.label === '最紧的盘' ? '' : typeof x.label === 'string' ? x.label.replace(/剩余$/, '') : x.label) || ''; const growth = diskGrowth(x); return `<span class="disk-note">${U.fieldHtml(label, { name: '磁盘', kind: viewer })}</span> 还剩 ${U.nowrap(quantity(x, 'value', U.gb))}${diskTime ? `<small>${sampleNote(diskTime)}</small>` : ''}${growth ? `<small>${U.nowrap(growth)}</small>` : ''}`; }), diskFree, diskHref],
       ['近 7 天占空间涨得最多', growthReading, false, '/live/storage/#category-growth'],
       ['海外流量', traffic ? trafficReading + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`${trafficHour} ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + (traffic.q === 'partial' && traffic.gap ? `<small>${U.fieldHtml(traffic.gap, { name: '流量说明', kind: viewer })}</small>` : '') : null, false, '/live/traffic/'],
       ['设备', devices.filter(x => x.id !== 'main').map(x => {
@@ -1341,8 +1361,8 @@
         return `<span class="kv-device-state">${esc(name + status)}</span>`;
       }).join(''), null, '', '/live/computer/'],
     ];
-    const kvValue = (label, value) => value == null ? `<span class="row__sub">${esc(U.collectionText(label))}</span>` : /没有记录|还在采集|开始记/.test(value) && !value.includes('<') ? `<span class="row__sub">${value}</span>` : U.itemTextUnits(value);
-    paintHTML(p.kv, rows.filter(([, v]) => !offline || v != null).map(([k, v, hot, link, labelLink]) => `<div class="kv__row">${lamp(hot)}<dt>${labelLink ? `<a href="${esc(route(labelLink))}">${k} ›</a>` : link ? `<span class="kv__label${k.length > 9 ? ' kv__label--wide' : ''}">${esc(k)} ›</span>` : esc(k)}</dt><dd>${link ? `<a class="kv__link" href="${esc(route(link))}" aria-label="${k}，查看详情">${kvValue(k, v)}</a>` : kvValue(k, v)}</dd></div>`).join(''));
+    const kvValue = (label, value, row) => !value ? `<span class="row__sub">${row?.q === 'warming' ? U.waitCell(U.waitWord, label) : U.waitMissingHtml(lastState?.nextAt, '', computerFailed(row))}</span>` : /没有记录|还在采集|开始记/.test(value) && !value.includes('<') ? `<span class="row__sub">${value}</span>` : U.itemTextUnits(value);
+    paintHTML(p.kv, rows.filter(([, v]) => !offline || v).map(([k, v, hot, link, labelLink]) => `<div class="kv__row">${lamp(hot)}<dt>${labelLink ? `<a href="${esc(route(labelLink))}">${k} ›</a>` : link ? `<span class="kv__label${k.length > 9 ? ' kv__label--wide' : ''}">${esc(k)} ›</span>` : esc(k)}</dt><dd>${link ? `<a class="kv__link" href="${esc(route(link))}" aria-label="${k}，查看详情">${kvValue(k, v, hot)}</a>` : kvValue(k, v, hot)}</dd></div>`).join(''));
     computerStability(p.why, d.stability_note);
     const it = d.interrupt;
     const note = offline || !it ? '' : it.text || (it.q === 'ok' && !it.chats && !it.tasks ? '现在重启不打断什么' : '');
@@ -1499,7 +1519,10 @@
         continue;
       }
       const card = cards[id], p = parts[id];
-      const view = window.LiveBatchHome.render(id, data[id], { viewer, route, href: href(id), offline: !!lastState?.offline, now: lastState?.now || data.at, nextAt: lastState?.nextAt, failed: lastState?.readFailed });
+      const block = data[id], ready = hasCardData(id, block);
+      card.classList.toggle('card--empty', !ready);
+      const view = window.LiveBatchHome.render(id, ready ? block : null, { viewer, route, href: href(id), offline: !!lastState?.offline,
+        now: lastState?.offline ? lastState.now || data.at : window.Live.clock(), nextAt: lastState?.nextAt, failed: block?.read_error || lastState?.readFailed });
       U.html(p.head, view.head);
       U.html(p.batch, view.body);
       p.batch.hidden = false;
@@ -1511,7 +1534,7 @@
   const hasAutomation = d => d && d.q !== 'warming' && (d.card?.categories || countedToday(d.results_today) || d.running || d.problems);
   function paintHomeStatusCard(id, data, config = lastState, audience = viewer) {
     const card = cards[id], p = parts[id], offline = !!config?.offline;
-    const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : config?.now || data?.at || home?.at)
+    const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : config?.now || window.Live.clock())
       || new Date().toISOString();
     const view = window.LiveBatchHome.homeCard(id, data, { viewer: audience, route, href: href(id), offline, now,
       liveNow: window.Live.clock(), nextAt: config?.nextAt });
@@ -1520,8 +1543,10 @@
     paintHTML(p.head, view.head, false);
     const source = id === 'tasks' ? data.card || data : data;
     const sample = source?.source_at || source?.at;
+    const reference = config?.meta?.visitorAt || now;
     const stamp = !offline && (timed(data.retained_at) ? `（${recordStamp(data.retained_at)} 的数）`
-      : oldReading(source) && timed(sample) && Date.parse(config?.meta?.visitorAt || now) - Date.parse(sample) >= 15 * 60000 && `数据截至 ${U.date(sample)} ${U.time(sample)}`);
+      : timed(sample) && (day(sample) < day(reference) || oldReading(source) && Date.parse(reference) - Date.parse(sample) >= 15 * 60000)
+        && `数据截至 ${U.date(sample)} ${U.time(sample)}`);
     p.status.hidden = !stamp;
     paintHTML(p.status, stamp ? U.nowrap(stamp) : '', false);
     p.lead.hidden = !view.lead;
@@ -1571,7 +1596,7 @@
         const note = offline ? U.offlineCardText() : withdrawn ? ''
           : sectionFailure ? (loadingSection ? '' : reconnecting)
           : d?.q === 'warming' || ['idle', 'wait', 'slow', undefined].includes(state?.phase) ? U.waitWord
-          : state?.meta?.status === 403 ? U.fieldText(state.text, viewer) : '';
+          : state?.meta?.status === 403 ? U.fieldText(state.text, viewer) : U.waitMissing(state?.nextAt, '', state?.readFailed);
         p.status.hidden = !note;
         if (withdrawn) p.status.dataset.withdrawnText = note;
         paintHTML(p.status, withdrawn ? `<span>${esc(note)}</span>` : esc(note), false);
@@ -1588,6 +1613,7 @@
   function renderRest(d) {
     if (hasCardData('backups', d.backups)) paintHomeStatusCard('backups', d.backups);
     else emptyCard('backups', d.backups, statusReadNotice(d.backups, true));
+    if (!hasCardData('projects', d.projects)) { emptyCard('projects', d.projects); return; }
     if (d.projects.q !== 'warming') {
       const text = d.projects.text;
       const counts = isLower(d.projects, 'active') || !text ? projectCount(d.projects) : text;
@@ -2261,7 +2287,7 @@
         continue;
       }
       if (paintEarly(id)) continue;
-      const ownNotice = showHomeReadNotice(id), waiting = loading && !(ownNotice && (lastState?.readFailed || lastState?.offline));
+      const ownNotice = showHomeReadNotice(), waiting = loading && !(ownNotice && (lastState?.readFailed || lastState?.offline));
       emptyCard(id, null, waiting ? '' : ownNotice ? homeReadNotice() : reconnecting);
       readingNote(id, null);
       if (waiting) reads[id].set({ phase: 'wait', viewer: { kind: viewer } });
@@ -2287,12 +2313,12 @@
     if (compact) {
       for (const id of IDS) {
         const title = U.head(addressed(NAME[id]), { lamp: false, href: href(id) });
-        const say = showHomeReadNotice(id) && (lastState?.readFailed || lastState?.warming || lastState?.offline) ? homeReadNotice() : '';
+        const say = showHomeReadNotice() && (lastState?.readFailed || lastState?.warming || lastState?.offline) ? homeReadNotice() : '';
         paintHTML(parts[id].head, title + (say ? `<br><span class="row__sub">${esc(say)}</span>` : ''));
         labelCard(cards[id]);
       }
     } else {
-      for (const id of HOME_IDS) emptyCard(id, null, showHomeReadNotice(id) ? homeReadNotice() : null);
+      for (const id of HOME_IDS) emptyCard(id, null, showHomeReadNotice() ? homeReadNotice() : null);
       paintBatchCards({});
       if (!home) paintTaskCard();
     }
@@ -2356,16 +2382,19 @@
       }
       // 真垫底里的计数仍在，没存下来的行列表不一定随包；保留已有行，只补空数组。
       d = { ...d };
-      const absent = meta.source === 'fallback' ? HOME_IDS.filter(id => d[id] == null) : [];
-      for (const id of HOME_IDS) d[id] = { ...U.withoutSnapshotCutoff(d[id], meta.at), items: Array.isArray(d[id]?.items) ? d[id].items : [] };
+      const missing = HOME_IDS.filter(id => d[id] == null), absent = meta.source === 'fallback' ? missing : [];
+      for (const id of HOME_IDS) d[id] = { ...U.withoutSnapshotCutoff(d[id], meta.at),
+        ...(meta.source !== 'fallback' && missing.includes(id) && { read_error: true }),
+        items: Array.isArray(d[id]?.items) ? d[id].items : [] };
       if (meta.source !== 'fallback' && kind === viewer && home && homeProject === project) {
-        for (const id of [...warmingHome, 'backups']) {
+        for (const id of new Set([...warmingHome, 'backups', ...missing])) {
           // 对话和备份这轮没读数时留上次的数和采时；有效的 0 算新数。
-          if (!cardWarming(id, d[id]) && !(['chats', 'backups'].includes(id) && !hasCardData(id, d[id]))) continue;
-          const previous = home[id], stamp = cutoffAt(id, previous);
+          if (!missing.includes(id) && !cardWarming(id, d[id]) && !(['chats', 'backups'].includes(id) && !hasCardData(id, d[id]))) continue;
+          const previous = home[id], stamp = missing.includes(id) && id !== 'chats' ? blockAt(previous) : cutoffAt(id, previous);
           const hasPrevious = id === 'projects' ? previous?.items?.length || Number.isInteger(previous?.active)
             : id === 'agents' ? previous?.today || previous?.providers?.length : hasCardData(id, previous);
-          if (hasPrevious && timed(stamp) && !(id === 'backups' && (d[id].withdrawn || U.visitorWholeHidden(d[id])))) d[id] = { ...previous, stale: true, source_at: stamp, retained_at: stamp };
+          if (hasPrevious && timed(stamp) && !d[id].withdrawn && !U.visitorWholeHidden(d[id]))
+            d[id] = { ...previous, stale: true, source_at: stamp, retained_at: stamp };
         }
         if (!d.automation.retained_at) retainAutomation(d.automation, home.automation, meta.now || meta.at);
         if (!d.tasks.retained_at) d.tasks = retainTasks(d.tasks, home.tasks);
@@ -2390,7 +2419,8 @@
       }
       const metrics = d.computer.metrics;
       d.computer.metrics = copyFastHardware(metrics);
-      if (meta.source !== 'fallback' && kind === viewer && d.computer.q !== 'warming') preserveComputerSamples(d.computer, home?.computer);
+      if (meta.source !== 'fallback' && kind === viewer && !d.computer.retained_at && d.computer.q !== 'warming')
+        preserveComputerSamples(d.computer, home?.computer || earlyState('computer')?.data);
       else hardwareOverlay = false;
       if (d.focus && !headerReturning) restoreY = null, pinned = false;
       const render = () => {
@@ -2415,10 +2445,10 @@
       if (lastState) renderNotices(lastState);
       // 出雾：回第一层恢复位置、从通知或 #needs 这类落点进来时不做动画（位置要一次到位，落点自己有先糊后清）
       for (const id of HOME_IDS) {
-        if (absent.includes(id) && homeReadCards.includes(id)) {
+        if (absent.includes(id)) {
           emptyCard(id, d[id], U.offlineCardText());
           reads[id].done(false);
-        } else if (absent.includes(id)) reads[id].set({ phase: 'wait' }); else reads[id].done(fade);
+        } else reads[id].done(fade);
         if (meta.source !== 'fallback' && !hasCardData(id, d[id])) paintEarly(id);
       }
       };
@@ -2525,6 +2555,12 @@
       }
       const fallbackNote = state.fallbackNote || state.meta?.fallbackNote;
       for (const id of HOME_IDS) {
+        const retained = home?.[id]?.retained_at;
+        if (!state.offline && !state.publicPaused && timed(retained)) {
+          U.blockNote(cardBody(id), { fallbackNote: `这是 ${recordStamp(retained)} 的数。 · ${U.waitMissing(state.nextAt, '', true)}` },
+            html => keepWords(window.LiveWait.againMarksHtml(html)));
+          continue;
+        }
         const shortDelay = warmingHome.includes(id) && homeWaiting(state) && hasCardData(id, home?.[id]) && timed(cutoffAt(id, home[id]));
         // 对话、自动任务、备份这块是空卡时卡上没有数，不挂“这是 HH:MM 的数。”，标题下那句已经写着正在重试或待补读数（M850）
         const blank = ['chats', 'automation', 'backups'].includes(id) && cards[id].classList.contains('card--empty');
