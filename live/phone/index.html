@@ -183,8 +183,43 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone .phone-temp .chart__wait { right:0; left:auto; max-width:45%; }
 /* 温度曲线叠在电量曲线上，两条线的缺测段来自同一批电池读数；缺测说明只留电量那条写的一份，不然两份同一句叠在同一处（M1546） */
 .page--phone .phone-temp .chart__gap-note { display:none; }
-.page--phone [data-key="network"] .phone-details { grid-template-columns:minmax(0,1fr); margin-inline:12px; }
-.page--phone [data-key="network"] .phone-details > div { display:grid; grid-template-columns:minmax(130px,1fr) minmax(0,2fr); }
+.page--phone [data-key="network"] .grp__line { row-gap:0; }
+.page--phone [data-key="network"] .grp__cutoff { flex:0 0 100%; margin:0; max-width:none; }
+.phone-vpn { white-space:nowrap; }
+.phone-vpn-on { color:#00A650; font-weight:650; }
+.page--phone [data-key="network"] .phone-range > span:first-child { font-size:17px; font-weight:650; color:var(--ink); }
+.page--phone [data-key="network"] .vz-legend { display:flex; flex-wrap:wrap; align-items:center; gap:4px clamp(6px,.7vw,10px); margin-inline-start:0; padding-top:10px; }
+.page--phone [data-key="network"] .vz-legend:empty { display:none; }
+.phone-net-period { padding-inline-end:10px; border-inline-end:1px solid var(--hair); white-space:nowrap; }
+.page--phone [data-key="network"] .vz-legend__item { display:flex; flex-direction:row; align-items:baseline; gap:4px; margin:0; padding:2px 0; }
+.page--phone [data-key="network"] .vz-legend__name { gap:5px; white-space:nowrap; }
+.page--phone [data-key="network"] .vz-legend__name b { font-size:clamp(11px,1.01vw,14.5px); }
+.page--phone [data-key="network"] .vz-legend__vals { margin:0; padding:0; }
+.page--phone [data-key="network"] .vz-legend__vals span { display:flex; align-items:baseline; white-space:nowrap; }
+.page--phone [data-key="network"] .vz-legend__vals b { font-size:clamp(14px,1.12vw,16px); line-height:1.25; font-weight:650; }
+.page--phone [data-key="network"] .vz-legend__vals small { min-width:0; margin:0 3px 0 2px; font-size:clamp(10.5px,.85vw,12px) !important; }
+.page--phone [data-key="network"] :is(.vz-legend__item[data-state="unrecorded"],.vz-legend__item:has(.is-zero)) :is(.vz-legend__name b,.vz-legend__vals b) { color:var(--muted); }
+.page--phone [data-key="network"] .vz-legend__item:has(.is-zero) .vz-legend__name { filter:grayscale(1); }
+.phone-net-summary { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:clamp(12px,2vw,30px);
+  margin:22px 0 16px; padding:20px 0; border-block:1px solid var(--hair); }
+.phone-net-summary > div + div { padding-inline-start:clamp(12px,2vw,30px); border-inline-start:1px solid var(--hair); }
+.phone-net-summary h3 { display:flex; flex-wrap:wrap; align-items:baseline; gap:1px 10px; margin:0 0 8px; color:var(--ink); font-size:17px; }
+.phone-net-summary h3:not(:first-child) { border-top:1px solid var(--hair); margin-top:12px; padding-top:12px; }
+.phone-net-summary dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:5px clamp(9px,1.4vw,20px); margin:0; }
+.phone-net-summary dl > div { display:contents; }
+.phone-net-summary dt { color:var(--muted); font-size:13px; }
+.phone-net-summary dd { margin:0; color:var(--ink); font-size:14px; font-weight:600; }
+.phone-net-summary small, .phone-net-note, .phone-net-period { color:var(--muted); font-size:12px; font-weight:400; }
+.phone-net-note { margin:10px 0 0; }
+@media (max-width:1080px) {
+  /* 图例借插画旁的留白；时间带和下方各图仍用原来的宽度。 */
+  .page--phone [data-key="network"] { --phone-net-legend-room:116px; }
+  .page--phone [data-key="network"] .grp__line { width:calc(100% + 90px); }
+  .page--phone [data-key="network"] .grp__fold { margin-inline-end:calc(-1 * var(--phone-net-legend-room)); }
+  .page--phone [data-key="network"] .grp__chapter { padding-inline-end:calc(22px + var(--phone-net-legend-room)); }
+  .page--phone [data-key="network"] .vz-legend { margin-inline-end:calc(-1 * var(--phone-net-legend-room)); column-gap:5px; }
+  .phone-net-period { padding-inline-end:6px; }
+}
 .page--phone [data-key="storage"] .grp__figs { grid-template-columns:.8fr 1.2fr 1.2fr .8fr; }
 .page--phone [data-key="storage"] [data-figure-gap] { margin:4px 0 0; letter-spacing:0; text-wrap:pretty; }
 .page--phone [data-key="apps"] .grp__line { flex-direction:column; gap:3px; }
@@ -269,13 +304,13 @@ html .page--phone .grp__line { column-gap:.3em; }
   <section class="vz-board" id="board" data-mo-rise aria-label="手机各组"></section>
 </main>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/83dd40647e1223e06f6596d84c564d737f43879c29f4fecac3788162e0a8e583/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/90de54e9887d7df8a8e5e2f81323dbb5486d695839705ea78371e1cf86632a5b/live/_lib/live-client.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/83dd40647e1223e06f6596d84c564d737f43879c29f4fecac3788162e0a8e583/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ab8e18195bbcee0f933d89dd2ab6bb1ec098d8de5ac46e8245ecbe468f597404/live/_lib/live-client.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0e569d49b73507baca1ae3129d9221d6ec3cac879afd19a6fd8ca444adf3f14d/live/_lib/live-wait.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a1e1751fc17eb5e3a26ec92ef4bb4fe2055b011c989385ea27117680c5e2fb49/live/_lib/live-ui.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0b0ac15a1196e21faaba47127a219a29719d1a6457fc4ecf809608acb5bf42ae/live/_lib/live-light.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a3d88ef387a728e48ad291e5abe12a001a4f6c6c8cfb553a6de0a09d2bb59f90/live/_lib/live-chart.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/daf3814c562149bed555c08fcceae7bbe27022edf4d2a5dee038f862fc2be482/live/_lib/live-viz.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e37f9965f246a3172b7c93448d38101c837ef47b0fb93c73e63ea8e79927052a/live/phone/draw10.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/988e62b064d1a4b8a4b582b0174bceedb1050b5f4215769f6e0d8e2928f151a2/live/phone/page.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/46b50ad15f7a9e29b9713841493b07be244ba81978d871937f51e70688caa53b/live/_lib/live-viz.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b5ded6a670d70695cd5b16b838036784bbe063c078ca77888cb1f2f304eb846a/live/phone/draw10.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9e081fd68b3f4aae23aed042701a469ac87684936ef227cb177615ec065048a5/live/phone/page.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
