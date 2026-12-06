@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  const previews = JSON.parse(document.getElementById('project-preview')?.textContent || '{}');
+  const previewHref = href => previews.images?.[href] || href;
+  window.ProjectPreviewHref = previewHref;
   const ids = {
     'steam-millennium-config-backup': 'steam', 'emerald-veil': 'emerald',
     wlyaaaaa: 'github', 'typora-theme-pack': 'typora',
@@ -174,7 +177,7 @@
 
   function typora(d, viewer, add) {
     const m = d.readings;
-    const editor = '/live/project/interfaces/typora-theme-pack/editor.png';
+    const editor = previewHref(previews.editor || 'https://raw.githubusercontent.com/wlyaaaaa/typora-theme-pack/main/previews/typora-live-mint.png');
     const samples = [
       ['/live/project/interfaces/typora-theme-pack/original.png', '原版', 'MARKDOWN STANDARD', '中性、朴素、忠实原文'],
       ['/live/project/interfaces/typora-theme-pack/company.png', '公司', 'TEAM DOCUMENT', '公司内部、专业审阅'],
