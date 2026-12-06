@@ -84,6 +84,7 @@ TABLE = PIPE / '表' / '归属表.md'
 # 项目名册里 website.visibility 标 hidden 的项目不给访客看：静态站整项不发布（列表、讲解页、技能、链接名、旧地址跳转）。
 # 网站项目 ID 和名册不同名的，照实况的封面对照表（网站项目 ID → 名册项目 ID）认。可用 WLY_WEBSITE_PROJECTS 指向别的名册副本。
 WEBSITE_PROJECTS = Path(os.environ.get('WLY_WEBSITE_PROJECTS') or 'E:/PCConfig/registries/website-projects.json')
+SNAPSHOT_REGISTRIES = [Path('E:/PCConfig/registries') / name for name in ('repository-paths.json', 'dashboard_sources.json')]
 COVER_LINKS = S / 'live' / 'project' / 'cover-links.json'
 MATERIAL = HERE / '素材'
 PRIOR_ART = json.loads((MATERIAL / '派生/清单.json').read_text(encoding='utf-8'))
@@ -924,9 +925,68 @@ def build_trust_modal():
     shutil.copytree(TRUST_SRC / 'img', out / 'img')
 
 
+def snapshot_images(log=True):
+    """只从公开项目、公开成品和对应远端跟踪分支取图；未推的本机图不进入成品。"""
+    read = lambda path: json.loads(path.read_text(encoding='utf-8-sig'))
+    assets, inputs, editor = {}, set(), None
+    try:
+        repos, dashboard = map(read, SNAPSHOT_REGISTRIES)
+        public = {e['repo'].lower() for e in read(WEBSITE_PROJECTS)['entries']
+                  if e.get('website', {}).get('visibility') == 'public'}
+    except (OSError, ValueError, KeyError):
+        if log: print('实况成品预览图：项目登记读不到，沿用原地址', flush=True)
+        return assets, inputs, editor
+    for entry in repos['entries']:
+        repo, root = entry['repo'], Path(entry['path'])
+        if entry['visibility'] != 'PUBLIC' or repo.lower() not in public:
+            continue
+        branch = entry['default_branch']
+        sources = dashboard['project_sources'].get(repo, {}).get('sources', {})
+        snapshots = {Path(s['path']) for s in sources.values() if s.get('path')}
+        for path in sorted(snapshots):
+            if path.name != 'live.snapshot.json' or not path.is_relative_to(root):
+                continue
+            try:
+                artifacts = read(path).get('artifacts', [])
+                if not isinstance(artifacts, list) or any(not isinstance(item, dict) for item in artifacts):
+                    raise ValueError
+            except (OSError, ValueError, AttributeError):
+                if log: print(f'实况成品预览图：{repo} 的检出或快照读不到，沿用原地址', flush=True)
+                continue
+            prefix = f'https://raw.githubusercontent.com/{repo}/{branch}/'
+            for item in artifacts:
+                if item.get('kind') != 'image' or item.get('public') != 'same' or not isinstance(item.get('open'), dict):
+                    continue
+                href = item['open'].get('href')
+                match = isinstance(href, str) and re.fullmatch(re.escape(prefix) + r'([^?#]+)', href, re.I)
+                if not match:
+                    continue
+                relative = unquote(match[1])
+                file = root / relative
+                suffix = file.suffix.lower()
+                if suffix not in {'.png', '.webp', '.jpg', '.jpeg', '.gif', '.svg', '.avif', '.ico'} or any(
+                        part in ('', '.', '..') for part in relative.split('/')) or any(c in relative for c in ':\\'):
+                    continue
+                if repo.lower() == 'wlyaaaaa/typora-theme-pack' and item.get('title') == 'Typora 里的实际效果':
+                    editor = href
+                    inputs.add(path)
+                try:
+                    data = file.read_bytes()
+                    public_data = subprocess.check_output(['git', 'show', f'refs/remotes/origin/{branch}:{relative}'],
+                                                          cwd=root, stderr=subprocess.DEVNULL)
+                except (OSError, subprocess.CalledProcessError):
+                    continue
+                if data == public_data:
+                    inputs.update((path, file))
+                    name = hashlib.sha256(href.encode()).hexdigest() + suffix
+                    assets[href] = (f'/live/project/snapshot-images/{name}', public_data)
+    return assets, inputs, editor
+
+
 def external_inputs():
     """仓库外、这台电脑上实际读到的构建输入（连接电脑页的固定接法、项目名册），进构建指纹。"""
-    return [path for path in (CONNECT_VIEWS, *CONNECT_REGISTRIES, WEBSITE_PROJECTS) if path.is_file()]
+    fixed = (CONNECT_VIEWS, *CONNECT_REGISTRIES, WEBSITE_PROJECTS, *SNAPSHOT_REGISTRIES)
+    return [path for path in fixed if path.is_file()] + sorted(snapshot_images(log=False)[1])
 
 
 def connect_fixed():
@@ -1558,11 +1618,50 @@ def live_topbar(text):
     return updated.replace('<head>', '<head><link rel="expect" href="#topbar" blocking="render">', 1)
 
 
-def build_live():
+def build_snapshot_images(images, editor):
+    page = SITE / 'live/project/index.html'
+    for address, data in images.values():
+        target = SITE / address.lstrip('/')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    table = json.dumps({'images': {url: entry[0] for url, entry in images.items()}, 'editor': editor},
+                       separators=(',', ':'), sort_keys=True).replace('<', '\\u003c')
+    source = page.read_text(encoding='utf-8')
+    page.write_text(source.replace('id="project-preview">{}', 'id="project-preview">' + table, 1), encoding='utf-8')
+
+
+def compress_snapshot_images(images):
+    if not images:
+        return
+    page = SITE / 'live/project/index.html'
+    text = page.read_text(encoding='utf-8')
+    for address, _ in images.values():
+        original = SITE / address.lstrip('/')
+        if original.suffix not in {'.png', '.jpg', '.jpeg', '.webp', '.avif'}:
+            continue
+        size = original.stat().st_size
+        with Image.open(original) as photo:
+            if getattr(photo, 'is_animated', False):
+                continue
+            image = ImageOps.exif_transpose(photo)
+            pixels = image.convert('RGBA' if image.has_transparency_data else 'RGB')
+            data = encode_interface_thumb(pixels, image.size, size * 4 // 5)
+        if len(data) >= size:
+            continue
+        webp = original.with_suffix('.webp')
+        webp.write_bytes(data)
+        if webp != original:
+            original.unlink()
+            text = text.replace(json.dumps(address), json.dumps('/' + webp.relative_to(SITE).as_posix()))
+    page.write_text(text, encoding='utf-8')
+
+
+def build_live(previews, editor):
     source = S / 'live'
     if source.is_dir():
         shutil.copytree(source, SITE / 'live', ignore=shutil.ignore_patterns(
             '_fixtures', '__pycache__', '*.py', '*.ps1', '*.md', 'pages.json'))
+        build_snapshot_images(previews, editor)
         for page in (SITE / 'live').rglob('*.html'):
             text = page.read_text(encoding='utf-8')
             updated = live_topbar(text)
@@ -1596,7 +1695,7 @@ def build_live_fallback():
         raise SystemExit(f'设了 WLY_LIVE_FALLBACK_CMD 却没生成实况垫底文件，构建停下：{error}') from error
 
 
-def assemble(rule_pages):
+def assemble(rule_pages, previews, editor):
     ART_CACHE.mkdir(parents=True, exist_ok=True)
     projects, skills = step(load_catalog)
     for build in (build_home, build_header):
@@ -1609,7 +1708,7 @@ def assemble(rule_pages):
     n_html = step(build_project_pages, real_pages)
     step(build_principles)
     step(build_not_found)
-    step(build_live)
+    step(build_live, previews, editor)
     step(build_page_heads, real_pages, scards)
     step(subset_fonts)
     step(web_fonts)
@@ -1621,6 +1720,7 @@ def assemble(rule_pages):
     print(f'项目里的网页 {n_html} 张换上了真页眉')
     compression = runpy.run_path(str(HERE / '压图.py'))
     step(compression['optimize'], SITE, (), CACHE / 'compressed')
+    step(compress_snapshot_images, previews)
     step(build_interface_thumbnails)
     step(finish_page_heads)
 
@@ -1660,14 +1760,16 @@ def run_assembly(args):
         step(font_sources)
         if SITE.exists():
             shutil.rmtree(SITE)
-        inputs = [*source_files(), *rule_inputs(), HERE.parents[1] / 'app/computer-access-model.js', WEBSITE_PROJECTS]
+        previews, preview_inputs, editor = step(snapshot_images)
+        inputs = [*source_files(), *rule_inputs(), HERE.parents[1] / 'app/computer-access-model.js',
+                  WEBSITE_PROJECTS, *SNAPSHOT_REGISTRIES, *preview_inputs]
         dependencies = '|'.join(version(name) for name in ('Pillow', 'fonttools', 'brotli', 'beautifulsoup4', 'markdown', 'markdown-it-py', 'mistune', 'Pygments'))
         key = hashlib.sha256((step(input_key, inputs) + dependencies).encode()).hexdigest()
         signed = signed_rule_pages()
         rule_pages, owner_rules = (signed[1], None) if signed else step(generate_rule_pages)
         def create():
             SITE.mkdir()
-            assemble(rule_pages)
+            assemble(rule_pages, previews, editor)
         cached_tree('assembled', key, SITE, create)
         # 导出实时数据不进组装缓存；缓存命中时也重新取，失败时清掉旧副本。
         step(build_live_fallback)
