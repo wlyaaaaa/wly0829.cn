@@ -829,7 +829,8 @@
     const failureSize = 'font-size:clamp(12px,1.4vw,1em)';
     for (const failure of guard.failures ?? []) {
       const stage = stageName(failure.stage);
-      const text = `${eventTime(failure.at)} ${stage}失败：${failure.reason}`;
+      const reason = stage && failure.reason.includes('超时') ? failure.reason : `${stage}失败：${failure.reason}`;
+      const text = `${eventTime(failure.at)} ${reason}`;
       if (failure.later_success_at) {
         if (!recovered) recovered = ` <span style="${failureSize}">· ${esc(`${text}，${eventTime(failure.later_success_at)} 已恢复`)}</span>`;
       } else {
