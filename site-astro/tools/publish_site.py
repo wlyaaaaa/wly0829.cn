@@ -607,6 +607,68 @@ def artifact_commit(dist, plan, output, source_commit, local_parent=None):
     return {'root': str(destination), 'commit': git('rev-parse', 'HEAD'),
             'parent': git('rev-list', '--parents', '-n', '1', 'HEAD').split()[1:], 'changed_files': changed}
 
+def rules_document(rel):
+    return rel.startswith('rules/') and rel.endswith('.html')
+
+
+def fallback_object(rel):
+    return rel == live_fallback.FALLBACK_PATH or rel.startswith(live_fallback.PACK_PREFIX)
+
+
+def rules_publication(args, source, previous):
+    # The full build is a work product; only rules are selected for publication.
+    files = {rel: row for rel, row in previous['files'].items() if not rules_document(rel)}
+    files.update({rel: row for rel, row in source['files'].items() if rules_document(rel) or rel == 'sitemap.xml'})
+    cloud = dict(source['oss'])
+    previous_cloud = previous['oss']
+    objects = {rel: row for rel, row in previous_cloud['objects'].items()
+               if not rel.startswith('rules/') and not fallback_object(rel)}
+    objects.update({rel: row for rel, row in cloud['objects'].items()
+                    if rel.startswith('rules/') or fallback_object(rel)})
+    base = cloud['asset_base_url']
+    refs = set()
+    for rel in files.keys() | objects.keys():
+        if rel.startswith('rules/') and (rules_document(rel) or Path(rel).suffix in oss.TEXT_ASSETS):
+            refs.update(oss.absolute_resource_keys((args.dist/rel).read_text('utf-8'), base, cloud['rewriter_version']))
+    old_refs = set(previous_cloud['reference_keys'])
+    if missing := refs - old_refs - {row['key'] for row in objects.values()}:
+        raise ValueError('规则页引用了本轮不能发布的共用资源：' + '、'.join(sorted(missing)))
+    cloud.update(objects=objects, reference_keys=sorted(old_refs | refs), retained_objects={})
+    release_id = oss.release_identifier(cloud['source_release_id'], base, cloud['prefix'], files, objects)
+    routes = sorted(runtime.file_route(rel) for rel in files if rel.endswith('.html'))
+    return oss.verify_manifest({**source, 'files': files, 'routes': routes, 'oss': cloud, 'release_id': release_id},
+                               require_remote=False)
+
+
+def rules_preserved_documents(args, source, published):
+    retained = {}
+    for rel, row in published['files'].items():
+        if source['files'].get(rel) == row:
+            continue
+        local = args.previous_site_dist / rel
+        raw = local.read_bytes() if local.is_file() else retention.public_read(oss.quote(rel, safe='/'))
+        if hashlib.sha256(raw).hexdigest() != row['sha256']:
+            raise ValueError('上一成功版本页面的字节与清单不符：' + rel)
+        retained[rel] = raw
+    return retained
+
+
+def check_rules_only_plan(plan, previous, assets, fingerprints):
+    controls = {'release-manifest.json', 'release-identity.json', 'sitemap.xml'}
+    documents = plan['github_files']
+    old_documents = previous['files']
+    unexpected = {rel for rel in documents.keys() | old_documents.keys()
+                  if rel not in controls and not rules_document(rel)
+                  and documents.get(rel) != old_documents.get(rel)}
+    current, old = plan['objects'], previous['oss']['objects']
+    unexpected.update(rel for rel in current.keys() | old.keys()
+                      if not rel.startswith('rules/') and
+                      (rel in assets or current.get(rel) != old.get(rel)))
+    unexpected.update(rel for rel in old if fallback_object(rel) and fingerprints.get(rel) != old[rel]['sha256'])
+    if unexpected:
+        raise ValueError('发版范围超出规则页：' + '、'.join(sorted(unexpected)))
+
+
 def publish(args):
     started = time.monotonic()
     if args.output is None:
@@ -617,6 +679,7 @@ def publish(args):
                'started_at_beijing': oss.stamp(), 'steps_seconds': {}, 'uploaded_files': 0,
                'uploaded_bytes': 0, 'oss_upload_started': False, 'head': {}, 'get': {}}
     owned = False
+    rules_base = getattr(args, 'rules_only_base', None)
 
     def step(name, function):
         before = time.monotonic()
@@ -632,7 +695,8 @@ def publish(args):
         source = oss.read(args.dist/oss.MANIFEST)
         if not source.get('finalized_dist'):
             raise ValueError('Run prepare-oss-release.py finalize-dist --dist '+str(args.dist)+' then scan that final dist')
-        receipt['live_fallback_resources'] = check_live_fallback(args.dist, source)
+        if not rules_base:
+            receipt['live_fallback_resources'] = check_live_fallback(args.dist, source)
         oss.verify_manifest(source, require_remote=False)
         fingerprints = step('hash_dist', lambda: {path.relative_to(args.dist).as_posix(): oss.digest(path)
                             for path in sorted(args.dist.rglob('*')) if path.is_file()})
@@ -652,7 +716,7 @@ def publish(args):
                 raise ValueError('Scan review references a finding outside this scan result')
             receipt['scan_review'] = {'path': str(review_path), **review}
             failures = [row for index, row in enumerate(failures, 1) if index not in accepted]
-        if changed or (not args.dry_run and failures):
+        if changed or (failures and (not args.dry_run or rules_base)):
             raise ValueError('Dist differs from successful scan: '+(', '.join(changed) if changed else 'scan has failures'))
         if not args.dry_run:
             claim = json.loads(command('pwsh', '-NoProfile', '-File', LOCK, '-Mode', 'Acquire',
@@ -672,6 +736,11 @@ def publish(args):
             source_commit, getattr(args, 'allow_rollback', None), receipt))
         previous = step('previous_manifest', lambda: oss.verify_manifest(oss.read(args.previous_manifest))
                         if args.previous_manifest else retention.predecessor())
+        if rules_base:
+            local = saved.get('manifest', {}).get('release_id')
+            online = local if args.dry_run else json.loads(retention.public_read('release-identity.json'))['release_id']
+            if not previous or previous['release_id'] != rules_base or local != rules_base or online != rules_base:
+                raise ValueError('公网或本机成功发布基线已变，规则日更停止')
         previous_for_retention = previous
         if previous:
             if saved.get('manifest', {}).get('release_id') == previous['release_id']:
@@ -685,7 +754,15 @@ def publish(args):
                                             enforce_drift=batch is None)
         receipt.update(release_id=source['release_id'], manifest_sha256=oss.digest(args.dist/oss.MANIFEST))
         retained, retained_keys = {}, set()
-        if batch is not None:
+        if rules_base:
+            for group in ('pages', 'site_files'):
+                reconciliation[group] = [change for change in reconciliation[group] if rules_document(change['path'])]
+            reconciliation['drift'] = [rel for rel in reconciliation['drift'] if rules_document(rel) or rel.startswith('rules/')]
+            receipt['update_batch'] = batch
+            receipt['update_baseline'] = check_update_batch(batch, source, source_commit, receipt['manifest_sha256'], reconciliation)
+            if reconciliation['drift']:
+                raise ValueError('Unchanged rules inputs produced changed output: '+', '.join(reconciliation['drift']))
+        elif batch is not None:
             receipt['update_batch'] = batch
             receipt['update_baseline'] = check_update_batch(batch, source, source_commit, receipt['manifest_sha256'],
                                                            {**reconciliation, 'pages': [], 'site_files': []})
@@ -705,7 +782,12 @@ def publish(args):
                 receipt['retained_reference_gaps'] = gaps
         receipt['published_reconciliation'] = reconciliation
         preparation = output
-        published = publication_manifest(source, retained, previous, retained_keys)
+        if rules_base:
+            published = rules_publication(args, source, previous)
+            retained = rules_preserved_documents(args, source, published)
+            receipt['preserved_unselected_html'] = sorted(rel for rel in retained if rel.endswith('.html'))
+        else:
+            published = publication_manifest(source, retained, previous, retained_keys)
         generated = {}
         if published is not source:
             folder = output/'publication'
@@ -726,6 +808,8 @@ def publish(args):
                                  for rel in fingerprints if not rel.startswith(UNPUBLISHED_PREFIXES) and rel not in source['oss']['objects'] and rel != '.build-receipt.json'},
                 'retained_objects': dict(published['oss'].get('retained_objects', {})), 'reference_keys': published['oss']['reference_keys']}
         plan['github_files'].update(generated)
+        if rules_base:
+            plan['github_files'] = {**published['files'], **generated}
         receipt['publication_manifest_sha256'] = plan['github_files'][oss.MANIFEST]['sha256']
         assets = delta(plan['objects'], (previous or {}).get('oss', {}).get('objects', {}))
         uploads = delta(plan['objects'], (previous or {}).get('oss', {}).get('objects', {}), include_url=False)
@@ -735,6 +819,8 @@ def publish(args):
                 assets[rel] = uploads[rel] = row
                 plan['retained_objects'].pop(rel, None)
         origin_readbacks = assets.keys() - uploads.keys()
+        if rules_base:
+            check_rules_only_plan(plan, previous, assets, fingerprints)
         if previous:
             proofs = {row['key']: previous['oss']['verification']['objects'][rel] for rel, row in previous['oss']['objects'].items()}
             plan['retained_objects'].update({rel: proofs[row['key']] for rel, row in plan['objects'].items() if rel not in assets and row['key'] in proofs})
@@ -851,7 +937,7 @@ def publish(args):
                     {rel for rel in readback_documents if rel.endswith('.html')}}
         step('get_key_and_changed_pages', lambda: verify_pages(selected, receipt,
             lambda: oss.write(output/'publish-receipt.json', receipt)))
-        check_input_proofs(args.dist, source, previous, build, source_commit)
+        check_input_proofs(args.dist, source, previous, build, source_commit, enforce_drift=not rules_base)
         published_at = oss.stamp()
         step('successful_manifest_last', lambda: retention.write(retention.shared()/'published.json', {
             'schema': 'wly.site-publication.v1', 'commit': receipt['commit'], 'deployment': receipt['deployment'],
@@ -1035,6 +1121,7 @@ if __name__ == '__main__':
     parser.add_argument('--source-commit')
     parser.add_argument('--allow-rollback', metavar='REASON', help='bypass the published source check and record why')
     parser.add_argument('--update-batch', type=Path, help='frozen accepted-page batch from tools/update.py')
+    parser.add_argument('--rules-only-base', help='require the frozen publication baseline and allow only rules changes')
     parser.add_argument('--pages-timeout', type=int, default=PAGES_CONFIRM_TIMEOUT,
                         help='total confirmation budget, including dispatch, queue and the 15-minute Pages job')
     parser.add_argument('--upload-workers', type=int, default=12, help='parallel OSS uploads; existing identical objects are skipped')
