@@ -1,4 +1,3 @@
-.page--laptop { --col: min(1510px, calc(100vw - 72px)); }
 .page--laptop .stage { padding-bottom: 32px; }
 .laptop-trail { position: relative; display: flex; align-items: center; gap: 11px; min-height: 30px; margin: 0 0 14px 16px; padding-right: 144px; color: var(--muted); }
 .laptop-trail .back { display: inline; height: auto; padding: 0; margin: 0; background: none; border: 0; box-shadow: none; font-size: inherit; }
