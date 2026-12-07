@@ -66,6 +66,7 @@ window.PROJECT_CONFIG = {
   "pages": {
     "project": {
       "title": "中文速记员",
+      "detailFace": "20% 6% 22% 3%",
       "meta": "中文速记员",
       "nav": "项目",
       "href": "project.html"

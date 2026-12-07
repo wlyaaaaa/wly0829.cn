@@ -94,7 +94,9 @@ data.forEach((item,index) => {
   }
   const marks = overlay(item);
   if (marks) figure.querySelector(':scope > img').after(marks);
-  figure.insertAdjacentHTML('beforeend', `<div class="picture-actions"></div><button class="more${config.detailArt ? ' art' : ''}" type="button" title="细节 ${count} 条" aria-label="展开细节：${title}" aria-expanded="false" aria-controls="details"><span class="more-label">展开细节</span><b>${count}</b>${config.detailArt ? '' : '<i aria-hidden="true">→</i>'}</button>`);
+  const face = config.pages[document.body.dataset.page].detailFace;
+  const detailLabel = face ? `<span class="more-label more-label--face" style="--detail-face:${face}">细节</span>` : '<span class="more-label">展开细节</span>';
+  figure.insertAdjacentHTML('beforeend', `<div class="picture-actions"></div><button class="more${config.detailArt ? ' art' : ''}" type="button" title="细节 ${count} 条" aria-label="展开细节：${title}" aria-expanded="false" aria-controls="details">${detailLabel}<b>${count}</b>${config.detailArt ? '' : '<i aria-hidden="true">→</i>'}</button>`);
   const actions = figure.querySelector('.picture-actions');
   const place = (group, [left, bottom, width]) => {
     group.classList.add('picture-actions--placed');
