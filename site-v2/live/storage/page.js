@@ -326,6 +326,11 @@
     '收起 ‹' : `还有 ${$('categories-rest').children.length} 类 ›`);
   U.fold($('categories-more'), $('categories-box'), null, true);
   $('categories-more').addEventListener('click', moreCategories);
+  $('disks-foot').addEventListener('click', e => {
+    if (!e.target.closest('a[href="#categories-card"]') || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const more = $('categories-more');
+    if (more && !more.hidden && more.getAttribute('aria-expanded') !== 'true') more.click();
+  });
   function render(d) {
     const locked = viewer !== 'owner' && K.locked(d);
     if (locked) { d = null; lastDatabase.delete(viewer); lastNumbers.clear(); }
