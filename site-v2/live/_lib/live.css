@@ -7,7 +7,7 @@
 
 /* ============ 页面骨架 ============ */
 .page--live {
-  --col: min(1760px, calc(100vw - 80px));   /* 实况各页正文只用这一个宽：最宽 1760，窗口窄时两边各留 40；各页不再自己定版心宽（M1392） */
+  --col: min(1360px, calc(100vw - 160px));
   --pad: calc(var(--bar-bottom) + 34px);
   --live-anchor-gap: calc(var(--bar-bottom) + 20px);
   --gut: 25px;                      /* 第一行灯的位置：灯 12 + 间距 13；下面各行的字和第一行的字对齐 */

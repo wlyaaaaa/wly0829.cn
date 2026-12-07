@@ -1,3 +1,4 @@
+.page--automation .stage { width: min(100% - 48px, 1536px); }
 .automation-top, .automation-groups { display: grid; gap: 18px; }
 .automation-top { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
 .automation-top > .glass, .automation-groups .lb-card { border-radius: 24px; }
