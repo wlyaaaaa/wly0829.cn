@@ -34,12 +34,6 @@ body.page--project:has(.pj-board--pcconfig) { --pj-wash-2: #dceefa; --pj-tone-2:
 .pc-signals > * { position: relative; min-width: 0; }
 .pc-signals > :not(:last-child)::after { content: ""; position: absolute; z-index: 1; top: 49%; left: 100%; width: 13px; border-top: 2px solid var(--pj-accent); opacity: .65; }
 .pc-signal { display: flex; flex-direction: column; padding: 9px 11px; border: 1px solid var(--pc-divider); border-radius: 12px; background: var(--pc-inset); }
-/* “界面”卡跟同排两张等高，多出来的高度给三张手机截图（截图本身比框还瘦长），不在卡底留空（M1814） */
-.pj-board--pcconfig .pj-card[data-card="pc-interface"] { align-self: stretch; display: flex; flex-direction: column; }
-.pj-board--pcconfig [data-card="pc-interface"] :is(.pj-sec, .pj-viz, .pj-interface--embedded) { display: flex; flex: 1; flex-direction: column; }
-.pj-board--pcconfig [data-card="pc-interface"] .pj-interface-grid { flex: 1; }
-.pj-board--pcconfig [data-card="pc-interface"] .pj-interface-grid > figure { display: flex; flex-direction: column; container-type: inline-size; }
-.pj-board--pcconfig [data-card="pc-interface"] .pj-interface-thumb { flex: 1 0 auto; max-height: 220cqi; }
 @media (min-width: 1101px) {
   .pj-board--pcconfig :is([data-card="pc-register"], [data-card="pc-recovery"], [data-card="software-versions"]) { align-self: stretch; }
 }
