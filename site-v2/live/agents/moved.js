@@ -192,7 +192,8 @@
     const old = (stale || !(s.refresh > 0)) && T.clock(lastRefresh?.at);
     const cadence = interval ? `每 ${interval}汇总一次${old ? `（按 ${old} 的设置）` : ''}` : '';
     const reading = [asof(s.readAt, summaryAt), cadence, s.latest && `最近一次用技能在 ${T.when(s.latest)}`].filter(Boolean).join(' · ');
-    return `<section class="tp-panel ag-moved" id="skills-used">${head(key, '三家常用的技能', s.win.all.start, reading)}
+    const title = s.catalog ? `三家常用的技能 · 共 ${int(s.catalog.length)} 个` : '三家常用的技能';
+    return `<section class="tp-panel ag-moved" id="skills-used">${head(key, title, s.win.all.start, reading)}
       ${chips()}
       ${rows.length ? bars(rows, hs, s, w)
         : `<p class="tp-empty">${missing.length === hs.length ? esc(missingText('这段时间的技能统计')) : '这段时间没记到用过技能。'}</p>`}${never}${more}
