@@ -90,7 +90,7 @@
   const STEP = { active: 6, frozen: 6, changes: 5, artifacts: 3 }, MORE = { active: 6, frozen: 6, changes: 5, artifacts: 5, artcards: 6 }, GROUPS = { first: 5, more: 4 }, CARDS = 9;
   const reveals = { active: new Map(), frozen: new Map(), changes: new Map(), artifacts: new Map(), artcards: new Map() };
   let groupsShown = 0;
-  const redraw = key => key === 'artifacts' || key === 'artcards' ? drawProjectExtras(lastOverview) : key === 'changes' ? renderChanges() : key === 'frozen' ? renderFrozen(states.get('frozen')?.data?.items) : renderActive(p.has('fixture') ? home?.items : states.get('active')?.data?.items);
+  const redraw = key => key === 'artifacts' || key === 'artcards' ? drawProjectExtras(lastOverview) : key === 'changes' ? renderChanges() : key === 'frozen' ? renderFrozen(states.get('frozen')?.data?.items) : renderActive(p.has('fixture') ? home : states.get('active')?.data);
   $('stage').addEventListener('click', async e => {
     const b = e.target.closest('button.pj-step[data-step-of]');
     if (!b) return;
@@ -234,11 +234,11 @@
     }
     return U.shouldFold(rows.length - cut) ? cut : rows.length;
   }
-  function fill(key, rows, none, html = false, groups) {
+  function fill(key, rows, none, html = false, groups, groupTotals = false) {
     if (rows == null) { rows = []; const s = states.get(key); html = !U.offline?.(); none = html ? missingReading(s) : key === 'frozen' && !frozenOnly ? '' : '这块没存下来，连上后补上。'; $(`${key}`).style.minHeight = '0'; }
     rows = withLook(key, rows);
     const total = rows.length;
-    if (key !== 'frozen' || rows.length > STEP.frozen) rows = groupedRows(rows, key, groups);
+    if (key !== 'frozen' || rows.length > STEP.frozen) rows = groupedRows(rows, key, groups, groupTotals);
     const first = key === 'changes' ? balancedChanges(rows) : key === 'frozen' && !frozenOnly ? 0 : Infinity;
     const limit = first + groupsShown, n = key !== 'changes' ? first : U.shouldFold(rows.length - limit) ? limit : rows.length;
     U.list($(`${key}-list`), rows.length ? rows.slice(0, n) : none ? [empty(none, key !== 'changes', html)] : []); U.list($(`${key}-rest`), key === 'changes' ? [] : rows.slice(n));
@@ -253,7 +253,7 @@
     } else { $(`${key}-more`).hidden = rows.length <= n; foldLabel(key, key === 'frozen' ? total : Math.max(0, rows.length - n)); }
     L.lightUp([hero, $('board'), $('notices')]);
   }
-  function groupedRows(rows, key, byProject) {
+  function groupedRows(rows, key, byProject, groupTotals) {
     const groups = new Map(), cls = key === 'changes' ? 'rows list' : 'pj-figs';
     for (const row of rows) { const label = row.group || ''; if (!groups.has(label)) groups.set(label, []); groups.get(label).push(row); }
     const list = items => `<ul class="${cls}">${items.map(r => `<li class="${r.cls}" data-key="${esc(r.key)}">${r.html}</li>`).join('')}</ul>`;
@@ -266,7 +266,8 @@
       const fold = personal ? extra > 0 : U.shouldFold(extra);
       const left = group ? groupLeft(group, extra, reveal) : (personal || U.shouldFold(extra - reveal)) && fold ? extra - reveal : 0;
       const step = group ? groupStep(key, group, extra, reveal) : fold ? `<button class="more pj-step" type="button" data-step-of="${key}" data-step="${esc(label)}"${left ? '' : ' data-open'}>${left ? `展开（还有 ${left} 条）` : '收起'} <span class="more__chev">›</span></button>` : '';
-      return { key: `group:${label}`, cls: 'pj-list-group', html: `${key === 'changes' ? first.band || '' : ''}${label ? `<p class="part">${title}</p>` : ''}${list(items.slice(0, items.length - left))}${step}` };
+      const count = groupTotals && label !== '未分档' ? ` · 共 ${items.length} 个` : '';
+      return { key: `group:${label}`, cls: 'pj-list-group', html: `${key === 'changes' ? first.band || '' : ''}${label ? `<p class="part">${title}${count}</p>` : ''}${list(items.slice(0, items.length - left))}${step}` };
     });
   }
   // M767：本人版里访客看不到的项目（后台标 visitor_labels.name=hidden），名字旁挂“访客看不到”；访客版只挂其中的“对外换了说法”（M930），没标的不挂
@@ -329,7 +330,9 @@
   const PHASE_GROUPS = { daily: '日用', personal: '个人', occasional: '偶用' };
   const groupOf = it => it.group === 'personal' && it.phase !== 'archived' ? 'personal' : it.phase;
   const groupRank = it => { const i = Object.keys(PHASE_GROUPS).indexOf(groupOf(it)); return i < 0 ? 9 : i; };
-  function renderActive(items) {
+  function renderActive(data) {
+    const items = data?.items, total = p.has('fixture') ? data?.active : data?.total;
+    const groupTotals = Array.isArray(items) && items.length === total && !data.next && !['partial', 'unknown'].includes(data.q);
     fill('active', items?.filter(it => it.name || it.label).sort((a, b) => groupRank(a) - groupRank(b) || (Date.parse(b.changed?.at) || 0) - (Date.parse(a.changed?.at) || 0)).map(it => {
       const status = U.status(it, { small: true }), phase = it.phase === 'archived' ? '冻结' : it.phase_gap;
       const hidden = viewer === 'public' && (it.name?.hidden || it.name?.visibility === 'owner' || it.name?.public === 'owner');
@@ -390,7 +393,7 @@
       const valueMark = valueTag ? `<small class="pj-fig__mark">${valueTag.replace('<button ', '<button style="margin-left:0" ')}</small>` : '';
       const reading = (hasText ? labelLine + labelMark + valueLine + valueMark : '') + (hasText || through ? scopeHtml + readAt : '');
       return { key: it.id, href: it.href, secret: hidden, group: PHASE_GROUPS[groupOf(it)] || '未分档', cls: 'pj-fig', html: `${status.lamp}${privateName ? `<span class="pj-fig__k">${shown}${it.href ? ` <a href="${esc(route(it.href))}" aria-label="看项目详情">›</a>` : ''}</span>` : it.href ? `<a class="pj-fig__link" title="${esc(it.name || it.label || it.title || it.id)}" href="${esc(route(it.href))}">${shown} ›</a>` : `<span class="pj-fig__k">${shown}</span>`}${reading}${hasText && window.LiveProjectViz.lower(h, 'value') && window.LiveProjectViz.gap(h) ? `<small class="pj-fig__sub">${dateHtml(U.fieldHtml(window.LiveProjectViz.gap(h), { name: '读数说明', kind: viewer }))}</small>` : ''}${recent(it)}${phase ? `<small class="pj-fig__sub">${U.fieldHtml(phase, { name: '项目分档', kind: viewer })}</small>` : ''}${status.note ? `<small class="pj-fig__sub">${dateHtml(status.note)}</small>` : ''}${note ? `<small class="pj-fig__mark">${note}</small>` : ''}` };
-    }), '没有在用的项目');
+    }), '没有在用的项目', false, undefined, groupTotals);
   }
   function shortText(value, { keepChangeWords = false, changeHref, ...options }) {
     const html = dateHtml(U.fieldHtml(value, options)), plain = dateWords(U.fieldText(value, options.kind));
@@ -809,10 +812,12 @@
     // 这一档一件都没有、但别的档有（或是近 30 天、全部）时照样留着这块，写一句没有，切换还点得到
     const quiet = !read && !recent?.hidden && !missing && !incomplete && (range !== '7d' || recent?.total > 0)
       ? range === 'all' ? '还没有登记过成品' : `${rangeLabel(range)}没有新登记的成品` : '';
+    const exact = !next && !incomplete && read > 0 && count === read && recent.at && !['partial', 'unknown'].includes(recent.q);
     const note = recent?.state === 'unread' ? '成品列表 · ' + U.waitMissingHtml(overviewRead?.nextAt, '', overviewRead?.readFailed) : ['loading', 'missing'].includes(recent?.state) ? rangeWord('artifacts', range, recent) : read || recent?.hidden || missing || quiet || incomplete ? [
       recent.waiting, recent.at && `成品数据截至 ${stamp(recent.at)}`, missing || (incomplete || recent.q === 'partial') && '只列已读到的成品', incomplete && recent.gap && field(recent.gap), quiet,
       // 近 30 天、全部一页没列完：写清列了几件、这一档一共几件，下面“更多成品 ›”接着翻
-      next && !incomplete && Number.isInteger(count) && `已列出 ${read} 件，${rangeLabel(range)}共 ${count} 件`, recent.page_gap,
+      next && !incomplete && Number.isInteger(count) && `已列出 ${read} 件，${rangeLabel(range)}共 ${count} 件`,
+      exact && `${rangeLabel(range)}共 ${count} 件`, recent.page_gap,
     ].filter(Boolean).join(' · ') : '';
     const cut = CARDS + (reveals.artcards.get('') || 0);
     const cardsLeft = U.shouldFold(cards.length - cut) ? cards.length - cut : 0, cardsShown = cards.length - cardsLeft;
@@ -847,12 +852,12 @@
         : esc(published));
       if (d) homeRead.done();
       if (p.has('fixture') && !frozenOnly) {
-        update('active', () => renderActive(home?.items)); if (d) reads.active.done();
+        update('active', () => renderActive(home)); if (d) reads.active.done();
       }
     }), link: s => link('home', s),
   });
   const activeRoster = { phase: s => phase('active', s), data: remember('active', (d, meta) => { acceptViewer(meta); overviewRead = meta;
-    renderHead(); renderOverview(d); update('active', () => renderActive(d?.items));
+    renderHead(); renderOverview(d); update('active', () => renderActive(d));
     if (d) reads.active.done();
   }), link: s => link('active', s) };
   window.Live.watch('projects', { state: 'frozen' }, { phase: s => phase('frozen', s), data: remember('frozen', (d, meta) => { acceptViewer(meta); if (!d) return; update('frozen', () => renderFrozen(d.items)); reads.frozen.done(); }), link: s => link('frozen', s) });
