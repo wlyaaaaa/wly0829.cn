@@ -1,7 +1,10 @@
 /* 实况 · 自动任务（新版）：版式。共用的行情屏样子在 /live/_lib/live-tape.css；原来的单件活、小类、按项目看仍用 page.css（在 /live/automation/work/）。 */
 
 .page--automation-board .tp-head { flex-wrap: wrap; row-gap: 0; }
-.page--automation-board .tp-head__side { margin-inline-start: auto; text-align: right; }
+.page--automation-board .tp-head__side { order: 2; text-align: right; }
+/* 标题右边的读数：放得下就跟标题同一行、靠右；放不下换到标题下面时从左边起，跟大标题左对齐（M1392）。
+   靠右靠一个会长的空块（排在标题和读数中间），读数换行后它留在上一行，不再把读数推到右边。 */
+.page--automation-board .tp-head::after { content: ""; flex: 1 0 0; order: 1; margin-inline-start: -24px; }
 .au-reading-old { color: #6f6e68; } /* 同 live-page.css 的 .is-stale */
 .au-reading-old--marked { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; vertical-align: top; }
 

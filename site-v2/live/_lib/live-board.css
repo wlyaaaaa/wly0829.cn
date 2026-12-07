@@ -43,8 +43,7 @@
   --lb-badge-ink: color-mix(in srgb, rgb(var(--lb-tint)) 78%, #1d1d1b);
 }
 
-/* ============ 页面：比别的第二层宽，三栏才摆得下 ============ */
-body.page--board { --col: min(1856px, calc(100vw - 64px)); }
+/* ============ 页面：版心宽沿用实况共用的 --col（live.css） ============ */
 .page--board .stage { padding-bottom: 12vh; }
 
 /* ============ 页头：左边标题、中间总的情况、右边一张小卡 ============ */
