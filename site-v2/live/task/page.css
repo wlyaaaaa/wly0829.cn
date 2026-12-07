@@ -13,7 +13,7 @@ html:has(.page--task[data-scheme="pickup-review"]) { --task-art: url("/live/img/
 html:has(.page--task[data-scheme="pickup-accept"]) { --task-art: url("/live/img/task-pickup-accept.webp"); }
 html:has(.page--task[data-variant="schedule"]) { --task-bg: #dff1f7; --task-tint: #c4e5f2; --task-art: url("/live/img/task-ai-calendar.webp"); }
 .page.page--task { background: var(--task-bg, #f6f4f0); }
-.page--task #stage { padding-bottom: 38px; }
+.page--task #stage { width: min(100% - 48px, 1536px); padding-bottom: 38px; }
 .page--task .topbar { background-color: color-mix(in srgb, var(--task-bg, #f6f4f0) 86%, white); }
 .page--task .glass { border: 1px solid rgb(255 255 255 / .78); border-radius: 22px; }
 .task-crumb { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-height: 30px; margin: 4px 8px 10px; padding-right: 144px; font-size: 15px; }

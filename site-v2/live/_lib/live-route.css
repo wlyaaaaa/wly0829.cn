@@ -9,6 +9,7 @@
 
 /* ============ 页面 ============ */
 body.page--route {
+  --col: min(1480px, calc(100vw - 100px));   /* 三栏仍有余量，版心与其他实况页贴近 */
   --pad: calc(var(--bar-bottom) + 16px);
   --route-gap: 18px;
 

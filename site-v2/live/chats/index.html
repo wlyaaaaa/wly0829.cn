@@ -7,8 +7,8 @@
 <link rel="stylesheet" href="/live/_lib/live-viz.css"><link rel="stylesheet" href="/live/_lib/live-board.css"><link rel="stylesheet" href="/live/chats/stats.css">
 <style>.helper{flex-wrap:wrap}.helper__who,.helper__at,[data-steady]{white-space:nowrap}.row__acts{margin-left:auto}.chat-ended-label{margin:12px 0 4px;list-style:none}.chat-ended-label h3{margin:0;font-size:14px;color:var(--ink-soft)}#recent:not(:has(> .lb-fold.is-open)) #recent-list > .chat-ended-extra{display:none}#recent-list > .chat-ended-extra{transition:opacity calc(200ms * var(--sp)) ease calc(120ms * var(--sp))}@starting-style{#recent-list > .chat-ended-extra{opacity:0}}</style>
 <style>
-/* 下半截：分组看板（_lib/live-board.*），跟上半截、实况各页同宽（M1392） */
-.page--chats .chat-lower { margin: 34px 0 0; }
+/* 下半截：分组看板（_lib/live-board.*），比上半截宽，左右伸到和自动任务页一样宽 */
+.page--chats .chat-lower { --wide: min(1856px, calc(100vw - 64px)); margin: 34px calc((var(--col) - var(--wide)) / 2) 0; }
 .page--chats .chat-lower { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
 /* 近 72 小时已结束占整行，排成几列，每列不窄于 400px（M534） */
 .page--chats #recent-list { grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 7px 12px; }
@@ -88,6 +88,8 @@
   .page--chats .helper:has(> div + .helper__at:last-child) > .helper__at:last-child { margin-left: auto; }
 }
 .page--chats .lb-card__note { margin: 0 22px 14px; }
+/* 页头卡、三家额度那一排、统计卡、最下面“近 30 天”那张跟中间四栏一样宽（四栏有意跟自动任务页一样宽，不动；主控 11-26 06:15 记的老毛病）；只改宽度，卡里的排法不动 */
+.page--chats :is(#hero, #chat-quota, #chat-pins, .chat-stats) { --wide: min(1856px, calc(100vw - 64px)); margin-inline: calc((var(--col) - var(--wide)) / 2); }
 /* 加绿（本人 11-26 00:14 点头 GREENIMG1126 选 A，照 G-AI对话-v6）：只加颜色，版式和字不动。
    “今天”“近 7 天”“在干”“等你”前一根绿竖条；今天、近 7 天的对话数和帮手数绿；在干、等你两栏里“问情况”“打开对话”“看完整对话”绿字绿边白底（照本人给的那颗），
    历时、帮手数、第几步的数字绿。“停下了，没归档”（状态不明在这一栏）和“做完了 · 已归档”不加绿；对话标题前只留空心圈；进度条照旧 */
