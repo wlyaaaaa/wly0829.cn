@@ -54,7 +54,7 @@ window.PROJECT_CONFIG = {
       "12rem"
     ],
     "看功耗": [
-      "button-power-v1.compressed.webp",
+      "button-power-v2.compressed.webp",
       "12rem"
     ]
   },
