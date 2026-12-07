@@ -43,9 +43,9 @@
     calc((100cqw - var(--measure) - 262px) / 49),
     calc((100cqw - var(--measure) - 484px) / 34));
 }
-/* 宽图默认离两边栏 24px；点名的五张等量收进，与两边栏拉开。 */
+/* 宽图左边不越过正文，右边保留与右栏的间距。 */
 .principles-page .viz--wide {
-  margin-left: calc(var(--v-fr) * -12 + var(--v-gutter, 24px));
+  margin-left: max(0px, calc(var(--v-fr) * -12 + var(--v-gutter, 24px)));
   margin-right: calc(var(--v-fr) * -13 + var(--v-gutter, 24px));
 }
 .principles-page :is(#viz-s04, #viz-s04-trust, #viz-s04-walls, #viz-s08-repair, #viz-s11) {
