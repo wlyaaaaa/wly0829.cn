@@ -6,8 +6,9 @@
 <style>
 #active { min-height: 182px; }
 #pj-summary { display: grid; gap: 5px; }
-/* 表格在插画淡入前收住，列位置只跟表宽走。 */
-.pj-summary__sizes { justify-self: start; width: min(740px, calc(100% - 60px)); table-layout: fixed; border-collapse: collapse; margin-top: 4px; text-align: left; font-size: 14px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+/* 规模表随正文加宽，右边仍留出插画淡入的位置。 */
+#hero.card--hero[data-pic] { --win: clamp(320px, 40%, 690px); }
+.pj-summary__sizes { justify-self: start; width: min(1060px, calc(100% - 60px)); table-layout: fixed; border-collapse: collapse; margin-top: 4px; text-align: left; font-size: 14px; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .pj-summary__sizes col:nth-child(1) { width: 15%; }
 .pj-summary__sizes col:nth-child(2) { width: 28%; }
 .pj-summary__sizes col:nth-child(3) { width: 35%; }
@@ -19,12 +20,12 @@
 .pj-summary__sizes small { display: block; margin-top: 2px; }
 .pj-summary__sizes thead small { margin: 0; }
 .pj-summary__sizes b small { display: inline-block; margin: 0; white-space: nowrap; }
-.pj-summary__sizes .pj-summary__cutoff { padding-right: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.pj-summary__sizes .pj-summary__cutoff { padding-right: 0; text-align: right; word-break: keep-all; overflow-wrap: anywhere; }
 @media (max-width: 1279px) {
   .pj-summary__sizes { width: min(740px, calc(100% - 12px)); }
   .pj-summary__sizes col:nth-child(1) { width: 22%; }
   .pj-summary__sizes col:nth-child(2) { width: 28.5%; }
-  .pj-summary__sizes col:nth-child(3) { width: 37.5%; }
+  .pj-summary__sizes col:last-child { width: 112px; }
   .pj-summary__sizes :is(th, td):not(:last-child) { padding-right: 14px; }
   .pj-summary__sizes td:nth-child(3) b small { display: block; }
 }
