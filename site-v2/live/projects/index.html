@@ -61,6 +61,20 @@
 #activity > .part { margin-left: 0; }
 #board { grid-template-columns: minmax(0, 1fr); }
 #activity { margin-top: 24px; }
+/* 把背景模糊和热力图正文分开绘制，滚动时 Chrome 才能画全下方各行。 */
+#activity::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-big);
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(24px) saturate(170%) brightness(1.04);
+  backdrop-filter: blur(24px) saturate(170%) brightness(1.04);
+}
+#activity > .card__glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .pj-heat-halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, calc(100% - 1060px), 72px); }
 #activity .pj-heat { grid-template-columns: min(170px, calc(100% - 12px * var(--days))) repeat(var(--days), minmax(9px, 1fr)); }
 /* 窗口不到 1280 宽：左右两半放不下 30 天的格子（11-14 往后被截掉），改成上下两半，格子不超过 16px；1440 宽不变（M250） */
