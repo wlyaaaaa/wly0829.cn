@@ -4,7 +4,6 @@
   const U = window.LiveUI, L = window.LiveLight, D = window.LiveDataViz, $ = id => document.getElementById(id), { esc, sp } = U;
   let disconnected = false, nextAt = null, failedRead = false;
   const offline = () => U.offline?.() ?? disconnected, missing = (name = '备份') => offline() ? '这块没存下来，连上后补上。' : `${name}暂时读不到`;
-  const updating = '备份总表正在更新访客版，稍后自动补上。';
   const inventoryUnknown = d => !d?.sets?.length && d?.summary?.sets == null && (!d?.summary || d.summary.q === 'unknown');
   const p = new URLSearchParams(location.search), hero = $('hero'), stamp = at => at ? `${U.date(at)} ${U.time(at)}` : offline() ? '' : U.collectionText();
   const route = href => { const u = new URL(href, location.href); if (p.has('fixture')) u.searchParams.set('fixture', p.get('fixture')); return u.pathname + u.search + u.hash; };
@@ -430,16 +429,18 @@
     return new Set(hCopies.map(s => s.id));
   }
   function render(d, revoked = false, paused = false) {
-    data = d; const unavailable = !d || inventoryUnknown(d) && !d.restore?.length; document.querySelector('.l2-board').hidden = $('backup-summary').hidden = $('backup-matrix').hidden = unavailable;
+    data = d; const unavailable = !d || inventoryUnknown(d) && !d.restore?.length;
+    document.querySelector('.l2-board').hidden = unavailable && !revoked;
+    $('backup-summary').hidden = $('backup-matrix').hidden = unavailable;
     hero.toggleAttribute('data-publication-revoked', unavailable && revoked);
     if (unavailable) {
       restoreRows = [];
-      headline = revoked ? updating : offline() || paused ? missing() : U.waitMissing(nextAt, U.fieldText(d?.gap, viewer), failedRead || d?.read_error);
+      headline = revoked ? '备份' : offline() || paused ? missing() : U.waitMissing(nextAt, U.fieldText(d?.gap, viewer), failedRead || d?.read_error);
       const title = U.head(headline, { lamp: false });
       const status = U.status(d);
-      U.html($('head'), status.lamp + (revoked ? title.replace(/(备份总表正在更新|访客版，|稍后自动补上。)/g, '<span class="backup-phrase">$&</span>') : title));
+      U.html($('head'), status.lamp + title);
       U.html($('note'), wrapSummary(status.note)); $('note').hidden = !status.note; L.tone(hero, d);
-      homeRead.done(false);
+      if (!revoked) homeRead.done(false);
       U.html($('coverage'), '', false);
       if (revoked || paused) {
         cells.clear();
@@ -522,7 +523,10 @@
       if (d) detailReads.forEach(r => r.done());
     }, link(s) { const changed = disconnected !== s.offline; nextAt = s.nextAt; failedRead = s.readFailed; disconnected = s.offline; bar?.set(s); L.offline(s.offline);
       if (s.publicPaused) render(null, false, true);
-      else if (s.data == null && (!s.offline && [404, 503].includes(s.meta?.status) || s.phase === 'none')) { detailReads.forEach(r => r.set(s)); render(null, s.meta?.publicationRevoked); }
+      else if (s.data == null && (!s.offline && [404, 503].includes(s.meta?.status) || s.phase === 'none')) {
+        detailReads.forEach(r => r.set(s)); render(null, s.meta?.publicationRevoked);
+        if (s.meta?.publicationRevoked) homeRead.set(s);
+      }
       else if (s.data && (changed || data == null)) render(s.data);
     } });
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));

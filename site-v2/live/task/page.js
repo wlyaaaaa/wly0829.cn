@@ -164,7 +164,7 @@
   });
   const detailPath = () => `tasks/${encodeURIComponent(id)}`;
   let nextReadAt = null;
-  const updating = name => `${name}正在更新访客版，稍后自动补上。`, retryPage = state => U.waitMissingHtml(state?.nextAt, '', state?.readFailed ?? true) + ' · 点这里重试 ›';
+  const retryPage = state => U.waitMissingHtml(state?.nextAt, '', state?.readFailed ?? true) + ' · 点这里重试 ›';
   const miss = (name = '', failed = false) => offline ? '这块没存下来，连上后补上。' : U.waitMissing(nextReadAt, name ? `${name}待补读数` : '', failed);
   const receivedResponse = state => state.meta?.status === 200 && !state.offline && !state.warming;
   // 照游标向后台取下一批（每批 50 次），失败后仍可点按钮重试。
@@ -176,7 +176,7 @@
       if (!task || who !== viewer || olderRuns !== loaded) return;
       const rows = state?.data?.runs, page = state?.data?.runs_page;
       if (!Array.isArray(rows) || !page || state.viewer?.kind !== viewer) {
-        pageFailed = state.meta?.publicationRevoked ? updating('最近几次') : retryPage(state);
+        pageFailed = state.meta?.publicationRevoked ? U.waitCell(U.againWord, '最近几次', true, state.nextAt) : retryPage(state);
         return;
       }
       keepRuns(rows); deepCursor = page.next_cursor ?? null;
@@ -580,7 +580,7 @@
         if (!target.isConnected) return;
         if (!state.data && ['none', 'gone'].includes(state.phase)) {
           U.html(target, state.meta?.status === 403 ? field({ visibility: 'owner' }, '逐项结果')
-            : state.meta?.publicationRevoked ? updating('逐项结果')
+            : state.meta?.publicationRevoked ? U.waitLine(U.againWord, '逐项结果', state.nextAt)
               : state.offline ? esc(state.say) : U.waitMissingHtml(state.nextAt, receivedResponse(state) ? '逐项结果待补读数' : '', state.readFailed), false);
         }
         readingNote(target, state, resultAt);
@@ -684,13 +684,11 @@
       }));
     }
   }
-  function empty(message, denied = false, revoked = false) {
+  function empty(message, denied = false) {
     stopChecks(); task = null; document.title = '任务详情 · 实况';
     U.html($('task-prompt-facts'), '', false);
     for (const key of ['task-body', 'task-status', 'task-meta', 'task-purpose', 'task-week', 'task-acts', 'crumb-name', 'crumb-group']) $(key).hidden = true;
-    const text = esc(message);
-    U.html($('name'), denied ? field({ visibility: 'owner' }, '这个任务的内容')
-      : revoked ? text.replace('访客版', '<span class="task-phrase">访客版</span>') : text, false);
+    U.html($('name'), denied ? field({ visibility: 'owner' }, '这个任务的内容') : esc(message), false);
   }
   if (!id) empty('没有说是哪个任务');
   else {
@@ -717,15 +715,15 @@
         if (state.meta?.status === 403 || protectedField(task)) empty('这项任务仅本人可见', true);
         else if (task?.q === 'warming') empty(U.waitWord);
         else if (task && (changed || before !== offline)) { render(task); reading.done(); }
-        else if (!task && reading.phase !== 'retry' && !['idle', 'wait', 'slow'].includes(state.phase)) {
+        else if (!task && (state.meta?.publicationRevoked || reading.phase !== 'retry' && !['idle', 'wait', 'slow'].includes(state.phase))) {
           const revoked = state.meta?.publicationRevoked;
           if (revoked) {
             for (const key of ['task-status', 'task-meta', 'task-purpose', 'task-week', 'task-acts', 'crumb-name', 'crumb-group',
               'task-stats', 'failure-text', 'failure-checks', 'runs', 'runs-rest', 'run-coverage', 'future-runs', 'future-note', 'facts']) $(key).replaceChildren();
           }
-          empty(revoked ? updating('任务详情') : state.meta?.status === 404 ? '没有这个任务'
-            : (state.publicPaused || state.offline) && state.say || (state.warming ? U.waitWord : miss(receivedResponse(state) ? '任务详情' : '', state.readFailed)), false, revoked);
-          reading.done();
+          empty(revoked ? '任务' : state.meta?.status === 404 ? '没有这个任务'
+            : (state.publicPaused || state.offline) && state.say || (state.warming ? U.waitWord : miss(receivedResponse(state) ? '任务详情' : '', state.readFailed)));
+          if (revoked) reading.set(state); else reading.done();
         }
         changed = false;
         readingNote(stage, state, task && task.q !== 'warming' ? task.source_at ?? task.at ?? packetAt : null);

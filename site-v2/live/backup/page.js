@@ -8,7 +8,6 @@
   const route = path => path + (params.has('fixture') ? `${path.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
   let disconnected = false, nextAt = null;
   const offline = () => U.offline?.() ?? disconnected, missing = (name = '一类备份') => offline() ? '这块没存下来，连上后补上。' : `${name}${U.againWord}`;
-  const updating = name => `${name}正在更新访客版，稍后自动补上。`;
   const stamp = (at, meta, label = '时刻') => at ? `${U.date(at)} ${U.time(at)}` : offline() ? '—' : U.collectionText(label, meta);
   const said = (value, what = '备份内容') => U.fieldHtml(value == null ? offline() ? '—' : U.waitMissing(nextAt) : value, { name: what, kind: viewer });
   const count = (item, key, format) => {
@@ -174,7 +173,7 @@
   function showUnavailable(text = offline() ? missing() : U.waitMissing(nextAt), clear = mainRevoked) {
     const title = U.head(text, { lamp: false });
     heroRead.done(false); copiesRead.done(false);
-    U.html($('head'), lampTo('') + (mainRevoked ? title.replace('访客版', '<span class="backup-phrase">访客版</span>') : title));
+    U.html($('head'), lampTo('') + title);
     $('rec').hidden = true; Light.tone(hero, null);
     if (clear) {
       if (mainRevoked) document.title = '一类备份 · 实况';
@@ -414,7 +413,7 @@
     Light.lightUp([hero, ...$('points').children]);
   }
 
-  function renderVerification() {
+  function renderVerification(retryAt) {
     const d = verification;
     if (!d && !verificationRevoked) return;
     if (point && d?.point && d.point !== point) {
@@ -423,14 +422,14 @@
     }
     if (!set) {
       $('rec').hidden = false;
-      for (const key of ['copies-section', 'cloud-section', 'points-section', 'media-section', 'how-section']) $(key).hidden = true;
+      for (const key of ['copies-section', 'cloud-section', 'points-section', 'media-section', 'how-section']) $(key).hidden = key !== 'copies-section' || !mainRevoked;
       if (!mainRevoked) {
         $('files-section').hidden = true;
         U.html($('head'), lampTo(U.status(d).lamp) + U.head('恢复材料 · 校验结果', { lamp: false }));
         document.title = '恢复材料校验 · 实况'; Light.tone(hero, d);
       }
     }
-    if (verificationRevoked) { U.html($('verified'), `<p class="fe-l3b-note">${esc(updating('这份备份核对的结果'))}</p>`); return; }
+    if (verificationRevoked) { U.html($('verified'), U.waitLine(U.againWord, '', retryAt)); return; }
     const results = d.rows?.flatMap(row => row.conclusions || []).map(c => c.status) || [], verified = ['sha256_verified', 'current_closure_and_sources_verified', 'reused', 'ok'];
     if (d.file_count == null && !results.length && !d.status) { U.html($('verified'), `<p class="fe-l3b-note">${esc(missing('这份备份核对的结果'))}</p>`); return; }
     const result = results.some(status => status === 'failed') ? '有文件没有通过核对' : results.length && results.every(status => verified.includes(status)) || verified.includes(d.status) ? '核对通过' : offline() ? '' : U.collectionText('核对结果', d);
@@ -500,7 +499,7 @@
         files.inert = false;
         if (state.meta?.publicationRevoked) {
           refresh(null, state.meta); filesHead = filesRequest = filesState = null; fileLimit = 5;
-          U.html(files, `<p class="fe-l3b-note">${esc(updating('逐项明细'))}</p>`);
+          U.html(files, U.waitLine(U.againWord, '', state.nextAt));
           return;
         }
         if (filesUnavailable(state) || !Array.isArray(state.data?.items)) {
@@ -521,7 +520,7 @@
     const request = window.Live.get(filesResource(), filesQuery(cursor)).then(state => {
       if (filesRequest !== request) return false;
       filesRequest = null;
-      if (state.meta?.publicationRevoked) filesStatus.textContent = updating('逐项明细');
+      if (state.meta?.publicationRevoked) filesStatus.innerHTML = U.waitCell(U.againWord, '逐项明细', true, state.nextAt);
       if (filesUnavailable(state) || state.viewer?.kind !== filesState?.viewer?.kind || !Array.isArray(state.data?.items)) return false;
       const prior = filesState.data.items || [], seen = new Set(prior.map(item => item.id));
       state = { ...state, data: { ...state.data, items: [...prior, ...(state.data.items || []).filter(item => !seen.has(item.id))] } };
@@ -592,10 +591,15 @@
       },
       link(state) {
         bundleSource = state.meta?.source; nextAt = state.nextAt; disconnected = state.offline; bar?.set(state); Light.offline(state.offline);
-        mainRevoked = state.meta?.publicationRevoked;
+        const wasRevoked = mainRevoked;
+        mainRevoked = !state.offline && state.meta?.publicationRevoked;
 
         if (state.publicPaused) { verification = verificationAt = null; verificationRevoked = false; showUnavailable(state.text, true); }
-        else if (mainRevoked) showUnavailable(updating('一类备份'));
+        else if (mainRevoked) {
+          if (!wasRevoked) showUnavailable('一类备份');
+          $('rec').hidden = $('copies-section').hidden = false;
+          heroRead.set(state); copiesRead.set(state);
+        }
         else if (!state.offline && [404, 503].includes(state.meta?.status) && state.data == null) showUnavailable(state.meta?.withdrawn ? '没有这类备份记录' : U.waitMissing(state.nextAt, '', state.readFailed));
         else if (set) renderSet();
         else if (bundle || state.phase === 'none') {
@@ -614,7 +618,7 @@
         data(data, meta) { viewer = meta.viewer.kind; verification = data; verificationAt = meta.at; },
         link(state) {
           verificationRevoked = state.meta?.publicationRevoked;
-          if (verificationRevoked) { assetLimit = 5; read.done(false); renderVerification(); }
+          if (verificationRevoked) { assetLimit = 5; read.done(false); renderVerification(state.nextAt); }
           else if (!state.offline && [404, 503].includes(state.meta?.status) && !verification) read.set({ ...state, data: null, phase: 'none' });
           else if (verification) { renderVerification(); read.done(); }
           else { read.set(state); if (state.phase === 'none') U.html($('verified'), `<p class="fe-l3b-note">${state.offline ? esc(missing('这份备份核对的结果')) : U.waitMissingHtml(state.nextAt, '', state.readFailed)}</p>`); }

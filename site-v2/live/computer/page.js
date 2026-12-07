@@ -20,8 +20,7 @@
     const gap = d?.missing?.[key];
     return gap && typeof gap === 'object' ? U.fieldText({ ...gap, text: gap.text || gap.reason }, netViewer) : gap;
   }
-  const publicationRevoked = meta => meta?.status === 503 && meta.withdrawn;
-  const publicationNote = name => `${U.fieldText(name) || '这块'}正在更新访客版，稍后自动补上。`;
+  const publicationRevoked = meta => !!meta?.publicationRevoked;
   const daysText = n => n < 1 ? '不到 1 天' : n < 365 ? `${Math.round(n)} 天` : `${Math.round(n / 365)} 年`;
   const fullText = n => n == null ? '' : `${n < 1 ? '' : '约 '}${daysText(n)}满`;
   // “约 N 天满”按后台给的日均增速算；写明按多快算的，免得和存储页的一周涨幅对不上还看不出为什么。
@@ -95,8 +94,10 @@
     const summary = counts.length ? `${stabilityRange}：${counts.join('、')}` : s?.text || (offline() ? '' : d ? stabilityMissing(d, 'summary') : stabilityState?.readFailed ? unread(stabilityState) : U.waitWord);
     const say = sp(summary);
     const label = gaps.some(key => sp(stabilityMissing(d, key)) === say) ? '' : say;
-    const line = d && gaps.length && !offline() ? label + U.againMark(stabilityState?.nextAt, label ? ' · ' : '') : summary;
+    const revoked = !s && !d && mainRevoked;
+    const line = revoked ? '' : d && gaps.length && !offline() ? label + U.againMark(stabilityState?.nextAt, label ? ' · ' : '') : summary;
     stabilityBoard.set([{ ...(d || s), level: undefined, reason: d ? '' : s?.reason, key: 'stability', name: '台式机稳不稳', line, palette: ['teal', 'violet'],
+      ...(revoked && { wait: true }),
       fallbackLoading: !s && !stabilityDetail && offline(),
       figures: [], build(el) {
         stabilityEl = el;
@@ -123,6 +124,7 @@
             stabilityDetail = st.data;
             if (st.data !== prev?.data || st.nextAt !== prev?.nextAt || st.offline !== prev?.offline || st.readFailed !== prev?.readFailed) {
               if (st.data) { U.html(el, stabilityDetails(st.data)); recoveryPreview.hidden = true; read.done(); }
+              else if (!st.offline && st.meta?.publicationRevoked) read.set(st);
               else if (st.publicPaused || st.meta?.withdrawn) {
                 U.html(el, esc(st.text));
                 read.done(false);
@@ -147,8 +149,8 @@
       subtitle.innerHTML = U.waitCell(word, '台式机稳定性');
       V.cardLineTitle(subtitle.parentElement);
     }
-    showUnread(stabilityBoard.cards()[0], '台式机稳不稳', !offline() && stateDone && !s && !stabilityDetail,
-      mainRevoked ? publicationNote('台式机稳不稳') : undefined);
+    showUnread(stabilityBoard.cards()[0], '台式机稳不稳', !offline() && stateDone && !s && !stabilityDetail && !revoked);
+    if (revoked) stabilityBoard.groupPhase('stability', lastState);
   }
   for (const a of document.querySelectorAll('.stage a[href^="/live/"]')) a.href = route(a.getAttribute('href'));
 
@@ -1003,7 +1005,8 @@
       const ended = offline() && !pack && (savedChartsRead() || chartDone.has(g.group));
       const waiting = !savedChartsRead() && (b ? b.wait && !hasHistory : !pack && !chartDone.has(g.group));
       const loading = offline() && meta?.state !== 'unavailable' && !hasHistory && !hasReadings;
-      const wait = loading || waiting || g.key === 'memory' && !computer && !stateDone;
+      const revoked = !offline() && publicationRevoked(chartStates.get(g.group)?.meta);
+      const wait = loading || waiting || revoked && !hasReadings || g.key === 'memory' && !computer && !stateDone;
       const ids = card.chips.flatMap(c => c.lines.map(l => l.id));
       let chartNote = b?.gap || b?.reason || (b?.empty ? b.text : '');
       if (chartNote === '没有记录') {
@@ -1013,14 +1016,13 @@
       if (hasReadings && card.level === 'gray') scopeGroupStatus(card);
       const why = card.why !== card.text && card.why !== card.stale_text ? card.why : '';
       const empty = b?.empty && !hasReadings;
-      const publication = !offline() && publicationRevoked(chartStates.get(g.group)?.meta) ? publicationNote(g.name) : '';
-      return { ...card, cutoffIds: { '': ids, [g.name]: ids }, wait, fallbackLoading: loading, readHeight: card.readHeight || (wait ? chartReadingHeights[g.key] || 210 : undefined), empty: !loading && empty, line: publication || (empty && !ended ? b.text : ''),
+      return { ...card, cutoffIds: { '': ids, [g.name]: ids }, wait, fallbackLoading: loading, readHeight: card.readHeight || (wait ? chartReadingHeights[g.key] || 210 : undefined), empty: !loading && empty, line: empty && !ended ? b.text : '',
         blocks: b && !ended && !loading ? [{ key: g.name, ...b, text: chartNote === why || chartNote === card.reason ? '' : chartNote }] : [] };
     });
     const st = stutterGroup(), j = judge('stutter');
     // 这两组只靠 /computer：它还在读时自己在雾里（不跟曲线那一读），读完了才说“还没读到”
     const loading = !computer && offline();
-    const wait = loading || !computer && !stateDone;
+    const wait = loading || !computer && (!stateDone || mainRevoked);
     if (!computer?.groups || j || computer.stutters != null) out.splice(1, 0, { ...st, ...j, partial: j?.missing_readings?.length ? j.missing_readings : j?.partial, missingNames: j?.missing_names, reason: j?.reason, wait, fallbackLoading: loading, readHeight: 108 });
     const rankWaiting = wait && !APPS.some(([k]) => earlyRank(k).length);
     out.push({ ...appsGroup(), ...judge('apps'), wait: rankWaiting, fallbackLoading: loading });
@@ -1106,9 +1108,11 @@
       const has = alert || (def ? groupHasReadings(g.key) || hardware || (g.key === 'network' && visibleExits?.items?.length)
         : g.key === 'stutter' ? computer?.stutters != null : computer != null);
       const ready = def ? chartDone.has(def.group) || stateDone && !computer && !mainRevoked : !!computer || stateDone;
-      const revoked = def ? publicationRevoked(chartStates.get(def.group)?.meta) : mainRevoked;
+      const reading = def ? chartStates.get(def.group) : lastState;
+      const revoked = !offline() && publicationRevoked(reading?.meta);
       const card = $('board').querySelector(`.grp[data-key="${CSS.escape(g.key)}"]`);
-      showUnread(card, g.name, !offline() && ready && !has, revoked ? publicationNote(g.name) : undefined);
+      showUnread(card, g.name, !offline() && ready && !has && !revoked);
+      if (revoked) board.groupPhase(g.key, reading);
       if (g.key === 'memory' && card) renderMemoryGuard(card);
       if (g.key === 'network' && card) renderSeparateTraffic(card);
     }
@@ -1222,11 +1226,12 @@
       const chapter = card.querySelector('.grp__chapter');
       let note = chapter.querySelector('.computer-chart-end');
       if (!note) { note = document.createElement('p'); note.className = 'computer-chart-end'; note.dataset.keep = ''; chapter.prepend(note); }
-      const publication = !offline() && publicationRevoked(state?.meta) ? publicationNote(g.name) : '';
       const block = pack?.state ? pack : pack?.blocks?.[g.group];
       const failure = block?.state === 'unavailable' ? block.gap || block.reason || '' : '';
-      const status = publication || (offline() ? failure : ended ? unread(state, pack?.gap) : known.length ? U.waitWord : '');
+      const revoked = !offline() && publicationRevoked(state?.meta);
+      const status = offline() ? failure : revoked ? '' : ended ? unread(state, pack?.gap) : known.length ? U.waitWord : '';
       const reason = card.querySelector('.grp__line')?.textContent.includes(U.fieldText(status)) ? '' : status;
+      if (revoked && groupHasReadings(g.key)) known.push(U.waitLine(U.againWord, '曲线', state.nextAt));
       note.hidden = !known.length && !reason;
       U.html(note, keepChartWords([...known, U.fieldHtml(reason, { name: g.name })].filter(Boolean).join('　')));
     }
@@ -1744,7 +1749,7 @@
       ? d.why.replace(/^判断状态的读数不完整[，,。]?/, '') : d.why;
     const handled = [...d.attention_summary?.confirmed || [], ...d.attention_summary?.review || [], ...d.attention_summary?.unread || []].some(g => g.handling);
     const note = U.status({ ...d, why, attention_count: null, gray_count: null }, { showZeroFixing: false, showHandling: !handled }).note;
-    const hardwareNote = computer && !offline() && publicationRevoked(hardware?.meta) ? `<span>${esc(publicationNote('电脑读数'))}</span>` : '';
+    const hardwareNote = computer && !offline() && publicationRevoked(hardware?.meta) ? U.waitCell(U.againWord, '硬件读数', true, hardware.nextAt) : '';
     part('note').hidden = !(said || note || links || hardwareNote);
     U.html(part('note'), keepHeroWords(note + (said ? `<span>${U.fieldHtml(said, { name: '重启影响' })}</span>` : '') + gap) + links + hardwareNote);
     renderGrafana();
@@ -1850,8 +1855,8 @@
       bar?.set(state);
       Light.offline(state.offline);
       if (state.data == null && state.phase === 'none') {
-        if (mainRevoked) heroRead.done(false); else heroRead.set(state);
-        U.html(part('head'), U.head(mainRevoked ? publicationNote('电脑读数') : state.text || U.collectionText()));
+        heroRead.set(state);
+        U.html(part('head'), U.head(mainRevoked ? '电脑' : state.text || U.collectionText()));
         requestAnimationFrame(lightUp);
       }
       if (state.data == null && (!stateDone || mainRevoked !== wasRevoked) && (state.phase === 'none' || state.phase === 'gone')) { stateDone = true; refresh(); }
@@ -2037,10 +2042,15 @@
   }
 
   function revokeChart(group, state) {
-    if (publicationRevoked(chartStates.get(group)?.meta)) return;
+    const alreadyRevoked = publicationRevoked(chartStates.get(group)?.meta);
+    chartStates.set(group, state);
+    if (alreadyRevoked) {
+      const g = activeGroups().find(g => g.group === group);
+      if (g) board.groupPhase(g.key, state);
+      return;
+    }
     chartGroups.delete(group);
     chartDone.add(group);
-    chartStates.set(group, state);
     paintCharts(false);
     refresh();
     renderTags();
@@ -2096,7 +2106,7 @@
       }),
       data: (d, meta) => keepWeavePosition(() => {
         // 带点数的读口撤回后会改读原查询，收到空数据时先清这组再等下一次读数。
-        if (!d) { if (publicationRevoked(meta)) revokeChart(g.group, { phase: 'none', meta }); return; }
+        if (!d) { if (publicationRevoked(meta)) revokeChart(g.group, { phase: 'none', meta, nextAt: meta.nextAt }); return; }
         chartStates.delete(g.group);
         chartDone.add(g.group); chartGroups.set(g.group, d); chartReadAt.set(d, meta.visitorAt);
         if (meta.source === 'fallback' && readSavedCharts()) return;
