@@ -3,7 +3,7 @@
   // 软件变化先摆最近 10 条，底下“再看 N 条（还有 M 条） ›”每点一次多摆 20 条；手里这一页露完、后台还有下一页（next）就接着取（本人 11-25：默认显示一部分，可以慢慢展开，M932）。
   // 标题天数照回包的 window 写（现在给 7 天就写 7 天，后台改成近 90 天就跟着变）；记录起点晚于窗口起点一天以上才写“从几号起才有”，写法同手机页（M911）。
   const FIRST = 10, STEP = 20, RESOURCE = 'projects/pcconfig/records', QUERY = { section: 'software_changes' };
-  let shown = FIRST, days = 7, last = null, paging = false, pageFailed = false;
+  let shown = FIRST, last = null, paging = false, pageFailed = false;
   const span = d => { const a = Date.parse(d?.window?.from), b = Date.parse(d?.window?.to); return Number.isFinite(a) && Number.isFinite(b) && b > a ? Math.floor((b - a) / DAY) + 1 : 7; };
   const dayKey = at => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(at));
   const dateText = text => {
@@ -144,14 +144,19 @@
       requestAnimationFrame(() => host.scrollIntoView());
     }
   }
-  // 要摆的条数超过手里已有的、后台还有下一页：照 next 游标接着取，接在后面（刷新回来第一页时也照这样补回已展开的）
+  const readPage = cursor => window.Live.get(RESOURCE, { ...QUERY, cursor });
+  const refresh = U.refreshList(readPage, (d, meta) => {
+    read?.done(false); read = null;
+    last = { d, viewer: meta.viewer?.kind }; pageFailed = false; draw(); fill();
+  }, () => last?.d, d => visible(d, last?.viewer).length);
+  // 手里的不够摆时沿游标接着取；刷新在补齐后才换正文。
   async function fill() {
     while (last && !paging) {
       const d = last.d;
       if (!Array.isArray(d?.items) || !d.next || shown <= visible(d, last.viewer).length || U.offline?.()) return;
       paging = true; pageFailed = false; draw();
       let s = null;
-      try { s = await window.Live.get(RESOURCE, { ...QUERY, cursor: d.next }); } catch { s = null; }
+      try { s = await readPage(d.next); } catch { s = null; }
       paging = false;
       if (last?.d !== d) continue;
       if (!Array.isArray(s?.data?.items)) { pageFailed = true; draw(); return; }
@@ -172,10 +177,7 @@
     U.html(host, shell('<p class="part">软件变化</p>' + U.waitCell(U.waitWord)));
     if (location.hash === '#software-changes') requestAnimationFrame(() => host.scrollIntoView());
     U.near(host, () => window.Live.watch(RESOURCE, QUERY, {
-      data(d, meta) {
-        read?.done(false); read = null;
-        last = { d, viewer: meta.viewer?.kind }; pageFailed = false; if (Array.isArray(d?.items)) days = span(d); draw(); fill();
-      }, link: unavailable,
+      data: refresh, link: unavailable,
     }), true);
   }
   window.EnvironmentDraw10 = { changes, weeks, mount };

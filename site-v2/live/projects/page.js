@@ -440,7 +440,17 @@
     return [rangeWord(key, range, ranged[key][range] || { state: 'loading' }), [label, at && `${at} 的数`].filter(Boolean).map(esc).join(' · ')].filter(Boolean).join(' · ');
   };
   const incompleteGroup = d => d?.q === 'partial' || d?.q === 'unknown' || d?.partial?.includes?.('total') || isStale(d);
-  const groupPack = d => Array.isArray(d?.groups) ? { ...d, groups: d.groups.map(g => ({ ...g, paged: !!g.next, incomplete: incompleteGroup(d) })) } : d;
+  const groupPack = d => Array.isArray(d?.groups) ? { ...d, groups: d.groups.map(g => ({ ...g, paged: g.paged || !!g.next, incomplete: incompleteGroup(d) })) } : d;
+  async function refillRange(key, range, old, first, current) {
+    const { data, meta } = first, query = range === '7d' ? {} : { range };
+    const read = (cursor, project) => window.Live.get(`projects/${key}`, { ...query, project, cursor, ...(project && key === 'changes' ? { view: 'groups' } : {}) });
+    if (!Array.isArray(data.groups)) return Array.isArray(data.items) ? U.refillList(first, () => old.items?.length || 0, read, current) : data;
+    const groups = await Promise.all(data.groups.map(g => U.refillList(
+      { data: { at: data.at, source_at: data.source_at, ...g, paged: !!g.next }, meta },
+      () => Math.min(old.groups?.find(x => x.key === g.key)?.items.length || 0, STEP[key] + (reveals[key].get(g.key) || 0)),
+      cursor => read(cursor, g.key), current)));
+    return groups.every(Boolean) ? { ...data, groups } : null;
+  }
   const groupLeft = (g, extra, reveal) => g.next || g.paged && !reveal || U.shouldFold(extra - reveal) ? extra - reveal : 0;
   function groupStep(key, group, extra, reveal) {
     const left = groupLeft(group, extra, reveal);
@@ -494,8 +504,11 @@
     let s = null;
     try { s = await window.Live.get(key === 'changes' ? 'projects/changes' : 'projects/artifacts', { range }, undefined, fresh); } catch { /* 读不到按还没送来写 */ }
     if (kind !== viewer || ranged[key][range]?.kind !== kind) return;
-    const d = s?.data, failed = !s || s.readFailed || s.meta?.status >= 400, restricted = restrictedRead(s);
-    ranged[key][range] = !failed && d?.range === range && (Array.isArray(d.groups) || Array.isArray(d.items)) ? { state: 'ok', data: groupPack(d), rows: d.items, next: d.next || null, kind } :
+    let d = s?.data, failed = !s || s.readFailed || s.meta?.status >= 400;
+    const restricted = restrictedRead(s), pending = ranged[key][range], scope = U.listAudience(s?.meta);
+    if (!failed && d?.range === range && prev?.scope === scope) d = await refillRange(key, range, { ...prev.data, items: prev.rows }, s, () => ranged[key][range] === pending);
+    if (ranged[key][range] !== pending) return;
+    ranged[key][range] = !failed && d?.range === range && (Array.isArray(d.groups) || Array.isArray(d.items)) ? { state: 'ok', data: groupPack(d), rows: d.items, next: d.next || null, kind, scope } :
       { state: 'missing', prev: restricted ? null : prev, failed, offline: s?.offline || s?.hostOff, restricted, nextAt: s?.readFailed && !restricted ? s.nextAt : null, reason: U.fieldText(d?.gap, viewer), kind };
     if (restricted && shown[key]?.range === range) shown[key] = null;
     if (pick[key] === range) drawRange(key);
@@ -503,7 +516,8 @@
   // 后台有了新的一份（近 7 天那份换了时刻）：近 30 天、全部存着的旧档作废，正看着的那档重读一次，读到前旧行照留（P5 那版拉过一次就一直用旧的）
   function refreshRanges(key) {
     for (const range of Object.keys(ranged[key])) if (range !== pick[key] && ranged[key][range]?.state !== 'loading') delete ranged[key][range];
-    if (pick[key] !== '7d' && ranged[key][pick[key]]?.state === 'ok') loadRange(key, pick[key]);
+    const active = ranged[key][pick[key]];
+    if (pick[key] !== '7d' && (active?.state === 'ok' || active?.prev && active.state === 'missing')) loadRange(key, pick[key]);
   }
   let lastOverview = null;
   let overviewRead;
@@ -568,7 +582,7 @@
     if (key === 'home') bar?.set({ ...s, cutoffAt: s.shownAt });
     if (s.data || ['none', 'gone'].includes(s.phase)) renderHead();
     if (key === 'home' || key === 'active') updateCutoff('active', states.get('active')?.data);
-    else updateCutoff(key, s.data);
+    else updateCutoff(key, key === 'changes' ? changes : s.data);
     if (rosterChanged && changeRows?.length) renderChanges();
     if (disconnected !== undefined && disconnected !== s.offline) for (const draw of repaints.values()) draw();
     disconnected = s.offline; L.offline([...states.values()].some(x => x.offline));
@@ -862,15 +876,20 @@
   }), link: s => link('active', s) };
   window.Live.watch('projects', { state: 'frozen' }, { phase: s => phase('frozen', s), data: remember('frozen', (d, meta) => { acceptViewer(meta); if (!d) return; update('frozen', () => renderFrozen(d.items)); reads.frozen.done(); }), link: s => link('frozen', s) });
   const changeAt = d => d?.source_at || d?.at;
-  const rosterChanges = { phase: s => phase('changes', s), data: remember('changes', (d, meta) => {
+  let changeInput;
+  const rosterChanges = { phase: s => phase('changes', s), data: remember('changes', async (d, meta) => {
+    if (changeInput === meta) { renderChanges(); return; }
+    const prev = changeInput; changeInput = meta;
     if (!d) return;
+    const fresh = changes && changeAt(d) !== changeAt(changes), same = U.listAudience(meta) === U.listAudience(prev);
+    if (changes && same && fresh) d = await refillRange('changes', '7d', { ...changes, items: changeRows }, { data: d, meta }, () => changeInput === meta);
+    if (!d || changeInput !== meta) return;
     update('changes', () => {
       const kind = meta.viewer?.kind || 'public';
-      if (d.items == null || kind !== changeViewer || !changeAt(d) || changeAt(d) !== changeAt(changes) || changes?.next !== d.next) {
+      if (d.items == null || !same || kind !== changeViewer || !changeAt(d) || changeAt(d) !== changeAt(changes) || changes?.next !== d.next) {
         changeRows = d.items; next = d.next;
       }
-      const fresh = changes && changeAt(d) !== changeAt(changes);
-      const groups = kind === changeViewer && !fresh && changeAt(d) && changes?.groups;
+      const groups = same && kind === changeViewer && !fresh && changeAt(d) && changes?.groups;
       changes = Array.isArray(d.groups) && groups ? { ...d, groups } : groupPack(d); changeViewer = kind; renderChanges();
       if (fresh) refreshRanges('changes');
     });

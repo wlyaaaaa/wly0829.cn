@@ -704,8 +704,13 @@
     if (recordWatch) return;
     $('record-section').hidden = $('record-title').hidden = false;
     const cursor = recordAt && params.get('cursor');
-    recordWatch = window.Live.watch(`projects/${enc(id)}/records`, cursor ? { section, cursor } : { section }, {
-      data: (d, meta) => { recordReadState = meta; recordViewer = meta.viewer?.kind || 'public'; drawRecords(withTime(d, meta)); recordsStaleAt = isStale(d) ? sourceTime(d) || meta.at : null; updateCutoff(); },
+    const query = cursor ? { section, cursor } : { section };
+    const refresh = U.refreshList(cursor => window.Live.get(`projects/${enc(id)}/records`, { section, cursor }), (d, meta) => {
+      recordReadState = meta; recordViewer = meta.viewer?.kind || 'public'; drawRecords(withTime(d, meta));
+      recordsStaleAt = isStale(d) ? sourceTime(d) || meta.at : null; updateCutoff();
+    }, () => recordAt || groupPrivate ? null : { ...recordSource, items });
+    recordWatch = window.Live.watch(`projects/${enc(id)}/records`, query, {
+      data: refresh,
       phase: (s) => { if (s.data == null) ['none', 'gone'].includes(s.phase) ? recordRead.done(false) : recordRead.set(s); },
       link(s) {
         if (s.data == null && ['none', 'gone'].includes(s.phase)) {
