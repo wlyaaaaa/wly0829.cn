@@ -153,7 +153,7 @@ Set-Location -LiteralPath "$run/wt"
 
 全站统一用[公开内容关](design/panel-content-contract.md#public-content-gate)和本机 `docs/design/private-content-rules.md` 的“访客能看到什么（公开词规矩）”（存在时）。原则按该处，默认原样，对不得公开的实际内容处理。
 
-出图前扫稿子、构建时扫全站，见[扫描与公开词检查](publish-and-scan.md#扫描与公开词检查)。**本人定（2026-11-19）：** 命中由 AI 读整句，换说法／原样留／不上；原样留的确属误伤才按 `file/word/text/reason` 登记单句例外，不放宽整个词；密钥、密码、手机号、证件号等公开底线不设例外。按公开内容关留本轮判断。
+出图前扫稿子、构建时扫全站，见[扫描与公开词检查](publish-and-scan.md#扫描与公开词检查)。**本人定（2026-11-19）：** 命中由 AI 读整句，换说法／原样留／不上；普通公开词命中确属误伤才按 `file/word/text/reason` 登记单句例外，不放宽整个词；密钥、密码、手机号、证件号等公开底线不设例外。按公开内容关留本轮判断。讲解页、规则页和原理页的法律相关词提示单独看，确认可以原样保留的句子记到[已判清单](../config/legal-reviewed-sentences.txt)。
 
 ## 八、新项目、新技能
 

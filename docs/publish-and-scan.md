@@ -50,7 +50,9 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 用 `python -B -X utf8 scripts/check-visible-text.py <预览地址> --details` 扫两版的可见文字。输出按页面和版本列出 `issues`；其中“拼行残留列表符”标出疑似在句末拼入的列表符及附近原文。
 
-公开词检查读取 `E:\PCConfig\registries\site_public_words.json`。正式构建、组装检查和发布检查遇到公开成品中的 `owner_row_words`（仅本人可见词）时停止，其他词表命中和跟踪源码命中继续提示。精确登记的例外只放过原文范围内的指定词，带 `live: true` 的 `dist/*` 例外也适用于不同公开成品文件。`public_judgments.same` 只减少普通提示。`scripts/site_public_words.py` 继续检查密码、密钥、令牌、验证码、手机号、通过校验的证件号和银行卡号以及结构化住址。拦截报告只给文件、类别和行列；发布输出的 `word-check.json` 将提示和 `blocking_hits` 分列，命中拦截的文件不附带词表原句。成品根目录的 `.build-receipt.json`、`release-manifest.json`、`release-identity.json` 属于非展示构建记录。规则原文省略由 `scripts/rule_original_contract.py` 读取同表。提示由 AI 按意思判断。[公开内容规则](design/panel-content-contract.md#public-content-gate)
+普通公开词检查读取 `E:\PCConfig\registries\site_public_words.json`。成品和跟踪源码的词表命中只提示；精确例外只放过指定文件、原文范围内的指定词，`public_judgments.same` 只减少普通提示。规则原文省略由 `scripts/rule_original_contract.py` 读取同表。密码、密钥、令牌、验证码、手机号、通过校验的证件号和银行卡号及结构化住址仍由公开底线拦截。拦截报告只给文件、类别和行列；`word-check.json` 将提示和 `blocking_hits` 分列，命中拦截的文件不附带词表原句。成品根目录的 `.build-receipt.json`、`release-manifest.json`、`release-identity.json` 属于非展示构建记录。[公开内容规则](design/panel-content-contract.md#public-content-gate)
+
+构建、组装检查和发布另用仓库里的 [法律相关词单](../config/legal-review-words.txt)，只查成品里的项目与技能讲解页（含内容脚本）、规则页和原理页。构建日志和发布报告的 `legal_review` 给出页面及命中的整句。负责发版或更新网页的 AI 按公开边界读整句判断；确认可以原样保留的公开句子，逐句原样记入 [已判清单](../config/legal-reviewed-sentences.txt)，每行一句，同一句下次不再提示。这份检查只提示，不拦截或自动改字；实况不读这两份表。
 
 ## 发布前浏览器检查
 

@@ -8,6 +8,7 @@ import re
 import sys
 
 DEFAULT_PATH = Path('E:/PCConfig/registries/site_public_words.json')
+LEGAL_REVIEW = Path(__file__).resolve().parents[1] / 'config'
 
 # Credential formats and numeric checks follow PCConfig's display_restrictions /
 # public_rewrite.RestrictedValues; money and health readings are not this gate.
@@ -42,8 +43,8 @@ def load_notification_tests():
         sys.path.pop(0)
 
 
-def baseline_hits(text, file, owner_rows=None, policy=None):
-    """Return only locations/categories; judgments and word exceptions never exempt secrets."""
+def baseline_hits(text, file):
+    """Return only locations/categories for credentials and sensitive values."""
     normalize = lambda value: html.unescape(re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m[1], 16)), value))
     numeric_text, valid_json = None, False
     synthetic_numbers = set()
@@ -83,10 +84,6 @@ def baseline_hits(text, file, owner_rows=None, policy=None):
     def add(match, category):
         hits.append({'file': file, 'category': category, 'line': text.count('\n', 0, match.start()) + 1,
                      'column': match.start() - text.rfind('\n', 0, match.start())})
-    if owner_rows:
-        for match in owner_rows.finditer(text):
-            if not allow_word_exception(policy, file, text, match):
-                add(match, '仅本人可见词')
     for match in CREDENTIAL.finditer(text):
         value = match[0]
         if literal_ranges is not None and re.match(ASSIGNED, value, re.I) and not any(a <= match.end()-1 < b for a, b in literal_ranges): continue
@@ -119,19 +116,82 @@ def baseline_hits(text, file, owner_rows=None, policy=None):
     return hits
 
 
-def scan_baseline(root, exclude=(), *, policy=None):
+def scan_baseline(root, exclude=()):
     root = Path(root)
     if not root.is_dir(): raise ValueError('Dist directory does not exist: ' + str(root))
-    words = (policy or {}).get('owner_row_words', [])
-    owner_rows = re.compile(word_pattern({'words': words})) if words else None
     hits = []
     for path in sorted(root.rglob('*')):
         relative = path.relative_to(root).as_posix()
         if relative.startswith(tuple(exclude)) or not path.is_file() or relative in CHECK_RECORDS or path.suffix.lower() not in TEXT_EXTENSIONS: continue
         try: text = path.read_text('utf-8-sig')
         except UnicodeDecodeError: text = path.read_text('gb18030')
-        hits.extend(baseline_hits(text, 'dist/' + relative, None if relative.startswith('live/_fixtures/') else owner_rows, policy))
+        hits.extend(baseline_hits(text, 'dist/' + relative))
     return hits
+
+
+def legal_review_report(root, blocked=()):
+    """Collect sentence hints from public explanation, rules and principles pages."""
+    from bs4 import BeautifulSoup
+    root = Path(root)
+    pending, errors = [], []
+    blocked = {row['file'] for row in blocked}
+    normalize = lambda text: ' '.join(text.split())
+
+    def values(node):
+        if isinstance(node, str):
+            yield node
+        elif isinstance(node, (dict, list)):
+            for value in node.values() if isinstance(node, dict) else node:
+                yield from values(value)
+
+    def scan_page(path, cards=None):
+        page = '/' + path.relative_to(root).as_posix()
+        if 'dist' + page in blocked:
+            return
+        soup = BeautifulSoup(path.read_text('utf-8-sig'), 'html.parser')
+        body = soup.main or soup.body or soup
+        for tag in body.select('script, style, template'):
+            tag.decompose()
+        for node in body.find_all(string=lambda node: '\n' in node):
+            node.replace_with(re.sub(r'\s+', ' ', node))
+        for tag in body.select('div, p, li, h1, h2, h3, h4, h5, h6, dt, dd, td, th, pre, summary, figcaption, br'):
+            tag.insert_before('\n')
+            tag.append('\n')
+        text = [body.get_text(), soup.title.get_text() if soup.title else '']
+        text.extend(tag['alt'] for tag in body.select('img[alt]'))
+        if cards is not None and soup.body:
+            for card in cards.get(soup.body.get('data-page'), []):
+                for field in ('title', 'detail', 'imageText', 'buttons'):
+                    text.extend(values(card.get(field)))
+        sentences = (normalize(m[0]) for value in text for m in
+                     re.finditer(r'[^。！？!?\n]+(?:[。！？!?]+[”’」』）】]*)?', value))
+        pending.extend({'page': page, 'sentence': sentence} for sentence in dict.fromkeys(sentences)
+                       if matcher.search(sentence) and sentence not in reviewed)
+
+    try:
+        words = (LEGAL_REVIEW / 'legal-review-words.txt').read_text('utf-8-sig').split()
+        if not words:
+            raise ValueError('法律相关词单为空')
+        matcher = re.compile(word_pattern({'words': words}))
+        reviewed = {normalize(line) for line in (LEGAL_REVIEW / 'legal-reviewed-sentences.txt').read_text('utf-8-sig').splitlines()
+                    if not line.startswith('#')}
+        for area in ('rules', 'principles'):
+            for path in sorted((root / area).rglob('*.html')):
+                scan_page(path)
+        for project in sorted(root.glob('*/project.html')):
+            content = project.with_name('content.js')
+            if not content.is_file():
+                continue
+            cards = {}
+            if 'dist/' + content.relative_to(root).as_posix() not in blocked:
+                raw = content.read_text('utf-8-sig').partition('window.PAGE_DATA = ')[2]
+                cards = json.JSONDecoder().raw_decode(raw)[0]
+            for path in sorted(project.parent.glob('*.html')):
+                scan_page(path, cards)
+    except (OSError, ValueError) as error:
+        errors.append(str(error))
+    return {'pending': pending, 'errors': errors}
+
 
 def apply_public_judgments(text, matcher, file, approved):
     """Scan decoded JSON values; omit only complete strings approved in this file."""
@@ -164,9 +224,7 @@ def apply_public_judgments(text, matcher, file, approved):
 def allow_word_exception(policy, file, text, match, approved=None):
     policy = policy or {}
     for row in policy.get('exceptions', []):
-        cross_carrier = (row['file'] == 'dist/*' and row.get('live') is True and file.startswith('dist/')
-                         and row['word'] in policy.get('owner_row_words', []))
-        if (row['file'] == file or cross_carrier) and row['word'] == match[0] and any(
+        if row['file'] == file and row['word'] == match[0] and any(
                 m.start() <= match.start() and match.end() <= m.end() for m in re.finditer(re.escape(row['text']), text)):
             if approved is not None:
                 approved.append({'file': file, 'word': match[0],
@@ -182,15 +240,10 @@ def load_policy(path=None):
         if not isinstance(policy, dict) or policy.get('schema') != 'wly.site-public-words.v1': raise ValueError('schema')
         words = policy['words']
         if not isinstance(words, list) or not words or not all(isinstance(x, str) and x.strip() == x and x for x in words): raise ValueError('words')
-        owner_rows = policy.get('owner_row_words', [])
-        if not isinstance(owner_rows, list) or not all(isinstance(word, str) and word in words for word in owner_rows) or len(owner_rows) != len(set(owner_rows)):
-            raise ValueError('owner row words')
         if len(words) != len(set(words)) or not isinstance(policy['exceptions'], list): raise ValueError('duplicates or exceptions')
         for row in policy['exceptions']:
             if not isinstance(row, dict) or not all(isinstance(row.get(k), str) and row[k].strip() for k in ('file', 'word', 'text', 'reason')): raise ValueError('exception fields')
-            if row['word'] not in words or row['word'] not in row['text'] or not row['file'].startswith(('source/', 'dist/')): raise ValueError('exception scope')
-            if row['file'] == 'dist/*' and (row.get('live') is not True or row['word'] not in owner_rows):
-                raise ValueError('cross-carrier exception scope')
+            if row['word'] not in words or row['word'] not in row['text'] or row['file'] == 'dist/*' or not row['file'].startswith(('source/', 'dist/')): raise ValueError('exception scope')
         for key in ('omissions', 'topic_omissions'):
             if not isinstance(policy[key], dict) or not all(isinstance(k, str) and isinstance(v, list) and all(isinstance(x, str) and x for x in v)
                                                          for k, v in policy[key].items()): raise ValueError('omission map')

@@ -1785,10 +1785,11 @@ def run_assembly(args):
     if args.不检查:
         finish_cache()
         return
-    baseline = word_policy.scan_baseline(OUT, policy=policy)
+    baseline = word_policy.scan_baseline(OUT)
     print('公开底线检查：' + json.dumps(baseline, ensure_ascii=False))
     if baseline:
         sys.exit(1)
+    print('讲解页、规则页、原理页词句提示：' + json.dumps(word_policy.legal_review_report(OUT), ensure_ascii=False))
     receipt = OUT / '.build-receipt.json'
     preserved = set(json.loads(receipt.read_text(encoding='utf-8')).get('preserved_cockpit_files', ())) if receipt.is_file() else set()
     files = {p.relative_to(OUT).as_posix() for p in OUT.rglob('*') if p.is_file()}

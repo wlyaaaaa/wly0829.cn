@@ -91,14 +91,14 @@ class PublishTests(unittest.TestCase):
             self.assertNotIn(old_objects['old.webp'], refs)
             self.assertEqual(publication['files']['unchanged.html'], previous['files']['unchanged.html'])
 
-    def test_preserved_script_must_match_its_old_hash_and_current_public_words(self):
+    def test_preserved_script_must_match_its_old_hash_and_public_baseline(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
             rel, key = 'example/content.js', 'releases/earlier/example/content.js'
             file, base = folder/rel, 'https://example.test'
             url = f'{base}/{key}'
             file.parent.mkdir()
-            raw = '已撤出的句子'.encode('utf-8')
+            raw = 'const sample = "验证码：123456";'.encode('utf-8')
             file.write_bytes(raw)
             previous = {'oss': {'asset_base_url': base, 'objects': {
                 rel: {'key': key, 'url': url, 'sha256': publisher.hashlib.sha256(raw).hexdigest()}}}}
@@ -106,10 +106,8 @@ class PublishTests(unittest.TestCase):
             args = types.SimpleNamespace(previous_site_dist=folder, dry_run=True)
             retained = {'example/old.html': f'<script src="{url}"></script>'.encode()}
             with unittest.mock.patch.object(publisher.retention, 'shared', return_value=folder):
-                with unittest.mock.patch.object(publisher.word_policy, 'load_policy',
-                                                  return_value={'owner_row_words': ['已撤出的句子']}):
-                    with self.assertRaisesRegex(ValueError, 'example/old.html'):
-                        publisher.review_preserved_scripts(args, source, previous, {}, retained)
+                with self.assertRaisesRegex(ValueError, 'example/old.html'):
+                    publisher.review_preserved_scripts(args, source, previous, {}, retained)
                 file.write_bytes(b'other payload')
                 with self.assertRaisesRegex(ValueError, '无法核验'):
                     publisher.review_preserved_scripts(args, source, previous, {}, retained)
