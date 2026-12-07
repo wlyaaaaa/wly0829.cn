@@ -50,6 +50,7 @@ window.PROJECT_CONFIG = {
   "pages": {
     "project": {
       "title": "随身桌面",
+      "detailFace": "19% 8% 18% 8%",
       "meta": "随身桌面",
       "nav": "项目",
       "href": "project.html"
