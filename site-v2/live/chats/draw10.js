@@ -326,7 +326,7 @@
         done.hidden = false;
         disclosure.hidden = true;
         doneRead.done(false);
-        U.html(error, `<p class="row__sub">${esc(message)}</p>`);
+        U.html(error, `<p class="row__sub">${U.waitLine(U.againWord, '', state.nextAt)}</p>`);
         return;
       }
       if (error.firstElementChild?.matches('.row__sub')) U.html(error, '');

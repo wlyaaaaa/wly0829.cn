@@ -2422,7 +2422,8 @@
         const next = state?.offline && state.data == null ? 'gone' : state?.phase || 'idle';
         if (next === 'ready') { born = undefined; stop(); return; }
         const label = displayName(state);
-        if (next === 'retry' || next !== 'gone' && retry && retryingRead(state)) {
+        const publication = !state?.publicPaused && state?.meta?.publicationRevoked;
+        if (next === 'retry' || next !== 'gone' && (publication || retry && retryingRead(state))) {
           show('retry', next === 'retry' || state.meta?.sectionUnavailable ? state.say : '', label, template); return;
         }
         if (next === 'none') { show('unavailable', state.meta?.status === 403 ? privacyLock(label || '这部分内容') : state.meta?.sectionUnavailable ? esc(state.say) : '', label); return; }

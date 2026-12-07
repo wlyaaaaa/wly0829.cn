@@ -46,7 +46,8 @@
   // 只有 403 表示不给公开；404/503 表示这块暂时取不到，不推断为私人内容。
   const locked = s => s.meta?.status === 403 && s.meta?.viewer?.kind === 'public';
   const missingText = (s, what = '这些记录') => s.offline || U.offline?.() ? '这块没存下来，连上后补上。' : s.meta?.withdrawn ? '没有这份记录' : U.waitMissing(s.nextAt, '', s.readFailed || [404, 503].includes(s.meta?.status));
-  const missingHtml = (s, what) => locked(s) ? marker({ visibility: 'owner' }, 'public', titleText(what, '这些记录')) : U.fieldHtml(missingText(s, what), { name: '记录内容', kind: recordViewer });
+  const missingHtml = (s, what) => !s.offline && s.meta?.publicationRevoked ? U.waitLine(U.againWord, '', s.nextAt)
+    : locked(s) ? marker({ visibility: 'owner' }, 'public', titleText(what, '这些记录')) : U.fieldHtml(missingText(s, what), { name: '记录内容', kind: recordViewer });
   const skillUsageSection = id === 'agents' && ['skill_usage', 'skill_rows'].includes(section);
   const label = { results: '处理结果', archives: '档案检查', site_todo_missing_intros: '还没介绍页', ...(skillUsageSection ? { [section]: '技能使用' } : {}) };
   const governanceNames = { site_login_health: '常用网站登录检查' };
@@ -799,7 +800,7 @@
       data(d, meta) { projectRead = meta; if (d) projectRestricted = false; recordViewer = meta.viewer?.kind || 'public'; drawProject(d); projectStaleAt = isStale(d) ? d.at || meta.at : null; updateCutoff(); },
       phase(s) {
         if (s.data != null || skillUsageSection && recordSource && !projectRestricted) return;
-        if (['none', 'gone'].includes(s.phase)) { headRead.done(false); summaryRead?.done(false); }
+        if (!s.meta?.publicationRevoked && ['none', 'gone'].includes(s.phase)) { headRead.done(false); summaryRead?.done(false); }
         else { headRead.set(s); summaryRead?.set(s); }
       },
       link(s) {
@@ -809,7 +810,7 @@
         if (s.data == null && ['none', 'gone'].includes(s.phase)) {
           if (skillUsageSection && recordSource && !locked(s)) { drawHeader(); return; }
           $('rec').hidden = true;
-          U.html($('head'), locked(s) ? missingHtml(s, '项目') : U.head(missingText(s, '项目')));
+          U.html($('head'), locked(s) ? missingHtml(s, '项目') : U.head(!s.offline && s.meta?.publicationRevoked ? '项目逐项明细' : missingText(s, '项目')));
           $('head').querySelector('.lamp')?.setAttribute('data-tone', 'off');
           $('meta').hidden = $('say').hidden = $('acts').hidden = true;
           L.tone(hero, 'gray');

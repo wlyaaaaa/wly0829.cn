@@ -157,11 +157,19 @@
     const older = U.olderNote?.(month?.at || month?.to, month);
     U.html($('month-total'), `${amount ? `<span>${esc(amount)}</span>` : ''}<span>只算走代理的</span>${incomplete ? `<small>${incomplete}</small>` : ''}${gap ? `<small>${esc(gap)}</small>` : ''}${older ? `<small>${esc(older)}</small>` : ''}`);
   }
-  function render(d) {
-    const absent = !d; $('traffic-empty').hidden = !absent; U.html($('traffic-empty'), absent ? `<span class="lamp" aria-hidden="true"></span>${esc(missing())}` : ''); document.querySelector('.l2-board').hidden = absent; hero.hidden = absent && !today;
+  function render(d, revoked = false) {
+    const absent = !d && !revoked; $('traffic-empty').hidden = !absent; U.html($('traffic-empty'), absent ? `<span class="lamp" aria-hidden="true"></span>${esc(missing())}` : ''); document.querySelector('.l2-board').hidden = absent; hero.hidden = absent && !today;
     renderPrograms(d);
     renderTrend(d);
-    if (absent) { if (today) renderMonth(today.month); trafficReads.forEach(r => r.done(false)); return; }
+    if (!d) {
+      if (today) renderMonth(today.month);
+      if (revoked) {
+        for (const key of ['upload-value', 'download-value', 'coverage']) U.html($(key), '', false);
+        U.html($('curve-window'), days === '7' ? '近 7 天 · 小时均值' : '近 24 小时 · 小时均值');
+      }
+      else trafficReads.forEach(r => r.done(false));
+      return;
+    }
     for (const key of ['upload', 'download']) { const node = $(key + '-value'); node.parentElement.hidden = !!U.offline?.() && d[key] == null; U.html(node, `<b>${esc(bytes(d[key], partial(d, key)))}</b>`); }
     renderMonth(d.month);
     U.list($('coverage'), [{ key: 'range', cls: 'row row--flat', html: `<div class="row__text"><p class="row__sub">${esc(coverage(d))}</p></div>` }]);
@@ -185,9 +193,9 @@
     if (traffic) renderTrend(traffic);
   }
   window.Live.watch('computer/traffic', { days: '1' }, {
-    phase(s) { if (s.data == null) { if (s.offline || ['none', 'gone'].includes(s.phase)) { homeRead.done(false); renderHead(null); $('month-total').textContent = ''; } else homeRead.set(s); } },
+    phase(s) { if (s.data == null) { if (s.offline || ['none', 'gone'].includes(s.phase) && !s.meta?.publicationRevoked) { homeRead.done(false); renderHead(null); $('month-total').textContent = ''; } else homeRead.set(s); } },
     data(d, meta) { states.set('today', { ...states.get('today'), nextAt: meta.nextAt, readFailed: meta.readFailed }); renderHead(d); },
-    link(s) { link('today', s); if (s.phase === 'none') renderHead(null); U.blockNote(hero.querySelector('.card__body'), s); },
+    link(s) { link('today', s); if (s.phase === 'none') renderHead(null); if (s.meta?.publicationRevoked) U.html($('month-total'), '', false); U.blockNote(hero.querySelector('.card__body'), s); },
   });
   function read() {
     watch?.stop();
@@ -203,7 +211,10 @@
       phase(s) {
         states.set('traffic', s);
         if (rangeStatus.textContent && ['ready', 'none', 'gone', 'paused'].includes(s.phase)) rangeStatus.textContent = '';
-        if (s.data == null && !traffic) { if (s.offline || ['none', 'gone'].includes(s.phase)) render(null); else trafficReads.forEach(r => r.set(s)); }
+        if (s.data == null && !traffic) {
+          if (s.offline || ['none', 'gone'].includes(s.phase) && !s.meta?.publicationRevoked) render(null);
+          else trafficReads.forEach(r => r.set(s));
+        }
       },
       data(d, meta) {
         states.set('traffic', { ...states.get('traffic'), nextAt: meta.nextAt, readFailed: meta.readFailed });
@@ -215,7 +226,8 @@
       },
       link(s) {
         link('traffic', s);
-        if (!s.data && ['none', 'gone', 'paused'].includes(s.phase) && (!traffic || s.offline || s.publicPaused || viewer !== s.viewer?.kind || s.meta?.withdrawn || s.meta?.publicationRevoked || s.meta?.status === 403)) { traffic = null; render(null); }
+        if (!s.offline && !s.data && s.meta?.publicationRevoked) { traffic = null; render(null, true); }
+        else if (!s.data && ['none', 'gone', 'paused'].includes(s.phase) && (!traffic || s.offline || s.publicPaused || viewer !== s.viewer?.kind || s.meta?.withdrawn || s.meta?.status === 403)) { traffic = null; render(null); }
         document.querySelectorAll('.l2-col').forEach(el => U.blockNote(el, s));
       },
     });

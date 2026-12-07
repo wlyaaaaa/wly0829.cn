@@ -327,8 +327,7 @@
     $('rest').hidden = true; L.tone(hero, 'gray'); heroRead.done(); restRead.done(); L.lightUp([hero]);
   }
   // 访客版读口撤回（503 live_publication_revoked，访客版正在重新生成）：这一件旧的标题、状态、三格、经过、右栏全清，
-  // 页头大卡铺满第一屏当这一页的封面：只写这一句，配这件放大的画（账本 48，两版同一个样子；摆法在 issue.css）。
-  // 先前两版只剩一条字、上下大片空，像没加载完。读口恢复后 data() 照常画回
+  // 更新提示仍在这件事的封面内，用实况共用的重读样子；读口恢复后 data() 照常画回。
   const UPDATING = '这件事的访客版整理好后会自动显示。';
   function updating() {
     if (ended === UPDATING) return;
@@ -372,7 +371,7 @@
         bar?.set(missing?.text || missing?.prefix ? { ...s, shownAt: s.link.seen }
           : holding ? { ...s, shownAt: at, meta: { ...s.meta, at } } : s);
         L.offline(s.offline);
-        if (s.meta?.publicationRevoked) { updating(); return; }
+        if (!s.offline && s.meta?.publicationRevoked) { updating(); heroRead.set(s); return; }
         if (s.meta?.status === 403) { item = null; readings.clear(); empty(s.text || '没有权限读这一件'); return; }
         if (item) { if (s.offline) render(); return; }
         if (s.meta?.status === 404) {
