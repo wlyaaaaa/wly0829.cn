@@ -153,9 +153,9 @@ def common_cases(public, owner, release):
             target = "rules-body"
         checked[row.get("核过的版号", "")] = checked.get(row.get("核过的版号", ""), 0) + 1
         details = "".join(f'<p><strong>{shown}：</strong>{escape(row[key])}</p>' for key, shown in COMMON_LABELS)
-        cards.append(f'<li class="rules-common__case"><h3>{escape(row["标题"])}</h3>'
-                     f'<p class="rules-common__lead">{escape(row["结论"])}</p>{details}'
-                     f'<a class="rules-common__source" href="#{escape(target, quote=True)}">看原文 <span aria-hidden="true">→</span></a></li>')
+        cards.append(f'<li class="rules-common__case"><details><summary><h3>{escape(row["标题"])}'
+                     f'<span class="rules-common__lead">{escape(row["结论"])}</span></h3></summary>{details}'
+                     f'<a class="rules-common__source" href="#{escape(target, quote=True)}">看原文 <span aria-hidden="true">→</span></a></details></li>')
     stale = {version: count for version, count in checked.items() if version != release}
     if stale:
         notes.append("常见情形核过的版号：" + "、".join(f"{v or '没写'}（{c} 条）" for v, c in stale.items())
@@ -578,6 +578,7 @@ def main():
                            + ('<span class="rules-public-mark__note">个别内容仅本人可见</span>' if note else '') + '</p>')
             page = template.substitute(title=title, kicker=kicker, header=header, charter=charter, public_mark=public_mark,
                                        common=common if doc["output"] == "index.html" else "",
+                                       common_motion='<link rel="stylesheet" href="/live/_lib/live-motion.css">' if doc["output"] == "index.html" else "",
                                        version=escape(version), date=date.strftime("%Y-%m-%d %H:%M"),
                                        page_key=Path(doc["output"]).stem, topics=topics, **parts)
             if policy["hide"] and (hit := re.search("|".join(map(re.escape, policy["hide"])), page)):

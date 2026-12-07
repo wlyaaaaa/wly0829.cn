@@ -601,12 +601,30 @@ body {
 }
 
 .rules-common__case h3 {
-  margin: 0 0 .45em;
+  margin: 0;
   font-size: 14.5px;
   font-weight: 600;
   line-height: 1.5;
   color: var(--ink);
 }
+.rules-common__case details { --sp: 1; }
+.rules-common__case summary { display: block; cursor: pointer; }
+.rules-common__case summary::-webkit-details-marker { display: none; }
+.rules-common__case summary::after {
+  content: "";
+  position: absolute;
+  top: 1.35em;
+  right: .2em;
+  width: .42em;
+  height: .42em;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  rotate: 45deg;
+  transition: rotate .3s ease;
+}
+.rules-common__case details[open] > summary::after { rotate: 225deg; border-color: #00A650; }
+.rules-common__case summary:focus-visible { outline: 2px solid rgb(0 166 80 / .45); outline-offset: 3px; }
+.rules-common__case summary h3 { padding-right: .9em; }
 .rules-common__case h3::before {
   content: counter(common-case) ".";
   position: absolute;
@@ -626,7 +644,8 @@ body {
 
 /* 结论：先读这一句就知道会怎样 */
 .rules-common__case .rules-common__lead {
-  margin: 0 0 .7em;
+  display: block;
+  margin: .48em 0 0;
   font-size: 13.5px;
   font-weight: 500;
   line-height: 1.65;
