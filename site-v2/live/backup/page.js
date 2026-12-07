@@ -487,13 +487,19 @@
     if (!set || !filesOpen() || notApplicable(set.transfer_summary) || notApplicable(set[filesTarget])) return false;
     if (filesWatch) return true;
     if (!filesState) filesStatus.innerHTML = U.waitLine(U.waitWord, id === 'personal_media' ? `「${CLOUDS[filesTarget]}」的明细` : '逐项明细');
-    filesWatch = window.Live.watch(filesResource(), filesQuery(null), {
+    const resource = filesResource(), query = filesQuery(null);
+    const refresh = U.refreshList(cursor => window.Live.get(resource, { ...query, cursor }), (data, meta) => {
+      filesHead = meta.filesHead; filesRequest = null;
+      if (data) { filesState = { ...meta.state, data }; renderFiles(filesState); }
+    }, () => filesState?.data, undefined, () => filesWatch === subscription);
+    let refilling;
+    const subscription = filesWatch = window.Live.watch(resource, query, {
       link(state) {
         if (state.data == null && ['idle', 'wait', 'slow'].includes(state.phase)) return;
         filesStatus.textContent = '';
         files.inert = false;
         if (state.meta?.publicationRevoked) {
-          filesHead = filesRequest = filesState = null; fileLimit = 5;
+          refresh(null, state.meta); filesHead = filesRequest = filesState = null; fileLimit = 5;
           U.html(files, `<p class="fe-l3b-note">${esc(updating('逐项明细'))}</p>`);
           return;
         }
@@ -502,9 +508,9 @@
           return;
         }
         const head = JSON.stringify(state.data);
-        if (head === filesHead) return;
-        filesHead = head; filesRequest = null; filesState = state;
-        renderFiles(state);
+        if (head === filesHead || head === refilling) return;
+        refilling = head;
+        void Promise.resolve(refresh(state.data, { ...state.meta, state, filesHead: head })).finally(() => { if (refilling === head) refilling = null; });
       }
     });
     return true;

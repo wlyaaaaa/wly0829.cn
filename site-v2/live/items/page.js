@@ -81,7 +81,7 @@
       if (projectName == null && name != null && name !== '') { projectName = name; drawProjectFilter(); renderSide(); }
     }).catch(() => {});
   }
-  const openMore = $('open-next'); openMore.addEventListener('click', () => readOpen());
+  const openMore = $('open-next'); openMore.addEventListener('click', () => readOpen(true));
   function retryNote(button, show) {
     const next = button.nextElementSibling;
     const note = next?.hasAttribute('data-page-retry') ? next : null;
@@ -657,9 +657,10 @@
         queueBalance();
       });
     }
-    readOpen = () => {
+    readOpen = expand => {
       const page = openReading, cursor = page?.cursor;
       if (cursor == null || page.kind !== viewer || page.loading) return;
+      if (expand) page.target = Math.max(page.target, page.depth + 1);
       page.loading = true;
       page.exhausted = false;
       page.readResult = false;
@@ -701,15 +702,16 @@
     };
     const refresh = (d, meta) => {
       const kind = meta.viewer?.kind || 'public', firstOpen = openRows?.kind !== kind || openRows.items == null;
-      const target = firstOpen ? 2 : openRows.depth;
+      const keep = !firstOpen && U.listAudience(openRows.meta) === U.listAudience(meta) && !meta.withdrawn && !meta.publicationRevoked;
+      const target = keep ? Math.max(openRows.depth, openReading?.target || 0) : 2;
       const replace = firstOpen || openRows.at !== meta.at || openRows.version !== d?.source_rev;
-      openReading?.follow?.stop();
       const items = Array.isArray(d?.items) ? [...new Map(d.items.map(it => [it.id, it])).values()] : null;
+      openReading?.follow?.stop();
       const incomplete = ['partial', 'unknown', 'warming'].includes(d?.q) || d?.counts?.q === 'partial' || d?.partial?.includes('items');
-      openRows = openReading = { kind, items, incomplete, counts: d?.counts, version: d?.source_rev,
+      openReading = { kind, items, incomplete, counts: d?.counts, version: d?.source_rev,
         hidden: d?.hidden, hiddenCounts: d?.hidden_summary?.counts, cursor: items == null ? null : d.next, at: meta.at, depth: 1, target,
         meta };
-      draw(replace);
+      if (!keep || target <= 1 || openReading.cursor == null) { openRows = openReading; draw(replace); }
       if (items) openReaders.forEach(r => r.done());
       if (target > 1) readOpen();
     };
@@ -905,7 +907,11 @@
   }
   // 先摆上的那几件变了（办成、换成后台那条、到点不摆）时重画退出列表；退出列表还没读到时不先画
   function drawClosed() { if (collections.get('closed')?.items != null) renderClosed({ items: closedItems, total: closedTotal, next }); }
-  watch('items/closed', (d, meta) => renderClosed(d, false, meta), text => {
+  const refreshClosed = U.refreshList(cursor => window.Live.get('items/closed', { project, cursor }), (d, meta) => {
+    if (d && viewer === meta.viewer?.kind) U.anchor(() => renderClosed(d, false, meta));
+  }, () => ({ items: closedItems, next }));
+  watch('items/closed', refreshClosed, (text, meta) => {
+    refreshClosed(null, meta);
     showCutoff('closed');
     closedItems = []; closedTotal = next = recentClosed = null; list('closed', null, text, undefined, false);
     renderSide(); showClosedMore();

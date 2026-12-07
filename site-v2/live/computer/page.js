@@ -584,10 +584,12 @@
   const rankRows = d => d.items.map(a => ({ ...a, at: d.source_at }));
   const appMore = Object.fromEntries(APPS.map(([k]) => [k, { at: null, rows: null, prev: null, next: null, total: null, shown: APP_FIRST, busy: false, failed: null, gen: 0 }]));
   let appRedraw = null;
+  const appScope = () => `${netViewer}:${addressKind}:${!!savedComputerAt}`;
   function appSample(k, at) {
-    const m = appMore[k];
-    if (at === m.at) return;
-    m.gen += 1; m.at = at; m.prev = m.rows || m.prev; m.rows = null; m.next = null; m.total = null; m.failed = null;
+    const m = appMore[k], scope = appScope();
+    if (at === m.at && scope === m.scope) return;
+    m.prev = scope === m.scope ? m.prev || m.rows : null; m.scope = scope;
+    m.gen += 1; m.at = at; m.rows = null; m.next = null; m.total = null; m.failed = null;
     if (at && ranksStarted) appFill(k);
   }
   async function appFill(k) {
@@ -607,18 +609,18 @@
       m.busy = false;
       if (gen !== m.gen) continue;
       const d = s?.data;
-      if (!Array.isArray(d?.items)) { m.failed = first ? 'first' : 'page'; break; }
+      if (!Array.isArray(d?.items) || s.meta?.readFailed || Date.parse(d.source_at) !== Date.parse(m.at) || s.meta?.viewer?.kind !== netViewer) { m.failed = first ? 'first' : 'page'; break; }
       m.rows = first ? rankRows(d) : [...m.rows, ...rankRows(d)];
       m.next = d.items.length && d.next !== m.next ? d.next : null;
       m.total = Number.isFinite(d.total) ? d.total : m.rows.length;
-      if (first) m.prev = null;
+      if (!m.next || m.rows.length >= m.shown) m.prev = null;
     }
     appRedraw?.();
   }
   // 续读的行照前 3 个的写法：访客看不到的名字照样写“仅本人可见”，程序名换成易认的名字
   function sampleRows(k) {
-    const m = appMore[k], rows = m.rows || m.prev;
-    if (!(m.shown > APP_FIRST && rows)) return null;
+    const m = appMore[k], rows = m.prev || m.rows;
+    if (!(m.shown > APP_FIRST && rows) || m.scope !== appScope()) return null;
     return formatRank(k, rows, m.shown, netViewer);
   }
   function formatRank(k, rows, shown, kind) {

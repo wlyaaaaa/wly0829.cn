@@ -7,6 +7,7 @@
   const sections = { summary: 'startup_summary', own: 'startup_own', windows: 'startup_windows', other: 'startup_other', changes: 'startup_changes' };
   const recordResource = (key, cursor) => params.has('fixture') ? `${RESOURCE}-${sections[key]}${cursor ? '-2' : ''}` : RESOURCE;
   const data = {}, phases = {}, links = {}, loading = new Set();
+  const heads = {}, staged = {};
   const queued = new Set(), started = new Set();
   let viewer = 'public';
   const offline = () => !!U.offline?.();
@@ -236,33 +237,42 @@
     const less = groupShown[key] > GROUP_FIRST ? `<button class="more su-pill" type="button" data-group-less="${key}">${pill('收起')}</button>` : '';
     const foot = more || less ? `<div class="su-foot">${more}${less}</div>` : '';
     const open = !!uncOpen[key], uncWait = open && unc.length < uncN && !!d.next;
-    const uncList = open ? `<div class="su-unc__list">${unc.length ? UNC_COLS + unc.map(r => row(r, s?.boot_at, false, key)).join('') : ''}${uncWait ? groupFailed[key] ? say(`${U.waitMissing(null, '', true)}，点上面那行重试。`) : `<p class="su-say">${U.waitLine(WAIT, '自启动名单')}</p>` : ''}</div>` : '';
-    const uncLine = uncN ? `<div class="su-foot su-unc"><button class="more" type="button" data-unc="${key}" aria-expanded="${open}"${uncWait ? ' data-needs-pc' : ''}><span class="su-unc__say">另有 ${uncN} 项设了启用，这次开机没见它启动（多半是用到时才起）</span><span class="su-pill">${open ? '收起名单' : '点开看名单'}${CHEV}</span></button></div>${uncList}` : '';
+    const uncList = open ? `<div class="su-unc__list">${unc.length ? UNC_COLS + unc.map(r => row(r, s?.boot_at, false, key)).join('') : ''}${uncWait && groupFailed[key] ? say(`${U.waitMissing(null, '', true)}，点上面那行重试。`) : ''}</div>` : '';
+    const uncLine = uncN ? `<div class="su-foot su-unc"><button class="more" type="button" data-unc="${key}" aria-expanded="${open}"><span class="su-unc__say">另有 ${uncN} 项设了启用，这次开机没见它启动（多半是用到时才起）</span>${uncWait && busy ? U.busyHtml() : ''}<span class="su-pill">${open ? '收起名单' : '点开看名单'}${CHEV}</span></button></div>${uncList}` : '';
     // “另有 N 项”那一行放在这组的表上方，点开的名单也在表上方
     U.html(list, uncLine + (vis.length ? cols + vis.slice(0, shown).map(r => row(r, s?.boot_at, true, key)).join('') : uncN || d.next ? '' : say('这一组没有自启动。')) + foot);
     list.querySelector('[data-unc]')?.setAttribute('aria-expanded', String(open));
     U.blockNote(list, links[key]);
   }
-  // 手里的不够露（这组露的行数、点开的名单）就接着往下取，取到够或到底为止
+  // 点击从当前游标接着取；同一版本刷新先补齐要露的行，再把新一轮一起画上去。
+  const audience = meta => `${meta?.viewer?.kind}:${meta?.source}:${meta?.addressKind || ''}`;
   async function fill(key) {
-    if (loading.has(key) || offline()) return;
-    const short = () => {
-      const d = data[key];
-      if (!d?.next || !Array.isArray(d.items) || groupFailed[key]) return false;
+    const read = heads[key], refresh = staged[key] === read, changes = key === 'changes';
+    let current = refresh ? read?.packet : data[key];
+    if (!read || !Array.isArray(current?.items) || loading.has(key) || groupFailed[key] || offline()) return;
+    const short = d => {
+      if (!d.next) return false;
+      if (changes) return d.items.length < changesShown;
       const unc = d.items.filter(unconfirmed).length;
       return d.items.length - unc < groupShown[key] || uncOpen[key] && unc < uncTotal(key);
     };
-    while (short()) {
-      const current = data[key];
-      loading.add(key); paintList(key);
-      let s = null;
-      try { s = await window.Live.get(recordResource(key, current.next), { section: sections[key], cursor: current.next }); } catch { s = null; }
+    const redraw = () => changes ? paintChanges() : paintList(key);
+    while (short(current)) {
+      loading.add(key); redraw();
+      const { next } = current;
+      const s = await window.Live.get(recordResource(key, next), { section: sections[key], cursor: next }).catch(() => null);
       loading.delete(key);
-      if (data[key] !== current) break;
-      if (Array.isArray(s?.data?.items)) data[key] = { ...current, ...s.data, items: [...current.items, ...s.data.items] };
-      else groupFailed[key] = true;
+      if (heads[key] !== read) { redraw(); return fill(key); }
+      if (!Array.isArray(s?.data?.items) || s.data.next === next || s.meta?.readFailed ||
+          audience(s.meta) !== audience(read.meta) || s.meta?.at !== read.meta?.at || s.meta?.visitorAt !== read.meta?.visitorAt) {
+        groupFailed[key] = true;
+        break;
+      }
+      current = { ...current, ...s.data, items: [...current.items, ...s.data.items] };
+      if (!refresh) data[key] = current;
     }
-    paintList(key);
+    if (refresh && !groupFailed[key]) { data[key] = current; delete staged[key]; }
+    redraw();
   }
   $('groups-box').addEventListener('click', e => {
     const more = e.target.closest('[data-group-more]'), unc = e.target.closest('[data-unc]'), less = e.target.closest('[data-group-less]');
@@ -277,13 +287,13 @@
       return;
     }
     if (more) groupShown[key] += Number(more.value);
-    if (unc) uncOpen[key] = !uncOpen[key];
+    if (unc && !groupFailed[key]) uncOpen[key] = !uncOpen[key];
     delete groupFailed[key];
     paintList(key); fill(key);
   });
 
   // —— 变化记录：先摆最近 10 条，每点一次多看 25 条，手里的看完了用 next 接着取；第一次比较没有变化时照实写 ——
-  let changesShown = FIRST_CHANGES, changesFailed = false;
+  let changesShown = FIRST_CHANGES;
   function paintChanges() {
     const box = $('changes-box'), d = data.changes, s = summary();
     const started = s?.history_started_at, items = Array.isArray(d?.items) ? d.items : null;
@@ -296,26 +306,17 @@
     const start = valid(started) ? `<div class="su-change"><time>${esc(stamp(started))}</time><span class="su-tag" data-kind="start">开始记</span><span>${num(s.history_initial_count) ? `当时共 ${s.history_initial_count} 项` : '第一次查，记下当时的样子'}</span></div>` : '';
     const shown = items.slice(0, changesShown), total = num(d.total) ? d.total : items.length, left = Math.max(0, total - shown.length);
     const rows = shown.map(c => `<div class="su-change"><time>${esc(stamp(c.at))}</time><span class="su-tag" data-kind="${esc(c.kind)}">${esc(CHANGES[c.kind] || sp(c.state_text || '变了'))}</span><span>${esc(sp(c.name || '没有名字'))}${SOURCES[c.source] ? `<small>${esc(SOURCES[c.source])}</small>` : ''}</span></div>`).join('');
-    const more = left ? `<div class="su-foot"><button class="more su-pill" type="button" data-more-changes${loading.has('changes') ? ' disabled aria-busy="true"' : ''}>${loading.has('changes') ? U.busyHtml() : pill(changesFailed ? '重试下一页' : left > 25 ? `再看 25 条（还有 ${left} 条）` : `再看剩下 ${left} 条`)}</button></div>` : '';
+    const pending = items.length < changesShown, busy = pending && loading.has('changes');
+    const more = left ? `<div class="su-foot"><button class="more su-pill" type="button" data-more-changes${busy ? ' disabled aria-busy="true"' : ''}>${busy ? U.busyHtml() : pill(pending && groupFailed.changes ? '重试下一页' : left > 25 ? `再看 25 条（还有 ${left} 条）` : `再看剩下 ${left} 条`)}</button></div>` : '';
     const sub = `<p class="su-sub">${valid(started) ? `从 ${esc(stamp(started))} 起记 · ` : ''}只记新加、删掉、启用、停用，时刻是发现的时候。</p>`;
     U.html(box, sub + (items.length ? `<div class="su-changes">${rows}${left ? '' : start}</div>${more}`
       : `<div class="su-changes">${start}</div>${say(valid(started) ? '开始记以后还没发现变化。' : d.total === 0 && !d.next && d.q !== 'unknown' ? '没有变化记录。' : s ? missing('changes') : WAIT)}`));
   }
-  $('changes-box').addEventListener('click', async e => {
+  $('changes-box').addEventListener('click', e => {
     if (!e.target.closest('[data-more-changes]')) return;
-    const current = data.changes;
-    changesShown += 25; changesFailed = false;
-    if (current?.next && current.items.length < changesShown && !loading.has('changes') && !offline()) {
-      loading.add('changes'); paintChanges();
-      try {
-        const s = await window.Live.get(recordResource('changes', current.next), { section: sections.changes, cursor: current.next });
-        if (data.changes === current) {
-          if (Array.isArray(s.data?.items)) data.changes = { ...current, ...s.data, items: [...current.items, ...s.data.items] };
-          else { changesFailed = true; changesShown -= 25; }
-        }
-      } finally { loading.delete('changes'); }
-    }
-    paintChanges();
+    if (!groupFailed.changes || data.changes.items.length >= changesShown) changesShown += 25;
+    delete groupFailed.changes;
+    paintChanges(); fill('changes');
   });
 
   // —— 整页 ——
@@ -353,11 +354,18 @@
     data(d, meta) {
       if (meta?.viewer?.kind) viewer = meta.viewer.kind;
       links[key] = { ...links[key], nextAt: meta?.nextAt, readFailed: meta?.readFailed };
-      data[key] = d && typeof d === 'object' ? d : undefined;
-      if (key === 'changes') { changesShown = FIRST_CHANGES; changesFailed = false; }
+      const packet = d && typeof d === 'object' ? d : undefined;
+      if (key !== 'summary') {
+        const sameAudience = audience(heads[key]?.meta) === audience(meta);
+        heads[key] = { packet, meta };
+        if (sameAudience && Array.isArray(data[key]?.items) && Array.isArray(packet?.items) && !offline()) staged[key] = heads[key];
+        else { delete staged[key]; data[key] = packet; }
+        delete groupFailed[key];
+      } else data[key] = packet;
       paint();
       if (key === 'summary' && !summary()?.groups?.length) readNear('changes', $('changes-body'));
-      for (const [k] of GROUPS) if (groupEls[k] && (k === key || key === 'summary')) { if (k === key) delete groupFailed[k]; fill(k); }
+      if (key === 'summary') { for (const [k] of GROUPS) if (groupEls[k]) fill(k); }
+      else fill(key);
     },
     link(s) {
       links[key] = s;
@@ -367,7 +375,7 @@
         paint();
         if (!summary()?.groups?.length && ['none', 'gone'].includes(s.phase)) readNear('changes', $('changes-body'));
       } else if (s.offline) paint();
-      else if (key === 'changes') { paintChanges(); U.blockNote($('changes-body'), s); }
+      else if (key === 'changes') { paintChanges(); fill(key); U.blockNote($('changes-body'), s); }
       else { paintList(key); fill(key); }
     },
   });

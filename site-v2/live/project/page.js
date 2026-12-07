@@ -1944,14 +1944,18 @@
       if (!first) draw(true);
       if (raw) { readSide(raw, reads, watch); readAdditions(reads, watch); }
       if (raw?.artifacts && !artsWatch && (id === 'pcconfig' || !custom?.noArtifacts || custom?.readsArtifacts)) {
-        artsWatch = watch(`projects/${enc(id)}/artifacts`, null, {
+        const epoch = audience, resource = `projects/${enc(id)}/artifacts`;
+        const refresh = U.refreshList(cursor => window.Live.get(resource, { cursor }), d => {
+          if (first) { arts = d; return; }
+          const update = () => { arts = d; renderBoard(true); };
+          if (arts) U.anchor(update); else update();
+          jump();
+        }, () => arts, undefined, () => epoch === audience);
+        artsWatch = watch(resource, null, {
           data(d, meta) {
             if (!sameViewer(meta)) return;
             readWebsiteArtifactLinks(d);
-            if (first) { arts = d; return; }
-            const update = () => { arts = d; renderBoard(true); };
-            if (arts) U.anchor(update); else update();
-            jump();
+            refresh(d, meta);
           },
           link(state) { artsState = state; if (first) return; if (!arts) renderBoard(false); showArtifactCutoff(blocks.get('artifacts')); },
         });

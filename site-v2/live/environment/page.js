@@ -316,6 +316,7 @@
     if (e.target.matches('details[data-env-fold]')) rememberFold(e.target);
   }, true);
   function moreRecords(el, key) {
+    if (loading.has(key)) return;
     el.querySelector('[data-more-records]')?.remove();
     if (!data[key]?.next) return;
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'more'; btn.dataset.moreRecords = key; btn.dataset.needsPc = '';
@@ -327,9 +328,10 @@
       loading.add(key); U.waitBusy(btn, true);
       try { const s = await window.Live.get(recordResource(key, current.next), { section: resources[key], cursor: current.next }, key === 'software' && event.isTrusted ? softwareCard : undefined);
         if (data[key] !== current) return;
-        if (s.data) { data[key] = { ...current, ...s.data, items: [...current.items, ...(s.data.items || [])] }; repaint(); }
+        if (s.data) data[key] = { ...current, ...s.data, items: [...current.items, ...(s.data.items || [])] };
         else btn.textContent = "重试下一页 ›";
       } finally { loading.delete(key); btn.disabled = false; if (U.isBusy(btn)) U.waitBusy(btn, false, U.esc(label)); }
+      if (data[key] !== current) repaint();
       if (key !== 'software' && data[key]?.next && el.querySelector('.env-details')?.open && !btn.isConnected) el.querySelector('[data-more-records]')?.click();
     });
   }
@@ -435,6 +437,11 @@
   const watchSection = (key, resource) => {
     if (queuedSections.has(key)) return;
     queuedSections.add(key);
+    const refresh = U.refreshList(cursor => window.Live.get(recordResource(key, cursor), { section: resource, cursor }), (d, meta) => {
+      if (key === 'software') softwareViewer = meta?.viewer?.kind || 'public';
+      links[key] = { ...links[key], nextAt: meta?.nextAt, readFailed: meta?.readFailed };
+      data[key] = d; clocks[key] = d && validAt(meta?.at); if (d) boards[key].data({ series: [] }); repaint();
+    }, () => data[key]);
     window.Live.watch(recordResource(key), { section: resource }, {
     phase(s) {
       const wasSettled = softwareSettled();
@@ -447,7 +454,7 @@
       if (sectionEmpty || headerReady) repaint();
       if (key === 'software' && !wasSettled && softwareSettled()) for (const k of ['runtime', 'startup']) U.near(hosts[k], () => watchSection(k, resources[k]));
     },
-    data(d, meta) { if (key === 'software') softwareViewer = meta?.viewer?.kind || 'public'; links[key] = { ...links[key], nextAt: meta?.nextAt, readFailed: meta?.readFailed }; data[key] = d; clocks[key] = d && validAt(meta?.at); if (d) boards[key].data({ series: [] }); repaint(); },
+    data: refresh,
     link(s) { const changed = links[key]?.nextAt !== s.nextAt || links[key]?.readFailed !== s.readFailed; links[key] = s; if (key === 'software') { bar?.set(s); L.offline(s.offline); repaint(); } else if (s.offline || changed) repaint(); else updateNotes(); },
   }); };
   for (const [key, resource] of Object.entries(resources)) {

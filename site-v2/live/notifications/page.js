@@ -448,7 +448,11 @@
         if(batch!==reading)continue;
         const data=response?.data;
         const saved=response?.meta?.source==='fallback';
-        if((response?.meta?.status>=400&&!saved)||!Array.isArray(data?.rows)||data.next===cursor){batch.failed=true;batch.failedAt=response?.nextAt;show(batch);return;}
+        if((response?.meta?.status>=400&&!saved)||!Array.isArray(data?.rows)||data.next===cursor){
+          batch.failed=true;batch.failedAt=response?.nextAt;
+          if(batch===shown_)show(batch);
+          return;
+        }
         if(!fixture&&(audience(response.meta)!==viewerKey||snapshot(data,response.meta)!==batch.version)){
           if(!rebased){
             rebased=true;
@@ -459,7 +463,7 @@
         }
         batch.sources.push(data);appendRows(batch,data.rows);batch.next=data.next;batch.failed=false;
       }
-      if(reading?.audience===viewerKey)show(reading);
+      if(reading?.audience===viewerKey&&Array.isArray(reading.first.rows))show(reading);
     } finally {
       collecting=false;
       updateHistoryControl();
@@ -598,7 +602,7 @@
       now=s.now;cutoff=s.cutoffAt;
       if(redraw&&!reading){phase='none';clearDelivery();}
       else if(reading&&!shown_)show(reading);
-      else if(reading&&reading!==shown_&&!collecting&&!reading.failed&&!s.offline){
+      else if(reading&&reading!==shown_&&Array.isArray(reading.first.rows)&&!collecting&&!reading.failed&&!s.offline){
         if(reading.next&&shown_.sources.length>1)collect(shown_.sources.length);
         else show(reading);
       } else if(shown_&&draw&&!collecting&&(reading===shown_||s.offline))renderDelivery(shown_);
