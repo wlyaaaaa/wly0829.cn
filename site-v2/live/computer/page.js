@@ -1663,13 +1663,20 @@
   function unitHtml(text, name = '硬件信息') { if (U.isWait(text)) return U.waitCell(text, name); const body = U.fieldHtml(text, { name }); return body.includes('live-mark') ? body : body.replace(/踏雪|\d+(?:[.,]\d+)*\s*(?:[GMKT]B|ms|GHz|MHz|Hz|℃|次|个|%)/g, '<span class="computer-unit">$&</span>'); }
   function mainMcpResults(results) {
     const group = (title, entries) => {
-      const rows = entries.map(([id, name]) => {
-        const reading = window.Live.automaticResult?.(results?.[id]);
+      const groups = new Map();
+      for (const [id, name] of entries) {
+        const result = results?.[id];
+        const reading = window.Live.automaticResult?.(result);
         const text = reading?.detail === '电脑还没登录' ? '等登录 · 电脑登录后才开始跑' : reading?.inline;
+        if (!text) continue;
+        const key = reading.state === 'recovered' ? JSON.stringify([result.at, result.recovered_at, text]) : id;
         // 项名只在括号前折（“本机取数程序 / （登录后才跑）”），不从词中间断
         const label = name.split(/(?=（)/).map(part => `<span>${part}</span>`).join('');
-        return text ? `<div><b>${label}</b><span>${esc(text)}</span></div>` : '';
-      }).join('');
+        if (!groups.has(key)) groups.set(key, { labels: [], text });
+        groups.get(key).labels.push(label);
+      }
+      const rows = [...groups.values()].map(({ labels, text }) =>
+        `<div><b>${labels.join('、<wbr>')}</b><span>${esc(text)}</span></div>`).join('');
       return rows ? `<section class="computer-mcp-results" data-group="${title}"><b>${title}</b><div>${rows}</div></section>` : '';
     };
     // 实况服务三项和备用入口在主机 MCP 下面并排占一整行，免得撑高“手机 | 主机 MCP”那一行（COMPPHONE1204 选 B）

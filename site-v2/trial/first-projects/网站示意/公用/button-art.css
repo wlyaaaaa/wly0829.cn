@@ -13,6 +13,9 @@
   font:700 .875rem/1.1 PageSans,sans-serif;text-align:center;
 }
 .more.art > .more-label {writing-mode:horizontal-tb;letter-spacing:0;font-size:.75rem;padding-inline:0;border-radius:1rem}
+.more.art > .more-label--face {
+  inset:var(--detail-face);background:#f3e5cb;border-color:#bda78a;border-radius:.3rem;color:#5d4636;font-size:1rem;
+}
 :is(.pill--art, .more.art) > img,
 .more.art > b {opacity:0}
 /* 一秒还没出图才显示同位字牌；图片解码后在原位淡入。 */
