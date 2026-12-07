@@ -126,7 +126,9 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone .phone-changes > details { grid-column:1 / -1; }
 .page--phone .phone-changes__side { display:grid; gap:14px; align-content:start; }
 .page--phone .phone-changes__side > .use-note { margin:0; }
-.page--phone [data-key="storage"] .vz-share { grid-template-columns:170px minmax(280px,500px); justify-content:start; }
+.page--phone [data-key="storage"] .vz-share { grid-template-columns:170px minmax(0,1fr); max-width:1340px; }
+.page--phone [data-key="storage"] .vz-share__list { columns:340px 2; column-gap:28px; }
+.page--phone [data-key="storage"] .vz-share__row { break-inside:avoid; }
 .page--phone .grp__acts { position:absolute; top:16px; right:18px; }
 .page--phone [data-key="usage"] .use-two { grid-template-columns:minmax(0,39fr) minmax(0,61fr); gap:22px; }
 .page--phone [data-key="usage"] .use-two.is-compact { grid-template-columns:minmax(0,1fr) minmax(240px,.8fr); max-width:820px; gap:24px; }
@@ -172,6 +174,7 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone .phone-battery-overlay { display:grid; padding-right:54px; }
 .page--phone .phone-battery-overlay > .phone-chart { grid-area:1 / 1; }
 .page--phone .phone-battery-overlay .chart__head { min-height:26px; }
+.page--phone .phone-battery-overlay .chart--hero .chart__plot { height:clamp(220px, calc(220px + (var(--col) - 1360px) * .22), 308px); }
 .page--phone .phone-battery-overlay > .phone-chart:first-child .chart__vals { margin-left:12px; margin-right:auto; }
 .page--phone .phone-temp { pointer-events:none; }
 .page--phone .phone-temp > h3 { visibility:hidden; }
