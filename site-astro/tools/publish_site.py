@@ -143,13 +143,14 @@ def install_owner_rules(record, destination=Path('E:/Data/RemoteComputerMCP/stat
 
 def check_publication_text(dist, output=None):
     approved = []
-    blocking = word_policy.scan_baseline(dist, exclude=UNPUBLISHED_PREFIXES, policy=word_policy.load_policy(WORD_CONFIG))
+    blocking = word_policy.scan_baseline(dist, exclude=UNPUBLISHED_PREFIXES)
     hits = scan_public_words(dist, approved=approved)
     sensitive_files = {hit['file'] for hit in blocking}
     hits = [{k: v for k, v in hit.items() if k not in {'context', 'word'}} if hit['file'] in sensitive_files else hit for hit in hits]
     approved = [hit for hit in approved if hit['file'] not in sensitive_files]
     report = {'hits': hits, 'blocking_hits': blocking, 'ai_same': approved,
-              'notice': '仅本人可见词或底线命中时停止发布。其他词表命中只是提示，不拦。'}
+              'legal_review': word_policy.legal_review_report(dist, blocking),
+              'notice': '公开底线命中时停止发布。词表命中由 AI 判断，不拦。'}
     if output:
         output.mkdir(parents=True, exist_ok=True)
         runtime.atomic_write_text(output/'word-check.json', json.dumps(report, ensure_ascii=False, indent=2), 'utf-8')
@@ -547,9 +548,6 @@ def review_preserved_scripts(args, source, previous, saved, retained):
     known = selected_publish.known_addresses(cloud)
     old = previous_objects(cloud)
     current = {row['url'] for row in source['oss']['objects'].values()}
-    policy = word_policy.load_policy(WORD_CONFIG)
-    words = policy.get('owner_row_words', [])
-    owner_rows = re.compile(word_policy.word_pattern({'words': words})) if words else None
     owners = {}
     for page, raw in retained.items():
         for match in selected_publish.ASSET.finditer(raw):
@@ -563,7 +561,7 @@ def review_preserved_scripts(args, source, previous, saved, retained):
             raw = verified_old_asset(args, saved, rel, url, sha)
         except (OSError, IncompleteRead, ValueError) as error:
             raise ValueError(f'无法核验保留页的旧内容脚本：{page} 引用 {rel}') from error
-        if word_policy.baseline_hits(raw.decode('utf-8-sig'), 'dist/'+rel, owner_rows, policy):
+        if word_policy.baseline_hits(raw.decode('utf-8-sig'), 'dist/'+rel):
             raise ValueError(f'保留页的旧内容脚本不符合现行公开要求：{page} 引用 {rel}')
     return len(owners)
 
