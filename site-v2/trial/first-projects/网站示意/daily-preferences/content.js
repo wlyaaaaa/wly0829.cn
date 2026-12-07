@@ -126,6 +126,7 @@ window.PROJECT_CONFIG = {
     },
     "手机电脑记录": {
       "title": "手机电脑记录",
+      "detailFace": "19% 2.35% 18.4% 2.35%",
       "meta": "手机电脑记录",
       "nav": "项目",
       "href": "手机电脑记录.html"
