@@ -6,7 +6,7 @@
   const fmt = (v, unit) => C.value(v, unit) ?? missing();
   const audits = [['elevated', '提权启动'], ['crashes', '非零退出'], ['short_lived', '不到 5 秒即退出'], ['lolbins', '脚本和系统工具调用'], ['silent', '后台外联'], ['destinations', '外联目的地类别'], ['services', 'svchost 服务对应'], ['lineage', '命令解释器启动关系'], ['sensitive', '凭据窗口期后台活动']];
   const statusNames = new Map([['protection', '防护状态'], ['impersonation', '程序身份筛查']]);
-  let data = null, read = {}, initial = true;
+  let data = null, read = {}, initial = true, auditScope;
   const viewer = () => window.Live?.viewerKind?.() || 'public';
   const stamp = at => at ? [U.date(at), U.time(at)].filter(Boolean).join(' ') : '';
   const windowText = (w, registry = false) => registry ? ['现存进程登记（含历史）', w?.to && `截至 ${stamp(w.to)}`].filter(Boolean).join(' · ')
@@ -127,18 +127,18 @@
     while (page && !page.busy && !page.failed && (page.rows == null || page.rows.length < (auditShown.get(id) ?? page.first) + AUDIT_STEP && page.next)) {
       const gen = page.gen, first = page.rows == null;
       page.busy = true;
-      let s = null;
-      try {
-        s = await window.Live.get('computer/security', first ? { audit: key, limit: String(Math.min(200, (auditShown.get(id) ?? page.first) + AUDIT_STEP)) }
-          : { audit: key, limit: String(AUDIT_STEP), cursor: page.next });
-      } catch { s = null; }
+      const s = await window.Live.get('computer/security', first ? { audit: key, limit: String(Math.min(200, (auditShown.get(id) ?? page.first) + AUDIT_STEP)) }
+        : { audit: key, limit: String(AUDIT_STEP), cursor: page.next }).catch(() => null);
       page.busy = false;
+      if (page !== auditPages[key]) return;
       if (gen !== page.gen) continue;
       const d = s?.data;
-      if (!Array.isArray(d?.rows)) { page.failed = first ? 'first' : 'page'; break; }
+      if (!Array.isArray(d?.rows) || s.meta?.readFailed || s.meta?.viewer?.kind !== viewer() ||
+          d.source_at && Date.parse(d.source_at) !== Date.parse(page.at)) { page.failed = first ? 'first' : 'page'; break; }
       page.rows = first ? d.rows : [...page.rows, ...d.rows];
       page.next = d.rows.length && d.next !== page.next ? d.next : null;
       page.total = Number.isFinite(d.total) ? d.total : page.rows.length;
+      if (!page.next || page.rows.length >= (auditShown.get(id) ?? page.first)) page.prev = null;
       if (first) { auditRefresh.forEach(f => f()); return auditFill(key); }
     }
     const host = document.querySelector(`[data-audit-id="${CSS.escape(id)}"] [data-audit-list]`);
@@ -147,7 +147,7 @@
   // 分批读来的整份换掉手里的那份（同一批读数里排在前面的也照整份重排）；只有一种原因时原因照旧写在上面，多种混排时写在每行下面
   function updatePagedRows(key) {
     const page = auditPages[key], list = auditLists.get(`${key}|*`);
-    if (page?.rows && list) Object.assign(list, auditRowsFor(key, page.rows));
+    if (page && list && (page.prev || page.rows)) Object.assign(list, auditRowsFor(key, page.prev || page.rows));
   }
   function auditRowsFor(key, rows) {
     if (key === 'impersonation') return { rows, note: '', mixed: true };
@@ -158,7 +158,7 @@
   function auditRows(c) {
     const registry = c.key === 'impersonation', id = `${c.key}|*`, first = registry ? 10 : 5;
     if (c.paged) {
-      return auditGroup(id, c, { first, paged: c.key, ...auditRowsFor(c.key, auditPages[c.key]?.rows ?? c.source) });
+      const page = auditPages[c.key]; return auditGroup(id, c, { first, paged: c.key, ...auditRowsFor(c.key, page?.prev ?? page?.rows ?? c.source) });
     }
     if (registry) return auditGroup(id, c, { first, ...auditRowsFor(c.key, c.source) });
     const groups = new Map();
@@ -226,7 +226,7 @@
           if (paged) {
             const page = auditPages[key] ||= { at: undefined, rows: null, next: null, total: null, busy: false, failed: null, gen: 0, first: key === 'impersonation' ? 10 : 5 };
             const snap = data?.blocks?.[`audits.${key}`]?.at ?? stats?.at ?? data?.at ?? null;
-            if (page.at !== snap) { page.gen += 1; page.at = snap; page.rows = null; page.next = null; page.total = null; page.failed = null; if (!U.offline?.()) fetch.push(key); }
+            if (page.at !== snap) { page.gen += 1; page.at = snap; page.prev ||= page.rows; page.rows = null; page.next = null; page.total = null; page.failed = null; if (!U.offline?.()) fetch.push(key); }
           }
           const detail = [countBasis(basis, true), key === 'impersonation' && when && `统计范围：${when}`, key === 'crashes' && stats?.events != null && `整个时段 ${stats.events} 次事件`,
             // 后台只给了前一部分（又没有分批读口、或读口还没取到）：照实写列了前几个、一共几个（看图的人说“仅显示已返回的”是技术话）
@@ -542,7 +542,8 @@
     const legacy = summaryGroup(d);
     board.blocks(d?.groups ? { ...d, groups: auditStamps(d.groups.filter(g => g !== legacy).map(g => lastRead(g, d))) } : d, map, offline);
   } }, merge: lifecycleData, render(d, meta) {
-    data = d; read = meta;
+    const scope = `${viewer()}:${!!U.offline?.()}`; if (!d || auditScope !== scope) for (const key of PAGED_AUDITS) delete auditPages[key];
+    data = d; read = meta; auditScope = scope;
     const life = d?.lifecycle, points = life?.series?.[0]?.points, step = life?.step ?? (points?.length > 1 ? points[1][0] - points[0][0] : null);
     const interval = step > 0 ? fmt(step, '秒') : null;
     const known = [
