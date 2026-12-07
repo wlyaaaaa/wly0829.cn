@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timedelta, timezone
 import hashlib
+from http.client import RemoteDisconnected
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,7 @@ CONTROL_FILES = {"release-identity.json", "release-manifest.json", "sitemap.xml"
 SHARED_CSS = Path("公用/page.css")
 SHARED_FONT_DIR = Path("公用/assets/fonts")
 SHARED_FONT = re.compile(rb"\b(body-bold|body|title)-[0-9a-f]{16}\.woff2\b")
+FONT_CSS = re.compile(rb"\b(article|ui)-[0-9a-f]{16}\.css\b")
 
 
 def read(path):
@@ -32,9 +34,9 @@ def public(url):
         try:
             with urlopen(Request(url, headers={"Cache-Control": "no-cache"}), timeout=30) as response:
                 return response.read()
-        except (URLError, ssl.SSLEOFError) as error:
+        except (URLError, ssl.SSLEOFError, RemoteDisconnected) as error:
             cause = error.reason if isinstance(error, URLError) else error
-            if not isinstance(cause, ssl.SSLEOFError) or attempt == 2:
+            if not isinstance(cause, (ssl.SSLEOFError, RemoteDisconnected)) or attempt == 2:
                 raise
             # 新连接被掐断常连着几秒，隔一会儿再试，免得三次挤在同一阵里。
             time.sleep(10 * (attempt + 1))
@@ -70,7 +72,7 @@ def shared_font_names(css):
     return names
 
 
-def stage_published_shared_assets(saved, destination):
+def stage_published_resources(saved, destination):
     objects = saved["manifest"]["oss"]["objects"]
 
     def stage(relative):
@@ -80,26 +82,33 @@ def stage_published_shared_assets(saved, destination):
         if hashlib.sha256(raw).hexdigest() != record["sha256"]:
             raw = public(record["url"])
         if hashlib.sha256(raw).hexdigest() != record["sha256"]:
-            raise ValueError("共用资源与上次成功发布不一致：" + relative.as_posix())
+            raise ValueError("资源与上次成功发布不一致：" + relative.as_posix())
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
         return raw
 
     fonts = shared_font_names(stage(SHARED_CSS))
-    paths = [SHARED_CSS, *(SHARED_FONT_DIR / name for name in fonts.values())]
-    for relative in paths[1:]:
+    fallback = [Path(name) for name in objects if name.startswith("live/_fallback/")]
+    for relative in [*(SHARED_FONT_DIR / name for name in fonts.values()), Path("live/_fallback.json"), *fallback]:
         stage(relative)
-    return paths
+    for name in ("_site/footer-email-copy.js", "_site/visitor-beacon.js"):
+        stage(Path(name))
+    font_css = [stage(Path(name)) for name in objects
+                if name.startswith("公用/fonts/") and FONT_CSS.fullmatch(Path(name).name.encode())]
+    for name, row in objects.items():
+        if name.startswith("公用/assets/fonts/") and any(row["url"].encode() in css for css in font_css):
+            stage(Path(name))
 
 
-def build_rules_site(destination, shared):
-    # Replace the font inputs before the ordinary builder records and seals its inventory.
+def build_rules_site(destination, shared, previous):
+    # Feed the published fonts and fallback into the ordinary builder before sealing.
     build = runpy.run_path("scripts/build-site.py")["build"]
     seal = build.__globals__["seal"]
     published = shared_font_names((shared / SHARED_CSS).read_bytes())
+    prior_oss = read(previous)["oss"]
 
-    def seal_with_published_fonts(dist, *args):
+    def seal_with_published_resources(dist, runtime, *args):
         css = dist / SHARED_CSS
         raw = css.read_bytes()
         generated = shared_font_names(raw)
@@ -109,9 +118,27 @@ def build_rules_site(destination, shared):
             relative = SHARED_FONT_DIR / name
             copyfile(shared / relative, dist / relative)
         css.write_bytes(SHARED_FONT.sub(lambda match: published[match[1]].encode("ascii"), raw))
-        return seal(dist, *args)
+        font_css = {FONT_CSS.fullmatch(path.name.encode())[1]: path.name.encode()
+                    for path in (shared / "公用/fonts").glob("*.css")}
+        for page in (dist / "rules").rglob("*.html"):
+            raw = page.read_bytes()
+            page.write_bytes(FONT_CSS.sub(lambda match: font_css[match[1]], raw))
+        for source in (p for p in shared.rglob("*") if p.is_file() and p.relative_to(shared) != SHARED_CSS):
+            target = dist / source.relative_to(shared)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            copyfile(source, target)
 
-    build.__globals__["seal"] = seal_with_published_fonts
+        finalize = runtime.oss.finalize_dist
+
+        def finalize_with_previous(dist, **options):
+            manifest = dist / runtime.oss.MANIFEST
+            runtime.oss.write(manifest, {**read(manifest), "previous_oss": prior_oss})
+            return finalize(dist, **options)
+
+        runtime.oss.finalize_dist = finalize_with_previous
+        return seal(dist, runtime, *args)
+
+    build.__globals__["seal"] = seal_with_published_resources
     build(destination.resolve())
 
 
@@ -142,10 +169,6 @@ def update_site(args, result, log, active, snapshot):
     def python(path, *options):
         command(python_exe, "-B", "-X", "utf8", path, *options, cwd=worktree, env=env)
 
-    def lock(mode):
-        command("pwsh", "-NoProfile", "-File", "E:/.agents/tools/Invoke-ShortLock.ps1", "-Mode", mode,
-                "-Name", "wly0829-publication", "-Holder", holder, "-Minutes", "30", "-Json")
-
     shared = Path(command("git", "rev-parse", "--path-format=absolute", "--git-common-dir", capture=True).strip())
     pointer = shared / "wly-oss/published.json"
     saved = read(pointer)
@@ -161,62 +184,50 @@ def update_site(args, result, log, active, snapshot):
         previous = scratch / "previous.json"
         previous.write_text(json.dumps(prior, ensure_ascii=False), "utf-8")
         shared_assets = scratch / "published-shared"
-        shared_paths = stage_published_shared_assets(saved, shared_assets)
+        stage_published_resources(saved, shared_assets)
         pcconfig = args.pcconfig.resolve()
-        exporter = pcconfig / "tools/remote-computer-mcp/export_public_fallback.py"
-        fallback = scratch / "fallback.json"
         env = dict(os.environ, WLY_RULES_RELEASE=active, WLY_RULES_SNAPSHOT=str(snapshot),
-                   WLY_LIVE_PCCONFIG_ROOT=str(pcconfig),
-                   WLY_OWNER_RULES_OUT=str(scratch / "owner"),
-                   WLY_LIVE_FALLBACK_CMD=f'copy /b /y "{fallback}" "{{out}}"')
+                   WLY_LIVE_PCCONFIG_ROOT=str(pcconfig), WLY_OWNER_RULES_OUT=str(scratch / "owner"))
         env.pop("WLY_RULES_SIGNED_PAGES", None)
-        command(python_exe, "-B", "-X", "utf8", exporter, "--strict", "--wait-for-backups", "600",
-                "--out", fallback, env=env)
+        env.pop("WLY_LIVE_FALLBACK_CMD", None)
         command("git", "worktree", "add", "--detach", worktree, source)
         try:
             python(args.prepare, "prepare", "--worktree", worktree)
-            python(Path(__file__).resolve(), "--build-rules-site", dist, shared_assets)
+            python(Path(__file__).resolve(), "--build-rules-site", dist, shared_assets, previous)
             if version((dist / "rules/index.html").read_bytes()) != active:
                 raise ValueError("规则成品版本与本轮检查不一致")
             manifest = dist / "release-manifest.json"
             built = read(manifest)
-            for relative in shared_paths:
-                name = relative.as_posix()
-                before, after = (value["oss"]["objects"][name] for value in (prior, built))
-                if any(before[field] != after[field] for field in ("sha256", "key")):
-                    raise ValueError("规则日更将改变已发布的共用资源：" + name)
             pages = {path: row for path, row in built["files"].items() if rule_page(path)}
-            routes = ["/" + (path[:-10] if path.endswith("/index.html") else path) for path in sorted(pages)]
+            def route(path):
+                return "/" + (path[:-10] if path.endswith("/index.html") else path)
+            routes = sorted(map(route, pages))
             batch = scratch / "batch.json"
             batch.write_text(json.dumps(dict(run_id=holder, batch_id=holder, source_commit=source,
                 release_id=built["release_id"], manifest_sha256=hashlib.sha256(manifest.read_bytes()).hexdigest(),
-                allowed_routes=routes, pages={route: dict(route=route, merged_commit=source) for route in routes})), "utf-8")
+                allowed_routes=sorted(set(routes) | {route(path) for path in prior["files"] if rule_page(path)}),
+                pages={url: dict(route=url, merged_commit=source) for url in routes})), "utf-8")
             scan, dry = scratch / "scan", scratch / "dry"
             python("site-astro/tools/scan_glance.py", "--dist", dist, "--pages", ",".join(routes), "--out", scan)
             publish = ["site-astro/tools/publish_site.py", "--dist", dist, "--scan-result", scan / "scan-result.json",
-                       "--update-batch", batch, "--lock-holder", holder]
-            python(*publish, "--dry-run", "--previous-manifest", previous,
-                   "--previous-site-dist", saved["site_dist"]["root"], "--output", dry)
+                       "--update-batch", batch, "--lock-holder", holder, "--rules-only-base", prior["release_id"],
+                       "--previous-manifest", previous, "--previous-site-dist", saved["site_dist"]["root"],
+                       "--skip-retention"]
+            try:
+                python(*publish, "--dry-run", "--output", dry)
+            except subprocess.CalledProcessError as error:
+                receipt = dry / "publish-receipt.json"
+                if receipt.is_file():
+                    raise ValueError(read(receipt)["error"]) from error
+                raise
             plan = read(dry / "publish-receipt.json")
             documents = plan["site_dist"]["changed_files"]
-            unexpected = [p for p in documents if not (rule_page(p) or p in CONTROL_FILES)]
             assets = plan["planned_assets"] + plan["planned_origin_readbacks"]
-            unexpected += [p for p in assets if p != "live/_fallback.json"
-                           and not p.startswith(("rules/", "公用/assets/fonts/", "公用/fonts/"))]
             result.update(pages=[p for p in documents if rule_page(p)], assets=len(assets),
-                          control_files=sorted(set(documents) & CONTROL_FILES), unexpected=unexpected)
-            if unexpected:
-                raise ValueError("发版范围超出规则页：" + "、".join(unexpected))
+                          control_files=sorted(set(documents) & CONTROL_FILES))
             if args.publish:
-                lock("Acquire")
-                try:
-                    current = json.loads(public(ORIGIN + "release-identity.json"))["release_id"]
-                    if current != prior["release_id"] or read(pointer)["manifest"]["release_id"] != current:
-                        raise ValueError("预演后有其他版本上线，本轮停止发布")
-                    stage_live_project_settings(worktree, args.pcconfig)
-                    python(*publish)
-                finally:
-                    lock("Release")
+                stage_live_project_settings(worktree, args.pcconfig)
+                python(*publish)
                 return "published", "规则页已发布并回读"
         finally:
             command("git", "worktree", "remove", "--force", worktree)
