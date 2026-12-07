@@ -151,9 +151,9 @@
     };
     const codeReading = code.text ? reading(code) + `<small>${lines.text ? esc(lines.prefix + lines.text + lines.coverage) : missingReading(states.get(active ? 'active' : 'frozen'), '代码行数待统计')}</small>`
       : lines.text ? `<small>${esc(lines.prefix + lines.text + lines.coverage)}</small>` : reading(code);
-    return `<tr><th scope="row">${label}</th>${unavailable ? `<td colspan="2">${reading(docs)}</td>`
-      : `<td>${reading(docs)}</td><td>${codeReading}</td>`}
-      <td class="pj-summary__cutoff">${esc(cutoff)}</td></tr>`;
+    const cutoffNote = cutoff ? `<small class="pj-summary__cutoff">${esc(cutoff)}</small>` : '';
+    return `<tr><th scope="row">${label}</th>${unavailable ? `<td colspan="2">${reading(docs)}${cutoffNote}</td>`
+      : `<td>${reading(docs)}</td><td>${codeReading}${cutoffNote}</td>`}</tr>`;
   }
   // 规模表下面单独一行小字写排期，跟项目详情读数条同一句（M1610）：在用名册 code_size 的 daily_at（北京时间“03:00”）和 next_run_at；都没给的不写
   // 两半各自不断开，窄了只在逗号后折行
@@ -173,8 +173,8 @@
       ? `<small>${esc(window.LiveProjectViz.projectActivityNote(summary.changed_7d_scope))}</small>` : '';
     const activityRow = hidden || Number.isFinite(changed) ? `<span><small>近 7 天</small>${activity}</span>` : `<small>${activity}</small>`;
     U.html($('pj-summary'), (frozenOnly ? '' : activityRow + note)
-      + `<table class="pj-summary__sizes" aria-describedby="pj-size-count-note"><colgroup><col><col><col><col></colgroup>
-        <thead><tr><td><small id="pj-size-count-note">不计空格</small></td><th scope="col">文档</th><th scope="col">代码</th><td></td></tr></thead>
+      + `<table class="pj-summary__sizes" aria-describedby="pj-size-count-note"><colgroup><col><col><col></colgroup>
+        <thead><tr><td><small id="pj-size-count-note">不计空格</small></td><th scope="col">文档</th><th scope="col">代码</th></tr></thead>
         <tbody>${frozenOnly ? '' : sizeLine('在用', activeSize, true)}${sizeLine('冻结<wbr><span class="live-unit">（单独计算）</span>', frozenSize)}</tbody></table>`
       + (frozenOnly ? '' : sizePlan(activeSize)));
   }
