@@ -42,6 +42,7 @@ body.page--project:has(.pj-board--pcconfig) { --pj-wash-2: #dceefa; --pj-tone-2:
 .pj-board--pcconfig [data-card="pc-interface"] .pj-interface-thumb { flex: 1 0 auto; max-height: 220cqi; }
 @media (min-width: 1101px) {
   .pj-board--pcconfig :is([data-card="pc-register"], [data-card="pc-recovery"], [data-card="software-versions"]) { align-self: stretch; }
+  .pj-board--pcconfig :is([data-card="pc-duty"], [data-card="more-data"]) { align-self: stretch; }
 }
 .pc-signal h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px; font-size: 15px; }
 .pc-signal h3::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #768998; }
