@@ -1,4 +1,4 @@
-// 用电：正常的一组一行，点开看功耗曲线、场景和电源细项。
+// 功耗：正常的一组一行，点开看功耗曲线、场景和电源细项。
 (() => {
   'use strict';
   const V = window.LiveViz, C = window.LiveChart, D = window.LiveDetail, S = window.LiveStat, U = window.LiveUI, $ = (id) => document.getElementById(id);
@@ -153,9 +153,9 @@
     const title = day + kind(data, 'summary') + '用电';
     const archive = measured && day !== '今天' ? ` · 数据截止 ${stamp(summaryCutoff(data))}` : '';
     const U = window.LiveUI;
-    const headline = measured ? `${title} ${S.text(data.summary, 'today_kwh', energy)}${basis(data, 'summary') === 'wall' ? '' : '（估算）'}${archive}` : '用电';
-    const reading = measured || off() ? U.head(headline, { lamp: false }) : `<span class="row__sub">${U.waitText(unread(data?.summary), { name: title, block: true })}</span>`;
-    U.html(hero.querySelector('[data-part="head"]'), status.lamp + reading);
+    const headline = measured ? `功耗 · ${title} ${S.text(data.summary, 'today_kwh', energy)}${basis(data, 'summary') === 'wall' ? '' : '（估算）'}${archive}` : '功耗';
+    const waiting = !measured && !off() ? `<span class="row__sub">${U.waitText(unread(data?.summary), { name: title, block: true })}</span>` : '';
+    U.html(hero.querySelector('[data-part="head"]'), status.lamp + U.head(headline, { lamp: false }) + waiting);
   } });
   function groups() {
     const d = data, s = d?.summary, ac = d?.ac, rails = d?.rails, five = d?.five_volt, carbon = d?.carbon;

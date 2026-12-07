@@ -53,7 +53,7 @@ window.PROJECT_CONFIG = {
       "button-live-v2.compressed.webp",
       "12rem"
     ],
-    "看用电": [
+    "看功耗": [
       "button-power-v1.compressed.webp",
       "12rem"
     ]
@@ -422,7 +422,7 @@ window.PAGE_DATA = {
       ],
       "buttons": [
         {
-          "label": "看用电",
+          "label": "看功耗",
           "href": "/live/power/"
         }
       ],

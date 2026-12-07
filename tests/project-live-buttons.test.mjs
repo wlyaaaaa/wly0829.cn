@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-for (const [id, label, topic] of [['timeaudit', '看用电', 'power'], ['pcconfig', '看存储', 'storage']]) {
+for (const [id, label, topic] of [['timeaudit', '看功耗', 'power'], ['pcconfig', '看存储', 'storage']]) {
   test(`${id} links to its project live view and the topic page`, async () => {
     const folder = new URL(`../site-v2/trial/first-projects/网站示意/${id}/`, import.meta.url);
     const source = await readFile(new URL('content.js', folder), 'utf8');
