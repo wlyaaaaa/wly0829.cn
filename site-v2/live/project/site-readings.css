@@ -1,9 +1,9 @@
 .page--project #pj-board[data-site-project] { grid-template-columns: minmax(0, 1fr); }
 #pj-board[data-site-project] #pj-main { grid-template-columns: repeat(24, minmax(0, 1fr)); align-items: stretch; }
 #pj-board[data-site-project] .pj-card { grid-column: 1 / -1; min-width: 0; }
-#pj-board[data-site-project] :is([data-card="scale"], [data-card="website-links"]) { grid-column: 1 / span 11; }
-#pj-board[data-site-project] [data-card="scale"] { align-self: start; }
-#pj-board[data-site-project] [data-card="website-gallery"] { grid-column: 12 / -1; grid-row: span 2; }
+/* 左栏“网站有多大”；右栏上“界面”、下“去实况里看”（M1814，本人 12-07 选定） */
+#pj-board[data-site-project] [data-card="scale"] { grid-column: 1 / span 11; grid-row: span 2; align-self: start; }
+#pj-board[data-site-project] :is([data-card="website-gallery"], [data-card="website-links"]) { grid-column: 12 / -1; }
 #pj-board[data-site-project] [data-card="website-visitors"]:not(:has(.site-documents :is(iframe, .row__sub))) { display: none; }
 /* 来访人明细到之前的标题（M1621）：字号、颜色、图标、紫签照明细自己的标题（PCConfig owner_site_ui/b.css 的 .list-head h1、.owner-only），
    明细框在这里不留上边距（见下面 .site-documents iframe），标题只下移明细标题在表头那一行里居中下来的那几像素；明细一到就收起，标题不跳。 */
@@ -97,9 +97,9 @@
 .site-links a:hover { text-decoration: underline; }
 .site-gallery .pj-interface { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }
 .site-gallery .pj-interface::before { content: none; }
-.site-gallery .pj-interface-grid { grid-template-columns: minmax(0, 1fr); gap: 13px; }
-.site-gallery .pj-interface-grid figure { display: grid; grid-template-columns: minmax(80px, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; }
-.site-gallery .pj-interface-grid figcaption { margin: 0; font-size: 12px; line-height: 1.45; }
+/* 三张图一行、一样宽，说明在每张图正下方居中（M1814） */
+.site-gallery .pj-interface-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 18px; }
+.site-gallery .pj-interface-grid figcaption { margin-top: 9px; font-size: 14px; line-height: 1.5; text-align: center; text-wrap: balance; }
 .site-gallery .pj-interface-zoom { inset: 4px 4px auto auto; width: auto; height: auto; padding: 2px 5px; border-radius: 5px; font-size: 11px; }
 .site-gallery .pj-interface-zoom::before { position: static; content: "用原图"; border: 0; }
 .site-gallery .pj-interface-zoom::after { display: none; }
