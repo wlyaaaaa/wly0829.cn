@@ -1578,9 +1578,10 @@
     const loadingSection = sectionFailure && state.meta.sectionLoading;
     const withdrawn = revoked && !offline;
     const update = () => {
-      if (!ready && (loadingSection || window.Live.offlineLoading() || window.Live.fallbackLoading())) {
+      const homePublication = !ready && lastState?.conn?.homePublication;
+      if (!ready && (withdrawn || homePublication || loadingSection || window.Live.offlineLoading() || window.Live.fallbackLoading())) {
         taskRead ||= U.reading(card.querySelector('.card__body'), { ghost: U.ghost.card(2, NAME.tasks), name: NAME.tasks });
-        taskRead.set({ phase: 'wait' });
+        taskRead.set(withdrawn ? state : { phase: 'wait' });
       } else taskRead?.done(false);
       if (ready) {
         paintHomeStatusCard('tasks', d, config, primary ? viewer : taskViewer);
@@ -2276,6 +2277,7 @@
     return true;
   }
   function paintHomeSection() {
+    const publication = !!lastState?.conn?.homePublication;
     const loading = !lastState || ['idle', 'wait', 'slow'].includes(lastState.phase) || lastState.meta.sectionLoading;
     document.body.classList.remove('live-empty-home', 'live-unreadable');
     for (const id of HOME_IDS) {
@@ -2287,10 +2289,11 @@
         continue;
       }
       if (paintEarly(id)) continue;
-      const ownNotice = showHomeReadNotice(), waiting = loading && !(ownNotice && (lastState?.readFailed || lastState?.offline));
+      const ownNotice = showHomeReadNotice(), waiting = publication || loading && !(ownNotice && (lastState?.readFailed || lastState?.offline));
       emptyCard(id, null, waiting ? '' : ownNotice ? homeReadNotice() : reconnecting);
       readingNote(id, null);
-      if (waiting) reads[id].set({ phase: 'wait', viewer: { kind: viewer } });
+      const read = early.get(id) || lastState;
+      if (waiting) reads[id].set(publication && read?.meta?.publicationRevoked ? read : { phase: 'wait', viewer: { kind: viewer } });
       else reads[id].done(false);
       labelCard(card);
     }
@@ -2475,7 +2478,7 @@
     },
     phase(state) {
       if (!home) setViewer(state);
-      if (state.meta?.sectionUnavailable) return;
+      if (state.meta?.sectionUnavailable || state.conn?.homePublication) return;
       if (!home && ['none', 'gone'].includes(state.phase)) { unreadable(); return; }
       if (!home && !state.conn?.emptyHome) {
         for (const id of HOME_IDS) reads[id].set(state);
@@ -2485,7 +2488,8 @@
     link(state) {
       // 第一次画的时候没有“正在看的那一行”，不锚视口；锚了会跟着页顶横条长出来往下滚，把横条和页眉标题挤走
       const changed = !!lastState?.offline !== !!state.offline, firstLink = !lastState, oldNow = lastState?.now;
-      const compact = !!state.conn?.emptyHome, wasCompact = !!lastState?.conn?.emptyHome;
+      const compact = !!state.conn?.emptyHome && !state.conn?.homePublication;
+      const wasCompact = !!lastState?.conn?.emptyHome && !lastState?.conn?.homePublication;
       const shutdownChanged = !!lastState?.hostOff !== !!state.hostOff;
       const restoredSection = lastState?.meta?.sectionUnavailable && lastState.meta.rev === state.meta?.rev;
       const warmingChanged = homeWaiting(lastState) !== homeWaiting(state);
@@ -2527,10 +2531,13 @@
         };
         if (firstLink || settling()) render(); else U.anchor(render);
       }
-      if (compact || !home && (state.offline || ['none', 'gone'].includes(state.phase))) {
+      if (state.conn?.homePublication) {
+        paintHomeSection();
+        paintTaskCard();
+      } else if (compact || !home && (state.offline || ['none', 'gone'].includes(state.phase))) {
         unreadable();
       }
-      if (!home && !state.offline && !state.publicPaused &&
+      if (!state.conn?.homePublication && !home && !state.offline && !state.publicPaused &&
           (cards.tasks.dataset.hasReadings === 'yes' || ['computer', 'needs', 'ledger'].some(earlyState))) paintHomeSection();
       // AI 对话卡还没数、或近 72 小时那一项还写着待补读数／正在重试时，每次读完照最新情况重写那一句和几点再读（M1568）
       if (home && !compact && !state.offline && cards.chats.classList.contains('card--empty')) emptyCard('chats', home.chats);
@@ -2586,7 +2593,7 @@
         if (!home && read.data && viewerKind(read) === window.Live.viewerKind() &&
             ['net', 'fixture'].includes(read.meta.source)) setViewer(read);
         if (!home && !lastState?.offline && !lastState?.publicPaused &&
-            ['computer', 'needs', 'ledger'].some(earlyState)) paintHomeSection();
+            (lastState?.conn?.homePublication || ['computer', 'needs', 'ledger'].some(earlyState))) paintHomeSection();
         else if (home && id !== 'header' && !hasCardData(id, home[id])) paintEarly(id);
       } }));
     }

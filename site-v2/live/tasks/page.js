@@ -296,7 +296,6 @@
   function clearGroupRows(s) {
     for (const el of [s.main, s.rest, s.sub]) el.replaceChildren();
   }
-  const updating = '计划任务正在更新访客版，稍后自动补上。';
   const nextPage = $('next'), nextLabel = nextPage.textContent;
   const GROUP_STEP = 10;
   const keepGroupWords = html => html.replace(/<[^>]+>|自动维护|计划任务|计划|任务/g, word =>
@@ -322,7 +321,7 @@
     U.list(s.rest, flat ? [] : all.map(s.rowOf));
     s.more.hidden = !remaining || flat;
     s.next.hidden = !remote;
-    if (!s.next.disabled) U.html(s.next, s.failed ? s.failed === updating ? updating : `${U.waitMissingHtml(s.retryAt, '', s.readFailed)} · 点这里重试 ›`
+    if (!s.next.disabled) U.html(s.next, s.failed ? `${U.waitMissingHtml(s.retryAt, '', s.readFailed)} · 点这里重试 ›`
       : left > 0 ? `再看 ${Math.min(GROUP_STEP, left)} 条（还有 ${left} 条） ›` : '继续看 ›', false);
   }
   async function loadGroup(id, append = false) {
@@ -351,7 +350,7 @@
     } finally {
       s.next.disabled = false; text.textContent = label;
       if (ticket === generation) {
-        s.failed = revoked ? updating : !loaded;
+        s.failed = !loaded;
         if (s.keep && loaded) redraw(); else { drawGroup(s); L.lightUp([s.el]); taskWords(); }
       }
     }
@@ -607,10 +606,10 @@
     bar?.set(s); L.offline(s.offline);
 
     if (s.meta?.publicationRevoked) {
-      waiting(updating, true);
+      waiting('', true);
       $('coverage').hidden = true;
       taskHead(null, true);
-      groupsRead.done(false); changesRead.done(false); heroRead.done(false);
+      groupsRead.set(s); changesRead.set(s); heroRead.set(s);
       if (board) pickGroup();
       pickProjects();
     } else if (!page && !s.data) {
@@ -683,7 +682,7 @@
         projectPages++;
         U.anchor(() => render(r.data, true));
       }
-      else if (r.meta?.publicationRevoked) showRevokedPage();
+      else if (r.meta?.publicationRevoked) showRevokedPage(r.nextAt);
       else U.html($('coverage'), r.warming ? U.waitLine() : r.offline ? U.fieldHtml(r.text, { name: '读取情况', place: 'body', kind: viewer }) : U.waitMissingHtml(r.nextAt, '', r.readFailed));
     } finally {
       button.disabled = false;
@@ -697,8 +696,8 @@
       if (down && !nextPage.hidden && !nextPage.disabled && nextPage.getBoundingClientRect().top <= innerHeight * 2) nextPage.click();
     }, { passive: true });
   }
-  function showRevokedPage() {
-    nextPage.textContent = updating;
+  function showRevokedPage(nextAt) {
+    nextPage.innerHTML = U.waitCell(U.againWord, '任务清单', true, nextAt);
   }
   function scheduledRunning(packet) {
     if (maintenance || !packet || !dataAt) return null;
@@ -722,12 +721,12 @@
     const [observed, roundsAt] = reading(readings, 'rounds', Number.isInteger(rounds) && (rounds > 0 || page?.q === 'ok') ? rounds : null, dataAt);
     // 新私事规则（本人 11-24 02:56）：访客版不再按项藏，总数旁边不再写“另有 N 项仅本人可见”。
     const ownerOnly = 0;
-    headline = revoked ? updating : maintenance ? observed != null ? `已观察到 ${observed} 次${retainedNote(roundsAt)}` : page ? U.waitMissing(nextReadAt, U.fieldText(page.gap, viewer), page.read_error) : U.waitWord
+    headline = revoked ? pageName : maintenance ? observed != null ? `已观察到 ${observed} 次${retainedNote(roundsAt)}` : page ? U.waitMissing(nextReadAt, U.fieldText(page.gap, viewer), page.read_error) : U.waitWord
       : total != null ? `登记 ${total} 项${ownerOnly ? ` · 另有 ${ownerOnly} 项仅本人可见` : ''}` : page ? U.waitMissing(nextReadAt, U.fieldText(page.gap, viewer), page.read_error) : U.waitWord;
     const cutoff = /^数据截止 /;
     const status = U.status(page && { ...page, why: cutoff.test(page.why) ? '任务名册暂时没更新' : page.why, stale_text: cutoff.test(page.stale_text) ? null : page.stale_text }, { showZeroFixing: false });
     const title = U.head(headline, { lamp: false });
-    U.html($('head'), status.lamp + (revoked ? title.replace(/(计划任务正在更新|访客版，|稍后自动补上。)/g, '<span class="task-phrase">$&</span>') : title));
+    U.html($('head'), status.lamp + title);
     const inUse = !revoked && !maintenance && Number.isInteger(total) && Number.isInteger(counts?.in_use)
       ? `在用 ${counts.in_use} 项，停用 ${total - counts.in_use} 项；首页的“没跑成”只算在用的这些。` : '';
     U.html($('count-note'), keepTaskWords(esc(inUse))); $('count-note').hidden = !inUse;

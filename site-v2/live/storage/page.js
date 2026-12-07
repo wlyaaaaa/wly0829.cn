@@ -429,7 +429,7 @@
       refreshing = false; nextAt = scheduled; readFailed = s.readFailed;
       if (s.publicPaused || s.meta.withdrawn || s.meta.publicationRevoked) {
         storage = null; lastDatabase.clear(); lastNumbers.clear(); render(null);
-        document.querySelector('.l2-board').hidden = true;
+        document.querySelector('.l2-board').hidden = !s.meta.publicationRevoked || s.offline;
       } else if (s.offline) render(storage);
       else if (!storage && s.phase === 'none' && !readFailed && s.meta.status === 200) {
         ssdRead.done(); storageReads.forEach(r => r.done()); renderDatabase(null); renderTotals(null);

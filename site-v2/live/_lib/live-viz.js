@@ -1349,7 +1349,7 @@
     const items = new Map();
     let lastState = null, payload = null, list = [], litOnce = false, gone = '', lastPhase = null, blockData = null, blockMap = {}, offline = false;
     const chartMissing = () => lastState?.meta?.status === 403 ? '这部分只对本人开放'
-      : lastState?.meta?.publicationRevoked ? '这块正在更新访客版，稍后自动补上。' : lastState?.meta?.withdrawn ? '没有记录'
+      : lastState?.meta?.publicationRevoked ? window.LiveUI.againWord : lastState?.meta?.withdrawn ? '没有记录'
         : lastState?.readFailed ? window.LiveUI.againWord : window.LiveUI.waitMissing(lastState?.nextAt);
     // 读前（LiveUI.reading，雾里显影）：还没拿到第一份数、也还没读完时，整组在雾里——那句话写“正在读…”、大数字糊着、走势小线和章里都在雾里；
     // “还没读到”只在读完确实没有（phase none）或这一组自己的数读完了还是空时才写。组给了 wait（true/false）就按组自己的读数走，不跟曲线那一读
