@@ -316,7 +316,7 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
 
 手机采集 App 页只讲收什么、怎样交电脑、怎样保活以及出错怎样处理；不发布定位点、使用记录或装机清单内容。
 
-命中后，由当时做这件事的 AI 看这句话自己判断留、改还是删；通常要改，换个说法把功能和事实讲清楚；删只用在这句话本来就不该公开或对读者没用时，不能一有问题就删，也不为了避开某个词把功能从页面上删掉。确属误伤时，才以 `file`、`word`、`text`（原句）和 `reason` 登记精确单句例外，不放宽整个词，每处判断列进本轮报告。
+命中后，由当时做这件事的 AI 看这句话自己判断留、改还是删；通常要改，换个说法把功能和事实讲清楚；删只用在这句话本来就不该公开或对读者没用时，不能一有问题就删，也不为了避开某个词把功能从页面上删掉。普通公开词确属误伤时，才以 `file`、`word`、`text`（原句）和 `reason` 登记精确单句例外，不放宽整个词，每处判断列进本轮报告。讲解页、规则页和原理页另有法律相关词提示，已判句子按[发布检查说明](../publish-and-scan.md#扫描与公开词检查)单独登记。
 
 Protected-action judgment qualifications remain governed separately by the
 active protection contract; ordinary website editing does not acquire them.

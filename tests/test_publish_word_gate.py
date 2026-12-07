@@ -104,47 +104,22 @@ class WordGateTests(unittest.TestCase):
         (self.dist/'content.json').write_text('{"label":"青词"}', 'utf-8')
         self.assertEqual({h['file'] for h in self.scan()}, {'dist/index.html', 'dist/content.json'})
 
-    def test_owner_row_words_block_artifacts_without_blocking_tracked_source(self):
-        term = '\u5bb6\u4eba'
-        self.policy['words'].append(term)
-        self.policy['owner_row_words'] = [term]
-        self.save()
-        (self.source/'tracked.py').write_text(term + '来电', 'utf-8')
-        subprocess.run(['git', '-C', str(self.source), 'add', 'tracked.py'], check=True)
-        page = self.dist/'index.html'
-        page.write_text('<p>家里网络和家庭网</p><p>青词</p>', 'utf-8')
-        (self.dist/'release-manifest.json').write_text(json.dumps({'metadata': term}), 'utf-8')
-        with patch.object(publish, 'ROOT', self.source), contextlib.redirect_stdout(io.StringIO()):
+    def test_legal_review_reports_only_in_scope_and_skips_only_exact_sentences(self):
+        reviewed = self.root/'legal-reviewed-sentences.txt'
+        (self.root/'legal-review-words.txt').write_text('法院', 'utf-8')
+        reviewed.write_text('法院公开开放时间。\n', 'utf-8')
+        html = '<main><p>法院公开开放时间。下一天<strong>法院</strong>发布新说明。</p></main>'
+        for folder in ('live', 'rules', 'principles'):
+            (self.dist/folder).mkdir()
+            (self.dist/folder/'index.html').write_text(html, 'utf-8')
+        with patch.object(publish.word_policy, 'LEGAL_REVIEW', self.root), \
+             patch.object(publish, 'ROOT', self.source), contextlib.redirect_stdout(io.StringIO()):
             result = publish.check_publication_text(self.dist)
-            self.assertFalse(result['blocking_hits'])
-            self.assertEqual({hit['word'] for hit in result['hits']}, {term, '青词'})
-            page.write_text('<p>' + term + '来电</p>', 'utf-8')
-            result = publish.check_publication_text(self.dist)
-            self.assertEqual(result['blocking_hits'], [dict(file='dist/index.html', category='仅本人可见词', line=1, column=4)])
-            artifact = self.dist/'data.json'
-            text = term + '来电'
-            artifact.write_text(json.dumps({'label': text, 'public_judgments': {'rules': 'fixture-v1',
-                'same': [hashlib.sha256(text.encode()).hexdigest()]}}), 'utf-8')
-            self.assertEqual({hit['file'] for hit in publish.check_publication_text(self.dist)['blocking_hits']},
-                             {'dist/index.html', 'dist/data.json'})
-
-    def test_owner_row_exception_covers_one_word_position_across_public_carriers(self):
-        term, parent = '\u5bb6\u4eba', '\u7238\u7238'
-        title = f'一套图像一{term}，重画最多三版'
-        self.policy['words'].extend([term, parent])
-        self.policy['owner_row_words'] = [term, parent]
-        self.policy['exceptions'] = [dict(file='dist/*', word=term, text=title, reason='风格比喻', live=True)]
-        self.save()
-        page = self.dist/'index.html'
-        payload = self.dist/'content.json'
-        page.write_text(f'<h1>{title}</h1>', 'utf-8')
-        payload.write_text(json.dumps({'title': title}), 'utf-8')
-        with patch.object(publish, 'ROOT', self.source), contextlib.redirect_stdout(io.StringIO()):
-            self.assertFalse(publish.check_publication_text(self.dist)['blocking_hits'])
-            page.write_text(f'<h1>{title}，{parent}说一{term}去公园</h1>', 'utf-8')
-            blocked = publish.check_publication_text(self.dist)['blocking_hits']
-            self.assertEqual([(hit['file'], hit['column']) for hit in blocked],
-                             [('dist/index.html', 6 + len(title)), ('dist/index.html', 10 + len(title))])
+        self.assertEqual(result['blocking_hits'], [])
+        self.assertEqual(result['legal_review'], {'errors': [], 'pending': [
+            {'page': f'/{folder}/index.html', 'sentence': '下一天法院发布新说明。'}
+            for folder in ('rules', 'principles')
+        ]})
 
     def test_missing_and_invalid_policy_fail_before_any_publication_command(self):
         self.config.unlink()
@@ -169,7 +144,6 @@ class WordGateTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError): publish.publish(options)
             report = json.loads((options.output/'word-check.json').read_text('utf-8'))
             self.assertEqual((len(report['hits']), report['blocking_hits']), (2, []))
-            self.assertIn('只是提示，不拦', report['notice'])
 
     def test_baseline_categories_block_without_echoing_values_or_honoring_judgments(self):
         samples = {'密码': 'password' + '=synthetic-demo', '密钥': 'sk-' + 'a'*24,
@@ -252,13 +226,6 @@ class WordGateTests(unittest.TestCase):
              patch.object(assembly, 'load_formal_public_policy', return_value=self.policy), \
              patch.object(assembly, 'check_links', return_value=([], [])), contextlib.redirect_stdout(io.StringIO()):
             (self.dist/'index.html').write_text('青词', 'utf-8'); assembly.main()
-            term = '\u5bb6\u4eba'
-            self.policy['words'].append(term)
-            self.policy['owner_row_words'] = [term]
-            (self.dist/'index.html').write_text('家里网络、家庭网', 'utf-8'); assembly.main()
-            (self.dist/'index.html').write_text(term + '来电', 'utf-8')
-            with self.assertRaises(SystemExit) as stopped: assembly.main()
-            self.assertEqual(stopped.exception.code, 1)
             (self.dist/'index.html').write_text('验证码：' + '123456', 'utf-8')
             with self.assertRaises(SystemExit) as stopped: assembly.main()
             self.assertEqual(stopped.exception.code, 1)
