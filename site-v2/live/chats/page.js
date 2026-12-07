@@ -887,7 +887,7 @@
       $('recent').hidden = false;
       U.html($('recent-title'), recentTitle); U.html($('recent-note'), '');
       U.list($('recent-list'), wait(message), { animate: false }); U.list($('recent-rest'), [], { animate: false });
-      $('recent-more').hidden = $('recent-next').hidden = true; recentRead.done(false);
+      $('recent-more').hidden = $('recent-next').hidden = true; recentRead.set(recentState);
       return;
     }
     $('recent').hidden = !!U.offline?.() && !recentUsable && homeChats?.recent == null;
@@ -1012,7 +1012,7 @@
       U.html($('recent-note'), '');
       render(homeChats, homeAt); renderRecent();
     }
-    if (listWithdrawal) return;
+    if (listWithdrawal) { heroRead.set(s); activeRead.set(s); return; }
     if (s.data && !s.warming && !homeChats && !activeChats && !boardOf()) { missing(listGap(s, s.data)); heroRead.done(false); activeRead.done(false); }
     if (!s.data && (s.offline || s.meta?.status >= 400 || ['none', 'gone'].includes(s.phase))) drawPins(null, null, loadingPhase(s));
     else if (!$('chat-pins').hidden && s.offline !== pinsOffline) drawPins(baseBoard, s.data, loadingPhase(s));
@@ -1039,8 +1039,8 @@
     if (s.publicPaused) { lastStats = null; renderStats(null, s.say || '公开实况已暂停'); return; }
     const message = withdrawal(s, '对话统计');
     if (message) {
-      if (!withdrawal(previous)) { concurrent.wait(message); daily.set(null); }
-      renderStats(null, message); redrawRecent(); return;
+      if (!withdrawal(previous)) { concurrent.wait(U.againWord, s.nextAt); daily.set(null); }
+      renderStats(null, U.againWord); redrawRecent(); return;
     }
     const offlineChanged = !!previous?.offline !== !!s.offline;
     if (s.data && (withdrawal(previous) || !recentUsable && s.nextAt !== previous?.nextAt)) redrawRecent();

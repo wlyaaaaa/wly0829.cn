@@ -221,7 +221,8 @@
   const stateNote = (state, label) => state?.publicPaused ? `<p class="tp-note" data-tone="off">${esc(state.text)}</p>` : '';
   // 整页没存下来时直接说哪一块没存下来：“自动任务没存下来，连上后补上。”（这一页没有别的标题；首页有卡名的卡照旧写“这块没存下来，连上后补上。”）
   const placeholder = (state, label) => `<p class="tp-placeholder">${state?.offline || state?.hostOff ? `<span role="status">${esc(`${label}没存下来，连上后补上。`)}</span>`
-    : terminalNote(state) ? esc(terminalNote(state)) : state?.readFailed || state?.phase === 'error' ? U.waitLine(U.againWord, label, state?.nextAt)
+    : state?.meta?.publicationRevoked ? U.waitLine(U.againWord, label, state.nextAt)
+      : terminalNote(state) ? esc(terminalNote(state)) : state?.readFailed || state?.phase === 'error' ? U.waitLine(U.againWord, label, state?.nextAt)
       : state?.phase === 'none' ? U.waitMissingHtml(state.nextAt) : U.waitLine(U.waitWord, label)}</p>`;
   // 保留展开、收起状态后整块重画
   function paint(root, html) {

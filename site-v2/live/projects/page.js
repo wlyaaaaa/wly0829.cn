@@ -203,8 +203,10 @@
     // 页头已写“项目汇总截至／上次项目汇总 …”时，状态说明里同一时刻的“最近一次记录于／数据截止 …”不再说第二遍（M746）
     const status = U.status(source, { cutoffShown: text => !!at && U.sameCutoffNote(U.fieldText(text), U.staleText({ stale: true }, sourceAt)) });
     const empty = U.offline?.() ? '这块没存下来，连上后补上。' : '项目' + U.againWord;
-    const title = headerUpdating(states.get('home')) ? '项目页头正在更新' : text || (privateSummary ? '项目' : empty);
-    U.html($('head'), status.lamp + U.head(title, { lamp: false }) + cutoff + (status.note ? ` <span class="row__meta">${dateHtml(status.note)}</span>` : '') + (!frozenOnly && privateSummary ? ` <span class="row__meta">${dateHtml(U.fieldHtml(home.text, { name: '项目说明', kind: viewer }))}</span>` : ''));
+    const header = states.get('home'), revoked = headerUpdating(header);
+    const title = text || (privateSummary || revoked ? '项目' : empty);
+    const wait = revoked ? U.waitCell(U.againWord, '项目汇总', !!text, header.nextAt) : '';
+    U.html($('head'), status.lamp + U.head(title, { lamp: false }) + wait + cutoff + (status.note ? ` <span class="row__meta">${dateHtml(status.note)}</span>` : '') + (!frozenOnly && privateSummary ? ` <span class="row__meta">${dateHtml(U.fieldHtml(home.text, { name: '项目说明', kind: viewer }))}</span>` : ''));
   }
   let changesPack = null;
   let changesWidth;

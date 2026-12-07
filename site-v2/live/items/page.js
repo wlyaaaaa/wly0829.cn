@@ -296,13 +296,14 @@
     'items/closed': [groupRead('closed', 4)], reports: [groupRead('reports', 3)],
   };
   function showRead(r, s) {
-    if (s.meta.publicationRevoked || s.phase === 'none' && readGap(s.meta) !== U.againWord) r.done(false);
+    if (!s.meta.publicationRevoked && s.phase === 'none' && readGap(s.meta) !== U.againWord) r.done(false);
     else r.set(s);
   }
   for (const key of [...Object.keys(KIND), 'closed', 'reports']) U.fold($(key + '-more'), $(key + '-box'), null, true);
   function sideHtml(trend, closed) {
     if (!Array.isArray(trend) && closed == null) {
       const s = states.get('items/closed');
+      if (!s?.offline && s?.meta.publicationRevoked) return U.waitLine(U.againWord, '近 7 天下去的', s.nextAt);
       const note = collections.get('closed')?.empty || (s?.data || s?.readFailed ? readGap(s.meta) : U.offline?.() ? U.offlineCardText() : U.waitWord);
       return `<p>${U.fieldHtml(note, { kind: typeof note === 'object' ? 'public' : viewer })}</p>`;
     }

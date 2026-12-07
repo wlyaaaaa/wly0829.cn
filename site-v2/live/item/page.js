@@ -515,7 +515,11 @@
         showItem(null); return;
       }
       const revoked = !issue && U.publicationNote('这件事', s.meta);
-      if (revoked) { clearRecord(); empty(revoked, false, '这件事'); return; }
+      if (revoked && !s.offline) {
+        clearRecord(); empty('这件事');
+        $('rec').hidden = false; heroRead.set(s); detailsRead.set(s);
+        return;
+      }
       if (record || searching && s.phase !== 'gone') { if (record && s.offline) render(); return; }
       if (!issue && detailExhausted) { empty(U.waitMissing(s.nextAt, '', true)); return; }
       heroRead.set(s); detailsRead.set(s);
