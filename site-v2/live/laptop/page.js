@@ -116,7 +116,7 @@
   ]);
 
   // 正在跑的程序先露 5 个（/computer 回包里笔记本那 5 个）。后台给了同一次采样的整份进程榜（computer/processes?group=laptop，L1）时，
-  // 表下“再看 10 个”每点一次多摆 10 个，一直能看到底；下一批在点之前先取好，点下去马上接上。笔记本换了一次采样就从头重取，已展开的照样展开。
+  // 表下“再看 10 个”每点一次多摆 10 个；下一批提前取，新采样补到已展开的条数再一起换。
   // 后台没有这个读口（现役）或第一批就取不到时，照旧只列 5 个，不出按钮。
   const PROC_FIRST = 5, PROC_STEP = 10;
   const proc = { at: null, rows: null, prev: null, next: null, total: null, shown: PROC_FIRST, busy: false, failed: null, gen: 0, x: null, sampled: false };
@@ -125,9 +125,10 @@
   $('laptop-apps').closest('table').after(procButton);
   function procSample(x, sampled) {
     proc.x = x; proc.sampled = sampled;
-    const at = sampled ? x.cpu_sample_at : null;
-    if (at === proc.at) return;
-    proc.gen += 1; proc.at = at; proc.prev = proc.rows || proc.prev; proc.rows = null; proc.next = null; proc.total = null; proc.failed = null;
+    const at = sampled ? x?.cpu_sample_at : null, scope = `${audience}:${readState.meta?.source}`;
+    if (at === proc.at && scope === proc.scope) return;
+    proc.prev = scope === proc.scope ? proc.prev || proc.rows : null; proc.scope = scope;
+    proc.gen += 1; proc.at = at; proc.rows = null; proc.next = null; proc.total = null; proc.failed = null;
     if (at) procFill();
   }
   async function procFill() {
@@ -142,16 +143,16 @@
       proc.busy = false;
       if (gen !== proc.gen) continue;
       const d = s?.data;
-      if (!Array.isArray(d?.items)) { proc.failed = first ? 'first' : 'page'; break; }
+      if (!Array.isArray(d?.items) || s.meta?.readFailed || Date.parse(d.source_at) !== Date.parse(proc.at) || s.meta?.viewer?.kind !== audience) { proc.failed = first ? 'first' : 'page'; break; }
       proc.rows = first ? d.items : [...proc.rows, ...d.items];
       proc.next = d.items.length && d.next !== proc.next ? d.next : null;
       proc.total = Number.isFinite(d.total) ? d.total : proc.rows.length;
-      if (first) proc.prev = null;
+      if (!proc.next || proc.rows.length >= proc.shown) proc.prev = null;
     }
     drawProc();
   }
   function drawProc() {
-    const rows = proc.rows || proc.prev, open = proc.shown > PROC_FIRST && rows;
+    const rows = proc.prev || proc.rows, open = proc.shown > PROC_FIRST && rows;
     if (open && proc.x) U.html($('laptop-apps'), processes(rows, proc.sampled, proc.shown));
     const total = proc.rows ? proc.total : null, left = total == null ? 0 : total - proc.shown;
     const waiting = proc.rows && proc.rows.length < Math.min(total, proc.shown);
@@ -255,8 +256,9 @@
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
       mcpAt ? U.esc(`${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`) : '');
     remoteResults(results);
-    U.html($('laptop-apps'), pending ? '<tr><td colspan="3">' + U.waitCell() + '</td></tr>' : processes(x?.processes, sampled));
-    if (!pending && x) { procSample(x, sampled); drawProc(); }
+    procSample(pending ? null : x, sampled);
+    if (pending || !x || proc.shown <= PROC_FIRST || !(proc.prev || proc.rows)) U.html($('laptop-apps'), pending ? '<tr><td colspan="3">' + U.waitCell() + '</td></tr>' : processes(x?.processes, sampled));
+    drawProc();
 
     const notes = [], add = (text, cls = '') => notes.push(`<li class="${cls}">${text}</li>`);
     const laptopRule = version(x?.rule_version), desktopRule = version(x?.desktop_rule_version);
