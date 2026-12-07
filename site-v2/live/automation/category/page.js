@@ -20,7 +20,7 @@
   const paint = (root, html) => T.paint(root, R.asOwner(html, viewer));
   // 最近几轮：先摆 5 轮，“再看 N 轮”每次多摆 20 轮，读到的不够就往后翻一页（长列表全站一个规则，本人 11-26 02:12）
   const FIRST = 5, STEP = 20;
-  let shown = FIRST, more = [], cursor, paging = false, pageFailed = false, pageRetry;
+  let shown = FIRST, more = [], cursor, paging = false, pageFailed = false, pageRetry, pendingRuns;
   const F = (v, name) => T.field(v, viewer, name);
   const said = v => R.asOwner(v, viewer).trim().replace(/\s+/g, ' ').replace(/[。.]$/u, '')
     .replace(/^原因[：:]\s*/u, '');
@@ -432,13 +432,27 @@
     const s = await Live.get('automation/runs', { category: id, cursor: next }).catch(() => null);
     paging = false;
     if (first !== runPageKey(runs)) { draw(); return; }
-    if (Array.isArray(s?.data?.items) && s.data.next !== next) {
+    if (Array.isArray(s?.data?.items) && s.data.next !== next && U.listAudience(s.meta) === U.listAudience(runs?.meta) && s.meta.at === runs.meta.at) {
       more.push(...s.data.items); cursor = s.data.next ?? null; shown += STEP;
     } else if (P.retrying(s) && s.again) {
       pageRetry = s;
       s.again.then(() => { if (pageRetry === s) loadMore(); });
     } else pageFailed = true;
     draw();
+  }
+  async function refreshRuns(st) {
+    const same = U.listAudience(st.meta) === U.listAudience(runs?.meta) && !st.publicPaused && !st.meta.withdrawn && !st.meta.publicationRevoked;
+    if (!same || runPageKey(st) !== runPageKey(runs)) {
+      if (same && more.length && st.data?.next) {
+        if (pendingRuns === st.data) return;
+        pendingRuns = st.data;
+        const all = await U.refillList(st, () => shown, cursor => Live.get('automation/runs', { category: id, cursor }), () => pendingRuns === st.data);
+        if (!all) return;
+        more = all.items.slice(st.data.items.length); cursor = all.next;
+      } else { more = []; cursor = undefined; }
+      pageFailed = false; pageRetry = null;
+    }
+    pendingRuns = null; runs = st; schedule();
   }
 
   let watchingRuns = false;
@@ -448,10 +462,7 @@
       state = next;
       if (!watchingRuns && catOf(next.data)) {
         watchingRuns = true;
-        Live.watch('automation/runs', { category: id }, { phase(st) {
-          if (runPageKey(st) !== runPageKey(runs)) { more = []; cursor = undefined; pageFailed = false; pageRetry = null; }
-          runs = st; schedule();
-        } });
+        Live.watch('automation/runs', { category: id }, { phase: refreshRuns });
       }
       schedule();
     } });
