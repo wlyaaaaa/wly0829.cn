@@ -152,6 +152,7 @@
     const delta = sizes.delta?.total, previous = lengthVersion === current && version(history.previous_version || value('previous_release'));
     const changed = Number.isFinite(delta) && (delta === 0 ? '和上一版一样长' : `比${previous ? ' ' + previous : '上一版'} ${delta > 0 ? '多' : '少'} ${num(Math.abs(delta))} 字`);
     const retained = (rules.retained || []).filter(r => version(r.version));
+    const retainedMetric = metric('retained_rules');
     const docsChars = value('source_size')?.doc_characters ?? d.size?.docs_chars;
     ruleCard(make('rule-history', '规则版本 · AI 现在照哪一版'), rules, history, active, value('switches'), stamp, route, dayStamp);
     card('rules', '规矩多长', `
@@ -159,7 +160,7 @@
       ${number(sizes.total, '字')}${Number.isFinite(sizes.charter) && Number.isFinite(sizes.topics) ? note(`约法 ${num(sizes.charter)} 字 + 专题 ${num(sizes.topics)} 字`) : ''}
       ${note(changed)}<div class="ab-tiles">${tile('专题', `${num(value('rule_topics'))} 篇`)}${tile('受核文件', `${num(value('release_files'))} 个`)}</div>
       ${Number.isFinite(sizes.total) && docsChars > 0 ? note(`占全仓文档 ${(sizes.total / docsChars).toLocaleString('zh-CN', { style: 'percent', maximumFractionDigits: 1 })}`) : ''}
-      ${recordLink(metric('retained_rules'), `保留的版本与变化说明${retained.length ? ` ${retained.length} 条` : ''}`)}
+      ${recordLink(retainedMetric, `保留的版本与变化说明${Number.isFinite(retainedMetric?.count) ? ` ${num(retainedMetric.count)} 条` : ''}`)}
       ${note(retained.map(r => `${r.version} ${stamp(r.at)}`).join(' · '))}
       ${footer(link(GUIDE + '#project-11', '讲解 · 一本规矩'), cutoff(atOf(length), length))}`);
 
