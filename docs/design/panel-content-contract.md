@@ -128,9 +128,11 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
   product's identity. A first-time reader must understand the value and use
   without reading the reference layer.
 
-- Rules follow the same reader/technical split as projects. The default Rules
-  experience starts from ordinary situations and shows a plain conclusion,
-  trigger, system behavior, owner action, real example and non-behavior.
+- Rules follow the same reader/technical split as projects. On the charter page,
+  open Common Situations in the sidebar to scan titles and conclusions. Open
+  an individual situation to read its trigger, system behavior, owner action,
+  example and link to the original rule. The explanation still distinguishes
+  what happens from what does not happen.
   A second expandable reader layer preserves the important conditions,
   exceptions, failure handling and recovery from the active source topic.
   Logical ids, release metadata, hashes, canonical paths, full structured
