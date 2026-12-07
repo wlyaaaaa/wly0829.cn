@@ -327,6 +327,9 @@ def build_pinned(dist, full, cache_dir, *, record_local):
         timings[name] = round(time.monotonic() - before, 3)
         return result
     runtime = load('site_build_runtime', 'site-astro/tools/build_runtime.py')
+    word_policy = load('site_public_words', 'scripts/site_public_words.py')
+    def report_legal_words(path):
+        print('讲解页、规则页、原理页词句提示：' + json.dumps(word_policy.legal_review_report(path), ensure_ascii=False))
     previous = destination / '.build-receipt.json'
     fallback = os.environ.get('WLY_LIVE_FALLBACK_CMD', '').strip() or (destination / 'live/_fallback.json').exists()
     if not full and not fallback and not record_local and previous.is_file():
@@ -349,6 +352,7 @@ def build_pinned(dist, full, cache_dir, *, record_local):
             if (actual == {row['path']: {k: row[k] for k in ('bytes', 'sha256')} for row in cached['files']}
                     and verified_sources == sources and verified_identity == identity):
                 check_site_links(destination, cached.get('page_link_warnings'))
+                report_legal_words(destination)
                 cached.update(prepared_at_beijing=datetime.now(timezone(timedelta(hours=8))).isoformat(),
                               seconds=round(time.monotonic() - started, 3), timings=timings,
                               output_changes={'updated': [], 'removed': []})
@@ -372,9 +376,9 @@ def build_pinned(dist, full, cache_dir, *, record_local):
     step('controls', lambda: controls(dist))
     step('visitors', lambda: visitors(dist, runtime, redirects))
     page_link_warnings = step('links', lambda: check_site_links(dist))
-    word_policy = load('site_public_words', 'scripts/site_public_words.py')
-    hits = word_policy.scan_baseline(dist, policy=word_policy.load_policy())
+    hits = word_policy.scan_baseline(dist)
     if hits: raise ValueError('公开底线命中：' + json.dumps(hits, ensure_ascii=False))
+    step('legal_review', lambda: report_legal_words(dist))
     identity, inputs = step('seal', lambda: seal(dist, runtime, timings, full))
     files = [{'path': name, **row} for name, row in inventory(dist, runtime).items()]
     identity_path = dist / 'release-identity.json'
