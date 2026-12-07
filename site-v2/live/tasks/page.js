@@ -666,7 +666,7 @@
         }, project ? projectPages : 10).then(all => {
           if (ticket !== generation) return;
           if (revoked) for (const s of sections.values()) clearGroupRows(s);
-          if (revoked || all !== page && (!all?.next || !page || page.next)) paint(all);
+          if (revoked || all !== page && (!all?.next || !page || page.next && (all.items?.length || 0) >= rows.length)) paint(all);
           if (revoked) showRevokedPage();
         });
       }, link,

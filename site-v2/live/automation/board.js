@@ -129,7 +129,7 @@
 
   // 近 72 小时：一类跑得多、第一页 50 轮没铺到 72 小时的边时，用读口现成的翻页（cursor）接着往后读，读到 72 小时以前那一轮为止（主控 11-25）。
   // 两张总列表（scope=board）后台已经截在 72 小时，一直读到最后一页。
-  // 第一页一换（来了新的一轮、换了本人版／公开版）就从头再翻一遍；某一批没读到就先照已读到的画，等第一页下次刷新再接着读
+  // 第一页换了就补齐新一轮；同版先保留已读的轮次，续页没读到时下次继续。
   const backPages = new Map();
   const lastAtOf = x => T.stamp(x?.last_activity_at || x?.finished_at || x?.started_at || x?.queued_at);
   function readBack(id, st, query) {
@@ -137,11 +137,13 @@
     if (!Array.isArray(d?.items)) { backPages.delete(id); return; }
     const edge = query.scope || query.date ? -Infinity : Date.now() - 72 * 3600000;
     const past = items => items.length > 0 && (lastAtOf(items.at(-1)) ?? Infinity) < edge;
-    const sign = `${st.viewer?.kind || ''}|${d.items[0]?.run_id}|${d.items.length}|${d.next ?? ''}`;
+    const audience = U.listAudience(st.meta), sign = `${audience}|${d.items[0]?.run_id}|${d.items.length}|${d.next ?? ''}`;
     // 第一页没变：读完了或正在读就不动；上次读到一半断了（某一批没读到），从断的那一批接着读，已读到的留着
     const old = backPages.get(id);
+    if (old?.sign === sign) old.first = d.items;
     if (old?.sign === sign && (old.done || old.busy)) return;
-    const job = old?.sign === sign ? old : { sign, rows: [], next: d.next, done: d.next == null || past(d.items) };
+    const job = old?.sign === sign ? old : { sign, audience, viewer: T.viewerOf(st), first: d.items, rows: [], next: d.next, done: d.next == null || past(d.items),
+      visible: old?.audience === audience && (old.visible || (old.rows.length ? old : null)) };
     backPages.set(id, job);
     if (job.done) return;
     job.busy = true;
@@ -152,12 +154,12 @@
           seen.add(String(job.next));
           const s = await Live.get('automation/runs', { ...query, cursor: job.next }).catch(() => null);
           job.retrying = !Array.isArray(s?.data?.items) && P.retrying(s);
-          if (backPages.get(id) !== job || !Array.isArray(s?.data?.items)) break;
+          if (backPages.get(id) !== job || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience || s.meta.at !== st.meta.at) break;
           job.rows.push(...s.data.items);
           job.next = s.data.next;
           if (job.next == null || past(s.data.items)) { job.done = true; break; }
         }
-      } finally { job.busy = false; }
+      } finally { job.busy = false; if (job.done) job.visible = null; }
       if (backPages.get(id) === job) schedule();
     })();
   }
@@ -184,7 +186,8 @@
       const extra = backPages.get(id);
       paging ||= !!data.next && !!extra?.busy;
       pageFailed ||= !!data.next && !extra?.done && !extra?.busy;
-      for (const raw of [...data.items, ...list(extra?.rows)]) {
+      const visible = !extra?.done && extra?.visible?.viewer === viewer ? extra.visible : null;
+      for (const raw of [...(visible?.first || data.items), ...list((visible || extra)?.rows)]) {
         if (!board && !genuine(raw)) continue;
         const r = R.run(raw, viewer);
         if (board) r.from = id;
