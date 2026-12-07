@@ -184,8 +184,8 @@
   const closedCard = cards.get('closed');
   closedCard.more.setAttribute('aria-controls', 'closed-box');
   closedCard.more.after(closedCard.next);
-  const tallItems = matchMedia('(width: 1440px) and (min-height: 2400px) and (pointer: fine)');
-  tallItems.addEventListener('change', queueBalance);
+  const balancedItems = matchMedia('(width: 1440px) and (min-height: 2400px) and (pointer: fine), (min-width: 1440px) and (min-height: 900px) and (orientation: landscape) and (pointer: fine)');
+  balancedItems.addEventListener('change', queueBalance);
   function queueBalance() {
     if (balancePending) return;
     balancePending = true;
@@ -206,15 +206,15 @@
       board.layout();
       return;
     }
-    // 竖屏和平常窗口各记自己的栏位；刷新、撤下事项和筛选不挪已定栏位。
-    const tall = tallItems.matches, viewKey = [viewer, innerWidth, project];
-    if (tall) viewKey.push('tall');
+    // 初排算进历史的窗口单独记栏位；刷新、撤下事项和筛选不挪已定栏位。
+    const balanceHistory = balancedItems.matches, viewKey = [viewer, innerWidth, project];
+    if (balanceHistory) viewKey.push('tall');
     const view = JSON.stringify(viewKey), storage = 'wly-live-items-columns';
     let previous = boardColumns.get(view);
     if (!previous) try { previous = JSON.parse(sessionStorage.getItem(storage) || '{}')[view]; } catch { /* 本页仍保留栏位 */ }
     const placement = { ...previous }, heights = [0, 0];
     const sizes = shown.map(([, c]) => c.el.getBoundingClientRect().height + 22);
-    const withHistory = tall && !history.hidden && !!collections.get('closed')?.items;
+    const withHistory = balanceHistory && !history.hidden && !!collections.get('closed')?.items;
     if (withHistory && history.hasAttribute('data-wide')) {
       history.removeAttribute('data-wide');
       assign(history, 1);
@@ -247,7 +247,7 @@
     // 首批事项可以先画；等页眉与汇报的首读状态也落定，再记住两栏，免得按临时占位定下来。
     const header = states.get('home'), reports = states.get('reports');
     const settled = s => s?.data != null || ['none', 'gone'].includes(s?.phase);
-    if (persist && (!tall || withHistory && !query) && collections.get('do')?.items && settled(header) && settled(reports)) {
+    if (persist && (!balanceHistory || withHistory && !query) && collections.get('do')?.items && settled(header) && settled(reports)) {
       if (collections.get('closed')?.items) placement.closed = historyColumn;
       boardColumns.set(view, placement);
       if (JSON.stringify(previous) !== JSON.stringify(placement)) try {
