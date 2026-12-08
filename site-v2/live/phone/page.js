@@ -859,6 +859,17 @@
     }
     return `<div><dt>采集保活（定时叫醒采集）</dt><dd>${esc(result.text)}${result.detail ? `<small class="phone-reading-note">${esc(result.detail)}</small>` : ''}</dd></div>`;
   }
+  function batteryAlertDetail(policy) {
+    if (!policy) return '';
+    const thresholds = policy.thresholds.map(level => `${level}%`).join('、');
+    const reset = [
+      policy.reset_on_charge === true ? '充上电' : '',
+      policy.reset_above != null ? `回到 ${policy.reset_above}% 以上` : '',
+    ].filter(Boolean).join('或');
+    const clauses = [`降到 ${thresholds} 时各提醒一次，`, `弹在 ${policy.notification_center}的“${policy.notification_app}”一组${reset ? '；' : '。'}`];
+    if (reset) clauses.push(`${reset}后重新算。`);
+    return `<div class="phone-battery-alert"><dt>低电量提醒</dt><dd>${clauses.map(text => `<span>${esc(text)}</span>`).join('<wbr>')}</dd></div>`;
+  }
   function detailBody(key) {
     const d = phone?.[key];
     // 今天没用过时拿起、放下没有意义（凌晨重启也会记成一次），不画；解锁后最先打开是空表时连标题一起不画，不留空块
@@ -889,7 +900,8 @@
     if (key === 'battery') return `<dl class="phone-details">
       ${d?.last_full ? detail(d.last_full_basis === 'first_sample' ? '本轮首次采到满电' : '最近读到满电', stampValue(d.last_full)) : ''}
       ${['battery_cycles', 'battery_health'].filter(id => val(id) != null).map(id =>
-        detail(id === 'battery_cycles' ? '循环次数' : '电池健康', readValue(id))).join('')}</dl>`;
+        detail(id === 'battery_cycles' ? '循环次数' : '电池健康', readValue(id))).join('')}
+      ${batteryAlertDetail(d?.alert_policy)}</dl>`;
     if (key === 'storage') return `<dl class="phone-details">
       <div><dt>内存</dt><dd>${[!pcOffline() || val('memory_used') != null ? `已用 ${readHtml('memory_used', '内存已用')}` : '', !pcOffline() || val('memory_total') != null ? `共 ${readHtml('memory_total', '内存总量')}` : ''].filter(Boolean).join(' · ')}${memoryMeter()}</dd></div></dl>
       ${d?.growth_text ? paragraph(d.growth_text) : ''}

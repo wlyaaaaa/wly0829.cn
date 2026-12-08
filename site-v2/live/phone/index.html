@@ -182,7 +182,10 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone .phone-days__tip em { margin-left:auto; padding-left:16px; font-style:normal; color:var(--ink); }
 .page--phone .phone-days__note { margin-top:10px; }
 .page--phone [data-key="usage"] .vz-heat__cell { height:12px; }
-.page--phone .phone-battery-overlay { display:grid; padding-right:54px; }
+.page--phone #grp-battery { --battery-axis-gutter:54px; }
+.page--phone .phone-battery-overlay { display:grid; padding-inline-end:var(--battery-axis-gutter); }
+.page--phone .phone-details > .phone-battery-alert { grid-column:1 / -1; flex-wrap:nowrap; margin-inline-end:var(--battery-axis-gutter); }
+.page--phone .phone-battery-alert :is(dt, dd > span) { white-space:nowrap; }
 .page--phone .phone-battery-overlay > .phone-chart { grid-area:1 / 1; }
 .page--phone .phone-battery-overlay .chart__head { min-height:26px; }
 .page--phone .phone-battery-overlay .chart--hero .chart__plot { height:clamp(220px, calc(220px + (var(--col) - 1360px) * .22), 308px); }
