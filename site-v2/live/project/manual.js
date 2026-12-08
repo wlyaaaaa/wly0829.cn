@@ -61,8 +61,11 @@
       notes: [...new Set([sec('materials')?.about, sec('materials')?.note, metric('records')?.scope, words(prov?.scope) && `来源种数：${words(prov.scope)}`, sec('basis')?.about, sec('basis')?.note, metric('evidence')?.scope, metric('statements_used')?.scope].filter(Boolean))],
     };
     const und = sec('understanding'), cog = metric('cognitions');
-    const groupNotes = [und?.about, cards && '一张主题卡是 AI 对本人某一方面的整理，下面按类列出；整理时用到的原始资料和本人原话另算，见“材料和依据”。',
-      words(cog?.scope), typeof und?.note === 'string' && und.note.replace('资料速查只给标题，金额、测量值和秘密不进入页面。', '资料速查明细会显示已记录的数值和单位。')].filter(Boolean);
+    const groupNotes = viewer => [
+      und?.about, cards && '一张主题卡是 AI 对本人某一方面的整理，下面按类列出；整理时用到的原始资料和本人原话另算，见“材料和依据”。',
+      words(cog?.scope), typeof und?.note === 'string' && und.note.replace('资料速查只给标题，金额、测量值和秘密不进入页面。',
+        viewer === 'owner' ? '资料速查明细会显示已记录的数值和单位。' : '资料速查明细显示每条的对外说法，已记录的数值和单位不对外显示。'),
+    ].filter(Boolean);
     const conventions = (Array.isArray(mx.conventions) ? mx.conventions : []).filter(x => typeof x === 'string' && x.trim());
     return { cards, groups, groupNotes, recent, materials, conventions };
   }
@@ -190,7 +193,7 @@
       b.group = 'manual-groups';
       const title = `整理成主题卡的认识${v.cards && finite(v.cards.count) ? `（${int(v.cards.count)} 张，分${['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][v.groups.length] || v.groups.length}类）` : ''}`;
       const sub = viewer === 'owner' ? '点“明细”看这一类每张的认识和依据' : '点“明细”看这一类有几张、哪天整理';
-      const note = head(b, title, sub, v.groupNotes);
+      const note = head(b, title, sub, v.groupNotes(viewer));
       U.html(b.viz, note + groupsHtml(v, viewer), false);
       out.push(b);
     }
