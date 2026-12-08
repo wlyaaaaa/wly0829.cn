@@ -130,7 +130,7 @@
   // —— 帮手：顶上总数和各状态几个（只数数据里有的）；先列出错、在做的前 5 个，其余“看全部”后按批看 ——
   // 后台给的 unknown 是“只读到开始、没有结束记录”，跟帮手那一行、过程记录同一个说法；后台没给状态的帮手不进任何一格，不写“未知”（M1626）
   const CREW = { done: '做完', running: '在做', failed: '出错', quota_exhausted: '因额度停下', waiting: '等回答', queued: '等着', reconnecting: '在重连', stopped: '已停止', unknown: STATE.ended_unknown };
-  const CREW_FIRST = ['failed', 'quota_exhausted', 'running', 'reconnecting', 'waiting', 'queued'];
+  const CREW_FIRST = ['running', 'reconnecting', 'waiting', 'queued'];   // 其余从新到旧，老的出错不顶在前面（M1981）
   function crewState(h) {
     const kind = U.chatFields.statusKind(h);
     if (kind === 'quota_exhausted' || kind === 'quota_overdue') return 'quota_exhausted';

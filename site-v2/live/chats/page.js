@@ -239,10 +239,11 @@
       '<button class="more chat-think__toggle" type="button" aria-expanded="false"><span class="chat-think__open">展开摘要</span><span class="chat-think__shut">收起摘要</span> <span class="more__chev" aria-hidden="true">›</span></button>' +
       (thoughtShort ? `<span class="chat-think__preview">：${thoughtShort}</span>` : '') +
       `<p class="chat-think__full">${thoughtFull}</p></div>` : '';
-    // 帮手：在做和出错的先画前 5 个，其余等点按钮才画。
-    const busy = h => h.private_count || ['running', 'failed'].includes(h.state) || ['running', 'reconnecting', 'queued', 'quota_exhausted', 'login_failed', 'failed'].includes(h.status_kind);
-    const helperFirst = [...helpers.filter(busy), ...(locked ? helpers.filter(h => !busy(h)) : [])].slice(0, 5);
-    const helperRest = helpers.filter(h => !helperFirst.includes(h));
+    // 帮手：helperList 已排成正在做的在前、其余从新到旧。有正在做的、或近一天出过错，就先画 5 个；其余等点按钮才画（M1981）
+    const helperNow = h => h.private_count || U.chatFields.helperLive(h) ||
+      ['failed', 'quota_exhausted', 'login_failed'].includes(statusKind(h) || h.state) && Date.parse(at) - Date.parse(h.sort_at ?? h.at) < 24 * 3600000;
+    const helperFirst = locked || helpers.some(helperNow) ? helpers.slice(0, 5) : [];
+    const helperRest = helpers.slice(helperFirst.length);
     const helperCount = helperLabel(c, helpers), origin = shownOrigin(c);
     const source = origin ? `<span class="chat-tag">${esc(origin)}</span>` : '';
     const attribution = [U.chatFields.appTag(c), who(c, 'body', true), source].filter(Boolean).join(' ');
