@@ -1678,7 +1678,7 @@
           : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}`
           : readingLabel || (retry || stage === 'loading' ? (state.conn?.badge === '连不上' ? state.conn.badge : pendingLabel)
             : state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText())
-            : state.phase === 'ready' ? '刷新' : pendingLabel);
+            : state.phase === 'ready' && !state.conn?.primaryPending ? '刷新' : pendingLabel);
         at.classList.toggle('is-retrying', retry || !!state.readFailed && !disconnected && state.meta?.source !== 'fixture');
         updatePending(true);
       },
