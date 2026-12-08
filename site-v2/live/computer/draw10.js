@@ -68,7 +68,9 @@
       const confirmed = confirmedText(x);
       return `<li class="row__sub">${U.dottedParts([`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, stamp(x.checked_at) && `<span class="live-parts__keep">${E(stamp(x.checked_at))}</span>`, confirmed && `<span class="live-parts__keep">${E(confirmed)}</span>`])}</li>`;
     });
-    return `<h3 class="grp-split__k computer-logins-heading">电脑登录</h3><ul class="rows computer-logins">${rows.join('')}</ul>`;
+    // 隔多久查一次照后台给的写（现在一周一次）：不写的话，几天前的日期看着像停了（M1474）
+    const every = { 604800: '每周查一次', 86400: '每天查一次' }[d.site_logins.refresh_seconds];
+    return `<h3 class="grp-split__k computer-logins-heading">电脑登录${every ? `<small>${every}</small>` : ''}</h3><ul class="rows computer-logins">${rows.join('')}</ul>`;
   }
   function screenReading(s, render, withHz = false) {
     const numbers = [s?.width, s?.height], dimensions = numbers.every(Number.isFinite) ? render(numbers.join('×'), '分辨率')

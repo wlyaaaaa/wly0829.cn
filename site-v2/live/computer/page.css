@@ -70,6 +70,7 @@
 .page--computer .computer-official .vz-more[open] > .more { margin-bottom: 4px; }
 .page--computer .computer-net-cutoff { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .page--computer .computer-logins-heading { margin-top: 16px; color: var(--ink-soft); font-weight: 600; }
+.page--computer .computer-logins-heading small { margin-left: 8px; font-size: inherit; font-weight: 400; }
 .page--computer .computer-display { display: block; }
 .page--computer .display-recovery { margin-top: 3px; font-size: 13.5px; line-height: 20px; color: var(--muted); }
 .page--computer .display-recovery summary { font: inherit; }
