@@ -64,7 +64,7 @@
 .site-published strong, .site-visit-counts strong, .site-size-figs strong { color: #184d35; font-size: clamp(20px, 2vw, 27px); line-height: 1.2; }
 .site-go, .site-links a { color: var(--pj-accent-ink); text-underline-offset: 3px; }
 .site-cut { font-size: 12px; line-height: 1.6; color: var(--muted); }
-.site-halves section:last-child > .site-cut, .site-visit-foot > .site-cut { text-align: right; }
+.site-visit-foot > .site-cut { text-align: right; }
 .site-visit-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1.15fr); margin: 12px 0; }
 .site-visit-grid h3 { margin: 0 0 8px; font-size: 15px; line-height: 1.4; }
 .site-visit-counts strong { display: block; margin: 4px 0 9px; }
