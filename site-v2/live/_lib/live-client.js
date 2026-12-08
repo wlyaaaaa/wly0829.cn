@@ -260,11 +260,11 @@
   const directGroup = /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
   const groupKeys = new Set(directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
   const groupTag = '"visitor-group-';
-  let groupStart, groupPending, groupReady = false, groupClosed = false;
+  let groupStart, groupPending, groupReady = false, groupSeen = false, groupClosed = false;
   const groupRoute = e => directGroup && !groupClosed &&
     (groupKeys.has(e.path) || e.path === 'home' || e.path === 'home?view=header');
   const directVisitor = e => fixture === null && (location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn') &&
-    !e.variantBase && !e.token && !pairing && !publicPaused && !offline();
+    !e.variantBase && !e.token && !pairing && !publicPaused;
   const directQA = globalThis.navigator?.webdriver && window.__visitorDirectQA;
   const directOverride = typeof directQA?.enabled === 'boolean' ? directQA.enabled : null;
   const directDir = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
@@ -272,7 +272,7 @@
   const directAge = 900_000, directHedge = 1_250, directBudget = 4_200;
   let directFirst, directSwitch = directOverride;
   function canReadDirect(e, card, replace) {
-    return directVisitor(e) && directSwitch !== false && directKeys.has(e.path) && !card && !replace;
+    return directVisitor(e) && !offline() && directSwitch !== false && directKeys.has(e.path) && !card && !replace;
   }
   async function directJson(url, signal, reason, clocked = url === directDir) {
     const sent = performance.now();
@@ -367,13 +367,21 @@
       const row = await directJson(groupUrl('.state.json'), signal, 'group-state', true);
       const { value, clock } = row;
       if (value?.v !== 1 || value.group !== directGroup) throw Error('group-state');
-      if (value.state !== 'ready') { groupClosed = true; throw Error('group-closed'); }
+      if (value.state === 'host_off' && value.host_off_basis === 'windows_poweroff' &&
+          typeof value.host_off_at === 'string' && Date.parse(value.host_off_at) <= clock.upper + performance.now()) {
+        groupSeen = true;
+        throw Object.assign(Error('group-host-off'), { hostOff: { body: value,
+          response: new Response(null, { status: 503, headers: { 'X-Live-Source': 'oss', Date: clock.raw } }) } });
+      }
+      if (value.state !== 'ready') { groupClosed = !groupSeen; throw Error('group-closed'); }
       if (!validAudience(value.rules) || !/^[a-f0-9]{32}$/.test(value.generation || '') ||
-          !Number.isFinite(value.valid_until) || value.valid_until * 1000 <= clock.upper + performance.now())
+          !Number.isFinite(value.valid_until) || value.valid_until * 1000 <= clock.upper + performance.now() ||
+          value.valid_until * 1000 - directAge <= Date.parse(confirmedHostOff?.offSince))
         throw Error('group-lease');
+      groupSeen = true;
       return row;
     } catch (error) {
-      if (error.status === 404) groupClosed = true;
+      if (error.status === 404) groupClosed = !groupSeen;
       throw error;
     }
   }
@@ -988,7 +996,7 @@
     if (usingBackup) loadFallback();
     const state = present(e);
     if (connectionOffline && !state.offline && !publicPaused) reconnected();
-    const offSince = state.hostOff ? state.link.offSince || true : null;
+    const offSince = confirmedHostOff && (confirmedHostOff.offSince || true);
     const cutoff = shownUpTo();
     const changed = connectionOffline !== state.offline || state.offline && pageAt !== cutoff || pageOffSince !== offSince ||
       livePage && pageUsingBackup !== usingBackup;
@@ -1368,7 +1376,7 @@
         const fetchOnce = async (requestUrl, timeout) => {
           const allowed = () => !obsolete() && !e.stopped && directVisitor(e);
           if (!target.headers['X-Cockpit-Device'] && groupRoute(e) && allowed() && directOverride !== false) {
-            const packet = await readGroup(e, allowed).catch(() => null);
+            const packet = await readGroup(e, allowed).catch(error => allowed() ? error.hostOff : null);
             if (packet) { ({ response, body } = packet); return; }
             if (obsolete() || e.stopped) throw Error('obsolete');
           }
