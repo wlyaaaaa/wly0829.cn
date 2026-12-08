@@ -191,11 +191,13 @@
   const turnPager = window.LiveChatView.turnPager(`chats/${encodeURIComponent(id)}`, redrawLog);
   let readEarlier = false;
   const logMore = key => `<button type="button" class="route-clip__more" data-clip-for="${key}" aria-controls="${key}" hidden>展开</button>`;
+  // 进展跟本轮“交回”说的是同一段（换了几个字也算）就不写两遍；进展里有一个数“交回”没写到，两段都留，免得少说一件事
   function repeatsReply(summary, reply) {
-    const words = html => flatWords(html).replace(/[\p{P}\s]/gu, '');
-    const work = words(summary), returned = words(reply);
+    const plain = [flatWords(summary), flatWords(reply)], [work, returned] = plain.map(text => text.replace(/[\p{P}\s]/gu, ''));
     if (!work || !returned) return false;
-    if (work === returned) return true;
+    if (returned.includes(work)) return true;
+    const [said, told] = plain.map(text => text.match(/\d+(?:[.:]\d+)*/g) || []);
+    if (said.some(number => !told.includes(number))) return false;
     const pairs = [...work.matchAll(/(?=(..))/gu)];
     return pairs.length > 0 && pairs.filter(([, pair]) => returned.includes(pair)).length >= pairs.length * 0.7;
   }
