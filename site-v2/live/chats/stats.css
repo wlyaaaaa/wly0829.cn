@@ -56,7 +56,7 @@ body.chats-board.page--chats .lb-card[data-key="waiting"]:not(.lb-card--quiet) {
 body.chats-board.page--chats #recent-list { grid-template-columns: minmax(0, 1fr); }
 .chats-board .chat-pick .row__sub .more { margin: 0; height: auto; padding: 0; translate: none; }
 .page--chats .chat-head-piece { white-space: nowrap; }
-.chat-automatic-reading { display: inline-grid; justify-items: start; text-align: left; max-width: 100%; vertical-align: top; gap: 6px; }
+.chat-automatic-reading { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
 .chat-automatic-reading small { font: inherit; color: var(--ink-soft); }
 .page--chats .chat-head-wait { font-weight: 600; color: #00A650; }
 .chat-quota { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 22px 0 0; }
