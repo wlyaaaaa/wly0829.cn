@@ -306,7 +306,7 @@
     const more = left ? `<div class="su-foot"><button class="more su-pill" type="button" data-more-changes${busy ? ' disabled aria-busy="true"' : ''}>${busy ? U.busyHtml() : pill(pending && groupFailed.changes ? '重试下一页' : left > 25 ? `再看 25 条（还有 ${left} 条）` : `再看剩下 ${left} 条`)}</button></div>` : '';
     const sub = `<p class="su-sub">${valid(started) ? `从 ${esc(stamp(started))} 起记 · ` : ''}只记新加、删掉、启用、停用，时刻是发现的时候。</p>`;
     U.html(box, sub + (items.length ? `<div class="su-changes">${rows}${left ? '' : start}</div>${more}`
-      : `<div class="su-changes">${start}</div>${say(valid(started) ? '开始记以后还没发现变化。' : d.total === 0 && !d.next && d.q !== 'unknown' ? '没有变化记录。' : s ? missing('changes') : WAIT)}`));
+      : `<div class="su-changes">${start}</div>${say(valid(started) ? '开始记以后还没发现变化。' : d.total === 0 && !d.next && d.q !== 'unknown' ? '没有变化记录。' : missing('changes'))}`));
   }
   $('changes-box').addEventListener('click', e => {
     if (!e.target.closest('[data-more-changes]')) return;
@@ -358,7 +358,6 @@
         delete groupFailed[key];
       } else data[key] = packet;
       paint();
-      if (key === 'summary') readNear('changes', $('changes'));
       if (key === 'summary') { for (const [k] of GROUPS) if (groupEls[k]) fill(k); }
       else fill(key);
     },
@@ -368,12 +367,12 @@
         bar?.set(s); L.offline(s.offline);
         U.list($('notices'), s.offline ? [{ key: 'offline', cls: 'notice glass', html: `<span class="lamp" aria-hidden="true"></span><span>${esc(sp(s.text))}</span>` }] : []);
         paint();
-        if (['none', 'gone'].includes(s.phase)) readNear('changes', $('changes'));
       } else if (s.offline) paint();
       else if (key === 'changes') { paintChanges(); fill(key); U.blockNote($('changes-body'), s); }
       else { paintList(key); fill(key); }
     },
   });
   watch('summary');
+  readNear('changes', $('changes'));
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

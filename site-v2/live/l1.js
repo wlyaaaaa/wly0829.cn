@@ -1327,6 +1327,7 @@
       ? (timed(traffic.to) ? `上次截至 ${recordStamp(traffic.to)}` : `随站读数 ${recordStamp(blockAt(traffic)) || recordStamp(at)}`)
       : traffic?.to && `${offline || oldReading(traffic) ? '上次截至' : '截至'} ${recordStamp(traffic.to)}`;
     const trafficHour = timed(traffic?.to) && day(traffic.to) !== day(Date.parse(traffic.to) - 3600000) ? '近一小时（含昨晚）' : '近一小时';
+    const trafficNotes = [...new Set([traffic?.note, traffic?.q === 'partial' && traffic.gap].filter(Boolean))];
     const memorySpec = U.memorySpec?.(d?.hardware?.memory ?? d?.memory?.spec, d?.hardware?.source_at);   // 频率、时序、同步：回包里有才写（M654）
     const rows = [
       // CPU、显卡、内存三行和下面几行一样整行能点：名字后带“ ›”，读数整块是链接，到电脑页“CPU 和显卡”“内存”那一组（M708）
@@ -1339,7 +1340,7 @@
         ['已用', m.memory], ['总容量', m['memory-total']])), null, '/live/computer/#grp-memory'],
       ['最紧的盘', val(m['disk-free'], x => { const label = x.note || (x.drive ? sp(x.drive).replace(/([A-Za-z]):?\s*(?:盘)?/g, '$1 盘') : x.label === '最紧的盘' ? '' : typeof x.label === 'string' ? x.label.replace(/剩余$/, '') : x.label) || ''; const growth = diskGrowth(x); return `<span class="disk-note">${U.fieldHtml(label, { name: '磁盘', kind: viewer })}</span> 还剩 ${U.nowrap(quantity(x, 'value', U.gb))}${diskTime ? `<small>${sampleNote(diskTime)}</small>` : ''}${growth ? `<small>${U.nowrap(growth)}</small>` : ''}`; }), diskFree, diskHref],
       ['近 7 天占空间涨得最多', growthReading, false, '/live/storage/#category-growth'],
-      ['海外流量', traffic ? trafficReading + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`${trafficHour} ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + (traffic.q === 'partial' && traffic.gap ? `<small>${U.fieldHtml(traffic.gap, { name: '流量说明', kind: viewer })}</small>` : '') : null, false, '/live/traffic/'],
+      ['海外流量', traffic ? trafficReading + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`${trafficHour} ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + trafficNotes.map(note => `<small>${U.fieldHtml(note, { name: '流量说明', kind: viewer })}</small>`).join('') : null, false, '/live/traffic/'],
       ['设备', devices.filter(x => x.id !== 'main').map(x => {
         if (x.id === 'phone') {
           const text = phone || '手机连接线路未记录';
@@ -1397,6 +1398,7 @@
   }
   // —— 手机：每样数自己的时刻；连不上时保留上一次，缺数不补零 ——
   let phoneGapSkip = [];   // renderPhone 定：这几块的统计说明已挪到别处或不该接在卡头下，卡头下那句读数说明（renderCards 末尾）不再写
+  const phoneScopeNote = m => m.lower_bound && /^(screen_on|unlocks|traffic_today(?:_mobile)?)$/.test(m.id) && m.note;
   function renderPhone(d) {
     const p = parts.phone, unknown = !d || d.state === 'unknown';
     const offline = d?.state === 'offline' || d?.offline === true, metrics = d?.metrics || [];
@@ -1442,7 +1444,7 @@
     // 亮屏没读到时它跟“亮屏统计这一轮没读到”两句打架；离线时亮屏、解锁自己的统计覆盖说明跟着那两个数挪到下面“今天亮屏”那行，写在“截至”上面（M1804、M1805）。
     // 在线读到亮屏时照旧挂在大字下面
     phoneGapSkip = big ? [] : [d, ...(offline ? [m.screen_on, m.unlocks] : [])];
-    const usageGaps = offline ? [...new Set([m.screen_on, m.unlocks].filter(x => x?.q === 'partial' && x.gap).map(x => x.gap))] : [];
+    const usageGaps = offline ? [...new Set([m.screen_on, m.unlocks].filter(Boolean).flatMap(x => [phoneScopeNote(x), x.q === 'partial' && x.gap]).filter(Boolean))] : [];
     const bigAside = big ? join([value('unlocks') != null && unlocks, typeof model === 'string' && model.trim()]) : '';
     const bigLine = big ? `<span class="b6-big phone-big"><strong><span class="phone-big__label">${esc(screenLabel)}</span> <span class="phone-big__value">${esc(duration).replace(/\d+(?:\.\d+)?/g, '<em>$&</em>').replace(/^至少\s*/, '<small>至少</small> ')}</span></strong>${bigAside ? `<span class="b6-big__aside">${textPhrases(bigAside.split(' · '))}</span>` : ''}</span>` : '';
     // 整句卡头（改版前的样子）：亮屏没读到时照它画；读到了也拿它的字给顶栏“问情况”，复制出去的跟改版前一字不差（含截至、上次时刻和缺数原因）
@@ -1650,7 +1652,7 @@
     renderRest(d);
     paintBatchCards(d);
     paintTaskCard();
-    for (const id of HOME_IDS) { if (['needs', 'automation', 'backups'].includes(id)) continue; const warming = cardWarming(id, d[id]); cards[id].classList.toggle('card--warming', warming); if (warming && !parts[id].batch) paintHTML(parts[id].head, U.head(U.waitWord, { href: href(id) })); const gaps = [...new Set(statContainers(d[id]).filter(x => x.q === 'partial' && x.gap && !(id === 'computer' && (x === d[id].traffic || x === d[id].storage_growth_top)) && !(id === 'phone' && phoneGapSkip.includes(x))).map(x => x.gap))]; const shown = (parts[id].head?.textContent || '') + (parts[id].note?.textContent || ''); const unique = gaps.filter(g => !shown.includes(sp(g))); parts[id].gap.hidden = warming || !unique.length || ['chats','ledger','backups'].includes(id); paintHTML(parts[id].gap, unique.map(g => U.fieldHtml(g, { name: '读数说明', kind: viewer })).join(' · ')); if (!parts[id].batch && id !== 'projects' && !hasCardData(id, d[id])) emptyCard(id, d[id]); else cards[id].classList.remove('card--empty'); if (!parts[id].batch) paintStatus(id, d[id]); }
+    for (const id of HOME_IDS) { if (['needs', 'automation', 'backups'].includes(id)) continue; const warming = cardWarming(id, d[id]); cards[id].classList.toggle('card--warming', warming); if (warming && !parts[id].batch) paintHTML(parts[id].head, U.head(U.waitWord, { href: href(id) })); const gaps = [...new Set(statContainers(d[id]).filter(x => !(id === 'computer' && (x === d[id].traffic || x === d[id].storage_growth_top)) && !(id === 'phone' && phoneGapSkip.includes(x))).flatMap(x => [id === 'phone' && phoneScopeNote(x), x.q === 'partial' && x.gap]).filter(Boolean))]; const shown = (parts[id].head?.textContent || '') + (parts[id].note?.textContent || ''); const unique = gaps.filter(g => !shown.includes(sp(g))); parts[id].gap.hidden = warming || !unique.length || ['chats','ledger','backups'].includes(id); paintHTML(parts[id].gap, unique.map(g => U.fieldHtml(g, { name: '读数说明', kind: viewer })).join(' · ')); if (!parts[id].batch && id !== 'projects' && !hasCardData(id, d[id])) emptyCard(id, d[id]); else cards[id].classList.remove('card--empty'); if (!parts[id].batch) paintStatus(id, d[id]); }
   }
   function renderHomeNeeds(d) {
     const needs = d.needs, focus = noticeFocus(d, viewer), card = cards.needs;
