@@ -53,7 +53,7 @@
     // 共用列表按编号就地更新。回包里的文字变了，也保留当时打开的那一项。
     const openDetail = (html, label) => opened.get(h.key)?.has(label) ? html.replace('<details ', '<details open ') : html;
     const disclosures = h.detail || h.more ? `<div class="chat-helper-disclosures">${openDetail(h.detail, '帮手原名')}${openDetail(h.more, '帮手详情')}</div>` : '';
-    return { key: h.key, cls: `route-row${h.running ? ' is-now' : ''}`, html: `${h.lamp}${R.ico('doc', 'route-row__ico')}<div class="route-row__main"><p class="route-row__line">${h.state ? `<b class="route-word">${helperUnits(esc(h.state))}</b>` : ''}<span class="route-row__name">${name}</span></p><p class="route-row__sub">${meta}</p>${disclosures}</div><div class="route-row__acts">${h.canOpen ? actions(d) : ''}</div>` };
+    return { key: h.key, cls: `route-row${h.running ? ' is-now' : ''}`, html: `${h.lamp}${R.ico('doc', 'route-row__ico')}<div class="chat-helper-line"><div class="route-row__main"><p class="route-row__line">${h.state ? `<b class="route-word">${helperUnits(esc(h.state))}</b>` : ''}<span class="route-row__name">${name}</span></p><p class="route-row__sub">${meta}</p>${disclosures}</div><div class="route-row__acts">${h.canOpen ? actions(d) : ''}</div></div>` };
   }
 
   const logBox = $('log-box'), helpersBox = $('helpers-box');
@@ -65,6 +65,7 @@
     const cut = Math.max(0, log.bottom + gap - helpersBox.getBoundingClientRect().top);
     columns.style.setProperty('--chat-log-track', `${log.width + gap}px`);
     columns.style.setProperty('--chat-log-cut', `${cut}px`);
+    helpersBox.toggleAttribute('data-log-overlap', cut > 0);
   }
   // 过程记录或思考摘要变高时当帧重排，滚动本身不必重算。
   const chatLayout = new ResizeObserver(fitHelperRows);
