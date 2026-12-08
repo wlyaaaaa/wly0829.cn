@@ -237,7 +237,7 @@ gh workflow enable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
 
 正式站未配对的浏览器在实况首页读 `home`、电脑页读 `computer`、计划任务页读 `tasks?scope=scheduled` 时尝试直读上海 OSS；这三页的共用页眉也可直读 `home?view=header`。其余读口、配对设备、手动操作和翻页游标沿用原路。后台默认关闭，开关是无缓存 `live/v1/visitor-content/index.json` 顶层的布尔值 `direct_read`。首次打开先按原顺序走原路，同时查目录；关着时，每次打开页面只多读这一次目录，之后继续走原路。确认开着后，后续读口如果 1.25 秒还没确认直读结果，就并发走原路，先有可用结果的先用。首次目录和正文后的最后一次目录都必须为 `true`，确认之前不交正文。目录或正文缺失、过期、权限或代号变化时直接回原路。同一代同一文件续发可以继续使用，卡上仍显示原采样时刻。启停由后台改 `live_upload_oss.visitor_direct_read`，通过原有 `control <配置> refresh-direct` 写回并复核同一目录，不重发网页。
 
-「等你的事」与「AI 对话」的未配对访客打开时先读各自的 `groups/v1/items.state.json`、`groups/v1/chats.state.json`。状态给出仍获准的代号、到期时刻、页眉和对话页首页读数的旧成品地址。每 10 秒只查小状态。不变时保留原采样和准备时刻，仅续状态。取新正文前后核对状态，确认仍指同代、同规则的正文才交给页面。两页的默认读口在这条路上不读取整份访客目录或关机元数据。状态缺失、过期或被撤下时沿原路，翻页、项目筛选、详情和操作继续走原路。冷开时关闭的组多一次小状态请求，确认关闭后按原节奏读取，本页重开时重新发现开关。组开关独立于 `direct_read`。后台改 `live_upload_oss.visitor_direct_groups` 后用 `control <配置> refresh-direct` 接续原开关流程。
+「等你的事」与「AI 对话」的未配对访客打开时先读各自的 `groups/v1/items.state.json`、`groups/v1/chats.state.json`。状态给出仍获准的代号、到期时刻、页眉和对话页首页读数的旧成品地址。每 10 秒只查小状态。不变时保留原采样和准备时刻，仅续状态。取新正文前后核对状态，确认仍指同代、同规则的正文才交给页面。两页的默认读口在这条路上不读取整份访客目录或关机元数据。状态缺失、过期或被撤下时沿原路。状态明确报 Windows 正常关机时，网页立即走原关机显示与离线备份。翻页、项目筛选、详情和操作继续走原路。冷开时关闭的组多一次小状态请求。已经读到过组状态的页面在临时撤回或关机之后会按原节奏重新检查，连接恢复后接着直读。组开关独立于 `direct_read`。后台改 `live_upload_oss.visitor_direct_groups` 后用 `control <配置> refresh-direct` 接续原开关流程。
 
 发前量数用独立的匿名无头 Chrome。在导航前用 Playwright 注入 `context.add_init_script("window.__visitorDirectQA = { enabled: true, trace: [] };")` 强制打开前述三页的 `direct_read`，`enabled: false` 强制只走原路；测试正常开关时省略 `enabled`，只留 `trace: []`。用本机候选静态文件回应正式站来源的请求，实况读口仍访问公网，避免本机预览来源看不到 OSS 响应的 `Date`。`trace` 记录这三页的直读候选读口实际选的路、代号和回包时刻。这个入口只供浏览器测试，普通访问没有开关；强制开不用于测撤回。
 
