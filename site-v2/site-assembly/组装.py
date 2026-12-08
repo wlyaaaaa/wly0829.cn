@@ -932,13 +932,13 @@ def build_trust_modal():
 def snapshot_images(log=True, visibility=None):
     """只从公开项目、公开成品和对应远端跟踪分支取图；未推的本机图不进入成品。"""
     read = lambda path: json.loads(path.read_text(encoding='utf-8-sig'))
-    assets, inputs, editor = {}, set(), None
+    assets, editor = {}, None
     try:
         repos, dashboard = map(read, SNAPSHOT_REGISTRIES)
         public = set((project_visibility() if visibility is None else visibility)['public'])
     except (OSError, ValueError, KeyError):
         if log: print('实况成品预览图：项目登记读不到，沿用原地址', flush=True)
-        return assets, inputs, editor
+        return assets, editor
     for entry in repos['entries']:
         repo, root = entry['repo'], Path(entry['path'])
         if entry['visibility'] != 'PUBLIC' or repo.lower() not in public:
@@ -972,7 +972,6 @@ def snapshot_images(log=True, visibility=None):
                     continue
                 if repo.lower() == 'wlyaaaaa/typora-theme-pack' and item.get('title') == 'Typora 里的实际效果':
                     editor = href
-                    inputs.add(path)
                 try:
                     data = file.read_bytes()
                     public_data = subprocess.check_output(['git', 'show', f'refs/remotes/origin/{branch}:{relative}'],
@@ -980,24 +979,24 @@ def snapshot_images(log=True, visibility=None):
                 except (OSError, subprocess.CalledProcessError):
                     continue
                 if data == public_data:
-                    inputs.update((path, file))
                     name = hashlib.sha256(href.encode()).hexdigest() + suffix
                     assets[href] = (f'/live/project/snapshot-images/{name}', public_data)
-    return assets, inputs, editor
-
-
-def external_inputs():
-    """按整份文件核对的仓库外源码、快照登记和实际用到的预览图输入。"""
-    fixed = (CONNECT_VIEWS, *SNAPSHOT_REGISTRIES)
-    return [path for path in fixed if path.is_file()] + sorted(snapshot_images(log=False)[1])
+    return assets, editor
 
 
 def external_values():
     return {'@assembly/connect-fixed': connect_fixed(), '@assembly/website-projects': project_visibility()}
 
 
-def external_fingerprints(values=None):
+def external_fingerprints(values=None, previews=None, *, keys=None):
     values = external_values() if values is None else values
+    if keys is None or '@assembly/snapshot-images' in keys:
+        images, editor = previews if previews is not None else snapshot_images(
+            log=False, visibility=values['@assembly/website-projects'])
+        values = {**values, '@assembly/snapshot-images': {
+            'images': {href: (name, hashlib.sha256(data).hexdigest()) for href, (name, data) in images.items()},
+            'editor': editor,
+        }}
     return {name: hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
                                            separators=(',', ':')).encode('utf-8')).hexdigest()
             for name, value in values.items()}
@@ -1776,11 +1775,10 @@ def run_assembly(args):
         if SITE.exists():
             shutil.rmtree(SITE)
         values = external_values()
-        external = external_fingerprints(values)
         visibility = values['@assembly/website-projects']
-        previews, preview_inputs, editor = step(snapshot_images, True, visibility)
-        inputs = [*source_files(), *rule_inputs(), HERE.parents[1] / 'app/computer-access-model.js',
-                  CONNECT_VIEWS, *SNAPSHOT_REGISTRIES, *preview_inputs]
+        previews, editor = step(snapshot_images, True, visibility)
+        external = external_fingerprints(values, (previews, editor))
+        inputs = [*source_files(), *rule_inputs(), HERE.parents[1] / 'app/computer-access-model.js', CONNECT_VIEWS]
         dependencies = '|'.join(version(name) for name in ('Pillow', 'fonttools', 'brotli', 'beautifulsoup4', 'markdown', 'markdown-it-py', 'mistune', 'Pygments'))
         key = hashlib.sha256((step(input_key, inputs) + ''.join(external.values()) + dependencies).encode()).hexdigest()
         signed = signed_rule_pages()
