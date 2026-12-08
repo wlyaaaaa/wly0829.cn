@@ -1859,8 +1859,10 @@
       const minute = (Date.UTC(m[1] ? +m[1] : base.getUTCFullYear(), m[2] ? m[2] - 1 : base.getUTCMonth(), m[3] ? +m[3] : base.getUTCDate(), +m[4], +m[5]) - 8 * 3600000) / 60000;
       return minute >= snapshotMinute - 2;
     };
-    const current = new Set((gray || []).filter(g => atSnapshot(U.fieldText(g?.reason, viewer))).map(g => sp(U.fieldText(g?.name, viewer)).trim()));
-    const lacking = hasReadingGroups && Array.isArray(data?.missing_readings) ? [...new Set(data.missing_readings.map(g => sp(U.fieldText(g?.name ?? g, viewer)).trim()).filter(name => name && !(temperatureFresh && name === 'CPU 温度') && !current.has(name)))] : [];
+    // 手机连不上是总原因，卡头已经写了“电脑连不上手机 · 几点起”，各行自己标了截至：不再一组组列待补读数（M1841）
+    const phoneAway = id === 'phone' && (data?.state === 'offline' || data?.presence?.state === 'offline');
+    const current = new Set((gray || []).filter(g => phoneAway || atSnapshot(U.fieldText(g?.reason, viewer))).map(g => sp(U.fieldText(g?.name, viewer)).trim()));
+    const lacking = hasReadingGroups && !phoneAway && Array.isArray(data?.missing_readings) ? [...new Set(data.missing_readings.map(g => sp(U.fieldText(g?.name ?? g, viewer)).trim()).filter(name => name && !(temperatureFresh && name === 'CPU 温度') && !current.has(name)))] : [];
     const stutterMissing = id === 'computer' && lacking.includes('卡顿');
     const stutterNote = stutterMissing ? stutterGapNote(data) : [];
     if (stutterMissing) lacking.splice(lacking.indexOf('卡顿'), 1);
@@ -1991,7 +1993,7 @@
       return false;
     };
     const note = typeof chatGap === 'string' ? [chatGap, ...statusParts.filter(text => state.note && /项要处理$|^AI 在修/.test(sp(text))), !chatGap && cutoff]
-      : [...lackNote, ...stutterNote, ...statusParts.filter(text => !redundantCutoff(text) && !((lackNote.length || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text) && !atSnapshot(text)), grayNote, alreadyDated(cutoff) ? '' : cutoffText];
+      : [...lackNote, ...stutterNote, ...statusParts.filter(text => !redundantCutoff(text) && !((lackNote.length || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text) && !atSnapshot(text) && !(phoneAway && /最近一次记录于/.test(plain(text)))), grayNote, alreadyDated(cutoff) ? '' : cutoffText];
     p.status.dataset.missingGroups = lackNote.length || stutterNote.length ? 'yes' : '';
     const statusHtml = wrapPhrases(note.filter(text => text && !(id === 'needs' && !cards.needs.classList.contains('card--empty') &&
       recordStamp(blockAt(data), data?.at_precision) && /^最近一次记录于/.test(plain(text)))).map((text, i, phrases) => ({
