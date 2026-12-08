@@ -223,30 +223,6 @@
     same: '与线上是同一版', older: '<span class="site-no-break">早于线上那版</span>，没有待发的新组装',
     newer: '比线上版新，有一次本地组装待发布', diverged: '本地和线上来自不同分支',
   };
-  let publicComparison;
-  function readBuildRelation(host, source) {
-    const local = source.local_build, online = source.published?.source_commit;
-    const slot = host.querySelector('[data-site-build-relation]');
-    if (!slot || local?.relation || !local?.source_commit || !online) return;
-    const key = slot.dataset.siteBuildRelation = local.source_commit + ':' + online;
-    if (publicComparison?.key !== key) {
-      const base = location.protocol === 'https:' ? 'https://live.wly0829.cn/computer-access/live/v1/' : '/__live/';
-      const result = fetch(base + 'projects/' + ID, {
-        credentials: 'omit', headers: base === '/__live/' ? { 'X-Wly-View': 'public' } : {},
-      })
-        .then(response => response.ok ? response.json() : null).then(packet => {
-          const status = packet?.viewer?.kind === 'public' && packet.data?.website_status;
-          if (status?.local_build?.source_commit === local.source_commit && status.published?.source_commit === online &&
-              Object.hasOwn(relationLabel, status.local_build.relation))
-            return relationLabel[status.local_build.relation];
-          return '';
-        }).catch(() => '');
-      publicComparison = { key, result };
-    }
-    publicComparison.result.then(text => {
-      if (text && slot.isConnected && slot.dataset.siteBuildRelation === key) slot.innerHTML = ' · ' + text;
-    });
-  }
   function probeRow(name, tone, status, detail = '', detailClass = '') {
     return `<li class="site-probe" data-result="${tone}"><i aria-hidden="true"></i><b>${esc(name)}</b><div><span>${esc(status)}</span>${detail ? `<small class="${detailClass}">${detail}</small>` : ''}</div></li>`;
   }
@@ -314,7 +290,7 @@
       <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || missingReading())}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
         ${edgeRelease(edge, publishedAt, attemptParts, state ? 'warn' : publishedAt ? 'ok' : 'missing')}
         ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · <span class="site-readback">${esc(readback)}</span>` : ''}</p>` : ''}
-        <p>本地最近一次组装：${[esc(when(localAt)), Object.hasOwn(relationLabel, local.relation) && relationLabel[local.relation]].filter(Boolean).join(' · ') || esc(missingReading())}<span data-site-build-relation></span></p>
+        <p>本地最近一次组装：${[esc(when(localAt)), Object.hasOwn(relationLabel, local.relation) && relationLabel[local.relation]].filter(Boolean).join(' · ') || esc(missingReading())}</p>
         <p>${link(rules, '网站上的规则正文是哪一版 · AI 百工谱', 'site-go')}</p>
         ${link(release, '网站发布回执 · 自动任务', 'site-go')}${agoCut(releaseCut)}</section></div>`;
   }
@@ -470,7 +446,6 @@
     const place = (host, content) => { if (content.parentNode !== host) host.append(content); };
     const status = add('website-status', '');
     U.html(status.viz, statusCard(m, source, data.automatic_results, viewer), false);
-    if (viewer === 'owner') readBuildRelation(status.viz, source);
     visitsCard(add('visits', '有没有人来看', 'people'), m, data, viewer, openingReadings);
     if (viewer === 'owner') place(add('website-visitors', '').viz, documents.el);
     U.html(add('scale', '网站有多大', 'layers').viz, sizeCard(m, source), false);
