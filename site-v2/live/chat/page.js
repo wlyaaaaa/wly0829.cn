@@ -50,7 +50,7 @@
     if (h.warming) return { key: h.key, cls: 'route-row route-row--empty', html: '<p class="route-row__line">正在准备</p>' };
     const { helperUnits } = U.chatFields, name = helperUnits(h.head);
     const meta = viewer === 'owner'
-      ? h.meta.split(' · ').map((part, i, parts) => `<span class="chat-helper-meta">${helperUnits(esc(part))}${i + 1 < parts.length ? ' ·' : ''}</span>`).join(' ')
+      ? h.meta.split(' · ').map((part, i) => `<span class="chat-helper-meta">${i ? '<span class="chat-helper-dot" aria-hidden="true">· </span>' : ''}${helperUnits(esc(part))}</span>`).join(' ')
       : helperUnits(U.fieldHtml(h.meta, { name: '对话内容', kind: viewer }));
     // 共用列表按编号就地更新。回包里的文字变了，也保留当时打开的那一项。
     const openDetail = (html, label) => opened.get(h.key)?.has(label) ? html.replace('<details ', '<details open ') : html;
@@ -191,10 +191,19 @@
   const turnPager = window.LiveChatView.turnPager(`chats/${encodeURIComponent(id)}`, redrawLog);
   let readEarlier = false;
   const logMore = key => `<button type="button" class="route-clip__more" data-clip-for="${key}" aria-controls="${key}" hidden>展开</button>`;
+  function repeatsReply(summary, reply) {
+    const words = html => flatWords(html).replace(/[\p{P}\s]/gu, '');
+    const work = words(summary), returned = words(reply);
+    if (!work || !returned) return false;
+    if (work === returned) return true;
+    const pairs = [...work.matchAll(/(?=(..))/gu)];
+    return pairs.length > 0 && pairs.filter(([, pair]) => returned.includes(pair)).length >= pairs.length * 0.7;
+  }
   function roundWork(round, open) {
     const helpers = round.helpers.map(V.roundHelper);
     // 没有正式摘要就用这一轮最后一句进展；页上已经摆着的那句不再摆一遍（M1053）
-    const summary = round.summary || round.progress.filter(html => !pageWords.has(flatWords(html))).at(-1) || '';
+    let summary = round.summary || round.progress.filter(html => !pageWords.has(flatWords(html))).at(-1) || '';
+    if (summary && round.reply && repeatsReply(summary, round.reply)) summary = '';
     if (!helpers.length) return [summary || (round.knownEmpty ? '' : esc(detailGap('helpers'))), ''];
     const { counts } = R.tally(helpers, h => h.state || 'unknown', []);
     const results = [...counts].sort(([a], [b]) => Number(b === 'done') - Number(a === 'done'))
