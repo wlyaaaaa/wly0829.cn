@@ -407,6 +407,7 @@
       gapNotes?.replaceChildren();
       cursor = null;
       if (!data || !W || !H) { axis.innerHTML = ''; return; }
+      const noteIntervals = [];
       drawnMode = modeAt(data.t1);
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('width', W);
@@ -503,6 +504,10 @@
             else label.remove();
           }
           // SVG 整体对读屏隐藏，图下的说明始终可读。
+          if (opts.onGapNotes && !off && reason && Number.isFinite(from) && Number.isFinite(to)) {
+            noteIntervals.push([from, to, reason]);
+            continue;
+          }
           const note = document.createElement('p');
           note.className = 'chart__gap-note';
           note.style.cssText = fits ? 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'
@@ -513,6 +518,7 @@
           gapNotes.append(note);
         }
       }
+      opts.onGapNotes?.(noteIntervals);
       // 只画平均线（不画高低带）时，纵轴按画出来的线定，不按某一分钟的尖峰定（不然线只占下半截、上面空着）
       // 自动批次轴保留原始峰值，分桶平均后纵轴也要盖住真实批数。
       if (!band && !(unit === '批' && view.ceil == null)) {
@@ -815,6 +821,7 @@
       svg.replaceChildren();
       axis.innerHTML = '';
       gapNotes?.replaceChildren();
+      opts.onGapNotes?.([]);
       flag.hidden = true;
       cursor = null;
       const U = window.LiveUI, W = window.LiveWait, off = U?.offline?.();
