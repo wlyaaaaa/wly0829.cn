@@ -259,7 +259,7 @@
       : entries.some(([, r]) => r.success === false) ? '有入口这次没通过检查' : '最近一次入口检查';
     const probes = entries.map(([label, r]) => probeRow(label, r.success === true ? 'ok' : r.success === false ? 'warn' : 'unset',
       r.success === true ? '能打开' : r.success === false ? '检查未通过' : missingReading(),
-      `近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}${r.unknown_24h > 0 ? ` · 另有 ${fmt(r.unknown_24h, '次')}未判定` : ''}`,
+      `近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}${r.unknown_24h > 0 ? ` · 另有 ${fmt(r.unknown_24h, '次')}没测成` : ''}`,
       r.failure_24h > 0 ? 'site-warn' : '')).join('');
     const expiry = [['wly0829.cn', '证书'], ['live.wly0829.cn', '证书'], ['mcp.wly0829.cn', '证书'], ['wly0829.cn', '域名']].map(([host, label]) => {
       const row = expirations.find(r => r.host === host && (r.kind === 'domain') === (label === '域名')) || {};
@@ -285,7 +285,7 @@
     if (commit === published.source_commit && readback) attemptParts.push(`<span class="site-readback">${esc(readback)}</span>`);
     return `<div class="site-halves">
       <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul>${viewer === 'owner' ? externalReadings(results) : ''}<ul class="site-expiries">${expiry}</ul>
-        <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截至 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截至 ${esc(when(latest(expirations)))}` : ''}</p>
+        <p class="site-cut">本机经公网路径检查${entries.some(([, r]) => r.unknown_24h > 0) ? '，没测成的是家里连 GitHub 时断了' : ''}${latest(reachability) ? ` · 入口截至 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截至 ${esc(when(latest(expirations)))}` : ''}</p>
         ${link(inspect, '巡检记录 · 自动任务', 'site-go')}</section>
       <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || missingReading())}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
         ${edgeRelease(edge, publishedAt, attemptParts, state ? 'warn' : publishedAt ? 'ok' : 'missing')}
