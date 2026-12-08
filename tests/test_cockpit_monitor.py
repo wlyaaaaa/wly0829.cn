@@ -29,7 +29,7 @@ class MonitorClassification(unittest.TestCase):
         self.assertEqual(monitor.verdict(rows)[0], 'unknown')
         rows[2]['seconds'] = 1
         rows[0].update(http=200, seconds=40)
-        self.assertEqual(monitor.verdict(rows)[0], 'unknown')
+        self.assertEqual(monitor.verdict(rows)[0], 'success')
 
     def test_response_failure_and_stale_data_stay_distinct(self):
         rows = self.rows()

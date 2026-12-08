@@ -152,7 +152,7 @@ def verdict(rows):
     if any(row.get('link_state', 'online') != 'online' for row in rows):
         return 'unknown', '云端副本可读，但电脑回源连接不可用', 2
     if any(row.get('request_seconds', row['seconds']) >= 8 for row in rows):
-        return 'unknown', '页面和接口可读但本机访问慢，未判为网站故障', 2
+        return 'success', '页面和接口可读，这次从本机打开慢', 0
     return 'success', '驾驶舱页面和主接口可读，图片不在巡检范围', 0
 
 
@@ -166,6 +166,9 @@ if __name__ == '__main__':
         rows = list(pool.map(lambda item: probe(item, legacy=legacy), urls.items()))
     state, note, code = verdict(rows)
     receipt = {'schema': 'wly.cockpit-monitor.v1', 'state': state, 'note': note, 'observed_at_beijing': datetime.now(timezone(timedelta(hours=8))).isoformat(), 'probes': rows, 'download_bytes': sum(row['bytes'] for row in rows)}
+    try: previous = json.loads(args.output.read_text(encoding='utf-8-sig')).get('last_success_at')
+    except (OSError, ValueError, AttributeError): previous = None
+    receipt['last_success_at'] = receipt['observed_at_beijing'] if state == 'success' else previous
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_suffix('.tmp')
     temporary.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n', encoding='utf8')
