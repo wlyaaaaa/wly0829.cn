@@ -787,8 +787,9 @@
     if (key === 'network') return networkDetails();
     if (key === 'usage' && idleToday()) return '';
     const notes = groupMetrics(key).filter(m => m.note && !noNetworkCoverage(m.id)), all = Object.keys(names).flatMap(groupMetrics);
-    return detailBody(key) + (notes.length ? `<dl class="phone-details">${notes.map(m =>
+    const body = detailBody(key) + (notes.length ? `<dl class="phone-details">${notes.map(m =>
       `<div><dt>${fh(metricLabel(m, key), names[key], 'label')}</dt><dd>${readHtml(m.id, metricLabel(m, key))}${all.find(x => x.note === m.note) === m ? `<small class="phone-reading-note">${fh(m.note && typeof m.note === 'object' ? m.note : humanText(m.note), `${metricLabel(m, key)}说明`)}</small>` : ''}</dd></div>`).join('')}</dl>` : '');
+    return key === 'usage' ? `<div class="phone-unlock">${body}</div>` : body;
   }
   const networkPrivate = m => viewer === 'public' && (marked(m) ? m : marked(m?.value) ? m.value : null);
   const networkRow = (label, value) => `<div><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
@@ -864,9 +865,9 @@
     if (key === 'usage') return idleToday() ? '' : `<dl class="phone-details">
       ${detail('第一次拿起', d?.first_pickup ? stampValue(d.first_pickup) : null)}
       ${detail('最后一次放下', d?.last_putdown ? stampValue(d.last_putdown) : d && !pcOffline() ? '等待放下手机的记录' : null)}</dl>
-      ${Array.isArray(d?.first_after_unlock) && !d.first_after_unlock.length ? '' : `<h3 class="use-two__k">解锁后最先打开</h3>${markNote('解锁后应用', d?.first_after_unlock?.map(a => a.name ?? a))}
+      ${Array.isArray(d?.first_after_unlock) && !d.first_after_unlock.length ? '' : `<section><h3 class="use-two__k">解锁后最先打开</h3>${markNote('解锁后应用', d?.first_after_unlock?.map(a => a.name ?? a))}
       ${d?.first_after_unlock == null ? paragraph(null) : shortList(d.first_after_unlock, a =>
-        `<p class="use-note">${listName(a)}${a.count == null ? pcOffline() ? '' : ` · ${U.collectionText('次数', a)}` : ` · ${formattedHtml(a.count, lowerText(a, 'count', `${sp(a.count)} 次`), '打开次数')}`}</p>`)}`}`;
+        `<p class="use-note">${listName(a)}${a.count == null ? pcOffline() ? '' : ` · ${U.collectionText('次数', a)}` : ` · ${formattedHtml(a.count, lowerText(a, 'count', `${sp(a.count)} 次`), '打开次数')}`}</p>`)}</section>`}`;
     if (key === 'collect') {
       const gaps = d?.gaps == null ? `<li>${paragraph(null)}</li>` : shortList([...d.gaps].sort((a, b) => Date.parse(b.from) - Date.parse(a.from)), (g, i) => `<li class="row">
         <div class="row__text">${g.text === phone?.why ? '' : `<p class="row__main">${fh(pcOffline() && waitingGap(g) ? ARCHIVED_PENDING : g.text, '手机空档')}</p>`}
@@ -910,8 +911,9 @@
       return rows.length ? changeRows(rows, true) : paragraph(partial90 ? `这段记录里没有${word}` : `近 90 天没有${word}`);
     };
     const section = (title, body) => `<section><h3 class="use-two__k">${title}</h3>${body}</section>`;
-    const changes = section('更新 · 近 7 天', updated == null ? paragraph(done ? pendingRead() : U.waitWord) : updated.length ? changeRows(updated) : paragraph('近 7 天没有更新'))
-      + `<div class="phone-changes__side">${partial90 ? paragraph(`装卸记录从 ${from90} 起才有，近 90 天里 ${U.date(c90.window.from)} 到 ${from90} 没有记录`) : ''}${section('新装 · 近 90 天', recent('added', '新装'))}${section('卸载 · 近 90 天', recent('removed', '卸载'))}</div>`;
+    const coverage = partial90 ? paragraph(`装卸记录从 ${from90} 起才有，近 90 天里 ${U.date(c90.window.from)} 到 ${from90} 没有记录`) : '';
+    const changes = coverage + section('更新 · 近 7 天', updated == null ? paragraph(done ? pendingRead() : U.waitWord) : updated.length ? changeRows(updated) : paragraph('近 7 天没有更新'))
+      + `<div class="phone-changes__side">${section('新装 · 近 90 天', recent('added', '新装'))}${section('卸载 · 近 90 天', recent('removed', '卸载'))}</div>`;
     return `<h3 class="use-two__k">应用装卸和更新</h3>${markNote('应用变化名称', [...(d?.changes7 || []), ...(items90 || [])].map(a => a.name ?? a))}<div class="phone-changes">${changes}</div>
       <dl class="phone-details">${[['model', '型号'], ['android', 'Android'], ['build', '系统版本']]
         .map(([k, label]) => detail(label, s?.[k])).join('')}${detail('开机多久', s?.uptime_s && typeof s.uptime_s === 'object' ? s.uptime_s : V.dur(s?.uptime_s))}
