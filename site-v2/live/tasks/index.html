@@ -100,7 +100,12 @@
 @media (width < 1920px) {
   .page--tasks .task-compact .lb-cell--time:not(.task-last) > [data-task-state] { word-break: normal; text-wrap: balance; }
 }
-.task-compact .task-last > span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.task-compact .task-last > span:not(.task-missing) { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.task-compact .task-last > [data-task-state]:has(.task-missing) { display: block; }
+.task-compact .task-last > [data-task-state]:has(.task-missing) > .task-state-dot { margin-inline-end: 4px; vertical-align: middle; }
+.task-compact .task-missing { white-space: normal; word-break: keep-all; overflow-wrap: normal; }
+.task-compact .task-missing > .wait__again { display: inline-block; }
+.task-compact .task-last > .task-missing > .wait__again { font-size: 11px; }
 /* 已停用的下次运行只有“停用”，把多余列宽留给完整的上次结果。 */
 .page--tasks:not(.tasks--ai-today) .lb-card[data-key="disabled"] { --lb-row-cols: 10px minmax(0, 1fr) minmax(94px, .42fr) minmax(60px, .42fr) 64px; }
 .page--tasks .lb-card[data-key="disabled"] .task-last > [data-task-state] { white-space: normal; }
