@@ -396,6 +396,8 @@
       realtimeNext = Date.now() + seconds * 1000;
       realtimeTimer = setInterval(() => {
         realtimeNext = Date.now() + seconds * 1000;
+        // 页面藏起来时不读，跟共用计时一样；切回来由共用客户端马上补读一次，之后照这个间隔接着读（M1944）。
+        if (document.hidden) return;
         if (storage && !refreshing && !U.offline?.()) {
           refreshing = true;
           renderDatabase(storage.database); renderTotals(storage);
