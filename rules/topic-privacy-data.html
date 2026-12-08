@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E567" data-rule-page="topic-privacy-data">
+<main class="rules-page" data-rule-release="E568" data-rule-page="topic-privacy-data">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="个人资料与数据处理">个人资料与数据处理</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#个人资料的锁和解锁"><span class="toc-number">01</span><span class="toc-label">个人资料的锁和解锁</span></a></li>
@@ -98,12 +98,12 @@
 <p>确认是私有（<code>gh</code> 现查或推送前检查）、并且有写入授权的仓库，远端默认分支要完整同步应当入库的内容，不因为私密就脱敏或悄悄漏传。只有明文秘密或 SecretRef、能重建的缓存和生成物、活数据库和高频大文件、格式或加密或许可限制，以及本人说只留本地的内容可以不入库，并说明原因；不完整的副本不能叫完整备份，也不等于整盘镜像。</p>
 <p>公开仓库里的私密东西挪到对应的私人配套仓库。</p>
 <h2 id="备份跟着原件走">备份跟着原件走</h2>
-<p><code>backup_source_follow_deletion</code>（约法 L21）：G 盘受管备份跟随各自登记的上游，H 盘受管备份跟随 G 盘，新增、修改、删除都同步，不再“只加不删”。照片、视频、音乐、个人资料，以及以 G 盘为源头的项目和软件文件夹（<code>G:\20_Projects</code>、<code>G:\70_Software</code>）删掉后，在备份里留 30 天后悔期；具体范围以 PCConfig 的登记为准。下游备份里的东西不会自动复活到上游：备份里还有、原件里已经没有的，不往回拷。已授权同步的范围内，卷和源根正常可读、又没有已知的挪位解释时，源里消失的东西按本人删除处理，不逐件追问。卷没接上、被锁、读取失败或备份不完整，都不是“源为空”；先完整读到当前应保留的内容，新增和修改复制核验后才清理目标里的旧副本，失败时保留可恢复的状态。PCConfig 管机器映射、Windows 计划任务配置和恢复路线，各上游项目决定自己应保留什么。只按登记的边界同步，不盲目镜像整盘，不误删独立的原件，不新增后台服务。</p>
+<p><code>backup_source_follow_deletion</code>：G 盘受管备份跟随各自登记的上游，H 盘受管备份跟随 G 盘，新增、修改、删除都同步，不再“只加不删”。照片、视频、音乐、个人资料，以及以 G 盘为源头的项目和软件文件夹（<code>G:\20_Projects</code>、<code>G:\70_Software</code>）删掉后，在备份里留 30 天后悔期；已备份的文档、下载删掉后，只在 G 盘留 30 天；具体范围以 PCConfig 的登记为准。下游备份里的东西不会自动复活到上游：备份里还有、原件里已经没有的，不往回拷。已授权同步的范围内，卷和源根正常可读、又没有已知的挪位解释时，源里消失的东西按本人删除处理，不逐件追问。卷没接上、被锁、读取失败或备份不完整，都不是“源为空”；先完整读到当前应保留的内容，新增和修改复制核验后才清理目标里的旧副本，失败时保留可恢复的状态。PCConfig 管机器映射、Windows 计划任务配置和恢复路线，各上游项目决定自己应保留什么。只按登记的边界同步，不盲目镜像整盘，不误删独立的原件，不新增后台服务。</p>
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E567</dd></div>
-        <div><dt>发布</dt><dd>2026-12-08 19:35 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E568</dd></div>
+        <div><dt>发布</dt><dd>2026-12-08 22:53 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -117,7 +117,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 17,295 字<br>个人资料与数据处理 7,534 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 17,377 字<br>个人资料与数据处理 7,549 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
