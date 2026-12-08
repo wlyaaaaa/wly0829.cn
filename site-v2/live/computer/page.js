@@ -203,7 +203,7 @@
     { key: 'network', group: '网络', name: '网络', pic: '/live/img/grp-network.webp', palette: ['teal', 'pink'],
       figures: [{ key: 'down', label: '下载', line: 'download' }, { key: 'up', label: '上传', line: 'upload' }, { key: 'ping', label: '延迟', line: 'net-ping' }],
       chips: [
-        { key: 'rate', label: '全网速率', lines: [L('download', '下载'), L('upload', '上传')] },
+        { key: 'rate', label: '公网网速', lines: [L('download', '下载'), L('upload', '上传')] },
         { key: 'quality', label: '网络质量', lines: [L('net-ping', '延迟'), L('net-jitter', '抖动')] },
         { key: 'loss', label: '丢包', lines: [L('net-loss', '丢包')] },
         { key: 'tcp', label: 'TCP 连接数', lines: [L('tcp-conn', 'TCP 连接数')], floor: 'auto' },
