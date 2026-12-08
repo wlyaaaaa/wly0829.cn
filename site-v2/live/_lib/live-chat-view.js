@@ -234,6 +234,13 @@
       ? [['session', chat.session_started_at, '对话开始'], ['turn', chat.turn_started_at, '本轮开始']]
       : [['born', chat.born, '本次记录起于']]).filter(([, t]) => validTime(t));
     const logCell = (value, label) => chatCell(value, label, chat, 0, true) || chatCell(value, label, chat);
+    // 没人问、被叫醒的一轮（后台给 woken_by）：写是什么叫醒的（M1926）
+    const WOKEN = { peer: '别的对话来消息', task: '后台任务有结果', hook: '收尾时还差一步，接着做', schedule: '到点自动叫醒' };
+    const wokenWords = w => {
+      const name = visibleText(w?.name), words = visibleText(w?.text);
+      const lead = w?.kind === 'peer' && name ? `${name} 来消息` : WOKEN[w?.kind];
+      return lead ? esc(words ? `${lead}：${words}` : lead) : '';
+    };
     function rounds(pagedTurns) {
       // 没有逐轮字段的旧回包只从实际记下的开始时刻中取轮，不拿最后动静当作派工时间。
       const typed = !!pagedTurns || Array.isArray(chat.turns) && chat.turns.length > 0;
@@ -268,7 +275,7 @@
           !typed && key === 'question' ? 'task_prompt' : key), label);
         const replyAt = r.record.replied_at || r.reply?.at;
         const progress = (Array.isArray(r.record.progress) ? r.record.progress : []).filter(visibleText).map(p => logCell(field(p, r.record, chat, 'progress'), '进展'));
-        return { ...r, question: body('question', '任务原文'), summary: body('summary', '正式摘要'), progress, reply: body('reply', '最新回复'),
+        return { ...r, woken: wokenWords(r.record.woken_by), question: body('question', '任务原文'), summary: body('summary', '正式摘要'), progress, reply: body('reply', '最新回复'),
           title: [Number.isInteger(r.number) && r.number > 0 ? `第 ${r.number} 轮` : r.record.word || '本轮开始', start === '来源没认出' ? '' : start].filter(Boolean).join(' · '),
           replyAt: validTime(replyAt) ? U.time(replyAt) : '' };
       });
@@ -388,7 +395,7 @@
 
     // 正在执行下面那几行：正式摘要、最新回复（没有时写原因）、任务原文。
     // keep：对话页的整页登记（once），跟上面摆过的（页头、最新进展、这一步）或这几行之间一字不差的不再摆；不传时只在这几行里互相比
-    function facts(rawReply, hasReply, missingReply, keep, foldOriginals = false) {
+    function facts(rawReply, hasReply, missingReply, keep) {
       const seen = new Set(), once = keep || (html => { const w = flatWords(html); if (seen.has(w)) return false; if (w) seen.add(w); return true; });
       const facts = [];
       const summary = replyBody(U.chatProgressText(chat.summary, chat, viewer)), reply = replyBody(rawReply);
@@ -398,10 +405,10 @@
       const replyTag = blockTag(['reply', 'latest_reply'], '最新回复');
       if (!replyContent) facts.push(['最新回复', privateSaid(missingReply, chat), false]);
       else if (once(privateSaid(reply, chat))) {
-        facts.push(['最新回复', privateSaid(reply, chat) + replyTag, false, foldOriginals ? '最新回复' : '']);
+        facts.push(['最新回复', privateSaid(reply, chat) + replyTag, 'reply']);
       }
       const prompt = chatCell(chat.task_prompt, '任务原文', chat);
-      if (prompt && once(chatCell(chat.task_prompt, '任务原文', chat, 0, true))) facts.push(['', prompt, false, foldOriginals ? '任务原文' : '']);
+      if (prompt && once(chatCell(chat.task_prompt, '任务原文', chat, 0, true))) facts.push(['', prompt, '', '任务原文']);
       return facts;
     }
     // M930：“对外换了说法”访客版同一处也挂（visitorLabel 给访客只出这一种，“访客看不到”照旧只给本人）

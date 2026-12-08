@@ -101,7 +101,7 @@
   // —— 整页同一段字只摆一次（主控 11-26 10:02：翻译官那场第一屏同一段话出了 4 遍；相邻或上下级两处字一样只显示一次，口径同自动任务一轮页、一件活页）——
   // render 从上往下登记已经摆出来的字：页头（标题、状态、最新进展）→ 现在（这一步、正式摘要、最新回复、任务原文）→ 思考摘要 → 过程记录里摘要、回复两行的原文。
   // 后面一字不差的就不再摆，留上面那处；字不一样的照旧都摆。比的是去掉“仅本人可见”“换了说法”这类标记以后的字，只剩标记的（访客版本来藏着的）照旧摆
-  let pageWords = new Set();
+  let pageWords = new Set(), nowReply = '';
   const once = html => { const words = flatWords(html); if (pageWords.has(words)) return false; if (words) pageWords.add(words); return true; };
 
   // —— 正在执行：当前这一步写大，下面是正式摘要、最新回复，各露一句、点开看全文 ——
@@ -120,9 +120,9 @@
     U.html($('now-text'), currentText); $('now-text').hidden = !currentText;
     $('now-text').style.webkitLineClamp = 'unset';   // 两版同一套（本人禁令 11-24 14:16）：两版都不收行、不收条数
     const open = new Set([...$('facts').querySelectorAll('details[open]')].map(el => el.dataset.original));
-    U.html($('facts'), facts.map(([label, content, , original]) => original
+    U.html($('facts'), facts.map(([label, content, clip, original]) => original
       ? `<details class="route-fact" data-original="${original}"${open.has(original) ? ' open' : ''}><summary class="route-clip__more">查看${original}</summary><div>${content}</div></details>`
-      : `<p class="route-fact">${label ? `<span class="route-fact__k">${label}：</span>` : ''}${content}</p>`).join(''));
+      : `<p class="route-fact"${clip ? ` id="fact-${clip}" data-clip="fact-${clip}"` : ''}>${label ? `<span class="route-fact__k">${label}：</span>` : ''}${content}</p>${clip ? logMore(`fact-${clip}`) : ''}`).join(''));
     // 重复的都收掉以后一个字也不剩，“现在”这张卡整张不出，不留空壳
     $('now-box').hidden = !step && !currentText && !facts.length;
   }
@@ -193,7 +193,7 @@
     const helpers = round.helpers.map(V.roundHelper);
     // 没有正式摘要就用这一轮最后一句进展；页上已经摆着的那句不再摆一遍（M1053）
     const summary = round.summary || round.progress.filter(html => !pageWords.has(flatWords(html))).at(-1) || '';
-    if (!helpers.length) return [summary || (round.knownEmpty ? '这一轮没派帮手。' : esc(detailGap('helpers'))), ''];
+    if (!helpers.length) return [summary || (round.knownEmpty ? '' : esc(detailGap('helpers'))), ''];
     const { counts } = R.tally(helpers, h => h.state || 'unknown', []);
     const results = [...counts].sort(([a], [b]) => Number(b === 'done') - Number(a === 'done'))
       .map(([state, n]) => `${esc(state === 'unknown' ? STATE.ended_unknown : CREW[state] || state)} ${n} 个`);
@@ -218,18 +218,16 @@
     const tally = (list.length > batch.shown || earlier) && batch.shown ? `${batch.open ? '已显示' : '最近'} ${batch.shown} 轮` : '';
     U.html($('log-part'), hasRoundList && (list.length || p) ? [tally, count == null ? '' : `共 ${count} 轮`].filter(Boolean).join(' · ') : '');
     const opened = new Set([...$('log').querySelectorAll('.route-round__helpers[open]')].map(el => el.closest('li').dataset.key));
-    const openedOriginals = new Set([...$('log').querySelectorAll('[data-original][open]')].map(el => el.dataset.original));
     U.list($('log'), list.slice(0, batch.shown).map(r => {
-      const reply = r.reply ? [!pageWords.has(flatWords(r.reply)) && r.reply, r.replyAt && U.nowrap(`（${r.replyAt}）`)].filter(Boolean).join('')
+      const words = flatWords(r.reply), reply = r.reply ? [!pageWords.has(words) ? r.reply : words === nowReply && '就是「最新回复」那段', r.replyAt && U.nowrap(`（${r.replyAt}）`)].filter(Boolean).join('')
         : r.replyAt ? U.nowrap(`${stamp(r.record.replied_at)} 交回`) : r.pending ? '这一轮还没交回。' : '这一轮回了什么没记下。';
       const work = roundWork(r, opened.has(r.key));
-      const fields = [['问', r.question || '这一轮问了什么没记下。', '', !!r.question], ['做了', ...work], reply && ['交回', reply, '', !!r.reply]].filter(Boolean);
-      const body = fields.map(([label, value, extra = '', original], i) => {
-        const key = `${r.key}-${i}`;
-        const content = original
-          ? `<details data-original="${key}"${openedOriginals.has(key) ? ' open' : ''}><summary class="route-clip__more">原始记录</summary><div class="route-round__text">${value}</div></details>`
-          : `<div class="route-round__text" id="${key}" data-clip="${key}">${value}</div>${logMore(key)}${extra}`;
-        return `<div class="route-round__line"><b>${label}</b><div>${content}</div></div>`;
+      // 没人问、被叫醒的一轮写是什么叫醒的；没有进展也没派帮手的不写“做了”（M1926）
+      const ask = !r.question && r.woken ? ['ask', '叫醒', r.woken] : ['ask', '问', r.question || '这一轮问了什么没记下。'];
+      const fields = [ask, work[0] && ['work', '做了', ...work], reply && ['reply', '交回', reply]].filter(Boolean);
+      const body = fields.map(([kind, label, value, extra = '']) => {
+        const key = `${r.key}-${kind}`;
+        return `<div class="route-round__line is-${kind}"><b>${label}</b><div><div class="route-round__text" id="${key}" data-clip="${key}">${value.replace(/\n\s*\n/g, '\n')}</div>${logMore(key)}${extra}</div></div>`;
       }).join('');
       return { key: r.key, cls: 'route-round', html: `<div class="route-round__head"><time>${esc(stamp(r.at))}</time><b>${esc(r.title)}</b></div>${body}` };
     }), { animate: !first });
@@ -349,7 +347,8 @@
     fullText(true);   // 两版共用样式，只有过程记录的长段需要按行展开
     // 接着登记“现在”这张卡：这一步（没有计划时是状态，跟页头那颗一样就不再写大字）、正式摘要、最新回复、任务原文（后三行由共用模块出）
     const current = nowText(plan), currentText = once(current) ? current : '';
-    const facts = V.facts(rawReply, hasReply, missingReply, once, true), blockTag = V.blockTag;
+    const facts = V.facts(rawReply, hasReply, missingReply, once), blockTag = V.blockTag;
+    nowReply = flatWords(facts.find(([, , clip]) => clip === 'reply')?.[1]);
     $('words').hidden = !facts.length; $('rec').hidden = false;
     U.html($('plan-box').querySelector('.route-h__text'), '执行计划' + (plan.plan.length ? blockTag('plan', '执行计划') : ''));
     drawThought();
