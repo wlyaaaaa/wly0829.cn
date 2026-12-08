@@ -685,9 +685,8 @@
       items.sort((a, b) => when(b) - when(a));
       const limit = closedLimit();
       closedBuffered = Math.max(0, items.length - limit);
-      // 未取到的分页只知道原始记录总数。类别或搜索筛选后的总数要等取齐才知道。
-      closedRemaining = !partial ? closedBuffered : closedKind || query || closedTotal == null ? null
-        : closedBuffered + Math.max(0, closedTotal - closedItems.length);
+      // 接口总数包含会合在同一行的重复记录。取齐后才知道还剩多少行。
+      closedRemaining = partial ? null : closedBuffered;
       items = items.slice(0, limit);
     }
     U.list(ul, items.length ? items.map(it => renderer(it)) : wait(empty), { animate });
