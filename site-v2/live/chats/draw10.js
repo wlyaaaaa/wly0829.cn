@@ -109,8 +109,13 @@
     return statusKind(row) === 'archived' && row.sort_at_source === 'last_activity' && dayClock(row.sort_at)
       && reason === '归档时刻没记下，按最后动静排序' ? '按最后动静排序' : reason;
   }
-  // 帮手名单：新回包在 helpers.items，旧回包是数组或 helpers.active
-  const helperList = d => Array.isArray(d?.helpers) ? d.helpers : Array.isArray(d?.helpers?.items) ? d.helpers.items : d?.helpers?.active || [];
+  // 帮手名单：新回包在 helpers.items，旧回包是数组或 helpers.active。后台按内部编号给，这里排成正在做的在前，其余从新到旧（M1981）
+  const helperLive = h => ['running', 'reconnecting', 'queued'].includes(statusKind(h) || h.state);
+  function helperList(d) {
+    const rows = Array.isArray(d?.helpers) ? d.helpers : Array.isArray(d?.helpers?.items) ? d.helpers.items : d?.helpers?.active || [];
+    return rows.map(h => [h, helperLive(h) ? 0 : h.private_count ? 1 : 2, Date.parse(h.sort_at ?? h.at) || 0])
+      .sort((a, b) => a[1] - b[1] || b[2] - a[2]).map(x => x[0]);
+  }
   function statusLabel(d, kind) {
     const given = d?.status_label != null ? U.fieldText(d.status_label, kind).trim() : '', k = statusKind(d);
     if (k === 'quota_exhausted' && (Object.hasOwn(d, 'quota_reset_at') || !given))
@@ -175,7 +180,7 @@
   const helperUnits = html => html.replace(/(^|>)([^<]+)/g, (_, start, text) =>
     start + text.replace(/守根首页|守根|项目|施工|停下|设计|补块|加载|恢复|删除/g, '<span class="live-unit">$&</span>'));
   U.chatFields = { peopleIn, totalOf, listedOf, earlierCount, bySortAt, isRunning, field, cell, appTag, contentLocked, contentLock, detailReply, stageLabel, originLabel, plain, states, rowState, quota, repeatsState, stepState, stepWord, planInfo, helperTotal, workingHelpers, helperActivity,
-    KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, pastHelperQuota, helperUnits, helperSoftware };
+    KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, helperLive, pastHelperQuota, helperUnits, helperSoftware };
   const badge = c => c?.compaction?.count >= 1 ? `<span class="chat-pill">压缩过 ${esc(c.compaction.count)} 次</span>` : '';
   function compactionFacts(event) {
     const { trigger, pre_tokens: tokens, pre_context_ratio: ratio } = event || {};
