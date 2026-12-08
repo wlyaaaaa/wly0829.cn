@@ -1088,7 +1088,7 @@ def probe_source_result(rows, probes, now, start):
         history = dict(gap_count=len(gaps), gap_from=gap_from, gap_to=gap_to)
         if any(recovery is None for _, recovery, _ in recoveries):
             return dict(state="error", at=gap_to, detail="；".join(details), **history)
-        if gap_to.astimezone(TZ).date() == now.astimezone(TZ).date():
+        if now - recovered_at < timedelta(hours=24):
             return dict(state="recovered", at=gap_to, recovered_at=recovered_at, detail=f"IPv{family} {reason}", **history)
         return dict(state="ok", at=at, detail="；".join(details), **history)
     return dict(state="ok" if ready else "missing", at=at, detail="；".join(details))
