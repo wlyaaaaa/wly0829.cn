@@ -8,21 +8,11 @@ npm-debug.log*
 # Private design and packaging sources live in the registered companion.
 docs/design/private-content-rules.md
 
-# Screenshot iterations are reproducible QA artifacts, not maintained docs.
-docs/design/qa/
-
-# AI refresh evidence bundles are task-local, public-safe projections; current
-# narrative truth stays in tracked content and Registry files.
-.panel-refresh/
-
 # Local publication reports and previews; public release files use site-release/.
 .publish/
 /scan-glance/
 __pycache__/
 
-# Astro 样板的全站试验副本和日志（任务临时）
-site-astro-trial/
-trial-*.log
 # Rebuildable v2 outputs; private companion links are listed separately below.
 site-v2/site-assembly/.图缓存/
 site-v2/site-assembly/.拼装中/

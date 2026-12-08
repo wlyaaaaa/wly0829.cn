@@ -632,7 +632,7 @@ window.PAGE_DATA = {
       "detail": [
         "牵一发：一个文件用到的图换了，它自己的门牌号也跟着换；没被牵到的照旧。",
         "存得久：内容一变门牌号就变，所以可以放心让浏览器存很久，不会读到旧的。",
-        "出处：`site-astro/tools/publish_site.py`；`docs/plans/hosting-strategy.md`；`docs/publish-and-scan.md`。"
+        "出处：`site-astro/tools/publish_site.py`；`docs/oss-publication.md`；`docs/publish-and-scan.md`。"
       ],
       "buttons": [],
       "imageText": "网页和图分两处放，永远对得上同一版\n网页放在 GitHub 的网页托管上，图片、字体放在另一处云存储；电脑关着，网站照常打开。\n两处分开放，就怕对不上：网页换成了新版，图还是旧的；或者图换了，看的人浏览器里存着的还是旧图。\n这里每个文件都有自己的“门牌号”，门牌号由文件的内容算出来：图改了一点，门牌号就变，新网页指向新门牌，旧图绝不会被认错；图没变，门牌号也不变，浏览器存着的照样能用。\n发新版时，先把新门牌的文件传上去、一件件读回来核对，全到齐了，才让网页改指新门牌。"
