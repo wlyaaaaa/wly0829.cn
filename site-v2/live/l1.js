@@ -168,33 +168,114 @@
     if (balanceFrame) return;
     balanceFrame = requestAnimationFrame(() => {
       balanceFrame = 0;
-      const reading = sizeChatReplies(cards.chats, expandedReplies);
-      const anchor = settling() ? update => update() : U.anchor;
-      const unreadable = document.body.classList.contains('live-unreadable'), narrow = !unreadable && columns[0].offsetLeft === columns[1].offsetLeft;
-      if (reading || !unreadable && !narrow && (parts.chats['recent-more'].open && !parts.chats['recent-more'].hidden || parts.needs.main.querySelector('details[open]'))) return;
-      previewCards.forEach(card => card.style.removeProperty('min-height'));
-      if (unreadable) return;
-      if (narrow) {
-        applyCounts(defaultCounts);
-        sizeChatReplies(cards.chats, expandedReplies);
-        return;
-      }
-      const gap = parseFloat(getComputedStyle(columns[0]).rowGap) || 0;
-      // 手机沿用固定宽度的双栏外观，条数上限仍按设备屏幕判断。
-      const narrowTouch = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) <= 700;
-      const fill = !lastState?.offline && [...previewCards, cards.backups, cards.automation]
-        .every(card => !card.matches('.card--empty,.card--warming'));
-      applyBalancedCounts(balanceDesktopCards(gap, !narrowTouch, fill), anchor);
-      sizeChatReplies(cards.chats, expandedReplies);
-      const [left, right] = columns.map(({ lastElementChild: card }) => card.offsetTop + card.offsetHeight);
-      const diff = left - right;
-      // 左栏由 AI 对话收尾，右栏由计划任务收尾，备份按内容自然排。
-      const card = previewCards[Number(diff > 0)];
-      const rest = Math.abs(diff);
-      const padLimit = lastState?.offline ? maxBalancePadding : fill ? maxBalancePadding + alignTolerance : 0;
-      if (rest && rest <= padLimit)
-        card.style.minHeight = (card.offsetHeight + Math.min(rest, maxBalancePadding)) + 'px';
+      for (const card of mainCards) if (growth.has(card)) growth.get(card).animation.effect.target = null;   // 正在长的卡先放回真高度，才排得准
+      arrangeHome();
+      growHome();
     });
+  }
+  function arrangeHome() {
+    const reading = sizeChatReplies(cards.chats, expandedReplies);
+    const anchor = settling() ? update => update() : U.anchor;
+    const unreadable = document.body.classList.contains('live-unreadable'), narrow = !unreadable && columns[0].offsetLeft === columns[1].offsetLeft;
+    if (reading || !unreadable && !narrow && (parts.chats['recent-more'].open && !parts.chats['recent-more'].hidden || parts.needs.main.querySelector('details[open]'))) return;
+    previewCards.forEach(card => card.style.removeProperty('min-height'));
+    if (unreadable) return;
+    // 首页正文还没到：旁边的卡还在等数，没有可对齐的高度，先到的卡照默认条数摆，不跟着等数的卡一会儿多几行一会儿少几行。
+    if (narrow || !home) {
+      applyCounts(defaultCounts);
+      sizeChatReplies(cards.chats, expandedReplies);
+      return;
+    }
+    const gap = parseFloat(getComputedStyle(columns[0]).rowGap) || 0;
+    // 手机沿用固定宽度的双栏外观，条数上限仍按设备屏幕判断。
+    const narrowTouch = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) <= 700;
+    const fill = !lastState?.offline && [...previewCards, cards.backups, cards.automation]
+      .every(card => !card.matches('.card--empty,.card--warming'));
+    applyBalancedCounts(balanceDesktopCards(gap, !narrowTouch, fill), anchor);
+    sizeChatReplies(cards.chats, expandedReplies);
+    const [left, right] = columns.map(({ lastElementChild: card }) => card.offsetTop + card.offsetHeight);
+    const diff = left - right;
+    // 左栏由 AI 对话收尾，右栏由计划任务收尾，备份按内容自然排。
+    const card = previewCards[Number(diff > 0)];
+    const rest = Math.abs(diff);
+    const padLimit = lastState?.offline ? maxBalancePadding : fill ? maxBalancePadding + alignTolerance : 0;
+    if (rest && rest <= padLimit)
+      card.style.minHeight = (card.offsetHeight + Math.min(rest, maxBalancePadding)) + 'px';
+  }
+  // —— 首次打开，数到的那一下（M230）：正文当场换好，各卡从上一帧画着的高度平滑长到真高度，后面的卡跟着挪，页顶那条一起收走。
+  // body.live-arriving 在等首份读数时挂着，首页正文画上 2 秒后摘掉，平时刷新不走这里。
+  // 从下一层回来、带 #卡名 或 ?item= 进来的照旧一次到位；等数时已经往下翻的也不动，眼前那张卡留在原处。
+  const growth = new Map(), drawn = new Map();   // 正在长的；上一帧画出来的卡高
+  const drawnSizes = new ResizeObserver(rows => { for (const { target } of rows) drawn.set(target, target.offsetHeight); });
+  const arriving = () => document.body.classList.contains('live-arriving');
+  const still = () => !arriving() || scrollY >= 1 || settling() || document.body.classList.contains('live-unreadable');
+  let grownAt = 0, reader = null;
+  function awaitArrival() {
+    document.body.classList.add('live-arriving');
+    for (const card of mainCards) drawnSizes.observe(card);
+    window.addEventListener('scroll', stopGrowing, { passive: true });
+    U.connection.leave = (box, drop) => {
+      if (still()) { keepReader(); drop(); }
+      else grow(box, [{ height: box.offsetHeight + 'px' }, { height: 0, marginBlock: 0, paddingBlock: 0, opacity: 0 }], { drop });
+    };
+  }
+  function endArrival() {
+    document.body.classList.remove('live-arriving');
+    drawnSizes.disconnect();
+    window.removeEventListener('scroll', stopGrowing);
+  }
+  function grow(box, frames, more) {
+    const css = getComputedStyle(root), animation = box.animate(frames, {
+      duration: 900 * (parseFloat(css.getPropertyValue('--mo-speed')) || 1), easing: css.getPropertyValue('--mo-move').trim() || 'ease' });
+    animation.pause();
+    if (!growth.size) { grownAt = performance.now(); requestAnimationFrame(growStep); }
+    growth.set(box, { animation, ...more });
+  }
+  // 按帧推进：忙得卡了一下，那一帧也只走 40 毫秒，接着长，不一下跳到底。
+  function growStep(now) {
+    const step = Math.min(Math.max(now - grownAt, 0), 40);
+    grownAt = now;
+    for (const [box, { animation, drop }] of growth) {
+      animation.currentTime += step;
+      if (animation.currentTime < animation.effect.getTiming().duration) continue;
+      animation.cancel();
+      growth.delete(box);
+      drop?.();
+    }
+    if (growth.size) requestAnimationFrame(growStep);
+  }
+  function settleGrowth() {
+    for (const { animation, drop } of growth.values()) { animation.cancel(); drop?.(); }
+    growth.clear();
+    const dy = reader ? reader.card.getBoundingClientRect().top - reader.top : 0;
+    reader = null;
+    if (Math.abs(dy) > .5) scrollBy({ top: dy, behavior: 'instant' });
+  }
+  function stopGrowing() {
+    if (!growth.size) return;
+    keepReader();
+    settleGrowth();
+  }
+  // 往下翻过的人眼前那张：鼠标停着的，没有就挑已经有数的、最靠上还露着一截的
+  function keepReader() {
+    if (!arriving() || reader || scrollY < 1 || settling()) return;
+    const bar = $('topbar').getBoundingClientRect().bottom + 120;
+    const [first] = mainCards.map(card => ({ card, top: card.getBoundingClientRect().top, rank: card.matches(':hover') ? 0 : card.classList.contains('is-fogged') ? 2 : 1 }))
+      .filter(({ card, top }) => top < innerHeight && top + card.offsetHeight > bar)
+      .sort((a, b) => a.rank - b.rank || a.top - b.top);
+    reader = first || null;
+  }
+  function growHome() {
+    if (still()) { settleGrowth(); return; }
+    reader = null;
+    for (const { card, to, near } of mainCards.map(card => ({ card, to: card.offsetHeight, near: card.getBoundingClientRect().top < innerHeight * 2 }))) {
+      const going = growth.get(card), from = drawn.get(card);
+      if (going?.to === to) { going.animation.effect.target = card; continue; }
+      going?.animation.cancel();
+      growth.delete(card);
+      if (!near || !from || Math.abs(from - to) < 4) continue;   // 离屏幕远的直接到位
+      grow(card, [from, to].map(height => ({ height: height + 'px', minHeight: height + 'px', gridTemplateRows: 'minmax(0, 1fr)' })), { to });
+    }
   }
   function fitCard(id, counts = shown, card = cards[id], p = parts[id]) {
     const [rows, done] = previewGroups(card), [key] = cardGroups[id];
@@ -1591,11 +1672,11 @@
     const loadingSection = sectionFailure && state.meta.sectionLoading;
     const withdrawn = revoked && !offline;
     const update = () => {
-      const homePublication = !ready && lastState?.conn?.homePublication;
-      if (!ready && (withdrawn || homePublication || loadingSection || window.Live.offlineLoading() || window.Live.fallbackLoading())) {
+      const homePublication = !ready && lastState?.conn?.homePublication, first = !home && !offline;
+      if (!ready && (withdrawn || homePublication || loadingSection || first || window.Live.offlineLoading() || window.Live.fallbackLoading())) {
         taskRead ||= U.reading(card.querySelector('.card__body'), { ghost: U.ghost.card(2, NAME.tasks), name: NAME.tasks });
-        taskRead.set(withdrawn ? state : { phase: 'wait' });
-      } else taskRead?.done(false);
+        taskRead.set(withdrawn ? state : first ? waitState(state) : { phase: 'wait' });
+      } else taskRead?.done(first && arriving());
       if (ready) {
         paintHomeStatusCard('tasks', d, config, primary ? viewer : taskViewer);
         if (!primary && scheduledFallback && timed(state.shownAt) &&
@@ -1621,6 +1702,7 @@
       else U.blockNote(cardBody('tasks'), offline && !ready ? null : config, keepWords);
       labelCard(card);
     };
+    if (ready) keepReader();
     if (!home || settling()) update(); else U.anchor(update);
     balanceHome();
   }
@@ -2284,15 +2366,20 @@
     }
     if (id !== 'ledger') paintStatus(id, data);
     card.classList.remove('card--empty', 'card--warming');
-    reads[id].done(false);
+    reads[id].done(!home && arriving());
     readingNote(id, (oldReading(data) || read.readFailed) ? blockAt(data) || read.shownAt : null);
     labelCard(card);
     return true;
   }
+  // 首页正文还没到过时，等数的卡跟着读口走：没读到就倒数再读，只对本人开放的照说明，其余一律等着
+  const waitState = state => state?.meta?.status === 403 && state.phase === 'none' ? state
+    : state?.readFailed || state?.phase === 'none' ? { ...state, phase: 'retry' } : { phase: 'wait', viewer: state?.viewer };
+  // 还没数的卡照平时的两栏、次序用共用的等数样子，先到的卡先画。首页正文一次都没到过（电脑连着）就一直是这个样子，读失败在卡里倒数。
   function paintHomeSection() {
-    const publication = !!lastState?.conn?.homePublication;
+    const publication = !!lastState?.conn?.homePublication, first = !home && !publication && !lastState?.offline;
     const loading = !lastState || ['idle', 'wait', 'slow'].includes(lastState.phase) || lastState.meta.sectionLoading;
     document.body.classList.remove('live-empty-home', 'live-unreadable');
+    keepReader();
     for (const id of HOME_IDS) {
       const card = cards[id], d = home?.[id];
       const saved = hasCardData(id, d) && !card.matches('.card--empty,.card--warming');
@@ -2302,20 +2389,26 @@
         continue;
       }
       if (paintEarly(id)) continue;
-      const ownNotice = showHomeReadNotice(), waiting = publication || loading && !(ownNotice && (lastState?.readFailed || lastState?.offline));
+      const ownNotice = showHomeReadNotice(), waiting = publication || first || loading && !(ownNotice && (lastState?.readFailed || lastState?.offline));
       emptyCard(id, null, waiting ? '' : ownNotice ? homeReadNotice() : reconnecting);
       readingNote(id, null);
       const read = early.get(id) || lastState;
-      if (waiting) reads[id].set(publication && read?.meta?.publicationRevoked ? read : { phase: 'wait', viewer: { kind: viewer } });
-      else reads[id].done(false);
+      if (waiting) {
+        delete card.dataset.tone;   // 还没有状态：标题灯照等数的珍珠白慢慢呼吸，不画成灭灯
+        reads[id].set(publication && read?.meta?.publicationRevoked ? read
+          : first ? waitState(lastState) : { phase: 'wait', viewer: { kind: viewer } });
+      } else reads[id].done(false);
       labelCard(card);
     }
     balanceHome();
     showHome();
   }
-  function unreadable(compact = !!lastState?.conn?.emptyHome) {
+  // 连不上或关机、又没存下首页：各卡收成只有标题的细条
+  const bareHome = state => !!state?.conn?.emptyHome && ['lost', 'off'].includes(state.conn.stage);
+  function unreadable(compact = bareHome(lastState)) {
     const usingFallback = window.Live.fallbackLoading();
     const waiting = !usingFallback && window.Live.offlineLoading();
+    if (!usingFallback) endArrival();
     if (waiting || usingFallback) {
       document.body.classList.toggle('live-unreadable', waiting);
       document.body.classList.toggle('live-empty-home', waiting);
@@ -2469,6 +2562,8 @@
       }
       };
       const fade = entered && restoreY == null && !direct() && !d.focus;
+      keepReader();
+      if (!home) setTimeout(endArrival, 2000);
       if (!settling() && (focused || !(focusId || d.focus))) U.anchor(render); else render();
       showHome(meta.source === 'copy' && window.Live.returningHome);
       paintedRev = meta.rev;
@@ -2492,7 +2587,8 @@
     phase(state) {
       if (!home) setViewer(state);
       if (state.meta?.sectionUnavailable || state.conn?.homePublication) return;
-      if (!home && ['none', 'gone'].includes(state.phase)) { unreadable(); return; }
+      if (!home && state.phase === 'gone') { unreadable(); return; }
+      if (!home && !state.offline && !state.publicPaused) { paintHomeSection(); return; }
       if (!home && !state.conn?.emptyHome) {
         for (const id of HOME_IDS) reads[id].set(state);
         if ((state.meta?.status === 503 && state.conn?.stage === 'retrying') || ['wait', 'slow'].includes(state.phase)) showHome();
@@ -2501,7 +2597,7 @@
     link(state) {
       // 第一次画的时候没有“正在看的那一行”，不锚视口；锚了会跟着页顶横条长出来往下滚，把横条和页眉标题挤走
       const changed = !!lastState?.offline !== !!state.offline, firstLink = !lastState, oldNow = lastState?.now;
-      const compact = !!state.conn?.emptyHome && !state.conn?.homePublication;
+      const compact = bareHome(state);
       const wasCompact = !!lastState?.conn?.emptyHome && !lastState?.conn?.homePublication;
       const shutdownChanged = !!lastState?.hostOff !== !!state.hostOff;
       const restoredSection = lastState?.meta?.sectionUnavailable && lastState.meta.rev === state.meta?.rev;
@@ -2510,6 +2606,10 @@
       if (!home) setViewer(state);
       document.body.classList.toggle('live-empty-home', compact);
       document.body.classList.toggle('live-home-summary', !!state.conn?.homeSummary);
+      if (state.publicPaused && paintedRev === undefined) {   // 一打开就是暂停公开：各卡照旧收成矮条写说明
+        endArrival();
+        document.body.classList.add('live-unreadable');
+      }
       U.connection(state, true);
       bar?.set(state);
       Light.offline(state.offline);
@@ -2547,11 +2647,9 @@
       if (state.conn?.homePublication) {
         paintHomeSection();
         paintTaskCard();
-      } else if (compact || !home && (state.offline || ['none', 'gone'].includes(state.phase))) {
+      } else if (compact || !home && state.offline) {
         unreadable();
       }
-      if (!state.conn?.homePublication && !home && !state.offline && !state.publicPaused &&
-          (cards.tasks.dataset.hasReadings === 'yes' || ['computer', 'needs', 'ledger'].some(earlyState))) paintHomeSection();
       // AI 对话卡还没数、或近 72 小时那一项还写着待补读数／正在重试时，每次读完照最新情况重写那一句和几点再读（M1568）
       if (home && !compact && !state.offline && cards.chats.classList.contains('card--empty')) emptyCard('chats', home.chats);
       else if (home && !compact && !state.offline && !cardWarming('chats', home.chats) && /待补读数|这次没读到|再读/.test(parts.chats.head?.textContent || '')) {
@@ -2612,9 +2710,9 @@
     }
   }
   window.LiveProjectLook?.load().then(looks => { projectLooks = looks; if (home?.projects) renderProjectGroups(home.projects); });
-  document.body.classList.add('live-empty-home');
   U.connection({ conn: { stage: 'loading' } }, true);
-  unreadable(true);
+  if (!returning && !direct()) awaitArrival();
+  paintHomeSection();
   subscribe();
   // AI 留言不随“只看某个项目”变，单独订一份；有变化就重画页顶那张卡
   window.Live.watch('ai-messages', null, { data(d, meta) {
