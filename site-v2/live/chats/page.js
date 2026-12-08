@@ -277,8 +277,41 @@
     return `截至 ${[(!time || day !== U.date(Date.now())) && day, time].filter(Boolean).join(' ')}`;
   }
   let readingMerged = false;   // “同时在干”图头读数并进了图下那一句（见 drawReading）
-  const chartHost = $('chat-concurrent');
+  const chartHost = $('chat-concurrent'), gapHost = $('chat-concurrent-gaps'), gapSummary = $('chat-gap-summary');
+  const gapList = window.LiveViz.rank($('chat-gap-list'), { bar: false, top: false, show: 5, batch: 5, more: n => `展开（还有 ${n} 段）` });
+  const MAX_GAP_BREAK_SECONDS = 180;
+  let lastGapNotes = '';
+  function gapDuration(seconds) {
+    const hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60), rest = seconds % 60;
+    return [hours && `${hours} 小时`, minutes && `${minutes} 分钟`, rest && `${rest} 秒`].filter(Boolean).join(' ');
+  }
+  function drawGapNotes(intervals) {
+    const signature = JSON.stringify(intervals);
+    if (signature === lastGapNotes) return;
+    lastGapNotes = signature;
+    gapHost.hidden = !intervals.length;
+    if (!intervals.length) { gapList.close(); return; }
+    const groups = [];
+    for (const [from, to, reason] of [...intervals].sort((a, b) => a[0] - b[0])) {
+      const last = groups.at(-1);
+      if (last && from - last.to <= MAX_GAP_BREAK_SECONDS) {
+        last.seconds += Math.max(0, to - Math.max(from, last.to));
+        last.to = Math.max(last.to, to);
+        last.reasons.add(reason);
+      } else {
+        groups.push({ from, to, seconds: to - from, reasons: new Set([reason]) });
+      }
+    }
+    gapSummary.textContent = `缺记录 ${groups.length} 段 · 合计 ${gapDuration(groups.reduce((sum, g) => sum + g.seconds, 0))}`;
+    const time = t => `${U.date(t * 1000)} ${clockWithSeconds.format(t * 1000)}`;
+    const reasonWords = reason => reason.replace(/^这段/, '').replace('没有可用的对话执行采样', '没有可用的对话执行记录')
+      .replace(/，算不出并发总数$/, '');
+    gapList.set(groups.map(({ from, to, seconds, reasons }) => ({
+      key: String(from), name: `${time(from)}–${time(to)} · 缺 ${gapDuration(seconds)} · ${[...new Set([...reasons].map(reasonWords))].join('；')}`, text: ''
+    })));
+  }
   const concurrent = window.LiveChart.create(chartHost, { small: true, unit: '个', bridge: 0, insetEdgeDots: true, lines: [{ id: 'working', label: '同时在干', hue: 'teal' }],
+    onGapNotes: drawGapNotes,
     onRead([reading], pointedAt) {
       const cell = chartHost.querySelector('.chart__val b');
       if (!cell || !reading) return;

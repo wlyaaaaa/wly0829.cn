@@ -127,3 +127,8 @@ button.chat-quota__cell:is(:hover, :focus-visible), button.chat-quota__cell[aria
 @media (max-width: 1000px) {
   .chat-pins li .chat-reason { margin-inline-end: -8px; letter-spacing: .01em; }
 }
+
+#chat-gap-summary { margin: 6px 0 2px; }
+#chat-gap-list .vz-rank__row { grid-template-columns: minmax(0, 1fr) auto; padding: 4px 0; }
+#chat-gap-list .vz-rank__name { color: var(--muted); font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+#chat-gap-list .vz-rank__label { white-space: normal; word-break: normal; overflow-wrap: anywhere; }
