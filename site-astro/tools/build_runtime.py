@@ -26,8 +26,8 @@ import astro_rules
 import oss_origins
 import rules_snapshot
 
-def load(name, filename):
-    spec = importlib.util.spec_from_file_location(name, ROOT / filename)
+def load(name, filename, root=ROOT):
+    spec = importlib.util.spec_from_file_location(name, root / filename)
     value = importlib.util.module_from_spec(spec); spec.loader.exec_module(value); return value
 nav = load('build_navigation', 'scripts/repair-release-navigation.py')
 transport = load('build_transport', 'scripts/same-origin-runtime.py')
@@ -46,6 +46,9 @@ def value_sha(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 def input_record(inputs): return {'fingerprint': value_sha(inputs), 'inputs': dict(inputs)}
+
+def assembly_fingerprints(root=ROOT, *, keys=None):
+    return load('build_catalog', 'site-v2/site-assembly/组装.py', root).external_fingerprints(keys=keys)
 
 def source_identity(root=ROOT):
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
@@ -74,9 +77,13 @@ def verify_public_boundary(sources, frozen_hash=None):
 
 def verify_inputs(inputs, root=ROOT):
     sources = inputs['source_files_sha256']
+    derived = {name: digest for name, digest in sources.items() if name.startswith('@assembly/')}
     changed = [name for name, expected in sources.items()
-               if not name.startswith(rules_snapshot.PREFIX) and Path(name) != RULES_POINTER
+               if name not in derived and not name.startswith(rules_snapshot.PREFIX) and Path(name) != RULES_POINTER
                and (oss.digest(root / name) if (root / name).is_file() else 'missing') != expected]
+    if not changed and derived:
+        current = assembly_fingerprints(root, keys=derived)
+        changed = [name for name, expected in derived.items() if current.get(name) != expected]
     if changed: raise ValueError('构建输入在冻结后改变：' + ', '.join(changed))
     verify_public_boundary(sources, inputs.get('rules_public_boundary_sha256'))
     if source_identity(root) != inputs['source_identity']:
