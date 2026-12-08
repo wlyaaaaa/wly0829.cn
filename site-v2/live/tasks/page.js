@@ -728,30 +728,37 @@
     headline = revoked ? pageName : maintenance ? observed != null ? `已观察到 ${observed} 次${retainedNote(roundsAt)}` : page ? U.waitMissing(nextReadAt, U.fieldText(page.gap, viewer), page.read_error) : U.waitWord
       : total != null ? `登记 ${total} 项${ownerOnly ? ` · 另有 ${ownerOnly} 项仅本人可见` : ''}` : page ? U.waitMissing(nextReadAt, U.fieldText(page.gap, viewer), page.read_error) : U.waitWord;
     const cutoff = /^数据截止 /;
-    const status = U.status(page && { ...page, why: cutoff.test(page.why) ? '任务名册暂时没更新' : page.why, stale_text: cutoff.test(page.stale_text) ? null : page.stale_text }, { showZeroFixing: false });
+    // 后台那句原因只是最要紧一项的、不带任务名，页头看不懂：改写要处理的是哪几项，原因在各行里（M1994）
+    const due = !maintenance && ['red', 'yellow'].includes(page?.level) ? rows.filter(attention) : [];
+    const status = U.status(page && { ...page, why: due.length ? '' : cutoff.test(page.why) ? '任务名册暂时没更新' : page.why, stale_text: cutoff.test(page.stale_text) ? null : page.stale_text }, { showZeroFixing: false });
     const title = U.head(headline, { lamp: false });
     U.html($('head'), status.lamp + title);
     const inUse = !revoked && !maintenance && Number.isInteger(total) && Number.isInteger(counts?.in_use)
       ? `在用 ${counts.in_use} 项，停用 ${total - counts.in_use} 项；首页的“没跑成”只算在用的这些。` : '';
     U.html($('count-note'), keepTaskWords(esc(inUse))); $('count-note').hidden = !inUse;
     if (project) U.html($('project-label'), [linkedProject(project) && typeof page?.project_name === 'string' ? `<a href="${esc(route(`/live/project/?id=${encodeURIComponent(project)}`))}">${U.fieldHtml(page.project_name, { name: '项目筛选', kind: viewer })} ›</a>` : U.fieldHtml(page?.project_name || page?.project_name_gap || U.collectionText('项目名称', page), { name: '项目筛选', kind: viewer }), !maintenance && U.fieldHtml(total != null ? `${String(total).startsWith('至少') ? '' : '共 '}${total} 件` : U.collectionText('任务总数', page), { name: '项目筛选', kind: viewer })].filter(Boolean).join(' · '));
-    // 小方块黄橙怎么分。按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现出错次数不超过成功次数算大部分成功；变了改这句
+    // 小方块黄橙怎么分。按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现出错次数不超过成功次数画黄、超过画橙、全出错画红；变了改这句
     const markedDays = rows.filter(t => Array.isArray(t.days7) && t.days7.some(dayTrouble)).flatMap(t => t.days7);
     const emptyDays = markedDays.filter(day => dayTier(day) == null || ['none', 'unknown'].includes(dayTier(day)));
-    const reasons = [...new Set(emptyDays.map(dayReason).filter(Boolean))].map(label => label === '这天不用跑' ? '不用跑' : label);
-    const legend = markedDays.length && ['近 7 天出过事的任务画小方块',
-      emptyDays.some(day => !day.started && !dayReason(day)) && `灰格：${dayMissing}`,
-      ...reasons, `黄格“大部分成功”是出错次数不超过成功次数，旧记录的黄格也可能是“${observedFailure}”。橙格“部分成功”是出错多于成功`,
-    ].filter(Boolean).join(' · ');
+    const grays = [...new Set([emptyDays.some(day => !day.started && !dayReason(day)) && '没记录', ...emptyDays.map(dayReason)].filter(Boolean))].map(label => ({ 这天不用跑: '不用跑', 等下一轮跑: '没轮到' })[label] || label);
+    const tiers = new Set(markedDays.map(dayTier));
+    const legend = markedDays.length && '近 7 天出过事的带小方块：' + [
+      (tiers.has('mostly') || tiers.has('observed-failed')) && '黄格出过错',
+      tiers.has('partial') && '橙格多半出错',
+      grays.length && `灰格${grays.join('、').replace(/、(?=[^、]*$)/, '或')}`,
+    ].filter(Boolean).join('，');
     const noteField = value => U.fieldHtml(value, { name: '任务说明', place: 'body', kind: viewer });
+    const dueCount = counts ? counts.attention : page?.attention_count, dueNames = due.slice(0, 4).map(t => `<span class="task-phrase">${U.fieldHtml(taskName(t), { name: '自动任务', kind: viewer })}</span>`).join('、');
+    const dueNote = dueNames && `要处理的：${dueNames}${dueCount > Math.min(due.length, 4) ? `等 ${dueCount} 项` : ''}`;
     const note = [
       ...[coverageNote, scope === 'ai-today' && '今天 AI 后台自动维护'].flat().filter(Boolean).map(noteField),
-      legend && esc(legend).replace(/灰格：那天没有结果记录|不用跑|停用中|这天没跑|等下一轮跑/g, '<span class="task-phrase">$&</span>'),
+      legend && esc(legend).replace(/没记录|不用跑|停用中|这天没跑|没轮到/g, '<span class="task-phrase">$&</span>'),
       ...[...new Set(rows.map(t => t.days7_gap).filter(Boolean))].map(noteField),
     ].filter(Boolean).join(' · ');
     const statusNote = !maintenance && dataAt && page?.gray_reason === 'stale' ? ''
       : status.note.replace(/(?:^| · )(?:有 \d+ 件事要留意|\d+ 项要处理)(?: · |$)/gu, ' · ').replace(/^(?: · )|(?: · )$/g, '');
-    U.html($('note'), keepTaskWords([note, statusNote].filter(Boolean).join(' · '))); $('note').hidden = !note && !statusNote;
+    const noteLines = [dueNote, [note, statusNote].filter(Boolean).join(' · ')].filter(Boolean);
+    U.html($('note'), keepTaskWords(noteLines.join('<br>'))); $('note').hidden = !noteLines.length;
     drawStats(moved);
     L.tone(hero, page);
     if (page) heroRead.done(); taskWords();
