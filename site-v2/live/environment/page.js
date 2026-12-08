@@ -170,8 +170,10 @@
   function versionRow(r, timing) {
     const now = nowState(r), way = updateWay(r, timing);
     const wayText = esc(way).replace(/^(?:每周[日一二三四五六]自动|(?:你|本人)说一声，)|AI 来更新/g, '<span class="env-nw">$&</span>');
-    const current = r.installed === false ? '没装' : esc(sp(noVersion(r.current_version) ? fieldFallback('', r, 'current_version') : r.current_version));
-    const target = inactive(r) && noVersion(r.target_version) ? '—' : esc(sp(noVersion(r.target_version) ? fieldFallback('', r, 'target_version') : r.target_version));
+    // 一周才查一次，没查到就写没查到（原因在“现在”那列），不写几秒后再读（M1841）
+    const unread = key => offline() || !r.unknown_text ? fieldFallback('', r, key) : '没查到';
+    const current = r.installed === false ? '没装' : esc(sp(noVersion(r.current_version) ? unread('current_version') : r.current_version));
+    const target = inactive(r) && noVersion(r.target_version) ? '—' : esc(sp(noVersion(r.target_version) ? unread('target_version') : r.target_version));
     const versionCell = text => r.component_id === 'git' ? text.replace(/\b\d+(?:\.[\da-z]+)+\b/gi, word => word.match(/[^.]+\.?/g).map(unit).join('<wbr>')) : text;
     return `<tr><td title="${value(r.name || r.component_id)}">${value(r.name || r.component_id, 'software', '软件名', r)}</td><td title="${current}">${versionCell(current)}</td><td title="${target}">${versionCell(target)}</td><td>${wayText}</td><td title="${esc(now.text)}">${now.text.split('，').map((s, i, all) => `<span class="env-nw">${i || !now.level ? '' : indicator({}, now.level)}${keepWords(esc(s), /仍落后|更新过/g)}${i < all.length - 1 ? '，' : ''}</span>`).join('')}</td></tr>`;
   }
