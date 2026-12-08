@@ -700,7 +700,18 @@
   const tags = (list) => list.filter(Boolean).map(([t, cls]) => `<span class="tag${cls ? ' ' + cls : ''}">${t}</span>`).join('');
   const join = (list) => list.filter(Boolean).map(sp).join(' · ');
   const textPhrases = parts => wrapPhrases(parts.filter(Boolean).map(text => esc(sp(text))));
-  const title = (it, text, resource) => { const own = resource === 'chats' ? 'AI 对话' : '事项', field = { visibility: it.visibility, public: it.public, rewrite: it.rewrite, hidden_what: it.hidden_what, ...(text && typeof text === 'object' ? text : { text }) }, hidden = viewer === 'public' && (field.visibility === 'owner' || field.public === 'owner' || field.hidden), words = U.fieldHtml(field, { name: own, place: 'title', kind: viewer }) || (lastState?.offline ? '' : U.collectionText()), note = hidden || (field.rewrite === 'pending' || field.hidden) && !field.text && !field.value ? U.fieldHtml(field, { name: field.hidden_what || (resource === 'chats' ? '这场对话的内容' : '这件事'), kind: viewer }) : ''; return (hidden ? `<span class="row__title">${words}</span>` : `<a class="row__title home-detail-link" href="${esc(route(`/live/${resource === 'chats' ? 'chat' : 'item'}/?id=${encodeURIComponent(it.id)}`))}">${words}</a>`) + (note ? `<span class="row__meta">${note}</span>` : ''); };
+  function title(it, text, resource) {
+    const chat = resource === 'chats';
+    const field = { visibility: it.visibility, public: it.public, rewrite: it.rewrite, hidden_what: it.hidden_what, ...(text && typeof text === 'object' ? text : { text }) };
+    const hidden = viewer === 'public' && (field.visibility === 'owner' || field.public === 'owner' || field.hidden);
+    const words = U.fieldHtml(field, { name: chat ? 'AI 对话' : '事项', place: 'title', kind: viewer }) || (lastState?.offline ? '' : U.collectionText());
+    const note = hidden || (field.rewrite === 'pending' || field.hidden) && !field.text && !field.value
+      ? U.fieldHtml(field, { name: field.hidden_what || (chat ? '这场对话的内容' : '这件事'), kind: viewer }) : '';
+    const url = chat ? route(`/live/chat/?id=${encodeURIComponent(it.id)}`) : href('needs');
+    const heading = hidden && chat ? `<span class="row__title">${words}</span>`
+      : `<a class="row__title home-detail-link" href="${esc(url)}">${words}</a>`;
+    return heading + (note ? `<span class="row__meta">${note}</span>` : '');
+  }
   let home = null, at = null, source = null, seen = null, lastState = null, laptopState, homeProject;
   let aiMessages = null;   // 首页的 AI 留言（ai-messages 读口），画在页顶那张卡里
   const newMarks = new Map();

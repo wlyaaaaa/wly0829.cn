@@ -5,6 +5,7 @@
   const params = new URLSearchParams(location.search), project = params.get('project'), states = new Map();
   const matchesQuery = it => U.fieldText(U.itemTitleField(it), viewer).toLowerCase().includes(query);
   let at = null, viewer = 'public', pendingItems = new Set(), reportsData = null, reportCount = null, reportsUnavailable = false, openTrend = null, recentClosed = null;
+  let reportStatNote = '';
   const route = href => { const u = new URL(href, location.origin); if (u.origin !== location.origin) return href; if (params.has('fixture') && u.pathname.startsWith('/live/')) u.searchParams.set('fixture', params.get('fixture')); return u.pathname + u.search + u.hash; };
   // M567：同一件事了结后又重新打开时编号不变；关闭清单的链接带上那次了结的时刻，详情页才找得到当时的结局。
   const closedHref = it => it.detail === false ? '' : route('/live/item/?id=' + encodeURIComponent(it.id) + (!it._landed && it.closed?.at ? '&closed=' + encodeURIComponent(it.closed.at) : ''));
@@ -256,10 +257,29 @@
       } catch { /* 本页仍保留栏位 */ }
     }
     board.layout();
-    requestAnimationFrame(() => shown.sort(([,a],[,b]) => a.el.offsetTop - b.el.offsetTop || a.el.offsetLeft - b.el.offsetLeft).forEach(([kind]) => {
-      const stat = $('stats').querySelector('[data-kind="' + kind + '"]');
-      if (stat) $('stats').append(stat);
-    }));
+    requestAnimationFrame(() => {
+      for (const [kind] of shown.sort(([,a],[,b]) => a.el.offsetTop - b.el.offsetTop || a.el.offsetLeft - b.el.offsetLeft)) {
+        const stat = $('stats').querySelector(`[data-kind="${kind}"]`);
+        if (stat) $('stats').append(stat);
+      }
+      const reportStat = $('stats').querySelector('[data-kind="reports"]');
+      if (reportStat && $('reports').hidden) $('stats').append(reportStat);
+    });
+  }
+  function statButton(key, label, value, shown) {
+    const pressed = $('kind-pick').value === key && $('state-pick').value !== 'closed';
+    return `<button class="lbp-stat" type="button" data-kind="${key}" aria-controls="groups" aria-pressed="${pressed}">${window.LiveBoard.icon('check')}<b${value > 0 ? ' class="is-some"' : ''}>${shown}</b><small>${addressed(label, viewer)}</small></button>`;
+  }
+  function reportStatValue() {
+    if (reportCount != null) return String(reportCount);
+    if (U.offline?.()) return '—';
+    return reportStatNote ? U.fieldHtml(reportStatNote, { kind: viewer }) : U.waitMissingHtml(states.get('reports')?.nextAt);
+  }
+  function drawReportStat() {
+    const number = $('stats').querySelector('[data-kind="reports"] b');
+    if (!number) return;
+    number.classList.toggle('is-some', reportCount > 0);
+    U.html(number, reportStatValue());
   }
   function filterBoard() {
     const picked = $('kind-pick').value, status = $('state-pick').value;
@@ -847,12 +867,17 @@
       if (notes[1]) notes[1] = U.nowrap(notes[1]);
       U.html($('note'), notes.filter(Boolean).join(' · ').replace(/ {2,}/g, ' '));
     }
-    if (!meta.headerMissing) U.html($('stats'), Object.entries(KIND).map(([key, label]) => {
-      const value = counts?.[key], bounded = lower(key);
-      const shown = value == null || bounded && value === 0 ? U.offline?.() ? '—' : U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(counts?.gap, viewer)) : `${bounded ? '至少 ' : ''}${esc(value)}`;
-      const pressed = $('kind-pick').value === key && $('state-pick').value !== 'closed';
-      return `<button class="lbp-stat" type="button" data-kind="${key}" aria-controls="groups" aria-pressed="${pressed}">${window.LiveBoard.icon('check')}<b${typeof value === 'number' && value > 0 ? ' class="is-some"' : ''}>${shown}</b><small>${addressed(label, viewer)}</small></button>`;
-    }).join(''));
+    if (!meta.headerMissing) {
+      const itemStats = Object.entries(KIND).map(([key, label]) => {
+        const value = counts?.[key], bounded = lower(key);
+        const shown = value == null || bounded && value === 0 ? U.offline?.() ? '—' : U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(counts?.gap, viewer)) : `${bounded ? '至少 ' : ''}${esc(value)}`;
+        return statButton(key, label, typeof value === 'number' ? value : null, shown);
+      });
+      const stats = $('stats');
+      if (U.html(stats, itemStats.join('') + statButton('reports', '等答的汇报', reportCount, reportStatValue()))) {
+        delete stats.querySelector('[data-kind="reports"] b')._html;
+      }
+    }
     if (!meta.headerMissing) L.tone($('hero'), { ...needs, level: needs.header_level ?? needs.level });
     for (const key of Object.keys(KIND)) {
       const name = addressed(KIND[key], viewer);
@@ -972,7 +997,7 @@
     const gone = closedAt();
     const rows = d.items.filter(it => !hiddenByWrite(it) && !U.justSaved(it) && (!query || matchesQuery(it)) && !closedSince(gone, it.id, it.opened) && !closedSince(gone, it.owner_item || it.item_id || it.item, it.opened) && !pendingItems.has(it.owner_item || it.item_id || it.item || it.id) && !(it.actions || []).some(a => a.href && pendingItems.has(new URL(a.href, location.origin).searchParams.get('id')))).map(reportActions);
     const drawn = rows.length ? rows.map(it => ({ key: it.id, cls: 'row row--flat lb-item', html: `${['green', 'ok'].includes(it.light) ? '' : U.status({ ...it, level: it.light }, { small: true }).lamp}<div class="row__text"><p class="row__main"><span class="row__title">${U.fieldHtml(it.text && typeof it.text === 'object' ? { ...it, ...it.text } : it, { name: '待答汇报', place: 'title', kind: viewer })}</span></p><p class="row__sub">${[it.unanswered != null ? `${sp(it.unanswered)} 题没答` : !U.offline?.() && U.waitMissingHtml(meta.nextAt), it.opened && `${U.date(it.opened)} ${U.time(it.opened)} 弹出`].filter(Boolean).join(' · ')}</p></div><div class="row__acts">${actions(it)}${checkbox(it)}</div>` })) : wait(d.items.length ? '汇报里的待答问题已列在前面的事里' : '没有两小时没答的汇报');
-    reportCount = rows.length; filterBoard();
+    reportCount = rows.length; reportStatNote = ''; drawReportStat(); filterBoard();
     U.html(cards.get('reports').title, `${addressed(labels.reports, viewer)}<span class="lb-count">（${reportCount > 0 ? `<b class="lb-count__n">${reportCount}</b>` : reportCount} 件）</span>`);
     const limit = Infinity;   // 两版同一套：两版都列全
     const shown = U.shouldFold(drawn.length - limit) ? limit : drawn.length;
@@ -980,7 +1005,7 @@
   }
   function missingReports(text) {
     showCutoff('reports');
-    reportsData = reportCount = null; reportsUnavailable = true; filterBoard();
+    reportsData = reportCount = null; reportsUnavailable = true; reportStatNote = text; drawReportStat(); filterBoard();
     U.html(cards.get('reports').title, addressed(labels.reports, viewer)); U.list($('reports-list'), wait(text), { animate: false });
     U.list($('reports-rest'), [], { animate: false }); $('reports-more').hidden = true;
   }
