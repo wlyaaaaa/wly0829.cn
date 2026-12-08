@@ -1,5 +1,5 @@
-// 第二层：上半截总的情况和统计；下半截第一排“在干｜等你”并排（别的状态有对话才出来，补到矮的那栏），旧回包在下面整行回看近 72 小时。
-// 在干、等你每栏先 5 张；回看每组先露一整排；其余展开；点名字或“看完整对话”进入详情。
+// 第二层：上半截总的情况和统计；下半截第一排“在干｜等你”并排，下方是停下的对话和近 7 天的归档。
+// 每栏先露一批，点名字或“看完整对话”进入详情。
 (() => {
   'use strict';
   const U = window.LiveUI, L = window.LiveLight, $ = id => document.getElementById(id), { esc, sp } = U;
@@ -23,8 +23,7 @@
   const recentBoard = window.LiveBoard.create($('chat-recent-board'), { cols: 1 });
   waitingCard.el.hidden = true;
   const doneCard = recentBoard.card('done', { icon: 'check', tint: 'lilac', art: 'done', ids: { el: 'recent', title: 'recent-title', sub: 'recent-sub', main: 'recent-list', rest: 'recent-rest', more: 'recent-more', box: 'recent-box', next: 'recent-next' } });
-  doneCard.el.querySelector('.lb-card__head').setAttribute('data-keep', ''); doneCard.el.insertAdjacentHTML('beforeend', '<p class="pj-note lb-card__note" id="recent-note"></p>');
-  const ARCHIVED_DAYS = 7, archivedName = '做完了 · 已归档', legacyRecentTitle = '<b>近 72 小时回看</b>';
+  const ARCHIVED_DAYS = 7, archivedName = '做完了 · 已归档';
   U.html($('recent-title'), `<b>${archivedName}</b>`);
   // 卡里的帮手先露在做和出错的前 5 个，其余每点一次再放 5 个
   function helperButton(left, first) {
@@ -79,8 +78,7 @@
   L.add($('hero')); U.fold($('recent-more'), $('recent-box'), null, true);
   document.querySelectorAll('#active > .part, #recent > .part').forEach(el => el.setAttribute('data-keep', ''));
   const heroRead = U.reading($('hero').querySelector('.card__body'), { ghost: U.ghost.card(1), name: 'AI 对话' });
-  const activeRead0 = U.reading($('active'), { ghost: '<p class="part">全部在干的、等着的</p>' + U.ghost.rows(3), retry: true }),
-    recentRead = U.reading($('recent'), { ghost: U.ghost.rows(4), retry: true });
+  const activeRead0 = U.reading($('active'), { ghost: '<p class="part">全部在干的、等着的</p>' + U.ghost.rows(3), retry: true });
   // 在干的列表不在卡里：电脑连不上又没存下来时，页头卡已经写了“这块没存下来”，这一栏整栏先收起，不在卡外再写一遍、也不留没字的空卡（r83 返修）
   const activeRead = { set(s) { const gone = !!s?.offline && s.data == null; $('active').hidden = gone; if (gone) activeRead0.done(false); else activeRead0.set(s); },
     done(...a) { $('active').hidden = false; return activeRead0.done(...a); }, get phase() { return activeRead0.phase; } };
@@ -491,9 +489,8 @@
     $('chat-days').style.display = ''; daily.set(daysKnown ? { labels: stats.days.map(d => ({ text: U.date(d.at) })), values: Object.fromEntries(['claude', 'gpt', 'antigravity'].map(k => [k, stats.days.map(d => d[k] ?? null)])) } : null);
     if (!daysKnown) daily.wait?.(U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText('每天开的对话', stats));
   }
-  let viewer = 'public', activeChats = null, activeAt = null, homeChats = null, homeAt = null, recentAt = null, recentUsable = false, recentWarming = false, recentState = null, firstRecent = true;
+  let viewer = 'public', activeChats = null, activeAt = null, homeChats = null, homeAt = null, recentState = null;
   let listWithdrawal = '';
-  const pages = new Map();
   function newerReading(primary, other, time) {
     if (!primary) return other;
     return other && (Date.parse(time(other)) || 0) > (Date.parse(time(primary)) || 0) ? other : primary;
@@ -510,7 +507,7 @@
     if (next !== viewer) {
       helperBatches.clear();
       listWithdrawal = '';
-      homeChats = activeChats = baseBoard = fullBoard = fullBoardStatus = null; recentUsable = false; pages.clear(); archivedPages.clear();
+      homeChats = activeChats = baseBoard = fullBoard = fullBoardStatus = null; archivedPages.clear();
       activeIdleSeconds = null;
       pinRows = []; quotaReadings.clear(); lastStats = null; lastHours.clear();
       if (homeFullKind !== next) homeFull = null;
@@ -526,14 +523,6 @@
       if (text !== '至少 0') return `${text} 个`;
     }
     return observed > 0 ? `至少 ${observed} 个` : '';
-  }
-  function recentEvidence() {
-    const pack = recentUsable ? pages.get('') : listWithdrawal ? null : Array.isArray(activeChats?.recent) ? activeChats : homeChats;
-    const list = recentUsable ? [...pages.values()].flatMap(p => p.items) : pack?.recent;
-    const rows = list == null ? null : [...new Map(list.map(c => [c.id ?? c.key, c])).values()];
-    const count = peopleIn(rows), key = recentUsable ? 'total' : 'recent_total';
-    const at = pack?.window?.to ?? pack?.at ?? (recentUsable ? recentAt : pack === activeChats ? activeAt : homeAt);
-    return { rows, count, at, total: pack?.[key], label: chatCount(pack, key, count) };
   }
   function chatReading(cutoff = '') {
     const r = window.Live.automaticResult?.((activeChats ?? homeChats)?.automatic_results?.['07'], {failure: '没更新'});
@@ -552,7 +541,7 @@
       L.tone($('hero'), status);
     } else if (d?.q === 'warming') {
       U.html($('head'), U.head('AI 对话', { lamp: false }));
-      U.html($('chat-note'), '<span class="row__sub">正在准备</span>');
+      U.html($('chat-note'), phrases(['正在准备', archiveHeading()], 'chat-head-phrases'));
       L.tone($('hero'), 'none');
     } else if (d) {
       const status = { ...d, level: d.header_level ?? d.level };
@@ -571,7 +560,9 @@
       const reading = text => `<span class="live-unit">（${esc(text)}）</span>`;
       const notes = [active && U.nowrap(active) + (seen && !sameTime ? reading(seen) : ''),
         done && `近 72 小时已回复 ${U.nowrap(done)}${cutoff && !sameTime ? reading(cutoff) : ''}`].filter(Boolean);
-      const note = notes.length ? phrases(notes.map((text, i) => i === notes.length - 1 && sameTime ? text + reading(seen) : text), 'chat-head-phrases') : U.fieldHtml(d.text, { name: 'AI 对话', kind: viewer });
+      if (sameTime) notes[notes.length - 1] += reading(seen);
+      if (!notes.length) notes.push(U.fieldHtml(d.text, { name: 'AI 对话', kind: viewer }));
+      const note = phrases([...notes.filter(Boolean), archiveHeading()], 'chat-head-phrases');
       U.html($('chat-note'), note + chatReading(), false);
       L.tone($('hero'), status);
     }
@@ -628,11 +619,9 @@
     even();
     recentBoard.layout(true);
     fitThoughts();
-    fitRecent();
   }
   // —— M915：四栏（在干｜等你，下面整行“停下了，没归档”“做完了 · 已归档”），数据是同一次读到的 board ——
-  // 后台：GET chats 的 board = { as_of, columns: { working, waiting, stopped, archived: { items, total, next } }, quota_exhausted, helpers_working, quotas, automation, source_gaps }；
-  // 归档首批、总数和续读用同一个近 7 天窗口。续读回 { items, total, next, as_of }。
+  // 三个看板回包的 archived7 都给归档的首批和总数。续读回 { items, total, next, as_of }。
   let baseBoard = null, fullBoard = null, fullBoardStatus = null, quotaPick = null, stoppedCard = null;
   const archivedPages = new Map();
   function readBoard(d) {
@@ -662,6 +651,18 @@
       !Array.isArray(baseBoard.columns[key]?.items) || Array.isArray(fullBoard.columns[key]?.items));
     return newerReading(baseBoard, hasRows ? fullBoard : null, board => board.as_of);
   }
+  function archivedOf(board = boardOf()) {
+    if (!board) return null;
+    return board.archived7 ?? newerReading(baseBoard?.archived7, fullBoard?.archived7, col => col.as_of)
+      ?? homeChats?.board?.archived7 ?? null;
+  }
+  function archiveCount(col) {
+    const total = totalOf(col);
+    if (!col || col.q === 'warming') return U.waitCell(U.waitWord, '近 7 天归档数');
+    if (total != null) return esc(U.collectionText('', col, total, 'total'));
+    return U.waitMissingHtml(activeListState?.nextAt, col.gap, col.q === 'read_failed');
+  }
+  const archiveHeading = col => `近 ${ARCHIVED_DAYS} 天做完 ${archiveCount(col)}`;
   function boardRowState(c) {
     const kind = statusKind(c);
     const q = ['quota_exhausted', 'quota_overdue'].includes(kind) && quotaFor(boardOf(), c.software);
@@ -701,7 +702,7 @@
     const waitingN = totalOf(cols.waiting), waiting = `${colName('waiting')} ${num('waiting')}`;
     const time = window.Live.automaticTime(b.as_of), asOf = time ? `截至 ${time}` : '';
     const pieces = [esc(`在干 ${num('working')}${quota}`), waitingN > 0 ? `<b class="chat-head-wait">${esc(waiting)}</b>` : esc(waiting),
-      esc(`停下没归档 ${num('stopped')}`), esc(`近 ${ARCHIVED_DAYS} 天做完 ${num('archived')}`)].filter(Boolean).map(x => `<span class="chat-head-piece">${x}</span>`);
+      esc(`停下没归档 ${num('stopped')}`), archiveHeading(archivedOf(b))].filter(Boolean).map(x => `<span class="chat-head-piece">${x}</span>`);
     const reading = chatReading(asOf ? `<span class="chat-head-piece">${esc(asOf)}</span>` : '');
     U.html($('chat-note'), phrases(pieces, 'chat-head-phrases') + (reading ? `<br>${reading}` : ''), false);
     heroRead.done();
@@ -802,34 +803,52 @@
   }
   // 已经往下读过的归档几批，名单更新（as_of 变了）后照旧留着接在后面，不退回第一批；同一场以新读到的为准，
   // 已经挪到别的栏、或已经出了归档窗口的，从留着的几批里去掉
-  function laterArchived(b) {
+  function laterArchived(b, col) {
     const elsewhere = new Set(['working', 'waiting', 'stopped'].flatMap(k => Array.isArray(b.columns?.[k]?.items) ? b.columns[k].items.map(c => c.id ?? c.key) : []));
-    const from = Date.parse(b.as_of) - ARCHIVED_DAYS * 24 * 3600000;
+    const from = Date.parse(col.as_of ?? b.as_of) - ARCHIVED_DAYS * 24 * 3600000;
     return [...archivedPages.values()].flatMap(p => p.items).filter(c => !elsewhere.has(c.id ?? c.key) && !(Date.parse(c.sort_at) < from));
   }
   function fillColumn(card, key, col, b) {
-    const all = columnRows(col, key === 'archived' ? laterArchived(b) : []);
+    const archived = key === 'archived';
+    if (archived && (!col || col.q === 'warming')) {
+      U.html(card.title, `<b>${archivedName}</b>`, false);
+      U.html(card.sub, '');
+      card.el.classList.remove('lb-card--quiet');
+      const reason = U.fieldText(col?.gap, viewer);
+      const state = activeListState || headerState;
+      if (reason || listWithdrawal || state?.offline || state?.readFailed) {
+        U.list(card.main, wait(reason || listWithdrawal || (state.offline ? U.offlineCardText() : U.againWord)));
+      } else {
+        U.list(card.main, [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.waitLine(U.waitWord, '归档名单')}</p>` }]);
+      }
+      U.list(card.rest, []);
+      card.more.hidden = card.next.hidden = true;
+      return;
+    }
+    const all = columnRows(col, archived ? laterArchived(b, col) : []);
     const matched = matchingRows(all, key), picked = unpinnedRows(matched);
     const total = totalOf(col), listed = peopleIn(all), moved = peopleIn(matched.filter(isPinned)), completed = key === 'stopped' || key === 'archived';
     const next = key === 'archived' ? nextArchived(col) : null;
     const countsOnly = completed && total > 0 && !all.length && next == null;
     const headingCount = key === 'working' ? listedWorking(col, picked) : total;
-    const rows = picked.map(c => chat(c, b.as_of, completed, key));
+    const rows = picked.map(c => chat(c, archived ? col.as_of ?? b.as_of : b.as_of, completed, key));
     const name = colName(key), extra = [];
     if (key === 'working' && Number.isInteger(b.helpers_working) && b.helpers_working > 0) extra.push(`另有帮手 ${b.helpers_working} 个在做`);
     if (total != null && total > listed) extra.push(`共 ${total} 场，这次取到 ${listed} 场`);
+    const gap = archived && (U.fieldText(col.gap, viewer) || U.staleText(col, col.as_of));
+    if (gap && total != null) extra.push(gap);
     if (moved && key !== 'working') extra.push(`其中 ${moved} 场见置顶`);
     if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场${total == null ? `，总数：${U.offline?.() ? U.offlineCardText() : U.waitMissing(recentState?.nextAt, col?.gap, recentState?.readFailed)}` : `，汇总是 ${total} 场`}`);
     const about = key === 'waiting' && viewer === 'public' ? '要本人回答或选一下才能接着做' : BOARD[key].about;
-    U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${headingCount == null ? U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(recentState?.nextAt, col?.gap, recentState?.readFailed) : esc(String(headingCount))}</span>`, false);
+    U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${archived ? archiveCount(col) : headingCount == null ? U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(recentState?.nextAt, col?.gap, recentState?.readFailed) : esc(String(headingCount))}</span>`, false);
     const keepTogether = key === 'stopped' ? /其中 \d+ 场见置顶|\d+ 场|没归档|记录/g : /其中 \d+ 场见置顶|\d+ 场|没归档/g;
     const emptyWaiting = key === 'waiting' && total === 0 && !listed && !quotaPick;
     if (emptyWaiting) extra.push(idleWords());
-    U.html(card.sub, countsOnly ? '暂时只读到数量' : esc([about, ...extra].filter(Boolean).join(' · ')).replace(keepTogether, '<span class="live-unit">$&</span>'));
+    U.html(card.sub, countsOnly ? esc(['暂时只读到数量', gap].filter(Boolean).join(' · ')) : esc([about, ...extra].filter(Boolean).join(' · ')).replace(keepTogether, '<span class="live-unit">$&</span>'));
     card.el.classList.toggle('lb-card--quiet', emptyWaiting || countsOnly);
     const pickNote = quotaPick && (key === 'working' || key === 'waiting') ? [{ key: 'quota-pick', cls: 'row row--flat row--empty chat-pick', html: `<span></span><p class="row__sub">只看被 ${esc(SOFT.find(([id]) => id === quotaPick)?.[1] || '')} 额度卡住的 · <button type="button" class="more" data-quota-all>看全部 ›</button></p>` }] : [];
     const noRows = !Array.isArray(col?.items) && total > 0;
-    const none = matched.length > picked.length && !picked.length ? '这些对话已列在置顶区' : noRows ? '暂时只读到数量' : total === 0 ? (key === 'working' ? '现在没有在干的对话' : key === 'stopped' ? '没有停下没归档的对话' : key === 'archived' ? `近 ${ARCHIVED_DAYS} 天没有归档的对话` : '')
+    const none = matched.length > picked.length && !picked.length ? '这些对话已列在置顶区' : noRows ? '暂时只读到数量' : total === 0 ? (key === 'working' ? '现在没有在干的对话' : key === 'stopped' ? '没有停下没归档的对话' : archived ? (col.q === 'partial' ? '已读到的记录里没有归档的对话' : `近 ${ARCHIVED_DAYS} 天没有归档的对话`) : '')
       : total == null ? (b.source_gaps?.length ? [...new Set(b.source_gaps.map(g => [g.source, g.reason].filter(Boolean).join(' · ')))].join('；') : U.againWord) : quotaPick ? '这一栏没有被它卡住的对话' : '暂时只读到数量';
     const idle = (emptyWaiting || countsOnly) && [];   // 栏头已经说明，下面不再放空列表。
     const cut = U.shouldFold(rows.length - 5) ? 5 : rows.length;
@@ -841,7 +860,8 @@
     if (card.next) { card.next.hidden = next == null; if (key === 'archived') U.html(card.next, '继续读 ›'); }
   }
   function nextArchived(col) {
-    const cursor = [...archivedPages.values()].at(-1)?.next ?? col?.next;
+    if (!col || col.q === 'warming') return null;
+    const cursor = archivedPages.size ? [...archivedPages.values()].at(-1).next : col.next;
     return cursor == null || archivedPages.has(cursor) ? null : cursor;
   }
   function drawBoard(b) {
@@ -855,24 +875,23 @@
     fillColumn(waitingCard, 'waiting', cols.waiting, b);
     const stopped = stoppedColumn(); stopped.el.hidden = false;
     fillColumn(stopped, 'stopped', cols.stopped, b);
-    fillColumn(doneCard, 'archived', cols.archived, b);
-    $('recent-note').textContent = '';
+    fillColumn(doneCard, 'archived', archivedOf(b), b);
     drawBackground(lastAutomation);
     drawReading();
     board.el.querySelectorAll(':scope > .lb-card').forEach(el => { el.style.minHeight = ''; });
     board.layout(true); even(); recentBoard.layout(true); fitThoughts();
   }
   async function readArchived() {
-    const b = boardOf(), kind = viewer, button = $('recent-next'), cursor = b && nextArchived(b.columns?.archived);
+    const kind = viewer, button = $('recent-next'), cursor = nextArchived(archivedOf());
     if (cursor == null) return;
     U.waitBusy(button, true);
     try {
       const r = await window.Live.get('chats', { window: `${ARCHIVED_DAYS}d`, state: 'archived', cursor });
-      if (viewer !== kind || !boardOf() || r.meta?.viewer?.kind && r.meta.viewer.kind !== kind) return;
+      if (viewer !== kind || !archivedOf() || r.meta?.viewer?.kind && r.meta.viewer.kind !== kind) return;
       // 读的时候名单更新了也照样接上（按编号去重），不让人再点一次（M915：读到第二页不能被更新冲掉）
       if (r.meta?.status === 400 && r.meta?.error === 'live_invalid_cursor') {
         const fresh = await window.Live.refreshPath('chats', true);
-        if (viewer !== kind || !boardOf()) return;
+        if (viewer !== kind || !archivedOf()) return;
         if (fresh.ok) { archivedPages.clear(); U.anchor(() => drawBoard(boardOf())); return; }
       } else if (Array.isArray(r.data?.items) && !r.readFailed) {
         archivedPages.set(cursor, r.data);
@@ -901,74 +920,18 @@
     const low = height[0] < height[1] ? 0 : 1, gap = Math.abs(height[0] - height[1]);
     if (last[0] && last[1] && gap >= 1) last[low].style.minHeight = `${last[low].getBoundingClientRect().height + gap}px`;
   }
-  // 回看包含已结束和没读到结局的对话。每组先露一整排，多的进“展开”；换了窗口宽重新算（M534）
-  let recentRows = new Map(), recentCols = 3;
-  function fitRecent() {
-    if (boardOf()) return;
-    const list = $('recent-list'), more = $('recent-more'), open = $('recent-box').classList.contains('is-open');
-    const rows = [...list.children].filter(li => recentRows.has(li.dataset.key));
-    if (list.offsetWidth) recentCols = Math.max(1, getComputedStyle(list).gridTemplateColumns.split(' ').filter(Boolean).length);
-    const hasFold = U.shouldFold(rows.length - recentCols);
-    rows.forEach(li => li.classList.toggle('chat-ended-extra', hasFold && recentRows.get(li.dataset.key).i >= recentCols));
-    const left = rows.filter(li => li.classList.contains('chat-ended-extra')).reduce((sum, li) => sum + recentRows.get(li.dataset.key).count, 0);
-    more.hidden = !left && !open;
-    U.html(more, `<span class="lb-more__open">展开（还有 ${left} 个）</span><span class="lb-more__shut">收起</span> <span class="more__chev">›</span>`);
-  }
-  $('recent-more').addEventListener('click', () => requestAnimationFrame(fitRecent));
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => fitRecent()).observe($('recent-list'));
   function renderRecent() {
-    const recentBoardData = boardOf();
-    const legacy = !recentBoardData && recentEvidence().rows != null;
-    U.html($('recent-link'), legacy ? '近 72 小时回看 ›' : `近 ${ARCHIVED_DAYS} 天做完的 ›`);
-    if (recentBoardData) { $('recent').hidden = false; recentRead.done(); return; }
-    const title = legacy ? legacyRecentTitle : `<b>${archivedName}</b>`;
-    U.html($('recent-title'), title, false);
-    if (doneCard.el.classList.contains('lb-card--quiet')) {
-      doneCard.el.classList.remove('lb-card--quiet');
-      U.html(doneCard.sub, '');
+    if (!boardOf()) {
+      fillColumn(doneCard, 'archived', null, {});
+      recentBoard.layout(true);
     }
-    const message = !recentUsable && withdrawal(recentState, legacy ? '72 小时记录' : '归档名单');
-    if (message) {
-      $('recent').hidden = false;
-      U.html($('recent-note'), '');
-      U.list($('recent-list'), wait(message), { animate: false }); U.list($('recent-rest'), [], { animate: false });
-      $('recent-more').hidden = $('recent-next').hidden = true; recentRead.set(recentState);
-      return;
-    }
-    $('recent').hidden = !!U.offline?.() && !recentUsable && homeChats?.recent == null;
-    if (!recentUsable && !homeChats?.recent?.length && !U.offline?.() && !loadingPhase(recentState) && [404, 503].includes(recentState?.meta?.status)) { U.list($('recent-list'), wait((legacy ? '近 72 小时的回看' : '归档名单') + U.againWord)); U.list($('recent-rest'), []); $('recent-more').hidden = $('recent-next').hidden = true; recentRead.done(); return; }
-    if (!recentUsable && !homeChats?.recent?.length && (recentWarming || !recentState || loadingPhase(recentState))) {
-      U.list($('recent-list'), wait(U.waitWord)); return;
-    }
-    const { rows, at, total, count, label } = recentEvidence();
-    const sections = [['done', '做完的', ['done']], ['interrupted', '没做完就停了', ['stopped', 'failed']],
-      ['ended_unknown', '尚无结束记录', ['ended_unknown']]].map(([key, name, states]) => ({
-      key, name, rows: (rows || []).filter(c => states.includes(c.state))
-        .map(c => ({ ...chat(c, at, true), count: c.private_count || 1 })),
-    }));
-    const [done, stopped, unknown] = sections.map(group => group.rows.reduce((n, row) => n + row.count, 0));
-    const ended = done + stopped;
-    const full = count === total && ended + unknown === total && !label.startsWith('至少');
-    const endedLabel = full || ended ? `已结束 ${full ? '' : '至少 '}${ended} 个` : label;
-    // 每组先摆一整排，多的留在本组后面、点“展开”才露出来：组名只出一次，展开后仍按组、组里按时间排。
-    const main = sections.flatMap(({ key, name, rows }) => rows.length ? [{ key: `ended:${key}`, cls: 'chat-ended-label',
-      html: `<h3>${name}${key === 'ended_unknown' ? ` ${full ? '' : '至少 '}${unknown} 个` : ''}</h3>` },
-      ...rows.map((row, i) => ({ ...row, i, cls: i < recentCols ? row.cls : `${row.cls} chat-ended-extra` }))] : []);
-    recentRows = new Map(main.filter(row => row.count).map(row => [row.key, { count: row.count, i: row.i }]));
-    U.html($('recent-title'), title + (endedLabel ? `<span class="lb-card__count">${esc(endedLabel)}</span>` : ''), false);
-    U.list($('recent-list'), main.length ? main : wait(label === '0 个' ? '72 小时内没有可回看的对话'
-      : label ? '暂时只读到数量' : recentState?.warming ? U.waitWord : listGap(recentState, recentState?.data)));
-    U.list($('recent-rest'), []);
-    U.html($('recent-note'), esc([label && readAt(at), total != null && total > count ? `已列出 ${count} 个` : ''].filter(Boolean).join(' · ')) + (pages.get('')?.hidden ? ` ${U.hiddenMore?.(pages.get('').hidden, '场', pages.get('').hidden_what || '对话') || ''}` : ''));
-    $('recent-next').hidden = nextRecentCursor() == null; U.html($('recent-next'), '继续读 ›');
-    if (recentUsable) recentRead.done();
-    recentBoard.layout(true);
-    fitThoughts();
-    fitRecent();
-    U.land();
   }
-  function missing(text, temporary = false) { U.html($('head'), U.head('AI 对话', { lamp: false })); U.html($('chat-note'), U.fieldHtml(text, { name: 'AI 对话', place: 'body', kind: viewer })); if (temporary) { $('head').querySelector('.lamp')?.setAttribute('data-tone', 'off'); L.tone($('hero'), 'off', 'off'); } if (!activeChats) U.list($('active-list'), U.offline?.() ? [] : wait(text)); }
-  renderStats(null, U.waitWord); missing(U.waitWord); U.list($('recent-list'), wait(U.waitWord));
+  function missing(text, temporary = false) {
+    U.html($('head'), U.head('AI 对话', { lamp: false }));
+    U.html($('chat-note'), phrases([U.fieldHtml(text, { name: 'AI 对话', place: 'body', kind: viewer }), archiveHeading()], 'chat-head-phrases'));
+    if (temporary) { $('head').querySelector('.lamp')?.setAttribute('data-tone', 'off'); L.tone($('hero'), 'off', 'off'); }
+    if (!activeChats) U.list($('active-list'), U.offline?.() ? [] : wait(text));
+  }
   let first = true, activityMinute = null, homeOffline = false;
   // 这页不列后台的对话（本人定的）；后台自动任务这会儿在跑的，顶上另起一行“后台另有 N 个在跑 ›”，点了到自动任务页。
   // 个数和实况首页 AI 对话卡同一个读口、同一个数法：完整的 home 回包里的 automation；页头用的 home?view=header 不带 automation，读它就永远是 0（M740）
@@ -990,6 +953,7 @@
     headerState = s;
     bar?.set(s);
   };
+  renderStats(null, U.waitWord); missing(U.waitWord); renderRecent();
   window.LiveHeader.watch(null, { phase(s) { if (!listWithdrawal && !homeChats && !activeChats) { heroRead.set(s); activeRead.set(s); } }, data(d, meta) {
     readViewer(meta); const draw = () => {
       homeChats = d?.chats || null; headerVisitorAt = meta.visitorAt; homeSources = { data: homeChats, viewer }; drawSources(); homeAt = meta.at;
@@ -1006,13 +970,14 @@
   } });
   window.Live.watch('home', null, { data(d, meta) {
     homeFull = d; homeFullKind = meta.viewer?.kind; fullVisitorAt = meta.visitorAt;
-    if (homeFullKind !== viewer) return;
+    if (homeFullKind !== viewer && (homeChats || activeChats || baseBoard)) return;
+    readViewer(meta);
     drawBackground(d?.automation); statLinks(); fitModels();
-    const before = boardOf();
+    const before = boardOf(), beforeArchived = archivedOf(before);
     fullBoardStatus = d?.chats ?? null;
     fullBoard = readBoard(fullBoardStatus);
 
-    if (boardOf() !== before) {
+    if (boardOf() !== before || archivedOf() !== beforeArchived) {
       setBar();
       U.anchor(() => { render(homeChats, meta.at); renderRecent(); });
     }
@@ -1028,12 +993,11 @@
     if (d) listWithdrawal = '';
     activeChats = Array.isArray(d?.active) ? d : null; activeAt = d?.at ?? meta.at;
     const nextBoard = readBoard(d);
-    if (!nextBoard) archivedPages.clear();   // 名单更新（as_of 变了）时已读的后续几批照旧留着，见 laterArchived
     baseBoard = nextBoard;
     baseVisitorAt = meta.visitorAt;
     if (d && d.q !== 'warming') drawPins(baseBoard, d);
     setBar();
-    if (homeChats || activeChats || baseBoard) U.anchor(() => { render(homeChats, activeAt); if (!recentUsable) renderRecent(); });
+    if (homeChats || activeChats || baseBoard) U.anchor(() => { render(homeChats, activeAt); renderRecent(); });
     L.lightUp([$('active')]);
   }, link(s) {
     activeListState = s;
@@ -1052,7 +1016,6 @@
       }
       if (stoppedCard) stoppedCard.el.hidden = true;
       document.body.classList.remove('chats-board');
-      U.html($('recent-note'), '');
       render(homeChats, homeAt); renderRecent();
     }
     if (listWithdrawal) { heroRead.set(s); activeRead.set(s); return; }
@@ -1061,54 +1024,29 @@
     else if (!$('chat-pins').hidden && s.offline !== pinsOffline) drawPins(baseBoard, s.data, loadingPhase(s));
     pinsOffline = s.offline;
     sourceNote($('active'), s);
+    if (!archivedOf()) renderRecent();
   } });
-  const redrawRecent = () => {
-    const draw = () => { renderRecent(); renderHeading(currentList(homeChats)); };
-    if (firstRecent) draw(); else U.anchor(draw);
-  };
-  window.Live.watch('chats', { window: '72h' }, { phase(s) { if (!boardOf() && !recentUsable && !withdrawal(s)) recentRead.set(s); }, data(d, meta) {
+  window.Live.watch('chats', { window: '72h' }, { data(d, meta) {
     readViewer(meta);
     const before = idleLimitSeconds();
-    recentSources = { data: d, viewer }; statsVisitorAt = meta.visitorAt; drawSources(); recentWarming = d?.q === 'warming';
+    recentSources = { data: d, viewer }; statsVisitorAt = meta.visitorAt; drawSources();
     if (idleLimitSeconds() !== before && (homeChats || activeChats || boardOf())) U.anchor(() => render(homeChats, activeAt ?? homeAt));
-    if (recentWarming) renderStats({ q: 'warming' }); else if (d) renderStats(d.stats);
-    if (!recentWarming || !recentUsable) {
-      recentUsable = Array.isArray(d?.items);
-      if (recentUsable) { if (meta.at !== recentAt) pages.clear(); pages.set('', d); recentAt = meta.at; } else pages.clear();
-    }
-    redrawRecent(); if (recentUsable) firstRecent = false; else if (d != null) recentRead.done(false); L.lightUp([$('recent')]);
+    if (d?.q === 'warming') renderStats({ q: 'warming' }); else if (d) renderStats(d.stats);
+    L.lightUp([$('recent')]);
   }, link(s) {
     const previous = recentState; recentState = s;
     if (s.publicPaused) { lastStats = null; renderStats(null, s.say || '公开实况已暂停'); return; }
-    const message = withdrawal(s, '对话统计');
-    if (message) {
+    if (withdrawal(s, '对话统计')) {
       if (!withdrawal(previous)) { concurrent.wait(U.againWord, s.nextAt); daily.set(null); }
-      renderStats(null, U.againWord); redrawRecent(); return;
+      renderStats(null, U.againWord); return;
     }
     const offlineChanged = !!previous?.offline !== !!s.offline;
-    if (s.data && (withdrawal(previous) || !recentUsable && s.nextAt !== previous?.nextAt)) redrawRecent();
     if (offlineChanged && s.data?.stats) renderStats(s.data.stats);
-    if (!s.offline && !loadingPhase(s) && [404, 503].includes(s.meta?.status) && !s.data) { if (!listWithdrawal && !activeChats && (!homeChats || homeChats.q === 'unknown')) { missing(U.againWord, true); heroRead.done(); activeRead.done(); } renderStats(null, '对话统计' + U.againWord); redrawRecent(); }
-    if (s.offline) { if (!recentUsable) renderStats(lastStats); if (homeChats || activeChats || boardOf()) render(homeChats, homeAt); else missing(U.collectionText()); redrawRecent(); }
+    if (!s.offline && !loadingPhase(s) && [404, 503].includes(s.meta?.status) && !s.data) { if (!listWithdrawal && !boardOf() && !activeChats && (!homeChats || homeChats.q === 'unknown')) { missing(U.againWord, true); heroRead.done(); activeRead.done(); } renderStats(null, '对话统计' + U.againWord); }
+    if (s.offline) { if (!s.data?.stats) renderStats(lastStats); if (homeChats || activeChats || boardOf()) render(homeChats, homeAt); else missing(U.collectionText()); renderRecent(); }
     if (!s.data && !loadingPhase(s) && !s.offline && s.phase === 'none' && ![404, 503].includes(s.meta?.status)) renderStats(null, '对话统计' + U.againWord);
-    const usable = Array.isArray(s.data?.items);
-    if (!s.warming && s.data?.q !== 'warming' && usable !== recentUsable) { recentUsable = usable; redrawRecent(); }
-    sourceNote($('recent'), s);
   } });
-  function nextRecentCursor() {
-    const cursor = [...pages.values()].at(-1)?.next;
-    return cursor == null || pages.has(cursor) ? null : cursor;
-  }
-  $('recent-next').addEventListener('click', async () => {
-    if (boardOf()) return readArchived();
-    const button = $('recent-next'), cursor = nextRecentCursor(), firstPage = pages.get(''); if (cursor == null) return;
-    U.waitBusy(button, true);
-    try { const r = await window.Live.get('chats', { window: '72h', cursor });
-      if (firstPage !== pages.get('') || r.meta?.viewer?.kind !== viewer) return;
-      if (Array.isArray(r.data?.items) && r.meta.at === recentAt) { pages.set(cursor, r.data); redrawRecent(); }
-      else { U.waitBusy(button, false, ''); U.html(button, r.warming ? '继续读 ›' : U.fieldHtml(r.text || U.collectionText(), { name: '继续读', place: 'button', kind: viewer })); }
-    } finally { button.disabled = false; if (U.isBusy(button)) U.waitBusy(button, false, '继续读 ›'); }
-  });
+  $('recent-next').addEventListener('click', readArchived);
   U.draw10?.mountOfficialNotice();
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();
