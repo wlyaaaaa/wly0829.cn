@@ -203,7 +203,7 @@
     { key: 'network', group: '网络', name: '网络', pic: '/live/img/grp-network.webp', palette: ['teal', 'pink'],
       figures: [{ key: 'down', label: '下载', line: 'download' }, { key: 'up', label: '上传', line: 'upload' }, { key: 'ping', label: '延迟', line: 'net-ping' }],
       chips: [
-        { key: 'rate', label: '全网速率', lines: [L('download', '下载'), L('upload', '上传')] },
+        { key: 'rate', label: '公网网速', lines: [L('download', '下载'), L('upload', '上传')] },
         { key: 'quality', label: '网络质量', lines: [L('net-ping', '延迟'), L('net-jitter', '抖动')] },
         { key: 'loss', label: '丢包', lines: [L('net-loss', '丢包')] },
         { key: 'tcp', label: 'TCP 连接数', lines: [L('tcp-conn', 'TCP 连接数')], floor: 'auto' },
@@ -619,6 +619,8 @@
     }
     appRedraw?.();
   }
+  // 后台认得的 Windows 组件给了易认的名字（display_label）就写它，name 还是原进程的标识（M961）
+  const rankName = a => U.programName?.(a.display_label || a.name) ?? a.name;
   // 续读的行照前 3 个的写法：访客看不到的名字照样写“仅本人可见”，程序名换成易认的名字
   function sampleRows(k) {
     const m = appMore[k], rows = m.prev || m.rows;
@@ -628,7 +630,7 @@
   function formatRank(k, rows, shown, kind) {
     return rows.slice(0, shown).map((a, i) => {
       const hidden = restricted(a) && kind !== 'owner' || a.visibility === 'pending' || a.name && typeof a.name === 'object';
-      const name = hidden ? (typeof a.name === 'object' && a.name ? a.name : { visibility: a.visibility ?? 'owner', hidden_what: a.hidden_what, hidden_block: a.hidden_block }) : (U.programName?.(a.name) ?? a.name);
+      const name = hidden ? (typeof a.name === 'object' && a.name ? a.name : { visibility: a.visibility ?? 'owner', hidden_what: a.hidden_what, hidden_block: a.hidden_block }) : rankName(a);
       return { key: `${k}-s${i}`, name, value: hidden ? null : a.value, unit: hidden ? null : a.unit, at: hidden ? null : a.at, sub: '' };
     });
   }
@@ -644,7 +646,7 @@
     const rows = new Map();
     for (const [i, a] of (computer?.apps_now?.[k] || []).entries()) {
       const hidden = restricted(a) && netViewer !== 'owner' || a.visibility === 'pending';
-      const key = `${k}-${i}`, name = hidden ? { visibility: a.visibility ?? 'owner', hidden_what: a.hidden_what, hidden_block: a.hidden_block } : (U.programName?.(a.name) ?? a.name);
+      const key = `${k}-${i}`, name = hidden ? { visibility: a.visibility ?? 'owner', hidden_what: a.hidden_what, hidden_block: a.hidden_block } : rankName(a);
       const amount = hidden ? null : a.value;
       // 先认结构标记（content_locked、hidden 这类），再认占位字（“〈哪一样〉仅本人可见”，和旧的两种写法）。
       const marked = [a, a.name].some(v => v && typeof v === 'object' && (v.content_locked || v.hidden || v.hidden_block))

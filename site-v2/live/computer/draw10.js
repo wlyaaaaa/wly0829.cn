@@ -43,11 +43,12 @@
     }).join('');
   }
   const LOGIN_TEXT = { authenticated: '已登录', expired: '登录已过期', timeout: '检查超时' };
-  function loginText(x, read) {
+  function loginText(x) {
     if (x.status == null && !x.checked_at) return '';
     const text = typeof x.text === 'string' ? x.text.trim() : '';
     if (text && !/^(?:状态未知|未核实)[。.]?$/.test(text)) return text;
-    if (x.status === 'unknown' && x.checked_at) return U.offline() ? U.offlineCardText() : U.waitMissing(read?.nextAt, '', read?.readFailed);
+    // 一周才查一次，不写几秒后再读（M1841）
+    if (x.status === 'unknown' && x.checked_at) return U.offline() ? U.offlineCardText() : '没查出来';
     return LOGIN_TEXT[x.status] || '';
   }
   // 最近一次确认到的登录结果（后台 last_confirmed_status、last_confirmed_at）：跟这次检查不是同一次时并排写出来，
@@ -58,16 +59,18 @@
     const same = x.status === x.last_confirmed_status && Date.parse(x.checked_at) === Date.parse(x.last_confirmed_at);
     return word && at && !same ? `最近确认${word} ${at}` : '';
   };
-  function logins(d, viewer = 'public', read) {
-    const items = allowed(d?.site_logins, viewer) ? (d.site_logins.items || []).filter(x => allowed(x, viewer) && (loginText(x, read) || confirmedText(x))) : [];
+  function logins(d, viewer = 'public') {
+    const items = allowed(d?.site_logins, viewer) ? (d.site_logins.items || []).filter(x => allowed(x, viewer) && (loginText(x) || confirmedText(x))) : [];
     if (!items.length) return '';
     const rows = items.map(x => {
-      const status = loginText(x, read);
+      const status = loginText(x);
       const shown = x.id === 'muse' ? E(status).replace(/状态$/, '<span class="computer-login-term">状态</span>') : E(status);
       const confirmed = confirmedText(x);
       return `<li class="row__sub">${U.dottedParts([`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, stamp(x.checked_at) && `<span class="live-parts__keep">${E(stamp(x.checked_at))}</span>`, confirmed && `<span class="live-parts__keep">${E(confirmed)}</span>`])}</li>`;
     });
-    return `<h3 class="grp-split__k computer-logins-heading">电脑登录</h3><ul class="rows computer-logins">${rows.join('')}</ul>`;
+    // 隔多久查一次照后台给的写（现在一周一次）：不写的话，几天前的日期看着像停了（M1474）
+    const every = { 604800: '每周查一次', 86400: '每天查一次' }[d.site_logins.refresh_seconds];
+    return `<h3 class="grp-split__k computer-logins-heading">电脑登录${every ? `<small>${every}</small>` : ''}</h3><ul class="rows computer-logins">${rows.join('')}</ul>`;
   }
   function screenReading(s, render, withHz = false) {
     const numbers = [s?.width, s?.height], dimensions = numbers.every(Number.isFinite) ? render(numbers.join('×'), '分辨率')
@@ -116,5 +119,5 @@
     if (!known.length && !note) return '';
     return `<details class="vz-more"><summary class="more">最近一次串流</summary>${known.map(([k, v]) => `<p class="row__sub">${E(k)} · ${v}</p>`).join('')}${note ? `<p class="row__sub">${note}</p>` : ''}</details>`;
   }
-  window.ComputerDraw10 = { network: (d, viewer, visitorAt, read) => official(d, viewer, visitorAt) + logins(d, viewer, read), official, logins, streaming, screenReading };
+  window.ComputerDraw10 = { network: (d, viewer, visitorAt) => official(d, viewer, visitorAt) + logins(d, viewer), official, logins, streaming, screenReading };
 })();
