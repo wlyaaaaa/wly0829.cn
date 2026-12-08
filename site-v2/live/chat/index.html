@@ -116,18 +116,32 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
 }
 .chat-helper-line { display: contents; }
 @container chat-helper (width < 635px) {
-  #helpers .chat-helper-meta { white-space: nowrap; }
-  #helpers .chat-helper-disclosures {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    column-gap: 12px;
+  #helpers .route-row__sub {
+    --chat-helper-gap: .85em;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--chat-helper-gap);
+    overflow-x: clip;
   }
-  #helpers .chat-helper-disclosures > details { display: contents; }
-  #helpers .chat-helper-disclosures summary { grid-area: 1 / 1; justify-self: start; margin-inline-start: 0; white-space: nowrap; }
-  #helpers .chat-helper-disclosures details + details summary { grid-column: 2; }
-  #helpers .chat-helper-disclosures details::details-content { grid-area: 2 / 1 / auto / -1; }
-  #helpers .chat-helper-disclosures details + details::details-content { grid-row: 3; }
+  #helpers .chat-helper-meta { white-space: nowrap; }
+  #helpers .chat-helper-dot {
+    display: inline-block;
+    inline-size: var(--chat-helper-gap);
+    margin-inline-start: calc(-1 * var(--chat-helper-gap));
+    text-align: center;
+  }
 }
+:where([data-owner]) #helpers .chat-helper-disclosures {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 12px;
+}
+:where([data-owner]) #helpers .chat-helper-disclosures > details { display: contents; }
+:where([data-owner]) #helpers .chat-helper-disclosures summary { grid-area: 1 / 1; justify-self: start; margin-inline-start: 0; white-space: nowrap; }
+:where([data-owner]) #helpers .chat-helper-disclosures details + details summary { grid-column: 2; }
+:where([data-owner]) #helpers .chat-helper-disclosures details::details-content { grid-area: 2 / 1 / auto / -1; }
+:where([data-owner]) #helpers .chat-helper-disclosures details + details::details-content { grid-row: 3; }
 @container chat-helper (min-width: 635px) {
   #helpers .chat-helper-line {
     flex: 1 1 200px;
@@ -142,11 +156,13 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
   #helpers .chat-helper-disclosures summary {
     grid-area: 1 / 3;
     align-self: end;
+    justify-self: auto;
     margin-top: 0;
     margin-inline-start: 14px;
     white-space: nowrap;
   }
   #helpers .chat-helper-disclosures > details:first-child:not(:last-child) summary { grid-column: 2; }
+  #helpers .chat-helper-disclosures details + details summary { grid-column: 3; }
   #helpers .chat-helper-disclosures details::details-content {
     grid-column: 1 / -1;
     grid-row: 3;
