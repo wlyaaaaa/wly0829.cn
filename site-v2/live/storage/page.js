@@ -8,7 +8,7 @@
   document.querySelectorAll('.stage a[href^="/live/"]').forEach(a => { a.href = route(a.getAttribute('href')); });
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   Light.add(hero); document.querySelectorAll('.l2-board .card').forEach(card => Light.add(card));
-  let storage = null, viewer = 'public', lit = false, snapshotId, readAt;
+  let storage = null, viewer = 'public', lit = false;
   let nextAt, readFailed, refreshing;
   const field = (value, label) => K.field(value, label, viewer);
   const waitMissing = (item, key, reason, block) => refreshing && !readFailed && !U.offline?.()
@@ -310,7 +310,7 @@
     return [d?.measured && `${when(d.measured)} 量的数据`, schedule].filter(Boolean).join(' · ');
   }
   function link(state) {
-    bar?.set({ ...state, shownAt: readAt, cutoffAt: null }); Light.offline(state.offline);
+    bar?.set({ ...state, cutoffAt: null }); Light.offline(state.offline);
 
   }
   function categoryRows(list, row, hidden) {
@@ -418,9 +418,6 @@
       if (meta.source === 'net' && meta.status === 200) refreshCapacity({ data: d, meta });
       nextAt = scheduledAt(meta.nextAt); readFailed = meta.readFailed;
       if (meta.withdrawn || meta.publicationRevoked) { lastDatabase.clear(); lastNumbers.clear(); }
-      const id = d ? `${viewer}:${meta.seq}:${meta.rev}:${meta.at}` : '';
-      if (id !== snapshotId) readAt = d && meta.source === 'net' && meta.status === 200 ? new Date().toISOString() : null;
-      snapshotId = id;
       const shown = storage != null; storage = d; if (shown) U.anchor(() => render(d)); else render(d);
       if (d) { ssdRead.done(); storageReads.forEach(r => r.done()); }
     },

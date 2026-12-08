@@ -294,7 +294,11 @@
     if (!text) { note?.remove(); return; }
     if (!note) { note = document.createElement('p'); note.className = 'row__sub live-fallback-note'; el.append(note); }
     if (el.classList?.contains?.('grp__body')) note.style.margin = '0 26px 16px 64px';
-    if (format) html(note, format(esc(text)), false);
+    const next = !state?.offline && !state?.publicPaused && (state?.readFailed || state?.meta?.readFailed) &&
+      (state.nextAt || state.meta?.nextAt);
+    if (next && typeof text === 'string' && !text.includes('这次没读到')) {
+      html(note, (format ? format(esc(text)) : esc(text)) + ' · ' + waitMissingHtml(next, '', true), false);
+    } else if (format) html(note, format(esc(text)), false);
     else note.textContent = text;
   }
 
@@ -1360,7 +1364,7 @@
   // 连上后灯变绿、写“已连上”，右边的画照样在，约 2 秒后收走这一行；卡里没别的事就整张收起。
   // 页面原来的提醒列表（#notices）整个搬进这张卡，各条照旧由各页自己画、按钮和跳转不变；配对失效的说明也放成一行。
   const CONN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M19.47 11.35A7.5 7.5 0 1 1 15.17 5.2"/><path d="M19.16 7.06 16.07 .66 12.27 8.82Z" fill="currentColor" stroke-width=".8"/></svg>';
-  let connBack = 0, connNow = 'online', connWaitBorn, connWaitTick, bannerRead, bannerName;
+  let connBack = 0, connNow = 'online', connPrimaryAt, connPrimaryPath, connWaitBorn, connWaitTick, bannerRead, bannerName;
   const pillHooks = new Set();   // 页眉读数按钮和连接条用同一份主读口状态
   const connStage = () => document.querySelector?.('body.page--live main.stage');
   const connFit = card => {
@@ -1419,7 +1423,13 @@
     let link = rows.querySelector('.live-conn__row[data-key="link"]');
     const c = state.conn || { stage: 'online' };
     document.body.classList.toggle('has-live-reading', !!c.connected);
-    if (c.stage !== connNow) { connNow = c.stage; for (const hook of pillHooks) hook(c); }
+    const primaryAt = c.homePartial ? c.shownAt : c.primaryAt;
+    if (c.stage !== connNow || primaryAt !== connPrimaryAt || c.primaryPath !== connPrimaryPath) {
+      connNow = c.stage;
+      connPrimaryAt = primaryAt;
+      connPrimaryPath = c.primaryPath;
+      for (const hook of pillHooks) hook(c);
+    }
     clearTimeout(connWaitTick);
     if (primary) { bannerRead = state; bannerName = primary === true ? '实况' : primary; }
     const pending = bannerRead && bannerRead.data == null && !bannerRead.publicPaused && !c.homePublication &&
@@ -1532,6 +1542,8 @@
     const pageTitle = document.title || '实况';
     const pendingLabel = '正在读';
     let label = pendingLabel, readingLabel = '', busy = false, paused = false, disconnected = false, last = null, countdown;
+    let readingAt = null, readingPath, result = '', resultLabel = '', resultTimer;
+    const clearResult = () => { clearTimeout(resultTimer); result = resultLabel = ''; };
     function pendingText() {
       const emptyWait = !disconnected && !paused && !last?.data && /^(加载中|正在重试)$/.test(label);
       const left = (last?.readFailed || emptyWait) && !disconnected && !paused && last.meta?.source !== 'fixture' && waitLeft(last.nextAt);
@@ -1541,18 +1553,24 @@
     }
     function updatePending(fade = false) {
       clearTimeout(countdown);
+      if (result && !busy) { show(resultLabel, false, result); return; }
       const text = pendingText();
       if (!busy) show(text, fade && text === label);
       if (/秒后再读$| 再读$/.test(text)) countdown = setTimeout(updatePending, waitTick(last.nextAt));
     }
-    const show = (text, fade = true) => {
-      at.classList.toggle('is-pending-read', !paused && text === pendingLabel);
-      at.setAttribute('aria-label', text || at.title);
-      html(at, paused ? esc(text) : `<span class="live-refresh-icon" aria-hidden="true">${CONN_ICON}</span><span class="live-refresh-text">${esc(text)}</span>`, fade);
+    const show = (text, fade = true, result = '') => {
+      at.classList.toggle('is-pending-read', !result && !paused && text === pendingLabel);
+      at.classList.toggle('has-refresh-result', !!result);
+      const words = result ? [text, result].filter(Boolean).join(' · ') : text;
+      at.setAttribute('aria-label', words || at.title);
+      const suffix = result ? `${text ? ' · ' : ''}<span class="live-refresh-result${result === '有新数' ? ' has-new-reading' : ''}">${esc(result)}</span>` : '';
+      html(at, paused ? esc(text) : `<span class="live-refresh-icon" aria-hidden="true">${CONN_ICON}</span><span class="live-refresh-text">${esc(text)}${suffix}</span>`, fade);
     };
     show(label, false);
     at.addEventListener('click', async () => {
       if (busy) return;
+      clearResult();
+      const before = Date.parse(readingAt), beforeLabel = readingLabel, manual = !paused, audience = last?.viewer?.kind;
       const restoreDisclosures = rememberRefreshDisclosures();
       busy = true;
       at.setAttribute('aria-busy', 'true');
@@ -1575,13 +1593,27 @@
       at.classList.add('is-refreshing');
       const started = performance.now();
       const shrink = ms('--live-at-slide', '760ms') * speed(), turn = ms('--live-at-turn', '1100ms') * speed();
-      try { await window.Live.refresh(false, true); }
+      let summary, finishedAt, finishedPath, finishedLabel;
+      try {
+        summary = await window.Live.refresh(false, true);
+        finishedAt = readingAt;
+        finishedPath = readingPath;
+        finishedLabel = readingLabel;
+      }
       finally {
         restoreDisclosures();
         const elapsed = performance.now() - started;
         const wait = shrink + Math.max(1, Math.ceil((elapsed - shrink) / turn)) * turn - elapsed;
         if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
         busy = false;
+        if (manual && summary?.readings && !paused && !disconnected && !last?.meta?.publicationRevoked &&
+            (!audience || audience === last?.viewer?.kind)) {
+          const newer = (!Number.isFinite(before) || Date.parse(finishedAt) > before) &&
+            summary.readings.some(r => r.at === finishedAt && r.path === finishedPath);
+          result = summary.missed ? `${summary.missed} 块没读到` : newer ? '有新数' : '数没变';
+          resultLabel = result === '数没变' ? beforeLabel || finishedLabel : finishedLabel;
+          resultTimer = setTimeout(() => { clearResult(); updatePending(); }, 5000);
+        }
         updatePending(); // 展开时只用按钮自己的淡入，让图标先让开。
         at.classList.remove('is-refreshing');
         at.removeAttribute('aria-busy');
@@ -1598,6 +1630,9 @@
         last = state;
         const nextViewer = state.viewer?.kind === 'public' ? 'public' : 'owner';
         if (viewer !== nextViewer) {
+          readingAt = null;
+          label = pendingLabel;
+          clearResult();
           viewer = nextViewer;
           queueReceipts();
         }
@@ -1610,6 +1645,8 @@
         }
         paused = !!state.publicPaused;
         if (paused) {
+          readingAt = null;
+          clearResult();
           readingLabel = '';
           label = state.text;
           document.title = `${label} · 实况`;
@@ -1619,8 +1656,13 @@
         }
         const stage = state.conn?.stage;
         disconnected = stage ? stage === 'lost' || stage === 'off' : !!state.offline;
+        if (disconnected || state.meta?.publicationRevoked || state.meta?.withdrawn) clearResult();
         at.title = disconnected ? '点一下重连' : '点一下重读';
-        const stamp = state.shownAt || (state.conn?.homePartial && state.conn.shownAt), atText = stamp ? `${time(stamp)} 读到` : '';
+        const stamp = (state.conn?.primaryAt ?? (Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt))
+          || (state.conn?.homePartial && state.conn.shownAt);
+        if (stamp) readingPath = state.conn?.primaryAt ? state.conn.primaryPath : state.readingPath;
+        readingAt = stamp || (state.data && !state.meta?.withdrawn && !state.meta?.publicationRevoked ? readingAt : null);
+        const atText = readingAt ? `${time(readingAt)} 读到` : '';
         readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
@@ -1629,7 +1671,8 @@
           : homeSummary ? pendingLabel : revoked ? '这块正在更新访客版，稍后自动补上。'
           : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}`
           : readingLabel || (retry || stage === 'loading' ? (state.conn?.badge === '连不上' ? state.conn.badge : pendingLabel)
-            : state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText()) : label);
+            : state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText())
+            : state.phase === 'ready' ? '刷新' : pendingLabel);
         at.classList.toggle('is-retrying', retry || !!state.readFailed && !disconnected && state.meta?.source !== 'fixture');
         updatePending(true);
       },
