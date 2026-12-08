@@ -33,24 +33,23 @@
 .page--backups .backup-grid td[data-state="stale"] { color: #94631e; background: #fff0d6; border-radius: 8px; }
 .page--backups .backup-grid td[data-state="none"] { color: #838480; }
 .page--backups .backup-grid td[data-state="unknown"] { color: var(--muted); }
-.page--backups .backup-grid td:is(:nth-child(3), :nth-child(9), :nth-child(10)) { background: transparent; border-radius: 0; }
+.page--backups .backup-grid td:is(:nth-child(3), :nth-child(8), :nth-child(9)) { background: transparent; border-radius: 0; }
 .page--backups .backup-grid th:first-child { width: auto; }
 .page--backups .backup-grid th:not(:first-child) { width: auto; color: var(--ink); }
 .page--backups .backup-grid {
   --column-gap: 4px;
-  --drive-col: max(9.15cqw, 117px); --photos-col: max(9.1cqw, 113px);
+  --photos-col: max(10.4cqw, 122px);
   --size-col: max(7.3cqw, 87px); --local-col: max(12.25cqw, 112px);
   --disk-col: max(92px, calc(153px + (100cqw - 1280px) / 5));
-  --restore-col: max(9.3cqw, 87px);
+  --restore-col: max(12.4cqw, 104px);
   font-size: 13px; border-spacing: var(--column-gap);
 }
-.page--backups .backup-grid col { width: calc((100cqw - 11 * var(--column-gap) - var(--size-col) - var(--local-col) - 2 * var(--disk-col) - var(--drive-col) - var(--photos-col) - var(--restore-col)) * var(--backup-col-share)); }
+.page--backups .backup-grid col { width: calc((100cqw - 10 * var(--column-gap) - var(--size-col) - var(--local-col) - 2 * var(--disk-col) - var(--photos-col) - var(--restore-col)) * var(--backup-col-share)); }
 .page--backups .backup-grid col:nth-child(3) { width: var(--size-col); }
 .page--backups .backup-grid col:nth-child(4) { width: var(--local-col); }
 .page--backups .backup-grid col:is(:nth-child(5), :nth-child(6)) { width: var(--disk-col); }
-.page--backups .backup-grid col:nth-child(7) { width: var(--drive-col); }
-.page--backups .backup-grid col:nth-child(8) { width: var(--photos-col); }
-.page--backups .backup-grid col:nth-child(9) { width: var(--restore-col); }
+.page--backups .backup-grid col:nth-child(7) { width: var(--photos-col); }
+.page--backups .backup-grid col:nth-child(8) { width: var(--restore-col); }
 .page--backups .backup-grid :is(th,td) { vertical-align: top; padding: 8px 7px; overflow-wrap: anywhere; line-height: 1.4; }
 .page--backups .backup-grid thead tr > th { padding-inline: 4px; color: var(--ink); font-weight: 600; border-bottom: 1px solid var(--hair); white-space: normal; }
 .page--backups .backup-grid caption { padding: 0 7px 6px; text-align: left; }
@@ -60,7 +59,6 @@
 .page--backups .backup-grid td[data-copy] small { color: #7b7c78; }
 .page--backups .backup-grid td[data-copy][data-state="complete"] { color: #176b4c; }
 .page--backups .backup-grid td[data-copy][data-state="waiting"] { color: #a76320; }
-.page--backups .backup-grid td[data-copy="drive"] { padding-inline: 2px; }
 /* 窄格里的短标签不让最后一个字单独掉一行（“副本日期未登 / 记”“上次确认有副 / 本”）：多行时各行排匀，一行放得下的不变 */
 .page--backups .backup-grid td:is([data-copy], :nth-child(3)) > :is(b, small),
 .page--backups .backup-grid :is(.backup-location, .backup-restore) { text-wrap: balance; }
@@ -93,8 +91,8 @@
 .page--backups .backup-note > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; list-style-position: inside; }
 .page--backups .backup-note > div { font-size: 12px; font-weight: 400; }
 .page--backups .backup-grid .backup-narrow-detail { display: none; }
-.page--backups .backup-grid td:nth-child(10) { padding-inline: 2px; }
-.page--backups .backup-grid td:nth-child(10) > .btn {
+.page--backups .backup-grid td:nth-child(9) { padding-inline: 2px; }
+.page--backups .backup-grid td:nth-child(9) > .btn {
   box-sizing: border-box;
   max-inline-size: 100%;
   padding-inline: clamp(0px, calc((100% - 40px) / 2), 12px);
@@ -102,10 +100,10 @@
 .page--backups .backup-summary { grid-template-columns: repeat(4,minmax(0,1fr)); align-items: stretch; }
 .page--backups .backup-summary b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .page--backups .backup-summary :is(.backup-unit, .live-unit) { display: inline; font: inherit; color: inherit; }
-.page--backups .backup-summary .backup-drive { min-width: 0; word-break: normal; overflow-wrap: normal; }
-.page--backups .backup-drive .drive-numbers { display: block; font-size: 18px; line-height: 1.4; }
-.page--backups .backup-drive .drive-count { display: inline-block; white-space: nowrap; }
-.page--backups .backup-drive > small + small { text-wrap: balance; }
+.page--backups .backup-summary .backup-cloud { min-width: 0; word-break: normal; overflow-wrap: normal; }
+.page--backups .backup-cloud .cloud-numbers { display: block; font-size: 18px; line-height: 1.4; }
+.page--backups .backup-cloud .cloud-count { display: inline-block; white-space: nowrap; }
+.page--backups .backup-cloud > small + small { text-wrap: balance; }
 .page--backups .backup-summary .backup-wait { color: #536896; font-weight: 600; }
 /* H 盘那两条可展开的类数用这一排的小字档，不跟上面的读数抢（M1636） */
 .page--backups .backup-summary details > summary { font-size: 13px; font-weight: 400; color: var(--muted); }
@@ -126,13 +124,13 @@
 .page--backups .backup-group:has(.backup-toggle:not([aria-expanded="true"])) .backup-dates > li[data-more] { display: none; }
 .page--backups .backup-latest .row__meta { white-space: normal; margin-left: 0; }
 .page--backups .backup-tag-stale { margin-left: 8px; color: #94631e; background: #fff0d6; box-shadow: none; }
-/* 窗口不到 1100 宽（M926）：总表一类资料占两行，第一行资料名、本地位置、大小，第二行五个去处、恢复点、操作，每格宽一倍，表头不再挤成一条；1100 以上照旧一行一类 */
+/* 窗口不到 1100 宽（M926）：总表一类资料占两行，第一行资料名、本地位置、大小，第二行四个去处、恢复点、操作，每格宽一倍，表头不再挤成一条；1100 以上照旧一行一类 */
 @media (max-width: 1099px) {
   .page--backups .backup-grid, .page--backups .backup-grid :is(thead, tbody, caption) { display: block; }
   .page--backups .backup-grid colgroup { display: none; }
-  .page--backups .backup-grid tr { display: grid; grid-template-columns: minmax(0, .9fr) repeat(2, minmax(0, 1fr)) minmax(var(--drive-col), 1fr) minmax(var(--photos-col), 1fr) minmax(0, .79fr) minmax(0, .53fr); gap: 4px; }
+  .page--backups .backup-grid tr { display: grid; grid-template-columns: minmax(0, .9fr) repeat(2, minmax(0, 1fr)) minmax(var(--photos-col), 1fr) minmax(0, .9fr) minmax(0, .53fr); gap: 4px; }
   .page--backups .backup-grid tr > :nth-child(1) { grid-column: span 2; }
-  .page--backups .backup-grid tr > :nth-child(2) { grid-column: span 3; }
+  .page--backups .backup-grid tr > :nth-child(2) { grid-column: span 2; }
   .page--backups .backup-grid tr > :nth-child(3) { grid-column: span 2; }
   .page--backups .backup-grid tr > [colspan] { grid-column: 1 / -1; }
   .page--backups .backup-grid tbody tr { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hair); }

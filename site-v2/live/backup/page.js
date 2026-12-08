@@ -50,9 +50,8 @@
   };
 
   const PROTECTION = { failed: '备份失败', missing: '没有副本', stale: '副本旧了', partial: '副本不齐' };
-  const PLACES = [['local', '本机'], ['g', 'G 盘'], ['h', 'H 盘']], CLOUDS = { drive: 'Drive', photos: '照片云' };
+  const PLACES = [['local', '本机'], ['g', 'G 盘'], ['h', 'H 盘']], CLOUDS = { photos: '照片云' };
   const RUN_STATUS = { complete: '备好了', failed: '没备成', unfinished: '没做完' };
-  const DRIVE_RUN_STATUS = { complete: '云盘任务完成', failed: '云盘任务失败', unfinished: '云盘任务未完' };
   const notApplicable = copy => copy?.state === 'not_applicable' || (Object.hasOwn(copy || {}, 'applicable') ? copy.applicable === false : copy?.required === false);
   const absentReason = (data, key) => {
     const value = data?.missing?.[key], code = value?.reason_code || value;
@@ -221,7 +220,7 @@
   function backupHistory(runs) {
     if (!runs.length) return '';
     const time = run => `<time datetime="${esc(run.at)}">${esc(stamp(run.at))}</time>`;
-    const result = run => (run.target === 'drive' ? DRIVE_RUN_STATUS : RUN_STATUS)[run.status];
+    const result = run => RUN_STATUS[run.status];
     const tags = runs.map(run => `<li data-state="${run.status}">${time(run)}${result(run)}</li>`);
     const reasons = runs.map(run => {
       const reason = D.backupFailureReason(run.reason_code);
@@ -316,7 +315,7 @@
     if (id === 'personal_media') U.html($('media-counts'), table(['类别', '个数', '大小'], [['photos', '照片'], ['videos', '视频'], ['music', '音乐'], ['audio', '录音']].map(([key, name]) => { const m = set.media?.find(m => m.id === key); return [name, count(m, 'count') + gap(m), esc(count(m, 'bytes', U.gb.scaled))]; }), '照片、视频、音乐、录音'));
     const localPackage = set.local_package;
     const targets = notApplicable(set.transfer_summary) ? [] : Object.keys(CLOUDS).filter(key => !notApplicable(set[key]));
-    const runs = (set.recent_runs || []).filter(run => (run.target !== 'drive' || targets.includes('drive')) &&
+    const runs = (set.recent_runs || []).filter(run => run.target !== 'drive' &&
       Object.hasOwn(RUN_STATUS, run.status) && Number.isFinite(Date.parse(run.at))).slice(0, 5);
     const rows = PLACES.map(([key, name], i) => {
       if (key === 'local' && (localPackage || runs.length)) name = '本机原件';
@@ -344,7 +343,7 @@
     $('cloud-section').hidden = !targets.length;
     U.html($('cloud'), table(['去处', '位置', '已传 / 共', '在等', '没传成'], clouds.map(key => {
       const cloud = set[key], pending = waiting(cloud);
-      return [`${key === 'drive' ? 'Drive' : '照片云'}${cloud.scope ? `<small>${said(cloud.scope, '备份范围')}</small>` : ''}`, locationHtml(cloud, null, null, U.waitMissing(nextAt, cloud.location_gap)), `${offline() && cloud.sent == null && cloud.total == null ? '—' : esc(D.pair(cloud, key, nextAt))}${cloud.q === 'partial' ? '' : D.progress(cloud.sent, cloud.total)}${gap(cloud)}`, `${pending.count == null && !offline() ? U.waitMissingHtml(nextAt, pending.gap) : D.transferCount(pending, 'count', key)}${cloud.eligible_at && pending.count > 0 ? `<small>${stamp(cloud.eligible_at)} 后再传</small>` : ''}`, cloud.failed == null && !offline() ? U.waitMissingHtml(nextAt, cloud.missing?.failed?.text) : D.transferCount(cloud, 'failed', key)];
+      return [`${CLOUDS[key]}${cloud.scope ? `<small>${said(cloud.scope, '备份范围')}</small>` : ''}`, locationHtml(cloud, null, null, U.waitMissing(nextAt, cloud.location_gap)), `${offline() && cloud.sent == null && cloud.total == null ? '—' : esc(D.pair(cloud, key, nextAt))}${cloud.q === 'partial' ? '' : D.progress(cloud.sent, cloud.total)}${gap(cloud)}`, `${pending.count == null && !offline() ? U.waitMissingHtml(nextAt, pending.gap) : D.transferCount(pending, 'count', key)}${cloud.eligible_at && pending.count > 0 ? `<small>${stamp(cloud.eligible_at)} 后再传</small>` : ''}`, cloud.failed == null && !offline() ? U.waitMissingHtml(nextAt, cloud.missing?.failed?.text) : D.transferCount(cloud, 'failed', key)];
     }), '云端这一轮'));
     if (!targets.includes(filesTarget) && targets.length) resetFiles(clouds[0] || targets[0]);
     const groups = bundle.restore?.filter(group => group.set === id);
@@ -405,7 +404,6 @@
     }
     showCoverage();
     for (const control of [filesButton, filesFold]) if (control) control.hidden = !targets.length;
-    $('files-target-label').hidden = id !== 'personal_media' || targets.length < 2;
     if (targets.length && filesOpen()) watchFiles();
     $('rec').hidden = false;
     if (verification) renderVerification();
@@ -456,7 +454,7 @@
     nextBatch($('verified'), d.rows?.length || 0, assetLimit, () => { assetLimit += 5; renderVerification(); });
   }
 
-  let filesWatch = null, filesHead = null, filesRequest = null, filesState = null, filesTarget = 'drive';
+  let filesWatch = null, filesHead = null, filesRequest = null, filesState = null, filesTarget = 'photos';
   const pointsResult = $('points-result'), filesButton = $('files-more'), filesFold = $('files-fold'), filesOpen = () => filesButton?.getAttribute('aria-expanded') === 'true';
   const files = $('files'), filesStatus = $('files-status');
   const fileName = value => viewer === 'public' && (value?.hidden_block || value?.hidden || value?.visibility === 'owner' || value?.public === 'owner') ? '—' : pathHtml(value, '文件名');
@@ -471,7 +469,7 @@
   }
   function resetFiles(target = filesTarget, keepDisplayed = false) {
     stopFiles();
-    filesTarget = target; $('files-target').value = target;
+    filesTarget = target;
     filesHead = filesRequest = filesState = null; fileLimit = 5;
     if (filesFold) filesFold._loaded = false;
     files.inert = keepDisplayed;
@@ -573,11 +571,6 @@
     U.fold(filesButton, filesFold, watchFiles, true);
     filesButton.addEventListener('click', () => { if (filesOpen()) watchFiles(); else stopFiles(); });
   }
-  $('files-target').addEventListener('change', e => {
-    if (offline()) { e.target.value = filesTarget; return; }
-    resetFiles(e.target.value, filesOpen()); showCoverage();
-    if (filesOpen()) watchFiles();
-  });
   if (!id) showUnavailable('没有说是哪类备份');
   else {
     window.Live.watch('backups', null, {
