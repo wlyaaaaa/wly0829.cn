@@ -317,8 +317,9 @@
     const meta = [project.changed?.at && `最近变化 ${stamp(project.changed.at)}`].filter(Boolean);
     U.html($('meta'), meta.map(s => `<span>${text(s)}${project.changed?.text ? `：${U.fieldHtml(project.changed.text, { name: '最近变化', kind: recordViewer })}` : ''}</span>`).join('') + status.note); $('meta').hidden = !meta.length && !status.note;
   }
+  const recordUnit = () => window.ProjectAdditions.recordCountUnit(project, section, recordSource?.total);
   function drawRecordTitle() {
-    const total = count(recordTotal, recordSource, 'total', ' 项');
+    const unit = ` ${recordUnit()}`, total = count(recordTotal, recordSource, 'total', unit);
     const title = $('record-title');
     const showName = archives ? '逐份档案' : section === 'results' ? sectionName : '';
     const countLabel = uncertainEmpty(recordSource) ? '总数暂未核实'
@@ -327,7 +328,7 @@
     const allTotal = recordAt && recordSource ? recordSource.total : null;
     if (recordAt && recordSource && (allTotal > items.length || recordSource.next)) {
       const all = new URL(location.href); all.searchParams.delete('record'); all.searchParams.delete('cursor');
-      const allLabel = allTotal > items.length ? `看全部 ${count(allTotal, recordSource, 'total', ' 项')} ›` : '看全部 ›';
+      const allLabel = allTotal > items.length ? `看全部 ${count(allTotal, recordSource, 'total', unit)} ›` : '看全部 ›';
       U.html(title, `${[showName && esc(showName), '只看这一条'].filter(Boolean).join(' · ')}<a class="book-hero__all" href="${esc(all.pathname + all.search)}">${esc(allLabel)}</a>`);
     } else title.textContent = [showName, countLabel].filter(Boolean).join(' · ');
     title.hidden = !title.textContent;
@@ -347,7 +348,7 @@
     if (!d) return;
     $('rec').hidden = false;
     sectionName = d.sections?.flatMap((s) => s.metrics || []).find((m) => m.section === section)?.label ?? d.sections?.find((s) => s.id === section)?.label ?? label[section] ?? '逐项明细';
-    // 页头第二行：这份明细记的是什么（接口给的分节名），后面跟“共 N 项”
+    // 页头第二行沿用接口给的分节名和明细总数。
     const sub = $('sub-name'), subText = ['results', 'archives'].includes(section) ? '' : sp(titleText(sectionName, ''));
     // 本人版：说明书这一类访客看不到原文（资料速查除外，后台只给访客一句说明或每条标题），类名后挂“访客看不到”
     const metric = knowledge && recordViewer === 'owner' ? d.sections?.flatMap(s => s.metrics || []).find(m => m.section === section) : null;
@@ -355,7 +356,7 @@
       || (section !== 'group-4' ? U.visitorHiddenTag(`这一类的认识原文，只看到${metric?.count > 2 ? '一句说明' : '每条的标题'}`, '', recordViewer) : '');
     if (sub) { U.html(sub, U.fieldHtml(subText, { name: '分节名', place: 'title' }) + (subText && subTag ? ` ${subTag}` : '')); sub.hidden = !subText; }
     drawRecordTitle();
-    if (knowledge && recordSource) drawRecordNote(recordSource);
+    if (recordSource && (knowledge || confirmedZero(recordSource))) drawRecordNote(recordSource);
     document.title = [titleText(d.name, '项目') || '项目', titleText(sectionName, ''), '实况'].filter(Boolean).map(sp).join(' · ');
     drawHeader();
     updateCutoff();
@@ -469,7 +470,7 @@
     })();
   }
   const restCount = () => Math.max(0, (Number.isFinite(recordTotal) ? recordTotal : 0) - items.filter(r => r && !r.private_count).length);
-  const missingRest = () => `其余${restCount() ? ` ${restCount()} 项` : '记录'}${U.waitWord}`;
+  const missingRest = () => `其余${restCount() ? ` ${restCount()} ${recordUnit()}` : '记录'}${U.waitWord}`;
   // 我的说明书一组（两版同一套）：全文照旧铺开，上面一个目录列全每一项，点名字跳到那一项的全文（M421，本人 11-22 14:04 选 B）
   function drawToc(ordered) {
     tocRows = ordered;
@@ -496,7 +497,8 @@
       return `<li><a href="#" data-toc="${esc(key)}"${current}><span class="record-toc__n">${String(i + 1).padStart(2, '0')}</span><span class="record-toc__t"><b>${esc(name)}</b>${first ? `<small>${esc(first)}</small>` : ''}</span></a></li>`;
     });
     const total = Math.max(Number.isFinite(recordTotal) ? recordTotal : 0, rows.length);
-    U.html(box, `<p class="record-toc__head">这一组 ${total} 项${rows.length < total ? `<small>${U.waitLine(U.waitWord, `其余 ${total - rows.length} 项`)}</small>` : ''}</p><p class="record-toc__sub">点名字跳到那一项的全文；全文在下面，一个字不少</p><ol class="record-toc__list">${rows.join('')}</ol>`);
+    const unit = esc(recordUnit());
+    U.html(box, `<p class="record-toc__head">这一组 ${total} ${unit}${rows.length < total ? `<small>${U.waitLine(U.waitWord, `其余 ${total - rows.length} ${unit}`)}</small>` : ''}</p><p class="record-toc__sub">点名字跳到那一项的全文；全文在下面，一个字不少</p><ol class="record-toc__list">${rows.join('')}</ol>`);
   }
   // 说明书一类有几条：先读项目回包里这一类的条数，没有再读后台那一句里的数
   function knowledgeCount(row) {
@@ -517,7 +519,7 @@
       const cutoff = [d.text, d.gap, d.note].map(value => U.fieldText(value, recordViewer))
         .find(value => value.startsWith('最近一次记录于') && U.isCutoffNote(value));
       const at = cutoff ? '' : U.archiveStamp(sourceTime(d));
-      U.html($('record-note'), text(['现在 0 项', cutoff || (at && `最近一次记录于 ${at}`)].filter(Boolean).join(' · ')));
+      U.html($('record-note'), text([`现在 0 ${recordUnit()}`, cutoff || (at && `最近一次记录于 ${at}`)].filter(Boolean).join(' · ')));
       return;
     }
     const reading = pageDwell && note ? note.replace('否则算未知。', '否则算<span class="live-unit">未知。</span>') : note;

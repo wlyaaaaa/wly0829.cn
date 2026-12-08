@@ -200,7 +200,7 @@
     const backupName = /^备用(.+?)保存的 TUN 开关$/.exec(U.fieldText(m.bird_tun?.label, viewer))?.[1];
     const backup = backupName ? `${esc(backupName)}（备用）${U.visitorRewrittenTag('备用客户端名称', '', viewer)}` : '备用客户端';
     const now = card('now', '现在谁在管上网', '计划任务 · 每 30 秒核验', `<div class="eq-network">${flow}<div>`
-      + stats([['实际接管', esc(reported)], ['同时运行', Number.isFinite(running) ? `${number(running)} 个` : pending()], ['开关不合习惯', Number.isFinite(value('deviations')) ? `${number(value('deviations'))} 项` : field('deviations'), detail('deviations')], ['保存的设置合习惯', field('saved')]], 'eq-proxy-stats')
+      + stats([['实际接管', esc(reported)], ['同时运行', Number.isFinite(running) ? `${number(running)} 个` : pending()], ['开关不合习惯', Number.isFinite(value('deviations')) ? `${number(value('deviations'))} ${esc(m.deviations.unit || '项')}` : field('deviations'), detail('deviations')], ['保存的设置合习惯', field('saved')]], 'eq-proxy-stats')
       + `<h3>两家各自保存的开关</h3><table class="eq-proxy-table"><thead><tr><th>客户端</th><th>TUN</th><th>系统代理</th><th>合习惯</th></tr></thead><tbody>${saved('Clash Verge', 'clash_tun', 'clash_proxy')}${saved(backup, 'bird_tun', 'bird_proxy')}</tbody></table></div></div>`,
     m.takeover, [intro('project-04', '怎么认出接管的代理')]);
     now.footerLinks = link(route('/live/traffic/#program-card'), '谁在占流量 · 流量页')

@@ -214,7 +214,10 @@
     // 读数本身是个时刻（“画面更新于”这类）：用后端给的那句（“07-28 05:51”），没给就按北京时间写，不露机器格式
     if (isStamp(m.value) && (m.text != null || Number.isFinite(Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(m.value) || m.value.length === 10 ? m.value : `${m.value}+08:00`)))) return rawValue({ ...m, value: null, text: m.text ?? stamp(m.value) });
     if (m.text != null || m.value?.text != null || isStamp(m.value)) { const text = isoText(metricText(m.text ?? m.value?.text ?? m.value)); return { html: `<span class="${U.isMissingText(text) ? 'pj-none' : 'pj-text'}">${keepWords(isoText(U.fieldHtml(m.value && typeof m.value === 'object' ? m.value : m, { name: '项目读数', kind: projectViewer })))}</span>`, plain: text, long: [...text].length > 12 }; }
-    if (m.count != null) return { html: `<b>${esc(num(m.count))}</b><small>项</small>`, plain: `${num(m.count)} 项`, long: false };
+    if (m.count != null) {
+      const n = num(m.count), unit = m.section ? window.ProjectAdditions.metricCountUnit(m, m.count) : '项';
+      return { html: `<b>${esc(n)}</b><small>${esc(unit)}</small>`, plain: `${n} ${unit}`, long: false };
+    }
     if (m.value && typeof m.value === 'object') {
       const scalar = m.value.text ?? m.value.count ?? m.value.value;
       if (typeof scalar === 'number' || typeof scalar === 'string') return rawValue({ ...m, value: scalar, text: null });
@@ -643,7 +646,7 @@
     b.explain.hidden = !about; U.html(b.explain, about);
     return b;
   }
-  function fill(b, { label, about, rows, unread = [], total, link, note, explain = [], hidden, hiddenText, hiddenWhat, empty, emptyHtml, headOnly = false, limit, moment = '' }, animate) {
+  function fill(b, { label, about, rows, unread = [], total, recordGroup, link, note, explain = [], hidden, hiddenText, hiddenWhat, empty, emptyHtml, headOnly = false, limit, moment = '' }, animate) {
     if (b.main) b.main.hidden = headOnly;
     b.headOnly = headOnly;
     b.head.hidden = !label && !about;
@@ -668,8 +671,8 @@
     b.link.hidden = !link;
     if (link) { b.link.href = link.href; U.html(b.link, `${esc(link.text)} <span class="more__chev">›</span>`); }
     b.foot.hidden = !rest && !unread.length && !link;
-    // 接口说一共 N 项、这里只给了一部分：写清楚，不装成全部
-    const notes = [total != null && total > rowCount && `一共 ${num(total)} 项，这里是最近的 ${rowCount} 项`, note && metricText(note)].filter(Boolean);
+    const unit = window.ProjectAdditions.recordCountUnit(proj, recordGroup, total);
+    const notes = [total != null && total > rowCount && `一共 ${num(total)} ${unit}，这里是最近的 ${rowCount} ${unit}`, note && metricText(note)].filter(Boolean);
     b.note.hidden = !notes.length;
     U.html(b.note, notes.map(esc).join('<br>'));
     const hiddenLine = hiddenText ? (rows.length ? metricText(hiddenText) : '') : hidden ? projectViewer === 'public' ? U.hiddenMore?.(hidden, '个', hiddenWhat || (b.artifacts ? '产物文件' : '条目')) || '' : `另有 ${num(hidden)} 个仅你可见` : '';
@@ -1353,7 +1356,7 @@
         if (s.items) {
           // 逐项清单：前几行在这里，全部的逐项明细在第三层（卡右上角“看全部 ›”）
           const b = block(hasMetrics ? `${s.id}-items` : s.id, 'rows'); b.group = s.id;
-          fill(b, { label: hasMetrics ? '' : s.label || '', about: hasMetrics ? '' : about, explain: hasMetrics ? [] : explain, rows: U.mergePrivateRows(U.order(s.items.filter(it => it.title || it.name || it.label || it.text), attention, `project:${b.key}`, recordKey), { value: it => it.title || it.name || it.label || it.text || it, kind: projectViewer }).map(itemRow), total: s.total, link: { href: records(s.id), text: '逐项明细' }, note: '', hidden: s.hidden, hiddenWhat: s.hidden_what, hiddenText: s.hidden_text, empty: s.text || '没有条目' }, animate);
+          fill(b, { label: hasMetrics ? '' : s.label || '', about: hasMetrics ? '' : about, explain: hasMetrics ? [] : explain, rows: U.mergePrivateRows(U.order(s.items.filter(it => it.title || it.name || it.label || it.text), attention, `project:${b.key}`, recordKey), { value: it => it.title || it.name || it.label || it.text || it, kind: projectViewer }).map(itemRow), total: s.total, recordGroup: s.id, link: { href: records(s.id), text: '逐项明细' }, note: '', hidden: s.hidden, hiddenWhat: s.hidden_what, hiddenText: s.hidden_text, empty: s.text || '没有条目' }, animate);
           into.push(b);
         }
       }
