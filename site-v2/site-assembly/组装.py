@@ -69,7 +69,6 @@ PRINCIPLES_GENERATOR = S / 'first-layer' / 'principles-page' / 'source' / 'gener
 WALL_SRC = S / 'first-layer' / 'list-pages' / 'demo'
 PIPE = S / 'trial' / 'first-projects'
 WEB = PIPE / '网站示意'
-PROJECT_PAGE_SOURCES = S.parent / 'sources' / 'pages'
 sys.path.insert(0, str(HERE.parents[1] / 'scripts'))
 import live_fallback
 import rules_snapshot
@@ -134,7 +133,6 @@ def source_files():
     records = json.loads((fonts / '登记.json').read_text(encoding='utf-8'))['fonts']
     inputs.update(fonts / record['file'] for record in records)
     inputs.update(overlay_sources())
-    inputs.update(PROJECT_PAGE_SOURCES.glob('*/page.json'))
     for path in sorted(inputs):
         name = path.name
         if path.parent == RULES_SRC and (name == 'index.html' or name.startswith('topic-') or name == 'self-check.json' or name.endswith('.diff.txt')):
@@ -715,14 +713,7 @@ def pick(cards, mode):
 def write_projects_page(path, cards, mode):
     order = {pid: i for i, pid in enumerate(SETTINGS.get('项目先后', []))}
     chosen = sorted(pick(cards, mode), key=lambda c: order.get(c['ID'], len(order)))   # 照“项目先后”，没列到的排最后
-    # 两份早期项目页的登记网址还沿用旧 ID；冻结状态仍只从项目页读。
-    wall_ids = {'codex-agent-model-benchmark': 'cacb', 'openclaw': 'openclaw-gateway'}
-    archived_ids = set()
-    for source in PROJECT_PAGE_SOURCES.glob('*/page.json'):
-        page = json.loads(source.read_text(encoding='utf-8-sig'))
-        if page.get('status') == '冻结' and (match := re.fullmatch(r'/projects/([^/]+)/?', page.get('url', ''))):
-            pid = match[1]
-            archived_ids.add(wall_ids.get(pid, pid))
+    archived_ids = set(SETTINGS.get('已存档', []))
     active = [c for c in chosen if c['ID'] not in archived_ids]
     archived = [c for c in chosen if c['ID'] in archived_ids]
     big = [c for c in active if c['核心']]

@@ -111,6 +111,17 @@
     "pcconfig",
     "password-center"
   ],
+  "已存档-说明": "项目列表页最下面“已存档（AI 不再维护）”那一段放的项目，写卡片 ID，先后照“项目先后”。本人定成冻结的加进来，重新启用的拿掉；一个都没有就没有这一段。",
+  "已存档": [
+    "cacb",
+    "codex-remote",
+    "openclaw-gateway",
+    "meshclip-kit",
+    "wechat-history-ai-bridge",
+    "personal-expression",
+    "github-index",
+    "ramdisk-guardian"
+  ],
   "没做好的怎么摆-说明": "不摆 / 占位卡 / 示意图。本人 11-13 20:03 选的是占位卡。",
   "没做好的怎么摆": "占位卡",
   "出三种摆法的比较页": false,
