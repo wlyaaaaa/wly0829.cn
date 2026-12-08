@@ -17,9 +17,10 @@
   const who = (c, place = 'body', bare = false) => [U.draw10?.modelHtml(c, { name: place === 'title' ? 'AI 帮手' : '型号', place, kind: viewer, bare }) ?? U.fieldHtml(c.model, { name: '型号', place, kind: viewer }), c.effort && U.fieldHtml(c.effort, { name: '型号', place, kind: viewer })].filter(Boolean).join(' · '), wait = text => [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.fieldHtml(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|正在准备/.test(text) ? '这块没存下来，连上后补上。' : text, { name: 'AI 对话', place: 'body', kind: viewer })}</p>` }];
   // 下半截各栏：照对话数据里本来的状态分；在干、等你一直摆着，别的状态有对话才出来。
   const COLUMN = { running: { name: '在干', about: 'AI 正在往下做的对话', icon: 'play', tint: 'green', art: 'running' }, waiting: { name: '等你', about: '要你回答或选一下才能接着做', icon: 'chat', tint: 'peach', art: 'waiting' }, queued: { name: '等着', about: '排着队，还没开始', icon: 'clock', tint: 'blue', art: 'queued' }, reconnecting: { name: '在重连', about: '连接断了，正在重新接上', icon: 'wifi', tint: 'cyan' }, failed: { name: '坏了', about: '出错停下来的对话', icon: 'alert', tint: 'pink' }, stopped: { name: '叫停', about: '中途叫停的对话', icon: 'moon' }, unknown: { name: '进展待确认', about: '最后一次记录还没有说明后续进展', icon: 'gear' } };
-  const board = window.LiveBoard.create($('chat-board'), { cols: 2 });
-  const runningCard = board.card('running', { ...COLUMN.running, ids: { main: 'active-list' } });
+  // “等你”横在最上面占一整行，“在干”在它下面占一整行（M1907，WAIT1208 选 A）
+  const board = window.LiveBoard.create($('chat-board'), { cols: 1 });
   const waitingCard = board.card('waiting', COLUMN.waiting);
+  const runningCard = board.card('running', { ...COLUMN.running, ids: { main: 'active-list' } });
   const recentBoard = window.LiveBoard.create($('chat-recent-board'), { cols: 1 });
   waitingCard.el.hidden = true;
   const doneCard = recentBoard.card('done', { icon: 'check', tint: 'lilac', art: 'done', ids: { el: 'recent', title: 'recent-title', sub: 'recent-sub', main: 'recent-list', rest: 'recent-rest', more: 'recent-more', box: 'recent-box', next: 'recent-next' } });
@@ -610,14 +611,12 @@
       const empty = pinnedOnly ? '这些对话已列在置顶区'
         : countText === '0 个' || countText === '0 场' && d.running === 0 ? `${U.offline?.() ? '断开前' : ''}没有${label}的对话`
           : countText ? '暂时只读到数量' : key === 'running' && none ? none : listGap(d === activeChats ? activeListState : headerState, d);
-      // “等你”没对话时收成顶上一条，那句话写在栏头一行里，“在干”在下面占满整行（M1657，CHATSWAIT1203 选 A；样式在 index.html）
+      // “等你”没对话时收成一条，那句话写在栏头一行里（M1657，CHATSWAIT1203 选 A；样式在 index.html）
       const idle = emptyWaiting && [];
       U.list(card.main, idle || (main.length ? main : wait(empty)));
       U.list(card.rest, rest); card.more.hidden = !rest.length; U.html(card.more, `<span class="lb-more__open">展开（还有 ${restCount} 个）</span><span class="lb-more__shut">收起</span> <span class="more__chev">›</span>`);
     }
-    board.el.querySelectorAll(':scope > .lb-card').forEach(el => { el.style.minHeight = ''; });
     board.layout(true);
-    even();
     recentBoard.layout(true);
     fitThoughts();
   }
@@ -879,8 +878,7 @@
     fillColumn(doneCard, 'archived', archivedOf(b), b);
     drawBackground(lastAutomation);
     drawReading();
-    board.el.querySelectorAll(':scope > .lb-card').forEach(el => { el.style.minHeight = ''; });
-    board.layout(true); even(); recentBoard.layout(true); fitThoughts();
+    board.layout(true); recentBoard.layout(true); fitThoughts();
   }
   async function readArchived() {
     const kind = viewer, button = $('recent-next'), cursor = nextArchived(archivedOf());
@@ -902,24 +900,6 @@
       U.waitBusy(button, false, '');
       U.html(button, r.warming ? '继续读 ›' : U.fieldHtml(r.text || U.collectionText(), { name: '继续读', place: 'button', kind: viewer }), false);
     } finally { button.disabled = false; if (U.isBusy(button)) U.waitBusy(button, false, '继续读 ›'); }
-  }
-  // 第一排两栏底边拉齐：矮的那栏最后一张卡拉长到和另一栏一样高；卡变高变矮（展开、来了新对话、换窗口宽）时重新拉（M534）
-  const evenWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => even()) : null, evenSeen = new WeakSet();
-  function even() {
-    const cards = [...board.el.children].filter(el => el.matches('.lb-card') && !el.hidden && !el.classList.contains('is-away'));
-    // 四栏模式下“在干｜等你”并排时，两个栏头拉到一样高，两栏第一行对话从同一高度开始（在干栏头的说明比等你长）
-    const heads = boardOf() ? [runningCard, waitingCard].map(card => card.el.querySelector(':scope > .lb-card__head')).filter(Boolean) : [];
-    heads.forEach(head => { head.style.minHeight = ''; });
-    if (heads.length === 2 && Math.abs(heads[0].getBoundingClientRect().top - heads[1].getBoundingClientRect().top) < 2) {
-      const tall = Math.max(...heads.map(head => head.getBoundingClientRect().height));
-      heads.forEach(head => { const css = getComputedStyle(head), extra = css.boxSizing === 'border-box' ? 0 : head.getBoundingClientRect().height - parseFloat(css.height); if (head.getBoundingClientRect().height < tall) head.style.minHeight = `${tall - extra}px`; });
-    }
-    cards.forEach(el => { el.style.minHeight = ''; if (!evenSeen.has(el)) { evenSeen.add(el); evenWatch?.observe(el); } });
-    if (waitingCard.el.classList.contains('lb-card--quiet')) return;   // 等你 0 时上下叠着，不拉齐（M1657）
-    const height = [0, 0], last = [];
-    for (const el of cards) { const k = Math.min(1, Math.max(0, (parseInt(el.style.gridColumn, 10) || 1) - 1)); height[k] += el.getBoundingClientRect().height + 22; last[k] = el; }
-    const low = height[0] < height[1] ? 0 : 1, gap = Math.abs(height[0] - height[1]);
-    if (last[0] && last[1] && gap >= 1) last[low].style.minHeight = `${last[low].getBoundingClientRect().height + gap}px`;
   }
   function renderRecent() {
     if (!boardOf()) {
