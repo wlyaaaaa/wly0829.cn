@@ -208,20 +208,23 @@
     const wait = revoked ? U.waitCell(U.againWord, '项目汇总', !!text, header.nextAt) : '';
     U.html($('head'), status.lamp + U.head(title, { lamp: false }) + wait + cutoff + (status.note ? ` <span class="row__meta">${dateHtml(status.note)}</span>` : '') + (!frozenOnly && privateSummary ? ` <span class="row__meta">${dateHtml(U.fieldHtml(home.text, { name: '项目说明', kind: viewer }))}</span>` : ''));
   }
+  let changesPack = null;
   let changesWidth;
   new ResizeObserver(([entry]) => {
     const width = entry.contentRect.width, resized = changesWidth && width !== changesWidth;
     changesWidth = width;
-    if (width && resized) renderChanges();
+    if (width && resized && changesPack) renderChanges();
   }).observe($('changes-list'));
   function balancedChanges(rows) {
     const first = GROUPS.first, gap = 24;
     if (!U.shouldFold(rows.length - first)) return rows.length;
     // 在原有收着的第二张清单里量同栏宽的卡，不打断第一张清单的排版和动画。
     const probe = $('changes-rest');
+    Object.assign(probe.style, { columns: 'auto', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' });
     U.list(probe, rows, { animate: false });
     const sizes = [...probe.children].map(card => card.offsetHeight + gap);
     U.list(probe, [], { animate: false });
+    for (const prop of ['columns', 'display', 'grid-template-columns']) probe.style.removeProperty(prop);
     const heights = [0, 0];
     let cut = 0;
     for (const size of sizes) {
@@ -242,6 +245,8 @@
     const limit = first + groupsShown, n = key !== 'changes' ? first : U.shouldFold(rows.length - limit) ? limit : rows.length;
     U.list($(`${key}-list`), rows.length ? rows.slice(0, n) : none ? [empty(none, key !== 'changes', html)] : []); U.list($(`${key}-rest`), key === 'changes' ? [] : rows.slice(n));
     watchBands($(key));
+    // 项目变化：先列的几组和展开后的其余几组接着排两栏，展开后不在两块之间空一截（M486/M487）
+    if (key === 'changes') (changesPack ||= window.LivePack.create([$('changes-list'), $('changes-rest')], { cols: 2, gap: 24 })).fit();
     if (key === 'changes') {
       // 先露到两栏尽量齐平，点一次再露 4 组，露到底变“收起”。
       const more = $('changes-more'), left = Math.max(0, rows.length - n);

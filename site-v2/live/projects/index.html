@@ -38,8 +38,7 @@
 .pj-short > summary .more__chev { margin-left: 0; }
 .pj-short[open] > summary .more__chev { rotate: 90deg; }
 #changes .pj-changes-columns { columns: auto; }
-#changes :is(#changes-list, #changes-rest) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-#changes #changes-rest { align-items: start; }
+#changes :is(#changes-list, #changes-rest) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 38px; align-items: start; }
 #changes .pj-list-group { grid-column: auto; }
 #changes .pj-list-group > .part { display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 0 0 6px; }
 #changes .pj-item--change { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
@@ -116,6 +115,7 @@
 #active .pj-card .pj-fig__scope { text-wrap: pretty; }
 #active .pj-card .pj-recent { order: 9; display: flex; align-items: center; gap: 7px; margin-top: auto; padding-top: 10px; font-size: 13.5px; line-height: 20px; color: #3d3d3a; }
 #active .pj-card .pj-recent::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #00A650; }
+#changes :is(#changes-list, #changes-rest) { gap: 24px; }
 #changes .pj-list-group { display: flex; flex-direction: column; padding: 0 20px 12px; }
 #changes .pj-list-group > .pj-band-link { margin: 0 -20px; }
 #changes .pj-list-group > .part { margin: 12px 0 4px; min-height: 0; }
@@ -134,7 +134,7 @@
 #active .pj-card .pj-fig__v.is-long .pj-stat-piece { word-break: keep-all; overflow-wrap: anywhere; }
 /* 窗口不到 1280 宽时，整句读数不再两行截断，按正文字号写、不加粗；一句短话放不下也换行，不切掉（M248）。1440 宽和手机（按 1440 等比缩小）不受影响 */
 @media (max-width: 1279px) { #active .pj-card .pj-fig__v.is-long { display: block; -webkit-line-clamp: unset; font-size: 14px; font-weight: 400; line-height: 21px; } #active .pj-card .pj-fig__v:not(.is-long) { white-space: normal; overflow-wrap: anywhere; } #active .pj-card .pj-fig__v:not(.is-long) .pj-stat-piece { display: inline; white-space: normal; } }
-/* 下面几块和画册一套：大标题加绿条；本地还没推的改动排成小卡，有没推提交的放大排前；成品按项目一张卡；变化卡片两列同排齐底。 */
+/* 下面几块和画册一套：大标题加绿条；本地还没推的改动排成小卡，有没推提交的放大排前；成品按项目一张卡；变化卡片按内容多少自然排两栏。 */
 .pj-extra { margin-top: 44px; }
 .pj-extra > .part, #activity .card__body > .part { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: .06em; color: #141413; }
 .pj-extra > .part::before, #activity .card__body > .part::before { content: ""; flex: none; width: 5px; height: 22px; border-radius: 3px; background: #00A650; }
@@ -177,6 +177,8 @@
 .pj-art__time { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .pj-art .pj-at { padding: 0; font-size: 13px; line-height: 22px; color: #6b6a64; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pj-art > details > .live-disclosure { padding: 4px 0 10px; }
+#changes :is(#changes-list, #changes-rest) { display: block; columns: 2; column-gap: 24px; }
+#changes :is(#changes-list, #changes-rest) > .pj-list-group { margin: 0 0 24px; break-inside: avoid; }
 #changes .pj-changes-actions .more { margin: 0; translate: none; }
 /* 冻结入口接在在用名册下面，和分组的展开按钮共用左边线。 */
 #frozen-head { display: flex; flex-direction: column; align-items: flex-start; width: max-content; max-width: 100%; }
