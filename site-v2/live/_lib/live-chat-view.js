@@ -267,7 +267,8 @@
         const body = (key, label) => r[key] == null ? '' : logCell(field(r[key], typed ? r.record : chat, chat,
           !typed && key === 'question' ? 'task_prompt' : key), label);
         const replyAt = r.record.replied_at || r.reply?.at;
-        return { ...r, question: body('question', '任务原文'), summary: body('summary', '正式摘要'), reply: body('reply', '最新回复'),
+        const progress = (Array.isArray(r.record.progress) ? r.record.progress : []).filter(visibleText).map(p => logCell(field(p, r.record, chat, 'progress'), '进展'));
+        return { ...r, question: body('question', '任务原文'), summary: body('summary', '正式摘要'), progress, reply: body('reply', '最新回复'),
           title: [Number.isInteger(r.number) && r.number > 0 ? `第 ${r.number} 轮` : r.record.word || '本轮开始', start === '来源没认出' ? '' : start].filter(Boolean).join(' · '),
           replyAt: validTime(replyAt) ? U.time(replyAt) : '' };
       });

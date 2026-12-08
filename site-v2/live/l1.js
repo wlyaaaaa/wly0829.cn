@@ -1628,7 +1628,8 @@
   const hasAutomation = d => d && d.q !== 'warming' && (d.card?.categories || countedToday(d.results_today) || d.running || d.problems);
   function paintHomeStatusCard(id, data, config = lastState, audience = viewer) {
     const card = cards[id], p = parts[id], offline = !!config?.offline;
-    const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : config?.now || window.Live.clock())
+    // 访客成品里的 now 是做那份成品的时刻，时间条上的「现在」用这会儿（M1968）。
+    const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : !config?.meta?.visitorAt && config?.now || window.Live.clock())
       || new Date().toISOString();
     const view = window.LiveBatchHome.homeCard(id, data, { viewer: audience, route, href: href(id), offline, now,
       liveNow: window.Live.clock(), nextAt: config?.nextAt });
@@ -2496,6 +2497,10 @@
         ...(meta.source !== 'fallback' && missing.includes(id) && { read_error: true }),
         items: Array.isArray(d[id]?.items) ? d[id].items : [] };
       if (meta.source !== 'fallback' && kind === viewer && home && homeProject === project) {
+        // 访客成品和电脑现给的轮着来：整份新了、里面某一块反而更旧时，留着页面上那块；电脑卡下面逐个读数比（M1968）。
+        const blockTime = (id, block) => Date.parse(id === 'chats' && block.board?.as_of || cutoffAt(id, block));
+        for (const id of HOME_IDS) if (id !== 'computer' && blockTime(id, d[id]) < blockTime(id, home[id]) &&
+            !d[id].withdrawn && !U.visitorWholeHidden(d[id])) d[id] = home[id];
         for (const id of new Set([...warmingHome, 'backups', ...missing])) {
           // 对话和备份这轮没读数时留上次的数和采时；有效的 0 算新数。
           if (!missing.includes(id) && !cardWarming(id, d[id]) && !(['chats', 'backups'].includes(id) && !hasCardData(id, d[id]))) continue;

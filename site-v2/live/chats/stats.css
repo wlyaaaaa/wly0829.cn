@@ -56,7 +56,7 @@ body.chats-board.page--chats .lb-card[data-key="waiting"]:not(.lb-card--quiet) {
 body.chats-board.page--chats #recent-list { grid-template-columns: minmax(0, 1fr); }
 .chats-board .chat-pick .row__sub .more { margin: 0; height: auto; padding: 0; translate: none; }
 .page--chats .chat-head-piece { white-space: nowrap; }
-.chat-automatic-reading { display: inline-grid; justify-items: start; text-align: left; max-width: 100%; vertical-align: top; gap: 6px; }
+.chat-automatic-reading { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
 .chat-automatic-reading small { font: inherit; color: var(--ink-soft); }
 .page--chats .chat-head-wait { font-weight: 600; color: #00A650; }
 .chat-quota { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 22px 0 0; }
@@ -93,8 +93,6 @@ button.chat-quota__cell:is(:hover, :focus-visible), button.chat-quota__cell[aria
 .chat-counts .chat-stat-link { color: inherit; text-decoration: none; }
 .chat-counts .chat-stat-link:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
 .chat-counts .chat-stat-link strong { margin: 0 2px 0 4px; }
-/* 帮手那一行：标签长（“额度用完 · 5 小时额度 · 预计 01:21 恢复”）时标签自己在右边折行，不把帮手名挤成半截 */
-.chats-board .helper > .helper__at:last-child { max-width: 15em; white-space: normal; }
 /* M928：四栏栏头小字写了“多久没动静算状态不明”，共用样式只留一行会把这句截掉，这页四栏的栏头小字整句显示 */
 .chats-board .lb-card__sub { display: block; }
 
@@ -116,6 +114,7 @@ button.chat-quota__cell:is(:hover, :focus-visible), button.chat-quota__cell[aria
 .chat-pins li [data-tone="lilac"] { background: #efeeeb; color: #575751; }
 .chat-pins li .chat-reason, .chat-pins__grid p { font-size: 13px; overflow-wrap: anywhere; }
 .chat-pins li .chat-reason { margin-top: 3px; }
+.chat-pins__grid > div > p { margin: 4px 8px 0; }
 @media (max-width: 1150px) {
   .chat-pins li { grid-template-columns: minmax(0, 1fr); row-gap: 5px; }
   .chat-pins li > .chat-status { justify-self: start; }
