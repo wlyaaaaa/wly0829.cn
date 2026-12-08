@@ -690,27 +690,22 @@
     } finally { U.waitBusy(button, false); }
   }
   function drawUnpushed(unpushed, section, field) {
-    // 有没推提交的排前面、放大；零值不写，只写有的。
+    // 有没推提交的排前面；零值不写，只写有的。
     const items = (unpushed?.items || []).filter(it => it.commits > 0 || it.files > 0)
       .sort((a, b) => (b.commits > 0) - (a.commits > 0) || (b.commits || 0) - (a.commits || 0) || (b.files || 0) - (a.files || 0));
     const rows = items.map(it => {
       const seconds = it.age_seconds, mins = Math.floor(seconds / 60), remainder = seconds % 60;
       const age = Number.isInteger(seconds) && seconds >= 0 && (mins < 60 && remainder ? [mins && `${mins} 分`, `${remainder} 秒`].filter(Boolean).join(' ') : U.minutes(Math.round(seconds / 60)));
-      const hot = it.commits > 0;
       const words = [it.files > 0 && `${it.files} 个文件没提交`, age && `已放 ${age}`, it.local_only === true && '按你说的只留本地', it.note && it.note !== '按你说的只留本地' && field(it.note)].filter(Boolean);
-      const lead = hot ? `<p class="pj-mini__big"><span class="live-unit"><b>${esc(it.commits)}</b> 个</span>提交没推</p>` : '';
-      return { key: it.id, cls: `pj-mini${hot ? ' is-hot' : ''}`, html: `${miniPic(it.id, it.name)}<div class="pj-mini__text"><p class="pj-mini__name">${field(it.name)}${projectTag(it) ? ` ${projectTag(it)}` : ''}</p>${lead}${words.length ? `<p class="pj-mini__sub">${keepRosterUnits(words.join(' · '))}</p>` : ''}</div>` };
+      const lead = it.commits > 0 ? `<p class="pj-mini__big"><span class="live-unit"><b>${esc(it.commits)}</b> 个</span>提交没推</p>` : '';
+      const detail = words.map((word, index) => `<span>${index ? '·&nbsp;' : ''}${keepRosterUnits(word)}</span>`).join(' ');
+      return { key: it.id, cls: 'pj-mini', html: `${miniPic(it.id, it.name)}<div class="pj-mini__text"><p class="pj-mini__name">${field(it.name)}${projectTag(it) ? ` ${projectTag(it)}` : ''}</p>${lead}${words.length ? `<p class="pj-mini__sub">${detail}</p>` : ''}</div>` };
     });
-    // 多了才分批（R147、X4 第 111 项）：一排四格，有没推提交的大卡占两格、排在前面；先露两排（八格），点“展开（还有 N 个项目）”再露两排，到底变“收起”。两排放得下就不出按钮，样子照旧。
-    const UNITS = 8, units = it => it.commits > 0 ? 2 : 1, total = items.reduce((n, it) => n + units(it), 0);
-    const shown = total <= UNITS ? UNITS : Number($('unpushed')?.dataset.shown) || UNITS;
-    let first = 0, cut = 0;
-    for (let used = 0; cut < items.length && used + units(items[cut]) <= shown; cut++) {
-      used += units(items[cut]);
-      if (used <= UNITS) first++;
-    }
-    const fold = U.shouldFold(items.length - first);
-    if (!U.shouldFold(items.length - cut)) cut = items.length;
+    // 多了才分批，每次多露八张，四列时正好两排。
+    const UNITS = 8, total = items.length;
+    const fold = U.shouldFold(total - UNITS);
+    const shown = fold ? Number($('unpushed')?.dataset.shown) || UNITS : UNITS;
+    const cut = U.shouldFold(total - shown) ? shown : total;
     // 读不到和真没有分开（页面说明第 12 条）：名册到了、这一块没给或标了读不到，又一项改动都没读到，就写“本地改动暂时读不到”和后台给的原因；真没有改动不留空卡
     const unread = !items.length && (!unpushed || unpushed.q === 'unknown' || unpushed.q === 'error' || isStale(unpushed) || !Array.isArray(unpushed.items)) && !U.offline?.();
     const note = unread ? [U.waitMissingHtml(overviewRead?.nextAt, U.fieldText(unpushed?.gap, viewer), unpushed?.q === 'error' || overviewRead?.readFailed), unpushed?.at && `上次读到 ${stamp(unpushed.at)}`].filter(Boolean).join(' · ')
