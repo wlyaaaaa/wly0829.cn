@@ -292,7 +292,7 @@
     const repair = text => ui.link(owner.href, text + (homeSafe(owner.href) ? ' ›' : ''), 'b6-go hc-repair');
     if (owner?.kind === 'automatic_repair') {
       const labels = { queued: '排队等 AI 修', running: 'AI 在修', waiting_verify: '修好了，等验收' };
-      return repair(labels[owner.state] || (row.repairing === true ? 'AI 在修' : '已交给自动修理'));
+      return repair(ui.field(owner.text) || labels[owner.state] || (row.repairing === true ? 'AI 在修' : '已交给自动修理'));
     }
     if (owner?.kind === 'owner') {
       if (options.viewer !== 'owner') return ui.ask(row, '要本人处理 ›');
