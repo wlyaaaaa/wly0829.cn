@@ -39,6 +39,13 @@
 .page--items .lb-item > .row__acts .btn { width: auto; padding: 0 10px; gap: 4px; font-size: 12.5px; letter-spacing: .03em; }
 .page--items .lb-item > .row__acts .btn::before { display: none; }
 .page--items #closed .row__acts > [data-slot="reopen"] { order: -2; }
+.page--items #closed-next {
+  margin: 10px auto 16px;
+  padding-inline: 18px;
+  border: 1px solid var(--hair);
+  background: rgb(255 255 255 / .6);
+  color: var(--ink);
+}
 /* 长标题需要整行时把按钮排到正文下方，从左起；保留现有的四种折行阈值。 */
 .page--items .lb-card--items .lb-rows { container-type: inline-size; }
 @container (max-width: 419px) {

@@ -107,6 +107,25 @@
   const LANDED_KIND = { ack: 'acknowledged', decline: 'declined', close_report: 'declined' };
   const LANDED_KEEP_MS = 150000;
   let closedItems = [], closedTotal = null, next = null, closedRead;
+  let closedBuffered = 0, closedRemaining = null;
+  const wideHistory = matchMedia('(min-width: 1920px)');
+  const closedBatch = () => wideHistory.matches ? 10 : 6;
+  const closedDepth = new Map();
+  const closedDepthKey = () => JSON.stringify([viewer, project]);
+  function closedLimit() {
+    const key = closedDepthKey();
+    if (!closedDepth.has(key)) {
+      let saved = 0;
+      try { saved = Number(sessionStorage.getItem('wly-items-history:' + key)) || 0; } catch { /* 本页仍保留展开深度 */ }
+      closedDepth.set(key, saved);
+    }
+    return Math.max(closedBatch(), closedDepth.get(key));
+  }
+  function expandClosed(limit) {
+    const key = closedDepthKey();
+    closedDepth.set(key, limit);
+    try { sessionStorage.setItem('wly-items-history:' + key, limit); } catch { /* 本页仍保留展开深度 */ }
+  }
   const closeThreshold = (receipt, fallback) => Date.parse(receipt?.created_at) || (fallback - 120000);
   const hasClosed = (rows, id, kind, since) => rows.some(it => it.id === id && it.closed?.kind === kind && Date.parse(it.closed?.at) >= since);
   function landItem(item, intent, receipt) {
@@ -183,8 +202,9 @@
 
   pageTitle(pairedHere ? 'owner' : 'public');
   const closedCard = cards.get('closed');
-  closedCard.more.setAttribute('aria-controls', 'closed-box');
-  closedCard.more.after(closedCard.next);
+  closedCard.box.after(closedCard.next);
+  closedCard.next.setAttribute('aria-controls', 'closed-list');
+  wideHistory.addEventListener('change', () => { redrawClosed(); queueBalance(); });
   const balancedItems = matchMedia('(width: 1440px) and (min-height: 2400px) and (pointer: fine), (min-width: 1440px) and (min-height: 900px) and (orientation: landscape) and (pointer: fine)');
   balancedItems.addEventListener('change', queueBalance);
   function queueBalance() {
@@ -210,12 +230,31 @@
     // 初排算进历史的窗口单独记栏位；刷新、撤下事项和筛选不挪已定栏位。
     const balanceHistory = balancedItems.matches, viewKey = [viewer, innerWidth, project];
     if (balanceHistory) viewKey.push('tall');
-    const view = JSON.stringify(viewKey), storage = 'wly-live-items-columns';
+    const view = JSON.stringify(viewKey), storage = 'wly-live-items-columns-v2';
     let previous = boardColumns.get(view);
     if (!previous) try { previous = JSON.parse(sessionStorage.getItem(storage) || '{}')[view]; } catch { /* 本页仍保留栏位 */ }
+    const withHistory = balanceHistory && !history.hidden && !!collections.get('closed')?.items;
+    const header = states.get('home'), reports = states.get('reports');
+    const settled = s => s?.data != null || ['none', 'gone'].includes(s?.phase);
+    const ready = persist && (!balanceHistory || withHistory && !query) && collections.get('do')?.items && settled(header) && settled(reports);
+    if (ready && withHistory && !previous) {
+      // 首次分栏等入场行撑到实际高度，免得把动画中的矮卡记成最终栏位。
+      const sizing = $('groups').getAnimations({ subtree: true })
+        .filter(a => a.playState === 'running' && a.effect?.getKeyframes().some(frame => 'height' in frame));
+      const fonts = document.fonts;
+      if (sizing.length || fonts.status === 'loading') {
+        if (!balancePending) {
+          balancePending = true;
+          Promise.allSettled([fonts.ready, ...sizing.map(a => a.finished)]).then(() => {
+            balancePending = false;
+            queueBalance();
+          });
+        }
+        return;
+      }
+    }
     const placement = { ...previous }, heights = [0, 0];
     const sizes = shown.map(([, c]) => c.el.getBoundingClientRect().height + 22);
-    const withHistory = balanceHistory && !history.hidden && !!collections.get('closed')?.items;
     if (withHistory && history.hasAttribute('data-wide')) {
       history.removeAttribute('data-wide');
       assign(history, 1);
@@ -246,9 +285,7 @@
     history.toggleAttribute('data-wide', historyColumn === '1 / -1');
     assign(history, historyColumn);
     // 首批事项可以先画；等页眉与汇报的首读状态也落定，再记住两栏，免得按临时占位定下来。
-    const header = states.get('home'), reports = states.get('reports');
-    const settled = s => s?.data != null || ['none', 'gone'].includes(s?.phase);
-    if (persist && (!balanceHistory || withHistory && !query) && collections.get('do')?.items && settled(header) && settled(reports)) {
+    if (ready) {
       if (collections.get('closed')?.items) placement.closed = historyColumn;
       boardColumns.set(view, placement);
       if (JSON.stringify(previous) !== JSON.stringify(placement)) try {
@@ -319,7 +356,7 @@
     if (!s.meta.publicationRevoked && s.phase === 'none' && readGap(s.meta) !== U.againWord) r.done(false);
     else r.set(s);
   }
-  for (const key of [...Object.keys(KIND), 'closed', 'reports']) U.fold($(key + '-more'), $(key + '-box'), null, true);
+  for (const key of [...Object.keys(KIND), 'reports']) U.fold($(key + '-more'), $(key + '-box'), null, true);
   function sideHtml(trend, closed) {
     if (!Array.isArray(trend) && closed == null) {
       const s = states.get('items/closed');
@@ -642,20 +679,19 @@
     U.html(cards.get(key).title, (addressed(labels[key], viewer)) + (count ? '<span class="lb-count">（' + count + '）</span>' : ''));
     // M1827（取代 M665、M852）：近 7 天下去的两版都不按类别分组，首批和续页合起来按下去的时间倒序。
     // 时刻相同的保留回包原来的先后。
+    const ul = $(key + '-list');
     if (key === 'closed') {
       const when = it => Date.parse(it.closed?.at) || 0;
       items.sort((a, b) => when(b) - when(a));
+      const limit = closedLimit();
+      closedBuffered = Math.max(0, items.length - limit);
+      // 接口总数包含会合在同一行的重复记录。取齐后才知道还剩多少行。
+      closedRemaining = partial ? null : closedBuffered;
+      items = items.slice(0, limit);
     }
-    // 两版都展示已读的全部事项，远端续页由另外的按钮负责。
-    const ul = $(key + '-list'), limit = Infinity, main = items.slice(0, limit), rest = items.slice(limit), pinned = new Set([...ul.children].filter(n => n.matches('.is-expanded,[data-text-open="true"],:hover,:focus-within')).map(n => n.dataset.key));
-    if (key !== 'closed') for (let i = rest.length - 1; i >= 0; i--) if (pinned.has(rest[i].id)) main.push(...rest.splice(i, 1));
-    if (!U.shouldFold(rest.length)) main.push(...rest.splice(0));
-    U.list(ul, main.length ? main.map(it => renderer(it)) : wait(empty), { animate });
-    U.list($(key + '-rest'), rest.map(it => renderer(it)), { animate });
-    const more = $(key + '-more'), label = `还有 ${rest.length} 条`;
-    more.hidden = !rest.length;
-    U.html(more, (key === 'closed' ? `<span class="lb-more__open">${label}</span><span class="lb-more__shut">收起</span>` : label) + ' <span class="more__chev">›</span>');
-    details(ul); details($(key + '-rest')); renderSelection();
+    U.list(ul, items.length ? items.map(it => renderer(it)) : wait(empty), { animate });
+    if (key === 'closed') showClosedMore();
+    details(ul); renderSelection();
   }
   let openRows = null, openReading = null, readOpen;
   function showOpenMore() {
@@ -927,7 +963,6 @@
     recentClosed = shown;
     if (reportsData) renderReports(reportsData);
     renderSide();
-    showClosedMore();
     queueBalance();
     if (restored) followLanded();
   }
@@ -940,23 +975,28 @@
     refreshClosed(null, meta);
     showCutoff('closed');
     closedItems = []; closedTotal = next = recentClosed = null; list('closed', null, text, undefined, false);
-    renderSide(); showClosedMore();
+    renderSide();
     if (reportsData) renderReports(reportsData);
   });
   function showClosedMore() {
     const button = $('closed-next');
     const read = closedRead && closedRead.cursor === next && closedRead.kind === viewer ? closedRead : null;
-    button.hidden = !next;
+    button.hidden = next == null && !closedBuffered;
     button.disabled = !!read?.loading;
-    button.toggleAttribute('data-needs-pc', !read?.exhausted);
+    button.toggleAttribute('data-needs-pc', next != null && closedBuffered < closedBatch() && !read?.exhausted);
     button.style.backgroundColor = read?.exhausted ? 'rgb(255 255 255 / .6)' : '';
     button.style.color = read?.exhausted ? 'var(--ink)' : '';
-    U.html(button, read?.label || '再往前读 ›', false);
+    U.html(button, read?.label || (closedRemaining > 0 ? `展开（还有 ${closedRemaining} 条）` : '展开'), false);
     retryNote(button, !button.hidden && read?.exhausted);
   }
   $('closed-next').addEventListener('click', () => {
+    const limit = closedLimit() + closedBatch();
     const cursor = next, kind = viewer;
-    if (cursor == null) return;
+    if (cursor == null || closedBuffered >= closedBatch()) {
+      expandClosed(limit);
+      U.anchor(redrawClosed);
+      return;
+    }
     const read = closedRead = { cursor, kind, loading: true, label: U.waitCell(U.waitWord, '正在读', true) };
     showClosedMore();
     const follow = window.Live.watch('items/closed', { project, cursor }, { retrying(waiting, exhausted) {
@@ -975,6 +1015,7 @@
       // 续页的采集时刻可能晚于首屏，同一受众的事项按编号合并。
       if (r.viewer?.kind === kind && Array.isArray(r.data?.items) && r.meta.status >= 200 && r.meta.status < 400) {
         closedRead = null;
+        expandClosed(limit);
         U.anchor(() => renderClosed(r.data, true));
       } else {
         read.label = U.publicationNote('退出记录', r.meta) || (read.exhausted || r.warming ? '' : U.waitMissingHtml(r.nextAt, '', r.readFailed) + ' · 重试 ›');
