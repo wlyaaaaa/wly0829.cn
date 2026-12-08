@@ -24,8 +24,8 @@
   waitingCard.el.hidden = true;
   const doneCard = recentBoard.card('done', { icon: 'check', tint: 'lilac', art: 'done', ids: { el: 'recent', title: 'recent-title', sub: 'recent-sub', main: 'recent-list', rest: 'recent-rest', more: 'recent-more', box: 'recent-box', next: 'recent-next' } });
   doneCard.el.querySelector('.lb-card__head').setAttribute('data-keep', ''); doneCard.el.insertAdjacentHTML('beforeend', '<p class="pj-note lb-card__note" id="recent-note"></p>');
-  const recentTitle = '<b>近 72 小时回看</b>';
-  U.html($('recent-title'), recentTitle);
+  const ARCHIVED_DAYS = 7, archivedName = '做完了 · 已归档', legacyRecentTitle = '<b>近 72 小时回看</b>';
+  U.html($('recent-title'), `<b>${archivedName}</b>`);
   // 卡里的帮手先露在做和出错的前 5 个，其余每点一次再放 5 个
   function helperButton(left, first) {
     if (first) return `看帮手记录（${left > 5 ? `先看 5 条，共 ${left} 条` : `${left} 条`}） ›`;
@@ -516,7 +516,7 @@
       if (homeFullKind !== next) homeFull = null;
       lastAutomation = homeFull?.automation ?? null;
       $('chat-pins').hidden = true; U.html($('chat-pins'), '');
-      document.querySelectorAll('.chat-board ul.rows, #chat-done30 ul').forEach(ul => ul.replaceChildren());
+      document.querySelectorAll('.chat-board ul.rows').forEach(ul => ul.replaceChildren());
     }
     viewer = next;
   }
@@ -632,7 +632,7 @@
   }
   // —— M915：四栏（在干｜等你，下面整行“停下了，没归档”“做完了 · 已归档”），数据是同一次读到的 board ——
   // 后台：GET chats 的 board = { as_of, columns: { working, waiting, stopped, archived: { items, total, next } }, quota_exhausted, helpers_working, quotas, automation, source_gaps }；
-  // 归档往下翻 GET chats?window=72h&state=archived&cursor=<next> 回 { items, total, next, as_of }。首页 chats.board 同口径。
+  // 归档首批、总数和续读用同一个近 7 天窗口。续读回 { items, total, next, as_of }。
   let baseBoard = null, fullBoard = null, fullBoardStatus = null, quotaPick = null, stoppedCard = null;
   const archivedPages = new Map();
   function readBoard(d) {
@@ -673,7 +673,7 @@
     working: { name: '在干', about: '按进入这一类的时刻，新的在上' },
     waiting: { name: '等你', about: '要你回答或选一下才能接着做' },
     stopped: { name: '停下了，没归档', get about() { return `没归档就不算做完：接着做，或者归档。“进展待确认”：${unknownRule()}`; } },
-    archived: { name: '做完了 · 已归档', about: '' },
+    archived: { name: archivedName, about: '' },
   };
   const colName = key => key === 'waiting' && viewer === 'public' ? '等本人' : BOARD[key].name;
   const idleWords = () => `${U.offline?.() ? '断开前' : '现在'}没有对话在等${viewer === 'public' ? '本人' : '你'}回复`;
@@ -701,7 +701,7 @@
     const waitingN = totalOf(cols.waiting), waiting = `${colName('waiting')} ${num('waiting')}`;
     const time = window.Live.automaticTime(b.as_of), asOf = time ? `截至 ${time}` : '';
     const pieces = [esc(`在干 ${num('working')}${quota}`), waitingN > 0 ? `<b class="chat-head-wait">${esc(waiting)}</b>` : esc(waiting),
-      esc(`停下没归档 ${num('stopped')}`), esc(`近 72 小时做完 ${num('archived')}`)].filter(Boolean).map(x => `<span class="chat-head-piece">${x}</span>`);
+      esc(`停下没归档 ${num('stopped')}`), esc(`近 ${ARCHIVED_DAYS} 天做完 ${num('archived')}`)].filter(Boolean).map(x => `<span class="chat-head-piece">${x}</span>`);
     const reading = chatReading(asOf ? `<span class="chat-head-piece">${esc(asOf)}</span>` : '');
     U.html($('chat-note'), phrases(pieces, 'chat-head-phrases') + (reading ? `<br>${reading}` : ''), false);
     heroRead.done();
@@ -709,7 +709,7 @@
   // 三家额度条：每格写“没有额度用完的记录”或“额度用完 · 5 小时额度 · 预计 19:00 恢复 · 卡住 3 场对话、1 个自动任务 ›”，读不到写“没读到”和原因。
   // 不写“正常”，不写剩多少（设计第 4 节第 2 条）。
   const SOFT = [['claude', 'Claude'], ['codex', 'Codex'], ['antigravity', 'Antigravity']];
-  let pinRows = [], refreshHistory, pinsOffline;
+  let pinRows = [], pinsOffline;
   const quotaReadings = new Map();
   const isPinned = c => pinRows.some(p => p.id === c.id);
   // 置顶照后台给的画：每家有哪几场看 pinned（空的也照画），那一家几点查实的看 pin_readings；旧回包没有它就看 pin_sources。（M1978）
@@ -749,7 +749,6 @@
         : full ? '' : groups.every(g => g.note === U.waitWord) ? U.waitWord : retry;
     U.html(host, `<header><h2>置顶</h2>${pinRows.length ? `<small>${pinRows.length} 场</small>` : ''}${note ? `<p>${U.waitCell(note, '置顶')}</p>` : ''}</header>${full ? `<div class="chat-pins__grid">${groups.map(rows).join('')}</div>` : ''}`, false);
     host.hidden = false;
-    refreshHistory?.(viewer);
   }
   function drawQuota(b) {
     let host = $('chat-quota');
@@ -802,10 +801,10 @@
     return stoppedCard;
   }
   // 已经往下读过的归档几批，名单更新（as_of 变了）后照旧留着接在后面，不退回第一批；同一场以新读到的为准，
-  // 已经挪到别的栏、或已经出了近 72 小时的，从留着的几批里去掉
+  // 已经挪到别的栏、或已经出了归档窗口的，从留着的几批里去掉
   function laterArchived(b) {
     const elsewhere = new Set(['working', 'waiting', 'stopped'].flatMap(k => Array.isArray(b.columns?.[k]?.items) ? b.columns[k].items.map(c => c.id ?? c.key) : []));
-    const from = Date.parse(b.as_of) - 72 * 3600000;
+    const from = Date.parse(b.as_of) - ARCHIVED_DAYS * 24 * 3600000;
     return [...archivedPages.values()].flatMap(p => p.items).filter(c => !elsewhere.has(c.id ?? c.key) && !(Date.parse(c.sort_at) < from));
   }
   function fillColumn(card, key, col, b) {
@@ -830,7 +829,7 @@
     card.el.classList.toggle('lb-card--quiet', emptyWaiting || countsOnly);
     const pickNote = quotaPick && (key === 'working' || key === 'waiting') ? [{ key: 'quota-pick', cls: 'row row--flat row--empty chat-pick', html: `<span></span><p class="row__sub">只看被 ${esc(SOFT.find(([id]) => id === quotaPick)?.[1] || '')} 额度卡住的 · <button type="button" class="more" data-quota-all>看全部 ›</button></p>` }] : [];
     const noRows = !Array.isArray(col?.items) && total > 0;
-    const none = matched.length > picked.length && !picked.length ? '这些对话已列在置顶区' : noRows ? '暂时只读到数量' : total === 0 ? (key === 'working' ? '现在没有在干的对话' : key === 'stopped' ? '没有停下没归档的对话' : key === 'archived' ? '近 72 小时没有归档的对话' : '')
+    const none = matched.length > picked.length && !picked.length ? '这些对话已列在置顶区' : noRows ? '暂时只读到数量' : total === 0 ? (key === 'working' ? '现在没有在干的对话' : key === 'stopped' ? '没有停下没归档的对话' : key === 'archived' ? `近 ${ARCHIVED_DAYS} 天没有归档的对话` : '')
       : total == null ? (b.source_gaps?.length ? [...new Set(b.source_gaps.map(g => [g.source, g.reason].filter(Boolean).join(' · ')))].join('；') : U.againWord) : quotaPick ? '这一栏没有被它卡住的对话' : '暂时只读到数量';
     const idle = (emptyWaiting || countsOnly) && [];   // 栏头已经说明，下面不再放空列表。
     const cut = U.shouldFold(rows.length - 5) ? 5 : rows.length;
@@ -868,11 +867,20 @@
     if (cursor == null) return;
     U.waitBusy(button, true);
     try {
-      const r = await window.Live.get('chats', { window: '72h', state: 'archived', cursor });
+      const r = await window.Live.get('chats', { window: `${ARCHIVED_DAYS}d`, state: 'archived', cursor });
       if (viewer !== kind || !boardOf() || r.meta?.viewer?.kind && r.meta.viewer.kind !== kind) return;
       // 读的时候名单更新了也照样接上（按编号去重），不让人再点一次（M915：读到第二页不能被更新冲掉）
-      if (Array.isArray(r.data?.items)) { archivedPages.set(cursor, r.data); U.anchor(() => drawBoard(boardOf())); }
-      else { U.waitBusy(button, false, ''); U.html(button, r.warming ? '继续读 ›' : U.fieldHtml(r.text || U.collectionText(), { name: '继续读', place: 'button', kind: viewer }), false); }
+      if (r.meta?.status === 400 && r.meta?.error === 'live_invalid_cursor') {
+        const fresh = await window.Live.refreshPath('chats', true);
+        if (viewer !== kind || !boardOf()) return;
+        if (fresh.ok) { archivedPages.clear(); U.anchor(() => drawBoard(boardOf())); return; }
+      } else if (Array.isArray(r.data?.items) && !r.readFailed) {
+        archivedPages.set(cursor, r.data);
+        U.anchor(() => drawBoard(boardOf()));
+        return;
+      }
+      U.waitBusy(button, false, '');
+      U.html(button, r.warming ? '继续读 ›' : U.fieldHtml(r.text || U.collectionText(), { name: '继续读', place: 'button', kind: viewer }), false);
     } finally { button.disabled = false; if (U.isBusy(button)) U.waitBusy(button, false, '继续读 ›'); }
   }
   // 第一排两栏底边拉齐：矮的那栏最后一张卡拉长到和另一栏一样高；卡变高变矮（展开、来了新对话、换窗口宽）时重新拉（M534）
@@ -910,22 +918,25 @@
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => fitRecent()).observe($('recent-list'));
   function renderRecent() {
     const recentBoardData = boardOf();
-    U.html($('recent-link'), recentBoardData ? '近 72 小时做完的 ›' : '近 72 小时回看 ›');
+    const legacy = !recentBoardData && recentEvidence().rows != null;
+    U.html($('recent-link'), legacy ? '近 72 小时回看 ›' : `近 ${ARCHIVED_DAYS} 天做完的 ›`);
     if (recentBoardData) { $('recent').hidden = false; recentRead.done(); return; }
+    const title = legacy ? legacyRecentTitle : `<b>${archivedName}</b>`;
+    U.html($('recent-title'), title, false);
     if (doneCard.el.classList.contains('lb-card--quiet')) {
       doneCard.el.classList.remove('lb-card--quiet');
       U.html(doneCard.sub, '');
     }
-    const message = !recentUsable && withdrawal(recentState, '72 小时记录');
+    const message = !recentUsable && withdrawal(recentState, legacy ? '72 小时记录' : '归档名单');
     if (message) {
       $('recent').hidden = false;
-      U.html($('recent-title'), recentTitle); U.html($('recent-note'), '');
+      U.html($('recent-note'), '');
       U.list($('recent-list'), wait(message), { animate: false }); U.list($('recent-rest'), [], { animate: false });
       $('recent-more').hidden = $('recent-next').hidden = true; recentRead.set(recentState);
       return;
     }
     $('recent').hidden = !!U.offline?.() && !recentUsable && homeChats?.recent == null;
-    if (!recentUsable && !homeChats?.recent?.length && !U.offline?.() && !loadingPhase(recentState) && [404, 503].includes(recentState?.meta?.status)) { U.list($('recent-list'), wait('近 72 小时的回看' + U.againWord)); U.list($('recent-rest'), []); $('recent-more').hidden = $('recent-next').hidden = true; recentRead.done(); return; }
+    if (!recentUsable && !homeChats?.recent?.length && !U.offline?.() && !loadingPhase(recentState) && [404, 503].includes(recentState?.meta?.status)) { U.list($('recent-list'), wait((legacy ? '近 72 小时的回看' : '归档名单') + U.againWord)); U.list($('recent-rest'), []); $('recent-more').hidden = $('recent-next').hidden = true; recentRead.done(); return; }
     if (!recentUsable && !homeChats?.recent?.length && (recentWarming || !recentState || loadingPhase(recentState))) {
       U.list($('recent-list'), wait(U.waitWord)); return;
     }
@@ -944,7 +955,7 @@
       html: `<h3>${name}${key === 'ended_unknown' ? ` ${full ? '' : '至少 '}${unknown} 个` : ''}</h3>` },
       ...rows.map((row, i) => ({ ...row, i, cls: i < recentCols ? row.cls : `${row.cls} chat-ended-extra` }))] : []);
     recentRows = new Map(main.filter(row => row.count).map(row => [row.key, { count: row.count, i: row.i }]));
-    U.html($('recent-title'), recentTitle + (endedLabel ? `<span class="lb-card__count">${esc(endedLabel)}</span>` : ''), false);
+    U.html($('recent-title'), title + (endedLabel ? `<span class="lb-card__count">${esc(endedLabel)}</span>` : ''), false);
     U.list($('recent-list'), main.length ? main : wait(label === '0 个' ? '72 小时内没有可回看的对话'
       : label ? '暂时只读到数量' : recentState?.warming ? U.waitWord : listGap(recentState, recentState?.data)));
     U.list($('recent-rest'), []);
@@ -1039,7 +1050,6 @@
         // 栏头和件数由同一次 U.html 管；清栏也更新标题的整段内容。
         host.querySelectorAll('.lb-card__sub, .lb-card__title').forEach(el => U.html(el, '', false));
       }
-      U.html(doneCard.title, recentTitle, false);
       if (stoppedCard) stoppedCard.el.hidden = true;
       document.body.classList.remove('chats-board');
       U.html($('recent-note'), '');
@@ -1099,6 +1109,6 @@
       else { U.waitBusy(button, false, ''); U.html(button, r.warming ? '继续读 ›' : U.fieldHtml(r.text || U.collectionText(), { name: '继续读', place: 'button', kind: viewer })); }
     } finally { button.disabled = false; if (U.isBusy(button)) U.waitBusy(button, false, '继续读 ›'); }
   });
-  refreshHistory = U.draw10?.mount({ row: (c, at, completed) => chat(c, at, completed, '', 'history'), readViewer, isPinned });
+  U.draw10?.mountOfficialNotice();
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();
