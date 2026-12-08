@@ -234,16 +234,17 @@ def visitors(dist, runtime, redirects):
         path.write_text(body, encoding='utf-8', newline='')
 
 
-def source_inputs(runtime):
+def source_inputs(runtime, assembly_inputs=None):
     names = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], cwd=ROOT).decode('utf-8').split('\0')
     paths = {name: ROOT / name for name in names if name}
     catalog = load('sealed_catalog', 'site-v2/site-assembly/组装.py')
     paths.update({p.relative_to(ROOT).as_posix(): p for p in catalog.source_files()})
     paths.update({rules_snapshot.source_key(p): p for p in catalog.rule_inputs()})
-    paths.update({p.as_posix(): p for p in catalog.external_inputs()})
+    if catalog.CONNECT_VIEWS.is_file():
+        paths[catalog.CONNECT_VIEWS.as_posix()] = catalog.CONNECT_VIEWS
     policy = Path('E:/PCConfig/registries/site_public_words.json')
     paths[policy.as_posix()] = policy
-    sources = fingerprints(paths, runtime) | catalog.external_fingerprints()
+    sources = fingerprints(paths, runtime) | (catalog.external_fingerprints() if assembly_inputs is None else assembly_inputs)
     identity = runtime.source_identity(ROOT)
     return paths, sources, identity
 
@@ -251,7 +252,7 @@ def source_inputs(runtime):
 def seal(dist, runtime, timings, full=False, assembly_inputs=None):
     """Finalize offline and bind output bytes to actual public and companion inputs."""
     started = time.monotonic()
-    paths, sources, identity = source_inputs(runtime)
+    paths, sources, identity = source_inputs(runtime, assembly_inputs)
     timings['source_fingerprints'] = round(time.monotonic() - started, 3)
     started = time.monotonic()
     files = {name: row for name, row in inventory(dist, runtime).items() if name != runtime.oss.MANIFEST}
@@ -282,10 +283,9 @@ def seal(dist, runtime, timings, full=False, assembly_inputs=None):
         privacy = Path(os.environ[rules_snapshot.ENV]) / runtime.PRIVACY_RULE
         inputs['rules_public_boundary_sha256'] = runtime.value_sha(runtime.public_boundary(privacy))
     current = fingerprints(paths, runtime) | runtime.assembly_fingerprints(ROOT)
-    changed = {name for name, digest in current.items() if sources[name] != digest}
-    changed.update(name for name, digest in (assembly_inputs or {}).items() if sources.get(name) != digest)
+    changed = [name for name in sorted(sources.keys() | current.keys()) if sources.get(name) != current.get(name)]
     if changed:
-        raise ValueError('构建输入在冻结后改变：' + ', '.join(sorted(changed)))
+        raise ValueError('构建输入在冻结后改变：' + ', '.join(changed))
     if runtime.source_identity(ROOT) != identity:
         raise ValueError('源码身份在构建输入冻结后改变；请重新构建')
     runtime.seal_inputs(dist, inputs)
