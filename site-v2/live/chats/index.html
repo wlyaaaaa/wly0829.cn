@@ -10,7 +10,7 @@
 /* 下半截：分组看板（_lib/live-board.*），跟上半截、实况各页同宽（M1392） */
 .page--chats .chat-lower { margin: 34px 0 0; }
 .page--chats .chat-lower { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
-/* 近 72 小时已结束占整行，排成几列，每列不窄于 400px（M534） */
+/* 旧回包的近 72 小时回看占整行，排成几列，每列不窄于 400px（M534） */
 .page--chats #recent-list { grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 7px 12px; }
 .page--chats #recent-list > :is(.chat-ended-label, .row--empty) { grid-column: 1 / -1; }
 .page--chats #recent-list > .lb-item { align-content: start; }
@@ -99,7 +99,6 @@
 .page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) :is(.row__acts .btn, .chat-detail-link):is(:hover, :focus-visible) { border-color: #008a43; background: rgb(0 166 80 / .07); color: #008a43; }
 .page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) .chat-green { color: #00A650; font-weight: 600; }
 </style>
-<link rel="stylesheet" href="/live/chats/draw10.css">
 </head>
 <body class="page page--live page--l2 page--chats">
 <header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float"></header>
@@ -112,7 +111,7 @@
 <div class="card__body"><p class="card__head" id="head"><span class="lamp" aria-hidden="true"></span><span class="head__lead">AI 对话</span></p><p class="hero__note row__sub" id="chat-note"><span data-wait="line"></span></p>
 <p class="hero__note row__sub" id="chat-background" hidden></p>
 <div id="chat-sources"></div>
-<div class="hero__links"><a class="more more--link" href="#active">看各列对话 ›</a><a id="recent-link" class="more more--link" href="#recent">近 72 小时回看 ›</a></div></div></div>
+<div class="hero__links"><a class="more more--link" href="#active">看各列对话 ›</a><a id="recent-link" class="more more--link" href="#recent">近 7 天做完的 ›</a></div></div></div>
 </article>
 <section id="chat-pins" class="glass chat-pins" aria-label="置顶" hidden></section>
 <section class="card chat-stats" aria-label="对话统计"><div class="card__glass glass"><div class="card__body">
