@@ -263,8 +263,7 @@
       const s = await window.Live.get(recordResource(key, next), { section: sections[key], cursor: next }).catch(() => null);
       loading.delete(key);
       if (heads[key] !== read) { redraw(); return fill(key); }
-      if (!Array.isArray(s?.data?.items) || s.data.next === next || s.meta?.readFailed ||
-          audience(s.meta) !== audience(read.meta) || s.meta?.at !== read.meta?.at || s.meta?.visitorAt !== read.meta?.visitorAt) {
+      if (!Array.isArray(s?.data?.items) || s.data.next === next || s.meta?.readFailed) {
         groupFailed[key] = true;
         break;
       }
