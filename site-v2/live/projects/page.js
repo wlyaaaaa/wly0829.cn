@@ -793,7 +793,7 @@
       const one = r.members.length === 1, m = r.members[0], when = x => x.at ? stamp(x.at) : '', note = x => quiet ? '' : x.item.ownerNote || '';
       const title = U.visitorPrivateText(r.title, audience, '这份成品的名称') || r.title + (quiet ? '' : r.tag);
       if (one) {
-        const date = m.at ? `<span class="pj-at">${esc(when(m))}</span>` : '';
+        const date = `<span class="pj-at">${esc(when(m))}</span>`;
         return `<li class="pj-art__row"><div class="pj-art__text"><p class="pj-art__title">${title}</p>${date}${r.sub ? `<p class="pj-art__sub">${r.sub}</p>` : ''}${m.item.openNote ? `<p class="pj-art__sub">${keepRosterUnits(esc(m.item.openNote))}</p>` : ''}${m.open ? `<div class="acts">${openAction(m.item, m.open)}${note(m)}</div>` : note(m) ? `<div class="acts">${note(m)}</div>` : ''}</div></li>`;
       }
       const caption = r.members.find(x => x.open)?.open.label;
