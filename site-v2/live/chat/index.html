@@ -21,8 +21,21 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
 .route-say__text > .trust-note.live-mark--owner:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .route-cols { align-items: start; }
 .route-mid > .route-crew { flex: none; }
-#helpers .route-row__name { text-wrap: pretty; }
+#helpers-box { container-type: inline-size; }
+#helpers { display: grid; align-items: start; }
+#helpers .route-row__name { white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
 #helpers .route-row__sub { white-space: normal; overflow: visible; text-overflow: clip; }
+@container (min-width: 900px) {
+  #helpers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #helpers > .route-row { padding-inline-end: 16px; border-bottom: 1px solid var(--route-rule); }
+}
+@container (900px <= width < 1350px) {
+  #helpers > .route-row:nth-child(2n) { padding-inline-start: 16px; border-inline-start: 1px solid var(--route-rule); }
+}
+@container (min-width: 1350px) {
+  #helpers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #helpers > .route-row:not(:nth-child(3n + 1)) { padding-inline-start: 16px; border-inline-start: 1px solid var(--route-rule); }
+}
 .route-cols:has(> .route-mid[hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .route-mid[hidden] { display: none; }
 #log-more:not(:empty) { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--route-line); }
