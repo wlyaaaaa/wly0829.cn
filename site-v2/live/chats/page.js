@@ -269,7 +269,11 @@
     const lockedMeta = [stage && esc(stage), project && `所属项目 ${U.visitorPrivateText(project, viewer, '所属项目的名称') || esc(project)}`].filter(Boolean).join(' · ');
     const meta = lockedMeta ? `<p class="row__sub">${lockedMeta}</p>` : '';
     const reason = column ? statusReason(c) : '';
-    return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html: `${column ? whenCell(c) : lamp(c)}<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p><div class="row__acts">${rowActions}${detailAction}</div><div class="row__text">${lockLine}${completed ? [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('') : context && `<p class="row__sub chat-context">${context}</p>`}${reason}${meta}${steps}${latest}${thought}${locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || ''}${completed && timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${helperHtml}</div>` };
+    const models = [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('');
+    const ended = timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : '';
+    const folds = latest + thought + (locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || '');
+    const brief = completed && column;   // 停下的、已归档的每场压成两行：标题和按钮一行，其余一行
+    return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${brief ? ' row--rest' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html: `${column ? whenCell(c) : lamp(c)}<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${brief ? steps : ''}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p><div class="row__acts">${rowActions}${detailAction}</div><div class="row__text">${brief ? `<div class="chat-brief">${lockLine}${models}${reason}${ended}${meta}${folds}${helperHtml}</div>` : `${lockLine}${completed ? models : context && `<p class="row__sub chat-context">${context}</p>`}${reason}${meta}${steps}${folds}${completed ? ended : ''}${helperHtml}`}</div>` };
   }
   const stamp = at => `${U.date(at)} ${U.time(at)}`.trim();
   function readAt(at) {
@@ -447,7 +451,7 @@
       if (!Number.isFinite(v)) return `<span class="row__sub">${v != null ? U.fieldHtml(v, { name: label, place: 'body' }) : U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(hoursState?.nextAt, d?.missing?.[key]?.text || d?.gap, hoursState?.readFailed)}</span>`;
       const text = U.collectionText('', { ...d, lower_bound: [d?.lower_bound, d?.at_least, d?.isPartial].includes(true) }, v, key);
       if (text === '至少 0') return `${label} <span class="row__sub">暂无已确认记录</span>`;
-      const prefix = key === 'manual_opened' && text.startsWith('至少 ') ? '至少 ' : '';
+      const prefix = key !== 'current' && text.startsWith('至少 ') ? '至少 ' : '';
       return `${label} ${prefix}<strong>${U.fieldHtml(text.slice(prefix.length), { name: label, place: 'body' })}</strong>${key === 'manual_opened' ? ' 个' : ''}`;
     }
     lastCurrent = { current, n };
