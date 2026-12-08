@@ -136,8 +136,8 @@ def controls(dist):
 
 def legacy_routes(dist, runtime):
     catalog = load('v2_catalog', 'site-v2/site-assembly/组装.py')
-    _, skills = catalog.load_catalog()
     hidden = catalog.hidden_ids()
+    _, skills = catalog.load_catalog(hidden)
     owners = {row['技能ID']: row['归属项目ID'] for row in skills}
     projects = {p.name for p in dist.iterdir() if (p / 'project.html').is_file()}
     preferred = {'/rules/charter/': '/rules/'}
@@ -243,12 +243,12 @@ def source_inputs(runtime):
     paths.update({p.as_posix(): p for p in catalog.external_inputs()})
     policy = Path('E:/PCConfig/registries/site_public_words.json')
     paths[policy.as_posix()] = policy
-    sources = fingerprints(paths, runtime)
+    sources = fingerprints(paths, runtime) | catalog.external_fingerprints()
     identity = runtime.source_identity(ROOT)
     return paths, sources, identity
 
 
-def seal(dist, runtime, timings, full=False):
+def seal(dist, runtime, timings, full=False, assembly_inputs=None):
     """Finalize offline and bind output bytes to actual public and companion inputs."""
     started = time.monotonic()
     paths, sources, identity = source_inputs(runtime)
@@ -281,9 +281,11 @@ def seal(dist, runtime, timings, full=False):
     if any(name.startswith(rules_snapshot.PREFIX) for name in sources):
         privacy = Path(os.environ[rules_snapshot.ENV]) / runtime.PRIVACY_RULE
         inputs['rules_public_boundary_sha256'] = runtime.value_sha(runtime.public_boundary(privacy))
-    changed = [name for name, digest in fingerprints(paths, runtime).items() if sources[name] != digest]
+    current = fingerprints(paths, runtime) | runtime.assembly_fingerprints(ROOT)
+    changed = {name for name, digest in current.items() if sources[name] != digest}
+    changed.update(name for name, digest in (assembly_inputs or {}).items() if sources.get(name) != digest)
     if changed:
-        raise ValueError('构建输入在冻结后改变：' + ', '.join(changed))
+        raise ValueError('构建输入在冻结后改变：' + ', '.join(sorted(changed)))
     if runtime.source_identity(ROOT) != identity:
         raise ValueError('源码身份在构建输入冻结后改变；请重新构建')
     runtime.seal_inputs(dist, inputs)
@@ -369,7 +371,8 @@ def build_pinned(dist, full, cache_dir, *, record_local):
     key = key_file.read_text(encoding='ascii')
     key_file.unlink()
     assembly_receipt = dist / '.build-receipt.json'
-    owner_rules = read(assembly_receipt).get('owner_rules') if assembly_receipt.is_file() else None
+    assembly_proof = read(assembly_receipt) if assembly_receipt.is_file() else {}
+    owner_rules = assembly_proof.get('owner_rules')
     assembly_receipt.unlink(missing_ok=True)
     redirects = step('redirects', lambda: legacy_routes(dist, runtime))
     connected = step('buttons', lambda: connect_cockpit(dist))
@@ -379,7 +382,7 @@ def build_pinned(dist, full, cache_dir, *, record_local):
     hits = word_policy.scan_baseline(dist)
     if hits: raise ValueError('公开底线命中：' + json.dumps(hits, ensure_ascii=False))
     step('legal_review', lambda: report_legal_words(dist))
-    identity, inputs = step('seal', lambda: seal(dist, runtime, timings, full))
+    identity, inputs = step('seal', lambda: seal(dist, runtime, timings, full, assembly_proof.get('assembly_inputs')))
     files = [{'path': name, **row} for name, row in inventory(dist, runtime).items()]
     identity_path = dist / 'release-identity.json'
     files.append({'path': identity_path.name, 'bytes': identity_path.stat().st_size, 'sha256': runtime.oss.digest(identity_path)})

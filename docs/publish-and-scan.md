@@ -14,7 +14,7 @@ python -B -X utf8 site-v2/site-assembly/组装.py --只检查 --output dist
 npm run preview -- --host 127.0.0.1 --port 5194
 ```
 
-`dist/.build-receipt.json` 记录真实源码身份、输入指纹、文件清单、构建时间与各步骤耗时，`release-manifest.json` 与 `release-identity.json` 由现有准备库封口；没有成功封口就不进入正式发布。源码未提交时记 `Unknown`，不冒充提交版本。可复现的发布清单不写每次变化的构建时钟，实际时间只在构建回执里。
+`dist/.build-receipt.json` 记录真实源码身份、输入指纹、文件清单、构建时间与各步骤耗时，`release-manifest.json` 与 `release-identity.json` 由现有准备库封口。冻结输入时，主副机登记取连接电脑页使用的固定接法，网站项目名册取允许预览的仓库和隐藏的项目、技能。源码、规则、公开词表和预览图快照相关输入仍按整份记录。发布前按同样口径核对现行输入，规则的公开边界按下文核对。没有成功封口就不进入正式发布。源码未提交时记 `Unknown`，不冒充提交版本。可复现的发布清单不写每次变化的构建时钟，实际时间只在构建回执里。
 
 `site-v2/first-layer/rules-page/demo/` 的 `index.html` 和 `topic-*.html` 由本轮冻结的规则生成，作为本地构建产物忽略。模板、样式和脚本仍在仓库。正式更新时把确应上线的规则首页和变化专题列进选页；构建回执的 `source_commit` 应与本轮源码提交一致。
 

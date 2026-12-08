@@ -65,8 +65,6 @@ TRUST_SRC = S / 'first-layer' / 'trust-modal'
 PRIVATE_OWNER_RULES = HERE.parents[1] / '.publish/private/owner-rule-pages'
 OWNER_RULES = Path(os.environ.get('WLY_OWNER_RULES_OUT') or PRIVATE_OWNER_RULES).resolve()
 CONNECT_VIEWS = Path('E:/PCConfig/tools/remote-computer-mcp/public_access_views.py')
-CONNECT_REGISTRIES = [CONNECT_VIEWS.parents[2] / 'registries' / name
-                      for name in ('remote_computer_mcp.json', 'remote_computer_mcp.secondary_laptop.json')]
 PRINCIPLES_GENERATOR = S / 'first-layer' / 'principles-page' / 'source' / 'generator' / 'generate.py'
 WALL_SRC = S / 'first-layer' / 'list-pages' / 'demo'
 PIPE = S / 'trial' / 'first-projects'
@@ -243,9 +241,10 @@ def read_table(text, title):
     return [dict(zip(rows[0], r)) for r in rows[2:]]
 
 
-def hidden_ids():
-    """名册里不给访客看的项目：返回（项目 ID，技能 ID）两组小写 ID。项目 ID 含名册和网站两种叫法，技能是这些项目名下的。"""
+def project_visibility():
+    """返回允许预览的仓库和隐藏的项目、技能 ID，供组装和指纹共用。"""
     entries = json.loads(WEBSITE_PROJECTS.read_text(encoding='utf-8-sig'))['entries']
+    public = {e['repo'].lower() for e in entries if e.get('website', {}).get('visibility') == 'public'}
     hidden = [e for e in entries if e.get('website', {}).get('visibility') == 'hidden']
     keys = {e['repo'].rsplit('/', 1)[-1].lower() for e in hidden}
     names = {e['website'].get('display_name') for e in hidden} - {None, ''}
@@ -255,7 +254,12 @@ def hidden_ids():
                        if r['项目ID'].lower() in keys or links.get(r['项目ID'], '').lower() in keys or r['中文名'] in names}
     skills = {r['技能ID'].lower() for r in read_table(text, '技能表')
               if r['归属项目ID'].lower() in projects or r['技能ID'].lower() in projects}
-    return projects, skills
+    return {'public': sorted(public), 'hidden': (sorted(projects), sorted(skills))}
+
+
+def hidden_ids(visibility=None):
+    projects, skills = (project_visibility() if visibility is None else visibility)['hidden']
+    return set(projects), set(skills)
 
 
 def hidden_route(route, hidden):
@@ -266,9 +270,9 @@ def hidden_route(route, hidden):
         parts[0] == 'projects' and parts[1] in projects or parts[0] == 'skills' and parts[1] in projects | skills))
 
 
-def load_catalog():
+def load_catalog(hidden=None):
     text = TABLE.read_text(encoding='utf-8-sig')
-    hidden_projects, hidden_skills = hidden_ids()
+    hidden_projects, hidden_skills = hidden_ids() if hidden is None else hidden
     projects = [r for r in read_table(text, '项目表') if r['状态'] in LIVE and r['项目ID'].lower() not in hidden_projects]
     skills = [r for r in read_table(text, '技能表') if r['状态'] in LIVE and r['技能ID'].lower() not in hidden_skills]
     core = SETTINGS['核心项目']
@@ -925,14 +929,13 @@ def build_trust_modal():
     shutil.copytree(TRUST_SRC / 'img', out / 'img')
 
 
-def snapshot_images(log=True):
+def snapshot_images(log=True, visibility=None):
     """只从公开项目、公开成品和对应远端跟踪分支取图；未推的本机图不进入成品。"""
     read = lambda path: json.loads(path.read_text(encoding='utf-8-sig'))
     assets, inputs, editor = {}, set(), None
     try:
         repos, dashboard = map(read, SNAPSHOT_REGISTRIES)
-        public = {e['repo'].lower() for e in read(WEBSITE_PROJECTS)['entries']
-                  if e.get('website', {}).get('visibility') == 'public'}
+        public = set((project_visibility() if visibility is None else visibility)['public'])
     except (OSError, ValueError, KeyError):
         if log: print('实况成品预览图：项目登记读不到，沿用原地址', flush=True)
         return assets, inputs, editor
@@ -984,9 +987,20 @@ def snapshot_images(log=True):
 
 
 def external_inputs():
-    """仓库外、这台电脑上实际读到的构建输入（连接电脑页的固定接法、项目名册），进构建指纹。"""
-    fixed = (CONNECT_VIEWS, *CONNECT_REGISTRIES, WEBSITE_PROJECTS, *SNAPSHOT_REGISTRIES)
+    """按整份文件核对的仓库外源码、快照登记和实际用到的预览图输入。"""
+    fixed = (CONNECT_VIEWS, *SNAPSHOT_REGISTRIES)
     return [path for path in fixed if path.is_file()] + sorted(snapshot_images(log=False)[1])
+
+
+def external_values():
+    return {'@assembly/connect-fixed': connect_fixed(), '@assembly/website-projects': project_visibility()}
+
+
+def external_fingerprints(values=None):
+    values = external_values() if values is None else values
+    return {name: hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
+                                           separators=(',', ':')).encode('utf-8')).hexdigest()
+            for name, value in values.items()}
 
 
 def connect_fixed():
@@ -1004,7 +1018,7 @@ def connect_fixed():
         return None
 
 
-def build_access_pages():
+def build_access_pages(fixed):
     (SITE / 'app').mkdir(exist_ok=True)
     shutil.copy2(HERE.parents[1] / 'app' / 'computer-access-model.js', SITE / 'app' / 'computer-access-model.js')
     assets = SITE / 'connect-auth'
@@ -1022,7 +1036,7 @@ def build_access_pages():
         for name in ('glass.css', f'{source}.js'):
             text = text.replace(f'"{name}"', f'"/connect-auth/{name}"')
         text = text.replace('src="img/', 'src="/connect-auth/img/')
-        if source == 'connect' and (fixed := connect_fixed()):
+        if source == 'connect' and fixed:
             script = '<script src="/connect-auth/connect.js"></script>'
             if text.count(script) != 1:
                 sys.exit('连接电脑页引 connect.js 的那一行变了，先看一眼再改组装.py')
@@ -1077,8 +1091,8 @@ def unmention(line, names, where):
     return line
 
 
-def build_project_pages(real_pages):
-    hidden = hidden_ids()
+def build_project_pages(real_pages, hidden=None):
+    hidden = hidden_ids() if hidden is None else hidden
     withdrawn = [r for r in read_table(TABLE.read_text(encoding='utf-8-sig'), '技能表') if r['状态'] == '下线']
     withdrawn_names = {r['中文名'] for r in withdrawn}
     withdrawn_routes = {route for r in withdrawn for route in (
@@ -1695,17 +1709,18 @@ def build_live_fallback():
         raise SystemExit(f'设了 WLY_LIVE_FALLBACK_CMD 却没生成实况垫底文件，构建停下：{error}') from error
 
 
-def assemble(rule_pages, previews, editor):
+def assemble(rule_pages, previews, editor, fixed, hidden):
     ART_CACHE.mkdir(parents=True, exist_ok=True)
-    projects, skills = step(load_catalog)
+    projects, skills = step(load_catalog, hidden)
     for build in (build_home, build_header):
         step(build)
     step(build_rules, rule_pages)
-    for build in (build_trust_modal, build_access_pages, build_wall_assets):
-        step(build)
+    step(build_trust_modal)
+    step(build_access_pages, fixed)
+    step(build_wall_assets)
     shutil.copytree(WEB / '公用' / 'motion', SITE / 'motion', ignore=shutil.ignore_patterns('*.md'))
     pcards, scards, real_pages, n_p, n_s = step(build_lists, projects, skills)
-    n_html = step(build_project_pages, real_pages)
+    n_html = step(build_project_pages, real_pages, hidden)
     step(build_principles)
     step(build_not_found)
     step(build_live, previews, editor)
@@ -1760,22 +1775,25 @@ def run_assembly(args):
         step(font_sources)
         if SITE.exists():
             shutil.rmtree(SITE)
-        previews, preview_inputs, editor = step(snapshot_images)
+        values = external_values()
+        external = external_fingerprints(values)
+        visibility = values['@assembly/website-projects']
+        previews, preview_inputs, editor = step(snapshot_images, True, visibility)
         inputs = [*source_files(), *rule_inputs(), HERE.parents[1] / 'app/computer-access-model.js',
-                  WEBSITE_PROJECTS, *SNAPSHOT_REGISTRIES, *preview_inputs]
+                  CONNECT_VIEWS, *SNAPSHOT_REGISTRIES, *preview_inputs]
         dependencies = '|'.join(version(name) for name in ('Pillow', 'fonttools', 'brotli', 'beautifulsoup4', 'markdown', 'markdown-it-py', 'mistune', 'Pygments'))
-        key = hashlib.sha256((step(input_key, inputs) + dependencies).encode()).hexdigest()
+        key = hashlib.sha256((step(input_key, inputs) + ''.join(external.values()) + dependencies).encode()).hexdigest()
         signed = signed_rule_pages()
         rule_pages, owner_rules = (signed[1], None) if signed else step(generate_rule_pages)
         def create():
             SITE.mkdir()
-            assemble(rule_pages, previews, editor)
+            assemble(rule_pages, previews, editor, values['@assembly/connect-fixed'], hidden_ids(visibility))
         cached_tree('assembled', key, SITE, create)
         # 导出实时数据不进组装缓存；缓存命中时也重新取，失败时清掉旧副本。
         step(build_live_fallback)
         added, changed, removed = step(sync)
-        if owner_rules:
-            (OUT / '.build-receipt.json').write_text(json.dumps({'owner_rules': owner_rules}), encoding='utf-8')
+        if owner_rules or args.defer_cache_prune:
+            (OUT / '.build-receipt.json').write_text(json.dumps({'owner_rules': owner_rules, 'assembly_inputs': external}), encoding='utf-8')
         if not (added or changed or removed):
             print('和上次比没有任何变化，site/ 一个文件没动')
         report('新增', added)
