@@ -2523,7 +2523,7 @@
     const states = { partial: '有缺', missing: '没有副本', waiting: '等稳定', failed: '没传成' };
     const places = [['local', '本机'], ['g', 'G 盘'], ['h', 'H 盘']];
     const notes = places.filter(([key]) => states[d[key]?.state]).map(([key, name]) => name + states[d[key].state]);
-    for (const [key, name] of [['drive', 'Drive'], ['photos', '照片云']]) {
+    for (const [key, name] of [['photos', '照片云']]) {
       if (d[key]?.waiting > 0) notes.push(`${name} ${d[key].waiting} 份在等`);
       if (d[key]?.failed > 0) notes.push(`${name} ${d[key].failed} 份没传成`);
     }

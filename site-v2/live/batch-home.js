@@ -362,12 +362,10 @@
     const aside = wrapPhrases([count(ready) && n > 0 && `齐了 ${ready}`, counts.transferring > 0 && `在补 ${counts.transferring}`, counts.unknown > 0 && `待核对 ${counts.unknown}`]);
     const title = n ? homeTotal(n, '类没备齐', options.href, ui, aside) :
       count(total) && ready === total ? homeTotal(total, '类都备齐了', options.href, ui) : homeTotal(ready, '类齐了', options.href, ui, aside);
-    const latest = card.latest || { g: { at: legacy.g_latest_at }, h: { at: legacy.h_latest_at }, drive: legacy.drive };
-    const drive = latest.drive ?? legacy.drive ?? d.drive;
+    const latest = card.latest || { g: { at: legacy.g_latest_at }, h: { at: legacy.h_latest_at } };
     const places = { g: 'G 盘', h: 'H 盘', drive: '云端', photos: '云端' };
     const when = at => homeUnit(homeClock(at, options));
-    const writes = ['g', 'h'].map(key => R.timed(latest[key]?.at) && `${homeUnit(places[key])} ${when(latest[key].at)}`).concat(
-      count(drive?.sent) && count(drive?.total) && homeUnit(`云端 ${drive.sent} / ${drive.total} 个文件`)).filter(Boolean);
+    const writes = ['g', 'h'].map(key => R.timed(latest[key]?.at) && `${homeUnit(places[key])} ${when(latest[key].at)}`).filter(Boolean);
     if (writes.length) {
       writes[0] = '最近一次备上：' + writes[0];
       writes[writes.length - 1] = U.withChevron(writes.at(-1), true);

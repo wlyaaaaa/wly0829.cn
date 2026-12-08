@@ -401,10 +401,7 @@
     const changeItems = changes.map(change => `<p class="row__sub">${keepWords(text(change), false, true)}</p>`).join('');
     const details = artifactVersion ? changeItems : changes.length ? `<details><summary class="live-disclosure">查看改动${Number.isFinite(it.change_count) ? `（${num(changes.length)} 条）` : ''}</summary>${changeItems}</details>` : '';
     const webLink = artifact => artifact.web_open || (typeof artifact.open === 'string' ? { href: artifact.open, label: '打开成品' } : null);
-    const projected = projectViewer === 'owner' && !it.open && !it.web_open && additions.publicArtifacts?.find(item =>
-      item.kind === it.kind && item.title === it.title && item.at === it.at);
-    const projectedAction = projected && U.artifactAction({ ...projected, web_open: webLink(projected) }, 'public', href => href);
-    const publicLink = webLink(it) || (typeof projectedAction?.href === 'string' ? projectedAction : null);
+    const publicLink = webLink(it);
     // 新私事规则：登记时填了 open_note 的成品，访客版在打开链接的位置显示这句普通字（“这里是……，所以不予展示”）；本人版照给链接，旁边挂签。
     // M684：访客那边正文看不到（整块写成“这里是……，所以不予展示”），挂“访客看不到”；后台给了 visitor_labels.open 时照它挂哪种。
     const openNote = U.fieldText(it.open_note, projectViewer).trim();
@@ -783,22 +780,6 @@
     for (const resource of custom?.reads || []) additionWatches.push(watch(resource, null, {
       data(d, meta) { if (sameViewer(meta)) save(resource, d); },
     }));
-  }
-  function readWebsiteArtifactLinks(artifacts) {
-    if (id !== 'wly0829.cn' || projectViewer !== 'owner' || !Array.isArray(artifacts?.items)) return;
-    const missing = artifacts.items.filter(it => it.kind === 'website' && !it.open && !it.web_open);
-    const key = JSON.stringify(missing.map(it => [it.title, it.at]));
-    if (!missing.length || additions.publicArtifactKey === key) return;
-    additions.publicArtifactKey = key;
-    const epoch = audience;
-    const base = location.protocol === 'https:' ? 'https://live.wly0829.cn/computer-access/live/v1/' : '/__live/';
-    fetch(base + 'projects/' + enc(id) + '/artifacts', { credentials: 'omit', signal: AbortSignal.timeout(window.Live.readWait) })
-      .then(r => r.ok ? r.json() : null).catch(() => null).then(packet => {
-        if (epoch !== audience || additions.publicArtifactKey !== key) return;
-        if (packet?.viewer?.kind !== 'public' || !Array.isArray(packet.data?.items)) { delete additions.publicArtifactKey; return; }
-        additions.publicArtifacts = packet.data.items;
-        if (!first) renderBoard(false);
-      });
   }
   const sameViewer = meta => (meta?.viewer?.kind || 'public') === projectViewer;
   const getChanges = (cursor, range = changeRange) => window.Live.get('projects/changes', { project: id, cursor, ...(range === '7d' ? {} : { range }) }).catch(() => null);
@@ -1957,7 +1938,6 @@
         artsWatch = watch(resource, null, {
           data(d, meta) {
             if (!sameViewer(meta)) return;
-            readWebsiteArtifactLinks(d);
             refresh(d, meta);
           },
           link(state) { artsState = state; if (first) return; if (!arts) renderBoard(false); showArtifactCutoff(blocks.get('artifacts')); },

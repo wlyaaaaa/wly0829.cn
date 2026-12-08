@@ -230,7 +230,7 @@ def visitor_daily(result):
         if launch_date and day < launch_date:
             continue
         if coverage != 'observed_partial':
-            gap = {'before_external_scope': '该日尚未按新口径统计', 'network_unverified': '未能核对内网出口'}.get(coverage, '没有日志')
+            gap = {'before_external_scope': '那天还没开始只数站外来访', 'network_unverified': '分不清哪些是家里打开的，没算人数'}.get(coverage, '没有日志')
             rows.append(dict(date=day, coverage=coverage, visitors=None, pageviews=None,
                              text=f'{day}：{gap}', state_text=gap, q='partial', gap=gap))
             continue
