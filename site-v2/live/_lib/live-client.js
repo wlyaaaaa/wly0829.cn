@@ -996,7 +996,8 @@
     if (usingBackup) loadFallback();
     const state = present(e);
     if (connectionOffline && !state.offline && !publicPaused) reconnected();
-    const offSince = confirmedHostOff && (confirmedHostOff.offSince || true);
+    const offSince = groupSeen ? confirmedHostOff && (confirmedHostOff.offSince || true)
+      : state.hostOff ? state.link.offSince || true : null;
     const cutoff = shownUpTo();
     const changed = connectionOffline !== state.offline || state.offline && pageAt !== cutoff || pageOffSince !== offSince ||
       livePage && pageUsingBackup !== usingBackup;
