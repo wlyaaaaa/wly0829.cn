@@ -447,7 +447,7 @@
       if (!Number.isFinite(v)) return `<span class="row__sub">${v != null ? U.fieldHtml(v, { name: label, place: 'body' }) : U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(hoursState?.nextAt, d?.missing?.[key]?.text || d?.gap, hoursState?.readFailed)}</span>`;
       const text = U.collectionText('', { ...d, lower_bound: [d?.lower_bound, d?.at_least, d?.isPartial].includes(true) }, v, key);
       if (text === '至少 0') return `${label} <span class="row__sub">暂无已确认记录</span>`;
-      const prefix = key === 'manual_opened' && text.startsWith('至少 ') ? '至少 ' : '';
+      const prefix = key !== 'current' && text.startsWith('至少 ') ? '至少 ' : '';
       return `${label} ${prefix}<strong>${U.fieldHtml(text.slice(prefix.length), { name: label, place: 'body' })}</strong>${key === 'manual_opened' ? ' 个' : ''}`;
     }
     lastCurrent = { current, n };
