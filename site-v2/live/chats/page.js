@@ -943,8 +943,7 @@
   const setBar = (s = headerState) => {
     if (!s) return;
     headerState = s;
-    const asOf = boardOf()?.as_of;
-    bar?.set(!s.offline && !s.publicPaused && s.shownAt && Number.isFinite(Date.parse(asOf)) ? { ...s, shownAt: asOf } : s);
+    bar?.set(s);
   };
   window.LiveHeader.watch(null, { phase(s) { if (!listWithdrawal && !homeChats && !activeChats) { heroRead.set(s); activeRead.set(s); } }, data(d, meta) {
     readViewer(meta); const draw = () => {
