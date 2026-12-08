@@ -119,6 +119,9 @@
 .page--items #stats button { border: 0; font: inherit; text-align: left; cursor: pointer; }
 .page--items #stats button:hover { box-shadow: inset 0 0 0 1px #00A650; }
 .page--items #stats button[aria-pressed="true"] { background: rgb(0 166 80 / .15); box-shadow: inset 0 0 0 2px #00A650; }
+.page--items #stats [data-kind="reports"]:has(.wait__again) b { grid-column: 1 / -1; }
+.page--items #stats [data-kind="reports"]:has(.wait__again) .lb-ico { display: none; }
+.page--items #stats [data-kind="reports"] .wait__again { display: block; }
 /* 加绿（本人 11-26 00:14 点头 GREENIMG1126 选 A，照 G-等你的事-v5）：只加颜色，版式和字不动。
    页标题、右边“近 7 天的变化”、每组大标题前一根绿竖条（带空心圈的“等你 N 件”只留圈，事项前不加）；统计格和组标题里大于 0 的件数绿；
    “问情况”绿字绿边白底（照本人给的那颗）；“登录××”实心绿、“不办了”“晚点提醒”“我知道了”照旧 */
