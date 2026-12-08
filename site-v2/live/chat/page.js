@@ -191,8 +191,9 @@
   const logMore = key => `<button type="button" class="route-clip__more" data-clip-for="${key}" aria-controls="${key}" hidden>展开</button>`;
   function roundWork(round, open) {
     const helpers = round.helpers.map(V.roundHelper);
-    const summary = round.summary ? `<div>${round.summary}</div>` : '';
-    if (!helpers.length) return [round.knownEmpty ? '这一轮没派帮手。' + summary : summary || esc(detailGap('helpers')), ''];
+    // 没有正式摘要就用这一轮最后一句进展；页上已经摆着的那句不再摆一遍（M1053）
+    const summary = round.summary || round.progress.filter(html => !pageWords.has(flatWords(html))).at(-1) || '';
+    if (!helpers.length) return [summary || (round.knownEmpty ? '这一轮没派帮手。' : esc(detailGap('helpers'))), ''];
     const { counts } = R.tally(helpers, h => h.state || 'unknown', []);
     const results = [...counts].sort(([a], [b]) => Number(b === 'done') - Number(a === 'done'))
       .map(([state, n]) => `${esc(state === 'unknown' ? STATE.ended_unknown : CREW[state] || state)} ${n} 个`);
@@ -206,7 +207,7 @@
       return `<div class="route-round__helper${h.failed ? ' is-failed' : ''}">${[esc(h.model), U.chatFields.helperUnits(name), result].filter(Boolean).join(' · ')}${returned}</div>`;
     });
     const disclosure = `<details class="route-round__helpers" data-fold-anchor${open ? ' open' : ''}><summary class="route-clip__more"><span>展开帮手</span><span>收起</span></summary>${rows.join('')}</details>`;
-    return [`派了 ${helpers.length} 个帮手，${lead}${reasons}${summary}`, disclosure];
+    return [`${summary && `<div>${summary}</div>`}派了 ${helpers.length} 个帮手，${lead}${reasons}`, disclosure];
   }
   function drawLog() {
     const p = turnPager.state(), earlier = p?.before != null || !!p?.gap;
