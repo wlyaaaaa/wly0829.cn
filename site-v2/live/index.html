@@ -121,6 +121,12 @@
 .page--live.live-unreadable.live-empty-home .board .card .head__lead { font: 900 24px/32px var(--black); color: var(--ink); }
 .live-empty-home .board .card__body > :not([data-part="head"],.fog), .live-empty-home .board .card__head:not(.fog__head) :is(.lamp,.head__tail) { display: none !important; }
 .live-empty-home.live-home-summary .board #tasks[data-has-readings="yes"] [data-part="status"] { display: block !important; }
+/* 等数的卡（M230）：标题照平时的大小，先按平时大概的高度撑着，插画虚着；数到了由 l1.js 长到真高度，这里的数不准也只是多长几步。 */
+#needs { --wait-h: 430px; } #chats { --wait-h: 630px; } #agents { --wait-h: 430px; } #backups { --wait-h: 290px; } #ledger { --wait-h: 410px; }
+#computer { --wait-h: 580px; } #phone { --wait-h: 470px; } #tasks { --wait-h: 600px; } #automation { --wait-h: 560px; } #projects { --wait-h: 980px; }
+.page--live:not(.live-unreadable) .board .card.is-fogged { min-height: var(--wait-h); }
+.page--live .board .card:not(.is-fogged) .card__pic img { transition: filter calc(900ms * var(--sp)) var(--mo-out), scale calc(900ms * var(--sp)) var(--mo-out); }
+.page--live:not(.live-unreadable) .board .card.is-fogged .card__pic img { filter: blur(5px); scale: 1.06; }
 .l1-unreadable-note { font-size: 17px; line-height: 26px; color: var(--ink-soft); }
 .page--live.live-unreadable #ledger [data-part="head"] > .row__sub { flex-basis: auto; margin-left: 0; }
 
@@ -136,8 +142,8 @@
 .page--live #needs .row__text { grid-column: 2; grid-row: 1; }
 .page--live #chats .row--chat .row__main { grid-column: auto; grid-row: auto; }
 .page--live .card--empty .card__body > :not([data-part="head"],[data-part="status"],.fog) { display: none !important; }
-.page--live .card--empty .card__glass { min-height: 0; padding-block: 20px; }
-.page--live .card--empty .head__lead { font: 400 15px/24px var(--sans); color: var(--muted); }
+.page--live .card--empty:not(.is-fogged) .card__glass { min-height: 0; padding-block: 20px; }
+.page--live .card--empty:not(.is-fogged) .head__lead { font: 400 15px/24px var(--sans); color: var(--muted); }
 .page--live #ledger { --gut: 25px; }
 .page--live :is(#needs,#chats,#tasks,#automation)[data-pic="right"] .card__body { padding-right: var(--win); }
 .page--live :is(#needs,#chats) .row__acts { padding-left: 10px; }

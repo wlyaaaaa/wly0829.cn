@@ -1411,8 +1411,9 @@
       return el;
     };
     const put = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
+    const boxOf = el => !card.querySelector('#notices > li:not([hidden])') && rows.children.length === 1 ? card : el;
     const close = (el) => {
-      const only = !card.querySelector('#notices > li:not([hidden])') && rows.children.length === 1, target = only ? card : el;
+      const target = boxOf(el);
       target.style.height = target.offsetHeight + 'px'; void target.offsetHeight;
       target.classList.add('is-closing');
       setTimeout(() => {
@@ -1482,7 +1483,12 @@
       }
       put(link.querySelector('.live-conn__at'), '');
     } else if (link?.dataset.stage === 'loading') {
-      link.remove();
+      // 实况首页首次到数时由 l1.js 收（connection.leave），跟下面的卡一起平滑走；别的页照旧当场收。
+      if (!connection.leave) link.remove();
+      else if (!link.classList.contains('is-back')) {
+        link.classList.add('is-back');
+        connection.leave(boxOf(link), () => { if (link.classList.contains('is-back')) { link.remove(); connFit(card); } });
+      }
     } else if (link && !link.classList.contains('is-back')) {
       const refreshed = ['retrying', 'publication'].includes(link.dataset.stage);
       link.classList.remove('is-reading-live');
