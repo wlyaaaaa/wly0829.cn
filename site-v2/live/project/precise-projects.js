@@ -94,13 +94,16 @@
       <div class="pp-legend">${keys.map((key, i) => `<span><i class="pp-${key}"></i>${labels[i]} ${fmt(series.days.reduce((sum, d) => sum + d[key], 0))}</span>`).join('')}</div></div>`;
   }
 
-  // 这组数是一次快照。三种实际计时有合格样本后再填入同一列表。
+  // 这组数是一次快照，实测项各自标明日期。
   const desktopTimings = [
     ['解开个人资料', '约 3–10 秒'],
     ['锁上个人资料', '约 1–3 秒'],
     ['手机批准来回', '约 5–20 秒'],
     ['Windows 锁屏', '约 1 秒'],
     ['Windows 解锁屏幕', '约 2–5 秒'],
+    ['打开界面', '9.44 秒', '12月8日 · 实测'],
+    ['程序冷启动取用', '6.78 秒', '12月4日 · 实测'],
+    ['程序热启动取用', '1.38 秒', '12月4日 · 实测'],
   ];
 
   function password(add, m, d, viewer, ctx) {
@@ -154,7 +157,7 @@
     add('desktop-speed', '电脑上这几步有多快', '一次性快照',
       `<div class="pp-speeds">${desktopTimings.map(([label, duration, moment = '12月1日 · 估算']) =>
         `<div><b>${esc(label)}</b><strong>${esc(duration)}</strong><small>${esc(moment)}</small></div>`).join('')}</div>`, '',
-      '按电脑已醒、验证设备已就绪估算。解开资料包含本人确认，手机批准包含来回等待，解锁屏幕从登录界面开始计。');
+      '估算按电脑已醒、验证设备已就绪。解开资料包含本人确认，手机批准包含来回等待，解锁屏幕从登录界面开始计。');
     history(add, ctx);
     add('more-data', '更多数据', job, `<div class="pp-readouts">${rows(m, [
       ['registered_targets', '登记的取用通道'], ['duration_hours', '解锁时长可选（小时）'], ['docs_files', '自有文档文件'],
