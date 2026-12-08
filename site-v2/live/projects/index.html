@@ -89,9 +89,10 @@
 /* 画册（2026-11-20 本人选“二 画册”）：在用的排三列白卡，顶上一条 4:1 插画（照本人选的那张图），下面名字、说明、大数、一行补充，最底下绿点和改动时间；
    变化按项目一张白卡，顶上一条细插画。图没到时先铺占位色，字照常先出。 */
 :is(#active, #frozen) .pj-figs { gap: 24px; }
-#active .pj-list-group > .part, #changes > .part { display: flex; align-items: center; gap: 12px; margin: 30px 0 16px; font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: .06em; color: #141413; }
-#active .pj-list-group > .part::before, #changes > .part::before { content: ""; flex: none; width: 5px; height: 22px; border-radius: 3px; background: #00A650; }
-#active-list > .pj-list-group:first-child > .part { margin-top: 12px; }
+#active > .part, #changes > .part { display: flex; align-items: center; gap: 12px; margin: 30px 0 16px; font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: .06em; color: #141413; }
+#active > .part::before, #changes > .part::before { content: ""; flex: none; width: 5px; height: 22px; border-radius: 3px; background: #00A650; }
+#active .pj-list-group > .part { margin: 24px 0 12px; font-size: 17px; line-height: 24px; font-weight: 700; color: #3d3d3a; }
+#active-list > .pj-list-group:first-child > .part { margin-top: 0; }
 #stage #active .pj-list-group > details > .live-disclosure, #stage #changes .pj-list-group > details > .live-disclosure { margin-top: 14px; font-size: 14px; color: #3d3d3a; }
 :is(#active, #frozen) details > .pj-figs { margin-top: 24px; }
 .pj-card, #changes .pj-list-group { border: 1px solid rgb(20 20 19 / .06); border-radius: 18px; background: #fff; box-shadow: 0 1px 2px rgb(20 20 19 / .05), 0 16px 34px -20px rgb(70 55 30 / .32); overflow: hidden; }
@@ -146,15 +147,16 @@
 #stage .pj-extra__more > .live-disclosure, #stage .pj-art > details > .live-disclosure { font-size: 14px; color: #3d3d3a; }
 .pj-mini__pic { flex: none; width: 48px; height: 48px; border-radius: 12px; overflow: hidden; }
 .pj-mini__pic > img { display: block; width: 100%; height: 100%; object-fit: cover; }
-#unpushed .pj-extra__list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: dense; gap: 16px; }
+#unpushed .pj-extra__list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1599px) { #unpushed .pj-extra__list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1099px) { #unpushed .pj-extra__list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pj-mini, .pj-art { border: 1px solid rgb(20 20 19 / .06); background: #fff; box-shadow: 0 1px 2px rgb(20 20 19 / .05), 0 14px 30px -20px rgb(70 55 30 / .32); }
 .pj-mini { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 14px 16px; border-radius: 16px; }
+.pj-mini .pj-mini__pic { width: 64px; height: 64px; }
 .pj-mini__text { min-width: 0; }
-.pj-mini__name { margin: 0; overflow: hidden; font-size: 16px; line-height: 23px; font-weight: 700; letter-spacing: .03em; color: #141413; white-space: nowrap; text-overflow: ellipsis; }
+.pj-mini__name { margin: 0; font-size: 16px; line-height: 23px; font-weight: 700; letter-spacing: .03em; color: #141413; overflow-wrap: anywhere; }
 .pj-mini__sub { margin: 2px 0 0; font-size: 13.5px; line-height: 20px; color: #4a4944; }
-.pj-mini.is-hot { grid-column: span 2; gap: 18px; padding: 18px 22px; }
-.pj-mini.is-hot .pj-mini__pic { width: 76px; height: 76px; border-radius: 16px; }
-.pj-mini.is-hot .pj-mini__name { font-size: 18px; line-height: 26px; }
+.pj-mini__sub > span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .pj-mini__big { margin: 2px 0 0; font-size: 15px; line-height: 32px; color: #141413; }
 .pj-mini__big b { margin-right: 4px; font-size: 28px; font-weight: 700; color: #00A650; font-variant-numeric: tabular-nums; }
 #recent-artifacts .pj-extra__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 24px; align-items: start; }
@@ -214,7 +216,7 @@
   <div class="hero__links"><a class="more more--link" href="/live/projects/" id="all-link">在用和冻结的 ›</a><a class="more more--link" href="/live/projects/?state=frozen" id="frozen-link">只看冻结的 ›</a></div></div></div>
 </article>
 <div class="l2-board pj-board is-single" id="board">
-<section class="l2-col"><div class="pj-sec pj-sec--flat" id="active"><p class="part l2-part" data-keep>在用的</p><ul class="pj-figs" id="active-list"></ul>
+<section class="l2-col"><div class="pj-sec pj-sec--flat" id="active"><h2 class="part" data-keep>在用的</h2><ul class="pj-figs" id="active-list"></ul>
     <button class="more" id="active-more" type="button" hidden></button><div class="fold" id="active-box"><div><ul class="pj-figs" id="active-rest"></ul></div></div>
 </div></section>
 </div>
