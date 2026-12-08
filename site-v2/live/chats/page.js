@@ -761,7 +761,9 @@
     host.hidden = false;
     const quotaText = parts => phrases(parts, 'chat-quota__text');
     const calm = [];
-    const cells = SOFT.map(([id, name]) => {
+    const cells = SOFT.map(([id, soft]) => {
+      // Claude 这格只看桌面对话：后台自动任务用的是另一个登录，它的额度在自动任务页看（M1682）
+      const desktop = id === 'claude', name = desktop ? `${soft} 桌面对话` : soft;
       const reading = quotas[id] || {}, why = U.fieldText(reading.reason, viewer).trim();
       const reasons = why.split('。').map(s => s.trim()).filter(Boolean), actual = reasons.filter(word => !refreshReason(word));
       const pending = reading.state === 'unknown' && reasons.length > 0 && !actual.length;
@@ -775,7 +777,7 @@
         const words = actual.length && !pending ? actual.map(esc) : [U.waitCell(pending ? U.waitWord : U.againWord, name)];
         return `<div class="chat-quota__cell" data-state="unknown"><span class="chat-quota__dot"></span><b>${name}</b>${quotaText(words)}</div>`;
       }
-      const stuck = [Number.isInteger(q.chat_count) && q.chat_count > 0 && `${q.chat_count} 场对话`, Number.isInteger(q.automation_count) && q.automation_count > 0 && `${q.automation_count} 个自动任务`].filter(Boolean);
+      const stuck = [Number.isInteger(q.chat_count) && q.chat_count > 0 && `${q.chat_count} 场对话`, !desktop && Number.isInteger(q.automation_count) && q.automation_count > 0 && `${q.automation_count} 个自动任务`].filter(Boolean);
       const words = ['额度用完', quotaWindow(q.window), quotaRecovery(q.reset_at), stuck.length && `卡住 ${stuck.join('、')}`, old].filter(Boolean);
       const body = `<span class="chat-quota__dot"></span><b>${name}</b>${quotaText([`<em>${words[0]}</em>`, ...words.slice(1).map(esc)])}`;
       return !previous && stuck.length ? `<button type="button" class="chat-quota__cell" data-state="denied" data-soft="${id}" aria-pressed="${quotaPick === id}">${body} <span class="more__chev" aria-hidden="true">›</span></button>`
