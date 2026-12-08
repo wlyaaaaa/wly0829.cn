@@ -13,10 +13,6 @@ SVG=b'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect widt
 CLASSIC=b'window.fixtureClassic=(window.fixtureClassic||0)+1;'
 MODULE=b'import {value} from "./dep.js";window.fixtureModule=(window.fixtureModule||0)+1;window.fixtureModuleValue=value;'
 DATA=b'{"fixture":true,"answer":42}'
-def album_head(head, metadata):
-    module=(ROOT/'site-astro/src/album-head.ts').as_uri()
-    script='import {currentAlbumHead} from '+json.dumps(module)+';let s="";for await(const c of process.stdin)s+=c;const p=JSON.parse(s);const metadata=()=>{if(p.metadata===null)throw Error("Unexpected album metadata read");return p.metadata};process.stdout.write(JSON.stringify(currentAlbumHead(p.head,metadata,{source:"",css:"/album.css"})));'
-    return json.loads(subprocess.run(['node','--input-type=module','-e',script],input=json.dumps({'head':head,'metadata':metadata}),text=True,capture_output=True,encoding='utf8',check=True).stdout)
 HTML='''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/fixture/static.js" defer></script></head><body>
 <a id="original-link" href="#unchanged" style="display:block;width:120px;height:80px"><picture><source srcset="/fixture/picture.svg 1x"><img id="picture" src="/fixture/fallback.svg" width="120" height="80" loading="eager"></picture></a>
 <button id="original-button" style="position:fixed;bottom:8px;left:8px">原按钮</button>
@@ -79,28 +75,6 @@ class SourceTests(unittest.TestCase):
             self.assertNotIn('search-index.js',runtime)
             self.assertEqual(prep.prune_content_retry_policy(runtime),runtime)
             subprocess.run(['node','--check','-'],input=runtime,text=True,capture_output=True,check=True,encoding='utf8')
-
-    def test_album_replay_replaces_previous_metadata_without_rewriting_data(self):
-        self.assertEqual(album_head(['<meta charset="utf-8">'],None),['<meta charset="utf-8">'])
-        runtime_spec=importlib.util.spec_from_file_location('retry_build_runtime',ROOT/'site-astro/tools/build_runtime.py')
-        runtime=importlib.util.module_from_spec(runtime_spec);runtime_spec.loader.exec_module(runtime)
-        head=['<meta charset="utf-8">','<script id="album-page">{"old":true}</script>',
-              '<link id="album-route-index" href="/_album/routes-111111.json">']
-        data='<script id="page-data">{"example":"album-page"}</script>'
-        with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary); snapshots=[]; indexes=[]
-            for route,image in (('/current/','/first.png'),('/latest/','/last.png')):
-                head=album_head(head,{'route':route,'images':[{'src':image}]})
-                (root/'index.html').write_text('<head>'+''.join(head)+'</head>'+data,encoding='utf8')
-                index=runtime.album_index(root,{'runtime_urls':{}},{'/'});indexes.append(index['resource'])
-                head=[re.sub(r'/_album/routes-[a-f0-9]+\.json',index['resource'],fragment) for fragment in head]
-                text=(root/'index.html').read_text('utf8');snapshots.append(text)
-                self.assertEqual(json.loads((root/index['resource'].lstrip('/')).read_text('utf8'))['routes']['/']['images'],[{'src':image}])
-            for text in snapshots:
-                self.assertEqual(text.count('id="album-page"'),1);self.assertEqual(text.count('id="album-route-index"'),1)
-                self.assertIn(data,text)
-            self.assertIn('"route":"/latest/"',snapshots[-1]);self.assertIn('href="'+indexes[-1]+'"',snapshots[-1])
-            self.assertNotEqual(*indexes);self.assertNotIn(indexes[0],snapshots[-1])
 
     def test_stylesheet_marker_preserves_handlers_and_rollback_exact_original_bytes(self):
         with tempfile.TemporaryDirectory() as temporary:

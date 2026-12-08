@@ -147,8 +147,7 @@ def legacy_routes(dist, runtime):
                       for page in catalog.project_pages(pid) if page['种类'] == '技能页'})
     routes = set(read(SITE / 'sources/frozen-site/manifest.json')['routes'])
     routes.update(LEGACY_REDIRECTS)
-    for path in (ROOT / 'sources/pages').glob('*/page.json'):
-        page = read(path)
+    for page in read(ROOT / 'config/legacy-page-routes.json')['pages'].values():
         addresses = [page['url'], *page.get('old_urls', [])]
         routes.update(addresses)
         if page['url'].startswith('/skills/') and (target := preferred.get(page['url'])):

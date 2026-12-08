@@ -22,9 +22,8 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
   first let the owner recover the complete operating picture.
 - The current project explanation list follows `项目先后` in
   `site-v2/site-assembly/站点设置.json`. New projects go at the end.
-  The build helper in `site-astro/tools/build_runtime.py` reads
-  `config/final-project-order.json` for `retired_routes` redirects. The old
-  value slots and `config/panel-projects.json` record the earlier project lineup.
+  The site build reads `config/legacy-page-routes.json` to preserve links to
+  older project, skill and rule addresses.
   Project cards show consecutive numbers from 1 through the displayed project
   count, as the owner corrected on 2026-09-08. Retired internal slots never leave
   a gap in those visible numbers or create placeholder cards, routes or copy.

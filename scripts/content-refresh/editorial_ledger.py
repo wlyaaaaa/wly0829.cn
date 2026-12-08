@@ -109,14 +109,15 @@ class Ledger:
             raise FileNotFoundError("没有登记的编辑底稿目录")
         if self.companion.resolve().is_relative_to(self.root.resolve()):
             raise ValueError("编辑底稿必须放在公开仓库之外")
-        self.pages = {p.parent.name: read_json(p) for p in (self.root / "sources/pages").glob("*/page.json")}
-        config = self.root / "config/panel-projects.json"
-        self.projects = read_json(config)["projects"] if config.exists() else []
+        config = self.root / "config/legacy-page-routes.json"
+        catalog = read_json(config) if config.is_file() else {}
+        self.pages = catalog.get("pages", {})
+        self.projects = catalog.get("projects", [])
         self.owners = {}
         for project in self.projects:
-            content = project.get("ai_refresh", {}).get("content_path", "")
+            content = project.get("legacy_page")
             for slug, page in self.pages.items():
-                if content == f"sources/pages/{slug}/page.json" or (project.get("route") and page.get("url", "").rstrip("/") == project["route"].rstrip("/")):
+                if content == slug or (project.get("route") and page["url"].rstrip("/") == project["route"].rstrip("/")):
                     self.owners[slug] = project
 
     def book_for(self, slug):
