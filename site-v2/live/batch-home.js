@@ -618,8 +618,10 @@
       // 有一类没读到时，大数前面标灰色“至少”，大字下面一句写明这个数只算了读到的、缺哪几类、什么时候补上，免得读成全天的数；
       // 说法跟智能体页“干了多少”那句一样，只是开头用“这个数”（卡上只有一个大数）。平均同时几个在干这句也照智能体页先不写（M728、M1340）
       const lack = v.lack.length > 0, what = `三家的${v.lack.join('、')}`;
-      const activity = d.today?.activity, reason = activity?.partial && activity.gap;
-      const gapNote = lack || reason ? `<p class="b6-muted">${[lack && `这个数只算了${offline ? '当时' : ''}读到的；${offline ? `${esc(what)}没读到：这块没存下来，连上后补上。` : miss(`${what}待补读数`)}`, reason && esc(reason)].filter(Boolean).join(' ')}</p>` : '';
+      const reason = d.today?.activity?.gap;
+      const lackNote = lack ? `这个数只算了${offline ? '当时' : ''}读到的；${offline ? `${esc(what)}没读到：这块没存下来，连上后补上。` : miss(`${what}待补读数`)}` : '';
+      const reasonNote = reason ? esc(`没算全，因为 ${reason}${/[。.]\s*$/.test(reason) ? '' : '。'}`) : '';
+      const gapNote = lackNote || reasonNote ? `<p class="b6-muted">${lackNote}${lackNote && reasonNote && !lackNote.endsWith('。') ? '。' : ''}${reasonNote}</p>` : '';
       // 回包里的版号是采集时的比较依据。规则页展示网站另行发布的正文。
       const ruleVersion = typeof d.rule_version === 'string' && /^E[1-9]\d*$/.test(d.rule_version) ? esc(d.rule_version) : '';
       const ruleAt = R.timed(d.at) ? (dayStart(d.at) < dayStart(now) ? time(d.at) : U.time(d.at)) : '';

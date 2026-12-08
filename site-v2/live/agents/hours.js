@@ -38,7 +38,7 @@
     const a = d.work_stats?.today?.activity;
     if (!a || typeof a !== 'object') return null;
     const periods = a.periods && typeof a.periods === 'object' ? a.periods : { today: a };   // 旧回包只有今天
-    return { periods, todayGap: a.partial && a.gap, earliest: Object.values(periods).map(p => p?.earliest_record_at).find(Boolean) || null, source: a.chat_source_at || null };
+    return { periods, todayGap: a.gap, earliest: Object.values(periods).map(p => p?.earliest_record_at).find(Boolean) || null, source: a.chat_source_at || null };
   }
 
   const segs = (s, color) => [...KINDS.map(([k, label], i) => ({ k, label, v: s.kinds[k] || 0, i })), { k: 'rest', label: '没分出类', v: s.rest, i: 3 }]
@@ -119,8 +119,9 @@
       const one = v => v < 10 ? T.dec(Math.round(v * 10) / 10) : T.int(Math.round(v));
       // 说法跟首页智能体卡一致：“合计只算了（当时）读到的；{哪几家的哪几类}这一轮没读到，下一轮读到会自动补上。”断线时后半句照本页 M1340 的说法
       const gone = last?.gone || (what => `${what}：${U.waitMissing()}`);
-      const lackNote = [lack.size && `合计只算了${last?.offline ? '当时' : ''}读到的；${gone(`${host ? `${host.name} ` : '三家'}的${KINDS.filter(([k]) => lack.has(k)).map(([, label]) => label).join('、')}`)}`,
-        period === 'today' && m.todayGap].filter(Boolean).join(' ');
+      const lackNote = lack.size ? `合计只算了${last?.offline ? '当时' : ''}读到的；${gone(`${host ? `${host.name} ` : '三家'}的${KINDS.filter(([k]) => lack.has(k)).map(([, label]) => label).join('、')}`)}` : '';
+      const reason = period === 'today' && m.todayGap;
+      const reasonNote = reason ? `没算全，因为 ${reason}${/[。.]\s*$/.test(reason) ? '' : '。'}` : '';
       const notes = [
         !lack.size && mine.total > 0 && span >= .25 && `这 ${one(span)} 小时里平均同时 ${one(mine.total / 60 / span)} 个在干`,
         mine.split && '自动任务这一行还算了各家自带的定时和后台程序开的对话；自动任务页只算派活程序派出的每一轮，所以两边的数可能对不上',
@@ -129,7 +130,7 @@
         mine.missing > 0 && `另有 ${T.int(mine.missing)} 段没记下开始或结束的时刻，没算进来`,
       ].filter(Boolean);
       // 缺数那句和常驻说明是两件事，各占一行（第 28 版看样：拼在一起时 1440 宽把“对不上”拆开）
-      const said = [lackNote, notes.length ? `${notes.join('；')}。` : ''].filter(Boolean);
+      const said = [lackNote + (lackNote && reasonNote && !lackNote.endsWith('。') ? '。' : '') + reasonNote, notes.length ? `${notes.join('；')}。` : ''].filter(Boolean);
       body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && s.rest > 0), lack)}</div><div>${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}</div></div>
         ${said.length ? `<p class="tp-small ag-hnote">${said.map(esc).join('<br>')}</p>` : ''}`;
     }
