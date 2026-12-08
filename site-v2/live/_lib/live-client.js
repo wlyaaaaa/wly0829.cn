@@ -847,9 +847,10 @@
     if (offlinePage && offline()) {
       const link = latestConnection();
       const off = hostOffline(link);
-      const reading = livePage ? readingAt : dataAt;
+      // 断连、关机时先写主数自己的时刻；存下来的数没带自己时刻的，写这份数据存下来的时刻。
+      const reading = e => livePage && readingAt(e) || dataAt(e);
       const selected = pageReadingEntry(visibleMain, active);
-      const at = selected && (livePage ? readingAt(selected) : bannerDataAt(selected));
+      const at = selected && (livePage && (readingAt(selected) || backupAllowed() && dataAt(selected)) || bannerDataAt(selected));
       const shownAt = at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e))));
       const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
       const waiting = [];
