@@ -237,8 +237,9 @@
     const thoughtFull = locked ? '' : chatCell(c.thinking, '思考摘要', c, 0, true);
     const thoughtShort = recorded ? '' : thoughtFull;
     const thought = thoughtFull ? `<div class="chat-think row__sub"${thoughtShort !== thoughtFull ? ' data-cut' : ''}>` +
-      `<span class="chat-think__preview">思考摘要${thoughtShort ? `<span class="chat-think__excerpt">：${thoughtShort}</span>` : ''}</span>` +
+      '<span class="chat-think__label">思考摘要</span>' +
       '<button class="more chat-think__toggle" type="button" aria-expanded="false"><span class="chat-think__open">展开摘要</span><span class="chat-think__shut">收起摘要</span> <span class="more__chev" aria-hidden="true">›</span></button>' +
+      (thoughtShort ? `<span class="chat-think__preview">：${thoughtShort}</span>` : '') +
       `<p class="chat-think__full">${thoughtFull}</p></div>` : '';
     // 帮手：在做和出错的先画前 5 个，其余等点按钮才画。
     const busy = h => h.private_count || ['running', 'failed'].includes(h.state) || ['running', 'reconnecting', 'queued', 'quota_exhausted', 'login_failed', 'failed'].includes(h.status_kind);
@@ -268,7 +269,7 @@
     const lockedMeta = [stage && esc(stage), project && `所属项目 ${U.visitorPrivateText(project, viewer, '所属项目的名称') || esc(project)}`].filter(Boolean).join(' · ');
     const meta = lockedMeta ? `<p class="row__sub">${lockedMeta}</p>` : '';
     const reason = column ? statusReason(c) : '';
-    return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html: `${column ? whenCell(c) : lamp(c)}<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p>${detailAction}<div class="row__acts">${rowActions}</div><div class="row__text">${lockLine}${completed ? [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('') : context && `<p class="row__sub chat-context">${context}</p>`}${reason}${meta}${steps}${latest}${thought}${locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || ''}${completed && timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${helperHtml}</div>` };
+    return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html: `${column ? whenCell(c) : lamp(c)}<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p><div class="row__acts">${rowActions}${detailAction}</div><div class="row__text">${lockLine}${completed ? [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('') : context && `<p class="row__sub chat-context">${context}</p>`}${reason}${meta}${steps}${latest}${thought}${locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || ''}${completed && timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${helperHtml}</div>` };
   }
   const stamp = at => `${U.date(at)} ${U.time(at)}`.trim();
   function readAt(at) {

@@ -57,16 +57,16 @@
 .page--chats .chat-steps--fill > i { display: block; height: 100%; border-radius: 3px; background: #7cc49a; }
 .page--chats .lb-item > .row__text > .row__line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .page--chats .chat-pill--link { text-decoration: underline; text-underline-offset: 2px; }
-.page--chats .chat-think { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; margin: 4px 0 0; }
-.chat-think__preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page--chats .chat-think { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; margin: 4px 0 0; }
+.chat-think__preview { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-think .chat-think__toggle { margin: 0; height: 24px; translate: none; color: #00813f; background: rgb(0 166 80 / .07); }
 .chat-think .chat-think__toggle:is(:hover, [aria-expanded="true"]) { background: rgb(0 166 80 / .14); }
-.chat-think__full { grid-column: 1 / -1; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-think__full { flex: 0 0 100%; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-think__shut, .chat-think__full,
 .chat-think__toggle[aria-expanded="true"] .chat-think__open,
-.chat-think:has(> [aria-expanded="true"]) .chat-think__excerpt { display: none; }
+.chat-think:has(> [aria-expanded="true"]) .chat-think__preview { display: none; }
 .chat-think__toggle[aria-expanded="true"] .chat-think__shut { display: inline; }
-.chat-think__toggle[aria-expanded="true"] + .chat-think__full { display: block; }
+.chat-think__toggle[aria-expanded="true"] ~ .chat-think__full { display: block; }
 .page--chats .chat-think--fits > .chat-think__toggle { display: none; }
 .page--chats .lb-item .helpers { margin-top: 8px; }
 /* 这页“·”隔开的几段（帮手行、历时那行、页头件数、统计行、各型号、置顶和额度格）：分隔点画在段前空当里，
