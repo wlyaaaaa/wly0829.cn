@@ -35,6 +35,7 @@ html:has(.page--task[data-variant="schedule"]) { --task-bg: #dff1f7; --task-tint
   mask-image: linear-gradient(90deg, transparent, #000 16%);
 }
 .page--task[data-variant="schedule"] .task-hero { --task-tint: #cfebf5; }
+.page--task[data-variant="plan"] .task-hero > .card__glow { --glow-pink: 133 180 221; }
 .page--task[data-variant="pickup"] .task-hero > .card__glow .blob--a {
   --glow-a: 133 180 221 !important;
   --glow-alpha-a: 1 !important;
