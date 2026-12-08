@@ -1307,6 +1307,9 @@
         const instance = visitorGeneration || /^(?:W\/)?"live-([a-f0-9]{16})-/.exec(response.headers.get('ETag'))?.[1];
         const viewer = body?.viewer;
         audience(e, viewer);
+        // 同一块会轮着读到电脑现给的和访客成品，后台重载后序号也从头来：来处换了就比时刻，更旧的一份不换掉页面上这份。
+        const switched = instance && instance !== e.instance;
+        const older = switched && e.data !== null && Date.parse(body?.at) < Date.parse(e.at);
         const reportedLink = visitor ? null : body?.link;
         const link = offlinePage && hostOffline(reportedLink) ? { ...reportedLink, reason: 'unreachable' }
           : reportedLink || { state: 'online', basis: 'response' };
@@ -1324,8 +1327,8 @@
         if (itemDetail(e) && e.viewer.device === 'invalid') {
           forgetData(e);
           e.status = 403; e.error = '这部分只对本人开放';
-        } else if (body?.data != null && (e.path !== ACCESS || response.status === 200) && (
-                   (instance && instance !== e.instance) || body.seq >= e.seq)) {
+        } else if (body?.data != null && (e.path !== ACCESS || response.status === 200) && !older &&
+                   (switched || body.seq >= e.seq)) {
           e.data = projectReadings(e, body.data); e.seq = body.seq; e.rev = body.rev; e.at = body.at; renewed = true;
           if (e.path === ACCESS) e.dataRead = id;
           e.withdrawn = e.publicationRevoked = false;
@@ -1336,7 +1339,7 @@
         e.fallbackNote = '';
         e.source = fixture === null ? 'net' : 'fixture';
         if (waitingOnData) markOld(e, true);
-        else if (e.path !== ACCESS || e.dataRead === id) e.etag = e.status === 403 ? null : response.headers.get('ETag');
+        else if (!older && (e.path !== ACCESS || e.dataRead === id)) e.etag = e.status === 403 ? null : response.headers.get('ETag');
         if (renewed) rememberScreen(e);
       } else {
         if (bounded && response.status === 404 && itemDetail(e)) {
