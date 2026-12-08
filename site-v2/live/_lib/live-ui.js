@@ -2495,13 +2495,15 @@
   }
   const listAudience = meta => [meta?.viewer?.kind, meta?.source, meta?.addressKind].join(':');
   const listSample = ({ data, meta }) => data?.source_at || data?.at || meta?.at;
-  // 以现有游标补齐新版再交给页面；换了可见范围的清理由各页现有逻辑决定。
+  // 以现有游标补齐新版。访客首页和续页可经不同渠道返回，仍须属于同一可见版本。
   async function refillList(first, depth, read, current, size = data => data.items.length) {
     let d = first.data;
+    const viewer = first.meta?.viewer?.kind;
     while (d.next && size(d) < depth()) {
       const cursor = d.next, s = await Promise.resolve().then(() => read(cursor)).catch(() => null);
       if (!current() || s?.readFailed || s?.meta?.readFailed || !(s?.meta?.status >= 200 && s.meta.status < 400) || !Array.isArray(s.data?.items) || s.data.next === cursor ||
-          listAudience(s.meta) !== listAudience(first.meta) || listSample(s) !== listSample(first) || s.meta.visitorAt !== first.meta?.visitorAt) return null;
+          s.meta.viewer?.kind !== viewer || (viewer !== 'public' &&
+            (listAudience(s.meta) !== listAudience(first.meta) || listSample(s) !== listSample(first) || s.meta.visitorAt !== first.meta?.visitorAt))) return null;
       d = { ...d, ...s.data, items: [...d.items, ...s.data.items] };
     }
     return current() ? d : null;
