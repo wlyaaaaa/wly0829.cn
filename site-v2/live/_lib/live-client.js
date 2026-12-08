@@ -29,6 +29,7 @@
   const oldBrowserCopy = /^wly-live-v2:(?:net|fixture:.*?):(?:public:)?(?:none|[a-f0-9]+):(?:owner|public):/;
   const visitorPolicy = 'policy-11'; // 与后端导出和云端接口的访客规则代号一致。
   const liveHome = /^\/live(?:\/(?:index\.html)?)?$/.test(location.pathname);
+  const liveRoute = location.pathname.replace(/\/index\.html$/, '/').replace(/\/$/, '');
   const fallbackPanels = liveHome || /^\/live\/computer(?:\/(?:index\.html)?)?$/.test(location.pathname);
   const loadingBanner = fallbackPanels || /^\/live\/storage(?:\/(?:index\.html)?)?$/.test(location.pathname);
   const offlinePage = /^\/(?:live|computer-access)(?:\/|$)/.test(location.pathname);
@@ -487,6 +488,100 @@
   const latestStamp = stamps => stamps.filter(at => Number.isFinite(Date.parse(at))).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) || null;
   const dataAt = e => e.data === null ? null : e.resource === 'screen' && offline()
     ? latestStamp((e.lastCells || []).filter(cell => cell.id !== 'computer' || !hostOffline(latestConnection())).map(cell => cell.source_at)) : e.at;
+  const sourceTime = row => row && (Object.hasOwn(row, 'source_at') ? row.source_at : row.at);
+  const missedReading = row => row == null || row.read_error === true || row.refresh_error === true ||
+    !!row.query_error || ['warming', 'error', 'unavailable'].includes(row.q);
+  const metricTime = row => row?.last_success_at ?? row?.sampled_at ?? sourceTime(row);
+  function readingAt({ resource, data: d, source, at }, fresh = false) {
+    if (!d || d.q === 'warming') return null;
+    const stamp = (row, time = sourceTime(row)) => row?.at_precision === 'date' || /^\d{4}-\d\d-\d\d$/.test(time) ||
+      fresh && (missedReading(row) || row.stale || row.state === 'stale' || ['stale', 'unknown'].includes(row.q)) ? null : stampOf(time);
+    if (resource === 'home' && !liveHome) {
+      if (liveRoute === '/live/items') return stamp(d.needs);
+      if (liveRoute === '/live/chats') return stamp(d.chats, d.chats?.board?.as_of || sourceTime(d.chats));
+      if (liveRoute === '/live/projects') return stamp(d.projects);
+    }
+    if (resource === 'computer/storage') {
+      const volumes = (d.volumes || []).filter(row => row.state !== 'offline' && row.free != null && row.total != null);
+      return latestStamp(volumes.map(row => stamp(row, row.read_at || sourceTime(row))));
+    }
+    if (resource === 'computer/hardware') {
+      const cpu = d.metrics?.find(row => row.id === 'cpu' && Number.isFinite(row.value));
+      return stamp(cpu, metricTime(cpu));
+    }
+    if (resource === 'computer' && liveRoute === '/live/laptop') {
+      const laptop = d.devices?.find(row => row.id === 'secondary_laptop');
+      return stamp(laptop, laptop?.source_at || laptop?.observed_at || laptop?.at || laptop?.last_online);
+    }
+    if (resource === 'computer/apps' && d.blocks?.top) return stamp(d.blocks.top);
+    if (resource === 'computer/power' && d.summary) return stamp(d.summary);
+    if (resource === 'computer/smooth' && d.summary) return stamp(d.summary, d.summary.activity_at || sourceTime(d.summary));
+    if (resource === 'computer/usage') return stamp(d.blocks?.states || d, d.blocks?.states?.window?.to || d.window?.to || sourceTime(d));
+    // 这个专用入口的外层 at 来自已完成的开场文件采样，跟整站发布和回包时间无关。
+    if (resource === 'agents/startup') return stamp(d, sourceTime(d) || at);
+    if (resource === 'backups' && liveRoute === '/live/backup') {
+      const id = new URLSearchParams(location.search).get('id'), set = d.sets?.find(row => row.id === id);
+      if (!set) return null;
+      const copies = ['local', 'g', 'h', 'drive', 'photos'].map(key => set[key]).filter(Boolean);
+      const checked = copy => copy.checked_at || copy.confirmed_at || copy.last_success_at || copy.content_at;
+      return copies.some(copy => stampOf(checked(copy))) ? latestStamp(copies.map(copy => stamp(copy, checked(copy)))) : stamp(set);
+    }
+    if (resource === 'phone') {
+      const numbers = (d.metrics || []).filter(row => Number.isFinite(row.value));
+      const main = numbers.find(row => row.id === 'screen_on') || numbers[0];
+      return stamp(main, metricTime(main));
+    }
+    if (resource === 'chats') return stamp(d, d.board?.as_of || sourceTime(d));
+    if (resource.startsWith('chats/')) return stamp(d, d.last_activity_at || d.messages?.at?.(-1)?.at || sourceTime(d));
+    if (resource === 'automation' && ['/live/automation/category', '/live/automation/how'].includes(liveRoute)) {
+      const type = new URLSearchParams(location.search).get('type');
+      const category = d.categories?.find(row => row.id === type);
+      return liveRoute.endsWith('/how') ? stamp(category?.how_to) : stamp(category?.last_result);
+    }
+    if (resource.startsWith('automation/runs/')) return stamp(d, d.last_activity_at || d.finished_at || d.started_at);
+    if ((resource.startsWith('items/') && resource !== 'items/closed') || resource.startsWith('ledger/')) {
+      const item = d.item || d;
+      return stamp(item, item.source_at || item.recorded_at || item.changed || item.born);
+    }
+    if (resource === 'tasks') return stamp(d, d.runtime_at || d.roster_at || sourceTime(d));
+    if (resource.startsWith('tasks/')) return stamp(d, d.last?.end || d.last?.start || sourceTime(d));
+    if (resource === 'computer/traffic') return stamp(d, d.window?.to || d.to || sourceTime(d));
+    return stamp(d, sourceTime(d) || (!Object.hasOwn(d, 'source_at') && (d.observed_at || d.window?.to))
+      || (source === 'fixture' && d.as_of));
+  }
+  // 这些页的名单或读数可以比页眉先到。普通页由画正文的订阅直接提供时刻。
+  const sharedPageReading = ['/live/items', '/live/chats', '/live/projects', '/live/records', '/live/traffic'].includes(liveRoute);
+  function pageReadingEntry(main, active) {
+    if (!main || !sharedPageReading) return main;
+    const seen = active.filter(e => e.listeners.size && !paged(e) && e.data && e.viewer.kind === main.viewer.kind);
+    if (liveRoute === '/live/items') {
+      const items = seen.find(e => e.resource === 'items' && Array.isArray(e.data.items));
+      if (items && readingAt(items)) return items;
+    }
+    if (liveRoute === '/live/chats') {
+      const list = seen.find(e => e.resource === 'chats' && !e.query);
+      const full = seen.find(e => e.resource === 'home' && !e.query);
+      const board = list?.data.board, other = full?.data.chats?.board;
+      if (other?.columns && readingAt(full) && (!board?.columns || Date.parse(other.as_of) > Date.parse(board.as_of) &&
+        Object.keys(board.columns).every(key => !Array.isArray(board.columns[key]?.items) || Array.isArray(other.columns[key]?.items))))
+        return full;
+      const header = main.data?.chats;
+      if (!board?.columns && !header?.board?.columns && Array.isArray(header?.active) &&
+          Date.parse(readingAt(main)) > (Date.parse(list && readingAt(list)) || 0)) return main;
+      if (list && readingAt(list) && (board?.columns || !main.data?.chats?.board?.columns)) return list;
+    }
+    if (liveRoute === '/live/projects') {
+      const state = new URLSearchParams(location.search).get('state') === 'frozen' ? 'frozen' : 'active';
+      const roster = seen.find(e => e.resource === 'projects' && e.query === 'state=' + state);
+      if (roster && readingAt(roster)) return roster;
+    }
+    if (liveRoute === '/live/records') {
+      const section = new URLSearchParams(location.search).get('section') || 'results';
+      if (!['results', 'archives'].includes(section))
+        return seen.find(e => e.resource.endsWith('/records') && new URLSearchParams(e.query).get('section') === section);
+    }
+    return main;
+  }
   const shownUpTo = () => latestStamp(connectionEntries().map(e => dataAt(visibleEntry(e))));
   function bannerDataAt(e) {
     const at = dataAt(e);
@@ -730,7 +825,8 @@
       ...(!publicPaused && !disconnected && e.visitorAt && { visitorAt: e.visitorAt }),
       sectionUnavailable: section, sectionLoading,
       publicationRevoked: !publicPaused && e.status === 503 && !!e.publicationRevoked }, link, viewer, now,
-      shownAt: resourceAt, failingSince, cutoffAt: upTo, publicPaused, offline: disconnected, warming: !publicPaused && e.warming,
+      shownAt: resourceAt, readingAt: !publicPaused ? readingAt(e) : null, readingPath: e.path, failingSince, cutoffAt: upTo,
+      publicPaused, offline: disconnected, warming: !publicPaused && e.warming,
       text, reason, hostOff: off, silent, pageAt: disconnected ? shownUpTo() : null,
       pageAtText: disconnected && shownUpTo() ? shortStamp(shownUpTo()) : '',
       pageText: disconnected ? line(shownUpTo()) : pairNotice, pairNotice, phase: stage, say, conn,
@@ -751,13 +847,16 @@
     if (offlinePage && offline()) {
       const link = latestConnection();
       const off = hostOffline(link);
-      const at = visibleMain && (livePage && backupAllowed() ? dataAt(visibleMain) : bannerDataAt(visibleMain));
-      const shownAt = at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => dataAt(visibleEntry(e))));
+      // 断连、关机时先写主数自己的时刻；存下来的数没带自己时刻的，写这份数据存下来的时刻。
+      const reading = e => livePage && readingAt(e) || dataAt(e);
+      const selected = pageReadingEntry(visibleMain, active);
+      const at = selected && (livePage && (readingAt(selected) || backupAllowed() && dataAt(selected)) || bannerDataAt(selected));
+      const shownAt = at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e))));
       const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
       const waiting = [];
       if (!shownAt && main && !main.withdrawn && backupAllowed()) fallbackBlock(main.path, waiting);
       const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的数据`
-        : backupAllowed() && fallbackFile && !waiting.length ? '，这页的数据没存下来' : '';
+        : backupAllowed() && fallbackFile && !visibleMain?.data && !waiting.length ? '，这页的数据没存下来' : '';
       return { stage: off ? 'off' : 'lost', say: connectionTitle(off) + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
     }
     if (compactHome && main.publicationRevoked) {
@@ -765,8 +864,10 @@
         say: '首页大部分读数正在更新访客版，稍后自动补上。' };
     }
     if (compactHome && main.sectionUnavailable) {
-      const shownAt = latestStamp(active.filter(e => e !== main && e.listeners.size).map(dataAt));
-      return { stage: 'online', homePartial: true, shownAt };
+      const early = active.filter(e => e.listeners.size && ['computer', 'items', 'ledger', 'tasks'].includes(e.resource));
+      const shownAt = latestStamp(early.map(e => readingAt(e)));
+      return { stage: 'online', homePartial: true, shownAt, primaryAt: shownAt,
+        primaryPath: shownAt && early.find(e => readingAt(e) === shownAt)?.path };
     }
     if (main?.resource === 'tasks' && visibleMain?.data === null && sectionWaiting(main) && Date.now() >= sectionDeadline(main)) {
       return { stage: 'retrying', say: RECONNECTING, badge: '连不上' };
@@ -774,9 +875,10 @@
     if (loadingBanner && visibleMain?.data === null && (!main.answered || main.lagging)) {
       return { stage: 'loading', emptyHome: compactHome, say: '加载中' };
     }
-    const shownAt = main && dataAt(main);
-    return main?.lagging && !(offlinePage && shownAt) ? { stage: 'retrying', say: '加载中', shownAt }
-      : { stage: 'online', shownAt, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
+    const selected = pageReadingEntry(main, active), shownAt = selected && readingAt(selected);
+    const primary = sharedPageReading ? { primaryAt: shownAt, primaryPath: selected?.path } : {};
+    return main?.lagging && !(offlinePage && dataAt(main)) ? { stage: 'retrying', say: '加载中', shownAt, ...primary }
+      : { stage: 'online', shownAt, ...primary, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
   }
   function present(e) {
     e = visibleEntry(e);
@@ -1155,7 +1257,7 @@
     begin(e); awaitFresh(e);
     e.requestedAt = Date.now();
     const request = (async () => {
-      let response, body, directLan = false, retriedGeneration = false;
+      let response, body, directLan = false, retriedGeneration = false, receivedReadingAt = null;
       const retryDone = state => retriedGeneration && (state.data == null || state.meta.status < 200 || state.meta.status >= 400)
         ? { ...state, data: null, meta: { ...state.meta, generationRetryFailed: true } } : state;
       if (demoSlow) await new Promise(resolve => later(resolve, demoSlow));
@@ -1307,6 +1409,9 @@
         const instance = visitorGeneration || /^(?:W\/)?"live-([a-f0-9]{16})-/.exec(response.headers.get('ETag'))?.[1];
         const viewer = body?.viewer;
         audience(e, viewer);
+        // 同一块会轮着读到电脑现给的和访客成品，后台重载后序号也从头来：来处换了就比时刻，更旧的一份不换掉页面上这份。
+        const switched = instance && instance !== e.instance;
+        const older = switched && e.data !== null && Date.parse(body?.at) < Date.parse(e.at);
         const reportedLink = visitor ? null : body?.link;
         const link = offlinePage && hostOffline(reportedLink) ? { ...reportedLink, reason: 'unreachable' }
           : reportedLink || { state: 'online', basis: 'response' };
@@ -1324,19 +1429,20 @@
         if (itemDetail(e) && e.viewer.device === 'invalid') {
           forgetData(e);
           e.status = 403; e.error = '这部分只对本人开放';
-        } else if (body?.data != null && (e.path !== ACCESS || response.status === 200) && (
-                   (instance && instance !== e.instance) || body.seq >= e.seq)) {
+        } else if (body?.data != null && (e.path !== ACCESS || response.status === 200) && !older &&
+                   (switched || body.seq >= e.seq)) {
           e.data = projectReadings(e, body.data); e.seq = body.seq; e.rev = body.rev; e.at = body.at; renewed = true;
           if (e.path === ACCESS) e.dataRead = id;
           e.withdrawn = e.publicationRevoked = false;
           e.instance = instance;
           e.visitorAt = visitorAt; e.visitorGeneration = visitorGeneration;
           e.stale_after = body.stale_after; e.refresh_seconds = body.refresh_seconds;
+          if (response.status === 200) receivedReadingAt = readingAt(e, true);
         }
         e.fallbackNote = '';
         e.source = fixture === null ? 'net' : 'fixture';
         if (waitingOnData) markOld(e, true);
-        else if (e.path !== ACCESS || e.dataRead === id) e.etag = e.status === 403 ? null : response.headers.get('ETag');
+        else if (!older && (e.path !== ACCESS || e.dataRead === id)) e.etag = e.status === 403 ? null : response.headers.get('ETag');
         if (renewed) rememberScreen(e);
       } else {
         if (bounded && response.status === 404 && itemDetail(e)) {
@@ -1358,9 +1464,39 @@
       settle(e);
       const shown = emit(e);
       if (response.status === 304 || response.ok) mainConfirmed(e);
-      return retryDone(shown);
+      return retryDone({ ...shown, receivedReadingAt, emptyReading: response.ok && body?.data == null });
     })().finally(() => { if (e.pending === request) e.pending = null; });
     return e.pending = request;
+  }
+  function missedBlocks(reads) {
+    const failed = s => ![403, 410].includes(s.meta.status) && !s.meta.withdrawn &&
+      (s.emptyReading || s.readFailed || s.warming || s.meta.status < 200 || s.meta.status >= 400 || missedReading(s.data));
+    const home = liveHome && reads.find(([e]) => overview(e));
+    const homeSources = { computer: 'computer', needs: 'items', ledger: 'ledger', tasks: 'tasks' };
+    let missing = 0;
+    if (home) {
+      const [, s] = home;
+      for (const key of ['computer', 'needs', 'ledger', 'tasks', 'chats', 'agents', 'automation', 'phone', 'backups', 'projects']) {
+        const early = reads.find(([e]) => e.resource === homeSources[key]);
+        const fromHome = key !== 'tasks' && !failed(s) && !missedReading(s.data?.[key]);
+        if (!fromHome && (!early || failed(early[1]))) missing++;
+      }
+    }
+    const failedRoutes = new Set();
+    for (const [e, s] of reads) {
+      if (home && (e.resource === 'home' || Object.values(homeSources).includes(e.resource))) continue;
+      if (failed(s)) {
+        const query = new URLSearchParams(e.query);
+        query.delete('cursor'); query.delete('before');
+        failedRoutes.add(e.resource + '?' + query);
+        continue;
+      }
+      const d = s.data;
+      if (['computer', 'phone'].includes(e.resource)) missing += (d?.groups || []).filter(missedReading).length;
+      if (e.resource === 'computer/storage') missing += [d?.cleanup, d?.database, d?.ssd_writers]
+        .filter(row => row && missedReading(row)).length + Number((d?.volumes || []).some(missedReading));
+    }
+    return missing + failedRoutes.size;
   }
   async function refresh(onlyDue, fresh = false, path) {
     if (pairing) return pairing.then(() => refresh(onlyDue, fresh, path));
@@ -1391,12 +1527,21 @@
     const due = polling ? active.filter(e => healthy(e)
       ? e.path === ACCESS && e.listeners.size || Date.now() - (e.requestedAt || 0) >= pollEvery(e) * 1000 - 1000
       : e.failure || !e.refresh_seconds || e.refresh_seconds <= pollSeconds(e) || Date.now() - e.requestedAt >= e.refresh_seconds * 1000) : active;
-    states.push(...await Promise.all(due.filter(e => e !== probe).map(e => read(e, false, undefined, replace))));
+    const requested = due.filter(e => e !== probe);
+    states.push(...await Promise.all(requested.map(e => read(e, false, undefined, replace))));
     if (probe && !publicPaused) window.LiveUI?.publicPause?.(false, publicPauseText);
-    return {
+    const result = {
       ok: states.every(s => s.meta.status >= 200 && s.meta.status < 400),
       at: states.map(s => s.shownAt).filter(Boolean).sort().at(-1) || null
     };
+    if (fresh === 'manual') {
+      const reads = (probe ? [probe, ...requested] : requested).map((e, i) => [e, states[i]])
+        .filter(([e]) => e.listeners.size && !e.stopped);
+      result.missed = missedBlocks(reads);
+      result.readings = reads.filter(([, s]) => s.receivedReadingAt)
+        .map(([e, s]) => ({ path: e.path, at: s.receivedReadingAt }));
+    }
+    return result;
   }
   const refreshPath = (path, fresh = false) => refresh(false, fresh, path);
   function reconnectMain() {

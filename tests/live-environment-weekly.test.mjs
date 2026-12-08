@@ -9,7 +9,7 @@ function load(now = '2026-12-04T18:00:00+08:00') {
   const document = { createElement: node, getElementById: node };
   const md = s => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(s)).slice(5);
   const window = {
-    LiveUI: { esc: s => String(s ?? ''), fieldHtml: s => String(s ?? ''), date: md, time: () => '00:00' },
+    LiveUI: { esc: s => String(s ?? ''), fieldHtml: s => String(s ?? ''), date: md, time: () => '00:00', refreshList: () => () => {} },
     Live: { now: () => Date.parse(now), watch() {}, get: async () => null },
   };
   const context = vm.createContext({ window, document, Intl, Date, Math, Number, String, Array, Set, requestAnimationFrame() {}, location: { hash: '' } });

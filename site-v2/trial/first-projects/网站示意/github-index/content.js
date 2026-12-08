@@ -166,7 +166,7 @@ window.PAGE_DATA = {
         5.4,
         28
       ],
-      "image": "assets/总览-01-v1.webp",
+      "image": "assets/总览-01-v2.webp",
       "width": 1983,
       "height": 793,
       "detail": [

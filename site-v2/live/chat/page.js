@@ -45,13 +45,32 @@
     $('plan-box').scrollIntoView();
   });
   // 帮手一行：状态、名字、型号、最后记录时间和已有操作（内容由共用模块出，这里摆成航线的一行）。
-  function row(d, index) {
+  function row(d, index, opened) {
     const h = V.helperRow(d, index);
     if (h.warming) return { key: h.key, cls: 'route-row route-row--empty', html: '<p class="route-row__line">正在准备</p>' };
     const { helperUnits } = U.chatFields, name = helperUnits(h.head);
     const meta = helperUnits(U.fieldHtml(h.meta, { name: '对话内容', kind: viewer }));
-    return { key: h.key, cls: `route-row${h.running ? ' is-now' : ''}`, html: `${h.lamp}${R.ico('doc', 'route-row__ico')}<div class="route-row__main"><p class="route-row__line">${h.state ? `<b class="route-word">${helperUnits(esc(h.state))}</b>` : ''}<span class="route-row__name">${name}</span></p><p class="route-row__sub">${meta}</p>${h.detail}${h.more}</div><div class="route-row__acts">${h.canOpen ? actions(d) : ''}</div>` };
+    // 共用列表按编号就地更新。回包里的文字变了，也保留当时打开的那一项。
+    const openDetail = (html, label) => opened.get(h.key)?.has(label) ? html.replace('<details ', '<details open ') : html;
+    const disclosures = h.detail || h.more ? `<div class="chat-helper-disclosures">${openDetail(h.detail, '帮手原名')}${openDetail(h.more, '帮手详情')}</div>` : '';
+    return { key: h.key, cls: `route-row${h.running ? ' is-now' : ''}`, html: `${h.lamp}${R.ico('doc', 'route-row__ico')}<div class="chat-helper-line"><div class="route-row__main"><p class="route-row__line">${h.state ? `<b class="route-word">${helperUnits(esc(h.state))}</b>` : ''}<span class="route-row__name">${name}</span></p><p class="route-row__sub">${meta}</p>${disclosures}</div><div class="route-row__acts">${h.canOpen ? actions(d) : ''}</div></div>` };
   }
+
+  const logBox = $('log-box'), helpersBox = $('helpers-box');
+  const columns = logBox.parentElement, wideChat = matchMedia('(width > 1100px)');
+  function fitHelperRows() {
+    if (viewer !== 'owner' || !wideChat.matches || rec.hidden) return;
+    const log = logBox.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(columns).columnGap);
+    const cut = Math.max(0, log.bottom + gap - helpersBox.getBoundingClientRect().top);
+    columns.style.setProperty('--chat-log-track', `${log.width + gap}px`);
+    columns.style.setProperty('--chat-log-cut', `${cut}px`);
+    helpersBox.toggleAttribute('data-log-overlap', cut > 0);
+  }
+  // 过程记录或思考摘要变高时当帧重排，滚动本身不必重算。
+  const chatLayout = new ResizeObserver(fitHelperRows);
+  for (const box of [logBox, $('think-box')]) chatLayout.observe(box);
+  wideChat.addEventListener('change', fitHelperRows);
 
   // —— 航线：计划逐行作站点，不改名、不加项；只照数据画勾和“在做”，当前这一步按 step_index 标出（每一站的字由共用模块出） ——
   const station = V.station;
@@ -151,7 +170,13 @@
     const states = [...new Set([...Object.keys(CREW), ...Object.keys(byState)])];
     const chips = states.filter(k => Number.isInteger(byState[k])).map(k => `<span class="route-chip route-chip--${esc(k)}">${esc(CREW[k] || '进展待确认')}<b>${esc(byState[k])}</b></span>`).join('');
     $('helpers-tally').hidden = false; U.html($('helpers-tally'), (U.offline?.() ? '<span class="route-tally__lead">断开前</span>' : '') + chips);
-    U.list($('helpers'), shown.map(row), { animate: !first });
+    const list = $('helpers'), opened = new Map();
+    for (const summary of list.querySelectorAll('.chat-helper-disclosures > details[open] > summary')) {
+      const key = summary.closest('li').dataset.key;
+      if (!opened.has(key)) opened.set(key, new Set());
+      opened.get(key).add(summary.textContent);
+    }
+    U.list(list, shown.map((helper, index) => row(helper, index, opened)), { animate: !first });
     const kinds = new Set(shown.map(h => helperWords(h).mark).filter(Boolean)), words = [!shown.length && order.length && '已列帮手中没有在做、出错的',
       !shown.length && !order.length && !contentLocked(chat, viewer) && '没有帮手明细', marks(kinds, '帮手名')].filter(Boolean).join('<span class="route-note__sep">·</span>');
     note.hidden = !words; U.html(note, words);
@@ -255,6 +280,7 @@
   }
   function render(kind, now) {
     viewer = kind === 'owner' ? 'owner' : 'public';
+    rec.toggleAttribute('data-owner', viewer === 'owner');
     // 页头信息（型号档位、各项时刻、历时、实际工时、帮手几个、所属项目、App 标签）由共用模块出
     const { locked, name, hiddenName, title, missingReply, plan, progress, rawReply, hasReply, log, meta: rawMeta, project, app } = V.pageMeta();
     // 旧回包的最近一条记录也会取主对话更新时刻；新回包单列的数据截止有自己的来源。
@@ -327,6 +353,7 @@
     U.html($('plan-box').querySelector('.route-h__text'), '执行计划' + (plan.plan.length ? blockTag('plan', '执行计划') : ''));
     drawThought();
     drawPlan(plan); drawNow(plan, facts, currentText); drawHelpers(); drawLog();
+    fitHelperRows();
     R.reclip();
     if (first && location.hash === '#plan-box' && !$('plan-box').hidden) requestAnimationFrame(() => $('plan-box').scrollIntoView());
   }
@@ -392,8 +419,7 @@
         const retry = !state.offline && !state.publicPaused && !state.meta?.publicationRevoked
           && (state.warming || state.data?.q === 'warming' || status >= 500 || status === 404 && !absent || state.conn?.stage === 'retrying');
         const notFound = '没有找到这场对话';
-        const keptAt = chat && retry ? state.shownAt || at : null;
-        const pill = keptAt ? { ...state, phase: 'ready', shownAt: keptAt, conn: { ...state.conn, stage: 'online' } }
+        const pill = chat && retry ? { ...state, phase: 'ready', conn: { ...state.conn, stage: 'online' } }
           : absent ? { ...state, text: notFound } : state;
         bar?.set({ ...pill, atLabel: '这场对话' }); L.offline(state.offline);
         if (state.publicPaused) { chat = null; missing(state.text); return; }
