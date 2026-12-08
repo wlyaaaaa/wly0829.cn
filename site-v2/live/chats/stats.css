@@ -48,6 +48,21 @@
 .chat-when small { font-size: 12px; line-height: 17px; color: var(--muted); }
 .chat-when--none small { font-size: 12.5px; line-height: 20px; }
 .page--chats .row--board .chat-reason { margin-top: 3px; font-size: 12.5px; color: #77756e; }
+/* 停下的、已归档的每场：标题和按钮一行，型号、状态、历时和几个“展开”一行；点开的那样另占一行 */
+.chat-brief { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-width: 0; margin-top: 5px; }
+.page--chats .lb-item.row--rest .chat-brief > * { margin: 0; line-height: 24px; }
+.page--chats .row--rest .chat-brief > .chat-reason { font-size: 13.5px; }
+.page--chats .row--rest > .row__main > .chat-steps { flex: 0 0 120px; align-self: center; margin: 0; }
+.page--chats .lb-item.row--rest .chat-brief > :not(details, .chat-think, .helpers) + :is(details:not([open]), .chat-think:not(:has(> [aria-expanded="true"])), .helpers:not(:has(> li + li))) { margin-left: 18px; }
+.page--chats .lb-item.row--rest .chat-brief :is(summary.more, .helper--more > .more) { height: 24px; margin: 0; padding: 0; translate: none; vertical-align: top; }
+.page--chats .row--rest .chat-brief > .helpers > .helper { line-height: 24px; }
+.page--chats .row--rest .chat-brief > :is(details[open], .chat-think:has(> [aria-expanded="true"]), .helpers:has(> li + li)) { flex: 0 0 100%; }
+.page--chats .row--rest .chat-brief > .helpers:not(:has(> li + li)) { padding: 0; border: 0; container-type: normal; }
+@media (min-width: 1200px) {
+  .page--chats .lb-card--items .lb-rows > .lb-item.row--rest { grid-template-columns: 92px fit-content(62%) minmax(0, 1fr); }
+  .page--chats .row--rest > .row__main { grid-column: 2; }
+  .page--chats .lb-card--items .lb-rows > .row--rest > .row__acts { grid-column: 3; grid-row: 1; margin: -3px 0 0; padding: 0; }
+}
 .chats-board .row--chat .chat-detail-link { border: 1px solid rgb(20 20 19 / .1); background: #fff; color: #5f5d57; font-weight: 500; }
 .chats-board .row--chat .chat-detail-link:is(:hover, :focus-visible) { background: #fff; border-color: rgb(20 20 19 / .22); color: var(--ink); }
 .chats-board .lb-card__count.chat-col-count { font-size: 21px; font-weight: 700; letter-spacing: .02em; color: #00A650; }
