@@ -19,9 +19,9 @@
       if (!d || !Object.hasOwn(d, 'turns_before') || U.chatFields.contentLocked(d, kind)) { page = null; return; }
       if (page?.kind !== kind || page.id !== d.id) page = { id: d.id, kind, turns: new Map() };
       merge(page, d);
-      page.recentGap = turnsGap(d);
+      const gap = turnsGap(d);
       if (!page.older) {
-        page.gap = page.recentGap;
+        page.gap = gap; page.short = gap && d.turns_before == null;   // 往前翻到头了、后台还没读全，才要说一句
         if (!page.gap || d.turns_before != null) page.before = d.turns_before;
       }
     }
@@ -48,7 +48,7 @@
         if (!accepted(r)) { p.error = expired(r) ? '这批记录的读取位置变了，点按钮再试。' : '这批过程记录没读到，点按钮再试。'; return; }
         // 续页若只出来一部分，空游标还不能证明到头；留住这次游标供重试。
         merge(p, r.data);
-        p.older = true; p.gap = turnsGap(r.data);
+        p.older = true; p.gap = turnsGap(r.data); p.short = p.gap && r.data.turns_before == null;
         if (!p.gap || r.data.turns_before != null) p.before = r.data.turns_before;
       } catch {
         p.error = '这批过程记录没读到，点按钮再试。';

@@ -245,7 +245,7 @@
       return { key: r.key, cls: 'route-round', html: `<div class="route-round__head"><time>${esc(stamp(r.at))}</time><b>${esc(r.title)}</b></div>${body}` };
     }), { animate: !first });
     const note = $('log-note');
-    const hint = p?.error || (p?.gap || p?.recentGap ? '过程记录还在读' : '');
+    const hint = p?.error || (p?.short ? `${list.length ? '更早的' : ''}过程记录还在读` : '');   // 最近一批有了、还能往前翻就不写，长对话不会一直挂着这句（M1908）
     note.hidden = !hint && list.length > 0;
     U.html(note, hint ? U.waitMissingHtml(null, hint) : list.length ? '' : hasRoundList ? '没有过程记录' : esc('过程记录：' + detailGap('rounds')));
     const footer = $('log-more'), focused = footer.contains(document.activeElement);
