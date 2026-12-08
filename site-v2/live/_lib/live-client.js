@@ -715,7 +715,9 @@
   function automaticResult(row, { ok = '正常', failure = '出错' } = {}) {
     if (!row || !['ok', 'error', 'missing', 'recovered'].includes(row.state)) return null;
     const at = automaticTime(row.at), recovered = automaticTime(row.recovered_at);
-    const currentRecovery = at && recovered && !at.includes('\u00a0') && !recovered.includes('\u00a0');
+    const until = Date.parse(row.recovery_until);
+    const currentRecovery = at && recovered && (Number.isFinite(until) ? Date.now() + clockOffset < until
+      : !at.includes('\u00a0') && !recovered.includes('\u00a0'));
     const state = row.state === 'missing' && row.waiting === true ? 'waiting'
       : row.state === 'recovered' && !currentRecovery ? 'ok' : row.state;
     const last = recovered || at, reason = typeof row.detail === 'string' ? keepReadingTime(row.detail.trim()) : '';
