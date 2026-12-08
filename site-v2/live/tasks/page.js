@@ -156,7 +156,7 @@
   const stateDot = (value, label = '') => `<i class="task-state-dot" data-state="${value}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}></i>`;
   const missingTree = (reason = '', failed = false) => U.offline?.() ? '—' : U.waitMissing(nextReadAt, reason, failed);
   const taskTimeText = word => window.LiveWait.hasAgainMark(word) ? `<span class="task-missing">${esc(word)}</span>` : esc(word);
-  const shortStatus = { ok: '成功', failed: '出错', warn: '要留意', running: '正在跑', disabled: '停用', never: '没跑过', unknown: '—' };
+  const shortStatus = { ok: '成功', failed: '出错', warn: '要留意', running: '正在跑', skipped: '跳过', disabled: '停用', never: '没跑过', unknown: '—' };
   const ended = last => Number.isFinite(Date.parse(last?.end));
   const retainedResult = t => Number.isFinite(Date.parse(t.last_read_at)) && (ended(t.last) || ['ok', 'failed', 'warn'].includes(t.last?.result));
   function taskState(t) {
@@ -165,7 +165,7 @@
     if (t.not_running_reason === 'never') return 'never';
     if (t.state === 'failed') return 'failed';
     if (t.state === 'warn') return 'warn';
-    return { running: 'running', success: 'ok', never: 'never' }[t.state]
+    return { running: 'running', success: 'ok', skipped: 'ok', never: 'never' }[t.state]
       || (['ok', 'failed'].includes(t.last?.result) ? t.last.result : 'unknown');
   }
   // 页头数字格点了只看对应的任务，再点同一格回到全部（M350）。判法照后台算这几个数的口径，格里的数和筛出的行数对得上：
@@ -204,7 +204,9 @@
     const next = taskNext(t), nextField = Object.hasOwn(t, 'next_at') ? t.next_at : t.next;
     const name = taskName(t), title = U.fieldHtml(name || '自动任务', { name: '自动任务', place: 'title', kind: viewer });
     if (!maintenance) {
-      const state = taskState(t), lastState = lastAt ? last?.result || 'unknown' : state === 'never' ? 'never' : '';
+      const state = taskState(t), lastState = lastAt ? last?.result || 'unknown' : ['never', 'running'].includes(state) ? state
+        // 一直开着的 Windows 不给开始时刻，在跑就写在跑；停用又没有上次的，Windows 记的是从没跑过
+        : t.source_readable === false ? '' : last?.result === 'running' ? 'running' : state === 'disabled' ? 'never' : '';
       const issue = scheduledAttention(t), failed = issue === 'failed', shownAt = failed ? last?.end || lastAt : lastAt;
       const retry = !issue && (Object.hasOwn(t, 'scheduled_retry_at') ? t.scheduled_retry_at
         : t.handling?.state === 'retry' && t.handling.next_at);
@@ -221,10 +223,12 @@
       // 这轮未更新时，仍显示后端保留的上次结果及读数时刻。
       const shown = !issue && t.source_readable === false && !retainedResult(t) ? 'unread' : issue === 'warn' ? 'warn' : lastState;
       // 上次那一轮只做完一部分（last.result=warn，M381）写“部分完成”，黄点照旧
-      const lastWord = shown === 'unread' ? missingTree('', true) : shown === 'warn' ? lastState === 'warn' ? '部分完成' : shortStatus.warn
+      // 登记还在、电脑上却没了的，照后台说的写
+      const gone = shown === 'unread' && typeof t.status_text === 'string' && /找不到/.test(t.status_text);
+      const lastWord = gone ? '电脑上找不到了' : shown === 'unread' ? missingTree('', true) : shown === 'warn' ? lastState === 'warn' ? '部分完成' : shortStatus.warn
         : shown === 'failed' && !failed ? '上次没跑成'
         : lastState === 'unknown' ? ended(last) ? '已结束，结果未确认' : state === 'disabled' ? '停用前结果不明' : unknownWhy(t) || missingTree() : shortStatus[lastState] || missingTree();
-      const lastTitle = shown === 'warn' ? ` title="${esc(warnWhy(t))}"` : '';
+      const lastTitle = gone ? ` title="${esc(t.status_text)}"` : shown === 'skipped' && typeof last?.reason === 'string' ? ` title="${esc(last.reason)}"` : shown === 'warn' ? ` title="${esc(warnWhy(t))}"` : '';
       const showWhy = !!issue && !hidden, whyFull = showWhy ? failed ? t.problem_reason ?? last?.reason ?? t.why : warnWhy(t) : undefined, whyLine = firstSentence(whyFull);
       const why = showWhy ? `<p class="lb-sub task-why"${whyLine !== whyFull ? ` title="${esc(U.fieldText(whyFull, viewer))}"` : ''}>${U.fieldHtml(whyLine, { name: '原因', place: 'body', kind: viewer })}</p>` : '';
       const registeredPurpose = t.purpose ?? sentence;
@@ -246,7 +250,7 @@
       const running = failed && state === 'running' ? `<span data-task-state>${stateDot('running')}${shortStatus.running}</span>` : '';
       return { key: t.id, cls: `row row--flat lb-row task-compact${issue ? ' is-attention' : ''}${fixing ? ' is-fixing' : ''}`, html:
         `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p>${taskTitle(title, detail)}</p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${keepTaskWords(purpose)}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>${retryNote}
-        <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${taskTimeText(outcomeWord)}</span>` : taskTimeText(missingTree('', shown === 'unread'))}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${trouble ? week(t) : ''}</div>
+        <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState || issue || gone ? `<span data-task-state${lastTitle}>${outcomeDot}${taskTimeText(outcomeWord)}</span>` : taskTimeText(missingTree('', shown === 'unread'))}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${trouble ? week(t) : ''}</div>
         <div class="lb-cell lb-cell--time"><span data-task-state${triggerTitle}>${taskTimeText(scheduled)}</span></div><div class="row__acts">${actions}</div>` };
     }
     const nameBody = U.fieldHtml(name, { name: '自动任务', kind: viewer, marker: true });
@@ -704,7 +708,8 @@
     if (maintenance || !packet || !dataAt) return null;
     const counts = packet.scheduled_counts;
     if (counts && Object.hasOwn(counts, 'running')) {
-      const partial = counts.unverified > 0 || packet.total == null;
+      // 没核实的是上次跑没跑成，在跑几项 Windows 给得准，不用写“至少”
+      const partial = packet.total == null;
       return counts.running == null || partial && counts.running === 0 ? null : { count: counts.running, at: counts.state_at, partial };
     }
     if (Object.hasOwn(packet, 'running_reading')) return packet.running_reading;
