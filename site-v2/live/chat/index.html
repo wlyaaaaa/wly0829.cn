@@ -73,16 +73,35 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
     overscroll-behavior-y: contain;
     overflow-anchor: none;
   }
+  #rec[data-owner] .route-now__art {
+    mask-image: radial-gradient(circle closest-side, #000 62%, transparent 100%);
+  }
   #rec[data-owner] .route-cols:has(> #now-box[hidden]) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
   #rec[data-owner] .route-mid { grid-column: -3 / -1; grid-row: 1; }
-  #rec[data-owner] #log-box { grid-column: -2; grid-row: 1; }
+  #rec[data-owner] #log-box {
+    grid-column: -2;
+    grid-row: 1;
+    /* 阴影在栏间空隙里淡完，避免被下方的帮手卡截成一块方底。 */
+    box-shadow: 0 1px 0 rgb(255 255 255 / .95) inset, 0 3px 8px -4px rgb(30 60 45 / .18);
+  }
   #rec[data-owner] #think-box { margin-inline-end: var(--chat-log-track); }
   #rec[data-owner] #helpers-box {
     display: block;
     container-type: normal;
     overflow: clip;
-    clip-path: polygon(0 0, calc(100% - var(--chat-log-track)) 0,
-      calc(100% - var(--chat-log-track)) var(--chat-log-cut), 100% var(--chat-log-cut), 100% 100%, 0 100%);
+  }
+  #rec[data-owner] #helpers-box[data-log-overlap] {
+    --crew-edge: calc(100% - var(--chat-log-track));
+    --crew-cut: var(--chat-log-cut);
+    --crew-radius: min(var(--route-r), calc(var(--crew-cut) / 2));
+    clip-path: shape(from 0 0,
+      line to calc(var(--crew-edge) - var(--crew-radius)) 0,
+      curve to var(--crew-edge) var(--crew-radius) with var(--crew-edge) 0,
+      line to var(--crew-edge) calc(var(--crew-cut) - var(--crew-radius)),
+      curve to calc(var(--crew-edge) + var(--crew-radius)) var(--crew-cut) with var(--crew-edge) var(--crew-cut),
+      line to calc(100% - var(--route-r)) var(--crew-cut),
+      curve to 100% calc(var(--crew-cut) + var(--route-r)) with 100% var(--crew-cut),
+      line to 100% 100%, line to 0 100%, close);
   }
   /* 右侧浮动留给过程记录。帮手各行在自己的位置自动取可用宽度。 */
   #rec[data-owner] #helpers-box::before {
@@ -94,16 +113,22 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
   #rec[data-owner] #helpers { display: block; }
   #rec[data-owner] #helpers > .route-row { container: chat-helper / inline-size; }
 }
+.chat-helper-line { display: contents; }
 @container chat-helper (min-width: 635px) {
-  #helpers .route-row__main {
+  #helpers .chat-helper-line {
+    flex: 1 1 200px;
+    min-width: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
   }
+  #helpers .route-row__line { grid-area: 1 / 1; align-self: end; padding-block: 3px; }
   #helpers .route-row__main > .route-row__sub { grid-area: 2 / 1; }
-  #helpers :is(.chat-helper-disclosures, .chat-helper-disclosures > details) { display: contents; }
+  #helpers :is(.route-row__main, .chat-helper-disclosures, .chat-helper-disclosures > details) { display: contents; }
+  #helpers .route-row__acts { grid-area: 1 / 4; align-self: end; margin: 0 0 1px 12px; }
   #helpers .chat-helper-disclosures summary {
     grid-area: 1 / 3;
     align-self: end;
+    margin-top: 0;
     margin-inline-start: 14px;
     white-space: nowrap;
   }
