@@ -418,8 +418,7 @@
         const retry = !state.offline && !state.publicPaused && !state.meta?.publicationRevoked
           && (state.warming || state.data?.q === 'warming' || status >= 500 || status === 404 && !absent || state.conn?.stage === 'retrying');
         const notFound = '没有找到这场对话';
-        const keptAt = chat && retry ? state.shownAt || at : null;
-        const pill = keptAt ? { ...state, phase: 'ready', shownAt: keptAt, conn: { ...state.conn, stage: 'online' } }
+        const pill = chat && retry ? { ...state, phase: 'ready', conn: { ...state.conn, stage: 'online' } }
           : absent ? { ...state, text: notFound } : state;
         bar?.set({ ...pill, atLabel: '这场对话' }); L.offline(state.offline);
         if (state.publicPaused) { chat = null; missing(state.text); return; }
