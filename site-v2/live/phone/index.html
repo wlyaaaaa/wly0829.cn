@@ -121,11 +121,22 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone [data-key="battery"] .grp__figs { grid-template-columns:repeat(5,minmax(0,1fr)); }
 .live-offline.page--phone .phone-details:empty, .live-offline .page--phone .phone-details:empty { display:none; }
 .live-offline .page--phone .mach__pt { background:transparent; box-shadow:none; border:1px solid var(--muted); }
-.page--phone .phone-changes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 32px; }
-.page--phone .phone-changes > .use-note { margin:0; padding:8px 0; border-bottom:1px solid var(--hair); }
-.page--phone .phone-changes > details { grid-column:1 / -1; }
+.page--phone .phone-changes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 32px; align-items:start; }
+.page--phone .phone-changes > .use-note { grid-column:1 / -1; margin:0; }
+.page--phone .phone-changes section, .page--phone .phone-unlock > section { overflow-wrap:anywhere; }
 .page--phone .phone-changes__side { display:grid; gap:14px; align-content:start; }
-.page--phone .phone-changes__side > .use-note { margin:0; }
+@media (min-width:1600px) {
+  .page--phone .phone-changes { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .page--phone .phone-changes__side { display:contents; }
+}
+@media (max-width:1000px) {
+  .page--phone .phone-changes { grid-template-columns:minmax(0,1fr); }
+}
+@media (min-width:1001px) {
+  .page--phone .phone-unlock:has(> section + dl) { display:grid; grid-template-columns:minmax(200px,1fr) minmax(0,3fr); column-gap:24px; align-items:start; }
+  .page--phone .phone-unlock:has(> section + dl) > dl:first-child { grid-column:1 / -1; margin-top:0; }
+  .page--phone .phone-unlock > section + dl { margin:0; }
+}
 .page--phone [data-key="storage"] .vz-share { grid-template-columns:170px minmax(0,1fr); max-width:1340px; }
 .page--phone [data-key="storage"] .vz-share__list { columns:340px 2; column-gap:28px; }
 .page--phone [data-key="storage"] .vz-share__row { break-inside:avoid; }
@@ -235,7 +246,7 @@ html .page--phone .grp__line { column-gap:.3em; }
 }
 @media (max-width:600px) {
   .page--phone [data-key="storage"] .vz-share { grid-template-columns:minmax(0,1fr); }
-  .page--phone :is(.phone-changes,.phone-details) { grid-template-columns:minmax(0,1fr); }
+  .page--phone .phone-details { grid-template-columns:minmax(0,1fr); }
 }
 </style>
 <script src="/motion/motion.js"></script>
