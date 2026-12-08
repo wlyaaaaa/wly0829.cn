@@ -1553,7 +1553,7 @@
     show(label, false);
     at.addEventListener('click', async () => {
       if (busy) return;
-      const opened = captureOpenDisclosures();
+      const restoreDisclosures = rememberRefreshDisclosures();
       busy = true;
       at.setAttribute('aria-busy', 'true');
       if (!paused && disconnected) {
@@ -1562,7 +1562,7 @@
         if (readingLabel) at.setAttribute('aria-label', `正在重连，${readingLabel}`);
         try { await window.Live.reconnectMain(); }
         finally {
-          if (opened.size) restoreOpenDisclosures(opened);
+          restoreDisclosures();
           busy = false;
           at.classList.remove('is-reconnecting');
           at.removeAttribute('aria-busy');
@@ -1577,7 +1577,7 @@
       const shrink = ms('--live-at-slide', '760ms') * speed(), turn = ms('--live-at-turn', '1100ms') * speed();
       try { await window.Live.refresh(false, true); }
       finally {
-        if (opened.size) restoreOpenDisclosures(opened);
+        restoreDisclosures();
         const elapsed = performance.now() - started;
         const wait = shrink + Math.max(1, Math.ceil((elapsed - shrink) / turn)) * turn - elapsed;
         if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
@@ -1995,14 +1995,47 @@
     }
     return open;
   }
-  function restoreOpenDisclosures(wanted, applied, host = document) {
+  function rememberRefreshDisclosures() {
+    const opened = captureOpenDisclosures();
+    const touched = new Map();
+    let click, key;
+    function rememberClick(e) {
+      if (!e.isTrusted) return;
+      const el = e.target.closest?.('details > summary, ' + readButtons);
+      if (!el) return;
+      const detail = el.tagName === 'SUMMARY';
+      if (detail && e.target.closest('a, button, input, select, textarea')) return;
+      const control = detail ? el.parentElement : el;
+      click = e;
+      key = disclosureKey(control);
+      touched.set(key, control);
+    }
+    function followClick(e) {
+      if (e !== click || touched.get(key).isConnected) return;
+      // 有的列表点开时就会重画按钮，接着记新按钮的状态。
+      const replacement = [...document.querySelectorAll(readDisclosures)].find(el => disclosureKey(el) === key);
+      if (replacement) touched.set(key, replacement);
+    }
+    document.addEventListener('click', rememberClick, true);
+    window.addEventListener('click', followClick);
+    return () => {
+      document.removeEventListener('click', rememberClick, true);
+      window.removeEventListener('click', followClick);
+      // 旧按钮即使被重画替换，也保留了最后一次操作后的状态。
+      const choices = new Map([...touched].map(([key, control]) => [key, isOpen(control)]));
+      if (opened.size || choices.size) restoreOpenDisclosures(opened, undefined, document, choices);
+    };
+  }
+  function restoreOpenDisclosures(wanted, applied, host = document, choices) {
     const controls = [...host.querySelectorAll(readDisclosures)];
     if (host.matches?.(readDisclosures)) controls.unshift(host);
     for (const el of controls) {
-      if (applied?.has(el) || el.closest('[hidden], [inert]') || !wanted.has(disclosureKey(el))) continue;
-      if (el.tagName === 'DETAILS') el.open = true;
-      else if (el.getAttribute('aria-expanded') === 'false') el.click();
-      if (!el.isConnected || isOpen(el)) applied?.add(el);
+      if (applied?.has(el) || el.closest('[hidden], [inert]')) continue;
+      const key = disclosureKey(el), open = choices?.get(key) ?? wanted.has(key);
+      if (!open && (!choices?.has(key) || el.hasAttribute('data-fold-flat'))) continue;
+      if (el.tagName === 'DETAILS') el.open = open;
+      else if (el.hasAttribute('aria-expanded') && isOpen(el) !== open) el.click();
+      if (!el.isConnected || isOpen(el) === open) applied?.add(el);
     }
   }
   if (carriedDisclosures.size) {
