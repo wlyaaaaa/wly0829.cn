@@ -749,7 +749,8 @@
       const x = items?.find((r) => r.id === id) || {}, probing = state === 'probing' && id !== 'claude';
       // 与后台 network_exits.rows 一样，分别看该测点的原时刻和它自己的有效秒数，旧主包可能仍保存 ok=true。
       const age = ((Date.parse(visitorAt) || Date.now()) - Date.parse(x.at)) / 1000, limit = exitLimit(x);
-      const stale = U.isStale(x) || Number.isFinite(age) && (age < 0 || limit != null && age > limit);
+      // 访客那份在开始做之后还会换上更新的读数，比那份的时刻晚不算错。
+      const stale = U.isStale(x) || Number.isFinite(age) && (age < 0 && !visitorAt || limit != null && age > limit);
       const cutoff = stale && U.staleText({ at: x.at, stale: true });
       const gap = offline() ? U.offlineCardText() : probing || !exitsSettled && !state ? U.waitWord : U.waitMissing(exitsRead?.nextAt, x.gap, x.read_error || exitsRead?.readFailed);
       const status = stale ? dated(x.gap, x.at) || cutoff || gap
@@ -857,7 +858,8 @@
       guard.hidden = saved === undefined ? !exitsSettled && (!reading || reading.state === 'probing' && !reading.guard) : !reading?.guard;
       if (!guard.hidden) U.html(guard, exitGuard(reading?.guard, saved === undefined ? exitsVisitorAt : null), false);
       U.html(el.querySelector('[data-draw10-network]'), window.ComputerDraw10?.network(computer, netViewer, computerVisitorAt, lastState) || '');
-      const rows = exitRows(reading?.items || computer?.exits, reading?.state,
+      // 这几行自己那份读到以前写等数，不拿总览里更旧的一份先顶着。
+      const rows = exitRows(reading?.items || (exitsSettled || offline() ? computer?.exits : null), reading?.state,
         reading?.items ? saved === undefined ? exitsVisitorAt : null : computerVisitorAt).filter(r => !offline() || !['还没读到', '没有记录', U.offlineCardText()].includes(r.status));
       // 块已经说没存下来，下面不再列一串“没有记录”（r83 返修第二轮）。
       el.querySelector('.vz-exits').hidden = offline() && !rows.length;
@@ -886,7 +888,7 @@
     let first = true, last = null, result;
     while (Date.now() < until && active()) {
       let timeout;
-      const query = first ? { probe: 1 } : null; first = false;
+      const query = first && window.Live.viewerKind() === 'owner' ? { probe: 1 } : null; first = false;
       result = await Promise.race([get(query), new Promise((resolve) => { timeout = setTimeout(() => resolve(null), until - Date.now()); })]);
       clearTimeout(timeout);
       if (result?.data && active()) { last = result; paint(last.data, last.meta); }
@@ -2142,6 +2144,8 @@
   };
   U.near(board.cards().find(card => card.dataset.key === 'network'), () => {
     probeExits(); document.querySelector('.live-at')?.addEventListener('click', probeExits);
+    // 每行只在几十秒到三分钟内有效，停着不动也隔一会儿再读。
+    setInterval(() => { if (!document.hidden && !offline()) probeExits(); }, 15000);
   });
   function finishExitAnchor(target) {
     if (exitJump !== 'waiting' || !target) return;
