@@ -257,6 +257,14 @@
     : /^\/live\/computer(?:\/(?:index\.html)?)?$/.test(location.pathname) ? new Set(['computer', 'home?view=header'])
     : /^\/live\/tasks(?:\/(?:index\.html)?)?$/.test(location.pathname) ? new Set(['tasks?scope=scheduled', 'home?view=header'])
     : new Set();
+  const directGroup = /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
+  const groupKeys = new Set(directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
+  const groupTag = '"visitor-group-';
+  let groupStart, groupPending, groupReady = false, groupClosed = false;
+  const groupRoute = e => directGroup && !groupClosed &&
+    (groupKeys.has(e.path) || e.path === 'home' || e.path === 'home?view=header');
+  const directVisitor = e => fixture === null && (location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn') &&
+    !e.variantBase && !e.token && !pairing && !publicPaused && !offline();
   const directQA = globalThis.navigator?.webdriver && window.__visitorDirectQA;
   const directOverride = typeof directQA?.enabled === 'boolean' ? directQA.enabled : null;
   const directDir = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
@@ -264,16 +272,14 @@
   const directAge = 900_000, directHedge = 1_250, directBudget = 4_200;
   let directFirst, directSwitch = directOverride;
   function canReadDirect(e, card, replace) {
-    return fixture === null && (location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn') &&
-      directSwitch !== false && directKeys.has(e.path) && !e.variantBase && !e.token && !pairing &&
-      !card && !replace && !publicPaused && !offline();
+    return directVisitor(e) && directSwitch !== false && directKeys.has(e.path) && !card && !replace;
   }
-  async function directJson(url, signal, reason) {
+  async function directJson(url, signal, reason, clocked = url === directDir) {
     const sent = performance.now();
     const response = await fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal });
-    if (response.status !== 200) throw Error(reason);
+    if (response.status !== 200) throw Object.assign(Error(reason), { status: response.status });
     let clock;
-    if (url === directDir) {
+    if (clocked) {
       const received = performance.now(), raw = response.headers.get('Date'), date = Date.parse(raw);
       if (!Number.isFinite(date) || new Date(date).toUTCString() !== raw ||
           !/(?:^|,\s*)no-store(?:,|$)/i.test(response.headers.get('Cache-Control') || '') ||
@@ -301,7 +307,6 @@
     return proof;
   }
   function directListed(index, proof, path, time) {
-    if (directOverride !== true && (directSwitch === false || index?.direct_read !== true)) throw Error('direct-disabled');
     if (index?.v !== 1 || index.policy !== visitorPolicy || index.rules !== proof.rules ||
         !Array.isArray(index.generations)) throw Error('public-rules');
     const row = index.generations[0];
@@ -319,6 +324,26 @@
     if (directSwitch === false) throw Error('direct-disabled');
     signal.throwIfAborted();
     const before = directOnline((await directJson(directMeta, signal, 'metadata')).value);
+    return readDirectListed(e, first, before, signal, allowed);
+  }
+  async function confirmDirect(first, before, signal) {
+    const after = directOnline((await directJson(directMeta, signal, 'metadata')).value);
+    if (after.audience !== before.audience || after.rules !== before.rules) throw Error('publication-changed');
+    const last = await directDirectory(signal);
+    const time = { lower: Math.max(first.clock.lower, last.clock.lower), upper: Math.min(first.clock.upper, last.clock.upper) };
+    if (time.lower >= time.upper) throw Error('directory-date-changed');
+    if (directOverride !== true && (directSwitch === false || last.value?.direct_read !== true)) throw Error('direct-disabled');
+    return { last, time, after };
+  }
+  function directPacket(last, selected, etag, unchanged, body) {
+    return { response: new Response(null, { status: unchanged ? 304 : 200, headers: {
+      'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+      Date: last.clock.raw, ETag: etag, 'X-Live-Source': 'visitor-content', [GENERATION]: selected.id,
+      'X-Live-Visitor-Content-At': selected.at,
+    } }), body };
+  }
+  async function readDirectListed(e, first, before, signal, allowed) {
+    if (directOverride !== true && first.value?.direct_read !== true) throw Error('direct-disabled');
     const selected = directListed(first.value, before, e.path, first.clock);
     const etag = '"visitor-' + selected.id + '-' + selected.file + '"';
     const unchanged = e.etag?.replace(/^W\//, '') === etag;
@@ -328,22 +353,80 @@
       body = (await directJson(url.href, signal, 'body')).value;
       if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
     }
-    const after = directOnline((await directJson(directMeta, signal, 'metadata')).value);
-    if (after.audience !== before.audience || after.rules !== before.rules) throw Error('publication-changed');
-    const last = await directDirectory(signal);
-    const time = { lower: Math.max(first.clock.lower, last.clock.lower), upper: Math.min(first.clock.upper, last.clock.upper) };
-    if (time.lower >= time.upper) throw Error('directory-date-changed');
+    const { last, time, after } = await confirmDirect(first, before, signal);
     const confirmed = directListed(last.value, after, e.path, time);
     if (confirmed.id !== selected.id || confirmed.at !== selected.at || confirmed.file !== selected.file ||
         confirmed.published < selected.published) throw Error('directory-changed');
     signal.throwIfAborted();
     if (!allowed()) throw Error('connection-changed');
-    const response = new Response(null, { status: unchanged ? 304 : 200, headers: {
-      'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
-      Date: last.clock.raw, ETag: etag, 'X-Live-Source': 'visitor-content', [GENERATION]: selected.id,
-      'X-Live-Visitor-Content-At': selected.at,
-    } });
-    return { response, body };
+    return directPacket(last, selected, etag, unchanged, body);
+  }
+  const groupUrl = file => new URL('groups/v1/' + directGroup + file, directDir).href;
+  async function groupState(signal) {
+    try {
+      const row = await directJson(groupUrl('.state.json'), signal, 'group-state', true);
+      const { value, clock } = row;
+      if (value?.v !== 1 || value.group !== directGroup) throw Error('group-state');
+      if (value.state !== 'ready') { groupClosed = true; throw Error('group-closed'); }
+      if (!validAudience(value.rules) || !/^[a-f0-9]{32}$/.test(value.generation || '') ||
+          !Number.isFinite(value.valid_until) || value.valid_until * 1000 <= clock.upper + performance.now())
+        throw Error('group-lease');
+      return row;
+    } catch (error) {
+      if (error.status === 404) groupClosed = true;
+      throw error;
+    }
+  }
+  const startGroup = signal => groupStart ||= groupState(signal).finally(() => { groupStart = null; });
+  async function groupObject(signal) {
+    const first = await startGroup(signal);
+    const { generation: id, rules } = first.value, etag = groupTag + id + '-' + rules + '"';
+    // Only the rendered route data is kept between polls. An unchanged lease needs no body.
+    if (currentEntries().filter(e => groupKeys.has(e.path) && e.pending && !e.stopped)
+      .every(e => e.data !== null && e.etag === etag)) return { last: first, version: { id, etag } };
+    const { value } = await directJson(groupUrl('-' + id + '.json'), signal, 'group-body');
+    const routes = value?.routes;
+    if (value?.v !== 1 || value.state !== 'ready' || value.group !== directGroup ||
+        value.generation !== id || value.rules !== rules || !stampOf(value.prepared_at) ||
+        ![...groupKeys].every(key => Object.hasOwn(routes || {}, key) &&
+          publicReading(routes[key]) && routes[key].link?.state === 'online')) throw Error('group-body');
+    const last = await groupState(signal);
+    if (last.value.generation !== id || last.value.rules !== rules) throw Error('group-changed');
+    return { last, version: { id, etag, at: value.prepared_at }, routes };
+  }
+  function sharedGroupRoute(state, path) {
+    const [id, file, at, publishedAt] = Array.isArray(state.value.shared?.[path]) ? state.value.shared[path] : [];
+    const now = performance.now(), published = Date.parse(publishedAt);
+    if (!/^[a-f0-9]{32}$/.test(id || '') || !validAudience(file) || !stampOf(at) ||
+        !(Date.parse(at) <= state.clock.lower + now && published <= state.clock.lower + now &&
+          state.clock.upper + now - published < directAge)) throw Error('group-shared');
+    return { id, at, file };
+  }
+  async function readGroupShared(e, signal, allowed) {
+    const first = await startGroup(signal), selected = sharedGroupRoute(first, e.path);
+    const etag = '"visitor-' + selected.id + '-' + selected.file + '-' + first.value.rules + '"';
+    const unchanged = e.data !== null && e.etag?.replace(/^W\//, '') === etag;
+    if (!allowed()) throw Error('connection-changed');
+    if (unchanged) return directPacket(first, selected, etag, true, null);
+    const url = new URL('generations/' + selected.id + '/' + selected.file + '.json.gz', directDir);
+    const body = (await directJson(url.href, signal, 'group-shared-body')).value;
+    if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
+    const last = await groupState(signal), confirmed = sharedGroupRoute(last, e.path);
+    if (!allowed() || last.value.rules !== first.value.rules ||
+        confirmed.id !== selected.id || confirmed.file !== selected.file || confirmed.at !== selected.at) throw Error('group-shared-changed');
+    return directPacket(last, selected, etag, false, body);
+  }
+  async function readGroup(e, allowed) {
+    const signal = AbortSignal.timeout(directBudget);
+    if (!groupKeys.has(e.path)) return readGroupShared(e, signal, allowed);
+    const { last, version, routes } = await (groupPending ||= groupObject(signal)
+      .then(result => { groupReady = true; return result; }, error => { groupReady = false; throw error; })
+      .finally(() => { groupPending = null; }));
+    if (!allowed()) throw Error('connection-changed');
+    const unchanged = e.data !== null && e.etag === version.etag;
+    if (!unchanged && !routes) return readGroup(e, allowed);
+    return directPacket(last, { ...version, at: unchanged ? e.visitorAt : version.at }, version.etag,
+      unchanged, unchanged ? null : routes[e.path]);
   }
   function usableOriginal(packet) {
     if (!packet) return false;
@@ -1060,8 +1143,9 @@
   const ACTIVITY_POLL_SECONDS = 30, DEFAULT_POLL_SECONDS = 60, TICK_SECONDS = 5, HARDWARE = 'computer/hardware';
   const pollSeconds = e => e.path === 'screen' || e.path === 'chats' || /^chats\/[^/?]+$/.test(e.path)
     ? ACTIVITY_POLL_SECONDS : DEFAULT_POLL_SECONDS;
-  // 读得到的每样按自己的 refresh_seconds 到期就取（M519）；整包最快 30 秒一次，只有硬件小包按它的 5 秒。
-  const pollEvery = e => e.path === HARDWARE && e.refresh_seconds ? e.refresh_seconds
+  // 日常整包最快 30 秒一次。硬件小包按自己的间隔，已读到的访客组每两个 tick 查一次。
+  const pollEvery = e => groupReady && e.etag?.startsWith(groupTag) ? 2 * TICK_SECONDS
+    : e.path === HARDWARE && e.refresh_seconds ? e.refresh_seconds
     : Math.max(e.refresh_seconds || pollSeconds(e), ACTIVITY_POLL_SECONDS);
   const healthy = e => !e.failure && e.validatedLink?.state !== 'offline';
   function startPolling() {
@@ -1282,6 +1366,12 @@
           return { response, body };
         };
         const fetchOnce = async (requestUrl, timeout) => {
+          const allowed = () => !obsolete() && !e.stopped && directVisitor(e);
+          if (!target.headers['X-Cockpit-Device'] && groupRoute(e) && allowed() && directOverride !== false) {
+            const packet = await readGroup(e, allowed).catch(() => null);
+            if (packet) { ({ response, body } = packet); return; }
+            if (obsolete() || e.stopped) throw Error('obsolete');
+          }
           const signal = AbortSignal.timeout(timeout);
           ({ response, body } = await fetchPacket(requestUrl, signal, generation));
           // 整代已撤：原游标只再读一次，让边缘用当前一代或回电脑。
@@ -1361,6 +1451,8 @@
       const visitor = source === 'visitor-content' && (response.status === 200 || response.status === 304);
       const visitorAt = visitor && stampOf(response.headers.get('X-Live-Visitor-Content-At'));
       const visitorGeneration = visitor && response.headers.get(GENERATION);
+      // Only a legacy directory generation can pin a continuation to that directory.
+      const pagingGeneration = response.headers.get('ETag')?.startsWith(groupTag) ? null : visitorGeneration;
       if (!oss && body?.error === 'live_public_paused') return pausePublication(e);
       if (!oss && response.status === 503 && body?.error === 'live_publication_revoked') {
         revokePublication(e, body);
@@ -1397,7 +1489,7 @@
         clearFailure(e); freshArrived(e); noteReadSuccess(e); e.missCount = 0; e.fallbackNote = ''; e.lagging = false;
         observedConnection(e, via === 'host-off' ? { state: 'offline', basis: 'response', reason: via, offSince }
           : !visitor && e.validatedLink?.basis === 'heartbeat' && !hostOffline(e.validatedLink) ? e.validatedLink : { state: 'online', basis: 'response' }, e.data !== null);
-        e.visitorAt = visitorAt; e.visitorGeneration = visitorGeneration;
+        e.visitorAt = visitorAt; e.visitorGeneration = pagingGeneration;
         e.source = fixture === null ? 'net' : 'fixture';
       } else if (response.ok) {
         freshArrived(e); e.missCount = 0;
@@ -1438,7 +1530,7 @@
           if (e.path === ACCESS) e.dataRead = id;
           e.withdrawn = e.publicationRevoked = false;
           e.instance = instance;
-          e.visitorAt = visitorAt; e.visitorGeneration = visitorGeneration;
+          e.visitorAt = visitorAt; e.visitorGeneration = pagingGeneration;
           e.stale_after = body.stale_after; e.refresh_seconds = body.refresh_seconds;
           if (response.status === 200) receivedReadingAt = readingAt(e, true);
         }
