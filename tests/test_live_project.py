@@ -54,7 +54,7 @@ def test_visitor_days_start_at_beijing_launch_date_and_keep_log_coverage(tmp_pat
         unverified, missing = daily
         assert unverified['coverage'] == 'network_unverified'
         assert (unverified['visitors'], unverified['pageviews']) == (None, None)
-        assert unverified['text'] == '2026-11-18：未能核对内网出口'
+        assert unverified['text'] == '2026-11-18：分不清哪些是家里打开的，没算人数'
         assert missing['coverage'] == 'no_logs'
         assert (missing['visitors'], missing['pageviews']) == (None, None)
         assert missing['state_text'] == '没有日志'
