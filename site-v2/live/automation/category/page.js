@@ -302,7 +302,7 @@
     }).join('')}</div>`]);
     if (id === 'translator' && list(c.projects).length) rows.push(['各工程', `<ul class="ak-list">${list(c.projects).map(p => `<li>${F(p.name, '工程')}：${[
       p.version === 0 ? '还没有发过第一版' : known(p.version) ? `第 ${int(p.version)} 版` : '',
-      p.version !== 0 && esc(when(p.published_at)),
+      p.version !== 0 && esc([when(p.published_at) && `${when(p.published_at)} 更新`, when(p.checked_at) && `${when(p.checked_at)} 查过没有新的`].filter(Boolean).join('，')),
       p.version !== 0 && known(p.uncertain_count) && (p.uncertain_count ? `${int(p.uncertain_count)} 条拿不准` : '没有拿不准的'),
     ].filter(Boolean).join(' · ')}</li>`).join('')}</ul>`]);
     if (list(c.weekly_runs).length) rows.push(['每周一行', `<ul class="ak-list">${list(c.weekly_runs).map(w => {
