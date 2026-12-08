@@ -489,7 +489,7 @@
         return;
       }
       const missingDetail = !issue && (status === 404 || emptyDetail(s.data, status));
-      bar?.set(missingDetail ? { ...s, shownAt: null, phase: 'none', meta: { ...s.meta, status: 404 }, text: '读不到详情' } : s);
+      bar?.set(missingDetail ? { ...s, data: null, readingAt: null, phase: 'none', meta: { ...s.meta, status: 404 }, text: '读不到详情' } : s);
       L.offline(s.offline);
 
       if (missingDetail) {
