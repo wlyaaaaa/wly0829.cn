@@ -517,7 +517,8 @@
     const last = kind === 'plan' && d.state === 'running' && d.last?.result === 'running' && !protectedField(d.last) ? asRun(d.last) : null;
     const checkedAt = time(d.runs_at ?? d.source_at ?? d.at ?? packetAt);
     const logFrom = time(d.coverage?.from), logTo = time(d.coverage?.to);
-    const outsideLog = r => valid(logFrom) && valid(logTo) && r.start != null && (r.start < logFrom - 1000 || r.start > logTo + 1000);
+    const inLog = r => (d.coverage?.reliable ?? d.coverage?.complete) === true && r.start != null
+      && r.start >= logFrom - 1000 && r.start <= logTo + 1000 && r.run_key && !/^(?:scheduler|receipt):/.test(r.run_key);
     const labels = kind === 'plan' && heads ? '<div class="task-row task-row--labels"><span>时刻</span><span>结果</span><span>用时</span><span>触发方式</span></div>' : '';
     return labels + `<ol class="task-timeline">${rows.map(r => {
       const output = kind === 'schedule' && marked(field(runOutput(d, r), '本次成果'), r.output != null ? r : d, 'output', '本次成果');
@@ -530,7 +531,7 @@
       const amount = kind === 'plan' ? keepDuration(took || running) : took || running;
       const elapsed = took ? `用了 ${amount}` : running ? `已跑 ${amount}${cutoff}` : '—';
       const partial = r.result === 'warn' && r.reason_code === 'time_limit' && field(r.reason, '运行说明');
-      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || (r.due != null || failureResult(r.result) || scheduleResult(r.result, r) ? '' : esc(miss('成果'))) : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? outsideLog(r) ? '这一轮不在已读的日志里' : 'Windows 日志没记触发方式' : esc(miss('触发方式')))}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
+      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || (r.due != null || failureResult(r.result) || scheduleResult(r.result, r) ? '' : esc(miss('成果'))) : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? inLog(r) ? 'Windows 日志没记触发方式' : '这一轮的日志没读到' : esc(miss('触发方式')))}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
     }).join('')}</ol>`;
   }
   function checks(body) {

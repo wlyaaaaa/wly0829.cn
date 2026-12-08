@@ -92,13 +92,13 @@
       && archiveDates.every(at => Number.isFinite(archiveBytes.get(at)));
     const quantity = copy?.count == null ? '' : archives != null ? `${count(copy, 'count', n => n.toLocaleString('en-US'))} 个受管文件`
       : `${count(copy, 'count', n => n.toLocaleString('en-US'))} 份${copy.count_basis === 'verified_managed_logical_files' ? '受管逻辑文件' : ''}`;
-    const content = copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : '内容日期'}` : evReady ? '没有记录副本内容日期' : '';
+    const content = copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : '内容日期'}` : evReady && absentReason(copy, 'content_at') !== '不适用' ? '没有记录副本内容日期' : '';
     const completed = !copy?.content_at && usable?.basis === 'backup_completed' ? `备份完成 ${stamp(usable.at)}` : '';
     const listedAt = (summary?.target === key ? summary.checked_at : null) ?? copy?.checked_at;
     const checked = confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} 清单核对` : '';
     const rest = [status, quantity && `${archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${archives} 份归档`, completed].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
     const unverified = [['count', '份数'], ['bytes', '大小'], ['content_at', '内容日期'], ['checked_at', '核对时间']]
-      .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked) && !(k === 'content_at' && evReady) && !(k === 'bytes' && allArchiveSizes)).map(([k, label]) => [k, label, absentReason(copy, k)]);
+      .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked) && !(k === 'content_at' && evReady) && !(k === 'bytes' && allArchiveSizes)).map(([k, label]) => [k, label, absentReason(copy, k)]).filter(([, , reason]) => reason !== '不适用');
     const unknown = unverified.filter(([key, , reason]) => key !== 'count' && !reason).map(([, label]) => label);
     if (!confirmed && !anomaly && !retired) unknown.push(original ? '原件' : '完整性');
     const reasons = unverified.filter(([key, , reason]) => key === 'count' || reason).map(([key, label, reason]) => {

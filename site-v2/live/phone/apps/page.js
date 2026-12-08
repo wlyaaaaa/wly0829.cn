@@ -55,9 +55,9 @@
     // 后台在这一行标了 visitor_labels（应用名换了说法：name=rewritten）的，名字旁挂签；本人版、访客版都挂“对外换了说法”（M930），“访客看不到”只本人版挂
     const mark = (field && !rowMark ? '' : U.visibilityNote(a, viewer, a.hidden_what || '应用名')) || U.visitorLabel(a, ['$', 'name'], '应用名', viewer);
     const label = hidden && rowMark ? '' : field ? U.fieldHtml(name, { name: '应用名', kind: viewer, tag: !mark }) : U.trustText(U.sp(name ?? blank()), viewer);
-    const category = publicCategory(a, viewer, hidden ? '—' : blank());
-    // 不在装机清单、只在用量记录里出现的（后台标 in_inventory: false）：两样时间本来就没有，写“—”并在名字旁标出来，和表下说明对上（M380）。
+    // 不在装机清单、只在用量记录里出现的（后台标 in_inventory: false）：缺类别和时间时本来就没有这项，写“—”并在名字旁标出来，和表下说明对上（M380）。
     const outside = a.in_inventory === false;
+    const category = publicCategory(a, viewer, hidden || outside ? '—' : blank());
     return `<tr><td>${label ? `<b>${label}</b>` : ''}${mark ? ` <span class="phone-mark">${mark}</span>` : ''}${outside ? ' <span class="phone-mark">不在装机清单</span>' : ''}</td>
       ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${data?.items?.some(a => a.usage_seconds != null) ? `<td>${esc(used(a))}</td>` : ''}${column('installed_at') ? `<td>${esc(outside || a.installed_at_missing && !a.installed_at ? '—' : stamp(a.installed_at))}</td>` : ''}${column('updated_at') ? `<td>${esc(outside && !a.updated_at ? '—' : stamp(a.updated_at))}</td>` : ''}</tr>`;
   }
@@ -70,7 +70,7 @@
     const noUsage = hasUsage ? items.filter(a => a.usage_seconds == null).length : 0;
     const since = data?.usage_from ? stamp(data.usage_from) : '';
     const lines = [preset && `装机清单里安装时间是“—”的 ${preset} 个：手机给它们报的是出厂或系统统一写入的默认时间，看不出真正哪天装的。`,
-      outside && `标“不在装机清单”的 ${outside} 个（系统应用或应用分身）只在用量记录里出现。装机清单没有这些应用的安装和更新时间。`,
+      outside && `标“不在装机清单”的 ${outside} 个（系统应用或应用分身）只在用量记录里出现。装机清单没有这些应用的类别、安装和更新时间。`,
       noUsage && `使用时长是“—”的 ${noUsage} 个：${since ? `${since} 起，` : ''}用量没采到，不等于没打开过。`].filter(Boolean);
     return lines.map(line => `<p class="use-note">${esc(line)}</p>`).join('');
   }
