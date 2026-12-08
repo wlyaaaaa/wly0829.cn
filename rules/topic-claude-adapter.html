@@ -21,8 +21,8 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4eae8083ca26402f93030315fc2a0e66c32a7a98787daf5498d342f948ff45a0/%E5%85%AC%E7%94%A8/fonts/ui-7b625624e6eabdb8.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/aa124a9adc05359482f70ad66a66a65b9eca473182523914bd6a26f9bde6e7d3/%E5%85%AC%E7%94%A8/fonts/article-25feece072b62101.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/524cbf3b38684cf8947929c349e2731e7c3ad7ea44292061a33229d1a89bca2d/%E5%85%AC%E7%94%A8/fonts/ui-6bab4a74cc83767e.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f87d43154aff76ff48f9033c0e1c9430687cba36075f4b551943f0d3416d10ca/%E5%85%AC%E7%94%A8/fonts/article-718e59a57e59b61f.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E563" data-rule-page="topic-claude-adapter">
+<main class="rules-page" data-rule-release="E566" data-rule-page="topic-claude-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="claude-适配">Claude 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#身份"><span class="toc-number">01</span><span class="toc-label">身份</span></a></li>
@@ -132,7 +132,7 @@
 <li><strong>浏览器</strong>：只读公开搜索、读取和不操作页面的只读站内搜索直接调用；网页操作、渲染、本地预览和截图默认经包装器派 GPT 走 AppServer，用本人 Chrome，型号和档位按模型清单「操作电脑和浏览器、截图」一行，截图交 Claude 看成品和抽查。具体通道、后台标签页、禁用的 Claude 浏览器、故障退路和 GPT 用不了时的后备先读 <code>browser-control-continuity</code> 技能；这是可由本人当场改的默认。</li>
 <li><strong>要在新会话里验收的</strong>（MCP、技能）：用真正的新桌面会话，运行中的会话仍持旧 MCP。Hook 不用新开：运行中的会话安装后十几秒就换上新钩子（2026-11-07 看图上限实测，根会话和子代理都真触发了），当场真跑就能验。开验收会话或子代理都先想清楚档位并显式设定，不沿用根会话的档位（根会话的档位常比验收要的高；<code>start_session</code> 不传 <code>effort</code>、<code>model</code> 就沿用根会话的）：安装或触发检查按模型清单 <code>routing.scenarios</code> 的「Claude 装没装好的验收清单」一行；日常回答表现验收按通用档位，通常 medium，不开 max。也可以给可复制提示，首行注明型号和档位，让本人新开、选好后粘贴；结果交回或由根回读。MCP 原命令可按同一份 <code>.claude.json</code> 里 <code>mcpServers</code> 的 stdio 项跑原命令作补充，两种证据分开。嵌套 <code>claude -p</code> 没登录、也非新桌面会话，不能代替，不为它登录或转交凭据。</li>
 <li><strong>权限</strong>：用户设置里全局使用 <code>permissions.defaultMode=bypassPermissions</code>，和 Codex 的完全访问对等；不用 auto 模式或 <code>autoMode</code> 条目复制授权。宿主固定拦截的操作（删除盘根或一级目录、<code>Remove-Item</code> 通配、前台长时间 sleep 等）不是停工理由：已确认可直接删除的对象用字面子路径，清理受阻按<a href="topic-engineering-delivery.html#%E4%B8%8B%E8%BD%BD%E4%B8%B4%E6%97%B6%E6%96%87%E4%BB%B6%E5%92%8C%E6%B8%85%E7%90%86">工程与交付</a>办理；长等候用后台任务或 Monitor。</li>
-<li><strong>给本人的回答写在回他那一轮的最后一段。</strong> 本人只看最终输出，不看思考摘要；两次工具调用之间的文字可能被缩成一句摘要，夹在中间的答案会被缩没。被子代理或命令唤醒的那一轮，本人等于没看见；那一轮得出的结论，留到他下一条消息时再说，或写进汇报页。本人在线等时可以先说一句结论，没核实的说成暂定；清理、登记放在写最后一段之前做，最后一段把答案完整再说一遍。本人问了问题、正在纠正你、等你答话时，这一轮只做答这句要的事，答完就结束这一轮（已经在跑的子任务照跑，没做完的下一轮接着做），不在同一轮里接着扩查、改东西；弹出收尾问题框后紧接着写最后一段，不再干别的。他中途发来新消息（会并进正在跑的这一轮），先把手上已有的答案连同对新消息能当场答的写成最后一段发出去，不攒着重写整段。</li>
+<li><strong>给本人的回答写在回他那一轮的最后一段。</strong> 本人只看最终输出，不看思考摘要；两次工具调用之间的文字可能被缩成一句摘要，夹在中间的答案会被缩没。被子代理或命令唤醒的那一轮，本人等于没看见；那一轮得出的结论，留到他下一条消息时再说，或写进汇报页。本人在线等时可以先说一句结论，没核实的说成暂定；清理、登记放在写最后一段之前做，最后一段把答案完整再说一遍。本人问了问题、正在纠正你、等你答话时，这一轮只做答这句要的事，答完就结束这一轮（已经在跑的子任务照跑，没做完的下一轮接着做），不在同一轮里接着扩查、改东西；弹出收尾问题框后紧接着写最后一段，不再干别的。他中途发来新消息（会并进正在跑的这一轮），先把手上已有的答案连同对新消息能当场答的写成最后一段发出去，不攒着重写整段。本人明说主线继续的，上面两种都不就此收尾：先简短答他，接着做已获准、没停下的主线，最后一段再完整答，另一件照《分工与并行施工》“派子代理的原则”分工处理。</li>
 <li>桌面版自带说明里“提交、推送要先问”“收尾的小框里问要不要开工”这类，以约法为准，约法已经交给你的不问；收尾的小框用来问还没弄清的那一点。</li>
 <li>顺带发现的毛病按约法需要本人决定是否另修时，最后一条回复必须写清毛病、影响、估时并问要不要修。适合请本人用卡片选择时，可附新对话提议卡。卡片不能代替最终回复里的问题，本人作出明确肯定选择后才安排修复。</li>
 <li><strong>本人不在时不弹要他点的东西。</strong> 本人说去睡了、出门了，或说只看最终汇报时，不发新对话提议卡片，也不在收尾框里提问：提议卡片会让这个对话在侧栏显示“需要你”，本人会以为任务卡住了。要提的后续事项和问题写进最终汇报；本人睡着、出门也照常进实况、发通知和邮件，同一件事不用反复催。</li>
@@ -171,8 +171,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E563</dd></div>
-        <div><dt>发布</dt><dd>2026-12-07 01:17 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E566</dd></div>
+        <div><dt>发布</dt><dd>2026-12-08 11:18 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -186,7 +186,7 @@
 <li><a href="topic-claude-adapter.html" aria-current="page">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 15,017 字<br>Claude 适配 14,002 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 17,321 字<br>Claude 适配 14,079 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
