@@ -425,7 +425,7 @@
       const d = stats[key];
       if (d?.q === 'warming') return `<div><h2>${label}</h2><p class="row__sub">正在准备</p></div>`;
       // 只因还有几条记录没确认开没开才不全的（下面单写了几条、暂未计入），已确认的对话数照实写，不写“至少”
-      const pendingOnly = d?.unconfirmed_openings > 0 && !String(d?.gap ?? '').includes('只有部分主对话有记录');
+      const pendingOnly = !d?.note && d?.unconfirmed_openings > 0 && !String(d?.gap ?? '').includes('只有部分主对话有记录');
       const sure = m => { if (!pendingOnly || !Array.isArray(m?.partial)) return m; const partial = m.partial.filter(k => k !== 'opened'); return partial.length ? { ...m, partial } : { ...m, q: 'ok', partial, gap: null }; };
       const models = d?.models && modelsOf(key).map(sure);
       const firstGap = models?.[0]?.gap;
@@ -442,7 +442,8 @@
         : `<p class="row__sub">${esc(U.collectionText('各型号', stats))}</p>`;
       const at = d?.window?.to, now = statsVisitorAt || boardOf()?.as_of;
       const old = (holding || U.offline?.() || Date.parse(now) - Date.parse(at) > 120000) && dayClock(at);
-      const notes = [...new Set([old && `${old} 的数`, d?.gap, modelGap].filter(Boolean))].map(gap => `<p><small>${gapHtml(gap)}</small></p>`).join('');
+      const description = [d?.note, d?.gap].filter(Boolean).map(gapHtml).join('；');
+      const notes = [...new Set([old && gapHtml(`${old} 的数`), description, modelGap && gapHtml(modelGap)].filter(Boolean))].map(html => `<p><small>${html}</small></p>`).join('');
       return `<div><h2>${label}</h2><p>${phrases([n(d?.opened, sure(d), 'opened', '对话'), `${n(d?.helpers, d, 'helpers', '帮手')} <small>${n(d?.manual_opened, d, 'manual_opened', '本人对话')}</small>`], 'chat-count-line').replace(/<\/span>$/, `<span class="chat-stat-links" data-links="${key}"></span></span>`)}</p>${notes}${modelList}</div>`;
     }).join('');
     U.html($('chat-counts'), counts);
