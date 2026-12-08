@@ -63,9 +63,9 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
 .route-body.route-body--locked .route-cols { grid-template-columns: minmax(0, 1fr); }
 @media (width > 1100px) {
   /* 横向裁切留给页面，纵向继续沿浏览器视口滚动。 */
-  body.page--route:has(#rec[data-owner]) { overflow-x: clip; }
-  #rec[data-owner] .route-cols { --chat-sticky-top: calc(var(--bar-bottom) + 16px); }
-  #rec[data-owner] #now-box {
+  body.page--route:has(#rec[data-chat-full]) { overflow-x: clip; }
+  #rec[data-chat-full] .route-cols { --chat-sticky-top: calc(var(--bar-bottom) + 16px); }
+  #rec[data-chat-full] #now-box {
     position: sticky;
     top: var(--chat-sticky-top);
     max-height: calc(84dvh - var(--chat-sticky-top));
@@ -74,24 +74,24 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
     overscroll-behavior-y: contain;
     overflow-anchor: none;
   }
-  #rec[data-owner] .route-now__art {
+  #rec[data-chat-full] .route-now__art {
     mask-image: radial-gradient(circle closest-side, #000 62%, transparent 100%);
   }
-  #rec[data-owner] .route-cols:has(> #now-box[hidden]) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
-  #rec[data-owner] .route-mid { grid-column: -3 / -1; grid-row: 1; }
-  #rec[data-owner] #log-box {
+  #rec[data-chat-full] .route-cols:has(> #now-box[hidden]) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  #rec[data-chat-full] .route-mid { grid-column: -3 / -1; grid-row: 1; }
+  #rec[data-chat-full] #log-box {
     grid-column: -2;
     grid-row: 1;
     /* 阴影在栏间空隙里淡完，避免被下方的帮手卡截成一块方底。 */
     box-shadow: 0 1px 0 rgb(255 255 255 / .95) inset, 0 3px 8px -4px rgb(30 60 45 / .18);
   }
-  #rec[data-owner] #think-box { margin-inline-end: var(--chat-log-track); }
-  #rec[data-owner] #helpers-box {
+  #rec[data-chat-full] #think-box { margin-inline-end: var(--chat-log-track); }
+  #rec[data-chat-full] #helpers-box {
     display: block;
     container-type: normal;
     overflow: clip;
   }
-  #rec[data-owner] #helpers-box[data-log-overlap] {
+  #rec[data-chat-full] #helpers-box[data-log-overlap] {
     --crew-edge: calc(100% - var(--chat-log-track));
     --crew-cut: var(--chat-log-cut);
     --crew-radius: min(var(--route-r), calc(var(--crew-cut) / 2));
@@ -105,14 +105,14 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
       line to 100% 100%, line to 0 100%, close);
   }
   /* 右侧浮动留给过程记录。帮手各行在自己的位置自动取可用宽度。 */
-  #rec[data-owner] #helpers-box::before {
+  #rec[data-chat-full] #helpers-box::before {
     content: '';
     float: right;
     width: var(--chat-log-track);
     height: max(0px, calc(var(--chat-log-cut) - 23px));
   }
-  #rec[data-owner] #helpers { display: block; }
-  #rec[data-owner] #helpers > .route-row { container: chat-helper / inline-size; }
+  #rec[data-chat-full] #helpers { display: block; }
+  #rec[data-chat-full] #helpers > .route-row { container: chat-helper / inline-size; }
 }
 .chat-helper-line { display: contents; }
 @container chat-helper (width < 635px) {
@@ -132,16 +132,16 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
     text-align: center;
   }
 }
-:where([data-owner]) #helpers .chat-helper-disclosures {
+:where([data-chat-full]) #helpers .chat-helper-disclosures {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: 12px;
 }
-:where([data-owner]) #helpers .chat-helper-disclosures > details { display: contents; }
-:where([data-owner]) #helpers .chat-helper-disclosures summary { grid-area: 1 / 1; justify-self: start; margin-inline-start: 0; white-space: nowrap; }
-:where([data-owner]) #helpers .chat-helper-disclosures details + details summary { grid-column: 2; }
-:where([data-owner]) #helpers .chat-helper-disclosures details::details-content { grid-area: 2 / 1 / auto / -1; }
-:where([data-owner]) #helpers .chat-helper-disclosures details + details::details-content { grid-row: 3; }
+:where([data-chat-full]) #helpers .chat-helper-disclosures > details { display: contents; }
+:where([data-chat-full]) #helpers .chat-helper-disclosures summary { grid-area: 1 / 1; justify-self: start; margin-inline-start: 0; white-space: nowrap; }
+:where([data-chat-full]) #helpers .chat-helper-disclosures details + details summary { grid-column: 2; }
+:where([data-chat-full]) #helpers .chat-helper-disclosures details::details-content { grid-area: 2 / 1 / auto / -1; }
+:where([data-chat-full]) #helpers .chat-helper-disclosures details + details::details-content { grid-row: 3; }
 @container chat-helper (min-width: 635px) {
   #helpers .chat-helper-line {
     flex: 1 1 200px;
