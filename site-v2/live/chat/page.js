@@ -130,7 +130,7 @@
   // —— 帮手：顶上总数和各状态几个（只数数据里有的）；先列出错、在做的前 5 个，其余“看全部”后按批看 ——
   // 后台给的 unknown 是“只读到开始、没有结束记录”，跟帮手那一行、过程记录同一个说法；后台没给状态的帮手不进任何一格，不写“未知”（M1626）
   const CREW = { done: '做完', running: '在做', failed: '出错', quota_exhausted: '因额度停下', waiting: '等回答', queued: '等着', reconnecting: '在重连', stopped: '已停止', unknown: STATE.ended_unknown };
-  const CREW_FIRST = ['failed', 'quota_exhausted', 'running', 'reconnecting', 'waiting', 'queued'];
+  const CREW_FIRST = ['running', 'reconnecting', 'waiting', 'queued'];   // 其余从新到旧，老的出错不顶在前面（M1981）
   function crewState(h) {
     const kind = U.chatFields.statusKind(h);
     if (kind === 'quota_exhausted' || kind === 'quota_overdue') return 'quota_exhausted';
@@ -191,8 +191,9 @@
   const logMore = key => `<button type="button" class="route-clip__more" data-clip-for="${key}" aria-controls="${key}" hidden>展开</button>`;
   function roundWork(round, open) {
     const helpers = round.helpers.map(V.roundHelper);
-    const summary = round.summary ? `<div>${round.summary}</div>` : '';
-    if (!helpers.length) return [round.knownEmpty ? '这一轮没派帮手。' + summary : summary || esc(detailGap('helpers')), ''];
+    // 没有正式摘要就用这一轮最后一句进展；页上已经摆着的那句不再摆一遍（M1053）
+    const summary = round.summary || round.progress.filter(html => !pageWords.has(flatWords(html))).at(-1) || '';
+    if (!helpers.length) return [summary || (round.knownEmpty ? '这一轮没派帮手。' : esc(detailGap('helpers'))), ''];
     const { counts } = R.tally(helpers, h => h.state || 'unknown', []);
     const results = [...counts].sort(([a], [b]) => Number(b === 'done') - Number(a === 'done'))
       .map(([state, n]) => `${esc(state === 'unknown' ? STATE.ended_unknown : CREW[state] || state)} ${n} 个`);
@@ -206,7 +207,7 @@
       return `<div class="route-round__helper${h.failed ? ' is-failed' : ''}">${[esc(h.model), U.chatFields.helperUnits(name), result].filter(Boolean).join(' · ')}${returned}</div>`;
     });
     const disclosure = `<details class="route-round__helpers" data-fold-anchor${open ? ' open' : ''}><summary class="route-clip__more"><span>展开帮手</span><span>收起</span></summary>${rows.join('')}</details>`;
-    return [`派了 ${helpers.length} 个帮手，${lead}${reasons}${summary}`, disclosure];
+    return [`${summary && `<div>${summary}</div>`}派了 ${helpers.length} 个帮手，${lead}${reasons}`, disclosure];
   }
   function drawLog() {
     const p = turnPager.state(), earlier = p?.before != null || !!p?.gap;

@@ -562,6 +562,9 @@
       const list = seen.find(e => e.resource === 'chats' && !e.query);
       const full = seen.find(e => e.resource === 'home' && !e.query);
       const board = list?.data.board, other = full?.data.chats?.board;
+      // 四栏名单还在读，页顶先不写时刻：页眉摘要常比名单新，先写了它，名单一到就往回倒（M1968）
+      const reading = active.find(e => e.resource === 'chats' && !e.query && e.listeners.size);
+      if (!board?.columns && reading && !reading.failure && !offline()) return null;
       if (other?.columns && readingAt(full) && (!board?.columns || Date.parse(other.as_of) > Date.parse(board.as_of) &&
         Object.keys(board.columns).every(key => !Array.isArray(board.columns[key]?.items) || Array.isArray(other.columns[key]?.items))))
         return full;
@@ -876,7 +879,7 @@
       return { stage: 'loading', emptyHome: compactHome, say: '加载中' };
     }
     const selected = pageReadingEntry(main, active), shownAt = selected && readingAt(selected);
-    const primary = sharedPageReading ? { primaryAt: shownAt, primaryPath: selected?.path } : {};
+    const primary = sharedPageReading ? { primaryAt: shownAt, primaryPath: selected?.path, primaryPending: selected === null } : {};
     return main?.lagging && !(offlinePage && dataAt(main)) ? { stage: 'retrying', say: '加载中', shownAt, ...primary }
       : { stage: 'online', shownAt, ...primary, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
   }
