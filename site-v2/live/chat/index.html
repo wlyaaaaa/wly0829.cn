@@ -115,6 +115,19 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
   #rec[data-owner] #helpers > .route-row { container: chat-helper / inline-size; }
 }
 .chat-helper-line { display: contents; }
+@container chat-helper (width < 635px) {
+  #helpers .chat-helper-meta { white-space: nowrap; }
+  #helpers .chat-helper-disclosures {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  #helpers .chat-helper-disclosures > details { display: contents; }
+  #helpers .chat-helper-disclosures summary { grid-area: 1 / 1; justify-self: start; margin-inline-start: 0; white-space: nowrap; }
+  #helpers .chat-helper-disclosures details + details summary { grid-column: 2; }
+  #helpers .chat-helper-disclosures details::details-content { grid-area: 2 / 1 / auto / -1; }
+  #helpers .chat-helper-disclosures details + details::details-content { grid-row: 3; }
+}
 @container chat-helper (min-width: 635px) {
   #helpers .chat-helper-line {
     flex: 1 1 200px;

@@ -49,7 +49,9 @@
     const h = V.helperRow(d, index);
     if (h.warming) return { key: h.key, cls: 'route-row route-row--empty', html: '<p class="route-row__line">正在准备</p>' };
     const { helperUnits } = U.chatFields, name = helperUnits(h.head);
-    const meta = helperUnits(U.fieldHtml(h.meta, { name: '对话内容', kind: viewer }));
+    const meta = viewer === 'owner'
+      ? h.meta.split(' · ').map((part, i, parts) => `<span class="chat-helper-meta">${helperUnits(esc(part))}${i + 1 < parts.length ? ' ·' : ''}</span>`).join(' ')
+      : helperUnits(U.fieldHtml(h.meta, { name: '对话内容', kind: viewer }));
     // 共用列表按编号就地更新。回包里的文字变了，也保留当时打开的那一项。
     const openDetail = (html, label) => opened.get(h.key)?.has(label) ? html.replace('<details ', '<details open ') : html;
     const disclosures = h.detail || h.more ? `<div class="chat-helper-disclosures">${openDetail(h.detail, '帮手原名')}${openDetail(h.more, '帮手详情')}</div>` : '';
