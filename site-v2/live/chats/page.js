@@ -674,7 +674,7 @@
     working: { name: '在干', about: '按进入这一类的时刻，新的在上' },
     waiting: { name: '等你', about: '要你回答或选一下才能接着做' },
     stopped: { name: '停下了，没归档', get about() { return `没归档就不算做完：接着做，或者归档。“进展待确认”：${unknownRule()}`; } },
-    archived: { name: archivedName, about: '' },
+    archived: { name: archivedName, about: `近 ${ARCHIVED_DAYS} 天` },
   };
   const colName = key => key === 'waiting' && viewer === 'public' ? '等本人' : BOARD[key].name;
   const idleWords = () => `${U.offline?.() ? '断开前' : '现在'}没有对话在等${viewer === 'public' ? '本人' : '你'}回复`;
@@ -706,7 +706,7 @@
     const pieces = [esc(`在干 ${num('working')}${quota}`), waitingN > 0 ? `<b class="chat-head-wait">${esc(waiting)}</b>` : esc(waiting),
       esc(`停下没归档 ${num('stopped')}`), archiveHeading(archivedOf(b))].filter(Boolean).map(x => `<span class="chat-head-piece">${x}</span>`);
     const reading = chatReading(asOf ? `<span class="chat-head-piece">${esc(asOf)}</span>` : '');
-    U.html($('chat-note'), phrases(pieces, 'chat-head-phrases') + (reading ? `<br>${reading}` : ''), false);
+    U.html($('chat-note'), phrases(pieces, 'chat-head-phrases') + reading, false);
     heroRead.done();
   }
   // 三家额度条：每格写“没有额度用完的记录”或“额度用完 · 5 小时额度 · 预计 19:00 恢复 · 卡住 3 场对话、1 个自动任务 ›”，读不到写“没读到”和原因。
