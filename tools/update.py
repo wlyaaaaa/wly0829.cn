@@ -20,6 +20,7 @@ import selected_project
 import update_source_diffs
 
 RUNS = Path("E:/Cache/wly-site-build/refresh-runs")
+SOURCE_REGISTRY = Path("E:/PCConfig/registries/dashboard_sources.json")
 SCHEMA = "wly.selected-site-update.v1"
 FINGERPRINT = re.compile(r"[a-f0-9]{40}")
 REPORT = Path("E:/.agents/skills/report-page/scripts/New-ReportPage.ps1")
@@ -406,6 +407,34 @@ def update_ledger(state, folder, batch):
             state.setdefault("finished_at", now())
 
 
+def record_owner_update(state):
+    fields = ("schema", "run_id", "finished_at", "public_readback")
+    finished = state.get("finished_at")
+    readback = state.get("public_readback")
+    if (state.get("schema") != SCHEMA or not state.get("run_id") or not valid_time(finished)
+            or not isinstance(readback, dict) or not readback or readback.keys() != publishable(state).keys()):
+        raise ValueError("须使用已完成且选定页全部通过公网回读的按需更新批次")
+
+    try:
+        registered = read_json(SOURCE_REGISTRY)["cockpit"]["website_owner_update_receipt_path"]
+    except (OSError, ValueError, KeyError, TypeError):
+        registered = None
+    if not registered:
+        path = Path("E:/Data/PCConfig/LiveProjectRefresh/wly0829.cn/owner-update.json")
+        print(f"读不到 PCConfig 的本人更新回执登记，使用 {path}", file=sys.stderr)
+    else:
+        path = Path(registered)
+    try:
+        previous = read_json(path).get("finished_at")
+    except FileNotFoundError:
+        previous = None
+    if (valid_time(previous) and datetime.fromisoformat(previous.replace("Z", "+00:00"))
+            >= datetime.fromisoformat(finished.replace("Z", "+00:00"))):
+        return False
+    write_json(path, {key: state[key] for key in fields})
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--batch", type=Path)
@@ -421,9 +450,12 @@ def main():
     publish.add_argument("--previous-site-dist", type=Path)
     publish.add_argument("--dry-run", action="store_true")
     commands.add_parser("result").add_argument("--report-generator")
+    commands.add_parser("record-owner-update", help="从已成功回读的原批次补交本人更新回执")
     commands.add_parser("ranges", help="列出项目和技能的取材范围与源头差项").add_argument(
         "--recheck", action="store_true", help="用本轮冻结的源头对照最新正式成功回执")
     args = parser.parse_args()
+    if args.action == "record-owner-update" and not args.batch:
+        parser.error("补交本人更新回执须传原批次 --batch")
     if args.action == "ranges":
         batch = (args.batch or get_active() or RUNS / ("update-" + now()[:10].replace("-", ""))
                  / "update-batch.json").resolve()
@@ -459,6 +491,9 @@ def main():
             print(batch)
             return 0
         state = read_json(batch)
+        if args.action == "record-owner-update":
+            print("已补交本人更新回执" if record_owner_update(state) else "已保留同一时刻或更新的本人更新回执")
+            return 0
         if state["schema"] != SCHEMA or state["repository"] != str(ROOT):
             raise ValueError("更新清单不属于此工作树")
         state["required_reviews"] = REQUIRED_REVIEWS
@@ -466,6 +501,7 @@ def main():
             print(json.dumps(state, ensure_ascii=False, indent=2))
             return 0
         started = time.monotonic()
+        was_finished = state.get("finished_at")
         output = None
         code = 0
         if args.action in ("before", "convert", "renames"):
@@ -501,6 +537,9 @@ def main():
         state["progress"][args.action] = {"time": now(), "seconds": round(time.monotonic() - started, 3),
                                            "status": "failed" if code else "done", "output": output}
         write_json(batch, state)
+        if (not code and not getattr(args, "dry_run", False) and state.get("finished_at")
+                and state.get("public_readback") and (not was_finished or args.action == "result")):
+            record_owner_update(state)
         if args.action in ("publish", "result"):
             report = result(state, folder)
             if args.action == "result" and args.report_generator:
