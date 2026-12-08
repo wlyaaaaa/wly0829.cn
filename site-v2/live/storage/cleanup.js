@@ -16,7 +16,7 @@
   function removalText(run, row = run) {
     const bytes = removalBytes(row);
     if (bytes == null) return '';
-    return emptyRemoval(run, row) ? '没有到期的' : `${removalComplete(run) ? '' : '至少'}腾出 ${K.size(bytes)}`;
+    return emptyRemoval(run, row) ? '没有到期的' : bytes === 0 ? '没腾出空间' : `${removalComplete(run) ? '' : '至少'}腾出 ${K.size(bytes)}`;
   }
   function receiptVolumes(run) {
     const known = Array.isArray(run?.volumes) ? run.volumes : [];
