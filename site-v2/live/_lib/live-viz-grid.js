@@ -3,7 +3,8 @@
   'use strict';
   const U = window.LiveUI, { esc } = U;
   const emptyText = text => U.offline?.() ? '这块没存下来，连上后补上。' : text;
-  const partial = (o, key) => o?.q === 'partial' && (!o.partial || o.partial.includes(key));
+  // 大小自带来源和时刻（size_source）；整条没齐多半是缺份数或日期，没点名大小的不写“至少”（M1928）
+  const partial = (o, key) => o?.q === 'partial' && (o.partial ? o.partial.includes(key) : key !== 'bytes' || !o.size_source);
   const bytes = n => { const power = Math.abs(n) >= 2 ** 30 ? 30 : Math.abs(n) >= 2 ** 20 ? 20 : Math.abs(n) >= 1024 ? 10 : 0, value = n / 2 ** power; return `${Number(value.toFixed(Math.abs(value) < 10 ? 2 : 1))} ${{ 30: 'GB', 20: 'MB', 10: 'KB', 0: 'B' }[power]}`; };
   const count = (o, key, format = String) => { if (o?.[key] == null) return U.offline?.() ? '' : U.collectionText(o?.label || '', o, null, key); const text = key === 'bytes' ? bytes(o[key]) : format(o[key]); return `${(o.lower_bound === true || partial(o, key)) && !/^(至少\s*|不到)/.test(text) ? '至少 ' : ''}${text}`; };
   const gap = o => o?.q === 'partial' && o.gap ? `<small>${esc(o.gap)}</small>` : '';
