@@ -512,7 +512,7 @@
       listWithdrawal = '';
       homeChats = activeChats = baseBoard = fullBoard = fullBoardStatus = null; recentUsable = false; pages.clear(); archivedPages.clear();
       activeIdleSeconds = null;
-      pinRows = []; pinReadings.clear(); quotaReadings.clear(); lastStats = null; lastHours.clear();
+      pinRows = []; quotaReadings.clear(); lastStats = null; lastHours.clear();
       if (homeFullKind !== next) homeFull = null;
       lastAutomation = homeFull?.automation ?? null;
       $('chat-pins').hidden = true; U.html($('chat-pins'), '');
@@ -710,24 +710,23 @@
   // 不写“正常”，不写剩多少（设计第 4 节第 2 条）。
   const SOFT = [['claude', 'Claude'], ['codex', 'Codex'], ['antigravity', 'Antigravity']];
   let pinRows = [], refreshHistory, pinsOffline;
-  const pinReadings = new Map(), quotaReadings = new Map();
+  const quotaReadings = new Map();
   const isPinned = c => pinRows.some(p => p.id === c.id);
+  // 置顶照后台给的画：每家有哪几场看 pinned（空的也照画），那一家几点查实的看 pin_readings；旧回包没有它就看 pin_sources。（M1978）
   function drawPins(b, data, pending = false) {
     const host = $('chat-pins'), pins = columnRows({ items: b?.pinned }).filter(c => c.pinned === true && c.id);
     const gaps = b?.source_gaps || [];
     const refreshing = pending || !data?.refresh_error && (refreshReason(data?.gap) || gaps.some(g => refreshReason(g.reason)));
     const retry = U.againWord;
     const groups = SOFT.map(([id, name]) => {
-      const complete = Array.isArray(b?.pinned) && b.pin_sources?.[id] === true && !U.offline?.();
-      const readAt = data?.window?.to ?? (complete ? b.as_of : null);
+      const known = b?.pin_sources?.[id] === true;
+      const reading = b?.pin_readings?.[id] ?? { at: known ? b.as_of : null, q: known ? 'ok' : 'unknown' };
+      const complete = Array.isArray(b?.pinned) && reading.q === 'ok' && !U.offline?.();
       const delayed = refreshing && !gaps.some(g => (g.source === name || g.source === '对话采集') && !refreshReason(g.reason));
-      const current = pins.filter(c => c.software === id), previous = pinReadings.get(id);
-      const group = complete || current.length ? current : previous?.group || [];
-      const stamp = dayClock((current.length || complete ? readAt : null) ?? previous?.at);
-      if (complete || current.length && stamp) pinReadings.set(id, { group, at: readAt });
+      const group = pins.filter(c => c.software === id), stamp = dayClock(reading.at);
       const note = complete ? (group.length ? '' : '现在没有置顶的对话')
-        : stamp ? `${stamp} 的名单${group.length ? '' : '没有置顶的对话'}` : delayed ? U.waitWord : retry;
-      return { id, name, complete, group, note };
+        : stamp ? `${stamp} ${group.length ? '读到的名单' : '读到时没有置顶的对话'}` : delayed ? U.waitWord : retry;
+      return { id, name, complete, group, note, stamp };
     });
     pinRows = groups.flatMap(g => g.group);
     const short = { quota_exhausted: '额度用完', waiting_owner: viewer === 'public' ? '等本人' : '等你', archived: '做完' };
@@ -743,7 +742,7 @@
       return `<div data-pin-source="${id}"><h3>${name}</h3>${cards.length ? `<ul>${cards.join('')}</ul>` : ''}${note ? `<p>${U.waitCell(note, '置顶名单')}</p>` : ''}</div>`;
     };
     const allRead = groups.every(g => g.complete);
-    const full = pinRows.length || !allRead && groups.some(g => g.complete || pinReadings.has(g.id));
+    const full = pinRows.length || !allRead && groups.some(g => g.complete || g.stamp);
     const whoPinned = viewer === 'public' ? '本人' : '你';
     const note = pinRows.length ? '下面各栏不再重复列这几场'
       : allRead ? `现在没有置顶的对话。${whoPinned}在 Claude、Codex 或 Antigravity 置顶一场，就会出现在这里。`
@@ -1032,7 +1031,7 @@
       listWithdrawal = message;
       activeChats = baseBoard = null; archivedPages.clear();
       activeIdleSeconds = null;
-      pinRows = []; pinReadings.clear(); quotaReadings.clear(); lastStats = null;
+      pinRows = []; quotaReadings.clear(); lastStats = null;
       U.html($('chat-pins'), ''); $('chat-pins').hidden = true;
       if ($('chat-quota')) { U.html($('chat-quota'), ''); $('chat-quota').hidden = true; }
       for (const host of [board.el, stoppedCard?.el, doneCard.el].filter(Boolean)) {
