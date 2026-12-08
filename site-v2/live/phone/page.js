@@ -866,7 +866,9 @@
       policy.reset_on_charge === true ? '充上电' : '',
       policy.reset_above != null ? `回到 ${policy.reset_above}% 以上` : '',
     ].filter(Boolean).join('或');
-    return detail('低电量提醒', `电量降到 ${thresholds} 时各提醒一次，弹在电脑的 ${policy.notification_center}（“${policy.notification_app}”那一组）${reset ? `；${reset}后重新算` : ''}。`);
+    const clauses = [`降到 ${thresholds} 时各提醒一次，`, `弹在 ${policy.notification_center}的“${policy.notification_app}”一组${reset ? '；' : '。'}`];
+    if (reset) clauses.push(`${reset}后重新算。`);
+    return `<div class="phone-battery-alert"><dt>低电量提醒</dt><dd>${clauses.map(text => `<span>${esc(text)}</span>`).join('<wbr>')}</dd></div>`;
   }
   function detailBody(key) {
     const d = phone?.[key];
