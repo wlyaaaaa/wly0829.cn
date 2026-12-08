@@ -1570,7 +1570,7 @@
     at.addEventListener('click', async () => {
       if (busy) return;
       clearResult();
-      const before = Date.parse(readingAt), beforeLabel = readingLabel, manual = !paused, audience = last?.viewer?.kind;
+      const before = Date.parse(readingAt), manual = !paused, audience = last?.viewer?.kind;
       const restoreDisclosures = rememberRefreshDisclosures();
       busy = true;
       at.setAttribute('aria-busy', 'true');
@@ -1611,7 +1611,7 @@
           const newer = (!Number.isFinite(before) || Date.parse(finishedAt) > before) &&
             summary.readings.some(r => r.at === finishedAt && r.path === finishedPath);
           result = summary.missed ? `${summary.missed} 块没读到` : newer ? '有新数' : '数没变';
-          resultLabel = result === '数没变' ? beforeLabel || finishedLabel : finishedLabel;
+          resultLabel = finishedLabel;
           resultTimer = setTimeout(() => { clearResult(); updatePending(); }, 5000);
         }
         updatePending(); // 展开时只用按钮自己的淡入，让图标先让开。
@@ -1658,9 +1658,9 @@
         disconnected = stage ? stage === 'lost' || stage === 'off' : !!state.offline;
         if (disconnected || state.meta?.publicationRevoked || state.meta?.withdrawn) clearResult();
         at.title = disconnected ? '点一下重连' : '点一下重读';
-        const stamp = (state.conn?.primaryAt ?? (Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt))
-          || (state.conn?.homePartial && state.conn.shownAt);
-        if (stamp) readingPath = state.conn?.primaryAt ? state.conn.primaryPath : state.readingPath;
+        const primary = Object.hasOwn(state.conn || {}, 'primaryAt');
+        const stamp = primary ? state.conn.primaryAt : Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt;
+        if (stamp) readingPath = primary ? state.conn.primaryPath : state.readingPath;
         readingAt = stamp || (state.data && !state.meta?.withdrawn && !state.meta?.publicationRevoked ? readingAt : null);
         const atText = readingAt ? `${time(readingAt)} 读到` : '';
         readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;

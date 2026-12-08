@@ -730,7 +730,7 @@
       openReading?.follow?.stop();
       const incomplete = ['partial', 'unknown', 'warming'].includes(d?.q) || d?.counts?.q === 'partial' || d?.partial?.includes('items');
       openReading = { kind, items, incomplete, counts: d?.counts, version: d?.source_rev,
-        hidden: d?.hidden, hiddenCounts: d?.hidden_summary?.counts, cursor: items == null ? null : d.next, at: meta.at, depth: 1, target,
+        hidden: d?.hidden, hiddenCounts: d?.hidden_summary?.counts, cursor: items == null ? null : d.next, at: meta.at, sourceAt: d && sourceAt(d), depth: 1, target,
         meta };
       if (!keep || target <= 1 || openReading.cursor == null) { openRows = openReading; draw(replace); }
       if (items) openReaders.forEach(r => r.done());
@@ -841,7 +841,8 @@
     const waits = (rows || []).filter(it => ['choose', 'do'].includes(it.kind) && !hiddenByWrite(it) && !U.justSaved(it)).map(waitingMs).filter(Number.isFinite);
     const phone = needs.phone;
     const status = U.status({ ...needs, level: needs.header_level ?? needs.level });
-    const listCutoff = page?.items && page.at && Date.parse(page.at) !== Date.parse(sourceAt(needs)) && `名单和统计截至 ${U.date(page.at)} ${U.time(page.at)}`;
+    const listAt = page?.sourceAt;
+    const listCutoff = page?.items && listAt && Date.parse(listAt) !== Date.parse(sourceAt(needs)) && `名单和统计截至 ${U.date(listAt)} ${U.time(listAt)}`;
     const notes = [listCutoff, waits.length ? `最久一件已等 ${duration(Math.max(...waits))}` : '', phone && U.fieldHtml(phone, { kind: viewer }), ...new Set([needs, counts].filter(x => x?.q === 'partial' && x.gap).map(x => U.fieldHtml(x.gap, { kind: viewer }))), status.note];
     const headerNotes = ` · ${normalizeNote(notes.filter(Boolean).join(' · '))} · `;
     const headerAt = sourceAt(needs) ?? sourceAt(d), groups = new Map(), shared = new Map();

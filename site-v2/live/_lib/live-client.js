@@ -492,10 +492,10 @@
   const missedReading = row => row == null || row.read_error === true || row.refresh_error === true ||
     !!row.query_error || ['warming', 'error', 'unavailable'].includes(row.q);
   const metricTime = row => row?.last_success_at ?? row?.sampled_at ?? sourceTime(row);
-  function readingAt({ resource, data: d, source }, fresh = false) {
+  function readingAt({ resource, data: d, source, at }, fresh = false) {
     if (!d || d.q === 'warming') return null;
-    const stamp = (row, at = sourceTime(row)) => fresh && (missedReading(row) || row.stale ||
-      row.state === 'stale' || ['stale', 'unknown'].includes(row.q)) ? null : stampOf(at);
+    const stamp = (row, time = sourceTime(row)) => row?.at_precision === 'date' || /^\d{4}-\d\d-\d\d$/.test(time) ||
+      fresh && (missedReading(row) || row.stale || row.state === 'stale' || ['stale', 'unknown'].includes(row.q)) ? null : stampOf(time);
     if (resource === 'home' && !liveHome) {
       if (liveRoute === '/live/items') return stamp(d.needs);
       if (liveRoute === '/live/chats') return stamp(d.chats, d.chats?.board?.as_of || sourceTime(d.chats));
@@ -517,6 +517,15 @@
     if (resource === 'computer/power' && d.summary) return stamp(d.summary);
     if (resource === 'computer/smooth' && d.summary) return stamp(d.summary, d.summary.activity_at || sourceTime(d.summary));
     if (resource === 'computer/usage') return stamp(d.blocks?.states || d, d.blocks?.states?.window?.to || d.window?.to || sourceTime(d));
+    // 这个专用入口的外层 at 来自已完成的开场文件采样，跟整站发布和回包时间无关。
+    if (resource === 'agents/startup') return stamp(d, sourceTime(d) || at);
+    if (resource === 'backups' && liveRoute === '/live/backup') {
+      const id = new URLSearchParams(location.search).get('id'), set = d.sets?.find(row => row.id === id);
+      if (!set) return null;
+      const copies = ['local', 'g', 'h', 'drive', 'photos'].map(key => set[key]).filter(Boolean);
+      const checked = copy => copy.checked_at || copy.confirmed_at || copy.last_success_at || copy.content_at;
+      return copies.some(copy => stampOf(checked(copy))) ? latestStamp(copies.map(copy => stamp(copy, checked(copy)))) : stamp(set);
+    }
     if (resource === 'phone') {
       const numbers = (d.metrics || []).filter(row => Number.isFinite(row.value));
       const main = numbers.find(row => row.id === 'screen_on') || numbers[0];
@@ -541,7 +550,7 @@
       || (source === 'fixture' && d.as_of));
   }
   // 这些页的名单或读数可以比页眉先到。普通页由画正文的订阅直接提供时刻。
-  const sharedPageReading = ['/live/items', '/live/chats', '/live/projects', '/live/traffic'].includes(liveRoute);
+  const sharedPageReading = ['/live/items', '/live/chats', '/live/projects', '/live/records', '/live/traffic'].includes(liveRoute);
   function pageReadingEntry(main, active) {
     if (!main || !sharedPageReading) return main;
     const seen = active.filter(e => e.listeners.size && !paged(e) && e.data && e.viewer.kind === main.viewer.kind);
@@ -556,12 +565,20 @@
       if (other?.columns && readingAt(full) && (!board?.columns || Date.parse(other.as_of) > Date.parse(board.as_of) &&
         Object.keys(board.columns).every(key => !Array.isArray(board.columns[key]?.items) || Array.isArray(other.columns[key]?.items))))
         return full;
+      const header = main.data?.chats;
+      if (!board?.columns && !header?.board?.columns && Array.isArray(header?.active) &&
+          Date.parse(readingAt(main)) > (Date.parse(list && readingAt(list)) || 0)) return main;
       if (list && readingAt(list) && (board?.columns || !main.data?.chats?.board?.columns)) return list;
     }
     if (liveRoute === '/live/projects') {
       const state = new URLSearchParams(location.search).get('state') === 'frozen' ? 'frozen' : 'active';
       const roster = seen.find(e => e.resource === 'projects' && e.query === 'state=' + state);
       if (roster && readingAt(roster)) return roster;
+    }
+    if (liveRoute === '/live/records') {
+      const section = new URLSearchParams(location.search).get('section') || 'results';
+      if (!['results', 'archives'].includes(section))
+        return seen.find(e => e.resource.endsWith('/records') && new URLSearchParams(e.query).get('section') === section);
     }
     return main;
   }
@@ -831,7 +848,8 @@
       const link = latestConnection();
       const off = hostOffline(link);
       const reading = livePage ? readingAt : dataAt;
-      const at = visibleMain && (livePage ? readingAt(pageReadingEntry(visibleMain, active)) : bannerDataAt(visibleMain));
+      const selected = pageReadingEntry(visibleMain, active);
+      const at = selected && (livePage ? readingAt(selected) : bannerDataAt(selected));
       const shownAt = at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e))));
       const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
       const waiting = [];
