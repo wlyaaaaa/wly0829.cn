@@ -700,7 +700,9 @@
     const blocked = work.filter(c => statusKind(c) === 'quota_exhausted' && isCurrentQuota(c, b)).length;
     const quota = blocked ? `（其中额度用完 ${blocked}）` : '';
     const waitingN = totalOf(cols.waiting), waiting = `${colName('waiting')} ${num('waiting')}`;
-    const time = window.Live.automaticTime(b.as_of), asOf = time ? `截至 ${time}` : '';
+    // 名单还在读时不写摘要的时刻，名单一到会往回倒（M1968）
+    const settled = baseBoard || activeListState?.readFailed || U.offline?.();
+    const time = settled && window.Live.automaticTime(b.as_of), asOf = time ? `截至 ${time}` : '';
     const pieces = [esc(`在干 ${num('working')}${quota}`), waitingN > 0 ? `<b class="chat-head-wait">${esc(waiting)}</b>` : esc(waiting),
       esc(`停下没归档 ${num('stopped')}`), archiveHeading(archivedOf(b))].filter(Boolean).map(x => `<span class="chat-head-piece">${x}</span>`);
     const reading = chatReading(asOf ? `<span class="chat-head-piece">${esc(asOf)}</span>` : '');
