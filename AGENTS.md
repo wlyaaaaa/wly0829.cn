@@ -47,11 +47,6 @@ Its mandatory rules include the [Product boundary](docs/design/panel-content-con
 For layout, navigation, and cockpit interactions, read
 [Layout and interaction](docs/design/layout-and-interaction.md).
 
-## Project-local evidence
-
-- Design briefs and current content principles are tracked in Git.
-  Reproducible comparison screenshots stay in the ignored `docs/design/qa/` directory.
-
 ## 每页的页内说明
 
 `site-v2/` 下每个页面文件夹有一份 `AGENTS.md`（同目录的 `CLAUDE.md` 只有一行 `@AGENTS.md`），写这页已定的、不许做的和还没定的。
