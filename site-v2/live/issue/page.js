@@ -368,8 +368,8 @@
       try {
         const missing = s.meta?.status === 404 ? s.link?.ledger_missing : null;
         const holding = item && at && s.data?.q === 'warming';
-        bar?.set(missing?.text || missing?.prefix ? { ...s, shownAt: s.link.seen }
-          : holding ? { ...s, shownAt: at, meta: { ...s.meta, at } } : s);
+        bar?.set(missing?.text || missing?.prefix ? { ...s, data: null, readingAt: null }
+          : holding ? { ...s, meta: { ...s.meta, at } } : s);
         L.offline(s.offline);
         if (!s.offline && s.meta?.publicationRevoked) { updating(); heroRead.set(s); return; }
         if (s.meta?.status === 403) { item = null; readings.clear(); empty(s.text || '没有权限读这一件'); return; }

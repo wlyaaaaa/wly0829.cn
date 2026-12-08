@@ -250,7 +250,7 @@ window.PAGE_DATA = {
     {
       "id": "project-01",
       "title": "封面",
-      "image": "assets/总览-01-v3.webp",
+      "image": "assets/总览-01-v4.webp",
       "width": 1983,
       "height": 793,
       "detail": [
