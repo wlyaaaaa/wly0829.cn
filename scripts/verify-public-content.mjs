@@ -115,8 +115,8 @@ try { cache = JSON.parse(await readFile(cachePath, "utf8")) || {}; } catch (erro
 // A passed byte scan is reusable only under the same checker and rule sources.
 const policyFiles = files.filter(file => {
   const relative = path.relative(projectRoot, file).replaceAll("\\", "/");
-  return relative.startsWith("sources/rules/") || ["AGENTS.md", "config/assembled-rules-pin.json",
-    "scripts/verify-public-content.mjs", "scripts/prepare-oss-release.py", "scripts/astro_rules.py"].includes(relative);
+  return ["AGENTS.md", "docs/design/panel-content-contract.md", "scripts/site_public_words.py",
+    "scripts/verify-public-content.mjs", "scripts/prepare-oss-release.py"].includes(relative);
 });
 const policyDigest = createHash("sha256");
 for (const file of policyFiles.sort()) policyDigest.update(file).update("\0").update(await readFile(file));

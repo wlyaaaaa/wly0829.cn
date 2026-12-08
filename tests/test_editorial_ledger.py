@@ -15,10 +15,10 @@ class EditorialLedgerTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "site"; self.private = Path(temp.name) / "private"
-        self.put("config/panel-projects.json", {"projects": [{"id": "demo", "source": {"repo": "example/source"},
-                 "ai_refresh": {"content_path": "sources/pages/demo/page.json"}}]})
-        for slug, parent in (("demo", None), ("sibling", "demo"), ("skill-demo", None), ("rule-authorization", None)):
-            self.put(f"sources/pages/{slug}/page.json", {"page": slug, "parent": parent, "url": f"/{slug}/"})
+        self.put("config/legacy-page-routes.json", {
+            "projects": [{"id": "demo", "source": {"repo": "example/source"}, "legacy_page": "demo"}],
+            "pages": {slug: {"parent": parent, "url": f"/{slug}/"} for slug, parent in
+                      (("demo", None), ("sibling", "demo"), ("skill-demo", None), ("rule-authorization", None))}})
         self.store = Ledger(self.root, companion=self.private)
         self.review = {"checked_at": "2026-11-12T03:00:00+08:00", "run_id": "fixture", "evidence": "合成核对"}
 

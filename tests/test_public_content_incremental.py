@@ -35,7 +35,7 @@ class PublicContentIncrementalTests(unittest.TestCase):
                 os.utime(source, ns=(before.st_atime_ns, before.st_mtime_ns))
                 self.assertNotEqual(scan()[0], 0); self.assertEqual(cache.read_bytes(), passed)
                 source.unlink(); self.assertEqual(scan()[0], 0)
-            rule = root / 'sources/rules/AGENTS.md'; rule.parent.mkdir(parents=True); rule.write_text('Rule v2')
+            (root / 'AGENTS.md').write_text('Rule v2')
             self.assertEqual(scan()[1]['scan_mode'], 'full')
             self.assertEqual(scan()[1]['scan_mode'], 'incremental')
             script.write_text(script.read_text() + '\n'); self.assertEqual(scan()[1]['scan_mode'], 'full')

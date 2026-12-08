@@ -292,6 +292,7 @@ python -B -X utf8 tools/update.py --batch $batch result
 
 - **选页。** `pages` 每页用稳定英文编号和 `route`、`title`、`reason`；要转定稿的另填 `project/draft_page/draft_dir`，只改右栏用 `details_only:true`，换图在 `images` 按现行编号填采用文件；新增 `new:true`，留待下次在 `deferred` 写原因。联动页用 `references`，报告附记用 `notes`。要推进页账的用 `checked_sources` 记源仓、提交和北京时间，必要时以 `ledger_page` 对齐历史页号。
 - **逐条核对和细读。** `book_reviews` 放在 `plan.json` 顶层，键是 `project-<ID>`、`skill-<ID>` 或 `website`，每个项目、技能各记一条；`reviewed_sources` 按来源仓记本轮实际核到的完整 `commit`、带时区的 `time`，技能加 `path`（按 `skills/<技能ID>`，插件技能同口径）；细读项目加 `last_deep_read`（北京时间 `YYYY-MM-DD`）。发布、逐页回读成功才落账，晚于回读的核对时间不写。
+- **沿用旧页账号。** 按需更新从 `config/legacy-page-routes.json` 查旧页的地址、父页和所属项目。迁入旧核对记录时，清单也提供旧记录的来源依据。
 - **批次核查。** `init` 登记实况和规则页为必核，`status` 可看 `required_reviews`；其中需发布的变化列入 `pages` 或 `references`。以封存成品差异核连带页，选页外变化先查原因再发；全站扫描也要写本轮 `scan/scan-result.json`，批次发布从这里取结果。
 - **转页。** `before` 留选中旧图，`convert` 只转选中稿和图。须整项目重转时在另一目录生成候选，逐页对照再并入。写页合并后，稿以私有配套为准；转页后又改稿或图，发布会校验输入。先把 `draft_dir`、`images` 对到现在的稿和采用图，先在隔离候选中核模拟转出的网页源与已经确认的当前网页源一字不差，再正式 `convert` 和重建；直接用原写页路径重跑会盖回旧稿旧图。
 - **发布和报告。** `publish` 对当前正式基线；仅做本地预演时可加 `--previous-manifest <成功清单> --previous-site-dist <同版成品>`，旧资源缺字节看预演回执的保留原因。发后 `result` 汇总逐页回读、OSS 回收和前后图，供本轮记录；只在要做看图题时用 `result --report-generator '<本轮实际生成者型号>'` 生成本地草稿（不打开），删到只剩题，按 report-page 的 `-OpenPath` 打开。历史成功批次缺本人更新回执时，可用 `python -B -X utf8 tools/update.py --batch '<原批次文件>' record-owner-update` 补交，无需重新发布。
