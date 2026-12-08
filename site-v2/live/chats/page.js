@@ -237,8 +237,9 @@
     const thoughtFull = locked ? '' : chatCell(c.thinking, '思考摘要', c, 0, true);
     const thoughtShort = recorded ? '' : thoughtFull;
     const thought = thoughtFull ? `<div class="chat-think row__sub"${thoughtShort !== thoughtFull ? ' data-cut' : ''}>` +
-      `<span class="chat-think__preview">思考摘要${thoughtShort ? `<span class="chat-think__excerpt">：${thoughtShort}</span>` : ''}</span>` +
+      '<span class="chat-think__label">思考摘要</span>' +
       '<button class="more chat-think__toggle" type="button" aria-expanded="false"><span class="chat-think__open">展开摘要</span><span class="chat-think__shut">收起摘要</span> <span class="more__chev" aria-hidden="true">›</span></button>' +
+      (thoughtShort ? `<span class="chat-think__preview">：${thoughtShort}</span>` : '') +
       `<p class="chat-think__full">${thoughtFull}</p></div>` : '';
     // 帮手：在做和出错的先画前 5 个，其余等点按钮才画。
     const busy = h => h.private_count || ['running', 'failed'].includes(h.state) || ['running', 'reconnecting', 'queued', 'quota_exhausted', 'login_failed', 'failed'].includes(h.status_kind);
@@ -268,7 +269,7 @@
     const lockedMeta = [stage && esc(stage), project && `所属项目 ${U.visitorPrivateText(project, viewer, '所属项目的名称') || esc(project)}`].filter(Boolean).join(' · ');
     const meta = lockedMeta ? `<p class="row__sub">${lockedMeta}</p>` : '';
     const reason = column ? statusReason(c) : '';
-    return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html: `${column ? whenCell(c) : lamp(c)}<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p>${detailAction}<div class="row__acts">${rowActions}</div><div class="row__text">${lockLine}${completed ? [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('') : context && `<p class="row__sub chat-context">${context}</p>`}${reason}${meta}${steps}${latest}${thought}${locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || ''}${completed && timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${helperHtml}</div>` };
+    return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html: `${column ? whenCell(c) : lamp(c)}<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p><div class="row__acts">${rowActions}${detailAction}</div><div class="row__text">${lockLine}${completed ? [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('') : context && `<p class="row__sub chat-context">${context}</p>`}${reason}${meta}${steps}${latest}${thought}${locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || ''}${completed && timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${helperHtml}</div>` };
   }
   const stamp = at => `${U.date(at)} ${U.time(at)}`.trim();
   function readAt(at) {
@@ -277,8 +278,41 @@
     return `截至 ${[(!time || day !== U.date(Date.now())) && day, time].filter(Boolean).join(' ')}`;
   }
   let readingMerged = false;   // “同时在干”图头读数并进了图下那一句（见 drawReading）
-  const chartHost = $('chat-concurrent');
+  const chartHost = $('chat-concurrent'), gapHost = $('chat-concurrent-gaps'), gapSummary = $('chat-gap-summary');
+  const gapList = window.LiveViz.rank($('chat-gap-list'), { bar: false, top: false, show: 5, batch: 5, more: n => `展开（还有 ${n} 段）` });
+  const MAX_GAP_BREAK_SECONDS = 180;
+  let lastGapNotes = '';
+  function gapDuration(seconds) {
+    const hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60), rest = seconds % 60;
+    return [hours && `${hours} 小时`, minutes && `${minutes} 分钟`, rest && `${rest} 秒`].filter(Boolean).join(' ');
+  }
+  function drawGapNotes(intervals) {
+    const signature = JSON.stringify(intervals);
+    if (signature === lastGapNotes) return;
+    lastGapNotes = signature;
+    gapHost.hidden = !intervals.length;
+    if (!intervals.length) { gapList.close(); return; }
+    const groups = [];
+    for (const [from, to, reason] of [...intervals].sort((a, b) => a[0] - b[0])) {
+      const last = groups.at(-1);
+      if (last && from - last.to <= MAX_GAP_BREAK_SECONDS) {
+        last.seconds += Math.max(0, to - Math.max(from, last.to));
+        last.to = Math.max(last.to, to);
+        last.reasons.add(reason);
+      } else {
+        groups.push({ from, to, seconds: to - from, reasons: new Set([reason]) });
+      }
+    }
+    gapSummary.textContent = `缺记录 ${groups.length} 段 · 合计 ${gapDuration(groups.reduce((sum, g) => sum + g.seconds, 0))}`;
+    const time = t => `${U.date(t * 1000)} ${clockWithSeconds.format(t * 1000)}`;
+    const reasonWords = reason => reason.replace(/^这段/, '').replace('没有可用的对话执行采样', '没有可用的对话执行记录')
+      .replace(/，算不出并发总数$/, '');
+    gapList.set(groups.map(({ from, to, seconds, reasons }) => ({
+      key: String(from), name: `${time(from)}–${time(to)} · 缺 ${gapDuration(seconds)} · ${[...new Set([...reasons].map(reasonWords))].join('；')}`, text: ''
+    })));
+  }
   const concurrent = window.LiveChart.create(chartHost, { small: true, unit: '个', bridge: 0, insetEdgeDots: true, lines: [{ id: 'working', label: '同时在干', hue: 'teal' }],
+    onGapNotes: drawGapNotes,
     onRead([reading], pointedAt) {
       const cell = chartHost.querySelector('.chart__val b');
       if (!cell || !reading) return;
