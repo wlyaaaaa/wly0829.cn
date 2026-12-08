@@ -2,6 +2,19 @@
 (() => {
   'use strict';
   const U = window.LiveUI, e = U.esc, finite = Number.isFinite;
+  function recordCountUnit(project, section, total) {
+    if (!section || !finite(total)) return '项';
+    const metrics = project?.sections?.flatMap(s => s.metrics || []) || [];
+    const matching = metrics.filter(m => m.section === section);
+    if (matching.length !== 1) return '项';
+    return metricCountUnit(matching[0], total);
+  }
+  function metricCountUnit(m, total) {
+    // 旧日志按操作种类列行；上课按场次列行，同一天可以有多场。
+    if (['legacy_ops', 'class_days'].includes(m.id) || !/^(?:项|个(?:文件)?|件|条|份|张|处|次|套|组|类|天|日)$/.test(m.unit)) return '项';
+    const value = m.value?.partial ?? m.value;
+    return m.count === total && (value == null || value === total) ? m.unit : '项';
+  }
   let mainRead;
   const setMainRead = state => { mainRead = state; };
   const offline = state => state?.offline || state?.hostOff || U.offline?.();
@@ -193,7 +206,7 @@
     html(block.viz, card.html + (card.chart ? '<div style="overflow-x:auto"><div data-addition-chart style="min-width:0px"></div></div>' : '') + (card.after || ''));
     if (card.chart) bars(block.viz.querySelector('[data-addition-chart]'), options).set(card.chart);
   }
-  window.ProjectAdditions = { missing, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
+  window.ProjectAdditions = { recordCountUnit, metricCountUnit, missing, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
     cards: (id, proj, viewer, source, stamp) => [batchProgress(source.batches, id, stamp), id === 'agents' && weekly(source.weekly), id === 'career-development' && showcase(proj.showcase), id === 'agents' && agentsMoved(source.corrections, (proj.sections || []).flatMap(s => s.metrics || []), viewer, stamp, source.correctionsRead), id === 'wly0829.cn' && external(source.external, stamp), id === 'pcconfig' && software(source.software, stamp)].filter(Boolean),
   };
 })();

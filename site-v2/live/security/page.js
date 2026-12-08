@@ -429,7 +429,7 @@
         const screenLine = ({ info, row }) => {
           if (!info || row) return '';
           const last = info.last && [U.fieldText(info.last.conclusion ?? info.last.text).trim().replace(/[。.]$/, ''), day(info.last.at)];
-          const fields = [info.programs != null && `${info.programs} 个程序没签名或路径不常见，多是开发工具、游戏、网盘这类`,
+          const fields = [info.programs != null && `${info.programs} 个程序没签名或路径不常见，多是开发工具、桌面小工具和网络工具这类`,
             info.strong != null && `疑似冒充系统文件 ${info.strong} 个`, day(info.at) && `${day(info.at)} 读到`,
             last?.[0] && `上次 AI 核过：${last[0]}${last[1] ? `（${last[1]}）` : ''}`].filter(Boolean);
           const note = fields.length ? `<small class="security-review-detail">${clueSegs(fields.join('；'), /([，；])/g)}</small>` : '';
