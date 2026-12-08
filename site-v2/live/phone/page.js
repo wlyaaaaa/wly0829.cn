@@ -202,11 +202,13 @@
   const keepNo = html => typeof html === 'string' ? html.replace(/没(?=[\u4e00-\u9fff])/g, '没\u2060') : html;
   function helperText(helper) {
     const live = helper.text || (helper.state === 'online' ? '在跑' : helper.state === 'offline' ? '没在跑' : unread());
-    if (!pcOffline() || !['MacroDroid', 'TailSocks'].includes(helper.name)) return live;
+    // 手机连不上时看到的是断开前那一次，跟电脑断线一样写几点看到的（M1841）
+    const away = !pcOffline() && phone?.state === 'offline';
+    if (!pcOffline() && !away || !['MacroDroid', 'TailSocks'].includes(helper.name)) return live;
     const archive = helper.archive_status;
     const state = { online: '在跑', offline: '没在跑', frozen: '进程被冻结' }[archive?.state ?? (live === '进程已冻结' ? 'frozen' : helper.state)];
-    const at = U.archiveStamp(archive ? archive.at : helper.checked_at || helper.source_at || helper.at);
-    if (!state) return missing;
+    const at = U.archiveStamp(archive ? archive.at : helper.checked_at || helper.source_at || helper.at || away && (phone.collect?.collector?.status_read_at || phone.last_online));
+    if (!state) return away ? live : missing;
     // 后台没给它单独的时刻时不另写“没记下几点”：页顶横幅已经写了这是几点的数据
     return at ? `${at} 时${state}` : `最后一次看是${state}`;
   }
@@ -1168,6 +1170,8 @@
       (text, lead, time) => U.time(at) === time ? `${lead.trimEnd()} ${U.date(at)} ${time}` : text);
   }
   function phoneStatusNote(d, dated) {
+    // 手机连不上（电脑是好的）：大字写了从几点起，下面写了最后连上的时刻，不再一组组列哪些读数没刷新（M1841）
+    if (d?.state === 'offline' && !pcOffline()) return [d.attention_count > 0 && `${esc(d.attention_count)} 项要处理`, d.ai_fixing_count > 0 && U.nowrap(`AI 在修 ${d.ai_fixing_count} 件`)].filter(Boolean).join(' · ');
     const missingNames = d?.partial?.length ? missingReadingNames(d.metrics, d.missing_readings) : {};
     const gray = (d?.groups || []).filter(g => ['gray', 'off'].includes(g.level)).map(g => {
       const name = names[g.key] || g.label || g.name;
