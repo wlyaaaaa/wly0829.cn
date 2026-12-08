@@ -14,7 +14,7 @@
   const GROUPS = [['own', '我们管的'], ['windows', 'Windows 自带'], ['other', '其他软件']];
   const SOURCES = { scheduled_task: '计划任务', registry_run: '注册表', registry_run_once: '注册表（只跑一次）', startup_folder: '启动文件夹',
     packaged_app: '应用自己的开机设置', service: '服务', driver: '驱动' };
-  const TRIGGERS = { boot: '开机时', logon: '登录时', boot_logon: '开机和登录时' };
+  const TRIGGERS = { boot: '登录前启动', logon: '登录后启动', boot_logon: '登录前后都启动' };
   // 长的来源名折行时只在这里折（“应用自己的 / 开机设置”），不把“置”一个字甩到下一行
   const SOURCE_BREAK = { packaged_app: ['应用自己的', '开机设置'], registry_run_once: ['注册表', '（只跑一次）'] };
   // 读取状态只用四种说法（加载中、正在重试、待补读数、有上次的数照常显示并标几点），见 ../project/AGENTS.md「不许做」
@@ -39,7 +39,7 @@
   const byName = (a, b) => rank(a) - rank(b) || (nameKey(a) < nameKey(b) ? -1 : nameKey(a) > nameKey(b) ? 1 : 0);
 
   // —— 一行：软件、从哪自启、设了自启、这次开机 ——
-  // 不许拆开的一小段（“开机和登录时”“（启用）”、时刻、“起来了”这类）：窄了折行只在这些段之间折，不甩一个字到下一行
+  // 不许拆开的一小段（“登录前后都启动”“（启用）”、时刻、“起来了”这类）：窄了折行只在这些段之间折，不甩一个字到下一行
   const keep = text => `<span class="su-keep">${esc(text)}</span>`;
   function from(r) {
     const list = sourcesOf(r), mixed = new Set(list.map(s => s.enabled)).size > 1, seen = new Set();
@@ -306,7 +306,7 @@
     const more = left ? `<div class="su-foot"><button class="more su-pill" type="button" data-more-changes${busy ? ' disabled aria-busy="true"' : ''}>${busy ? U.busyHtml() : pill(pending && groupFailed.changes ? '重试下一页' : left > 25 ? `再看 25 条（还有 ${left} 条）` : `再看剩下 ${left} 条`)}</button></div>` : '';
     const sub = `<p class="su-sub">${valid(started) ? `从 ${esc(stamp(started))} 起记 · ` : ''}只记新加、删掉、启用、停用，时刻是发现的时候。</p>`;
     U.html(box, sub + (items.length ? `<div class="su-changes">${rows}${left ? '' : start}</div>${more}`
-      : `<div class="su-changes">${start}</div>${say(valid(started) ? '开始记以后还没发现变化。' : d.total === 0 && !d.next && d.q !== 'unknown' ? '没有变化记录。' : s ? missing('changes') : WAIT)}`));
+      : `<div class="su-changes">${start}</div>${say(valid(started) ? '开始记以后还没发现变化。' : d.total === 0 && !d.next && d.q !== 'unknown' ? '没有变化记录。' : missing('changes'))}`));
   }
   $('changes-box').addEventListener('click', e => {
     if (!e.target.closest('[data-more-changes]')) return;
@@ -358,7 +358,6 @@
         delete groupFailed[key];
       } else data[key] = packet;
       paint();
-      if (key === 'summary') readNear('changes', $('changes'));
       if (key === 'summary') { for (const [k] of GROUPS) if (groupEls[k]) fill(k); }
       else fill(key);
     },
@@ -368,12 +367,12 @@
         bar?.set(s); L.offline(s.offline);
         U.list($('notices'), s.offline ? [{ key: 'offline', cls: 'notice glass', html: `<span class="lamp" aria-hidden="true"></span><span>${esc(sp(s.text))}</span>` }] : []);
         paint();
-        if (['none', 'gone'].includes(s.phase)) readNear('changes', $('changes'));
       } else if (s.offline) paint();
       else if (key === 'changes') { paintChanges(); fill(key); U.blockNote($('changes-body'), s); }
       else { paintList(key); fill(key); }
     },
   });
   watch('summary');
+  readNear('changes', $('changes'));
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

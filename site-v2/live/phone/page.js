@@ -786,7 +786,7 @@
   function details(key) {
     if (key === 'network') return networkDetails();
     if (key === 'usage' && idleToday()) return '';
-    const notes = groupMetrics(key).filter(m => m.note && !noNetworkCoverage(m.id)), all = Object.keys(names).flatMap(groupMetrics);
+    const notes = groupMetrics(key).filter(m => m.note && !(key === 'usage' && m.lower_bound) && !noNetworkCoverage(m.id)), all = Object.keys(names).flatMap(groupMetrics);
     const body = detailBody(key) + (notes.length ? `<dl class="phone-details">${notes.map(m =>
       `<div><dt>${fh(metricLabel(m, key), names[key], 'label')}</dt><dd>${readHtml(m.id, metricLabel(m, key))}${all.find(x => x.note === m.note) === m ? `<small class="phone-reading-note">${fh(m.note && typeof m.note === 'object' ? m.note : humanText(m.note), `${metricLabel(m, key)}说明`)}</small>` : ''}</dd></div>`).join('')}</dl>` : '');
     return key === 'usage' ? `<div class="phone-unlock">${body}</div>` : body;
@@ -840,7 +840,7 @@
     return `<div class="phone-net-summary"><div>${heading('今天 0 点起', todayNote)}<dl>${todayRows}</dl>
       ${heading('SIM 卡')}<dl>${simRows}</dl></div>
       <div>${heading('流量', trafficNote)}${hasTraffic ? `<dl>${trafficRows}</dl>
-        ${traffic.state === 'partial' ? '<p class="phone-net-note">流量只算手机里还留着的记录，所以写“至少”。</p>' : ''}`
+        ${traffic.note || traffic.state === 'partial' ? '<p class="phone-net-note">流量只算手机里还留着的记录，所以写“至少”。</p>' : ''}`
       : paragraph(hiddenTraffic || (!done || traffic?.state === 'computing' ? U.waitWord : pendingRead(phoneRead, traffic?.gap)))}</div></div>`;
   }
   function phoneAutomatic(id, previous) {
@@ -858,6 +858,17 @@
       return `<p class="use-note">短信备份：${[received && previous?.text && fh(previous.text, '短信备份写入'), esc(extra)].filter(Boolean).join(' · ')}</p>`;
     }
     return `<div><dt>采集保活（定时叫醒采集）</dt><dd>${esc(result.text)}${result.detail ? `<small class="phone-reading-note">${esc(result.detail)}</small>` : ''}</dd></div>`;
+  }
+  function batteryAlertDetail(policy) {
+    if (!policy) return '';
+    const thresholds = policy.thresholds.map(level => `${level}%`).join('、');
+    const reset = [
+      policy.reset_on_charge === true ? '充上电' : '',
+      policy.reset_above != null ? `回到 ${policy.reset_above}% 以上` : '',
+    ].filter(Boolean).join('或');
+    const clauses = [`降到 ${thresholds} 时各提醒一次，`, `弹在 ${policy.notification_center}的“${policy.notification_app}”一组${reset ? '；' : '。'}`];
+    if (reset) clauses.push(`${reset}后重新算。`);
+    return `<div class="phone-battery-alert"><dt>低电量提醒</dt><dd>${clauses.map(text => `<span>${esc(text)}</span>`).join('<wbr>')}</dd></div>`;
   }
   function detailBody(key) {
     const d = phone?.[key];
@@ -889,7 +900,8 @@
     if (key === 'battery') return `<dl class="phone-details">
       ${d?.last_full ? detail(d.last_full_basis === 'first_sample' ? '本轮首次采到满电' : '最近读到满电', stampValue(d.last_full)) : ''}
       ${['battery_cycles', 'battery_health'].filter(id => val(id) != null).map(id =>
-        detail(id === 'battery_cycles' ? '循环次数' : '电池健康', readValue(id))).join('')}</dl>`;
+        detail(id === 'battery_cycles' ? '循环次数' : '电池健康', readValue(id))).join('')}
+      ${batteryAlertDetail(d?.alert_policy)}</dl>`;
     if (key === 'storage') return `<dl class="phone-details">
       <div><dt>内存</dt><dd>${[!pcOffline() || val('memory_used') != null ? `已用 ${readHtml('memory_used', '内存已用')}` : '', !pcOffline() || val('memory_total') != null ? `共 ${readHtml('memory_total', '内存总量')}` : ''].filter(Boolean).join(' · ')}${memoryMeter()}</dd></div></dl>
       ${d?.growth_text ? paragraph(d.growth_text) : ''}
@@ -1085,7 +1097,9 @@
       const missingNames = g?.partial?.length ? { ...missingReadingNames(phone?.metrics, g.missing_readings), ...g.missingNames } : g?.missingNames;
       const compact = key === 'battery' || key === 'storage', status = compact && g ? U.status(g, { missingNames }).note || '' : '';
       const inStatus = value => { const html = value && status && U.fieldHtml(value, { name: '状态说明' }); return html && status.includes(html); };
-      const reason = inStatus(g?.reason) ? '' : g?.reason, summary = line(key);
+      const reason = inStatus(g?.reason) ? '' : g?.reason;
+      const scope = key === 'usage' && groupMetrics(key).find(m => m.lower_bound && m.note)?.note;
+      const summary = !reason && scope || line(key);
       // 卡头已单独标出充电状态的采时；同一笔电池读数的截至不再重复写。
       if (key === 'battery' && b?.text && val('charging') != null && seconds(chargingAt()) === seconds(block.source_at ?? block.at)) {
         const cutoff = `截至 ${stamp(chargingAt())}`;
@@ -1121,7 +1135,7 @@
         (pcOffline() && statusShowsReason && U.isCutoffNote(b?.text) || key === 'usage' && (U.isCutoffNote(b?.text) || /^上次记录\s+\d/.test(b?.text || '')));
       const networkHead = key === 'network' && (val('net_kind') != null || networkPrivate(metric('net_kind')));
       const blockText = networkHead ? '' : sameReading ? key === 'usage' ? unique(b?.reason) : '' : unique(sourceBlock !== raw && b?.reason ? b.reason : b?.text);
-      const gaps = networkHead ? [] : partial.map(o => o.gap).filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
+      const gaps = networkHead ? [] : [scope, ...partial.map(o => o.gap)].filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
       return { ...g, key, name, pic: groupPics[key], palette: palettes[i], missingNames, reason: compact && typeof reason === 'string' && reason && !marked(reason) ? [...new Set([lineText, humanText(reason)].filter(Boolean))].join(' · ') : reason,
         line: lineText, wait: !done || b?.wait || !chartDone.has(key),
         empty: partial.length ? false : b?.empty, blocks: [...(blockText ? [{ key: names[key], ...b, text: blockText }] : []), ...gaps.map(text => ({ key: names[key], state: 'partial', text }))], figures: figs, build: buildChapter };

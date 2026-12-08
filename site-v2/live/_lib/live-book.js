@@ -40,7 +40,7 @@
     time: '<svg class="book-ico book-ico--time" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.4V12l3.2 2"/></svg>',
     search: '<svg class="book-ico book-ico--search" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.6" cy="10.6" r="6.4"/><path d="m15.4 15.4 4.6 4.6"/></svg>',
     next: '<svg class="book-ico book-ico--next" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>',
-    down: '<svg class="book-ico book-ico--down" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg>',
+    down: (chevron = '') => `<svg class="book-ico book-ico--down${chevron}" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg>`,
     check: '<svg class="book-ico book-ico--group" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="m8.2 12.3 2.6 2.6 5-5.4"/></svg>',
     cross: '<svg class="book-ico book-ico--group" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="m9.2 9.2 5.6 5.6m0-5.6-5.6 5.6"/></svg>',
     minus: '<svg class="book-ico book-ico--group" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M8.4 12h7.2"/></svg>',
@@ -87,7 +87,7 @@
     const cls = ['book-row', m && `is-${m.pick}`, m && `is-${m.pick}-${m.place}`, r.attention && 'is-attention', (r.detail || r.expand) && 'has-detail', open && 'is-open'].filter(Boolean).join(' ');
     const cells = o.columns.map((c, i) => {
       const v = r.cells?.[i] ?? '';
-      if (i === 0) return `<td class="book-name"><span class="book-name__in"><span class="book-mark">${icon}</span><span class="book-name__text">${v}</span>${r.detail || r.expand ? `<button class="book-open" type="button" aria-expanded="${open}" aria-label="展开说明" data-book-open>${ICON.down}</button>` : ''}</span></td>`;
+      if (i === 0) return `<td class="book-name"><span class="book-name__in"><span class="book-mark">${icon}</span><span class="book-name__text">${v}</span>${r.detail || r.expand ? `<button class="more book-open" type="button" aria-expanded="${open}" aria-label="展开说明" data-book-open>${ICON.down(' more__chev')}</button>` : ''}</span></td>`;
       if (c.bar) {
         const w = blank(r.bar) || !o.max ? 0 : Math.max(0, Math.min(100, r.bar / o.max * 100));
         return `<td class="book-bar">${blank(r.bar) ? '' : `<span class="book-bar__track"><i class="book-bar__fill${w > 0 ? '' : ' is-zero'}" style="--w:${w.toFixed(2)}%"></i></span>`}</td><td class="book-num">${v}</td>`;
@@ -95,7 +95,7 @@
       return `<td class="book-cell book-cell--${esc(c.id || i)}">${v}</td>`;
     }).join('');
     return `<tr class="${cls}" data-key="${esc(r.key)}" style="--i:${n}"><td class="book-no">${String(n).padStart(2, '0')}</td>${cells}</tr>` +
-      (r.detail ? `<tr class="book-detail" data-detail="${esc(r.key)}"${open ? '' : ' hidden'}><td></td><td colspan="${o.span - 1}"><div class="book-detail__in">${r.detail}</div></td></tr>` : '');
+      (r.detail ? `<tr class="book-detail" aria-hidden="${!open}"><td></td><td colspan="${o.span - 1}"><div class="fold${open ? ' is-open' : ''}"${open ? '' : ' inert'}><div><div class="book-detail__in">${r.detail}</div></div></div></td></tr>` : '');
   }
 
   // 摆出来的那几行 → 两页（或一整页）的 HTML。rows 是已经搜过、排过、截到这一批的行；有 groups 时按组摆
@@ -135,11 +135,11 @@
   function skeleton(o) {
     return (o.tools === false ? '<div class="book-tools" hidden>' : `<div class="book-tools${o.picks.length ? ' has-picks' : ''}">`) +
       `<label class="book-search">${ICON.search}<input type="search" placeholder="搜索${esc(o.name)}…" aria-label="搜索${esc(o.name)}" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>` +
-      (o.sorts.length > 1 ? `<label class="book-sort"><span class="book-sort__k">排序：</span><span class="book-sort__box"><select aria-label="排序">${o.sorts.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('')}</select>${ICON.down}</span></label>` : '') +
+      (o.sorts.length > 1 ? `<label class="book-sort"><span class="book-sort__k">排序：</span><span class="book-sort__box"><select aria-label="排序">${o.sorts.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('')}</select>${ICON.down()}</span></label>` : '') +
       (o.picks.length ? `<div class="book-picks" style="--picks:${o.picks.length}"></div>` : '') +
       `</div><div class="book is-lit ${o.spread ? 'book--spread' : 'book--sheet'}${o.frame === 'plain' ? ' book--plain' : ' glass book--glass'}${o.groups ? ' book--groups' : ''}">` +
       `<div class="book__top"></div><div class="book__pages"></div><p class="book__caption" hidden></p>` +
-      `<div class="book-foot" hidden><button class="book-more" type="button" data-mo-press><span class="book-more__t">再看 20 条</span>${ICON.down}</button></div>` +
+      `<div class="book-foot" hidden><button class="book-more" type="button" data-mo-press><span class="book-more__t">再看 20 条</span>${ICON.down()}</button></div>` +
       '<p class="book-found" role="status"></p></div>';
   }
 
@@ -228,12 +228,17 @@
       if (!own && (e.target.closest('a, button, input, select, textarea, label, summary') || String(getSelection?.() || ''))) return;
       const tr = e.target.closest('tr.book-row.has-detail'), btn = tr?.querySelector('[data-book-open]');
       if (!tr || !btn) return;
-      const key = tr.dataset.key, detail = [...el.pages.querySelectorAll('tr[data-detail]')].find(d => d.dataset.detail === key);
+      const key = tr.dataset.key, detail = tr.nextElementSibling;
       const open = !state.open.has(key);
       if (open) state.open.add(key); else state.open.delete(key);
       btn.setAttribute('aria-expanded', String(open));
       tr.classList.toggle('is-open', open);
-      if (detail) detail.hidden = !open;
+      if (detail?.classList.contains('book-detail')) {
+        const panel = detail.querySelector('.fold');
+        panel.classList.toggle('is-open', open);
+        panel.inert = !open;
+        detail.setAttribute('aria-hidden', String(!open));
+      }
       if (open && e.isTrusted) window.Live?.markOpened?.('card/records/book-row');
     });
     el.picks?.addEventListener('click', e => {
