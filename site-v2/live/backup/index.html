@@ -21,10 +21,8 @@ html[data-live-viewer="public"] .page--backup #topbar[data-fit="zoom"] .brand { 
 .page--backup .dossier__side .fe-l3b-table { table-layout: fixed; }
 .page--backup .dossier__side .backup-path { max-width: 100%; }
 .page--backup .dossier__side #files .fe-l3b-table th:first-child { width: 40%; }
-.page--backup #files-section .backup-target { display: inline-flex; align-items: center; margin: 2px 0 0; }
 .page--backup :is(#points-result, #coverage) { margin: 0 0 8px; color: var(--ink); }
 .page--backup .dossier__side :is(.fe-l3b-note, .fe-l3b-point-note) { overflow-wrap: anywhere; }
-.page--backup #files-target-label:not([hidden]) + #files-more { margin-left: 8px; }
 .page--backup .backup-phrase { white-space: nowrap; }
 .page--backup .backup-time { white-space: nowrap; }
 .page--backup .backup-evidence-label { white-space: nowrap; }
@@ -114,7 +112,6 @@ html[data-live-viewer="public"] .page--backup #topbar[data-fit="zoom"] .brand { 
         <span class="dossier-card__tint" aria-hidden="true"></span>
         <h2 class="dossier-card__title"><span class="dossier-icon" data-icon="wait" aria-hidden="true"></span><span class="rec-part">在等与没传成的</span></h2>
         <p class="fe-l3b-note" id="coverage" hidden></p>
-        <label class="backup-target" id="files-target-label" hidden>去处 <select id="files-target" data-needs-pc><option value="drive">Drive</option><option value="photos">照片云</option></select></label>
         <button class="more fe-l3b-more" type="button" id="files-more" aria-controls="files-fold">看逐项明细 ›</button>
         <span class="fog__note" id="files-status" role="status"></span>
         <div class="fold" id="files-fold"><div id="files"></div></div>

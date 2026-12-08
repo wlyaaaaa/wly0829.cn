@@ -7,7 +7,7 @@
   const bytes = n => { const power = Math.abs(n) >= 2 ** 30 ? 30 : Math.abs(n) >= 2 ** 20 ? 20 : Math.abs(n) >= 1024 ? 10 : 0, value = n / 2 ** power; return `${Number(value.toFixed(Math.abs(value) < 10 ? 2 : 1))} ${{ 30: 'GB', 20: 'MB', 10: 'KB', 0: 'B' }[power]}`; };
   const count = (o, key, format = String) => { if (o?.[key] == null) return U.offline?.() ? '' : U.collectionText(o?.label || '', o, null, key); const text = key === 'bytes' ? bytes(o[key]) : format(o[key]); return `${(o.lower_bound === true || partial(o, key)) && !/^(至少\s*|不到)/.test(text) ? '至少 ' : ''}${text}`; };
   const gap = o => o?.q === 'partial' && o.gap ? `<small>${esc(o.gap)}</small>` : '';
-  const places = { local: '本机', g: 'G 盘', h: 'H 盘', drive: 'Drive', photos: '照片云' };
+  const places = { local: '本机', g: 'G 盘', h: 'H 盘', photos: '照片云' };
   function sizeEvidence(o, stamp) {
     const place = places[o?.size_source];
     return !place ? '' : [o.size_source === 'local' ? `${place}原件` : `${place}副本`, o.size_at && stamp(o.size_at).trim()].filter(Boolean).join(' · ');
@@ -64,7 +64,7 @@
     return copy.sent != null && copy.total != null ? (copy.sent === copy.total ? 'complete' : 'gap') : 'unknown';
   }
   function protection(s) {
-    const states = ['g', 'h', 'drive', 'photos'].map(k => copyState(s[k])).filter(x => x !== 'none');
+    const states = ['g', 'h', 'photos'].map(k => copyState(s[k])).filter(x => x !== 'none');
     if (['local_copy_no_cloud', 'single', 'unknown', 'waiting'].includes(s.protection)) return s.protection;
     if (states.includes('gap')) return 'gap';
     if (states.includes('stale')) return 'stale';
@@ -77,11 +77,11 @@
     const details = Object.entries(places).filter(([k]) => k !== 'local').flatMap(([k, name]) => {
       const c = s[k], state = copyState(c);
       if (state === 'waiting') { const wait = pending(c); return [wait.count == null ? `${name}在等${U.offline?.() ? '' : U.collectionText("，份数")}` : `${name} ${transferCount(wait, 'count', k)}在等`]; }
-      return state === 'gap' ? protection(s) === 'local_copy_no_cloud' && ['drive', 'photos'].includes(k) ? [] : [`${name}${c?.state === 'missing' ? '没有副本' : '有缺'}`] : state === 'stale' ? [`${name}副本旧了`] : [];
+      return state === 'gap' ? protection(s) === 'local_copy_no_cloud' && k === 'photos' ? [] : [`${name}${c?.state === 'missing' ? '没有副本' : '有缺'}`] : state === 'stale' ? [`${name}副本旧了`] : [];
     });
     return [labels[protection(s)], ...details].join(' · ');
   }
-  const transferUnit = target => ({ drive: '个文件', photos: '项照片或视频' })[target] || '份';
+  const transferUnit = target => target === 'photos' ? '项照片或视频' : '份';
   const transferCount = (o, key, target) => count(o, key) + (o?.[key] == null ? '' : ` ${transferUnit(target)}`);
   function pair(o, target, nextAt) {
     const missingPart = (label, key) => {
@@ -100,17 +100,16 @@
   }
   function backupTotals(sets, summary = {}, nextAt) {
     const latest = key => sets.map(s => s[key]?.content_at).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) || null;
-    const clouds = sets.filter(s => s.drive && s.drive.required !== false).map(s => s.drive), keys = ['sent', 'total', 'waiting', 'failed', 'stable'];
+    const clouds = sets.filter(s => s.photos && s.photos.required !== false).map(s => s.photos), keys = ['sent', 'total', 'waiting', 'failed', 'stable'];
     const sum = key => { const values = clouds.map(c => c[key]).filter(n => n != null); return values.length ? values.reduce((a, n) => a + n, 0) : null; };
-    const drive = Object.fromEntries(keys.map(k => [k, summary.drive?.[k] ?? sum(k)]));
-    drive.partial = keys.filter(k => partial(summary.drive, k) || clouds.some(c => c[k] == null || partial(c, k)));
-    const unread = sets.filter(s => !s.private_count && s.drive?.required !== false && !s.drive?.retired && s.drive?.applicable !== false && s.drive?.state !== 'not_applicable' && keys.some(k => s.drive?.[k] == null));
-    const missing = unread.filter(s => s.drive?.state === 'missing').map(s => `${s.name || s.id}云端还没有`);
-    const waiting = unread.filter(s => s.drive?.state !== 'missing');
-    drive.q = drive.partial.length ? 'partial' : 'ok';
-    drive.gap = summary.drive?.gap || [...missing, drive.partial.length && waiting.length && !U.offline?.() && waiting.map(s => s.name || s.id).join('、') + '的云端份数：' + U.waitMissing(nextAt)].filter(Boolean).join('；');
-    drive.unaccounted = !drive.partial.length && drive.sent != null && drive.total != null ? Math.max(0, drive.total - drive.sent - ['waiting', 'failed', 'stable'].reduce((n, k) => n + (drive[k] ?? 0), 0)) : null;
-    const out = { drive };
+    const photos = Object.fromEntries(keys.map(k => [k, summary.photos?.[k] ?? sum(k)]));
+    photos.partial = keys.filter(k => partial(summary.photos, k) || clouds.some(c => c[k] == null || partial(c, k)));
+    const unread = sets.filter(s => !s.private_count && s.photos?.required !== false && !s.photos?.retired && s.photos?.applicable !== false && s.photos?.state !== 'not_applicable' && keys.some(k => s.photos?.[k] == null));
+    const missing = unread.filter(s => s.photos?.state === 'missing').map(s => `${s.name || s.id}云端还没有`);
+    const waiting = unread.filter(s => s.photos?.state !== 'missing');
+    photos.q = photos.partial.length ? 'partial' : 'ok';
+    photos.gap = summary.photos?.gap || [...missing, photos.partial.length && waiting.length && !U.offline?.() && waiting.map(s => s.name || s.id).join('、') + '的云端份数：' + U.waitMissing(nextAt)].filter(Boolean).join('；');
+    const out = { photos };
     for (const k of ['g', 'h']) { out[k] = summary[k + '_latest_at'] ?? latest(k); out[k + '_partial'] = partial(summary, k + '_latest_at') || summary[k + '_latest_at'] == null && (sets.some(s => s[k]?.required !== false && (!s[k]?.content_at || copyState(s[k]) === 'unknown'))); }
     return out;
   }
@@ -118,7 +117,7 @@
   const stored = c => ['count', 'bytes', 'sent', 'total', 'content_at'].some(k => c?.[k] != null);
   function cell(s, key, unread = false) {
     const c = destination(s, key), state = copyState(c), labels = { complete: '齐了', gap: '有缺', stale: '旧了', waiting: '在等', none: '不需要', unknown: emptyText(U.collectionText()) };
-    const cloud = ['drive', 'photos'].includes(key), detail = [], missing = [];
+    const cloud = key === 'photos', detail = [], missing = [];
     if (state === 'unknown' && unread && !U.offline?.()) return '<td data-state="unknown">—</td>';
     if (c?.state === 'missing') return `<td data-state="gap"><b>${cloud ? '云端还没有' : '缺'}</b></td>`;
     // 带归档数的副本，count 是核过的受管文件数，不写成份数（M781，同单类页）
@@ -139,7 +138,7 @@
     if (U.offline?.() && (!sets?.length || !Object.keys(names).length)) { host.innerHTML = `<p class="pj-note">${emptyText('')}</p>`; return; }
     const name = s => U.fieldHtml?.(s.name || s.id, { name: '资料', place: 'label', kind: viewer }) ?? esc(s.name || s.id);
     const note = s => name(s) !== esc(s.name || s.id) ? U.fieldHtml(s.name || s.id, { name: '资料', kind: viewer, marker: true }) : U.visibilityNote(s, viewer, '这类资料的名称');
-    host.innerHTML = sets == null ? `<p class="pj-note">${U.collectionText()}</p>` : `<table class="backup-grid"><thead><tr><th>资料</th>${Object.entries(names).map(([key,n]) => `<th scope="col">${esc(n)}${unread.includes(key) ? `<small>${U.collectionText()}</small>` : key === 'drive' ? '<small>已传 / 共</small>' : ''}</th>`).join('')}</tr></thead><tbody>${sets.map(s => `<tr><th scope="row"><a href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${name(s)} ›</a>${note(s) ? `<small>${note(s)}</small>` : ''}</th>${Object.keys(names).map(k => cell(s, k, unread.includes(k))).join('')}</tr>`).join('')}</tbody></table>`;
+    host.innerHTML = sets == null ? `<p class="pj-note">${U.collectionText()}</p>` : `<table class="backup-grid"><thead><tr><th>资料</th>${Object.entries(names).map(([key,n]) => `<th scope="col">${esc(n)}${unread.includes(key) ? `<small>${U.collectionText()}</small>` : key === 'photos' ? '<small>已传 / 共</small>' : ''}</th>`).join('')}</tr></thead><tbody>${sets.map(s => `<tr><th scope="row"><a href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${name(s)} ›</a>${note(s) ? `<small>${note(s)}</small>` : ''}</th>${Object.keys(names).map(k => cell(s, k, unread.includes(k))).join('')}</tr>`).join('')}</tbody></table>`;
 
   }
   function progress(sent, total) {
