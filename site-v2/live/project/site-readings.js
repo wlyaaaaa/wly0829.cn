@@ -340,7 +340,7 @@
         const status = r.state === 'ok' && r.at ? `存到 ${r.at} 那份 · 正常` : r.detail.endsWith('还不算晚') ? '还不算晚' : r.text;
         return probeRow(name, r.state, status, esc([detail, '每小时存一份 · 每份最多晚 48 小时到'].filter(Boolean).join(' · ')));
       }
-      if (r.state === 'recovered') {
+      if (r.state === 'recovered' && !(r.recoveryCount > 1)) {
         const from = id === '19' && L.automaticTime(row.gap_from);
         const interval = from && r.at && from !== r.at ? `${from}–${r.at}` : r.at;
         const prior = [interval, row.detail ? `${row.detail}一次` : '出错一次'].filter(Boolean).join(' ');
