@@ -53,14 +53,6 @@ body.page--project.pj-frozen::before { filter: saturate(.75); }   /* 冻结的�
 /* 页头卡：玻璃后面铺这个项目的主色 → 副色，朝画那一侧淡开（画在左边时反过来） */
 .page--project #pj-hero .card__glow { background: linear-gradient(100deg, color-mix(in srgb, var(--pj-hero-a, #ece6dc) 92%, transparent) 0%, color-mix(in srgb, var(--pj-hero-b, #e6e2ea) 70%, transparent) 46%, transparent 82%); }
 .page--project #pj-hero[data-pic="left"] .card__glow { background: linear-gradient(260deg, color-mix(in srgb, var(--pj-hero-a, #ece6dc) 92%, transparent) 0%, color-mix(in srgb, var(--pj-hero-b, #e6e2ea) 70%, transparent) 46%, transparent 82%); }
-/* 页头玻璃后面的光：随这个项目的两色，不再随机彩虹 */
-.page--project #pj-hero .glow .blob--a {
-  background: radial-gradient(60% 65% at 34% 45%, color-mix(in srgb, var(--pj-tone) 70%, transparent) 0%, color-mix(in srgb, var(--pj-tone) 26%, transparent) 50%, transparent 100%), radial-gradient(60% 65% at 66% 55%, color-mix(in srgb, var(--pj-tone-2) 66%, transparent) 0%, color-mix(in srgb, var(--pj-tone-2) 22%, transparent) 50%, transparent 100%);
-}
-.page--project #pj-hero .glow .blob--b {
-  background: radial-gradient(60% 65% at 34% 45%, color-mix(in srgb, var(--pj-tone-2) 44%, transparent) 0%, color-mix(in srgb, var(--pj-tone-2) 16%, transparent) 50%, transparent 100%), radial-gradient(60% 65% at 66% 55%, color-mix(in srgb, var(--pj-tone) 40%, transparent) 0%, color-mix(in srgb, var(--pj-tone) 14%, transparent) 50%, transparent 100%);
-}
-
 /* ============ 页头：一张大图头卡，左边字，右边（或左边）这个项目自己的画 ============ */
 .page--project #pj-hero.card[data-pic] { --win: var(--pj-hero-win); }
 .page--project #pj-hero.card[data-pic][data-wide] { --win: clamp(420px, 64%, 900px); }

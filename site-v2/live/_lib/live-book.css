@@ -71,9 +71,9 @@ body.book-look .field {
 }
 /* 页头卡整张一道项目颜色的渐变（垫在玻璃后面） */
 .book-look .book-hero .card__glow { background: linear-gradient(105deg, color-mix(in srgb, var(--book-own) var(--book-look-card), #fff) 0%, color-mix(in srgb, var(--pj-glow-a) 70%, #fff) 70%, color-mix(in srgb, var(--book-own) 50%, #fff) 100%); }
-/* 页头玻璃后面的两团光换成项目的两色，从中间一直化到边上，不留实边 */
-.book-look .book-hero .glow .blob--a { background: radial-gradient(closest-side, color-mix(in srgb, var(--book-own) 80%, transparent), color-mix(in srgb, var(--book-own) 30%, transparent) 55%, transparent); }
-.book-look .book-hero .glow .blob--b { background: radial-gradient(closest-side, color-mix(in srgb, var(--pj-glow-a) 72%, transparent), color-mix(in srgb, var(--pj-glow-a) 26%, transparent) 55%, transparent); }
+/* 页头移动光保留由中心淡出的轮廓，用实况共用光色。 */
+.book-look .book-hero .glow .blob--a { background: radial-gradient(closest-side, rgb(var(--glow-a) / calc(.30 * var(--glow-alpha-a, 1))), rgb(var(--glow-a) / calc(.12 * var(--glow-alpha-a, 1))) 55%, transparent); }
+.book-look .book-hero .glow .blob--b { background: radial-gradient(closest-side, rgb(var(--glow-b) / calc(.19 * var(--glow-alpha-b, 1))), rgb(var(--glow-b) / calc(.075 * var(--glow-alpha-b, 1))) 55%, transparent); }
 
 .page--book .stage { padding-bottom: 14vh; }
 .page--book .back { position: relative; z-index: 2; margin-bottom: 4px; }
