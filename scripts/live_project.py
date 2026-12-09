@@ -109,8 +109,13 @@ def publication_artifacts(root, existing, current, identity):
             at = datetime.fromisoformat(f'{merged.year-1}-{day}T{clock}+08:00')
         row = releases.setdefault(release[:12], dict(release_id=release))
         row.update(at=at.isoformat(), version=int(version), source_commit=row.get('source_commit') or source)
+    history = sorted(releases.values(), key=lambda row: datetime.fromisoformat(row['at']))
+    numbered_releases = {row['version']: row['release_id'] for row in history if row.get('version')}
     result, before = [], None
-    for row in sorted(releases.values(), key=lambda row: datetime.fromisoformat(row['at'])):
+    for row in history:
+        if (version := row.get('version')) and numbered_releases[version] != row['release_id']:
+            row.pop('version')
+            row['title'] = '已发布网站'
         source = row.get('source_commit')
         if 'changes' not in row and source:
             row['changes'] = publication_notes(root, before, source)
