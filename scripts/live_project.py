@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import msvcrt
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
@@ -12,6 +13,10 @@ import xml.etree.ElementTree as ET
 BEIJING = timezone(timedelta(hours=8))
 DASHBOARD_REGISTRY = Path('E:/PCConfig/registries/dashboard_sources.json')
 BUILD_SCOPE = '本地成品；含已冻结项目的既成页面，图片按亮暗及尺寸分别计文件。'
+PUBLICATION_HISTORY = Path(__file__).with_name('site-release-history.json')
+PUBLICATION_MARKER = re.compile(
+    r'^合入第\s*(\d+)\s*版[（(](\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})\s*上公网，'
+    r'成品 ([a-f0-9]{12,64})，源码 ([a-f0-9]{7,40})[）)]$')
 
 
 def read(path):
@@ -63,6 +68,66 @@ def point_build_alias(index, folder):
             raise
 
 
+def git_text(root, *args):
+    result = subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True, encoding='utf-8',
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    return result.stdout if result.returncode == 0 else ''
+
+
+def publication_notes(root, before, source):
+    revisions = f'{before}..{source}' if before else f'{source}^!'
+    bodies = git_text(root, 'log', '--no-merges', '--format=%B', revisions)
+    notes = (line.strip() for line in re.findall(r'^变化[：:](.+)$', bodies, re.M))
+    return list(dict.fromkeys(line for line in notes if line and line.rstrip('。.') != '无'))[:3]
+
+
+def publication_artifacts(root, existing, current, identity):
+    seeded = read(PUBLICATION_HISTORY)
+    key_of = lambda value: value if value.startswith('pages-') else value[:12]
+    releases = {key_of(row['release_id']): dict(row) for row in seeded}
+    for row in existing:
+        if row.get('kind') == 'published-site':
+            release_id = row.get('release_id') or identity
+            if release_id:
+                key = key_of(release_id)
+                releases[key] = {**releases.get(key, {}), **row, 'release_id': release_id}
+    if current and identity:
+        key = key_of(identity)
+        releases[key] = {**releases.get(key, {}), **current, 'release_id': identity}
+    # Only the source main line carries confirmed release numbers and public readback times.
+    marks = git_text(root, 'log', 'refs/heads/main', '--first-parent', '--format=%cI%x09%s',
+                     '--grep=^合入第', '--since='+min(row['at'] for row in seeded if row.get('version')))
+    for line in marks.splitlines():
+        merged, _, subject = line.partition('\t')
+        match = PUBLICATION_MARKER.fullmatch(subject)
+        if not match:
+            continue
+        version, day, clock, release, source = match.groups()
+        merged = datetime.fromisoformat(merged).astimezone(BEIJING)
+        at = datetime.fromisoformat(f'{merged.year}-{day}T{clock}+08:00')
+        if at > merged:
+            at = datetime.fromisoformat(f'{merged.year-1}-{day}T{clock}+08:00')
+        row = releases.setdefault(release[:12], dict(release_id=release))
+        row.update(at=at.isoformat(), version=int(version), source_commit=row.get('source_commit') or source)
+    result, before = [], None
+    for row in sorted(releases.values(), key=lambda row: datetime.fromisoformat(row['at'])):
+        source = row.get('source_commit')
+        if 'changes' not in row and source:
+            row['changes'] = publication_notes(root, before, source)
+        before = source or before
+        version = row.get('version')
+        label = f'已发布网站第 {version} 版' if version else '已发布网站'
+        title = label if version else row.get('title', label)
+        detail = '；'.join(row.get('changes', [])) or row.get('recent_detail')
+        if not identity or key_of(row['release_id']) != key_of(identity):
+            row.update(open=None, no_open=True)
+        else:
+            row.pop('no_open', None)
+        result.append(dict(row, kind='published-site', status='completed', public='same',
+                           title=title, recent_title=label, recent_detail=detail))
+    return list(reversed(result))
+
+
 def save(root, kind, metrics, at, scope, artifact=None, version=None, routes=(), *,
          visitor_launch_at=None, require_registered=False, registered_paths=None, build_index=None,
          released_build=None):
@@ -85,6 +150,7 @@ def save(root, kind, metrics, at, scope, artifact=None, version=None, routes=(),
 
 def save_views(root, paths, kind, metrics, at, scope, artifact, version, routes, visitor_launch_at=None,
                build_index=None, released_build=None):
+    publications = None
     for audience in ('public', 'owner'):
         path = Path(paths.get(audience) or Path(root) / '.live' / (audience + '.json'))
         data = read(path) if path.is_file() else dict(v=1, metrics={}, times={}, scopes={}, artifacts=[], versions={})
@@ -135,7 +201,11 @@ def save_views(root, paths, kind, metrics, at, scope, artifact, version, routes,
                 build_at = data['times']['build']
                 data['times']['version'] = max(build_at, data['times'].get('publication', build_at), key=datetime.fromisoformat)
                 data['scopes']['version'] = '成功组装时刻和成功发布基线指纹对照。'
-        if artifact:
+        if kind == 'publication' or kind == 'visitors' and paths:
+            if publications is None:
+                publications = publication_artifacts(root, data['artifacts'], artifact, data['versions'].get('publication'))
+            data['artifacts'] = publications + [a for a in data['artifacts'] if a['kind'] != 'published-site']
+        elif artifact:
             data['artifacts'] = [a for a in data['artifacts'] if a['kind'] != artifact['kind']]
             if audience == 'owner' or artifact['public'] == 'same':
                 data['artifacts'].append(artifact)
@@ -191,7 +261,8 @@ def publication(root, record, dist, build_receipt, *, retained_skills=None):
     metrics = package(manifest, 'published_') | dict(published=at[:16].replace('T', ' ').removeprefix('2026-') + ' 成功发布并回读')
     artifact = dict(at=at, kind='published-site', title=f"已发布网站：{metrics['published_html_files']} 个 HTML 文件",
         recent_title='已发布的网站', recent_detail=f"本次发布包含 {metrics['published_html_files']} 个网页文件，入口可查看网站首页。",
-        status='completed', public='same', open=dict(source='website.published-ready', href='https://wly0829.cn/'))
+        status='completed', public='same', source_commit=record.get('source_commit') or manifest.get('source_commit'),
+        open=dict(source='website.published-ready', href='https://wly0829.cn/'))
     save(root, 'publication', metrics, at, '上次成功发布基线；HTML 文件含跳转和功能页，不等于正文篇数。',
          artifact, manifest['release_id'], manifest['routes'], require_registered=True, registered_paths=dashboard_paths(),
          released_build=released_build)
