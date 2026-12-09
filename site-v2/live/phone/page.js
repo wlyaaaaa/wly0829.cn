@@ -340,7 +340,13 @@
   }
   function powerLegendHtml(note, amount = '') {
     const text = amount ? `${amount} · ${note}` : note;
-    return `<span class="phone-power-note">${text.split(/(?<=[，·])/).map(part => `<span>${esc(part)}</span>`).join('<wbr>')}</span>`;
+    return `<span class="phone-power-note">${text.split(/(?<=[，·])/).map(part => `<span>${esc(part).replace(/·$/, '<span class="phone-power-dot">·</span>')}</span>`).join('<wbr>')}</span>`;
+  }
+  function alignPowerDots(host) {
+    for (const dot of host.querySelectorAll('.phone-power-dot')) {
+      const part = dot.parentElement, next = part.nextElementSibling?.nextElementSibling;
+      dot.style.visibility = next && next.offsetTop > part.offsetTop ? 'hidden' : '';
+    }
   }
   function timelineLabels(host, data, key) {
     host.querySelectorAll('.phone-start, .phone-computer-gap, .phone-gap').forEach(node => node.remove());
@@ -377,6 +383,7 @@
         legend.firstElementChild.textContent = shownRanges.network === '7d' ? '近 7 天合计' : '近 24 小时合计';
       }
     }
+    if (key === 'usage') alignPowerDots(host);
     if (key === 'network' && data.sinceStart != null) {
       const row = data.rows.day, from = seconds(row.from), to = seconds(row.to), plot = host.querySelector('[data-row="day"] .vz-tl__plot');
       plot?.insertAdjacentHTML('beforeend', `<span class="phone-start" style="left:${((data.sinceStart - from) / (to - from) * 100).toFixed(2)}%">${esc(stamp(iso(data.sinceStart)))} 起才有记录</span>`);
@@ -579,7 +586,7 @@
       const i = Math.floor((x - LEFT) / band);
       point(i >= 0 && i < data.days.length ? i : null);
     }, () => point(null));
-    const paintLegend = () => { U.html(legend, data ? legendHtml() : '', false); };
+    const paintLegend = () => { U.html(legend, data ? legendHtml() : '', false); alignPowerDots(legend); };
     const show = () => { draw(); paintLegend(); };
     const itemOf = e => e.target.closest?.('.vz-legend__item');
     function toggle(li) { const s = li.dataset.state; pinned = pinned === s ? null : s; hovered = null; muted = pinned ? null : s; show(); legend.querySelector(`[data-state="${CSS.escape(s)}"]`)?.focus({ preventScroll: true }); }
@@ -587,7 +594,7 @@
     legend.addEventListener('pointerleave', () => { muted = null; if (hovered != null) { hovered = null; show(); } });
     legend.addEventListener('click', e => { const li = itemOf(e); if (li) toggle(li); });
     legend.addEventListener('keydown', e => { const li = (e.key === 'Enter' || e.key === ' ') && itemOf(e); if (li) { e.preventDefault(); toggle(li); } });
-    new ResizeObserver(() => { const w = Math.round(plot.clientWidth); if (w !== W) { W = w; draw(); } }).observe(plot);
+    new ResizeObserver(() => { const w = Math.round(plot.clientWidth); if (w !== W) { W = w; draw(); } alignPowerDots(legend); }).observe(plot);
     return {
       set(payload, unavailable) {
         data = payload && payload.days.length && (!pcOffline() || payload.days.some(day => lanes.some(([lane]) => day[lane]))) ? payload : null;
