@@ -319,13 +319,24 @@
       return [key, totals];
     }));
   }
+  function absentPower(row, lane, state) {
+    const log = row.sleep_log, from = seconds(row.from), to = recordedTo(row);
+    const sleep = state === 'sleep', spans = sleep ? log?.sleep_spans : row.off_spans;
+    // Date.parse 只保留毫秒，覆盖段的起点可能还带微秒。
+    const covered = to > from && (lane === 'phone'
+      ? row.off_coverage?.spans?.some(([start, end]) => start < from + 0.001 && to <= end)
+      : [log?.retained_from, log?.window_from, log?.window_to].every(Number.isFinite)
+        && Math.max(log.retained_from, log.window_from) <= from && to <= log.window_to);
+    if (Array.isArray(spans) && covered) return sleep ? '没睡眠过' : '没关过机';
+    return sleep ? '电脑睡眠记录待补' : lane === 'phone' ? '手机关机记录待补' : '电脑关机记录待补';
+  }
   function timelineLabels(host, data, key) {
     host.querySelectorAll('.phone-start, .phone-computer-gap, .phone-gap').forEach(node => node.remove());
     if (!data) return;
     const rows = Array.from(host.querySelectorAll('.vz-tl__row'), el => el.dataset.row).filter(k => data.rows[k]?.spans?.length), totals = stateTotals(data);
     for (const li of host.querySelectorAll('.vz-legend__item')) {
       const state = data.states.findIndex(s => s.id === li.dataset.state), values = rows.map(k => data.states.reduce((n, s, i) => n + (s.label === data.states[state]?.label ? totals[k][i] || 0 : 0), 0));
-      // 使用记录的关机（两台）、睡眠（只有电脑）这段没有也照样列出，写明没记录到，不让人以为没加（本人 11-24 20:34）
+      // 关机（两台）、睡眠（只有电脑）即使没有色带也保留图例，按日志覆盖区分缺记录和没发生。
       const always = key === 'usage' && ['shutdown', 'sleep'].includes(li.dataset.state);
       const fixedNetwork = key === 'network' && ['wifi', 'sim1', 'sim2', 'unrecorded'].includes(li.dataset.state);
       const visible = key === 'network' ? fixedNetwork : values.some(v => v > 0) || always;
@@ -340,9 +351,7 @@
         cell.style.display = value > 0 || none || zero ? '' : 'none';
         cell.classList.toggle('is-zero', zero);
         if (none) {
-          const text = li.dataset.state === 'sleep' ? '未记录到睡眠'
-            : Array.isArray(data.rows[rows[i]].off_spans) ? '未记录到关机'
-            : rows[i] === 'phone' ? '手机关机记录待补' : '电脑关机记录待补';
+          const text = absentPower(data.rows[rows[i]], rows[i], li.dataset.state);
           cell.innerHTML = `<small>${esc(label)}</small> ${text}`;
         } else if (value > 0 || zero) {
           cell.innerHTML = !fixedNetwork && cell.classList.contains('row__sub') ? `${rows.length > 1 && label ? `<small>${esc(label)}</small> ` : ''}${V.dur(value)}` : rows.length === 1 ? value >= 360000 ? `<b>${Math.round(value / 3600)}</b><small>小时</small>` : V.durHtml(value ?? 0)
@@ -1093,13 +1102,15 @@
       }
       if (done && phone?.state === 'unknown' && !pcOffline()) return { key, name, pic: groupPics[key], palette: palettes[i], ...given, line: pendingRead(phoneRead, given?.why), empty: true, figures: [] };
       const raw = phone?.blocks?.[key], group = given;
+      const headerNote = text => ['collect', 'apps'].includes(key) && typeof text === 'string'
+        ? text.split(' · ').filter(part => !/^(?:记录未覆盖完整统计时段，只统计已观察部分|近 24 小时有时段缺执行回执，只统计已经收到的次数)[。.]?$/.test(part.trim())).join(' · ') : text;
       const g = key === 'collect' ? collectionMeta(group) : group;
       const sourceBlock = key === 'collect' ? collectionMeta(raw) : raw;
       const block = sourceBlock && { ...sourceBlock, reason: sp(sourceBlock.reason), summary: sp(g?.reason) }, b = V.blockState(block, pcOffline());
       const missingNames = g?.partial?.length ? { ...missingReadingNames(phone?.metrics, g.missing_readings), ...g.missingNames } : g?.missingNames;
       const compact = key === 'battery' || key === 'storage', status = compact && g ? U.status(g, { missingNames }).note || '' : '';
       const inStatus = value => { const html = value && status && U.fieldHtml(value, { name: '状态说明' }); return html && status.includes(html); };
-      const reason = inStatus(g?.reason) ? '' : g?.reason;
+      const reason = inStatus(g?.reason) ? '' : headerNote(g?.reason);
       const scope = key === 'usage' && groupMetrics(key).find(m => m.lower_bound && m.note)?.note;
       const summary = !reason && scope || line(key);
       // 卡头已单独标出充电状态的采时；同一笔电池读数的截至不再重复写。
@@ -1136,8 +1147,8 @@
       const sameReading = sameTime && [g?.why, g?.stale_text].some(U.isCutoffNote) &&
         (pcOffline() && statusShowsReason && U.isCutoffNote(b?.text) || key === 'usage' && (U.isCutoffNote(b?.text) || /^上次记录\s+\d/.test(b?.text || '')));
       const networkHead = key === 'network' && (val('net_kind') != null || networkPrivate(metric('net_kind')));
-      const blockText = networkHead ? '' : sameReading ? key === 'usage' ? unique(b?.reason) : '' : unique(sourceBlock !== raw && b?.reason ? b.reason : b?.text);
-      const gaps = networkHead ? [] : [scope, ...partial.map(o => o.gap)].filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
+      const blockText = networkHead ? '' : sameReading ? key === 'usage' ? unique(b?.reason) : '' : unique(headerNote(sourceBlock !== raw && b?.reason ? b.reason : b?.text));
+      const gaps = networkHead ? [] : [scope, ...partial.map(o => headerNote(o.gap))].filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
       return { ...g, key, name, pic: groupPics[key], palette: palettes[i], missingNames, reason: compact && typeof reason === 'string' && reason && !marked(reason) ? [...new Set([lineText, humanText(reason)].filter(Boolean))].join(' · ') : reason,
         line: lineText, wait: !done || b?.wait || !chartDone.has(key),
         empty: partial.length ? false : b?.empty, blocks: [...(blockText ? [{ key: names[key], ...b, text: blockText }] : []), ...gaps.map(text => ({ key: names[key], state: 'partial', text }))], figures: figs, build: buildChapter };

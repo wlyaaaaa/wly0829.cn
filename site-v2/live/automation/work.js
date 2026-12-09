@@ -161,17 +161,25 @@
     if (row.reason === 'time_limit') return '达到 Windows 的执行时限，计划任务已被停止';
     return status;
   }
-  function sourceRow(row) {
+  function sourceRow(row, handoffs = []) {
     const anchor = row.id ? `routine-${row.id}` : '';
     const state_text = sourceResult(row);
     const at = when(row.at);
     const info = words(row.period || row.trigger, at ? `上次 ${at}` : row.gap,
-      Number.isInteger(row.plan_count) ? `写回 ${row.plan_count} 份` : state_text, row.next_at && `下次 ${when(row.next_at)}`);
+      Number.isInteger(row.plan_count) ? `写回 ${row.plan_count} 份` : state_text, row.next_at && `下次 ${when(row.next_at)}`, ...handoffs);
     const name = P.keepWords(field(row.label || row.title, '来源名称'));
     const target = { 'website-release': 'website-status', 'website-monitor': 'external' }[row.id];
     const source = target ? link(route(`/live/project/?id=wly0829.cn#${target}`), `${name}&nbsp;›`) : name;
     const landed = anchor && location.hash === `#${anchor}`;
     return `<li${anchor ? ` id="${esc(anchor)}"` : ''}${landed ? ' class="aw-source--landed"' : ''}><b>${lamp(row)}<span>${source}</span></b><span>${P.keepWords(asOwner(info))}</span>${row.purpose ? `<small>${P.keepWords(asOwner(field(row.purpose)))}</small>` : ''}</li>`;
+  }
+  function websiteHandoffs(results) {
+    return [['06', '自动任务读数'], ['07', 'AI 对话读数']].flatMap(([id, name]) => {
+      const row = results?.[id];
+      if (!(Date.parse(row?.recovery_until) > Date.parse(Live.clock()))) return [];
+      const reading = Live.automaticResult(row, { failure: '中断' });
+      return reading ? [`${name} ${reading.inline}`] : [];
+    });
   }
   function websiteReadings(results) {
     return [['04', '各页读数（整包）'], ['05', '首页读数'], ['08', '访客版整理'],
@@ -267,7 +275,9 @@
     // 后台读不到来源时只给一行占位（label 就是“这里还看不到”、别的都没有），不当成一个来源画（M843：原来左右各写一遍）。
     const sources = list(data.sources).filter(row => row && (row.label ?? row.title) !== '这里还看不到');
     const log = settingLog(data);
-    const sourceRows = sources.map(row => sourceRow(row) + (data.id === 'website' && row.id === 'live-readings' ? websiteReadings(data.automatic_results) : '')).join('');
+    const sourceRows = sources.map(row => data.id === 'website' && row.id === 'live-readings'
+      ? sourceRow(row, websiteHandoffs(data.automatic_results)) + websiteReadings(data.automatic_results)
+      : sourceRow(row)).join('');
     const lower = `<div class="aw-pair aw-type-pair">${panel('这一类的活', work)}${panel('从哪里发现', sourceRows ? `<ul class="aw-sources">${sourceRows}</ul>` : empty(''), { symbol: 'search' })}
       ${panel('结果和趋势 · 近 7 天', results(data, rows), { symbol: 'check', cls: readOnly ? 'aw-wide' : '' })}${!readOnly && log ? panel('设置记录', log, { symbol: 'gear' }) : ''}</div>`;
     return asOwner(head) + mechanism(data) + asOwner(lower + (boundary ? `<p class="glass aw-type-boundary"><b>不管：</b>${esc(boundary)}</p>` : ''));

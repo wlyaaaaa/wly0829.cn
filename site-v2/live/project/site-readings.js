@@ -335,7 +335,9 @@
         return probeRow(name, r.state, status, esc([detail, '每小时存一份 · 每份最多晚 48 小时到'].filter(Boolean).join(' · ')));
       }
       if (r.state === 'recovered') {
-        const prior = [r.at, row.detail ? `${row.detail}一次` : '出错一次'].filter(Boolean).join(' ');
+        const from = id === '19' && L.automaticTime(row.gap_from);
+        const interval = from && r.at && from !== r.at ? `${from}–${r.at}` : r.at;
+        const prior = [interval, row.detail ? `${row.detail}一次` : '出错一次'].filter(Boolean).join(' ');
         return probeRow(name, r.state, `${L.automaticTime(row.recovered_at)} 好了`, esc(prior));
       }
       return probeRow(name, r.state, r.text, esc(r.detail));
