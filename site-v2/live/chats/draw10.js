@@ -44,7 +44,7 @@
   }
   const appTag = row => {
     const name = appName(row);
-    return name ? '<span class="chat-tag chat-app">' + name + '</span>' : '';
+    return name ? '<span class="chat-tag chat-app" data-app="' + name.toLowerCase() + '">' + name + '</span>' : '';
   };
   const contentLocked = (row, viewer) => viewer === 'public' && row?.content_locked === true;
   const contentLock = viewer => U.visitorPrivateTag('计划、思考摘要和回复仅本人可见', viewer);

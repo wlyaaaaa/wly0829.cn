@@ -4,117 +4,33 @@
 <meta charset="utf-8"><meta name="viewport" content="width=1440"><title>AI 对话 · 实况</title>
 <link rel="stylesheet" href="/header/topbar.css"><link rel="stylesheet" href="/connect-auth/glass.css"><link rel="stylesheet" href="/trust-modal/trust-modal.css">
 <link rel="stylesheet" href="/live/_lib/live-wait.css"><link rel="stylesheet" href="/live/_lib/live.css"><link rel="stylesheet" href="/live/_lib/live-page.css"><link rel="stylesheet" href="/motion/motion.css"><script src="/motion/motion.js"></script>
-<link rel="stylesheet" href="/live/_lib/live-viz.css"><link rel="stylesheet" href="/live/_lib/live-board.css"><link rel="stylesheet" href="/live/chats/stats.css">
-<style>.helper{flex-wrap:wrap}.helper__who,.helper__at,[data-steady]{white-space:nowrap}.row__acts{margin-left:auto}</style>
-<style>
-/* 下半截：分组看板（_lib/live-board.*），跟上半截、实况各页同宽（M1392） */
-.page--chats .chat-lower { margin: 34px 0 0; }
-.page--chats .chat-lower { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
-.page--chats #active > .part { margin: 0 0 12px 2px; }
-.page--chats #active > .live-fallback-note { margin: 8px 0 0 80px; }   /* 在干那块的旧数说明和卡里的字对齐，不贴到卡外左边（r83 返修） */
-.page--chats .chat-lower:has(> #active[hidden]):not(:has(#recent:not([hidden]))) { display: none; }   /* 在干那栏收起、下面也没东西时不留一段空白（r83 返修第二轮） */
-.chat-board .lb-card__head { min-height: 80px; padding-block: 10px; }
-.chat-board .lb-card--items .lb-rows { gap: 7px; }
-.chat-board .lb-card--items .lb-rows > .lb-item { padding-block: 8px; }
-.chat-board .chat-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
-.chat-board .row__text [data-steady] { white-space: normal; overflow-wrap: anywhere; }
-.chat-board .lb-item :is(.row__line, .chat-think, .helpers) { margin-top: 3px; }
-.chat-board .helper { line-height: 19px; }
-.page--chats .lb-card[data-key="waiting"]:not(.lb-card--quiet) { border: 1px solid #00A650; }
-/* “等你”是 0 时收成一条矮横条，一行写完（M1657，CHATSWAIT1203 选 A） */
-.chat-board .lb-card--quiet > .lb-card__head { grid-template-columns: 34px minmax(0, 1fr); min-height: 0; padding-block: 9px; border-radius: var(--lb-card-radius); }
-.chat-board .lb-card--quiet[data-key="waiting"] > .lb-card__head { background: linear-gradient(100deg, #fbf0ed, #fbeeea 55%, #fbf4f2); box-shadow: inset 0 0 0 1px #f8dedb; }
-.chat-board .lb-card--quiet .lb-card__badge { width: 34px; height: 34px; }
-.chat-board .lb-card--quiet .lb-card__badge .lb-ico { width: 18px; height: 18px; }
-.chat-board .lb-card--quiet .lb-card__words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 28px; padding-right: 120px; }
-.chat-board .lb-card--quiet .lb-card__sub { margin: 0; }
-.chat-board .lb-card--quiet > :is(.lb-rows, .lb-fold, .lb-card__more) { display: none; }
-.chat-board .lb-card--quiet > .lb-card__note:empty { display: none; }
-.chat-board .lb-card--quiet .lb-card__art { width: 160px; }
-/* 每栏卡头的插画（画风变量：对清以后换图只改这里；暂时借自动任务页的画） */
-.page--chats .lb-card[data-art="running"] { --lb-art: url("/live/img/chats-col-running.webp"); }
-.page--chats .lb-card[data-art="waiting"] { --lb-art: url("/live/img/chats-col-waiting.webp"); }
-.page--chats .lb-card[data-art="queued"] { --lb-art: url("/live/img/chats-col-queued.webp"); }
-.page--chats .lb-card[data-art="done"] { --lb-art: url("/live/img/chats-col-done.webp"); }
-/* 一小张对话卡：名字后面跟“第几步”“帮手几个”两颗小药丸，下面型号、步骤条、最新进展、思考摘要、帮手 */
-.page--chats .lb-item .row__main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.page--chats .lb-item .row__title { font-size: 15px; line-height: 22px; }
-/* 对话名只在空格和标点处折行，连着的中文不从中间断开；一段长过整行才硬断（M743，同实况首页 AI 对话卡） */
-.page--chats .row__title { word-break: keep-all; overflow-wrap: break-word; }
-.page--chats .chat-pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; background: rgb(255 255 255 / .7); box-shadow: inset 0 0 0 1px rgb(20 20 19 / .07); font-size: 12px; font-weight: 400; letter-spacing: .03em; color: var(--muted); white-space: nowrap; }
-.page--chats .chat-steps { display: flex; gap: 3px; height: 5px; margin: 8px 0 2px; max-width: 260px; }
-.page--chats .chat-steps > i { flex: 1; border-radius: 3px; background: rgb(20 20 19 / .08); }
-.page--chats .chat-steps > i:is([data-status="completed"],[data-status="done"]) { background: rgb(var(--glow-green) / .75); }
-.page--chats .chat-steps > i[data-status="in_progress"], .page--chats .chat-steps > i[data-status="running"] { background: #9db8e8; }
-.page--chats .chat-steps--fill { display: block; border-radius: 3px; background: rgb(20 20 19 / .08); overflow: hidden; }
-.page--chats .chat-steps--fill > i { display: block; height: 100%; border-radius: 3px; background: #7cc49a; }
-.page--chats .lb-item > .row__text > .row__line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.page--chats .chat-pill--link { text-decoration: underline; text-underline-offset: 2px; }
-.page--chats .chat-think { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; margin: 4px 0 0; }
-.chat-think__preview { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat-think .chat-think__toggle { margin: 0; height: 24px; translate: none; color: #00813f; background: rgb(0 166 80 / .07); }
-.chat-think .chat-think__toggle:is(:hover, [aria-expanded="true"]) { background: rgb(0 166 80 / .14); }
-.chat-think__full { flex: 0 0 100%; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.chat-think__shut, .chat-think__full,
-.chat-think__toggle[aria-expanded="true"] .chat-think__open,
-.chat-think:has(> [aria-expanded="true"]) .chat-think__preview { display: none; }
-.chat-think__toggle[aria-expanded="true"] .chat-think__shut { display: inline; }
-.chat-think__toggle[aria-expanded="true"] ~ .chat-think__full { display: block; }
-.page--chats .chat-think--fits > .chat-think__toggle { display: none; }
-.page--chats .lb-item .helpers { margin-top: 8px; }
-/* 这页“·”隔开的几段（帮手行、历时那行、页头件数、统计行、各型号、置顶和额度格）：分隔点画在段前空当里，
-   放不下另起一行时行首那个点被裁掉，行尾也不留点（M1578，同实况首页 M1483） */
-.page--chats .chat-phrases { --chat-gap: .85em; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--chat-gap); overflow-x: clip; }
-.page--chats .chat-phrases > span, .page--chats .chat-stat-links > .chat-stat-piece { max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
-/* 点是段里第一行的行内小块，跟字同一条基线（统计行有 24px 大数字，绝对定位的点会飘高），左移进段前空当，不占段宽 */
-.page--chats .chat-phrases__dot { display: inline-block; inline-size: var(--chat-gap); margin-inline-start: calc(-1 * var(--chat-gap)); text-align: center; white-space: nowrap; }
-.page--chats .chat-phrases > .chat-stat-links { display: contents; }
-.page--chats .chat-head-phrases { --chat-gap: 34px; row-gap: 4px; }   /* 页头件数原来是“段 · 段”各隔 14px，点和两边的空照旧 */
-/* 帮手行在窄栏里（900 宽“在干”那栏）：型号和结局挤不下一行时，结局跟在最后一行靠右，不压在型号上；宽栏照旧左右两栏（M1545）。
-   几段和结局排进同一个折行的盒子，帮手详情另起整行（M1578） */
-.page--chats .helpers { container-type: inline-size; }
-@container (max-width: 380px) {
-  .page--chats .helper:has(> div + .helper__at:last-child) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .85em; overflow: clip; }
-  .page--chats .helper:has(> div + .helper__at:last-child) > div,
-  .page--chats .helper:has(> div + .helper__at:last-child) > div > .chat-phrases { display: contents; }
-  .page--chats .helper:has(> div + .helper__at:last-child) > div > details { order: 2; flex-basis: 100%; }
-  .page--chats .helper:has(> div + .helper__at:last-child) > .helper__at:last-child { margin-left: auto; }
-}
-.page--chats .lb-card__note { margin: 0 22px 14px; }
-/* 加绿（本人 11-26 00:14 点头 GREENIMG1126 选 A，照 G-AI对话-v6）：只加颜色，版式和字不动。
-   “今天”“近 7 天”“在干”“等你”前一根绿竖条；今天、近 7 天的对话数和帮手数绿；在干、等你两栏里“问情况”“打开对话”“看完整对话”绿字绿边白底（照本人给的那颗），
-   历时、帮手数、第几步的数字绿。“停下了，没归档”（状态不明在这一栏）和“做完了 · 已归档”不加绿；对话标题前只留空心圈；进度条照旧 */
-.page--chats .chat-counts h2 { display: flex; align-items: center; gap: 9px; }
-.page--chats .chat-counts h2::before, .page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) .lb-card__title::before { content: ""; flex: none; align-self: center; width: 5px; height: 18px; border-radius: 3px; background: #00A650; }
-.page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) .lb-card__title::before { height: 22px; margin-right: -2px; }
-.page--chats .chat-counts > div > p:first-of-type > .chat-count-line > span > strong { color: #00A650; }
-.page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) :is(.row__acts .btn, .chat-detail-link) { border-color: #00A650; background: #fff; color: #00A650; font-weight: 600; }
-.page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) :is(.row__acts .btn, .chat-detail-link):is(:hover, :focus-visible) { border-color: #008a43; background: rgb(0 166 80 / .07); color: #008a43; }
-.page--chats .lb-card:is([data-key="running"], [data-key="waiting"]) .chat-green { color: #00A650; font-weight: 600; }
-</style>
+<link rel="stylesheet" href="/live/_lib/live-viz.css"><link rel="stylesheet" href="/live/_lib/live-board.css"><link rel="stylesheet" href="/live/chats/family.css"><link rel="stylesheet" href="/live/chats/page.css">
 </head>
 <body class="page page--live page--l2 page--chats">
 <header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float"></header>
 <main class="stage" id="stage">
 <div class="field" aria-hidden="true"></div><a class="back" href="/live/#chats" data-back data-mo-rise>实况</a>
 <ul class="notices" id="notices" aria-live="polite"></ul>
-<article class="card card--hero" id="hero" data-pic="right" data-mo-rise>
-<div class="card__glow" aria-hidden="true"></div><img class="card__tint" src="/live/img/chats.webp" alt="" aria-hidden="true">
-<div class="card__glass glass"><span class="card__pic" aria-hidden="true"><img src="/live/img/chats.webp" width="1000" height="1000" alt=""></span>
-<div class="card__body"><p class="card__head" id="head"><span class="lamp" aria-hidden="true"></span><span class="head__lead">AI 对话</span></p><p class="hero__note row__sub" id="chat-note"><span data-wait="line"></span></p>
-<p class="hero__note row__sub" id="chat-background" hidden></p>
-<div id="chat-sources"></div>
-<div class="hero__links"><a class="more more--link" href="#active">看各列对话 ›</a><a id="recent-link" class="more more--link" href="#recent">近 7 天做完的 ›</a></div></div></div>
+<article class="card chat-hero" id="hero" data-pic="right" data-mo-rise>
+<div class="card__glow" aria-hidden="true"></div>
+<div class="card__glass glass"><span class="chat-hero__art" aria-hidden="true"></span>
+<div class="card__body"><div class="chat-hero__top"><p class="card__head" id="head"><span class="lamp" aria-hidden="true"></span><span class="head__lead">AI 对话</span></p><span class="chat-asof" id="chat-asof" hidden></span><span class="chat-health" id="chat-health" hidden></span></div>
+<nav class="chat-tiles" id="chat-tiles" aria-label="跳到哪一栏" hidden></nav>
+<p class="hero__note row__sub" id="chat-note"><span data-wait="line"></span></p>
+<div class="chat-links"><a class="more more--link" href="#active">看各列对话 ›</a><a id="recent-link" class="more more--link" href="#recent">近 7 天做完的 ›</a><span id="chat-background" hidden></span></div>
+<div id="chat-sources"></div></div></div>
 </article>
-<section id="chat-pins" class="glass chat-pins" aria-label="置顶" hidden></section>
-<section class="card chat-stats" aria-label="对话统计"><div class="card__glass glass"><div class="card__body">
+<section class="chat-stats" aria-label="对话统计" data-mo-rise>
 <div id="chat-counts" class="chat-counts"></div>
-<div class="chat-plots"><div><p class="part">近 7 天 · 同时有几个 AI 在干活（含帮手）</p><div id="chat-concurrent"></div><div id="chat-current-reading" class="row__sub" hidden></div><p class="chat-end-date" id="chat-end-date"></p><div id="chat-concurrent-gaps" hidden><p class="row__sub" id="chat-gap-summary"></p><div id="chat-gap-list"></div></div></div><div><p class="part">每天开了几个对话</p><div id="chat-days"></div></div></div>
-</div></div></section>
-<div class="chat-lower" data-mo-rise>
-<section id="active"><p class="part l2-part" hidden>全部在干的、等着的</p><div class="chat-board" id="chat-board"></div></section>
-<div class="chat-board" id="chat-recent-board"></div>
-</div>
+<div class="glass chat-stat" data-stat="days" id="chat-days-card"><header class="chat-stat__head"><span class="lb-card__badge" aria-hidden="true"><svg class="lb-ico" viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-7"/></svg></span><h2>每天开了几个对话</h2><a class="btn btn--sm chat-agents" href="/live/agents/?hours=d7#hours" data-mo-press>去智能体页 ›</a></header><div class="chat-stat__body"><div id="chat-days"></div></div></div>
+</section>
+<div class="chat-board" id="chat-waiting" data-mo-rise></div>
+<section id="chat-pins" class="glass chat-pins" aria-label="置顶" data-mo-rise hidden>
+<header class="chat-pins__head"><span class="lb-card__badge" aria-hidden="true"><svg class="lb-ico" viewBox="0 0 24 24"><path d="M8 2h8v2.4l-1.6.8v5.6l3.4 3v2H13l-1 7-1-7H6.2v-2l3.4-3V5.2L8 4.4z"/></svg></span><div id="chat-pins-title"></div><div id="chat-quota" class="chat-quota" role="group" aria-label="三家额度" hidden></div></header>
+<div id="chat-pins-grid" class="chat-pins__grid"></div>
+</section>
+<section id="active" data-mo-rise><p class="part l2-part" hidden>全部在干的、等着的</p><div class="chat-board" id="chat-board"></div></section>
+<div class="chat-board" id="chat-recent-board" data-mo-rise></div>
 </main>
 <script src="/trust-modal/trust-modal.js"></script><script src="/live/_lib/live-view-switch.js"></script><script src="/live/_lib/live-client.js"></script><script src="/live/_lib/live-header.js"></script><script src="/live/_lib/live-wait.js"></script><script src="/live/_lib/live-ui.js"></script><script src="/header/topbar.js"></script><script src="/live/_lib/live-light.js"></script><script src="/live/_lib/live-chart.js"></script><script src="/live/_lib/live-viz.js"></script><script src="/live/_lib/live-board.js"></script><script src="/live/chats/draw10.js"></script><script src="/live/chats/helper-purpose.js"></script><script src="/live/chats/page.js"></script>
 </body></html>
