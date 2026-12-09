@@ -1536,6 +1536,7 @@
   }
 
   // —— 页眉右边：几点读到、〔问情况〕 ——
+  const detailReadPath = /^(?:items\/(?!closed(?:\?|$))[^/?]+|ledger\/[^/?]+|tasks\/[^/?]+|automation\/runs\/[^/?]+\/[^/?]+)(?:\?|$)/;
   function topbar({ ask }) {
     const group = document.querySelector('.topbar__group--right');
     if (!group) return null;
@@ -1614,8 +1615,10 @@
         busy = false;
         if (manual && summary?.readings && !paused && !disconnected && !last?.meta?.publicationRevoked &&
             (!audience || audience === last?.viewer?.kind)) {
+          const detail = detailReadPath.test(finishedPath);
           const newer = (!Number.isFinite(before) || Date.parse(finishedAt) > before) &&
-            summary.readings.some(r => r.at === finishedAt && r.path === finishedPath);
+            (summary.readings.some(r => r.path === finishedPath && (detail || r.at === finishedAt)) ||
+              detail && summary.ok && Number.isFinite(Date.parse(finishedAt)));
           result = summary.missed ? `${summary.missed} 块没读到` : newer ? '有新数' : '数没变';
           resultLabel = finishedLabel;
           resultTimer = setTimeout(() => { clearResult(); updatePending(); }, 5000);
@@ -1665,10 +1668,20 @@
         if (disconnected || state.meta?.publicationRevoked || state.meta?.withdrawn) clearResult();
         at.title = disconnected ? '点一下重连' : '点一下重读';
         const primary = Object.hasOwn(state.conn || {}, 'primaryAt');
-        const stamp = primary ? state.conn.primaryAt : Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt;
-        if (stamp) readingPath = primary ? state.conn.primaryPath : state.readingPath;
+        const path = primary ? state.conn.primaryPath : state.readingPath;
+        const detail = detailReadPath.test(path);
+        let stamp = primary ? state.conn.primaryAt : Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt;
+        if (detail) {
+          // 单件正文里的时刻属于这件事，页眉取正在显示的这份回包的时刻。
+          const packetAt = state.meta?.at;
+          stamp = !state.warming && state.data && Object.keys(state.data).length && state.meta?.status < 400 &&
+            !state.meta?.withdrawn && !state.meta?.publicationRevoked && Number.isFinite(Date.parse(packetAt)) ? packetAt : null;
+        }
+        if (stamp) readingPath = path;
         readingAt = stamp || (state.data && !state.meta?.withdrawn && !state.meta?.publicationRevoked ? readingAt : null);
-        const atText = readingAt ? `${time(readingAt)} 读到` : '';
+        const readingTime = readingAt && time(readingAt);
+        const readingDay = readingTime && detailReadPath.test(readingPath) && date(readingAt);
+        const atText = readingTime ? `${readingDay && readingDay !== date(Date.now()) ? `${readingDay} ` : ''}${readingTime} 读到` : '';
         readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
