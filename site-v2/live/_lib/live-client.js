@@ -600,10 +600,13 @@
   const missedReading = row => row == null || row.read_error === true || row.refresh_error === true ||
     !!row.query_error || ['warming', 'error', 'unavailable'].includes(row.q);
   const metricTime = row => row?.last_success_at ?? row?.sampled_at ?? sourceTime(row);
-  function readingAt({ resource, data: d, source, at }, fresh = false) {
+  const detailReadPath = /^(?:items\/(?!closed(?:\?|$))[^/?]+|ledger\/[^/?]+|tasks\/[^/?]+|automation\/runs\/[^/?]+\/[^/?]+)(?:\?|$)/;
+  function readingAt({ resource, data: d, source, at, warming }, fresh = false) {
     if (!d || d.q === 'warming') return null;
-    const stamp = (row, time = sourceTime(row)) => row?.at_precision === 'date' || /^\d{4}-\d\d-\d\d$/.test(time) ||
+    const stamp = (row, time = sourceTime(row), precision = row?.at_precision) => precision === 'date' || /^\d{4}-\d\d-\d\d$/.test(time) ||
       fresh && (missedReading(row) || row.stale || row.state === 'stale' || ['stale', 'unknown'].includes(row.q)) ? null : stampOf(time);
+    // 单件的正文时刻属于事项或轮次，页眉和连接横幅都用详情回包时刻。
+    if (detailReadPath.test(resource)) return at && !warming && Object.keys(d).length ? stamp(d, at, null) : null;
     if (resource === 'home' && !liveHome) {
       if (liveRoute === '/live/items') return stamp(d.needs);
       if (liveRoute === '/live/chats') return stamp(d.chats, d.chats?.board?.as_of || sourceTime(d.chats));
@@ -727,6 +730,7 @@
   });
   const stamp = at => dateFormat.format(new Date(at)).slice(5) + ' ' + time(at);
   const shortStamp = at => dateFormat.format(new Date(at)) === dateFormat.format(new Date(clock())) ? time(at) : stamp(at);
+  const detailReadTime = (path, at) => at && detailReadPath.test(path) ? shortStamp(at) : '';
   const keepReadingTime = text => text.replace(/\b\d{2}-\d{2} \d{2}:\d{2}\b/g, value => value.replace('-', '\u2011').replace(' ', '\u00a0'));
   const automaticTime = at => Number.isFinite(Date.parse(at)) ? keepReadingTime(shortStamp(at)) : '';
   function automaticResult(row, { ok = '正常', failure = '出错' } = {}) {
@@ -963,8 +967,9 @@
       // 断连、关机时先写主数自己的时刻；存下来的数没带自己时刻的，写这份数据存下来的时刻。
       const reading = e => livePage && readingAt(e) || dataAt(e);
       const selected = pageReadingEntry(visibleMain, active);
-      const at = selected && (livePage && (readingAt(selected) || backupAllowed() && dataAt(selected)) || bannerDataAt(selected));
-      const shownAt = at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e))));
+      const detail = detailReadPath.test(selected?.resource);
+      const at = selected && (detail ? readingAt(selected) : livePage && (readingAt(selected) || backupAllowed() && dataAt(selected)) || bannerDataAt(selected));
+      const shownAt = at || (!detail && latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e)))));
       const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
       const waiting = [];
       if (!shownAt && main && !main.withdrawn && backupAllowed()) fallbackBlock(main.path, waiting);
@@ -989,9 +994,10 @@
       return { stage: 'loading', emptyHome: compactHome, say: '加载中' };
     }
     const selected = pageReadingEntry(main, active), shownAt = selected && readingAt(selected);
+    const shownAtText = detailReadTime(selected?.resource, shownAt);
     const primary = sharedPageReading ? { primaryAt: shownAt, primaryPath: selected?.path, primaryPending: selected === null } : {};
     return main?.lagging && !(offlinePage && dataAt(main)) ? { stage: 'retrying', say: '加载中', shownAt, ...primary }
-      : { stage: 'online', shownAt, ...primary, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
+      : { stage: 'online', shownAt, shownAtText, ...primary, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
   }
   function present(e) {
     e = visibleEntry(e);
@@ -1904,7 +1910,7 @@
   // 页面上调 Live.refresh(false, true) 的只有页眉重读按钮，按手点重读算；重连、联网、授权写完走内部的 true，照旧另发。
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
   window.Live = { reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
-    get, refreshPath, reconnectMain, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
+    get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {
         const name = String(item.name || item.title || '自动任务').replace(/\s+/g, ' ').slice(0, 90);
