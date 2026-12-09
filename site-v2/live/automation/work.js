@@ -53,6 +53,22 @@
   };
   const total = n => Number.isInteger(n) && n >= 0 ? n : null;
   const span = seconds => Number.isFinite(seconds) && seconds >= 0 ? U.minutes(seconds / 60) : '';
+  const exactSpan = seconds => [[Math.floor(seconds / 3600), '小时'], [Math.floor(seconds / 60) % 60, '分钟'], [seconds % 60, '秒']]
+    .filter(([value]) => value).map(([value, unit]) => `${value} ${unit}`).join(' ');
+  function workTime(data) {
+    const labels = { repair: '修理', verify: '验收', triage: '判断是否值得修', unclaimed: '未交到 AI 的',
+      unrouted: '项目无人接手的', other: '处理' };
+    const parts = Object.entries(labels).flatMap(([kind, label]) => {
+      const part = data.execution_breakdown?.[kind];
+      if (!(part?.seconds > 0)) return [];
+      const count = '零一两三四五六七八九十'[part.rounds] || part.rounds;
+      return [`<span class="live-unit">${field(`${label}${count}轮`)}</span> ${field(exactSpan(part.seconds))}`];
+    });
+    const detail = parts.length > 1 ? `（其中${parts.join('，')}）` : '';
+    const elapsed = Number.isFinite(data.elapsed_seconds) && data.elapsed_seconds !== data.execution_seconds
+      ? ` ·&nbsp;${field(`从发现起 ${span(data.elapsed_seconds)}`)}` : '';
+    return `${field(`执行 ${span(data.execution_seconds)}`)}${detail}${elapsed}`;
+  }
   const lamp = (data, small = true) => U.status(data, { small }).lamp;
   const pill = (text, tone) => text ? `<span class="aw-pill" data-tone="${esc(tone)}">${esc(text)}</span>` : '';
   const route = (path, next = {}) => {
@@ -368,7 +384,9 @@
     const tries = list(data.rounds).filter(run => Number.isInteger(run.round) && run.round > 0), run = tries.findLast(r => r.round === row.attempts) || tries.findLast(r => r.end_at);
     if (!(row.attempts > 0)) return '';
     if (!run) return esc(`已修 ${row.attempts} 次`);
-    const how = U.fieldText(roundOutcome(run, row.type_id === 'acceptance') || run.proof?.host || execution(run.execution), audience);
+    const closed = data.owner_closed || ['done', 'decided', 'owner'].includes(row.group);
+    const how = closed && run.verdict === 'waiting_verify' ? ''
+      : U.fieldText(roundOutcome(run, row.type_id === 'acceptance') || run.proof?.host || execution(run.execution), audience);
     const said = `已修 ${row.attempts} 次（${row.attempts > 1 ? '最近一次 ' : ''}${[when(run.at), U.fieldText(run.actual_model || run.executor, audience)].filter(Boolean).join(' ')}${how ? `，${how}` : ''}）`;
     return link(ledgerSteps(data, row) || `#round-${run.id}`, `${esc(said)}&nbsp;›`);
   }
@@ -401,7 +419,7 @@
       ${overview ? `<p class="automation-lead">${field(overview, '这件活的说明')}</p>` : ''}<p class="aw-work-where">${words(data.type_title, row.project_name, at(row.first_at) && `${when(row.first_at)} 发现`)}</p></div></section>`
       + `<div class="aw-pair aw-work-pair">${panel('为什么要办', `<dl class="aw-facts">${facts(data.facts) || '<dd>处理依据还没写下来</dd>'}</dl>`, { cls: 'aw-green' })}
       ${panel('状态', status, { symbol: 'check', cls: 'aw-green' })}${panel('经过', rounds(data, row), { symbol: 'flow' })}
-      <div class="aw-side">${data.execution_seconds != null ? panel('这件花了多久', `<p class="aw-took">${words(`执行 ${span(data.execution_seconds)}`, Number.isFinite(data.elapsed_seconds) && `从发现起 ${span(data.elapsed_seconds)}`)}</p>`, { symbol: 'clock' }) : ''}
+      <div class="aw-side">${data.execution_seconds != null ? panel('这件花了多久', `<p class="aw-took">${workTime(data)}</p>`, { symbol: 'clock' }) : ''}
       ${relations ? panel('关联', `<ul class="aw-relations">${relations}</ul>`, { symbol: 'link' }) : ''}</div></div>`
       + (row.type_id === 'acceptance' ? '' : repairRoute(data));
   }
