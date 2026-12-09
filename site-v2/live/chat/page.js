@@ -123,9 +123,11 @@
     U.html($('now-text'), currentText); $('now-text').hidden = !currentText;
     $('now-text').style.webkitLineClamp = 'unset';   // 两版同一套（本人禁令 11-24 14:16）：两版都不收行、不收条数
     const open = new Set([...$('facts').querySelectorAll('details[open]')].map(el => el.dataset.original));
-    U.html($('facts'), facts.map(([label, content, clip, original]) => original
-      ? `<details class="route-fact" data-original="${original}"${open.has(original) ? ' open' : ''}><summary class="route-clip__more">查看${original}</summary><div>${content}</div></details>`
-      : `<p class="route-fact"${clip ? ` id="fact-${clip}" data-clip="fact-${clip}"` : ''}>${label ? `<span class="route-fact__k">${label}：</span>` : ''}${content}</p>${clip ? logMore(`fact-${clip}`) : ''}`).join(''));
+    U.html($('facts'), facts.map(([label, content, clip, original]) => {
+      if (original) return `<details class="route-fact" data-original="${original}"${open.has(original) ? ' open' : ''}><summary class="route-clip__more">查看${original}</summary><div>${content}</div></details>`;
+      const html = `<p class="route-fact"${clip ? ` id="fact-${clip}" data-clip="fact-${clip}"` : ''}>${label ? `<span class="route-fact__k">${label}：</span>` : ''}${content}</p>${clip ? logMore(`fact-${clip}`) : ''}`;
+      return clip === 'reply' ? `<div class="route-fact-reply chat-bubble">${html}</div>` : html;
+    }).join(''));
     // 重复的都收掉以后一个字也不剩，“现在”这张卡整张不出，不留空壳
     $('now-box').hidden = !step && !currentText && !facts.length;
   }
@@ -334,7 +336,7 @@
     for (const words of new Set([title, sp(title), ...sp(title).split(' · '), state])) once(esc(words));
     const titleTag = U.visitorPrivateText(title, viewer, '这场对话的标题');
     const heading = titleTag || U.head(title, { lamp: false }).replaceAll('帮手', '<span class="live-unit">帮手</span>');
-    U.html(part('head'), U.status({ ...chat, level: chat.header_level ?? chat.level }).lamp + heading + (hiddenName ? chatCell(name, '对话标题', chat) : '') + U.visitorHiddenMark(chat, '这场对话', viewer) + (note ? `<span class="row__meta">${note}</span>` : '') + `<span class="head__tail">${esc(state)}</span>` + (since ? `<span class="head__since">${since}</span>` : ''));
+    U.html(part('head'), U.status({ ...chat, level: chat.header_level ?? chat.level }).lamp + heading + (hiddenName ? chatCell(name, '对话标题', chat) : '') + U.visitorHiddenMark(chat, '这场对话', viewer) + (note ? `<span class="row__meta">${note}</span>` : '') + `<span class="head__tail"${F.KINDS[sk] ? ` data-tone="${F.KINDS[sk].tone}"` : ''}>${esc(state)}</span>` + (since ? `<span class="head__since">${since}</span>` : ''));
     part('head').querySelector('.head__lead')?.classList.toggle('rewrite-pending', !locked && pending(name));
     part('privacy').hidden = !locked; U.html(part('privacy'), locked ? U.visitorPrivateTag(`${lockedFields}仅本人可见`, viewer) : '');
     // 这场对话是哪一轮自动任务开的：后台 automation_run=[类, 轮号]，照等你的事、账本写“来源：…那一轮 ›”，点了到那一轮（验收 11-24 07:28）
@@ -437,7 +439,7 @@
           : absent ? { ...state, text: notFound } : state;
         bar?.set({ ...pill, atLabel: '这场对话' }); L.offline(state.offline);
         if (state.publicPaused) { chat = null; missing(state.text); return; }
-        if (withdrawal && !state.offline) { chat = null; showLoading(state); return; }
+        if (withdrawal && !state.offline) { chat = null; missing(withdrawal); return; }
         const offlineChanged = lastOffline !== !!state.offline; lastOffline = !!state.offline;
         if (chat) {
           if (!changed && state.offline && !offlineChanged) return;
