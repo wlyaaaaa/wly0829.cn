@@ -594,7 +594,7 @@
   // 在干的、等你的……各进自己那一栏：每栏先 5 张，其余收在“展开”里；一场都没有时在“在干”那栏写一句
   function drawActive(d, at, none) {
     const byState = new Map();
-    for (const c of U.order((d.active || []).filter(c => c.state === 'running' || !isPinned(c)), attention, 'chats:active')) { const key = COLUMN[c.state] ? c.state : 'unknown'; if (!byState.has(key)) byState.set(key, []); byState.get(key).push(c); }
+    for (const c of U.order((d.active || []).filter(c => c.state === 'running' || c.state === 'waiting' || !isPinned(c)), attention, 'chats:active')) { const key = COLUMN[c.state] ? c.state : 'unknown'; if (!byState.has(key)) byState.set(key, []); byState.get(key).push(c); }
     for (const key of Object.keys(COLUMN)) {
       const list = byState.get(key) || [], fixed = key === 'running' || key === 'waiting';
       if (!fixed && !list.length) { const old = board.get(key); if (old) old.el.hidden = true; continue; }
@@ -690,7 +690,6 @@
     return bySortAt(rows.filter((c, i) => rows.findIndex(x => (x.id ?? x.key) === (c.id ?? c.key)) === i));
   }
   const matchingRows = (rows, key) => quotaPick && (key === 'working' || key === 'waiting') ? rows.filter(c => stuckBy(c, quotaPick)) : rows;
-  const unpinnedRows = rows => rows.filter(c => !isPinned(c));
   const listedWorking = (col, rows) => rows.length || (Array.isArray(col?.items) && totalOf(col) != null ? 0 : null);
   function boardHeading(b) {
     const cols = b.columns || {}, work = matchingRows(columnRows(cols.working), 'working');
@@ -832,8 +831,9 @@
       return;
     }
     const all = columnRows(col, archived ? laterArchived(b, col) : []);
-    const matched = matchingRows(all, key), picked = key === 'working' ? matched : unpinnedRows(matched);
-    const total = totalOf(col), listed = peopleIn(all), moved = peopleIn(matched.filter(isPinned)), completed = key === 'stopped' || key === 'archived';
+    const completed = key === 'stopped' || key === 'archived';
+    const matched = matchingRows(all, key), picked = completed ? matched.filter(c => !isPinned(c)) : matched;
+    const total = totalOf(col), listed = peopleIn(all), moved = peopleIn(matched) - peopleIn(picked);
     const next = key === 'archived' ? nextArchived(col) : null;
     const countsOnly = completed && total > 0 && !all.length && next == null;
     const headingCount = key === 'working' ? listedWorking(col, picked) : total;
@@ -843,7 +843,7 @@
     if (total != null && total > listed) extra.push(`共 ${total} 场，这次取到 ${listed} 场`);
     const gap = archived && (U.fieldText(col.gap, viewer) || U.staleText(col, col.as_of));
     if (gap && total != null) extra.push(gap);
-    if (moved && key !== 'working') extra.push(`其中 ${moved} 场见置顶`);
+    if (moved) extra.push(`其中 ${moved} 场见置顶`);
     if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场${total == null ? `，总数：${U.offline?.() ? U.offlineCardText() : U.waitMissing(recentState?.nextAt, col?.gap, recentState?.readFailed)}` : `，汇总是 ${total} 场`}`);
     const about = key === 'waiting' && viewer === 'public' ? '要本人回答或选一下才能接着做' : BOARD[key].about;
     U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${archived ? archiveCount(col) : headingCount == null ? U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(recentState?.nextAt, col?.gap, recentState?.readFailed) : esc(String(headingCount))}</span>`, false);
