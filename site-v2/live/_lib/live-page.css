@@ -722,6 +722,11 @@ a.row__title:hover { color: #00813f; }
 
 /* 章：左边一句人话 + 大图，右边数字小格；页面自己的东西（build）在下面一整行 */
 .grp__chapter { padding: 0 26px 26px 64px; }
+/* 展开的读数卡正文贴着折叠容器的上沿，给等数灯的光晕留出空间。 */
+.grp__fold.is-open > :has(> .grp__chapter .wait__lamp) {
+  overflow: visible;
+  clip-path: inset(-36px 0 0);
+}
 .grp--quiet .grp__chapter { padding: 12px 30px 30px 34px; }
 .grp__main { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 30px; align-items: start; }
 .grp__main.is-single { grid-template-columns: minmax(0, 1fr); }
