@@ -469,9 +469,14 @@
         question: ui.link(target, '看备份 ›', 'b6-go'), problem: true }));
     }
     const upcomingAfter = taskScheduleNow(options);
-    const flexible = items(card?.upcoming).filter(row => !homePrivate(row, options.viewer) && Date.parse(row.next_at) > upcomingAfter
-      && !retries.some(retry => retry.id === row.id))
-      .slice(0, 6).map((row, i) => ({ key: row.id, cls: 'hc-upcoming', html: `${i ? '' : '<b>接下来</b>'}
+    const canShowUpcoming = row => !homePrivate(row, options.viewer) && Date.parse(row.next_at) > upcomingAfter
+      && !retries.some(retry => retry.id === row.id);
+    const upcoming = items(card?.upcoming).filter(canShowUpcoming);
+    const listed = new Set(upcoming.map(row => row.id));
+    const lastUpcoming = Math.max(upcomingAfter, ...upcoming.map(row => Date.parse(row.next_at)));
+    const extra = items(card?.rows).length ? rows.filter(row => !listed.has(row.id) && canShowUpcoming(row) && Date.parse(row.next_at) >= lastUpcoming)
+      .sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at)) : [];
+    const flexible = [...upcoming, ...extra].map((row, i) => ({ key: row.id, cls: 'hc-upcoming', html: `${i ? '' : '<b>接下来</b>'}
         ${homeUnit(homeClock(row.next_at, options))} ${ui.link(taskTarget(row), esc(ui.name(row)))}${priorNumber(old?.upcoming)}` }));
     const markTone = row => problems.has(row.id) ? kind(problems.get(row.id)) : homeTone(row, options.now, false);
     const sampled = shared && wrapPhrases([
