@@ -164,7 +164,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   const id = '1'.repeat(32), file = 'f'.repeat(64), rules = 'test-rules';
   const route = 'automation/types/auto-repair';
   const direct = {viewer: {kind: 'public'}, data: {via: 'origin'}};
-  let bodyReads = 0, invalidated = false, withdrawDuringBody = false, homeReading;
+  let bodyReads = 0, invalidated = false, withdrawDuringBody = false, directoryRenewed = false, homeReading;
   const directoryHeaders = {ETag: '"current-directory"'};
   t.mock.method(Date, 'now', () => now);
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -174,7 +174,12 @@ test('a missing route goes to the origin; an unavailable generation asks for the
       assert.equal(options.headers['Cache-Control'], 'no-cache');
       assert.equal(options.headers['Accept-Encoding'], 'identity');
       if (invalidated) return new Response(null, {status: 404});
-      if (options.method === 'HEAD') return new Response(null, {headers: directoryHeaders});
+      const etag = options.headers['If-None-Match'];
+      assert.notEqual(options.method, 'HEAD');
+      if (etag && !directoryRenewed) {
+        assert.equal(etag, directoryHeaders.ETag);
+        return new Response(null, {status: 304, headers: directoryHeaders});
+      }
       return Response.json({v: 1, policy, rules, generations: [{id, at, routes: {
         home: file, 'home?view=header': file, 'pages/home-v1': file,
         [route]: file, 'computer/charts?group=cpu&points=480&range=24h': file,
@@ -186,7 +191,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
         'computer/charts?points=480&range=24h': file,
         'computer/charts?group=%E9%95%BF%E6%9C%9F&points=480&range=24h': file,
       }}]},
-        {headers: directoryHeaders});
+        {headers: etag ? {ETag: '"renewed-directory"'} : directoryHeaders});
     }
     if (url.includes('/visitor-content/generations/')) {
       bodyReads++;
@@ -214,11 +219,14 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   }
   assert.deepEqual(await (await call('tasks?scope=scheduled&cursor=351', 'GET', pinned)).json(), direct);
   assert.equal((await call(route, 'GET', {[header]: '2'.repeat(32)})).status, 409);
+  directoryRenewed = true;
+  assert.equal((await (await call(route)).json()).data.via, 'oss');
+  directoryRenewed = false;
   withdrawDuringBody = true;
   assert.deepEqual(await (await call(route)).json(), direct);
   assert.deepEqual(await (await call(route)).json(), direct);
   assert.equal((await call(route, 'GET', pinned)).status, 409);
-  assert.equal(bodyReads, 6);
+  assert.equal(bodyReads, 7);
   withdrawDuringBody = invalidated = false;
   for (const path of ['home', 'home?view=header', 'pages/home-v1']) {
     const reading = path === 'home' ? at => ({root_counts: {at}}) : as_of => ({board: {as_of}});
