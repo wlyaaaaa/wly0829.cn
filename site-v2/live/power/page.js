@@ -235,7 +235,7 @@
             const reading = few && (value != null ? `游戏能效 ${unit(value, '帧/千焦耳')}` : missing || off() ? unread(state, null) : '');
             card.querySelector('.grp__main').hidden = few; el.classList.toggle('vz-note', !few || off()); el.hidden = !few && !status;
             el.classList.toggle('power-efficiency-empty', few && /没认出玩过游戏/.test(reading || status));
-            U.html(retry, missing && !U.isWait(reading) ? U.againMark(read.nextAt) : '', false);
+            U.html(retry, missing && !U.isWait(reading) ? U.againMark(read.nextAt, ' · ') : '', false);
             U.html(el, U.waitText([reading, status].filter(Boolean).join(' · '), { name: '游戏能效', block: true }));
           } };
         },
