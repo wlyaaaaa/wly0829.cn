@@ -49,9 +49,10 @@
     const h = V.helperRow(d, index);
     if (h.warming) return { key: h.key, cls: 'route-row route-row--empty', html: '<p class="route-row__line">正在准备</p>' };
     const { helperUnits } = U.chatFields, name = helperUnits(h.head);
-    const meta = viewer === 'owner'
-      ? h.meta.split(' · ').map((part, i) => `<span class="chat-helper-meta">${i ? '<span class="chat-helper-dot" aria-hidden="true">· </span>' : ''}${helperUnits(esc(part))}</span>`).join(' ')
-      : helperUnits(U.fieldHtml(h.meta, { name: '对话内容', kind: viewer }));
+    const metaHtml = viewer === 'owner' ? esc(h.meta) : U.fieldHtml(h.meta, { name: '对话内容', kind: viewer });
+    const meta = rec.hasAttribute('data-chat-full') && !metaHtml.includes('<')
+      ? metaHtml.split(' · ').map((part, i) => `<span class="chat-helper-meta">${i ? '<span class="chat-helper-dot" aria-hidden="true">· </span>' : ''}${helperUnits(part)}</span>`).join(' ')
+      : helperUnits(metaHtml);
     // 共用列表按编号就地更新。回包里的文字变了，也保留当时打开的那一项。
     const openDetail = (html, label) => opened.get(h.key)?.has(label) ? html.replace('<details ', '<details open ') : html;
     const disclosures = h.detail || h.more ? `<div class="chat-helper-disclosures">${openDetail(h.detail, '帮手原名')}${openDetail(h.more, '帮手详情')}</div>` : '';
@@ -61,7 +62,7 @@
   const logBox = $('log-box'), helpersBox = $('helpers-box');
   const columns = logBox.parentElement, wideChat = matchMedia('(width > 1100px)');
   function fitHelperRows() {
-    if (viewer !== 'owner' || !wideChat.matches || rec.hidden) return;
+    if (!rec.hasAttribute('data-chat-full') || !wideChat.matches || rec.hidden) return;
     const log = logBox.getBoundingClientRect();
     const gap = parseFloat(getComputedStyle(columns).columnGap);
     const cut = Math.max(0, log.bottom + gap - helpersBox.getBoundingClientRect().top);
@@ -292,9 +293,9 @@
   }
   function render(kind, now) {
     viewer = kind === 'owner' ? 'owner' : 'public';
-    rec.toggleAttribute('data-owner', viewer === 'owner');
     // 页头信息（型号档位、各项时刻、历时、实际工时、帮手几个、所属项目、App 标签）由共用模块出
     const { locked, name, hiddenName, title, missingReply, plan, progress, rawReply, hasReply, log, meta: rawMeta, project, app } = V.pageMeta();
+    rec.toggleAttribute('data-chat-full', !locked);
     // 旧回包的最近一条记录也会取主对话更新时刻；新回包单列的数据截止有自己的来源。
     const sameLegacyUpdate = !V.hasNewTimes() && V.validTime(chat.at) && Date.parse(V.recordEnd(log)) === Date.parse(chat.at);
     const meta = sameLegacyUpdate ? rawMeta.filter(value => value !== `最近一条记录 ${when(chat.at)}`) : rawMeta;
