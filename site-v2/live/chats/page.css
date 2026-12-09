@@ -289,10 +289,21 @@ button.chat-quota__cell:is(:hover, :focus-visible, [aria-pressed="true"]) { bord
 .page--chats .row--rest:has(> .chat-folds :is(details[open], [aria-expanded="true"], .helpers > li:not(.helper--more))) > .chat-folds { grid-column: 2 / -1; grid-row: 2; margin-top: 8px; }
 .page--chats .chat-folds > :is(details[open], .helpers:has(> li:not(.helper--more))) { display: block; flex: 0 0 100%; order: 1; }
 .page--chats .chat-folds > .chat-think:has(> [aria-expanded="true"]) { display: flex; flex: 0 0 100%; order: 1; }
+@media (width > 1260px) {
+  .page--chats .row--rest .row__main { flex-wrap: nowrap; }
+  .page--chats .row--rest .row__main > :not(.row__title) { flex-shrink: 0; }
+  .page--chats .row--rest .row__title { display: inline-flex; align-items: baseline; gap: .3em; }
+  .page--chats .row--rest .row__title > .more__chev { flex: none; }
+  .page--chats .row--rest .chat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .page--chats .row--rest .chat-who__meta { display: flex; align-items: baseline; gap: 8px; }
+  .page--chats .row--rest .chat-who__mark { flex: none; }
+}
 @media (max-width: 1600px) {
   .page--chats .lb-card--items .lb-rows > .lb-item.row--rest { grid-template-columns: 88px minmax(0, 1.25fr) minmax(0, 1fr) 160px 284px; column-gap: 18px; }
 }
 @media (max-width: 1260px) {
+  .page--chats .row--rest .chat-who__mark { display: block; }
+  .page--chats .row--rest .chat-model + .chat-who__mark { margin-top: 3px; }
   .page--chats .lb-card--items .lb-rows > .lb-item.row--rest { grid-template-columns: 88px minmax(0, 1fr) auto; column-gap: 14px; }
   .page--chats .lb-card--items .lb-rows > .lb-item.row--rest > .row__acts { grid-column: 3; align-self: start; }
   .row--rest > .chat-span { grid-column: 2 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 3px; }

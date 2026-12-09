@@ -177,20 +177,21 @@
     const text = phrases([...extra, ...reasonParts(c, extra.length > 0)]);
     return text ? `<p class="row__sub chat-reason">${text}</p>` : '';
   }
-  function chatTitle(c, keepArrow = false) {
+  function chatTitle(c, keepArrow = false, compact = false) {
     const name = field(c.title, c), marked = name.hidden || viewer === 'public' && name.visibility === 'owner' || name.rewrite === 'pending' && !name.text;
     const displayName = typeof name.text === 'string' ? { ...name, value: plain(name.text), text: plain(name.text) } : name;
     const titleHtml = contentLocked(c, viewer) ? '仅本人可见' : U.fieldHtml(name.text || marked ? displayName : '无标题', { name: '对话', place: 'title', kind: viewer });
     const href = c.detail ? detailHref(c.id) : '';
     const arrow = '<span class="more__chev" aria-hidden="true">›</span>';
     // 等待栏较窄，末字（也可能是转义后的字符）和箭头一起换行。
+    const titleText = compact ? `<span class="chat-name" title="${titleHtml}">${titleHtml}</span>` : titleHtml;
     const linkedTitle = keepArrow && titleHtml.trim()
       ? titleHtml.replace(/(?:&[\w#]+;|\S\p{M}*)\s*$/u, tail => `<span class="live-unit">${tail} ${arrow}</span>`)
-      : `${titleHtml} ${arrow}`;
+      : `${titleText} ${arrow}`;
     const privateTitle = U.visitorPrivateText(titleHtml, viewer, '这场对话的标题');
     const title = privateTitle ? privateTitle + (href ? ` <a class="row__title" href="${href}" aria-label="看对话详情">${arrow}</a>` : '')
       : href ? `<a class="row__title" href="${href}">${linkedTitle}</a>`
-      : titleHtml ? `<span class="row__title">${titleHtml}</span>` : '';
+      : titleHtml ? `<span class="row__title">${titleText}</span>` : '';
     return { name, marked, title, href, privateTitle };
   }
   function chat(c, at, completed = false, column = '', scope = column || (completed ? 'recent' : 'active')) {
@@ -208,7 +209,7 @@
     // 折开的地方行首、行尾都不留点（M1578）；在干、等你那格和停下、做完那行同一份；实况首页同一个办法
     const timingParts = timing ? timing.split(' · ').map(part => esc(part).replace(/^历时 (.+)$/, '历时 <span class="chat-green">$1</span>')) : [];
     const timingHtml = timingParts.length > 1 ? phrases(timingParts) : timingParts[0] ? `<span class="live-unit">${timingParts[0]}</span>` : '';
-    const { name, marked, title, href, privateTitle } = chatTitle(c, column === 'waiting');
+    const { name, marked, title, href, privateTitle } = chatTitle(c, column === 'waiting', completed);
     // “访客看不到”小签只挂在标题那一行（同实况首页的事项、单场对话页），模型那一行不再重复挂一个（M692）
     const titleMark = privateTitle || locked || U.visitorHiddenMark(c, '这场对话', viewer) ? '' : (marked ? chatCell(name, '对话名', c) : viewer === 'owner' && name.visibility === 'owner' ? '' : U.visibilityNote(name, viewer, '对话名'));
     const waitLabel = !column && c.state === 'waiting' && stateText(c);
@@ -273,7 +274,7 @@
     const folds = latest + thought + (locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || '');
     const when = column ? whenCell(c) : lamp(c), acts = `<div class="row__acts">${rowActions}${detailAction}</div>`;
     const main = `<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${completed ? steps : ''}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p>`;
-    const rest = completed && [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('');
+    const rest = completed && (modelLine || titleMark) ? `<p class="row__sub chat-who__meta">${modelLine}${titleMark ? `<span class="chat-who__mark">${titleMark}</span>` : ''}</p>` : '';
     // 停下的、已归档的每场对齐成几列：时刻｜名字、型号｜历时、原因｜几个“点开看”｜按钮
     const html = completed
       ? `${when}<div class="chat-who">${main}${rest}</div><div class="chat-span">${timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${column ? statusReason(c) : ''}${meta}</div><div class="chat-folds">${lockLine}${folds}${helperHtml}</div>${acts}`
