@@ -998,11 +998,24 @@
     return items.slice(index * size, (index + 1) * size);
   }
   function showArtifacts(data) {
-    const update = () => { arts = data; if (!first) renderBoard(true); };
+    const update = () => {
+      const changedTotal = id === 'agents' && arts?.total !== data.total;
+      arts = data;
+      if (!first) {
+        renderBoard(true);
+        if (changedTotal && proj) renderStrip(proj);
+      }
+    };
     if (arts && !first) U.anchor(update); else update();
     if (!first) jump();
   }
-  function prefetchArtifacts(sample = artifactSample) {
+  function acceptArtifactSample(data, meta, recover = true) {
+    if (!sameViewer(meta) || !Array.isArray(data?.items) || artifactSample?.meta.at === meta.at) return;
+    artifactSample = { data, meta };
+    if (!arts || !data.next) showArtifacts(data);
+    return prefetchArtifacts(artifactSample, recover);
+  }
+  function prefetchArtifacts(sample = artifactSample, recover = true) {
     if (!sample?.data.next) return;
     const current = () => sample === artifactSample;
     const resource = `projects/${enc(id)}/artifacts`;
@@ -1018,8 +1031,9 @@
       if (data) {
         sample.data = data;
         showArtifacts(data);
-      } else if (changed) {
-        await window.Live.get(resource, null, undefined, true);
+      } else if (changed && recover) {
+        const latest = await window.Live.get(resource, { refresh: '1' }, undefined, true);
+        if (current() && latest?.meta?.at) return acceptArtifactSample(latest.data, latest.meta, false);
       }
     }).finally(() => { sample.loading = null; });
   }
@@ -1591,7 +1605,11 @@
     go(c.ai, 'AI 手上', '件', d.ai_href || `/live/ledger/?project=${enc(d.id)}`, 'ai');
     go(c.need, `等${projectViewer === 'public' ? '本人的' : '你的'}`, '件', c.need > 0 ? `/live/items/?project=${enc(d.id)}` : (d.need_href || `/live/?project=${enc(d.id)}#needs`), 'need');
     const artifactLabel = custom?.artifactLabel || '成品';
-    if (d.artifacts?.count || (d.artifacts?.count === 0 && lower(d.artifacts, 'count'))) out.push(cell(artifactLabel, d.artifacts.count, '份', '#artifacts', `${artifactLabel} ${lower(d.artifacts, 'count') ? '至少 ' : ''}${d.artifacts.count} 份`, lower(d.artifacts, 'count')));
+    const listedTotal = id === 'agents' && Number.isFinite(arts?.total);
+    const artifactCount = listedTotal ? arts.total : d.artifacts?.count;
+    const artifactPartial = listedTotal ? lower(arts, 'total') : lower(d.artifacts, 'count');
+    if (artifactCount || artifactCount === 0 && artifactPartial) out.push(cell(artifactLabel, artifactCount, '份', '#artifacts',
+      `${artifactLabel} ${artifactPartial ? '至少 ' : ''}${artifactCount} 份`, artifactPartial));
     if (c.q === 'partial' && c.gap) out.push(`<small class="pj-strip-note pj-count-gap">${esc(c.gap)}</small>`);
     // 冻结的项目不再采名下任务、技能，不写“还在采集”
     const missing = ['tasks', 'skills'].filter(k => k in c && c[k] == null);
@@ -1958,12 +1976,7 @@
       if (raw?.artifacts && !artsWatch && (id === 'pcconfig' || !custom?.noArtifacts || custom?.readsArtifacts)) {
         const resource = `projects/${enc(id)}/artifacts`;
         artsWatch = watch(resource, null, {
-          data(d, meta) {
-            if (!sameViewer(meta) || !Array.isArray(d?.items) || artifactSample?.meta.at === meta.at) return;
-            artifactSample = { data: d, meta };
-            if (!arts || !d.next) showArtifacts(d);
-            prefetchArtifacts();
-          },
+          data: acceptArtifactSample,
           link(state) { artsState = state; if (first) return; if (!arts) renderBoard(false); showArtifactCutoff(blocks.get('artifacts')); },
         });
       }
