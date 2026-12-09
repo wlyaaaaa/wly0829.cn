@@ -955,7 +955,7 @@
       const waiting = [];
       if (!shownAt && main && !main.withdrawn && backupAllowed()) fallbackBlock(main.path, waiting);
       const missing = backupAllowed() && fallbackFile && !visibleMain?.data && !waiting.length;
-      const checked = missing && main && !main.withdrawn && (fallbackFile.layout !== 'page-packs' ||
+      const checked = missing && fallbackFile.metadata_only === false && main && !main.withdrawn && (fallbackFile.layout !== 'page-packs' ||
         fallbackKeys(main.path).every(path => !Object.hasOwn(fallbackFile.routes, path) || fallbackParts.get(fallbackFile.routes[path])?.file));
       const noCopy = livePage ? checked && '，备用数据里也没有这页' : missing && '，这页的数据没存下来';
       const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的数据` : noCopy || '';
