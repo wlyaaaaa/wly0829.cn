@@ -322,20 +322,21 @@
       return [key, totals];
     }));
   }
-  function absentPower(row, lane, state) {
-    const log = row.sleep_log, from = seconds(row.from), to = recordedTo(row);
-    const sleep = state === 'sleep', spans = sleep ? log?.sleep_spans : row.off_spans;
-    // Date.parse 只保留毫秒，覆盖段的起点可能还带微秒。
-    const covered = to > from && (lane === 'phone'
-      ? row.off_coverage?.spans?.some(([start, end]) => start < from + 0.001 && to <= end)
-      : [log?.retained_from, log?.window_from, log?.window_to].every(Number.isFinite)
-        && Math.max(log.retained_from, log.window_from) <= from && to <= log.window_to);
-    if (Array.isArray(spans) && covered) {
-      const at = U.time(iso(to));
-      const note = sleep ? `近 24 小时没睡眠过（记录到 ${at}）` : `近 24 小时没关过机（记录到 ${at}）`;
-      return `<span class="phone-power-note">${esc(note)}</span>`;
+  function powerNote(row, state, value, from, to) {
+    const sleep = state === 'sleep', spans = sleep ? row.sleep_log?.sleep_spans : row.off_spans;
+    const coverage = sleep ? row.sleep_log : row.off_coverage;
+    const ranges = (coverage?.spans || []).filter(([a, b]) => a < to && b > from).sort(([a], [b]) => a - b);
+    if (!ranges.length) return `${sleep ? '睡眠' : '关机'}记录没传回来`;
+    let end = Math.max(ranges[0][0], from), gaps = 0, missing = 0;
+    for (const [a, b] of ranges) {
+      if (a - end >= 0.001) { gaps++; missing += a - end; }
+      end = Math.max(end, Math.min(b, to));
     }
-    return sleep ? '电脑睡眠记录待补' : lane === 'phone' ? '手机关机记录待补' : '电脑关机记录待补';
+    const at = U.time(iso(end)), gap = gaps ? `有 ${gaps} 段没记录（合计 ${V.dur(missing)}）` : '';
+    if (value > 0) return [`记录只到 ${at}`, gap].filter(Boolean).join(' · ');
+    if (gap) return gap;
+    return ranges[0][0] < from + 0.001 && Array.isArray(spans)
+      ? `记录到 ${at}，这之前${sleep ? '没睡眠过' : '没关过机'}` : `记录只到 ${at}`;
   }
   function timelineLabels(host, data, key) {
     host.querySelectorAll('.phone-start, .phone-computer-gap, .phone-gap').forEach(node => node.remove());
@@ -352,14 +353,14 @@
       li.querySelectorAll('.vz-legend__vals > span').forEach((cell, i) => {
         const value = values[i], label = rows.length > 1 && cell.querySelector('small')?.textContent;
         if (/没记录|没读到|缺口|下一轮|还没收到/.test(data.states[state]?.label || '')) cell.className = 'row__sub';
-        const none = always && label && !value && (li.dataset.state === 'shutdown' || rows[i] === 'computer');
+        const power = always && (li.dataset.state === 'shutdown' || rows[i] === 'computer');
         // 上网图例固定四项里没用到的写“0 分钟”，字号字重跟用到的一样、灰色；当天有没记录的时段也照写（NETLEGEND1128、M1268）
         const zero = fixedNetwork && !(value > 0);
-        cell.style.display = value > 0 || none || zero ? '' : 'none';
+        cell.style.display = value > 0 || power || zero ? '' : 'none';
         cell.classList.toggle('is-zero', zero);
-        if (none) {
-          const text = absentPower(data.rows[rows[i]], rows[i], li.dataset.state);
-          cell.innerHTML = `<small>${esc(label)}</small> ${text}`;
+        if (power) {
+          const row = data.rows[rows[i]], text = powerNote(row, li.dataset.state, value, seconds(row.from), seconds(row.to));
+          cell.innerHTML = `${label ? `<small>${esc(label)}</small> ` : ''}${value > 0 ? `${esc(V.dur(value))} · ` : ''}<span class="phone-power-note">${esc(text)}</span>`;
         } else if (value > 0 || zero) {
           cell.innerHTML = !fixedNetwork && cell.classList.contains('row__sub') ? `${rows.length > 1 && label ? `<small>${esc(label)}</small> ` : ''}${V.dur(value)}` : rows.length === 1 ? value >= 360000 ? `<b>${Math.round(value / 3600)}</b><small>小时</small>` : V.durHtml(value ?? 0)
             : `${label ? `<small>${esc(label)}</small> ` : ''}${value >= 360000 ? `${Math.round(value / 3600)} 小时` : V.dur(value)}`; }
@@ -474,7 +475,7 @@
     const unrecorded = unrecordedDevices(d.days.some(day => day.phone?.unrecorded > 0), d.days.some(day => day.computer?.unrecorded > 0));
     const states = (d.states || []).map((st, i) => ({ ...st, i, label: st.id === 'unrecorded' ? unrecorded : (st.id === 'pending' && pcOffline() ? ARCHIVED_PENDING : USAGE_LABELS[st.id]) || st.label, hue: USAGE_HUES[st.id] || ['teal', 'violet', 'pink', 'apricot'][i % 4], pattern: st.id === 'pending' ? 'hatch' : undefined }))
       .sort((a, b) => usageRank(a.id) - usageRank(b.id) || a.i - b.i);
-    return { states, days: d.days, phoneOff: s.phone_power?.off_spans };
+    return { states, days: d.days, power: { phone: s.phone_power, computer: s.computer_power } };
   }
   // 近 7 天每天两根叠起来的柱（本人 11-24 21:54 选 B）：手机一根、电脑一根，按状态从下往上叠；图例写 7 天合计，
   // 点图例只亮那一种、别的淡下去（和横带一样）；指着哪天，旁边写那天两台各状态多久。
@@ -497,16 +498,13 @@
     const today = day => day.elapsed_s < DAY - 1;
     const dayStart = day => Date.parse(`${day.date}T00:00:00+08:00`) / 1000;
     const clock = day => U.time(iso(dayStart(day) + day.elapsed_s));
-    function zeroText(st, lane) {
-      if (st.id === 'shutdown') return lane === 'phone' && !Array.isArray(data.phoneOff) ? '手机关机记录待补' : '未记录到关机';
-      if (st.id === 'sleep' && hasLane(st, lane)) return '未记录到睡眠';
-      return '';
-    }
     function legendHtml() {
       return data.states.map(st => {
         const cells = lanes.filter(([lane]) => hasLane(st, lane)).map(([lane, name]) => {
-          const n = total(st, lane), zero = n > 0 ? '' : zeroText(st, lane);
-          return n > 0 || zero ? `<span${/没记录|下一轮/.test(st.label) ? ' class="row__sub"' : ''}><small>${name}</small> ${n > 0 ? esc(sum(n)) : zero}</span>` : '';
+          const n = total(st, lane), last = data.days.at(-1);
+          const power = st.id === 'shutdown' || st.id === 'sleep' && lane === 'computer';
+          const note = power ? powerNote(data.power[lane] || {}, st.id, n, dayStart(data.days[0]), dayStart(last) + last.elapsed_s) : '';
+          return n > 0 || note ? `<span${/没记录|下一轮/.test(st.label) ? ' class="row__sub"' : ''}><small>${name}</small> ${n > 0 ? esc(sum(n)) : ''}${n > 0 && note ? ' · ' : ''}${note ? `<span class="phone-power-note">${esc(note)}</span>` : ''}</span>` : '';
         }).join('');
         if (!cells) return '';
         const f = focus();
