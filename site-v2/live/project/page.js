@@ -990,9 +990,10 @@
       <button type="button" class="more" data-artifact-step="1"${index + 1 === count ? ' disabled' : ''}>下一页 ›</button>`, false);
     return items.slice(index * size, (index + 1) * size);
   }
+  const countFromArtifacts = id === 'agents' || id === 'wly0829.cn';
   function showArtifacts(data) {
     const update = () => {
-      const changedTotal = id === 'agents' && arts?.total !== data.total;
+      const changedTotal = countFromArtifacts && arts?.total !== data.total;
       arts = data;
       if (!first) {
         renderBoard(true);
@@ -1605,7 +1606,7 @@
     go(c.ai, 'AI 手上', '件', d.ai_href || `/live/ledger/?project=${enc(d.id)}`, 'ai');
     go(c.need, `等${projectViewer === 'public' ? '本人的' : '你的'}`, '件', c.need > 0 ? `/live/items/?project=${enc(d.id)}` : (d.need_href || `/live/?project=${enc(d.id)}#needs`), 'need');
     const artifactLabel = custom?.artifactLabel || '成品';
-    const listedTotal = id === 'agents' && Number.isFinite(arts?.total);
+    const listedTotal = countFromArtifacts && Number.isFinite(arts?.total);
     const artifactCount = listedTotal ? arts.total : d.artifacts?.count;
     const artifactPartial = listedTotal ? lower(arts, 'total') : lower(d.artifacts, 'count');
     if (artifactCount || artifactCount === 0 && artifactPartial) out.push(cell(artifactLabel, artifactCount, '份', '#artifacts',
