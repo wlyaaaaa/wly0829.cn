@@ -9,6 +9,7 @@
   const count = value => typeof value === 'number' && value >= 0;
   const num = value => count(value) ? esc(value) : U.waitCell();
   const time = value => value && Number.isFinite(Date.parse(value)) ? `${U.date(value)} ${U.time(value)}` : '';
+  const timeInDay = (value, now) => U.date(value) === U.date(now) ? U.time(value) : time(value);
   const atThen = at => ['当时', time(at)].filter(Boolean).join(' ');
   const oldData = d => d.retained_at || d.stale || d.read_error || ['stale', 'old'].some(state => d.q === state || d.state === state);
   const dot = tone => `<i class="b6-dot" data-kind="${tone}" aria-hidden="true"></i>`;
@@ -245,6 +246,7 @@
     return `<span class="home-phrases">${visible.map((part, i) =>
       `<span${!i && firstClass ? ` class="${firstClass}"` : ''}>${i && part.separator !== false ? dot : ''}${part.html}</span>`).join(' ')}</span>`;
   }
+  const emptyTimebar = html => `<div class="b6-lg-item b6-tb-empty">${dot('off')}<p>${html}</p></div>`;
   const priorNumber = at => R.timed(at) ? homeUnit(`（${U.date(at) === U.date(window.Live.clock()) ? U.time(at) : time(at)} 的数）`) : '';
   const homeDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' });
   const homeWeekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short', timeZone: 'Asia/Shanghai' });
@@ -510,9 +512,9 @@
       if (name) byId.set(id, { ...byId.get(id), ...row, id, name });
     }
     const categories = [...byId.values()];
-    const planned = categories.filter(row => Date.parse(row.next_at) > Date.parse(now) &&
-      dayStart(row.next_at) === dayStart(now) && !['off', 'paused'].includes(row.state))
+    const next = categories.filter(row => Date.parse(row.next_at) > Date.parse(now) && !['off', 'paused'].includes(row.state))
       .sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at))[0];
+    const planned = next && dayStart(next.next_at) === dayStart(now) ? next : null;
     const points = v.runs?.map(row => ({ at: row.at, kind: row.ok === false ? 'bad' : 'ok', href: automationHref(row),
       tip: [homeClock(row.at, options), row.ok === false ? '没做成' : '做成了', ui.text(row.title)].filter(Boolean).join(' · ') }));
     if (points && planned && !oldRuns) points.push({ at: planned.next_at, kind: 'next', href: planned.href, tip: homeClock(planned.next_at, options) + ' ' + ui.name(planned) });
@@ -523,7 +525,14 @@
     const failed = `${v.finished == null ? '' : '其中 '}${v.failed} 轮没做成`;
     const fail = v.failed == null ? '' : `<p class="b6-fail">${v.failed > 0
       ? ui.link(R.listHref({ date: queryDay, status: 'incomplete' }), `${failed} ›`, 'b6-go') : failed}${priorNumber(old.failed_runs)}</p>`;
-    const bar = points ? timebar(points, runsAt, route, `${stamp || ''}每一轮`, offline || oldRuns) : '';
+    let bar = '';
+    if (points?.length) {
+      bar = timebar(points, runsAt, route, `${stamp || ''}每一轮`, offline || oldRuns);
+    } else if (points) {
+      const when = offline || oldRuns || oldData(d) || oldData(d.results_today || {}) ? '当时' : '今天';
+      const upcoming = next && ui.link(next.href, `下一轮 ${esc(timeInDay(next.next_at, now))}${homeSafe(next.href) ? ' ›' : ''}`, 'b6-go');
+      bar = emptyTimebar(wrapPhrases([`${when}还没有一轮跑完`, upcoming]));
+    }
     const lines = [], waiting = [], waitingNames = [];
     const running = new Map(items(d.running).map(row => [row.category, row]));
     let orange = false, healthy = false;
@@ -705,11 +714,11 @@
       : emptyBar && c.due === 0 ? '' : `<a href="${esc(route(c.dueHref))}">${dueLabel} <b>${esc(c.due)}</b> 件</a>`;
     const foot = `<p class="b6-foot b6-lg-foot">${wrapPhrases([dueTotal, go(c.closedHref, `近 7 天了结 ${c.closed == null ? miss('件数待补读数') : `<b>${num(c.closed)}</b> 件`}`)])}</p>`;
     if (c.owed === 0 && c.parked === 0) return { tone, head, body: `<p class="b6-empty">AI 暂无待跟事项</p>${foot}` };
-    const clock = x => U.date(x) === U.date(ledgerNow) ? U.time(x) : time(x);
+    const clock = x => timeInDay(x, ledgerNow);
     const top = `<div class="b6-lg"><a class="b6-lg__owed" href="${esc(route(c.owedHref))}">欠着 ${c.owed == null ? miss('件数待补读数') : `<em>${num(c.owed)}</em> 件`}</a><i class="b6-lg__sep" aria-hidden="true"></i>`
       + `<a class="b6-lg__parked" href="${esc(route(c.parkedHref))}">放着 ${c.parked == null ? miss('件数待补读数') : `<b>${num(c.parked)}</b> 件`}<span class="b6-lg__chev">›</span></a></div>`;
     const noDue = wrapPhrases([`${historical ? '当时' : '今天'}没有要看的`, c.after && go(c.after.href, `下一件 ${esc(time(c.after.next_at))}`)]);
-    if (emptyBar) return { tone, head, body: publicHtml(`${top}<div class="b6-lg-item b6-lg-none--online">${dot('off')}<p>${noDue}</p></div>${foot}`, viewer) };
+    if (emptyBar) return { tone, head, body: publicHtml(`${top}${emptyTimebar(noDue)}${foot}`, viewer) };
     const bar = timebar(c.today.map(r => ({ at: r.next_at, kind: c.late(r) ? 'late' : 'next', href: r.href,
       tip: `${U.fieldText(r.title, viewer)} · ${c.late(r) ? `到点没看，原定 ${clock(r.next_at)}` : `${clock(r.next_at)} 看`}` })), ledgerNow, route, historical ? '当时要看的' : '今天要看的', historical);
     // 列出来的每一件：标题点了到那件；到点没看的橙点、写“到点没看，原定几点”，还没到的绿点、写“几点看”
