@@ -332,7 +332,8 @@
         && Math.max(log.retained_from, log.window_from) <= from && to <= log.window_to);
     if (Array.isArray(spans) && covered) {
       const at = U.time(iso(to));
-      return sleep ? `近 24 小时没睡眠过（记录到 ${at}）` : `近 24 小时没关过机（记录到 ${at}）`;
+      const note = sleep ? `近 24 小时没睡眠过（记录到 ${at}）` : `近 24 小时没关过机（记录到 ${at}）`;
+      return `<span class="phone-power-note">${esc(note)}</span>`;
     }
     return sleep ? '电脑睡眠记录待补' : lane === 'phone' ? '手机关机记录待补' : '电脑关机记录待补';
   }
