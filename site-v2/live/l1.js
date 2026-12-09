@@ -455,8 +455,8 @@
       <button class="more" type="button" data-part="more" hidden></button>`,
     computer: `<p class="card__head" data-part="head" data-steady></p>
       <dl class="kv" data-part="kv"></dl>
-      <p class="row__sub" data-part="why" hidden></p>
-      <p class="card__note" data-part="note"></p>`,
+      <dl class="kv kv--lines" data-part="lines"></dl>
+      <p class="row__sub" data-part="why" hidden></p>`,
     phone: `<p class="card__head" data-part="head"></p><dl class="kv" data-part="kv"></dl><p class="card__note" data-part="note"></p>`,
     ...Object.fromEntries(['backups', 'tasks', 'automation'].map(id => [id,
       `<p class="card__head" data-part="head"></p><div class="hc-body" data-part="lead"></div>
@@ -1267,6 +1267,25 @@
     balanceHome();
   }
 
+  // —— 电脑、手机两张卡的读数：两列大数字，有总量的带一根彩条，每格右上角写读数时刻（HOMECARD1209B）——
+  const bigNumber = (text, hot) => `<span class="kv-num${hot ? ' is-hot' : ''}">${esc(text).replace(/(\d[\d.,]*)\s*(%|℃|[KMGT]?B(?![A-Za-z])|小时|分钟|秒)?/g,
+    (_, n, unit) => `<b>${n}</b>${unit ? ` <i>${unit}</i>` : ''}`)}</span>`;
+  // 总量没给就不画条
+  const meter = (value, total, kind) => Number.isFinite(value) && total > 0
+    ? `<span class="kv-bar" data-kind="${kind}"><i style="--v:${(Math.min(Math.max(value / total, 0), 1) * 100).toFixed(1)}"></i></span>` : '';
+  // samples 是 [名字, 读数时刻]：前后不到一分钟的算同一次读，写早的那个；再远的各写各的。newest 是这张卡最新的读数，比它旧一小时以上的变橙
+  function sampleMark(samples, newest, note = '') {
+    const rows = samples.filter(([, at]) => timed(at)), times = rows.map(([, at]) => Date.parse(at)), first = Math.min(...times);
+    const marks = rows.length && Math.max(...times) - first < 60000 ? [['', rows[times.indexOf(first)][1]]] : rows;
+    const html = [...marks.map(([label, at]) => `<span class="l1-unit${newest - Date.parse(at) >= 3600000 ? ' is-late' : ''}">${label ? `${esc(label)} ` : ''}${esc(recordStamp(at))}</span>`), note].filter(Boolean).join(' · ');
+    return html && `<span class="kv-at">${html}</span>`;
+  }
+  const newestOf = list => Math.max(...list.filter(timed).map(Date.parse));
+  // 整格能点，到电脑页、手机页对应那一组（M708）；落单的最后一格占满一行
+  function readingCells(cells) {
+    const odd = cells.filter(c => !c.wide).length % 2;
+    return cells.map((c, i) => `<div class="kv__row kv-cell${c.wide || odd && i === cells.length - 1 ? ' kv-cell--wide' : ''}"><dt>${c.lamp || ''}<span class="kv__label">${esc(c.label)} ›</span>${c.at || ''}</dt><dd><a class="kv__link" href="${esc(c.link)}" aria-label="${esc(c.label)}，查看详情">${/<span class="kv-/.test(c.main) ? `<span class="kv-main${c.size ? ` kv-main--${c.size}` : ''}">${c.main}</span>` : c.main}${c.bar || ''}${(c.notes || []).filter(Boolean).map(note => `<small>${note}</small>`).join('')}</a>${c.after || ''}</dd></div>`).join('');
+  }
   // —— 电脑 ——
   function phoneConnection(d, device) {
     const link = d?.link ?? device?.link, status = d?.connection ?? device?.connection;
@@ -1335,39 +1354,13 @@
     const missing = (label, row) => offline ? '' : row?.q === 'warming' ? U.waitCell(U.waitWord, label, true)
       : `${esc(label)} ${U.waitMissingHtml(null, '', computerFailed(row))}`;
     const fmtTemp = n => `${Math.round(n)}℃`;
-    const pair = (use, temperature, sensor) => wrapPhrases([
-      val(use, x => quantity(x, 'value', n => `${Math.round(n)}%`)) || missing('占用', use), temperature || missing('温度', sensor),
-    ]) || null;
-    const sampleTime = node => {
-      const stamp = computerSampleAt(node);
-      if (!timed(stamp)) return null;
-      const old = !!oldComputerSample(node, hardwareReadAt.has(node) ? hardwareReadAt.get(node) : visitorAt);
-      const failed = !!computerFailed(node);
-      return { key: JSON.stringify([stamp, node?.timestamp_basis, old, failed]), old, failed, text: `${old ? '上次' : '记录到'} ${recordStamp(stamp)}` };
-    };
-    const displayedTime = node => computerHasValue(node) && sampleTime(node);
-    const cpuSample = displayedTime(m.cpu);
-    const sharedMemory = cpuSample ? [[m.memory, '内存已用'], [m['memory-total'], '内存总容量']].filter(([node]) =>
-      displayedTime(node)?.key === cpuSample.key) : [];
-    const shared = new Set(sharedMemory.length ? [m.cpu, ...sharedMemory.map(([node]) => node)] : []);
-    const sharedNote = sharedMemory.length ? `CPU 占用、${sharedMemory.length === 2 ? '内存' : sharedMemory[0][1]} ${cpuSample.text}` : '';
-    const timeNote = text => text ? `<small>${esc(text)}</small>` : '';
-    const sampleNote = sample => esc(sample.text) + (sample.failed && !offline ? ` · ${U.waitMissingHtml(null, '', true)}` : '');
-    const withReadings = (text, ...sources) => {
-      if (!text) return text;
-      const notes = sources.map(([label, node]) => [label, (!shared.has(node) || computerFailed(node)) && displayedTime(node)]).filter(([, sample]) => sample);
-      if (!notes.length) return text;
-      const same = notes.length === sources.length && notes.every(([, sample]) => sample.key === notes[0][1].key);
-      const detail = same ? sampleNote(notes[0][1]) : wrapPhrases(notes.map(([label, sample]) => `${esc(label)} ${sampleNote(sample)}`));
-      return text + `<small>${detail}</small>`;
-    };
+    const sampleAt = node => computerHasValue(node) && timed(computerSampleAt(node)) ? computerSampleAt(node) : null;
     const uptime = screen?.uptime ?? val(m.uptime, x => x.value);
     const summary = typeof d.text === 'string' ? d.text : '';
     const boot = Number.isFinite(uptime) ? `开机 ${U.minutes(Math.floor(uptime / 60))}` : summary.match(/(?:开机|主机开了)\s*\d+\s*小时(?:\s*[1-9]\d*\s*分钟)?/)?.[0].replace(/^主机开了/, '台式机开了');
-    const cpu = computerTemperature(d), temperature = val(cpu, x => quantity(x, 'value', fmtTemp));
-    const temperatureHead = temperature && `CPU ${sampleTime(cpu)?.old ? '上次 ' : ''}${temperature}`;
-    const bootTime = screen?.uptime != null ? sampleTime({ at: screen.computer_at, stale_after: screen.stale_after }) : sampleTime(m.uptime);
-    paintHTML(p.head, U.itemTextUnits(keepComputerWords(cardHead([boot && boot + (bootTime && !(sharedNote && bootTime.text === cpuSample.text) ? `（${bootTime.text}）` : ''), temperatureHead, sharedNote, typeof d.text === 'object' && d.text], '电脑', { href: href('computer') }))));
+    const cpu = computerTemperature(d);
+    const bootAt = screen?.uptime != null ? screen.computer_at : computerSampleAt(m.uptime);
+    paintHTML(p.head, U.itemTextUnits(keepComputerWords(cardHead([typeof d.text === 'object' && d.text], '电脑', { href: href('computer') }))));
     const isLaptop = x => x.id === 'secondary' || x.id === 'secondary_laptop';
     const devices = (d.devices || []).map(x => shutdown && isLaptop(x) ? x : U.laptopConnection(x, visitorAt));
     const laptopReading = x => {
@@ -1389,40 +1382,60 @@
     const savedTraffic = shutdown && !hasTraffic(d.traffic) && window.Live.fallbackResource('computer/traffic');
     const traffic = shutdown ? [d.traffic, savedTraffic].find(hasTraffic) : d.traffic;
     const fileGrowth = value => U.fieldHtml(value, { name: '分类占用', kind: viewer });
-    let growthReading = `<span class="row__sub">${fileGrowth(d.storage_growth_gap || U.collectionText('分类对比'))}</span>`;
-    if (growthTop?.visibility === 'owner' && viewer === 'public') growthReading = fileGrowth(growthTop);
-    else if (Number.isFinite(growthTop?.bytes)) {
-      const until = timed(growthTop.at) && `截至 ${recordStamp(growthTop.at)}`;
-      growthReading = (growthTop.bytes > 0 ? wrapPhrases([fileGrowth(growthTop.name), `多占 ${U.nowrap(U.gb(growthTop.bytes))}`]) : '已测类别都没有增加')
-        + timeNote(until);
-    }
+    const growthHidden = growthTop?.visibility === 'owner' && viewer === 'public';
+    const grown = !growthHidden && Number.isFinite(growthTop?.bytes);
+    const growthReading = growthHidden ? fileGrowth(growthTop)
+      : !grown ? `<span class="row__sub">${fileGrowth(d.storage_growth_gap || U.collectionText('分类对比'))}</span>`
+      : growthTop.bytes > 0 ? `<span class="kv-lead">多占</span> ${bigNumber(U.gb(growthTop.bytes))}` : '已测类别都没有增加';
     // 读数不是今天的（离线旧页过了半夜）写日期，不叫“今天”（M062）
     const trafficAt = traffic?.from || traffic?.to, trafficDay = timed(trafficAt) && day(trafficAt) !== day(!lastState?.offline && lastState?.now || Date.now()) ? U.date(trafficAt) : '今天';
-    const trafficText = traffic?.upload != null && traffic?.download != null ? `${trafficDay} ${quantity({ value: traffic.upload + traffic.download, q: isLower(traffic, 'upload') || isLower(traffic, 'download') ? 'partial' : 'ok' }, 'value', trafficBytes)}` : '';
-    const trafficReading = trafficText ? `<span class="traffic-day">${U.nowrap(trafficText)}</span>` : traffic?.upload != null || traffic?.download != null
-      ? textPhrases([`上传 ${quantity(traffic, 'upload', trafficBytes)}`, `下载 ${quantity(traffic, 'download', trafficBytes)}`]) : '';
-    const diskFree = m['disk-free'], diskTime = displayedTime(diskFree);
+    const trafficReading = traffic?.upload != null && traffic?.download != null
+      ? `<span class="kv-lead">${trafficDay}</span> ${bigNumber(quantity({ value: traffic.upload + traffic.download, q: isLower(traffic, 'upload') || isLower(traffic, 'download') ? 'partial' : 'ok' }, 'value', trafficBytes))}`
+      : traffic?.upload != null || traffic?.download != null ? textPhrases([`上传 ${quantity(traffic, 'upload', trafficBytes)}`, `下载 ${quantity(traffic, 'download', trafficBytes)}`]) : '';
+    const diskFree = m['disk-free'];
     const drive = [diskFree?.drive, diskFree?.note, diskFree?.label].find(value => typeof value === 'string' && /^[A-Z]\s*[:：]?\s*(?:盘(?:剩余)?)?$/i.test(value.trim()))?.trim()[0].toUpperCase();
     const diskHref = drive ? `/live/storage/#storage-disk-${drive}` : '/live/storage/#disks-card';
-    const trafficTime = shutdown && traffic
-      ? (timed(traffic.to) ? `上次截至 ${recordStamp(traffic.to)}` : `随站读数 ${recordStamp(blockAt(traffic)) || recordStamp(at)}`)
-      : traffic?.to && `${offline || oldReading(traffic) ? '上次截至' : '截至'} ${recordStamp(traffic.to)}`;
+    const trafficTo = timed(traffic?.to) ? traffic.to : shutdown && traffic ? blockAt(traffic) || at : null;
     const trafficHour = timed(traffic?.to) && day(traffic.to) !== day(Date.parse(traffic.to) - 3600000) ? '近一小时（含昨晚）' : '近一小时';
     const trafficNotes = [...new Set([traffic?.note, traffic?.q === 'partial' && traffic.gap].filter(Boolean))];
     const memorySpec = U.memorySpec?.(d?.hardware?.memory ?? d?.memory?.spec, d?.hardware?.source_at);   // 频率、时序、同步：回包里有才写（M654）
-    const rows = [
-      // CPU、显卡、内存三行和下面几行一样整行能点：名字后带“ ›”，读数整块是链接，到电脑页“CPU 和显卡”“内存”那一组（M708）
-      ['CPU', withReadings(pair(m.cpu, temperature, cpu), ['占用', m.cpu], ['温度', cpu]), m.cpu, '/live/computer/#grp-cpu'],
-      ['显卡', withReadings(wrapPhrases([val(m.gpu, x => (text => Number(x?.value) < 90 ? `<span class="kv-good">${text}</span>` : text)(quantity(x, 'value', n => `${Math.round(n)}%`))) || missing('占用', m.gpu), val(m['gpu-temp'], x => quantity(x, 'value', fmtTemp)) || missing('温度', m['gpu-temp'])]) || null, ['占用', m.gpu], ['温度', m['gpu-temp']]), null, '/live/computer/#grp-cpu'],
-      ['内存', (text => text && memorySpec ? `${text}<small>${textPhrases(memorySpec.split(' · '))}</small>` : text)(withReadings(wrapPhrases([
-        val(m.memory, x => `用了 ${U.nowrap(quantity(x, 'value', U.gb))}`) || missing('已用', m.memory),
-        val(m['memory-total'], x => U.nowrap(`共 ${quantity(x, 'value', U.gb)}`)) || missing('总容量', m['memory-total']),
-      ]) || null,
-        ['已用', m.memory], ['总容量', m['memory-total']])), null, '/live/computer/#grp-memory'],
-      ['最紧的盘', val(m['disk-free'], x => { const label = x.note || (x.drive ? sp(x.drive).replace(/([A-Za-z]):?\s*(?:盘)?/g, '$1 盘') : x.label === '最紧的盘' ? '' : typeof x.label === 'string' ? x.label.replace(/剩余$/, '') : x.label) || ''; const growth = diskGrowth(x); return `<span class="disk-note">${U.fieldHtml(label, { name: '磁盘', kind: viewer })}</span> 还剩 ${U.nowrap(quantity(x, 'value', U.gb))}${diskTime ? `<small>${sampleNote(diskTime)}</small>` : ''}${growth ? `<small>${U.nowrap(growth)}</small>` : ''}`; }), diskFree, diskHref],
-      ['近 7 天占空间涨得最多', growthReading, false, '/live/storage/#category-growth'],
-      ['海外流量', traffic ? trafficReading + (traffic.hour_bytes != null ? ` <span class="traffic-hour">${U.nowrap(`${trafficHour} ${quantity(traffic, 'hour_bytes', trafficBytes)}`)}</span>` : '') + timeNote(trafficTime) + trafficNotes.map(note => `<small>${U.fieldHtml(note, { name: '流量说明', kind: viewer })}</small>`).join('') : null, false, '/live/traffic/'],
-      ['设备', devices.filter(x => x.id !== 'main').map(x => {
+    const newest = newestOf([m.cpu, cpu, m.gpu, m['gpu-temp'], m.memory, m['memory-total'], diskFree].map(sampleAt).concat(grown && growthTop.at, trafficTo, bootAt));
+    // 这次没读到、先摆着上一次的数：时刻后面照共用说法写一句
+    const mark = (...samples) => sampleMark(samples.map(([label, node]) => [label, sampleAt(node)]), newest,
+      !offline && samples.some(([, node]) => computerHasValue(node) && computerFailed(node)) ? U.waitMissingHtml(null, '', true) : '');
+    const miss = (label, row) => (html => html && `<span class="kv-miss">${html}</span>`)(missing(label, row));
+    // 占用到九成算高：数字橙色，条橙到红
+    const load = (label, use, heat) => {
+      const hot = use?.value >= 90;
+      return { label, link: route('/live/computer/#grp-cpu'), at: mark(['占用', use], ['温度', heat]), size: 'lg',
+        main: [val(use, x => bigNumber(quantity(x, 'value', n => `${Math.round(n)}%`), hot)) || miss('占用', use),
+          val(heat, x => `<span class="kv-side">${quantity(x, 'value', fmtTemp)}</span>`) || miss('温度', heat)].filter(Boolean).join(' '),
+        bar: val(use, x => meter(x.value, 100, hot ? 'hot' : 'green')) };
+    };
+    // 没数的格照共用的等数、读不到说法
+    const unread = (label, row) => `<span class="row__sub">${row?.q === 'warming' ? U.waitCell(U.waitWord, label) : U.waitMissingHtml(lastState?.nextAt, '', computerFailed(row))}</span>`;
+    const spec = memorySpec ? memorySpec.split(' · ') : [], specAt = /^截至 /.test(spec.at(-1)) ? spec.pop().slice(3) : '';
+    const diskHot = ['amber', 'red'].includes(U.status(diskFree).tone) || ['yellow', 'red'].includes(d.groups?.find(g => g.key === 'disk')?.level);
+    const cells = [
+      { ...load('CPU', m.cpu, cpu), lamp: lamp(m.cpu) },
+      load('显卡', m.gpu, m['gpu-temp']),
+      { label: '内存', link: route('/live/computer/#grp-memory'), at: mark(['已用', m.memory], ['总量', m['memory-total']]),
+        main: [val(m.memory, x => `<span class="kv-lead">用了</span> ${bigNumber(quantity(x, 'value', U.gb))}`) || miss('已用', m.memory),
+          val(m['memory-total'], x => `<span class="kv-total">共 ${quantity(x, 'value', U.gb)}</span>`) || miss('总容量', m['memory-total'])].filter(Boolean).join(' '),
+        bar: val(m.memory, x => val(m['memory-total'], all => meter(x.value, all.value, 'violet'))),
+        notes: [spec.length && `${textPhrases(spec)}${specAt ? ` <span class="kv-at">${specAt}</span>` : ''}`] },
+      { label: '最紧的盘', link: route(diskHref), lamp: lamp(diskFree), at: mark(['', diskFree]), row: diskFree,
+        main: val(diskFree, x => { const label = x.note || (x.drive ? sp(x.drive).replace(/([A-Za-z]):?\s*(?:盘)?/g, '$1 盘') : x.label === '最紧的盘' ? '' : typeof x.label === 'string' ? x.label.replace(/剩余$/, '') : x.label) || ''; return `<span class="kv-lead"><span class="disk-note">${U.fieldHtml(label, { name: '磁盘', kind: viewer })}</span>还剩</span> ${bigNumber(quantity(x, 'value', U.gb), diskHot)}`; }),
+        bar: val(diskFree, x => meter(x.used ?? x.total - x.value, x.total, diskHot ? 'hot' : 'blue')),
+        notes: [val(diskFree, x => esc(diskGrowth(x)))] },
+      { label: '近 7 天占空间涨得最多', link: route('/live/storage/#category-growth'), at: grown ? sampleMark([['', growthTop.at]], newest) : '', size: 'sm',
+        main: growthReading, notes: [grown && growthTop.bytes > 0 && fileGrowth(growthTop.name)] },
+      { label: '海外流量', link: route('/live/traffic/'), at: trafficReading ? sampleMark([['', trafficTo]], newest) : '', size: 'sm', main: traffic ? trafficReading : null,
+        notes: [traffic?.hour_bytes != null && `${trafficHour} ${U.nowrap(quantity(traffic, 'hour_bytes', trafficBytes))}`, ...trafficNotes.map(note => U.fieldHtml(note, { name: '流量说明', kind: viewer }))] },
+    ].filter(c => !offline || c.main).map(c => ({ ...c, main: c.main ? U.itemTextUnits(c.main) : unread(c.label, c.row) }));
+    paintHTML(p.kv, readingCells(cells));
+    // 底下两行：设备，开机多久和现在重启会打断什么
+    const deviceLine = devices.filter(x => x.id !== 'main').map(x => {
         if (x.id === 'phone') {
           const text = phone || '手机连接线路未记录';
           const line = connectionLine(text, 'clamp(12px,7.8cqi,1em)');
@@ -1452,15 +1465,15 @@
           return `<a class="kv__link kv-device-state" style="flex:none;max-inline-size:100%;white-space:normal" href="${esc(route('/live/laptop/'))}">${label}</a>`;
         }
         return `<span class="kv-device-state">${esc(name + status)}</span>`;
-      }).join(''), null, '', '/live/computer/'],
-    ];
-    const kvValue = (label, value, row) => !value ? `<span class="row__sub">${row?.q === 'warming' ? U.waitCell(U.waitWord, label) : U.waitMissingHtml(lastState?.nextAt, '', computerFailed(row))}</span>` : /没有记录|还在采集|开始记/.test(value) && !value.includes('<') ? `<span class="row__sub">${value}</span>` : U.itemTextUnits(value);
-    paintHTML(p.kv, rows.filter(([, v]) => !offline || v).map(([k, v, hot, link, labelLink]) => `<div class="kv__row">${lamp(hot)}<dt>${labelLink ? `<a href="${esc(route(labelLink))}">${k} ›</a>` : link ? `<span class="kv__label${k.length > 9 ? ' kv__label--wide' : ''}">${esc(k)} ›</span>` : esc(k)}</dt><dd>${link ? `<a class="kv__link" href="${esc(route(link))}" aria-label="${k}，查看详情">${kvValue(k, v, hot)}</a>` : kvValue(k, v, hot)}</dd></div>`).join(''));
+      }).join('');
+    const it = d.interrupt, restart = offline || !it ? '' : it.text || (it.q === 'ok' && !it.chats && !it.tasks ? '现在重启不打断什么' : '');
+    const bootLine = wrapPhrases([boot && esc(boot.replace(/^(?:开机|台式机开了)\s*/, '')), restart && U.fieldHtml(restart, { name: '运行情况', kind: viewer })]);
+    const line = (label, html, at = '') => html ? `<div class="kv__row kv-line"><dt>${label}</dt><dd><span class="kv-line__v">${html}</span>${at}</dd></div>` : '';
+    const lines = line(`<a href="${esc(route('/live/computer/'))}">设备 ›</a>`, deviceLine && U.itemTextUnits(deviceLine))
+      + line('开机', bootLine, boot ? sampleMark([['', bootAt]], newest) : '');
+    p.lines.hidden = !lines;
+    paintHTML(p.lines, lines);
     computerStability(p.why, d.stability_note);
-    const it = d.interrupt;
-    const note = offline || !it ? '' : it.text || (it.q === 'ok' && !it.chats && !it.tasks ? '现在重启不打断什么' : '');
-    p.note.hidden = !note;
-    paintHTML(p.note, keepComputerWords(U.fieldHtml(note, { name: '运行情况', kind: viewer })));
   }
 
   function computerStability(host, note) {
@@ -1522,12 +1535,20 @@
     // 读不到亮屏、离线、状态不明时照原来的整句，只是字号跟别的卡标题一样
     const big = !offline && !unknown && !screenGap && value('screen_on') != null && !U.isMissingText(text);
     // 卡头写整句时（离线、亮屏没读到），整块那句统计说明（回包 gap，取的是手机几组里头一组的原因，常是手机页应用改动、采集那几组的）不再接在卡头下：
-    // 亮屏没读到时它跟“亮屏统计这一轮没读到”两句打架；离线时亮屏、解锁自己的统计覆盖说明跟着那两个数挪到下面“今天亮屏”那行，写在“截至”上面（M1804、M1805）。
-    // 在线读到亮屏时照旧挂在大字下面
-    phoneGapSkip = big ? [] : [d, ...(offline ? [m.screen_on, m.unlocks] : [])];
-    const usageGaps = offline ? [...new Set([m.screen_on, m.unlocks].filter(Boolean).flatMap(x => [phoneScopeNote(x), x.q === 'partial' && x.gap]).filter(Boolean))] : [];
-    const bigAside = big ? join([value('unlocks') != null && unlocks, typeof model === 'string' && model.trim()]) : '';
-    const bigLine = big ? `<span class="b6-big phone-big"><strong><span class="phone-big__label">${esc(screenLabel)}</span> <span class="phone-big__value">${esc(duration).replace(/\d+(?:\.\d+)?/g, '<em>$&</em>').replace(/^至少\s*/, '<small>至少</small> ')}</span></strong>${bigAside ? `<span class="b6-big__aside">${textPhrases(bigAside.split(' · '))}</span>` : ''}</span>` : '';
+    // 亮屏没读到时它跟“亮屏统计这一轮没读到”两句打架；离线时亮屏、解锁自己的统计覆盖说明跟着那两个数挪到下面“今天亮屏”那格（M1804、M1805）。
+    // 亮屏、解锁真有漏（统计时段里没记到的满 1 分钟）才说只算了有记录的部分，写在这两个数旁边；没漏就不写，整块那句也不挂在亮屏下面（M1807）
+    phoneGapSkip = [d, ...(big || offline ? [m.screen_on, m.unlocks] : [])];
+    const usageGaps = big || offline ? [...new Set([m.screen_on, m.unlocks].filter(Boolean).flatMap(x => {
+      const missed = (Date.parse(x.coverage?.to) - Date.parse(x.coverage?.from)) / 1000 - x.coverage?.observed_s;
+      const said = [phoneScopeNote(x), x.q === 'partial' && x.gap].filter(Boolean);
+      return !Number.isFinite(missed) ? said : missed < 60 ? [] : said.length ? said : ['只显示有记录的部分'];
+    }))] : [];
+    const usageNotes = usageGaps.map(g => U.fieldHtml(g, { name: '读数说明', kind: viewer }));
+    const sampled = id => value(id) == null ? null : m[id].source_at ?? m[id].at;
+    const firstAt = ids => ids.map(sampled).filter(timed).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+    const newest = newestOf(metrics.map(x => sampled(x.id)));
+    const usageAt = sampleMark([['亮屏', sampled('screen_on')], ['解锁', sampled('unlocks')]], newest);
+    const bigLine = big ? `${typeof model === 'string' && model.trim() ? ` <span class="phone-model">${esc(model.trim())}</span>` : ''}<span class="b6-big phone-big"><strong><span class="phone-big__label">${esc(screenLabel)}</span> <span class="phone-big__value">${esc(duration).replace(/\d+(?:\.\d+)?/g, '<em>$&</em>').replace(/^至少\s*/, '<small>至少</small> ')}</span></strong></span><span class="phone-usage"><span>${wrapPhrases([value('unlocks') != null && esc(unlocks), ...usageNotes])}</span>${usageAt}</span>` : '';
     // 整句卡头（改版前的样子）：亮屏没读到时照它画；读到了也拿它的字给顶栏“问情况”，复制出去的跟改版前一字不差（含截至、上次时刻和缺数原因）
     const cutoffHtml = usageCutoff?.length ? `<span class="row__sub phone-head-cutoffs">${wrapPhrases(usageCutoff)}</span>` : '';
     const gapHtml = screenGap ? `<br><span class="row__sub">${U.fieldHtml(screenGap, { name: '亮屏情况', kind: viewer })}</span>` : '';
@@ -1537,41 +1558,46 @@
     askBox.innerHTML = unitsFor(p.head, sentenceHead);
     p.head.dataset.ask = askBox.content.textContent.replace(/›/g, '').trim();
     // 手机离线时亮屏、解锁挪到下面“今天亮屏”那行，那行自己标了截至：卡头只留“手机离线 · 几点起 · 型号”，不再写同一个时刻（M1799）；“问情况”复制的字照旧
-    paintHTML(p.head, big ? cardHead('手机', '手机', { href: href('phone') }) + bigLine + cutoffHtml + gapHtml : offline ? headLine : sentenceHead);
+    paintHTML(p.head, big ? cardHead('手机', '手机', { href: href('phone') }) + bigLine : offline ? headLine : sentenceHead);
     cards.phone.dataset.phoneState = d?.state || 'unknown';
     const charging = value('charging'), temp = value('battery_temp');
-    const battery = textPhrases([value('battery') == null ? U.collectionText('电量', m.battery) : quantity(m.battery, 'value', n => `${n}%`), charging == null ? '' : charging ? '在充电' : '没充电', temp == null ? '' : quantity(m.battery_temp, 'value', n => `${n}℃`)]);
     const kind = value('net_kind'), trafficId = m.traffic_today ? 'traffic_today' : 'traffic_today_mobile';
     const wifiField = value('ssid') && typeof value('ssid') === 'object' ? { visibility: m.ssid?.visibility, ...value('ssid') } : m.ssid;
-    // 上网那行只在行尾写一次“截至”（同这张卡别的行）；行尾读不到时间才把流量自己的时间写在流量后面（M532）
-    const netCutoff = readingTimes(['net_kind', 'carrier', 'ssid', 'vpn_active']), trafficCutoff = netCutoff.length ? [] : readingTimes([trafficId]);
-    const trafficUse = value(trafficId) == null ? [] : [esc(`${dayLabel(m[trafficId], '上次')}手机流量 ${quantity(m[trafficId], 'value', U.gb.scaled)}`), ...trafficCutoff];
     const wifiName = value('ssid') != null || m.ssid?.visibility ? U.fieldHtml(wifiField, { name: 'WiFi 名称', kind: viewer }) : U.collectionText("WiFi 名称", m.ssid);
     const carrier = value('carrier');
     const net = kind === 'wifi' ? ['WiFi', wifiName] : kind && typeof kind === 'object' ? [U.fieldHtml(kind, { name: '联网方式', kind: viewer })] : kind === 'none' ? ['没网']
       : ['sim1', 'sim2'].includes(kind) ? [kind.toUpperCase(), carrier ? U.fieldHtml(typeof carrier === 'object' ? { visibility: m.carrier?.visibility, ...carrier } : m.carrier, { name: '运营商', kind: viewer }) : U.collectionText('运营商', m.carrier)] : [U.collectionText()];
     // 上网那行末尾写 VPN 开没开（M1494，本人 12-03 02:58 同意，两版都写）：测到的是手机现在上网走没走 VPN，不一定是出海；没网或这一项读不到就不写
     const vpn = typeof value('vpn_active') === 'boolean' && kind && kind !== 'none' ? [value('vpn_active') ? 'VPN 开着' : 'VPN 没开'] : [];
-    const storage = textPhrases([value('storage_free') == null ? U.collectionText('剩余空间', m.storage_free) : `还剩 ${quantity(m.storage_free, 'value', U.gb.scaled)}`, value('storage_total') == null ? U.collectionText('总容量', m.storage_total) : `共 ${quantity(m.storage_total, 'value', U.gb.scaled)}`]);
     const days = value('storage_days_to_full');
     const growth = days != null && days <= 60 ? textPhrases([value('storage_week_growth') != null && `这周涨 ${quantity(m.storage_week_growth, 'value', U.gb.scaled)}`, `照这样${isLower(m.storage_days_to_full, 'value') || days < 1 ? '' : '约'} ${quantity(m.storage_days_to_full, 'value', daysText)}满`]) : '';
-    const memory = textPhrases([value('memory_used') == null ? '' : `已用 ${quantity(m.memory_used, 'value', U.gb.scaled)}`, value('memory_total') == null ? '' : `共 ${quantity(m.memory_total, 'value', U.gb.scaled)}`]);
     const pendingStorage = textPhrases([...new Set(['storage_week_growth', 'storage_days_to_full'].filter(id => m[id]?.value === null && m[id]?.accumulating).map(id => U.accumulatingText(m[id].accumulating)))]);
-    const rows = [
-      ['电量', battery, ['battery', 'charging', 'battery_temp'], m.battery],
-      ['上网', wrapPhrases([...net, ...vpn, ...trafficUse]), ['net_kind', 'carrier', 'ssid', 'vpn_active']],
-      ['存储', storage + (growth ? `<small>${growth}</small>` : '') + (pendingStorage ? `<small class="accumulating-note">${pendingStorage}</small>` : ''), ['storage_free', 'storage_total'], m.storage_free],
-      ...(memory ? [['内存', memory, ['memory_used', 'memory_total'], m.memory_used]] : []),
-      ...(offline ? [[screenLabel, textPhrases([duration, unlocks]) + (usageGaps.length ? `<small>${usageGaps.map(g => U.fieldHtml(g, { name: '读数说明', kind: viewer })).join(' · ')}</small>` : ''), ['screen_on', 'unlocks']]] : []),
-    ];
-    paintHTML(p.kv, unknown ? '' : rows.map(([label, html, ids, status]) => {
-      const warn = ['amber', 'red'].includes(U.status(status).tone), cutoff = readingTimes(ids);
-      // 每行和电脑卡能点的行一个样子：名字后带“ ›”，读数整块是链接、整行能点，到手机页对应那一组；“问情况”按钮放在链接外面（M708）
-      const group = { 电量: 'battery', 上网: 'network', 存储: 'storage', 内存: 'storage' }[label] || (ids.includes('screen_on') ? 'usage' : '');
-      const title = group ? `<span class="kv__label">${esc(label)} ›</span>` : esc(label);
-      const reading = `${html}${cutoff.length ? ` <small>${wrapPhrases(cutoff)}</small>` : ''}`;
-      return `<div class="kv__row">${lamp(status)}<dt>${title}</dt><dd>${group ? `<a class="kv__link" href="${esc(href('phone'))}#grp-${group}" aria-label="${esc(label)}，查看详情">${reading}</a>` : reading}${warn ? U.actions({ id: `phone-${ids[0]}`, text: `${label} ${sp(html.replace(/<[^>]*>/g, ''))}` }, [{ kind: 'copy', label: '问情况', intent: 'ask' }]) : ''}</dd></div>`;
-    }).join(''));
+    // 没有总量的不画条；电量、存储照后台给的灯变橙，电量没给灯时 20% 以下又没在充也变橙
+    const read = (id, format) => quantity(m[id], 'value', format), gap = (label, id) => `<span class="kv-miss">${esc(sp(U.collectionText(label, m[id])))}</span>`;
+    const batteryLow = batteryHot || charging !== true && value('battery') <= 20 && value('battery') != null;
+    const total = id => `<span class="kv-total">共 ${read(id, U.gb.scaled)}</span>`;
+    const batterySide = join([charging == null ? '' : charging ? '在充电' : '没充电', temp == null ? '' : read('battery_temp', n => `${n}℃`)]);
+    const netLine = wrapPhrases([...net, ...vpn]), hasTraffic = value(trafficId) != null;
+    const used = [value('storage_total') - value('storage_free'), value('storage_total')];
+    const cells = [
+      offline && { label: screenLabel, group: 'usage', wide: true, at: usageAt, size: 'sm', notes: usageNotes,
+        main: [value('screen_on') == null ? gap('亮屏', 'screen_on') : bigNumber(duration), value('unlocks') == null ? gap('解锁', 'unlocks') : `<span class="kv-side">${esc(unlocks)}</span>`].join(' ') },
+      { label: '电量', group: 'battery', id: 'battery', status: m.battery, at: sampleMark([['电量', sampled('battery')], ['充电', sampled('charging')], ['温度', sampled('battery_temp')]], newest),
+        main: (value('battery') == null ? gap('电量', 'battery') : bigNumber(read('battery', n => `${n}%`), batteryLow)) + (batterySide && ` <span class="kv-side kv-side--plain">${esc(batterySide)}</span>`),
+        bar: value('battery') != null && meter(value('battery'), 100, batteryLow ? 'hot' : 'green') },
+      { label: '存储', group: 'storage', id: 'storage_free', status: m.storage_free, at: sampleMark([['剩余', sampled('storage_free')], ['总量', sampled('storage_total')]], newest),
+        main: (value('storage_free') == null ? gap('剩余空间', 'storage_free') : `<span class="kv-lead">还剩</span> ${bigNumber(read('storage_free', U.gb.scaled), storageHot)}`) + ' ' + (value('storage_total') == null ? gap('总容量', 'storage_total') : total('storage_total')),
+        bar: value('storage_free') != null && value('storage_total') != null && meter(...used, storageHot ? 'hot' : 'blue'),
+        notes: [growth, pendingStorage] },
+      (value('memory_used') != null || value('memory_total') != null) && { label: '内存', group: 'storage', id: 'memory_used', status: m.memory_used, at: sampleMark([['已用', sampled('memory_used')], ['总量', sampled('memory_total')]], newest),
+        main: [value('memory_used') != null && `<span class="kv-lead">已用</span> ${bigNumber(read('memory_used', U.gb.scaled))}`, value('memory_total') != null && total('memory_total')].filter(Boolean).join(' '),
+        bar: value('memory_used') != null && meter(value('memory_used'), value('memory_total'), 'violet') },
+      { label: '上网', group: 'network', size: 'sm', at: sampleMark([['流量', sampled(trafficId)], ['连接', firstAt(['net_kind', 'carrier', 'ssid', 'vpn_active'])]], newest),
+        main: hasTraffic ? `<span class="kv-lead">${esc(sp(`${dayLabel(m[trafficId], '上次')}手机流量`))}</span> ${bigNumber(read(trafficId, U.gb.scaled))}` : netLine, notes: [hasTraffic && netLine] },
+    ].filter(Boolean);
+    paintHTML(p.kv, unknown ? '' : readingCells(cells.map(c => ({ ...c, link: `${href('phone')}#grp-${c.group}`, lamp: lamp(c.status),
+      // “问情况”按钮放在链接外面（M708）
+      after: ['amber', 'red'].includes(U.status(c.status).tone) ? U.actions({ id: `phone-${c.id}`, text: `${c.label} ${sp(c.main.replace(/<[^>]*>/g, ''))}` }, [{ kind: 'copy', label: '问情况', intent: 'ask' }]) : '' }))));
     const receivedAt = received?.last_at;
     const arrival = receivedAt ? lastState?.offline ? `上次收到 ${recordStamp(receivedAt)}` : `${U.ago(receivedAt, lastState?.now || at)}收到` : '还没收到数据';
     const connected = !offline && (!unknown || reason) && (connection || !reason && U.collectionText('连接线路'));
@@ -1995,9 +2021,10 @@
     const note = typeof chatGap === 'string' ? [chatGap, ...statusParts.filter(text => state.note && /项要处理$|^AI 在修/.test(sp(text))), !chatGap && cutoff]
       : [...lackNote, ...stutterNote, ...statusParts.filter(text => !redundantCutoff(text) && !((lackNote.length || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text) && !atSnapshot(text) && !(phoneAway && /最近一次记录于/.test(plain(text)))), grayNote, alreadyDated(cutoff) ? '' : cutoffText];
     p.status.dataset.missingGroups = lackNote.length || stutterNote.length ? 'yes' : '';
+    const alarm = id === 'computer' && ['amber', 'red'].includes(state.tone) ? plain(U.fieldHtml(data.why, { name: '状态说明', kind: viewer })).split(' · ') : [];
     const statusHtml = wrapPhrases(note.filter(text => text && !(id === 'needs' && !cards.needs.classList.contains('card--empty') &&
       recordStamp(blockAt(data), data?.at_precision) && /^最近一次记录于/.test(plain(text)))).map((text, i, phrases) => ({
-      html: ['computer', 'needs'].includes(id) ? U.itemTextUnits(text) : text,
+      html: alarm.includes(plain(text)) ? `<span class="status-why">${U.itemTextUnits(text)}</span>` : ['computer', 'needs'].includes(id) ? U.itemTextUnits(text) : text,
       separator: (id !== 'computer' || !/›(?:<\/span>)?<\/a><\/b>$/.test(phrases[i - 1])) && !/、(?:<\/span>)*$/.test(phrases[i - 1] || ''),
     })));
     p.status.hidden = !statusHtml; paintHTML(p.status, id === 'computer' ? keepComputerWords(statusHtml) : statusHtml);
