@@ -17,9 +17,9 @@
   function taskRow(row, withResources, viewer, read) {
     const reading = (key, unit, fallback = '') => Number.isFinite(row[key]) ? C.value(row[key], unit) : !withResources && !Object.hasOwn(row, key) ? '没有记录' : U.offline?.() ? U.offlineCardText() : U.waitMissing(read?.nextAt, row.gap || fallback, read?.readFailed);
     const cpu = reading('cpu', '%', '这次没读到');
-    const processIo = `进程读 / 写 ${reading('read_bytes_per_second', 'B/s')} / ${reading('write_bytes_per_second', 'B/s')}`;
+    const processIo = `进程读 / 写 ${reading('read_bytes_per_second', 'B/s', '这次没读到')} / ${reading('write_bytes_per_second', 'B/s', '这次没读到')}`;
     const network = ['receive_bytes_per_second', 'send_bytes_per_second'].some(key => Object.hasOwn(row, key))
-      ? `网络收 / 发 ${reading('receive_bytes_per_second', 'B/s')} / ${reading('send_bytes_per_second', 'B/s')}` : '';
+      ? `网络收 / 发 ${reading('receive_bytes_per_second', 'B/s', '这次没读到')} / ${reading('send_bytes_per_second', 'B/s', '这次没读到')}` : '';
     const resources = withResources ? `CPU ${cpu} · 内存 ${reading('memory', 'B')}` : '';
     // 后台在任务名上标了 visitor_labels.name（rewritten：访客看到的是换过的说法）的，名字那一行挂现有的小签；访客版也挂“对外换了说法”（M930）
     return { key: row.id, name: row.name, value: row.cpu, text: Number.isFinite(row.cpu) ? cpu : '', hue: '#00A650',

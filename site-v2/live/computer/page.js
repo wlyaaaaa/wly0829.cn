@@ -545,7 +545,7 @@
   function stutterCards(list) {
     const cards = list => [...list].map((s) => { const id = stutterId(s), note = U.fieldHtml(s.text, { name: '卡顿说明' }); return `<div><button class="stut__card${picked === id ? ' is-picked' : ''}" style="width:100%" type="button" data-stutter="${esc(id)}" aria-pressed="${picked === id}">
           <span class="stut__t"><small>${esc(U.date(s.at))}</small>${esc(U.time(s.at))}</span><span class="stut__s">${s.seconds != null ? `卡了 ${U.fieldHtml(s.seconds, { name: '持续时间', place: 'label' })} 秒` : '卡过'}</span><span class="stut__w">${U.fieldHtml(s.text, { name: '卡顿说明', place: 'button' })}</span></button>${note.includes('live-mark') ? `<span class="row__sub">${note}</span>` : ''}</div>`; }).join('');
-    const types = s => s.micro === true ? '微卡顿' : s.micro === false ? '卡顿' : '未分类';
+    const types = s => s.micro === true ? '微卡顿' : s.micro === false ? '卡顿' : '没分出轻重';
     return [...new Set(list.map(types))].map(kind => {
       const rows = list.filter(s => types(s) === kind).sort((a,b) => Date.parse(b.at) - Date.parse(a.at));
       return `<section class="stut-group"><h3 class="use-two__k">${kind}</h3><div class="stut">${cards(rows.slice(0,5))}</div>${rows.length > 5 ? `<details class="vz-more" data-fold-count="${rows.length - 5}"><summary class="more">展开（还有 ${rows.length-5} 条）</summary><div class="stut">${cards(rows.slice(5))}</div></details>` : ''}</section>`;
@@ -767,7 +767,7 @@
     });
   }
   function exitGuard(guard, visitorAt) {
-    let label = '待状态更新', tone = 'gray';
+    let label = '这一轮没拿到状态', tone = 'gray';
     switch (guard?.mode) {
       case 'observe': label = '只观察'; tone = 'amber'; break;
       case 'enforce': label = '会自己动手'; tone = 'green'; break;
@@ -1337,23 +1337,7 @@
     groups.review = screen.review;
     const when = t => t && Number.isFinite(Date.parse(t)) ? [U.date(t) === U.date(Date.now()) ? '' : U.date(t), U.time(t)].filter(Boolean).join(' ') : '';
     const at = g => when(g.at);
-    // 卡顿（M004、M616）：“最后读到”只写最后一笔合格帧（recorded_at），统计截止时刻另写“数据截止”（observed_at；
-    // 旧包这一项的 at 就是截止时刻）；缺帧写缺了什么、为什么（部分记录），只有 read_error 才写读取失败。
-    // 旧包这一项没有 recorded_at 时用电脑分组“卡顿”那一行的，再没有就不写“最后读到”。
-    const stutterNote = g => {
-      const row = (computer?.groups || []).find(x => x.key === 'stutter') || {};
-      const pick = key => Object.hasOwn(g, key) ? g[key] : row[key];
-      const known = Object.hasOwn(g, 'recorded_at') || Object.hasOwn(row, 'recorded_at');
-      const last = known && pick('recorded_at'), until = Object.hasOwn(g, 'observed_at') ? g.observed_at : Object.hasOwn(g, 'recorded_at') ? null : g.at;
-      const gaps = [g.missing, row.missing].find(m => m && typeof m === 'object' && Object.keys(m).some(k => /[\u3400-\u9fff]/.test(k)));
-      const reasons = gaps ? (Object.hasOwn(gaps, '卡顿采样') ? [gaps['卡顿采样']] : Object.values(gaps)).filter(v => v != null && U.fieldText(v).trim()) : [];
-      const why = pick('read_error') === true ? '这次读取失败' : reasons.length ? `${reasons.map(v => U.fieldHtml(v, { name: '缺数原因' })).join('、')}，只有部分记录` : '';
-      const times = [known && (when(last) ? '最后读到 ' + esc(when(last)) : '窗口内没有合格帧记录'), when(until) && '数据截止 ' + esc(when(until))].filter(Boolean).join('，');
-      return [why, times].filter(Boolean).join('；') || '判断用的读数不全';
-    };
-    const unreadNote = g => { if (g.key === 'stutter') return stutterNote(g); const stamp = at(g); return stamp ? '最后读到 ' + esc(stamp) : '没有可用的上次记录'; };
     const who = g => U.issueHandling(g.handling, g.text).html;
-    const reported = new Set([...groups.confirmed, ...groups.review].map(g => g.key));
     const label = g => U.fieldHtml(g.name, { name: '检测分组' });
     // 异常原因和跟进留在分组里，首行只报组名和读数时刻（M1771）。
     const said = g => {
@@ -1374,18 +1358,15 @@
         ? `<a id="attention-protection" href="${protectionHref}">${U.withChevron(name)}</a>` : name;
       return heading + (stamp ? `<wbr><span class="computer-attention-at">（${esc(stamp)} 读到）</span>` : '');
     });
+    const stutterRow = (computer?.groups || []).find(x => x.key === 'stutter');
     const unread = g => {
       if (readingRecovered(g.key, g)) return [];
       const m = LIGHT_READINGS[g.key] && metric(LIGHT_READINGS[g.key]);
-      const archive = offline() && (m?.archive_status ?? g.archive_status ?? (m?.read_error && {
-        at: m.last_success_at ?? m.source_at ?? m.sampled_at ?? (m.timestamp_basis === 'sample' || m.value != null ? m.at : null),
-      }));
-      // 随站数据有最后读到的时刻就保留；没存下时刻时写断线的说明，不显示在线重试状态。
-      const stamp = archive && U.archiveStamp(archive.at);
-      const reason = archive ? esc(stamp ? `最后读到 ${stamp}` : U.offlineCardText())
-        : m?.read_error ? esc(U.collectionText('', { ...m, source_at: m?.at })) : unreadNote(m?.at ? { ...g, at: m.at } : g);
-      const handling = !reported.has(g.key) && who(g);
-      return [`${label(g)}（${[reason, handling].filter(Boolean).join('，')}）`];
+      const archive = offline() && (m?.archive_status ?? g.archive_status);
+      const stamp = g.key === 'stutter'
+        ? (Object.hasOwn(g, 'recorded_at') ? g.recorded_at : stutterRow?.recorded_at)
+        : archive ? archive.at : m?.last_success_at ?? (m?.read_error ? m.source_at ?? m.sampled_at : m?.at ?? g.at);
+      return [{ name: label(g), stamp }];
     };
     const review = groups.review.map(g => {
       const href = route('/live/security/') + '#grp-impersonation';
@@ -1401,22 +1382,20 @@
       if (handling) fields.push(handling);
       return `<a${screening ? ' id="attention-impersonation"' : ''} href="${esc(href)}">${label(g)}${screening ? ' · ' + U.withChevron('看是哪几个') : ''}</a>${fields.length ? `（${fields.join('；')}）` : ''}`;
     });
-    // M666：后台给了缺组 missing_readings 就照它写（两版都写出缺的组名），能对上分组的带上次读到的时刻。
+    // M666：两版照缺组清单写。卡顿的最后一次读数用合格帧时刻，沿用 M004、M616 的口径。
     const givenMissing = Array.isArray(computer?.missing_readings) ? [...new Set(computer.missing_readings.map(g => sp(U.fieldText(g?.name ?? g)).trim()).filter(Boolean))] : null;
-    // 卡顿只缺使用状态覆盖时灯是绿的、不进 unread，但仍列在 missing_readings 里：详情回落到同一个包的 groups.stutter，
-    // 那一行的 at 是数据截止、recorded_at 是最后一笔合格帧（M004，第 15 轮真包）
-    const stutterRow = (computer?.groups || []).find(x => x.key === 'stutter');
-    const rowFallback = name => name === names.stutter && stutterRow ? { key: 'stutter', name, ...(Object.hasOwn(stutterRow, 'recorded_at') ? { recorded_at: stutterRow.recorded_at } : {}),
-      observed_at: stutterRow.at, missing: stutterRow.missing, read_error: stutterRow.read_error } : null;
     const lacking = givenMissing?.length ? givenMissing.flatMap(name => {
       const key = Object.keys(names).find(key => names[key] === name);
-      const row = groups.unread.find(x => sp(U.fieldText(x.name)).trim() === name) || rowFallback(name)
+      const row = groups.unread.find(x => sp(U.fieldText(x.name)).trim() === name)
         || computer?.groups?.find(g => (g.key ?? g.id) === key);
-      return row ? unread({ ...row, key: row.key ?? key, name }) : [esc(name)];
+      return row ? unread({ ...row, key: row.key ?? key, name }) : [{ name: esc(name) }];
     }) : groups.unread.flatMap(unread);
+    const latest = lacking.reduce((last, { stamp }) => Date.parse(stamp) > (last ? Date.parse(last) : -Infinity) ? stamp : last, null);
+    const missingNames = lacking.slice(0, 3).map(({ name }) => name).join('、');
+    const missingCount = lacking.length > 3 ? `等 ${lacking.length} 项` : '';
     const known = computer?.attention_count != null || computer?.attention_groups != null || computer?.attention_summary || !!givenMissing?.length;
     const lines = [`<b>已确认异常 ${confirmed.length} 组</b>${confirmed.length ? '：' + confirmed.join('；') : ''}`,
-      lacking.length && `还有 ${lacking.length} 项待补读数 · ${lacking.map((item, i) => `<span style="display:inline-block;max-inline-size:100%;vertical-align:top">${item}${i < lacking.length - 1 ? '、' : ''}</span>`).join('')}`,
+      lacking.length && `${missingNames}${missingCount}这次没读到${latest ? `（最后一次读到在 ${esc(when(latest))}）` : ''}`,
       review.length && `<b>需核实 ${review.length} 组</b> · ${review.join('、')}`].filter(Boolean);
     part('count').hidden = !known;
     U.html(part('count'), known ? lines.map(line => `<span style="flex-basis:100%">${keepHeroWords(line)}</span>`).join('') : '');

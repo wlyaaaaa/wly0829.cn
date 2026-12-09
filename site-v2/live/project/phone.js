@@ -94,7 +94,7 @@
     const since = c => [md(c?.first) && `${md(c.first)}起`, finite(c?.days) && `${int(c.days)} 天`];
     const uc = coverOf(v.usage.cover), lc = coverOf(v.location.cover), sc = coverOf(v.steps.cover), pc = coverOf(v.packages.cover);
     const last = v.steps.last, lastAt = zoned(last?.value) ? mdTime(last.value) : '';
-    const old = lastAt && stale(last, visitorAt) ? `<span class="ph-stale" title="${esc(isoText(last.stale_text || last.gap || ''))}">过期</span>` : '';
+    const old = lastAt && stale(last, visitorAt) ? ` · <span class="ph-stale" title="${esc(isoText(last.stale_text || last.gap || ''))}">之后没收到新的</span>` : '';
     const stepDays = sc ? since(sc) : [finite(v.steps.days?.value) && `${int(v.steps.days.value)} 天有记录`];
     const pkgDays = pc ? since(pc) : [finite(v.packages.days?.value) && `${int(v.packages.days.value)} 天`];
     const now = v.packages.now, sys = v.packages.system;

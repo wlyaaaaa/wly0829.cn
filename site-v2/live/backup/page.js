@@ -35,9 +35,9 @@
   }
   // 档案卡页头：灯放进左上那枚小签里；没有小签（旧样子）就照旧摆在标题前。
   function lampTo(html) { const slot = $('lamp'); if (!slot) return html; U.html(slot, html); slot.hidden = !html; return ''; }
-  function evidenceTime(value, absence, name) {
+  function evidenceTime(value, absence, name, notApplicableHtml = '—') {
     const [, time, label] = /^(\S+ \d{2}:\d{2}) (.+)$/u.exec(value) || [];
-    return time ? `<span class="backup-time">${esc(time)}</span><small>${esc(label)}</small>` : esc(value) || (absence === '不适用' ? '—'
+    return time ? `<span class="backup-time">${esc(time)}</span><small>${esc(label)}</small>` : esc(value) || (absence === '不适用' ? notApplicableHtml
       : absence === '没有记录' ? `${name}没记录到` : offline() ? `${name}没读到` : U.waitMissingHtml(nextAt, `${name}没读到`));
   }
   const table = (heads, rows, name = '副本各在哪里', caption = '') => {
@@ -54,6 +54,16 @@
   const PLACES = [['local', '本机'], ['g', 'G 盘'], ['h', 'H 盘']], CLOUDS = { photos: '照片云' };
   const RUN_STATUS = { complete: '备好了', failed: '没备成', unfinished: '没做完' };
   const notApplicable = copy => copy?.state === 'not_applicable' || (Object.hasOwn(copy || {}, 'applicable') ? copy.applicable === false : copy?.required === false);
+  function notApplicableLabel(s, key) {
+    if (key === 'g' && s.mechanism?.schedule?.g?.kind === 'original') return '不适用：原件就在 G 盘';
+    if (key === 'local') {
+      const gap = s.local?.missing?.location, code = gap?.reason_code ?? gap;
+      if (code === 'retained_on_g') return '不适用：历史存档只放在 G 盘';
+      if (code === 'generated_from_system_inventory') return '不适用：按系统清单现生成';
+      if (code === 'primary_on_g' || s.local_location_note === '恢复材料以 G 盘为准，H 盘保留离线副本。') return '不适用：以 G 盘那份为准';
+    }
+    return '不适用';
+  }
   const absentReason = (data, key) => {
     const value = data?.missing?.[key], code = value?.reason_code || value;
     return ({ not_applicable: '不适用', read_failed: '等待读数更新', not_recorded: '没有记录' })[code] || (value?.text || value?.value ? value : value?.reason || (typeof value === 'string' ? value : ''));
@@ -325,7 +335,7 @@
     const rows = PLACES.map(([key, name], i) => {
       if (key === 'local' && (localPackage || runs.length)) name = '本机原件';
       const copy = set[key], c = copies[i], localNote = key === 'local' && set.local_location_note;
-      if (c.skip) return [name, localNote ? said(localNote, '本机原件说明') : '—', '不适用', '—', '—'];
+      if (c.skip) return [name, localNote ? said(localNote, '本机原件说明') : '—', notApplicableLabel(set, key), '—', '—'];
       const source = key === 'local' && D.sourceSubsetParts(copy, stamp);
       const rest = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), c.archiveList];
       const retired = c.retired && copy.reason && said(copy.reason, '停用说明');
@@ -336,7 +346,10 @@
         : key === 'g' && id === 'codex_conversations'
           ? `<a href="${esc(route('/live/project/?id=codex-memory') + '#growth')}">${U.withChevron('看比上一份多收了什么')}</a>` : '';
       const location = locationHtml(copy, key === 'local' ? set.local_paths : null, localNote, U.waitMissing(nextAt), id === 'codex_conversations' && (key === 'g' || key === 'h'));
-      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || (offline() ? '—' : U.waitMissingHtml(nextAt)), evidenceTime(c.content, absentReason(copy, 'content_at'), '内容时间'), evidenceTime(c.checked, absentReason(copy, 'checked_at'), '核对时间')];
+      const contentGap = key === 'local' && id === 'system_images' ? copy?.missing?.content_at : null;
+      const reason = contentGap?.text ?? contentGap?.reason;
+      const notApplicableContent = contentGap ? `不适用${reason ? `<small>${said(reason, '内容时间说明')}</small>` : ''}` : '—';
+      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || (offline() ? '—' : U.waitMissingHtml(nextAt)), evidenceTime(c.content, absentReason(copy, 'content_at'), '内容时间', notApplicableContent), evidenceTime(c.checked, absentReason(copy, 'checked_at'), '核对时间')];
     });
     if (localPackage) {
       const completed = `<span class="backup-time">${esc(stamp(localPackage.completed_at))}</span>`;
