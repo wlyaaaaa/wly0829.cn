@@ -662,9 +662,10 @@
   }
   // 这些页的名单或读数可以比页眉先到。普通页由画正文的订阅直接提供时刻。
   const sharedPageReading = ['/live/items', '/live/chats', '/live/projects', '/live/records', '/live/traffic'].includes(liveRoute);
-  function pageReadingEntry(main, active) {
+  function pageReadingEntry(main, active, useBackup = false) {
     if (!main || !sharedPageReading) return main;
-    const seen = active.filter(e => e.listeners.size && !paged(e) && e.data && e.viewer.kind === main.viewer.kind);
+    const watched = active.filter(e => e.listeners.size && !paged(e));
+    const seen = (useBackup ? watched.map(visibleEntry) : watched).filter(e => e.data && e.viewer.kind === main.viewer.kind);
     if (liveRoute === '/live/items') {
       const items = seen.find(e => e.resource === 'items' && Array.isArray(e.data.items));
       if (items && readingAt(items)) return items;
@@ -966,15 +967,17 @@
       const off = hostOffline(link);
       // 断连、关机时先写主数自己的时刻；存下来的数没带自己时刻的，写这份数据存下来的时刻。
       const reading = e => livePage && readingAt(e) || dataAt(e);
-      const selected = pageReadingEntry(visibleMain, active);
+      const usingBackup = backupAllowed();
+      // 名单也可能提供主数。换到随站正文时，从同时换过去的名单选时刻（M918）。
+      const selected = pageReadingEntry(visibleMain, active, livePage && usingBackup);
       const detail = detailReadPath.test(selected?.resource);
-      const at = selected && (detail ? readingAt(selected) : livePage && (readingAt(selected) || backupAllowed() && dataAt(selected)) || bannerDataAt(selected));
+      const at = selected && (detail ? readingAt(selected) : livePage && (readingAt(selected) || usingBackup && dataAt(selected)) || bannerDataAt(selected));
       const shownAt = at || (!detail && latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e)))));
       const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
       const waiting = [];
-      if (!shownAt && main && !main.withdrawn && backupAllowed()) fallbackBlock(main.path, waiting);
+      if (!shownAt && main && !main.withdrawn && usingBackup) fallbackBlock(main.path, waiting);
       const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的数据`
-        : backupAllowed() && fallbackFile && !visibleMain?.data && !waiting.length ? '，这页的数据没存下来' : '';
+        : usingBackup && fallbackFile && !visibleMain?.data && !waiting.length ? '，这页的数据没存下来' : '';
       return { stage: off ? 'off' : 'lost', say: connectionTitle(off) + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
     }
     if (compactHome && main.publicationRevoked) {
