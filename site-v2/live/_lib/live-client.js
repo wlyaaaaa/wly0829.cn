@@ -361,10 +361,10 @@
     if (!allowed()) throw Error('connection-changed');
     return directPacket(last, selected, etag, unchanged, body);
   }
-  const groupUrl = file => new URL('groups/v1/' + directGroup + file, directDir).href;
+  const groupUrl = file => new URL(`groups/v1/${directGroup}${file}.json`, directDir).href;
   async function groupState(signal) {
     try {
-      const row = await directJson(groupUrl('.state.json'), signal, 'group-state', true);
+      const row = await directJson(groupUrl('.state'), signal, 'group-state', true);
       const { value, clock } = row;
       if (value?.v !== 1 || value.group !== directGroup) throw Error('group-state');
       if (value.state === 'host_off' && value.host_off_basis === 'windows_poweroff' &&
@@ -392,7 +392,7 @@
     // Only the rendered route data is kept between polls. An unchanged lease needs no body.
     if (currentEntries().filter(e => groupKeys.has(e.path) && e.pending && !e.stopped)
       .every(e => e.data !== null && e.etag === etag)) return { last: first, version: { id, etag } };
-    const { value } = await directJson(groupUrl('-' + id + '.json'), signal, 'group-body');
+    const { value } = await directJson(groupUrl('-' + id), signal, 'group-body');
     const routes = value?.routes;
     if (value?.v !== 1 || value.state !== 'ready' || value.group !== directGroup ||
         value.generation !== id || value.rules !== rules || !stampOf(value.prepared_at) ||
