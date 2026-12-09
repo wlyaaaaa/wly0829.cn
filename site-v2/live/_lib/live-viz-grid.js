@@ -77,13 +77,18 @@
     const labels = { complete: '齐了', gap: '有缺', waiting: '在等', stale: '旧了', local_copy_no_cloud: '云端还没有', single: '只有一份', unknown: emptyText(U.collectionText("副本情况")) };
     const details = Object.entries(places).filter(([k]) => k !== 'local').flatMap(([k, name]) => {
       const c = s[k], state = copyState(c);
-      if (state === 'waiting') { const wait = pending(c); return [wait.count == null ? `${name}在等${U.offline?.() ? '' : U.collectionText("，份数")}` : `${name} ${transferCount(wait, 'count', k)}在等`]; }
+      if (state === 'waiting') {
+        const wait = pending(c);
+        if (k === 'photos') return [photoUploadWait(wait)];
+        return [wait.count == null ? `${name}在等${U.offline?.() ? '' : U.collectionText("，份数")}` : `${name} ${transferCount(wait, 'count', k)}在等`];
+      }
       return state === 'gap' ? protection(s) === 'local_copy_no_cloud' && k === 'photos' ? [] : [`${name}${c?.state === 'missing' ? '没有副本' : '有缺'}`] : state === 'stale' ? [`${name}副本旧了`] : [];
     });
     return [labels[protection(s)], ...details].join(' · ');
   }
   const transferUnit = target => target === 'photos' ? '项照片或视频' : '份';
   const transferCount = (o, key, target) => count(o, key) + (o?.[key] == null ? '' : ` ${transferUnit(target)}`);
+  const photoUploadWait = wait => wait.count == null ? '在等上传的照片视频数没读到' : `${transferCount(wait, 'count', 'photos')}在等上传`;
   function pair(o, target, nextAt) {
     const missingPart = (label, key) => {
       const text = U.collectionText(label, o, null, key);
@@ -128,7 +133,7 @@
     }
     if (state !== 'none') {
       if (c?.content_at) detail.push(U.date(c.content_at)); else if (c?.state !== 'missing') missing.push('日期');
-      if (cloud) { if (c?.sent != null && c?.total != null) detail.push(pair(c, key)); else if (c?.waiting > 0 || c?.stable > 0) detail.push(`在等 ${transferCount(pending(c), 'count', key)}`); else missing.push('份数'); }
+      if (cloud) { if (c?.sent != null && c?.total != null) detail.push(pair(c, key)); else if (state === 'waiting') detail.push(photoUploadWait(pending(c))); else missing.push('份数'); }
       if (state !== 'unknown' && missing.length && !U.offline?.()) detail.push(`${missing.join('、')}${U.collectionText()}`);
     }
     return `<td data-state="${state}">${state === 'unknown' ? `<small>${labels[state]}</small>` : `<b>${labels[state]}</b>`}${detail.map(t => `<small>${esc(t)}</small>`).join('')}${gap(c)}</td>`;
@@ -152,5 +157,5 @@
     const ahead = Math.min(v.days_to_full, 60), end = v.days_to_full > 0 && v.free != null && last[1] != null ? last[0] + ahead * 86400 : null;
     return { from: h.from, to: end ? new Date(end * 1000).toISOString() : h.to, series: [{ id: 'free', unit: 'GB', points }, { id: 'forecast', unit: 'GB', points: end ? [[last[0], v.free / 2 ** 30], [end, v.free / 2 ** 30 * (1 - ahead / v.days_to_full)]] : [] }] };
   }
-  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, backupFailureReason, backupRestoreNote };
+  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, backupFailureReason, backupRestoreNote };
 })();

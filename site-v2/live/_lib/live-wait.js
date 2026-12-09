@@ -30,6 +30,12 @@
     return entry.born;
   };
   function lineSay(name, retry, left, age) {
+    if (document.body?.matches('.page--live')) {
+      const reading = name || '实况数据';
+      if (left) return reading + (age >= WAIT_LONG ? '读了 ' + waited(age) + '还没读到' : '这次没读到');
+      if (retry) return reading + '没读到，正在再读';
+      return age >= WAIT_SLOW ? reading + '还在读，已等 ' + waited(age) : '正在读' + reading;
+    }
     const lead = name ? name + '：' : '';
     if (left) return lead + (age >= WAIT_LONG ? '读了 ' + waited(age) + '还没读到' : '这次没读到');
     if (retry) return '正在再读' + name;
@@ -73,6 +79,7 @@
   const missingSay = (reason, failed) => {
     const text = typeof reason === 'string' ? reason : reason && typeof reason === 'object'
       ? window.LiveUI?.fieldText(reason, window.Live?.viewerKind?.()) : '';
+    if (document.body?.matches('.page--live')) return text?.trim() || (failed ? '这项读数这次没读到' : '这项读数没读到');
     return text?.trim() || (failed ? '这次没读到' : '待补读数');
   };
   const waitMissing = (at, reason, failed) => missingSay(reason, failed) + againMark(at, ' · ');
@@ -101,8 +108,10 @@
   function waitCell(text = waitWord, name = '', named = false, nextAt = null) {
     if (!smallWaitWords.test(text)) return esc(text);
     const retry = text.startsWith(againWord);
+    const subject = name === '正在读' ? '' : name;
+    const label = document.body?.matches('.page--live') ? lineSay(subject, retry, retry && waitLeft(nextAt), 0) : name + (retry ? '等下一次读' : '正在读');
     return '<span class="wait wait--cell" data-mode="' + (retry ? 'again' : 'read') + '" role="status" aria-label="' +
-      esc(name + (retry ? '等下一次读' : '正在读')) + '">' + (named ? esc(name) + ' ' : '') + waitTrack + (retry ? waitLeftHtml(nextAt) : '') + '</span>';
+      esc(label) + '">' + (named ? esc(name) + ' ' : '') + waitTrack + (retry ? waitLeftHtml(nextAt) : '') + '</span>';
   }
   // 整块、列表区、卡片正文在等：灯、一句话和细条。跟宽卡 reading() 同一套说法：等过 10 秒写已等多久，读失败写几秒后再读，久了写读了多久。
   function waitLine(text = waitWord, name = '', nextAt = null) {
@@ -207,5 +216,5 @@
   const startLive = () => { if (document.body?.matches?.('.page--live')) { paintWaits(); watchWaitWords(); } };
   if (document.body) startLive();
   else if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', startLive, { once: true });
-  window.LiveWait = { againSay, againMark, hasAgainMark, againHtml, againMarksHtml, paintAgainMarks, waitMissing, waitMissingHtml, busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords };
+  window.LiveWait = { againSay, againMark, hasAgainMark, againHtml, againMarksHtml, paintAgainMarks, waitMissing, waitMissingHtml, busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, lineSay, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords };
 })();

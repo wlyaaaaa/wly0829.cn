@@ -46,7 +46,7 @@
   // 只有 403 表示不给公开；404/503 表示这块暂时取不到，不推断为私人内容。
   const locked = s => s.meta?.status === 403 && s.meta?.viewer?.kind === 'public';
   const missingText = (s, what = '这些记录') => s.offline || U.offline?.() ? '这块没存下来，连上后补上。' : s.meta?.withdrawn ? '没有这份记录' : U.waitMissing(s.nextAt, '', s.readFailed || [404, 503].includes(s.meta?.status));
-  const missingHtml = (s, what) => !s.offline && s.meta?.publicationRevoked ? U.waitLine(U.againWord, '', s.nextAt)
+  const missingHtml = (s, what) => !s.offline && s.meta?.publicationRevoked ? U.waitLine(U.againWord, '项目逐项明细', s.nextAt)
     : locked(s) ? marker({ visibility: 'owner' }, 'public', titleText(what, '这些记录')) : U.fieldHtml(missingText(s, what), { name: '记录内容', kind: recordViewer });
   const skillUsageSection = id === 'agents' && ['skill_usage', 'skill_rows'].includes(section);
   const label = { results: '处理结果', archives: '档案检查', site_todo_missing_intros: '还没介绍页', ...(skillUsageSection ? { [section]: '技能使用' } : {}) };
@@ -143,8 +143,8 @@
   const headRead = U.reading(body, { ghost: U.ghost.card(2), name: '项目逐项明细' });
   const hasSummary = archives || section === 'results';
   $('summary').hidden = !hasSummary;
-  const summaryRead = hasSummary ? U.reading($('summary'), { ghost: U.ghost.rows(4), slow: false }) : null;
-  const recordRead = U.reading(book.pages, { ghost: U.ghost.rows(6), slow: false });
+  const summaryRead = hasSummary ? U.reading($('summary'), { ghost: U.ghost.rows(4), slow: false, name: '项目摘要' }) : null;
+  const recordRead = U.reading(book.pages, { ghost: U.ghost.rows(6), slow: false, name: '项目逐项明细' });
   const bar = U.topbar({ ask: () => project ? `请看实况项目 ${project.id}（${sp(project.name)}）的${sectionName}，说明这些结果和仍有的缺口。` : '' });
 
   let projectStaleAt = null, recordsStaleAt = null;
@@ -432,7 +432,7 @@
     const uncertain = uncertainEmpty(d);
     const complete = Array.isArray(d.items) && !d.read_error && !d.hidden && d.next == null && !isStale(d) &&
       (d.coverage?.complete === true || d.coverage?.complete !== false && d.q === 'ok');
-    const emptyNote = recordAt ? (complete ? '这份清单里没有这次的记录' : '暂时没有读到这一次的记录') : uncertain ? d.gap || '这组记录的范围暂未核实'
+    const emptyNote = recordAt ? (complete ? '这份清单里没有这次的记录' : '这次的记录没读到') : uncertain ? d.gap || '这组记录的范围暂未核实'
       : d.text || d.gap || (siteTodo ? '没有记录' : d.items ? '这一份范围内没有记录' : packetGap(recordReadState, d));
     const dash = (siteSpeed || pageDwell) && rows.some(r => r.cells?.includes('—'));
     book.set(rows, {
@@ -556,14 +556,14 @@
       const row = bookRow(r, data, i), n = A.recorded;
       if (row.wide) return row;
       const pair = (a, b) => `<span class="rec-skill-pair"><span>${esc(a)} /</span><span>${esc(b)}</span></span>`;
-      const observed = value => value == null ? n(value) : `至少 ${n(value)}`;
+      const observed = value => value == null ? '没确认到读取' : `至少 ${n(value)}`;
       const cells = [row.nameCell ?? row.cells[0], n(r.d7), n(r.d30 ?? r.count), pair(n(r.claude_d7), n(r.claude_d30 ?? r.claude)), pair(n(r.codex_d7), n(r.codex_d30 ?? r.codex)),
         pair(observed(r.antigravity_d7), observed(r.antigravity_d30)), row.never ? `<span class="book-never">${text('没用过')}</span>` : text(r.last_at ? humanTime(r.last_at) : '未标最后使用时刻')];
       // 名字格只放名字；Claude、Codex 各自的累计和最近一次点开这一行看。摘要卡“用得最多”写近 30 天、“很久没用”写最近一次（这张表第 2、3 格不是这两样）
       return { ...row, cells, detail: row.skillMore || row.detail || '', pick: { count: cells[2], last: r.last ? text(stamp(r.last)) : cells[6] }, sort: { ...row.sort, at: Date.parse(r.last_at) } };
     });
     const note = data.unrecorded30?.length ? `近 30 天账本里没有记录：${data.unrecorded30.join('、')}` : '';
-    return { columns, rows, note: text([note, 'Antigravity 只统计可确认的技能原文件读取次数。「没有记录」表示这段时间账本里没有可确认的读取。'].filter(Boolean).join(' · ')), empty: data.items == null ? U.againWord : '0 项' };
+    return { columns, rows, note: text([note, 'Antigravity 只统计可确认的技能原文件读取次数。「没确认到读取」表示这段时间账本里没有可确认的读取。'].filter(Boolean).join(' · ')), empty: data.items == null ? U.againWord : '0 项' };
   }
   const siteTodoKey = r => r.id || JSON.stringify([r.kind, recordKey(r)]);
   function siteTodoTable(d, ordered) {

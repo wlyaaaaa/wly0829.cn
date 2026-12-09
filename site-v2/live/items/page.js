@@ -346,11 +346,11 @@
   }));
   $('search').addEventListener('submit', e => e.preventDefault());
   $('q').addEventListener('input', () => { query = $('q').value.trim().toLowerCase(); redrawItems(); if (reportsData) renderReports(reportsData); });
-  const groupRead = (key, lines) => U.reading($(key), { ghost: U.ghost.rows(lines), retry: true });
-  const openReaders = Object.keys(KIND).map(key => groupRead(key, 2));
+  const groupRead = (key, lines, name) => U.reading($(key), { ghost: U.ghost.rows(lines), retry: true, name, publicName: addressed(name, 'public') });
+  const openReaders = Object.entries(KIND).map(([key, label]) => groupRead(key, 2, `${label}的事`));
   const readers = {
     home: [U.reading($('hero').querySelector('.card__body'), { ghost: U.ghost.card(1), name: '等你的事', publicName: addressed('等你的事', 'public') }), ...openReaders],
-    'items/closed': [groupRead('closed', 4)], reports: [groupRead('reports', 3)],
+    'items/closed': [groupRead('closed', 4, '退出记录')], reports: [groupRead('reports', 3, '待答汇报')],
   };
   function showRead(r, s) {
     if (!s.meta.publicationRevoked && s.phase === 'none' && readGap(s.meta) !== U.againWord) r.done(false);
@@ -998,7 +998,7 @@
       U.anchor(redrawClosed);
       return;
     }
-    const read = closedRead = { cursor, kind, loading: true, label: U.waitCell(U.waitWord, '正在读', true) };
+    const read = closedRead = { cursor, kind, loading: true, label: `正在读退出记录 ${U.waitCell(U.waitWord, '退出记录')}` };
     showClosedMore();
     const follow = window.Live.watch('items/closed', { project, cursor }, { retrying(waiting, exhausted) {
       read.finished = !waiting; read.exhausted = exhausted;

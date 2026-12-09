@@ -724,10 +724,15 @@
       }
       if (!savedChartsRead() && ((!pack && !chartDone.has(group)) || s?.state === 'computing')) { read.set({ phase: 'wait' }); return; }
       read.done();
-      if (s?.timeline) { view.set(s.timeline); return; }
+      const throttleLabel = label => label === '未知限频原因' ? '降频原因没读到' : label;
+      if (s?.timeline) {
+        const states = s.timeline.states;
+        view.set(Array.isArray(states) ? { ...s.timeline, states: states.map(state => ({ ...state, label: throttleLabel(state.label) })) } : s.timeline);
+        return;
+      }
       if (!s?.points?.length || !s.states) { view.set(null); return; }
       const hues = { none: 'teal', power: 'apricot', thermal: 'pink', idle: 'violet' };
-      const states = Object.entries(s.states).map(([id, label]) => ({ id, label, hue: hues[id] || 'blue' }));
+      const states = Object.entries(s.states).map(([id, label]) => ({ id, label: throttleLabel(label), hue: hues[id] || 'blue' }));
       const index = new Map(states.map((x, i) => [x.id, i]));
       const spans = s.points.filter((p, i, all) => !i || p[1] !== all[i - 1][1]).map(([t, state]) => [t, index.get(state) ?? null]);
       view.set({ states, rows: { day: { from: s.from || charts.from, to: s.to || charts.to, spans } } });
@@ -1233,7 +1238,8 @@
       const block = pack?.state ? pack : pack?.blocks?.[g.group];
       const failure = block?.state === 'unavailable' ? block.gap || block.reason || '' : '';
       const revoked = !offline() && publicationRevoked(state?.meta);
-      const status = offline() ? failure : revoked ? '' : ended ? unread(state, pack?.gap) : known.length ? U.waitWord : '';
+      const chartGap = pack?.gap || `${g.name}曲线${state?.readFailed ? '这次' : ''}没读到`;
+      const status = offline() ? failure : revoked ? '' : ended ? unread(state, chartGap) : known.length ? U.waitWord : '';
       const reason = card.querySelector('.grp__line')?.textContent.includes(U.fieldText(status)) ? '' : status;
       if (revoked && groupHasReadings(g.key)) known.push(U.waitLine(U.againWord, '曲线', state.nextAt));
       note.hidden = !known.length && !reason;
@@ -1678,7 +1684,9 @@
       for (const [id, name] of entries) {
         const result = results?.[id];
         const reading = window.Live.automaticResult?.(result);
-        const text = reading?.detail === '电脑还没登录' ? '等登录 · 电脑登录后才开始跑' : reading?.inline;
+        const sshWithoutProbe = id === '37' && reading?.state === 'missing' && reading.detail === '服务在跑，能不能连上没有记录';
+        const text = sshWithoutProbe ? '服务在跑 · 能不能连上还没测到'
+          : reading?.detail === '电脑还没登录' ? '等登录 · 电脑登录后才开始跑' : reading?.inline;
         if (!text) continue;
         const key = reading.state === 'recovered' ? JSON.stringify([result.at, result.recovered_at, text]) : id;
         // 项名只在括号前折（“本机取数程序 / （登录后才跑）”），不从词中间断

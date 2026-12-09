@@ -73,6 +73,24 @@
       href: T.path(o?.href) || (github && viewer === 'owner' ? o.href : ''), github, githubHref: github ? o.href : '', go: meta.go };
   }
 
+  const repairStepCopy = {
+    verify: ['复看', '这一轮不修，只看上次的问题有没有又出现、是不是已经好了。'],
+    install_wait: ['等安装', '修法已经做好，这一轮在等机会装上；还没装，所以不算试过。'],
+    rolled_back: ['试装后退回', '修法装上去试了，验收没过，已经退回上一版，原来的样子没变。'],
+  };
+  const repairStepResult = {
+    recovered: '已经好了', still_open: '还没好，接着看', verify_failed: '这次没看成',
+    publication_busy: '发版占着，排下一次', preflight_failed: '装前检查没过，没装',
+    rolled_back: '装上后验不过，已退回原样',
+  };
+  function repairStep(r) {
+    const step = r.repair_step;
+    if (r.category !== 'auto-repair' || r.subject?.round > 0 || !step || !Object.hasOwn(repairStepCopy, step.kind)) return null;
+    const [label, intro] = repairStepCopy[step.kind];
+    return { label, intro, result: Object.hasOwn(repairStepResult, step.result) ? repairStepResult[step.result] : '',
+      next: T.stamp(step.next_at) != null ? T.clock(step.next_at) : '' };
+  }
+
   // 列表一行
   function run(raw, viewer) {
     const r = raw || {}, category = str(r.category), status = ['running', 'completed', 'incomplete'].includes(r.status) ? r.status : 'unknown';
@@ -94,6 +112,7 @@
       excerptFallback: category === 'excerpt' && status === 'incomplete' && r.outcome === 'fallback',
       queuedAt: r.queued_at, startedAt: started, finishedAt: r.finished_at, lastAt: r.last_activity_at || r.finished_at || started,
       minutes, summary: r.summary, reason: r.reason, previousVersion: num(r.previous_version), activity: r.activity, subject,
+      repairStep: repairStep(r),
       outputs: list(r.outputs).map(o => output(o, viewer)), outputCount: num(r.output_count),
       resumes: str(r.resumes_run_id), resumedBy: str(r.resumed_by_run_id),
       conversation: r.conversation_available === true, receipt: r.receipt_available === true,

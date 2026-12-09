@@ -42,7 +42,7 @@
     addEventListener(event, () => { restorePending = false; }, { passive: true });
   }
   const homeRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(1), name: '备份' });
-  const detailReads = [U.reading($('sets').closest('.l2-col'), { ghost: U.ghost.rows(4) }), U.reading($('restore'), { ghost: U.ghost.rows(3), slow: false })];
+  const detailReads = [U.reading($('sets').closest('.l2-col'), { ghost: U.ghost.rows(4), name: '各类备份副本' }), U.reading($('restore'), { ghost: U.ghost.rows(3), name: '恢复点和最近一次恢复', slow: false })];
   const bar = U.topbar({ ask: () => `请看实况备份：${headline || U.collectionText()}。请说明现在的情况。` });
   L.add(hero); U.fold($('more'), $('rest-box'), null, true); document.querySelector('[data-back]').href = route('/live/#backups');
   // 恢复点类别的“展开／收起”：状态记在按钮的 aria-expanded 上，刷新重画时保留
@@ -98,7 +98,7 @@
   const wrapSummary = html => html.replace(/ · (?![^<]*>)/g, '&nbsp;· ');
   const cutoffParts = note => note.split(' · ').filter(text => !U.isReadingCutoff(text));
   const points = (d, id) => (d.restore || []).filter(r => r.set === id).flatMap(r => (r.points || []).map(pt => ({ ...pt, kind: r.kind })));
-  const noRestoreList = '未登记恢复点清单', restoreListFailed = () => offline() ? '这块没存下来，连上后补上。' : U.waitMissing(nextAt, '恢复点清单更新失败', true);
+  const noRestoreList = '恢复点没记下', restoreListFailed = () => offline() ? '这块没存下来，连上后补上。' : U.waitMissing(nextAt, '恢复点清单更新失败', true);
   const restoreText = (d, s) => {
     const coverage = s?.restore_summary, group = d.restore?.find(r => r.set === s?.id);
     if (coverage?.count != null && coverage.q !== 'unknown') return coverage.count === 0 && !coverage.lower_bound && !D.partial(coverage, 'count')
@@ -216,7 +216,7 @@
       const ev = !cloud && !original ? copy?.copy_evidence : null, evReady = ev?.state === 'ready';
       const usable = ev?.latest_usable?.place === key && Number.isFinite(Date.parse(ev.latest_usable.at)) ? ev.latest_usable : null;
       const cell = (state, label, lines = [], details = '', lead = '') => `<td data-copy="${key}" data-state="${state}"><b>${tableText(label)}</b>${lead}${lines.filter(Boolean).map(text => `<small>${tableText(text)}</small>`).join('')}${details}</td>`;
-      if (!retired && (copy?.required === false || original && copy?.original_state === 'not_applicable')) return cell('none', '不适用');
+      if (!retired && (copy?.required === false || original && copy?.original_state === 'not_applicable')) return cell('none', cloud ? '不适用：这类备份不往云端传' : '不适用');
       const current = copy?.state, complete = ['ready', 'complete', 'completed'], queued = ['waiting', 'queued', 'stable'];
       const problem = state => ({
         failed: cloud ? '上传失败' : original ? '原件读取失败' : '备份失败',
@@ -242,7 +242,7 @@
         || (original || cold ? 'unknown' : D.copyState(copy));
       const uploads = cloud && copy?.sent != null ? `已传 ${copy.total != null ? D.pair(copy, key) : D.transferCount(copy, 'sent', key)}` : '';
       const uploadNote = cloud && confirmed && (prior || anomaly) ? `上次确认${uploads || '已传齐'}` : uploads;
-      const waitNote = inQueue && pending.count > 0 ? `${prior ? '上次仍有' : '还有'} ${D.transferCount(pending, 'count', key)}待传` : '';
+      const waitNote = inQueue && pending.count > 0 ? `${prior ? '上次还有 ' : ''}${D.photoUploadWait(pending)}` : '';
       const unconfirmed = cloud && copy?.sent != null && copy.total > copy.sent && !copy.failed && current !== 'failed' && !waitNote
         && !D.partial(copy, 'sent') && !D.partial(copy, 'total') ? `尚未确认上传 ${copy.total - copy.sent} ${D.transferUnit(key)}` : '';
       // 没核实的统一写“没核实”，下面一行写缺的是什么（M781）
@@ -268,7 +268,7 @@
         showConfirmation && confirmedAt && (cloud || copy?.count == null || Date.parse(confirmedAt) !== Date.parse(copy.checked_at)) && `上次核对 ${stamp(confirmedAt).trim()}`,
         original && D.sourceSubset(copy, stamp),
         copy?.content_at && `${content} ${stamp(copy.content_at).trim()}`,
-        !cloud && !original && copy?.content_at == null && (evReady ? '没有记录副本内容日期' : receiptField('副本日期', copy?.missing?.content_at)),
+        !cloud && !original && copy?.content_at == null && (evReady ? '副本内容是哪天的，没记下' : receiptField('副本日期', copy?.missing?.content_at)),
         !cloud && !original && copy?.content_at == null && usable?.basis === 'backup_completed' && `备份完成 ${stamp(usable.at).trim()}`,
         cloud && !(batchFailed && refresh === 'failed') && refreshLabels[refresh]];
       // 后台给了这份副本这一轮的状态（如“本轮大部分成功，有文件跳过”）就照它写、不再绿色“齐了”；没给照旧（M607）
@@ -399,7 +399,7 @@
       // required_unread 只是副本没记内容日期、照样核过有副本，不写成“没确认有副本”（M849）；没给的不写
       const t = d.summary?.targets?.g || {}, n = key => Number.isInteger(t[key]) && t[key] > 0 ? t[key] : 0;
       return [n('required_missing') && `${t.required_missing} 类确认没有副本`, n('required_unconfirmed') && `${t.required_unconfirmed} 类副本尚未证实`,
-        n('required_unread') && `还有 ${t.required_unread} 类没有记录副本内容日期`].filter(Boolean).map(text => `<small>${esc(text)}</small>`).join('');
+        n('required_unread') && `还有 ${t.required_unread} 类副本没记是哪天的内容`].filter(Boolean).map(text => `<small>${esc(text)}</small>`).join('');
     }
     const cards = [], gUnread = requiredUnread(), hRequired = sets.filter(s => s.h?.required === true), hCopies = sets.filter(s => hConfirmed(s.h));
     if (!offline() || totals.g || gUnread) cards.push(card(`G 盘${totals.g_partial ? '已核对的最新副本' : '最新副本'}`, big(totals.g ? stamp(totals.g) : '没有副本日期记录', totals.g != null), gUnread));
@@ -414,7 +414,7 @@
     const pending = waiting(photos), readError = d.read_error === true;
     if (!offline() || photos.sent != null || photos.total != null) {
       const pair = D.pair(photos), known = photos.sent != null && photos.total != null, items = (o, key) => D.count(o, key) + (o[key] == null ? '' : ' 项');
-      const counts = [pending.count == null && offline() ? '' : `在等 ${items(pending, 'count')}`,
+      const counts = [pending.count == null && offline() ? '' : D.photoUploadWait(pending),
         photos.failed == null && offline() ? '' : `失败 ${photos.failed === 0 ? '0 项' : items(photos, 'failed')}`];
       const pairText = pair.replace(/^(至少 )?(.+)$/, (_, prefix, value) => esc(prefix || '') + tableUnit(value + (known ? ' 项' : '')));
       const scopes = [...new Set(sets.filter(s => s.photos?.required === true && s.photos.scope).map(s => U.fieldText?.(s.photos.scope, viewer) ?? sp(s.photos.scope)))];
