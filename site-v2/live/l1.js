@@ -1418,6 +1418,9 @@
     // 没数的格照共用的等数、读不到说法
     const unread = (label, row) => `<span class="row__sub">${row?.q === 'warming' ? U.waitCell(U.waitWord, label) : U.waitMissingHtml(lastState?.nextAt, '', computerFailed(row))}</span>`;
     const spec = memorySpec ? memorySpec.split(' · ') : [], specAt = /^截至 /.test(spec.at(-1)) ? spec.pop().slice(3) : '';
+    const specGroups = spec.length > 1 && /^(同步|异步)$/.test(spec.at(-1))
+      ? [...spec.slice(0, -2), spec.slice(-2).join(' · ')] : spec;
+    const specLine = specGroups.map((part, i) => `<span>${i ? '· ' : ''}${esc(sp(part))}</span>`).join(' ');
     const diskHot = ['amber', 'red'].includes(U.status(diskFree).tone) || ['yellow', 'red'].includes(d.groups?.find(g => g.key === 'disk')?.level);
     const cells = [
       { ...load('CPU', m.cpu, cpu), lamp: lamp(m.cpu) },
@@ -1426,7 +1429,7 @@
         main: [val(m.memory, x => `<span class="kv-lead">用了</span> ${bigNumber(quantity(x, 'value', U.gb))}`) || miss('已用', m.memory),
           val(m['memory-total'], x => `<span class="kv-total">共 ${quantity(x, 'value', U.gb)}</span>`) || miss('总容量', m['memory-total'])].filter(Boolean).join(' '),
         bar: val(m.memory, x => val(m['memory-total'], all => meter(x.value, all.value, 'violet'))),
-        notes: [spec.length && `${textPhrases(spec)}${specAt ? ` <span class="kv-at">${specAt}</span>` : ''}`] },
+        notes: [spec.length && `<span class="kv-memory-spec">${specLine}</span>${specAt ? ` <span class="kv-at">${specAt}</span>` : ''}`] },
       { label: '最紧的盘', link: route(diskHref), lamp: lamp(diskFree), at: mark(['', diskFree]), row: diskFree,
         main: val(diskFree, x => { const label = x.note || (x.drive ? sp(x.drive).replace(/([A-Za-z]):?\s*(?:盘)?/g, '$1 盘') : x.label === '最紧的盘' ? '' : typeof x.label === 'string' ? x.label.replace(/剩余$/, '') : x.label) || ''; return `<span class="kv-lead"><span class="disk-note">${U.fieldHtml(label, { name: '磁盘', kind: viewer })}</span>还剩</span> ${bigNumber(quantity(x, 'value', U.gb), diskHot)}`; }),
         bar: val(diskFree, x => meter(x.used ?? x.total - x.value, x.total, diskHot ? 'hot' : 'blue')),
