@@ -259,7 +259,7 @@
       : entries.some(([, r]) => r.success === false) ? '有入口这次没通过检查' : '最近一次入口检查';
     const probes = entries.map(([label, r]) => probeRow(label, r.success === true ? 'ok' : r.success === false ? 'warn' : 'unset',
       r.success === true ? '能打开' : r.success === false ? '检查未通过' : missingReading(),
-      `近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}${r.unknown_24h > 0 ? ` · 另有 ${fmt(r.unknown_24h, '次')}没测成` : ''}`,
+      `近 24 小时失败 ${fmt(r.failure_24h, '次')}${r.failure_24h > 0 && r.last_failure_at ? `，最近 ${esc(when(r.last_failure_at))}` : ''}${r.unknown_24h > 0 ? ` · 另有 ${fmt(r.unknown_24h, '次')}不知道成没成` : ''}`,
       r.failure_24h > 0 ? 'site-warn' : '')).join('');
     const expiry = [['wly0829.cn', '证书'], ['live.wly0829.cn', '证书'], ['mcp.wly0829.cn', '证书'], ['wly0829.cn', '域名']].map(([host, label]) => {
       const row = expirations.find(r => r.host === host && (r.kind === 'domain') === (label === '域名')) || {};

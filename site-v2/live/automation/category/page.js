@@ -74,7 +74,7 @@
     const failurePrefix = /^((?:[^。]+? · )?)(?:这一轮)?没做成[：:]\s*/u;
     const failure = failedTranslation ? (reason || summary).replace(failurePrefix, '') : '';
     const headline = failure.split('。', 1)[0];
-    const translationTitle = failedTranslation ? headline : emptyTranslation ? '程序查过，没有要翻的' : lockedTranslation ? '资料锁着，没能查' : '';
+    const translationTitle = failedTranslation ? headline : emptyTranslation ? '程序查过，没有新对话要整理' : lockedTranslation ? '资料锁着，没能查' : '';
     // 没有那件活的名字时：结果的第一句当标题，其余放下面小字；第一句太长就截一段当标题，整句照放小字里，不丢字
     const plain = R.oneVersion(U.fieldText(r.summary, viewer).trim()), first = plain.split(/(?<=[。；！？])/)[0] || '';
     const short = !thing && first && first !== plain ? (first.length > 46 ? esc(first.slice(0, 44)) + '…' : esc(first)) : '';
@@ -244,8 +244,8 @@
     const waiting = known(n.waiting_for_access) ? n.waiting_for_access : 0;
     const uncounted = known(info.total) && ai != null ? info.total - ai - checks - waiting : 0;
     const uncountedText = uncounted > 0 && `没叫 AI、不算一轮的 ${int(uncounted)} 次`;
-    const translation = [ai > 0 && `翻译 ${int(ai)} 轮${included}`, checks > 0 && `程序查过、没有要翻的 ${int(checks)} 次`,
-      waiting > 0 && `资料锁着、没能查的 ${int(waiting)} 次`, uncountedText].filter(Boolean).join('，');
+    const translation = [ai > 0 && `翻译 ${int(ai)} 轮${included}`, checks > 0 && `程序查过、没有新对话要整理 ${int(checks)} 次`,
+      waiting > 0 && `资料锁着、这轮查不了的 ${int(waiting)} 次`, uncountedText].filter(Boolean).join('，');
     const total = !known(info.total) || id === 'translator' && info.total === 0 ? '' : id === 'translator' && ai === info.total ? translation
       : ai == null || ai === info.total ? `共 ${int(info.total)} ${ai == null ? '条' : '轮'}${included}`
       : `共 ${int(info.total)} 条：${id === 'translator' ? translation
