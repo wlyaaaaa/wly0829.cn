@@ -4,7 +4,7 @@
   const HOSTS = ['Claude', 'Codex', 'Antigravity'];
   const AGENTS = '/live/agents/', RULES = '/rules/', SKILLS = '/skills/?project=agents';
   const GUIDE = '/agents/project.html';
-  const order = ['rule-history', 'rules', 'skills', 'quotes', 'artifacts', 'changes', 'weekly-new', 'code', 'usage-screenshots', 'agents-links'];
+  const order = ['rules', 'skills', 'quotes', 'artifacts', 'changes', 'weekly-new', 'code', 'usage-screenshots', 'agents-links'];
   const missing = () => window.ProjectAdditions.missing();
   const num = n => Number.isFinite(n) ? n.toLocaleString('zh-CN') : missing();
   const lowerNum = (n, lower) => `${Number.isFinite(n) && lower ? '至少 ' : ''}${num(n)}`;
@@ -19,89 +19,15 @@
   const day = s => s.replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, m, d) => `${y ? y + '年' : ''}${+m}月${+d}日`);
   const footer = (...parts) => `<div class="ab-footer">${parts.filter(Boolean).join('')}</div>`;
 
-  function historyNotes(event, stamp) {
-    return [['记入流水', event.observed_at], ['建立版本', event.created_at]]
-      .map(([title, at]) => {
-        if (!at || event.at && Math.abs(Date.parse(at) - Date.parse(event.at)) < 60000) return '';
-        return `${title} ${stamp(at)}`;
-      }).filter(Boolean).join(' · ');
-  }
-
-  function timeline(block, events, current, stamp) {
-    const currentIndex = events.findLastIndex(e => e.version === current);
-    const max = Math.max(0, Math.ceil(events.length / 12) - 1);
-    const page = block.historyPage = Math.min(block.historyPage || 0, max);
-    const end = events.length - 12 * page, start = Math.max(0, end - 12);
-    const button = (step, title, enabled) => `<button type="button" data-rule-page="${step}"${enabled ? '' : ' disabled'}>${title}</button>`;
-    const dots = events.slice(start, end).map((e, i) => `<li${i + start === currentIndex ? ' aria-current="true"' : ''}>${link(RULES, e.version, false)}<small>${esc(stamp(e.at) || '时刻未留')}${e.kind === 'rolled_back' ? ' · 退回' : ''}</small></li>`).join('');
-    const windowHtml = `<div class="ab-history-nav">${button(1, '‹ 更早', page < max)}${button(-1, '较新 ›', page > 0)}</div><ol class="ab-axis" aria-label="规则生效时间">${dots}</ol>`;
-    const shown = block.historyShown || 12;
-    const rows = events.slice(-shown).reverse().map(event => ({ event, notes: historyNotes(event, stamp) }));
-    const hasNotes = rows.some(row => row.notes);
-    const hasActions = rows.some(({ event }) => event.kind === 'rolled_back');
-    const entries = rows.map(({ event, notes }) => `<li>${link(RULES, event.version, false)}
-      <span>${esc(stamp(event.at) || event.time_gap || '生效时刻未留')}</span>
-      ${hasActions ? `<span>${event.kind === 'rolled_back' ? '退回' : '发布'}</span>` : ''}
-      ${hasNotes ? `<small>${esc(notes)}</small>` : ''}</li>`).join('');
-    const list = `<div class="ab-history-list${hasNotes ? ' has-notes' : ''}${hasActions ? ' has-actions' : ''}">
-      <div class="ab-history-head" aria-hidden="true"><span>版本</span><span>生效时间</span>${hasActions ? '<span>动作</span>' : ''}${hasNotes ? '<span>补充时间</span>' : ''}</div>
-      <ol role="list">${entries}</ol></div>`;
-    const more = shown < events.length ? '<button type="button" data-rule-more>再看 12 条 ›</button>' : '';
-    return { windowHtml, list, more };
-  }
-  function ruleCard(block, data, history, active, switches, stamp, route, dayStamp) {
-    const current = version(history.current_version) || version(active?.value);
-    const effective = history.current_version_at || active?.at;
-    const providers = HOSTS.map(host => {
-      const row = label(data.providers, host), status = row.current === true ? '入口一致' : row.current === false ? '入口有差异' : '';
-      return `<span class="ab-provider" data-match="${row.current}" title="${esc([status, stamp(row.at)].filter(Boolean).join(' · '))}"><b>${host}</b> ${version(row.version) || missing()}${old(row)}${status && row.current === false ? '<small>入口有差异</small>' : ''}</span>`;
+  function ruleLine(rules, current) {
+    const sources = [...HOSTS.map(host => [host, label(rules.providers, host).version]),
+      ['网站规则正文', rules.website?.version]];
+    const behind = sources.flatMap(([name, value]) => {
+      const seen = version(value);
+      const gap = current && seen ? Number(current.slice(1)) - Number(seen.slice(1)) : 0;
+      return gap > 0 ? [` · ${name}还是 ${seen}，落后 ${num(gap)} 版`] : [];
     }).join('');
-    const website = data.website || {}, daily = /^\d\d:\d\d/.exec(website.daily_at || '')?.[0];
-    const checked = (data.providers || []).map(r => r.at).filter(Boolean).sort().at(-1);
-    const weeks = window.ProjectLayout.twoWeeks(history);
-    const published = () => {
-      const counts = weeks.map(w => w.published).filter(Number.isFinite);
-      return counts.length ? `${lowerNum(counts.reduce((a, b) => a + b, 0), weeks.some(w => w.partial || w.published == null))} 次` : '—';
-    };
-    const max = Math.max(1, ...weeks.map(w => w.published || 0));
-    const bars = weeks.map(w => `<div><b>${w.published == null ? '—' : lowerNum(w.published, w.partial && w.published > 0)}</b><span class="ab-bar-track"><i style="--amount:${(w.published || 0) / max}"></i></span><small>${esc(w.label)}</small><small>退回 ${w.rolled_back == null ? '—' : num(w.rolled_back)}</small></div>`).join('');
-    const from = history.events_observed_from || history.observed_from;
-    const details = block.viz.querySelector('.ab-events')?.open;
-    const events = (history.events || []).filter(e => version(e.version));
-    const timelineHtml = timeline(block, events, current, stamp);
-    const rollbacks = from ? events.filter(e => e.kind === 'rolled_back').length : null;
-    U.html(block.viz, `<div class="ab-version-row">
-      <div class="ab-version">${current ? `<a href="${RULES}">${current}</a>` : missing()}<p>${effective ? esc(day(stamp(effective))) + ' 生效' : ''}</p><p>累计切换 ${switches == null && !from ? '—' : num(switches)} 次（含退回）</p></div>
-      <div class="ab-history-window">${timelineHtml.windowHtml}</div>
-      <div class="ab-weeks"><p>两周发布 ${published()}<br>有记录以来退回 ${rollbacks == null ? '—' : `${num(rollbacks)} 次`}</p><div class="ab-weeks-bars">${bars}</div></div>
-    </div>
-    <details class="ab-events"${details ? ' open' : ''}><summary class="live-disclosure">逐版记录 ${num(events.length)} 条 <span class="disclosure-chev">›</span></summary>
-      ${timelineHtml.list}${from && history.history_gap ? `<p class="ab-muted">${esc(stamp(from))} 开始记录发布和退回，之前只有留存版本。</p>` : ''}
-      <div class="ab-history-nav ab-history-actions">${timelineHtml.more}<button type="button" data-rule-close>收起逐版记录</button></div>
-    </details>
-    <div class="ab-alignment">
-      <div><b>三家入口用的是这版吗</b><div class="ab-providers">${providers}</div></div>
-      <div class="ab-website"><span>网站规则正文 <b>${version(website.version) || missing()}</b>${old(website)}</span><small>${[website.at && `${stamp(website.at)} 查过`, daily && `每天 ${daily} 查一次`].filter(Boolean).map(esc).join(' · ')}</small></div>
-      <div>${link(route(AGENTS + '#settings'), '各家详情去智能体')}${link(RULES, '读规则正文')}</div>
-    </div>`);
-    block.viz.onclick = event => {
-      if (event.target.closest('[data-rule-close]')) {
-        const list = block.viz.querySelector('.ab-events'), summary = list.querySelector('summary');
-        list.open = false;
-        summary.focus({ preventScroll: true });
-        summary.scrollIntoView({ block: 'nearest' });
-        return;
-      }
-      const change = event.target.closest('[data-rule-page]');
-      if (change) block.historyPage += Number(change.dataset.rulePage);
-      else if (event.target.closest('[data-rule-more]')) block.historyShown = (block.historyShown || 12) + 12;
-      else return;
-      ruleCard(block, data, history, active, switches, stamp, route, dayStamp);
-    };
-    U.html(block.explain, '对齐检查比对三家各自的入口文件。专题按每次任务需要读取。');
-    block.explain.hidden = false;
-    block.cut.textContent = checked ? `截至 ${dayStamp(checked)}` : '';
-    block.cut.hidden = !checked;
+    return current ? `<b>AI 现在照 ${current}</b>${behind}` : `AI 当前规则版本：${missing()}`;
   }
 
   function weeklyCard(block, data, stamp) {
@@ -154,8 +80,9 @@
     const retained = (rules.retained || []).filter(r => version(r.version));
     const retainedMetric = metric('retained_rules');
     const docsChars = value('source_size')?.doc_characters ?? d.size?.docs_chars;
-    ruleCard(make('rule-history', '规则版本 · AI 现在照哪一版'), rules, history, active, value('switches'), stamp, route, dayStamp);
     card('rules', '规矩多长', `
+      <p id="rule-history" class="ab-current-rules">${ruleLine(rules, current)}</p>
+      <div class="ab-rule-links">${link(RULES, '读规则正文')}${link(route(AGENTS + '#settings'), '各家详情去智能体')}</div>
       <p>${lengthVersion ? `${lengthVersion} 的约法和专题` : '约法和专题'} ${lengthVersion && current && lengthVersion !== current ? old({ stale: true }) : ''}</p>
       ${number(sizes.total, '字')}${Number.isFinite(sizes.charter) && Number.isFinite(sizes.topics) ? note(`约法 ${num(sizes.charter)} 字 + 专题 ${num(sizes.topics)} 字`) : ''}
       ${note(changed)}<div class="ab-tiles">${tile('专题', `${num(value('rule_topics'))} 篇`)}${tile('受核文件', `${num(value('release_files'))} 个`)}</div>
