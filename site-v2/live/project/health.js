@@ -84,8 +84,8 @@
   const STATE = {
     full: ['is-full', '全天记了', '全天记了（23 小时以上有心率）'],
     partial: ['is-part', '只记了一部分', '只记了一部分（有心率但不到 23 小时）'],
-    none: ['is-none', '手表没记', '手表没记（整天没有心率，关机或没戴）'],
-    uncollected: ['is-wait', '还没收集', '还没收集（还在手表里没取回）'],
+    none: ['is-none', '手表没记', '手表没记（这天的数据取回了，但没有心率记录）'],
+    uncollected: ['is-wait', '还没收集'],
     blank: ['is-blank', '没开始或还没到', '没开始或还没到'],
   };
   let wide = null, year = null, drawn = '';
@@ -93,16 +93,24 @@
     if (day < w.start || day > today) return 'blank';
     const s = w.days?.[day];
     if (STATE[s] && s !== 'blank') return s;
-    // 导出之后已经过去的日子：还在手表里没取回
+    // 超过已收集的完整日，或者晚于没有完整日字段的旧回包日期。
     return day > (w.collected_through || w.today || '') ? 'uncollected' : 'blank';
+  }
+  function awaitingFullDay(w, day) {
+    const through = ymd(w.collected_through || w.today);
+    return w.days?.[day] === 'uncollected' || (through !== '' && day > through);
   }
   function monthHtml(w, y, m, today) {
     const ym = `${y}-${String(m).padStart(2, '0')}`, first = `${ym}-01`, last = `${ym}-${String(daysIn(y, m)).padStart(2, '0')}`;
     const pad = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;   // 一周从星期一起
-    const cells = ['<i class="is-pad"></i>'.repeat(pad)];
+    const cells = ['<i class="is-pad"></i>'.repeat(pad)], start = md(w.start);
     for (let d = 1; d <= daysIn(y, m); d++) {
-      const day = `${ym}-${String(d).padStart(2, '0')}`, [cls, word] = STATE[dayState(w, day, today)];
-      cells.push(`<i class="${cls}" title="${m}月${d}日 ${esc(word)}"></i>`);
+      const day = `${ym}-${String(d).padStart(2, '0')}`, state = dayState(w, day, today), [cls, word] = STATE[state];
+      let detail = word;
+      if (start && day < w.start) detail = `还没开始记录（${start}起才有）`;
+      else if (day > today) detail = '还没到';
+      else if (state === 'uncollected' && awaitingFullDay(w, day)) detail = '还没取回整天的数据';
+      cells.push(`<i class="${cls}" title="${m}月${d}日 ${esc(detail)}"></i>`);
     }
     cells.push('<i class="is-pad"></i>'.repeat(42 - pad - daysIn(y, m)));   // 每个月都占 6 行，月份下面那行字对齐
     const sum = w.months?.[ym];
@@ -113,11 +121,18 @@
   }
   // 图例里“还没收集”后面写这一年哪几天（程序按数据算）
   function waitSpan(w, y, today) {
-    const days = [];
-    for (let d = `${y}-01-01`; d <= `${y}-12-31` && d <= today; d = addDays(d, 1)) if (dayState(w, d, today) === 'uncollected') days.push(d);
-    if (!days.length) return '';
-    const a = zoned(days[0]), z = zoned(days.at(-1));
-    return days.length === 1 ? md(days[0]) : a.m === z.m ? `${a.m}月${a.d}–${z.d}日` : `${md(days[0])}–${md(days.at(-1))}`;
+    const spans = [];
+    for (let day = `${y}-01-01`; day <= `${y}-12-31` && day <= today; day = addDays(day, 1)) {
+      if (dayState(w, day, today) !== 'uncollected' || !awaitingFullDay(w, day)) continue;
+      const last = spans.at(-1);
+      if (last && addDays(last[1], 1) === day) last[1] = day;
+      else spans.push([day, day]);
+    }
+    return spans.map(([from, to]) => {
+      if (from === to) return md(from);
+      const a = zoned(from), z = zoned(to);
+      return a.m === z.m ? `${a.m}月${a.d}–${z.d}日` : `${md(from)}–${md(to)}`;
+    }).join('、');
   }
   function statsHtml(v) {
     const s = v.summary?.history && typeof v.summary.history === 'object' ? v.summary.history : fallbackHistory(v);
@@ -183,7 +198,7 @@
       if (startMonth > 1) months.unshift(`<li class="hl-month hl-month--start">${esc(md(w.start))}起才有记录</li>`);
       const span = waitSpan(w, year, today);
       const legend = ['full', 'partial', 'none', 'uncollected', 'blank'].map(k => {
-        const [cls, , word] = STATE[k], text = k === 'uncollected' && span ? word.replace('）', `：${span}）`) : word;
+        const [cls, label, word = label] = STATE[k], text = k === 'uncollected' && span ? `还没收集（${span}还没取回整天的数据）` : word;
         return `<li><i class="${cls}"></i><span>${prose(text)}</span></li>`;
       }).join('');
       cal = `<ol class="hl-months" style="--months:${months.length}">${months.join('')}</ol><ul class="hl-legend">${legend}</ul>`;
@@ -275,7 +290,7 @@
   function briefGap(v) {
     const b = v.briefs, n = v.briefsCount?.value;
     const diff = finite(b?.stored_total) && finite(b?.total) && n === b.stored_total ? b.stored_total - b.total : 0;
-    return diff > 0 ? `多出的 ${int(diff)} 份还没取回` : '';
+    return diff > 0 ? `另有 ${int(diff)} 份已存在本机，但没进完成清单` : '';
   }
   function moreHtml(v) {
     const row = (m, label, text = unitText(m), html = '') => !m ? null : hid(m) ? { at: m.at, label: label || m.label, text: '-', html: lock(m, label || m.label) }

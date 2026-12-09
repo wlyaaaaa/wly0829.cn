@@ -444,7 +444,7 @@ body.page--live .btn.btn--go:active { background: #007639; }
 .topbar .live-at:empty::after { content: '正在读'; margin: 0; }
 .topbar .live-at:hover { background: transparent; box-shadow: none; color: #141413; }
 .topbar .live-at:hover::before { background: rgb(255 255 255 / .94); }
-.live-refresh-icon { position: absolute; left: 15px; top: calc(50% - 8px); display: block; width: 16px; height: 16px; transition: left var(--live-at-t) var(--live-at-ease); }
+.live-refresh-icon { position: absolute; left: var(--live-at-icon-inset, 15px); top: calc(50% - 8px); display: block; width: 16px; height: 16px; transition: left var(--live-at-t) var(--live-at-ease); }
 .live-refresh-icon svg { display: block; width: 16px; height: 16px; }
 /* 收起时字先淡掉；展开时等图标让开较长的读数再淡回来。 */
 .live-refresh-text { display: block; text-align: start; transition: opacity calc(var(--live-at-t) * .3) ease calc(var(--live-at-t) * .7); }
@@ -463,6 +463,12 @@ body.page--live .btn.btn--go:active { background: #007639; }
 .topbar .live-at.is-pending-read:not(.is-refreshing)::after { content: none; }
 .topbar .live-at.is-pending-read:not(.is-refreshing) .live-refresh-icon { position: static; flex: none; }
 .topbar .live-at.is-pending-read:not(.is-refreshing) .live-refresh-text { margin: 0; }
+/* 隐藏的时刻照常撑宽按钮，实际文字连同左边 23px 的图标和间距一起居中。 */
+@supports (left: anchor(--live-at-text left)) {
+  .topbar .live-at > .live-refresh-text { anchor-name: --live-at-text; justify-self: center; }
+  .topbar .live-at:not(.is-refreshing) > .live-refresh-icon { left: calc(anchor(--live-at-text left) - 23px); }
+  .topbar .live-at:has(> .live-refresh-text:empty) > .live-refresh-icon { left: calc(50% - 8px); }
+}
 @keyframes live-refresh-turn { to { rotate: 1turn; } }
 .topbar .live-ask { margin-right: 10px; }
 .head__link { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; color: inherit; text-decoration: none; border-radius: 8px; }
@@ -843,8 +849,7 @@ span.fog .fog__stage { display: inline-block; vertical-align: middle; }
 @media (max-width: 1440px) {
   .live-unit { display: inline; white-space: nowrap; }
   .page--live .row__kind { white-space: nowrap; }
-  .page--live .topbar .live-at { padding-inline: 10px; font-size: 12px; }
-  .page--live .topbar .live-at:not(.is-refreshing) .live-refresh-icon { left: 10px; }
+  .page--live .topbar .live-at { padding-inline: 10px; font-size: 12px; --live-at-icon-inset: 10px; }
   .page--live .topbar .live-ask { margin-right: 0; padding-inline: 12px; }
   .page--live .board .card__head:has(> .lamp) { position: relative; padding-left: 25px; }
   .page--live .board .card__head > .lamp { position: absolute; left: 0; top: 11px; margin: 0; }

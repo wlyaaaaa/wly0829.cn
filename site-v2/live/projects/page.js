@@ -621,7 +621,7 @@
   }
   function labelActivityGap(host) {
     const key = host.querySelector('.pj-heat-legend .is-unknown')?.nextSibling;
-    if (key?.nodeValue === U.waitWord) key.nodeValue = '暂无读数';
+    if (key?.nodeValue === U.waitWord) key.nodeValue = '这天没读到';
   }
   function renderOverview(d) {
     if (frozenOnly) return;

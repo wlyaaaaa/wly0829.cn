@@ -15,7 +15,8 @@
   // 手机亮屏用强调绿、电脑在用用青，两台一眼分得开；锁屏浅灰蓝、关机深灰蓝；锁屏是两台共用的一类。
   const USAGE_ORDER = ['on', 'active', 'away', 'off', 'sleep', 'shutdown', 'unrecorded', 'pending'];
   const USAGE_HUES = { on: '#00A650', active: 'teal', away: 'apricot', off: '#8f9bb3', sleep: 'violet', shutdown: '#3a4459', unrecorded: 'stone', pending: 'teal' };
-  const USAGE_LABELS = { unrecorded: '没记录', pending: '等下一轮传上来' };
+  const USAGE_LABELS = { pending: '等下一轮传上来' };
+  const unrecordedDevices = (phone, computer) => `${[phone && '手机', computer && '电脑'].filter(Boolean).join('、') || '设备'}没记录到`;
   // 断线看随站数据时，“等下一轮”是存那份数据那一刻的说法，电脑关着不会再有下一轮：照实写存的时候还没收到（M1541）
   const ARCHIVED_PENDING = '存这份数据时还没收到';
   const usageRank = id => { const k = USAGE_ORDER.indexOf(id); return k < 0 ? USAGE_ORDER.length : k; };
@@ -261,7 +262,7 @@
       const lanes = [['usage', '使用记录'], ['location', '定位'], ['packages', '装机清单'], ['runs', '采集执行情况']];
       const notes = lanes.filter(([key]) => key !== 'runs').map(([key, name]) => { const note = data?.rows?.[key]?.note; return typeof note === 'string' && note.trim() ? `${name}：${sp(note).replace(/[。.]?$/, '。')}` : ''; }).filter(Boolean);
       const runs = data?.runGaps;
-      const runNote = runs ? `采集执行情况有 ${runs} 段缺执行回执。` : '';
+      const runNote = runs ? `有 ${runs} 段不知道采集跑没跑（没收到回执）。` : '';
       return [cutoffText(data, lanes, { clock: t => stamp(iso(t)), tail: false }), runNote, ...notes].filter(Boolean).join(' ');
     }
     if (id === 'network-timeline') {
@@ -269,7 +270,7 @@
       const missingSeconds = gap >= 0 ? totals?.[gap] : 0;
       if (!data) return '';
       const at = recordedTo(data.rows?.day), when = Number.isFinite(at) && (pcOffline() ? U.archiveStamp(iso(at)) : readingStamp(iso(at)));
-      const missingNote = missingSeconds > 0 ? `没记录的 ${V.dur(missingSeconds)}是手机没传上来，不是没网。` : '';
+      const missingNote = missingSeconds > 0 ? `有 ${V.dur(missingSeconds)}没有上网状态记录。` : '';
       const period = scheduleSeconds('period_seconds'), exportPeriod = scheduleSeconds('export_period_seconds');
       const pace = [period && `手机每 ${scheduleDuration(period)}采一轮`, exportPeriod && `电脑每 ${scheduleDuration(exportPeriod)}汇总一次`].filter(Boolean).join('，');
       return [when && `上网状态记到 ${when}。`, missingNote, pace && `${pace}。`].filter(Boolean).join('');
@@ -299,6 +300,8 @@
         && Math.abs((day.spans[1]?.[0] ?? NaN) - since) <= 60 ? since : null;
       const pendingLabel = pcOffline() ? ARCHIVED_PENDING : s.id === 'collect-timeline' ? '等下一轮采' : USAGE_LABELS.pending;
       const rows = Object.fromEntries(Object.entries(data.rows).map(([key, row]) => [key, { ...row, recorded_to: Number.isFinite(recordedTo(row)) ? iso(recordedTo(row)) : null, spans: markSpans(row, states.length, states.length + 1, since, omitted, s.id === 'collect-timeline' ? recordedTo(data.rows?.runs) : NaN) }]));
+      const hasUnrecorded = key => rows[key]?.spans.some(([, state]) => state === states.length);
+      const unrecordedLabel = usage ? unrecordedDevices(hasUnrecorded('phone'), hasUnrecorded('computer')) : s.id === 'network-timeline' ? '手机没记录到' : '电脑没记录到';
       // 窄版的 30 天图按日汇总，短缺口和留白几乎看不见。按原时段数缺口，不把末尾待采算进去。
       const runs = rows.runs, runsRaw = data.rows.runs, gap = states.findIndex(state => state.id === 'gap');
       const runGaps = runs?.spans.reduce(([count, wasGap], [t, v], i) => {
@@ -306,7 +309,7 @@
         const missing = inside && (v === states.length || gap >= 0 && v === gap || omitted >= 0 && runsRaw.spans[i][1] === omitted);
         return [count + Number(missing && !wasGap), missing];
       }, [0, false])[0];
-      return { ...data, sinceStart, runGaps, rows, states: [...states, { id: 'unrecorded', label: '没记录', hue: 'stone' }, { id: 'pending', label: pendingLabel, hue: 'teal', pattern: 'hatch' }] };
+      return { ...data, sinceStart, runGaps, rows, states: [...states, { id: 'unrecorded', label: unrecordedLabel, hue: 'stone' }, { id: 'pending', label: pendingLabel, hue: 'teal', pattern: 'hatch' }] };
     }
     if (!s?.points?.length) return null;
     const states = Object.entries(s.states || {}).map(([id, label]) => ({ id, label, hue: V.stateHues[id] || 'teal' }));
@@ -319,16 +322,31 @@
       return [key, totals];
     }));
   }
-  function absentPower(row, lane, state) {
-    const log = row.sleep_log, from = seconds(row.from), to = recordedTo(row);
-    const sleep = state === 'sleep', spans = sleep ? log?.sleep_spans : row.off_spans;
-    // Date.parse 只保留毫秒，覆盖段的起点可能还带微秒。
-    const covered = to > from && (lane === 'phone'
-      ? row.off_coverage?.spans?.some(([start, end]) => start < from + 0.001 && to <= end)
-      : [log?.retained_from, log?.window_from, log?.window_to].every(Number.isFinite)
-        && Math.max(log.retained_from, log.window_from) <= from && to <= log.window_to);
-    if (Array.isArray(spans) && covered) return sleep ? '没睡眠过' : '没关过机';
-    return sleep ? '电脑睡眠记录待补' : lane === 'phone' ? '手机关机记录待补' : '电脑关机记录待补';
+  function powerNote(row, state, value, from, to) {
+    const sleep = state === 'sleep', spans = sleep ? row.sleep_log?.sleep_spans : row.off_spans;
+    const coverage = sleep ? row.sleep_log : row.off_coverage;
+    const ranges = (coverage?.spans || []).filter(([a, b]) => a < to && b > from).sort(([a], [b]) => a - b);
+    if (!ranges.length) return `${sleep ? '睡眠' : '关机'}记录没传回来`;
+    let end = Math.max(ranges[0][0], from), gaps = 0, missing = 0;
+    for (const [a, b] of ranges) {
+      if (a - end >= 0.001) { gaps++; missing += a - end; }
+      end = Math.max(end, Math.min(b, to));
+    }
+    const at = U.time(iso(end)), gap = gaps ? `有 ${gaps} 段没记录（合计 ${V.dur(missing)}）` : '';
+    if (value > 0) return [`记录只到 ${at}`, gap].filter(Boolean).join(' · ');
+    if (gap) return gap;
+    return ranges[0][0] < from + 0.001 && Array.isArray(spans)
+      ? `记录到 ${at}，这之前${sleep ? '没睡眠过' : '没关过机'}` : `记录只到 ${at}`;
+  }
+  function powerLegendHtml(note, amount = '') {
+    const text = amount ? `${amount} · ${note}` : note;
+    return `<span class="phone-power-note">${text.split(/(?<=[，·])/).map(part => `<span>${esc(part).replace(/·$/, '<span class="phone-power-dot">·</span>')}</span>`).join('<wbr>')}</span>`;
+  }
+  function alignPowerDots(host) {
+    for (const dot of host.querySelectorAll('.phone-power-dot')) {
+      const part = dot.parentElement, next = part.nextElementSibling?.nextElementSibling;
+      dot.style.visibility = next && next.offsetTop > part.offsetTop ? 'hidden' : '';
+    }
   }
   function timelineLabels(host, data, key) {
     host.querySelectorAll('.phone-start, .phone-computer-gap, .phone-gap').forEach(node => node.remove());
@@ -345,14 +363,14 @@
       li.querySelectorAll('.vz-legend__vals > span').forEach((cell, i) => {
         const value = values[i], label = rows.length > 1 && cell.querySelector('small')?.textContent;
         if (/没记录|没读到|缺口|下一轮|还没收到/.test(data.states[state]?.label || '')) cell.className = 'row__sub';
-        const none = always && label && !value && (li.dataset.state === 'shutdown' || rows[i] === 'computer');
+        const power = always && (li.dataset.state === 'shutdown' || rows[i] === 'computer');
         // 上网图例固定四项里没用到的写“0 分钟”，字号字重跟用到的一样、灰色；当天有没记录的时段也照写（NETLEGEND1128、M1268）
         const zero = fixedNetwork && !(value > 0);
-        cell.style.display = value > 0 || none || zero ? '' : 'none';
+        cell.style.display = value > 0 || power || zero ? '' : 'none';
         cell.classList.toggle('is-zero', zero);
-        if (none) {
-          const text = absentPower(data.rows[rows[i]], rows[i], li.dataset.state);
-          cell.innerHTML = `<small>${esc(label)}</small> ${text}`;
+        if (power) {
+          const row = data.rows[rows[i]], text = powerNote(row, li.dataset.state, value, seconds(row.from), seconds(row.to));
+          cell.innerHTML = `${label ? `<small>${esc(label)}</small> ` : ''}${powerLegendHtml(text, value > 0 ? V.dur(value) : '')}`;
         } else if (value > 0 || zero) {
           cell.innerHTML = !fixedNetwork && cell.classList.contains('row__sub') ? `${rows.length > 1 && label ? `<small>${esc(label)}</small> ` : ''}${V.dur(value)}` : rows.length === 1 ? value >= 360000 ? `<b>${Math.round(value / 3600)}</b><small>小时</small>` : V.durHtml(value ?? 0)
             : `${label ? `<small>${esc(label)}</small> ` : ''}${value >= 360000 ? `${Math.round(value / 3600)} 小时` : V.dur(value)}`; }
@@ -365,6 +383,7 @@
         legend.firstElementChild.textContent = shownRanges.network === '7d' ? '近 7 天合计' : '近 24 小时合计';
       }
     }
+    if (key === 'usage') alignPowerDots(host);
     if (key === 'network' && data.sinceStart != null) {
       const row = data.rows.day, from = seconds(row.from), to = seconds(row.to), plot = host.querySelector('[data-row="day"] .vz-tl__plot');
       plot?.insertAdjacentHTML('beforeend', `<span class="phone-start" style="left:${((data.sinceStart - from) / (to - from) * 100).toFixed(2)}%">${esc(stamp(iso(data.sinceStart)))} 起才有记录</span>`);
@@ -464,9 +483,10 @@
   function usageDays(s) {
     const d = s?.daily_states;
     if (!d || !Array.isArray(d.days)) return null;
-    const states = (d.states || []).map((st, i) => ({ ...st, i, label: (st.id === 'pending' && pcOffline() ? ARCHIVED_PENDING : USAGE_LABELS[st.id]) || st.label, hue: USAGE_HUES[st.id] || ['teal', 'violet', 'pink', 'apricot'][i % 4], pattern: st.id === 'pending' ? 'hatch' : undefined }))
+    const unrecorded = unrecordedDevices(d.days.some(day => day.phone?.unrecorded > 0), d.days.some(day => day.computer?.unrecorded > 0));
+    const states = (d.states || []).map((st, i) => ({ ...st, i, label: st.id === 'unrecorded' ? unrecorded : (st.id === 'pending' && pcOffline() ? ARCHIVED_PENDING : USAGE_LABELS[st.id]) || st.label, hue: USAGE_HUES[st.id] || ['teal', 'violet', 'pink', 'apricot'][i % 4], pattern: st.id === 'pending' ? 'hatch' : undefined }))
       .sort((a, b) => usageRank(a.id) - usageRank(b.id) || a.i - b.i);
-    return { states, days: d.days, phoneOff: s.phone_power?.off_spans };
+    return { states, days: d.days, power: { phone: s.phone_power, computer: s.computer_power } };
   }
   // 近 7 天每天两根叠起来的柱（本人 11-24 21:54 选 B）：手机一根、电脑一根，按状态从下往上叠；图例写 7 天合计，
   // 点图例只亮那一种、别的淡下去（和横带一样）；指着哪天，旁边写那天两台各状态多久。
@@ -489,16 +509,13 @@
     const today = day => day.elapsed_s < DAY - 1;
     const dayStart = day => Date.parse(`${day.date}T00:00:00+08:00`) / 1000;
     const clock = day => U.time(iso(dayStart(day) + day.elapsed_s));
-    function zeroText(st, lane) {
-      if (st.id === 'shutdown') return lane === 'phone' && !Array.isArray(data.phoneOff) ? '手机关机记录待补' : '未记录到关机';
-      if (st.id === 'sleep' && hasLane(st, lane)) return '未记录到睡眠';
-      return '';
-    }
     function legendHtml() {
       return data.states.map(st => {
         const cells = lanes.filter(([lane]) => hasLane(st, lane)).map(([lane, name]) => {
-          const n = total(st, lane), zero = n > 0 ? '' : zeroText(st, lane);
-          return n > 0 || zero ? `<span${/没记录|下一轮/.test(st.label) ? ' class="row__sub"' : ''}><small>${name}</small> ${n > 0 ? esc(sum(n)) : zero}</span>` : '';
+          const n = total(st, lane), last = data.days.at(-1);
+          const power = st.id === 'shutdown' || st.id === 'sleep' && lane === 'computer';
+          const note = power ? powerNote(data.power[lane] || {}, st.id, n, dayStart(data.days[0]), dayStart(last) + last.elapsed_s) : '';
+          return n > 0 || note ? `<span${/没记录|下一轮/.test(st.label) ? ' class="row__sub"' : ''}><small>${name}</small> ${note ? powerLegendHtml(note, n > 0 ? sum(n) : '') : esc(sum(n))}</span>` : '';
         }).join('');
         if (!cells) return '';
         const f = focus();
@@ -569,7 +586,7 @@
       const i = Math.floor((x - LEFT) / band);
       point(i >= 0 && i < data.days.length ? i : null);
     }, () => point(null));
-    const paintLegend = () => { U.html(legend, data ? legendHtml() : '', false); };
+    const paintLegend = () => { U.html(legend, data ? legendHtml() : '', false); alignPowerDots(legend); };
     const show = () => { draw(); paintLegend(); };
     const itemOf = e => e.target.closest?.('.vz-legend__item');
     function toggle(li) { const s = li.dataset.state; pinned = pinned === s ? null : s; hovered = null; muted = pinned ? null : s; show(); legend.querySelector(`[data-state="${CSS.escape(s)}"]`)?.focus({ preventScroll: true }); }
@@ -577,17 +594,24 @@
     legend.addEventListener('pointerleave', () => { muted = null; if (hovered != null) { hovered = null; show(); } });
     legend.addEventListener('click', e => { const li = itemOf(e); if (li) toggle(li); });
     legend.addEventListener('keydown', e => { const li = (e.key === 'Enter' || e.key === ' ') && itemOf(e); if (li) { e.preventDefault(); toggle(li); } });
-    new ResizeObserver(() => { const w = Math.round(plot.clientWidth); if (w !== W) { W = w; draw(); } }).observe(plot);
+    new ResizeObserver(() => { const w = Math.round(plot.clientWidth); if (w !== W) { W = w; draw(); } alignPowerDots(legend); }).observe(plot);
     return {
       set(payload, unavailable) {
         data = payload && payload.days.length && (!pcOffline() || payload.days.some(day => lanes.some(([lane]) => day[lane]))) ? payload : null;
         const text = data ? '' : unavailable;
-        wait.textContent = text; wait.hidden = !text; plot.classList.toggle('is-empty', !!text);
+        U.html(wait, text ? U.waitText(text, { name: '手机和电脑逐日使用', block: true }) : ''); wait.hidden = !text; plot.classList.toggle('is-empty', !!text);
         if (data && !data.states.some(st => st.id === pinned)) pinned = null;
         W = Math.round(plot.clientWidth); hover = null; tip.hidden = true; show();
         if (!data) xs.innerHTML = '';
         const last = data?.days.at(-1);
-        note.hidden = !data; U.html(note, data ? esc(`图例是这 ${data.days.length} 天的合计。${last && today(last) ? `今天（${V.md(dayStart(last))}）只画到 ${clock(last)}，后面还没过。` : ''}`) : '');
+        let cutoff = '';
+        if (last && today(last)) {
+          const date = V.md(dayStart(last)), time = clock(last);
+          cutoff = Date.now() / 1000 - (dayStart(last) + last.elapsed_s) >= 120
+            ? `今天（${date}）的记录只到 ${time}。`
+            : `今天（${date}）只画到 ${time}，后面还没过。`;
+        }
+        note.hidden = !data; U.html(note, data ? esc(`图例是这 ${data.days.length} 天的合计。${cutoff}`) : '');
         if (data) { plot.classList.remove('is-in'); void plot.offsetWidth; plot.classList.add('is-in'); }
       },
     };
@@ -644,7 +668,7 @@
         graph.set(data); decorate();
         for (const r of host.querySelectorAll('[data-row]')) {
           const row = data?.rows?.[r.dataset.row], label = r.querySelector('.vz-tl__label')?.firstChild?.textContent || title;
-          chartWait(r, key, label, restricted ? s : raw?.[r.dataset.row] ?? s, row?.spans);
+          chartWait(r, key, key === 'usage' && label !== title ? `${label}使用记录` : key === 'network' ? '手机上网记录' : label, restricted ? s : raw?.[r.dataset.row] ?? s, row?.spans);
         }
         if (cut) { const text = timelineNote(id, data); cut.hidden = !text || !!daily; U.html(cut, esc(text)); }
         U.html(host.previousElementSibling, fh(title, '图表', 'title'));
@@ -776,7 +800,11 @@
     const rows = U.mergePrivateRows(list, { value: item => item.name ?? item.text ?? item, kind: viewer }), top = rows.slice(0, show), rest = rows.slice(show);
     const render = (item, i) => item.private_count ? `${listItems ? '<li class="row">' : '<p class="use-note">'}${U.privateSummary(item.private_count, { unit })}${listItems ? '</li>' : '</p>'}` : row(item, i);
     const remaining = rest.reduce((n, item) => n + (item.private_count || 1), 0);
-    return top.map(render).join('') + (rest.length ? `${listItems ? '<li>' : ''}<details data-fold-count="${rest.length}"><summary class="more">展开（还有 ${remaining} ${unit}）</summary>${listItems ? '<ul class="rows">' : ''}${rest.map((item, i) => render(item, i + show)).join('')}${listItems ? '</ul>' : ''}</details>${listItems ? '</li>' : ''}` : '');
+    const label = `展开（还有 ${remaining} ${unit}）`;
+    const summary = listItems
+      ? `<summary class="more live-disclosure"><span class="disclosure-closed">${label}</span><span class="disclosure-open">收起</span> <span class="more__chev" aria-hidden="true">›</span></summary>`
+      : `<summary class="more">${label}</summary>`;
+    return top.map(render).join('') + (rest.length ? `${listItems ? '<li>' : ''}<details data-fold-count="${rest.length}">${summary}${listItems ? '<ul class="rows">' : ''}${rest.map((item, i) => render(item, i + show)).join('')}${listItems ? '</ul>' : ''}</details>${listItems ? '</li>' : ''}` : '');
   };
   function collectionChain(d) {
     return [['手机采集器', d?.collector], ['电脑汇总', d?.export], ['理解库导入', d?.preferences_import]].map(([label, step]) => {
@@ -881,6 +909,27 @@
     if (reset) clauses.push(`${reset}后重新算。`);
     return `<div class="phone-battery-alert"><dt>低电量提醒</dt><dd>${clauses.map(text => `<span>${esc(text)}</span>`).join('<wbr>')}</dd></div>`;
   }
+  function packageGap(g) {
+    const reason = typeof g.text === 'string' && !marked(g.text)
+      ? g.text.match(/^系统中断了这轮装机清单；(.+?)(?:；后轮已完成)?$/)?.[1] : null;
+    const stopNote = reason?.match(/^手机系统(?:在 (\d{2}-\d{2} \d{2}:\d{2}:\d{2}) )?记为/);
+    const detail = stopNote ? reason.slice(stopNote[0].length) : reason ?? g.text;
+    const cause = detail === '设备状态，未说明具体原因' ? '系统未给具体原因' : detail;
+    const roundTime = at => Number.isFinite(Date.parse(at)) ? `${stamp(at)}:${String(new Date(at).getUTCSeconds()).padStart(2, '0')}` : '';
+    const started = roundTime(g.from), stopped = roundTime(g.stopped_at) || stopNote?.[1];
+    const recoveredBy = roundTime(g.recovered_by), nextRun = roundTime(g.recovery_started_at) || roundTime(g.to);
+    const recovery = g.recovered === true
+      ? recoveredBy ? `到 ${recoveredBy} 已补齐` : nextRun ? `${nextRun} 那轮补齐` : '已补齐，时间没记下'
+      : g.recovered === false ? '还没补齐' : '没记是否补齐';
+    return {
+      main: '装机清单被系统停掉' + (cause ? ` · ${fh(cause, '停采原因')}` : ''),
+      times: fh([
+        started ? `${started} 开始的这轮` : '这轮开始时间没记下',
+        stopped ? `${stopped} 停采` : '停采时间没记下',
+        recovery,
+      ].join(' · '), '装机清单停采与补齐'),
+    };
+  }
   function detailBody(key) {
     const d = phone?.[key];
     // 今天没用过时拿起、放下没有意义（凌晨重启也会记成一次），不画；解锁后最先打开是空表时连标题一起不画，不留空块
@@ -891,11 +940,16 @@
       ${d?.first_after_unlock == null ? paragraph(null) : shortList(d.first_after_unlock, a =>
         `<p class="use-note">${listName(a)}${a.count == null ? pcOffline() ? '' : ` · ${U.collectionText('次数', a)}` : ` · ${formattedHtml(a.count, lowerText(a, 'count', `${sp(a.count)} 次`), '打开次数')}`}</p>`)}</section>`}`;
     if (key === 'collect') {
-      const gaps = d?.gaps == null ? `<li>${paragraph(null)}</li>` : shortList([...d.gaps].sort((a, b) => Date.parse(b.from) - Date.parse(a.from)), (g, i) => `<li class="row">
-        <div class="row__text">${g.text === phone?.why ? '' : `<p class="row__main">${fh(pcOffline() && waitingGap(g) ? ARCHIVED_PENDING : g.text, '手机空档')}</p>`}
-          <p class="row__sub">${stampHtml(g.from)}${g.to && stamp(g.to) !== stamp(g.from) ? `–${stampHtml(g.to)}` : g.to ? ' · 不到 1 分钟' : ''}</p></div>
+      const gaps = d?.gaps == null ? `<li>${paragraph(null)}</li>` : shortList([...d.gaps].sort((a, b) => Date.parse(b.from) - Date.parse(a.from)), (g, i) => {
+        const interrupted = g.kind === 'packages_interrupted' ? packageGap(g) : null;
+        const main = interrupted?.main ?? fh(pcOffline() && waitingGap(g) ? ARCHIVED_PENDING : g.text, '手机空档');
+        const times = interrupted?.times ?? (stampHtml(g.from) + (g.to && stamp(g.to) !== stamp(g.from) ? `–${stampHtml(g.to)}` : g.to ? ' · 不到 1 分钟' : ''));
+        return `<li class="row">
+        <div class="row__text">${interrupted || g.text !== phone?.why ? `<p class="row__main">${main}</p>` : ''}
+          <p class="row__sub">${times}</p></div>
         <span class="row__acts">${U.actions({ id: `phone-gap-${i}`, text: g.text }, [{ kind: 'copy', label: '问情况',
-          text: `帮我看看手机：${sp(g.text)}，${stamp(g.from)}，卡在哪。` }])}</span></li>`, '条', true, 5) || `<li>${paragraph('这段时间没有空档')}</li>`;
+          text: `帮我看看手机：${sp(g.text)}，${stamp(g.from)}，卡在哪。` }])}</span></li>`;
+      }, '条', true, 5) || `<li>${paragraph('这段时间没有空档')}</li>`;
       const sms = phoneAutomatic('34', d?.helpers?.find(h => h.name === '短信备份'));
       const helpers = shortList(d?.helpers?.filter(h => h.name && !['MacroDroid', 'TailSocks'].includes(h.name) && !(sms && h.name === '短信备份')) || [], h => `<p class="use-note">${fh(h.name, '辅助应用', 'label')} · ${fh(h.text ?? (h.state === 'online' ? '在跑' : h.state === 'offline' ? '没在跑' : unread()), '辅助应用状态')}</p>`);
       const runs = d?.runs24h, runText = typeof runs === 'number' ? `跑了 ${lowerText(d, 'runs24h', runs)} 次`
@@ -983,7 +1037,16 @@
     const r = phone?.received;
     if (key === 'usage') return shownRanges.usage === '7d' ? '' : compareText(phone?.usage?.compare_text) || '';
     if (key === 'network') return val('net_kind') == null && !pcOffline() ? unread() : '';
-    if (key === 'collect') return (r?.gap?.text || phone?.collect?.gaps?.some(g => g.kind === 'data_gap' && !g.recovered && !waitingGap(g))) ? '有数据缺口，见最近的空档' : (r?.complete30 == null ? pcOffline() ? '' : '近 30 天 · ' + unread() : r.complete30 ? '近 30 天数据收全了' : phone?.collect?.since ? `线路从 ${U.date(phone.collect.since)} 起才有记录` : '近 30 天数据有缺');
+    if (key === 'collect') {
+      const gaps = phone?.collect?.gaps?.filter(g => g.kind === 'data_gap' && !g.recovered && !waitingGap(g)) || [];
+      if (gaps.length > 1) return '有几段数据没传回，见下面空白处';
+      const gap = gaps[0] || r?.gap;
+      if (gap?.text === '数据有缺口，原因没查到' && Number.isFinite(seconds(gap.from)) && seconds(gap.to) > seconds(gap.from))
+        return `${stamp(gap.from)} 至 ${stamp(gap.to)}的数据没传回电脑，原因还不知道`;
+      if (typeof gap?.text === 'string' && gap.text) return gap.text;
+      if (gap) return '有数据缺口，见最近的空档';
+      return r?.complete30 == null ? pcOffline() ? '' : '近 30 天 · ' + unread() : r.complete30 ? '近 30 天数据收全了' : phone?.collect?.since ? `线路从 ${U.date(phone.collect.since)} 起才有记录` : '近 30 天数据有缺';
+    }
     if (key === 'battery') {
       const charging = val('charging'), at = readingStamp(chargingAt());
       if (charging == null) return pcOffline() ? '' : '充电状态 · ' + unread();
@@ -1164,7 +1227,7 @@
         U.html(card.querySelector('.grp__said'), U.waitText(chartDone.has('usage') ? pendingRead(chartStates.usage) : U.waitWord, { name: '使用记录', block: true }));
       }
       const said = card.querySelector('.grp__said');
-      if (Object.hasOwn(names, card.dataset.key) && !watches[card.dataset.key] && !pcOffline() && (!said.textContent.trim() || U.isWait(said.textContent))) U.html(said, U.waitCell(U.waitWord), false);
+      if (Object.hasOwn(names, card.dataset.key) && !watches[card.dataset.key] && !pcOffline() && (!said.textContent.trim() || U.isWait(said.textContent))) U.html(said, U.waitCell(U.waitWord, names[card.dataset.key]), false);
       lineTip(card);
       for (const fig of card.querySelectorAll('.grp__fig')) { fig.toggleAttribute('data-lower', isPartial(metric(fig.dataset.key), 'value')); fig.toggleAttribute('data-accumulating', metric(fig.dataset.key)?.value === null && !!metric(fig.dataset.key)?.accumulating); }
     }

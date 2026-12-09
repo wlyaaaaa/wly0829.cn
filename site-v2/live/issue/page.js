@@ -33,6 +33,9 @@
   const put = (el, html) => U.html(el, publicHtml(html, viewer));
   const timed = R.timed, ms = x => Date.parse(x);
   const when = x => R.when(x, at || new Date().toISOString(), { relative: true });
+  const cardStamp = x => `${U.date(x)} ${U.time(x)}`;
+  const closeReason = kind => ({ done: `${you()}办完了`, declined: `${you()}点了“不办了”`,
+    acknowledged: `${you()}点了“我知道了”`, ai_closed: 'AI 关的', merged: '并进了另一张卡' })[kind];
   const clock = x => `<time datetime="${esc(x)}">${esc(when(x))}</time>`;
   const nodot = v => typeof v === 'string' ? v.trim().replace(/[。.]$/u, '') : v;
   const go = (href, text) => site(href) ? `<a class="iss-go" href="${esc(route(site(href)))}">${text}&nbsp;›</a>` : text;
@@ -65,7 +68,7 @@
   const bar = U.topbar({ ask: () => item ? `请看实况 AI 自动任务账本里的这一件 ${item.id}（${T(titleOf(item))}），用大白话说明它现在到哪一步、在等什么。` : '' });
   L.add(hero);
   const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(2), name: '这件事' });
-  const restRead = U.reading($('rest'), { ghost: U.ghost.rows(4), slow: false, retry: true });
+  const restRead = U.reading($('rest'), { ghost: U.ghost.rows(4), slow: false, retry: true, name: '这件事的经过' });
 
   // 现在是哪一种：了结了（修好、已恢复、定了不修、转给你）、欠着（AI 在修的或到点还没了结的）、放着（等约好的日子或某个结果）
   function stateOf(d) {
@@ -120,6 +123,11 @@
       rows.push({ at: d.accepted, kind: '开始', href, linkLabel: repair && href?.startsWith('/live/automation/run/') ? '自动修理那一轮' : '',
         why: d.registered_by_unavailable_reason ?? start?.source_unavailable_reason });
     }
+    const closed = d.owner_closed;
+    if (timed(closed?.at)) {
+      const note = typeof closed.text === 'string' && closed.text.trim();
+      rows.push({ at: closed.at, kind: '卡关了', text: (closeReason(closed.kind) || '已关') + (note ? `：${note}` : '') });
+    }
     return rows.sort((a, b) => ms(a.at) - ms(b.at));
   }
   // 本人版：那一轮的对话访客看不到，原位挂“访客看不到”（访客版不挂）
@@ -157,7 +165,7 @@
     const next = s.closed ? null : d.story?.next ?? wait;
     const nextAt = !s.closed && !full && timed(d.next_at) ? d.next_at : null;
     const look = s.closed ? '' : full ? `${esc(limit)} 次看满了，AI 停手`
-      : nextAt ? `<span>${s.late ? `到点没看，原定 ${clock(nextAt)}` : `下次 ${clock(nextAt)} 看`}</span>` : '';
+      : nextAt ? `<span>${s.late ? `过了原定时间还没核 · 原定 ${clock(nextAt)}` : `下次 ${clock(nextAt)} 看`}</span>` : '';
     const nth = s.closed || full || looked == null ? '' :
       `${nextAt ? `第 ${esc(looked + 1)} 次看` : `看过 ${esc(looked)} 次`}${shownLimit == null ? '' : `，最多 ${esc(shownLimit)} 次${P.readingNote(limitAt)}`}`;
     // “等约好的时间再看”和后面“下次几点看”是一回事，有钟点时不写这半句
@@ -188,10 +196,11 @@
       const dotKind = r.outcome === 'not_fixed' || r.outcome === 'not_done' ? 'bad' : 'done';
       const repeated = r === rows.at(-1) && cells.some(([, v]) => nodot(T(r.text)) === nodot(T(v)));
       const meta = [r.who && esc(r.who), r.href && go(r.href, r.linkLabel || goName(r.href)), r.tag, T(r.why) && `<span class="iss-why">${F(r.why, '为什么打不开')}</span>`].filter(Boolean).join(' · ');
-      return `<li class="run iss-step" data-dot="${dotKind}"><div class="run__main"><p><b class="iss-when">${esc(when(r.at))}</b>${r.kind ? `<span class="iss-kind">${esc(r.kind)}</span>` : ''}${r.step ? `<span class="iss-kind">${esc(r.step)}</span>` : ''}${r.live ? '<span class="iss-kind" data-live>正在办</span>' : ''}${repeated ? '' : stepText(r.text)}</p>${meta ? `<p class="iss-meta">${meta}</p>` : ''}</div></li>`;
+      const time = r.kind === '卡关了' ? cardStamp(r.at) : when(r.at);
+      return `<li class="run iss-step" data-dot="${dotKind}"><div class="run__main"><p><b class="iss-when">${esc(time)}</b>${r.kind ? `<span class="iss-kind">${esc(r.kind)}</span>` : ''}${r.step ? `<span class="iss-kind">${esc(r.step)}</span>` : ''}${r.live ? '<span class="iss-kind" data-live>正在办</span>' : ''}${repeated ? '' : stepText(r.text)}</p>${meta ? `<p class="iss-meta">${meta}</p>` : ''}</div></li>`;
     };
     const nextRow = s.closed ? '' : full ? `<li class="run iss-step" data-dot="next"><div class="run__main"><p>${esc(limit)} 次看满了，AI 停手</p></div></li>`
-      : nextAt ? `<li class="run iss-step" data-dot="${s.late ? 'late' : 'next'}"><div class="run__main"><p><b class="iss-when">${esc(when(nextAt))}</b>${looked != null ? `第 ${esc(looked + 1)} 次看 · ` : ''}${s.late ? '到点了还没看' : '还没到'}</p></div></li>`
+      : nextAt ? `<li class="run iss-step" data-dot="${s.late ? 'late' : 'next'}"><div class="run__main"><p><b class="iss-when">${esc(when(nextAt))}</b>${looked != null ? `第 ${esc(looked + 1)} 次看 · ` : ''}${s.late ? '到点了还没看' : '还没到时间'}</p></div></li>`
       : T(wait) ? `<li class="run iss-step" data-dot="next"><div class="run__main"><p>下一次：${F(wait, '在等什么')}</p></div></li>` : '';
     const html = rows.map(row).join('') + nextRow;
     put($('steps'), html || `<li class="run run--empty"><p class="run__none">还没看过。</p></li>`);
@@ -268,6 +277,10 @@
     const kind = repair ? ['auto-repair', '自动修理'] : ['ai-commitments', 'AI 约好的事'];
     const belong = `${go('/live/automation/', '自动任务')} <span class="live-unit">${go(R.listHref({ category: kind[0] }), R.categoryName(kind[0], viewer) || kind[1])}</span>`;
     const project = typeof d.project_name === 'string' && d.project_name && d.project ? go(`/live/project/?id=${encodeURIComponent(d.project)}`, esc(d.project_name)) : '';
+    const closed = d.owner_closed, stamp = timed(closed?.at) ? ` ${cardStamp(closed.at)}` : '';
+    const reason = closeReason(closed?.kind);
+    const cardText = closed ? `那张卡${stamp} 关了${reason ? `（${reason}${closed.kind === 'ai_closed' ? `，不用${you()}管了` : ''}）` : ''}`
+      : `已放进等${you()}的事`;
     const rows = [
       fact('谁记的', whoHtml),
       fact('记下', timed(born) ? esc(when(born)) : ''),
@@ -275,7 +288,7 @@
       fact('重开次数', Number.isInteger(d.reopen_count) ? esc(d.reopen_count) : ''),
       fact('谁在修', fixer),
       fact('怎么算办完', T(d.done_when) ? F(d.done_when, '怎么算办完') : ''),
-      fact('结局', s.closed ? esc(s.label) + (site(d.owner_href) ? ` ${go(d.owner_href, `已放进等${you()}的事`)}` : '') : ''),
+      fact('结局', s.closed ? esc(s.label) + (site(d.owner_href) ? ` ${go(d.owner_href, esc(cardText))}` : '') : ''),
       fact('属于', belong),
       fact('项目', project),
       fact('关联任务', T(d.task_name) ? F(d.task_name, '关联任务') : ''),

@@ -13,7 +13,7 @@
 
   const sum = values => values.reduce((total, value) => total + (value ?? 0), 0);
   const hrs = (n, raw) => n === 0 && raw === 0 ? '0' : (n / 10).toLocaleString('zh-CN', { minimumFractionDigits: n < 1000 ? 1 : 0, maximumFractionDigits: 1 });
-  const fog = '<span class="tp-fog">统计暂缺</span>';
+  const fog = '<span class="tp-fog">没记录</span>';
   // 某一类三家合起来都没读到（M728）：格子写“没读到”，合计和横条只算读到的几行，数前面标“至少”，表下一句说清缺哪几行、什么时候补上
   const unread = '<span class="tp-fog">没读到</span>';
   const least = html => `<span class="ag-hleast"><small>至少</small> ${html}</span>`;
@@ -51,7 +51,7 @@
   function bars(rows, title, lack) {
     const { max, ticks } = axis(Math.max(...rows.map(r => r.s.total || 0)));
     const pct = m => `${Math.min(100, m / max * 100)}%`;
-    const [none, noneWord] = lack.size ? [unread, '没读到'] : [fog, '统计暂缺'];
+    const [none, noneWord] = lack.size ? [unread, '没读到'] : [fog, '没记录'];
     const line = r => {
       const parts = segs(r.s, r.h.color);
       const pick = r.h.id === 'all' ? 'data-only="all"' : `data-pick="${r.h.id}"`;
@@ -69,9 +69,11 @@
   // 行名点了去哪（本人 11-25 23:15 选 A，照 L-agents-v3）：普通对话、子代理去 AI 对话页，自动任务去自动任务页；行名黑字后面一个灰“›”
   const ROW_HREF = { conversation: '/live/chats/', subagent: '/live/chats/', automatic: '/live/automation/' };
   function table(cols, rest, lack) {
-    // 合计一个数都没有、又有一类没读到时，合计也写“没读到”，不写“统计暂缺”（那是这段没干）
+    // 合计一个数都没有、又有一类没读到时，合计也写“没读到”
     const cell = (s, k) => lack.has(k) || (k === 'total' && s.total == null && lack.size) ? unread
-      : s.total == null || (k !== 'total' && (!s.split || s.parts[k] == null)) ? fog
+      : s.total == null ? fog
+      : Object.hasOwn(s.kinds, k) && Object.values(s.kinds).every(v => v == null) ? '<span class="tp-fog">只记了合计</span>'
+      : k !== 'total' && (!s.split || s.parts[k] == null) ? fog
       : k === 'total' ? (lack.size ? least(esc(hrs(s.display, s.total))) : esc(hrs(s.display, s.total)))
       : esc(hrs(s.parts[k], k === 'rest' ? s.rest : s.kinds[k]));
     const head = cols.map(c => `<th scope="col" class="${c.h.id === 'all' ? 'is-all' : ''}" style="--host:${c.h.color}"><button type="button" class="ag-hpick" ${c.h.id === 'all' ? 'data-only="all"' : `data-pick="${c.h.id}"`} aria-pressed="${cols.length === 1 || c.h.id === 'all'}">${c.h.id === 'all' ? '' : '<i class="tp-swatch"></i>'}${esc(c.h.name)}</button></th>`).join('');
@@ -100,10 +102,10 @@
       <div class="ag-hside">${seg}${asof ? `<span class="tp-asof">${esc(asof)}</span>` : ''}</div></div>`;
     grow = grow && !!p;
     let body;
-    if (!m) body = `<p class="tp-empty">${esc(last?.missing || '工时统计暂缺。')}</p>`;
+    if (!m) body = `<p class="tp-empty">${esc(last?.missing || '工时没记录。')}</p>`;
     else if (!p) body = `<p class="tp-empty">${esc(last?.gone?.(`${PERIODS.find(x => x[0] === period)[1]}的工时`) || U.waitMissing())}，先看“今天”。</p>`;
     else {
-      // 这一段和“全部”那段三家合起来都是空的一类，才算没读到；只是这一段没干（比如刚过零点还没跑自动任务）照旧写统计暂缺
+      // 这一段和“全部”那段三家合起来都是空的一类，才算没读到
       const nil = (q, k) => !!q?.total?.by_activity && typeof q.total.by_activity === 'object' && !known(q.total.by_activity[k]?.actual_minutes);
       const lack = new Set(KINDS.map(([k]) => k).filter(k => nil(p, k) && nil(m.periods.all || p, k)));
       const cols = (host ? [host] : HOSTS).map(h => ({ h, s: scope(p.hosts?.[h.id]) }));

@@ -319,7 +319,8 @@
     const evv = v(ev), evParts = [finite(evv.skipped) && `跳过 ${int(evv.skipped)}`, finite(evv.gaps) && `缺口 ${int(evv.gaps)}`, finite(evv.boundaries) && `${MARKS} ${int(evv.boundaries)}`].filter(Boolean);
     const evText = n(ev) != null ? `全部事件 ${int(n(ev))} 条${evParts.length ? `（含${evParts.join('、')}）` : ''}` : evv.text ? `全部事件 ${String(evv.text).replace('边界', MARKS)}` : '';
     const boxParts = [evText, finite(by?.value) && `独立库 ${size(by.value)}`].filter(Boolean);
-    const vv = v(vw), viewerLine = vw ? (vv.web_open === true && typeof vv.href === 'string' ? `<p class="ta-viewer">本机剪贴板查看器：<button class="ta-btn" type="button" data-ta-owner data-href="${esc(vv.href)}">在本机打开</button></p>` : vv.text || vw.text ? `<p class="ta-viewer">本机剪贴板查看器：${esc(vv.text || vw.text)}</p>` : '') : '';
+    const vv = v(vw), viewerText = vv.web_open === false ? '在开始菜单里打开（网页上打不开）' : vv.text || vw?.text;
+    const viewerLine = vw ? (vv.web_open === true && typeof vv.href === 'string' ? `<p class="ta-viewer">本机剪贴板查看器：<button class="ta-btn" type="button" data-ta-owner data-href="${esc(vv.href)}">在本机打开</button></p>` : viewerText ? `<p class="ta-viewer">本机剪贴板查看器：${esc(viewerText)}</p>` : '') : '';
     const body = head + (line ? `<p class="ta-line">${esc(line)}</p>` : '') + (boxParts.length ? `<p class="ta-box">${esc(boxParts.join(' · '))}</p>` : '') + viewerLine;
     return card('clipboard', 'clip', '剪贴板', body, { note: notes(metricNotes(c, '能翻回'), metricNotes(ev, '全部事件'), (finite(evv.boundaries) || /边界/.test(evv.text || '')) && `“${MARKS}”后台原名叫“边界”：开机、锁屏、解锁、睡眠、恢复、暂停或会话结束时记下的分界，没有内容。`, metricNotes(by, '独立库'), metricNotes(vw, '查看器')), at: c?.at || ev?.at });
   }

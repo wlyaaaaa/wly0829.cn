@@ -260,8 +260,8 @@
   const directGroup = /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
   const groupKeys = new Set(directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
   const groupTag = '"visitor-group-';
-  let groupStart, groupPending, groupReady = false, groupSeen = false, groupClosed = false;
-  const groupRoute = e => directGroup && !groupClosed &&
+  let groupStart, groupPending, groupReady = false, groupSeen = false, groupRetryAt = 0;
+  const groupRoute = e => directGroup && performance.now() >= groupRetryAt &&
     (groupKeys.has(e.path) || e.path === 'home' || e.path === 'home?view=header');
   const directVisitor = e => fixture === null && (location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn') &&
     !e.variantBase && !e.token && !pairing && !publicPaused;
@@ -270,6 +270,12 @@
   const directDir = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
   const directMeta = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
   const directAge = 900_000, directHedge = 1_250, directBudget = 4_200;
+  function currentHomeReading(path, data, now) {
+    if (path !== 'home' && path !== 'home?view=header') return true;
+    const chats = data?.chats;
+    const read = Date.parse(chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.source_at ?? chats?.at);
+    return now - read < directAge;
+  }
   let directFirst, directSwitch = directOverride;
   function canReadDirect(e, card, replace) {
     return directVisitor(e) && !offline() && directSwitch !== false && directKeys.has(e.path) && !card && !replace;
@@ -357,12 +363,15 @@
     const confirmed = directListed(last.value, after, e.path, time);
     if (confirmed.id !== selected.id || confirmed.at !== selected.at || confirmed.file !== selected.file ||
         confirmed.published < selected.published) throw Error('directory-changed');
+    if (!currentHomeReading(e.path, unchanged ? e.data : body.data, time.upper + performance.now()))
+      throw Error('home-reading-time');
     signal.throwIfAborted();
     if (!allowed()) throw Error('connection-changed');
     return directPacket(last, selected, etag, unchanged, body);
   }
   const groupUrl = file => new URL(`groups/v1/${directGroup}${file}.json`, directDir).href;
   async function groupState(signal) {
+    const started = performance.now();
     try {
       const row = await directJson(groupUrl('.state'), signal, 'group-state', true);
       const { value, clock } = row;
@@ -373,7 +382,7 @@
         throw Object.assign(Error('group-host-off'), { hostOff: { body: value,
           response: new Response(null, { status: 503, headers: { 'X-Live-Source': 'oss', Date: clock.raw } }) } });
       }
-      if (value.state !== 'ready') { groupClosed = !groupSeen; throw Error('group-closed'); }
+      if (value.state !== 'ready') throw Error('group-closed');
       if (!validAudience(value.rules) || !/^[a-f0-9]{32}$/.test(value.generation || '') ||
           !Number.isFinite(value.valid_until) || value.valid_until * 1000 <= clock.upper + performance.now() ||
           value.valid_until * 1000 - directAge <= Date.parse(confirmedHostOff?.offSince))
@@ -381,7 +390,10 @@
       groupSeen = true;
       return row;
     } catch (error) {
-      if (error.status === 404) groupClosed = !groupSeen;
+      // The same 404 is returned while a new public copy is being prepared.
+      // Count from request start and leave one tick for the next scheduled refresh.
+      if (!groupSeen && (error.status === 404 || error.message === 'group-closed'))
+        groupRetryAt = started + (DEFAULT_POLL_SECONDS - TICK_SECONDS) * 1000;
       throw error;
     }
   }
@@ -415,13 +427,17 @@
     const etag = '"visitor-' + selected.id + '-' + selected.file + '-' + first.value.rules + '"';
     const unchanged = e.data !== null && e.etag?.replace(/^W\//, '') === etag;
     if (!allowed()) throw Error('connection-changed');
-    if (unchanged) return directPacket(first, selected, etag, true, null);
+    if (unchanged) {
+      if (!currentHomeReading(e.path, e.data, first.clock.upper + performance.now())) throw Error('home-reading-time');
+      return directPacket(first, selected, etag, true, null);
+    }
     const url = new URL('generations/' + selected.id + '/' + selected.file + '.json.gz', directDir);
     const body = (await directJson(url.href, signal, 'group-shared-body')).value;
     if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
     const last = await groupState(signal), confirmed = sharedGroupRoute(last, e.path);
     if (!allowed() || last.value.rules !== first.value.rules ||
         confirmed.id !== selected.id || confirmed.file !== selected.file || confirmed.at !== selected.at) throw Error('group-shared-changed');
+    if (!currentHomeReading(e.path, body.data, last.clock.upper + performance.now())) throw Error('home-reading-time');
     return directPacket(last, selected, etag, false, body);
   }
   async function readGroup(e, allowed) {
@@ -507,7 +523,8 @@
     }
     return homePackPending?.then(pack => {
       const body = pack && Object.hasOwn(pack.resources, e.path) ? pack.resources[e.path] : null;
-      return publicReading(body) ? { response: pack.response, body } : null;
+      if (!publicReading(body) || !currentHomeReading(e.path, body.data, Date.parse(pack.response.headers.get('Date')))) return null;
+      return { response: pack.response, body };
     });
   }
   const isMain = e => !paged(e) && (!mainResource || e.resource === mainResource) &&
@@ -583,10 +600,13 @@
   const missedReading = row => row == null || row.read_error === true || row.refresh_error === true ||
     !!row.query_error || ['warming', 'error', 'unavailable'].includes(row.q);
   const metricTime = row => row?.last_success_at ?? row?.sampled_at ?? sourceTime(row);
-  function readingAt({ resource, data: d, source, at }, fresh = false) {
+  const detailReadPath = /^(?:items\/(?!closed(?:\?|$))[^/?]+|ledger\/[^/?]+|tasks\/[^/?]+|automation\/runs\/[^/?]+\/[^/?]+)(?:\?|$)/;
+  function readingAt({ resource, data: d, source, at, warming }, fresh = false) {
     if (!d || d.q === 'warming') return null;
-    const stamp = (row, time = sourceTime(row)) => row?.at_precision === 'date' || /^\d{4}-\d\d-\d\d$/.test(time) ||
+    const stamp = (row, time = sourceTime(row), precision = row?.at_precision) => precision === 'date' || /^\d{4}-\d\d-\d\d$/.test(time) ||
       fresh && (missedReading(row) || row.stale || row.state === 'stale' || ['stale', 'unknown'].includes(row.q)) ? null : stampOf(time);
+    // 单件的正文时刻属于事项或轮次，页眉和连接横幅都用详情回包时刻。
+    if (detailReadPath.test(resource)) return at && !warming && Object.keys(d).length ? stamp(d, at, null) : null;
     if (resource === 'home' && !liveHome) {
       if (liveRoute === '/live/items') return stamp(d.needs);
       if (liveRoute === '/live/chats') return stamp(d.chats, d.chats?.board?.as_of || sourceTime(d.chats));
@@ -642,9 +662,10 @@
   }
   // 这些页的名单或读数可以比页眉先到。普通页由画正文的订阅直接提供时刻。
   const sharedPageReading = ['/live/items', '/live/chats', '/live/projects', '/live/records', '/live/traffic'].includes(liveRoute);
-  function pageReadingEntry(main, active) {
+  function pageReadingEntry(main, active, useBackup = false) {
     if (!main || !sharedPageReading) return main;
-    const seen = active.filter(e => e.listeners.size && !paged(e) && e.data && e.viewer.kind === main.viewer.kind);
+    const watched = active.filter(e => e.listeners.size && !paged(e));
+    const seen = (useBackup ? watched.map(visibleEntry) : watched).filter(e => e.data && e.viewer.kind === main.viewer.kind);
     if (liveRoute === '/live/items') {
       const items = seen.find(e => e.resource === 'items' && Array.isArray(e.data.items));
       if (items && readingAt(items)) return items;
@@ -710,6 +731,7 @@
   });
   const stamp = at => dateFormat.format(new Date(at)).slice(5) + ' ' + time(at);
   const shortStamp = at => dateFormat.format(new Date(at)) === dateFormat.format(new Date(clock())) ? time(at) : stamp(at);
+  const detailReadTime = (path, at) => at && detailReadPath.test(path) ? shortStamp(at) : '';
   const keepReadingTime = text => text.replace(/\b\d{2}-\d{2} \d{2}:\d{2}\b/g, value => value.replace('-', '\u2011').replace(' ', '\u00a0'));
   const automaticTime = at => Number.isFinite(Date.parse(at)) ? keepReadingTime(shortStamp(at)) : '';
   function automaticResult(row, { ok = '正常', failure = '出错' } = {}) {
@@ -899,7 +921,8 @@
     const off = !publicPaused && hostOffline(link), silent = !publicPaused && !off && heartbeatStopped(link);
     const reason = disconnected ? linkReason(link) : '';
     const conn = connInfo();
-    const line = at => offlinePage ? conn.say : `${reason} · ${at ? `下面是 ${shortStamp(at)} 的数据。` : '这页的数据没存下来。'}`;
+    const line = at => offlinePage ? conn.say : at ? `${reason} · 下面是 ${shortStamp(at)} 的数据。`
+      : !liveRoute ? `${reason}，还没读到数` : `${reason} · 这页的数据没存下来。`;
     if (disconnected) text = line(upTo);
     if (publicPaused) text = publicPauseText;
     const stage = phase(e);
@@ -945,15 +968,22 @@
       const off = hostOffline(link);
       // 断连、关机时先写主数自己的时刻；存下来的数没带自己时刻的，写这份数据存下来的时刻。
       const reading = e => livePage && readingAt(e) || dataAt(e);
-      const selected = pageReadingEntry(visibleMain, active);
-      const at = selected && (livePage && (readingAt(selected) || backupAllowed() && dataAt(selected)) || bannerDataAt(selected));
-      const shownAt = at || latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e))));
+      const usingBackup = backupAllowed();
+      // 名单也可能提供主数。换到随站正文时，从同时换过去的名单选时刻（M918）。
+      const selected = pageReadingEntry(visibleMain, active, livePage && usingBackup);
+      const detail = detailReadPath.test(selected?.resource);
+      const at = selected && (detail ? readingAt(selected) : livePage && (readingAt(selected) || usingBackup && dataAt(selected)) || bannerDataAt(selected));
+      const shownAt = at || (!detail && latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e)))));
       const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
       const waiting = [];
-      if (!shownAt && main && !main.withdrawn && backupAllowed()) fallbackBlock(main.path, waiting);
-      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的数据`
-        : backupAllowed() && fallbackFile && !visibleMain?.data && !waiting.length ? '，这页的数据没存下来' : '';
-      return { stage: off ? 'off' : 'lost', say: connectionTitle(off) + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
+      if (!shownAt && main && !main.withdrawn && usingBackup) fallbackBlock(main.path, waiting);
+      const missing = usingBackup && fallbackFile && !visibleMain?.data && !waiting.length;
+      const checked = missing && fallbackFile.metadata_only === false && main && !main.withdrawn && (fallbackFile.layout !== 'page-packs' ||
+        fallbackKeys(main.path).every(path => !Object.hasOwn(fallbackFile.routes, path) || fallbackParts.get(fallbackFile.routes[path])?.file));
+      const noCopy = livePage ? checked && '，备用数据里也没有这页' : missing && '，这页的数据没存下来';
+      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的数据` : noCopy || '';
+      const title = livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off);
+      return { stage: off ? 'off' : 'lost', say: title + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
     }
     if (compactHome && main.publicationRevoked) {
       return { stage: 'online', emptyHome: true, homeSummary: true, homePublication: true,
@@ -972,9 +1002,10 @@
       return { stage: 'loading', emptyHome: compactHome, say: '加载中' };
     }
     const selected = pageReadingEntry(main, active), shownAt = selected && readingAt(selected);
+    const shownAtText = detailReadTime(selected?.resource, shownAt);
     const primary = sharedPageReading ? { primaryAt: shownAt, primaryPath: selected?.path, primaryPending: selected === null } : {};
     return main?.lagging && !(offlinePage && dataAt(main)) ? { stage: 'retrying', say: '加载中', shownAt, ...primary }
-      : { stage: 'online', shownAt, ...primary, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
+      : { stage: 'online', shownAt, shownAtText, ...primary, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
   }
   function present(e) {
     e = visibleEntry(e);
@@ -1887,7 +1918,7 @@
   // 页面上调 Live.refresh(false, true) 的只有页眉重读按钮，按手点重读算；重连、联网、授权写完走内部的 true，照旧另发。
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
   window.Live = { reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
-    get, refreshPath, reconnectMain, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
+    get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {
         const name = String(item.name || item.title || '自动任务').replace(/\s+/g, ' ').slice(0, 90);

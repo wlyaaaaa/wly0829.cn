@@ -703,6 +703,7 @@
   const historyRanges = [['7d', '近 7 天'], ['30d', '近 30 天'], ['all', '全部']];
   const defaultChangeRange = custom?.changes?.range || (custom?.ownsChanges ? 'all' : '7d');
   let changeRange = defaultChangeRange, shownChangeRange = defaultChangeRange, artifactRange = '7d', localChanges = null;
+  let openingChanges, openingActivity;
   let autoChanges = true, autoArtifacts = true;
   function historyRange(b, range, select) {
     if (!b.range) {
@@ -828,7 +829,11 @@
   }
   async function readChanges(range = changeRange) {
     const read = ++changeRead;
-    const result = await getChanges(undefined, range);
+    const opening = range === defaultChangeRange && openingChanges;
+    openingChanges = null;
+    let result = opening ? await opening : null;
+    if (read !== changeRead) return;
+    if (!result || !sameViewer(result.meta)) result = await getChanges(undefined, range);
     if (read !== changeRead) return;
     // 本页主数据重新接通后重试，不等项目快照换代。
     result?.again?.then(() => { if (read === changeRead) readChanges(range); });
@@ -864,6 +869,24 @@
     changeRange = shownChangeRange = range;
     publishChanges(missing ? hint || missingText(result) : '');
   }
+  function observeActivity(scope) {
+    const query = { state: scope };
+    let listener, latest;
+    const show = (data, meta) => {
+      if (listener) listener(data, meta);
+      else latest = [data, meta];
+    };
+    const subscription = window.Live.watch('projects', query, { data: show, link(state) {
+      if (state.offline || state.meta?.status >= 500) show(null, { ...state.meta, offline: state.offline, nextAt: state.nextAt });
+    } });
+    // get 复用订阅的首笔读数，首屏仍等它返回或走原来的揭页时间。
+    const read = window.Live.get('projects', query).then(({ data, meta, nextAt }) => show(data, { ...meta, nextAt }));
+    return { scope, subscription, read, listen(callback) {
+      listener = callback;
+      if (latest) listener(...latest);
+      latest = null;
+    } };
+  }
   function readSide(d, reads, watch) {
     if (id === 'agents' && !custom?.ownsSections && !correctionsWatch) correctionsWatch = watch('chats', null, { data(d, meta) {
       if (sameViewer(meta) && d?.stats?.owner_corrections) { additions.corrections = d.stats.owner_corrections; if (!first) renderBoard(false); }
@@ -873,9 +896,13 @@
     if (activityWatch && activityScope === scope) return;
     activityWatch?.stop();
     activityScope = scope;
-    const query = { state: scope };
+    const opening = openingActivity;
+    openingActivity = null;
+    if (opening && opening.scope !== scope) opening.subscription.stop();
+    const reading = opening?.scope === scope ? opening : observeActivity(scope);
+    const subscription = activityWatch = reading.subscription;
     const show = (data, meta) => {
-      if (!sameViewer(meta)) return;
+      if (activityWatch !== subscription || !sameViewer(meta)) return;
       if (Array.isArray(data?.unpushed?.items)) {
         const local = data.unpushed, row = local.items.find(x => x.id === id);
         const reading = row && { ...row, at: local.at };
@@ -896,13 +923,8 @@
       activityRetryAt = retryAt;
       activity = next; if (!first) renderStrip(proj);
     };
-    // 订阅接收重读结果，get 复用首个请求。
-    const subscription = activityWatch = window.Live.watch('projects', query, { data: show, link(state) {
-      if (state.offline || state.meta?.status >= 500) show(null, { ...state.meta, offline: state.offline, nextAt: state.nextAt });
-    } });
-    reads.push(window.Live.get('projects', query).then(({ data, meta, nextAt }) => {
-      if (activityWatch === subscription) show(data, { ...meta, nextAt });
-    }));
+    reading.listen(show);
+    reads.push(reading.read);
   }
   function changeRow(it, index) {
     const protectedRow = restricted(it), locked = protectedRow || restricted(it.text), field = protectedRow ? it : it.text ?? it;
@@ -990,9 +1012,10 @@
       <button type="button" class="more" data-artifact-step="1"${index + 1 === count ? ' disabled' : ''}>下一页 ›</button>`, false);
     return items.slice(index * size, (index + 1) * size);
   }
+  const countFromArtifacts = id === 'agents' || id === 'wly0829.cn';
   function showArtifacts(data) {
     const update = () => {
-      const changedTotal = id === 'agents' && arts?.total !== data.total;
+      const changedTotal = countFromArtifacts && arts?.total !== data.total;
       arts = data;
       if (!first) {
         renderBoard(true);
@@ -1605,7 +1628,7 @@
     go(c.ai, 'AI 手上', '件', d.ai_href || `/live/ledger/?project=${enc(d.id)}`, 'ai');
     go(c.need, `等${projectViewer === 'public' ? '本人的' : '你的'}`, '件', c.need > 0 ? `/live/items/?project=${enc(d.id)}` : (d.need_href || `/live/?project=${enc(d.id)}#needs`), 'need');
     const artifactLabel = custom?.artifactLabel || '成品';
-    const listedTotal = id === 'agents' && Number.isFinite(arts?.total);
+    const listedTotal = countFromArtifacts && Number.isFinite(arts?.total);
     const artifactCount = listedTotal ? arts.total : d.artifacts?.count;
     const artifactPartial = listedTotal ? lower(arts, 'total') : lower(d.artifacts, 'count');
     if (artifactCount || artifactCount === 0 && artifactPartial) out.push(cell(artifactLabel, artifactCount, '份', '#artifacts',
@@ -1973,6 +1996,7 @@
       };
       if (!first) draw(true);
       if (raw) { readSide(raw, reads, watch); readAdditions(reads, watch); }
+      else { openingActivity?.subscription.stop(); openingActivity = null; }
       if (raw?.artifacts && !artsWatch && (id === 'pcconfig' || !custom?.noArtifacts || custom?.readsArtifacts)) {
         const resource = `projects/${enc(id)}/artifacts`;
         artsWatch = watch(resource, null, {
@@ -2033,6 +2057,12 @@
     },
   }));
 
+  if (id === 'phone-collector' || id === 'personal-finance') {
+    // 这两页目前都还在用。首开的独立读数一起取，收到主包后再按实际分类接入名册。
+    openingChanges = getChanges(undefined, defaultChangeRange);
+    openingActivity = observeActivity('active');
+    custom?.startDiary?.();
+  }
   await lookReady;
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();
