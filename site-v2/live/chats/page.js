@@ -230,7 +230,7 @@
     // 历史回复保留全文，卡片上仍看这场的短标题和状态。两版用同一套原始记录入口。
     const previewTag = snippet && !U.visitorWholeHidden(c) ? U.visitorLabel(c, ['latest_reply', 'text', 'doing', 'progress'], '这句最新进展', viewer) : '';
     const latest = !snippet || repeatsStatus ? '' : recorded || retryText && !c.detail
-      ? `<details class="row__sub" data-fold-anchor><summary class="more">${recorded ? '原始记录' : retryText}${previewTag}</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">${snippet}</p></details>`
+      ? `<details class="row__sub${completed ? ' chat-record' : ''}" data-fold-anchor><summary class="more">${recorded ? '原始记录' : retryText}${previewTag}</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">${snippet}</p></details>`
       : `<div class="chat-bubble"><p class="row__line">${retryText || snippet}${previewTag}</p></div>`;
     const helpers = helperList(c);
     const { label, count, plan, current } = planInfo(c);
@@ -274,13 +274,15 @@
     const lockLine = locked ? `<p class="row__sub">${contentLock(viewer)}</p>` : '';
     const lockedMeta = [stage && esc(stage), project && `所属项目 ${U.visitorPrivateText(project, viewer, '所属项目的名称') || esc(project)}`].filter(Boolean).join(' · ');
     const meta = lockedMeta ? `<p class="row__sub">${lockedMeta}</p>` : '';
-    const folds = latest + thought + (locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || '');
+    const folds = (completed ? '' : latest) + thought + (locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || '');
     const when = column ? whenCell(c) : lamp(c), acts = `<div class="row__acts">${rowActions}${detailAction}</div>`;
     const main = `<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${completed ? steps : ''}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p>`;
     const rest = completed && (modelLine || titleMark) ? `<p class="row__sub chat-who__meta">${modelLine}${titleMark ? `<span class="chat-who__mark">${titleMark}</span>` : ''}</p>` : '';
+    const spanFacts = (timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : '')
+      + (column ? statusReason(c, startNote ? [startNote] : []) : '') + meta;
     // 停下的、已归档的每场对齐成几列：时刻｜名字、型号｜历时、原因｜几个“点开看”｜按钮
     const html = completed
-      ? `${when}<div class="chat-who">${main}${rest}</div><div class="chat-span">${timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${column ? statusReason(c, startNote ? [startNote] : []) : ''}${meta}</div><div class="chat-folds">${lockLine}${folds}${helperHtml}</div>${acts}`
+      ? `${when}<div class="chat-who">${main}${rest}</div><div class="chat-span"><div class="chat-span__facts">${spanFacts}</div>${latest}</div><div class="chat-folds">${lockLine}${folds}${helperHtml}</div>${acts}`
       : `${when}${main}${acts}<div class="row__text">${context}${lockLine}${meta}${steps}${folds}${helperHtml}</div>`;
     return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${completed ? ' row--rest' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html };
   }
