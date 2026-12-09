@@ -512,10 +512,9 @@
     function legendHtml() {
       return data.states.map(st => {
         const cells = lanes.filter(([lane]) => hasLane(st, lane)).map(([lane, name]) => {
-          const n = total(st, lane), last = data.days.at(-1);
+          const n = total(st, lane);
           const power = st.id === 'shutdown' || st.id === 'sleep' && lane === 'computer';
-          const note = power ? powerNote(data.power[lane] || {}, st.id, n, dayStart(data.days[0]), dayStart(last) + last.elapsed_s) : '';
-          return n > 0 || note ? `<span${/没记录|下一轮/.test(st.label) ? ' class="row__sub"' : ''}><small>${name}</small> ${note ? powerLegendHtml(note, n > 0 ? sum(n) : '') : esc(sum(n))}</span>` : '';
+          return n > 0 ? `<span${/没记录|下一轮/.test(st.label) ? ' class="row__sub"' : ''}><small>${name}</small> ${esc(sum(n))}</span>` : power ? `<span><small>${name}</small></span>` : '';
         }).join('');
         if (!cells) return '';
         const f = focus();
@@ -586,7 +585,7 @@
       const i = Math.floor((x - LEFT) / band);
       point(i >= 0 && i < data.days.length ? i : null);
     }, () => point(null));
-    const paintLegend = () => { U.html(legend, data ? legendHtml() : '', false); alignPowerDots(legend); };
+    const paintLegend = () => U.html(legend, data ? legendHtml() : '', false);
     const show = () => { draw(); paintLegend(); };
     const itemOf = e => e.target.closest?.('.vz-legend__item');
     function toggle(li) { const s = li.dataset.state; pinned = pinned === s ? null : s; hovered = null; muted = pinned ? null : s; show(); legend.querySelector(`[data-state="${CSS.escape(s)}"]`)?.focus({ preventScroll: true }); }
@@ -594,7 +593,7 @@
     legend.addEventListener('pointerleave', () => { muted = null; if (hovered != null) { hovered = null; show(); } });
     legend.addEventListener('click', e => { const li = itemOf(e); if (li) toggle(li); });
     legend.addEventListener('keydown', e => { const li = (e.key === 'Enter' || e.key === ' ') && itemOf(e); if (li) { e.preventDefault(); toggle(li); } });
-    new ResizeObserver(() => { const w = Math.round(plot.clientWidth); if (w !== W) { W = w; draw(); } alignPowerDots(legend); }).observe(plot);
+    new ResizeObserver(() => { const w = Math.round(plot.clientWidth); if (w !== W) { W = w; draw(); } }).observe(plot);
     return {
       set(payload, unavailable) {
         data = payload && payload.days.length && (!pcOffline() || payload.days.some(day => lanes.some(([lane]) => day[lane]))) ? payload : null;
@@ -611,7 +610,11 @@
             ? `今天（${date}）的记录只到 ${time}。`
             : `今天（${date}）只画到 ${time}，后面还没过。`;
         }
-        note.hidden = !data; U.html(note, data ? esc(`图例是这 ${data.days.length} 天的合计。${cutoff}`) : '');
+        const coverage = last ? data.states.flatMap(st => lanes.flatMap(([lane, name]) => {
+          if (!(st.id === 'shutdown' || st.id === 'sleep' && lane === 'computer') || !hasLane(st, lane)) return [];
+          return [`${name}${st.label}：${powerNote(data.power[lane] || {}, st.id, total(st, lane), dayStart(data.days[0]), dayStart(last) + last.elapsed_s)}`];
+        })) : [];
+        note.hidden = !data; note.textContent = last ? [`图例是这 ${data.days.length} 天的合计。${cutoff}`, ...coverage].join(' · ') : '';
         if (data) { plot.classList.remove('is-in'); void plot.offsetWidth; plot.classList.add('is-in'); }
       },
     };
@@ -736,6 +739,16 @@
             { id: 'sim1', label: 'SIM1', hue: SIM1_HUE }, { id: 'sim2', label: 'SIM2', hue: 'violet' }, { id: 'wifi', label: 'Wi-Fi', hue: 'blue' },
           ];
           const daily = V.bars(dailyHost, { stack: true, unit: 'B', series: dailySeries, get missingText() { return trafficMissing(); } });
+          const vals = dailyHost.querySelector('.chart__vals'), dailyNote = document.createElement('p');
+          dailyNote.className = 'use-note phone-traffic-note';
+          dailyHost.append(dailyNote);
+          new MutationObserver(() => {
+            const notes = [...vals.querySelectorAll('.chart__val:not(.vz-bars__when)')].flatMap(cell => {
+              const label = cell.querySelector('.chart__label')?.textContent;
+              return label ? [...cell.querySelectorAll('b[style], small')].map(part => `${label} ${part.textContent}`) : [cell.textContent];
+            });
+            dailyNote.textContent = [...new Set(notes.filter(Boolean))].join(' · ');
+          }).observe(vals, { childList: true });
           const meta = document.createElement('div'); traffic.append(meta);
           const appsHost = chartHost(traffic, '本月手机流量排行'), apps = V.rank(appsHost, { unit: 'B', show: Infinity, keepNameOnlyRows: true, more: n => `展开（还有 ${n} 条）` });
           const monthly = document.createElement('p'); monthly.className = 'use-note'; appsHost.before(monthly);
@@ -804,7 +817,7 @@
     const summary = listItems
       ? `<summary class="more live-disclosure"><span class="disclosure-closed">${label}</span><span class="disclosure-open">收起</span> <span class="more__chev" aria-hidden="true">›</span></summary>`
       : `<summary class="more">${label}</summary>`;
-    return top.map(render).join('') + (rest.length ? `${listItems ? '<li>' : ''}<details data-fold-count="${rest.length}">${summary}${listItems ? '<ul class="rows">' : ''}${rest.map((item, i) => render(item, i + show)).join('')}${listItems ? '</ul>' : ''}</details>${listItems ? '</li>' : ''}` : '');
+    return top.map(render).join('') + (rest.length ? `${listItems ? '<li class="phone-gap-more">' : ''}<details data-fold-count="${rest.length}">${summary}${listItems ? '<ul class="rows">' : ''}${rest.map((item, i) => render(item, i + show)).join('')}${listItems ? '</ul>' : ''}</details>${listItems ? '</li>' : ''}` : '');
   };
   function collectionChain(d) {
     return [['手机采集器', d?.collector], ['电脑汇总', d?.export], ['理解库导入', d?.preferences_import]].map(([label, step]) => {
