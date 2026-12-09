@@ -270,6 +270,12 @@
   const directDir = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
   const directMeta = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
   const directAge = 900_000, directHedge = 1_250, directBudget = 4_200;
+  function currentHomeReading(path, data, now) {
+    if (path !== 'home' && path !== 'home?view=header') return true;
+    const chats = data?.chats;
+    const read = Date.parse(chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.source_at ?? chats?.at);
+    return now - read < directAge;
+  }
   let directFirst, directSwitch = directOverride;
   function canReadDirect(e, card, replace) {
     return directVisitor(e) && !offline() && directSwitch !== false && directKeys.has(e.path) && !card && !replace;
@@ -357,6 +363,8 @@
     const confirmed = directListed(last.value, after, e.path, time);
     if (confirmed.id !== selected.id || confirmed.at !== selected.at || confirmed.file !== selected.file ||
         confirmed.published < selected.published) throw Error('directory-changed');
+    if (!currentHomeReading(e.path, unchanged ? e.data : body.data, time.upper + performance.now()))
+      throw Error('home-reading-time');
     signal.throwIfAborted();
     if (!allowed()) throw Error('connection-changed');
     return directPacket(last, selected, etag, unchanged, body);
@@ -417,13 +425,17 @@
     const etag = '"visitor-' + selected.id + '-' + selected.file + '-' + first.value.rules + '"';
     const unchanged = e.data !== null && e.etag?.replace(/^W\//, '') === etag;
     if (!allowed()) throw Error('connection-changed');
-    if (unchanged) return directPacket(first, selected, etag, true, null);
+    if (unchanged) {
+      if (!currentHomeReading(e.path, e.data, first.clock.upper + performance.now())) throw Error('home-reading-time');
+      return directPacket(first, selected, etag, true, null);
+    }
     const url = new URL('generations/' + selected.id + '/' + selected.file + '.json.gz', directDir);
     const body = (await directJson(url.href, signal, 'group-shared-body')).value;
     if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
     const last = await groupState(signal), confirmed = sharedGroupRoute(last, e.path);
     if (!allowed() || last.value.rules !== first.value.rules ||
         confirmed.id !== selected.id || confirmed.file !== selected.file || confirmed.at !== selected.at) throw Error('group-shared-changed');
+    if (!currentHomeReading(e.path, body.data, last.clock.upper + performance.now())) throw Error('home-reading-time');
     return directPacket(last, selected, etag, false, body);
   }
   async function readGroup(e, allowed) {
@@ -509,7 +521,8 @@
     }
     return homePackPending?.then(pack => {
       const body = pack && Object.hasOwn(pack.resources, e.path) ? pack.resources[e.path] : null;
-      return publicReading(body) ? { response: pack.response, body } : null;
+      if (!publicReading(body) || !currentHomeReading(e.path, body.data, Date.parse(pack.response.headers.get('Date')))) return null;
+      return { response: pack.response, body };
     });
   }
   const isMain = e => !paged(e) && (!mainResource || e.resource === mainResource) &&
