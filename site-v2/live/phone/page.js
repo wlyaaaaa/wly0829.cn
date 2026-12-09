@@ -509,17 +509,17 @@
     const today = day => day.elapsed_s < DAY - 1;
     const dayStart = day => Date.parse(`${day.date}T00:00:00+08:00`) / 1000;
     const clock = day => U.time(iso(dayStart(day) + day.elapsed_s));
+    const isPower = (st, lane) => st.id === 'shutdown' || st.id === 'sleep' && lane === 'computer';
     function legendHtml() {
       return data.states.map(st => {
         const cells = lanes.filter(([lane]) => hasLane(st, lane)).map(([lane, name]) => {
           const n = total(st, lane);
-          const power = st.id === 'shutdown' || st.id === 'sleep' && lane === 'computer';
-          return n > 0 ? `<span${/没记录|下一轮/.test(st.label) ? ' class="row__sub"' : ''}><small>${name}</small> ${esc(sum(n))}</span>` : power ? `<span><small>${name}</small></span>` : '';
+          return n > 0 ? `<span${/没记录|下一轮/.test(st.label) ? ' class="row__sub"' : ''}><small>${name}</small> ${esc(sum(n))}</span>` : '';
         }).join('');
-        if (!cells) return '';
+        if (!cells && !lanes.some(([lane]) => isPower(st, lane) && hasLane(st, lane))) return '';
         const f = focus();
         return `<li class="vz-legend__item${pinned === st.id ? ' is-picked' : ''}${f != null && f !== st.id ? ' is-dim' : ''}" data-state="${esc(st.id)}" tabindex="0" role="button" aria-pressed="${pinned === st.id}">
-          <span class="vz-legend__name" title="${esc(st.label)}">${chip(st)}<b>${esc(st.label)}</b></span><span class="vz-legend__vals">${cells}</span></li>`;
+          <span class="vz-legend__name" title="${esc(st.label)}">${chip(st)}<b>${esc(st.label)}</b></span>${cells ? `<span class="vz-legend__vals">${cells}</span>` : ''}</li>`;
       }).join('');
     }
     function draw() {
@@ -611,10 +611,10 @@
             : `今天（${date}）只画到 ${time}，后面还没过。`;
         }
         const coverage = last ? data.states.flatMap(st => lanes.flatMap(([lane, name]) => {
-          if (!(st.id === 'shutdown' || st.id === 'sleep' && lane === 'computer') || !hasLane(st, lane)) return [];
+          if (!isPower(st, lane) || !hasLane(st, lane)) return [];
           return [`${name}${st.label}：${powerNote(data.power[lane] || {}, st.id, total(st, lane), dayStart(data.days[0]), dayStart(last) + last.elapsed_s)}`];
         })) : [];
-        note.hidden = !data; note.textContent = last ? [`图例是这 ${data.days.length} 天的合计。${cutoff}`, ...coverage].join(' · ') : '';
+        note.hidden = !data; note.textContent = last ? [`图例是这 ${data.days.length} 天的合计。`, cutoff, ...coverage].filter(Boolean).join('\n') : '';
         if (data) { plot.classList.remove('is-in'); void plot.offsetWidth; plot.classList.add('is-in'); }
       },
     };

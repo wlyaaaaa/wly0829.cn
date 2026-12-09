@@ -189,7 +189,8 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone .phone-days__tip small { margin-top:5px; font-size:12px; color:#68665f; }
 .page--phone .phone-days__tip span { display:flex; }
 .page--phone .phone-days__tip em { margin-left:auto; padding-left:16px; font-style:normal; color:var(--ink); }
-.page--phone .phone-days__note { margin-top:10px; }
+.page--phone .phone-days :is(.vz-legend,.phone-days__note) { margin-inline-start:110px; }
+.page--phone .phone-days__note { margin-top:10px; white-space:pre-line; }
 .page--phone [data-key="usage"] .vz-heat__cell { height:12px; }
 .page--phone #grp-battery { --battery-axis-gutter:54px; }
 .page--phone .phone-battery-overlay { display:grid; padding-inline-end:var(--battery-axis-gutter); }
