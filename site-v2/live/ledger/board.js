@@ -397,7 +397,7 @@
   }
   // 排块：左边一两列竖着叠大块，右边剩下的一排排横着放小块，右下角留给没放进来的小方格。
   // 大图放几块、每列几块、每排几块都试一遍，挑块形最匀、每块都写得下名字的。W、H 已经多算一道缝宽。
-  const GAP = 6, REST_HEAD = 58, MIN_W = 160, MIN_H = 118;
+  const GAP = 10, REST_HEAD = 58, MIN_W = 160, MIN_H = 118, BAND = { bad: 0, less: 1, calm: 2 };
   // 小方格一排几个：排数不变，挑最后一排最满的
   function dotCols(n, w, dot) {
     const most = Math.max(1, Math.floor((w - GAP + 5) / dot)), rows = Math.ceil(n / most), full = c => (n - 1) % c / c;
@@ -406,7 +406,7 @@
     return cols;
   }
   function arrange(counts, W, H) {
-    const dot = W < 1000 ? 24 : 27, restHeight = (n, w) => n ? REST_HEAD + Math.ceil(n / dotCols(n, w, dot)) * dot : 0;
+    const dot = W < 1000 ? 23 : 25, restHeight = (n, w) => n ? REST_HEAD + Math.ceil(n / dotCols(n, w, dot)) * dot : 0;
     const misfit = (w, h) => Math.log(w / h / 1.2) ** 2 + (w < MIN_W ? 4 + (MIN_W - w) / 4 : 0) + (h < MIN_H ? 4 + (MIN_H - h) / 4 : 0);
     let best = null;
     // 块的大小照次数走（.8 次方）；窗口小、次数又悬殊，小块写不下名字时，把大小差距收一点再试
@@ -617,7 +617,8 @@
     boxOf.rest.hidden = !rows.length;
     if (at) for (const [k, v] of [['left', at.x], ['top', at.y], ['width', at.w - GAP], ['height', at.h - GAP]]) boxOf.rest.style[k] = `${v}px`;
     if (at) { boxOf.dots.style.setProperty('--lg-cell', `${at.dot - 5}px`); boxOf.dots.style.setProperty('--lg-cols', at.cols); }
-    rows.forEach((row, i) => {
+    // 小方格按颜色归拢成三片：红、杏、绿
+    [...rows].sort((a, b) => BAND[a.tone] - BAND[b.tone]).forEach((row, i) => {
       let b = dots.get(row.id);
       if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'lg-dot'; b.dataset.rep = row.id; dots.set(row.id, b); }
       b.dataset.tone = row.tone;
