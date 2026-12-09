@@ -1828,6 +1828,7 @@
     const note = d.read_error || d.refresh_error ? '这次没读到' : '还在读，读到就换';
     if (names.length > 1) return esc(names.slice(0, 2).join('、') + (names.length > 2 ? '等' : '') + note);
     const [name, sourceAt] = items.entries().next().value;
+    if (name === '近 72 小时统计' && d.lamp_state === 'refreshing') return esc(name + note);
     const { counts, observed } = chatSnapshot(d);
     const history = [counts, d.last_counts].find(row => row?.done72 != null && timed(row.window?.to));
     const sampleAt = d.board?.as_of ?? d.running_sample?.source_at ?? d.running_sample?.at ?? observed;
