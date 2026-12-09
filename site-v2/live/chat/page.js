@@ -439,7 +439,7 @@
           : absent ? { ...state, text: notFound } : state;
         bar?.set({ ...pill, atLabel: '这场对话' }); L.offline(state.offline);
         if (state.publicPaused) { chat = null; missing(state.text); return; }
-        if (withdrawal && !state.offline) { chat = null; showLoading(state); return; }
+        if (withdrawal && !state.offline) { chat = null; missing(withdrawal); return; }
         const offlineChanged = lastOffline !== !!state.offline; lastOffline = !!state.offline;
         if (chat) {
           if (!changed && state.offline && !offlineChanged) return;

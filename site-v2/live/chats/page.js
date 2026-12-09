@@ -19,12 +19,11 @@
   const COLUMN = { running: { name: '在干', about: 'AI 正在往下做的对话', icon: 'play', tint: 'green', art: 'running' }, waiting: { name: '等你', about: '要你回答或选一下才能接着做', icon: 'chat', tint: 'pink', art: 'waiting' }, queued: { name: '等着', about: '排着队，还没开始', icon: 'clock', tint: 'blue', art: 'queued' }, reconnecting: { name: '在重连', about: '连接断了，正在重新接上', icon: 'wifi', tint: 'cyan' }, failed: { name: '坏了', about: '出错停下来的对话', icon: 'alert', tint: 'pink' }, stopped: { name: '叫停', about: '中途叫停的对话', icon: 'moon' }, unknown: { name: '进展待确认', about: '最后一次记录还没有说明后续进展', icon: 'gear' } };
   // “等你”“在干”“停下了”“做完了”从上到下各占一整行，“置顶”夹在“等你”和“在干”中间（M1907；M1932，本人 2026-12-09 批准）
   const waitingBoard = window.LiveBoard.create($('chat-waiting'), { cols: 1, gap: 18 });
-  const waitingCard = waitingBoard.card('waiting', COLUMN.waiting);
+  const waitingCard = waitingBoard.card('waiting', { ...COLUMN.waiting, ids: { el: 'chat-waiting-column' } });
   const board = window.LiveBoard.create($('chat-board'), { cols: 1, gap: 18 });
-  const runningCard = board.card('running', { ...COLUMN.running, ids: { main: 'active-list' } });
+  const runningCard = board.card('running', { ...COLUMN.running, ids: { el: 'chat-running', main: 'active-list' } });
   const recentBoard = window.LiveBoard.create($('chat-recent-board'), { cols: 1, gap: 18 });
   const layoutBoards = () => { for (const b of [waitingBoard, board, recentBoard]) b.layout(true); fitThoughts(); };
-  waitingCard.el.hidden = true;
   const doneCard = recentBoard.card('done', { icon: 'check', tint: 'lilac', art: 'done', ids: { el: 'recent', title: 'recent-title', sub: 'recent-sub', main: 'recent-list', rest: 'recent-rest', more: 'recent-more', box: 'recent-box', next: 'recent-next' } });
   const ARCHIVED_DAYS = 7, archivedName = '做完了 · 已归档';
   U.html($('recent-title'), `<b>${archivedName}</b>`);
@@ -79,12 +78,6 @@
   });
   const bar = U.topbar({ ask: () => `请看实况 AI 对话：${$('head').textContent}。请说明各段对话现在的情况。` });
   L.add($('hero')); U.fold($('recent-more'), $('recent-box'), null, true);
-  document.querySelectorAll('#active > .part, #recent > .part').forEach(el => el.setAttribute('data-keep', ''));
-  const heroRead = U.reading($('hero').querySelector('.card__body'), { ghost: U.ghost.card(1), name: 'AI 对话' });
-  const activeRead0 = U.reading($('active'), { ghost: '<p class="part">全部在干的、等着的</p>' + U.ghost.rows(3), retry: true });
-  // 在干的列表不在卡里：电脑连不上又没存下来时，页头卡已经写了“这块没存下来”，这一栏整栏先收起，不在卡外再写一遍、也不留没字的空卡（r83 返修）
-  const activeRead = { set(s) { const gone = !!s?.offline && s.data == null; $('active').hidden = $('chat-waiting').hidden = gone; if (gone) activeRead0.done(false); else activeRead0.set(s); },
-    done(...a) { $('active').hidden = $('chat-waiting').hidden = false; return activeRead0.done(...a); }, get phase() { return activeRead0.phase; } };
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   document.querySelectorAll('a[href^="/live/"]').forEach(a => a.href = route(a.getAttribute('href')));
   const field = (value, item, parent) => U.chatFields.field(value, item, parent);
@@ -289,7 +282,7 @@
     const day = U.date(at), time = U.time(at);
     return `截至 ${[(!time || day !== U.date(Date.now())) && day, time].filter(Boolean).join(' ')}`;
   }
-  const daily = window.LiveViz.bars($('chat-days'), { stack: true, unit: '个', missingText: U.againWord, series: [{ id: 'claude', label: 'Claude', hue: 'apricot' }, { id: 'gpt', label: 'Codex', hue: 'teal' }, { id: 'antigravity', label: 'Antigravity', hue: 'violet' }] });
+  const daily = window.LiveViz.bars($('chat-days'), { stack: true, unit: '个', missingText: '没读到', series: [{ id: 'claude', label: 'Claude', hue: 'apricot' }, { id: 'gpt', label: 'Codex', hue: 'teal' }, { id: 'antigravity', label: 'Antigravity', hue: 'violet' }] });
   // LINK1125（本人 11-25 选 A）：“今天”“近 7 天”第二行写“干了 X 小时 ›”，只算对话和帮手、不含自动任务（和这页“不含定时和自动”一致），
   // 点了去智能体页“三家干了多少”、选同一时段；“今天”再接“自动任务另跑了 N 轮 ›”，点了去自动任务页只看今天。
   // 数取首页回包：agents.today.activity.periods.<today|d7>.total.by_activity（智能体页同一份）、automation.results_today.finished_runs（首页自动任务卡同一个数）。
@@ -334,6 +327,7 @@
   const statCard = (key, body, at = '') => `<div class="glass chat-stat" data-stat="${key}"><header class="chat-stat__head"><span class="lb-card__badge" aria-hidden="true"><svg class="lb-ico" viewBox="0 0 24 24">${STATS[key][1]}</svg></span><h2>${STATS[key][0]}</h2>${at ? `<small>${at}</small>` : ''}</header><div class="chat-stat__body">${body}</div></div>`;
   const statLinksRow = key => `<p class="chat-go" data-links="${key}"></p>`;
   function renderStats(stats, unavailable = '') {
+    const state = recentState;
     const holding = stats?.q === 'warming' && !!lastStats;
     if (holding) stats = lastStats;
     else if (stats && stats.q !== 'warming') lastStats = stats;
@@ -341,14 +335,14 @@
     if (!stats || stats.q === 'warming') {
       // 暂停公开、电脑连不上又没存下来：整排收成一张，写卡名“对话统计”加一句
       const gone = !unavailable && stats?.q !== 'warming' && U.offline?.() && !lastHours.size;
-      const text = gone ? U.offlineCardText() : unavailable || (stats?.q === 'warming' || !hoursState || loadingPhase(hoursState) && !hoursState.readFailed ? U.waitWord : U.waitMissing(hoursState.nextAt, '', hoursState.readFailed));
+      const text = gone ? U.offlineCardText() : unavailable || (stats?.q === 'warming' || !state || loadingPhase(state) && !state.readFailed ? U.waitWord : U.waitMissing(state.nextAt, '', state.readFailed));
       if (gone || recentState?.publicPaused) {
         $('chat-days-card').hidden = true;
         U.html($('chat-counts'), `<div class="glass chat-stat chat-stat--say"><h2>对话统计</h2><p class="row__sub">${esc(text)}</p></div>`);
         return;
       }
       U.html($('chat-counts'), Object.keys(STATS).map(key => statCard(key,
-        `<p class="row__sub">${U.waitText(text, { name: '对话数量', nextAt: hoursState?.nextAt })}</p>${statLinksRow(key)}`)).join(''));
+        `<p class="row__sub">${U.waitText(text, { name: '对话数量', nextAt: state?.nextAt, block: true })}</p>${statLinksRow(key)}`)).join(''));
       statLinks();
       daily.wait(text);
       return;
@@ -357,7 +351,7 @@
     function n(v, d, key, label, named = true) {
       const lead = named ? `${label} ` : '';
       if (d?.q === 'warming') return `${lead}<span class="row__sub">${U.waitCell(U.waitWord, label)}</span>`;
-      if (!Number.isFinite(v)) return `${lead}<span class="row__sub">${v != null ? U.fieldHtml(v, { name: label, place: 'body' }) : U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(hoursState?.nextAt, d?.missing?.[key]?.text || d?.gap, hoursState?.readFailed)}</span>`;
+      if (!Number.isFinite(v)) return `${lead}<span class="row__sub">${v != null ? U.fieldHtml(v, { name: label, place: 'body' }) : U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(state?.nextAt, d?.missing?.[key]?.text || d?.gap, state?.readFailed)}</span>`;
       const text = U.collectionText('', { ...d, lower_bound: [d?.lower_bound, d?.at_least, d?.isPartial].includes(true) }, v, key);
       if (text === '至少 0') return `${lead}<span class="row__sub">暂无已确认记录</span>`;
       const prefix = text.startsWith('至少 ') ? '至少 ' : '';
@@ -368,7 +362,7 @@
     const vendor = m => ({ gpt: 'codex', claude: 'claude', antigravity: 'antigravity' })[m.vendor] || '';
     const counts = Object.keys(STATS).map(key => {
       const d = stats[key];
-      if (d?.q === 'warming') return statCard(key, `<p class="row__sub">${U.waitCell(U.waitWord, '对话数量')}</p>`);
+      if (d?.q === 'warming') return statCard(key, `<p class="row__sub">${U.waitLine(U.waitWord, '对话数量')}</p>${statLinksRow(key)}`);
       // 只因还有几条记录没确认开没开才不全的（下面单写了几条、暂未计入），已确认的对话数照实写，不写“至少”
       const pendingOnly = !d?.note && d?.unconfirmed_openings > 0 && !String(d?.gap ?? '').includes('只有部分主对话有记录');
       const sure = m => { if (!pendingOnly || !Array.isArray(m?.partial)) return m; const partial = m.partial.filter(k => k !== 'opened'); return partial.length ? { ...m, partial } : { ...m, q: 'ok', partial, gap: null }; };
@@ -422,9 +416,14 @@
       if (homeFullKind !== next) homeFull = null;
       lastAutomation = homeFull?.automation ?? null;
       clearPins();
-      document.querySelectorAll('.chat-board ul.rows').forEach(ul => ul.replaceChildren());
+      clearBoards();
+      U.html($('chat-sources'), '', false);
+      viewer = next;
+      missing(U.waitWord);
+      renderRecent();
+      renderStats(null, U.waitWord);
+      drawBackground(lastAutomation);
     }
-    viewer = next;
   }
   function chatCount(d, key, observed) {
     if (Number.isFinite(d?.[key])) {
@@ -433,8 +432,8 @@
     }
     return observed > 0 ? `至少 ${observed} 个` : '';
   }
-  // 页头：标题右边写“截至”和读数更新结果；四栏有数就摆四个数格，没有就写一句话
-  function heading({ asOf = '', tiles = '', note = '' }) {
+  // 页头：四格始终能跳；缺数时沿用栏目的等数或缺数状态。
+  function heading({ asOf = '', tiles = countTiles(), note = '' }) {
     const r = (tiles || note) && window.Live.automaticResult?.((activeChats ?? homeChats)?.automatic_results?.['07'], {failure: '没更新'});
     for (const [id, html] of [['chat-asof', esc(asOf)], ['chat-health', r ? `<b>对话读数更新</b>　${esc(r.inline)}` : ''], ['chat-tiles', tiles], ['chat-note', note]]) {
       U.html($(id), html, false);
@@ -442,7 +441,7 @@
     }
   }
   function renderHeading(d) {
-    if (listWithdrawal) { missing(listWithdrawal, true); heroRead.done(false); return true; }
+    if (listWithdrawal) { missing(listWithdrawal, true); return true; }
     const board = boardOf();
     const temporary = !board && d?.q === 'unknown' && !U.offline?.() && [404, 503].includes(recentState?.meta?.status);
     if (temporary) missing(U.againWord, true);
@@ -454,7 +453,7 @@
       L.tone($('hero'), status);
     } else if (d?.q === 'warming') {
       U.html($('head'), U.head('AI 对话', { lamp: false }));
-      heading({ note: phrases(['正在准备', archiveHeading()], 'chat-head-phrases') });
+      heading({ note: '正在准备' });
       L.tone($('hero'), 'none');
     } else if (d) {
       const status = { ...d, level: d.header_level ?? d.level };
@@ -475,20 +474,18 @@
         done && `近 72 小时已回复 ${U.nowrap(done)}${cutoff && !sameTime ? reading(cutoff) : ''}`].filter(Boolean);
       if (sameTime) notes[notes.length - 1] += reading(seen);
       if (!notes.length) notes.push(U.fieldHtml(d.text, { name: 'AI 对话', kind: viewer }));
-      const note = phrases([...notes.filter(Boolean), archiveHeading()], 'chat-head-phrases');
-      heading({ note });
+      const note = phrases(notes, 'chat-head-phrases');
+      heading({ note, tiles: countTiles(null, d) });
       L.tone($('hero'), status);
     }
-    if (d) heroRead.done();
     return temporary;
   }
   function render(d, at) {
     const selectedBoard = boardOf();
     if (quotaPick && quotaFor(selectedBoard, quotaPick)?.state !== 'denied') quotaPick = null;
     const list = currentList(d), temporary = renderHeading(list);
-    board.el.hidden = waitingBoard.el.hidden = !!listWithdrawal;
-    if (listWithdrawal) { activeRead.done(false); return; }
-    if (selectedBoard) { drawBoard(selectedBoard); U.land(); activeRead.done(); return; }
+    if (listWithdrawal) return;
+    if (selectedBoard) { drawBoard(selectedBoard); U.land(); return; }
     if (!list) return;
     if (list.q === 'warming') U.list($('active-list'), wait('正在准备'));
     else if (!temporary || activeChats) {
@@ -496,7 +493,6 @@
       drawActive(list, listTime(list) ?? at, none);
       U.land();
     }
-    activeRead.done();
   }
   // 在干的、等你的……各进自己那一栏：每栏先 5 张，其余收在“展开”里；一场都没有时在“在干”那栏写一句
   function drawActive(d, at, none) {
@@ -569,7 +565,6 @@
     if (total != null) return esc(U.collectionText('', col, total, 'total'));
     return U.waitMissingHtml(activeListState?.nextAt, col.gap, col.q === 'read_failed');
   }
-  const archiveHeading = col => `近 ${ARCHIVED_DAYS} 天做完 ${archiveCount(col)}`;
   function boardRowState(c) {
     const kind = statusKind(c);
     const q = ['quota_exhausted', 'quota_overdue'].includes(kind) && quotaFor(boardOf(), c.software);
@@ -595,29 +590,39 @@
     return bySortAt(rows.filter((c, i) => rows.findIndex(x => (x.id ?? x.key) === (c.id ?? c.key)) === i));
   }
   const matchingRows = (rows, key) => quotaPick && (key === 'working' || key === 'waiting') ? rows.filter(c => stuckBy(c, quotaPick)) : rows;
-  const listedWorking = (col, rows) => rows.length || (Array.isArray(col?.items) && totalOf(col) != null ? 0 : null);
-  function boardHeading(b) {
-    const cols = b.columns || {}, work = matchingRows(columnRows(cols.working), 'working');
+  const listedWorking = (col, rows) => rows.length || (quotaPick && Array.isArray(col?.items) ? 0 : totalOf(col));
+  function columnStatus(col, state) {
+    if (state?.publicPaused) return state.say;
+    if (state?.offline) return U.offlineCardText();
+    if (state?.readFailed) return U.againWord;
+    return col?.q === 'warming' || !state || loadingPhase(state) ? U.waitWord : '没读到';
+  }
+  function countTiles(b, old) {
+    const cols = b?.columns || {}, work = matchingRows(columnRows(cols.working), 'working');
     const blocked = work.filter(c => statusKind(c) === 'quota_exhausted' && isCurrentQuota(c, b)).length;
+    const tile = (key, icon, name, value, extra = '') => `<a class="chat-tile" href="${JUMP[key]}" data-jump="${key}"${key === 'waiting' && totalOf(cols.waiting) > 0 ? ' data-on' : ''}><i aria-hidden="true">${window.LiveBoard.icon(icon)}</i><b${/^(?:至少 )?\d+$/.test(value) ? '' : ' class="is-word"'}>${value}</b><small>${esc(name)}${extra && ` · ${esc(extra)}`}</small><span class="chat-tile__go" aria-hidden="true">›</span></a>`;
+    const listed = key => { const n = listedOf(cols[key]); return n > (totalOf(cols[key]) ?? 0) ? `清单列出 ${n} 场` : ''; };
+    const state = activeListState || headerState, archived = b && archivedOf(b);
+    const num = (value, col) => value != null ? esc(String(value))
+      : U.waitCell(U.offline?.() || state?.publicPaused || listWithdrawal ? '没读到' : columnStatus(col, state), '对话场数');
+    return tile('working', 'play', '在干', num(listedWorking(cols.working, work) ?? old?.running, cols.working), blocked ? `额度用完 ${blocked}` : '')
+      + tile('waiting', 'chat', colName('waiting'), num(totalOf(cols.waiting) ?? old?.waiting, cols.waiting), listed('waiting'))
+      + tile('stopped', 'moon', '停下没归档', num(totalOf(cols.stopped), cols.stopped), listed('stopped'))
+      + tile('archived', 'check', `近 ${ARCHIVED_DAYS} 天做完`, archived && archived.q !== 'warming' ? archiveCount(archived) : num(null));
+  }
+  function boardHeading(b) {
     // 名单还在读时不写摘要的时刻，名单一到会往回倒（M1968）
     const settled = baseBoard || activeListState?.readFailed || U.offline?.();
     const time = settled && window.Live.automaticTime(b.as_of);
-    const tile = (key, icon, name, value, extra = '') => `<a class="chat-tile" href="${JUMP[key]}" data-jump="${key}"${key === 'waiting' && totalOf(cols.waiting) > 0 ? ' data-on' : ''}><i aria-hidden="true">${window.LiveBoard.icon(icon)}</i><b${/^(?:至少 )?\d+$/.test(value) ? '' : ' class="is-word"'}>${value}</b><small>${esc(name)}${extra && ` · ${esc(extra)}`}</small><span class="chat-tile__go" aria-hidden="true">›</span></a>`;
-    const listed = key => { const n = listedOf(cols[key]); return n > (totalOf(cols[key]) ?? 0) ? `清单列出 ${n} 场` : ''; };
-    const num = key => esc(String((key === 'working' ? listedWorking(cols.working, work) : totalOf(cols[key])) ?? U.waitWord));
-    heading({ asOf: time ? `截至 ${time}` : '', tiles: tile('working', 'play', '在干', num('working'), blocked ? `额度用完 ${blocked}` : '')
-      + tile('waiting', 'chat', colName('waiting'), num('waiting'), listed('waiting')) + tile('stopped', 'moon', '停下没归档', num('stopped'), listed('stopped'))
-      + tile('archived', 'check', `近 ${ARCHIVED_DAYS} 天做完`, archiveCount(archivedOf(b))) });
-    heroRead.done();
+    heading({ asOf: time ? `截至 ${time}` : '', tiles: countTiles(b) });
   }
-  // 页头四个数格：点了平滑跳到那一栏，那一栏亮一圈绿；那一栏还没摆出来就跳到它该在的那一块
-  const JUMP = { working: '#active', waiting: '#chat-waiting', stopped: '#chat-recent-board', archived: '#recent' };
+  // 每格锚定本栏。等数、空栏和缺数也使用同一个位置。
+  const JUMP = { working: '#chat-running', waiting: '#chat-waiting-column', stopped: '#stopped', archived: '#recent' };
   document.addEventListener('click', e => {
     const key = e.target.closest('[data-jump]')?.dataset.jump;
     if (!key || e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
-    const own = { working: runningCard, waiting: waitingCard, stopped: stoppedCard, archived: doneCard }[key]?.el;
-    const el = [own, key === 'waiting' || key === 'working' ? $('active') : null, doneCard.el].find(el => el?.getClientRects().length);
+    const el = document.querySelector(JUMP[key]);
     if (!el) return;
     U.anchor.stop();
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -732,19 +737,17 @@
   }
   function fillColumn(card, key, col, b) {
     const archived = key === 'archived';
-    if (archived && (!col || col.q === 'warming')) {
-      U.html(card.title, `<b>${archivedName}</b>`, false);
+    if (!col || col.q === 'warming') {
+      U.html(card.title, `<b>${colName(key)}</b>`, false);
       U.html(card.sub, '');
       card.el.classList.remove('lb-card--quiet');
       const reason = U.fieldText(col?.gap, viewer);
       const state = activeListState || headerState;
-      if (reason || listWithdrawal || state?.offline || state?.readFailed) {
-        U.list(card.main, wait(reason || listWithdrawal || (state.offline ? U.offlineCardText() : U.againWord)));
-      } else {
-        U.list(card.main, [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.waitLine(U.waitWord, '归档名单')}</p>` }]);
-      }
+      const text = listWithdrawal || reason || columnStatus(col, state);
+      U.list(card.main, [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.waitText(text, { name: colName(key), block: true, nextAt: state?.nextAt })}</p>` }]);
       U.list(card.rest, []);
-      card.more.hidden = card.next.hidden = true;
+      card.more.hidden = true;
+      if (card.next) card.next.hidden = true;
       return;
     }
     const all = columnRows(col, archived ? laterArchived(b, col) : []);
@@ -761,16 +764,16 @@
     const gap = archived && (U.fieldText(col.gap, viewer) || U.staleText(col, col.as_of));
     if (gap && total != null) extra.push(gap);
     if (moved) extra.push(`其中 ${moved} 场见置顶`);
-    if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场${total == null ? `，总数：${U.offline?.() ? U.offlineCardText() : U.waitMissing(recentState?.nextAt, col?.gap, recentState?.readFailed)}` : `，汇总是 ${total} 场`}`);
+    if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场${total == null ? `，总数：${U.offline?.() ? U.offlineCardText() : U.waitMissing(activeListState?.nextAt, col?.gap, activeListState?.readFailed)}` : `，汇总是 ${total} 场`}`);
     const about = key === 'waiting' && viewer === 'public' ? '要本人回答或选一下才能接着做' : BOARD[key].about;
-    U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${archived ? archiveCount(col) : headingCount == null ? U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(recentState?.nextAt, col?.gap, recentState?.readFailed) : esc(String(headingCount))}</span>`, false);
+    U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${archived ? archiveCount(col) : headingCount == null ? U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(activeListState?.nextAt, col?.gap, activeListState?.readFailed) : esc(String(headingCount))}</span>`, false);
     const keepTogether = key === 'stopped' ? /其中 \d+ 场见置顶|\d+ 场|没归档|记录/g : /其中 \d+ 场见置顶|\d+ 场|没归档/g;
     const emptyWaiting = key === 'waiting' && total === 0 && !listed && !quotaPick;
     if (emptyWaiting) extra.push(idleWords());
     U.html(card.sub, countsOnly ? esc(['暂时只读到数量', gap].filter(Boolean).join(' · ')) : esc([about, ...extra].filter(Boolean).join(' · ')).replace(keepTogether, '<span class="live-unit">$&</span>'));
     card.el.classList.toggle('lb-card--quiet', emptyWaiting || countsOnly);
     const pickNote = quotaPick && (key === 'working' || key === 'waiting') ? [{ key: 'quota-pick', cls: 'row row--flat row--empty chat-pick', html: `<span></span><p class="row__sub">只看被 ${esc(SOFT.find(([id]) => id === quotaPick)?.[1] || '')} 额度卡住的 · <button type="button" class="more" data-quota-all>看全部 ›</button></p>` }] : [];
-    const noRows = !Array.isArray(col?.items) && total > 0;
+    const noRows = !all.length && total > 0;
     const none = matched.length > picked.length && !picked.length ? '这些对话已列在置顶区' : noRows ? '暂时只读到数量' : total === 0 ? (key === 'working' ? '现在没有在干的对话' : key === 'stopped' ? '没有停下没归档的对话' : archived ? (col.q === 'partial' ? '已读到的记录里没有归档的对话' : `近 ${ARCHIVED_DAYS} 天没有归档的对话`) : '')
       : total == null ? (b.source_gaps?.length ? [...new Set(b.source_gaps.map(g => [g.source, g.reason].filter(Boolean).join(' · ')))].join('；') : U.againWord) : quotaPick ? '这一栏没有被它卡住的对话' : '暂时只读到数量';
     const idle = (emptyWaiting || countsOnly) && [];   // 栏头已经说明，下面不再放空列表。
@@ -780,7 +783,14 @@
     U.list(card.rest, rest);
     card.more.hidden = !rest.length && next == null;
     U.html(card.more, `<span class="lb-more__open">展开${restCount ? `（还有 ${restCount} 个）` : ''}</span><span class="lb-more__shut">收起</span> <span class="more__chev">›</span>`);
-    if (card.next) { card.next.hidden = next == null; if (key === 'archived') U.html(card.next, '继续读 ›'); }
+    if (archived) {
+      card.next.hidden = next == null;
+      const cursor = String(next ?? '');
+      if (card.next.dataset.cursor !== cursor) {
+        card.next.dataset.cursor = cursor;
+        U.html(card.next, '继续读 ›');
+      }
+    }
   }
   function nextArchived(col) {
     if (!col || col.q === 'warming') return null;
@@ -819,21 +829,29 @@
         U.anchor(() => drawBoard(boardOf()));
         return;
       }
-      U.waitBusy(button, false, '');
-      U.html(button, r.warming ? '继续读 ›' : U.fieldHtml(r.text || U.collectionText(), { name: '继续读', place: 'button', kind: viewer }), false);
+      U.waitBusy(button, false, r.warming ? '继续读 ›' : '这一批没读到，再试一次 ›');
     } finally { button.disabled = false; if (U.isBusy(button)) U.waitBusy(button, false, '继续读 ›'); }
   }
+  function clearBoards() {
+    for (const list of document.querySelectorAll('.chat-board ul.rows')) list.replaceChildren();
+    for (const head of document.querySelectorAll('.chat-board :is(.lb-card__sub, .lb-card__title)')) U.html(head, '', false);
+  }
   function renderRecent() {
-    if (!boardOf()) {
-      fillColumn(doneCard, 'archived', null, {});
-      recentBoard.layout(true);
+    if (boardOf()) return;
+    const list = currentList(homeChats);
+    if (!list || list.q === 'warming' || activeListState?.publicPaused) {
+      for (const key of Object.keys(COLUMN)) if (key !== 'running' && board.get(key)) board.get(key).el.hidden = true;
+      fillColumn(runningCard, 'working', null, {});
+      fillColumn(waitingCard, 'waiting', null, {});
     }
+    fillColumn(stoppedColumn(), 'stopped', null, {});
+    fillColumn(doneCard, 'archived', null, {});
+    layoutBoards();
   }
   function missing(text, temporary = false) {
     U.html($('head'), U.head('AI 对话', { lamp: false }));
-    heading({ note: phrases([U.fieldHtml(text, { name: 'AI 对话', place: 'body', kind: viewer }), archiveHeading()], 'chat-head-phrases') });
+    heading({ note: U.fieldHtml(text, { name: 'AI 对话', place: 'body', kind: viewer }) });
     if (temporary) { $('head').querySelector('.lamp')?.setAttribute('data-tone', 'off'); L.tone($('hero'), 'off', 'off'); }
-    if (!activeChats) U.list($('active-list'), U.offline?.() ? [] : wait(text));
   }
   let first = true, activityMinute = null, homeOffline = false;
   // 这页不列后台的对话（本人定的）；后台自动任务这会儿在跑的，顶上另起一行“后台另有 N 个在跑 ›”，点了到自动任务页。
@@ -857,10 +875,10 @@
     bar?.set(s);
   };
   renderStats(null, U.waitWord); missing(U.waitWord); renderRecent();
-  window.LiveHeader.watch(null, { phase(s) { if (!listWithdrawal && !homeChats && !activeChats) { heroRead.set(s); activeRead.set(s); } }, data(d, meta) {
+  window.LiveHeader.watch(null, { data(d, meta) {
     readViewer(meta); const draw = () => {
       homeChats = d?.chats || null; headerVisitorAt = meta.visitorAt; homeSources = { data: homeChats, viewer }; drawSources(); homeAt = meta.at;
-      if (!homeChats && !activeChats && !boardOf() && d?.q !== 'warming' && d != null) { missing(listGap(activeListState || meta, activeListState?.data || d)); heroRead.done(false); activeRead.done(false); }
+      if (!homeChats && !activeChats && !boardOf() && d?.q !== 'warming' && d != null) missing(listGap(activeListState || meta, activeListState?.data || d));
       render(homeChats, meta.at); renderRecent();
     };
     if (first) draw(); else U.anchor(draw); if (d?.chats) first = false; L.lightUp([$('hero'), $('active'), $('recent'), $('notices')]);
@@ -889,7 +907,7 @@
     if (s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked) { homeFull = null; lastHours.clear(); }
     if (s.meta?.viewer?.kind === viewer) statLinks();
   } });
-  window.Live.watch('chats', null, { phase(s) { if (!listWithdrawal && !boardOf() && !activeChats && !homeChats?.active) activeRead.set(s); }, data(d, meta) {
+  window.Live.watch('chats', null, { data(d, meta) {
     activeListState = meta;
     readViewer(meta);
     if (d && d.q !== 'warming') activeIdleSeconds = idleSeconds(d);
@@ -909,43 +927,41 @@
       listWithdrawal = message;
       activeChats = baseBoard = null; archivedPages.clear();
       activeIdleSeconds = null;
-      pinRows = []; quotaReadings.clear(); lastStats = null;
+      pinRows = []; quotaReadings.clear();
       clearPins();
-      for (const host of [waitingBoard.el, board.el, stoppedCard?.el, doneCard.el].filter(Boolean)) {
-        host.querySelectorAll('ul.rows').forEach(ul => U.list(ul, [], { animate: false }));
-        // 栏头和件数由同一次 U.html 管；清栏也更新标题的整段内容。
-        host.querySelectorAll('.lb-card__sub, .lb-card__title').forEach(el => U.html(el, '', false));
-      }
-      if (stoppedCard) stoppedCard.el.hidden = true;
+      clearBoards();
       document.body.classList.remove('chats-board');
       render(homeChats, homeAt); renderRecent();
     }
-    if (listWithdrawal) { heroRead.set(s); activeRead.set(s); return; }
-    if (s.data && !s.warming && !homeChats && !activeChats && !boardOf()) { missing(listGap(s, s.data)); heroRead.done(false); activeRead.done(false); }
+    if (listWithdrawal) { renderRecent(); return; }
     if (!s.data && (s.offline || s.meta?.status >= 400 || ['none', 'gone'].includes(s.phase))) drawPins(null, null, loadingPhase(s));
     else if (!$('chat-pins').hidden && s.offline !== pinsOffline) drawPins(baseBoard, s.data, loadingPhase(s));
     pinsOffline = s.offline;
     sourceNote($('active'), s);
-    if (!archivedOf()) renderRecent();
+    if (!boardOf()) {
+      if (!currentList(homeChats)) missing(s.data && !s.warming ? listGap(s, s.data) : s.say || s.text || U.waitWord);
+      renderRecent();
+    }
   } });
   window.Live.watch('chats', { window: '72h' }, { data(d, meta) {
     readViewer(meta);
     const before = idleLimitSeconds();
     recentSources = { data: d, viewer }; statsVisitorAt = meta.visitorAt; drawSources();
     if (idleLimitSeconds() !== before && (homeChats || activeChats || boardOf())) U.anchor(() => render(homeChats, activeAt ?? homeAt));
-    if (d?.q === 'warming') renderStats({ q: 'warming' }); else if (d) renderStats(d.stats);
+    if (d?.q === 'warming') renderStats({ q: 'warming' });
+    else if (d?.stats) renderStats(d.stats);
+    else if (d) renderStats(null, U.fieldText(d.gap, viewer) || '没读到对话统计');
     L.lightUp([$('recent')]);
   }, link(s) {
     const previous = recentState; recentState = s;
     if (s.publicPaused) { lastStats = null; renderStats(null, s.say || '公开实况已暂停'); return; }
-    if (withdrawal(s, '对话统计')) {
-      renderStats(null, U.againWord); return;
-    }
+    const withdrawn = withdrawal(s, '对话统计');
+    if (withdrawn) { lastStats = null; renderStats(null, withdrawn); return; }
     const offlineChanged = !!previous?.offline !== !!s.offline;
     if (offlineChanged && s.data?.stats) renderStats(s.data.stats);
-    if (!s.offline && !loadingPhase(s) && [404, 503].includes(s.meta?.status) && !s.data) { if (!listWithdrawal && !boardOf() && !activeChats && (!homeChats || homeChats.q === 'unknown')) { missing(U.againWord, true); heroRead.done(); activeRead.done(); } renderStats(null, '对话统计' + U.againWord); }
+    if (!s.offline && !s.data && s.meta?.status >= 400) renderStats(lastStats, U.againWord);
     if (s.offline) { if (!s.data?.stats) renderStats(lastStats); if (homeChats || activeChats || boardOf()) render(homeChats, homeAt); else missing(U.collectionText()); renderRecent(); }
-    if (!s.data && !loadingPhase(s) && !s.offline && s.phase === 'none' && ![404, 503].includes(s.meta?.status)) renderStats(null, '对话统计' + U.againWord);
+    if (!s.data && !s.offline && s.phase === 'none' && s.meta?.status < 400) renderStats(null, U.againWord);
   } });
   $('recent-next').addEventListener('click', readArchived);
   U.draw10?.mountOfficialNotice();
