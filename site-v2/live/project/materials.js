@@ -106,7 +106,7 @@
     const names = rows?.slice(0, 5).map((row, index, list) => `<span class="mat-source">${U.fieldHtml(row.label, { kind: viewer, tag: !U.visitorLabel(row, ['$', 'label'], '来源名称', viewer) })}${U.visitorLabel(row, ['$', 'label'], '来源名称', viewer)}${index < list.length - 1 ? '、' : ''}</span>`).join('');
     const today = dayOf(info?.newest) === date.format(new Date());
     const content = ready ? `${large(today ? '今天' : '', `${n(done)}/${n(vs.total)}`, '处走完')}${dots}
-      <p class="mat-legend">${dot(true)}走完 ${dot(false)}<span>没走完（先用上次完整清单）</span></p>
+      <p class="mat-legend">${dot(true)}走完 ${dot(false)}<span>没走完（这一轮只更新了走到的那部分）</span></p>
       ${vs.partial ? `<p class="mat-names">没走完的 ${count(vs.partial, '处')}：${names || window.ProjectAdditions.readingHtml(rowsStatus)}</p>` : ''}
       <p class="mat-small"><span class="mat-phrases">${phrases([
         `完整清单 最旧 ${stamp(info?.oldest) || missingText()}`,
@@ -141,7 +141,7 @@
     const stale = U.isStale(metric ?? previous) || newest && newest.slice(0, 7) < expected;
     const fields = [['完成', 'completed_sources'], ['尝试', 'attempted_sources'], ['太大没数完', 'capped_sources'], ['读错', 'root_errors']];
     const steps = page.slice().reverse().map((item, i) => `<button type="button" data-mat-point="${page.length - 1 - i}" aria-label="${stamp(item.at)}" aria-pressed="${entry === item}"></button>`).join('');
-    const content = entry ? `${large(totals?.lower_bound ? '至少' : '', n(totals?.value), '个')}<p>这些地方现在至少有多少文件</p>
+    const content = entry ? `${large(totals?.lower_bound ? '至少' : '', n(totals?.value), '个')}<p>这些地方盘点到的文件数${totals?.lower_bound ? "（至少）" : ""}</p>
       <p class="mat-inv-sub">其中没精确记住、还能按名字发现的<br><b>${other?.lower_bound ? '至少 ' : ''}${count(other?.value, '个')}</b></p>
       <dl class="mat-tallies">${fields.map(([label, key]) => `<div><dt>${label}</dt><dd>${n(entry[key])}</dd></div>`).join('')}</dl>
       <div class="mat-time"><div class="mat-points">${steps}</div><div><b>${stamp(entry.at, true)}</b>

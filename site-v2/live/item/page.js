@@ -77,7 +77,8 @@
       : d.closed ? CLOSED[d.closed.kind] || '已了结'
       : confirmed || (d.verifying ? '待 AI 核实' : Date.parse(d.snoozed_until) > Date.now() ? '晚点再提醒' : KIND[d.kind]);
     const kindLabel = !issue && label ? addressed(label, viewer) : label;
-    $('questions').querySelector('.rec-part').textContent = addressed('要你选的', viewer);
+    const questionHeading = !issue && d.closed ? '当时让你选的' : '要你选的';
+    $('questions').querySelector('.rec-part').textContent = addressed(questionHeading, viewer);
     const status = U.status({ ...d, level: issue ? d.header_level ?? d.level : d.header_level });
     const original = U.fieldText(issue ? d.text || d : U.itemTitleField(d), viewer);
     const shortTitle = issue && !privateItem && U.fieldText(d.plain_title, viewer).trim();
