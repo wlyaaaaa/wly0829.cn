@@ -19,6 +19,7 @@
   const GLOW = 800;          // 光漫出的毫秒
   const PALETTE = ['green', 'lilac', 'blue'];
   const GLOW_STRENGTH = .5;
+  const COLOR_STRENGTH = { green: '1.48', lilac: '1', blue: '1.60' };
   const weight = color => color === 'green' ? 1.5 : 1;
 
   // 每种颜色两团光。w、h：大小，按卡宽、参考高的比例；cx、cy：中心，按“画在右边”写（画在左边时左右对调，没画用 bare）；
@@ -34,7 +35,7 @@
 
   };
 
-  // 各色统一形状、浓淡和飘法，状态不参与背景的选择。
+  // 各色沿用相同的形状、飘法和呼吸节奏，状态不参与背景的选择。
   for (const color of PALETTE) LOOK[color] = LOOK.green;
 
   // 全站曲线（motion.css）：出现 --mo-out
@@ -78,8 +79,8 @@
       blob.dataset.colors = first === second ? first : `${first}+${second}`;
       blob.style.setProperty('--glow-a', `var(--glow-${first})`);
       blob.style.setProperty('--glow-b', `var(--glow-${second})`);
-      blob.style.setProperty('--glow-alpha-a', first === 'green' ? '.82' : '1');
-      blob.style.setProperty('--glow-alpha-b', second === 'green' ? '.82' : '1');
+      blob.style.setProperty('--glow-alpha-a', COLOR_STRENGTH[first]);
+      blob.style.setProperty('--glow-alpha-b', COLOR_STRENGTH[second]);
     }
     return set;
   }
