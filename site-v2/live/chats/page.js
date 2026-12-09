@@ -177,38 +177,42 @@
     const text = phrases([...extra, ...reasonParts(c, extra.length > 0)]);
     return text ? `<p class="row__sub chat-reason">${text}</p>` : '';
   }
-  function chatTitle(c, keepArrow = false) {
+  function chatTitle(c, keepArrow = false, compact = false) {
     const name = field(c.title, c), marked = name.hidden || viewer === 'public' && name.visibility === 'owner' || name.rewrite === 'pending' && !name.text;
     const displayName = typeof name.text === 'string' ? { ...name, value: plain(name.text), text: plain(name.text) } : name;
     const titleHtml = contentLocked(c, viewer) ? '仅本人可见' : U.fieldHtml(name.text || marked ? displayName : '无标题', { name: '对话', place: 'title', kind: viewer });
     const href = c.detail ? detailHref(c.id) : '';
     const arrow = '<span class="more__chev" aria-hidden="true">›</span>';
     // 等待栏较窄，末字（也可能是转义后的字符）和箭头一起换行。
+    const titleText = compact ? `<span class="chat-name" title="${titleHtml}">${titleHtml}</span>` : titleHtml;
     const linkedTitle = keepArrow && titleHtml.trim()
       ? titleHtml.replace(/(?:&[\w#]+;|\S\p{M}*)\s*$/u, tail => `<span class="live-unit">${tail} ${arrow}</span>`)
-      : `${titleHtml} ${arrow}`;
+      : `${titleText} ${arrow}`;
     const privateTitle = U.visitorPrivateText(titleHtml, viewer, '这场对话的标题');
     const title = privateTitle ? privateTitle + (href ? ` <a class="row__title" href="${href}" aria-label="看对话详情">${arrow}</a>` : '')
       : href ? `<a class="row__title" href="${href}">${linkedTitle}</a>`
-      : titleHtml ? `<span class="row__title">${titleHtml}</span>` : '';
+      : titleHtml ? `<span class="row__title">${titleText}</span>` : '';
     return { name, marked, title, href, privateTitle };
   }
   function chat(c, at, completed = false, column = '', scope = column || (completed ? 'recent' : 'active')) {
     if (c.private_count) return { key: c.key || c.id, cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.privateSummary(c.private_count, { unit: '场对话' })}</p>` };
     if (c.q === 'warming') return { key: c.id, cls: 'row row--flat', html: '<div class="row__text"><p class="row__sub">正在准备</p></div>' };
     const locked = contentLocked(c, viewer), [startedAt, startLabel] = locked ? U.chatStart(c) : [];
+    const compactStart = completed && column && startedAt;
+    const startNote = compactStart && esc(startLabel === '对话开始'
+      ? `这场对话于 ${stamp(startedAt)} 开始` : `${startLabel} ${stamp(startedAt)}`);
     const e = c.estimate, actual = Object.hasOwn(c, 'worked_seconds') ? c.worked_seconds : Number.isFinite(e?.worked_min) ? Math.round(e.worked_min * 60) : null;
     // M915 四栏里（column 有值）：行首已经写了排序用的时刻和状态标签，停下、做完的行不再另写“已停止 · 11-25 14:57:03”
     const clock = Number.isFinite(Date.parse(c.at)) && !(column && (completed || /没动静/.test(rowState(c, viewer)))) && (completed ? `${c.state === 'ended_unknown' ? '最后活动 ' : ''}${U.date(c.at)} ${clockWithSeconds.format(new Date(c.at))}` : c.state === 'running' ? U.chatActivity(c, at) : `最后活动 ${stamp(c.at)}`);
     const stillWorking = !column && c.state === 'done' && workingHelpers(c);
     const activity = [stillWorking ? '对话已结束' : !column && completed && !U.chatFields.quota(c, viewer) && stateText(c), stillWorking && `后台帮手另在处理（${stillWorking} 个）`, clock].filter(Boolean).join(' · ');
     const timing = [Number.isFinite(c.elapsed_seconds) && `历时 ${duration(c.elapsed_seconds)}`, Number.isFinite(actual) && `实际工时 ${duration(actual)}`,
-      e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, Math.round(e?.over_min) > 0 && `超 ${Math.round(e.over_min)} 分钟`, startedAt && `${startLabel} ${stamp(startedAt)}`, activity].filter(Boolean).join(' · ');
+      e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, Math.round(e?.over_min) > 0 && `超 ${Math.round(e.over_min)} 分钟`, startedAt && !compactStart && `${startLabel} ${stamp(startedAt)}`, activity].filter(Boolean).join(' · ');
     // 这一行不在一段中间折（R14-05 同类：“2 小时前在动”的“2”和“小时”也会拆开）：“·”隔开的每一段整段排，放不下时整段挪到下一行，只在“·”处折，
     // 折开的地方行首、行尾都不留点（M1578）；在干、等你那格和停下、做完那行同一份；实况首页同一个办法
     const timingParts = timing ? timing.split(' · ').map(part => esc(part).replace(/^历时 (.+)$/, '历时 <span class="chat-green">$1</span>')) : [];
     const timingHtml = timingParts.length > 1 ? phrases(timingParts) : timingParts[0] ? `<span class="live-unit">${timingParts[0]}</span>` : '';
-    const { name, marked, title, href, privateTitle } = chatTitle(c, column === 'waiting');
+    const { name, marked, title, href, privateTitle } = chatTitle(c, column === 'waiting', completed);
     // “访客看不到”小签只挂在标题那一行（同实况首页的事项、单场对话页），模型那一行不再重复挂一个（M692）
     const titleMark = privateTitle || locked || U.visitorHiddenMark(c, '这场对话', viewer) ? '' : (marked ? chatCell(name, '对话名', c) : viewer === 'owner' && name.visibility === 'owner' ? '' : U.visibilityNote(name, viewer, '对话名'));
     const waitLabel = !column && c.state === 'waiting' && stateText(c);
@@ -273,10 +277,10 @@
     const folds = latest + thought + (locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || '');
     const when = column ? whenCell(c) : lamp(c), acts = `<div class="row__acts">${rowActions}${detailAction}</div>`;
     const main = `<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${completed ? steps : ''}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p>`;
-    const rest = completed && [modelLine, titleMark].filter(Boolean).map(value => `<p class="row__sub">${value}</p>`).join('');
+    const rest = completed && (modelLine || titleMark) ? `<p class="row__sub chat-who__meta">${modelLine}${titleMark ? `<span class="chat-who__mark">${titleMark}</span>` : ''}</p>` : '';
     // 停下的、已归档的每场对齐成几列：时刻｜名字、型号｜历时、原因｜几个“点开看”｜按钮
     const html = completed
-      ? `${when}<div class="chat-who">${main}${rest}</div><div class="chat-span">${timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${column ? statusReason(c) : ''}${meta}</div><div class="chat-folds">${lockLine}${folds}${helperHtml}</div>${acts}`
+      ? `${when}<div class="chat-who">${main}${rest}</div><div class="chat-span">${timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : ''}${column ? statusReason(c, startNote ? [startNote] : []) : ''}${meta}</div><div class="chat-folds">${lockLine}${folds}${helperHtml}</div>${acts}`
       : `${when}${main}${acts}<div class="row__text">${context}${lockLine}${meta}${steps}${folds}${helperHtml}</div>`;
     return { key: c.id, cls: `row row--chat lb-item${column ? ' row--board' : ''}${completed ? ' row--rest' : ''}${attention(c) ? ' is-attention' : ''}${completed && params.get('source') === c.source ? ` source-${c.source}` : ''}`, html };
   }
@@ -304,9 +308,11 @@
       const isPrivate = value => viewer === 'public' && (value?.hidden === true || value?.hidden_block || value?.visibility === 'owner' || value?.public === 'owner');
       const withheld = isPrivate(home?.agents) || isPrivate(activity) || isPrivate(period) || parts.some(isPrivate) || viewer === 'public' && state?.meta.status === 403;
       const missing = parts.findIndex(p => !Number.isFinite(p?.actual_minutes) && !(p?.missing_timing === 0 && p?.in_progress === 0));
+      // 后台按有时间缺口的工作记录计数，一场对话可以有多条。
+      const gaps = parts.map((p, i) => p?.missing_timing > 0 && `${p.missing_timing} 条${i === 0 ? '对话' : '帮手'}记录`).filter(Boolean);
       const at = period?.as_of ?? activity?.as_of;
       const current = !withheld && (mins.length || missing === -1) ? {
-        minutes: mins.reduce((a, b) => a + b, 0), missing, partial: missing >= 0 || parts.some(p => p?.missing_timing > 0), at,
+        minutes: mins.reduce((a, b) => a + b, 0), missing, partial: missing >= 0 || gaps.length > 0, gaps, at,
       } : null;
       if (withheld || state?.publicPaused || state?.meta.withdrawn || state?.meta.publicationRevoked) lastHours.delete(key);
       else if (current && dayClock(at)) lastHours.set(key, current);
@@ -314,10 +320,11 @@
       const asOf = Date.parse(fullVisitorAt || (boardOf()?.as_of ?? home?.at)), old = dayClock(value?.at);
       const cutoff = old && (!current || state?.warming || state?.meta.failingSince || U.offline?.() || asOf - Date.parse(value.at) > 120000) ? `<small>（${esc(old)} 的数）</small>` : '';
       const short = value?.missing >= 0 ? `<small>（${value.missing === 0 ? '对话' : '帮手'}工时没读到）</small>` : '';
+      const timingGap = value?.gaps.length ? `<small>（有 ${esc(value.gaps.join('、'))}没记到工时）</small>` : '';
       const missingHours = state?.publicPaused ? '' : U.offline?.() ? '对话和帮手工时没存下来'
         : !home && (!state || loadingPhase(state)) ? U.waitWord : U.againWord;
       const runs = home?.automation?.results_today?.finished_runs;
-      const links = [value ? `<a class="chat-stat-link" href="${esc(route(`/live/agents/?hours=${key}#hours`))}">干了 ${value.partial ? '至少 ' : ''}<strong>${hoursText(value.minutes)}</strong><small>小时</small>${short}${cutoff} ›</a>` : withheld ? U.visitorPrivateTag('对话和帮手工时仅本人可见', viewer) : U.waitCell(missingHours, '工时', true),
+      const links = [value ? `<a class="chat-stat-link" href="${esc(route(`/live/agents/?hours=${key}#hours`))}">干了 ${value.partial ? '至少 ' : ''}<strong>${hoursText(value.minutes)}</strong><small>小时</small>${timingGap}${short}${cutoff} ›</a>` : withheld ? U.visitorPrivateTag('对话和帮手工时仅本人可见', viewer) : U.waitCell(missingHours, '工时', true),
         key === 'today' && Number.isInteger(runs) && runs >= 0 && `<a class="chat-stat-link" href="${esc(route('/live/automation/?date=today'))}">自动任务另跑了 <strong>${runs}</strong><small>轮</small> ›</a>`].filter(Boolean);
       if (!host.firstChild) delete host._html;
       U.html(host, links.map(link => `<span class="chat-stat-piece">${link}</span>`).join(' '), false);
