@@ -975,22 +975,15 @@
       pager.className = 'pj-artifact-pages';
       pager.setAttribute('aria-label', '产物分页');
       b.page.after(pager);
-      pager.onclick = async e => {
+      pager.onclick = e => {
         const button = e.target.closest('[data-artifact-step]');
-        if (!button || b.artifactLoading) return;
-        const index = b.artifactPage + Number(button.dataset.artifactStep), epoch = audience, range = artifactRange;
-        b.artifactLoading = true;
-        try {
-          if (index * size >= b.artifactCount && b.artifactNext) await loadArtifacts(b);
-          if (epoch === audience && range === artifactRange && index >= 0 && index * size < b.artifactCount) {
-            b.artifactPage = index;
-            renderBoard(false);
-          }
-        } finally { b.artifactLoading = false; }
+        if (!button || button.disabled) return;
+        b.artifactPage += Number(button.dataset.artifactStep);
+        renderBoard(false);
       };
     }
-    const count = Math.max(1, Math.ceil(items.length / size) + Number(b.artifactNext));
-    const index = b.artifactPage = Math.min(b.artifactPage || 0, Math.max(0, Math.ceil(items.length / size) - 1));
+    const count = Math.max(1, Math.ceil(items.length / size));
+    const index = b.artifactPage = Math.min(b.artifactPage || 0, count - 1);
     b.artifactPager.hidden = !items.length;
     U.html(b.artifactPager, `<button type="button" class="more" data-artifact-step="-1"${index === 0 ? ' disabled' : ''}>‹ 上一页</button>
       <span aria-live="polite">${index + 1} / ${count}</span>
@@ -1012,8 +1005,9 @@
   function acceptArtifactSample(data, meta, recover = true) {
     if (!sameViewer(meta) || !Array.isArray(data?.items) || artifactSample?.meta.at === meta.at) return;
     artifactSample = { data, meta };
+    const loading = prefetchArtifacts(artifactSample, recover);
     if (!arts || !data.next) showArtifacts(data);
-    return prefetchArtifacts(artifactSample, recover);
+    return loading;
   }
   function prefetchArtifacts(sample = artifactSample, recover = true) {
     if (!sample?.data.next) return;
@@ -1035,7 +1029,10 @@
         const latest = await window.Live.get(resource, { refresh: '1' }, undefined, true);
         if (current() && latest?.meta?.at) return acceptArtifactSample(latest.data, latest.meta, false);
       }
-    }).finally(() => { sample.loading = null; });
+    }).finally(() => {
+      sample.loading = null;
+      if (current() && arts?.next && !first && !artifactVersion && custom?.artifactPageSize) renderBoard(false);
+    });
   }
   async function loadArtifacts(b) {
     if (!arts?.next) return;
@@ -1400,11 +1397,13 @@
         const start = artifactStart();
         const loadedItems = (arts?.items || []).filter(it => artifactVersion ? versionHit(it) : artifactAt(it) >= start);
         if (!artifactVersion) loadedItems.sort((a, b) => artifactAt(b) - artifactAt(a));
-        b.artifactCount = loadedItems.length;
         const reportedTotal = artifactRange === 'all' ? arts?.total : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'];
-        b.artifactNext = !!arts?.next && (!Number.isFinite(reportedTotal) || loadedItems.length < reportedTotal);
-        b.hasNext = !artifactVersion && (!pageSize || !loadedItems.length) && b.artifactNext;
-        const items = pageSize ? artifactPage(b, loadedItems, pageSize) : loadedItems;
+        // 后一批也可能有更近的成品。取齐才能定下每页卡片的位置。
+        const pagingPending = pageSize && !!arts?.next;
+        const pagingLoading = pagingPending && !!artifactSample?.loading;
+        b.hasNext = !artifactVersion && (pageSize ? pagingPending && !pagingLoading
+          : !!arts?.next && (!Number.isFinite(reportedTotal) || loadedItems.length < reportedTotal));
+        const items = pageSize ? artifactPage(b, pagingPending ? [] : loadedItems, pageSize) : loadedItems;
         const versionMore = !!artifactVersion && !items.length && !!arts?.next && !b.versionFailed;
         const sharedAt = items.length > 1 && items[0].at && items.every(it => it.at === items[0].at && it.at_precision === items[0].at_precision);
         const cutoff = artifactCutoff();
@@ -1412,7 +1411,8 @@
         const beyondCutoff = !loadedItems.length && cutoffTime < start;
         const artStatus = !artsState && proj.artifacts ? U.waitWord : missingText(artsState);
         const recentEmpty = beyondCutoff ? missing(U.fieldText(arts?.gap, projectViewer), artsState) : '这段时间没有新成品';
-        const empty = arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? artStatus : versionMore ? U.waitWord
+        const empty = pagingPending ? pagingLoading ? U.waitWord : retryStatus(artsState?.nextAt)
+          : arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? artStatus : versionMore ? U.waitWord
           : artifactVersion ? b.versionFailed || '这版没有改动记录' : artifactRange === 'all' ? '还没有产物' : recentEmpty;
         const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : empty && readingHtml(empty, v => U.fieldHtml(metricText(v)));
         const label = artifactVersion ? `${artifactVersion} 规则改动` : (custom?.artifactLabel ?? (typeof custom?.artifactTitle === 'string' ? custom.artifactTitle : '成品'));
@@ -1421,7 +1421,7 @@
         const rangeLabel = artifactRange === 'all' ? '' : historyRanges.find(([range]) => range === artifactRange)[1];
         const note = artifactVersion ? arts?.text : custom?.artifactTitles ? [Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`, cutoff && `数据截至 ${dayStamp(cutoff)}`, custom?.artifactNote || arts?.text].filter(Boolean).join(' · ') : '';
         if (pageSize) b.preview = pageSize;
-        fill(b, { label, about: sharedAt ? (custom?.artifactTitles ? stamp : historyStamp)(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, emptyHtml, headOnly: b.hasNext && !loadedItems.length && !beyondCutoff }, animate);
+        fill(b, { label, about: sharedAt ? (custom?.artifactTitles ? stamp : historyStamp)(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, emptyHtml, headOnly: !pagingPending && b.hasNext && !loadedItems.length && !beyondCutoff }, animate);
         if (!artifactVersion && !custom?.artifactCompactRow && !custom?.artifactTitles) {
           const summary = [Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`,
             cutoff && `<span class="pj-nb">数据截至 ${esc(historyStamp(cutoff, arts?.checked_at ? undefined : arts?.at_precision))}</span>`, arts?.text && esc(metricText(arts.text))].filter(Boolean).join(' · ');
