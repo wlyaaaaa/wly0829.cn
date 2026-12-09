@@ -359,7 +359,7 @@
         return `<td><details id="${key}"><summary>${title}</summary><pre>${esc(plain(s.text))}</pre></details></td>`;
       }
       const date = row?.last_at && stampText({ at: row.last_at });
-      return `<td>${date ? `这版规则还没样本 · 上次 ${date}` : '还没有'}</td>`;
+      return `<td>${date ? `这版规则下还没记到一次 · 上次 ${date}` : '还没有'}</td>`;
     };
     const rows = Object.entries(PHASES).map(([id, name]) =>
       `<tr><th scope="row">${name}</th>${cell(id, 'root')}${cell(id, 'child')}</tr>`).join('');

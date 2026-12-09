@@ -115,15 +115,17 @@
     const rows = source.map(p => {
       const total = Number.isFinite(p.upload) && Number.isFinite(p.download) ? p.upload + p.download : null;
       const original = U.fieldText(p.detail?.process_name ?? p.name, viewer).trim();
+      const unassigned = '分不清是哪个程序';
       const display = typeof p.display_label === 'string' ? p.display_label.trim() : '';
-      const name = p.id === 'unknown' || original === '未归到程序' ? '未归到程序' : display || original;
+      const name = p.id === 'unknown' || original === '未归到程序' ? unassigned : display || original;
+      const process = original === '未归到程序' ? unassigned : original;
       const upload = measuredBytes(p.upload, partial(p, 'upload'), p.gap);
       const download = measuredBytes(p.download, partial(p, 'download'), p.gap);
       const text = measuredBytes(total, partial(p, 'upload') || partial(p, 'download'), p.gap);
       const proxyClaude = separate && [name, original].some(label => /^Claude(?:\.exe)?$/i.test(label));
       const note = [proxyClaude && '按代理计数', sp(p.gap)].filter(Boolean).join(' · ');
       const sub = tightText([`上传 ${upload}`, `下载 ${download}`, note].filter(Boolean).join(' · '));
-      return { key: p.id, name, original, total, value: total == null ? null : total / 2 ** 30, text, sub, upload, download, note };
+      return { key: p.id, name, original: process, total, value: total == null ? null : total / 2 ** 30, text, sub, upload, download, note };
     });
     // Claude 单独实测的那笔和别的程序一样排进列表；不加进代理总数，行上一句话说清，计量时段放在明细的说明里
     if (separate) {

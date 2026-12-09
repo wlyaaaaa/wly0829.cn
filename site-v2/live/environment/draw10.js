@@ -31,7 +31,7 @@
   const visible = (d, viewer) => d.items.filter(r => r.visibility !== 'owner' || viewer === 'owner');
   // 每周件数（本人 12-04 ENVCHANGES1204 选 B：左边一列变化，右边一周一根小柱）。后台只在第一页给，字段名只在这里写：
   // [{ from: 'YYYY-MM-DD', to: 'YYYY-MM-DD', count: 整数或 null }]，北京时间周一到周日、旧到新，头尾两周可能不满 7 天；
-  // 整周早于记录起点的是 null（画斜纹“没记录”），0 是那周真没变。周数不固定（13 或 14），没有这个字段就不画图、列表铺满整宽。
+  // 整周早于记录起点的是 null（画斜纹“没记录”），0 是有过观察的那周未列出变化，确认无装卸还要查整段覆盖。周数不固定（13 或 14），没有这个字段就不画图、列表铺满整宽。
   const WEEKLY = 'weekly';
   const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
   function weeks(d) {
@@ -53,6 +53,14 @@
     // 标数的柱：最高那根（并列取最近的）和最新这周
     const peak = max > 0 ? list.findLastIndex(w => w.count === max) : -1;
     const startDay = Number.isFinite(Date.parse(d?.coverage?.from)) ? dayKey(d.coverage.from) : '';
+    const lastDay = Number.isFinite(Date.parse(d?.coverage?.to)) ? dayKey(d.coverage.to) : '';
+    const coverageKnown = startDay && lastDay && Array.isArray(d.missing_dates);
+    const changeText = w => {
+      if (w.count === null) return '没采到软件变动';
+      if (w.count !== 0 || !coverageKnown) return `${w.count} 样`;
+      const fullyObserved = startDay <= w.from && w.to <= lastDay && !d.missing_dates.some(day => w.from <= day && day <= w.to);
+      return fullyObserved ? '没装卸软件' : '没采到软件变动';
+    };
     // 连着的 null 并成一段斜纹
     const holes = list.reduce((out, w, i) => {
       if (w.count !== null) return out;
@@ -61,11 +69,11 @@
       return out;
     }, []).map(([a, b]) => {
       const len = b - a + 1, beforeStart = startDay && list[b].to < startDay;
-      const text = len >= 4 && beforeStart ? `${md(startDay)} 前没记录` : len >= 2 ? '没记录' : '';
+      const text = len >= 4 && beforeStart ? `${md(startDay)} 前没采到软件变动` : len >= 2 ? '没采到软件变动' : '';
       return `<span class="env-weekly__hole" style="grid-column:${a + 1} / ${b + 2}">${text ? `<span>${text}</span>` : ''}</span>`;
     });
     const cols = list.map((w, i) => {
-      const tip = `${range(w)} · ${w.count === null ? '没记录' : `${w.count} 样`}`;
+      const tip = `${range(w)} · ${changeText(w)}`;
       if (w.count === null) return `<span class="env-weekly__col" style="grid-column:${i + 1}" title="${U.esc(tip)}"></span>`;
       const now = i === end, label = (i === peak || now) && (w.count > 0 || now) ? `<b>${w.count}</b>` : '';
       const bar = w.count > 0 ? `<i style="--h:${(w.count / max * 100).toFixed(2)}"></i>` : '<i class="is-zero"></i>';
@@ -80,7 +88,7 @@
       if (i !== end && (ticks.length && i - ticks.at(-1)[0] < 3 || end - i < 2)) return;
       ticks.push([i, text]);
     });
-    const said = list.filter(w => w.count !== null).map(w => `${range(w)} ${w.count} 样`).join('，');
+    const said = list.filter(w => w.count !== null).map(w => `${range(w)} ${changeText(w)}`).join('，');
     const hidden = holes.length ? `；${list.filter(w => w.count === null).length} 周没记录` : '';
     return `<figure class="env-weekly" style="--weekly-tracks:${tracks}"><figcaption>近 ${span(d)} 天每周换了几样</figcaption>` +
       `<div class="env-weekly__plot" role="img" aria-label="${U.esc(said + hidden)}">${holes.join('')}${cols.join('')}</div>` +
@@ -113,7 +121,10 @@
     const more = left > 0 || fetch ? `<button type="button" class="more" data-change-more${fetch ? ' data-needs-pc' : ''}${paging ? ' disabled' : ''}>${label}</button>` : '';
     const cover = coverage(d);
     // 起点之前没记录造成的“快照缺口”已由上一句说清；起点之后真缺了日子才照后台原话说
-    const gap = d.gap && !(d.q === 'partial' && cover.late && !cover.inner) ? d.gap : '';
+    const gap = d.gap && !(d.q === 'partial' && cover.late && !cover.inner)
+      ? d.gap === '所选日期有日快照缺口，无原始安装或更新日期的变化只能确认发生在前后两次观察之间'
+        ? '所选日期有几天没拍快照，没有原始日期的变化只知道发生在前后两次查看之间' : d.gap
+      : '';
     const note = `<p class="env-note">${U.esc(dateText([cover.late ? cover.note : d.text, d.q === 'stale' && '旧读数', cover.inner, gap].filter(Boolean).join(' · ')))}</p>`;
     const list = chart ? head.join('')
       : `<table class="env-table env-table--changes"><thead><tr><th>日期</th><th>软件</th><th>变化</th><th>位置</th></tr></thead><tbody>${head.join('')}</tbody></table>`;
