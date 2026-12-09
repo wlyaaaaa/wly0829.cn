@@ -18,7 +18,12 @@
     ? (a, b) => Number(hasReading(b)) - Number(hasReading(a)) || (b.usage_seconds ?? -1) - (a.usage_seconds ?? -1)
     : (a, b) => Number(hasReading(b)) - Number(hasReading(a)) || (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0));
   const orderText = d => d?.items?.some(a => a.usage_seconds != null) ? d.usage_from && d.usage_to ? `按近 ${Math.max(1, Math.ceil((Date.parse(d.usage_to) - Date.parse(d.usage_from)) / 86400000))} 天用得多少排` : '按用得多少排' : '按最近更新排';
-  const used = a => a.usage_seconds == null ? '—' : `${isPartial(a, 'usage_seconds') ? '至少 ' : ''}${U.minutes(a.usage_seconds / 60)}`;
+  const used = a => {
+    if (a.usage_seconds == null) return '使用时长没读到';
+    const minutes = U.minutes(a.usage_seconds / 60);
+    if (a.usage_coverage_complete === false) return `${minutes} · 只统计有记录的部分`;
+    return isPartial(a, 'usage_seconds') ? `至少 ${minutes}` : minutes;
+  };
   const categoryName = (a, fallback = blank()) => {
     const category = a.category, id = category && typeof category === 'object' ? category.id || category.key : category;
     if (isPrivate(category) || category?.visibility === 'pending' || category?.value != null) return category;
@@ -55,11 +60,11 @@
     // 后台在这一行标了 visitor_labels（应用名换了说法：name=rewritten）的，名字旁挂签；本人版、访客版都挂“对外换了说法”（M930），“访客看不到”只本人版挂
     const mark = (field && !rowMark ? '' : U.visibilityNote(a, viewer, a.hidden_what || '应用名')) || U.visitorLabel(a, ['$', 'name'], '应用名', viewer);
     const label = hidden && rowMark ? '' : field ? U.fieldHtml(name, { name: '应用名', kind: viewer, tag: !mark }) : U.trustText(U.sp(name ?? blank()), viewer);
-    // 不在装机清单、只在用量记录里出现的（后台标 in_inventory: false）：缺类别和时间时本来就没有这项，写“—”并在名字旁标出来，和表下说明对上（M380）。
+    // 不在装机清单的应用也可能有类别或时间；保留真正读到的值，缺项在对应表格里说清（M380）。
     const outside = a.in_inventory === false;
-    const category = publicCategory(a, viewer, hidden || outside ? '—' : blank());
+    const category = publicCategory(a, viewer, hidden || outside ? '类别没读到' : blank('类别没读到'));
     return `<tr><td>${label ? `<b>${label}</b>` : ''}${mark ? ` <span class="phone-mark">${mark}</span>` : ''}${outside ? ' <span class="phone-mark">不在装机清单</span>' : ''}</td>
-      ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${data?.items?.some(a => a.usage_seconds != null) ? `<td>${esc(used(a))}</td>` : ''}${column('installed_at') ? `<td>${esc(outside || a.installed_at_missing && !a.installed_at ? '—' : stamp(a.installed_at))}</td>` : ''}${column('updated_at') ? `<td>${esc(outside && !a.updated_at ? '—' : stamp(a.updated_at))}</td>` : ''}</tr>`;
+      ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${data?.items?.some(a => a.usage_seconds != null) ? `<td>${esc(used(a))}</td>` : ''}${column('installed_at') ? `<td>${esc(a.installed_at ? stamp(a.installed_at) : '安装时间没读到')}</td>` : ''}${column('updated_at') ? `<td>${esc(a.updated_at ? stamp(a.updated_at) : '最近更新时间没读到')}</td>` : ''}</tr>`;
   }
   // 使用时长没有值时，当前回包不能证明这个应用没打开过。
   function blanks(items, hasUsage) {
@@ -69,9 +74,9 @@
     const outside = marked ?? (data?.total != null && (data?.loaded ?? items.length) > data.total ? (data.loaded ?? items.length) - data.total : 0);
     const noUsage = hasUsage ? items.filter(a => a.usage_seconds == null).length : 0;
     const since = data?.usage_from ? stamp(data.usage_from) : '';
-    const lines = [preset && `装机清单里安装时间是“—”的 ${preset} 个：手机给它们报的是出厂或系统统一写入的默认时间，看不出真正哪天装的。`,
+    const lines = [preset && `装机清单里安装时间写“安装时间没读到”的 ${preset} 个：手机给它们报的是出厂或系统统一写入的默认时间，看不出真正哪天装的。`,
       outside && `标“不在装机清单”的 ${outside} 个（系统应用或应用分身）只在用量记录里出现。装机清单没有这些应用的类别、安装和更新时间。`,
-      noUsage && `使用时长是“—”的 ${noUsage} 个：${since ? `${since} 起，` : ''}用量没采到，不等于没打开过。`].filter(Boolean);
+      noUsage && `写“使用时长没读到”的 ${noUsage} 个：${since ? `${since} 起，` : ''}用量没采到，不等于没打开过。`].filter(Boolean);
     return lines.map(line => `<p class="use-note">${esc(line)}</p>`).join('');
   }
   function render() {
@@ -100,7 +105,7 @@
   $('apps-list').addEventListener('click', e => { if (e.target.closest('[data-app-more]')) { shown += 30; render(); } });
   L.add(hero);
   const headRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(1), name: '全部应用' });
-  const listRead = U.reading($('apps-list'), { ghost: U.ghost.rows(4), slow: false });
+  const listRead = U.reading($('apps-list'), { ghost: U.ghost.rows(4), name: '应用列表', slow: false });
   const bar = U.topbar({ ask: () => `请看手机全部应用${data?.total == null ? '' : `，${isPartial(data, 'total') ? '至少' : '共'} ${data.total} 个`}${search.value.trim() ? `，搜索“${search.value.trim()}”` : ''}，说明现在的情况。` });
   function lightUp() { if (!lit) { lit = true; L.lightUp([hero]); } }
   window.Live.watch('phone/apps', null, {

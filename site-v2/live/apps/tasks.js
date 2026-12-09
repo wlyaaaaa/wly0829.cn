@@ -15,8 +15,8 @@
     return items.map(row => taskRow(row, true, viewer, read));
   }
   function taskRow(row, withResources, viewer, read) {
-    const reading = (key, unit) => Number.isFinite(row[key]) ? C.value(row[key], unit) : !withResources && !Object.hasOwn(row, key) ? '没有记录' : U.offline?.() ? U.offlineCardText() : U.waitMissing(read?.nextAt, row.gap, read?.readFailed);
-    const cpu = reading('cpu', '%');
+    const reading = (key, unit, fallback = '') => Number.isFinite(row[key]) ? C.value(row[key], unit) : !withResources && !Object.hasOwn(row, key) ? '没有记录' : U.offline?.() ? U.offlineCardText() : U.waitMissing(read?.nextAt, row.gap || fallback, read?.readFailed);
+    const cpu = reading('cpu', '%', '这次没读到');
     const processIo = `进程读 / 写 ${reading('read_bytes_per_second', 'B/s')} / ${reading('write_bytes_per_second', 'B/s')}`;
     const network = ['receive_bytes_per_second', 'send_bytes_per_second'].some(key => Object.hasOwn(row, key))
       ? `网络收 / 发 ${reading('receive_bytes_per_second', 'B/s')} / ${reading('send_bytes_per_second', 'B/s')}` : '';

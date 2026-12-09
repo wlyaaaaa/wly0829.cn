@@ -265,7 +265,7 @@
       };
       const rows = [
         ['杀毒实时保护', cell(p.antivirus?.realtime, state)], ['病毒库更新', cell(p.antivirus?.signatures_at, when)], ['上次扫描', cell(p.antivirus?.last_scan_at, when)],
-        ['防火墙', cell(p.firewall?.enabled, state)], ['系统更新装到', cell(p.updates?.installed_at, when)], ['待装更新', cell(p.updates?.pending, (v) => S.text({ ...p.updates, pending: v }, 'pending', (x) => fmt(x, '个')), p.updates, 'pending')],
+        ['防火墙', cell(p.firewall?.enabled, state)], ['系统更新装到', cell(p.updates?.installed_at, when)], [p.updates?.pending > 0 ? '有更新还没装' : '还没装的更新', cell(p.updates?.pending, (v) => S.text({ ...p.updates, pending: v }, 'pending', (x) => fmt(x, '个')), p.updates, 'pending')],
         ['系统盘加密', cell(p.system_disk?.encrypted, (v) => v == null ? missing() : v ? '已加密' : '没加密')],
       ];
       const marker = p.visibility === 'owner' ? '' : U.visibilityNote(p, owner ? 'owner' : 'public');

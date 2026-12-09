@@ -48,7 +48,7 @@
     const text = typeof x.text === 'string' ? x.text.trim() : '';
     if (text && !/^(?:状态未知|未核实)[。.]?$/.test(text)) return text;
     // 一周才查一次，不写几秒后再读（M1841）
-    if (x.status === 'unknown' && x.checked_at) return U.offline() ? U.offlineCardText() : '没查出来';
+    if (x.status === 'unknown' && x.checked_at) return U.offline() ? U.offlineCardText() : '登录这次没查出结果';
     return LOGIN_TEXT[x.status] || '';
   }
   // 最近一次确认到的登录结果（后台 last_confirmed_status、last_confirmed_at）：跟这次检查不是同一次时并排写出来，
