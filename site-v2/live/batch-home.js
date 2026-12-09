@@ -36,8 +36,9 @@
       lane.position = point.position;
       startLanes.set(point.index, lane.dy);
     }
-    const spots = [...new Set(placed)].sort((a, b) => a - b);
-    const reach = position => { const i = spots.indexOf(position);
+    const spotsByLane = new Map(lastInLane.map(({ dy }) => [dy, [...new Set(placed.filter((_, index) =>
+      (startLanes.get(index) ?? 0) === dy))].sort((a, b) => a - b)]));
+    const reach = (position, lane) => { const spots = spotsByLane.get(lane ?? 0), i = spots.indexOf(position);
       return `;--gl:${i > 0 ? ((position - spots[i - 1]) / 2).toFixed(3) : 100};--gr:${i < spots.length - 1 ? ((spots[i + 1] - position) / 2).toFixed(3) : 100}`; };
     const dots = points.map((p, index) => {
       const position = placed[index], linked = typeof p.href === 'string' && p.href.startsWith('/live/');
@@ -46,7 +47,7 @@
         lastFailed = position;
       }
       const lane = startLanes.get(index);
-      const attrs = `class="b6-tb__dot" data-kind="${p.kind}" style="left:${position.toFixed(2)}%${linked ? reach(position) : ''}${lane == null ? '' : `;--dy:${lane}px`}"${lane == null ? '' : ` data-start-lane="${lane}"`}${p.kind === 'bad' && staggered ? ' data-closely-spaced' : ''}`;
+      const attrs = `class="b6-tb__dot" data-kind="${p.kind}" style="left:${position.toFixed(2)}%${linked ? reach(position, lane) : ''}${lane == null ? '' : `;--dy:${lane}px`}"${lane == null ? '' : ` data-start-lane="${lane}"`}${p.kind === 'bad' && staggered ? ' data-closely-spaced' : ''}`;
       const tip = p.tip ? ` title="${esc(p.tip)}" aria-label="${esc(p.tip)}"` : ' aria-hidden="true"';
       return linked ? `<a ${attrs} href="${esc(route(p.href))}"${tip}></a>` : `<i ${attrs}${tip}></i>`;
     }).join('');
