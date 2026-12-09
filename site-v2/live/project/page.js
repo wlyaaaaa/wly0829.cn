@@ -30,6 +30,7 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
+  const artifactResource = `projects/${encodeURIComponent(id)}/artifacts`;
   const readingProjects = new Set(['chineseasr', 'localocr', 'proxyclean', 'sunshine-remote-streaming']);
   const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
     : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
@@ -1035,11 +1036,10 @@
   function prefetchArtifacts(sample = artifactSample, recover = true) {
     if (!sample?.data.next) return;
     const current = () => sample === artifactSample;
-    const resource = `projects/${enc(id)}/artifacts`;
     let changed = false;
     // 游标从首包算起。访客直读和电脑回包也必须是同一份成品。
     return sample.loading ??= U.refillList(sample, () => Infinity, async cursor => {
-      const result = await window.Live.get(resource + (params.has('fixture') ? `-${enc(cursor)}` : ''), { cursor });
+      const result = await window.Live.get(artifactResource + (params.has('fixture') ? `-${enc(cursor)}` : ''), { cursor });
       if (result?.meta?.at === sample.meta.at) return result;
       changed ||= !!result?.meta?.at;
       return null;
@@ -1049,7 +1049,7 @@
         sample.data = data;
         showArtifacts(data);
       } else if (changed && recover) {
-        const latest = await window.Live.get(resource, { refresh: '1' }, undefined, true);
+        const latest = await window.Live.get(artifactResource, { refresh: '1' }, undefined, true);
         if (current() && latest?.meta?.at) return acceptArtifactSample(latest.data, latest.meta, false);
       }
     }).finally(() => {
@@ -1951,7 +1951,11 @@
     return;
   }
 
-  let artsWatch = null, projectLink, documents;
+  const artifactCallbacks = {
+    data: acceptArtifactSample,
+    link(state) { artsState = state; if (first) return; if (!arts) renderBoard(false); showArtifactCutoff(blocks.get('artifacts')); },
+  };
+  let artsWatch = null, openingArtifacts, projectLink, documents;
   let opening = [], openingReadings, revealTimer;
   const loading = setTimeout(() => {
     if (first && emptyHero.hidden && !document.documentElement.classList.contains('live-public-paused')) {
@@ -2004,11 +2008,16 @@
       if (raw) { readSide(raw, reads, watch); readAdditions(reads, watch); }
       else { openingActivity?.subscription.stop(); openingActivity = null; }
       if (raw?.artifacts && !artsWatch && (id === 'pcconfig' || !custom?.noArtifacts || custom?.readsArtifacts)) {
-        const resource = `projects/${enc(id)}/artifacts`;
-        artsWatch = watch(resource, null, {
-          data: acceptArtifactSample,
-          link(state) { artsState = state; if (first) return; if (!arts) renderBoard(false); showArtifactCutoff(blocks.get('artifacts')); },
-        });
+        if (openingArtifacts) {
+          artsWatch = openingArtifacts.subscription;
+          if (first) reads.push(openingArtifacts.read);
+          openingArtifacts.show();
+          openingArtifacts = null;
+        } else artsWatch = watch(artifactResource, null, artifactCallbacks);
+      }
+      if (openingArtifacts) {
+        openingArtifacts.subscription.stop();
+        openingArtifacts = null;
       }
       if (first) {
         if (raw) openingReadings ??= custom?.startReadings?.();
@@ -2062,6 +2071,14 @@
       showRefreshCutoff(hero.querySelector('.card__body'), state);
     },
   }));
+
+  if (id === 'localocr' || id === 'chineseasr') {
+    // 和项目主包同时取数。主包确认项目和受众后，才接收清单和读数状态。
+    let show;
+    const ready = new Promise(resolve => { show = resolve; });
+    const subscription = window.Live.watch(artifactResource, null, window.Live.afterReady(ready, artifactCallbacks));
+    openingArtifacts = { subscription, read: window.Live.get(artifactResource), show };
+  }
 
   if (id === 'phone-collector' || id === 'personal-finance') {
     // 这两页目前都还在用。首开的独立读数一起取，收到主包后再按实际分类接入名册。

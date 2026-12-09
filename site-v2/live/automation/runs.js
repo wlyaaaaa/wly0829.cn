@@ -89,17 +89,20 @@
     rolled_back: '装上后验不过，已退回原样',
     verified_both: '装上了，两版都核过', verified_visitor: '装上了，资料锁着只核了访客版',
     installed: '修法已装上', choose: '请你选', do: '请你动手', know: '告诉你一声',
-    deferred: '先放着，到时再看', wont_fix: '定了不修',
+    wont_fix: '定了不修',
   };
   function repairStep(r, viewer) {
     const step = r.repair_step;
     if (r.category !== 'auto-repair' || r.subject?.round > 0 || !step || !Object.hasOwn(repairStepCopy, step.kind)) return null;
     const [label, intro] = repairStepCopy[step.kind];
-    const result = Object.hasOwn(repairStepResult, step.result) ? repairStepResult[step.result] : '';
+    const deferred = step.result === 'deferred';
+    const review = deferred ? T.when(step.next_at) : '';
+    const result = deferred ? (review ? `约好 ${review} 再看` : '先放着')
+      : Object.hasOwn(repairStepResult, step.result) ? repairStepResult[step.result] : '';
     let next = '';
-    if (T.stamp(step.next_at) != null) next = step.kind === 'await_run' ? T.when(step.next_at) : T.clock(step.next_at);
+    if (!deferred && T.stamp(step.next_at) != null) next = step.kind === 'await_run' ? T.when(step.next_at) : T.clock(step.next_at);
     const description = viewer === 'owner' ? intro : asOwner(intro, viewer).replace('交给了你', '交给了本人');
-    return { label: asOwner(label, viewer), intro: description, result: asOwner(result, viewer), next };
+    return { label: asOwner(label, viewer), intro: review ? `${description}${result}。` : description, result: asOwner(result, viewer), next };
   }
 
   // 列表一行
