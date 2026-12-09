@@ -206,13 +206,15 @@
     if (!coverage) return;
     const stale = transfer?.q === 'stale' || cloud?.refresh_state === 'failed';
     const quantity = (source, key) => source?.[key] === 0 && (source.lower_bound || D.partial(source, key)) ? '已读范围内 0' : count(source, key);
-    const wait = pending.count === 0 && !pending.lower_bound && !stale ? '没有在等的'
-      : filesTarget === 'photos' ? D.photoUploadWait(pending)
+    const photoCounts = filesTarget === 'photos' && Number.isFinite(cloud?.unconfirmed);
+    const wait = pending.count === 0 && !pending.lower_bound && !stale ? (photoCounts ? '没有在等上传的' : '没有在等的')
+      : filesTarget === 'photos' ? (photoCounts && pending.count != null ? `${quantity(pending, 'count')} 项在等上传` : D.photoUploadWait(pending))
       : pending.count == null ? '待传份数：' + U.waitMissingHtml(nextAt) : `待传 ${quantity(pending, 'count')} ${D.transferUnit(filesTarget)}`;
     const failure = cloud?.failed == null ? '失败份数：' + U.waitMissingHtml(nextAt) : `失败 ${quantity(cloud, 'failed')} ${D.transferUnit(filesTarget)}`;
     const since = pending.count > 0 && cloud?.pending_oldest_at ? ` · 最早一份从 <span class="backup-time">${esc(U.date(cloud.pending_oldest_at))}</span> 起在等` : '';
     const reason = (pending.lower_bound || cloud?.failed == null || stale) && (absentReason(cloud, pending.key) || absentReason(cloud, 'stable') || absentReason(cloud, 'failed') || cloud?.gap || transfer?.reason);
-    U.html(coverage, notApplicable(transfer) || notApplicable(cloud) ? '这类备份不往云端传' : `${CLOUDS[filesTarget]} · ${stale ? '上次记录 · ' : ''}${wait} · ${failure}${since}${reason ? ` · ${said(reason, '云端传输说明')}` : ''}`);
+    const unconfirmed = photoCounts && cloud.unconfirmed > 0 ? ` · ${cloud.unconfirmed} 项已上传、等下次备份核对` : '';
+    U.html(coverage, notApplicable(transfer) || notApplicable(cloud) ? '这类备份不往云端传' : `${CLOUDS[filesTarget]} · ${stale ? '上次记录 · ' : ''}${wait}${unconfirmed} · ${failure}${since}${reason ? ` · ${said(reason, '云端传输说明')}` : ''}`);
     coverage.hidden = false;
   }
 
