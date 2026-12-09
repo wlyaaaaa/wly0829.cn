@@ -554,7 +554,7 @@
     const plan = CF.planInfo(row), helpers = CF.helperTotal(row);
     const start = T.stamp(row.session_started_at) ? `对话开始 ${when(row.session_started_at)}` : T.stamp(row.born) ? `本次记录起于 ${when(row.born)}` : '';
     const parts = [who, known(count) && `原有 ${int(count)} 条消息`, plan.label || plan.count, start, T.stamp(row.at) && `主对话更新 ${when(row.at)}`,
-      helpers === 0 ? '没有派帮手' : known(helpers) && `帮手 ${int(helpers)} 个`].filter(Boolean);
+      helpers === 0 ? '这一轮没派帮手' : known(helpers) && `帮手 ${int(helpers)} 个`].filter(Boolean);
     return CF.appTag(row) + parts.map(v => `<span>${keepWords(esc(v))}</span>`).join('');
   }
 
@@ -590,12 +590,13 @@
     if (!d) { T.paint(page.root, T.placeholder(state, '这一轮')); return; }
     const r = R.detail(d, viewer);
     watchChat(r.who?.program ? {} : r.conversation);
+    const repairIntro = r.repairStep ? `<p class="tp-note">${esc(r.repairStep.intro)}${r.repairStep.next ? ` · 下次 ${esc(r.repairStep.next)}` : ''}</p>` : '';
     // 压缩次数和顶层页同一个画法（draw10.detail 挂在卡头信息后面）；整块重画时留住展开没有
     const compactOpen = page.root.querySelector('[data-compaction] details')?.open;
     // 大标题：日期、时刻不从中间断开；访客那边换了说法的挂签，签和标题最后几个字连着换行（标题和签包在一个 span 里，不让 h1 的 flex 把它们拆成几块）
     // 访客版画之前把指本人的“你”换成“本人”（paint）
     paint(page.root, `<div class="ar-head"><h1><i class="ar-dot" data-tone="${toneOf(r)}" aria-hidden="true"></i><span class="ar-title">${withTag(keepWords(title(r)), titleTag(r))}</span></h1><p class="ar-tags">${tags(r)}</p></div>${T.stateNote(state)}
-      ${three(r)}${made(r)}
+      ${repairIntro}${three(r)}${made(r)}
       <div class="ar-grid"><div class="ar-main">${conversation(r)}</div>${side(r)}</div>`);
     const original = page.root.querySelector('[data-excerpt-original]');
     if (original) {
