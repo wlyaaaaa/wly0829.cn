@@ -885,10 +885,21 @@
     T.fitDots(page.root, '.au-now b, .au-now small, .au-last, .au-model, .au-full');
   }
   function automationReading(d) {
-    const row = d?.automatic_results?.['06'];
-    // 这份读数出错就是发布停了、手上还是旧的那份：照实写停了和手上那份几点的，不把程序报错码摆到页顶；各任务自己的成败在表里照旧
-    const last = row?.state === 'error' && Live.automaticTime?.(dispatchReadingAt(d));
-    const text = row?.state === 'error' ? `实况读数停止更新${last ? ` · 上次读到 ${last}` : ''}` : Live.automaticResult?.(row, {failure: '没更新'})?.inline;
+    let row = d?.automatic_results?.['06'];
+    const at = d?.source_at ?? row?.source_at ?? (d?.source_at === undefined ? d?.at : null);
+    const limit = (d?.stale_after ?? row?.stale_after) * 1000;
+    const age = Date.parse(Live.clock()) - Date.parse(at);
+    if (age >= 0 && limit > 0) {
+      const shortGap = row?.state === 'recovered' && row.stale_after == null && row.detail?.startsWith('读数停了 ')
+        && !(Date.parse(row.recovered_at) - Date.parse(row.at) > limit);
+      if (age > limit) {
+        const detail = `读数停了 ${Math.round(age / 60000)} 分钟没更新`;
+        if (row?.state !== 'error' || Date.parse(row.at) !== Date.parse(at) || row.detail !== detail) {
+          row = { state: 'error', at, detail };
+        }
+      } else if (!row || row.state === 'error' || shortGap) row = { state: 'ok', at };
+    }
+    const text = Live.automaticResult?.(row, {failure: '没更新'})?.inline;
     return text ? `<span class="au-automatic-reading"><b>自动任务读数（每分钟更新）</b>　${esc(text)}</span>` : '';
   }
   function heading(d) {
