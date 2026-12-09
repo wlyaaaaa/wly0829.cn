@@ -539,8 +539,11 @@
       const activity = base.id === 'auto-repair' ? homeShort(headline, 14) : headline.replace(/^正在/, '');
       const clock = homeUnit(homeClock(row.started_at || row.problem_at, options));
       const [unit, verb] = ({ excerpt: ['条', '摘成'], 'ai-commitments': ['件', '做成'] })[row.id] || [row.counts_as_round === true ? '轮' : '次', '做完'];
+      const subject = problem && homeSubject(row, ui, viewer);
+      const namedFailure = row.id === 'ai-commitments' && !(row.consecutive_failures >= 2) && subject;
       const failure = row.consecutive_failures >= 2 ? `连着 ${row.consecutive_failures} ${unit}没${verb}` :
-        clock ? `${clock} 那${unit}没${verb}` : `有一${unit}没${verb}`;
+        namedFailure ? [clock, `${esc(subject)}没做成`].filter(Boolean).join(' ') :
+          clock ? `${clock} 那${unit}没${verb}` : `有一${unit}没${verb}`;
       const counting = problem && (row.id === 'excerpt' ? '摘一句不计入上方轮数' :
         row.counts_as_round === false && '还没叫 AI，不算一轮');
       const fact = problem ? failure
@@ -549,7 +552,7 @@
             : homeUnit(homeClock(row.next_at, options, ['weekly-rules', 'weekly-laptop', 'weekly-mcp', 'weekly-live'].includes(row.id))) || ui.field(row.waiting_for);
       // 说明先写题名再写原因，合成一段，首页最多两行、超出用省略号（样式见首页 .hc-say）；
       // 后面的“修好了，等验收 ›”“下一轮…”另起一段照常露出，全文点进详情看（M1216、M1263）。
-      const say = problem ? [esc(homeSubject(row, ui, viewer) || ''), esc(ui.reason(row))].filter(Boolean).join('：') : '';
+      const say = problem ? [esc(namedFailure ? '' : subject || ''), esc(ui.reason(row))].filter(Boolean).join('：') : '';
       const reason = say && `<span class="hc-say">${say}</span>`;
       const follow = problem ? homeFollowup(row, tone, 'automation', { ...options, statusAt }, ui, active) : '';
       const previous = problem && count(row.previous_version)

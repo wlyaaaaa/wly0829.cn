@@ -262,7 +262,9 @@
         [short(v('last_text_pass')), '回话通过'], [short(v('latest_test')), '最近测试'],
       ].filter(([at]) => at).map(([at, label]) => {
         const stamp = /^(\d+)月(\d+)日 (\d\d):(\d\d)(?::\d\d)?\s*(?:·\s*)?(.*)$/.exec(at);
-        return stamp ? { date: `${stamp[1]}月${stamp[2]}日`, time: `${stamp[3]}:${stamp[4]}`, state: stamp[5].replace(/^（旧版）$/, '旧版'), label,
+        const state = stamp?.[5].replace(/^（旧版）$/, '旧版')
+          .replace(/^(回话|工具|回话和工具|实战) · (未通过|通过)$/u, (_, level, result) => `${level}测试${result === '通过' ? '过了' : '没过'}`);
+        return stamp ? { date: `${stamp[1]}月${stamp[2]}日`, time: `${stamp[3]}:${stamp[4]}`, state, label,
           sort: stamp.slice(1, 5).reduce((value, part) => value * 100 + Number(part), 0) } : { date: at, label, sort: 0 };
       }).sort((a, b) => a.sort - b.sort);
       const localProfiles = current.profiles ?? v('profiles'), currentAgent = v('current_agent'), recent = join(read(v('tested7'), '套'),
