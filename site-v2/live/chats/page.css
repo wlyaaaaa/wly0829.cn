@@ -104,7 +104,6 @@
 /* ============ 几栏：同一种彩色栏头 ============ */
 .page--chats .chat-board:not(:has(.lb-card:not([hidden]))) { display: none; }
 .page--chats #active > .part { margin: 0 0 12px 2px; }
-.page--chats #active[data-read] { margin: 0 0 var(--flow-gap); }
 .page--chats #active > .live-fallback-note { margin: -8px 0 18px 26px; }   /* 在干那块的旧数说明和卡里的字对齐，不贴到卡外左边（r83 返修） */
 .page--chats .l2-part { margin: 24px 0 12px; font-size: 17px; font-weight: 600; color: var(--ink); letter-spacing: .03em; }
 .page--chats .lb-card { --lb-card-radius: 22px; --band: color-mix(in srgb, rgb(var(--lb-tint)) 18%, #fff); }
@@ -280,9 +279,9 @@ button.chat-quota__cell:is(:hover, :focus-visible, [aria-pressed="true"]) { bord
 .page--chats .row--rest :is(.chat-who, .chat-span) > .row__sub { margin: 3px 0 0; font-size: 13.5px; line-height: 21px; }
 .page--chats .row--rest > .chat-span > p:first-child { margin: 0; }
 .page--chats .row--rest > .chat-span .chat-green { color: #37403b; }
-.page--chats .chat-folds > :is(details, .chat-think, .helpers) { display: inline-flex; flex: none; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 13px; line-height: 22px; container-type: normal; }
+.page--chats .chat-folds > :is(details, .chat-think, .helpers) { display: inline-flex; flex: 0 1 auto; max-width: 100%; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 13px; line-height: 22px; container-type: normal; }
 .page--chats .chat-folds > p { margin: 0; }
-.page--chats .chat-folds .helper--more { padding: 0; }
+.page--chats .chat-folds .helper--more { padding: 0; white-space: nowrap; }
 .page--chats .chat-folds :is(summary, .more) { height: 22px; margin: 0; padding: 0; translate: none; background: none; font-size: 13px; line-height: 22px; font-weight: 500; color: #128a4b; cursor: pointer; }
 .page--chats .chat-folds .chat-think__toggle { gap: 4px; }
 .page--chats .chat-folds .chat-think__toggle { gap: 4px; }
@@ -291,7 +290,7 @@ button.chat-quota__cell:is(:hover, :focus-visible, [aria-pressed="true"]) { bord
 .page--chats .chat-folds > :is(details[open], .helpers:has(> li:not(.helper--more))) { display: block; flex: 0 0 100%; order: 1; }
 .page--chats .chat-folds > .chat-think:has(> [aria-expanded="true"]) { display: flex; flex: 0 0 100%; order: 1; }
 @media (max-width: 1600px) {
-  .page--chats .lb-card--items .lb-rows > .lb-item.row--rest { grid-template-columns: 88px minmax(0, 1.25fr) minmax(0, 1fr) 140px 284px; column-gap: 18px; }
+  .page--chats .lb-card--items .lb-rows > .lb-item.row--rest { grid-template-columns: 88px minmax(0, 1.25fr) minmax(0, 1fr) 160px 284px; column-gap: 18px; }
 }
 @media (max-width: 1260px) {
   .page--chats .lb-card--items .lb-rows > .lb-item.row--rest { grid-template-columns: 88px minmax(0, 1fr) auto; column-gap: 14px; }
