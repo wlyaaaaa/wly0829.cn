@@ -749,7 +749,7 @@
     const allRead = groups.every(g => g.complete);
     const full = pinRows.length || !allRead && groups.some(g => g.complete || g.stamp);
     const whoPinned = viewer === 'public' ? '本人' : '你';
-    const note = pinRows.length ? '置顶且在干的对话也会列在「在干」里'
+    const note = pinRows.length ? ''
       : allRead ? `现在没有置顶的对话。${whoPinned}在 Claude、Codex 或 Antigravity 置顶一场，就会出现在这里。`
         : full ? '' : groups.every(g => g.note === U.waitWord) ? U.waitWord : retry;
     U.html(host, `<header><h2>置顶</h2>${pinRows.length ? `<small>${pinRows.length} 场</small>` : ''}${note ? `<p>${U.waitCell(note, '置顶')}</p>` : ''}</header>${full ? `<div class="chat-pins__grid">${groups.map(rows).join('')}</div>` : ''}`, false);
