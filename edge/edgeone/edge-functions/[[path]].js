@@ -144,6 +144,11 @@ function visitorPublicationTime(generation, now) {
   return published <= now && now - published < MAX_VISITOR_AGE ? published : NaN;
 }
 
+function homeReadingTime(packet) {
+  const chats = packet?.data?.chats;
+  return Date.parse(chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.source_at ?? chats?.at);
+}
+
 async function visitorReadout(request, url, headers, instant, debug) {
   debug.step = 'route';
   const route = visitorRoute(url);
@@ -190,8 +195,11 @@ async function visitorReadout(request, url, headers, instant, debug) {
     const etag = '"visitor-' + selected.id + '-' + file + '"';
     const conditional = (request.headers.get('If-None-Match') || '').split(',')
       .some(value => ['*', etag].includes(value.trim().replace(/^W\//, '')));
-    let body = null, encoding = null;
-    if (!conditional && request.method === 'GET') {
+    const sendBody = !conditional && request.method === 'GET';
+    const homePack = route === 'pages/home-v1';
+    const checkHome = route === 'home' || route === 'home?view=header' || homePack;
+    let body = null, encoding = null, homeDeadline = Infinity;
+    if (sendBody || checkHome) {
       debug.step = 'read-body';
       const bodyRead = visitorTimed(debug, 'live_body', async () => {
         const snapshot = await fetch(VISITOR_CONTENT + 'generations/' + selected.id + '/' + file + '.json.gz', options);
@@ -205,38 +213,55 @@ async function visitorReadout(request, url, headers, instant, debug) {
       const [code, wire] = packet;
       if (!wire) return visitorFailure(debug, 'read-body', 'HTTPError', String(code));
       let bytes = new Uint8Array(wire);
-      const gzip = acceptsGzip(request.headers.get('Accept-Encoding'));
-      if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-        if (gzip) encoding = 'gzip';
-        else {
-          debug.step = 'decompress-body';
-          bytes = await gunzip(bytes);
-        }
-      } else if (gzip && bytes.length) {
-        try {
-          bytes = await transformBytes(new CompressionStream('gzip'), bytes);
-          encoding = 'gzip';
-        } catch { /* The fetch may already have decoded the body; it is safe to send as-is. */ }
+      const compressed = bytes[0] === 0x1f && bytes[1] === 0x8b;
+      let plain;
+      if (checkHome) {
+        // A new directory can still point to an old conversation reading.
+        debug.step = 'read-home-clock';
+        plain = compressed ? await gunzip(bytes) : bytes;
+        const home = JSON.parse(new TextDecoder().decode(plain));
+        const resources = home?.data?.resources;
+        const times = homePack
+          ? [homeReadingTime(resources?.home), homeReadingTime(resources?.['home?view=header'])]
+          : [homeReadingTime(home)];
+        const checkedAt = Date.now();
+        homeDeadline = Math.min(...times) + MAX_VISITOR_AGE;
+        if (times.some(at => !(at <= checkedAt)) || homeDeadline <= checkedAt) return null;
       }
-      body = bytes;
+      if (sendBody) {
+        const gzip = acceptsGzip(request.headers.get('Accept-Encoding'));
+        if (compressed) {
+          if (gzip) encoding = 'gzip';
+          else {
+            debug.step = 'decompress-body';
+            bytes = plain ?? await gunzip(bytes);
+          }
+        } else if (gzip && bytes.length) {
+          try {
+            bytes = await transformBytes(new CompressionStream('gzip'), bytes);
+            encoding = 'gzip';
+          } catch { /* The fetch may already have decoded the body; it is safe to send as-is. */ }
+        }
+        body = bytes;
+      }
     } else if (!await admitted) return null;
-    // Confirm last: a renewed directory can still select the same immutable body.
+    // Confirm last. A conditional GET returns either the same ETag without a body
+    // or the renewed directory itself, without another OSS round trip.
     debug.step = 'confirm-directory';
     const stillListed = await visitorTimed(debug, 'live_confirm', async () => {
-      const head = await fetch(directoryUrl, {...directoryOptions, method: 'HEAD'});
-      const headVersion = head.headers.get('ETag');
-      if (!head.ok || !headVersion) return false;
-      if (headVersion === indexVersion) return true;
-      const refresh = await fetch(directoryUrl, directoryOptions);
+      const refresh = await fetch(directoryUrl, {...directoryOptions,
+        headers: {...directoryOptions.headers, 'If-None-Match': indexVersion}});
       const refreshedVersion = refresh.headers.get('ETag');
-      if (!refresh.ok || !refreshedVersion || refreshedVersion === indexVersion) return false;
+      if (refresh.status === 304) return refreshedVersion === indexVersion;
+      if (!refresh.ok || !refreshedVersion) return false;
+      if (refreshedVersion === indexVersion) return true;
       const latest = await refresh.json();
       if (!validVisitorDirectory(latest) || latest.rules !== manifest.rules) return false;
       const confirmed = visitorGeneration(latest, pinned);
       return !controller.signal.aborted && confirmed?.id === selected.id && Date.parse(confirmed.at) === at &&
         visitorPublicationTime(confirmed, Date.now()) >= published && visitorFile(confirmed, route) === file;
     });
-    if (!stillListed) return null;
+    if (!stillListed || Date.now() >= homeDeadline) return null;
     debug.step = 'make-response';
     headers.set('Content-Type', 'application/json; charset=utf-8');
     headers.set('ETag', etag);
