@@ -98,7 +98,8 @@
     const result = Object.hasOwn(repairStepResult, step.result) ? repairStepResult[step.result] : '';
     let next = '';
     if (T.stamp(step.next_at) != null) next = step.kind === 'await_run' ? T.when(step.next_at) : T.clock(step.next_at);
-    return { label: asOwner(label, viewer), intro: asOwner(intro, viewer), result: asOwner(result, viewer), next };
+    const description = viewer === 'owner' ? intro : asOwner(intro, viewer).replace('交给了你', '交给了本人');
+    return { label: asOwner(label, viewer), intro: description, result: asOwner(result, viewer), next };
   }
 
   // 列表一行
