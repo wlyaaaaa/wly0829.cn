@@ -1496,7 +1496,7 @@
       link.dataset.stage = 'back';
       const upTo = c.shownAt;
       put(link.querySelector('b'), refreshed ? '已刷新' : '已连上');
-      put(link.querySelector('.live-conn__at'), upTo ? ` · 数据已更新到 ${time(upTo)}` : '');
+      put(link.querySelector('.live-conn__at'), upTo ? ` · 数据已更新到 ${c.shownAtText || time(upTo)}` : '');
       connBack = setTimeout(() => { connBack = 0; if (link.isConnected && link.classList.contains('is-back')) close(link); }, 2000);
     }
     const pair = state.publicPaused ? '' : state.pairNotice || '';
@@ -1668,7 +1668,7 @@
         const stamp = primary ? state.conn.primaryAt : Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt;
         if (stamp) readingPath = primary ? state.conn.primaryPath : state.readingPath;
         readingAt = stamp || (state.data && !state.meta?.withdrawn && !state.meta?.publicationRevoked ? readingAt : null);
-        const atText = readingAt ? `${time(readingAt)} 读到` : '';
+        const atText = readingAt ? `${window.Live?.detailReadTime?.(readingPath, readingAt) || time(readingAt)} 读到` : '';
         readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
