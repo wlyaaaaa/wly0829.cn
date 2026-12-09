@@ -86,13 +86,28 @@
       return text+(format===keepTitleWords&&tag&&divider?`<span class="notify-nw">${tag}${divider}</span>`:tag+divider);
     }).join('');
   }
-  // 同一件事走另一路（邮件那次看手机，手机那次看邮件）怎样：后台在 reminders[].other_channel 给；没给就写没有记录（M306）
+  // 邮件决定和回执是两种证据。只有安排、没有发信记录时，不说已经补发。
   const channelName=c=>['mail','email'].includes(c)?'邮件':c==='phone'?'手机':typeof c==='string'?c:'';
+  const emailDecisions=new Map([
+    ['phone_confirmed_no_mail','不用补（手机已送到）'],
+    ['report_already_read','不用补（汇报页已看过）'],
+    ['report_replaced','不用补（汇报页内容已换成新版）'],
+    ['report_no_mail_scheduled','这次没安排补信'],
+    ['queued','还在等着补'],['retry_queued','还在等着补'],['sending','正在补'],
+    ['no_send_receipt','原定补信，没记下发没发'],
+  ]);
+  const channelGaps=new Map([['no_mail_receipt','没收到邮件回执'],['no_phone_receipt','没收到手机回执']]);
   function others(r){
     const name=isMail(r)?'手机':'邮件',list=Array.isArray(r.reminders)&&r.reminders.length?r.reminders:[{}];
     return list.map(x=>{
-      const o=x?.other_channel,ok=!!o&&typeof o==='object',k=ok?kindOf(o):'';
-      return {title:x?.title,tag:reminderTag(x),name:ok&&channelName(o.channel)||name,state:ok?stateWords[k]:'没有记录',at:ok&&Number.isFinite(parse(o.at))?o.at:null,code:ok&&k!=='sent'?o.error_code:null};
+      const o=x?.other_channel,hasStatus=typeof o?.status==='string',k=kindOf(o||{});
+      const reason=x?.email_decision?.reason,decision=name==='邮件'&&emailDecisions.get(reason);
+      const pending=decision&&(k==='not_started'||!hasStatus);
+      const retrying=decision&&k==='failed'&&['retry_queued','sending'].includes(reason);
+      const attempted=name==='邮件'&&['unknown','unconfirmed'].includes(o?.status)&&(o.started_at||o.error_code==='effect_unknown');
+      const state=pending?decision:retrying?`${stateWords[k]}，${decision}`:attempted?'补了，没收到回执'
+        :hasStatus?stateWords[k]:channelGaps.get(x?.other_channel_gap)||'这一轮没记下补没补';
+      return {title:x?.title,tag:reminderTag(x),name:channelName(o?.channel)||name,state,at:hasStatus&&!pending&&Number.isFinite(parse(o.at))?o.at:null,code:hasStatus&&k!=='sent'?o.error_code:null};
     });
   }
   function otherLine(r,html=false){
@@ -111,8 +126,8 @@
     const {sent,total,at:confirmedAt}=r.recovery||{};
     const elapsed=(parse(confirmedAt)-parse(r.at))/1000;
     if(!isMail(r)||!validCount(sent)||!validCount(total)||sent<=0||sent>total||!(elapsed>0))return '';
-    const message=sent===total?'邮件补发成功':`其中 ${sent} 件邮件补发成功`;
-    return `${keepWords(`重试 ${Math.round(elapsed)} 秒后`)}<wbr>${keepWords(message)} · ${keepWords(U.time(confirmedAt))}`;
+    const message=sent===total?'补发成功':`补发成功 ${sent}/${total} 封`;
+    return `${keepWords(`${Math.round(elapsed)} 秒后`)}<wbr>${keepWords(message)} · ${keepWords(U.time(confirmedAt))}`;
   }
   function attentionResult(r){
     if(r.channel!=='phone'){
@@ -130,11 +145,7 @@
     const duration=r.is_retry===true?took({...r,queue_seconds:firstQueue>=60?firstQueue:null}):undefined;
     const delivered=recovered?`${keepWords('补送到了')}<br>${keepWords(`${U.time(recoveredAt)} 到手机`)}`:'';
     if(recovered&&sent===total){
-      const classes=[].concat(r.class??[]),untilPhone=(parse(recoveredAt)-queued)/1000;
-      const skipMail=classes.length===1&&classes[0]==='ai_done'&&r.app_channel!=='shell'&&untilPhone>=0&&untilPhone<=120
-        &&reminders.length===total&&reminders.every(item=>item.other_channel===null);
-      return {statusHtml:`${retry?`${keepWords(`重试 ${retry}后`)}<wbr>`:''}${delivered}`,recovered:true,duration:retry?'':duration,
-        otherHtml:skipMail?`${keepWords('没寄邮件：')}<wbr>${keepWords('2 分钟内已到手机，')}按规矩不寄`:undefined};
+      return {statusHtml:`${retry?`${keepWords(`重试 ${retry}后`)}<wbr>`:''}${delivered}`,recovered:true,duration:retry?'':duration};
     }
     if(recovered)return {statusHtml:`${keepWords(`其中 ${sent} 件`)}<wbr>${delivered}`,duration:retry?`重试了 ${retry}`:duration};
     if(retry&&r.status==='failed')return {statusHtml:`${keepWords(`重试了 ${retry}，`)}<wbr>${keepWords('没送到')}`,duration:''};
@@ -229,7 +240,7 @@
         const result=attentionResult(r),duration=result.duration??took(r),why=result.recovered?'':stuck(r);
         return `<div class="stut__card" data-status="${result.recovered?'recovered':kindOf(r)}"><span class="stut__t"><small>${at(r)&&typeof at(r)==='object'?'':U.date(at(r))===U.date(new Date().toISOString())?'':esc(U.date(at(r)))}</small>${at(r)&&typeof at(r)==='object'?shown(at(r),'时刻'):esc(U.time(at(r)))}</span>`
           +`<span class="stut__s">${result.statusHtml??shown(stateWord(r),'到没到')}</span><span class="stut__w"><b class="notify-what">${what(r,keepTitleWords)}<span class="notify-nw">&nbsp;· 走${shown(channel(r),'渠道')}</span></b>`
-          +`${why?`<span class="notify-why">${esc(why)}</span>`:''}<span class="notify-other">${result.otherHtml??esc(otherLine(r))}</span>${notificationLinks(r)?`<span class="notify-link">${notificationLinks(r)}</span>`:''}`
+          +`${why?`<span class="notify-why">${esc(why)}</span>`:''}<span class="notify-other">${esc(otherLine(r))}</span>${notificationLinks(r)?`<span class="notify-link">${notificationLinks(r)}</span>`:''}`
           +`${duration?`<small class="notify-took">${shown(duration,'耗时')}</small>`:''}</span>${detailHtml(r)}</div>`;
       });
       const allArrived=Array.isArray(page?.attention_rows)&&page.attention_window?.complete!==false&&!issues.length;
@@ -281,16 +292,16 @@
   function paint(){
     // 断线又没存下来：几张卡照常摆着，各自写“这块没存下来，连上后补上。”，不收成整页一行字（M552）
     if(all===null&&(!!U.offline?.()||phase==='gone'))return;
-    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=readState?.readFailed?U.waitLine(U.againWord,'',readState.nextAt):U.waitMissingHtml(readState?.nextAt);return;}
+    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=readState?.readFailed?U.waitLine(U.againWord,'通知发送回执',readState.nextAt):U.waitMissingHtml(readState?.nextAt);return;}
     const wait=all===null&&!['none','gone'].includes(phase),series=key=>payload?.series.find(s=>s.id===key)?.points.map(p=>p[1])||[];
     const known=series('total').filter(Number.isFinite),peak=known.length?Math.max(...known):null;
     const figure=(key,label,value,fields)=>({key,label,value,unit:'次',text:value!=null&&fields.some(k=>lower(page?.delivery24??page,k))?`至少 ${value} 次`:undefined});
     // 有没到的时，几次、怎么了首屏那句已经说过，这块标题只说下面列的是什么（M278）
-    const title=issues.length?'具体是哪几次':'没到的提醒';
+    const title=issues.length?'具体是哪几次':'没送到的提醒';
     boards.attention.set([{key:'attention',...page?.groups?.find(g=>g.key==='attention'),name:title,wait,line:attentionScope,palette:['apricot','violet'],figures:[],build:attentionChapter}]);
     boards.overview.set([{key:'overview',...page?.groups?.find(g=>g.key==='overview'),name:'每小时发了多少',wait,line:payload?.scope||U.collectionText(),palette:['teal','blue'],
       figures:[figure('peak',payload&&!payload.complete?'有记录的一小时最多':'一小时最多',peak,['total']),figure('latest-hour','最后一小时没到',series('attention').at(-1)??null,['attention','failed','pending','unconfirmed'])],
-      chips:[{key:'hourly',label:'每小时的提醒',unit:'次',floor:0,lines:[{id:'sent',label:'到了',hue:'teal'},{id:'attention',label:'没到或没确认',hue:'apricot'}]}],
+      chips:[{key:'hourly',label:'每小时的提醒',unit:'次',floor:0,lines:[{id:'sent',label:'到了',hue:'teal'},{id:'attention',label:'没送到或没收到回执',hue:'apricot'}]}],
       say:()=>payload?.note||'每小时到了多少、没到多少'}]);
     boards.history.set([{key:'history',...page?.groups?.find(g=>g.key==='history'),name:'每一次',wait,line:!all?U.collectionText():(historyScope||U.againWord),palette:['blue','teal'],figures:[],build:historyChapter}]);
     if(payload)Object.values(boards).forEach(b=>b.data(payload));
@@ -406,7 +417,7 @@
     const coveredTo=complete||!known.length?end:Math.min(end,Math.floor(last/HOUR)*HOUR+HOUR);
     const iso=t=>new Date(t).toISOString(),span=interval(iso(coveredFrom),iso(coveredTo));
     const note=!known.length?'这段时间没有可绘制的发送记录':complete&&total>0&&total===sent?`${total} 次全部到了`:`${total} 次，到了 ${sent} 次`;
-    const series=['sent','attention','total'].map((id,i)=>({id,label:['到了','没到或没确认','全部'][i],unit:'次',points:points.map(p=>[p[0],p[i+1]])}));
+    const series=['sent','attention','total'].map((id,i)=>({id,label:['到了','没送到或没收到回执','全部'][i],unit:'次',points:points.map(p=>[p[0],p[i+1]])}));
     // 斜纹区和图下这句都叫“没记录”（M1335）：共用图表只画斜纹，图下这句本页写，时刻到分钟，同一天只写一次日期，跨天两头都写
     const receiptNote=(at,gapEnd)=>{const hour=new Date(Math.floor(parse(at)/HOUR)*HOUR).toISOString();return `首条发送回执 ${U.date(at)===U.date(gapEnd)?'':U.date(at)+' '}${U.time(at)}，算进 ${U.time(hour)} 这一小时`;};
     const gap_note=missing_intervals.map(([a,b,at])=>`${interval(iso(a*1000),iso(b*1000))} 没记录${at?`，${receiptNote(at,iso(b*1000))}`:''}`).join('；');
@@ -484,7 +495,7 @@
     if(!button)return;
     button.hidden=!reading?.next;
     button.disabled=collecting;
-    button.innerHTML=collecting?U.busyHtml():reading?.failed?(U.offline?.()?'更早的记录没有存下来':U.waitMissingHtml(reading.failedAt,'',true)+' · 再试一次 ›'):'再显示更早的记录 ›';
+    button.innerHTML=collecting?`正在读更早的记录 ${U.waitCell(U.waitWord,'更早的记录')}`:reading?.failed?(U.offline?.()?'更早的记录没有存下来':U.waitMissingHtml(reading.failedAt,'',true)+' · 再试一次 ›'):'再显示更早的记录 ›';
   }
   function clearDelivery(){
     page=all=payload=emailScope=emailOpenScope=null;headline=attentionScope=historyScope='';issues=[];

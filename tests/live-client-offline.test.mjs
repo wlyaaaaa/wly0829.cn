@@ -322,7 +322,7 @@ test('only a validated site package paints an offline subpage, and public pause 
   const metadata = await client.get('backups');
   assert.equal(metadata.data, null);
   assert.equal(metadata.shownAt, null);
-  assert.equal(metadata.conn.say, '连不上电脑，正在重连，这页的数据没存下来');
+  assert.equal(metadata.conn.say, '连不上电脑，正在重连');
   assert.ok(requested.includes('https://assets.example.test/policy-9.json'));
   assert.ok(requested.includes('https://assets.example.test/policy-11.json'));
   delete sandbox.navigator;

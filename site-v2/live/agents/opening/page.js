@@ -359,13 +359,13 @@
         return `<td><details id="${key}"><summary>${title}</summary><pre>${esc(plain(s.text))}</pre></details></td>`;
       }
       const date = row?.last_at && stampText({ at: row.last_at });
-      return `<td>${date ? `这版规则还没样本 · 上次 ${date}` : '还没有'}</td>`;
+      return `<td>${date ? `这版规则下还没记到一次 · 上次 ${date}` : '还没记下过'}</td>`;
     };
     const rows = Object.entries(PHASES).map(([id, name]) =>
       `<tr><th scope="row">${name}</th>${cell(id, 'root')}${cell(id, 'child')}</tr>`).join('');
     const last = r?.hostLast ? `这家最近一条钩子记录 ${stampText({ at: r.hostLast })}` : '这家还没有钩子记录';
     const note = r?.samples.filter(row => row.sample).length === Object.keys(PHASES).length * 2 ? ''
-      : '<p class="op-ctx__when">11-28 19:38 起才按开法分开记，这以后没开过的格子写“还没有”。</p>';
+      : '<p class="op-ctx__when">11-28 19:38 起才按开法分开记，从没留过样的格子写“还没记下过”。</p>';
     return `<section class="op-ctx" id="startup"><h2 id="op-context-title">开场和接续时补给 AI 的内容</h2>
       <p class="op-ctx__when">${esc(m.active || '当前版')} · ${last} · ${link('/live/agents/#hooks-message', '看钩子 ›')}</p>
       ${note}

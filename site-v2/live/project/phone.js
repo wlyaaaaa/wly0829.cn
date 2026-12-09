@@ -94,7 +94,7 @@
     const since = c => [md(c?.first) && `${md(c.first)}起`, finite(c?.days) && `${int(c.days)} 天`];
     const uc = coverOf(v.usage.cover), lc = coverOf(v.location.cover), sc = coverOf(v.steps.cover), pc = coverOf(v.packages.cover);
     const last = v.steps.last, lastAt = zoned(last?.value) ? mdTime(last.value) : '';
-    const old = lastAt && stale(last, visitorAt) ? `<span class="ph-stale" title="${esc(isoText(last.stale_text || last.gap || ''))}">过期</span>` : '';
+    const old = lastAt && stale(last, visitorAt) ? ` · <span class="ph-stale" title="${esc(isoText(last.stale_text || last.gap || ''))}">之后没收到新的</span>` : '';
     const stepDays = sc ? since(sc) : [finite(v.steps.days?.value) && `${int(v.steps.days.value)} 天有记录`];
     const pkgDays = pc ? since(pc) : [finite(v.packages.days?.value) && `${int(v.packages.days.value)} 天`];
     const now = v.packages.now, sys = v.packages.system;
@@ -134,19 +134,30 @@
   // —— 每天的明细：项目详情里 daily_exact 指的那份逐项明细，一次取一页（后台一页最多 50 行），往前翻不够了再取下一页 ——
   const params = new URLSearchParams(location.search);
   const state = { key: '', viewer: '', rows: [], next: null, total: null, offset: 0, loading: false, paging: false, failed: false, retrying: false };
-  async function fetchPage(section, cursor, key) {
+  let openingDiary;
+  function readPage(section, cursor) {
     const path = `projects/phone-collector/records${params.has('fixture') ? `-${encodeURIComponent(section)}` : ''}`;
+    return window.Live.get(path, cursor ? { section, cursor } : { section });
+  }
+  const startDiary = () => { openingDiary = readPage('daily_exact').catch(() => null); };
+  const readingAt = r => r?.data?.source_at || r?.data?.at || r?.meta?.at;
+  async function fetchPage(section, cursor, key, at) {
     try {
-      const read = () => window.Live.get(path, cursor ? { section, cursor } : { section });
-      let r = await read();
+      const opening = !cursor && section === 'daily_exact' && openingDiary;
+      openingDiary = null;
+      let r = opening ? await opening : null;
+      if (state.key !== key) return null;
+      if (!r || (r.meta?.viewer?.kind || 'public') !== state.viewer || Date.parse(readingAt(r)) < Date.parse(at)) {
+        r = await readPage(section, cursor);
+      }
       while (state.key === key && r?.again) {
         state.retrying = window.ProjectAdditions.retryStatus(r.nextAt); draw();
         await r.again;
         if (state.key !== key) return null;
-        r = await read();
+        r = await readPage(section, cursor);
       }
       return r?.meta?.status < 400 && (r.meta.viewer?.kind || 'public') === state.viewer && Array.isArray(r.data?.items)
-        ? { ...r.data, at: r.data.source_at || r.data.at || r.meta.at } : null;
+        ? { ...r.data, at: readingAt(r) } : null;
     } catch { return null; }
   }
   const byDay = rows => { const seen = new Map(); for (const r of rows) if (r && /^\d{4}-\d\d-\d\d$/.test(r.date || '')) seen.set(r.date, r); return [...seen.values()].sort((a, b) => b.date.localeCompare(a.date)); };
@@ -155,7 +166,7 @@
     if (state.key === key) return;
     state.key = key; state.loading = true; state.paging = state.retrying = false;
     draw();
-    const first = await fetchPage(daily.section, null, key);
+    const first = await fetchPage(daily.section, null, key, daily.at);
     if (state.key !== key) return;
     state.loading = state.retrying = false;
     if (!first) { state.failed = true; draw(); return; }
@@ -276,5 +287,5 @@
   const changes = { shown: 3, step: (left, open, total) => !open && finite(total) ? `全部 ${int(total)} 条` : '',
     note: '这里是手机日记本这个项目的改动，按提交记，一条写一句改了什么（几次提交合成一条的写明几次），最新的在上。' };
 
-  window.ProjectPages = Object.assign(window.ProjectPages || {}, { 'phone-collector': { adapt, board, columns, changes } });
+  window.ProjectPages = Object.assign(window.ProjectPages || {}, { 'phone-collector': { adapt, board, columns, changes, startDiary } });
 })();

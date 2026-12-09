@@ -123,7 +123,7 @@
   const columns = [...document.querySelectorAll('.board__col')];
   // 首页默认预览：先满足已有下限，只有两栏无法用默认条数贴齐时才考虑加行。
   // 左栏有智能体、AI 账本两张卡（本人 11-22 23:33）：做完的对话最少可以只列 1 条来配平两栏；在干的对话照旧全列（M489，第 6 批原样）
-  const previewRange = { needs: [3, 5], active: [3, 5], done: [1, 5], tasks: [0, 6], backups: [1, 3], autoWaiting: [0, 7], projectChanges: [3, 5], projectGroup: [5, 5] };
+  const previewRange = { needs: [3, 5], active: [3, 5], done: [1, 5], tasks: [0, 5], backups: [1, 3], autoWaiting: [0, 7], projectChanges: [3, 5], projectGroup: [5, 5] };
   const cardGroups = { needs: ['needs'], chats: ['active', 'done'], tasks: ['tasks'], backups: ['backups'], automation: ['autoWaiting'] };
   const defaultCounts = Object.fromEntries(Object.entries(previewRange).map(([id, [, max]]) => [id, max]));
   const previewCards = [cards.chats, cards.tasks], alignTolerance = 8, maxBalancePadding = 56;
@@ -179,6 +179,7 @@
     const unreadable = document.body.classList.contains('live-unreadable'), narrow = !unreadable && columns[0].offsetLeft === columns[1].offsetLeft;
     if (reading || !unreadable && !narrow && (parts.chats['recent-more'].open && !parts.chats['recent-more'].hidden || parts.needs.main.querySelector('details[open]'))) return;
     previewCards.forEach(card => card.style.removeProperty('min-height'));
+    parts.tasks.main.style.removeProperty('min-height');
     if (unreadable) return;
     // 首页正文还没到：旁边的卡还在等数，没有可对齐的高度，先到的卡照默认条数摆，不跟着等数的卡一会儿多几行一会儿少几行。
     if (narrow || !home) {
@@ -198,8 +199,10 @@
     // 左栏由 AI 对话收尾，右栏由计划任务收尾，备份按内容自然排。
     const card = previewCards[Number(diff > 0)];
     const rest = Math.abs(diff);
+    // 计划任务收尾时，补的高摊进「接下来」各行之间，不在卡底空一块（TASKCARD1209）
+    const plan = card === cards.tasks && parts.tasks.main.offsetHeight ? parts.tasks.main : card;
     if ((fill || lastState?.offline) && rest > 0 && rest <= maxBalancePadding)
-      card.style.minHeight = (parseFloat(getComputedStyle(card).height) + rest) + 'px';
+      plan.style.minHeight = (parseFloat(getComputedStyle(plan).height) + rest) + 'px';
   }
   // —— 首次打开，数到的那一下（M230）：正文当场换好，各卡从上一帧画着的高度平滑长到真高度，后面的卡跟着挪，页顶那条一起收走。
   // body.live-arriving 在等首份读数时挂着，首页正文画上 2 秒后摘掉，平时刷新不走这里。
@@ -356,10 +359,12 @@
     // 在线时备份保持定稿的三项预览；断线时沿用原先的伸缩范围。
     const min = key => key === 'active' || key === 'backups' && !lastState?.offline
       ? max(key) : Math.min(available[key], previewRange[key][0]);
+    // 计划任务「接下来」第一格占一整行、其余两列：一次补一行两项，摆单数格或全部（TASKCARD1209）。
+    const whole = (key, n) => key !== 'tasks' || n % 2 || !n || n === available[key];
     const options = Object.fromEntries(keys.map(key => {
       const values = [];
       for (let n = max(key); n >= min(key); n--) {
-        if (key !== 'autoWaiting' || n === max(key) || n === 0) values.push(n);
+        if ((key !== 'autoWaiting' || n === max(key) || n === 0) && whole(key, n)) values.push(n);
       }
       return [key, values];
     }));
@@ -390,8 +395,8 @@
       // 只给短侧加行。右栏可以接着给另一张卡加行，按超出的总条数逐层找。
       const queue = [], seen = new Set();
       const grow = (c, id, side, extra) => {
-        for (const key of cardGroups[id] || []) if (c.counts[key] >= max(key) && c.counts[key] < available[key]) {
-          const counts = { ...c.counts, [key]: c.counts[key] + 1 };
+        for (const key of cardGroups[id] || []) if (c.counts[key] >= (options[key][0] ?? max(key)) && c.counts[key] < available[key]) {
+          const counts = { ...c.counts, [key]: Math.min(c.counts[key] + (key === 'tasks' ? 2 : 1), available[key]) };
           const token = keys.map(k => counts[k]).join(',');
           if (!seen.has(token)) { seen.add(token); queue.push({ ...candidate(counts), id, side, extra }); }
         }
@@ -435,7 +440,7 @@
   }
   window.addEventListener('resize', balanceHome);
   const notices = $('notices');
-  const ISSUE_SECTIONS = [['fixing', 'AI 在修'], ['queued', '排着'], ['none', '没人管']];
+  const ISSUE_SECTIONS = [['fixing', 'AI 在修'], ['queued', '排着'], ['none', '没人接手']];
 
   // 每块先搭好骨架（只搭一次），以后只换里面变了的地方
   const SHELL = {
@@ -463,7 +468,7 @@
     phone: `<p class="card__head" data-part="head"></p><dl class="kv" data-part="kv"></dl><p class="card__note" data-part="note"></p>`,
     ...Object.fromEntries(['backups', 'tasks', 'automation'].map(id => [id,
       `<p class="card__head" data-part="head"></p><div class="hc-body" data-part="lead"></div>
-      <ul class="hc-rows" data-part="fixed"></ul><ul class="hc-rows" data-part="main"></ul>
+      <ul class="hc-rows" data-part="fixed"></ul>${id === 'tasks' ? '<div class="hc-plan"><p class="hc-plan__head" data-part="plan"></p><ul class="hc-rows" data-part="main"></ul></div>' : '<ul class="hc-rows" data-part="main"></ul>'}
       ${id === 'backups' ? '<a class="more" data-part="more" hidden></a>' : id === 'automation' ? '<p class="hc-fold" data-part="more" hidden></p>' : ''}
       <p class="card__note hc-foot" data-part="summary" hidden></p>`])),
     ...Object.fromEntries(['agents','ledger'].map(id => [id,
@@ -537,27 +542,22 @@
     const text = `还有 ${n} ${unit} ›`;
     paintHTML(more, id === 'backups' ? `<span>${text}</span>` : text, more === parts[id].more);
   }
-  // 一块没有能用的数时写哪一句（M1568、M850），说法照 project/AGENTS.md：首页请求失败或这块读失败写“这次没读到”，
-  // 回包到了缺数（还在准备也算）写“待补读数”，都带实况客户端已安排的下一次再读（跟页顶同一个说法：“N 秒后再读”倒数，远了写几点）；首页第一次还在路上的写“加载中”。
-  // arrived：首页回包到了没有（对话卡按这块有没有对象算）；why：后台给的原因，有就顶替“待补读数”
-  function readStateText(d, arrived = !!d, why = '') {
+  // 卡片和卡内读数分别写清是哪一项；有读口已经安排的重读时间才接倒数。
+  function readStateText(d, arrived, name, why = '') {
     const failed = d?.read_error || lastState?.readFailed;
     if (!arrived && !failed && !lastState?.warming) return U.waitWord;
     // 只写还没到的那次：数据回调比状态回调先到时，手上的 nextAt 可能是上一轮的、已经过了
-    return U.waitMissing(lastState?.nextAt, why, failed);
+    return U.waitMissing(lastState?.nextAt, why || `${name}${failed ? '这次' : ''}没读到`, failed);
   }
-  const chatsReadText = d => readStateText(d);
-  // 状态卡这块没数时标题下写哪一句（M850）：断线用原样的说明，还在准备用共用等数样子，
-  // 其余照上面写清缺着、几点再读。后台 gap 是“没读到……”这类只说缺了的，意思就是待补读数，不照抄；给了别的原因才照写
-  function statusReadNotice(d, arrived) {
+  function statusReadNotice(d, arrived, name) {
     if (lastState?.offline) return null;
     if (!d?.read_error && !lastState?.readFailed && (d?.q === 'warming' || !arrived && lastState?.warming)) return U.waitWord;
     const gap = String(U.fieldText(d?.gap ?? '', viewer) || '').trim();
     const why = gap && !/没读到|读不到|没读全|状态不明/.test(gap) && !U.isMissingText(gap) && !U.isCutoffNote(gap) ? gap : '';
-    return readStateText(d, arrived, why);
+    return readStateText(d, arrived, name, why);
   }
   const showHomeReadNotice = () => !lastState?.publicPaused && !lastState?.conn?.homePublication;
-  const homeReadNotice = () => statusReadNotice(null, false) ?? U.offlineCardText();
+  const homeReadNotice = () => statusReadNotice(null, false, '实况首页') ?? U.offlineCardText();
   function emptyCard(id, d, readNotice = null) {
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
     card.classList.add('card--empty'); card.classList.toggle('card--warming', warming);
@@ -567,11 +567,11 @@
     // 电脑连不上、这块又没存下来：标题照常写卡名，下面一行灰色小字说没存下来；卡名不在这句里再写一遍，每张卡同一个字号（r83 返修）
     // AI 对话卡分清还在路上、回包到了没数、读失败三种，带几点再读（M1568）；对话卡断线照原样
     const gone = (named || !warming) && !!lastState?.offline;
-    const text = gone ? U.offlineCardText() : named ? (typeof d?.text === 'object' && d.text ? d.text : statusReadNotice(d, !!d)) : warming ? U.waitWord : caption;
+    const text = gone ? U.offlineCardText() : named ? (typeof d?.text === 'object' && d.text ? d.text : statusReadNotice(d, !!d, name)) : warming ? U.waitWord : caption;
     const header = U.head(name, { lamp: false, href: href(id) });
     const head = readNotice !== null ? header + (readNotice ? `<br><span class="row__sub">${esc(readNotice)}</span>` : '') : named ? chatCardHead({ marker: typeof text === 'object' && text, url: href('chats'), showArrow: false }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
       : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>`
-      : d?.read_error && !d.text ? header + `<br><span class="row__sub">${U.waitMissingHtml(lastState?.nextAt, '', true)}</span>` : cardHead(text, name);
+      : d?.read_error && !d.text ? header + `<br><span class="row__sub">${U.waitMissingHtml(lastState?.nextAt, `${name}这次没读到`, true)}</span>` : cardHead(text, name);
     if (named && d) paintChatHead(head);
     else {
       if (named) pendingChatHead = undefined;
@@ -912,7 +912,7 @@
     const total = ISSUE_SECTIONS.map(([key, label], i) => {
       const count = d[key].count, line = `${label} ${count}${key === 'queued' && at ? `（${at} 接）` : ''}`;
       const html = `<span${count > 0 ? ' hidden' : ''}>${line}</span>${button(key, line, !(count > 0))}`;
-      return { html: (i ? '' : `没好的 ${d.total} 件：`) + html };
+      return { html: (i ? '' : `还没修好的 ${d.total} 件：`) + html };
     });
     if (reviews?.count > 0) total.push({ html: button('reviews', `AI 约好再核 ${reviews.count} 件`), separator: false });
     else p.issues.querySelector('[data-issues="reviews"][aria-expanded="true"]')?.click();
@@ -1146,7 +1146,7 @@
 
   function renderChatSources(host, d) {
     const count = d.unconnected_source_count, positive = Number.isInteger(count) && count > 0;
-    const label = count === null ? '没有记录' : positive ? '还有 ' + count + ' 个没接上' : '';
+    const label = count === null ? '对话来源没记录到' : positive ? '还有 ' + count + ' 个没接上' : '';
     const list = positive && Array.isArray(d.unconnected_sources) ? d.unconnected_sources : [];
     const rows = list.map(item => `<li>${textPhrases([item.tool, item.path, item.reason])}</li>`).join('');
     host.hidden = !label;
@@ -1228,15 +1228,14 @@
     const stopped = colTotal('stopped') > 0 ? stoppedLabel : '';
     const summary = board ? [`在干 ${boardCount('working')}${board.quota_exhausted > 0 ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${boardSeen ? `（${boardSeen} 记录）` : ''}`,
       addressed(`等你 ${boardCount('waiting')}`), !stopped && stoppedLabel] : pieces;
-    // 缺的那一项不写“加载中”：首页回包已经到了，照 M1568 写“待补读数 · HH:MM 再读”（读失败写“正在重试”）
-    const pendingText = text => typeof text === 'string' && text.endsWith(U.waitWord) ? `${text.slice(0, -U.waitWord.length)}${chatsReadText(d)}` : text;
-    const reply = board && (boardReply || `近 72 小时已回复 ${pendingText(U.collectionText('', history))}`);
+    const pendingText = (text, name) => text === U.waitWord ? readStateText(d, true, name) : `${name}：${text}`;
+    const reply = board && (boardReply || pendingText(U.collectionText('', history), '近 72 小时已回复数'));
     const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: board ? [boardSeen, done && doneAt].filter(Boolean) : stamps, stopped, reply });
     const note = textPhrases(board ? [] : [olderRows('running', running.n, runningAt),
       olderRows('waiting', counts.waiting, recordStamp(counts === d ? observed : counts.at))]);
     // 标题伸到插画上，窄窗的说明按画窗宽度让开。
     const countLine = note ? `<span class="row__sub chat-count-note" style="flex:1 1 100%;margin-inline-end:clamp(0px,calc(1100px - 100vw),max(0px,calc(var(--win) - 30px)));white-space:normal;overflow-wrap:anywhere">${note}</span>` : '';
-    paintChatHead(heading + countLine + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(pendingText(U.collectionText(`${missing.join('、')}：`)))}</span>` : ''));
+    paintChatHead(heading + countLine + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(readStateText(d, true, missing.join('、')))}</span>` : ''));
     // 这张卡不列后台的对话（本人定的）；后台自动任务这会儿在跑的另起一行，点了到自动任务页
     const background = !lastState?.offline && window.LiveBatchHome.backgroundRunning(home?.automation);
     p.background.hidden = !(background?.n > 0);
@@ -1355,7 +1354,7 @@
     const m = Object.fromEntries((d.metrics || []).map((x) => [x.id, x]));
     const val = (x, f) => computerHasValue(x) ? f(x) : null;
     const missing = (label, row) => offline ? '' : row?.q === 'warming' ? U.waitCell(U.waitWord, label, true)
-      : `${esc(label)} ${U.waitMissingHtml(null, '', computerFailed(row))}`;
+      : U.waitMissingHtml(null, `${label}${computerFailed(row) ? '这次' : ''}没读到`, computerFailed(row));
     const fmtTemp = n => `${Math.round(n)}℃`;
     const sampleAt = node => computerHasValue(node) && timed(computerSampleAt(node)) ? computerSampleAt(node) : null;
     const uptime = screen?.uptime ?? val(m.uptime, x => x.value);
@@ -1404,8 +1403,11 @@
     const memorySpec = U.memorySpec?.(d?.hardware?.memory ?? d?.memory?.spec, d?.hardware?.source_at);   // 频率、时序、同步：回包里有才写（M654）
     const newest = newestOf([m.cpu, cpu, m.gpu, m['gpu-temp'], m.memory, m['memory-total'], diskFree].map(sampleAt).concat(grown && growthTop.at, trafficTo, bootAt));
     // 这次没读到、先摆着上一次的数：时刻后面照共用说法写一句
-    const mark = (...samples) => sampleMark(samples.map(([label, node]) => [label, sampleAt(node)]), newest,
-      !offline && samples.some(([, node]) => computerHasValue(node) && computerFailed(node)) ? U.waitMissingHtml(null, '', true) : '');
+    const mark = (...samples) => {
+      const failed = !offline && samples.filter(([, node]) => computerHasValue(node) && computerFailed(node)).map(([label]) => label);
+      return sampleMark(samples.map(([label, node]) => [label, sampleAt(node)]), newest,
+        failed?.length ? U.waitMissingHtml(null, `${failed.join('、')}这次没读到`, true) : '');
+    };
     const miss = (label, row) => (html => html && `<span class="kv-miss">${html}</span>`)(missing(label, row));
     // 占用到九成算高：数字橙色，条橙到红
     const load = (label, use, heat) => {
@@ -1416,7 +1418,7 @@
         bar: val(use, x => meter(x.value, 100, hot ? 'hot' : 'green')) };
     };
     // 没数的格照共用的等数、读不到说法
-    const unread = (label, row) => `<span class="row__sub">${row?.q === 'warming' ? U.waitCell(U.waitWord, label) : U.waitMissingHtml(lastState?.nextAt, '', computerFailed(row))}</span>`;
+    const unread = (label, row) => `<span class="row__sub">${row?.q === 'warming' ? U.waitCell(U.waitWord, label) : U.waitMissingHtml(lastState?.nextAt, `${label}${computerFailed(row) ? '这次' : ''}没读到`, computerFailed(row))}</span>`;
     const spec = memorySpec ? memorySpec.split(' · ') : [], specAt = /^截至 /.test(spec.at(-1)) ? spec.pop().slice(3) : '';
     const specGroups = spec.length > 1 && /^(同步|异步)$/.test(spec.at(-1))
       ? [...spec.slice(0, -2), spec.slice(-2).join(' · ')] : spec;
@@ -1519,8 +1521,12 @@
     const batteryStatus = U.status(m.battery), storageStatus = U.status(m.storage_free);
     const batteryHot = ['amber', 'red'].includes(batteryStatus.tone), storageHot = ['amber', 'red'].includes(storageStatus.tone);
     const received = d?.received;
-    const reason = offline ? d.offline?.cause : received?.gap?.text || (!(batteryHot || storageHot) && ['yellow', 'red'].includes(d?.level) ? d?.reason : null);
     const connection = phoneConnection(d)?.replace(/^手机((?:上次)?经)/, '电脑$1');
+    const collectionGap = received?.gap;
+    const gapStart = recordStamp(collectionGap?.from), gapEnd = recordStamp(collectionGap?.to);
+    const lostPeriod = collectionGap?.text === '数据有缺口，原因没查到' && gapStart && gapEnd
+      ? `${gapStart}–${gapEnd}的数据没传回${connection ? '' : '电脑'}，原因还不知道` : collectionGap?.text;
+    const reason = offline ? d.offline?.cause : lostPeriod || (!(batteryHot || storageHot) && ['yellow', 'red'].includes(d?.level) ? d?.reason : null);
     // 卡底那行有原因时会写成“手机连接状态暂时读不到 · 原因”：卡头就不再说这句，照读不到的老说法写（判 C2b 末尾；留卡底原有那行，同 7ad0f7f13）
     const text = unknown ? unclear && !(reason && connection) ? '手机连接状态' + U.againWord : U.collectionText("手机", d) : offline ? phoneOffText(d) : value('screen_on') != null ? `手机${usage}${value('unlocks') == null ? '' : ` · ${unlocks}`}` : d.text || `手机${usage} · ${unlocks}`;
     const primary = metrics.find(x => typeof value(x.id) === 'number');
@@ -1641,7 +1647,7 @@
       if (id === 'automation') {
         const d = data[id];
         if (hasAutomation(d)) paintHomeStatusCard(id, d);
-        else emptyCard(id, d, statusReadNotice(d, !!data && 'automation' in data));
+        else emptyCard(id, d, statusReadNotice(d, !!data && 'automation' in data, '自动任务'));
         continue;
       }
       const card = cards[id], p = parts[id];
@@ -1658,7 +1664,7 @@
   // 后台读不到自动任务时给的兜底（今天几轮这些数全是 null、status“没数据”）不算有数，照没数那样写（M850）
   const countedToday = r => !!r && Object.entries(r).some(([k, v]) => /^(?:finished_runs|failed_runs|runs_today|repaired)$/.test(k) && v != null);
   const hasAutomation = d => d && d.q !== 'warming' && (d.card?.categories || countedToday(d.results_today) || d.running || d.problems);
-  function paintHomeStatusCard(id, data, config = lastState, audience = viewer) {
+  function paintHomeStatusCard(id, data, config = lastState, audience = viewer, tail = '') {
     const card = cards[id], p = parts[id], offline = !!config?.offline;
     // 访客成品里的 now 是做那份成品的时刻，时间条上的「现在」用这会儿（M1968）。
     const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : !config?.meta?.visitorAt && config?.now || window.Live.clock())
@@ -1685,12 +1691,32 @@
     }
     if (view.waitingNames?.length) paintHTML(p.more, `另 ${view.waitingNames.length} 类在等：${view.waitingNames.map((name, i, names) =>
       keepWord(name + (i < names.length - 1 ? '、' : ''))).join('<wbr>')}`, false);
-    p.summary.hidden = !view.footer;
-    paintHTML(p.summary, view.footer || '', false);
+    if (p.plan) { p.plan.hidden = !view.planHead; paintHTML(p.plan, view.planHead || '', false); }
+    // 计划任务卡底行居中，“这次没读到”的小签挂在“截至”后面，放不下另起一行（TASKCARD1209）
+    const foot = (id === 'tasks' && view.footer ? `<span class="hc-foot__at">${view.footer}</span>` : view.footer || '') + tail;
+    p.summary.hidden = !foot;
+    paintHTML(p.summary, foot, false);
     Light.tone(card, offline ? 'off' : { owner: 'amber', ok: 'green', repair: 'blue', off: 'off' }[view.tone]);
     fitCard(id);
+    if (id === 'tasks') tickSoon();
   }
-  let scheduledState, taskRead;
+  // “下一个 · 还有 N 分钟”按这会儿的钟走字；到点重画这张卡，撤下这一条，下一条接上“下一个”。
+  let soonTimer = 0, soonPassed = '';
+  function tickSoon() {
+    clearTimeout(soonTimer);
+    const tag = parts.tasks.main.querySelector('.hc-soon[data-soon-at]'), at = tag?.dataset.soonAt;
+    if (!at || !tag.isConnected) return;
+    const left = Date.parse(at) - Date.parse(window.Live.clock());
+    if (left <= 0) {
+      if (soonPassed !== at) { soonPassed = at; paintTaskCard(); }
+      return;
+    }
+    const text = '下一个' + window.LiveBatchHome.soonText(left);
+    if (tag.textContent !== text) tag.textContent = text;
+    soonTimer = setTimeout(tickSoon, (left % 60000 || 60000) + 50);
+  }
+  let scheduledState, taskRead, taskAgainKey = '', againTimer = 0;
+  const againKey = s => !s?.offline && (s?.readFailed || s?.meta?.readFailed) ? String(s.nextAt || s.meta?.nextAt || 'failed') : '';
   function paintTaskCard(state = scheduledState) {
     const taskViewer = viewerKind(state || {}), sameViewer = taskViewer === viewer;
     const revoked = state?.meta?.publicationRevoked, scheduledFallback = state?.meta?.source === 'fallback';
@@ -1704,6 +1730,14 @@
     const sectionFailure = sameViewer && state?.meta?.sectionUnavailable;
     const loadingSection = sectionFailure && state.meta.sectionLoading;
     const withdrawn = revoked && !offline;
+    // 这次没读到、先摆着上一次的数：不另起一行写“上次几点的数”，在“截至”后面挂小签，照读口安排的时刻倒数，1 分钟还没读到变橙（TASKCARD1209）
+    const failedNow = ready && !offline && !sectionFailure && !config?.publicPaused && !!(config?.fallbackNote || config?.meta?.fallbackNote)
+      && !!(config?.readFailed || config?.meta?.readFailed);
+    const failingFor = Date.parse(window.Live.clock()) - Date.parse(config?.meta?.failingSince || config?.failingSince);
+    if (primary) taskAgainKey = againKey(lastState);
+    clearTimeout(againTimer);
+    if (failedNow && failingFor < 60000) againTimer = setTimeout(() => cards.tasks.querySelector('.hc-again')?.toggleAttribute('data-long', true), 60000 - failingFor);
+    const again = failedNow ? `<span class="hc-again"${failingFor >= 60000 ? ' data-long' : ''}>${U.waitMissingHtml(config.nextAt || config.meta?.nextAt, '这次没读到', true)}</span>` : '';
     const update = () => {
       const homePublication = !ready && lastState?.conn?.homePublication, first = !home && !offline;
       if (!ready && (withdrawn || homePublication || loadingSection || first || window.Live.offlineLoading() || window.Live.fallbackLoading())) {
@@ -1711,7 +1745,7 @@
         taskRead.set(withdrawn ? state : first ? waitState(state) : { phase: 'wait' });
       } else taskRead?.done(first && arriving());
       if (ready) {
-        paintHomeStatusCard('tasks', d, config, primary ? viewer : taskViewer);
+        paintHomeStatusCard('tasks', d, config, primary ? viewer : taskViewer, again);
         if (!primary && scheduledFallback && timed(state.shownAt) &&
             Date.parse(state.shownAt) !== Date.parse(state.conn?.bannerAt)) {
           p.status.hidden = false;
@@ -1724,7 +1758,7 @@
         const note = offline ? U.offlineCardText() : withdrawn ? ''
           : sectionFailure ? (loadingSection ? '' : reconnecting)
           : d?.q === 'warming' || ['idle', 'wait', 'slow', undefined].includes(state?.phase) ? U.waitWord
-          : state?.meta?.status === 403 ? U.fieldText(state.text, viewer) : U.waitMissing(state?.nextAt, '', state?.readFailed);
+          : state?.meta?.status === 403 ? U.fieldText(state.text, viewer) : U.waitMissing(state?.nextAt, state?.readFailed ? '计划任务这次没读到' : '计划任务没读到', state?.readFailed);
         p.status.hidden = !note;
         if (withdrawn) p.status.dataset.withdrawnText = note;
         paintHTML(p.status, withdrawn ? `<span>${esc(note)}</span>` : esc(note), false);
@@ -1732,7 +1766,7 @@
       if (!withdrawn) p.status.removeAttribute('data-withdrawn-text');
       card.dataset.hasReadings = ready || withdrawn ? 'yes' : '';
       if (sectionFailure) readingNote('tasks', ready ? cutoffAt('tasks', d) || state.shownAt : null);
-      else U.blockNote(cardBody('tasks'), offline && !ready ? null : config, keepWords);
+      else U.blockNote(cardBody('tasks'), offline && !ready || failedNow ? null : config, keepWords);
       labelCard(card);
     };
     if (ready) keepReader();
@@ -1741,7 +1775,7 @@
   }
   function renderRest(d) {
     if (hasCardData('backups', d.backups)) paintHomeStatusCard('backups', d.backups);
-    else emptyCard('backups', d.backups, statusReadNotice(d.backups, true));
+    else emptyCard('backups', d.backups, statusReadNotice(d.backups, true, '备份'));
     if (!hasCardData('projects', d.projects)) { emptyCard('projects', d.projects); return; }
     if (d.projects.q !== 'warming') {
       const text = d.projects.text;
@@ -1794,7 +1828,7 @@
     if (!data || Object.hasOwn(data, 'source_at') || Object.hasOwn(data, 'at') || oldReading(data)) return blockAt(data);
     return home?.at ?? at;
   }
-  // 卡底只说明回包指出的缺项；单项有留存读数时用它自己的截止。
+  // 卡头下只列回包能指认的读数；小包只带刷新标记时，用仍沿用上次窗口的近 72 小时统计。
   function chatGapNote(d, shown) {
     const tried = recordStamp(blockAt(d), d.at_precision);
     if (U.offline()) return esc(shown && shown !== tried ? `上次 ${shown} 的统计` : tried ? `上次记录于 ${tried}` : U.offlineCardText());
@@ -1807,22 +1841,35 @@
     }
     if (!gray.length && !missing.length && !d.read_error && !d.refresh_error && d.lamp_state !== 'refreshing') return '';
     const items = new Map();
+    const reading = value => /还在读|正在读|还在更新|warming/.test(sp(U.fieldText(value, viewer)));
+    const sourceNames = { 对话采集: '对话名单', 对话详情: '对话正文', 帮手: '帮手名单' };
+    const remember = (name, item) => items.set(name, item?.source_at ?? item?.at ?? items.get(name));
+    const pastWindow = [d, d.last_counts].some(row => Number.isInteger(row?.done72) && timed(row.window?.to));
+    if (d.lamp_state === 'refreshing' && pastWindow) {
+      remember('近 72 小时统计');
+    }
     for (const [rawName, item] of [...missing, ...gray.map(g => [g?.name, g])]) {
       const name = sp(U.fieldText(rawName, viewer)).trim();
-      if (!name || /^(对话采集|AI 对话读数|readings)$/.test(name)) continue;
-      items.set(name, item?.source_at ?? item?.at ?? items.get(name));
+      if (!name || /^(AI 对话读数|readings)$/.test(name) || name === '对话采集' && !reading(item?.reason ?? item)) continue;
+      remember(sourceNames[name] ?? name, item);
     }
-    if (!items.size) return '部分读数正在更新';
+    for (const gap of [...d.source_gaps || [], ...d.board?.source_gaps || []]) {
+      const name = sp(U.fieldText(gap?.source, viewer)).trim();
+      if (name && reading(gap?.reason)) remember(sourceNames[name] ?? name, gap);
+    }
+    if (!items.size) return d.read_error || d.refresh_error ? 'AI 对话这次没读到' : '';
     const names = [...items.keys()];
-    if (names.length > 1) return esc(names.join('、') + '正在更新');
+    const note = d.read_error || d.refresh_error ? '这次没读到' : '还在读，读到就换';
+    if (names.length > 1) return esc(names.slice(0, 2).join('、') + (names.length > 2 ? '等' : '') + note);
     const [name, sourceAt] = items.entries().next().value;
+    if (name === '近 72 小时统计' && d.lamp_state === 'refreshing') return esc(name + note);
     const { counts, observed } = chatSnapshot(d);
     const history = [counts, d.last_counts].find(row => row?.done72 != null && timed(row.window?.to));
     const sampleAt = d.board?.as_of ?? d.running_sample?.source_at ?? d.running_sample?.at ?? observed;
     const previous = (name === '近 72 小时统计' ? history?.window.to : name === '在干名单' ? sampleAt : null) ?? sourceAt;
     const latest = Math.max(...[observed, sampleAt, history?.window.to].filter(timed).map(Date.parse));
     const cutoff = timed(previous) && Date.parse(previous) < latest && recordStamp(previous);
-    return esc(cutoff ? `${name}截至 ${cutoff}，正在更新` : `${name}正在更新`);
+    return esc(cutoff ? `${name}截至 ${cutoff}，${note}` : name + note);
   }
   const stutterGroup = data => data?.groups?.find(g => g.key === 'stutter');
   const stutterUnread = data => data?.attention_summary?.unread?.find(g => g.key === 'stutter');
@@ -1936,7 +1983,7 @@
         .filter(g => g.handling?.state).map(g => [g.key, g])
     ).values()] : [];
     const showGroups = groupsByHandling.length && groupsByHandling.length >= (data.attention_count || 0);
-    // 「等你」卡有了总账那行（没好的 N 件：AI 在修 · 排着 · 没人管），原来那行「AI 在修 N 件」就由它代替，不再另写一遍；
+    // 「等你」卡有了总账那行（还没修好的 N 件：AI 在修 · 排着 · 没人接手），原来那行「AI 在修 N 件」就由它代替，不再另写一遍；
     // 首页有几条路会重画这块，以前哪条最后画就时有时无（HOMELINE1203、M1679）
     const issueLine = id === 'needs' && Number.isInteger(home?.issue_summary?.total);
     const state = U.status(['ledger', 'projects'].includes(id) ? null : gray || id === 'needs' ? { ...data, gray_count: 0, ...(issueLine && { ai_fixing_count: null }) } : data,
@@ -1996,7 +2043,7 @@
     // M666：缺读数两版都写出缺的组名：“2 组待补读数 · 卡顿、程序身份筛查”（字段 data.computer / data.phone 的 missing_readings）
     // 相邻几组原因一样时并成一句，写在最后一组后面（“CPU 温度、磁盘余量、网络丢包（最近一次记录于 10:26，此后没有新读数）”），不每组各写一遍（r83 返修第三轮）
     const lackReasons = lacking.map(name => lackWhy.get(name) && U.fieldText(lackWhy.get(name), viewer).trim() ? U.fieldHtml(lackWhy.get(name), { name: '缺数原因', kind: viewer }) : '');
-    const lackTitle = `${lacking.length} 组待补读数`;
+    const lackTitle = `${lacking.length} 组读数没读到`;
     const canRetryLack = !lastState?.offline && lacking.some(name => !/^(?:不适用|(?:没有|未)登记|没有记录|尚未采集|暂未统计|盘未挂载|(?:已)?离线|仅本人可见)/.test(U.fieldText(lackWhy.get(name), viewer)));
     const lackLead = canRetryLack ? U.waitMissingHtml(lastState?.nextAt, lackTitle) : lackTitle;
     // 每组（连同它的括号原因和顿号）各是一段，跟在标题后面照常接排，放不下时整组换行；顿号后面不画分隔点，顿号收窄半字，免得和段间空当叠成一大块空白。
@@ -2087,7 +2134,7 @@
     const rows = extra.map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`));
     if (status || !rows.length) {
       const text = status?.loading ? U.waitLine(U.waitWord, '近 7 天的变化')
-        : status ? U.waitMissingHtml(status.nextAt, status.failed ? '近 7 天的变化这次没读到' : '近 7 天的变化待补读数', status.failed)
+        : status ? U.waitMissingHtml(status.nextAt, status.failed ? '近 7 天的变化这次没读到' : '近 7 天的变化没读到', status.failed)
         : items.size ? '近 7 天的变化已在上面列出' : '近 7 天没有变化';
       rows.push({ key: 'empty', cls: 'row row--flat', html: `<p class="row__text row__sub">${text}</p>` });
     }
@@ -2692,14 +2739,14 @@
       }
       // AI 对话卡还没数、或近 72 小时那一项还写着待补读数／正在重试时，每次读完照最新情况重写那一句和几点再读（M1568）
       if (home && !compact && !state.offline && cards.chats.classList.contains('card--empty')) emptyCard('chats', home.chats);
-      else if (home && !compact && !state.offline && !cardWarming('chats', home.chats) && /待补读数|这次没读到|再读/.test(parts.chats.head?.textContent || '')) {
+      else if (home && !compact && !state.offline && !cardWarming('chats', home.chats) && /没读到|再读/.test(parts.chats.head?.textContent || '')) {
         const render = () => renderChats(home.chats);
         if (firstLink || settling()) render(); else U.anchor(render);
       }
       // 自动任务、备份这块还没数时同样每次读完重写（M850）
       if (home && !compact && !state.offline) {
-        if (cards.automation.classList.contains('card--empty') && !hasAutomation(home.automation)) emptyCard('automation', home.automation, statusReadNotice(home.automation, true));
-        if (cards.backups.classList.contains('card--empty') && !hasCardData('backups', home.backups)) emptyCard('backups', home.backups, statusReadNotice(home.backups, true));
+        if (cards.automation.classList.contains('card--empty') && !hasAutomation(home.automation)) emptyCard('automation', home.automation, statusReadNotice(home.automation, true, '自动任务'));
+        if (cards.backups.classList.contains('card--empty') && !hasCardData('backups', home.backups)) emptyCard('backups', home.backups, statusReadNotice(home.backups, true, '备份'));
       }
       if (home && !changed && !state.offline && timed(oldNow) && timed(state.now)) {
         const passed = row => Date.parse(oldNow) < Date.parse(row.retry_at) && Date.parse(row.retry_at) <= Date.parse(state.now);
@@ -2715,7 +2762,7 @@
       for (const id of HOME_IDS) {
         const retained = home?.[id]?.retained_at;
         if (!state.offline && !state.publicPaused && timed(retained)) {
-          U.blockNote(cardBody(id), { fallbackNote: `这是 ${recordStamp(retained)} 的数。 · ${U.waitMissing(state.nextAt, '', true)}` },
+          U.blockNote(cardBody(id), { fallbackNote: `这是 ${recordStamp(retained)} 的数。 · ${U.waitMissing(state.nextAt, `${NAME[id]}这次没读到`, true)}` },
             html => keepWords(window.LiveWait.againMarksHtml(html)));
           continue;
         }
@@ -2726,6 +2773,8 @@
         if (id === 'chats' && note && hasCardData(id, home?.[id]) && !cards[id].classList.contains('card--empty')) { chatsOldNote(); continue; }
         U.blockNote(cards[id].querySelector('.card__body'), { fallbackNote: note }, keepWords);
       }
+      // 计划任务卡用的是首页包时，这次没读到、再读时刻变了也重画，“截至”后面的小签跟上（TASKCARD1209）
+      if (home?.tasks?.card && againKey(state) !== taskAgainKey) paintTaskCard();
       if (restoreY != null && home && state.meta?.status && state.meta.rev === paintedRev) requestAnimationFrame(restoreHome);
     },
     };

@@ -40,7 +40,7 @@
   nameBack('public');
   back.addEventListener('click', U.restoreBack);
   const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(2), name: '这件事' });
-  const detailsRead = U.reading($('history-box'), { ghost: U.ghost.rows(4), retry: true });
+  const detailsRead = U.reading($('history-box'), { ghost: U.ghost.rows(4), retry: true, name: '这件事的经过' });
   const more = $('events-more');
   $('earlier').setAttribute('data-needs-pc', '');
   U.fold(more, $('events-box-rest'), null, true);

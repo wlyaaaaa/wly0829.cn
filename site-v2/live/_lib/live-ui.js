@@ -14,7 +14,7 @@
   'use strict';
   const root = document.documentElement;
   // 等数、再读、读不到的样子在 live-wait.js（授权与状态页也用它），这里照用。
-  const { againSay, againMark, waitMissing, waitMissingHtml, hasAgainMark, paintAgainMarks, busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, waited, paintWaitWords } = window.LiveWait;
+  const { againSay, againMark, waitMissing, waitMissingHtml, hasAgainMark, paintAgainMarks, busyHtml, WAIT_DELAY, WAIT_SLOW, WAIT_LONG, waitTrack, waitLamp, waitWord, againWord, smallWaitWords, isWait, isAgain, tailWait, waitCell, waitLine, lineSay, waitText, waitBusy, isBusy, paintWaits, waitLeft, waitTick, paintWaitWords } = window.LiveWait;
 
   // 只改已经出页的字。原始数据、链接、按钮参数和表单值仍用来源的内容。
   const deviceNames = { 主: '台式机', 副: '笔记本' };
@@ -1458,8 +1458,8 @@
           const age = performance.now() - connWaitBorn, left = bannerRead.readFailed ? waitLeft(bannerRead.nextAt) : 0;
           const long = age >= WAIT_LONG && !!bannerRead.readFailed;
           wait.dataset.mode = left ? long ? 'long' : 'retry' : bannerRead.readFailed ? long ? 'long-again' : 'again' : 'read';
-          put(wait.querySelector('.wait__say'), left ? (long ? '读了 ' + waited(age) + '还没读到 · ' : '这次没读到 · ') + againSay(bannerRead.nextAt)
-            : bannerRead.readFailed ? '正在再读' + bannerName : age >= WAIT_SLOW ? '还在读' + bannerName + '，已等 ' + waited(age) : '正在读' + bannerName);
+          const text = lineSay(bannerName, bannerRead.readFailed, left, age);
+          put(wait.querySelector('.wait__say'), left ? text + ' · ' + againSay(bannerRead.nextAt) : text);
           wait.querySelector('.wait__tail').hidden = !long;
           if (left && bar.dataset.until !== bannerRead.nextAt) {
             bar.dataset.until = bannerRead.nextAt;
@@ -1478,7 +1478,7 @@
         } else if (c.say === '加载中') {
           link.classList.add('is-reading-live');
           if (!say.firstElementChild?.matches('.wait')) say.innerHTML =
-            '<span class="wait wait--ribbon" data-mode="read">' + waitLamp + '正在读' + waitTrack + '</span>';
+            '<span class="wait wait--ribbon" data-mode="read">' + waitLamp + esc(lineSay(bannerName, false, false, 0)) + waitTrack + '</span>';
         } else put(say, c.say);
       }
       put(link.querySelector('.live-conn__at'), '');
@@ -1496,7 +1496,7 @@
       link.dataset.stage = 'back';
       const upTo = c.shownAt;
       put(link.querySelector('b'), refreshed ? '已刷新' : '已连上');
-      put(link.querySelector('.live-conn__at'), upTo ? ` · 数据已更新到 ${time(upTo)}` : '');
+      put(link.querySelector('.live-conn__at'), upTo ? ` · 数据已更新到 ${c.shownAtText || time(upTo)}` : '');
       connBack = setTimeout(() => { connBack = 0; if (link.isConnected && link.classList.contains('is-back')) close(link); }, 2000);
     }
     const pair = state.publicPaused ? '' : state.pairNotice || '';
@@ -1536,7 +1536,6 @@
   }
 
   // —— 页眉右边：几点读到、〔问情况〕 ——
-  const detailReadPath = /^(?:items\/(?!closed(?:\?|$))[^/?]+|ledger\/[^/?]+|tasks\/[^/?]+|automation\/runs\/[^/?]+\/[^/?]+)(?:\?|$)/;
   function topbar({ ask }) {
     const group = document.querySelector('.topbar__group--right');
     if (!group) return null;
@@ -1615,10 +1614,8 @@
         busy = false;
         if (manual && summary?.readings && !paused && !disconnected && !last?.meta?.publicationRevoked &&
             (!audience || audience === last?.viewer?.kind)) {
-          const detail = detailReadPath.test(finishedPath);
           const newer = (!Number.isFinite(before) || Date.parse(finishedAt) > before) &&
-            (summary.readings.some(r => r.path === finishedPath && (detail || r.at === finishedAt)) ||
-              detail && summary.ok && Number.isFinite(Date.parse(finishedAt)));
+            summary.readings.some(r => r.at === finishedAt && r.path === finishedPath);
           result = summary.missed ? `${summary.missed} 块没读到` : newer ? '有新数' : '数没变';
           resultLabel = finishedLabel;
           resultTimer = setTimeout(() => { clearResult(); updatePending(); }, 5000);
@@ -1668,20 +1665,10 @@
         if (disconnected || state.meta?.publicationRevoked || state.meta?.withdrawn) clearResult();
         at.title = disconnected ? '点一下重连' : '点一下重读';
         const primary = Object.hasOwn(state.conn || {}, 'primaryAt');
-        const path = primary ? state.conn.primaryPath : state.readingPath;
-        const detail = detailReadPath.test(path);
-        let stamp = primary ? state.conn.primaryAt : Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt;
-        if (detail) {
-          // 单件正文里的时刻属于这件事，页眉取正在显示的这份回包的时刻。
-          const packetAt = state.meta?.at;
-          stamp = !state.warming && state.data && Object.keys(state.data).length && state.meta?.status < 400 &&
-            !state.meta?.withdrawn && !state.meta?.publicationRevoked && Number.isFinite(Date.parse(packetAt)) ? packetAt : null;
-        }
-        if (stamp) readingPath = path;
+        const stamp = primary ? state.conn.primaryAt : Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt;
+        if (stamp) readingPath = primary ? state.conn.primaryPath : state.readingPath;
         readingAt = stamp || (state.data && !state.meta?.withdrawn && !state.meta?.publicationRevoked ? readingAt : null);
-        const readingTime = readingAt && time(readingAt);
-        const readingDay = readingTime && detailReadPath.test(readingPath) && date(readingAt);
-        const atText = readingTime ? `${readingDay && readingDay !== date(Date.now()) ? `${readingDay} ` : ''}${readingTime} 读到` : '';
+        const atText = readingAt ? `${window.Live?.detailReadTime?.(readingPath, readingAt) || time(readingAt)} 读到` : '';
         readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
@@ -1755,7 +1742,7 @@
     '.kv__row > dd,.b6-big strong,.b6-metrics b,.b6-ledger-top strong,.tp-big,.tp-mid,.backup-summary :is(b,small),' +
     '.laptop-metrics strong,.task-stat dd,.automation-stats dd,.aw-stats dd,.aw-results dd,.fe-l3b-stats dd,' +
     '.hero__count,.lb-card__count,.pz-count,.ag-mbig b,.cl-big,.use-focus-total,.year-sum__v';
-  const waitValueText = /待补读数|这次没读到|还没读到|等待读数|这块没存下来|还在采集|^\s*(?:加载中|正在重试|\d+ 秒后再读|\d\d:\d\d 再读)\s*$/;
+  const waitValueText = /待补读数|没读到|等待读数|这块没存下来|还在采集|^\s*(?:加载中|正在重试|\d+ 秒后再读|\d\d:\d\d 再读)\s*$/;
   function markWaitValues(root, host) {
     const values = [...root.querySelectorAll(valueSlot)].reverse();
     if (host.matches?.(valueSlot)) values.push(root);
@@ -1767,7 +1754,7 @@
       if (!waitValueText.test(label) && (!value.querySelector('.wait__again,.wait__left') || /\d/.test(lead))) continue;
       const status = document.createElement('span');
       status.className = 'wait-value';
-      const plainRetry = /^(待补读数|这次没读到)\s*(·\s*(?:\d+ 秒后再读|\d\d:\d\d 再读))$/.exec(label);
+      const plainRetry = /^(待补读数|[^·]{0,40}没读到)\s*(·\s*(?:\d+ 秒后再读|\d\d:\d\d 再读))$/.exec(label);
       if (plainRetry && !value.querySelector('.wait__again,.live-mark,a')) {
         const retry = document.createElement('span');
         retry.className = 'wait__again';
@@ -2416,10 +2403,9 @@
       if (say) {
         const title = (card || el.closest('.dossier-card'))?.querySelector('.lb-card__title,.grp__name,:scope > h2');
         const ownTitle = fog.querySelector(':scope > :is(.fog__head,.part)') || el.querySelector(':scope > [data-keep]') || title;
-        const namePart = ownTitle?.textContent.trim().includes(shownName) ? '' : shownName;
-        const until = againSay(state?.nextAt), ageText = waited(age);
-        const text = left ? (namePart ? namePart + '：' : '') + (long ? '读了 ' + ageText + '还没读到 · ' : '这次没读到 · ') + until
-          : failed ? '正在再读' + namePart : mode === 'slow' ? (namePart ? namePart + '：' : '') + '还在读，已等 ' + ageText : '正在读' + namePart;
+        const namePart = shownName || ownTitle?.textContent.trim();
+        const message = lineSay(namePart, failed, left, age);
+        const text = left ? message + ' · ' + againSay(state.nextAt) : message;
         if (say.textContent !== text) say.textContent = text;
         wait.querySelector('.wait__tail').hidden = !long;
       }

@@ -43,11 +43,11 @@
       ? (['failed', 'late'].includes(t.state) || t.last?.result === 'failed' ? 'failed' : 'warn') : null;
   const attention = t => maintenance ? ['red', 'amber'].includes(U.status(t).tone) : !!scheduledAttention(t);
   // 没有下次时间的任务：按 Windows 登记的触发方式写“登录时”“开机时”这类，不写“没读到”
-  function triggerWhen(t) {
+  function triggerWhen(t, next) {
     if (!Array.isArray(t.trigger_types)) return '';
     const kinds = t.trigger_types.filter(k => typeof k === 'string' && k && k !== '按计划');
     if (!t.trigger_types.length) return '叫了才跑';
-    if (!kinds.length) return '没有下一次';
+    if (!kinds.length) return (t.scheduler_readable ?? t.source_readable) === true && next === null ? '没排下一次运行' : '';
     return kinds.length > 2 ? `${kinds.slice(0, 2).join('、')}等` : kinds.join('、');
   }
   // 上次结果没读到时，用后台给的原因写短一点
@@ -218,14 +218,14 @@
       // 常驻的任务出错停下时，右栏写“原定一直开着”，跟左边这次的状态分开（M1633）
       const mode = MODE[t.mode] === '一直开着' && (failed || lastState === 'failed') && state !== 'running' ? `原定${MODE[t.mode]}` : MODE[t.mode];
       const scheduled = state === 'disabled' ? '停用' : next ? nextAt(next) : oldNext
-        || (mode || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t) || missingTree()));
+        || (mode || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t, nextField) || missingTree()));
       const triggerTitle = !next && Array.isArray(t.trigger_types) && t.trigger_types.length ? ` title="${esc(`触发方式：${t.trigger_types.join('、')}`)}"` : '';
       // 这轮未更新时，仍显示后端保留的上次结果及读数时刻。
       const shown = !issue && t.source_readable === false && !retainedResult(t) ? 'unread' : issue === 'warn' ? 'warn' : lastState;
       // 上次那一轮只做完一部分（last.result=warn，M381）写“部分完成”，黄点照旧
-      const lastWord = shown === 'unread' ? missingTree('', true) : shown === 'warn' ? lastState === 'warn' ? '部分完成' : shortStatus.warn
+      const lastWord = shown === 'unread' ? missingTree('上次运行结果这次没读到', true) : shown === 'warn' ? lastState === 'warn' ? '部分完成' : shortStatus.warn
         : shown === 'failed' && !failed ? '上次没跑成'
-        : lastState === 'unknown' ? ended(last) ? '已结束，结果未确认' : state === 'disabled' ? '停用前结果不明' : unknownWhy(t) || missingTree() : shortStatus[lastState] || missingTree();
+        : lastState === 'unknown' ? ended(last) ? '已结束，结果未确认' : state === 'disabled' ? '停用前最后一次结果没记录' : unknownWhy(t) || missingTree() : shortStatus[lastState] || missingTree();
       const lastTitle = shown === 'skipped' && typeof last?.reason === 'string' ? ` title="${esc(last.reason)}"` : shown === 'warn' ? ` title="${esc(warnWhy(t))}"` : '';
       const showWhy = !!issue && !hidden, whyFull = showWhy ? failed ? t.problem_reason ?? last?.reason ?? t.why : warnWhy(t) : undefined, whyLine = firstSentence(whyFull);
       const why = showWhy ? `<p class="lb-sub task-why"${whyLine !== whyFull ? ` title="${esc(U.fieldText(whyFull, viewer))}"` : ''}>${U.fieldHtml(whyLine, { name: '原因', place: 'body', kind: viewer })}</p>` : '';
@@ -248,7 +248,7 @@
       const running = failed && state === 'running' ? `<span data-task-state>${stateDot('running')}${shortStatus.running}</span>` : '';
       return { key: t.id, cls: `row row--flat lb-row task-compact${issue ? ' is-attention' : ''}${fixing ? ' is-fixing' : ''}`, html:
         `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p>${taskTitle(title, detail)}</p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${keepTaskWords(purpose)}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>${retryNote}
-        <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${taskTimeText(outcomeWord)}</span>` : taskTimeText(missingTree('', shown === 'unread'))}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${trouble ? week(t) : ''}</div>
+        <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${taskTimeText(outcomeWord)}</span>` : taskTimeText(missingTree(shown === 'unread' ? '上次运行结果这次没读到' : '', shown === 'unread'))}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${trouble ? week(t) : ''}</div>
         <div class="lb-cell lb-cell--time"><span data-task-state${triggerTitle}>${taskTimeText(scheduled)}</span></div><div class="row__acts">${actions}</div>` };
     }
     const nameBody = U.fieldHtml(name, { name: '自动任务', kind: viewer, marker: true });
@@ -740,7 +740,7 @@
     // 小方块黄橙怎么分。按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现出错次数不超过成功次数画黄、超过画橙、全出错画红；变了改这句
     const markedDays = rows.filter(t => Array.isArray(t.days7) && t.days7.some(dayTrouble)).flatMap(t => t.days7);
     const emptyDays = markedDays.filter(day => dayTier(day) == null || ['none', 'unknown'].includes(dayTier(day)));
-    const grays = [...new Set([emptyDays.some(day => !day.started && !dayReason(day)) && '没记录', ...emptyDays.map(dayReason)].filter(Boolean))].map(label => ({ 这天不用跑: '不用跑', 等下一轮跑: '没轮到' })[label] || label);
+    const grays = [...new Set([emptyDays.some(day => !day.started && !dayReason(day)) && '没记录', ...emptyDays.map(dayReason)].filter(Boolean))].map(label => ({ 这天不用跑: '不用跑', 等下一轮跑: '还没到运行时间' })[label] || label);
     const tiers = new Set(markedDays.map(dayTier));
     const legend = markedDays.length && '近 7 天出过事的带小方块：' + [
       (tiers.has('mostly') || tiers.has('observed-failed')) && '黄格出过错',
@@ -752,7 +752,7 @@
     const dueNote = dueNames && `要处理的：${dueNames}${dueCount > Math.min(due.length, 4) ? `等 ${dueCount} 项` : ''}`;
     const note = [
       ...[coverageNote, scope === 'ai-today' && '今天 AI 后台自动维护'].flat().filter(Boolean).map(noteField),
-      legend && esc(legend).replace(/没记录|不用跑|停用中|这天没跑|没轮到/g, '<span class="task-phrase">$&</span>'),
+      legend && esc(legend).replace(/没记录|不用跑|停用中|这天没跑|还没到运行时间/g, '<span class="task-phrase">$&</span>'),
       ...[...new Set(rows.map(t => t.days7_gap).filter(Boolean))].map(noteField),
     ].filter(Boolean).join(' · ');
     const statusNote = !maintenance && dataAt && page?.gray_reason === 'stale' ? ''

@@ -307,10 +307,13 @@
         title = r.status === 'incomplete' || r.deferred ? endText(r) : result(r);
       }
       const earlier = c.rounds.filter(x => x !== r);
-      // 之前几轮一律写成“第 N 轮 · 几点 · 结果 ›”：结果只写一个词（跑完／没做成／暂时不修），这一轮的说明点进去看，不塞进条里截成“…”。
-      // 后台没给轮号的（比如派出去没人接的那一轮）写“未编号”，不按排第几自己编。同一件下后台有时分两串编号（同一张卡里出现两个“第 1 轮”），靠后面的时刻分开
+      // 正式轮号优先。没有轮号的复看、等安装和试装后退回，用后台确认的动作及结局。
       const word = x => x.deferred ? '暂时不修' : x.status === 'incomplete' ? '没做成' : x.status === 'running' ? '正在跑' : '跑完';
-      if (earlier.length) rounds = `<p class="au-card__rounds">${earlier.map(x => `<a href="${esc(x.href)}" data-tone="${tone(x)}">${nth(x) ? `第 ${int(nth(x))} 轮` : '未编号'} · ${range(x)} · ${word(x)} ›</a>`).join('')}</p>`;
+      if (earlier.length) rounds = `<p class="au-card__rounds">${earlier.map(x => {
+        const step = x.repairStep, name = nth(x) ? `第 ${int(nth(x))} 轮` : step?.label || '处理';
+        const next = step?.next ? ` · 下次 ${esc(step.next)}` : '';
+        return `<a href="${esc(x.href)}" data-tone="${tone(x)}">${name} · ${range(x)} · ${step?.result || word(x)}${next} ›</a>`;
+      }).join('')}</p>`;
     } else if (r.status === 'incomplete' || r.deferred) title = endText(r);
     else title = F(R.shortTitle(r.subject?.title || R.oneVersion(r.summary)), '这一轮做了什么') || (r.status === 'running' ? '正在跑' : '跑完了');
     if (r.status === 'running') {
@@ -885,10 +888,21 @@
     T.fitDots(page.root, '.au-now b, .au-now small, .au-last, .au-model, .au-full');
   }
   function automationReading(d) {
-    const row = d?.automatic_results?.['06'];
-    // 这份读数出错就是发布停了、手上还是旧的那份：照实写停了和手上那份几点的，不把程序报错码摆到页顶；各任务自己的成败在表里照旧
-    const last = row?.state === 'error' && Live.automaticTime?.(dispatchReadingAt(d));
-    const text = row?.state === 'error' ? `实况读数停止更新${last ? ` · 上次读到 ${last}` : ''}` : Live.automaticResult?.(row, {failure: '没更新'})?.inline;
+    let row = d?.automatic_results?.['06'];
+    const at = d?.source_at ?? row?.source_at ?? (d?.source_at === undefined ? d?.at : null);
+    const limit = (d?.stale_after ?? row?.stale_after) * 1000;
+    const age = Date.parse(Live.clock()) - Date.parse(at);
+    if (age >= 0 && limit > 0) {
+      const shortGap = row?.state === 'recovered' && row.stale_after == null && row.detail?.startsWith('读数停了 ')
+        && !(Date.parse(row.recovered_at) - Date.parse(row.at) > limit);
+      if (age > limit) {
+        const detail = `读数停了 ${Math.round(age / 60000)} 分钟没更新`;
+        if (row?.state !== 'error' || Date.parse(row.at) !== Date.parse(at) || row.detail !== detail) {
+          row = { state: 'error', at, detail };
+        }
+      } else if (!row || row.state === 'error' || shortGap) row = { state: 'ok', at };
+    }
+    const text = Live.automaticResult?.(row, {failure: '没更新'})?.inline;
     return text ? `<span class="au-automatic-reading"><b>自动任务读数（每分钟更新）</b>　${esc(text)}</span>` : '';
   }
   function heading(d) {

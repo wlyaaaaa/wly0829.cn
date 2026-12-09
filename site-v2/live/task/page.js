@@ -88,9 +88,9 @@
     done: variant === 'pickup' ? '处理完' : '已完成', failed: variant === 'pickup' ? '没处理成' : variant === 'schedule' ? '没跑成' : '出错',
     running: offline ? '断开前在跑' : '正在跑', stopped: '中途停了', disabled: '停用', paused: '已暂停', never: '未运行', accepted: '已接手', skipped: '跳过', not_started: '到点未启动',
     warn: '部分完成',   // 只做完一部分的那一轮（后台 result=warn，如原话补漏“这次只补完一部分消息”），用列表“要留意”的黄色（M381）
-  })[state] || '结果待补读数';
-  // 计划任务某一轮没有明确结果时，照起止时刻、结果码写清已知情况。
-  const unknownRun = r => !r ? '' : r.end == null && r.start != null ? '没记到结束' : r.exit_code != null ? '结果码没登记' : r.end != null ? '已结束，结果未确认' : '';
+  })[state] || (variant === 'plan' ? '没记下结果' : '结果待补读数');
+  // Windows 有退出码也不一定能确认任务有没有办成。原码在明细中展示。
+  const unknownRun = r => r?.end != null ? '跑完了，没记下成没成' : r?.start != null ? '没记到结束' : '';
   const scheduleResult = (state, run) => {
     if (run?.end != null && run.reply_confirmed === true && ['done', 'ok', 'warn'].includes(state)) return '对话已回复';
     return state === 'done' ? '对话已跑完，结果未读到' : '';
@@ -105,10 +105,14 @@
   const keepRuns = rows => { for (const r of rows || []) { const t = time(r?.started ?? r?.start ?? r?.finished ?? r?.end); if (Number.isFinite(t)) olderRuns.set(Math.floor(t / 1000), r); } };
   const valid = Number.isFinite;
   function asRun(r) {
-    const started = time(r.started ?? r.start), finished = time(r.finished ?? r.end);
-    const start = valid(started) ? started : null, end = valid(finished) && finished <= now && (start == null || finished >= start) ? finished : null;
+    const rawStart = r.started ?? r.start, rawEnd = r.finished ?? r.end;
+    const started = time(rawStart), finished = time(rawEnd);
+    // Date.parse 只保留毫秒，计算用时还要计入不足一毫秒的部分。
+    const subMs = value => typeof value === 'number' ? 0 : Number('0.' + (text(value).match(/\.\d{3}(\d+)(?:Z|[+-]\d{2}:?\d{2})?$/i)?.[1] || '0'));
+    const length = (finished - started + subMs(rawEnd) - subMs(rawStart)) / 1000;
+    const start = valid(started) ? started : null, end = valid(finished) && finished <= now && (start == null || length >= 0) ? finished : null;
     const due = r.result === 'not_started' ? time(r.scheduled_at) : NaN;
-    return { ...r, start, end, due: valid(due) ? due : null, length: start != null && end != null && end >= start ? (end - start) / 1000 : null };
+    return { ...r, start, end, due: valid(due) ? due : null, length: start != null && end != null ? length : null };
   }
   function runsOf(d) {
     const list = Array.isArray(d.runs) && d.runs.length ? d.runs : d.recent || [], runs = new Map(), plan = variantOf(d) === 'plan';
@@ -254,7 +258,7 @@
       const formatted = !known || !Number.isFinite(value) ? '' : average ? duration(value / 1000) : count(value, true);
       const number = formatted && !average && state === 'partial' ? '<small>至少 </small>' + formatted : formatted;
       const note = field(reason, '读数说明') || (average && number && Number.isInteger(samples) && samples > 0 ? `按 ${samples} 次有起止时刻的运行计算` : '');
-      return `<div class="glass task-stat" data-stat="${key}"${key === 'failure' && (!number || value === 0) ? ' data-none' : ''}><dt>${title}</dt><dd${number ? '' : ' data-missing'}>${number || '—'}</dd>${note ? `<dd class="task-stat__detail">${note}</dd>` : ''}</div>`;
+      return `<div class="glass task-stat" data-stat="${key}"${key === 'failure' && (!number || value === 0) ? ' data-none' : ''}><dt>${title}</dt><dd${number ? '' : ' data-missing'}>${number || (average ? '—' : '不知道')}</dd>${note ? `<dd class="task-stat__detail">${note}</dd>` : ''}</div>`;
     }).join('');
   }
   // 后台按全部运行记录算好的统计（runs_summary）：分页以后只拿到最新 50 次，统计照它，不拿已载入的几条重算（M643）
@@ -328,7 +332,8 @@
     const range = valid(from) && valid(to) && from <= to && to <= now ? `记录覆盖 ${stamp(from)} 至 ${stamp(to)}` : '';
     if (kind === 'schedule') {
       const history = d.schedule_readings?.history;
-      const gap = history?.state === 'complete' ? '' : `${runs.length ? '其余运行记录' : '运行记录'}：${field(history?.reason, '缺数原因') || readingDash}`;
+      const prefix = runs.length ? history?.state === 'partial' ? '近 7 天其余的运行查不全' : '其余运行记录' : '运行记录';
+      const gap = history?.state === 'complete' ? '' : `${prefix}：${field(history?.reason, '缺数原因') || readingDash}`;
       return [esc(range), gap].filter(Boolean).join(' · ');
     }
     const gap = covered ? '' : miss(runs.length ? '其余运行记录' : '运行记录');
@@ -516,22 +521,25 @@
       `<tr data-time="${runTime(r)}"><td>${timeCell(r)}${r.length == null ? "" : `<small class="task-run-duration">用了 ${duration(r.length)}</small>`}</td><td>${value(r.cause ?? r.trigger_text ?? (r.trigger === 'automation' ? d.trigger_text : null), '起因')}${extra(d, r, false, open.includes(runTime(r)))}</td><td>${provider(r.executor) || esc(miss())}</td><td>${result(r.result, kind, r)}</td><td>${chatLink(r)}</td></tr>`).join('')}</tbody></table>`;
     const last = kind === 'plan' && d.state === 'running' && d.last?.result === 'running' && !protectedField(d.last) ? asRun(d.last) : null;
     const checkedAt = time(d.runs_at ?? d.source_at ?? d.at ?? packetAt);
-    const logFrom = time(d.coverage?.from), logTo = time(d.coverage?.to);
-    const inLog = r => (d.coverage?.reliable ?? d.coverage?.complete) === true && r.start != null
-      && r.start >= logFrom - 1000 && r.start <= logTo + 1000 && r.run_key && !/^(?:scheduler|receipt):/.test(r.run_key);
     const labels = kind === 'plan' && heads ? '<div class="task-row task-row--labels"><span>时刻</span><span>结果</span><span>用时</span><span>触发方式</span></div>' : '';
     return labels + `<ol class="task-timeline">${rows.map(r => {
       const output = kind === 'schedule' && marked(field(runOutput(d, r), '本次成果'), r.output != null ? r : d, 'output', '本次成果');
       // 一小时以上只写到分钟，用时一栏放得下，不挤进触发方式
-      const span = kind === 'plan' ? seconds => seconds >= 3600 ? `${Math.floor(seconds / 3600)} 小时 ${Math.floor(seconds % 3600 / 60)} 分` : duration(seconds) : duration;
-      const trigger = r.trigger_text ?? TRIGGER[r.trigger], took = span(r.length ?? NaN);
+      const span = seconds => {
+        if (kind !== 'plan') return duration(seconds);
+        if (seconds >= 3600) return `${Math.floor(seconds / 3600)} 小时 ${Math.floor(seconds % 3600 / 60)} 分`;
+        return seconds > 0 && seconds < 1 ? '不到 1 秒' : duration(seconds);
+      };
+      const trigger = field(r.trigger_text, '触发方式') || field(TRIGGER[r.trigger], '触发方式');
+      const took = span(r.length ?? NaN);
       const running = r.result === 'running' && r.start != null && last && Math.floor(r.start / 1000) === Math.floor(last.start / 1000) && last.end == null
         && checkedAt >= r.start && checkedAt <= now ? span((checkedAt - r.start) / 1000) : '';
       const cutoff = running && (offline || d.q === 'stale') ? `<small class="task-run-duration">数据截至 ${U.time(checkedAt)}</small>` : '';
       const amount = kind === 'plan' ? keepDuration(took || running) : took || running;
-      const elapsed = took ? `用了 ${amount}` : running ? `已跑 ${amount}${cutoff}` : '—';
+      const elapsed = took ? `用了 ${amount}` : running ? `已跑 ${amount}${cutoff}`
+        : kind === 'plan' && r.end != null && r.result !== 'skipped' ? '用时没读到' : '—';
       const partial = r.result === 'warn' && r.reason_code === 'time_limit' && field(r.reason, '运行说明');
-      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || (r.due != null || failureResult(r.result) || scheduleResult(r.result, r) ? '' : esc(miss('成果'))) : field(trigger, '触发方式') || (kind === 'plan' && d.scheduler === 'windows' ? inLog(r) ? 'Windows 日志没记触发方式' : '这一轮的日志没读到' : esc(miss('触发方式')))}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
+      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || (r.due != null || failureResult(r.result) || scheduleResult(r.result, r) ? '' : esc(miss('成果'))) : trigger || '触发方式还没读到'}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
     }).join('')}</ol>`;
   }
   function checks(body) {
@@ -621,12 +629,12 @@
     schedulePrompt(d, kind);
     // 统计格用同一批次的结果；旧包按格里使用的次数分档。
     $('task-stats').dataset.outcome = kind === 'plan' ? outcome : '';
-    // “已读部分没有”要和格名连着读：合成一整句（“已读部分没有出错”）写在一行，格名不再另起一行（主控 11-26 看 07a、07b：原来拆成“已读部分没有／出错”两行）。
+    // “已读部分没有”要和格名连着读：合成一整句（“已读部分没有出错”）写在一行，格名不再另起一行（主控 11-26 看 07a、07b：原来拆成“已读部分没有／出错”两行）。出错单元按已读范围写「读到的那几次都没出错」。
     // 出错那格读到的是 0 次（含“已读部分没有出错”）时不上粉色：粉色是有出错时的底色，0 次和“全成功不上色”同一个意思（M779）
     write($('task-stats'), kind === 'schedule' ? scheduleStats(d.schedule_readings) : quiet ? '' : rows.map(([key, label, number, note, reason]) => {
       const whole = !number && reason === '已读部分没有', none = key === 'failure' && (whole || number === count(0, true));
       const display = kind === 'plan' && key === 'average' ? keepDuration(number) : number;
-      return `<div class="glass task-stat" data-stat="${key}"${whole ? ' data-whole' : ''}${none ? ' data-none' : ''}><dt>${label}</dt><dd${number ? '' : reason ? ' data-unknown data-why' : ' data-unknown'}${note ? ` title="${esc(note)}"` : ''}>${display || esc(whole ? reason + label : reason && !/待补读数/.test(reason) ? reason : miss(String(reason || '').replace(/待补读数$/, '')))}</dd></div>`;
+      return `<div class="glass task-stat" data-stat="${key}"${whole ? ' data-whole' : ''}${none ? ' data-none' : ''}><dt>${label}</dt><dd${number ? '' : reason ? ' data-unknown data-why' : ' data-unknown'}${note ? ` title="${esc(note)}"` : ''}>${display || esc(whole ? key === 'failure' ? '读到的那几次都没出错' : reason + label : reason && !/待补读数/.test(reason) ? reason : miss(String(reason || '').replace(/待补读数$/, '')))}</dd></div>`;
     }).join(''), false);
     const total = page ? Math.max(runs.length, (Number(page.total) || 0) - duplicates.size) : runs.length;
     const second = r => Math.floor(runTime(r) / 1000);

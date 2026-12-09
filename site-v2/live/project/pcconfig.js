@@ -150,7 +150,7 @@
         say('规则与资料状态', amount(v('rule_requests'), '次')),
       ], rec('remote_tools', '逐工具') + signalSmall(at('remote', '每分钟读'))) +
       connection('AI 出口', protectedNow ? '保护中' : '', protectedNow ? 'ok' : '', amount(protection.programs, '类程序'), [
-        egress.configuration_ok === true ? '出口设置核对通过' : egress.configuration_ok === false ? '出口设置核对未通过' : '',
+        egress.configuration_ok === true ? '出口设置核对通过' : egress.configuration_ok === false ? '出口设置核对没通过' : '',
         join(({ observe: '守护在观察', enforce: '守护在执行保护' })[guard.mode], say('失败缓冲', amount(v('proxy_failures'), '条'))),
       ], signalSmall(at('proxy_guard', '守护实时记录'))) +
       '<div class="pc-machine"><span class="pc-machine__art" aria-hidden="true"><i></i><i></i></span><h3>这台电脑</h3>' + (machineReady ? machine : loading) + '</div>' +
@@ -163,7 +163,7 @@
       ], jump(addresses.phone, '去手机采集') + signalSmall(at('phone', '收到时更新')), phoneMask && '<p>手机记到 ' + phoneMask + '</p>') +
       connection(viewer === 'public' ? '叫本人' : '叫你', notify.enabled === true ? '守护启用' : notify.enabled === false ? '已停' : '',
         notify.enabled === true ? 'ok' : notify.enabled === false ? 'bad' : '', say('手机', amount(notices.phone, '条')), [
-          numbers(notices, { mail: '邮件', mail_unknown: '结果不明' }), numbers(notify, { pending: '排队', mail_waiting: '邮件等待' }),
+          numbers(notices, { mail: '邮件', mail_unknown: '没收到结果' }), numbers(notify, { pending: '排队', mail_waiting: '邮件等待' }),
       ], jump(addresses.notify, '去通知回执') + signalSmall(at('notices', '近 24 小时'))) + '</div>';
     const wireReady = machineReady || received?.phone_upto || has('remote', 'latency', 'rule_requests', 'protection', 'egress_config', 'proxy_guard', 'proxy_failures', 'ingress', 'ingress_repair', 'phone', 'phone_verified', 'notices', 'notification_queue');
     const wireFoot = '<footer class="pc-wire-foot"><details><summary>说明</summary><p>电脑工具按请求计，规则和资料状态读取单列。手机只写最近一次收到的批次。通知两路各算，送出后有没有看到另看回执。</p></details>' +
@@ -181,7 +181,7 @@
     const envCounts = [['software', '软件版本', '#software'], ['software_changes', '变化已有记录', '#software-changes'],
       ['runtimes', 'PowerShell', '#runtimes'], ['startup', '开机启动', '#startup']]
       .map(([key, label, hash]) => jump(addresses.env + hash, say(label, number(metric(key).count)) || label));
-    const maintenanceState = ({ pass: '通过', fail: '未通过' })[maintenance.status], nextGovernance = format(governance.next_run_at);
+    const maintenanceState = ({ pass: '通过', fail: '没通过' })[maintenance.status], nextGovernance = format(governance.next_run_at);
     const differences = U.dottedParts(Object.entries({ task_differences: '任务清单差', task_added: '新增', task_changed: '变化', task_removed: '移除', startup_differences: '开机启动差' })
       .map(([key, label]) => say(label, number(reconcile[key]))).filter(Boolean).map(text => `<span class="live-parts__keep">${esc(text)}</span>`));
     const register = '<div class="pc-stats">' + counts + '</div>' + small(at('registry', '登记变化时更新')) +
@@ -191,7 +191,7 @@
       row(title('软件治理'), (maintenanceState ? tag(maintenanceState, maintenance.status === 'pass' ? 'ok' : 'bad') : '') +
         paragraph(join(maintenance.execution_status === 'error' && '运行有错误', say('后续', amount(maintenance.attention, '项')))) +
         links(nextGovernance && jump(task('governance'), '下次 ' + nextGovernance)), small(at('maintenance'))) +
-      row(title('配置核对'), paragraph(numbers(check, { checked: '查过', skipped: '未查', mismatched: '不符', unavailable: '无法核实' })) + reasonBar) +
+      row(title('配置核对'), paragraph(numbers(check, { checked: '查过', skipped: '还没查', mismatched: '不符', unavailable: '查不了' })) + reasonBar) +
       row(title('上次全盘目录盘点'), paragraph(format(v('inventory'))), links(rec('inventory_report', '盘点记录'))) + links(...envCounts) +
       links(jump('/live/project/?id=devconfig-backup#config', '这些软件的设置打包在配置搬家箱'));
 
@@ -219,8 +219,8 @@
         lineGroup(say('本轮开始', format(nightly.started_at)), join(stage, say('已完成', amount(nightly.completed_count, '项')))) +
         links(nightlyNext && jump(task('nightly'), '下次 ' + nightlyNext)) +
         small(resultAt && say(thisResult ? '本轮结果截至' : '最近完成的一轮截至', format(resultAt))) +
-        `<p>${keepParts([...numberParts(scope, { checked: '查过', unconfigured: '没有自检' }),
-          ...numberParts(result, { passed: '通过', failed: '未通过', unknown: '未知' })])}</p>` +
+        `<p>${keepParts([...numberParts(scope, { checked: '查过', unconfigured: '没做自检' }),
+          ...numberParts(result, { passed: '通过', failed: '没通过', unknown: '没出结论' })])}</p>` +
         links(rec('nightly_progress', '逐项目进度', '条')), small(at('nightly_schedule'))) +
       row(title('诊断现场'), paragraph(numbers(freeze, { retained: '现存', week: '近 7 天', partial: '不完整' })) +
         small(blackbox && join(blackbox, at('blackbox_retained_span'))),
@@ -266,7 +266,7 @@
       ['pwsh7', 'git', 'python'].map(key => managed.get(key)).filter(item => item && U.fieldText(item.current_version, viewer))
         .map(item => managedTool(U.fieldText(item.name, viewer), U.fieldText(item.current_version, viewer), format(item.current_observed_at))).join('');
 
-    const limits = keepParts(numberParts(v('delivery_watch'), { not_started_minutes: '没开工（分）', ended_grace_minutes: '收尾等（分）', max_silence_minutes: '没结果（分）' }));
+    const limits = keepParts(numberParts(v('delivery_watch'), { not_started_minutes: '排队没开工（分钟）', ended_grace_minutes: '收尾等（分）', max_silence_minutes: '没跑出结果（分钟）' }));
     const duty = row(title('故障收件箱') + small(at('inbox')), paragraph(numbers(v('inbox'), { changes: '变化记录', record_only: '只留本机', recovered: '恢复记录' }))) +
       row(title('上轮 AI 体检') + small(at('inspection')), paragraph(numbers(v('inspection'), { fixed: '修好', closed: '关闭', following: '继续跟进' }))) +
       row(title('定时任务提醒时限'), limits && `<p>${limits}</p>`, small(at('delivery_watch'))) +
@@ -284,7 +284,7 @@
       recap('保留', join(say('有改动', held(clean.held_dirty)), say('可接续', held(clean.held_resumable))));
     const extra = links(rec('transport', '看电脑入口怎样响应')) +
       small(metric('transport').section && join('包含自动查询，不代表实际办成多少事', at('transport'))) +
-      (typeof egress.configuration_ok === 'boolean' ? paragraph('上次出口设置核对' + (egress.configuration_ok ? '通过' : '未通过')) +
+      (typeof egress.configuration_ok === 'boolean' ? paragraph('上次出口设置核对' + (egress.configuration_ok ? '通过' : '没通过')) +
         small(join(say('当时的配置版本', egress.version), at('egress_config'))) : '') +
       small(finite(v('ipc_errors').requests) && '同一个请求重复失败只算一次') +
       small(finite(health.total) && '按每路采集器自己的运行频率核对') +

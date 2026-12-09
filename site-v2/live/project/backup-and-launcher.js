@@ -123,7 +123,7 @@
             stat('包大小', bytes(size.bytes), join(size.original_bytes && '原 ' + bytes(size.original_bytes), Number.isFinite(compression.percent) && '压小 ' + n(Math.round(compression.percent)) + '%'))) +
           line('通过完整性检查的数据库副本', read(v('sqlite'), '个')) +
           '<h3>这包采集与恢复的边界</h3>' +
-          stats(stat('跳过文件', read(boundary.skipped_file_count, '个'), '这包未收的文件'), stat('采完又变化', read(boundary.changed_after_capture_count, '个'), '采集期间又改过'),
+          stats(stat('跳过文件', read(boundary.skipped_file_count, '个'), '这包没收进去的文件'), stat('采完又变化', read(boundary.changed_after_capture_count, '个'), '采集期间又改过'),
             stat('文件核对方式', boundary.capture_consistency && '逐文件核验', '各文件采集时间不同'),
             stat('恢复入口', '配置包副本', '按所需日期选一包')) +
           copiesBody('devconfig', '副本详情 · 备份页', '下一包'),
@@ -176,9 +176,10 @@
       const bar = (label, count, change, text, positive) => {
         const percent = scale > 0 ? Math.max(0, count / scale * 100) : 0;
         return `<div class="b2-bar"><span>${label}</span><b>${esc(read(count, '份') || missing())}</b><span class="b2-bar__track" aria-hidden="true">
-          <span class="${positive ? 'is-current' : ''}" style="width:${percent}%"></span></span><small>${esc(Number.isFinite(change) ? text + ' ' + read(change, '份') : missing())}</small></div>`;
+          <span class="${positive ? 'is-current' : ''}" style="width:${percent}%"></span></span><small>${esc(Number.isFinite(change) ? text : missing())}</small></div>`;
       };
       const scope = (v('comparison_window') || '').match(/当前存档 ([\d\s:-]+)；上一份 ([\d\s:-]+)/);
+      const hotNext = next('codex_conversations', 'g'), coldNext = next('codex_conversations', 'h');
       const ledgerProgress = v('ledger_progress') || {};
       const ledger = (name, key) => {
         const at = date(v(key + '_ledger')), progress = ledgerProgress[key] || {};
@@ -193,7 +194,7 @@
           <b class="b2-agreement">${esc(agreement)}</b>
           ${diskArchive('H 盘 · 冷副本', archive.cold_status, cold, archive.cold_readback_verified, archive.cold_file_count,
             archive.coverage_complete === true ? '覆盖完整' : archive.coverage_complete === false ? '覆盖不完整' : '')}
-          <div class="b2-schedule"><span>下一次热备 ${next('codex_conversations','g') || missing()}</span><span>下一次冷备 ${next('codex_conversations','h') || missing()}</span>
+          <div class="b2-schedule"><span>${hotNext ? `下一次热备 ${hotNext}` : '下一次热备时间没读到'}</span><span>${coldNext ? `下一次冷备 ${coldNext}` : '下一次冷备时间没读到'}</span>
           ${link(backup('codex_conversations'), '每个副本的详情 · 备份页')}</div></div>`, metric('archive_copies')),
         card('stored', '存了什么', paragraph('只备还没归档的对话。') +
           `<div class="b2-stored-total"><strong>${esc(n(total) || missing())}</strong>${Number.isFinite(total) ? '<b>份对话</b>' : ''}<span>一共 <b>${esc(bytes(v('total_bytes')) || missing())}</b></span></div>` +
@@ -206,12 +207,12 @@
           `<div class="b2-disk-total">${line('G 盘存档目录合计', bytes(v('store_bytes')), '含前一份')}</div></div>`, metric('conversations')),
         card('growth', '比上一份多收的', (scope ? `<p class="b2-lead b2-growth-window"><span>上一份 ${esc(scope[2].trim())}</span> → <span>这一份 ${esc(scope[1].trim())}</span></p>`
           : paragraph(Number.isFinite(v('antigravity_conversations')) ? '下一份同范围的备份完成后可比较。' : '')) +
-          bar('上一份对话', previous, dropped, '这份没有了', false) + bar('这一份对话', total, gained, '新收', true) +
-          stats(stat('新收的对话', read(gained, '份')), stat('上一份有，这份没有', read(dropped, '份')), stat('净多', read(v('net_conversations'), '份'))) +
-          line('新收的图', read(v('new_images'), '张')), metric('new_conversations'), '两次备份间归档的对话，也算进“上一份有，这份没有”。'),
+          bar('上一份对话', previous, dropped, `这一份比上一份少了 ${read(dropped, '份')}对话`, false) + bar('这一份对话', total, gained, `新收 ${read(gained, '份')}`, true) +
+          stats(stat('新收的对话', read(gained, '份')), stat('上一份备份有、这一份没有的对话', read(dropped, '份')), stat('净多', read(v('net_conversations'), '份'))) +
+          line('新收的图', read(v('new_images'), '张')), metric('new_conversations'), '两次备份间归档的对话，也算进“上一份备份有、这一份没有的对话”。'),
         card('ledger', '技能使用账本记到哪', paragraph('日备顺带把技能使用记进账本。') +
           ledger('Codex', 'codex') + ledger('Claude', 'claude') +
-          `<div class="b2-foot"><span>下一轮日备 ${next('codex_conversations','g') || missing()} 接着记</span>${link('/live/agents/#skills-used', '技能用了多少 · 智能体')}</div>`,
+          `<div class="b2-foot"><span>${hotNext ? `下一轮日备 ${hotNext} 接着记` : '下一轮日备时间没读到'}</span>${link('/live/agents/#skills-used', '技能用了多少 · 智能体')}</div>`,
           metric('ledger_progress').at ? metric('ledger_progress') : metric('codex_ledger')),
         card('repo', '仓库和旧东西', line('留下的旧配置小快照', read(v('old_config_snapshots'), '份'), '已停用') +
           paragraph('现在的设置归配置搬家箱。') + link(project('devconfig-backup','#config'), '看配置搬家箱') +
@@ -261,7 +262,9 @@
         [short(v('last_text_pass')), '回话通过'], [short(v('latest_test')), '最近测试'],
       ].filter(([at]) => at).map(([at, label]) => {
         const stamp = /^(\d+)月(\d+)日 (\d\d):(\d\d)(?::\d\d)?\s*(?:·\s*)?(.*)$/.exec(at);
-        return stamp ? { date: `${stamp[1]}月${stamp[2]}日`, time: `${stamp[3]}:${stamp[4]}`, state: stamp[5].replace(/^（旧版）$/, '旧版'), label,
+        const state = stamp?.[5].replace(/^（旧版）$/, '旧版')
+          .replace(/^(回话|工具|回话和工具|实战) · (未通过|通过)$/u, (_, level, result) => `${level}测试${result === '通过' ? '过了' : '没过'}`);
+        return stamp ? { date: `${stamp[1]}月${stamp[2]}日`, time: `${stamp[3]}:${stamp[4]}`, state, label,
           sort: stamp.slice(1, 5).reduce((value, part) => value * 100 + Number(part), 0) } : { date: at, label, sort: 0 };
       }).sort((a, b) => a.sort - b.sort);
       const localProfiles = current.profiles ?? v('profiles'), currentAgent = v('current_agent'), recent = join(read(v('tested7'), '套'),
