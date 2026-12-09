@@ -1,6 +1,7 @@
 """Cached WOFF2 subsets and mutually exclusive Unicode shards for site assembly."""
 import hashlib
 import shutil
+import subprocess
 import sys
 from functools import lru_cache
 from importlib.metadata import version
@@ -9,6 +10,23 @@ from uuid import uuid4
 
 from fontTools import subset, __version__ as FONTTOOLS_VERSION
 from fontTools.ttLib import TTFont
+
+
+@lru_cache(maxsize=1)
+def _terminal_install_locations():
+    # WindowsApps may allow reads from a known package path while hiding its directory listing.
+    if sys.platform != 'win32':
+        return ()
+    command = ("$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new(); "
+               '(Get-AppxPackage -Name Microsoft.WindowsTerminal).InstallLocation')
+    try:
+        locations = subprocess.check_output(
+            ['pwsh', '-NoProfile', '-NonInteractive', '-Command', command],
+            encoding='utf-8', stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    return tuple(Path(line.strip()) for line in locations.splitlines() if line.strip())
 
 
 def fixed_source(record, directory):
@@ -22,12 +40,16 @@ def fixed_source(record, directory):
             raise ValueError(f'原字体已变化：{target}；登记 SHA-256 {expected}；原路径 {registered}，未覆盖本机副本')
         return target
     candidates = [registered]
-    if registered.parent.name.startswith('Microsoft.WindowsTerminal_'):
+    terminal = registered.parent.name.startswith('Microsoft.WindowsTerminal_')
+    if terminal:
         candidates.extend(sorted(registered.parent.parent.glob('Microsoft.WindowsTerminal_*/' + registered.name)))
     source = next((path for path in candidates if matches(path)), None)
+    if source is None and terminal:
+        installed = (location / registered.name for location in _terminal_install_locations())
+        source = next((path for path in installed if matches(path)), None)
     if source is None:
         raise ValueError(f'找不到登记原字体 {record["file"]}；SHA-256 {expected}；查找 {registered}'
-                         + (' 及同级 Microsoft.WindowsTerminal_* 版本目录' if len(candidates) > 1 or registered.parent.name.startswith('Microsoft.WindowsTerminal_') else ''))
+                         + ('、同级版本目录及已登记的 Windows Terminal 安装位置' if terminal else ''))
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, target)
     print(f'原字体取回：{target.name} ← {source}', flush=True)
