@@ -109,6 +109,7 @@
     const clouds = sets.filter(s => s.photos && s.photos.required !== false).map(s => s.photos), keys = ['sent', 'total', 'waiting', 'failed', 'stable'];
     const sum = key => { const values = clouds.map(c => c[key]).filter(n => n != null); return values.length ? values.reduce((a, n) => a + n, 0) : null; };
     const photos = Object.fromEntries(keys.map(k => [k, summary.photos?.[k] ?? sum(k)]));
+    photos.unconfirmed = sum('unconfirmed');
     photos.partial = keys.filter(k => partial(summary.photos, k) || clouds.some(c => c[k] == null || partial(c, k)));
     const unread = sets.filter(s => !s.private_count && s.photos?.required !== false && !s.photos?.retired && s.photos?.applicable !== false && s.photos?.state !== 'not_applicable' && keys.some(k => s.photos?.[k] == null));
     const missing = unread.filter(s => s.photos?.state === 'missing').map(s => `${s.name || s.id}云端还没有`);
