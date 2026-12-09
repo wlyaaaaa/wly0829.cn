@@ -17,12 +17,17 @@
 /* 窄窗访客顶栏按绿灯宽度缩放。站名字宽收拢的过程中也让绿灯盒维持这个宽度，右边按钮才不会被临时推出框。 */
 html[data-live-viewer="public"] .page--backup #topbar[data-fit="zoom"] .brand { box-sizing: border-box; width: 36px; }
 .page--backup .backup-path { max-width:34ch; } .page--backup .backup-path > summary { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; list-style:none; } .page--backup .backup-path > summary::-webkit-details-marker { display:none; } .page--backup .backup-path > div { overflow-wrap:anywhere; } .page--backup :is(#copies,#cloud) details > summary { cursor:pointer; }
-/* 档案卡里：右边窄栏的表按栏宽排，长路径在格子里单行截断（点开看全文） */
-.page--backup .dossier__side .fe-l3b-table { table-layout: fixed; }
-.page--backup .dossier__side .backup-path { max-width: 100%; }
-.page--backup .dossier__side #files .fe-l3b-table th:first-child { width: 40%; }
+/* 明细和媒体计数的表按栏宽排，长路径在格子里单行截断（点开看全文）。 */
+.page--backup :is(#files, #media-counts) .fe-l3b-table { table-layout: fixed; }
+.page--backup :is(#files, #media-counts) .backup-path { max-width: 100%; }
+.page--backup #files .fe-l3b-table th:first-child { width: 40%; }
 .page--backup :is(#points-result, #coverage) { margin: 0 0 8px; color: var(--ink); }
-.page--backup .dossier__side :is(.fe-l3b-note, .fe-l3b-point-note) { overflow-wrap: anywhere; }
+.page--backup :is(#how-section, #points-section, #files-section, #media-section) :is(.fe-l3b-note, .fe-l3b-point-note) { overflow-wrap: anywhere; }
+/* 两张卡只显示摘要、右栏只有「怎么备的」时，让右卡底边对齐。长清单按内容高度排。 */
+@media (min-width: 1100px) {
+  .page--backup .dossier__main:has(#verification[hidden]):has(#points-section:not([hidden]) #points:empty):has(#files-section:not([hidden]) #files-more[hidden])
+      + .dossier__side:has(#how-section:not([hidden])):has(#media-section[hidden]) { align-self: stretch; align-content: stretch; }
+}
 .page--backup .backup-phrase { white-space: nowrap; }
 .page--backup .backup-time { white-space: nowrap; }
 .page--backup .backup-evidence-label { white-space: nowrap; }
