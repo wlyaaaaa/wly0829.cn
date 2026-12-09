@@ -312,10 +312,15 @@
   .page--computer .hero__devs .dev-spec > .row__sub, .page--computer .desktop-config__summary dd, .page--computer .desktop-config__action { word-break: keep-all; }
 }
 
-/* “谁在占”（M1215）：按每一栏的实际宽度，不看窗口宽。栏窄到程序名放不下时，占用挪到程序名下面，名字整个露出来、只在词之间折；
-   栏够宽（1920、2560、1440 宽都是 327px 以上）照旧一行，样子不变。 */
-.page--computer .grp[data-key="apps"] .grp-trio > * { container: apps-col / inline-size; }
-@container apps-col (max-width: 256px) {
+/* “谁在占”（M1215）：三列等宽，820px 对应每列 256px 加两道 26px 间距。窄列的占用挪到程序名下，名字照样可折行。 */
+.apps-ranks { container: apps-ranks / inline-size; }
+.apps-ranks { row-gap: 0; grid-template-rows: auto repeat(var(--app-rank-rows, 3), auto) auto; }
+.apps-ranks > div, .apps-ranks :is([data-x], .vz-rank__list) { display: grid; grid-template-rows: subgrid; }
+.apps-ranks > div, .apps-ranks .vz-rank__list { grid-row: 1 / -1; }
+.apps-ranks [data-x] { grid-row: 2 / -2; }
+.apps-ranks :is([data-app-more], [data-app-short]) { grid-row: -2; justify-self: start; align-self: start; }
+.apps-ranks [data-app-short] { margin-top: 8px; color: var(--muted); font-size: 13px; }
+@container apps-ranks (max-width: 820px) {
   .page--computer .grp[data-key="apps"] .vz-rank.has-mark .vz-rank__row { grid-template-columns: 30px minmax(0, 1fr); gap: 2px 8px; padding-right: 8px; }
   .page--computer .grp[data-key="apps"] .vz-rank__row > .vz-mark { grid-row: 1 / span 2; }
   .page--computer .grp[data-key="apps"] .vz-rank__row > :is(.vz-rank__name, .vz-rank__v) { grid-column: 2; justify-self: start; }
