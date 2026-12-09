@@ -746,14 +746,29 @@
     const detail = state === 'error' ? (reason === failure ? '' : reason || '程序没记下原因') : state === 'missing' ? reason || '一条结果都没记下'
       : state === 'waiting' ? '刚开始记结果' : '';
     const next = automaticTime(row.next_at);
+    let recoveryCount = 0, firstFailure = '', recovering = false;
+    if (state === 'recovered' && Array.isArray(row.recovery_events) && row.recovery_events.length > 1) {
+      for (const event of row.recovery_events) {
+        const when = automaticTime(event?.at);
+        if (!when) continue;
+        if (['读数循环恢复', '取数程序重新回应'].includes(event.text)) recovering = false;
+        // 暂停或重启失败是同一轮接回的结果。此前已恢复，才算新一次异常。
+        else if (event.text === '请求重启' || !recovering && ['暂停接回', '重启失败'].includes(event.text)) {
+          firstFailure ||= when;
+          recovering = true;
+          recoveryCount++;
+        }
+      }
+    }
+    const failureLine = recoveryCount > 1 ? `从 ${firstFailure} 起出错 ${recoveryCount} 次` : `${firstFailure || at} 出错一次`;
     const text = {
       ok: last ? `上次 ${last} · ${ok}` : ok,
       error: at ? `${at} 起${failure}` : failure,
       missing: '没回报',
       waiting: next ? `等 ${next} 那一轮` : '等下一轮',
-      recovered: `${at} 出错一次${reason ? `（${reason}）` : ''}，${recovered} 好了`,
+      recovered: `${failureLine}${reason ? `（${reason}）` : ''}，${recovered} 好了`,
     }[state];
-    return { state, at, text, detail, inline: detail ? `${text} · ${detail}` : text };
+    return { state, at, text, detail, recoveryCount, inline: detail ? `${text} · ${detail}` : text };
   }
   // 这一份从几点起读不到（换成后台钟）；只有这个窗口里先读到过、之后才读不到的才算（M982，同 M918 首访不写“自几点起”）
   const failingStamp = e => e.failSince && e.freshAt && e.freshAt < e.failSince ? new Date(e.failSince + clockOffset).toISOString() : null;

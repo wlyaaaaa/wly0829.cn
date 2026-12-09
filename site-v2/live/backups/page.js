@@ -120,6 +120,20 @@
   };
   // 后端已确认等待与暂缓互不重叠；相加后只展示一个“在等”数。
   const waiting = cloud => { const values = ['waiting', 'stable'].map(k => cloud?.[k]).filter(n => n != null); return { count: values.length ? values.reduce((sum, n) => sum + n, 0) : null, q: values.length < 2 || D.partial(cloud, 'waiting') || D.partial(cloud, 'stable') ? 'partial' : 'ok' }; };
+  const hasPhotoCounts = sets => sets.some(s => Number.isFinite(s.photos?.unconfirmed));
+  const photoWait = (cloud, pending) => [
+    pending.count === 0 && !D.partial(pending, 'count') ? '没有在等上传的'
+      : pending.count != null ? `${D.count(pending, 'count')} 项在等上传` : D.photoUploadWait(pending),
+    cloud.unconfirmed > 0 && `${cloud.unconfirmed} 项已上传、等下次备份核对`,
+  ].filter(Boolean);
+  function uncheckedNames(sets, total) {
+    const names = byImportance(sets).map(s => {
+      if (s.private_count || viewer !== 'owner' && (U.visitorWholeHidden(s, ['$', 'name']) || U.privateField(s.name) || s.name?.visibility === 'pending')) return '';
+      return U.fieldText(s.name, viewer).trim();
+    }).filter(Boolean);
+    const hidden = total - names.length;
+    return names.join('、') + (hidden > 0 ? `${names.length ? '和另 ' : ''}${hidden} 类` : '');
+  }
   const gap = (item, keepWords = false) => {
     if (item?.q !== 'partial' || !item.gap || offline() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|未读/.test(item.gap)) return '';
     const note = U.fieldHtml(item.gap, { name: '备份说明', place: 'body', kind: viewer });
@@ -235,7 +249,9 @@
         missing: original ? '已确认原件缺失' : '已确认没有副本',
         stale: original ? '原件记录已过期' : '副本旧了', partial: original ? '只核实部分原件' : '只核实部分副本',
       })[state];
-      const anomaly = problem(copy?.failed > 0 && !['missing', 'stale'].includes(current) ? 'failed' : current);
+      const photoCounts = cloud && Number.isFinite(copy?.unconfirmed);
+      const awaitingConfirmation = photoCounts && copy.unconfirmed > 0 && current === 'partial';
+      const anomaly = problem(copy?.failed > 0 && !['missing', 'stale'].includes(current) ? 'failed' : awaitingConfirmation ? '' : current);
       const refresh = batchFailed ? 'failed' : copy?.refresh_state ?? (s.read_error === true ? 'failed' : '');
       const prior = refresh === 'failed' || refresh === 'not_recorded' || refresh === 'not_applicable';
       const originalConfirmed = original && (copy?.original_state ?? (current === 'ready' ? 'confirmed' : 'unverified')) === 'confirmed';
@@ -250,12 +266,13 @@
       const knownCloud = cloud && (confirmed || !prior && complete.includes(current));
       const knownState = originalConfirmed || cold && confirmed || knownCloud ? 'complete' : '';
       const state = retired ? 'retired' : currentState || (historicalProblem ? (historical === 'stale' ? 'stale' : 'gap') : '')
-        || (inQueue ? 'waiting' : knownState) || (key === 'g' && (evReady ? 'complete' : ev?.state === 'unknown' ? 'unknown' : ''))
+        || (inQueue ? 'waiting' : knownState) || (awaitingConfirmation ? 'unknown' : '')
+        || (key === 'g' && (evReady ? 'complete' : ev?.state === 'unknown' ? 'unknown' : ''))
         || (original || cold ? 'unknown' : D.copyState(copy));
       const uploads = cloud && copy?.sent != null ? `已传 ${copy.total != null ? D.pair(copy, key) : D.transferCount(copy, 'sent', key)}` : '';
       const uploadNote = cloud && confirmed && (prior || anomaly) ? `上次确认${uploads || '已传齐'}` : uploads;
-      const waitNote = inQueue && pending.count > 0 ? `${prior ? '上次还有 ' : ''}${D.photoUploadWait(pending)}` : '';
-      const unconfirmed = cloud && copy?.sent != null && copy.total > copy.sent && !copy.failed && current !== 'failed' && !waitNote
+      const waitNote = !photoCounts && inQueue && pending.count > 0 ? `${prior ? '上次还有 ' : ''}${D.photoUploadWait(pending)}` : '';
+      const unconfirmed = photoCounts ? photoWait(copy, pending).join(' · ') : cloud && copy?.sent != null && copy.total > copy.sent && !copy.failed && current !== 'failed' && !waitNote
         && !D.partial(copy, 'sent') && !D.partial(copy, 'total') ? `尚未确认上传 ${copy.total - copy.sent} ${D.transferUnit(key)}` : '';
       // 当前副本没核对成时，上次核对的时刻仍照实显示。
       const hLabel = confirmed ? '上次确认有副本' : copyNotChecked;
@@ -275,9 +292,11 @@
       // 点开“副本说明”要多给一句原因：取第一句真有内容的（停用的副本 gap 写“没有记录”时用停用原因），只剩“没有记录”“不适用”这种空话的不做成可展开的字。
       const causes = [[copy?.why, copy?.gap, D.backupFailureReason(copy?.failure_reason), retired && copy.reason].find(value => value && !emptyWord(value))].filter(Boolean).map(value => textField(value, '副本说明'))
         .concat(details.filter(line => !emptyWord(line.replace(/<[^>]*>/g, '').replace(/^[^：]*：/, ''))));
+      const countReason = copy?.missing?.count, countCode = countReason?.reason_code ?? countReason;
       const lines = [cold && confirmed && anomaly && hLabel, uploadNote !== label && uploadNote, waitNote !== label && waitNote, unconfirmed,
         cloud && copy?.sent == null && copy?.total != null && `共 ${D.transferCount(copy, 'total', key)}`,
-        !cloud && copy?.count != null && `${D.count(copy, 'count')} 份`,
+        key === 'g' && s.id === 'timeaudit' && countCode === 'not_applicable' && Number.isInteger(copy.archive_count)
+          ? `${D.count(copy, 'archive_count')} 份归档` : !cloud && copy?.count != null && `${D.count(copy, 'count')} 份`,
         !cloud && copy?.count != null && copy.checked_at && (!lastCheck || Date.parse(confirmedAt) !== Date.parse(copy.checked_at)) && `清单核对 ${stamp(copy.checked_at).trim()}`,
         !cloud && !original && copy?.count == null && receiptField('份数', copy?.missing?.count),
         copy?.failed > 0 && `失败 ${D.transferCount(copy, 'failed', key)}`,
@@ -319,8 +338,6 @@
         cells.set(`${s.id}:${key}`, { state: tier[0], label: tier[1] });
         return cell(tier[0], tier[1], [told !== tier[1] && told, !narrowFailure && said, counts, ...lines], note + link, failureNote);
       }
-      const countReason = copy?.missing?.count;
-      const countCode = countReason?.reason_code || countReason;
       const countMissing = copy?.count == null && countCode !== 'not_applicable';
       const gEvidenceOnly = key === 'g' && state === 'complete' && (refresh === 'failed' || countMissing);
       const gConfirmed = copy?.confirmed_state === 'complete' && confirmedAt;
@@ -370,6 +387,7 @@
     const fromRows = (...states) => buckets?.filter(state => states.includes(state)).length;
     const value = (key, fallback) => Object.hasOwn(supplied, key) ? supplied[key] : fallback;
     const total = value('sets', fullList ? sets.length : null), unknown = value('unknown', fromRows('unknown'));
+    const unchecked = hasPhotoCounts(sets) && unknown > 0 && uncheckedNames(sets.filter(s => protection(s) === 'unknown'), unknown);
     const number = (key, n) => D.partial(supplied, key) ? (n === 0 ? '已读范围内 0' : `至少 ${n}`) : String(n);
     const retained = d.read_error === true && retainedTime;
     // Latest copy dates are described on their own cards, including when the dates cover only part of the inventory.
@@ -385,15 +403,16 @@
       ['ready', value('ready', fromRows('complete')), '齐了'],
       ['waiting', value('waiting', fromRows('waiting')), '在等'],
       ['gaps', value('gaps', fromRows('gap', 'local_copy_no_cloud', 'stale')), '有备份问题'],
-      ['unknown', unknown, '没核对成'],
+      ['unknown', unknown, unchecked ? '尚未证实' : '没核对成'],
       ['local_only', legacyCategories && supplied.local_only || null, '整类没传云端'],
       ['single', legacyCategories && supplied.single || null, '只有一份'],
-    ].filter(([key, n]) => n != null && !(key === 'waiting' && n === 0 && filesWaiting)).map(([key, n, label]) => `${number(key, n)} 类${label}`).join(' · ');
+    ].filter(([key, n]) => n != null && !(key === 'waiting' && n === 0 && filesWaiting))
+      .map(([key, n, label]) => tableUnit(`${number(key, n)} 类${label}`) + (key === 'unknown' && unchecked ? esc(`（${unchecked}）`) : '')).join(' · ');
     const totals = D.backupTotals(sets.map(s => ({ ...s, name: U.fieldText?.(s.name, viewer) ?? sp(s.name) })), supplied, nextAt), photos = totals.photos;
     const local = Object.hasOwn(supplied, 'local_only') ? supplied : { local_only: fromRows('local_copy_no_cloud'), q: unknown > 0 ? 'partial' : 'ok' };
     const notices = d.read_error === true ? cutoffParts(state.note) : [state.note];
     const stateNote = [...notices, d.attention_count > 0 && `${esc(d.attention_count)} 类亮红灯或黄灯`].filter(Boolean).join(' · ');
-    U.html($('note'), wrapSummary([counts && counts.split(' · ').map(tableUnit).join(' · '), stateNote.replace(/\d+ 项读数(?:不完整|还不能确认)/g, '<span class="backup-unit">$&</span>')].filter(Boolean).join(' · '))); $('note').hidden = !counts && !stateNote;
+    U.html($('note'), wrapSummary([counts, stateNote.replace(/\d+ 项读数(?:不完整|还不能确认)/g, '<span class="backup-unit">$&</span>')].filter(Boolean).join(' · '))); $('note').hidden = !counts && !stateNote;
     L.tone(hero, d); homeRead.done();
     // 先看 H 盘这一格自己的副本证据（copy_evidence，M382）：证实有就算有，证据说还不能证实就不算；旧随站包没有这个字段时照原来的判法
     const hConfirmed = copy => copy && copy.required !== false && copy.retired !== true && (copy.copy_evidence?.state === 'ready' || copy.copy_evidence?.state !== 'unknown' && (
@@ -429,13 +448,14 @@
     const pending = waiting(photos), readError = d.read_error === true;
     if (!offline() || photos.sent != null || photos.total != null) {
       const pair = D.pair(photos), known = photos.sent != null && photos.total != null, items = (o, key) => D.count(o, key) + (o[key] == null ? '' : ' 项');
-      const counts = [pending.count == null && offline() ? '' : D.photoUploadWait(pending),
+      const [wait, confirm] = Number.isFinite(photos.unconfirmed) ? photoWait(photos, pending) : [D.photoUploadWait(pending)];
+      const counts = [pending.count == null && offline() ? '' : wait, confirm,
         photos.failed == null && offline() ? '' : `失败 ${photos.failed === 0 ? '0 项' : items(photos, 'failed')}`];
       const pairText = pair.replace(/^(至少 )?(.+)$/, (_, prefix, value) => esc(prefix || '') + tableUnit(value + (known ? ' 项' : '')));
       const scopes = [...new Set(sets.filter(s => s.photos?.required === true && s.photos.scope).map(s => U.fieldText?.(s.photos.scope, viewer) ?? sp(s.photos.scope)))];
       // 标题写这格只算什么，“已传”挪进读数，和本人批过的样子一致（BACKUPMECH1129）
       cards.push(card(scopes.length === 1 && scopes[0] ? `照片云（${scopes[0]}）` : '照片云', known ? `<b class="cloud-numbers">已传${/^至少 /.test(pair) ? '' : ' '}${pairText}</b>` : `<small>${pairText}</small>`,
-        `<small>${counts.filter(Boolean).map(text => `<span class="cloud-count">${esc(text)}</span>`).join(' · ')}</small>${readError ? '' : gap(photos, true)}`, 'backup-cloud'));
+        `<small>${counts.filter(Boolean).map(text => text === confirm ? esc(text) : `<span class="cloud-count">${esc(text)}</span>`).join(' · ')}</small>${readError ? '' : gap(photos, true)}`, 'backup-cloud'));
     }
     if (!offline() || local.local_only != null) cards.push(card('有本地副本，整类没传云端', local.local_only == null ? `<small>${U.waitMissingHtml(nextAt, U.fieldText(local.gap, viewer), failedRead)}</small>` : big((local.local_only === 0 && D.partial(local, 'local_only') ? '已读范围内 0' : D.count(local, 'local_only')) + ' 类', true), unknown ? '' : gap(local)));
     U.html($('backup-summary'), cards.join('') || `<p class="pj-note">${offline() ? esc(missing()) : U.waitMissingHtml(nextAt, '', failedRead)}</p>`);
@@ -467,8 +487,13 @@
     // 左栏：只列要留意的几类和一句为什么，其余几类一句话带过（本人 11-25 选 A，样子见 B1）
     const all = byImportance((d.sets || []).filter(s => s.name)), picked = all.filter(noticed);
     const sets = U.mergePrivateRows(picked, { value: s => s.name, kind: viewer });
-    const others = all.length - picked.length, unchecked = all.filter(s => !noticed(s) && protection(s) === 'unknown').length;
-    const restLine = !others ? '' : (picked.length ? `其余 ${others} 类见上面大表` : `现在没有要留意的；${others} 类见上面大表`) + (unchecked ? `；其中 ${unchecked} 类的副本还没核实过` : '');
+    const others = all.length - picked.length, unchecked = all.filter(s => !noticed(s) && protection(s) === 'unknown');
+    const hidden = Math.max(0, (d.summary?.unknown ?? 0) - all.filter(s => protection(s) === 'unknown').length);
+    const uncheckedText = hasPhotoCounts(d.sets || []) ? uncheckedNames(unchecked, unchecked.length + hidden) : unchecked.length && ` ${unchecked.length} 类`;
+    const restLine = [
+      others && (picked.length ? `其余 ${others} 类见上面大表` : `现在没有要留意的；${others} 类见上面大表`),
+      uncheckedText && `其中${uncheckedText}的副本还没核实过`,
+    ].filter(Boolean).join('；');
     const limit = U.shouldFold(sets.length - 5) ? 5 : sets.length;
     const rows = all.length ? sets.slice(0, limit).map(s => setRow(s, d)) : empty(emptySets ? '没有备份资料' : missing('要留意的几类'));
     if (d.verification && !all.some(s => s.id === 'recovery-kit')) rows.push({ key: 'verification', cls: 'row row--flat', html: `<span></span><a class="row__title" href="${esc(route('/live/backup/?id=recovery-kit'))}">恢复材料校验 ›</a>` });
