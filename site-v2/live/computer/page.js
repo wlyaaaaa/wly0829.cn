@@ -575,7 +575,7 @@
   const APPS = [['cpu', 'CPU'], ['gpu', '显卡'], ['memory', '内存']];
   const appBlock = () => computer?.blocks?.apps_now;
   const appGap = key => appBlock()?.rankings?.[key]?.missing_reason === 'read_failed' ? '进程明细' + U.againWord : '这类没有可用的进程明细';
-  const sampleNote = at => iso(at) ? `${stale(appBlock()) || offline() ? '上次实测' : '采样'} ${window.Live.automaticTime(iso(at))}` : '';
+  const sampleNote = (at, reading = appBlock()) => iso(at) ? `${stale(reading) || offline() ? '上次实测' : '采样'} ${window.Live.automaticTime(iso(at))}` : '';
   // 首批沿用电脑主包同一次采样的三条和续页信息。旧包等主包到后另取首批，换采样保留已展开的条数。
   const APP_FIRST = 3, APP_STEP = 10;
   let ranksStarted = false;
@@ -586,15 +586,15 @@
   const appScope = () => `${netViewer}:${addressKind}:${!!savedComputerAt}`;
   function appSample(k, at) {
     const m = appMore[k], scope = appScope();
-    if (at === m.at && scope === m.scope) return;
-    m.prev = scope === m.scope ? m.prev || m.rows : null; m.scope = scope;
+    if (scope === m.scope && (at === m.at || Date.parse(at) < Date.parse(m.at))) return;
+    m.prev = scope === m.scope ? m.prev || (m.rows && { rows: m.rows, q: m.q }) : null; m.scope = scope;
     m.gen += 1; m.at = at; m.rows = null; m.next = null; m.total = null; m.failed = null;
     const rank = appBlock()?.rankings?.[k], rows = computer?.apps_now?.[k], sample = Date.parse(at);
     if (m.shown === APP_FIRST && netViewer === window.Live.viewerKind() && Number.isFinite(sample) &&
         Array.isArray(rows) && rows.length && rows.every(row => Date.parse(row.at) === sample) &&
         Date.parse(rank?.at) === sample && Number.isInteger(rank.total) && rank.total >= rows.length &&
         (rank.total === rows.length ? rank.next === null : typeof rank.next === 'string' && rank.next)) {
-      Object.assign(m, { rows, total: rank.total, next: rank.next, prev: null });
+      Object.assign(m, { rows, total: rank.total, next: rank.next, q: appBlock().q, prev: null });
     } else if (at && ranksStarted) appFill(k);
   }
   async function appFill(k) {
@@ -609,9 +609,21 @@
       } catch { s = null; }
       m.busy = false;
       if (gen !== m.gen) continue;
-      const d = s?.data;
-      if (!Array.isArray(d?.items) || s.meta?.readFailed || Date.parse(d.source_at) !== Date.parse(m.at) || s.meta?.viewer?.kind !== netViewer) { m.failed = first ? 'first' : 'page'; break; }
+      // 这个读口的 400 是 live_invalid_process_query。重读首批前留住旧表，直到新表齐了再换。
+      if (!first && s?.meta?.status === 400) {
+        m.prev ||= { rows: m.rows, q: m.q };
+        m.rows = m.next = null;
+        continue;
+      }
+      const d = s?.data, observed = Date.parse(d?.source_at), expected = Date.parse(m.at);
+      if (!Array.isArray(d?.items) || s.meta?.readFailed || s.meta?.viewer?.kind !== netViewer ||
+          !Number.isFinite(observed) || (first ? observed < expected : observed !== expected)) {
+        m.failed = first ? 'first' : 'page';
+        break;
+      }
+      if (first) m.at = d.source_at;
       m.rows = first ? rankRows(d) : [...m.rows, ...rankRows(d)];
+      m.q = d.q;
       m.next = d.items.length && d.next !== m.next ? d.next : null;
       m.total = Number.isFinite(d.total) ? d.total : m.rows.length;
       if (!m.next || m.rows.length >= m.shown) m.prev = null;
@@ -621,10 +633,10 @@
   // 后台认得的 Windows 组件给了易认的名字（display_label）就写它，name 还是原进程的标识（M961）
   const rankName = a => U.programName?.(a.display_label || a.name) ?? a.name;
   // 续读的行照前 3 个的写法：访客看不到的名字照样写“仅本人可见”，程序名换成易认的名字
-  function sampleRows(k) {
-    const m = appMore[k], rows = m.prev || m.rows;
-    if (!(m.shown > APP_FIRST && rows) || m.scope !== appScope()) return null;
-    return formatRank(k, rows, m.shown, netViewer);
+  function sampleRows(k, overviewAt) {
+    const m = appMore[k], { rows, q } = m.prev || m, at = rows?.[0]?.at;
+    if (!rows || m.scope !== appScope() || !(m.shown > APP_FIRST || Date.parse(at) > Date.parse(overviewAt))) return null;
+    return { rows: formatRank(k, rows, m.shown, netViewer), at, q };
   }
   function formatRank(k, rows, shown, kind) {
     return rows.slice(0, shown).map((a, i) => {
@@ -635,9 +647,10 @@
   }
   function appMoreButton(k) {
     const m = appMore[k], total = m.rows ? m.total : null, left = total == null ? 0 : total - m.shown;
-    const waiting = m.rows && m.rows.length < Math.min(total, m.shown) && !m.failed;
-    const hidden = !(m.failed === 'page' || left > 0 || waiting);
-    const text = m.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? U.busyHtml()
+    const retry = m.failed === 'page' || m.failed === 'first' && m.shown > APP_FIRST;
+    const waiting = !m.failed && (m.rows ? m.rows.length < Math.min(total, m.shown) : !!m.at && m.shown > APP_FIRST);
+    const hidden = !(retry || left > 0 || waiting);
+    const text = retry ? '再取下一批 <span class="more__chev">›</span>' : waiting ? U.busyHtml()
       : left > APP_STEP ? `再看 ${APP_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : `再看剩下 ${left} 个 <span class="more__chev">›</span>`;
     return { hidden, waiting, text };
   }
@@ -679,7 +692,7 @@
       // 第一次往下展开前记下卡片这时的高度：画照这个高度留在顶上，不跟着卡片拉长放大（L1）
       const card = el.closest('.grp');
       if (card && !card.classList.contains('grp--long')) { card.style.setProperty('--pic-h', `${card.offsetHeight}px`); card.classList.add('grp--long'); }
-      if (m.failed === 'page') m.failed = null; else m.shown += APP_STEP;
+      if (m.failed) m.failed = null; else m.shown += APP_STEP;
       draw(); appFill(btn.dataset.appMore);
     });
     const paintedRanks = new Map();
@@ -687,10 +700,12 @@
       const entries = APPS.map(([k]) => [k, programRows(k)]), empty = !entries.some(([, rows]) => rows.length);
       el.querySelector('.grp-trio').hidden = empty; end.hidden = !empty || !computer; U.html(end, esc(unread()));
       if (!empty) for (const [k, preview] of entries) {
-        if (!offline()) appSample(k, preview[0]?.at || null);
-        const rows = sampleRows(k) || preview;
+        const overviewAt = appBlock()?.rankings?.[k]?.at || preview[0]?.at || null;
+        if (!offline()) appSample(k, overviewAt);
+        const sampled = sampleRows(k, overviewAt), rows = sampled?.rows || preview;
         const at = rows[0]?.at;
-        const shared = rows.length > 1 && at && rows.every(row => Date.parse(row.at) === Date.parse(at)) ? sampleNote(at) : '';
+        const shared = sampled ? sampleNote(sampled.at, sampled)
+          : rows.length > 1 && at && rows.every(row => Date.parse(row.at) === Date.parse(at)) ? sampleNote(at) : '';
         el.querySelector(`[data-sample="${k}"]`).textContent = shared ? ` · ${shared}` : '';
         const shown = rows.length ? shared ? rows.map(a => ({ ...a, sub: a.gap })) : rows : null;
         // 其他组的曲线每次到数会重排分组，排行没变化时不用再量一遍行的位置。
