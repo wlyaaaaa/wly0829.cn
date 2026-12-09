@@ -283,6 +283,11 @@
     .map(value => ui.text(value).trim())
     .find(text => text && text !== ui.name(row) && text !== ui.reason(row) && !/[\r\n]/.test(text) && homeShort(text, 60));
   const taskScheduleNow = options => Date.parse(options.offline ? options.liveNow || options.now : options.now);
+  // “下一个”后面的倒数：一天以内写还有几分钟、几小时几分，再远只写“下一个”。
+  const soonText = ms => {
+    const m = Math.max(1, Math.ceil(ms / 60000));
+    return m >= 1440 ? '' : ` · 还有 ${m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时${m % 60 ? ` ${m % 60} 分` : ''}`}`;
+  };
   function homeFollowup(row, tone, kind, options, ui, active = false) {
     const { retry_at: retry, next_at: next } = row;
     const current = kind === 'tasks' ? taskScheduleNow(options) : Date.parse(options.now);
@@ -471,23 +476,34 @@
         reason: grouped.slice(0, 2).map(row => esc(ui.name(row))).join('、') + (grouped.length > 2 ? '等' : ''),
         question: ui.link(target, '看备份 ›', 'b6-go'), problem: true }));
     }
-    const upcomingAfter = taskScheduleNow(options);
+    // 到点的那条按这会儿的钟撤下，“下一个”换到下一条（TASKCARD1209）。
+    const upcomingAfter = Math.max(taskScheduleNow(options), Date.parse(options.liveNow) || 0);
     const canShowUpcoming = row => !homePrivate(row, options.viewer) && Date.parse(row.next_at) > upcomingAfter
       && !retries.some(retry => retry.id === row.id);
-    const upcoming = items(card?.upcoming).filter(canShowUpcoming);
+    const byNext = (a, b) => Date.parse(a.next_at) - Date.parse(b.next_at);
+    const upcoming = items(card?.upcoming).filter(canShowUpcoming).sort(byNext);
     const listed = new Set(upcoming.map(row => row.id));
     const lastUpcoming = Math.max(upcomingAfter, ...upcoming.map(row => Date.parse(row.next_at)));
     const extra = items(card?.rows).length ? rows.filter(row => !listed.has(row.id) && canShowUpcoming(row) && Date.parse(row.next_at) >= lastUpcoming)
-      .sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at)) : [];
-    const flexible = [...upcoming, ...extra].map((row, i) => ({ key: row.id, cls: 'hc-upcoming', html: `${i ? '' : '<b>接下来</b>'}
-        ${homeUnit(homeClock(row.next_at, options))} ${ui.link(taskTarget(row), esc(ui.name(row)))}${priorNumber(old?.upcoming)}` }));
+      .sort(byNext) : [];
+    // 接下来做成浅绿小时刻表（本人 12-09 21:51 选 TASKCARD1209 B 加 A 的倒数）：第一格“下一个”占一整行带倒数，其余两列；
+    // 跟第一格同一天的只写时分，那天的说法（今晚、明早）写在表头，别的天在格里带上。
+    const plan = [...upcoming, ...extra], clockOf = row => homeClock(row.next_at, options).split(' ');
+    const [planDay] = plan.length ? clockOf(plan[0]) : [''];
+    const flexible = plan.map((row, i) => {
+      const [day, at] = clockOf(row), name = esc(ui.name(row)), live = !i && !options.offline;
+      const soon = i ? '' : `<em class="hc-soon"${live ? ` data-soon-at="${esc(row.next_at)}"` : ''}>下一个${live ? soonText(Date.parse(row.next_at) - upcomingAfter) : ''}</em>`;
+      return { key: row.id, cls: `hc-upcoming${i ? '' : ' is-next'}`, html: `<span class="hc-at">${day === planDay ? '' : `<small>${esc(day)}</small> `}${esc(at)}</span>`
+        + `<span class="hc-name" title="${name}">${ui.link(taskTarget(row), name)}</span>${soon}` };
+    });
+    const planHead = plan.length ? `<span class="hc-plan__title">接下来${planDay ? ` · ${esc(planDay)}` : ''}${priorNumber(old?.upcoming)}</span>` : '';
     const markTone = row => problems.has(row.id) ? kind(problems.get(row.id)) : homeTone(row, options.now, false);
     const sampled = shared && wrapPhrases([
       R.timed(shared.roster_at) && homeUnit(`任务名册截至 ${homeClock(shared.roster_at, options)}`),
       R.timed(shared.state_at) && Date.parse(shared.state_at) !== Date.parse(shared.roster_at) && homeUnit(`运行状态截至 ${homeClock(shared.state_at, options)}`),
     ]);
     return { tone: hasOrange ? 'owner' : running > 0 || total != null && !attention.length && !unknown ? 'ok' : 'off',
-      lead: title + homeGrid(rows, markTone, taskTarget, '在用计划任务', ui), lines, flexible, footer: sampled };
+      lead: title + homeGrid(rows, markTone, taskTarget, '在用计划任务', ui), lines, flexible, planHead, footer: sampled };
   }
   function homeAutomation(d, options, ui) {
     const { now, viewer, route, offline } = options, v = automationView(d, now);
@@ -741,5 +757,5 @@
     const n = Number.isInteger(d.running_total) ? d.running_total : Array.isArray(d.running) ? d.running.length : null;
     return n == null ? null : { n, href: R.listHref() };
   }
-  window.LiveBatchHome = { render, homeCard, backgroundRunning, wrapPhrases };
+  window.LiveBatchHome = { render, homeCard, backgroundRunning, wrapPhrases, soonText };
 })();
