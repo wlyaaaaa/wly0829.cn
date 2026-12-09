@@ -163,7 +163,8 @@
     const scenesEmpty = !!d && !scene && !d.periods?.some(r => Number.isFinite(r.kwh));
     const app = d?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1))[0];
     const gameSeries = d?.efficiency?.series?.find(s => s.id === 'efficiency'), game = gameSeries ? C.sum(gameSeries) : null;
-    const gameFigure = (key, label, value) => ({ ...fig(key, label, value, '帧/千焦耳'), text: value == null ? unread(d?.efficiency) : String(+value.toFixed(1)), gap: key === 'efficiency' ? readingNote(blockMeta(d, 'efficiency'), '游戏能效', value != null) : '' });
+    const gameState = d?.blocks?.efficiency, gameTiming = { ...gameState, gap: '' };
+    const gameFigure = (key, label, value) => ({ ...fig(key, label, value, '帧/千焦耳'), text: value == null ? unread(gameTiming) : String(+value.toFixed(1)), gap: key === 'efficiency' ? readingNote(gameTiming, '游戏能效', value != null) : '' });
     const month = { ...fig('month', `${carbonMonth(d)}${kind(d, 'carbon')}累计`, carbon?.month_kwh, '度', carbon, 'month_kwh'), gap: carbonNote(d, carbon?.month_kwh != null) };
     const known = [
       group({ key: 'power', name: '功耗与能耗', pic: '/live/img/grp-power.webp', palette: ['teal', 'violet', 'pink'],
@@ -223,9 +224,12 @@
         chips: [{ key: 'efficiency', label: '游戏能效', lines: [L('efficiency', '游戏能效')], unit: '帧/千焦耳', axisUnit: '', floor: 0 }],
         build(el) { return { set() {
           const s = data?.efficiency?.series?.find((s) => s.id === 'efficiency'), few = !s || s.points.filter(([, v]) => v != null && Number.isFinite(v)).length < 2;
-          const value = C.sum(s)?.last, status = readingNote(blockMeta(data, 'efficiency'), '游戏能效', value != null);
+          const value = C.sum(s)?.last, state = data?.blocks?.efficiency;
+          const missing = few && value == null && !failed(state) && !off();
+          const status = readingNote(missing ? { ...state, gap: '' } : state, '游戏能效', value != null);
+          const reading = few && (value != null ? `游戏能效 ${unit(value, '帧/千焦耳')}` : missing || off() ? unread(state) : '');
           el.closest('.grp').querySelector('.grp__main').hidden = few; el.classList?.toggle('vz-note', !few || off()); el.hidden = !few && !status;
-          U.html(el, U.waitText([few && (value == null ? unread(blockMeta(data, 'efficiency')) : `游戏能效 ${unit(value, '帧/千焦耳')}`), status].filter(Boolean).join(' · '), { name: '游戏能效', block: true }));
+          U.html(el, U.waitText([reading, status].filter(Boolean).join(' · '), { name: '游戏能效', block: true }));
         } }; },
       }, !!d?.efficiency),
       group({ key: 'supply', name: '电源与供电余量', pic: '/live/img/card-power-supply.webp', palette: ['pink', 'apricot'],
@@ -245,7 +249,11 @@
     return window.LiveAdaptive?.groups(data, known, ['summary', 'ac', 'rails', 'five_volt', 'periods', 'days']) || known;
   }
   window.LiveUI.onBeijingDayChange(() => { if (data) board.set(groups()); });
-  D.mount({ resource: 'computer/power', board,
+  D.mount({ resource: 'computer/power', board: { ...board, blocks(d, map, offline) {
+    // 游戏能效的缺数说明在卡片正文取 blocks.efficiency.gap。
+    const groups = d?.groups?.map(g => g.key === 'efficiency' ? { ...g, reason: '' } : g);
+    board.blocks(groups ? { ...d, groups } : d, map, offline);
+  } },
     merge(d) { const pack = D.merge({ ...d, efficiency: gameRange(d?.efficiency) }, ['power', 'efficiency']); return { ...pack, series: pack.series.map((s) => ({
       ...s, label: ({ cpu: 'CPU', gpu: '显卡', platform: '主板和外设估算' })[s.id] || s.label,
       ...(s.id === 'efficiency' ? { chart_window: { ...s.chart_window, off_spans: [] } } : {}),
