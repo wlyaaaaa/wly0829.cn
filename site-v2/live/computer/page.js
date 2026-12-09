@@ -576,11 +576,8 @@
   const appBlock = () => computer?.blocks?.apps_now;
   const appGap = key => appBlock()?.rankings?.[key]?.missing_reason === 'read_failed' ? '进程明细' + U.againWord : '这类没有可用的进程明细';
   const sampleNote = at => iso(at) ? `${stale(appBlock()) || offline() ? '上次实测' : '采样'} ${window.Live.automaticTime(iso(at))}` : '';
-  // 三个榜各先露 3 个（/computer 回包的 apps_now）。后台给了同一次采样的整份榜（computer/processes?group=cpu|gpu|memory，L1）时，
-  // 每个榜底下“再看 10 个”每点一次多摆 10 个；只取已经露出的批次，换了一次采样时保留展开的条数。
-  // 后台没有这个读口（现役）或第一批就取不到时，照旧只列 3 个，不出按钮。续读的行只有程序名和读数（任务归属只跟着前 3 个）。
+  // 首批沿用电脑主包同一次采样的三条和续页信息。旧包等主包到后另取首批，换采样保留已展开的条数。
   const APP_FIRST = 3, APP_STEP = 10;
-  const firstRanks = new Map();
   let ranksStarted = false;
   const readRank = (k, limit) => window.Live.get('computer/processes', { group: k, limit: String(limit) });
   const rankRows = d => d.items.map(a => ({ ...a, at: d.source_at }));
@@ -592,7 +589,13 @@
     if (at === m.at && scope === m.scope) return;
     m.prev = scope === m.scope ? m.prev || m.rows : null; m.scope = scope;
     m.gen += 1; m.at = at; m.rows = null; m.next = null; m.total = null; m.failed = null;
-    if (at && ranksStarted) appFill(k);
+    const rank = appBlock()?.rankings?.[k], rows = computer?.apps_now?.[k], sample = Date.parse(at);
+    if (m.shown === APP_FIRST && netViewer === window.Live.viewerKind() && Number.isFinite(sample) &&
+        Array.isArray(rows) && rows.length && rows.every(row => Date.parse(row.at) === sample) &&
+        Date.parse(rank?.at) === sample && Number.isInteger(rank.total) && rank.total >= rows.length &&
+        (rank.total === rows.length ? rank.next === null : typeof rank.next === 'string' && rank.next)) {
+      Object.assign(m, { rows, total: rank.total, next: rank.next, prev: null });
+    } else if (at && ranksStarted) appFill(k);
   }
   async function appFill(k) {
     const m = appMore[k];
@@ -601,12 +604,8 @@
       m.busy = true;
       let s = null;
       try {
-        if (first) {
-          const prefetched = await firstRanks.get(k)?.request;
-          firstRanks.delete(k);
-          s = prefetched && Date.parse(prefetched.data?.source_at) === Date.parse(m.at) &&
-              prefetched.meta.viewer?.kind === netViewer ? prefetched : await readRank(k, Math.min(200, m.shown));
-        } else s = await window.Live.get('computer/processes', { group: k, limit: String(APP_STEP), cursor: m.next });
+        if (first) s = await readRank(k, Math.min(200, m.shown));
+        else s = await window.Live.get('computer/processes', { group: k, limit: String(APP_STEP), cursor: m.next });
       } catch { s = null; }
       m.busy = false;
       if (gen !== m.gen) continue;
@@ -685,11 +684,11 @@
     });
     const paintedRanks = new Map();
     const draw = () => {
-      const entries = APPS.map(([k]) => [k, programRows(k)]), empty = !entries.some(([k, rows]) => rows.length || earlyRank(k).length);
+      const entries = APPS.map(([k]) => [k, programRows(k)]), empty = !entries.some(([, rows]) => rows.length);
       el.querySelector('.grp-trio').hidden = empty; end.hidden = !empty || !computer; U.html(end, esc(unread()));
       if (!empty) for (const [k, preview] of entries) {
         if (!offline()) appSample(k, preview[0]?.at || null);
-        const rows = sampleRows(k) || (preview.length ? preview : earlyRank(k));
+        const rows = sampleRows(k) || preview;
         const at = rows[0]?.at;
         const shared = rows.length > 1 && at && rows.every(row => Date.parse(row.at) === Date.parse(at)) ? sampleNote(at) : '';
         el.querySelector(`[data-sample="${k}"]`).textContent = shared ? ` · ${shared}` : '';
@@ -724,10 +723,15 @@
       }
       if (!savedChartsRead() && ((!pack && !chartDone.has(group)) || s?.state === 'computing')) { read.set({ phase: 'wait' }); return; }
       read.done();
-      if (s?.timeline) { view.set(s.timeline); return; }
+      const throttleLabel = label => label === '未知限频原因' ? '降频原因没读到' : label;
+      if (s?.timeline) {
+        const states = s.timeline.states;
+        view.set(Array.isArray(states) ? { ...s.timeline, states: states.map(state => ({ ...state, label: throttleLabel(state.label) })) } : s.timeline);
+        return;
+      }
       if (!s?.points?.length || !s.states) { view.set(null); return; }
       const hues = { none: 'teal', power: 'apricot', thermal: 'pink', idle: 'violet' };
-      const states = Object.entries(s.states).map(([id, label]) => ({ id, label, hue: hues[id] || 'blue' }));
+      const states = Object.entries(s.states).map(([id, label]) => ({ id, label: throttleLabel(label), hue: hues[id] || 'blue' }));
       const index = new Map(states.map((x, i) => [x.id, i]));
       const spans = s.points.filter((p, i, all) => !i || p[1] !== all[i - 1][1]).map(([t, state]) => [t, index.get(state) ?? null]);
       view.set({ states, rows: { day: { from: s.from || charts.from, to: s.to || charts.to, spans } } });
@@ -1028,8 +1032,7 @@
     const loading = !computer && offline();
     const wait = loading || !computer && (!stateDone || mainRevoked);
     if (!computer?.groups || j || computer.stutters != null) out.splice(1, 0, { ...st, ...j, partial: j?.missing_readings?.length ? j.missing_readings : j?.partial, missingNames: j?.missing_names, reason: j?.reason, wait, fallbackLoading: loading, readHeight: 108 });
-    const rankWaiting = wait && !APPS.some(([k]) => earlyRank(k).length);
-    out.push({ ...appsGroup(), ...judge('apps'), wait: rankWaiting, fallbackLoading: loading });
+    out.push({ ...appsGroup(), ...judge('apps'), wait, fallbackLoading: loading });
     return [...out.filter(g => !g.adaptive), ...out.filter(g => g.adaptive)]
       .map(g => g.why && g.why === g.reason && g.why !== g.text && g.why !== g.stale_text ? { ...g, reason: '' } : g);
   }
@@ -1233,7 +1236,8 @@
       const block = pack?.state ? pack : pack?.blocks?.[g.group];
       const failure = block?.state === 'unavailable' ? block.gap || block.reason || '' : '';
       const revoked = !offline() && publicationRevoked(state?.meta);
-      const status = offline() ? failure : revoked ? '' : ended ? unread(state, pack?.gap) : known.length ? U.waitWord : '';
+      const chartGap = pack?.gap || `${g.name}曲线${state?.readFailed ? '这次' : ''}没读到`;
+      const status = offline() ? failure : revoked ? '' : ended ? unread(state, chartGap) : known.length ? U.waitWord : '';
       const reason = card.querySelector('.grp__line')?.textContent.includes(U.fieldText(status)) ? '' : status;
       if (revoked && groupHasReadings(g.key)) known.push(U.waitLine(U.againWord, '曲线', state.nextAt));
       note.hidden = !known.length && !reason;
@@ -1678,7 +1682,9 @@
       for (const [id, name] of entries) {
         const result = results?.[id];
         const reading = window.Live.automaticResult?.(result);
-        const text = reading?.detail === '电脑还没登录' ? '等登录 · 电脑登录后才开始跑' : reading?.inline;
+        const sshWithoutProbe = id === '37' && reading?.state === 'missing' && reading.detail === '服务在跑，能不能连上没有记录';
+        const text = sshWithoutProbe ? '服务在跑 · 能不能连上还没测到'
+          : reading?.detail === '电脑还没登录' ? '等登录 · 电脑登录后才开始跑' : reading?.inline;
         if (!text) continue;
         const key = reading.state === 'recovered' ? JSON.stringify([result.at, result.recovered_at, text]) : id;
         // 项名只在括号前折（“本机取数程序 / （登录后才跑）”），不从词中间断
@@ -1879,24 +1885,9 @@
     });
   }
   renderStability();
-  function earlyRank(k) {
-    const r = firstRanks.get(k)?.result;
-    const kind = r?.meta.viewer?.kind;
-    return !computer && !offline() && kind === window.Live.viewerKind() && Array.isArray(r?.data?.items)
-      ? formatRank(k, rankRows(r.data), APP_FIRST, kind) : [];
-  }
   U.near(board.cards().find(card => card.dataset.key === 'apps'), () => {
     ranksStarted = true;
-    for (const [k] of APPS) {
-      if (appMore[k].at) { appFill(k); continue; }
-      const pending = {};
-      firstRanks.set(k, pending);
-      pending.request = readRank(k, APP_FIRST).then(r => {
-        if ([200, 304].includes(r.meta.status)) pending.result = r;
-        if (computer) appRedraw?.(); else if (pending.result) refresh();
-        return pending.result;
-      });
-    }
+    if (computer && !offline()) for (const [k] of APPS) appFill(k);
   });
   // 硬件小包：页面看得见时约每 5 秒取一次，只换 CPU 占用、内存和 CPU 温度这几行，不重取整包（M519）
   // 小包不带 rev，data 只来第一次；每读完一次都会来的是 link。

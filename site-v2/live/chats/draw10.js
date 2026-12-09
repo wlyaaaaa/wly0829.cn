@@ -118,6 +118,10 @@
   }
   function statusLabel(d, kind) {
     const given = d?.status_label != null ? U.fieldText(d.status_label, kind).trim() : '', k = statusKind(d);
+    if (k === 'unknown') {
+      if (given === '状态不明') return '不知道停没停';
+      if (given === '这次没读到') return '运行状态这次没读到';
+    }
     if (k === 'quota_exhausted' && (Object.hasOwn(d, 'quota_reset_at') || !given))
       return [`${quotaWindow(d.quota_window) || '额度'}用完了`, quotaRecovery(d.quota_reset_at)].filter(Boolean).join('，');
     const label = KINDS[k]?.label || '';
@@ -268,7 +272,7 @@
   }
   function sourceHtml(data, viewer) {
     const count = data?.unconnected_source_count;
-    if (count === null) return '<p class="row__sub">没有记录</p>';
+    if (count === null) return '<p class="row__sub">压缩次数没记录到</p>';
     if (!Number.isInteger(count) || count <= 0) return '';
     const text = '还有 ' + count + ' 个没接上';
     const list = Array.isArray(data.unconnected_sources) && data.unconnected_sources;

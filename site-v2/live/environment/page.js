@@ -30,7 +30,9 @@
   const recordResource = (key, cursor) => params.has('fixture') ? `projects/pcconfig/records-${resources[key]}${cursor ? '-2' : ''}` : 'projects/pcconfig/records';
   const names = { software: '软件版本', runtime: '命令环境', startup: '开机启动' };
   const pictures = { software: '/live/img/grp-long.webp', runtime: '/live/img/grp-machine.webp', startup: '/live/img/tasks.webp' };
-  const relations = { equal: '版本相同', behind: '装的版本落后', ahead: '装的版本更新', channel_mismatch: '渠道不同，不能直接比较', unknown: '比不出新旧' };
+  const comparisonGap = r => r.unknown_text === '上次查到的版本没有记录';
+  const comparisonLabel = rows => rows.every(comparisonGap) ? '比不了新旧（缺上次版本号）' : '比不了新旧';
+  const relations = { equal: '版本相同', behind: '装的版本落后', ahead: '装的版本更新', channel_mismatch: '渠道不同，不能直接比较', unknown: '比不了新旧' };
   const cultures = { 'zh-CN': '简体中文', 'zh-TW': '繁体中文', 'zh-HK': '繁体中文（香港）', 'en-US': '英语（美国）', 'en-GB': '英语（英国）', 'ja-JP': '日语' };
   const sources = { registry_run: '注册表启动项', startup_folder: '启动文件夹', user_startup_folder: '启动文件夹', common_startup_folder: '公共启动文件夹', msi_or_portable: 'MSI 安装或便携版', windows_builtin: 'Windows 自带' };
   const referenceTime = key => offline() ? clocks[key] || window.Live.upTo?.() || observed[key] || data[key]?.at || null : new Date().toISOString();
@@ -133,14 +135,14 @@
   const ownerManaged = r => ['owner_managed', 'owner_approval'].includes(r.update_mode);
   const hasMode = rows => rows.some(r => !isUninstalled(r) && (ownerManaged(r) || ['automatic', 'disabled'].includes(r.update_mode)));
   function versionGroups(rows) {
-    const behind = rows.filter(isBehind);
+    const behind = rows.filter(isBehind), other = rows.filter(uncomparable);
     return [
       { key: 'approval', name: `要${you()}点头才更新`, rows: behind.filter(ownerManaged) },
       { key: 'auto', name: '会自动更新，还没更新上', rows: behind.filter(r => r.update_mode === 'automatic') },
       { key: 'behind', name: '版本落后', rows: behind.filter(r => !ownerManaged(r) && r.update_mode !== 'automatic') },
-      { key: 'other', name: '没法比新旧', rows: rows.filter(uncomparable) },
+      { key: 'other', name: comparisonLabel(other), rows: other },
       { key: 'latest', name: '已是最新', rows: rows.filter(isLatest) },
-      { key: 'uninstalled', name: '未安装', rows: rows.filter(isUninstalled) },
+      { key: 'uninstalled', name: '这台电脑没装', rows: rows.filter(isUninstalled) },
       { key: 'disabled', name: '已停用', rows: rows.filter(isDisabled) },
     ].filter(g => g.rows.length);
   }
@@ -158,9 +160,12 @@
   // “现在”：落后的自动项写上次自动更新的结果和原因（后台 last_update）
   function nowState(r) {
     if (isDisabled(r)) return { level: null, text: '已停用' };
-    if (isUninstalled(r)) return { level: null, text: '未安装' };
+    if (isUninstalled(r)) return { level: null, text: '这台电脑没装' };
     if (isLatest(r)) return { level: 'green', text: r.relation === 'ahead' ? '已是最新（比上次查到的还新）' : '已是最新' };
-    if (!compared(r)) return { level: null, text: [relations[r.relation] || r.state_text || relations.unknown, r.unknown_text].filter(Boolean).map(sp).join(' · ') };
+    if (!compared(r)) {
+      const reason = comparisonGap(r) ? '上次没记下版本号' : r.unknown_text;
+      return { level: null, text: [relations[r.relation] || r.state_text || relations.unknown, reason].filter(Boolean).map(sp).join(' · ') };
+    }
     if (r.update_mode !== 'automatic') return { level: 'yellow', text: '落后' };
     const u = r.last_update || {}, when = validAt(u.at) ? `${U.date(u.at)} ` : '';
     if (u.status === 'updated') return { level: 'yellow', text: `仍落后，${when || '上次'}更新过` };
@@ -171,9 +176,9 @@
     const now = nowState(r), way = updateWay(r, timing);
     const wayText = esc(way).replace(/^(?:每周[日一二三四五六]自动|(?:你|本人)说一声，)|AI 来更新/g, '<span class="env-nw">$&</span>');
     // 一周才查一次，没查到就写没查到（原因在“现在”那列），不写几秒后再读（M1841）
-    const unread = key => offline() || !r.unknown_text ? fieldFallback('', r, key) : '没查到';
-    const current = r.installed === false ? '没装' : esc(sp(noVersion(r.current_version) ? unread('current_version') : r.current_version));
-    const target = inactive(r) && noVersion(r.target_version) ? '—' : esc(sp(noVersion(r.target_version) ? unread('target_version') : r.target_version));
+    const unread = (key, label) => offline() || !r.unknown_text ? fieldFallback(label, r, key) : `${label}没查到`;
+    const current = r.installed === false ? '这台电脑没装' : esc(sp(noVersion(r.current_version) ? unread('current_version', '装的版本') : r.current_version));
+    const target = inactive(r) && noVersion(r.target_version) ? '—' : esc(sp(noVersion(r.target_version) ? unread('target_version', '最新版本') : r.target_version));
     const versionCell = text => r.component_id === 'git' ? text.replace(/\b\d+(?:\.[\da-z]+)+\b/gi, word => word.match(/[^.]+\.?/g).map(unit).join('<wbr>')) : text;
     return `<tr><td title="${value(r.name || r.component_id)}">${value(r.name || r.component_id, 'software', '软件名', r)}</td><td title="${current}">${versionCell(current)}</td><td title="${target}">${versionCell(target)}</td><td>${wayText}</td><td title="${esc(now.text)}">${now.text.split('，').map((s, i, all) => `<span class="env-nw">${i || !now.level ? '' : indicator({}, now.level)}${keepWords(esc(s), /仍落后|更新过/g)}${i < all.length - 1 ? '，' : ''}</span>`).join('')}</td></tr>`;
   }
@@ -215,7 +220,7 @@
     const field = (v, name) => U.fieldHtml(v, { name, kind });
     for (const row of items.slice(0, dailyShown)) {
       const name = field(row.name, '软件').replace(/<[^>]+>|桌面版/g, part => part.startsWith('<') ? part : unit(part));
-      const version = row.version ? unit(esc(sp(row.version))) : row.installed === false ? '未安装' : esc(missing('daily', row.version_gap));
+      const version = row.version ? unit(esc(sp(row.version))) : row.installed === false ? '这台电脑没装' : esc(missing('daily', row.version_gap));
       const change = row.installed_or_updated_on ? dailyChange({ at: row.installed_or_updated_on }, d)
         : Object.hasOwn(row, 'last_change') ? dailyChange(row.last_change, d) : null;
       const history = change ? esc(change.text) : row.date_gap ? '安装或升级日期未登记' : esc(missing('daily'));
@@ -230,7 +235,7 @@
     const group = (label, cards) => cards.length ? `<p class="env-note">${label}</p><ul class="env-apps" aria-label="${label}">${cards.join('')}</ul>` : '';
     const cutoff = validAt(d.observed_at) || validAt(d.at);
     const left = items.length - dailyShown;
-    return `${title(`${items.length} 个`)}${cutoff ? `<p class="env-note">截止 ${esc(date(cutoff))}</p>` : ''}${group('已与官网比较', groups.compared)}${group('没法比新旧', groups.other)}${left > 0 ? `<button type="button" class="more" data-daily-more>还有 ${left} 个 ›</button>` : ''}`;
+    return `${title(`${items.length} 个`)}${cutoff ? `<p class="env-note">截止 ${esc(date(cutoff))}</p>` : ''}${group('已与官网比较', groups.compared)}${group('比不了新旧', groups.other)}${left > 0 ? `<button type="button" class="more" data-daily-more>还有 ${left} 个 ›</button>` : ''}`;
   }
   function software(el) {
     el.innerHTML = '<p class="env-note"></p><p class="env-note env-table-note" hidden>这里记现在的版本、最近一次换版本和官网比对结果</p><div class="env-versions"></div><div data-software-more></div><div class="env-daily" id="daily-software"></div>';
@@ -408,11 +413,12 @@
     if (rows) {
       const d = data.software, modeKnown = hasMode(rows);
       const n = Object.fromEntries(versionGroups(rows).map(g => [g.key, count(g.rows.length, '个', d)]));
-      const behind = n.other && !n.behind && !n.latest ? '版本没法比新旧' : `${n.behind ?? count(0, '个', d, 'behind')}版本落后`;
+      const unknownComparison = n.other && comparisonLabel(rows.filter(uncomparable));
+      const behind = n.other && !n.behind && !n.latest ? unknownComparison : `${n.behind ?? count(0, '个', d, 'behind')}版本落后`;
       const headline = modeKnown
         ? (n.approval ? `${n.approval}要${you()}点头才更新` : `没有要${you()}点头才更新的软件`)
         : `${count(d.total ?? rows.length, '个', d)}软件 · ${behind}`;
-      $('note').textContent = [n.auto && `${n.approval ? '另有 ' : ''}${n.auto}会自动更新，还没更新上`, modeKnown && n.behind && behind, n.latest && `${n.latest}已是最新`, n.other && `${n.other}没法比新旧`, n.uninstalled && `${n.uninstalled}未安装`, n.disabled && `${n.disabled}已停用`].filter(Boolean).join(' · ');
+      $('note').textContent = [n.auto && `${n.approval ? '另有 ' : ''}${n.auto}会自动更新，还没更新上`, modeKnown && n.behind && behind, n.latest && `${n.latest}已是最新`, n.other && `${n.other}${unknownComparison}`, n.uninstalled && `${n.uninstalled}软件这台电脑没装`, n.disabled && `${n.disabled}已停用`].filter(Boolean).join(' · ');
       $('note').hidden = !$('note').textContent;
       U.html($('head'), status.lamp + U.head(headline, { lamp: false })); heroRead.done();
     } else {
