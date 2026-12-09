@@ -156,6 +156,7 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone .use-two.is-compact .vz-share__ring { width:140px; }
 .page--phone [data-key="usage"] .vz-legend { grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:6px 24px; }
 .page--phone [data-key="usage"] .phone-days .vz-legend { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.page--phone [data-key="usage"] .phone-days .vz-legend:has(> :is(:nth-child(5),:nth-child(6)):last-child) { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .page--phone [data-key="usage"] .vz-legend__item .vz-legend__name b { white-space:nowrap; }
 /* 放不下时让整段读数换行，保留设备名与每段读数的完整文字。 */
 .page--phone [data-key="usage"] .vz-legend__vals > span:not(.vz-legend__big) { display:flex; flex-wrap:wrap; gap:0 .3em; align-items:baseline; white-space:nowrap; }
@@ -173,6 +174,7 @@ html .page--phone .grp__line { column-gap:.3em; }
 .phone-traffic-bars { container-type:inline-size; }
 .phone-traffic-bars .chart__val:not(.vz-bars__when,:has(.chart__key)),
 .phone-traffic-bars .chart__val :is(b[style],small), .phone-traffic-note:empty { display:none; }
+.page--phone :is(.phone-days__note,.phone-traffic-note) { font-size:12.5px; letter-spacing:0; }
 @container (max-width:650px) {
   .phone-traffic-bars .vz-bars__lab:nth-last-child(even):not(.is-on) { color:transparent; text-shadow:none; }
 }
