@@ -86,13 +86,28 @@
       return text+(format===keepTitleWords&&tag&&divider?`<span class="notify-nw">${tag}${divider}</span>`:tag+divider);
     }).join('');
   }
-  // 同一件事走另一路（邮件那次看手机，手机那次看邮件）怎样：后台在 reminders[].other_channel 给；没给就写没有记录（M306）
+  // 邮件决定和回执是两种证据。只有安排、没有发信记录时，不说已经补发。
   const channelName=c=>['mail','email'].includes(c)?'邮件':c==='phone'?'手机':typeof c==='string'?c:'';
+  const emailDecisions=new Map([
+    ['phone_confirmed_no_mail','不用补（手机已送到）'],
+    ['report_already_read','不用补（汇报页已看过）'],
+    ['report_replaced','不用补（汇报页内容已换成新版）'],
+    ['report_no_mail_scheduled','这次没安排补信'],
+    ['queued','还在等着补'],['retry_queued','还在等着补'],['sending','正在补'],
+    ['no_send_receipt','原定补信，没记下发没发'],
+  ]);
+  const channelGaps=new Map([['no_mail_receipt','没收到邮件回执'],['no_phone_receipt','没收到手机回执']]);
   function others(r){
     const name=isMail(r)?'手机':'邮件',list=Array.isArray(r.reminders)&&r.reminders.length?r.reminders:[{}];
     return list.map(x=>{
-      const o=x?.other_channel,ok=!!o&&typeof o==='object',k=ok?kindOf(o):'';
-      return {title:x?.title,tag:reminderTag(x),name:ok&&channelName(o.channel)||name,state:ok?stateWords[k]:'没有记录',at:ok&&Number.isFinite(parse(o.at))?o.at:null,code:ok&&k!=='sent'?o.error_code:null};
+      const o=x?.other_channel,hasStatus=typeof o?.status==='string',k=kindOf(o||{});
+      const reason=x?.email_decision?.reason,decision=name==='邮件'&&emailDecisions.get(reason);
+      const pending=decision&&(k==='not_started'||!hasStatus);
+      const retrying=decision&&k==='failed'&&['retry_queued','sending'].includes(reason);
+      const attempted=name==='邮件'&&['unknown','unconfirmed'].includes(o?.status)&&(o.started_at||o.error_code==='effect_unknown');
+      const state=pending?decision:retrying?`${stateWords[k]}，${decision}`:attempted?'补了，没收到回执'
+        :hasStatus?stateWords[k]:channelGaps.get(x?.other_channel_gap)||'这一轮没记下补没补';
+      return {title:x?.title,tag:reminderTag(x),name:channelName(o?.channel)||name,state,at:hasStatus&&!pending&&Number.isFinite(parse(o.at))?o.at:null,code:hasStatus&&k!=='sent'?o.error_code:null};
     });
   }
   function otherLine(r,html=false){
@@ -130,11 +145,7 @@
     const duration=r.is_retry===true?took({...r,queue_seconds:firstQueue>=60?firstQueue:null}):undefined;
     const delivered=recovered?`${keepWords('补送到了')}<br>${keepWords(`${U.time(recoveredAt)} 到手机`)}`:'';
     if(recovered&&sent===total){
-      const classes=[].concat(r.class??[]),untilPhone=(parse(recoveredAt)-queued)/1000;
-      const skipMail=classes.length===1&&classes[0]==='ai_done'&&r.app_channel!=='shell'&&untilPhone>=0&&untilPhone<=120
-        &&reminders.length===total&&reminders.every(item=>item.other_channel===null);
-      return {statusHtml:`${retry?`${keepWords(`重试 ${retry}后`)}<wbr>`:''}${delivered}`,recovered:true,duration:retry?'':duration,
-        otherHtml:skipMail?`${keepWords('没寄邮件：')}<wbr>${keepWords('2 分钟内已到手机，')}按规矩不寄`:undefined};
+      return {statusHtml:`${retry?`${keepWords(`重试 ${retry}后`)}<wbr>`:''}${delivered}`,recovered:true,duration:retry?'':duration};
     }
     if(recovered)return {statusHtml:`${keepWords(`其中 ${sent} 件`)}<wbr>${delivered}`,duration:retry?`重试了 ${retry}`:duration};
     if(retry&&r.status==='failed')return {statusHtml:`${keepWords(`重试了 ${retry}，`)}<wbr>${keepWords('没送到')}`,duration:''};
@@ -229,7 +240,7 @@
         const result=attentionResult(r),duration=result.duration??took(r),why=result.recovered?'':stuck(r);
         return `<div class="stut__card" data-status="${result.recovered?'recovered':kindOf(r)}"><span class="stut__t"><small>${at(r)&&typeof at(r)==='object'?'':U.date(at(r))===U.date(new Date().toISOString())?'':esc(U.date(at(r)))}</small>${at(r)&&typeof at(r)==='object'?shown(at(r),'时刻'):esc(U.time(at(r)))}</span>`
           +`<span class="stut__s">${result.statusHtml??shown(stateWord(r),'到没到')}</span><span class="stut__w"><b class="notify-what">${what(r,keepTitleWords)}<span class="notify-nw">&nbsp;· 走${shown(channel(r),'渠道')}</span></b>`
-          +`${why?`<span class="notify-why">${esc(why)}</span>`:''}<span class="notify-other">${result.otherHtml??esc(otherLine(r))}</span>${notificationLinks(r)?`<span class="notify-link">${notificationLinks(r)}</span>`:''}`
+          +`${why?`<span class="notify-why">${esc(why)}</span>`:''}<span class="notify-other">${esc(otherLine(r))}</span>${notificationLinks(r)?`<span class="notify-link">${notificationLinks(r)}</span>`:''}`
           +`${duration?`<small class="notify-took">${shown(duration,'耗时')}</small>`:''}</span>${detailHtml(r)}</div>`;
       });
       const allArrived=Array.isArray(page?.attention_rows)&&page.attention_window?.complete!==false&&!issues.length;
