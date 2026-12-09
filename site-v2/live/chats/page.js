@@ -594,7 +594,7 @@
   // 在干的、等你的……各进自己那一栏：每栏先 5 张，其余收在“展开”里；一场都没有时在“在干”那栏写一句
   function drawActive(d, at, none) {
     const byState = new Map();
-    for (const c of U.order((d.active || []).filter(c => !isPinned(c)), attention, 'chats:active')) { const key = COLUMN[c.state] ? c.state : 'unknown'; if (!byState.has(key)) byState.set(key, []); byState.get(key).push(c); }
+    for (const c of U.order((d.active || []).filter(c => c.state === 'running' || !isPinned(c)), attention, 'chats:active')) { const key = COLUMN[c.state] ? c.state : 'unknown'; if (!byState.has(key)) byState.set(key, []); byState.get(key).push(c); }
     for (const key of Object.keys(COLUMN)) {
       const list = byState.get(key) || [], fixed = key === 'running' || key === 'waiting';
       if (!fixed && !list.length) { const old = board.get(key); if (old) old.el.hidden = true; continue; }
@@ -611,9 +611,7 @@
       card.el.classList.toggle('lb-card--quiet', emptyWaiting);
       U.html(card.title, `<b>${label}</b><span class="lb-card__count">${esc(titleCount)}</span>`, false);
       U.html(card.sub, esc([publicWaiting ? '要本人回答或选一下才能接着做' : COLUMN[key].about, emptyWaiting && idleWords()].filter(Boolean).join(' · ')));
-      const pinnedOnly = key === 'running' && d.active?.some(c => c.state === 'running' && isPinned(c)) && !rows.length;
-      const empty = pinnedOnly ? '这些对话已列在置顶区'
-        : countText === '0 个' || countText === '0 场' && d.running === 0 ? `${U.offline?.() ? '断开前' : ''}没有${label}的对话`
+      const empty = countText === '0 个' || countText === '0 场' && d.running === 0 ? `${U.offline?.() ? '断开前' : ''}没有${label}的对话`
           : countText ? '暂时只读到数量' : key === 'running' && none ? none : listGap(d === activeChats ? activeListState : headerState, d);
       // “等你”没对话时收成一条，那句话写在栏头一行里（M1657，CHATSWAIT1203 选 A；样式在 index.html）
       const idle = emptyWaiting && [];
@@ -695,7 +693,7 @@
   const unpinnedRows = rows => rows.filter(c => !isPinned(c));
   const listedWorking = (col, rows) => rows.length || (Array.isArray(col?.items) && totalOf(col) != null ? 0 : null);
   function boardHeading(b) {
-    const cols = b.columns || {}, work = unpinnedRows(matchingRows(columnRows(cols.working), 'working'));
+    const cols = b.columns || {}, work = matchingRows(columnRows(cols.working), 'working');
     const num = key => {
       if (key === 'working') return listedWorking(cols.working, work) ?? U.waitWord;
       const n = totalOf(cols[key]), listed = listedOf(cols[key]);
@@ -751,7 +749,7 @@
     const allRead = groups.every(g => g.complete);
     const full = pinRows.length || !allRead && groups.some(g => g.complete || g.stamp);
     const whoPinned = viewer === 'public' ? '本人' : '你';
-    const note = pinRows.length ? '下面各栏不再重复列这几场'
+    const note = pinRows.length ? ''
       : allRead ? `现在没有置顶的对话。${whoPinned}在 Claude、Codex 或 Antigravity 置顶一场，就会出现在这里。`
         : full ? '' : groups.every(g => g.note === U.waitWord) ? U.waitWord : retry;
     U.html(host, `<header><h2>置顶</h2>${pinRows.length ? `<small>${pinRows.length} 场</small>` : ''}${note ? `<p>${U.waitCell(note, '置顶')}</p>` : ''}</header>${full ? `<div class="chat-pins__grid">${groups.map(rows).join('')}</div>` : ''}`, false);
@@ -834,7 +832,7 @@
       return;
     }
     const all = columnRows(col, archived ? laterArchived(b, col) : []);
-    const matched = matchingRows(all, key), picked = unpinnedRows(matched);
+    const matched = matchingRows(all, key), picked = key === 'working' ? matched : unpinnedRows(matched);
     const total = totalOf(col), listed = peopleIn(all), moved = peopleIn(matched.filter(isPinned)), completed = key === 'stopped' || key === 'archived';
     const next = key === 'archived' ? nextArchived(col) : null;
     const countsOnly = completed && total > 0 && !all.length && next == null;
