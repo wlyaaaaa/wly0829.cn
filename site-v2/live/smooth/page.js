@@ -85,15 +85,17 @@
     return duration ? `近 24 小时玩了 ${duration}${title}` : `近 24 小时玩过${title || '游戏'}`;
   }
   function gameHistoryGap(h) {
-    const summary = data?.summary, window = classifiedWindow();
-    const spans = summary?.game_uncovered_spans, uncovered = summary?.game_uncovered_seconds;
-    if (h?.played != null || summary?.game_unrecognized_seconds !== 0 || !Array.isArray(spans) || !spans.length
-      || seconds(h?.at) !== seconds(window?.to) || !(uncovered > 0 && uncovered < seconds(window?.to) - seconds(window?.from))) return '';
+    const summary = data?.summary, bounds = classifiedWindow();
+    const spans = summary?.game_uncovered_spans, uncovered = summary?.game_uncovered_seconds, unknown = summary?.game_unrecognized_seconds;
+    if (h?.played != null || seconds(h?.at) !== seconds(bounds?.to) || !finite(unknown)) return '';
+    const lead = unknown > 0 ? `近 24 小时有 ${unknown < 60 ? '不到 1' : Math.floor(unknown / 60)} 分钟认不出是不是游戏`
+      : unknown === 0 && uncovered < seconds(bounds?.to) - seconds(bounds?.from) ? '近 24 小时有记录的时间里没打游戏' : '';
+    if (!lead || !Array.isArray(spans) || !spans.length || !(uncovered > 0)) return lead;
     const longest = spans.reduce((best, span) => span[1] - span[0] > best[1] - best[0] ? span : best);
     const gap = longest[1] - longest[0], duration = value => hours(value).replace(/ 分$/, ' 分钟');
     const start = iso(longest[0]), end = iso(longest[1]);
     const range = gap >= 600 ? `，最长 ${cutoff(start)}–${U.date(start) === U.date(end) ? U.time(end) : cutoff(end)}` : '';
-    return `近 24 小时有记录的时间里没打游戏，另有 ${spans.length} 段没采到（合计 ${duration(uncovered)}，最长 ${duration(gap)}）${range}`;
+    return `${lead}，另有 ${spans.length} 段没采到（合计 ${duration(uncovered)}，最长 ${duration(gap)}）${range}`;
   }
   function renderHero() {
     if (!data) return;
