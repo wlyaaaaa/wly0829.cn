@@ -245,16 +245,16 @@ async function visitorReadout(request, url, headers, instant, debug) {
         body = bytes;
       }
     } else if (!await admitted) return null;
-    // Confirm last: a renewed directory can still select the same immutable body.
+    // Confirm last. A conditional GET returns either the same ETag without a body
+    // or the renewed directory itself, without another OSS round trip.
     debug.step = 'confirm-directory';
     const stillListed = await visitorTimed(debug, 'live_confirm', async () => {
-      const head = await fetch(directoryUrl, {...directoryOptions, method: 'HEAD'});
-      const headVersion = head.headers.get('ETag');
-      if (!head.ok || !headVersion) return false;
-      if (headVersion === indexVersion) return true;
-      const refresh = await fetch(directoryUrl, directoryOptions);
+      const refresh = await fetch(directoryUrl, {...directoryOptions,
+        headers: {...directoryOptions.headers, 'If-None-Match': indexVersion}});
       const refreshedVersion = refresh.headers.get('ETag');
-      if (!refresh.ok || !refreshedVersion || refreshedVersion === indexVersion) return false;
+      if (refresh.status === 304) return refreshedVersion === indexVersion;
+      if (!refresh.ok || !refreshedVersion) return false;
+      if (refreshedVersion === indexVersion) return true;
       const latest = await refresh.json();
       if (!validVisitorDirectory(latest) || latest.rules !== manifest.rules) return false;
       const confirmed = visitorGeneration(latest, pinned);
