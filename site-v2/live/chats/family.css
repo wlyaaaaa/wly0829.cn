@@ -1,0 +1,42 @@
+/* AI 对话页（/live/chats/）和对话详情页（/live/chat/）共用的样子：栏头颜色、各家小签、状态签、绿气泡、标题卡里的光。
+   两页的同一样东西只在这里定，别各写一份。（M1932，本人 2026-12-09 批准） */
+:is(.page--chats, .page--route) {
+  --band-green: #c8efd7;
+  --band-aqua: #cdf0ea;
+  --band-sky: #d9eef8;
+  --band-blue: #dbe6fb;
+  --band-lilac: #eadffa;
+  --band-pink: #fde6ee;
+}
+
+/* 各家：橙 Claude、青 Codex、紫 Antigravity，跟“每天开了几个对话”那张图同一套 */
+:is(.page--chats, .page--route) [data-app="claude"] { --app: #e8913f; --app-bg: #fdecdd; --app-ink: #a5561c; }
+:is(.page--chats, .page--route) [data-app="codex"] { --app: #16a6c4; --app-bg: #dbf2f7; --app-ink: #14728a; }
+:is(.page--chats, .page--route) [data-app="antigravity"] { --app: #7a63e8; --app-bg: #ebe6fc; --app-ink: #5a45b6; }
+:is(.page--chats, .page--route) .chat-app { display: inline-flex; align-items: center; gap: 6px; height: 22px; margin: 0; padding: 0 9px 0 8px; border-radius: 999px; background: var(--app-bg); color: var(--app-ink); font-size: 12.5px; font-weight: 600; letter-spacing: .02em; line-height: 1; vertical-align: baseline; }
+:is(.page--chats, .page--route) .chat-app::before { content: ""; position: static; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--app); }
+
+/* 状态签：同一个状态，列表里和点进去同一个颜色 */
+:is(.page--chats, .page--route) [data-tone="mint"] { --tone-bg: #dcf3e6; --tone-ink: #2f7a52; }
+:is(.page--chats, .page--route) [data-tone="cyan"] { --tone-bg: #d7eef4; --tone-ink: #2a6f82; }
+:is(.page--chats, .page--route) [data-tone="slate"] { --tone-bg: #e2e8f3; --tone-ink: #4b5c82; }
+:is(.page--chats, .page--route) [data-tone="orange"] { --tone-bg: #fde2d0; --tone-ink: #b14d17; }
+:is(.page--chats, .page--route) [data-tone="yellow"] { --tone-bg: #fbedbf; --tone-ink: #82590a; }
+:is(.page--chats, .page--route) [data-tone="pink"] { --tone-bg: #fadbe7; --tone-ink: #a5376a; }
+:is(.page--chats, .page--route) [data-tone="violet"] { --tone-bg: #e7e3f0; --tone-ink: #625a7e; }
+:is(.page--chats, .page--route) [data-tone="lilac"] { --tone-bg: #ece3fb; --tone-ink: #6a4bab; }
+:is(.page--chats, .page--route) [data-tone="gray"] { --tone-bg: #ecebe8; --tone-ink: #64635d; }
+
+/* 最新进展、最新回复：浅绿的对话气泡 */
+.chat-bubble { padding: 10px 18px; border-radius: 4px 16px 16px 16px; background: linear-gradient(100deg, #dff5e8 0%, #effaf3 46%, rgb(255 255 255 / .75) 100%); box-shadow: inset 0 0 0 1px rgb(0 166 80 / .13); color: #1b211e; }
+
+/* 标题卡里虚化的光只在卡里飘，不漫到卡外（本人 2026-12-09 10:01）；落在左边标题后面 */
+:is(.chat-hero, .route-head--card) > .card__glow { inset: 0; border-radius: var(--r-big); overflow: hidden; -webkit-mask-image: none; mask-image: none; }
+:is(.chat-hero, .route-head--card) > .card__glow .glow .blob--a {
+  width: 640px !important;   /* 盖过 live-light.js 写在行内的尺寸 */
+  height: 420px !important;
+  left: calc(240px - 38%);
+  top: calc(25% - 130px);
+  background: radial-gradient(closest-side, rgb(var(--glow-a) / calc(.46 * var(--glow-alpha-a, 1))) 0%, rgb(var(--glow-a) / calc(.32 * var(--glow-alpha-a, 1))) 35%, rgb(var(--glow-a) / calc(.13 * var(--glow-alpha-a, 1))) 65%, transparent 100%);
+  filter: blur(30px);
+}
