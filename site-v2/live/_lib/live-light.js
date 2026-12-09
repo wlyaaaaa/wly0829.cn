@@ -1,4 +1,4 @@
-// 实况的光和灯：每次进页随机分配柔和光色，同页保留；后端状态只改变小灯。
+// 实况的光和灯：进页时从绿、紫、蓝抽取底光，同页保留；后端状态只改变小灯。
 // 光的样子照本人选定的样板（front\sample\light.js）：主光 6 秒一圈（“快”），乘全站 --mo-speed；
 // 只在标签页不在前台时不飘（没人看得见）；动效一直开着，连不上也照常飘，连接状态由灯的颜色和文字说。
 //
@@ -17,7 +17,8 @@
   const STEP = 60;           // 灯与灯错开的毫秒（动效定稿第二节第 2 条）
   const LAMP = 200;          // 等小灯亮完才漫出底光
   const GLOW = 800;          // 光漫出的毫秒
-  const PALETTE = ['green', 'sage', 'lilac', 'cyan', 'blue', 'coral', 'pink', 'peach', 'red', 'amber'];
+  const PALETTE = ['green', 'lilac', 'blue'];
+  const GLOW_STRENGTH = .5;
   const weight = color => color === 'green' ? 1.5 : 1;
 
   // 每种颜色两团光。w、h：大小，按卡宽、参考高的比例；cx、cy：中心，按“画在右边”写（画在左边时左右对调，没画用 bare）；
@@ -77,8 +78,8 @@
       blob.dataset.colors = first === second ? first : `${first}+${second}`;
       blob.style.setProperty('--glow-a', `var(--glow-${first})`);
       blob.style.setProperty('--glow-b', `var(--glow-${second})`);
-      blob.style.setProperty('--glow-alpha-a', first === 'green' ? '.65' : '1');
-      blob.style.setProperty('--glow-alpha-b', second === 'green' ? '.65' : '1');
+      blob.style.setProperty('--glow-alpha-a', first === 'green' ? '.82' : '1');
+      blob.style.setProperty('--glow-alpha-b', second === 'green' ? '.82' : '1');
     }
     return set;
   }
@@ -131,7 +132,7 @@
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${s.toFixed(4)})`;
       el.style.opacity = o.toFixed(3);
     }
-    set.el.style.opacity = lv.toFixed(3);
+    set.el.style.opacity = (lv * GLOW_STRENGTH).toFixed(3);
   }
 
   function frame(now) {
@@ -175,8 +176,10 @@
       const r = c.card.getBoundingClientRect();
       return { color: c.tone, distance: Math.hypot(r.left + r.width / 2 - rect.left - rect.width / 2, r.top + r.height / 2 - rect.top - rect.height / 2) };
     }).sort((a, b) => a.distance - b.distance).slice(0, 3).map(c => c.color) : previous.slice(-3).map(c => c.tone);
-    nearby.push(card.previousElementSibling?.dataset.glow, card.nextElementSibling?.dataset.glow, ...avoid);
-    const choices = PALETTE.filter(color => !nearby.includes(color));
+    nearby.push(card.previousElementSibling?.dataset.glow, card.nextElementSibling?.dataset.glow);
+    const available = PALETTE.filter(color => !avoid.includes(color));
+    const distinct = available.filter(color => !nearby.includes(color));
+    const choices = distinct.length ? distinct : available;
     let draw = Math.random() * choices.reduce((sum, color) => sum + weight(color), 0);
     return choices.find(color => (draw -= weight(color)) < 0) || choices.at(-1);
   }
