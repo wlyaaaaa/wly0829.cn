@@ -1109,7 +1109,7 @@
       metaParts.push(previous ? `<span class="live-unit">${previous} ${visibilityMark}</span>` : visibilityMark);
     }
     const meta = metaParts.map(part => `<span class="chat-meta-part">${part}</span>`).join(' ');
-    return { key: c.id, cls: 'row row--chat row--compact', html: `${lamp(c)}<div class="row__text"><p class="row__main">${chatTitle(c, heading)}<span class="row__meta">${meta}</span></p>${locked ? `<p class="row__sub">${U.visitorPrivateTag('计划、思考摘要和回复仅本人可见', viewer)}</p>` : preview}${timing ? `<p class="row__sub chat-progress-line">${timing}</p>` : ''}${detail}</div><div class="row__acts">${chatActions(c)}</div>` };
+    return { key: c.id, cls: 'row row--chat row--compact', html: `${lamp(c)}<div class="row__text"><p class="row__main">${chatTitle(c, heading)}<span class="row__meta">${meta}</span></p>${preview}${timing ? `<p class="row__sub chat-progress-line">${timing}</p>` : ''}${detail}</div><div class="row__acts">${chatActions(c)}</div>` };
   }
 
   function chatSecondStamp(at, precision) {
@@ -1233,9 +1233,6 @@
     const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: board ? [boardSeen, done && doneAt].filter(Boolean) : stamps, stopped, reply });
     const note = textPhrases(board ? [] : [olderRows('running', running.n, runningAt),
       olderRows('waiting', counts.waiting, recordStamp(counts === d ? observed : counts.at))]);
-    // 标题伸到插画上，窄窗的说明按画窗宽度让开。
-    const countLine = note ? `<span class="row__sub chat-count-note" style="flex:1 1 100%;margin-inline-end:clamp(0px,calc(1100px - 100vw),max(0px,calc(var(--win) - 30px)));white-space:normal;overflow-wrap:anywhere">${note}</span>` : '';
-    paintChatHead(heading + countLine + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(readStateText(d, true, missing.join('、')))}</span>` : ''));
     // 这张卡不列后台的对话（本人定的）；后台自动任务这会儿在跑的另起一行，点了到自动任务页
     const background = !lastState?.offline && window.LiveBatchHome.backgroundRunning(home?.automation);
     p.background.hidden = !(background?.n > 0);
@@ -1254,7 +1251,11 @@
         .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const all = rows ? (working ? active : recent) : [...new Map((working ? active : [...d.recent || [], ...d.fallback || []]).map(c => [c.id, c])).values()].sort((a, b) => rank(a) - rank(b) || Date.parse(b.at) - Date.parse(a.at));
     const activePreview = working ? all : [];
-    const preview = chatPreviewRows([...activePreview, ...recent.slice(0, 13)]);
+    const previewChats = [...activePreview, ...recent.slice(0, 13)];
+    const lockedNote = viewer === 'public' && previewChats.some(c => c.content_locked) ? '计划、思考摘要和回复仅本人可见' : '';
+    const notes = [note, lockedNote].filter(Boolean).map(text => `<span class="row__sub chat-count-note">${text}</span>`).join('');
+    paintChatHead(heading + notes + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(readStateText(d, true, missing.join('、')))}</span>` : ''));
+    const preview = chatPreviewRows(previewChats);
     for (const id of expandedReplies) if (!preview.some(row => row.key === id)) expandedReplies.delete(id);
     const activeEnd = activePreview.length;
     paintList(p.active, preview.slice(0, activeEnd), { animate: false });

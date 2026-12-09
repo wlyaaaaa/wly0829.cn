@@ -280,6 +280,7 @@
 .page--live #chats .chat-head-title > .head__lead { white-space: nowrap; }
 .page--live #chats .chat-head-scope { color: var(--muted); font-size: 13px; }
 .page--live #chats .chat-head-link > .chat-head-summary { display: block; white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; margin-left: 0; font-size: 13.5px; letter-spacing: 0; }
+.page--live #chats .chat-count-note { flex: 1 1 100%; margin-inline-end: clamp(0px, calc(1100px - 100vw), max(0px, calc(var(--win) - 30px))); white-space: normal; overflow-wrap: anywhere; }
 .page--live #phone .phone-head-cutoffs.row__sub { white-space: normal; }
 .page--live #phone .phone-reading-time { display: inline-block; white-space: nowrap; overflow-wrap: normal; }
 .page--live :is(#needs,#chats,#tasks,#backups,#ledger) [data-part="head"] > .row__sub { flex-basis: 100%; margin-left: var(--gut); }
@@ -502,16 +503,17 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .b6-tb__from { left: 0; }
 .b6-tb__to { right: 0; }
 .b6-tb__line { position: relative; height: 2px; margin: 7px 0; border-radius: 2px; background: #d6dad7; }
-.b6-tb__dot { position: absolute; top: 50%; width: 9px; height: 9px; translate: -50% -50%; box-sizing: border-box; border-radius: 50%; background: #00A650; }
+.b6-tb__dot { position: absolute; top: calc(50% + var(--dy, 0px)); width: 9px; height: 9px; translate: -50% -50%; box-sizing: border-box; border-radius: 50%; background: #00A650; }
 .b6-tb__dot[data-kind="bad"], .b6-tb__dot[data-kind="late"], .b6-dot[data-kind="late"] { background: #ef8f16; }
 .b6-tb__dot[data-kind="bad"] { z-index: 1; }
 .b6-tb__dot[data-kind="next"] { border: 2px solid #6c7370; background: #fff; }
-#ledger .b6-tb__dot { width: 13px; height: 13px; }
+.b6-tb:has(.b6-tb__dot[data-start-lane="-10"]) .b6-tb__from { top: -3px; }
 /* 点挨得近时各点能点到的范围只到和左右相邻点的一半（M1202）：--gl、--gr 由 batch-home.js 按时间条宽的百分数给，1cqw 是时间条宽的 1%；
    点本身不接点击，只认这圈范围，所以点哪个点的中心就进哪个点；离得远的点照旧是点外 7 像素一圈，样子不变 */
 .b6-tb__line { container-type: inline-size; }
 a.b6-tb__dot { pointer-events: none; }
 a.b6-tb__dot::after { content: ""; position: absolute; inset: -7px; left: calc(50% - min(50% + 7px, var(--gl, 100) * 1cqw)); right: calc(50% - min(50% + 7px, var(--gr, 100) * 1cqw)); border-radius: 50%; pointer-events: auto; }
+a.b6-tb__dot[data-start-lane]::after { inset-block: -.5px; }
 a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166 80 / .2); outline: none; }
 .b6-tb__now { position: absolute; z-index: 2; top: 50%; width: 2px; height: 26px; translate: -50% -50%; border-radius: 2px; background: #00A650; pointer-events: none; }
 .b6-tb__now small {
@@ -659,8 +661,7 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
     object-position: 32% bottom; mask-image: linear-gradient(transparent, #000 26%);
   }
   .b6-tb__now { top: 0; height: 14px; translate: -50% 0; }
-  #automation .b6-tb__dot[data-kind="bad"] { border: 1px solid #fff; }
-  #automation .b6-tb__dot[data-closely-spaced] { margin-top: 3px; }
+  .b6-tb__dot[data-closely-spaced]:not([data-start-lane]) { margin-top: 3px; }
   #backups .hc-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px 3px; max-width: 300px; }
   #tasks .hc-grid { grid-template-columns: repeat(11, minmax(0, 1fr)); max-width: min(220px, calc(100% - 15px)); }
   .hc-wide { display: none; }
