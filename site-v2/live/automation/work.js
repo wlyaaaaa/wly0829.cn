@@ -374,13 +374,19 @@
   }
   function workPage(data) {
     const row = data.work || {};
+    const closed = data.owner_closed;
+    const reason = ({ done: `${own()}办完了`, declined: `${own()}点了“不办了”`, acknowledged: `${own()}点了“我知道了”`,
+      ai_closed: `AI 关的，不用${own()}管了`, merged: '并进了另一张卡' })[closed?.kind];
+    const closedStatus = ({ done: '本人事项已办', declined: reason, acknowledged: reason,
+      ai_closed: '那张卡 AI 关了', merged: '那张卡并进了另一张' })[closed?.kind] || '那张卡关了';
+    const closedLine = [at(closed?.at), `关了${reason ? `（${reason}）` : ''}`].filter(Boolean).join(' ');
     const shownAt = typeof row.state_text === 'string' ? row.state_text.match(stateAt)?.[1] : '';
-    const status = `<p class="aw-work-state">${lamp(row, false)}<span>${field(shownAt ? row.state_text.replace(stateAt, '') : row.state_text, '状态')}</span></p>
+    const status = `<p class="aw-work-state">${lamp(row, false)}<span>${field(closed ? closedStatus : shownAt ? row.state_text.replace(stateAt, '') : row.state_text, '状态')}</span></p>
        <p class="aw-work-meta">${[words(shownAt, ...chatActivity(row)), repaired(data, row), words(at(data.next_at) && `下次看 ${when(data.next_at)}`)].filter(Boolean).join(' ·&nbsp;')}</p>
        ${data.next_step ? `<p class="aw-work-next"><b>接下来：</b>${field(data.next_step, '下一步')}</p>` : ''}`;
     const related = [
       [route(data.task_href || data.source?.href), '来源', data.source?.label || '来源'],
-      [route(data.owner_href), '要办的事', `要${own()}出面的事`],
+      [route(data.owner_href), closed ? `交给${own()}的那件` : '要办的事', closed ? closedLine : `要${own()}出面的事`],
       [route(data.ledger_href), '账本', 'AI 自动任务账本'],
     ].filter(([href]) => href);
     if (row.project && row.project_name) related.unshift([route(`/live/project/?id=${segment(row.project)}`), '所属项目', row.project_name]);
