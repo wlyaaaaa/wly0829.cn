@@ -65,7 +65,7 @@ SNAPSHOT = r"""([step, plan]) => {
       summary: !ref && control?.tagName === 'SUMMARY' ? clean(control) : null, steps:candidates.filter(x => clean(x) && !x.querySelector('.live-mark__lock')).length});
   }
   const metrics = all('h1,h2,h3,h4,summary,#chats .card__head,#chats .card__summary,.screen-cell,.lb-card__title,'
-      +'.hero__summary,.hero__sub,.hero__facts,.stat,.metric,.kv__row,.kpi,#recent-title,#active-title,#chat-counts > div > p',root);
+      +'.hero__summary,.hero__sub,.hero__facts,.stat,.metric,.kv__row,.kpi,#recent-title,#active-title,#chat-tiles .chat-tile,#chat-counts .chat-stat__body > p',root);
   const slotSelector='.card,.row,.kv__row,.stat,.metric,.cell,.screen-cell,.piece,.project-cell,.route-card,.route-stop,tr:not(:has(th)),[data-live-cell]';
   const slots = all(slotSelector, root).filter(e => clean(e) || e.querySelector('img[alt]:not([alt=""])'));
   const slotSet = new Set(slots), groups = new Set(), masks = [];
@@ -110,7 +110,8 @@ SNAPSHOT = r"""([step, plan]) => {
     lines:lines(rendered), ui_lines:ruleSource ? lines(rendered.filter(e=>!ruleSource.contains(e))) : null,
     preview_lines:lines(all('.chat-preview__text',root)), readings, fields,
     metrics:[...new Set([...metrics, ...all('#hero p,.card__head p,.card__summary p',root)].map(e => {
-      const heading = e.parentElement?.matches('#chat-counts > div') ? clean(e.parentElement.querySelector('h2')) : '';
+      if (e.matches('#chat-tiles .chat-tile')) return clean(e.querySelector('small')).split(' · ')[0] + ' ' + clean(e.querySelector('b'));
+      const heading = e.matches('#chat-counts .chat-stat__body > p') ? clean(e.closest('.chat-stat').querySelector('h2')) : '';
       return heading && e.tagName !== 'H2' ? heading + '：' + clean(e) : clean(e);
     }))],
     preview:clean(root).slice(0,200), skeleton:/正在读这一块最近的情况|正在读这一行的时间/.test(text(root)),
@@ -258,7 +259,7 @@ async def snapshot(page, base, route, role, limit, viewer):
                        const at=document.querySelector('.live-at')?.innerText || '';
                        const path=location.pathname, ready=path==='/' ? [...document.querySelectorAll('.screen-cell')].some(e=>/\d/.test(e.innerText)) : path.startsWith('/live/') ?
                          /读到|有一份|未开放|找不到/.test(at) || /没有说是哪个|需要本人设备/.test(main) : /^(公开版|本人版)$/.test(mode.trim());
-                       if (path === '/live/chats/' && !document.querySelector('.row--chat,#chat-counts p')) return false;
+                       if (path === '/live/chats/' && !document.querySelector('.row--chat,#chat-counts .chat-stat__body > p')) return false;
                        return ready && !/正在读这一块最近的情况|正在读这一行的时间/.test(main);
                     }""", timeout=8500 if route == "/" else 6200)
                     if route.startswith("/live/"): await page.wait_for_load_state("networkidle", timeout=2500)
