@@ -379,13 +379,12 @@
   // 状态句末尾的时刻（“自己好了 · 下一次运行正常 · 12-03 00:27”）不进大字，挪到下一行小字（M1638）
   const stateAt = /\s*·\s*((?:\d{4}-)?\d{1,2}-\d{1,2}\s+\d{1,2}:\d{2}|\d{1,2}:\d{2})\s*$/;
   // “已修 N 次”写最近一次真修是几点、谁修、结果，点了到那一轮；有账本的到账本“每看一次”（M1638）
-  function repaired(data, row) {
+  function repaired(data, row, finished) {
     // 第 N 次修理那一轮就是“已修 N 次”里最近的一次；第 N+1 次刚开工、还没算进次数时不指它
     const tries = list(data.rounds).filter(run => Number.isInteger(run.round) && run.round > 0), run = tries.findLast(r => r.round === row.attempts) || tries.findLast(r => r.end_at);
     if (!(row.attempts > 0)) return '';
     if (!run) return esc(`已修 ${row.attempts} 次`);
-    const closed = data.owner_closed || ['done', 'decided', 'owner'].includes(row.group);
-    const how = closed && run.verdict === 'waiting_verify' ? ''
+    const how = finished && run.verdict === 'waiting_verify' ? ''
       : U.fieldText(roundOutcome(run, row.type_id === 'acceptance') || run.proof?.host || execution(run.execution), audience);
     const said = `已修 ${row.attempts} 次（${row.attempts > 1 ? '最近一次 ' : ''}${[when(run.at), U.fieldText(run.actual_model || run.executor, audience)].filter(Boolean).join(' ')}${how ? `，${how}` : ''}）`;
     return link(ledgerSteps(data, row) || `#round-${run.id}`, `${esc(said)}&nbsp;›`);
@@ -393,14 +392,20 @@
   function workPage(data) {
     const row = data.work || {};
     const closed = data.owner_closed;
+    const finished = closed || ['done', 'decided', 'owner'].includes(row.group);
     const reason = ({ done: `${own()}办完了`, declined: `${own()}点了“不办了”`, acknowledged: `${own()}点了“我知道了”`,
       ai_closed: `AI 关的，不用${own()}管了`, merged: '并进了另一张卡' })[closed?.kind];
     const closedStatus = ({ done: '本人事项已办', declined: reason, acknowledged: reason,
       ai_closed: '那张卡 AI 关了', merged: '那张卡并进了另一张' })[closed?.kind] || '那张卡关了';
     const closedLine = [at(closed?.at), `关了${reason ? `（${reason}）` : ''}`].filter(Boolean).join(' ');
     const shownAt = typeof row.state_text === 'string' ? row.state_text.match(stateAt)?.[1] : '';
-    const status = `<p class="aw-work-state">${lamp(row, false)}<span>${field(closed ? closedStatus : shownAt ? row.state_text.replace(stateAt, '') : row.state_text, '状态')}</span></p>
-       <p class="aw-work-meta">${[words(shownAt, ...chatActivity(row)), repaired(data, row), words(at(data.next_at) && `下次看 ${when(data.next_at)}`)].filter(Boolean).join(' ·&nbsp;')}</p>
+    const stateText = closed ? closedStatus : shownAt ? row.state_text.replace(stateAt, '') : row.state_text;
+    const nextStamp = !finished && at(data.next_at);
+    const nextTime = nextStamp && when(data.next_at);
+    const shownStamp = !closed && shownAt !== nextStamp && shownAt !== nextTime && shownAt;
+    const nextCheck = nextStamp && !said(stateText).includes(nextStamp) && `下次看 ${nextTime}`;
+    const status = `<p class="aw-work-state">${lamp(row, false)}<span>${field(stateText, '状态')}</span></p>
+       <p class="aw-work-meta">${[words(shownStamp, ...chatActivity(row)), repaired(data, row, finished), words(nextCheck)].filter(Boolean).join(' ·&nbsp;')}</p>
        ${data.next_step ? `<p class="aw-work-next"><b>接下来：</b>${field(data.next_step, '下一步')}</p>` : ''}`;
     const related = [
       [route(data.task_href || data.source?.href), '来源', data.source?.label || '来源'],
