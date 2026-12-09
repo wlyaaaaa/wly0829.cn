@@ -599,8 +599,9 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 .hc-plan__head::before, .hc-plan__head::after { content: ""; flex: 1 1 0; min-width: 16px; border-top: 1px solid rgb(0 166 80 / .32); }
 .hc-plan__title { flex: 0 1 auto; min-width: 0; text-align: center; }
 .hc-plan__title > .live-unit { color: #5d6965; font-size: 13px; font-weight: 500; }
-#tasks .hc-plan > .hc-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-@container (max-width: 320px) { #tasks .hc-plan > .hc-rows { grid-template-columns: minmax(0, 1fr); } }
+#tasks .hc-plan > .hc-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: space-evenly; gap: 6px; }
+@container (max-width: 320px) { #tasks .hc-plan > .hc-rows { grid-template-columns: minmax(0, 1fr); } .hc-upcoming.is-next { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: 2px; }
+  .hc-upcoming.is-next > .hc-soon { grid-column: 1 / -1; justify-self: start; } }
 .hc-upcoming { position: relative; display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 7px 10px; border-radius: 9px;
   background: rgb(255 255 255 / .6); color: #2f3b37; font-size: 14px; line-height: 22px; }
 .hc-upcoming.is-next { grid-column: 1 / -1; background: rgb(0 166 80 / .12); box-shadow: inset 0 0 0 1px rgb(0 166 80 / .2); }
