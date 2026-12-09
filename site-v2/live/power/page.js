@@ -5,7 +5,7 @@
   const sync = C.sync();
   let data = null, at = null, read = {};
   const off = () => !!window.LiveUI.offline?.();
-  const unread = source => off() ? U.offlineCardText() : !data || source?.state === 'computing' || source?.q === 'warming' ? U.waitWord : U.waitMissing(read.nextAt, source?.gap || source?.reason, read.readFailed || failed(source));
+  const unread = (source, nextAt = read.nextAt) => off() ? U.offlineCardText() : !data || source?.state === 'computing' || source?.q === 'warming' ? U.waitWord : U.waitMissing(nextAt, source?.gap || source?.reason, read.readFailed || failed(source));
   const energy = (v) => v == null ? unread() : `${Number(v.toFixed(Math.abs(v) < 10 ? 2 : 1))} 度`;
   const unit = (v, u) => u === '度' || u === 'kWh' ? energy(v) : C.value(v, u) ?? unread();
   const fig = (key, label, value, u, source, field = key) => S.figure({ key, label: U.sp(label), value, unit: u, text: value == null ? unread(source) : ['度', 'kWh'].includes(u) ? energy(value) : undefined }, source, field);
@@ -222,15 +222,23 @@
         line: '每千焦耳电产生的帧数，越高越省电', figures: [gameFigure('efficiency', '最近能效', game?.last), gameFigure('game-average', '平均能效', game?.avg), gameFigure('game-peak', '最高能效', game?.max)],
         say: () => game?.maxAt == null ? '' : `最高 ${unit(game.max, '帧/千焦耳')}（${stamp(new Date(game.maxAt * 1000).toISOString(), '')}），平均 ${unit(game.avg, '帧/千焦耳')}`,
         chips: [{ key: 'efficiency', label: '游戏能效', lines: [L('efficiency', '游戏能效')], unit: '帧/千焦耳', axisUnit: '', floor: 0 }],
-        build(el) { return { set() {
-          const s = data?.efficiency?.series?.find((s) => s.id === 'efficiency'), few = !s || s.points.filter(([, v]) => v != null && Number.isFinite(v)).length < 2;
-          const value = C.sum(s)?.last, state = data?.blocks?.efficiency;
-          const missing = few && value == null && !failed(state) && !off();
-          const status = readingNote(missing ? { ...state, gap: '' } : state, '游戏能效', value != null);
-          const reading = few && (value != null ? `游戏能效 ${unit(value, '帧/千焦耳')}` : missing || off() ? unread(state) : '');
-          el.closest('.grp').querySelector('.grp__main').hidden = few; el.classList?.toggle('vz-note', !few || off()); el.hidden = !few && !status;
-          U.html(el, U.waitText([reading, status].filter(Boolean).join(' · '), { name: '游戏能效', block: true }));
-        } }; },
+        build(el) {
+          const card = el.closest('.grp');
+          const retry = document.createElement('span');
+          retry.className = 'grp__cutoff power-efficiency-retry';
+          card.querySelector('.grp__line').append(retry);
+          return { set() {
+            const s = data?.efficiency?.series?.find((s) => s.id === 'efficiency'), few = !s || s.points.filter(([, v]) => v != null && Number.isFinite(v)).length < 2;
+            const value = C.sum(s)?.last, state = data?.blocks?.efficiency;
+            const missing = few && value == null && !failed(state) && !off();
+            const status = readingNote(missing ? { ...state, gap: '' } : state, '游戏能效', value != null);
+            const reading = few && (value != null ? `游戏能效 ${unit(value, '帧/千焦耳')}` : missing || off() ? unread(state, null) : '');
+            card.querySelector('.grp__main').hidden = few; el.classList.toggle('vz-note', !few || off()); el.hidden = !few && !status;
+            el.classList.toggle('power-efficiency-empty', few && /没认出玩过游戏/.test(reading || status));
+            U.html(retry, missing && !U.isWait(reading) ? U.againMark(read.nextAt) : '', false);
+            U.html(el, U.waitText([reading, status].filter(Boolean).join(' · '), { name: '游戏能效', block: true }));
+          } };
+        },
       }, !!d?.efficiency),
       group({ key: 'supply', name: '电源与供电余量', pic: '/live/img/card-power-supply.webp', palette: ['pink', 'apricot'],
         line: '墙上输入、各轨电流与 5V 余量，均为估算',
