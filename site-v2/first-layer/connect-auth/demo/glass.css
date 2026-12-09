@@ -674,7 +674,9 @@ html:has(> body.page--connect), body.page--connect { overflow-x: clip; }
 }
 
 .sheet__body {
-  overflow: hidden;
+  display: flow-root;
+  /* 切换接法时收住上下，左右给状态灯的光晕留出空间。 */
+  clip-path: inset(0 -48px);
   transition: height .5s var(--ease);
 }
 
