@@ -54,6 +54,16 @@
   const PLACES = [['local', '本机'], ['g', 'G 盘'], ['h', 'H 盘']], CLOUDS = { photos: '照片云' };
   const RUN_STATUS = { complete: '备好了', failed: '没备成', unfinished: '没做完' };
   const notApplicable = copy => copy?.state === 'not_applicable' || (Object.hasOwn(copy || {}, 'applicable') ? copy.applicable === false : copy?.required === false);
+  function notApplicableLabel(s, key) {
+    if (key === 'g' && s.mechanism?.schedule?.g?.kind === 'original') return '不适用：原件就在 G 盘';
+    if (key === 'local') {
+      const gap = s.local?.missing?.location, code = gap?.reason_code ?? gap;
+      if (code === 'retained_on_g') return '不适用：历史存档只放在 G 盘';
+      if (code === 'generated_from_system_inventory') return '不适用：按系统清单现生成';
+      if (code === 'primary_on_g' || s.local_location_note === '恢复材料以 G 盘为准，H 盘保留离线副本。') return '不适用：以 G 盘那份为准';
+    }
+    return '不适用';
+  }
   const absentReason = (data, key) => {
     const value = data?.missing?.[key], code = value?.reason_code || value;
     return ({ not_applicable: '不适用', read_failed: '等待读数更新', not_recorded: '没有记录' })[code] || (value?.text || value?.value ? value : value?.reason || (typeof value === 'string' ? value : ''));
@@ -325,7 +335,7 @@
     const rows = PLACES.map(([key, name], i) => {
       if (key === 'local' && (localPackage || runs.length)) name = '本机原件';
       const copy = set[key], c = copies[i], localNote = key === 'local' && set.local_location_note;
-      if (c.skip) return [name, localNote ? said(localNote, '本机原件说明') : '—', '不适用', '—', '—'];
+      if (c.skip) return [name, localNote ? said(localNote, '本机原件说明') : '—', notApplicableLabel(set, key), '—', '—'];
       const source = key === 'local' && D.sourceSubsetParts(copy, stamp);
       const rest = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), c.archiveList];
       const retired = c.retired && copy.reason && said(copy.reason, '停用说明');

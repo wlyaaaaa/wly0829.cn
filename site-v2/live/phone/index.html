@@ -157,6 +157,7 @@ html .page--phone .grp__line { column-gap:.3em; }
 /* 放不下时让整段读数换行，保留设备名与每段读数的完整文字。 */
 .page--phone [data-key="usage"] .vz-legend__vals > span:not(.vz-legend__big) { display:flex; flex-wrap:wrap; gap:0 .3em; align-items:baseline; white-space:nowrap; }
 .page--phone [data-key="usage"] .vz-legend__vals small { min-width:2.6em; }
+.page--phone [data-key="usage"] .phone-power-note { flex:1 1 0; min-inline-size:0; white-space:normal; overflow-wrap:anywhere; }
 /* 上网图例里没用到的项写“0 分钟”，字号字重跟用到的一样，灰色表示没用到（NETLEGEND1128、M1268） */
 .page--phone .vz-legend__vals > .is-zero, .page--phone .vz-legend__vals > .is-zero :is(b,small) { color:var(--muted); }
 .page--phone .phone-days__plot { position:relative; height:220px; margin-top:6px; touch-action:none; }

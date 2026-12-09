@@ -97,9 +97,11 @@
     const game = finite(counts.game) && (counts.game > 0 || summary?.game_complete === true && !noGame && !unknown) ?
       `游戏画面卡 ${counts.game} 次` : '';
     const currentFPS = playing && status.frame && finite(status.game_fps) && status.game_fps > 0;
+    const uncovered = summary?.game_uncovered_seconds;
+    const missingGame = finite(uncovered) && uncovered > 0 ? `（有${uncovered < 60 ? '不到 1 分钟' : ` ${Math.ceil(uncovered / 60)} 分钟`}没记录）` : '';
     const scope = U.offline?.() || !data.game_status && !hardwareStatus ? '' : !fg ? `当前游戏状态：${currentMissing()}` : playing
       ? `正在玩${name || '游戏'} · ${currentFPS ? `现在 ${Math.round(status.game_fps)} 帧` : `当前帧率：${currentMissing()}`}`
-      : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : '近 24 小时打没打游戏没记全';
+      : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : `近 24 小时打没打游戏说不准${missingGame}`;
     const counted = exact || observed > 0;
     // 标题已写总次数：只有一种卡时写“都是…”，两种都有才分开写次数。
     const only = counted && !(game && stopped) && (stopped && counts.hang === observed ? '程序卡住'

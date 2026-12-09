@@ -77,18 +77,29 @@
     verify: ['复看', '这一轮不修，只看上次的问题有没有又出现、是不是已经好了。'],
     install_wait: ['等安装', '修法已经做好，这一轮在等机会装上；还没装，所以不算试过。'],
     rolled_back: ['试装后退回', '修法装上去试了，验收没过，已经退回上一版，原来的样子没变。'],
+    installed: ['装上修法', '这一轮把已经做好的修法装进电脑上正在用的版本，装完核对过结果。'],
+    await_run: ['等原任务再跑', '修法已经装上，要等原来那个任务下次自己跑一遍，才知道好没好；这一轮不算又修了一次。'],
+    handoff: ['转给你', '这件要你拿主意或动手，这一轮把它交给了你，自动修理不再自己接着修。'],
+    judged: ['看过', '这一轮看了现在的情况，判断先不修，没有改东西。'],
+    other: ['处理', '这一轮不算一轮修理，做了什么看下面的结果。'],
   };
   const repairStepResult = {
     recovered: '已经好了', still_open: '还没好，接着看', verify_failed: '这次没看成',
     publication_busy: '发版占着，排下一次', preflight_failed: '装前检查没过，没装',
     rolled_back: '装上后验不过，已退回原样',
+    verified_both: '装上了，两版都核过', verified_visitor: '装上了，资料锁着只核了访客版',
+    installed: '修法已装上', choose: '请你选', do: '请你动手', know: '告诉你一声',
+    deferred: '先放着，到时再看', wont_fix: '定了不修',
   };
-  function repairStep(r) {
+  function repairStep(r, viewer) {
     const step = r.repair_step;
     if (r.category !== 'auto-repair' || r.subject?.round > 0 || !step || !Object.hasOwn(repairStepCopy, step.kind)) return null;
     const [label, intro] = repairStepCopy[step.kind];
-    return { label, intro, result: Object.hasOwn(repairStepResult, step.result) ? repairStepResult[step.result] : '',
-      next: T.stamp(step.next_at) != null ? T.clock(step.next_at) : '' };
+    const result = Object.hasOwn(repairStepResult, step.result) ? repairStepResult[step.result] : '';
+    let next = '';
+    if (T.stamp(step.next_at) != null) next = step.kind === 'await_run' ? T.when(step.next_at) : T.clock(step.next_at);
+    const description = viewer === 'owner' ? intro : asOwner(intro, viewer).replace('交给了你', '交给了本人');
+    return { label: asOwner(label, viewer), intro: description, result: asOwner(result, viewer), next };
   }
 
   // 列表一行
@@ -112,7 +123,7 @@
       excerptFallback: category === 'excerpt' && status === 'incomplete' && r.outcome === 'fallback',
       queuedAt: r.queued_at, startedAt: started, finishedAt: r.finished_at, lastAt: r.last_activity_at || r.finished_at || started,
       minutes, summary: r.summary, reason: r.reason, previousVersion: num(r.previous_version), activity: r.activity, subject,
-      repairStep: repairStep(r),
+      repairStep: repairStep(r, viewer),
       outputs: list(r.outputs).map(o => output(o, viewer)), outputCount: num(r.output_count),
       resumes: str(r.resumes_run_id), resumedBy: str(r.resumed_by_run_id),
       conversation: r.conversation_available === true, receipt: r.receipt_available === true,

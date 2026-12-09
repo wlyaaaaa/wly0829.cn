@@ -258,7 +258,7 @@
       const formatted = !known || !Number.isFinite(value) ? '' : average ? duration(value / 1000) : count(value, true);
       const number = formatted && !average && state === 'partial' ? '<small>至少 </small>' + formatted : formatted;
       const note = field(reason, '读数说明') || (average && number && Number.isInteger(samples) && samples > 0 ? `按 ${samples} 次有起止时刻的运行计算` : '');
-      return `<div class="glass task-stat" data-stat="${key}"${key === 'failure' && (!number || value === 0) ? ' data-none' : ''}><dt>${title}</dt><dd${number ? '' : ' data-missing'}>${number || '—'}</dd>${note ? `<dd class="task-stat__detail">${note}</dd>` : ''}</div>`;
+      return `<div class="glass task-stat" data-stat="${key}"${key === 'failure' && (!number || value === 0) ? ' data-none' : ''}><dt>${title}</dt><dd${number ? '' : ' data-missing'}>${number || (average ? '—' : '不知道')}</dd>${note ? `<dd class="task-stat__detail">${note}</dd>` : ''}</div>`;
     }).join('');
   }
   // 后台按全部运行记录算好的统计（runs_summary）：分页以后只拿到最新 50 次，统计照它，不拿已载入的几条重算（M643）
@@ -332,7 +332,8 @@
     const range = valid(from) && valid(to) && from <= to && to <= now ? `记录覆盖 ${stamp(from)} 至 ${stamp(to)}` : '';
     if (kind === 'schedule') {
       const history = d.schedule_readings?.history;
-      const gap = history?.state === 'complete' ? '' : `${runs.length ? '其余运行记录' : '运行记录'}：${field(history?.reason, '缺数原因') || readingDash}`;
+      const prefix = runs.length ? history?.state === 'partial' ? '近 7 天其余的运行查不全' : '其余运行记录' : '运行记录';
+      const gap = history?.state === 'complete' ? '' : `${prefix}：${field(history?.reason, '缺数原因') || readingDash}`;
       return [esc(range), gap].filter(Boolean).join(' · ');
     }
     const gap = covered ? '' : miss(runs.length ? '其余运行记录' : '运行记录');

@@ -920,7 +920,8 @@
     const off = !publicPaused && hostOffline(link), silent = !publicPaused && !off && heartbeatStopped(link);
     const reason = disconnected ? linkReason(link) : '';
     const conn = connInfo();
-    const line = at => offlinePage ? conn.say : `${reason} · ${at ? `下面是 ${shortStamp(at)} 的数据。` : '这页的数据没存下来。'}`;
+    const line = at => offlinePage ? conn.say : at ? `${reason} · 下面是 ${shortStamp(at)} 的数据。`
+      : !liveRoute ? `${reason}，还没读到数` : `${reason} · 这页的数据没存下来。`;
     if (disconnected) text = line(upTo);
     if (publicPaused) text = publicPauseText;
     const stage = phase(e);
@@ -973,9 +974,13 @@
       const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
       const waiting = [];
       if (!shownAt && main && !main.withdrawn && backupAllowed()) fallbackBlock(main.path, waiting);
-      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的数据`
-        : backupAllowed() && fallbackFile && !visibleMain?.data && !waiting.length ? '，这页的数据没存下来' : '';
-      return { stage: off ? 'off' : 'lost', say: connectionTitle(off) + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
+      const missing = backupAllowed() && fallbackFile && !visibleMain?.data && !waiting.length;
+      const checked = missing && fallbackFile.metadata_only === false && main && !main.withdrawn && (fallbackFile.layout !== 'page-packs' ||
+        fallbackKeys(main.path).every(path => !Object.hasOwn(fallbackFile.routes, path) || fallbackParts.get(fallbackFile.routes[path])?.file));
+      const noCopy = livePage ? checked && '，备用数据里也没有这页' : missing && '，这页的数据没存下来';
+      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的数据` : noCopy || '';
+      const title = livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off);
+      return { stage: off ? 'off' : 'lost', say: title + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
     }
     if (compactHome && main.publicationRevoked) {
       return { stage: 'online', emptyHome: true, homeSummary: true, homePublication: true,

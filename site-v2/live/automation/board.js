@@ -310,7 +310,7 @@
       // 正式轮号优先。没有轮号的复看、等安装和试装后退回，用后台确认的动作及结局。
       const word = x => x.deferred ? '暂时不修' : x.status === 'incomplete' ? '没做成' : x.status === 'running' ? '正在跑' : '跑完';
       if (earlier.length) rounds = `<p class="au-card__rounds">${earlier.map(x => {
-        const step = x.repairStep, name = nth(x) ? `第 ${int(nth(x))} 轮` : step?.label || '未编号';
+        const step = x.repairStep, name = nth(x) ? `第 ${int(nth(x))} 轮` : step?.label || '处理';
         const next = step?.next ? ` · 下次 ${esc(step.next)}` : '';
         return `<a href="${esc(x.href)}" data-tone="${tone(x)}">${name} · ${range(x)} · ${step?.result || word(x)}${next} ›</a>`;
       }).join('')}</p>`;
