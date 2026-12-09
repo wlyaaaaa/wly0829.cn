@@ -489,11 +489,13 @@
     const sets = U.mergePrivateRows(picked, { value: s => s.name, kind: viewer });
     const others = all.length - picked.length, unchecked = all.filter(s => !noticed(s) && protection(s) === 'unknown');
     const hidden = Math.max(0, (d.summary?.unknown ?? 0) - all.filter(s => protection(s) === 'unknown').length);
-    const uncheckedText = hasPhotoCounts(d.sets || []) ? uncheckedNames(unchecked, unchecked.length + hidden) : unchecked.length && ` ${unchecked.length} 类`;
-    const restLine = [
-      others && (picked.length ? `其余 ${others} 类见上面大表` : `现在没有要留意的；${others} 类见上面大表`),
-      uncheckedText && `其中${uncheckedText}的副本还没核实过`,
-    ].filter(Boolean).join('；');
+    const uncheckedText = !picked.length || hasPhotoCounts(d.sets || [])
+      ? uncheckedNames(unchecked, unchecked.length + hidden) : unchecked.length && ` ${unchecked.length} 类`;
+    const restLine = picked.length ? [
+      others && `其余 ${others} 类见上面大表`, uncheckedText && `其中${uncheckedText}的副本还没核实过`,
+    ].filter(Boolean).join('；') : uncheckedText
+      ? `现在没有出问题的；${uncheckedText}的副本还没核实过。${others ? `${others} 类见上面大表` : ''}`
+      : others ? `现在没有要留意的；${others} 类见上面大表` : '';
     const limit = U.shouldFold(sets.length - 5) ? 5 : sets.length;
     const rows = all.length ? sets.slice(0, limit).map(s => setRow(s, d)) : empty(emptySets ? '没有备份资料' : missing('要留意的几类'));
     if (d.verification && !all.some(s => s.id === 'recovery-kit')) rows.push({ key: 'verification', cls: 'row row--flat', html: `<span></span><a class="row__title" href="${esc(route('/live/backup/?id=recovery-kit'))}">恢复材料校验 ›</a>` });
@@ -504,14 +506,14 @@
     const lastRestore = g => [[g.restore_sessions?.last_at, g.restore_sessions?.kind || g.kind, g.restore_sessions?.text], ...(g.points || []).map(pt => [pt.restored_at, g.kind])]
       .filter(([at]) => Number.isFinite(Date.parse(at))).sort((a, b) => Date.parse(b[0]) - Date.parse(a[0]))[0];
     const latest = groups.map(g => [g, lastRestore(g)]).filter(([, r]) => r).sort((a, b) => Date.parse(b[1][0]) - Date.parse(a[1][0]))[0];
+    const fromImage = latest?.[0].set === 'system_images' && latest[1][1] === 'files';
     const setName = g => (d.sets || []).find(s => s.id === g.set)?.name ?? g.name;
     const nameHtml = (g, place) => U.fieldHtml(setName(g) || kindText(g.kind) + '点', { name: '备份资料', place, kind: viewer });
     const restored = [];
     if (groups.length) {
       const [g, r] = latest || [], said = r?.[2] && plain(r[2]);
-      const fromImage = g?.set === 'system_images' && r?.[1] === 'files';
       const what = r ? `${esc(stamp(r[0]).trim())} · ${fromImage ? '系统盘镜像的文件恢复操作' : `${nameHtml(g, 'body')} · ${kindText(r[1])}`}` : '没有恢复过的记录';
-      const raw = r?.[2] ? `<p class="row__sub">${said ? esc(said) : U.fieldHtml(r[2], { name: '恢复说明', kind: viewer })}</p>` : '';
+      const raw = !fromImage && r?.[2] ? `<p class="row__sub">${said ? esc(said) : U.fieldHtml(r[2], { name: '恢复说明', kind: viewer })}</p>` : '';
       restored.push({ key: 'restore-latest', cls: 'row row--flat backup-latest', html: `<span></span><div class="row__text"><p class="row__main">最近一次恢复：<span class="row__meta">${what}</span></p>${raw}</div>` });
     }
     for (const g of groups) {
@@ -525,8 +527,8 @@
       // 恢复点覆盖的范围和类名不一样时（如系统盘整盘镜像：Windows 系统和选定电脑配置）照旧写一句“范围：…”，同一类只写一次
       const scopes = [...new Set((g.points || []).map(pt => pt.scope).filter(scope => scope && sp(U.fieldText(scope, viewer)) !== sp(U.fieldText(setName(g), viewer))).map(scope => U.fieldHtml(scope, { name: '备份范围', place: 'body', kind: viewer })))];
       const own = lastRestore(g), from = g.points?.map(pt => pt.history_from).filter(Boolean).sort()[0];
-      // 一条恢复记录都没有时，最上面“最近一次恢复：没有恢复过的记录”已经说了，各类下面不再各写一遍
-      const line = own ? (latest?.[0] === g ? '' : `最近一次${kindText(own[1])} ${esc(stamp(own[0]).trim())}`) : from ? `从 ${esc(U.date(from))} 起没有恢复过` : latest ? '没有恢复过的记录' : '';
+      // Veeam 的文件恢复会话只说明系统镜像这类，其他类别沿用自己的恢复证据。
+      const line = own ? (latest?.[0] === g ? '' : `最近一次${kindText(own[1])} ${esc(stamp(own[0]).trim())}`) : from ? `从 ${esc(U.date(from))} 起没有恢复过` : latest && !fromImage ? '没有恢复过的记录' : '';
       const stale = ['g', 'h'].some(k => cellOf(g.set, k)?.state === 'stale') ? '<span class="tag backup-tag-stale">副本旧了</span>' : '';
       const toggle = U.shouldFold(folded) ? `<button class="more backup-toggle" type="button" aria-expanded="false"><span class="more__shut">展开（还有 ${folded} 条）</span><span class="more__open">收起</span> <span class="more__chev" aria-hidden="true">›</span></button>` : '';
       const ownNote = line && own?.[2] && U.fieldHtml(D.backupRestoreNote(own[2]), { name: '恢复说明', kind: viewer });
