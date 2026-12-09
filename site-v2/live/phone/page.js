@@ -330,7 +330,11 @@
       ? row.off_coverage?.spans?.some(([start, end]) => start < from + 0.001 && to <= end)
       : [log?.retained_from, log?.window_from, log?.window_to].every(Number.isFinite)
         && Math.max(log.retained_from, log.window_from) <= from && to <= log.window_to);
-    if (Array.isArray(spans) && covered) return sleep ? '没睡眠过' : '没关过机';
+    if (Array.isArray(spans) && covered) {
+      const at = U.time(iso(to));
+      const note = sleep ? `近 24 小时没睡眠过（记录到 ${at}）` : `近 24 小时没关过机（记录到 ${at}）`;
+      return `<span class="phone-power-note">${esc(note)}</span>`;
+    }
     return sleep ? '电脑睡眠记录待补' : lane === 'phone' ? '手机关机记录待补' : '电脑关机记录待补';
   }
   function timelineLabels(host, data, key) {

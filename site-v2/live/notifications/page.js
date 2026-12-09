@@ -111,8 +111,8 @@
     const {sent,total,at:confirmedAt}=r.recovery||{};
     const elapsed=(parse(confirmedAt)-parse(r.at))/1000;
     if(!isMail(r)||!validCount(sent)||!validCount(total)||sent<=0||sent>total||!(elapsed>0))return '';
-    const message=sent===total?'邮件补发成功':`其中 ${sent} 件邮件补发成功`;
-    return `${keepWords(`重试 ${Math.round(elapsed)} 秒后`)}<wbr>${keepWords(message)} · ${keepWords(U.time(confirmedAt))}`;
+    const message=sent===total?'补发成功':`补发成功 ${sent}/${total} 封`;
+    return `${keepWords(`${Math.round(elapsed)} 秒后`)}<wbr>${keepWords(message)} · ${keepWords(U.time(confirmedAt))}`;
   }
   function attentionResult(r){
     if(r.channel!=='phone'){
