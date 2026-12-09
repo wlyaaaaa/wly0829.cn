@@ -338,6 +338,10 @@
     return ranges[0][0] < from + 0.001 && Array.isArray(spans)
       ? `记录到 ${at}，这之前${sleep ? '没睡眠过' : '没关过机'}` : `记录只到 ${at}`;
   }
+  function powerLegendHtml(note, amount = '') {
+    const text = amount ? `${amount} · ${note}` : note;
+    return `<span class="phone-power-note">${text.split(/(?<=[，·])/).map(part => `<span>${esc(part)}</span>`).join('<wbr>')}</span>`;
+  }
   function timelineLabels(host, data, key) {
     host.querySelectorAll('.phone-start, .phone-computer-gap, .phone-gap').forEach(node => node.remove());
     if (!data) return;
@@ -360,7 +364,7 @@
         cell.classList.toggle('is-zero', zero);
         if (power) {
           const row = data.rows[rows[i]], text = powerNote(row, li.dataset.state, value, seconds(row.from), seconds(row.to));
-          cell.innerHTML = `${label ? `<small>${esc(label)}</small> ` : ''}${value > 0 ? `${esc(V.dur(value))} · ` : ''}<span class="phone-power-note">${esc(text)}</span>`;
+          cell.innerHTML = `${label ? `<small>${esc(label)}</small> ` : ''}${powerLegendHtml(text, value > 0 ? V.dur(value) : '')}`;
         } else if (value > 0 || zero) {
           cell.innerHTML = !fixedNetwork && cell.classList.contains('row__sub') ? `${rows.length > 1 && label ? `<small>${esc(label)}</small> ` : ''}${V.dur(value)}` : rows.length === 1 ? value >= 360000 ? `<b>${Math.round(value / 3600)}</b><small>小时</small>` : V.durHtml(value ?? 0)
             : `${label ? `<small>${esc(label)}</small> ` : ''}${value >= 360000 ? `${Math.round(value / 3600)} 小时` : V.dur(value)}`; }
@@ -504,7 +508,7 @@
           const n = total(st, lane), last = data.days.at(-1);
           const power = st.id === 'shutdown' || st.id === 'sleep' && lane === 'computer';
           const note = power ? powerNote(data.power[lane] || {}, st.id, n, dayStart(data.days[0]), dayStart(last) + last.elapsed_s) : '';
-          return n > 0 || note ? `<span${/没记录|下一轮/.test(st.label) ? ' class="row__sub"' : ''}><small>${name}</small> ${n > 0 ? esc(sum(n)) : ''}${n > 0 && note ? ' · ' : ''}${note ? `<span class="phone-power-note">${esc(note)}</span>` : ''}</span>` : '';
+          return n > 0 || note ? `<span${/没记录|下一轮/.test(st.label) ? ' class="row__sub"' : ''}><small>${name}</small> ${note ? powerLegendHtml(note, n > 0 ? sum(n) : '') : esc(sum(n))}</span>` : '';
         }).join('');
         if (!cells) return '';
         const f = focus();
