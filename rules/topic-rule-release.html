@@ -21,8 +21,8 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/524cbf3b38684cf8947929c349e2731e7c3ad7ea44292061a33229d1a89bca2d/%E5%85%AC%E7%94%A8/fonts/ui-6bab4a74cc83767e.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f87d43154aff76ff48f9033c0e1c9430687cba36075f4b551943f0d3416d10ca/%E5%85%AC%E7%94%A8/fonts/article-718e59a57e59b61f.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/759a11b5567e0982405fee8b126057a44ec8871278692513f58898058fadb237/%E5%85%AC%E7%94%A8/fonts/ui-c99835759151e26b.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/aae091369fb2a77ce6cc4625afd00b2e18873ee17839a2c85fe7e2b671884bf7/%E5%85%AC%E7%94%A8/fonts/article-9e3a2f81640a4cd2.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E569" data-rule-page="topic-rule-release">
+<main class="rules-page" data-rule-release="E572" data-rule-page="topic-rule-release">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="规则发布与恢复">规则发布与恢复</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#什么算活动规则"><span class="toc-number">01</span><span class="toc-label">哪版规则在生效</span></a></li>
@@ -62,7 +62,7 @@
 <p>这一版包含哪些文件，由 <code>config/control-plane-contract-catalog.json</code> 里显式登记的规则条目和入口模板决定；文件夹里多出来的 Markdown 不会自动变成规则，文件数量也不固定。每次发布的记录保存那一版的精确集合。</p>
 <h2 id="读规则">读规则</h2>
 <p>约法和导航已随各家入口加载（Antigravity 的入口位置见<a href="topic-antigravity-adapter.html#%E5%85%A5%E5%8F%A3%E5%92%8C%E8%A7%84%E5%88%99%E5%8A%A0%E8%BD%BD">Antigravity 适配</a>），模型不用在开场手动运行核验或另读约法；专题按导航中的当版绝对路径读取。开场 Hook 用 <code>tools/Invoke-EAgentRulesRelease.ps1 -Mode Inspect -Json</code> 核对当前版本及文件校验值，并将该宿主入口与本版入口产物逐字节比较；一致只给一行核验回执，不再注入正文或路径 JSON，不一致则提醒先读本版 <code>AGENTS.md</code> 的绝对路径。入口缺失时按仓库指路桩的核验命令兜底。<code>-Mode Resolve</code> 给现有读取方提供同一个已核对的引用；<code>required_rule_paths</code> 只列真实可读路径。核对通过只说明文件没被改过，不代表已经读懂或可以做所有动作；读多少由当前判断需要决定。</p>
-<p>规则源仓库里的 <code>AI-CHARTER.md</code> 只是待审材料，不能靠“目录更近”盖过活动规则。仓库根的 <code>AGENTS.md</code>、<code>AGENTS.override.md</code> 和 <code>CLAUDE.md</code> 是三家各自读取的短项目说明。它们指向用户级入口，并在用户级入口缺失时给出核验命令，不再复制一份完整入口。读取失败只影响依赖缺失内容的决定，不触发锁资料或其他保护。</p>
+<p>规则源仓库里的 <code>AI-CHARTER.md</code> 只是待审材料，不能靠“目录更近”盖过活动规则。仓库根的 <code>AGENTS.md</code>、<code>AGENTS.override.md</code> 和 <code>CLAUDE.md</code> 是三家各自读取的短项目说明。它们指向用户级入口，并在用户级入口缺失时给出核验命令，不再复制一份完整入口。读取失败只影响依赖缺失内容的决定，不触发锁资料或其他保护；像被人恶意改过的，照约法 L18。</p>
 <p>厂商的东西排在这些规则前面，这是现实，不是本人定的：模型自身的训练和安全政策，OpenAI 给 Codex、Anthropic 给 Claude、Google 给 Antigravity 写的说明。钩子只替规则传话和拦动作，和规则不一致就改钩子。规则改了、AI 的行为没变，先查厂商说明和钩子。</p>
 <h2 id="发布和回退">发布和回退</h2>
 <ul>
@@ -77,7 +77,7 @@
 <li><strong>不等网站。</strong> 网站正在发版、别的对话为网站请你先别发，规则都照常发；网站的规则页由网站项目照它自己的办法跟上新版本，发规则时顺带更新也行，但不挡、不拖慢规则发布（本人 2026-12-03：发规则不能和网页有必然更新）。</li>
 <li><strong>失败和回退。</strong> 发布失败时恢复原来的指针和入口，旧版本照常可用。指针缺失但 <code>releases</code> 下仍有 <code>E*</code> 目录时，报 <code>e_rules_current_pointer_missing</code>；按现存目录的 <code>release.json</code> 重建指针后再核验。成功后只留“当前”和“上一版”两份可重建的目录，历史由私有 Git 保存。回退把正文、目录和入口模板一起恢复到上一版；不改写历史代号，也不重建同一个代号来冒充回退。</li>
 <li><strong>入口模板随版本部署。</strong> 发布器将各家模板中的版本号和根规则占位符替换为本版代号与 <code>AI-CHARTER.md</code> 全文（约法和导航，发布产物仍叫 <code>AGENTS.md</code>），本版文件的相对链接改为发布目录下的绝对路径，锚点保留；非本版文件沿用源码绝对路径。渲染后的 <code>templates/codex-home/AGENTS.md</code> 写到发布器配置的 Codex home 的 <code>AGENTS.md</code>；渲染后的 <code>templates/claude-home/CLAUDE.md</code> 写到 <code>~/.claude/CLAUDE.md</code>，根会话和加载用户级入口的子代理直接带上约法；渲染后的 Antigravity 模板写到 Antigravity 读的全局规则位置，约法整段进上下文，不被降成文件指针（位置和单文件大小限制见<a href="topic-antigravity-adapter.html#%E5%85%A5%E5%8F%A3%E5%92%8C%E8%A7%84%E5%88%99%E5%8A%A0%E8%BD%BD">Antigravity 适配</a>）。Hook 核对时优先用 <code>CODEX_HOME</code> 定位 Codex home，未设置时用 <code>~/.codex</code>。release 记录、校验值和核验覆盖渲染后的字节，回退逐字节恢复上一版入口；无占位符的旧模板保持原样。笔记本约法由台式机 PCConfig 自动任务的派活程序本身每小时机械对一次，不派 AI，也不归发布器的部署、逐字节核验和回退。笔记本在线、它的约法段和主机当前活动版本的版本号或正文不一致时，把活动版本的约法（专题链接换成台式机上的当版绝对路径）写进笔记本 Codex 入口 <code>AGENTS.md</code> 的约法开始、结束两个标记之间，开始标记里的版本号一起改，标记外的笔记本本机说明不动，写后读回核对；主机回退后照样对回去。连不上时保留笔记本现有规则；笔记本在线却没对上，从第一次起满一天仍没对上，按自动故障上报。普通约法更新不单独登记实况本人事项，也不要求本人手动启动按需巡检。</li>
-<li><strong>防随手改。</strong> 活动规则目录、指针和各家入口保留现有 SYSTEM 保护；发布器按需提权，完成后恢复保护并回读，不换成只有文件只读属性。发布不调用本人的秘密或本人验证，也不新增授权体系。</li>
+<li><strong>防随手改。</strong> 活动规则目录、指针和各家入口保留现有 SYSTEM 保护；发布器按需提权，完成后恢复保护并回读，不换成只有文件只读属性。发布不调用本人的秘密或本人验证，也不新增授权体系；放松约法资料锁、漏洞这两段规矩，发布前 AI 照<a href="topic-protected-actions.html#%E9%87%8D%E5%A4%A7%E7%9A%84%E4%BA%8B">重大动作与本人验证</a>先请本人验证。</li>
 </ul>
 <h2 id="验证">验证</h2>
 <p>发布前后分别核对：Git 回读、实际安装的文件和校验值、回退能用、入口模板到位；已登记的测试照上面“一次发布一批”那条，不挡发布。<code>Inspect -VerifyPrevious</code> 同时核验上一版完整文件，发布回执也带 <code>verified_previous</code>；核验指纹完好不冒充实际执行过回退。文件改好不等于入口已接通，测试通过也不等于回退和实际安装已验证。结构测试检查真实字段、来源、同版集合、引用和回退，不逐字锁句子、文件数量或固定编号。</p>
@@ -86,8 +86,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E569</dd></div>
-        <div><dt>发布</dt><dd>2026-12-09 00:49 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E572</dd></div>
+        <div><dt>发布</dt><dd>2026-12-09 11:12 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -101,7 +101,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 17,422 字<br>规则发布与恢复 5,542 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 17,976 字<br>规则发布与恢复 5,632 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>

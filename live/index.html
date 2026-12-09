@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=1440">
 <title>实况</title>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a22b407edda440f08e9d6017e8894ebbb3bb0f81f76b56cb94c85dc70dfb4d14/connect-auth/glass.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/25d8458a74543621276840ab7593262f33ac57f8cb003394feef2fbf6926412b/connect-auth/glass.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e9bfb54d96e6ca1b6b9a243360164f350e1a12d0bf8f38a5df0598583235cbf/live/_lib/live-wait.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/169d08e66cd7307ebec70664b30218c2d407458460fecb3f948092ab51875c3f/live/_lib/live.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0c87f79c46ea6d4dfa95ccda97d10b23530e4d516c2fec03ea626000e78ff7b5/motion/motion.css">
@@ -38,50 +38,99 @@
 .page--live #phone .head__tail { display: inline; white-space: nowrap; }
 .page--live #phone .phone-head-tail { display: inline-block; white-space: nowrap; }
 .page--live #phone [data-part="head"] > .row__sub { display: inline-block; max-width: 100%; text-wrap: pretty; }
-.page--live #phone .accumulating-note { text-wrap: balance; }
-.page--live #computer .kv__row:last-child dd { display: flex; flex-wrap: wrap; column-gap: 5px; }
-.page--live #computer .traffic-hour, .page--live #computer .kv__label { display: inline-block; white-space: nowrap; }
-.page--live #computer .traffic-hour { max-width: 100%; white-space: normal; }
-.page--live #computer .traffic-day:has(+ .traffic-hour) { margin-inline-end: .55em; }
-/* 窗口窄到读数那一栏快挤没了（如 1024 宽）：每行名字放上一行，读数占整行，不伸出卡外（M415、M515） */
-.page--live #computer .kv { container-type: inline-size; }
-@container (max-width: 260px) {
- .page--live #computer .kv__row dt { grid-column: 2 / -1; }
- .page--live #computer .kv__row dd { grid-column: 2 / -1; grid-row: 2; }
- .page--live #computer .kv__row:last-child dd a { white-space: normal; }
-}
-/* 手机卡同样：读数那一栏窄（如 1024 宽）时名字放上一行，读数占整行，不挤成一两个字一行（M526） */
-.page--live #phone .kv { container-type: inline-size; }
-@container (max-width: 300px) {
- .page--live #phone .kv__row dt { grid-column: 2 / -1; }
- .page--live #phone .kv__row dd { grid-column: 2 / -1; grid-row: 2; }
-}
 @media (max-width: 760px) {
  .page--live #computer[data-pic] { --win: 72px; }
  .page--live #computer .card__glass { padding-inline: 16px; }
  .page--live #computer[data-pic="right"] .card__body { padding-right: 0; }
- .page--live #computer .kv__label { white-space: normal; }
- .page--live #computer .kv__row dt { grid-column: 2 / -1; }
- .page--live #computer .kv__row dd { grid-column: 2 / -1; grid-row: 2; }
+}
+/* 电脑、手机两张卡（HOMECARD1209B）：两列大数字，有总量的数下面一根彩条，每格右上角灰色小字是读数时刻，比这张卡最新的读数旧一小时以上的变橙；放不下两列就排一列 */
+.page--live :is(#computer,#phone) .kv { container-type: inline-size; grid-template-columns: repeat(auto-fit, minmax(max(158px, 40%), 1fr)); gap: 27px clamp(22px, 2.05vw, 36px); margin-top: 20px; }
+.page--live .board :is(#computer,#phone)[data-pic="right"] .card__body { padding-right: max(var(--win) * .67, 20.5%); }
+.page--live :is(#computer,#phone) .kv__row { display: block; min-width: 0; padding: 0; }
+.page--live .kv .kv-cell { container-type: inline-size; }
+.page--live .kv .kv-cell--wide { grid-column: 1 / -1; }
+.kv-cell dt { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; margin-bottom: 2px; font-size: clamp(13px, 6.8cqi, 14px); line-height: 20px; letter-spacing: .02em; color: var(--ink-soft); }
+.kv-cell dt > .lamp { align-self: center; margin-right: -1px; }
+.kv__label { white-space: nowrap; }
+.kv-at { margin-inline-start: auto; font-size: 12px; letter-spacing: .02em; text-align: end; color: #8f8d86; font-variant-numeric: tabular-nums; }
+.kv-at .is-late { color: #d9530f; }
+/* 时刻刷新时由深灰过渡，刷新那一下也看得清（M1781） */
+.page--live .kv-at .is-swapped { animation-name: kv-time-color; }
+@keyframes kv-time-color { from { color: #6a685f; } }
+.page--live #computer .kv .kv-cell .kv__link, .kv-cell .kv__link { display: block; white-space: normal; }
+.page--live .kv-cell .kv__link:hover { text-decoration: none; }
+.kv-cell:has(.kv__link:is(:hover,:focus-visible)) .kv__label { color: #00813f; text-decoration: underline; text-underline-offset: 3px; }
+.kv-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 clamp(5px, 3cqi, 8px); line-height: 1.25; letter-spacing: .02em; }
+.kv-num { display: inline-flex; align-items: baseline; gap: clamp(2px, 1.1cqi, 3px); white-space: nowrap; font-weight: 700; letter-spacing: 0; color: #0a532b; transition: color calc(600ms * var(--sp)) ease; }
+.kv-num b { font-size: clamp(23px, 12.6cqi, 32px); line-height: 1.22; letter-spacing: -.02em; }
+.kv-num i { font-style: normal; font-size: clamp(13px, 6cqi, 15px); }
+.kv-num.is-hot { color: #e8590c; }
+.kv-main--lg .kv-num b { font-size: clamp(30px, 15.5cqi, 40px); line-height: 1.12; }
+.kv-main--lg .kv-num { gap: 2px; }
+.kv-main--lg .kv-num i { font-size: 19px; }
+.kv-main--sm .kv-num { font-weight: 600; }
+.kv-main--sm .kv-num b { font-size: 21px; line-height: 1.35; letter-spacing: -.01em; }
+.kv-main--sm .kv-num i { font-size: 14px; }
+.kv-lead { font-size: clamp(13px, 6.8cqi, 14px); font-weight: 600; white-space: nowrap; }
+.kv-side { font-size: 16px; font-weight: 600; color: #0a532b; white-space: nowrap; }
+.kv-side--plain, .kv-total { font-size: clamp(12px, 6.4cqi, 13.5px); font-weight: 400; color: var(--ink-soft); white-space: nowrap; }
+.kv-total { margin-inline-start: auto; letter-spacing: 0; }
+.kv-miss { font-size: 14px; color: var(--muted); }
+.kv-bar { display: block; height: 6px; margin-top: 7px; border-radius: 99px; overflow: hidden; background: rgb(20 20 19 / .09); }
+.kv-bar > i { display: block; height: 100%; inline-size: calc(var(--v) * 1%); border-radius: inherit; background: linear-gradient(90deg, #00A650, #43c47e); transition: inline-size calc(800ms * var(--sp)) var(--mo-out, ease); }
+@starting-style { .kv-bar > i { inline-size: 0; } }
+.kv-bar[data-kind="hot"] > i { background: linear-gradient(90deg, #ffbf4d, #ff7d3c 55%, #f4457f); }
+.kv-bar[data-kind="violet"] > i { background: linear-gradient(90deg, #a98cf2, #dc84ee); }
+.kv-bar[data-kind="blue"] > i { background: linear-gradient(90deg, #3b8dff, #35cdf2); }
+.page--live .kv .kv-cell small { margin-top: 6px; letter-spacing: 0; color: var(--ink-soft); overflow-wrap: anywhere; text-wrap: pretty; }
+.page--live .kv .kv-cell .kv-main--sm + small { margin-top: 2px; }
+.page--live .kv .kv-cell small:has(> .kv-at) { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; }
+.kv-cell small > .home-phrases { flex: 1; min-width: 0; }
+.kv-memory-spec { flex: 1; min-width: 0; font-size: 12px; word-break: keep-all; text-wrap: wrap; }
+.kv-memory-spec > span { display: inline-block; max-inline-size: 100%; }
+.page--live :is(#computer,#phone) .kv .row__sub { white-space: normal; }
+.page--live :is(#computer,#phone) .kv-cell dd > .btn { position: relative; z-index: 1; margin: 8px 0 0; }
+.page--live :is(#computer,#phone) .kv-cell .kv__link > .live-mark--rewritten { margin-inline-start: 0; }
+.page--live #computer .kv--lines { grid-template-columns: minmax(0, 1fr); gap: 7px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--hair); }
+.page--live #computer .kv-line { display: grid; grid-template-columns: 54px minmax(0, 1fr); }
+.page--live .kv-line :is(dt, dd) { grid-column: auto; }
+.kv-line dt { font-size: 14px; line-height: 22px; color: var(--ink-soft); }
+.page--live .kv-line dd { display: flex; align-items: baseline; gap: 12px; font-size: 14px; line-height: 22px; letter-spacing: .02em; }
+.kv-line__v { flex: 1; min-width: 0; }
+.kv-line__v:has(> .kv-device-state) { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.kv-line dt a { color: inherit; text-decoration: none; }
+.kv-line dt a:hover { text-decoration: underline; }
+.page--live .kv-line .kv__link::after { content: none; }
+@media (max-width: 1290px) {
+ .page--live :is(#computer,#phone) .kv:not(.kv--lines) { row-gap: 14px; margin-top: 16px; }
+ .page--live #computer .kv--lines { margin-top: 14px; padding-top: 11px; }
+ .page--live #phone .card__note { margin-top: 14px; padding-top: 11px; }
+ .page--live #computer .kv-line { grid-template-columns: 48px minmax(0, 1fr); }
+ .page--live .kv-line :is(dt, dd) { gap: 8px; font-size: 13px; letter-spacing: 0; }
+ .kv-cell dt { margin-bottom: 0; }
+ .kv-bar { margin-top: 4px; }
+ .kv-main--lg .kv-num b { font-size: 31px; }
+ .kv-num b { font-size: 25px; }
 }
 .page--live .chat-progress-line a.more { margin: 0; padding: 0; translate: none; }
 /* 再看已完成的：和还有 N 个对话同一个样子，不露浏览器默认的黑三角 */
 .page--live #chats [data-part="recent-more"] > summary { list-style: none; }
 .page--live #chats [data-part="recent-more"] > summary::-webkit-details-marker { display: none; }
 .page--live #chats [data-part="recent-more"][open] > summary .more__chev { rotate: 90deg; }
-.page--live #computer .kv__row:has(.kv__label--wide) dt { grid-column: 2 / -1; }
-.page--live #computer .kv__row:has(.kv__label--wide) dd { grid-column: 2 / -1; grid-row: 2; }
 .page--live :is(#tasks,#automation) .card__glow { transform: scale(.6); transform-origin: 25% 0; }
 .page--live #phone .head__lead { white-space: nowrap; }
 /* 手机卡卡头平时是块（大字自己折行），加载画面那一行照别的卡排成一行，“手机”和“加载中”之间留同样的空（M1544） */
 .page--live #phone .card__head.fog__head { display: flex; }
 /* 手机卡标题跟别的卡一样大（“手机 ›”）；亮屏时长当重点数字，用智能体卡那套深绿大字（.b6-big）放一行，时长整组不拆开，放不下就整组换行（M1706） */
-.page--live #phone .phone-big { margin: 8px 0 4px; }
+.page--live #phone .phone-big { margin: 8px 0 11px; }
 .page--live #phone .phone-big__value { display: inline-block; white-space: nowrap; }
-.page--live #phone .phone-big + .phone-head-cutoffs { display: block; }
-/* 大数字下面那几行小字（解锁和型号、截至、统计说明）照智能体卡大数字下面那行的行距排，1.55 倍行高，不再一行贴一行（M1750） */
-.page--live #phone .phone-big .b6-big__aside { line-height: 1.55; }
-.page--live #phone :is(.phone-big + .phone-head-cutoffs, .card__head:has(> .phone-big) + [data-part="gap"]) { line-height: 1.55; }
+.page--live #phone .card__head:has(> .phone-model) > .head__link { display: inline-block; }
+.page--live #phone .phone-model { margin-left: 4px; font-size: 14px; color: var(--ink-soft); }
+/* 大字下面一行：左边解锁几次（亮屏真有漏才接着说只算了有记录的部分），右边是读数时刻；从灯那一条左边起，跟下面各格对齐 */
+.page--live #phone .phone-usage { display: flex; align-items: baseline; gap: 12px; margin-left: -25px; font-size: 14px; line-height: 21px; letter-spacing: .02em; color: var(--ink-soft); }
+.page--live #phone .card__head > .phone-big { margin-left: -25px; }
+.page--live #phone .phone-usage > :first-child { min-width: 0; }
+.page--live #phone .card__head:has(> .phone-big) + [data-part="gap"] { line-height: 1.55; }
 /* 手机卡卡头写整句时（手机离线、亮屏没读到、状态不明）：链接本身占一整行（#phone .head__link 是 block），下面的小字各占一行，
    换行符不再另空出一行，小字照自己的 19px 行高排、不被卡头 16px 字的行高撑开；“几点起 · 型号”放不下换到下一行时跟大字左边对齐，不缩进（M1799） */
 .page--live #phone .card__head > br { display: none; }
@@ -123,7 +172,7 @@
 .live-empty-home.live-home-summary .board #tasks[data-has-readings="yes"] [data-part="status"] { display: block !important; }
 /* 等数的卡（M230）：标题照平时的大小，先按平时大概的高度撑着，插画虚着；数到了由 l1.js 长到真高度，这里的数不准也只是多长几步。 */
 #needs { --wait-h: 430px; } #chats { --wait-h: 630px; } #agents { --wait-h: 430px; } #backups { --wait-h: 290px; } #ledger { --wait-h: 410px; }
-#computer { --wait-h: 580px; } #phone { --wait-h: 470px; } #tasks { --wait-h: 600px; } #automation { --wait-h: 560px; } #projects { --wait-h: 980px; }
+#computer { --wait-h: 535px; } #phone { --wait-h: 430px; } #tasks { --wait-h: 600px; } #automation { --wait-h: 560px; } #projects { --wait-h: 980px; }
 .page--live:not(.live-unreadable) .board .card.is-fogged { min-height: var(--wait-h); }
 .page--live .board .card:not(.is-fogged) .card__pic img { transition: filter calc(900ms * var(--sp)) var(--mo-out), scale calc(900ms * var(--sp)) var(--mo-out); }
 .page--live:not(.live-unreadable) .board .card.is-fogged .card__pic img { filter: blur(5px); scale: 1.06; }
@@ -153,18 +202,9 @@
 .page--live :is(#backups,#tasks,#automation,#computer) .head__link { grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; }
 .page--live #computer .head__tail:not(:last-child) { word-break: keep-all; overflow-wrap: anywhere; }
 .page--live :is(#backups,#tasks,#automation,#computer) .head__tail:last-child { justify-self: start; }
-.page--live :is(#computer .kv__row:last-child, #phone .kv__row) dt a { color: inherit; text-decoration: none; }
-.page--live :is(#computer .kv__row:last-child, #phone .kv__row) dt a:hover { text-decoration: underline; }
-.page--live :is(#computer,#phone) .kv__row { grid-template-columns: 25px 88px minmax(0, 1fr); }
-.page--live #computer [data-part="why"] { margin-left: 25px; }
-.page--live #computer .kv__row:last-child dd { gap: 4px 10px; }
-.page--live #computer .kv__row:last-child .kv__link::after { content: none; }
-.page--live #computer .kv-device-time { white-space: nowrap; }
-@media (min-width: 1200px) and (orientation: landscape) {
- .page--live #computer .kv__row:last-child dd .kv-device-state { white-space: nowrap; }
-}
-.page--live #computer .kv__link > small { margin-top: 4px; text-wrap: pretty; }
-.page--live #phone .card__head + [hidden] + .kv { margin-top: 12px; }
+.page--live :is(#computer,#phone) .card__body > :is([data-part="gap"],[data-part="status"],[data-part="why"],.live-fallback-note) { margin-left: 0; }
+.page--live :is(#computer,#phone) .card__body > :is([data-part="why"],.live-fallback-note) { margin-top: 8px; }
+.page--live #phone .card__note { margin: 20px 0 0; padding-top: 15px; }
 .page--live #phone .card__note:has(> .lamp) { padding-left: 18px; }
 .page--live #phone .card__note > .lamp { left: 0; scale: .65; transform-origin: left center; }
 
@@ -213,14 +253,16 @@
 .page--live #projects .project-recent { display: inline-block; margin-inline-start: 4px; font-size: 11px; color: #37749a; background: #e6f3ff; border-radius: 5px; padding: 0 5px; white-space: nowrap; }
 .page--live #projects .project-cell:has(.project-recent) { background: #f0f8ff; }
 .page--live :is(#computer,#phone) :is(.row__sub,.card__note,[data-part="why"]) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.page--live #phone .card__note:has(> .btn) { display: flex; align-items: center; overflow: visible; }
+.page--live #phone .card__note:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; overflow: visible; }
+.page--live #phone .card__note:has(> .btn) > .card__note-text { flex: 1 1 172px; }
 .page--live #phone :is(.card__note,.card__note-text) { min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-wrap: pretty; }
-.page--live #phone .card__note > .btn { flex: none; }
+.page--live #phone .card__note > .btn { flex: none; margin-left: auto; }
 .page--live #computer .card__body > :is([data-part="gap"],[data-part="status"],[data-part="why"]),
 .page--live #phone .card__body > :is([data-part="gap"],[data-part="status"]) { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-wrap: pretty; }   /* 卡头下面那段灰字（读数暂缺、读不准）最后一行不单剩“数）”“读数）”（r83 返修第三轮复看）；上面 #phone [data-part="head"] > .row__sub 那条管的是卡头里的“截至”小字，不是这一段 */
 .page--live #computer .card__body > [data-part="status"] { word-break: keep-all; }
-.page--live #computer .card__note { white-space: normal; overflow: visible; overflow-wrap: anywhere; text-wrap: pretty; }
-.page--live #computer .card__body > [data-part="status"] b { font-weight: 600; color: #3d3c38; }
+.page--live #computer .card__body > [data-part="status"] { margin-top: 11px; font-size: 14.5px; line-height: 23px; color: var(--ink-soft); }
+.page--live #computer .card__body > [data-part="status"] b { font-weight: 500; color: var(--ink); }
+.page--live #computer .status-why { font-weight: 600; color: #d9530f; }
 @media (max-width: 1024px) {
  .page--live #computer .stutter-frame-note { color: var(--ink); background: rgb(255 255 255 / .88); box-shadow: 0 0 7px 3px rgb(255 255 255 / .65); border-radius: 4px; }
 }
@@ -254,8 +296,6 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .page--live .card--empty { --headline-lamp-top: 6px; }
 .page--live:not(.live-unreadable) :is(#needs,#chats,#computer,#tasks,#automation,#backups) [data-part="head"]:has(> .lamp) > :is(.head__marker,.head__cutoff,.row__sub) { margin-left: 0; }
 @media (max-width: 1200px) {
- .page--live:not(.live-unreadable) #phone .card__head,
- .page--live #phone :is(.kv__row dd:has(.phone-reading-time), .card__note, .card__body > :is([data-part="gap"],[data-part="status"])) { margin-inline-end: calc(24px - var(--win)); }   /* 卡头下的统计说明、读数暂缺那段灰字跟上下读数一样伸进画淡没的那截，不挤在画左边一窄条里（M1383） */
  .page--live #phone .phone-head-tail { max-width: 100%; white-space: normal; }
  .page--live #phone .phone-head-tail > .head__tail:first-child { white-space: normal; overflow-wrap: anywhere; }
 }
@@ -302,12 +342,6 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .page--live .board #needs .card__head:not(:has(> .lamp)):has(.head__lead) { position: relative; padding-left: 25px; }
 .page--live .board #needs .card__head:not(:has(> .lamp)) .head__lead::before { content: ""; position: absolute; top: calc(var(--headline-lamp-top, 11px) - 5px); left: 0; width: 5px; height: .82em; border-radius: 3px; background: #00A650; }
 .page--live .board #needs .head__lead .needs-num { color: #00A650; }
-/* 电脑卡：显卡占用（不到 90% 时）和最紧的盘还剩多少用强调绿；这一行亮了提醒灯（盘快满）就照旧黑字 */
-.page--live .board #computer .kv-good { color: #00A650; }
-.page--live .board #computer .kv__row:not(:has(> .lamp)) .kv__link:has(> .disk-note) > .live-unit { color: #00A650; }
-/* 显卡占用、温度的时刻各自刷新；由深灰过渡到同卡小字的灰，刷新时也看得清。 */
-.page--live #computer .kv__link[aria-label="显卡，查看详情"] > small .is-swapped { animation-name: gpu-time-color; }
-@keyframes gpu-time-color { from { color: #6a685f; } }
 /* 智能体、自动任务、AI 账本三张卡的画和别的卡同一种（H2，本人 11-26：首页混着两种插图）：整幅场景画贴卡片右边、铺满整张卡的高度，
    卡变高变矮跟着铺满，朝字那一侧淡进玻璃，玻璃后面垫同一张画的虚影；画的宽度、淡出和别的卡共用 live.css 的 .card[data-pic]。字让开的宽度照旧 */
 .page--live #automation { --pic-x: 44%; }
@@ -573,9 +607,9 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
   .page--live .board #chats[data-pic="right"] .card__body { padding-right: min(31%, 128px); }
   /* 等你的事、电脑两张卡窄屏时字别挤进一窄条（M1179）：等你的事跟同栏 AI 对话一样少让一点；电脑卡在三百来像素的右栏，画照计划任务的窄画和淡出，字伸进画淡没的那一截 */
   .page--live .board #needs[data-pic="right"] .card__body { padding-right: min(31%, 128px); }
-  .page--live .board #computer[data-pic] { --win: 132px; }
-  .page--live .board #computer[data-pic="right"] .card__body { padding-right: 44px; }
-  .page--live #computer .card__pic { mask-image: linear-gradient(to left, #000 27%, #000a 39%, #0003 50%, transparent 67%); }
+  .page--live .board :is(#computer,#phone)[data-pic] { --win: 132px; }
+  .page--live .board :is(#computer,#phone)[data-pic="right"] .card__body { padding-right: 54px; }
+  .page--live :is(#computer,#phone) .card__pic { mask-image: linear-gradient(to left, #000 27%, #000a 39%, #0003 50%, transparent 67%); }
   .page--live .board #backups[data-pic] .card__body { padding-right: min(30%, 120px); }
   .page--live .board #tasks[data-pic] { --win: 140px; }
   .page--live .board #tasks[data-pic] .card__body { padding-right: min(21%, 92px); }
@@ -628,8 +662,8 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 <meta property="og:description" content="电脑、计划任务、自动任务、备份、项目和 AI 当前进展的实时总览。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/524cbf3b38684cf8947929c349e2731e7c3ad7ea44292061a33229d1a89bca2d/%E5%85%AC%E7%94%A8/fonts/ui-6bab4a74cc83767e.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5fdf225599c6ba4b8f6e6bcfd701d17b38f1c34e15c211f1f4ab74ef904e7f88/%E5%85%AC%E7%94%A8/fonts/live-3f88e25c4a4d04e1.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/759a11b5567e0982405fee8b126057a44ec8871278692513f58898058fadb237/%E5%85%AC%E7%94%A8/fonts/ui-c99835759151e26b.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2ca4337003b40087790e54c94b999e085cf5d5ec32318a19a63c6ca3d86b5172/%E5%85%AC%E7%94%A8/fonts/live-e5b963b69fbf6ddc.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body class="page page--live live-first-read">
@@ -772,8 +806,8 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/60181e912e5e7f07669cbeee783b5044911e1b065467e7574988f98babba2143/live/_lib/live-project-moments.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7e4b8ce1f511bf98b3ec0fb5db2e4cab6661e0bd7ff040a4fea5253356735107/live/chats/draw10.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e22621619ed44d628047a7e892e4789fd0261b9cc0e49b89b471b72bf7c56e78/live/_lib/live-runs.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0b2487206b7879d90b0a681aefa5acb410034788948e494e12f8f02514d0d1a9/live/batch-home.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f25580d4fb9d3272910fea8594d22748c2ac904f7fdb14db137d32f4ddcb895f/live/l1.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0603318121b6c86f3ccee37b198780cbab4e80a5eca5d4fbfa1613fcb0e08909/live/batch-home.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a55b75af68a96790b4195502da86b3bd3d79584c525cf0478508e024e8e2a543/live/l1.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>

@@ -21,8 +21,8 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/524cbf3b38684cf8947929c349e2731e7c3ad7ea44292061a33229d1a89bca2d/%E5%85%AC%E7%94%A8/fonts/ui-6bab4a74cc83767e.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f87d43154aff76ff48f9033c0e1c9430687cba36075f4b551943f0d3416d10ca/%E5%85%AC%E7%94%A8/fonts/article-718e59a57e59b61f.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/759a11b5567e0982405fee8b126057a44ec8871278692513f58898058fadb237/%E5%85%AC%E7%94%A8/fonts/ui-c99835759151e26b.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/aae091369fb2a77ce6cc4625afd00b2e18873ee17839a2c85fe7e2b671884bf7/%E5%85%AC%E7%94%A8/fonts/article-9e3a2f81640a4cd2.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E569" data-rule-page="topic-codex-adapter">
+<main class="rules-page" data-rule-release="E572" data-rule-page="topic-codex-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="codex-适配">Codex 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#入口和新消息"><span class="toc-number">01</span><span class="toc-label">入口和新消息</span></a></li>
@@ -88,7 +88,7 @@
 <h2 id="临时目录">临时目录</h2>
 <p>任务临时文件放 <code>E:\Cache\Codex\Temp\&lt;任务号&gt;</code>；经共用包装器派出去的子任务放在下文“经共用包装器派发”写的默认结果目录。会话和子任务的临时目录按<a href="topic-engineering-delivery.html#%E4%B8%8B%E8%BD%BD%E4%B8%B4%E6%97%B6%E6%96%87%E4%BB%B6%E5%92%8C%E6%B8%85%E7%90%86">规则表</a>由自动清理处理。</p>
 <h2 id="无限制授权">无限制授权</h2>
-<p>本人要给当前 Codex 对话开无限制授权时，直接运行 PCConfig 安装好的 <code>Invoke-OwnerTakeover.ps1 -Operation Open</code>，不先派模型判断。<code>HostTaskId</code> 只传当前宿主真实的线程 ID，不借历史任务、MCP 连接或别的对话。Open 会生成这次的配对和请求编号，用 Windows 现有的提权能力，弹出独立窗口让本人只填时长；回执里应有 <code>grant_type=unrestricted</code>；这次验证同时打开个人资料期，回执分别给出两份结果（见<a href="topic-authorization.html#%E6%97%A0%E9%99%90%E5%88%B6%E6%8E%88%E6%9D%83">用户授权</a>）。本人验证完成后，由 Hook 自动回读并使用这份授权（<code>CheckHost</code>）；模型不手动串 <code>Configure/Prepare/Activate/Status/Check</code>，也不反复打开窗口。必要的子代理沿用同一请求和原截止；本地命令带同一组三个接管环境值，不改用户级或机器级环境变量。回执丢了先查原请求，不自动重弹窗口或重新验证。入口真的报错时才去定向诊断。</p>
+<p>本人要给当前 Codex 对话开无限制授权时，Hook 认出明确请求就直接开窗；它没开的，直接运行 PCConfig 安装好的 <code>Invoke-OwnerTakeover.ps1 -Operation Open</code>，不先派模型判断。<code>HostTaskId</code> 只传当前宿主真实的线程 ID，不借历史任务、MCP 连接或别的对话。Open 会生成这次的配对和请求编号，用 Windows 现有的提权能力，弹出独立窗口让本人填时长和范围；回执里应有 <code>grant_type=unrestricted</code>；这次验证同时打开个人资料期，回执分别给出两份结果（见<a href="topic-authorization.html#%E6%97%A0%E9%99%90%E5%88%B6%E6%8E%88%E6%9D%83">用户授权</a>）。Hook 开的窗，照它给的等候命令同一轮等到办完，再接着做；以后每条真实提示由 Hook 自动回读这份授权（<code>CheckHost</code>）；模型不手动串 <code>Configure/Prepare/Activate/Status/Check</code>，也不反复打开窗口。必要的子代理沿用同一请求和原截止；本地命令带同一组三个接管环境值，不改用户级或机器级环境变量。回执丢了先查原请求，不自动重弹窗口或重新验证。入口真的报错时才去定向诊断。</p>
 <h2 id="派子代理codex-的不同处">派子代理：Codex 的不同处</h2>
 <p>共同原则见<a href="topic-execution-coordination.html">分工与并行施工</a>，可派范围见 <code>config/model-roster.json</code>。
 原生子代理和包装器子任务统一按<a href="topic-execution-coordination.html#%E6%B4%BE%E5%AD%90%E4%BB%A3%E7%90%86%E7%9A%84%E5%8E%9F%E5%88%99">子代理原则</a>及<a href="topic-execution-coordination.html#%E6%B4%BE%E6%B4%BB%E6%9D%BE%E7%B4%A7%E6%80%8E%E4%B9%88%E5%AE%9A">派活松紧怎么定</a>交付；核验由根或包装器完成，子代理按需读给定版本的专题。
@@ -115,15 +115,15 @@
 <p>执行器监测、订阅、接续状态和参数用法只见派发说明，与 Claude 共用。</p>
 <p>上例的 <code>-ContinueOnQuota</code> 只在同额度根会话仍能正常调用时启用；根会话也因同一额度耗尽调不动时才是真的用完（登录失效、短时限流不算），照模型清单 <code>model_unavailable</code> 办。怎么派一单见 <code>dispatch-work</code> 技能，全部字段和参数见派发说明；修改仓库用任务专用工作树，只读用 <code>-WorkDir '&lt;已有目录&gt;'</code>。</p>
 <h2 id="新消息里的状态">新消息里的状态</h2>
-<p>Hook 每条真实新消息和子代理启动带来共享资料、本人接管及可核实的型号和档位；未知如实写，子代理启动不借父记录。根状态未知用 <code>StatusPersonalEnvironment</code> 回读；个人资料的判断、解锁和缺口交回按<a href="topic-privacy-data.html#%E4%B8%AA%E4%BA%BA%E8%B5%84%E6%96%99%E7%9A%84%E9%94%81%E5%92%8C%E8%A7%A3%E9%94%81">资料锁</a>与<a href="topic-execution-coordination.html#%E6%B4%BE%E5%AD%90%E4%BB%A3%E7%90%86%E7%9A%84%E5%8E%9F%E5%88%99">派子代理的原则</a>“根核验规则和判断资料需求”一条，纯技术工作继续。</p>
+<p>Hook 每条真实新消息和子代理启动带来共享资料、本人接管及可核实的型号和档位；未知如实写，子代理启动不借父记录。根状态未知用 <code>StatusPersonalEnvironment</code> 回读；个人资料的判断、解锁和缺口交回按<a href="topic-privacy-data.html#%E4%B8%AA%E4%BA%BA%E8%B5%84%E6%96%99%E7%9A%84%E9%94%81%E5%92%8C%E8%A7%A3%E9%94%81">资料锁</a>与<a href="topic-execution-coordination.html#%E6%B4%BE%E5%AD%90%E4%BB%A3%E7%90%86%E7%9A%84%E5%8E%9F%E5%88%99">派子代理的原则</a>“根核验规则和判断资料需求”一条，锁着活照干（约法 L18）。</p>
 <p>收工（Stop）和 Claude 一样只查 3 样：资料锁拦住了还没处理、共用包装器派的 GPT 子任务在跑却没挂 Watch、给本人的回复主要是英文；命中的合成一次拦下，同轮第二次只提示；正常收工记实况、按通知条件推手机。本人按停这一轮时，<code>Interrupt</code> 钩子撤掉本轮还在等的审批提醒，免得停了还收到过时的审批。边界核验失败只放行受影响检查并留诊断码。Hook 不按任务自行决定模型职责、档位或是否委派，不加派发许可、不按关键词弹验证。Astra 禁令由 AI 自觉遵守，Hook 不拦截，也不把原生派发导向包装器。结构化派发参数中的已登记前代和兼容档位，由 Hook 按统一模型登记规范化并保留原请求。原生旧代理无法换型续作时，返回 <code>model_migration_required</code>；由根按所有入口一起换代接续。需要新派 Astra 时先重新问本人，获准且符合禁令后仍走原生入口。具体接线见状态钩子。</p>
 <h2 id="官方升级">官方升级</h2>
 <p>Codex 的版本号、构建号、带版本的安装目录和更新批次都不能当可用性门槛。密码中心沿本人 Windows 账户的真实祖先链识别登记包族的 Codex 桌面应用本体，日常调用自动选择 <code>codex-root</code>；从 Claude 桌面启动的 Codex 子进程按其 Claude 祖先识别为 <code>claude-root</code>，不按模型名称改换主体。官方更新后仍按同一账户、包族和桌面本体核验，无需运行时密钥续绑。受管 Hook 的内容哈希只保护 Hook 自身；缺了可选的宿主信息，只让依赖它的那项能力变成不明或不可用，普通项目照常。</p>
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E569</dd></div>
-        <div><dt>发布</dt><dd>2026-12-09 00:49 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E572</dd></div>
+        <div><dt>发布</dt><dd>2026-12-09 11:12 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -137,7 +137,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html" aria-current="page">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 17,422 字<br>Codex 适配 7,815 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 17,976 字<br>Codex 适配 7,869 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
