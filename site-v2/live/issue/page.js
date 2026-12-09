@@ -180,7 +180,7 @@
     const who = T(d.registered_by_text) && T(d.registered_by_text) !== '登记人未记下' ? d.registered_by_text : T(d.registered_by) ? d.registered_by : '';
     const born = repair && timed(d.first_at) ? d.first_at : timed(d.accepted) ? d.accepted : d.first_at;
     const src = [timed(born) && `${who ? `${F(who, '谁记的')} ` : ''}${clock(born)} ${repair ? '查出来记下' : '记下'}`,
-      s.closed && timed(d.at) && `${clock(d.at)} 了结`].filter(Boolean);
+      s.closed && timed(d.at) && `${clock(d.at)} ${s.out === 'to_owner' ? s.label : '了结'}`].filter(Boolean);
     put(part('src'), src.join(' · ')); part('src').hidden = !src.length;
 
     // 三格
