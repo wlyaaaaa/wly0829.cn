@@ -107,8 +107,18 @@
   }
   const keepWords=text=>`<span class="notify-nw">${esc(text)}</span>`;
   const keepTitleWords=text=>text.split(/(（[^（）]+）|\([^()]+\)|对话|前端 QA|叫不醒)/g).map((part,i)=>i%2?keepWords(part):esc(part)).join('');
+  function mailRecovery(r){
+    const {sent,total,at:confirmedAt}=r.recovery||{};
+    const elapsed=(parse(confirmedAt)-parse(r.at))/1000;
+    if(!isMail(r)||!validCount(sent)||!validCount(total)||sent<=0||sent>total||!(elapsed>0))return '';
+    const message=sent===total?'邮件补发成功':`其中 ${sent} 件邮件补发成功`;
+    return `${keepWords(`重试 ${Math.round(elapsed)} 秒后`)}<wbr>${keepWords(message)} · ${keepWords(U.time(confirmedAt))}`;
+  }
   function attentionResult(r){
-    if(r.channel!=='phone')return {};
+    if(r.channel!=='phone'){
+      const statusHtml=mailRecovery(r);
+      return statusHtml?{statusHtml,recovered:r.recovery.sent===r.recovery.total}:{};
+    }
     const reminders=Array.isArray(r.reminders)?r.reminders:[];
     const {sent,total,at:batchRecoveredAt}=r.recovery||{};
     const recoveredAt=total===1?reminders[0]?.recovered_at??batchRecoveredAt:batchRecoveredAt;
@@ -255,7 +265,7 @@
         if(r.private_count||hiddenBatch(r))return `<tr><td colspan="4">${privateLine(r)}</td></tr>`;
         const k=kindOf(r),links=notificationLinks(r);
         return `<tr data-status="${esc(k)}"><td>${shown(stamp(at(r)),'时刻')}</td><td>${what(r,keepTableWords)}${links?`<div>${links}</div>`:''}</td><td><span class="notify-route">${shown(way(r),'路线',keepTableWords)}</span></td>`
-          +`<td><span class="notify-state">${shown(stateWord(r),'到没到')}</span>${k!=='sent'?`<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${otherLine(r,true)}</div>`:''}${took(r)?`<small class="notify-took">${shown(took(r),'耗时')}</small>`:''}</td></tr>`;
+          +`<td><span class="notify-state">${mailRecovery(r)||shown(stateWord(r),'到没到')}</span>${k!=='sent'?`<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${otherLine(r,true)}</div>`:''}${took(r)?`<small class="notify-took">${shown(took(r),'耗时')}</small>`:''}</td></tr>`;
       }).join('')+'</tbody></table>';
       const groups=new Map();
       for(const r of history){const key=r.private_count||hiddenBatch(r)?'private':isMail(r)?'email':r.channel||'other';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
@@ -331,7 +341,7 @@
     }
     const cards=rows.map(r=>r.private_count||hiddenBatch(r)
       ?`<li>${privateLine(r,'封')}</li>`
-      :`<li><b>${esc(U.date(at(r))+' '+U.time(at(r)))}</b> · ${what(r)} · ${esc(stateWord(r))}<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div></li>`);
+      :`<li><b>${esc(U.date(at(r))+' '+U.time(at(r)))}</b> · ${what(r)} · ${mailRecovery(r)||esc(stateWord(r))}<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div></li>`);
     const missing=(emailOpenScope??emailScope)?.count>rows.length, shortfall=`还有 ${(emailOpenScope??emailScope)?.count-rows.length} 封邮件缺发送明细。`;
     U.html($('email-gaps').querySelector('[data-email-gaps]'),(cards.length?`<ul class="rows list">${cards.join('')}</ul>`:'')
       +(missing?`<p class="delivery-note">${collecting?U.waitLine(U.waitWord,'这一周的邮件'):U.offline?.()?'其余几封没有存到这份离线数据里。':reading?.next||reading?.failed?U.waitMissingHtml(reading?.failedAt||readState?.nextAt,shortfall,reading?.failed):esc(shortfall)}</p>`:''));
