@@ -164,7 +164,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   const id = '1'.repeat(32), file = 'f'.repeat(64), rules = 'test-rules';
   const route = 'automation/types/auto-repair';
   const direct = {viewer: {kind: 'public'}, data: {via: 'origin'}};
-  let bodyReads = 0, invalidated = false, withdrawDuringBody = false, homeAt = at;
+  let bodyReads = 0, invalidated = false, withdrawDuringBody = false, homeReading;
   const directoryHeaders = {ETag: '"current-directory"'};
   t.mock.method(Date, 'now', () => now);
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -191,7 +191,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
     if (url.includes('/visitor-content/generations/')) {
       bodyReads++;
       if (withdrawDuringBody) invalidated = true;
-      const home = {data: {chats: {root_counts: {at: homeAt}, source_at: at}}};
+      const home = {data: {chats: {source_at: at, board: {as_of: at}, ...homeReading}}};
       return Response.json({viewer: {kind: 'public'}, data: {...home.data, via: 'oss', resources: {home, 'home?view=header': home}}});
     }
     return Response.json(direct);
@@ -221,12 +221,12 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   assert.equal(bodyReads, 6);
   withdrawDuringBody = invalidated = false;
   for (const path of ['home', 'home?view=header', 'pages/home-v1']) {
-    homeAt = at;
+    const reading = path === 'home' ? at => ({root_counts: {at}}) : as_of => ({board: {as_of}});
+    homeReading = reading(at);
     const first = await call(path);
     const match = {'If-None-Match': first.headers.get('ETag')};
     assert.equal((await call(path, 'GET', match)).status, 304, path);
-    homeAt = new Date(now - 15 * 60_000).toISOString();
-    for (const headers of [{}, match])
-      assert.equal((await call(path, 'GET', headers)).headers.get('X-Live-Source'), null, path);
+    homeReading = reading(new Date(now - 15 * 60_000).toISOString());
+    for (const headers of [{}, match]) assert.equal((await call(path, 'GET', headers)).headers.get('X-Live-Source'), null, path);
   }
 });
