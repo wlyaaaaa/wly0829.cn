@@ -745,10 +745,10 @@
           new MutationObserver(() => {
             const notes = [...vals.querySelectorAll('.chart__val:not(.vz-bars__when)')].flatMap(cell => {
               const label = cell.querySelector('.chart__label')?.textContent;
-              return label ? [...cell.querySelectorAll('b[style], small')].map(part => `${label} ${part.textContent}`) : [cell.textContent];
+              return label ? [cell.querySelector('b[style]')?.textContent, ...[...cell.querySelectorAll('small')].map(part => `${label} ${part.textContent}`)] : [cell.textContent];
             });
             dailyNote.textContent = [...new Set(notes.filter(Boolean))].join(' · ');
-          }).observe(vals, { childList: true });
+          }).observe(vals, { childList: true, subtree: true, characterData: true });
           const meta = document.createElement('div'); traffic.append(meta);
           const appsHost = chartHost(traffic, '本月手机流量排行'), apps = V.rank(appsHost, { unit: 'B', show: Infinity, keepNameOnlyRows: true, more: n => `展开（还有 ${n} 条）` });
           const monthly = document.createElement('p'); monthly.className = 'use-note'; appsHost.before(monthly);
