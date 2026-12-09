@@ -146,7 +146,7 @@ function visitorPublicationTime(generation, now) {
 
 function homeReadingTime(packet) {
   const chats = packet?.data?.chats;
-  return Date.parse(chats?.root_counts?.at ?? chats?.source_at ?? chats?.at);
+  return Date.parse(chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.source_at ?? chats?.at);
 }
 
 async function visitorReadout(request, url, headers, instant, debug) {
