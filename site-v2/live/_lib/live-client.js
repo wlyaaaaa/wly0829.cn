@@ -371,6 +371,7 @@
   }
   const groupUrl = file => new URL(`groups/v1/${directGroup}${file}.json`, directDir).href;
   async function groupState(signal) {
+    const started = performance.now();
     try {
       const row = await directJson(groupUrl('.state'), signal, 'group-state', true);
       const { value, clock } = row;
@@ -390,8 +391,9 @@
       return row;
     } catch (error) {
       // The same 404 is returned while a new public copy is being prepared.
+      // Count from request start and leave one tick for the next scheduled refresh.
       if (!groupSeen && (error.status === 404 || error.message === 'group-closed'))
-        groupRetryAt = performance.now() + DEFAULT_POLL_SECONDS * 1000;
+        groupRetryAt = started + (DEFAULT_POLL_SECONDS - TICK_SECONDS) * 1000;
       throw error;
     }
   }
