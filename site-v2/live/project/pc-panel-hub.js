@@ -144,11 +144,14 @@ function render(proj, viewer, graph, board, ctx) {
   const savedZero = restarts?.value === 0;
   const savedAttempts = Number.isFinite(restarts?.value) && restarts.value > 0;
   const wallpaperReading = wallpaper?.value ? reading('wallpaper') : savedZero ? '保留的记录里 0 次'
-    : savedAttempts ? '保留的记录里没有成功回执' : esc(window.ProjectAdditions.missing());
+    : savedAttempts ? '留着的记录里没有一次显示成功' : esc(window.ProjectAdditions.missing());
 
+  const screenReadings = metrics.get('readings')?.value;
+  const readingSummary = Number.isFinite(screenReadings?.missing) && Number.isFinite(screenReadings?.stale)
+    ? `${screenReadings.missing} 类读数没读到、${screenReadings.stale} 类是旧的` : '';
   U.html(vertical.readings, `${started?.value ? `<p class="pj-note ph-start">这一轮从 ${esc(ctx.stamp(started.value))} 起</p>` : ''}
     ${row('这一轮没重启、已连续送出', reading('sent'))}${row('这一轮送失败', reading('failed'))}
-    ${row('屏上读数缺了几类／过期几类', reading('readings'), details('reading_gaps'))}${timing(metrics, reading)}`, false);
+    ${row('屏上', readingSummary ? reading('readings', { text: readingSummary, value: { ...screenReadings, text: readingSummary } }) : reading('readings'), details('reading_gaps'))}${timing(metrics, reading)}`, false);
   U.html(curved.readings, `${row('最近一次刷新', reading('hs2_updated', { visitor_labels: null }))}
     ${row('此刻的卡片', reading('hs2_count'), details('hs2_cards'))}
     ${row('正在显示的音乐', musicReading, music?.count > 0 ? details('hs2_music') : '')}

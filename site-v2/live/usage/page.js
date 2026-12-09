@@ -313,7 +313,7 @@
         return { set: () => {
           const d = usage, unnoted = stateNotes(d), states = statesForView(d?.states || []).map(s => s.id === 'off' ? { ...s, note: OFF_NOTE } : unnoted.has(s.id) ? { ...s, note: unnoted.get(s.id) } : s.id === 'away' ? { ...s, note: awayNote(d) } : s), payload = {};
           const gap = states.length;
-          states.push({ id: 'unrecorded', label: '缺测', hue: 'stone' });
+          states.push({ id: 'unrecorded', label: '没测到的时长', hue: 'stone' });
           const strips = dayStrips(d?.day && { ...d.day, spans: d.day.spans?.map(([t, i]) => [t, i ?? gap]) });
           rows.forEach((r, i) => {
             const strip = strips[i], node = el.querySelector(`[data-row="${r.key}"]`);
@@ -332,7 +332,7 @@
             if (vals) vals.innerHTML = '<span>没有这类记录</span>';
           }
           note.textContent = [sourceReading(d?.day?.recorded_to, d?.blocks?.day),
-            missed.total >= 60 && `缺测是电脑没关机、却没采到使用状态的时段（开机后还没采到的那一小会儿也算），不算在用也不算离开（共 ${dur(missed.total)}，${missed.longest <= 120 ? '都是一两分钟以内的零碎空档' : `最长一段 ${dur(missed.longest)}`}）`,
+            missed.total >= 60 && `没测到的时长是电脑没关机、却没采到使用状态的时段（开机后还没采到的那一小会儿也算），不算在用也不算离开（共 ${dur(missed.total)}，${missed.longest <= 120 ? '都是一两分钟以内的零碎空档' : `最长一段 ${dur(missed.longest)}`}）`,
             d?.day?.restart_points?.length ? '◆ 是开机或重启的时刻，它前面那段空白算关机（卡死后重启也算），从最后一次采到算起' :
               d?.day && d.day.restart_points === null ? '等待系统关机记录补齐' : ''].filter(Boolean).join(' · ');
           note.hidden = !note.textContent;

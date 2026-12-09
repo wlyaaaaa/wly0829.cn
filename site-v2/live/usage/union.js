@@ -53,7 +53,7 @@
     };
     const current = '近 ' + length(c.window), previous = '此前 ' + length(c.before_window);
     const sides = [[c.current, c.window, current], [c.before, c.before_window, previous]];
-    if (!comparable(c)) return `电脑在用记录不全，暂不比较。${sides.map(([s, w, name]) => `${name}（${period(w)}）：${s.coverage ? `已记录 ${dur(s.coverage.observed_s)}，缺 ${dur(s.coverage.missing_s)}` : unread}`).join('；')}。`;
+    if (!comparable(c)) return `电脑在用记录有缺段，这次不跟前几天比。${sides.map(([s, w, name]) => `${name}（${period(w)}）：${s.coverage ? `已记录 ${dur(s.coverage.observed_s)}，缺 ${dur(s.coverage.missing_s)}` : unread}`).join('；')}。`;
     const diff = c.current.active - c.before.active;
     return `电脑${current}比${previous}${diff === 0 ? '用得一样久' : `${diff > 0 ? '多' : '少'}用了 ${dur(Math.abs(diff))}`}（${current} ${period(c.window)}；${previous} ${period(c.before_window)}）。`;
   }
