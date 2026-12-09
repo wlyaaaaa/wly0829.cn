@@ -321,7 +321,10 @@
     // 备份计划从计划任务和备份程序本身读（schedule）：只在每天定点跑一次时给钟点，保留几份是备份程序轮换已核对归档的上限（M1069）
     const keep = set.schedule?.retention_verified_count;
     const plan = [set.schedule?.time_local && `每天 ${set.schedule.time_local} 备份`, Number.isInteger(keep) && keep > 0 && `最多保留最近 ${keep} 份已核对的归档`].filter(Boolean);
-    U.html($('meta'), `${size ? `<span>${esc(size)}</span>` : ''}${plan.map(text => `<span>${esc(text)}</span>`).join('')}${gap(set)}`); $('meta').hidden = !$('meta').textContent;
+    const explained = set.gap === '只显示有记录的部分'
+      && set.g?.copy_evidence?.state === 'ready' && set.h?.copy_evidence?.state === 'ready'
+      && (id === 'codex_memory' && set.g.retired || id === 'personal_media' && set.photos?.unconfirmed > 0);
+    U.html($('meta'), `${size ? `<span>${esc(size)}</span>` : ''}${plan.map(text => `<span>${esc(text)}</span>`).join('')}${explained ? '' : gap(set)}`); $('meta').hidden = !$('meta').textContent;
     const overview = $('copy-overview');
     U.html(overview.querySelector('div'), [summary.text && `<p>${said(summary.text, '副本情况摘要')}</p>`, summary.why && `<p>${summary.why}</p>`].filter(Boolean).join(''));
     overview.hidden = !summary.text && !summary.why;
@@ -340,6 +343,8 @@
       if (c.skip) return [name, localNote ? said(localNote, '本机原件说明') : '—', notApplicableLabel(set, key), '—', '—'];
       const source = key === 'local' && D.sourceSubsetParts(copy, stamp);
       const rest = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), c.archiveList];
+      if (key === 'g' && ['documents_and_local_saves', 'downloads_personal_data'].includes(id) && copy?.bytes_at)
+        rest.splice(1, 0, `大小测于 ${esc(stamp(copy.bytes_at).trim())}`);
       const retired = c.retired && copy.reason && said(copy.reason, '停用说明');
       const detail = source?.length ? U.dottedParts([...rest, ...c.reasons, ...source, retired])
         : [...rest, copy && c.why, retired].filter(Boolean).join(' · ');
