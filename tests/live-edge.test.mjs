@@ -164,7 +164,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   const id = '1'.repeat(32), file = 'f'.repeat(64), rules = 'test-rules';
   const route = 'automation/types/auto-repair';
   const direct = {viewer: {kind: 'public'}, data: {via: 'origin'}};
-  let bodyReads = 0, invalidated = false, withdrawDuringBody = false;
+  let bodyReads = 0, invalidated = false, withdrawDuringBody = false, homeReading;
   const directoryHeaders = {ETag: '"current-directory"'};
   t.mock.method(Date, 'now', () => now);
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -176,6 +176,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
       if (invalidated) return new Response(null, {status: 404});
       if (options.method === 'HEAD') return new Response(null, {headers: directoryHeaders});
       return Response.json({v: 1, policy, rules, generations: [{id, at, routes: {
+        home: file, 'home?view=header': file, 'pages/home-v1': file,
         [route]: file, 'computer/charts?group=cpu&points=480&range=24h': file,
         'phone/charts?group=usage&points=960&range=7d': file,
         'projects/pcconfig/records?section=software_changes': file,
@@ -190,7 +191,8 @@ test('a missing route goes to the origin; an unavailable generation asks for the
     if (url.includes('/visitor-content/generations/')) {
       bodyReads++;
       if (withdrawDuringBody) invalidated = true;
-      return Response.json({viewer: {kind: 'public'}, data: {via: 'oss'}});
+      const home = {data: {chats: {source_at: at, board: {as_of: at}, ...homeReading}}};
+      return Response.json({viewer: {kind: 'public'}, data: {...home.data, via: 'oss', resources: {home, 'home?view=header': home}}});
     }
     return Response.json(direct);
   });
@@ -217,4 +219,14 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   assert.deepEqual(await (await call(route)).json(), direct);
   assert.equal((await call(route, 'GET', pinned)).status, 409);
   assert.equal(bodyReads, 6);
+  withdrawDuringBody = invalidated = false;
+  for (const path of ['home', 'home?view=header', 'pages/home-v1']) {
+    const reading = path === 'home' ? at => ({root_counts: {at}}) : as_of => ({board: {as_of}});
+    homeReading = reading(at);
+    const first = await call(path);
+    const match = {'If-None-Match': first.headers.get('ETag')};
+    assert.equal((await call(path, 'GET', match)).status, 304, path);
+    homeReading = reading(new Date(now - 15 * 60_000).toISOString());
+    for (const headers of [{}, match]) assert.equal((await call(path, 'GET', headers)).headers.get('X-Live-Source'), null, path);
+  }
 });
