@@ -65,7 +65,7 @@
     const stamp = ({ row }) => Date.parse(row.recovered_at || row.at) || 0;
     const ranked = [...linked].sort((a, b) => stamp(b) - stamp(a));
     const latest = ranked.find(item => item.reading.state === 'error') || ranked[0];
-    const current = linked.length === tools.length ? latest.reading : { state: 'missing', text: '没回报' };
+    const current = linked.length === tools.length ? latest.reading : { state: 'missing', text: '没回应' };
     const detail = tools.map(({ id, name, row, reading }) => {
       if (id === '31' && row?.detail) return row.detail;
       if (reading?.state === 'ok' || reading?.state === 'recovered') {
@@ -75,7 +75,7 @@
       if (reading?.state === 'error') return `${name} ${reading.at ? `${reading.at} 起` : ''}连不上`;
       return row?.detail || `${name} 没查到`;
     }).join('、');
-    return { ...current, detail: detail + (linked.length ? '' : '；能不能连上都没回报') };
+    return { ...current, detail: detail + (linked.length ? '' : '；能不能连上都没回应') };
   }
   function remoteResults(results) {
     const channel = results?.['10'], read = window.Live.automaticResult;
@@ -90,7 +90,7 @@
       const reportedClip = isClipboard && reported;
       const note = isClipboard && r.state === 'missing' ? clip.detail || r.detail : r.detail;
       const detail = name === '备用远程和代理' ? wrapBackupDetail(note)
-        : U.esc(note).replace(/\d{2}-\d{2} \d{2}:\d{2}|(?:开机|登录时)?(?:自动)?启动|飞鸟极速版|(?:备用出海)?客户端|能不能|不能|没回报/g, word => `<span class="laptop-keep">${word}</span>`);
+        : U.esc(note).replace(/\d{2}-\d{2} \d{2}:\d{2}|(?:开机|登录时)?(?:自动)?启动|飞鸟极速版|(?:备用出海)?客户端|能不能|不能|没回应/g, word => `<span class="laptop-keep">${word}</span>`);
       const text = `<i data-state="${r.state}"></i>${U.esc(r.text)}`;
       const status = (reportedClip || ['ok', 'missing', 'waiting'].includes(r.state))
         ? `<span class="laptop-keep"${reportedClip && clipboard.at ? ' data-clipboard-report' : ''}>${text}</span>` : text;
@@ -212,8 +212,8 @@
     // 每 1 分钟确认一次；超过 3 分钟没确认上写“这次没确认上”；远程连接（Tailscale 或笔记本的远程通道）报它离线才写“连不上”
     const every = finite(x?.refresh_seconds) && x.refresh_seconds > 0 ? x.refresh_seconds : null, expire = finite(x?.stale_after) && x.stale_after > 0 ? x.stale_after : null;
     const span = s => s % 60 ? `${s} 秒` : `${s / 60} 分钟`;
-    const keepWords = text => text.replace(/(?:这次)?没确认上|(?:\d{2}-\d{2} )?\d{2}:\d{2} 时的|\d+ (?:分钟|秒)|连不上|离线|超过|确认/g, '<span class="laptop-state-unit">$&</span>');
-    const rule = every && expire ? keepWords(` · 每 ${span(every)}确认一次在线，超过 ${span(expire)}没确认上就写“这次没确认上”，远程连接报它离线才写“连不上”`) : '';
+    const keepWords = text => text.replace(/(?:这次)?没确认连上|(?:\d{2}-\d{2} )?\d{2}:\d{2} 时的|\d+ (?:分钟|秒)|连不上|离线|超过|确认/g, '<span class="laptop-state-unit">$&</span>');
+    const rule = every && expire ? keepWords(` · 每 ${span(every)}确认一次在线，超过 ${span(expire)}没确认连上就写“这次没确认连上”，远程连接报它离线才写“连不上”`) : '';
     // 在线时“●”单独一格，后面整段折行后跟“在线”两个字对齐（不回到圆点底下）
     const rest = `${stamp}${U.esc(readings)}${note ? ` · ${field(note, '读取原因')}` : ''}${rule}`;
     $('laptop-state').classList.toggle('laptop-state--dot', checked);
@@ -251,7 +251,7 @@
     const results = state.data?.automatic_results;
     const missingEntries = ['10', '25', '27', '28', '29', '31', '41'].filter(id =>
       results?.[id]?.state === 'missing' && results[id].detail !== '暂停中').length;
-    const missingNote = missingEntries ? `<span class="laptop-remote-count">${missingEntries} 个没回报</span>` : '';
+    const missingNote = missingEntries ? `<span class="laptop-remote-count">${missingEntries} 个没回应</span>` : '';
     read('remote', pending ? missing : !mcp ? mcpUnread : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}${missingNote}`
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
       mcpAt ? U.esc(`${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`) : '');

@@ -11,7 +11,7 @@
     PreToolUse: 'pre-tool', PermissionRequest: 'pre-tool', AutoReview: 'pre-tool', PostToolUse: 'post-tool', PreCompact: 'compact',
     SubagentStart: 'helper', SubagentStop: 'helper', Stop: 'stop', Notify: 'stop', Keepalive: 'idle', StopFailure: 'error', FailureRetry: 'error' };
   // 在用的钩子不在表格下面再列一遍：在用几条写进表格上方三家那一行，每条点表格格子看（M1620）
-  const HOOK_GROUPS = [['disabled', '停用'], ['unconfirmed', '未确认生效']];
+  const HOOK_GROUPS = [['disabled', '停用'], ['unconfirmed', '改了还没确认生效']];
   const REASONS = [['larger_orders', '单子比想的大'], ['rework', '返工'], ['missed_follow_up', '漏想的后续活'], ['long_tests', '长测试'], ['scope_added', '中途加需求']];
   const SIZES = [['small', '小单'], ['medium', '中单'], ['large', '大单']];
 
@@ -367,12 +367,12 @@
       const scope = {
         claude: ['Claude Code 里没有', '查了 Claude Code 的本机设置；普通聊天、Cowork 的连接器在云端，本机看不到，没算进来。'],
         codex: ['用户设置里没有', tools.length ? F(tools_scope) : '只查了用户设置。'],
-        antigravity: ['本机和插件设置里没有', '查了本机和插件设置。只看到运行痕迹的服务未计入。'],
+        antigravity: ['本机和插件设置里没有', '查了本机和插件设置。只看到运行痕迹的服务没算进来。'],
       };
       const [none, note] = scope[h.id];
       const value = tools.length ? tools.map((t, i) =>
         `<span class="ag-tool-name">${F(t.name)}${i < tools.length - 1 ? '、' : ''}</span>`).join('<wbr>') : none;
-      return value + (note ? `<small>${note.replace(/为准|未计入/g, keep)}</small>` : '');
+      return value + (note ? `<small>${note.replace(/为准|没算进来/g, keep)}</small>` : '');
     };
     const unlock = h => { const t = U.fieldText(d.unlock?.[h.name], viewer); return t ? esc(t.replace(/^已登记的 ?(Claude|Codex|Antigravity) ?桌面版/, '已登记的桌面版').replace(/^(Claude|Codex|Antigravity) ?/, '')).replace(/验证有效期/g, keep) : keepWords(gone('解除授权的说明')); };
     const memory = h => h.id === 'antigravity' ? `这家没有${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
@@ -436,7 +436,7 @@
     const key = `${station}/${h.id}`;
     if (!count) {
       cellsBefore.delete(key);
-      return `<td class="ag-heat ag-heat--none${dim(h.id)}">${notes.join('<br>') || '这个当口没有登记'}</td>`;
+      return `<td class="ag-heat ag-heat--none${dim(h.id)}">${notes.join('<br>') || '这家没设这个钩子'}</td>`;
     }
     const retry = count === 1 && group[0].retry_receipts;
     const all = cell && hv.from_at && d.hook_stats?.periods?.all?.cells?.[station]?.[h.id];
@@ -462,8 +462,8 @@
     const loading = !known(runs) && !noLog;
     const stats = known(runs) ? `<span>${countText}</span>${elapsed ? ` <span>${elapsed}</span>` : ''}`
       : noLog ? `<span class="ag-heat-no-count">${key === 'other/claude'
-        ? '<span class="ag-keep">跑的时候不留记录，</span><wbr><span class="ag-keep">没有次数</span>'
-        : '跑的时候不留记录，没有次数'}</span>` : `<span class="ag-heat-note">${keepWords(gone('次数'))}</span>`;
+        ? '<span class="ag-keep">跑的时候不留记录，</span><wbr><span class="ag-keep">没记次数</span>'
+        : '跑的时候不留记录，没记次数'}</span>` : `<span class="ag-heat-note">${keepWords(gone('次数'))}</span>`;
     const badges = [known(reading.blocked) && reading.blocked > 0 && `<span class="ag-badge" data-tone="repair">拦 ${int(reading.blocked)}</span>`,
       known(reading.errors) && reading.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(reading.errors)}</span>` : reading.errorsUnmeasured && '<span class="tp-small">未采到</span>'].filter(Boolean).join(' ');
     const markers = badges ? `<span class="ag-heat-badges">${badges}</span>` : '';
@@ -486,7 +486,7 @@
     const rule = /^docs\/contracts\/agents\.([a-z-]+)\.md(?:#.*)?$/.exec(hook.rule || '');
     const result = last?.at ? [esc(last.event || hook.key), esc(`${T.day(last.at)} ${T.clock(last.at)}`),
       last.error ? '出错' : '', known(count) ? `交给 AI ${int(count)} 字` : '字数查不到'].filter(Boolean).join(' · ')
-      : hook.no_run_log ? '跑的时候不留记录，没有次数' : [F(hook.event), '没有留存的运行结果'].filter(Boolean).join(' · ');
+      : hook.no_run_log ? '跑的时候不留记录，没记次数' : [F(hook.event), '没有留存的运行结果'].filter(Boolean).join(' · ');
     const details = HOOK_FIELDS.map(([label, key]) => {
       const value = key === 'result' ? result : key === 'rule' && rule
         ? link(`/rules/topic-${rule[1]}.html${hook.rule.match(/#.*$/)?.[0] || ''}`,

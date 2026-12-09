@@ -56,7 +56,7 @@
   const emptyText = (text) => isOffline() ? window.LiveUI.offlineCardText() : text;
   const BLOCK_NAME = { summary: '摘要', fps: '帧率', frametime: '单帧耗时', jitter: '抖动', foreground: '前台程序', stutters: '卡顿', resource: '资源', memory: '内存', bottleneck: '瓶颈', apps: '程序', modes: '窗口形态', usage: '使用状态', power: '功耗', days: '每日统计', periods: '峰谷', scenes: '场景', ac: '墙上输入', rails: '各轨电流', five_volt: '5V 供电', carbon: '碳排', efficiency: '能效', top: '资源排行', background: '后台程序', io: '磁盘读写', network: '网络', threads: '线程', leaks: '内存增长', hangs: '无响应', contention: '资源争抢', cpu: 'CPU', lifecycle: '进程生灭', year: '近一年', day: '短窗口', states: '使用状态', categories: '程序分类', hours: '几点在用', titles: '窗口标题', recent: '最近前台', focus: '专注', switches: '切窗口', apps_now: '此刻谁在占', temperatures: '温度' };
   Object.assign(BLOCK_NAME, Object.fromEntries(['impersonation:仿冒与路径异常', 'elevated:提权', 'crashes:非零退出', 'short_lived:短命进程', 'lolbins:脚本和系统工具', 'silent:后台外联', 'destinations:外联类别', 'services:服务对应', 'lineage:启动关系', 'sensitive:凭据窗口期间的活动'].map((s) => { const [k, v] = s.split(':'); return [`audits.${k}`, v]; })));
-  function blockState(b, offline = false, raw, nextAt) {
+  function blockState(b, offline = false, raw, nextAt, name = '') {
     if (!b?.state && !b?.q && b?.stale !== true) return null;
     offline ||= !!window.LiveUI?.offline?.();
     const known = (v) => typeof v === 'number' && Number.isFinite(v) || v && typeof v === 'object' && (Array.isArray(v.points) ? v.points.some((p) => p[1] != null && Number.isFinite(p[1])) : Object.values(v).some(known));
@@ -72,13 +72,13 @@
     const settledGap = empty && (/^(?:不适用|未登记|尚未采集|暂未统计)$/.test(plain) || /^(?:不适用|没有记录|这段时间没有读数|(?:仅|只)(?:采集|统计|记录|收集)(?!了一部分|有记录|已观察|已读|已采|已覆盖).+|.*(?:仅本人可见|只对本人开放))$/.test(reason)) && (reason || plain);
     const text = offline ? empty ? U.offlineCardText() : last
       : stale ? [last || (sampled && `上次记录 ${sampled}`), U.isCutoffNote(b.reason) && last ? '' : b.reason].map(sp).filter(Boolean).join(' · ')
-      : b.state === 'computing' && !partial ? U.waitWord : empty ? settledGap || U.waitMissing(b.nextAt ?? nextAt, reason, b.readFailed)
+      : b.state === 'computing' && !partial ? U.waitWord : empty ? settledGap || U.waitMissing(b.nextAt ?? nextAt, reason || (name && `${name}${b.readFailed ? '这次' : ''}没读到`), b.readFailed)
       : sampled && !['warming', 'unknown', 'computing'].includes(b.state || b.q) ? `截至 ${sampled}` : '';
     return { ...b, state: b.state || b.q || 'stale', empty, settledGap, wait: !stale && !offline && !empty && !partial && b.state === 'computing', text };
   }
   function blockGroup(g, d, keys = [g.key], offline = false) {
     offline ||= isOffline();
-    const blocks = keys.map((key) => { const raw = key.split('.').reduce((v, k) => v?.[k], d); return { key, ...blockState(d?.blocks?.[key] || raw, offline, raw, d?.nextAt) }; }).filter((b) => b.state);
+    const blocks = keys.map((key) => { const raw = key.split('.').reduce((v, k) => v?.[k], d); return { key, ...blockState(d?.blocks?.[key] || raw, offline, raw, d?.nextAt, BLOCK_NAME[key] || (keys.length === 1 ? g.name : '')) }; }).filter((b) => b.state);
     if (!blocks.length) return g;
     const levels = keys.map((key) => d?.groups?.find((x) => x.key === key)).filter(Boolean);
     const given = levels.sort((a, b) => (LEVEL_ORDER[a.level] ?? 3) - (LEVEL_ORDER[b.level] ?? 3))[0];
@@ -800,7 +800,9 @@
       const k = i ?? data.labels.length - 1, lab = data.labels[k];
       const raw = i == null ? (data.at || lab?.title || lab?.text) : (lab?.title || lab?.text), t = /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(raw || '') ? sec(raw.length === 10 ? `${raw}T00:00:00+08:00` : raw) : NaN;
       const when = Number.isFinite(t) ? `${md(t)}${raw.length > 10 ? ' ' + hm(t) : ''}` : raw;
-      html(vals, `<span class="chart__val vz-bars__when">${esc(when || '')}</span>${series.map((s) => `<span class="chart__val" style="--c:${s.color}"><i class="chart__key${s.soft ? ' is-soft' : ''}"></i>${series.length > 1 ? `<span class="chart__label">${esc(s.label)}</span>` : ''}<b${data.values[s.id]?.[k] == null ? ' style="font-size:13px;font-weight:400;color:var(--muted)"' : ''}>${data.quality?.[s.id]?.[k] === 'partial' && data.values[s.id]?.[k] ? '至少 ' : ''}${esc(formatValue(data.values[s.id]?.[k], s.unit ?? unit) ?? opts.missingText ?? '没记录')}</b>${data.notes?.[s.id]?.[k] ? `<small style="font-size:12px">${esc(data.notes[s.id][k])}</small>` : ''}</span>`).join('')}`);
+      const coverage = lab?.note ? `<span class="chart__val">${esc(lab.note)}</span>` : '';
+      const missingText = s => (typeof opts.missingText === 'function' ? opts.missingText(s.label) : opts.missingText) ?? '没记录';
+      html(vals, `<span class="chart__val vz-bars__when">${esc(when || '')}</span>${coverage}${series.map((s) => `<span class="chart__val" style="--c:${s.color}"><i class="chart__key${s.soft ? ' is-soft' : ''}"></i>${series.length > 1 ? `<span class="chart__label">${esc(s.label)}</span>` : ''}<b${data.values[s.id]?.[k] == null ? ' style="font-size:13px;font-weight:400;color:var(--muted)"' : ''}>${data.quality?.[s.id]?.[k] === 'partial' && data.values[s.id]?.[k] ? '至少 ' : ''}${esc(formatValue(data.values[s.id]?.[k], s.unit ?? unit) ?? missingText(s))}</b>${data.notes?.[s.id]?.[k] ? `<small style="font-size:12px">${esc(data.notes[s.id][k])}</small>` : ''}</span>`).join('')}`);
       xs.querySelectorAll('.vz-bars__lab').forEach((n, j) => n.classList.toggle('is-on', j === i));
     }
     const el = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };

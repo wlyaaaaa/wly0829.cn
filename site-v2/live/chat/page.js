@@ -21,7 +21,10 @@
   const { lockedFields, ACTIVE, marker, who, text, pending, field, replyBody, fieldTag, withTag, flatWords, chatCell, said, privateSaid, headerNote, chatTitle, when, actions,
     privatePlan, wholeOwner, chatState, stepWord, markOf, marks, visibleText, helperWords, stamp, workLine } = V;
   let viewer = 'public', chat = null, at = null, chatRead, first = true, changed = false, lit = false, lastOffline = false, leaving = false;
-  const detailGap = key => U.offline?.() ? U.offlineCardText() : U.waitMissing(chatRead?.nextAt, chat?.missing?.[key]?.text, chat?.read_error || chatRead?.readFailed);
+  const detailGap = key => {
+    const name = key === 'helpers' ? '帮手名单' : '过程记录', failed = chat?.read_error || chatRead?.readFailed;
+    return U.offline?.() ? U.offlineCardText() : U.waitMissing(chatRead?.nextAt, chat?.missing?.[key]?.text || `${name}${failed ? '这次' : ''}没读到`, failed);
+  };
   const bar = U.topbar({ ask: () => chat ? `请看实况对话 ${chat.id}（${sp(chatTitle(chat))}${at ? `，${U.time(at)} 的数` : ''}）：${U.fieldText(U.chatProgressText(chat.text, chat, viewer), viewer) || STATE[chat.state] || U.collectionText()}。请说明现在的情况。` : '' });
   L.add(hero);
   for (const el of document.querySelectorAll('[data-ico]')) el.innerHTML = R.ico(el.dataset.ico);
@@ -165,7 +168,7 @@
     if (!total && !helpers?.length) {
       U.html($('helpers-part'), total === 0 ? '0 个' : ''); $('helpers-tally').hidden = true;
       U.list($('helpers'), [], { animate: !first }); U.html($('helpers-more'), '');
-      note.hidden = false; U.html(note, total === 0 ? '没有派帮手' : esc('帮手：' + detailGap('helpers')));
+      note.hidden = false; U.html(note, total === 0 ? '没有派帮手' : esc(detailGap('helpers')));
       return;
     }
     const { open, rest } = R.tally(helpers, crewState, CREW_FIRST), order = [...open, ...rest];
@@ -250,7 +253,7 @@
     const note = $('log-note');
     const hint = p?.error || (p?.short ? `${list.length ? '更早的' : ''}过程记录还在读` : '');   // 最近一批有了、还能往前翻就不写，长对话不会一直挂着这句（M1908）
     note.hidden = !hint && list.length > 0;
-    U.html(note, hint ? U.waitMissingHtml(null, hint) : list.length ? '' : hasRoundList ? '没有过程记录' : esc('过程记录：' + detailGap('rounds')));
+    U.html(note, hint ? U.waitMissingHtml(null, hint) : list.length ? '' : hasRoundList ? '没有过程记录' : esc(detailGap('rounds')));
     const footer = $('log-more'), focused = footer.contains(document.activeElement);
     U.html(footer, list.length > LOG_FIRST || earlier ? batch.html : '', false);
     const more = footer.querySelector('[data-route-act="more"]');

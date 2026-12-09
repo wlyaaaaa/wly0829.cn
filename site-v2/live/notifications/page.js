@@ -281,16 +281,16 @@
   function paint(){
     // 断线又没存下来：几张卡照常摆着，各自写“这块没存下来，连上后补上。”，不收成整页一行字（M552）
     if(all===null&&(!!U.offline?.()||phase==='gone'))return;
-    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=readState?.readFailed?U.waitLine(U.againWord,'',readState.nextAt):U.waitMissingHtml(readState?.nextAt);return;}
+    const absent=all===null&&phase==='none';['hero','attention','all-records'].forEach(id=>$(id).hidden=absent);$('missing').hidden=!absent;if(absent){$('missing').innerHTML=readState?.readFailed?U.waitLine(U.againWord,'通知发送回执',readState.nextAt):U.waitMissingHtml(readState?.nextAt);return;}
     const wait=all===null&&!['none','gone'].includes(phase),series=key=>payload?.series.find(s=>s.id===key)?.points.map(p=>p[1])||[];
     const known=series('total').filter(Number.isFinite),peak=known.length?Math.max(...known):null;
     const figure=(key,label,value,fields)=>({key,label,value,unit:'次',text:value!=null&&fields.some(k=>lower(page?.delivery24??page,k))?`至少 ${value} 次`:undefined});
     // 有没到的时，几次、怎么了首屏那句已经说过，这块标题只说下面列的是什么（M278）
-    const title=issues.length?'具体是哪几次':'没到的提醒';
+    const title=issues.length?'具体是哪几次':'没送到的提醒';
     boards.attention.set([{key:'attention',...page?.groups?.find(g=>g.key==='attention'),name:title,wait,line:attentionScope,palette:['apricot','violet'],figures:[],build:attentionChapter}]);
     boards.overview.set([{key:'overview',...page?.groups?.find(g=>g.key==='overview'),name:'每小时发了多少',wait,line:payload?.scope||U.collectionText(),palette:['teal','blue'],
       figures:[figure('peak',payload&&!payload.complete?'有记录的一小时最多':'一小时最多',peak,['total']),figure('latest-hour','最后一小时没到',series('attention').at(-1)??null,['attention','failed','pending','unconfirmed'])],
-      chips:[{key:'hourly',label:'每小时的提醒',unit:'次',floor:0,lines:[{id:'sent',label:'到了',hue:'teal'},{id:'attention',label:'没到或没确认',hue:'apricot'}]}],
+      chips:[{key:'hourly',label:'每小时的提醒',unit:'次',floor:0,lines:[{id:'sent',label:'到了',hue:'teal'},{id:'attention',label:'没送到或没收到回执',hue:'apricot'}]}],
       say:()=>payload?.note||'每小时到了多少、没到多少'}]);
     boards.history.set([{key:'history',...page?.groups?.find(g=>g.key==='history'),name:'每一次',wait,line:!all?U.collectionText():(historyScope||U.againWord),palette:['blue','teal'],figures:[],build:historyChapter}]);
     if(payload)Object.values(boards).forEach(b=>b.data(payload));
@@ -406,7 +406,7 @@
     const coveredTo=complete||!known.length?end:Math.min(end,Math.floor(last/HOUR)*HOUR+HOUR);
     const iso=t=>new Date(t).toISOString(),span=interval(iso(coveredFrom),iso(coveredTo));
     const note=!known.length?'这段时间没有可绘制的发送记录':complete&&total>0&&total===sent?`${total} 次全部到了`:`${total} 次，到了 ${sent} 次`;
-    const series=['sent','attention','total'].map((id,i)=>({id,label:['到了','没到或没确认','全部'][i],unit:'次',points:points.map(p=>[p[0],p[i+1]])}));
+    const series=['sent','attention','total'].map((id,i)=>({id,label:['到了','没送到或没收到回执','全部'][i],unit:'次',points:points.map(p=>[p[0],p[i+1]])}));
     // 斜纹区和图下这句都叫“没记录”（M1335）：共用图表只画斜纹，图下这句本页写，时刻到分钟，同一天只写一次日期，跨天两头都写
     const receiptNote=(at,gapEnd)=>{const hour=new Date(Math.floor(parse(at)/HOUR)*HOUR).toISOString();return `首条发送回执 ${U.date(at)===U.date(gapEnd)?'':U.date(at)+' '}${U.time(at)}，算进 ${U.time(hour)} 这一小时`;};
     const gap_note=missing_intervals.map(([a,b,at])=>`${interval(iso(a*1000),iso(b*1000))} 没记录${at?`，${receiptNote(at,iso(b*1000))}`:''}`).join('；');
@@ -484,7 +484,7 @@
     if(!button)return;
     button.hidden=!reading?.next;
     button.disabled=collecting;
-    button.innerHTML=collecting?U.busyHtml():reading?.failed?(U.offline?.()?'更早的记录没有存下来':U.waitMissingHtml(reading.failedAt,'',true)+' · 再试一次 ›'):'再显示更早的记录 ›';
+    button.innerHTML=collecting?`正在读更早的记录 ${U.waitCell(U.waitWord,'更早的记录')}`:reading?.failed?(U.offline?.()?'更早的记录没有存下来':U.waitMissingHtml(reading.failedAt,'',true)+' · 再试一次 ›'):'再显示更早的记录 ›';
   }
   function clearDelivery(){
     page=all=payload=emailScope=emailOpenScope=null;headline=attentionScope=historyScope='';issues=[];

@@ -65,7 +65,7 @@
   const bar = U.topbar({ ask: () => item ? `请看实况 AI 自动任务账本里的这一件 ${item.id}（${T(titleOf(item))}），用大白话说明它现在到哪一步、在等什么。` : '' });
   L.add(hero);
   const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(2), name: '这件事' });
-  const restRead = U.reading($('rest'), { ghost: U.ghost.rows(4), slow: false, retry: true });
+  const restRead = U.reading($('rest'), { ghost: U.ghost.rows(4), slow: false, retry: true, name: '这件事的经过' });
 
   // 现在是哪一种：了结了（修好、已恢复、定了不修、转给你）、欠着（AI 在修的或到点还没了结的）、放着（等约好的日子或某个结果）
   function stateOf(d) {
@@ -157,7 +157,7 @@
     const next = s.closed ? null : d.story?.next ?? wait;
     const nextAt = !s.closed && !full && timed(d.next_at) ? d.next_at : null;
     const look = s.closed ? '' : full ? `${esc(limit)} 次看满了，AI 停手`
-      : nextAt ? `<span>${s.late ? `到点没看，原定 ${clock(nextAt)}` : `下次 ${clock(nextAt)} 看`}</span>` : '';
+      : nextAt ? `<span>${s.late ? `过了原定时间还没核 · 原定 ${clock(nextAt)}` : `下次 ${clock(nextAt)} 看`}</span>` : '';
     const nth = s.closed || full || looked == null ? '' :
       `${nextAt ? `第 ${esc(looked + 1)} 次看` : `看过 ${esc(looked)} 次`}${shownLimit == null ? '' : `，最多 ${esc(shownLimit)} 次${P.readingNote(limitAt)}`}`;
     // “等约好的时间再看”和后面“下次几点看”是一回事，有钟点时不写这半句
@@ -191,7 +191,7 @@
       return `<li class="run iss-step" data-dot="${dotKind}"><div class="run__main"><p><b class="iss-when">${esc(when(r.at))}</b>${r.kind ? `<span class="iss-kind">${esc(r.kind)}</span>` : ''}${r.step ? `<span class="iss-kind">${esc(r.step)}</span>` : ''}${r.live ? '<span class="iss-kind" data-live>正在办</span>' : ''}${repeated ? '' : stepText(r.text)}</p>${meta ? `<p class="iss-meta">${meta}</p>` : ''}</div></li>`;
     };
     const nextRow = s.closed ? '' : full ? `<li class="run iss-step" data-dot="next"><div class="run__main"><p>${esc(limit)} 次看满了，AI 停手</p></div></li>`
-      : nextAt ? `<li class="run iss-step" data-dot="${s.late ? 'late' : 'next'}"><div class="run__main"><p><b class="iss-when">${esc(when(nextAt))}</b>${looked != null ? `第 ${esc(looked + 1)} 次看 · ` : ''}${s.late ? '到点了还没看' : '还没到'}</p></div></li>`
+      : nextAt ? `<li class="run iss-step" data-dot="${s.late ? 'late' : 'next'}"><div class="run__main"><p><b class="iss-when">${esc(when(nextAt))}</b>${looked != null ? `第 ${esc(looked + 1)} 次看 · ` : ''}${s.late ? '到点了还没看' : '还没到时间'}</p></div></li>`
       : T(wait) ? `<li class="run iss-step" data-dot="next"><div class="run__main"><p>下一次：${F(wait, '在等什么')}</p></div></li>` : '';
     const html = rows.map(row).join('') + nextRow;
     put($('steps'), html || `<li class="run run--empty"><p class="run__none">还没看过。</p></li>`);
