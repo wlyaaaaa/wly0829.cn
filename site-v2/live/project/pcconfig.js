@@ -220,7 +220,7 @@
         links(nightlyNext && jump(task('nightly'), '下次 ' + nightlyNext)) +
         small(resultAt && say(thisResult ? '本轮结果截至' : '最近完成的一轮截至', format(resultAt))) +
         `<p>${keepParts([...numberParts(scope, { checked: '查过', unconfigured: '没做自检' }),
-          ...numberParts(result, { passed: '通过', failed: '没通过', unknown: '没读到状态' })])}</p>` +
+          ...numberParts(result, { passed: '通过', failed: '没通过', unknown: '没出结论' })])}</p>` +
         links(rec('nightly_progress', '逐项目进度', '条')), small(at('nightly_schedule'))) +
       row(title('诊断现场'), paragraph(numbers(freeze, { retained: '现存', week: '近 7 天', partial: '不完整' })) +
         small(blackbox && join(blackbox, at('blackbox_retained_span'))),

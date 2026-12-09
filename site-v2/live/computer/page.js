@@ -545,7 +545,7 @@
   function stutterCards(list) {
     const cards = list => [...list].map((s) => { const id = stutterId(s), note = U.fieldHtml(s.text, { name: '卡顿说明' }); return `<div><button class="stut__card${picked === id ? ' is-picked' : ''}" style="width:100%" type="button" data-stutter="${esc(id)}" aria-pressed="${picked === id}">
           <span class="stut__t"><small>${esc(U.date(s.at))}</small>${esc(U.time(s.at))}</span><span class="stut__s">${s.seconds != null ? `卡了 ${U.fieldHtml(s.seconds, { name: '持续时间', place: 'label' })} 秒` : '卡过'}</span><span class="stut__w">${U.fieldHtml(s.text, { name: '卡顿说明', place: 'button' })}</span></button>${note.includes('live-mark') ? `<span class="row__sub">${note}</span>` : ''}</div>`; }).join('');
-    const types = s => s.micro === true ? '微卡顿' : s.micro === false ? '卡顿' : '未分类';
+    const types = s => s.micro === true ? '微卡顿' : s.micro === false ? '卡顿' : '没分出轻重';
     return [...new Set(list.map(types))].map(kind => {
       const rows = list.filter(s => types(s) === kind).sort((a,b) => Date.parse(b.at) - Date.parse(a.at));
       return `<section class="stut-group"><h3 class="use-two__k">${kind}</h3><div class="stut">${cards(rows.slice(0,5))}</div>${rows.length > 5 ? `<details class="vz-more" data-fold-count="${rows.length - 5}"><summary class="more">展开（还有 ${rows.length-5} 条）</summary><div class="stut">${cards(rows.slice(5))}</div></details>` : ''}</section>`;
