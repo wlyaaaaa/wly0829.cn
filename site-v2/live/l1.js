@@ -1795,7 +1795,7 @@
     if (!data || Object.hasOwn(data, 'source_at') || Object.hasOwn(data, 'at') || oldReading(data)) return blockAt(data);
     return home?.at ?? at;
   }
-  // 卡底只说明回包指出的缺项；单项有留存读数时用它自己的截止。
+  // 卡头下只列回包能指认的读数；小包只带刷新标记时，用仍沿用上次窗口的近 72 小时统计。
   function chatGapNote(d, shown) {
     const tried = recordStamp(blockAt(d), d.at_precision);
     if (U.offline()) return esc(shown && shown !== tried ? `上次 ${shown} 的统计` : tried ? `上次记录于 ${tried}` : U.offlineCardText());
@@ -1808,14 +1808,25 @@
     }
     if (!gray.length && !missing.length && !d.read_error && !d.refresh_error && d.lamp_state !== 'refreshing') return '';
     const items = new Map();
+    const reading = value => /还在读|正在读|还在更新|warming/.test(sp(U.fieldText(value, viewer)));
+    const sourceNames = { 对话采集: '对话名单', 对话详情: '对话正文', 帮手: '帮手名单' };
+    const remember = (name, item) => items.set(name, item?.source_at ?? item?.at ?? items.get(name));
+    if (d.lamp_state === 'refreshing' && (Number.isInteger(d.done72) || Number.isInteger(d.last_counts?.done72))) {
+      remember('近 72 小时统计');
+    }
     for (const [rawName, item] of [...missing, ...gray.map(g => [g?.name, g])]) {
       const name = sp(U.fieldText(rawName, viewer)).trim();
-      if (!name || /^(对话采集|AI 对话读数|readings)$/.test(name)) continue;
-      items.set(name, item?.source_at ?? item?.at ?? items.get(name));
+      if (!name || /^(AI 对话读数|readings)$/.test(name) || name === '对话采集' && !reading(item?.reason ?? item)) continue;
+      remember(sourceNames[name] ?? name, item);
     }
-    if (!items.size) return '部分读数正在更新';
+    for (const gap of [...d.source_gaps || [], ...d.board?.source_gaps || []]) {
+      const name = sp(U.fieldText(gap?.source, viewer)).trim();
+      if (name && reading(gap?.reason)) remember(sourceNames[name] ?? name, gap);
+    }
+    if (!items.size) return d.read_error || d.refresh_error ? 'AI 对话这次没读到' : '';
     const names = [...items.keys()];
-    if (names.length > 1) return esc(names.join('、') + '正在更新');
+    const note = d.read_error || d.refresh_error ? '这次没读到' : '还在读，读到就换';
+    if (names.length > 1) return esc(names.slice(0, 2).join('、') + (names.length > 2 ? '等' : '') + note);
     const [name, sourceAt] = items.entries().next().value;
     const { counts, observed } = chatSnapshot(d);
     const history = [counts, d.last_counts].find(row => row?.done72 != null && timed(row.window?.to));
@@ -1823,7 +1834,7 @@
     const previous = (name === '近 72 小时统计' ? history?.window.to : name === '在干名单' ? sampleAt : null) ?? sourceAt;
     const latest = Math.max(...[observed, sampleAt, history?.window.to].filter(timed).map(Date.parse));
     const cutoff = timed(previous) && Date.parse(previous) < latest && recordStamp(previous);
-    return esc(cutoff ? `${name}截至 ${cutoff}，正在更新` : `${name}正在更新`);
+    return esc(cutoff ? `${name}截至 ${cutoff}，${note}` : name + note);
   }
   const stutterGroup = data => data?.groups?.find(g => g.key === 'stutter');
   const stutterUnread = data => data?.attention_summary?.unread?.find(g => g.key === 'stutter');
