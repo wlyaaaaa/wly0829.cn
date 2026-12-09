@@ -17,13 +17,14 @@
   // 点下去先转半圈再重载。新页在固定位置接着转，角度从点下去那一刻算。
   const RESUME = 'wly-live-view-switch-at', TURN = 900;
   const resume = (() => { try { const v = JSON.parse(sessionStorage.getItem(RESUME)); sessionStorage.removeItem(RESUME); return v && Date.now() - v.at < 20000 ? v : null; } catch { return null; } })();
-  let spinning = resume?.at || 0, stopping = 0;
+  let spinning = resume?.at || 0, stopping = 0, nextView;
   const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-width="2.25" stroke-linecap="round">'
     + '<g stroke="currentColor" fill="currentColor"><path d="M4.95 14.57A7.5 7.5 0 0 1 16.4 5.9" fill="none"/><path d="M18.5 7.4 14.3 7.7 17.5 3.4Z" stroke-width=".8" stroke-linejoin="round"/></g>'
     + '<g stroke="#00a650" fill="#00a650" transform="rotate(180 12 12)"><path d="M4.95 14.57A7.5 7.5 0 0 1 16.4 5.9" fill="none"/><path d="M18.5 7.4 14.3 7.7 17.5 3.4Z" stroke-width=".8" stroke-linejoin="round"/></g></svg>';
   const style = document.createElement('style');
   style.textContent = '#wly-preview-view{gap:6px;order:-1}#wly-preview-view svg{display:block;flex:none;width:16px;height:16px}'
     + '#wly-preview-view:active{transform:none}'
+    + (live ? '#topbar #wly-preview-view.is-confirming{flex:none;justify-content:center}' : '')
     + (!live ? '#topbar[data-view-mount]:not(:has(#wly-preview-view)){visibility:hidden}' : '')
     + '#topbar[data-view-mount] :is(.brand__word,.ch){transition:none}'
     + `#wly-preview-view.is-switching svg{animation:wly-view-turn ${TURN}ms cubic-bezier(.45,.1,.45,.9) var(--wly-view-at,0ms) infinite}`
@@ -31,7 +32,7 @@
   document.head.append(style);
   // 第一份结果到了：至少再转半圈，停在整圈（像“几点读到”那颗一样不停在半路）
   function settle() {
-    if (!spinning || stopping) return;
+    if (!spinning || stopping || nextView) return;
     const elapsed = Date.now() - spinning;
     stopping = setTimeout(() => { spinning = 0; button?.classList.remove('is-switching'); button?.removeAttribute('aria-busy'); }, Math.ceil((elapsed + TURN / 2) / TURN) * TURN - elapsed);
   }
@@ -56,17 +57,22 @@
         button.style.setProperty('--wly-view-at', `${-((Date.now() - spinning) % TURN)}ms`);
       }
       button.onclick = () => {
-        if (spinning) return;
         const now = version();
         // 看本人版只有可信设备能做：不是本人（访客、配对已失效）就弹现成的说明框，不切换、不转
-        if (!publicView && now !== 'owner' && !mine()) return void window.TrustModal?.show();
-        // 本人版上切到公开版；公开版上回本人版（断连、暂时读不到时只是重读，不把偏好记成一直看公开版）
-        sessionStorage.setItem(key, now === 'owner' ? 'public' : 'owner');
-        spinning = Date.now();
-        try { sessionStorage.setItem(RESUME, JSON.stringify({ at: spinning })); } catch { /* 记不下：新页面照常显示，只少接着转那一段 */ }
-        button.style.setProperty('--wly-view-at', '0ms'); button.classList.add('is-switching'); button.setAttribute('aria-busy', 'true');
+        if (now !== 'owner' && !mine()) return void window.TrustModal?.show();
+        // 确认中可直接看公开版。重载前再点就反转已选的目标，仍由同一次重载接过去。
+        const reloadPending = Boolean(nextView);
+        nextView = (nextView || now) === 'public' ? 'owner' : 'public';
+        sessionStorage.setItem(key, nextView);
+        if (reloadPending) return;
+        clearTimeout(stopping);
+        if (!spinning) {
+          spinning = Date.now();
+          button.style.setProperty('--wly-view-at', '0ms'); button.classList.add('is-switching'); button.setAttribute('aria-busy', 'true');
+        }
         setTimeout(() => {
           // 两版各自在新文档取数，展开区只交接位置，不复用上一版正文。
+          try { sessionStorage.setItem(RESUME, JSON.stringify({ at: spinning })); } catch { /* 记不下：新页面照常显示，只少接着转那一段 */ }
           if (live) window.LiveUI?.rememberHeaderPosition();
           location.reload();
         }, TURN / 2);
@@ -79,8 +85,10 @@
       : invalid ? ['公开版', '现在是公开版。这台设备的配对已失效，重新配对后才能看本人版']
       : mine() ? ['公开版', '现在是公开版，本人版暂时读不到，点一下重读本人版']
       : ['公开版', '现在是公开版，本人版只有可信设备能看'];
-    label.textContent = text; button.title = tip; button.setAttribute('aria-label', tip); button.disabled = !now;
+    label.textContent = text; button.title = tip; button.setAttribute('aria-label', tip);
+    button.classList.toggle('is-confirming', !now);
     if (mounting) {
+      button.disabled = false;
       if (!button.isConnected) group.prepend(button);
       // 顶栏按完整一排按钮做第一次排版，窄窗直接进入落定的位置。
       dispatchEvent(new Event('resize'));
