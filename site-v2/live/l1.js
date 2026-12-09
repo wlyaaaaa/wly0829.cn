@@ -193,14 +193,13 @@
       .every(card => !card.matches('.card--empty,.card--warming'));
     applyBalancedCounts(balanceDesktopCards(gap, !narrowTouch, fill), anchor);
     sizeChatReplies(cards.chats, expandedReplies);
-    const [left, right] = columns.map(({ lastElementChild: card }) => card.offsetTop + card.offsetHeight);
+    const [left, right] = columns.map(column => column.getBoundingClientRect().bottom);
     const diff = left - right;
     // 左栏由 AI 对话收尾，右栏由计划任务收尾，备份按内容自然排。
     const card = previewCards[Number(diff > 0)];
     const rest = Math.abs(diff);
-    const padLimit = lastState?.offline ? maxBalancePadding : fill ? maxBalancePadding + alignTolerance : 0;
-    if (rest && rest <= padLimit)
-      card.style.minHeight = (card.offsetHeight + Math.min(rest, maxBalancePadding)) + 'px';
+    if ((fill || lastState?.offline) && rest > 0 && rest <= maxBalancePadding)
+      card.style.minHeight = (parseFloat(getComputedStyle(card).height) + rest) + 'px';
   }
   // —— 首次打开，数到的那一下（M230）：正文当场换好，各卡从上一帧画着的高度平滑长到真高度，后面的卡跟着挪，页顶那条一起收走。
   // body.live-arriving 在等首份读数时挂着，首页正文画上 2 秒后摘掉，平时刷新不走这里。
@@ -308,7 +307,7 @@
     const keyOf = counts => keys.map(key => counts[key]).join(',');
     const fit = counts => fitCard(id, counts, clone, p);
     const adjust = () => { if (id === 'chats') sizeChatReplies(clone); };
-    const read = counts => heights.set(keyOf(counts), clone.offsetHeight);
+    const read = counts => heights.set(keyOf(counts), clone.getBoundingClientRect().height);
     return { clone, fit, adjust, read, height(counts) {
       const key = keyOf(counts);
       if (!heights.has(key)) { fit(counts); adjust(); read(counts); }
@@ -327,10 +326,12 @@
   }
   function balanceDesktopCards(gap, allowOverflow, fill) {
     const layout = columns.map(column => [...column.children]), previews = [];
-    const sizes = layout.map(items => items.map(card => cardGroups[card.id] ? getComputedStyle(card).width : card.offsetHeight));
+    const sizes = layout.map(items => items.map(card => cardGroups[card.id] ? getComputedStyle(card).width : card.getBoundingClientRect().height));
+    const keepTaskPreview = narrowBoard.matches || navigator.maxTouchPoints > 0 && screen.width <= 1024;
     const available = Object.fromEntries(Object.entries(cardGroups).flatMap(([id, keys]) => {
       const groups = previewGroups(cards[id]);
-      return keys.map((key, i) => [key, groups[i].length]);
+      return keys.map((key, i) => [key, keepTaskPreview && key === 'tasks'
+        ? Math.min(defaultCounts.tasks, groups[i].length) : groups[i].length]);
     }));
     const keys = Object.keys(available);
     const candidate = counts => {
@@ -386,7 +387,7 @@
       measureDefaults(previews);
       searchDefault(0, {});
       if (!allowOverflow || fits(best)) return best.counts;
-      // 从每种默认摆法只给短侧的一张卡加行；按超出的条数逐层找，找到就不试更多。
+      // 只给短侧加行。右栏可以接着给另一张卡加行，按超出的总条数逐层找。
       const queue = [], seen = new Set();
       const grow = (c, id, side, extra) => {
         for (const key of cardGroups[id] || []) if (c.counts[key] >= max(key) && c.counts[key] < available[key]) {
@@ -408,7 +409,9 @@
           const beyond = Number(c.diff > 0) !== c.side && c.gap > 0;
           if (!aligned || (fill ? betterPreview(c, aligned) : c.gap < aligned.gap || c.gap === aligned.gap && !beyond && aligned.beyond)) aligned = { ...c, beyond };
         } else if (!aligned && Number(c.diff > 0) === c.side) {
-          grow(c, c.id, c.side, c.extra + 1);
+          if (c.side === 1) {
+            for (const card of layout[1]) grow(c, card.id, 1, c.extra + 1);
+          } else grow(c, c.id, 0, c.extra + 1);
         }
       }
       return (aligned || best).counts;

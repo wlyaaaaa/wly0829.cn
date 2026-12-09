@@ -87,7 +87,8 @@
 .page--live .kv .kv-cell small:has(> .kv-at) { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; }
 .kv-cell small > .home-phrases { flex: 1; min-width: 0; }
 .page--live :is(#computer,#phone) .kv .row__sub { white-space: normal; }
-.page--live #phone .kv-cell dd > .btn { position: relative; z-index: 1; margin: 8px 0 0; }
+.page--live :is(#computer,#phone) .kv-cell dd > .btn { position: relative; z-index: 1; margin: 8px 0 0; }
+.page--live :is(#computer,#phone) .kv-cell .kv__link > .live-mark--rewritten { margin-inline-start: 0; }
 .page--live #computer .kv--lines { grid-template-columns: minmax(0, 1fr); gap: 7px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--hair); }
 .page--live #computer .kv-line { display: grid; grid-template-columns: 54px minmax(0, 1fr); }
 .page--live .kv-line :is(dt, dd) { grid-column: auto; }
