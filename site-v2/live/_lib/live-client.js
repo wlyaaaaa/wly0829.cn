@@ -260,8 +260,8 @@
   const directGroup = /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
   const groupKeys = new Set(directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
   const groupTag = '"visitor-group-';
-  let groupStart, groupPending, groupReady = false, groupSeen = false, groupClosed = false;
-  const groupRoute = e => directGroup && !groupClosed &&
+  let groupStart, groupPending, groupReady = false, groupSeen = false, groupRetryAt = 0;
+  const groupRoute = e => directGroup && performance.now() >= groupRetryAt &&
     (groupKeys.has(e.path) || e.path === 'home' || e.path === 'home?view=header');
   const directVisitor = e => fixture === null && (location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn') &&
     !e.variantBase && !e.token && !pairing && !publicPaused;
@@ -270,6 +270,12 @@
   const directDir = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
   const directMeta = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
   const directAge = 900_000, directHedge = 1_250, directBudget = 4_200;
+  function currentHomeReading(path, data, now) {
+    if (path !== 'home' && path !== 'home?view=header') return true;
+    const chats = data?.chats;
+    const read = Date.parse(chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.source_at ?? chats?.at);
+    return now - read < directAge;
+  }
   let directFirst, directSwitch = directOverride;
   function canReadDirect(e, card, replace) {
     return directVisitor(e) && !offline() && directSwitch !== false && directKeys.has(e.path) && !card && !replace;
@@ -357,12 +363,15 @@
     const confirmed = directListed(last.value, after, e.path, time);
     if (confirmed.id !== selected.id || confirmed.at !== selected.at || confirmed.file !== selected.file ||
         confirmed.published < selected.published) throw Error('directory-changed');
+    if (!currentHomeReading(e.path, unchanged ? e.data : body.data, time.upper + performance.now()))
+      throw Error('home-reading-time');
     signal.throwIfAborted();
     if (!allowed()) throw Error('connection-changed');
     return directPacket(last, selected, etag, unchanged, body);
   }
   const groupUrl = file => new URL(`groups/v1/${directGroup}${file}.json`, directDir).href;
   async function groupState(signal) {
+    const started = performance.now();
     try {
       const row = await directJson(groupUrl('.state'), signal, 'group-state', true);
       const { value, clock } = row;
@@ -373,7 +382,7 @@
         throw Object.assign(Error('group-host-off'), { hostOff: { body: value,
           response: new Response(null, { status: 503, headers: { 'X-Live-Source': 'oss', Date: clock.raw } }) } });
       }
-      if (value.state !== 'ready') { groupClosed = !groupSeen; throw Error('group-closed'); }
+      if (value.state !== 'ready') throw Error('group-closed');
       if (!validAudience(value.rules) || !/^[a-f0-9]{32}$/.test(value.generation || '') ||
           !Number.isFinite(value.valid_until) || value.valid_until * 1000 <= clock.upper + performance.now() ||
           value.valid_until * 1000 - directAge <= Date.parse(confirmedHostOff?.offSince))
@@ -381,7 +390,10 @@
       groupSeen = true;
       return row;
     } catch (error) {
-      if (error.status === 404) groupClosed = !groupSeen;
+      // The same 404 is returned while a new public copy is being prepared.
+      // Count from request start and leave one tick for the next scheduled refresh.
+      if (!groupSeen && (error.status === 404 || error.message === 'group-closed'))
+        groupRetryAt = started + (DEFAULT_POLL_SECONDS - TICK_SECONDS) * 1000;
       throw error;
     }
   }
@@ -415,13 +427,17 @@
     const etag = '"visitor-' + selected.id + '-' + selected.file + '-' + first.value.rules + '"';
     const unchanged = e.data !== null && e.etag?.replace(/^W\//, '') === etag;
     if (!allowed()) throw Error('connection-changed');
-    if (unchanged) return directPacket(first, selected, etag, true, null);
+    if (unchanged) {
+      if (!currentHomeReading(e.path, e.data, first.clock.upper + performance.now())) throw Error('home-reading-time');
+      return directPacket(first, selected, etag, true, null);
+    }
     const url = new URL('generations/' + selected.id + '/' + selected.file + '.json.gz', directDir);
     const body = (await directJson(url.href, signal, 'group-shared-body')).value;
     if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
     const last = await groupState(signal), confirmed = sharedGroupRoute(last, e.path);
     if (!allowed() || last.value.rules !== first.value.rules ||
         confirmed.id !== selected.id || confirmed.file !== selected.file || confirmed.at !== selected.at) throw Error('group-shared-changed');
+    if (!currentHomeReading(e.path, body.data, last.clock.upper + performance.now())) throw Error('home-reading-time');
     return directPacket(last, selected, etag, false, body);
   }
   async function readGroup(e, allowed) {
@@ -507,7 +523,8 @@
     }
     return homePackPending?.then(pack => {
       const body = pack && Object.hasOwn(pack.resources, e.path) ? pack.resources[e.path] : null;
-      return publicReading(body) ? { response: pack.response, body } : null;
+      if (!publicReading(body) || !currentHomeReading(e.path, body.data, Date.parse(pack.response.headers.get('Date')))) return null;
+      return { response: pack.response, body };
     });
   }
   const isMain = e => !paged(e) && (!mainResource || e.resource === mainResource) &&
