@@ -88,9 +88,9 @@
     done: variant === 'pickup' ? '处理完' : '已完成', failed: variant === 'pickup' ? '没处理成' : variant === 'schedule' ? '没跑成' : '出错',
     running: offline ? '断开前在跑' : '正在跑', stopped: '中途停了', disabled: '停用', paused: '已暂停', never: '未运行', accepted: '已接手', skipped: '跳过', not_started: '到点未启动',
     warn: '部分完成',   // 只做完一部分的那一轮（后台 result=warn，如原话补漏“这次只补完一部分消息”），用列表“要留意”的黄色（M381）
-  })[state] || '结果待补读数';
-  // 计划任务某一轮没有明确结果时，照起止时刻、结果码写清已知情况。
-  const unknownRun = r => !r ? '' : r.end == null && r.start != null ? '没记到结束' : r.exit_code != null ? '结果码没登记' : r.end != null ? '已结束，结果未确认' : '';
+  })[state] || (variant === 'plan' ? '没记下结果' : '结果待补读数');
+  // Windows 有退出码也不一定能确认任务有没有办成。原码在明细中展示。
+  const unknownRun = r => r?.end != null ? '跑完了，没记下成没成' : r?.start != null ? '没记到结束' : '';
   const scheduleResult = (state, run) => {
     if (run?.end != null && run.reply_confirmed === true && ['done', 'ok', 'warn'].includes(state)) return '对话已回复';
     return state === 'done' ? '对话已跑完，结果未读到' : '';
