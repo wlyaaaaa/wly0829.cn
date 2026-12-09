@@ -290,6 +290,13 @@
   // 暂缓的轮次大字只写“暂时不修”，为什么放着单独写一行小字（主控 11-25；QA 11-26 从下面那行拆出来）
   // 笔记本真离线（M1457）不算故障：大字只写后台那句“笔记本这周没连上”，不写“没做成：”
   const endText = r => r.deferred ? '暂时不修' : r.away ? F(R.shortTitle(r.reason || r.summary), '结局') || '笔记本这周没连上' : `没做成：${F(R.shortTitle(r.reason), '原因') || '原因没记下'}`;
+  function repairResultParts(result, fixed) {
+    // 修好的结论和后续核验分行。其余长摘要也沿原文拆开；带可见性标记的 HTML 整段保留。
+    if (result.includes('<') || !fixed && result.length <= 38) return [result, ''];
+    const lead = /^(.{1,38}?)([。！？；]|\r?\n| · )/u.exec(result) || /^(.{1,38}?)(，)/u.exec(result);
+    const detail = lead ? result.slice(lead[0].length).trim() : '';
+    return detail ? [lead[1] + (/[。！？]/u.test(lead[2]) ? lead[2] : ''), detail] : [result, ''];
+  }
   function card(d, v, c) {
     const r = c.run, since = T.stamp(r.startedAt);
     let head = `<p class="au-card__cat">${catLabel(d, c.category)}</p>`;
@@ -304,7 +311,12 @@
       if (r.status === 'running') title = what;
       else {
         head = `<p class="au-card__cat">${catLabel(d, c.category)} · ${what}</p>`;
-        title = r.status === 'incomplete' || r.deferred ? endText(r) : result(r);
+        if (r.status === 'incomplete' || r.deferred) title = endText(r);
+        else {
+          const [lead, detail] = repairResultParts(result(r), r.outcome === 'fixed');
+          title = lead;
+          if (detail) body = `<p class="au-card__meta">${detail}</p>`;
+        }
       }
       const earlier = c.rounds.filter(x => x !== r);
       // 正式轮号优先。没有轮号的复看、等安装和试装后退回，用后台确认的动作及结局。
