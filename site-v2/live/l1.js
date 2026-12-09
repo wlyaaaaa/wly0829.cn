@@ -179,6 +179,7 @@
     const unreadable = document.body.classList.contains('live-unreadable'), narrow = !unreadable && columns[0].offsetLeft === columns[1].offsetLeft;
     if (reading || !unreadable && !narrow && (parts.chats['recent-more'].open && !parts.chats['recent-more'].hidden || parts.needs.main.querySelector('details[open]'))) return;
     previewCards.forEach(card => card.style.removeProperty('min-height'));
+    parts.tasks.main.style.removeProperty('min-height');
     if (unreadable) return;
     // 首页正文还没到：旁边的卡还在等数，没有可对齐的高度，先到的卡照默认条数摆，不跟着等数的卡一会儿多几行一会儿少几行。
     if (narrow || !home) {
@@ -198,8 +199,10 @@
     // 左栏由 AI 对话收尾，右栏由计划任务收尾，备份按内容自然排。
     const card = previewCards[Number(diff > 0)];
     const rest = Math.abs(diff);
+    // 计划任务收尾时，补的高摊进「接下来」各行之间，不在卡底空一块（TASKCARD1209）
+    const plan = card === cards.tasks && parts.tasks.main.offsetHeight ? parts.tasks.main : card;
     if ((fill || lastState?.offline) && rest > 0 && rest <= maxBalancePadding)
-      card.style.minHeight = (parseFloat(getComputedStyle(card).height) + rest) + 'px';
+      plan.style.minHeight = (parseFloat(getComputedStyle(plan).height) + rest) + 'px';
   }
   // —— 首次打开，数到的那一下（M230）：正文当场换好，各卡从上一帧画着的高度平滑长到真高度，后面的卡跟着挪，页顶那条一起收走。
   // body.live-arriving 在等首份读数时挂着，首页正文画上 2 秒后摘掉，平时刷新不走这里。
@@ -1712,7 +1715,7 @@
     if (tag.textContent !== text) tag.textContent = text;
     soonTimer = setTimeout(tickSoon, (left % 60000 || 60000) + 50);
   }
-  let scheduledState, taskRead, taskAgainKey = '';
+  let scheduledState, taskRead, taskAgainKey = '', againTimer = 0;
   const againKey = s => !s?.offline && (s?.readFailed || s?.meta?.readFailed) ? String(s.nextAt || s.meta?.nextAt || 'failed') : '';
   function paintTaskCard(state = scheduledState) {
     const taskViewer = viewerKind(state || {}), sameViewer = taskViewer === viewer;
@@ -1732,6 +1735,8 @@
       && !!(config?.readFailed || config?.meta?.readFailed);
     const failingFor = Date.parse(window.Live.clock()) - Date.parse(config?.meta?.failingSince || config?.failingSince);
     if (primary) taskAgainKey = againKey(lastState);
+    clearTimeout(againTimer);
+    if (failedNow && failingFor < 60000) againTimer = setTimeout(() => cards.tasks.querySelector('.hc-again')?.toggleAttribute('data-long', true), 60000 - failingFor);
     const again = failedNow ? `<span class="hc-again"${failingFor >= 60000 ? ' data-long' : ''}>${U.waitMissingHtml(config.nextAt || config.meta?.nextAt, '这次没读到', true)}</span>` : '';
     const update = () => {
       const homePublication = !ready && lastState?.conn?.homePublication, first = !home && !offline;
