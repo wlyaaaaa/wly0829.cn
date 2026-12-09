@@ -889,6 +889,27 @@
     if (reset) clauses.push(`${reset}后重新算。`);
     return `<div class="phone-battery-alert"><dt>低电量提醒</dt><dd>${clauses.map(text => `<span>${esc(text)}</span>`).join('<wbr>')}</dd></div>`;
   }
+  function packageGap(g) {
+    const reason = typeof g.text === 'string' && !marked(g.text)
+      ? g.text.match(/^系统中断了这轮装机清单；(.+?)(?:；后轮已完成)?$/)?.[1] : null;
+    const stopNote = reason?.match(/^手机系统(?:在 (\d{2}-\d{2} \d{2}:\d{2}:\d{2}) )?记为/);
+    const detail = stopNote ? reason.slice(stopNote[0].length) : reason ?? g.text;
+    const cause = detail === '设备状态，未说明具体原因' ? '系统未给具体原因' : detail;
+    const roundTime = at => Number.isFinite(Date.parse(at)) ? `${stamp(at)}:${String(new Date(at).getUTCSeconds()).padStart(2, '0')}` : '';
+    const started = roundTime(g.from), stopped = roundTime(g.stopped_at) || stopNote?.[1];
+    const recoveredBy = roundTime(g.recovered_by), nextRun = roundTime(g.recovery_started_at) || roundTime(g.to);
+    const recovery = g.recovered === true
+      ? recoveredBy ? `到 ${recoveredBy} 已补齐` : nextRun ? `${nextRun} 那轮补齐` : '已补齐，时间没记下'
+      : g.recovered === false ? '还没补齐' : '没记是否补齐';
+    return {
+      main: '装机清单被系统停掉' + (cause ? ` · ${fh(cause, '停采原因')}` : ''),
+      times: fh([
+        started ? `${started} 开始的这轮` : '这轮开始时间没记下',
+        stopped ? `${stopped} 停采` : '停采时间没记下',
+        recovery,
+      ].join(' · '), '装机清单停采与补齐'),
+    };
+  }
   function detailBody(key) {
     const d = phone?.[key];
     // 今天没用过时拿起、放下没有意义（凌晨重启也会记成一次），不画；解锁后最先打开是空表时连标题一起不画，不留空块
@@ -899,11 +920,16 @@
       ${d?.first_after_unlock == null ? paragraph(null) : shortList(d.first_after_unlock, a =>
         `<p class="use-note">${listName(a)}${a.count == null ? pcOffline() ? '' : ` · ${U.collectionText('次数', a)}` : ` · ${formattedHtml(a.count, lowerText(a, 'count', `${sp(a.count)} 次`), '打开次数')}`}</p>`)}</section>`}`;
     if (key === 'collect') {
-      const gaps = d?.gaps == null ? `<li>${paragraph(null)}</li>` : shortList([...d.gaps].sort((a, b) => Date.parse(b.from) - Date.parse(a.from)), (g, i) => `<li class="row">
-        <div class="row__text">${g.text === phone?.why ? '' : `<p class="row__main">${fh(pcOffline() && waitingGap(g) ? ARCHIVED_PENDING : g.text, '手机空档')}</p>`}
-          <p class="row__sub">${stampHtml(g.from)}${g.to && stamp(g.to) !== stamp(g.from) ? `–${stampHtml(g.to)}` : g.to ? ' · 不到 1 分钟' : ''}</p></div>
+      const gaps = d?.gaps == null ? `<li>${paragraph(null)}</li>` : shortList([...d.gaps].sort((a, b) => Date.parse(b.from) - Date.parse(a.from)), (g, i) => {
+        const interrupted = g.kind === 'packages_interrupted' ? packageGap(g) : null;
+        const main = interrupted?.main ?? fh(pcOffline() && waitingGap(g) ? ARCHIVED_PENDING : g.text, '手机空档');
+        const times = interrupted?.times ?? (stampHtml(g.from) + (g.to && stamp(g.to) !== stamp(g.from) ? `–${stampHtml(g.to)}` : g.to ? ' · 不到 1 分钟' : ''));
+        return `<li class="row">
+        <div class="row__text">${interrupted || g.text !== phone?.why ? `<p class="row__main">${main}</p>` : ''}
+          <p class="row__sub">${times}</p></div>
         <span class="row__acts">${U.actions({ id: `phone-gap-${i}`, text: g.text }, [{ kind: 'copy', label: '问情况',
-          text: `帮我看看手机：${sp(g.text)}，${stamp(g.from)}，卡在哪。` }])}</span></li>`, '条', true, 5) || `<li>${paragraph('这段时间没有空档')}</li>`;
+          text: `帮我看看手机：${sp(g.text)}，${stamp(g.from)}，卡在哪。` }])}</span></li>`;
+      }, '条', true, 5) || `<li>${paragraph('这段时间没有空档')}</li>`;
       const sms = phoneAutomatic('34', d?.helpers?.find(h => h.name === '短信备份'));
       const helpers = shortList(d?.helpers?.filter(h => h.name && !['MacroDroid', 'TailSocks'].includes(h.name) && !(sms && h.name === '短信备份')) || [], h => `<p class="use-note">${fh(h.name, '辅助应用', 'label')} · ${fh(h.text ?? (h.state === 'online' ? '在跑' : h.state === 'offline' ? '没在跑' : unread()), '辅助应用状态')}</p>`);
       const runs = d?.runs24h, runText = typeof runs === 'number' ? `跑了 ${lowerText(d, 'runs24h', runs)} 次`
