@@ -697,7 +697,7 @@
   // 按给的顺序：卡片和块的摆放在下面“摆卡片”那一节
   // —— 下面两栏 ——
   const isMore = (s) => s.id === 'more-data' || s.label === '更多数据';
-  let proj = null, at = null, arts = null, artsState = null, projectViewer = 'public';
+  let proj = null, at = null, arts = null, artsState = null, artifactSample = null, projectViewer = 'public';
   let changeLog, changeHead, changeView, changeRead = 0, changeEpoch = 0, changeRefill = 0;
   let activity, activityWatch, activityScope, activityRetryAt, audience = 0, changeIssue = '', correctionsWatch;
   const historyRanges = [['7d', '近 7 天'], ['30d', '近 30 天'], ['all', '全部']];
@@ -978,18 +978,18 @@
       pager.onclick = async e => {
         const button = e.target.closest('[data-artifact-step]');
         if (!button || b.artifactLoading) return;
-        const index = b.artifactPage + Number(button.dataset.artifactStep), epoch = audience;
+        const index = b.artifactPage + Number(button.dataset.artifactStep), epoch = audience, range = artifactRange;
         b.artifactLoading = true;
         try {
           if (index * size >= b.artifactCount && b.artifactNext) await loadArtifacts(b);
-          if (epoch === audience && index >= 0 && index * size < b.artifactCount) {
+          if (epoch === audience && range === artifactRange && index >= 0 && index * size < b.artifactCount) {
             b.artifactPage = index;
             renderBoard(false);
           }
         } finally { b.artifactLoading = false; }
       };
     }
-    const count = Math.max(1, Math.ceil((b.artifactNext ? Math.max(artifactRange === 'all' ? arts.total || 0 : 0, items.length + 1) : items.length) / size));
+    const count = Math.max(1, Math.ceil(items.length / size) + Number(b.artifactNext));
     const index = b.artifactPage = Math.min(b.artifactPage || 0, Math.max(0, Math.ceil(items.length / size) - 1));
     b.artifactPager.hidden = !items.length;
     U.html(b.artifactPager, `<button type="button" class="more" data-artifact-step="-1"${index === 0 ? ' disabled' : ''}>‹ 上一页</button>
@@ -997,20 +997,62 @@
       <button type="button" class="more" data-artifact-step="1"${index + 1 === count ? ' disabled' : ''}>下一页 ›</button>`, false);
     return items.slice(index * size, (index + 1) * size);
   }
+  function showArtifacts(data) {
+    const update = () => {
+      const changedTotal = id === 'agents' && arts?.total !== data.total;
+      arts = data;
+      if (!first) {
+        renderBoard(true);
+        if (changedTotal && proj) renderStrip(proj);
+      }
+    };
+    if (arts && !first) U.anchor(update); else update();
+    if (!first) jump();
+  }
+  function acceptArtifactSample(data, meta, recover = true) {
+    if (!sameViewer(meta) || !Array.isArray(data?.items) || artifactSample?.meta.at === meta.at) return;
+    artifactSample = { data, meta };
+    if (!arts || !data.next) showArtifacts(data);
+    return prefetchArtifacts(artifactSample, recover);
+  }
+  function prefetchArtifacts(sample = artifactSample, recover = true) {
+    if (!sample?.data.next) return;
+    const current = () => sample === artifactSample;
+    const resource = `projects/${enc(id)}/artifacts`;
+    let changed = false;
+    // 游标从首包算起。访客直读和电脑回包也必须是同一份成品。
+    return sample.loading ??= U.refillList(sample, () => Infinity, async cursor => {
+      const result = await window.Live.get(resource + (params.has('fixture') ? `-${enc(cursor)}` : ''), { cursor });
+      if (result?.meta?.at === sample.meta.at) return result;
+      changed ||= !!result?.meta?.at;
+      return null;
+    }, current).then(async data => {
+      if (!current()) return;
+      if (data) {
+        sample.data = data;
+        showArtifacts(data);
+      } else if (changed && recover) {
+        const latest = await window.Live.get(resource, { refresh: '1' }, undefined, true);
+        if (current() && latest?.meta?.at) return acceptArtifactSample(latest.data, latest.meta, false);
+      }
+    }).finally(() => { sample.loading = null; });
+  }
   async function loadArtifacts(b) {
-    const generation = audience, cursor = arts?.next, label = b.page.innerHTML;
-    if (!cursor) return;
+    if (!arts?.next) return;
+    const generation = audience, range = artifactRange, label = b.page.innerHTML, before = b.groupSrc?.length || 0;
+    const sample = artifactSample;
     b.page.disabled = true; U.html(b.page, U.busyHtml(), false);
     try {
-      const current = () => generation === audience && cursor === arts?.next;
-      const result = await retryPage(
-        () => window.Live.get(`projects/${enc(id)}/artifacts${params.has('fixture') ? `-${enc(cursor)}` : ''}`, { cursor }), current,
-        () => { b.pageWaiting = true; showArtifactCutoff(b); });
-      if (!current() || !sameViewer(result?.meta)) return;
-      // 接着读到的一页：露出新来的头一批（这颗按钮只在已读到的都露完时才出）
-      if (result?.meta?.status < 400 && Array.isArray(result.data?.items) && result.data.next !== cursor) { const before = b.groupSrc?.length || 0; arts = { ...result.data, items: [...arts.items, ...result.data.items] }; if (!artifactVersion && !b.artifactPager) { b.reveal ??= new Map(); b.reveal.set('', Math.max(0, before - (b.groupPreview || 0)) + (b.step || BATCH.rows)); } renderBoard(true); }
-      else {
-        const readAt = arts?.source_at || arts?.at, status = missingText(result);
+      b.pageWaiting = true; showArtifactCutoff(b);
+      await prefetchArtifacts();
+      if (sample !== artifactSample && arts?.next) await prefetchArtifacts();
+      if (generation !== audience || range !== artifactRange) return;
+      if (!arts?.next && !artifactVersion && !b.artifactPager) {
+        b.reveal ??= new Map();
+        b.reveal.set('', Math.max(0, before - (b.groupPreview || 0) + (b.step || BATCH.rows)));
+        renderBoard(true);
+      } else if (arts?.next) {
+        const readAt = arts.source_at || arts.at, status = missingText(artsState);
         if (artifactVersion) b.versionFailed = status;
         b.note.hidden = false; U.html(b.note, [readingHtml(status), readAt && `数据截至 ${esc(dayStamp(readAt))}`].filter(Boolean).join(' · '));
       }
@@ -1359,7 +1401,8 @@
         const loadedItems = (arts?.items || []).filter(it => artifactVersion ? versionHit(it) : artifactAt(it) >= start);
         if (!artifactVersion) loadedItems.sort((a, b) => artifactAt(b) - artifactAt(a));
         b.artifactCount = loadedItems.length;
-        b.artifactNext = !!arts?.next;
+        const reportedTotal = artifactRange === 'all' ? arts?.total : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'];
+        b.artifactNext = !!arts?.next && (!Number.isFinite(reportedTotal) || loadedItems.length < reportedTotal);
         b.hasNext = !artifactVersion && (!pageSize || !loadedItems.length) && b.artifactNext;
         const items = pageSize ? artifactPage(b, loadedItems, pageSize) : loadedItems;
         const versionMore = !!artifactVersion && !items.length && !!arts?.next && !b.versionFailed;
@@ -1373,7 +1416,6 @@
           : artifactVersion ? b.versionFailed || '这版没有改动记录' : artifactRange === 'all' ? '还没有产物' : recentEmpty;
         const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : empty && readingHtml(empty, v => U.fieldHtml(metricText(v)));
         const label = artifactVersion ? `${artifactVersion} 规则改动` : (custom?.artifactLabel ?? (typeof custom?.artifactTitle === 'string' ? custom.artifactTitle : '成品'));
-        const reportedTotal = artifactRange === 'all' ? arts?.total : arts?.[artifactRange === '7d' ? 'count_7d' : 'count_30d'];
         const total = beyondCutoff && artifactRange !== 'all' ? null : reportedTotal ??
           (Array.isArray(arts?.items) && !arts.next && (projectViewer === 'public' || complete) ? loadedItems.length : null);
         const rangeLabel = artifactRange === 'all' ? '' : historyRanges.find(([range]) => range === artifactRange)[1];
@@ -1563,7 +1605,11 @@
     go(c.ai, 'AI 手上', '件', d.ai_href || `/live/ledger/?project=${enc(d.id)}`, 'ai');
     go(c.need, `等${projectViewer === 'public' ? '本人的' : '你的'}`, '件', c.need > 0 ? `/live/items/?project=${enc(d.id)}` : (d.need_href || `/live/?project=${enc(d.id)}#needs`), 'need');
     const artifactLabel = custom?.artifactLabel || '成品';
-    if (d.artifacts?.count || (d.artifacts?.count === 0 && lower(d.artifacts, 'count'))) out.push(cell(artifactLabel, d.artifacts.count, '份', '#artifacts', `${artifactLabel} ${lower(d.artifacts, 'count') ? '至少 ' : ''}${d.artifacts.count} 份`, lower(d.artifacts, 'count')));
+    const listedTotal = id === 'agents' && Number.isFinite(arts?.total);
+    const artifactCount = listedTotal ? arts.total : d.artifacts?.count;
+    const artifactPartial = listedTotal ? lower(arts, 'total') : lower(d.artifacts, 'count');
+    if (artifactCount || artifactCount === 0 && artifactPartial) out.push(cell(artifactLabel, artifactCount, '份', '#artifacts',
+      `${artifactLabel} ${artifactPartial ? '至少 ' : ''}${artifactCount} 份`, artifactPartial));
     if (c.q === 'partial' && c.gap) out.push(`<small class="pj-strip-note pj-count-gap">${esc(c.gap)}</small>`);
     // 冻结的项目不再采名下任务、技能，不写“还在采集”
     const missing = ['tasks', 'skills'].filter(k => k in c && c[k] == null);
@@ -1896,7 +1942,7 @@
         for (const subscription of additionWatches.splice(0)) subscription.stop();
         activityWatch?.stop(); activityWatch = null;
         correctionsWatch?.stop(); correctionsWatch = null; Object.keys(additions).forEach(key => delete additions[key]);
-        artsWatch?.stop(); artsWatch = arts = artsState = null;
+        artsWatch?.stop(); artsWatch = arts = artsState = artifactSample = null;
         opening = [];
         openingReadings = null;
         if (!raw && custom?.interfaceCard) interfaceLoad = null;
@@ -1928,18 +1974,9 @@
       if (!first) draw(true);
       if (raw) { readSide(raw, reads, watch); readAdditions(reads, watch); }
       if (raw?.artifacts && !artsWatch && (id === 'pcconfig' || !custom?.noArtifacts || custom?.readsArtifacts)) {
-        const epoch = audience, resource = `projects/${enc(id)}/artifacts`;
-        const refresh = U.refreshList(cursor => window.Live.get(resource, { cursor }), d => {
-          if (first) { arts = d; return; }
-          const update = () => { arts = d; renderBoard(true); };
-          if (arts) U.anchor(update); else update();
-          jump();
-        }, () => arts, undefined, () => epoch === audience);
+        const resource = `projects/${enc(id)}/artifacts`;
         artsWatch = watch(resource, null, {
-          data(d, meta) {
-            if (!sameViewer(meta)) return;
-            refresh(d, meta);
-          },
+          data: acceptArtifactSample,
           link(state) { artsState = state; if (first) return; if (!arts) renderBoard(false); showArtifactCutoff(blocks.get('artifacts')); },
         });
       }
