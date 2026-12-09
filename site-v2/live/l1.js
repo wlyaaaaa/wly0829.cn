@@ -123,7 +123,7 @@
   const columns = [...document.querySelectorAll('.board__col')];
   // 首页默认预览：先满足已有下限，只有两栏无法用默认条数贴齐时才考虑加行。
   // 左栏有智能体、AI 账本两张卡（本人 11-22 23:33）：做完的对话最少可以只列 1 条来配平两栏；在干的对话照旧全列（M489，第 6 批原样）
-  const previewRange = { needs: [3, 5], active: [3, 5], done: [1, 5], tasks: [0, 6], backups: [1, 3], autoWaiting: [0, 7], projectChanges: [3, 5], projectGroup: [5, 5] };
+  const previewRange = { needs: [3, 5], active: [3, 5], done: [1, 5], tasks: [0, 5], backups: [1, 3], autoWaiting: [0, 7], projectChanges: [3, 5], projectGroup: [5, 5] };
   const cardGroups = { needs: ['needs'], chats: ['active', 'done'], tasks: ['tasks'], backups: ['backups'], automation: ['autoWaiting'] };
   const defaultCounts = Object.fromEntries(Object.entries(previewRange).map(([id, [, max]]) => [id, max]));
   const previewCards = [cards.chats, cards.tasks], alignTolerance = 8, maxBalancePadding = 56;
@@ -179,6 +179,7 @@
     const unreadable = document.body.classList.contains('live-unreadable'), narrow = !unreadable && columns[0].offsetLeft === columns[1].offsetLeft;
     if (reading || !unreadable && !narrow && (parts.chats['recent-more'].open && !parts.chats['recent-more'].hidden || parts.needs.main.querySelector('details[open]'))) return;
     previewCards.forEach(card => card.style.removeProperty('min-height'));
+    parts.tasks.main.style.removeProperty('min-height');
     if (unreadable) return;
     // 首页正文还没到：旁边的卡还在等数，没有可对齐的高度，先到的卡照默认条数摆，不跟着等数的卡一会儿多几行一会儿少几行。
     if (narrow || !home) {
@@ -198,8 +199,10 @@
     // 左栏由 AI 对话收尾，右栏由计划任务收尾，备份按内容自然排。
     const card = previewCards[Number(diff > 0)];
     const rest = Math.abs(diff);
+    // 计划任务收尾时，补的高摊进「接下来」各行之间，不在卡底空一块（TASKCARD1209）
+    const plan = card === cards.tasks && parts.tasks.main.offsetHeight ? parts.tasks.main : card;
     if ((fill || lastState?.offline) && rest > 0 && rest <= maxBalancePadding)
-      card.style.minHeight = (parseFloat(getComputedStyle(card).height) + rest) + 'px';
+      plan.style.minHeight = (parseFloat(getComputedStyle(plan).height) + rest) + 'px';
   }
   // —— 首次打开，数到的那一下（M230）：正文当场换好，各卡从上一帧画着的高度平滑长到真高度，后面的卡跟着挪，页顶那条一起收走。
   // body.live-arriving 在等首份读数时挂着，首页正文画上 2 秒后摘掉，平时刷新不走这里。
@@ -356,10 +359,12 @@
     // 在线时备份保持定稿的三项预览；断线时沿用原先的伸缩范围。
     const min = key => key === 'active' || key === 'backups' && !lastState?.offline
       ? max(key) : Math.min(available[key], previewRange[key][0]);
+    // 计划任务「接下来」第一格占一整行、其余两列：一次补一行两项，摆单数格或全部（TASKCARD1209）。
+    const whole = (key, n) => key !== 'tasks' || n % 2 || !n || n === available[key];
     const options = Object.fromEntries(keys.map(key => {
       const values = [];
       for (let n = max(key); n >= min(key); n--) {
-        if (key !== 'autoWaiting' || n === max(key) || n === 0) values.push(n);
+        if ((key !== 'autoWaiting' || n === max(key) || n === 0) && whole(key, n)) values.push(n);
       }
       return [key, values];
     }));
@@ -390,8 +395,8 @@
       // 只给短侧加行。右栏可以接着给另一张卡加行，按超出的总条数逐层找。
       const queue = [], seen = new Set();
       const grow = (c, id, side, extra) => {
-        for (const key of cardGroups[id] || []) if (c.counts[key] >= max(key) && c.counts[key] < available[key]) {
-          const counts = { ...c.counts, [key]: c.counts[key] + 1 };
+        for (const key of cardGroups[id] || []) if (c.counts[key] >= (options[key][0] ?? max(key)) && c.counts[key] < available[key]) {
+          const counts = { ...c.counts, [key]: Math.min(c.counts[key] + (key === 'tasks' ? 2 : 1), available[key]) };
           const token = keys.map(k => counts[k]).join(',');
           if (!seen.has(token)) { seen.add(token); queue.push({ ...candidate(counts), id, side, extra }); }
         }
@@ -463,7 +468,7 @@
     phone: `<p class="card__head" data-part="head"></p><dl class="kv" data-part="kv"></dl><p class="card__note" data-part="note"></p>`,
     ...Object.fromEntries(['backups', 'tasks', 'automation'].map(id => [id,
       `<p class="card__head" data-part="head"></p><div class="hc-body" data-part="lead"></div>
-      <ul class="hc-rows" data-part="fixed"></ul><ul class="hc-rows" data-part="main"></ul>
+      <ul class="hc-rows" data-part="fixed"></ul>${id === 'tasks' ? '<div class="hc-plan"><p class="hc-plan__head" data-part="plan"></p><ul class="hc-rows" data-part="main"></ul></div>' : '<ul class="hc-rows" data-part="main"></ul>'}
       ${id === 'backups' ? '<a class="more" data-part="more" hidden></a>' : id === 'automation' ? '<p class="hc-fold" data-part="more" hidden></p>' : ''}
       <p class="card__note hc-foot" data-part="summary" hidden></p>`])),
     ...Object.fromEntries(['agents','ledger'].map(id => [id,
@@ -1659,7 +1664,7 @@
   // 后台读不到自动任务时给的兜底（今天几轮这些数全是 null、status“没数据”）不算有数，照没数那样写（M850）
   const countedToday = r => !!r && Object.entries(r).some(([k, v]) => /^(?:finished_runs|failed_runs|runs_today|repaired)$/.test(k) && v != null);
   const hasAutomation = d => d && d.q !== 'warming' && (d.card?.categories || countedToday(d.results_today) || d.running || d.problems);
-  function paintHomeStatusCard(id, data, config = lastState, audience = viewer) {
+  function paintHomeStatusCard(id, data, config = lastState, audience = viewer, tail = '') {
     const card = cards[id], p = parts[id], offline = !!config?.offline;
     // 访客成品里的 now 是做那份成品的时刻，时间条上的「现在」用这会儿（M1968）。
     const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : !config?.meta?.visitorAt && config?.now || window.Live.clock())
@@ -1686,12 +1691,32 @@
     }
     if (view.waitingNames?.length) paintHTML(p.more, `另 ${view.waitingNames.length} 类在等：${view.waitingNames.map((name, i, names) =>
       keepWord(name + (i < names.length - 1 ? '、' : ''))).join('<wbr>')}`, false);
-    p.summary.hidden = !view.footer;
-    paintHTML(p.summary, view.footer || '', false);
+    if (p.plan) { p.plan.hidden = !view.planHead; paintHTML(p.plan, view.planHead || '', false); }
+    // 计划任务卡底行居中，“这次没读到”的小签挂在“截至”后面，放不下另起一行（TASKCARD1209）
+    const foot = (id === 'tasks' && view.footer ? `<span class="hc-foot__at">${view.footer}</span>` : view.footer || '') + tail;
+    p.summary.hidden = !foot;
+    paintHTML(p.summary, foot, false);
     Light.tone(card, offline ? 'off' : { owner: 'amber', ok: 'green', repair: 'blue', off: 'off' }[view.tone]);
     fitCard(id);
+    if (id === 'tasks') tickSoon();
   }
-  let scheduledState, taskRead;
+  // “下一个 · 还有 N 分钟”按这会儿的钟走字；到点重画这张卡，撤下这一条，下一条接上“下一个”。
+  let soonTimer = 0, soonPassed = '';
+  function tickSoon() {
+    clearTimeout(soonTimer);
+    const tag = parts.tasks.main.querySelector('.hc-soon[data-soon-at]'), at = tag?.dataset.soonAt;
+    if (!at || !tag.isConnected) return;
+    const left = Date.parse(at) - Date.parse(window.Live.clock());
+    if (left <= 0) {
+      if (soonPassed !== at) { soonPassed = at; paintTaskCard(); }
+      return;
+    }
+    const text = '下一个' + window.LiveBatchHome.soonText(left);
+    if (tag.textContent !== text) tag.textContent = text;
+    soonTimer = setTimeout(tickSoon, (left % 60000 || 60000) + 50);
+  }
+  let scheduledState, taskRead, taskAgainKey = '', againTimer = 0;
+  const againKey = s => !s?.offline && (s?.readFailed || s?.meta?.readFailed) ? String(s.nextAt || s.meta?.nextAt || 'failed') : '';
   function paintTaskCard(state = scheduledState) {
     const taskViewer = viewerKind(state || {}), sameViewer = taskViewer === viewer;
     const revoked = state?.meta?.publicationRevoked, scheduledFallback = state?.meta?.source === 'fallback';
@@ -1705,6 +1730,14 @@
     const sectionFailure = sameViewer && state?.meta?.sectionUnavailable;
     const loadingSection = sectionFailure && state.meta.sectionLoading;
     const withdrawn = revoked && !offline;
+    // 这次没读到、先摆着上一次的数：不另起一行写“上次几点的数”，在“截至”后面挂小签，照读口安排的时刻倒数，1 分钟还没读到变橙（TASKCARD1209）
+    const failedNow = ready && !offline && !sectionFailure && !config?.publicPaused && !!(config?.fallbackNote || config?.meta?.fallbackNote)
+      && !!(config?.readFailed || config?.meta?.readFailed);
+    const failingFor = Date.parse(window.Live.clock()) - Date.parse(config?.meta?.failingSince || config?.failingSince);
+    if (primary) taskAgainKey = againKey(lastState);
+    clearTimeout(againTimer);
+    if (failedNow && failingFor < 60000) againTimer = setTimeout(() => cards.tasks.querySelector('.hc-again')?.toggleAttribute('data-long', true), 60000 - failingFor);
+    const again = failedNow ? `<span class="hc-again"${failingFor >= 60000 ? ' data-long' : ''}>${U.waitMissingHtml(config.nextAt || config.meta?.nextAt, '这次没读到', true)}</span>` : '';
     const update = () => {
       const homePublication = !ready && lastState?.conn?.homePublication, first = !home && !offline;
       if (!ready && (withdrawn || homePublication || loadingSection || first || window.Live.offlineLoading() || window.Live.fallbackLoading())) {
@@ -1712,7 +1745,7 @@
         taskRead.set(withdrawn ? state : first ? waitState(state) : { phase: 'wait' });
       } else taskRead?.done(first && arriving());
       if (ready) {
-        paintHomeStatusCard('tasks', d, config, primary ? viewer : taskViewer);
+        paintHomeStatusCard('tasks', d, config, primary ? viewer : taskViewer, again);
         if (!primary && scheduledFallback && timed(state.shownAt) &&
             Date.parse(state.shownAt) !== Date.parse(state.conn?.bannerAt)) {
           p.status.hidden = false;
@@ -1733,7 +1766,7 @@
       if (!withdrawn) p.status.removeAttribute('data-withdrawn-text');
       card.dataset.hasReadings = ready || withdrawn ? 'yes' : '';
       if (sectionFailure) readingNote('tasks', ready ? cutoffAt('tasks', d) || state.shownAt : null);
-      else U.blockNote(cardBody('tasks'), offline && !ready ? null : config, keepWords);
+      else U.blockNote(cardBody('tasks'), offline && !ready || failedNow ? null : config, keepWords);
       labelCard(card);
     };
     if (ready) keepReader();
@@ -2740,6 +2773,8 @@
         if (id === 'chats' && note && hasCardData(id, home?.[id]) && !cards[id].classList.contains('card--empty')) { chatsOldNote(); continue; }
         U.blockNote(cards[id].querySelector('.card__body'), { fallbackNote: note }, keepWords);
       }
+      // 计划任务卡用的是首页包时，这次没读到、再读时刻变了也重画，“截至”后面的小签跟上（TASKCARD1209）
+      if (home?.tasks?.card && againKey(state) !== taskAgainKey) paintTaskCard();
       if (restoreY != null && home && state.meta?.status && state.meta.rev === paintedRev) requestAnimationFrame(restoreHome);
     },
     };
