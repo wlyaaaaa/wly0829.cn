@@ -1811,7 +1811,8 @@
     const reading = value => /还在读|正在读|还在更新|warming/.test(sp(U.fieldText(value, viewer)));
     const sourceNames = { 对话采集: '对话名单', 对话详情: '对话正文', 帮手: '帮手名单' };
     const remember = (name, item) => items.set(name, item?.source_at ?? item?.at ?? items.get(name));
-    if (d.lamp_state === 'refreshing' && (Number.isInteger(d.done72) || Number.isInteger(d.last_counts?.done72))) {
+    const pastWindow = [d, d.last_counts].some(row => Number.isInteger(row?.done72) && timed(row.window?.to));
+    if (d.lamp_state === 'refreshing' && pastWindow) {
       remember('近 72 小时统计');
     }
     for (const [rawName, item] of [...missing, ...gray.map(g => [g?.name, g])]) {
