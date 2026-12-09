@@ -437,9 +437,27 @@
     return observed > 0 ? `至少 ${observed} 个` : '';
   }
   // 页头：四格始终能跳；缺数时沿用栏目的等数或缺数状态。
-  function heading({ asOf = '', tiles = countTiles(), note = '' }) {
-    const r = (tiles || note) && window.Live.automaticResult?.((activeChats ?? homeChats)?.automatic_results?.['07'], {failure: '没更新'});
-    for (const [id, html] of [['chat-asof', esc(asOf)], ['chat-health', r ? `<b>对话读数更新</b>　${esc(r.inline)}` : ''], ['chat-tiles', tiles], ['chat-note', note]]) {
+  let headingReading = null;
+  function drawReadingStatus(d) {
+    const own = d?.automatic_results?.['07'], saved = activeChats?.automatic_results?.['07'];
+    let row = own ?? (d && saved?.state === 'recovered' ? saved : null);
+    const at = d?.source_at ?? own?.source_at ?? (d?.source_at === undefined ? d?.at : null);
+    const limit = (d?.stale_after ?? own?.stale_after) * 1000;
+    const age = Date.parse(window.Live.clock()) - Date.parse(at);
+    if (age >= 0 && limit > 0) {
+      const shortGap = row?.state === 'recovered' && row.stale_after == null && row.detail?.startsWith('读数停了 ')
+        && !(Date.parse(row.recovered_at) - Date.parse(row.at) > limit);
+      if (age > limit) row = { state: 'error', at, detail: `读数停了 ${Math.round(age / 60000)} 分钟没更新` };
+      else if (!row || row.state === 'error' || shortGap) row = { state: 'ok', at };
+    }
+    const r = window.Live.automaticResult?.(row, {failure: '没更新'});
+    U.html($('chat-health'), r ? `<b>对话读数更新</b>　${esc(r.inline)}` : '', false);
+    $('chat-health').hidden = !r;
+  }
+  function heading({ asOf = '', tiles = countTiles(), note = '', reading = null }) {
+    headingReading = reading;
+    drawReadingStatus(headingReading);
+    for (const [id, html] of [['chat-asof', esc(asOf)], ['chat-tiles', tiles], ['chat-note', note]]) {
       U.html($(id), html, false);
       $(id).hidden = !html;
     }
@@ -453,7 +471,7 @@
       const reading = (board === fullBoard ? fullBoardStatus : board === baseBoard ? activeChats : homeChats) ?? d;
       const status = { ...reading, level: reading?.header_level ?? reading?.level };
       U.html($('head'), U.status(status).lamp + U.head('AI 对话', { lamp: false }));
-      boardHeading(board);
+      boardHeading(board, reading);
       L.tone($('hero'), status);
     } else if (d?.q === 'warming') {
       U.html($('head'), U.head('AI 对话', { lamp: false }));
@@ -479,7 +497,7 @@
       if (sameTime) notes[notes.length - 1] += reading(seen);
       if (!notes.length) notes.push(U.fieldHtml(d.text, { name: 'AI 对话', kind: viewer }));
       const note = phrases(notes, 'chat-head-phrases');
-      heading({ note, tiles: countTiles(null, d) });
+      heading({ note, tiles: countTiles(null, d), reading: d });
       L.tone($('hero'), status);
     }
     return temporary;
@@ -614,11 +632,11 @@
       + tile('stopped', 'moon', '停下没归档', num(totalOf(cols.stopped), cols.stopped, '停下没归档的场数'), listed('stopped'))
       + tile('archived', 'check', `近 ${ARCHIVED_DAYS} 天做完`, archived && archived.q !== 'warming' ? archiveCount(archived) : num(null, archived, `近 ${ARCHIVED_DAYS} 天做完的场数`));
   }
-  function boardHeading(b) {
+  function boardHeading(b, reading) {
     // 名单还在读时不写摘要的时刻，名单一到会往回倒（M1968）
     const settled = baseBoard || activeListState?.readFailed || U.offline?.();
     const time = settled && window.Live.automaticTime(b.as_of);
-    heading({ asOf: time ? `截至 ${time}` : '', tiles: countTiles(b) });
+    heading({ asOf: time ? `截至 ${time}` : '', tiles: countTiles(b), reading });
   }
   // 每格锚定本栏。等数、空栏和缺数也使用同一个位置。
   const JUMP = { working: '#chat-running', waiting: '#chat-waiting-column', stopped: '#stopped', archived: '#recent' };
@@ -942,6 +960,7 @@
       render(homeChats, homeAt); renderRecent();
     }
     if (listWithdrawal) { renderRecent(); return; }
+    drawReadingStatus(headingReading);
     if (!s.data && (s.offline || s.meta?.status >= 400 || ['none', 'gone'].includes(s.phase))) drawPins(null, null, loadingPhase(s));
     else if (!$('chat-pins').hidden && s.offline !== pinsOffline) drawPins(baseBoard, s.data, loadingPhase(s));
     pinsOffline = s.offline;
