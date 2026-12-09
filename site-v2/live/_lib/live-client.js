@@ -260,8 +260,8 @@
   const directGroup = /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
   const groupKeys = new Set(directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
   const groupTag = '"visitor-group-';
-  let groupStart, groupPending, groupReady = false, groupSeen = false, groupClosed = false;
-  const groupRoute = e => directGroup && !groupClosed &&
+  let groupStart, groupPending, groupReady = false, groupSeen = false, groupRetryAt = 0;
+  const groupRoute = e => directGroup && performance.now() >= groupRetryAt &&
     (groupKeys.has(e.path) || e.path === 'home' || e.path === 'home?view=header');
   const directVisitor = e => fixture === null && (location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn') &&
     !e.variantBase && !e.token && !pairing && !publicPaused;
@@ -373,7 +373,7 @@
         throw Object.assign(Error('group-host-off'), { hostOff: { body: value,
           response: new Response(null, { status: 503, headers: { 'X-Live-Source': 'oss', Date: clock.raw } }) } });
       }
-      if (value.state !== 'ready') { groupClosed = !groupSeen; throw Error('group-closed'); }
+      if (value.state !== 'ready') throw Error('group-closed');
       if (!validAudience(value.rules) || !/^[a-f0-9]{32}$/.test(value.generation || '') ||
           !Number.isFinite(value.valid_until) || value.valid_until * 1000 <= clock.upper + performance.now() ||
           value.valid_until * 1000 - directAge <= Date.parse(confirmedHostOff?.offSince))
@@ -381,7 +381,9 @@
       groupSeen = true;
       return row;
     } catch (error) {
-      if (error.status === 404) groupClosed = !groupSeen;
+      // The same 404 is returned while a new public copy is being prepared.
+      if (!groupSeen && (error.status === 404 || error.message === 'group-closed'))
+        groupRetryAt = performance.now() + DEFAULT_POLL_SECONDS * 1000;
       throw error;
     }
   }
