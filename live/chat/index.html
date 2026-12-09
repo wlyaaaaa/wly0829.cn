@@ -11,12 +11,11 @@
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2ff8d99439d9e65a7fbdf9a803041e53c3ecaa0732f2c3d14f4906be40f6e369/live/_lib/live-page.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f59c4ed581f856978cd4769c65b2ef28a331ff05f9f8cfb1bae6cd129ab80df6/live/_lib/live-record.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a6bcc30062a0d1a7ea5a24bac65479766f49bc8515a9bcd47ba61cb2db0096d4/live/_lib/live-route.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5a5e8c9da4c72f42ab54ca43186825214528d3846ad60fa045368c08f173f72f/live/chats/family.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0c87f79c46ea6d4dfa95ccda97d10b23530e4d516c2fec03ea626000e78ff7b5/motion/motion.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9bf3f3a1b58b9fbb7dcb11bf6c6fd89b9c53302fe420b30d6542c3e6710b330e/live/chat/arrival.css">
 <style>
 html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #notices) { visibility: hidden; }
-/* 光晕左右最多伸到页边留白的外沿。 */
-.route-head .card__glow { inset-inline: max(-60px, calc((var(--col) - 100vw) / 2)); }
 .route-say__text > .trust-note.live-mark--owner { flex-direction: row-reverse; padding: 0; background: transparent; border: 0; box-shadow: none; }
 .route-say__text > .trust-note.live-mark--owner:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .route-cols { align-items: start; }
@@ -189,12 +188,12 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
 /* H1（本人 HEADS1125：“标题有个框比没有好看”）：标题收进一张页头卡，用全站页头卡的玻璃（.card__glass.glass，同 AI 对话页页头卡）；
    返回留在卡外，插画收进卡右边、往左淡进玻璃；卡里的字和下面四张卡不动 */
 .route-head--card { min-height: 0; margin-bottom: 18px; }
-.route-head--card > .card__glass { min-height: 0; padding: 28px 40px 26px; }
+.route-head--card > .card__glass { min-height: 218px; padding: 28px 40px 26px; }
 .route-head--card .route-head__art { top: 0; right: 0; bottom: 0; height: auto; width: min(980px, 60%);
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgb(0 0 0 / .35) 16%, #000 42%); mask-image: linear-gradient(90deg, transparent 0%, rgb(0 0 0 / .35) 16%, #000 42%); }
 .route-head--card .card__body { padding-top: 0; }
-/* 设计第 9 节：状态标签后面接“从几点起”和原因（标签那颗照原来的样子） */
-.route-head .card__head > .head__tail:has(+ .head__since) { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 999px; background: var(--route-accent-soft); color: var(--route-accent-deep); font-size: 15px; font-weight: 600; letter-spacing: .04em; white-space: nowrap; }
+/* 设计第 9 节：状态标签后面接“从几点起”和原因；标签的颜色跟 AI 对话页同一套（chats/family.css） */
+.route-head .card__head > .head__tail:has(+ .head__since), .page--route .route-head .card__head > .head__tail[data-tone] { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 999px; background: var(--tone-bg, var(--route-accent-soft)); color: var(--tone-ink, var(--route-accent-deep)); font-size: 15px; font-weight: 600; letter-spacing: .04em; white-space: nowrap; }
 .route-head .card__head > .head__since { font-size: 15px; line-height: 30px; letter-spacing: .02em; color: var(--route-muted); }
 /* LINK1125：型号那项点了去智能体页这一家、“开场读的规矩”点了去开场页这一家；样子同“压缩过 N 次 ›”，字色不变 */
 .route-head .route-head__go { color: inherit; font-weight: inherit; text-decoration: none; }
@@ -207,6 +206,33 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
 .route-head [data-compaction]:has(> [data-opening]):has(> details[open]) { padding-bottom: 30px; }
 .route-head [data-compaction]:has(> [data-opening]) > details[open] > p { position: absolute; left: 0; bottom: 2px; margin: 0; white-space: nowrap; }
 .route-head [data-compaction] > [data-opening] { flex: none; white-space: nowrap; }
+/* 四张卡跟 AI 对话页同一种彩色栏头，右边一幅小插画；“最新回复”用同一种绿气泡（M1932，本人 2026-12-09 批准） */
+.page--route .route-card { padding-top: 14px; }
+.page--route .route-plan { padding-top: 24px; }
+.page--route .route-plan.is-empty { padding-top: 18px; }
+.page--route :is(#now-box, #think-box, #helpers-box, #log-box) { --band-h: 64px; --route-card-fill: var(--route-card-bg);
+  background: linear-gradient(100deg, var(--band), color-mix(in srgb, var(--band) 52%, #fff) var(--band-mid, 48%), rgb(255 255 255 / .35) var(--band-end, 92%)) no-repeat local 0 0 / 100% var(--band-h), var(--route-card-fill); }
+.page--route #now-box { --band: var(--band-green); --route-card-fill: linear-gradient(180deg, rgb(255 255 255 / .86) 0%, rgb(255 255 255 / .86) 40%, rgb(232 248 239 / .9) 100%); }
+.page--route #think-box { --band: var(--band-sky); --badge: var(--glow-cyan); --badge-ink: #2c7690; }
+.page--route #helpers-box { --band: var(--band-lilac); --badge: var(--glow-lilac); --badge-ink: #7a4a9d; --band-mid: 26%; --band-end: 50%; }
+.page--route #log-box { --band: var(--band-blue); --badge: var(--glow-blue); --badge-ink: #46589f; }
+.page--route :is(#now-box, #think-box, #helpers-box, #log-box) > .route-h { min-height: 54px; margin: -8px 0 6px; }
+.page--route .route-badge { width: 44px; height: 44px; }
+.page--route :is(#think-box, #helpers-box, #log-box) .route-badge { background: radial-gradient(circle at 32% 28%, #fff, rgb(var(--badge) / .28)); box-shadow: 0 0 0 1px rgb(255 255 255 / .8) inset, 0 4px 10px -6px rgb(20 28 36 / .2); color: var(--badge-ink); }
+.page--route .route-h__tail { margin-left: 0; font-weight: 700; color: #00A650; }
+.route-h__art { flex: none; align-self: stretch; width: 112px; height: 62px; margin: -6px -8px -8px auto; background: no-repeat 100% 50% / contain; }
+#now-box .route-h__art { background-image: url("https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b7534fff179af8a1e05dff20719888d94a5943f7f260e88fa756582672ac8067/live/img/chats-col-running.webp"); }
+#helpers-box .route-h__art { background-image: url("https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a178d0566eb1beb659870ffa764094cf4d77ef4bbb6cd931d0671151a53a187c/live/img/chats-col-done.webp"); }
+#log-box .route-h__art { background-image: url("https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/486a114c0035ad93a643e5731096f3f8e250dad1aeb3202613cf50282f0c1ddc/live/img/chats-col-queued.webp"); }
+#now-box .route-h__art { margin-right: -22px; }
+.page--route .route-head__meta > .chat-app { align-self: center; }
+.page--route #thinking { margin-top: 14px; padding-left: 0; }
+.page--route .route-fact-reply { grid-column: 1 / -1; margin-top: 8px; }
+/* 按钮：页头绿边，帮手行灰边，同 AI 对话页 */
+.page--route .route-head__acts .btn { height: 30px; padding: 0 14px; border: 1px solid #00A650; border-radius: 999px; background: #fff; box-shadow: none; color: #00A650; font-size: 13.5px; font-weight: 600; }
+.page--route .route-head__acts .btn:is(:hover, :focus-visible) { border-color: #008a43; background: #effaf3; color: #008a43; }
+.page--route .route-row__acts .btn { height: 28px; padding: 0 12px; border: 1px solid rgb(20 20 19 / .14); border-radius: 999px; background: transparent; box-shadow: none; color: #6b6a64; font-size: 13px; font-weight: 500; }
+.page--route .route-row__acts .btn:is(:hover, :focus-visible) { border-color: rgb(20 20 19 / .3); background: #fff; color: var(--ink); }
 </style>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8367b8e06ab059097f27aa152dc1d9db03d5adfdc6e9f43c8f530e75fb97e681/live/chat/arrival.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/66de63039d2201d652ef107660bf53438fa641ec2e3b553ab8131b81b0f19466/motion/motion.js"></script>
@@ -278,7 +304,7 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
     </section>
     <div class="route-cols" data-mo-rise>
       <section class="route-card route-now" id="now-box">
-        <h2 class="route-h"><span class="route-badge" data-ico="now" aria-hidden="true"></span><span class="route-h__text" id="now-label">正在执行</span></h2>
+        <h2 class="route-h"><span class="route-badge" data-ico="now" aria-hidden="true"></span><span class="route-h__text" id="now-label">正在执行</span><span class="route-h__art" aria-hidden="true"></span></h2>
         <p class="route-now__step" id="now-step"></p>
         <p class="route-now__text" id="now-text"></p>
         <section id="words"><div class="route-facts" id="facts"></div></section>
@@ -291,7 +317,7 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
           <span class="route-art route-corner" aria-hidden="true"></span>
         </section>
         <section class="route-card route-crew" id="helpers-box">
-          <h2 class="route-h"><span class="route-badge" data-ico="crew" aria-hidden="true"></span><span class="route-h__text">帮手（子任务）</span><span class="route-h__tail" id="helpers-part"></span></h2>
+          <h2 class="route-h"><span class="route-badge" data-ico="crew" aria-hidden="true"></span><span class="route-h__text">帮手（子任务）</span><span class="route-h__tail" id="helpers-part"></span><span class="route-h__art" aria-hidden="true"></span></h2>
           <p class="route-tally" id="helpers-tally" hidden></p>
           <ol class="route-rows" id="helpers"></ol>
           <p class="route-note" id="helpers-note" hidden></p>
@@ -300,7 +326,7 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
         </section>
       </div>
       <section class="route-card route-log" id="log-box">
-        <h2 class="route-h"><span class="route-badge" data-ico="log" aria-hidden="true"></span><span class="route-h__text">过程记录</span><span class="route-h__tail" id="log-part"></span></h2>
+        <h2 class="route-h"><span class="route-badge" data-ico="log" aria-hidden="true"></span><span class="route-h__text">过程记录</span><span class="route-h__tail" id="log-part"></span><span class="route-h__art" aria-hidden="true"></span></h2>
         <ol class="route-rows route-rows--log" id="log"></ol>
         <p class="route-note" id="log-note" hidden></p>
         <div class="route-foot" id="log-more"></div>
@@ -315,7 +341,7 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8dc22845d06edeff65e1e6728fd5597fcb0aa5c706242eb97bd3c70a68a8ce6d/live/_lib/live-light.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ce210c3d3ecac0373e714ef40dd5e59f34ddbf8af14780fc78b75646a52f9405/live/_lib/live-route.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e22621619ed44d628047a7e892e4789fd0261b9cc0e49b89b471b72bf7c56e78/live/_lib/live-runs.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7e4b8ce1f511bf98b3ec0fb5db2e4cab6661e0bd7ff040a4fea5253356735107/live/chats/draw10.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/86136739639998c550b154ec576316177bd838acb6c98a3f19576cc782d74479/live/chats/helper-purpose.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/08997c4ab3d078683a73326bc5ca1d1a713586ca698be2dd6e810921d5bfc4fc/live/_lib/live-chat-view.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/954d3078fb89d9f33f8138b74349c565d1625370e8d4fb2abb7303da855cc786/live/chat/page.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e22621619ed44d628047a7e892e4789fd0261b9cc0e49b89b471b72bf7c56e78/live/_lib/live-runs.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/18905822d9dfcb84959ec09997fc7f0eb88d5172a82dc022c3bbfcc090b83491/live/chats/draw10.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/86136739639998c550b154ec576316177bd838acb6c98a3f19576cc782d74479/live/chats/helper-purpose.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/08997c4ab3d078683a73326bc5ca1d1a713586ca698be2dd6e810921d5bfc4fc/live/_lib/live-chat-view.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5df4fe8f19d899118f2c5e50e0487a9481434f205cccba27f18dedda1422b2ce/live/chat/page.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
