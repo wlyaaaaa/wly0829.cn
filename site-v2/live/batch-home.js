@@ -454,6 +454,8 @@
       warnings ? homeTotal(warnings, '项有警告', options.href, ui, aside) :
       allGood ? homeTotal(total, '项都照常跑', options.href, ui, aside) :
         homeTotal(total, '项在用', options.href, ui, aside);
+    // 只出一部分、几项没跑成还算不出来：大字位置写共用的小字等数句，不画 0、不画空圆点阵（TASKCARD1209）
+    const big = title || (card ? `<p class="hc-big-wait">${U.waitText(`没跑成几项 · ${U.waitWord}`)}</p>` : '');
     if (shared) named.sort((a, b) => Number(failed(b)) - Number(failed(a)));
     const lines = named.slice(0, 2).map(row => {
       const tone = kind(row);
@@ -498,12 +500,14 @@
     });
     const planHead = plan.length ? `<span class="hc-plan__title">接下来${planDay ? ` · ${esc(planDay)}` : ''}${priorNumber(old?.upcoming)}</span>` : '';
     const markTone = row => problems.has(row.id) ? kind(problems.get(row.id)) : homeTone(row, options.now, false);
-    const sampled = shared && wrapPhrases([
-      R.timed(shared.roster_at) && homeUnit(`任务名册截至 ${homeClock(shared.roster_at, options)}`),
-      R.timed(shared.state_at) && Date.parse(shared.state_at) !== Date.parse(shared.roster_at) && homeUnit(`运行状态截至 ${homeClock(shared.state_at, options)}`),
+    // 运行状态没到时，回包已有的名册时刻照写
+    const rosterAt = shared?.roster_at ?? card?.roster_at, stateAt = shared?.state_at;
+    const sampled = wrapPhrases([
+      R.timed(rosterAt) && homeUnit(`任务名册截至 ${homeClock(rosterAt, options)}`),
+      R.timed(stateAt) && Date.parse(stateAt) !== Date.parse(rosterAt) && homeUnit(`运行状态截至 ${homeClock(stateAt, options)}`),
     ]);
     return { tone: hasOrange ? 'owner' : running > 0 || total != null && !attention.length && !unknown ? 'ok' : 'off',
-      lead: title + homeGrid(rows, markTone, taskTarget, '在用计划任务', ui), lines, flexible, planHead, footer: sampled };
+      lead: big + homeGrid(rows, markTone, taskTarget, '在用计划任务', ui), lines, flexible, planHead, footer: sampled };
   }
   function homeAutomation(d, options, ui) {
     const { now, viewer, route, offline } = options, v = automationView(d, now);

@@ -1712,7 +1712,8 @@
     if (tag.textContent !== text) tag.textContent = text;
     soonTimer = setTimeout(tickSoon, (left % 60000 || 60000) + 50);
   }
-  let scheduledState, taskRead;
+  let scheduledState, taskRead, taskAgainKey = '';
+  const againKey = s => !s?.offline && (s?.readFailed || s?.meta?.readFailed) ? String(s.nextAt || s.meta?.nextAt || 'failed') : '';
   function paintTaskCard(state = scheduledState) {
     const taskViewer = viewerKind(state || {}), sameViewer = taskViewer === viewer;
     const revoked = state?.meta?.publicationRevoked, scheduledFallback = state?.meta?.source === 'fallback';
@@ -1730,6 +1731,7 @@
     const failedNow = ready && !offline && !sectionFailure && !config?.publicPaused && !!(config?.fallbackNote || config?.meta?.fallbackNote)
       && !!(config?.readFailed || config?.meta?.readFailed);
     const failingFor = Date.parse(window.Live.clock()) - Date.parse(config?.meta?.failingSince || config?.failingSince);
+    if (primary) taskAgainKey = againKey(lastState);
     const again = failedNow ? `<span class="hc-again"${failingFor >= 60000 ? ' data-long' : ''}>${U.waitMissingHtml(config.nextAt || config.meta?.nextAt, '这次没读到', true)}</span>` : '';
     const update = () => {
       const homePublication = !ready && lastState?.conn?.homePublication, first = !home && !offline;
@@ -2766,6 +2768,8 @@
         if (id === 'chats' && note && hasCardData(id, home?.[id]) && !cards[id].classList.contains('card--empty')) { chatsOldNote(); continue; }
         U.blockNote(cards[id].querySelector('.card__body'), { fallbackNote: note }, keepWords);
       }
+      // 计划任务卡用的是首页包时，这次没读到、再读时刻变了也重画，“截至”后面的小签跟上（TASKCARD1209）
+      if (home?.tasks?.card && againKey(state) !== taskAgainKey) paintTaskCard();
       if (restoreY != null && home && state.meta?.status && state.meta.rev === paintedRev) requestAnimationFrame(restoreHome);
     },
     };
