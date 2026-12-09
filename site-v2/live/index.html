@@ -176,6 +176,14 @@
 .page--live:not(.live-unreadable) .board .card.is-fogged { min-height: var(--wait-h); }
 .page--live .board .card:not(.is-fogged) .card__pic img { transition: filter calc(900ms * var(--sp)) var(--mo-out), scale calc(900ms * var(--sp)) var(--mo-out); }
 .page--live:not(.live-unreadable) .board .card.is-fogged .card__pic img { filter: blur(5px); scale: 1.06; }
+/* 计划任务卡整张还在等数：“正在读”放在正文区正中，背后衬一片淡点阵，前 2.5 秒正文留空时点阵也不显（TASKCARD1209；别的卡照旧） */
+.page--live:not(.live-unreadable) .board #tasks.is-fogged :is(.card__glass, .card__body[data-read], .card__body[data-read] > .fog) { display: flex; flex-direction: column; }
+.page--live:not(.live-unreadable) .board #tasks.is-fogged :is(.card__body[data-read], .card__body[data-read] > .fog, .fog__stage) { flex: 1 1 auto; }
+.page--live:not(.live-unreadable) #tasks.is-fogged .fog__stage::before { content: ""; position: absolute; inset: 4px 0; pointer-events: none; transition: opacity calc(400ms * var(--sp)) ease;
+  background: radial-gradient(circle, transparent 2.6px, rgb(64 80 74 / .14) 2.9px 3.6px, transparent 3.9px) center / 22px 22px;
+  mask-image: radial-gradient(closest-side, #000 50%, transparent); }
+#tasks .fog__stage:has(> .wait[data-mode="idle"])::before { opacity: 0; }
+#tasks.is-fogged .fog__stage > .wait { align-content: center; justify-content: center; padding: 0; }
 .l1-unreadable-note { font-size: 17px; line-height: 26px; color: var(--ink-soft); }
 .page--live.live-unreadable #ledger [data-part="head"] > .row__sub { flex-basis: auto; margin-left: 0; }
 
@@ -552,7 +560,7 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 .hc-line { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: start; gap: 0 8px; padding: 6px 0; border-bottom: 1px solid #263f4019; }
 .hc-line > .hc-light { grid-column: 1; margin: 6px 0 0; }
 .hc-row-name { display: flex; grid-column: 2; grid-row: 1; align-items: baseline; gap: 0 12px; min-width: 0; font-size: 14.5px; font-weight: 700; line-height: 22px; }
-.hc-row-name > a, .hc-fact, .hc-upcoming > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-row-name > a, .hc-fact { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 宽屏的计划任务重跑行用原来的上下留白容纳两行，避免首页重新配平两栏。 */
 @media (min-width: 1025px) {
   #tasks .hc-line:has(.hc-fact) { box-sizing: border-box; min-height: 35px; padding-block: 0; align-items: center; }
@@ -565,7 +573,7 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 .hc-row-name > a > wbr, .hc-fact wbr, .hc-upcoming wbr { display: none; }
 .hc-fact:has(.hc-extra-date) { flex: 1; container-type: inline-size; }
 @container (max-width: 145px) { .hc-extra-date { display: none; } }
-.hc-row-name > a:is(:hover,:focus-visible), .hc-upcoming > a:is(:hover,:focus-visible) { color: #00813f; text-decoration: underline; }
+.hc-row-name > a:is(:hover,:focus-visible) { color: #00813f; text-decoration: underline; }
 .hc-controls { display: flex; grid-column: 3; grid-row: 1; justify-content: flex-end; align-items: center; gap: 8px; }
 .hc-controls .btn { margin: 0; min-height: 24px; padding: 3px 10px; }
 .hc-meta { grid-column: 2 / -1; min-width: 0; min-height: 0; }
@@ -582,11 +590,32 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 .hc-line:not(.hc-problem) > .hc-meta { display: none; }
 .hc-line .hc-narrow { display: none; }
 .hc-line:not(.hc-problem):has(> .hc-light[data-kind="off"]) .hc-row-name { color: #5f6865; font-weight: 550; }
-.hc-controls > .b6-go, .hc-upcoming { font-size: 14px; line-height: 23px; }
-.hc-upcoming { margin-left: 4px; color: #42514d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hc-upcoming > b { display: block; margin-top: 5px; }
-.hc-upcoming > .live-unit { padding-right: 8px; font-weight: 650; }
-.hc-upcoming > a { color: inherit; text-decoration: none; }
+.hc-controls > .b6-go { font-size: 14px; line-height: 23px; }
+/* 计划任务「接下来」浅绿小时刻表：第一格“下一个”占一整行带倒数，其余两列，窄了排一列；整格都能点（本人 12-09 21:51 选 TASKCARD1209） */
+#tasks .hc-plan { margin: 12px 0 0; padding: 8px 12px 12px; border-radius: 14px; container-type: inline-size;
+  background: linear-gradient(180deg, rgb(220 243 227 / .78), rgb(233 247 237 / .66)); box-shadow: inset 0 0 0 1px rgb(0 166 80 / .1); }
+#tasks .hc-plan:not(:has(.hc-upcoming:not([hidden]))) { display: none; }
+.hc-plan__head { display: flex; align-items: center; gap: 14px; margin: 0 0 8px; color: #0b7a3e; font-size: 15px; font-weight: 700; line-height: 24px; }
+.hc-plan__head::before, .hc-plan__head::after { content: ""; flex: 1 1 0; min-width: 16px; border-top: 1px solid rgb(0 166 80 / .32); }
+.hc-plan__title { flex: 0 1 auto; min-width: 0; text-align: center; }
+.hc-plan__title > .live-unit { color: #5d6965; font-size: 13px; font-weight: 500; }
+#tasks .hc-plan > .hc-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+@container (max-width: 380px) { #tasks .hc-plan > .hc-rows { grid-template-columns: minmax(0, 1fr); } }
+.hc-upcoming { position: relative; display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 7px 12px; border-radius: 9px;
+  background: rgb(255 255 255 / .6); color: #2f3b37; font-size: 14px; line-height: 22px; }
+.hc-upcoming.is-next { grid-column: 1 / -1; background: rgb(0 166 80 / .12); box-shadow: inset 0 0 0 1px rgb(0 166 80 / .2); }
+.hc-at { flex: none; color: #0b8a43; font-size: 16px; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hc-at > small { font-size: 12.5px; font-weight: 650; }
+.hc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-name > a { color: inherit; text-decoration: none; }
+.hc-name > a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.hc-upcoming:has(a:is(:hover,:focus-visible)) .hc-name { color: #00813f; text-decoration: underline; }
+.hc-soon { flex: none; align-self: center; padding: 0 9px; border-radius: 999px; background: #00A650; color: #fff; font-size: 12.5px; font-style: normal; font-weight: 650; line-height: 21px; white-space: nowrap; }
+/* 底行居中；“这次没读到 · N 秒后再读”小签挂在“截至”后面，放不下另起一行；两个时刻也放不下时上下两行、不留分隔点 */
+#tasks .hc-foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; margin-top: 10px; container-type: inline-size; }
+@container (max-width: 320px) { #tasks .hc-foot__at > .home-phrases { flex-direction: column; align-items: center; } #tasks .hc-foot__at .home-phrases__dot { display: none; } }
+.hc-again { padding: 0 10px; border: 1px solid rgb(20 20 19 / .16); border-radius: 999px; color: #5d625f; font-size: 12.5px; line-height: 21px; white-space: nowrap; }
+.hc-again[data-long] { border-color: #f2a33a; background: rgb(255 214 150 / .2); color: #a95a00; }
 .hc-fold, .hc-foot { margin: 8px 0 0; }
 .page--live #backups [data-part="more"] { margin-top: 7px; color: #00813f; font-size: 15px; font-weight: 700; text-decoration: none; }
 .page--live #backups [data-part="more"]:hover { text-decoration: underline; }
@@ -636,9 +665,7 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
   .hc-line .hc-narrow { display: inline; }
   .hc-big > small { flex-basis: 100%; }
   .hc-meta, .hc-line:not(.hc-problem) > .hc-meta { display: block; }
-  :is(#tasks,#automation) .hc-row-name > a, #tasks .hc-upcoming > a { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
-  .hc-upcoming { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
-  .hc-upcoming > b { grid-column: 1 / -1; }
+  :is(#tasks,#automation) .hc-row-name > a { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
   #automation .hc-line { column-gap: 5px; }
   #automation .hc-controls { gap: 4px; }
   /* 名称栏至少留够名称最长的一段（只按名称算，不按下面的说明行），轮数和按钮挤不下时按钮换到下一行，名称不压住轮数（M1552）。 */
