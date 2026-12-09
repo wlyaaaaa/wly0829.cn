@@ -768,7 +768,7 @@
     });
   }
   function exitGuard(guard, visitorAt) {
-    let label = '待状态更新', tone = 'gray';
+    let label = '这一轮没拿到状态', tone = 'gray';
     switch (guard?.mode) {
       case 'observe': label = '只观察'; tone = 'amber'; break;
       case 'enforce': label = '会自己动手'; tone = 'green'; break;

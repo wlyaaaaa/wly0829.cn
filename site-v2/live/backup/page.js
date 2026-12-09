@@ -35,9 +35,9 @@
   }
   // 档案卡页头：灯放进左上那枚小签里；没有小签（旧样子）就照旧摆在标题前。
   function lampTo(html) { const slot = $('lamp'); if (!slot) return html; U.html(slot, html); slot.hidden = !html; return ''; }
-  function evidenceTime(value, absence, name) {
+  function evidenceTime(value, absence, name, notApplicableHtml = '—') {
     const [, time, label] = /^(\S+ \d{2}:\d{2}) (.+)$/u.exec(value) || [];
-    return time ? `<span class="backup-time">${esc(time)}</span><small>${esc(label)}</small>` : esc(value) || (absence === '不适用' ? '—'
+    return time ? `<span class="backup-time">${esc(time)}</span><small>${esc(label)}</small>` : esc(value) || (absence === '不适用' ? notApplicableHtml
       : absence === '没有记录' ? `${name}没记录到` : offline() ? `${name}没读到` : U.waitMissingHtml(nextAt, `${name}没读到`));
   }
   const table = (heads, rows, name = '副本各在哪里', caption = '') => {
@@ -346,7 +346,10 @@
         : key === 'g' && id === 'codex_conversations'
           ? `<a href="${esc(route('/live/project/?id=codex-memory') + '#growth')}">${U.withChevron('看比上一份多收了什么')}</a>` : '';
       const location = locationHtml(copy, key === 'local' ? set.local_paths : null, localNote, U.waitMissing(nextAt), id === 'codex_conversations' && (key === 'g' || key === 'h'));
-      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || (offline() ? '—' : U.waitMissingHtml(nextAt)), evidenceTime(c.content, absentReason(copy, 'content_at'), '内容时间'), evidenceTime(c.checked, absentReason(copy, 'checked_at'), '核对时间')];
+      const contentGap = key === 'local' && id === 'system_images' ? copy?.missing?.content_at : null;
+      const reason = contentGap?.text ?? contentGap?.reason;
+      const notApplicableContent = contentGap ? `不适用${reason ? `<small>${said(reason, '内容时间说明')}</small>` : ''}` : '—';
+      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || (offline() ? '—' : U.waitMissingHtml(nextAt)), evidenceTime(c.content, absentReason(copy, 'content_at'), '内容时间', notApplicableContent), evidenceTime(c.checked, absentReason(copy, 'checked_at'), '核对时间')];
     });
     if (localPackage) {
       const completed = `<span class="backup-time">${esc(stamp(localPackage.completed_at))}</span>`;

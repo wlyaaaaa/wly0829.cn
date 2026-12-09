@@ -84,6 +84,17 @@
     const duration = (!finite(since) || seconds(latest?.start) >= since) && sessionLength(latest);
     return duration ? `近 24 小时玩了 ${duration}${title}` : `近 24 小时玩过${title || '游戏'}`;
   }
+  function gameHistoryGap(h) {
+    const summary = data?.summary, window = classifiedWindow();
+    const spans = summary?.game_uncovered_spans, uncovered = summary?.game_uncovered_seconds;
+    if (h?.played != null || summary?.game_unrecognized_seconds !== 0 || !Array.isArray(spans) || !spans.length
+      || seconds(h?.at) !== seconds(window?.to) || !(uncovered > 0 && uncovered < seconds(window?.to) - seconds(window?.from))) return '';
+    const longest = spans.reduce((best, span) => span[1] - span[0] > best[1] - best[0] ? span : best);
+    const gap = longest[1] - longest[0], duration = value => hours(value).replace(/ 分$/, ' 分钟');
+    const start = iso(longest[0]), end = iso(longest[1]);
+    const range = gap >= 600 ? `，最长 ${cutoff(start)}–${U.date(start) === U.date(end) ? U.time(end) : cutoff(end)}` : '';
+    return `近 24 小时有记录的时间里没打游戏，另有 ${spans.length} 段没采到（合计 ${duration(uncovered)}，最长 ${duration(gap)}）${range}`;
+  }
   function renderHero() {
     if (!data) return;
     const status = gameStatus(), fg = status.foreground, h = status.history;
@@ -101,7 +112,7 @@
     const missingGame = finite(uncovered) && uncovered > 0 ? `（有${uncovered < 60 ? '不到 1 分钟' : ` ${Math.ceil(uncovered / 60)} 分钟`}没记录）` : '';
     const scope = U.offline?.() || !data.game_status && !hardwareStatus ? '' : !fg ? `当前游戏状态：${currentMissing()}` : playing
       ? `正在玩${name || '游戏'} · ${currentFPS ? `现在 ${Math.round(status.game_fps)} 帧` : `当前帧率：${currentMissing()}`}`
-      : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : `近 24 小时打没打游戏说不准${missingGame}`;
+      : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : gameHistoryGap(h) || `近 24 小时打没打游戏说不准${missingGame}`;
     const counted = exact || observed > 0;
     // 标题已写总次数：只有一种卡时写“都是…”，两种都有才分开写次数。
     const only = counted && !(game && stopped) && (stopped && counts.hang === observed ? '程序卡住'
@@ -621,7 +632,7 @@
         : `截至 ${endDate} ${U.time(iso(end))}`);
       const lastPlayed = latest && [`上次玩${playedTitle(latest)}`, when].filter(Boolean).join(' ');
       const duration = finite(start) && end > start && (end - start < 60 ? '不到 1 分钟' : `${Math.floor((end - start) / 60)} 分`);
-      return join(`近 24 小时的游戏记录${gap}，玩没玩游戏现在说不准`, wallpaperContext || currentFrame, lastPlayed, duration);
+      return join(gameHistoryGap(h) || `近 24 小时的游戏记录${gap}，玩没玩游戏现在说不准`, wallpaperContext || currentFrame, lastPlayed, duration);
     }
     const noGame = h?.played === false;
     if (recent) {
