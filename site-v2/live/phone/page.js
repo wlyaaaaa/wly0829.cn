@@ -595,7 +595,14 @@
         W = Math.round(plot.clientWidth); hover = null; tip.hidden = true; show();
         if (!data) xs.innerHTML = '';
         const last = data?.days.at(-1);
-        note.hidden = !data; U.html(note, data ? esc(`图例是这 ${data.days.length} 天的合计。${last && today(last) ? `今天（${V.md(dayStart(last))}）只画到 ${clock(last)}，后面还没过。` : ''}`) : '');
+        let cutoff = '';
+        if (last && today(last)) {
+          const date = V.md(dayStart(last)), time = clock(last);
+          cutoff = Date.now() / 1000 - (dayStart(last) + last.elapsed_s) >= 120
+            ? `今天（${date}）的记录只到 ${time}。`
+            : `今天（${date}）只画到 ${time}，后面还没过。`;
+        }
+        note.hidden = !data; U.html(note, data ? esc(`图例是这 ${data.days.length} 天的合计。${cutoff}`) : '');
         if (data) { plot.classList.remove('is-in'); void plot.offsetWidth; plot.classList.add('is-in'); }
       },
     };
@@ -784,7 +791,11 @@
     const rows = U.mergePrivateRows(list, { value: item => item.name ?? item.text ?? item, kind: viewer }), top = rows.slice(0, show), rest = rows.slice(show);
     const render = (item, i) => item.private_count ? `${listItems ? '<li class="row">' : '<p class="use-note">'}${U.privateSummary(item.private_count, { unit })}${listItems ? '</li>' : '</p>'}` : row(item, i);
     const remaining = rest.reduce((n, item) => n + (item.private_count || 1), 0);
-    return top.map(render).join('') + (rest.length ? `${listItems ? '<li>' : ''}<details data-fold-count="${rest.length}"><summary class="more">展开（还有 ${remaining} ${unit}）</summary>${listItems ? '<ul class="rows">' : ''}${rest.map((item, i) => render(item, i + show)).join('')}${listItems ? '</ul>' : ''}</details>${listItems ? '</li>' : ''}` : '');
+    const label = `展开（还有 ${remaining} ${unit}）`;
+    const summary = listItems
+      ? `<summary class="more live-disclosure"><span class="disclosure-closed">${label}</span><span class="disclosure-open">收起</span> <span class="more__chev" aria-hidden="true">›</span></summary>`
+      : `<summary class="more">${label}</summary>`;
+    return top.map(render).join('') + (rest.length ? `${listItems ? '<li>' : ''}<details data-fold-count="${rest.length}">${summary}${listItems ? '<ul class="rows">' : ''}${rest.map((item, i) => render(item, i + show)).join('')}${listItems ? '</ul>' : ''}</details>${listItems ? '</li>' : ''}` : '');
   };
   function collectionChain(d) {
     return [['手机采集器', d?.collector], ['电脑汇总', d?.export], ['理解库导入', d?.preferences_import]].map(([label, step]) => {
