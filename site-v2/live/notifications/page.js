@@ -101,10 +101,12 @@
     const name=isMail(r)?'手机':'邮件',list=Array.isArray(r.reminders)&&r.reminders.length?r.reminders:[{}];
     return list.map(x=>{
       const o=x?.other_channel,hasStatus=typeof o?.status==='string',k=kindOf(o||{});
-      const decision=name==='邮件'&&emailDecisions.get(x?.email_decision?.reason);
+      const reason=x?.email_decision?.reason,decision=name==='邮件'&&emailDecisions.get(reason);
       const pending=decision&&(k==='not_started'||!hasStatus);
+      const retrying=decision&&k==='failed'&&['retry_queued','sending'].includes(reason);
       const attempted=name==='邮件'&&['unknown','unconfirmed'].includes(o?.status)&&(o.started_at||o.error_code==='effect_unknown');
-      const state=pending?decision:attempted?'补了，没收到回执':hasStatus?stateWords[k]:channelGaps.get(x?.other_channel_gap)||'这一轮没记下补没补';
+      const state=pending?decision:retrying?`${stateWords[k]}，${decision}`:attempted?'补了，没收到回执'
+        :hasStatus?stateWords[k]:channelGaps.get(x?.other_channel_gap)||'这一轮没记下补没补';
       return {title:x?.title,tag:reminderTag(x),name:channelName(o?.channel)||name,state,at:hasStatus&&!pending&&Number.isFinite(parse(o.at))?o.at:null,code:hasStatus&&k!=='sent'?o.error_code:null};
     });
   }
