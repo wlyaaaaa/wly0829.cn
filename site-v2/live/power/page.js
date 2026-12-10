@@ -3,7 +3,7 @@
   'use strict';
   const V = window.LiveViz, C = window.LiveChart, D = window.LiveDetail, S = window.LiveStat, U = window.LiveUI, $ = (id) => document.getElementById(id);
   const sync = C.sync();
-  let data = null, at = null, read = {};
+  let data = null, at = null, read = {}, powerViewer, gameSession = null, gameViewer, renderGame;
   const off = () => !!window.LiveUI.offline?.();
   const unread = (source, nextAt = read.nextAt) => off() ? U.offlineCardText() : !data || source?.state === 'computing' || source?.q === 'warming' ? U.waitWord : U.waitMissing(nextAt, source?.gap || source?.reason, read.readFailed || failed(source));
   const energy = (v) => v == null ? unread() : `${Number(v.toFixed(Math.abs(v) < 10 ? 2 : 1))} 度`;
@@ -61,6 +61,22 @@
     const state = failed(b) ? `${label}更新失败${when ? `，保留到 ${when}` : has ? '，保留上次读数' : ''}` : when && (off() || window.LiveUI.isStale?.(b)) ? `截至 ${when}` : '';
     return [state, b?.gap && window.LiveUI.sp(b.gap)].filter(Boolean).join(' · ');
   }
+  const gameFailed = (b) => read.readFailed || b?.read_error || failed(b?.state === 'unavailable' ? { ...b, state: '' } : b);
+  const gameGap = (b) => U.sp(b?.gap).match(/[^。]+。?/g)?.filter(s => !/没读到|读不到|没记录|说不准/.test(s)) ?? [];
+  function gameExplanation(state) {
+    const notes = gameGap(state);
+    const paired = (s) => /同(?:次|一时刻).*缺.*功率|缺同(?:次|一时刻).*功率/.test(s);
+    const gaps = notes.filter(paired);
+    if (!gaps.length) return notes.join('');
+    const session = gameViewer === powerViewer && gameSession;
+    const { start, end, game_name } = session || {};
+    const from = dayOf(start), to = dayOf(end), dates = gaps.join('').match(/\d{2}-\d{2}/g);
+    const sameDay = !dates?.length || (!from && !to) || dates.some(d => d === from.slice(5) || d === to.slice(5));
+    const when = from && to ? `${stamp(start, '')}–${stamp(end, from)}` : stamp(start, '') || stamp(end, '');
+    const name = U.sp(game_name).trim();
+    const played = sameDay && [when, name && `玩了《${name}》`].filter(Boolean).join(' ');
+    return [played && `${played}，`, '同一局的功率数据不全，算不出能效。', ...notes.filter(s => !paired(s))].filter(Boolean).join('');
+  }
   function carbonMonth(d) {
     const month = dayOf(cutoff(blockMeta(d, 'carbon'))).slice(0, 7);
     return month && month !== beijing(Date.now()).slice(0, 7) ? `${month.replace('-', ' 年 ')} 月` : '本月';
@@ -84,9 +100,9 @@
   }
   function appsNote() {
     const b = blockMeta(data, 'apps'), range = b?.kwh_label && b.window, from = stamp(range?.from, ''), to = stamp(range?.to ?? cutoff(b), from ? '' : undefined);
-    // 后台的口径说明是术语（“前台窗口区间去重合计”等），这里换成人话；这页的前台时长含人离开的时间，和使用时间页、卡顿和帧率页不是一个算法。
+    // 后台的口径说明是术语（“前台窗口区间去重合计”等），这里换成人话；这页的前台时长含人离开的时间，和使用时间页、卡顿和游戏帧率页不是一个算法。
     return [to && (from ? `统计时段 ${from} 至 ${to}` : `截至 ${to}`),
-      '前台时长：这个程序的窗口在最前面的时间，人离开电脑、窗口还开着也算，所以比“使用时间”页和“卡顿和帧率”页的同一程序长（那两页离开电脑的时间不算）',
+      '前台时长：这个程序的窗口在最前面的时间，人离开电脑、窗口还开着也算，所以比“使用时间”页和“卡顿和游戏帧率”页的同一程序长（那两页离开电脑的时间不算）',
       '平均功率：它在前台时整台电脑 CPU＋显卡的平均功耗，不是它一个程序用的',
       '计入电量：它在前台时有功率读数的那些时段，CPU＋显卡用的电记到它名下'].filter(Boolean).map(window.LiveUI.sp).join('。') + '。';
   }
@@ -164,7 +180,7 @@
     const app = d?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1))[0];
     const gameSeries = d?.efficiency?.series?.find(s => s.id === 'efficiency'), game = gameSeries ? C.sum(gameSeries) : null;
     const gameState = d?.blocks?.efficiency, gameTiming = { ...gameState, gap: '' };
-    const gameFigure = (key, label, value) => ({ ...fig(key, label, value, '帧/千焦耳'), text: value == null ? unread(gameTiming) : String(+value.toFixed(1)), gap: key === 'efficiency' ? readingNote(gameTiming, '游戏能效', value != null) : '' });
+    const gameFigure = (key, label, value) => ({ ...fig(key, label, value, '帧/千焦耳'), text: String(+value.toFixed(1)), gap: key === 'efficiency' ? readingNote(gameTiming, '游戏能效', true) : '' });
     const month = { ...fig('month', `${carbonMonth(d)}${kind(d, 'carbon')}累计`, carbon?.month_kwh, '度', carbon, 'month_kwh'), gap: carbonNote(d, carbon?.month_kwh != null) };
     const known = [
       group({ key: 'power', name: '功耗与能耗', pic: '/live/img/grp-power.webp', palette: ['teal', 'violet', 'pink'],
@@ -219,7 +235,7 @@
         build: (el) => ranks(el, [{ key: 'apps', title: '前台场景耗电最多的程序', mark: false, show: 5, rows: () => data?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1)).map(appRow) ?? null }], appsNote),
       }, !!d?.apps),
       group({ key: 'efficiency', name: '游戏能效', pic: '/live/img/grp-cpu.webp', palette: ['violet', 'pink'],
-        line: '每千焦耳电产生的帧数，越高越省电', figures: [gameFigure('efficiency', '最近能效', game?.last), gameFigure('game-average', '平均能效', game?.avg), gameFigure('game-peak', '最高能效', game?.max)],
+        line: '每千焦耳电产生的帧数，越高越省电', figures: game?.last == null ? [] : [gameFigure('efficiency', '最近能效', game.last), gameFigure('game-average', '平均能效', game.avg), gameFigure('game-peak', '最高能效', game.max)],
         say: () => game?.maxAt == null ? '' : `最高 ${unit(game.max, '帧/千焦耳')}（${stamp(new Date(game.maxAt * 1000).toISOString(), '')}），平均 ${unit(game.avg, '帧/千焦耳')}`,
         chips: [{ key: 'efficiency', label: '游戏能效', lines: [L('efficiency', '游戏能效')], unit: '帧/千焦耳', axisUnit: '', floor: 0 }],
         build(el) {
@@ -227,19 +243,22 @@
           const retry = document.createElement('span');
           retry.className = 'grp__cutoff power-efficiency-retry';
           card.querySelector('.grp__line').append(retry);
-          return { set() {
+          renderGame = () => {
             const s = data?.efficiency?.series?.find((s) => s.id === 'efficiency'), few = !s || s.points.filter(([, v]) => v != null && Number.isFinite(v)).length < 2;
             const value = C.sum(s)?.last, state = data?.blocks?.efficiency;
-            const missing = few && value == null && !failed(state) && !off();
-            const status = readingNote(missing ? { ...state, gap: '' } : state, '游戏能效', value != null);
-            const reading = few && (value != null ? `游戏能效 ${unit(value, '帧/千焦耳')}` : missing || off() ? unread(state, null) : '');
+            const missing = few && value == null && !gameFailed(state) && !off();
+            const timing = { ...state, ...(gameFailed(state) && { error: true }), gap: value == null ? '' : gameGap(state).join('') };
+            const status = missing ? '' : value == null && gameFailed(state) ? '游戏能效更新失败' : readingNote(timing, '游戏能效', value != null);
+            const reading = few && (value != null ? `游戏能效 ${unit(value, '帧/千焦耳')}` : off() ? U.offlineCardText()
+              : missing ? !data || state?.state === 'computing' ? U.waitWord : gameExplanation(state) || '游戏能效暂无数据' : '');
             card.querySelector('.grp__main').hidden = few; el.classList.toggle('vz-note', !few || off()); el.hidden = !few && !status;
             el.classList.toggle('power-efficiency-empty', few && /没认出玩过游戏/.test(reading || status));
             U.html(retry, missing && !U.isWait(reading) ? U.againMark(read.nextAt, ' · ') : '', false);
             U.html(el, U.waitText([reading, status].filter(Boolean).join(' · '), { name: '游戏能效', block: true }));
-          } };
+          };
+          return { set: renderGame };
         },
-      }, !!d?.efficiency),
+      }, !!(d?.efficiency || gameState)),
       group({ key: 'supply', name: '电源与供电余量', pic: '/live/img/card-power-supply.webp', palette: ['pink', 'apricot'],
         line: '墙上输入、各轨电流与 5V 余量，均为估算',
         figures: [fig('wall', '墙上输入', ac?.wall_w, 'W', ac, 'wall_w'), fig('current', '输入电流', ac?.current_a, 'A', ac, 'current_a'), fig('load', '电源负载', ac?.load_pct, '%', ac, 'load_pct'), fig('headroom', '5V 余量', five?.headroom_a, 'A', five, 'headroom_a')],
@@ -260,13 +279,14 @@
   D.mount({ resource: 'computer/power', board: { ...board, blocks(d, map, offline) {
     // 游戏能效的缺数说明在卡片正文取 blocks.efficiency.gap。
     const groups = d?.groups?.map(g => g.key === 'efficiency' ? { ...g, reason: '' } : g);
-    board.blocks(groups ? { ...d, groups } : d, map, offline);
+    board.blocks(groups ? { ...d, groups } : d, d?.blocks?.efficiency?.state === 'unavailable' && !offline ? { ...map, efficiency: [] } : map, offline);
   } },
     merge(d) { const pack = D.merge({ ...d, efficiency: gameRange(d?.efficiency) }, ['power', 'efficiency']); return { ...pack, series: pack.series.map((s) => ({
       ...s, label: ({ cpu: 'CPU', gpu: '显卡', platform: '主板和外设估算' })[s.id] || s.label,
       ...(s.id === 'efficiency' ? { chart_window: { ...s.chart_window, off_spans: [] } } : {}),
     })) }; },
     render(d, meta) {
+      if (d !== data) powerViewer = window.Live.viewerKind();
       data = d; read = meta; at = meta?.at || d?.window?.to || null; const list = groups(); board.set(list); window.LiveAdaptive?.tail($('board'), list);
       $('board').querySelector('[data-key="scenes"]')?.classList.toggle('power-scenes-empty', !!list.find(g => g.key === 'scenes')?.noReadings);
       document.querySelectorAll('#board .grp__fv').forEach(v => { const m = /^(至少 )?([\d.]+) 度$/.exec(v.textContent); if (m) v.innerHTML = `${m[1] ? '<small>至少 </small>' : ''}<b>${m[2]}</b><small>度</small>`; });
@@ -274,4 +294,10 @@
       S.finish(d, { power: ['summary', 'power', 'days', 'carbon'], scenes: ['scenes', 'periods'], supply: ['ac', 'rails', 'five_volt'] });
     },
   });
+  window.Live.watch('computer/smooth', { range: '24h' }, { data(d, meta) {
+    const history = d?.game_history ?? d?.game_status?.history;
+    gameSession = history?.played === true ? history.latest_session : null;
+    gameViewer = meta?.viewer?.kind;
+    renderGame?.();
+  } });
 })();
