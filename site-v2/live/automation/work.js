@@ -386,7 +386,8 @@
     if (!run) return esc(`已修 ${row.attempts} 次`);
     const how = finished && run.verdict === 'waiting_verify' ? ''
       : U.fieldText(roundOutcome(run, row.type_id === 'acceptance') || run.proof?.host || execution(run.execution), audience);
-    const said = `已修 ${row.attempts} 次（${row.attempts > 1 ? '最近一次 ' : ''}${[when(run.at), U.fieldText(run.actual_model || run.executor, audience)].filter(Boolean).join(' ')}${how ? `，${how}` : ''}）`;
+    const past = how && data.install_progress_label && how !== data.install_progress_label ? `那一轮${how}` : how;
+    const said = `已修 ${row.attempts} 次（${row.attempts > 1 ? '最近一次 ' : ''}${[when(run.at), U.fieldText(run.actual_model || run.executor, audience)].filter(Boolean).join(' ')}${past ? `，${past}` : ''}）`;
     return link(ledgerSteps(data, row) || `#round-${run.id}`, `${esc(said)}&nbsp;›`);
   }
   function workPage(data) {

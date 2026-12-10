@@ -120,7 +120,10 @@
     const away = status === 'incomplete' && category === 'weekly-laptop' && str(r.outcome) === 'offline';
     const checked = num(r.checked_messages) ?? num(r.messages);
     const emptyCheck = status === 'completed' && r.check_only === true && r.outcome === 'no_new' && (checked == null || checked === 0);
-    const subject = r.subject && (r.subject.id || r.subject.title) ? { id: r.subject.id || r.subject.title, title: r.subject.title, href: T.path(r.subject.href), round: num(r.subject.round) } : null;
+    const subject = r.subject && (r.subject.id || r.subject.title) ? {
+      id: r.subject.id || r.subject.title, title: r.subject.title, href: T.path(r.subject.href),
+      round: num(r.subject.round), installProgress: r.subject.install_progress_label,
+    } : null;
     return {
       key: `${category}:${r.run_id}`, category, id: str(r.run_id), status, outcome: str(r.outcome), deferred, away, emptyCheck, trigger: r.trigger, who, family: familyOf(r.worker),
       excerptFallback: category === 'excerpt' && status === 'incomplete' && r.outcome === 'fallback',
