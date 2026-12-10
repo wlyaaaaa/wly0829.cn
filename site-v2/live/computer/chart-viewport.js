@@ -47,7 +47,7 @@ window.watchComputerChartViewport = function (groups, subscribe) {
               state.pending = null;
               if (state.resume) update();
             }
-          });
+          }, state.lastRead);
           state.starting = false;
         }
       }
