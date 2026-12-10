@@ -419,8 +419,10 @@
     return Array.isArray(cells) && ['ai', 'need', 'maintenance', 'computer'].every(id => {
       const cell = cells.find(row => row?.id === id);
       const at = Date.parse(cell?.source_at ?? cell?.at);
-      if (!Number.isFinite(at) || ['warming', 'unknown', 'partial'].includes(cell.q) ||
-          cell.q === 'stale' && cell.gap === '只显示有记录的部分') return false;
+      if (!Number.isFinite(at) || ['warming', 'unknown'].includes(cell.q)) return false;
+      // AI 和维护的正数下限也是可显示的读数，页面照原口径写“以上”；下限是 0 仍视为缺数。
+      const partial = cell.q === 'partial' || cell.q === 'stale' && cell.gap === '只显示有记录的部分';
+      if (partial && (!(id === 'ai' || id === 'maintenance') || !(cell.n > 0))) return false;
       if (id === 'computer') return cell.on === true && Number.isFinite(cell.cpu_c) && Number.isFinite(cell.uptime);
       return Number.isInteger(cell.n) && (id !== 'maintenance' || screenDay.format(at) === screenDay.format(now));
     });
