@@ -301,7 +301,7 @@
     const r = c.run, since = T.stamp(r.startedAt);
     let head = `<p class="au-card__cat">${catLabel(d, c.category)}</p>`;
     // why：暂缓的为什么放着、在等什么，单独一行；rounds：自动修理一件之前几轮的小条，放在原因那行下面（原因紧跟大字，主控 11-26 复查）
-    let title, body = '', meta, why = '', rounds = '';
+    let title, body = '', meta, why = '', rounds = '', progress = '';
     if (c.kind === 'repair') {
       // 第几轮只用后台给的 subject.round；没给就不写，不按列表里排第几自己编（列表和详情要对得上，验收 11-24 07:15）
       const nth = x => known(x.subject?.round) && x.subject.round > 0 ? x.subject.round : null;
@@ -316,6 +316,10 @@
           const [lead, detail] = repairResultParts(result(r), r.outcome === 'fixed');
           title = lead;
           if (detail) body = `<p class="au-card__meta">${detail}</p>`;
+        }
+        if (r.subject?.installProgress) {
+          const label = Fm(r.subject.installProgress, '这件的进度');
+          if (label) progress = label.startsWith('修法') ? `这件的${label}` : `这件的修法${label}`;
         }
       }
       const earlier = c.rounds.filter(x => x !== r);
@@ -336,6 +340,8 @@
       body += r.status === 'incomplete' && !r.deferred ? '' : outputs(r);
       // 暂缓的为什么放着、在等什么单独一行；下面那行照别的卡只写几点、谁、为什么开这一轮
       why = r.deferred ? R.deferredWhy(r, Fm) : '';
+      if (progress && (why === progress || why === Fm(r.subject.installProgress, '这件的进度'))) why = '';
+      if (progress && why) why = `那一轮 · ${why}`;
       meta = [range(r), who(r), Fm(r.trigger, '为什么开这一轮'), chain(r, v)].filter(Boolean).join(' · ');
     }
     if (c.kind === 'repair' && c.subject.href) meta += ` · ${link(c.subject.href, '这件的全部经过 ›')}`;
@@ -344,7 +350,7 @@
     const privateTitle = title.includes('data-trust-view="private"');
     meta += R.roundTag(r, viewer);
     return `<article class="au-card" data-tone="${tone(r)}" data-key="${esc(c.key)}"><span class="au-card__dot${r.status === 'running' ? ' is-live' : ''}" aria-hidden="true"></span>
-      <div class="au-card__body">${head}<h3 class="au-card__title">${r.href && !privateTitle ? `<a href="${esc(r.href)}">${title}</a>` : title}</h3>${body}${why ? `<p class="au-card__meta">${why}</p>` : ''}<p class="au-card__meta">${meta}</p>${rounds}</div>${go(r.href)}</article>`;
+      <div class="au-card__body">${head}<h3 class="au-card__title">${r.href && !privateTitle ? `<a href="${esc(r.href)}">${title}</a>` : title}</h3>${progress ? `<p class="au-card__meta">${progress}</p>` : ''}${body}${why ? `<p class="au-card__meta">${why}</p>` : ''}<p class="au-card__meta">${meta}</p>${rounds}</div>${go(r.href)}</article>`;
   }
   // 各类下次时间沿用派活间隔判断。
   const dispatchReadingAt = d => P.staleAt(state) || state?.shownAt || d?.at;
