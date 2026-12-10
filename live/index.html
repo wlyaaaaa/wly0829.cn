@@ -280,6 +280,7 @@
 .page--live #chats .chat-head-title > .head__lead { white-space: nowrap; }
 .page--live #chats .chat-head-scope { color: var(--muted); font-size: 13px; }
 .page--live #chats .chat-head-link > .chat-head-summary { display: block; white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; margin-left: 0; font-size: 13.5px; letter-spacing: 0; }
+.page--live #chats .chat-count-note { flex: 1 1 100%; margin-inline-end: clamp(0px, calc(1100px - 100vw), max(0px, calc(var(--win) - 30px))); white-space: normal; overflow-wrap: anywhere; }
 .page--live #phone .phone-head-cutoffs.row__sub { white-space: normal; }
 .page--live #phone .phone-reading-time { display: inline-block; white-space: nowrap; overflow-wrap: normal; }
 .page--live :is(#needs,#chats,#tasks,#backups,#ledger) [data-part="head"] > .row__sub { flex-basis: 100%; margin-left: var(--gut); }
@@ -502,16 +503,17 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .b6-tb__from { left: 0; }
 .b6-tb__to { right: 0; }
 .b6-tb__line { position: relative; height: 2px; margin: 7px 0; border-radius: 2px; background: #d6dad7; }
-.b6-tb__dot { position: absolute; top: 50%; width: 9px; height: 9px; translate: -50% -50%; box-sizing: border-box; border-radius: 50%; background: #00A650; }
+.b6-tb__dot { position: absolute; top: calc(50% + var(--dy, 0px)); width: 9px; height: 9px; translate: -50% -50%; box-sizing: border-box; border-radius: 50%; background: #00A650; }
 .b6-tb__dot[data-kind="bad"], .b6-tb__dot[data-kind="late"], .b6-dot[data-kind="late"] { background: #ef8f16; }
 .b6-tb__dot[data-kind="bad"] { z-index: 1; }
 .b6-tb__dot[data-kind="next"] { border: 2px solid #6c7370; background: #fff; }
-#ledger .b6-tb__dot { width: 13px; height: 13px; }
+.b6-tb:has(.b6-tb__dot[data-start-lane="-10"]) .b6-tb__from { top: -3px; }
 /* 点挨得近时各点能点到的范围只到和左右相邻点的一半（M1202）：--gl、--gr 由 batch-home.js 按时间条宽的百分数给，1cqw 是时间条宽的 1%；
    点本身不接点击，只认这圈范围，所以点哪个点的中心就进哪个点；离得远的点照旧是点外 7 像素一圈，样子不变 */
 .b6-tb__line { container-type: inline-size; }
 a.b6-tb__dot { pointer-events: none; }
 a.b6-tb__dot::after { content: ""; position: absolute; inset: -7px; left: calc(50% - min(50% + 7px, var(--gl, 100) * 1cqw)); right: calc(50% - min(50% + 7px, var(--gr, 100) * 1cqw)); border-radius: 50%; pointer-events: auto; }
+a.b6-tb__dot[data-start-lane]::after { inset-block: -.5px; }
 a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166 80 / .2); outline: none; }
 .b6-tb__now { position: absolute; z-index: 2; top: 50%; width: 2px; height: 26px; translate: -50% -50%; border-radius: 2px; background: #00A650; pointer-events: none; }
 .b6-tb__now small {
@@ -659,8 +661,7 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
     object-position: 32% bottom; mask-image: linear-gradient(transparent, #000 26%);
   }
   .b6-tb__now { top: 0; height: 14px; translate: -50% 0; }
-  #automation .b6-tb__dot[data-kind="bad"] { border: 1px solid #fff; }
-  #automation .b6-tb__dot[data-closely-spaced] { margin-top: 3px; }
+  .b6-tb__dot[data-closely-spaced]:not([data-start-lane]) { margin-top: 3px; }
   #backups .hc-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px 3px; max-width: 300px; }
   #tasks .hc-grid { grid-template-columns: repeat(11, minmax(0, 1fr)); max-width: min(220px, calc(100% - 15px)); }
   .hc-wide { display: none; }
@@ -837,8 +838,8 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/60181e912e5e7f07669cbeee783b5044911e1b065467e7574988f98babba2143/live/_lib/live-project-moments.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9ad171c4149d08c6e06b252357413f3ff4e285b85111152cebc34d4720e52038/live/chats/draw10.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e22621619ed44d628047a7e892e4789fd0261b9cc0e49b89b471b72bf7c56e78/live/_lib/live-runs.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b6070fce1568329fb33e7b96d6083540840f63c95eb616560406e8ba81c6eadd/live/batch-home.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/96f6b12c0ebb63da2d61b9a8cc9281fcd2310051b52ee94721bb4503359ef07f/live/l1.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2cfad0fe66b98065fcbe068c7502913d8fa9c8a457519f50c7d22df76ae337c1/live/batch-home.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d814fdb6ab14ae0d7a9d52c9ffd9ad1332fbba0e384b2b4e83e394b90d604d7a/live/l1.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
