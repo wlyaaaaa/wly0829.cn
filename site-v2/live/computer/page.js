@@ -932,7 +932,7 @@
     const at = guard.last_trigger_at;
     const stamp = typeof at === 'string' ? Date.parse(at) : NaN;
     const eventTime = (value, ms = Date.parse(value)) => (beijingDay(ms / 1000) !== beijingDay(now / 1000) ? U.date(value) + ' ' : '') + U.time(value);
-    let last = Number.isFinite(stamp) ? `上次触发 ${eventTime(at, stamp)}` : at === null && known ? '还没触发过' : '';
+    const last = Number.isFinite(stamp) ? `上次触发 ${eventTime(at, stamp)}` : at === null && known ? '还没触发过' : '';
 
     const segments = [];
     const success = guard.last_success;
@@ -941,11 +941,7 @@
       const stage = guardStage(success.stage), delta = success.available_delta_bytes;
       const effect = !Number.isFinite(delta) ? '' : delta > 0
         ? `，可用内存多出 ${gb(delta)} GB` : '，可用内存没多出来';
-      if (Math.floor(stamp / 60000) === Math.floor(succeededAt / 60000)) {
-        last += `，${stage || '回收'}成功${effect}`;
-      } else {
-        segments.push(` <span>· ${esc(`最近成功 ${eventTime(success.at, succeededAt)}${stage ? ' ' + stage : ''}${effect}`)}</span>`);
-      }
+      segments.push(` <span>· ${esc(`最近一次成功 ${eventTime(success.at, succeededAt)}${stage ? ' ' + stage : ''}${effect}`)}</span>`);
     }
     let recovered = '';
     const failureSize = 'font-size:clamp(12px,1.4vw,1em)';
