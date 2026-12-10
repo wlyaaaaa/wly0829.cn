@@ -81,6 +81,7 @@ function protect(box) {
 // 让浏览器先合成这一帧，再建下一组 WebGL 资源。
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
 const nextTask = (delay = 0) => new Promise(resolve => setTimeout(resolve, delay));
+const nextFanStep = () => !started && !document.hidden ? nextTask() : nextFrame();
 function firstArtPaint() {
   if (!window.PerformanceObserver?.supportedEntryTypes?.includes('largest-contentful-paint')) return nextFrame();
   return new Promise(resolve => {
@@ -140,7 +141,7 @@ async function prepareLayers() {
       const ready = new Promise((resolve, reject) => {
         item.handle = window[def.api].mount(box, {
           ...def.values, image, resolution: next, skyContainer: item.skyBox, panel: home.screen?.fx,
-          deferPanel: true, nextFrame, waitForShaders,
+          deferPanel: true, nextFrame: def.name === 'fans' ? nextFanStep : nextFrame, waitForShaders,
           drawFrame: (now, paint) => drawFrame(def, now, paint),
           onReady(handle) { handle.pause(); mounted = true; resolve(handle); },
           onError(error) {
