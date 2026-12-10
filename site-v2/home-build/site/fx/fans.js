@@ -422,7 +422,8 @@
       fragments.push(FRAG_PROF, FRAG_PFILL, FRAG_MAIN);
       const programs = new Map(fragments.map(frag => [frag, program(gl, frag, true)]));
       return waitForShaders(gl, extension, [...programs.values()]).then(() => {
-        if (!gl) return;
+        // 已恢复的画布用恢复时重建的程序，丢失期间露出原画。
+        if (!gl || self.ready || gl.isContextLost()) return;
         programs.forEach(p => linked(gl, p));
         drawPasses(programs);
       });
@@ -672,10 +673,10 @@
           container.appendChild(f.canvas);
           fans.push(f);
           const pending = f.init(!fixed && opts.waitForShaders);
-          if (pending) await pending;
-          if (destroyed) return;
           f.canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); f.lost(); }, false);
           f.canvas.addEventListener('webglcontextrestored', function () { try { f.init(); draw(); } catch (err) { fail(err); } }, false);
+          if (pending) await pending;
+          if (destroyed) return;
         }
         ready = true;
         if (fixed) pin(); else { wake = wakeAt(0); fans.forEach(function (f) { f.v = speedAt(f, 0); }); }
