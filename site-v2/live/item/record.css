@@ -12,6 +12,7 @@
 [data-record="item"] .dossier-card--state .rec-acts > .btn.is-busy { color: var(--ink); opacity: .75; cursor: progress; }
 [data-record="item"] .dossier-card--state .rec-acts > .btn.is-busy::after { content: none; }
 .rec-tail { white-space: nowrap; }
+[data-record="item"] .dossier-ask--closed { display: grid; gap: 4px; overflow-wrap: anywhere; }
 .dossier__lead > .item-read-note { color: inherit; }
 .dossier .run__none.item-read-note { color: #6f6e68; }
 .page--l3[data-record="issue"] [data-part="head"] { padding-left: 0; }

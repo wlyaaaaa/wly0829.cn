@@ -8,9 +8,9 @@
 <div class="card__glass glass"><span class="card__pic" aria-hidden="true"><img src="/live/img/backups.webp" width="1000" height="1000" alt=""></span><div class="card__body">
 <p class="card__head" id="head"></p><p class="hero__note" id="note"></p><div class="hero__links"><a class="more" href="#restore">能退回哪一天 ›</a></div></div></div></article>
 <div class="backup-summary" id="backup-summary"></div><div class="backup-matrix" id="backup-matrix" aria-label="各类资料在各去处的副本"></div>
-<div class="l2-board"><section class="l2-col" data-mo-rise><p class="part" data-keep>要留意的几类</p><ul class="rows list" id="sets"></ul>
+<div class="l2-board"><section class="l2-col" data-mo-rise><h2 class="part backup-section-title" data-keep>要留意的几类</h2><ul class="rows list" id="sets"></ul>
 <div class="fold" id="rest-box"><div><ul class="rows list" id="rest"></ul></div></div><button class="more" type="button" id="more" hidden></button><p class="pj-note" id="coverage"></p></section>
-<section class="l2-col" id="restore" data-mo-rise><p class="part" data-keep>恢复点与最近一次恢复</p><ul class="rows list" id="points"></ul></section></div></main>
+<section class="l2-col" id="restore" data-mo-rise><h2 class="part backup-section-title" data-keep>恢复点与最近一次恢复</h2><ul class="rows list" id="points"></ul></section></div></main>
 <style>
 .page--backups #backup-matrix { isolation: isolate; container-type: inline-size; }
 /* 最下面两块各占整行。恢复点每列独立，最近一次恢复和栏底说明占整行。 */
@@ -127,7 +127,10 @@
 .page--backups .backup-dates .backup-old { display: block; font-size: 12.5px; line-height: 18px; letter-spacing: 0; color: #94631e; }
 .page--backups .backup-dates .backup-can { font-size: 13px; letter-spacing: 0; color: var(--muted); }
 .page--backups .backup-group:has(.backup-toggle:not([aria-expanded="true"])) .backup-dates > li[data-more] { display: none; }
-.page--backups .backup-latest .row__meta { white-space: normal; margin-left: 0; }
+.page--backups .l2-col > .backup-section-title { font-size: 17px; font-weight: 700; letter-spacing: .03em; color: var(--ink); }
+.page--backups .backup-latest .row__main { font-size: 17px; line-height: 1.5; }
+.page--backups .backup-latest .row__meta { font-size: inherit; white-space: normal; margin-left: 0; }
+.page--backups .backup-latest__date { font-size: 22px; font-variant-numeric: tabular-nums; color: #0a532b; white-space: nowrap; }
 .page--backups .backup-tag-stale { margin-left: 8px; color: #94631e; background: #fff0d6; box-shadow: none; }
 /* 窗口不到 1100 宽（M926）：总表一类资料占两行，第一行资料名、本地位置、大小，第二行四个去处、恢复点、操作，每格宽一倍，表头不再挤成一条；1100 以上照旧一行一类 */
 @media (max-width: 1099px) {

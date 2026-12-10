@@ -174,6 +174,34 @@
   const MATERIAL = { current: '当前材料', retained_historical: '保留的历史材料', technical_snapshot: '技术快照', registered_manifest_snapshot: '清单快照' };
   const ASSET_CATEGORY = { boot_media: '启动介质', recovery_tools: '恢复工具', bios_settings: 'BIOS 设置', documentation: '使用说明', windows_iso: 'Windows 安装镜像', winpe_build_material: 'WinPE 制作材料', drivers: '驱动程序', bios_drivers: 'BIOS 与驱动', hash_manifest: '校验清单', core_recovery: '恢复包核心材料' };
   let set = null, bundle = null, bundleSource, verification = null, verificationAt = null, viewer = 'public', mainRevoked = false, verificationRevoked = false;
+  const copyColumn = $('copies-section').parentElement, howColumn = $('how-section').parentElement;
+  const summaryCards = [$('points-section'), $('files-section')], twoColumns = matchMedia('(min-width: 1100px)');
+  function placeSummaryCards(left) {
+    for (let i = summaryCards.length - 1; i >= 0; i--) {
+      const card = summaryCards[i], column = left.includes(card) ? copyColumn : howColumn;
+      const next = summaryCards[i + 1];
+      const anchor = next?.parentElement === column ? next : column === howColumn ? $('media-section') : null;
+      if (card.parentElement !== column || card.nextElementSibling !== anchor) {
+        if (column.moveBefore) column.moveBefore(card, anchor);
+        else column.insertBefore(card, anchor);
+      }
+    }
+  }
+  function balanceSummaryCards() {
+    if (!set || !twoColumns.matches) { placeSummaryCards([]); return; }
+    if ($('rec').hidden) return;
+    // 两栏宽度不同，同一张卡的高度也可能不同。按各个排法的实际高度比较。
+    let best = [], gap = Infinity;
+    for (const left of [[], summaryCards, [summaryCards[0]], [summaryCards[1]]]) {
+      placeSummaryCards(left);
+      const difference = Math.abs(copyColumn.offsetHeight - howColumn.offsetHeight);
+      if (difference < gap) { best = left; gap = difference; }
+      if (!gap) break;
+    }
+    placeSummaryCards(best);
+  }
+  const balanceObserver = new ResizeObserver(() => requestAnimationFrame(balanceSummaryCards));
+  for (const card of [...copyColumn.children, ...howColumn.children]) balanceObserver.observe(card);
   Light.add(hero);
   // 从备份总表带着筛选（如“有问题”attention=gap）点进来的：“‹ 备份”回到原来那张带筛选的总表，能后退就直接后退（M115）
   const backLink = document.querySelector('[data-back]'), cameFrom = (() => { try { const u = new URL(document.referrer); return u.origin === location.origin && u.pathname === '/live/backups/' && u.search ? u : null; } catch { return null; } })();
@@ -433,6 +461,7 @@
     $('rec').hidden = false;
     if (verification) renderVerification();
     heroRead.done(); copiesRead.done();
+    balanceSummaryCards();
     Light.lightUp([hero, ...$('points').children]);
   }
 
