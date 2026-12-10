@@ -118,6 +118,9 @@
 .page--computer .grp__head .memory-guard { display: block; grid-column: 2 / -1; margin: 3px 0 0; }
 .page--computer .grp__head .memory-guard[hidden] { display: none; }
 .page--computer .memory-guard > span { white-space: nowrap; }
+.page--computer .memory-guard-detail { grid-column: 2 / -1; min-width: 0; }
+.page--computer .memory-guard-detail .row__sub { margin: 4px 0; }
+.page--computer .memory-guard-history { padding-inline-start: 1.35em; }
 .page--computer .memory-guard__status::before {
   content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px;
   vertical-align: 1px; border-radius: 50%; background: currentColor;
