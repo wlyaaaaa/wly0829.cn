@@ -113,6 +113,8 @@ python -B -X utf8 tools/shift_compare.py --old <前版成品> --new <本次成�
 
 分本人版、访客版的受影响页面，还要在本人默认 Chrome 的任务后台标签里对照。旧版用已配对的公网本人版，先从公网 `/release-identity.json` 对上旧版 `release_id`。候选在本轮工作副本后台运行 `python -B -X utf8 tools/preview_site.py --host 127.0.0.1 --port 5194 --owner-lan`，用它打印的地址打开 `/__view/owner?back=/live/`。预览程序固定读工作副本的 `dist/`。需要预览选页合成版时，在独立预览工作副本把合成版放在 `dist/` 再启动。
 
+本人 Chrome 已在登记的物理家网 QA 地址配对时，可沿用该身份。用原预览器在登记的以太网地址临时提供待验成品，启动参数为 `--host <bind_host> --port 8829 --owner-lan --lan-live-port <port>`，`bind_host` 和 `port` 取 PCConfig 的 `home_lan_live` 登记。需要对照开场时，在同一地址依次提供已核过身份的正式旧版和候选，两版用同一视口和相近的本人数据，从导航开始分别记开场画面、首次读数和四格最新读数到齐的时刻。
+
 对照候选预演的 `publication_release_id` 和预览 `/release-identity.json`，并从两边实况请求确认为 `viewer.kind = owner`，再按相同宽高和相近数据状态看首屏、下一屏、受影响处及实际动效。公网配对属于公网地址。本机预览若仍只读到访客数据，按原有本人设备配对流程处理这个预览地址。本人版回包、截图与复核清单只留本机，验完关掉本任务的标签和预览进程。
 
 由未参与本次修改的人逐处判断「说好要改的」「顺带修好的」「无关紧要的」「改坏了的」。顺带修好的记进毛病账。改坏的先修或撤回致坏改动，对受影响页重跑比对后再发。保留对应正式前版、待发成品的身份、比对清单和判定。
