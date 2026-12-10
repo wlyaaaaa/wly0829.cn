@@ -210,20 +210,19 @@ function cellFacts(id, cell) {
 // 屏上不做“加载中”的样子（本人 11-16 07:53：尽可能不要加载，只有真数和没开机两种）。
 function cellView(id, facts, owner, pending, down) {
   // 实况暂停对外：没有数可等，四格照常出字，写明暂不公开（M414）。
-  const missingFor = name => pending ? '' : down.paused ? '暂不公开' : `${name}没读到`;
+  const missing = !pending && down.paused ? '暂不公开' : '';
   if (id === 'computer') {
-    if (down.hostOff) return { title: '电脑', num: '', unit: '', sub: '', note: '关机了', off: true, label: '电脑关机了' };
+    if (down.hostOff || down.offline) {
+      const note = down.hostOff ? '关机了' : '连不上';
+      return { title: '电脑', num: '', unit: '', sub: '', note, off: true, label: `电脑${note}` };
+    }
     const cpu = Number.isFinite(facts.cpu) ? String(Math.round(facts.cpu)) : '';
-    // 心跳停了但没确认关机：有上一份读数就照写（带“截至”），没有就照实说没回应，不说没开机。
-    if (down.silent && !cpu && !pending) return { title: 'CPU', num: '', unit: '', sub: '', note: '没回应', label: '电脑没回应' };
-    const sub = Number.isFinite(facts.uptime) ? `开机 ${uptimeText(facts.uptime)}` : facts.on && !pending && !down.offline ? '开机时长没读到' : '';
-    const missing = missingFor(down.offline ? 'CPU 温度' : 'CPU 这次');
+    const sub = Number.isFinite(facts.uptime) ? `开机 ${uptimeText(facts.uptime)}` : '';
     return { title: 'CPU', num: cpu, unit: cpu && '℃', sub, note: cpu ? '' : missing, wait: pending && !cpu,
       label: `${cpu ? `CPU ${cpu}℃` : down.paused ? 'CPU 暂不公开' : missing || 'CPU'}${sub ? '，' + sub : ''}` };
   }
   // “今天 AI 后台自动维护”一行放不下又不能缩小（最小的字也要看得清），折成两行。
-  const [title, unit, name] = { ai: ['AI 在干活', '个', '在干数'], need: [owner ? '等你' : '等本人', '件', '件数'], maintenance: ['今天 AI 后台\n自动维护', '次', '维护次数'] }[id];
-  const missing = missingFor(name);
+  const [title, unit] = { ai: ['AI 在干活', '个'], need: [owner ? '等你' : '等本人', '件'], maintenance: ['今天 AI 后台\n自动维护', '次'] }[id];
   const num = Number.isFinite(facts.n) ? String(facts.n) : '';
   return { title, num, unit: num && unit, sub: '', note: num ? '' : missing, wait: pending && !num,
     label: `${title.replace('\n', '')} ${num ? num + ' ' + unit : missing}`.trim() };
@@ -272,7 +271,7 @@ function paintCell(cell, view, href, sample, quiet) {
   return 0;
 }
 // 首次还没回话，或后端正在准备时先等。回了话没有数，再写哪一项没读到。
-const down = { offline: false, hostOff: false, silent: false, paused: false };
+const down = { offline: false, hostOff: false, paused: false };
 const lastReadings = new Map();
 let lastViewer, cloudScreen;
 const beijingDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' });
@@ -328,13 +327,19 @@ function maintenanceCellView(source, facts, meta, owner, pending, now) {
 function isOldReading(source, meta, age) {
   return down.offline || ['copy', 'fallback'].includes(meta?.source) || source?.stale || source?.q === 'stale' || age >= 120000;
 }
-function latestTodayCount(id, cells, now, today) {
+const cpuSampleAt = cell => cell?.cpu_at ?? aiCellAt(cell);
+function latestTodayReading(id, cells, now, today) {
+  const computer = id === 'computer';
   let best, latest = -Infinity;
   for (const cell of cells) {
-    const at = Date.parse(aiCellAt(cell));
+    const at = Date.parse(computer ? cpuSampleAt(cell) : aiCellAt(cell));
     if (!(at > latest && at <= now) || beijingDay.format(at) !== today || ['unknown', 'warming'].includes(cell.q)) continue;
-    const n = id === 'ai' ? aiCellCount(cell) : cellFacts(id, cell).n;
-    if (!Number.isInteger(n) || n === 0 && aiCellPartial(cell)) continue;
+    if (computer) {
+      if (!Number.isFinite(cellFacts(id, cell).cpu) || ['unknown', 'warming'].includes(cell.cpu_q)) continue;
+    } else {
+      const n = id === 'ai' ? aiCellCount(cell) : cellFacts(id, cell).n;
+      if (!Number.isInteger(n) || n === 0 && aiCellPartial(cell)) continue;
+    }
     best = cell;
     latest = at;
   }
@@ -355,17 +360,15 @@ function renderScreen(data, meta, pending = false, now) {
   const quiet = screenMotionOff() || document.hidden;
   const currentTime = Date.parse(now) || Date.now();
   const today = beijingDay.format(currentTime);
-  let shownAt = -Infinity;
+  const online = data && !pending && !down.offline && !down.paused;
+  let shownAt = -Infinity, missing = false;
   const otherDay = (at) => {
     const time = Date.parse(at);
     return Number.isFinite(time) && beijingDay.format(time) !== today;
   };
   cellTargets.forEach(([id, fallback], index) => {
-    const cached = down.offline && id !== 'computer';
     let source = data?.cells?.find((item) => item.id === id);
-    if (cached) source = latestTodayCount(id, [source, lastReadings.get(id)?.source,
-      lastReadings.get(`${id}-complete`)?.source, cloudScreen?.cells?.find(item => item.id === id)], currentTime, today);
-    let at = cached || id === 'ai' ? aiCellAt(source) : source?.source_at ?? source?.at ?? meta?.at;
+    let at = id === 'ai' ? aiCellAt(source) : source?.source_at ?? source?.at ?? meta?.at;
     const waiting = source?.q === 'warming';
     // “今天”的维护数不能沿用跨日的回包或页面内副本。其余读数继续沿用各自的上一次。
     const maintenance = id === 'maintenance';
@@ -374,28 +377,44 @@ function renderScreen(data, meta, pending = false, now) {
     const read = (entry, values, info) => id === 'ai' ? aiCellView(entry, info, owner, pending, now)
       : maintenance ? maintenanceCellView(entry, values, info, owner, pending || waiting, now)
       : cellView(id, values, owner, pending || waiting, down);
-    let view = cached && !source ? cellView(id, { n: 0 }, owner, false, down) : read(source, facts, meta);
+    let view = read(source, facts, meta);
+    const gap = online && (!view.num || id === 'computer' && otherDay(cpuSampleAt(source)));
+    if (gap) missing = true;
+    const cached = id !== 'computer' && (down.offline || gap);
+    const copy = (cached || gap) && latestTodayReading(id, [source, lastReadings.get(id)?.source,
+      lastReadings.get(`${id}-complete`)?.source, cloudScreen?.cells?.find(item => item.id === id)], currentTime, today);
+    if (cached) {
+      source = copy;
+      at = aiCellAt(source);
+      view = copy ? read(copy, cellFacts(id, copy), { ...meta, source: 'copy' }) : cellView(id, { n: 0 }, owner, false, down);
+    } else if (copy) {
+      at = cpuSampleAt(copy);
+      view = cellView(id, { ...facts, cpu: cellFacts(id, copy).cpu }, owner, false, down);
+    } else if (gap) {
+      view = { ...view, num: '', unit: '', note: '', sub: '', wait: false, label: 'CPU' };
+    }
     const previous = lastReadings.get(view.incompleteZero ? `${id}-complete` : id);
     const hasUptime = Number.isFinite(facts.uptime), time = Date.parse(at);
     const priorTime = Date.parse(previous?.at);
     const samePartial = id === 'ai' && time === priorTime && source?.q === 'stale' && previous.source.q === 'partial' && facts.n === previous.facts.n;
-    const retain = !cached && !view.off && previous && ((!view.num && (previous.hasNumber || !hasUptime)) ||
+    const retain = !cached && !gap && !view.off && previous && ((!view.num && (previous.hasNumber || !hasUptime)) ||
       (id === 'ai' && !Number.isFinite(time)) || time < priorTime || samePartial);
     if (retain) {
       ({ source, at } = previous);
-      view = read(source, previous.facts, { ...meta, at, source: 'copy' });
-    } else if (!cached && !view.off && source && (view.num || hasUptime) && Number.isFinite(time)) {
+      const retained = online && id === 'computer' && !hasUptime ? { ...previous.facts, uptime: null } : previous.facts;
+      view = read(source, retained, { ...meta, at, source: 'copy' });
+    } else if (!cached && !gap && !view.off && source && (view.num || hasUptime) && Number.isFinite(time)) {
       const reading = { source, at, facts, hasNumber: !!view.num };
       lastReadings.set(id, reading);
       // 不完整的下限可以照常显示，但不能替代本页最后一次完整的 AI 读数。
       if ((id === 'ai' || maintenance) && !aiCellPartial(source)) lastReadings.set(`${id}-complete`, reading);
     }
     const age = (Date.parse(now) || Date.now()) - Date.parse(at);
-    if (id !== 'ai' && !view.off && !view.cutoff && (view.num || view.sub) && (retain || isOldReading(source, meta, age))) {
+    if (id !== 'ai' && !view.off && !view.cutoff && (view.num || view.sub) && (copy || retain || isOldReading(source, meta, age))) {
       const stamp = cutoffText(at, now, '截至');
       if (stamp) { view.cutoff = true; view.sub = [view.sub, stamp].filter(Boolean).join('\n'); view.label += `，${stamp}`; }
     }
-    if (cached && Number.isFinite(time)) shownAt = Math.max(shownAt, time);
+    if (down.offline && cached && Number.isFinite(time)) shownAt = Math.max(shownAt, time);
     let ring = -1;
     for (const panel of panels) ring = Math.max(ring, paintCell(panel.cells[index], view, fallback, sample, quiet));
     if (id === 'computer') {
@@ -404,7 +423,7 @@ function renderScreen(data, meta, pending = false, now) {
     }
     if (ring >= 0) panelState.pulse[index] = performance.now() + ring;   // 那圈光和字同时出来
   });
-  return Number.isFinite(shownAt) ? cutoffText(shownAt, now, '').trim() : '';
+  return { missing, cutoff: Number.isFinite(shownAt) ? cutoffText(shownAt, now, '').trim() : '' };
 }
 renderScreen(null, null, true);
 
@@ -895,46 +914,56 @@ function connectionTip(off, reason, at, sub, pair = '') {
   }
 }
 liveClient.src = '/live/_lib/live-client.js';
-let offlineScreen, historyChecked = -Infinity;
+let latestScreen, historyChecked = -Infinity;
 function paintOfflineScreen(state) {
-  const cutoff = renderScreen(state.data, state.meta, state.warming);
+  const { cutoff } = renderScreen(state.data, state.meta, state.warming);
   const offSince = state.link?.offSince;
   const offAt = state.hostOff && Number.isFinite(Date.parse(offSince)) ? cutoffText(offSince, null, '').trim() : '';
   const reason = offAt ? `电脑 ${offAt} 关机了` : state.hostOff ? '电脑关机了' : '连不上电脑，正在重连';
   connectionTip(true, reason, cutoff, state.hostOff ? '开机后换成最新的' : '连上就换成最新的');
 }
+function refreshScreenHistory() {
+  const checkAt = performance.now();
+  if (checkAt - historyChecked < 30000 || latestScreen.meta.withdrawn || latestScreen.meta.publicationRevoked) return;
+  historyChecked = checkAt;
+  window.Live.screenHistory().then(copy => {
+    if (historyChecked === checkAt && (copy || cloudScreen)) {
+      cloudScreen = copy;
+      paintScreen(latestScreen);
+    }
+  });
+}
+function paintScreen(state) {
+  if (state.offline) {
+    paintAfterTip = null;
+    paintOfflineScreen(state);
+    refreshScreenHistory();
+    return;
+  }
+  const paint = () => {
+    if (renderScreen(state.data, state.meta, state.warming, state.now).missing) refreshScreenHistory();
+  };
+  connectionTip(false, '', '', '', state.pairNotice);
+  // 接回时先收走断线小签，免得正式数字与旧提示同屏。
+  if (!state.pairNotice && !tip.hidden) paintAfterTip = paint;
+  else { paintAfterTip = null; paint(); }
+}
 const watchScreen = () => window.Live?.watch('screen', {}, {
   link(state) {
+    if (latestScreen?.offline !== state.offline) historyChecked = -Infinity;
+    if (state.publicPaused || state.meta.withdrawn || state.meta.publicationRevoked) {
+      cloudScreen = null;
+      historyChecked = -Infinity;
+    }
+    latestScreen = state;
     down.hostOff = state.hostOff;
-    down.silent = !!state.silent;
     down.offline = state.offline;
     down.paused = !!state.publicPaused;
+    const hover = state.offline && !state.cutoffAt ? state.reason : state.text;
     for (const panel of panels) for (const { link } of panel.cells) {
-      if (state.text) link.title = state.text; else link.removeAttribute('title');
+      if (hover) link.title = hover; else link.removeAttribute('title');
     }
-    if (state.offline) {
-      paintAfterTip = null;
-      offlineScreen = state;
-      paintOfflineScreen(state);
-      const checkAt = performance.now();
-      if (checkAt - historyChecked >= 30000) {
-        historyChecked = checkAt;
-        window.Live.screenHistory().then(copy => {
-          if (offlineScreen && historyChecked === checkAt && (copy || cloudScreen)) {
-            cloudScreen = copy;
-            paintOfflineScreen(offlineScreen);
-          }
-        });
-      }
-      return;
-    }
-    offlineScreen = cloudScreen = null;
-    historyChecked = -Infinity;
-    const paint = () => renderScreen(state.data, state.meta, state.warming, state.now);
-    connectionTip(false, '', '', '', state.pairNotice);
-    // 接回时先收走断线小签，免得正式数字与旧提示同屏。
-    if (!state.pairNotice && !tip.hidden) paintAfterTip = paint;
-    else { paintAfterTip = null; paint(); }
+    paintScreen(state);
   }
 });
 liveClient.onload = () => watchScreen();
