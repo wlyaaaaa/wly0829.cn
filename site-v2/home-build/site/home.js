@@ -325,7 +325,7 @@ function maintenanceCellView(source, facts, meta, owner, pending, now) {
   return view;
 }
 function isOldReading(source, meta, age) {
-  return down.offline || ['copy', 'fallback'].includes(meta?.source) || source?.stale || source?.q === 'stale' || age >= 120000;
+  return down.offline || meta?.visitorAt || ['copy', 'fallback'].includes(meta?.source) || source?.stale || source?.q === 'stale' || age >= 120000;
 }
 const cpuSampleAt = cell => cell?.cpu_at ?? aiCellAt(cell);
 function latestTodayReading(id, cells, now, today) {
