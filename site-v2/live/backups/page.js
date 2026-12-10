@@ -512,7 +512,7 @@
     const restored = [];
     if (groups.length) {
       const [g, r] = latest || [], said = r?.[2] && plain(r[2]);
-      const what = r ? `${esc(stamp(r[0]).trim())} · ${fromImage ? '系统盘镜像的文件恢复操作' : `${nameHtml(g, 'body')} · ${kindText(r[1])}`}` : '没有恢复过的记录';
+      const what = r ? `<b class="backup-latest__date">${esc(stamp(r[0]).trim())}</b> · ${fromImage ? '系统盘镜像的文件恢复操作' : `${nameHtml(g, 'body')} · ${kindText(r[1])}`}` : '没有恢复过的记录';
       const raw = !fromImage && r?.[2] ? `<p class="row__sub">${said ? esc(said) : U.fieldHtml(r[2], { name: '恢复说明', kind: viewer })}</p>` : '';
       restored.push({ key: 'restore-latest', cls: 'row row--flat backup-latest', html: `<span></span><div class="row__text"><p class="row__main">最近一次恢复：<span class="row__meta">${what}</span></p>${raw}</div>` });
     }

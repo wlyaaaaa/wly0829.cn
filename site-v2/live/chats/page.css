@@ -273,19 +273,23 @@ button.chat-quota__cell:is(:hover, :focus-visible, [aria-pressed="true"]) { bord
 .page--chats .lb-card--items .lb-rows > .lb-item.row--rest { grid-template-columns: 88px minmax(0, 1.14fr) minmax(0, 1.12fr) minmax(0, .72fr) 284px; align-items: center; column-gap: 20px; padding-block: 11px; }
 .page--chats .lb-card--items .lb-rows > .lb-item.row--rest > .chat-when { grid-row: 1; padding: 0; }
 .row--rest > .chat-who { grid-column: 2; grid-row: 1; min-width: 0; }
-.row--rest > .chat-span { grid-column: 3; grid-row: 1; min-width: 0; }
+.row--rest > .chat-span, .row--rest .chat-span__facts { grid-column: 3; grid-row: 1; min-width: 0; }
+/* 原始记录收起时跟在历时下面，点开时走同一行的通栏区域。 */
+.row--rest .chat-span:has(> .chat-record[open]) { display: contents; }
+.row--rest .chat-record { margin: 0; font-size: 13px; line-height: 22px; }
+.row--rest .chat-record[open] { grid-column: 2 / -1; grid-row: 3; margin-top: 8px; }
 .row--rest > .chat-folds { grid-column: 4; grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; min-width: 0; }
 .page--chats .lb-card--items .lb-rows > .lb-item.row--rest > .row__acts { grid-column: 5; }
-.page--chats .row--rest :is(.chat-who, .chat-span) > .row__sub { margin: 3px 0 0; font-size: 13.5px; line-height: 21px; }
-.page--chats .row--rest > .chat-span > p:first-child { margin: 0; }
+.page--chats .row--rest :is(.chat-who, .chat-span__facts) > .row__sub { margin: 3px 0 0; font-size: 13.5px; line-height: 21px; }
+.page--chats .row--rest .chat-span__facts > p:first-child { margin: 0; }
 .page--chats .row--rest > .chat-span .chat-green { color: #37403b; }
 .page--chats .chat-folds > :is(details, .chat-think, .helpers) { display: inline-flex; flex: 0 1 auto; max-width: 100%; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 13px; line-height: 22px; container-type: normal; }
 .page--chats .chat-folds > p { margin: 0; }
 .page--chats .chat-folds .helper--more { padding: 0; white-space: nowrap; }
-.page--chats .chat-folds :is(summary, .more) { height: 22px; margin: 0; padding: 0; translate: none; background: none; font-size: 13px; line-height: 22px; font-weight: 500; color: #128a4b; cursor: pointer; }
+.page--chats :is(.chat-folds, .chat-record) :is(summary, .more) { height: 22px; margin: 0; padding: 0; translate: none; background: none; font-size: 13px; line-height: 22px; font-weight: 500; color: #128a4b; cursor: pointer; }
 .page--chats .chat-folds .chat-think__toggle { gap: 4px; }
 .page--chats .chat-folds .chat-think__toggle { gap: 4px; }
-.page--chats .chat-folds :is(summary, .more):hover { background: none; color: #00813f; text-decoration: underline; text-underline-offset: 3px; }
+.page--chats :is(.chat-folds, .chat-record) :is(summary, .more):hover { background: none; color: #00813f; text-decoration: underline; text-underline-offset: 3px; }
 .page--chats .row--rest:has(> .chat-folds :is(details[open], [aria-expanded="true"], .helpers > li:not(.helper--more))) > .chat-folds { grid-column: 2 / -1; grid-row: 2; margin-top: 8px; }
 .page--chats .chat-folds > :is(details[open], .helpers:has(> li:not(.helper--more))) { display: block; flex: 0 0 100%; order: 1; }
 .page--chats .chat-folds > .chat-think:has(> [aria-expanded="true"]) { display: flex; flex: 0 0 100%; order: 1; }
@@ -309,8 +313,10 @@ button.chat-quota__cell:is(:hover, :focus-visible, [aria-pressed="true"]) { bord
   .page--chats .row--rest .chat-model + .chat-who__mark { margin-top: 3px; }
   .page--chats .lb-card--items .lb-rows > .lb-item.row--rest { grid-template-columns: 88px minmax(0, 1fr) auto; column-gap: 14px; }
   .page--chats .lb-card--items .lb-rows > .lb-item.row--rest > .row__acts { grid-column: 3; align-self: start; }
-  .row--rest > .chat-span { grid-column: 2 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 3px; }
-  .page--chats .row--rest > .chat-span > p { margin: 0; }
+  .row--rest > .chat-span, .row--rest .chat-span__facts { grid-column: 2 / -1; grid-row: 2; }
+  .row--rest .chat-span__facts { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 3px; }
+  .page--chats .row--rest .chat-span__facts > p { margin: 0; }
+  .row--rest .chat-record[open] { grid-row: 4; }
   .page--chats .row--rest > .chat-folds, .page--chats .row--rest:has(> .chat-folds :is(details[open], [aria-expanded="true"], .helpers > li:not(.helper--more))) > .chat-folds { grid-column: 2 / -1; grid-row: 3; margin-top: 4px; }
 }
 @media (max-width: 1080px) {

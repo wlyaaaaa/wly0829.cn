@@ -582,6 +582,10 @@
   const readRank = (k, limit) => window.Live.get('computer/processes', { group: k, limit: String(limit) });
   const rankRows = d => d.items.map(a => ({ ...a, at: d.source_at }));
   const appMore = Object.fromEntries(APPS.map(([k]) => [k, { at: null, rows: null, prev: null, next: null, total: null, shown: APP_FIRST, busy: false, failed: null, gen: 0 }]));
+  const appRanks = Object.values(appMore);
+  let appsShown = APP_FIRST;
+  const appsRetry = () => appRanks.some(m => m.at && m.failed && m.shown > APP_FIRST);
+  const appsWaiting = () => appRanks.some(m => m.at && !m.failed && (m.rows ? m.next && m.rows.length < m.shown : m.shown > APP_FIRST));
   let appRedraw = null;
   const appScope = () => `${netViewer}:${addressKind}:${!!savedComputerAt}`;
   function appSample(k, at) {
@@ -635,8 +639,8 @@
   // 续读的行照前 3 个的写法：访客看不到的名字照样写“仅本人可见”，程序名换成易认的名字
   function sampleRows(k, overviewAt) {
     const m = appMore[k], { rows, q } = m.prev || m, at = rows?.[0]?.at;
-    if (!rows || m.scope !== appScope() || !(m.shown > APP_FIRST || Date.parse(at) > Date.parse(overviewAt))) return null;
-    return { rows: formatRank(k, rows, m.shown, netViewer), at, q };
+    if (!rows || m.scope !== appScope() || !(appsShown > APP_FIRST || Date.parse(at) > Date.parse(overviewAt))) return null;
+    return { rows: formatRank(k, rows, appsShown, netViewer), at, q };
   }
   function formatRank(k, rows, shown, kind) {
     return rows.slice(0, shown).map((a, i) => {
@@ -645,13 +649,11 @@
       return { key: `${k}-s${i}`, name, value: hidden ? null : a.value, unit: hidden ? null : a.unit, at: hidden ? null : a.at, sub: '' };
     });
   }
-  function appMoreButton(k) {
-    const m = appMore[k], total = m.rows ? m.total : null, left = total == null ? 0 : total - m.shown;
-    const retry = m.failed === 'page' || m.failed === 'first' && m.shown > APP_FIRST;
-    const waiting = !m.failed && (m.rows ? m.rows.length < Math.min(total, m.shown) : !!m.at && m.shown > APP_FIRST);
-    const hidden = !(retry || left > 0 || waiting);
-    const text = retry ? '再取下一批 <span class="more__chev">›</span>' : waiting ? U.busyHtml()
-      : left > APP_STEP ? `再看 ${APP_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : `再看剩下 ${left} 个 <span class="more__chev">›</span>`;
+  function appMoreButton(waiting, retry) {
+    const left = Math.max(0, ...appRanks.map(m => (m.total ?? m.prev?.rows.length ?? 0) - appsShown));
+    const hidden = !(left || retry || waiting);
+    const text = waiting ? U.busyHtml() : retry ? '再取下一批 <span class="more__chev">›</span>'
+      : `再看 ${APP_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>`;
     return { hidden, waiting, text };
   }
   function programRows(k) {
@@ -681,28 +683,43 @@
     };
   }
   function appsChapter(el) {
-    el.innerHTML = `<div class="grp-trio">${APPS.map(([k, name]) => `<div><span class="grp-trio__k">${name} <small data-sample="${k}"></small></span><div data-x="${k}"></div><button class="more" type="button" data-app-more="${k}" style="margin-top:8px" hidden></button></div>`).join('')}</div>
-      <p style="margin:14px 0 0"><a class="more more--link" href="${esc(route('/live/apps/'))}">谁在占 <span class="more__chev">›</span></a></p>`;
+    el.innerHTML = `<div class="grp-trio apps-ranks">${APPS.map(([k, name]) => `<div><span class="grp-trio__k">${name} <small data-sample="${k}"></small></span><div data-x="${k}"></div><small data-app-short="${k}" hidden></small></div>`).join('')}</div>
+      <div class="apps-rank-actions"><div><button class="more" type="button" data-app-more hidden></button></div>
+      <p style="margin:8px 0 0"><a class="more more--link" href="${esc(route('/live/apps/'))}">谁在占 <span class="more__chev">›</span></a></p></div>`;
     const end = document.createElement('p'); end.className = 'computer-chart-end'; el.prepend(end);
+    const more = el.querySelector('[data-app-more]');
     const ranks = Object.fromEntries(APPS.map(([k]) => [k, V.rank(el.querySelector(`[data-x="${k}"]`), { show: Infinity, mark: true, missing: () => appGap(k), keepNameOnlyRows: true })]));
     el.addEventListener('click', e => {
       const btn = e.target.closest('[data-app-more]');
       if (!btn || btn.disabled) return;
-      const m = appMore[btn.dataset.appMore];
+      const retry = appsRetry();
       // 第一次往下展开前记下卡片这时的高度：画照这个高度留在顶上，不跟着卡片拉长放大（L1）
       const card = el.closest('.grp');
       if (card && !card.classList.contains('grp--long')) { card.style.setProperty('--pic-h', `${card.offsetHeight}px`); card.classList.add('grp--long'); }
-      if (m.failed) m.failed = null; else m.shown += APP_STEP;
-      draw(); appFill(btn.dataset.appMore);
+      for (const m of appRanks) { m.failed = null; if (!retry) m.shown += APP_STEP; }
+      draw();
+      for (const [k] of APPS) appFill(k);
     });
     const paintedRanks = new Map();
     const draw = () => {
-      const entries = APPS.map(([k]) => [k, programRows(k)]), empty = !entries.some(([, rows]) => rows.length);
-      el.querySelector('.grp-trio').hidden = empty; end.hidden = !empty || !computer; U.html(end, esc(unread()));
-      if (!empty) for (const [k, preview] of entries) {
-        const overviewAt = appBlock()?.rankings?.[k]?.at || preview[0]?.at || null;
-        if (!offline()) appSample(k, overviewAt);
-        const sampled = sampleRows(k, overviewAt), rows = sampled?.rows || preview;
+      const entries = APPS.map(([k]) => {
+        const rows = programRows(k);
+        return [k, rows, appBlock()?.rankings?.[k]?.at || rows[0]?.at || null];
+      });
+      const empty = !entries.some(([, rows]) => rows.length), trio = el.querySelector('.apps-ranks');
+      trio.hidden = empty; end.hidden = !empty || !computer; U.html(end, esc(unread()));
+      if (empty) { more.hidden = true; return; }
+      if (!offline()) for (const [k, , at] of entries) appSample(k, at);
+      const waiting = appsWaiting(), retry = appsRetry();
+      // 三列都收到这一批（或已读到底）再一起展开。失败时还留在上一批的行数。
+      if (!waiting && !retry) appsShown = appRanks[0].shown;
+      const columns = entries.map(([k, preview, at]) => {
+        const sampled = sampleRows(k, at);
+        return [k, sampled?.rows || preview, sampled];
+      });
+      const count = Math.max(1, ...columns.map(([, rows]) => rows.length));
+      trio.style.setProperty('--app-rank-rows', count);
+      for (const [k, rows, sampled] of columns) {
         const at = rows[0]?.at;
         const shared = sampled ? sampleNote(sampled.at, sampled)
           : rows.length > 1 && at && rows.every(row => Date.parse(row.at) === Date.parse(at)) ? sampleNote(at) : '';
@@ -714,9 +731,14 @@
           paintedRanks.set(k, key);
           ranks[k].set(shown);
         }
-        const btn = el.querySelector(`[data-app-more="${k}"]`), state = appMoreButton(k);
-        btn.hidden = state.hidden || offline(); btn.disabled = state.waiting; if (state.waiting) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy'); U.html(btn, state.text);
+        const short = el.querySelector(`[data-app-short="${k}"]`), m = appMore[k];
+        short.hidden = !sampled || m.prev != null || m.total !== rows.length || rows.length >= count;
+        if (!short.hidden) short.textContent = `这一列只有 ${m.total} 个`;
       }
+      const state = appMoreButton(waiting, retry);
+      more.hidden = state.hidden || offline(); more.disabled = state.waiting;
+      if (state.waiting) more.setAttribute('aria-busy', 'true'); else more.removeAttribute('aria-busy');
+      U.html(more, state.text);
     };
     appRedraw = draw;
     draw();
