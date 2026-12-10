@@ -303,11 +303,11 @@
     '  if(uOn.y<.5) o=vec4(col*mB,mB);\n' +
     '}\n';
 
-  function compile(gl, type, src) {
+  function compile(gl, type, src, pending) {
     var s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    if (!pending && !gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
       var log = gl.getShaderInfoLog(s);
       gl.deleteShader(s);
       throw new Error('shader: ' + log);
@@ -315,13 +315,17 @@
     return s;
   }
 
-  function program(gl, fragSrc) {
+  function program(gl, fragSrc, pending) {
     var p = gl.createProgram();
-    var vs = compile(gl, gl.VERTEX_SHADER, VERT), fs = compile(gl, gl.FRAGMENT_SHADER, fragSrc);
+    var vs = compile(gl, gl.VERTEX_SHADER, VERT, pending), fs = compile(gl, gl.FRAGMENT_SHADER, fragSrc, pending);
     gl.attachShader(p, vs); gl.attachShader(p, fs);
     gl.bindAttribLocation(p, 0, 'aPos');
     gl.linkProgram(p);
     gl.deleteShader(vs); gl.deleteShader(fs);
+    return pending ? p : linked(gl, p);
+  }
+
+  function linked(gl, p) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
     return p;
   }
@@ -383,7 +387,7 @@
       return tx;
     }
 
-    this.init = function () {
+    this.init = function (waitForShaders) {
       gl = canvas.getContext('webgl2', {
         alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false,
         preserveDrawingBuffer: env.fixed
@@ -410,40 +414,56 @@
       var tPol = tex(3, pw, ph, null, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
       var tProf = tex(4, 256, 1, null, gl.LINEAR, gl.REPEAT);
       var tProfA = tex(5, 256, 1, null, gl.LINEAR, gl.REPEAT);
-      var fb = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-      function pass(frag, target, w, h, srcUnit) {
-        var p = program(gl, frag);
-        setGeo(p);
-        if (srcUnit != null) gl.uniform1i(gl.getUniformLocation(p, 'uSrc'), srcUnit);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
-        gl.viewport(0, 0, w, h);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        gl.deleteProgram(p);
-      }
-      if (self.spins) {
-        pass(FRAG_POLAR, tA, NA, NR, null);
-        pass(FRAG_FILL, tB, NA, NR, 1);
-        pass(FRAG_BASE, tPol, NA, NR, 2);
-      }
-      pass(FRAG_PROF, tProfA, 256, 1, null);
-      pass(FRAG_PFILL, tProf, 256, 1, 5);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.deleteFramebuffer(fb);
-      gl.activeTexture(gl.TEXTURE0 + 3);
-      gl.bindTexture(gl.TEXTURE_2D, tPol);
-      gl.generateMipmap(gl.TEXTURE_2D);
+      const extension = waitForShaders && gl.getExtension('KHR_parallel_shader_compile');
+      if (!extension) return drawPasses();
 
-      prog = program(gl, FRAG_MAIN);
-      setGeo(prog);
-      gl.uniform1i(gl.getUniformLocation(prog, 'uPol'), 3);
-      gl.uniform1i(gl.getUniformLocation(prog, 'uProf'), 4);
-      gl.uniform4f(gl.getUniformLocation(prog, 'uRect'), R.x0, R.y0, R.w, R.h);
-      gl.uniform1f(gl.getUniformLocation(prog, 'uDebug'), env.debug ? 1 : 0);
-      gl.uniform1f(gl.getUniformLocation(prog, 'uBand'), band ? 1 : 0);
-      ['uPh', 'uHalf', 'uLod', 'uGain', 'uGph', 'uWake', 'uSpill', 'uOn'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      self.ready = true;
+      // 首次挂载先提交，再分帧等编译完成。
+      const fragments = self.spins ? [FRAG_POLAR, FRAG_FILL, FRAG_BASE] : [];
+      fragments.push(FRAG_PROF, FRAG_PFILL, FRAG_MAIN);
+      const programs = new Map(fragments.map(frag => [frag, program(gl, frag, true)]));
+      return waitForShaders(gl, extension, [...programs.values()]).then(() => {
+        if (!gl) return;
+        programs.forEach(p => linked(gl, p));
+        drawPasses(programs);
+      });
+
+      function drawPasses(programs) {
+        const programFor = frag => programs ? programs.get(frag) : program(gl, frag);
+        var fb = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        function pass(frag, target, w, h, srcUnit) {
+          var p = programFor(frag);
+          setGeo(p);
+          if (srcUnit != null) gl.uniform1i(gl.getUniformLocation(p, 'uSrc'), srcUnit);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
+          gl.viewport(0, 0, w, h);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          gl.deleteProgram(p);
+        }
+        if (self.spins) {
+          pass(FRAG_POLAR, tA, NA, NR, null);
+          pass(FRAG_FILL, tB, NA, NR, 1);
+          pass(FRAG_BASE, tPol, NA, NR, 2);
+        }
+        pass(FRAG_PROF, tProfA, 256, 1, null);
+        pass(FRAG_PFILL, tProf, 256, 1, 5);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.deleteFramebuffer(fb);
+        gl.activeTexture(gl.TEXTURE0 + 3);
+        gl.bindTexture(gl.TEXTURE_2D, tPol);
+        gl.generateMipmap(gl.TEXTURE_2D);
+
+        prog = programFor(FRAG_MAIN);
+        setGeo(prog);
+        gl.uniform1i(gl.getUniformLocation(prog, 'uPol'), 3);
+        gl.uniform1i(gl.getUniformLocation(prog, 'uProf'), 4);
+        gl.uniform4f(gl.getUniformLocation(prog, 'uRect'), R.x0, R.y0, R.w, R.h);
+        gl.uniform1f(gl.getUniformLocation(prog, 'uDebug'), env.debug ? 1 : 0);
+        gl.uniform1f(gl.getUniformLocation(prog, 'uBand'), band ? 1 : 0);
+        ['uPh', 'uHalf', 'uLod', 'uGain', 'uGph', 'uWake', 'uSpill', 'uOn'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        self.ready = true;
+      }
     };
 
     // half：拖影半宽（圈）；gturns：彩光走了几圈；wake：彩光醒了几成
@@ -651,7 +671,9 @@
           if (opts.on && opts.on[i] === false) f.on = false;
           container.appendChild(f.canvas);
           fans.push(f);
-          f.init();
+          const pending = f.init(!fixed && opts.waitForShaders);
+          if (pending) await pending;
+          if (destroyed) return;
           f.canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); f.lost(); }, false);
           f.canvas.addEventListener('webglcontextrestored', function () { try { f.init(); draw(); } catch (err) { fail(err); } }, false);
         }
