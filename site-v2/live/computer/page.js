@@ -816,6 +816,83 @@
     const detail = route('/live/task/?id=task-da408b6346691a43dbb3d55c');
     return `代理守护　<span class="exit-guard__mode" data-tone="${tone}">${label}</span>${stamp ? ` · ${esc(stamp)}` : ''} <a class="exit-guard__detail more__chev" href="${esc(detail)}" aria-label="查看代理守护详情">›</a>`;
   }
+  const guardStages = {
+    state_write: '写状态', process_snapshot: '读进程清单', wsl_list: '读 WSL 系统列表',
+    process_reclaim: '回收进程内存', wsl_cache: '回收 WSL 缓存', ubuntu_cache: '回收 Ubuntu 缓存',
+    ocr_reclaim: '回收本地 OCR 占用', growth: '处置内存异常增长', growth_completion: '完成内存增长处置',
+  };
+  const guardReasons = {
+    growth: '发现内存用量异常增长', early: '可用内存降到开始回收的门槛',
+    severe: '内存压力达到严重档', emergency: '内存压力达到急救档', manual: '收到手动回收请求',
+  };
+  const guardResults = {
+    released: '完成内存回收', failed: '回收未完成', action_failed: '回收未完成',
+    skipped: '跳过回收', rejected: '对象未通过核对', no_action: '没有执行回收',
+    pending: '动作还没完成', queued: '排队等候', deferred: '等下轮处理', timeout: '处理超时',
+    blocked: '动作受阻', suspended: '已暂停进程', resumed: '已恢复进程',
+  };
+  const guardStage = stage => Object.hasOwn(guardStages, stage) ? guardStages[stage] : '';
+  const guardResult = status => Object.hasOwn(guardResults, status) ? guardResults[status] : '';
+  const guardCountLabels = {
+    ended: n => `结束 ${n} 个进程`, suspended: n => `暂停 ${n} 个进程`, resumed: n => `恢复 ${n} 个进程`,
+    protected: n => `保留 ${n} 个受保护的进程`, failed: n => `${n} 项失败`,
+    skipped: n => `跳过 ${n} 项`, pending: n => `${n} 项待处理`,
+  };
+  function guardAction(action) {
+    const stage = guardStage(action.stage) || '回收动作';
+    const counts = Object.keys(guardCountLabels).filter(k => Number.isInteger(action.counts?.[k]) && action.counts[k] > 0)
+      .map(k => guardCountLabels[k](action.counts[k]));
+    const delta = action.available_delta_bytes;
+    const memory = !Number.isFinite(delta) ? '' : delta === 0 ? '整机可用内存没有变化'
+      : `整机可用内存${delta > 0 ? '多了' : '少了'} ${U.gb.scaled(Math.abs(delta))}`;
+    return { stage, work: [stage, counts.join('，')].filter(Boolean).join('，'), status: guardResult(action.status), memory };
+  }
+  function memoryGuardDetail(card, details, guard, eventTime) {
+    if (!details) {
+      details = document.createElement('details');
+      details.id = 'memory-guard-detail';
+      details.className = 'memory-guard-detail';
+      details.innerHTML = '<summary class="more">详情</summary><div data-guard-latest></div>' +
+        '<details id="memory-guard-history"><summary class="more">查看留存记录</summary><div data-guard-history></div></details>';
+      // 详情里的阅读操作与整张内存卡的展开按钮独立。
+      details.addEventListener('click', e => e.stopPropagation());
+      card.querySelector('.grp__head').append(details);
+    }
+    details.hidden = false;
+    const stamp = value => Number.isFinite(Date.parse(value)) ? eventTime(value) : '';
+    const reply = text => `<p class="row__sub">${U.nowrap(text)}</p>`;
+    const latest = guard.last_trigger;
+    let headline;
+    if (latest) {
+      const actions = (latest.actions ?? []).map(guardAction);
+      const reason = Object.hasOwn(guardReasons, latest.reason) ? guardReasons[latest.reason] : '没有记下这次触发的原因';
+      const work = actions.map(a => a.work).join('；') || (latest.status === 'no_action' ? '没有执行回收' : '没有记下这次的动作');
+      const status = guardResult(latest.status);
+      const result = [status, ...actions.map(a => {
+        const text = [a.status === status ? '' : a.status, a.memory].filter(Boolean).join('，');
+        return text && actions.length > 1 ? `${a.stage}，${text}` : text;
+      })].filter(Boolean).join('；') || '没有记下这次的结果';
+      const at = stamp(latest.at);
+      headline = `<p class="row__sub"><b>最近一次触发</b>${at ? '　' + esc(at) : ''}</p>` +
+        reply(`为什么触发 · ${reason}`) + reply(`做了什么 · ${work}`) + reply(`结果 · ${result}`);
+    } else {
+      const noTrigger = latest === null && guard.last_trigger_at === null && guard.state !== 'unknown';
+      headline = reply(noTrigger ? '还没有触发记录' : '这一轮没收到最近一次触发的详情');
+    }
+    U.html(details.querySelector('[data-guard-latest]'), headline, false);
+    const history = guard.history;
+    let entries = reply('这一轮没收到留存记录');
+    if (Array.isArray(history?.actions)) {
+      const rows = history.actions.map(action => {
+        const a = guardAction(action);
+        return `<li>${U.dottedParts([stamp(action.at), a.work, a.status, a.memory].map(U.nowrap))}</li>`;
+      });
+      entries = rows.length ? `<ul class="row__sub memory-guard-history">${rows.join('')}</ul>`
+        : reply(history.incomplete === false ? '没有历史动作记录' : '留存范围内没有历史动作记录');
+      if (history.incomplete === true) entries = reply('这里只列保留下来的动作，更早或缺失的记录看不到。') + entries;
+    }
+    U.html(details.querySelector('[data-guard-history]'), entries, false);
+  }
   function renderMemoryGuard(card) {
     let row = card.querySelector('.memory-guard');
     if (!row) {
@@ -825,9 +902,11 @@
     }
     row.hidden = !computer && !stateDone;
     const guard = computer?.memory?.guard;
+    const details = card.querySelector('#memory-guard-detail');
     const watching = guard?.state === 'watching';
     row.toggleAttribute('data-watching', watching);
     if (!guard) {
+      if (details) details.hidden = true;
       U.html(row, `内存守护：${esc(unread())}`, false);
       return;
     }
@@ -853,30 +932,21 @@
     const at = guard.last_trigger_at;
     const stamp = typeof at === 'string' ? Date.parse(at) : NaN;
     const eventTime = (value, ms = Date.parse(value)) => (beijingDay(ms / 1000) !== beijingDay(now / 1000) ? U.date(value) + ' ' : '') + U.time(value);
-    let last = Number.isFinite(stamp) ? `上次触发 ${eventTime(at, stamp)}` : at === null && known ? '还没触发过' : '';
-    const stages = {
-      state_write: '写状态', process_snapshot: '读进程清单', wsl_list: '读 WSL 系统列表',
-      process_reclaim: '回收进程内存', wsl_cache: '回收 WSL 缓存', ubuntu_cache: '回收 Ubuntu 缓存',
-      ocr_reclaim: '回收本地 OCR 占用',
-    };
-    const stageName = stage => Object.hasOwn(stages, stage) ? stages[stage] : '';
+    const last = Number.isFinite(stamp) ? `上次触发 ${eventTime(at, stamp)}` : at === null && known ? '还没触发过' : '';
+
     const segments = [];
     const success = guard.last_success;
     const succeededAt = Date.parse(success?.at);
     if (Number.isFinite(succeededAt)) {
-      const stage = stageName(success.stage), delta = success.available_delta_bytes;
+      const stage = guardStage(success.stage), delta = success.available_delta_bytes;
       const effect = !Number.isFinite(delta) ? '' : delta > 0
         ? `，可用内存多出 ${gb(delta)} GB` : '，可用内存没多出来';
-      if (Math.floor(stamp / 60000) === Math.floor(succeededAt / 60000)) {
-        last += `，${stage || '回收'}成功${effect}`;
-      } else {
-        segments.push(` <span>· ${esc(`最近成功 ${eventTime(success.at, succeededAt)}${stage ? ' ' + stage : ''}${effect}`)}</span>`);
-      }
+      segments.push(` <span>· ${esc(`最近一次成功 ${eventTime(success.at, succeededAt)}${stage ? ' ' + stage : ''}${effect}`)}</span>`);
     }
     let recovered = '';
     const failureSize = 'font-size:clamp(12px,1.4vw,1em)';
     for (const failure of guard.failures ?? []) {
-      const stage = stageName(failure.stage);
+      const stage = guardStage(failure.stage);
       const reason = stage && failure.reason.includes('超时') ? failure.reason : `${stage}失败：${failure.reason}`;
       const text = `${eventTime(failure.at)} ${reason}`;
       if (failure.later_success_at) {
@@ -887,6 +957,7 @@
       }
     }
     U.html(row, `<span>内存守护　<span class="memory-guard__status">${status}</span>${cutoff}</span>${limits}${last ? ` <span>· ${last}</span>` : ''}${segments.join('')}${recovered}`, false);
+    memoryGuardDetail(card, details, guard, eventTime);
   }
   function exitField(value, name) {
     const html = U.fieldHtml(value, { name });

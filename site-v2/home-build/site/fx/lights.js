@@ -695,6 +695,7 @@
     canvas.style.cssText = 'position:absolute;pointer-events:none;display:block;' +
       'left:' + (bounds.x0 / BW * 100) + '%;top:' + (bounds.y0 / BH * 100) + '%;' +
       'width:' + ((bounds.x1 - bounds.x0) / BW * 100) + '%;height:' + ((bounds.y1 - bounds.y0) / BH * 100) + '%;';
+    let shaderCompletion;
     function initContext() {
       gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false,
         depth: false, stencil: false, preserveDrawingBuffer: fixed });
@@ -705,6 +706,7 @@
       gl.disable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
       copyProgram = program(gl, '#version 300 es\nprecision highp float; uniform sampler2D uImg; in vec2 vUv; out vec4 o; void main(){o=texture(uImg,vec2(vUv.x,1.-vUv.y));}');
       gl.useProgram(copyProgram); gl.uniform1i(gl.getUniformLocation(copyProgram, 'uImg'), 0);
+      shaderCompletion = opts.waitForShaders && gl.getExtension('KHR_parallel_shader_compile');
     }
     function onLost(e) { e.preventDefault(); stop(); patches.forEach(function (P) { P.ok = false; }); canvas.style.visibility = 'hidden'; sync(); }
     function onRestored() {
@@ -899,18 +901,25 @@
       try { initContext(); } catch (err) { fail(err); return; }
       canvas.addEventListener('webglcontextlost', onLost, false);
       canvas.addEventListener('webglcontextrestored', onRestored, false);
-      var ext = opts.waitForShaders && gl.getExtension('KHR_parallel_shader_compile');
-      for (const def of DEFS) {
-        if (opts.nextFrame) await opts.nextFrame();
+      for (const [index, def] of DEFS.entries()) {
+        if (opts.nextFrame) {
+          if (shaderCompletion && index && !document.hidden) await new Promise(resolve => setTimeout(resolve, 0));
+          else await opts.nextFrame();
+        }
         if (destroyed) return;
         var P = makePatch(def);
-        try {
-          const pending = ext && program(gl, def.frag, true);
-          if (pending) await opts.waitForShaders(gl, ext, [pending]);
-          if (destroyed) return;
-          P.init(pending);
-        } catch (err) { P.ok = false; fail(new Error(def.key + ': ' + err.message)); }   // 这一样退回原画，别的照常
+        // 恢复时也重建正在准备的这一片，旧程序随上下文一起失效。
         patches.push(P);
+        if (gl.isContextLost()) continue;
+        try {
+          const pending = shaderCompletion && program(gl, def.frag, true);
+          if (pending) await opts.waitForShaders(gl, shaderCompletion, [pending], () => destroyed || P.ok);
+          if (destroyed) return;
+          if (!P.ok && !gl.isContextLost()) P.init(pending);
+        } catch (err) {
+          if (destroyed) return;
+          if (!P.ok && !gl.isContextLost()) fail(new Error(def.key + ': ' + err.message));
+        }
       }
       ready = true;
       if (fixed) seek(+opts.time);
