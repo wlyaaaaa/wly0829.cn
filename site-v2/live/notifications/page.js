@@ -90,13 +90,13 @@
   const channelName=c=>['mail','email'].includes(c)?'邮件':c==='phone'?'手机':typeof c==='string'?c:'';
   const emailDecisions=new Map([
     ['phone_confirmed_no_mail','不用补（手机已送到）'],
-    ['report_already_read','不用补（汇报页已看过）'],
-    ['report_replaced','不用补（汇报页内容已换成新版）'],
-    ['report_no_mail_scheduled','这次没安排补信'],
+    ['report_already_read','不用补（汇报页已经看过）'],
+    ['report_replaced','不用补（汇报页后来又更新了）'],
+    ['report_no_mail_scheduled','这次没安排补'],
     ['queued','还在等着补'],['retry_queued','还在等着补'],['sending','正在补'],
-    ['no_send_receipt','原定补信，没记下发没发'],
+    ['no_send_receipt','到点该补，没记下发没发出去'],
   ]);
-  const channelGaps=new Map([['no_mail_receipt','没收到邮件回执'],['no_phone_receipt','没收到手机回执']]);
+  const channelGaps=new Map([['no_mail_receipt','这一轮没记下补没补'],['no_phone_receipt','没记下到没到']]);
   function others(r){
     const name=isMail(r)?'手机':'邮件',list=Array.isArray(r.reminders)&&r.reminders.length?r.reminders:[{}];
     return list.map(x=>{
@@ -105,7 +105,7 @@
       const pending=decision&&(k==='not_started'||!hasStatus);
       const retrying=decision&&k==='failed'&&['retry_queued','sending'].includes(reason);
       const attempted=name==='邮件'&&['unknown','unconfirmed'].includes(o?.status)&&(o.started_at||o.error_code==='effect_unknown');
-      const state=pending?decision:retrying?`${stateWords[k]}，${decision}`:attempted?'补了，没收到回执'
+      const state=pending?decision:retrying?(reason==='sending'?'补过一次没送到，正在再补':'补过一次没送到，等着再补'):attempted?'补了，没收到回执'
         :hasStatus?stateWords[k]:channelGaps.get(x?.other_channel_gap)||'这一轮没记下补没补';
       return {title:x?.title,tag:reminderTag(x),name:channelName(o?.channel)||name,state,at:hasStatus&&!pending&&Number.isFinite(parse(o.at))?o.at:null,code:hasStatus&&k!=='sent'?o.error_code:null};
     });
