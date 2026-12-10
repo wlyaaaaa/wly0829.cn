@@ -318,8 +318,9 @@
 .apps-ranks > div, .apps-ranks :is([data-x], .vz-rank__list) { display: grid; grid-template-rows: subgrid; }
 .apps-ranks > div, .apps-ranks .vz-rank__list { grid-row: 1 / -1; }
 .apps-ranks [data-x] { grid-row: 2 / -2; }
-.apps-ranks :is([data-app-more], [data-app-short]) { grid-row: -2; justify-self: start; align-self: start; }
-.apps-ranks [data-app-short] { margin-top: 8px; color: var(--muted); font-size: 13px; }
+.apps-ranks [data-app-short] { grid-row: -2; justify-self: start; align-self: start; margin-top: 8px; color: var(--muted); font-size: 13px; }
+.apps-rank-actions { text-align: center; margin-top: 14px; }
+.apps-rank-actions .more { margin-inline: 0; translate: none; }
 @container apps-ranks (max-width: 820px) {
   .page--computer .grp[data-key="apps"] .vz-rank.has-mark .vz-rank__row { grid-template-columns: 30px minmax(0, 1fr); gap: 2px 8px; padding-right: 8px; }
   .page--computer .grp[data-key="apps"] .vz-rank__row > .vz-mark { grid-row: 1 / span 2; }

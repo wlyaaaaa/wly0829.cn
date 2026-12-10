@@ -649,11 +649,11 @@
       return { key: `${k}-s${i}`, name, value: hidden ? null : a.value, unit: hidden ? null : a.unit, at: hidden ? null : a.at, sub: '' };
     });
   }
-  function appMoreButton(k, waiting, retry) {
-    const m = appMore[k], left = (m.total ?? m.prev?.rows.length ?? 0) - appsShown;
-    const hidden = !(left > 0 || m.at && (retry || waiting) && (m.failed || m.rows == null));
+  function appMoreButton(waiting, retry) {
+    const left = Math.max(0, ...appRanks.map(m => (m.total ?? m.prev?.rows.length ?? 0) - appsShown));
+    const hidden = !(left || retry || waiting);
     const text = waiting ? U.busyHtml() : retry ? '再取下一批 <span class="more__chev">›</span>'
-      : left > APP_STEP ? `再看 ${APP_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : `再看剩下 ${left} 个 <span class="more__chev">›</span>`;
+      : `再看 ${APP_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>`;
     return { hidden, waiting, text };
   }
   function programRows(k) {
@@ -683,9 +683,11 @@
     };
   }
   function appsChapter(el) {
-    el.innerHTML = `<div class="grp-trio apps-ranks">${APPS.map(([k, name]) => `<div><span class="grp-trio__k">${name} <small data-sample="${k}"></small></span><div data-x="${k}"></div><button class="more" type="button" data-app-more="${k}" style="margin-top:8px" hidden></button><small data-app-short="${k}" hidden></small></div>`).join('')}</div>
-      <p style="margin:14px 0 0"><a class="more more--link" href="${esc(route('/live/apps/'))}">谁在占 <span class="more__chev">›</span></a></p>`;
+    el.innerHTML = `<div class="grp-trio apps-ranks">${APPS.map(([k, name]) => `<div><span class="grp-trio__k">${name} <small data-sample="${k}"></small></span><div data-x="${k}"></div><small data-app-short="${k}" hidden></small></div>`).join('')}</div>
+      <div class="apps-rank-actions"><div><button class="more" type="button" data-app-more hidden></button></div>
+      <p style="margin:8px 0 0"><a class="more more--link" href="${esc(route('/live/apps/'))}">谁在占 <span class="more__chev">›</span></a></p></div>`;
     const end = document.createElement('p'); end.className = 'computer-chart-end'; el.prepend(end);
+    const more = el.querySelector('[data-app-more]');
     const ranks = Object.fromEntries(APPS.map(([k]) => [k, V.rank(el.querySelector(`[data-x="${k}"]`), { show: Infinity, mark: true, missing: () => appGap(k), keepNameOnlyRows: true })]));
     el.addEventListener('click', e => {
       const btn = e.target.closest('[data-app-more]');
@@ -706,7 +708,7 @@
       });
       const empty = !entries.some(([, rows]) => rows.length), trio = el.querySelector('.apps-ranks');
       trio.hidden = empty; end.hidden = !empty || !computer; U.html(end, esc(unread()));
-      if (empty) return;
+      if (empty) { more.hidden = true; return; }
       if (!offline()) for (const [k, , at] of entries) appSample(k, at);
       const waiting = appsWaiting(), retry = appsRetry();
       // 三列都收到这一批（或已读到底）再一起展开。失败时还留在上一批的行数。
@@ -729,12 +731,14 @@
           paintedRanks.set(k, key);
           ranks[k].set(shown);
         }
-        const btn = el.querySelector(`[data-app-more="${k}"]`), state = appMoreButton(k, waiting, retry);
-        btn.hidden = state.hidden || offline(); btn.disabled = state.waiting; if (state.waiting) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy'); U.html(btn, state.text);
         const short = el.querySelector(`[data-app-short="${k}"]`), m = appMore[k];
-        short.hidden = !btn.hidden || !sampled || m.prev != null || m.total !== rows.length || rows.length >= count;
+        short.hidden = !sampled || m.prev != null || m.total !== rows.length || rows.length >= count;
         if (!short.hidden) short.textContent = `这一列只有 ${m.total} 个`;
       }
+      const state = appMoreButton(waiting, retry);
+      more.hidden = state.hidden || offline(); more.disabled = state.waiting;
+      if (state.waiting) more.setAttribute('aria-busy', 'true'); else more.removeAttribute('aria-busy');
+      U.html(more, state.text);
     };
     appRedraw = draw;
     draw();
