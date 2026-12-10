@@ -94,9 +94,12 @@
     const longest = spans.reduce((best, span) => span[1] - span[0] > best[1] - best[0] ? span : best);
     const gap = longest[1] - longest[0], duration = value => hours(value).replace(/ 分$/, ' 分钟');
     const start = iso(longest[0]), end = iso(longest[1]);
-    const range = gap >= 600 ? `，这段是 ${cutoff(start)}–${U.date(start) === U.date(end) ? U.time(end) : cutoff(end)}` : '';
-    const reason = summary.game_uncovered_reason;
-    return `${lead ? `${lead}，另有` : '近 24 小时有'} ${spans.length} 段没采到（合计 ${duration(uncovered)}，最长 ${duration(gap)}${range}${reason ? `，原因是${reason}` : ''}）`;
+    const range = gap >= 600 ? `${cutoff(start)}–${U.date(start) === U.date(end) ? U.time(end) : cutoff(end)}，` : '';
+    const single = spans.length === 1, length = duration(gap);
+    const count = single ? '一段' : ` ${spans.length} 段`;
+    const detail = single ? `${range}${length}`
+      : `合计 ${duration(uncovered)}，${range ? '最长一段' : '最长'} ${range}${length}`;
+    return `${lead ? `${lead}，另有` : '近 24 小时有'}${count}时间（${detail}）${summary.game_uncovered_reason || '没采到'}`;
   }
   function renderHero() {
     if (!data) return;
