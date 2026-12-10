@@ -882,7 +882,7 @@ function connectionTip(off, reason, at, sub, pair = '') {
   if (off || pair) {
     clearTimeout(tipHide);
     tipText({ pair: !off, say: off ? reason || '连不上实况服务' : pair,
-      at: !off ? '' : at ? `右边屏上是 ${at} 的数据` : '右边屏今天还没读到数，先写 0', sub: off ? sub : '' });
+      at: !off ? '' : at ? `右边屏上是 ${at} 的数据` : '右边屏今天还没有数，先写 0', sub: off ? sub : '' });
     if (tip.hidden) { tip.hidden = false; void tip.offsetWidth; }
     tip.classList.add('is-shown');
   } else if (tip.classList.contains('is-shown')) {
