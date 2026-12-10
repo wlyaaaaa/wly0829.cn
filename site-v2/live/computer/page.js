@@ -254,7 +254,8 @@
   const rangeButtons = document.querySelectorAll('#weave-card [data-range]');
   const rangeTitles = document.querySelectorAll('#weave-title [data-weave-title]');
   const chartReadingHeights = { cpu: 573, memory: 311, network: 552, power: 311, machine: 522, long: 293 };
-  const chartGroups = new Map(), chartDone = new Set(), chartStates = new Map();
+  const chartGroups = new Map(), chartDone = new Set(), chartStates = new Map(), chartStarts = new Map();
+  const chartStartedAt = group => offline() ? undefined : chartStarts.get(group) ?? null;
   let shownChartGroups = chartGroups, savedChartPack, savedChartGroups;
   let chartFrame = 0, weaveFrame = 0, pendingChartData = false, pendingChartFade = false;
   const readSavedCharts = () => window.Live.fallbackResource('computer/charts');
@@ -748,17 +749,21 @@
   // 显卡降频：共用状态时间轴，放进“CPU 和显卡”那组（none/power/thermal/idle 配 teal/apricot/pink/violet）
   function throttle(el) {
     el.innerHTML = '<p class="grp-split__k">显卡降频原因</p><div data-x="tl"></div>';
+    const group = '机器自己';
     const view = V.timeline(el.lastElementChild, { rows: [{ key: 'day', label: '近 24 小时' }] });
-    const read = U.reading(el.lastElementChild, { ghost: '<span class="fog__note">正在读显卡降频原因</span>' + U.ghost.chart(), slow: false });
+    const read = U.reading(el.lastElementChild, { ghost: '<span class="fog__note">正在读显卡降频原因</span>' + U.ghost.chart(),
+      startedAt: chartStartedAt(group), slow: false });
     const draw = () => {
       const s = series('gpu-throttle');
-      const group = '机器自己', state = chartStates.get(group), pack = shownChartGroups.get(group);
+      const state = chartStates.get(group), pack = shownChartGroups.get(group);
       const loaded = s?.timeline || s?.points?.length && s.states;
       if (!loaded && (['none', 'gone'].includes(state?.phase) || pack?.state === 'unavailable' || s?.state === 'unavailable')) {
         read.set(offline() ? { phase: 'gone' } : { phase: 'unavailable', say: '显卡降频原因：' + U.waitMissingHtml(state?.nextAt, s?.reason || pack?.gap, state?.readFailed) });
         return;
       }
-      if (!savedChartsRead() && ((!pack && !chartDone.has(group)) || s?.state === 'computing')) { read.set({ phase: 'wait' }); return; }
+      if (!savedChartsRead() && ((!pack && !chartDone.has(group)) || s?.state === 'computing')) {
+        read.set({ phase: 'wait', startedAt: chartStartedAt(group) }); return;
+      }
       read.done();
       const throttleLabel = label => label === '未知限频原因' ? '降频原因没读到' : label;
       if (s?.timeline) {
@@ -1132,7 +1137,7 @@
       if (hasReadings && card.level === 'gray') scopeGroupStatus(card);
       const why = card.why !== card.text && card.why !== card.stale_text ? card.why : '';
       const empty = b?.empty && !hasReadings;
-      return { ...card, cutoffIds: { '': ids, [g.name]: ids }, wait, fallbackLoading: loading, readHeight: card.readHeight || (wait ? chartReadingHeights[g.key] || 210 : undefined), empty: !loading && empty, line: empty && !ended ? b.text : '',
+      return { ...card, cutoffIds: { '': ids, [g.name]: ids }, wait, fallbackLoading: loading, readStartedAt: chartStartedAt(g.group), readHeight: card.readHeight || (wait ? chartReadingHeights[g.key] || 210 : undefined), empty: !loading && empty, line: empty && !ended ? b.text : '',
         blocks: b && !ended && !loading ? [{ key: g.name, ...b, text: chartNote === why || chartNote === card.reason ? '' : chartNote }] : [] };
     });
     const st = stutterGroup(), j = judge('stutter');
@@ -1296,7 +1301,7 @@
       return;
     }
     const ready = savedChartsRead() || weaveReady(), ended = ready && !plotted;
-    const waiting = offline() ? [] : activeGroups().filter(g => g.key !== 'long' && !chartDone.has(g.group));
+    const waiting = offline() ? [] : activeGroups().filter(g => g.key !== 'long' && chartStarts.has(g.group) && !chartDone.has(g.group));
     if (ready) weaveCard.style.minHeight = '';
     weaveCard.classList.toggle('has-no-charts', ended);
     weaveEnd.hidden = !ended && !waiting.length;
@@ -1304,10 +1309,13 @@
       const state = activeGroups().map(g => chartStates.get(g.group)).find(s => s?.readFailed || s?.nextAt) ?? lastState;
       U.html(weaveEnd, esc(unread(state)));
     } else if (waiting.length) {
-      U.html(weaveEnd, U.waitLine(U.waitWord, `${waiting.map(g => g.group).join('、')}曲线`));
+      // 合写的一行只报这些组共同等候的时长。
+      const startedAt = Math.max(...waiting.map(g => chartStarts.get(g.group)));
+      U.html(weaveEnd, U.waitLine(U.waitWord, `${waiting.map(g => g.group).join('、')}曲线`, null, startedAt));
     }
     if (!plotted && !ready) {
       weaveRead ||= U.reading($('weave'), weaveReading);
+      weaveRead.set({ phase: 'idle' });
       return;
     }
     weaveSeries = new Map(data?.series.map(s => [s.id, s]));
@@ -1318,8 +1326,8 @@
   }
 
   Light.add($('weave-card'));
-  // 读前织锦也在雾里（一条糊开的珍珠光带），数到了由糊变清；读完没数时 weave 自己写“还没读到”
-  const weaveReading = { ghost: '<span class="fog__note">' + U.waitWord + '</span>' + U.ghost.chart(), slow: false };
+  // 织锦先留图的位置，等哪些组由下面的状态行写。
+  const weaveReading = { ghost: U.ghost.chart(), startedAt: null };
   let weaveRead = U.reading($('weave'), weaveReading);
   const weaveReady = () => activeGroups().every(g => g.key === 'long' || chartDone.has(g.group));
   const weaveEnd = document.createElement('p'); weaveEnd.className = 'computer-chart-end'; weaveEnd.hidden = true; $('weave').after(weaveEnd);
@@ -1345,7 +1353,7 @@
       const failure = block?.state === 'unavailable' ? block.gap || block.reason || '' : '';
       const revoked = !offline() && publicationRevoked(state?.meta);
       const chartGap = pack?.gap || `${g.name}曲线${state?.readFailed ? '这次' : ''}没读到`;
-      const status = offline() ? failure : revoked ? '' : ended ? unread(state, chartGap) : known.length ? U.waitWord : '';
+      const status = offline() ? failure : revoked ? '' : ended ? unread(state, chartGap) : known.length && chartStarts.has(g.group) ? U.waitWord : '';
       const reason = card.querySelector('.grp__line')?.textContent.includes(U.fieldText(status)) ? '' : status;
       if (revoked && groupHasReadings(g.key)) known.push(U.waitLine(U.againWord, '曲线', state.nextAt));
       note.hidden = !known.length && !reason;
@@ -2146,8 +2154,9 @@
       Chart.finishReveals();
       weave.set(null);
     }
-    chartsWatch?.stop();
+    const previousWatch = chartsWatch;
     chartsWatch = null;
+    previousWatch?.stop();
     const wanted = activeGroups(), names = new Set(wanted.map(g => g.group));
     for (const group of new Set([...chartGroups.keys(), ...chartDone, ...chartStates.keys()])) {
       if ((rangeChange && group !== '长期') || !names.has(group)) {
@@ -2171,7 +2180,14 @@
       return Math.max(V.chartWidth(card?.querySelector('.grp__main')) || heroWidth || 0, g.key === 'long' ? 0 : ribbonWidth || 0);
     };
     const noteHost = g => board.cards().find(card => card.dataset.key === g.key)?.querySelector('.card__body');
-    chartsWatch = window.watchComputerChartViewport(wanted, (g, read) => {
+    chartsWatch = window.watchComputerChartViewport(wanted, (g, read, startedAt) => {
+      const pendingPhase = () => {
+        if (chartDone.has(g.group)) return;
+        board.groupPhase(g.key, { phase: 'idle', startedAt: chartStartedAt(g.group) });
+        if (chartsWatch) queueChartPaint(false, false);
+      };
+      chartStarts.set(g.group, startedAt);
+      pendingPhase();
       const watch = V.watchChart('computer/charts', g.group, g.key === 'long' ? '24h' : span, () => width(g), {
       link(state) {
         read(state.data != null || state.phase === 'none' || state.phase === 'gone');
@@ -2181,10 +2197,10 @@
         if (state.data != null) return;
         if (!state.publicPaused && publicationRevoked(state.meta)) { revokeChart(g.group, state); return; }
         if (!['none', 'gone'].includes(chartStates.get(g.group)?.phase) || ['none', 'gone'].includes(state.phase)) chartStates.set(g.group, state);
-        board.groupPhase(g.key, state);
+        board.groupPhase(g.key, { ...state, startedAt: chartStartedAt(g.group) });
         if (state.phase === 'none' || state.phase === 'gone') {
           chartDone.add(g.group); queueChartPaint(false, false);
-        } else if (!chartDone.has(g.group) && !offline()) weaveRead?.set(state);
+        }
       }),
       data: (d, meta) => keepWeavePosition(() => {
         // 带点数的读口撤回后会改读原查询，收到空数据时先清这组再等下一次读数。
@@ -2196,7 +2212,12 @@
       }),
       });
       // 收起订阅时已经连上了：这块上次挂的“旧数”说明一起收走，不留到连上以后（M741）。
-      return { stop() { watch.stop(); if (!window.Live?.offline?.()) U.blockNote(noteHost(g), null); } };
+      return { stop() {
+        chartStarts.delete(g.group);
+        pendingPhase();
+        watch.stop();
+        if (!window.Live?.offline?.()) U.blockNote(noteHost(g), null);
+      } };
     });
     updateChartTargets();
   }

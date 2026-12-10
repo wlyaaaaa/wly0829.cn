@@ -52,14 +52,15 @@
       delay = Math.min(delay, waitTick(at));
     }
     for (const line of document.querySelectorAll('.wait[data-wait-born]')) {
-      const key = line.dataset.waitKey, entry = waitBorn.get(key) || { born: +line.dataset.waitBorn };
-      entry.seen = Date.now(); waitBorn.set(key, entry);
+      const key = line.dataset.waitKey, entry = key && waitBorn.get(key) || { born: +line.dataset.waitBorn };
+      if (key) { entry.seen = Date.now(); waitBorn.set(key, entry); }
       const left = !!line.querySelector('[data-wait-at]'), retry = line.dataset.retry === '1', age = Date.now() - entry.born;
-      const mode = left ? age >= WAIT_LONG ? 'long' : 'retry' : retry ? 'again' : age >= WAIT_SLOW ? 'slow' : 'read';
-      if (line.dataset.mode !== 'idle' && line.dataset.mode !== mode) line.dataset.mode = mode;
+      const mode = left ? age >= WAIT_LONG ? 'long' : 'retry' : retry ? 'again'
+        : !key && age < WAIT_DELAY ? 'idle' : age >= WAIT_SLOW ? 'slow' : 'read';
+      if ((!key || line.dataset.mode !== 'idle') && line.dataset.mode !== mode) line.dataset.mode = mode;
       const say = line.querySelector(':scope > .wait__say'), text = lineSay(line.dataset.waitName || '', retry, left, age);
       if (say && say.textContent !== text) say.textContent = text;
-      delay = Math.min(delay, 1000);
+      delay = Math.min(delay, mode === 'idle' ? Math.max(1, WAIT_DELAY - age) : 1000);
     }
     if (Number.isFinite(delay)) waitTimer = setTimeout(tickWaits, delay);
   }
@@ -114,11 +115,12 @@
       esc(label) + '">' + (named ? esc(name) + ' ' : '') + waitTrack + (retry ? waitLeftHtml(nextAt) : '') + '</span>';
   }
   // 整块、列表区、卡片正文在等：灯、一句话和细条。跟宽卡 reading() 同一套说法：等过 10 秒写已等多久，读失败写几秒后再读，久了写读了多久。
-  function waitLine(text = waitWord, name = '', nextAt = null) {
-    const retry = isAgain(text), left = retry && waitLeft(nextAt), key = name || '·';
-    const born = bornOf(key), age = Date.now() - born;
-    const mode = left ? age >= WAIT_LONG ? 'long' : 'retry' : retry ? 'again' : age >= WAIT_SLOW ? 'slow' : 'read';
-    startWaits(1000);
+  function waitLine(text = waitWord, name = '', nextAt = null, startedAt) {
+    const retry = isAgain(text), left = retry && waitLeft(nextAt), key = startedAt == null ? name || '·' : '';
+    const born = startedAt ?? bornOf(key), age = Date.now() - born;
+    const mode = left ? age >= WAIT_LONG ? 'long' : 'retry' : retry ? 'again'
+      : !key && age < WAIT_DELAY ? 'idle' : age >= WAIT_SLOW ? 'slow' : 'read';
+    startWaits(mode === 'idle' ? Math.min(1000, WAIT_DELAY - age) : 1000);
     return '<span class="wait wait--mini wait--line" data-mode="' + mode + '" data-wait-born="' + born + '" data-wait-key="' + esc(key) + '" data-wait-name="' + esc(name) +
       '" data-retry="' + (retry ? 1 : 0) + '" role="status">' + waitLamp + '<span class="wait__say">' + esc(lineSay(name, retry, left, age)) + '</span>' +
       waitTrack + (left ? waitLeftHtml(nextAt) : '') + '</span>';

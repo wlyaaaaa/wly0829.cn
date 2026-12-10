@@ -2370,7 +2370,7 @@
   const retryingRead = state => (state?.phase === 'none' || state?.readFailed) && !state.publicPaused &&
     !state.meta?.publicationRevoked && !state.meta?.withdrawn &&
     (state.meta?.status === 0 && state.phase === 'none' && state.readFailed || state.meta?.status === 429 || state.meta?.status >= 500);
-  function reading(el, { ghost: inner = ghost.card(), name = '', publicName = '', inline = false,
+  function reading(el, { ghost: inner = ghost.card(), name = '', publicName = '', inline = false, startedAt,
     retry = !!name && (typeof inner === 'function' || inner.includes('fog__head')) } = {}) {
     const fog = document.createElement(inline ? 'span' : 'div');
     fog.className = 'fog';
@@ -2424,6 +2424,8 @@
         if (!detail && window.Live?.offlineLoading?.()) next = 'wait';
         else say = detail ? '电脑连不上，这一条现在看不了' : offlineCardText();
       }
+      const held = startedAt === null && !state?.offline && !offline() && ['idle', 'wait', 'slow'].includes(next);
+      if (held) next = 'idle';
       stage = next;
       const content = typeof template === 'function' ? template(label) : template;
       shownName = label || /class="fog__note[^"]*"[^>]*>\s*正在读([^<]+)/.exec(content)?.[1].trim() || '';
@@ -2438,13 +2440,14 @@
           : '<p class="fog__say"><span class="lamp" aria-hidden="true"></span>' + say + '</p>';
         seen = true;
       } else {
-        if (!fog.querySelector('.wait') || template !== fog.template || label !== fog.label) {
+        if (!fog.querySelector(held ? '.fog__stage' : '.wait') || held !== fog.held || template !== fog.template || label !== fog.label) {
           const quiet = inline || !content || content.includes('fog__chart') && !shownName || /^<span class="fog__text/.test(content) ||
             !!card?.querySelector('.fog .wait:not(.wait--quiet):not(.wait--mini)') && !fog.querySelector('.wait:not(.wait--quiet)');
           const hold = '<' + (inline ? 'span' : 'div') + ' class="fog__hold">' + content + '</' + (inline ? 'span' : 'div') + '>';
           const tag = inline ? 'span' : 'div';
-          fog.innerHTML = '<' + tag + ' class="fog__stage">' + hold + '<span class="wait' + (quiet ? ' wait--quiet' : '') + '" role="status">' +
-            (quiet ? '' : waitLamp + '<span class="wait__words"><span class="wait__say"></span><small class="wait__tail" hidden>不用刷新，读到了自动补上</small></span>') + waitTrack + '</span></' + tag + '>';
+          const indicator = held ? '' : '<span class="wait' + (quiet ? ' wait--quiet' : '') + '" role="status">' +
+            (quiet ? '' : waitLamp + '<span class="wait__words"><span class="wait__say"></span><small class="wait__tail" hidden>不用刷新，读到了自动补上</small></span>') + waitTrack + '</span>';
+          fog.innerHTML = '<' + tag + ' class="fog__stage">' + hold + indicator + '</' + tag + '>';
           const area = fog.firstElementChild, body = area.firstElementChild, head = body.querySelector('.fog__head > .head__lead');
           if (label && head) {
             head.textContent = label; head.classList.replace('fog__text', 'fog__name');
@@ -2456,13 +2459,17 @@
           }
           fog.template = template;
           fog.label = label;
+          fog.held = held;
           filled = '';
         }
-        born ??= performance.now();
-        paint();
+        if (held) stop();
+        else {
+          born ??= performance.now() - (startedAt == null ? 0 : Math.max(0, Date.now() - startedAt));
+          paint();
+        }
       }
       el.dataset.read = next;
-      if (next === 'gone' || next === 'unavailable') el.removeAttribute('aria-busy'); else el.setAttribute('aria-busy', 'true');
+      if (held || next === 'gone' || next === 'unavailable') el.removeAttribute('aria-busy'); else el.setAttribute('aria-busy', 'true');
       const foggy = ['wait', 'slow', 'retry'].includes(next);
       card?.classList.toggle('is-fogged', foggy);
       card?.classList.toggle('is-slow', next === 'slow');
@@ -2499,6 +2506,10 @@
     return {
       // ready 等页面画好后调 done()。暂时失败且没数的卡可以保留原占位，只换提示字。
       set(incoming, template = inner) {
+        if (incoming && 'startedAt' in incoming && incoming.startedAt !== startedAt) {
+          startedAt = incoming.startedAt;
+          born = undefined;
+        }
         state = incoming;
         const next = state?.offline && state.data == null ? 'gone' : state?.phase || 'idle';
         if (next === 'ready') { born = undefined; stop(); return; }
