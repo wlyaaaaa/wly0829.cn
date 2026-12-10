@@ -257,13 +257,18 @@
     : /^\/live\/computer(?:\/(?:index\.html)?)?$/.test(location.pathname) ? new Set(['computer', 'home?view=header'])
     : /^\/live\/tasks(?:\/(?:index\.html)?)?$/.test(location.pathname) ? new Set(['tasks?scope=scheduled', 'home?view=header'])
     : new Set();
-  const directGroup = /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
-  const groupKeys = new Set(directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
+  const screenGroup = liveRoute === '';
+  const screenViaOriginAfterFirst = true;
+  const directGroup = screenGroup ? 'screen' : /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
+  const groupKeys = new Set(screenGroup ? ['screen']
+    : directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
   const groupTag = '"visitor-group-';
   let groupStart, groupPending, groupReady = false, groupSeen = false, groupRetryAt = 0;
   const groupRoute = e => directGroup && performance.now() >= groupRetryAt &&
-    (groupKeys.has(e.path) || e.path === 'home' || e.path === 'home?view=header');
-  const directVisitor = e => fixture === null && (location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn') &&
+    (screenGroup ? e.path === 'screen' && (!screenViaOriginAfterFirst || !e.answered)
+      : groupKeys.has(e.path) || e.path === 'home' || e.path === 'home?view=header');
+  const visitorHost = location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn';
+  const directVisitor = e => fixture === null && visitorHost &&
     !e.variantBase && !e.token && !pairing && !publicPaused;
   const directQA = globalThis.navigator?.webdriver && window.__visitorDirectQA;
   const directOverride = typeof directQA?.enabled === 'boolean' ? directQA.enabled : null;
@@ -370,17 +375,28 @@
     return directPacket(last, selected, etag, unchanged, body);
   }
   const groupUrl = file => new URL(`groups/v1/${directGroup}${file}.json`, directDir).href;
-  async function groupState(signal) {
+  const screenDay = screenGroup && new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' });
+  async function groupState(signal, screenHistory = false) {
     const started = performance.now();
     try {
       const row = await directJson(groupUrl('.state'), signal, 'group-state', true);
       const { value, clock } = row;
       if (value?.v !== 1 || value.group !== directGroup) throw Error('group-state');
-      if (value.state === 'host_off' && value.host_off_basis === 'windows_poweroff' &&
-          typeof value.host_off_at === 'string' && Date.parse(value.host_off_at) <= clock.upper + performance.now()) {
+      const hostOff = value.state === 'host_off' && value.host_off_basis === 'windows_poweroff' &&
+        typeof value.host_off_at === 'string' && Date.parse(value.host_off_at) <= clock.upper + performance.now();
+      if (screenHistory) {
+        const reading = value.last_today;
+        if ((value.state !== 'ready' && !hostOff) || reading?.day !== screenDay.format(clock.upper + performance.now()) ||
+            !/^[a-f0-9]{32}$/.test(reading.generation || '') || !validAudience(reading.rules) || !stampOf(reading.at) ||
+            value.rules && value.rules !== reading.rules) throw Error('screen-no-today');
+        return { ...row, reading };
+      }
+      if (hostOff) {
         groupSeen = true;
+        const headers = { 'X-Live-Source': 'oss', Date: clock.raw };
+        if (screenGroup) Object.assign(headers, { 'X-Live-Connection': 'host-off', 'X-Live-Offline-Since': value.host_off_at });
         throw Object.assign(Error('group-host-off'), { hostOff: { body: value,
-          response: new Response(null, { status: 503, headers: { 'X-Live-Source': 'oss', Date: clock.raw } }) } });
+          response: new Response(null, { status: 503, headers }) } });
       }
       if (value.state !== 'ready') throw Error('group-closed');
       if (!validAudience(value.rules) || !/^[a-f0-9]{32}$/.test(value.generation || '') ||
@@ -392,17 +408,30 @@
     } catch (error) {
       // The same 404 is returned while a new public copy is being prepared.
       // Count from request start and leave one tick for the next scheduled refresh.
-      if (!groupSeen && (error.status === 404 || error.message === 'group-closed'))
+      if (!screenHistory && !groupSeen && (error.status === 404 || error.message === 'group-closed'))
         groupRetryAt = started + (DEFAULT_POLL_SECONDS - TICK_SECONDS) * 1000;
       throw error;
     }
   }
   const startGroup = signal => groupStart ||= groupState(signal).finally(() => { groupStart = null; });
-  async function groupObject(signal) {
-    const first = await startGroup(signal);
-    const { generation: id, rules } = first.value, etag = groupTag + id + '-' + rules + '"';
+  function completeScreen(packet, now) {
+    const cells = packet.data.cells;
+    return Array.isArray(cells) && ['ai', 'need', 'maintenance', 'computer'].every(id => {
+      const cell = cells.find(row => row?.id === id);
+      const at = Date.parse(cell?.source_at ?? cell?.at);
+      if (!Number.isFinite(at) || ['warming', 'unknown'].includes(cell.q)) return false;
+      // AI 和维护的正数下限也是可显示的读数，页面照原口径写“以上”；下限是 0 仍视为缺数。
+      const partial = cell.q === 'partial' || cell.q === 'stale' && cell.gap === '只显示有记录的部分';
+      if (partial && (!(id === 'ai' || id === 'maintenance') || !(cell.n > 0))) return false;
+      if (id === 'computer') return cell.on === true && Number.isFinite(cell.cpu_c) && Number.isFinite(cell.uptime);
+      return Number.isInteger(cell.n) && (id !== 'maintenance' || screenDay.format(at) === screenDay.format(now));
+    });
+  }
+  async function groupObject(signal, screenHistory = false) {
+    const first = await (screenHistory ? groupState(signal, true) : startGroup(signal));
+    const { generation: id, rules } = first.reading || first.value, etag = groupTag + id + '-' + rules + '"';
     // Only the rendered route data is kept between polls. An unchanged lease needs no body.
-    if (currentEntries().filter(e => groupKeys.has(e.path) && e.pending && !e.stopped)
+    if (!screenHistory && currentEntries().filter(e => groupKeys.has(e.path) && e.pending && !e.stopped)
       .every(e => e.data !== null && e.etag === etag)) return { last: first, version: { id, etag } };
     const { value } = await directJson(groupUrl('-' + id), signal, 'group-body');
     const routes = value?.routes;
@@ -410,9 +439,19 @@
         value.generation !== id || value.rules !== rules || !stampOf(value.prepared_at) ||
         ![...groupKeys].every(key => Object.hasOwn(routes || {}, key) &&
           publicReading(routes[key]) && routes[key].link?.state === 'online')) throw Error('group-body');
-    const last = await groupState(signal);
-    if (last.value.generation !== id || last.value.rules !== rules) throw Error('group-changed');
+    const last = await groupState(signal, screenHistory);
+    const confirmed = last.reading || last.value;
+    if (confirmed.generation !== id || confirmed.rules !== rules || last.value.state !== first.value.state ||
+        first.reading && confirmed.at !== first.reading.at) throw Error('group-changed');
+    if (screenGroup && (routes.screen.viewer.device !== 'none' ||
+        !screenHistory && !completeScreen(routes.screen, last.clock.upper + performance.now()))) throw Error('screen-incomplete');
     return { last, version: { id, etag, at: value.prepared_at }, routes };
+  }
+  async function screenHistory() {
+    if (!screenGroup || !visitorHost || fixture !== null || publicPaused || directOverride === false) return null;
+    const version = publicationVersion;
+    const result = await groupObject(AbortSignal.timeout(directBudget), true).catch(() => null);
+    return version === publicationVersion && !publicPaused ? result?.routes.screen.data : null;
   }
   function sharedGroupRoute(state, path) {
     const [id, file, at, publishedAt] = Array.isArray(state.value.shared?.[path]) ? state.value.shared[path] : [];
@@ -1201,7 +1240,7 @@
   const pollSeconds = e => e.path === 'screen' || e.path === 'chats' || /^chats\/[^/?]+$/.test(e.path)
     ? ACTIVITY_POLL_SECONDS : DEFAULT_POLL_SECONDS;
   // 日常整包最快 30 秒一次。硬件小包按自己的间隔，已读到的访客组每两个 tick 查一次。
-  const pollEvery = e => groupReady && e.etag?.startsWith(groupTag) ? 2 * TICK_SECONDS
+  const pollEvery = e => !screenGroup && groupReady && e.etag?.startsWith(groupTag) ? 2 * TICK_SECONDS
     : e.path === HARDWARE && e.refresh_seconds ? e.refresh_seconds
     : Math.max(e.refresh_seconds || pollSeconds(e), ACTIVITY_POLL_SECONDS);
   const healthy = e => !e.failure && e.validatedLink?.state !== 'offline';
@@ -1526,7 +1565,7 @@
         pausedEntry = null;
         startPolling();
       }
-      const responseNow = !oss && Number.isFinite(Date.parse(body?.now)) ? body.now : response.headers.get('Date');
+      const responseNow = !oss && !(screenGroup && visitor) && Number.isFinite(Date.parse(body?.now)) ? body.now : response.headers.get('Date');
       if (Number.isFinite(Date.parse(responseNow))) e.now = new Date(responseNow).toISOString();
       const clockAt = visitor ? Date.parse(response.headers.get('Date')) : Date.parse(responseNow);
       if (Number.isFinite(clockAt)) clockOffset = clockAt - Date.now();
@@ -1562,8 +1601,10 @@
         const viewer = body?.viewer;
         audience(e, viewer);
         // 同一块会轮着读到电脑现给的和访客成品，后台重载后序号也从头来：来处换了就比时刻，更旧的一份不换掉页面上这份。
-        const switched = instance && instance !== e.instance;
-        const older = switched && e.data !== null && Date.parse(body?.at) < Date.parse(e.at);
+        const screenSource = screenGroup && e.path === 'screen' && !e.token && (visitor || e.visitorAt);
+        // 副屏换读口时由页面按各格的原采样时刻换数。
+        const switched = instance && instance !== e.instance || screenSource && visitor !== Boolean(e.visitorAt);
+        const older = switched && !screenSource && e.data !== null && Date.parse(body?.at) < Date.parse(e.at);
         const reportedLink = visitor ? null : body?.link;
         const link = offlinePage && hostOffline(reportedLink) ? { ...reportedLink, reason: 'unreachable' }
           : reportedLink || { state: 'online', basis: 'response' };
@@ -1934,6 +1975,7 @@
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
   window.Live = { reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
+    screenHistory,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {
         const name = String(item.name || item.title || '自动任务').replace(/\s+/g, ' ').slice(0, 90);
