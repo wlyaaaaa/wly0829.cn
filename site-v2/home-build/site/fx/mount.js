@@ -65,7 +65,7 @@ function visibility() {
   }
 }
 function dispose(items) {
-  for (const item of items) { item.handle.destroy(); item.box.remove(); item.skyBox?.remove(); }
+  for (const item of items) { item.handle?.destroy(); item.box.remove(); item.skyBox?.remove(); }
 }
 function protect(box) {
   // 在模块自己的恢复绘制完成后才露出画布；丢失期间原画自然透出。
@@ -80,6 +80,7 @@ function protect(box) {
 }
 // 让浏览器先合成这一帧，再建下一组 WebGL 资源。
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+const nextTask = (delay = 0) => new Promise(resolve => setTimeout(resolve, delay));
 function firstArtPaint() {
   if (!window.PerformanceObserver?.supportedEntryTypes?.includes('largest-contentful-paint')) return nextFrame();
   return new Promise(resolve => {
@@ -92,9 +93,9 @@ function firstArtPaint() {
     observer.observe({ type: 'largest-contentful-paint', buffered: true });
   });
 }
-async function waitForShaders(gl, extension, programs) {
-  while (!gl.isContextLost() && programs.some(p => !gl.getProgramParameter(p, extension.COMPLETION_STATUS_KHR))) {
-    await nextFrame();
+async function waitForShaders(gl, extension, programs, finished) {
+  while (!finished?.() && !gl.isContextLost() && programs.some(p => !gl.getProgramParameter(p, extension.COMPLETION_STATUS_KHR))) {
+    await (document.hidden ? nextFrame() : nextTask(16));
   }
 }
 async function prepareLayers() {
@@ -120,10 +121,12 @@ async function prepareLayers() {
     const paper = document.getAnimations().find(a => a.animationName === 'home-paper-wash');
     const paperFinished = paper?.finished.catch(() => {});
     if (paper) await firstArtPaint();
-    const items = [];
+    const preparations = [];
     // 建立顺序与 z-index 无关。现在正好8张；意外再超限时，先舍弃灯效这一张。
     for (const def of selected().sort((a, b) => (a.name === 'lights' ? -1 : b.name === 'lights' ? 1 : 0))) {
-      await nextFrame();
+      const overlap = !started && !document.hidden;
+      await (overlap && preparations.length ? nextTask() : nextFrame());
+      if (!enabled()) break;
       const box = document.createElement('div');
       box.dataset.fx = def.name;
       box.style.cssText = `position:absolute;inset:0;z-index:${def.z};opacity:0;pointer-events:none`;
@@ -133,34 +136,44 @@ async function prepareLayers() {
         item.skyBox = box.cloneNode(); item.skyBox.dataset.fx = 'ambient-sky';
         item.skyBox.style.zIndex = '-1'; layer.append(item.skyBox); protect(item.skyBox);
       }
-      items.push(item);
+      let mounted = false;
       const ready = new Promise((resolve, reject) => {
         item.handle = window[def.api].mount(box, {
           ...def.values, image, resolution: next, skyContainer: item.skyBox, panel: home.screen?.fx,
           deferPanel: true, nextFrame, waitForShaders,
           drawFrame: (now, paint) => drawFrame(def, now, paint),
-          onReady(handle) { handle.pause(); resolve(handle); },
-          onError(error) { console.error(`[home ${def.name}]`, error); reject(error); }
+          onReady(handle) { handle.pause(); mounted = true; resolve(handle); },
+          onError(error) {
+            if (mounted) console.error(`[home ${def.name}]`, error);
+            else reject(error);
+          }
         });
         item.handle.pause();
       });
-      try { await ready; }
-      catch (error) { dispose([item]); items.pop(); continue; }
-      if (!enabled()) { dispose(items); return; }
-      if (started) {
-        const age = previous.get(def.name) ?? (performance.now() - bootAt) / 1000;
-        item.handle.setTime?.(age);
-        item.handle.setBootTime?.((performance.now() - bootAt) / 1000);
-        const bootElement = item.handle[def.bootElement]?.firstElementChild;
-        bootElement?.getAnimations().forEach(a => {
-          const elapsed = performance.now() - bootAt;
-          if (elapsed >= a.effect.getTiming().duration) a.finish();
-          else { a.pause(); a.currentTime = elapsed; }
-        });
+      const prepared = ready.then(() => {
+        if (started && enabled()) {
+          const age = previous.get(def.name) ?? (performance.now() - bootAt) / 1000;
+          item.handle.setTime?.(age);
+          item.handle.setBootTime?.((performance.now() - bootAt) / 1000);
+          const bootElement = item.handle[def.bootElement]?.firstElementChild;
+          bootElement?.getAnimations().forEach(a => {
+            const elapsed = performance.now() - bootAt;
+            if (elapsed >= a.effect.getTiming().duration) a.finish();
+            else { a.pause(); a.currentTime = elapsed; }
+          });
+        }
         item.handle.pause();
-      }
-      item.handle.pause();
+        return item;
+      }).catch(error => {
+        console.error(`[home ${def.name}]`, error);
+        dispose([item]);
+        return null;
+      });
+      preparations.push(prepared);
+      if (!overlap) await prepared;
     }
+    const items = (await Promise.all(preparations)).filter(Boolean);
+    if (!enabled()) { dispose(items); return; }
     await paperFinished;
     active = items; resolution = next;
     // 灯效没挂上，或副屏这一处没画成（小图进不了贴图）：副屏退回那张亮屏小图，字照常显示。
