@@ -342,6 +342,7 @@
     cutoff.hidden = !at;
     cutoff.textContent = at ? `${selectedAt ? '记录于' : latest ? '最新记录' : companionFiles ? '截止' : '截至'} ${stamp(at)}` : '';
     cutoff.dateTime = at || '';
+    cutoff.parentElement.toggleAttribute('data-keep', section === 'phone_batch' && !!selectedAt && !groupPrivate && !$('rec').hidden);
   }
   function drawProject(d) {
     project = d;
@@ -386,7 +387,7 @@
     items = append ? [...items, ...received] : received;
     if (append) fillMiss = 0;
     next = recordAt && (field || d.at !== recordAt) ? null : d.next;
-    recordTotal = recordAt && (field || d.at !== recordAt) ? items.length : d.total; recordSource = d; drawRecordTitle(); drawHeader();
+    recordTotal = recordAt && (field || d.at !== recordAt) ? items.length : d.total; recordSource = d;
     const privateRow = r => r?.visibility === 'owner' || r?.public === 'owner' || r?.hidden_block || r?.hidden;
     // 两版同一套：技能用量、说明书各组都照回包画；后台把整块标成只给本人的才收起（每条都是私事时也留各行，时间、状态照常，只藏字）。
     // M1000：说明书一类整块不给访客时，后台只给一行“这里是 N 条……所以不予展示”；不当成一项画进表，页头照定稿卡第 3 种写法写清几条、哪一类
@@ -394,8 +395,8 @@
     const knowledgeBlock = knowledge && recordViewer === 'public' && !append && (items.length === 1 && !recordKey({ ...items[0], text: null }) && !items[0].title && /^这里是.*所以不予展示/.test(sp(U.fieldText(items[0].text, recordViewer)))
       || !items.length && d.total > 0 || items.length > 0 && items.every(r => r.text == null && r.detail == null && !r.statements?.length));
     if (knowledgeBlock) recordTotal = knowledgeCount(items[0]) ?? (Number.isFinite(d.total) && d.total > 0 ? d.total : items.length || null);
-    if (knowledgeBlock) drawRecordTitle();
     groupPrivate = recordViewer === 'public' && (privateRow(d) || knowledgeBlock);
+    drawRecordTitle(); drawHeader();
     $('record-body').hidden = groupPrivate || confirmedZero(d);
     if (groupPrivate) {
       book.set([]);
@@ -812,6 +813,7 @@
         if (s.data == null && ['none', 'gone'].includes(s.phase)) {
           if (skillUsageSection && recordSource && !locked(s)) { drawHeader(); return; }
           $('rec').hidden = true;
+          $('record-at').parentElement.removeAttribute('data-keep');
           U.html($('head'), locked(s) ? missingHtml(s, '项目') : U.head(!s.offline && s.meta?.publicationRevoked ? '项目逐项明细' : missingText(s, '项目')));
           $('head').querySelector('.lamp')?.setAttribute('data-tone', 'off');
           $('meta').hidden = $('say').hidden = $('acts').hidden = true;
