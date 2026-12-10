@@ -17,6 +17,7 @@
   const companionFiles = id === 'public-project-private-backup' && ['website_files', 'wechat_files'].includes(section);
   const artifactRecordFields = { freeze_records: 'at', phone_batch: 'last_received_at', inventory_report: 'at', governance: null };
   const recordAt = id === 'pcconfig' && Object.hasOwn(artifactRecordFields, section) && params.get('record');
+  const phoneBatch = !!recordAt && section === 'phone_batch';
   const archives = section === 'archives', knowledge = id === 'daily-preferences' && /^group-[0-5]$/.test(section);
   const archiveFold = archives ? document.createElement('div') : null;
   if (archiveFold) {
@@ -45,6 +46,7 @@
   const enc = encodeURIComponent;
   // 只有 403 表示不给公开；404/503 表示这块暂时取不到，不推断为私人内容。
   const locked = s => s.meta?.status === 403 && s.meta?.viewer?.kind === 'public';
+  const batchReadBlocked = (meta, paused) => paused || meta?.status === 403 || meta?.withdrawn || meta?.publicationRevoked;
   const missingText = (s, what = '这些记录') => s.offline || U.offline?.() ? '这块没存下来，连上后补上。' : s.meta?.withdrawn ? '没有这份记录' : U.waitMissing(s.nextAt, '', s.readFailed || [404, 503].includes(s.meta?.status));
   const missingHtml = (s, what) => !s.offline && s.meta?.publicationRevoked ? U.waitLine(U.againWord, '项目逐项明细', s.nextAt)
     : locked(s) ? marker({ visibility: 'owner' }, 'public', titleText(what, '这些记录')) : U.fieldHtml(missingText(s, what), { name: '记录内容', kind: recordViewer });
@@ -86,6 +88,7 @@
   const hero = $('hero'), body = hero.querySelector('.card__body');
   let project = null, next = null, items = [], recordWatch = null, archiveOpen = false, recordViewer = 'public', projectRestricted = false;
   let projectRead, recordReadState;
+  let phoneBatchAt = null;
   const packetGap = (s, d) => U.offline?.() ? U.offlineCardText() : U.waitMissing(s?.nextAt, d?.gap, d?.read_error || s?.readFailed);
   let sectionName = label[section] || '逐项明细', recordTotal = null, recordSource = null, groupPrivate = false;
   L.add(hero); L.tone(hero, 'none');
@@ -332,9 +335,13 @@
       U.html(title, `${[showName && esc(showName), '只看这一条'].filter(Boolean).join(' · ')}<a class="book-hero__all" href="${esc(all.pathname + all.search)}">${esc(allLabel)}</a>`);
     } else title.textContent = [showName, countLabel].filter(Boolean).join(' · ');
     title.hidden = !title.textContent;
+    drawRecordTime();
+  }
+  function drawRecordTime() {
     const metric = project?.sections?.flatMap(s => s.metrics || []).find(m => m.section === section);
     const sourceAt = recordSource ? sourceTime(recordSource) : section === 'results' ? metric?.at : null;
-    const selectedAt = recordAt && items.length ? recordAt : null;
+    let selectedAt = recordAt && items.length ? recordAt : null;
+    if (phoneBatch) selectedAt = $('rec').hidden ? null : phoneBatchAt;
     const lastAt = items.map(itemTime).filter(at => Number.isFinite(Date.parse(at))).reduce((last, at) => !last || Date.parse(at) > Date.parse(last) ? at : last, null);
     const latest = !recordAt && lastAt && (!sourceAt || Date.parse(lastAt) > Date.parse(sourceAt));
     const at = recordAt ? selectedAt : latest ? lastAt : sourceAt;
@@ -342,7 +349,11 @@
     cutoff.hidden = !at;
     cutoff.textContent = at ? `${selectedAt ? '记录于' : latest ? '最新记录' : companionFiles ? '截止' : '截至'} ${stamp(at)}` : '';
     cutoff.dateTime = at || '';
-    cutoff.parentElement.toggleAttribute('data-keep', section === 'phone_batch' && !!selectedAt && !groupPrivate && !$('rec').hidden);
+    cutoff.parentElement.toggleAttribute('data-keep', phoneBatch && !!selectedAt);
+  }
+  function clearPhoneBatchTime() {
+    phoneBatchAt = null;
+    drawRecordTime();
   }
   function drawProject(d) {
     project = d;
@@ -378,6 +389,7 @@
   function drawRecords(d, append = false) {
     if (!d) {
       items = []; next = null; recordTotal = recordSource = null; groupPrivate = false;
+      phoneBatchAt = null;
       $('record-body').hidden = true;
       drawRecordTitle(); book.set([]); drawHeader();
       return;
@@ -396,6 +408,7 @@
       || !items.length && d.total > 0 || items.length > 0 && items.every(r => r.text == null && r.detail == null && !r.statements?.length));
     if (knowledgeBlock) recordTotal = knowledgeCount(items[0]) ?? (Number.isFinite(d.total) && d.total > 0 ? d.total : items.length || null);
     groupPrivate = recordViewer === 'public' && (privateRow(d) || knowledgeBlock);
+    if (phoneBatch) phoneBatchAt = items.length && !groupPrivate && !projectRestricted && !batchReadBlocked(recordReadState) ? recordAt : null;
     drawRecordTitle(); drawHeader();
     $('record-body').hidden = groupPrivate || confirmedZero(d);
     if (groupPrivate) {
@@ -717,6 +730,7 @@
       data: refresh,
       phase: (s) => { if (s.data == null) ['none', 'gone'].includes(s.phase) ? recordRead.done(false) : recordRead.set(s); },
       link(s) {
+        if (phoneBatch && batchReadBlocked(s.meta, s.publicPaused)) clearPhoneBatchTime();
         if (s.data == null && ['none', 'gone'].includes(s.phase)) {
           U.html($('record-note'), missingHtml(s, sectionName));
           if ([404, 503].includes(s.meta?.status)) { if (!$('head').querySelector('.lamp')) $('head').insertAdjacentHTML('afterbegin', '<span class="lamp" data-tone="off" aria-hidden="true"></span>'); $('head').querySelector('.lamp').setAttribute('data-tone', 'off'); L.tone(hero, 'gray'); }
@@ -808,12 +822,14 @@
       },
       link(s) {
         bar?.set(s); L.offline(s.offline);
-        projectRestricted = locked(s) || s.publicPaused;
+        const batchBlocked = phoneBatch && batchReadBlocked(s.meta, s.publicPaused);
+        projectRestricted = batchBlocked || locked(s) || s.publicPaused || (phoneBatch && projectRestricted);
+        if (batchBlocked) clearPhoneBatchTime();
 
         if (s.data == null && ['none', 'gone'].includes(s.phase)) {
           if (skillUsageSection && recordSource && !locked(s)) { drawHeader(); return; }
           $('rec').hidden = true;
-          $('record-at').parentElement.removeAttribute('data-keep');
+          if (phoneBatch) drawRecordTime();
           U.html($('head'), locked(s) ? missingHtml(s, '项目') : U.head(!s.offline && s.meta?.publicationRevoked ? '项目逐项明细' : missingText(s, '项目')));
           $('head').querySelector('.lamp')?.setAttribute('data-tone', 'off');
           $('meta').hidden = $('say').hidden = $('acts').hidden = true;
