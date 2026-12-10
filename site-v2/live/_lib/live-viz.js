@@ -1363,7 +1363,7 @@
       if (!pend(it.g) || !window.LiveUI?.reading) return null;
       const chapter = ghost === CHAPTER_GHOST;
       const r = window.LiveUI.reading(el, { ghost: ghost || window.LiveUI.ghost.chart(), inline: el.tagName === 'SPAN', slow: first,
-        ...(chapter && { name: it.g.name || '', retry: true }) });
+        startedAt: it.g.readStartedAt, ...(chapter && { name: it.g.name || '', retry: true }) });
       if (lastPhase && lastPhase !== 'idle') r.set({ phase: lastPhase });
       it.reads.push(r);
       return r;
@@ -1559,6 +1559,8 @@
       }
     }
     function figValue(f, g) {
+      if (g?.readStartedAt === null && pend(g) && f.value == null &&
+          (!f.text || f.text === '没有记录' || window.LiveUI.isWait(f.text))) return '';
       const id = [].concat(f.line || f.lines || [])[0];
       if (opts.reading && id) {
         const custom = displayReading(opts.reading, id, latestPoint(payload, id), null, 'figure', { ...payload, ...f });
