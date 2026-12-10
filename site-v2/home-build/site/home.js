@@ -411,7 +411,8 @@ function renderScreen(data, meta, pending = false, now) {
     }
     const age = (Date.parse(now) || Date.now()) - Date.parse(at);
     if (id !== 'ai' && !view.off && !view.cutoff && (view.num || view.sub) && (copy || retain || isOldReading(source, meta, age))) {
-      const stamp = cutoffText(at, now, '截至');
+      const readingAt = id === 'computer' && meta?.visitorAt && !copy && !retain ? cpuSampleAt(source) ?? at : at;
+      const stamp = cutoffText(readingAt, now, '截至');
       if (stamp) { view.cutoff = true; view.sub = [view.sub, stamp].filter(Boolean).join('\n'); view.label += `，${stamp}`; }
     }
     if (down.offline && cached && Number.isFinite(time)) shownAt = Math.max(shownAt, time);
