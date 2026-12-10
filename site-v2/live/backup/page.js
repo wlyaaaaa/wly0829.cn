@@ -188,8 +188,10 @@
     }
   }
   function balanceSummaryCards() {
+    const grid = $('rec');
+    grid.removeAttribute('data-bottom-aligned');
     if (!set || !twoColumns.matches) { placeSummaryCards([]); return; }
-    if ($('rec').hidden) return;
+    if (grid.hidden) return;
     // 两栏宽度不同，同一张卡的高度也可能不同。按各个排法的实际高度比较。
     let best = [], gap = Infinity;
     for (const left of [[], summaryCards, [summaryCards[0]], [summaryCards[1]]]) {
@@ -199,6 +201,7 @@
       if (!gap) break;
     }
     placeSummaryCards(best);
+    grid.setAttribute('data-bottom-aligned', '');
   }
   const balanceObserver = new ResizeObserver(() => requestAnimationFrame(balanceSummaryCards));
   for (const card of [...copyColumn.children, ...howColumn.children]) balanceObserver.observe(card);

@@ -181,7 +181,7 @@ Set-Location -LiteralPath "$run/wt"
 
 **整页和轮换核。** 从上一次办完的按需更新算，代码、登记、来源或说明变了的实况页当轮整页看，查到错误、过时、误导或难懂处当轮改；自动提示异常和未结差项每轮都核。没变的共用页每轮轮换甲乙一组，两组都过首页；每页从实际来源对一处关键值或明确增删，核本人版、访客版各自的单位、时间窗、空值和真零、入口、公开范围，有偏差再追同源。改动页已这样核过可计入。项目详情和记录模板轮换抽一个现役项目，可用第 3 项项目；同类详情从现役列表点，无可用样本就记原因，不算已核。
 
-- **甲：** 实况首页；电脑、笔记本、存储、卡顿和帧率、功耗、谁在占、使用时间、安全；关联的授权与状态、连接；计划任务和任务详情；备份总览和一个适用的集合详情。
+- **甲：** 实况首页；电脑、笔记本、存储、卡顿和游戏帧率、功耗、谁在占、使用时间、安全；关联的授权与状态、连接；计划任务和任务详情；备份总览和一个适用的集合详情。
 - **乙：** 实况首页；手机和应用、海外流量、软件与环境、通知；智能体和开场、AI 对话和对话详情；自动任务和类别、怎么干、单件、单轮；等你的事和事项详情、AI 账本和单件；项目列表、详情和记录模板，以及网站来访。
 
 新页本轮整页看，并归一组；正常只记组别和完成时间，异常按第 7 步续记。不开另一次每周检查或常驻任务（本人交主控定，2026-11-27）。
@@ -224,7 +224,7 @@ $catalog = (Resolve-Path -LiteralPath 'site-v2/live/_lib/live-opened-catalog.jso
 | 页面读数时刻和随站备用包 | PCConfig `home`、`home?view=header`、`screen`、各子卡读口；[发布回执和同版成品](publish-and-scan.md)的备用包 → 实况首页及子卡、各页顶栏和离线备用、副屏 | 在线快发和后台完成包按各块档位；备用包随正式构建发布 | PCConfig 实况后台、网站发版 | 分清访问时钟、应答外层、正文和各块实际成功读数、随站导出时刻。回读本轮改动和未结项；核备用包确有同版应备用的正文，包能下载或未报缺项不能代替核正文。 |
 | 存储、清理 | TimeAudit；PCConfig `computer/storage`，`PCConfig AI Cache Sweep` 的 `folders-dashboard.json`、`folder-liveness.json`、`volume-history.json`，清理、数据库、云配额及 OSS 原回执 → `/live/storage/`、电脑的盘读数、相关备份容量 | 容量实时；目录和用途盘点按原任务完成，目录分批；增长、历史和云读数按各自周期，清理按原完成回执 | PCConfig 存储、清理、云端和 TimeAudit | 核磁盘、类别及工具增删改。区分容量采样、最早合格目录水位、清理成功与各云/数据库样本；被跳过或失败不能当作释放量为零。 |
 | 海外流量 | PCConfig `record_mihomo_traffic.py` 的 `MihomoTraffic/latest.json` 和小时记录、Windows 进程归因及固定出口各自回执 → `computer/traffic`、`/live/traffic/` | 计划任务产小时汇总，页面读实际覆盖 | PCConfig 流量和代理计量 | 核周期、单位、线路和已覆盖范围；只读到部分就是下限，不用某路成功时间补齐其他路。 |
-| 卡顿、帧率、功耗、谁在占、使用时间 | TimeAudit `ARCHITECTURE.md` 的“实况读取和水位”、原采样和落库记录；PCConfig `computer/smooth`、`computer/power`、`computer/apps`、`computer/usage` 和手机 `phone/charts?group=usage` → 电脑及同名实况页、手机用机联显 | 当前采样实时；争抢和短曲线按各块异步取，历史按原统计周期；手机按自己的来源截至 | TimeAudit、PCConfig、手机采集 | 核采集或字段变动、覆盖窗、单位、无样本与真零；帧率与卡顿分别对源，用电日汇总不代替功耗曲线，谁在占的当天争抢和七日范围分别核，使用时间区分前台已记和已入库。 |
+| 卡顿和游戏帧率、功耗、谁在占、使用时间 | TimeAudit `ARCHITECTURE.md` 的“实况读取和水位”、原采样和落库记录；PCConfig `computer/smooth`、`computer/power`、`computer/apps`、`computer/usage` 和手机 `phone/charts?group=usage` → 电脑及同名实况页、手机用机联显 | 当前采样实时；争抢和短曲线按各块异步取，历史按原统计周期；手机按自己的来源截至 | TimeAudit、PCConfig、手机采集 | 核采集或字段变动、覆盖窗、单位、无样本与真零；帧率与卡顿分别对源，用电日汇总不代替功耗曲线，谁在占的当天争抢和七日范围分别核，使用时间区分前台已记和已入库。 |
 | 安全 | Windows Defender、防火墙、系统更新状态、Windows 事件和 TimeAudit 进程生命周期 → `computer/security`、`/live/security/` | 防护异步、整页和更新状态按各自周期，审计用原事件时刻 | PCConfig 安全、TimeAudit | 核防护、更新和审计分类增删及访客范围；每块按自己的成功读口，不能以进程采集成功代替防护成功。 |
 | 授权与状态、连接 | PasswordCenter、Windows 锁屏及主副机状态；PCConfig `access`、`connect`、`external_health.py` 和 `state/live/external-health.json` → `/computer-access/`、实况共用栏、电脑及笔记本页 | 授权和锁屏读实时状态，连接正文异步发；外站、官方状态和到期按原探测档 | PasswordCenter、PCConfig 授权与连接、设备及探测维护方 | 回读原状态，分别核主机、副机、连接正文和实际探测时间；站点到期看业务期限，访客只核本来允许的内容。 |
 | 通知 | PCConfig 通知发送、重试及补邮回执和 `cockpit_notify.json` → `notifications/deliveries`、`notifications/statistics`，实况通知页及相关事项 | 列表异步读送达回执，统计另走小时汇总 | 通知和自动任务维护方 | 核渠道、分段、统计范围和两版允许的正文；单次发送成功不能代替列表或统计自己的截至。 |
