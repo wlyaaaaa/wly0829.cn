@@ -137,7 +137,7 @@
     if (h?.at && !complete && !U.offline?.()) warnings.push('前台程序的记录中间断了一段，那段时间玩没玩游戏、画面卡没卡不知道');
     const end = cutoff(classifiedWindow()?.to);
     const footer = join(end && `数据截至 ${end}`, `每 ${PAGE_REFRESH_MINUTES} 分钟自动更新`);
-    const head = exact || observed > 0 ? `近 24 小时${exact ? '' : '至少'}卡了 ${observed} 次` : '卡顿和帧率';
+    const head = exact || observed > 0 ? `近 24 小时${exact ? '' : '至少'}卡了 ${observed} 次` : '卡顿和游戏帧率';
     const lamp = part('head').querySelector('.lamp')?.outerHTML || '';
     const heading = keepTerms(U.head(join(head, scope), { lamp: false }));
     U.html(part('head'), `${lamp}<span class="smooth-headline" style="display:flex;flex-wrap:wrap">${heading}</span><span class="head__cutoff">${U.esc(footer)}</span>`);

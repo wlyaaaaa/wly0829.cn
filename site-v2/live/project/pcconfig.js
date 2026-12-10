@@ -224,7 +224,7 @@
         links(rec('nightly_progress', '逐项目进度', '条')), small(at('nightly_schedule'))) +
       row(title('诊断现场'), paragraph(numbers(freeze, { retained: '现存', week: '近 7 天', partial: '不完整' })) +
         small(blackbox && join(blackbox, at('blackbox_retained_span'))),
-        links(rec('freeze_records', '最近三份'), jump(addresses.smooth, '去卡顿页'))) +
+        links(rec('freeze_records', '最近三份'), jump(addresses.smooth, '去卡顿和游戏帧率页'))) +
       row(title('蓝屏自动重启'), paragraph(join(typeof blue.auto_reboot === 'boolean' && (blue.auto_reboot ? '开' : '关'),
         say('转储类型', number(blue.dump_type)))), small(at('recovery_config')));
 
@@ -301,7 +301,7 @@
       ['phone', '手机采集', '手机记到几时、电脑收到了什么', addresses.phone],
       ['mail', '通知回执', '哪条没送到、为什么', addresses.notify],
       ['disk', '备份', '每类副本、能恢复到哪天', addresses.backups],
-      ['wave', '卡顿和帧率', '当时发生了什么', addresses.smooth],
+      ['wave', '卡顿和游戏帧率', '当时发生了什么', addresses.smooth],
       ['calendar', '计划任务', '名下任务的运行和成败', addresses.tasks],
     ].map(([ico, label, desc, url]) => '<li><a href="' + esc(route(url)) + '">' + icon(ico) +
       '<span>' + title(label) + small(desc) + '</span><span aria-hidden="true">›</span></a></li>').join('');
