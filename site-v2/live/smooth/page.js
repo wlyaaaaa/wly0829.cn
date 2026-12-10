@@ -84,18 +84,18 @@
     const duration = (!finite(since) || seconds(latest?.start) >= since) && sessionLength(latest);
     return duration ? `近 24 小时玩了 ${duration}${title}` : `近 24 小时玩过${title || '游戏'}`;
   }
-  function gameHistoryGap(h) {
-    const summary = data?.summary, bounds = classifiedWindow();
+  function gameHistoryGap() {
+    const summary = data?.summary;
     const spans = summary?.game_uncovered_spans, uncovered = summary?.game_uncovered_seconds, unknown = summary?.game_unrecognized_seconds;
-    if (h?.played != null || seconds(h?.at) !== seconds(bounds?.to) || !finite(unknown)) return '';
+    if (!finite(unknown) || !finite(uncovered) || !Array.isArray(spans)) return '';
     const lead = unknown > 0 ? `近 24 小时有 ${unknown < 60 ? '不到 1' : Math.floor(unknown / 60)} 分钟认不出是不是游戏`
-      : unknown === 0 && uncovered < seconds(bounds?.to) - seconds(bounds?.from) ? '近 24 小时有记录的时间里没打游戏' : '';
-    if (!lead || !Array.isArray(spans) || !spans.length || !(uncovered > 0)) return lead;
+      : '近 24 小时有记录的时间里没打游戏';
+    if (!spans.length || uncovered <= 0) return lead;
     const longest = spans.reduce((best, span) => span[1] - span[0] > best[1] - best[0] ? span : best);
     const gap = longest[1] - longest[0], duration = value => hours(value).replace(/ 分$/, ' 分钟');
     const start = iso(longest[0]), end = iso(longest[1]);
-    const range = gap >= 600 ? `，最长 ${cutoff(start)}–${U.date(start) === U.date(end) ? U.time(end) : cutoff(end)}` : '';
-    return `${lead}，另有 ${spans.length} 段没采到（合计 ${duration(uncovered)}，最长 ${duration(gap)}）${range}`;
+    const range = gap >= 600 ? `，这段是 ${cutoff(start)}–${U.date(start) === U.date(end) ? U.time(end) : cutoff(end)}` : '';
+    return `${lead}，另有 ${spans.length} 段没采到（合计 ${duration(uncovered)}，最长 ${duration(gap)}${range}）`;
   }
   function renderHero() {
     if (!data) return;
@@ -110,11 +110,9 @@
     const game = finite(counts.game) && (counts.game > 0 || summary?.game_complete === true && !noGame && !unknown) ?
       `游戏画面卡 ${counts.game} 次` : '';
     const currentFPS = playing && status.frame && finite(status.game_fps) && status.game_fps > 0;
-    const uncovered = summary?.game_uncovered_seconds;
-    const missingGame = finite(uncovered) && uncovered > 0 ? `（有${uncovered < 60 ? '不到 1 分钟' : ` ${Math.ceil(uncovered / 60)} 分钟`}没记录）` : '';
     const scope = U.offline?.() || !data.game_status && !hardwareStatus ? '' : !fg ? `当前游戏状态：${currentMissing()}` : playing
       ? `正在玩${name || '游戏'} · ${currentFPS ? `现在 ${Math.round(status.game_fps)} 帧` : `当前帧率：${currentMissing()}`}`
-      : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : gameHistoryGap(h) || `近 24 小时打没打游戏说不准${missingGame}`;
+      : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : '';
     const counted = exact || observed > 0;
     // 标题已写总次数：只有一种卡时写“都是…”，两种都有才分开写次数。
     const only = counted && !(game && stopped) && (stopped && counts.hang === observed ? '程序卡住'
@@ -134,12 +132,13 @@
     if (powerGap) warnings.push('近 24 小时功耗记录：' + powerGap);
     if (!fg && (data.game_status || hardwareStatus) && !U.offline?.()) warnings.push('电脑记录工具这会儿没报上前台是哪个程序');
     if (frameWarn) warnings.push('没读到帧率的这段时间量不了游戏画面卡，卡了几次可能少算');
-    if (h?.at && !complete && !U.offline?.()) warnings.push('前台程序的记录中间断了一段，那段时间玩没玩游戏、画面卡没卡不知道');
+    if (h?.at && h.played != null && !complete && !U.offline?.()) warnings.push('前台程序的记录中间断了一段，那段时间玩没玩游戏、画面卡没卡不知道');
     const end = cutoff(classifiedWindow()?.to);
     const footer = join(end && `数据截至 ${end}`, `每 ${PAGE_REFRESH_MINUTES} 分钟自动更新`);
     const head = exact || observed > 0 ? `近 24 小时${exact ? '' : '至少'}卡了 ${observed} 次` : '卡顿和游戏帧率';
     const lamp = part('head').querySelector('.lamp')?.outerHTML || '';
-    const heading = keepTerms(U.head(join(head, scope), { lamp: false }));
+    const historyGap = h?.played == null && !U.offline?.() && gameHistoryGap();
+    const heading = keepTerms(U.head(join(head, scope, historyGap), { lamp: false }));
     U.html(part('head'), `${lamp}<span class="smooth-headline" style="display:flex;flex-wrap:wrap">${heading}</span><span class="head__cutoff">${U.esc(footer)}</span>`);
     part('head').querySelector('.head__tail')?.style.setProperty('white-space', 'nowrap');
     part('count').hidden = !detail;
@@ -626,15 +625,13 @@
     const wallpaperContext = onlyWallpaper && !wallpaperSettings.test(frame || '') && '曲线是动态壁纸画的，不算打游戏';
     const currentFrame = frame && `现在出帧的是 ${program(frame)}`;
     if (h?.played == null) {
-      const uncovered = data?.summary?.game_uncovered_seconds;
-      const gap = finite(uncovered) && uncovered > 0 ? `缺了 ${hours(uncovered).replace(/ 分$/, ' 分钟')}` : '不全';
       const startDate = finite(start) && U.date(iso(start)), endDate = finite(end) && U.date(iso(end));
       const when = finite(end) && (finite(start)
         ? `${startDate} ${U.time(iso(start))}–${startDate === endDate ? '' : endDate + ' '}${U.time(iso(end))}`
         : `截至 ${endDate} ${U.time(iso(end))}`);
       const lastPlayed = latest && [`上次玩${playedTitle(latest)}`, when].filter(Boolean).join(' ');
       const duration = finite(start) && end > start && (end - start < 60 ? '不到 1 分钟' : `${Math.floor((end - start) / 60)} 分`);
-      return join(gameHistoryGap(h) || `近 24 小时的游戏记录${gap}，玩没玩游戏现在说不准`, wallpaperContext || currentFrame, lastPlayed, duration);
+      return join(gameHistoryGap(), wallpaperContext || currentFrame, lastPlayed, duration);
     }
     const noGame = h?.played === false;
     if (recent) {
