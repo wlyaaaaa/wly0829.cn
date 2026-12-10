@@ -336,6 +336,7 @@ function renderScreen(data, meta, pending = false, now) {
   const viewer = `${meta?.viewer?.kind}:${meta?.viewer?.device}`;
   if (!data || viewer !== lastViewer) lastReadings.clear();
   lastViewer = viewer;
+  const firstOffline = down.offline && !lastReadings.size;
   const sample = meta?.source === 'fixture' ? '（示意数）' : '';
   const quiet = screenMotionOff() || document.hidden;
   const today = beijingDay.format(Date.parse(now) || Date.now());
@@ -345,7 +346,7 @@ function renderScreen(data, meta, pending = false, now) {
     return Number.isFinite(time) && beijingDay.format(time) !== today;
   };
   cellTargets.forEach(([id, fallback], index) => {
-    let source = data?.cells?.find((item) => item.id === id);
+    let source = firstOffline ? null : data?.cells?.find((item) => item.id === id);
     let at = id === 'ai' ? aiCellAt(source) : source?.source_at ?? source?.at ?? meta?.at;
     const waiting = source?.q === 'warming';
     // “今天”的维护数不能沿用跨日的回包或页面内副本。其余读数继续沿用各自的上一次。
@@ -356,6 +357,11 @@ function renderScreen(data, meta, pending = false, now) {
       : maintenance ? maintenanceCellView(entry, values, info, owner, pending || waiting, now)
       : cellView(id, values, owner, pending || waiting, down);
     let view = read(source, facts, meta);
+    if (firstOffline && !view.off) {
+      view.note = '—';
+      view.wait = false;
+      view.label = `${view.title.replace('\n', '')}，${down.hostOff ? '电脑关机了' : '连不上电脑'}`;
+    }
     const previous = lastReadings.get(view.incompleteZero ? `${id}-complete` : id);
     const hasUptime = Number.isFinite(facts.uptime), time = Date.parse(at);
     const priorTime = Date.parse(previous?.at);
