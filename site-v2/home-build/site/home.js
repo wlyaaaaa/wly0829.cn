@@ -274,7 +274,7 @@ function paintCell(cell, view, href, sample, quiet) {
 // 首次还没回话，或后端正在准备时先等。回了话没有数，再写哪一项没读到。
 const down = { offline: false, hostOff: false, silent: false, paused: false };
 const lastReadings = new Map();
-let lastViewer;
+let lastViewer, cloudScreen;
 const beijingDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' });
 // 屏上的数是几点的：当天只写时刻，隔天带上月-日（北京时间）。
 function cutoffText(at, now, prefix) {
@@ -286,13 +286,16 @@ function cutoffText(at, now, prefix) {
 }
 const aiCellAt = source => [source?.source_at, source?.at].find(value => Number.isFinite(Date.parse(value)));
 const aiCellPartial = source => source?.q === 'partial' || source?.q === 'stale' && source.gap === '只显示有记录的部分';
+function aiCellCount(source) {
+  const last = source?.q === 'stale' && /^上次\s*(\d+)\s*个在干(?:\s*·|$)/.exec(source.text ?? '');
+  return last ? Number(last[1]) : cellFacts('ai', source).n;
+}
 function aiCellView(source, meta, owner, pending, now) {
   const at = aiCellAt(source);
   const stamp = Date.parse(at), age = (Date.parse(now) || Date.now()) - stamp;
   // /screen 的 n 只表示当前读数。过期时，同笔对话计数留在“上次 N 个在干”里。
-  const last = source?.q === 'stale' && /^上次\s*(\d+)\s*个在干(?:\s*·|$)/.exec(source.text ?? '');
   const n = ['unknown', 'warming'].includes(source?.q) || age < 0 ? null
-    : last && Number.isFinite(stamp) ? Number(last[1]) : cellFacts('ai', source).n;
+    : Number.isFinite(stamp) ? aiCellCount(source) : cellFacts('ai', source).n;
   const partial = aiCellPartial(source);
   if (partial && n === 0) {
     return { ...cellView('ai', { n: null }, owner, false, down), incompleteZero: true };
@@ -325,6 +328,18 @@ function maintenanceCellView(source, facts, meta, owner, pending, now) {
 function isOldReading(source, meta, age) {
   return down.offline || ['copy', 'fallback'].includes(meta?.source) || source?.stale || source?.q === 'stale' || age >= 120000;
 }
+function latestTodayCount(id, cells, now, today) {
+  let best, latest = -Infinity;
+  for (const cell of cells) {
+    const at = Date.parse(aiCellAt(cell));
+    if (!(at > latest && at <= now) || beijingDay.format(at) !== today || ['unknown', 'warming'].includes(cell.q)) continue;
+    const n = id === 'ai' ? aiCellCount(cell) : cellFacts(id, cell).n;
+    if (!Number.isInteger(n) || n === 0 && aiCellPartial(cell)) continue;
+    best = cell;
+    latest = at;
+  }
+  return best;
+}
 function renderScreen(data, meta, pending = false, now) {
   // 本人的设备上一直写“等你”：这一回没读到是谁在看（实况脚本没取到），照这台设备上一回读到的算。
   let owner = meta?.viewer?.kind === 'owner';
@@ -336,18 +351,21 @@ function renderScreen(data, meta, pending = false, now) {
   const viewer = `${meta?.viewer?.kind}:${meta?.viewer?.device}`;
   if (!data || viewer !== lastViewer) lastReadings.clear();
   lastViewer = viewer;
-  const firstOffline = down.offline && !lastReadings.size;
   const sample = meta?.source === 'fixture' ? '（示意数）' : '';
   const quiet = screenMotionOff() || document.hidden;
-  const today = beijingDay.format(Date.parse(now) || Date.now());
-  let hasReading = false, shownAt = -Infinity;
+  const currentTime = Date.parse(now) || Date.now();
+  const today = beijingDay.format(currentTime);
+  let shownAt = -Infinity;
   const otherDay = (at) => {
     const time = Date.parse(at);
     return Number.isFinite(time) && beijingDay.format(time) !== today;
   };
   cellTargets.forEach(([id, fallback], index) => {
-    let source = firstOffline ? null : data?.cells?.find((item) => item.id === id);
-    let at = id === 'ai' ? aiCellAt(source) : source?.source_at ?? source?.at ?? meta?.at;
+    const cached = down.offline && id !== 'computer';
+    let source = data?.cells?.find((item) => item.id === id);
+    if (cached) source = latestTodayCount(id, [source, lastReadings.get(id)?.source,
+      lastReadings.get(`${id}-complete`)?.source, cloudScreen?.cells?.find(item => item.id === id)], currentTime, today);
+    let at = cached || id === 'ai' ? aiCellAt(source) : source?.source_at ?? source?.at ?? meta?.at;
     const waiting = source?.q === 'warming';
     // “今天”的维护数不能沿用跨日的回包或页面内副本。其余读数继续沿用各自的上一次。
     const maintenance = id === 'maintenance';
@@ -356,22 +374,17 @@ function renderScreen(data, meta, pending = false, now) {
     const read = (entry, values, info) => id === 'ai' ? aiCellView(entry, info, owner, pending, now)
       : maintenance ? maintenanceCellView(entry, values, info, owner, pending || waiting, now)
       : cellView(id, values, owner, pending || waiting, down);
-    let view = read(source, facts, meta);
-    if (firstOffline && !view.off) {
-      view.note = '—';
-      view.wait = false;
-      view.label = `${view.title.replace('\n', '')}，${down.hostOff ? '电脑关机了' : '连不上电脑'}`;
-    }
+    let view = cached && !source ? cellView(id, { n: 0 }, owner, false, down) : read(source, facts, meta);
     const previous = lastReadings.get(view.incompleteZero ? `${id}-complete` : id);
     const hasUptime = Number.isFinite(facts.uptime), time = Date.parse(at);
     const priorTime = Date.parse(previous?.at);
     const samePartial = id === 'ai' && time === priorTime && source?.q === 'stale' && previous.source.q === 'partial' && facts.n === previous.facts.n;
-    const retain = !view.off && previous && ((!view.num && (previous.hasNumber || !hasUptime)) ||
+    const retain = !cached && !view.off && previous && ((!view.num && (previous.hasNumber || !hasUptime)) ||
       (id === 'ai' && !Number.isFinite(time)) || time < priorTime || samePartial);
     if (retain) {
       ({ source, at } = previous);
       view = read(source, previous.facts, { ...meta, at, source: 'copy' });
-    } else if (!view.off && source && (view.num || hasUptime) && Number.isFinite(time)) {
+    } else if (!cached && !view.off && source && (view.num || hasUptime) && Number.isFinite(time)) {
       const reading = { source, at, facts, hasNumber: !!view.num };
       lastReadings.set(id, reading);
       // 不完整的下限可以照常显示，但不能替代本页最后一次完整的 AI 读数。
@@ -382,11 +395,7 @@ function renderScreen(data, meta, pending = false, now) {
       const stamp = cutoffText(at, now, '截至');
       if (stamp) { view.cutoff = true; view.sub = [view.sub, stamp].filter(Boolean).join('\n'); view.label += `，${stamp}`; }
     }
-    if (down.offline && !view.off && (view.num || id === 'computer' && view.sub.startsWith('开机 '))) {
-      hasReading = true;
-      const stamp = Date.parse(at);
-      if (Number.isFinite(stamp)) shownAt = Math.max(shownAt, stamp);
-    }
+    if (cached && Number.isFinite(time)) shownAt = Math.max(shownAt, time);
     let ring = -1;
     for (const panel of panels) ring = Math.max(ring, paintCell(panel.cells[index], view, fallback, sample, quiet));
     if (id === 'computer') {
@@ -395,7 +404,7 @@ function renderScreen(data, meta, pending = false, now) {
     }
     if (ring >= 0) panelState.pulse[index] = performance.now() + ring;   // 那圈光和字同时出来
   });
-  return { hasReading, cutoff: Number.isFinite(shownAt) ? cutoffText(shownAt, now, '').trim() : '' };
+  return Number.isFinite(shownAt) ? cutoffText(shownAt, now, '').trim() : '';
 }
 renderScreen(null, null, true);
 
@@ -868,12 +877,12 @@ function tipText(next) {
   };
 }
 // 家里网站上这台设备的配对失效时，原来顶上那句说明也放在这里（不亮灯）。
-function connectionTip(off, reason, at, sub, pair = '', hasReading = false) {
+function connectionTip(off, reason, at, sub, pair = '') {
   root.classList.toggle('home-off', !!off);           // “实时状态”按钮上那颗点跟着变橙、变回绿（.home-lamp）
   if (off || pair) {
     clearTimeout(tipHide);
     tipText({ pair: !off, say: off ? reason || '连不上实况服务' : pair,
-      at: !off ? '' : at ? `右边屏上是 ${at} 的数据` : hasReading ? '' : '右边屏的读数这次没读到', sub: off ? sub : '' });
+      at: !off ? '' : at ? `右边屏上是 ${at} 的数据` : '右边屏今天还没读到数，先写 0', sub: off ? sub : '' });
     if (tip.hidden) { tip.hidden = false; void tip.offsetWidth; }
     tip.classList.add('is-shown');
   } else if (tip.classList.contains('is-shown')) {
@@ -886,6 +895,14 @@ function connectionTip(off, reason, at, sub, pair = '', hasReading = false) {
   }
 }
 liveClient.src = '/live/_lib/live-client.js';
+let offlineScreen, historyChecked = -Infinity;
+function paintOfflineScreen(state) {
+  const cutoff = renderScreen(state.data, state.meta, state.warming);
+  const offSince = state.link?.offSince;
+  const offAt = state.hostOff && Number.isFinite(Date.parse(offSince)) ? cutoffText(offSince, null, '').trim() : '';
+  const reason = offAt ? `电脑 ${offAt} 关机了` : state.hostOff ? '电脑关机了' : '连不上电脑，正在重连';
+  connectionTip(true, reason, cutoff, state.hostOff ? '开机后换成最新的' : '连上就换成最新的');
+}
 const watchScreen = () => window.Live?.watch('screen', {}, {
   link(state) {
     down.hostOff = state.hostOff;
@@ -895,16 +912,25 @@ const watchScreen = () => window.Live?.watch('screen', {}, {
     for (const panel of panels) for (const { link } of panel.cells) {
       if (state.text) link.title = state.text; else link.removeAttribute('title');
     }
-    const paint = () => renderScreen(state.data, state.meta, state.warming, state.offline ? null : state.now);
     if (state.offline) {
       paintAfterTip = null;
-      const { hasReading, cutoff } = paint();
-      const offSince = state.link?.offSince;
-      const offAt = state.hostOff && Number.isFinite(Date.parse(offSince)) ? cutoffText(offSince, null, '').trim() : '';
-      const reason = offAt ? `电脑 ${offAt} 关机了` : state.hostOff ? '电脑关机了' : '连不上电脑，正在重连';
-      connectionTip(true, reason, cutoff, state.hostOff ? '开机后换成最新的' : '连上就换成最新的', '', hasReading);
+      offlineScreen = state;
+      paintOfflineScreen(state);
+      const checkAt = performance.now();
+      if (checkAt - historyChecked >= 30000) {
+        historyChecked = checkAt;
+        window.Live.screenHistory().then(copy => {
+          if (offlineScreen && historyChecked === checkAt && (copy || cloudScreen)) {
+            cloudScreen = copy;
+            paintOfflineScreen(offlineScreen);
+          }
+        });
+      }
       return;
     }
+    offlineScreen = cloudScreen = null;
+    historyChecked = -Infinity;
+    const paint = () => renderScreen(state.data, state.meta, state.warming, state.now);
     connectionTip(false, '', '', '', state.pairNotice);
     // 接回时先收走断线小签，免得正式数字与旧提示同屏。
     if (!state.pairNotice && !tip.hidden) paintAfterTip = paint;
