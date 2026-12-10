@@ -23,10 +23,21 @@ html[data-live-viewer="public"] .page--backup #topbar[data-fit="zoom"] .brand { 
 .page--backup #files .fe-l3b-table th:first-child { width: 40%; }
 .page--backup :is(#points-result, #coverage) { margin: 0 0 8px; color: var(--ink); }
 .page--backup :is(#how-section, #points-section, #files-section, #media-section) :is(.fe-l3b-note, .fe-l3b-point-note) { overflow-wrap: anywhere; }
-/* 两张卡只显示摘要、右栏只有「怎么备的」时，让右卡底边对齐。长清单按内容高度排。 */
+/* 短摘要按获选图挪到左栏，其余排法先按自然高度比较，再让短栏的末卡补齐。 */
 @media (min-width: 1100px) {
   .page--backup .dossier__main:has(#verification[hidden]):has(#points-section:not([hidden]) #points:empty):has(#files-section:not([hidden]) #files-more[hidden])
       + .dossier__side:has(#how-section:not([hidden])):has(#media-section[hidden]) { align-self: stretch; align-content: stretch; }
+  .page--backup #rec[data-bottom-aligned][data-shape="two"] > :is(.dossier__main, .dossier__side) {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+  }
+  .page--backup #rec[data-bottom-aligned] > :is(.dossier__main, .dossier__side) > :nth-last-child(1 of section:not([hidden])) { flex-grow: 1; }
+  .page--backup #rec[data-bottom-aligned] #how-section:nth-last-child(1 of section:not([hidden])):has(> #how:not([hidden]) + #how-note:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+  }
+  .page--backup #rec[data-bottom-aligned] #how-section:nth-last-child(1 of section:not([hidden])) > #how:not([hidden]) + #how-note { margin-top: auto; padding-top: 16px; }
 }
 .page--backup .backup-phrase { white-space: nowrap; }
 .page--backup .backup-time { white-space: nowrap; }
