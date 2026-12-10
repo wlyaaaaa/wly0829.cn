@@ -623,8 +623,8 @@
     };
 
     function fail(err) {
-      fans.forEach(function (f) { f.dispose(); });   // 退回静止的原画
-      fans = [];
+      if (destroyed) return;
+      destroy();   // 整组退回静止的原画，后续等待不再重复报错。
       if (opts.onError) opts.onError(err);
       else if (global.console) console.warn('[fans]', err);
     }
@@ -664,6 +664,7 @@
 
     async function begin() {
       if (destroyed) return;
+      const preparations = [];
       try {
         for (const [i, g] of geos.entries()) {
           if (i && opts.nextFrame) await opts.nextFrame();
@@ -674,10 +675,18 @@
           fans.push(f);
           const pending = f.init(!fixed && opts.waitForShaders);
           f.canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); f.lost(); }, false);
-          f.canvas.addEventListener('webglcontextrestored', function () { try { f.init(); draw(); } catch (err) { fail(err); } }, false);
-          if (pending) await pending;
-          if (destroyed) return;
+          f.canvas.addEventListener('webglcontextrestored', function () {
+            if (destroyed) return;
+            try { f.init(); draw(); } catch (err) { fail(err); }
+          }, false);
+          if (pending) {
+            // 分帧创建期间先接住拒绝，组末等待时仍报告原错误。
+            pending.catch(() => {});
+            preparations.push(pending);
+          }
         }
+        if (preparations.length) await Promise.all(preparations);
+        if (destroyed) return;
         ready = true;
         if (fixed) pin(); else { wake = wakeAt(0); fans.forEach(function (f) { f.v = speedAt(f, 0); }); }
         applyShown();
