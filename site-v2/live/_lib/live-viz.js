@@ -539,16 +539,22 @@
           ctx.globalAlpha = alpha(s); ctx.fillStyle = fills[s]; ctx.fillRect(left, 0, width, H);
           if (chosen(s)) outline(left, 0, width, H);
         });
-        // 太短看不见的段不撑宽着画（撑宽的一多，比例就和图下的数对不上），只在它附近留 3 像素悬停区，提示里查得到
+        // 太短看不见的段平时不撑宽着画（撑宽的一多，比例就和图下的数对不上），只在它附近留 3 像素悬停区；点亮该状态时补画实色与描边，确保看得清（M276）
         spans.forEach(([t, s], i) => {
           if (s == null || !states[s]) return;
           const a = Math.max(0, (Math.max(t, from) - from) / per), b = Math.min(n, (Math.min(spans[i + 1]?.[0] ?? to, to) - from) / per), width = Math.min(3 * dpr, n);
           if (!(b > a && b - a < width)) return;
           const left = Math.min(Math.max((a + b - width) / 2, 0), n - width);
-          r.marks.push({ left: left / dpr, right: (left + width) / dpr, index: i, off: isShutdown(states[s]) });
+          r.marks.push({ left: left / dpr, right: (left + width) / dpr, mid: (a + b) / (2 * dpr), index: i, state: s, off: isShutdown(states[s]) });
+          if (focused && chosen(s) && states[s].pattern !== 'hatch') {
+            let litCol = false;
+            for (let c = Math.max(0, Math.floor(a)), end = Math.min(n, Math.ceil(b)); c < end; c++) if (col[c] >= 0 && chosen(col[c])) { litCol = true; break; }
+            if (!litCol) {
+              const markW = Math.min(4 * dpr, n), markX = Math.min(Math.max((a + b - markW) / 2, 0), n - markW);
+              ctx.globalAlpha = 1; ctx.fillStyle = solid(s); ctx.fillRect(markX, 0, markW, H); outline(markX, 0, markW, H);
+            }
+          }
         });
-        // Nearby short gaps must not cover a confirmed shutdown.
-        r.marks.sort((a, b) => Number(a.off) - Number(b.off));
       }
       ctx.globalAlpha = 1;
       // 玻璃的高光：上面一层白，下面一点点暗
@@ -560,10 +566,12 @@
       ctx.fillRect(0, 0, n, H);
       ctx.restore();
       ctx.fillStyle = '#34415d';
+      ctx.globalAlpha = focused ? .18 : 1;
       for (const t of r.d.restart) {
         const x = Math.min(n - 4 * dpr, Math.max(4 * dpr, (t - from) / per)), y = H / 2, d = 4 * dpr;
         ctx.beginPath(); ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y); ctx.fill();
       }
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = 'rgba(255,255,255,.7)';
       ctx.lineWidth = dpr;
       ctx.beginPath();
@@ -658,16 +666,29 @@
       // 上方放不下（外层会裁掉）就放到横带下面，整颗提示都看得见
       const tipY = top - 36 >= clipTop(hostBox) * scale ? top - 36 : top + r.plot.clientHeight + 8;
       const { from, to, spans } = r.d; let t = from + (px / width) * (to - from);
-      const restart = r.d.restart.find(p => Math.abs((p - t) * width / (to - from)) <= 7);
-      if (restart != null) {
+      const lit = focus != null ? states.find((st) => st.id === focus)?.label : null;
+      const isChosen = (s) => lit != null && states[s]?.label === lit;
+      let restart = null, rDist = Infinity;
+      for (const p of r.d.restart) {
+        const d = Math.abs((p - t) * width / (to - from));
+        if (d <= 7 && d < rDist) { rDist = d; restart = p; }
+      }
+      let marked = null, mDist = Infinity, focusedMark = null, fDist = Infinity;
+      for (const m of r.marks) {
+        if (px < m.left || px > m.right) continue;
+        const d = Math.abs(px - m.mid);
+        if (d < mDist - 1e-9 || (Math.abs(d - mDist) <= 1e-9 && m.off && !marked?.off)) { mDist = d; marked = m; }
+        if (isChosen(m.state) && d < fDist) { fDist = d; focusedMark = m; }
+      }
+      if (!focusedMark && restart != null && (!marked || rDist <= mDist || (states[marked.state]?.id === 'unrecorded' && rDist <= 4))) {
         r.cursor.hidden = true;
         const stamp = bj(restart).toISOString().slice(5, 19).replace('T', ' ');
         const before = spans.findLast(([t0]) => t0 < restart);
         tip.show(`<b>开机或重启</b><span>${esc(stamp)} · ${isShutdown(states[before?.[1]]) ? '前面那段算关机' : '关机时刻不明'}</span>`, (box.left - hostBox.left) * scale + px, tipY);
         return;
       }
-      const marked = r.marks.findLast((m) => px >= m.left && px <= m.right);
-      if (marked) t = (Math.max(spans[marked.index][0], from) + Math.min(spans[marked.index + 1]?.[0] ?? to, to)) / 2;
+      const hit = focusedMark || (lit == null ? marked : (marked && !isChosen(spans.findLast(([t0]) => t0 <= t)?.[1]) ? marked : null));
+      if (hit) t = (Math.max(spans[hit.index][0], from) + Math.min(spans[hit.index + 1]?.[0] ?? to, to)) / 2;
       const coarse = (to - from) / width > 3600;
       let a, b, content;
       if (coarse) {
