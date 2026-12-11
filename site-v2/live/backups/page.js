@@ -118,12 +118,12 @@
     if (Array.isArray(d.restore) && !group && !D.partial(d, 'restore')) return noRestoreList;
     return '恢复点清单待核对';
   };
-  // 后端已确认等待与暂缓互不重叠；相加后只展示一个“在等”数。
+  // 在队与稳定期互不重叠。合计用来判断是否有等待项，旧回包仍显示合计。
   const waiting = cloud => { const values = ['waiting', 'stable'].map(k => cloud?.[k]).filter(n => n != null); return { count: values.length ? values.reduce((sum, n) => sum + n, 0) : null, q: values.length < 2 || D.partial(cloud, 'waiting') || D.partial(cloud, 'stable') ? 'partial' : 'ok' }; };
   const hasPhotoCounts = sets => sets.some(s => Number.isFinite(s.photos?.unconfirmed));
   const photoWait = (cloud, pending) => [
-    pending.count === 0 && !D.partial(pending, 'count') ? '没有在等上传的'
-      : pending.count != null ? `${D.count(pending, 'count')} 项在等上传` : D.photoUploadWait(pending),
+    D.photoQueue(cloud, pending) || (pending.count === 0 && !D.partial(pending, 'count') ? '没有在等上传的'
+      : pending.count != null ? `${D.count(pending, 'count')} 项在等上传` : D.photoUploadWait(pending)),
     cloud.unconfirmed > 0 && `${cloud.unconfirmed} 项已上传、等下次备份核对`,
   ].filter(Boolean);
   function uncheckedNames(sets, total) {
@@ -293,7 +293,7 @@
       const causes = [[copy?.why, copy?.gap, D.backupFailureReason(copy?.failure_reason), retired && copy.reason].find(value => value && !emptyWord(value))].filter(Boolean).map(value => textField(value, '副本说明'))
         .concat(details.filter(line => !emptyWord(line.replace(/<[^>]*>/g, '').replace(/^[^：]*：/, ''))));
       const countReason = copy?.missing?.count, countCode = countReason?.reason_code ?? countReason;
-      const lines = [cold && confirmed && anomaly && hLabel, uploadNote !== label && uploadNote, waitNote !== label && waitNote, unconfirmed,
+      const lines = [cold && confirmed && anomaly && hLabel, uploadNote !== label && uploadNote, waitNote !== label && waitNote, unconfirmed, cloud && D.photoReadFailure(copy),
         cloud && copy?.sent == null && copy?.total != null && `共 ${D.transferCount(copy, 'total', key)}`,
         key === 'g' && s.id === 'timeaudit' && countCode === 'not_applicable' && Number.isInteger(copy.archive_count)
           ? `${D.count(copy, 'archive_count')} 份归档` : !cloud && copy?.count != null && `${D.count(copy, 'count')} 份`,
@@ -449,7 +449,7 @@
     if (!offline() || photos.sent != null || photos.total != null) {
       const pair = D.pair(photos), known = photos.sent != null && photos.total != null, items = (o, key) => D.count(o, key) + (o[key] == null ? '' : ' 项');
       const [wait, confirm] = Number.isFinite(photos.unconfirmed) ? photoWait(photos, pending) : [D.photoUploadWait(pending)];
-      const counts = [pending.count == null && offline() ? '' : wait, confirm,
+      const counts = [pending.count == null && offline() ? '' : wait, confirm, D.photoReadFailure(photos),
         photos.failed == null && offline() ? '' : `失败 ${photos.failed === 0 ? '0 项' : items(photos, 'failed')}`];
       const pairText = pair.replace(/^(至少 )?(.+)$/, (_, prefix, value) => esc(prefix || '') + tableUnit(value + (known ? ' 项' : '')));
       const scopes = [...new Set(sets.filter(s => s.photos?.required === true && s.photos.scope).map(s => U.fieldText?.(s.photos.scope, viewer) ?? sp(s.photos.scope)))];

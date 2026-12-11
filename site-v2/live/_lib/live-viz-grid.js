@@ -89,6 +89,13 @@
   const transferUnit = target => target === 'photos' ? '项照片或视频' : '份';
   const transferCount = (o, key, target) => count(o, key) + (o?.[key] == null ? '' : ` ${transferUnit(target)}`);
   const photoUploadWait = wait => wait.count == null ? '在等上传的照片视频数没读到' : `${transferCount(wait, 'count', 'photos')}在等上传`;
+  function photoQueue(o, wait) {
+    const queued = o?.[wait.key || 'waiting'];
+    if (!Number.isFinite(o?.external_unreadable) || !Number.isFinite(queued) || !(o.stable > 0) || wait.lower_bound || partial(wait, 'count')) return '';
+    return `${queued} 项在排队上传，${o.stable} 项等文件稳定后再传`;
+  }
+  const photoReadFailure = o => Number.isFinite(o?.external_unreadable) && o.external_unreadable > 0
+    ? `${o.external_unreadable} 项读不到外部原图，已停止重试` : '';
   function pair(o, target, nextAt) {
     const missingPart = (label, key) => {
       const text = U.collectionText(label, o, null, key);
@@ -110,6 +117,7 @@
     const sum = key => { const values = clouds.map(c => c[key]).filter(n => n != null); return values.length ? values.reduce((a, n) => a + n, 0) : null; };
     const photos = Object.fromEntries(keys.map(k => [k, summary.photos?.[k] ?? sum(k)]));
     photos.unconfirmed = sum('unconfirmed');
+    photos.external_unreadable = Object.hasOwn(summary.photos || {}, 'external_unreadable') ? summary.photos.external_unreadable : sum('external_unreadable');
     photos.partial = keys.filter(k => partial(summary.photos, k) || clouds.some(c => c[k] == null || partial(c, k)));
     const unread = sets.filter(s => !s.private_count && s.photos?.required !== false && !s.photos?.retired && s.photos?.applicable !== false && s.photos?.state !== 'not_applicable' && keys.some(k => s.photos?.[k] == null));
     const missing = unread.filter(s => s.photos?.state === 'missing').map(s => `${s.name || s.id}云端还没有`);
@@ -158,5 +166,5 @@
     const ahead = Math.min(v.days_to_full, 60), end = v.days_to_full > 0 && v.free != null && last[1] != null ? last[0] + ahead * 86400 : null;
     return { from: h.from, to: end ? new Date(end * 1000).toISOString() : h.to, series: [{ id: 'free', unit: 'GB', points }, { id: 'forecast', unit: 'GB', points: end ? [[last[0], v.free / 2 ** 30], [end, v.free / 2 ** 30 * (1 - ahead / v.days_to_full)]] : [] }] };
   }
-  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, backupFailureReason, backupRestoreNote };
+  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, photoQueue, photoReadFailure, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, backupFailureReason, backupRestoreNote };
 })();
