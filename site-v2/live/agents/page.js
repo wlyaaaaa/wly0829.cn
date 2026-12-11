@@ -17,11 +17,12 @@
 
   // 三块各自选时段，打开时都选全部。
   let state, viewer = 'public', expanded = null, period = 'all', estPeriod = 'all', hookPeriod = 'all';
-  // 家别筛选全页共用，普通打开默认全部；从 #hours 深链带 ?family= 进来直接选对应家。
+  // 家别筛选全页共用，普通打开默认全部；仅状态卡「今日实干」深链（#hours 且 ?only=1&family=）直筛对应家，保留既有 ?family=#hours 三家都在的高亮入口。
+  const validHost = id => HOSTS.some(h => h.id === id) ? id : null;
   const urlHost = () => {
     if (location.hash !== '#hours') return null;
-    const p = new URLSearchParams(location.search), id = String(p.get('family') || p.get('host') || '').toLowerCase();
-    return HOSTS.some(h => h.id === id) ? id : null;
+    const p = new URLSearchParams(location.search);
+    return p.get('only') === '1' ? validHost(String(p.get('family') || p.get('host') || '').toLowerCase()) : null;
   };
   let only = urlHost();
   const modelsOpen = new Set();  // 哪几家的型号清单展开了全部
@@ -127,7 +128,7 @@
       : today.state === 'unread' ? '<span class="tp-fog">没读到</span>'
       : today.state === 'empty' ? '<span class="tp-fog">没记录</span>'
       : `${today.least ? '<small>至少</small>' : ''}<b>${esc(today.text)}</b><small>小时</small>`;
-    const todayHref = T.path(`/live/agents/?hours=today&family=${h.id}#hours`);
+    const todayHref = T.path(`/live/agents/?hours=today&family=${h.id}&only=1#hours`);
     return `<article class="ag-score tp-flashable${dim(h.id)}" data-host="${h.id}">
       <header><span>${h.name}</span><small>${ruleStatus(x.entry, undefined, true)} ${T.lineDot}${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ${T.lineDot}${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
       <div class="ag-score__main"><div><p class="ag-score__word" data-tone="${tone}">${word}</p>${fix}
@@ -581,6 +582,15 @@
   function measureCardSeparators() {
     T.fitDots(page.root, '.ag-score > header small');
   }
+  function markNavView() {
+    const entry = window.navigation?.currentEntry;
+    if (entry) try { window.navigation.updateCurrentEntry({ state: { ...entry.getState(), livePublicView: window.LiveView?.isPublic() } }); } catch {}
+  }
+  const mergeState = agentsView => ({ ...(history.state && typeof history.state === 'object' ? history.state : {}), agentsView });
+  function syncView() {
+    if (!history.state?.agentsView) return;
+    try { history.replaceState(mergeState({ only, period: window.AgentsHours?.getPeriod?.() || 'all', x: scrollX, y: scrollY }), ''); markNavView(); } catch {}
+  }
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
@@ -595,7 +605,7 @@
     const headAt = asof(d.at, headerAt);
     const html = `<div class="tp-head"><div><h1>智能体</h1><p>三家 AI 被管得对不对、估工期准不准、干了多少活，再往下是三家怎么被管：设置和钩子。</p></div>
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
-      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, missing: gone, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
+      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline, onPeriod: syncView }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, missing: gone, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
     T.paint(page.root, html);
     window.LiveBoardWrap.prose(page.root, 'p:not(.tp-big, .ag-mlegend), h2 > small, .ag-config :is(th, td), .ag-heat-copy, .ag-heat-no-count, .ag-heat--none, .ag-hook-facts dd');
     measureCardSeparators();
@@ -634,19 +644,28 @@
     for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'hashchange', 'pagehide'])
       addEventListener(type, stop, { capture: true, passive: true, signal: input.signal });
   }
-  addEventListener('popstate', () => {
-    only = urlHost();
+  addEventListener('popstate', e => {
+    const saved = (e.state || history.state)?.agentsView;
+    only = saved ? validHost(saved.only) : urlHost();
     if (only && expanded && expanded.split('/')[1] !== only) expanded = null;
-    window.AgentsHours?.setPeriod?.(new URLSearchParams(location.search).get('hours'));
+    window.AgentsHours?.setPeriod?.(saved ? saved.period : new URLSearchParams(location.search).get('hours'));
     draw();
-    if (location.hash === '#hours') document.getElementById('hours')?.scrollIntoView({ block: 'start' });
+    if (saved?.anchor === '#hours' || (!saved && location.hash === '#hours')) document.getElementById('hours')?.scrollIntoView({ block: 'start' });
+    else if (saved && Number.isFinite(saved.y)) window.scrollTo({ left: saved.x || 0, top: saved.y, behavior: 'instant' });
   });
   page.root.addEventListener('click', e => {
     const todayLink = e.target.closest('a[data-today-hours]');
     if (todayLink && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
       e.preventDefault();
-      const href = todayLink.getAttribute('href'), next = todayLink.dataset.todayHours;
-      if (href && location.pathname + location.search + location.hash !== href) history.pushState(null, '', href);
+      const href = todayLink.getAttribute('href'), next = todayLink.dataset.todayHours, curPeriod = window.AgentsHours?.getPeriod?.() || 'all';
+      if (href && (location.pathname + location.search + location.hash !== href || only !== next || curPeriod !== 'today')) {
+        try {
+          history.replaceState(mergeState({ only, period: curPeriod, x: scrollX, y: scrollY }), '');
+          markNavView();
+          history.pushState(mergeState({ only: next, period: 'today', anchor: '#hours' }), '', href);
+          markNavView();
+        } catch {}
+      }
       only = next;
       if (expanded && expanded.split('/')[1] !== only) expanded = null;
       window.AgentsHours?.setPeriod?.('today');
@@ -663,6 +682,7 @@
       only = next;
       if (only && expanded && expanded.split('/')[1] !== only) expanded = null;   // 别家展开着的钩子格收起来
       T.keep(page.root, anchor, draw);
+      syncView();
       return;
     }
     const moved = window.AgentsMoved?.click(e.target);
