@@ -37,7 +37,8 @@
   const ORDER = ['餐饮', '交通', '休闲娱乐', '旅行住宿', '购物', 'AI 订阅和海外', '医疗', '分期每月还的'];
   const COLOR = { 餐饮: '#f2a1a7', 交通: '#92b7ee', 休闲娱乐: '#b9a3ef', 旅行住宿: '#f4cf73', 购物: '#f2afd3', 'AI 订阅和海外': '#85d5bd', 医疗: '#8ed0e6', 分期每月还的: '#dcc2a2', 没分清: '#cccbd3' };
   const SPARE = ['#f0b98a', '#a8d08d', '#6fc2bd', '#c79fc8', '#a9b3c9', '#d9c38a', '#e6a28f', '#9bc7a6'];   // 后台新出的类（课程、房租水电……）按出现先后配
-  const GAP = '这个月有一笔信用卡账单分期，对不上原来的几笔，暂时没法按类拆。';
+  const gapText = reason => typeof reason === 'string' && reason.trim()
+    ? `${reason.trim()}，暂时没法按类拆。` : '这个月暂时没法按类拆。';
   const GAP_COLOR = '#d9d8de';
   function palette(months) {
     const seen = [];
@@ -161,13 +162,11 @@
   }
   function chart({ all, cur, partial, viewer, pal }) {
     const owner = viewer === 'owner';
-    // 柱高用后台给的相对高度（访客那份也有）；没给就按金额自己比。最高那根占图高的 88%，顶上留出写金额的地方。
-    const maxTotal = Math.max(0, ...all.map(m => finite(m.total) ? m.total : 0));
-    const rel = m => finite(m.height) ? Math.max(0, m.height) : maxTotal > 0 && finite(m.total) ? Math.max(0, m.total) / maxTotal : 0;
-    const maxRel = Math.max(1e-9, ...all.map(rel)), FILL = 0.88, frac = m => rel(m) / maxRel * FILL;
-    // 纵坐标只在有金额时画（本人版）：图顶对应的钱 = 某个月的钱 ÷ 它占的图高
-    const ref = owner && all.find(m => finite(m.total) && m.total > 0 && rel(m) > 0);
-    const top = ref ? ref.total / frac(ref) : 0, step = top ? nice(top / 10) : 0, ticks = [];
+    // 本人按人民币原额定纵轴，访客用后台给的相对高度。整月、暂计月和本月共用一个比例。
+    const value = m => Math.max(0, (owner ? m.total : m.height) ?? 0);
+    const peak = Math.max(...all.map(value)), fill = 0.88;
+    const frac = m => peak ? value(m) / peak * fill : 0;
+    const top = owner ? peak / fill : 0, step = top ? nice(top / 10) : 0, ticks = [];
     if (step) for (let v = 0; v <= top + 1e-6; v += step) ticks.push(v);
     const lines = step ? ticks.map(v => v / top) : [1, 2, 3, 4, 5, 6, 7, 8].map(i => i / 8);
     const yAxis = `<div class="fin-y" aria-hidden="true">${step ? ticks.map(v => `<span style="--y:${(v / top * 100).toFixed(2)}%">${v ? kilo(v) : '0'}</span>`).join('') : ''}</div>`;
@@ -178,7 +177,7 @@
         return { name: c.name, w: finite(c.amount) && c.amount < 0 ? 0 : Math.max(0, share) };   // 万一出现负数：按 0 画，面板里写原数
       }).filter(c => c.w > 0).sort((a, b) => pal.rank(a.name) - pal.rank(b.name));
       const sum = cats.reduce((n, c) => n + c.w, 0), gap = !cats.length && m.category_gap;   // 没法按类拆的月：一整根浅灰
-      const segs = gap ? `<i style="--c:${GAP_COLOR};--s:100%" title="${esc(GAP)}"></i>` : cats.map(c => `<i style="--c:${pal.color[c.name]};--s:${(c.w / sum * 100).toFixed(2)}%" title="${esc(c.name)}"></i>`).join('');
+      const segs = gap ? `<i style="--c:${GAP_COLOR};--s:100%" title="${esc(gapText(gap))}"></i>` : cats.map(c => `<i style="--c:${pal.color[c.name]};--s:${(c.w / sum * 100).toFixed(2)}%" title="${esc(c.name)}"></i>`).join('');
       const state = m === cur ? '未过完' : partial.has(m) ? '暂计' : '';
       const year = !i || monthNo(m.month) === 1 ? `<span class="fin-bar__year">${m.month.slice(0, 4)}</span>` : '';
       const label = `<span>${monthNo(m.month)}月</span>${state ? `<span>${state}</span>` : ''}${year}`;
@@ -231,7 +230,7 @@
     const unsure = m.unsure && finite(m.unsure.count) && m.unsure.count > 0 ? `另有 ${m.unsure.count} 笔 ${money(m.unsure.amount, viewer)} 认不清是不是重复，没算进去。` : '';
     return `${sources.length ? `<ul class="fin-src">${sources.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       <p class="fin-panel__head"><span class="fin-panel__month">${esc(name)}</span><span class="fin-panel__total">${total}</span>${tag('month')}</p>
-      ${rows ? `<ul class="fin-rows">${rows}</ul>` : `<p class="fin-empty">${m.category_gap ? GAP : pending || isCur ? '暂时没有可按类列出的人民币消费。' : '这个月没有记到人民币消费。'}</p>`}
+      ${rows ? `<ul class="fin-rows">${rows}</ul>` : `<p class="fin-empty">${m.category_gap ? esc(gapText(m.category_gap)) : pending || isCur ? '暂时没有可按类列出的人民币消费。' : '这个月没有记到人民币消费。'}</p>`}
       ${cmp ? `<p class="fin-cmp">${cmp}</p>` : ''}${unsure ? `<p class="fin-unsure">${unsure}</p>` : ''}`;
   }
 
