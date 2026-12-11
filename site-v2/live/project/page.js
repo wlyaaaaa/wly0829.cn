@@ -1975,7 +1975,7 @@
     },
   };
   let artsWatch = null, openingArtifacts, projectLink, documents;
-  let opening = [], openingReadings, revealTimer;
+  let opening = [], openingReadings, revealTimer, openingRetry = false;
   const loading = setTimeout(() => {
     if (first && emptyHero.hidden && !document.documentElement.classList.contains('live-public-paused')) {
       renderEmptyHero(U.waitWord);
@@ -2051,6 +2051,10 @@
           const readings = openingReadings;
           openingReadings = null;
           draw(false, readings);
+          if (openingRetry) {
+            openingRetry = false;
+            U.connection(projectLink, '项目');
+          }
         };
         // 辅助读数慢时先让项目能看，随后收取迟到的读数。
         clearTimeout(revealTimer);
@@ -2076,6 +2080,11 @@
     link(state) {
       setMainRead(state);
       projectLink = state;
+      // 通用状态会先收到回包，项目还在等首批卡片。正文画出前保留本次重读。
+      if (first && state.readFailed && !state.data && state.conn?.stage === 'retrying') {
+        openingRetry = true;
+        U.connection(state, '项目');
+      }
       if (typeof documents === 'function') documents();
       // 正文是本人版就装上文档区；暖机、连不上时由它自己等，不等项目摘要齐了才装（M1621）
       else if (!documents && state.data && state.meta.source === 'net' && state.viewer.kind === 'owner' &&
