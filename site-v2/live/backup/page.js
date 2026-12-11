@@ -157,7 +157,7 @@
         extra?.text && !headline.includes(extra.text) && extra.text, ...available.filter(c => c !== primary && c.anomaly).map(c => c.text), ...cloudProblems].filter(Boolean).join(' · '),
       why: [reason ? `${primary?.name ? esc(primary.name) + '：' : ''}${reason}` : (!(modern ? headline : selected) && esc(missing('副本情况'))), state.note].filter(Boolean).join('。') };
   }
-  const STATE = { ready: '齐了', complete: '齐了', completed: '齐了', partial: '只核实了一部分', missing: '已确认没有副本', unknown: '尚未证实', queued: '在等', waiting: '在等', stable: '在等', stale: '旧了', failed: '没传上云' };
+  const STATE = { ready: '齐了', complete: '齐了', completed: '齐了', partial: '只核实了一部分', missing: '已确认没有副本', unknown: '尚未证实', queued: '在等', waiting: '在等', stable: '等文件稳定后再传', external_unreadable: '已停止重试', stale: '旧了', failed: '没传上云' };
   const VERIFIED = { sha256_verified: '完好（校验码对得上）', current_closure_and_sources_verified: '完好，用到的来源也都在', sha256_full_g_scope: 'G 盘上的全都核过', ok: '完好', failed: '没通过：文件坏了或对不上', reused: '上次核过、没动过，沿用' };
   // 恢复材料的技术原名（后台给的英文或内部名）换成看得懂的说法；没列到的照原名，只把内部代号换掉
   const KIT_NAMES = {
@@ -227,7 +227,7 @@
   }
 
   function waiting(cloud) {
-    // 后端已确认两批互不重叠，合计后只展示一个“在等”数。
+    // 在队与稳定期互不重叠。合计用来判断是否有等待项，旧回包仍显示合计。
     const key = Object.hasOwn(set, 'transfer_summary') || Object.hasOwn(cloud || {}, 'queued') ? 'queued' : 'waiting';
     const values = [cloud?.[key], cloud?.stable].filter(Number.isFinite), count = values.length ? values.reduce((sum, n) => sum + n, 0) : null;
     return { count, key, lower_bound: cloud?.lower_bound === true || cloud?.q === 'unknown' || values.length < 2 || D.partial(cloud, key) || D.partial(cloud, 'stable') };
@@ -238,14 +238,15 @@
     const stale = transfer?.q === 'stale' || cloud?.refresh_state === 'failed';
     const quantity = (source, key) => source?.[key] === 0 && (source.lower_bound || D.partial(source, key)) ? '已读范围内 0' : count(source, key);
     const photoCounts = filesTarget === 'photos' && Number.isFinite(cloud?.unconfirmed);
-    const wait = pending.count === 0 && !pending.lower_bound && !stale ? (photoCounts ? '没有在等上传的' : '没有在等的')
+    const wait = D.photoQueue(cloud, pending) || (pending.count === 0 && !pending.lower_bound && !stale ? (photoCounts ? '没有在等上传的' : '没有在等的')
       : filesTarget === 'photos' ? (photoCounts && pending.count != null ? `${quantity(pending, 'count')} 项在等上传` : D.photoUploadWait(pending))
-      : pending.count == null ? '待传份数：' + U.waitMissingHtml(nextAt) : `待传 ${quantity(pending, 'count')} ${D.transferUnit(filesTarget)}`;
+      : pending.count == null ? '待传份数：' + U.waitMissingHtml(nextAt) : `待传 ${quantity(pending, 'count')} ${D.transferUnit(filesTarget)}`);
     const failure = cloud?.failed == null ? '失败份数：' + U.waitMissingHtml(nextAt) : `失败 ${quantity(cloud, 'failed')} ${D.transferUnit(filesTarget)}`;
     const since = pending.count > 0 && cloud?.pending_oldest_at ? ` · 最早一份从 <span class="backup-time">${esc(U.date(cloud.pending_oldest_at))}</span> 起在等` : '';
     const reason = (pending.lower_bound || cloud?.failed == null || stale) && (absentReason(cloud, pending.key) || absentReason(cloud, 'stable') || absentReason(cloud, 'failed') || cloud?.gap || transfer?.reason);
     const unconfirmed = photoCounts && cloud.unconfirmed > 0 ? ` · ${cloud.unconfirmed} 项已上传、等下次备份核对` : '';
-    U.html(coverage, notApplicable(transfer) || notApplicable(cloud) ? '这类备份不往云端传' : `${CLOUDS[filesTarget]} · ${stale ? '上次记录 · ' : ''}${wait}${unconfirmed} · ${failure}${since}${reason ? ` · ${said(reason, '云端传输说明')}` : ''}`);
+    const blocked = D.photoReadFailure(cloud);
+    U.html(coverage, notApplicable(transfer) || notApplicable(cloud) ? '这类备份不往云端传' : `${CLOUDS[filesTarget]} · ${stale ? '上次记录 · ' : ''}${wait}${unconfirmed}${blocked ? ' · ' + blocked : ''} · ${failure}${since}${reason ? ` · ${said(reason, '云端传输说明')}` : ''}`);
     coverage.hidden = false;
   }
 
@@ -398,8 +399,8 @@
     const clouds = targets.filter(key => set[key]);
     $('cloud-section').hidden = !targets.length;
     U.html($('cloud'), table(['去处', '位置', '已传 / 共', '在等', '没传上云'], clouds.map(key => {
-      const cloud = set[key], pending = waiting(cloud);
-      return [`${CLOUDS[key]}${cloud.scope ? `<small>${said(cloud.scope, '备份范围')}</small>` : ''}`, locationHtml(cloud, null, null, U.waitMissing(nextAt, cloud.location_gap)), `${offline() && cloud.sent == null && cloud.total == null ? '—' : esc(D.pair(cloud, key, nextAt))}${cloud.q === 'partial' ? '' : D.progress(cloud.sent, cloud.total)}${gap(cloud)}`, `${esc(D.photoUploadWait(pending))}${cloud.eligible_at && pending.count > 0 ? `<small>${stamp(cloud.eligible_at)} 后再传</small>` : ''}`, cloud.failed == null && !offline() ? U.waitMissingHtml(nextAt, cloud.missing?.failed?.text) : D.transferCount(cloud, 'failed', key)];
+      const cloud = set[key], pending = waiting(cloud), blocked = D.photoReadFailure(cloud);
+      return [`${CLOUDS[key]}${cloud.scope ? `<small>${said(cloud.scope, '备份范围')}</small>` : ''}`, locationHtml(cloud, null, null, U.waitMissing(nextAt, cloud.location_gap)), `${offline() && cloud.sent == null && cloud.total == null ? '—' : esc(D.pair(cloud, key, nextAt))}${cloud.q === 'partial' ? '' : D.progress(cloud.sent, cloud.total)}${gap(cloud)}${blocked ? `<small>${blocked}</small>` : ''}`, `${esc(D.photoQueue(cloud, pending) || D.photoUploadWait(pending))}${cloud.eligible_at && pending.count > 0 ? `<small>${stamp(cloud.eligible_at)} 后再传</small>` : ''}`, cloud.failed == null && !offline() ? U.waitMissingHtml(nextAt, cloud.missing?.failed?.text) : D.transferCount(cloud, 'failed', key)];
     }), '云端这一轮'));
     if (!targets.includes(filesTarget) && targets.length) resetFiles(clouds[0] || targets[0]);
     const groups = bundle.restore?.filter(group => group.set === id);
@@ -593,11 +594,13 @@
     // 访客版旧回包在全部收起时用可列 0 加已收数量。
     const allHidden = hidden > 0 && (hidden === total || total === 0);
     // M1790：文件名整份不给访客时，走全站“整块不给”的样子（共用部件 visitorBlock）；这页没配底图，照卡片本来的样子
-    const veil = allHidden ? U.visitorBlock(pending ? '{n}在等、没传成或还没核对的文件名' : '这次备份的{n}文件名', { count: hidden, unit: '个' }) : '';
-    const size = allHidden ? '' : `${pending ? '这份清单只列在等、没传成或还没核对的文件' : '这份清单列的是这次备份的文件'}，${total == null ? '共几个还没核实' : `共 ${number(total)} 个`}`;
+    const blocked = D.photoReadFailure(d);
+    const veil = allHidden ? U.visitorBlock(blocked ? '这份清单里的{n}文件名' : pending ? '{n}在等、没传成或还没核对的文件名' : '这次备份的{n}文件名', { count: hidden, unit: '个' }) : '';
+    const size = allHidden ? '' : blocked ? (total == null ? '清单总数还没核实' : `这份清单共 ${number(total)} 个文件`)
+      : `${pending ? '这份清单只列在等、没传成或还没核对的文件' : '这份清单列的是这次备份的文件'}，${total == null ? '共几个还没核实' : `共 ${number(total)} 个`}`;
     const hiddenText = hidden > 0 && hidden < total ? `其中 ${number(hidden)} 个的文件名只给本人看` : '';
     const showTime = id !== 'recovery-kit' || files.some(item => verificationTime(item));
-    U.html($('files'), veil + `<p class="fe-l3b-note">${[id === 'personal_media' ? CLOUDS[filesTarget] : '', esc(size + (hiddenText ? `。${hiddenText}` : '')).replace(/本人版?/g, '<span class="backup-phrase">$&</span>'), oldest != null && `最早一份至少等了 ${said(oldest)} 天`].filter(Boolean).join(' · ')}${gap(d)}</p>`
+    U.html($('files'), veil + `<p class="fe-l3b-note">${[id === 'personal_media' ? CLOUDS[filesTarget] : '', esc(size + (hiddenText ? `。${hiddenText}` : '')).replace(/本人版?/g, '<span class="backup-phrase">$&</span>'), blocked, oldest != null && `最早一份至少等了 ${said(oldest)} 天`].filter(Boolean).join(' · ')}${gap(d)}</p>`
       + (d.types?.length ? table(['资料类别', '份数'], d.types.filter(t => t.type).map(t => [said(t.type), count(t, 'count') + gap(t)]), '资料类别') : !Array.isArray(d.types) && !offline() ? `<p class="fe-l3b-note">${esc(U.collectionText('资料分类', d))}</p>` : '')
       + (named.length ? table(['资料', '去处', '情况 / 原因', ...(showTime ? ['时刻'] : [])], named.slice(0, fileLimit).map(item => [fileName(item.name) + fileTag(item), said(CLOUDS[item.target]), `${STATE[item.state] ? said(STATE[item.state]) : ''}${item.reason ? `<small>${said(item.reason, '没传成的原因')}</small>` : ''}`, ...(showTime ? [id === 'recovery-kit' ? verificationTime(item) : stamp(item.at)] : [])]), '在等、没传成的资料') : '') + (U.olderNote?.(state.at, state) ? `<p class="fe-l3b-note">${esc(U.olderNote(state.at, state))}</p>` : ''));
     const nextPage = fileLimit >= named.length && Boolean(d.next);
