@@ -28,7 +28,7 @@
       [k, v == null ? null : hosts.length && hosts.every(host => host.parts[k] != null) ? sum(hosts.map(host => host.parts[k])) : Math.round(v / 6)]));
     const reconciled = total != null && Math.abs(sum(Object.values(kinds)) + (rest || 0) - total) < .05;
     const display = total == null ? null : split && reconciled ? sum(Object.values(parts)) : Math.round(total / 6);
-    return { total, kinds, rest: rest || 0, rawRest, split, parts, display, running: known(x?.in_progress) ? x.in_progress : 0, missing: known(x?.missing_timing) ? x.missing_timing : 0 };
+    return { total, kinds, rest: rest || 0, rawRest, split, parts, display, running: known(x?.in_progress) ? x.in_progress : 0, missing: known(x?.missing_timing) ? x.missing_timing : 0, gaps: Array.isArray(x?.timing_gaps) ? x.timing_gaps : [] };
   }
   function model(d) {
     const a = d.work_stats?.today?.activity;
@@ -116,7 +116,7 @@
     const slot = `${pad2(a.i)}:00–${pad2(a.i + 1)}:00`;
     if (a.state === 'future') return `${slot} · 今天未到时段`;
     const head = a.state === 'zero' ? '确无活动（0 分钟）'
-      : a.state === 'missing' ? (a.missing ? `缺数据（${a.missing} 段缺起止时刻）` : '没读到（缺数据）')
+      : a.state === 'missing' ? (a.missing ? `缺数据（${a.missing} 段起止时间没记全）` : '没读到（缺数据）')
       : a.state === 'partial' ? '部分覆盖（已覆盖类别为 0，其余未读齐）'
       : `${a.partial ? '至少 ' : ''}${hrs(Math.round(a.mins / 6), a.mins)} 小时（${minsText(a.mins)}）${a.running ? ` · 进行中 ${a.running} 件` : ''}${a.missing ? ` · 缺 ${a.missing} 段` : ''}`;
     if (onlyHost) {
@@ -136,7 +136,7 @@
     const conc = !lack.size && mine.total != null && span >= .25
       ? `<div class="ag-hkpi"><div class="ag-hkpi__val">${esc(mine.total === 0 ? '0' : one(mine.total / 60 / span))}<small>个</small></div><div class="ag-hkpi__sub">${esc(spanWord)}平均同时在干</div></div>` : '';
     const past = H ? H.agg.filter(a => a.state !== 'future') : [];
-    const noneKnown = H && past.length > 0 && past.every(a => a.state === 'missing' || a.state === 'partial');
+    const noneKnown = H && past.length > 0 && past.every(a => a.state === 'missing' || a.partial);
     const zeroKpi = H ? `<div class="ag-hkpi"><div class="ag-hkpi__val">${noneKnown ? '<span class="tp-fog">待补全</span>' : `${H.zeroHours.length}<small>小时</small>`}</div>
       <div class="ag-hkpi__sub">${esc(noneKnown ? '尚无完整整点覆盖' : H.zeroHours.length ? `确无活动时段（${hourRanges(H.zeroHours)}）` : '已核整点均有活动')}</div></div>` : '';
     const items = host
@@ -178,7 +178,8 @@
           inner = `<span class="ag-h24-bar is-stack${grow ? ' is-grow' : ''}" style="height:${barPct}%;--host:${host.color}">${cap}${segHtml}</span>`;
         } else inner = `<span class="ag-h24-bar${grow ? ' is-grow' : ''}" style="height:${barPct}%">${cap}</span>`;
       } else if (a.state === 'zero') inner = '<i class="ag-h24-zero" aria-hidden="true"></i>';
-      const peakBadge = a.i === peakI && hVal >= .05 ? `<em class="ag-h24-peak" style="bottom:calc(${barPct}% + 3px)">${esc(hrs(Math.round(a.mins / 6), a.mins))}</em>` : '';
+      const peakIn = a.hasGap && barPct >= 66;
+      const peakBadge = a.i === peakI && hVal >= .05 ? `<em class="ag-h24-peak${peakIn ? ' is-in' : ''}"${peakIn ? '' : ` style="bottom:calc(${barPct}% + 3px)"`}>${esc(hrs(Math.round(a.mins / 6), a.mins))}</em>` : '';
       const gapBadge = a.hasGap ? '<em class="ag-h24-gap" aria-hidden="true">缺</em>' : '';
       return `<button type="button" class="ag-h24-col is-${a.state}${a.hasGap ? ' has-gap' : ''}${a.partial && a.state === 'active' ? ' is-partial' : ''}" data-h24="${a.i}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" title="${esc(tip)}">${gapBadge}${peakBadge}${inner}</button>`;
     }).join('');
@@ -203,6 +204,20 @@
       <div class="ag-h24-main"><div class="ag-h24-yaxis" aria-hidden="true"><small>小时</small>${yHtml}</div><div class="ag-h24-plot">${hLines}${nowOverlay}<div class="ag-h24-cols">${colsHtml}</div></div></div>
       <div class="ag-h24-xaxis" aria-hidden="true"><div></div><div class="ag-h24-xticks">${xTicks}</div></div>${lanesHtml}
       <div class="ag-h24-readout" role="status" aria-live="polite">悬停、点击或用方向键切到任意整点，看各家与三类明细（北京自然日 00:00–24:00）</div></div>`;
+  }
+
+  function gapNote(mine, gapHrs) {
+    if (!(mine.missing > 0)) return '';
+    const by = { finished_at: 0, started_at: 0, both: 0, session: 0 };
+    for (const g of mine.gaps) {
+      const n = known(g?.count) ? g.count : 0, f = Array.isArray(g?.fields) ? g.fields : [];
+      const key = f.includes('started_at') && f.includes('finished_at') ? 'both' : f[0];
+      if (n > 0 && Object.hasOwn(by, key)) by[key] += n;
+    }
+    const parts = [['finished_at', '缺结束时间'], ['started_at', '缺开始时间'], ['both', '缺开始和结束时间'], ['session', '缺原生会话归属']]
+      .filter(([k]) => by[k] > 0).map(([k, lb]) => `${T.int(by[k])} 段${lb}`);
+    const hrsTag = gapHrs.length ? `（涉及 ${gapHrs.slice(0, 3).join('、')}${gapHrs.length > 3 ? ' 等' : ''}）` : '';
+    return (parts.length && sum(Object.values(by)) === mine.missing ? parts.join('，') : `${T.int(mine.missing)} 段起止时间没记全`) + hrsTag;
   }
 
   function render(d, viewer, only) {
@@ -240,12 +255,13 @@
       const lackNote = lack.size ? `合计只算了${last?.offline ? '当时' : ''}读到的；${gone(`${host ? `${host.name} ` : '三家'}的${KINDS.filter(([k]) => lack.has(k)).map(([, label]) => label).join('、')}`)}` : '';
       const reason = isToday && m.todayGap, reasonNote = reason ? `没算全，因为 ${reason}${/[。.]\s*$/.test(reason) ? '' : '。'}` : '';
       const gapHrs = H ? H.agg.filter(a => a.missing > 0).map(a => `${pad2(a.i)}:00–${pad2(a.i + 1)}:00`) : [];
+      const runAt = period === 'yesterday' ? '昨日 24:00 统计时' : p.as_of ? `${T.when(p.as_of)} 统计时` : '统计时';
       const notes = [
         !lack.size && mine.total > 0 && span >= .25 && `这 ${one(span)} 小时里平均同时 ${one(mine.total / 60 / span)} 个在干`,
         mine.split && '自动任务这一行还算了各家自带的定时和后台程序开的对话；自动任务页只算派活程序派出的每一轮，所以两边的数可能对不上',
         mine.total != null && !mine.split && '这一段后台还没分出普通对话、子代理、自动任务，只有合计',
-        mine.running > 0 && (period === 'yesterday' ? `跨过午夜仍在干的 ${T.int(mine.running)} 件截到当日 24:00` : `现在还在干的 ${T.int(mine.running)} 件算到此刻`),
-        mine.missing > 0 && `另有 ${T.int(mine.missing)} 段${gapHrs.length ? `（${gapHrs.slice(0, 3).join('、')}${gapHrs.length > 3 ? ' 等' : ''}）` : ''}没记下开始或结束的时刻，没算进来`,
+        mine.running > 0 && `${runAt}有 ${T.int(mine.running)} 件还在进行`,
+        gapNote(mine, gapHrs),
       ].filter(Boolean);
       const said = [lackNote + (lackNote && reasonNote && !lackNote.endsWith('。') ? '。' : '') + reasonNote, notes.length ? `${notes.join('；')}。` : ''].filter(Boolean);
       const right = isDay ? daySummary(cols, mine, host, lack, span, one, isToday, H) : `${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}`;
