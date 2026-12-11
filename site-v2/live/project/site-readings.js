@@ -253,7 +253,7 @@
     return `<div class="site-release-line"><h3>发布情况</h3><ul class="site-probes">${website}${edge}</ul></div>`;
   }
   const probeMissReasons = {
-    probe_timeout: '探测超时', tls_error: 'TLS 连接失败', transport_error: '传输中断',
+    probe_timeout: '探测超时', tls_error: '加密连接异常', transport_error: '传输异常',
     landing_unconfirmed: '跳转后的页面未确认', dns_error: '域名解析失败', response_incomplete: '响应没收全',
     monitor_probe_error: '巡检程序报错', response_invalid: '响应内容无效', paused: '暂停时未测',
     warming: '启动中', publication_revoked: '访客数据已撤回',
