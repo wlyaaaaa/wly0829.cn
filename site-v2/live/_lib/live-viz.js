@@ -13,7 +13,7 @@
 //       按各状态占几成从下往上叠，指上去说那一天各状态多久；
 //       细的横带说指着的那一段。下面图例写每种状态在每条横带里一共多久；指图例那一项，横带上只亮这一种。
 //   const hm = LiveViz.heatmap(host, { hue: 'teal', max: 60, what: '用了' })
-//   hm.set({ days: ['2026-11-03', ...], minutes: [[24 个数或 null], ...] })   一天一行、一小时一格；null 的格子不画（还没到）
+//   hm.set({ days: ['2026-11-03', ...], minutes: [[24 个数或 null], ...] })   一天一行、一小时一格；空格在该小时开始后才提示“没记录”
 //   const b = LiveViz.bars(host, { title, series: [{ id, label, hue, soft? }], stack: true|false, unit: '秒' })
 //   b.set({ labels: [{ text, sub?, title? }], values: { id: [数或 null, ...] }, at?: '今天' })   stack 叠起来；false 并排。头上的数是指着的那一天，平时是最后一天
 //   const s = LiveViz.share(host, { center: '前台' })
@@ -765,25 +765,30 @@
     const grid = host.querySelector('.vz-heat__grid');
     const tip = tipper(host);
     waitBox(grid, '加载中');
-    let days = [];
+    let days = [], current;
     grid.addEventListener('pointerover', (e) => {
       const cell = e.target.closest('.vz-heat__cell');
       if (!cell) { tip.hide(); return; }
       const d = days[cell.dataset.d], h = Number(cell.dataset.h), v = d.minutes[h];
       const g = cell.getBoundingClientRect(), b = host.getBoundingClientRect();
-      tip.show(`<b>${esc(d.label)}</b><span>${pad2(h)}:00–${pad2(h + 1)}:00</span><span>${v == null ? '没记录' : v ? `${what} ${Math.round(v)} 分钟` : '没用'}</span>`, g.left - b.left + g.width / 2, g.top - b.top - 34);
+      if (v == null && d.t + h * 3600 > Date.now() / 1000) { tip.hide(); return; }
+      // 使用时间页只给末尾的读数 span 加“至少”，空档不算读数。
+      const value = v == null ? '没记录' : v === 0 ? '<span>没用</span>' : `<span>${esc(what)}${v < 1 ? '不到 1' : ' ' + Math.round(v)} 分钟</span>`;
+      tip.show(`<b>${esc(d.label)} ${esc(d.wd)}</b><time>${pad2(h)}:00–${pad2(h + 1)}:00</time>${value}`, g.left - b.left + g.width / 2, g.top - b.top - 34);
     });
     grid.addEventListener('pointerleave', () => tip.hide());
-    return {
+    const chart = {
       set(payload) {
+        tip.hide();
+        current = payload;
         const list = payload?.days || [];
         if (!list.length || isOffline() && !payload?.minutes?.some((d) => d.some((v) => v != null))) { grid.innerHTML = ''; waitBox(grid, payload ? '没有记录' : window.LiveUI.collectionText()); return; }
-        const today = list.at(-1);
-        days = list.map((s, i) => { const l = dayLabel(s); return { label: s === today && opts.today ? `今天 ${l.wd}` : `${l.md} ${l.wd}`, wd: l.wd, md: l.md, minutes: payload.minutes?.[i] || [] }; });
+        const today = dayStart(Date.now() / 1000);
+        days = list.map((s, i) => { const { t, md, wd } = dayLabel(s); return { t, wd, label: opts.today && t === today ? '今天' : md, minutes: payload.minutes?.[i] || [] }; });
         const head = `<span></span>${Array.from({ length: 24 }, (_, h) => `<span class="vz-heat__h">${h % 3 ? '' : h}</span>`).join('')}`;
-        const body = days.map((d, i) => `<span class="vz-heat__day${/周[六日]/.test(d.wd) ? ' is-weekend' : ''}">${esc(i === days.length - 1 && opts.today ? '今天' : d.md)} <small>${esc(d.wd)}</small></span>${Array.from({ length: 24 }, (_, h) => {
+        const body = days.map((d, i) => `<span class="vz-heat__day${/周[六日]/.test(d.wd) ? ' is-weekend' : ''}">${esc(d.label)} <small>${esc(d.wd)}</small></span>${Array.from({ length: 24 }, (_, h) => {
           const v = d.minutes[h];
-          if (v == null) return '<i class="vz-heat__cell is-none"></i>';
+          if (v == null) return `<i class="vz-heat__cell is-none" data-d="${i}" data-h="${h}"></i>`;
           if (v <= 0) return `<i class="vz-heat__cell is-zero" data-d="${i}" data-h="${h}"></i>`;
           const a = (isWarm ? .38 : .2) + (isWarm ? .62 : .8) * Math.min(v / max, 1) ** .85;
           return `<i class="vz-heat__cell" data-d="${i}" data-h="${h}" style="--a:${a.toFixed(3)};background:${fill(a)}"></i>`;
@@ -791,8 +796,10 @@
         waitBox(grid, '');
         html(grid, head + body);
       },
-      wait(text) { grid.innerHTML = ''; waitBox(grid, text); },
+      wait(text) { tip.hide(); current = null; grid.innerHTML = ''; waitBox(grid, text); },
     };
+    window.LiveUI.onBeijingDayChange(() => { if (current) chart.set(current); });
+    return chart;
   }
 
   // ================= 柱子：叠起来或并排 =================
