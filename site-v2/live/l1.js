@@ -2431,9 +2431,12 @@
   }
   function earlyState(id) {
     const read = early.get(id);
+    if (id === 'needs' && (needsHidden(home?.needs) || needsHidden(read?.data) || read?.meta?.publicationRevoked ||
+        !home && (lastState?.meta?.withdrawn || lastState?.meta?.publicationRevoked))) return null;
     return read && !read.offline && !read.publicPaused && !read.meta?.withdrawn &&
       viewerKind(read) === viewer && hasCardData(id, read.data) ? read : null;
   }
+  function needsHidden(data) { return data?.withdrawn || U.visitorWholeHidden(data); }
   function paintEarly(id, read = earlyState(id)) {
     if (!read) return false;
     const card = cards[id], data = read.data;
@@ -2557,6 +2560,7 @@
     async data(d, meta) {
       const kind = viewerKind(meta);
       if (!d) {
+        if (meta.withdrawn || meta.publicationRevoked) early.delete('needs');
         setViewer(meta);
         home = null;
         resetProjectChanges();
@@ -2606,6 +2610,17 @@
       }
       const waiting = d.needs.waiting || [], ages = new Map(waiting.map(it => [it.id, it.age_days]));
       d.needs.items = d.needs.items.length ? d.needs.items.map(it => ages.has(it.id) ? { ...it, age_days: ages.get(it.id) ?? it.age_days } : it) : waiting;
+      if (needsHidden(d.needs)) early.delete('needs');
+      // 首页头一份整包到得晚时，早到的事项行和件数仍用自己这一轮的读数。
+      const firstNeeds = !home || homeProject === project && !hasCardData('needs', home.needs);
+      const earlyNeeds = firstNeeds && kind === viewer && meta.source !== 'fallback' && !meta.withdrawn && !meta.publicationRevoked &&
+        !needsHidden(d.needs) && hasCardData('needs', d.needs) && earlyState('needs');
+      if (earlyNeeds && [200, 304].includes(earlyNeeds.meta.status) && !earlyNeeds.readFailed &&
+          !oldReading(earlyNeeds.data) && !earlyNeeds.data.refresh_error && Array.isArray(earlyNeeds.data.items) &&
+          Date.parse(blockAt(earlyNeeds.data)) > Date.parse(blockAt(d.needs))) {
+        const { phone, closed7, text } = d.needs;
+        d.needs = { phone, closed7, text, ...earlyNeeds.data };
+      }
       for (const key of ['active', 'recent', 'fallback']) d.chats[key] = Array.isArray(d.chats[key]) ? d.chats[key] : [];
       if (project && meta.source === 'fixture') {
         const closed = await window.Live.get('items/closed');
