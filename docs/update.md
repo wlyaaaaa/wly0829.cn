@@ -168,7 +168,7 @@ Set-Location -LiteralPath "$run/wt"
 第 3～7 项在公网正式实况以本人身份看；核接口走页面同一 `/computer-access/live/v1/`，沿原配对和可见边界。
 
 1. **随更新网页核的数和手写字。** 直接读 PCConfig `E:/PCConfig/registries/live_refresh_policy.json` 的 `fields` 里 `on_demand`、`manual_fields`、`backup_top_table.on_demand`，对原来源核数和时间、改原登记或回执；备份大小取测量时间，副本内容日、确认日分开。台式机用 `registries/machine.json` 的 `hardware.configuration`、型号和 `hardware.observed_at`，副机用 `registries/remote_computer_mcp.secondary_laptop.json` 的 `hardware` 及 `hardware.observed_at`，手机型号回退用 `docs/design/phone-switch-arrival.md` 和原核实记录。按[手写字清单](live-handwritten.md)和 `site-v2` 里的“按需更新快核”注释核现行来源；新手写项进清单，机制数字并在源码旁写“核法”。发后回读数及来源时刻，缺证据、回读还旧的记本轮。
-2. **百工谱本周新会。** 同登记的 `blocks` 中按 `projects/agents/weekly-new` 的 `on_demand` 更新 `site-v2/live/project/weekly-new.json` 和真实周区间；`change` 每条一句一行，1440 宽 20 个汉字以内，随构建带入。
+2. **百工谱本周新会。** 同登记的 `blocks` 中按 `projects/agents/weekly-new` 的 `on_demand` 更新 `site-v2/live/project/weekly-new.json` 和真实周区间；`change` 每条一句一行，1440 宽 20 个汉字以内，随构建带入。每次在预览里逐条点开本期链接，确认落在讲这件事的图上，必要时展开「细节」核对。同一技能可讲不同的事，不能只看技能名。
 3. **项目页的卡。** 从实况在用名册（含无讲解页的）按本轮变化、异常、未结项挑 0～2 个会改变本人判断的项目，再随机抽 1 个无明显变化且近几轮没看的；提交多、例行成功不算理由。用本人会问的事去读页面：常问又有持续来源但答不出的建议加，口径误导或入口有问题的建议改，一次性的结论、重复的卡或已归别页的建议撤并；已有字段断读或不合定稿直接恢复。加、改、撤请本人看现状局部截图和改后生图；要撤的带相邻卡。新卡写供数来源、下一笔何时产生、卡上哪里变，从 `projects/<项目ID>` 已有的分段、指标或成品记录取，不在前端写死；只有旧数且以后靠手改的先搁下。没建议只记抽了谁、为什么，下轮避开。等本人定不挡本轮独立工作。
 4. **手机和电脑的“其他”。** 看「手机 → 应用」「电脑 → 使用时间」，对 `phone/apps`、`computer/usage`；真能分的交来源登记，其余留在“其他”。
 5. **打开记录。** 按本轮的页面打开名单核本人一周的打开数和每日缺项；有七天样本才认整周没有记录，只在本轮留结论。只读命令见下方。
