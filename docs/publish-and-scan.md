@@ -198,6 +198,10 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 保留目录准备时刻 `at`，供页面判断读数是否旧；`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示。排查慢请求时，从回包的 Server-Timing 看目录、关机元数据、正文和最后目录确认分别花多久；`live_confirm` 包含需要时的目录重读，`live_edge` 是云端成品这段在边缘用的总时长。目录和关机元数据并行；目录确定对象后可趁元数据未回先取正文。送出前仍先核元数据、再确认目录。计时有重叠的步骤不能相加。
 
+回电脑时看同一份原始 `Server-Timing` 响应头，单位都是毫秒。`live_upstream` 从边缘发出请求算到正文读完或读取失败，没有正文时算到收到响应头。旧入口 `/computer-access/state` 流式转发，`live_upstream_headers` 只算到收到响应头或请求失败。电脑给出的独立数字计时项 `pcconfig_origin` 是其中处理这笔请求的时间。只有收到这个计时项才显示，两者不能相加，差值也不能直接当作纯网络耗时。没有回包时无法靠响应头定位。
+
+未指定成品代号时，即时硬件、电脑使用时间、屏幕恢复经过、恢复包核验和单个项目的成品列表直接读电脑，省去普通目录查询。带 `project` 筛选的请求也直接读电脑，只有 `projects/changes` 的 `phone-collector` 和 `personal-finance` 两项仍查目录。调整 PCConfig 的 `live_visitor_content.py` 供数范围时，同步核对边缘函数的 `visitorRoute`。指定代号的续页仍查原目录，回电脑失败仍查关机依据。
+
 项目已发布的普通分段按 `section` 取同代首批。首页 AI 留言照旧直读，遵守原到期规则。
 
 访客的电脑、手机分组历史曲线只在近 24 小时或近 7 天、按 240、480、960、1920、2560 点取整段、且当前目录确有这一路时用成品。需要裁点的正文保留原来的采样点和统计，浏览器按实际图宽重画；任意点数、增量、即时读数或未备好的分组沿原路读电脑。

@@ -67,7 +67,7 @@ async function cloudSnapshot(resource) {
     lastSeen: Number.isFinite(received) && received <= instant ? new Date(received).toISOString() : null};
 }
 
-function visitorRoute(url) {
+function visitorRoute(url, pinned) {
   const resource = url.pathname.slice(prefix.length);
   if (['screen', 'access', 'connect', 'status', 'authorization', 'ai-messages'].includes(resource.split('/')[0]) ||
       /^(?:items|tasks|chats|reports|ledger)\//.test(resource) && resource !== 'items/closed' ||
@@ -81,6 +81,13 @@ function visitorRoute(url) {
     if (query.has(key) || !['group', 'range', 'days', 'target', 'scope', 'view', 'window', 'status',
       'state', 'limit', 'project', 'cursor', 'category', 'exclude', 'exclude_check_only', 'section', 'points'].includes(key)) return null;
     query.set(key, split < 0 ? '' : decode(item.slice(split + 1)));
+  }
+  // 与 live_visitor_content.py 的 fixed_resource 保持一致。指定代号的续页仍按原目录校验。
+  if (!pinned) {
+    if (['computer/hardware', 'computer/usage', 'computer/displays/recovery', 'backups/recovery-kit/verification'].includes(resource) ||
+        /^projects\/[a-zA-Z][a-zA-Z0-9_.-]{0,79}\/artifacts$/.test(resource)) return null;
+    if (query.has('project') && (resource !== 'projects/changes' ||
+        !['phone-collector', 'personal-finance'].includes(query.get('project')))) return null;
   }
   if (resource === 'chats' && (query.get('window') === '30d' || ['done', 'archived'].includes(query.get('state'))) ||
       resource === 'ledger' && query.has('before')) return null;
@@ -151,11 +158,9 @@ function homeReadingTime(packet) {
 
 async function visitorReadout(request, url, headers, instant, debug) {
   debug.step = 'route';
-  const route = visitorRoute(url);
-  if (!route) return null;
   const pinned = request.headers.get(VISITOR_GENERATION);
-  // 即时硬件不进普通访客目录。指定了成品代号时仍按原流程校验。
-  if (route === 'computer/hardware' && !pinned) return null;
+  const route = visitorRoute(url, pinned);
+  if (!route) return null;
   if (pinned && !/^[a-f0-9]{32}$/.test(pinned)) return null;
   const expired = () => {
     if (!pinned) return null;
@@ -333,14 +338,24 @@ export default async function onRequest({request, env = {}}) {
     const target = old ? '/computer-access/api/status' : url.pathname, match = request.headers.get('If-None-Match');
     // 新接口回源要 gzip：隧道里少传四五倍，回源那层也不再因替我们解压把 ETag 改成弱标签。
     // If-None-Match 按标准做弱比较，去掉 W/ 再交给源站（源站只认原样的标签）。
-    const upstream = await fetch((env.LIVE_ORIGIN || 'https://mcp.wly0829.cn') + target + (String(query) ? '?' + query : ''), {
-      method: old ? 'GET' : request.method, headers: {Accept: 'application/json', 'Accept-Encoding': old ? 'identity' : 'gzip', ...(validDevice ? {'X-Cockpit-Device': device} : {}), ...(match ? {'If-None-Match': old ? match : match.replace(/W\//g, '')} : {})}, signal: controller.signal, redirect: 'manual', cache: 'no-store',
-      // 服务方 fetch 默认读超时 15 秒，新接口调到 22000 毫秒，跟上面的 22 秒一致；旧入口 6 秒先断，不加。
-      ...(old ? {} : {eo: {timeoutSetting: {readTimeout: 22000}}})});
-    const empty = request.method === 'HEAD' || [101, 103, 204, 205, 304].includes(upstream.status);
+    const began = Date.now();
+    let upstream, empty, bytes;
+    try {
+      upstream = await fetch((env.LIVE_ORIGIN || 'https://mcp.wly0829.cn') + target + (String(query) ? '?' + query : ''), {
+        method: old ? 'GET' : request.method, headers: {Accept: 'application/json', 'Accept-Encoding': old ? 'identity' : 'gzip', ...(validDevice ? {'X-Cockpit-Device': device} : {}), ...(match ? {'If-None-Match': old ? match : match.replace(/W\//g, '')} : {})}, signal: controller.signal, redirect: 'manual', cache: 'no-store',
+        // 服务方 fetch 默认读超时 15 秒，新接口调到 22000 毫秒，跟上面的 22 秒一致；旧入口 6 秒先断，不加。
+        ...(old ? {} : {eo: {timeoutSetting: {readTimeout: 22000}}})});
+      empty = request.method === 'HEAD' || [101, 103, 204, 205, 304].includes(upstream.status);
+      // 新接口照旧读整包（22 秒内读不全才能改回云端备用包）。运行时通常已替我们解压；开头仍是 gzip 的 1f 8b 就原样转给浏览器并标上 gzip。
+      bytes = empty || old ? null : new Uint8Array(await upstream.arrayBuffer());
+    } finally {
+      const elapsed = (old ? 'live_upstream_headers' : 'live_upstream') + ';dur=' + (Date.now() - began);
+      // 保留引号占位，只让引号外的逗号参与计时项匹配。
+      const sourceTiming = upstream?.headers.get('Server-Timing')?.replace(/"(?:\\.|[^"\\])*(?:"|\\?$)/g, '""');
+      const origin = sourceTiming?.match(/(?:^|,)\s*(pcconfig_origin;dur=\d+(?:\.\d+)?)(?=\s*[,;]|\s*$)/)?.[1];
+      headers.set('Server-Timing', [headers.get('Server-Timing'), elapsed, origin].filter(Boolean).join(', '));
+    }
     if (empty) await upstream.body?.cancel();
-    // 新接口照旧读整包（22 秒内读不全才能改回云端备用包）。运行时通常已替我们解压；开头仍是 gzip 的 1f 8b 就原样转给浏览器并标上 gzip。
-    const bytes = empty || old ? null : new Uint8Array(await upstream.arrayBuffer());
     const gzipBytes = bytes?.[0] === 0x1f && bytes[1] === 0x8b;
     const packed = gzipBytes && /gzip/i.test(upstream.headers.get('Content-Encoding') || '');
     if (!old && upstream.status >= 500) {
