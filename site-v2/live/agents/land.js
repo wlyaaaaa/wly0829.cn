@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const p = new URLSearchParams(location.search), host = String(p.get('family') || p.get('host') || '').toLowerCase();
-  if (!/^(claude|codex|antigravity)$/.test(host)) return;
+  if (!/^(claude|codex|antigravity)$/.test(host) || p.get('only') === '1') return;
   const root = document.getElementById('tp-root');
   if (!root) return;
   const target = location.hash === '#hours' ? `#hours .ag-hbar[data-pick="${host}"]` : `#work .ag-work[data-host="${host}"]`;
