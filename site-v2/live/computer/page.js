@@ -556,18 +556,28 @@
     el.innerHTML = `<div class="stut" data-x="cards"></div>
       <div class="stut-foot"><p class="use-note">逐帧看，去<a class="more more--link" href="${esc(route('/live/smooth/'))}">卡顿和游戏帧率 <span class="more__chev">›</span></a></p></div>`;
     const box = el.querySelector('[data-x="cards"]');
+    const link = el.querySelector('.stut-foot a'), prefix = link.previousSibling, label = link.firstChild;
+    const selection = () => computer?.stutters?.find(s => stutterId(s) === picked);
+    const showLink = s => {
+      const at = Date.parse(s?.at), selected = Number.isFinite(at);
+      link.setAttribute('href', route('/live/smooth/') + (selected ? `#stutter-at=${at}` : ''));
+      prefix.data = selected ? '' : '逐帧看，去';
+      label.data = selected ? '看这次卡顿的帧率 ' : '卡顿和游戏帧率 ';
+    };
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-stutter]');
       if (!b) return;
       picked = picked === b.dataset.stutter ? null : b.dataset.stutter;
-      const s = computer?.stutters?.find((x) => stutterId(x) === picked);
+      const s = selection();
       sync.mark(s ? Date.parse(s.at) / 1000 : null, s ? `卡了 ${s.seconds} 秒` : '');
+      showLink(s);
       box.querySelectorAll('[data-stutter]').forEach(node => { const on = picked === node.dataset.stutter; node.classList.toggle('is-picked', on); node.setAttribute('aria-pressed', String(on)); });
     });
     const draw = () => {
       const list = computer?.stutters;
       U.html(box, list == null ? (offline() ? '' : `<p class="vz-wait">${missing()}</p>`) : !list.length ? '<p class="vz-wait">近 24 小时没卡过</p>'
         : stutterCards(list));
+      showLink(selection());
     };
     draw();
     return { set: draw };
