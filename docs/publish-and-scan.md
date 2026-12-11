@@ -200,7 +200,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 回电脑时看同一份原始 `Server-Timing` 响应头，单位都是毫秒。`live_upstream` 从边缘发出请求算到正文读完或读取失败，没有正文时算到收到响应头。旧入口 `/computer-access/state` 流式转发，`live_upstream_headers` 只算到收到响应头或请求失败。电脑给出的独立数字计时项 `pcconfig_origin` 是其中处理这笔请求的时间。只有收到这个计时项才显示，两者不能相加，差值也不能直接当作纯网络耗时。没有回包时无法靠响应头定位。
 
-未指定成品代号时，即时硬件、电脑使用时间、屏幕恢复经过、恢复包核验和单个项目的成品列表直接读电脑，省去普通目录查询。带 `project` 筛选的请求也直接读电脑，只有 `projects/changes` 的 `phone-collector` 和 `personal-finance` 两项仍查目录。调整 PCConfig 的 `live_visitor_content.py` 供数范围时，同步核对边缘函数的 `visitorRoute`。指定代号的续页仍查原目录，回电脑失败仍查关机依据。
+未指定成品代号时，即时硬件、电脑使用时间、近 5 分钟电脑响应、屏幕恢复经过、恢复包核验和单个项目的成品列表直接读电脑，省去普通目录查询。带 `project` 筛选的请求也直接读电脑，只有 `projects/changes` 的 `phone-collector` 和 `personal-finance` 两项仍查目录。调整 PCConfig 的 `live_visitor_content.py` 供数范围时，同步核对边缘函数的 `visitorRoute`。指定代号的续页仍查原目录，回电脑失败仍查关机依据。
 
 项目已发布的普通分段按 `section` 取同代首批。首页 AI 留言照旧直读，遵守原到期规则。
 
