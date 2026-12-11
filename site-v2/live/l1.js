@@ -1101,7 +1101,10 @@
     const started = locked && recordStamp(c.born);
     const lockedMeta = locked ? [c.stage, c.project_name, started && ('开始于 ' + started),
       c.compaction?.count > 0 && ('压缩 ' + c.compaction.count + ' 次'),
-      ...new Set(helperRows.map(h => h.model || h.model_text).filter(Boolean))].filter(Boolean).map(esc) : [];
+      ...new Set(helperRows.map(h => {
+        const model = h.model || h.model_text, effort = typeof h.effort === 'string' && h.effort.trim();
+        return typeof model === 'string' && model.trim() && [`帮手 ${model.trim()}`, effort].filter(Boolean).join(' · ');
+      }))].filter(Boolean).map(esc) : [];
     const metaParts = [[U.chatFields.appTag(c), who(c)].filter(Boolean).join(' '), state, hint && esc(hint), helperText && esc((lastState?.offline ? '离线前' : '') + helperText), ...lockedMeta].filter(Boolean);
     const visibilityMark = U.visitorHiddenMark(c, '这场对话', viewer);
     if (visibilityMark) {
@@ -1923,14 +1926,12 @@
     const temperature = id === 'computer' && computerTemperature(data);
     const temperatureFresh = freshTemperature(temperature);
     if (id === 'computer') temperatureCurrent = temperatureFresh;
-    // 旧值可以显示，但只有温度本身有有效的新读数才收起它的缺读说明。
+    // 在线时只有温度本身有有效的新读数才收起它的缺读说明。
     const hasReadingGroups = id === 'computer' || id === 'phone';
     const readingLabel = html => hasReadingGroups ? `<span class="l1-unit">${html}</span>` : html;
     const plain = text => sp(String(text).replace(/<[^>]*>/g, '')).trim();
     const savedReading = text => plain(text).match(/^(最近一次记录于\s+(?:(?:\d{4}-)?\d\d-\d\d\s+)?\d\d:\d\d)(?:[，,](?:此后没有新读数))?[。.]?$/)?.[1] || '';
-    // 电脑断线时整张卡都是同一刻的旧数，页顶横幅已写“这是 HH:MM 的数据”：哪组只是“最近一次记录于”这一刻（前后两分钟内），
-    // 在这份数里它就是有的，不再写成待补读数，免得卡头写着 CPU 73℃、灰字又说 CPU 温度待补，一排组名后面同一个时刻（M1029）；比这份数更早就停了的照旧写。
-    // 手机卡断线时同样是这一刻的数（电量那行已标“上次 HH:MM”），一起照这条；卡头状态句只剩“最近一次记录于”这一刻的，也不单独再写一遍
+    // 断线时，卡头和只有文字说明的组沿用原来的时刻去重。
     const snapshotMinute = hasReadingGroups && lastState?.offline && timed(end) ? Math.floor(Date.parse(end) / 60000) : null;
     const atSnapshot = text => {
       const m = snapshotMinute != null && savedReading(text).match(/(?:(\d{4})-)?(?:(\d\d)-(\d\d)\s+)?(\d\d):(\d\d)$/);
@@ -1942,6 +1943,22 @@
     // 手机连不上是总原因，卡头已经写了“电脑连不上手机 · 几点起”，各行自己标了截至：不再一组组列待补读数（M1841）
     const phoneAway = id === 'phone' && (data?.state === 'offline' || data?.presence?.state === 'offline');
     const current = new Set((gray || []).filter(g => phoneAway || atSnapshot(U.fieldText(g?.reason, viewer))).map(g => sp(U.fieldText(g?.name, viewer)).trim()));
+    // 这三组有采时和缺项，按留存读数判断，不能从“几点的数”推断这次是否读到了（M1029）。
+    if (id === 'computer' && snapshotMinute != null) {
+      const stored = row => ['ok', 'stale'].includes(row?.lamp_q ?? row?.q) && !computerFailed(row) &&
+        !row.error && !row.partial?.length && !Object.keys(row.missing || {}).length &&
+        Math.abs(Date.parse(blockAt(row)) - Date.parse(end)) <= 120000;
+      for (const [name, key, metric] of [
+        ['CPU 温度', 'cpu', temperature], ['磁盘余量', 'disk', data.metrics?.find(m => m.id === 'disk-free')],
+        ['网络丢包', 'network', data.metrics?.find(m => m.id === 'net-loss')]
+      ]) {
+        const group = data.groups?.find(g => g.key === key);
+        // 首页通常不带丢包率，网络组仍有探测次数和丢包率是否缺失的标记。
+        const measured = metric ? Number.isFinite(metric.value) && stored(metric) : key === 'network' && group?.sample_count > 0;
+        if (measured && stored(group) && group.gray_reason === 'stale' && group.lamp_missing?.length === 0) current.add(name);
+        else current.delete(name);
+      }
+    }
     const lacking = hasReadingGroups && !phoneAway && Array.isArray(data?.missing_readings) ? [...new Set(data.missing_readings.map(g => sp(U.fieldText(g?.name ?? g, viewer)).trim()).filter(name => name && !(temperatureFresh && name === 'CPU 温度') && !current.has(name)))] : [];
     const stutterMissing = id === 'computer' && lacking.includes('卡顿');
     const stutterNote = stutterMissing ? stutterGapNote(data) : [];
@@ -1990,6 +2007,10 @@
     const state = U.status(['ledger', 'projects'].includes(id) ? null : gray || id === 'needs' ? { ...data, gray_count: 0, ...(issueLine && { ai_fixing_count: null }) } : data,
       { showZeroFixing: id === 'needs', showHandling: !showGroups && !(id === 'needs' && home?.issue_summary) });
     let statusParts = (state.note || staleText).split(/ · (?![^<]*>)/);
+    if (id === 'computer' && snapshotMinute != null && data.gray_reason === 'stale' && statusParts.some(matchesCutoff)) {
+      // 同时写了“几点的数”和“数据截至”时，留带日期的截至时刻。
+      statusParts = statusParts.filter(part => plain(part) !== `${stamp} 的数` && plain(part) !== `${U.time(end)} 的数`);
+    }
     if (showGroups) {
       const buckets = new Map();
       for (const g of groupsByHandling) {
@@ -2431,9 +2452,13 @@
   }
   function earlyState(id) {
     const read = early.get(id);
+    if (id === 'needs' && (needsHidden(home?.needs) || needsRestricted(read) ||
+        !home && (lastState?.meta?.withdrawn || lastState?.meta?.publicationRevoked))) return null;
     return read && !read.offline && !read.publicPaused && !read.meta?.withdrawn &&
       viewerKind(read) === viewer && hasCardData(id, read.data) ? read : null;
   }
+  function needsHidden(data) { return data?.withdrawn || U.visitorWholeHidden(data); }
+  const needsRestricted = read => read?.meta?.withdrawn || read?.meta?.publicationRevoked || needsHidden(read?.data);
   function paintEarly(id, read = earlyState(id)) {
     if (!read) return false;
     const card = cards[id], data = read.data;
@@ -2557,6 +2582,7 @@
     async data(d, meta) {
       const kind = viewerKind(meta);
       if (!d) {
+        if (meta.withdrawn || meta.publicationRevoked) early.delete('needs');
         setViewer(meta);
         home = null;
         resetProjectChanges();
@@ -2606,6 +2632,17 @@
       }
       const waiting = d.needs.waiting || [], ages = new Map(waiting.map(it => [it.id, it.age_days]));
       d.needs.items = d.needs.items.length ? d.needs.items.map(it => ages.has(it.id) ? { ...it, age_days: ages.get(it.id) ?? it.age_days } : it) : waiting;
+      if (needsHidden(d.needs)) early.delete('needs');
+      // 首页头一份整包到得晚时，早到的事项行和件数仍用自己这一轮的读数。
+      const firstNeeds = !home || homeProject === project && !hasCardData('needs', home.needs);
+      const earlyNeeds = firstNeeds && kind === viewer && meta.source !== 'fallback' && !meta.withdrawn && !meta.publicationRevoked &&
+        !needsHidden(d.needs) && hasCardData('needs', d.needs) && earlyState('needs');
+      if (earlyNeeds && [200, 304].includes(earlyNeeds.meta.status) && !earlyNeeds.readFailed &&
+          !oldReading(earlyNeeds.data) && !earlyNeeds.data.refresh_error && Array.isArray(earlyNeeds.data.items) &&
+          Date.parse(blockAt(earlyNeeds.data)) > Date.parse(blockAt(d.needs))) {
+        const { phone, closed7, text } = d.needs;
+        d.needs = { phone, closed7, text, ...earlyNeeds.data };
+      }
       for (const key of ['active', 'recent', 'fallback']) d.chats[key] = Array.isArray(d.chats[key]) ? d.chats[key] : [];
       if (project && meta.source === 'fixture') {
         const closed = await window.Live.get('items/closed');
@@ -2791,6 +2828,14 @@
       ['ledger', 'ledger', { project }], ['header', 'home', { project, view: 'header' }]]) {
       earlyReads.set(id, window.Live.watch(resource, query, { link(read) {
         early.set(id, read);
+        if (id === 'needs' && needsRestricted(read) && !hasCardData(id, home?.needs)) {
+          emptyCard(id, read.data);
+          readingNote(id, null);
+          if (read.data) reads[id].done(false); else reads[id].set(read);
+          labelCard(cards[id]);
+          balanceHome();
+          return;
+        }
         if (!home && read.data && viewerKind(read) === window.Live.viewerKind() &&
             ['net', 'fixture'].includes(read.meta.source)) setViewer(read);
         if (!home && !lastState?.offline && !lastState?.publicPaused &&

@@ -141,6 +141,13 @@
     const hostWork = Object.fromEntries(ids.map(id => [id, workSplit(period?.hosts?.[id])]));
     const measured = Object.values(hostWork).filter(s => s.total != null);
     const totalWork = workSplit(period?.total, measured.every(s => s.split) ? measured : []);
+    const missingTiming = period?.total?.missing_timing;
+    const missingHelpers = Object.entries(entries).flatMap(([id, name]) => {
+      const n = period?.hosts?.[id]?.by_activity?.subagent?.missing_timing;
+      return Number.isInteger(n) && n > 0 ? [`${name} 帮手 ${n} 段`] : [];
+    });
+    const timingNote = totalWork.total != null && Number.isInteger(missingTiming) && missingTiming > 0
+      ? `${R.timed(period.as_of) ? `工时截至 ${timeInDay(period.as_of, now)}。` : ''}${missingTiming} 段计时不全${missingHelpers.length ? `，含 ${missingHelpers.join('、')}` : ''}。` : '';
     // 哪几类没读到，判法照智能体页（agents/hours.js，M728）：后台对 Claude、Codex 某一类没有记录也给 null，单看某家某类是 null 不算；
     // 今天这段和“全部”那段三家合计里这一类都是 null，才算这一类没读到（回包没有 periods.all 时只看今天这段）
     const nil = q => k => !!q?.total?.by_activity && typeof q.total.by_activity === 'object' && !finite(q.total.by_activity[k]?.actual_minutes);
@@ -165,7 +172,7 @@
     const span = act ? (Date.parse(act.as_of) - Date.parse(act.window_start)) / 3600000 : NaN;
     const dateLabel = historical ? (date ? R.todayLabel(date).replace(/^今天\s*/, '') : '') : R.todayLabel(date || now);
     return { rows, date: dateLabel, historical, workAt, workHref: workHref(), band: bandView(act, ids, { now, offline: historical }),
-      work: totalWork, lack: totalWork.total == null ? [] : lack, together: sumHours > 0 && span >= .25 ? sumHours / span : null, said: total.messages, noToday: !today, noActivity: !!today && !act, at: time(d.at) };
+      work: totalWork, timingNote, lack: totalWork.total == null ? [] : lack, together: sumHours > 0 && span >= .25 ? sumHours / span : null, said: total.messages, noToday: !today, noActivity: !!today && !act, at: time(d.at) };
   }
   // 首页 AI 账本卡：新账起（后台清零重算，从正式生效那一刻算），AI 在跟几件、今天到日子、跟得最久、新账起进了结。
   // 取数照数据约定 §11：data.ledger.new_ledger = {started_at, open, opened, closed, due, overdue, next_due, opened_7d?, closed_7d?}，每个数 {count, href}；
@@ -667,7 +674,8 @@
       const reason = d.today?.activity?.gap;
       const lackNote = lack ? `这个数只算了${offline ? '当时' : ''}读到的；${offline ? `${esc(what)}没读到：${esc(U.offlineCardText())}` : miss(`${what}没读到`)}` : '';
       const reasonNote = reason ? esc(`没算全，因为 ${reason}${/[。.]\s*$/.test(reason) ? '' : '。'}`) : '';
-      const gapNote = lackNote || reasonNote ? `<p class="b6-muted">${lackNote}${lackNote && reasonNote && !lackNote.endsWith('。') ? '。' : ''}${reasonNote}</p>` : '';
+      const existingNote = `${lackNote}${lackNote && reasonNote && !lackNote.endsWith('。') ? '。' : ''}${reasonNote}`;
+      const gapNote = existingNote || v.timingNote ? `<p class="b6-muted">${existingNote}${existingNote && v.timingNote && !existingNote.endsWith('。') ? '。' : ''}${esc(v.timingNote)}</p>` : '';
       // 回包里的版号是采集时的比较依据。规则页展示网站另行发布的正文。
       const ruleVersion = typeof d.rule_version === 'string' && /^E[1-9]\d*$/.test(d.rule_version) ? esc(d.rule_version) : '';
       const ruleAt = R.timed(d.at) ? (dayStart(d.at) < dayStart(now) ? time(d.at) : U.time(d.at)) : '';
@@ -691,7 +699,7 @@
       const saidAll = saidText(v.said, '说了');
       // 平均同时几个在干：不到 10 写一位小数
       const together = x => x >= 10 ? Math.round(x) : Math.round(x * 10) / 10;
-      // 每家那一行下面的时间带：每一刻钟一根小柱，下面深色是对话、上面浅色是自动任务，总高是两样加起来；绿竖线只画在带子里，到名字那行断开。
+      // 每家那一行下面的时间带：每一刻钟一根小柱，下面深色是对话和帮手、上面浅色是自动任务，总高是两样加起来；绿竖线只画在带子里，到名字那行断开。
       // 带子点了跟这一行的小时数去同一处（智能体页“三家干了多少”，选好今天、只亮这一家）
       const b = v.band;
       const emptyBand = b?.any && !v.historical && !oldData(d) && v.rows.every(row =>
@@ -707,7 +715,7 @@
         const bars = slots.map(([talk, auto], i) => {
           const sum = talk + auto;
           if (!sum) return '';
-          const tip = [`${clock(i)}–${clock(i + 1)}`, talk && `对话 ${mins(talk)}`, auto && `自动任务 ${mins(auto)}`].filter(Boolean).join(' · ');
+          const tip = [`${clock(i)}–${clock(i + 1)}`, talk && `对话和帮手 ${mins(talk)}`, auto && `自动任务 ${mins(auto)}`].filter(Boolean).join(' · ');
           return `<i style="left:${(i / SLOTS * 100).toFixed(3)}%;height:${(Math.sqrt(sum / b.top) * 100).toFixed(1)}%;--talk:${(talk / sum * 100).toFixed(1)}%" title="${esc(tip)}"></i>`;
         }).join('');
         return `<a class="b6-band" href="${esc(route(row.workHref))}" aria-label="${esc(`${row.name} ${v.historical ? '当时' : '今天'}几点在干`)}">`
@@ -718,7 +726,7 @@
       const axis = showBand ? `<div class="b6-band-axis" aria-hidden="true">${[[0, '0 点'], [25, '6'], [50, '12'], [75, '18'], [100, '24 点']]
         .map(([p, text]) => `<span style="left:${p}%">${text}</span>`).join('')}<i class="b6-band-axis__now" style="left:${b.line.toFixed(2)}%"${near ? ' data-short' : ''}></i>`
         + `<small style="left:${b.line.toFixed(2)}%" data-edge="${b.line < 7 ? 'start' : b.line > 93 ? 'end' : ''}">${esc(b.label)}</small></div>`
-        + '<p class="b6-band-legend"><span><i></i>深色＝对话</span><span><i data-kind="auto"></i>浅色＝自动任务</span></p>'
+        + '<p class="b6-band-legend"><span><i></i>深色＝对话和帮手</span><span><i data-kind="auto"></i>浅色＝自动任务</span></p>'
         : b && !emptyBand ? `<p class="b6-band-none">${miss('三家的工时时间带没读到')}</p>` : '';
       return { tone, head: cardTitle('智能体', href, tone, status) + `<span class="b6-date">${esc(v.date)}</span>`, body:
         // 后台这一块没给今天的数（today 为空）：不画“··”免得像还在加载，写明没送到、最近一次是几点读到的（主持 11-24 06:12）
