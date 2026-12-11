@@ -2458,7 +2458,8 @@
       viewerKind(read) === viewer && hasCardData(id, read.data) ? read : null;
   }
   function needsHidden(data) { return data?.withdrawn || U.visitorWholeHidden(data); }
-  const needsRestricted = read => read?.meta?.withdrawn || read?.meta?.publicationRevoked || needsHidden(read?.data);
+  const needsRestricted = read => read?.meta?.withdrawn || read?.meta?.publicationRevoked ||
+    [403, 410].includes(read?.meta?.status) || needsHidden(read?.data);
   function paintEarly(id, read = earlyState(id)) {
     if (!read) return false;
     const card = cards[id], data = read.data;
@@ -2578,11 +2579,18 @@
     earlyReads.clear(); early.clear();
     notice?.watch?.stop();
     notice = null;
+    let validEarlyNeeds = null;
+    const homeNeedsBlocked = () => needsHidden(home?.needs) ||
+      !home && (lastState?.publicPaused || needsRestricted({ meta: lastState?.meta }));
+    const freshEarlyNeeds = read => read && !read.offline && !read.publicPaused && !needsRestricted(read) &&
+      read.meta?.source !== 'fallback' && [200, 304].includes(read.meta?.status) && !read.readFailed && !read.meta?.readFailed &&
+      hasCardData('needs', read.data) && !oldReading(read.data) && !read.data.refresh_error &&
+      Array.isArray(read.data.items) && timed(blockAt(read.data));
     const callbacks = {
     async data(d, meta) {
       const kind = viewerKind(meta);
       if (!d) {
-        if (meta.withdrawn || meta.publicationRevoked) early.delete('needs');
+        if (needsRestricted({ meta })) { early.delete('needs'); validEarlyNeeds = null; }
         setViewer(meta);
         home = null;
         resetProjectChanges();
@@ -2632,14 +2640,14 @@
       }
       const waiting = d.needs.waiting || [], ages = new Map(waiting.map(it => [it.id, it.age_days]));
       d.needs.items = d.needs.items.length ? d.needs.items.map(it => ages.has(it.id) ? { ...it, age_days: ages.get(it.id) ?? it.age_days } : it) : waiting;
-      if (needsHidden(d.needs)) early.delete('needs');
-      // 首页头一份整包到得晚时，早到的事项行和件数仍用自己这一轮的读数。
+      if (needsHidden(d.needs)) { early.delete('needs'); validEarlyNeeds = null; }
+      // 首页头一份整包到得晚时，早到的事项行和件数仍用自己这一轮已验的有效读数，不因中途临时失败退回。
       const firstNeeds = !home || homeProject === project && !hasCardData('needs', home.needs);
+      const earlyRead = early.get('needs');
       const earlyNeeds = firstNeeds && kind === viewer && meta.source !== 'fallback' && !meta.withdrawn && !meta.publicationRevoked &&
-        !needsHidden(d.needs) && hasCardData('needs', d.needs) && earlyState('needs');
-      if (earlyNeeds && [200, 304].includes(earlyNeeds.meta.status) && !earlyNeeds.readFailed &&
-          !oldReading(earlyNeeds.data) && !earlyNeeds.data.refresh_error && Array.isArray(earlyNeeds.data.items) &&
-          Date.parse(blockAt(earlyNeeds.data)) > Date.parse(blockAt(d.needs))) {
+        !needsHidden(d.needs) && hasCardData('needs', d.needs) && !homeNeedsBlocked() &&
+        !needsRestricted(earlyRead) && !earlyRead?.publicPaused && validEarlyNeeds?.viewer === kind && validEarlyNeeds;
+      if (earlyNeeds && Date.parse(blockAt(earlyNeeds.data)) > Date.parse(blockAt(d.needs))) {
         const { phone, closed7, text } = d.needs;
         d.needs = { phone, closed7, text, ...earlyNeeds.data };
       }
@@ -2701,6 +2709,7 @@
         for (const [id, read] of earlyReads) {
           if (!hasCardData(id === 'header' ? 'needs' : id, d[id === 'header' ? 'needs' : id])) continue;
           earlyReads.delete(id); early.delete(id); read.stop();
+          if (id === 'needs') validEarlyNeeds = null;
         }
       });
       focusCard();
@@ -2728,6 +2737,7 @@
       const restoredSection = lastState?.meta?.sectionUnavailable && lastState.meta.rev === state.meta?.rev;
       const warmingChanged = homeWaiting(lastState) !== homeWaiting(state);
       lastState = state;
+      if (needsRestricted({ meta: state.meta }) || state.publicPaused) validEarlyNeeds = null;
       if (!home) setViewer(state);
       document.body.classList.toggle('live-empty-home', compact);
       document.body.classList.toggle('live-home-summary', !!state.conn?.homeSummary);
@@ -2828,13 +2838,21 @@
       ['ledger', 'ledger', { project }], ['header', 'home', { project, view: 'header' }]]) {
       earlyReads.set(id, window.Live.watch(resource, query, { link(read) {
         early.set(id, read);
-        if (id === 'needs' && needsRestricted(read) && !hasCardData(id, home?.needs)) {
-          emptyCard(id, read.data);
-          readingNote(id, null);
-          if (read.data) reads[id].done(false); else reads[id].set(read);
-          labelCard(cards[id]);
-          balanceHome();
-          return;
+        if (id === 'needs') {
+          const readViewer = viewerKind(read);
+          if (needsRestricted(read) || read.publicPaused || validEarlyNeeds && validEarlyNeeds.viewer !== readViewer) validEarlyNeeds = null;
+          if (!homeNeedsBlocked() && freshEarlyNeeds(read) &&
+              (!validEarlyNeeds || Date.parse(blockAt(read.data)) >= Date.parse(blockAt(validEarlyNeeds.data)))) {
+            validEarlyNeeds = { viewer: readViewer, data: read.data };
+          }
+          if (needsRestricted(read) && !hasCardData(id, home?.needs)) {
+            emptyCard(id, read.data);
+            readingNote(id, null);
+            if (read.data) reads[id].done(false); else reads[id].set(read);
+            labelCard(cards[id]);
+            balanceHome();
+            return;
+          }
         }
         if (!home && read.data && viewerKind(read) === window.Live.viewerKind() &&
             ['net', 'fixture'].includes(read.meta.source)) setViewer(read);
