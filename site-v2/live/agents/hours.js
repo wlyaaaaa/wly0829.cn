@@ -92,9 +92,8 @@
         if (!s || typeof s !== 'object') return { state: 'missing', mins: 0, missing: 0, running: 0, kinds: {} };
         const kinds = Object.fromEntries(['conversation', 'subagent', 'automatic', 'unclassified'].map(k => [k, known(s[k]) ? s[k] : null]));
         const mins = sum(Object.values(kinds)), missing = known(s.missing) ? s.missing : 0, running = known(s.in_progress) ? s.in_progress : 0;
-        const coreOk = KINDS.every(([k]) => kinds[k] != null), fullZero = mins === 0 && missing === 0 && coreOk && (kinds.unclassified != null || cov[h.id] === 'ok');
-        const partial = missing > 0 || !coreOk || (cov[h.id] === 'partial' && kinds.unclassified == null);
-        return { state: mins > 0 ? 'active' : fullZero ? 'zero' : missing > 0 ? 'missing' : 'partial', mins, missing, running, kinds, partial, hasGap: missing > 0 };
+        const coreOk = KINDS.every(([k]) => kinds[k] != null), partial = missing > 0 || !coreOk;
+        return { state: mins > 0 ? 'active' : !partial ? 'zero' : missing > 0 ? 'missing' : 'partial', mins, missing, running, kinds, partial, hasGap: missing > 0 };
       })];
     }));
     const agg = Array.from({ length: 24 }, (_, i) => {
@@ -129,10 +128,11 @@
     return `${slot} · ${head} ｜ ${each}`;
   }
   function daySummary(cols, mine, host, lack, span, one, isToday, H) {
-    const activeCols = host ? cols : cols.slice(0, -1), cov = H?.cov || {}, anyMissHost = activeCols.some(c => cov[c.h.id] === 'missing');
+    const activeCols = host ? cols : cols.slice(0, -1), cov = H?.cov || {};
+    const anyMissHost = activeCols.some(c => cov[c.h.id] === 'missing'), anyPartHost = activeCols.some(c => cov[c.h.id] === 'partial');
     const pre = (lack.size || anyMissHost) && mine.total != null ? '<small class="ag-hpre">至少</small>' : '';
     const bigTotal = mine.total == null ? (lack.size || anyMissHost ? unread : fog) : `${pre}${esc(hrs(mine.display, mine.total))}<small>小时</small>`;
-    const dayWord = isToday ? '今天' : '昨天', spanWord = isToday ? `${one(span)} 小时` : '24 小时';
+    const dayWord = isToday ? '今天' : '昨天', spanWord = isToday ? `${one(span)} 小时` : '24 小时', covTag = anyMissHost || anyPartHost ? ' · 部分覆盖' : '';
     const conc = !lack.size && mine.total != null && span >= .25
       ? `<div class="ag-hkpi"><div class="ag-hkpi__val">${esc(mine.total === 0 ? '0' : one(mine.total / 60 / span))}<small>个</small></div><div class="ag-hkpi__sub">${esc(spanWord)}平均同时在干</div></div>` : '';
     const past = H ? H.agg.filter(a => a.state !== 'future') : [];
@@ -150,7 +150,7 @@
       return `<button type="button" class="ag-hbar ag-hshare" ${x.pick} style="--host:${x.color}" aria-label="${esc(`${x.name} ${x.raw == null ? '未读到' : `${hrs(x.part, x.raw)} 小时`}`)}">
         <span class="ag-hshare__name">${esc(x.name)}</span><span class="ag-hshare__track">${fill}</span><span class="ag-hshare__val">${val}</span></button>`;
     }).join('');
-    return `<div class="ag-hday-side"><div class="ag-hkpis"><div class="ag-hkpi is-main"><div class="ag-hkpi__val">${bigTotal}</div><div class="ag-hkpi__sub">${esc(`${dayWord}${host ? ` ${host.name} ` : '叠加'}实干`)}</div></div>${conc}${zeroKpi}</div><div class="ag-hshares">${shares}</div></div>`;
+    return `<div class="ag-hday-side"><div class="ag-hkpis"><div class="ag-hkpi is-main"><div class="ag-hkpi__val">${bigTotal}</div><div class="ag-hkpi__sub">${esc(`${dayWord}${host ? ` ${host.name} ` : '叠加'}实干${covTag}`)}</div></div>${conc}${zeroKpi}</div><div class="ag-hshares">${shares}</div></div>`;
   }
   function day24h(p, H, host, isToday) {
     const dateTag = p?.date ? p.date.slice(5) : '', dayLabel = isToday ? '今天' : `昨天（${dateTag}）`;

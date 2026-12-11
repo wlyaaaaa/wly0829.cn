@@ -76,7 +76,7 @@
 .ag-hshare { grid-template-columns: 88px minmax(0, 1fr) 62px; min-height: 26px; gap: 10px; padding: 2px 4px; }
 .ag-hshare__name { justify-self: end; font-size: 14px; font-weight: 700; white-space: nowrap; }
 .ag-hshare__track { display: block; height: 11px; border-radius: 999px; background: #f1f1ed; overflow: hidden; }
-.ag-hshare__fill { display: block; height: 100%; border-radius: 999px; background: var(--host); transform-origin: left; }
+.ag-hshare__fill { display: block; height: 100%; min-width: 0; border-radius: 999px; background: var(--host); transform-origin: left; }
 .ag-hshare__val { font-family: var(--tp-num); font-size: 14px; font-weight: 700; text-align: right; white-space: nowrap; }
 
 /* 图2：通栏 24 小时总柱 + 三家独立泳道 */
