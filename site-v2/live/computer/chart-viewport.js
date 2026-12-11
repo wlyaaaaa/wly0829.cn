@@ -59,7 +59,18 @@ window.watchComputerChartViewport = function (groups, subscribe) {
   function afterPrint() { printing = false; update(); }
   window.addEventListener('beforeprint', beforePrint);
   window.addEventListener('afterprint', afterPrint);
+  function stopGroup(state) {
+    clearTimeout(state.resume);
+    state.watch?.stop();
+  }
   return {
+    // 切档只重开范围变了的组，固定档组照旧等回包、刷新。
+    resetGroups(changed) {
+      for (const [group, state] of subscriptions) if (changed(group)) {
+        stopGroup(state);
+        subscriptions.set(group, { targets: state.targets, lastRead: -Infinity });
+      }
+    },
     targets(getTargets) {
       const next = new Set();
       for (const [group, state] of subscriptions) {
@@ -84,10 +95,7 @@ window.watchComputerChartViewport = function (groups, subscribe) {
       window.removeEventListener('scroll', observe);
       window.removeEventListener('beforeprint', beforePrint);
       window.removeEventListener('afterprint', afterPrint);
-      for (const state of subscriptions.values()) {
-        clearTimeout(state.resume);
-        state.watch?.stop();
-      }
+      for (const state of subscriptions.values()) stopGroup(state);
       subscriptions.clear();
     },
   };
