@@ -550,8 +550,10 @@
             let litCol = false;
             for (let c = Math.max(0, Math.floor(a)), end = Math.min(n, Math.ceil(b)); c < end; c++) if (col[c] >= 0 && chosen(col[c])) { litCol = true; break; }
             if (!litCol) {
-              const markW = Math.min(4 * dpr, n), markX = Math.min(Math.max((a + b - markW) / 2, 0), n - markW);
-              ctx.globalAlpha = 1; ctx.fillStyle = solid(s); ctx.fillRect(markX, 0, markW, H); outline(markX, 0, markW, H);
+              // 描边只占这段的悬停范围，中央留一条实色。
+              outline(left, 0, width, H);
+              ctx.globalAlpha = 1; ctx.fillStyle = solid(s);
+              ctx.fillRect(left + dpr, dpr, width - 2 * dpr, H - 2 * dpr);
             }
           }
         });
