@@ -13,7 +13,7 @@
 //       按各状态占几成从下往上叠，指上去说那一天各状态多久；
 //       细的横带说指着的那一段。下面图例写每种状态在每条横带里一共多久；指图例那一项，横带上只亮这一种。
 //   const hm = LiveViz.heatmap(host, { hue: 'teal', max: 60, what: '用了' })
-//   hm.set({ days: ['2026-11-03', ...], minutes: [[24 个数或 null], ...] })   一天一行、一小时一格；空格在该小时开始后才提示“没记录”
+//   hm.set({ days, minutes, from, to })   一天一行、一小时一格；from、to 是统计起止时刻，默认从首日零点算。整小时在范围内才提示空格原因（missingText，默认“没记录”）
 //   const b = LiveViz.bars(host, { title, series: [{ id, label, hue, soft? }], stack: true|false, unit: '秒' })
 //   b.set({ labels: [{ text, sub?, title? }], values: { id: [数或 null, ...] }, at?: '今天' })   stack 叠起来；false 并排。头上的数是指着的那一天，平时是最后一天
 //   const s = LiveViz.share(host, { center: '前台' })
@@ -771,9 +771,13 @@
       if (!cell) { tip.hide(); return; }
       const d = days[cell.dataset.d], h = Number(cell.dataset.h), v = d.minutes[h];
       const g = cell.getBoundingClientRect(), b = host.getBoundingClientRect();
-      if (v == null && d.t + h * 3600 > Date.now() / 1000) { tip.hide(); return; }
+      if (v == null) {
+        const start = d.t + h * 3600, end = start + 3600;
+        const covered = (!current.from || start >= sec(current.from)) && end <= sec(current.to) && end <= Date.now() / 1000;
+        if (!covered) { tip.hide(); return; }
+      }
       // 使用时间页只给末尾的读数 span 加“至少”，空档不算读数。
-      const value = v == null ? '没记录' : v === 0 ? '<span>没用</span>' : `<span>${esc(what)}${v < 1 ? '不到 1' : ' ' + Math.round(v)} 分钟</span>`;
+      const value = v == null ? esc(opts.missingText ?? '没记录') : v === 0 ? '<span>没用</span>' : `<span>${esc(what)}${v < 1 ? '不到 1' : ' ' + Math.round(v)} 分钟</span>`;
       tip.show(`<b>${esc(d.label)} ${esc(d.wd)}</b><time>${pad2(h)}:00–${pad2(h + 1)}:00</time>${value}`, g.left - b.left + g.width / 2, g.top - b.top - 34);
     });
     grid.addEventListener('pointerleave', () => tip.hide());
