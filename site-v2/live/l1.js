@@ -1101,7 +1101,10 @@
     const started = locked && recordStamp(c.born);
     const lockedMeta = locked ? [c.stage, c.project_name, started && ('开始于 ' + started),
       c.compaction?.count > 0 && ('压缩 ' + c.compaction.count + ' 次'),
-      ...new Set(helperRows.map(h => h.model || h.model_text).filter(Boolean))].filter(Boolean).map(esc) : [];
+      ...new Set(helperRows.map(h => {
+        const model = h.model || h.model_text, effort = typeof h.effort === 'string' && h.effort.trim();
+        return typeof model === 'string' && model.trim() && [`帮手 ${model.trim()}`, effort].filter(Boolean).join(' · ');
+      }))].filter(Boolean).map(esc) : [];
     const metaParts = [[U.chatFields.appTag(c), who(c)].filter(Boolean).join(' '), state, hint && esc(hint), helperText && esc((lastState?.offline ? '离线前' : '') + helperText), ...lockedMeta].filter(Boolean);
     const visibilityMark = U.visitorHiddenMark(c, '这场对话', viewer);
     if (visibilityMark) {
