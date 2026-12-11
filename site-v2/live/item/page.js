@@ -177,8 +177,8 @@
       ...(!privateItem && issueReadings?.detail(!d.outcome_text && progress ? { ...d, progress_summary: null, owner_detail: null } : d, viewer, (name, value) => fact(name, value, ' issue-reading')) || []),
     ] : [
       d.due && fact('什么时候要', when(d.due)),
-      // M947：每月循环的提醒（后台给整数 monthly_day）这一行写“每月 6 日”，不另加行
-      (monthly || d.act_from) && fact('从什么时候办', monthly || when(d.act_from)),
+      // M947：每月循环在同一行保留本期的起办时间和每月的日号。
+      (monthly || d.act_from) && fact('从什么时候办', [d.act_from && when(d.act_from), monthly].filter(Boolean).join(' · ')),
       d.mobile && d.mobile !== 'unknown' && fact('在哪办', field(d.mobile && typeof d.mobile === 'object' ? d.mobile : ({ phone: '手机上', computer: '电脑上', in_person: '当面办' })[d.mobile])),
       d.closed && !(dossier && closedSay === label) && fact('结局', say(closedSay === d.closed.text ? closedSay : addressed(closedSay, viewer))),
       closedNote && fact('了结说明', U.itemTextUnits(closedNote)), d.closed?.at && fact('了结时刻', when(d.closed.at)),

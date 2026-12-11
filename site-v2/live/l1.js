@@ -644,8 +644,8 @@
   };
   const daysText = n => n < 1 ? '不到 1 天' : n < 365 ? `${Math.round(n)} 天` : `${Math.round(n / 365)} 年`;
   const waitDays = (it, end) => {
-    if (Number.isInteger(it.age_days) && it.age_days >= 0) return it.age_days;
-    const days = (Date.parse(end) - Date.parse(it.born || it.episode_at)) / 86400000;
+    if (!it.waiting_at && Number.isInteger(it.age_days) && it.age_days >= 0) return it.age_days;
+    const days = (Date.parse(end) - Date.parse(it.waiting_at || it.born || it.episode_at)) / 86400000;
     return Number.isFinite(days) ? Math.max(0, Math.floor(days)) : null;
   };
   const waitText = n => n === 0 ? '不到 1 天' : `${n} 天`;
@@ -870,7 +870,7 @@
     }
     if (it.kind === 'later') {
       const from = it.act_from || it.due;
-      sub = [from ? `${U.date(from)} 起该办了` : '有空再办', it.minutes && `约 ${it.minutes} 分钟`];
+      sub = [from ? `${U.date(from)} 起办` : '有空再办', it.minutes && `约 ${it.minutes} 分钟`];
     }
     if (it.kind === 'know') sub = [elapsed(it.episode_at || it.born)];
     if (it.rewrite === 'pending' && it.at) sub.push(`${U.date(it.at)} ${U.time(it.at)}`);
