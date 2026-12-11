@@ -242,7 +242,9 @@
         : r.replyAt ? U.nowrap(`${stamp(r.record.replied_at)} 交回`) : r.pending ? '这一轮还没交回。' : '这一轮回了什么没记下。';
       const work = roundWork(r, opened.has(r.key));
       // 没人问、被叫醒的一轮写是什么叫醒的；没有进展也没派帮手的不写“做了”（M1926）
-      const ask = !r.question && r.woken ? ['ask', '叫醒', r.woken] : ['ask', '问', r.question || '这一轮问了什么没记下。'];
+      const privateQuestion = viewer === 'public' && r.record.field_gaps?.question === 'public_excerpt_unavailable';
+      const ask = !r.question && r.woken ? ['ask', '叫醒', r.woken] : ['ask', '问',
+        r.question || (privateQuestion ? U.visitorPrivateTag('提问原文仅本人可见', viewer) : '这一轮问了什么没记下。')];
       const fields = [ask, work[0] && ['work', '做了', ...work], reply && ['reply', '交回', reply]].filter(Boolean);
       const body = fields.map(([kind, label, value, extra = '']) => {
         const key = `${r.key}-${kind}`;
