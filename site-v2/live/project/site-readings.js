@@ -252,6 +252,25 @@
     }
     return `<div class="site-release-line"><h3>发布情况</h3><ul class="site-probes">${website}${edge}</ul></div>`;
   }
+  const probeMissReasons = {
+    probe_timeout: '探测超时', tls_error: 'TLS 连接失败', transport_error: '传输中断',
+    landing_unconfirmed: '跳转后的页面未确认', dns_error: '域名解析失败', response_incomplete: '响应没收全',
+    monitor_probe_error: '巡检程序报错', response_invalid: '响应内容无效', paused: '暂停时未测',
+    warming: '启动中', publication_revoked: '访客数据已撤回',
+  };
+  function missedProbes({ unknown_24h: count, unknown_reasons_24h: reasons }) {
+    if (!Number.isFinite(count)) return `没测出结果的次数 ${missingReading()}`;
+    let accounted = 0;
+    const details = [];
+    for (const [key, label] of Object.entries(probeMissReasons)) {
+      const n = reasons?.[key];
+      if (!Number.isInteger(n) || n <= 0) continue;
+      accounted += n;
+      details.push(`${label} ${fmt(n, '次')}`);
+    }
+    if (accounted < count) details.push(`原因未记录 ${fmt(count - accounted, '次')}`);
+    return `另有 ${fmt(count, '次')}没测出结果${details.length ? `（${details.join('、')}）` : ''}`;
+  }
   function statusCard(m, source = {}, results, viewer) {
     const { reachability = [], expirations = [], published = {}, local_build: local = {} } = source;
     const entries = [['home', '首页'], ['live', '实况首页'], ['cv', '专用链接']].map(([id, label]) => [label, reachability.find(r => r.id === id) || {}]);
@@ -259,9 +278,8 @@
       : entries.some(([, r]) => r.success === false) ? '有入口这次没通过检查' : '最近一次入口检查';
     const probes = entries.map(([label, r]) => {
       const last = r.failure_24h > 0 && when(r.last_failure_at);
-      const missed = Number.isFinite(r.unknown_24h) ? `另有 ${fmt(r.unknown_24h, '次')}没测出结果` : `没测出结果的次数 ${missingReading()}`;
       const counts = [r.success_24h, r.failure_24h, r.unknown_24h].some(Number.isFinite)
-        ? `成功 ${fmt(r.success_24h, '次')} · 失败 ${fmt(r.failure_24h, '次')}${last ? `，最近 ${esc(last)}` : ''} · ${missed}`
+        ? `成功 ${fmt(r.success_24h, '次')} · 失败 ${fmt(r.failure_24h, '次')}${last ? `，最近 ${esc(last)}` : ''} · ${missedProbes(r)}`
         : missingReading();
       return probeRow(label, r.success === true ? 'ok' : r.success === false ? 'warn' : 'unset',
         r.success === true ? '能打开' : r.success === false ? '检查未通过' : missingReading(),
