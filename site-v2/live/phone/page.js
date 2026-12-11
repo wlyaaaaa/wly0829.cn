@@ -719,7 +719,7 @@
         shareWidth = width;
         paintUsageShare();
       }).observe(shareHost);
-      const heatHost = chartHost(el, '几点在用 · 近 14 天'), heat = V.heatmap(heatHost, { max: 60, what: '用了', today: true, ramp: 'hue', hue: 'pink' });
+      const heatHost = chartHost(el, '几点在用 · 近 14 天'), heat = V.heatmap(heatHost, { max: 60, what: '用了', missingText: '这一小时没记全', today: true, ramp: 'hue', hue: 'pink' });
       setters.push(() => { const apps = series(key, 'usage-apps'), categories = series(key, 'usage-categories'), quiet = shownRanges[key] === '7d' ? '' : idleToday();
         const period = ({ today: '今天', last_7_calendar_days: '近 7 天' })[categories?.basis] ?? (shownRanges[key] === '7d' ? '近 7 天' : '今天');
         const values = categories?.basis ? categories.items?.map(item => item.value).filter(Number.isFinite) : null;
@@ -731,7 +731,7 @@
         if (document.fonts?.status === 'loading') document.fonts.ready.then(() => { if (shareHost.isConnected) paintUsageShare(); });
         const appItems = chartPrivate(apps) ? null : apps?.items, hours = series(key, 'usage-hours'), heatmap = chartPrivate(hours) ? null : hours?.heatmap;
         paintRank(rankHost, rank, appItems, 'seconds', 's'); chartWait(rankHost, key, '应用用时排行', apps, appItems);
-        heat.set(heatmap ?? null); chartWait(heatHost, key, '分小时的使用', hours, heatmap?.days);
+        heat.set(heatmap ? { ...heatmap, to: hours.source_at ?? chartPack(key).to } : null); chartWait(heatHost, key, '分小时的使用', hours, heatmap?.days);
       });
     } else if (key === 'network') {
       tl('network-timeline', '几点在用哪张网', [{ key: 'day', label: '上网' }]);
