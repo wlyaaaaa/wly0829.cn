@@ -24,7 +24,9 @@
     const p = new URLSearchParams(location.search);
     return p.get('only') === '1' ? validHost(String(p.get('family') || p.get('host') || '').toLowerCase()) : null;
   };
-  let only = urlHost();
+  const returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward' && history.state?.agentsView;
+  let only = returning ? validHost(returning.only) : urlHost();
+  if (returning) window.AgentsHours?.setPeriod?.(returning.period);
   const modelsOpen = new Set();  // 哪几家的型号清单展开了全部
   const drawn = new Set();       // 图只在第一次出现时描线、长柱
   const cellsBefore = new Map(); // 每格按当前钩子集合保留各时段最近一次有时刻的读数
@@ -588,9 +590,9 @@
   }
   const mergeState = agentsView => ({ ...(history.state && typeof history.state === 'object' ? history.state : {}), agentsView });
   function syncView() {
-    if (!history.state?.agentsView) return;
-    try { history.replaceState(mergeState({ only, period: window.AgentsHours?.getPeriod?.() || 'all', x: scrollX, y: scrollY }), ''); markNavView(); } catch {}
+    try { history.replaceState(mergeState({ only, period: window.AgentsHours?.getPeriod?.() || 'all' }), ''); markNavView(); } catch {}
   }
+  if (!returning) syncView();
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
@@ -646,12 +648,16 @@
   }
   addEventListener('popstate', e => {
     const saved = (e.state || history.state)?.agentsView;
-    only = saved ? validHost(saved.only) : urlHost();
-    if (only && expanded && expanded.split('/')[1] !== only) expanded = null;
-    window.AgentsHours?.setPeriod?.(saved ? saved.period : new URLSearchParams(location.search).get('hours'));
-    draw();
-    if (saved?.anchor === '#hours' || (!saved && location.hash === '#hours')) document.getElementById('hours')?.scrollIntoView({ block: 'start' });
-    else if (saved && Number.isFinite(saved.y)) window.scrollTo({ left: saved.x || 0, top: saved.y, behavior: 'instant' });
+    // 页内锚点新建的历史项沿用当前筛选，滚动位置由浏览器恢复。
+    if (!saved) return syncView();
+    if (only !== saved.only || window.AgentsHours?.getPeriod?.() !== saved.period) {
+      only = validHost(saved.only);
+      if (only && expanded && expanded.split('/')[1] !== only) expanded = null;
+      window.AgentsHours?.setPeriod?.(saved.period);
+      draw();
+    }
+    if (saved.anchor === '#hours') document.getElementById('hours')?.scrollIntoView({ block: 'start' });
+    else if (Number.isFinite(saved.y)) window.scrollTo({ left: saved.x || 0, top: saved.y, behavior: 'instant' });
   });
   page.root.addEventListener('click', e => {
     const todayLink = e.target.closest('a[data-today-hours]');
