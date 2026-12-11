@@ -45,7 +45,7 @@
   const sameStart = (text, label) => !!text && sp(text).replace(/^(?:你|本人)/, '').startsWith(sp(label).replace(/^(?:你|本人)/, ''));
   const expiredText = /^展示期到了?(?=[，,、；;。\s]|$)/;
   const displayClock = () => U.offline?.() ? states.get('home')?.now || at : window.Live.clock();
-  const waitingMs = it => Math.max(0, Date.parse(displayClock()) - Date.parse(it.episode_at || it.born));
+  const waitingMs = it => Math.max(0, Date.parse(displayClock()) - Date.parse(it.waiting_at || it.episode_at || it.born));
   const duration = ms => ms >= 86400000 ? `${Math.floor(ms / 86400000)} 天` : ms < 60000 ? '不到 1 分钟' : U.minutes(Math.floor(ms / 60000));
   const waited = it => { const ms = waitingMs(it); return Number.isFinite(ms) ? `已等${ms < 60000 ? '' : ' '}${duration(ms)}` : U.collectionText("等待时长"); };
   function itemAge(it) {
@@ -601,7 +601,7 @@
     const { note } = U.status({ ...it, source_at: source, level: it.light, partial: [], attention_count: 0, gray_count: 0, ai_fixing_count: null });
     if (note) return { stamp, time, note, key: JSON.stringify([stamp, time, normalizeNote(note)]) };
   }
-  // M947：每月循环的提醒（后台给整数 monthly_day），在写日期的那一格写“每月 6 日”；这一期从哪天起照旧按 act_from 排
+  // M947：日期一并显示本期起办日和每月的日号（后台给整数 monthly_day）。
   const monthlyDay = it => Number.isInteger(it.monthly_day) && it.monthly_day >= 1 && it.monthly_day <= 31 ? `每月 ${it.monthly_day} 日` : '';
   const narrowItems = matchMedia('(max-width: 900px)');
   const itemWords = Intl.Segmenter && new Intl.Segmenter('zh-CN', { granularity: 'word' });
@@ -622,13 +622,17 @@
     }
     const field = U.itemTitleField(it);
     const mark = U.visitorHiddenMark(it, '这件事', viewer, { keys: ['$', 'text', 'title'], rewrittenWhat: '这件事的说法' }) || U.visibilityNote(field, viewer, '这件事的内容');
-    const deadline = monthlyDay(it) || (it.act_from ? `${U.date(it.act_from)} 起该办了` : it._landed && it.kind === 'later' ? '提醒时间还没确认' : it.due ? `${U.date(it.due)} 前${it.kind === 'choose' ? '要选' : '要办'}` : '');
+    const monthly = monthlyDay(it);
+    const deadline = monthly ? [it.act_from && `${U.date(it.act_from)} 起办`, monthly].filter(Boolean).join(' · ')
+      : it.act_from ? `${U.date(it.act_from)} 起该办了` : it._landed && it.kind === 'later' ? '提醒时间还没确认' : it.due ? `${U.date(it.due)} 前${it.kind === 'choose' ? '要选' : '要办'}` : '';
     let closing = it.closed?.text;
     if (typeof closing === 'string' && it.closed?.kind === 'expired') closing = closing.replace(expiredText, '展示期已到');
     const mobile = it.mobile && typeof it.mobile === 'object' ? it.mobile : ({ phone: '手机能办', computer: '要在电脑上办', in_person: '要本人到场' })[it.mobile];
     const endedAt = it.closed?.at;
     const endedLabel = endedAt ? [U.date(endedAt), U.time(endedAt)].filter(Boolean).join(' ') : it._landed && '时刻还没确认';
-    const sub = closed ? [...(sameStart(closing, closedText(it)) || it.closed?.kind === 'expired' && expiredText.test(sp(closing)) ? [closing] : [closedText(it), closing]), endedLabel, it.repeats > 1 && `同一件事关过 ${it.repeats} 次`] : [U.capText(it.now, 60, true), it.kind !== 'know' && mobile, it.kind !== 'know' && it.minutes != null ? `约 ${sp(it.minutes)} 分钟` : '', itemAge(it) || (it.kind === 'know' ? U.ago(it.episode_at || it.born, displayClock()) : waited(it)), deadline];
+    const age = closed || it.kind === 'later' ? '' : (it.waiting_at ? '' : itemAge(it))
+      || (it.kind === 'know' ? U.ago(it.episode_at || it.born, displayClock()) : waited(it));
+    const sub = closed ? [...(sameStart(closing, closedText(it)) || it.closed?.kind === 'expired' && expiredText.test(sp(closing)) ? [closing] : [closedText(it), closing]), endedLabel, it.repeats > 1 && `同一件事关过 ${it.repeats} 次`] : [U.capText(it.now, 60, true), it.kind !== 'know' && mobile, it.kind !== 'know' && it.minutes != null ? `约 ${sp(it.minutes)} 分钟` : '', age, deadline];
     if (closed && KIND[it.kind]) sub.unshift('原分类：' + (addressed(KIND[it.kind], viewer)));
     // 标题和来源整句显示，放不下就换行，不按字数截成“…”（M760，同 M690：字数上限是给写的人的，不是显示时省略）
     const titleField = U.fieldHtml(field, { name: closed ? '已关闭事项' : '待办事项', place: 'title', kind: viewer });
