@@ -220,13 +220,19 @@
       const t = Date.parse(row.first_at);
       return t > now - (7 - i) * dayMs && t <= now - (6 - i) * dayMs;
     }).length);
-    const fixed = rows.filter(row => row.outcome === 'fixed' && Date.parse(row.outcome_at) > now - 7 * dayMs && Date.parse(row.first_at) <= Date.parse(row.outcome_at));
-    const average = fixed.length ? fixed.reduce((sum, row) => sum + (Date.parse(row.outcome_at) - Date.parse(row.first_at)) / 1000, 0) / fixed.length : null;
+    const firstSeen = new Map(rows.map(row => [row.id, Date.parse(row.first_at)]));
+    const repairTimes = list(data.repaired_items_7d).flatMap(item => {
+      const duration = Date.parse(item.at) - firstSeen.get(item.id);
+      return Number.isFinite(duration) && duration >= 0 ? [duration / 1000] : [];
+    });
+    const average = repairTimes.length ? repairTimes.reduce((sum, seconds) => sum + seconds, 0) / repairTimes.length : null;
+    const averageText = average != null ? `平均发现到修好 ${span(average)}（${repairTimes.length} 件）`
+      : r.fixed === 0 ? '近 7 天还没有修好的，算不出平均修好时长' : '这份记录无法算出平均修好时长';
     const max = Math.max(1, ...days);
     const cols = [['新进', r.new], ['修好', r.fixed], ['没修好', r.not_fixed], ['定了不修', r.wont_fix], ['暂时不修', r.deferred], [`转给${own()}`, r.to_owner]];
     return `<div class="aw-results"><dl>${cols.map(([label, n]) => `<div${n ? '' : ' class="is-zero"'}><dt>${label}</dt><dd>${total(n) ?? (state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed))}</dd></div>`).join('')}</dl>
       <span class="aw-day-bars" title="近 7 天每天新进的件数" aria-hidden="true">${days.map(n => `<span style="--aw-bar:${Math.max(3, 46 * n / max)}px"></span>`).join('')}</span></div>
-      <p class="aw-results__avg">${average != null ? `平均发现到修好 ${span(average)}（${fixed.length} 件）` : '近 7 天还没有修好的，算不出平均修好时长'}</p>`;
+      <p class="aw-results__avg">${averageText}</p>`;
   }
   function settingLog(data) {
     const [rows, old] = P.reading(readings, 'setting', Array.isArray(data.setting_log) ? data.setting_log : null, state?.shownAt);
