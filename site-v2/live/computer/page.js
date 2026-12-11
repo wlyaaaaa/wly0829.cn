@@ -250,7 +250,7 @@
   let computer = null, charts = null, at = null, lastState = null, stateDone = false, netViewer = 'public', hardware = null;
   let addressKind = 'public';
   let mainComputer = null, mainRevoked = false, savedComputerAt = null;
-  let span = '24h', chartsWatch, chartsLayoutReady = false;
+  let span = '24h', chartsWatch, chartsLayoutReady = false, chartRangeChanged = false;
   const rangeButtons = document.querySelectorAll('#weave-card [data-range]');
   const rangeTitles = document.querySelectorAll('#weave-title [data-weave-title]');
   const chartReadingHeights = { cpu: 573, memory: 311, network: 552, power: 311, machine: 522, long: 293 };
@@ -2166,7 +2166,9 @@
     }
     const previousWatch = chartsWatch;
     chartsWatch = null;
-    previousWatch?.stop();
+    chartRangeChanged = rangeChange;
+    if (rangeChange) previousWatch?.resetGroups(g => g.key !== 'long');
+    else previousWatch?.stop();
     const wanted = activeGroups(), names = new Set(wanted.map(g => g.group));
     for (const group of new Set([...chartGroups.keys(), ...chartDone, ...chartStates.keys()])) {
       if ((rangeChange && group !== '长期') || !names.has(group)) {
@@ -2190,7 +2192,8 @@
       return Math.max(V.chartWidth(card?.querySelector('.grp__main')) || heroWidth || 0, g.key === 'long' ? 0 : ribbonWidth || 0);
     };
     const noteHost = g => board.cards().find(card => card.dataset.key === g.key)?.querySelector('.card__body');
-    chartsWatch = window.watchComputerChartViewport(wanted, (g, read, startedAt) => {
+    chartsWatch = rangeChange ? previousWatch : null;
+    chartsWatch ||= window.watchComputerChartViewport(wanted, (g, read, startedAt) => {
       const pendingPhase = () => {
         if (chartDone.has(g.group)) return;
         board.groupPhase(g.key, { phase: 'idle', startedAt: chartStartedAt(g.group) });
@@ -2218,7 +2221,7 @@
         chartStates.delete(g.group);
         chartDone.add(g.group); chartGroups.set(g.group, d); chartReadAt.set(d, meta.visitorAt);
         if (meta.source === 'fallback' && readSavedCharts()) return;
-        queueChartPaint(true, rangeChange);
+        queueChartPaint(true, g.key !== 'long' && chartRangeChanged);
       }),
       });
       // 收起订阅时已经连上了：这块上次挂的“旧数”说明一起收走，不留到连上以后（M741）。
