@@ -305,7 +305,7 @@
     const groups = [];
     for (const e of events) {
       const text = U.fieldText(e.reason || e.outcome_text || e.repair_summary || '', viewer).trim();
-      const key = `${e.event || ''}|${e.outcome || ''}|${text}`, last = groups.at(-1);
+      const key = `${e.event || ''}|${finalOf(e) || ''}|${text}`, last = groups.at(-1);
       if (last && last.key === key) { last.rows.push(e); continue; }
       groups.push({ key, text, rows: [e] });
     }
@@ -322,14 +322,14 @@
   }
   // 经过里的一步（并成一组的几条事件）：什么时候、一句话、去哪一轮或哪场对话、是不是没修好
   function step(g) {
-    const a = g.rows[0], z = g.rows.at(-1), n = g.rows.length, out = outcomeOf(a);
-    const round = ROUND[out] ? out : a.to, label = SETTLED[out] ? settledLabel(out) : ROUND[round] || EVENT[a.event] || '记了一笔';
-    const failed = !SETTLED[out] && (round === 'not_fixed' || round === 'not_done');
+    const a = g.rows[0], z = g.rows.at(-1), n = g.rows.length, out = finalOf(a), result = settledLabel(out);
+    const round = ROUND[out] ? out : a.to, label = result || ROUND[round] || EVENT[a.event] || '记了一笔';
+    const failed = out === 'not_done' || !result && (round === 'not_fixed' || round === 'not_done');
     const gaps = g.rows.slice(1).map((r, i) => stamp(r.at) - stamp(g.rows[i].at));
     const even = n > 2 && gaps.every(x => Math.abs(x - gaps[0]) < 60000) ? gaps[0] : null;
     const every = even ? (even % 3600000 === 0 ? (even === 3600000 ? '每小时' : `每 ${even / 3600000} 小时`) : `每 ${Math.round(even / 60000)} 分钟`) : '';
     const head = esc(n > 1 ? span(a.at, z.at) : when(a.at));
-    const body = n > 1 ? `${every ? every + '一次，' : ''}${a.event === 'attempt' && !SETTLED[out] && !ROUND[out] ? `处理了 ${n} 轮` : `${label}，共 ${n} 次`}${g.text ? `，都是：${esc(g.text)}` : ''}` : `${label}${g.text ? `：${esc(g.text)}` : ''}`;
+    const body = n > 1 ? `${every ? every + '一次，' : ''}${a.event === 'attempt' && !result && !ROUND[out] ? `处理了 ${n} 轮` : `${label}，共 ${n} 次`}${g.text ? `，都是：${esc(g.text)}` : ''}` : `${label}${g.text ? `：${esc(g.text)}` : ''}`;
     // 这一步是哪一轮、哪场对话做的：后台给了地址（source_href）就挂“那一轮 ›”“那场对话 ›”；没地址照后台给的原因写一句小字（M722“点不进对话”）
     // 对话被藏的那一步：访客版后台给了那一轮的地址照给，原因（如“这一轮的对话仅本人可见。”）照字写在后面；本人版挂“访客看不到”
     const src = [...g.rows].reverse().map(r => {
