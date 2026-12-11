@@ -3,7 +3,9 @@
   const V = window.LiveViz, C = window.LiveChart, U = window.LiveUI, S = window.LiveStat;
   const host = document.getElementById('board');
   const sync = C.sync(), board = V.board(host, { key: 'smooth', sync, quiet: true });
-  let boardPending = location.hash === '#board' && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward';
+  const initialHash = location.hash;
+  const linkedAt = Number(/^#stutter-at=(\d{13})$/.exec(initialHash)?.[1]) / 1000;
+  let boardPending = (initialHash === '#board' || Number.isFinite(linkedAt)) && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward';
   for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
     addEventListener(event, () => { boardPending = false; }, { passive: true });
   }
@@ -184,7 +186,7 @@
     function mark() {
       plot.querySelectorAll('[data-event]').forEach(marker => { marker.style.opacity = picked == null || marker.dataset.event === picked ? '1' : '.45'; });
       const hit = list.find(e => e.key === picked);
-      sync.mark(hit?.start ?? null, hit ? eventTitle(hit) : '');
+      sync.mark(hit?.start ?? (finite(linkedAt) ? linkedAt : null), hit ? eventTitle(hit) : '');
     }
     const batch = 5;
     let limit = 2 * batch;
@@ -654,6 +656,24 @@
   function renderFpsContext(el) {
     if (el) U.html(el, keepTerms(U.nowrap(fpsContext())), false);
   }
+  function linkedReading() {
+    if (!finite(linkedAt) || !data) return '';
+    const within = (start, end) => seconds(start) <= linkedAt && linkedAt < seconds(end);
+    const covers = spans => Array.isArray(spans) && spans.some(([start, end]) => within(start, end));
+    const fps = data.fps, state = block('fps'), observed = fps?.sources_window;
+    const from = seconds(fps?.from ?? data.window?.from), to = seconds(fps?.to ?? data.window?.to);
+    const covered = from <= linkedAt && linkedAt <= to;
+    const sourceGap = within(observed?.from, observed?.to) && Array.isArray(fps.sources) && !fps.sources.some(s => within(s.start, s.end));
+    const minute = Math.floor(linkedAt / FRAME_MINUTE_SECONDS) * FRAME_MINUTE_SECONDS;
+    const value = covered && !sourceGap && fps?.series?.find(s => s.id === 'current')?.points?.find(([at]) => at === minute)?.[1];
+    const time = `${cutoff(linkedAt)}:${String(Math.floor(linkedAt % FRAME_MINUTE_SECONDS)).padStart(2, '0')}`;
+    const reading = covers(framePack.sleep_spans) ? '睡眠' : covers(framePack.off_spans) ? '关机' :
+      finite(value) ? `这一分钟 ${C.value(value, 'FPS')}` : !covered && finite(from) && finite(to) ? '这份帧率数据不覆盖这个时刻' :
+      sourceGap || value === null && state?.state === 'ok' ? '这时没有帧率记录' :
+      U.offline?.() ? U.offlineCardText() : !state || ['warming', 'computing'].includes(state.state) ? `帧率${U.waitWord}` :
+        U.waitMissing(state.nextAt, state.gap || state.reason || '这分钟的帧率没读到', Boolean(state.read_error || state.error));
+    return join(`卡顿时刻 ${time}`, reading);
+  }
   function groups() {
     const grafana = data?.grafana?.href;
     const use = key => ({ sourceNotes: false, grafana, wait: data ? false : undefined,
@@ -665,7 +685,7 @@
     const exactFrame = sourceAt >= latest && sourceAt < latest + FRAME_MINUTE_SECONDS;
     const lastTime = cutoff(exactFrame ? sourceAt : latest);
     const fpsCutoff = readingLine('fps', framePack.series.length > 0);
-    const fpsLine = join(fpsCutoff, lastTime && !fpsCutoff.endsWith(` ${lastTime}`) && `${exactFrame ? '最后一帧于' : '帧率读到'} ${lastTime}`);
+    const fpsLine = join(linkedReading(), fpsCutoff, lastTime && !fpsCutoff.endsWith(` ${lastTime}`) && `${exactFrame ? '最后一帧于' : '帧率读到'} ${lastTime}`);
     const first = data?.apps?.[0], front = first && U.sp(program(first.display_label ?? first.app));
     const peak = Math.max(...frameSeries.map(s => C.sum(s)?.max ?? 0));
     const options = chips.filter(c => !data || c.lines.some(l => framePack.series.some(s => s.id === l.id && measured(s))))
@@ -726,9 +746,9 @@
       board.set(groups());
       // 首批读数会改变明细上方的高度，画完后再对齐链接落点。
       if (d && boardPending) requestAnimationFrame(() => {
-        if (!boardPending || location.hash !== '#board') return;
+        if (!boardPending || location.hash !== initialHash) return;
         boardPending = false;
-        host.scrollIntoView({ block: 'start', behavior: 'instant' });
+        (finite(linkedAt) ? host.querySelector('[data-key="fps"]') : host)?.scrollIntoView({ block: 'start', behavior: 'instant' });
       });
     } });
   window.Live.watch('computer/hardware', null, { data(d, meta) {
