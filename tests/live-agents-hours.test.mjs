@@ -40,6 +40,6 @@ test('默认全部且保留已证 0 与部分已知分项；今天/昨天图2、
   const old = sample(); delete old.work_stats.today.activity.periods.today.hourly; delete old.work_stats.today.activity.periods.yesterday;
   assert.match(load('?hours=today').html(old, 'public'), /逐小时明细这一轮后台还没送来/); assert.match(load('?hours=yesterday').html(old, 'public'), /昨天的工时这一轮后台还没送来/);
   const p0 = sample(); p0.work_stats.today.activity.periods.today.hourly.hosts.codex[0] = slot(0, 0, 0, null); p0.work_stats.today.activity.periods.today.hourly.hosts.codex[1] = null;
-  const cx = load('?hours=today').html(p0, 'public', { only: 'codex' });
-  assert.match(cx, /is-zero" data-h24="0"[\s\S]*is-missing has-gap" data-h24="1"/); assert.match(cx, /今天 Codex 实干 · 部分覆盖/);
+  const cx = load('?hours=today').html(p0, 'public', { only: 'codex' }); assert.match(cx, /is-zero" data-h24="0"[\s\S]*is-missing has-gap" data-h24="1"/);
+  assert.match(cx, /今天 Codex 实干 · 部分覆盖/); assert.match(td, /待补全[\s\S]*尚无完整整点覆盖/); assert.doesNotMatch(td, /已核整点均有活动/);
 });
