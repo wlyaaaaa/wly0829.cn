@@ -25,7 +25,7 @@
   let trafficOpen = false, trafficPhase, trafficRead, phoneRead, trafficStarted = false;
   const trafficMetric = () => trafficProject?.viewer === viewer && trafficProject.data?.sections?.flatMap(s => s.metrics || [])
     .find(m => m.id === 'traffic_days30' && m.expandable && (m.visibility !== 'owner' || viewer === 'owner'));
-  const ranges = {}, shownRanges = {}, watches = {}, generations = {}, chartStates = {};
+  const ranges = {}, shownRanges = {}, watches = {}, generations = {}, chartStates = {}, chartStarts = {};
   const packs = new Map(), chartDone = new Set(), sync = C.sync(), metric = id => phone?.metrics?.find(m => m.id === id);
   const isPartial = (o, key) => o?.lower_bound === true || o?.at_least === true || o?.q === 'partial' && (o.partial == null || o.partial.includes(key));
   const pcOffline = () => !!linkOff || !!U.offline?.(), unread = (waiting = false) => pcOffline() ? '' : !done || waiting ? U.waitWord : pendingRead(), missing = '这块没存下来，连上后补上。';
@@ -1237,7 +1237,8 @@
       const blockText = networkHead ? '' : sameReading ? key === 'usage' ? unique(b?.reason) : '' : unique(headerNote(sourceBlock !== raw && b?.reason ? b.reason : b?.text));
       const gaps = networkHead ? [] : [scope, ...partial.map(o => headerNote(o.gap))].filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
       return { ...g, key, name, pic: groupPics[key], palette: palettes[i], missingNames, reason: compact && typeof reason === 'string' && reason && !marked(reason) ? [...new Set([lineText, humanText(reason)].filter(Boolean))].join(' · ') : reason,
-        line: lineText, wait: !done || b?.wait || !chartDone.has(key),
+        // 还没滑近的图没有发起读取，不能让直达链接等着它回包。
+        readStartedAt: chartStarts[key] ?? null, line: lineText, wait: !done || b?.wait || !chartDone.has(key),
         empty: partial.length ? false : b?.empty, blocks: [...(blockText ? [{ key: names[key], ...b, text: blockText }] : []), ...gaps.map(text => ({ key: names[key], state: 'partial', text }))], figures: figs, build: buildChapter };
     }));
     for (const card of board.cards()) {
@@ -1344,14 +1345,13 @@
   let lit = false;
   function lightUp() { if (!lit) { lit = true; Light.lightUp([hero, ...board.cards()]); } }
   refresh();
-  // 收到组位置编号后先展开，等布局稳定再滚动由实况共用脚本处理。
+  // 直达的组跟首屏一起读，滚动和手动让开仍交给共用脚本。
   const groupHash = () => {
     const key = location.hash.slice(5);
     if (!location.hash.startsWith('#grp-') || !Object.hasOwn(names, key)) return;
     board.open(key, true);
+    watchBlock(key);
   };
-  groupHash();
-  window.addEventListener('hashchange', groupHash);
   // 手机读数（phone）先订，当本页主数据：连不上时页顶写的“下面是几点的数据”、确认关机后重开这页留不留着上次那份，都说手机这一份；
   function watchTraffic() { if (trafficStarted) return; trafficStarted = true; window.Live.watch('projects/phone-collector', null, { data(d, meta) {
     trafficProject = { data: d, viewer: meta.viewer?.kind, visitorAt: meta.visitorAt };
@@ -1390,6 +1390,8 @@
     for (const key of keys) {
     const current = generations[key] = (generations[key] || 0) + 1, span = ranges[key] || '24h';
     watches[key]?.stop();
+    chartStarts[key] = Date.now();
+    if (!packs.has(key)) board.groupPhase(key, { phase: 'idle', startedAt: chartStarts[key] });
     const width = () => {
       const card = $(`grp-${key}`), chapter = card?.querySelector('.grp__chapter'), plot = V.chartWidth(chapter);
       if (plot || !chapter) return plot;
@@ -1430,6 +1432,8 @@
     if (!watches[key]) watchCharts([key]);
     if (key === 'network') watchTraffic();
   }
+  groupHash();
+  window.addEventListener('hashchange', groupHash);
   for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key), key !== 'usage');
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();
