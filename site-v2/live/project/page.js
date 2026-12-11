@@ -31,6 +31,7 @@
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
   const artifactResource = `projects/${encodeURIComponent(id)}/artifacts`;
+  const opensWithArtifacts = id === 'localocr' || id === 'chineseasr';
   const readingProjects = new Set(['chineseasr', 'localocr', 'proxyclean', 'sunshine-remote-streaming']);
   const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
     : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
@@ -1951,9 +1952,22 @@
     return;
   }
 
+  const confirmedOpeningRead = meta => meta?.viewer?.kind === projectViewer &&
+    [200, 304].includes(meta.status) && meta.source !== 'fallback' && !meta.readFailed && !meta.withdrawn;
+  let revealWithArtifacts;
+  function revealCompleteArtifacts() {
+    if (!revealWithArtifacts || !confirmedOpeningRead(artsState?.meta) || artsState.data !== arts) return;
+    if (arts?.items?.length && arts.items.length === arts.total && !arts.next && !arts.hidden &&
+        !arts.read_error && !isStale(arts) && (!arts.q || arts.q === 'ok')) revealWithArtifacts();
+  }
   const artifactCallbacks = {
     data: acceptArtifactSample,
-    link(state) { artsState = state; if (first) return; if (!arts) renderBoard(false); showArtifactCutoff(blocks.get('artifacts')); },
+    link(state) {
+      artsState = state;
+      if (first) return revealCompleteArtifacts();
+      if (!arts) renderBoard(false);
+      showArtifactCutoff(blocks.get('artifacts'));
+    },
   };
   let artsWatch = null, openingArtifacts, projectLink, documents;
   let opening = [], openingReadings, revealTimer;
@@ -2025,6 +2039,7 @@
           if (!first || proj !== raw) return;
           clearTimeout(loading);
           clearTimeout(revealTimer);
+          revealWithArtifacts = null;
           first = false;
           opening = [];
           const readings = openingReadings;
@@ -2035,6 +2050,10 @@
         clearTimeout(revealTimer);
         revealTimer = setTimeout(reveal, 2500);
         Promise.allSettled(reads).then(reveal);
+        // 整份清单和项目主包都确认后即可揭页，历史和活跃读数仍由原回调补上。
+        revealWithArtifacts = opensWithArtifacts && raw?.id === id && raw.artifacts && !raw.artifacts.hidden &&
+          confirmedOpeningRead(meta) && !isStale(raw) && !raw.read_error ? reveal : null;
+        revealCompleteArtifacts();
       }
       function draw(animate, readings) {
         const render = () => {
@@ -2072,7 +2091,7 @@
     },
   }));
 
-  if (id === 'localocr' || id === 'chineseasr') {
+  if (opensWithArtifacts) {
     // 和项目主包同时取数。主包确认项目和受众后，才接收清单和读数状态。
     let show;
     const ready = new Promise(resolve => { show = resolve; });
