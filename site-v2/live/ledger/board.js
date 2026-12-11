@@ -19,7 +19,7 @@
   const params = new URLSearchParams(location.search), project = params.get('project');
   const SETTLED = { fixed: '修好', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你' };
   const HISTORY_OUTCOMES = { ...SETTLED, handed_off: '交给别的线', not_worth: '不值得修' };
-  const TONE = { fixed: 'ok', recovered: 'blue', wont_fix: 'soft', to_owner: 'owner', handed_off: 'handoff', not_worth: 'not-worth' };
+  const TONE = { fixed: 'ok', recovered: 'blue', wont_fix: 'soft', to_owner: 'owner', handed_off: 'handoff', not_worth: 'not-worth', not_done: 'bad' };
   const EVENT = { Add: '登记', Reopen: '又出现', Review: '看了一次', attempt: '处理了一轮', Close: '了结', Claim: '接手', ReleaseClaim: '放手，等人接', Handoff: '交接', Defer: '改期', Snooze: '改期', Check: '看了一次' };
   const ROUND = { not_fixed: '这一轮没修好', not_done: '没办成', deferred: '先放一放', superseded: '并进了别的一件' };
   const DAY = 86400000;
@@ -50,7 +50,12 @@
   const owed = d => list(d.items).filter(it => it.state);
   const decided = d => list(d.items).filter(it => !it.state && it.outcome === 'wont_fix');
   const outcomeOf = row => row.resolution === 'recovered' || row.outcome === 'recovered' ? 'recovered' : row.resolution || row.outcome;
-  const settledLabel = key => key === 'to_owner' ? `转给${you()}` : HISTORY_OUTCOMES[key];
+  const settledLabel = key => key === 'to_owner' ? `转给${you()}` : key === 'not_done' ? ROUND.not_done : HISTORY_OUTCOMES[key];
+  function finalOf(row) {
+    const out = outcomeOf(row);
+    if (out === 'not_fixed' && (row.outcome === 'not_done' || row.event === 'Close' && ['ended', 'superseded'].includes(row.to))) return 'not_done';
+    return out;
+  }
   const waitText = v => { const t = U.fieldText(v, viewer).trim(); return t && !t.startsWith('等') ? `等：${F(v, '等的原因')}` : F(v, '等的原因'); };
   // check_count 是已经看过的次数；复看次数不代表修理轮数或处理结局
   const positive = n => Number.isInteger(n) && n > 0;
@@ -59,7 +64,7 @@
   const active = it => !it.settled && (it.running?.href || it.running?.round_id);
   const claimed = it => !active(it) && it.state === 'working' && /^AI\s*已接手。?$/.test(U.fieldText(it.fixer?.text ?? '', viewer).trim());
   const seenChecks = it => known(it.check_count) ? [`看过 ${int(it.check_count)} 次`, maxChecks(it)].filter(Boolean).join('，') : '';
-  const checkText = it => !known(it.check_count) ? '' : full(it) ? seenChecks(it)
+  const checkText = it => !known(it.check_count) ? '' : full(it) || !stamp(nextOf(it)) ? seenChecks(it)
     : [`下次是第 ${int(it.check_count + 1)} 次看`, maxChecks(it)].filter(Boolean).join('，');
   const span = (a, b) => a === b || !b ? when(a) : T.dayKey(a) === T.dayKey(b) ? `${when(a)}–${T.clock(b)}` : `${when(a)} – ${when(b)}`;
 
@@ -110,7 +115,9 @@
   // —— 筛选按钮：全部｜约好再查的｜修理暂缓的。点了下面“欠着”“放着”两块只列这一种，只在页面里筛、不调后台；网址 ?kind=promised|repair 进来先选好 ——
   // 自动修理记下、暂时放着的是“修理暂缓的”，其余是 AI 答应了再查的（和自动任务页“AI 约好的事 N 件在等”同一种分法）
   const KINDS = [['', '全部'], ['promised', '约好再查的'], ['repair', '修理暂缓的']];
-  const kindOf = it => [it.registered_by, it.registered_by_text].some(v => U.fieldText(v ?? '', viewer).trim() === '自动修理') ? 'repair' : 'promised';
+  // 旧筛选清单只带事项编号。账本合入的自动修理保留 auto- 号，约好的事沿用 pending- 号。
+  const kindOf = it => [it.registered_by, it.registered_by_text].some(v => U.fieldText(v ?? '', viewer).trim() === '自动修理')
+    || !it.registered_by && !it.registered_by_text && /^auto-/.test(it.id) ? 'repair' : 'promised';
   function kinds(d) {
     const all = owed(d), n = k => k ? all.filter(it => kindOf(it) === k).length : all.length;
     return `<nav class="lg-kinds" id="kinds" aria-label="只看一种">${KINDS.map(([k, label]) =>
@@ -152,7 +159,7 @@
   }
   // 第二行：谁记的 · 为什么放着／在等什么（后台原句）· 下次几点看（到点没看的写后台那句“约好几点再看，到点还没了结”）· 第几次、最多几次
   function itemMeta(it, group, now) {
-    const nx = stamp(nextOf(it)), over = it.overdue || (nx && nx < now);
+    const nx = stamp(nextOf(it)), over = it.overdue || (nx && nx <= now);
     const nth = known(it.check_count) ? `第 ${int(it.check_count + 1)} 次，${maxChecks(it)}` : '';
     const late = group === 'owed' && it.overdue && it.fixer?.text, wait = it.wait?.text || it.when;
     const why = showProgress(it) ? pendingText(it) : group === 'parked' && it.park?.text ? `为什么放着：${F(it.park.text, '为什么放着')}${vtag(it.park, 'text', '为什么放着这句')}`
@@ -195,7 +202,7 @@
     const axis = `<div class="lg-axis">${ticks.map((t, i) => i % step ? '' : `<span style="left:${x(t)}%">${esc(day(new Date(t).toISOString()))}</span>`).join('')}</div>`;
     const laneW = page?.root?.querySelector('.lg-lane')?.clientWidth || 640;
     const row = (it, group) => {
-      const acc = stamp(it.accepted), nx = stamp(nextOf(it)), over = it.overdue || (nx && nx < now);
+      const acc = stamp(it.accepted), nx = stamp(nextOf(it)), over = it.overdue || (nx && nx <= now);
       const checks = list(it.checks).filter(c => stamp(c.at));
       const pts = spread([acc && { k: 'start', x: x(acc) }, ...checks.map(c => ({ k: 'check', x: x(stamp(c.at)), c })), nx && { k: 'next', x: x(nx) }].filter(Boolean), laneW);
       const px = k => pts.find(p => p.k === k)?.x;
@@ -231,8 +238,8 @@
     const open = new Set(owed(d).map(it => it.issue || it.id)), seen = new Set(), rows = [];
     const kept = decided(d).map(it => ({ ...it, at: it.at || it.outcome_at || it.accepted }));
     for (const row of [...list(d.history), ...older, ...kept]) {
-      const key = row.issue || row.id, out = outcomeOf(row);
-      if (!HISTORY_OUTCOMES[out] || open.has(key) || seen.has(key)) continue;
+      const key = row.issue || row.id, out = finalOf(row);
+      if (row.state || !settledLabel(out) || open.has(key) || seen.has(key)) continue;
       seen.add(key); rows.push({ ...row, settled: out });
     }
     return rows.sort((a, b) => (stamp(b.at) || 0) - (stamp(a.at) || 0));
@@ -365,14 +372,14 @@
       : up.state?.offlineMissing ? offlineText(up) : again(up))}</p></section>`;
     const groups = merge(eventsOf(d, it, up)), progress = progressOf(it, groups);
     const lines = groups.map(g => { const { head, body, go, failed } = step(g); return `<li${failed ? ' data-tone="bad"' : ''}><b>${head}</b>${body}${go}</li>`; }).join('');
-    if (!(fresh || it).state && HISTORY_OUTCOMES[outcomeOf(it)]) it.settled = outcomeOf(it);
+    if (!(fresh || it).state && settledLabel(finalOf(it))) it.settled = finalOf(it);
     const pending = !it.settled && showProgress(it) ? pendingText(it) : '';
     const next = nextOf(it), note = readNote(up, lines), related = relatedOf(it), chips = chipsOf(d, it);
     return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2>${link('/live/issue/?id=' + encodeURIComponent(it.id), '完整经过 ›')}</div>
       <p class="lg-detail__t">${F(titleOf(it), '事项标题')}${vtag(it, ['$', 'title', 'plain_title'], '这件事的说法')}</p><p class="lg-chips">${chips.map(c => `<span class="tp-pill">${c}</span>`).join('')}</p>
       ${progress ? `<p class="tp-small">${F(progress, '进展')}</p>` : ''}
       <ol class="lg-steps">${lines || (it.accepted || it.first_at ? `<li><b>${esc(when(it.accepted || it.first_at))}</b>${it.repeat ? '第一次出现' : 'AI 接手'}</li>${it.repeat && it.last_at ? `<li><b>${esc(when(it.last_at))}</b>最近一次又出现</li>` : ''}` : '')}${!lines && it.settled ? `<li><b>${it.at && stamp(it.at) !== stamp(it.accepted) ? esc(when(it.at)) : '哪天定的没记下'}</b>${settledLabel(it.settled)}</li>` : ''}${pending ? `<li class="is-next"><b>现在</b>${pending}</li>` : ''}
-        ${it.settled || !stamp(next) ? '' : full(it) ? `<li class="is-next"><b>${esc(when(next))}</b>${it.overdue || stamp(next) < Date.now() || kindOf(it) !== 'repair' ? '原定核对时间' : '下次核对'}</li>`
+        ${it.settled || !stamp(next) ? '' : full(it) ? `<li class="is-next"><b>${esc(when(next))}</b>${it.overdue || stamp(next) <= Date.now() || kindOf(it) !== 'repair' ? '原定核对时间' : '下次核对'}</li>`
         : `<li class="is-next"><b>${esc(when(next))}</b>下次看${known(it.check_count) ? `，第 ${int(it.check_count + 1)} 次` : ''}</li>`}</ol>
       ${note ? `<p class="tp-small lg-gap">${note}</p>` : ''}${related ? `<p class="tp-small lg-rel">${related}</p>` : ''}</section>`;
   }
@@ -728,12 +735,12 @@
     const rows = [...list(d.items), ...viewMore], next = viewMore.length ? viewNext : d.next;
     const total = known(d.total) ? d.total : rows.length, since = d.started_at || d.new_ledger?.started_at;
     const row = it => {
-      const out = outcomeOf(it), done = !it.state && Boolean(HISTORY_OUTCOMES[out]), nx = nextOf(it);
-      const over = !done && (it.overdue || (stamp(nx) && stamp(nx) < Date.now()));
+      const out = finalOf(it), done = !it.state && Boolean(settledLabel(out)), nx = nextOf(it);
+      const over = !done && (it.overdue || (stamp(nx) && stamp(nx) <= Date.now()));
       const tag = done ? `<span class="tp-tag" data-tone="${TONE[out]}">${settledLabel(out)}</span>` : over && !active(it) ? '<span class="tp-tag" data-tone="bad">过期</span>'
         : active(it) ? '<span class="tp-tag lg-running">正在办</span>' : '<span class="tp-tag" data-tone="soft">在跟</span>';
       const meta = done ? (it.at ? `了结 ${esc(when(it.at))}` : '') : stamp(nx) ? `${over ? '原定' : nextLabel(it)} ${esc(when(nx))}` : '';
-      const sub = [it.accepted && `${esc(when(it.accepted))} 记下`, !done && checkText(it), !done && showProgress(it) && (it.wait || it.park || claimed(it)) && pendingText(it)].filter(Boolean).join(' · ');
+      const sub = [it.accepted && `${esc(when(it.accepted))} 记下`, !done && checkText(it), !done && (it.wait?.text || it.wait?.kind === 'wait_claim' || it.park?.text || claimed(it)) && pendingText(it)].filter(Boolean).join(' · ');
       return `<li>${tag}<span>${link(it.href || (it.id ? `/live/issue/?id=${encodeURIComponent(it.id)}` : ''), F(titleOf(it), '事项标题'))}${vtag(it, ['$', 'title', 'plain_title'], '这件事的说法')}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
     };
     return `<section class="tp-panel lg-done lg-view" id="view"><div class="tp-panel__head"><h2>${VIEW[view]} ${int(total)} 件${view === 'due' ? '<small>过期的排最前</small>' : ''}</h2>
