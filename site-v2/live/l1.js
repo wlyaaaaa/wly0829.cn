@@ -2452,17 +2452,21 @@
   }
   function earlyState(id) {
     const read = early.get(id);
-    if (id === 'needs' && (needsHidden(home?.needs) || needsRestricted(read) ||
-        !home && (lastState?.meta?.withdrawn || lastState?.meta?.publicationRevoked))) return null;
+    if (id === 'needs' && (homeNeedsBlocked() || needsRestricted(read))) return null;
     return read && !read.offline && !read.publicPaused && !read.meta?.withdrawn &&
       viewerKind(read) === viewer && hasCardData(id, read.data) ? read : null;
   }
   function needsHidden(data) { return data?.withdrawn || U.visitorWholeHidden(data); }
   const needsRestricted = read => read?.meta?.withdrawn || read?.meta?.publicationRevoked ||
     [403, 410].includes(read?.meta?.status) || needsHidden(read?.data);
+  const homeNeedsBlocked = () => needsHidden(home?.needs) ||
+    !home && (lastState?.publicPaused || needsRestricted({ meta: lastState?.meta }));
+  let validEarlyNeeds;
   function paintEarly(id, read = earlyState(id)) {
     if (!read) return false;
-    const card = cards[id], data = read.data;
+    const card = cards[id];
+    const data = id === 'needs' && validEarlyNeeds?.viewer === viewer && read.meta.source !== 'fallback' &&
+      Date.parse(blockAt(read.data)) < Date.parse(blockAt(validEarlyNeeds.data)) ? validEarlyNeeds.data : read.data;
     for (const el of Object.values(parts[id])) el.hidden = false;
     if (id === 'computer') renderComputer(data, undefined, undefined, read.meta.visitorAt || null);
     if (id === 'ledger') paintBatchCards({ ledger: data, at: read.shownAt }, [id]);
@@ -2579,9 +2583,15 @@
     earlyReads.clear(); early.clear();
     notice?.watch?.stop();
     notice = null;
-    let validEarlyNeeds = null;
-    const homeNeedsBlocked = () => needsHidden(home?.needs) ||
-      !home && (lastState?.publicPaused || needsRestricted({ meta: lastState?.meta }));
+    validEarlyNeeds = null;
+    // 连接变化或读失败会重发原对象；撤回后只接受新取回的正文。
+    const discardedNeeds = new WeakSet();
+    const discardNeeds = () => {
+      const data = early.get('needs')?.data;
+      if (data) discardedNeeds.add(data);
+      early.delete('needs');
+      validEarlyNeeds = null;
+    };
     const freshEarlyNeeds = read => read && !read.offline && !read.publicPaused && !needsRestricted(read) &&
       read.meta?.source !== 'fallback' && [200, 304].includes(read.meta?.status) && !read.readFailed && !read.meta?.readFailed &&
       hasCardData('needs', read.data) && !oldReading(read.data) && !read.data.refresh_error &&
@@ -2590,7 +2600,7 @@
     async data(d, meta) {
       const kind = viewerKind(meta);
       if (!d) {
-        if (needsRestricted({ meta })) { early.delete('needs'); validEarlyNeeds = null; }
+        if (needsRestricted({ meta })) discardNeeds();
         setViewer(meta);
         home = null;
         resetProjectChanges();
@@ -2640,10 +2650,10 @@
       }
       const waiting = d.needs.waiting || [], ages = new Map(waiting.map(it => [it.id, it.age_days]));
       d.needs.items = d.needs.items.length ? d.needs.items.map(it => ages.has(it.id) ? { ...it, age_days: ages.get(it.id) ?? it.age_days } : it) : waiting;
-      if (needsHidden(d.needs)) { early.delete('needs'); validEarlyNeeds = null; }
+      const earlyRead = early.get('needs');
+      if (needsHidden(d.needs) || earlyRead && viewerKind(earlyRead) !== kind) discardNeeds();
       // 首页头一份整包到得晚时，早到的事项行和件数仍用自己这一轮已验的有效读数，不因中途临时失败退回。
       const firstNeeds = !home || homeProject === project && !hasCardData('needs', home.needs);
-      const earlyRead = early.get('needs');
       const earlyNeeds = firstNeeds && kind === viewer && meta.source !== 'fallback' && !meta.withdrawn && !meta.publicationRevoked &&
         !needsHidden(d.needs) && hasCardData('needs', d.needs) && !homeNeedsBlocked() &&
         !needsRestricted(earlyRead) && !earlyRead?.publicPaused && validEarlyNeeds?.viewer === kind && validEarlyNeeds;
@@ -2736,8 +2746,8 @@
       const shutdownChanged = !!lastState?.hostOff !== !!state.hostOff;
       const restoredSection = lastState?.meta?.sectionUnavailable && lastState.meta.rev === state.meta?.rev;
       const warmingChanged = homeWaiting(lastState) !== homeWaiting(state);
+      if (state.publicPaused || needsRestricted({ meta: state.meta }) && !needsRestricted({ meta: lastState?.meta })) discardNeeds();
       lastState = state;
-      if (needsRestricted({ meta: state.meta }) || state.publicPaused) validEarlyNeeds = null;
       if (!home) setViewer(state);
       document.body.classList.toggle('live-empty-home', compact);
       document.body.classList.toggle('live-home-summary', !!state.conn?.homeSummary);
@@ -2837,11 +2847,13 @@
     for (const [id, resource, query] of [['computer', 'computer', null], ['needs', 'items', { project }],
       ['ledger', 'ledger', { project }], ['header', 'home', { project, view: 'header' }]]) {
       earlyReads.set(id, window.Live.watch(resource, query, { link(read) {
+        if (id === 'needs' && discardedNeeds.has(read.data)) return;
         early.set(id, read);
         if (id === 'needs') {
           const readViewer = viewerKind(read);
           if (needsRestricted(read) || read.publicPaused || validEarlyNeeds && validEarlyNeeds.viewer !== readViewer) validEarlyNeeds = null;
-          if (!homeNeedsBlocked() && freshEarlyNeeds(read) &&
+          // 先记本轮新读数；能否首画、补画或交给整包，都按首页当时的公开状态。
+          if (freshEarlyNeeds(read) &&
               (!validEarlyNeeds || Date.parse(blockAt(read.data)) >= Date.parse(blockAt(validEarlyNeeds.data)))) {
             validEarlyNeeds = { viewer: readViewer, data: read.data };
           }
