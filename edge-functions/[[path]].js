@@ -84,7 +84,8 @@ function visitorRoute(url, pinned) {
   }
   // 与 live_visitor_content.py 的 fixed_resource 保持一致。指定代号的续页仍按原目录校验。
   if (!pinned) {
-    if (['computer/hardware', 'computer/usage', 'computer/displays/recovery', 'backups/recovery-kit/verification'].includes(resource) ||
+    if (['computer/hardware', 'computer/usage', 'computer/responsiveness',
+         'computer/displays/recovery', 'backups/recovery-kit/verification'].includes(resource) ||
         /^projects\/[a-zA-Z][a-zA-Z0-9_.-]{0,79}\/artifacts$/.test(resource)) return null;
     if (query.has('project') && (resource !== 'projects/changes' ||
         !['phone-collector', 'personal-finance'].includes(query.get('project')))) return null;
