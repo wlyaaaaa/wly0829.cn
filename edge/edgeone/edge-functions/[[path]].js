@@ -154,6 +154,8 @@ async function visitorReadout(request, url, headers, instant, debug) {
   const route = visitorRoute(url);
   if (!route) return null;
   const pinned = request.headers.get(VISITOR_GENERATION);
+  // 即时硬件不进普通访客目录。指定了成品代号时仍按原流程校验。
+  if (route === 'computer/hardware' && !pinned) return null;
   if (pinned && !/^[a-f0-9]{32}$/.test(pinned)) return null;
   const expired = () => {
     if (!pinned) return null;
