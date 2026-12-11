@@ -53,8 +53,10 @@ def live_packets(path):
         return seq, json.loads(roster or "{}"), {key: json.loads(value) for key, value in rows}
 
 
-def inventory(common, settings):
+def inventory(common, settings, commits=()):
     published = optional(common / "wly-oss/published.json") or {}
+    if commits and published.get("commit") not in commits:
+        raise ValueError("未取得本批对应的现役发布回执，不能用别版复比")
     manifest = published.get("manifest", {})
     files = manifest.get("files") if published.get("readback") and published.get("deployment") else None
     seq, public, owner = optional(RUNTIME / settings["live_snapshot"]["relative_path"], live_packets) or (None, {}, {})
@@ -243,9 +245,15 @@ def freshness(owner, settings):
                        for identity, row in nightly.get("live_refresh", {}).items() if row.get("status") == "failed"]
 
 
-def run(path, root, common, start, inputs=None):
+def fully_read_back(path):
+    batch = optional(path.with_name("update-batch.json")) or {}
+    selected = {key for key, row in batch.get("pages", {}).items() if not row.get("deferred")}
+    return batch.get("finished_at") and selected and batch.get("public_readback", {}).keys() == selected
+
+
+def run(path, root, common, start, inputs=None, *, commits=()):
     settings = read_json(PC / "registries/dashboard_sources.json")
-    proof, seen, owner = inventory(common, settings)
+    proof, seen, owner = inventory(common, settings, commits)
     if path.exists():
         state = read_json(path)
         if state.get("repository") != str(root):
@@ -254,7 +262,8 @@ def run(path, root, common, start, inputs=None):
         raise ValueError(f"找不到本轮差项清单 {path}")
     else:
         previous = next((record for candidate in sorted(path.parent.parent.glob("update-*/" + NAME), reverse=True)
-                         if candidate != path and (record := optional(candidate)) and record.get("recheck")), {})
+                         if candidate < path and (record := optional(candidate))
+                         and (record.get("recheck") or record.get("opening") and fully_read_back(candidate))), {})
         scope = capture(*inputs, settings)
         for name, group in scope.items():
             old = previous.get("scope", {}).get(name, {})
@@ -264,6 +273,8 @@ def run(path, root, common, start, inputs=None):
                 group["retired"][bucket] = sorted(gone - set(group["expected"][bucket]) - set(group.get("excluded", [])))
         state = {"repository": str(root), "captured_at": datetime.now(timezone(timedelta(hours=8))).isoformat(), "scope": scope,
                  "previous_at": previous.get("captured_at"), "previous_scope": previous.get("scope", {})}
+        if previous and not previous.get("recheck"):
+            state["previous_opening_only"] = True
     result = {"proof": proof, "rows": compare(state["scope"], seen, state["previous_scope"]),
               "freshness": freshness(owner, settings)}
     if count := owner.get("tasks?scope=scheduled", {}).get("data", {}).get("purpose_unregistered_count"):
@@ -276,6 +287,8 @@ def run(path, root, common, start, inputs=None):
     print(f"\n## 源头与网页差项（{'开头' if start else '收尾'}）\n{path}\n"
           f"正式成品 {result['proof']['release_id']}｜实况完成包 {result['proof']['live_seq']}｜"
           f"上一轮来源指纹时刻 {state['previous_at'] or '暂无，本轮留下起点'}")
+    if state.get("previous_opening_only"):
+        print("上轮已完成选页回读，但缺发后复比。只借上轮盘点名单对照变化，仍要核实未结项。")
     for name, row in result["rows"].items():
         print(f"- {name} → {row['website']}｜网页缺 {len(row['missing'])}，源头已撤但网页仍有 {len(row['retired'])}，"
               f"来源版本变化 {len(row['changed'])}，请 AI 看 {len(row['review'])}")
