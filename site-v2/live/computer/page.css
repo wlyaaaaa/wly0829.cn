@@ -215,11 +215,12 @@
 .page--computer .stability-panel .grp__figs { display: none; }
 .page--computer .stability-panel .grp__title { grid-column: 2 / 4; }
 .page--computer #weave :is(.vz-weave__events, .vz-weave__over) { overflow: clip; }
-.page--computer #weave-card:has([data-range="24h"][aria-pressed="true"]) select.vz-weave__pill {
+.page--computer #weave-card:has([data-range="24h"][aria-pressed="true"]) select.vz-weave__pill[aria-label] {
+  padding-inline: 4px 16px;
   background-image: linear-gradient(to bottom left, currentColor 50%, transparent 50%),
                     linear-gradient(to bottom right, currentColor 50%, transparent 50%);
-  background-position: right 5px center, right 2px center;
-  background-size: 3px 4px;
+  background-position: right 9px center, right 5px center;
+  background-size: 4px 5px;
   background-repeat: no-repeat;
 }
 .page--computer #weave .vz-weave__when.is-low { bottom: 0; }
