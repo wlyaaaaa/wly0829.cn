@@ -37,6 +37,9 @@
     return { periods, todayGap: a.gap, earliest: Object.values(periods).map(p => p?.earliest_record_at).find(Boolean) || null, source: a.chat_source_at || null };
   }
 
+  const nil = (q, k) => !!q?.total?.by_activity && typeof q.total.by_activity === 'object' && !known(q.total.by_activity[k]?.actual_minutes);
+  const lackKinds = (m, p) => new Set(KINDS.map(([k]) => k).filter(k => nil(p, k) && nil(m.periods.all || p, k)));
+
   const segs = (s, color) => [...KINDS.map(([k, label], i) => ({ k, label, v: s.kinds[k] || 0, i })), { k: 'rest', label: '没分出类', v: s.rest, i: 3 }]
     .filter(x => x.v > 0).map(x => ({ ...x, color }));
   function axis(max) {
@@ -239,8 +242,7 @@
     if (!m) body = `<p class="tp-empty">${esc(last?.missing || '工时没记录。')}</p>`;
     else if (!p) body = `<p class="tp-empty">${esc(period === 'yesterday' ? '昨天的工时这一轮后台还没送来' : last?.gone?.(`${PERIODS.find(x => x[0] === period)[1]}的工时`) || U.waitMissing())}，先看“今天”或“全部”。</p>`;
     else {
-      const nil = (q, k) => !!q?.total?.by_activity && typeof q.total.by_activity === 'object' && !known(q.total.by_activity[k]?.actual_minutes);
-      const lack = new Set(KINDS.map(([k]) => k).filter(k => nil(p, k) && nil(m.periods.all || p, k)));
+      const lack = lackKinds(m, p);
       const cols = (host ? [host] : HOSTS).map(h => ({ h, s: scope(p.hosts?.[h.id]) }));
       const measured = cols.map(c => c.s).filter(s => s.total != null);
       if (!host) cols.push({ h: ALL, s: scope(p.total, measured.every(s => s.split) ? measured : []) });
@@ -281,6 +283,16 @@
   }
   window.AgentsHours = {
     html(d, viewer, opts = {}) { last = { d, viewer, only: opts.only || null, asof: opts.asof || null, missing: opts.missing || null, gone: opts.gone || null, offline: !!opts.offline }; return render(d, viewer, last.only); },
+    today(d, hostId) {
+      const m = model(d), p = m?.periods?.today;
+      if (!m || !p) return { state: 'missing' };
+      const lack = lackKinds(m, p), s = scope(p.hosts?.[hostId]), cov = p.hourly?.host_coverage?.[hostId], miss = lack.size > 0 || cov === 'missing';
+      return s.total == null ? { state: miss ? 'unread' : 'empty' } : { state: 'ok', text: hrs(s.display, s.total), least: miss };
+    },
+    setPeriod(next) {
+      const target = PERIODS.some(([id]) => id === next) ? next : DEFAULT_PERIOD;
+      if (target !== period) { period = target; grow = true; }
+    },
   };
   document.addEventListener('click', e => {
     const sec = document.getElementById('hours');
