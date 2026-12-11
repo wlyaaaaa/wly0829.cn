@@ -8,8 +8,12 @@
   const U = window.LiveUI, L = window.LiveLight, R = window.LiveRuns, { esc } = U, $ = id => document.getElementById(id);
   const p = new URLSearchParams(location.search), id = p.get('id');
   const hero = $('hero'), part = name => hero.querySelector(`[data-part="${name}"]`);
-  const SETTLED = { fixed: '修好了', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你' };
-  const STEP = { not_fixed: '没修好', deferred: '先放着', superseded: '并进了别的一件', not_done: '没办成' };
+  const SETTLED = { fixed: '修好了', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你', handed_off: '交给别的线', not_worth: '不值得修', not_done: '没办成' };
+  function outcomeOf(row) {
+    const out = row.outcome === 'recovered' ? 'recovered' : row.resolution || row.outcome;
+    return out === 'not_fixed' && (row.outcome === 'not_done' || row.event === 'Close' && ['ended', 'superseded'].includes(row.to)) ? 'not_done' : out;
+  }
+  const STEP = { not_fixed: '没修好', deferred: '先放着', superseded: '并进了别的一件' };
   const KIND = { repair: '修理', verify: '验收' };
   const HOST = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
   let viewer = 'public', item = null, history = [], misjudged = [], at = null, policy, repeat, repeatAsked = false, first = true;
@@ -72,7 +76,7 @@
 
   // 现在是哪一种：了结了（修好、已恢复、定了不修、转给你）、欠着（AI 在修的或到点还没了结的）、放着（等约好的日子或某个结果）
   function stateOf(d) {
-    const out = d.resolution === 'recovered' ? 'recovered' : d.outcome;
+    const out = outcomeOf(d);
     if (!d.state && SETTLED[out]) return { closed: true, out, label: out === 'to_owner' ? `转给${you()}` : SETTLED[out], level: out === 'fixed' || out === 'recovered' ? 'green' : 'gray' };
     const due = d.overdue === true || timed(d.next_at) && ms(d.next_at) <= Date.now();
     const late = !d.running && due;
@@ -124,7 +128,7 @@
       && (e.event === 'Add' || /^(开始|登记)/.test(e.label || '')));
     for (const e of history) if (e && timed(e.at)) {
       if (e === start) continue;
-      const out = e.resolution === 'recovered' ? 'recovered' : e.outcome, kind = SETTLED[out] ? (out === 'to_owner' ? `转给${you()}` : SETTLED[out]) : STEP[out] || '';
+      const out = outcomeOf(e), kind = SETTLED[out] ? (out === 'to_owner' ? `转给${you()}` : SETTLED[out]) : STEP[out] || '';
       // 同一时刻那一轮已经有一行：不另起一行，这一步的结果（先放着、修好了……）挂在那一轮“修理”“验收”后面
       const own = rows.find(r => r.round && [r.at, r.checkAt].some(hits(e.at)));
       if (own) {
@@ -352,6 +356,9 @@
     const reason = closeReason(closed?.kind);
     const cardText = closed ? `那张卡${stamp} 关了${reason ? `（${reason}${closed.kind === 'ai_closed' ? `，不用${you()}管了` : ''}）` : ''}`
       : `已放进等${you()}的事`;
+    const handoff = s.out === 'handed_off' && typeof d.evidence_ref === 'string' && d.evidence_ref.startsWith('/live/') && !d.evidence_ref.includes('\\') ? d.evidence_ref : '';
+    const detail = s.out === 'not_worth' || s.out === 'handed_off' ? [d.repair_summary, d.outcome_text, d.reason].find(v => T(v)) : null;
+    const result = handoff ? go(handoff, esc(s.label)) : esc(s.label);
     const rows = [
       fact('谁记的', whoHtml),
       fact('记下', timed(born) ? esc(when(born)) : ''),
@@ -359,7 +366,7 @@
       fact('重开次数', Number.isInteger(d.reopen_count) ? esc(d.reopen_count) : ''),
       fact('谁在修', fixer),
       fact('怎么算办完', T(d.done_when) ? F(d.done_when, '怎么算办完') : ''),
-      fact('结局', s.closed ? esc(s.label) + (site(d.owner_href) ? ` ${go(d.owner_href, esc(cardText))}` : '') : ''),
+      fact('结局', s.closed ? result + (detail ? ` · ${F(detail, '结局说明')}` : '') + (site(d.owner_href) ? ` ${go(d.owner_href, esc(cardText))}` : '') : ''),
       fact('属于', belong),
       fact('项目', project),
       fact('关联任务', T(d.task_name) ? F(d.task_name, '关联任务') : ''),
