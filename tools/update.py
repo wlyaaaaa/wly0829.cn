@@ -539,7 +539,15 @@ def main():
         write_json(batch, state)
         if (not code and not getattr(args, "dry_run", False) and state.get("finished_at")
                 and state.get("public_readback") and (not was_finished or args.action == "result")):
-            record_owner_update(state)
+            recorded = record_owner_update(state)
+            if recorded and not was_finished:
+                try:
+                    common = Path(git_at(ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+                    update_source_diffs.run(folder / update_source_diffs.NAME, ROOT, common, False,
+                                            commits=state["public_readback"].values())
+                except Exception as error:
+                    print(f"网站已发布回读，源头复比没完成。{error}", file=sys.stderr)
+                print("请按第 7 步逐项对实际发布页判断，抽查本人版和访客版，未结项记入下次先做。")
         if args.action in ("publish", "result"):
             report = result(state, folder)
             if args.action == "result" and args.report_generator:
