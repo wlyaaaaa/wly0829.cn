@@ -506,8 +506,9 @@
     const total = (st, lane) => data.days.reduce((n, day) => n + (Number(day[lane]?.[st.id]) || 0), 0);
     const hasLane = (st, lane) => data.days.some(day => day[lane] && Object.hasOwn(day[lane], st.id));
     const sum = n => n >= 36000 ? `${Math.round(n / 3600)} 小时` : V.dur(n);
-    const today = day => day.elapsed_s < DAY - 1;
+    const partialDay = day => day.elapsed_s < DAY - 1;
     const dayStart = day => Date.parse(`${day.date}T00:00:00+08:00`) / 1000;
+    const isToday = date => date === V.md(Date.now() / 1000);
     const clock = day => U.time(iso(dayStart(day) + day.elapsed_s));
     const isPower = (st, lane) => st.id === 'shutdown' || st.id === 'sleep' && lane === 'computer';
     function legendHtml() {
@@ -560,19 +561,23 @@
       svg.innerHTML = `<defs>${defs}</defs><g class="chart__grid">${grid}</g>${hl}<g>${body}</g>`;
       axis.innerHTML = ys;
       xs.style.paddingLeft = `${LEFT}px`; xs.style.setProperty('--bw', `${bw}px`); xs.style.setProperty('--gap', `${gap}px`);
-      xs.innerHTML = data.days.map((day, i) => `<span class="phone-days__lab${i === hover ? ' is-on' : ''}"><span class="phone-days__lanes"${i ? ' style="visibility:hidden"' : ''}>${lanes.map(([, name]) => `<small>${name}</small>`).join('')}</span>${esc(V.md(dayStart(day)))}${today(day) ? '<small>今天</small>' : ''}</span>`).join('');
+      xs.innerHTML = data.days.map((day, i) => {
+        const date = V.md(dayStart(day));
+        return `<span class="phone-days__lab${i === hover ? ' is-on' : ''}"><span class="phone-days__lanes"${i ? ' style="visibility:hidden"' : ''}>${lanes.map(([, name]) => `<small>${name}</small>`).join('')}</span>${esc(date)}${partialDay(day) && isToday(date) ? '<small>今天</small>' : ''}</span>`;
+      }).join('');
     }
     function point(i) {
       if (i === hover) return;
       hover = i; draw();
       if (i == null || !data) { tip.hidden = true; return; }
       const day = data.days[i], t = dayStart(day);
+      const date = V.md(t);
       // 一种状态一行、两台上下分开：提示窄，放在这一天两根柱的旁边，不挡住它们
       const lines = lanes.filter(([lane]) => day[lane]).map(([lane, name]) => {
         const parts = data.states.filter(st => Number(day[lane][st.id]) > 0).map(st => `<span>${chip(st)}${esc(st.label)}<em>${esc(V.dur(Number(day[lane][st.id])))}</em></span>`);
         return `<small>${name}</small>${parts.join('') || '<span>没有记录</span>'}`;
       });
-      tip.innerHTML = `<b>${esc(V.md(t))} ${esc(V.weekday(t))}${today(day) ? `（今天，到 ${clock(day)}）` : ''}</b>${lines.join('')}`;
+      tip.innerHTML = `<b>${esc(date)} ${esc(V.weekday(t))}${partialDay(day) ? `（${isToday(date) ? '今天，' : ''}到 ${clock(day)}）` : ''}</b>${lines.join('')}`;
       tip.hidden = false;
       const band = (W - LEFT) / data.days.length, bw = Math.max(8, Math.min(band * .27, 30)), cx = LEFT + band * i + band / 2, w = tip.offsetWidth;
       const right = cx + bw + 14, left = cx - bw - 14 - w;
@@ -604,11 +609,10 @@
         if (!data) xs.innerHTML = '';
         const last = data?.days.at(-1);
         let cutoff = '';
-        if (last && today(last)) {
+        if (last && partialDay(last)) {
           const date = V.md(dayStart(last)), time = clock(last);
-          cutoff = Date.now() / 1000 - (dayStart(last) + last.elapsed_s) >= 120
-            ? `今天（${date}）的记录只到 ${time}。`
-            : `今天（${date}）只画到 ${time}，后面还没过。`;
+          const label = isToday(date) ? `今天（${date}）` : date;
+          cutoff = `${label}的图只画到 ${time}。`;
         }
         const coverage = last ? data.states.flatMap(st => lanes.flatMap(([lane, name]) => {
           if (!isPower(st, lane) || !hasLane(st, lane)) return [];
