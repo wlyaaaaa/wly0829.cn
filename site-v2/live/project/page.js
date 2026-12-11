@@ -1954,9 +1954,14 @@
 
   const confirmedOpeningRead = meta => meta?.viewer?.kind === projectViewer &&
     [200, 304].includes(meta.status) && meta.source !== 'fallback' && !meta.readFailed && !meta.withdrawn;
-  let revealWithArtifacts;
+  let revealWithArtifacts, openingMainMeta;
   function revealCompleteArtifacts() {
-    if (!revealWithArtifacts || !confirmedOpeningRead(artsState?.meta) || artsState.data !== arts) return;
+    const latest = projectLink?.meta;
+    // 同一正文的重读状态也会变，得等最新的两份读数都有效。
+    if (!revealWithArtifacts || !confirmedOpeningRead(latest) || projectLink.data?.id !== id ||
+        latest.rev !== openingMainMeta.rev || latest.at !== openingMainMeta.at || latest.source !== openingMainMeta.source ||
+        latest.addressKind !== openingMainMeta.addressKind || latest.visitorAt !== openingMainMeta.visitorAt ||
+        !confirmedOpeningRead(artsState?.meta) || artsState.data !== arts) return;
     if (arts?.items?.length && arts.items.length === arts.total && !arts.next && !arts.hidden &&
         !arts.read_error && !isStale(arts) && (!arts.q || arts.q === 'ok')) revealWithArtifacts();
   }
@@ -1979,6 +1984,7 @@
   window.Live.watch(`projects/${enc(id)}`, null, window.Live.afterReady(lookReady, {
     data(raw, meta) {
       setMainRead(meta);
+      revealWithArtifacts = null;
       const viewer = meta.viewer?.kind || 'public';
       if (viewer !== projectViewer || !raw) {
         audience++; changeRead++; changeEpoch++; changeRefill = 0;
@@ -2051,9 +2057,9 @@
         revealTimer = setTimeout(reveal, 2500);
         Promise.allSettled(reads).then(reveal);
         // 整份清单和项目主包都确认后即可揭页，历史和活跃读数仍由原回调补上。
+        openingMainMeta = meta;
         revealWithArtifacts = opensWithArtifacts && raw?.id === id && raw.artifacts && !raw.artifacts.hidden &&
-          confirmedOpeningRead(meta) && !isStale(raw) && !raw.read_error ? reveal : null;
-        revealCompleteArtifacts();
+          !isStale(raw) && !raw.read_error ? reveal : null;
       }
       function draw(animate, readings) {
         const render = () => {
@@ -2088,6 +2094,7 @@
         renderEmptyHero(missingProject(state));
       }
       showRefreshCutoff(hero.querySelector('.card__body'), state);
+      if (first) revealCompleteArtifacts();
     },
   }));
 
