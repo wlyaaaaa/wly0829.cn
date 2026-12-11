@@ -13,9 +13,9 @@
   const palettes = [['violet', 'blue'], ['teal', 'blue'], ['blue', 'violet'], ['pink', 'apricot'], ['apricot', 'violet'], ['violet', 'teal']];
   // 手机和电脑的使用记录（近 24 小时横带、近 7 天叠柱）共用一套状态顺序、名字和颜色（本人 11-24：两张图保持一致、色彩分明）：
   // 手机亮屏用强调绿、电脑在用用青，两台一眼分得开；锁屏浅灰蓝、关机深灰蓝；锁屏是两台共用的一类。
-  const USAGE_ORDER = ['on', 'active', 'away', 'off', 'sleep', 'shutdown', 'unrecorded', 'pending'];
-  const USAGE_HUES = { on: '#00A650', active: 'teal', away: 'apricot', off: '#8f9bb3', sleep: 'violet', shutdown: '#3a4459', unrecorded: 'stone', pending: 'teal' };
-  const USAGE_LABELS = { pending: '等下一轮传上来' };
+  const USAGE_ORDER = ['on', 'active', 'away', 'no_foreground', 'off', 'sleep', 'shutdown', 'unrecorded', 'pending'];
+  const USAGE_HUES = { on: '#00A650', active: 'teal', away: 'apricot', no_foreground: 'blue', off: '#8f9bb3', sleep: 'violet', shutdown: '#3a4459', unrecorded: 'stone', pending: 'teal' };
+  const USAGE_LABELS = { no_foreground: '没有前台窗口', pending: '等下一轮传上来' };
   const unrecordedDevices = (phone, computer) => `${[phone && '手机', computer && '电脑'].filter(Boolean).join('、') || '设备'}没记录到`;
   // 断线看随站数据时，“等下一轮”是存那份数据那一刻的说法，电脑关着不会再有下一轮：照实写存的时候还没收到（M1541）
   const ARCHIVED_PENDING = '存这份数据时还没收到';
@@ -283,10 +283,15 @@
       // SIM1 跟下面“近 30 天每天流量”同一个青色；橙在实况里表示出毛病（M1268）
       const hues = { wifi: 'blue', sim2: 'violet', none: 'stone', off: '#8f9bb3' };
       const usage = s.id === 'usage-timeline';
-      const states = s.timeline.states.map((state, i) => ({ ...state, label: s.group === 'collect' && state.id === 'tailscale' ? '远程线路' : state.label, hue: (s.id === 'network-timeline' && state.id === 'sim1' ? SIM1_HUE : usage && USAGE_HUES[state.id]) || state.hue || hues[state.id] || V.stateHues[state.id] || ['teal', 'violet', 'pink', 'apricot'][i % 4] }));
+      const states = s.timeline.states.map((state, i) => ({
+        ...state,
+        label: usage && state.id === 'no_foreground' ? USAGE_LABELS.no_foreground
+          : s.group === 'collect' && state.id === 'tailscale' ? '远程线路' : state.label,
+        hue: (s.id === 'network-timeline' && state.id === 'sim1' ? SIM1_HUE : usage && USAGE_HUES[state.id]) || state.hue || hues[state.id] || V.stateHues[state.id] || ['teal', 'violet', 'pink', 'apricot'][i % 4]
+      }));
       if (!['network-timeline', 'usage-timeline', 'collect-timeline'].includes(s.id)) return { ...s.timeline, states };
       let data = s.id === 'collect-timeline' ? collectTimeline(s) : s.timeline;
-      // 使用记录照近 7 天的顺序排（亮屏、在用、离开、锁屏、睡眠、关机），图例两张图一个顺序；横带上的状态号跟着换
+      // 近 24 小时横带和近 7 天叠柱用同一套图例顺序，横带上的状态号跟着换。
       if (usage) {
         const sorted = states.map((state, i) => [state, i]).sort((a, b) => usageRank(a[0].id) - usageRank(b[0].id) || a[1] - b[1]);
         const moved = new Map(sorted.map(([, old], i) => [old, i]));
