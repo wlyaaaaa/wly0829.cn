@@ -1,6 +1,6 @@
 # 项目详情页 /live/project/
 
-所有项目的详情页共用这一套程序（page.js、look.css、layout.js、interface.*、additions.js、documents.js 等），改一次所有项目页一起变；各项目自己的件（如 site-readings.js、pcconfig.js、media.js）只管那一页。项目正文确认后并行取各卡读数；自己画卡的项目没有通用批次进度，不取这笔电脑读数，电脑户口本仍取卡片用到的远程连接数据。
+所有项目的详情页共用这一套程序（page.js、look.css、layout.js、interface.*、additions.js、documents.js 等），改一次所有项目页一起变；各项目自己的件（如 site-readings.js、pcconfig.js、media.js）只管那一页。项目正文确认后并行取各卡读数；首次读项目若已显示重试，须等正文实际画出再显示「已刷新」，辅助读数先回来也不提前报成功。自己画卡的项目没有通用批次进度，不取这笔电脑读数，电脑户口本仍取卡片用到的远程连接数据。
 
 改哪个项目页，先读本说明，再读 decided/<项目 id>.md（有就读）。访客版整项不显示的项目，那份放在本机 docs/design/private-decided/<项目 id>.md，不进仓库。共用要求见[仓库规则](../../../AGENTS.md)、[产品与内容合同](../../../docs/design/panel-content-contract.md#public-content-gate)、[布局与交互](../../../docs/design/layout-and-interaction.md#实况入口和本人操作)和[本机私有内容规则](../../../docs/design/private-content-rules.md#网站项目私有内容规则)（存在时）。
 
