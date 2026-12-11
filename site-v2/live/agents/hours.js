@@ -282,7 +282,8 @@
     if (out && el.dataset.tip) out.textContent = el.dataset.tip;
   }
   window.AgentsHours = {
-    html(d, viewer, opts = {}) { last = { d, viewer, only: opts.only || null, asof: opts.asof || null, missing: opts.missing || null, gone: opts.gone || null, offline: !!opts.offline }; return render(d, viewer, last.only); },
+    html(d, viewer, opts = {}) { last = { d, viewer, only: opts.only || null, asof: opts.asof || null, missing: opts.missing || null, gone: opts.gone || null, offline: !!opts.offline, onPeriod: opts.onPeriod || null }; return render(d, viewer, last.only); },
+    getPeriod() { return period; },
     today(d, hostId) {
       const m = model(d), p = m?.periods?.today;
       if (!m || !p) return { state: 'missing' };
@@ -302,6 +303,7 @@
     const b = e.target.closest?.('[data-hperiod]');
     if (!b || !last || !sec.contains(b) || b.dataset.hperiod === period) return;
     period = b.dataset.hperiod; grow = true;
+    last.onPeriod?.(period);
     sec.outerHTML = window.LiveWait.againMarksHtml(render(last.d, last.viewer, last.only));
     const again = document.getElementById('hours');
     T.count(again);
