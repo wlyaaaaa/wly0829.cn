@@ -162,8 +162,8 @@
       : '<span class="chat-when chat-when--none"><small>未记录时刻</small></span>';
   }
   function statusPill(c, label = boardRowState(c)) {
-    const kind = statusKind(c), k = KINDS[kind] || KINDS.unknown;
-    const mark = kind === 'archived' ? `${window.LiveBoard.icon('check', 'chat-status__ico')}` : '';
+    const kind = statusKind(c, true), k = KINDS[kind] || KINDS.unknown;
+    const mark = k.col === 'archived' ? `${window.LiveBoard.icon('check', 'chat-status__ico')}` : '';
     return `<span class="chat-status" data-tone="${k.tone}"${kind === 'running' ? ' data-breathe' : ''}${kind === 'unknown' ? ` title="${esc(unknownRule())}"` : ''}>${mark}${esc(label)}</span>`;
   }
   // 状态原因由后台提供。拿到的是两分钟前的状态时，标它自己的观测时刻。
