@@ -37,17 +37,19 @@ window.watchComputerChartViewport = function (groups, subscribe) {
         const delay = 60000 - (Date.now() - state.lastRead);
         if (delay > 0 && !printing) state.resume = setTimeout(update, delay);
         else {
-          state.lastRead = Date.now();
+          const startedAt = Date.now();
           state.starting = true;
           // 滚出视野时，第一读还在路上就留着订阅，等它回来（最多等一次读数的时限），免得回包被丢掉
-          state.pending = state.lastRead + window.Live.readWait;
+          state.pending = startedAt + window.Live.readWait;
           state.watch = subscribe(group, ready => {
+            // 首读没拿到结果就退订的，滚回来可以接着读。
+            if (!ready) return;
             state.lastRead = Date.now();
-            if (ready && state.pending) {
+            if (state.pending) {
               state.pending = null;
               if (state.resume) update();
             }
-          }, state.lastRead);
+          }, startedAt);
           state.starting = false;
         }
       }
