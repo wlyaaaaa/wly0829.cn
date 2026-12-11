@@ -2431,12 +2431,13 @@
   }
   function earlyState(id) {
     const read = early.get(id);
-    if (id === 'needs' && (needsHidden(home?.needs) || needsHidden(read?.data) || read?.meta?.publicationRevoked ||
+    if (id === 'needs' && (needsHidden(home?.needs) || needsRestricted(read) ||
         !home && (lastState?.meta?.withdrawn || lastState?.meta?.publicationRevoked))) return null;
     return read && !read.offline && !read.publicPaused && !read.meta?.withdrawn &&
       viewerKind(read) === viewer && hasCardData(id, read.data) ? read : null;
   }
   function needsHidden(data) { return data?.withdrawn || U.visitorWholeHidden(data); }
+  const needsRestricted = read => read?.meta?.withdrawn || read?.meta?.publicationRevoked || needsHidden(read?.data);
   function paintEarly(id, read = earlyState(id)) {
     if (!read) return false;
     const card = cards[id], data = read.data;
@@ -2806,6 +2807,14 @@
       ['ledger', 'ledger', { project }], ['header', 'home', { project, view: 'header' }]]) {
       earlyReads.set(id, window.Live.watch(resource, query, { link(read) {
         early.set(id, read);
+        if (id === 'needs' && needsRestricted(read) && !hasCardData(id, home?.needs)) {
+          emptyCard(id, read.data);
+          readingNote(id, null);
+          if (read.data) reads[id].done(false); else reads[id].set(read);
+          labelCard(cards[id]);
+          balanceHome();
+          return;
+        }
         if (!home && read.data && viewerKind(read) === window.Live.viewerKind() &&
             ['net', 'fixture'].includes(read.meta.source)) setViewer(read);
         if (!home && !lastState?.offline && !lastState?.publicPaused &&
