@@ -566,8 +566,8 @@
         return `<span class="phone-days__lab${i === hover ? ' is-on' : ''}"><span class="phone-days__lanes"${i ? ' style="visibility:hidden"' : ''}>${lanes.map(([, name]) => `<small>${name}</small>`).join('')}</span>${esc(date)}${partialDay(day) && isToday(date) ? '<small>今天</small>' : ''}</span>`;
       }).join('');
     }
-    function point(i) {
-      if (i === hover) return;
+    function point(i, redraw = false) {
+      if (i === hover && !redraw) return;
       hover = i; draw();
       if (i == null || !data) { tip.hidden = true; return; }
       const day = data.days[i], t = dayStart(day);
@@ -599,6 +599,24 @@
     legend.addEventListener('click', e => { const li = itemOf(e); if (li) toggle(li); });
     legend.addEventListener('keydown', e => { const li = (e.key === 'Enter' || e.key === ' ') && itemOf(e); if (li) { e.preventDefault(); toggle(li); } });
     new ResizeObserver(() => { const w = Math.round(plot.clientWidth); if (w !== W) { W = w; draw(); } }).observe(plot);
+    function paintNote() {
+      const last = data?.days.at(-1);
+      let cutoff = '';
+      if (last && partialDay(last)) {
+        const date = V.md(dayStart(last)), time = clock(last);
+        const label = isToday(date) ? `今天（${date}）` : date;
+        cutoff = `${label}的图只画到 ${time}。`;
+      }
+      const coverage = last ? data.states.flatMap(st => lanes.flatMap(([lane, name]) => {
+        if (!isPower(st, lane) || !hasLane(st, lane)) return [];
+        return [`${name}${st.label}：${powerNote(data.power[lane] || {}, st.id, total(st, lane), dayStart(data.days[0]), dayStart(last) + last.elapsed_s)}`];
+      })) : [];
+      note.hidden = !data; note.textContent = last ? [`图例是这 ${data.days.length} 天的合计。`, cutoff, ...coverage].filter(Boolean).join('\n') : '';
+    }
+    U.onBeijingDayChange(() => {
+      point(hover, true);
+      paintNote();
+    });
     return {
       set(payload, unavailable) {
         data = payload && payload.days.length && (!pcOffline() || payload.days.some(day => lanes.some(([lane]) => day[lane]))) ? payload : null;
@@ -607,18 +625,7 @@
         if (data && !data.states.some(st => st.id === pinned)) pinned = null;
         W = Math.round(plot.clientWidth); hover = null; tip.hidden = true; show();
         if (!data) xs.innerHTML = '';
-        const last = data?.days.at(-1);
-        let cutoff = '';
-        if (last && partialDay(last)) {
-          const date = V.md(dayStart(last)), time = clock(last);
-          const label = isToday(date) ? `今天（${date}）` : date;
-          cutoff = `${label}的图只画到 ${time}。`;
-        }
-        const coverage = last ? data.states.flatMap(st => lanes.flatMap(([lane, name]) => {
-          if (!isPower(st, lane) || !hasLane(st, lane)) return [];
-          return [`${name}${st.label}：${powerNote(data.power[lane] || {}, st.id, total(st, lane), dayStart(data.days[0]), dayStart(last) + last.elapsed_s)}`];
-        })) : [];
-        note.hidden = !data; note.textContent = last ? [`图例是这 ${data.days.length} 天的合计。`, cutoff, ...coverage].filter(Boolean).join('\n') : '';
+        paintNote();
         if (data) { plot.classList.remove('is-in'); void plot.offsetWidth; plot.classList.add('is-in'); }
       },
     };
