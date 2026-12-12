@@ -301,8 +301,9 @@
     }
   }
   window.AgentsHours = {
-    html(d, viewer, opts = {}) { last = { d, viewer, only: opts.only || null, asof: opts.asof || null, missing: opts.missing || null, gone: opts.gone || null, offline: !!opts.offline, onPeriod: opts.onPeriod || null }; return render(d, viewer, last.only); },
+    html(d, viewer, opts = {}) { last = opts; return render(d, viewer, opts.only || null); },
     getPeriod() { return period; },
+    restoreHour(col) { highlightHour(col.closest('#hours'), col); },
     today(d, hostId) {
       const m = model(d), p = m?.periods?.today;
       if (!m || !p) return { state: 'missing' };
@@ -324,10 +325,7 @@
     if (!b || !last || !sec.contains(b) || b.dataset.hperiod === period) return;
     period = b.dataset.hperiod; grow = true;
     last.onPeriod?.(period);
-    sec.outerHTML = window.LiveWait.againMarksHtml(render(last.d, last.viewer, last.only));
-    const again = document.getElementById('hours');
-    T.count(again);
-    again.querySelector(`[data-hperiod="${period}"]`)?.focus({ preventScroll: true });
+    b.focus({ preventScroll: true });
   });
   for (const ev of ['mouseover', 'focusin']) document.addEventListener(ev, e => {
     const col = e.target.closest?.('[data-h24]'), sec = document.getElementById('hours');

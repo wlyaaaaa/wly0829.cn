@@ -260,7 +260,7 @@
   }
   function filesCard(m, h) {
     const o = modeOf(m), r = o.hosts[h.id];
-    const attrs = `class="tp-panel op-files" data-host="${h.id}"${fresh ? ' data-fresh' : ''}`;
+    const attrs = `class="tp-panel op-files" data-host="${h.id}" data-key="${esc(o.id)}"${fresh ? ' data-fresh' : ''}`;
     if (!r) return `<section ${attrs}><div class="op-files__head"><h2>${esc(whenOpen(o))}读哪几份</h2></div><p class="tp-empty">${h.name} 这种开法的文件清单暂时不可用。</p></section>`;
     let sum;
     if (known(r.limit)) {

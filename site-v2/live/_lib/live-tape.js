@@ -60,6 +60,7 @@
       const show = v => fmt === 'dec' ? dec(v, digits) : int(v);
       const start = performance.now(), span = 900;
       const step = now => {
+        if (Number(el.dataset.num) !== target || !el.isConnected) return;
         const t = Math.min(1, (now - start) / span), e = 1 - (1 - t) ** 3;
         el.textContent = show(from + (target - from) * e);
         if (t < 1) requestAnimationFrame(step);
@@ -92,10 +93,11 @@
     return {
       set(rows, { off = false, state } = {}) {
         rows = list(rows).filter(r => r && (r.text || r.html));
-        bar.dataset.state = off ? 'off' : 'on';
+        const mode = off ? 'off' : 'on';
+        if (bar.dataset.state !== mode) bar.dataset.state = mode;
         const waiting = !rows.length && !!(off || state && !state.data), failed = waiting && !!state?.readFailed;
         const offline = waiting && !!(state?.offline || state?.hostOff), terminal = waiting && terminalNote(state), missing = waiting && !failed && state?.phase === 'none';
-        const sign = JSON.stringify([waiting, offline, terminal, failed, missing, rows.map(r => [r.at, r.actor, r.text, r.html, r.tone])]);
+        const sign = JSON.stringify([waiting, offline, terminal, failed, missing, rows.map(r => [r.at, r.actor, r.text, r.html, r.tone, r.href])]);
         const nextAt = state?.nextAt, note = !offline && !terminal && (failed || missing);
         if (sign === last) {
           if (note && retryAt !== nextAt) track.querySelectorAll('[data-tp-retry]').forEach(el => { el.innerHTML = retryLine(nextAt, missing); });
@@ -104,6 +106,7 @@
         }
         retryAt = nextAt;
         last = sign;
+        const focused = track.contains(document.activeElement) && document.activeElement.href;
         const keys = rows.map(r => `${r.at}|${r.actor}|${r.text || r.html}`);
         const first = known.size === 0;
         const html = rows.map((r, i) => item(r, !first && !known.has(keys[i]))).join('');
@@ -118,6 +121,7 @@
         const one = track.scrollWidth, need = Math.max(2, Math.ceil((bar.clientWidth * 2) / Math.max(1, one)));
         const unit = track.innerHTML;
         track.innerHTML = unit.repeat(need % 2 ? need + 1 : need);
+        if (focused) [...track.querySelectorAll('a')].find(el => el.href === focused)?.focus({ preventScroll: true });
         const width = track.scrollWidth / 2;
         track.style.setProperty('--tp-dur', `${Math.max(20, width / 70)}s`);
         track.style.animation = 'none'; void track.offsetWidth; track.style.animation = '';
@@ -211,8 +215,18 @@
     if (backLink) { backLink.href = path(back); backLink.addEventListener('click', U.restoreBack); }
     const bar = U.topbar({ ask });
     const tick = ticker(document.getElementById('tp-ticker'));
+    // 节点会留到下一轮。动效播完撤下标记，下一次变化还能重新闪亮。
+    root.addEventListener('animationend', ({ target, animationName }) => {
+      if (animationName === 'tp-flash') target.classList.remove('tp-flash');
+      if (animationName.startsWith('ag-hgrow')) target.classList.remove('is-grow');
+    });
     // 等调用方拿到返回值再开始读，免得缓存里的旧数同步回调时页面变量还没赋值
-    queueMicrotask(() => Live.watch(resource, query, { phase(next) { bar?.set(next); window.LiveView?.owner?.(next.viewer); onState(next); } }));
+    queueMicrotask(() => Live.watch(resource, query, { phase(next) {
+      bar?.set(next);
+      window.LiveView?.owner?.(next.viewer);
+      root.tapeViewer = viewerOf(next);
+      onState(next);
+    } }));
     requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
     return { root, tick };
   }
@@ -224,14 +238,62 @@
     : state?.meta?.publicationRevoked ? U.waitLine(U.againWord, label, state.nextAt)
       : terminalNote(state) ? esc(terminalNote(state)) : state?.readFailed || state?.phase === 'error' ? U.waitLine(U.againWord, label, state?.nextAt)
       : state?.phase === 'none' ? U.waitMissingHtml(state.nextAt) : U.waitLine(U.waitWord, label)}</p>`;
-  // 保留展开、收起状态后整块重画
-  function paint(root, html) {
+  // 轮次、事项、日期会插队。按自己的标识找回原节点，其余同一格只改有变化的字和属性。
+  const slot = n => n.nodeName + ':' + (n.id || n.dataset?.key || n.dataset?.pick || n.dataset?.day ||
+    n.getAttribute?.('href') || n.classList?.[0] || '');
+  function updateRows(parent, next) {
+    let at = parent.firstChild;
+    for (const part of [...next.childNodes]) {
+      const key = slot(part);
+      let node = at;
+      while (node && slot(node) !== key) node = node.nextSibling;
+      if (!node) { parent.insertBefore(part, at); continue; }
+      if (node !== at) (parent.moveBefore || parent.insertBefore).call(parent, node, at);
+      at = node.nextSibling;
+      if (node.isEqualNode(part)) continue;
+      if (node.nodeType !== 1) { node.nodeValue = part.nodeValue; continue; }
+      if (node.dataset.num && node.dataset.num === part.dataset.num) continue; // 跳数途中
+      if (node.classList.contains('notice-target')) part.classList.add('notice-target');
+      for (const a of [...node.attributes]) if (!part.hasAttribute(a.name)) node.removeAttribute(a.name);
+      for (const a of part.attributes) if (node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value);
+      updateRows(node, part);
+    }
+    while (at) { const rest = at.nextSibling; at.remove(); at = rest; }
+  }
+  function paint(root, html, measure, words) {
+    // 进场标记只给第一帧，不能让它们退场时把同一份读数再画一遍。
+    const sign = html.replace(/<g class="(?:tp-grow)?" style="animation-delay:\d+ms">/g, '<g>')
+      .replace(/ (?:is-grow|tp-draw|tp-flash)(?="| ag-dim")| data-fresh(?=>)/g, '');
+    const switched = root.tapeViewer !== root.tapeAudience;
+    if (!switched && root.tapeContent === sign) return false;
+    const next = root.cloneNode(false);
+    next.innerHTML = window.LiveWait.againMarksHtml(html);
+    if (words) window.LiveBoardWrap.prose(next, words);
     const open = new Map([...root.querySelectorAll('details[id]')].map(el => [el.id, el.open]));
-    root.innerHTML = window.LiveWait.againMarksHtml(html);
-    for (const el of root.querySelectorAll('details[id]')) if (open.has(el.id)) el.open = open.get(el.id);
+    for (const el of next.querySelectorAll('details[id]')) if (open.has(el.id)) el.open = open.get(el.id);
+    const focus = document.activeElement, selection = window.getSelection();
+    const anchor = window.scrollY > 0 && [!selection?.isCollapsed && selection?.anchorNode?.parentElement, focus, ...[...root.querySelectorAll(':hover')].reverse(),
+      document.elementFromPoint(innerWidth / 2, 125)].find(el => {
+        if (!el || !root.contains(el) || el === root) return false;
+        const r = el.getBoundingClientRect();
+        return r.top >= 80 && r.top < innerHeight && r.height;
+      });
+    const top = anchor && anchor.getBoundingClientRect().top;
+    // 换身份不用上一版的节点，也不从上一版的数开始跳。
+    if (switched) { seen.clear(); root.replaceChildren(...next.childNodes); }
+    else updateRows(root, next);
     count(root);
+    measure?.();
+    root.tapeAudience = root.tapeViewer;
+    root.tapeContent = sign;
+    if (root.contains(focus) && document.activeElement !== focus) focus.focus({ preventScroll: true });
+    if (anchor?.isConnected) {
+      const delta = anchor.getBoundingClientRect().top - top;
+      if (Math.abs(delta) > .5) window.scrollBy({ top: delta, behavior: 'instant' });
+    }
     // 进页那一次柱子长出来、线描出来；之后每轮读数重画不再重播
     if (!root.dataset.painted) { root.dataset.painted = '1'; setTimeout(() => root.classList.add('tp-still'), 1600); }
+    return true;
   }
   // 点了某个按钮整块重画时，让这个按钮停在原来的位置
   function keep(root, selector, update) {
