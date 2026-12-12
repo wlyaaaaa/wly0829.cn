@@ -714,7 +714,7 @@
     boxOf.empty.id = none ? 'repeat' : ''; boxOf.map.id = none ? '' : 'repeat';
     if (!repeatList.length) return;
     // 反复坏不再按次数转本人（后台 14:00 起改了，跟本人 11-22 定的“转本人只限花钱、登录、拍板这类”一致）
-    put(boxOf.h2, `反复出现 · ${int(repeatList.length)} 件<small>同一个东西近 ${int(repeatDays(d))} 天坏了不止一次的；反复坏也照常交 AI 修，修的时候查为什么修不住；要${you()}定、亲手做或补只有${you()}知道的，才转给${you()}</small>`);
+    put(boxOf.h2, `反复出现 · ${int(repeatList.length)} 件<small>同一个东西近 ${int(repeatDays(d))} 天坏了不止一次的；修好又坏、隔天又出，或两次确认恢复以后又坏，现在还坏着、又没有人接手或定好处理的，就停下普通修理和例行复查，由 AI 拟一张卡请${you()}选：撤掉、换做法还是接受；一直失败、反复报同一份回执的不算复发</small>`);
     host.dataset.size = repeatList.length <= 3 ? 'few' : repeatList.length <= 9 ? 'some' : '';
     // 没点过就开着坏得最多的那件；点开过的不因为名次变了换掉
     if (!low.id || !low.user && !params.get('rep') && !repeatList.some(x => x.id === low.id)) { low.id = repeatList[0].id; low.state = low.read = null; if (low.near) { pick(low.id, true, low); return; } }

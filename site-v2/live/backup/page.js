@@ -252,7 +252,7 @@
     const since = pending.count > 0 && cloud?.pending_oldest_at ? ` · 最早一份从 <span class="backup-time">${esc(U.date(cloud.pending_oldest_at))}</span> 起在等` : '';
     const reason = (pending.lower_bound || cloud?.failed == null || stale) && (absentReason(cloud, pending.key) || absentReason(cloud, 'stable') || absentReason(cloud, 'failed') || cloud?.gap || transfer?.reason);
     const unconfirmed = photoCounts && cloud.unconfirmed > 0 ? ` · ${cloud.unconfirmed} 项已上传、等下次备份核对` : '';
-    const blocked = D.photoReadFailure(cloud);
+    const blocked = filesTarget === 'photos' && D.photoReadFailure(Number.isFinite(cloud?.external_unreadable) ? cloud : transfer);
     U.html(coverage, notApplicable(transfer) || notApplicable(cloud) ? '这类备份不往云端传' : `${CLOUDS[filesTarget]} · ${stale ? '上次记录 · ' : ''}${wait}${unconfirmed}${blocked ? ' · ' + blocked : ''} · ${failure}${since}${reason ? ` · ${said(reason, '云端传输说明')}` : ''}`);
     coverage.hidden = false;
   }

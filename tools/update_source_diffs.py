@@ -8,8 +8,9 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from editorial_ledger import read_json, write_json
+from editorial_ledger import read_json, valid_time, write_json
 
+SCHEMA = "wly.selected-site-update.v1"
 NAME = "源头与网页差项.json"
 PC = Path("E:/PCConfig")
 AGENTS = Path("E:/.agents")
@@ -53,11 +54,49 @@ def live_packets(path):
         return seq, json.loads(roster or "{}"), {key: json.loads(value) for key, value in rows}
 
 
-def inventory(common, settings, commits=()):
+def publishable(batch):
+    return {key: row for key, row in batch["pages"].items() if not row.get("deferred")}
+
+
+def readback_commit(batch):
+    back = batch.get("public_readback")
+    if (batch.get("schema") == SCHEMA and batch.get("run_id") and valid_time(batch.get("finished_at"))
+            and batch.get("pages") and isinstance(back, dict) and back and back.keys() == publishable(batch).keys()):
+        commit = next(iter(back.values()))
+        if re.fullmatch("[a-f0-9]{40}", str(commit)) and all(value == commit for value in back.values()):
+            return commit
+
+
+def verified_publication(proof, frozen, batch):
+    selected = publishable(batch)
+    return (bool(selected) and frozen.get("run_id") == batch["run_id"]
+            and proof.get("schema") == "wly.site-publication.v1" and proof.get("status") in {None, "published"}
+            and valid_time(proof.get("verified_at_beijing")) and re.fullmatch("[a-f0-9]{40}", str(proof.get("commit")))
+            and passed_pages(proof, frozen) == selected.keys()
+            and all(frozen["pages"][key]["route"] == row["route"] for key, row in selected.items()))
+
+
+def passed_pages(proof, frozen):
+    from publish_site import runtime
+    if not proof.get("deployment") or proof.get("update_batch") != frozen:
+        return set()
+    found = set()
+    readback = proof.get("readback", proof.get("get", {}))
+    for ident, row in frozen["pages"].items():
+        rel = runtime.nav.route_file(row["route"])
+        back = readback.get(rel, {})
+        if (back.get("status") == "pass" and back.get("http") == 200
+                and back.get("sha256") == back.get("expected_sha256") == frozen["html_hashes"][rel]):
+            found.add(ident)
+    return found
+
+
+def inventory(common, settings, batch=None, frozen=None):
     published = optional(common / "wly-oss/published.json") or {}
-    if commits and published.get("commit") not in commits:
-        raise ValueError("未取得本批对应的现役发布回执，不能用别版复比")
     manifest = published.get("manifest", {})
+    if batch is not None and (not frozen or not manifest.get("release_id")
+            or published.get("commit") != readback_commit(batch) or not verified_publication(published, frozen, batch)):
+        raise ValueError("现役成品或逐页回读与本批不符。请用本批 publish-receipt.json 和对应的 site_dist.root 人工核对，保留原差项")
     files = manifest.get("files") if published.get("readback") and published.get("deployment") else None
     seq, public, owner = optional(RUNTIME / settings["live_snapshot"]["relative_path"], live_packets) or (None, {}, {})
     raw = optional(Path(published.get("site_dist", {}).get("root", "")) / "rules/index.html", Path.read_bytes)
@@ -74,7 +113,7 @@ def inventory(common, settings, commits=()):
             seen[route] = sorted(f"{s['id']}/{m['id']}" for s in data["sections"] for m in s.get("metrics", [])
                                  if s.get("id") and m.get("id"))
     seen["project details"] = [route[9:] for route in seen if route.startswith("projects/")] if owner else None
-    return {"release_id": manifest.get("release_id"), "live_seq": seq}, seen, owner
+    return {"release_id": manifest.get("release_id"), "commit": published.get("commit"), "live_seq": seq}, seen, owner
 
 
 def capture(paths, policies, projects, catalog, settings):
@@ -245,15 +284,28 @@ def freshness(owner, settings):
                        for identity, row in nightly.get("live_refresh", {}).items() if row.get("status") == "failed"]
 
 
-def fully_read_back(path):
-    batch = optional(path.with_name("update-batch.json")) or {}
-    selected = {key for key, row in batch.get("pages", {}).items() if not row.get("deferred")}
-    return batch.get("finished_at") and selected and batch.get("public_readback", {}).keys() == selected
+def previous_run(path):
+    for candidate in sorted(path.parent.parent.glob("update-*/" + NAME), reverse=True):
+        if candidate >= path:
+            continue
+        batch = optional(candidate.with_name("update-batch.json")) or {}
+        if batch.get("run_id") != candidate.parent.name or not (commit := readback_commit(batch)):
+            continue
+        record = optional(candidate) or {}
+        if record.get("opening") and record.get("scope") and record.get("repository") == batch.get("repository"):
+            return record, record.get("recheck", {}).get("proof", {}).get("commit") != commit
+    return {}, False
 
 
-def run(path, root, common, start, inputs=None, *, commits=()):
+def run(path, root, common, start, inputs=None, *, batch=None):
     settings = read_json(PC / "registries/dashboard_sources.json")
-    proof, seen, owner = inventory(common, settings, commits)
+    frozen = None
+    if not start:
+        if (not batch or batch.get("repository") != str(root) or batch.get("run_id") != path.parent.name
+                or not readback_commit(batch)):
+            raise ValueError("请用本轮工作副本和已完成全部选页公网回读的原批次补核")
+        frozen = optional(path.with_name("publisher-batch.json"))
+    proof, seen, owner = inventory(common, settings, batch, frozen)
     if path.exists():
         state = read_json(path)
         if state.get("repository") != str(root):
@@ -261,9 +313,7 @@ def run(path, root, common, start, inputs=None, *, commits=()):
     elif not start:
         raise ValueError(f"找不到本轮差项清单 {path}")
     else:
-        previous = next((record for candidate in sorted(path.parent.parent.glob("update-*/" + NAME), reverse=True)
-                         if candidate < path and (record := optional(candidate))
-                         and (record.get("recheck") or record.get("opening") and fully_read_back(candidate))), {})
+        previous, opening_only = previous_run(path)
         scope = capture(*inputs, settings)
         for name, group in scope.items():
             old = previous.get("scope", {}).get(name, {})
@@ -273,7 +323,7 @@ def run(path, root, common, start, inputs=None, *, commits=()):
                 group["retired"][bucket] = sorted(gone - set(group["expected"][bucket]) - set(group.get("excluded", [])))
         state = {"repository": str(root), "captured_at": datetime.now(timezone(timedelta(hours=8))).isoformat(), "scope": scope,
                  "previous_at": previous.get("captured_at"), "previous_scope": previous.get("scope", {})}
-        if previous and not previous.get("recheck"):
+        if opening_only:
             state["previous_opening_only"] = True
     result = {"proof": proof, "rows": compare(state["scope"], seen, state["previous_scope"]),
               "freshness": freshness(owner, settings)}

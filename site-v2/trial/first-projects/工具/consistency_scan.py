@@ -118,6 +118,8 @@ def check(text, pronoun, rule):
     body = matcher(rule["names"]).sub(lambda m: " " * len(m[0]), body)
     body = re.sub(r'“[^”]*”|‘[^’]*’|"[^"\n]*"', lambda m: " " * len(m[0]), body)
     body = re.sub(r"Windows\s*(?:账户|帐户|账号)?用户|用户(?=账户|帐户|账号)", lambda m: " " * len(m[0]), body)
+    # 实况栏目名“等你的事”是专有名，不是对读者的称呼；为过检查给按钮字加引号，会对不上按钮图（12-12 实况值守-02）。
+    body = body.replace("等你的事", " " * len("等你的事"))
     for match in re.finditer(r"本人|你|用户|我", body):
         if match[0] in {"你", "本人"} or (pronoun and match[0] != pronoun):
             yield match.start(), "称呼", match[0], "页上统一用“" + (pronoun or "归属表规定的称呼") + "”"
@@ -261,7 +263,7 @@ def generate(root=ROOT):
     for p in result["projects"]:
         lines.append(f'| {p["name"]}（{p["id"]}） | ' + " | ".join(str(p["counts"][k]) for k in CATEGORIES) + " |")
     lines += ["", "每次命中计一处；稿和提示分开计，提示含旧版本。仅扫正式内容稿的图文和按钮；提示只扫可认出的待印文字。",
-              "称呼不查引号里的话及明确的 Windows 用户账户；行话已解释过也会提醒，备注中的例外由人判断。未识别表示局部保留文字或页名不能自动核对。源码公开性未查。", "",
+              "称呼不查引号里的话、明确的 Windows 用户账户和实况栏目名“等你的事”；行话已解释过也会提醒，备注中的例外由人判断。未识别表示局部保留文字或页名不能自动核对。源码公开性未查。", "",
               "| 项目 | 文件 | 行 | 类别 | 那句话（禁用词显示整句） | 建议 |", "|---|---|---|---|---|---|"]
     for f in result["findings"]:
         cells = [f["project"], f["file"], str(f["line"]), f["category"], f["text"], ("命中“"+f["match"]+"”；" if f["category"] == "禁用词" else "")+f["suggestion"]]

@@ -565,7 +565,7 @@
       if (ranked.length) apps.set(ranked.sort((a, b) => (b.value ?? -1) - (a.value ?? -1)));
       else if (hasFrames) apps.wait(missingProgram);
       appsHost.nextElementSibling.textContent = sources.length ? join(block('apps')?.basis,
-        data?.labels?.fps_table_low && '低谷帧率：每 30 秒算一次平均帧率，取最差的那一成') : '';
+        data?.labels?.fps_table_low && (/^低谷帧率/.test(data.labels.fps_table_low) ? data.labels.fps_table_low : `低谷帧率：${data.labels.fps_table_low}`)) : '';
       for (const small of el.querySelectorAll('.vz-rank__name small')) {
         if (!small.querySelector('.smooth-metric')) U.html(small, small.textContent.split(' · ').map(text =>
           `<span class="smooth-metric">${U.esc(text)}</span>`).join(' '), false);
@@ -584,20 +584,20 @@
       <li>单帧耗时：每分钟最慢的那一张画了多久。</li>
       <li>帧时抖动：相邻两张画面用时差了多少，每分钟取最大的。</li>
       <li>帧率是每分钟的平均，单帧耗时是每分钟最慢的那一张，所以 120 帧的那一分钟里也可能有一张 40 毫秒的画面，两个数不矛盾。</li></ul></dd></div>
-      <div><dt>卡顿怎么量</dt><dd><ul><li data-method="game"></li><li data-method="hang"></li><li>平时（不在游戏里）很短的顿一下记不到，现在没有能直接拿来数的读数。</li></ul></dd></div>
+      <div><dt>卡顿怎么量</dt><dd><ul><li data-method="game"></li><li data-method="hang"></li><li>平时（不在游戏里）很短的顿一下记不到，现在没有能直接拿来数的读数。</li><li>次数要整段每一格都真的查过、写进了记录，才报确切的数（包括 0）；有几格没查到，只报已经看到的“至少几次”或写没数据，并说原因。电脑忙、晚查了的，按实际查的时刻记，跳过的那几格不补。</li></ul></dd></div>
       <div><dt>怎么算“在打游戏”</dt><dd data-method="playing"></dd></div>
       <div><dt>多久更新</dt><dd data-method="period"></dd></div>
-      <div><dt>什么时候不记</dt><dd><ul><li>关机、睡眠时不记；时间轴上关机那段写“关机”，死机到重启那段也算关机；<span data-method="sleep">睡眠那段写“没记录”</span>。</li><li>锁屏、关屏、离开电脑的时段不算卡顿。</li></ul></dd></div></dl>`);
+      <div><dt>什么时候不记</dt><dd><ul><li>关机、睡眠时不记；时间轴上关机那段写“关机”，要有成对的关机和开机、睡眠和唤醒记录才这样补；蓝屏要有同一次的故障和重启记录，才把故障到重启那段算关机；只有一个重启点、前面那段空白仍写没记录。<span data-method="sleep">睡眠那段写“没记录”</span>。</li><li>锁屏、关屏、睡眠，或游戏切到后台的时段不算卡顿；认定是游戏的窗口在前台时，键鼠和手柄暂时没动也照算。</li></ul></dd></div></dl>`);
     return { set() {
       const { game_min_ms: micro, severe_min_ms: severe, hang_threshold_seconds: hang,
         game_window_seconds: gameSample, hang_sample_seconds: hangSample, hardware_sample_seconds: hardwareSample } = method();
       const pronoun = U.you(window.Live.viewerKind());
       const change = (name, text) => U.html(el.querySelector(`[data-method="${name}"]`), keepTerms(U.nowrap(text)), false);
-      const levels = [finite(micro) && `一张画面超过 ${micro} 毫秒算卡（60 帧时一张约 17 毫秒）`,
+      const levels = [finite(micro) && `一张画面用了 ${micro} 毫秒或更久算卡（60 帧时一张约 17 毫秒）`,
         finite(severe) && `超过 ${severe} 毫秒算严重卡`].filter(Boolean).join('，');
-      change('game', `游戏画面卡：只在打游戏时量。${levels ? levels + '。' : ''}${finite(gameSample) ? `每 ${gameSample} 秒看一次，` : ''}挨着的几次合成一次。没打游戏时，曲线多半是动态壁纸画的，壁纸顿一下不影响${pronoun}在用的程序，所以不算。`);
-      change('hang', `程序卡住：Windows 发现某个程序的窗口${finite(hang) ? `约 ${hang} 秒` : ''}不响应，就标“没响应”。${finite(hangSample) ? `电脑记录工具约每 ${hangSample} 秒看一次，` : ''}连着标的算一次，时长就是标了多久。平时用电脑卡不卡，看这一项。`);
-      change('playing', `游戏在前台、${pronoun}在用，才算在玩；游戏挂在后台不算，动态壁纸、微信、浏览器、游戏启动器也都不算。来回切换窗口时，“在玩”会跟着断断续续，这是正常的。`);
+      change('game', `游戏画面卡：只在打游戏时量。${levels ? levels + '。' : ''}${finite(gameSample) ? `按画面实际画完的时刻归进每 ${gameSample} 秒一格，` : ''}挨着的几格合成一次；逐帧记录和游戏归属都连着才给确切次数，分不清长帧落在哪一格时只给看到的部分并标出缺口。没打游戏时，曲线多半是动态壁纸画的，壁纸顿一下不影响${pronoun}在用的程序，所以不算。`);
+      change('hang', `程序卡住：Windows 发现某个程序的窗口${finite(hang) ? `约 ${hang} 秒` : ''}不响应，就标“没响应”。${finite(hangSample) ? `电脑记录工具约每 ${hangSample} 秒查一遍看得见的窗口，` : ''}窗口卡住了、处理器和硬盘却没在忙的也照记；连着标的算一次，时长就是标了多久。平时用电脑卡不卡，看这一项。`);
+      change('playing', `认定是游戏的窗口在前台，才算在玩；键鼠和手柄暂时没动也照算，锁屏、关屏、睡眠或切到后台就不算。动态壁纸、微信、浏览器不算；Steam 这类启动器本身不算，但认得出由它打开、在同一个文件夹里真正出画面的游戏程序。来回切换窗口时，“在玩”会跟着断断续续，这是正常的。`);
       const sampling = [finite(hardwareSample) && `后台每 ${hardwareSample} 秒记一次硬件读数`,
         finite(hangSample) && `约每 ${hangSample} 秒看一次有没有程序卡住`].filter(Boolean).join('，');
       if (Array.isArray(data?.sleep_spans)) change('sleep', '睡眠那段写“睡眠”');

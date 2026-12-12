@@ -201,7 +201,7 @@
           '<div class="b2-stored-lines">' +
           (Number.isFinite(v('antigravity_conversations')) ? line('其中 Antigravity 桌面对话', read(v('antigravity_conversations'), '份')) : '') +
           line('对话记录文件', bytes(v('conversation_bytes')), '含压缩') +
-          line('其中压缩保存的', read(v('compressed_conversations'), '个')) +
+          line('其中 Codex 压缩保存的对话文件', read(v('compressed_conversations'), '个')) +
           line('全部文件', read(v('files'), '个')) +
           line('生成图片', join(read(v('images'), '张'), bytes(v('image_bytes')))) +
           `<div class="b2-disk-total">${line('G 盘存档目录合计', bytes(v('store_bytes')), '含前一份')}</div></div>`, metric('conversations')),

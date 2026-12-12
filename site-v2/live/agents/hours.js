@@ -226,7 +226,7 @@
     const lag = isToday && m?.source && p?.as_of && Date.parse(p.as_of) - Date.parse(m.source) > 6e5 ? `对话和帮手只记到 ${T.when(m.source)}` : '';
     const dayBadge = period === 'yesterday' && p?.date ? `昨日 ${p.date.slice(5)} · 00:00–24:00` : '';
     const asof = [dayBadge || (p?.as_of && (last?.asof ? last.asof(p.as_of) : `截至 ${T.when(p.as_of)}`)), lag, gap && `${T.day(first)} 起才有记录`].filter(Boolean).join(' · ');
-    const head = `<div class="tp-panel__head ag-hhead${isDay ? ' is-day' : ''}"><h2>${esc(title)}<small>${host && isDay ? '' : '三家'}实际在干的时间，同时在干的叠加算${isToday ? '，没做完的算到统计时刻' : isDay ? '' : '，没做完的算到此刻'}</small></h2>
+    const head = `<div class="tp-panel__head ag-hhead${isDay ? ' is-day' : ''}"><h2>${esc(title)}<small>${host && isDay ? '' : '三家'}实际在干的时间，同时在干的对话和帮手各算各的</small></h2>
       <div class="ag-hside">${seg}${asof ? `<span class="tp-asof">${esc(asof)}</span>` : ''}</div></div>`;
     grow = grow && !!p;
     let body;
@@ -251,8 +251,8 @@
       const runAt = period === 'yesterday' ? '昨日 24:00 统计时' : p.as_of ? `${T.when(p.as_of)} 统计时` : '统计时';
       const avg = !lack.size && mine.total > 0 && span >= .25 ? `这 ${one(span)} 小时里，平均同时有 ${one(mine.total / 60 / span)} 个在干。` : '';
       const running = mine.running > 0 ? `${runAt}还有 ${T.int(mine.running)} 件在进行。` : '';
-      const how = mine.split ? '“自动任务”还包括各家定时和后台程序开的对话。自动任务页只算派活程序派出的轮次。'
-        : mine.total != null ? '这一段只有合计，还没分出普通对话、子代理和自动任务。' : '';
+      const how = (mine.total != null ? '只有确认还在做的才算到统计时刻，重启后没确认的只算到最后有记录的时刻。主对话等 Codex 这类帮手交回来的那段不算，帮手自己干的照算。没有对话编号的自动回执，只补同一家已经认出的时段以外的时间。' : '') + (mine.split ? '“自动任务”还包括各家定时和后台程序开的对话。自动任务页只算派活程序派出的轮次。'
+        : mine.total != null ? '这一段只有合计，还没分出普通对话、子代理和自动任务。' : '');
       const gaps = gapNote(mine, gapHrs);
       const explain = lackNote + (lackNote && !lackNote.endsWith('。') ? '。' : '') + reasonNote;
       const note = (...parts) => parts.filter(Boolean).map(esc).join('<br>');

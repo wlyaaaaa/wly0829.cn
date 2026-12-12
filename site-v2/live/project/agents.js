@@ -106,7 +106,7 @@
       <div class="ab-flow">${tile('在供技能', `${link(SKILLS, num(value('supplied')), false)} 个<small>不含插件</small>`)}
         ${tile('供应检查', text(supply?.value ?? supply?.text ?? missing(), '供应检查', viewer) + cutoff(atOf(supply), supply))}
         ${tile('近30天有记录', `${num(recorded?.value)} 个${pluginScope ? `<small>${esc(pluginScope)}</small>` : ''}`)}</div>
-      <p>${number(value('skills_30'), '次', window.LiveProjectViz.lower(used, 'value'))} <small>近 30 天在供技能合计</small></p>
+      <p>${number(value('skills_30'), '次', window.LiveProjectViz.lower(used, 'value'))} <small>近 30 天在供技能合计${viewer === 'public' ? '（这一版只算能公开的技能）' : ''}</small></p>
       <table class="ab-skills"><thead><tr><th scope="col">AI</th><th scope="col">近 7 天</th><th scope="col">近 30 天</th><th scope="col">累计</th><th scope="col">记到哪天</th></tr></thead><tbody>${rows}</tbody></table>
       ${note(lowerNote)}${footer(recordLink(metric('skill_rows'), `每项明细${Number.isFinite(recorded?.value) ? ` ${num(recorded.value)} 项` : ''}`), link(route(AGENTS + '#skills-used'), '按家详情去智能体'))}`);
 

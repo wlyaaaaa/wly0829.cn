@@ -110,6 +110,12 @@
     const text = Object.hasOwn(names, cadence) ? names[cadence] : typeof cadence === 'string' && /\p{Script=Han}/u.test(cadence) ? cadence : '';
     return arrow + (text ? `<small class="pj-cadence">${e(text)}</small>` : '');
   }
+  // 页面多久刷新一次：照数据块自己的 refresh_seconds 写“每 N 分钟刷新”，没给周期就不写（不冠“接口实时”，生产者多久采一次另算）
+  function refreshText(block) {
+    const seconds = Number(block?.refresh_seconds);
+    if (!Number.isFinite(seconds) || seconds <= 0) return '';
+    return seconds < 60 ? `每 ${seconds} 秒刷新` : seconds === 60 ? '每分钟刷新' : seconds % 3600 === 0 && seconds >= 3600 ? `每 ${seconds / 3600} 小时刷新` : `每 ${Number((seconds / 60).toFixed(2))} 分钟刷新`;
+  }
   function weekly(data) {
     if (!data?.items?.length) return null;
     return { key: 'weekly-new', title: `这周新能办的事 · ${data.week.from} — ${data.week.to}`, html: data.items.map(it => `<p class="knowledge-prose">${link(it.href, it.change)}<small>可以这样说：${e(it.say)}</small></p>`).join('') };
@@ -206,7 +212,7 @@
     html(block.viz, card.html + (card.chart ? '<div style="overflow-x:auto"><div data-addition-chart style="min-width:0px"></div></div>' : '') + (card.after || ''));
     if (card.chart) bars(block.viz.querySelector('[data-addition-chart]'), options).set(card.chart);
   }
-  window.ProjectAdditions = { recordCountUnit, metricCountUnit, missing, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
+  window.ProjectAdditions = { refreshText, recordCountUnit, metricCountUnit, missing, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
     cards: (id, proj, viewer, source, stamp) => [batchProgress(source.batches, id, stamp), id === 'agents' && weekly(source.weekly), id === 'career-development' && showcase(proj.showcase), id === 'agents' && agentsMoved(source.corrections, (proj.sections || []).flatMap(s => s.metrics || []), viewer, stamp, source.correctionsRead), id === 'wly0829.cn' && external(source.external, stamp), id === 'pcconfig' && software(source.software, stamp)].filter(Boolean),
   };
 })();

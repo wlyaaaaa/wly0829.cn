@@ -520,6 +520,8 @@
         if (t != null && v.value == null) cell.textContent = '没测到';
       }
     } });
+    // 两种图的点怎么算（PCConfig dashboard-api-contract 420）：一天图按分钟计次数；七天图每小时一个点，只平均有启停事件的那几分钟，不是一小时的总数
+    el.insertAdjacentHTML('beforeend', '<p class="vz-note">一天的图按每分钟计次数；七天的图每小时一个点，是这一小时里有启动或退出的那几分钟的平均次数，不是一小时加起来的总数。没有事件记录的分钟留空。</p>');
     return { set() { chart.set(lifecycleData(data)); } };
   }
   let hashDone = false;
