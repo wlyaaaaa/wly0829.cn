@@ -226,8 +226,8 @@
   // 图例上不写一排“0 分钟”（像测过是零），写“没有这类记录”和来源说明；有记录的照常写时长，0 就是测过的 0。
   const STATE_NOTE_KEYS = { 'screen-off': 'display_off', sleep: 'sleep', off: 'off' };
   // 关机离线怎么算（本人 11-23 17:20：电脑卡死期间属于关机，不属于缺测）；哪段算关机由后台按这条算好给，页面照画（M593）
-  // 后台只凭成对的关机/开机、睡眠/唤醒证据补关机段；蓝屏要有同轮故障和重启依据（TimeAudit ARCHITECTURE.md:50）
-  const OFF_NOTE = '◆ 是开机或重启的时刻。有成对的关机和开机、睡眠和唤醒记录，那段才算关机；蓝屏要有同一次的故障和重启记录，故障到重启那段才算关机；只有一个重启点的，前面那段空白仍是没记录';
+  // 后台只凭成对的关机/开机证据补关机段（成对的睡眠/唤醒补睡眠段）；蓝屏要有同轮故障和重启依据（TimeAudit live_usage.py apply_power、ARCHITECTURE.md:50）
+  const OFF_NOTE = '◆ 是开机或重启的时刻。有成对的关机和开机记录，那段才算关机；蓝屏要有同一次的故障和重启记录，故障到重启那段才算关机；只有一个重启点的，前面那段空白仍是没记录';
   // 键鼠静止怎么算（M1072）：门槛取回包 idle_threshold_seconds，读不到不写数；手柄、放声音两条只能手写，核法见 docs/live-handwritten.md「使用时间」
   const awayNote = (d) => { const s = Math.round(Number(d?.idle_threshold_seconds)); return `键鼠和手柄都停满${s > 0 ? ` ${s % 60 ? `${s} 秒` : `${s / 60} 分钟`}` : '设定的时长'}，电脑也没在放声音才算`; };
   function stateNotes(d) {
