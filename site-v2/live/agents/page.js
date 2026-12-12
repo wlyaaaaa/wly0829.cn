@@ -596,7 +596,8 @@
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
-    if (kind !== viewer) cellsBefore.clear();
+    const sameViewer = kind === viewer && !state?.meta?.publicationRevoked;
+    if (!sameViewer) cellsBefore.clear();
     viewer = kind;
     if (!d) {
       T.paint(page.root, T.placeholder(state, '智能体'));
@@ -607,10 +608,12 @@
     const headAt = asof(d.at, headerAt);
     const html = `<div class="tp-head"><div><h1>智能体</h1><p>三家 AI 被管得对不对、估工期准不准、干了多少活，再往下是三家怎么被管：设置和钩子。</p></div>
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
-      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline, onPeriod: syncView }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, missing: gone, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
-    T.paint(page.root, html);
-    window.LiveBoardWrap.prose(page.root, 'p:not(.tp-big, .ag-mlegend), h2 > small, .ag-config :is(th, td), .ag-heat-copy, .ag-heat-no-count, .ag-heat--none, .ag-hook-facts dd');
-    measureCardSeparators();
+      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline, onPeriod() { syncView(); draw(); } }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, missing: gone, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
+    const pointed = sameViewer && page.root.querySelector('.ag-h24-col.is-hi');
+    T.paint(page.root, html, () => {
+      measureCardSeparators();
+      if (pointed?.isConnected) window.AgentsHours.restoreHour(pointed);
+    }, 'p:not(.tp-big, .ag-mlegend), h2 > small, .ag-config :is(th, td), .ag-heat-copy, .ag-heat-no-count, .ag-heat--none, .ag-hook-facts dd');
     const rows = feed(d), reason = d.work_stats?.unavailable_reason;
     if (reason && !rows.some(row => row.text)) rows.push({ text: WORK_UNAVAILABLE.get(reason) ?? reason });
     page.tick.set(rows, { off: state.offline, state });
