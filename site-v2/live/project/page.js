@@ -2080,6 +2080,8 @@
     link(state) {
       setMainRead(state);
       projectLink = state;
+      if (state.refreshParts && state.data && !state.offline && !state.warming)
+        blocks.get('visits')?.siteVisits?.retryMissing(state.viewer.kind, state.refreshParts);
       // 通用状态会先收到回包，项目还在等首批卡片。正文画出前保留本次重读。
       if (first && state.readFailed && !state.data && state.conn?.stage === 'retrying') {
         openingRetry = true;

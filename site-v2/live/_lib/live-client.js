@@ -1081,10 +1081,12 @@
   const shownVersion = (e, state) => state.publicPaused || state.meta.source === 'fallback' ? 'public'
     : state.data !== null ? (state.meta.viewer?.kind === 'owner' ? 'owner' : 'public')
     : e.answeredViewer ? (e.answeredViewer === 'owner' ? 'owner' : 'public') : null;
-  function emit(e, onlyPhase = false) {
+  function emit(e, onlyPhase = false, confirmed = false) {
     const usingBackup = !!backupAllowed();
     if (usingBackup) loadFallback();
     const state = present(e);
+    // 只有本次真正收到正文或确认未变，才通知页面补读；连接状态改变也会触发 emit。
+    if (confirmed && e.listeners.size) state.refreshParts = [];
     if (connectionOffline && !state.offline && !publicPaused) reconnected();
     const offSince = groupSeen ? confirmedHostOff && (confirmedHostOff.offSince || true)
       : state.hostOff ? state.link.offSince || true : null;
@@ -1675,7 +1677,7 @@
         clearFailure(e);
       }
       settle(e, waitingOnData);
-      const shown = emit(e);
+      const shown = emit(e, false, response.status === 304 || response.status === 200 && body?.data != null);
       if (response.status === 304 || response.ok) mainConfirmed(e);
       return retryDone({ ...shown, receivedReadingAt, emptyReading: response.ok && body?.data == null });
     })().finally(() => {
@@ -1762,6 +1764,8 @@
       const reads = attempts.filter(([e]) => e.listeners.size && !e.stopped);
       // 单件详情确认缺失就停止自动重读，这次手点仍须报缺。
       result.missed = missedBlocks(reads) + attempts.filter(([e, s]) => e.stopped && missingItem(e, s.meta.status, s.data)).length;
+      // 只带回这次主读触发的分表结果，稍后轮询另有自己的那一份。
+      result.parts = reads.flatMap(([, s]) => s.refreshParts || []);
       result.readings = reads.filter(([, s]) => s.receivedReadingAt)
         .map(([e, s]) => ({ path: e.path, at: s.receivedReadingAt }));
     }

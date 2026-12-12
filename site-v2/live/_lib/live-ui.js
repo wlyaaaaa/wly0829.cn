@@ -1617,7 +1617,10 @@
             (!audience || audience === last?.viewer?.kind)) {
           const newer = (!Number.isFinite(before) || Date.parse(finishedAt) > before) &&
             summary.readings.some(r => r.at === finishedAt && r.path === finishedPath);
-          result = summary.missed ? `${summary.missed} 块没读到` : newer ? '有新数' : '数没变';
+          // 按停转时的实际结果说，不为分表延长转圈。
+          const parts = summary.parts || [];
+          const missed = summary.missed + parts.filter(p => p.missed).length;
+          result = missed ? `${missed} 块没读到` : newer || parts.some(p => p.changed) ? '有新数' : '数没变';
           resultLabel = finishedLabel;
           resultTimer = setTimeout(() => { clearResult(); updatePending(); }, 5000);
         }
