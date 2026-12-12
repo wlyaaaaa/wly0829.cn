@@ -363,7 +363,8 @@
   const archiveMissing = () => { clearRecord(); empty(ARCHIVE_MISSING, false, '这件事'); };
   const archiveLoading = () => { heroRead.set({ phase: 'wait' }); detailsRead.set({ phase: 'wait' }); };
   $('item-action-receipts')?.addEventListener('item-write', ({ detail }) => {
-    if (latestDetail && detail.saved?.includes(id)) showItem(latestDetail);
+    if (!record || !latestDetail || !detail.saved?.includes(id)) return;
+    if (detail.items.some(it => it.id === id && it.item_version === latestDetail.item_version)) showItem(latestDetail);
   });
   function showItem(d) {
     latestDetail = d;
@@ -502,7 +503,7 @@
       if (missingDetail) {
         viewer = s.viewer?.device === 'unavailable' && !window.LiveView?.isPublic?.() ? 'owner' : s.viewer?.kind || 'public';
         nameBack(viewer);
-        stopArchive(); clearRecord();
+        stopArchive(); latestDetail = null; clearRecord();
         empty(status === 404 ? '这一件现在读不到详情（实况接口回“没有这一件”）。'
           : '这一件现在读不到详情（实况接口回了，但这一件的内容是空的）。', false, '这件事');
         part('source').hidden = $('lead-more').hidden = true;
