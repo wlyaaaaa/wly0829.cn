@@ -1,7 +1,0 @@
-html.chat-source-hold:root::view-transition-group(*) { animation: none !important; }
-html.chat-source-hold:root::view-transition-old(*) {
-  animation: chat-source-still 1s linear infinite !important;
-  opacity: 1 !important; transform: none !important; clip-path: none !important; mix-blend-mode: normal;
-}
-html.chat-source-hold:root::view-transition-new(*) { visibility: hidden !important; }
-@keyframes chat-source-still { from, to { opacity: 1; } }
