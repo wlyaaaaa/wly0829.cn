@@ -377,7 +377,15 @@
     const at = time(Object.hasOwn(d.next_plan ?? {}, 'at') ? d.next_plan.at : scheduled);
     return valid(at) && at < now && !(Number(d.next_plan?.period_seconds) > 0) ? at : NaN;
   }
-  function renderHero(d, kind, upcoming, todayCount, runs, quiet) {
+  function overdueStart(d, kind, last) {
+    if (kind !== 'schedule' || d.scheduler !== 'codex' || d.source_readable !== true || d.enabled !== true
+      || d.scheduled_again !== true || ['disabled', 'paused', 'not_started'].includes(d.state)) return '';
+    const due = time(d.next_nominal_at), checked = Math.min(time(d.at), time(d.runs_at));
+    if (!(valid(last?.start) && last.start < due && due < checked && checked <= now)) return '';
+    const until = dayStart(checked) === dayStart(due) ? U.time(checked) : stamp(checked, true);
+    return U.sp(`原定${stamp(due, true)}，截至${until}还没再次启动`);
+  }
+  function renderHero(d, kind, { due, overdue }, todayCount, runs, quiet) {
     const name = d.display_name ?? d.name, last = runs[0];
     U.html($('name'), (marked(field(name, '任务名'), d, ['display_name', 'name'], '任务名') || esc(miss('任务名称'))) + (kind === 'schedule' ? provider(d.scheduler) : ''), false);
     document.title = `${text(name) || '任务详情'} · 实况`;
@@ -389,7 +397,7 @@
     const reason = skippedReason || partial;
     const stateHtml = result(state, kind, showLast ? last : null) + (reason ? ` · ${reason}` : '');
     const textLast = showLast ? `${state === 'not_started' ? '原定' : kind === 'pickup' ? '最近' : '上次'} ${esc(stamp(runTime(last), state !== 'skipped'))}${last.start == null && last.due == null ? ' 结束' : ''} ` : '';
-    const due = upcoming[0], original = valid(time(d.next_plan?.original_at)) ? time(d.next_plan.original_at) : kind === 'plan' ? pastNext(d) : NaN;
+    const original = valid(time(d.next_plan?.original_at)) ? time(d.next_plan.original_at) : kind === 'plan' ? pastNext(d) : NaN;
     const estimatedDue = due === time(d.next_estimated_at) && due !== time(d.next_nominal_at);
     const pending = kind === 'plan' && text(d.next_plan?.pending_text);
     const disabled = kind === 'plan' && (d.state === 'disabled' || d.enabled === false);
@@ -400,6 +408,7 @@
     const oldRead = time(d.last_read_at), oldNext = time(d.last_read_next_at);
     const planStatus = stopped ? disabled ? disabledStatus(d) : showLast && label(d.state, kind)
       : valid(due) ? `${offline ? '原定' : '下次'} ${!offline && estimatedDue ? '预计 ' : ''}${stamp(due, true)}`
+      : overdue ? overdue
       : valid(original) && !originalFinished ? `原定 ${stamp(original, true)}，${pending || miss('结果')}`
       : valid(oldRead) && valid(oldNext) ? `原定 ${stamp(oldNext, true)} · 数据截至 ${U.time(oldRead)}`
       : resident ? d.schedule ? '' : MODE[d.mode] : kind === 'plan' && triggerLine(d) ? triggerLine(d)
@@ -621,8 +630,11 @@
   const bar = U.topbar({ ask: () => task ? `请看实况的任务「${text(task.name)}」，说明怎么跑、最近结果及该关注什么。` : '' });
   const stopChecks = () => { detailWatches.forEach(w => w.stop()); detailWatches = []; };
   function render(d) {
-    const page = pageOf(d), kind = variantOf(d), upcoming = nextRuns(d, kind);
+    const page = pageOf(d), kind = variantOf(d);
     const { runs, duplicates } = runsOf(page ? { ...d, runs: [...d.runs, ...olderRuns.values()] } : d);
+    const overdue = overdueStart(d, kind, runs[0]);
+    // Codex 到点后仍未启动时，预计时刻只是下一次检查。
+    const upcoming = nextRuns(d, kind).filter(t => !overdue || t !== time(d.next_estimated_at));
     const cursor = page ? deepCursor !== undefined ? deepCursor : page.next_cursor ?? null : null;
     const cutoff = dayStart(now) - 6 * DAY;
     const observed = duplicates.size && cursor && runTime(runs.at(-1)) > cutoff;
@@ -634,7 +646,7 @@
     $('task-body').hidden = false;
     const { rows, covered, outcome } = kind === 'schedule' ? {} : metrics(stats, runs, kind);
     const quiet = quietWeek(d, runs, kind, covered) || (neverRan(d, kind) ? '还没跑过' : '');
-    crumbs(d, kind); renderHero(stats, kind, upcoming, kind === 'pickup' && rows[0][2], runs, quiet);
+    crumbs(d, kind); renderHero(stats, kind, { due: upcoming[0], overdue }, kind === 'pickup' && rows[0][2], runs, quiet);
     schedulePrompt(d, kind);
     // 统计格用同一批次的结果；旧包按格里使用的次数分档。
     $('task-stats').dataset.outcome = kind === 'plan' ? outcome : '';
@@ -676,7 +688,8 @@
       U.html($('future-runs'), upcoming.map(t => `<li><time datetime="${new Date(t).toISOString()}">${esc(stamp(t, true))}</time></li>`).join(''), false);
       const future = d.schedule_readings?.future;
       const reason = field(future?.reason, '排期说明');
-      const gap = future?.state === 'complete' || !future && upcoming.length === 3 ? ''
+      const gap = overdue && !upcoming.length ? esc(overdue)
+        : future?.state === 'complete' || !future && upcoming.length === 3 ? ''
         : future?.state === 'none' ? reason || '没有排下一次' : `${upcoming.length ? '其余时间' : '未来运行时间'}：${reason || esc(miss())}`;
       const scheduleAt = time(d.source_at ?? d.at ?? packetAt);
       write($('future-note'), [offline && upcoming.length && (valid(scheduleAt) ? `数据截至 ${U.time(scheduleAt)}` : '断开前的安排'), gap].filter(Boolean).join(' · '));
