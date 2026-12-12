@@ -409,8 +409,18 @@
         if (good?.[1].last_success_at) extra = `${homeUnit(places[good[0]])} ${when(good[1].last_success_at)} 有一份`;
       }
       const shownCause = factHasCause || (tone === 'off' && (fact || cause === '临时快照没清掉')) ? '' : esc(cause);
-      const earlier = (media || skipped) && bad.length === 1 && key === 'h';
-      const reason = [extra, earlier ? 'H 盘上次记录' + (shownCause ? '：' + shownCause : '有缺') : homeProblemText(row, tone, 'backups', options, shownCause)];
+      const disk = bad.length === 1 && ['g', 'h'].includes(key) && (!latestBad?.place || latestBad.place === key) && places[key];
+      const failed = (missing?.reason || row.problem_reason) === 'backup_attempt_failed';
+      const named = disk && cause.startsWith(disk);
+      const detail = named ? esc(cause.slice(disk.length).trim()) : disk && !factHasCause ? esc(cause) : shownCause;
+      const history = disk && key === 'h' && (media || skipped);
+      let issue;
+      if (disk && missing.reason === 'copy_files_skipped') issue = detail || '有文件跳过';
+      else if (failed && !(row.consecutive_failures >= 2 || Date.parse(row.retry_at) <= Date.parse(options.now))) issue = detail || '上次备份没成';
+      else issue = homeProblemText(row, tone, 'backups', options, failed && (named || detail === '上次备份没成') ? '' : detail);
+      if (history && !issue.startsWith('上次')) issue = '上次记录：' + (detail || issue || '有缺');
+      if (disk && issue) issue = homeUnit(disk) + issue;
+      const reason = disk ? [issue, extra] : [extra, issue];
       const next = homeFollowup(row, tone, 'backups', options, ui);
       return homeLine(row, ui, { tone, target: backupTarget(row), fact, reason, next, question: ui.ask(row), problem: true });
     });
