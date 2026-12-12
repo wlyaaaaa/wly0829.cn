@@ -449,8 +449,10 @@
     if (!offline() || photos.sent != null || photos.total != null) {
       const pair = D.pair(photos), known = photos.sent != null && photos.total != null, items = (o, key) => D.count(o, key) + (o[key] == null ? '' : ' 项');
       const [wait, confirm] = Number.isFinite(photos.unconfirmed) ? photoWait(photos, pending) : [D.photoUploadWait(pending)];
+      // 外部原图接口读不到的（external_unreadable）单列，不并进“在等”（PCConfig dashboard-api-contract 661）
       const counts = [pending.count == null && offline() ? '' : wait, confirm,
-        photos.failed == null && offline() ? '' : `失败 ${photos.failed === 0 ? '0 项' : items(photos, 'failed')}`];
+        photos.failed == null && offline() ? '' : `失败 ${photos.failed === 0 ? '0 项' : items(photos, 'failed')}`,
+        Number.isFinite(photos.external_unreadable) && photos.external_unreadable > 0 && `外部接口读不到原图 ${items(photos, 'external_unreadable')}`];
       const pairText = pair.replace(/^(至少 )?(.+)$/, (_, prefix, value) => esc(prefix || '') + tableUnit(value + (known ? ' 项' : '')));
       const scopes = [...new Set(sets.filter(s => s.photos?.required === true && s.photos.scope).map(s => U.fieldText?.(s.photos.scope, viewer) ?? sp(s.photos.scope)))];
       // 标题写这格只算什么，“已传”挪进读数，和本人批过的样子一致（BACKUPMECH1129）
@@ -458,6 +460,15 @@
         `<small>${counts.filter(Boolean).map(text => text === confirm ? esc(text) : `<span class="cloud-count">${esc(text)}</span>`).join(' · ')}</small>${readError ? '' : gap(photos, true)}`, 'backup-cloud'));
     }
     if (!offline() || local.local_only != null) cards.push(card('有本地副本，整类没传云端', local.local_only == null ? `<small>${U.waitMissingHtml(nextAt, U.fieldText(local.gap, viewer), failedRead)}</small>` : big((local.local_only === 0 && D.partial(local, 'local_only') ? '已读范围内 0' : D.count(local, 'local_only')) + ' 类', true), unknown ? '' : gap(local)));
+    // Google 账号空间：云盘、邮件和相册共用一份配额；照各自回包给，旧值带原来的测量时刻并标没刷新（PCConfig dashboard-api-contract 459、657）
+    const g = d.google_drive;
+    if (g && (Number.isFinite(g.free_bytes) || Number.isFinite(g.total_bytes) || viewer === 'public')) {
+      const tb = n => n >= 2 ** 40 ? `${(n / 2 ** 40).toFixed(2)} TB` : `${(n / 2 ** 30).toFixed(1)} GB`;
+      const at = g.observed_at || g.at, old = !!at && Number.isFinite(g.stale_after) && Date.now() - Date.parse(at) > g.stale_after * 1000;
+      const value = Number.isFinite(g.free_bytes) ? big(`还剩 ${tb(g.free_bytes)}`, true) : `<small>${viewer === 'public' ? '具体容量只有本人看得到' : esc(missing())}</small>`;
+      const facts = [Number.isFinite(g.total_bytes) && `共 ${tb(g.total_bytes)}`, '云盘、邮件和相册共用', at && `${old ? '没刷新，' : ''}测于 ${stamp(at)}`].filter(Boolean);
+      cards.push(card('Google 账号空间', value, `<small>${esc(facts.join(' · '))}</small>`));
+    }
     U.html($('backup-summary'), cards.join('') || `<p class="pj-note">${offline() ? esc(missing()) : U.waitMissingHtml(nextAt, '', failedRead)}</p>`);
     return new Set(hCopies.map(s => s.id));
   }

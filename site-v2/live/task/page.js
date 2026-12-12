@@ -98,7 +98,9 @@
   const result = (state, variant, run) => {
     const result = ['ok', 'done', 'failed', 'warn', 'running', 'stopped', 'disabled', 'paused', 'never', 'accepted', 'skipped', 'not_started'].includes(state) ? state : 'unknown';
     const tone = result === 'stopped' ? 'failed' : result === 'not_started' ? 'unknown' : result;
-    const description = variant === 'schedule' ? scheduleResult(result, run) : result === 'unknown' && variant === 'plan' && unknownRun(run);
+    // 手机没连上的那一轮（reason_code=phone_not_connected）不是部分完成，也不算成功：直接写等下次收取（PCConfig dashboard-api-contract 920）
+    const description = result === 'warn' && run?.reason_code === 'phone_not_connected' ? '未连上手机，等待下次收取'
+      : variant === 'schedule' ? scheduleResult(result, run) : result === 'unknown' && variant === 'plan' && unknownRun(run);
     return `<span class="task-result" data-state="${tone}"><i class="task-dot" data-state="${tone}" aria-hidden="true"></i>${esc(description || label(result, variant))}</span>`;
   };
   const runTime = r => r.start ?? r.end ?? r.due;

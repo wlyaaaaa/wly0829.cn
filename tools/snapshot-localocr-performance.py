@@ -15,7 +15,7 @@ TIERS = ("gpu_fast", "cpu", "strong")
 METHOD = (
     "取本机留存的单页已完成识字任务，按实际运行档位统计开始至结束的记录时间差中位数。"
     "结束时间记到秒的任务，核对 CPU 时覆盖到该秒末。按 TimeAudit 每秒左右的整机 CPU 采样，"
-    "剔除期间读数触及 100% 或采样无法覆盖全程的任务；相邻读数间隔超过 2 秒视为缺测。"
+    "整机 CPU 跑满的时段照样计入，只剔除采样无法覆盖全程的任务；相邻读数间隔超过 2 秒视为缺测。"
 )
 
 
@@ -65,14 +65,12 @@ def cpu_states(jobs):
                         for i, (_, _, start, end) in enumerate(jobs))
     sql = f"""
     WITH jobs(id, started, ended) AS (VALUES {bounds})
-    SELECT id, CASE WHEN saturated THEN 'full'
-                    WHEN observed @> tstzrange(started, ended) THEN 'covered'
-                    ELSE 'uncovered' END
+    SELECT id, CASE WHEN observed @> tstzrange(started, ended) THEN 'covered' ELSE 'uncovered' END,
+           coalesce(saturated, false)
     FROM jobs CROSS JOIN LATERAL (
         SELECT bool_or(cpu >= 100 AND stamp >= started AND stamp < ended
                        OR near AND stamp > started AND prior < ended AND greatest(cpu, prior_cpu) >= 100) AS saturated,
-               range_agg(tstzrange(prior, stamp)) FILTER (WHERE near AND cpu >= 0 AND cpu < 100
-                                                         AND prior_cpu >= 0 AND prior_cpu < 100) AS observed
+               range_agg(tstzrange(prior, stamp)) FILTER (WHERE near AND cpu >= 0 AND prior_cpu >= 0) AS observed
         FROM (
             SELECT *, stamp - prior <= interval '2 seconds' AS near FROM (
                 SELECT timestamp AS stamp, cpu_total_usage AS cpu,
@@ -99,7 +97,8 @@ def cpu_states(jobs):
         raise SystemExit(f"TimeAudit CPU 历史查询失败，原快照保留。{detail}")
     except OSError as exc:
         raise SystemExit(f"TimeAudit CPU 历史查询无法启动，原快照保留。{exc}")
-    return dict(line.split("|", 1) for line in lines)
+    # 满载时段照样计入（网站 AGENTS.md“满载时测的数看情况算”）；saturated 只用来报其中几张碰到过满载。
+    return {i: (state, full == "t") for i, state, full in (line.split("|", 2) for line in lines)}
 
 
 def main():
@@ -112,16 +111,16 @@ def main():
     states = cpu_states(jobs)
     grouped = {tier: [] for tier in TIERS}
     for i, (tier, seconds, _, _) in enumerate(jobs):
-        if states[str(i)] == "covered":
+        if states[str(i)][0] == "covered":
             grouped[tier].append(seconds)
-    counts = Counter(states.values())
+    counts = Counter(state for state, _ in states.values())
     data = {
         "snapshot_date": today.isoformat(),
         "snapshot_date_label": f"{today.month} 月 {today.day} 日快照",
         "total_count": counts["covered"],
         "tiers": {tier: {"count": len(values), "median_seconds": round(median(values), 2) if values else None}
                   for tier, values in grouped.items()},
-        "cpu_full_excluded_count": counts["full"],
+        "cpu_full_included_count": sum(1 for state, full in states.values() if state == "covered" and full),
         "cpu_uncovered_count": counts["uncovered"],
         "unusable_timing_count": skipped["unusable_timing_count"],
         "unreadable_manifest_count": skipped["unreadable_manifests"],

@@ -492,9 +492,9 @@ active protection contract; ordinary website editing does not acquire them.
   phone recovery bundles, dual preservation/read-back, and fail-closed controls
   against unattended loss. It also explains that the media library owns fast
   retrieval and image understanding while LocalOCR contributes bounded exact
-  text evidence to the same catalog rather than a second index; it exposes the
-  one no-quota selected-media entry with separate photo/video roots, current
-  counts and E/G read-back. A canonical original deleted by the owner in the
+  text evidence to the same catalog rather than a second index. Explain the
+  single folder for featured photos (no quota) and E/G read-back. Leave
+  current counts to the live dashboard. A canonical original deleted by the owner in the
   trusted file manager is authoritative retirement, not an accidental-loss or
   restore request. Its Overview also contains 10–20 owner-authorized,
   aesthetically selected real photos with lightweight thumbnails and clearly

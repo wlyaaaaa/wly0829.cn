@@ -70,6 +70,6 @@ CI 使用 Ubuntu，只部署成品，不运行源码构建、扫描、公开内�
 
 准备库继续解析旧完整 GET、HEAD/CRC64/MD5、混合复用以及同版本机内容核验回执。它们分别保留原 `release_id`、checker 身份、对象指纹与核验方法，不把旧全包封口写成新发布的必要步骤，也不把新 HEAD 改名为旧正文核验。
 
-定稿器的遗留资源解析仍使用对应历史提交中的 `site-release/release-manifest.json`。资源复制和继承逻辑在 `prepare-oss-release.py`。成品恢复按 [现役恢复入口](publish-and-scan.md#成品恢复) 从可用源码重新组装并发布，上一版独用素材随新版清理。
+定稿器的遗留资源解析仍使用对应历史提交中的 `site-release/release-manifest.json`。资源复制和继承逻辑在 `prepare-oss-release.py`。回收时保留当前版、紧邻上一成功版的素材及其引用，也保留在途发布占用的对象。按[现役恢复入口](publish-and-scan.md#成品恢复)恢复时，紧邻上一成功版可直接用该版已核的成品，更早的版本从可用源码重新组装并发布。
 
 本地准备器保留 `--test-loopback` 的测试材料语义：loopback 计划明确为 `test_only`，不能作为生产传送。已有受控静态补取回执记录首次失败和一次实际补取、响应正文及 MIME/CORS，不能冒充原生冷网络或速度达标。记录这些迁移材料不表示本轮上传、Pages 部署或旧回退已执行。

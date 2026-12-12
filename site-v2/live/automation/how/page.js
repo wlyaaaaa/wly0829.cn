@@ -40,7 +40,7 @@
       const [value, note] = readingNumber(key, p[key], at);
       return value == null ? '' : T.duration(value) + note;
     };
-    const timeout = duration('ai_timeout_seconds'), daily = duration('daily_ai_seconds');
+    const timeout = duration('ai_timeout_seconds');
     if (id === 'auto-repair') {
       const idle = duration('idle_seconds'), workspace = duration('workspace_lookback_seconds');
       const construction = duration('construction_window_seconds');
@@ -48,12 +48,8 @@
       return [
         limits ? `${limits}。` : '',
         construction ? `看有没有人在修时，查最近 ${construction}有没有施工动静${workspace ? '；' : '。'}` : '',
-        workspace ? `开工后把最近 ${workspace}的对话和提交交给 AI 参考。` : '',
-        daily ? `每天和“AI 约好的事”合用 ${daily} AI 时间。` : '',
+        workspace ? `开工后把最近 ${workspace}的对话交给 AI 参考；报上来的问题指明了仓库里的文件时，再附上这段时间改过这些文件的提交。` : '',
       ].join('');
-    }
-    if (id === 'ai-commitments' && daily) {
-      return `每天和自动修理合用 ${daily} AI 时间。`;
     }
     // reply_wait_seconds 是 AI 回复的手机通知最多等摘要多久（从回复结束算），后台给了才写
     if (id === 'excerpt') {
@@ -70,7 +66,7 @@
       const [normal, normalOld] = readingDuration('normal', p.normal_wait_seconds, at);
       const old = !urgent ? normalOld : !normal || urgentOld === normalOld ? urgentOld : '';
       const wait = [urgent && `急件 ${urgent}${old ? '' : urgentOld}`, normal && `普通件 ${normal}${old ? '' : normalOld}`].filter(Boolean).join('、');
-      return `${limit}只有要本人花钱、删只有一份的数据、亲手做或登录、补只有他知道的、做取舍的，才转给本人。同一处修好后又坏，照常交 AI 修，修的时候写明这是第几次坏、之前怎么修的，查为什么修不住。${wait ? `${wait}还没人接手，会登记一件“有故障排队超过接手时限”${old}。` : ''}`;
+      return `${limit}只有要本人花钱、删只有一份的数据、亲手做或登录、补只有他知道的、做取舍的，才转给本人。同一处近 30 天修好又坏、隔天又出，或两次确认恢复后又坏，现在还坏着，就先停下普通派修和例行复查，核对是不是同一个原因：同一个原因由 AI 拟一张卡，请本人选撤掉、换做法还是接受；证实是新的原因，从第一轮重新算。一直失败、反复报同一份回执的不算复发；已经有人接手或定了处理的，照原来的安排。${wait ? `${wait}还没人接手，会登记一件“有故障排队超过接手时限”${old}。` : ''}`;
     }
     if (id === 'ai-commitments') {
       const [limit, note] = readingNumber('check_limit', p.check_limit, at);
