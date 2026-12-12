@@ -1450,6 +1450,18 @@
   }
   function read(e, isInitial = false, card, replace = false) {
     const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
+    if (replace === 'online') {
+      // 联网时接手原定补读。藏页期间过了两分钟，先让原轮退出，再由这次联网重开一轮。
+      if (bounded && e.pending && e.requestVersion === publicationVersion) {
+        e.itemRetry?.wake?.();
+        if (Date.now() >= e.retryDeadline) {
+          const id = e.readId;
+          return e.pending.then(state => e.readId === id && e.retryExhausted && e.token === device() &&
+            !e.stopped && !publicPaused && !document.hidden ? read(e, false, undefined, true) : state);
+        }
+      }
+      replace = !!e.retryExhausted;
+    }
     // 页眉手点重读（'manual'）：这一块已有一笔在路上、还没读失败、整页也没判连不上，就等它回来用它的结果，
     // 不擦标签另发一笔（M1944）。路上那笔已失败、要重连、版本已换时照旧另发；授权写完、换代后要新读的调用方传 true，照旧另发。
     if (replace === 'manual') replace = !(e.pending && e.requestVersion === publicationVersion && !e.failure && !offline());
@@ -1511,12 +1523,13 @@
           }
         };
         if (bounded) {
-          const deadline = Date.now() + 120000;
+          const deadline = e.retryDeadline = Date.now() + 120000;
           let error;
           e.retryExhausted = false;
           for (let delay = 5000; ; delay *= 2) {
             error = null;
             const requestUrl = delay === 5000 ? url : target.url;
+            e.requestedAt = Date.now();
             await fetchOnce(requestUrl, Math.min(READ_WAIT_MS, Math.max(1, deadline - Date.now()))).catch(failure => {
               error = failure; response = body = null;
             });
@@ -1743,14 +1756,16 @@
     }
     return missing + failedRoutes.size;
   }
-  let refreshOnShow = false;
+  let refreshOnShow = 'resume';
   async function refresh(onlyDue, fresh = false, path) {
     if (pairing) return pairing.then(() => refresh(onlyDue, fresh, path));
     const resume = onlyDue === 'resume', polling = onlyDue === true || onlyDue === 'due';
+    const online = onlyDue === 'online' || onlyDue === 'reconnect';
     if (publicPaused && (polling || onlyDue === 'reconnect')) return { ok: false, at: null };
     // 写完后的快读、断网和恢复联网在后台合成一次，回前台再取。授权写后的指定读口照旧。
     if (document.hidden && !path && fresh !== 'manual') {
-      if (!polling && !resume) refreshOnShow = true;
+      if (online) refreshOnShow = 'online';
+      else if (!polling && !resume && refreshOnShow !== 'online') refreshOnShow = false;
       return { ok: false, at: null };
     }
     // 手动重读只更新订阅中的资源，旧请求的迟到回包和非订阅资源的旧断线不参与本轮。
@@ -1775,7 +1790,7 @@
       emit(next);
       return next;
     });
-    const replace = fresh;
+    const replace = online ? 'online' : fresh;
     const probe = publicPaused && (active[0] || !path && entry(pausedEntry.resource, pausedEntry.query));
     const states = probe ? [await read(probe, false, undefined, replace)] : [];
     if (publicPaused) return { ok: false, at: null };
@@ -1844,11 +1859,11 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     const catchUp = refreshOnShow;
-    refreshOnShow = false;
+    refreshOnShow = 'resume';
     if (mainResource === ACCESS) return refreshPath(ACCESS, !currentEntries().some(e => e.path === ACCESS && e.pending));
-    return refresh(catchUp ? false : 'resume');
+    return refresh(catchUp);
   });
-  window.addEventListener?.('online', () => refresh(false));
+  window.addEventListener?.('online', () => refresh('online'));
   window.addEventListener?.('storage', event => {
     if (event.key === 'wly-cockpit-device' || event.key === null) refresh('resume');
   });
