@@ -945,13 +945,13 @@
     e.reading = null;
   }
   // 一次读完以后：202 还在准备就接着等、过一会儿再问；别的都算这一读有了结果
-  function settle(e) {
-    const r = e.reading;
-    if (r && e.data === null && e.warming && e.listeners.size) {
-      clearTimeout(r.retry);
+  function settle(e, waitingOnData = false) {
+    if (waitingOnData && e.listeners.size) {
+      // 有旧数时照首开节奏补读，保留原采时，不重放首开的加载动画。
+      const r = e.reading ||= { timers: [], tries: 0 };
       const wait = Math.min(15000, 2000 * 2 ** r.tries++);
       r.retryAt = Date.now() + wait;
-      r.retry = later(() => { if (!document.hidden && e.reading === r) read(e); }, wait);
+      r.retry = later(() => { if (!document.hidden && e.reading === r && e.token === device()) read(e); }, wait);
       return;
     }
     e.answered = true;
@@ -1081,10 +1081,12 @@
   const shownVersion = (e, state) => state.publicPaused || state.meta.source === 'fallback' ? 'public'
     : state.data !== null ? (state.meta.viewer?.kind === 'owner' ? 'owner' : 'public')
     : e.answeredViewer ? (e.answeredViewer === 'owner' ? 'owner' : 'public') : null;
-  function emit(e, onlyPhase = false) {
+  function emit(e, onlyPhase = false, confirmed = false) {
     const usingBackup = !!backupAllowed();
     if (usingBackup) loadFallback();
     const state = present(e);
+    // 只有本次真正收到正文或确认未变，才通知页面补读；连接状态改变也会触发 emit。
+    if (confirmed && e.listeners.size) state.refreshParts = [];
     if (connectionOffline && !state.offline && !publicPaused) reconnected();
     const offSince = groupSeen ? confirmedHostOff && (confirmedHostOff.offSince || true)
       : state.hostOff ? state.link.offSince || true : null;
@@ -1442,6 +1444,8 @@
     const id = e.readId = ++readSequence;
     const obsolete = () => id !== e.readId || version !== publicationVersion || e.token !== device();
     const discarded = () => ({ ...snapshot(e), data: null });
+    // 手点、回前台或常规轮询先发了，就由这一笔接手，旧倒数不再触发。
+    if (e.reading?.retry) { clearTimeout(e.reading.retry); e.reading.retryAt = null; }
     begin(e); awaitFresh(e);
     e.requestedAt = Date.now();
     const request = (async () => {
@@ -1597,7 +1601,9 @@
         return retryDone(emit(e));
       }
       e.status = response.status; e.error = ''; e.publicationRevoked = false; e.sectionUnavailable = false;
+      let waitingOnData = false;
       if (response.status === 304) {
+        e.warming = false;
         clearFailure(e); freshArrived(e); noteReadSuccess(e); e.missCount = 0; e.fallbackNote = ''; e.lagging = false;
         observedConnection(e, via === 'host-off' ? { state: 'offline', basis: 'response', reason: via, offSince }
           : !visitor && e.validatedLink?.basis === 'heartbeat' && !hostOffline(e.validatedLink) ? e.validatedLink : { state: 'online', basis: 'response' }, e.data !== null);
@@ -1606,7 +1612,7 @@
       } else if (response.ok) {
         freshArrived(e); e.missCount = 0;
         e.warming = response.status === 202 || body?.q === 'warming';
-        const waitingOnData = e.warming && body?.data == null;
+        waitingOnData = e.warming && body?.data == null;
         if (waitingOnData) noteReadFailure(e);
         else noteReadSuccess(e);
         e.lagging = waitingOnData && e.data !== null && isMain(e);
@@ -1670,8 +1676,8 @@
         }
         clearFailure(e);
       }
-      settle(e);
-      const shown = emit(e);
+      settle(e, waitingOnData);
+      const shown = emit(e, false, response.status === 304 || response.status === 200 && body?.data != null);
       if (response.status === 304 || response.ok) mainConfirmed(e);
       return retryDone({ ...shown, receivedReadingAt, emptyReading: response.ok && body?.data == null });
     })().finally(() => {
@@ -1758,6 +1764,8 @@
       const reads = attempts.filter(([e]) => e.listeners.size && !e.stopped);
       // 单件详情确认缺失就停止自动重读，这次手点仍须报缺。
       result.missed = missedBlocks(reads) + attempts.filter(([e, s]) => e.stopped && missingItem(e, s.meta.status, s.data)).length;
+      // 只带回这次主读触发的分表结果，稍后轮询另有自己的那一份。
+      result.parts = reads.flatMap(([, s]) => s.refreshParts || []);
       result.readings = reads.filter(([, s]) => s.receivedReadingAt)
         .map(([e, s]) => ({ path: e.path, at: s.receivedReadingAt }));
     }

@@ -381,8 +381,8 @@
       return;
     }
     const prior = b.siteVisits, sameAudience = prior?.viewer === viewer;
-    const start = id => ({ rows: [], ...(sameAudience && { rows: prior[id].rows, at: prior[id].at, total: prior[id].total }), status: U.waitWord });
-    const state = b.siteVisits = { viewer, daily: start('daily'), top_pages: { ...start('top_pages'), page: 0 } };
+    const start = id => ({ rows: [], ...(sameAudience && { rows: prior[id].rows, at: prior[id].at, total: prior[id].total, report: prior[id].report }), status: U.waitWord });
+    const state = b.siteVisits = { viewer, daily: start('daily'), top_pages: { ...start('top_pages'), page: sameAudience ? prior.top_pages.page : 0 } };
     b.signature = signature;
     const tags = [['dwell', '已观察的页面停留', 'file'], ['speed', '打开速度（按省份和运营商）', 'speed'], ['crawlers', '图片桶 AI 爬虫请求下限', 'picture']]
       .map(([id, label, glyph]) => link(Record(id), `${label} ${fmt(m[id]?.count, '条')}`, 'site-chip', glyph)).join('');
@@ -394,7 +394,9 @@
       const text = `${name} ${fmt(count, '次')}`;
       return Number.isFinite(count) ? `<span class="live-parts__keep">${text}</span>` : text;
     });
-    U.html(b.viz, `<p class="site-lead">近 7 天 ${fmt(v, '个浏览器')}来过，页面被打开 ${fmt(p, '次')}</p>
+    // 父层更新会清空图和翻页器的子节点，不能复用还记着上次内容的空壳。
+    const content = document.createElement('div');
+    U.html(content, `<p class="site-lead">近 7 天 ${fmt(v, '个浏览器')}来过，页面被打开 ${fmt(p, '次')}</p>
       <div class="site-visit-grid"><div class="site-visit-counts"><strong>${fmt(v, '个浏览器')}</strong><p>页面被打开 ${fmt(p, '次')}</p>
       <p class="site-cut">“来过”按浏览器算，留下任何一条记录都算；“打开”只数页面被打开几次。</p>
       <p>${U.dottedParts(devices)}</p><p>首次来 ${fmt(cohort.first_observed_in_window, '个')} · 以前来过 ${fmt(cohort.returning_observed_before_window, '个')}</p>
@@ -404,6 +406,7 @@
       <section><h3>${withIcon('file', '被打开最多的页')}</h3><div data-site-ranks></div><div class="site-pager" data-site-rank-nav></div></section></div>
       <ul class="site-probes site-visit-readings">${visitsReadings(data.automatic_results)}</ul>
       <div class="site-visit-foot"><div class="site-detail-links">${tags}</div>${agoCut(m.visitors?.at)}</div>`, false);
+    b.viz.replaceChildren(...content.childNodes);
     const daily = b.viz.querySelector('[data-site-daily]'), rank = b.viz.querySelector('[data-site-ranks]'), nav = b.viz.querySelector('[data-site-rank-nav]');
     const reading = (host, slot) => {
       host.parentElement.querySelector('[data-site-record-cut]')?.remove();
@@ -434,20 +437,49 @@
         drawRank();
       });
     };
-    async function receive(id, cursor, request = readVisit(id, cursor)) {
+    async function receive(id, cursor, request = readVisit(id, cursor), report = { missed: true }) {
+      const slot = state[id], draw = id === 'daily' ? drawDaily : drawRank;
+      const incomplete = !slot.at || slot.report?.missed;
+      if (!cursor) slot.report = report;
       const result = await request, packet = result?.data;
       if (b.siteVisits !== state) return;
-      const slot = state[id], draw = id === 'daily' ? drawDaily : drawRank;
-      if ((result?.meta?.viewer?.kind || 'public') !== viewer || !Array.isArray(packet?.items)) {
+      if ((result?.meta?.viewer?.kind || 'public') !== viewer || result?.again || !Array.isArray(packet?.items)) {
         slot.status = result ? window.ProjectAdditions.readingStatus(result) : U.waitMissing(null, '', true);
-        if (!cursor) result?.again?.then(() => { if (b.siteVisits === state) void receive(id); });
+        // HTTP 成功但首批缺行时没有 again；只在下次项目主包回来时补这一张。
+        if (!cursor && packet && [200, 304].includes(result.meta?.status) && result.meta.viewer?.kind === viewer) slot.missing = true;
+        if (!cursor && result?.again) {
+          slot.waiting = true;
+          result.again.then(() => {
+            slot.waiting = false;
+            if (b.siteVisits === state) void receive(id, null, undefined, slot.report);
+          });
+        }
         draw();
         return;
       }
+      if (!cursor && [200, 304].includes(result.meta?.status) && !result.warming && !U.isStale(packet)) {
+        report.missed = false;
+        report.changed = incomplete || slot.total !== packet.total ||
+          JSON.stringify(slot.rows.slice(0, packet.items.length)) !== JSON.stringify(packet.items);
+      }
+      if (id === 'top_pages' && !cursor) slot.page = Math.min(slot.page, Math.max(0, Math.ceil(packet.items.length / first5) - 1));
       Object.assign(slot, { rows: cursor ? [...slot.rows, ...packet.items] : packet.items, total: packet.total, next: packet.next,
         at: packet.source_at || packet.at || result.meta?.at, status: U.isStale(packet) ? window.ProjectAdditions.readingStatus(result) : '' });
       draw();
     }
+    state.retryMissing = (audience, parts) => {
+      if (audience !== viewer) return;
+      for (const id of visitSections) {
+        const slot = state[id];
+        if (slot.missing) {
+          slot.missing = false;
+          void receive(id);
+        }
+        // again 由本次主读接通后唤醒。换一份结果，避免下一轮补到算进这一轮。
+        if (slot.waiting) slot.report = { missed: true };
+        if (slot.report?.missed) parts.push(slot.report);
+      }
+    };
     drawDaily(); drawRank();
     for (const id of visitSections) void receive(id, null, openingReadings?.[id]);
   }
