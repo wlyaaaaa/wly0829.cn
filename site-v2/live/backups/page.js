@@ -463,11 +463,16 @@
       const [wait, confirm] = Number.isFinite(photos.unconfirmed) ? photoWait(photos, pending) : [D.photoUploadWait(pending)];
       const counts = [pending.count == null && offline() ? '' : wait, confirm, D.photoReadFailure(photos),
         photos.failed == null && offline() ? '' : `失败 ${photos.failed === 0 ? '0 项' : items(photos, 'failed')}`];
+      const countText = counts.filter(Boolean).map((text, i, list) => {
+        const parts = esc(text).split(/(?<=，)/);
+        if (i < list.length - 1) parts[parts.length - 1] += '&nbsp;·';
+        return parts.map(part => `<span class="cloud-count">${part}</span>`).join('');
+      }).join(' ');
       const pairText = pair.replace(/^(至少 )?(.+)$/, (_, prefix, value) => esc(prefix || '') + tableUnit(value + (known ? ' 项' : '')));
       const scopes = [...new Set(sets.filter(s => s.photos?.required === true && s.photos.scope).map(s => U.fieldText?.(s.photos.scope, viewer) ?? sp(s.photos.scope)))];
       // 标题写这格只算什么，“已传”挪进读数，和本人批过的样子一致（BACKUPMECH1129）
       cards.push(card(scopes.length === 1 && scopes[0] ? `照片云（${scopes[0]}）` : '照片云', known ? `<b class="cloud-numbers">已传${/^至少 /.test(pair) ? '' : ' '}${pairText}</b>` : `<small>${pairText}</small>`,
-        `<small>${counts.filter(Boolean).map(text => text === confirm ? esc(text) : `<span class="cloud-count">${esc(text)}</span>`).join(' · ')}</small>${readError ? '' : gap(photos, true)}`, 'backup-cloud'));
+        `<small>${countText}</small>${readError ? '' : gap(photos, true)}`, 'backup-cloud'));
     }
     if (!offline() || local.local_only != null) cards.push(card('有本地副本，整类没传云端', local.local_only == null ? `<small>${U.waitMissingHtml(nextAt, U.fieldText(local.gap, viewer), failedRead)}</small>` : big((local.local_only === 0 && D.partial(local, 'local_only') ? '已读范围内 0' : D.count(local, 'local_only')) + ' 类', true), unknown ? '' : gap(local)));
     // Google 账号空间：云盘、邮件和相册共用一份配额；照各自回包给，旧值带原来的测量时刻并标没刷新（PCConfig dashboard-api-contract 459、657）
