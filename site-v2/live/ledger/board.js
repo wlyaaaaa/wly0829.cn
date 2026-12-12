@@ -56,7 +56,12 @@
     if (out === 'not_fixed' && (row.outcome === 'not_done' || row.event === 'Close' && ['ended', 'superseded'].includes(row.to))) return 'not_done';
     return out;
   }
-  const waitText = v => { const t = U.fieldText(v, viewer).trim(); return t && !t.startsWith('等') ? `等：${F(v, '等的原因')}` : F(v, '等的原因'); };
+  function waitText(it, source, name) {
+    const v = source?.text || it.when, text = U.fieldText(v, viewer).trim();
+    // 有复查时间的结果是要等的条件。没有时间的也可能是暂停说明或已发生的故障。
+    const condition = source?.kind === 'wait_result' && stamp(nextOf(it));
+    return (condition && text && !text.startsWith('等') ? '要等到' : '') + F(v, name) + vtag(source, 'text', name + '这句');
+  }
   // check_count 是已经看过的次数；复看次数不代表修理轮数或处理结局
   const positive = n => Number.isInteger(n) && n > 0;
   const full = it => known(it.check_count) && positive(it.check_limit) && it.check_count >= it.check_limit;
@@ -132,10 +137,10 @@
   function pendingText(it) {
     const wait = it.park?.text || it.wait?.text || it.when;
     if (wait && U.fieldText(wait, viewer).trim() !== '等约好的时间再看。')
-      return F(wait, '在等什么') + vtag(it.park?.text ? it.park : it.wait, 'text', '在等什么这句');
+      return waitText(it, it.park?.text ? it.park : it.wait, '在等什么');
     if (claimed(it)) return F(it.fixer.text, '接手情况') + vtag(it.fixer, 'text', '接手情况');
     if (it.wait?.kind === 'wait_claim') return '等 AI 接手';
-    if (active(it) || !it.state || stamp(nextOf(it)) && kindOf(it) === 'repair') return '';
+    if (!full(it) || active(it) || !it.state || stamp(nextOf(it)) && kindOf(it) === 'repair') return '';
     return it.state === 'working' || kindOf(it) === 'repair' ? '账本还没有这次的处理结果' : '等 AI 判结局';
   }
   const groupOf = it => it.group === 'owed' || it.group === 'parked' ? it.group : it.running || it.state === 'working' || it.overdue ? 'owed' : 'parked';
@@ -162,8 +167,8 @@
     const nx = stamp(nextOf(it)), over = it.overdue || (nx && nx <= now);
     const nth = known(it.check_count) ? `第 ${int(it.check_count + 1)} 次，${maxChecks(it)}` : '';
     const late = group === 'owed' && it.overdue && it.fixer?.text, wait = it.wait?.text || it.when;
-    const why = showProgress(it) ? pendingText(it) : group === 'parked' && it.park?.text ? `为什么放着：${F(it.park.text, '为什么放着')}${vtag(it.park, 'text', '为什么放着这句')}`
-      : wait ? waitText(wait) + (it.wait?.text ? vtag(it.wait, 'text', '在等什么这句') : '') : group === 'owed' && active(it) && !late && it.fixer?.text ? F(it.fixer.text, '在等什么') + vtag(it.fixer, 'text', '在等什么这句') : '';
+    const why = showProgress(it) ? pendingText(it) : group === 'parked' && it.park?.text ? `为什么放着：${waitText(it, it.park, '为什么放着')}`
+      : wait ? waitText(it, it.wait, '在等什么') : group === 'owed' && active(it) && !late && it.fixer?.text ? F(it.fixer.text, '在等什么') + vtag(it.fixer, 'text', '在等什么这句') : '';
     const time = full(it) ? (nx ? `${over ? '原定' : nextLabel(it)} ${esc(when(nextOf(it)))}` : '') : late ? F(it.fixer.text, '到点还没了结')
       : nx ? (over ? `<b class="lg-over">该看了</b> 原定 ${esc(when(nextOf(it)))}` : `下次 ${esc(when(nextOf(it)))} 看`) : '';
     const count = !full(it) && (nx || late) ? nth : seenChecks(it);
