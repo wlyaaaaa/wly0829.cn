@@ -90,6 +90,7 @@
     interrupted: { col: 'stopped', tone: 'violet', label: '被中断 · 没记下是谁', verb: '停下' },
     replied: { col: 'stopped', tone: 'slate', label: '回完了 · 没归档', verb: '停下' },
     unknown: { col: 'stopped', tone: 'gray', label: '进展待确认', verb: '最后记录' },
+    side_done: { col: 'archived', tone: 'lilac', label: '做完了', verb: '最后记录' },
     archived: { col: 'archived', tone: 'lilac', label: '做完了', verb: '归档' },
   };
   // 额度窗口：后台给 five_hour | weekly | null（M915 后台 00:04 定）
@@ -102,8 +103,14 @@
   const ownerWords = (text, kind) => kind === 'public' && typeof text === 'string' ? text.replace(/等你/g, '等本人').replace(/问你/g, '问本人').replace(/^你叫停/, '本人叫停') : text;
   const withdrawal = (state, name = '这块') => !state?.publicPaused && state?.meta?.withdrawn && state.meta.status === 503
     ? `${name}正在更新访客版，稍后自动补上。` : '';
-  const statusKind = d => typeof d?.status_kind === 'string' && Object.hasOwn(KINDS, d.status_kind) ? d.status_kind : '';
-  const sortVerb = d => statusKind(d) === 'archived' && d.sort_at_source === 'last_activity' ? '最后动静' : (KINDS[statusKind(d)] || KINDS.unknown).verb;
+  const statusKind = (d, includeSideDone = false) => typeof d?.status_kind === 'string' &&
+    Object.hasOwn(KINDS, d.status_kind) && (includeSideDone || d.status_kind !== 'side_done') ? d.status_kind : '';
+  function sortVerb(d) {
+    const kind = statusKind(d, true);
+    if (kind === 'archived' && d.sort_at_source === 'last_activity') return '最后动静';
+    if (kind === 'side_done' && d.sort_at_source === 'ended_at') return '完成';
+    return (KINDS[kind] || KINDS.unknown).verb;
+  }
   function statusReasonText(row, viewer) {
     const reason = U.fieldText(row.status_reason, viewer).trim();
     return statusKind(row) === 'archived' && row.sort_at_source === 'last_activity' && dayClock(row.sort_at)
