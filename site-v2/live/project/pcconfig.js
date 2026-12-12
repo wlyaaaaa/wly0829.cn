@@ -181,17 +181,33 @@
     const envCounts = [['software', '软件版本', '#software'], ['software_changes', '变化已有记录', '#software-changes'],
       ['runtimes', 'PowerShell', '#runtimes'], ['startup', '开机启动', '#startup']]
       .map(([key, label, hash]) => jump(addresses.env + hash, say(label, number(metric(key).count)) || label));
-    const maintenanceState = ({ pass: '通过', fail: '没通过' })[maintenance.status], nextGovernance = format(governance.next_run_at);
-    const differences = U.dottedParts(Object.entries({ task_differences: '任务清单差', task_added: '新增', task_changed: '变化', task_removed: '移除', startup_differences: '开机启动差' })
-      .map(([key, label]) => say(label, number(reconcile[key]))).filter(Boolean).map(text => `<span class="live-parts__keep">${esc(text)}</span>`));
+    const maintenanceState = ({ pass: '通过', fail: '没通过' })[maintenance.status];
+    const dated = at => parse(at) ? dayStamp(at) : '';
+    const nextGovernance = dated(governance.next_run_at);
+    // 旧回包的 task_differences 只数清单落后。每项差异各有一种改动类型和一种核对结果。
+    const breakdown = 'task_list_behind' in reconcile || 'task_needs_review' in reconcile;
+    const changes = [reconcile.task_added, reconcile.task_changed, reconcile.task_removed];
+    const total = breakdown ? reconcile.task_differences : changes.every(finite) ? changes.reduce((a, b) => a + b) : null;
+    const behind = breakdown ? reconcile.task_list_behind : reconcile.task_differences;
+    const review = breakdown ? reconcile.task_needs_review
+      : finite(total) && finite(behind) && total >= behind ? total - behind : null;
+    const types = numberParts(reconcile, { task_added: '新增', task_changed: '改动', task_removed: '移除' });
+    const classes = [finite(behind) && `${number(behind)} 项登记落后于实际`, finite(review) && `${number(review)} 项还需核对原因`].filter(Boolean);
+    const differences = lineGroup(
+      say('登记清单', dated(reconcile.task_registry_at)),
+      join(say('计划任务差异', amount(total, '项')), types.join('、')) || (has('reconciliation') && '没收到计划任务的核对结果'),
+      total !== 0 && classes.length && (total > 0 ? '其中 ' : '') + classes.join('，'),
+      (typeof reconcile.startup_note === 'string' && reconcile.startup_note.trim()) ||
+        say('开机自启差异', amount(reconcile.startup_differences, '处')));
     const register = '<div class="pc-stats">' + counts + '</div>' + small(at('registry', '登记变化时更新')) +
-      row(title('上次对账') + small(format(metric('reconciliation').at)),
-        differences && `<p>${differences}</p>`,
+      row(title('上次对账') + small(say('周检回执', dated(metric('reconciliation').at))),
+        differences,
         links(rec('governance', '对账逐项', '条'))) +
       row(title('软件治理'), (maintenanceState ? tag(maintenanceState, maintenance.status === 'pass' ? 'ok' : 'bad') : '') +
         paragraph((typeof maintenance.detail === 'string' && maintenance.detail.trim()) ||
           join(maintenance.execution_status === 'error' && '运行有错误', say('后续', amount(maintenance.attention, '项')))) +
-        links(nextGovernance && jump(task('governance'), '下次 ' + nextGovernance)), small(at('maintenance'))) +
+        links(nextGovernance && jump(task('governance'), (maintenance.status === 'fail' ? '整轮能否通过，看下次周检 ' : '下次周检 ') + nextGovernance)),
+        small(say('周检回执', dated(metric('maintenance').at)))) +
       row(title('配置核对'), paragraph(numbers(check, { checked: '查过', skipped: '还没查', mismatched: '不符', unavailable: '查不了' })) + reasonBar) +
       row(title('上次全盘目录盘点'), paragraph(format(v('inventory'))), links(rec('inventory_report', '盘点记录'))) + links(...envCounts) +
       links(jump('/live/project/?id=devconfig-backup#config', '这些软件的设置打包在配置搬家箱'));
