@@ -165,8 +165,29 @@
   const cantOpenTag = () => U.visitorHiddenTag('这次提交的链接', '', 'owner').replace('title="访客看不到 ·', 'title="访客打不开 ·')
     .replace(/data-trust-explanation="[^"]*"/, `data-trust-explanation="${esc(CANT_OPEN[viewer === 'owner' ? 'owner' : 'public'])}"`)
     .replace('<span class="live-mark__label">访客看不到</span>', '<span class="live-mark__label">访客打不开</span>');
+  // 巡检回执只在本人版提供。用检查对象和原证据，恢复、清理和遗留各自列明。
+  function patrolReceipt(receipt) {
+    if (viewer !== 'owner') return '';
+    const names = { network: '网络', private_repo: '私有仓库', codex_cli: 'Codex 命令行',
+      offline_password_center: '离线密码中心', local_backup: '本地备份', remote_control: '远程控制' };
+    const states = { pass: '通过', fail: '未通过', failed: '未通过', not_verified: '没有核实', skipped: '跳过' };
+    const checks = Object.entries(receipt.checks || {}).map(([key, item]) => {
+      const result = states[item.status] || item.status;
+      const facts = [item.evidence, item.current_version && `当前版本 ${item.current_version}`,
+        item.stable_target && `目标稳定版 ${item.stable_target}`, item.upgrade, item.desktop];
+      return [names[key] || key, result, facts.filter(Boolean).join('。').replace(/([。！？])。/gu, '$1')].filter(Boolean).join(' · ');
+    });
+    const group = (title, rows) => {
+      const lines = rows.filter(Boolean).map(line => `<li>${keepWords(esc(line))}</li>`).join('');
+      return lines ? `<p class="ar-sub">${title}${U.visitorHiddenTag(title, '', viewer)}</p><ul class="ar-recorded">${lines}</ul>` : '';
+    };
+    return group('逐项检查', checks) + group('已恢复', list(receipt.recovered).map(item => item.evidence)) +
+      group('清理情况', [receipt.cleanup]) +
+      group('还要跟进', list(receipt.following).map(item => [item.title, item.next_step].filter(Boolean).join(' · ')));
+  }
   function made(r) {
     const receipt = r.receipt || {};
+    const patrol = patrolReceipt(receipt);
     // 本人版什么都给全：后台给本人的也只是“仅本人可见……”这类占位话（后台缺数）时，这一行照样在，写清后台没给原文，
     // 不悄悄少一行、不让本人看到的比访客少（私事线 11-26 04:43）。访客版照后台给的字
     const noOriginal = x => viewer === 'owner' && /^仅本人可见/.test(plainOf(x?.title ?? x?.text ?? x));
@@ -180,7 +201,7 @@
       return keys.length ? keys.some(k => output.includes(k)) : sameText(o.title, x?.title ?? x?.text ?? x);
     };
     const mine = recorded.filter(x => !r.outputs.some(o => sameThing(o, x)));
-    if (!r.outputs.length && !(r.outputCount > 0) && !mine.length && !receipt.told && !receipt.href) return '';
+    if (!r.outputs.length && !(r.outputCount > 0) && !mine.length && !receipt.told && !receipt.href && !patrol) return '';
     // 名字访客那边换了说法的（outputs[].visitor_labels.title），名字后挂全站同一个签；链接访客那边没有的（outputs[].visitor_labels.href = hidden），本人版链接后挂“访客看不到”（主控 11-26 11:02，等后台给）；
     // 成品自己没有地址、这一轮又有业务回执的链接（下面“打开业务回执 ›”或右栏“这件修理的全部几轮 ›”）时，右边不写“没有能打开的地址”，空着
     const rows = r.outputs.map((o, i) => {
@@ -193,7 +214,7 @@
       ${href || o.github ? `<span class="ar-out-go"><a class="tp-link" href="${esc(href || o.githubHref)}"${o.github && viewer !== 'owner' ? ' data-need-trusted="看提交"' : ''}>${esc(o.go)} ›</a>${o.github ? cantOpenTag() : U.visitorLabel({ visitor_labels: o.labels }, 'href', '这件东西的链接', viewer)}</span>`
         : `<span class="tp-small">${fileName ? esc(fileName) : o.kind === 'commit' ? '还没发布，没有能打开的地址' : receipt.href ? '' : '没有能打开的地址'}</span>`}</li>`;
     }).join('');
-    const extra = [mine.length && `<p class="ar-sub">回执里记下的：</p><ul class="ar-recorded">${mine.map(x => `<li>${noOriginal(x) ? '后台没给这件的原文' : F(x?.title ?? x?.text ?? x, '记下的事')}${U.visitorLabel(x, 'title', '这条记下的事', viewer)}</li>`).join('')}</ul>`,
+    const extra = [patrol, mine.length && `<p class="ar-sub">回执里记下的：</p><ul class="ar-recorded">${mine.map(x => `<li>${noOriginal(x) ? '后台没给这件的原文' : F(x?.title ?? x?.text ?? x, '记下的事')}${U.visitorLabel(x, 'title', '这条记下的事', viewer)}</li>`).join('')}</ul>`,
       receipt.told && `<p class="ar-sub">告诉${you()}的：${F(receipt.told, '回执')}</p>`,
       receipt.href && `<p>${link(receipt.href, '打开业务回执 ›')}</p>`].filter(Boolean).join('');
     const count = !rows && r.outputCount > 0 ? `<p class="ar-none">做出 ${int(r.outputCount)} 样，后台这一版没列出是哪几样。</p>` : '';
@@ -297,7 +318,7 @@
   }
 
   // 最后派活程序说结论：做完的照这一轮的结局，暂缓的写为什么先放着，没做成的照真原因（stop：停在哪一步、几点再接着做）
-  function closing(r, lastWords) {
+  function closing(r, lastWords, items) {
     const end = r.finishedAt || r.lastAt, after = r.resumedBy ? other(r.resumedBy) : null;
     const later = r.resumedBy ? `<p class="ar-msg__more"><a href="${esc(R.runPath(category, r.resumedBy))}">${after ? `${esc(clockOf(r, after.startedAt))} ` : '后来'}那一轮接着做 ›</a></p>` : '';
     const note = programCopy(r, F(r.receipt.closingNote, '结局'));
@@ -332,7 +353,18 @@
       const why = stopText || programCopy(r, F(r.reason, '原因') || '原因没记下');
       // 后台的原因句里已经写了“停在「这一步」”的，不再另写一遍“停在：……”
       const stepWords = plainOf(r.stop?.step), step = stepWords && !plainOf(r.stop?.text || r.reason).includes(stepWords) ? `停在：${F(r.stop.step, '这一步')}。` : '', until = T.stamp(r.stop?.until) ? `${esc(T.when(r.stop.until))} 再接着做。` : '';
-      body = `没收到结论：${taggedStop(why + (/[。！？]$/.test(why) ? '' : '。'))}${step}${until}`; tone = 'bad';
+      body = `${r.receipt.available ? '没做成' : '没收到结论'}：${taggedStop(why + (/[。！？]$/.test(why) ? '' : '。'))}${step}${until}`; tone = 'bad';
+      // 失败原因和实际查到的情况可能不同。只补本轮摘要里还没显示的话，不当作 AI 的原文。
+      if (r.summary && !r.who?.program) {
+        const shown = [body, title(r), three(r), ...items.map(item => item.html)].map(html => loose(R.asOwner(CV.flatWords(html), viewer)));
+        const summary = typeof r.summary === 'string' ? R.withoutSubject(r.summary, plainOf(r.subject?.title))
+          .replace(SCAN, '').split(/(?<=[。！？\n])/u).filter(s => {
+            const words = loose(R.asOwner(s, viewer));
+            return words && !shown.some(line => line.includes(words));
+          }).join('').trim() : r.summary;
+        const text = F(summary, '这一轮的处理记录');
+        if (text) body += `<br>处理记录：${withTag(text, U.visitorLabel({ visitor_labels: r.labels }, 'summary', '这一轮的说法', viewer))}`;
+      }
     } else {
       // “这次带入：……”那串明细在对话卡头写了，结论里不再写一遍
       const plainSummary = typeof r.summary === 'string' && lastWords ? r.summary.replace(SCAN, '').match(/[^。！？\n]+[。！？]*|\n+/g) : null;
@@ -427,7 +459,7 @@
       msgs.sort((a, b) => (T.stamp(a.at) ?? Infinity) - (T.stamp(b.at) ?? Infinity));
       lastWords = msgs.findLast(m => m.words)?.words || '';
       // 对话最后的思考摘要（顶层页“思考摘要”那块）：逐步记录里已经有的不再挂
-      const t = CV.thought();
+      const t = chat?.data ? CV.thought() : {};
       if (t.thought && !seenThought.has(norm(CV.visibleText(d.thinking)))) {
         if (!msgs.length) msgs.push({ at: d.at, words: '', body: '', quotes: [], key: 'thought' });
         const words = CV.visibleText(d.thinking), split = splitThought(words);
@@ -443,13 +475,13 @@
     // 帮手：默认收成一行，点“展开”看这个帮手的全部（逐步记录、帮手原名、帮手详情、打开对话）；内容和顶层页的帮手行用同一个函数出
     const helpers = Array.isArray(d.helpers) ? d.helpers : locked ? list(d.helpers?.active) : [];
     helpers.forEach((h, i) => {
-      const messages = locked ? [] : stepMessages(list(h.automation_steps), `h${i}`);
+      const messages = locked || U.chatFields.contentLocked(h, viewer) ? [] : stepMessages(list(h.automation_steps), `h${i}`);
       const last = messages.findLast(m => m.words)?.words;
       const row = CV.helperRow(h, i, words => alreadySaid(last, words));
       if (row.warming) return;
       const own = messages.map(m => say({ who: 'ai', name: esc(row.model || '帮手'), at: clockOf(r, m.at), body: m.body, after: quotes(m.quotes, m.key) })).join('');
       const line = [row.state && `<b class="ar-helper__state">${esc(row.state)}</b>`, row.name || (row.state ? '' : row.head)].filter(Boolean).join('：');
-      const inside = `${own ? `<ol class="ar-chat ar-chat--sub">${own}</ol>` : ''}<p class="ar-helper__meta">${U.fieldHtml(row.meta, { name: '对话内容', kind: viewer })}</p>${row.detail}${row.more}${row.canOpen ? `<div class="ar-helper__acts">${CV.actions(h)}</div>` : ''}`;
+      const inside = `${own ? `<ol class="ar-chat ar-chat--sub">${own}</ol>` : ''}<p class="ar-helper__meta">${U.fieldHtml(row.meta, { name: '对话内容', kind: viewer })}</p>${row.detail}${row.more}${row.canOpen && !h.fromRun ? `<div class="ar-helper__acts">${CV.actions(h)}</div>` : ''}`;
       out.push({ at: h.at, html: `<li class="ar-msg ar-helper" data-who="helper"><details class="ar-helper__fold" id="ar-h-${esc(row.key)}" data-fold-anchor><summary class="live-disclosure"><span class="ar-helper__hook" aria-hidden="true"></span><span class="ar-ava" data-who="helper" aria-hidden="true"></span><b class="ar-helper__who">帮手${row.model ? ` · ${esc(row.model)}` : ''}</b>${T.stamp(h.at) ? `<time>${esc(clockOf(r, h.at))}</time>` : ''}<span class="ar-helper__line">${line}</span><span class="ar-open">展开 ›</span><span class="ar-shut">收起 ‹</span></summary><div class="ar-helper__body">${inside}</div></details></li>` });
     });
     out.sort((a, b) => (T.stamp(a.at) ?? Infinity) - (T.stamp(b.at) ?? Infinity));
@@ -470,37 +502,49 @@
   }
 
   function conversation(r) {
-    const c = r.conversation, d = chat?.data, program = r.who?.program, items = [opening(r, d)];
-    const hiddenFromVisitor = !c.available && c.reason === 'private';
-    const waitingForConversation = r.status === 'running' && !d && !program && !hiddenFromVisitor;
+    const c = r.conversation, d = chat?.data, program = r.who?.program;
+    const hiddenFromVisitor = viewer !== 'owner' && (c.reason === 'private' || c.locked || r.hidden);
+    const locked = U.chatFields.contentLocked(d, viewer);
+    const items = [opening(r, hiddenFromVisitor || locked ? null : d)];
+    // steps_gap 的通用缺项也可能来自仍在准备的对话。
+    const stepsGap = !r.stepsGap || r.stepsGap === '这轮说了什么没有存下来。' && c.reason !== 'not_saved'
+      ? '这一轮暂时没有可看的对话记录。' : r.stepsGap;
+    // 派活程序的首尾由本页单独显示。对话缺席或只给了部分内容时，补同轮、同受众的实录。
+    const steps = program || hiddenFromVisitor || locked ? [] : r.steps.filter(s => s.who === 'ai' || s.who === 'helper');
+    const waitingForConversation = r.status === 'running' && !d && !steps.length && !program && !hiddenFromVisitor;
     // 被藏的对话照新私事规则写“…仅本人可见”（定稿卡-私事）
     // M1790：整轮对话访客看不到，走全站“整块不给”的样子（共用部件 visitorBlock）；这页没有插画，照卡片本来的样子。后台给了别的原因就写在第二行
     const hiddenText = c.why && !/仅本人可见|所以不予展示/.test(c.why) ? c.why : '本人版能看到全部，所以不予展示';
     const veil = `<li class="ar-gap ar-gap--veil">${U.visitorBlock('这一轮对话的计划、思考摘要和回复', { note: hiddenText })}</li>`;
     const ai = d ? CV.who(d) || r.who?.text || 'AI' : r.who?.text || 'AI';
-    const locked = !!d && U.chatFields.contentLocked(d, viewer);
     let note = '', lastWords = '';
     if (program || waitingForConversation) note = '';
-    else if (!c.available && hiddenFromVisitor) items.push({ html: veil });
-    else if (!c.available) note = '这一轮的对话没存下来，看下面派活程序收到的结论。';
-    else if (!d) note = !P.retrying(chat) && (chat?.phase === 'none' || chat?.meta?.status >= 400) ? '这一轮的对话暂不可用。' : U.waitLine(P.retrying(chat) ? U.againWord : U.waitWord, '这一轮的对话', chat?.nextAt);
+    else if (hiddenFromVisitor) items.push({ html: veil });
+    else if (!c.available && !steps.length) note = esc(stepsGap);
+    else if (!d && !steps.length) note = !P.retrying(chat) && (chat?.phase === 'none' || chat?.meta?.status >= 400) ? '这一轮的对话暂不可用。' : U.waitLine(P.retrying(chat) ? U.againWord : U.waitWord, '这一轮的对话', chat?.nextAt);
     else {
-      const { out, gap, lastWords: previous } = middle(r, d, ai, locked);
+      const source = { ...d };
+      if (steps.length && !list(d?.automation_steps).length) source.automation_steps = steps.filter(s => s.who === 'ai');
+      if (steps.length && !list(d?.helpers).length) source.helpers = steps.filter(s => s.who === 'helper' && s.helper)
+        .map(s => ({ ...s.helper, at: s.at, fromRun: true, automation_steps: list(s.helper.steps) }));
+      const { out, gap, lastWords: previous } = middle(r, source, ai, locked);
       lastWords = previous;
       // 整场对访客锁着：照顶层页写哪几样仅本人可见，帮手照列（型号、状态）
       if (locked) items.push({ html: veil });
       else if (gap && out.length) items.push({ html: `<li class="ar-gap">${esc(gap)}，下面是这场对话的摘要和回复。</li>` });
-      else if (!out.length) note = esc(gap || '这一轮说了什么没有存下来。');
+      else if (!out.length) note = esc(gap || stepsGap);
       items.push(...out);
     }
     if (note) items.push({ html: `<li class="ar-gap">${note}</li>` });
     // 还在跑：最后一行写它这会儿在干什么；跑完了：派活程序说结论
-    if (r.status === 'running') {
+    if (r.status === 'running' && program) {
+      if (r.activity) items.push({ html: say({ who: 'dispatcher', name: '派活程序', body: F(r.activity, '当前进展') }) });
+    } else if (r.status === 'running') {
       const doing = d && !locked ? CV.visibleText(d.doing ?? d.progress) : '', now = doing || plainOf(r.activity);
       const activity = now ? `正在${esc(now.replace(/^正在/, '').replace(/[。！？]+$/, ''))}` : '';
       const text = waitingForConversation ? `${activity || '正在跑'}，对话还没传上来，读到就显示在这里。` : activity || '正在想……';
       items.push({ html: `<li class="ar-msg ar-typing" data-who="ai"><span class="ar-ava" data-who="ai" aria-hidden="true"></span><div class="ar-msg__body"><p class="ar-msg__head"><b>${esc(ai)}</b></p><p class="ar-msg__text"><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span>${text}</p></div></li>` });
-    } else items.push(closing(r, lastWords));
+    } else items.push(closing(r, lastWords, items));
 
     // 卡头：这场对话自己的状态（和这一轮的结局分开写）、条数；型号档位、各项时刻、帮手几个、所属项目、App 标签、压缩次数、问情况、打开对话；计划收在“计划”里
     // 访客版对话藏着时后台不给 state，看 metadata 里记的状态
@@ -519,7 +563,7 @@
     const scan = scanOf(r), previousAt = when(P.staleAt(chat));
     const scanLine = (previousAt ? `<p class="ar-talk__note">对话截至 ${esc(previousAt)}</p>` : '') +
       (scan ? `<p class="ar-talk__note ar-talk__scan">${esc(scan)}</p>` : '');
-    if (d && !program && c.available) {
+    if (d && !program && c.available && !hiddenFromVisitor) {
       const m = CV.pageMeta({ automation: true, showElapsed: r.workedMinutes == null }), latest = locked ? '' : CV.workLine(d, m.rawReply).latest, note = locked ? '' : CV.headerNote(d, latest);
       // 后台写了缺因的照写一句：这场只留下逐步回复、没留下思考摘要（Claude 定时任务常这样），不画空的引用框
       const thinkGap = !locked && typeof d.field_gaps?.automation_thinking === 'string' ? d.field_gaps.automation_thinking : '';

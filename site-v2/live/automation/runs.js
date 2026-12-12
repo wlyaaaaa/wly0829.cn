@@ -195,7 +195,7 @@
     const chat = chatId(str(conv?.href));
     const header = conv?.content_locked === true ? chatId(str(conv.header_href)) : '';
     return { available: conv?.available === true && !!chat, id: chat, resource: chat || header ? `chats/${encodeURIComponent(chat || header)}` : '',
-      state: str(conv?.state),
+      state: str(conv?.state), locked: conv?.content_locked === true,
       // 看不到的原因：private 是对访客藏了（hidden_why 写为什么），not_saved 是真没存下来；后台第 17 轮起给（主持 11-24 07:24）
       reason: ['private', 'not_saved'].includes(conv?.unavailable_reason) ? conv.unavailable_reason : '', why: str(conv?.hidden_why),
       // 卡头的事实：几条消息，和对话的软件、型号档位、状态、时刻、第几步、帮手数（metadata，有记录才给）；对话对访客藏着时两版也都给
@@ -211,7 +211,11 @@
       // 暂缓那一轮的“暂时不修”一步是灰点：后台对记成没做成的给 warn（这里落成灰），记成跑完的却给 ok（绿），这里一律落成灰（主控 11-25）
       timeline: list(d.timeline).map(t => ({ at: t.at, text: t.text, tone: base.deferred && typeof t.text === 'string' && t.text.includes('暂时不修') ? 'info' : ['ok', 'bad', 'info'].includes(t.tone) ? t.tone : 'info', href: t.run_id ? runPath(base.category, t.run_id) : T.path(t.href) })),
       conversation: chatOf(d.conversation),
+      steps: viewer !== 'owner' && (base.hidden || d.conversation?.content_locked) ? [] : list(d.steps),
+      stepsGap: str(d.steps_gap),
       receipt: { available: receipt.available === true, href: site(receipt.href), recorded: list(receipt.recorded), told: receipt.told, scan: receipt.scan,
+        ...(viewer === 'owner' ? { checks: receipt.checks, following: list(receipt.following),
+          recovered: list(receipt.recovered), cleanup: str(receipt.cleanup) } : {}),
         closingNote: receipt.closing_note,
         originalText: typeof receipt.original_text === 'string' && (viewer === 'owner' || !receipt.source?.content_locked) ? receipt.original_text : '' },
       prompt: d.prompt_text, prev: str(d.prev_run_id), next: str(d.next_run_id),
