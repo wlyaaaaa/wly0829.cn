@@ -835,7 +835,9 @@
       if (step?.hidden || viewer !== 'owner' && (step?.visibility === 'owner' || step?.public === 'owner')) return detail(label, step);
       const state = step?.status ?? step?.state, text = ({ online: '在采集', running: label === '电脑汇总' ? '正在汇总' : '正在执行', ok: label === '电脑汇总' ? '汇总成功' : '导入成功', success: '导入成功', succeeded: '导入成功', failed: '失败', error: '失败', offline: '没在采集' })[state];
       const archived = pcOffline();
-      const times = [['记录于', step?.at], ['最近尝试', step?.attempted_at], ['采用的收件', step?.received], ['最近成功', step?.last_ok_at], ['下次汇总', !archived && step?.next_at]].filter(([, value]) => value);
+      const records = !archived && step?.waiting_for === 'receipt' && step.phone_run_at && step.received_run_at
+        ? [['手机采集到', step.phone_run_at], ['电脑收到的执行记录截至', step.received_run_at]] : [['记录于', step?.at]];
+      const times = [...records, ['最近尝试', step?.attempted_at], ['采用的收件', step?.received], ['最近成功', step?.last_ok_at], ['下次汇总', !archived && step?.next_at]].filter(([, value]) => value);
       const lastState = step?.text || text;
       const shown = label === '手机采集器' ? roundText(step) : archived ? typeof lastState === 'string' ? `最后一次记录：${lastState}` : lastState || missing
         : step?.text || (label === '电脑汇总' && !text ? step?.last_ok_at ? '上次汇总成功' : step ? '汇总回执未写状态' : '等待电脑汇总回执' : '');
@@ -903,6 +905,7 @@
     return `<div class="phone-net-summary"><div>${heading('今天 0 点起', todayNote)}<dl>${todayRows}</dl>
       ${heading('SIM 卡')}<dl>${simRows}</dl></div>
       <div>${heading('流量', trafficNote)}${hasTraffic ? `<dl>${trafficRows}</dl>
+        ${traffic.state === 'stale' && traffic.reason ? `<p class="phone-net-note">${fh(traffic.reason, '流量更新原因')}</p>` : ''}
         ${traffic.note || traffic.state === 'partial' ? '<p class="phone-net-note">流量只算手机里还留着的记录，所以写“至少”。</p>' : ''}`
       : paragraph(hiddenTraffic || (!done || traffic?.state === 'computing' ? U.waitWord : pendingRead(phoneRead, traffic?.gap)))}</div></div>`;
   }
@@ -938,7 +941,6 @@
       ? g.text.match(/^系统中断了这轮装机清单；(.+?)(?:；后轮已完成)?$/)?.[1] : null;
     const stopNote = reason?.match(/^手机系统(?:在 (\d{2}-\d{2} \d{2}:\d{2}:\d{2}) )?记为/);
     const detail = stopNote ? reason.slice(stopNote[0].length) : reason ?? g.text;
-    const cause = detail === '设备状态，未说明具体原因' ? '系统未给具体原因' : detail;
     const roundTime = at => Number.isFinite(Date.parse(at)) ? `${stamp(at)}:${String(new Date(at).getUTCSeconds()).padStart(2, '0')}` : '';
     const started = roundTime(g.from), stopped = roundTime(g.stopped_at) || stopNote?.[1];
     const recoveredBy = roundTime(g.recovered_by), nextRun = roundTime(g.recovery_started_at) || roundTime(g.to);
@@ -946,7 +948,9 @@
       ? recoveredBy ? `到 ${recoveredBy} 已补齐` : nextRun ? `${nextRun} 那轮补齐` : '已补齐，时间没记下'
       : g.recovered === false ? '还没补齐' : '没记是否补齐';
     return {
-      main: '装机清单被系统停掉' + (cause ? ` · ${fh(cause, '停采原因')}` : ''),
+      main: detail === '设备状态，未说明具体原因'
+        ? 'Android 因设备状态中断了装机清单采集，没说明具体是哪种状态'
+        : '装机清单被系统停掉' + (detail ? ` · ${fh(detail, '停采原因')}` : ''),
       times: fh([
         started ? `${started} 开始的这轮` : '这轮开始时间没记下',
         stopped ? `${stopped} 停采` : '停采时间没记下',
