@@ -102,7 +102,7 @@
     const b = blockMeta(data, 'apps'), range = b?.kwh_label && b.window, from = stamp(range?.from, ''), to = stamp(range?.to ?? cutoff(b), from ? '' : undefined);
     // 后台的口径说明是术语（“前台窗口区间去重合计”等），这里换成人话；这页的前台时长含人离开的时间，和使用时间页、卡顿和游戏帧率页不是一个算法。
     return [to && (from ? `统计时段 ${from} 至 ${to}` : `截至 ${to}`),
-      '前台时长：这个程序的窗口在最前面的时间，人离开电脑、窗口还开着也算，所以比“使用时间”页和“卡顿和游戏帧率”页的同一程序长（那两页离开电脑的时间不算）',
+      '前台时长：这个程序的窗口在最前面的时间，耗电按这段时间分摊；人离开电脑、窗口还开着也算，所以通常比“使用时间”页的同一程序长。确认是游戏时，键鼠暂时没动也算在玩，所以不一定比“卡顿和游戏帧率”页长',
       '平均功率：它在前台时整台电脑 CPU＋显卡的平均功耗，不是它一个程序用的',
       '计入电量：它在前台时有功率读数的那些时段，CPU＋显卡用的电记到它名下'].filter(Boolean).map(window.LiveUI.sp).join('。') + '。';
   }
@@ -235,7 +235,7 @@
         build: (el) => ranks(el, [{ key: 'apps', title: '前台场景耗电最多的程序', mark: false, show: 5, rows: () => data?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1)).map(appRow) ?? null }], appsNote),
       }, !!d?.apps),
       group({ key: 'efficiency', name: '游戏能效', pic: '/live/img/grp-cpu.webp', palette: ['violet', 'pink'],
-        line: '每千焦耳电产生的帧数，越高越省电', figures: game?.last == null ? [] : [gameFigure('efficiency', '最近能效', game.last), gameFigure('game-average', '平均能效', game.avg), gameFigure('game-peak', '最高能效', game.max)],
+        line: '每千焦耳电产生的帧数，越高越省电；只算确认在前台的游戏，帧数除以同一段时间处理器和显卡用的电，缺同一段的数不拿别的时段补', figures: game?.last == null ? [] : [gameFigure('efficiency', '最近能效', game.last), gameFigure('game-average', '平均能效', game.avg), gameFigure('game-peak', '最高能效', game.max)],
         say: () => game?.maxAt == null ? '' : `最高 ${unit(game.max, '帧/千焦耳')}（${stamp(new Date(game.maxAt * 1000).toISOString(), '')}），平均 ${unit(game.avg, '帧/千焦耳')}`,
         chips: [{ key: 'efficiency', label: '游戏能效', lines: [L('efficiency', '游戏能效')], unit: '帧/千焦耳', axisUnit: '', floor: 0 }],
         build(el) {

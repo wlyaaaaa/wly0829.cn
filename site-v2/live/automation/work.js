@@ -150,7 +150,9 @@
     const item = (p.login_command || p.reason === 'login') && route(p.href);
     const clock = instant(p.started_at) && U.time(instant(p.started_at));
     const since = when(p.started_at) && !(!item && text && clock && text.includes(clock)) ? ` · ${when(p.started_at)} 起` : '';
-    return (item ? link(item, `登录过期，登录命令在等${own()}的事里`) : why) + since;
+    // 有登录命令才说复制命令；网站登录在卡上打开登录页；访客只看原因和原卡（PCConfig dashboard-api-contract 1021）
+    const how = audience !== 'owner' ? `看等${own()}的事里那张卡` : p.login_command ? `登录命令在等${own()}的事那张卡上` : `登录办法看等${own()}的事那张卡`;
+    return (item ? link(item, `登录过期，${how}`) : why) + since;
   }
   const group = (rows, name) => list(rows).filter(row => row.group === name);
   const rowTitle = (row, name = '这件活') => field(row.title, name);

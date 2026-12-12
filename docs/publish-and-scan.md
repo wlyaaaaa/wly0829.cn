@@ -44,7 +44,7 @@ python -B -X utf8 site-astro/tools/scan_glance.py --dist <dist> --pages /project
 python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 ```
 
-扫描默认 `published-diff`，按 Git 共享目录 `wly-oss/published.json` 比较上次成功发布与当前 HTML；外壳、排版引擎或共享脚本变化时用 `--pages all`。缺少成功记录时工具提示回退 `changed`，此时核实真实前版和累计范围。默认结果在 dist 同级 `scan-glance`，查看 `scan-result.json` 的逐页结果、截图、计时和 `dist_files_sha256`；`live_unavailable` 单列为实时接口不可用。
+扫描默认 `published-diff`，按 Git 共享目录 `wly-oss/published.json` 比较上次成功发布与当前 HTML；外壳、排版引擎或共享脚本变化时用 `--pages all`。缺少成功记录时工具提示回退 `changed`，此时核实真实前版和累计范围。默认结果在 dist 同级 `scan-glance`，查看 `scan-result.json` 的逐页结果、截图、计时和 `dist_files_sha256`；`live_unavailable` 单列为实时接口不可用。扫描提示在线上现版同样出现、这一版又没碰到那一处的，拿同一批页面在线上现版和这一版各扫一次比对，再写 `scan-review.json`：`scan_sha256` 填这份 `scan-result.json` 的 SHA-256，`findings` 逐条写 `index`（`failures` 里的序号，从 1 起）和比对后的理由；正式发布加 `--scan-review <文件>`，没写理由的条目照旧拦。按需更新批次用 `tools/update.py --batch <批次> publish --scan-review <文件>` 原样转给发布器。
 
 扫描等页眉回顶过渡和讲解图对焦播完再取样，不把图牌正常接替备用字、备用字牌显示时暂未出现的数字、快讯横向滚动和卡图的装饰光晕当成遮挡或溢出；规则正文里借历史出处碰巧命中的日期、智能体页正常的「截至」读数也不算陈旧，来源滞后和技能汇总仍提示核对。
 
@@ -99,7 +99,8 @@ npm run build
 
 每版先做完本节再正式发布。旧版取最近一次正式成功的完整本地成品，新版取本次实际要发的本地成品。选页发布按最终要上线的合成结果比。根据发布范围列出所有受影响的路由，包括新增、撤掉的页和用到本次改动的共用样式、脚本、组件或资源的页面。路由可直接用逗号传入，也可放到一行一路径的 UTF-8 文件，用 `--pages '@路径文件'` 指定。详情页可写带参数的样例地址。改动覆盖全站时用 `--pages all`。
 
-- **旧版。** 运行 `git rev-parse --path-format=absolute --git-common-dir`，读返回目录下的 `wly-oss/published.json`。其中 `dist_root` 是当时的完整构建目录，`site_dist.root` 是已发到 Pages 的本地成品目录，`commit` 是其提交。先把 `dist_root/release-identity.json` 的 `release_id` 和回执的 `manifest.release_id` 对上。同版就用 `dist_root`。如上次是选页发布，两者可能不同。把完整构建复制到本轮旧版目录，再用 `site_dist.root` 中的正式文件覆盖，包括 `release-manifest.json` 和 `release-identity.json`。以正式清单核路由和资源字节。缺失的旧资源从清单对应的 OSS 对象补齐并核 SHA-256。若取不到同版文件，记录缺的版本和路径，交前次发版方补齐。
+- **旧版。** 运行 `git rev-parse --path-format=absolute --git-common-dir`，读返回目录下的 `wly-oss/published.json`。`dist_root` 是当时的完整构建目录，`site_dist.root` 是已发到 Pages 的本地成品目录。先核 `dist_root/release-identity.json` 的 `release_id` 与回执的 `manifest.release_id`。同版可用完整构建。选页发布后两者可能不同，这时在本轮旧版目录用 `site_dist.root` 的正式文件覆盖构建副本，包括 `release-manifest.json` 和 `release-identity.json`，只按正式清单取页面和资源。
+  本地文件缺失时，按成功回执的 `site_dist.commit`（即 `commit`）从本机成品仓或远端 `site-dist` 分支历史取回该次提交的 Pages 文件。源码仓未必有这个提交，不能用 `main`、分支最新版本或不同版的完整构建替代。按正式清单从 OSS 补齐缺少的资源，核对版号、路径和 SHA-256。仍缺的记清版本、路径和缺什么，保留原证据，只暂停受影响的比对和发布。
 - **待发版。** [批次预演](update.md#十三本轮清单怎么跑)在本轮 `publish-NN/publish-receipt.json` 的 `site_dist.root` 给出待发的 Pages 文件。完整构建和预演的 `publication_release_id` 一致时直接用 `dist`。选页合成时把 `dist` 复制一份，用预演的 Pages 文件及其清单和身份文件覆盖，用这份合成目录对照。按清单核实际待发的页面，回放工具会同时从旧版和候选目录取两版清单里的 OSS 资源。保留原 `dist` 给批次发布器。
 - **固定回包。** 长期放在私有配套的 `files/.publish/private/qa-fixture/`（主检出的 `.publish/private/qa-fixture/` 链到这里；别的工作副本按 [更新网页第十五节「私有输入」](update.md#十五东西在哪现有工具) 那段算出 `$companionProject`，再拼这个相对路径），`--fixture` 传这个目录，试跑传本轮的副本。里面的 `public.json` 按请求网址保存访客回包，`clock.json` 固定回放的时间。两版拍完第一轮后，工具对缺的实况读口按网址各取一次，只接受公网访客接口正常返回的访客数据，不带本人版配对。补进 `public.json` 后，两版用同一份回包只重拍补到了数据的页面和宽高；回执分别记补取时间和仍缺的网址。补取晚于原回包，`clock.json` 保持原样。累计缺 20 个网址时建议发版人整份重拍，由发版人更新时钟。发版人将补齐或重拍的版本与更新后的清单哈希一起提交到私有配套。纯离线回放可加 `--no-fill`。
 
@@ -190,7 +191,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 ## EdgeOne live 函数单独发布
 
-访客日常浏览优先从 OSS 的 `live/v1/visitor-content/index.json` 取当前代的对应正文，最多留上一代供翻页。根首页副屏、带设备头的请求、实况授权和活状态、办事以及未列入目录的读口按原路读电脑。一代自上次核准并上传目录的 `published_at` 起满 15 分钟（老目录用 `at`）、找不到正文或出现 Windows 正常关机凭据时沿原路。正文没变时续发目录，保留同一代；开始读取时发现续页带的是已撤代号，回 409，网页去掉代号把同一页原样再读一次（边缘改用最新一代或问电脑），已显示的内容不清。
+访客日常浏览优先从 OSS 的 `live/v1/visitor-content/index.json` 取当前代的对应正文，最多留上一代供翻页。到达边缘的[根首页副屏](#访客直读)请求、带设备头的请求、实况授权和活状态、办事以及未列入目录的读口按原路读电脑。一代自上次核准并上传目录的 `published_at` 起满 15 分钟（老目录用 `at`）、找不到正文或出现 Windows 正常关机凭据时沿原路。正文没变时续发目录，保留同一代；开始读取时发现续页带的是已撤代号，回 409，网页去掉代号把同一页原样再读一次（边缘改用最新一代或问电脑），已显示的内容不清。
 
 实况首页和页头在返回正文或条件 304 前，还按这一路的对话读数判龄。依次采用正文中 `data.chats` 下的 `root_counts.at`、`board.as_of`、旧格式的 `source_at` 或 `at`。目录重发不延长原读数的期限。满 15 分钟或无法确认读数时刻就沿原路问电脑；首页启动包的两路中有一路达到这个条件，网页就用各自的原读口。
 
@@ -206,11 +207,11 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 访客的电脑、手机分组历史曲线只在近 24 小时或近 7 天、按 240、480、960、1920、2560 点取整段、且当前目录确有这一路时用成品。需要裁点的正文保留原来的采样点和统计，浏览器按实际图宽重画；任意点数、增量、即时读数或未备好的分组沿原路读电脑。
 
-新读口回电脑最多等 22 秒，算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒），旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的失败回包只带状态和时刻，读数仍从电脑直读。`/computer-access/state` 回源失败时返回 504。
+新读口回电脑最多等 22 秒，算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒），旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的边缘失败回包只带状态和时刻，浏览器另按[副屏说明](../site-v2/home-build/site/AGENTS.md)显示当天读数。`/computer-access/state` 回源失败时返回 504。
 
 尝试读成品时发生异常，回电脑的响应带 `X-Live-Edge-Error`，给出步骤、错误类型和可公开的消息，不包含正文、目录地址或请求凭据。没有这一路、已经过期等正常回源情况不报执行异常。
 
-实况按[实况已定状态](../site-v2/live/AGENTS.md#已定照做不再问本人)展示。边缘回出 Windows 正常关机或双路探测关机依据时，页顶显示关机和离线起点，各页立即切到同一版 `release-identity.json` 指向的随站 `live/_fallback.json`。普通断连时，页顶写正在重连和本页上次读数的时刻。连续读不到满 20 分钟后，各页也切到同一份随站数据，仍写正在重连。切换后显示随站读口自身的采样时刻。首页沿用原有两栏和顺序，有正文的卡展示正文和采样时刻，缺正文的卡沿用原加载画面。计划任务卡的采样时刻与页顶横幅相同则只在横幅写，卡内统计各自的时刻照常显示。公网读同版 OSS 对象，家网预览读本地路径。随站使用访客正文，首页卡片和电脑页筛查说明按页面版本选称呼。上面的构建命令带 `--with-content`，导出的随站包带正文（`metadata_only: false`），验收时确认成品内待核栏目确有可显示的正文。只有时刻的条目不能作为已显示随站数据的证据。收紧公开以后这份不跟着变，见[公开内容关](design/panel-content-contract.md#收紧公开以后断线备用数据还是收紧前的已知问题)。
+实况按[实况已定状态](../site-v2/live/AGENTS.md#已定照做不再问本人)展示。边缘回出 Windows 正常关机或双路探测关机依据时，页顶显示关机和离线起点，各页立即切到同一版 `release-identity.json` 指向的随站 `live/_fallback.json`。普通断连时，页顶写正在重连和本页上次读数的时刻。连续读不到满 20 分钟后，各页也切到同一份随站数据，仍写正在重连。切换后显示随站读口自身的采样时刻。首页沿用原有两栏和顺序，有正文的卡展示正文和采样时刻，还在等读数时只显示加载细条。确认随站没有正文的卡保留标题，下面写“这块没存下来，连上后补上。”计划任务卡的采样时刻与页顶横幅相同则只在横幅写，卡内统计各自的时刻照常显示。公网读同版 OSS 对象，家网预览读本地路径。随站使用访客正文，首页卡片和电脑页筛查说明按页面版本选称呼。上面的构建命令带 `--with-content`，导出的随站包带正文（`metadata_only: false`），验收时确认成品内待核栏目确有可显示的正文。只有时刻的条目不能作为已显示随站数据的证据。收紧公开以后这份不跟着变，见[公开内容关](design/panel-content-contract.md#收紧公开以后断线备用数据还是收紧前的已知问题)。
 
 `live.wly0829.cn` 的实时状态转发由腾讯云 EdgeOne Pages（现称 Makers）项目承载。以后把 `edge/edgeone/edge-functions/[[path]].js` 的改动推送到 main，GitHub 工作流会更新函数专用部署分支，EdgeOne 自动发布；需要重发同一版时，也可以用下面的一条命令完成，无需再登录腾讯云。普通请求是“把最新 main 的 live 转发函数上线”，完成后应从公网主入口读到实际的新行为。前面的 `publish_site.py` 只更新 OSS 与 GitHub Pages，不会更新 EdgeOne 函数。
 
@@ -243,9 +244,11 @@ gh workflow enable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
 
 ## 访客直读
 
-正式站未配对的浏览器在实况首页读 `home`、电脑页读 `computer`、计划任务页读 `tasks?scope=scheduled` 时尝试直读上海 OSS；这三页的共用页眉也可直读 `home?view=header`。其余读口、配对设备、手动操作和翻页游标沿用原路。后台默认关闭，开关是无缓存 `live/v1/visitor-content/index.json` 顶层的布尔值 `direct_read`。首次打开先按原顺序走原路，同时查目录；关着时，每次打开页面只多读这一次目录，之后继续走原路。确认开着后，后续读口如果 1.25 秒还没确认直读结果，就并发走原路，先有可用结果的先用。首次目录和正文后的最后一次目录都必须为 `true`，确认之前不交正文。目录或正文缺失、过期、权限或代号变化时直接回原路。同一代同一文件续发可以继续使用，卡上仍显示原采样时刻。启停由后台改 `live_upload_oss.visitor_direct_read`，通过原有 `control <配置> refresh-direct` 写回并复核同一目录，不重发网页。
+正式站未配对的浏览器在实况首页读 `home`、电脑页读 `computer`、计划任务页读 `tasks?scope=scheduled` 时尝试直读上海 OSS；这三页的共用页眉也可直读 `home?view=header`。这三页的其余读口、配对设备、手动操作和翻页游标沿用原路。后台默认关闭，开关是无缓存 `live/v1/visitor-content/index.json` 顶层的布尔值 `direct_read`。首次打开先按原顺序走原路，同时查目录；关着时，每次打开页面只多读这一次目录，之后继续走原路。确认开着后，后续读口如果 1.25 秒还没确认直读结果，就并发走原路，先有可用结果的先用。首次目录和正文后的最后一次目录都必须为 `true`，确认之前不交正文。目录或正文缺失、过期、权限或代号变化时直接回原路。同一代同一文件续发可以继续使用，卡上仍显示原采样时刻。启停由后台改 `live_upload_oss.visitor_direct_read`，通过原有 `control <配置> refresh-direct` 写回并复核同一目录，不重发网页。
 
 「等你的事」与「AI 对话」的未配对访客打开时先读各自的 `groups/v1/items.state.json`、`groups/v1/chats.state.json`。状态给出仍获准的代号、到期时刻、页眉和对话页首页读数的旧成品地址。每 10 秒只查小状态。不变时保留原采样和准备时刻，仅续状态。取新正文前后核对状态，确认仍指同代、同规则的正文才交给页面。两页的默认读口在这条路上不读取整份访客目录或关机元数据。状态缺失、过期或被撤下时沿原路。状态明确报 Windows 正常关机时，网页立即走原关机显示与离线备份。翻页、项目筛选、详情和操作继续走原路。第一读没有可用的小状态时先沿原读口。一分钟后随页面原有刷新再查小状态，已读到过组状态的页面按原节奏重新检查，状态恢复后同一标签页接着直读。组开关独立于 `direct_read`。后台改 `live_upload_oss.visitor_direct_groups` 后用 `control <配置> refresh-direct` 接续原开关流程。
+
+根首页副屏用独立的 `screen` 组。未配对访客先读上海 `groups/v1/screen.state.json`，核对同代 `screen-<generation>.json` 的 `routes.screen`，先显示带各格原时刻的读数，再换成最新值。组未就绪或在线状态过期时走原读口，配对设备直接走实时读口。连不上或关机时，前三格取北京时间当天较新的读数，比较本页已读到的值和 `last_today` 指向的仍获准正文，副屏不用随站备用包。验首屏时查小状态、同代正文和页面各格的时刻，再看实时读数。后台维护见 [PCConfig 实况接口说明](E:/PCConfig/docs/runtime/dashboard-api-contract.md)「等你的事、AI 对话和访客副屏各自直读」。
 
 发前量数用独立的匿名无头 Chrome。在导航前用 Playwright 注入 `context.add_init_script("window.__visitorDirectQA = { enabled: true, trace: [] };")` 强制打开前述三页的 `direct_read`，`enabled: false` 强制只走原路；测试正常开关时省略 `enabled`，只留 `trace: []`。用本机候选静态文件回应正式站来源的请求，实况读口仍访问公网，避免本机预览来源看不到 OSS 响应的 `Date`。`trace` 记录这三页的直读候选读口实际选的路、代号和回包时刻。这个入口只供浏览器测试，普通访问没有开关；强制开不用于测撤回。
 

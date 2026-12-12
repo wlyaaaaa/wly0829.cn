@@ -147,7 +147,8 @@
       connection('AI 经它办事', online ? '通' : offline ? '未连通' : '', online ? 'ok' : offline ? 'bad' : '', seconds(latency.median_seconds), [
         finite(latency.p95_seconds) && '95% 在 ' + seconds(latency.p95_seconds) + '内返回',
         remoteCounts.length ? remoteCounts : '',
-        say('规则与资料状态', amount(v('rule_requests'), '次')),
+        // 范围照这项自己的 label（主机日志满 24 小时才是“近 24 小时”，不满是实际覆盖的分钟数或“现有日志”）；跟上面的操作次数分开算
+        say(typeof metric('rule_requests').label === 'string' && metric('rule_requests').label.trim() || '规则和资料状态读取（现有日志）', amount(v('rule_requests'), '次')),
       ], rec('remote_tools', '逐工具') + signalSmall(at('remote', '每分钟读'))) +
       connection('AI 出口', protectedNow ? '保护中' : '', protectedNow ? 'ok' : '', amount(protection.programs, '类程序'), [
         egress.configuration_ok === true ? '出口设置核对通过' : egress.configuration_ok === false ? '出口设置核对没通过' : '',
@@ -166,7 +167,7 @@
           numbers(notices, { mail: '邮件', mail_unknown: '没收到结果' }), numbers(notify, { pending: '排队', mail_waiting: '邮件等待' }),
       ], jump(addresses.notify, '去通知回执') + signalSmall(at('notices', '近 24 小时'))) + '</div>';
     const wireReady = machineReady || received?.phone_upto || has('remote', 'latency', 'rule_requests', 'protection', 'egress_config', 'proxy_guard', 'proxy_failures', 'ingress', 'ingress_repair', 'phone', 'phone_verified', 'notices', 'notification_queue');
-    const wireFoot = '<footer class="pc-wire-foot"><details><summary>说明</summary><p>电脑工具按请求计，规则和资料状态读取单列。手机只写最近一次收到的批次。通知两路各算，送出后有没有看到另看回执。</p></details>' +
+    const wireFoot = '<footer class="pc-wire-foot"><details><summary>说明</summary><p>电脑工具按请求计，规则和资料状态读取单列、不并进上面的次数，范围照它自己的日志写：满 24 小时才写近 24 小时，不满写实际覆盖多久。手机只写最近一次收到的批次。通知两路各算，送出后有没有看到另看回执。</p></details>' +
       links(jump('/pcconfig/remote.html', '讲解：远程操作'), jump('/pcconfig/phone-link.html', '手机互通')) + '</footer>';
 
     const registry = v('registry'), check = v('config_checks'), reasons = check.skipped_by_reason || v('skip_reasons');
@@ -262,6 +263,7 @@
     const cliNote = join(idleName && (idle.target_version !== cliVersion ? say(idleName, idle.target_version) : idleName), idle.reason === 'cli_in_use' && '现在命令行在用');
     const managedTool = (name, version, note) => `<div class="pc-row pc-tool"><p class="pc-tool__head">${title(name)}${version ? `<span class="pc-nowrap">${esc(version)}</span>` : ''}</p>${small(note)}</div>`;
     const tools = toolRows + deviceNotes + small(join(cutoff(software?.at, '台式机每日采样'), say('下次', parse(software?.next_run_at) && dayStamp(software.next_run_at))), ' pc-device-note') +
+      small('台式机的日用清单：固定常用的、不常用但要紧的，再按最近 30 天实际用过的已登记程序补到 10 个左右；同一个软件、同一个下载渠道才比新旧。按周维护的工具清单另算。', ' pc-device-note') +
       (cliVersion || cliNote ? managedTool('Codex 命令行', cliVersion, join(cliNote, format(cli?.current_observed_at) || at('codex_idle'))) : '') +
       ['pwsh7', 'git', 'python'].map(key => managed.get(key)).filter(item => item && U.fieldText(item.current_version, viewer))
         .map(item => managedTool(U.fieldText(item.name, viewer), U.fieldText(item.current_version, viewer), format(item.current_observed_at))).join('');

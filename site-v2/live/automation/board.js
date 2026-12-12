@@ -639,7 +639,9 @@
     // 后台的 text 自己带了“停着：”开头、也写了几点起：外面已经写了“停着”，开头去掉；text 里有那个钟点就不再补“· 几点起”。没带的照旧
     const text = card ? '' : U.fieldText(p.text, viewer).replace(/^停着[：:，,]\s*/, '');
     const since = p.started_at && !(text && text.includes(T.clock(p.started_at))) ? ` · ${esc(when(p.started_at))} 起` : '';
-    return (card ? link(p.href || '/live/items/', `登录过期，登录命令在等${you()}的事里 ›`, 'tp-link au-warn') : esc(text || why)) + since;
+    // 照后台给的操作写去哪看登录办法：有登录命令（Claude、Codex）才说复制命令；网站登录是在卡上打开登录页；访客只看原因和原卡（PCConfig dashboard-api-contract 1021）
+    const how = viewer !== 'owner' ? `看等${you()}的事里那张卡` : p.login_command ? `登录命令在等${you()}的事那张卡上` : `登录办法看等${you()}的事那张卡`;
+    return (card ? link(p.href || '/live/items/', `登录过期，${how} ›`, 'tp-link au-warn') : esc(text || why)) + since;
   }
 
   // —— 八行总表 ——

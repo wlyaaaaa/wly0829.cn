@@ -59,6 +59,7 @@
   function warnWhy(t) {
     const pick = v => typeof v === 'string' ? v.trim() : typeof v?.text === 'string' ? v.text.trim() : '';
     if (t.last?.result === 'warn' && t.last.reason_code === 'time_limit' && pick(t.last.reason)) return pick(t.last.reason);
+    if (t.last?.result === 'warn' && t.last.reason_code === 'phone_not_connected') return '未连上手机，等待下次收取';
     const said = [pick(t.problem?.reason), t.last?.result === 'warn' && pick(t.last.output), pick(t.output), pick(t.status_note), pick(t.why)].find(v => v && !/^(?:任务有当前问题|运行有异常|有 \d+ 件事要留意)$/.test(v));
     return said || '后台只标了要留意，没给具体原因，点进去看最近几次';
   }
@@ -223,7 +224,9 @@
       // 这轮未更新时，仍显示后端保留的上次结果及读数时刻。
       const shown = !issue && t.source_readable === false && !retainedResult(t) ? 'unread' : issue === 'warn' ? 'warn' : lastState;
       // 上次那一轮只做完一部分（last.result=warn，M381）写“部分完成”，黄点照旧
-      const lastWord = shown === 'unread' ? missingTree('上次运行结果这次没读到', true) : shown === 'warn' ? lastState === 'warn' ? '部分完成' : shortStatus.warn
+      // 手机没连上的那一轮不叫“部分完成”（PCConfig dashboard-api-contract 920）
+      const phoneWait = lastState === 'warn' && last?.reason_code === 'phone_not_connected';
+      const lastWord = shown === 'unread' ? missingTree('上次运行结果这次没读到', true) : shown === 'warn' ? lastState === 'warn' ? phoneWait ? '未连上手机，等待下次收取' : '部分完成' : shortStatus.warn
         : shown === 'failed' && !failed ? '上次没跑成'
         : lastState === 'unknown' ? ended(last) ? '已结束，结果未确认' : state === 'disabled' ? '停用前最后一次结果没记录' : unknownWhy(t) || missingTree() : shortStatus[lastState] || missingTree();
       const lastTitle = shown === 'skipped' && typeof last?.reason === 'string' ? ` title="${esc(last.reason)}"` : shown === 'warn' ? ` title="${esc(warnWhy(t))}"` : '';
@@ -244,7 +247,7 @@
       const actions = U.actions(t, t.actions || [{ kind: 'copy', label: '问情况', intent: 'ask' }]);
       const outcomeDot = stateDot(issueDot || (['failed', 'warn', 'unread'].includes(shown) ? 'unknown' : shown));
       const lamp = issueDot || (fixing ? 'fixing' : ['failed', 'warn'].includes(state) ? 'unknown' : state);
-      const outcomeWord = failed ? t.state === 'late' ? '到点没跑' : shortStatus.failed : shown === 'warn' && !issue ? '上次部分完成' : lastWord;
+      const outcomeWord = failed ? t.state === 'late' ? '到点没跑' : shortStatus.failed : shown === 'warn' && !issue ? phoneWait ? '上次没连上手机，等下次收取' : '上次部分完成' : lastWord;
       const running = failed && state === 'running' ? `<span data-task-state>${stateDot('running')}${shortStatus.running}</span>` : '';
       return { key: t.id, cls: `row row--flat lb-row task-compact${issue ? ' is-attention' : ''}${fixing ? ' is-fixing' : ''}`, html:
         `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p>${taskTitle(title, detail)}</p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${keepTaskWords(purpose)}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>${retryNote}

@@ -120,14 +120,14 @@
     const get = key => metrics[key]?.value;
     const card = (key, title, cadence) => {
       const b = graph(key, title);
-      b.setHeading = (text, frequency) => U.html(b.head, `<b>${esc(text)}</b><small class="tag companion-cadence">${esc(frequency)}</small>`, false);
+      b.setHeading = (text, frequency) => U.html(b.head, `<b>${esc(text)}</b>${frequency ? `<small class="tag companion-cadence">${esc(frequency)}</small>` : ''}`, false);
       b.setHeading(title, cadence);
       return b;
     };
     const list = card(grid[0], '哪些公开项目有私有配套', '清单接口实时 · 计划任务每晚核对');
     const website = card(grid[1], '网站这套', '计划任务 · 每晚核对');
     const wechat = card(grid[2], '微信收发室这套', '计划任务 · 每晚核对');
-    const changes = card(grid[3], '最近改动', '接口实时 · 每 10 分钟读');
+    const changes = card(grid[3], '最近改动', window.ProjectAdditions.refreshText(changeLog));
     const more = card(grid[4], '更多数据', '计划任务 · 每晚');
     catalog(list, metrics.catalog_coverage, route);
     kit(website, get, metrics.website_files, 'website', route, get('catalog_coverage')?.website_mismatch);

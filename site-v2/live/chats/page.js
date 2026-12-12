@@ -644,7 +644,7 @@
   }
   function archiveCount(col) {
     const total = totalOf(col);
-    if (!col || col.q === 'warming') return U.waitCell(U.waitWord, '近 7 天归档数');
+    if (!col || col.q === 'warming') return U.waitCell(U.waitWord, '近 7 天做完数');
     if (total != null) return esc(U.collectionText('', col, total, 'total'));
     return U.waitMissingHtml(activeListState?.nextAt, col.gap, col.q === 'read_failed');
   }
@@ -656,10 +656,10 @@
       ? { ...c, quota_reset_at: q.reset_conflict ? null : q.reset_at ?? c.quota_reset_at } : c, viewer);
   }
   const BOARD = {
-    working: { name: '在干', about: '按进入这一类的时刻，新的在上' },
+    working: { name: '在干', about: '按这一轮开工的时刻，新的在上；查不到开工时刻的排在最后' },
     waiting: { name: '等你', about: '要你回答或选一下才能接着做' },
-    stopped: { name: '停下了，没归档', get about() { return `普通对话归档才算做完。没有归档功能的对话，连续 12 小时没运行也按做完算。“进展待确认”：${unknownRule()}`; } },
-    archived: { name: archivedName, about: `近 ${ARCHIVED_DAYS} 天` },
+    stopped: { name: '停下了，没归档', get about() { return `一般对话没归档就不算做完：接着做，或者归档。“进展待确认”：${unknownRule()}`; } },
+    archived: { name: archivedName, about: `近 ${ARCHIVED_DAYS} 天：已归档的，加上已回复的侧边对话；没有归档入口、状态不明的 Claude 侧边对话，放满 12 小时没动静才算做完，不算真归档` },
   };
   const colName = key => key === 'waiting' && viewer === 'public' ? '等本人' : BOARD[key].name;
   const idleWords = () => `${U.offline?.() ? '断开前' : '现在'}没有对话在等${viewer === 'public' ? '本人' : '你'}回复`;
@@ -871,7 +871,7 @@
     card.el.classList.toggle('lb-card--quiet', emptyWaiting || countsOnly);
     const pickNote = quotaPick && (key === 'working' || key === 'waiting') ? [{ key: 'quota-pick', cls: 'row row--flat row--empty chat-pick', html: `<span></span><p class="row__sub">只看被 ${esc(SOFT.find(([id]) => id === quotaPick)?.[1] || '')} 额度卡住的 · <button type="button" class="more" data-quota-all>看全部 ›</button></p>` }] : [];
     const noRows = !all.length && total > 0;
-    const none = matched.length > picked.length && !picked.length ? '这些对话已列在置顶区' : noRows ? countsOnlyText : total === 0 ? (key === 'working' ? '现在没有在干的对话' : key === 'stopped' ? '没有停下没归档的对话' : archived ? (col.q === 'partial' ? '已读到的记录里没有归档的对话' : `近 ${ARCHIVED_DAYS} 天没有归档的对话`) : '')
+    const none = matched.length > picked.length && !picked.length ? '这些对话已列在置顶区' : noRows ? countsOnlyText : total === 0 ? (key === 'working' ? '现在没有在干的对话' : key === 'stopped' ? '没有停下没归档的对话' : archived ? (col.q === 'partial' ? '已读到的记录里没有做完的对话' : `近 ${ARCHIVED_DAYS} 天没有做完的对话`) : '')
       : total == null ? (b.source_gaps?.length ? [...new Set(b.source_gaps.map(g => [g.source, g.reason].filter(Boolean).join(' · ')))].join('；') : U.againWord) : quotaPick ? '这一栏没有被它卡住的对话' : countsOnlyText;
     const idle = (emptyWaiting || countsOnly) && [];   // 栏头已经说明，下面不再放空列表。
     const cut = U.shouldFold(rows.length - 5) ? 5 : rows.length;

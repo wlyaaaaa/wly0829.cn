@@ -104,7 +104,7 @@
         return block;
       };
       const delivered = card('artifacts', '做成的片子', '出片时顺带记');
-      const changes = card('changes', '最近改动', '接口实时 · 每 10 分钟读');
+      const changes = card('changes', '最近改动', window.ProjectAdditions.refreshText(ctx.changeLog));
       const detail = card('more-data', '更多数据', '按各项来源更新');
       films(delivered, metrics, viewer, ctx);
       const others = ctx.extraArtifactRows('video');

@@ -63,7 +63,7 @@
 
   function history(add, { changeLog, changeIssue, changeRow, loadMoreChanges, stamp }, size = 5) {
     const { items = [], total = items.length, next, source_at, at } = changeLog || {};
-    const block = add('changes', '最近改动', '接口实时 · 每 10 分钟读', '');
+    const block = add('changes', '最近改动', window.ProjectAdditions.refreshText(changeLog), '');
     if (!changeLog) { U.html(block.viz, `<p>${window.ProjectAdditions.changeReadingHtml(changeIssue)}</p>`, false); return; }
     pager(block.viz, { length: items.length, total, size, fetch: next && loadMoreChanges, cutoff: cut(source_at || at, stamp),
       paint: (start, end) => items.length ? '<div class="pp-change-list">' + items.slice(start, end).map((it, i) => {
