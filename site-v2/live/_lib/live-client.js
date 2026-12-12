@@ -828,6 +828,8 @@
     }
   }
   const itemDetail = e => e.resource.startsWith('items/') && e.resource !== 'items/closed';
+  const missingItem = (e, status, data) => liveRoute === '/live/item' && itemDetail(e) &&
+    (status === 404 || status === 200 && data && !Object.keys(data).length);
   function storedViewer(identity, value) {
     const key = prefix + 'viewer:' + identity;
     try {
@@ -1728,9 +1730,10 @@
       at: states.map(s => s.shownAt).filter(Boolean).sort().at(-1) || null
     };
     if (fresh === 'manual') {
-      const reads = (probe ? [probe, ...requested] : requested).map((e, i) => [e, states[i]])
-        .filter(([e]) => e.listeners.size && !e.stopped);
-      result.missed = missedBlocks(reads);
+      const attempts = (probe ? [probe, ...requested] : requested).map((e, i) => [e, states[i]]);
+      const reads = attempts.filter(([e]) => e.listeners.size && !e.stopped);
+      // 单件详情确认缺失就停止自动重读，这次手点仍须报缺。
+      result.missed = missedBlocks(reads) + attempts.filter(([e, s]) => e.stopped && missingItem(e, s.meta.status, s.data)).length;
       result.readings = reads.filter(([, s]) => s.receivedReadingAt)
         .map(([e, s]) => ({ path: e.path, at: s.receivedReadingAt }));
     }
@@ -1748,6 +1751,11 @@
       return { stop() { stopped = true; subscription?.stop(); } };
     }
     const e = entry(resource, query), listener = { callbacks, version: undefined, entry: e };
+    // 重新订阅时别再交付旧空对象，否则详情页会立即退订、丢掉即将返回的新正文。
+    if (e.stopped && missingItem(e, e.status, e.data)) {
+      forgetData(e);
+      e.withdrawn = false; // 上次的 404 不应掩盖本次重读失败。
+    }
     mainResource ||= resource;
     e.stopped = false;
     e.listeners.add(listener);
