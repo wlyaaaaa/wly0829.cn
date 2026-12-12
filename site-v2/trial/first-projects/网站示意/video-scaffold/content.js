@@ -718,6 +718,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔一人制片厂〕项目页",
           "href": "/video-scaffold/project.html"
+        },
+        {
+          "label": "看实况 · 出片时的检查",
+          "href": "/live/project/?id=video-scaffold#film-checks"
         }
       ],
       "imageText": "出片质检\n片子出门前，字、画面、声音一关关自动核过，返工后再拿成片证明改到位了。"

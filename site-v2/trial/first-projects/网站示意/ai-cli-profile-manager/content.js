@@ -482,6 +482,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 发射台〕项目页",
           "href": "/ai-cli-profile-manager/project.html"
+        },
+        {
+          "label": "看实况 · 装的是哪版",
+          "href": "/live/project/?id=ai-cli-profile-manager#installed"
         }
       ],
       "imageText": "桌面换模型\n在原版 Codex 桌面版的模型菜单里，官方模型旁边多出别家模型和本地 AI，选了就用，原版的界面、历史和工具一样不少。"
@@ -743,6 +747,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 发射台〕项目页",
           "href": "/ai-cli-profile-manager/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=ai-cli-profile-manager"
         }
       ],
       "imageText": "长任务托管\n别的程序把一件长任务交给 AI，断了能回到原来那次对话接着干，交回的结果只写证明得了的。"

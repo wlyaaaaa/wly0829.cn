@@ -505,6 +505,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑心电图〕项目页",
           "href": "/timeaudit/project.html"
+        },
+        {
+          "label": "看实况 · 记全了吗",
+          "href": "/live/project/?id=timeaudit"
         }
       ],
       "imageText": "记录不断线\n这套电脑记录坏了自己爬起来，断在哪查得出，换了电脑也找得回。"
@@ -754,6 +758,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑心电图〕项目页",
           "href": "/timeaudit/project.html"
+        },
+        {
+          "label": "看实况 · CPU 和显卡",
+          "href": "/live/computer/#grp-cpu"
         }
       ],
       "imageText": "每秒体征\n每一秒记下这台电脑的温度、功率、忙不忙和画面顺不顺，没有真读数就空着、不拿假数凑，事后翻到哪一秒都是真读数。"
@@ -991,6 +999,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑心电图〕项目页",
           "href": "/timeaudit/project.html"
+        },
+        {
+          "label": "看实况 · 谁在占",
+          "href": "/live/apps/#board"
         }
       ],
       "imageText": "程序底细\n我电脑上每个程序什么时候来、谁带来的、怎么走的、花了多少资源都留了底，还能回头查电脑上到底跑过什么。"

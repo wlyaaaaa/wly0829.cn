@@ -783,6 +783,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔机箱小屏〕项目页",
           "href": "/pc-panel-hub/project.html"
+        },
+        {
+          "label": "看实况 · 曲面屏",
+          "href": "/live/project/?id=pc-panel-hub#hs2"
         }
       ],
       "imageText": "小屏自愈\n机箱里两块小屏跟着电脑睡、跟着电脑醒；画面送不动、设备掉了线，自己看得出坏在哪一环，能修的自己修，修不了的停手、说清该查什么。"
