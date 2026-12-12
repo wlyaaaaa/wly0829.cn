@@ -107,7 +107,7 @@
       phone: { 'details': 'details' },
       apps: { 'details': 'details' }, security: { '.vz-audit__head,.security-audit-group details': 'audit' }
     };
-    let current, initial, pageSent = false;
+    let current, pageSent = false;
     const summaries = new WeakMap();
     const cardPrefix = 'card/' + page + '/';
     const cardKey = name => cardPrefix + name;
@@ -183,13 +183,19 @@
         summaries.delete(e.target);
         if (action && !action.event.defaultPrevented && e.target.open) send(action.key);
       }, true);
-      window.addEventListener?.('pageshow', e => { if (e.persisted && pageSent) send('page/' + page); });
     }
+    window.addEventListener?.('pageshow', event => {
+      if (!event.persisted || !livePage) return;
+      // 别页已经切版时，后退可能直接恢复旧文档。沿用切版入口，普通返回只补到期的读数。
+      let view;
+      try { view = window.sessionStorage?.getItem('wly-live-view'); } catch { /* 没有可核对的选择。 */ }
+      if ((view === 'owner' || view === 'public') && (view === 'public') !== publicView) return reloadPage();
+      if (pageSent) send('page/' + page);
+      refresh('resume');
+    });
     return {
       headers,
       card(key) { if (isCard(key)) return send(key); },
-      first(e) { initial ||= e; },
-      initial: () => pageSent ? null : initial,
       attach(url, e, isInitial, requestHeaders, card) {
         if (!page || fixture !== null || !visible() || !requestHeaders['X-Cockpit-Device']) return url;
         if (isCard(card)) return add(url, card);
@@ -220,7 +226,7 @@
   const FRESH_WAIT_MS = 10000, MISSES_TO_DISCONNECT = 3, RETRY_MS = 10000;
   // 一笔读数最多等 28 秒：公网转发层等家里电脑最多 22 秒，读不全再取云端备用包最多 5 秒，整笔落在 28 秒内。
   // 回来之前不掐断、不另发，同一块同一时间只有这一个请求在路上；满 28 秒还没回才算这次没读到，照读失败重读。
-  // 这只管一笔等多久；多久再读一次另算（整包定时重读 DEFAULT_POLL_SECONDS 60 秒），不因这里变短而读得更勤。
+  // 一笔等多久和下一笔何时读分开算，刷新间隔见 pollEvery。
   const READ_WAIT_MS = 28000;
   // 主数据的请求到第 15 秒还没回，记一次读不到（不掐断、不重发）；32、51 秒那两刻在 28 秒掐断后已撤掉，不会再记。
   // 一次不够判“连不上”，仍按连续三次读不到判；请求一回来照常清零，所以 22 秒内回来的正常读数不会被判断线。
@@ -239,7 +245,7 @@
     location.reload();
   }
   function reconnected() {
-    later(() => refresh(false), 0);
+    later(() => refresh('reconnect'), 0);
     Promise.all([loadedRelease, releaseId()]).then(([was, now]) => { if (was && now && was !== now) reloadPage(); });
   }
   let mainResource = null, pageFailSince = 0;
@@ -751,7 +757,7 @@
     }
     return at;
   }
-  let connectionOffline = false, pageAt = null, pageOffSince = null, pageUsingBackup = false;
+  let connectionOffline = false, offlineSince = 0, pageAt = null, pageOffSince = null, pageUsingBackup = false;
   const returning = (() => { try { return performance.getEntriesByType('navigation')[0]?.type === 'back_forward'; } catch { return false; } })();
   const fromLive = document.referrer?.startsWith(location.origin + '/live/');
   const returningHome = liveHome && (returning || !!fromLive);
@@ -932,6 +938,10 @@
   // 页面要跟着变，watch 时给 phase 回调：每次 link 之后都会调；2.5 秒、10 秒到点时只调 phase（没接的页面不受打扰）。
   const WAIT_MS = 2500, SLOW_MS = FRESH_WAIT_MS;
   const later = (fn, ms) => { const t = setTimeout(fn, ms); t?.unref?.(); return t; };
+  // 已经在等待的详情、续页各自只保留这一次等待，隐藏多久都不在后台反复发。
+  function whenVisible() {
+    return new Promise(resolve => document.addEventListener('visibilitychange', resolve, { once: true }));
+  }
   function begin(e) {
     if (e.reading || e.answered || e.data !== null || !e.listeners.size) return;
     const r = e.reading = { shown: false, slow: false, tries: 0, retry: null };
@@ -1087,6 +1097,7 @@
     const state = present(e);
     // 只有本次真正收到正文或确认未变，才通知页面补读；连接状态改变也会触发 emit。
     if (confirmed && e.listeners.size) state.refreshParts = [];
+    if (!connectionOffline && state.offline) offlineSince = Date.now();
     if (connectionOffline && !state.offline && !publicPaused) reconnected();
     const offSince = groupSeen ? confirmedHostOff && (confirmedHostOff.offSince || true)
       : state.hostOff ? state.link.offSince || true : null;
@@ -1244,14 +1255,28 @@
   const ACTIVITY_POLL_SECONDS = 30, DEFAULT_POLL_SECONDS = 60, TICK_SECONDS = 5, HARDWARE = 'computer/hardware';
   const pollSeconds = e => e.path === 'screen' || e.path === 'chats' || /^chats\/[^/?]+$/.test(e.path)
     ? ACTIVITY_POLL_SECONDS : DEFAULT_POLL_SECONDS;
-  // 日常整包最快 30 秒一次。硬件小包按自己的间隔，已读到的访客组每两个 tick 查一次。
-  const pollEvery = e => !screenGroup && groupReady && e.etag?.startsWith(groupTag) ? 2 * TICK_SECONDS
-    : e.path === HARDWARE && e.refresh_seconds ? e.refresh_seconds
-    : Math.max(e.refresh_seconds || pollSeconds(e), ACTIVITY_POLL_SECONDS);
+  // 外层指定网页读数间隔。只有来源间隔时跟上快读数，慢采样不压慢原来查新一版的节奏。
+  function pollEvery(e) {
+    if (e.path === ACCESS) return TICK_SECONDS;
+    if (!screenGroup && groupReady && e.etag?.startsWith(groupTag)) return 2 * TICK_SECONDS;
+    if (e.refresh_seconds > 0) return e.refresh_seconds;
+    if (e.path === HARDWARE) return TICK_SECONDS;
+    const seconds = e.data?.refresh_seconds;
+    // 访客整代里的实时样本随整代发布，不为同一份存储容量每 5 秒重读一次。
+    if (!(seconds > 0) || e.visitorAt && seconds < ACTIVITY_POLL_SECONDS) return pollSeconds(e);
+    return Math.min(seconds, pollSeconds(e));
+  }
+  function pollDue(e, resume) {
+    if (e.requestedAt == null || e.requestVersion !== publicationVersion) return true;
+    const retryAt = e.failure?.retryAt ?? e.reading?.retryAt;
+    if (retryAt != null) return Date.now() >= retryAt;
+    if (e.path === ACCESS && e.listeners.size) return true;
+    return Date.now() - e.requestedAt >= pollEvery(e) * 1000 - (resume ? 0 : 1000);
+  }
   const healthy = e => !e.failure && e.validatedLink?.state !== 'offline';
   function startPolling() {
     if (!timer && !publicPaused && currentEntries().some(e => e.listeners.size)) {
-      // 每 5 秒看一眼哪几样到期了，只取到期的；读不到、连不上的那几样仍照原来每 60 秒跟着带一次。页面藏起来时不取。
+      // 每 5 秒看一眼哪些到期；读不到、连不上的另有补读，整分钟再看一次。页面藏起来时不取。
       let ticks = 0;
       timer = setInterval(() => {
         ticks++;
@@ -1510,6 +1535,7 @@
               if (itemRetry) itemRetry.wake = () => { clearTimeout(timer); resolve(); };
             });
             if (itemRetry) itemRetry.wake = null;
+            if (document.hidden) await whenVisible();
             if (obsolete() || e.stopped || publicPaused) return discarded();
             if (Date.now() >= deadline) { e.retryExhausted = true; break; }
             if (itemRetry) retrying(true);
@@ -1626,7 +1652,8 @@
         const screenSource = screenGroup && e.path === 'screen' && !e.token && (visitor || e.visitorAt);
         // 副屏换读口时由页面按各格的原采样时刻换数。
         const switched = instance && instance !== e.instance || screenSource && visitor !== Boolean(e.visitorAt);
-        const older = switched && !screenSource && e.data !== null && Date.parse(body?.at) < Date.parse(e.at);
+        const older = e.data !== null && ((!switched && body?.seq < e.seq) ||
+          !screenSource && Date.parse(body?.at) < Date.parse(e.at));
         const reportedLink = visitor ? null : body?.link;
         const link = offlinePage && hostOffline(reportedLink) ? { ...reportedLink, reason: 'unreachable' }
           : reportedLink || { state: 'online', basis: 'response' };
@@ -1716,10 +1743,16 @@
     }
     return missing + failedRoutes.size;
   }
+  let refreshOnShow = false;
   async function refresh(onlyDue, fresh = false, path) {
     if (pairing) return pairing.then(() => refresh(onlyDue, fresh, path));
-    const polling = onlyDue === true || onlyDue === 'due';
-    if (publicPaused && polling) return { ok: false, at: null };
+    const resume = onlyDue === 'resume', polling = onlyDue === true || onlyDue === 'due';
+    if (publicPaused && (polling || onlyDue === 'reconnect')) return { ok: false, at: null };
+    // 写完后的快读、断网和恢复联网在后台合成一次，回前台再取。授权写后的指定读口照旧。
+    if (document.hidden && !path && fresh !== 'manual') {
+      if (!polling && !resume) refreshOnShow = true;
+      return { ok: false, at: null };
+    }
     // 手动重读只更新订阅中的资源，旧请求的迟到回包和非订阅资源的旧断线不参与本轮。
     if (fresh && !path) for (const e of entries.values()) {
       if (e.listeners.size) continue;
@@ -1728,10 +1761,14 @@
     }
     const active = [...entries.values()].filter(e => !e.stopped
       && (!path || e.path === path && e.listeners.size)
-      && (onlyDue !== 'due' || healthy(e))
+      && (onlyDue !== 'due' || healthy(e) || e.token !== device())
       && (e.listeners.size || e.receivedAt != null && e.validatedLink?.state === 'offline')).map(e => {
       if (e.token === device()) return e;
       const next = entry(e.resource, e.query);
+      viewerKind = 'public'; viewerToken = '';
+      e.stopped = true; e.readId = 0;
+      forgetData(e); clearFailure(e); freshArrived(e); end(e);
+      entries.delete(e.identity + ':' + e.path);
       if (e.listeners.size) next.stopped = false;
       for (const listener of e.listeners) { listener.entry = next; next.listeners.add(listener); }
       e.listeners.clear();
@@ -1742,12 +1779,12 @@
     const probe = publicPaused && (active[0] || !path && entry(pausedEntry.resource, pausedEntry.query));
     const states = probe ? [await read(probe, false, undefined, replace)] : [];
     if (publicPaused) return { ok: false, at: null };
-    const due = polling ? active.filter(e => healthy(e)
-      ? e.path === ACCESS && e.listeners.size || Date.now() - (e.requestedAt || 0) >= pollEvery(e) * 1000 - 1000
-      : e.failure || !e.refresh_seconds || e.refresh_seconds <= pollSeconds(e) || Date.now() - e.requestedAt >= e.refresh_seconds * 1000) : active;
+    const due = (polling || resume) && !probe ? active.filter(e => pollDue(e, resume))
+      : onlyDue === 'reconnect' ? active.filter(e => !e.freshAt || e.freshAt < offlineSince || e.failure)
+      : active;
     const requested = due.filter(e => e !== probe);
     states.push(...await Promise.all(requested.map(e => {
-      const request = read(e, false, undefined, replace);
+      const request = read(e, e.requestedAt == null, undefined, replace);
       const retry = e.itemRetry;
       if (fresh !== 'manual' || !retry) return request;
       // 倒数中就提前这一笔；已经发出时直接等它。成功或终止沿用整轮的真实结果。
@@ -1791,7 +1828,6 @@
     mainResource ||= resource;
     e.stopped = false;
     e.listeners.add(listener);
-    opened.first(e);
     if (!document.hidden && !publicPaused) read(e, true);
     if (publicPaused || e.data !== null) emit(e);
     startPolling();
@@ -1807,12 +1843,15 @@
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    if (mainResource === ACCESS) return refreshPath(ACCESS, true);
-    const e = opened.initial();
-    if (!publicPaused && e?.listeners.size && e.token === device()) read(e, true);
-    refresh();
+    const catchUp = refreshOnShow;
+    refreshOnShow = false;
+    if (mainResource === ACCESS) return refreshPath(ACCESS, !currentEntries().some(e => e.path === ACCESS && e.pending));
+    return refresh(catchUp ? false : 'resume');
   });
-  window.addEventListener?.('online', () => refresh(false, true));
+  window.addEventListener?.('online', () => refresh(false));
+  window.addEventListener?.('storage', event => {
+    if (event.key === 'wly-cockpit-device' || event.key === null) refresh('resume');
+  });
   function get(resource, query, card, fresh = false) {
     if (pairing) return pairing.then(() => get(resource, query, card, fresh));
     const e = entry(resource, query);
@@ -1835,6 +1874,8 @@
       for (const wait of [2000, 5000]) {
         if (state.data != null || state.meta?.publicationRevoked || state.meta?.generationRetryFailed || state.meta?.status >= 400 && state.meta.status < 500 || e.stopped) break;
         await new Promise(resolve => later(resolve, wait));
+        if (document.hidden) await whenVisible();
+        if (publicPaused || e.stopped || e.token !== device()) break;
         state = await read(e, true, card);
       }
       return settled(state);
@@ -2011,7 +2052,7 @@
     }
     return changed;
   }
-  // 页面上调 Live.refresh(false, true) 的只有页眉重读按钮，按手点重读算；重连、联网、授权写完走内部的 true，照旧另发。
+  // 页面上调 Live.refresh(false, true) 的只有页眉重读按钮；重连按钮和授权写完走内部的 true。
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
   window.Live = { reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
