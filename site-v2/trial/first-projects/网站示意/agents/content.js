@@ -170,11 +170,11 @@ window.PROJECT_CONFIG = {
       "20.9rem"
     ],
     "去〔快下文件〕技能页": [
-      "按钮-补718d52e2-01.png",
+      "按钮-补718d52e2-01.compressed.webp",
       "14.1rem"
     ],
     "去〔手机直取〕技能页": [
-      "按钮-补718d52e2-02.png",
+      "按钮-补718d52e2-02.compressed.webp",
       "14.1rem"
     ]
   },
