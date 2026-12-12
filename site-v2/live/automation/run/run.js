@@ -120,7 +120,9 @@
     const runSpan = R.minutesBetween(r.startedAt, r.finishedAt);
     const workLabel = !longerThanChat(r, d) ? 'AI 实际 ' : T.dec(runSpan) === T.dec(r.workedMinutes)
       ? `任务运行 ${T.when(r.startedAt)} 起，` : '后台记录用时 ';
-    const time = [clockRange(r), whole != null && `${translatorProgram(r) ? '用时' : '整轮'} ${T.dec(whole)} 分钟`,
+    const time = category === 'weekly-cross' && r.status !== 'running' && r.durationText
+      ? [clockRange(r), r.durationText].filter(Boolean).join(' · ')
+      : [clockRange(r), whole != null && `${translatorProgram(r) ? '用时' : '整轮'} ${T.dec(whole)} 分钟`,
       elapsed && `已跑 ${elapsed}`,
       r.status !== 'running' && !r.who?.program && r.workedMinutes != null && `${workLabel}${T.dec(r.workedMinutes)} 分钟`].filter(Boolean).join(' · ');
     // 型号点了到智能体页看这一家干了多少（和自动任务页“用谁”那一列同一个去处）；程序自己办的、认不出哪一家的照原样写字
@@ -367,14 +369,30 @@
       }
     } else {
       // “这次带入：……”那串明细在对话卡头写了，结论里不再写一遍
-      const plainSummary = typeof r.summary === 'string' && lastWords ? r.summary.replace(SCAN, '').match(/[^。！？\n]+[。！？]*|\n+/g) : null;
+      const plainSummary = typeof r.summary === 'string' && (lastWords || category === 'weekly-cross') ? r.summary.replace(SCAN, '').match(/[^。！？\n]+[。！？]*|\n+/g) : null;
       // 先按实际显示的称呼比较，访客看到的“要本人选”和对话原文“要你选”是同一句。
       const compared = [lastWords, plainSummary ? CV.flatWords(title(r)) : ''].map(words => R.asOwner(words, viewer));
       const summary = plainSummary ? plainSummary.filter(sentence => !compared.some(words => alreadySaid(words, R.asOwner(sentence, viewer)))).join('').trim() : r.summary;
       const shown = F(summary, '这一轮做了什么');
       const result = withoutScan(R.withoutSubject(shown, r.subject ? F(r.subject.title, '这件活') : '') || shown, r);
       const tag = U.visitorLabel({ visitor_labels: r.labels }, 'summary', '这一轮的说法', viewer);
-      body = result ? `收到结论：${withTag(result, tag)}` : `收到结论${lastWords ? '。' : '：跑完了'}${tag}`; tone = 'ok';
+      body = result ? `收到结论：${withTag(result, tag)}` : `收到结论${lastWords || plainSummary ? '。' : '：跑完了'}${category === 'weekly-cross' && titleTag(r) ? '' : tag}`; tone = 'ok';
+    }
+    // 每周查漏的依据和还没验到的事随派活回执交回。摘要、对话和这份回执可能说了同一句。
+    if (category === 'weekly-cross') {
+      const endStep = r.steps.at(-1);
+      const report = r.receipt.deliverable || (endStep?.who === 'dispatcher' && endStep.at === r.finishedAt ? endStep.text : '');
+      const shown = [title(r), three(r), body, ...items.map(item => item.html)].map(html => norm(R.asOwner(CV.flatWords(html), viewer)));
+      const extra = typeof report === 'string' ? report.split(/(?<=[。！？\n])/u).filter(s => {
+        const words = norm(R.asOwner(s, viewer));
+        if (!words || shown.some(line => line.includes(words))) return false;
+        shown.push(words);
+        return true;
+      }).join('').trim() : report;
+      const evidence = F(extra, '查漏结果');
+      const label = U.visitorLabel({ visitor_labels: r.labels }, 'receipt.deliverable', '查漏结果', viewer);
+      if (evidence) body += `<br>${withTag(evidence, label)}`;
+      else if (label && !body.includes(label)) body += label;
     }
     return { html: say({ who: 'dispatcher', name: '派活程序', at: clockOf(r, end), body, after: original + later, tone, cls: 'ar-end' }) };
   }

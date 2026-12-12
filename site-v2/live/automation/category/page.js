@@ -110,7 +110,9 @@
     });
     const nth = r.subject && known(r.subject.round) && r.subject.round > 0 ? `第 ${int(r.subject.round)} 轮` : '';
     const elapsed = r.status === 'running' ? R.runningTime(r, runs) : known(r.minutes) ? minutes(r.minutes * 60) : '';
-    const ran = elapsed ? `<span class="au-nw">${r.status === 'running' ? '跑了' : '用了'} ${elapsed}</span>` : '';
+    const ran = id === 'weekly-cross' && known(r.aiSeconds) && r.status !== 'running'
+      ? `<span class="au-nw">AI 实际 ${T.dec(r.aiSeconds / 60)} 分钟</span>`
+      : elapsed ? `<span class="au-nw">${r.status === 'running' ? '跑了' : '用了'} ${elapsed}</span>` : '';
     // 本人版：整轮对访客藏着的挂“访客看不到”、换了说法的挂“对外换了说法”（私事线 11-26）
     const why = (T.path(r.statusHref) ? ` ${link(r.statusHref, '去那张卡 ›')}` : '') + R.roundTag(r, viewer);
     // 下面那句几段（交代、第几轮、谁做的、用了多久）用“·”隔开，放不下时只在段与段之间折，短的几段整段走；
@@ -294,7 +296,7 @@
     const miss = state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
     const rows = [['做什么', esc(g.purpose || g.short || '') || miss], ['谁来做', model ? model + P.readingNote(modelAt) + '（跟着模型清单走）' : miss],
       ['什么时候跑', mode(c) === 'off' && g.offWhen ? esc(g.offWhen) : schedule ? schedule + P.readingNote(scheduleAt) : miss]];
-    if (['weekly-laptop', 'weekly-mcp'].includes(id) && g.off) rows.push(['关了会怎样', esc(g.off)]);
+    if (['weekly-laptop', 'weekly-mcp', 'weekly-cross'].includes(id) && g.off) rows.push(['关了会怎样', esc(g.off)]);
     const subs = list(c.subcategories);
     if (subs.length) rows.push(['各小类', `<div class="ak-subs">${subs.map(sub => {
       const m = mode(sub), off = state?.offline || !m;
@@ -307,7 +309,8 @@
     ].filter(Boolean).join(' · ')}</li>`).join('')}</ul>`]);
     if (list(c.weekly_runs).length) rows.push(['每周一行', `<ul class="ak-list">${list(c.weekly_runs).map(w => {
       const sep = /[。！？；]$/u.test(U.fieldText(w.summary, viewer).trim()) ? ' ' : ' · ';
-      return `<li>${esc(T.day(w.scheduled_at))} · ${F(w.summary, '这周结论')}${known(w.elapsed_seconds) ? sep + esc(minutes(w.elapsed_seconds)) : ''}</li>`;
+      const used = id === 'weekly-cross' ? `AI 实际 ${T.dec(w.elapsed_seconds / 60)} 分钟` : minutes(w.elapsed_seconds);
+      return `<li>${esc(T.day(w.scheduled_at))} · ${F(w.summary, '这周结论')}${known(w.elapsed_seconds) ? sep + esc(used) : ''}</li>`;
     }).join('')}</ul>`]);
     if (list(c.setting_log).length) rows.push(['开关改动', `<ul class="ak-list">${list(c.setting_log).map(r => `<li>${esc(when(r.at))} · ${F(r.text, '改了什么')}</li>`).join('')}</ul>`]);
     return `<section class="tp-panel ak-panel"><div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">◈</span><h2>这一类</h2></div>

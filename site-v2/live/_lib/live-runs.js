@@ -4,7 +4,7 @@
   'use strict';
   const CATEGORY = {
     'auto-repair': '自动修理', 'message-review': '替你看新消息', translator: '翻译官', 'weekly-rules': '每周规矩复核',
-    'weekly-laptop': '笔记本每周巡检', 'weekly-mcp': '主副机 MCP 每周治理', 'weekly-live': '实况每周对一遍', excerpt: '摘一句', 'ai-commitments': 'AI 约好的事',
+    'weekly-laptop': '笔记本每周巡检', 'weekly-mcp': '主副机 MCP 每周治理', 'weekly-cross': '每周查漏', 'weekly-live': '实况每周对一遍', excerpt: '摘一句', 'ai-commitments': 'AI 约好的事',
   };
   const HOST = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
   const PAGE = '/live/automation/';
