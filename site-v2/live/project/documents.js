@@ -89,9 +89,14 @@ function refresh(frame, source, editing) {
 
 export function mount(project, anchor, state, slot = false) {
   let frame, size, route, list, current, waiting, timer, note, loadedAt, absent = false;
-  let rendered, editing, requested;
+  let rendered, editing, requested, due = 0;
+  function schedule(url) {
+    due = Date.now() + 60000;
+    timer = setTimeout(() => read(url), 60000);
+  }
   function clear() {
     clearTimeout(timer);
+    due = 0;
     waiting?.abort();
     size?.disconnect();
     frame?.remove();
@@ -112,6 +117,7 @@ export function mount(project, anchor, state, slot = false) {
   // 本人版还在、这会儿读不了（连不上电脑、断网、页面在后台）：停下读，留着上次读到的；回来后接着读
   function pause() {
     clearTimeout(timer); timer = null;
+    if (state().offline || !navigator.onLine) due = 0;
     if (waiting) { const request = waiting; waiting = null; request.abort(); }
     if (document.hidden) return;
     if (frame) showNote(loadedNote());
@@ -180,6 +186,11 @@ export function mount(project, anchor, state, slot = false) {
     if (doc?.URL === 'about:srcdoc' && current?.split('?')[0] === url.split('?')[0]) {
       if (doc.body.hasAttribute('data-document-list')) list = url;
       if (source !== rendered) rendered = refresh(frame, source, editing) ? source : null;
+      // 手填后 value 不再跟着默认属性变。回包途中又开始编辑时保留新草稿。
+      if (!editing) for (const date of doc.querySelectorAll('input[type="date"]')) {
+        const value = date.getAttribute('value');
+        if (date.value !== value) date.value = value;
+      }
     } else {
       editing = false;
       frame.srcdoc = rendered = source;
@@ -194,7 +205,7 @@ export function mount(project, anchor, state, slot = false) {
     if (!target) return clear();
     waiting?.abort();
     const request = waiting = new AbortController();
-    clearTimeout(timer); timer = null;
+    clearTimeout(timer); timer = null; due = 0;
     if (slot && !absent && !frame) showNote(window.ProjectAdditions.readingHtml());
     try {
       const fetchDoc = async raw => {
@@ -227,7 +238,7 @@ export function mount(project, anchor, state, slot = false) {
           (error?.status >= 500 || !error?.status && error?.name !== 'AbortError')) {
         showNote(loadedNote());
         waiting = null;
-        timer = setTimeout(() => read(url), 60000);
+        schedule(url);
       } else if (request === waiting) {
         clear();
         // 后台说这个项目没有这份文档：收起，之后重读也不再留位。
@@ -235,20 +246,24 @@ export function mount(project, anchor, state, slot = false) {
         if (error?.status !== 404 && error?.name !== 'AbortError' && active()) {
           const { readingHtml, retryStatus } = window.ProjectAdditions;
           showNote(readingHtml(retryStatus(new Date(Date.now() + 60000).toISOString())));
-          timer = setTimeout(read, 60000);
+          schedule();
         }
       }
     } finally {
       if (request === waiting) {
         waiting = null;
-        if (active() && route) timer = setTimeout(read, 60000);
+        if (active() && route) schedule();
       }
     }
   }
   function update() {
     if (!shown()) clear();
     else if (!active()) pause();
-    else if (!waiting && !timer) void read();
+    else if (!waiting && !timer) {
+      const left = due - Date.now();
+      if (left > 0) timer = setTimeout(read, left);
+      else void read();
+    }
   }
   document.addEventListener('visibilitychange', update);
   addEventListener('pagehide', clear);
