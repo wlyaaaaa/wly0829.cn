@@ -453,6 +453,11 @@
   const retryNote = { fallbackNote: U.againWord + '…' };
   const emptyDetail = (d, status) => !issue && status === 200 && d && Object.keys(d).length === 0;
   let detailWatch, detailRetrying = false, detailExhausted = false, legacy = issue && p.has('fixture');
+  function retryMissing({ currentTarget: button }) {
+    if (button.getAttribute('aria-busy') === 'true') return;
+    button.removeEventListener('click', retryMissing, true);
+    detailWatch = watch(false);
+  }
   const watch = ledger => window.Live.watch(ledger ? ledgerResource : detailResource, ledger ? ledgerQuery : null, {
     retrying: issue ? undefined : (waiting, exhausted, nextAt) => {
       detailRetrying = waiting; detailExhausted = exhausted;
@@ -511,7 +516,7 @@
         part('source').hidden = $('lead-more').hidden = true;
         (part('lead') || part('say')).insertAdjacentHTML('beforeend', `<p><a href="${esc(route('/live/items/'))}">${addressed('回“等你的事”看全部 ›', viewer)}</a></p>`);
         queueMicrotask(() => detailWatch?.stop());
-        document.querySelector('.live-at')?.addEventListener('click', () => { detailWatch = watch(false); }, { once: true, capture: true });
+        document.querySelector('.live-at')?.addEventListener('click', retryMissing, { capture: true });
         return;
       }
       if (!issue && detailRetrying) return;
