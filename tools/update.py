@@ -8,6 +8,7 @@ import sys
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from functools import cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -18,10 +19,10 @@ from editorial_ledger import (
 )
 import selected_project
 import update_source_diffs
+from update_source_diffs import SCHEMA, publishable, readback_commit, verified_publication
 
 RUNS = Path("E:/Cache/wly-site-build/refresh-runs")
 SOURCE_REGISTRY = Path("E:/PCConfig/registries/dashboard_sources.json")
-SCHEMA = "wly.selected-site-update.v1"
 FINGERPRINT = re.compile(r"[a-f0-9]{40}")
 REPORT = Path("E:/.agents/skills/report-page/scripts/New-ReportPage.ps1")
 STEPS = dict(renames="查改名", before="保留改前图", convert="改稿换进网页", scan="验成品", publish="发布回读")
@@ -101,6 +102,8 @@ def git_at(path, *args):
 
 
 def ranges():
+    # One endpoint per repository for this inventory, even if commits arrive mid-run.
+    revision = cache(git_at)
     print("每轮必核页面：")
     for route, review in REQUIRED_REVIEWS.items():
         print(f"- {route} {review}")
@@ -154,7 +157,7 @@ def ranges():
                     status = "冻结"
                 elif visibility == "hidden":
                     status = "不上网站"
-                elif not path or not (Path(path) / ".git").exists() or not (tip := git_at(path, "rev-parse", "HEAD")):
+                elif not path or not (Path(path) / ".git").exists() or not (tip := revision(path, "rev-parse", "HEAD")):
                     status = "本机仓库未登记或不可读"
                 else:
                     if scope and not (Path(path) / scope).is_dir() and (plugin := next(Path(path).glob(f"plugins/*/{scope}/SKILL.md"), None)):
@@ -162,7 +165,7 @@ def ranges():
                     basis = start or (reference or {}).get("commit")
                     status = "可读" if basis else "待定起点"
                     if basis:
-                        if git_at(path, "merge-base", "--is-ancestor", basis, tip) is None:
+                        if revision(path, "merge-base", "--is-ancestor", basis, tip) is None:
                             status = "起点不在本机 HEAD 历史"
                         else:
                             count = git_at(path, "rev-list", "--full-history", "--no-merges", "--count", f"{basis}..{tip}",
@@ -240,10 +243,6 @@ def renames(state, folder):
     return str(output)
 
 
-def publishable(state):
-    return {ident: row for ident, row in state["pages"].items() if not row.get("deferred")}
-
-
 def allowed_routes(state):
     return sorted({row["route"] for row in publishable(state).values()} | set(state.get("references", [])))
 
@@ -295,33 +294,24 @@ def seal(state, folder, dist):
     return identity
 
 
-def collect(state, folder, final_only=False):
+def collect(state, folder):
     sealed = folder / "publisher-batch.json"
     if not sealed.is_file():
-        return {}
+        return None
     from publish_site import runtime
     frozen = read_json(sealed)
     receipt = runtime.retention.shared() / "published.json"
     history = [read_json(receipt)] if receipt.is_file() else []
-    for attempt in state["attempts"]:
+    for attempt in reversed(state["attempts"]):
         path = Path(attempt["directory"]) / "publish-receipt.json"
         if not attempt["dry_run"] and path.is_file():
             proof = read_json(path)
-            if proof.get("deployment") and proof.get("completed_at_beijing"):
+            if proof.get("status") == "published":
                 history.append({**proof, "schema": "wly.site-publication.v1",
-                                "status": "published", "local_attempt": proof["status"] != "published", "readback": proof["get"],
-                                "verified_at_beijing": proof["completed_at_beijing"]})
-    found = {}
-    for proof in history:
-        if (final_only and proof.get("local_attempt")) or proof.get("update_batch") != frozen or not proof.get("deployment"):
-            continue
-        for ident, row in frozen["pages"].items():
-            rel = runtime.nav.route_file(row["route"])
-            back = proof.get("readback", {}).get(rel, {})
-            if (back.get("status") == "pass" and back.get("http") == 200
-                    and back.get("sha256") == back.get("expected_sha256") == frozen["html_hashes"][rel]):
-                found.setdefault(ident, proof)
-    return found
+                                "readback": proof["get"], "verified_at_beijing": proof.get("published_at_beijing")
+                                or proof.get("started_at_beijing")})
+    # Keep partial GETs in the attempt receipt. Never combine them across deployments.
+    return next((proof for proof in history if verified_publication(proof, frozen, state)), None)
 
 
 def result(state, folder):
@@ -331,11 +321,21 @@ def result(state, folder):
     attempt = state["attempts"][-1] if state["attempts"] else {}
     receipt_file = Path(attempt["directory"]) / "publish-receipt.json" if attempt else None
     receipt = read_json(receipt_file) if receipt_file and receipt_file.is_file() else {}
+    partial = set()
+    if not state.get("finished_at") and receipt.get("deployment"):
+        partial = update_source_diffs.passed_pages(receipt, read_json(folder / "publisher-batch.json"))
     for ident, row in state["pages"].items():
         proof = state.get("public_readback", {}).get(ident)
-        label = "已上线" if proof else "待下次" if row.get("deferred") else "未上线"
-        if label == "未上线" and receipt.get("status") == "dry_run":
+        if row.get("deferred"):
+            label = "待下次"
+        elif proof and state.get("finished_at"):
+            label = "已上线"
+        elif proof or ident in partial:
+            label = "该页已回读，整批未完成"
+        elif receipt.get("status") == "dry_run":
             label = "预演通过"
+        else:
+            label = "已部署，回读未通过" if receipt.get("deployment") else "未上线"
         if row.get("new"):
             label += " · 新页"
         rows.append([row["title"], row.get("deferred") or row["reason"], label])
@@ -362,8 +362,9 @@ def result(state, folder):
         else:
             cleanup = {"complete": "已完成（旧网址和缓存另核）", "incomplete": "未完成",
                        "skipped_by_request": "本次跳过", "pending_publication": "等待回收回执"}.get(status, "未取得回执")
+        outcome = "已发布并回读" if state.get("finished_at") else "已发布，整批未完成"
         blocks.append({"type": "table", "columns": ["收尾", "结果"],
-                       "rows": [["网站发布", "已发布并回读"], ["OSS 旧对象回收", cleanup]]})
+                       "rows": [["网站发布", outcome], ["OSS 旧对象回收", cleanup]]})
         break
     if notes := state.get("notes"):
         blocks.append({"type": "points", "items": notes})
@@ -378,8 +379,11 @@ def result(state, folder):
 
 
 def update_ledger(state, folder, batch):
-    for ident, proof in collect(state, folder).items():
-        row = state["pages"][ident]
+    proof = collect(state, folder)
+    if not proof:
+        return
+    selected = publishable(state)
+    for ident, row in selected.items():
         state.setdefault("public_readback", {})[ident] = proof["commit"]
         advanced = state.setdefault("ledger_updated", [])
         if ident not in advanced and row.get("checked_sources"):
@@ -387,19 +391,11 @@ def update_ledger(state, folder, batch):
                                          route=row["route"], project=row.get("project")):
                 advanced.append(ident)
         write_json(batch, state)
-    final = collect(state, folder, final_only=True)
-    if not state.get("finished_at") and final.keys() == publishable(state).keys():
-        required = {ident for ident, row in publishable(state).items() if row.get("checked_sources")}
+    if not state.get("finished_at"):
+        required = {ident for ident, row in selected.items() if row.get("checked_sources")}
         if required <= set(state.get("ledger_updated", [])):
             if reviews := state.get("book_reviews"):
-                if any(proof.get("schema") != "wly.site-publication.v1" or proof.get("status") not in {None, "published"}
-                       for proof in final.values()):
-                    return
-                # A local receipt's completion time also includes work after readback.
-                times = [p.get("started_at_beijing" if "local_attempt" in p else "verified_at_beijing") for p in final.values()]
-                if not all(map(valid_time, times)):
-                    return
-                verified_at = min(datetime.fromisoformat(t.replace("Z", "+00:00")) for t in times)
+                verified_at = datetime.fromisoformat(proof["verified_at_beijing"].replace("Z", "+00:00"))
                 ledger = Ledger(ROOT)
                 for book, review in reviews.items():
                     if skipped := ledger.advance_book(book, review, verified_at):
@@ -410,9 +406,7 @@ def update_ledger(state, folder, batch):
 def record_owner_update(state):
     fields = ("schema", "run_id", "finished_at", "public_readback")
     finished = state.get("finished_at")
-    readback = state.get("public_readback")
-    if (state.get("schema") != SCHEMA or not state.get("run_id") or not valid_time(finished)
-            or not isinstance(readback, dict) or not readback or readback.keys() != publishable(state).keys()):
+    if not readback_commit(state):
         raise ValueError("须使用已完成且选定页全部通过公网回读的按需更新批次")
 
     try:
@@ -452,11 +446,13 @@ def main():
     commands.add_parser("result").add_argument("--report-generator")
     commands.add_parser("record-owner-update", help="从已成功回读的原批次补交本人更新回执")
     commands.add_parser("ranges", help="列出项目和技能的取材范围与源头差项").add_argument(
-        "--recheck", action="store_true", help="用本轮冻结的源头对照最新正式成功回执")
+        "--recheck", action="store_true", help="传 --batch 原批次，在本批成品仍为现役且选页全部回读后补核")
     args = parser.parse_args()
     if args.action == "record-owner-update" and not args.batch:
         parser.error("补交本人更新回执须传原批次 --batch")
     if args.action == "ranges":
+        if args.recheck and not args.batch:
+            parser.error("补核须用 --batch 指定已完成的原批次")
         batch = (args.batch or get_active() or RUNS / ("update-" + now()[:10].replace("-", ""))
                  / "update-batch.json").resolve()
         if batch.parent.is_relative_to(ROOT):
@@ -465,7 +461,8 @@ def main():
         with run_lock(batch):
             inputs = None if args.recheck else ranges()
             started = time.monotonic()
-            update_source_diffs.run(batch.parent / update_source_diffs.NAME, ROOT, common, not args.recheck, inputs)
+            update_source_diffs.run(batch.parent / update_source_diffs.NAME, ROOT, common, not args.recheck, inputs,
+                                    batch=read_json(batch) if args.recheck else None)
             print(f"差项耗时 {time.monotonic() - started:.2f} 秒")
         return 0
     if args.action == "publish" and (args.previous_manifest or args.previous_site_dist) and not args.dry_run:
@@ -543,8 +540,7 @@ def main():
             if recorded and not was_finished:
                 try:
                     common = Path(git_at(ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-                    update_source_diffs.run(folder / update_source_diffs.NAME, ROOT, common, False,
-                                            commits=state["public_readback"].values())
+                    update_source_diffs.run(folder / update_source_diffs.NAME, ROOT, common, False, batch=state)
                 except Exception as error:
                     print(f"网站已发布回读，源头复比没完成。{error}", file=sys.stderr)
                 print("请按第 7 步逐项对实际发布页判断，抽查本人版和访客版，未结项记入下次先做。")
