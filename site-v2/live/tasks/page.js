@@ -3,7 +3,8 @@
   'use strict';
   const U = window.LiveUI, L = window.LiveLight, $ = id => document.getElementById(id), { esc, sp } = U;
   const p = new URLSearchParams(location.search), maintenance = p.get('scope') === 'ai-today', scope = maintenance ? 'ai-today' : 'scheduled';
-  const project = p.get('project'), fixture = p.has('fixture'), pageName = maintenance ? '今天 AI 后台自动维护' : '计划任务';
+  const fixture = p.has('fixture'), pageName = maintenance ? '今天 AI 后台自动维护' : '计划任务';
+  let project = p.get('project');
   const route = href => { const u = new URL(href, location.href); if (fixture) u.searchParams.set('fixture', p.get('fixture')); return u.pathname + u.search + u.hash; };
   if (maintenance) {
     document.title = `${pageName} · 实况`; document.querySelector('h1').innerHTML = esc(pageName).replace('后台', '后台<wbr>'); document.body.classList.add('tasks--ai-today');
@@ -13,12 +14,10 @@
   const scheduledPacket = d => d && Object.hasOwn(d, 'readable_total') && Object.hasOwn(d, 'unreadable_total');
   const maintenanceRounds = d => Object.hasOwn(d || {}, 'maintenance_rounds') ? d.maintenance_rounds : d?.total;
   const linkedProject = id => typeof id === 'string' && id && id !== 'project-b9c775111c7c33539ba1941c'; // 电脑上别的软件是任务分类。
-  if (project) { const all = new URL(location.href); all.searchParams.delete('project'); $('project-clear').href = all.pathname + all.search; $('project-filter').hidden = false; }
-  if (project) $('other-tasks').href = route(`/live/automation/?project=${encodeURIComponent(project)}`);
   const hero = $('hero'), sections = new Map(), stamp = at => at ? `${U.date(at)} ${U.time(at)}` : U.collectionText();
   let viewer = 'public', page = null, rows = [], watch = null, cursor = null, query = p.get('q') || '', headline = '', now = null, coverageNote = '';
   let board = null, dataAt = null, batchAt = null, pick = p.get('group') || '', projectList = [], projectsRequested = false, projectKey = '', generation = 0;
-  let projectListKind;
+  let projectListKind, timer, restore, loadId = 0;
   let runningReading = null, maintenanceRowsAt = null, statPick = maintenance ? '' : p.get('stat') || '';
   let projectPages = 1, nextReadAt = null;
   const taskLiveWords = new WeakMap();
@@ -100,6 +99,7 @@
     const side = $('task-side'), head = $('changes-title');
     // 展开的内容是一点点长出来的，跟着长几帧，直到“变化”标题停在栏顶
     const start = performance.now(), follow = () => {
+      if (!e.target.open) return;
       const { top, bottom } = side.getBoundingClientRect();
       side.scrollTop += head.getBoundingClientRect().top - top - 8;
       if (performance.now() - start < 700) return void requestAnimationFrame(follow);
@@ -391,6 +391,7 @@
       if (!sections.has(id)) {
         const c = board.card(id, look(id)); sections.set(id, c);
         U.fold(c.more, c.box, () => loadGroup(id), true);
+        c.more.addEventListener('click', rememberView);
         c.next.addEventListener('click', () => loadGroup(id, c.cursor != null));
       }
       const group = registeredGroup((page.groups || []).find(g => g.id === id));
@@ -428,6 +429,13 @@
       s.el.classList.toggle('task-full', !maintenance && full);
     }
     board.layout(); pickGroup(); pickProjects();
+    if (restore) {
+      for (const id of restore.open) {
+        const s = sections.get(id);
+        if (s && !s.el.hidden && s.more.getAttribute('aria-expanded') !== 'true') s.box._liveOpen();
+      }
+      restore = null;
+    }
     const rounds = maintenanceRounds(d);
     const noTasks = maintenance && (d.q !== 'ok' || rounds !== 0)
       ? missingTree(U.fieldText(d.gap, viewer), d.read_error)
@@ -566,12 +574,13 @@
     pick = e.target.value; const u = new URL(location.href); pick ? u.searchParams.set('group', pick) : u.searchParams.delete('group'); history.replaceState(history.state, '', u);
     if (board) pickGroup();
   });
-  // “全部项目”：读到的任务里出现过的项目，加上项目清单里在用的项目；选了就带 project= 重开这一页
+  // 展开时才补项目名册。名单、统计和搜索仍由任务读口按项目返回。
   function pickProjects() {
     const open = v => v != null && v !== '' && !(typeof v === 'object' && (v.hidden || v.visibility === 'owner' || v.public === 'owner' || v.rewrite === 'pending') && v.text == null && v.value == null);
     const seen = new Map();
     for (const t of [...rows, ...[...sections.values()].flatMap(s => s.loadedRows || [])]) if (typeof t.project === 'string' && t.project && open(t.project_name) && !(viewer === 'public' && t.visibility === 'owner')) seen.set(t.project, sp(t.project_name));
-    if (projectListKind === viewer) for (const it of projectList) if (typeof it.id === 'string' && open(it.name) && !seen.has(it.id)) seen.set(it.id, sp(it.name));
+    const kind = page ? viewer : window.Live.viewerKind() || viewer;
+    if (projectListKind === kind) for (const it of projectList) if (typeof it.id === 'string' && open(it.name) && !seen.has(it.id)) seen.set(it.id, sp(it.name));
     if (project && !seen.has(project)) seen.set(project, open(page?.project_name) ? sp(page.project_name) : '当前项目');
     const list = [...seen].sort((a, b) => a[1].localeCompare(b[1], 'zh-CN')), key = list.map(x => x.join('\u0001')).join('\u0002'), sel = $('project-pick');
     if (key !== projectKey) { projectKey = key; sel.replaceChildren(new Option('全部项目', ''), ...list.map(([id, name]) => new Option(name, id))); }
@@ -581,14 +590,62 @@
     if (projectsRequested) return;
     projectsRequested = true;
     window.Live.get('projects', { state: 'active' }).then(r => {
+      if (!Array.isArray(r.data?.items) || page && r.meta?.viewer?.kind !== viewer) { projectsRequested = false; return; }
       projectListKind = r.meta?.viewer?.kind;
-      projectList = Array.isArray(r?.data?.items) ? r.data.items : []; pickProjects();
-    }).catch(() => {});
+      projectList = r.data.items; pickProjects();
+    }).catch(() => { projectsRequested = false; });
   }
   $('project-pick').addEventListener('pointerdown', readProjects);
   $('project-pick').addEventListener('keydown', e => { if (['Enter', ' ', 'ArrowDown', 'ArrowUp', 'F4'].includes(e.key)) readProjects(); });
   $('project-pick').addEventListener('click', readProjects);
-  $('project-pick').addEventListener('change', e => { const u = new URL(location.href); e.target.value ? u.searchParams.set('project', e.target.value) : u.searchParams.delete('project'); u.searchParams.delete('group'); location.assign(u.pathname + u.search + u.hash); });
+  function projectLinks() {
+    const all = new URL(location.href);
+    all.searchParams.delete('project'); all.searchParams.delete('group');
+    $('project-clear').href = all.href;
+    $('project-filter').hidden = !project;
+    $('other-tasks').href = route('/live/automation/' + (project ? '?project=' + encodeURIComponent(project) : ''));
+  }
+  function applyFilters() {
+    clearTimeout(timer);
+    const params = new URLSearchParams(location.search);
+    project = params.get('project');
+    query = params.get('q') || ''; $('q').value = query;
+    pick = params.get('group') || '';
+    statPick = maintenance ? '' : params.get('stat') || '';
+    restore = history.state?.taskView;
+    // 换项目后旧卡片、折叠按钮和它们在途的分组请求不再属于这份名单。
+    U.anchor.stop();
+    board?.el.remove(); board = null; sections.clear();
+    const sel = $('group-pick');
+    sel.replaceChildren(new Option('全部分组', '')); delete sel.dataset.key;
+    const changes = $('changes-box');
+    if (changes.open) { changes.dataset.auto = '1'; changes.open = false; }
+    changes.removeAttribute('data-filled'); changesTouched = changesAuto = false;
+    $('upcoming').querySelector('details').open = false;
+    $('task-side').scrollTop = 0;
+    load();
+  }
+  function rememberView() {
+    const open = [...sections].filter(([, s]) => !s.el.hidden && s.more.getAttribute('aria-expanded') === 'true').map(([key]) => key);
+    history.replaceState({ ...history.state, taskView: { open, pages: projectPages } }, '');
+  }
+  function chooseProject(id) {
+    if ((project || '') === id) return;
+    const u = searchUrl();
+    rememberView();
+    if (id) u.searchParams.set('project', id); else u.searchParams.delete('project');
+    u.searchParams.delete('group');
+    history.pushState(null, '', u);
+    applyFilters();
+  }
+  $('project-pick').addEventListener('change', e => chooseProject(e.target.value));
+  $('project-clear').addEventListener('click', e => {
+    if (e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault(); chooseProject('');
+  });
+  window.addEventListener('popstate', () => {
+    if (new URLSearchParams(location.search).get('project') !== project) applyFilters();
+  });
   function readingNote(s, alreadyAt) {
     const note = s.fallbackNote || s.meta?.fallbackNote || '';
     const source = s.data?.source_at ?? s.data?.at ?? s.shownAt ?? s.meta?.at;
@@ -626,19 +683,32 @@
     taskWords();
   }
   function load() {
-    projectPages = 1;
-    generation++; watch?.stop();
+    const id = ++loadId;
+    projectPages = restore?.pages || 1;
+    generation++; watch?.stop(); cursor = batchAt = null;
+    if (nextPage.disabled) U.waitBusy(nextPage, false, U.esc(nextLabel));
+    projectLinks(); U.html($('project-label'), '');
+    $('stat-filter').hidden = true;
+    $('changes').replaceChildren(); U.blockNote($('groups'), {});
+    const start = { phase: 'idle', startedAt: Date.now() };
+    for (const part of [heroRead, groupsRead, changesRead]) part.set(start);
     for (const s of sections.values()) { s.loadedRows = null; s.cursor = null; s.failed = false; s.box._loaded = false; s.next.hidden = true; }
     page = null; rows = []; dataAt = null; runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; waiting(U.waitWord); taskHead(null, false, true);
+    $('project-pick').value = project || '';
+    if (project && !$('project-pick').value) pickProjects();
     watch = window.Live.watch('tasks', { scope, project, q: query || null }, {
       phase(s) {
-        if (page || s.meta?.publicationRevoked) return;
+        if (id !== loadId || page || s.meta?.publicationRevoked) return;
         const loading = loadingBelowBanner(s), state = loading ? { phase: 'wait' } : s;
         if (loading || ['idle', 'wait', 'slow', 'none'].includes(s.phase)) heroRead.set(state);
         groupsRead.set(state); changesRead.set(state);
       },
       data(d, meta) {
+        if (id !== loadId) return;
         const kind = meta.viewer?.kind || 'public';
+        if (meta.publicationRevoked || projectListKind && projectListKind !== kind) {
+          projectListKind = null; projectList = []; projectsRequested = false;
+        }
         if (kind === viewer && page && page.q !== 'warming' && d?.q === 'warming' && !meta.publicationRevoked) return;
         if (kind === viewer && page && !maintenance && !scheduledPacket(d) && !meta.publicationRevoked) return;
         const ticket = ++generation;
@@ -660,6 +730,7 @@
         readAllTasks(d, async cursor => {
           if (ticket !== generation) return null;
           const result = await window.Live.get('tasks', { scope, project, q: query || null, cursor });
+          if (ticket !== generation) return null;
           if (result.meta?.publicationRevoked) { revoked = true; return null; }
           if (result.meta?.viewer?.kind !== kind) return null;
           if (result.meta?.at === meta.at) return result;
@@ -671,34 +742,44 @@
           if (revoked || all !== page && (!all?.next || !page || page.next && (all.items?.length || 0) >= rows.length)) paint(all);
           if (revoked) showRevokedPage();
         });
-      }, link,
+      }, link(s) { if (id === loadId) link(s); },
     });
   }
-  $('q').value = query; let timer; $('search').addEventListener('submit', e => { e.preventDefault(); clearTimeout(timer); query = $('q').value.trim(); const u = new URL(location.href); query ? u.searchParams.set('q', query) : u.searchParams.delete('q'); history.replaceState(null, '', u); load(); }); $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => $('search').requestSubmit(), 300); });
+  function searchUrl() {
+    const u = new URL(location.href), value = $('q').value.trim();
+    if (value) u.searchParams.set('q', value); else u.searchParams.delete('q');
+    return u;
+  }
+  $('q').value = query;
+  $('search').addEventListener('submit', e => {
+    e.preventDefault(); clearTimeout(timer); query = $('q').value.trim();
+    restore = null; history.replaceState(null, '', searchUrl()); load();
+  });
+  $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => $('search').requestSubmit(), 300); });
   nextPage.addEventListener('click', async (event) => {
-    const button = event.currentTarget, ticket = generation, label = button.textContent;
+    const button = event.currentTarget, ticket = generation, id = loadId, label = button.textContent;
     U.waitBusy(button, true);
     try {
       const r = await window.Live.get('tasks', { scope, project, q: query || null, cursor });
       if (ticket !== generation) return;
       if (r.data && r.meta?.at === batchAt && r.meta?.viewer?.kind === viewer) {
-        projectPages++;
+        projectPages++; rememberView();
         U.anchor(() => render(r.data, true));
       }
       else if (r.meta?.publicationRevoked) showRevokedPage(r.nextAt);
       else U.html($('coverage'), r.warming ? U.waitLine() : r.offline ? U.fieldHtml(r.text, { name: '读取情况', place: 'body', kind: viewer }) : U.waitMissingHtml(r.nextAt, '', r.readFailed));
     } finally {
-      button.disabled = false;
-      if (U.isBusy(button)) U.waitBusy(button, false, U.esc(label));
+      if (id === loadId) {
+        button.disabled = false;
+        if (U.isBusy(button)) U.waitBusy(button, false, U.esc(label));
+      }
     }
   });
-  if (project) {
-    let lastY = scrollY;
-    window.addEventListener('scroll', () => {
-      const down = scrollY > lastY; lastY = scrollY;
-      if (down && !nextPage.hidden && !nextPage.disabled && nextPage.getBoundingClientRect().top <= innerHeight * 2) nextPage.click();
-    }, { passive: true });
-  }
+  let lastY = scrollY;
+  window.addEventListener('scroll', () => {
+    const down = scrollY > lastY; lastY = scrollY;
+    if (project && down && !nextPage.hidden && !nextPage.disabled && nextPage.getBoundingClientRect().top <= innerHeight * 2) nextPage.click();
+  }, { passive: true });
   function showRevokedPage(nextAt) {
     nextPage.innerHTML = U.waitCell(U.againWord, '任务清单', true, nextAt);
   }
@@ -789,7 +870,7 @@
   function redraw() { if (page && page.q !== 'warming' && scheduledPacket(page)) U.anchor(() => render({ ...page, items: rows })); }
   function setStat(key) {
     statPick = key; const u = new URL(location.href); key ? u.searchParams.set('stat', key) : u.searchParams.delete('stat'); history.replaceState(history.state, '', u);
-    redraw();
+    projectLinks(); redraw();
   }
   $('stats').addEventListener('click', e => { const b = e.target.closest('button[data-stat]'); if (b) setStat(statPick === b.dataset.stat ? '' : b.dataset.stat); });
   $('stat-clear').addEventListener('click', () => setStat(''));
