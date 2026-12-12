@@ -162,8 +162,8 @@
       : '<span class="chat-when chat-when--none"><small>未记录时刻</small></span>';
   }
   function statusPill(c, label = boardRowState(c)) {
-    const kind = statusKind(c), k = KINDS[kind] || KINDS.unknown;
-    const mark = kind === 'archived' ? `${window.LiveBoard.icon('check', 'chat-status__ico')}` : '';
+    const kind = statusKind(c, true), k = KINDS[kind] || KINDS.unknown;
+    const mark = k.col === 'archived' ? `${window.LiveBoard.icon('check', 'chat-status__ico')}` : '';
     return `<span class="chat-status" data-tone="${k.tone}"${kind === 'running' ? ' data-breathe' : ''}${kind === 'unknown' ? ` title="${esc(unknownRule())}"` : ''}>${mark}${esc(label)}</span>`;
   }
   // 状态原因由后台提供。拿到的是两分钟前的状态时，标它自己的观测时刻。
@@ -606,7 +606,7 @@
   const BOARD = {
     working: { name: '在干', about: '按进入这一类的时刻，新的在上' },
     waiting: { name: '等你', about: '要你回答或选一下才能接着做' },
-    stopped: { name: '停下了，没归档', get about() { return `没归档就不算做完：接着做，或者归档。“进展待确认”：${unknownRule()}`; } },
+    stopped: { name: '停下了，没归档', get about() { return `普通对话归档才算做完。没有归档功能的对话，连续 12 小时没运行也按做完算。“进展待确认”：${unknownRule()}`; } },
     archived: { name: archivedName, about: `近 ${ARCHIVED_DAYS} 天` },
   };
   const colName = key => key === 'waiting' && viewer === 'public' ? '等本人' : BOARD[key].name;

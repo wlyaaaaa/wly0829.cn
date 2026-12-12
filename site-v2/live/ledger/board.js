@@ -19,7 +19,7 @@
   const params = new URLSearchParams(location.search), project = params.get('project');
   const SETTLED = { fixed: '修好', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你' };
   const HISTORY_OUTCOMES = { ...SETTLED, handed_off: '交给别的线', not_worth: '不值得修' };
-  const TONE = { fixed: 'ok', recovered: 'blue', wont_fix: 'soft', to_owner: 'owner', handed_off: 'handoff', not_worth: 'not-worth' };
+  const TONE = { fixed: 'ok', recovered: 'blue', wont_fix: 'soft', to_owner: 'owner', handed_off: 'handoff', not_worth: 'not-worth', not_done: 'bad' };
   const EVENT = { Add: '登记', Reopen: '又出现', Review: '看了一次', attempt: '处理了一轮', Close: '了结', Claim: '接手', ReleaseClaim: '放手，等人接', Handoff: '交接', Defer: '改期', Snooze: '改期', Check: '看了一次' };
   const ROUND = { not_fixed: '这一轮没修好', not_done: '没办成', deferred: '先放一放', superseded: '并进了别的一件' };
   const DAY = 86400000;
@@ -50,13 +50,21 @@
   const owed = d => list(d.items).filter(it => it.state);
   const decided = d => list(d.items).filter(it => !it.state && it.outcome === 'wont_fix');
   const outcomeOf = row => row.resolution === 'recovered' || row.outcome === 'recovered' ? 'recovered' : row.resolution || row.outcome;
-  const settledLabel = key => key === 'to_owner' ? `转给${you()}` : HISTORY_OUTCOMES[key];
+  const settledLabel = key => key === 'to_owner' ? `转给${you()}` : key === 'not_done' ? ROUND.not_done : HISTORY_OUTCOMES[key];
+  function finalOf(row) {
+    const out = outcomeOf(row);
+    if (out === 'not_fixed' && (row.outcome === 'not_done' || row.event === 'Close' && ['ended', 'superseded'].includes(row.to))) return 'not_done';
+    return out;
+  }
   const waitText = v => { const t = U.fieldText(v, viewer).trim(); return t && !t.startsWith('等') ? `等：${F(v, '等的原因')}` : F(v, '等的原因'); };
-  // check_count 是已经看过的次数；看满了 AI 停手
+  // check_count 是已经看过的次数；复看次数不代表修理轮数或处理结局
   const positive = n => Number.isInteger(n) && n > 0;
   const full = it => known(it.check_count) && positive(it.check_limit) && it.check_count >= it.check_limit;
   const maxChecks = it => positive(it.check_limit) ? `最多 ${int(it.check_limit)} 次` : '';
-  const checkText = it => !known(it.check_count) ? '' : full(it) ? `<b class="lg-over">${int(it.check_limit)} 次看满了，AI 停手</b>`
+  const active = it => !it.settled && (it.running?.href || it.running?.round_id);
+  const claimed = it => !active(it) && it.state === 'working' && /^AI\s*已接手。?$/.test(U.fieldText(it.fixer?.text ?? '', viewer).trim());
+  const seenChecks = it => known(it.check_count) ? [`看过 ${int(it.check_count)} 次`, maxChecks(it)].filter(Boolean).join('，') : '';
+  const checkText = it => !known(it.check_count) ? '' : full(it) || !stamp(nextOf(it)) ? seenChecks(it)
     : [`下次是第 ${int(it.check_count + 1)} 次看`, maxChecks(it)].filter(Boolean).join('，');
   const span = (a, b) => a === b || !b ? when(a) : T.dayKey(a) === T.dayKey(b) ? `${when(a)}–${T.clock(b)}` : `${when(a)} – ${when(b)}`;
 
@@ -107,7 +115,9 @@
   // —— 筛选按钮：全部｜约好再查的｜修理暂缓的。点了下面“欠着”“放着”两块只列这一种，只在页面里筛、不调后台；网址 ?kind=promised|repair 进来先选好 ——
   // 自动修理记下、暂时放着的是“修理暂缓的”，其余是 AI 答应了再查的（和自动任务页“AI 约好的事 N 件在等”同一种分法）
   const KINDS = [['', '全部'], ['promised', '约好再查的'], ['repair', '修理暂缓的']];
-  const kindOf = it => [it.registered_by, it.registered_by_text].some(v => U.fieldText(v ?? '', viewer).trim() === '自动修理') ? 'repair' : 'promised';
+  // 旧筛选清单只带事项编号。账本合入的自动修理保留 auto- 号，约好的事沿用 pending- 号。
+  const kindOf = it => [it.registered_by, it.registered_by_text].some(v => U.fieldText(v ?? '', viewer).trim() === '自动修理')
+    || !it.registered_by && !it.registered_by_text && /^auto-/.test(it.id) ? 'repair' : 'promised';
   function kinds(d) {
     const all = owed(d), n = k => k ? all.filter(it => kindOf(it) === k).length : all.length;
     return `<nav class="lg-kinds" id="kinds" aria-label="只看一种">${KINDS.map(([k, label]) =>
@@ -116,6 +126,18 @@
 
   // —— 还欠着的每一件：时间轨道。分“欠着”（在修的、到点还没了结的）和“放着”（等约好的时间或条件的、暂时不修的），按后台给的 group 分 ——
   function nextOf(it) { return it.next_at || it.wait?.at || null; }
+  // 自动修理有自己的后续核对。约好的事满次后留下的日期不能算作新约。
+  const nextLabel = it => full(it) ? kindOf(it) === 'repair' ? '下次核对' : '原定' : '下次看';
+  const showProgress = it => full(it) || claimed(it) || it.wait?.kind === 'wait_claim';
+  function pendingText(it) {
+    const wait = it.park?.text || it.wait?.text || it.when;
+    if (wait && U.fieldText(wait, viewer).trim() !== '等约好的时间再看。')
+      return F(wait, '在等什么') + vtag(it.park?.text ? it.park : it.wait, 'text', '在等什么这句');
+    if (claimed(it)) return F(it.fixer.text, '接手情况') + vtag(it.fixer, 'text', '接手情况');
+    if (it.wait?.kind === 'wait_claim') return '等 AI 接手';
+    if (active(it) || !it.state || stamp(nextOf(it)) && kindOf(it) === 'repair') return '';
+    return it.state === 'working' || kindOf(it) === 'repair' ? '账本还没有这次的处理结果' : '等 AI 判结局';
+  }
   const groupOf = it => it.group === 'owed' || it.group === 'parked' ? it.group : it.running || it.state === 'working' || it.overdue ? 'owed' : 'parked';
   // 谁记的：后台给了记下这件事的那场对话或那一轮的地址（registered_by_href）就做成链接；没有地址照原样写字，打不开的原因放在悬停说明里。
   // 没记下是谁登记的（registered_by 空，后台 registered_by_text 写“登记人未记下”）照现在的样子不写这一段
@@ -137,14 +159,14 @@
   }
   // 第二行：谁记的 · 为什么放着／在等什么（后台原句）· 下次几点看（到点没看的写后台那句“约好几点再看，到点还没了结”）· 第几次、最多几次
   function itemMeta(it, group, now) {
-    const nx = stamp(nextOf(it)), over = it.overdue || (nx && nx < now), limit = int(it.check_limit);
+    const nx = stamp(nextOf(it)), over = it.overdue || (nx && nx <= now);
     const nth = known(it.check_count) ? `第 ${int(it.check_count + 1)} 次，${maxChecks(it)}` : '';
     const late = group === 'owed' && it.overdue && it.fixer?.text, wait = it.wait?.text || it.when;
-    const why = group === 'parked' && it.park?.text ? `为什么放着：${F(it.park.text, '为什么放着')}${vtag(it.park, 'text', '为什么放着这句')}`
-      : wait ? waitText(wait) + (it.wait?.text ? vtag(it.wait, 'text', '在等什么这句') : '') : group === 'owed' && !late && it.fixer?.text ? F(it.fixer.text, '在等什么') + vtag(it.fixer, 'text', '在等什么这句') : '';
-    const time = full(it) ? `<b class="lg-over">${limit} 次看满了，AI 停手</b>` : late ? F(it.fixer.text, '到点还没了结')
+    const why = showProgress(it) ? pendingText(it) : group === 'parked' && it.park?.text ? `为什么放着：${F(it.park.text, '为什么放着')}${vtag(it.park, 'text', '为什么放着这句')}`
+      : wait ? waitText(wait) + (it.wait?.text ? vtag(it.wait, 'text', '在等什么这句') : '') : group === 'owed' && active(it) && !late && it.fixer?.text ? F(it.fixer.text, '在等什么') + vtag(it.fixer, 'text', '在等什么这句') : '';
+    const time = full(it) ? (nx ? `${over ? '原定' : nextLabel(it)} ${esc(when(nextOf(it)))}` : '') : late ? F(it.fixer.text, '到点还没了结')
       : nx ? (over ? `<b class="lg-over">该看了</b> 原定 ${esc(when(nextOf(it)))}` : `下次 ${esc(when(nextOf(it)))} 看`) : '';
-    const count = full(it) ? '' : nx || late ? nth : known(it.check_count) ? `看过 ${int(it.check_count)} 次，${maxChecks(it)}` : '';
+    const count = !full(it) && (nx || late) ? nth : seenChecks(it);
     // 这一行放不下时只在“ · ”处折，段内不拆（“最多 3 次”“下次 12:35 看”“12-02 10:00”整段走）：谁记的、几点看、第几次这几段短的不断行，
     // 后台原句（为什么放着、在等什么、到点还没了结）太长照常折，接下去那行开头的字不被裁。“·”画在每段左边让开的那一截里（board.css 的 .lg-seg），
     // 折到下一行开头的那个“·”被裁掉，行尾不悬一个“·”、行首也不冒一个（主控 11-26 10:27、11:17）。
@@ -180,16 +202,16 @@
     const axis = `<div class="lg-axis">${ticks.map((t, i) => i % step ? '' : `<span style="left:${x(t)}%">${esc(day(new Date(t).toISOString()))}</span>`).join('')}</div>`;
     const laneW = page?.root?.querySelector('.lg-lane')?.clientWidth || 640;
     const row = (it, group) => {
-      const acc = stamp(it.accepted), nx = stamp(nextOf(it)), over = it.overdue || (nx && nx < now);
+      const acc = stamp(it.accepted), nx = stamp(nextOf(it)), over = it.overdue || (nx && nx <= now);
       const checks = list(it.checks).filter(c => stamp(c.at));
-      const pts = spread([acc && { k: 'start', x: x(acc) }, ...checks.map(c => ({ k: 'check', x: x(stamp(c.at)), c })), nx && !full(it) && { k: 'next', x: x(nx) }].filter(Boolean), laneW);
+      const pts = spread([acc && { k: 'start', x: x(acc) }, ...checks.map(c => ({ k: 'check', x: x(stamp(c.at)), c })), nx && { k: 'next', x: x(nx) }].filter(Boolean), laneW);
       const px = k => pts.find(p => p.k === k)?.x;
       const running = it.running?.href;
-      const tag = running ? link(it.running.href, '正在办 ›', 'tp-tag lg-running') : it.state === 'working' ? '<span class="tp-tag lg-running">正在办</span>' : it.state === 'deferred' ? '<span class="tp-tag" data-tone="soft">暂时不修</span>'
+      const tag = running ? link(it.running.href, '正在办 ›', 'tp-tag lg-running') : active(it) ? '<span class="tp-tag lg-running">正在办</span>' : it.state === 'deferred' ? '<span class="tp-tag" data-tone="soft">暂时不修</span>'
         : it.outcome === 'not_fixed' ? '<span class="tp-tag" data-tone="bad">没修好</span>' : it.outcome === 'wont_fix' ? `<span class="tp-tag" data-tone="soft">${you()}定了不修</span>` : '';
       const bar = acc ? `<i class="lg-bar" style="left:${px('start')}%;width:${Math.max(.6, x(now) - px('start'))}%"></i><i class="lg-start${acc < from ? ' is-cut' : ''}" style="left:${px('start')}%"></i>` : '';
       const dots = pts.filter(p => p.k === 'check').map(({ x: l, c }) => `<i class="lg-check" style="left:${l}%" title="${esc(when(c.at))} 看过${c.text ? '：' + esc(U.fieldText(c.text, viewer)) : ''}"></i>`).join('');
-      const next = nx && !full(it) ? `${nx > now ? `<i class="lg-link" style="left:${x(now)}%;width:${Math.max(0, px('next') - x(now))}%"></i>` : ''}<i class="lg-next${over ? ' is-over' : ''}${nx > to ? ' is-far' : ''}" style="left:${px('next')}%" title="下次看 ${esc(when(nextOf(it)))}"></i>${nx > to ? `<span class="lg-farlabel">${esc(day(nextOf(it)))} ›</span>` : ''}` : '';
+      const next = nx ? `${nx > now ? `<i class="lg-link" style="left:${x(now)}%;width:${Math.max(0, px('next') - x(now))}%"></i>` : ''}<i class="lg-next${over ? ' is-over' : ''}${nx > to ? ' is-far' : ''}" style="left:${px('next')}%" title="${full(it) && over ? '原定' : nextLabel(it)} ${esc(when(nextOf(it)))}"></i>${nx > to ? `<span class="lg-farlabel">${esc(day(nextOf(it)))} ›</span>` : ''}` : '';
       return `<li class="lg-item${up.id === it.id ? ' is-picked' : ''}" data-pick="${esc(it.id)}"><div class="lg-item__text"><button type="button" class="lg-title" data-pick="${esc(it.id)}">${F(titleOf(it), '事项标题')}</button>${vtag(it, ['$', 'title', 'plain_title'], '这件事的说法')}${tag}<p>${itemMeta(it, group, now)}</p></div>
         <div class="lg-lane">${bar}${dots}${next}</div></li>`;
     };
@@ -203,7 +225,7 @@
     };
     return `<section class="tp-panel lg-owed" id="owed"><div class="tp-panel__head"><h2>欠着 · AI 在修和到点没了结的 ${int(blocks.owed.length)} 件${U.isStale(d) || U.offline() ? '' : '<span class="lg-live">实时</span>'}<small>按下次看的日子排，到点还没看的在最前${known(d.summary?.open) && d.summary.open !== all.length ? `；后台合计 ${int(d.summary.open)} 件，这里读到 ${int(all.length)} 件` : ''}${decided(d).length ? `；${you()}定了不修的 ${int(decided(d).length)} 件不算欠着，在下面“定了不修”里` : ''}</small></h2>${asOf(d) ? `<span class="tp-asof">截至 ${asOf(d)}</span>` : ''}</div>
       ${board('owed', '没有在修的事。')}</section>
-      <section class="tp-panel lg-owed" id="parked"><div class="tp-panel__head"><h2>放着 · ${int(blocks.parked.length)} 件<small>先不动手的，每件写清为什么放着、等什么；${positive(repairLimit) ? `自动修理同一件修 ${int(repairLimit)} 轮还没好，也先放到这里${readingNote(repairAt)}；` : ''}到那天还没了结就挪进欠着。${positive(checkLimit) ? `看满 ${int(checkLimit)} 次就了结${readingNote(checkAt)}。` : ''}</small></h2></div>
+      <section class="tp-panel lg-owed" id="parked"><div class="tp-panel__head"><h2>放着 · ${int(blocks.parked.length)} 件<small>先不动手的，每件写清为什么放着、等什么；${positive(repairLimit) ? `自动修理同一件修 ${int(repairLimit)} 轮还没好，也先放到这里${readingNote(repairAt)}；` : ''}到那天还没了结就挪进欠着。${positive(checkLimit) ? `约好的事看满 ${int(checkLimit)} 次要给结局${readingNote(checkAt)}。` : ''}</small></h2></div>
       ${board('parked', '没有放着的事。')}</section>`;
   }
   // “现在”竖线跟着时间往右走
@@ -216,8 +238,8 @@
     const open = new Set(owed(d).map(it => it.issue || it.id)), seen = new Set(), rows = [];
     const kept = decided(d).map(it => ({ ...it, at: it.at || it.outcome_at || it.accepted }));
     for (const row of [...list(d.history), ...older, ...kept]) {
-      const key = row.issue || row.id, out = outcomeOf(row);
-      if (!HISTORY_OUTCOMES[out] || open.has(key) || seen.has(key)) continue;
+      const key = row.issue || row.id, out = finalOf(row);
+      if (row.state || !settledLabel(out) || open.has(key) || seen.has(key)) continue;
       seen.add(key); rows.push({ ...row, settled: out });
     }
     return rows.sort((a, b) => (stamp(b.at) || 0) - (stamp(a.at) || 0));
@@ -283,7 +305,7 @@
     const groups = [];
     for (const e of events) {
       const text = U.fieldText(e.reason || e.outcome_text || e.repair_summary || '', viewer).trim();
-      const key = `${e.event || ''}|${e.outcome || ''}|${text}`, last = groups.at(-1);
+      const key = `${e.event || ''}|${finalOf(e) || ''}|${text}`, last = groups.at(-1);
       if (last && last.key === key) { last.rows.push(e); continue; }
       groups.push({ key, text, rows: [e] });
     }
@@ -296,18 +318,18 @@
   }
   function detailKey(d, id) {
     const it = summaryItem(d, id);
-    return [id, it?.changed, it?.last_at, it?.at, it?.check_count, it?.state, it?.outcome, it?.next_at, it?.running?.href].join('|');
+    return [id, it?.changed, it?.last_at, it?.at, it?.check_count, it?.state, it?.outcome, it?.next_at, it?.running?.href, it?.running?.round_id, it?.wait?.kind, claimed(it || {})].join('|');
   }
   // 经过里的一步（并成一组的几条事件）：什么时候、一句话、去哪一轮或哪场对话、是不是没修好
   function step(g) {
-    const a = g.rows[0], z = g.rows.at(-1), n = g.rows.length, out = outcomeOf(a);
-    const round = ROUND[out] ? out : a.to, label = SETTLED[out] ? settledLabel(out) : ROUND[round] || EVENT[a.event] || '记了一笔';
-    const failed = !SETTLED[out] && (round === 'not_fixed' || round === 'not_done');
+    const a = g.rows[0], z = g.rows.at(-1), n = g.rows.length, out = finalOf(a), result = settledLabel(out);
+    const round = ROUND[out] ? out : a.to, label = result || ROUND[round] || EVENT[a.event] || '记了一笔';
+    const failed = out === 'not_done' || !result && (round === 'not_fixed' || round === 'not_done');
     const gaps = g.rows.slice(1).map((r, i) => stamp(r.at) - stamp(g.rows[i].at));
     const even = n > 2 && gaps.every(x => Math.abs(x - gaps[0]) < 60000) ? gaps[0] : null;
     const every = even ? (even % 3600000 === 0 ? (even === 3600000 ? '每小时' : `每 ${even / 3600000} 小时`) : `每 ${Math.round(even / 60000)} 分钟`) : '';
     const head = esc(n > 1 ? span(a.at, z.at) : when(a.at));
-    const body = n > 1 ? `${every ? every + '一次，' : ''}${a.event === 'attempt' && !SETTLED[out] && !ROUND[out] ? `处理了 ${n} 轮` : `${label}，共 ${n} 次`}${g.text ? `，都是：${esc(g.text)}` : ''}` : `${label}${g.text ? `：${esc(g.text)}` : ''}`;
+    const body = n > 1 ? `${every ? every + '一次，' : ''}${a.event === 'attempt' && !result && !ROUND[out] ? `处理了 ${n} 轮` : `${label}，共 ${n} 次`}${g.text ? `，都是：${esc(g.text)}` : ''}` : `${label}${g.text ? `：${esc(g.text)}` : ''}`;
     // 这一步是哪一轮、哪场对话做的：后台给了地址（source_href）就挂“那一轮 ›”“那场对话 ›”；没地址照后台给的原因写一句小字（M722“点不进对话”）
     // 对话被藏的那一步：访客版后台给了那一轮的地址照给，原因（如“这一轮的对话仅本人可见。”）照字写在后面；本人版挂“访客看不到”
     const src = [...g.rows].reverse().map(r => {
@@ -334,7 +356,7 @@
     return endText(s) || (oldAt && (st?.pending || st?.failed) ? readingNote(st.shownAt)
       : st?.pending ? U.waitLine(st?.readFailed ? U.againWord : U.waitWord, '', st.nextAt) : st?.offlineMissing ? offlineText(s) : st?.failed ? again(s) : lines ? '' : gapText(s));
   }
-  const chipsOf = (d, it) => [it.state === 'working' && '正在办', it.repeat && (known(it.broken_30d) ? `近 ${int(repeatDays(d))} 天坏了 ${int(it.broken_30d)} 次` : it.reopen_count > 0 && `又出现过 ${int(it.reopen_count)} 次`), known(it.check_count) && `看过 ${int(it.check_count)} 次`, !it.settled && known(it.check_count) && maxChecks(it), it.done_when && `算完：${F(it.done_when, '怎么算完')}`].filter(Boolean);
+  const chipsOf = (d, it) => [active(it) && '正在办', it.repeat && (known(it.broken_30d) ? `近 ${int(repeatDays(d))} 天坏了 ${int(it.broken_30d)} 次` : it.reopen_count > 0 && `又出现过 ${int(it.reopen_count)} 次`), known(it.check_count) && `看过 ${int(it.check_count)} 次`, !it.settled && known(it.check_count) && maxChecks(it), it.done_when && `算完：${F(it.done_when, '怎么算完')}`].filter(Boolean);
   const relatedOf = it => [it.task_name && `自动任务「${F(it.task_name)}」`, it.conversation_title && `对话「${F(it.conversation_title)}」`, it.project_name && `项目「${F(it.project_name)}」`].filter(Boolean).join(' · ');
   const eventsOf = (d, it, s) => [...(list(s.state?.data?.history).length ? list(s.state.data.history) : list(d.history).filter(r => (r.issue || r.id) === (it.issue || it.id)))].sort((a, b) => (stamp(a.at) || 0) - (stamp(b.at) || 0));
   // 进展那句经过里已经写了就不再写一遍
@@ -350,12 +372,15 @@
       : up.state?.offlineMissing ? offlineText(up) : again(up))}</p></section>`;
     const groups = merge(eventsOf(d, it, up)), progress = progressOf(it, groups);
     const lines = groups.map(g => { const { head, body, go, failed } = step(g); return `<li${failed ? ' data-tone="bad"' : ''}><b>${head}</b>${body}${go}</li>`; }).join('');
+    if (!(fresh || it).state && settledLabel(finalOf(it))) it.settled = finalOf(it);
+    const pending = !it.settled && showProgress(it) ? pendingText(it) : '';
     const next = nextOf(it), note = readNote(up, lines), related = relatedOf(it), chips = chipsOf(d, it);
     return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2>${link('/live/issue/?id=' + encodeURIComponent(it.id), '完整经过 ›')}</div>
       <p class="lg-detail__t">${F(titleOf(it), '事项标题')}${vtag(it, ['$', 'title', 'plain_title'], '这件事的说法')}</p><p class="lg-chips">${chips.map(c => `<span class="tp-pill">${c}</span>`).join('')}</p>
       ${progress ? `<p class="tp-small">${F(progress, '进展')}</p>` : ''}
-      <ol class="lg-steps">${lines || (it.accepted || it.first_at ? `<li><b>${esc(when(it.accepted || it.first_at))}</b>${it.repeat ? '第一次出现' : 'AI 接手'}</li>${it.repeat && it.last_at ? `<li><b>${esc(when(it.last_at))}</b>最近一次又出现</li>` : ''}` : '')}${!lines && it.settled ? `<li><b>${it.at && stamp(it.at) !== stamp(it.accepted) ? esc(when(it.at)) : '哪天定的没记下'}</b>${settledLabel(it.settled)}</li>` : ''}${it.settled ? '' : full(it) ? `<li class="is-next"><b>现在</b>${int(it.check_limit)} 次看满了，AI 停手${it.when ? `，${waitText(it.when)}` : ''}</li>`
-        : next ? `<li class="is-next"><b>${esc(when(next))}</b>下次看${known(it.check_count) ? `，第 ${int(it.check_count + 1)} 次` : ''}</li>` : ''}</ol>
+      <ol class="lg-steps">${lines || (it.accepted || it.first_at ? `<li><b>${esc(when(it.accepted || it.first_at))}</b>${it.repeat ? '第一次出现' : 'AI 接手'}</li>${it.repeat && it.last_at ? `<li><b>${esc(when(it.last_at))}</b>最近一次又出现</li>` : ''}` : '')}${!lines && it.settled ? `<li><b>${it.at && stamp(it.at) !== stamp(it.accepted) ? esc(when(it.at)) : '哪天定的没记下'}</b>${settledLabel(it.settled)}</li>` : ''}${pending ? `<li class="is-next"><b>现在</b>${pending}</li>` : ''}
+        ${it.settled || !stamp(next) ? '' : full(it) ? `<li class="is-next"><b>${esc(when(next))}</b>${it.overdue || stamp(next) <= Date.now() || kindOf(it) !== 'repair' ? '原定核对时间' : '下次核对'}</li>`
+        : `<li class="is-next"><b>${esc(when(next))}</b>下次看${known(it.check_count) ? `，第 ${int(it.check_count + 1)} 次` : ''}</li>`}</ol>
       ${note ? `<p class="tp-small lg-gap">${note}</p>` : ''}${related ? `<p class="tp-small lg-rel">${related}</p>` : ''}</section>`;
   }
 
@@ -710,12 +735,12 @@
     const rows = [...list(d.items), ...viewMore], next = viewMore.length ? viewNext : d.next;
     const total = known(d.total) ? d.total : rows.length, since = d.started_at || d.new_ledger?.started_at;
     const row = it => {
-      const out = outcomeOf(it), done = Boolean(SETTLED[out]), nx = nextOf(it);
-      const over = !done && (it.overdue || (stamp(nx) && stamp(nx) < Date.now()));
-      const tag = done ? `<span class="tp-tag" data-tone="${TONE[out]}">${settledLabel(out)}</span>` : over ? '<span class="tp-tag" data-tone="bad">过期</span>'
-        : it.state === 'working' ? '<span class="tp-tag lg-running">正在办</span>' : '<span class="tp-tag" data-tone="soft">在跟</span>';
-      const meta = done ? (it.at ? `了结 ${esc(when(it.at))}` : '') : nx && !full(it) ? `${over ? '原定' : '下次看'} ${esc(when(nx))}` : full(it) ? '看满了' : '';
-      const sub = [it.accepted && `${esc(when(it.accepted))} 记下`, !done && checkText(it)].filter(Boolean).join(' · ');
+      const out = finalOf(it), done = !it.state && Boolean(settledLabel(out)), nx = nextOf(it);
+      const over = !done && (it.overdue || (stamp(nx) && stamp(nx) <= Date.now()));
+      const tag = done ? `<span class="tp-tag" data-tone="${TONE[out]}">${settledLabel(out)}</span>` : over && !active(it) ? '<span class="tp-tag" data-tone="bad">过期</span>'
+        : active(it) ? '<span class="tp-tag lg-running">正在办</span>' : '<span class="tp-tag" data-tone="soft">在跟</span>';
+      const meta = done ? (it.at ? `了结 ${esc(when(it.at))}` : '') : stamp(nx) ? `${over ? '原定' : nextLabel(it)} ${esc(when(nx))}` : '';
+      const sub = [it.accepted && `${esc(when(it.accepted))} 记下`, !done && checkText(it), !done && (it.wait?.text || it.wait?.kind === 'wait_claim' || it.park?.text || claimed(it)) && pendingText(it)].filter(Boolean).join(' · ');
       return `<li>${tag}<span>${link(it.href || (it.id ? `/live/issue/?id=${encodeURIComponent(it.id)}` : ''), F(titleOf(it), '事项标题'))}${vtag(it, ['$', 'title', 'plain_title'], '这件事的说法')}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
     };
     return `<section class="tp-panel lg-done lg-view" id="view"><div class="tp-panel__head"><h2>${VIEW[view]} ${int(total)} 件${view === 'due' ? '<small>过期的排最前</small>' : ''}</h2>
