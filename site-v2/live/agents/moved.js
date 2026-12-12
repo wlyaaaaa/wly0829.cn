@@ -183,7 +183,8 @@
     const lag = behind.length ? `${behind.join('、')}，之后用的还没入账` : '';
     const native = nativeCount == null ? '' : `Antigravity 只算能对上会话的技能读取：已确认 ${int(nativeCount)} 次${w.unverified > 0 ? `，另有 ${int(w.unverified)} 条对不上、没算进来` : ''}`;
     // 各家记录都缺时上面空着那句已经说了，这里不再写一遍
-    const notes = [line, lag, ...later, native, w.onlyTop.length ? `${w.onlyTop.join('、')} 只给了用得最多的 5 个，别的技能这一家那一段没画` : '',
+    const scopeNote = viewer === 'public' && s.catalog ? '这一版的总数和用量只算能公开的技能' : '';
+    const notes = [scopeNote, line, lag, ...later, native, w.onlyTop.length ? `${w.onlyTop.join('、')} 只给了用得最多的 5 个，别的技能这一家那一段没画` : '',
       missing.length && missing.length < hs.length ? `${missing.join('、')} 的技能这段时间还没采到` : '', lower.length ? `${lower.join('、')} 只记得到能确认的，写的是至少` : '',
       known(s.invalid) && s.invalid > 0 ? `技能记录里有 ${int(s.invalid)} 行坏了，没算进来` : ''].filter(Boolean);
     if (s.refresh > 0) lastRefresh = { seconds: s.refresh, at: s.readAt };

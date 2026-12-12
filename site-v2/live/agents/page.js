@@ -531,7 +531,7 @@
     const label = [`还有 ${int(rest.length)} 次`, rest.length === 1 && at(rest[0]), same].filter(Boolean).join(' · ');
     // 其余几次用全站共用的展开（.fold 往下长开、.more 按钮），点了就地开合，读数重画时照记着的开合画
     const more = rest.length ? `<div class="fold${open ? ' is-open' : ''}"><div>${rest.map(run).join('')}</div></div><button type="button" class="more" data-errmore="${key}" aria-expanded="${open}"><span class="ag-errmore__shut">${label}</span><span class="ag-errmore__open">收起</span><span class="more__chev" aria-hidden="true">›</span></button>` : '';
-    return `<article class="ag-errcard"><h4>这 7 天出错 ${int(known(cell.errors) ? cell.errors : runs.length)} 次</h4>${run(runs[0])}${more}</article>`;
+    return `<article class="ag-errcard"><h4>这 7 天出错 ${int(known(cell.errors) ? cell.errors : runs.length)} 次</h4><p class="ag-errtech">按运行算：后台步骤出错也算，同一次运行里几步出错只算一次。</p>${run(runs[0])}${more}</article>`;
   }
   const hookGroups = (d, hooks) => HOOK_GROUPS.map(([id, label]) => {
     const rows = hooks.filter(hook => hook.group === id);

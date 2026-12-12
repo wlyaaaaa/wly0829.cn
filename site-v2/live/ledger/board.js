@@ -52,11 +52,12 @@
   const outcomeOf = row => row.resolution === 'recovered' || row.outcome === 'recovered' ? 'recovered' : row.resolution || row.outcome;
   const settledLabel = key => key === 'to_owner' ? `转给${you()}` : HISTORY_OUTCOMES[key];
   const waitText = v => { const t = U.fieldText(v, viewer).trim(); return t && !t.startsWith('等') ? `等：${F(v, '等的原因')}` : F(v, '等的原因'); };
-  // check_count 是已经看过的次数；看满了 AI 停手
+  // check_count 是已经看过的次数；到上限只说明看过几次，不等于 AI 停手
   const positive = n => Number.isInteger(n) && n > 0;
   const full = it => known(it.check_count) && positive(it.check_limit) && it.check_count >= it.check_limit;
   const maxChecks = it => positive(it.check_limit) ? `最多 ${int(it.check_limit)} 次` : '';
-  const checkText = it => !known(it.check_count) ? '' : full(it) ? `<b class="lg-over">${int(it.check_limit)} 次看满了，AI 停手</b>`
+  // 次数只说明看过几次：到了上限不等于 AI 停手；自动修理有真实排期照样显示下次，约好的事到上限只判结局，状态和结局照原单显示（PCConfig dashboard-api-contract 970、978）
+  const checkText = it => !known(it.check_count) ? '' : full(it) ? `看过 ${int(it.check_count)} 次，到上限了`
     : [`下次是第 ${int(it.check_count + 1)} 次看`, maxChecks(it)].filter(Boolean).join('，');
   const span = (a, b) => a === b || !b ? when(a) : T.dayKey(a) === T.dayKey(b) ? `${when(a)}–${T.clock(b)}` : `${when(a)} – ${when(b)}`;
 
@@ -142,9 +143,9 @@
     const late = group === 'owed' && it.overdue && it.fixer?.text, wait = it.wait?.text || it.when;
     const why = group === 'parked' && it.park?.text ? `为什么放着：${F(it.park.text, '为什么放着')}${vtag(it.park, 'text', '为什么放着这句')}`
       : wait ? waitText(wait) + (it.wait?.text ? vtag(it.wait, 'text', '在等什么这句') : '') : group === 'owed' && !late && it.fixer?.text ? F(it.fixer.text, '在等什么') + vtag(it.fixer, 'text', '在等什么这句') : '';
-    const time = full(it) ? `<b class="lg-over">${limit} 次看满了，AI 停手</b>` : late ? F(it.fixer.text, '到点还没了结')
-      : nx ? (over ? `<b class="lg-over">该看了</b> 原定 ${esc(when(nextOf(it)))}` : `下次 ${esc(when(nextOf(it)))} 看`) : '';
-    const count = full(it) ? '' : nx || late ? nth : known(it.check_count) ? `看过 ${int(it.check_count)} 次，${maxChecks(it)}` : '';
+    const time = late ? F(it.fixer.text, '到点还没了结')
+      : nx ? (over ? `<b class="lg-over">该看了</b> 原定 ${esc(when(nextOf(it)))}` : `下次 ${esc(when(nextOf(it)))} 看`) : full(it) ? `看过 ${limit} 次，到上限了` : '';
+    const count = full(it) ? (nx || late ? `看过 ${int(it.check_count)} 次，到上限了` : '') : nx || late ? nth : known(it.check_count) ? `看过 ${int(it.check_count)} 次，${maxChecks(it)}` : '';
     // 这一行放不下时只在“ · ”处折，段内不拆（“最多 3 次”“下次 12:35 看”“12-02 10:00”整段走）：谁记的、几点看、第几次这几段短的不断行，
     // 后台原句（为什么放着、在等什么、到点还没了结）太长照常折，接下去那行开头的字不被裁。“·”画在每段左边让开的那一截里（board.css 的 .lg-seg），
     // 折到下一行开头的那个“·”被裁掉，行尾不悬一个“·”、行首也不冒一个（主控 11-26 10:27、11:17）。
@@ -182,14 +183,14 @@
     const row = (it, group) => {
       const acc = stamp(it.accepted), nx = stamp(nextOf(it)), over = it.overdue || (nx && nx < now);
       const checks = list(it.checks).filter(c => stamp(c.at));
-      const pts = spread([acc && { k: 'start', x: x(acc) }, ...checks.map(c => ({ k: 'check', x: x(stamp(c.at)), c })), nx && !full(it) && { k: 'next', x: x(nx) }].filter(Boolean), laneW);
+      const pts = spread([acc && { k: 'start', x: x(acc) }, ...checks.map(c => ({ k: 'check', x: x(stamp(c.at)), c })), nx && { k: 'next', x: x(nx) }].filter(Boolean), laneW);
       const px = k => pts.find(p => p.k === k)?.x;
       const running = it.running?.href;
       const tag = running ? link(it.running.href, '正在办 ›', 'tp-tag lg-running') : it.state === 'working' ? '<span class="tp-tag lg-running">正在办</span>' : it.state === 'deferred' ? '<span class="tp-tag" data-tone="soft">暂时不修</span>'
         : it.outcome === 'not_fixed' ? '<span class="tp-tag" data-tone="bad">没修好</span>' : it.outcome === 'wont_fix' ? `<span class="tp-tag" data-tone="soft">${you()}定了不修</span>` : '';
       const bar = acc ? `<i class="lg-bar" style="left:${px('start')}%;width:${Math.max(.6, x(now) - px('start'))}%"></i><i class="lg-start${acc < from ? ' is-cut' : ''}" style="left:${px('start')}%"></i>` : '';
       const dots = pts.filter(p => p.k === 'check').map(({ x: l, c }) => `<i class="lg-check" style="left:${l}%" title="${esc(when(c.at))} 看过${c.text ? '：' + esc(U.fieldText(c.text, viewer)) : ''}"></i>`).join('');
-      const next = nx && !full(it) ? `${nx > now ? `<i class="lg-link" style="left:${x(now)}%;width:${Math.max(0, px('next') - x(now))}%"></i>` : ''}<i class="lg-next${over ? ' is-over' : ''}${nx > to ? ' is-far' : ''}" style="left:${px('next')}%" title="下次看 ${esc(when(nextOf(it)))}"></i>${nx > to ? `<span class="lg-farlabel">${esc(day(nextOf(it)))} ›</span>` : ''}` : '';
+      const next = nx ? `${nx > now ? `<i class="lg-link" style="left:${x(now)}%;width:${Math.max(0, px('next') - x(now))}%"></i>` : ''}<i class="lg-next${over ? ' is-over' : ''}${nx > to ? ' is-far' : ''}" style="left:${px('next')}%" title="下次看 ${esc(when(nextOf(it)))}"></i>${nx > to ? `<span class="lg-farlabel">${esc(day(nextOf(it)))} ›</span>` : ''}` : '';
       return `<li class="lg-item${up.id === it.id ? ' is-picked' : ''}" data-pick="${esc(it.id)}"><div class="lg-item__text"><button type="button" class="lg-title" data-pick="${esc(it.id)}">${F(titleOf(it), '事项标题')}</button>${vtag(it, ['$', 'title', 'plain_title'], '这件事的说法')}${tag}<p>${itemMeta(it, group, now)}</p></div>
         <div class="lg-lane">${bar}${dots}${next}</div></li>`;
     };
@@ -354,8 +355,8 @@
     return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2>${link('/live/issue/?id=' + encodeURIComponent(it.id), '完整经过 ›')}</div>
       <p class="lg-detail__t">${F(titleOf(it), '事项标题')}${vtag(it, ['$', 'title', 'plain_title'], '这件事的说法')}</p><p class="lg-chips">${chips.map(c => `<span class="tp-pill">${c}</span>`).join('')}</p>
       ${progress ? `<p class="tp-small">${F(progress, '进展')}</p>` : ''}
-      <ol class="lg-steps">${lines || (it.accepted || it.first_at ? `<li><b>${esc(when(it.accepted || it.first_at))}</b>${it.repeat ? '第一次出现' : 'AI 接手'}</li>${it.repeat && it.last_at ? `<li><b>${esc(when(it.last_at))}</b>最近一次又出现</li>` : ''}` : '')}${!lines && it.settled ? `<li><b>${it.at && stamp(it.at) !== stamp(it.accepted) ? esc(when(it.at)) : '哪天定的没记下'}</b>${settledLabel(it.settled)}</li>` : ''}${it.settled ? '' : full(it) ? `<li class="is-next"><b>现在</b>${int(it.check_limit)} 次看满了，AI 停手${it.when ? `，${waitText(it.when)}` : ''}</li>`
-        : next ? `<li class="is-next"><b>${esc(when(next))}</b>下次看${known(it.check_count) ? `，第 ${int(it.check_count + 1)} 次` : ''}</li>` : ''}</ol>
+      <ol class="lg-steps">${lines || (it.accepted || it.first_at ? `<li><b>${esc(when(it.accepted || it.first_at))}</b>${it.repeat ? '第一次出现' : 'AI 接手'}</li>${it.repeat && it.last_at ? `<li><b>${esc(when(it.last_at))}</b>最近一次又出现</li>` : ''}` : '')}${!lines && it.settled ? `<li><b>${it.at && stamp(it.at) !== stamp(it.accepted) ? esc(when(it.at)) : '哪天定的没记下'}</b>${settledLabel(it.settled)}</li>` : ''}${it.settled ? '' : next ? `<li class="is-next"><b>${esc(when(next))}</b>下次看${known(it.check_count) && !full(it) ? `，第 ${int(it.check_count + 1)} 次` : ''}</li>`
+        : full(it) ? `<li class="is-next"><b>现在</b>看过 ${int(it.check_limit)} 次，到上限了${it.when ? `，${waitText(it.when)}` : ''}</li>` : ''}</ol>
       ${note ? `<p class="tp-small lg-gap">${note}</p>` : ''}${related ? `<p class="tp-small lg-rel">${related}</p>` : ''}</section>`;
   }
 
@@ -684,7 +685,7 @@
     boxOf.empty.id = none ? 'repeat' : ''; boxOf.map.id = none ? '' : 'repeat';
     if (!repeatList.length) return;
     // 反复坏不再按次数转本人（后台 14:00 起改了，跟本人 11-22 定的“转本人只限花钱、登录、拍板这类”一致）
-    put(boxOf.h2, `反复出现 · ${int(repeatList.length)} 件<small>同一个东西近 ${int(repeatDays(d))} 天坏了不止一次的；反复坏也照常交 AI 修，修的时候查为什么修不住；要${you()}定、亲手做或补只有${you()}知道的，才转给${you()}</small>`);
+    put(boxOf.h2, `反复出现 · ${int(repeatList.length)} 件<small>同一个东西近 ${int(repeatDays(d))} 天坏了不止一次的；修好又坏、隔天又出，或两次确认恢复以后又坏，现在还坏着、又没有人接手或定好处理的，就停下普通修理和例行复查，由 AI 拟一张卡请${you()}选：撤掉、换做法还是接受；一直失败、反复报同一份回执的不算复发</small>`);
     host.dataset.size = repeatList.length <= 3 ? 'few' : repeatList.length <= 9 ? 'some' : '';
     // 没点过就开着坏得最多的那件；点开过的不因为名次变了换掉
     if (!low.id || !low.user && !params.get('rep') && !repeatList.some(x => x.id === low.id)) { low.id = repeatList[0].id; low.state = low.read = null; if (low.near) { pick(low.id, true, low); return; } }
@@ -714,7 +715,7 @@
       const over = !done && (it.overdue || (stamp(nx) && stamp(nx) < Date.now()));
       const tag = done ? `<span class="tp-tag" data-tone="${TONE[out]}">${settledLabel(out)}</span>` : over ? '<span class="tp-tag" data-tone="bad">过期</span>'
         : it.state === 'working' ? '<span class="tp-tag lg-running">正在办</span>' : '<span class="tp-tag" data-tone="soft">在跟</span>';
-      const meta = done ? (it.at ? `了结 ${esc(when(it.at))}` : '') : nx && !full(it) ? `${over ? '原定' : '下次看'} ${esc(when(nx))}` : full(it) ? '看满了' : '';
+      const meta = done ? (it.at ? `了结 ${esc(when(it.at))}` : '') : nx ? `${over ? '原定' : '下次看'} ${esc(when(nx))}` : full(it) ? '到上限了' : '';
       const sub = [it.accepted && `${esc(when(it.accepted))} 记下`, !done && checkText(it)].filter(Boolean).join(' · ');
       return `<li>${tag}<span>${link(it.href || (it.id ? `/live/issue/?id=${encodeURIComponent(it.id)}` : ''), F(titleOf(it), '事项标题'))}${vtag(it, ['$', 'title', 'plain_title'], '这件事的说法')}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
     };

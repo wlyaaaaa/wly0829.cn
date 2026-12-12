@@ -245,7 +245,10 @@
     const since = pending.count > 0 && cloud?.pending_oldest_at ? ` · 最早一份从 <span class="backup-time">${esc(U.date(cloud.pending_oldest_at))}</span> 起在等` : '';
     const reason = (pending.lower_bound || cloud?.failed == null || stale) && (absentReason(cloud, pending.key) || absentReason(cloud, 'stable') || absentReason(cloud, 'failed') || cloud?.gap || transfer?.reason);
     const unconfirmed = photoCounts && cloud.unconfirmed > 0 ? ` · ${cloud.unconfirmed} 项已上传、等下次备份核对` : '';
-    U.html(coverage, notApplicable(transfer) || notApplicable(cloud) ? '这类备份不往云端传' : `${CLOUDS[filesTarget]} · ${stale ? '上次记录 · ' : ''}${wait}${unconfirmed} · ${failure}${since}${reason ? ` · ${said(reason, '云端传输说明')}` : ''}`);
+    // 外部原图接口读不到的单列，跟下面逐项明细对得上；没有在等上传，不等于全都传完了（PCConfig dashboard-api-contract 661）
+    const externalCount = [cloud?.external_unreadable, transfer?.external_unreadable].find(Number.isFinite);
+    const external = filesTarget === 'photos' && externalCount > 0 ? ` · ${externalCount} 项外部接口读不到原图，没法上传，逐项见下面` : '';
+    U.html(coverage, notApplicable(transfer) || notApplicable(cloud) ? '这类备份不往云端传' : `${CLOUDS[filesTarget]} · ${stale ? '上次记录 · ' : ''}${wait}${unconfirmed}${external} · ${failure}${since}${reason ? ` · ${said(reason, '云端传输说明')}` : ''}`);
     coverage.hidden = false;
   }
 

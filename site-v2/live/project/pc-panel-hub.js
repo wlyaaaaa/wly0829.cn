@@ -84,7 +84,11 @@ const svg = {
   more: '<path d="M4 20v-5m5 5v-9m5 9V6m5 14V3"/>',
 };
 const icon = key => `<svg class="ph-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svg[key]}</svg>`;
-const badge = '<small class="ph-badge">计划任务 · 每 10 分钟读</small>';
+// 卡头刷新标识照读数自己的 refresh_seconds 写（additions.js 同一套换算），没给周期就不写
+const badgeOf = (metrics, ...ids) => {
+  const text = window.ProjectAdditions.refreshText(ids.map(id => metrics.get(id)).find(m => Number(m?.refresh_seconds) > 0));
+  return text ? `<small class="ph-badge">${text}</small>` : '';
+};
 
 function row(label, reading, link, linkLabel = '明细') {
   return `<div class="ph-row"><span>${esc(label)}</span><b>${reading}${link ? ` <a class="more" href="${esc(link)}">${linkLabel} <span class="more__chev">›</span></a>` : ''}</b></div>`;
@@ -103,7 +107,7 @@ function timing(metrics, reading) {
   return `<section class="ph-timing"><h3>${heading}</h3><div class="ph-bar" aria-hidden="true">${segments}</div><ul>${legend}</ul><p class="pj-note">干活共 ${reading('elapsed_ms', { unit: '' })} 毫秒</p></section>`;
 }
 
-function screen(graph, key, title, about) {
+function screen(graph, key, title, about, badge = '') {
   const card = graph(key, title);
   U.html(card.head, `<b>${icon(key)}${title}</b><span>${about}</span>${badge}`);
   card.viz.classList.add('ph-screen', `ph-screen--${key}`);
@@ -129,8 +133,8 @@ function render(proj, viewer, graph, board, ctx) {
   };
   const details = key => metrics.get(key) && ctx.metricHref(metrics.get(key));
   const at = key => metrics.get(key)?.at;
-  const vertical = screen(graph, 'turzx', '机箱竖屏', '它还在送画面吗，读数有没有缺？');
-  const curved = screen(graph, 'hs2', '曲面屏', '上面现在有什么，它帮我挪走了多少窗口？');
+  const vertical = screen(graph, 'turzx', '机箱竖屏', '它还在送画面吗，读数有没有缺？', badgeOf(metrics, 'elapsed_ms', ...metrics.keys()));
+  const curved = screen(graph, 'hs2', '曲面屏', '上面现在有什么，它帮我挪走了多少窗口？', badgeOf(metrics, 'elapsed_ms', ...metrics.keys()));
   const keepDates = html => html.replace(/（\d{1,2}月\d{1,2}日[^（）]*）/g, '<span class="ph-date">$&</span>');
   if (!vertical.gallery) vertical.gallery = mountInterface(proj.id || 'pc-panel-hub', vertical.viz, keepDates,
     { embedded: true, figureHosts: [vertical.picture, curved.picture] });
@@ -184,7 +188,7 @@ function render(proj, viewer, graph, board, ctx) {
   more.cut.hidden = !cut;
   more.cut.textContent = cut;
   more.head.querySelector('b')?.insertAdjacentHTML('afterbegin', icon('more'));
-  more.head.insertAdjacentHTML('beforeend', badge);
+  more.head.insertAdjacentHTML('beforeend', badgeOf(metrics, 'self_score', 'code_files'));
   board.classList.add('ph-board');
   return [vertical, curved, more];
 }

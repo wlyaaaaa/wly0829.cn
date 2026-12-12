@@ -17,5 +17,6 @@
   "card/security/audit", "card/storage/volumes", "card/storage/ssd", "card/storage/categories", "card/storage/database", "card/task/runs",
   "card/task/summary", "card/tasks/task", "card/records/archives",
   "card/environment/software", "card/records/book-group", "card/records/book-row",
-  "card/notifications/process", "card/task/run-result", "card/chat/route-detail", "card/ledger/book-group"
+  "card/notifications/process", "card/task/run-result", "card/chat/route-detail", "card/ledger/book-group",
+  "page/automation", "card/automation/task", "card/automation/tasks", "card/tasks/automation"
 ]

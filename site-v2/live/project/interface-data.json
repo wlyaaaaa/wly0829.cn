@@ -7,7 +7,7 @@
     ["/live/project/interfaces/passwordcenter/05-thumb.webp", "/live/project/interfaces/passwordcenter/05.webp", "解锁个人资料前先选怎么验证：通行密钥、动态验证码、恢复码、账号验证四选一（9月24日）"],
     ["/live/project/interfaces/passwordcenter/06-thumb.webp", "/live/project/interfaces/passwordcenter/06.webp", "用手机验证器上的 6 位动态码验证（9月24日）"],
     ["/live/project/interfaces/passwordcenter/08-thumb.webp", "/live/project/interfaces/passwordcenter/08.webp", "用电脑上存的通行密钥验证，系统弹窗里也能改用手机确认（9月24日）"],
-    ["/live/project/interfaces/passwordcenter/07-thumb.webp", "/live/project/interfaces/passwordcenter/07.webp", "这次解锁多久：0.5～72 小时，无限制授权要不要一起开单独选（9月24日）"]
+    ["/live/project/interfaces/passwordcenter/07-thumb.webp", "/live/project/interfaces/passwordcenter/07.webp", "这次解锁多久：0.5～72 小时，无限制授权要不要一起开单独选（9月24日截图，是当时的操作；现在开无限制授权会一起解锁个人资料，只解锁资料不会开无限制授权）"]
   ],
   "steam-millennium-config-backup": [
     ["/live/project/interfaces/steam-millennium-config-backup/01-thumb.webp", "/live/project/interfaces/steam-millennium-config-backup/01.webp", "库首页：最近启动和已安装的游戏"],

@@ -981,6 +981,7 @@
       return `${window.PhoneDraw10?.diagnosis(d?.diagnosis, viewer, { archived: pcOffline(), recentlyRan: roundOnTime(), visitorAt: phoneVisitorAt, read: phoneRead }) || ''}${d?.since ? '' : paragraph(d?.text)}
         <dl class="phone-details phone-collection-chain">${collectionChain(d)}${phoneAutomatic('32')}</dl>
         <h3 class="use-two__k">最近的空档</h3><ul class="rows">${gaps}</ul>
+        <p class="use-note">“昨夜 22–8 点缺口”算的是昨晚 22 点到今早 8 点：超过 35 分钟没有新定位的部分，加上使用记录事后也没补上的时段；手机系统推迟、后来补齐了的不算缺。还没核完，或较长时段的使用、执行、定位记录读不到时，那一格留空并写原因，不当成 0。</p>
         ${pcOffline() && runs == null ? '' : `<p class="use-note">个人采集 ${fh(d?.app_version ?? unread(), '采集版本')} · 近 24 小时${fh(runText, '采集次数')}</p>`}${helpers}${sms}
         <p class="phone-links">${d?.task_id ? `<a href="${esc(route(`/live/task/?id=${encodeURIComponent(d.task_id)}#run-results`))}">${U.withChevron('计划任务里每一轮的记录')}</a>` : ''}
           <a href="${route('/live/notifications/')}">通知发送回执 ›</a>
@@ -1079,7 +1080,7 @@
     if (key === 'storage') return [!pcOffline() || val('storage_free') != null ? `还剩 ${reading('storage_free')}` : '', !pcOffline() || val('storage_total') != null ? `共 ${reading('storage_total')}` : ''].filter(Boolean).join(' · ');
     return phone?.apps?.text || '';
   }
-  const figures = { usage: [['screen_on', '亮屏'], ['longest_screen_on', '最长连续亮屏'], ['opens', '打开应用'], ['unlocks', '解锁']], network: [['sim_seconds', '今天走 SIM 卡'], ['network_switches', '今天切网'], ['sim1', 'SIM1'], ['sim2', 'SIM2']], collect: [['last_received', '最近收到'], ['night_gap', '昨夜数据缺口'], ['longest_not_run', '最长多久没采集'], ['runs24h', '近 24 小时采集了几次']], battery: [['battery', '现在'], ['battery_temp', '电池温度'], ['charges_today', '今天充电'], ['full_duration', '充满能用'], ['max_temp', '今天最高']], storage: [['storage_used', '存储已用'], ['storage_week_growth', '这周涨'], ['storage_days_to_full', '照这样约几天满'], ['memory_used', '内存已用']], apps: [['apps_count', '已装'], ['changes7_count', '近 7 天变化'], ['uptime', '开机'], ['security_patch', '安全补丁']] };
+  const figures = { usage: [['screen_on', '亮屏'], ['longest_screen_on', '最长连续亮屏'], ['opens', '打开应用'], ['unlocks', '解锁']], network: [['sim_seconds', '今天走 SIM 卡'], ['network_switches', '今天切网'], ['sim1', 'SIM1'], ['sim2', 'SIM2']], collect: [['last_received', '最近收到'], ['night_gap', '昨夜 22–8 点缺口'], ['longest_not_run', '最长多久没采集'], ['runs24h', '近 24 小时采集了几次']], battery: [['battery', '现在'], ['battery_temp', '电池温度'], ['charges_today', '今天充电'], ['full_duration', '充满能用'], ['max_temp', '今天最高']], storage: [['storage_used', '存储已用'], ['storage_week_growth', '这周涨'], ['storage_days_to_full', '照这样约几天满'], ['memory_used', '内存已用']], apps: [['apps_count', '已装'], ['changes7_count', '近 7 天变化'], ['uptime', '开机'], ['security_patch', '安全补丁']] };
   function groupMetrics(key) {
     const ids = new Set((figures[key] || []).map(([id]) => id));
     const extras = { battery: ['battery_temp', 'charging'], storage: ['storage_free', 'storage_total', 'memory_total'], network: ['net_kind', 'carrier', 'default_data_sim'] };

@@ -235,7 +235,7 @@
     const group = (label, cards) => cards.length ? `<p class="env-note">${label}</p><ul class="env-apps" aria-label="${label}">${cards.join('')}</ul>` : '';
     const cutoff = validAt(d.observed_at) || validAt(d.at);
     const left = items.length - dailyShown;
-    return `${title(`${items.length} 个`)}${cutoff ? `<p class="env-note">截止 ${esc(date(cutoff))}</p>` : ''}${group('已与官网比较', groups.compared)}${group('比不了新旧', groups.other)}${left > 0 ? `<button type="button" class="more" data-daily-more>还有 ${left} 个 ›</button>` : ''}`;
+    return `${title(`${items.length} 个`)}<p class="env-note">固定常用的、不常用但要紧的，再按最近 30 天实际用过的已登记程序补到 10 个左右；同一个软件、同一个下载渠道才比新旧。跟按周维护的工具清单是两份。</p>${cutoff ? `<p class="env-note">截止 ${esc(date(cutoff))}</p>` : ''}${group('已与官网比较', groups.compared)}${group('比不了新旧', groups.other)}${left > 0 ? `<button type="button" class="more" data-daily-more>还有 ${left} 个 ›</button>` : ''}`;
   }
   function software(el) {
     el.innerHTML = '<p class="env-note"></p><p class="env-note env-table-note" hidden>这里记现在的版本、最近一次换版本和官网比对结果</p><div class="env-versions"></div><div data-software-more></div><div class="env-daily" id="daily-software"></div>';

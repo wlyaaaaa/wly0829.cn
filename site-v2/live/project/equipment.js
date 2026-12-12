@@ -3,7 +3,9 @@
   const id = new URLSearchParams(location.search).get('id');
   const U = window.LiveUI, { esc } = U;
   document.body.dataset.equipmentProject = id;
-  const pending = () => window.ProjectAdditions.missing(), nightly = '计划任务 · 每晚核对', live = '接口实时 · 每 10 分钟读';
+  const pending = () => window.ProjectAdditions.missing(), nightly = '计划任务 · 每晚核对';
+  // 卡头的刷新标识照这块读数自己的 refresh_seconds 写“每 N 分钟刷新”（additions.js 同一套换算）；没给周期就不写
+  const every = (m, ...keys) => window.ProjectAdditions.refreshText(keys.map(key => m?.[key]).find(x => Number(x?.refresh_seconds) > 0));
   const projects = { chineseasr: 'chinese-asr', localocr: 'localocr', proxyclean: 'proxyclean', 'sunshine-remote-streaming': 'sunshine-remote-streaming' };
   const fmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const year = fmt.formatToParts(Date.now()).find(part => part.type === 'year').value;
@@ -105,7 +107,7 @@
       ? ` · 此前 ${number(dictation.sample_count)} 次，中位 ${number(dictation.median_seconds)} 秒` : '';
     const speedScope = speed ? '这批历史用时只计模型识别，按识别前后各 1 秒配对 CPU 采样，采样未到 100%。'
       : Number.isFinite(dictation?.sample_count) && dictation.sample_count > 0 ? '留存的用时待和当时的 CPU 采样核对。' : '';
-    card('ready', '现在能用吗', live, [
+    card('ready', '现在能用吗', every(m, 'dictation_status', 'file_service'), [
       subsection('录音文件', `<p>${fileLine}${fileCounts ? ` · ${esc(fileCounts)}` : ''}</p>${row('最近一次本地转写', timed('local_latest'), cut(m.local_latest))}`),
       subsection('自动交云端转', `<p>${brief(status, cloud?.state === 'auto' ? 'ok' : 'idle')}${freeLabel ? ` · ${freeLabel}` : ''}</p>${row('最近一次自动云转', latest ? esc([latest, lastResult].filter(Boolean).join(' · ')) : cloud?.last_result === 'none' ? '还没有自动转写记录' : pending())}`),
       subsection(link(route('/live/task/?id=task-15271e7647f872143321e8ee'), 'Win+H 听写'), `<p>${brief([dictationRun, started && `${started} 启动`, ready && `${ready} 模型就绪`].filter(Boolean).join(' · '), dictation?.task_state === 'running' ? 'ok' : 'idle')}</p><p>${brief(lastText ? `最近一次听写出字 ${lastText}${speed}` : lastModel ? `最近一次听写识别 ${lastModel}${speed}` : pending())}</p>`),
@@ -140,7 +142,7 @@
     const readiness = { ready: '识字服务就绪', on_demand: '用到时会启动', loading: '正在准备', busy: '正在处理' }[service?.readiness];
     const gpu = { ready: '显卡就绪', not_probed: '显卡尚未探测' }[service?.gpu_status] || window.ProjectAdditions.missing('显卡待补读数');
     const jobs = Number.isFinite(service?.active_jobs_count) ? `${number(service.active_jobs_count)} 个` : pending();
-    card('ready', '现在能交给它吗', live,
+    card('ready', '现在能交给它吗', every(m, 'service_readiness'),
       `<div class="eq-ocr-ready">${readiness ? brief(readiness, service.readiness === 'ready' ? 'ok' : 'idle') : field('service_readiness')}</div>
       <p class="eq-ocr-detail">${gpu} · 正在处理 ${jobs}</p>`
       + (m.latest_completed?.at !== m.service_readiness?.at ? `<p class="pj-note eq-ocr-live-date">${cut(m.service_readiness)}</p>` : '')
@@ -257,7 +259,7 @@
     const screen = (which, name) => `<span class="stream-screen" data-current="${current === which}">
       ${active && current === which ? '<small>正在抓这块</small>' : ''}<i aria-hidden="true"></i>${name}</span>`;
     const status = active ? `正在往外送${capture ? ' · ' + capture.replace('（在线）', '') : ''}` : idle ? '现在没在送画面' : pending();
-    card('now', '现在', '计划任务 · 每 10 分钟读',
+    card('now', '现在', every(m, 'session', 'capture'),
       '<p class="stream-subtitle">现在主机在送画面吗，抓的是哪块屏？</p>'
       + `<div class="stream-now"><div class="stream-diagram">
         ${screen('main', '主屏')}${screen('virtual', '备用虚拟屏')}
@@ -298,7 +300,7 @@
     const windowStart = date(encoding.since, true);
     const checkTime = date(worker.last_successful_cycle_at);
     const failedActions = Number.isFinite(worker.failed_window_actions) ? `窗口操作失败 ${number(worker.failed_window_actions)} 次` : '';
-    const failover = card('failover', '主屏没了接住没有', '计划任务 · 每 10 分钟读',
+    const failover = card('failover', '主屏没了接住没有', every(m, 'failover_events', 'worker_health'),
       (events.length ? `<ol class="eq-action-list">${events.map(({ at, text }, index) => `<li${Math.floor(index / pageSize) !== failoverPage ? ' hidden' : ''}>
         <time datetime="${esc(at)}">${timedDate(at)}</time><span>${esc(text)}</span></li>`).join('')}</ol>`
         : `<p class="pj-note">${Array.isArray(saved) ? '现存日志没有换屏或恢复记录' : pending()}</p>`)
@@ -327,7 +329,7 @@
       config_backups: withUnit('config_backups', '个'),
       file_counts: Number.isFinite(files.tracked) ?
         `文档 ${number(files.docs)} · 代码 ${number(files.code)} · Git 跟踪 ${number(files.tracked)}${m.file_counts?.at ? `<small>规模截止 ${timedDate(m.file_counts.at)}</small>` : ''}` : field('file_counts'),
-    }, '计划任务 · 每 10 分钟读');
+    }, every(m, 'version', 'config_backups'));
   }
   const timedDate = value => esc(date(value) || pending());
 

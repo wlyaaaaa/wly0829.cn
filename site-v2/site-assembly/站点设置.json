@@ -31,7 +31,7 @@
     "browser-control-continuity",
     "google-workspace-direct",
     "phone-direct",
-    "chinese-asr",
+    "file-download",
     "localocr",
     "media-person-self",
     "personal-media",
@@ -56,7 +56,8 @@
     "proxy-network",
     "timeaudit-diagnostics",
     "cloud-asset-channel",
-    "model-research"
+    "model-research",
+    "chinese-asr"
   ],
   "核心项目": [
     "pcconfig",
