@@ -450,7 +450,7 @@
         el.innerHTML = '<div data-x="heat"></div>';
         const heat = block('hours', el.firstElementChild, V.heatmap(el.firstElementChild, { max: 60, what: '用了', today: true, ramp: 'hue', hue: 'pink' }));
         el.firstElementChild.addEventListener('pointerover', () => { const t = el.querySelector('.vz-tip span:last-child'); if (t && S.partial(usage?.hours, 'minutes') && t.textContent !== U.collectionText()) t.textContent = t.textContent === '没用' ? '至少 0 分钟' : `至少 ${t.textContent}`; });
-        return { set: () => heat.set(usage?.hours ? { days: usage.hours.days, minutes: usage.hours.minutes } : null) };
+        return { set: () => heat.set(usage?.hours ? { ...usage.hours, from: usage.window?.from, to: usage.window?.to } : null) };
       } },
     { key: 'focus', name: '专注时间', pic: '/live/img/s1900-usage-headphones-v1.webp', palette: ['pink', 'violet'],
       line: () => '',

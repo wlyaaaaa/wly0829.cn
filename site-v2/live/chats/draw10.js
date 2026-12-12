@@ -90,6 +90,7 @@
     interrupted: { col: 'stopped', tone: 'violet', label: '被中断 · 没记下是谁', verb: '停下' },
     replied: { col: 'stopped', tone: 'slate', label: '回完了 · 没归档', verb: '停下' },
     unknown: { col: 'stopped', tone: 'gray', label: '进展待确认', verb: '最后记录' },
+    side_done: { col: 'archived', tone: 'lilac', label: '做完了', verb: '最后记录' },
     archived: { col: 'archived', tone: 'lilac', label: '做完了', verb: '归档' },
   };
   // 额度窗口：后台给 five_hour | weekly | null（M915 后台 00:04 定）
@@ -102,8 +103,16 @@
   const ownerWords = (text, kind) => kind === 'public' && typeof text === 'string' ? text.replace(/等你/g, '等本人').replace(/问你/g, '问本人').replace(/^你叫停/, '本人叫停') : text;
   const withdrawal = (state, name = '这块') => !state?.publicPaused && state?.meta?.withdrawn && state.meta.status === 503
     ? `${name}正在更新访客版，稍后自动补上。` : '';
-  const statusKind = d => typeof d?.status_kind === 'string' && Object.hasOwn(KINDS, d.status_kind) ? d.status_kind : '';
-  const sortVerb = d => statusKind(d) === 'archived' && d.sort_at_source === 'last_activity' ? '最后动静' : (KINDS[statusKind(d)] || KINDS.unknown).verb;
+  const statusKind = (d, includeSideDone = false) => typeof d?.status_kind === 'string' &&
+    Object.hasOwn(KINDS, d.status_kind) && (includeSideDone || d.status_kind !== 'side_done') ? d.status_kind : '';
+  const activityOnly = row => (statusKind(row, true) || row.state) === 'running' && ['last_event', 'last_activity'].includes(row.sort_at_source);
+  function sortVerb(d) {
+    if (activityOnly(d)) return '有活动';
+    const kind = statusKind(d, true);
+    if (kind === 'archived' && d.sort_at_source === 'last_activity') return '最后动静';
+    if (kind === 'side_done' && d.sort_at_source === 'ended_at') return '完成';
+    return (KINDS[kind] || KINDS.unknown).verb;
+  }
   function statusReasonText(row, viewer) {
     const reason = U.fieldText(row.status_reason, viewer).trim();
     return statusKind(row) === 'archived' && row.sort_at_source === 'last_activity' && dayClock(row.sort_at)
@@ -176,15 +185,72 @@
   const totalOf = col => Number.isInteger(col?.total) ? col.total : null;
   const listedOf = col => Array.isArray(col?.items) ? peopleIn(col.items) : null;
   const earlierCount = (rows, state, total) => Number.isInteger(total) ? Math.max(0, peopleIn(rows?.filter(c => c.state === state)) - total) : 0;
+  // 首页有时只给归档数。当前名单齐不齐，只看在干、等本人两栏已确认的场数和名单。
+  const hasChatList = b => ['working', 'waiting'].every(key => {
+    const col = b?.columns?.[key], n = listedOf(col);
+    // 部分读数的空名单可能是尚未确认（null）；只有计数的页眉没有名单。
+    return n != null && (n === totalOf(col) || n === 0 && col.total === null && b.columns.working?.q === 'partial');
+  });
+  function latestBoard(...boards) {
+    const choices = boards.filter(b => b?.columns);
+    const latest = rows => rows.reduce((a, b) =>
+      !a || (Date.parse(b.as_of) || 0) > (Date.parse(a.as_of) || 0) ? b : a, null);
+    // 只有计数时不清掉正在读的行，停下和已归档也算。整份沿用原时刻，等新名单到了一起换。
+    const hasRows = b => [...Object.values(b.columns), b.archived7].some(col => listedOf(col) > 0);
+    const detail = latest(choices.filter(hasChatList)) || latest(choices.filter(hasRows));
+    const newest = latest(choices);
+    if (!detail || !hasRows(detail) && Date.parse(newest.as_of) > Date.parse(detail.as_of)) return newest;
+    return detail;
+  }
   const bySortAt = rows => {
-    const stamp = row => { const t = Date.parse(row.sort_at); return Number.isFinite(t) ? t : -Infinity; };
-    return [...rows].sort((a, b) => stamp(b) - stamp(a));
+    // 回包精确到微秒，Date.parse 只保留前三位小数。缺起点的放最后，同刻按编号。
+    const stamp = row => {
+      const ms = Date.parse(row.sort_at);
+      if (activityOnly(row) || !Number.isFinite(ms)) return -Infinity;
+      return ms * 1000 + Number((/\.\d{3}(\d{1,3})/.exec(row.sort_at)?.[1] || '').padEnd(3, '0'));
+    };
+    return rows.map(row => ({ row, time: stamp(row), id: row.id ?? row.key ?? '' }))
+      .sort((a, b) => b.time - a.time || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map(x => x.row);
   };
+  // 两页各自选好可信读数后才交到这里。只合并绘制，名单和计数始终来自同一份。
+  function makeChatUpdates() {
+    let shown, pending, timer;
+    function flush() {
+      clearTimeout(timer);
+      const draw = pending;
+      timer = pending = null;
+      draw?.();
+    }
+    function cancel() {
+      clearTimeout(timer);
+      shown = pending = timer = null;
+    }
+    function update(board, paint, immediate = false) {
+      const cols = board?.columns;
+      if (!cols || !Array.isArray(cols.working?.items)) { cancel(); paint(); return; }
+      const waiting = JSON.stringify([totalOf(cols.waiting), bySortAt(cols.waiting?.items || []).map(c =>
+        [c.id ?? c.key, c.sort_at, c.status_kind, c.status_label, c.status_reason, c.wait_kind, c.question,
+          c.title, c.text, c.doing, c.latest_reply])]);
+      const locks = new Map();
+      for (const list of [...Object.values(cols), board.archived7, { items: board.pinned }]) {
+        for (const c of list?.items || []) {
+          const id = c.id ?? c.key, locked = !!c.content_locked;
+          if (shown?.locks.has(id) && shown.locks.get(id) !== locked) immediate = true;
+          locks.set(id, locked);
+        }
+      }
+      pending = () => { shown = { waiting, locks }; paint(); };
+      if (immediate || waiting !== shown?.waiting || document.querySelector('.live-at[aria-busy="true"]')) flush();
+      else timer ??= setTimeout(flush, 1500);
+    }
+    document.addEventListener('click', e => { if (e.target.closest('.live-at')) flush(); }, true);
+    return { update, cancel, flush };
+  }
   const isRunning = row => (statusKind(row) || row.state) === 'running';
   const helperUnits = html => html.replace(/(^|>)([^<]+)/g, (_, start, text) =>
     start + text.replace(/守根首页|守根|项目|施工|停下|设计|补块|加载|恢复|删除/g, '<span class="live-unit">$&</span>'));
   U.chatFields = { peopleIn, totalOf, listedOf, earlierCount, bySortAt, isRunning, field, cell, appTag, contentLocked, contentLock, detailReply, stageLabel, originLabel, plain, states, rowState, quota, repeatsState, stepState, stepWord, planInfo, helperTotal, workingHelpers, helperActivity,
-    KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, helperLive, pastHelperQuota, helperUnits, helperSoftware };
+    makeChatUpdates, latestBoard, hasChatList, KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, helperLive, pastHelperQuota, helperUnits, helperSoftware };
   const badge = c => c?.compaction?.count >= 1 ? `<span class="chat-pill">压缩过 ${esc(c.compaction.count)} 次</span>` : '';
   function compactionFacts(event) {
     const { trigger, pre_tokens: tokens, pre_context_ratio: ratio } = event || {};

@@ -1,5 +1,5 @@
 // 账房先生（/live/project/?id=personal-finance）自己的几块；page.js 只在三处接进来：adapt 改这一页的数据、strip 加关键数字第一格、board 加卡。
-// 本人 11-27 批准的样子：第一格“〈最近整月〉花了”；通栏“每月花多少、花在哪”（12 个整月堆叠柱＋本月一根虚线柱，点柱子看这个月）；
+// 第一格“〈最近整月〉花了”；通栏“每月花多少、花在哪”（整月堆叠柱、暂计月和本月虚线柱，点柱子看这个月）；
 // 左下“钱现在有多少”（三个大数、五行账户、长期分期、对账）；右下照旧“最近改动”（page.js 画）。原来“各部分新到哪天”“账上管着什么”“更多数据”三张卡不画。
 // 来源不同、新到日子不一样的数，每个都写“截止 X月X日”。访客版同一套页面、同一份接口：后台给访客的金额是 null，这里在原位画“••••”（柱顶金额也是，本人 11-27 22:55；纵轴照旧不写数）；
 // 三处挂全站同一个紫色“访客看不到”小签（本人版、访客版都挂）。
@@ -14,7 +14,7 @@
   const finite = n => typeof n === 'number' && Number.isFinite(n);
   const yuan = n => `${n < 0 ? '−' : ''}¥${Math.round(Math.abs(n)).toLocaleString('zh-CN')}`;
   // 金额：有数写数；访客那份是 null，画“••••”；本人回包缺数时标待补
-  const money = (n, viewer) => finite(n) ? esc(yuan(n)) : viewer === 'owner' ? `<span class="fin-miss">${esc(window.ProjectAdditions.missing())}</span>` : DOTS;
+  const money = (n, viewer) => viewer !== 'owner' ? DOTS : finite(n) ? esc(yuan(n)) : `<span class="fin-miss">${esc(window.ProjectAdditions.missing())}</span>`;
   const kilo = n => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n));
   const ymd = s => /^(\d{4})-(\d\d)-(\d\d)/.exec(s || '');
   const md = s => { const m = ymd(s); return m ? `${+m[2]}月${+m[3]}日` : ''; };
@@ -37,7 +37,8 @@
   const ORDER = ['餐饮', '交通', '休闲娱乐', '旅行住宿', '购物', 'AI 订阅和海外', '医疗', '分期每月还的'];
   const COLOR = { 餐饮: '#f2a1a7', 交通: '#92b7ee', 休闲娱乐: '#b9a3ef', 旅行住宿: '#f4cf73', 购物: '#f2afd3', 'AI 订阅和海外': '#85d5bd', 医疗: '#8ed0e6', 分期每月还的: '#dcc2a2', 没分清: '#cccbd3' };
   const SPARE = ['#f0b98a', '#a8d08d', '#6fc2bd', '#c79fc8', '#a9b3c9', '#d9c38a', '#e6a28f', '#9bc7a6'];   // 后台新出的类（课程、房租水电……）按出现先后配
-  const GAP = '这个月有一笔信用卡账单分期，对不上原来的几笔，暂时没法按类拆。';
+  const gapText = reason => typeof reason === 'string' && reason.trim()
+    ? `${reason.trim()}，暂时没法按类拆。` : '这个月暂时没法按类拆。';
   const GAP_COLOR = '#d9d8de';
   function palette(months) {
     const seen = [];
@@ -78,7 +79,7 @@
     if (!h && !last) return '';
     const label = h?.label || `${monthNo(last.month)}月花了`;
     const amount = finite(h?.amount) ? h.amount : h ? null : last.total;
-    const v = finite(amount) ? `<b>${esc(yuan(amount))}</b>` : money(null, viewer);
+    const v = viewer === 'owner' && finite(amount) ? `<b>${esc(yuan(amount))}</b>` : money(null, viewer);
     return `<div class="pj-cell fin-cell" title="${esc(label)}"><span class="pj-cell__k">${esc(label)}${tag('spend')}</span><span class="pj-cell__v">${v}</span></div>`;
   }
 
@@ -96,14 +97,36 @@
 
   // —— 卡名下两行笔数（本人 11-27 14:54 照图）：近 13 个月、有记录以来；后台 purchase_counts 两组 {from, through, count, count_at_least_100}，哪组缺就不写那行 ——
   const ym = s => { const m = ymd(s); return m ? `${m[1]}年${+m[2]}月起` : ''; };
-  function countLines(pc) {
+  function dated(s, cur) {
+    const date = md(s);
+    return date && cur && !s.startsWith(cur.month.slice(0, 4)) ? s.slice(0, 4) + '年' + date : date;
+  }
+  function countLines(pc, cur) {
     const ok = g => g && finite(g.count) && finite(g.count_at_least_100);
     const n = x => Math.round(x).toLocaleString('zh-CN');
     const r = pc?.recent_13_months, all = pc?.since_first_purchase, lines = [];
-    const through = md(r?.through);
-    if (ok(r)) lines.push(`近 13 个月 ${n(r.count)} 笔消费，其中 100 元以上 ${n(r.count_at_least_100)} 笔${through ? ` · 数据截至 ${through}` : ''}`);
+    const through = dated(r?.through, cur);
+    if (ok(r)) lines.push(`近 13 个月 ${n(r.count)} 笔消费，其中 100 元以上 ${n(r.count_at_least_100)} 笔${through ? ` · 最近一笔 ${through}` : ''}`);
     if (ok(all)) lines.push(`有记录以来 ${n(all.count)} 笔消费，其中 100 元以上 ${n(all.count_at_least_100)} 笔${ym(all.from) ? `（${ym(all.from)}）` : ''}`);
     return lines.map(t => `<p class="fin-count">${esc(t)}</p>`).join('');
+  }
+
+  // 正式账单只认连续覆盖的日期。每日邮件即使有月底的消费，也不代表整月对齐。
+  function shortfalls(sp, month, cur) {
+    const end = new Date(Date.UTC(+month.slice(0, 4), monthNo(month), 0)).toISOString().slice(0, 10);
+    return (sp.pending_sources || []).filter(s => s?.name && (!ymd(s.through) || s.through < end))
+      .map(s => ymd(s.through) ? `${s.name}只齐到${dated(s.through, cur)}` : `${s.name}账单还没齐`);
+  }
+  function pendingNote(sp, cur, provisional) {
+    if (!cur || !ymd(sp.complete_through)) return '';
+    const offset = (s, n) => new Date(Date.UTC(+s.slice(0, 4), monthNo(s) - 1 + n, 1)).toISOString().slice(0, 7);
+    const first = offset(sp.complete_through, 1), last = offset(cur.month, -1);
+    if (first > last) return '';
+    const sameYear = first.slice(0, 4) === cur.month.slice(0, 4);
+    const label = s => `${sameYear ? '' : s.slice(0, 4) + '年'}${monthNo(s)}月`;
+    const range = first === last ? label(first) : `${label(first)}至${label(last)}`;
+    const gaps = shortfalls(sp, last, cur);
+    return `${range}正式账单未齐，${provisional.length ? '按已有记录暂计' : '暂未列入图中'}${gaps.length ? '（' + gaps.join('，') + '）' : ''}`;
   }
 
   // —— 每月花多少、花在哪：一张通栏卡，放在两栏卡片上面 ——
@@ -111,7 +134,11 @@
   function spending(d, viewer, board) {
     const sp = d.finance?.spending;
     const months = Array.isArray(sp?.months) ? sp.months.filter(m => isMonth(m?.month)) : [];
-    if (!months.length && !isMonth(sp?.current?.month)) { wide?.remove(); wide = null; drawn = ''; return; }
+    const cur = isMonth(sp?.current?.month) ? sp.current : null;
+    const provisional = Array.isArray(sp?.provisional) ? sp.provisional.filter(m => isMonth(m?.month)) : [];
+    const all = [...months, ...provisional];
+    if (cur) all.push(cur);
+    if (!all.length) { wide?.remove(); wide = null; drawn = ''; return; }
     if (!wide) {
       wide = document.createElement('section');
       wide.className = 'pj-card glass fin-spend is-in'; wide.id = 'finance-spending';
@@ -121,76 +148,89 @@
     const sig = JSON.stringify([sp, viewer]);
     if (sig === drawn) return;
     drawn = sig;
-    const cur = isMonth(sp.current?.month) ? sp.current : null;
-    const all = cur ? [...months, cur] : months, pal = palette(all);
-    shown = { sp, months, cur, viewer, pal };
-    if (!all.some(m => m.month === picked)) picked = months.at(-1)?.month || cur?.month;   // 默认选最近整月
+    const pal = palette(all), partial = new Set(provisional);
+    shown = { sp, all, cur, partial, viewer, pal };
+    if (!all.some(m => m.month === picked)) picked = (months.at(-1) || all.at(-1)).month;   // 默认选最近整月
     const legend = pal.names.map(name => `<li><i class="fin-chip" style="--c:${pal.color[name]}"></i>${esc(name)}</li>`).join('');
-    const foot = [sp.complete_through && `整月截止 ${md(sp.complete_through)}，四处账单都齐`, cur && sourceLines(cur).length && `${monthNo(cur.month)}月：${sourceLines(cur).join('；')}`].filter(Boolean).map(esc).join(' · ');
-    const counts = countLines(sp.purchase_counts);
-    wide.innerHTML = `<div class="fin-head${counts ? ' has-counts' : ''}"><div class="fin-head__main"><b class="fin-title">每月花多少、花在哪</b>${counts}</div>${legend ? `<ul class="fin-legend">${legend}</ul>` : ''}</div>
-      <div class="fin-body">${chart(months, cur, viewer, pal)}<div class="fin-panel" aria-live="polite"></div></div>${foot ? `<p class="fin-foot">${foot}</p>` : ''}`;
+    const currentSources = cur ? sourceLines(cur) : [];
+    const foot = [sp.complete_through && `四处正式账单已齐至${dated(sp.complete_through, cur)}`,
+      pendingNote(sp, cur, provisional), currentSources.length && `${monthNo(cur.month)}月：${currentSources.join('；')}`].filter(Boolean).map(esc).join(' · ');
+    const counts = countLines(sp.purchase_counts, cur);
+    wide.innerHTML = `<div class="fin-head${counts ? ' has-counts' : ''}"><div class="fin-head__main"><b class="fin-title">每月花多少、花在哪（图中共 ${all.length} 个月）</b>${counts}</div>${legend ? `<ul class="fin-legend">${legend}</ul>` : ''}</div>
+      <div class="fin-body">${chart(shown)}<div class="fin-panel" aria-live="polite"></div></div>${foot ? `<p class="fin-foot">${foot}</p>` : ''}`;
     pick();
   }
-  function chart(months, cur, viewer, pal) {
-    const all = cur ? [...months, cur] : months;
-    // 柱高用后台给的相对高度（访客那份也有）；没给就按金额自己比。最高那根占图高的 88%，顶上留出写金额的地方。
-    const maxTotal = Math.max(0, ...all.map(m => finite(m.total) ? m.total : 0));
-    const rel = m => finite(m.height) ? Math.max(0, m.height) : maxTotal > 0 && finite(m.total) ? Math.max(0, m.total) / maxTotal : 0;
-    const maxRel = Math.max(1e-9, ...all.map(rel)), FILL = 0.88, frac = m => rel(m) / maxRel * FILL;
-    // 纵坐标只在有金额时画（本人版）：图顶对应的钱 = 某个月的钱 ÷ 它占的图高
-    const ref = all.find(m => finite(m.total) && m.total > 0 && rel(m) > 0);
-    const top = ref ? ref.total / frac(ref) : 0, step = top ? nice(top / 10) : 0, ticks = [];
+  function chart({ all, cur, partial, viewer, pal }) {
+    const owner = viewer === 'owner';
+    // 本人按人民币原额定纵轴，访客用后台给的相对高度。整月、暂计月和本月共用一个比例。
+    const value = m => Math.max(0, (owner ? m.total : m.height) ?? 0);
+    const peak = Math.max(...all.map(value)), fill = 0.88;
+    const frac = m => peak ? value(m) / peak * fill : 0;
+    const top = owner ? peak / fill : 0, step = top ? nice(top / 10) : 0, ticks = [];
     if (step) for (let v = 0; v <= top + 1e-6; v += step) ticks.push(v);
     const lines = step ? ticks.map(v => v / top) : [1, 2, 3, 4, 5, 6, 7, 8].map(i => i / 8);
     const yAxis = `<div class="fin-y" aria-hidden="true">${step ? ticks.map(v => `<span style="--y:${(v / top * 100).toFixed(2)}%">${v ? kilo(v) : '0'}</span>`).join('') : ''}</div>`;
     const grid = `<div class="fin-grid" aria-hidden="true">${lines.filter(y => y > 0).map(y => `<i style="--y:${(y * 100).toFixed(2)}%"></i>`).join('')}</div>`;
-    const bar = (m, isCur, i) => {
+    const bar = (m, i) => {
       const cats = (m.categories || []).filter(c => c?.name).map(c => {
         const share = finite(c.share) ? c.share : finite(c.amount) && finite(m.total) && m.total > 0 ? c.amount / m.total : 0;
         return { name: c.name, w: finite(c.amount) && c.amount < 0 ? 0 : Math.max(0, share) };   // 万一出现负数：按 0 画，面板里写原数
       }).filter(c => c.w > 0).sort((a, b) => pal.rank(a.name) - pal.rank(b.name));
       const sum = cats.reduce((n, c) => n + c.w, 0), gap = !cats.length && m.category_gap;   // 没法按类拆的月：一整根浅灰
-      const segs = gap ? `<i style="--c:${GAP_COLOR};--s:100%" title="${esc(GAP)}"></i>` : cats.map(c => `<i style="--c:${pal.color[c.name]};--s:${(c.w / sum * 100).toFixed(2)}%" title="${esc(c.name)}"></i>`).join('');
-      // 横轴写“11月”，第一根和每年 1 月下面再写年份（写“2025-11”在 900 宽一根柱子放不下，挤成一串）；本月各处截止哪天写在卡底和点开的面板里
-      const label = isCur ? `<span>${monthNo(m.month)}月</span><span>未过完</span>` : `${monthNo(m.month)}月${!i || monthNo(m.month) === 1 ? `<span class="fin-bar__year">${esc(m.month.slice(0, 4))}</span>` : ''}`;
-      const said = isCur ? `${monthNo(m.month)}月到目前` : m.month;
-      const amount = finite(m.total) ? `，${yuan(m.total)}` : '';
-      return `<button type="button" class="fin-bar${isCur ? ' is-current' : ''}${gap ? ' is-gap' : ''}" data-month="${esc(m.month)}" aria-pressed="false" aria-label="${esc(said + amount)}">
-        <span class="fin-bar__plot">${isCur ? '' : finite(m.total) ? `<span class="fin-bar__top">${kilo(m.total)}</span>` : viewer !== 'owner' ? `<span class="fin-bar__top">${DOTS}</span>` : ''}<span class="fin-bar__stack" style="--h:${(frac(m) * 100).toFixed(2)}%">${segs}</span></span>
+      const segs = gap ? `<i style="--c:${GAP_COLOR};--s:100%" title="${esc(gapText(gap))}"></i>` : cats.map(c => `<i style="--c:${pal.color[c.name]};--s:${(c.w / sum * 100).toFixed(2)}%" title="${esc(c.name)}"></i>`).join('');
+      const state = m === cur ? '未过完' : partial.has(m) ? '暂计' : '';
+      const year = !i || monthNo(m.month) === 1 ? `<span class="fin-bar__year">${m.month.slice(0, 4)}</span>` : '';
+      const label = `<span>${monthNo(m.month)}月</span>${state ? `<span>${state}</span>` : ''}${year}`;
+      const amount = owner && finite(m.total) ? `，${yuan(m.total)}` : '';
+      const topText = !owner ? DOTS : finite(m.total) ? kilo(m.total) : '待补';
+      const style = m === cur ? ' is-current' : state ? ' is-provisional' : '';
+      return `<button type="button" class="fin-bar${style}${gap ? ' is-gap' : ''}" data-month="${m.month}" aria-pressed="false" aria-label="${esc(m.month + state + amount)}">
+        <span class="fin-bar__plot"><span class="fin-bar__top">${topText}</span><span class="fin-bar__stack" style="--h:${(frac(m) * 100).toFixed(2)}%">${segs}</span></span>
         <span class="fin-bar__x">${label}</span></button>`;
     };
-    return `<div class="fin-chart${step ? '' : ' is-bare'}">${yAxis}<div class="fin-bars" style="--n:${all.length}">${grid}${months.map((m, i) => bar(m, false, i)).join('')}${cur ? bar(cur, true) : ''}</div></div>`;
+    return `<div class="fin-chart${step ? '' : ' is-bare'}">${yAxis}<div class="fin-bars" style="--n:${all.length}">${grid}${all.map(bar).join('')}</div></div>`;
   }
   // 选中一根：描边、右边面板换成这个月
   function pick() {
     if (!wide || !shown) return;
-    const { months, cur, viewer, pal } = shown;
     for (const b of wide.querySelectorAll('.fin-bar')) b.setAttribute('aria-pressed', String(b.dataset.month === picked));
-    const isCur = cur && cur.month === picked, m = isCur ? cur : months.find(x => x.month === picked);
+    const m = shown.all.find(x => x.month === picked);
     const panel = wide.querySelector('.fin-panel');
-    if (panel) panel.innerHTML = m ? panelHtml(m, isCur, viewer, pal, cur || months.at(-1)) : '';
+    if (panel) panel.innerHTML = m ? panelHtml(m, shown) : '';
   }
-  function panelHtml(m, isCur, viewer, pal, latest) {
-    const sameYear = String(latest?.month || '').slice(0, 4) === m.month.slice(0, 4);
-    const name = `${sameYear ? `${monthNo(m.month)} 月` : `${m.month.slice(0, 4)}年${monthNo(m.month)}月`}${isCur ? '到目前' : ''}`;
+  function panelHtml(m, { sp, all, cur, partial, viewer, pal }) {
+    const owner = viewer === 'owner', pending = partial.has(m), isCur = m === cur;
+    const sameYear = all.at(-1).month.slice(0, 4) === m.month.slice(0, 4);
+    const name = `${sameYear ? `${monthNo(m.month)} 月` : `${m.month.slice(0, 4)}年${monthNo(m.month)}月`}${isCur ? '到目前' : pending ? '暂计' : ''}`;
     const sources = isCur ? sourceLines(m) : [];
+    if (pending) {
+      const gaps = shortfalls(sp, m.month, cur);
+      sources.push(`正式账单未齐${gaps.length ? '，' + gaps.join('，') : ''}。`);
+      for (const s of m.sources || []) if (s?.name && ymd(s.through))
+        sources.push(`${s.name}另按${(s.basis || '日报').replace('（末笔）', '')}暂计，最近一笔在${dated(s.through, cur)}。`);
+    }
+    if (owner && isCur && finite(m.notice_total) && m.notice_total > 0)
+      sources.push(`人民币合计已含手机通知暂计的 ¥${m.notice_total.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}。`);
+    const foreign = owner ? Object.entries(m.foreign_totals || {}).filter(([, n]) => finite(n))
+      .map(([code, n]) => `${code} ${n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`) : [];
+    if (foreign.length) sources.push(`外币另计，图中不含 ${foreign.join('、')}。`);
+    const total = owner && pending && !finite(m.total) ? '<span class="fin-miss">人民币待补</span>' : money(m.total, viewer);
     const cats = (m.categories || []).filter(c => c?.name).slice().sort((a, b) => (a.name === '没分清') - (b.name === '没分清')
       || (finite(b.share) ? b.share : finite(b.amount) ? b.amount : 0) - (finite(a.share) ? a.share : finite(a.amount) ? a.amount : 0));
     const rows = cats.map(c => `<li><i class="fin-chip" style="--c:${pal.color[c.name] || '#cccbd3'}"></i><span class="fin-row__name">${esc(c.name)}</span><span class="fin-row__amt">${money(c.amount, viewer)}</span><span class="fin-row__pct">${pct(finite(c.share) ? c.share : finite(c.amount) && finite(m.total) && m.total > 0 ? c.amount / m.total : null)}</span></li>`).join('');
     // 比前 3 个月：后台给了 top 才写（前面不够 3 个整月可比时 delta、top 都是 null）；访客那份 delta 是 null，金额画“••••”
     const v = m.vs_prev3, way = { more: 1, less: -1, same: 0 }[v?.direction], dir = way ?? (finite(v?.delta) ? Math.sign(v.delta) : undefined);   // 多还是少照后台的 direction（本人、访客都给），没给再看 delta 的正负
     const top = v?.top ? `<b class="fin-em">${esc(v.top)}</b>` : '';
-    const delta = finite(v?.delta) ? `<b class="fin-em">${esc(yuan(Math.abs(v.delta)))}</b>` : `<b class="fin-em">${DOTS}</b>`;
+    const delta = owner && finite(v?.delta) ? `<b class="fin-em">${esc(yuan(Math.abs(v.delta)))}</b>` : `<b class="fin-em">${DOTS}</b>`;
     // 不够 3 个整月可比时 direction、delta 都是 null，不写这行；top 是 null 时只写前半句
-    const cmp = isCur || dir === undefined ? ''
+    const cmp = isCur || pending || dir === undefined ? ''
       : dir === 1 ? `比前 3 个月平均多 ${delta}${top ? `，主要多在 ${top}` : ''}。`
       : dir === -1 ? `比前 3 个月平均少 ${delta}${top ? `，主要少在 ${top}` : ''}。`
       : `和前 3 个月平均差不多${top ? `，变化最大的是 ${top}` : ''}。`;
     const unsure = m.unsure && finite(m.unsure.count) && m.unsure.count > 0 ? `另有 ${m.unsure.count} 笔 ${money(m.unsure.amount, viewer)} 认不清是不是重复，没算进去。` : '';
     return `${sources.length ? `<ul class="fin-src">${sources.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      <p class="fin-panel__head"><span class="fin-panel__month">${esc(name)}</span><span class="fin-panel__total">${money(m.total, viewer)}</span>${tag('month')}</p>
-      ${rows ? `<ul class="fin-rows">${rows}</ul>` : `<p class="fin-empty">${m.category_gap ? GAP : isCur ? '这个月还没有算进去的账。' : '这个月没有记到账。'}</p>`}
+      <p class="fin-panel__head"><span class="fin-panel__month">${esc(name)}</span><span class="fin-panel__total">${total}</span>${tag('month')}</p>
+      ${rows ? `<ul class="fin-rows">${rows}</ul>` : `<p class="fin-empty">${m.category_gap ? esc(gapText(m.category_gap)) : pending || isCur ? '暂时没有可按类列出的人民币消费。' : '这个月没有记到人民币消费。'}</p>`}
       ${cmp ? `<p class="fin-cmp">${cmp}</p>` : ''}${unsure ? `<p class="fin-unsure">${unsure}</p>` : ''}`;
   }
 
