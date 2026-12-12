@@ -39,8 +39,57 @@ function owner(state) {
   return state?.data != null && state.meta.source === 'net' && state.viewer.kind === 'owner' && !window.LiveView?.isPublic();
 }
 
+// 同一份列表或明细原地补数。来访人按详情地址、第几次来访按序号认，前面插入一行不借用原来的行。
+function refresh(frame, source, editing) {
+  const doc = frame.contentDocument, next = new DOMParser().parseFromString(source, 'text/html');
+  const selection = doc.getSelection();
+  const selected = selection && !selection.isCollapsed ? selection.getRangeAt(0).commonAncestorContainer : null;
+  const rect = frame.getBoundingClientRect();
+  const mark = doc.querySelector('tbody tr:hover, article:hover') ||
+    (rect.top < 0 && doc.elementFromPoint(frame.clientWidth / 2, 95 - rect.top)?.closest('tr, article, footer, form'));
+  const position = () => rect.bottom < 0 ? frame.getBoundingClientRect().bottom :
+    mark?.isConnected ? frame.getBoundingClientRect().top + mark.getBoundingClientRect().top : null;
+  const top = position();
+  const key = (node, i) => node.localName === 'tr' ? node.querySelector('form')?.getAttribute('action') || i :
+    node.localName === 'article' ? node.querySelector('h2')?.firstChild?.data || i : node.localName === 'option' ? node.value : i;
+  let complete = true;
+  function patch(el, fresh) {
+    if (el.isEqualNode(fresh)) return;
+    if (el === selected || editing && el.hasAttribute?.('data-document-autosubmit')) { complete = false; return; }
+    if (el.nodeType !== Node.ELEMENT_NODE) { el.data = fresh.data; return; }
+    for (const a of [...el.attributes]) if (a.name !== 'open' && !fresh.hasAttribute(a.name)) el.removeAttribute(a.name);
+    for (const a of fresh.attributes) if (el.getAttribute(a.name) !== a.value) el.setAttribute(a.name, a.value);
+    const old = new Map([...el.childNodes].map((node, i) => [key(node, i), node]));
+    const children = [...fresh.childNodes];
+    if (el.matches('tbody,.timeline')) {
+      // 正在操作或圈选的那一行离开本页时，下一轮再换，别把焦点交给另一位访客。
+      const ids = new Set(children.map(key));
+      for (const [id, row] of old) {
+        if (!ids.has(id) && (row.contains(selected) || row.contains(doc.activeElement))) { complete = false; return; }
+      }
+    }
+    let at = el.firstChild;
+    for (const [i, child] of children.entries()) {
+      const id = key(child, i), was = old.get(id);
+      if (was?.nodeName !== child.nodeName) { el.insertBefore(child, at); continue; }
+      old.delete(id);
+      if (was !== at) (el.moveBefore || el.insertBefore).call(el, was, at);
+      patch(was, child);
+      at = was.nextSibling;
+    }
+    for (const node of old.values()) node.remove();
+  }
+  patch(doc.body, next.body);
+  patch(doc.querySelector('style'), next.querySelector('style'));
+  frame.style.height = doc.body.offsetHeight + 'px';
+  const after = position();
+  if (top != null && after != null && top !== after) window.scrollBy({ top: after - top, behavior: 'instant' });
+  return complete;
+}
+
 export function mount(project, anchor, state, slot = false) {
   let frame, size, route, list, current, waiting, timer, note, loadedAt, absent = false;
+  let rendered, editing, requested;
   function clear() {
     clearTimeout(timer);
     waiting?.abort();
@@ -48,6 +97,7 @@ export function mount(project, anchor, state, slot = false) {
     frame?.remove();
     note?.remove();
     frame = size = route = list = current = waiting = note = loadedAt = timer = null;
+    rendered = editing = requested = null;
   }
   function showNote(html) {
     if (!note) { note = document.createElement('p'); note.className = 'row__sub'; note.style.margin = '16px 0'; anchor.before(note); }
@@ -92,6 +142,7 @@ export function mount(project, anchor, state, slot = false) {
         size?.disconnect();
         size = new ResizeObserver(() => { if (frame?.contentDocument === doc) frame.style.height = doc.body.offsetHeight + 'px'; });
         size.observe(doc.body);
+        doc.addEventListener('input', () => { editing = true; });
         // 文档区只读（M805：来访人备注功能废除，本人 11-24 21:57）：表单只用来筛选、翻页和返回，一律按 GET 重读，不写回后台
         doc.addEventListener('submit', event => {
           event.preventDefault();
@@ -106,6 +157,7 @@ export function mount(project, anchor, state, slot = false) {
           }
           const action = button?.getAttribute('formaction') || form.getAttribute('action');
           const fields = new FormData(form, button);
+          if (form.hasAttribute('data-document-autosubmit')) editing = false;
           if (form.hasAttribute('data-document-back') && list) return void read(list);
           const target = connection();
           if (!target) return clear();
@@ -121,13 +173,22 @@ export function mount(project, anchor, state, slot = false) {
       });
       anchor.before(frame);
     }
-    current = url;
     loadedAt = new Date();
     if (project === 'wly0829.cn') html = html.replace(/(<dt>这段时间逐个记下<\/dt><dd>)(<b>[\d,]+<\/b> 个浏览器<\/dd>)/, '$1打开过页面的 $2');
-    frame.srcdoc = policy + ownerTag(html.replace(/^\s*<!doctype html>/i, ''));
+    const source = policy + ownerTag(html.replace(/^\s*<!doctype html>/i, ''));
+    const doc = frame.contentDocument;
+    if (doc?.URL === 'about:srcdoc' && current?.split('?')[0] === url.split('?')[0]) {
+      if (doc.body.hasAttribute('data-document-list')) list = url;
+      if (source !== rendered) rendered = refresh(frame, source, editing) ? source : null;
+    } else {
+      editing = false;
+      frame.srcdoc = rendered = source;
+    }
+    current = url;
   }
 
   async function read(url) {
+    if (url) requested = url; // 筛选、翻页或进明细途中切到后台，回来接着读刚选的那页。
     if (!active()) return update();
     const target = connection();
     if (!target) return clear();
@@ -150,16 +211,16 @@ export function mount(project, anchor, state, slot = false) {
         const { url: found } = await fetchDoc(prefix + '?' + new URLSearchParams({ project }));
         if (request !== waiting || !active()) return;
         address(found, target);
-        if (found !== route) current = list = null;
+        if (found !== route) current = list = requested = null;
         route = found;
-        if (frame?.contentDocument?.querySelector('details[open],input:focus,textarea:focus,select:focus')) return;
-        url = current || route;
+        url = requested || current || route;
       }
       const { html, scan_through_at, latest_visit_at } = await fetchDoc(url);
       if (request === waiting && active() && target.token === connection()?.token) {
         if (typeof html !== 'string') throw new Error('Invalid document');
         note?.remove(); note = null; absent = false;
         show(project === 'wly0829.cn' ? visitCutoff(html, scan_through_at, latest_visit_at) : html, url);
+        requested = null;
       }
     } catch (error) {
       if (request === waiting && frame && active() && target.token === connection()?.token &&
