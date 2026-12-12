@@ -48,6 +48,22 @@
     }
     return value;
   }
+  // 同轮警告回执给出这次的恢复点，旧点不说明本次生成结果。
+  function imageBackupResult(id, key, copy, stamp) {
+    if (id !== 'system_images' || key !== 'g' || copy?.state !== 'failed') return null;
+    if (copy.status_text || copy.failure_code || copy.failure_reason || copy.failed > 0) return null;
+    const warning = copy.restore_warning;
+    if (Number.isFinite(Date.parse(warning?.point_at)) && Number.isFinite(Date.parse(warning.finished_at))) {
+      const cause = warning.reason === 'disk_layout_changed' ? '磁盘布局有变，已重置增量跟踪' : '';
+      return { label: '已生成恢复点，有警告，未通过核验',
+        note: [`${stamp(warning.point_at)} 生成恢复点`, `${stamp(warning.finished_at)} 结束`, cause].filter(Boolean).join(' · ') };
+    }
+    if (copy.receipt_error && copy.receipt_error !== 'receipt_unconfirmed') return null;
+    const last = copy.copy_evidence?.latest_usable;
+    const known = last?.place === key && last.basis === 'restore_point' && Number.isFinite(Date.parse(last.at));
+    return { label: '未通过核验，无法确认这次是否生成恢复点',
+      note: [copy.last_attempt_at && `本次尝试 ${stamp(copy.last_attempt_at)}`, known && `最近记录的恢复点 ${stamp(last.at)}`].filter(Boolean).join(' · ') };
+  }
   const backupRestoreNote = value => typeof value === 'string' ? value
     .replace(/恢复结果存在选定的还原目录旁，没有集中记录(?:，无法判断全部恢复经过)?/, '每次文件恢复的回执放在选定的恢复目录旁，这里查不全')
     .replace(/软件没有列出取回了哪些文件/, '没记取回了哪些文件')
@@ -166,5 +182,5 @@
     const ahead = Math.min(v.days_to_full, 60), end = v.days_to_full > 0 && v.free != null && last[1] != null ? last[0] + ahead * 86400 : null;
     return { from: h.from, to: end ? new Date(end * 1000).toISOString() : h.to, series: [{ id: 'free', unit: 'GB', points }, { id: 'forecast', unit: 'GB', points: end ? [[last[0], v.free / 2 ** 30], [end, v.free / 2 ** 30 * (1 - ahead / v.days_to_full)]] : [] }] };
   }
-  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, photoQueue, photoReadFailure, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, backupFailureReason, backupRestoreNote };
+  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, photoQueue, photoReadFailure, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, imageBackupResult, backupFailureReason, backupRestoreNote };
 })();

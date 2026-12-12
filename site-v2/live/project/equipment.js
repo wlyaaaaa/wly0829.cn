@@ -140,11 +140,17 @@
     card('interface', '界面', '', '', null);
     const service = value('service_readiness');
     const readiness = { ready: '识字服务就绪', on_demand: '用到时会启动', loading: '正在准备', busy: '正在处理' }[service?.readiness];
-    const gpu = { ready: '显卡就绪', not_probed: '显卡尚未探测' }[service?.gpu_status] || window.ProjectAdditions.missing('显卡待补读数');
-    const jobs = Number.isFinite(service?.active_jobs_count) ? `${number(service.active_jobs_count)} 个` : pending();
+    let status;
+    if (service?.readiness === 'on_demand' && m.service_readiness.q === 'ok') {
+      status = esc(m.service_readiness.note);
+    } else {
+      const gpu = { ready: '显卡就绪', not_probed: '显卡尚未探测' }[service?.gpu_status] || window.ProjectAdditions.missing('显卡待补读数');
+      const jobs = Number.isFinite(service?.active_jobs_count) ? `${number(service.active_jobs_count)} 个` : pending();
+      status = `${gpu} · 正在处理 ${jobs}`;
+    }
     card('ready', '现在能交给它吗', every(m, 'service_readiness'),
-      `<div class="eq-ocr-ready">${readiness ? brief(readiness, service.readiness === 'ready' ? 'ok' : 'idle') : field('service_readiness')}</div>
-      <p class="eq-ocr-detail">${gpu} · 正在处理 ${jobs}</p>`
+      `<div class="eq-ocr-ready">${readiness ? brief(readiness, service.readiness === 'ready' ? 'ok' : 'idle') : field('service_readiness')}</div>`
+      + (status ? `<p class="eq-ocr-detail">${status}</p>` : '')
       + (m.latest_completed?.at !== m.service_readiness?.at ? `<p class="pj-note eq-ocr-live-date">${cut(m.service_readiness)}</p>` : '')
       + row('最近一次识别', timed('latest_completed'))
       + row('近 7 天', field('recent_7'), '份') + row('近 30 天', field('recent_30'), '份'),

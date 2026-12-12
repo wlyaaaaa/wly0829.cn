@@ -22,8 +22,20 @@
   const rankText = sub => sub.replace(/ · /g, '\u00a0· ').replace(/(\d) ([KMG]?B(?:\/s)?|%)/g, '$1\u00a0$2');
   const backgroundScore = (r) => (r.cpu ?? 0) + (r.gpu ?? 0) + (r.memory ?? 0);
   const metrics = (r, memory, vram) => join([rankPart('CPU 均值', r, 'cpu', '%'), rankPart('GPU 均值', r, 'gpu', '%'), rankPart(memory, r, 'memory', 'GB'), vram && rankPart('显存', r, 'vram', 'GB')]);
-  const shared = r => { const unit = Math.max(r.shared_vram || 0, r.shared_vram_peak || 0) < 1 ? 'MB' : 'GB', scale = unit === 'MB' ? 1024 : 1; return ['shared_vram', 'shared_vram_peak'].map((key, i) => off() && r[key] == null ? '' : `${i ? '峰值' : '共享显存'} ${S.text(r, key, v => `${Number((v * scale).toFixed(2))} ${unit}`)}`).filter(Boolean).join(' / '); };
-  const memoryRange = (r, key) => { const fields = [key + '_start', key + '_end'], unit = Math.max(...fields.map(k => r[k] || 0)) < 1 ? 'MB' : 'GB', scale = unit === 'MB' ? 1024 : 1; return fields.map(k => S.text(r, k, v => `${Number((v * scale).toFixed(2))} ${unit}`)).join(' → '); };
+  function sampleText(r, k, unit, group) {
+    const scale = unit === 'MB' ? 1024 : 1;
+    const text = S.text(r, k, v => v > 0 && v * scale < .005 ? (v < 2 ** -30 ? '不到 1 B' : fmt(v, 'GB')) : `${Number((v * scale).toFixed(2))} ${unit}`);
+    const block = data?.blocks?.[group], missing = r.missing?.[k];
+    if (text !== U.waitWord || !data || [r.state, block?.state, missing?.reason_code ?? missing].some(s => s === 'computing' || s === 'warming')) return text;
+    return U.fieldText(missing?.text || r.gap || block?.reason) || '没采到';
+  }
+  function memoryRange(r, key, group = 'threads') {
+    const pair = key === 'shared_vram', fields = pair ? [key, key + '_peak'] : [key + '_start', key + '_end'];
+    const unit = Math.max(...fields.map(k => r[k] ?? 0)) < 1 ? 'MB' : 'GB';
+    const [a, b] = fields.map(k => off() && r[k] == null ? '' : sampleText(r, k, unit, group));
+    if (fields.every(k => r[k] == null) && a === b) return a && (pair ? '共享显存 ' : '') + a;
+    return pair ? join([a && `共享显存 ${a}`, b && `峰值 ${b}`], ' / ') : `${a} → ${b}`;
+  }
   const base = (r) => ({ name: r.name, value: r.cpu, text: fmt(r.cpu, '%'), hue: V.categoryHues[r.category] || 'stone' });
   function topRow(r) {
     const single = (r.memory_basis ?? data?.blocks?.top?.memory_basis) === 'single_process_samples';
@@ -43,12 +55,20 @@
       metrics(r, '平均内存', data?.blocks?.background?.vram?.state !== 'unavailable' && r.vram != null),
       rankPart('磁盘', r, 'io_rate', 'B/s'), rankPart('网络', r, 'network_rate', 'B/s'), r.signature ?? unread('签名', r)]) };
   }
+  function growthRow(r, group, metric, label) {
+    const key = metric + '_growth', value = r[key];
+    const range = (k, title) => off() && (r[k + '_start'] == null || r[k + '_end'] == null) ? '' : title + ' ' + memoryRange(r, k, group);
+    return { name: r.name, value, hue: V.categoryHues[r.category] || 'stone',
+      text: value == null ? sampleText(r, key, 'GB', group) : label + ' +' + fmt(value, 'GB'),
+      sub: join([range('memory', '内存'), range('vram', '专用显存')]) };
+  }
   const rows = {
     top: topRow,
     io: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.write, text: off() && r.write == null ? '' : `写 ${fmt(r.write, 'GB')}`, hue: V.categoryHues[r.category] || 'stone', sub: join([part('读', r, 'read', 'GB'), join([part('读速', r, 'read_rate', 'B/s'), part('写速', r, 'write_rate', 'B/s')], ' / '), part('每秒读写', r, 'iops', '次')]) }),
     network: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.total, text: fmt(r.total, 'GB'), hue: V.categoryHues[r.category] || 'stone', sub: join([join([part('发送', r, 'send_rate', 'B/s'), part('接收', r, 'receive_rate', 'B/s')], ' / '), part('最大连接', r, 'connections', '个')]) }),
-    threads: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.threads, text: r.threads == null ? (off() ? '' : part('线程数', r, 'threads', '个')) : `${fmt(r.threads, '个')}线程`, hue: V.categoryHues[r.category] || 'stone', sub: join([part('峰值', r, 'threads_peak', '个'), r.affinity == null ? unread('CPU 亲和性', r) : /^全核/.test(window.LiveUI.sp(r.affinity)) ? '' : r.affinity, shared(r), part('专用', r, 'vram', 'GB')]) }),
-    leaks: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.memory_growth, text: r.memory_growth == null ? unread('', r) : `内存 +${fmt(r.memory_growth, 'GB')}`, hue: V.categoryHues[r.category] || 'stone', sub: join([off() && (r.memory_start == null || r.memory_end == null) ? '' : memoryRange(r, 'memory'), off() && (r.vram_start == null || r.vram_end == null) ? '' : `显存 ${memoryRange(r, 'vram')}`]) }),
+    threads: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.threads, text: r.threads == null ? (off() ? '' : part('线程数', r, 'threads', '个')) : `${fmt(r.threads, '个')}线程`, hue: V.categoryHues[r.category] || 'stone', sub: join([part('峰值', r, 'threads_peak', '个'), r.affinity == null ? unread('CPU 亲和性', r) : /^全核/.test(window.LiveUI.sp(r.affinity)) ? '' : r.affinity, memoryRange(r, 'shared_vram'), part('专用', r, 'vram', 'GB')]) }),
+    leaks: r => growthRow(r, 'leaks', 'memory', '内存'),
+    vram_leaks: r => growthRow(r, 'vram_leaks', 'vram', '专用显存'),
   };
   function rankRows(key, list) {
     const names = new Map(), seen = new Map();
@@ -60,7 +80,7 @@
         names.get(r.name) > 1 && r.pid == null && r.rank == null && `记录 ${ordinal}`]);
       const row = key === 'background' ? backgroundRow(r, detail) : (rows[key] || base)(r);
       const identity = key === 'background' ? r.instance_id ?? r.key ?? r.id ?? r.sample_id ?? (r.pid != null ? `${r.pid}:${r.started_at ?? ''}` : null) : r.key;
-      const ready = S.row({ ...row, name: pname(row.name) }, r, { io: 'write', network: 'total', threads: 'threads', leaks: 'memory_growth' }[key] || 'cpu');
+      const ready = S.row({ ...row, name: pname(row.name) }, r, { io: 'write', network: 'total', threads: 'threads', leaks: 'memory_growth', vram_leaks: 'vram_growth' }[key] || 'cpu');
       if (key === 'top' || key === 'background') ready.sub = rankText(ready.sub);
       return { ...ready, key: identity ?? `${key}:${r.name}:${i}` };
     }) ?? null;
@@ -239,13 +259,27 @@
   }
   const figure = (key, label, value, unit) => ({ key, label, value, unit });
   const leader = (key, fields) => fields.map(([k, label, unit], i) => S.figure(figure(k, !i && ['top', 'io'].includes(key) && data?.[key]?.[0]?.name ? phrase(pname(data[key][0].name), value => `${value} · ${label}`) : label, data?.[key]?.[0]?.[k], unit), data?.[key]?.[0], k));
-  const pictures = { top: '/live/img/grp-cpu.webp', background: '/live/img/grp-machine.webp', resources: '/live/img/card-apps-res.webp', hangs: '/live/img/card-apps-hangs.webp', leaks: '/live/img/grp-memory.webp', io: '/live/img/grp-disk.webp', network: '/live/img/grp-network.webp', threads: '/live/img/card-apps-threads.webp' };   // 图址写全，构建才认得出、换成云端地址
+  const pictures = { top: '/live/img/grp-cpu.webp', background: '/live/img/grp-machine.webp', resources: '/live/img/card-apps-res.webp', hangs: '/live/img/card-apps-hangs.webp', leaks: '/live/img/grp-memory.webp', vram_leaks: '/live/img/grp-memory.webp', io: '/live/img/grp-disk.webp', network: '/live/img/grp-network.webp', threads: '/live/img/card-apps-threads.webp' };   // 图址写全，构建才认得出、换成云端地址
   function group(key, name, line, figures, build, present) {
     const given = data?.groups?.find((g) => (g.key || g.id) === key);
+    if (data?.[key]?.length && ['leaks', 'vram_leaks', 'threads'].includes(key)) for (const f of figures) {
+      if (f.unit === 'GB' && (f.value == null || f.value > 0 && f.value < 2 ** -30)) f.text = sampleText(data[key][0], f.key, f.unit, key);
+    }
     const all = merge(data)?.series || [];
     if (off()) figures = figures.filter((f) => f.value != null || f.line && all.some((s) => s.id === f.line && s.points?.some((p) => p[1] != null)));
     figures = figures.map((f) => { const s = all.find((s) => s.id === f.line); return s && S.partial(s, 'points') ? { ...f, text: seriesText(s, s.unit), label: f.label + (s.gap ? ` · ${window.LiveUI.sp(s.gap)}` : '') } : f; });
     return { ...given, key, name, pic: pictures[key] || pictures.top, line: present ? line : '', figures, build, palette: hues, reason: given?.reason, grafana: data?.grafana?.href };
+  }
+  function growth(key, metric, name) {
+    const list = data?.[key], first = list?.[0], block = data?.blocks?.[key];
+    const legacy = key === 'vram_leaks' && !block && data?.leaks != null && !Object.hasOwn(data, key);
+    const line = first ? phrase(pname(first.name), value => '第一名是 ' + value + ' · 只列增长超过 10 MB 的前 15 名')
+      : legacy ? '这份记录没有单列显存增长'
+      : Array.isArray(list) && block?.state === 'ok' && !block.read_error ? '这段时间没有程序增长超过 10 MB'
+      : unread('', block) || U.offlineCardText();
+    const figures = first ? leader(key, [[metric + '_growth', name, 'GB'], ['memory_end', '末段平均内存', 'GB'], ['vram_end', '末段平均专用显存', 'GB']]) : [];
+    const note = () => join([data?.blocks?.[key]?.window?.label, '比较这段时间前 10% 和后 10% 的平均占用。只算有读数的分钟，每分钟算一次。同一程序可以同时上两张榜。']);
+    return { ...group(key, name, line, figures, first && rank(key, note), true), startCollapsed: true };
   }
   function headline(c) {
     const level = data?.level || 'none', attention = data?.attention_groups ?? data?.attention_count;
@@ -287,7 +321,8 @@
       group('resources', '前后台与应用趋势', '前后台资源占用，以及各应用的均值和峰值', [{ key: 'fg', label: '前台 CPU', line: 'contention:fg_cpu' }, { key: 'bg', label: '后台 CPU', line: 'contention:bg_cpu' }, { key: 'gpu', label: '前台 GPU', line: 'contention:fg_gpu' }], trends, keys.some((k) => d?.[k]?.series?.length)),
       group('top', '占得最多的程序', '按平均 CPU 从高到低排列', leader('top', [['cpu', 'CPU', '%'], ['gpu', 'GPU', '%'], ['memory', '内存', 'GB']]), rank('top'), d?.top != null),
       group('background', '没在前台，也在忙', join([lead('background'), sameName(d?.background) && '按进程分别记，同名程序可有多条']), leader('background', [['cpu', 'CPU', '%'], ['io_rate', '磁盘', 'B/s'], ['network_rate', '网络', 'B/s']]), rank('background', backgroundNote), d?.background != null),
-      group('leaks', '内存或显存持续增长', join([lead('leaks'), d?.leaks?.length && '按采样记录列出，同名程序可有多条']), leader('leaks', [['memory_growth', '内存增长', 'GB'], ['memory_end', '结束时内存', 'GB'], ['vram_end', '结束时显存', 'GB']]), rank('leaks'), d?.leaks != null),
+      growth('leaks', 'memory', '内存增长'),
+      growth('vram_leaks', 'vram', '显存增长'),
       group('io', '谁在读写磁盘', lead('io'), leader('io', [['write', '累计写', 'GB'], ['read', '累计读', 'GB'], ['iops', '每秒读写', '次']]), rank('io'), d?.io != null),
       group('network', '谁在用网络', lead('network'), leader('network', [['total', '累计流量', 'GB'], ['send_rate', '发送', 'B/s'], ['receive_rate', '接收', 'B/s']]), rank('network'), d?.network != null),
       group('threads', '线程与共享显存', join([lead('threads'), sameName(d?.threads) && '按进程分别记，同名程序可有多条']), leader('threads', [['threads', '线程', '个'], ['shared_vram', '共享显存', 'GB'], ['vram', '专用显存', 'GB']]), rank('threads'), d?.threads != null),
