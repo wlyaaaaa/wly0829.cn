@@ -271,7 +271,7 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
 ### 退役内容的去处
 
 已经做好、上过网站的项目、功能和技能，退役时最多转为冻结，不从网站上消失：
-- 项目页 `status` 是冻结状态的唯一登记，停下原因和现在由谁承担写在该项目页 `registry.frozen_card.reason/now`；项目总页的“冻结（AI 不再维护）”组成员和卡片由构建从项目页派生，其他组仍人工编排；非冻结页链接到冻结项目时由构建加“已冻结”标签；
+- 项目列表末尾的「已存档（AI 不再维护）」按[站点设置](../../site-v2/site-assembly/站点设置.json)的「已存档」归组。本人定为冻结时加入项目卡片 ID，重新启用时移出。段内顺序按「项目先后」。在项目页写明为什么停下、现在由谁承担；
 - 停下原因要回答“为什么不值得再单独维护”，写实打实的原因：被什么替代了、依赖没了、AI 现查就能做到、单独维护反而添乱、实际没人用等。“已存档”“内容已归位”“不再维护”只说了结果，不算理由；查不到真实原因就问本人，不编。理由写给网页访客看，要让不懂技术的人读懂：不写“基座”“上下文”“git 现查”、技能名、仓库代号这类内部词和本机路径，提到别的项目用网站上的显示名并加链接；
 - 停用的功能留在项目页里，标明已停用；
 - 删掉的技能，技能页改成一句去向说明，指向现在承担它的规则或项目。
@@ -303,9 +303,11 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
 
 ### 收紧公开以后，断线备用数据还是收紧前的（已知问题）
 
-- **看到什么：** 停公开（PCConfig `public_access.remote_visitor_paused`）或把某项改成不公开以后，电脑开着时访客马上看不到。电脑确认关机时马上、普通断线满 20 分钟后，访客页面改用随站备用数据：组装成品时导出、随这一版存到阿里云 OSS 的 `releases/<版本>/live/_fallback.json`，网页从公网 `/release-identity.json` 的 `live_fallback` 找到它。这份是组装那一刻的访客正文（文件里 `at` 是导出时刻），网页用它时只核格式，不核时效和现在的公开范围，所以里面还是收紧前的内容，直到发出一版换上新的一份。OSS 回收按版保留当前和上一成功版，知道旧直链的人还能读到最近两版那两份；对象带 `Cache-Control: public, immutable`，最长缓存一年。访客成品（`live/v1/visitor-content/`）收紧时先撤，不在此列，见[发布与扫描](../publish-and-scan.md#edgeone-live-函数单独发布)。
+- **看到什么：** 停公开（PCConfig `public_access.remote_visitor_paused`）或把某项改成不公开以后，电脑开着时访客马上看不到。电脑确认关机时马上、普通断线满 20 分钟后，实况访客页面改用随站备用数据。公网 `/release-identity.json` 的 `live_fallback` 指向 OSS 上的 `live/_fallback.json`。旧版单文件里就是正文，`layout: page-packs` 时它是索引，网页按 `routes` 找到本页用的包，从 `live_fallback.packs` 取各包的 `origin` 和实际对象键 `key`。正文反映导出时的公开范围，不会随收紧自动改变。旧对象在回收前仍能按原地址读取，缓存最长一年。另行发布的访客成品（`live/v1/visitor-content/`）收紧时先撤，不在此列，见[发布与扫描](../publish-and-scan.md#edgeone-live-函数单独发布)。
 - **前提：** 本人 2026-12-05 20:37 定不改（M1809，汇报页 OFFLINEPKG1205），原话：「不改，如果这个公开问题很大应该是收紧公开的那一刻AI问我要不要更新阿里云」。
-- **碰到怎么办：** 收紧公开的那一刻，做这件事的 AI 当场判断这次收回的东西露出去问题大不大：大，就当场问本人要不要更新阿里云那份；不大，等下次更新网页自然换掉。只有用现役 PCConfig（`E:\PCConfig`）已完成的访客读数严格导出、核过当前公开范围、随新成品发成功，才换得掉这份；重发已组装好的成品、新成品没发成，都还是原来那份。导出时某块暂时读不到、前一份又通过当前公开判定的，导出器可能沿用那一块的旧读数。本人同意更新时，发版线照[发布与扫描](../publish-and-scan.md)的入口，`WLY_LIVE_PCCONFIG_ROOT` 设为现役 `E:\PCConfig`，`WLY_LIVE_FALLBACK_CMD` 用它的 `export_public_fallback.py --strict --with-content`，重新组装并正式发版；不要只覆盖 OSS 上的旧地址。发后读公网 `/release-identity.json` 的 `live_fallback`，再读它指向的 OSS 正文：是新对象（`release_id` 和 `live_fallback.key` 都换了），读数时刻（`at`）在收紧之后，收紧的内容确实已去掉。上一版那份还留在 OSS，旧直链照样读得到；要连它也撤，问本人：再发一版让回收删掉，或单独删那一个对象。
+- **碰到怎么办：** 收紧公开时，做这件事的 AI 当场判断原内容继续露出影响大不大。大就当场问本人要不要更新阿里云那份，不大就等下次正常更新网页。本人同意更新时，发版线按[发布与扫描](../publish-and-scan.md)把 `WLY_LIVE_PCCONFIG_ROOT` 设为现役 `E:\PCConfig`，`WLY_LIVE_FALLBACK_CMD` 用它的 `export_public_fallback.py --strict --with-content --page-packs`，核过当前公开范围，重新组装并正式发布。重发原成品或发布失败都不会换掉旧内容。规则日更沿用原索引和各包，也跳过回收。
+- **发后确认：** 从公网 `/release-identity.json` 核对新 `release_id` 和 `live_fallback.key`，再读受影响的实际正文。单文件直接读，分包按索引逐包核对对象键、导出时刻 `at` 和内容，确认在收紧后导出且收回的内容确已去掉。导出器可能沿用仍符合当前公开范围的旧读数，各条采样时刻可早于导出时刻。
+- **另撤旧版：** 上一成功版的对象仍保留。要连旧版也撤，问本人选再发一版让回收处理，还是单独撤下相关旧对象。按[回收规则](../oss-publication.md)分别核对旧索引和正文的实际对象键、仍在引用它们的清单和在途发布，再看回收回执里实际删了哪些。
 
 ### 个人财务页的内容与更新边界
 
