@@ -1987,6 +1987,7 @@
       revealWithArtifacts = null;
       const viewer = meta.viewer?.kind || 'public';
       if (viewer !== projectViewer || !raw) {
+        custom?.clear?.();
         audience++; changeRead++; changeEpoch++; changeRefill = 0;
         changeLog = changeHead = changeView = activity = activityRetryAt = undefined; changeIssue = '';
         localChanges = null;

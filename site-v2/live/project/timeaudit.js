@@ -352,28 +352,39 @@
 
   // —— 取数：七天缺口、看板清单（二级页点进来才读） ——
   const extra = { days: [], dashboards: [], stutters: [] };
-  let watching = false, last = null, wide = null, drawn = '';
+  const sideWatches = [];
+  let daysWatch, last = null, wide = null, drawn = '';
+  const orderedDays = items => [...items].sort((a, b) => String(a?.date).localeCompare(String(b?.date)));
+  function clear() {
+    last = null; drawn = ''; wide?.remove();
+    daysWatch?.stop(); daysWatch = null;
+    for (const sub of sideWatches.splice(0)) sub.stop();
+    extra.days = extra.dashboards = extra.stutters = [];
+  }
   function watch(raw, viewer) {
-    if (watching || !window.Live?.watch) return;
-    watching = true;
+    if (!window.Live?.watch) return;
     const { m } = pick(raw);
     const on = key => ({
       data(d, meta) {
         if ((meta?.viewer?.kind || 'public') !== viewing) return;
         const items = Array.isArray(d?.items) ? d.items : [];
-        extra[key] = key === 'days' ? [...items].sort((a, b) => String(a?.date).localeCompare(String(b?.date))) : items;
+        extra[key] = key === 'days' ? orderedDays(items) : items;
         draw();
       },
       link() {},
     });
-    window.Live.watch(`projects/${ID}/records`, { section: m('days')?.section || 'days' }, on('days'));
-    window.Live.watch(`projects/${ID}/records`, { section: m('dashboards')?.section || 'dashboards' }, on('dashboards'));
-    window.Live.watch('computer/smooth', { view: 'recent-stutters' }, { data(d, meta) {
+    if (raw.visitorDays) {
+      daysWatch?.stop(); daysWatch = null;
+      extra.days = orderedDays(raw.visitorDays.items || []);
+    } else daysWatch ||= window.Live.watch(`projects/${ID}/records`, { section: m('days')?.section || 'days' }, on('days'));
+    if (sideWatches.length) return;
+    sideWatches.push(window.Live.watch(`projects/${ID}/records`, { section: m('dashboards')?.section || 'dashboards' }, on('dashboards')));
+    sideWatches.push(window.Live.watch('computer/smooth', { view: 'recent-stutters' }, { data(d, meta) {
       if ((meta?.viewer?.kind || 'public') !== viewing) return;
       extra.stutters = (d?.items || []).filter(it => finite(it.start))
         .map(it => ({ ...it, duration: finite(it.last_observed) ? it.last_observed - it.start : 0 }));
       draw();
-    } });
+    } }));
     viewing = viewer;
   }
 
@@ -420,5 +431,5 @@
   // 最后一排：左“最近改动”、右“去哪看细节”；窗口窄时排成一栏（顺序见 timeaudit.css）；出现别的卡时交回 page.js 按高度摆
   const columns = keys => !keys.every(k => k in COLUMNS) ? null : window.matchMedia?.(NARROW).matches ? keys.map(() => 0) : keys.map(k => COLUMNS[k]);
 
-  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, board, columns, noArtifacts: true, readsArtifacts: true } });
+  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, board, clear, columns, noArtifacts: true, readsArtifacts: true } });
 })();
