@@ -90,7 +90,12 @@
     warn: '部分完成',   // 只做完一部分的那一轮（后台 result=warn，如原话补漏“这次只补完一部分消息”），用列表“要留意”的黄色（M381）
   })[state] || (variant === 'plan' ? '没记下结果' : '结果待补读数');
   // Windows 有退出码也不一定能确认任务有没有办成。原码在明细中展示。
-  const unknownRun = r => r?.end != null ? '跑完了，没记下成没成' : r?.start != null ? '没记到结束' : '';
+  const unknownRun = r => {
+    if (r?.end == null) return r?.start != null ? '没记到结束' : '';
+    if (r.result === 'unknown' && r.reason_code === 'cockpit_monitor_receipt' && typeof r.reason === 'string' && r.reason.trim())
+      return '已跑完，未确认网站是否正常';
+    return '跑完了，没记下成没成';
+  };
   const scheduleResult = (state, run) => {
     if (run?.end != null && run.reply_confirmed === true && ['done', 'ok', 'warn'].includes(state)) return '对话已回复';
     return state === 'done' ? '对话已跑完，结果未读到' : '';
