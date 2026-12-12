@@ -151,7 +151,7 @@ window.PAGE_DATA = {
     {
       "id": "project-01",
       "title": "封面",
-      "image": "assets/总览-01-v2.webp",
+      "image": "assets/总览-01-v3.webp",
       "width": 1983,
       "height": 793,
       "detail": [
@@ -161,12 +161,12 @@ window.PAGE_DATA = {
         "出处：`README.md`；`docs/product-design.md`“Scope and display policy”一节"
       ],
       "buttons": [],
-      "imageText": "翠幕屏保\n六分钟没人碰电脑，Windows 原版的玻璃泡泡就浮到选好的壁纸上，一碰就退；桌面和锁屏壁纸也能一条命令换回来。\n怎么用 → 装好就不用管；想马上看，按 Ctrl+Win+E；壁纸被别的软件换掉了，跟 AI 说一声换回来。"
+      "imageText": "翠幕屏保\n六分钟没人碰电脑，Windows 原版的玻璃泡泡就浮到实体桌面屏上选好的壁纸上，一碰就退；桌面和锁屏壁纸也能一条命令换回来。\n怎么用 → 装好就不用管；想马上看，按 Ctrl+Win+E；壁纸被别的软件换掉了，跟 AI 说一声换回来。"
     },
     {
       "id": "project-02",
       "title": "它管哪些事",
-      "image": "assets/总览-02-v4.webp",
+      "image": "assets/总览-02-v5.webp",
       "width": 1774,
       "height": 887,
       "detail": [
@@ -190,7 +190,7 @@ window.PAGE_DATA = {
         "出处：`README.md`；`docs/product-design.md`；`docs/windows-background.md`；`assets/mobile-wallpaper/README.md`"
       ],
       "buttons": [],
-      "imageText": "它管哪些事\n自动屏保：电脑六分钟没人碰，泡泡自己出来；一碰键盘、鼠标或手柄就退。\n随时叫出来：双击任务栏右下角它的小图标，或者按 Ctrl+Win+E，立刻进屏保；小图标的菜单里还能预览、看状态和最近一次出了什么错。登录 Windows 后它自己开着。\n装上和撤下：让 AI 从代码装好、启用；不要了可以停用、卸载，还能把 Windows 的屏保设置还原成第一次启用前的样子。\n壁纸和锁屏：电脑每块屏的桌面和系统锁屏，都换成选定的那张 4K 雨林黑猫图，换了电脑也一条命令装回来。\n手机壁纸：手机现在用的那张壁纸，原文件存了一份，像素和颜色信息一点没改，换手机也能原样取回。"
+      "imageText": "它管哪些事\n自动屏保：电脑六分钟没人碰，泡泡自己出来，只出在实体桌面屏上，远程用的虚拟屏和机箱小屏都不放；没有合适的实体屏，就接着计时、不出画面。一碰键盘、鼠标或手柄就退。\n随时叫出来：双击任务栏右下角它的小图标，或者按 Ctrl+Win+E，立刻进屏保；小图标的菜单里还能预览、看状态和最近一次出了什么错。登录 Windows 后它自己开着。\n装上和撤下：让 AI 从代码装好、启用；不要了可以停用、卸载，还能把 Windows 的屏保设置还原成第一次启用前的样子。\n壁纸和锁屏：电脑每块屏的桌面和系统锁屏，都换成选定的那张 4K 雨林黑猫图，换了电脑也一条命令装回来。\n手机壁纸：手机现在用的那张壁纸，原文件存了一份，像素和颜色信息一点没改，换手机也能原样取回。"
     },
     {
       "id": "project-03",
