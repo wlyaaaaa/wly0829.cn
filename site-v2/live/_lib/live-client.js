@@ -712,14 +712,14 @@
     if (liveRoute === '/live/chats') {
       const list = seen.find(e => e.resource === 'chats' && !e.query);
       const full = seen.find(e => e.resource === 'home' && !e.query);
-      const board = list?.data.board, other = full?.data.chats?.board;
-      // 四栏名单还在读，页顶先不写时刻：页眉摘要常比名单新，先写了它，名单一到就往回倒（M1968）
+      const header = main.data?.chats, fields = window.LiveUI?.chatFields;
       const reading = active.find(e => e.resource === 'chats' && !e.query && e.listeners.size);
-      if (!board?.columns && reading && !reading.failure && !offline()) return null;
-      if (other?.columns && readingAt(full) && (!board?.columns || Date.parse(other.as_of) > Date.parse(board.as_of) &&
-        Object.keys(board.columns).every(key => !Array.isArray(board.columns[key]?.items) || Array.isArray(other.columns[key]?.items))))
-        return full;
-      const header = main.data?.chats;
+      if (reading?.withdrawn || reading?.publicationRevoked) return null;
+      const board = list?.data.board, other = full?.data.chats?.board;
+      const selected = fields?.latestBoard(board, other, header?.board);
+      // 只有摘要、专页名单还没到，先不写摘要时刻（M1968）。
+      if (!board?.columns && reading && !reading.failure && !offline() && !fields?.hasChatList(selected)) return null;
+      if (selected) return selected === board ? list : selected === other ? full : main;
       if (!board?.columns && !header?.board?.columns && Array.isArray(header?.active) &&
           Date.parse(readingAt(main)) > (Date.parse(list && readingAt(list)) || 0)) return main;
       if (list && readingAt(list) && (board?.columns || !main.data?.chats?.board?.columns)) return list;
@@ -828,6 +828,9 @@
     }
   }
   const itemDetail = e => e.resource.startsWith('items/') && e.resource !== 'items/closed';
+  const itemPage = e => liveRoute === '/live/item' && itemDetail(e);
+  const missingItem = (e, status, data) => itemPage(e) &&
+    (status === 404 || status === 200 && data && !Object.keys(data).length);
   function storedViewer(identity, value) {
     const key = prefix + 'viewer:' + identity;
     try {
@@ -1425,8 +1428,10 @@
     if (replace === 'manual') replace = !(e.pending && e.requestVersion === publicationVersion && !e.failure && !offline());
     if ((!replace || bounded) && e.pending && e.requestVersion === publicationVersion) return e.pending;
     if (bounded && e.retryExhausted && !replace && !(isInitial && paged(e))) return Promise.resolve(present(e));
-    const retrying = (waiting, exhausted = false) => {
-      for (const { callbacks } of e.listeners) callbacks.retrying?.(waiting, exhausted);
+    const itemRetry = bounded && itemPage(e) ? {} : null;
+    if (itemRetry) e.itemRetry = itemRetry;
+    const retrying = (waiting, exhausted = false, nextAt) => {
+      for (const { callbacks } of e.listeners) callbacks.retrying?.(waiting, exhausted, nextAt);
     };
     const retryOrSettle = notListening => bounded ? settle(e) : retryFailure(e, notListening);
     if (replace) {
@@ -1489,10 +1494,21 @@
             if (obsolete() || e.stopped) return discarded();
             const transient = error || response.status === 408 || response.status >= 500 || response.headers.get('X-Live-Source') === 'oss';
             if (!transient || retriedGeneration || publicPaused || ['live_publication_revoked', 'live_public_paused'].includes(body?.error)) break;
-            retrying(true);
-            await new Promise(resolve => later(resolve, Math.max(0, Math.min(delay, deadline - Date.now()))));
+            // 这一笔已经失败。手点只等到这里，自动重读沿用本轮截止时间。
+            if (itemRetry?.finish) {
+              itemRetry.finish({ meta: { status: error ? 0 : response.status }, readFailed: true });
+              itemRetry.finish = itemRetry.result = null;
+            }
+            const due = Date.now() + delay;
+            retrying(true, false, itemRetry && due < deadline ? new Date(due).toISOString() : null);
+            await new Promise(resolve => {
+              const timer = later(resolve, Math.max(0, Math.min(due, deadline) - Date.now()));
+              if (itemRetry) itemRetry.wake = () => { clearTimeout(timer); resolve(); };
+            });
+            if (itemRetry) itemRetry.wake = null;
             if (obsolete() || e.stopped || publicPaused) return discarded();
             if (Date.now() >= deadline) { e.retryExhausted = true; break; }
+            if (itemRetry) retrying(true);
           }
           retrying(false, e.retryExhausted);
           if (error) throw error;
@@ -1658,7 +1674,10 @@
       const shown = emit(e);
       if (response.status === 304 || response.ok) mainConfirmed(e);
       return retryDone({ ...shown, receivedReadingAt, emptyReading: response.ok && body?.data == null });
-    })().finally(() => { if (e.pending === request) e.pending = null; });
+    })().finally(() => {
+      if (e.pending === request) e.pending = null;
+      if (itemRetry && e.itemRetry === itemRetry) e.itemRetry = null;
+    });
     return e.pending = request;
   }
   function missedBlocks(reads) {
@@ -1721,16 +1740,24 @@
       ? e.path === ACCESS && e.listeners.size || Date.now() - (e.requestedAt || 0) >= pollEvery(e) * 1000 - 1000
       : e.failure || !e.refresh_seconds || e.refresh_seconds <= pollSeconds(e) || Date.now() - e.requestedAt >= e.refresh_seconds * 1000) : active;
     const requested = due.filter(e => e !== probe);
-    states.push(...await Promise.all(requested.map(e => read(e, false, undefined, replace))));
+    states.push(...await Promise.all(requested.map(e => {
+      const request = read(e, false, undefined, replace);
+      const retry = e.itemRetry;
+      if (fresh !== 'manual' || !retry) return request;
+      // 倒数中就提前这一笔；已经发出时直接等它。成功或终止沿用整轮的真实结果。
+      retry.wake?.();
+      return retry.result ||= Promise.race([request, new Promise(resolve => { retry.finish = resolve; })]);
+    })));
     if (probe && !publicPaused) window.LiveUI?.publicPause?.(false, publicPauseText);
     const result = {
       ok: states.every(s => s.meta.status >= 200 && s.meta.status < 400),
       at: states.map(s => s.shownAt).filter(Boolean).sort().at(-1) || null
     };
     if (fresh === 'manual') {
-      const reads = (probe ? [probe, ...requested] : requested).map((e, i) => [e, states[i]])
-        .filter(([e]) => e.listeners.size && !e.stopped);
-      result.missed = missedBlocks(reads);
+      const attempts = (probe ? [probe, ...requested] : requested).map((e, i) => [e, states[i]]);
+      const reads = attempts.filter(([e]) => e.listeners.size && !e.stopped);
+      // 单件详情确认缺失就停止自动重读，这次手点仍须报缺。
+      result.missed = missedBlocks(reads) + attempts.filter(([e, s]) => e.stopped && missingItem(e, s.meta.status, s.data)).length;
       result.readings = reads.filter(([, s]) => s.receivedReadingAt)
         .map(([e, s]) => ({ path: e.path, at: s.receivedReadingAt }));
     }
@@ -1748,6 +1775,11 @@
       return { stop() { stopped = true; subscription?.stop(); } };
     }
     const e = entry(resource, query), listener = { callbacks, version: undefined, entry: e };
+    // 重新订阅时别再交付旧空对象，否则详情页会立即退订、丢掉即将返回的新正文。
+    if (e.stopped && missingItem(e, e.status, e.data)) {
+      forgetData(e);
+      e.withdrawn = false; // 上次的 404 不应掩盖本次重读失败。
+    }
     mainResource ||= resource;
     e.stopped = false;
     e.listeners.add(listener);

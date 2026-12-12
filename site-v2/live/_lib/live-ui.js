@@ -1536,7 +1536,7 @@
   }
 
   // —— 页眉右边：几点读到、〔问情况〕 ——
-  function topbar({ ask }) {
+  function topbar({ ask, readPrimary }) {
     const group = document.querySelector('.topbar__group--right');
     if (!group) return null;
     if (!group.querySelector('.live-at')) group.insertAdjacentHTML('afterbegin',
@@ -1613,6 +1613,7 @@
         if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
         busy = false;
         if (manual && summary?.readings && !paused && !disconnected && !last?.meta?.publicationRevoked &&
+            (!readPrimary || readingAt) &&
             (!audience || audience === last?.viewer?.kind)) {
           const newer = (!Number.isFinite(before) || Date.parse(finishedAt) > before) &&
             summary.readings.some(r => r.at === finishedAt && r.path === finishedPath);
@@ -1665,9 +1666,12 @@
         if (disconnected || state.meta?.publicationRevoked || state.meta?.withdrawn) clearResult();
         at.title = disconnected ? '点一下重连' : '点一下重读';
         const primary = Object.hasOwn(state.conn || {}, 'primaryAt');
-        const stamp = primary ? state.conn.primaryAt : Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt;
-        if (stamp) readingPath = primary ? state.conn.primaryPath : state.readingPath;
-        readingAt = stamp || (state.data && !state.meta?.withdrawn && !state.meta?.publicationRevoked ? readingAt : null);
+        // 对话页可能还在合并刷新，按已经画出的那份报时，撤回时也同步清空。
+        const shown = readPrimary?.(nextViewer);
+        if (shown && !shown.at) clearResult();
+        const stamp = shown ? shown.at : primary ? state.conn.primaryAt : Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt;
+        if (stamp) readingPath = shown ? shown.path : primary ? state.conn.primaryPath : state.readingPath;
+        readingAt = stamp || (!shown && state.data && !state.meta?.withdrawn && !state.meta?.publicationRevoked ? readingAt : null);
         const atText = readingAt ? `${window.Live?.detailReadTime?.(readingPath, readingAt) || time(readingAt)} 读到` : '';
         readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
@@ -1826,7 +1830,7 @@
   };
 
   // 列表按条目编号更新：没变的不动；变了的原地淡换；新来的先撑开位置再落下淡入；下去的淡出、下面的合拢
-  function list(ul, rows, { animate = true, format } = {}) {
+  function list(ul, rows, { animate = true, format, keepRank = true } = {}) {
     if (offline()) {
       animate = false;
       if (ul.id === 'notices') rows = rows.filter(r => !/电脑(?:自 |不在线)|连不上(?:电脑|实况服务)|实况服务暂不可用|当前设备未连接网络|本人实况正在重试/.test(r.html));
@@ -1834,13 +1838,15 @@
     const old = new Map();
     for (const li of ul.children) if (li.dataset.key && !li.classList.contains('notification-record')) old.set(li.dataset.key, li);
     const k = speed(), positions = new Map([...old.values()].map(li => [li, li.getBoundingClientRect().top]));
-    // 正在展开、键盘聚焦或鼠标正在读的条目保留原顺位。
-    rows = [...rows];
-    [...old.values()].forEach((li, i) => {
-      if (!li.matches('.is-expanded,:hover,:focus-within')) return;
-      const at = rows.findIndex(r => r.key === li.dataset.key);
-      if (at >= 0 && at !== i) rows.splice(Math.min(i, rows.length - 1), 0, rows.splice(at, 1)[0]);
-    });
+    // 默认保留正在读的条目的原顺位，严格按时间排的名单只保留原节点。
+    if (keepRank) {
+      rows = [...rows];
+      [...old.values()].forEach((li, i) => {
+        if (!li.matches('.is-expanded,:hover,:focus-within')) return;
+        const at = rows.findIndex(r => r.key === li.dataset.key);
+        if (at >= 0 && at !== i) rows.splice(Math.min(i, rows.length - 1), 0, rows.splice(at, 1)[0]);
+      });
+    }
     let prev = null;
     for (const r of rows) {
       const content = format ? format(r.html) : r.html;

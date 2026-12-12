@@ -380,7 +380,8 @@ function renderScreen(data, meta, pending = false, now) {
     let view = read(source, facts, meta);
     const gap = online && (!view.num || id === 'computer' && otherDay(cpuSampleAt(source)));
     if (gap) missing = true;
-    const cached = id !== 'computer' && (down.offline || gap);
+    // AI 只确认到 0 时，准备中的回包也取今天最近的有效读数，正数下限照样算。
+    const cached = id !== 'computer' && (down.offline || gap || id === 'ai' && view.incompleteZero && !down.paused);
     const copy = (cached || gap) && latestTodayReading(id, [source, lastReadings.get(id)?.source,
       lastReadings.get(`${id}-complete`)?.source, cloudScreen?.cells?.find(item => item.id === id)], currentTime, today);
     if (cached) {
@@ -393,7 +394,7 @@ function renderScreen(data, meta, pending = false, now) {
     } else if (gap) {
       view = { ...view, num: '', unit: '', note: '', sub: '', wait: false, label: 'CPU' };
     }
-    const previous = lastReadings.get(view.incompleteZero ? `${id}-complete` : id);
+    const previous = lastReadings.get(maintenance && view.incompleteZero ? 'maintenance-complete' : id);
     const hasUptime = Number.isFinite(facts.uptime), time = Date.parse(at);
     const priorTime = Date.parse(previous?.at);
     const samePartial = id === 'ai' && time === priorTime && source?.q === 'stale' && previous.source.q === 'partial' && facts.n === previous.facts.n;
@@ -403,8 +404,9 @@ function renderScreen(data, meta, pending = false, now) {
       ({ source, at } = previous);
       const retained = online && id === 'computer' && !hasUptime ? { ...previous.facts, uptime: null } : previous.facts;
       view = read(source, retained, { ...meta, at, source: 'copy' });
-    } else if (!cached && !gap && !view.off && source && (view.num || hasUptime) && Number.isFinite(time)) {
-      const reading = { source, at, facts, hasNumber: !!view.num };
+    } else if ((!cached && !gap || id === 'ai' && copy) && !view.off && source && (view.num || hasUptime) && Number.isFinite(time)) {
+      // 云端补上的 AI 读数已上屏，后到的电脑读数也要和它比时间。
+      const reading = { source, at, facts: cached ? cellFacts(id, source) : facts, hasNumber: !!view.num };
       lastReadings.set(id, reading);
       // 不完整的下限可以照常显示，但不能替代本页最后一次完整的 AI 读数。
       if ((id === 'ai' || maintenance) && !aiCellPartial(source)) lastReadings.set(`${id}-complete`, reading);

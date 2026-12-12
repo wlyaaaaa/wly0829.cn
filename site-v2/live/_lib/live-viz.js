@@ -13,7 +13,7 @@
 //       按各状态占几成从下往上叠，指上去说那一天各状态多久；
 //       细的横带说指着的那一段。下面图例写每种状态在每条横带里一共多久；指图例那一项，横带上只亮这一种。
 //   const hm = LiveViz.heatmap(host, { hue: 'teal', max: 60, what: '用了' })
-//   hm.set({ days: ['2026-11-03', ...], minutes: [[24 个数或 null], ...] })   一天一行、一小时一格；null 的格子不画（还没到）
+//   hm.set({ days, minutes, from, to })   一天一行、一小时一格；from、to 是统计起止时刻，默认从首日零点算。整小时在范围内才提示空格原因（missingText，默认“没记录”）
 //   const b = LiveViz.bars(host, { title, series: [{ id, label, hue, soft? }], stack: true|false, unit: '秒' })
 //   b.set({ labels: [{ text, sub?, title? }], values: { id: [数或 null, ...] }, at?: '今天' })   stack 叠起来；false 并排。头上的数是指着的那一天，平时是最后一天
 //   const s = LiveViz.share(host, { center: '前台' })
@@ -539,16 +539,24 @@
           ctx.globalAlpha = alpha(s); ctx.fillStyle = fills[s]; ctx.fillRect(left, 0, width, H);
           if (chosen(s)) outline(left, 0, width, H);
         });
-        // 太短看不见的段不撑宽着画（撑宽的一多，比例就和图下的数对不上），只在它附近留 3 像素悬停区，提示里查得到
+        // 太短看不见的段平时不撑宽着画（撑宽的一多，比例就和图下的数对不上），只在它附近留 3 像素悬停区；点亮该状态时补画实色与描边，确保看得清（M276）
         spans.forEach(([t, s], i) => {
           if (s == null || !states[s]) return;
           const a = Math.max(0, (Math.max(t, from) - from) / per), b = Math.min(n, (Math.min(spans[i + 1]?.[0] ?? to, to) - from) / per), width = Math.min(3 * dpr, n);
           if (!(b > a && b - a < width)) return;
           const left = Math.min(Math.max((a + b - width) / 2, 0), n - width);
-          r.marks.push({ left: left / dpr, right: (left + width) / dpr, index: i, off: isShutdown(states[s]) });
+          r.marks.push({ left: left / dpr, right: (left + width) / dpr, mid: (a + b) / (2 * dpr), index: i, state: s, off: isShutdown(states[s]) });
+          if (focused && chosen(s) && states[s].pattern !== 'hatch') {
+            let litCol = false;
+            for (let c = Math.max(0, Math.floor(a)), end = Math.min(n, Math.ceil(b)); c < end; c++) if (col[c] >= 0 && chosen(col[c])) { litCol = true; break; }
+            if (!litCol) {
+              // 描边只占这段的悬停范围，中央留一条实色。
+              outline(left, 0, width, H);
+              ctx.globalAlpha = 1; ctx.fillStyle = solid(s);
+              ctx.fillRect(left + dpr, dpr, width - 2 * dpr, H - 2 * dpr);
+            }
+          }
         });
-        // Nearby short gaps must not cover a confirmed shutdown.
-        r.marks.sort((a, b) => Number(a.off) - Number(b.off));
       }
       ctx.globalAlpha = 1;
       // 玻璃的高光：上面一层白，下面一点点暗
@@ -560,10 +568,12 @@
       ctx.fillRect(0, 0, n, H);
       ctx.restore();
       ctx.fillStyle = '#34415d';
+      ctx.globalAlpha = focused ? .18 : 1;
       for (const t of r.d.restart) {
         const x = Math.min(n - 4 * dpr, Math.max(4 * dpr, (t - from) / per)), y = H / 2, d = 4 * dpr;
         ctx.beginPath(); ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y); ctx.fill();
       }
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = 'rgba(255,255,255,.7)';
       ctx.lineWidth = dpr;
       ctx.beginPath();
@@ -658,16 +668,29 @@
       // 上方放不下（外层会裁掉）就放到横带下面，整颗提示都看得见
       const tipY = top - 36 >= clipTop(hostBox) * scale ? top - 36 : top + r.plot.clientHeight + 8;
       const { from, to, spans } = r.d; let t = from + (px / width) * (to - from);
-      const restart = r.d.restart.find(p => Math.abs((p - t) * width / (to - from)) <= 7);
-      if (restart != null) {
+      const lit = focus != null ? states.find((st) => st.id === focus)?.label : null;
+      const isChosen = (s) => lit != null && states[s]?.label === lit;
+      let restart = null, rDist = Infinity;
+      for (const p of r.d.restart) {
+        const d = Math.abs((p - t) * width / (to - from));
+        if (d <= 7 && d < rDist) { rDist = d; restart = p; }
+      }
+      let marked = null, mDist = Infinity, focusedMark = null, fDist = Infinity;
+      for (const m of r.marks) {
+        if (px < m.left || px > m.right) continue;
+        const d = Math.abs(px - m.mid);
+        if (d < mDist - 1e-9 || (Math.abs(d - mDist) <= 1e-9 && m.off && !marked?.off)) { mDist = d; marked = m; }
+        if (isChosen(m.state) && d < fDist) { fDist = d; focusedMark = m; }
+      }
+      if (!focusedMark && restart != null && (!marked || rDist <= mDist || (states[marked.state]?.id === 'unrecorded' && rDist <= 4))) {
         r.cursor.hidden = true;
         const stamp = bj(restart).toISOString().slice(5, 19).replace('T', ' ');
         const before = spans.findLast(([t0]) => t0 < restart);
         tip.show(`<b>开机或重启</b><span>${esc(stamp)} · ${isShutdown(states[before?.[1]]) ? '前面那段算关机' : '关机时刻不明'}</span>`, (box.left - hostBox.left) * scale + px, tipY);
         return;
       }
-      const marked = r.marks.findLast((m) => px >= m.left && px <= m.right);
-      if (marked) t = (Math.max(spans[marked.index][0], from) + Math.min(spans[marked.index + 1]?.[0] ?? to, to)) / 2;
+      const hit = focusedMark || (lit == null ? marked : (marked && !isChosen(spans.findLast(([t0]) => t0 <= t)?.[1]) ? marked : null));
+      if (hit) t = (Math.max(spans[hit.index][0], from) + Math.min(spans[hit.index + 1]?.[0] ?? to, to)) / 2;
       const coarse = (to - from) / width > 3600;
       let a, b, content;
       if (coarse) {
@@ -742,25 +765,34 @@
     const grid = host.querySelector('.vz-heat__grid');
     const tip = tipper(host);
     waitBox(grid, '加载中');
-    let days = [];
+    let days = [], current;
     grid.addEventListener('pointerover', (e) => {
       const cell = e.target.closest('.vz-heat__cell');
       if (!cell) { tip.hide(); return; }
       const d = days[cell.dataset.d], h = Number(cell.dataset.h), v = d.minutes[h];
       const g = cell.getBoundingClientRect(), b = host.getBoundingClientRect();
-      tip.show(`<b>${esc(d.label)}</b><span>${pad2(h)}:00–${pad2(h + 1)}:00</span><span>${v == null ? '没记录' : v ? `${what} ${Math.round(v)} 分钟` : '没用'}</span>`, g.left - b.left + g.width / 2, g.top - b.top - 34);
+      if (v == null) {
+        const start = d.t + h * 3600, end = start + 3600;
+        const covered = (!current.from || start >= sec(current.from)) && end <= sec(current.to) && end <= Date.now() / 1000;
+        if (!covered) { tip.hide(); return; }
+      }
+      // 使用时间页只给末尾的读数 span 加“至少”，空档不算读数。
+      const value = v == null ? esc(opts.missingText ?? '没记录') : v === 0 ? '<span>没用</span>' : `<span>${esc(what)}${v < 1 ? '不到 1' : ' ' + Math.round(v)} 分钟</span>`;
+      tip.show(`<b>${esc(d.label)} ${esc(d.wd)}</b><time>${pad2(h)}:00–${pad2(h + 1)}:00</time>${value}`, g.left - b.left + g.width / 2, g.top - b.top - 34);
     });
     grid.addEventListener('pointerleave', () => tip.hide());
-    return {
+    const chart = {
       set(payload) {
+        tip.hide();
+        current = payload;
         const list = payload?.days || [];
         if (!list.length || isOffline() && !payload?.minutes?.some((d) => d.some((v) => v != null))) { grid.innerHTML = ''; waitBox(grid, payload ? '没有记录' : window.LiveUI.collectionText()); return; }
-        const today = list.at(-1);
-        days = list.map((s, i) => { const l = dayLabel(s); return { label: s === today && opts.today ? `今天 ${l.wd}` : `${l.md} ${l.wd}`, wd: l.wd, md: l.md, minutes: payload.minutes?.[i] || [] }; });
+        const today = dayStart(Date.now() / 1000);
+        days = list.map((s, i) => { const { t, md, wd } = dayLabel(s); return { t, wd, label: opts.today && t === today ? '今天' : md, minutes: payload.minutes?.[i] || [] }; });
         const head = `<span></span>${Array.from({ length: 24 }, (_, h) => `<span class="vz-heat__h">${h % 3 ? '' : h}</span>`).join('')}`;
-        const body = days.map((d, i) => `<span class="vz-heat__day${/周[六日]/.test(d.wd) ? ' is-weekend' : ''}">${esc(i === days.length - 1 && opts.today ? '今天' : d.md)} <small>${esc(d.wd)}</small></span>${Array.from({ length: 24 }, (_, h) => {
+        const body = days.map((d, i) => `<span class="vz-heat__day${/周[六日]/.test(d.wd) ? ' is-weekend' : ''}">${esc(d.label)} <small>${esc(d.wd)}</small></span>${Array.from({ length: 24 }, (_, h) => {
           const v = d.minutes[h];
-          if (v == null) return '<i class="vz-heat__cell is-none"></i>';
+          if (v == null) return `<i class="vz-heat__cell is-none" data-d="${i}" data-h="${h}"></i>`;
           if (v <= 0) return `<i class="vz-heat__cell is-zero" data-d="${i}" data-h="${h}"></i>`;
           const a = (isWarm ? .38 : .2) + (isWarm ? .62 : .8) * Math.min(v / max, 1) ** .85;
           return `<i class="vz-heat__cell" data-d="${i}" data-h="${h}" style="--a:${a.toFixed(3)};background:${fill(a)}"></i>`;
@@ -768,8 +800,10 @@
         waitBox(grid, '');
         html(grid, head + body);
       },
-      wait(text) { grid.innerHTML = ''; waitBox(grid, text); },
+      wait(text) { tip.hide(); current = null; grid.innerHTML = ''; waitBox(grid, text); },
     };
+    window.LiveUI.onBeijingDayChange(() => { if (current) chart.set(current); });
+    return chart;
   }
 
   // ================= 柱子：叠起来或并排 =================

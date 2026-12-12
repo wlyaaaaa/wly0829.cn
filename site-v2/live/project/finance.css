@@ -23,7 +23,7 @@
 .fin-chip { flex: none; display: inline-block; width: 16px; height: 10px; border-radius: 3px; background: var(--c); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .45); }
 .fin-body { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; align-items: start; }
 
-/* 柱子：左边纵坐标（只本人版有数），右边 12 个整月＋本月一根虚线柱 */
+/* 柱子：左边纵坐标（只本人版有数），右边为整月、暂计月和本月 */
 .fin-chart { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: start; padding-top: 6px; }
 .fin-chart.is-bare { grid-template-columns: 10px minmax(0, 1fr); }
 .fin-y { position: relative; height: var(--fin-plot); }
@@ -49,9 +49,9 @@
 /* 没法按类拆的月：一整根浅灰带细斜纹，和“没分清”的灰分得开 */
 .fin-bar.is-gap .fin-bar__stack > i { background: repeating-linear-gradient(135deg, #e4e3e9 0 5px, #d6d5dc 5px 10px); }
 .fin-bar.is-current { margin-left: 6px; }
-.fin-bar.is-current .fin-bar__stack { border: 1.5px dashed rgb(20 20 19 / .3); background: rgb(255 255 255 / .5); }
-.fin-bar.is-current .fin-bar__stack > i { opacity: .5; }
-.fin-bar.is-current .fin-bar__x { display: flex; flex-direction: column; color: #8f8d86; }
+.fin-bar:is(.is-current, .is-provisional) .fin-bar__stack { border: 1.5px dashed rgb(20 20 19 / .3); background: rgb(255 255 255 / .5); }
+.fin-bar:is(.is-current, .is-provisional) .fin-bar__stack > i { opacity: .5; }
+.fin-bar:is(.is-current, .is-provisional) .fin-bar__x { display: flex; flex-direction: column; }
 
 /* 右边面板：选中这个月的总额、各类金额和占比、比前 3 个月 */
 .fin-panel { min-width: 0; padding: 16px 20px 14px; border-radius: 16px; background: rgb(255 255 255 / .46); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .75), 0 10px 26px -20px rgb(40 30 90 / .4); }

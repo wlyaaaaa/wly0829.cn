@@ -22,7 +22,7 @@
 | manual.js:126 起 | “月度总更新 · 上次 … · 下次约 …” | 每月一次总更新（下次按每月 7 日推） | PCConfig `docs/runtime/monthly-personal-update-runbook.md` 的月度节奏；日期本身来自后台 `manual.recent.monthly`。过了 7 日还没做本月的，后台就显示下个月，不等于本月已做完 |
 | manual.js:164 | “消费记录在账房先生 ›” | 消费只在账房先生页 | 消费没搬回说明书 |
 | manual.js:192 | 本人版“点‘明细’看这一类每张的认识和依据”；访客版“点‘明细’看这一类有几张、哪天整理” | 两版明细页各给什么 | 明细页实际显示 |
-| finance.js:104–105 | “近 13 个月 N 笔消费，其中 100 元以上 N 笔”“有记录以来 N 笔……（YYYY年M月起）” | 窗口 13 个月、门槛 100 元 | 账房后台 `purchase_counts` 的窗口和 `count_at_least_100` 门槛 |
+| finance.js:108–109 | “近 13 个月 N 笔消费，其中 100 元以上 N 笔”“有记录以来 N 笔……（YYYY年M月起）” | 窗口 13 个月、门槛 100 元、最近一笔的日期 | 账房后台 `purchase_counts` 的窗口、`count_at_least_100` 门槛和 `recent_13_months.through` |
 
 说明书三条约定的原文放在 daily-preferences `docs/live.contract.json` 的 `manual.conventions`，月度更新时就地核。
 

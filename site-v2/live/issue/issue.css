@@ -31,6 +31,15 @@
 .iss-cell { padding: 20px 26px 22px; }
 .iss-cell h2, .iss-side h2 { margin: 0 0 8px; font-size: 21px; line-height: 30px; font-weight: 800; letter-spacing: .02em; color: var(--ink); }
 .iss-cell p { margin: 0; font-size: 15.5px; line-height: 27px; color: var(--ink-soft); white-space: pre-line; overflow-wrap: anywhere; }
+.iss-next { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin: -1px 0 7px; }
+.iss-next h2 { margin: 0; }
+.btn.iss-switch {
+  height: 32px; padding: 0 clamp(6px, 2.9vw - 20px, 22px); gap: 12px; border: 1px solid #00A650;
+  font-size: 18px; font-weight: 700; letter-spacing: .02em; color: #00643c; box-shadow: none;
+}
+.iss-switch i { width: 12px; height: 14px; color: #00A650; box-sizing: border-box; border-inline: 3px solid; }
+.iss-switch[data-mode="on"] i { border: solid transparent; border-width: 7px 0 7px 12px; border-left-color: currentColor; }
+.btn.iss-switch:is(:hover, :focus-visible) { background: #effbf3; }
 
 /* 每看一次：一条竖线串起来，每一次一块淡紫底；做完是绿点，失败是红点，下一次空心圈，到点没看橙点 */
 .iss-grid { grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); }
