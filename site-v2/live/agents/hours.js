@@ -7,7 +7,7 @@
   const PERIODS = [['today', '今天'], ['yesterday', '昨天'], ['d7', '近 7 天'], ['d30', '近 30 天'], ['all', '全部']];
   const KINDS = [['conversation', '普通对话'], ['subagent', '子代理'], ['automatic', '自动任务']];
   const ALL = { id: 'all', name: '全部', color: '#00a650' };
-  const COV_TEXT = { missing: '的分时记录没读到', partial: '的工时只记到一部分' };
+  const COV_TEXT = { missing: '的分时记录没读到', partial: '的分时记录有缺项' };
   // 从首页智能体卡“今天三家干了 N 小时”点进来带 ?hours=today：先选“今天”，和首页那个数对得上；直接打开照旧是默认
   const asked = new URLSearchParams(location.search).get('hours');
   let period = PERIODS.some(([id]) => id === asked) ? asked : DEFAULT_PERIOD, last = null, lastOnly, grow = true;
@@ -132,12 +132,12 @@
     const qty = a.mins < 3 ? minsText(a.mins) : `${hrs(Math.round(a.mins / 6), a.mins)} 小时`;
     const head = a.state === 'zero' ? '确无活动（0 分钟）' : a.state === 'missing' ? '有缺数'
       : a.state === 'partial' ? '部分记录，已知为 0' : `${a.partial ? '至少' : '合计'} ${qty}`;
-    const notes = [a.running && `统计时仍有 ${a.running} 件在进行`, host && a.missing && `缺 ${a.missing} 段`].filter(Boolean);
+    const notes = [a.running && `统计时仍有 ${a.running} 件在进行`, host && a.missing && `${a.missing} 段没记全`].filter(Boolean);
     const parts = host ? [...KINDS, ['unclassified', '没分出类']].flatMap(([id, label]) => {
       const v = a.cells[0].c.kinds[id];
       return id === 'unclassified' && !v ? [] : [`${label} ${v == null ? '没记录' : minsText(v)}`];
-    }) : a.cells.map(({ h, c }) => `${h.name} ${c.state === 'missing' ? (c.missing ? `缺 ${c.missing} 段` : '缺数') : c.state === 'partial' ? '记录不全'
-      : `${minsText(c.mins)}${c.missing ? `（缺 ${c.missing} 段）` : c.partial ? '（部分）' : ''}`}`);
+    }) : a.cells.map(({ h, c }) => `${h.name} ${c.state === 'missing' ? (c.missing ? `${c.missing} 段没记全` : '缺数') : c.state === 'partial' ? '记录不全'
+      : `${minsText(c.mins)}${c.missing ? `（${c.missing} 段没记全）` : c.partial ? '（部分）' : ''}`}`);
     return [[slot, head, ...notes].filter(Boolean).join(' · '), ...parts].join('\n');
   }
 
@@ -208,10 +208,11 @@
       const key = f.includes('started_at') && f.includes('finished_at') ? 'both' : f[0];
       if (n > 0 && Object.hasOwn(by, key)) by[key] += n;
     }
-    const parts = [['finished_at', '没记下结束时间'], ['started_at', '没记下开始时间'], ['both', '没记下起止时间'], ['session', '没记下属于哪场对话']]
+    const parts = [['finished_at', '缺结束时间'], ['started_at', '缺开始时间'], ['both', '缺起止时间'], ['session', '没记下对应的对话']]
       .filter(([k]) => by[k] > 0).map(([k, lb]) => `${T.int(by[k])} 段${lb}`);
     const hrsTag = gapHrs.length ? `（涉及 ${hourRanges(gapHrs)}）` : '';
-    return (parts.length && sum(Object.values(by)) === mine.missing ? '有 ' + parts.join('，') : `${T.int(mine.missing)} 段起止时间没记全`) + hrsTag;
+    const detail = parts.length && sum(Object.values(by)) === mine.missing ? parts.join('，') : `${T.int(mine.missing)} 段没记全`;
+    return detail + hrsTag + (mine.total > 0 ? '，能确认的时长已计入' : '');
   }
 
   function render(d, viewer, only) {
@@ -246,7 +247,7 @@
       const H = isDay ? parseHourly(p, host ? [host] : HOSTS, isToday) : null;
       const gone = last?.gone || (what => `${what}：${U.waitMissing()}`);
       const lackNote = lack.size ? `合计只算了${last?.offline ? '当时' : ''}读到的；${gone(`${host ? `${host.name} ` : '三家'}的${KINDS.filter(([k]) => lack.has(k)).map(([, label]) => label).join('、')}`)}` : '';
-      const reason = isToday && m.todayGap, reasonNote = reason ? `没算全，因为 ${reason}${/[。.]\s*$/.test(reason) ? '' : '。'}` : '';
+      const reason = isToday && m.todayGap, reasonNote = reason ? `${reason}${/[。.]\s*$/.test(reason) ? '' : '。'}` : '';
       const gapHrs = H ? H.agg.filter(a => a.missing > 0).map(a => a.i) : [];
       const runAt = period === 'yesterday' ? '昨日 24:00 统计时' : p.as_of ? `${T.when(p.as_of)} 统计时` : '统计时';
       const avg = !lack.size && mine.total > 0 && span >= .25 ? `这 ${one(span)} 小时里，平均同时有 ${one(mine.total / 60 / span)} 个在干。` : '';
