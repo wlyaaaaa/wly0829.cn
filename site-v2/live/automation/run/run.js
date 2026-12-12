@@ -653,13 +653,17 @@
     if (!d) { T.paint(page.root, T.placeholder(state, '这一轮')); return; }
     const r = R.detail(d, viewer);
     watchChat(r.who?.program ? {} : r.conversation);
+    // false 表示备份后来已覆盖，仍要交代这一轮实际读到了哪里。
+    const scope = category === 'message-review' && typeof d.receipt?.waiting_phone_backup === 'boolean'
+      ? F(r.reason, '这一轮读到的范围') : '';
+    const scopeNote = scope ? `<p class="tp-note" data-tone="off">${withTag(keepWords(scope), U.visitorLabel({ visitor_labels: r.labels }, 'reason', '这一轮读到的范围', viewer))}</p>` : '';
     const repairIntro = r.repairStep ? `<p class="tp-note">${esc(r.repairStep.intro)}${r.repairStep.next ? ` · 下次 ${esc(r.repairStep.next)}` : ''}</p>` : '';
     // 压缩次数和顶层页同一个画法（draw10.detail 挂在卡头信息后面）；整块重画时留住展开没有
     const compactOpen = page.root.querySelector('[data-compaction] details')?.open;
     // 大标题：日期、时刻不从中间断开；访客那边换了说法的挂签，签和标题最后几个字连着换行（标题和签包在一个 span 里，不让 h1 的 flex 把它们拆成几块）
     // 访客版画之前把指本人的“你”换成“本人”（paint）
     paint(page.root, `<div class="ar-head"><h1><i class="ar-dot" data-tone="${toneOf(r)}" aria-hidden="true"></i><span class="ar-title">${withTag(keepWords(title(r)), titleTag(r))}</span></h1><p class="ar-tags">${tags(r)}</p></div>${T.stateNote(state)}
-      ${repairIntro}${three(r)}${made(r)}
+      ${repairIntro}${scopeNote}${three(r)}${made(r)}
       <div class="ar-grid"><div class="ar-main">${conversation(r)}</div>${side(r)}</div>`);
     const host = page.root.querySelector('.ar-talk__facts');
     if (host && chat?.data && U.draw10) {
