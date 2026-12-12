@@ -88,6 +88,8 @@
     isWordLike && /\p{Script=Han}/u.test(segment) ? tableUnit(segment) : esc(segment)).join('');
   const tableNumber = String.raw`\d+(?:[.,]\d+)*`;
   const copyNotChecked = '这一轮没核对成';
+  const hMedia = item => item?.h_media === 'offline' ? '未接入' : item?.h_media === 'locked' ? '已锁定' : '';
+  const hSkipped = item => Number.isFinite(Date.parse(item?.h_skipped_at)) ? `${stamp(item.h_skipped_at).trim()} 跳过冷备` : '';
   const tableUnits = new RegExp('(' + [
     String.raw`(?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?(?: 清单|[。，、；）])?|· 按`,
     String.raw`${tableNumber}[ \t]*/[ \t]*${tableNumber}[ \t]*[个项]|${tableNumber}[ \t]*项(?=照片或视频待传)|${tableNumber}[ \t]*(?:个(?:文件|目录)?|项(?:照片(?:或视频)?)?|份|类)`,
@@ -160,12 +162,13 @@
     for (const key of ['g', 'h', 'photos']) {
       const c = cellOf(s.id, key); if (!c) continue;
       const copy = s[key] || {}, o = copy.outcome || {}, where = names[key], n = v => o.exact === true && Number.isInteger(v);
+      const run = key === 'h' && (hMedia(copy) || hSkipped(copy)) ? '上次' : '这轮';
       if (c.label === '上次确认有副本') confirmed.push(`${where}${c.label}`);
       else if (c.state === 'stale') problems.push(`${where}${c.label}${copy.content_at ? `，停在 ${stamp(copy.content_at).trim()}` : ''}`);
-      else if (c.state === 'mostly') problems.push(`${where}这轮大部分成功${n(o.failed) ? `，${o.failed} 份没备上` : ''}`);
-      else if (c.state === 'partial') problems.push(`${where}这轮部分成功${n(o.ok) && n(o.failed) ? `，备上 ${o.ok} 份、没备上 ${o.failed} 份` : ''}`);
-      else if (c.state === 'failed') problems.push(`${where}这轮备份失败`);
-      else if (c.state === 'gap') problems.push(`${where}${c.label}`);
+      else if (c.state === 'mostly') problems.push(`${where}${run}大部分成功${n(o.failed) ? `，${o.failed} 份没备上` : ''}`);
+      else if (c.state === 'partial') problems.push(`${where}${run}部分成功${n(o.ok) && n(o.failed) ? `，备上 ${o.ok} 份、没备上 ${o.failed} 份` : ''}`);
+      else if (c.state === 'failed') problems.push(`${where}${run}备份失败`);
+      else if (c.state === 'gap') problems.push(`${where}${run === '上次' ? '上次记录：' : ''}${c.label}`);
       else if (c.state === 'complete' && c.label === '齐了') fine.push(where);
       else if (c.state === 'complete') confirmed.push(`${where}${c.label}`);
       else if (c.state === 'unknown' && (key === 'g' || key === 'h')) unchecked.push(`${where}${c.label}`);
@@ -201,16 +204,17 @@
     // 按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现备上数大于等于没备上数算大部分成功；变了改这句
     let tierSeen = false;
     const caption = () => {
-      const tierNote = tierSeen ? '<span>G、H 盘按这一轮备上多少分档：没备上的不超过一半写“大部分成功”（黄），超过一半写“部分成功”（橙），一份也没备上才写“备份失败”（红）。份数没数全时照备份程序报的档位写，比例说不准；一点结果都没收到的，不算失败。</span>' : '';
+      const tierNote = tierSeen ? '<span>G、H 盘各按最近一次备上多少分档：没备上的不超过一半写“大部分成功”（黄），超过一半写“部分成功”（橙），一份也没备上才写“备份失败”（红）。份数没数全时照备份程序报的档位写，比例说不准；一点结果都没收到的，不算失败。</span>' : '';
       return batchNote || localCaption || tierNote ? `<caption class="pj-note">${batchNote}${localCaption}${tierNote}</caption>` : '';
     };
     const refreshLabels = { read: '本次已核对清单', failed: '清单核对失败', not_recorded: '没有核对记录', not_applicable: '本次无需核对清单' };
     const columnHead = (key, name) => {
       const { observed_at, refresh_counts } = d.columns?.[key] || {};
-      const reads = Object.entries({ read: '有记录', failed: '核对失败', not_recorded: '没登记', not_applicable: '不适用' })
+      const media = key === 'h' && hMedia(d.summary), skipped = key === 'h' && hSkipped(d.summary);
+      const reads = Object.entries({ read: '有记录', failed: '核对失败', not_recorded: skipped ? '本轮未核对' : '没登记', not_applicable: '不适用' })
         .filter(([state]) => refresh_counts?.[state] > 0).map(([state, label]) => `${refresh_counts[state]} 类${label}`);
       // 核对时刻和各类计数排成一行小字，窄列里自然折行，不再一项一行（M1636）
-      const parts = [reads.length && !batchFailed && observed_at && `${stamp(observed_at).trim()} 核对`, ...reads].filter(Boolean);
+      const parts = [media, skipped, reads.length && !media && (!skipped || refresh_counts.read) && !batchFailed && observed_at && `${stamp(observed_at).trim()} 核对`, ...reads].filter(Boolean);
       return `<th scope="col">${esc(name)}${parts.length ? `<small>${parts.map(tableText).join('&nbsp;· ')}</small>` : ''}</th>`;
     };
     const reasons = { generated_from_system_inventory: '由系统信息生成，没有原件目录', task_profile_binding_unavailable: '没登记来源目录', backup_manifest_unavailable: '备份清单无法使用', source_config_unavailable: '来源配置无法使用', read_failed: '核对失败' };
@@ -237,6 +241,7 @@
     const copyCell = (s, key) => {
       const copy = s[key], retired = key === 'g' && copy?.retired === true;
       const cloud = key === 'photos', original = key === 'local', cold = key === 'h';
+      const earlier = cold && (hMedia(copy) || hSkipped(copy));
       // G、H 盘这一格自己的副本证据（copy_evidence，M382）：只看同一去处的，不拿 H 盘的证据说 G 盘有副本；
       // latest_usable.basis=backup_completed 是备份完成的时刻，不当内容日期；旧随站包没有这个字段时照原来的判法
       const ev = !cloud && !original ? copy?.copy_evidence : null, evReady = ev?.state === 'ready';
@@ -275,11 +280,11 @@
       const unconfirmed = photoCounts ? photoWait(copy, pending).join(' · ') : cloud && copy?.sent != null && copy.total > copy.sent && !copy.failed && current !== 'failed' && !waitNote
         && !D.partial(copy, 'sent') && !D.partial(copy, 'total') ? `尚未确认上传 ${copy.total - copy.sent} ${D.transferUnit(key)}` : '';
       // 当前副本没核对成时，上次核对的时刻仍照实显示。
-      const hLabel = confirmed ? '上次确认有副本' : copyNotChecked;
+      const hLabel = confirmed ? '上次确认有副本' : earlier ? '副本尚未核实' : copyNotChecked;
       const label = retired ? '已停用，保留旧副本' : anomaly || (original ? (originalConfirmed ? '已确认有原件' : '没核实原件')
         : cold ? hLabel : (historicalProblem && `上次记录：${historicalProblem}`) || waitNote || uploadNote
           || ({ complete: '齐了', gap: '有缺', stale: '副本旧了', waiting: '在等', unknown: copyNotChecked })[state]);
-      const showLastCheck = label === copyNotChecked || showConfirmation && (cloud || copy?.count == null || Date.parse(confirmedAt) !== Date.parse(copy.checked_at));
+      const showLastCheck = label === copyNotChecked || (earlier || showConfirmation) && (cloud || copy?.count == null || Date.parse(confirmedAt) !== Date.parse(copy.checked_at));
       const lastCheck = confirmedAt && showLastCheck && `上次核对 ${stamp(confirmedAt).trim()}`;
       const content = original ? '原件记录日期' : copy?.at_precision === 'h_recovery_set_published' ? '恢复集发布' : cloud ? '副本内容' : '副本内容日期';
       const detailNames = { eligible_at: '可传时间', sent: '已传数', total: '总数' };
@@ -290,14 +295,15 @@
         return [`${name}：${field(explanation, name)}`];
       });
       // 点开“副本说明”要多给一句原因：取第一句真有内容的（停用的副本 gap 写“没有记录”时用停用原因），只剩“没有记录”“不适用”这种空话的不做成可展开的字。
-      const causes = [[copy?.why, copy?.gap, D.backupFailureReason(copy?.failure_reason), retired && copy.reason].find(value => value && !emptyWord(value))].filter(Boolean).map(value => textField(value, '副本说明'))
+      const priorText = value => earlier && typeof value === 'string' ? value.replace(/这轮|本轮/g, '上次') : value;
+      const causes = [[copy?.why, copy?.gap, D.backupFailureReason(copy?.failure_reason), retired && copy.reason].find(value => value && !emptyWord(value))].filter(Boolean).map(value => textField(priorText(value), '副本说明'))
         .concat(details.filter(line => !emptyWord(line.replace(/<[^>]*>/g, '').replace(/^[^：]*：/, ''))));
       const countReason = copy?.missing?.count, countCode = countReason?.reason_code ?? countReason;
-      const lines = [cold && confirmed && anomaly && hLabel, uploadNote !== label && uploadNote, waitNote !== label && waitNote, unconfirmed, cloud && D.photoReadFailure(copy),
+      const lines = [earlier && anomaly && '上次冷备结果', cold && confirmed && anomaly && hLabel, uploadNote !== label && uploadNote, waitNote !== label && waitNote, unconfirmed, cloud && D.photoReadFailure(copy),
         cloud && copy?.sent == null && copy?.total != null && `共 ${D.transferCount(copy, 'total', key)}`,
         key === 'g' && s.id === 'timeaudit' && countCode === 'not_applicable' && Number.isInteger(copy.archive_count)
           ? `${D.count(copy, 'archive_count')} 份归档` : !cloud && copy?.count != null && `${D.count(copy, 'count')} 份`,
-        !cloud && copy?.count != null && copy.checked_at && (!lastCheck || Date.parse(confirmedAt) !== Date.parse(copy.checked_at)) && `清单核对 ${stamp(copy.checked_at).trim()}`,
+        !cloud && (copy?.count != null || earlier) && copy?.checked_at && (!lastCheck || Date.parse(confirmedAt) !== Date.parse(copy.checked_at)) && `${earlier ? '上次核对' : '清单核对'} ${stamp(copy.checked_at).trim()}`,
         !cloud && !original && copy?.count == null && receiptField('份数', copy?.missing?.count),
         copy?.failed > 0 && `失败 ${D.transferCount(copy, 'failed', key)}`,
         lastCheck,
@@ -317,9 +323,9 @@
       const compactUsage = (state, label) => {
         const failure = label === '备份失败' && U.fieldText(D.backupFailureReason(copy.failure_reason), viewer);
         const summary = failure || usageSentences[1];
-        const note = [...new Set([textField(usageNote, '副本说明'), ...causes])];
+        const note = [...new Set([textField(priorText(usageNote), '副本说明'), ...causes])];
         cells.set(`${s.id}:${key}`, { state, label });
-        return cell(state, label, [summary !== label && summary, label === copyNotChecked && lastCheck], `<details class="backup-note"><summary>副本说明</summary><div>${note.join('<br>')}</div></details>`);
+        return cell(state, label, [summary !== label && priorText(summary), ...(earlier ? lines : [label === copyNotChecked && lastCheck])], `<details class="backup-note"><summary>副本说明</summary><div>${note.join('<br>')}</div></details>`);
       };
       const legacyTier = o?.state === 'warn' && /^本轮大部分成功(?:[，。]|$)/.test(told) && TIER.mostly_successful;
       const tier = (key === 'g' || cold) && (told || anomaly === problem('failed')) && (TIER[o?.state] || legacyTier);
@@ -327,16 +333,17 @@
         const exactCounts = o?.exact === true && Number.isInteger(o.ok) && Number.isInteger(o.failed);
         const split = ['mostly', 'partial'].includes(tier[0]) && exactCounts;
         if (tier[0] !== 'complete') tierSeen = true;
-        if (usageSentences.length > 1) return compactUsage(tier[0], tier[1]);
-        const counts = split ? `这轮备上 ${o.ok} 份、没备上 ${o.failed} 份` : '';
+        const tierLabel = earlier && tier[0] === 'complete' ? hLabel : tier[1];
+        if (usageSentences.length > 1) return compactUsage(tier[0], tierLabel);
+        const counts = split ? `${earlier ? '上次' : '这轮'}备上 ${o.ok} 份、没备上 ${o.failed} 份` : '';
         // 没备全、失败的那一档，后台给的这一轮说明（如“这轮未备份……”）也写上
-        const said = !told && copy.status_text != null && sp(U.fieldText?.(copy.status_text, viewer) ?? copy.status_text).trim();
+        const said = !told && copy.status_text != null && priorText(sp(U.fieldText?.(copy.status_text, viewer) ?? copy.status_text).trim());
         const narrowFailure = cold && s.id === 'devconfig' && tier[0] === 'failed' && said;
         const failureNote = narrowFailure ? `<small class="backup-failure-long">${tableText(said)}</small>` : '';
         const link = narrowFailure ? `<a class="backup-narrow-detail" href="${esc(route('/live/backup/?id=devconfig#copies-section'))}">详情 ›</a>` : '';
         const note = causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '';
-        cells.set(`${s.id}:${key}`, { state: tier[0], label: tier[1] });
-        return cell(tier[0], tier[1], [told !== tier[1] && told, !narrowFailure && said, counts, ...lines], note + link, failureNote);
+        cells.set(`${s.id}:${key}`, { state: tier[0], label: tierLabel });
+        return cell(tier[0], tierLabel, [told !== tier[1] && priorText(told), !narrowFailure && said, counts, ...lines], note + link, failureNote);
       }
       const countMissing = copy?.count == null && countCode !== 'not_applicable';
       const gEvidenceOnly = key === 'g' && state === 'complete' && (refresh === 'failed' || countMissing);
@@ -350,7 +357,7 @@
       const evGap = ev?.state === 'gap' && !told && !gEvidenceOnly && state === 'complete';
       const shownState = told || evGap ? 'gap' : gEvidenceOnly ? 'unknown' : state;
       if (usageSentences.length > 1) return compactUsage(shownState, (told || evGap) && state === 'complete' ? '有缺' : gEvidenceOnly ? evidenceLabel : label);
-      const shownLabel = told || (gEvidenceOnly && evidenceLabel) || (evGap && '有缺') || label;
+      const shownLabel = priorText(told) || (gEvidenceOnly && evidenceLabel) || (evGap && '有缺') || label;
       cells.set(`${s.id}:${key}`, { state: shownState, label: shownLabel });
       return cell(shownState, shownLabel, lines, causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '');
     };
@@ -438,10 +445,15 @@
     const cards = [], gUnread = requiredUnread(), hRequired = sets.filter(s => s.h?.required === true), hCopies = sets.filter(s => hConfirmed(s.h));
     if (!offline() || totals.g || gUnread) cards.push(card(`G 盘${totals.g_partial ? '已核对的最新副本' : '最新副本'}`, big(totals.g ? stamp(totals.g) : '没有副本日期记录', totals.g != null), gUnread));
     const hRunAt = d.cold_run?.at || hCopies.find(s => Date.parse(s.h.copy_success_at) === Date.parse(supplied.h_latest_at))?.h.copy_success_at;
-    if (!offline() || hRunAt || totals.h || hRequired.length || hCopies.length) {
+    const media = hMedia(supplied), skipped = hSkipped(supplied);
+    if (!offline() || media || skipped || hRunAt || totals.h || hRequired.length || hCopies.length) {
       const groups = fullList || sets.length ? hGroup('应备', hRequired) + hGroup('上次确认有副本', hCopies) : '';
       const latestCopy = hCopies.map(s => Date.parse(s.h.content_at)).filter(Number.isFinite).sort((a, b) => b - a)[0];
-      const hText = hRunAt ? `上一轮 ${stamp(hRunAt).trim()} 收完` : latestCopy ? `已核对的副本内容日期 ${stamp(latestCopy).trim()}` : '';
+      const runTime = hRunAt && stamp(hRunAt).trim();
+      const previous = d.cold_run?.at && !skipped ? `${runTime} ${d.cold_run.title || '上次冷备'}`
+        : runTime && Date.parse(hRunAt) !== Date.parse(supplied.h_skipped_at) ? media || skipped ? `上次冷备 ${runTime}` : `上一轮 ${runTime} 收完`
+        : latestCopy ? `已核对的副本内容日期 ${stamp(latestCopy).trim()}` : '';
+      const hText = [media, skipped, previous].filter(Boolean).join(' · ');
       // 卡片标题写明这格只算哪一处、按什么计：H 盘按资料类，照片云按照片视频（M1636）
       cards.push(card('H 盘（按资料类计）', hText ? big(hText, true) : groups || offline() ? '' : `<small>${U.waitMissingHtml(nextAt, '', failedRead)}</small>`, groups));
     }

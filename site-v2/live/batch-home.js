@@ -384,10 +384,12 @@
     const places = { g: 'G 盘', h: 'H 盘', drive: '云端', photos: '云端' };
     const when = at => homeUnit(homeClock(at, options));
     const writes = ['g', 'h'].map(key => R.timed(latest[key]?.at) && `${homeUnit(places[key])} ${when(latest[key].at)}`).filter(Boolean);
-    if (writes.length) {
-      writes[0] = '最近一次备上：' + writes[0];
-      writes[writes.length - 1] = U.withChevron(writes.at(-1), true);
-    }
+    if (writes.length) writes[0] = '最近一次备上：' + writes[0];
+    const media = legacy.h_media === 'offline' ? '未接入' : legacy.h_media === 'locked' ? '已锁定' : '';
+    const skipped = R.timed(legacy.h_skipped_at);
+    if (media) writes.push(homeUnit('H 盘' + media));
+    if (skipped) writes.push(`H 盘冷备 ${when(legacy.h_skipped_at)} 跳过`);
+    if (writes.length) writes[writes.length - 1] = U.withChevron(writes.at(-1), true);
     const lines = gaps.slice(0, 7).map(row => {
       const tone = homeTone(row, options.now), cells = Object.entries(row.places || {}), bad = cells.filter(([, cell]) => cell.state === 'gap');
       const [key, missing] = bad[0] || [], good = cells.find(([, cell]) => cell.state === 'ready');
@@ -407,7 +409,8 @@
         if (good?.[1].last_success_at) extra = `${homeUnit(places[good[0]])} ${when(good[1].last_success_at)} 有一份`;
       }
       const shownCause = factHasCause || (tone === 'off' && (fact || cause === '临时快照没清掉')) ? '' : esc(cause);
-      const reason = [extra, homeProblemText(row, tone, 'backups', options, shownCause)];
+      const earlier = (media || skipped) && bad.length === 1 && key === 'h';
+      const reason = [extra, earlier ? 'H 盘上次记录' + (shownCause ? '：' + shownCause : '有缺') : homeProblemText(row, tone, 'backups', options, shownCause)];
       const next = homeFollowup(row, tone, 'backups', options, ui);
       return homeLine(row, ui, { tone, target: backupTarget(row), fact, reason, next, question: ui.ask(row), problem: true });
     });
