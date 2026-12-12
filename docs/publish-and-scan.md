@@ -99,7 +99,8 @@ npm run build
 
 每版先做完本节再正式发布。旧版取最近一次正式成功的完整本地成品，新版取本次实际要发的本地成品。选页发布按最终要上线的合成结果比。根据发布范围列出所有受影响的路由，包括新增、撤掉的页和用到本次改动的共用样式、脚本、组件或资源的页面。路由可直接用逗号传入，也可放到一行一路径的 UTF-8 文件，用 `--pages '@路径文件'` 指定。详情页可写带参数的样例地址。改动覆盖全站时用 `--pages all`。
 
-- **旧版。** 运行 `git rev-parse --path-format=absolute --git-common-dir`，读返回目录下的 `wly-oss/published.json`。其中 `dist_root` 是当时的完整构建目录，`site_dist.root` 是已发到 Pages 的本地成品目录，`commit` 是其提交。先把 `dist_root/release-identity.json` 的 `release_id` 和回执的 `manifest.release_id` 对上。同版就用 `dist_root`。如上次是选页发布，两者可能不同。把完整构建复制到本轮旧版目录，再用 `site_dist.root` 中的正式文件覆盖，包括 `release-manifest.json` 和 `release-identity.json`。以正式清单核路由和资源字节。缺失的旧资源从清单对应的 OSS 对象补齐并核 SHA-256。若取不到同版文件，记录缺的版本和路径，交前次发版方补齐。
+- **旧版。** 运行 `git rev-parse --path-format=absolute --git-common-dir`，读返回目录下的 `wly-oss/published.json`。`dist_root` 是当时的完整构建目录，`site_dist.root` 是已发到 Pages 的本地成品目录。先核 `dist_root/release-identity.json` 的 `release_id` 与回执的 `manifest.release_id`。同版可用完整构建。选页发布后两者可能不同，这时在本轮旧版目录用 `site_dist.root` 的正式文件覆盖构建副本，包括 `release-manifest.json` 和 `release-identity.json`，只按正式清单取页面和资源。
+  本地文件缺失时，按成功回执的 `site_dist.commit`（即 `commit`）从本机成品仓或远端 `site-dist` 分支历史取回该次提交的 Pages 文件。源码仓未必有这个提交，不能用 `main`、分支最新版本或不同版的完整构建替代。按正式清单从 OSS 补齐缺少的资源，核对版号、路径和 SHA-256。仍缺的记清版本、路径和缺什么，保留原证据，只暂停受影响的比对和发布。
 - **待发版。** [批次预演](update.md#十三本轮清单怎么跑)在本轮 `publish-NN/publish-receipt.json` 的 `site_dist.root` 给出待发的 Pages 文件。完整构建和预演的 `publication_release_id` 一致时直接用 `dist`。选页合成时把 `dist` 复制一份，用预演的 Pages 文件及其清单和身份文件覆盖，用这份合成目录对照。按清单核实际待发的页面，回放工具会同时从旧版和候选目录取两版清单里的 OSS 资源。保留原 `dist` 给批次发布器。
 - **固定回包。** 长期放在私有配套的 `files/.publish/private/qa-fixture/`（主检出的 `.publish/private/qa-fixture/` 链到这里；别的工作副本按 [更新网页第十五节「私有输入」](update.md#十五东西在哪现有工具) 那段算出 `$companionProject`，再拼这个相对路径），`--fixture` 传这个目录，试跑传本轮的副本。里面的 `public.json` 按请求网址保存访客回包，`clock.json` 固定回放的时间。两版拍完第一轮后，工具对缺的实况读口按网址各取一次，只接受公网访客接口正常返回的访客数据，不带本人版配对。补进 `public.json` 后，两版用同一份回包只重拍补到了数据的页面和宽高；回执分别记补取时间和仍缺的网址。补取晚于原回包，`clock.json` 保持原样。累计缺 20 个网址时建议发版人整份重拍，由发版人更新时钟。发版人将补齐或重拍的版本与更新后的清单哈希一起提交到私有配套。纯离线回放可加 `--no-fill`。
 
@@ -197,6 +198,10 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 正文和目录不缓存。送出前按首次读取的 ETag 条件请求同一个目录。收到同 ETag 的 304 时直接确认，目录变化时用这一笔返回的新目录核对。规则、选中的代号和准备时刻、该读口的正文文件都仍相同，且续发时刻有效，才返回已经读好的正文。不带代号的请求仍须选中首代，带代号的续页可从仍在目录内的上一代读取。撤回、无法确认或选中的正文变化时沿原路读电脑。这道确认也适用于 HEAD 和 304。访客接受 gzip 时，压缩已解开的正文，已压缩的直接送出；本地压缩失败则用可读的原文。
 
 正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 保留目录准备时刻 `at`，供页面判断读数是否旧；`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示。排查慢请求时，从回包的 Server-Timing 看目录、关机元数据、正文和最后目录确认分别花多久；`live_confirm` 包含需要时的目录重读，`live_edge` 是云端成品这段在边缘用的总时长。目录和关机元数据并行；目录确定对象后可趁元数据未回先取正文。送出前仍先核元数据、再确认目录。计时有重叠的步骤不能相加。
+
+回电脑时看同一份原始 `Server-Timing` 响应头，单位都是毫秒。`live_upstream` 从边缘发出请求算到正文读完或读取失败，没有正文时算到收到响应头。旧入口 `/computer-access/state` 流式转发，`live_upstream_headers` 只算到收到响应头或请求失败。电脑给出的独立数字计时项 `pcconfig_origin` 是其中处理这笔请求的时间。只有收到这个计时项才显示，两者不能相加，差值也不能直接当作纯网络耗时。没有回包时无法靠响应头定位。
+
+未指定成品代号时，即时硬件、电脑使用时间、近 5 分钟电脑响应、屏幕恢复经过、恢复包核验和单个项目的成品列表直接读电脑，省去普通目录查询。带 `project` 筛选的请求也直接读电脑，只有 `projects/changes` 的 `phone-collector` 和 `personal-finance` 两项仍查目录。调整 PCConfig 的 `live_visitor_content.py` 供数范围时，同步核对边缘函数的 `visitorRoute`。指定代号的续页仍查原目录，回电脑失败仍查关机依据。
 
 项目已发布的普通分段按 `section` 取同代首批。首页 AI 留言照旧直读，遵守原到期规则。
 
