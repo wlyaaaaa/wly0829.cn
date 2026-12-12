@@ -19,7 +19,7 @@
   let board = null, dataAt = null, batchAt = null, pick = p.get('group') || '', projectList = [], projectsRequested = false, projectKey = '', generation = 0;
   let projectListKind, timer, restore, loadId = 0;
   let runningReading = null, maintenanceRowsAt = null, statPick = maintenance ? '' : p.get('stat') || '';
-  let projectPages = 1, nextReadAt = null;
+  let projectPages = 1, requestNext = false, nextReadAt = null;
   const taskLiveWords = new WeakMap();
   const { keepRowWords: keepTaskWords, keepWords, reading, readingNote: retainedNote } = window.AutomationPresentation;
   const readings = new Map();
@@ -327,6 +327,22 @@
     if (!s.next.disabled) U.html(s.next, s.failed ? `${U.waitMissingHtml(s.retryAt, '', s.readFailed)} · 点这里重试 ›`
       : left > 0 ? `再看 ${Math.min(GROUP_STEP, left)} 条（还有 ${left} 条） ›` : '继续看 ›', false);
   }
+  // 续页碰到更新的名册，只催读原筛选的首包。由它的订阅按同一批次补齐，不直接拼上这几行。
+  function followBatch(r, at, kind, advance = false) {
+    if (r.meta?.viewer?.kind !== kind || !(Date.parse(r.meta?.at) > Date.parse(at))) return;
+    if (advance) requestNext = true;
+    return window.Live.get('tasks', { scope, project, q: query || null });
+  }
+  function resetGroups() {
+    for (const s of sections.values()) {
+      s.loadedRows = s.cursor = null; s.failed = s.box._loaded = s.remote = false; s.next.hidden = true;
+    }
+  }
+  // 翻页要等这个游标的实际答复。浏览器返回本页时，不能拿上次留下的续页先判是否同批。
+  function readPart(cursor, group) {
+    const returning = performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
+    return window.Live.get('tasks', { scope, project, q: query || null, cursor, group }, undefined, returning);
+  }
   async function loadGroup(id, append = false) {
     const s = sections.get(id), ticket = generation;
     if (!s.remote) return true;
@@ -336,14 +352,16 @@
     text.innerHTML = U.waitCell(U.waitWord, '正在读', true);
     let loaded = false, revoked = false;
     try {
-      const r = await window.Live.get('tasks', { scope, project, q: query || null, group: id, cursor: append ? s.cursor : null });
+      const r = await readPart(append ? s.cursor : null, id);
+      if (ticket !== generation) return false;
       s.retryAt = r.nextAt; s.readFailed = r.readFailed;
-      if (ticket === generation && r.meta?.publicationRevoked) {
+      if (r.meta?.publicationRevoked) {
         revoked = true;
         if (!append) { s.loadedRows = null; s.cursor = null; }
         return false;
       }
-      if (ticket !== generation || r.meta?.viewer?.kind !== viewer || r.meta?.at !== batchAt || !maintenance && !scheduledPacket(r.data)) return false;
+      if (r.meta?.viewer?.kind !== viewer || !maintenance && !scheduledPacket(r.data)) return false;
+      if (r.meta?.at !== batchAt) { await followBatch(r, batchAt, viewer); return false; }
       U.blockNote(s.el, { fallbackNote: readingNote(r) });
       if (!Array.isArray(r.data?.items)) return false;
       s.loadedRows = [...new Map([...(append ? s.loadedRows : []), ...(taskGroups({ task_purpose_catalog: page?.task_purpose_catalog }, r.data.items).get(id) || [])].map(t => [t.id, t])).values()];
@@ -467,13 +485,14 @@
     if (keep) for (const [id, s] of sections) if (s.remote && !s.failed && !s.next.disabled && (s.loadedRows == null || s.cursor != null)) loadGroup(id, s.loadedRows != null);
   }
   async function readAllTasks(first, fetchPage, limit = 10) {
-    let full = first;
-    for (let n = 1; full?.next != null && full.next !== '' && n < limit; n++) {
+    let full = first, depth = 1;
+    while (full?.next != null && full.next !== '' && depth < limit) {
       let r; try { r = await fetchPage(full.next); } catch { break; }
       if (!Array.isArray(r?.data?.items) || !maintenance && !scheduledPacket(r.data)) break;
       full = { ...full, items: [...new Map([...(full.items || []), ...r.data.items].map(t => [t.id, t])).values()], next: r.data.next };
+      depth++;
     }
-    return full;
+    return { all: full, depth };
   }
   function taskNext(t) {
     const value = Object.hasOwn(t, 'next_at') ? t.next_at : t.next;
@@ -684,7 +703,8 @@
   }
   function load() {
     const id = ++loadId;
-    projectPages = restore?.pages || 1;
+    projectPages = restore?.pages || 1; requestNext = false;
+    let refill = false;
     generation++; watch?.stop(); cursor = batchAt = null;
     if (nextPage.disabled) U.waitBusy(nextPage, false, U.esc(nextLabel));
     projectLinks(); U.html($('project-label'), '');
@@ -692,11 +712,11 @@
     $('changes').replaceChildren(); U.blockNote($('groups'), {});
     const start = { phase: 'idle', startedAt: Date.now() };
     for (const part of [heroRead, groupsRead, changesRead]) part.set(start);
-    for (const s of sections.values()) { s.loadedRows = null; s.cursor = null; s.failed = false; s.box._loaded = false; s.next.hidden = true; }
+    resetGroups();
     page = null; rows = []; dataAt = null; runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; waiting(U.waitWord); taskHead(null, false, true);
     $('project-pick').value = project || '';
     if (project && !$('project-pick').value) pickProjects();
-    watch = window.Live.watch('tasks', { scope, project, q: query || null }, {
+    const callbacks = {
       phase(s) {
         if (id !== loadId || page || s.meta?.publicationRevoked) return;
         const loading = loadingBelowBanner(s), state = loading ? { phase: 'wait' } : s;
@@ -713,8 +733,11 @@
         if (kind === viewer && page && !maintenance && !scheduledPacket(d) && !meta.publicationRevoked) return;
         const ticket = ++generation;
         if (meta.publicationRevoked) { rows = []; runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; $('sources').replaceChildren(); }
-        if (kind !== viewer) for (const s of sections.values()) { s.loadedRows = null; s.cursor = null; s.failed = false; s.box._loaded = false; s.next.hidden = true; }
+        const expanded = page && kind === viewer && meta.at !== batchAt && [...sections.values()].some(s =>
+          (s.loadedRows || s.remote) && (s.keep || s.more.getAttribute('aria-expanded') === 'true'));
         const paint = packet => {
+          if (kind !== viewer || meta.publicationRevoked) requestNext = false;
+          if (kind !== viewer || meta.at !== batchAt || meta.publicationRevoked) resetGroups();
           if (viewer !== kind) { rows = []; runningReading = maintenanceRowsAt = null; readings.clear(); }
           viewer = kind; nextReadAt = meta.nextAt; batchAt = meta.at; now = meta.now || meta.at;
           dataAt = maintenance ? packet?.at : Object.hasOwn(packet || {}, 'roster_at') ? packet.roster_at : packet?.at ?? meta.at;
@@ -726,24 +749,39 @@
         };
         // 首批已到就先画，重读则留着原来的完整列表，等同一批分页到齐后再换。
         if (!page || page.q === 'warming' || kind !== viewer || !d) paint(d);
-        let revoked = false;
+        // 按项目仍从一页起步。分组另读过的行可能在末页，换批才沿原游标补齐它们。
+        const depthNeeded = project && !expanded ? projectPages + Number(requestNext) : 10;
+        let revoked = false, requestedFirst = false;
+        refill = false;
         readAllTasks(d, async cursor => {
           if (ticket !== generation) return null;
-          const result = await window.Live.get('tasks', { scope, project, q: query || null, cursor });
+          const result = await readPart(cursor);
           if (ticket !== generation) return null;
           if (result.meta?.publicationRevoked) { revoked = true; return null; }
           if (result.meta?.viewer?.kind !== kind) return null;
           if (result.meta?.at === meta.at) return result;
-          if (Date.parse(result.meta?.at) > Date.parse(meta.at)) void window.Live.get('tasks', { scope, project, q: query || null });
+          requestedFirst = !!followBatch(result, meta.at, kind);
           return null;
-        }, project ? projectPages : 10).then(all => {
-          if (ticket !== generation) return;
+        }, depthNeeded).then(({ all, depth }) => {
+          // 已催读过首包而它仍是原批次时，等正常刷新，避免两边互相催读。
+          if (ticket !== generation || requestedFirst) return;
           if (revoked) for (const s of sections.values()) clearGroupRows(s);
-          if (revoked || all !== page && (!all?.next || !page || page.next && (all.items?.length || 0) >= rows.length)) paint(all);
+          // 续页缺了一批，下一次首包即使是 304，也要接着补。
+          refill = !revoked && !!all?.next && depth < depthNeeded;
+          if (refill && (expanded || project || !page?.next)) return;
+          if (revoked || all !== page && (!all?.next || !page || page.next && (all.items?.length || 0) >= rows.length)) {
+            projectPages = depth; requestNext = false; paint(all);
+          }
           if (revoked) showRevokedPage();
         });
-      }, link(s) { if (id === loadId) link(s); },
-    });
+      },
+      link(s) {
+        if (id !== loadId) return;
+        if (refill && s.refreshParts && s.data) callbacks.data(s.data, s.meta);
+        link(s);
+      },
+    };
+    watch = window.Live.watch('tasks', { scope, project, q: query || null }, callbacks);
   }
   function searchUrl() {
     const u = new URL(location.href), value = $('q').value.trim();
@@ -760,13 +798,14 @@
     const button = event.currentTarget, ticket = generation, id = loadId, label = button.textContent;
     U.waitBusy(button, true);
     try {
-      const r = await window.Live.get('tasks', { scope, project, q: query || null, cursor });
+      const r = await readPart(cursor);
       if (ticket !== generation) return;
-      if (r.data && r.meta?.at === batchAt && r.meta?.viewer?.kind === viewer) {
-        projectPages++; rememberView();
+      if (Array.isArray(r.data?.items) && (maintenance || scheduledPacket(r.data)) && r.meta?.at === batchAt && r.meta?.viewer?.kind === viewer) {
+        projectPages++; requestNext = false; rememberView();
         U.anchor(() => render(r.data, true));
       }
       else if (r.meta?.publicationRevoked) showRevokedPage(r.nextAt);
+      else if (r.data && Date.parse(r.meta?.at) > Date.parse(batchAt)) await followBatch(r, batchAt, viewer, true);
       else U.html($('coverage'), r.warming ? U.waitLine() : r.offline ? U.fieldHtml(r.text, { name: '读取情况', place: 'body', kind: viewer }) : U.waitMissingHtml(r.nextAt, '', r.readFailed));
     } finally {
       if (id === loadId) {
