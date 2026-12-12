@@ -456,6 +456,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔随身桌面〕项目页",
           "href": "/sunshine-remote-streaming/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=sunshine-remote-streaming"
         }
       ],
       "imageText": "窗口归位\n主屏一回来，暂住在虚拟显示器（一块假屏幕）上的窗口自己回到主屏，原来在哪就回哪，最小化的、藏起来的也不落下。"

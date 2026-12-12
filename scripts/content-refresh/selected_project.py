@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -11,6 +12,7 @@ from editorial_ledger import atomic_write_bytes, read_json
 TRIAL = Path("site-v2/trial/first-projects")
 WEB = TRIAL / "网站示意"
 MARKER = "window.PAGE_DATA = "
+CONFIG = "window.PROJECT_CONFIG = "
 DECODER = json.JSONDecoder()
 
 
@@ -113,6 +115,9 @@ def prepare_page(root, folder, page_id, row, tools, raw, web, settings):
     layers, buttons, sections = converter.parse_draft(selected_draft(row, checker), details_only)
     existing, start, end = page_span(raw, settings["slug"])
     current = {card["id"]: card for card in existing}
+    # 网页按 content.js 里 PROJECT_CONFIG 的按钮图表配图（构建时再抄给 project.json），按字精确对上才有图。
+    config = raw.find(CONFIG)
+    art = DECODER.raw_decode(raw, config + len(CONFIG))[0].get("buttonArt", {}) if config >= 0 else {}
     graph = read_json(root / WEB / "公用/页名到地址.json")
     graph.update({href: href for href in graph.values() if href})
     routed_paths = {urlsplit(href).path for href in graph.values() if href}
@@ -156,9 +161,29 @@ def prepare_page(root, folder, page_id, row, tools, raw, web, settings):
                 path = urlsplit(href).path
                 if path in routed_paths:
                     graph[href] = href
-            card["buttons"] = converter.read_actions(action, graph, key)
+            fresh = converter.read_actions(action, graph, key)
+            # 分块页第一格的“看实况”牌匾（本人 12-04，M1684）直接写在网页数据里，稿里写不出带锚点的实况去处；
+            # 按稿重写按钮时，稿里没有同一去处的就照原位留着，不然一转页就丢（12-12 丢过 26 个）。
+            old = current.get(ident, {}).get("buttons", [])
+            for i, button in enumerate(old):
+                if button.get("label", "").startswith(("看实况", "看本项目实况")) and all(
+                        b.get("label") != button.get("label") and b.get("href") != button.get("href") for b in fresh):
+                    after = old[i - 1].get("label") if i else None
+                    fresh.insert(next((j + 1 for j, b in enumerate(fresh) if after and b.get("label") == after),
+                                      min(i, len(fresh))), button)
+            missing = [b.get("label", "") for b in fresh if b.get("label") not in art]
+            if art and missing:
+                print(f"{key} 的按钮没有按钮图，会显示成普通文字：{'、'.join(missing)}。"
+                      "新按钮先配图登记 buttonArt，旧按钮核对字有没有写走样", file=sys.stderr)
+            card["buttons"] = fresh
         cards.append(card)
+    dropped = [card for card in existing if card["id"] not in {item["id"] for item in cards}]
+    if dropped:
+        # 稿里少了网页上现有的块，照稿转会把它们删掉（12-12 误删过「我拍的风景」）。删东西要本人点头，这里停下交人定。
+        names = "、".join(f"{card['id']}「{card.get('title', '')}」" for card in dropped)
+        raise ValueError(f"稿里没有这几块，转页会把它们从网页上删掉：{names}。要留就补进稿；要删先问本人，同意后先从 content.js 删掉再转")
     if reviewed_images.keys() - assets.keys():
         raise ValueError("有选定图不属于该页")
-    replacement = json.dumps(cards, ensure_ascii=False, indent=2).replace("\n", "\n  ")
+    newline = "\r\n" if "\r\n" in raw else "\n"  # 换行照原文件，不把 CRLF 的文件改成混用
+    replacement = json.dumps(cards, ensure_ascii=False, indent=2).replace("\n", newline + "  ")
     return raw[:start] + replacement + raw[end:], assets

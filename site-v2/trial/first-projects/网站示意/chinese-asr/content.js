@@ -646,6 +646,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔中文速记员〕项目页",
           "href": "/chinese-asr/project.html"
+        },
+        {
+          "label": "看实况 · 转完整了吗",
+          "href": "/live/project/?id=chineseasr#receipts"
         }
       ],
       "imageText": "回听核对\n录音转成的稿子，哪几处不能直接信、凭什么，一处处指出来，切成前后带点余音的小段，等人回听。"

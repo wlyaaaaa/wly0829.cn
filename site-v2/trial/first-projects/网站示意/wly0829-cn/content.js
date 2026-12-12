@@ -822,7 +822,7 @@ window.PAGE_DATA = {
       ],
       "buttons": [
         {
-          "label": "看“等你的事”",
+          "label": "看等你的事",
           "href": "/live/#needs"
         }
       ],

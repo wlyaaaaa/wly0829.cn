@@ -683,6 +683,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔密码中心〕项目页",
           "href": "/password-center/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=passwordcenter"
         }
       ],
       "imageText": "四把钥匙\n四把钥匙任选一把，就能证明是我、打开整套密码；丢了哪一把都不会被锁在门外。"
@@ -839,6 +843,10 @@ window.PAGE_DATA = {
         {
           "label": "去〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看实况 · 无限制授权",
+          "href": "/computer-access/#cell-ur"
         }
       ],
       "imageText": "限时通行证\n我给 AI 的授权：给多久、给哪个对话先说清，验过身份才生效；到点自己作废，人在外面用手机也能收回。"
@@ -1416,6 +1424,10 @@ window.PAGE_DATA = {
         {
           "label": "去〔备份与恢复〕",
           "href": "/pcconfig/backup.html"
+        },
+        {
+          "label": "看实况 · 副本各在哪里",
+          "href": "/live/backup/?id=password_center_recovery_sets#copies-section"
         }
       ],
       "imageText": "密码存根\n电脑坏了、换了电脑，凭自己的备份，密码和上了锁的文件照样打得开。"

@@ -954,6 +954,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看实况 · 规则版本",
+          "href": "/live/project/?id=agents#rule-history"
         }
       ],
       "imageText": "一本规矩\n我各家 AI 共用的一本规矩：只在一处改，Claude、Codex、Antigravity 三家和派出去干活的 AI 读到的都是同一版，改坏了能整套退回上一版。"
