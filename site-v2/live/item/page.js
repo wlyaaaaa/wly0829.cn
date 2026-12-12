@@ -454,13 +454,15 @@
   const emptyDetail = (d, status) => !issue && status === 200 && d && Object.keys(d).length === 0;
   let detailWatch, detailRetrying = false, detailExhausted = false, legacy = issue && p.has('fixture');
   const watch = ledger => window.Live.watch(ledger ? ledgerResource : detailResource, ledger ? ledgerQuery : null, {
-    retrying: issue ? undefined : (waiting, exhausted) => {
+    retrying: issue ? undefined : (waiting, exhausted, nextAt) => {
       detailRetrying = waiting; detailExhausted = exhausted;
       if (!waiting) return;
+      retryNote.nextAt = nextAt;
+      retryNote.readFailed = !!nextAt;
       if (record) U.blockNote(heroBody, retryNote);
       else {
-        heroRead.set({ phase: 'retry', say: retryNote.fallbackNote });
-        detailsRead.set({ phase: 'retry', say: retryNote.fallbackNote });
+        const state = { phase: 'retry', say: retryNote.fallbackNote, nextAt };
+        heroRead.set(state); detailsRead.set(state);
       }
     },
     phase(s) {
