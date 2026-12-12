@@ -279,13 +279,16 @@
   const timePair = liveRoute === '/live/project' ? pageQuery.get('id') === 'timeaudit'
     : liveRoute === '/live/records' && (pageQuery.get('project') || pageQuery.get('id')) === 'timeaudit' &&
       pageQuery.get('section') === 'days' && !pageQuery.has('cursor');
-  const tableGroup = ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
-  const singleGroup = liveRoute === '/live/agents' ? 'agents' : tableGroup;
-  const detailGroup = singleGroup || (liveRoute === '/live/security' ? 'security'
+  const projectId = liveRoute === '/live/project' && pageQuery.get('id'), activeProjects = 'projects?state=active';
+  const projectKey = projectId && !timePair && projectId !== 'pcconfig' && 'projects/' + encodeURIComponent(projectId);
+  const pairedGroup = projectKey || timePair && liveRoute === '/live/records';
+  const tableGroup = projectKey ? 'projects' : ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
+  const standaloneGroup = liveRoute === '/live/agents' ? 'agents' : tableGroup;
+  const detailGroup = standaloneGroup || (liveRoute === '/live/security' ? 'security'
     : timePair || liveRoute === '/live/project' && pageQuery.get('id') === 'pcconfig' ? 'blackbox' : null);
   const directGroup = screenGroup ? 'screen' : detailGroup || /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
   const groupKeys = new Set(screenGroup ? ['screen']
-    : singleGroup ? [singleGroup]
+    : projectKey ? [projectKey, activeProjects] : standaloneGroup ? [standaloneGroup]
     : detailGroup === 'security' ? ['computer/security']
     : detailGroup === 'blackbox' ? ['projects/pcconfig', timeProject, week]
     : directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
@@ -447,7 +450,7 @@
     } catch (error) {
       // The same 404 is returned while a new public copy is being prepared.
       // Count from request start and leave one tick for the next scheduled refresh.
-      if (!screenHistory && !timePair && !singleGroup && !groupSeen && (error.status === 404 || error.message === 'group-closed'))
+      if (!screenHistory && !timePair && !standaloneGroup && !groupSeen && (error.status === 404 || error.message === 'group-closed'))
         groupRetryAt = started + (DEFAULT_POLL_SECONDS - TICK_SECONDS) * 1000;
       throw error;
     }
@@ -468,6 +471,12 @@
   }
   const projectMetric = (d, id) => d.sections?.flatMap(s => s.metrics || []).find(m => m.id === id);
   function completeDetail(routes) {
+    if (projectKey) {
+      const roster = routes[activeProjects].data;
+      if (!Array.isArray(roster.items) || roster.items.length !== roster.total || roster.next) return false;
+      const listed = roster.items.some(row => row.id === projectId && row.href);
+      return listed ? routes[projectKey]?.data.id === projectId : !Object.hasOwn(routes, projectKey);
+    }
     if (tableGroup) {
       const data = routes[tableGroup].data;
       return Object.keys(routes).length === 1 && Array.isArray(data.categories);
@@ -496,7 +505,7 @@
     const routes = value?.routes;
     if (value?.v !== 1 || value.state !== 'ready' || value.group !== directGroup ||
         value.generation !== id || value.rules !== rules || !stampOf(value.prepared_at) ||
-        ![...groupKeys].every(key => Object.hasOwn(routes || {}, key) &&
+        ![...groupKeys].every(key => !Object.hasOwn(routes || {}, key) ? key === projectKey :
           publicReading(routes[key]) && routes[key].link?.state === 'online' && (!detailGroup || routes[key].viewer.device === 'none')) ||
         detailGroup && !completeDetail(routes)) throw Error('group-body');
     const last = await groupState(signal, screenHistory);
@@ -561,7 +570,7 @@
     const signal = AbortSignal.timeout(directBudget);
     if (!groupKeys.has(e.path)) return readGroupShared(e, signal, allowed);
     // 明细页的两处订阅也共用一次重读，包括只催读其中一项的场合。
-    if (timePair && liveRoute === '/live/records' && !groupPending) queueMicrotask(() => {
+    if (pairedGroup && !groupPending) queueMicrotask(() => {
       const other = currentEntries().find(row => row !== e && row.listeners.size && groupKeys.has(row.path));
       if (other && !other.pending && allowed()) read(other);
     });
@@ -570,7 +579,7 @@
         groupReady = false;
         if (!allowed() || error.hostOff) throw error;
         const missing = error.status === 404 && error.message === 'group-state';
-        if (singleGroup && (missing || error.message === 'group-closed'))
+        if (standaloneGroup && (missing || error.message === 'group-closed'))
           return { failed: { response: new Response(null, { status: 503 }), body: { error: 'live_publication_revoked' } } };
         if (detailGroup && missing) clearChangedGroup();
         if (timePair) return originalWeek(fetchPacket, timeout);
@@ -582,12 +591,16 @@
       if (failed.response.status === 202) return { response: failed.response, body: { ...failed.body, data: null } };
       return failed;
     }
+    // 完整名册和正文前后都确认过，确实没有这个项目时才交原入口判断。
+    if (e.path === projectKey && routes && !Object.hasOwn(routes, projectKey)) {
+      if (e.detailRules) clearChangedGroup(); return fetchPacket(base + e.path, AbortSignal.timeout(timeout), null);
+    }
     if (timePair && liveRoute === '/live/project') {
       const project = original?.[timeProject].body || routes?.[timeProject];
       if (project) project.data.visitorDays = (original?.[week].body || routes[week]).data;
     }
     // 同一页不能让摘要先换了，明细却因为是旧数被单独挡下。
-    const pairOlder = timePair && liveRoute === '/live/records' && currentEntries().some(held => {
+    const pairOlder = pairedGroup && currentEntries().some(held => {
       if (!held.listeners.size || !held.data || !groupKeys.has(held.path)) return false;
       const packet = original?.[held.path], next = packet?.body || routes?.[held.path];
       const instance = version?.id || packet && (packet.response.headers.get(GENERATION) || liveInstance(packet.response));
@@ -1686,7 +1699,7 @@
             const packet = await readGroup(e, allowed, fetchPacket, timeout).catch(error => allowed() ? error.hostOff : null);
             if (packet) { ({ response, body, detailRules, pairOlder } = packet); return; }
             if (timePair) throw Error('week-read');
-            if (singleGroup) throw Error(singleGroup + '-read');
+            if (standaloneGroup) throw Error(standaloneGroup + '-read');
             if (obsolete() || e.stopped) throw Error('obsolete');
           }
           const signal = AbortSignal.timeout(timeout);
@@ -1971,8 +1984,8 @@
       return next;
     });
     const replace = online ? 'online' : fresh;
-    // 类别页的暂停来自独立轮次读口，恢复时仍向它确认，不向电脑另取整表。
-    const probe = publicPaused && (tableGroup === 'automation' && !device() && !groupKeys.has(pausedEntry.path)
+    // 独立读口报暂停，恢复时仍向它确认，不向电脑另取已分组的正文。
+    const probe = publicPaused && ((tableGroup === 'automation' || projectKey) && !device() && !groupKeys.has(pausedEntry.path)
       ? entry(pausedEntry.resource, pausedEntry.query) : active[0] || !path && entry(pausedEntry.resource, pausedEntry.query));
     const states = probe ? [await read(probe, false, undefined, replace)] : [];
     if (publicPaused) return { ok: false, at: null };
@@ -2255,6 +2268,7 @@
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
   window.Live = { reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
+    readProjectRosterTogether: () => projectKey && directOverride !== false && directVisitor({ token: device() }),
     screenHistory,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {
