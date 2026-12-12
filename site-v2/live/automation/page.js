@@ -34,7 +34,7 @@ window.LegacyAutomation = function (bar) {
   const field = (value, name, place) => U.fieldHtml(value, { name, place, kind: viewer });
   const hidden = t => viewer !== 'owner' && (t.hidden || t.visibility === 'owner' || t.public === 'owner');
   const count = n => Number.isInteger(n) && n >= 0;
-  const clock = () => !connection?.offline && connection?.now || new Date().toISOString();
+  const clock = () => window.Live.clock();
   const asOf = () => P.staleAt(connection) || clock();
   const bjDay = at => Math.floor((Date.parse(at) + 8 * 3600000) / 86400000);
   const raw = value => typeof value === 'string' ? value : U.fieldText(value, viewer);
@@ -45,7 +45,7 @@ window.LegacyAutomation = function (bar) {
     return esc([day, U.time(at)].filter(Boolean).join(' '));
   };
   function today(t) {
-    if (bjDay(t.runs_at) !== bjDay(asOf()) || !count(t.today_runs) || !['ok', 'partial'].includes(t.today_runs_q)) return null;
+    if (bjDay(t.runs_at) !== bjDay(clock()) || !count(t.today_runs) || !['ok', 'partial'].includes(t.today_runs_q)) return null;
     return t.today_runs || t.today_runs_q === 'ok' ? t.today_runs : null;
   }
   const resultText = { ok: '跑完', failed: '没跑成', running: '正在跑', done: '已完成', stopped: '已停止' };
@@ -209,5 +209,6 @@ window.LegacyAutomation = function (bar) {
     },
     link(state) { connection = state; bar?.set(state); L.offline(state.offline); render(); },
   });
+  P.onDayChange(() => packet && render());
   return () => { subscription.stop(); $('groups').replaceChildren(); };
 };

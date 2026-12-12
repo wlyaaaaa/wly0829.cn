@@ -9,7 +9,13 @@
   const route = path => path + (params.has('fixture') ? `${path.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
   const hero = $('hero'), part = name => hero.querySelector(`[data-part="${name}"]`), rec = $('rec');
   const heroBody = hero.querySelector('.card__body');
-  const loading = $('chat-loading'), loadingRead = U.reading(loading, { name: 'AI 对话' });
+  const loading = $('chat-loading');
+  const source = document.referrer || window.navigation?.activation?.from?.url;
+  const from = source ? new URL(source) : null;
+  // 旧任务链接要先辨明是不是那一轮。只给共用的等数提示，不先画对话卡和返回链接。
+  const automationEntry = from?.origin === location.origin && /^\/live\/(?:issue|ledger|automation|tasks?)(?:\/|$)/.test(from.pathname);
+  if (!automationEntry) document.title = 'AI 对话 · 实况';
+  const loadingRead = U.reading(automationEntry ? loading : heroBody, { name: automationEntry ? '详情' : 'AI 对话' });
   const runOf = chat => {
     const [type, run] = Array.isArray(chat?.automation_run) ? chat.automation_run : [];
     return typeof type === 'string' && type && typeof run === 'string' && run ? [type, run] : null;
@@ -32,9 +38,6 @@
   for (const el of document.querySelectorAll('.route-say__icon')) el.innerHTML = R.ico('bolt');
   const back = document.querySelector('[data-back]');
   back.href = route('/live/chats/');
-  let from = null;
-  try { from = document.referrer ? new URL(document.referrer) : null; } catch { from = null; }
-  const automationEntry = from?.origin === location.origin && /^\/live\/(?:issue|ledger|automation|tasks?)(?:\/|$)/.test(from.pathname);
   // 从自动任务的一轮详情点“看完整对话”进来的，回到那一轮（后台的对话不进 AI 对话列表）
   if (from?.origin === location.origin && ['/live/', '/live/chats/', '/live/project/', '/live/automation/run/'].includes(from.pathname)) {
     back.href = from.pathname + from.search; back.textContent = from.pathname === '/live/' ? '实况' : from.pathname === '/live/project/' ? '项目' : from.pathname === '/live/automation/run/' ? '这一轮' : 'AI 对话';
@@ -390,19 +393,16 @@
   }
   function lightUp() { if (lit) return; lit = true; L.lightUp([hero, $('plan-box'), $('now-box'), $('think-box'), $('helpers-box'), $('log-box'), $('notices')]); }
   function showLoading(state) {
-    if (automationEntry && document.documentElement.classList.contains('chat-resolving')) return;
     const phase = !state.warming && !state.data && (state.meta?.status >= 500 || state.phase === 'none' && (state.readFailed || state.conn?.stage === 'retrying'))
       ? 'retry' : ['idle', 'wait', 'slow'].includes(state.phase) ? state.phase : 'slow';
     loadingRead.set({ ...state, phase });
-    hero.hidden = true;
-    loading.hidden = phase === 'idle';
+    back.hidden = hero.hidden = automationEntry;
+    loading.hidden = !automationEntry;
   }
   function showHero() {
     loadingRead.done(false);
     loading.hidden = true;
-    hero.hidden = false;
-    document.documentElement.classList.remove('chat-resolving');
-    window.LiveChatArrival?.show(hero);
+    back.hidden = hero.hidden = false;
   }
   function clearRendered() {
     turnPager.update(null);
@@ -507,6 +507,7 @@
   }
   if (!id) missing('没有说是哪个对话');
   else {
+    showLoading({ phase: 'idle' });
     window.Live.watch(`chats/${encodeURIComponent(id)}`, null, {
       phase(state) {
         if (!leaving && !chat && !state.offline && ['idle', 'wait', 'slow'].includes(state.phase)) showLoading(state);
@@ -514,7 +515,7 @@
       data(data, meta) {
         // 已知轮次的旧链接直接替换地址。访客点“看对话页头”仍打开公开页头。
         const run = runOf(data);
-        if (run && !contentLocked(data, meta.viewer?.kind)) { leaving = true; window.LiveChatArrival.replace(runPage(run)); return; }
+        if (run && !contentLocked(data, meta.viewer?.kind)) { leaving = true; location.replace(runPage(run)); return; }
         if (data?.q === 'warming') return;
         if (!data && chat) clearRendered();
         data = mergeDetail(data, meta);
@@ -541,13 +542,13 @@
         const offlineChanged = lastOffline !== !!state.offline; lastOffline = !!state.offline;
         if (chat) {
           if (!changed && state.offline && !offlineChanged) return;
+          showHero();
           if (!retry || changed || offlineChanged) {
             rec.hidden = false;
             render(state.viewer?.kind, state.now);
           }
           const oldAt = !state.offline && (retry || state.fallbackNote) && stamp(state.shownAt || at);
           U.blockNote(heroBody, { fallbackNote: oldAt ? `${oldAt} 的数` : '' });
-          showHero();
           first = changed = false;
           requestAnimationFrame(lightUp);
           return;
