@@ -507,7 +507,11 @@
     return d.result_kind === 'display_recovery' && runTime(r) === runTime(asRun(d.last || {})) ? 'computer/displays/recovery' : '';
   }
   function extra(d, r, output = false, open = false) {
-    const path = runPath(d, r), info = [times(r), marked(field(r.reason, '运行说明'), r, 'reason', '运行说明'), !output && marked(field(r.output, '运行成果'), r, 'output', '运行成果')].filter(Boolean);
+    const path = runPath(d, r);
+    const reason = marked(field(r.reason, '运行说明'), r, 'reason', '运行说明');
+    const outcome = !output && marked(field(r.output, '运行成果'), r, 'output', '运行成果');
+    const repeated = outcome && outcome === reason && text(r.output) === text(r.reason);
+    const info = [times(r), reason, !repeated && outcome].filter(Boolean);
     if (!open && !path && r.end == null && r.exit_code == null && !r.reason && !(!output && r.output)) return '';
     return `<details class="task-run-extra" data-fold-anchor${open ? ' open' : ''}${path ? ` data-results="${esc(path)}"` : ''}><summary>这次的记录</summary>${info.map(v => `<p>${v}</p>`).join('')}${path ? '<div data-result-content>' + U.waitLine() + '</div>' : ''}</details>`;
   }
