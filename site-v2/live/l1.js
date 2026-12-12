@@ -1068,11 +1068,27 @@
     });
     return rows.length ? `<details class="row__sub" style="overflow-wrap:anywhere"><summary>帮手详情</summary><ul class="helpers" style="white-space:normal">${rows.join('')}</ul></details>` : '';
   }
+  function chatWhen(value, precision) {
+    const seconds = Math.floor((Date.parse(lastState?.now || at) - Date.parse(value)) / 1000);
+    if (lastState?.offline || !(seconds >= 0 && seconds < 86400) || ['minute', 'date'].includes(precision)) return recordStamp(value, precision);
+    if (seconds < 60) return seconds ? seconds + ' 秒前' : '刚刚';
+    return seconds < 3600 ? Math.floor(seconds / 60) + ' 分钟前' : Math.floor(seconds / 3600) + ' 小时前';
+  }
+  function chatEvent(c) {
+    const archived = c.status_kind ? c.status_kind === 'archived' : c.archived === true;
+    const archiveTime = archived && c.sort_at_source === 'archived_at' && timed(c.sort_at);
+    const useSort = archiveTime || ['last_activity', 'ended_at'].includes(c.sort_at_source) && timed(c.sort_at);
+    return { archived, archiveTime, value: useSort ? c.sort_at : c.at, precision: useSort ? undefined : c.at_precision };
+  }
   function chatRow(c, { heading, finished, hint } = {}) {
-    const ago = finished || elapsed(c.at), quota = !U.chatFields.statusKind(c) && U.chatFields.quota(c, viewer);
-    const word = quota ? U.fieldText(U.chatProgressText(c.text, c, viewer), viewer) : U.chatFields.rowState(c, viewer);
+    const { archived, archiveTime, value, precision } = chatEvent(c);
+    const when = finished || chatWhen(value, precision);
+    const action = archiveTime ? '归档' : !archived && U.chatFields.isRunning(c) ? '有活动' : '有记录';
+    const ago = when && when + action;
+    const quota = !U.chatFields.statusKind(c) && U.chatFields.quota(c, viewer);
+    const word = archived && !archiveTime ? '已归档' : quota ? U.fieldText(U.chatProgressText(c.text, c, viewer), viewer) : U.chatFields.rowState(c, viewer);
     const plainParts = parts => metaJoin(parts.filter(Boolean).map(text => esc(sp(text))));
-    const state = lastState?.offline ? plainParts([`离线前${word}`, ago]) : c.content_locked || ['stopped', 'done', 'running'].includes(c.state) ? plainParts([word, ago]) : esc(word);
+    const state = lastState?.offline ? plainParts([`离线前${word}`, ago]) : archived || c.content_locked || ['stopped', 'done', 'running'].includes(c.state) ? plainParts([word, ago]) : esc(word);
     const helperRows = U.chatFields.helperList ? U.chatFields.helperList(c) : Array.isArray(c.helpers) ? c.helpers : c.helpers?.active || [];
     const helpers = U.chatFields.workingHelpers(c);
     const detail = helperRows.some(h => h.owner_detail != null) ? chatHelperDetails(helperRows, viewer) : '';
@@ -1098,8 +1114,9 @@
     const stepTag = step && !U.visitorWholeHidden(c) ? U.visitorLabel(c, 'plan', '当前一步', viewer) : '';
     const preview = step ? `<div class="row__sub chat-preview"><p class="chat-preview__text">${step}${stepTag}</p></div>` : '';
     const helperText = helpers && (c.state === 'done' ? `后台帮手另在处理（${helpers} 个）` : `帮手 ${helpers} 个在干`);
-    const started = locked && recordStamp(c.born);
-    const lockedMeta = locked ? [c.stage, c.project_name, started && ('开始于 ' + started),
+    const [startAt, scope] = locked ? chatStart(c) : [];
+    const started = recordStamp(startAt);
+    const lockedMeta = locked ? [c.stage, c.project_name, started && (scope.replace(/开始$/, '开始于') + ' ' + started),
       c.compaction?.count > 0 && ('压缩 ' + c.compaction.count + ' 次'),
       ...new Set(helperRows.map(h => {
         const model = h.model || h.model_text, effort = typeof h.effort === 'string' && h.effort.trim();
@@ -1122,9 +1139,8 @@
   }
   function chatPreviewRows(chats) {
     const completion = c => {
-      const kind = U.chatFields.statusKind(c);
-      return kind ? kind === 'archived' && c.sort_at_source === 'archived_at' ? chatSecondStamp(c.sort_at) : ''
-        : c.state === 'done' ? chatSecondStamp(c.at, c.at_precision) : '';
+      const { archived, value, precision } = chatEvent(c);
+      return archived || c.status_kind === 'side_done' || !c.status_kind && c.state === 'done' ? chatSecondStamp(value, precision) : '';
     };
     const start = c => chatSecondStamp(chatStart(c)[0]);
     const source = c => ({ __proto__: null, manual: '本人发起', scheduled: '定时任务', automation: '自动任务' })[c.source];
@@ -1247,11 +1263,23 @@
     // 停下没归档的（出错、叫停、回完了没归档、状态不明）照改前一样列在卡上，排在在干、等你后面；几行露在外面照旧由卡高定，其余进“还有 N 个”
     const active = rows ? [...bySortAt([...colItems('working'), ...colItems('waiting')]), ...bySortAt(colItems('stopped'))] : (d.active || []).filter(c => c.state !== 'done');
     const working = board ? active.length > 0 || colTotal('working') > 0 || colTotal('waiting') > 0 : active.length > 0 || runningNow > 0 || d.waiting > 0;
-    // 首页看板的归档栏可以只有总数；这种回包的已完成预览仍在 recent。
-    const recent = Array.isArray(board?.columns.archived?.items) ? bySortAt(colItems('archived')) :
-      [...new Map([...(d.recent || []), ...(d.fallback || [])].filter(c => c.state === 'done' && (!rows || c.archived === true))
-        .map(c => [c.id, c])).values()]
-        .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    // 归档栏只有计数时，用同包已确认的归档时刻补全预览。最近活动与归档先后可能不同。
+    function completedPreview() {
+      if (Array.isArray(board?.columns.archived?.items)) return bySortAt(colItems('archived'));
+      const archived = c => c.status_kind ? ['archived', 'side_done'].includes(c.status_kind) : c.archived === true && c.state === 'done';
+      const byId = new Map([...(d.recent || []), ...(d.fallback || [])]
+        .filter(c => rows ? archived(c) : c.state === 'done')
+        .map(c => [c.id, c]));
+      if (!rows) return [...byId.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+      const week = board.archived7, end = Date.parse(week?.as_of ?? board.as_of);
+      for (const c of week?.items || []) {
+        const age = end - Date.parse(c.sort_at);
+        if (age >= 0 && age <= 72 * 3600000 && !byId.has(c.id)) byId.set(c.id, c);
+      }
+      for (const c of active) byId.delete(c.id);
+      return bySortAt([...byId.values()]).slice(0, 13);
+    }
+    const recent = completedPreview();
     const all = rows ? (working ? active : recent) : [...new Map((working ? active : [...d.recent || [], ...d.fallback || []]).map(c => [c.id, c])).values()].sort((a, b) => rank(a) - rank(b) || Date.parse(b.at) - Date.parse(a.at));
     const activePreview = working ? all : [];
     const previewChats = [...activePreview, ...recent.slice(0, 13)];
