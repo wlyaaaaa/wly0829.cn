@@ -14,6 +14,9 @@
 <link rel="stylesheet" href="/live/chats/family.css">
 <link rel="stylesheet" href="/motion/motion.css">
 <style>
+/* 标题随页出现，等数和重试只让下面的提示沿用共用淡入。 */
+#hero .card__body > .fog, #chat-loading > .fog { opacity: 1 !important; }
+#hero .card__body > .fog > .fog__stage, #chat-loading > .fog > .fog__stage { animation: inherit; }
 .route-say__text > .trust-note.live-mark--owner { flex-direction: row-reverse; padding: 0; background: transparent; border: 0; box-shadow: none; }
 .route-say__text > .trust-note.live-mark--owner:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .route-cols { align-items: start; }
