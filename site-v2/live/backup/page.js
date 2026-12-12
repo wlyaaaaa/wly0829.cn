@@ -73,6 +73,9 @@
     const original = key === 'local', retired = key === 'g' && copy?.retired === true;
     if (!retired && (notApplicable(copy) || original && copy?.original_state === 'not_applicable')) return { skip: true };
     const current = original ? copy?.original_state ?? copy?.state : copy?.state;
+    const media = key === 'h' && (copy?.h_media === 'offline' ? '未接入' : copy?.h_media === 'locked' ? '已锁定' : '');
+    const skipped = key === 'h' && Number.isFinite(Date.parse(copy?.h_skipped_at)) && `${stamp(copy.h_skipped_at)} 跳过冷备`;
+    const cold = [media, skipped].filter(Boolean).join(' · ');
     const published = copy?.at_precision === 'h_recovery_set_published';
     const hasConfirmation = copy && (Object.hasOwn(copy, 'confirmed_state') || Object.hasOwn(copy, 'confirmed_at'));
     // 这一去处自己的副本证据（copy_evidence，M382）先算：证实有就算有，证据说还不能证实就不算；旧随站包没有这个字段时照原来的判法。
@@ -90,9 +93,11 @@
       partial_success: exact ? '部分成功（没备上的超过一半）' : '部分成功（备份程序自己报的，份数没数全）',
     })[copy?.outcome?.state];
     // 括号里的分界。按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现备上数大于等于没备上数算大部分成功；变了改这句
-    const anomaly = tier || (copy?.failed > 0 ? (original ? problems.failed : `失败 ${D.transferCount(copy, 'failed', key)}`)
+    const problem = tier || (copy?.failed > 0 ? (original ? problems.failed : `失败 ${D.transferCount(copy, 'failed', key)}`)
       : problems[copy?.state] || problems[current] || (copy?.stale === true ? problems.stale : copy?.refresh_state === 'failed' ? '本次未刷新' : ''));
-    const status = retired ? '已停用，保留旧副本' : copy?.status_text ? (U.fieldText?.(copy.status_text, viewer) ?? sp(copy.status_text))
+    const anomaly = cold && problem && problem !== '本次未刷新' ? '上次记录：' + problem : problem;
+    const priorText = text => cold && typeof text === 'string' ? text.replace(/这轮|本轮/g, '上次') : text;
+    const status = retired ? '已停用，保留旧副本' : copy?.status_text ? priorText(U.fieldText?.(copy.status_text, viewer) ?? sp(copy.status_text))
       : confirmed ? original ? '已确认有原件' : '上次确认有副本' : '';
     // 带归档数的副本（电脑使用记录的 H 盘）：count 是这一轮核过的受管文件数，归档另有 archive_count 和各自日期，两样分开写，不把文件数写成备份份数（M781、M1069）
     const archives = Number.isInteger(copy?.archive_count) ? copy.archive_count : null;
@@ -106,8 +111,9 @@
     const content = copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : '内容日期'}` : evReady && absentReason(copy, 'content_at') !== '不适用' ? '副本内容是哪天的，没记下' : '';
     const completed = !copy?.content_at && usable?.basis === 'backup_completed' ? `备份完成 ${stamp(usable.at)}` : '';
     const listedAt = (summary?.target === key ? summary.checked_at : null) ?? copy?.checked_at;
-    const checked = confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} 清单核对` : '';
-    const rest = [status, quantity && `${archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${archives} 份归档`, completed].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
+    const checked = cold && (copy.confirmed_at || listedAt) ? `${stamp(copy.confirmed_at || listedAt)} 上次核对`
+      : confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} 清单核对` : '';
+    const rest = [status, quantity && `${cold ? '上次记录' : archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${archives} 份归档`, completed].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
     const unverified = [['count', '份数'], ['bytes', '大小'], ['content_at', '内容日期'], ['checked_at', '核对时间']]
       .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked) && !(k === 'content_at' && evReady) && !(k === 'bytes' && allArchiveSizes)).map(([k, label]) => [k, label, absentReason(copy, k)]).filter(([, , reason]) => reason !== '不适用');
     const unknown = unverified.filter(([key, , reason]) => key !== 'count' && !reason).map(([, label]) => label);
@@ -123,14 +129,15 @@
     if (unknown.length) reasons.unshift(`${unknown.join('、').replace(/、([^、]+)$/, '和$1')}尚未核实`);
     // 这次没备份成：回包里给了几点试的、为什么、下一步，放在说明最前面（M376）。
     const failedAt = !original && !tier && (copy?.state === 'failed' || copy?.failed > 0) && copy?.last_attempt_at
-      && copy.last_attempt_at !== copy.last_success_at ? `${stamp(copy.last_attempt_at)} 这次没备份成` : '';
-    const cause = anomaly && !(copy?.failure_reason === 'cold_group_failed' && copy.status_text && status) ? D.backupFailureReason(copy?.failure_reason) : null;
+      && copy.last_attempt_at !== copy.last_success_at ? `${stamp(copy.last_attempt_at)} ${cold ? '上次' : '这次'}没备份成` : '';
+    const cause = anomaly && !(copy?.failure_reason === 'cold_group_failed' && copy.status_text && status)
+      ? priorText(D.backupFailureReason(copy?.failure_reason)) : null;
     const failure = [failedAt && esc(failedAt) + (cause != null ? '：' + said(cause, '失败原因') : ''),
       !failedAt && cause != null && `<span class="backup-evidence-label">失败原因：</span>${said(cause, '失败原因')}`,
-      anomaly && copy?.next_step != null && `<span class="backup-evidence-label">下一步：</span>${said(copy.next_step, '下一步')}`].filter(Boolean).join(' · ');
+      anomaly && copy?.next_step != null && `<span class="backup-evidence-label">下一步：</span>${said(priorText(copy.next_step), '下一步')}`].filter(Boolean).join(' · ');
     if (failure) reasons.unshift(failure);
     const failureText = failedAt ? failedAt + (cause != null ? '：' + U.fieldText(cause, viewer) : '') : cause != null ? `失败原因：${U.fieldText(cause, viewer)}` : '';
-    const first = anomaly || status ? `${name} ${lead}` : quantity ? `已读 ${name} ${quantity}` : checked || content ? name : '';
+    const first = anomaly || status ? `${name} ${lead}` : quantity ? `${cold ? '上次记录' : '已读'} ${name} ${quantity}` : checked || content ? name : '';
     const tone = tier ? copy.outcome.state === 'mostly_successful' ? 'mostly' : 'partial'
       : !retired && (current === 'failed' || copy?.failed > 0) ? 'failed' : '';
     const evidence = rest.map(value => value === '上次确认有副本'
@@ -140,7 +147,7 @@
       const bytes = archiveBytes.get(at);
       return `<span class="live-unit">${esc(stamp(at))}${Number.isFinite(bytes) ? `（${esc(U.gb(bytes))}）` : ''}</span>`;
     }).join('、')}` : '';
-    return { name, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content, quantity, archiveList, reasons, why: reasons.join(' · '), anomaly, confirmed, retired };
+    return { name, cold, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [esc(cold), tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content, quantity, archiveList, reasons, why: reasons.join(' · '), anomaly, confirmed, retired };
   }
   function copySummary(d) {
     const copies = PLACES.map(([key, name]) => copyEvidence(d[key], key, name, d.copy_summary));
@@ -153,7 +160,7 @@
     const extra = (!primary?.quantity || !primary?.checked) && available.find(c => c !== primary && !c.anomaly && c.quantity && c.checked);
     const reason = modern ? esc(notes.join('。').replace(/。$/, '')) : selected?.why;
     return { ...state, copies,
-      text: [modern ? headline : selected?.text, modern && checked && !headline.includes(checked) && `${checked} 清单核对`,
+      text: [copies[2].cold && `H 盘 ${copies[2].cold}`, modern ? headline : selected?.text, modern && primary?.cold && primary.anomaly, modern && checked && !headline.includes(checked) && `${checked} 清单核对`,
         extra?.text && !headline.includes(extra.text) && extra.text, ...available.filter(c => c !== primary && c.anomaly).map(c => c.text), ...cloudProblems].filter(Boolean).join(' · '),
       why: [reason ? `${primary?.name ? esc(primary.name) + '：' : ''}${reason}` : (!(modern ? headline : selected) && esc(missing('副本情况'))), state.note].filter(Boolean).join('。') };
   }
@@ -388,7 +395,8 @@
       const contentGap = key === 'local' && id === 'system_images' ? copy?.missing?.content_at : null;
       const reason = contentGap?.text ?? contentGap?.reason;
       const notApplicableContent = contentGap ? `不适用${reason ? `<small>${said(reason, '内容时间说明')}</small>` : ''}` : '—';
-      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(copy)}` || (offline() ? '—' : U.waitMissingHtml(nextAt)), evidenceTime(c.content, absentReason(copy, 'content_at'), '内容时间', notApplicableContent), evidenceTime(c.checked, absentReason(copy, 'checked_at'), '核对时间')];
+      const note = c.cold && typeof copy?.gap === 'string' ? { ...copy, gap: copy.gap.replace(/这轮|本轮/g, '上次') } : copy;
+      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(note)}` || (offline() ? '—' : U.waitMissingHtml(nextAt)), evidenceTime(c.content, absentReason(copy, 'content_at'), '内容时间', notApplicableContent), evidenceTime(c.checked, absentReason(copy, 'checked_at'), '核对时间')];
     });
     if (localPackage) {
       const completed = `<span class="backup-time">${esc(stamp(localPackage.completed_at))}</span>`;
