@@ -712,14 +712,14 @@
     if (liveRoute === '/live/chats') {
       const list = seen.find(e => e.resource === 'chats' && !e.query);
       const full = seen.find(e => e.resource === 'home' && !e.query);
-      const board = list?.data.board, other = full?.data.chats?.board;
-      // 四栏名单还在读，页顶先不写时刻：页眉摘要常比名单新，先写了它，名单一到就往回倒（M1968）
+      const header = main.data?.chats, fields = window.LiveUI?.chatFields;
       const reading = active.find(e => e.resource === 'chats' && !e.query && e.listeners.size);
-      if (!board?.columns && reading && !reading.failure && !offline()) return null;
-      if (other?.columns && readingAt(full) && (!board?.columns || Date.parse(other.as_of) > Date.parse(board.as_of) &&
-        Object.keys(board.columns).every(key => !Array.isArray(board.columns[key]?.items) || Array.isArray(other.columns[key]?.items))))
-        return full;
-      const header = main.data?.chats;
+      if (reading?.withdrawn || reading?.publicationRevoked) return null;
+      const board = list?.data.board, other = full?.data.chats?.board;
+      const selected = fields?.latestBoard(board, other, header?.board);
+      // 只有摘要、专页名单还没到，先不写摘要时刻（M1968）。
+      if (!board?.columns && reading && !reading.failure && !offline() && !fields?.hasChatList(selected)) return null;
+      if (selected) return selected === board ? list : selected === other ? full : main;
       if (!board?.columns && !header?.board?.columns && Array.isArray(header?.active) &&
           Date.parse(readingAt(main)) > (Date.parse(list && readingAt(list)) || 0)) return main;
       if (list && readingAt(list) && (board?.columns || !main.data?.chats?.board?.columns)) return list;
