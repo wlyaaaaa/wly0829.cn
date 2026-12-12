@@ -271,8 +271,7 @@
   const timePair = liveRoute === '/live/project' ? pageQuery.get('id') === 'timeaudit'
     : liveRoute === '/live/records' && (pageQuery.get('project') || pageQuery.get('id')) === 'timeaudit' &&
       pageQuery.get('section') === 'days' && !pageQuery.has('cursor');
-  const tableGroup = liveRoute === '/live/backups' ? 'backups'
-    : ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
+  const tableGroup = ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
   const singleGroup = liveRoute === '/live/agents' ? 'agents' : tableGroup;
   const detailGroup = singleGroup || (liveRoute === '/live/security' ? 'security'
     : timePair || liveRoute === '/live/project' && pageQuery.get('id') === 'pcconfig' ? 'blackbox' : null);
@@ -463,7 +462,7 @@
   function completeDetail(routes) {
     if (tableGroup) {
       const data = routes[tableGroup].data;
-      return Object.keys(routes).length === 1 && Array.isArray(tableGroup === 'backups' ? data.sets : data.categories);
+      return Object.keys(routes).length === 1 && Array.isArray(data.categories);
     }
     if (detailGroup === 'agents') return Object.keys(routes).length === 1 && routes.agents.data.schema === 'pcconfig.live-agents.v1';
     if (detailGroup === 'security') {
@@ -1622,7 +1621,7 @@
             } catch (error) {
               if (!idle.signal.aborted || signal.aborted || obsolete() || e.stopped || document.hidden || !firstBody()) throw error;
               e.restartedBody = true;
-              return fetchPacket(etag === null ? requestUrl : target.url, signal, pinned, etag);
+              return fetchPacket(requestUrl === url ? target.url : requestUrl, signal, pinned, etag);
             } finally { clearTimeout(timer); }
           }
           const body = response.status === 204 || response.status === 304 ? null
