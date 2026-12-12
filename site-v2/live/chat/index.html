@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN" class="chat-resolving">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1440">
-<title>一个对话 · 实况</title>
+<title>详情 · 实况</title>
 <link rel="stylesheet" href="/header/topbar.css">
 <link rel="stylesheet" href="/connect-auth/glass.css">
 <link rel="stylesheet" href="/trust-modal/trust-modal.css">
@@ -13,9 +13,7 @@
 <link rel="stylesheet" href="/live/_lib/live-route.css">
 <link rel="stylesheet" href="/live/chats/family.css">
 <link rel="stylesheet" href="/motion/motion.css">
-<link rel="stylesheet" href="/live/chat/arrival.css">
 <style>
-html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #notices) { visibility: hidden; }
 .route-say__text > .trust-note.live-mark--owner { flex-direction: row-reverse; padding: 0; background: transparent; border: 0; box-shadow: none; }
 .route-say__text > .trust-note.live-mark--owner:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .route-cols { align-items: start; }
@@ -234,7 +232,6 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
 .page--route .route-row__acts .btn { height: 28px; padding: 0 12px; border: 1px solid rgb(20 20 19 / .14); border-radius: 999px; background: transparent; box-shadow: none; color: #6b6a64; font-size: 13px; font-weight: 500; }
 .page--route .route-row__acts .btn:is(:hover, :focus-visible) { border-color: rgb(20 20 19 / .3); background: #fff; color: var(--ink); }
 </style>
-<script src="/live/chat/arrival.js"></script>
 <script src="/motion/motion.js"></script>
 <script src="/live/_lib/live-motion.js"></script>
 </head>
@@ -242,9 +239,9 @@ html.chat-resolving :is(.stage > .field, .stage > .back, .stage > .live-conn, #n
 <header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float"></header>
 <main class="stage" id="stage">
   <div class="field" aria-hidden="true"></div>
-  <a class="back" href="/live/chats/" data-back data-mo-rise>AI 对话</a>
+  <a class="back" href="/live/chats/" data-back data-mo-rise hidden>AI 对话</a>
   <ul class="notices" id="notices" aria-live="polite"></ul>
-  <div id="chat-loading" role="status" aria-label="正在读对话" hidden></div>
+  <div id="chat-loading" role="status" aria-label="正在读详情" hidden></div>
   <article class="card route-head route-head--card" id="hero" data-tone="off" data-pic="right" data-mo-rise hidden>
     <div class="card__glow" aria-hidden="true"></div>
     <div class="card__glass glass">
