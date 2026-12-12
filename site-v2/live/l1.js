@@ -609,7 +609,7 @@
   const warmingHome = ['needs', 'chats', 'computer', 'phone', 'agents', 'projects', 'tasks', 'automation'];
   const homeWaiting = s => !s?.offline && !!(s?.warming || s?.data && s.conn?.stage === 'retrying');
   function hasCardData(id, d) {
-    if (!d || cardWarming(id, d)) return false;
+    if (!d || cardWarming(id, d) || id === 'computer' && computerHidden(d, viewer)) return false;
     if (id === 'chats') return chatHistoryReady(d) || d.board?.columns || d.unconnected_source_count === null || Number.isInteger(d.unconnected_source_count) && d.unconnected_source_count > 0 || [d.running, d.waiting, d.done72, d.last_counts?.running, d.last_counts?.done72, d.running_sample?.n].some(v => v != null) || [...d.active || [], ...d.recent || [], ...d.fallback || []].length > 0;
     if (id === 'backups') return Array.isArray(d.card?.rows) || (d.summary?.sets ?? d.sets) != null || (d.items || []).length > 0 || d.restore?.some(set => set.points?.length || set.failed_points?.length);
     if (id === 'needs') return d.counts != null || (d.items || []).length > 0;
@@ -1365,6 +1365,9 @@
     return legacy ? { value: Number(legacy) } : null;
   }
   const computerSampleAt = blockAt;
+  const computerHidden = (data, kind) => data?.withdrawn || kind === 'public' && U.visitorWholeHidden(data);
+  const computerRevoked = read => read && (read.meta?.withdrawn || read.meta?.publicationRevoked ||
+    !read.data && read.viewer?.device === 'invalid' || computerHidden(read.data, viewerKind(read)));
   const computerFailed = row => row?.read_error || row?.refresh_error || ['unknown', 'unavailable', 'error', 'failed'].includes(row?.q) ||
     ['unknown', 'unavailable', 'error', 'failed'].includes(row?.state);
   function computerHasValue(row) {
@@ -1400,6 +1403,7 @@
     .replace(/(?:明细|记录到)(?![^<>]*>)/g, '<span class="live-unit">$&</span>')
     .replace(/(?:正在|上次|总容量|(?:\d{4}-)?\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?)(?![^<>]*>)/g, '<span class="l1-unit">$&</span>');
   function renderComputer(d, screen, phoneData, visitorAt = homeVisitorAt) {
+    if (computerHidden(d, viewer)) return emptyCard('computer', d);
     const trafficBytes = bytes => U.trafficBytes(bytes);  // 按 1024 进位，和海外流量页同一个函数
     const p = parts.computer;
     const offline = lastState?.offline;
@@ -2504,6 +2508,7 @@
   function earlyState(id) {
     const read = early.get(id);
     if (id === 'needs' && (homeNeedsBlocked() || needsRestricted(read))) return null;
+    if (id === 'computer' && (computerHidden(home?.computer, viewer) || computerRevoked(read))) return null;
     return read && !read.offline && !read.publicPaused && !read.meta?.withdrawn &&
       viewerKind(read) === viewer && hasCardData(id, read.data) ? read : null;
   }
@@ -2519,7 +2524,14 @@
     const data = id === 'needs' && validEarlyNeeds?.viewer === viewer && read.meta.source !== 'fallback' &&
       Date.parse(blockAt(read.data)) < Date.parse(blockAt(validEarlyNeeds.data)) ? validEarlyNeeds.data : read.data;
     for (const el of Object.values(parts[id])) el.hidden = false;
-    if (id === 'computer') renderComputer(data, undefined, undefined, read.meta.visitorAt || null);
+    if (id === 'computer') {
+      // 独立电脑卡先画时只更新显示副本，硬件撤回后仍有独立读口的原值。
+      const hardware = early.get('hardware');
+      const shown = hardware && viewerKind(hardware) === viewer && read.meta.source === 'net'
+        ? { ...data, metrics: copyFastHardware(data.metrics) } : data;
+      if (shown !== data) mergeHomeHardware(shown, hardware, 'preview');
+      renderComputer(shown, undefined, undefined, read.meta.visitorAt || null);
+    }
     if (id === 'ledger') paintBatchCards({ ledger: data, at: read.shownAt }, [id]);
     if (id === 'needs') {
       if (!Array.isArray(data.items)) return false;
@@ -2758,10 +2770,19 @@
         d = { ...d, needs: { ...d.needs, items: needs, counts, waiting_oldest_days: null, closed7: scoped(closed.data?.items).length }, ledger: { ...d.ledger, items: ledger, open: ledger.length, text: `AI 手上 ${ledger.length} 件` } };
       }
       const metrics = d.computer.metrics;
-      d.computer.metrics = copyFastHardware(metrics);
-      if (meta.source !== 'fallback' && kind === viewer && !d.computer.retained_at && d.computer.q !== 'warming')
+      const hidden = computerHidden(d.computer, kind);
+      if (hidden) { d.computer = { withdrawn: true }; early.delete('computer'); }
+      else d.computer.metrics = copyFastHardware(metrics);
+      const sameComputer = !hidden && meta.source !== 'fallback' && kind === viewer;
+      if (sameComputer && !d.computer.retained_at && d.computer.q !== 'warming')
         preserveComputerSamples(d.computer, home?.computer || earlyState('computer')?.data);
-      else hardwareOverlay = false;
+      else if (!sameComputer || !d.computer.retained_at) hardwareOverlay = false;
+      const hardware = early.get('hardware');
+      if (hardware) {
+        const usable = viewerKind(hardware) === kind && meta.source === 'net' && !window.Live.offline() && !hidden;
+        if (usable && d.computer.q !== 'warming' && !d.computer.retained_at) mergeHomeHardware(d.computer, hardware, 'first');
+        if (!usable || hasCardData('computer', d.computer)) early.delete('hardware');
+      }
       if (d.focus && !headerReturning) restoreY = null, pinned = false;
       const render = () => {
       document.body.classList.remove('live-unreadable', 'live-empty-home');
@@ -2769,7 +2790,7 @@
       stageChats(d, meta);
       home = d;
       homeProject = project;
-      mainHardware = metrics;
+      if (!d.computer.retained_at || !hardwareOverlay) mainHardware = hidden ? undefined : metrics;
       homeVisitorAt = meta.visitorAt;
       at = meta.at;
       source = meta.source;
@@ -2837,6 +2858,7 @@
       const warmingChanged = homeWaiting(lastState) !== homeWaiting(state);
       if (state.publicPaused || state.meta?.withdrawn || state.meta?.publicationRevoked) resetChats();
       else if (changed) chatUpdates.flush();
+      if (state.offline || state.publicPaused || state.meta?.withdrawn || state.meta?.publicationRevoked) early.delete('hardware');
       if (state.publicPaused || needsRestricted({ meta: state.meta }) && !needsRestricted({ meta: lastState?.meta })) discardNeeds();
       lastState = state;
       if (!home) setViewer(state);
@@ -2939,6 +2961,17 @@
       ['ledger', 'ledger', { project }], ['header', 'home', { project, view: 'header' }]]) {
       earlyReads.set(id, window.Live.watch(resource, query, { link(read) {
         if (id === 'needs' && discardedNeeds.has(read.data)) return;
+        if (id === 'computer' && computerRevoked(read)) {
+          early.delete(id);
+          if (!hasCardData(id, home?.computer)) {
+            emptyCard(id, null);
+            readingNote(id, null);
+            reads[id].set(read);
+            labelCard(cards[id]);
+            balanceHome();
+          }
+          return;
+        }
         early.set(id, read);
         if (id === 'needs') {
           const readViewer = viewerKind(read);
@@ -2977,10 +3010,8 @@
     renderNotices(lastState || { meta });
   } });
   // 只并硬件小包自己的五项。过期的真值可续作历史，缺值不盖最后一次成功读数。
-  window.Live.watch('computer/hardware', null, { link(state) {
-    const computer = home?.computer;
-    const revoked = state.meta?.publicationRevoked;
-    if (!computer || computer.q === 'warming' || viewerKind(state) !== viewer || !revoked && lastState?.offline) return;
+  function mergeHomeHardware(computer, state, stage = 'update') {
+    const revoked = computerRevoked(state);
     let changed = false;
     if (revoked && hardwareOverlay) {
       computer.metrics = copyFastHardware(mainHardware);
@@ -2990,6 +3021,7 @@
     const metrics = !revoked && [200, 304].includes(state.meta?.status) ? state.data?.metrics : null, now = Date.parse(window.Live.clock());
     for (const sample of metrics || []) {
       if (!fastHardwareIds.includes(sample.id)) continue;
+      if (stage !== 'update' && oldComputerSample(sample, state.meta.visitorAt || null)) continue;
       const row = computer.metrics?.find(m => m.id === sample.id);
       if (!row) continue;
       if (sample.state === 'unavailable' && row.value != null && !row.read_error) {
@@ -3004,7 +3036,24 @@
       if (oldComputerSample(sample, state.meta?.visitorAt || null)) Object.assign(row, { q: 'stale', state: 'stale' });
       changed = true;
     }
-    if (!revoked) hardwareOverlay ||= changed;
+    if (!revoked && stage !== 'preview') hardwareOverlay ||= changed;
+    return changed;
+  }
+  window.Live.watch('computer/hardware', null, { link(state) {
+    const computer = home?.computer;
+    if (!computer || !computerHidden(computer, viewer) && !hasCardData('computer', computer)) {
+      // 正常接到主包不会重发小包通知。主卡还在等时，独立电脑卡也用这份。
+      const pending = early.get('hardware');
+      if (state.offline || state.publicPaused || computerRevoked(state) || state.meta.source !== 'net' ||
+          lastState?.meta?.withdrawn || lastState?.meta?.publicationRevoked) early.delete('hardware');
+      else if ([200, 304].includes(state.meta.status) && !state.readFailed && !state.warming && state.data?.metrics)
+        early.set('hardware', state);
+      else if (pending && (pending.data !== state.data || viewerKind(pending) !== viewerKind(state))) early.delete('hardware');
+      if (early.has('computer') && pending !== early.get('hardware') && !state.offline && !state.publicPaused) paintEarly('computer');
+      return;
+    }
+    if (computerHidden(computer, viewer) || computer.q === 'warming' || viewerKind(state) !== viewer || !computerRevoked(state) && lastState?.offline) return;
+    const changed = mergeHomeHardware(computer, state);
     if (!changed && temperatureCurrent === freshTemperature(computerTemperature(computer))) return;
     const render = () => {
       const height = cards.computer.offsetHeight;
