@@ -487,10 +487,8 @@
       U.html($('note'), wrapSummary(status.note)); $('note').hidden = !status.note; L.tone(hero, d);
       if (!revoked) homeRead.done(false);
       U.html($('coverage'), '', false);
-      if (revoked || paused) {
-        cells.clear();
-        for (const id of ['backup-summary', 'backup-matrix', 'sets', 'rest', 'points']) U.html($(id), '', false);
-      }
+      cells.clear();
+      for (const id of ['backup-summary', 'backup-matrix', 'sets', 'rest', 'points']) U.html($(id), '', false);
       return;
     }
     const emptySets = d.summary?.sets === 0 || d.q === 'ok' && d.sets?.length === 0 && !Object.hasOwn(d.summary || {}, 'sets');

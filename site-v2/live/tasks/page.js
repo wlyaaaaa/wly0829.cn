@@ -726,19 +726,25 @@
       data(d, meta) {
         if (id !== loadId) return;
         const kind = meta.viewer?.kind || 'public';
-        if (meta.publicationRevoked || projectListKind && projectListKind !== kind) {
+        if (!d || meta.publicationRevoked || projectListKind && projectListKind !== kind) {
           projectListKind = null; projectList = []; projectsRequested = false;
         }
+        // 普通重试由 Live 保留原包。交回空值时，旧名册和正在补读的续页都已失效。
         if (kind === viewer && page && page.q !== 'warming' && d?.q === 'warming' && !meta.publicationRevoked) return;
-        if (kind === viewer && page && !maintenance && !scheduledPacket(d) && !meta.publicationRevoked) return;
+        if (d && kind === viewer && page && !maintenance && !scheduledPacket(d) && !meta.publicationRevoked) return;
         const ticket = ++generation;
-        if (meta.publicationRevoked) { rows = []; runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; $('sources').replaceChildren(); }
+        const clear = !d || kind !== viewer || meta.publicationRevoked;
+        if (clear) {
+          rows = []; cursor = runningReading = maintenanceRowsAt = null; readings.clear(); coverageNote = ''; $('sources').replaceChildren();
+          $('stat-filter').hidden = true; $('stat-label').replaceChildren();
+          for (const s of sections.values()) clearGroupRows(s);
+          $('upcoming')?.querySelectorAll('ul').forEach(list => list.replaceChildren());
+        }
         const expanded = page && kind === viewer && meta.at !== batchAt && [...sections.values()].some(s =>
           (s.loadedRows || s.remote) && (s.keep || s.more.getAttribute('aria-expanded') === 'true'));
         const paint = packet => {
-          if (kind !== viewer || meta.publicationRevoked) requestNext = false;
-          if (kind !== viewer || meta.at !== batchAt || meta.publicationRevoked) resetGroups();
-          if (viewer !== kind) { rows = []; runningReading = maintenanceRowsAt = null; readings.clear(); }
+          if (clear) requestNext = false;
+          if (clear || meta.at !== batchAt) resetGroups();
           viewer = kind; nextReadAt = meta.nextAt; batchAt = meta.at; now = meta.now || meta.at;
           dataAt = maintenance ? packet?.at : Object.hasOwn(packet || {}, 'roster_at') ? packet.roster_at : packet?.at ?? meta.at;
           if (maintenance && U.date(page?.at) !== U.date(now)) readings.clear();
@@ -748,7 +754,8 @@
           if (page) U.anchor(() => render(packet)); else render(packet);
         };
         // 首批已到就先画，重读则留着原来的完整列表，等同一批分页到齐后再换。
-        if (!page || page.q === 'warming' || kind !== viewer || !d) paint(d);
+        if (!page || page.q === 'warming' || clear) paint(d);
+        if (!d) { refill = false; if (board) pickGroup(); pickProjects(); return; }
         // 按项目仍从一页起步。分组另读过的行可能在末页，换批才沿原游标补齐它们。
         const depthNeeded = project && !expanded ? projectPages + Number(requestNext) : 10;
         let revoked = false, requestedFirst = false;
