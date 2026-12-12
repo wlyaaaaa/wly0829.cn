@@ -3,19 +3,24 @@
 // 滚动由 page.js 认网址里的 #。页面每轮读数整块重画，重画后再亮回去；只第一次淡入，之后不再重播，免得每轮闪一下。
 (() => {
   'use strict';
-  const p = new URLSearchParams(location.search), host = String(p.get('family') || p.get('host') || '').toLowerCase();
-  if (!/^(claude|codex|antigravity)$/.test(host)) return;
+  const entrySearch = location.search;
+  const p = new URLSearchParams(entrySearch), host = String(p.get('family') || p.get('host') || '').toLowerCase();
+  if (!/^(claude|codex|antigravity)$/.test(host) || p.get('only') === '1') return;
   const root = document.getElementById('tp-root');
   if (!root) return;
   const target = location.hash === '#hours' ? `#hours .ag-hbar[data-pick="${host}"]` : `#work .ag-work[data-host="${host}"]`;
-  let first = true;
+  let first = true, marked;
   const mark = () => {
-    const el = root.querySelector(target);
+    // 「今日实干」在同一页切到单家，前进、后退时筛选相同的两条记录也可能不重画。
+    const el = location.search === entrySearch ? root.querySelector(target) : null;
+    if (marked && marked !== el) marked.classList.remove('notice-target');
+    marked = el;
     if (!el || el.classList.contains('notice-target')) return;
     if (!first) el.style.animation = 'none';
     el.classList.add('notice-target');
     first = false;
   };
   new MutationObserver(mark).observe(root, { childList: true, subtree: true });
+  addEventListener('popstate', mark);
   mark();
 })();
