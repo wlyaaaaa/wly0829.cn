@@ -191,7 +191,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 ## EdgeOne live 函数单独发布
 
-访客日常浏览优先从 OSS 的 `live/v1/visitor-content/index.json` 取当前代的对应正文，最多留上一代供翻页。根首页副屏、带设备头的请求、实况授权和活状态、办事以及未列入目录的读口按原路读电脑。一代自上次核准并上传目录的 `published_at` 起满 15 分钟（老目录用 `at`）、找不到正文或出现 Windows 正常关机凭据时沿原路。正文没变时续发目录，保留同一代；开始读取时发现续页带的是已撤代号，回 409，网页去掉代号把同一页原样再读一次（边缘改用最新一代或问电脑），已显示的内容不清。
+访客日常浏览优先从 OSS 的 `live/v1/visitor-content/index.json` 取当前代的对应正文，最多留上一代供翻页。到达边缘的[根首页副屏](#访客直读)请求、带设备头的请求、实况授权和活状态、办事以及未列入目录的读口按原路读电脑。一代自上次核准并上传目录的 `published_at` 起满 15 分钟（老目录用 `at`）、找不到正文或出现 Windows 正常关机凭据时沿原路。正文没变时续发目录，保留同一代；开始读取时发现续页带的是已撤代号，回 409，网页去掉代号把同一页原样再读一次（边缘改用最新一代或问电脑），已显示的内容不清。
 
 实况首页和页头在返回正文或条件 304 前，还按这一路的对话读数判龄。依次采用正文中 `data.chats` 下的 `root_counts.at`、`board.as_of`、旧格式的 `source_at` 或 `at`。目录重发不延长原读数的期限。满 15 分钟或无法确认读数时刻就沿原路问电脑；首页启动包的两路中有一路达到这个条件，网页就用各自的原读口。
 
@@ -207,7 +207,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 访客的电脑、手机分组历史曲线只在近 24 小时或近 7 天、按 240、480、960、1920、2560 点取整段、且当前目录确有这一路时用成品。需要裁点的正文保留原来的采样点和统计，浏览器按实际图宽重画；任意点数、增量、即时读数或未备好的分组沿原路读电脑。
 
-新读口回电脑最多等 22 秒，算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒），旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的失败回包只带状态和时刻，读数仍从电脑直读。`/computer-access/state` 回源失败时返回 504。
+新读口回电脑最多等 22 秒，算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒），旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的边缘失败回包只带状态和时刻，浏览器另按[副屏说明](../site-v2/home-build/site/AGENTS.md)显示当天读数。`/computer-access/state` 回源失败时返回 504。
 
 尝试读成品时发生异常，回电脑的响应带 `X-Live-Edge-Error`，给出步骤、错误类型和可公开的消息，不包含正文、目录地址或请求凭据。没有这一路、已经过期等正常回源情况不报执行异常。
 
@@ -247,6 +247,8 @@ gh workflow enable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
 正式站未配对的浏览器在实况首页读 `home`、电脑页读 `computer`、计划任务页读 `tasks?scope=scheduled` 时尝试直读上海 OSS；这三页的共用页眉也可直读 `home?view=header`。其余读口、配对设备、手动操作和翻页游标沿用原路。后台默认关闭，开关是无缓存 `live/v1/visitor-content/index.json` 顶层的布尔值 `direct_read`。首次打开先按原顺序走原路，同时查目录；关着时，每次打开页面只多读这一次目录，之后继续走原路。确认开着后，后续读口如果 1.25 秒还没确认直读结果，就并发走原路，先有可用结果的先用。首次目录和正文后的最后一次目录都必须为 `true`，确认之前不交正文。目录或正文缺失、过期、权限或代号变化时直接回原路。同一代同一文件续发可以继续使用，卡上仍显示原采样时刻。启停由后台改 `live_upload_oss.visitor_direct_read`，通过原有 `control <配置> refresh-direct` 写回并复核同一目录，不重发网页。
 
 「等你的事」与「AI 对话」的未配对访客打开时先读各自的 `groups/v1/items.state.json`、`groups/v1/chats.state.json`。状态给出仍获准的代号、到期时刻、页眉和对话页首页读数的旧成品地址。每 10 秒只查小状态。不变时保留原采样和准备时刻，仅续状态。取新正文前后核对状态，确认仍指同代、同规则的正文才交给页面。两页的默认读口在这条路上不读取整份访客目录或关机元数据。状态缺失、过期或被撤下时沿原路。状态明确报 Windows 正常关机时，网页立即走原关机显示与离线备份。翻页、项目筛选、详情和操作继续走原路。第一读没有可用的小状态时先沿原读口。一分钟后随页面原有刷新再查小状态，已读到过组状态的页面按原节奏重新检查，状态恢复后同一标签页接着直读。组开关独立于 `direct_read`。后台改 `live_upload_oss.visitor_direct_groups` 后用 `control <配置> refresh-direct` 接续原开关流程。
+
+根首页副屏用独立的 `screen` 组。未配对访客先读上海 `groups/v1/screen.state.json`，核对同代 `screen-<generation>.json` 的 `routes.screen`，先显示带各格原时刻的读数，再换成最新值。组未就绪或在线状态过期时走原读口，配对设备直接走实时读口。连不上或关机时，前三格取北京时间当天较新的读数，比较本页已读到的值和 `last_today` 指向的仍获准正文，副屏不用随站备用包。验首屏时查小状态、同代正文和页面各格的时刻，再看实时读数。后台维护见 [PCConfig 实况接口说明](E:/PCConfig/docs/runtime/dashboard-api-contract.md)「等你的事、AI 对话和访客副屏各自直读」。
 
 发前量数用独立的匿名无头 Chrome。在导航前用 Playwright 注入 `context.add_init_script("window.__visitorDirectQA = { enabled: true, trace: [] };")` 强制打开前述三页的 `direct_read`，`enabled: false` 强制只走原路；测试正常开关时省略 `enabled`，只留 `trace: []`。用本机候选静态文件回应正式站来源的请求，实况读口仍访问公网，避免本机预览来源看不到 OSS 响应的 `Date`。`trace` 记录这三页的直读候选读口实际选的路、代号和回包时刻。这个入口只供浏览器测试，普通访问没有开关；强制开不用于测撤回。
 
