@@ -134,8 +134,8 @@
     const amount = (n, size) => `<strong>${num(n)} 件 · ${gb(size)}</strong>`;
     const percent = value => phone ? (100 * value / phone).toFixed(1) : '0.0';
     const phoneTypes = p && kinds.slice(0, 2).map(type => `${types[type]} ${num(p[type])}`).join(' · ');
-    return `<div class="media-copy-wrap"><div class="media-copy"><b>带在手机上</b>${phone == null ? missing() : amount(phone, m.phone_gb?.value)}
-      ${p ? `<span>电脑选好放手机的：${phoneTypes}</span>${bar([[p.image, inks[1]], [p.video, inks[3]]], phone)}<div class="media-copy-key">${kinds.slice(0, 2).map((type, i) => `<span><i style="--segment:${inks[i ? 3 : 1]}"></i>${types[type]} ${num(p[type])} 件（${percent(p[type])}%）</span>`).join('')}</div>` : ''}</div>
+    return `<div class="media-copy-wrap"><div class="media-copy"><b>电脑上选好要放进手机的</b>${phone == null ? missing() : amount(phone, m.phone_gb?.value)}
+      ${p ? `<span>其中，${phoneTypes}</span>${bar([[p.image, inks[1]], [p.video, inks[3]]], phone)}<div class="media-copy-key">${kinds.slice(0, 2).map((type, i) => `<span><i style="--segment:${inks[i ? 3 : 1]}"></i>${types[type]} ${num(p[type])} 件（${percent(p[type])}%）</span>`).join('')}</div>` : ''}</div>
       <div class="media-copy"><b>${icon('cloud')} Google 相册</b>${cloud ? `${amount(cloud.count, cloud.bytes / 2 ** 30)}<span>传到 Google 相册的照片和视频</span>` : missing()}</div></div>
       <div class="media-foot">${cutoff(m.phone, false, '手机')}${cutoff(m.google_photos, false, 'Google 相册')}</div>`;
   }
