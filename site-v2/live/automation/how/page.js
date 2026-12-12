@@ -162,4 +162,5 @@
       });
     } });
   P.onWideChange(() => state && draw());   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
+  P.onDayChange(() => state && draw());
 })();

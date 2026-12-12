@@ -17,6 +17,38 @@
   const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
   const isCategoryId = id => typeof id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);
   const hasRoster = d => d?.q !== 'warming' && Array.isArray(d?.categories);
+  // 摘一句的今日条数独立订阅。新日期没读到前，旧数带原日期。
+  function watchDates(redraw, { excerpt, rollover } = {}) {
+    let day, sub, last;
+    function readExcerpt() {
+      const date = T.dayKey(new Date().toISOString());
+      day = date;
+      sub?.stop();
+      sub = window.Live.watch('automation/runs', { category: 'excerpt', date }, { phase(st) {
+        if (day !== date) return;
+        const viewer = T.viewerOf(st);
+        if (st.publicPaused || st.meta?.withdrawn || st.meta?.publicationRevoked) last = null;
+        else if (T.known(st.data?.total)) last = { date, total: st.data.total, viewer };
+        else if (last?.viewer !== viewer || !st.offline && st.meta?.status >= 400 && !window.AutomationPresentation.retrying(st)) last = null;
+        redraw();
+      } });
+    }
+    if (excerpt) queueMicrotask(readExcerpt);
+    window.AutomationPresentation.onDayChange(() => {
+      rollover?.();
+      if (excerpt) readExcerpt();
+      // 暂停弹窗里只有相对日名会变，保留所有选项和手选值。
+      const today = Date.parse(T.dayKey(new Date().toISOString()));
+      for (const option of document.querySelectorAll('#au-pause[open] select[name="day"] option')) {
+        const distance = (Date.parse(option.value) - today) / 86400000;
+        const suffix = ['（今天）', '（明天）', '（后天）'][distance] || '';
+        const text = option.textContent.replace(/（(?:今天|明天|后天)）$/, '') + suffix;
+        if (option.textContent !== text) option.textContent = text;
+      }
+      redraw();
+    });
+    return viewer => last?.viewer === viewer ? `${last.date === day ? '今天' : last.date.slice(5) + ' '}摘了 ${T.int(last.total)} 句` : '';
+  }
   function activeCategories(d) {
     const rows = new Map(list(d?.categories).map(c => [c.id, c]));
     const ids = Array.isArray(d?.board_category_ids) ? d.board_category_ids : CATS;
@@ -323,5 +355,5 @@
     : html.split(/(<!--automation-original-->[\s\S]*?<!--\/automation-original-->)/g)
       .map((part, i) => i % 2 ? part : part.replace(YOU, (_, verb) => verb ? `${verb}本人` : '本人')).join('');
 
-  window.AutomationRuns = { CATS, NAMES, RETIRED, FAMILIES, isCategoryId, hasRoster, activeCategories, catName, familyOf, whoOf, run, detail, page, fallback, runPath, shortTitle, agentsPath, minutesBetween, runningTime, ticker, deferredNote, deferredWhy, withoutSubject, oneVersion, asOwner, original, roundTag, versionTail };
+  window.AutomationRuns = { CATS, NAMES, RETIRED, FAMILIES, isCategoryId, hasRoster, watchDates, activeCategories, catName, familyOf, whoOf, run, detail, page, fallback, runPath, shortTitle, agentsPath, minutesBetween, runningTime, ticker, deferredNote, deferredWhy, withoutSubject, oneVersion, asOwner, original, roundTag, versionTail };
 })();

@@ -22,8 +22,7 @@
   let state, viewer = 'public', board = null, siblings = null, others = null, fromReferrer = false;
   // 访客版称呼：画之前把指本人的“你”换成“本人”（runs.js 的 asOwner；私事线 11-26）
   const paint = (root, html) => {
-    T.paint(root, R.asOwner(html, viewer));
-    U.fitNativeFolds(root);
+    T.paint(root, R.asOwner(html, viewer), () => U.fitNativeFolds(root));
   };
   const F = (v, name) => T.field(v, viewer, name);
   // 两处字一样不一样：去掉首尾空白、多余空格和句末句号再比（相邻或上下级的两处字一样只显示一次，主控 11-26 10:02）
@@ -327,12 +326,13 @@
     const stopText = programCopy(r, F(r.stop?.text, '原因'));
     const stopTag = viewer === 'owner' && stopText ? U.visitorLabel(r.stop, 'text', '这次停止的原因', viewer) : '';
     const taggedStop = html => stopTag ? withTag(html.replace(/\p{Script=Han}{2,6}[。！？]?$/u, '<span class="live-unit">$&</span>'), stopTag) : html;
-    let body, tone, original = '', used = '';
+    let body, tone, original = '', used = '', inlineReply;
     if (r.excerptFallback && r.receipt.originalText.trim()) {
       const reply = originalReply(r.receipt.originalText);
       const inline = /^<p>(?:(?!<\/p>).)+<\/p>$/u.test(reply);
       used = inline ? '<br>用的是：<span data-excerpt-original></span>' : '<br>用的是：';
-      if (!inline) original = '<div class="ar-reply" data-excerpt-original></div>';
+      if (inline) inlineReply = R.original(reply.slice(3, -4));
+      else original = `<div class="ar-reply" data-excerpt-original>${R.original(reply)}</div>`;
     }
     if (note) {
       body = (stopTag ? note.replace(stopText, () => taggedStop(stopText)) : note) + used;
@@ -394,7 +394,8 @@
       if (evidence) body += `<br>${withTag(evidence, label)}`;
       else if (label && !body.includes(label)) body += label;
     }
-    return { html: say({ who: 'dispatcher', name: '派活程序', at: clockOf(r, end), body, after: original + later, tone, cls: 'ar-end' }) };
+    const html = say({ who: 'dispatcher', name: '派活程序', at: clockOf(r, end), body, after: original + later, tone, cls: 'ar-end' });
+    return { html: inlineReply ? html.replace('<span data-excerpt-original>', tag => tag + inlineReply) : html };
   }
 
   function replyInline(text, linkify = true) {
@@ -660,11 +661,6 @@
     paint(page.root, `<div class="ar-head"><h1><i class="ar-dot" data-tone="${toneOf(r)}" aria-hidden="true"></i><span class="ar-title">${withTag(keepWords(title(r)), titleTag(r))}</span></h1><p class="ar-tags">${tags(r)}</p></div>${T.stateNote(state)}
       ${repairIntro}${three(r)}${made(r)}
       <div class="ar-grid"><div class="ar-main">${conversation(r)}</div>${side(r)}</div>`);
-    const original = page.root.querySelector('[data-excerpt-original]');
-    if (original) {
-      const reply = originalReply(r.receipt.originalText);
-      original.innerHTML = original.tagName === 'SPAN' ? reply.slice(3, -4) : reply;
-    }
     const host = page.root.querySelector('.ar-talk__facts');
     if (host && chat?.data && U.draw10) {
       U.draw10.detail(host, chat.data, viewer);
@@ -678,6 +674,7 @@
     ask: () => `请看实况自动任务里这一轮（${name()}）：为什么开、做成了什么、哪里没做成、要不要我出面。先用大白话说，别动手。`,
     onState(next) { state = next; draw(); } });
   P.onWideChange(() => state && draw());   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
+  P.onDayChange(() => state && draw());
   // 从实况首页、等你的事、账本、AI 对话、智能体点进来的，返回回那一页（首页落回那张卡）；别的照旧回这一类（live-runs.js 的来回的路）
   fromReferrer = !!window.LiveRuns?.backToReferrer(document.querySelector('[data-back]'));
   // 等 T.boot 先订上这一轮本身再订同类列表、全部几类和总览：页顶那条“下面是……最后一份（几点）”说的是本页主数据（第一个订的那份）。

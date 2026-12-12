@@ -13,7 +13,7 @@
   const wordsIn = html => P.keepWords(R.asOwner(html, viewer));
   const { list, known, int, link, when } = T;
   const heroArt = document.getElementById('ak-hero-art').innerHTML;
-  let state, viewer = 'public', busy = false, failedPause = null, pausing = null, runs = null, runningRuns, excerptToday;
+  let state, viewer = 'public', busy = false, failedPause = null, pausing = null, runs = null, runningRuns;
   const readings = new Map();
   const reading = (key, value) => P.reading(readings, key, value, state?.shownAt || state?.data?.at);
   // 访客版称呼：画之前把指本人的“你”换成“本人”（runs.js 的 asOwner；私事线 11-26）
@@ -128,7 +128,7 @@
       parts.push(`<span style="display:inline-block;max-width:100%">${footer}</span>`);
     }
     const meta = parts.length ? `<span class="ak-line">${parts.join('&#8203;')}${why ? `<span class="ak-tail">${why}</span>` : ''}</span>` : '';
-    return `<li class="ak-run" data-tone="${t.tone}"><span class="ak-run__node" aria-hidden="true"></span><time>${range(r)}</time>
+    return `<li class="ak-run" data-key="${esc(r.key)}" data-tone="${t.tone}"><span class="ak-run__node" aria-hidden="true"></span><time>${range(r)}</time>
       <span class="ak-run__tag"><i aria-hidden="true"></i>${t.text}</span>
       <div class="ak-run__body"><b>${r.href && !title.includes('data-trust-view="private"') ? `<a href="${esc(r.href)}">${wordsIn(title)}</a>` : wordsIn(title)}</b>${meta || why ? `<small${keepDetail ? ' class="ak-run__retained"' : ''}>${wordsIn(meta || why)}</small>` : ''}</div>
       ${r.href ? `<a class="ak-run__go" href="${esc(r.href)}">${r.countsAsRound === false ? '看这一次' : '看这一轮'} <span aria-hidden="true">›</span></a>` : ''}</li>`;
@@ -164,7 +164,7 @@
     const waiting = F(st.waiting_for ?? c.waiting_for, '在等什么');
     if (m === 'off') return ['off', waiting ? `关着 · ${waiting}` : '关着'];
     if (m === 'paused') return ['off', esc(pausedText(c.setting?.until_at) || '暂停中')];
-    if (id === 'excerpt') return ['idle', excerptToday?.data && known(excerptToday.data.total) ? `空着 · 今天摘了 ${int(excerptToday.data.total)} 句` : '空着'];
+    if (id === 'excerpt') return ['idle', ['空着', excerptText(viewer)].filter(Boolean).join(' · ')];
     const next = st.next_at || c.next_at;
     return ['idle', T.stamp(next) != null ? `空着 · 下次 ${esc(when(next))}` : stalled(d) ? '空着 · 派活程序没按时跑，下次几点暂时算不出' : waiting ? `空着 · ${waiting}` : '空着'];
   }
@@ -469,8 +469,8 @@
       }
       schedule();
     } });
-  if (id === 'translator') Live.watch('automation/runs', { category: id, status: 'running' }, { phase(st) { runningRuns = st; schedule(); } });
-  if (id === 'excerpt') Live.watch('automation/runs', { category: 'excerpt', date: today() }, { phase(st) { excerptToday = st; schedule(); } });
+  if (id === 'translator') queueMicrotask(() => Live.watch('automation/runs', { category: id, status: 'running' }, { phase(st) { runningRuns = st; schedule(); } }));
+  const excerptText = R.watchDates(schedule, { excerpt: id === 'excerpt' });
   page.root.addEventListener('click', async e => {
     const toggle = e.target.closest('[data-toggle]'), pause = e.target.closest('[data-pause]');
     if (e.target.closest('[data-more]')) { T.keep(page.root, '[data-more]', () => {}); loadMore(); return; }

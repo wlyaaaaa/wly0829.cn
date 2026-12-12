@@ -63,6 +63,21 @@
   let wide = wideScreen.matches, settling;
   wideScreen.addEventListener('change', () => { clearTimeout(settling); settling = setTimeout(() => { if (wideScreen.matches !== wide) { wide = wideScreen.matches; redraws.forEach(redraw => redraw()); } }, 300); });
   const onWideChange = redraw => redraws.push(redraw);
+  // 前台只设到北京午夜的一个闹钟。恢复页面时先算日期，再让共用轮询补读。
+  function onDayChange(redraw) {
+    const beijing = () => Date.now() + 8 * 3600000;
+    let day = Math.floor(beijing() / 86400000), timer;
+    function sync() {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      const now = beijing(), next = Math.floor(now / 86400000);
+      timer = setTimeout(sync, 86400000 - now % 86400000);
+      if (next !== day) { day = next; redraw(); }
+    }
+    document.addEventListener('visibilitychange', sync, true);
+    window.addEventListener('pageshow', sync);
+    sync();
+  }
   function wordsIn(part, at) {
     if (part.length <= 4) return keep(part);
     const segments = Array.from(segmenter.segment(part), ({ segment }) => segment);
@@ -111,5 +126,5 @@
     return seen.get(key) || [null, null];
   }
   const readingNote = at => at ? `（${window.LiveUI.time(at)} 的数）` : '';
-  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, keepDates, onWideChange, settingNotices, settingReadback, retrying, staleAt, reading, readingNote };
+  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, keepDates, onWideChange, onDayChange, settingNotices, settingReadback, retrying, staleAt, reading, readingNote };
 })();

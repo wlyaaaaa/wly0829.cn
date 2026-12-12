@@ -3,7 +3,7 @@
 // 表下各家自带的定时、这周替你做成了、近 7 天用时；“进行中”“近 72 小时跑完的”是一轮一张卡（自动修理一件一张卡），“出毛病的”按天排一长列。
 // 一类点进去是这一类的页 /live/automation/category/?type=<类>，“怎么干 ›”是 /live/automation/how/?type=<类>（主控 01:29 定单做一页）。
 // 读 /computer-access/live/v1/automation 和每一轮的列表 automation/runs（取数和转换在 runs.js）。
-// 网址：?view=running|problems|done 按下哪个按钮；?family=claude|codex|antigravity 只看一家（旧链接的 ?host= 也认）；?date=today|YYYY-MM-DD 只看那天；?status=running|completed|incomplete 只看一种结局。
+// 网址：?view=running|problems|done 按下哪个按钮；?family=claude|codex|antigravity 只看一家（旧链接的 ?host= 也认）；?date=today|yesterday|YYYY-MM-DD 只看那天；?status=running|completed|incomplete 只看一种结局。
 // 旧链接：?category=<类>、?type=<类> 转到这一类的页，?type=<类>#prompt-… #cat-… 转到怎么干页；一轮的详情在 /live/automation/run/?type=<类>&run=<轮号>（后台给的 ?type=…&run=… 转过去）。
 // 单件活（?work=）、修理的小类（?type=backup 这类）、按项目看（?project=）仍走原来的页 /live/automation/work/。
 (() => {
@@ -58,6 +58,7 @@
 
   // —— 筛选：网址里带的，和点分类按钮改的 ——
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const relative = date => date === 'today' || date === 'yesterday';
   // 按下哪个按钮：没写是“全部”；旧链接只看在跑的（?status=running）算“进行中”，只看某天、某种结局的算“近 72 小时跑完的”
   const VIEWS = ['running', 'problems', 'done'];
   const filter = {
@@ -65,12 +66,14 @@
       : params.get('status') || params.get('date') ? 'done' : null,
     // 只看一家一律写 ?family=；后台旧链接带 ?host= 的也认
     family: [params.get('family'), params.get('host')].map(v => String(v || '').toLowerCase()).find(v => Object.hasOwn(R.FAMILIES, v)) || null,
-    date: params.get('date') === 'today' || DAY.test(params.get('date') || '') ? params.get('date') : null,
+    date: relative(params.get('date')) || DAY.test(params.get('date') || '') ? params.get('date') : null,
     status: ['completed', 'incomplete'].includes(params.get('status')) ? params.get('status') : null,
   };
   // 今天的北京日期（YYYY-MM-DD）
   const today = () => T.dayKey(new Date().toISOString());
-  const dayOf = date => date === 'today' ? today() : date;
+  const dayOf = date => date === 'today' ? today() : date === 'yesterday' ? T.dayKey(new Date(Date.now() - 86400000).toISOString()) : date;
+  let shownDate = dayOf(filter.date);
+  const relativeTitle = () => shownDate === today() ? '今天' : filter.date === 'yesterday' && shownDate === dayOf(filter.date) ? '昨天' : '';
   // 暂停到几点：后台的 until_at 是 Unix 秒数（ISO 字符串也认），先换成 ISO 再交给 T.clock 这些（M801）
   const untilIso = v => { const t = typeof v === 'number' ? v * 1000 : T.stamp(v); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
   // 北京时间、看得懂的中文日期：今天的写“暂停到今天 22:00”，别的日子写“暂停到 11 月 25 日 周三 08:00”；读不出时刻给空。
@@ -101,12 +104,14 @@
   const pages = new Map(), BOARD = ['running', 'finished'];
   // 已撤的类仍能按天看历史轮次（R44）。
   const runIdsFor = d => [...(R.hasRoster(d) ? shownCats(d).map(c => c.id) : IDS).filter(id => id !== 'excerpt'), R.RETIRED];
-  let excerptToday, ledger, subs = [], board = null, boardOff = false;
+  let ledger, subs = [], board = null, boardOff = false;
   let runIds = [];
-  function watchRuns() {
+  function watchRuns(rollover = false) {
     for (const s of subs) s.stop();
-    subs = []; pages.clear(); backPages.clear(); excerptToday = undefined; board = null;
-    const date = filter.date ? dayOf(filter.date) : null;
+    subs = []; board = null;
+    const date = dayOf(filter.date), active = subs;
+    const switchDate = () => { shownDate = date; pages.clear(); backPages.clear(); };
+    if (!rollover || !pages.size) switchDate();
     if (!date && !boardOff) {
       board = {};
       const mine = board;
@@ -119,10 +124,18 @@
       runIds = runIdsFor(state?.data);
       for (const id of runIds) {
         const query = { category: id, date, exclude_check_only: 1 };
-        subs.push(Live.watch('automation/runs', query, { phase(st) { pages.set(id, st); readBack(id, st, query); schedule(); } }));
+        subs.push(Live.watch('automation/runs', query, { phase(st) {
+          if (active !== subs) return;
+          // 新日期还没读到时，旧轮次连同原日期留在原处。换身份或撤回时不能沿用。
+          if (shownDate !== date) {
+            const waiting = !Array.isArray(st.data?.items) && (!loaded(st) || st.offline || st.warming || P.retrying(st));
+            if (waiting && !st.publicPaused && !st.meta?.withdrawn && !st.meta?.publicationRevoked && T.viewerOf(st) === viewer) return;
+            switchDate();
+          }
+          pages.set(id, st); readBack(id, st, query); schedule();
+        } }));
       }
     }
-    subs.push(Live.watch('automation/runs', { category: 'excerpt', date: today() }, { phase(st) { excerptToday = st; schedule(); } }));
   }
   let queued = 0;
   const schedule = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };
@@ -153,6 +166,7 @@
         while (job.next != null && !seen.has(String(job.next))) {
           seen.add(String(job.next));
           const s = await Live.get('automation/runs', { ...query, cursor: job.next }).catch(() => null);
+          if (query.date && query.date !== dayOf(filter.date)) break;
           job.retrying = !Array.isArray(s?.data?.items) && P.retrying(s);
           if (backPages.get(id) !== job || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience || s.meta.at !== st.meta.at) break;
           job.rows.push(...s.data.items);
@@ -199,7 +213,7 @@
   }
   const inWindow = r => {
     const end = r.finishedAt;
-    if (filter.date) return T.dayKey(end) === dayOf(filter.date);
+    if (filter.date) return T.dayKey(end) === shownDate;
     return r.status === 'running' || Date.now() - (T.stamp(end) || 0) < 72 * 3600000;
   };
   // 自动修理一件一张卡，几轮收在卡里；别的一轮一张卡
@@ -416,7 +430,7 @@
   function chips(d) {
     const out = [];
     if (filter.family) out.push(['family', `只看 ${R.FAMILIES[filter.family]} 做的`]);
-    if (filter.date) out.push(['date', filter.date === 'today' || filter.date === today() ? '只看今天' : `只看 ${esc(filter.date.slice(5))}`]);
+    if (filter.date) out.push(['date', '只看' + (relativeTitle() || ' ' + esc(shownDate.slice(5)))]);
     if (filter.status) out.push(['status', { running: '只看在跑的', completed: '只看跑完的', incomplete: '只看没做成的' }[filter.status]]);
     return out.map(([key, text]) => `<span class="au-chip">${text}<button type="button" data-clear="${key}" aria-label="不${text}">×</button></span>`).join('');
   }
@@ -514,7 +528,7 @@
       const idle = `<p class="au-empty">这会儿没在跑${next ? ` · 下一个：${esc(when(next.next_at))} ${catLabel(d, next.id)}` : ''}</p>`;
       return datedRead + (legacy || incomplete) + sec('running', '进行中', v.counts.running, v.live.length ? v.live.map(c => card(d, v, c)).join('') : reading ? waiting : missing ? '' : idle);
     }
-    const day = filter.date ? (dayOf(filter.date) === today() ? '今天' : `${esc(dayOf(filter.date).slice(5))} 那天`) : '';
+    const day = filter.date ? relativeTitle() || `${esc(shownDate.slice(5))} 那天` : '';
     // 这一节的名字和按钮同一个叫法“近 72 小时跑完的”（第一屏图上的叫法；复查 11-26：按钮和标题叫法要统一）。“跑完”指这一轮结束了，
     // 下面卡片的点分颜色：绿点跑完、红点没做成、灰点暂时不修。只看没做成的时写“没做成的”
     const doneWhat = `${filter.status === 'incomplete' ? '没做成' : '跑完'}的`;
@@ -527,7 +541,7 @@
     // 按钮和标题上的数是轮数（后台两张列表的 total），自动修理同一件的几轮收在一张卡里，卡片张数会少：都读完了、张数确实少时，标题下面说一句（复查挑过对不上）
     const rounds = v.doneRounds != null && v.doneRounds === (v.counts.finished ?? -1) && v.done.length < v.doneRounds
       ? `<p class="tp-small au-roundsnote">${int(v.doneRounds)} 是轮数：自动修理同一件修了几轮的，收在同一张卡里，所以下面是 ${int(v.done.length)} 张卡。</p>` : '';
-    const excerpt = excerptToday?.data && known(excerptToday.data.total) ? `摘一句不在这里列，今天摘了 ${int(excerptToday.data.total)} 句。` : '';
+    const countText = excerptText(viewer), excerpt = countText ? `摘一句不在这里列，${countText}。` : '';
     const limit = !reading && !missing && !U.shouldFold(v.done.length - doneShown) ? v.done.length : doneShown;
     const left = v.done.length - limit;
     const more = left > 0 ? `<button type="button" class="au-more-btn" data-more-done>再看 ${int(Math.min(STEP, left))} 张 <span aria-hidden="true">›</span><small>还有 ${int(left)} 张</small></button>` : '';
@@ -548,7 +562,7 @@
     const rows = [...days.entries()].sort((a, b) => b[0].localeCompare(a[0]));
     // date 是北京日期 YYYY-MM-DD：按 UTC 解析再取 UTC 星期，不随浏览器本机时区变
     const week = ['日', '一', '二', '三', '四', '五', '六'];
-    const grid = rows.length ? `<div class="au-days">${rows.map(([date, x]) => `<button type="button" class="au-day" data-day="${date}"${x.had ? '' : ' disabled'} aria-pressed="${dayOf(filter.date || '') === date}">
+    const grid = rows.length ? `<div class="au-days">${rows.map(([date, x]) => `<button type="button" class="au-day" data-day="${date}"${x.had ? '' : ' disabled'} aria-pressed="${shownDate === date}">
       <b>${esc(date.slice(5))}</b><small>周${week[new Date(date + 'T12:00:00Z').getUTCDay()]}</small><span>${x.had ? `${int(x.n)} 轮${x.bad ? `<em> · 坏 ${int(x.bad)}</em>` : ''}` : '没记'}</span></button>`).join('')}</div>`
       : '<p class="au-empty">近 30 天每天的轮数后台还没给。</p>';
     return `<div class="au-older"><button type="button" class="au-older__toggle" data-older aria-expanded="${olderOpen}">更早的 · 近 30 天按天看 <span aria-hidden="true">${olderOpen ? '‹' : '›'}</span></button>${olderOpen ? grid : ''}</div>`;
@@ -588,7 +602,7 @@
   const spent = s => s < 60 ? [Math.round(s), '秒'] : s < 3600 ? [Math.round(s / 60), '分钟'] : null;
   function usage(d) {
     const seconds = d.results_7d?.ai_seconds ?? d.ai_usage?.total?.seven_day_seconds;
-    const days = list(d.ai_usage?.total?.days_7);
+    const days = list(d.ai_usage?.total?.days_7), currentDay = today();
     const u = d.ai_usage || {}, since = T.stamp(u.covered_since), weekStart = T.stamp(d.results_7d?.from) || Date.now() - 7 * 86400000;
     const short = known(seconds) && spent(seconds);
     const number = !known(seconds) ? ''
@@ -600,9 +614,9 @@
     const covered = `<small class="au-use__since">${known(seconds) && since && since > weekStart ? `<span>从 ${esc(when(u.covered_since))} 起记，更早的还没开始记</span>` : ''}${link(WEEK_HOURS, '三家各干了多少 ›', 'tp-link au-use__more')}</small>`;
     // 星期照上面日期格子的取法，按北京日期本身算，不用浏览器本机时区
     const names = ['日', '一', '二', '三', '四', '五', '六'];
-    const chart = days.some(x => known(x.seconds)) ? T.columns({ rows: days.map((x, i) => ({ label: i === days.length - 1 ? '今天' : names[new Date(x.date + 'T12:00:00Z').getUTCDay()],
+    const chart = days.some(x => known(x.seconds)) ? T.columns({ rows: days.map(x => ({ label: x.date === currentDay ? '今天' : names[new Date(x.date + 'T12:00:00Z').getUTCDay()],
       // seconds 是 null：那天没记录到用时，写“没记”；0：记录覆盖内确实没调用，画 0；带 missing_reason：只补回了一部分，写“至少”，原因写在图下
-      parts: [{ value: (x.seconds || 0) / 3600, color: i === days.length - 1 ? '#00a650' : '#9fdcb9' }], text: !known(x.seconds) ? '没记' : `${x.missing_reason ? '至少' : ''}${dec(x.seconds / 3600)}h` })),
+      parts: [{ value: (x.seconds || 0) / 3600, color: x.date === currentDay ? '#00a650' : '#9fdcb9' }], text: !known(x.seconds) ? '没记' : `${x.missing_reason ? '至少' : ''}${dec(x.seconds / 3600)}h` })),
       width: 380, height: 150, fmt: v => `${dec(v)}h`, grow: !drawn }) : `<p class="tp-small">每天各用多久后台还没分开给${known(seconds) ? '，先只有合计' : ''}。</p>`;
     const gaps = days.filter(x => x.missing_reason).map(x => `${esc(x.date.slice(5))}：${F(x.missing_reason, '为什么不全')}${known(x.seconds) ? `，至少 ${esc(T.duration(x.seconds).replace(/ 分$/, ' 分钟'))}` : ''}`);
     return `<section class="tp-panel au-use" id="usage"><div class="tp-panel__head"><h2>近 7 天后台 AI 共用了</h2></div><p class="au-use__num">${label}${known(seconds) ? '<small class="au-use__basis">只算自动任务各类登记的每次调用</small>' : ''}${covered}</p>${chart}${gaps.length ? `<p class="tp-small au-use__gaps">${gaps.join('；')}</p>` : ''}</section>`;
@@ -695,7 +709,7 @@
       main = `正在跑${ran ? ` · ${ran}` : ''}`; sub = doing ? `${doing.replace(/^正在/, '')}` : sub;
     } else if (m === 'off') { tone = 'off'; main = '关着，不用排时间'; sub = waiting || sub; }
     else if (m === 'paused') { tone = 'off'; main = esc(pausedText(c.setting?.until_at) || '暂停中'); }
-    else if (c.id === 'excerpt') main = excerptToday?.data && known(excerptToday.data.total) ? `今天摘了 ${int(excerptToday.data.total)} 句` : '空着';
+    else if (c.id === 'excerpt') main = excerptText(viewer) || '空着';
     else if (c.id === 'ai-commitments') main = '空着';
     else {
       const next = st.next_at || c.next_at;
@@ -720,8 +734,10 @@
   function todayText(c) {
     if (c.id !== 'ai-commitments') return '';
     const n = c.result_today?.count, s = c.ai_usage?.today_seconds;
+    const date = T.dayKey(c.result_today?.from || c.result_today?.at || state.data.at || state.shownAt);
+    const label = date && date !== today() ? date.slice(5) + ' ' : '今天';
     // 每一截整块不折行（窄栏里“用了 12 分钟”的“钟”会单独掉到下一行）
-    return [known(n) ? `今天做完 ${int(n)} 件` : '', known(s) ? `用了 ${s > 0 ? minutes(s) : '0 分钟'}` : ''].filter(Boolean).map(x => `<span class="au-nobr">${x}</span>`).join('，');
+    return [known(n) ? `${label}做完 ${int(n)} 件` : '', known(s) ? `用了 ${s > 0 ? minutes(s) : '0 分钟'}` : ''].filter(Boolean).map(x => `<span class="au-nobr">${x}</span>`).join('，');
   }
   const keepDates = html => html.replace(/<[^>]*>|(?:\d{1,2}-\d{1,2}|\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
@@ -947,7 +963,10 @@
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
-    if (kind !== viewer || state?.meta?.publicationRevoked) { lastDispatch = {}; categoryReadings.clear(); expandedResults.clear(); }
+    if (kind !== viewer || state?.meta?.publicationRevoked || state?.publicPaused) {
+      lastDispatch = {}; categoryReadings.clear(); expandedResults.clear();
+      if (shownDate !== dayOf(filter.date)) { pages.clear(); backPages.clear(); shownDate = dayOf(filter.date); }
+    }
     viewer = kind;
     if (!d) {
       const v = view({});
@@ -961,9 +980,8 @@
     const v = view(d), all = !filter.view;
     T.paint(page.root, R.asOwner(`${heading(d)}
       ${T.stateNote(state)}${pauses(d)}${buttons(d, v)}
-      ${all ? `${table(d, v)}<div class="tp-grid au-top">${results(d)}${usage(d)}</div>` : `<div class="au-list">${lists(d, v)}</div>`}`, viewer));
-    window.LiveBoardWrap.prose(page.root, '.tp-head p, .tp-note, .au-now p, .au-last-summary, .au-full p, .au-name > span, .au-foot, .au-win__tail, .au-sched .tp-sub > small');
-    if (all) measureResults();
+      ${all ? `${table(d, v)}<div class="tp-grid au-top">${results(d)}${usage(d)}</div>` : `<div class="au-list">${lists(d, v)}</div>`}`, viewer),
+      all ? measureResults : null, '.tp-head p, .tp-note, .au-now p, .au-last-summary, .au-full p, .au-name > span, .au-foot, .au-win__tail, .au-sched .tp-sub > small');
     drawn = true;
     const news = feed(d);
     page.tick.set(news, { off: state.offline, state: news.length ? state : tickState(d) });
@@ -1060,6 +1078,7 @@
       schedule();
     } });
   new ResizeObserver(measureResults).observe(page.root);
+  const excerptText = R.watchDates(schedule, { excerpt: true, rollover() { if (relative(filter.date)) watchRuns(true); } });
   P.onWideChange(schedule);   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
   document.fonts.ready.then(measureResults);
   const tickerWindow = document.querySelector('#tp-ticker .tp-ticker__window');
@@ -1096,7 +1115,7 @@
     // 四个按钮：换下面那块，按钮停在原处
     if (pick) { T.keep(page.root, '.au-views', () => setFilter({ view: pick.dataset.view === 'all' ? null : pick.dataset.view })); return; }
     if (clear) { setFilter({ [clear.dataset.clear]: null }); return; }
-    if (day) { setFilter({ view: 'done', date: day.dataset.day === today() ? 'today' : day.dataset.day }); T.reveal('done'); return; }
+    if (day) { setFilter({ view: 'done', date: day.dataset.day }); T.reveal('done'); return; }
     if (e.target.closest('[data-more-done]')) { T.keep(page.root, '[data-more-done]', () => { doneShown += STEP; draw(); }); return; }
     const older = e.target.closest('[data-older]');
     if (older) {

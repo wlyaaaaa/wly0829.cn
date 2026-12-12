@@ -49,7 +49,7 @@
   const when = value => {
     const iso = instant(value);
     if (!iso) return '';
-    return bjDay(iso) === bjDay(instant(state?.now) || new Date().toISOString()) ? U.time(iso) : `${U.date(iso)} ${U.time(iso)}`;
+    return bjDay(iso) === bjDay(Live.clock()) ? U.time(iso) : `${U.date(iso)} ${U.time(iso)}`;
   };
   const total = n => Number.isInteger(n) && n >= 0 ? n : null;
   const span = seconds => Number.isFinite(seconds) && seconds >= 0 ? U.minutes(seconds / 60) : '';
@@ -601,5 +601,6 @@
   };
   watching = Live.watch(resource, {}, { phase });
   P.onWideChange(() => state && paint());   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
+  P.onDayChange(() => state && paint());
   ready();
 })();
