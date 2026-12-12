@@ -44,7 +44,7 @@ python -B -X utf8 site-astro/tools/scan_glance.py --dist <dist> --pages /project
 python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 ```
 
-扫描默认 `published-diff`，按 Git 共享目录 `wly-oss/published.json` 比较上次成功发布与当前 HTML；外壳、排版引擎或共享脚本变化时用 `--pages all`。缺少成功记录时工具提示回退 `changed`，此时核实真实前版和累计范围。默认结果在 dist 同级 `scan-glance`，查看 `scan-result.json` 的逐页结果、截图、计时和 `dist_files_sha256`；`live_unavailable` 单列为实时接口不可用。
+扫描默认 `published-diff`，按 Git 共享目录 `wly-oss/published.json` 比较上次成功发布与当前 HTML；外壳、排版引擎或共享脚本变化时用 `--pages all`。缺少成功记录时工具提示回退 `changed`，此时核实真实前版和累计范围。默认结果在 dist 同级 `scan-glance`，查看 `scan-result.json` 的逐页结果、截图、计时和 `dist_files_sha256`；`live_unavailable` 单列为实时接口不可用。扫描提示在线上现版同样出现、这一版又没碰到那一处的，拿同一批页面在线上现版和这一版各扫一次比对，再写 `scan-review.json`：`scan_sha256` 填这份 `scan-result.json` 的 SHA-256，`findings` 逐条写 `index`（`failures` 里的序号，从 1 起）和比对后的理由；正式发布加 `--scan-review <文件>`，没写理由的条目照旧拦。按需更新批次用 `tools/update.py --batch <批次> publish --scan-review <文件>` 原样转给发布器。
 
 扫描等页眉回顶过渡和讲解图对焦播完再取样，不把图牌正常接替备用字、备用字牌显示时暂未出现的数字、快讯横向滚动和卡图的装饰光晕当成遮挡或溢出；规则正文里借历史出处碰巧命中的日期、智能体页正常的「截至」读数也不算陈旧，来源滞后和技能汇总仍提示核对。
 

@@ -442,6 +442,7 @@ def main():
     publish.add_argument("--dist", required=True, type=Path)
     publish.add_argument("--previous-manifest", type=Path)
     publish.add_argument("--previous-site-dist", type=Path)
+    publish.add_argument("--scan-review", type=Path, help="与线上现版比对后接受的扫描提示，原样转给发布器")
     publish.add_argument("--dry-run", action="store_true")
     commands.add_parser("result").add_argument("--report-generator")
     commands.add_parser("record-owner-update", help="从已成功回读的原批次补交本人更新回执")
@@ -523,6 +524,8 @@ def main():
                     command.extend(["--previous-manifest", args.previous_manifest.resolve()])
                 if args.previous_site_dist:
                     command.extend(["--previous-site-dist", args.previous_site_dist.resolve()])
+                if args.scan_review:
+                    command.extend(["--scan-review", args.scan_review.resolve()])
                 if args.dry_run:
                     command.append("--dry-run")
                 code = python("site-astro/tools/publish_site.py", *command, check=False)
