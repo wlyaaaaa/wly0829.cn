@@ -293,6 +293,7 @@ python -B -X utf8 tools/update.py --batch $batch scan --dist dist
 # 外壳、排版引擎或共享脚本有变化时，用这一行代替上一行
 # python -B -X utf8 site-astro/tools/scan_glance.py --dist dist --pages all --out '<本轮目录>/scan'
 python -B -X utf8 tools/update.py --batch $batch publish --dist dist --dry-run
+# 扫描提示在线上现版同样出现的，按发布说明写 scan-review.json，预演和正式发布都加 --scan-review <文件>
 # 第 6 步验收通过后，用同一批次和同一成品正式发布
 python -B -X utf8 tools/update.py --batch $batch publish --dist dist
 python -B -X utf8 tools/update.py --batch $batch result
