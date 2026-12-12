@@ -108,7 +108,8 @@
   // —— 整页同一段字只摆一次（主控 11-26 10:02：翻译官那场第一屏同一段话出了 4 遍；相邻或上下级两处字一样只显示一次，口径同自动任务一轮页、一件活页）——
   // render 从上往下登记已经摆出来的字：页头（标题、状态、最新进展）→ 现在（这一步、正式摘要、最新回复、任务原文）→ 思考摘要 → 过程记录里摘要、回复两行的原文。
   // 后面一字不差的就不再摆，留上面那处；字不一样的照旧都摆。比的是去掉“仅本人可见”“换了说法”这类标记以后的字，只剩标记的（访客版本来藏着的）照旧摆
-  let pageWords = new Set(), nowReply = '';
+  let pageWords = new Set(), nowReply = '', nowReplyMark;
+  const replyMark = html => html.match(/class="trust-note live-mark (live-mark--(?:reworded|rewritten))"/)?.[1];
   const once = html => { const words = flatWords(html); if (pageWords.has(words)) return false; if (words) pageWords.add(words); return true; };
 
   // —— 正在执行：当前这一步写大，下面是正式摘要、最新回复，各露一句、点开看全文 ——
@@ -236,7 +237,11 @@
     U.html($('log-part'), hasRoundList && (list.length || p) ? [tally, count == null ? '' : `共 ${count} 轮`].filter(Boolean).join(' · ') : '');
     const opened = new Set([...$('log').querySelectorAll('.route-round__helpers[open]')].map(el => el.closest('li').dataset.key));
     U.list($('log'), list.slice(0, batch.shown).map(r => {
-      const words = flatWords(r.reply), reply = r.reply ? [words && words === nowReply ? '就是「最新回复」那段' : r.reply, r.replyAt && U.nowrap(`（${r.replyAt}）`)].filter(Boolean).join('')
+      const words = flatWords(r.reply), same = words && words === nowReply;
+      // 同文换成引用时，保留共用字段渲染已挂在原句里的改写签。
+      const tag = r.replyTag || (same && replyMark(r.reply) === 'live-mark--reworded' && U.visitorRewrittenTag('交回', '', viewer));
+      const keepTag = same && tag && replyMark(tag) === nowReplyMark ? '' : tag;
+      const reply = r.reply ? [withTag(same ? '就是「最新回复」那段' : r.reply, keepTag), r.replyAt && U.nowrap(`（${r.replyAt}）`)].filter(Boolean).join('')
         : r.replyAt ? U.nowrap(`${stamp(r.record.replied_at)} 交回`) : r.pending ? '这一轮还没交回。'
           : r.record.field_gaps?.reply === 'host_reply_unavailable' ? '还没读到这一轮的交回内容。' : '这一轮回了什么没记下。';
       const work = roundWork(r, opened.has(r.key));
@@ -372,7 +377,9 @@
     // 接着登记“现在”这张卡：这一步（没有计划时是状态，跟页头那颗一样就不再写大字）、正式摘要、最新回复、任务原文（后三行由共用模块出）
     const current = nowText(plan), currentText = once(current) ? current : '';
     const facts = V.facts(rawReply, hasReply, missingReply, once), blockTag = V.blockTag;
-    nowReply = flatWords(facts.find(([, , clip]) => clip === 'reply')?.[1]);
+    const latestHtml = facts.find(([, , clip]) => clip === 'reply')?.[1] || '';
+    nowReply = flatWords(latestHtml);
+    nowReplyMark = replyMark(latestHtml);
     $('words').hidden = !facts.length; $('rec').hidden = false;
     U.html($('plan-box').querySelector('.route-h__text'), '执行计划' + (plan.plan.length ? blockTag('plan', '执行计划') : ''));
     drawThought();
