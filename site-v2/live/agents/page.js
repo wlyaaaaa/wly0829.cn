@@ -17,8 +17,16 @@
 
   // 三块各自选时段，打开时都选全部。
   let state, viewer = 'public', expanded = null, period = 'all', estPeriod = 'all', hookPeriod = 'all';
-  // 家别筛选全页共用，刷新回到全部。
-  let only = null;
+  // 家别筛选全页共用，普通打开默认全部；仅状态卡「今日实干」深链（#hours 且 ?only=1&family=）直筛对应家，保留既有 ?family=#hours 三家都在的高亮入口。
+  const validHost = id => HOSTS.some(h => h.id === id) ? id : null;
+  const urlHost = () => {
+    if (location.hash !== '#hours') return null;
+    const p = new URLSearchParams(location.search);
+    return p.get('only') === '1' ? validHost(String(p.get('family') || p.get('host') || '').toLowerCase()) : null;
+  };
+  const returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward' && history.state?.agentsView;
+  let only = returning ? validHost(returning.only) : urlHost();
+  if (returning) window.AgentsHours?.setPeriod?.(returning.period);
   const modelsOpen = new Set();  // 哪几家的型号清单展开了全部
   const drawn = new Set();       // 图只在第一次出现时描线、长柱
   const cellsBefore = new Map(); // 每格按当前钩子集合保留各时段最近一次有时刻的读数
@@ -117,12 +125,19 @@
     const lead = issues.find(i => fixer(i)) || issues.find(i => known(i.round));
     const fix = !owner && lead ? `<p class="ag-fix">${fixLink(lead, fixText(lead))}</p>` : '';
     const hooks = hostHooks(d, h);
+    const today = window.AgentsHours?.today?.(d, h.id);
+    const todayVal = !today || today.state === 'missing' ? `<span class="tp-fog">${state?.offline ? '没存下来' : '没读到'}</span>`
+      : today.state === 'unread' ? '<span class="tp-fog">没读到</span>'
+      : today.state === 'empty' ? '<span class="tp-fog">没记录</span>'
+      : `${today.least ? '<small>至少</small>' : ''}<b>${esc(today.text)}</b><small>小时</small>`;
+    const todayHref = T.path(`/live/agents/?hours=today&family=${h.id}&only=1#hours`);
     return `<article class="ag-score tp-flashable${dim(h.id)}" data-host="${h.id}">
       <header><span>${h.name}</span><small>${ruleStatus(x.entry, undefined, true)} ${T.lineDot}${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ${T.lineDot}${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
       <div class="ag-score__main"><div><p class="ag-score__word" data-tone="${tone}">${word}</p>${fix}
         <p class="tp-small">${none ? `${keep('照不照规矩')}${keep('还看不出')}` : c.unknown || c.fail.length ? `${keep(`${c.total} 项${!owner && !failed && c.unknown ? '' : '设置'}里`)} ${keep(`${c.pass} 项照规矩`)}` : `${keep(`${c.total} 项设置`)}${keep('都照规矩')}`}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
         ${T.ring(none ? null : c.pass, c.total, { color: T.TONE[tone] || T.TONE.repair })}</div>
-      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? keepWords('这家没有自带记忆。') : ''}${c.unknown ? open : keepWords('没有需要处理的差异。')}</p>`}</article>`;
+      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? keepWords('这家没有自带记忆。') : ''}${c.unknown ? open : keepWords('没有需要处理的差异。')}</p>`}
+      <a class="ag-score__today" href="${esc(todayHref)}" data-today-hours="${h.id}"><span>今日实干</span><span class="ag-score__todayval">${todayVal}<span class="ag-score__chev" aria-hidden="true">›</span></span></a></article>`;
   }
   // 首卡不另写“截至”：它就是这一轮的 d.at，顶栏“读到”或大标题区已经写过（页头同一时刻只说一次，本人 11-24 16:13 看图点头，M746）
   const statusSection = d => `<section class="tp-panel" id="status"><div class="tp-panel__head"><h2>三家现在管得对不对</h2></div>
@@ -569,6 +584,15 @@
   function measureCardSeparators() {
     T.fitDots(page.root, '.ag-score > header small');
   }
+  function markNavView() {
+    const entry = window.navigation?.currentEntry;
+    if (entry) try { window.navigation.updateCurrentEntry({ state: { ...entry.getState(), livePublicView: window.LiveView?.isPublic() } }); } catch {}
+  }
+  const mergeState = agentsView => ({ ...(history.state && typeof history.state === 'object' ? history.state : {}), agentsView });
+  function syncView() {
+    try { history.replaceState(mergeState({ only, period: window.AgentsHours?.getPeriod?.() || 'all' }), ''); markNavView(); } catch {}
+  }
+  if (!returning) syncView();
   function draw() {
     const d = state?.data;
     const kind = T.viewerOf(state);
@@ -583,7 +607,7 @@
     const headAt = asof(d.at, headerAt);
     const html = `<div class="tp-head"><div><h1>智能体</h1><p>三家 AI 被管得对不对、估工期准不准、干了多少活，再往下是三家怎么被管：设置和钩子。</p></div>
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
-      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, missing: gone, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
+      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline, onPeriod: syncView }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, missing: gone, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
     T.paint(page.root, html);
     window.LiveBoardWrap.prose(page.root, 'p:not(.tp-big, .ag-mlegend), h2 > small, .ag-config :is(th, td), .ag-heat-copy, .ag-heat-no-count, .ag-heat--none, .ag-hook-facts dd');
     measureCardSeparators();
@@ -622,7 +646,39 @@
     for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'hashchange', 'pagehide'])
       addEventListener(type, stop, { capture: true, passive: true, signal: input.signal });
   }
+  addEventListener('popstate', e => {
+    const saved = (e.state || history.state)?.agentsView;
+    // 页内锚点新建的历史项沿用当前筛选，滚动位置由浏览器恢复。
+    if (!saved) return syncView();
+    if (only !== saved.only || window.AgentsHours?.getPeriod?.() !== saved.period) {
+      only = validHost(saved.only);
+      if (only && expanded && expanded.split('/')[1] !== only) expanded = null;
+      window.AgentsHours?.setPeriod?.(saved.period);
+      draw();
+    }
+    if (saved.anchor === '#hours') document.getElementById('hours')?.scrollIntoView({ block: 'start' });
+    else if (Number.isFinite(saved.y)) window.scrollTo({ left: saved.x || 0, top: saved.y, behavior: 'instant' });
+  });
   page.root.addEventListener('click', e => {
+    const todayLink = e.target.closest('a[data-today-hours]');
+    if (todayLink && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      const href = todayLink.getAttribute('href'), next = todayLink.dataset.todayHours, curPeriod = window.AgentsHours?.getPeriod?.() || 'all';
+      if (href && (location.pathname + location.search + location.hash !== href || only !== next || curPeriod !== 'today')) {
+        try {
+          history.replaceState(mergeState({ only, period: curPeriod, x: scrollX, y: scrollY }), '');
+          markNavView();
+          history.pushState(mergeState({ only: next, period: 'today', anchor: '#hours' }), '', href);
+          markNavView();
+        } catch {}
+      }
+      only = next;
+      if (expanded && expanded.split('/')[1] !== only) expanded = null;
+      window.AgentsHours?.setPeriod?.('today');
+      draw();
+      document.getElementById('hours')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
     const set = e.target.closest('[data-only]'), pick = e.target.closest('[data-pick]');
     if (set || pick) {
       const next = set ? (set.dataset.only === 'all' ? null : set.dataset.only) : only === pick.dataset.pick ? null : pick.dataset.pick;
@@ -632,6 +688,7 @@
       only = next;
       if (only && expanded && expanded.split('/')[1] !== only) expanded = null;   // 别家展开着的钩子格收起来
       T.keep(page.root, anchor, draw);
+      syncView();
       return;
     }
     const moved = window.AgentsMoved?.click(e.target);
