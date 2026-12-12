@@ -122,6 +122,17 @@
     return { hosts, top, start, end, line, any: given.length > 0,
       label: `${offline ? '当时' : today ? '现在' : '截至'} ${U.time(new Date(lineAt).toISOString())}` };
   }
+  function timingIssue(total) {
+    const gaps = items(total.timing_gaps);
+    if (addUp(gaps.map(g => g.count)) !== total.missing_timing) return '没记全';
+    const fields = new Set(gaps.flatMap(g => items(g.fields)));
+    const start = fields.has('started_at'), end = fields.has('finished_at'), session = fields.has('session');
+    if (start && end && session) return '缺起止时间或对应的对话';
+    const time = start && end ? (gaps.every(g => g.fields.length === 2) ? '起止时间' : '开始或结束时间')
+      : start ? '开始时间' : end ? '结束时间' : '';
+    const what = [time, session && '对应的对话'].filter(Boolean);
+    return what.length ? '缺' + what.join('或') : '没记全';
+  }
   function agentsView(d, { now, offline }) {
     const today = d.today && typeof d.today === 'object' ? d.today : null, total = today?.total || {};
     const act = today?.activity && typeof today.activity === 'object' ? today.activity : null;
@@ -144,10 +155,12 @@
     const missingTiming = period?.total?.missing_timing;
     const missingHelpers = Object.entries(entries).flatMap(([id, name]) => {
       const n = period?.hosts?.[id]?.by_activity?.subagent?.missing_timing;
-      return Number.isInteger(n) && n > 0 ? [`${name} 帮手 ${n} 段`] : [];
+      return Number.isInteger(n) && n > 0 ? [homeUnit(`${name} ${n} 段`)] : [];
     });
     const timingNote = totalWork.total != null && Number.isInteger(missingTiming) && missingTiming > 0
-      ? `${R.timed(period.as_of) ? `工时截至 ${timeInDay(period.as_of, now)}。` : ''}${missingTiming} 段计时不全${missingHelpers.length ? `，含 ${missingHelpers.join('、')}` : ''}。` : '';
+      ? `${R.timed(period.as_of) ? homeUnit(`工时截至 ${timeInDay(period.as_of, now)}。`) : ''}${homeUnit(`${missingTiming} 段`)}${timingIssue(period.total)}`
+        + (totalWork.total > 0 ? '，能确认的时长已计入。' : '。')
+        + (missingHelpers.length ? `其中帮手有 ${missingHelpers.join('、')}。` : '') : '';
     // 哪几类没读到，判法照智能体页（agents/hours.js，M728）：后台对 Claude、Codex 某一类没有记录也给 null，单看某家某类是 null 不算；
     // 今天这段和“全部”那段三家合计里这一类都是 null，才算这一类没读到（回包没有 periods.all 时只看今天这段）
     const nil = q => k => !!q?.total?.by_activity && typeof q.total.by_activity === 'object' && !finite(q.total.by_activity[k]?.actual_minutes);
@@ -686,9 +699,9 @@
       const lack = v.lack.length > 0, what = `三家的${v.lack.join('、')}`;
       const reason = d.today?.activity?.gap;
       const lackNote = lack ? `这个数只算了${offline ? '当时' : ''}读到的；${offline ? `${esc(what)}没读到：${esc(U.offlineCardText())}` : miss(`${what}没读到`)}` : '';
-      const reasonNote = reason ? esc(`没算全，因为 ${reason}${/[。.]\s*$/.test(reason) ? '' : '。'}`) : '';
+      const reasonNote = reason ? esc(`${reason}${/[。.]\s*$/.test(reason) ? '' : '。'}`) : '';
       const existingNote = `${lackNote}${lackNote && reasonNote && !lackNote.endsWith('。') ? '。' : ''}${reasonNote}`;
-      const gapNote = existingNote || v.timingNote ? `<p class="b6-muted">${existingNote}${existingNote && v.timingNote && !existingNote.endsWith('。') ? '。' : ''}${esc(v.timingNote)}</p>` : '';
+      const gapNote = existingNote || v.timingNote ? `<p class="b6-muted">${existingNote}${existingNote && v.timingNote && !existingNote.endsWith('。') ? '。' : ''}${v.timingNote}</p>` : '';
       // 回包里的版号是采集时的比较依据。规则页展示网站另行发布的正文。
       const ruleVersion = typeof d.rule_version === 'string' && /^E[1-9]\d*$/.test(d.rule_version) ? esc(d.rule_version) : '';
       const ruleAt = R.timed(d.at) ? (dayStart(d.at) < dayStart(now) ? time(d.at) : U.time(d.at)) : '';
