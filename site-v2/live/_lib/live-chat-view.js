@@ -278,11 +278,21 @@
         const origin = U.chatFields.originLabel({ ...chat, source: r.record.source, dispatched_by: r.record.dispatched_by });
         const provider = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' }[chat.software || chat.id?.split(':')[0]];
         const start = r.record.source === 'manual' && !r.record.dispatched_by && provider ? `本人问 ${provider}` : origin;
-        const body = (key, label) => r[key] == null ? '' : logCell(field(r[key], typed ? r.record : chat, chat,
-          !typed && key === 'question' ? 'task_prompt' : key), label);
+        // 逐轮正文的标记属于这一轮，不能借用整场最近一次的判断。
+        const turnTag = (key, label, value) => {
+          if (!typed || U.visitorWholeHidden(chat) || !visibleText(value)) return '';
+          return U.visitorLabel(r.record, key, label, viewer) ||
+            U.visitorLabel(value, ['$', 'text', 'value'], label, viewer);
+        };
+        const body = (key, label, value = r[key]) => {
+          if (value == null) return '';
+          const html = logCell(field(value, typed ? r.record : chat, chat, !typed && key === 'question' ? 'task_prompt' : key), label);
+          return key === 'reply' ? html : withTag(html, turnTag(key, label, value));
+        };
         const replyAt = r.record.replied_at || r.reply?.at;
-        const progress = (Array.isArray(r.record.progress) ? r.record.progress : []).filter(visibleText).map(p => logCell(field(p, r.record, chat, 'progress'), '进展'));
+        const progress = (Array.isArray(r.record.progress) ? r.record.progress : []).filter(visibleText).map(p => body('progress', '进展', p));
         return { ...r, woken: wokenWords(r.record.woken_by), question: body('question', '任务原文'), summary: body('summary', '正式摘要'), progress, reply: body('reply', '最新回复'),
+          replyTag: turnTag('reply', '交回', r.reply),
           title: [Number.isInteger(r.number) && r.number > 0 ? `第 ${r.number} 轮` : r.record.word || '本轮开始', start === '来源没认出' ? '' : start].filter(Boolean).join(' · '),
           replyAt: validTime(replyAt) ? U.time(replyAt) : '' };
       });
@@ -429,7 +439,8 @@
       const replyTag = blockTag(['reply', 'latest_reply'], '最新回复');
       if (!replyContent) facts.push(['最新回复', privateSaid(missingReply, chat), false]);
       else if (once(privateSaid(reply, chat))) {
-        facts.push(['最新回复', privateSaid(reply, chat) + replyTag, 'reply']);
+        const html = privateSaid(reply, chat);
+        facts.push(['最新回复', currentHeading ? withTag(html, replyTag) : html + replyTag, 'reply']);
       }
       const prompt = chatCell(chat.task_prompt, '任务原文', chat);
       if (prompt && once(chatCell(chat.task_prompt, '任务原文', chat, 0, true))) facts.push(['', prompt, '', '任务原文']);
