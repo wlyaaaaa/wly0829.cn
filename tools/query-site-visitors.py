@@ -1360,9 +1360,17 @@ def due_snapshot(registry, instant):
     producer = live_producer()
     sources = producer.read(registry)["project_sources"]["wlyaaaaa/wly0829.cn"]["sources"]
     paths = {key: sources[f"website.{key}"]["path"] for key in ("public", "owner")}
+
+    def slot(at):
+        # Compare 15-minute monitor slots so a slightly earlier fourth run is still due.
+        return at.replace(minute=at.minute // 15 * 15, second=0, microsecond=0)
+
     try:
         snapshots = [producer.read(path) for path in paths.values()]
-        fresh = all(row.get("count_scope") == "external_only" and instant - datetime.fromisoformat(row["times"]["visitors"]) < timedelta(hours=1) for row in snapshots)
+        current_slot = slot(instant)
+        fresh = all(row.get("count_scope") == "external_only" and
+                    current_slot - slot(datetime.fromisoformat(row["times"]["visitors"])) < timedelta(hours=1)
+                    for row in snapshots)
     except (FileNotFoundError, ValueError, TypeError, KeyError):
         fresh = False
     return None if fresh else paths
