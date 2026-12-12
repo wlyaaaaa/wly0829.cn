@@ -7,7 +7,7 @@
   const PERIODS = [['today', '今天'], ['yesterday', '昨天'], ['d7', '近 7 天'], ['d30', '近 30 天'], ['all', '全部']];
   const KINDS = [['conversation', '普通对话'], ['subagent', '子代理'], ['automatic', '自动任务']];
   const ALL = { id: 'all', name: '全部', color: '#00a650' };
-  const COV_TEXT = { missing: '没读到', partial: '部分覆盖' };
+  const COV_TEXT = { missing: '的分时记录没读到', partial: '的工时只记到一部分' };
   // 从首页智能体卡“今天三家干了 N 小时”点进来带 ?hours=today：先选“今天”，和首页那个数对得上；直接打开照旧是默认
   const asked = new URLSearchParams(location.search).get('hours');
   let period = PERIODS.some(([id]) => id === asked) ? asked : DEFAULT_PERIOD, last = null, lastOnly, grow = true;
@@ -15,7 +15,7 @@
   const sum = values => values.reduce((total, value) => total + (value ?? 0), 0);
   const pad2 = n => String(n).padStart(2, '0');
   const hrs = (n, raw) => n === 0 && raw === 0 ? '0' : (n / 10).toLocaleString('zh-CN', { minimumFractionDigits: n < 1000 ? 1 : 0, maximumFractionDigits: 1 });
-  const minsText = m => m === 0 ? '0 分钟' : m < 1 ? `${T.dec(m, 1)} 分钟` : `${T.int(m)} 分钟`;
+  const minsText = m => `${T.dec(m, 2)} 分钟`;
   const fog = '<span class="tp-fog">没记录</span>', unread = '<span class="tp-fog">没读到</span>';
   const least = html => `<span class="ag-hleast"><small>至少</small> ${html}</span>`;
   // 某一家（或全部）这一段：合计、三类、没分出类的。已确认的分项（含 0）即使合计为空也保留显示。
@@ -65,19 +65,28 @@
       <p class="ag-hunit" aria-hidden="true">小时</p></div>`;
   }
   const ROW_HREF = { conversation: '/live/chats/', subagent: '/live/chats/', automatic: '/live/automation/' };
-  function table(cols, rest, lack) {
+  function table(cols, rest, lack, hourly) {
     // 已确认的数字（含 0）一律照显；仅真实为 null 时区分没读到、只记了合计或没记录
-    const cell = (s, k) => {
-      if (k === 'total') return s.total == null ? (lack.size ? unread : fog) : lack.size ? least(esc(hrs(s.display, s.total))) : esc(hrs(s.display, s.total));
+    const value = (n, raw) => {
+      const small = (period === 'today' || period === 'yesterday') && raw > 0 && n === 0;
+      return esc(hrs(n, raw)) + (small ? `<small>${minsText(raw)}</small>` : '');
+    };
+    const cell = ({ s, h }, k) => {
+      if (k === 'total') {
+        const missing = lack.size || (h === ALL ? HOSTS : [h]).some(host => hourly?.cov[host.id] === 'missing');
+        if (s.total == null) return missing ? unread : fog;
+        const total = value(s.display, s.total);
+        return missing ? least(total) : total;
+      }
       const raw = k === 'rest' ? s.rawRest : s.kinds[k];
-      if (raw != null && s.parts[k] != null) return esc(hrs(s.parts[k], raw));
+      if (raw != null && s.parts[k] != null) return value(s.parts[k], raw);
       if (lack.has(k)) return unread;
       if (s.total != null && Object.hasOwn(s.kinds, k) && Object.values(s.kinds).every(v => v == null)) return '<span class="tp-fog">只记了合计</span>';
       return fog;
     };
     const head = cols.map(c => `<th scope="col" class="${c.h.id === 'all' ? 'is-all' : ''}" style="--host:${c.h.color}"><button type="button" class="ag-hpick" ${c.h.id === 'all' ? 'data-only="all"' : `data-pick="${c.h.id}"`} aria-pressed="${cols.length === 1 || c.h.id === 'all'}">${c.h.id === 'all' ? '' : '<i class="tp-swatch"></i>'}${esc(c.h.name)}</button></th>`).join('');
     const name = (k, label) => ROW_HREF[k] ? `<a class="ag-hrowlink" href="${ROW_HREF[k]}">${label}<span aria-hidden="true">›</span></a>` : label;
-    const row = ([k, label]) => `<tr${k === 'total' ? ' class="is-sum"' : ''}><th scope="row">${name(k, label)}</th>${cols.map(c => `<td class="${c.h.id === 'all' ? 'is-all' : ''}">${cell(c.s, k)}</td>`).join('')}</tr>`;
+    const row = ([k, label]) => `<tr${k === 'total' ? ' class="is-sum"' : ''}><th scope="row">${name(k, label)}</th>${cols.map(c => `<td class="${c.h.id === 'all' ? 'is-all' : ''}">${cell(c, k)}</td>`).join('')}</tr>`;
     return `<table class="tp-table ag-htable"><thead><tr><th scope="col">类别</th>${head}</tr></thead><tbody>${[...KINDS, ...(rest ? [['rest', '没分出类']] : []), ['total', '合计']].map(row).join('')}</tbody></table>`;
   }
 
@@ -85,7 +94,7 @@
   function parseHourly(p, activeHosts, isToday) {
     const raw = p?.hourly;
     if (!raw || raw.hours !== 24 || !raw.hosts || typeof raw.hosts !== 'object') return null;
-    const currentHour = isToday && Number.isInteger(raw.current_hour) ? raw.current_hour : null;
+    const currentHour = isToday ? (Number.isInteger(raw.current_hour) ? raw.current_hour : Number.parseInt(T.clock(p.as_of), 10)) : null;
     const cov = raw.host_coverage && typeof raw.host_coverage === 'object' ? raw.host_coverage : {};
     const byHost = Object.fromEntries(activeHosts.map(h => {
       const arr = Array.isArray(raw.hosts[h.id]) ? raw.hosts[h.id] : [];
@@ -96,7 +105,7 @@
         const kinds = Object.fromEntries(['conversation', 'subagent', 'automatic', 'unclassified'].map(k => [k, known(s[k]) ? s[k] : null]));
         const mins = sum(Object.values(kinds)), missing = known(s.missing) ? s.missing : 0, running = known(s.in_progress) ? s.in_progress : 0;
         const coreOk = KINDS.every(([k]) => kinds[k] != null), partial = missing > 0 || !coreOk;
-        return { state: mins > 0 ? 'active' : !partial ? 'zero' : missing > 0 ? 'missing' : 'partial', mins, missing, running, kinds, partial, hasGap: missing > 0 };
+        return { state: mins > 0 ? 'active' : !partial ? 'zero' : missing > 0 ? 'missing' : 'partial', mins, missing, running, kinds, partial };
       })];
     }));
     const agg = Array.from({ length: 24 }, (_, i) => {
@@ -107,106 +116,86 @@
       const partial = cells.some(x => x.c.state === 'missing' || x.c.state === 'partial' || x.c.partial);
       return { i, state: mins > 0 ? 'active' : allZero ? 'zero' : (allMiss || missing > 0) ? 'missing' : 'partial', mins, missing, running, cells, partial, hasGap: missing > 0 || allMiss };
     });
-    return { currentHour, cov, byHost, agg, zeroHours: agg.filter(a => a.state === 'zero').map(a => a.i) };
+    return { cov, currentHour, agg, zeroHours: agg.filter(a => a.state === 'zero').map(a => a.i) };
   }
   function hourRanges(hours) {
     const out = [];
     for (const h of hours) { const tail = out.at(-1); if (tail && tail[1] + 1 === h) tail[1] = h; else out.push([h, h]); }
-    const text = out.slice(0, 3).map(([a, b]) => a === b ? pad2(a) : `${pad2(a)}–${pad2(b)}`).join('、');
-    return out.length > 3 ? `${text} 等 ${hours.length} 个整点` : `${text} 点`;
+    const text = out.slice(0, 3).map(([a, b]) => `${pad2(a)}:00–${pad2(b + 1)}:00`).join('、');
+    return out.length > 3 ? `${text} 等 ${hours.length} 个小时` : text;
   }
-  function hourDetail(a, onlyHost) {
+  function hourDetail(a, host) {
     const slot = `${pad2(a.i)}:00–${pad2(a.i + 1)}:00`;
     if (a.state === 'future') return `${slot} · 今天未到时段`;
-    const head = a.state === 'zero' ? '确无活动（0 分钟）'
-      : a.state === 'missing' ? (a.missing ? `缺数据（${a.missing} 段起止时间没记全）` : '没读到（缺数据）')
-      : a.state === 'partial' ? '部分覆盖（已覆盖类别为 0，其余未读齐）'
-      : `${a.partial ? '至少 ' : ''}${hrs(Math.round(a.mins / 6), a.mins)} 小时（${minsText(a.mins)}）${a.running ? ` · 进行中 ${a.running} 件` : ''}${a.missing ? ` · 缺 ${a.missing} 段` : ''}`;
-    if (onlyHost) {
-      const k = a.cells[0].c.kinds, parts = [...KINDS, ['unclassified', '没分出类']].filter(([id]) => k[id] > 0).map(([id, lb]) => `${lb} ${minsText(k[id])}`);
-      return `${slot} · ${onlyHost.name} ${head}${parts.length ? `（${parts.join(' / ')}）` : ''}`;
-    }
-    const each = a.cells.map(({ h, c }) => `${h.name} ${c.state === 'missing' ? (c.missing ? `缺 ${c.missing} 段` : '没读到')
-      : c.state === 'zero' ? '0' : c.state === 'partial' ? '部分覆盖' : `${minsText(c.mins)}${c.missing ? `(缺${c.missing})` : c.partial ? '(部分)' : ''}`}`).join(' · ');
-    return `${slot} · ${head} ｜ ${each}`;
+    const qty = a.mins < 3 ? minsText(a.mins) : `${hrs(Math.round(a.mins / 6), a.mins)} 小时`;
+    const head = a.state === 'zero' ? '确无活动（0 分钟）' : a.state === 'missing' ? '有缺数'
+      : a.state === 'partial' ? '部分记录，已知为 0' : `${a.partial ? '至少' : '合计'} ${qty}`;
+    const notes = [a.running && `统计时仍有 ${a.running} 件在进行`, host && a.missing && `缺 ${a.missing} 段`].filter(Boolean);
+    const parts = host ? [...KINDS, ['unclassified', '没分出类']].flatMap(([id, label]) => {
+      const v = a.cells[0].c.kinds[id];
+      return id === 'unclassified' && !v ? [] : [`${label} ${v == null ? '没记录' : minsText(v)}`];
+    }) : a.cells.map(({ h, c }) => `${h.name} ${c.state === 'missing' ? (c.missing ? `缺 ${c.missing} 段` : '缺数') : c.state === 'partial' ? '记录不全'
+      : `${minsText(c.mins)}${c.missing ? `（缺 ${c.missing} 段）` : c.partial ? '（部分）' : ''}`}`);
+    return [[slot, head, ...notes].filter(Boolean).join(' · '), ...parts].join('\n');
   }
-  function daySummary(cols, mine, host, lack, span, one, isToday, H) {
-    const activeCols = host ? cols : cols.slice(0, -1), cov = H?.cov || {};
-    const anyMissHost = activeCols.some(c => cov[c.h.id] === 'missing'), anyPartHost = activeCols.some(c => cov[c.h.id] === 'partial');
-    const pre = (lack.size || anyMissHost) && mine.total != null ? '<small class="ag-hpre">至少</small>' : '';
-    const bigTotal = mine.total == null ? (lack.size || anyMissHost ? unread : fog) : `${pre}${esc(hrs(mine.display, mine.total))}<small>小时</small>`;
-    const dayWord = isToday ? '今天' : '昨天', spanWord = isToday ? `${one(span)} 小时` : '24 小时', covTag = anyMissHost || anyPartHost ? ' · 部分覆盖' : '';
-    const conc = !lack.size && mine.total != null && span >= .25
-      ? `<div class="ag-hkpi"><div class="ag-hkpi__val">${esc(mine.total === 0 ? '0' : one(mine.total / 60 / span))}<small>个</small></div><div class="ag-hkpi__sub">${esc(spanWord)}平均同时在干</div></div>` : '';
-    const past = H ? H.agg.filter(a => a.state !== 'future') : [];
-    const noneKnown = H && past.length > 0 && past.every(a => a.state === 'missing' || a.partial);
-    const zeroKpi = H ? `<div class="ag-hkpi"><div class="ag-hkpi__val">${noneKnown ? '<span class="tp-fog">待补全</span>' : `${H.zeroHours.length}<small>小时</small>`}</div>
-      <div class="ag-hkpi__sub">${esc(noneKnown ? '尚无完整整点覆盖' : H.zeroHours.length ? `确无活动时段（${hourRanges(H.zeroHours)}）` : '已核整点均有活动')}</div></div>` : '';
-    const items = host
-      ? KINDS.map(([k, label]) => ({ name: label, color: host.color, kind: k, raw: mine.kinds[k], part: mine.parts[k], pick: 'data-only="all"', cov: cov[host.id] }))
-      : activeCols.map(c => ({ name: c.h.name, color: c.h.color, kind: '', raw: c.s.total, part: c.s.display, pick: `data-pick="${c.h.id}"`, cov: cov[c.h.id] }));
-    const maxV = Math.max(1, ...items.map(x => x.raw || 0));
-    const shares = items.map(x => {
-      const pct = x.raw > 0 ? Math.max(2, x.raw / maxV * 100) : 0;
-      const val = x.raw == null ? (x.cov === 'missing' || lack.size ? unread : fog) : `${esc(hrs(x.part, x.raw))} h`;
-      const fill = `<i class="${x.kind ? 'ag-hseg ' : ''}ag-hshare__fill${grow ? ' is-grow' : ''}"${x.kind ? ` data-kind="${x.kind}"` : ''} style="width:${pct}%"></i>`;
-      return `<button type="button" class="ag-hbar ag-hshare" ${x.pick} style="--host:${x.color}" aria-label="${esc(`${x.name} ${x.raw == null ? '未读到' : `${hrs(x.part, x.raw)} 小时`}`)}">
-        <span class="ag-hshare__name">${esc(x.name)}</span><span class="ag-hshare__track">${fill}</span><span class="ag-hshare__val">${val}</span></button>`;
-    }).join('');
-    return `<div class="ag-hday-side"><div class="ag-hkpis"><div class="ag-hkpi is-main"><div class="ag-hkpi__val">${bigTotal}</div><div class="ag-hkpi__sub">${esc(`${dayWord}${host ? ` ${host.name} ` : '叠加'}实干${covTag}`)}</div></div>${conc}${zeroKpi}</div><div class="ag-hshares">${shares}</div></div>`;
-  }
+
   function day24h(p, H, host, isToday) {
-    const dateTag = p?.date ? p.date.slice(5) : '', dayLabel = isToday ? '今天' : `昨天（${dateTag}）`;
-    const subTitle = host ? `${dayLabel} ${host.name} 24 小时分时工时` : `${dayLabel} 24 小时总工时 + 三家各自时段`;
-    if (!H) return `<div class="ag-h24 ag-h24--empty"><p class="tp-small">逐小时明细这一轮后台还没送来，暂只显示${isToday ? '今天' : '昨天'}汇总。</p></div>`;
-    const peak = Math.max(...H.agg.map(a => a.mins / 60), 0), peakI = peak > 0 ? H.agg.findIndex(a => a.mins / 60 === peak) : -1;
-    const yStep = peak <= 3 ? 1 : T.niceMax(peak / 3), yMax = Math.max(1, Math.ceil(peak / yStep - 1e-9) * yStep);
-    const yTicks = Array.from({ length: Math.round(yMax / yStep) + 1 }, (_, i) => i * yStep);
-    const ts = isToday && p?.as_of ? Date.parse(p.as_of) : NaN, bjNow = Number.isFinite(ts) ? new Date(ts + 8 * 3600000) : null;
-    const nowClock = bjNow ? `${pad2(bjNow.getUTCHours())}:${pad2(bjNow.getUTCMinutes())}` : '';
-    const nowPct = isToday ? Math.max(0, Math.min(100, (bjNow ? bjNow.getUTCHours() + bjNow.getUTCMinutes() / 60 : (H.currentHour ?? 0) + .5) / 24 * 100)) : null;
-    const nowEdge = nowPct == null ? '' : nowPct < 8 ? ' is-left' : nowPct > 92 ? ' is-right' : '';
-    const nowOverlay = nowPct != null ? `<div class="ag-h24-future" style="left:${nowPct}%">${100 - nowPct >= 14 ? '<span>今天未到时段</span>' : ''}</div>
-      <div class="ag-h24-now${nowEdge}" style="left:${nowPct}%"><span>现在 ${esc(nowClock)}</span></div>` : '';
-    const yHtml = yTicks.map(t => `<span style="bottom:${t / yMax * 100}%">${esc(T.dec(t))}</span>`).join('');
-    const hLines = [...new Set([...yTicks, ...(yMax >= 1 ? [1] : [])])].map(t => `<i class="ag-h24-hline${t === 1 ? ' is-ref' : ''}" style="bottom:${t / yMax * 100}%"></i>`).join('');
-    const colsHtml = H.agg.map(a => {
-      const tip = hourDetail(a, host), hVal = a.mins / 60, barPct = hVal > 0 ? Math.min(100, hVal / yMax * 100) : 0;
+    const day = isToday ? '今天' : '昨天';
+    if (!H) return `<p class="tp-small">这一轮还没收到逐小时明细，先看${day}汇总。</p>`;
+    const slots = H.agg;
+    const peak = slots.reduce((a, b) => a.mins >= b.mins ? a : b), high = peak.mins / 60;
+    const step = high <= 3 ? 1 : T.niceMax(high / 3);
+    // 给峰值留出独立的字高，时刻签在绘图区上方。
+    const top = Math.max(1, Math.ceil(high / step) * step), scale = Math.max(top, high * 1.18);
+    const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+    const yHtml = ticks.map(t => `<span style="bottom:${t / scale * 100}%">${T.dec(t)}</span>`).join('');
+    const lines = [...new Set([...ticks, 1])].map(t => `<i class="ag-h24-hline${t === 1 ? ' is-ref' : ''}" style="bottom:${t / scale * 100}%"></i>`).join('');
+    const clock = isToday && T.clock(p.as_of);
+    const at = clock && clock.split(':').map(Number), now = at && (at[0] + at[1] / 60) / 24 * 100;
+    const overlay = clock ? `<div class="ag-h24-future" style="left:${now}%">${now < 78 ? '<span>今天未到时段</span>' : ''}</div>
+      <div class="ag-h24-now" style="--now:${now}%"><span>截至 ${clock}</span></div>` : '';
+    const kinds = [...KINDS];
+    if (host && slots.some(a => a.cells[0].c.kinds.unclassified > 0)) kinds.push(['unclassified', '没分出类']);
+    const key = (id, color, height) => `<i class="ag-hseg" data-kind="${id === 'unclassified' ? 'rest' : id}" style="--host:${color}${height ? `;height:${height}%` : ''}"></i>`;
+    const colsHtml = slots.map(a => {
+      const tip = hourDetail(a, host), height = a.mins / 60 / scale * 100;
       let inner = '';
       if (a.state === 'active') {
-        const cap = a.running > 0 ? '<i class="ag-h24-cap" aria-hidden="true"></i>' : '';
-        if (host) {
-          const k = a.cells[0].c.kinds, segHtml = [...KINDS.map(([id]) => [id, k[id] || 0]), ['rest', k.unclassified || 0]]
-            .filter(([, v]) => v > 0).map(([id, v]) => `<i class="ag-hseg" data-kind="${id}" style="flex:${v}"></i>`).join('');
-          inner = `<span class="ag-h24-bar is-stack${grow ? ' is-grow' : ''}" style="height:${barPct}%;--host:${host.color}">${cap}${segHtml}</span>`;
-        } else inner = `<span class="ag-h24-bar${grow ? ' is-grow' : ''}" style="height:${barPct}%">${cap}</span>`;
-      } else if (a.state === 'zero') inner = '<i class="ag-h24-zero" aria-hidden="true"></i>';
-      const peakIn = a.hasGap && barPct >= 66;
-      const peakBadge = a.i === peakI && hVal >= .05 ? `<em class="ag-h24-peak${peakIn ? ' is-in' : ''}"${peakIn ? '' : ` style="bottom:calc(${barPct}% + 3px)"`}>${esc(hrs(Math.round(a.mins / 6), a.mins))}</em>` : '';
-      const gapBadge = a.hasGap ? '<em class="ag-h24-gap" aria-hidden="true">缺</em>' : '';
-      return `<button type="button" class="ag-h24-col is-${a.state}${a.hasGap ? ' has-gap' : ''}${a.partial && a.state === 'active' ? ' is-partial' : ''}" data-h24="${a.i}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" title="${esc(tip)}">${gapBadge}${peakBadge}${inner}</button>`;
+        const parts = host ? kinds.map(([id]) => [id, host.color, a.cells[0].c.kinds[id]]) : a.cells.map(({h, c}) => [h.id, h.color, c.mins]);
+        inner = `<span class="ag-h24-bar${grow ? ' is-grow' : ''}" style="height:${height}%">${parts.filter(([, , v]) => v > 0).map(([id, color, v]) => key(id, color, v / a.mins * 100)).join('')}</span>`;
+      } else if (a.state === 'zero') inner = '<i class="ag-h24-zero"></i>';
+      const badge = a === peak && high > 0 ? `<em class="ag-h24-peak" style="bottom:calc(${height}% + 3px)">${high < .05 ? '&lt;0.1' : hrs(Math.round(a.mins / 6), a.mins)}</em>` : '';
+      return `<button type="button" class="ag-h24-col is-${a.state}${a.hasGap ? ' has-gap' : a.partial ? ' has-part' : ''}${a.i === H.currentHour ? ' is-current' : ''}" data-h24="${a.i}" aria-label="${esc(tip)}">${inner}${badge}</button>`;
     }).join('');
-    const xTicks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(t => `<span class="${t % 6 ? 'is-sub' : ''}" style="left:${t / 24 * 100}%">${t === 0 || t === 24 ? `${t} 点` : t}</span>`).join('');
-    const laneMax = Math.max(1, ...HOSTS.flatMap(h => (H.byHost[h.id] || []).map(c => c.mins / 60)));
-    const lanesHtml = host ? '' : `<div class="ag-h24-lanes">${HOSTS.map(h => {
-      const cells = H.byHost[h.id] || [], cTag = COV_TEXT[H.cov[h.id]];
-      const strip = cells.map((c, i) => {
-        const pct = c.mins > 0 ? Math.min(100, c.mins / 60 / laneMax * 100) : 0, tip = hourDetail(H.agg[i], null);
-        const body = c.state === 'active' ? `<span class="ag-h24-lbar${grow ? ' is-grow' : ''}" style="height:${pct}%">${c.running ? '<i class="ag-h24-cap"></i>' : ''}</span>`
-          : c.state === 'zero' ? '<i class="ag-h24-zero"></i>' : '';
-        return `<span class="ag-h24-lcell is-${c.state}${c.hasGap ? ' has-gap' : ''}" data-h24="${i}" data-tip="${esc(tip)}" title="${esc(tip)}">${body}</span>`;
-      }).join('');
-      const lNow = nowPct != null ? `<div class="ag-h24-future" style="left:${nowPct}%"></div><i class="ag-h24-lnow" style="left:${nowPct}%"></i>` : '';
-      return `<div class="ag-h24-lane" style="--host:${h.color}"><button type="button" class="ag-h24-lname" data-pick="${h.id}"><span><i class="tp-swatch"></i>${esc(h.name)}</span>${cTag ? `<small>${cTag}</small>` : ''}</button><div class="ag-h24-ltrack">${lNow}${strip}</div></div>`;
-    }).join('')}</div>`;
-    const hasRun = isToday || H.agg.some(a => a.running > 0);
-    const legend = `<span class="ag-h24-legend" aria-hidden="true">${host
-      ? KINDS.map(([id, lb]) => `<span><i class="ag-h24-sw ag-hseg" data-kind="${id}" style="--host:${host.color}"></i>${lb}</span>`).join('')
-      : '<span><i class="ag-h24-sw is-all"></i>三家总叠加</span>'}<span><i class="ag-h24-sw is-zero"></i>确无活动 (0)</span><span><i class="ag-h24-sw is-part"></i>部分覆盖</span><span><i class="ag-h24-sw is-miss"></i>有缺数</span>${hasRun ? '<span><i class="ag-h24-sw is-run"></i>进行中</span>' : ''}${isToday ? '<span><i class="ag-h24-sw is-fut"></i>未到时段</span>' : ''}</span>`;
-    return `<div class="ag-h24"><div class="ag-h24-head"><div class="ag-h24-title"><strong>${esc(subTitle)}</strong><span>${host ? '按普通对话 / 子代理 / 自动任务分色' : '上层正绿看三家合力，下层三条泳道对齐同一 0–24 点刻度看谁在干、谁在歇'}</span></div>${legend}</div>
-      <div class="ag-h24-main"><div class="ag-h24-yaxis" aria-hidden="true"><small>小时</small>${yHtml}</div><div class="ag-h24-plot">${hLines}${nowOverlay}<div class="ag-h24-cols">${colsHtml}</div></div></div>
-      <div class="ag-h24-xaxis" aria-hidden="true"><div></div><div class="ag-h24-xticks">${xTicks}</div></div>${lanesHtml}
-      <div class="ag-h24-readout" role="status" aria-live="polite">悬停、点击或用方向键切到任意整点，看各家与三类明细（北京自然日 00:00–24:00）</div></div>`;
+    const xTicks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(t => `<span style="left:${t / 24 * 100}%">${t === 0 || t === 24 ? `${t} 点` : t}</span>`).join('');
+    const colors = host ? kinds.map(([id, label]) => `<span>${key(id, host.color)}${label}</span>`)
+      : HOSTS.map(h => `<button type="button" data-pick="${h.id}">${key(h.id, h.color)}${h.name}</button>`);
+    const statuses = [
+      [H.zeroHours.length, 'zero', '确无活动'], [slots.some(a => a.partial && !a.hasGap), 'part', '部分记录'],
+      [slots.some(a => a.hasGap), 'gap', '有缺数'], [clock, 'run', '当前小时'], [clock, 'future', '未到'],
+    ].filter(([show]) => show).map(([, id, label]) => `<span><i class="is-${id}"></i>${label}</span>`);
+    const hint = host ? '再点表头的名字，回到三家' : '点表头的名字，只看这一家';
+    const peakText = high > 0 ? `${slots.some(a => a.partial) ? '已记录的' : ''}峰值 ${peak.i} 点 · ${high < .05 ? minsText(peak.mins) : hrs(Math.round(peak.mins / 6), peak.mins) + ' 小时'}` : '';
+    return `<div class="ag-h24">
+      <div class="ag-h24-title"><strong>${day}${host ? ` ${host.name}` : ''} 24 小时分时工时</strong><span>虚线为 1 小时</span></div>
+      <div class="ag-h24-legend">${colors.join('')}${statuses.join('')}</div>
+      <div class="ag-h24-main"><div class="ag-h24-yaxis" aria-hidden="true"><small>小时</small>${yHtml}</div>
+        <div class="ag-h24-plot">${lines}${overlay}<div class="ag-h24-cols">${colsHtml}</div>
+          <div class="ag-h24-readout" aria-hidden="true"></div>
+          <div class="ag-h24-xticks" aria-hidden="true">${xTicks}</div>
+        </div></div>
+      <div class="ag-h24-foot"><span>${hint}</span><span>${esc(peakText)}</span></div></div>`;
+  }
+
+  function dayCoverage(H, host) {
+    if (!H) return '';
+    const hosts = host ? [host] : HOSTS;
+    const coverage = Object.entries(COV_TEXT).map(([state, label]) => {
+      const group = hosts.filter(h => H.cov[h.id] === state);
+      return group.length ? `${group.length === 3 ? '三家' : group.map(h => h.name).join('、') + ' '}${label}` : '';
+    }).filter(Boolean);
+    if (H.zeroHours.length) coverage.push(`${hourRanges(H.zeroHours)} 确无活动`);
+    return coverage.length ? coverage.join('，') + '。' : '';
   }
 
   function gapNote(mine, gapHrs) {
@@ -217,10 +206,10 @@
       const key = f.includes('started_at') && f.includes('finished_at') ? 'both' : f[0];
       if (n > 0 && Object.hasOwn(by, key)) by[key] += n;
     }
-    const parts = [['finished_at', '缺结束时间'], ['started_at', '缺开始时间'], ['both', '缺开始和结束时间'], ['session', '缺原生会话归属']]
+    const parts = [['finished_at', '没记下结束时间'], ['started_at', '没记下开始时间'], ['both', '没记下起止时间'], ['session', '没记下属于哪场对话']]
       .filter(([k]) => by[k] > 0).map(([k, lb]) => `${T.int(by[k])} 段${lb}`);
-    const hrsTag = gapHrs.length ? `（涉及 ${gapHrs.slice(0, 3).join('、')}${gapHrs.length > 3 ? ' 等' : ''}）` : '';
-    return (parts.length && sum(Object.values(by)) === mine.missing ? parts.join('，') : `${T.int(mine.missing)} 段起止时间没记全`) + hrsTag;
+    const hrsTag = gapHrs.length ? `（涉及 ${hourRanges(gapHrs)}）` : '';
+    return (parts.length && sum(Object.values(by)) === mine.missing ? '有 ' + parts.join('，') : `${T.int(mine.missing)} 段起止时间没记全`) + hrsTag;
   }
 
   function render(d, viewer, only) {
@@ -235,7 +224,7 @@
     const lag = isToday && m?.source && p?.as_of && Date.parse(p.as_of) - Date.parse(m.source) > 6e5 ? `对话和帮手只记到 ${T.when(m.source)}` : '';
     const dayBadge = period === 'yesterday' && p?.date ? `昨日 ${p.date.slice(5)} · 00:00–24:00` : '';
     const asof = [dayBadge || (p?.as_of && (last?.asof ? last.asof(p.as_of) : `截至 ${T.when(p.as_of)}`)), lag, gap && `${T.day(first)} 起才有记录`].filter(Boolean).join(' · ');
-    const head = `<div class="tp-panel__head ag-hhead"><h2>${esc(title)}<small>三家实际在干的时间，同时在干的叠加算，没做完的算到此刻</small></h2>
+    const head = `<div class="tp-panel__head ag-hhead${isDay ? ' is-day' : ''}"><h2>${esc(title)}<small>${host && isDay ? '' : '三家'}实际在干的时间，同时在干的叠加算${isToday ? '，没做完的算到统计时刻' : isDay ? '' : '，没做完的算到此刻'}</small></h2>
       <div class="ag-hside">${seg}${asof ? `<span class="tp-asof">${esc(asof)}</span>` : ''}</div></div>`;
     grow = grow && !!p;
     let body;
@@ -256,30 +245,57 @@
       const gone = last?.gone || (what => `${what}：${U.waitMissing()}`);
       const lackNote = lack.size ? `合计只算了${last?.offline ? '当时' : ''}读到的；${gone(`${host ? `${host.name} ` : '三家'}的${KINDS.filter(([k]) => lack.has(k)).map(([, label]) => label).join('、')}`)}` : '';
       const reason = isToday && m.todayGap, reasonNote = reason ? `没算全，因为 ${reason}${/[。.]\s*$/.test(reason) ? '' : '。'}` : '';
-      const gapHrs = H ? H.agg.filter(a => a.missing > 0).map(a => `${pad2(a.i)}:00–${pad2(a.i + 1)}:00`) : [];
+      const gapHrs = H ? H.agg.filter(a => a.missing > 0).map(a => a.i) : [];
       const runAt = period === 'yesterday' ? '昨日 24:00 统计时' : p.as_of ? `${T.when(p.as_of)} 统计时` : '统计时';
-      const notes = [
-        !lack.size && mine.total > 0 && span >= .25 && `这 ${one(span)} 小时里平均同时 ${one(mine.total / 60 / span)} 个在干`,
-        mine.split && '自动任务这一行还算了各家自带的定时和后台程序开的对话；自动任务页只算派活程序派出的每一轮，所以两边的数可能对不上',
-        mine.total != null && !mine.split && '这一段后台还没分出普通对话、子代理、自动任务，只有合计',
-        mine.running > 0 && `${runAt}有 ${T.int(mine.running)} 件还在进行`,
-        gapNote(mine, gapHrs),
-      ].filter(Boolean);
-      const said = [lackNote + (lackNote && reasonNote && !lackNote.endsWith('。') ? '。' : '') + reasonNote, notes.length ? `${notes.join('；')}。` : ''].filter(Boolean);
-      const right = isDay ? daySummary(cols, mine, host, lack, span, one, isToday, H) : `${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}`;
-      body = `<div class="tp-grid ag-hgrid-wrap${host && !isDay ? ' is-one' : ''}${isDay ? ' is-day' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && s.rest > 0), lack)}</div><div>${right}</div></div>
-        ${isDay ? day24h(p, H, host, isToday) : ''}${said.length ? `<p class="tp-small ag-hnote">${said.map(esc).join('<br>')}</p>` : ''}`;
+      const avg = !lack.size && mine.total > 0 && span >= .25 ? `这 ${one(span)} 小时里，平均同时有 ${one(mine.total / 60 / span)} 个在干。` : '';
+      const running = mine.running > 0 ? `${runAt}还有 ${T.int(mine.running)} 件在进行。` : '';
+      const how = mine.split ? '“自动任务”还包括各家定时和后台程序开的对话。自动任务页只算派活程序派出的轮次。'
+        : mine.total != null ? '这一段只有合计，还没分出普通对话、子代理和自动任务。' : '';
+      const gaps = gapNote(mine, gapHrs);
+      const explain = lackNote + (lackNote && !lackNote.endsWith('。') ? '。' : '') + reasonNote;
+      const note = (...parts) => parts.filter(Boolean).map(esc).join('<br>');
+      const general = note(avg + running, how), coverage = note(dayCoverage(H, host) + explain, gaps && gaps + '。');
+      const split = isDay && general && coverage;
+      const foot = isDay ? (split ? `<span>${general}</span><span>${coverage}</span>` : general || coverage)
+        : note(explain, avg + how + running + (gaps ? gaps + '。' : ''));
+      const right = isDay ? day24h(p, H, host, isToday) : `${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}`;
+      body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}${isDay ? ' is-day' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && s.rest > 0), lack, H)}</div><div>${right}</div></div>
+        ${foot ? `<p class="tp-small ag-hnote${split ? ' has-sides' : ''}">${foot}</p>` : ''}`;
     }
     grow = false;
     return `<section class="tp-panel ag-hours" id="hours">${head}${body}</section>`;
   }
 
   function highlightHour(sec, el) {
-    const idx = el?.dataset?.h24, box = sec?.querySelector('.ag-h24'), out = box?.querySelector('.ag-h24-readout');
-    if (!box || idx == null) return;
-    box.querySelectorAll('.is-hi').forEach(n => n.classList.remove('is-hi'));
-    box.querySelectorAll(`[data-h24="${idx}"]`).forEach(n => n.classList.add('is-hi'));
-    if (out && el.dataset.tip) out.textContent = el.dataset.tip;
+    const out = sec.querySelector('.ag-h24-readout');
+    if (!out) return;
+    sec.querySelector('.ag-h24-col.is-hi')?.classList.remove('is-hi');
+    out.replaceChildren();
+    if (!el) return;
+    el.classList.add('is-hi');
+    const i = Number(el.dataset.h24), left = i >= 12;
+    out.classList.toggle('on-left', left);
+    out.style.setProperty('--edge', `${(left ? 24 - i : i + 1) / 24 * 100}%`);
+    const [head, ...items] = el.getAttribute('aria-label').replace(/(\d) (小时|分钟|段|件)/g, '$1\u00a0$2').split('\n');
+    const swatches = sec.querySelectorAll('.ag-h24-legend .ag-hseg');
+    const summary = document.createElement('strong');
+    summary.textContent = head;
+    out.append(summary);
+    items.forEach((item, j) => {
+      const part = document.createElement('span');
+      part.append(swatches[j].cloneNode(), item.replace('分钟', '分'));
+      out.append(part);
+    });
+    // 单家工时低于一小时时，峰顶会落在图中间，明细让开它。
+    out.style.top = '';
+    const peak = sec.querySelector('.ag-h24-peak')?.getBoundingClientRect();
+    if (peak) {
+      const r = out.getBoundingClientRect();
+      if (r.left < peak.right && r.right > peak.left && r.top < peak.bottom && r.bottom > peak.top) {
+        const y = peak.top - out.offsetParent.getBoundingClientRect().top;
+        out.style.top = `${y > r.height + 4 ? y - r.height - 4 : y + peak.height + 4}px`;
+      }
+    }
   }
   window.AgentsHours = {
     html(d, viewer, opts = {}) { last = { d, viewer, only: opts.only || null, asof: opts.asof || null, missing: opts.missing || null, gone: opts.gone || null, offline: !!opts.offline, onPeriod: opts.onPeriod || null }; return render(d, viewer, last.only); },
@@ -300,6 +316,7 @@
     if (!sec) return;
     const col = e.target.closest?.('[data-h24]');
     if (col && sec.contains(col)) { highlightHour(sec, col); return; }
+    if (sec.querySelector('.ag-h24-col.is-hi')) highlightHour(sec);
     const b = e.target.closest?.('[data-hperiod]');
     if (!b || !last || !sec.contains(b) || b.dataset.hperiod === period) return;
     period = b.dataset.hperiod; grow = true;
@@ -313,7 +330,13 @@
     const col = e.target.closest?.('[data-h24]'), sec = document.getElementById('hours');
     if (col && sec?.contains(col)) highlightHour(sec, col);
   });
+  for (const ev of ['mouseout', 'focusout']) document.addEventListener(ev, e => {
+    const plot = e.target.closest?.('.ag-h24-cols');
+    if (!plot || plot.contains(e.relatedTarget)) return;
+    highlightHour(plot.closest('#hours'), ev === 'mouseout' ? plot.querySelector(':focus') : null);
+  });
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && e.target.closest?.('.ag-h24-col')) highlightHour(e.target.closest('#hours'));
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     const col = e.target.closest?.('.ag-h24-col'), sec = document.getElementById('hours');
     if (!col || !sec?.contains(col)) return;
