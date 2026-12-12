@@ -8,8 +8,12 @@
   const U = window.LiveUI, L = window.LiveLight, R = window.LiveRuns, { esc } = U, $ = id => document.getElementById(id);
   const p = new URLSearchParams(location.search), id = p.get('id');
   const hero = $('hero'), part = name => hero.querySelector(`[data-part="${name}"]`);
-  const SETTLED = { fixed: '修好了', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你' };
-  const STEP = { not_fixed: '没修好', deferred: '先放着', superseded: '并进了别的一件', not_done: '没办成' };
+  const SETTLED = { fixed: '修好了', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你', handed_off: '交给别的线', not_worth: '不值得修', not_done: '没办成' };
+  function outcomeOf(row) {
+    const out = row.outcome === 'recovered' ? 'recovered' : row.resolution || row.outcome;
+    return out === 'not_fixed' && (row.outcome === 'not_done' || row.event === 'Close' && ['ended', 'superseded'].includes(row.to)) ? 'not_done' : out;
+  }
+  const STEP = { not_fixed: '没修好', deferred: '先放着', superseded: '并进了别的一件' };
   const KIND = { repair: '修理', verify: '验收' };
   const HOST = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
   let viewer = 'public', item = null, history = [], misjudged = [], at = null, policy, repeat, repeatAsked = false, first = true;
@@ -72,11 +76,28 @@
 
   // 现在是哪一种：了结了（修好、已恢复、定了不修、转给你）、欠着（AI 在修的或到点还没了结的）、放着（等约好的日子或某个结果）
   function stateOf(d) {
-    const out = d.resolution === 'recovered' ? 'recovered' : d.outcome;
+    const out = outcomeOf(d);
     if (!d.state && SETTLED[out]) return { closed: true, out, label: out === 'to_owner' ? `转给${you()}` : SETTLED[out], level: out === 'fixed' || out === 'recovered' ? 'green' : 'gray' };
-    const late = !d.running && (d.overdue === true || timed(d.next_at) && ms(d.next_at) <= Date.now());
+    const due = d.overdue === true || timed(d.next_at) && ms(d.next_at) <= Date.now();
+    const late = !d.running && due;
     const owed = d.group === 'owed' || d.group !== 'parked' && (d.running || d.state === 'working' || late);
-    return { group: owed ? 'owed' : 'parked', late, label: owed ? '欠着' : '放着', level: late ? 'blue' : owed ? 'green' : 'gray' };
+    return { group: owed ? 'owed' : 'parked', due, late, label: owed ? '欠着' : '放着', level: late ? 'blue' : owed ? 'green' : 'gray' };
+  }
+
+  // 旧账有的只留下调用起止，整轮没有结束字段。正在办要能对上这一轮。
+  function roundStatus(d, r) {
+    if (timed(r.end_at)) return '';
+    if (r.id != null && d.running?.round_id === r.id ||
+        r.status === 'running' && !r.stale && r.q !== 'stale') return '正在办';
+    if (!r.kind && r.ai_calls?.length && r.ai_calls.every(c => timed(c.end_at))) return '这次 AI 调用已结束';
+    return '已开始，没读到结束记录';
+  }
+
+  function dueStatus(d, nextAt) {
+    const since = t => timed(t) && ms(t) >= ms(nextAt);
+    const followed = d.rounds?.some(r => since(r?.at) || since(r?.end_at)) || d.checks?.some(c => since(c?.at));
+    if (followed) return '已有跟进，还没了结';
+    return d.running ? '这件事正在办' : '到点了，还没读到复查记录';
   }
 
   // 每看一次（待本人定的 A：每一轮都列一行）：自动修理那几件按每一轮列（修理、验收各一行，写型号档位，点进那一轮）；AI 约好的事每一轮就是到点去看一次。
@@ -87,7 +108,7 @@
     const rows = [];
     const rounds = (Array.isArray(d.rounds) ? d.rounds : []).filter(r => r && (timed(r.end_at) || timed(r.at)));
     // 修理、验收的小签只给自动修理那几件；AI 约好的事每一轮都是到点去看一次，不写“修理”。访客版那一轮的字被藏（只剩“仅本人可见”）就不写字，原因写在下面
-    for (const r of rounds) rows.push({ at: r.end_at || r.at, start: r.at || r.end_at, round: true, kind: repair ? KIND[r.kind] || '' : '', live: !r.end_at, outcome: r.verdict,
+    for (const r of rounds) rows.push({ at: r.end_at || r.at, start: r.at || r.end_at, round: true, kind: repair ? KIND[r.kind] || '' : '', status: roundStatus(d, r), outcome: r.verdict,
       text: (t => /^仅本人可见[。.]?$/.test(T(t)) ? null : t)(r.deliverable ?? r.summary),
       who: [r.actual_model || r.executor, r.actual_effort || r.requested_effort].filter(Boolean).join(' · '), href: site(r.source_href), why: r.source_unavailable_reason, tag: hiddenTag(r) });
     const roundOf = t => rows.filter(r => r.round && ms(t) >= ms(r.start) - 2000 && ms(t) <= ms(r.at) + 600000)
@@ -107,7 +128,7 @@
       && (e.event === 'Add' || /^(开始|登记)/.test(e.label || '')));
     for (const e of history) if (e && timed(e.at)) {
       if (e === start) continue;
-      const out = e.resolution === 'recovered' ? 'recovered' : e.outcome, kind = SETTLED[out] ? (out === 'to_owner' ? `转给${you()}` : SETTLED[out]) : STEP[out] || '';
+      const out = outcomeOf(e), kind = SETTLED[out] ? (out === 'to_owner' ? `转给${you()}` : SETTLED[out]) : STEP[out] || '';
       // 同一时刻那一轮已经有一行：不另起一行，这一步的结果（先放着、修好了……）挂在那一轮“修理”“验收”后面
       const own = rows.find(r => r.round && [r.at, r.checkAt].some(hits(e.at)));
       if (own) {
@@ -141,6 +162,43 @@
     return `${tail}<details class="iss-more" data-fold-anchor><summary>前面写的 ${esc(lines.length - 1)} 段</summary>${lines.slice(0, -1).map(s => `<p>${keepWords(esc(s))}</p>`).join('')}</details>`;
   }
 
+  // 单件只改原件上的开关。写口已复读，详情下一版出来前先用它确认的结果。
+  const notices = P.settingNotices();
+  let savedMode = null;
+  function switchMode(d) {
+    if (d.commitment?.can_change !== true) return null;
+    const mode = savedMode || d.commitment.mode;
+    return mode === 'on' || mode === 'off' ? mode : null;
+  }
+  function switchButton(d, closed, repair) {
+    const owner = viewer === 'owner', mode = switchMode(d);
+    if (closed || repair || (owner ? !mode : !['waiting', 'working', 'deferred'].includes(d.state))) return '';
+    // 公开读数只有等待说明，不带本人开关。这里仅用它选按钮文字。
+    const resume = owner ? mode === 'off' : T(d.wait?.text).startsWith('这件约定已暂停');
+    const label = resume ? '恢复这一件' : '只停这一件';
+    const access = owner ? '' : ` data-need-trusted="${label}"`;
+    const busy = notices.waiting(d.id) ? ' disabled aria-busy="true"' : '';
+    return `<button type="button" class="btn iss-switch" data-mode="${resume ? 'on' : 'off'}"${access}${busy}><i aria-hidden="true"></i>${label}</button>`;
+  }
+  $('three').addEventListener('click', async e => {
+    const button = e.target.closest('.iss-switch');
+    if (!button || !item || notices.waiting(item.id)) return;
+    if (viewer !== 'owner') return window.TrustModal.show();
+    const target = item.id, mode = button.dataset.mode, current = switchMode(item);
+    if (!current || mode === current) return;
+    notices.start(target);
+    render();
+    const reply = await window.Live.automationSetting({ operation: 'commitment-mode', id: target, value: { mode } })
+      .catch(() => ({ status: 'unknown' }));
+    if (viewer !== 'owner' || item?.id !== target) return notices.clear();
+    if (reply.status === 'saved' && reply.current?.mode === mode) {
+      savedMode = mode;
+      notices.finish('ok', mode === 'off' ? '只停了这一件，不影响已经开始的任务' : '已恢复这一件');
+    } else if (reply.error === 'cockpit_owner_required') notices.clear();
+    else notices.finish('fail', reply.message || '还没确认存上，请再点一次');
+    render();
+  });
+
   function render() {
     const d = item, s = stateOf(d), st = U.status({ level: s.level });
     hero.classList.remove('is-unavailable');
@@ -158,25 +216,36 @@
     const limit = positive(d.check_limit) ? d.check_limit : null, looked = Number.isInteger(d.check_count) ? d.check_count : null;
     const [shownLimit, limitAt] = P.reading(readings, 'check-limit', limit, at);
     const full = looked != null && limit != null && looked >= limit;
-    const waitOf = s.group === 'parked' ? d.park?.text != null ? d.park : d.wait : s.group === 'owed' && !s.late ? d.fixer?.text != null ? d.fixer : d.wait : null;
-    const wait = waitOf?.text ?? null;
+    const repair = T(d.registered_by) === '自动修理' || T(d.registered_by_text) === '自动修理';
+    const active = !s.closed && (d.running?.href || d.running?.round_id);
+    const claimed = !active && d.state === 'working' && /^AI\s*已接手。?$/.test(T(d.fixer?.text));
+    const waitOf = (active || claimed) && d.fixer?.text ? d.fixer : d.wait?.text ? d.wait : d.park;
+    const paused = viewer === 'owner' && switchMode(d) === 'off';
+    const wait = paused || savedMode && d.commitment?.mode === 'off' ? null
+      : waitOf?.text ?? (d.wait?.kind === 'wait_claim' ? '等 AI 接手' : null);
     // 在等什么这句对外换了说法的，原位挂“对外换了说法”（两版都挂，M930；“接下来”那格是同一句时也挂）
     const waitTag = (t => t ? ` ${t}` : '')(waitOf ? U.visitorLabel(waitOf, 'text', '在等什么这句', viewer) : '');
-    const next = s.closed ? null : d.story?.next ?? wait;
-    const nextAt = !s.closed && !full && timed(d.next_at) ? d.next_at : null;
-    const look = s.closed ? '' : full ? `${esc(limit)} 次看满了，AI 停手`
-      : nextAt ? `<span>${s.late ? `过了原定时间还没核 · 原定 ${clock(nextAt)}` : `下次 ${clock(nextAt)} 看`}</span>` : '';
-    const nth = s.closed || full || looked == null ? '' :
-      `${nextAt ? `第 ${esc(looked + 1)} 次看` : `看过 ${esc(looked)} 次`}${shownLimit == null ? '' : `，最多 ${esc(shownLimit)} 次${P.readingNote(limitAt)}`}`;
+    // 看满次数不代表已经了结。自动修理仍可另有核对安排，约定的旧日期只作原定时间。
+    const nextAt = !s.closed && !paused && timed(d.next_at) ? d.next_at : null;
+    const original = full && !repair;
+    const reason = T(wait) && T(wait) !== '等约好的时间再看。' ? wait : null;
+    const pending = reason || (active ? '正在办' : repair || d.state === 'working' ? '账本还没有这次的处理结果' : '等 AI 判结局');
+    const showPending = full && (original || !nextAt || reason) || !active && d.state === 'working' && !nextAt;
+    const next = s.closed ? null : paused ? '这件约定已暂停，恢复后接着做。'
+      : savedMode === 'on' && !T(d.story?.next) ? '这件约定已恢复。'
+      : showPending ? pending : d.story?.next ?? wait;
+    const nextLabel = s.due || original ? '原定' : full ? '下次核对' : '下次';
+    const look = nextAt ? `<span>${nextLabel} ${clock(nextAt)}${full ? '' : ' 看'}</span>` : '';
+    const nth = s.closed || looked == null ? '' :
+      `${nextAt && !full ? `第 ${esc(looked + 1)} 次看` : `看过 ${esc(looked)} 次`}${shownLimit == null ? '' : `，最多 ${esc(shownLimit)} 次${P.readingNote(limitAt)}`}`;
     // “等约好的时间再看”和后面“下次几点看”是一回事，有钟点时不写这半句
     const dateOnly = (d.park?.kind || d.wait?.kind) === 'wait_date' && nextAt;
     const bits = [`${st.lamp}<b>${esc(s.label)}</b>`, !dateOnly && T(wait) && nodot(T(wait)) !== nodot(T(next)) && F(nodot(wait), '在等什么') + waitTag, look, nth,
-      d.running?.href && go(d.running.href, '正在办')].filter(Boolean);
+      active && d.running.href && go(d.running.href, '正在办')].filter(Boolean);
     put(part('state'), bits.map(b => `<span>${b}</span>`).join('')); part('state').hidden = false;
     L.tone(hero, st.tone);
 
     // 谁几点记下：自动修理查出来的写第一次发现的时刻，AI 约好的写记下的时刻
-    const repair = T(d.registered_by) === '自动修理' || T(d.registered_by_text) === '自动修理';
     const who = T(d.registered_by_text) && T(d.registered_by_text) !== '登记人未记下' ? d.registered_by_text : T(d.registered_by) ? d.registered_by : '';
     const born = repair && timed(d.first_at) ? d.first_at : timed(d.accepted) ? d.accepted : d.first_at;
     const src = [timed(born) && `${who ? `${F(who, '谁记的')} ` : ''}${clock(born)} ${repair ? '查出来记下' : '记下'}`,
@@ -185,10 +254,14 @@
 
     // 三格
     const what = d.story?.what ?? d.progress_summary ?? d.outcome_text ?? d.text;
-    const cells = [['发生了什么', what], ['有什么影响', d.story?.impact], ['接下来', next]]
-      .filter(([, v]) => T(v));
+    const cells = [['发生了什么', what], ['有什么影响', d.story?.impact], ['接下来', next, switchButton(d, s.closed, repair)]]
+      .filter(([, v, button]) => T(v) || button);
     $('three').style.setProperty('--cells', String(Math.max(1, cells.length)));
-    put($('three'), cells.map(([h, v]) => `<section class="dossier-card glass iss-cell"><h2>${h}</h2><p>${keepWords(F(v, h))}${h === '接下来' && waitTag && nodot(T(v)) === nodot(T(wait)) ? waitTag : ''}</p></section>`).join(''));
+    put($('three'), cells.map(([h, v, button]) => {
+      const title = `<h2>${h}</h2>`;
+      const text = T(v) ? `<p>${keepWords(F(v, h))}${h === '接下来' && waitTag && nodot(T(v)) === nodot(T(wait)) ? waitTag : ''}</p>` : '';
+      return `<section class="dossier-card glass iss-cell">${button ? `<div class="iss-next">${title}${button}</div>` : title}${text}</section>`;
+    }).join(''));
 
     // 每看一次
     const rows = steps(d, repair), isChat = h => /^\/live\/chat\//.test(h || ''), anyChat = rows.some(r => isChat(r.href)), anyRun = rows.some(r => r.href && !isChat(r.href));
@@ -197,13 +270,15 @@
       const repeated = r === rows.at(-1) && cells.some(([, v]) => nodot(T(r.text)) === nodot(T(v)));
       const meta = [r.who && esc(r.who), r.href && go(r.href, r.linkLabel || goName(r.href)), r.tag, T(r.why) && `<span class="iss-why">${F(r.why, '为什么打不开')}</span>`].filter(Boolean).join(' · ');
       const time = r.kind === '卡关了' ? cardStamp(r.at) : when(r.at);
-      return `<li class="run iss-step" data-dot="${dotKind}"><div class="run__main"><p><b class="iss-when">${esc(time)}</b>${r.kind ? `<span class="iss-kind">${esc(r.kind)}</span>` : ''}${r.step ? `<span class="iss-kind">${esc(r.step)}</span>` : ''}${r.live ? '<span class="iss-kind" data-live>正在办</span>' : ''}${repeated ? '' : stepText(r.text)}</p>${meta ? `<p class="iss-meta">${meta}</p>` : ''}</div></li>`;
+      const status = r.status ? `<span class="iss-kind"${r.status === '正在办' ? ' data-live' : ''}>${esc(r.status)}</span>` : '';
+      return `<li class="run iss-step" data-dot="${dotKind}"><div class="run__main"><p><b class="iss-when">${esc(time)}</b>${r.kind ? `<span class="iss-kind">${esc(r.kind)}</span>` : ''}${r.step ? `<span class="iss-kind">${esc(r.step)}</span>` : ''}${status}${repeated ? '' : stepText(r.text)}</p>${meta ? `<p class="iss-meta">${meta}</p>` : ''}</div></li>`;
     };
-    const nextRow = s.closed ? '' : full ? `<li class="run iss-step" data-dot="next"><div class="run__main"><p>${esc(limit)} 次看满了，AI 停手</p></div></li>`
-      : nextAt ? `<li class="run iss-step" data-dot="${s.late ? 'late' : 'next'}"><div class="run__main"><p><b class="iss-when">${esc(when(nextAt))}</b>${looked != null ? `第 ${esc(looked + 1)} 次看 · ` : ''}${s.late ? '到点了还没看' : '还没到时间'}</p></div></li>`
-      : T(wait) ? `<li class="run iss-step" data-dot="next"><div class="run__main"><p>下一次：${F(wait, '在等什么')}</p></div></li>` : '';
+    const prefix = full || s.due ? `${nextLabel} ` : '';
+    const nextRow = s.closed || paused || full && !nextAt ? ''
+      : nextAt ? `<li class="run iss-step" data-dot="${s.late ? 'late' : 'next'}"><div class="run__main"><p><b class="iss-when">${prefix}${esc(when(nextAt))}</b>${!full && looked != null ? `第 ${esc(looked + 1)} 次看 · ` : ''}${original ? '' : s.due ? dueStatus(d, nextAt) : '还没到时间'}</p></div></li>`
+      : T(wait) && !d.running && !claimed ? `<li class="run iss-step" data-dot="next"><div class="run__main"><p>下一次：${F(wait, '在等什么')}</p></div></li>` : '';
     const html = rows.map(row).join('') + nextRow;
-    put($('steps'), html || `<li class="run run--empty"><p class="run__none">还没看过。</p></li>`);
+    put($('steps'), html || `<li class="run run--empty"><p class="run__none">${positive(looked) ? `看过 ${esc(looked)} 次，这份记录里没有每次的经过。` : '还没看过。'}</p></li>`);
     $('looks').hidden = false;
     const foot = $('steps-foot');
     foot.textContent = rows.some(r => r.href) ? `每一轮就是那一轮 AI 的对话，点“${anyChat && anyRun ? '那一轮 ›”“那场对话' : anyChat ? '那场对话' : '那一轮'} ›”看它说了什么、做了什么。` : '';
@@ -273,7 +348,7 @@
     const reg = site(d.registered_by_href);
     const regRound = reg ? [...(Array.isArray(d.rounds) ? d.rounds : []), ...history.flatMap(e => Array.isArray(e?.rounds) ? e.rounds : [])].find(r => r && site(r.source_href) === reg) : null;
     const whoHtml = who ? `${reg ? go(reg, F(who, '谁记的')) : F(who, '谁记的')}${hiddenTag(regRound) && ` ${hiddenTag(regRound)}`}${T(d.registered_by_unavailable_reason) ? `<small>${F(d.registered_by_unavailable_reason, '为什么打不开')}</small>` : ''}` : '';
-    const fixer = d.running?.href ? go(d.running.href, '正在办') : s.group === 'owed' && !s.late && T(d.fixer?.text) ? F(d.fixer.text, '谁在修') : '';
+    const fixer = d.running?.href ? go(d.running.href, '正在办') : d.running && T(d.fixer?.text) ? F(d.fixer.text, '谁在修') : '';
     const kind = repair ? ['auto-repair', '自动修理'] : ['ai-commitments', 'AI 约好的事'];
     const belong = `${go('/live/automation/', '自动任务')} <span class="live-unit">${go(R.listHref({ category: kind[0] }), R.categoryName(kind[0], viewer) || kind[1])}</span>`;
     const project = typeof d.project_name === 'string' && d.project_name && d.project ? go(`/live/project/?id=${encodeURIComponent(d.project)}`, esc(d.project_name)) : '';
@@ -281,6 +356,9 @@
     const reason = closeReason(closed?.kind);
     const cardText = closed ? `那张卡${stamp} 关了${reason ? `（${reason}${closed.kind === 'ai_closed' ? `，不用${you()}管了` : ''}）` : ''}`
       : `已放进等${you()}的事`;
+    const handoff = s.out === 'handed_off' && typeof d.evidence_ref === 'string' && d.evidence_ref.startsWith('/live/') && !d.evidence_ref.includes('\\') ? d.evidence_ref : '';
+    const detail = s.out === 'not_worth' || s.out === 'handed_off' ? [d.repair_summary, d.outcome_text, d.reason].find(v => T(v)) : null;
+    const result = handoff ? go(handoff, esc(s.label)) : esc(s.label);
     const rows = [
       fact('谁记的', whoHtml),
       fact('记下', timed(born) ? esc(when(born)) : ''),
@@ -288,7 +366,7 @@
       fact('重开次数', Number.isInteger(d.reopen_count) ? esc(d.reopen_count) : ''),
       fact('谁在修', fixer),
       fact('怎么算办完', T(d.done_when) ? F(d.done_when, '怎么算办完') : ''),
-      fact('结局', s.closed ? esc(s.label) + (site(d.owner_href) ? ` ${go(d.owner_href, esc(cardText))}` : '') : ''),
+      fact('结局', s.closed ? result + (detail ? ` · ${F(detail, '结局说明')}` : '') + (site(d.owner_href) ? ` ${go(d.owner_href, esc(cardText))}` : '') : ''),
       fact('属于', belong),
       fact('项目', project),
       fact('关联任务', T(d.task_name) ? F(d.task_name, '关联任务') : ''),
@@ -371,6 +449,7 @@
       if (kind !== viewer && item && (!d?.item?.id || d.q === 'warming')) { item = null; empty(U.waitWord); ended = false; }
       if (kind !== viewer) { viewer = kind; policy = undefined; repeat = undefined; repeatAsked = false; readings.clear(); }
       if (!d?.item?.id || d.q === 'warming') return;
+      savedMode = null;
       if (item?.id && item.id !== d.item.id) readings.clear();
       $('rest').hidden = false; ended = false; delete hero.dataset.updating;
       at = meta.at || d.at || null; item = d.item; policy = d.policy ?? policy; history = Array.isArray(d.history) ? d.history : [];
