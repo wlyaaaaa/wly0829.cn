@@ -162,12 +162,18 @@ def prepare_page(root, folder, page_id, row, tools, raw, web, settings):
                 if path in routed_paths:
                     graph[href] = href
             fresh = converter.read_actions(action, graph, key)
-            # 分块页第一格的“看实况”牌匾（本人 12-04，M1684）直接写在网页数据里，稿里写不出带锚点的实况去处；
-            # 按稿重写按钮时，稿里没有同一去处的就照原位留着，不然一转页就丢（12-12 丢过 26 个）。
+            # 分块页的实况牌匾可直接写在网页数据里。稿里同名按钮未写地址时会默认指向 /cockpit/。
             old = current.get(ident, {}).get("buttons", [])
             for i, button in enumerate(old):
-                if button.get("label", "").startswith(("看实况", "看本项目实况")) and all(
-                        b.get("label") != button.get("label") and b.get("href") != button.get("href") for b in fresh):
+                label, href = button.get("label", ""), button.get("href")
+                if not label.startswith(("看实况", "看本项目实况")):
+                    continue
+                for draft in fresh.copy():
+                    if draft.get("label") == label and draft.get("href") != href:
+                        print(f"{key} 的「{label}」沿用网页原址 {href}，稿中去处为 {draft.get('href')}。"
+                              "确需改址时按改址说明更新 content.js 后再转页", file=sys.stderr)
+                        fresh.remove(draft)
+                if not any(b.get("href") == href for b in fresh):
                     after = old[i - 1].get("label") if i else None
                     fresh.insert(next((j + 1 for j, b in enumerate(fresh) if after and b.get("label") == after),
                                       min(i, len(fresh))), button)
