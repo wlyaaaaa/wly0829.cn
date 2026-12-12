@@ -1540,6 +1540,7 @@
     p.lines.hidden = !lines;
     paintHTML(p.lines, lines);
     computerStability(p.why, d.stability_note);
+    readingTitles(cards.computer);
   }
 
   function computerStability(host, note) {
@@ -1998,14 +1999,15 @@
     const phoneAway = id === 'phone' && (data?.state === 'offline' || data?.presence?.state === 'offline');
     const current = new Set((gray || []).filter(g => phoneAway || atSnapshot(U.fieldText(g?.reason, viewer))).map(g => sp(U.fieldText(g?.name, viewer)).trim()));
     // 这三组有采时和缺项，按留存读数判断，不能从“几点的数”推断这次是否读到了（M1029）。
+    const sensors = id === 'computer' && data ? [
+      ['CPU 温度', 'cpu', temperature], ['磁盘余量', 'disk', data.metrics?.find(m => m.id === 'disk-free')],
+      ['网络丢包', 'network', data.metrics?.find(m => m.id === 'net-loss')]
+    ] : [];
     if (id === 'computer' && snapshotMinute != null) {
       const stored = row => ['ok', 'stale'].includes(row?.lamp_q ?? row?.q) && !computerFailed(row) &&
         !row.error && !row.partial?.length && !Object.keys(row.missing || {}).length &&
         Math.abs(Date.parse(blockAt(row)) - Date.parse(end)) <= 120000;
-      for (const [name, key, metric] of [
-        ['CPU 温度', 'cpu', temperature], ['磁盘余量', 'disk', data.metrics?.find(m => m.id === 'disk-free')],
-        ['网络丢包', 'network', data.metrics?.find(m => m.id === 'net-loss')]
-      ]) {
+      for (const [name, key, metric] of sensors) {
         const group = data.groups?.find(g => g.key === key);
         // 首页通常不带丢包率，网络组仍有探测次数和丢包率是否缺失的标记。
         const measured = metric ? Number.isFinite(metric.value) && stored(metric) : key === 'network' && group?.sample_count > 0;
@@ -2014,6 +2016,17 @@
       }
     }
     const lacking = hasReadingGroups && !phoneAway && Array.isArray(data?.missing_readings) ? [...new Set(data.missing_readings.map(g => sp(U.fieldText(g?.name ?? g, viewer)).trim()).filter(name => name && !(temperatureFresh && name === 'CPU 温度') && !current.has(name)))] : [];
+    const earlier = [];
+    if (!lastState?.offline) for (const [name, key, row] of sensors) {
+      if (!lacking.includes(name)) continue;
+      const failed = computerFailed(row), measured = Number.isFinite(row?.value);
+      const sampled = measured && recordStamp(row.last_success_at ?? row.sampled_at ?? (!failed || U.isStale(row) ? computerSampleAt(row) : row.source_at));
+      const group = data.groups?.find(g => g.key === key);
+      if (sampled && (failed || oldComputerSample(row))) earlier.push(keepWord(name + (failed ? '这次没读到，' : '') + '上次实测 ' + sampled));
+      else if (row?.value == null && [row?.why, row?.reason, group?.why, group?.reason, gray?.find(g => g.name === name)?.reason].includes('没有记录')) earlier.push(keepWord(name + '没有记录'));
+      else continue;
+      current.add(name); lacking.splice(lacking.indexOf(name), 1);
+    }
     const stutterMissing = id === 'computer' && lacking.includes('卡顿');
     const stutterNote = stutterMissing ? stutterGapNote(data) : [];
     if (stutterMissing) lacking.splice(lacking.indexOf('卡顿'), 1);
@@ -2061,10 +2074,15 @@
     const state = U.status(['ledger', 'projects'].includes(id) ? null : gray || id === 'needs' ? { ...data, gray_count: 0, ...(issueLine && { ai_fixing_count: null }) } : data,
       { showZeroFixing: id === 'needs', showHandling: !showGroups && !(id === 'needs' && home?.issue_summary) });
     let statusParts = (state.note || staleText).split(/ · (?![^<]*>)/);
-    if (id === 'computer' && snapshotMinute != null && data.gray_reason === 'stale' && statusParts.some(matchesCutoff)) {
-      // 同时写了“几点的数”和“数据截至”时，留带日期的截至时刻。
-      statusParts = statusParts.filter(part => plain(part) !== `${stamp} 的数` && plain(part) !== `${U.time(end)} 的数`);
+    if (id === 'computer' && data?.gray_reason === 'stale' && statusParts.some(matchesCutoff)) {
+      // 总灯与每项读数各有采时，避免把总灯时间误作刚换上的硬件读数时间。
+      statusParts = statusParts.filter(part => plain(part) !== `${stamp} 的数` && plain(part) !== `${U.time(end)} 的数`)
+        .map(part => !lastState?.offline && !cutoff && matchesCutoff(part) ? `总状态截至 ${stamp}` : part);
     }
+    if (id === 'computer' && (earlier.length || temperatureFresh)) statusParts = statusParts.map(text => {
+      const rest = text.startsWith('缺：') && text.slice(2).split('、').filter(part => !current.has(plain(part)) && !(temperatureFresh && plain(part) === 'CPU 温度'));
+      return rest ? rest.length ? '缺：' + rest.join('、') : '' : text;
+    });
     if (showGroups) {
       const buckets = new Map();
       for (const g of groupsByHandling) {
@@ -2148,7 +2166,7 @@
       return false;
     };
     const note = typeof chatGap === 'string' ? [chatGap, ...statusParts.filter(text => state.note && /项要处理$|^AI 在修/.test(sp(text))), !chatGap && cutoff]
-      : [...lackNote, ...stutterNote, ...statusParts.filter(text => !redundantCutoff(text) && !((lackNote.length || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text) && !atSnapshot(text) && !(phoneAway && /最近一次记录于/.test(plain(text)))), grayNote, alreadyDated(cutoff) ? '' : cutoffText];
+      : [...lackNote, ...earlier, ...stutterNote, ...statusParts.filter(text => !redundantCutoff(text) && !((lackNote.length || stutterMissing) && /^缺：/.test(text)) && !saidInLack(text) && !atSnapshot(text) && !(phoneAway && /最近一次记录于/.test(plain(text)))), grayNote, alreadyDated(cutoff) ? '' : cutoffText];
     p.status.dataset.missingGroups = lackNote.length || stutterNote.length ? 'yes' : '';
     const alarm = id === 'computer' && ['amber', 'red'].includes(state.tone) ? plain(U.fieldHtml(data.why, { name: '状态说明', kind: viewer })).split(' · ') : [];
     const statusHtml = wrapPhrases(note.filter(text => text && !(id === 'needs' && !cards.needs.classList.contains('card--empty') &&
@@ -2463,6 +2481,13 @@
     return { id, section: 'needs', item: detail ? { ...detail, ...item } : item, detail, detailRevoked: read?.revoked, closed: detail?.closed };
   }
   const readingTitles = root => root.querySelectorAll('.board .card__head,.board .row__text,.board .row__main,.board .rows>.row>.row__sub,.board .kv__row,.board .card__note,.board .project-cell small').forEach(el => { el.title = (el.matches('#chats .row__text') ? el.querySelector('.row__main')?.textContent || '' : el.textContent).trim(); });
+  // 硬件数字会逐帧走到新值，悬浮提示只跟着变动的电脑读数行走。
+  new MutationObserver(changes => {
+    for (const { target } of changes) {
+      const row = target.parentElement?.closest('.kv__row');
+      if (row) row.title = row.textContent.trim();
+    }
+  }).observe(cards.computer, { subtree: true, characterData: true });
   function labelCard(card) {
     const link = card.querySelector('.head__link');
     if (!link) return;

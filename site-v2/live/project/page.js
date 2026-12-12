@@ -2076,6 +2076,8 @@
     link(state) {
       setMainRead(state);
       projectLink = state;
+      if (state.refreshParts && state.data && !state.offline && !state.warming)
+        blocks.get('visits')?.siteVisits?.retryMissing(state.viewer.kind, state.refreshParts);
       if (typeof documents === 'function') documents();
       // 正文是本人版就装上文档区；暖机、连不上时由它自己等，不等项目摘要齐了才装（M1621）
       else if (!documents && state.data && state.meta.source === 'net' && state.viewer.kind === 'owner' &&
