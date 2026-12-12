@@ -642,7 +642,7 @@
     return (card ? link(p.href || '/live/items/', `登录过期，登录命令在等${you()}的事里 ›`, 'tp-link au-warn') : esc(text || why)) + since;
   }
 
-  // —— 八行总表 ——
+  // —— 现役类别总表 ——
   // 只有本人能点的按钮：访客版加 data-need-trusted，现成的可信设备弹框（trust-modal.js）在捕获阶段拦下、弹“这一步只有可信设备能做”；本人版不加，照常
   const ownerOnly = action => viewer === 'owner' ? '' : ` data-need-trusted="${esc(action)}"`;
   const waitingOn = id => notices.waiting(id) ? ' aria-busy="true"' : '';
@@ -774,7 +774,7 @@
   // 近 30 天：小柱图和“成 N · 坏 N”，从几号起记；成坏怎么数的口径放在这一类的页上（表里只留数，照第一屏图）
   function trendCell(c) {
     const current = c.recent_stats;
-    const compatible = !['translator', 'message-review', 'weekly-rules', 'weekly-laptop', 'weekly-mcp'].includes(c.id) || current?.count_basis === 'actual_rounds';
+    const compatible = !['translator', 'message-review', 'weekly-rules', 'weekly-laptop', 'weekly-mcp', 'weekly-cross'].includes(c.id) || current?.count_basis === 'actual_rounds';
     const [days] = categoryReading(c, 'trend', compatible && Array.isArray(c.daily_30d) ? c.daily_30d : null);
     const [s] = categoryReading(c, 'stats', compatible ? current : null, current?.at);
     const [success, successAt] = categoryReading(c, 'success', compatible && known(current?.success) ? current.success : null, current?.at);

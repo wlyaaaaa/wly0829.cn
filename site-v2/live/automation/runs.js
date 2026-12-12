@@ -10,7 +10,7 @@
   const RETIRED = 'weekly-live';
   // 后台的 categories[].title 优先，已退役的每周实况核对保留旧轮的名字。
   const NAMES = { 'auto-repair': '自动修理', 'message-review': '替你看新消息', translator: '翻译官', 'weekly-rules': '每周规矩复核',
-    'weekly-laptop': '笔记本每周巡检', 'weekly-mcp': '主副机 MCP 每周治理', 'weekly-live': '实况每周对一遍', excerpt: '摘一句', 'ai-commitments': 'AI 约好的事' };
+    'weekly-laptop': '笔记本每周巡检', 'weekly-mcp': '主副机 MCP 每周治理', 'weekly-cross': '每周查漏', 'weekly-live': '实况每周对一遍', excerpt: '摘一句', 'ai-commitments': 'AI 约好的事' };
   const FAMILIES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
   const list = v => Array.isArray(v) ? v : [];
   const str = v => typeof v === 'string' ? v.trim() : '';
@@ -128,7 +128,7 @@
       key: `${category}:${r.run_id}`, category, id: str(r.run_id), status, outcome: str(r.outcome), deferred, away, emptyCheck, trigger: r.trigger, who, family: familyOf(r.worker),
       excerptFallback: category === 'excerpt' && status === 'incomplete' && r.outcome === 'fallback',
       queuedAt: r.queued_at, startedAt: started, finishedAt: r.finished_at, lastAt: r.last_activity_at || r.finished_at || started,
-      minutes, summary: r.summary, reason: r.reason, previousVersion: num(r.previous_version), activity: r.activity, subject,
+      minutes, aiSeconds: num(r.ai_seconds), summary: r.summary, reason: r.reason, previousVersion: num(r.previous_version), activity: r.activity, subject,
       repairStep: repairStep(r, viewer),
       outputs: list(r.outputs).map(o => output(o, viewer)), outputCount: num(r.output_count),
       resumes: str(r.resumes_run_id), resumedBy: str(r.resumed_by_run_id),
@@ -195,7 +195,7 @@
     const chat = chatId(str(conv?.href));
     const header = conv?.content_locked === true ? chatId(str(conv.header_href)) : '';
     return { available: conv?.available === true && !!chat, id: chat, resource: chat || header ? `chats/${encodeURIComponent(chat || header)}` : '',
-      state: str(conv?.state),
+      state: str(conv?.state), locked: conv?.content_locked === true,
       // 看不到的原因：private 是对访客藏了（hidden_why 写为什么），not_saved 是真没存下来；后台第 17 轮起给（主持 11-24 07:24）
       reason: ['private', 'not_saved'].includes(conv?.unavailable_reason) ? conv.unavailable_reason : '', why: str(conv?.hidden_why),
       // 卡头的事实：几条消息，和对话的软件、型号档位、状态、时刻、第几步、帮手数（metadata，有记录才给）；对话对访客藏着时两版也都给
@@ -206,13 +206,17 @@
     const d = raw || {}, base = run(d, viewer), receipt = d.receipt || {};
     const site = h => typeof h === 'string' && h.startsWith('/live/') ? T.path(h) : '';
     return { ...base,
-      workedMinutes: num(d.duration_minutes),
+      workedMinutes: num(d.duration_minutes), durationText: str(d.duration_text),
       why: d.why_text,
       // 暂缓那一轮的“暂时不修”一步是灰点：后台对记成没做成的给 warn（这里落成灰），记成跑完的却给 ok（绿），这里一律落成灰（主控 11-25）
       timeline: list(d.timeline).map(t => ({ at: t.at, text: t.text, tone: base.deferred && typeof t.text === 'string' && t.text.includes('暂时不修') ? 'info' : ['ok', 'bad', 'info'].includes(t.tone) ? t.tone : 'info', href: t.run_id ? runPath(base.category, t.run_id) : T.path(t.href) })),
       conversation: chatOf(d.conversation),
+      steps: viewer !== 'owner' && (base.hidden || d.conversation?.content_locked) ? [] : list(d.steps),
+      stepsGap: str(d.steps_gap),
       receipt: { available: receipt.available === true, href: site(receipt.href), recorded: list(receipt.recorded), told: receipt.told, scan: receipt.scan,
-        closingNote: receipt.closing_note,
+        ...(viewer === 'owner' ? { checks: receipt.checks, following: list(receipt.following),
+          recovered: list(receipt.recovered), cleanup: str(receipt.cleanup) } : {}),
+        closingNote: receipt.closing_note, deliverable: receipt.deliverable,
         originalText: typeof receipt.original_text === 'string' && (viewer === 'owner' || !receipt.source?.content_locked) ? receipt.original_text : '' },
       prompt: d.prompt_text, prev: str(d.prev_run_id), next: str(d.next_run_id),
       // 一轮的页照“一轮的页-v1”：三格（发生了什么、有什么影响、接下来）、没做成的真原因（stop）、属于账本哪件（ledger_item，group 是欠着 owed／放着 parked）、

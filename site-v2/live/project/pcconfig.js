@@ -189,7 +189,8 @@
         differences && `<p>${differences}</p>`,
         links(rec('governance', '对账逐项', '条'))) +
       row(title('软件治理'), (maintenanceState ? tag(maintenanceState, maintenance.status === 'pass' ? 'ok' : 'bad') : '') +
-        paragraph(join(maintenance.execution_status === 'error' && '运行有错误', say('后续', amount(maintenance.attention, '项')))) +
+        paragraph((typeof maintenance.detail === 'string' && maintenance.detail.trim()) ||
+          join(maintenance.execution_status === 'error' && '运行有错误', say('后续', amount(maintenance.attention, '项')))) +
         links(nextGovernance && jump(task('governance'), '下次 ' + nextGovernance)), small(at('maintenance'))) +
       row(title('配置核对'), paragraph(numbers(check, { checked: '查过', skipped: '还没查', mismatched: '不符', unavailable: '查不了' })) + reasonBar) +
       row(title('上次全盘目录盘点'), paragraph(format(v('inventory'))), links(rec('inventory_report', '盘点记录'))) + links(...envCounts) +

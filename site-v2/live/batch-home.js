@@ -622,7 +622,7 @@
       const fact = problem ? failure
         : active ? `${offline || oldStatus ? '当时在干' : '在干'}${activity ? `：${esc(activity)}` : ''}`
           : tone === 'closed' ? base.state === 'paused' ? '暂停' : '关着' : tone === 'ok' ? '照常'
-            : homeUnit(homeClock(row.next_at, options, ['weekly-rules', 'weekly-laptop', 'weekly-mcp', 'weekly-live'].includes(row.id))) || ui.field(row.waiting_for);
+            : homeUnit(homeClock(row.next_at, options, ['weekly-rules', 'weekly-laptop', 'weekly-mcp', 'weekly-cross', 'weekly-live'].includes(row.id))) || ui.field(row.waiting_for);
       // 说明先写题名再写原因，合成一段，首页最多两行、超出用省略号（样式见首页 .hc-say）；
       // 后面的“修好了，等验收 ›”“下一轮…”另起一段照常露出，全文点进详情看（M1216、M1263）。
       const say = problem ? [esc(namedFailure ? '' : subject || ''), esc(ui.reason(row))].filter(Boolean).join('：') : '';
