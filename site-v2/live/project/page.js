@@ -31,6 +31,7 @@
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
   const artifactResource = `projects/${encodeURIComponent(id)}/artifacts`;
+  const opensWithArtifacts = id === 'localocr' || id === 'chineseasr';
   const readingProjects = new Set(['chineseasr', 'localocr', 'proxyclean', 'sunshine-remote-streaming']);
   const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
     : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
@@ -1951,12 +1952,30 @@
     return;
   }
 
+  const confirmedOpeningRead = meta => meta?.viewer?.kind === projectViewer &&
+    [200, 304].includes(meta.status) && meta.source !== 'fallback' && !meta.readFailed && !meta.withdrawn;
+  let revealWithArtifacts, openingMainMeta;
+  function revealCompleteArtifacts() {
+    const latest = projectLink?.meta;
+    // 同一正文的重读状态也会变，得等最新的两份读数都有效。
+    if (!revealWithArtifacts || !confirmedOpeningRead(latest) || projectLink.data?.id !== id ||
+        latest.rev !== openingMainMeta.rev || latest.at !== openingMainMeta.at || latest.source !== openingMainMeta.source ||
+        latest.addressKind !== openingMainMeta.addressKind || latest.visitorAt !== openingMainMeta.visitorAt ||
+        !confirmedOpeningRead(artsState?.meta) || artsState.data !== arts) return;
+    if (arts?.items?.length && arts.items.length === arts.total && !arts.next && !arts.hidden &&
+        !arts.read_error && !isStale(arts) && (!arts.q || arts.q === 'ok')) revealWithArtifacts();
+  }
   const artifactCallbacks = {
     data: acceptArtifactSample,
-    link(state) { artsState = state; if (first) return; if (!arts) renderBoard(false); showArtifactCutoff(blocks.get('artifacts')); },
+    link(state) {
+      artsState = state;
+      if (first) return revealCompleteArtifacts();
+      if (!arts) renderBoard(false);
+      showArtifactCutoff(blocks.get('artifacts'));
+    },
   };
   let artsWatch = null, openingArtifacts, projectLink, documents;
-  let opening = [], openingReadings, revealTimer;
+  let opening = [], openingReadings, revealTimer, openingRetry = false;
   const loading = setTimeout(() => {
     if (first && emptyHero.hidden && !document.documentElement.classList.contains('live-public-paused')) {
       renderEmptyHero(U.waitWord);
@@ -1965,6 +1984,7 @@
   window.Live.watch(`projects/${enc(id)}`, null, window.Live.afterReady(lookReady, {
     data(raw, meta) {
       setMainRead(meta);
+      revealWithArtifacts = null;
       const viewer = meta.viewer?.kind || 'public';
       if (viewer !== projectViewer || !raw) {
         audience++; changeRead++; changeEpoch++; changeRefill = 0;
@@ -2025,16 +2045,25 @@
           if (!first || proj !== raw) return;
           clearTimeout(loading);
           clearTimeout(revealTimer);
+          revealWithArtifacts = null;
           first = false;
           opening = [];
           const readings = openingReadings;
           openingReadings = null;
           draw(false, readings);
+          if (openingRetry) {
+            openingRetry = false;
+            U.connection(projectLink, '项目');
+          }
         };
         // 辅助读数慢时先让项目能看，随后收取迟到的读数。
         clearTimeout(revealTimer);
         revealTimer = setTimeout(reveal, 2500);
         Promise.allSettled(reads).then(reveal);
+        // 整份清单和项目主包都确认后即可揭页，历史和活跃读数仍由原回调补上。
+        openingMainMeta = meta;
+        revealWithArtifacts = opensWithArtifacts && raw?.id === id && raw.artifacts && !raw.artifacts.hidden &&
+          !isStale(raw) && !raw.read_error ? reveal : null;
       }
       function draw(animate, readings) {
         const render = () => {
@@ -2051,6 +2080,11 @@
     link(state) {
       setMainRead(state);
       projectLink = state;
+      // 通用状态会先收到回包，项目还在等首批卡片。正文画出前保留本次重读。
+      if (first && state.readFailed && !state.data && state.conn?.stage === 'retrying') {
+        openingRetry = true;
+        U.connection(state, '项目');
+      }
       if (typeof documents === 'function') documents();
       // 正文是本人版就装上文档区；暖机、连不上时由它自己等，不等项目摘要齐了才装（M1621）
       else if (!documents && state.data && state.meta.source === 'net' && state.viewer.kind === 'owner' &&
@@ -2069,10 +2103,11 @@
         renderEmptyHero(missingProject(state));
       }
       showRefreshCutoff(hero.querySelector('.card__body'), state);
+      if (first) revealCompleteArtifacts();
     },
   }));
 
-  if (id === 'localocr' || id === 'chineseasr') {
+  if (opensWithArtifacts) {
     // 和项目主包同时取数。主包确认项目和受众后，才接收清单和读数状态。
     let show;
     const ready = new Promise(resolve => { show = resolve; });

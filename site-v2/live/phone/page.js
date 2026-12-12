@@ -13,9 +13,9 @@
   const palettes = [['violet', 'blue'], ['teal', 'blue'], ['blue', 'violet'], ['pink', 'apricot'], ['apricot', 'violet'], ['violet', 'teal']];
   // 手机和电脑的使用记录（近 24 小时横带、近 7 天叠柱）共用一套状态顺序、名字和颜色（本人 11-24：两张图保持一致、色彩分明）：
   // 手机亮屏用强调绿、电脑在用用青，两台一眼分得开；锁屏浅灰蓝、关机深灰蓝；锁屏是两台共用的一类。
-  const USAGE_ORDER = ['on', 'active', 'away', 'off', 'sleep', 'shutdown', 'unrecorded', 'pending'];
-  const USAGE_HUES = { on: '#00A650', active: 'teal', away: 'apricot', off: '#8f9bb3', sleep: 'violet', shutdown: '#3a4459', unrecorded: 'stone', pending: 'teal' };
-  const USAGE_LABELS = { pending: '等下一轮传上来' };
+  const USAGE_ORDER = ['on', 'active', 'away', 'no_foreground', 'off', 'sleep', 'shutdown', 'unrecorded', 'pending'];
+  const USAGE_HUES = { on: '#00A650', active: 'teal', away: 'apricot', no_foreground: 'blue', off: '#8f9bb3', sleep: 'violet', shutdown: '#3a4459', unrecorded: 'stone', pending: 'teal' };
+  const USAGE_LABELS = { no_foreground: '没有前台窗口', pending: '等下一轮传上来' };
   const unrecordedDevices = (phone, computer) => `${[phone && '手机', computer && '电脑'].filter(Boolean).join('、') || '设备'}没记录到`;
   // 断线看随站数据时，“等下一轮”是存那份数据那一刻的说法，电脑关着不会再有下一轮：照实写存的时候还没收到（M1541）
   const ARCHIVED_PENDING = '存这份数据时还没收到';
@@ -25,7 +25,7 @@
   let trafficOpen = false, trafficPhase, trafficRead, phoneRead, trafficStarted = false;
   const trafficMetric = () => trafficProject?.viewer === viewer && trafficProject.data?.sections?.flatMap(s => s.metrics || [])
     .find(m => m.id === 'traffic_days30' && m.expandable && (m.visibility !== 'owner' || viewer === 'owner'));
-  const ranges = {}, shownRanges = {}, watches = {}, generations = {}, chartStates = {};
+  const ranges = {}, shownRanges = {}, watches = {}, generations = {}, chartStates = {}, chartStarts = {};
   const packs = new Map(), chartDone = new Set(), sync = C.sync(), metric = id => phone?.metrics?.find(m => m.id === id);
   const isPartial = (o, key) => o?.lower_bound === true || o?.at_least === true || o?.q === 'partial' && (o.partial == null || o.partial.includes(key));
   const pcOffline = () => !!linkOff || !!U.offline?.(), unread = (waiting = false) => pcOffline() ? '' : !done || waiting ? U.waitWord : pendingRead(), missing = '这块没存下来，连上后补上。';
@@ -283,10 +283,15 @@
       // SIM1 跟下面“近 30 天每天流量”同一个青色；橙在实况里表示出毛病（M1268）
       const hues = { wifi: 'blue', sim2: 'violet', none: 'stone', off: '#8f9bb3' };
       const usage = s.id === 'usage-timeline';
-      const states = s.timeline.states.map((state, i) => ({ ...state, label: s.group === 'collect' && state.id === 'tailscale' ? '远程线路' : state.label, hue: (s.id === 'network-timeline' && state.id === 'sim1' ? SIM1_HUE : usage && USAGE_HUES[state.id]) || state.hue || hues[state.id] || V.stateHues[state.id] || ['teal', 'violet', 'pink', 'apricot'][i % 4] }));
+      const states = s.timeline.states.map((state, i) => ({
+        ...state,
+        label: usage && state.id === 'no_foreground' ? USAGE_LABELS.no_foreground
+          : s.group === 'collect' && state.id === 'tailscale' ? '远程线路' : state.label,
+        hue: (s.id === 'network-timeline' && state.id === 'sim1' ? SIM1_HUE : usage && USAGE_HUES[state.id]) || state.hue || hues[state.id] || V.stateHues[state.id] || ['teal', 'violet', 'pink', 'apricot'][i % 4]
+      }));
       if (!['network-timeline', 'usage-timeline', 'collect-timeline'].includes(s.id)) return { ...s.timeline, states };
       let data = s.id === 'collect-timeline' ? collectTimeline(s) : s.timeline;
-      // 使用记录照近 7 天的顺序排（亮屏、在用、离开、锁屏、睡眠、关机），图例两张图一个顺序；横带上的状态号跟着换
+      // 近 24 小时横带和近 7 天叠柱用同一套图例顺序，横带上的状态号跟着换。
       if (usage) {
         const sorted = states.map((state, i) => [state, i]).sort((a, b) => usageRank(a[0].id) - usageRank(b[0].id) || a[1] - b[1]);
         const moved = new Map(sorted.map(([, old], i) => [old, i]));
@@ -714,7 +719,7 @@
         shareWidth = width;
         paintUsageShare();
       }).observe(shareHost);
-      const heatHost = chartHost(el, '几点在用 · 近 14 天'), heat = V.heatmap(heatHost, { max: 60, what: '用了', today: true, ramp: 'hue', hue: 'pink' });
+      const heatHost = chartHost(el, '几点在用 · 近 14 天'), heat = V.heatmap(heatHost, { max: 60, what: '用了', missingText: '这一小时没记全', today: true, ramp: 'hue', hue: 'pink' });
       setters.push(() => { const apps = series(key, 'usage-apps'), categories = series(key, 'usage-categories'), quiet = shownRanges[key] === '7d' ? '' : idleToday();
         const period = ({ today: '今天', last_7_calendar_days: '近 7 天' })[categories?.basis] ?? (shownRanges[key] === '7d' ? '近 7 天' : '今天');
         const values = categories?.basis ? categories.items?.map(item => item.value).filter(Number.isFinite) : null;
@@ -726,7 +731,7 @@
         if (document.fonts?.status === 'loading') document.fonts.ready.then(() => { if (shareHost.isConnected) paintUsageShare(); });
         const appItems = chartPrivate(apps) ? null : apps?.items, hours = series(key, 'usage-hours'), heatmap = chartPrivate(hours) ? null : hours?.heatmap;
         paintRank(rankHost, rank, appItems, 'seconds', 's'); chartWait(rankHost, key, '应用用时排行', apps, appItems);
-        heat.set(heatmap ?? null); chartWait(heatHost, key, '分小时的使用', hours, heatmap?.days);
+        heat.set(heatmap ? { ...heatmap, to: hours.source_at ?? chartPack(key).to } : null); chartWait(heatHost, key, '分小时的使用', hours, heatmap?.days);
       });
     } else if (key === 'network') {
       tl('network-timeline', '几点在用哪张网', [{ key: 'day', label: '上网' }]);
@@ -1237,7 +1242,8 @@
       const blockText = networkHead ? '' : sameReading ? key === 'usage' ? unique(b?.reason) : '' : unique(headerNote(sourceBlock !== raw && b?.reason ? b.reason : b?.text));
       const gaps = networkHead ? [] : [scope, ...partial.map(o => headerNote(o.gap))].filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
       return { ...g, key, name, pic: groupPics[key], palette: palettes[i], missingNames, reason: compact && typeof reason === 'string' && reason && !marked(reason) ? [...new Set([lineText, humanText(reason)].filter(Boolean))].join(' · ') : reason,
-        line: lineText, wait: !done || b?.wait || !chartDone.has(key),
+        // 还没滑近的图没有发起读取，不能让直达链接等着它回包。
+        readStartedAt: chartStarts[key] ?? null, line: lineText, wait: !done || b?.wait || !chartDone.has(key),
         empty: partial.length ? false : b?.empty, blocks: [...(blockText ? [{ key: names[key], ...b, text: blockText }] : []), ...gaps.map(text => ({ key: names[key], state: 'partial', text }))], figures: figs, build: buildChapter };
     }));
     for (const card of board.cards()) {
@@ -1344,14 +1350,13 @@
   let lit = false;
   function lightUp() { if (!lit) { lit = true; Light.lightUp([hero, ...board.cards()]); } }
   refresh();
-  // 收到组位置编号后先展开，等布局稳定再滚动由实况共用脚本处理。
+  // 直达的组跟首屏一起读，滚动和手动让开仍交给共用脚本。
   const groupHash = () => {
     const key = location.hash.slice(5);
     if (!location.hash.startsWith('#grp-') || !Object.hasOwn(names, key)) return;
     board.open(key, true);
+    watchBlock(key);
   };
-  groupHash();
-  window.addEventListener('hashchange', groupHash);
   // 手机读数（phone）先订，当本页主数据：连不上时页顶写的“下面是几点的数据”、确认关机后重开这页留不留着上次那份，都说手机这一份；
   function watchTraffic() { if (trafficStarted) return; trafficStarted = true; window.Live.watch('projects/phone-collector', null, { data(d, meta) {
     trafficProject = { data: d, viewer: meta.viewer?.kind, visitorAt: meta.visitorAt };
@@ -1390,6 +1395,8 @@
     for (const key of keys) {
     const current = generations[key] = (generations[key] || 0) + 1, span = ranges[key] || '24h';
     watches[key]?.stop();
+    chartStarts[key] = Date.now();
+    if (!packs.has(key)) board.groupPhase(key, { phase: 'idle', startedAt: chartStarts[key] });
     const width = () => {
       const card = $(`grp-${key}`), chapter = card?.querySelector('.grp__chapter'), plot = V.chartWidth(chapter);
       if (plot || !chapter) return plot;
@@ -1430,6 +1437,8 @@
     if (!watches[key]) watchCharts([key]);
     if (key === 'network') watchTraffic();
   }
+  groupHash();
+  window.addEventListener('hashchange', groupHash);
   for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key), key !== 'usage');
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

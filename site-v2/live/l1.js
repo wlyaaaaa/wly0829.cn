@@ -506,26 +506,28 @@
     else { more = document.createElement('a'); more.className = 'more'; cards[id].querySelector('.card__body').append(more); parts[id].more = more; }
   }
   parts.chats['recent-more'].addEventListener('toggle', balanceHome);
-  let chatHeadPress, pendingChatHead;
-  parts.chats.head.addEventListener('pointerdown', e => {
-    if (e.button === 0 && e.target.closest('a[href]')) chatHeadPress = e.pointerId;
+  // 按下之后仍按新状态重排。松开时目标变了，只认仍在卡里的原链接。
+  const chatTarget = el => el.closest('a[href],button,summary') || el.closest('.row[data-key]')?.querySelector('a.home-detail-link');
+  let chatPress;
+  cards.chats.addEventListener('pointerdown', e => {
+    const target = chatTarget(e.target);
+    chatPress = e.button === 0 && target && { target, header: parts.chats.head.contains(target), href: target.href, x: e.clientX, y: e.clientY };
   });
-  function releaseChatHead(e) {
-    if (e && e.pointerId !== chatHeadPress) return;
-    chatHeadPress = undefined;
-    // 先让鼠标松开后原生的 click 送到按下时的链接，再更新卡头。
-    if (pendingChatHead !== undefined) requestAnimationFrame(() => {
-      if (chatHeadPress === undefined && pendingChatHead !== undefined) paintChatHead(pendingChatHead);
-    });
-  }
-  window.addEventListener('pointerup', releaseChatHead);
-  window.addEventListener('pointercancel', releaseChatHead);
-  window.addEventListener('blur', () => releaseChatHead());
-  function paintChatHead(html) {
-    if (chatHeadPress !== undefined) { pendingChatHead = html; return; }
-    pendingChatHead = undefined;
-    paintHTML(parts.chats.head, html);
-  }
+  cards.chats.addEventListener('pointercancel', () => { chatPress = null; });
+  cards.chats.addEventListener('click', e => {
+    const press = chatPress;
+    chatPress = null;
+    if (!press || !e.detail || !press.cancelled && press.target === chatTarget(e.target) && press.target.href === press.href) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!press.cancelled && press.href && Math.hypot(press.x - e.clientX, press.y - e.clientY) < 8 &&
+        !window.getSelection()?.toString().trim()) {
+      const original = [...cards.chats.querySelectorAll('a[href]')].find(link => link.href === press.href);
+      if (original) original.click();
+      else if (press.header) location.assign(press.href);
+    }
+  }, true);
+  const paintChatHead = html => paintHTML(parts.chats.head, html, 'opacity');
   cards.chats.addEventListener('click', event => {
     const button = event.target.closest('.chat-preview__toggle');
     if (!button) return;
@@ -572,11 +574,8 @@
     const head = readNotice !== null ? header + (readNotice ? `<br><span class="row__sub">${esc(readNotice)}</span>` : '') : named ? chatCardHead({ marker: typeof text === 'object' && text, url: href('chats'), showArrow: false }) + `<br><span class="row__sub">${U.fieldHtml(typeof text === 'string' ? text : '', { name })}</span>`
       : gone ? U.head(name) + `<br><span class="row__sub">${esc(text)}</span>`
       : d?.read_error && !d.text ? header + `<br><span class="row__sub">${U.waitMissingHtml(lastState?.nextAt, `${name}这次没读到`, true)}</span>` : cardHead(text, name);
-    if (named && d) paintChatHead(head);
-    else {
-      if (named) pendingChatHead = undefined;
-      paintHTML(p.head, head);
-    }
+    if (named) paintChatHead(head);
+    else paintHTML(p.head, head);
     // 项目变化折叠的内框和翻页按钮是常驻结构；等数时只藏起来，读回来仍用原来的展开入口。
     for (const [key, el] of Object.entries(p)) if (key !== 'head') { if (!['more-changes', 'changes-box', 'issues', 'issue-fold'].includes(key) && !el.querySelector?.('[data-part]')) paintHTML(el, ''); el.hidden = true; }
     if (!statusCard) paintStatus(id, d);
@@ -1035,7 +1034,8 @@
     const words = U.chatFields.cell(field, '对话内容', item, viewer, 0, true, plain);
     return field.rewrite === 'pending' ? `<span class="rewrite-pending">${words}</span>` : words;
   }
-  const chatStart = chat => U.chatStart?.(chat) || [chat.started_at || chat.born, '记录起于'];
+  const chatStart = chat => U.chatStart(chat.sort_at_source === 'turn_started' && timed(chat.sort_at)
+    ? { ...chat, turn_started_at: chat.sort_at } : chat);
   function chatHeading(c) {
     const field = chatField(c.title, c);
     const hidden = field.visibility === 'owner' && field.text == null && field.value == null || viewer === 'public' && (c.visibility === 'owner' || c.public === 'owner' || field.visibility === 'owner' || field.public === 'owner' || field.hidden);
@@ -1060,22 +1060,40 @@
     return `${title(c, label, 'chats')}${note ? ` <span class="head__rewrite">${note}</span>` : ''}`;
   }
   // 两版同一套：后台给了帮手详情就照画（访客回包里没有就不出这一块），被标的字由 fieldHtml 按回包里的标记处理
-  function chatHelperDetails(helpers, kind) {
+  function chatHelperDetails(helpers, kind, chatId) {
+    const key = `home-chat-helpers-${chatId}`;
     const rows = helpers.filter(h => U.fieldText(h.owner_detail, kind).trim()).map(h => {
       const label = U.fieldHtml(h.title ?? h.model_text ?? h.model, { name: '帮手名', kind });
       const detail = U.fieldHtml(h.owner_detail, { name: '帮手详情', kind });
       return `<li>${wrapPhrases([label, detail])}</li>`;
     });
-    return rows.length ? `<details class="row__sub" style="overflow-wrap:anywhere"><summary>帮手详情</summary><ul class="helpers" style="white-space:normal">${rows.join('')}</ul></details>` : '';
+    return rows.length ? `<details id="${esc(key)}"${$(key)?.open ? ' open' : ''} class="row__sub" style="overflow-wrap:anywhere"><summary>帮手详情</summary><ul class="helpers" style="white-space:normal">${rows.join('')}</ul></details>` : '';
+  }
+  function chatWhen(value, precision) {
+    const seconds = Math.floor((Date.parse(lastState?.now || at) - Date.parse(value)) / 1000);
+    if (lastState?.offline || !(seconds >= 0 && seconds < 86400) || ['minute', 'date'].includes(precision)) return recordStamp(value, precision);
+    if (seconds < 60) return seconds ? seconds + ' 秒前' : '刚刚';
+    return seconds < 3600 ? Math.floor(seconds / 60) + ' 分钟前' : Math.floor(seconds / 3600) + ' 小时前';
+  }
+  function chatEvent(c) {
+    const archived = c.status_kind ? c.status_kind === 'archived' : c.archived === true;
+    const archiveTime = archived && c.sort_at_source === 'archived_at' && timed(c.sort_at);
+    const unknown = (c.status_kind || c.state) === 'unknown';
+    const useSort = archiveTime || (unknown || ['last_activity', 'ended_at'].includes(c.sort_at_source)) && timed(c.sort_at);
+    return { archived, archiveTime, unknown, value: useSort ? c.sort_at : c.at, precision: useSort ? undefined : c.at_precision };
   }
   function chatRow(c, { heading, finished, hint } = {}) {
-    const ago = finished || elapsed(c.at), quota = !U.chatFields.statusKind(c) && U.chatFields.quota(c, viewer);
-    const word = quota ? U.fieldText(U.chatProgressText(c.text, c, viewer), viewer) : U.chatFields.rowState(c, viewer);
+    const { archived, archiveTime, unknown, value, precision } = chatEvent(c);
+    const when = finished || chatWhen(value, precision);
+    const action = archiveTime ? '归档' : !archived && U.chatFields.isRunning(c) ? '有活动' : '有记录';
+    const ago = when && (unknown ? '最后记录 ' + when : when + action);
+    const quota = !U.chatFields.statusKind(c) && U.chatFields.quota(c, viewer);
+    const word = archived && !archiveTime ? '已归档' : quota ? U.fieldText(U.chatProgressText(c.text, c, viewer), viewer) : U.chatFields.rowState(c, viewer);
     const plainParts = parts => metaJoin(parts.filter(Boolean).map(text => esc(sp(text))));
-    const state = lastState?.offline ? plainParts([`离线前${word}`, ago]) : c.content_locked || ['stopped', 'done', 'running'].includes(c.state) ? plainParts([word, ago]) : esc(word);
+    const state = lastState?.offline ? plainParts([`离线前${word}`, ago]) : archived || unknown || c.content_locked || ['stopped', 'done', 'running'].includes(c.state) ? plainParts([word, ago]) : esc(word);
     const helperRows = U.chatFields.helperList ? U.chatFields.helperList(c) : Array.isArray(c.helpers) ? c.helpers : c.helpers?.active || [];
     const helpers = U.chatFields.workingHelpers(c);
-    const detail = helperRows.some(h => h.owner_detail != null) ? chatHelperDetails(helperRows, viewer) : '';
+    const detail = helperRows.some(h => h.owner_detail != null) ? chatHelperDetails(helperRows, viewer, c.id) : '';
     const e = c.estimate, work = [e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, e?.worked_min != null && `已干 ${Math.round(e.worked_min)} 分钟`, Math.round(e?.over_min) > 0 && `超 ${Math.round(e.over_min)} 分钟`].filter(Boolean);
     const gap = (key, label) => {
       const g = Array.isArray(c.field_gaps) ? c.field_gaps.find(g => g.field === key) : c.field_gaps?.[key];
@@ -1098,8 +1116,9 @@
     const stepTag = step && !U.visitorWholeHidden(c) ? U.visitorLabel(c, 'plan', '当前一步', viewer) : '';
     const preview = step ? `<div class="row__sub chat-preview"><p class="chat-preview__text">${step}${stepTag}</p></div>` : '';
     const helperText = helpers && (c.state === 'done' ? `后台帮手另在处理（${helpers} 个）` : `帮手 ${helpers} 个在干`);
-    const started = locked && recordStamp(c.born);
-    const lockedMeta = locked ? [c.stage, c.project_name, started && ('开始于 ' + started),
+    const [startAt, scope] = locked ? chatStart(c) : [];
+    const started = recordStamp(startAt);
+    const lockedMeta = locked ? [c.stage, c.project_name, started && (scope.replace(/开始$/, '开始于') + ' ' + started),
       c.compaction?.count > 0 && ('压缩 ' + c.compaction.count + ' 次'),
       ...new Set(helperRows.map(h => {
         const model = h.model || h.model_text, effort = typeof h.effort === 'string' && h.effort.trim();
@@ -1122,9 +1141,8 @@
   }
   function chatPreviewRows(chats) {
     const completion = c => {
-      const kind = U.chatFields.statusKind(c);
-      return kind ? kind === 'archived' && c.sort_at_source === 'archived_at' ? chatSecondStamp(c.sort_at) : ''
-        : c.state === 'done' ? chatSecondStamp(c.at, c.at_precision) : '';
+      const { archived, value, precision } = chatEvent(c);
+      return archived || c.status_kind === 'side_done' || !c.status_kind && c.state === 'done' ? chatSecondStamp(value, precision) : '';
     };
     const start = c => chatSecondStamp(chatStart(c)[0]);
     const source = c => ({ __proto__: null, manual: '本人发起', scheduled: '定时任务', automation: '自动任务' })[c.source];
@@ -1184,11 +1202,15 @@
     return link + (marker ? `<span class="head__marker">${U.fieldHtml(marker, { name: 'AI 对话', kind: viewer })}</span>` : '');
   }
   function renderChats(d) {
+    if (pendingChats) return;
     if (!hasCardData('chats', d)) { emptyCard('chats', d); return; }
     const p = parts.chats, { counts, observed, old } = chatSnapshot(d);
     // 在干数用后台的新样本 running_sample {n, at, q}（和根首页同一个读数、同一个时刻）；旧包没有才退回原字段（M606）
     const sample = d.running_sample && typeof d.running_sample === 'object' ? d.running_sample : null;
+    const runningPartial = sample ? sample.q === 'partial' || sample.q === 'stale' && sample.gap === '只显示有记录的部分'
+      : isLower(counts, 'running');
     const running = sample ? { n: Number.isInteger(sample.n) && !['unknown', 'warming'].includes(sample.q) ? sample.n : null, at: sample.source_at ?? sample.at } : { n: counts.q === 'warming' ? null : counts.running, at: observed };
+    if (runningPartial && !running.n) running.n = null;
     const runningOld = sample ? lastState?.offline || sample.q === 'stale' || timed(running.at) && new Date(homeReadingNow()) - Date.parse(running.at) >= 120000 : old;
     const history = counts.done72 != null && timed(counts.window?.to) ? counts :
       d.last_counts?.done72 != null && timed(d.last_counts.window?.to) ? d.last_counts : counts;
@@ -1198,8 +1220,8 @@
     const times = [has.running && running.at, has.waiting && observed, has.done && history.window?.to].filter(at => at !== false);
     const stamps = [...new Set(times.map(at => recordStamp(at)).filter(Boolean))];
     const recorded = timed(times[0]) && times.every(at => Date.parse(at) === Date.parse(times[0])) ? recordStamp(times[0]) : '';
-    const runningPartial = sample?.q === 'partial' || sample?.q === 'stale' && sample.gap === '只显示有记录的部分';
-    const runningText = sample ? `${runningPartial ? '至少 ' : ''}${running.n}` : quantity(counts, 'running');
+    const confirmed = n => `已确认 ${n} 场`;
+    const runningText = sample ? running.n : quantity(counts, 'running');
     const { peopleIn, totalOf, listedOf, earlierCount, bySortAt } = U.chatFields;
     const olderRows = (key, n, at) => {
       const earlier = earlierCount(d.active, key, n);
@@ -1208,7 +1230,7 @@
       return at && waitingAt && at !== waitingAt ? `${label}名单是 ${waitingAt} 的 ${peopleIn(d.active.filter(c => c.state === key))} 场`
         : `${label}另有 ${earlier} 场是上次读到的，这次没核对到`;
     };
-    const concurrent = has.running && `${runningText} 个${runningOld && !runningAt ? '当时' : ''}在干`;
+    const concurrent = has.running && (runningPartial ? `至少 ${running.n} 个在干` : `${runningText} 个${runningOld && !runningAt ? '当时' : ''}在干`);
     const waiting = has.waiting && addressed(`${quantity(counts, 'waiting')} 个等你回答`);
     const done = has.done && `近 72 小时已回复 ${quantity(history.q === 'warming' ? { ...history, q: 'stale' } : history, 'done72')} 个`;
     const own = (piece, at, label) => !piece || !at || recorded ? piece : label(piece, at);
@@ -1220,13 +1242,20 @@
     const colItems = key => Array.isArray(board?.columns[key]?.items) ? board.columns[key].items : [];
     // 在干、等你两栏的计数和下面列出的是同一份回包同一刻的：后台按列出的行数算计数，清单比计数多时按清单算，卡头只写一个数，
     // 跟卡上“还有 N 个”和列出来的行对得上；不再另起一行写“在干清单列出 N 场”，免得同一张卡上两个数打架（M1558）
+    const workingColumn = board?.columns.working;
+    const partialWork = workingColumn?.q === 'partial';
     const colTotal = key => {
       const n = totalOf(board?.columns[key]), listed = ['working', 'waiting'].includes(key) ? listedOf(board?.columns[key]) : null;
+      if (key === 'working' && partialWork) return Math.max(n ?? 0, listed ?? 0) || null;
       return n == null ? n : Math.max(n, listed ?? 0);
     };
     const boardSeen = board && colTotal('working') != null && recordStamp(board.as_of ?? blockAt(d));
     const boardReply = done && doneAt ? `截至 ${doneAt} 的${done}` : done;
-    const boardCount = key => colTotal(key) ?? U.collectionText('', board.columns[key]);
+    const boardCount = key => {
+      const n = colTotal(key);
+      if (n == null) return U.collectionText('', board.columns[key]);
+      return key === 'working' && partialWork ? confirmed(n) : n;
+    };
     const stoppedLabel = board && `停下没归档 ${boardCount('stopped')}`;
     const stopped = colTotal('stopped') > 0 ? stoppedLabel : '';
     const summary = board ? [`在干 ${boardCount('working')}${board.quota_exhausted > 0 ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${boardSeen ? `（${boardSeen} 记录）` : ''}`,
@@ -1241,18 +1270,32 @@
     p.background.hidden = !(background?.n > 0);
     paintHTML(p.background, background?.n > 0 ? `<a class="b6-go" href="${esc(route(background.href))}">后台另有 ${background.n} 个在跑 ›</a>` : '');
     if (p.sources) renderChatSources(p.sources, d);
-    const rank = c => c.state === 'waiting' ? 0 : c.state === 'failed' ? 1 : ['running', 'queued', 'reconnecting'].includes(c.state) ? 2 : c.source === 'manual' ? 3 : 4;
+    const rank = c => ['working', 'waiting'].includes(U.chatFields.KINDS[c.status_kind]?.col) ||
+      ['running', 'waiting', 'queued', 'reconnecting'].includes(c.state) ? 0 : 1;
     const runningNow = sample ? running.n : d.q === 'warming' ? null : d.running;
-    const rows = board && ['working', 'waiting', 'stopped', 'archived'].some(key => Array.isArray(board.columns[key]?.items));
+    const rows = board && (partialWork || ['working', 'waiting', 'stopped', 'archived'].some(key => Array.isArray(board.columns[key]?.items)));
     // 停下没归档的（出错、叫停、回完了没归档、状态不明）照改前一样列在卡上，排在在干、等你后面；几行露在外面照旧由卡高定，其余进“还有 N 个”
     const active = rows ? [...bySortAt([...colItems('working'), ...colItems('waiting')]), ...bySortAt(colItems('stopped'))] : (d.active || []).filter(c => c.state !== 'done');
     const working = board ? active.length > 0 || colTotal('working') > 0 || colTotal('waiting') > 0 : active.length > 0 || runningNow > 0 || d.waiting > 0;
-    // 首页看板的归档栏可以只有总数；这种回包的已完成预览仍在 recent。
-    const recent = Array.isArray(board?.columns.archived?.items) ? bySortAt(colItems('archived')) :
-      [...new Map([...(d.recent || []), ...(d.fallback || [])].filter(c => c.state === 'done' && (!rows || c.archived === true))
-        .map(c => [c.id, c])).values()]
-        .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-    const all = rows ? (working ? active : recent) : [...new Map((working ? active : [...d.recent || [], ...d.fallback || []]).map(c => [c.id, c])).values()].sort((a, b) => rank(a) - rank(b) || Date.parse(b.at) - Date.parse(a.at));
+    // 归档栏只有计数时，用同包已确认的归档时刻补全预览。最近活动与归档先后可能不同。
+    function completedPreview() {
+      if (Array.isArray(board?.columns.archived?.items)) return bySortAt(colItems('archived'));
+      const archived = c => c.status_kind ? ['archived', 'side_done'].includes(c.status_kind) : c.archived === true && c.state === 'done';
+      const byId = new Map([...(d.recent || []), ...(d.fallback || [])]
+        .filter(c => rows ? archived(c) : c.state === 'done')
+        .map(c => [c.id, c]));
+      if (!rows) return bySortAt([...byId.values()]);
+      const week = board.archived7, end = Date.parse(week?.as_of ?? board.as_of);
+      for (const c of week?.items || []) {
+        const age = end - Date.parse(c.sort_at);
+        if (age >= 0 && age <= 72 * 3600000 && !byId.has(c.id)) byId.set(c.id, c);
+      }
+      for (const c of active) byId.delete(c.id);
+      return bySortAt([...byId.values()]).slice(0, 13);
+    }
+    const recent = completedPreview();
+    const all = rows ? (working ? active : recent) :
+      bySortAt([...new Map((working ? active : [...d.recent || [], ...d.fallback || []]).map(c => [c.id, c])).values()]).sort((a, b) => rank(a) - rank(b));
     const activePreview = working ? all : [];
     const previewChats = [...activePreview, ...recent.slice(0, 13)];
     const lockedNote = viewer === 'public' && previewChats.some(c => c.content_locked) ? '计划、思考摘要和回复仅本人可见' : '';
@@ -1260,15 +1303,22 @@
     paintChatHead(heading + notes + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(readStateText(d, true, missing.join('、')))}</span>` : ''));
     const preview = chatPreviewRows(previewChats);
     for (const id of expandedReplies) if (!preview.some(row => row.key === id)) expandedReplies.delete(id);
-    const activeEnd = activePreview.length;
-    paintList(p.active, preview.slice(0, activeEnd), { animate: false });
-    paintList(p.done, preview.slice(activeEnd, activeEnd + shown.done), { animate: false });
-    paintList(p['recent-rest'], preview.slice(activeEnd + shown.done), { animate: false });
+    const activeEnd = activePreview.length, focus = document.activeElement;
+    const groups = [[p.active, preview.slice(0, activeEnd)], [p.done, preview.slice(activeEnd, activeEnd + shown.done)],
+      [p['recent-rest'], preview.slice(activeEnd + shown.done)]];
+    // 跨组也用回同一行，滚动锚点和按下的链接才能继续指向原对话。
+    const hosts = new Map(groups.flatMap(([list, rows]) => rows.map(r => [r.key, list])));
+    for (const [list] of groups) for (const row of directRows(list)) {
+      const dest = hosts.get(row.dataset.key);
+      if (dest && dest !== list) dest.append(row);
+    }
+    for (const [list, rows] of groups) paintList(list, rows, { animate: false, keepRank: false });
     chatWorking = working;
     // 列出来的在干行比计数多（比如状态不明的）时按列出来的算，多出来没摆的也写进“还有 N 个”，不悄悄藏掉。
     chatTotal = board ? (working ? Math.max((colTotal('working') || 0) + (colTotal('waiting') || 0) + (Array.isArray(board.columns.stopped?.items) ? colTotal('stopped') || 0 : 0), all.length) : all.length)
       : working ? Math.max(sample ? (runningNow || 0) + (d.waiting || 0) : d.total ?? (d.running || 0) + (d.waiting || 0), all.length) : all.length;
     fitCard('chats');
+    if (focus !== document.activeElement && cards.chats.contains(focus) && !focus.closest('[hidden]')) focus.focus({ preventScroll: true });
     paintHTML(p['done-label'], recent.length ? '已完成' : '');
     balanceHome();
   }
@@ -2408,6 +2458,7 @@
     if (!item && !detail?.closed && !detail?.kind) return focus;
     return { id, section: 'needs', item: detail ? { ...detail, ...item } : item, detail, detailRevoked: read?.revoked, closed: detail?.closed };
   }
+  const readingTitles = root => root.querySelectorAll('.board .card__head,.board .row__text,.board .row__main,.board .rows>.row>.row__sub,.board .kv__row,.board .card__note,.board .project-cell small').forEach(el => { el.title = (el.matches('#chats .row__text') ? el.querySelector('.row__main')?.textContent || '' : el.textContent).trim(); });
   function labelCard(card) {
     const link = card.querySelector('.head__link');
     if (!link) return;
@@ -2452,16 +2503,21 @@
   }
   function earlyState(id) {
     const read = early.get(id);
-    if (id === 'needs' && (needsHidden(home?.needs) || needsRestricted(read) ||
-        !home && (lastState?.meta?.withdrawn || lastState?.meta?.publicationRevoked))) return null;
+    if (id === 'needs' && (homeNeedsBlocked() || needsRestricted(read))) return null;
     return read && !read.offline && !read.publicPaused && !read.meta?.withdrawn &&
       viewerKind(read) === viewer && hasCardData(id, read.data) ? read : null;
   }
   function needsHidden(data) { return data?.withdrawn || U.visitorWholeHidden(data); }
-  const needsRestricted = read => read?.meta?.withdrawn || read?.meta?.publicationRevoked || needsHidden(read?.data);
+  const needsRestricted = read => read?.meta?.withdrawn || read?.meta?.publicationRevoked ||
+    [403, 410].includes(read?.meta?.status) || needsHidden(read?.data);
+  const homeNeedsBlocked = () => needsHidden(home?.needs) ||
+    !home && (lastState?.publicPaused || needsRestricted({ meta: lastState?.meta }));
+  let validEarlyNeeds;
   function paintEarly(id, read = earlyState(id)) {
     if (!read) return false;
-    const card = cards[id], data = read.data;
+    const card = cards[id];
+    const data = id === 'needs' && validEarlyNeeds?.viewer === viewer && read.meta.source !== 'fallback' &&
+      Date.parse(blockAt(read.data)) < Date.parse(blockAt(validEarlyNeeds.data)) ? validEarlyNeeds.data : read.data;
     for (const el of Object.values(parts[id])) el.hidden = false;
     if (id === 'computer') renderComputer(data, undefined, undefined, read.meta.visitorAt || null);
     if (id === 'ledger') paintBatchCards({ ledger: data, at: read.shownAt }, [id]);
@@ -2570,7 +2626,42 @@
     }
     current.results_7d = retainCardFields(current.results_7d, week, ['repaired'], blockAt(week) || blockAt(previous));
   }
+  const chatUpdates = U.chatFields.makeChatUpdates();
+  let pendingChats;
+  function resetChats() {
+    chatUpdates.cancel();
+    pendingChats = null;
+    if (chatPress) chatPress.cancelled = true;
+  }
+  function stageChats(packet, meta) {
+    const next = packet.chats;
+    if (meta.withdrawn || meta.publicationRevoked || next.withdrawn || viewerKind(meta) === 'public' && U.visitorWholeHidden(next)) {
+      resetChats();
+      packet.chats = { withdrawn: true, items: [] };
+      return;
+    }
+    const reset = !home || homeProject !== project || viewerKind(meta) !== viewer || meta.source !== source ||
+      !!meta.visitorAt !== !!homeVisitorAt;
+    if (reset) resetChats();
+    const immediate = reset || meta.source === 'fallback' || next.read_error || next.retained_at ||
+      !hasCardData('chats', next) || !hasCardData('chats', home.chats) || packet.focus?.section === 'chats';
+    // 其余卡照常画。比较下一份采时用已收到的最新板，重画、滚动和提示仍看眼前这份。
+    pendingChats = next;
+    if (!immediate) packet.chats = home.chats;
+    chatUpdates.update(next.board, () => {
+      pendingChats = null;
+      packet.chats = next;
+      if (home !== packet) return; // 当场更新时由外层整页一起画
+      U.anchor(() => {
+        renderChats(next);
+        paintStatus('chats', next);
+        labelCard(cards.chats);
+        readingTitles(cards.chats);
+      });
+    }, immediate);
+  }
   function subscribe() {
+    resetChats();
     watch?.stop();
     scheduledWatch?.stop();
     scheduledState = null;
@@ -2578,11 +2669,25 @@
     earlyReads.clear(); early.clear();
     notice?.watch?.stop();
     notice = null;
+    validEarlyNeeds = null;
+    // 连接变化或读失败会重发原对象；撤回后只接受新取回的正文。
+    const discardedNeeds = new WeakSet();
+    const discardNeeds = () => {
+      const data = early.get('needs')?.data;
+      if (data) discardedNeeds.add(data);
+      early.delete('needs');
+      validEarlyNeeds = null;
+    };
+    const freshEarlyNeeds = read => read && !read.offline && !read.publicPaused && !needsRestricted(read) &&
+      read.meta?.source !== 'fallback' && [200, 304].includes(read.meta?.status) && !read.readFailed && !read.meta?.readFailed &&
+      hasCardData('needs', read.data) && !oldReading(read.data) && !read.data.refresh_error &&
+      Array.isArray(read.data.items) && timed(blockAt(read.data));
     const callbacks = {
     async data(d, meta) {
       const kind = viewerKind(meta);
       if (!d) {
-        if (meta.withdrawn || meta.publicationRevoked) early.delete('needs');
+        resetChats();
+        if (needsRestricted({ meta })) discardNeeds();
         setViewer(meta);
         home = null;
         resetProjectChanges();
@@ -2607,13 +2712,14 @@
         items: Array.isArray(d[id]?.items) ? d[id].items : [] };
       if (meta.source !== 'fallback' && kind === viewer && home && homeProject === project) {
         // 访客成品和电脑现给的轮着来：整份新了、里面某一块反而更旧时，留着页面上那块；电脑卡下面逐个读数比（M1968）。
+        const prior = pendingChats ? { ...home, chats: pendingChats } : home;
         const blockTime = (id, block) => Date.parse(id === 'chats' && block.board?.as_of || cutoffAt(id, block));
-        for (const id of HOME_IDS) if (id !== 'computer' && blockTime(id, d[id]) < blockTime(id, home[id]) &&
-            !d[id].withdrawn && !U.visitorWholeHidden(d[id])) d[id] = home[id];
+        for (const id of HOME_IDS) if (id !== 'computer' && blockTime(id, d[id]) < blockTime(id, prior[id]) &&
+            !d[id].withdrawn && !U.visitorWholeHidden(d[id])) d[id] = prior[id];
         for (const id of new Set([...warmingHome, 'backups', ...missing])) {
           // 对话和备份这轮没读数时留上次的数和采时；有效的 0 算新数。
           if (!missing.includes(id) && !cardWarming(id, d[id]) && !(['chats', 'backups'].includes(id) && !hasCardData(id, d[id]))) continue;
-          const previous = home[id], stamp = missing.includes(id) && id !== 'chats' ? blockAt(previous) : cutoffAt(id, previous);
+          const previous = prior[id], stamp = missing.includes(id) && id !== 'chats' ? blockAt(previous) : cutoffAt(id, previous);
           const hasPrevious = id === 'projects' ? previous?.items?.length || Number.isInteger(previous?.active)
             : id === 'agents' ? previous?.today || previous?.providers?.length : hasCardData(id, previous);
           if (hasPrevious && timed(stamp) && !d[id].withdrawn && !U.visitorWholeHidden(d[id]))
@@ -2632,14 +2738,14 @@
       }
       const waiting = d.needs.waiting || [], ages = new Map(waiting.map(it => [it.id, it.age_days]));
       d.needs.items = d.needs.items.length ? d.needs.items.map(it => ages.has(it.id) ? { ...it, age_days: ages.get(it.id) ?? it.age_days } : it) : waiting;
-      if (needsHidden(d.needs)) early.delete('needs');
-      // 首页头一份整包到得晚时，早到的事项行和件数仍用自己这一轮的读数。
+      const earlyRead = early.get('needs');
+      if (needsHidden(d.needs) || earlyRead && viewerKind(earlyRead) !== kind) discardNeeds();
+      // 首页头一份整包到得晚时，早到的事项行和件数仍用自己这一轮已验的有效读数，不因中途临时失败退回。
       const firstNeeds = !home || homeProject === project && !hasCardData('needs', home.needs);
       const earlyNeeds = firstNeeds && kind === viewer && meta.source !== 'fallback' && !meta.withdrawn && !meta.publicationRevoked &&
-        !needsHidden(d.needs) && hasCardData('needs', d.needs) && earlyState('needs');
-      if (earlyNeeds && [200, 304].includes(earlyNeeds.meta.status) && !earlyNeeds.readFailed &&
-          !oldReading(earlyNeeds.data) && !earlyNeeds.data.refresh_error && Array.isArray(earlyNeeds.data.items) &&
-          Date.parse(blockAt(earlyNeeds.data)) > Date.parse(blockAt(d.needs))) {
+        !needsHidden(d.needs) && hasCardData('needs', d.needs) && !homeNeedsBlocked() &&
+        !needsRestricted(earlyRead) && !earlyRead?.publicPaused && validEarlyNeeds?.viewer === kind && validEarlyNeeds;
+      if (earlyNeeds && Date.parse(blockAt(earlyNeeds.data)) > Date.parse(blockAt(d.needs))) {
         const { phone, closed7, text } = d.needs;
         d.needs = { phone, closed7, text, ...earlyNeeds.data };
       }
@@ -2660,6 +2766,7 @@
       const render = () => {
       document.body.classList.remove('live-unreadable', 'live-empty-home');
       balanceHome();
+      stageChats(d, meta);
       home = d;
       homeProject = project;
       mainHardware = metrics;
@@ -2673,7 +2780,7 @@
       parts.projects.published.hidden = !published;
       paintHTML(parts.projects.published, published && d.projects.site_project_id ? `<a class="more" href="${esc(route(`/live/project/?id=${encodeURIComponent(d.projects.site_project_id)}#website-status`))}">${keepWord(published + ' ›')}</a>` : published);
       for (const card of Object.values(cards)) labelCard(card);
-      document.querySelectorAll('.board .card__head,.board .row__text,.board .row__main,.board .rows>.row>.row__sub,.board .kv__row,.board .card__note,.board .project-cell small').forEach(el => { el.title = (el.matches('#chats .row__text') ? el.querySelector('.row__main')?.textContent || '' : el.textContent).trim(); });
+      readingTitles(document);
       seen.done(at);
       for (const mark of newMarks.values()) mark.done(at);
       if (lastState) renderNotices(lastState);
@@ -2701,6 +2808,7 @@
         for (const [id, read] of earlyReads) {
           if (!hasCardData(id === 'header' ? 'needs' : id, d[id === 'header' ? 'needs' : id])) continue;
           earlyReads.delete(id); early.delete(id); read.stop();
+          if (id === 'needs') validEarlyNeeds = null;
         }
       });
       focusCard();
@@ -2727,6 +2835,9 @@
       const shutdownChanged = !!lastState?.hostOff !== !!state.hostOff;
       const restoredSection = lastState?.meta?.sectionUnavailable && lastState.meta.rev === state.meta?.rev;
       const warmingChanged = homeWaiting(lastState) !== homeWaiting(state);
+      if (state.publicPaused || state.meta?.withdrawn || state.meta?.publicationRevoked) resetChats();
+      else if (changed) chatUpdates.flush();
+      if (state.publicPaused || needsRestricted({ meta: state.meta }) && !needsRestricted({ meta: lastState?.meta })) discardNeeds();
       lastState = state;
       if (!home) setViewer(state);
       document.body.classList.toggle('live-empty-home', compact);
@@ -2827,14 +2938,24 @@
     for (const [id, resource, query] of [['computer', 'computer', null], ['needs', 'items', { project }],
       ['ledger', 'ledger', { project }], ['header', 'home', { project, view: 'header' }]]) {
       earlyReads.set(id, window.Live.watch(resource, query, { link(read) {
+        if (id === 'needs' && discardedNeeds.has(read.data)) return;
         early.set(id, read);
-        if (id === 'needs' && needsRestricted(read) && !hasCardData(id, home?.needs)) {
-          emptyCard(id, read.data);
-          readingNote(id, null);
-          if (read.data) reads[id].done(false); else reads[id].set(read);
-          labelCard(cards[id]);
-          balanceHome();
-          return;
+        if (id === 'needs') {
+          const readViewer = viewerKind(read);
+          if (needsRestricted(read) || read.publicPaused || validEarlyNeeds && validEarlyNeeds.viewer !== readViewer) validEarlyNeeds = null;
+          // 先记本轮新读数；能否首画、补画或交给整包，都按首页当时的公开状态。
+          if (freshEarlyNeeds(read) &&
+              (!validEarlyNeeds || Date.parse(blockAt(read.data)) >= Date.parse(blockAt(validEarlyNeeds.data)))) {
+            validEarlyNeeds = { viewer: readViewer, data: read.data };
+          }
+          if (needsRestricted(read) && !hasCardData(id, home?.needs)) {
+            emptyCard(id, read.data);
+            readingNote(id, null);
+            if (read.data) reads[id].done(false); else reads[id].set(read);
+            labelCard(cards[id]);
+            balanceHome();
+            return;
+          }
         }
         if (!home && read.data && viewerKind(read) === window.Live.viewerKind() &&
             ['net', 'fixture'].includes(read.meta.source)) setViewer(read);

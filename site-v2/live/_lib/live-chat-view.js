@@ -11,15 +11,21 @@
   function turnPager(resource, redraw) {
     const { Live, LiveUI: U } = window;
     let page;
-    const merge = (p, d) => {
-      for (const t of d.turns || []) p.turns.set(t.number ?? t.id, t);
-      p.total = d.turn_count;
+    const merge = (p, d, earlier = false) => {
+      // 半轮先有稳定 ID，补读后才有轮号。续页和最新一批重叠时保留最新一批。
+      for (const t of d.turns || []) {
+        const key = t.id ?? t.number;
+        if (!earlier || !p.turns.has(key)) p.turns.set(key, t);
+      }
+      if (!earlier || p.total == null || d.turn_count > p.total) p.total = d.turn_count;
     };
     function update(d, kind) {
       if (!d || !Object.hasOwn(d, 'turns_before') || U.chatFields.contentLocked(d, kind)) { page = null; return; }
-      if (page?.kind !== kind || page.id !== d.id) page = { id: d.id, kind, turns: new Map() };
-      merge(page, d);
       const gap = turnsGap(d);
+      // 首批已给齐时，丢掉旧的续页缺口和还在路上的旧回包。
+      const complete = !gap && d.turns_before == null && d.turn_count === d.turns?.length;
+      if (page?.kind !== kind || page.id !== d.id || complete) page = { id: d.id, kind, turns: new Map() };
+      merge(page, d);
       if (!page.older) {
         page.gap = gap; page.short = gap && d.turns_before == null;   // 往前翻到头了、后台还没读全，才要说一句
         if (!page.gap || d.turns_before != null) page.before = d.turns_before;
@@ -40,6 +46,7 @@
           const fresh = await Live.get(resource, null, undefined, true);
           if (!accepted(fresh)) throw Error();
           update(fresh.data, p.kind);
+          if (p !== page) { redraw(); return; }
           p.before = fresh.data.turns_before;
           p.gap = turnsGap(fresh.data);
           if (p.before == null) return;
@@ -47,7 +54,7 @@
         }
         if (!accepted(r)) { p.error = expired(r) ? '这批记录的读取位置变了，点按钮再试。' : '这批过程记录没读到，点按钮再试。'; return; }
         // 续页若只出来一部分，空游标还不能证明到头；留住这次游标供重试。
-        merge(p, r.data);
+        merge(p, r.data, true);
         p.older = true; p.gap = turnsGap(r.data); p.short = p.gap && r.data.turns_before == null;
         if (!p.gap || r.data.turns_before != null) p.before = r.data.turns_before;
       } catch {
@@ -159,7 +166,7 @@
       const task = U.chatHelperPurpose(h, chat, viewer, field);
       const mark = markOf(task?.purpose || h.title, h);
       const name = task ? chatCell(task.purpose, '帮手名', chat, full ? 0 : task.limit, true)
-        : viewer === 'public' && mark === 'owner' ? '' : '这个对话没留下任务摘要';
+        : viewer === 'public' && mark === 'owner' ? '' : '还没读到任务说明或进展';
       // 派活时的原名（多是内部代号）收在“帮手原名”里，点开能看；两版同一套（本人禁令 11-24 14:16），后台藏了的照后台
       const raw = field(h.title, h, chat, 'title'), words = visibleText(raw);
       const original = words && !U.chatHelperPurpose.placeholder.test(words) && words !== visibleText(task?.purpose) && chatCell(raw, '帮手名', chat, 0, true);
@@ -249,10 +256,10 @@
         dispatched_by: chat.dispatched_by, question: key === 'session' ? chat.task_prompt : null,
       }));
       const sorted = records.filter(r => validTime(r?.started_at)).sort((a, b) =>
-        (pagedTurns ? b.number - a.number : 0) || Date.parse(b.started_at) - Date.parse(a.started_at));
+        (pagedTurns && Number.isInteger(a.number) && Number.isInteger(b.number) ? b.number - a.number : 0) || Date.parse(b.started_at) - Date.parse(a.started_at));
       const fallback = new Set();
       const list = sorted.filter(r => typed || !fallback.has(Date.parse(r.started_at)) && fallback.add(Date.parse(r.started_at))).map((r, i) => ({
-        id: r.id, key: pagedTurns && Number.isInteger(r.number) ? `round-${r.number}` : `round-${Date.parse(r.started_at)}-${encodeURIComponent(r.id ?? i)}`, at: r.started_at, number: r.number, record: r, helpers: [],
+        id: r.id, key: pagedTurns ? `round-${encodeURIComponent(r.id ?? r.number)}` : `round-${Date.parse(r.started_at)}-${encodeURIComponent(r.id ?? i)}`, at: r.started_at, number: r.number, record: r, helpers: [],
         question: r.question, summary: r.summary, reply: r.reply, pending: ACTIVE.includes(r.state) || !typed && i === 0 && ACTIVE.includes(chat.state),
         knownEmpty: Array.isArray(r.helper_ids) && r.helper_ids.length === 0 || !typed && countHelpers(chat) === 0,
       }));
@@ -290,17 +297,22 @@
       const words = helperWho(h);
       const modelLabel = words.replace(/^型号没记下(?: · |$)/, '');
       const reason = failed && !contentLocked(h, viewer) ? chatCell(field(h.failure_reason, h, chat), '出错原因', chat, 0, true) : '';
+      const name = helperWords(h, true).name;
       let returned = '';
       if (!failed && !(viewer === 'public' && (U.visitorWholeHidden(chat) || U.visitorWholeHidden(h)))) {
         const summary = h.localized?.summary?.text ? h.localized.summary : h.summary;
         for (const [key, value] of [['reply', h.reply], ['latest_reply', h.latest_reply], ['summary', summary]]) {
           if (viewer === 'public' && (U.visitorFieldKind(h, key) === 'hidden' || U.visitorFieldKind(value, ['$', 'text', 'value']) === 'hidden')) continue;
           const body = field(value, h, chat, key);
-          if (visibleText(body)) returned = chatCell(body, '交回', chat, 0, true);
-          if (returned) break;
+          if (!visibleText(body)) continue;
+          const label = key === 'summary' ? '摘要' : key === 'latest_reply' && state !== 'done' ? '最新回复' : '交回';
+          const line = chatCell(body, label, chat, 0, true), words = flatWords(line);
+          if (!words || words === flatWords(name)) continue;
+          returned = /^(?:交回|进展|摘要|最新回复)[：:]/.test(words) ? line : `${label}：${line}`;
+          break;
         }
       }
-      return { state, failed, model: modelLabel, name: helperWords(h).name, reason, returned, result: [label, helperTime(h, activity)].filter(Boolean).join(unknown ? '，' : ' · ') };
+      return { state, failed, model: modelLabel, name, reason, returned, result: [label, helperTime(h, activity)].filter(Boolean).join(unknown ? '，' : ' · ') };
     }
     function events({ includeSteps = false } = {}) {
       const list = startTimes().map(([key, at, word]) => ({ key, at, word, name: esc(U.chatFields.originLabel(chat)) }));
@@ -339,17 +351,27 @@
     function workLine(d, reply) {
       const originals = currentHeading ? [reply, d.reply, d.latest_reply, d.summary, d.task_prompt]
         .map(value => visibleText(field(value, d))).filter(Boolean) : [];
-      const progress = [d.doing, d.progress, d.text].find(value => {
+      const useful = value => {
         if (value === d.text && U.chatFields.quota(d, viewer)) return false;
         const words = visibleText(field(value, d));
+        if (currentHeading && /^(?:在跑|正在做|帮手还在做)$/.test(words)) return false;
         return words && !originals.includes(words) && words !== visibleText(field(d.thinking, d)) && words !== rowState(d, viewer) && !/^(?:第\s*\d+\s*[\/／]\s*\d+\s*步|仅本人可见|没有记录|没有标题|asking|在干|等你回答|等本人回答|做完了|已停止|出错了|结局没读到|状态不明|尚无结束记录|进展待确认)$/.test(words);
-      });
+      };
+      let progress = [d.doing, d.progress, d.text].find(useful);
+      // 详情头只补同一轮的真进展，不从上轮或帮手的回复猜主对话在做什么。
+      const turn = currentHeading && !progress && Array.isArray(d.turns) && d.turns.at(-1);
+      if (turn && Array.isArray(turn.progress) && !turn.reply && !turn.replied_at && U.chatFields.isRunning(d) &&
+          Date.parse(turn.started_at) === Date.parse(d.turn_started_at) && !(viewer === 'public' && U.visitorFieldKind(turn, 'progress') === 'hidden')) {
+        const last = field(turn.progress.at(-1), turn, d, 'progress');
+        if (useful(last)) progress = last;
+      }
       const say = currentHeading ? progress : ['done', 'waiting'].includes(d.state) && d.summary?.text && d.summary.text === d.text ? d.summary : progress ?? reply ?? d.summary;
       if (currentHeading && say == null) return { say: null, latest: '', tag: '' };
       const body = replyBody(say === d.summary ? U.chatProgressText(say, d, viewer) : say);
       const what = say === d.summary ? '正式摘要' : say === reply ? '最新回复' : '最新进展';
-      const key = say === d.summary ? 'summary' : say === reply ? ['reply', 'latest_reply'] : say === d.doing ? 'doing' : say === d.progress ? 'progress' : 'text';
-      return { say: body, latest: chatCell(body, what, d), tag: say == null ? '' : fieldTag(key, what, say) };
+      const key = say === d.summary ? 'summary' : say === reply ? ['reply', 'latest_reply'] : say === d.doing ? 'doing' : say === d.progress || turn ? 'progress' : 'text';
+      const turnTag = turn && !U.visitorWholeHidden(d) && U.visitorLabel(turn, 'progress', what, viewer);
+      return { say: body, latest: chatCell(body, what, d), tag: say == null ? '' : turnTag || fieldTag(key, what, say) };
     }
 
     // 思考摘要：有标题的先写标题；只有外文思考时，后台给缺因（field_gaps.thinking），先说一句为什么是英文，再给原文。
@@ -399,7 +421,9 @@
       const seen = new Set(), once = keep || (html => { const w = flatWords(html); if (seen.has(w)) return false; if (w) seen.add(w); return true; });
       const facts = [];
       const summary = replyBody(U.chatProgressText(chat.summary, chat, viewer)), reply = replyBody(rawReply);
-      if ((text(summary) != null || summary?.hidden || summary?.visibility === 'owner' || summary?.public === 'owner' || pending(summary) || summary?.q === 'warming') && (viewer === 'public' && field(summary, summary, chat).visibility === 'owner' || once(chatCell(summary, '正式摘要', chat, 0, true)))) facts.push(['', withTag(chatCell(summary, '正式摘要', chat), fieldTag('summary', '正式摘要', chat.summary))]);
+      const sameReply = currentHeading && hasReply && visibleText(field(reply, chat)) &&
+        flatWords(chatCell(summary, '正式摘要', chat, 0, true)) === flatWords(privateSaid(reply, chat));
+      if (!sameReply && (text(summary) != null || summary?.hidden || summary?.visibility === 'owner' || summary?.public === 'owner' || pending(summary) || summary?.q === 'warming') && (viewer === 'public' && field(summary, summary, chat).visibility === 'owner' || once(chatCell(summary, '正式摘要', chat, 0, true)))) facts.push(['', withTag(chatCell(summary, '正式摘要', chat), fieldTag('summary', '正式摘要', chat.summary))]);
       const replyContent = hasReply || !!(rawReply && (markOf(rawReply, rawReply) || pending(rawReply) || rawReply.q === 'warming'));
       // M684：最新回复访客那边不一样的（整块 reply / latest_reply，或正文对象里只换了词的 reply.visitor_labels.text），在这一行末挂签
       const replyTag = blockTag(['reply', 'latest_reply'], '最新回复');
@@ -416,7 +440,7 @@
 
     const api = { marker, model, who, text, pending, field, replyBody, fieldTag, withTag, flatWords, chatCell, said, privateSaid, headerNote, chatTitle, when, projectInfo, actions,
       privatePlan, wholeOwner, chatState, stepWord, markOf, plainName, marks, visibleText, helperWords, dayOf, stamp, helperRow, station,
-      validTime, hasNewTimes, startTimes, events, rounds, roundHelper, recordEnd, workLine, thought, pageMeta, facts, blockTag };
+      validTime, hasNewTimes, startTimes, events, rounds, roundHelper, helperStatus, recordEnd, workLine, thought, pageMeta, facts, blockTag };
     // 对外的每个函数先现读一次页面当前的 viewer、chat、at，函数之间互相调用时不再重读
     const out = { lockedFields, ACTIVE, STATE };
     for (const [key, fn] of Object.entries(api)) out[key] = (...args) => { sync(); return fn(...args); };

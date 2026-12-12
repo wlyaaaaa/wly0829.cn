@@ -363,7 +363,8 @@
   const archiveMissing = () => { clearRecord(); empty(ARCHIVE_MISSING, false, '这件事'); };
   const archiveLoading = () => { heroRead.set({ phase: 'wait' }); detailsRead.set({ phase: 'wait' }); };
   $('item-action-receipts')?.addEventListener('item-write', ({ detail }) => {
-    if (latestDetail && detail.saved?.includes(id)) showItem(latestDetail);
+    if (!record || !latestDetail || !detail.saved?.includes(id)) return;
+    if (detail.items.some(it => it.id === id && it.item_version === latestDetail.item_version)) showItem(latestDetail);
   });
   function showItem(d) {
     latestDetail = d;
@@ -452,14 +453,21 @@
   const retryNote = { fallbackNote: U.againWord + '…' };
   const emptyDetail = (d, status) => !issue && status === 200 && d && Object.keys(d).length === 0;
   let detailWatch, detailRetrying = false, detailExhausted = false, legacy = issue && p.has('fixture');
+  function retryMissing({ currentTarget: button }) {
+    if (button.getAttribute('aria-busy') === 'true') return;
+    button.removeEventListener('click', retryMissing, true);
+    detailWatch = watch(false);
+  }
   const watch = ledger => window.Live.watch(ledger ? ledgerResource : detailResource, ledger ? ledgerQuery : null, {
-    retrying: issue ? undefined : (waiting, exhausted) => {
+    retrying: issue ? undefined : (waiting, exhausted, nextAt) => {
       detailRetrying = waiting; detailExhausted = exhausted;
       if (!waiting) return;
+      retryNote.nextAt = nextAt;
+      retryNote.readFailed = !!nextAt;
       if (record) U.blockNote(heroBody, retryNote);
       else {
-        heroRead.set({ phase: 'retry', say: retryNote.fallbackNote });
-        detailsRead.set({ phase: 'retry', say: retryNote.fallbackNote });
+        const state = { phase: 'retry', say: retryNote.fallbackNote, nextAt };
+        heroRead.set(state); detailsRead.set(state);
       }
     },
     phase(s) {
@@ -502,13 +510,13 @@
       if (missingDetail) {
         viewer = s.viewer?.device === 'unavailable' && !window.LiveView?.isPublic?.() ? 'owner' : s.viewer?.kind || 'public';
         nameBack(viewer);
-        stopArchive(); clearRecord();
+        stopArchive(); latestDetail = null; clearRecord();
         empty(status === 404 ? '这一件现在读不到详情（实况接口回“没有这一件”）。'
           : '这一件现在读不到详情（实况接口回了，但这一件的内容是空的）。', false, '这件事');
         part('source').hidden = $('lead-more').hidden = true;
         (part('lead') || part('say')).insertAdjacentHTML('beforeend', `<p><a href="${esc(route('/live/items/'))}">${addressed('回“等你的事”看全部 ›', viewer)}</a></p>`);
         queueMicrotask(() => detailWatch?.stop());
-        document.querySelector('.live-at')?.addEventListener('click', () => { detailWatch = watch(false); }, { once: true, capture: true });
+        document.querySelector('.live-at')?.addEventListener('click', retryMissing, { capture: true });
         return;
       }
       if (!issue && detailRetrying) return;
