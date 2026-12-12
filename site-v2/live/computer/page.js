@@ -269,7 +269,7 @@
   let computerVisitorAt, homeDevicesAt;
   const hardwareReadAt = new WeakMap(), chartReadAt = new WeakMap();
   const expired = (m, visitorAt) => Number.isFinite(m?.stale_after) && m.stale_after > 0 && (Date.parse(visitorAt) || Date.now()) - Date.parse(sampledAt(m)) > m.stale_after * 1000;
-  const fresh = (m, visitorAt) => Number.isFinite(m?.value) && !!sampledAt(m) && m.q === 'ok' && !stale(m) && !m.read_error && !expired(m, visitorAt);
+  const fresh = (m, visitorAt) => Number.isFinite(m?.value) && !!sampledAt(m) && m.q === 'ok' && !stale(m) && !m.read_error && !m.refresh_error && !expired(m, visitorAt);
   const metric = (id) => {
     const earlyMetrics = !computer && !offline() && hardware?.meta.viewer?.kind === window.Live.viewerKind() && hardware.data?.metrics;
     const m = (computer?.metrics || earlyMetrics || []).find(m => m.id === id || m.id === METRIC_ALIAS[id]);
@@ -602,8 +602,9 @@
   function appSample(k, at) {
     const m = appMore[k], scope = appScope();
     if (scope === m.scope && (at === m.at || Date.parse(at) < Date.parse(m.at))) return;
+    if (scope === m.scope && refreshEndedRank(k, Date.parse(at), 'overviewAt')) return;
     m.prev = scope === m.scope ? m.prev || (m.rows && { rows: m.rows, q: m.q }) : null; m.scope = scope;
-    m.gen += 1; m.at = at; m.rows = null; m.next = null; m.total = null; m.failed = null;
+    m.gen += 1; m.at = at; m.rows = null; m.next = null; m.total = null; m.failed = null; m.catchUp = m.checkedAt = m.overviewAt = 0;
     const rank = appBlock()?.rankings?.[k], rows = computer?.apps_now?.[k], sample = Date.parse(at);
     if (m.shown === APP_FIRST && netViewer === window.Live.viewerKind() && Number.isFinite(sample) &&
         Array.isArray(rows) && rows.length && rows.every(row => Date.parse(row.at) === sample) &&
@@ -612,10 +613,24 @@
       Object.assign(m, { rows, total: rank.total, next: rank.next, q: appBlock().q, prev: null });
     } else if (at && ranksStarted) appFill(k);
   }
+  // 续页失效重取时，总览可能还没换。已到底的列没有游标，单独跟进新采样，不拖住其他列展开。
+  function refreshEndedRank(k, at, source = 'checkedAt') {
+    const m = appMore[k];
+    if (!ranksStarted || offline() || netViewer !== window.Live.viewerKind() || m.scope !== appScope() ||
+        m.shown <= APP_FIRST || !m.rows?.length || m.next || m.total !== m.rows.length || !(Date.parse(m.at) < at)) return false;
+    if (m[source] < at) {
+      if (m.busy && m.catchUp >= at) return true;
+      m[source] = at;
+      m.catchUp = at;
+      m.failed = null;
+      if (!m.busy) appFill(k);
+    }
+    return true;
+  }
   async function appFill(k) {
     const m = appMore[k];
-    while (m.at && !m.busy && !m.failed && (m.rows == null || m.rows.length < m.shown && m.next)) {
-      const gen = m.gen, first = m.rows == null;
+    while (m.at && !m.busy && !m.failed && (m.catchUp || m.rows == null || m.rows.length < m.shown && m.next)) {
+      const gen = m.gen, catchUp = m.catchUp, first = !!catchUp || m.rows == null;
       m.busy = true;
       let s = null;
       try {
@@ -631,10 +646,18 @@
         continue;
       }
       const d = s?.data, observed = Date.parse(d?.source_at), expected = Date.parse(m.at);
+      const count = (first ? 0 : m.rows.length) + (d?.items?.length || 0);
       if (!Array.isArray(d?.items) || s.meta?.readFailed || s.meta?.viewer?.kind !== netViewer ||
+          Number.isFinite(d.total) && (d.total < count || d.total > count && (!d.items.length || !d.next || d.next === m.next)) ||
           !Number.isFinite(observed) || (first ? observed < expected : observed !== expected)) {
+        if (catchUp && m.catchUp > catchUp) continue;
         m.failed = first ? 'first' : 'page';
         break;
+      }
+      if (catchUp) {
+        // 别列的新时刻只用来唤起读取，收到本列自己的较新样本就换。读取中又来新时刻才补一次。
+        if (catchUp === m.catchUp || observed >= m.catchUp || d.next) m.catchUp = 0;
+        m.prev = { rows: m.rows, q: m.q };
       }
       if (first) m.at = d.source_at;
       m.rows = first ? rankRows(d) : [...m.rows, ...rankRows(d)];
@@ -642,6 +665,7 @@
       m.next = d.items.length && d.next !== m.next ? d.next : null;
       m.total = Number.isFinite(d.total) ? d.total : m.rows.length;
       if (!m.next || m.rows.length >= m.shown) m.prev = null;
+      if (first && !catchUp && observed > expected) for (const [other] of APPS) refreshEndedRank(other, observed);
     }
     appRedraw?.();
   }
@@ -703,11 +727,11 @@
     el.addEventListener('click', e => {
       const btn = e.target.closest('[data-app-more]');
       if (!btn || btn.disabled) return;
-      const retry = appsRetry();
       // 第一次往下展开前记下卡片这时的高度：画照这个高度留在顶上，不跟着卡片拉长放大（L1）
       const card = el.closest('.grp');
       if (card && !card.classList.contains('grp--long')) { card.style.setProperty('--pic-h', `${card.offsetHeight}px`); card.classList.add('grp--long'); }
-      for (const m of appRanks) { m.failed = null; if (!retry) m.shown += APP_STEP; }
+      // 重试可能欠着下一批，也可能只是刷新原榜失败；都从实际已展开的位置往下取一批。
+      for (const m of appRanks) { m.failed = null; m.shown = appsShown + APP_STEP; }
       draw();
       for (const [k] of APPS) appFill(k);
     });
@@ -723,7 +747,7 @@
       if (!offline()) for (const [k, , at] of entries) appSample(k, at);
       const waiting = appsWaiting(), retry = appsRetry();
       // 三列都收到这一批（或已读到底）再一起展开。失败时还留在上一批的行数。
-      if (!waiting && !retry) appsShown = appRanks[0].shown;
+      if (!waiting && !appRanks.some(m => m.failed && !m.catchUp)) appsShown = appRanks[0].shown;
       const columns = entries.map(([k, preview, at]) => {
         const sampled = sampleRows(k, at);
         return [k, sampled?.rows || preview, sampled];
@@ -1485,13 +1509,20 @@
       return heading + (stamp ? `<wbr><span class="computer-attention-at">（${esc(stamp)} 读到）</span>` : '');
     });
     const stutterRow = (computer?.groups || []).find(x => x.key === 'stutter');
+    const earlier = [];
     const unread = g => {
       if (readingRecovered(g.key, g)) return [];
       const m = LIGHT_READINGS[g.key] && metric(LIGHT_READINGS[g.key]);
-      const archive = offline() && (m?.archive_status ?? g.archive_status);
+      const archive = offline() && (m?.archive_status ?? g.archive_status), failed = m?.read_error || m?.refresh_error;
       const stamp = g.key === 'stutter'
         ? (Object.hasOwn(g, 'recorded_at') ? g.recorded_at : stutterRow?.recorded_at)
-        : archive ? archive.at : m?.last_success_at ?? (m?.read_error ? m.source_at ?? m.sampled_at : m?.at ?? g.at);
+        : archive ? archive.at : m?.last_success_at ?? m?.sampled_at ?? m?.source_at ?? (failed && !stale(m) ? null : m ? m.at : g.at);
+      if (!offline() && LIGHT_READINGS[g.key]) {
+        if (Number.isFinite(m?.value) && (failed || stale(m)) && when(stamp)) earlier.push(label(g) + (failed ? '这次没读到，' : '') + '上次实测 ' + esc(when(stamp)));
+        else if (m?.value == null && [m?.why, m?.reason, g.why, g.reason].includes('没有记录')) earlier.push(label(g) + '没有记录');
+        else return [{ name: label(g), stamp: m?.last_success_at ?? (Number.isFinite(m?.value) ? stamp : null) }];
+        return [];
+      }
       return [{ name: label(g), stamp }];
     };
     const review = groups.review.map(g => {
@@ -1510,17 +1541,18 @@
     });
     // M666：两版照缺组清单写。卡顿的最后一次读数用合格帧时刻，沿用 M004、M616 的口径。
     const givenMissing = Array.isArray(computer?.missing_readings) ? [...new Set(computer.missing_readings.map(g => sp(U.fieldText(g?.name ?? g)).trim()).filter(Boolean))] : null;
-    const lacking = givenMissing?.length ? givenMissing.flatMap(name => {
+    const lacking = givenMissing ? givenMissing.flatMap(name => {
       const key = Object.keys(names).find(key => names[key] === name);
       const row = groups.unread.find(x => sp(U.fieldText(x.name)).trim() === name)
         || computer?.groups?.find(g => (g.key ?? g.id) === key);
-      return row ? unread({ ...row, key: row.key ?? key, name }) : [{ name: esc(name) }];
+      return unread({ ...row, key: row?.key ?? key, name });
     }) : groups.unread.flatMap(unread);
     const latest = lacking.reduce((last, { stamp }) => Date.parse(stamp) > (last ? Date.parse(last) : -Infinity) ? stamp : last, null);
     const missingNames = lacking.slice(0, 3).map(({ name }) => name).join('、');
     const missingCount = lacking.length > 3 ? `等 ${lacking.length} 项` : '';
     const known = computer?.attention_count != null || computer?.attention_groups != null || computer?.attention_summary || !!givenMissing?.length;
     const lines = [`<b>已确认异常 ${confirmed.length} 组</b>${confirmed.length ? '：' + confirmed.join('；') : ''}`,
+      ...earlier,
       lacking.length && `${missingNames}${missingCount}这次没读到${latest ? `（最后一次读到在 ${esc(when(latest))}）` : ''}`,
       review.length && `<b>需核实 ${review.length} 组</b> · ${review.join('、')}`].filter(Boolean);
     part('count').hidden = !known;
