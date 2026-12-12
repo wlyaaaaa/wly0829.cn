@@ -54,18 +54,44 @@
   for (const a of document.querySelectorAll('.iss-crumb a')) a.href = route(a.getAttribute('href'));
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   // 旧的轮次链接还指向对话。在账本上先辨明去处，让浏览器能把这一页的画面直接带到那一轮。
-  let stepClick = 0;
+  // 返回页可能还在加载，等到 pagehide 才取消就晚了。每次点开的提示也标识这次选择。
+  let stepNote;
+  function cancelStep() {
+    stepNote?.remove();
+    stepNote = null;
+  }
+  // 等点击落定才撤提示，按下时撤会挪动后面的链接。滚动后原地保存阅读位置也会触发 navigate。
+  window.addEventListener('click', cancelStep, true);
+  window.addEventListener('auxclick', cancelStep, true);
+  window.navigation?.addEventListener('navigate', e => {
+    if (!e.destination.sameDocument || e.destination.url !== location.href || e.navigationType !== 'replace') cancelStep();
+  });
+  window.addEventListener('pagehide', cancelStep);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancelStep(); });
   $('steps').addEventListener('click', async e => {
     const a = e.target.closest('a[href]');
     if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    const serial = ++stepClick, href = new URL(a.href), chat = href.searchParams.get('id');
+    const href = new URL(a.href), chat = href.searchParams.get('id');
     if (href.origin !== location.origin || href.pathname !== '/live/chat/' || !chat || a.target && a.target !== '_self') return;
     e.preventDefault();
+    const note = stepNote = document.createElement('span');
+    note.className = 'iss-why';
+    note.innerHTML = ' · ' + U.busyHtml();
+    a.after(note);
     const result = await window.Live.get(`chats/${encodeURIComponent(chat)}`).catch(() => null);
-    if (serial !== stepClick) return;
-    const data = result?.data, [type, run] = Array.isArray(data?.automation_run) ? data.automation_run : [];
+    if (stepNote !== note) return;
+    if (!a.isConnected || a.href !== href.href || !note.isConnected) return cancelStep();
+    const { data, meta = {} } = result || {}, { status } = meta;
+    const absent = status === 410 || status === 404 && meta.withdrawn;
+    if (!data?.id || data.q === 'warming' || meta.source !== 'fallback' && (status >= 400 || result.readFailed || result.warming)) {
+      note.setAttribute('role', 'status');
+      note.textContent = absent ? ' · 没有找到这场对话' : status === 403 ? ' · 这部分只对本人开放' : ' · 这次没打开，再点链接重试';
+      return;
+    }
+    const [type, run] = Array.isArray(data.automation_run) ? data.automation_run : [];
     const known = typeof type === 'string' && type && typeof run === 'string' && run &&
-      (result?.viewer?.kind === 'owner' || data?.content_locked !== true);
+      (result.viewer?.kind === 'owner' || data.content_locked !== true);
+    cancelStep();
     location.assign(known ? route(R.runHref({ category: type, run_id: run })) : a.href);
   });
 
