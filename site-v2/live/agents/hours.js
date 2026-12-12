@@ -69,7 +69,9 @@
     // 已确认的数字（含 0）一律照显；仅真实为 null 时区分没读到、只记了合计或没记录
     const value = (n, raw) => {
       const small = (period === 'today' || period === 'yesterday') && raw > 0 && n === 0;
-      return esc(hrs(n, raw)) + (small ? `<small>${minsText(raw)}</small>` : '');
+      if (!small) return esc(hrs(n, raw));
+      const minutes = minsText(raw);
+      return `<span role="math" aria-label="小于 0.1 小时" title="小于 0.1 小时，实际 ${minutes}">＜0.1</span><small>${minutes}</small>`;
     };
     const cell = ({ s, h }, k) => {
       if (k === 'total') {
