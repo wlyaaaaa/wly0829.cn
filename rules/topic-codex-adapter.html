@@ -21,8 +21,8 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/759a11b5567e0982405fee8b126057a44ec8871278692513f58898058fadb237/%E5%85%AC%E7%94%A8/fonts/ui-c99835759151e26b.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e657b21b5c71ff19bd405813f0b1e4ed598afa93818220d129caf13b7b251d6a/%E5%85%AC%E7%94%A8/fonts/article-6ff10c4edc600c6e.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/89c458e8b50ceb6892c0140a7f858b7ae0b9dce0e53b2ed08703b077c4f535ff/%E5%85%AC%E7%94%A8/fonts/ui-20deff34bb5b4a1e.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f322ef689c993c058ed3ac9b8bed07d31b76c3c0154fdcaade93d7decc7d1f6f/%E5%85%AC%E7%94%A8/fonts/article-f61325f8df8704cd.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E575" data-rule-page="topic-codex-adapter">
+<main class="rules-page" data-rule-release="E589" data-rule-page="topic-codex-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="codex-适配">Codex 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#入口和新消息"><span class="toc-number">01</span><span class="toc-label">入口和新消息</span></a></li>
@@ -72,8 +72,8 @@
 <h2 id="codex-主持设计时怎样请本人定">Codex 主持设计时怎样请本人定</h2>
 <ul>
 <li>各家共用的做法见 design-with-owner 技能；本节是 Codex 自己的写法。</li>
-<li>会改变本人实际体验的产品、界面、交互或视觉取舍，还没定的，动手之前请本人定：把真正不同的备选摆出来（有几个摆几个，最多三个），各写本人会看到什么、按什么得到什么和实际影响，单列“AI 建议”和理由；需要时用图或可体验的样板表达。不要只做好一个推荐样子请他批准。</li>
-<li>一两句说得清的，用自带的提问工具弹选项问（大工程不弹选项，题挂到那一页，禁令见 design-with-owner 技能“怎么问”）；要图、要对比的，用汇报页现有 <code>questions</code>、<code>options</code> 和 <code>advice</code> 提问，保留每题“我的说明”。等本人答复后再施工依赖该决定的部分，不依赖答案的已授权工作继续。</li>
+<li>动手前按<a href="index.html">约法</a>“我来定”判断该谁决定，按 design-with-owner 技能“怎么问”准备备选和示意。</li>
+<li>适合当场问的用自带的提问工具弹选项；需要答题页的用原有 <code>questions</code>、<code>options</code> 和 <code>advice</code>，页面保留每题“我的说明”。大工程按禁令挂原汇报页。本人答复后再施工依赖该决定的部分，不依赖答案的已授权工作继续。</li>
 <li>先查已有决定和授权。什么时候给本人看轻重方向、什么可直接做，按<a href="index.html">约法</a>“做事”。本人委托 AI 的选择标“AI 建议”。默认值和 AI 偏好不能代替本人拍板。</li>
 </ul>
 <h2 id="读取聊天结果">读取聊天结果</h2>
@@ -97,13 +97,13 @@
 <p>原生 GPT 的 <code>reasoning_effort</code> 按<a href="topic-execution-coordination.html#%E6%B4%BE%E5%AD%90%E4%BB%A3%E7%90%86%E7%9A%84%E5%8E%9F%E5%88%99">派子代理的原则</a>“每次显式写型号和档位”一条和模型清单 <code>routing.effort_rule</code> 填写；其他厂商沿用各自设置。型号换代按新型号怎么调研重评。</p>
 <p>施工估时同样按<a href="topic-engineering-delivery.html">工程与交付</a>“施工估时”一条，用 <code>tools/Set-ConstructionEstimate.ps1</code> 报数、记本人加改、交付结算；自带子代理不经共用包装器，没有单子记录，只记整件。</p>
 <ul>
-<li><strong>主对话是 GPT 时</strong>：普通施工、定大方案和判断型复核见 Codex 入口结尾“GPT 容易错的”。写给本人看的汇报正文、方案和收尾汇报照模型清单「写给本人看的文字」一行；网页操作按上文经包装器，型号和档位按模型清单「操作电脑和浏览器、截图」一行，生图默认由主对话直接做，包装器后备的触发条件见 <code>image-generation</code> 技能。子代理的单子写法、能问不等、必需的文件能改、到时限只叫醒，和 Claude 派单一样。GPT 派单用原生子代理（<code>spawn_agent</code>），按模型清单 <code>routing</code> 的场景表和难度分级（表中的 GPT 型号）选型号和档位，可派型号、档位和适用范围见 <code>hosts.codex.root_openai</code>；表里交 Claude、Gemini 的活经共用包装器派（命令见下面“经共用包装器派发”一节，<code>-ParentHarness Codex</code>）。根会话符合模型清单 <code>routing.astra_dispatch</code> 的条件时，照本家派法用 <code>spawn_agent</code> 派 Astra；还能接回的线程照常续聊，因换代要新开时按<a href="topic-execution-coordination.html#%E6%9C%AC%E4%BA%BA%E5%AE%9A%E7%9A%84%E5%88%86%E5%B7%A5%E5%92%8C%E5%9E%8B%E5%8F%B7%E8%A7%84%E7%9F%A9%E5%8E%9F%E7%BA%A6%E6%B3%95-l22l23">共同专题</a>重新问本人。完工对照和原线程续作见<a href="topic-execution-coordination.html#%E6%B4%BE%E5%AD%90%E4%BB%A3%E7%90%86%E7%9A%84%E5%8E%9F%E5%88%99">分工与并行施工</a>。显式传 <code>model</code> 和 <code>reasoning_effort</code> 时，<code>fork_turns</code> 用 <code>none</code>，单子附上任务所需上下文。派完核对回执能确认的启动值。</li>
-<li><strong>主对话是其他公司的模型时</strong>：施工和惊艳样板照共用模型清单分工；GPT 按 <code>hosts.codex.root_third_party</code> 经原生入口派，根会话符合禁令条件时可以原生派 Astra；Claude、Gemini 走下文共用包装器。GPT 派单调用宿主工具 <code>openai_child</code>，显式填写 <code>agent_type</code>、<code>model</code>、<code>reasoning_effort</code>、<code>task_name</code>、<code>message</code>，不传 <code>fork_turns</code>；续聊走同一入口，若 Astra 换代须另开，照上条重新问本人，获准后用 <code>openai_child</code> 新派；子代理回话走 <code>openai_parent</code>，查看、等待和停止走 <code>openai_child_control</code>。经 <code>openai_child</code> 派出的 GPT 子代理要再分工时，由原父任务代派。入口满槽或不可用时，按<a href="topic-execution-coordination.html#%E5%8E%9F%E7%94%9F%E6%B4%BE%E5%8F%91%E4%B8%8E%E5%8E%9F%E7%BA%BF%E7%A8%8B%E6%8E%A5%E7%BB%AD">原生派发与原线程接续</a>处理。遇到其他故障，主对话继续能做的部分并说明缺口，换派按模型清单。</li>
+<li><strong>主对话是 GPT 时</strong>：普通施工、定大方案和判断型复核见 Codex 入口结尾“GPT 容易错的”。写给本人看的汇报正文、方案和收尾汇报照模型清单「写给本人看的文字」一行；网页操作按上文经包装器，型号和档位按模型清单「操作电脑和浏览器、截图」一行，生图默认由主对话直接做，包装器后备的触发条件见 <code>image-generation</code> 技能。子代理的单子写法、能问不等、必需的文件能改、到时限只叫醒，和 Claude 派单一样。GPT 派单用原生子代理（<code>spawn_agent</code>），按模型清单 <code>routing</code> 的场景表和难度分级（表中的 GPT 型号）选型号和档位，可派型号、档位和适用范围见 <code>hosts.codex.root_openai</code>；表里交 Claude、Gemini 的活经共用包装器派（命令见下面“经共用包装器派发”一节，<code>-ParentHarness Codex</code>）。根会话和子代理用 <code>spawn_agent</code> 照常派 Astra medium、high、xhigh，max 只由根会话按模型清单 <code>routing.astra_dispatch</code> 派。还能接回的线程照常续聊，因换代要新开时按<a href="topic-execution-coordination.html#%E6%9C%AC%E4%BA%BA%E5%AE%9A%E7%9A%84%E5%88%86%E5%B7%A5%E5%92%8C%E5%9E%8B%E5%8F%B7%E8%A7%84%E7%9F%A9%E5%8E%9F%E7%BA%A6%E6%B3%95-l22l23">共同专题</a>对应档位的规定办。完工对照和原线程续作见<a href="topic-execution-coordination.html#%E6%B4%BE%E5%AD%90%E4%BB%A3%E7%90%86%E7%9A%84%E5%8E%9F%E5%88%99">分工与并行施工</a>。显式传 <code>model</code> 和 <code>reasoning_effort</code> 时，<code>fork_turns</code> 用 <code>none</code>，单子附上任务所需上下文。派完核对回执能确认的启动值。</li>
+<li><strong>主对话是其他公司的模型时</strong>：施工和惊艳样板照共用模型清单分工；GPT 按 <code>hosts.codex.root_third_party</code> 经原生入口派，Astra max 只由符合禁令条件的根会话派；Claude、Gemini 走下文共用包装器。GPT 派单调用宿主工具 <code>openai_child</code>，显式填写 <code>agent_type</code>、<code>model</code>、<code>reasoning_effort</code>、<code>task_name</code>、<code>message</code>，不传 <code>fork_turns</code>；续聊走同一入口，若 Astra 换代须另开，照上条按档位用 <code>openai_child</code> 新派；子代理回话走 <code>openai_parent</code>，查看、等待和停止走 <code>openai_child_control</code>。经 <code>openai_child</code> 派出的 GPT 子代理要再分工时，由原父任务代派。入口满槽或不可用时，按<a href="topic-execution-coordination.html#%E5%8E%9F%E7%94%9F%E6%B4%BE%E5%8F%91%E4%B8%8E%E5%8E%9F%E7%BA%BF%E7%A8%8B%E6%8E%A5%E7%BB%AD">原生派发与原线程接续</a>处理。遇到其他故障，主对话继续能做的部分并说明缺口，换派按模型清单。</li>
 <li><strong>重大动作前的把关</strong>：见<a href="topic-protected-actions.html#%E9%87%8D%E5%A4%A7%E5%8A%A8%E4%BD%9C%E5%89%8D%E7%9A%84%E6%8A%8A%E5%85%B3">重大动作与本人验证</a>，谁动手谁把关，不限型号和档位。确实需要另派时，用当前宿主的普通子代理入口明确填写型号和思考档位；主对话为其他公司的模型时仍从上面的可派范围选择，不凭把关职责扩大可派型号。独立复核按分工原则另行安排。</li>
 <li>AICLI 配置和其他后端任务不是桌面原生子代理，不用来代替因鉴权、参数、上下文或真实能力限制而失败的 <code>openai_child</code>。</li>
 <li><strong>和真人说话</strong>：子任务要以本人身份和真人对话（客服、商家、卖家、房东、平台人工、微信联系人）或替本人拟要发出的消息时，派单必须写一行“和真人说话按 reply-as-me”。</li>
 <li><strong>“联系某个对话”是发给已开着的那个对话</strong>：本人说联系、交给、转给某个对话（或“合适的对话”），是把事发给那个已有对话或线程，不新开；确实找不到是哪个时再问本人一句。</li>
-<li><strong>Codex 不自行新建顶层对话（本人要求，2026-11-05，源消息 <code>01a1a8b1-4edc-74c1-82a4-49e24bdf16be</code>）。</strong> 不调用 <code>create_thread</code> 或通过其他方式新建侧栏里的独立对话；分工使用当前对话下的子代理。顺带发现的毛病先照约法判断。可直接修或本人已同意修的，按现有分工处理，需要帮助就在当前对话下派子代理。需要问本人是否另修的，最后一条回复说清毛病、影响和估时，按本专题“自动任务和收尾”问要不要修，本人答应后再派。这类问题用最终正文和“【等你】”收尾。</li>
+<li><strong>Codex 不自行新建顶层对话（本人要求，2026-11-05，源消息 <code>01a1a8b1-4edc-74c1-82a4-49e24bdf16be</code>）。</strong> 不调用 <code>create_thread</code> 或通过其他方式新建侧栏里的独立对话；分工使用当前对话下的子代理。顺带发现的毛病先照约法判断。可直接修或本人已同意修的，按现有分工处理，需要帮助就在当前对话下派子代理。需要问本人是否另修的，平常在最后一条回复说清毛病、影响和已知的估时，按本专题“自动任务和收尾”问要不要修并写“【等你】”；大工程题挂原汇报页，收尾只提示页上有题。本人答应再派。</li>
 </ul>
 <h3 id="经共用包装器派发">经共用包装器派发</h3>
 <p>派 Claude、Gemini 走共用包装器；派本家 GPT 走原生入口，只有<a href="topic-execution-coordination.html#%E5%8E%9F%E7%94%9F%E6%B4%BE%E5%8F%91%E4%B8%8E%E5%8E%9F%E7%BA%BF%E7%A8%8B%E6%8E%A5%E7%BB%AD">原生派发与原线程接续</a>列明的通道例外才换。显式传 <code>-ParentHarness Codex</code>、<code>-SessionId '&lt;当前真实父任务完整编号&gt;'</code>，型号和档位照模型清单。默认结果目录是 <code>E:\Cache\Codex\Temp\&lt;完整SessionId&gt;\gpt-children</code>，不借 Claude 会话号或截短编号。续作按<a href="topic-execution-coordination.html#%E5%8E%9F%E7%94%9F%E6%B4%BE%E5%8F%91%E4%B8%8E%E5%8E%9F%E7%BA%BF%E7%A8%8B%E6%8E%A5%E7%BB%AD">原生派发与原线程接续</a>，保留原有授权和任务范围。</p>
@@ -116,14 +116,14 @@
 <p>上例的 <code>-ContinueOnQuota</code> 只在同额度根会话仍能正常调用时启用；根会话也因同一额度耗尽调不动时才是真的用完（登录失效、短时限流不算），照模型清单 <code>model_unavailable</code> 办。怎么派一单见 <code>dispatch-work</code> 技能，全部字段和参数见派发说明；修改仓库用任务专用工作树，只读用 <code>-WorkDir '&lt;已有目录&gt;'</code>。</p>
 <h2 id="新消息里的状态">新消息里的状态</h2>
 <p>Hook 每条真实新消息和子代理启动带来共享资料、本人接管及可核实的型号和档位；未知如实写，子代理启动不借父记录。根状态未知用 <code>StatusPersonalEnvironment</code> 回读；个人资料的判断、解锁和缺口交回按<a href="topic-privacy-data.html#%E4%B8%AA%E4%BA%BA%E8%B5%84%E6%96%99%E7%9A%84%E9%94%81%E5%92%8C%E8%A7%A3%E9%94%81">资料锁</a>与<a href="topic-execution-coordination.html#%E6%B4%BE%E5%AD%90%E4%BB%A3%E7%90%86%E7%9A%84%E5%8E%9F%E5%88%99">派子代理的原则</a>“根核验规则和判断资料需求”一条，锁着活照干（约法 L18）。</p>
-<p>收工（Stop）和 Claude 一样只查 3 样：资料锁拦住了还没处理、共用包装器派的 GPT 子任务在跑却没挂 Watch、给本人的回复主要是英文；命中的合成一次拦下，同轮第二次只提示；正常收工记实况、按通知条件推手机。本人按停这一轮时，<code>Interrupt</code> 钩子撤掉本轮还在等的审批提醒，免得停了还收到过时的审批。边界核验失败只放行受影响检查并留诊断码。Hook 不按任务自行决定模型职责、档位或是否委派，不加派发许可、不按关键词弹验证。Astra 禁令由 AI 自觉遵守，Hook 不拦截，也不把原生派发导向包装器。结构化派发参数中的已登记前代和兼容档位，由 Hook 按统一模型登记规范化并保留原请求。原生旧代理无法换型续作时，返回 <code>model_migration_required</code>；由根按所有入口一起换代接续。需要新派 Astra 时先重新问本人，获准且符合禁令后仍走原生入口。具体接线见状态钩子。</p>
+<p>收工（Stop）和 Claude 一样只查 3 样：资料锁拦住了还没处理、共用包装器派的 GPT 子任务在跑却没挂 Watch、给本人的回复主要是英文；命中的合成一次拦下，同轮第二次只提示；正常收工记实况、按通知条件推手机。本人按停这一轮时，<code>Interrupt</code> 钩子撤掉本轮还在等的审批提醒，免得停了还收到过时的审批。边界核验失败只放行受影响检查并留诊断码。Hook 不按任务自行决定模型职责、档位或是否委派，不加派发许可、不按关键词弹验证。Astra max 禁令由 AI 自觉遵守，Hook 不拦截，也不把原生派发导向包装器。结构化派发参数中的已登记前代和兼容档位，由 Hook 按统一模型登记规范化并保留原请求。原生旧代理无法换型续作时，返回 <code>model_migration_required</code>；由根按所有入口一起换代接续。需要新派 Astra 时仍走原生入口，只有 max 按上文禁令判断是否须重新问本人。具体接线见状态钩子。</p>
 <h2 id="官方升级">官方升级</h2>
 <p>Codex 的版本号、构建号、带版本的安装目录和更新批次都不能当可用性门槛。密码中心沿本人 Windows 账户的真实祖先链识别登记包族的 Codex 桌面应用本体，日常调用自动选择 <code>codex-root</code>；从 Claude 桌面启动的 Codex 子进程按其 Claude 祖先识别为 <code>claude-root</code>，不按模型名称改换主体。官方更新后仍按同一账户、包族和桌面本体核验，无需运行时密钥续绑。受管 Hook 的内容哈希只保护 Hook 自身；缺了可选的宿主信息，只让依赖它的那项能力变成不明或不可用，普通项目照常。</p>
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E575</dd></div>
-        <div><dt>发布</dt><dd>2026-12-10 00:04 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E589</dd></div>
+        <div><dt>发布</dt><dd>2026-12-12 08:06 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -137,7 +137,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html" aria-current="page">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 18,717 字<br>Codex 适配 7,869 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 19,412 字<br>Codex 适配 7,860 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>

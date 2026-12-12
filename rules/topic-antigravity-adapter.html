@@ -21,8 +21,8 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/759a11b5567e0982405fee8b126057a44ec8871278692513f58898058fadb237/%E5%85%AC%E7%94%A8/fonts/ui-c99835759151e26b.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e657b21b5c71ff19bd405813f0b1e4ed598afa93818220d129caf13b7b251d6a/%E5%85%AC%E7%94%A8/fonts/article-6ff10c4edc600c6e.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/89c458e8b50ceb6892c0140a7f858b7ae0b9dce0e53b2ed08703b077c4f535ff/%E5%85%AC%E7%94%A8/fonts/ui-20deff34bb5b4a1e.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f322ef689c993c058ed3ac9b8bed07d31b76c3c0154fdcaade93d7decc7d1f6f/%E5%85%AC%E7%94%A8/fonts/article-f61325f8df8704cd.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E575" data-rule-page="topic-antigravity-adapter">
+<main class="rules-page" data-rule-release="E589" data-rule-page="topic-antigravity-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="antigravity-适配">Antigravity 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#入口和规则加载"><span class="toc-number">01</span><span class="toc-label">入口和规则加载</span></a></li>
@@ -65,7 +65,7 @@
 <li class="toc-level-1"><a href="#缺口"><span class="toc-number">13</span><span class="toc-label">缺口</span></a></li></ol></nav>
     <article class="rules-body" id="rules-body">
 <p class="doc-owner">owner: <code>E:\.agents</code></p>
-<p>只在用到 Antigravity 桌面版特有机制时读；共同原则见其他专题，选型看模型清单，授权看<a href="topic-authorization.html">用户授权</a>。在这里接的钩子、技能、MCP、设置，另两家也要接，例外见<a href="topic-capabilities-runtime.html#%E9%80%89%E8%83%BD%E5%8A%9B">能力与运行方式</a>“三家一起装”。下面写“待实测”的，都要等 Antigravity 额度恢复后用真对话核对；核对前不猜，照写明的退路办。</p>
+<p>只在用到 Antigravity 桌面版特有机制时读；共同原则见其他专题，选型看模型清单，授权看<a href="topic-authorization.html">用户授权</a>。在这里接的钩子、技能、MCP、设置，另两家也要接，例外见<a href="topic-capabilities-runtime.html#%E9%80%89%E8%83%BD%E5%8A%9B">能力与运行方式</a>“三家一起装”。</p>
 <h2 id="入口和规则加载">入口和规则加载</h2>
 <ul>
 <li>活动版约法和导航由规则发布器写进 Antigravity 读的全局规则位置（插件 <code>personal-env</code> 的规则目录，具体落点以发布器为准），加载时已在上下文；后面接着 Antigravity 入口结尾“Gemini 容易错的（主持时）”那段。专题按文中当版的绝对路径读。规则源码 <code>E:\.agents\AI-CHARTER.md</code> 不是活动规则，插件规则不引用它；插件里的规则入口只由发布器写，PCConfig 的安装器不写同一份。</li>
@@ -83,16 +83,16 @@
 <ul>
 <li>派本家（Gemini）走原生子代理，不经共用包装器。型号和档位照模型清单；例外见<a href="topic-execution-coordination.html#%E5%8E%9F%E7%94%9F%E6%B4%BE%E5%8F%91%E4%B8%8E%E5%8E%9F%E7%BA%BF%E7%A8%8B%E6%8E%A5%E7%BB%AD">原生派发与原线程接续</a>。</li>
 <li>原生入口：<code>invoke_subagent</code> 派一组任务（可选沿用当前目录、隔离的 Git 工作树或共享目录，默认从独立上下文开始，可以并发）；<code>define_subagent</code> 在对话里临时定义角色，可复用的角色文件按 Google 文档放：工作区 <code>.agents/agents/&lt;name&gt;.md</code>（或 <code>&lt;name&gt;/agent.md</code>），全局 <code>~/.gemini/config/agents/</code>，插件 <code>&lt;插件根&gt;/agents/</code>（<a href="https://antigravity.google/docs/subagents#agent-location-and-discovery">子代理文档</a>、<a href="https://antigravity.google/docs/build-plugins#subagents">插件文档</a>）；<code>manage_subagents</code> 列出、停止；<code>send_message</code> 给运行中的子代理续派指示。</li>
-<li>档位能指定（本人 2026-11-19 说测过）。型号按角色文件的 <code>model</code> 选类别：子代理文档列 <code>inherit</code>、<code>flash</code>、<code>pro</code>，插件文档另列 <code>flash_lite</code>；Google 文档没写各类别对应哪一款；本机已核到 <code>flash</code> 落在 <code>gemini-4-hydrogen-tiered-high</code>（Hydrogen <code>high</code>，2026-12-01 子代理日志），<code>pro</code>、<code>flash_lite</code> 还没核，核对前不把 <code>pro</code> 当成 Neon。定不住清单要的型号怎么办，到时候问本人。</li>
-<li>原生并发上限待实测。名额满了，要紧的活先问本人等不等；不要紧的照清单换能胜任的。成组开工的 <code>/swarm</code> 只在本人要时用。</li>
+<li>模型清单登记的本家型号默认直接原生派发，派前照清单选型号和档位，在派单和思考摘要注明两项。确认两项都与当前主对话一致时，才在 <code>invoke_subagent</code> 传 <code>Model: "inherit"</code> 或省略该字段，独立子代理会沿用主对话的型号和档位，包括 <code>gemini-4-neon-xhigh</code> 和 <code>gemini-4-neon-high</code>。派后按可见回执核对实际型号和档位。本机已核到 <code>flash</code> 是 <code>gemini-4-hydrogen-tiered-high</code>（Hydrogen <code>high</code>，2026-12-01 子代理日志）。选型和派发由清单决定，实际不支持或报错时按现场原因处理。</li>
+<li>名额满了，要紧的活先问本人等不等；不要紧的照清单换能胜任的。成组开工的 <code>/swarm</code> 只在本人要时用。</li>
 </ul>
 <h2 id="派别家共用包装器">派别家（共用包装器）</h2>
 <ul>
 <li>经共用包装器只派 GPT 和 Claude 的型号；用 <code>E:\.agents\tools\Invoke-ClaudeGptChild.ps1</code>，显式带 <code>-ParentHarness Antigravity -SessionId '&lt;完整对话号&gt;'</code>（对话号用 Antigravity 的完整 <code>conversationId</code>，不截短）；<code>-Model</code>、<code>-Effort</code> 照模型清单写明，不靠默认。派之前思考摘要写一句“我要派 Opus 5.5（xhigh）”这样的话（型号写正式名，档位只写一次），途中和最后一条也说一声，型号和档位照这样写。</li>
-<li>派 Astra 默认禁止；符合模型清单 <code>routing.astra_dispatch</code> 的条件时，根会话照别家的派法经共用包装器派，写清型号、档位、用途和理由。子代理一律交回主持。原线程接续按派发说明。</li>
+<li>Astra medium、high、xhigh 照常派，max 默认禁派；符合模型清单 <code>routing.astra_dispatch</code> 的条件时，根会话照别家的派法经共用包装器派 max，写清型号、档位、用途和理由。子代理要用 max 一律交回主持。原线程接续按派发说明。</li>
 <li>默认结果目录是 <code>E:\Cache\Antigravity\Temp\&lt;对话号前 8 位&gt;\gpt-children</code>，子任务交回写在它任务目录的 <code>to-parent.md</code>。命令、单子模板、怎么等、怎么验收见 <code>dispatch-work</code> 技能；全部参数见派发说明；修改仓库用任务专用工作树。</li>
 <li>Claude 订阅那一路全机共用 3 个名额。名额满了，要紧的活先问本人等不等，问的同时做不依赖它的；不要紧的照清单换能胜任的。</li>
-<li>派出的型号调不动，按实际原因处理：登录失效先修好，再接回原任务；回执说经包装器派的 GPT 因订阅、额度或账号用不了，照模型清单 <code>model_unavailable</code> 办：先停下问本人有没有别的 Codex 账号可换，本人说没有再换后备，例外也见那里；说 Claude、Gemini 用不了，照模型清单那一行“这家用不了交谁”办（那一行列的同家别的池子、免费后备、别家或等恢复）。都照报错原样告诉本人。经包装器实际派出的 Claude 调不通时，按模型清单 <code>model_unavailable</code> 查 Antigravity 的同一型号、同一档位（原通道连线重试走完仍不通也试），能用就自动改走、回执写明；没有同档或那边也不通，回执保留原来的失败原因。派前已有未到期的 Claude 拒绝记录时，也按模型清单 <code>model_unavailable</code> 走同型号、同档位的后备。短时限流、满载交包装器自动重试，不算用不了。</li>
+<li>派出的型号调不动，按实际原因处理：登录失效先修好，再接回原任务；回执说经包装器派的 GPT 因订阅、额度或账号用不了，照模型清单 <code>model_unavailable</code> 办：先停下问本人有没有别的 Codex 账号可换，本人说没有再换后备，例外也见那里；说 Claude、Gemini 用不了，照模型清单 <code>model_unavailable</code> 和对应场景的 <code>if_unavailable</code> 办。都照报错原样告诉本人。经包装器实际派出的 Claude 调不通时，按模型清单 <code>model_unavailable</code> 查 Antigravity 的同一型号、同一档位（原通道连线重试走完仍不通也试），能用就自动改走、回执写明；没有同档或那边也不通，回执保留原来的失败原因。派前已有未到期的 Claude 拒绝记录时，也按模型清单 <code>model_unavailable</code> 走同型号、同档位的后备。短时限流、满载交包装器自动重试，不算用不了。</li>
 <li>包装器起的子任务没有桌面身份，要密码中心桌面身份的步骤不交给它们。</li>
 <li>不碰桌面 Claude、Codex：不启动、关闭、操作它们的界面，不读写它们的会话和设置；派它们的型号按本节走共用包装器。</li>
 </ul>
@@ -130,20 +130,17 @@
 <tr>
 <td><code>Stop</code></td>
 <td>收工只查 3 样：资料锁拦住了还没处理、共用包装器派的 GPT 子任务在跑却没挂 Watch、给本人的回复主要是英文；首次命中请宿主补一轮，第二次只提示；正常收工也记实况、推手机</td>
-<td>程序已做；桌面上补一轮的效果待实测</td>
-</tr>
-<tr>
-<td>压缩前后、原生帮手起止</td>
-<td>没有专用事件；桌面帮手的通用事件已用于分段收单</td>
-<td>压缩后补位和收单边界见下文</td>
+<td>钩子首次命中时发出补一轮请求</td>
 </tr>
 </tbody>
 </table>
+<p>桌面对话里带客户端消息编号的显式用户输入按编号存一次原话，可按<a href="topic-rule-release.html#%E5%8F%91%E5%B8%83%E5%92%8C%E5%9B%9E%E9%80%80">发布规则</a>提供批准。钩子注入和命令行会话排除。钩子状态提示只供参考，未安装时资料状态按不明处理。</p>
+<p>桌面原生帮手用通用 <code>SessionStart</code>、<code>PreInvocation</code> 和 <code>Stop</code> 登记每段执行并向派单对话交回结束回执。宿主没发 <code>Stop</code> 时，按已落盘的原生终止记录补收。原对话空闲且还没收到结果时，由桌面 Sidecar 请求叫醒一次。查看和停止原生帮手用 <code>manage_subagents</code>，经包装器派出的任务看包装器回执。</p>
 <h2 id="浏览器">浏览器</h2>
 <ul>
 <li>只读公开搜索用自带的搜索和网页读取。</li>
 <li>不用登录的日常网页（查、读、点、填不登录的表）可以用自带浏览器和它的 <code>browser</code> 子代理（本人 2026-11-18 同意）。</li>
-<li>要登录、要用本人 Chrome 或本人账号、要截本人 Chrome 的，默认经包装器派 Sol 操作本人 Chrome，型号和档位按模型清单「操作电脑和浏览器、截图」一行。GPT 因额度、订阅或账号用不了时，派给 Sol 的这一单照模型清单 <code>model_unavailable</code> 先停下问换号；本人说没有，主持确认这一单能安全重做后，改走 Antigravity CLI 的 <code>/browser</code> 接本人当前 Chrome（每次新连接要本人在 Chrome 点“允许”），连不上的交接见 <code>browser-control-continuity</code> 技能。</li>
+<li>要登录、要用本人 Chrome 或本人账号、要截本人 Chrome 的，默认经包装器派 Astra high 操作本人 Chrome，型号和档位按模型清单「操作电脑和浏览器、截图」一行。GPT 因额度、订阅或账号用不了时，这一单照模型清单 <code>model_unavailable</code> 先停下问换号；本人说没有，主持确认这一单能安全重做后，改走 Antigravity CLI 的 <code>/browser</code> 接本人当前 Chrome（每次新连接要本人在 Chrome 点“允许”），连不上的交接见 <code>browser-control-continuity</code> 技能。</li>
 </ul>
 <h2 id="生图">生图</h2>
 <p>画面照 <code>image-generation</code> 技能写好提示，经包装器实派 GPT 生图。本单在生成前收到 GPT 的结构化 <code>usageLimitExceeded</code> 且能安全重派时，包装器才交 Antigravity 自带生图；一张图一单，产物接入 <code>generation.json</code> 并注明来源，触发条件见模型清单「凡是看得见的」一行。</p>
@@ -153,37 +150,33 @@
 <ul>
 <li><strong>技能</strong>：插件 <code>personal-env</code> 的技能清单接 <code>E:\.agents\skills</code>，和另两家同一份，不另建副本；新技能写到 <code>E:\.agents\skills</code> 后走现有安装器。</li>
 <li><strong>MCP</strong>：Google 业务按<a href="topic-capabilities-runtime.html#%E5%B8%B8%E7%94%A8%E5%85%A5%E5%8F%A3">能力与运行方式</a>，走 PCConfig 的 <code>google-workspace</code> 本地入口。</li>
-<li><strong>记忆</strong>：Antigravity 有没有自动记忆、怎么关，还没核实；需要留下的内容按<a href="topic-context-sources.html#%E5%85%B1%E4%BA%AB%E7%BB%8F%E9%AA%8C%E7%9A%84%E8%90%BD%E7%82%B9">共享经验的落点</a>写进规则或项目文件，不写进它自己的记忆区，Antigravity 工具的已核实教训归本专题。</li>
+<li><strong>记忆</strong>：需要留下的内容按<a href="topic-context-sources.html#%E5%85%B1%E4%BA%AB%E7%BB%8F%E9%AA%8C%E7%9A%84%E8%90%BD%E7%82%B9">共享经验的落点</a>写进规则或项目文件，不写进它自己的记忆区，Antigravity 工具的已核实教训归本专题。</li>
 </ul>
 <h2 id="提问收尾和另开对话">提问、收尾和另开对话</h2>
 <ul>
-<li>要本人选的当场用 <code>ask_question</code> 给选项（大工程不弹选项，题挂到那一页，禁令见 design-with-owner 技能“怎么问”）。这一轮结束时还在等本人回话或动手，在最后一条回复的最后一行写“【等你】&lt;一句人话&gt;”（同 Codex），没有等本人的事就不写。</li>
+<li>实况“AI 对话”已显示 Antigravity 原生提问和轮末提问的待答状态并随答复更新，思考摘要里的“能／不能”标记按完整对话号生效，从实况点“打开对话”可在主驾驶打开原对话。</li>
+<li>普通小问用 <code>ask_question</code> 给选项；其他按 design-with-owner 技能“怎么问”办理，大工程按禁令挂原汇报页。这一轮结束时还在等本人回话或动手，按该问法在最后一条回复的最后一行写“【等你】&lt;一句人话&gt;”；已经在汇报页出题的，写页上有题即可。没有等本人的事就不写。</li>
 <li>Antigravity 桌面根对话用 <code>antigravity:&lt;完整对话号&gt;</code>，和 Claude、Codex 共用同一套实况事项和手机通知，什么时候响、什么时候登记、答了怎么撤照 cockpit 技能。要本人知道、做或选的事照<a href="topic-capabilities-runtime.html#%E6%B1%87%E6%8A%A5%E7%BD%91%E7%AB%99%E5%92%8C%E8%87%AA%E5%8A%A8%E8%BF%90%E8%A1%8C%E7%9A%84%E4%B8%9C%E8%A5%BF">能力与运行方式</a>由 AI 判断后登记实况。</li>
-<li>顺带发现的毛病按约法处理。需要问本人是否另修的，在最后一条回复写清毛病、影响、估时并问要不要修，收尾用上面的“【等你】”。可直接修或本人已同意修的，需要施工子代理时在当前对话下按模型清单经共用包装器派 Sol，疑难仍按 Astra 的禁令处理。AI 自己另开顶层对话的能力尚未核实，核实前不另开。</li>
+<li>顺带发现的毛病按约法处理。需要问本人是否另修的，平常在最后一条回复写清毛病、影响、已知的估时并问要不要修，按本节写“【等你】”；大工程题挂原汇报页，收尾只提示页上有题。可直接修或本人已同意修的，需要施工子代理时在当前对话下按模型清单经共用包装器派 Astra high，疑难按模型清单选档，派 Astra max 仍按禁令处理。</li>
 </ul>
 <h2 id="额度和-ai-点数">额度和 AI 点数</h2>
 <ul>
-<li>三家订阅额度各自独立，不互相比贵贱。Antigravity 的 Gemini 模型共用一份额度，Claude 和 GPT 模型共用另一份。两份各有周限额和 5 小时限额。一个池子用完，只算 Antigravity 里这个池子的型号用不了（同型号走别的账号或通道照常），照模型清单那一行“这家用不了交谁”办，告诉本人；恢复后新活回原来的分工。经包装器派的 GPT 走 Codex 账号，不在这两个池里，用不了照上文“派出的型号调不动”那条办。AI 不查剩余量，包装器只记实际被拒，见派发说明。</li>
+<li>三家订阅额度各自独立，不互相比贵贱。Antigravity 的 Gemini 模型共用一份额度，Claude 和 GPT 模型共用另一份。两份各有周限额和 5 小时限额。一个池子用完，只算 Antigravity 里这个池子的型号用不了（同型号走别的账号或通道照常），按模型清单 <code>model_unavailable</code> 和对应场景行的 <code>if_unavailable</code> 办，告诉本人；恢复后新活回原来的分工。经包装器派的 GPT 走 Codex 账号，不在这两个池里，用不了照上文“派出的型号调不动”那条办。AI 不查剩余量，包装器只记实际被拒，见派发说明。</li>
 <li>设置里“额度用完自动扣 AI 点数”（<code>useAiCredits</code>）已经关掉（本人 2026-11-18 18:08），基础额度用完不会自动花已买的点数。</li>
 </ul>
 <h2 id="官方升级">官方升级</h2>
 <p>不以版本号当门槛：桌面运行版本、外壳文件版本和 agy 命令行版本本来就对不上（2026-11-18 分别是 2.32.2、2.31.0、1.5.11）。正常更新后入口、插件和钩子照常用；坏了按真实报错修，缺了某项宿主信息只让依赖它的那项变成不明或不可用，普通工作照常。</p>
 <h2 id="缺口">缺口</h2>
-<p>每项写缺什么、影响什么；接通或核实后改掉这一项。</p>
+<p>这里只记当时核实过、尚未接入的项目。使用时以现场能力为准，能用就直接用，接通后删掉对应条目。压缩接续和子代理回执见<a href="#%E9%92%A9%E5%AD%90">钩子</a>。</p>
 <ul>
-<li><strong>钩子</strong>：开场核对活动版、每轮北京时间、各次模型调用前取资料状态、生图拦截和登录网页提醒照常；未安装前资料状态按不明办。这些状态提示不授予权限。桌面对话里的显式用户输入有客户端消息编号时才入本人原话档；同号只存一次，钩子注入和命令行会话排除。符合这一来源的消息可以按<a href="topic-rule-release.html#%E5%8F%91%E5%B8%83%E5%92%8C%E5%9B%9E%E9%80%80">发布规则</a>提供批准。</li>
-<li><strong>没有专用的压缩前后或子代理起止事件</strong>：压缩后的接续由 <code>PreInvocation</code> 补位。桌面原生帮手会发通用 <code>SessionStart</code>、<code>PreInvocation</code> 和 <code>Stop</code>，用来登记每段执行、向原派单对话补收结束回执；原对话空闲且还没收到结果时，由桌面 Sidecar 请求叫醒一次。宿主没发 <code>Stop</code> 时按已落盘的原生终止记录补收，不能核实的写「不知道」。仍可用 <code>manage_subagents</code> 查看和停止原生帮手，经包装器派出的任务看包装器回执。</li>
-<li><strong>原生子代理的 <code>pro</code>、<code>flash_lite</code> 对应哪款型号、名额上限</strong>（<code>flash</code> 已核到是 Hydrogen <code>high</code>，见上文）：本机核对（档位能指定，本人 2026-11-19 说测过），影响本家能不能照清单派 Neon、Hydrogen。</li>
-<li><strong>自动记忆</strong>：待实测或核实。</li>
-<li><strong>实况、思考摘要标记与打开对话</strong>：实况“AI 对话”已显示 Antigravity 原生提问和轮末提问的待答状态，答复后更新。思考摘要的“能／不能”标记已按完整对话号生效。从实况点“打开对话”可在主驾驶打开已登记的原对话。手机提问通知未接直跳原对话。</li>
-<li><strong>自动任务的结论回执</strong>：现有回执入口只支持 Claude 和 Codex。Antigravity 的自动任务结论还没有接入实况“自动任务”；长期按时跑或以后某天要做的事，照 cockpit 技能登记成实况“自动任务”或“AI 约好的事”。</li>
-<li><strong>最高权限</strong>：没登记，见上文“身份”。</li>
+<li>手机上的 Antigravity 提问通知当时尚未接入直跳原对话。</li>
+<li>Antigravity 自动任务的结论回执当时尚未接入实况“自动任务”。长期按时跑或以后某天要做的事，照 cockpit 技能登记成实况“自动任务”或“AI 约好的事”。</li>
 </ul>
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E575</dd></div>
-        <div><dt>发布</dt><dd>2026-12-10 00:04 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E589</dd></div>
+        <div><dt>发布</dt><dd>2026-12-12 08:06 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -197,7 +190,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html" aria-current="page">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 18,717 字<br>Antigravity 适配 7,543 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 19,412 字<br>Antigravity 适配 7,240 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
