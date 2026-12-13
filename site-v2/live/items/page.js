@@ -678,10 +678,12 @@
     if (key === 'closed' && known) {
       const filtered = !!closedKind || !!query;
       const total = closedTotal == null ? (partial || filtered ? null : pieces) : Math.max(closedTotal, pieces);
-      const loaded = (filtered ? partial ? '已读部分匹配 ' : '匹配 ' : '已读 ') + green(pieces) + ' 件';
-      count = total == null ? loaded : '下去了 ' + green(total) + ' 件';
-      if (total != null && (partial || filtered || total !== pieces)) count += ' · ' + loaded;
-      if (items.length > limit || pieces !== items.length) count += ' · 已列出 ' + green(Math.min(items.length, limit)) + ' 条';
+      const tally = (label, n, unit = '件') => `<span class="live-unit">${label} ${green(n)} ${unit}</span>`;
+      const loaded = (filtered && partial ? '<span class="live-unit">已读部分</span><wbr>' : '') + tally(filtered ? '匹配' : '已读', pieces);
+      const parts = [total == null ? loaded : tally('下去了', total)];
+      if (total != null && (partial || filtered || total !== pieces)) parts.push(loaded);
+      if (items.length > limit || pieces !== items.length) parts.push(tally('已列出', Math.min(items.length, limit), '条'));
+      count = parts.join('&nbsp;· ');
     }
     U.html(cards.get(key).title, (addressed(labels[key], viewer)) + (count ? '<span class="lb-count">（' + count + '）</span>' : ''));
     // M1827（取代 M665、M852）：近 7 天下去的两版都不按类别分组，首批和续页合起来按下去的时间倒序。
