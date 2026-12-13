@@ -330,7 +330,7 @@
   const verdict = value => ({ fixed: '按原条件验过', not_fixed: '没修好', waiting_verify: '等自然事件验收', deferred: '暂时不修',
     wont_fix: '定了不修', to_owner: `转给${own()}` })[value] || code(value);
   const execution = value => ({ completed: '正常结束', failed: '失败', interrupted: '没跑完' })[value] || verdict(value);
-  const facts = rows => list(rows).filter(row => row.text).map(row => {
+  const facts = rows => list(rows).filter(row => row.text || row.text === 0).map(row => {
     const text = row.label === '原证据' && row.text === '结果连续读不到'
       ? '计划任务连续两次没有交回运行结果。' : row.text;
     const tag = audience === 'owner' ? U.visitorLabel(row, 'text', row.label, audience) : '';
@@ -357,13 +357,15 @@
     const ledger = new URL(route(data.ledger_href) || '/', location.origin), id = ledger.searchParams.get('id');
     return row.type_id !== 'acceptance' && row.type_id !== 'improvements' && id && id === (row.id || work) && ['/live/ledger/', '/live/issue/'].includes(ledger.pathname) ? route('/live/issue/#steps', { id }) : '';
   }
+  const beforeReopen = (data, run) => Date.parse(run?.end_at) < Date.parse(data.last_reopened_at);
   function rounds(data, row) {
     const events = list(data.rounds), open = !['done', 'decided'].includes(row.group);
     const verification = row.type_id === 'acceptance', href = ledgerSteps(data, row);
+    const title = (run, result) => run === events.at(-1) && beforeReopen(data, run) ? `重开前 ·&nbsp;${result.title}` : result.title;
     if (href) {
       const latest = events.at(-1), prior = events.findLast(run => run !== latest && roundOutcome(run, false));
       const result = latest && roundResult(latest, false, prior);
-      const body = result ? `<p class="aw-step"><time>${when(latest.at)}</time><span>${result.title}</span></p>${result.body}` : '';
+      const body = result ? `<p class="aw-step"><time>${when(latest.at)}</time><span>${title(latest, result)}</span></p>${result.body}` : '';
       return `${body}<p>${link(href, '到这一件看每一轮&nbsp;›', 'aw-more-link')}</p>`;
     }
     const step = last => last ? open ? 'is-current' : 'is-latest' : 'is-past';
@@ -374,14 +376,24 @@
       const result = roundResult(run, verification);
       const latest = i + 1 === events.length;
       return `<li id="round-${esc(run.id)}" class="${step(latest)}">
-        <details data-fold-anchor${latest ? ' open' : ''}><summary class="aw-step"><time>${when(run.at)}</time><span>${result.title}</span></summary>
+        <details data-fold-anchor${latest ? ' open' : ''}><summary class="aw-step"><time>${when(run.at)}</time><span>${title(run, result)}</span></summary>
         ${result.body}</details></li>`;
     }).join('')}${coming.map(name => `<li class="is-future"><p class="aw-step"><span>${name}</span></p></li>`).join('')}</ol>`;
   }
-  // 修理路线和结果分别读这件的回执。
-  function repairRoute(data) {
+  function workFacts(rows) {
+    const judgment = rows.find(row => row.label === '判断');
+    const condition = rows.find(row => row.label === '待验条件' && typeof row.text === 'string' && sameText(row.text, judgment?.text));
+    if (!condition) return facts(rows);
+    const shared = { ...(condition.visitor_labels?.text ? condition : judgment), label: '判断和待验条件' };
+    return facts(rows.filter(row => row !== condition).map(row => row === judgment ? shared : row));
+  }
+  function repairRoute(data, finished) {
     const route = field(data.repair_route, '修理路线');
-    const result = field(data.result_text, '这件的结果');
+    // 旧回执把重开后尚无判断的单子也写成没解决。只认最近一次有结论的验收。
+    const last = list(data.rounds).findLast(run => roundOutcome(run, false));
+    const awaiting = !finished && data.result === 'not_fixed' && data.result_text === '原问题没解决'
+      && data.work?.outcome_at == null && last?.verdict === 'fixed' && beforeReopen(data, last);
+    const result = awaiting ? '上次按原条件验过，这次还没有验收结论。' : field(data.result_text, '这件的结果');
     return `${route ? `<p class="aw-path-note">修理路线：${route}</p>` : ''}${result ? `<p class="aw-path-note">结果：${result}</p>` : ''}`;
   }
   // 状态句末尾的时刻（“自己好了 · 下一次运行正常 · 12-03 00:27”）不进大字，挪到下一行小字（M1638）
@@ -413,9 +425,10 @@
     const nextTime = nextStamp && when(data.next_at);
     const shownStamp = !closed && shownAt !== nextStamp && shownAt !== nextTime && shownAt;
     const nextCheck = nextStamp && !said(stateText).includes(nextStamp) && `下次看 ${nextTime}`;
+    const sameNext = sameText(data.next_step, stateText) || !closed && sameText(data.next_step, row.state_text);
     const status = `<p class="aw-work-state">${lamp(row, false)}<span>${field(stateText, '状态')}</span></p>
        <p class="aw-work-meta">${[words(shownStamp, ...chatActivity(row)), repaired(data, row, finished), words(nextCheck)].filter(Boolean).join(' ·&nbsp;')}</p>
-       ${data.next_step ? `<p class="aw-work-next"><b>接下来：</b>${field(data.next_step, '下一步')}</p>` : ''}`;
+       ${data.next_step && !sameNext ? `<p class="aw-work-next"><b>接下来：</b>${field(data.next_step, '下一步')}</p>` : ''}`;
     const related = [
       [route(data.task_href || data.source?.href), '来源', data.source?.label || '来源'],
       [route(data.owner_href), closed ? `交给${own()}的那件` : '要办的事', closed ? closedLine : `要${own()}出面的事`],
@@ -431,11 +444,11 @@
     const chip = `<p class="aw-chip">${lamp(row) || '<span class="aw-slot-dot"></span>'}一件活</p>`;
     return `<section class="glass aw-hero aw-work-hero"><img alt="" src="${esc(dossier)}" class="aw-art"><div class="aw-lead">${chip}<h1>${rowTitle(row, '这件活的标题')}</h1>
       ${overview ? `<p class="automation-lead">${field(overview, '这件活的说明')}</p>` : ''}<p class="aw-work-where">${words(data.type_title, row.project_name, at(row.first_at) && `${when(row.first_at)} 发现`)}</p></div></section>`
-      + `<div class="aw-pair aw-work-pair">${panel('为什么要办', `<dl class="aw-facts">${facts(data.facts) || '<dd>处理依据还没写下来</dd>'}</dl>`, { cls: 'aw-green' })}
+      + `<div class="aw-pair aw-work-pair">${panel('为什么要办', `<dl class="aw-facts">${workFacts(list(data.facts)) || '<dd>处理依据还没写下来</dd>'}</dl>`, { cls: 'aw-green' })}
       ${panel('状态', status, { symbol: 'check', cls: 'aw-green' })}${panel('经过', rounds(data, row), { symbol: 'flow' })}
       <div class="aw-side">${data.execution_seconds != null ? panel('这件花了多久', `<p class="aw-took">${workTime(data)}</p>`, { symbol: 'clock' }) : ''}
       ${relations ? panel('关联', `<ul class="aw-relations">${relations}</ul>`, { symbol: 'link' }) : ''}</div></div>`
-      + (row.type_id === 'acceptance' ? '' : repairRoute(data));
+      + (row.type_id === 'acceptance' ? '' : repairRoute(data, finished));
   }
   function paint() {
     const data = state?.data;

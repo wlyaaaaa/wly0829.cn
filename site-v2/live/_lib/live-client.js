@@ -1211,10 +1211,11 @@
   const shownVersion = (e, state) => state.publicPaused || state.meta.source === 'fallback' ? 'public'
     : state.data !== null ? (state.meta.viewer?.kind === 'owner' ? 'owner' : 'public')
     : e.answeredViewer ? (e.answeredViewer === 'owner' ? 'owner' : 'public') : null;
-  function emit(e, onlyPhase = false, confirmed = false) {
+  function emit(e, onlyPhase = false, confirmed = false, homeChats) {
     const usingBackup = !!backupAllowed();
     if (usingBackup) loadFallback();
     const state = present(e);
+    if (homeChats && !state.offline && !state.publicPaused && state.meta.source === 'net') state.homeChats = homeChats;
     // 只有本次真正收到正文或确认未变，才通知页面补读；连接状态改变也会触发 emit。
     if (confirmed && e.listeners.size) state.refreshParts = [];
     if (!connectionOffline && state.offline) offlineSince = Date.now();
@@ -1832,7 +1833,7 @@
         return retryDone(emit(e));
       }
       e.status = response.status; e.error = ''; e.publicationRevoked = false; e.sectionUnavailable = false;
-      let waitingOnData = false;
+      let waitingOnData = false, homeChats;
       if (response.status === 304) {
         e.warming = false;
         clearFailure(e); freshArrived(e); noteReadSuccess(e); e.missCount = 0; e.fallbackNote = ''; e.lagging = false;
@@ -1852,6 +1853,7 @@
         // 公网回来的是弱标签 W/"live-…"；弱标签也要认出后台实例，否则后台重载后旧标签页停在旧数上
         const instance = visitorGeneration || liveInstance(response);
         const viewer = body?.viewer;
+        const sameViewer = viewer && viewer.kind === e.viewer.kind && viewer.device === e.viewer.device && viewer.device !== 'invalid';
         audience(e, viewer);
         // 同一块会轮着读到电脑现给的和访客成品，后台重载后序号也从头来：来处换了就比时刻，更旧的一份不换掉页面上这份。
         const screenSource = screenGroup && e.path === 'screen' && !e.token && (visitor || e.visitorAt);
@@ -1886,6 +1888,11 @@
           e.visitorAt = visitorAt; e.visitorGeneration = pagingGeneration;
           e.stale_after = body.stale_after; e.refresh_seconds = body.refresh_seconds;
           if (response.status === 200) receivedReadingAt = readingAt(e, true);
+        } else if (older && !pairOlder && liveHome && overview(e) && sameViewer && !e.withdrawn &&
+                   response.status === 200 && !body.error && !e.warming && !hostOff && body.seq > e.seq &&
+                   Date.parse(body.at) < Date.parse(e.at) && body.data?.chats) {
+          // 只交首页核对这一张卡，不改整份正文、版本、采时或条件请求标签。
+          homeChats = { data: body.data.chats, at: body.at, seq: body.seq, visitorAt, current: currentHomeReading('home', body.data, clockAt) };
         }
         e.fallbackNote = '';
         e.source = fixture === null ? 'net' : 'fixture';
@@ -1910,7 +1917,7 @@
         clearFailure(e);
       }
       settle(e, waitingOnData);
-      const shown = emit(e, false, response.status === 304 || response.status === 200 && body?.data != null);
+      const shown = emit(e, false, response.status === 304 || response.status === 200 && body?.data != null, homeChats);
       if (response.status === 304 || response.ok) mainConfirmed(e);
       return retryDone({ ...shown, receivedReadingAt, emptyReading: response.ok && body?.data == null });
     })().finally(() => {
