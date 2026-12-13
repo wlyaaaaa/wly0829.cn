@@ -1053,9 +1053,15 @@
     if (query && typeof query === 'object' && !(query instanceof URLSearchParams)) {
       for (const key of Object.keys(query)) if (query[key] == null) params.delete(key);
     }
+    const token = device();
+    // 说明页不用工作清单。换设备时按实际请求身份重选，访客组只收整表路径。
+    if (liveRoute === '/live/automation/how' && resource === 'automation' && fixture === null &&
+        (!params.size || params.toString() === 'view=summary')) {
+      if (opened.headers(token)['X-Cockpit-Device']) params.set('view', 'summary');
+      else params.delete('view');
+    }
     params.sort();
     const path = resource.replace(/^\/+/, '') + (params.size ? '?' + params : '');
-    const token = device();
     // 用完整钥匙的128位指纹区分设备，受众标记不用复制钥匙。
     const identity = token ? [...token].reduce((hash, char) => BigInt.asUintN(128,
       (hash ^ BigInt(char.charCodeAt(0))) * 0x1000000000000000000013bn),
