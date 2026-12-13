@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E599" data-rule-page="topic-authorization">
+<main class="rules-page" data-rule-release="E602" data-rule-page="topic-authorization">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="用户授权">用户授权</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#直接做的和要本人同意的"><span class="toc-number">01</span><span class="toc-label">直接做的和要本人同意的</span></a></li>
@@ -98,10 +98,10 @@
 <p><strong>选型号和思考档位</strong>：AI 按质量和总花费自己选；质量需要时可以用比根会话或父代理更强的型号或更高的档位，不逐次问，Astra max 照下一条办（见<a href="topic-execution-coordination.html">分工与并行施工</a>和模型清单）。本人这次明确限定的型号、档位、预算或厂商优先。</p>
 </li>
 <li>
-<p><strong>跨家派活</strong>。Claude、Codex、Antigravity 按模型清单派别家的型号，经共用包装器，思考摘要写正式型号和实际档位。Astra medium、high、xhigh 照常派。Astra max 默认禁派，子代理要用一律交回主持，根会话依<a href="topic-execution-coordination.html#%E6%9C%AC%E4%BA%BA%E5%AE%9A%E7%9A%84%E5%88%86%E5%B7%A5%E5%92%8C%E5%9E%8B%E5%8F%B7%E8%A7%84%E7%9F%A9%E5%8E%9F%E7%BA%A6%E6%B3%95-l22l23">《分工与并行施工》L23</a>与模型清单 <code>routing.astra_dispatch</code> 办。本人 2026-11-25 收回完整复核自动派 Astra 的旧长期授权。保留 <code>review_monthly_letter</code>，月度信及同轮汇报按甜点地带交 Astra high；保留 <code>limits_read_new_astra</code>，限每代满足换代条件的新 Astra 用 max 读限制一次（本人 2026-11-05 22:18，源 dfb55bdc）。</p>
+<p><strong>跨家派活</strong>。各家主持（含未登记的）按模型清单派别家的型号，经共用包装器，思考摘要写正式型号和实际档位。Astra medium、high、xhigh 照常派。Astra max 默认禁派，子代理要用一律交回主持，根会话依<a href="topic-execution-coordination.html#%E6%9C%AC%E4%BA%BA%E5%AE%9A%E7%9A%84%E5%88%86%E5%B7%A5%E5%92%8C%E5%9E%8B%E5%8F%B7%E8%A7%84%E7%9F%A9%E5%8E%9F%E7%BA%A6%E6%B3%95-l22l23">《分工与并行施工》L23</a>与模型清单 <code>routing.astra_dispatch</code> 办。本人 2026-11-25 收回完整复核自动派 Astra 的旧长期授权。保留 <code>review_monthly_letter</code>，月度信及同轮汇报按甜点地带交 Astra high；保留 <code>limits_read_new_astra</code>，限每代满足换代条件的新 Astra 用 max 读限制一次（本人 2026-11-05 22:18，源 dfb55bdc）。</p>
 </li>
 <li>
-<p><strong>子代理要本人确认、审批时交根会话代办</strong>：三家派出的子代理（原生和包装器都算）因为工具要求本人确认（含“当场确认”）、或卡在当前这一步的软件审批上而停下时，把这一步交派单人，必要时转根会话；凡是本人已经授权过的事，由根会话代本人处理，能代确认、代同意的就代办，不再拿来问本人；不限于协议，也不限于某个网站（本人 2026-10-29 20:27—20:32，源 dee43ef4、84f941d1、c26bbdf8；软件审批和三家都算，本人 2026-11-28 05:57 补，源 c7b28df6）。做法和例外见下面“根会话代确认的执行办法”。</p>
+<p><strong>子代理要本人确认、审批时交根会话代办</strong>：所有主持派出的子代理（原生和包装器都算）因为工具要求本人确认（含“当场确认”）、或卡在当前这一步的软件审批上而停下时，把这一步交派单人，必要时转根会话；凡是本人已经授权过的事，由根会话代本人处理，能代确认、代同意的就代办，不再拿来问本人；不限于协议，也不限于某个网站（本人 2026-10-29 20:27—20:32，源 dee43ef4、84f941d1、c26bbdf8；软件审批和三家都算，本人 2026-11-28 05:57 补，源 c7b28df6；2026-12-13 扩展到所有主持）。做法和例外见下面“根会话代确认的执行办法”。</p>
 </li>
 <li>
 <p><strong>已经在用的目标继续收尾</strong>：本人授权之前就已登记、现在仍在用的目标（仓库、网站、已登记的发布目标），验证、发布、部署、回读和同步默认继续，本人说只留本地或不发布时除外。新建本人 GitHub 私有仓库、把远端改成本人 GitHub 账号下的仓库、核对过不丢提交的历史改写（含强制推送），按普通 Git 收尾直接做。除此以外，第一次新建或选择新的外部目标、新的公开或部署目标、花钱、不可恢复的迁移、可能丢提交的强制推送、改信任根（受信任 AI 的登记或本人验证依据）或授权边界，仍要本人明确同意。</p>
@@ -140,8 +140,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E599</dd></div>
-        <div><dt>发布</dt><dd>2026-12-13 18:06 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E602</dd></div>
+        <div><dt>发布</dt><dd>2026-12-14 01:48 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html" aria-current="page">用户授权</a></li>
@@ -155,7 +155,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 17,646 字<br>用户授权 7,283 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 18,305 字<br>用户授权 7,290 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
@@ -163,7 +163,7 @@
 </main>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/660f0d555ece875adc67afb3670f30fddf691184bab2b061e3e90f980dd82ade/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/cf39d7dece6d99bb351cd2fafe3b6af0901f254e37e096126026d864f340674c/live/_lib/live-view-switch.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/97b2d15145ddff07e427b930fd15de03adadc6bfda8958facbb471fc82e985e8/live/_lib/live-view-switch.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/826469f88a8e7e8f532b45b5deed0ec3151cab8a05d51d676dd4edb41b126cfe/rules/rules.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/691a18256ada23451dec379364c53d2bc51aafbfbbe085002808ea041944be4e/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
