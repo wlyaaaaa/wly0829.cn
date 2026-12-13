@@ -1475,7 +1475,6 @@
   async function retryFailure(e, notListening = false, immediate = false) {
     if (publicPaused || paged(e)) return;
     const f = e.failure ||= { tries: 0 };
-    f.readId = e.readId;
     clearTimeout(f.retry);
     // 首份正文传输失败且这一笔已等足 10 秒就直接重读。短失败仍按 2、4、10 秒退避，隐藏时停。
     const delays = notListening ? [2000, 2000, 2000, 2000, 6000] : [2000, 4000];
@@ -1623,10 +1622,9 @@
     }
     // 页眉手点重读（'manual'）：这一块已有一笔在路上、还没读失败、整页也没判连不上，就等它回来用它的结果，
     // 不擦标签另发一笔（M1944）。路上那笔已失败、要重连、版本已换时照旧另发；授权写完、换代后要新读的调用方传 true，照旧另发。
-    // 自动补读时 failure 还记着上一笔失败。手点合用正在传的这一笔，有旧正文也一样。
     const manual = replace === 'manual' && livePage && fixture === null && e.resource !== ACCESS;
-    if (replace === 'manual') replace = !(e.pending && e.requestVersion === publicationVersion &&
-      (!e.failure || firstBody() || manual && e.failure.readId !== e.readId) && !offline());
+    // 首屏自动再读时 failure 还记着上一笔失败，手点应等眼下在传的这一笔。
+    if (replace === 'manual') replace = !(e.pending && e.requestVersion === publicationVersion && (!e.failure || firstBody()) && !offline());
     if ((!replace || bounded) && e.pending && e.requestVersion === publicationVersion) return e.pending;
     if (bounded && e.retryExhausted && !replace && !(isInitial && paged(e))) return Promise.resolve(present(e));
     const itemRetry = bounded && itemPage(e) ? {} : null;
@@ -1674,35 +1672,32 @@
             && typeof TransformStream === 'function' && new AbortController();
           const options = groupFile ? { credentials: 'omit', redirect: 'error' } : { credentials: target.credentials,
             headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}), ...(etag ? { 'If-None-Match': etag } : {}) } };
-          let timer;
-          const progress = () => { clearTimeout(timer); timer = later(() => { if (!document.hidden) idle.abort(); }, 5000); };
-          // 手点新发的只读从等响应头起算；已有请求仍合用，单件详情沿用自己的补读期限。
-          if (idle && manual) progress();
-          try {
-            const response = await fetch(requestUrl, { cache: 'no-store', ...options, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
-            clearTimeout(timer);
-            onHeaders?.();
-            if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return { response, body: null };
-            const liveBody = response.status === 200 && response.headers.get('X-Live-Source') !== 'oss';
-            if (!liveBody && !doubled) transportAt = null;
-            if (idle && liveBody && response.body) {
-              progress();
+          const response = await fetch(requestUrl, { cache: 'no-store', ...options, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
+          onHeaders?.();
+          if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return { response, body: null };
+          const liveBody = response.status === 200 && response.headers.get('X-Live-Source') !== 'oss';
+          if (!liveBody && !doubled) transportAt = null;
+          if (idle && liveBody && response.body) {
+            // 收完整份才交给页面。停住的那笔中止后从原地址重读，不重复计打开，两次沿用同一截止时间。
+            let timer;
+            const progress = () => { clearTimeout(timer); timer = later(() => { if (!document.hidden) idle.abort(); }, 5000); };
+            progress();
+            try {
               const stream = response.body.pipeThrough(new TransformStream({
                 transform(chunk, sink) { progress(); sink.enqueue(chunk); }
               }));
               return { response, body: await new Response(stream).json() };
-            }
-            const body = response.status === 204 || response.status === 304 ? null
-              : await response.json().catch(error => { if (response.ok) throw error; return null; });
-            return { response, body };
-          } catch (error) {
-            if (!idle || doubled || !idle.signal.aborted || signal.aborted || obsolete() || e.stopped || document.hidden ||
-                !(manual ? canRetryManual() : firstBody())) throw error;
-            // 等本笔中止后只重读一次，去掉打开计数，沿用原截止时间、查询和批次。
-            if (manual) manualRetried = true;
-            else e.restartedBody = true;
-            return fetchPacket(requestUrl === url ? target.url : requestUrl, signal, pinned, etag, null, groupFile);
-          } finally { clearTimeout(timer); }
+            } catch (error) {
+              if (doubled || !idle.signal.aborted || signal.aborted || obsolete() || e.stopped || document.hidden ||
+                  !(manual ? canRetryManual() : firstBody())) throw error;
+              if (manual) manualRetried = true;
+              else e.restartedBody = true;
+              return fetchPacket(requestUrl === url ? target.url : requestUrl, signal, pinned, etag, null, groupFile);
+            } finally { clearTimeout(timer); }
+          }
+          const body = response.status === 204 || response.status === 304 ? null
+            : await response.json().catch(error => { if (response.ok) throw error; return null; });
+          return { response, body };
         };
         // 首次只读等不到头时补一笔，仍共用原截止时间。先收到有效正文就收手，撤回或身份失效立即照常处理。
         const openingPacket = signal => new Promise((resolve, reject) => {
