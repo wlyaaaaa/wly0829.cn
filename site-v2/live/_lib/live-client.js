@@ -1236,6 +1236,7 @@
       meta: { ...state.meta, fallbackNote: note } };
   }
   // 正文现在是哪一版：暂停公开、随站正文一律是公开版；手上有数照这份数的受众；没数时只认这一份自己回包说的，还没回过就是还不知道
+  const viewSection = liveRoute === '/live/environment' ? 'software' : liveRoute === '/live/startup' ? 'startup_summary' : null;
   const shownVersion = (e, state) => state.publicPaused || state.meta.source === 'fallback' ? 'public'
     : state.data !== null ? (state.meta.viewer?.kind === 'owner' ? 'owner' : 'public')
     : e.answeredViewer ? (e.answeredViewer === 'owner' ? 'owner' : 'public') : null;
@@ -1259,12 +1260,9 @@
     window.LiveLight?.offline(offline());
     window.LiveUI?.connection?.(state);
     // 右上角写正文现在是哪一版（本人 12-03 02:25，M1619）：只认本页主数据这一份，旁路读口回得再晚也不改
-    if (isMain(e) && e.listeners.size && e.token === device()) {
-      const version = shownVersion(e, state);
-      // 自启动各组与概要共用读口。分组的等候计时只更新组内提示，不能把已知版本改回“确认中”。
-      const waitingGroup = onlyPhase && version === null && /^\/live\/startup(?:\/|$)/.test(location.pathname) &&
-        new URLSearchParams(e.query).get('section') !== 'startup_summary';
-      if (!waitingGroup) window.LiveView?.shown?.(version);
+    if (isMain(e) && e.listeners.size && e.token === device() &&
+        (!viewSection || new URLSearchParams(e.query).get('section') === viewSection)) {
+      window.LiveView?.shown?.(shownVersion(e, state));
     }
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
