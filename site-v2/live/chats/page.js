@@ -195,6 +195,22 @@
       : titleHtml ? `<span class="row__title">${titleText}</span>` : '';
     return { name, marked, title, href, privateTitle };
   }
+  function initialHelpers(c, helpers, at) {
+    const helperNow = h => h.private_count || U.chatFields.helperLive(h) ||
+      ['failed', 'quota_exhausted', 'login_failed'].includes(statusKind(h) || h.state) && Date.parse(at) - Date.parse(h.sort_at ?? h.at) < 24 * 3600000;
+    return contentLocked(c, viewer) || helpers.some(helperNow) ? 5 : 0;
+  }
+  function visibleRows(b) {
+    const brief = c => c.private_count || [c.id ?? c.key, c.model, c.effort, rowState(c, viewer), c.sort_at, c.worked_seconds,
+      !contentLocked(c, viewer) && [c.title, c.text ?? c.doing, c.latest_reply, c.thinking, c.summary].map(v => U.fieldText(v, viewer))];
+    const row = c => {
+      const helpers = helperList(c);
+      const shown = initialHelpers(c, helpers, b.as_of) + (helperBatches.get(String(c.id))?.shown || 0);
+      return [brief(c), helperLabel(c, helpers), helpers.slice(0, shown).map(brief)];
+    };
+    return JSON.stringify([b.pinned?.map?.(row), ...[b.columns.working, b.columns.waiting, b.columns.stopped, b.archived7]
+      .map(col => [col?.total, col?.items?.map?.(row)])]);
+  }
   function chat(c, at, completed = false, column = '') {
     if (c.private_count) return { key: c.key || c.id, cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.privateSummary(c.private_count, { unit: '场对话' })}</p>` };
     if (c.q === 'warming') return { key: c.id, cls: 'row row--flat', html: '<div class="row__text"><p class="row__sub">正在准备</p></div>' };
@@ -248,9 +264,7 @@
       (thoughtShort ? `<span class="chat-think__preview">${thoughtShort}</span>` : '') +
       `<p class="chat-think__full">${thoughtFull}</p></div>` : '';
     // 帮手：helperList 已排成正在做的在前、其余从新到旧。有正在做的、或近一天出过错，就先画 5 个；其余等点按钮才画（M1981）
-    const helperNow = h => h.private_count || U.chatFields.helperLive(h) ||
-      ['failed', 'quota_exhausted', 'login_failed'].includes(statusKind(h) || h.state) && Date.parse(at) - Date.parse(h.sort_at ?? h.at) < 24 * 3600000;
-    const helperFirst = locked || helpers.some(helperNow) ? helpers.slice(0, 5) : [];
+    const helperFirst = helpers.slice(0, initialHelpers(c, helpers, at));
     const helperRest = helpers.slice(helperFirst.length);
     const helperCount = helperLabel(c, helpers), origin = shownOrigin(c);
     const source = origin ? `<span class="chat-tag">${esc(origin)}</span>` : '';
@@ -303,6 +317,29 @@
   const lastHours = new Map();
   const hoursText = m => m <= 0 ? '0' : m < 3 ? '不到 0.1' : Math.round(m / 6) >= 1000 ? Math.round(m / 60).toLocaleString('zh-CN')
     : (Math.round(m / 6) / 10).toLocaleString('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const isPrivate = value => viewer === 'public' && (value?.hidden === true || value?.hidden_block || value?.visibility === 'owner' || value?.public === 'owner');
+  function refreshCounts(s, previous, hours = false) {
+    if (!s.refreshParts || s.meta.viewer?.kind !== viewer || !s.data || s.offline || s.warming || s.meta.withdrawn || s.meta.publicationRevoked) return;
+    if (s.data.read_error || s.data.refresh_error || s.data.query_error || ['warming', 'error', 'unavailable'].includes(s.data.q)) return;
+    // 每笔回包只交本次读到的值。名单的时刻不替统计和工时作判断。
+    const rows = d => {
+      if (!hours) {
+        const count = r => r && r.q !== 'warming' ? [r.opened, r.helpers, r.manual_opened, r.models, r.note, r.gap, r.partial] : null;
+        const stats = d?.stats;
+        return [count(stats?.today), count(stats?.week), stats?.days?.map(r => [r.at, r.claude, r.gpt, r.antigravity, r.q, r.gap])];
+      }
+      const activity = d?.agents?.today?.activity, runs = d?.automation?.results_today?.finished_runs;
+      return ['today', 'd7'].map(key => {
+        const p = activity?.periods?.[key], by = p?.total?.by_activity;
+        if ([d?.agents, activity, p, by?.conversation, by?.subagent].some(isPrivate)) return false;
+        const parts = [by?.conversation, by?.subagent];
+        return parts.some(Boolean) ? parts.map(v => [v?.actual_minutes, v?.missing_timing]) : null;
+      }).concat(Number.isInteger(runs) && runs >= 0 ? runs : false);
+    };
+    const next = rows(s.data), old = rows(previous?.meta.viewer?.kind === viewer ? previous.data : null);
+    const changed = next.some((r, i) => r !== false && JSON.stringify(r) !== JSON.stringify(old[i]));
+    s.refreshParts.push({ missed: next.some(r => r == null), changed });
+  }
   function statLinks() {
     const home = homeFullKind === viewer ? homeFull : null;
     const state = hoursState?.meta?.viewer?.kind === viewer ? hoursState : null;
@@ -310,7 +347,6 @@
       const key = host.dataset.links === 'today' ? 'today' : 'd7';
       const activity = home?.agents?.today?.activity, period = activity?.periods?.[key], by = period?.total?.by_activity;
       const parts = ['conversation', 'subagent'].map(k => by?.[k]), mins = parts.map(p => p?.actual_minutes).filter(Number.isFinite);
-      const isPrivate = value => viewer === 'public' && (value?.hidden === true || value?.hidden_block || value?.visibility === 'owner' || value?.public === 'owner');
       const withheld = isPrivate(home?.agents) || isPrivate(activity) || isPrivate(period) || parts.some(isPrivate) || viewer === 'public' && state?.meta.status === 403;
       const missing = parts.flatMap((p, i) => Number.isFinite(p?.actual_minutes) || p?.missing_timing > 0 ? [] : [i ? '帮手' : '对话']);
       // 后台按有时间缺口的工作记录计数，一场对话可以有多条。
@@ -426,7 +462,7 @@
   function readViewer(meta) {
     const next = meta.viewer?.kind || 'public';
     if (next !== viewer) {
-      updates.cancel(); pinData = shownReading = null;
+      updates.cancel(); pinData = shownReading = priorList = null;
       helperBatches.clear();
       listWithdrawal = '';
       homeChats = activeChats = headerBoard = baseBoard = fullBoard = fullBoardStatus = null; resetArchive();
@@ -1028,7 +1064,7 @@
   }
   // M915 设计第 10 节：整页只有一个时刻。四栏在时，顶栏“HH:MM 读到”和页头“截至”都用四栏那一次读到的时刻（board.as_of）；
   // 断线、暂停公开时照旧由顶栏自己说“最后一份”
-  let headerState = null, activeListState = null;
+  let headerState = null, activeListState = null, priorList;
   const setBar = (s = headerState) => {
     if (!s) return;
     headerState = s;
@@ -1036,6 +1072,14 @@
   };
   const updates = U.chatFields.makeChatUpdates();
   const olderBoard = (next, previous) => !U.offline?.() && Date.parse(next?.as_of) < Date.parse(previous?.as_of);
+  function reportList(s, source) {
+    const prior = priorList, current = priorList = boardOf();
+    // 页头、首页全文和名单都能给出对话。只比较实际入选、同主时刻的补读。
+    if (s.refreshParts && s.data && !s.offline && !s.warming && !s.meta.withdrawn && !s.meta.publicationRevoked &&
+        s.meta.viewer?.kind === viewer && current === source && current !== prior &&
+        prior?.as_of && current?.as_of === prior.as_of && document.querySelector('.live-at[aria-busy="true"]') &&
+        visibleRows(current) !== visibleRows(prior)) s.refreshParts.push({ changed: true });
+  }
   function updateBoard(at, immediate = false) {
     updates.update(boardOf(), () => U.anchor(() => {
       const b = boardOf();
@@ -1058,6 +1102,7 @@
     updateBoard(meta.at, !d || meta.withdrawn || meta.publicationRevoked);
     L.lightUp([$('hero'), $('active'), $('recent'), $('notices')]);
   }, link(s) {
+    reportList(s, headerBoard);
     const minute = Math.floor(Date.parse(s.now) / 60000), offlineChanged = homeOffline !== !!s.offline; homeOffline = !!s.offline;
     if (homeChats && (offlineChanged || !s.offline && minute !== activityMinute)) { activityMinute = minute; updateBoard(s.now, offlineChanged); }
     setBar(s); L.offline(s.offline);
@@ -1079,6 +1124,8 @@
       updateBoard(meta.at, !d || meta.withdrawn || meta.publicationRevoked);
     }
   }, link(s) {
+    reportList(s, fullBoard);
+    refreshCounts(s, hoursState, true);
     hoursState = s;
     if (s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked) { homeFull = null; lastHours.clear(); }
     if (s.meta?.viewer?.kind === viewer) statLinks();
@@ -1112,6 +1159,7 @@
       document.body.classList.remove('chats-board');
       render(homeChats, homeAt); renderRecent();
     }
+    reportList(s, baseBoard);
     if (listWithdrawal) { renderRecent(); return; }
     drawReadingStatus(headingReading);
     if (!s.data && (s.offline || s.meta?.status >= 400 || ['none', 'gone'].includes(s.phase))) drawPins(null, null, loadingPhase(s));
@@ -1139,6 +1187,7 @@
     else if (d) renderStats(null, U.fieldText(d.gap, viewer) || '对话统计没读到');
     L.lightUp([$('recent')]);
   }, link(s) {
+    refreshCounts(s, recentState);
     const previous = recentState; recentState = s;
     if (s.publicPaused) { lastStats = null; renderStats(null, s.say || '公开实况已暂停'); return; }
     const withdrawn = withdrawal(s, '对话统计');
