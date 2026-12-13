@@ -132,7 +132,7 @@
   function attentionResult(r){
     if(r.channel!=='phone'){
       const statusHtml=mailRecovery(r);
-      return statusHtml?{statusHtml,recovered:r.recovery.sent===r.recovery.total}:{};
+      return statusHtml?{statusHtml,recovered:r.recovery.sent===r.recovery.total,partialRecovery:r.recovery.sent<r.recovery.total}:{};
     }
     const reminders=Array.isArray(r.reminders)?r.reminders:[];
     const {sent,total,at:batchRecoveredAt}=r.recovery||{};
@@ -147,7 +147,7 @@
     if(recovered&&sent===total){
       return {statusHtml:`${retry?`${keepWords(`重试 ${retry}后`)}<wbr>`:''}${delivered}`,recovered:true,duration:retry?'':duration};
     }
-    if(recovered)return {statusHtml:`${keepWords(`其中 ${sent} 件`)}<wbr>${delivered}`,duration:retry?`重试了 ${retry}`:duration};
+    if(recovered)return {partialRecovery:true,statusHtml:`${keepWords(`其中 ${sent} 件`)}<wbr>${delivered}`,duration:retry?`重试了 ${retry}`:duration};
     if(retry&&r.status==='failed')return {statusHtml:`${keepWords(`重试了 ${retry}，`)}<wbr>${keepWords('没送到')}`,duration:''};
     return {duration:retry?`重试了 ${retry}`:duration};
   }
@@ -332,7 +332,7 @@
       ?{count:email.total-email.sent,from:parse(stats.from),to:parse(stats.to)}:null);
     emailDetails.hidden=!emailScope;
     // 展开后按钮改说“收起”，一眼看得出已经打开、怎么收（M506）
-    if(emailScope)U.html(emailDetails.querySelector('summary'),`<span class="disclosure-closed">看这 7 天没确认到的 ${emailScope.count} 封邮件</span><span class="disclosure-open">收起这 ${emailScope.count} 封邮件</span><span class="disclosure-chev" aria-hidden="true">›</span>`);
+    if(emailScope)U.html(emailDetails.querySelector('summary'),`<span class="disclosure-closed">看近 7 天发送时没确认到的 ${emailScope.count} 封邮件</span><span class="disclosure-open">收起这 ${emailScope.count} 封邮件</span><span class="disclosure-chev" aria-hidden="true">›</span>`);
     else emailDetails.open=false;
     if(emailDetails.open)drawEmailGaps();
     const notes=[interval(stats?.from,stats?.to),stats?.gap,...(channels||[]).map(r=>r.gap)].filter(Boolean);
@@ -509,16 +509,25 @@
   }
   // 首屏那句话：没到的按“渠道 + 原因”归拢，几条一句说完。
   function problemLine(rows){
-    const parts=[['failed','没到'],['not_started','没发出去'],['unsure','还没确认到没到']].map(([k,label])=>{
-      const list=rows.filter(r=>!r.private_count&&!hiddenBatch(r)&&kindOf(r)===k);if(!list.length)return '';
-      const groups=new Map();for(const r of list){const key=`${channel(r)}（${k==='not_started'?shortWhy(r)||'还在排队':shortWhy(r)}）`;groups.set(key,(groups.get(key)??0)+1);}
-      if(groups.size===1)return [...groups.keys()][0].replace('（',` ${list.length} 次${label}（`);
-      const detail=[...groups].map(([key,n])=>key.replace('（',` ${n} 次（`)).join('、');
-      return `${list.length} 次${label}：${detail}`;
-    }).filter(Boolean);
-    const hidden=rows.reduce((n,r)=>n+(r.private_count||(hiddenBatch(r)?1:0)),0);
-    void hidden;   // 新私事规则：不再写“另有 N 次……仅本人可见”
-    return parts.join('；');
+    const groups=new Map();
+    for(const r of rows){
+      if(r.private_count||hiddenBatch(r)||r.status==='sent')continue;
+      const k=kindOf(r),reason=shortWhy(r);
+      const key=`${channel(r)}|${k}|${reason}`;
+      const g=groups.get(key)||{name:channel(r),k,reason,count:0,full:0,partial:0,mail:isMail(r)};
+      const {recovered,partialRecovery}=attentionResult(r);
+      g.count++;
+      if(recovered)g.full++;
+      if(partialRecovery)g.partial++;
+      groups.set(key,g);
+    }
+    return [...groups.values()].map(({name,k,reason,count,full,partial,mail})=>{
+      const label=k==='unsure'?'没确认送达':stateWords[k];
+      const done=mail?'补发成功':'补送到了',left=count-full-partial;
+      const after=[full&&`${full} 次${done}`,partial&&`${partial} 次只补送了一部分`,left&&k==='unsure'&&`另 ${left} 次仍未确认`].filter(Boolean);
+      const line=`${name} ${count} 次`;
+      return full||partial?`${line}当时${label}（${reason}），后来 ${after.join('，')}`:`${line}${label}（${reason}）`;
+    }).join('；');
   }
   function renderDelivery({first:d,rows,next,sources}){
     page=d;
