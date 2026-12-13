@@ -119,7 +119,7 @@
 .page--smooth .grp[data-week] .session-ticks span:last-child::before { left: 100%; }
 .frame-sync .grp-split__k { margin: 0 0 4px; }
 .session-window { position: absolute; inset: 16px 0 28px 58px; pointer-events: none; }
-.session-window i { position: absolute; inset-block: 0; min-width: 3px; border-inline: 1px solid #00a65091; background: linear-gradient(#00a65021,#00a6500a); }
+.session-window i { position: absolute; inset-block: 0; box-shadow: inset 0 0 0 1px #00a65091; background: linear-gradient(#00a65021,#00a6500a); }
 .session-window span { position: absolute; top: 2px; left: clamp(145px,var(--middle),100% - 145px); translate: -50% 0; max-width: 290px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #008441; color: white; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 7px; }
 .chart.is-pointing .session-window span, .chart__plot:has(.chart__flag:not([hidden])) .session-window span { display: none; }
 .session-title { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
