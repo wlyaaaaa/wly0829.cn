@@ -509,6 +509,14 @@
     }
     return result;
   }
+  // 比合并后实际画出的内容。帮手状态可以先变，主对话的时刻仍取主对话。
+  function detailValues() {
+    const value = el => el._html?.replace(/(<details\b[^>]*) open(?=[\s>])/g, '$1');
+    const rows = id => [...$(id).children].filter(li => !li.classList.contains('is-leaving'))
+      .map(li => [li.dataset.key, value(li)]);
+    const fields = ['now-step', 'now-text', 'facts', 'thinking', 'helpers-part', 'helpers-tally'];
+    return JSON.stringify([value(part('say')), ...fields.map(id => !$(id).hidden && value($(id))), rows('helpers'), rows('log')]);
+  }
   if (!id) missing('没有说是哪个对话');
   else {
     showLoading({ phase: 'idle' });
@@ -549,7 +557,16 @@
           showHero();
           if (!retry || changed || offlineChanged) {
             rec.hidden = false;
+            const manual = state.refreshParts && !retry && !state.offline && !state.meta.withdrawn && !state.meta.publicationRevoked &&
+              state.data && !state.data.read_error && !state.data.refresh_error && !state.data.query_error &&
+              state.viewer?.kind === viewer && document.querySelector('.live-at[aria-busy="true"]');
+            const before = manual && changed && detailValues();
             render(state.viewer?.kind, state.now);
+            if (manual) {
+              const missed = !contentLocked(chat, viewer) && countHelpers(chat) > 0 &&
+                !U.chatFields.helperList(chat).length && !U.privateField(chat.helpers);
+              state.refreshParts.push({ missed, changed: !!before && before !== detailValues() });
+            }
           }
           const oldAt = !state.offline && (retry || state.fallbackNote) && stamp(state.shownAt || at);
           U.blockNote(heroBody, { fallbackNote: oldAt ? `${oldAt} 的数` : '' });
