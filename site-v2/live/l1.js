@@ -2664,17 +2664,23 @@
     current.results_7d = retainCardFields(current.results_7d, week, ['repaired'], blockAt(week) || blockAt(previous));
   }
   const chatUpdates = U.chatFields.makeChatUpdates();
-  let pendingChats;
+  let pendingChats, chatSeq;
   function resetChats() {
     chatUpdates.cancel();
     pendingChats = null;
     if (chatPress) chatPress.cancelled = true;
   }
-  function stageChats(packet, meta) {
-    const next = packet.chats;
+  function stageChats(packet, meta, next = packet.chats) {
+    if (next !== home?.chats) chatSeq = meta.seq;
     if (meta.withdrawn || meta.publicationRevoked || next.withdrawn || viewerKind(meta) === 'public' && U.visitorWholeHidden(next)) {
       resetChats();
       packet.chats = { withdrawn: true, items: [] };
+      for (const list of cards.chats.querySelectorAll('.rows')) list.replaceChildren();
+      if (packet === home) {
+        emptyCard('chats', packet.chats);
+        labelCard(cards.chats);
+        readingTitles(cards.chats);
+      }
       return;
     }
     const reset = !home || homeProject !== project || viewerKind(meta) !== viewer || meta.source !== source ||
@@ -2696,6 +2702,22 @@
         readingTitles(cards.chats);
       });
     }, immediate);
+  }
+  function newerChatCard({ homeChats: part, meta }) {
+    if (!home || homeProject !== project || source !== 'net' || viewerKind(meta) !== viewer ||
+        meta.withdrawn || meta.publicationRevoked || !(part.seq > chatSeq)) return;
+    const next = U.withoutSnapshotCutoff(part.data, part.at), prior = pendingChats || home.chats;
+    const hidden = next.withdrawn || viewer === 'public' && U.visitorWholeHidden(next);
+    if (!hidden) {
+      const board = next.board, stamp = Date.parse(board?.as_of);
+      if (!part.current || prior.withdrawn || next.q !== 'ok' || oldReading(next) || next.refresh_error ||
+          !(stamp > Date.parse(prior.board?.as_of || blockAt(prior))) || stamp !== Date.parse(next.root_counts?.at) ||
+          !U.chatFields.hasChatList(board) || [board.columns.working, board.columns.waiting, next.root_counts]
+            .some(row => row.q && row.q !== 'ok')) return;
+      const through = card => [card, card.last_counts].find(row => row?.done72 != null && timed(row.window?.to))?.window.to;
+      if (through(prior) && !(Date.parse(through(next)) >= Date.parse(through(prior)))) return;
+    }
+    stageChats(home, { ...meta, seq: part.seq, visitorAt: part.visitorAt }, next);
   }
   function subscribe() {
     resetChats();
@@ -2750,6 +2772,7 @@
       if (meta.source !== 'fallback' && kind === viewer && home && homeProject === project) {
         // 访客成品和电脑现给的轮着来：整份新了、里面某一块反而更旧时，留着页面上那块；电脑卡下面逐个读数比（M1968）。
         const prior = pendingChats ? { ...home, chats: pendingChats } : home;
+        if (prior.chats.withdrawn && meta.seq < chatSeq && Date.parse(meta.at) <= Date.parse(at)) d.chats = prior.chats;
         const blockTime = (id, block) => Date.parse(id === 'chats' && block.board?.as_of || cutoffAt(id, block));
         for (const id of HOME_IDS) if (id !== 'computer' && blockTime(id, d[id]) < blockTime(id, prior[id]) &&
             !d[id].withdrawn && !U.visitorWholeHidden(d[id])) d[id] = prior[id];
@@ -2886,6 +2909,7 @@
       if (state.offline || state.publicPaused || state.meta?.withdrawn || state.meta?.publicationRevoked) early.delete('hardware');
       if (state.publicPaused || needsRestricted({ meta: state.meta }) && !needsRestricted({ meta: lastState?.meta })) discardNeeds();
       lastState = state;
+      if (state.homeChats) newerChatCard(state);
       if (!home) setViewer(state);
       document.body.classList.toggle('live-empty-home', compact);
       document.body.classList.toggle('live-home-summary', !!state.conn?.homeSummary);
