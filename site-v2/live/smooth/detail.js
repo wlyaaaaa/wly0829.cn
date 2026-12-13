@@ -38,7 +38,7 @@
     const needsPc = () => document.querySelectorAll('[data-gf]').forEach((a) => a.setAttribute('data-needs-pc', ''));
     const draw = () => {
       board?.blocks(data, BLOCKS[resource.split('/')[1]], offline);
-      const d = window.LiveViz.blockData(data, offline); render(d, { at, nextAt: read?.nextAt, readFailed: read?.readFailed });
+      const d = window.LiveViz.blockData(data, offline); render(d, { at, nextAt: read?.nextAt, readFailed: read?.readFailed, publicationRevoked: read?.publicationRevoked });
       if (board) board.data(combine ? combine(d) : merge(d, [])); needsPc();
       part('note').querySelectorAll('[data-why]').forEach(note => note.remove());
       const state = U.status(statusData(d));

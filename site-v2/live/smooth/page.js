@@ -474,7 +474,7 @@
   }
   function frameOptions() {
     const peak = Math.max(...framePack.series.filter(s => s.unit === 'FPS').map(s => C.sum(s)?.max ?? 0));
-    return chips.filter(c => !data || c.lines.some(l => framePack.series.some(s => s.id === l.id)))
+    return chips.filter(c => !data && !week || c.lines.some(l => framePack.series.some(s => s.id === l.id)))
       .map(c => c.key === 'fps' && peak > 0 ? { ...c, ceil: Math.ceil(peak / 20) * 20 } : c);
   }
   function foregroundChapter(el) {
@@ -565,7 +565,7 @@
         if (/未知|未分类|没记下|未记录/.test(name)) return '';
         return gameNames.some(game => name.endsWith(U.sp(game))) ? '#00A650' : palette[i % palette.length];
       }));
-      card.classList.toggle('fps-empty', Boolean(data) && !measuredSeries.length);
+      card.classList.toggle('fps-empty', Boolean(data || week) && !measuredSeries.length);
       card.classList.toggle('fps-single', g.chips.length <= 1);
       el.hidden = !week && wrap.hidden && !measuredSeries.length;
       const chart = card.querySelector('.grp__hero');
@@ -976,10 +976,11 @@
     statusData: d => ({ level: stutterLevel(d) }),
     statusNotes: false,
     extraLinks: '<a class="more more--link" href="#how-measured">怎么量的 <span class="more__chev">↓</span></a>',
-    render(d) {
+    render(d, { publicationRevoked }) {
       data = d;
-      loadSessions(d?.game_status?.history ?? history());
-      if (!d && week) { week.watch.stop(); week = null; }
+      loadSessions(publicationRevoked ? null : d?.game_status?.history ?? history());
+      // 访客的日档单独撤下，不撤掉已选中的独立七天图。
+      if (!d && week && !(publicationRevoked && window.Live.viewerKind() === 'public')) { week.watch.stop(); week = null; }
       dayPack = LiveDetail.merge(d, ['fps', 'frametime', 'jitter']);
       dayPack.bucket_seconds = FRAME_MINUTE_SECONDS;
       dayPack.sleep_spans = d?.sleep_spans;
