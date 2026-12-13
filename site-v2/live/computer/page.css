@@ -120,7 +120,18 @@
 .page--computer .memory-guard > span { white-space: nowrap; }
 .page--computer .memory-guard-detail { grid-column: 2 / -1; min-width: 0; }
 .page--computer .memory-guard-detail .row__sub { margin: 4px 0; }
-.page--computer .memory-guard-history { padding-inline-start: 1.35em; }
+.page--computer .memory-guard-history {
+  width: 100%; max-width: 980px; margin: 8px 0 12px; border-collapse: collapse;
+  font-size: 14px; line-height: 21px; font-variant-numeric: tabular-nums; color: #53625d;
+}
+.memory-guard-history :is(th, td) {
+  padding: 6px 12px; border-bottom: 1px solid #174a3517; text-align: left; vertical-align: top;
+}
+.memory-guard-history th { color: var(--ink); font-weight: 600; }
+.memory-guard-history :is(th, td):first-child { width: 11em; }
+.memory-guard-history :is(th, td):nth-child(3) { width: 10em; }
+.memory-guard-history :is(th, td):last-child { width: 12em; text-align: right; }
+.memory-guard-history tr[data-done] { box-shadow: inset 3px 0 #00a650; background: #00a6500d; color: #154931; font-weight: 600; }
 .page--computer .memory-guard__status::before {
   content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px;
   vertical-align: 1px; border-radius: 50%; background: currentColor;
