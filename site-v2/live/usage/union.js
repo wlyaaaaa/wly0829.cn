@@ -19,12 +19,12 @@
       while (a[ai] && a[ai][1] <= t) ai++;
       while (b[bi] && b[bi][1] <= t) bi++;
       const x = a[ai]?.[0] <= t ? a[ai][2] : null, y = b[bi]?.[0] <= t ? b[bi][2] : null;
-      const gap = x == null || y == null, state = gap || !x && !y ? null : x && y ? 2 : x ? 0 : 1;
+      const gap = x == null || y == null, state = gap ? 3 : !x && !y ? null : x && y ? 2 : x ? 0 : 1;
       if (gap && !lastGap) gaps++;
       if (!gap) known += end - t;
       if (x == null) pcMissing += end - t;
       if (y == null) phoneMissing += end - t;
-      if (state != null) totals[state] += end - t;
+      if (!gap && state != null) totals[state] += end - t;
       if (!spans.length || spans.at(-1)[1] !== state) spans.push([t, state]);
       lastGap = gap;
     }
@@ -70,7 +70,8 @@
             : phoneRead?.data || phoneRead?.readFailed ? U.waitMissing(phoneRead.nextAt, phone?.gap, phoneRead.readFailed) : U.waitWord;
           const keepUnits = text => window.LiveWords(text, /\d+ (?:小时|分钟|秒)/g);
           U.html(el.querySelector('[data-union-values]'), [['total', '去掉重叠后一共'], ['computer', '只用电脑'], ['phone', '只用手机'], ['overlap', '两边同时亮着']].map(([key, label]) => `<div><span>${U.fieldHtml(label)}</span><b>${available ? keepUnits(V.dur(result[key])) : U.fieldHtml(unread)}</b></div>`).join(''));
-          track.set(available ? { states: [{ id: 'computer', label: '只用电脑', hue: 'teal' }, { id: 'phone', label: '只用手机', hue: 'violet' }, { id: 'both', label: '两边同时亮着', hue: '#00A650' }], rows: { union: result } } : null);
+          track.set(result ? { states: [{ id: 'computer', label: '只用电脑', hue: 'teal' }, { id: 'phone', label: '只用手机', hue: 'violet' }, { id: 'both', label: '两边同时亮着', hue: '#00A650' },
+            { id: 'unrecorded', label: '没测到的时长', hue: 'stone' }], rows: { union: result } } : null);
           const note = '近 24 小时（手机的时间带只记这么长）。只合计两边都有记录的时段；电脑按在用状态，手机按亮屏，亮屏不代表一直在操作。';
           U.html(el.querySelector('[data-union-note]'), keepUnits(`${note}${gapText(result, V.dur)}`));
           U.html(el.querySelector('[data-union-comparison]'), keepUnits(U.esc(comparisonText(getUsage()?.comparison, V.dur, missing()))));
