@@ -861,6 +861,8 @@
       { ...use(), key: 'session', name: '选中的时段', pic: picture, build: sessionChapter, grafana: null },
       { ...use(), key: 'games', name: '以前玩过的游戏', pic: picture, build: historyChapter, grafana: null,
         line: join(span, sessions.length > 0 && `游戏在前台的 ${sessions.length} 段时间`,
+          h?.archive_state === 'budget' ? '这次时间不够，没来得及查更早的记录' :
+            h?.archive_state === 'failed' && '这次查询更早的记录时出错了',
           '后台服务启动时和每小时 05 分、35 分更新，刷新网页不会提前重算') },
       { ...use('apps'), key: 'apps', name: '各程序与窗口形态', palette: ['violet', 'pink'], build: appsChapter,
         line: join(front && `前台最久的是 ${front}`, readingLine('apps', Boolean(first)).replace('截至 ', '前台统计截至 ')) },
