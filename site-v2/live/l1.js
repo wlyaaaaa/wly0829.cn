@@ -1457,11 +1457,13 @@
     const savedTraffic = shutdown && !hasTraffic(d.traffic) && window.Live.fallbackResource('computer/traffic');
     const traffic = shutdown ? [d.traffic, savedTraffic].find(hasTraffic) : d.traffic;
     const fileGrowth = value => U.fieldHtml(value, { name: '分类占用', kind: viewer });
-    const growthHidden = growthTop?.visibility === 'owner' && viewer === 'public';
+    const growthHidden = viewer === 'public' && U.privateField(growthTop);
     const grown = !growthHidden && Number.isFinite(growthTop?.bytes);
+    const growthScope = grown && growthTop.gap && fileGrowth(growthTop.gap);
+    const withGrowthScope = text => growthScope && !text.includes(growthScope) ? [text, growthScope].filter(Boolean).join(' · ') : text;
     const growthReading = growthHidden ? fileGrowth(growthTop)
       : !grown ? `<span class="row__sub">${fileGrowth(d.storage_growth_gap || U.collectionText('分类对比'))}</span>`
-      : growthTop.bytes > 0 ? `<span class="kv-lead">多占</span> ${bigNumber(U.gb(growthTop.bytes))}` : '已测类别都没有增加';
+      : growthTop.bytes > 0 ? `<span class="kv-lead">多占</span> ${bigNumber(U.gb(growthTop.bytes))}` : withGrowthScope('已测类别都没有增加');
     // 读数不是今天的（离线旧页过了半夜）写日期，不叫“今天”（M062）
     const trafficAt = traffic?.from || traffic?.to, trafficDay = timed(trafficAt) && day(trafficAt) !== day(!lastState?.offline && lastState?.now || Date.now()) ? U.date(trafficAt) : '今天';
     const trafficReading = traffic?.upload != null && traffic?.download != null
@@ -1510,7 +1512,7 @@
         bar: val(diskFree, x => meter(x.used ?? x.total - x.value, x.total, diskHot ? 'hot' : 'blue')),
         notes: [val(diskFree, x => esc(diskGrowth(x)))] },
       { label: '近 7 天占空间涨得最多', link: route('/live/storage/#category-growth'), at: grown ? sampleMark([['', growthTop.at]], newest) : '', size: 'sm',
-        main: growthReading, notes: [grown && growthTop.bytes > 0 && fileGrowth(growthTop.name)] },
+        main: growthReading, notes: [grown && growthTop.bytes > 0 && withGrowthScope(fileGrowth(growthTop.name))] },
       { label: '海外流量', link: route('/live/traffic/'), at: trafficReading ? sampleMark([['', trafficTo]], newest) : '', size: 'sm', main: traffic ? trafficReading : null,
         notes: [traffic?.hour_bytes != null && `${trafficHour} ${U.nowrap(quantity(traffic, 'hour_bytes', trafficBytes))}`, ...trafficNotes.map(note => U.fieldHtml(note, { name: '流量说明', kind: viewer }))] },
     ].filter(c => !offline || c.main).map(c => ({ ...c, main: c.main ? U.itemTextUnits(c.main) : unread(c.label, c.row) }));
@@ -1935,9 +1937,9 @@
     for (const [source, { reasons, at, listed }] of sources) {
       const name = labels[source] ?? source;
       const reading = reasons.some(s => /还在读|正在读|还在更新|warming/.test(s));
-      const records = reasons.includes('部分记录暂时读不到');
+      const records = ['部分记录暂时读不到', '部分对话缺少可读的运行记录'].filter(text => reasons.includes(text)).join('，');
       const uncertain = reasons.some(s => /部分对话没有可确认的本轮状态|部分对话当前状态未确认/.test(s));
-      if (records || uncertain) partial.push(name + ' ' + [records && '部分记录暂时读不到',
+      if (records || uncertain) partial.push(name + ' ' + [records,
         uncertain && '部分对话状态还不能确认'].filter(Boolean).join('，'));
       if (reading && !blockFailed) updating.set(name, at);
       else if (!records && !uncertain) {
