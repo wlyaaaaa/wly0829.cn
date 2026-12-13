@@ -910,19 +910,62 @@
     drawBackground(lastAutomation);
     layoutBoards();
   }
-  async function readArchived() {
+  // 在共用的点击处理保存展开状态之前，给本条历史记下续读深度和落点，不存名单或旧游标。
+  window.addEventListener('click', e => {
+    const link = e.target.closest('a[href]');
+    if (!link || e.button || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const pages = archive.cursors.size;
+    const row = pages && link.pathname === '/live/chat/' && link.closest('.row--chat[data-key]');
+    if (!row && !history.state?.chatReturn) return;
+    const chatReturn = row ? { viewer, pages, key: row.dataset.key, top: row.getBoundingClientRect().top } : null;
+    try { history.replaceState({ ...history.state, chatReturn }, ''); } catch { /* 不影响正常跳转 */ }
+  }, true);
+  // 浏览器直接复用文档时保留原名单。重建时用当前这一版给的游标，逐批读回原来的深度。
+  const saved = window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward' && window.history?.state?.chatReturn;
+  let returning = saved && { ...saved };
+  if (returning) {
+    const stop = () => { returning = null; };
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'pagehide'])
+      window.addEventListener(type, stop, { capture: true, passive: true, once: true });
+  }
+  async function resumeArchive() {
+    const target = returning, held = archive, first = archivedOf();
+    if (!target || target.started || !first?.items || first.q === 'warming') return;
+    if (target.viewer !== viewer) { returning = null; return; }
+    target.started = true;
+    const current = () => returning === target && held === archive && target.viewer === viewer;
+    while (current() && held.cursors.size < target.pages && nextArchived(archivedOf()) != null) {
+      const before = held.cursors.size;
+      await readArchived(target);
+      if (before === held.cursors.size) break;
+    }
+    // 等名单入场和上方各栏排好，跟着原卡定位。找不到时沿用浏览器的原位置。
+    const end = performance.now() + 1500;
+    function align() {
+      if (!current()) return;
+      const row = document.querySelector(`.chat-board .row--chat[data-key="${CSS.escape(target.key)}"]`);
+      if (!row?.getClientRects().length) return;
+      U.anchor.stop();
+      const dy = row.getBoundingClientRect().top - target.top;
+      if (Math.abs(dy) > .5) window.scrollBy({ top: dy, behavior: 'instant' });
+      if (performance.now() < end) requestAnimationFrame(align);
+    }
+    requestAnimationFrame(align);
+  }
+  async function readArchived(target) {
     const kind = viewer, button = $('recent-next'), held = archive, first = archivedOf(), next = nextArchived(first);
     if (next == null) return;
+    const current = () => (!target || target === returning) && held === archive && viewer === kind && archivedOf();
     U.waitBusy(button, true);
     try {
       // 归档重新开工会使后面每页前移。用已拿到的上一页游标补齐缺口，再接原来要读的那一批。
       const cursors = [...held.cursors, next];
       for (const cursor of cursors.slice(cursors.findLastIndex(n => Number(n) <= held.items.length))) {
         const r = await window.Live.get('chats', { window: `${ARCHIVED_DAYS}d`, state: 'archived', cursor }, undefined, true);
-        if (held !== archive || viewer !== kind || !archivedOf() || r.meta?.viewer?.kind && r.meta.viewer.kind !== kind) return;
+        if (!current() || r.meta?.viewer?.kind && r.meta.viewer.kind !== kind) return;
         if (r.meta?.status === 400 && r.meta?.error === 'live_invalid_cursor') {
           const fresh = await window.Live.refreshPath('chats', true);
-          if (held !== archive || viewer !== kind || !archivedOf()) return;
+          if (!current()) return;
           if (fresh.ok) { resetArchive(); updateBoard(activeAt ?? homeAt, true); return; }
         } else if (Array.isArray(r.data?.items) && !r.readFailed && !r.meta?.withdrawn && !r.meta?.publicationRevoked) {
           archive.items = columnRows(r.data, [...archive.items, ...(first.items || [])]);
@@ -989,6 +1032,7 @@
       if (pinData && !listWithdrawal) drawPins(Array.isArray(b?.pinned) ? b : baseBoard, pinData);
       const restore = rememberOpenRows();
       render(homeChats, at); renderRecent(); restore();
+      if (returning) resumeArchive();
     }), immediate);
   }
   renderStats(null, U.waitWord); missing(U.waitWord); renderRecent();
@@ -1044,7 +1088,7 @@
     activeListState = s;
     const message = withdrawal(s, '对话列表') || ((s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked) && (s.say || U.waitWord));
     if (message && !listWithdrawal) {
-      listWithdrawal = message;
+      listWithdrawal = message; returning = null;
       updates.cancel(); helperBatches.clear(); resetArchive();
       shownReading = { at: null }; setBar();
       homeChats = activeChats = headerBoard = baseBoard = fullBoard = fullBoardStatus = pinData = null;
@@ -1086,7 +1130,7 @@
     if (s.offline) { if (!s.data?.stats) renderStats(lastStats); if (homeChats || activeChats || boardOf()) updateBoard(homeAt, true); else { missing(U.collectionText()); renderRecent(); } }
     if (!s.data && !s.offline && s.phase === 'none' && s.meta?.status < 400) renderStats(null, U.againWord);
   } });
-  $('recent-next').addEventListener('click', readArchived);
+  $('recent-next').addEventListener('click', () => readArchived());
   U.draw10?.mountOfficialNotice();
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();
