@@ -21,7 +21,7 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b91cd2d4e6aded9c2e570a526cdcc9ef67f608fbfc89b56d8da366041d820d8f/%E5%85%AC%E7%94%A8/fonts/ui-902c76cc50f958a0.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/67b3385385872492ba36d27f10c9aa14584024504f246ba2b888591eb5fb7cb9/%E5%85%AC%E7%94%A8/fonts/ui-a631908d1b0ce1f7.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f4ce0f064ab490d40d8d9f6331bd6add2a5ad40badceb920be9bd36adc1fb775/%E5%85%AC%E7%94%A8/fonts/article-1622c6061d9557bf.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E597" data-rule-page="topic-claude-adapter">
+<main class="rules-page" data-rule-release="E598" data-rule-page="topic-claude-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="claude-适配">Claude 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#身份"><span class="toc-number">01</span><span class="toc-label">身份</span></a></li>
@@ -136,7 +136,7 @@
 <li>桌面版自带说明里“提交、推送要先问”“收尾的小框里问要不要开工”这类，以约法为准，约法已经交给你的不问；收尾的小框用来问还没弄清的那一点。</li>
 <li>顺带发现的毛病按约法需要本人决定是否另修时，普通对话在最后一条说清毛病、影响和已知的估时，并问要不要修；大工程在原汇报页出题，收尾只提示页上有题。普通对话可附新对话提议卡，题仍写进最终回复，本人作出明确肯定选择后才安排修复。</li>
 <li><strong>本人不在时不弹要他点的东西。</strong> 本人说去睡了、出门了，或说只看最终汇报时，不发新对话提议卡片，也不在收尾框里提问：提议卡片会让这个对话在侧栏显示“需要你”，本人会以为任务卡住了。要提的后续事项和问题写进最终汇报；本人睡着、出门也照常进实况、发通知和邮件，同一件事不用反复催。</li>
-<li>本任务的 AI 临时内容删不掉时按<a href="topic-engineering-delivery.html#%E4%B8%8B%E8%BD%BD%E4%B8%B4%E6%97%B6%E6%96%87%E4%BB%B6%E5%92%8C%E6%B8%85%E7%90%86">工程与交付</a>留给自动清理。其他因 Claude 硬限制卡住的已授权事项，按<a href="topic-execution-coordination.html#claude-%E5%8F%97%E9%99%90%E7%9A%84%E4%BA%8B%E9%A1%B9%E4%BA%A4%E7%BB%99-codex">Claude 受限的事项交给 Codex</a>提醒本人并提供接手提示词。</li>
+<li>本任务的 AI 临时内容删不掉时，按<a href="topic-engineering-delivery.html#%E4%B8%8B%E8%BD%BD%E4%B8%B4%E6%97%B6%E6%96%87%E4%BB%B6%E5%92%8C%E6%B8%85%E7%90%86">工程与交付的“清理受阻继续找办法”</a>处理。其他因 Claude 硬限制卡住的已授权事项，按<a href="topic-execution-coordination.html#claude-%E5%8F%97%E9%99%90%E7%9A%84%E4%BA%8B%E9%A1%B9%E4%BA%A4%E7%BB%99-codex">Claude 受限的事项交给 Codex</a>提醒本人并提供接手提示词。</li>
 <li><strong>文件预览</strong>：工作区外的链接按 Claude 入口模板的文件预览要求办理；该模板随活动版本部署，命令行目录设置不能代替桌面预览权限。</li>
 <li><strong>按命令文字拦截的删除</strong>：Claude 桌面版会拦住同一条 PowerShell 命令里同时出现 <code>Remove-Item</code> 和 <code>E:\PCConfig</code> 字样的调用；它只看命令文字，不看实际删什么，被拦时整条命令都不执行。删任务临时目录单独写一条命令，读 <code>E:\PCConfig</code> 的 git 命令放另一条。临时文件按<a href="topic-engineering-delivery.html#%E4%B8%8B%E8%BD%BD%E4%B8%B4%E6%97%B6%E6%96%87%E4%BB%B6%E5%92%8C%E6%B8%85%E7%90%86">工程与交付的清理入口</a>处理。</li>
 <li><strong>宿主自带的定时只用来叫回当前对话</strong>：长期按时跑、或以后某天要做的事，登记成实况“自动任务”或“AI 约好的事”（见 cockpit 技能“往实况里加东西”）；<code>scheduled-tasks</code> 只用在几小时内要这个对话接着干的时候。它建的任务到点在自己的新会话里运行，本人看不见那个会话；桌面版 <code>notifyOnCompletion</code> 的完成通知只对 Dispatch 会话生效，Code 页的对话收不到。建任务时在任务说明里写一行 <code>【结果送到】local_&lt;完整会话号&gt;</code> 指定等结果的对话，确实不用送的写 <code>【结果送到】不转发</code>；没写这一行时按正文里“发给/转到 local_…”找，再没有就是建任务的对话。到点运行的任务照这一行自己用 <code>send_message</code> 把结果发回那个对话；钩子不再检查漏送，结论回执缺了仍由钩子补写（见上下文 Hook的结果转发说明）。</li>
@@ -171,8 +171,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E597</dd></div>
-        <div><dt>发布</dt><dd>2026-12-13 12:21 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E598</dd></div>
+        <div><dt>发布</dt><dd>2026-12-13 17:00 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -186,7 +186,7 @@
 <li><a href="topic-claude-adapter.html" aria-current="page">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 17,646 字<br>Claude 适配 14,263 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 17,646 字<br>Claude 适配 14,272 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
