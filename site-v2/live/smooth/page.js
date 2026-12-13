@@ -695,6 +695,14 @@
   // 整机图含所有出帧程序。所选时段只用本页同一份记录中的成绩和点，不从整机分钟线推算。
   let sessions = [], selected, chosenKey, showSession;
   const sessionKey = row => JSON.stringify([row.game_name, row.start ?? row.end]);
+  // 切版只用指纹比对新名单，不把上版游戏名、日期、场次正文或搜索框原文交给下一版。
+  let carry = U.restoredHeaderPosition() && window.history.state?.smoothChoice;
+  const tag = text => text && [...text].reduce((h, c) => BigInt.asUintN(64,
+    (h ^ BigInt(c.codePointAt(0))) * 0x100000001b3n), 0xcbf29ce484222325n).toString(16);
+  function unique(values, id, key = v => v) {
+    const hits = id && [...values].filter(v => tag(key(v)) === id);
+    return hits?.length === 1 ? hits[0] : '';
+  }
   const clockAt = at => U.time(iso(at)) + ':' + String(Math.floor(at % 60)).padStart(2, '0');
   const stamp = at => `${C.date(iso(at))} ${clockAt(at)}`;
   function range(row) {
@@ -712,6 +720,10 @@
   }
   function loadSessions(h) {
     sessions = (h?.sessions ?? [h?.latest_session, h?.previous_session]).filter(g => finite(seconds(g?.end)));
+    if (data && carry?.session) {
+      const hit = unique(sessions, carry.session, sessionKey);
+      chosenKey = hit && sessionKey(hit);
+    }
     selected = (chosenKey && sessions.find(g => sessionKey(g) === chosenKey)) ||
       (finite(linkedAt) && sessions.find(g => seconds(g.start) <= linkedAt && linkedAt < seconds(g.end))) || sessions[0];
   }
@@ -825,6 +837,14 @@
       <div class="session-list"></div><div class="fold"><div><div class="session-list"></div><button type="button" class="more"></button></div></div><button type="button" class="more"></button>`;
     const filter = el.firstElementChild, [search, day, fps] = filter.querySelectorAll('input,select');
     const [first, rest] = el.querySelectorAll('.session-list'), [more, toggle] = el.querySelectorAll('.more');
+    const names = () => new Set(sessions.map(g => U.sp(g.game_name)).filter(Boolean));
+    document.addEventListener('click', event => {
+      if (!event.target.closest?.('#wly-preview-view.is-switching')) return;
+      const smoothChoice = !data ? carry : { week: !!week, fps: fps.checked, day: tag(day.value),
+        game: names().has(search.value) && tag(search.value), session: selected && chosenKey === sessionKey(selected) &&
+          (sessions.filter(g => sessionKey(g) === chosenKey).length === 1 ? tag(chosenKey) : 'ambiguous') };
+      window.history.replaceState({ ...window.history.state, smoothChoice }, '');
+    });
     const initial = 3, batch = 8, step = 30;
     const normalize = name => name.toLowerCase().replace(/\s+/g, '');
     const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' });
@@ -861,9 +881,17 @@
       const chosen = day.value, dates = new Set(entries.map(e => e.date));
       U.html(day, '<option value="">全部日期</option>' + [...dates].map(d => `<option>${d}</option>`).join(''), false);
       day.value = dates.has(chosen) ? chosen : '';
+      if (carry && data) {
+        fps.checked = carry.fps;
+        day.value = unique(dates, carry.day);
+        search.value = unique(names(), carry.game);
+        const missed = [carry.session && !chosenKey && '时段', carry.day && !day.value && '日期', carry.game && !search.value && '游戏名'].filter(Boolean);
+        if (missed.length) filter.insertAdjacentHTML('beforebegin', `<p role="status" class="stat-gap" data-choice-reset>切换前后的记录里找不到唯一对应的${missed.join('、')}，已改用默认选择。</p>`);
+      }
       paint();
     }
-    function refilter() { limit = initial + batch; paint(); }
+    function clearNotice() { el.querySelector('[data-choice-reset]')?.remove(); }
+    function refilter() { clearNotice(); limit = initial + batch; paint(); }
     filter.addEventListener('input', refilter);
     filter.querySelector('button').addEventListener('click', () => {
       search.value = day.value = '';
@@ -875,6 +903,7 @@
     el.addEventListener('click', event => {
       const btn = event.target.closest('[data-session]');
       if (!btn) return;
+      clearNotice();
       selected = sessions[Number(btn.dataset.session)];
       chosenKey = sessionKey(selected);
       const plot = host.querySelector('[data-key="fps"] .grp__hero .chart__plot');
@@ -997,6 +1026,12 @@
       document.getElementById('smooth-thresholds').textContent = thresholds ? join('近 24 小时', thresholds) : '';
       renderHero();
       board.set(groups());
+      if (d && carry) {
+        const seven = carry.week;
+        carry = null;
+        window.history.replaceState({ ...window.history.state, smoothChoice: null }, '');
+        if (seven) host.querySelector('[data-range="7d"]').click();
+      }
       // 首批读数会改变明细上方的高度，画完后再对齐链接落点。
       if (d && boardPending) requestAnimationFrame(() => {
         if (!boardPending || location.hash !== initialHash) return;
