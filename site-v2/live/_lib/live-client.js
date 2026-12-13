@@ -282,14 +282,14 @@
   const projectId = liveRoute === '/live/project' && pageQuery.get('id'), activeProjects = 'projects?state=active';
   const projectKey = projectId && !timePair && projectId !== 'pcconfig' && 'projects/' + encodeURIComponent(projectId);
   const pairedGroup = projectKey || timePair && liveRoute === '/live/records';
-  const tableGroup = projectKey ? 'projects' : ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
+  const tableGroup = projectKey || liveRoute === '/live/projects' ? 'projects' : ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
   const smoothKey = liveRoute === '/live/smooth' && 'computer/smooth';
   const standaloneGroup = smoothKey ? 'smooth' : liveRoute === '/live/agents' ? 'agents' : tableGroup;
   const detailGroup = standaloneGroup || (liveRoute === '/live/security' ? 'security'
     : timePair || liveRoute === '/live/project' && pageQuery.get('id') === 'pcconfig' ? 'blackbox' : null);
   const directGroup = screenGroup ? 'screen' : detailGroup || /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
   const groupKeys = new Set(screenGroup ? ['screen']
-    : smoothKey ? [smoothKey] : projectKey ? [projectKey, activeProjects] : standaloneGroup ? [standaloneGroup]
+    : smoothKey ? [smoothKey] : projectKey ? [projectKey, activeProjects] : tableGroup === 'projects' ? [activeProjects] : standaloneGroup ? [standaloneGroup]
     : detailGroup === 'security' ? ['computer/security']
     : detailGroup === 'blackbox' ? ['projects/pcconfig', timeProject, week]
     : directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
@@ -477,9 +477,10 @@
   }
   const projectMetric = (d, id) => d.sections?.flatMap(s => s.metrics || []).find(m => m.id === id);
   function completeDetail(routes) {
-    if (projectKey) {
+    if (tableGroup === 'projects') {
       const roster = routes[activeProjects].data;
       if (!Array.isArray(roster.items) || roster.items.length !== roster.total || roster.next) return false;
+      if (!projectKey) return true;
       const listed = roster.items.some(row => row.id === projectId && row.href);
       return listed ? routes[projectKey]?.data.id === projectId : !Object.hasOwn(routes, projectKey);
     }
@@ -2040,7 +2041,7 @@
     });
     const replace = online ? 'online' : fresh;
     // 独立读口报暂停，恢复时仍向它确认，不向电脑另取已分组的正文。
-    const probe = publicPaused && ((tableGroup === 'automation' || projectKey || smoothKey) && !device() && !readingGroup(pausedEntry).keys.has(pausedEntry.path)
+    const probe = publicPaused && ((tableGroup || smoothKey) && !device() && !readingGroup(pausedEntry).keys.has(pausedEntry.path)
       ? entry(pausedEntry.resource, pausedEntry.query) : active[0] || !path && entry(pausedEntry.resource, pausedEntry.query));
     const states = probe ? [await read(probe, false, undefined, replace)] : [];
     if (publicPaused) return { ok: false, at: null };
