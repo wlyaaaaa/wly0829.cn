@@ -84,8 +84,8 @@
 .pj-card[data-card="mat-where"] > .pj-sec > .pj-part { flex-direction: row; align-items: center; gap: 9px; padding-right: 0; }
 .mat-links { list-style: none; margin: 0; padding: 0; }
 .mat-links li + li { border-top: 1px solid var(--hair); }
-.mat-links a { display: grid; grid-template-columns: 24px max-content minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; color: var(--ink); text-decoration: none; }
-.mat-links a span { font-size: 13px; }
+.mat-links li > * { display: grid; grid-template-columns: 24px max-content minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; color: var(--ink); text-decoration: none; }
+.mat-links li > * span { font-size: 13px; }
 .mat-links a:hover, .mat-links .more__chev { color: var(--pj-accent-ink); }
 @media (min-width: 1101px) {
   .mat-levels li:nth-child(3) .mat-level-details .mat-count { margin-left: .35em; font-weight: 700; }
@@ -119,7 +119,7 @@
   .mat-level-details { font-size: clamp(11px, 3.46vw, 13.5px); }
   .mat-title small { border: 0; padding-left: 31px; margin-left: 0; }
   .mat-tallies dt { font-size: 11px; }
-  .mat-links a { grid-template-columns: 24px minmax(0, 1fr) auto; row-gap: 3px; }
+  .mat-links li > * { grid-template-columns: 24px minmax(0, 1fr) auto; row-gap: 3px; }
   .mat-links .mat-link-note { grid-column: 2 / -1; grid-row: 2; text-wrap: pretty; }
   .mat-links .more__chev { grid-column: 3; grid-row: 1; }
 }

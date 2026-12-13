@@ -69,7 +69,7 @@
     return ({ not_applicable: '不适用', read_failed: '等待读数更新', not_recorded: '没有记录' })[code] || (value?.text || value?.value ? value : value?.reason || (typeof value === 'string' ? value : ''));
   };
   const actionHtml = s => { const list = s.actions?.length ? s.actions : [{ kind: 'copy', label: '问情况', intent: 'ask' }]; return U.actions(s, list).replace(/<(button|a)\b([^>]*data-(?:act|open)="(\d+)"[^>]*)>/g, (tag, kind, attrs, i) => list[i].kind === 'open' || /^(我办完了|不办了|晚点提醒|在电脑上打开|打开对话|打开汇报|Grafana)/.test(list[i].label || '') ? `<${kind}${attrs} data-needs-pc>` : tag); };
-  function copyEvidence(copy, key, name, summary) {
+  function copyEvidence(copy, key, name, summary, gaps = {}) {
     const original = key === 'local', retired = key === 'g' && copy?.retired === true;
     if (!retired && (notApplicable(copy) || original && copy?.original_state === 'not_applicable')) return { skip: true };
     const current = original ? copy?.original_state ?? copy?.state : copy?.state;
@@ -109,14 +109,16 @@
       && archiveDates.every(at => Number.isFinite(archiveBytes.get(at)));
     const quantity = copy?.count == null ? '' : archives != null ? `${count(copy, 'count', n => n.toLocaleString('en-US'))} 个受管文件`
       : `${count(copy, 'count', n => n.toLocaleString('en-US'))} 份${copy.count_basis === 'verified_managed_logical_files' ? '受管逻辑文件' : ''}`;
-    const content = copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : '内容日期'}` : evReady && absentReason(copy, 'content_at') !== '不适用' ? '副本内容是哪天的，没记下' : '';
+    const missingFields = [gaps.count, gaps.bytes].filter(Boolean).join(' · ').replace(/。 · /g, '。');
+    const content = gaps.content_at || (copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : '内容日期'}` : evReady && absentReason(copy, 'content_at') !== '不适用' ? '副本内容是哪天的，没记下' : '');
+    const rowContent = gaps.content_at && !missingFields ? U.waitMissing(nextAt, content, true) : content;
     const completed = !copy?.content_at && usable?.basis === 'backup_completed' ? `备份完成 ${stamp(usable.at)}` : '';
     const listedAt = (summary?.target === key ? summary.checked_at : null) ?? copy?.checked_at;
     const checked = cold && (copy.confirmed_at || listedAt) ? `${stamp(copy.confirmed_at || listedAt)} 上次核对`
       : confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} ${image && Date.parse(listedAt) < Date.parse(copy.last_attempt_at) ? '上次清单核对' : '清单核对'}` : '';
     const rest = [status, quantity && `${cold ? '上次记录' : archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${archives} 份归档`, completed].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
     const unverified = [['count', '份数'], ['bytes', '大小'], ['content_at', '内容日期'], ['checked_at', '核对时间']]
-      .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked) && !(k === 'content_at' && evReady) && !(k === 'bytes' && allArchiveSizes)).map(([k, label]) => [k, label, absentReason(copy, k)]).filter(([, , reason]) => reason !== '不适用');
+      .filter(([k]) => copy?.[k] == null && !gaps[k] && (k !== 'checked_at' || !checked) && !(k === 'content_at' && evReady) && !(k === 'bytes' && allArchiveSizes)).map(([k, label]) => [k, label, absentReason(copy, k)]).filter(([, , reason]) => reason !== '不适用');
     const unknown = unverified.filter(([key, , reason]) => key !== 'count' && !reason).map(([, label]) => label);
     if (!confirmed && !anomaly && !retired) unknown.push(original ? '原件' : '完整性');
     const reasons = unverified.filter(([key, , reason]) => key === 'count' || reason).map(([key, label, reason]) => {
@@ -127,6 +129,10 @@
       return reason === '没有记录' ? `<span class="backup-evidence-label">${label}没记录到</span>`
         : `<span class="backup-evidence-label">${label}：</span>${said(reason, label)}`;
     });
+    if (missingFields) {
+      const retry = gaps.bytes || gaps.content_at || absentReason(copy, 'count') !== '不适用';
+      reasons.unshift(esc(U.waitMissing(retry ? nextAt : null, missingFields, true)));
+    }
     if (unknown.length) reasons.unshift(`${unknown.join('、').replace(/、([^、]+)$/, '和$1')}尚未核实`);
     // 本次结果、原因和下一步放在说明最前面（M376）。
     const failedAt = !image && !original && !tier && (copy?.state === 'failed' || copy?.failed > 0) && copy?.last_attempt_at
@@ -148,10 +154,10 @@
       const bytes = archiveBytes.get(at);
       return `<span class="live-unit">${esc(stamp(at))}${Number.isFinite(bytes) ? `（${esc(U.gb(bytes))}）` : ''}</span>`;
     }).join('、')}` : '';
-    return { name, cold, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [esc(cold), tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content, quantity, archiveList, reasons, why: reasons.join(' · '), anomaly, confirmed, retired };
+    return { name, cold, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [esc(cold), tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content: rowContent, quantity, archiveList, reasons, why: reasons.join(' · '), anomaly, confirmed, retired };
   }
   function copySummary(d) {
-    const copies = PLACES.map(([key, name]) => copyEvidence(d[key], key, name, d.copy_summary));
+    const copies = PLACES.map(([key, name]) => copyEvidence(d[key], key, name, d.copy_summary, key === 'g' ? D.imageBackupGaps(d) : undefined));
     const state = U.status(d);
     const available = [...copies].reverse().filter(c => !c.retired && c.text);
     const selected = available.find(c => c.anomaly) || available.find(c => c.confirmed) || available[0];
@@ -357,7 +363,10 @@
     document.title = `${sp(set.name || '一类备份')} · 实况`;
     const { copies, ...summary } = copySummary(set);
     U.html($('head'), lampTo(summary.lamp) + U.head(set.name || '一类备份', { lamp: false }));
-    const size = set.bytes == null ? offline() || set.missing?.bytes && set.missing.bytes !== 'read_failed' ? U.collectionText('大小', set, null, 'bytes') : U.waitMissing(nextAt, '', set.missing?.bytes === 'read_failed') : [count(set, 'bytes', U.gb), D.sizeEvidence(set, stamp)].filter(Boolean).join(' · ');
+    const sizeGap = set.missing?.bytes, imageSize = D.imageBackupGaps(set).size;
+    const size = set.bytes != null ? [count(set, 'bytes', U.gb), D.sizeEvidence(set, stamp)].filter(Boolean).join(' · ')
+      : imageSize ? U.waitMissing(nextAt, imageSize, true)
+      : offline() || sizeGap && sizeGap !== 'read_failed' ? U.collectionText('大小', set, null, 'bytes') : U.waitMissing(nextAt, '', sizeGap === 'read_failed');
     // 备份计划从计划任务和备份程序本身读（schedule）：只在每天定点跑一次时给钟点，保留几份是备份程序轮换已核对归档的上限（M1069）
     const keep = set.schedule?.retention_verified_count;
     const plan = [set.schedule?.time_local && `每天 ${set.schedule.time_local} 备份`, Number.isInteger(keep) && keep > 0 && `最多保留最近 ${keep} 份已核对的归档`].filter(Boolean);

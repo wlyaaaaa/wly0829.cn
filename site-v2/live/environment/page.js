@@ -172,15 +172,24 @@
     const what = u.status === 'unknown' || !u.status ? '还没有自动更新的记录' : `${when}${({ deferred: '被推迟：', failed: '没更新成功：' })[u.status] || ''}${sp(u.reason || '')}`;
     return { level: 'yellow', text: what };
   }
+  const hasTarget = r => !inactive(r) && !noVersion(r.target_version);
+  const targetDay = r => hasTarget(r) && validAt(r.target_observed_at)
+    ? dayKey(Date.parse(r.target_observed_at)) : '';
+  function targetNote(rows) {
+    const days = new Set(rows.filter(hasTarget).map(targetDay));
+    if (!days.size || days.size === 1 && days.has('')) return '';
+    if (days.size > 1) return days.has('') ? '部分官网版本缺核对日期' : '官网版本分日核对，日期见下表';
+    return `官网版本核对日 ${[...days][0].slice(5)}`;
+  }
   function versionRow(r, timing) {
-    const now = nowState(r), way = updateWay(r, timing);
+    const now = nowState(r), way = updateWay(r, timing), checked = targetDay(r);
     const wayText = esc(way).replace(/^(?:每周[日一二三四五六]自动|(?:你|本人)说一声，)|AI 来更新/g, '<span class="env-nw">$&</span>');
     // 一周才查一次，没查到就写没查到（原因在“现在”那列），不写几秒后再读（M1841）
     const unread = (key, label) => offline() || !r.unknown_text ? fieldFallback(label, r, key) : `${label}没查到`;
     const current = r.installed === false ? '这台电脑没装' : esc(sp(noVersion(r.current_version) ? unread('current_version', '装的版本') : r.current_version));
     const target = inactive(r) && noVersion(r.target_version) ? '—' : esc(sp(noVersion(r.target_version) ? unread('target_version', '最新版本') : r.target_version));
     const versionCell = text => r.component_id === 'git' ? text.replace(/\b\d+(?:\.[\da-z]+)+\b/gi, word => word.match(/[^.]+\.?/g).map(unit).join('<wbr>')) : text;
-    return `<tr><td title="${value(r.name || r.component_id)}">${value(r.name || r.component_id, 'software', '软件名', r)}</td><td title="${current}">${versionCell(current)}</td><td title="${target}">${versionCell(target)}</td><td>${wayText}</td><td title="${esc(now.text)}">${now.text.split('，').map((s, i, all) => `<span class="env-nw">${i || !now.level ? '' : indicator({}, now.level)}${keepWords(esc(s), /仍落后|更新过/g)}${i < all.length - 1 ? '，' : ''}</span>`).join('')}</td></tr>`;
+    return `<tr><td title="${value(r.name || r.component_id)}">${value(r.name || r.component_id, 'software', '软件名', r)}</td><td title="${current}">${versionCell(current)}</td><td title="${target}">${versionCell(target)}${checked ? `<br><small>${checked.slice(5)} 核对</small>` : ''}</td><td>${wayText}</td><td title="${esc(now.text)}">${now.text.split('，').map((s, i, all) => `<span class="env-nw">${i || !now.level ? '' : indicator({}, now.level)}${keepWords(esc(s), /仍落后|更新过/g)}${i < all.length - 1 ? '，' : ''}</span>`).join('')}</td></tr>`;
   }
   function versionTable(rows) {
     const timing = softwareTiming(data.software, rows);
@@ -418,7 +427,7 @@
       const headline = modeKnown
         ? (n.approval ? `${n.approval}要${you()}点头才更新` : `没有要${you()}点头才更新的软件`)
         : `${count(d.total ?? rows.length, '个', d)}软件 · ${behind}`;
-      $('note').textContent = [n.auto && `${n.approval ? '另有 ' : ''}${n.auto}会自动更新，还没更新上`, modeKnown && n.behind && behind, n.latest && `${n.latest}已是最新`, n.other && `${n.other}${unknownComparison}`, n.uninstalled && `${n.uninstalled}软件这台电脑没装`, n.disabled && `${n.disabled}已停用`].filter(Boolean).join(' · ');
+      $('note').textContent = [n.auto && `${n.approval ? '另有 ' : ''}${n.auto}会自动更新，还没更新上`, modeKnown && n.behind && behind, n.latest && `${n.latest}已是最新`, n.other && `${n.other}${unknownComparison}`, n.uninstalled && `${n.uninstalled}软件这台电脑没装`, n.disabled && `${n.disabled}已停用`, targetNote(rows)].filter(Boolean).join(' · ');
       $('note').hidden = !$('note').textContent;
       U.html($('head'), status.lamp + U.head(headline, { lamp: false })); heroRead.done();
     } else {

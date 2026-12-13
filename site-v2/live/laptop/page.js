@@ -44,11 +44,13 @@
   const keep = html => String(html ?? '').replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token : keepText(token));
   // 页头三行（M1226）：数和单位之间、分隔点前面换成不折行的空格，宽窗样子不变；窄窗只在词之间折（样式里的 keep-all）
   const tie = html => String(html ?? '').replace(/<[^>]*>|[^<]+/g, token => token.startsWith('<') ? token : token.replace(/(\d)\s+(?=(?:[GMKT]?B|小时|分钟|秒|天|%)(?![A-Za-z]))/g, '$1\u00a0').replaceAll(' · ', '\u00a0· '));
-  const wrapBackupDetail = note => note.split(/(?<=[、，；])/).map(clause => {
-    const words = remoteWords ? remoteWords.segment(clause) : [{ segment: clause }];
+  const wrapBackupDetail = (note, clientName) => note.split(/(?<=[、，；])/).map(clause => {
+    const name = clientName && clause.startsWith(clientName) ? clientName : '';
+    const rest = clause.slice(name.length);
+    const words = remoteWords ? remoteWords.segment(rest) : [{ segment: rest }];
     const content = Array.from(words, ({ segment, isWordLike }, index) =>
       (index && isWordLike ? '<wbr>' : '') + U.esc(segment)).join('');
-    return `<span class="laptop-remote-clause">${content}</span>`;
+    return `<span class="laptop-remote-clause">${name ? keepSpan(U.esc(name)) : ''}${content}</span>`;
   }).join('<wbr>');
   function toggleRemote(open) {
     remotePanel.hidden = !open;
@@ -89,8 +91,8 @@
       const isClipboard = name === '两机剪贴板同步';
       const reportedClip = isClipboard && reported;
       const note = isClipboard && r.state === 'missing' ? clip.detail || r.detail : r.detail;
-      const detail = name === '备用远程和代理' ? wrapBackupDetail(note)
-        : U.esc(note).replace(/\d{2}-\d{2} \d{2}:\d{2}|(?:开机|登录时)?(?:自动)?启动|飞鸟极速版|(?:备用出海)?客户端|能不能|不能|没回应/g, word => `<span class="laptop-keep">${word}</span>`);
+      const detail = name === '备用远程和代理' ? wrapBackupDetail(note, results?.['31']?.detail?.split(/\s/, 1)[0])
+        : U.esc(note).replace(/\d{2}-\d{2} \d{2}:\d{2}|(?:开机|登录时)?(?:自动)?启动|(?:备用出海)?客户端|能不能|不能|没回应/g, word => `<span class="laptop-keep">${word}</span>`);
       const text = `<i data-state="${r.state}"></i>${U.esc(r.text)}`;
       const status = (reportedClip || ['ok', 'missing', 'waiting'].includes(r.state))
         ? `<span class="laptop-keep"${reportedClip && clipboard.at ? ' data-clipboard-report' : ''}>${text}</span>` : text;
@@ -189,7 +191,7 @@
     const pending = !x && !state.offline && !state.readFailed && (updating || !state.phase || ['idle', 'wait', 'slow'].includes(state.phase));
     const now = Date.parse(state.now) || Date.now(), last = time(x?.at, now);
     // 三页用同一份笔记本连接回执；库存那组（at、read_error）只说下面读数是几点的，电量和 MCP 各看自己的时间（M253、M319）。
-    const fresh = (stamp, limit) => !!at(stamp) && !(finite(limit) && ((Date.parse(state.meta?.visitorAt) || now) - Date.parse(stamp)) / 1000 > limit);
+    const fresh = (stamp, limit, current = now) => !!at(stamp) && !(finite(limit) && ((Date.parse(state.meta?.visitorAt) || current) - Date.parse(stamp)) / 1000 > limit);
     const seen = at(x?.observed_at);
     const checked = x?.state === 'online';
     const disconnected = state.offline || x?.state === 'offline';
@@ -245,16 +247,21 @@
       pending ? '' : `Tailscale ${truth(x?.tailscale_online, '在线', '离线', '状态', true)}`);
     // 远程连接看 data.remote 里副机 MCP 自己那一行（state、at、authenticated_at），写法和电脑页一样
     const mcp = state.data?.remote?.find?.(row => row.id === 'secondary-mcp');
-    const mcpOld = mcp?.q === 'stale' || mcp?.stale === true, mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at, now);
+    const mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at, now);
+    const mcpOld = ['online', 'offline'].includes(mcp?.state) && (state.meta?.source === 'fallback' ||
+      mcp.q === 'stale' || mcp.stale === true || mcp.stale_after > 0 && !fresh(mcp.at, mcp.stale_after, Date.parse(window.Live.clock?.()) || now));
     // 缺读提示仍用远程连接的大字。末词比 900 宽下的格子内宽略长，给它借 4px 右留白。
     const mcpUnread = `MCP · ${U.esc(unavailable())}`;
     const results = state.data?.automatic_results;
     const missingEntries = ['10', '25', '27', '28', '29', '31', '41'].filter(id =>
       results?.[id]?.state === 'missing' && results[id].detail !== '暂停中').length;
     const missingNote = missingEntries ? `<span class="laptop-remote-count">${missingEntries} 个没回应</span>` : '';
-    read('remote', pending ? missing : !mcp ? mcpUnread : mcp.state === 'online' ? `MCP ${status(mcp.authenticated_at ? '通' : '入口通', !mcpOld)}${missingNote}`
+    const probe = mcpAt && `${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`;
+    const online = mcp?.authenticated_at ? '通' : '入口通';
+    read('remote', pending ? missing : !mcp ? mcpUnread : mcpOld ? `MCP 上次${mcp.state === 'online' ? online + missingNote : '连不上'}`
+      : mcp.state === 'online' ? `MCP ${status(online, true)}${missingNote}`
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
-      mcpAt ? U.esc(`${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`) : '');
+      U.esc([probe, mcpOld && '现在未确认'].filter(Boolean).join(' · ')));
     remoteResults(results);
     procSample(pending ? null : x, sampled);
     if (pending || !x || proc.shown <= PROC_FIRST || !(proc.prev || proc.rows)) U.html($('laptop-apps'), pending ? '<tr><td colspan="3">' + U.waitCell() + '</td></tr>' : processes(x?.processes, sampled));

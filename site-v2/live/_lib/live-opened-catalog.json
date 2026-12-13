@@ -1,5 +1,6 @@
 [
-  "page/home", "page/apps", "page/backup", "page/backups", "page/chat", "page/chats",
+  "page/home", "page/agents", "page/agents/opening", "page/laptop", "page/startup",
+  "page/apps", "page/backup", "page/backups", "page/chat", "page/chats",
   "page/computer", "page/environment", "page/issue", "page/item", "page/items", "page/ledger",
   "page/notifications", "page/phone", "page/phone/apps", "page/power", "page/project", "page/projects",
   "page/records", "page/security", "page/smooth", "page/storage", "page/task", "page/tasks",
@@ -18,5 +19,6 @@
   "card/task/summary", "card/tasks/task", "card/records/archives",
   "card/environment/software", "card/records/book-group", "card/records/book-row",
   "card/notifications/process", "card/task/run-result", "card/chat/route-detail", "card/ledger/book-group",
-  "page/automation", "card/automation/task", "card/automation/tasks", "card/tasks/automation"
+  "page/automation", "page/automation/category", "page/automation/how", "page/automation/run", "page/automation/work",
+  "card/automation/task", "card/automation/tasks", "card/tasks/automation"
 ]
