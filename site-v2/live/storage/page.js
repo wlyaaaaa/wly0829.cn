@@ -53,6 +53,17 @@
   U.fold(ssdMore, $('ssd-box'), () => { drawSsdTable?.(); return false; }, true);
   const ssdMoreLabel = () => U.html(ssdMore, ssdOpen() ? '收起原表 ‹' : '展开原表 ›');
   ssdMore.addEventListener('click', ssdMoreLabel);
+  // 旁边的长列表或另一张表可能把刚点开的表推到屏外。只跟这次点击，不跟刷新或恢复展开状态。
+  document.querySelector('.st-overview').addEventListener('click', event => {
+    const trigger = event.target.closest('#ssd-more, #category-growth summary[aria-controls]');
+    if (!event.isTrusted || !trigger) return;
+    const box = $(trigger.getAttribute('aria-controls')), y = scrollY;
+    requestAnimationFrame(() => {
+      if (scrollY !== y || !(trigger === ssdMore ? ssdOpen() : trigger.parentElement?.open)) return;
+      if (box.querySelector('h3')?.getBoundingClientRect().top >= innerHeight)
+        box.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+  });
   const storageColumns = (table, rows) => table?.columns?.length && table.columns.every(key => typeof key === 'string')
     ? [...table.columns] : Object.keys(rows[0] || {}).filter(key => !['rewrite', 'content_locked', 'visibility', 'public', 'hidden'].includes(key));
   const columnLabel = key => key === '进程' ? '进程名称' : key.replace(/\s*\([^)]+\)$/, '').replace(/\s*IOPS/, '每秒读写次数');
@@ -98,7 +109,16 @@
         seconds ? '读写均速按表内估算累计量除以同一统计区间的秒数。'
           : '缺统计区间的起止时间，读写均速无法计算。',
         noPath && `${noPath} 行没有程序路径。后台合并同名程序时会省略不一致的路径，这次未给各行缺失的原因。`].filter(Boolean);
-      K.put(ssdTable, `${notes.map(note => `<p class="pj-note">${esc(note)}</p>`).join('')}<table><thead><tr>${columns.map(key => `<th scope="col">${esc(key in ssdTotals ? `全时段${columnLabel(key)}` : table.column_labels?.[key] ?? columnLabel(key))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(key => `<td${key === '程序路径' ? ' class="ssd-path-cell"' : ''}>${fieldDisplay(value(row, key) || (key === '程序路径' ? '未给程序路径' : ''), row, key)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+      const fields = columns.filter(key => key !== '程序路径');
+      const label = key => esc(key in ssdTotals ? `全时段${columnLabel(key)}` : table.column_labels?.[key] ?? columnLabel(key));
+      const body = rows.map(row => {
+        const cells = fields.map(key => `<td>${fieldDisplay(value(row, key), row, key)}</td>`).join('');
+        const paths = columns.includes('程序路径') ? `<tr><td class="ssd-path-cell" colspan="${fields.length}"><div>
+          <span>${label('程序路径')}</span><span>${fieldDisplay(value(row, '程序路径') || '未给程序路径', row, '程序路径')}</span>
+        </div></td></tr>` : '';
+        return `<tr>${cells}</tr>${paths}`;
+      }).join('');
+      K.put(ssdTable, `${notes.map(note => `<p class="pj-note">${esc(note)}</p>`).join('')}<table><thead><tr>${fields.map(key => `<th scope="col">${label(key)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`);
     };
     if (ssdOpen()) drawSsdTable(); else K.put(ssdTable, '');
     ssdMore.hidden = !rows.length;
@@ -347,7 +367,7 @@
     renderHealth(d?.disks);
     const available = !!(d?.cleanup || d?.volumes?.length || d?.disks?.length || d?.categories?.length || d?.ssd_writers || d?.database || d?.totals?.metrics?.length || Object.values(d?.periods || {}).some(p => p.metrics?.length)), summary = storageSummary(visible);
     document.querySelector('.l2-board').hidden = locked || !available && !!U.offline?.();
-    $('ssd-box').hidden = !available; hero.classList.toggle('is-unavailable', !available && !U.offline?.());
+    $('ssd-box').hidden = !available || ssdMore.hidden; hero.classList.toggle('is-unavailable', !available && !U.offline?.());
     const title = field(d?.text, '存储标题');
     U.html($('head'), summary.lamp + U.head(locked ? '存储 · 存储读数内容仅本人可见' : K.isPlaceholder(title) ? `存储 · ${title}` : summary.text, { lamp: false }));
     const heroNote = [attention(visible), summary.note].filter(Boolean).join(' · ');
