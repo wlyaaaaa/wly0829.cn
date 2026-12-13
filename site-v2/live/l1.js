@@ -2767,6 +2767,28 @@
     }
     stageChats(home, { ...meta, seq: part.seq, visitorAt: part.visitorAt }, next);
   }
+  // 只在手点重读时比本次画出的数。用动效的目标值，跳过读数时刻、倒数和没显示的项。
+  function checkReadings(meta, ids) {
+    if (meta.source !== 'net' || viewerKind(meta) !== viewer || meta.withdrawn || meta.publicationRevoked ||
+        !document.querySelector('.live-at[aria-busy="true"]')) return;
+    const fields = ids.flatMap(id => ['head', 'issues', 'lead', 'kv', 'batch', 'background', 'summary']
+      .map(key => parts[id][key]).filter(Boolean));
+    const rows = () => ids.flatMap(id => [...cards[id].querySelectorAll('.row__title,.row__kind,.hc-row-name,.hc-rounds,.hc-say,.hc-name')]
+      .filter(el => !el.closest('[hidden],[inert],details:not([open])')).map(el => el.textContent)).join('\n');
+    const shown = el => el.hidden ? '' : el._html || '';
+    const before = fields.map(shown), priorRows = rows();
+    const readings = html => {
+      const box = document.createElement('template');
+      box.innerHTML = html;
+      box.content.querySelectorAll('[hidden],.kv-at,.wait,[data-wait-at],.hc-again,.hc-foot__at,.b6-tb__now,.b6-band-axis').forEach(el => el.remove());
+      return box.content.textContent.replace(/(?:\d\d-\d\d )?\d{1,2}:\d\d(?::\d\d)?/g, '').trim();
+    };
+    return s => {
+      if (s.meta !== meta || !s.refreshParts || s.offline || s.publicPaused || s.readFailed || s.warming) return;
+      if (rows() !== priorRows || fields.some((el, i) => shown(el) && shown(el) !== before[i] && readings(shown(el)) !== readings(before[i])))
+        s.refreshParts.push({ changed: true });
+    };
+  }
   function subscribe() {
     resetChats();
     watch?.stop();
@@ -2789,6 +2811,7 @@
       read.meta?.source !== 'fallback' && [200, 304].includes(read.meta?.status) && !read.readFailed && !read.meta?.readFailed &&
       hasCardData('needs', read.data) && !oldReading(read.data) && !read.data.refresh_error &&
       Array.isArray(read.data.items) && timed(blockAt(read.data));
+    let checkHome;
     const callbacks = {
     async data(d, meta) {
       const kind = viewerKind(meta);
@@ -2910,6 +2933,7 @@
         if (meta.source !== 'fallback' && !hasCardData(id, d[id])) paintEarly(id);
       }
       };
+      checkHome = checkReadings(meta, IDS);
       const fade = entered && restoreY == null && !direct() && !d.focus;
       keepReader();
       if (!home) setTimeout(endArrival, 2000);
@@ -2957,7 +2981,9 @@
       if (state.offline || state.publicPaused || state.meta?.withdrawn || state.meta?.publicationRevoked) early.delete('hardware');
       if (state.publicPaused || needsRestricted({ meta: state.meta }) && !needsRestricted({ meta: lastState?.meta })) discardNeeds();
       lastState = state;
-      if (state.homeChats) newerChatCard(state);
+      if (state.homeChats) { checkHome = checkReadings(state.meta, ['chats']); newerChatCard(state); }
+      checkHome?.(state);
+      checkHome = null;
       if (!home) setViewer(state);
       document.body.classList.toggle('live-empty-home', compact);
       document.body.classList.toggle('live-home-summary', !!state.conn?.homeSummary);
@@ -3051,7 +3077,9 @@
     scheduledWatch = window.Live.watch('tasks', { scope: 'scheduled', project }, { phase: state => {
       scheduledState = state;
       if (!home && state.data && !state.offline && viewerKind(state) === window.Live.viewerKind()) setViewer(state);
+      const check = checkReadings(state.meta, ['tasks']);
       paintTaskCard(state);
+      check?.(state);
       if (!home && state.data && !state.offline && cards.tasks.dataset.hasReadings === 'yes') paintHomeSection();
     } });
     for (const [id, resource, query] of [['computer', 'computer', null], ['needs', 'items', { project }],
@@ -3089,9 +3117,11 @@
         }
         if (!home && read.data && viewerKind(read) === window.Live.viewerKind() &&
             ['net', 'fixture'].includes(read.meta.source)) setViewer(read);
+        const check = checkReadings(read.meta, [id === 'header' ? 'needs' : id]);
         if (!home && !lastState?.offline && !lastState?.publicPaused &&
             (lastState?.conn?.homePublication || ['computer', 'needs', 'ledger'].some(earlyState))) paintHomeSection();
         else if (home && id !== 'header' && !hasCardData(id, home[id])) paintEarly(id);
+        check?.(read);
       } }));
     }
   }
@@ -3138,6 +3168,7 @@
   }
   window.Live.watch('computer/hardware', null, { link(state) {
     const computer = home?.computer;
+    const check = checkReadings(state.meta, ['computer']);
     if (!computer || !computerHidden(computer, viewer) && !hasCardData('computer', computer)) {
       // 正常接到主包不会重发小包通知。主卡还在等时，独立电脑卡也用这份。
       const pending = early.get('hardware');
@@ -3147,6 +3178,7 @@
         early.set('hardware', state);
       else if (pending && (pending.data !== state.data || viewerKind(pending) !== viewerKind(state))) early.delete('hardware');
       if (early.has('computer') && pending !== early.get('hardware') && !state.offline && !state.publicPaused) paintEarly('computer');
+      check?.(state);
       return;
     }
     if (computerHidden(computer, viewer) || computer.q === 'warming' || viewerKind(state) !== viewer || !computerRevoked(state) && lastState?.offline) return;
@@ -3159,6 +3191,7 @@
       if (cards.computer.offsetHeight !== height) balanceHome();
     };
     if (settling()) render(); else U.anchor(render);
+    check?.(state);
   } });
 
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
