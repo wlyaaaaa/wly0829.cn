@@ -1578,6 +1578,24 @@
     return { last: last.value.offline_generation, resources, selected, proof: after };
   }
   let lastReading;
+  // 对话页先订页头，但云端备用组里只有名单和统计。首页的一栏没到，已读到的本人名单仍照原规则判断断连。
+  function keepLiveReadings(keepMain = false) {
+    if (!keepMain && (liveRoute !== '/live/chats' || publicView || publicPaused || !fallbackFile.resources.chats ||
+        fallbackFile.groups?.get(mainGroup)?.last.value.state === 'host_off' ||
+        globalThis.navigator?.onLine === false || latestConnection()?.state === 'offline')) return false;
+    const active = connectionEntries();
+    if (!keepMain) {
+      const list = active.find(item => item.path === 'chats' && item.listeners.size);
+      if (list?.answeredViewer !== 'owner' || list.viewer.kind !== 'owner' || list.viewer.device === 'invalid' ||
+          list.withdrawn || list.publicationRevoked || list.validatedLink.state !== 'online' || missedReading(list.data)) return false;
+      const board = list.data.board;
+      const hasList = board?.columns
+        ? window.LiveUI?.chatFields?.hasChatList(board) || Object.values(board.columns).some(col => col?.items?.length)
+        : Array.isArray(list.data.active);
+      if (!hasList) return false;
+    }
+    return active.every(item => !item.data || item.viewer.kind === 'owner' || fallbackFile.resources[item.path]);
+  }
   function readLast(e) {
     if (lastReading || publicPaused || document.hidden) return;
     const request = lastReading = lastPublic(AbortSignal.timeout(15000), (routes, rules, audience) => {
@@ -1602,8 +1620,7 @@
       for (const path of Object.keys(fallbackFile?.resources || {})) if (!Object.hasOwn(file.resources, path)) removed.add(path);
       fallbackFile = file?.last ? file : { last: 'missing', resources: {} };
       fallbackFile.removed = removed;
-      fallbackFile.wait = keep && !!fallbackFile.resources[e.path] &&
-        connectionEntries().every(item => !item.data || item.viewer.kind === 'owner' || fallbackFile.resources[item.path]);
+      fallbackFile.wait = keepLiveReadings(keep && !!fallbackFile.resources[e.path]);
       for (const item of connectionEntries()) if (item.listeners.size) emit(item);
     }
   }
@@ -2079,6 +2096,9 @@
         if (waitingOnData) markOld(e, true);
         else if (!older && (e.path !== ACCESS || e.dataRead === id)) e.etag = e.status === 403 ? null : response.headers.get('ETag');
         if (renewed) rememberScreen(e);
+        // 备用先到时，真名单随后读到也能接回。已确认的断连仍由主读口恢复。
+        if (renewed && liveRoute === '/live/chats' && e.path === 'chats' && fallbackFile?.last && !fallbackFile.wait)
+          fallbackFile.wait = keepLiveReadings();
       } else {
         if (bounded && response.status === 404 && itemDetail(e)) {
           if (body?.viewer) audience(e, body.viewer);
