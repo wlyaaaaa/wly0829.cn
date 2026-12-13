@@ -222,11 +222,19 @@
           const scope = key === 'crashes' ? '已列程序合计' : registry ? '已列' : '';
           // 签名线索的条数写明是在哪段统计范围里数的（照后台给的范围）。
           // 后台只给了前一部分、又有分批读口的三类：先取好整份，取到了就不再写“仅显示已返回的…”
-          const paged = PAGED_AUDITS.includes(key) && !!stats?.truncated;
-          if (paged) {
+          const bundled = data.audit_pages?.[key];
+          const paged = !!bundled || PAGED_AUDITS.includes(key) && !!stats?.truncated;
+          if (bundled) {
+            // 同组已带齐公开行，沿用原来的展开位置和每次 20 条，不再跨批请求。
+            auditPages[key] = { rows: bundled.rows, total: bundled.total, next: null };
+          } else if (paged) {
             const page = auditPages[key] ||= { at: undefined, rows: null, next: null, total: null, busy: false, failed: null, gen: 0, first: key === 'impersonation' ? 10 : 5 };
             const snap = data?.blocks?.[`audits.${key}`]?.at ?? stats?.at ?? data?.at ?? null;
-            if (page.at !== snap) { page.gen += 1; page.at = snap; page.prev ||= page.rows; page.rows = null; page.next = null; page.total = null; page.failed = null; if (!U.offline?.()) fetch.push(key); }
+            if (page.at !== snap) {
+              if (viewer() === 'owner') page.prev ||= page.rows;
+              page.gen += 1; page.at = snap; page.rows = null; page.next = null; page.total = null; page.failed = null;
+              if (!U.offline?.()) fetch.push(key);
+            }
           }
           const detail = [countBasis(basis, true), key === 'impersonation' && when && `统计范围：${when}`, key === 'crashes' && stats?.events != null && `整个时段 ${stats.events} 次事件`,
             // 后台只给了前一部分（又没有分批读口、或读口还没取到）：照实写列了前几个、一共几个（看图的人说“仅显示已返回的”是技术话）
@@ -544,7 +552,11 @@
     const legacy = summaryGroup(d);
     board.blocks(d?.groups ? { ...d, groups: auditStamps(d.groups.filter(g => g !== legacy).map(g => lastRead(g, d))) } : d, map, offline);
   } }, merge: lifecycleData, render(d, meta) {
-    const scope = `${viewer()}:${!!U.offline?.()}`; if (!d || auditScope !== scope) for (const key of PAGED_AUDITS) delete auditPages[key];
+    const scope = `${viewer()}:${!!U.offline?.()}:${!!d?.audit_pages}`;
+    if (!d || d.audit_pages || auditScope !== scope) {
+      auditLists.clear();
+      for (const key of PAGED_AUDITS) delete auditPages[key];
+    }
     data = d; read = meta; auditScope = scope;
     const life = d?.lifecycle, points = life?.series?.[0]?.points, step = life?.step ?? (points?.length > 1 ? points[1][0] - points[0][0] : null);
     const interval = step > 0 ? fmt(step, '秒') : null;

@@ -93,7 +93,8 @@
       partial_success: exact ? '部分成功（没备上的超过一半）' : '部分成功（备份程序自己报的，份数没数全）',
     })[copy?.outcome?.state];
     // 括号里的分界。按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现备上数大于等于没备上数算大部分成功；变了改这句
-    const problem = tier || (copy?.failed > 0 ? (original ? problems.failed : `失败 ${D.transferCount(copy, 'failed', key)}`)
+    const image = D.imageBackupResult(id, key, copy, stamp);
+    const problem = image?.label || tier || (copy?.failed > 0 ? (original ? problems.failed : `失败 ${D.transferCount(copy, 'failed', key)}`)
       : problems[copy?.state] || problems[current] || (copy?.stale === true ? problems.stale : copy?.refresh_state === 'failed' ? '本次未刷新' : ''));
     const anomaly = cold && problem && problem !== '本次未刷新' ? '上次记录：' + problem : problem;
     const priorText = text => cold && typeof text === 'string' ? text.replace(/这轮|本轮/g, '上次') : text;
@@ -112,7 +113,7 @@
     const completed = !copy?.content_at && usable?.basis === 'backup_completed' ? `备份完成 ${stamp(usable.at)}` : '';
     const listedAt = (summary?.target === key ? summary.checked_at : null) ?? copy?.checked_at;
     const checked = cold && (copy.confirmed_at || listedAt) ? `${stamp(copy.confirmed_at || listedAt)} 上次核对`
-      : confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} 清单核对` : '';
+      : confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} ${image && Date.parse(listedAt) < Date.parse(copy.last_attempt_at) ? '上次清单核对' : '清单核对'}` : '';
     const rest = [status, quantity && `${cold ? '上次记录' : archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${archives} 份归档`, completed].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
     const unverified = [['count', '份数'], ['bytes', '大小'], ['content_at', '内容日期'], ['checked_at', '核对时间']]
       .filter(([k]) => copy?.[k] == null && (k !== 'checked_at' || !checked) && !(k === 'content_at' && evReady) && !(k === 'bytes' && allArchiveSizes)).map(([k, label]) => [k, label, absentReason(copy, k)]).filter(([, , reason]) => reason !== '不适用');
@@ -127,12 +128,12 @@
         : `<span class="backup-evidence-label">${label}：</span>${said(reason, label)}`;
     });
     if (unknown.length) reasons.unshift(`${unknown.join('、').replace(/、([^、]+)$/, '和$1')}尚未核实`);
-    // 这次没备份成：回包里给了几点试的、为什么、下一步，放在说明最前面（M376）。
-    const failedAt = !original && !tier && (copy?.state === 'failed' || copy?.failed > 0) && copy?.last_attempt_at
+    // 本次结果、原因和下一步放在说明最前面（M376）。
+    const failedAt = !image && !original && !tier && (copy?.state === 'failed' || copy?.failed > 0) && copy?.last_attempt_at
       && copy.last_attempt_at !== copy.last_success_at ? `${stamp(copy.last_attempt_at)} ${cold ? '上次' : '这次'}没备份成` : '';
     const cause = anomaly && !(copy?.failure_reason === 'cold_group_failed' && copy.status_text && status)
       ? priorText(D.backupFailureReason(copy?.failure_reason)) : null;
-    const failure = [failedAt && esc(failedAt) + (cause != null ? '：' + said(cause, '失败原因') : ''),
+    const failure = [image?.note && esc(image.note), failedAt && esc(failedAt) + (cause != null ? '：' + said(cause, '失败原因') : ''),
       !failedAt && cause != null && `<span class="backup-evidence-label">失败原因：</span>${said(cause, '失败原因')}`,
       anomaly && copy?.next_step != null && `<span class="backup-evidence-label">下一步：</span>${said(priorText(copy.next_step), '下一步')}`].filter(Boolean).join(' · ');
     if (failure) reasons.unshift(failure);
