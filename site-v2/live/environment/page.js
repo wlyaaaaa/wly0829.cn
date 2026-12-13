@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const U = window.LiveUI, L = window.LiveLight, V = window.LiveViz, $ = id => document.getElementById(id), { esc, sp } = U;
+  document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   const params = new URLSearchParams(location.search), data = {}, phases = {}, clocks = {}, links = {};
   let header = null, softwareViewer = 'public';
   const offline = () => !!U.offline?.();

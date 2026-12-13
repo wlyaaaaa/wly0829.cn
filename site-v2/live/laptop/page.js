@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const U = window.LiveUI, $ = id => document.getElementById(id);
+  document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   const page = $('laptop');
   page.querySelector('[data-metric="remote"] dt').style.whiteSpace = 'nowrap';
   let audience = 'public', headline = U.waitWord, readState;
