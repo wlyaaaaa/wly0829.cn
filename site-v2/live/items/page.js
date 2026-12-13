@@ -370,6 +370,7 @@
     'items/closed': [groupRead('closed', 4, '退出记录')], reports: [groupRead('reports', 3, '待答汇报')],
   };
   function showRead(r, s) {
+    if (r === readers.home[0] && s.offline && savedCounts(openRows)) return r.done();
     if (!s.meta.publicationRevoked && s.phase === 'none' && readGap(s.meta) !== U.againWord) r.done(false);
     else r.set(s);
   }
@@ -719,6 +720,10 @@
     details(ul); renderSelection();
   }
   let openRows = null, openReading = null, readOpen;
+  function savedCounts(page) {
+    return page?.kind === 'public' && page.meta.source === 'fallback' && page.items && !page.meta.withdrawn &&
+      !page.meta.publicationRevoked && Object.keys(KIND).some(key => Number.isFinite(page.counts?.[key]));
+  }
   function showOpenMore() {
     const picked = $('kind-pick').value;
     openMore.hidden = openRows?.cursor == null || !collections.get('do')?.partial || $('state-pick').value === 'closed' || !!picked && !Object.hasOwn(KIND, picked);
@@ -732,7 +737,12 @@
     function draw(firstOpen) {
       const s = states.get('home'), meta = s?.meta;
       const hasHeader = s?.viewer?.kind === openRows.kind && s.data?.needs && !s.warming;
-      if (openRows.items || hasHeader || openRows.meta.withdrawn) U.anchor(() => {
+      if (openRows.items || hasHeader || openRows.meta.withdrawn || openRows.meta.publicationRevoked || openRows.meta.source === 'fallback') U.anchor(() => {
+        if (!hasHeader && !savedCounts(openRows) && (openRows.meta.source === 'fallback' || openRows.meta.withdrawn)) {
+          missingHome(readGap(openRows.meta), openRows.meta);
+          if (s && !s.data) showRead(readers.home[0], s);
+          return;
+        }
         render(hasHeader ? s.data : { needs: {} }, {
           ...(hasHeader ? meta : openRows.meta), now: hasHeader ? s.now : openRows.at, firstOpen, headerMissing: !hasHeader,
         });
@@ -836,7 +846,7 @@
     } });
   }
   const missingHome = (text, meta = {}) => {
-    const currentViewer = (meta.publicationRevoked && openRows?.items && openRows.meta.viewer) || meta.viewer;
+    const currentViewer = ((meta.publicationRevoked || savedCounts(openRows)) && openRows?.items && openRows.meta.viewer) || meta.viewer;
     viewer = currentViewer?.kind || viewer;
     const header = states.get('home');
     if (header?.meta.publicationRevoked) bar?.set({ ...header, viewer: currentViewer || header.viewer });
@@ -865,7 +875,8 @@
     at = meta.now || meta.at;
     const needs = d.needs; if (d.q === 'warming' || needs?.q === 'warming') { missingHome(U.waitWord, meta); return; } if (!needs) { missingHome(readGap(meta), meta); return; }
     const page = openRows?.kind === viewer || openRows?.meta.publicationRevoked ? openRows : null;
-    const embedded = !page?.items && Object.hasOwn(needs, 'items');
+    const withdrawn = page?.meta.withdrawn || page?.meta.publicationRevoked;
+    const embedded = !withdrawn && !page?.items && Object.hasOwn(needs, 'items');
     const rows = embedded ? needs.items : page?.items;
     // 刷新仍读到旧清单时，按同一份成功回执接回刚移走的那条。
     let restored = false;
@@ -881,10 +892,13 @@
     openTrend = needs.open_trend7; renderSide();
     pendingItems = new Set((rows || []).map(it => it.id)); if (reportsData) renderReports(reportsData);
     if (!project && meta.viewer?.kind === 'owner' && rows && !partial) U.pruneReceipts(rows);
-    let counts = needs.counts;
+    const fromList = meta.headerMissing && savedCounts(page);
+    const showSummary = !meta.headerMissing || fromList;
+    if (fromList) { readers.home[0].done(); L.tone($('hero'), 'off'); }
+    let counts = withdrawn ? null : needs.counts;
     if (page?.items) {
       counts = page.counts;
-      if (!counts) {
+      if (!counts && page.meta.source !== 'fallback') {
         counts = Object.fromEntries(Object.keys(KIND).map(key => {
           const count = rows.filter(it => it.kind === key).length;
           return [key, partial && !count ? null : count];
@@ -894,11 +908,11 @@
     }
     const moved = movedCounts(rows);
     if (counts && Object.values(moved).some(Boolean)) counts = { ...counts, ...Object.fromEntries(Object.keys(KIND).filter(key => Number.isFinite(counts[key])).map(key => [key, Math.max(0, counts[key] + moved[key])])) };
-    const lower = key =>counts?.q === 'partial' && (!Array.isArray(counts.partial) || counts.partial.includes(key));
+    const lower = key => counts?.q === 'partial' ? !Array.isArray(counts.partial) || counts.partial.includes(key) : fromList && page.incomplete;
     const waiting = (counts?.choose ?? 0) + (counts?.do ?? 0), waitingLower = ['choose', 'do'].some(lower);
     const total = waitingLower ? waiting || null : counts?.choose != null && counts?.do != null ? waiting : null;
     const head = addressed('等你', viewer) + (total == null ? '' : ` ${waitingLower ? '至少 ' : ''}${total} 件`);
-    if (!meta.headerMissing) U.html($('head'), U.status({ ...needs, level: needs.header_level ?? needs.level }).lamp + U.head(head?.replace(/(等你|等本人)\s*·\s*(\d+\s*件)/, '$1 $2'), { lamp: false }));
+    if (showSummary) U.html($('head'), U.status({ ...needs, level: needs.header_level ?? needs.level }).lamp + U.head(head?.replace(/(等你|等本人)\s*·\s*(\d+\s*件)/, '$1 $2'), { lamp: false }));
     const waits = (rows || []).filter(it => ['choose', 'do'].includes(it.kind) && !hiddenByWrite(it) && !U.justSaved(it)).map(waitingMs).filter(Number.isFinite);
     const phone = needs.phone;
     const status = U.status({ ...needs, level: needs.header_level ?? needs.level });
@@ -925,11 +939,11 @@
       const extra = sameNote || statedTime === when || statedTime === time ? '' : `（${note}）`;
       notes.push(`${partial ? '已读的事项中，' : '其中 '}${group.length} 件沿用 ${when} 的记录${extra}`);
     }
-    if (!meta.headerMissing) {
+    if (showSummary) {
       if (notes[1]) notes[1] = U.nowrap(notes[1]);
       U.html($('note'), notes.filter(Boolean).join(' · ').replace(/ {2,}/g, ' '));
     }
-    if (!meta.headerMissing) {
+    if (showSummary) {
       const itemStats = Object.entries(KIND).map(([key, label]) => {
         const value = counts?.[key], bounded = lower(key);
         const shown = value == null || bounded && value === 0 ? U.offline?.() ? '—' : U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(counts?.gap, viewer)) : `${bounded ? '至少 ' : ''}${esc(value)}`;
