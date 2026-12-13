@@ -477,6 +477,27 @@
     return chips.filter(c => !data && !week || c.lines.some(l => framePack.series.some(s => s.id === l.id)))
       .map(c => c.key === 'fps' && peak > 0 ? { ...c, ceil: Math.ceil(peak / 20) * 20 } : c);
   }
+  let preparedWeek;
+  function watchWeek() {
+    const current = { pack: hourlyFrames(null), message: U.waitWord, failed: false };
+    current.watch = window.Live.watch('computer/smooth', { range: '7d' }, {
+      data(d) {
+        current.pack = hourlyFrames(d);
+        current.message = d ? current.pack.gap || '这七天没有帧率记录' : U.waitWord;
+        if (week === current) current.refresh();
+      },
+      phase(state) {
+        const failed = state.readFailed || state.phase === 'none';
+        if (!current.pack.series.length) {
+          current.message = state.say || (failed ? U.againWord : state.data ? current.message : U.waitWord);
+          current.nextAt = state.nextAt;
+          if (week === current) U.html(current.note, U.waitText(current.message, { block: true, nextAt: state.nextAt }), false);
+        }
+        else if (failed !== current.failed) { current.failed = failed; if (week === current) current.refresh(); }
+      },
+    });
+    return current;
+  }
   function foregroundChapter(el) {
     el.innerHTML = '<div class="frame-sync"><p class="grp-split__k">前台程序随时间变化</p><div></div></div>';
     const wrap = el.querySelector('.frame-sync'), host = wrap.lastElementChild, card = el.closest('.grp');
@@ -502,25 +523,10 @@
       week = null;
       old?.watch.stop();
       if (button.dataset.range === '7d') {
-        const current = week = { pack: hourlyFrames(null), message: U.waitWord, failed: false };
-        current.watch = window.Live.watch('computer/smooth', { range: '7d' }, {
-          data(d) {
-            if (week !== current) return;
-            current.pack = hourlyFrames(d);
-            current.message = d ? current.pack.gap || '这七天没有帧率记录' : U.waitWord;
-            refreshFrames();
-          },
-          phase(state) {
-            if (week !== current) return;
-            const failed = state.readFailed || state.phase === 'none';
-            if (!current.pack.series.length) {
-              current.message = state.say || (failed ? U.againWord : state.data ? current.message : U.waitWord);
-              current.nextAt = state.nextAt;
-              U.html(note, U.waitText(current.message, { block: true, nextAt: state.nextAt }), false);
-            }
-            else if (failed !== current.failed) { current.failed = failed; refreshFrames(); }
-          },
-        });
+        week = preparedWeek ?? watchWeek();
+        preparedWeek = null;
+        week.refresh = refreshFrames;
+        week.note = note;
       }
       refreshFrames();
     });
@@ -1027,7 +1033,7 @@
       renderHero();
       board.set(groups());
       if (d && carry) {
-        const seven = carry.week;
+        const seven = carry.week === true;
         carry = null;
         window.history.replaceState({ ...window.history.state, smoothChoice: null }, '');
         if (seven) host.querySelector('[data-range="7d"]').click();
@@ -1039,6 +1045,8 @@
         (finite(linkedAt) ? host.querySelector('[data-key="fps"]') : host)?.scrollIntoView({ block: 'start', behavior: 'instant' });
       });
     } });
+  // 切版时先让主读口登记。七天可以先到，等新名单恢复选择时才把同一个订阅接到图上。
+  if (carry?.week === true) preparedWeek = watchWeek();
   window.Live.watch('computer/hardware', null, { data(d, meta) {
     hardwareRead = meta;
     hardwareStatus = d?.game_status || null;
