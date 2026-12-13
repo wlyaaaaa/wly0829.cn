@@ -36,7 +36,11 @@
   }
   const put = (el, html) => U.html(el, publicHtml(html, viewer));
   const timed = R.timed, ms = x => Date.parse(x);
-  const when = x => R.when(x, at || new Date().toISOString(), { relative: true });
+  const year = x => new Date(ms(x) + 8 * 3600000).getUTCFullYear();
+  const when = x => {
+    const ref = at || new Date().toISOString(), text = R.when(x, ref, { relative: true });
+    return /^\d\d-/.test(text) && year(x) !== year(ref) ? `${year(x)}-${text}` : text;
+  };
   const cardStamp = x => `${U.date(x)} ${U.time(x)}`;
   const closeReason = kind => ({ done: `${you()}办完了`, declined: `${you()}点了“不办了”`,
     acknowledged: `${you()}点了“我知道了”`, ai_closed: 'AI 关的', merged: '并进了另一张卡' })[kind];
