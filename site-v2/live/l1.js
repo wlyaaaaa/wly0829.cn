@@ -1268,7 +1268,10 @@
     const boardReply = done && doneAt ? `截至 ${doneAt} 的${done}` : done;
     const boardCount = key => {
       const n = colTotal(key);
-      if (n == null) return U.collectionText('', board.columns[key]);
+      if (n == null) {
+        const col = board.columns[key], text = U.collectionText('', col);
+        return key !== 'stopped' && text === U.waitWord && col?.q !== 'warming' ? '场数还没确认' : text;
+      }
       return key === 'working' && partialWork ? confirmed(n) : n;
     };
     const stoppedLabel = board && `停下没归档 ${boardCount('stopped')}`;
@@ -1930,9 +1933,18 @@
     const { counts, observed } = chatSnapshot(d);
     const history = [counts, d.last_counts].find(row => row?.done72 != null && timed(row.window?.to));
     const sampleAt = d.board?.as_of ?? d.running_sample?.source_at ?? d.running_sample?.at ?? observed;
-    const roster = U.chatFields.hasChatList(d.board) && !['working', 'waiting'].some(key => d.board.columns[key].q === 'partial');
+    // 已列出这轮确认的对话，不等于整栏都核完。空场数也不能按已确认的 0 算。
+    const { working, waiting } = d.board?.columns || {};
+    const hasKnownRows = col => {
+      const total = U.chatFields.totalOf(col);
+      return total === 0 ? col.q !== 'partial' : total > 0 && U.chatFields.listedOf(col) >= total;
+    };
+    const work = hasKnownRows(working), wait = hasKnownRows(waiting);
+    const missingList = !work && !wait ? '对话名单' : !work ? '在干名单' : !wait ? addressed('等你回答的名单') : '';
+    const unconfirmed = [work && working.q === 'partial' && '在干', wait && waiting.q === 'partial' && addressed('等你回答的')].filter(Boolean);
+    if (unconfirmed.length) partial.push(unconfirmed.join('和') + '场数还没核全');
     const stats = '近 72 小时统计', blockFailed = d.read_error || d.refresh_error;
-    const labels = { 对话采集: !roster ? '对话名单' : history ? stats : '对话采集', 对话详情: '对话正文', 帮手: '帮手名单' };
+    const labels = { 对话采集: missingList || (history ? stats : '对话采集'), 对话详情: '对话正文', 帮手: '帮手名单' };
     if (d.lamp_state === 'refreshing' && history) (blockFailed ? failed : updating).set(stats, history.window.to);
     for (const [source, { reasons, at, listed }] of sources) {
       const name = labels[source] ?? source;
