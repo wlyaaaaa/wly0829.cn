@@ -1915,15 +1915,30 @@
 
   function renderHero(d) {
     U.html(part('head'), U.status(d).lamp + U.head(headText(d), { lamp: false }));
-    const it = d.interrupt, old = offline();
-    const said = !it ? '' : it.text ? old && typeof it.text === 'string' ? it.text.replace(/^现在/, '').replace('正在进行的工作', '当时在进行的工作') : it.text : it.q === 'ok' && !it.chats && !it.tasks ? '现在重启不打断什么' : '';
+    const it = d.interrupt, old = offline() || !!savedComputerAt;
+    const summary = it?.text || (it?.q === 'ok' && !it.chats && !it.tasks ? '现在重启不打断什么' : '');
+    const said = old && typeof summary === 'string' ? summary
+      .replace(/^现在重启不打断(?:正在做的工作|正在进行的工作|什么)$/, '当时重启不会打断工作')
+      .replace(/^暂时不能确认重启/, '当时没能确认重启').replace(/^现在重启可能打断正在进行的工作$/, '当时重启可能会打断工作')
+      .replace(/^现在重启/, '当时若重启').replace('正在进行的工作', '当时在进行的工作') : summary;
     const jobs = it?.items || [];
     const hasChats = jobs.some(x => x.open?.conversation || x.live === true);
     const chatLink = hasChats ? `<a class="hero__item" href="${esc(route('/live/chats/'))}">${old ? '看 AI 对话' : '看正在进行的 AI 对话'} <span class="more__chev">›</span></a>` : '';
     const taskLinks = jobs.filter(x => !x.open?.conversation && x.live !== true).map(interruptItem).join('');
     const links = chatLink + taskLinks;
-    const gapText = old && typeof it?.gap === 'string'
-      ? it.gap.replace(/[，,]\s*实况会自动重读[。.]?\s*$/, '。').replace('正在运行的工作', '当时在运行的工作') : it?.gap;
+    let gapText = it?.gap;
+    if (typeof gapText === 'string') {
+      // 同一来源的两种状态说明只说一次，保留不同来源各自的缺口。
+      gapText = gapText.replace(/（([^（）]*部分对话[^（）]*)）/g, (_, reasons) => {
+        const list = reasons.replace(/部分对话(?:没有可确认的本轮状态|当前状态未确认)/g, old ? '部分对话当时的状态未确认' : '部分对话当前状态未确认');
+        return '（' + [...new Set(list.split('，'))].join('，') + '）';
+      });
+      gapText = gapText.replace('运行名单最新一次运行读数停在', '运行名单只读到');
+      if (old) gapText = gapText.replace(/[，,]\s*实况会自动重读[。.]?\s*$/, '。')
+        .replace('对话采集 本轮还在读取', '保存时还没读完对话记录').replaceAll('部分记录暂时读不到', '部分记录当时读不到')
+        .replace('任务清单本次读取超时', '当时读取任务清单超时').replace('部分常驻程序的最新运行状态未确认', '部分常驻程序当时的运行状态未确认')
+        .replace('这次可能少列', '这份记录可能少列了').replace('正在运行的工作', '当时在运行的工作');
+    }
     const gap = gapText ? `<small class="row__sub">${U.fieldHtml(gapText, { name: '重启前可参考的信息' })}</small>` : '';
     const why = typeof d.why === 'string' && (d.missing_readings?.length || d.attention_summary?.unread?.length)
       ? d.why.replace(/^判断状态的读数不完整[，,。]?/, '') : d.why;
