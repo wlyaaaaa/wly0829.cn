@@ -192,13 +192,17 @@
     }
     draw();
     const b = graphBlock('mat-where', '去实况里看');
+    const skillHref = d.skills_href?.trim();
     const links = [
       ['disk', '备份', '原件所在几类资料的副本', BACKUPS],
       ['calendar', '计划任务', '<span>每日备份 17:10</span> <span>顺带刷新名字清单</span>', TASK],
-      ['bolt', '名下技能', '怎么让 AI 找原件', d.skills_href || '/skills/'],
+      ['bolt', '名下技能', skillHref ? '怎么让 AI 找原件' : '这次没拿到对应的技能链接', skillHref],
     ];
     U.html(b.head, `${icon('grid')}<b>去实况里看</b>`, false);
-    U.html(b.viz, `<ul class="mat-links">${links.map(([kind, title, text, href]) => `<li><a href="${esc(href)}">${icon(kind)}<b>${title}</b><span class="mat-link-note">${text}</span>${arrow}</a></li>`).join('')}</ul>`, false);
+    U.html(b.viz, `<ul class="mat-links">${links.map(([kind, title, text, href]) => {
+      const label = `${icon(kind)}<b>${title}</b><span class="mat-link-note">${text}</span>`;
+      return href ? `<li><a href="${esc(href)}">${label}${arrow}</a></li>` : `<li><div>${label}</div></li>`;
+    }).join('')}</ul>`, false);
     b.explain.hidden = false;
     U.html(b.explain, cadence, false);
     return [b];

@@ -1469,9 +1469,17 @@
     return { info: { programs: Number.isInteger(src.programs) ? src.programs : null, strong, at: src.at },
       review: flagged ? all : all.filter(x => !isScreening(x)), row: flagged ? row : null };
   }
+  function previousMcp(x) {
+    if (x.id !== 'secondary-mcp' || !['online', 'offline'].includes(x.state)) return '';
+    if (!savedComputerAt && !stale(x) && !expired(x, computerVisitorAt ?? window.Live.clock?.())) return '';
+    return `上次${x.state === 'offline' ? '不通' : x.authenticated_at ? '通' : '入口通'}，现在未确认`;
+  }
   function renderCount(c) {
     const extra = ['yellow', 'red'].includes(computer?.stability?.level) ? [{ key: 'stability', name: '台式机稳定性', level: computer.stability.level, reason: computer.stability.text }] : [];
-    const remote = (computer?.remote || []).filter(x => x.state === 'offline' || ['yellow', 'red', 'blue'].includes(x.level)).map(x => ({ ...x, key: 'remote-' + x.id, reason: x.why || x.text || '连不上' }));
+    const remote = (computer?.remote || []).filter(x => x.state === 'offline' || ['yellow', 'red', 'blue'].includes(x.level)).map(x => {
+      const previous = previousMcp(x);
+      return { ...x, key: 'remote-' + x.id, level: previous ? 'gray' : x.level, reason: previous || x.why || x.text || '连不上' };
+    });
     const update = updateWarning(), warnings = [...c.warn, ...extra, ...(update ? [update] : []), ...remote];
     const names = { cpu: 'CPU 温度', stutter: '卡顿', disk: '磁盘余量', network: '网络丢包',
       protection: '防护状态', 'audits.impersonation': '程序身份筛查' };
@@ -1845,10 +1853,11 @@
       // 探过但没探出结果（超时、网络错）时 at 是那次探测的时间：写“这次没探出通不通”，时间写“探测”，不写“没有记录”配“实测”。
       const probed = x.state === 'unknown' && !!readingStamp(x.at);
       const state = x.state && typeof x.state === 'object' ? x.state : probed ? '这次没探出通不通' : ({ online: isMcp && !x.authenticated_at ? '入口通' : '通', offline: '不通' })[x.state] || missing(x, 'state');
-      const reading = savedComputerAt && x.state === 'online' ? `上次${state}` : state;
+      const previous = previousMcp(x);
+      const reading = previous || (savedComputerAt && x.state === 'online' ? `上次${state}` : state);
       // 还在等连接状态时，入口名后面只放一条细条，下面不再另写一遍（QA 2026-12-05）。
       const waiting = U.isWait(reading);
-      const inner = `${U.status(x, { small: true }).lamp}${U.fieldHtml(x.name || '远程入口', { name: '远程入口', place: 'label' })}${waiting ? ' ' + U.waitCell(reading, '连接状态') : ` · ${U.fieldHtml(reading, { name: '连接状态', place: 'label' })}`}`;
+      const inner = `${U.status(previous ? { level: 'gray' } : x, { small: true }).lamp}${U.fieldHtml(x.name || '远程入口', { name: '远程入口', place: 'label' })}${waiting ? ' ' + U.waitCell(reading, '连接状态') : ` · ${U.fieldHtml(reading, { name: '连接状态', place: 'label' })}`}`;
       const note = U.fieldHtml({ value: '', visibility: x.visibility }, { name: '连接地址', kind: netViewer });
       const href = typeof x.href === 'string' ? x.href : '', localLink = href.startsWith('/mcp/');
       const nameNote = [x.name, x.state].map(value => U.fieldHtml(value, { name: '远程入口' })).filter(html => html.includes('live-mark')).join(' · ');

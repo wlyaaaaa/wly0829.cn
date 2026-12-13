@@ -587,7 +587,7 @@
       <div><dt>卡顿怎么量</dt><dd><ul><li data-method="game"></li><li data-method="hang"></li><li>平时（不在游戏里）很短的顿一下记不到，现在没有能直接拿来数的读数。</li><li>次数要整段每一格都真的查过、写进了记录，才报确切的数（包括 0）；有几格没查到，只报已经看到的“至少几次”或写没数据，并说原因。电脑忙、晚查了的，按实际查的时刻记，跳过的那几格不补。</li></ul></dd></div>
       <div><dt>怎么算“在打游戏”</dt><dd data-method="playing"></dd></div>
       <div><dt>多久更新</dt><dd data-method="period"></dd></div>
-      <div><dt>什么时候不记</dt><dd><ul><li>关机、睡眠时不记；时间轴上关机那段写“关机”，要有成对的关机和开机、睡眠和唤醒记录才这样补；蓝屏要有同一次的故障和重启记录，才把故障到重启那段算关机；只有一个重启点、前面那段空白仍写没记录。<span data-method="sleep">睡眠那段写“没记录”</span>。</li><li>锁屏、关屏、睡眠，或游戏切到后台的时段不算卡顿；认定是游戏的窗口在前台时，键鼠和手柄暂时没动也照算。</li></ul></dd></div></dl>`);
+      <div><dt>什么时候不记</dt><dd><ul><li>关机和睡眠时都不记。关机和开机记录能配成一对，时间轴上这段就写“关机”。蓝屏时，要有同一次的故障和重启记录，才把故障到重启这段算作关机。只有重启时刻，前面的空白仍写“没记录”。<span data-method="sleep">睡眠时段没读到，空白处写“没记录”</span>。</li><li>锁屏、关屏、睡眠，或游戏切到后台的时段不算卡顿；认定是游戏的窗口在前台时，键鼠和手柄暂时没动也照算。</li></ul></dd></div></dl>`);
     return { set() {
       const { game_min_ms: micro, severe_min_ms: severe, hang_threshold_seconds: hang,
         game_window_seconds: gameSample, hang_sample_seconds: hangSample, hardware_sample_seconds: hardwareSample } = method();
@@ -600,7 +600,7 @@
       change('playing', `认定是游戏的窗口在前台，才算在玩；键鼠和手柄暂时没动也照算，锁屏、关屏、睡眠或切到后台就不算。动态壁纸、微信、浏览器不算；Steam 这类启动器本身不算，但认得出由它打开、在同一个文件夹里真正出画面的游戏程序。来回切换窗口时，“在玩”会跟着断断续续，这是正常的。`);
       const sampling = [finite(hardwareSample) && `后台每 ${hardwareSample} 秒记一次硬件读数`,
         finite(hangSample) && `约每 ${hangSample} 秒看一次有没有程序卡住`].filter(Boolean).join('，');
-      if (Array.isArray(data?.sleep_spans)) change('sleep', '睡眠那段写“睡眠”');
+      change('sleep', Array.isArray(data?.sleep_spans) ? '睡眠和唤醒记录能配成一对，这段就写“睡眠”' : '睡眠时段没读到，空白处写“没记录”');
       const since = lowFpsSince();
       if (since !== undefined) change('low-since', since
         ? `每局的最低 1% 从 ${since} 起算，之前的局没有这一项。`
