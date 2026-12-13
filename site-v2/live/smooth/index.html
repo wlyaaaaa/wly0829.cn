@@ -167,11 +167,9 @@
 .session-filter label:first-child { width: 24%; min-width: 0; }
 .session-filter label + label::before, .session-filter button::before { content: ""; position: absolute; left: clamp(-22px,-1.4vw,-8px); top: 50%; translate: 0 -50%; height: 22px; border-left: 1px solid #13312130; }
 .session-filter svg { position: absolute; left: 13px; width: 21px; stroke: #00A650; fill: none; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
-.session-filter :is(input,select,button) { font: inherit; color: inherit; }
-.session-filter :where([type="search"],select) { padding: 6px 10px 6px 44px; height: 40px; border: 1px solid #2c603623; border-radius: 10px; background: #ffffffb5; }
+.session-filter :is(input,button) { font: inherit; color: inherit; }
+.session-filter :where([type="search"]) { padding: 6px 10px 6px 44px; height: 40px; border: 1px solid #2c603623; border-radius: 10px; background: #ffffffb5; }
 .session-filter [type="search"] { width: 100%; min-width: 0; border-color: #00a65063; }
-.session-filter select { appearance: none; padding-right: 34px; cursor: pointer; box-shadow: 0 2px 7px #183b2210; }
-.session-filter label:has(select)::after { content: ""; position: absolute; right: 15px; top: 14px; width: 8px; height: 8px; border: solid #008441; border-width: 0 2px 2px 0; rotate: 45deg; pointer-events: none; }
 .session-filter [type="checkbox"] { width: 20px; height: 20px; margin: 0 10px 0 0; accent-color: #00A650; cursor: pointer; }
 .session-filter button { position: relative; cursor: pointer; background: none; border: 0; padding: 6px 0; white-space: nowrap; }
 .session-filter button:hover { text-decoration: underline; }
