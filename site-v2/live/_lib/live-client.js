@@ -1874,7 +1874,14 @@
         const screenSource = screenGroup && e.path === 'screen' && !e.token && (visitor || e.visitorAt);
         // 副屏换读口时由页面按各格的原采样时刻换数。
         const switched = instance && instance !== e.instance || screenSource && visitor !== Boolean(e.visitorAt);
-        const older = pairOlder || e.data !== null && ((!switched && body?.seq < e.seq) ||
+        // 游戏历史、卡顿统计和功耗各有采时。外层没倒退也要按各自的时刻比，整份换，不拆开拼。
+        const smoothOlder = smoothKey && e.path === smoothKey && sameViewer && viewer.kind === 'public' && !e.token &&
+          visitorHost && fixture === null && e.data && body?.data && (
+            Date.parse(body.data.game_status?.history?.at) < Date.parse(e.data.game_status?.history?.at) ||
+            Date.parse(body.data.stutters?.classified_window?.to) < Date.parse(e.data.stutters?.classified_window?.to) ||
+            Date.parse(body.data.cpu_power_gap?.at) < Date.parse(e.data.cpu_power_gap?.at) ||
+            Object.entries(e.data.blocks || {}).some(([key, block]) => Date.parse(body.data.blocks?.[key]?.at) < Date.parse(block?.at)));
+        const older = pairOlder || smoothOlder || e.data !== null && ((!switched && body?.seq < e.seq) ||
           !screenSource && Date.parse(body?.at) < Date.parse(e.at));
         const reportedLink = visitor ? null : body?.link;
         const link = offlinePage && hostOffline(reportedLink) ? { ...reportedLink, reason: 'unreachable' }
