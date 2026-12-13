@@ -49,6 +49,8 @@
 .stutter-layout .vz-tl__row { grid-template-columns: 0 minmax(0, 1fr); gap: 0; }
 .stutter-layout .vz-tl__label, .stutter-layout .vz-legend, .frame-sync .vz-legend { display: none; }
 .stutter-layout .vz-moment__hit { padding-block: 9px; }
+.stutter-layout .vz-moment__t { font-size: 14px; }
+.stutter-layout .vz-moment__text .smooth-moment-frame .live-unit { font: inherit; color: inherit; }
 .stutter-layout .vz-moment__text b { overflow-wrap: anywhere; }
 .stutter-layout .vz-moment__text .smooth-term { color: inherit; font: inherit; letter-spacing: inherit; text-wrap: nowrap; }
 .stutter-layout .vz-moment__text .smooth-moment-frame { display: block; margin-top: 2px; color: var(--ink-soft); font-size: .82em; font-weight: 500; white-space: nowrap; }
@@ -73,6 +75,16 @@
 .page--smooth [data-key="fps"].fps-empty .grp__main { display: none; }
 .page--smooth [data-key="fps"].fps-single { --frame-chart: 100%; }
 .frame-sync { width: var(--frame-chart); }
+.smooth-gap { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; }
+.smooth-gap:not(:hover,:focus) span { display: none; }
+/* 触屏不弹浏览器的悬停提示，点灰块时在图里显示同一份时段说明。 */
+@media (hover: none) {
+  [data-key="fps"] .grp__hero.is-pointing .chart__plot[title]:not([title=""])::after {
+    content: attr(title); position: absolute; bottom: 26px; left: 50%; translate: -50% 0; pointer-events: none;
+    white-space: pre-line; width: max-content; max-width: 96%; padding: 2px 8px; border-radius: 10px;
+    background: rgb(255 255 255 / .92); color: var(--ink-soft); font-size: 12px; line-height: 21px;
+  }
+}
 .frame-sync .vz-tl__row { grid-template-columns: 58px minmax(0,1fr); gap: 0; } /* 与大图左轴一致 */
 .smooth-sync-cursor { position: absolute; inset: 0 auto 0 0; border-left: 1px solid #79756c; pointer-events: none; }
 .frame-sync .vz-tl__label { font-size: 11px; }
