@@ -700,26 +700,61 @@
     return { set: showSession };
   }
   function historyChapter(el) {
-    el.innerHTML = '<div class="session-list"></div><div class="fold"><div><div class="session-list"></div><button type="button" class="more"></button></div></div><button type="button" class="more"></button>';
-    const [first, rest] = el.querySelectorAll('.session-list'), [more, toggle] = el.querySelectorAll('button');
+    el.innerHTML = `<div class="session-filter" role="search" aria-label="筛选游戏时段">
+      <label><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" placeholder="搜游戏名" aria-label="搜游戏名"></label>
+      <label><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4m-8 8 3 3 5-5"/></svg>
+        <select aria-label="游戏日期"></select></label>
+      <label><input type="checkbox"><span></span></label>
+      <button type="button">清除筛选</button></div>
+      <div class="session-list"></div><div class="fold"><div><div class="session-list"></div><button type="button" class="more"></button></div></div><button type="button" class="more"></button>`;
+    const filter = el.firstElementChild, [search, day, fps] = filter.querySelectorAll('input,select');
+    const [first, rest] = el.querySelectorAll('.session-list'), [more, toggle] = el.querySelectorAll('.more');
     const initial = 3, batch = 8, step = 30;
-    let limit = initial + batch;
+    const normalize = name => name.toLowerCase().replace(/\s+/g, '');
+    const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' });
+    let limit = initial + batch, entries = [];
     U.fold(toggle, rest.closest('.fold'), null, true);
-    function row(g, i) {
+    function row({ g, i, hasFps }) {
       const a = seconds(g.start), when = finite(a) ? stamp(a) : '结束于 ' + stamp(seconds(g.end));
       const active = g === selected;
       return `<button type="button" data-session="${i}" aria-pressed="${active}"><span>${when}</span><b>${U.esc(U.sp(g.game_name) || '游戏')}</b>
-        <span>${lengthText(g)}</span><strong>${active ? '正在看' : '看这次 ›'}</strong></button>`;
+        <span>${lengthText(g)}${hasFps ? '<em>有帧率</em>' : ''}</span><strong>${active ? '正在看' : '看这次 ›'}</strong></button>`;
     }
     function paint() {
-      const empty = Array.isArray(data?.game_status?.history?.sessions) ? '没查到可回看的游戏时段' : '这份记录里没有游戏时段明细';
-      U.html(first, sessions.slice(0, initial).map(row).join('') || `<span class="stat-gap">${empty}</span>`, false);
-      U.html(rest, sessions.slice(initial, limit).map((g, i) => row(g, i + initial)).join(''), false);
-      toggle.hidden = sessions.length <= initial;
-      toggle.textContent = toggle.ariaExpanded === 'true' ? '收起' : `展开更早的 ${Math.min(batch, Math.max(0, sessions.length - initial))} 段`;
-      more.hidden = sessions.length <= limit;
-      more.textContent = `再看 ${Math.min(step, Math.max(0, sessions.length - limit))} 段`;
+      const query = normalize(search.value);
+      const matches = entries.filter(e => (!day.value || e.date === day.value) && e.name.includes(query));
+      const measured = matches.filter(e => e.hasFps);
+      filter.querySelector('span').textContent = `只看有帧率的 ${measured.length} 段`;
+      const rows = fps.checked ? measured : matches;
+      const empty = entries.length ? '没有符合筛选条件的游戏时段' :
+        Array.isArray(data?.game_status?.history?.sessions) ? '没查到可回看的游戏时段' : '这份记录里没有游戏时段明细';
+      U.html(first, rows.slice(0, initial).map(row).join('') || `<span class="stat-gap">${empty}</span>`, false);
+      U.html(rest, rows.slice(initial, limit).map(row).join(''), false);
+      toggle.hidden = rows.length <= initial;
+      toggle.textContent = toggle.ariaExpanded === 'true' ? '收起' : `展开更早的 ${Math.min(batch, Math.max(0, rows.length - initial))} 段`;
+      more.hidden = rows.length <= limit;
+      more.textContent = `再看 ${Math.min(step, Math.max(0, rows.length - limit))} 段`;
     }
+    function set() {
+      entries = sessions.map((g, i) => ({
+        g, i, name: normalize(U.sp(g.game_name)),
+        date: calendar.format(1000 * (finite(seconds(g.start)) ? seconds(g.start) : seconds(g.end))),
+        hasFps: finite(g.avg_fps) || measured({ points: g.fps_points }),
+      }));
+      filter.hidden = !entries.length;
+      const chosen = day.value, dates = new Set(entries.map(e => e.date));
+      U.html(day, '<option value="">全部日期</option>' + [...dates].map(d => `<option>${d}</option>`).join(''), false);
+      day.value = dates.has(chosen) ? chosen : '';
+      paint();
+    }
+    function refilter() { limit = initial + batch; paint(); }
+    filter.addEventListener('input', refilter);
+    filter.querySelector('button').addEventListener('click', () => {
+      search.value = day.value = '';
+      fps.checked = false;
+      refilter();
+    });
     toggle.addEventListener('click', () => { limit = initial + batch; paint(); });
     more.addEventListener('click', () => { limit += step; paint(); });
     el.addEventListener('click', event => {
@@ -733,7 +768,7 @@
       paint();
       host.querySelector('[data-key="session"]').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
-    return { set: paint };
+    return { set };
   }
   function fpsContext() {
     const { history: h, frame } = gameStatus();
