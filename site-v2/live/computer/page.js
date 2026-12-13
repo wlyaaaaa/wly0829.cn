@@ -886,6 +886,16 @@
       : `${delta > 0 ? '多了' : '少了'} ${U.gb.scaled(Math.abs(delta))}`;
     return { stage, work: [stage, counts.join('，')].filter(Boolean).join('，'), status: guardResult(action.status), change };
   }
+  // 先于共用的文档点击处理记下原生展开状态，仍由共用入口保存位置与版本标记。
+  let guardBack = performance.getEntriesByType('navigation')[0]?.type === 'back_forward' && window.history.state?.guardBack;
+  window.addEventListener('click', e => {
+    const link = e.target.closest?.('a[href]');
+    if (!link) return;
+    const detail = $('memory-guard-detail');
+    const keep = link.origin === location.origin && /^\/live\/(environment|startup|laptop)\/$/.test(link.pathname) && detail && !detail.hidden;
+    if (!keep && !window.history.state?.guardBack) return;
+    window.history.replaceState({ ...window.history.state, guardBack: keep ? { viewer: netViewer, open: detail.open, records: $('memory-guard-history').open } : null }, '');
+  }, true);
   function memoryGuardDetail(card, details, guard, eventTime) {
     if (!details) {
       details = document.createElement('details');
@@ -893,6 +903,11 @@
       details.className = 'memory-guard-detail';
       details.innerHTML = '<summary class="more">详情</summary><div data-guard-latest></div>' +
         '<details id="memory-guard-history"><summary class="more">查看留存记录</summary><div data-guard-history></div></details>';
+      if (guardBack?.viewer === netViewer) {
+        details.open = guardBack.open;
+        details.querySelector('details').open = guardBack.records;
+      }
+      guardBack = null;
       // 详情里的阅读操作与整张内存卡的展开按钮独立。
       details.addEventListener('click', e => e.stopPropagation());
       card.querySelector('.grp__head').append(details);
