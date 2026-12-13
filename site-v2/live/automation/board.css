@@ -359,6 +359,11 @@ p.au-basis { max-width: none; margin: -6px 0 14px; }
 .au-list { min-height: 280px; }
 /* 停等条：哪几类停着（黄）、几点接上（绿） */
 .au-pause[data-tone="ok"] { background: var(--tp-green-soft); color: var(--tp-green-ink); }
+/* 停等期间本人版常驻的“复制登录命令”：跟在停等短句后，琥珀底上一颗白底小药丸，高度不超过一行字、不折字，放不下整颗换到下一行 */
+.au-pause__copy { margin-left: 10px; padding: 0 12px; border: 1px solid rgb(107 74 0 / .32); border-radius: 999px; background: #fff; font: inherit; font-size: 13px; font-weight: 700; line-height: 20px; color: #6b4a00; white-space: nowrap; vertical-align: top; cursor: pointer; transition: border-color .2s ease, color .2s ease, background .2s ease; }
+.au-pause__copy:hover { border-color: var(--tp-green); color: var(--tp-green-ink); }
+.au-pause__copy:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.au-pause__copy.is-done { border-color: var(--tp-green); background: var(--tp-green); color: #fff; }
 .au-more-btn { display: flex; align-items: baseline; justify-content: center; gap: 8px; width: 100%; margin: 4px 0 0; padding: 12px; border: 1px dashed var(--tp-line); border-radius: var(--tp-r); background: #fff; font: inherit; font-size: 16px; font-weight: 800; color: var(--tp-green-ink); cursor: pointer; transition: border-color .2s ease, background .2s ease; }
 .au-more-btn small { font-size: 13px; font-weight: 500; color: #6c6b64; }
 .au-more-btn:hover { border-color: var(--tp-green); background: var(--tp-green-soft); }

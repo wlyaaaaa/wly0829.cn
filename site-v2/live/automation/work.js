@@ -140,19 +140,22 @@
     return s.mode === 'off' && why ? `<p class="aw-offwhy"><b>现在关着：</b>${esc(why)}</p>` : '';
   };
   // 后台因为登录过期、额度用完把某几类停下来时（provider_pauses），把原因和开始时间贴到这几类上。
-  // 本人这边登录命令只挂在等你的事里，这里链过去；访客只看到原因和时间。
+  // 登录过期链到等你的事那张卡；本人版停等期间旁边常驻“复制登录命令”；访客只看到原因和时间。
   const pauseFor = (data, id) => list(data.provider_pauses).find(p => list(p.categories).includes(id));
   function pauseText(p) {
     // 后台的 text 自己带了“停着：”开头、也写了几点起：调用处已经写了“停着”，开头去掉；text 里有那个钟点就不再补“· 几点起”。没带的照旧
     const text = String(p.text || '').replace(/^停着[：:，,]\s*/, '');
     const why = esc(text || (p.reason === 'login' ? '登录过期' : '额度用完'));
     // 两版同一套（本人禁令 11-24 14:16）：登录过期两版都给去那张卡的链接
-    const item = (p.login_command || p.reason === 'login') && route(p.href);
+    // 额度用完本人版也带登录命令，不能拿有没有命令来判登录过期
+    const item = p.reason === 'login' && route(p.href);
     const clock = instant(p.started_at) && U.time(instant(p.started_at));
     const since = when(p.started_at) && !(!item && text && clock && text.includes(clock)) ? ` · ${when(p.started_at)} 起` : '';
     // 有登录命令才说复制命令；网站登录在卡上打开登录页；访客只看原因和原卡（PCConfig dashboard-api-contract 1021）
-    const how = audience !== 'owner' ? `看等${own()}的事里那张卡` : p.login_command ? `登录命令在等${own()}的事那张卡上` : `登录办法看等${own()}的事那张卡`;
-    return (item ? link(item, `登录过期，${how}`) : why) + since;
+    const how = audience !== 'owner' || p.login_command ? `看等${own()}的事里那张卡` : `登录办法看等${own()}的事那张卡`;
+    // 停等期间本人版常驻“复制登录命令”（跟总览同一个按钮）；命令点时才从读数里取，访客版不画
+    const copy = audience === 'owner' && p.login_command ? ` <button type="button" class="more" data-copy-login="${esc(p.provider)}" data-copy-reason="${esc(p.reason || '')}" data-label="复制登录命令">复制登录命令</button>` : '';
+    return (item ? link(item, `登录过期，${how}`) : why) + since + copy;
   }
   const group = (rows, name) => list(rows).filter(row => row.group === name);
   const rowTitle = (row, name = '这件活') => field(row.title, name);
@@ -597,6 +600,14 @@
   root.addEventListener('click', async event => {
     const button = event.target.closest('button');
     if (button?.dataset.setting) { await applySetting(button); return; }
+    if (button?.dataset.copyLogin) {
+      if (U.guard(event)) return;
+      const p = list(state?.data?.provider_pauses).find(x => x.provider === button.dataset.copyLogin && (x.reason || '') === button.dataset.copyReason);
+      const ok = audience === 'owner' && !!p?.login_command && await U.copy(p.login_command);
+      if (ok) U.flash(button, '已复制');
+      window.SiteNotice?.(ok ? '已复制登录命令' : '没复制成')?.set(ok ? 'ok' : 'fail', ok ? '已复制登录命令，粘到电脑终端回车' : '没复制成，请再点一次');
+      return;
+    }
     if (!button?.dataset.copyIntent || U.guard(event)) return;
     const id = button.closest('[data-owner-id]').dataset.ownerId;
     const item = group(state?.data?.works, 'owner').find(row => (row.owner_id || row.id) === id);
