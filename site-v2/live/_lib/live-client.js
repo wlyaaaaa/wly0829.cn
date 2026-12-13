@@ -1577,8 +1577,8 @@
     : liveRoute === '/live/agents' && e.path === 'agents';
   function read(e, isInitial = false, card, replace = false) {
     const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
-    const firstBody = () => livePage && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
-      (isMain(e) || liveRoute === '/live/computer' && e.resource === 'computer/charts' && !paged(e)) &&
+    const firstBody = (includeList = false) => livePage && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
+      (includeList || isMain(e) || liveRoute === '/live/computer' && e.resource === 'computer/charts' && !paged(e)) &&
       e.data === null && !e.freshAt && !e.withdrawn && !e.publicationRevoked && !publicPaused && !backupAllowed();
     if (replace === 'online') {
       // 联网时接手原定补读。藏页期间过了两分钟，先让原轮退出，再由这次联网重开一轮。
@@ -1623,9 +1623,9 @@
       let response, body, detailRules, pairOlder, directLan = false, retriedGeneration = false, receivedReadingAt = null;
       const retryDone = state => retriedGeneration && (state.data == null || state.meta.status < 200 || state.meta.status >= 400)
         ? { ...state, data: null, meta: { ...state.meta, generationRetryFailed: true } } : state;
-      let transportAt;
+      let transportAt, openingList = false;
       const longFailure = error => transportAt != null && Date.now() - transportAt >= FRESH_WAIT_MS &&
-        ['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name) && isMain(e) && firstBody();
+        ['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name) && (isMain(e) || openingList) && firstBody(openingList);
       if (demoSlow) await new Promise(resolve => later(resolve, demoSlow));
       try {
         const target = fixture === null ? readRequest(e.variantBase || e.path, e.token) : {
@@ -1637,8 +1637,8 @@
         const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
         let doubled = false;
         const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag, onHeaders) => {
-          if (!doubled) transportAt = firstBody() ? Date.now() : null;
-          const idle = !bounded && transportAt != null && !e.restartedBody && typeof TransformStream === 'function' && new AbortController();
+          if (!doubled) transportAt = firstBody(openingList) ? Date.now() : null;
+          const idle = !bounded && !openingList && transportAt != null && !e.restartedBody && typeof TransformStream === 'function' && new AbortController();
           const response = await fetch(requestUrl, { cache: 'no-store', credentials: target.credentials,
             headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}),
               ...(etag ? { 'If-None-Match': etag } : {}) }, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
@@ -1668,6 +1668,8 @@
         };
         // 首次只读等不到头时补一笔，仍共用原截止时间。先收到有效正文就收手，撤回或身份失效立即照常处理。
         const openingPacket = signal => new Promise((resolve, reject) => {
+          // 等你的事先订阅页眉。清单只在首轮慢失败时也按主正文重读，不改变断连和半途停传的判断。
+          openingList = liveRoute === '/live/items' && !isMain(e);
           const cancel = new AbortController(), either = AbortSignal.any([signal, cancel.signal]);
           let pending = 0;
           const readOne = async address => {
