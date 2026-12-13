@@ -337,7 +337,9 @@
   }
   function readNotice(d, coverage, runs, covered, kind) {
     const from = time(coverage?.from), to = time(coverage?.to);
-    const range = valid(from) && valid(to) && from <= to && to <= now ? `记录覆盖 ${stamp(from)} 至 ${stamp(to)}` : '';
+    const previous = kind === 'plan' && coverage?.reliable === false && coverage.gap_reason === 'history_read_failed';
+    const range = valid(from) && valid(to) && from <= to && to <= now
+      ? `${previous ? '上次读到的时段' : '记录覆盖'} ${stamp(from)} 至 ${stamp(to)}` : '';
     if (kind === 'schedule') {
       const history = d.schedule_readings?.history;
       const prefix = runs.length ? history?.state === 'partial' ? '近 7 天其余的运行查不全' : '其余运行记录' : '运行记录';
@@ -346,7 +348,7 @@
     }
     const gap = covered ? '' : miss(runs.length ? '其余运行记录' : '运行记录');
     const freshHistory = valid(to) && time(d.runs_at) === to && coverage.reliable !== false && !coverage.gap_reason;
-    const reason = range && (text(d.gap).startsWith('最近一次记录于') || freshHistory && U.isReadingCutoff(text(d.gap))) ? '' : field(d.gap, '缺数原因');
+    const reason = range && !previous && (text(d.gap).startsWith('最近一次记录于') || freshHistory && U.isReadingCutoff(text(d.gap))) ? '' : field(d.gap, '缺数原因');
     return [...new Set([esc(range), reason, esc(gap)].filter(Boolean))].join(' · ');
   }
   function disabledStatus(d) {
