@@ -106,7 +106,7 @@
     const exact = summary?.game_complete === true && summary?.hang_complete === true && Object.values(counts).every(finite);
     const playing = fg?.classification === 'game' && fg.active === true;
     const unknown = fg?.classification === 'unknown', name = U.sp(playedTitle(fg) || program(fg?.process_name));
-    const stopped = finite(counts.hang) ? `程序卡住 ${counts.hang} 次` : '';
+    const stopped = finite(counts.hang) ? `程序无响应 ${counts.hang} 次` : '';
     const played = gameHistory(h), noGame = h?.played === false;
     const game = finite(counts.game) && (counts.game > 0 || summary?.game_complete === true && !noGame && !unknown) ?
       `游戏画面卡 ${counts.game} 次` : '';
@@ -116,7 +116,7 @@
       : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : '';
     const counted = exact || observed > 0;
     // 标题已写总次数：只有一种卡时写“都是…”，两种都有才分开写次数。
-    const only = counted && !(game && stopped) && (stopped && counts.hang === observed ? '程序卡住'
+    const only = counted && !(game && stopped) && (stopped && counts.hang === observed ? '程序无响应'
       : game && counts.game === observed ? '游戏画面卡' : '');
     const breakdown = only ? `记到的都是${only}` : [game, stopped].filter(Boolean).join('，');
     // 标题后半句已说“认不出是不是游戏”“近 24 小时没打游戏”的，这里不再说一遍。
@@ -124,7 +124,7 @@
     const notMeasured = !playing && unknown ? (unknownSaid ? '这会儿不量游戏画面卡' : '认不出是游戏的程序，不量游戏画面卡')
       : !playing && noGame ? (noGameSaid ? '不量游戏画面卡' : `${fg ? '没打游戏' : '近 24 小时没打游戏'}，不量游戏画面卡`) : '';
     const frameWarn = playing && !currentFPS;
-    const short = [!frameWarn && summary?.game_complete === false && '游戏画面卡', summary?.hang_complete === false && '程序卡住'].filter(Boolean);
+    const short = [!frameWarn && summary?.game_complete === false && '游戏画面卡', summary?.hang_complete === false && '程序无响应'].filter(Boolean);
     // 两种都可能少算时，标题的“至少”已经说了；只有一种时才点名是哪一种。
     const undercount = short.length === 1 ? `${short[0]}可能少算` : '';
     const detail = [played, breakdown, notMeasured, undercount].filter(Boolean).join('，');
@@ -135,7 +135,7 @@
     if (frameWarn) warnings.push('没读到帧率的这段时间量不了游戏画面卡，卡了几次可能少算');
     const end = cutoff(classifiedWindow()?.to);
     const footer = join(end && `数据截至 ${end}`, `每 ${PAGE_REFRESH_MINUTES} 分钟自动更新`);
-    const head = exact || observed > 0 ? `近 24 小时${exact ? '' : '至少'}卡了 ${observed} 次` : '卡顿和游戏帧率';
+    const head = exact || observed > 0 ? `近 24 小时${exact ? '' : '至少'}记到 ${observed} 次卡顿` : '卡顿和游戏帧率';
     const lamp = part('head').querySelector('.lamp')?.outerHTML || '';
     const historyGap = !U.offline?.() && gameHistoryGap(h);
     const heading = keepTerms(U.head(join(head, scope, historyGap), { lamp: false }));
@@ -157,22 +157,21 @@
   }
   const eventKinds = [
     { id: 'game', label: '游戏画面卡', hue: 'pink', color: '#e2639f' },
-    { id: 'hang', label: '程序卡住', hue: '#f49839', color: '#f49839' },
+    { id: 'hang', label: '程序无响应', hue: '#f49839', color: '#f49839' },
   ];
   function eventTitle(e) {
     if (e.kind === 'hang') {
-      const duration = seconds(e.last_observed) - e.start;
-      const threshold = method().hang_threshold_seconds;
-      const length = finite(duration) && duration > 0 ? ` ${+duration.toFixed(1)} 秒` :
-        duration === 0 && finite(threshold) ? `，至少 ${threshold} 秒` : '';
-      return `${program(e.process_name) || '程序'} 卡住${length}`;
+      const count = Number.isInteger(e.samples) && e.samples > 1 ? e.samples : null;
+      const seen = count ? `${count} 次检测均无响应` :
+        seconds(e.last_observed) > e.start ? '首末两次均无响应' : '检测到无响应';
+      return join(program(e.process_name) || '程序', seen);
     }
     const severe = method().severe_min_ms;
     const grade = finite(severe) && e.max_frame_ms >= severe ? '画面严重卡' : '画面卡';
     return join(grade, finite(e.max_frame_ms) && `最慢一帧 ${Math.round(e.max_frame_ms)} 毫秒`);
   }
   function stutterChapter(el) {
-    el.innerHTML = keepTerms('<div class="stutter-layout"><div data-x="moments"></div><div data-x="graphs"><div data-x="band"><p class="grp-split__k">卡顿发生在哪一段</p><div data-x="timeline"></div><ul class="smooth-legend"></ul></div><div data-x="daily"></div></div><footer class="stat-gap">接着的几次卡算一次 · 没打游戏时不量画面卡</footer></div>');
+    el.innerHTML = keepTerms('<div class="stutter-layout"><div data-x="moments"></div><div data-x="graphs"><div data-x="band"><p class="grp-split__k">卡顿发生在哪一段</p><div data-x="timeline"></div><ul class="smooth-legend"></ul></div><div data-x="daily"></div></div><footer class="stat-gap">同一进程连续无响应算一次 · 没打游戏时不量画面卡</footer></div>');
     const host = which => el.querySelector(`[data-x="${which}"]`);
     const listHost = host('moments'), timelineHost = host('timeline'), dailyHost = host('daily'), legends = el.querySelector('.smooth-legend');
     const tl = V.timeline(timelineHost, { rows: [{ key: 'day', label: '卡顿' }], interactiveObservedOnly: true, actualEnd: true });
@@ -192,14 +191,26 @@
     more.className = 'more smooth-more-moments'; more.type = 'button';
     listHost.querySelector('.fold > div').append(more);
     function paintMoments() {
-      moments.set(list.slice(0, limit).map(e => ({ key: e.key, day: U.date(iso(e.start)),
-        time: U.time(iso(e.start)), title: eventTitle(e), hue: eventKinds.find(k => k.id === e.kind).hue })));
+      const rows = list.slice(0, limit);
+      moments.set(rows.map(e => ({ key: e.key, day: U.date(iso(e.start)),
+        time: clockAt(e.start), title: eventTitle(e), hue: eventKinds.find(k => k.id === e.kind).hue })));
+      listHost.querySelectorAll('.vz-moment__t').forEach((cell, i) => {
+        const e = rows[i], last = seconds(e.last_observed);
+        cell.querySelector('time')?.remove();
+        if (e.kind !== 'hang' || !(last > e.start)) return;
+        const end = document.createElement('time'), day = U.date(iso(last));
+        end.dateTime = iso(last);
+        end.setAttribute('aria-label', '末次 ' + stamp(last));
+        if (day !== U.date(iso(e.start))) end.innerHTML = `<small>${day}</small><br>`;
+        end.append(clockAt(last));
+        cell.append(end);
+      });
       listHost.querySelectorAll('.vz-moment__text b').forEach(b => {
         if (b.firstElementChild) return;
-        const [title, frame] = b.textContent.split(' · ');
+        const [title, frame] = b.textContent.split(/ · (?=[^·]+$)/);
         const sub = frame ? `<span class="smooth-moment-frame">${U.nowrap(frame)}</span>` : '';
         const heading = keepTerms(U.nowrap(title)).replace(/([A-Za-z0-9])\.(?=[A-Za-z])/g, '$1.<wbr>');
-        U.html(b, heading + sub, false);
+        b.innerHTML = heading + sub;
       });
       more.hidden = limit >= list.length;
       if (!more.hidden) more.textContent = `再展开 ${Math.min(batch, list.length - limit)} 条`;
@@ -209,7 +220,7 @@
       paintMoments();
     });
     more.addEventListener('click', () => { limit += batch; paintMoments(); });
-    const daily = V.bars(dailyHost, { title: '近 7 天每天卡了几次', unit: '次', stack: true, series: eventKinds });
+    const daily = V.bars(dailyHost, { title: '近 7 天每天的卡顿记录', unit: '次', stack: true, series: eventKinds });
     return { set() {
       const st = data?.stutters, bounds = classifiedWindow();
       const counts = eventCounts(data?.summary), days = (st?.classified_daily || []).slice(-7);
@@ -308,6 +319,19 @@
     new ResizeObserver(draw).observe(plot);
     const svg = plot.querySelector('.chart__svg');
     function labelGaps() {
+      // 整机图保留灰块和原来的指读，图下短名也能直接点开查看时段。
+      for (const label of plot.parentElement.querySelectorAll('.chart__gap text, .chart__gap-note')) {
+        if (label.style.position === 'absolute' || label.firstElementChild) continue;
+        const text = label.textContent, at = text.lastIndexOf('：') + 1, part = text.slice(at);
+        const name = part.startsWith('关机 ') ? '关机' : part.endsWith(' 没记录') ? '没记录' : '';
+        if (!name) continue;
+        const short = text.slice(0, at) + name;
+        if (label.matches('text')) label.textContent = short;
+        else {
+          const range = part.replace(name, '').trim();
+          label.innerHTML = `<button type="button" class="smooth-gap" aria-label="${U.esc(text)}">${U.esc(short)}<span> ${U.esc(range)}</span></button>`;
+        }
+      }
       if (week) return;
       const from = seconds(framePack.from), span = seconds(framePack.to) - from;
       const railWidth = rail.clientWidth;
@@ -663,17 +687,17 @@
       <div><dt>多久更新</dt><dd data-method="period"></dd></div>
       <div><dt>什么时候不记</dt><dd><ul><li>关机和睡眠时都不记。关机和开机记录能配成一对，时间轴上这段就写“关机”。蓝屏时，要有同一次的故障和重启记录，才把故障到重启这段算作关机。只有重启时刻，前面的空白仍写“没记录”。<span data-method="sleep">睡眠时段没读到，空白处写“没记录”</span>。</li><li>锁屏、关屏、睡眠，或游戏切到后台的时段不算卡顿；认定是游戏的窗口在前台时，键鼠和手柄暂时没动也照算。</li></ul></dd></div></dl>`);
     return { set() {
-      const { game_min_ms: micro, severe_min_ms: severe, hang_threshold_seconds: hang,
+      const { game_min_ms: micro, severe_min_ms: severe,
         game_window_seconds: gameSample, hang_sample_seconds: hangSample, hardware_sample_seconds: hardwareSample } = method();
       const pronoun = U.you(window.Live.viewerKind());
       const change = (name, text) => U.html(el.querySelector(`[data-method="${name}"]`), keepTerms(U.nowrap(text)), false);
       const levels = [finite(micro) && `一张画面用了 ${micro} 毫秒或更久算卡（60 帧时一张约 17 毫秒）`,
         finite(severe) && `超过 ${severe} 毫秒算严重卡`].filter(Boolean).join('，');
       change('game', `游戏画面卡：只在打游戏时量。${levels ? levels + '。' : ''}${finite(gameSample) ? `按画面实际画完的时刻归进每 ${gameSample} 秒一格，` : ''}挨着的几格合成一次；逐帧记录和游戏归属都连着才给确切次数，分不清长帧落在哪一格时只给看到的部分并标出缺口。没打游戏时，曲线多半是动态壁纸画的，壁纸顿一下不影响${pronoun}在用的程序，所以不算。`);
-      change('hang', `程序卡住：Windows 发现某个程序的窗口${finite(hang) ? `约 ${hang} 秒` : ''}不响应，就标“没响应”。${finite(hangSample) ? `电脑记录工具约每 ${hangSample} 秒查一遍看得见的窗口，` : ''}窗口卡住了、处理器和硬盘却没在忙的也照记；连着标的算一次，时长就是标了多久。平时用电脑卡不卡，看这一项。`);
+      change('hang', `电脑记录工具${finite(hangSample) ? `约每 ${hangSample} 秒` : '定期'}检查可见窗口，记下 Windows 判为无响应的时刻。同一进程连续无响应算一次，同名的不同进程分开算。明细列出首次和末次检测时刻，只有一次就只列一个时刻。实际持续了多久没有测量。`);
       change('playing', `认定是游戏的窗口在前台，才算在玩；键鼠和手柄暂时没动也照算，锁屏、关屏、睡眠或切到后台就不算。动态壁纸、微信、浏览器不算；Steam 这类启动器本身不算，但认得出由它打开、在同一个文件夹里真正出画面的游戏程序。来回切换窗口时，“在玩”会跟着断断续续，这是正常的。`);
       const sampling = [finite(hardwareSample) && `后台每 ${hardwareSample} 秒记一次硬件读数`,
-        finite(hangSample) && `约每 ${hangSample} 秒看一次有没有程序卡住`].filter(Boolean).join('，');
+        finite(hangSample) && `约每 ${hangSample} 秒看一次有没有程序无响应`].filter(Boolean).join('，');
       change('sleep', Array.isArray(data?.sleep_spans) ? '睡眠和唤醒记录能配成一对，这段就写“睡眠”' : '睡眠时段没读到，空白处写“没记录”');
       const since = lowFpsSince();
       if (since !== undefined) change('low-since', since
@@ -1355,9 +1379,9 @@
         .map(s => ({ ...plotFrameSeries(s, sparse), from: dayPack.from, to: dayPack.to }));
       framePack = week?.pack ?? dayPack;
       if (d) board.data(framePack, false);
-      const { game_min_ms: micro, severe_min_ms: severe, hang_threshold_seconds: hang } = method();
+      const { game_min_ms: micro, severe_min_ms: severe } = method();
       const game = [finite(micro) && `游戏里一帧 ${micro} 毫秒以上算卡`, finite(severe) && `${severe} 毫秒以上算严重`].filter(Boolean).join('，');
-      const thresholds = join(game, finite(hang) && `程序窗口 ${hang} 秒没反应算卡住`);
+      const thresholds = join(game, d?.stutters && '程序无响应按 Windows 记录计次，没测持续时间');
       document.getElementById('smooth-thresholds').textContent = thresholds ? join('近 24 小时', thresholds) : '';
       renderHero();
       board.set(groups());
