@@ -1262,7 +1262,7 @@
     // 右上角写正文现在是哪一版（本人 12-03 02:25，M1619）：只认本页主数据这一份，旁路读口回得再晚也不改
     if (isMain(e) && e.listeners.size && e.token === device() &&
         (!viewSection || new URLSearchParams(e.query).get('section') === viewSection)) {
-      window.LiveView?.shown?.(shownVersion(e, state));
+      window.LiveView?.shown?.(shownVersion(e, state), state.meta.withdrawn || ['ready', 'none', 'gone', 'paused'].includes(state.phase));
     }
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
