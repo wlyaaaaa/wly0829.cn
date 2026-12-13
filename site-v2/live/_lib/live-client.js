@@ -1553,6 +1553,14 @@
     if (path === 'automation?view=summary') return 'automation';
     if (path === 'chats?limit=20&window=30d') return 'chats?window=30d';
   }
+  // 一次开页只盯首屏正文。两张列表的首页摘要、归档和翻页都不占这次机会。
+  let openingAvailable = !publicView && fixture === null &&
+    !(liveRoute === '/live/projects' && new URLSearchParams(location.search).get('state') === 'frozen');
+  const openingTarget = e => liveRoute === '/live/projects' ? e.path === 'projects?state=active'
+    : liveRoute === '/live/items' ? e.resource === 'items' && !paged(e)
+    : liveRoute === '/live/project' ? isMain(e) && /^projects\/[^/]+$/.test(e.resource)
+    : liveRoute === '/live/backup' ? e.path === 'backups'
+    : liveRoute === '/live/agents' && e.path === 'agents';
   function read(e, isInitial = false, card, replace = false) {
     const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
     const firstBody = () => livePage && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
@@ -1592,6 +1600,9 @@
     const discarded = () => ({ ...snapshot(e), data: null });
     // 手点、回前台或常规轮询先发了，就由这一笔接手，旧倒数不再触发。
     if (e.reading?.retry) { clearTimeout(e.reading.retry); e.reading.retryAt = null; }
+    const first = openingAvailable && isInitial && !replace && !card && !bounded && e.requestedAt == null
+      && e.listeners.size && openingTarget(e);
+    if (first) openingAvailable = false;
     begin(e); awaitFresh(e);
     e.requestedAt = Date.now();
     const request = (async () => {
@@ -1610,15 +1621,18 @@
         directLan = Boolean(target.lan);
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
         const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
-        const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag) => {
-          transportAt = firstBody() ? Date.now() : null;
+        let doubled = false;
+        const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag, onHeaders) => {
+          if (!doubled) transportAt = firstBody() ? Date.now() : null;
           const idle = !bounded && transportAt != null && !e.restartedBody && typeof TransformStream === 'function' && new AbortController();
           const response = await fetch(requestUrl, { cache: 'no-store', credentials: target.credentials,
             headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}),
               ...(etag ? { 'If-None-Match': etag } : {}) }, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
+          onHeaders?.();
           if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return { response, body: null };
-          if (response.status !== 200 || response.headers.get('X-Live-Source') === 'oss') transportAt = null;
-          if (idle && transportAt != null && response.body) {
+          const liveBody = response.status === 200 && response.headers.get('X-Live-Source') !== 'oss';
+          if (!liveBody && !doubled) transportAt = null;
+          if (idle && liveBody && response.body) {
             // 收完整份才交给页面。停住的那笔中止后从原地址重读，不重复计打开，两次沿用同一截止时间。
             let timer;
             const progress = () => { clearTimeout(timer); timer = later(() => { if (!document.hidden) idle.abort(); }, 5000); };
@@ -1629,7 +1643,7 @@
               }));
               return { response, body: await new Response(stream).json() };
             } catch (error) {
-              if (!idle.signal.aborted || signal.aborted || obsolete() || e.stopped || document.hidden || !firstBody()) throw error;
+              if (doubled || !idle.signal.aborted || signal.aborted || obsolete() || e.stopped || document.hidden || !firstBody()) throw error;
               e.restartedBody = true;
               return fetchPacket(requestUrl === url ? target.url : requestUrl, signal, pinned, etag);
             } finally { clearTimeout(timer); }
@@ -1638,6 +1652,34 @@
             : await response.json().catch(error => { if (response.ok) throw error; return null; });
           return { response, body };
         };
+        // 首次只读等不到头时补一笔，仍共用原截止时间。先收到有效正文就收手，撤回或身份失效立即照常处理。
+        const openingPacket = signal => new Promise((resolve, reject) => {
+          const cancel = new AbortController(), either = AbortSignal.any([signal, cancel.signal]);
+          let pending = 0;
+          const readOne = async address => {
+            pending++;
+            let result, error;
+            try { result = await fetchPacket(address, either, generation, e.etag, () => clearTimeout(timer)); }
+            catch (failure) { error = failure; }
+            clearTimeout(timer);
+            if (cancel.signal.aborted) return;
+            const { response: r, body: b } = result || {};
+            const stop = [401, 403, 404, 410].includes(r?.status) || b?.viewer?.device === 'invalid'
+              || ['live_public_paused', 'live_publication_revoked'].includes(b?.error);
+            const usable = r?.status === 200 && r.headers.get('X-Live-Source') !== 'oss' && b?.viewer?.kind === 'owner'
+              && !missedReading(b.data) && b.q !== 'warming' && b.seq >= e.seq && !b.error;
+            if (--pending && !stop && !usable) return;
+            cancel.abort();
+            if (error) reject(error); else resolve(result);
+          };
+          const timer = later(() => {
+            if (obsolete() || e.stopped || document.hidden || publicPaused || backupAllowed() || e.data != null
+                || e.withdrawn || e.publicationRevoked || signal.aborted || !e.listeners.size) return;
+            doubled = true;
+            readOne(target.url); // 只读，不带首笔的打开计数。
+          }, 5000);
+          readOne(url);
+        });
         const fetchOnce = async (requestUrl, timeout) => {
           const allowed = () => !obsolete() && !e.stopped && directVisitor(e);
           if (!target.headers['X-Cockpit-Device'] && groupRoute(e) && allowed() && directOverride !== false) {
@@ -1648,7 +1690,8 @@
             if (obsolete() || e.stopped) throw Error('obsolete');
           }
           const signal = AbortSignal.timeout(timeout);
-          ({ response, body } = await fetchPacket(requestUrl, signal, generation));
+          ({ response, body } = first && target.headers['X-Cockpit-Device']
+            ? await openingPacket(signal) : await fetchPacket(requestUrl, signal, generation));
           // 整代已撤：原游标只再读一次，让边缘用当前一代或回电脑。
           if (!obsolete() && generation && generationExpired(response, body)) {
             retriedGeneration = true;
