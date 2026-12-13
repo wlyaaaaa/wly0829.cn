@@ -720,6 +720,7 @@
   }
   const isMain = e => !paged(e) && (!mainResource || e.resource === mainResource) &&
     e.path !== smoothWeekKey &&
+    !(e.resource === 'computer/security' && new URLSearchParams(e.query).has('audit')) &&
     !(liveHome && e.resource === 'home' && new URLSearchParams(e.query).get('view') === 'header');
   // 页面点开才取的那几批（展开的明细、翻页、项目变化）没读到时，等本页主数据下一次读到新的（这一读是在那批失败之后发出的），
   // 或者这一批自己原有的重读先读到了，就交回页面用同一批次再取一次（M982）。不另起计时、不另订：跟着原有的读数走；一直读不到就一直等。
@@ -1272,9 +1273,13 @@
     window.LiveLight?.offline(offline());
     window.LiveUI?.connection?.(state);
     // 右上角写正文现在是哪一版（本人 12-03 02:25，M1619）：只认本页主数据这一份，旁路读口回得再晚也不改
-    if (isMain(e) && e.listeners.size && e.token === device() &&
+    const chatList = liveRoute === '/live/chats';
+    if ((chatList ? e.path === 'chats' : isMain(e)) && e.listeners.size && e.token === device() &&
         (!viewSection || new URLSearchParams(e.query).get('section') === viewSection)) {
-      window.LiveView?.shown?.(shownVersion(e, state), state.meta.withdrawn || ['ready', 'none', 'gone', 'paused'].includes(state.phase));
+      const kind = shownVersion(e, state), done = state.meta.withdrawn || ['ready', 'none', 'gone', 'paused'].includes(state.phase);
+      // 对话页可从三份数据选名单，由页面在画出后定版。没名单时仍用这个读口的结果。
+      if (chatList) state.listView = { kind, done };
+      else window.LiveView?.shown?.(kind, done);
     }
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
