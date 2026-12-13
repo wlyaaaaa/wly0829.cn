@@ -527,7 +527,7 @@
     // 游戏页的长正文按首开和手动刷新停传规则重读，状态和正文共用本轮截止时间。
     const packet = smoothKey && fetchPacket && await fetchPacket(url, signal, null, null, null, true);
     if (packet && packet.response.status !== 200) throw Error('group-body');
-    const previous = screenHistory === 'last' && fallbackFile?.groups?.get(group);
+    const previous = screenHistory === 'last' && fallbackFile?.groups?.get(group)?.value;
     const value = previous?.generation === id && previous.rules === rules ? previous
       : packet ? packet.body : (await directJson(url, signal, 'group-body')).value;
     const routes = value?.routes;
@@ -1519,16 +1519,21 @@
   const cloudPage = () => livePage && visitorHost && fixture === null &&
     !(pageQuery.has('project') && ['home', 'items', 'tasks', 'ledger'].includes(mainResource)) &&
     (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/[^/]+\/artifacts$|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource));
+  const cloudReadFailed = error => error.status >= 500 || [408, 429].includes(error.status) ||
+    ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name);
   async function lastPublic(signal) {
     const active = connectionEntries().filter(e => (e.listeners.size || e.pending) && !paged(e) && !e.withdrawn && !itemDetail(e));
     if (directGroup) {
       const requested = [mainGroup], groups = new Map(), resources = Object.create(null);
       if (smoothWeekKey && active.some(e => e.path === smoothWeekKey)) requested.push(smoothWeekGroup);
       const ids = await Promise.all(requested.map(async group => {
-        const result = await groupObject(signal, 'last', null, group).catch(error => { if (group === mainGroup) throw error; });
+        const result = await groupObject(signal, 'last', null, group).catch(error => {
+          if (group === mainGroup) throw error;
+          if (cloudReadFailed(error)) return fallbackFile?.groups?.get(group);
+        });
         if (!result) return '';
-        const { routes, version, value } = result;
-        groups.set(group, value);
+        const { routes, version } = result;
+        groups.set(group, result);
         for (const path of group.keys) if (Object.hasOwn(routes, path)) resources[path] = routes[path];
         return version.etag;
       }));
@@ -1566,16 +1571,19 @@
   function readLast(e) {
     if (lastReading || publicPaused || document.hidden) return;
     const request = lastReading = lastPublic(AbortSignal.timeout(15000)).catch(error =>
-      ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name) ? null : { last: 'missing', resources: {} });
+      cloudReadFailed(error) ? null : { last: 'missing', resources: {} });
     request.then(file => {
       if (request !== lastReading) return;
       lastReading = null;
       if (e.stopped || e.token !== device() || publicPaused || e.withdrawn) return;
       // 先前已读到主数时仍按原有三次失败判定；首次进来没有正文才先给公开稿。
       // 最新清单已经不准读时，绝不能把底下的旧正文重新显示出来。
-      if (!file && !offline()) return;
+      if (!file) return; // 暂时没连上云端，仍显示本页刚才核准过的正文和原时刻。
       const keep = !offline() && e.data != null;
+      const removed = new Set(fallbackFile?.removed);
+      for (const path of Object.keys(fallbackFile?.resources || {})) if (!Object.hasOwn(file.resources, path)) removed.add(path);
       fallbackFile = file?.last ? file : { last: 'missing', resources: {} };
+      fallbackFile.removed = removed;
       fallbackFile.wait = keep && !!fallbackFile.resources[e.path] &&
         connectionEntries().every(item => !item.data || item.viewer.kind === 'owner' || fallbackFile.resources[item.path]);
       for (const item of connectionEntries()) if (item.listeners.size) emit(item);
@@ -1675,8 +1683,13 @@
     if (e.withdrawn || !backupAllowed()) return e;
     const saved = !itemDetail(e) && fallbackBlock(e.path);
     if (!livePage && !hostOffline(latestConnection()) && e.data !== null && (!saved || Date.parse(e.at) >= Date.parse(saved.at))) return e;
-    if (!saved) return { ...e, data: null, at: null, fallbackNote: '', ...(fallbackFile?.last &&
-      { source: 'fallback', viewer: { kind: 'public', device: 'none' } }) };
+    if (!saved) {
+      // 把云端撤下的整组或单路交给各卡已有的撤回处理，不能从卡内留数重新画回来。
+      const removed = fallbackFile?.last === 'missing' || fallbackFile?.removed?.has(e.path) ||
+        fallbackFile?.last && e.data && e.viewer.kind === 'public' && !paged(e);
+      return { ...e, data: null, at: null, fallbackNote: '', ...(fallbackFile?.last && { source: 'fallback',
+        viewer: { kind: 'public', device: 'none' } }), ...(removed && { status: 503, withdrawn: true, publicationRevoked: true }) };
+    }
     const { block, at } = saved, file = fallbackFile;
     // 备用正文始终按访客权限展示。称呼沿用已确认的版面身份。
     return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.last || file.publication.audience}:${block.seq}`,
