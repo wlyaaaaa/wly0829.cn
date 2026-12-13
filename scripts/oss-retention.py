@@ -295,9 +295,15 @@ def retire_superseded_pins(publication, previous_release_id, lock_holder):
             if status == 'published' or attempt.get('publication_status') == 'published':
                 if datetime.fromisoformat(attempt.get('published_at_beijing') or attempt['completed_at_beijing']) >= accepted_at:
                     raise ValueError('Successful attempt is not older than the current publication')
-                if attempt['oss_retention']['status'] != 'skipped_by_request':
-                    raise ValueError('Successful attempt did not explicitly skip retention')
-                reason = 'Successful release skipped retention and is outside the two retained releases'
+                outcome = attempt['oss_retention']['status']
+                if outcome == 'skipped_by_request':
+                    reason = 'Successful release skipped retention and is outside the two retained releases'
+                elif (outcome == 'incomplete' and status == 'published'
+                      and attempt.get('publication_status') == 'published'
+                      and datetime.fromisoformat(attempt['completed_at_beijing']) < accepted_at):
+                    reason = 'Successful release with incomplete cleanup is outside the two retained releases'
+                else:
+                    raise ValueError('No completed, superseded publication with skipped or incomplete retention')
             elif status == 'failed' and datetime.fromisoformat(attempt['completed_at_beijing']) < accepted_at:
                 reason = 'Failed attempt superseded by a later successful publication'
             elif status == 'running' and (datetime.fromisoformat(proof['registered_at_beijing']) <
