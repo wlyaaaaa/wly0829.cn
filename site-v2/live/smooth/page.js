@@ -571,7 +571,8 @@
     el.innerHTML = keepTerms(`<dl class="smooth-method">
       <div><dt>帧率怎么量</dt><dd><p>显卡统计工具 RTSS 读每一张画面隔了多久；RTSS 没有帧数据时，换 PresentMon 从 Windows 的显示记录里读。有画面在出帧就记，不管是游戏还是动态壁纸画的，大图里标着每一段是哪个程序画的。有曲线不等于在打游戏。</p><ul>
       <li>整机图包含所有程序。帧率按每两张画面隔多久算出，每分钟取平均。绿色区间标出所选游戏在前台的时间，区间里的其他程序也可能出帧。</li>
-      <li>同一款游戏连续在前台算一段。同一局切走再切回来，就分成两段。每段只看这款游戏自己画出的帧。“有效样本平均”把采到的合格瞬时帧率相加，除以有效样本数。超出统计范围的读数不计，缺的时间不补零。</li>
+      <li>同一款游戏连续在前台算一段。同一局切走再切回来，就分成两段。只算能确认是这款游戏在前台画出的帧。“实测时段平均”用实测帧数除以测到的秒数，重叠的时间不重复算。曲线每格也按这格的实测帧数和时长算，缺的地方断开，不补零。</li>
+      <li>只有瞬时帧率时，显示合格瞬时读数的平均值，曲线也只用这些读数。超出统计范围的读数不计。瞬时读数只反映画面之间的一次间隔，不代表整段游戏。</li>
       <li>整机图的平均帧率按一段时间里实际画了几张除以秒数。画面忽快忽慢时它会比帧率低，两条差得越多越不稳。</li>
       <li>最低 1%：最慢那 1% 画面的帧率，每分钟取最低的。<span data-method="low-since"></span></li>
       <li>单帧耗时：每分钟最慢的那一张画了多久。</li>
@@ -619,11 +620,14 @@
     const a = seconds(row.start), b = seconds(row.end);
     return finite(a) ? `${stamp(a)}–${C.date(row.start) === C.date(row.end) ? clockAt(b) : stamp(b)}` : `结束于 ${stamp(b)}`;
   }
+  function durationText(span) {
+    if (span < 1) return '不到 1 秒';
+    const total = Math.round(span), rest = total % 60;
+    return hours(total).replace(/ 分$/, ' 分钟') + (total >= 60 && rest ? ` ${rest} 秒` : '');
+  }
   function lengthText(row) {
     const span = seconds(row.end) - seconds(row.start);
-    if (!(span > 0)) return '起点没记全';
-    const rest = Math.floor(span % 60);
-    return span < 1 ? '不到 1 秒' : hours(span).replace(/ 分$/, ' 分钟') + (span >= 60 && rest ? ` ${rest} 秒` : '');
+    return span > 0 ? durationText(span) : '起点没记全';
   }
   function loadSessions(h) {
     sessions = (h?.sessions ?? [h?.latest_session, h?.previous_session]).filter(g => finite(seconds(g?.end)));
@@ -655,7 +659,7 @@
     title.insertAdjacentHTML('beforeend', '<span class="session-title"></span>');
     el.innerHTML = '<div class="session-scores"></div><div class="session-plot"></div><p class="stat-gap"></p>';
     const stage = el.querySelector('.session-plot'), note = el.lastElementChild;
-    const chart = C.create(stage, { lines: [line('session', '帧率', '#00A650')], size: 'hero', head: false, unit: 'FPS',
+    const chart = C.create(stage, { lines: [line('session', '帧率', '#00A650')], size: 'hero', head: false, unit: 'FPS', intervalStarts: true,
       onRead([row], at) {
         if (!selected || !row || at == null) return;
         const tip = stage.querySelector('.chart__tip');
@@ -669,16 +673,20 @@
       if (!g) return;
       const a = seconds(g.start), b = seconds(g.end), points = g.fps_points;
       stage.hidden = !(b > a && measured({ points }));
-      const step = !stage.hidden && finite(g.bucket_seconds) ? `<small>帧率每 ${g.bucket_seconds} 秒一格${points.some(([,v]) => !finite(v)) ? ' · 斜线处没有可用的游戏帧率样本' : ''}</small>` : '';
-      U.html(title.lastChild, `<b>${U.esc(U.sp(g.game_name) || '游戏')}</b><span>${range(g)}</span><span>${lengthText(g)}</span>${step}`, false);
-      const score = (label, v, unit, reason) => `<div><span>${label}</span>${finite(v) ? C.html(v, unit) :
-        `<em>${reasonText[reason] || '这段没有这项记录'}</em>`}</div>`;
-      const sample = g.sample_count === 1 ? '<small>只测到 1 个点</small>' :
-        g.sample_count > 0 ? `<small>${g.sample_count.toLocaleString('zh-CN')} 个样本</small>` : '';
+      const frames = g.fps_source === 'frames';
+      const step = !stage.hidden && join(!frames && finite(g.bucket_seconds) && `帧率每 ${g.bucket_seconds} 秒一格`,
+        points.some(([,v]) => !finite(v)) && '斜线处没有可用的游戏帧率样本');
+      U.html(title.lastChild, `<b>${U.esc(U.sp(g.game_name) || '游戏')}</b><span>${range(g)}</span><span>${b > a ? '共 ' : ''}${lengthText(g)}</span>${step ? `<small>${step}</small>` : ''}`, false);
+      const score = (label, v, unit, reason, detail) => `<div><span>${label}</span>${finite(v) ? C.html(v, unit) :
+        `<em>${reasonText[reason] || '这段没有这项记录'}</em>`}${detail ? `<em>${detail}</em>` : ''}</div>`;
+      const average = frames ? '实测时段平均' : !finite(g.avg_fps) ? '平均帧率' :
+        g.sample_count === 1 ? '瞬时帧率' : '瞬时帧率平均';
+      const detail = frames ? `测到 ${durationText(g.covered_seconds)}` : g.sample_count === 1 ? '只测到 1 个点' :
+        g.sample_count > 0 ? `${g.sample_count.toLocaleString('zh-CN')} 个样本` : '';
       const sharedGap = ![g.avg_fps, g.low_fps, g.game_events].some(finite) && g.fps_reason === g.low_fps_reason &&
         g.fps_reason === g.game_events_reason && reasonText[g.fps_reason];
       el.firstChild.hidden = Boolean(sharedGap);
-      U.html(el.firstChild, score('有效样本平均' + sample, g.avg_fps, 'FPS', g.fps_reason) +
+      U.html(el.firstChild, score(average, g.avg_fps, 'FPS', g.fps_reason, detail) +
         score('最低 1%', g.low_fps, 'FPS', g.low_fps_reason) + score('卡顿', g.game_events, '次', g.game_events_reason));
       note.hidden = !stage.hidden;
       if (stage.hidden) {
@@ -693,7 +701,7 @@
         if (gaps.at(-1)?.[1] === at) gaps.at(-1)[1] = end;
         else gaps.push([at, end]);
       });
-      chart.set({ from: g.start, to: g.end, bucket_seconds: g.bucket_seconds, missing_intervals: gaps,
+      chart.set({ from: g.start, to: g.end, missing_intervals: gaps,
         series: [{ id: 'session', unit: 'FPS', points }] });
       const n = Math.min(6, Math.max(1, Math.floor((b - a) / g.bucket_seconds)));
       U.html(ticks, Array.from({ length: n + 1 }, (_, i) => `<span style="left:${100 * i / n}%">${clockAt(a + (b - a) * i / n)}</span>`).join(''), false);
