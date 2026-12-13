@@ -346,7 +346,7 @@
       const raw = fps?.sources?.length ? fps.sources : active ? [{ start: from, end: to }] : [];
       const after = seconds(fps?.sources_window?.from), until = seconds(fps?.sources_window?.to);
       const games = sessions.filter(g => seconds(g.end) > from && seconds(g.start) < to)
-        .map(g => ({ start: seconds(g.start), end: seconds(g.end), game_name: g.game_name, label: U.sp(g.game_name) }));
+        .flatMap(g => activeSpans(g).map(([start, end]) => ({ start, end, game_name: g.game_name, label: U.sp(g.game_name) })));
       sources = raw.flatMap(s => {
         const start = Math.max(from, finite(after) ? after : from, seconds(s.start));
         const end = Math.min(to, finite(until) ? until : to, seconds(s.end));
@@ -651,7 +651,7 @@
     el.innerHTML = keepTerms(`<dl class="smooth-method">
       <div><dt>帧率怎么量</dt><dd><p>显卡统计工具 RTSS 读每一张画面隔了多久；RTSS 没有帧数据时，换 PresentMon 从 Windows 的显示记录里读。有画面在出帧就记，不管是游戏还是动态壁纸画的，大图里标着每一段是哪个程序画的。有曲线不等于在打游戏。</p><ul>
       <li>整机图包含所有程序。帧率按每两张画面隔多久算出，每分钟取平均。绿色区间标出所选游戏在前台的时间，区间里的其他程序也可能出帧。</li>
-      <li>同一款游戏连续在前台算一段。同一局切走再切回来，就分成两段。只算能确认是这款游戏在前台画出的帧。“实测时段平均”用实测帧数除以测到的秒数，重叠的时间不重复算。曲线每格也按这格的实测帧数和时长算，缺的地方断开，不补零。</li>
+      <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。时长只加在前台的时间，不算中途离开。只算能确认是这款游戏在前台画出的帧。“实测时段平均”用实测帧数除以测到的秒数，重叠的时间不重复算。曲线每格也按这格的实测帧数和时长算，缺的地方断开，不补零。</li>
       <li>只有瞬时帧率时，显示合格瞬时读数的平均值，曲线也只用这些读数。超出统计范围的读数不计。瞬时读数只反映画面之间的一次间隔，不代表整段游戏。</li>
       <li>整机图的平均帧率按一段时间里实际画了几张除以秒数。画面忽快忽慢时它会比帧率低，两条差得越多越不稳。</li>
       <li>最低 1%：整机图里是最慢那 1% 画面的帧率，每分钟取最低的。选中一段游戏时，用这段实际记下的逐帧耗时，按最慢 1% 的分界算帧率。<span data-method="low-since"></span></li>
@@ -713,8 +713,10 @@
     const total = Math.round(span), rest = total % 60;
     return hours(total).replace(/ 分$/, ' 分钟') + (total >= 60 && rest ? ` ${rest} 秒` : '');
   }
+  const activeSpans = g => g?.active_spans ?? [[seconds(g?.start), seconds(g?.end)]];
+  const inFront = (g, at) => activeSpans(g).some(([start, end]) => start <= at && at < end);
   function lengthText(row) {
-    const span = seconds(row.end) - seconds(row.start);
+    const span = row.seconds ?? activeSpans(row).reduce((total, [a, b]) => total + b - a, 0);
     return span > 0 ? durationText(span) : '起点没记全';
   }
   function loadSessions(h) {
@@ -724,20 +726,20 @@
       chosenKey = hit && sessionKey(hit);
     }
     selected = (chosenKey && sessions.find(g => sessionKey(g) === chosenKey)) ||
-      (finite(linkedAt) && sessions.find(g => seconds(g.start) <= linkedAt && linkedAt < seconds(g.end))) || sessions[0];
+      (finite(linkedAt) && sessions.find(g => inFront(g, linkedAt))) || sessions[0];
   }
   function markSession(plot) {
     let rail = plot.querySelector('.session-window');
     const from = seconds(framePack.from), to = seconds(framePack.to);
-    const a = Math.max(from, seconds(selected?.start)), b = Math.min(to, seconds(selected?.end));
-    if (!(b > a)) { rail?.remove(); return; }
+    const spans = activeSpans(selected).map(([a, b]) => [Math.max(from, a), Math.min(to, b)]).filter(([a, b]) => b > a);
+    if (!spans.length) { rail?.remove(); return; }
     if (!rail) {
       rail = document.createElement('div'); rail.className = 'session-window';
-      rail.innerHTML = '<i></i><span></span>'; plot.append(rail);
+      plot.append(rail);
     }
     const pct = t => (t - from) * 100 / (to - from);
-    rail.firstChild.style.left = pct(a) + '%';
-    rail.firstChild.style.width = (pct(b) - pct(a)) + '%';
+    rail.innerHTML = spans.map(([a, b]) => `<i style="left:${pct(a)}%;width:${pct(b) - pct(a)}%"></i>`).join('') + '<span></span>';
+    const [a, b] = spans.reduce((best, pair) => pair[1] - pair[0] > best[1] - best[0] ? pair : best);
     rail.style.setProperty('--middle', pct((a + b) / 2) + '%');
     rail.lastChild.textContent = `${clockAt(seconds(selected.start))}–${clockAt(seconds(selected.end))}  ${U.sp(selected.game_name)}`;
   }
@@ -755,7 +757,7 @@
       onRead([row], at) {
         if (!selected || !row || at == null) return;
         const tip = stage.querySelector('.chart__tip');
-        tip.textContent = join(clockAt(row.at ?? at), finite(row.value) ? row.text : '没有有效样本');
+        tip.textContent = join(clockAt(row.at ?? at), !inFront(selected, at) ? '没有这款游戏的前台记录' : finite(row.value) ? row.text : '没有有效样本');
         tip.style.translate = at > seconds(selected.start) + (seconds(selected.end) - seconds(selected.start)) * .8 ? 'calc(-100% + 24px) 0' : '';
       } });
     const ticks = document.createElement('div'); ticks.className = 'session-ticks'; stage.append(ticks);
@@ -763,12 +765,19 @@
       const g = selected;
       el.closest('.grp').hidden = !g;
       if (!g) return;
-      const a = seconds(g.start), b = seconds(g.end), points = g.fps_points;
+      const a = seconds(g.start), b = seconds(g.end);
+      let points = g.fps_points;
+      // 合场仍用原单线。前台结束就断开，回到前台后从第一笔实际读数接起。
+      if (g.active_spans && points?.length) {
+        const ends = g.active_spans.slice(0, -1).map(([, end]) => [end, null]);
+        points = points.filter(([t, v]) => !finite(v) || inFront(g, t)).concat(ends).sort((x, y) => x[0] - y[0]);
+        if (points[0][0] > a) points.unshift([a, null]);
+      }
       stage.hidden = !(b > a && measured({ points }));
       const frames = g.fps_source === 'frames';
       const step = !stage.hidden && join(!frames && finite(g.bucket_seconds) && `帧率每 ${g.bucket_seconds} 秒一格`,
-        points.some(([,v]) => !finite(v)) && '斜线处没有可用的游戏帧率样本');
-      U.html(title.lastChild, `<b>${U.esc(U.sp(g.game_name) || '游戏')}</b><span>${range(g)}</span><span>${b > a ? '共 ' : ''}${lengthText(g)}</span>${step ? `<small>${step}</small>` : ''}`, false);
+        points.some(([,v]) => !finite(v)) && (g.active_spans?.length > 1 ? '斜线处未在前台或没有帧率记录' : '斜线处没有可用的游戏帧率样本'));
+      U.html(title.lastChild, `<b>${U.esc(U.sp(g.game_name) || '游戏')}</b><span>${range(g)}</span><span>${b > a ? '前台共 ' : ''}${lengthText(g)}</span>${step ? `<small>${step}</small>` : ''}`, false);
       const score = (label, v, unit, reason, detail) => `<div><span>${label}</span>${finite(v) ? C.html(v, unit) :
         `<em>${reasonText[reason] || '这段没有这项记录'}</em>`}${detail ? `<em>${detail}</em>` : ''}</div>`;
       const sessionScore = (label, key, unit) => {
@@ -853,22 +862,22 @@
       const a = seconds(g.start), when = finite(a) ? stamp(a) : '结束于 ' + stamp(seconds(g.end));
       const active = g === selected;
       return `<button type="button" data-session="${i}" aria-pressed="${active}"><span>${when}</span><b>${U.esc(U.sp(g.game_name) || '游戏')}</b>
-        <span>${lengthText(g)}${hasFps ? '<em>有帧率</em>' : ''}</span><strong>${active ? '正在看' : '看这次 ›'}</strong></button>`;
+        <span>前台 ${lengthText(g)}${hasFps ? '<em>有帧率</em>' : ''}</span><strong>${active ? '正在看' : '看这次 ›'}</strong></button>`;
     }
     function paint() {
       const query = normalize(search.value);
       const matches = entries.filter(e => (!day.value || e.date === day.value) && e.name.includes(query));
       const measured = matches.filter(e => e.hasFps);
-      filter.querySelector('span').textContent = `只看有帧率的 ${measured.length} 段`;
+      filter.querySelector('span').textContent = `只看有帧率的 ${measured.length} 场`;
       const rows = fps.checked ? measured : matches;
       const empty = entries.length ? '没有符合筛选条件的游戏时段' :
         Array.isArray(data?.game_status?.history?.sessions) ? '没查到可回看的游戏时段' : '这份记录里没有游戏时段明细';
       U.html(first, rows.slice(0, initial).map(row).join('') || `<span class="stat-gap">${empty}</span>`, false);
       U.html(rest, rows.slice(initial, limit).map(row).join(''), false);
       toggle.hidden = rows.length <= initial;
-      toggle.textContent = toggle.ariaExpanded === 'true' ? '收起' : `展开更早的 ${Math.min(batch, Math.max(0, rows.length - initial))} 段`;
+      toggle.textContent = toggle.ariaExpanded === 'true' ? '收起' : `展开更早的 ${Math.min(batch, Math.max(0, rows.length - initial))} 场`;
       more.hidden = rows.length <= limit;
-      more.textContent = `再看 ${Math.min(step, Math.max(0, rows.length - limit))} 段`;
+      more.textContent = `再看 ${Math.min(step, Math.max(0, rows.length - limit))} 场`;
     }
     function set() {
       entries = sessions.map((g, i) => ({
@@ -966,7 +975,7 @@
         line: fpsLine, say: () => ' ' },
       { ...use(), key: 'session', name: '选中的时段', pic: picture, build: sessionChapter, grafana: null },
       { ...use(), key: 'games', name: '以前玩过的游戏', pic: picture, build: historyChapter, grafana: null,
-        line: join(span, sessions.length > 0 && `游戏在前台的 ${sessions.length} 段时间`,
+        line: join(span, sessions.length > 0 && `${sessions.length} 场游戏`,
           h?.archive_state === 'budget' ? '这次时间不够，没来得及查更早的记录' :
             h?.archive_state === 'failed' && '这次查询更早的记录时出错了',
           '后台服务启动时和每小时 05 分、35 分更新，刷新网页不会提前重算') },
