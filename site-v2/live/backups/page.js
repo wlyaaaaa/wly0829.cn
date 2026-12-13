@@ -281,7 +281,7 @@
         && !D.partial(copy, 'sent') && !D.partial(copy, 'total') ? `尚未确认上传 ${copy.total - copy.sent} ${D.transferUnit(key)}` : '';
       // 当前副本没核对成时，上次核对的时刻仍照实显示。
       const hLabel = confirmed ? '上次确认有副本' : earlier ? '副本尚未核实' : copyNotChecked;
-      const image = D.imageBackupResult(s.id, key, copy, stamp);
+      const image = D.imageBackupResult(s.id, key, copy, stamp), gaps = key === 'g' ? D.imageBackupGaps(s) : {};
       const label = retired ? '已停用，保留旧副本' : image?.label || anomaly || (original ? (originalConfirmed ? '已确认有原件' : '没核实原件')
         : cold ? hLabel : (historicalProblem && `上次记录：${historicalProblem}`) || waitNote || uploadNote
           || ({ complete: '齐了', gap: '有缺', stale: '副本旧了', waiting: '在等', unknown: copyNotChecked })[state]);
@@ -305,12 +305,13 @@
         key === 'g' && s.id === 'timeaudit' && countCode === 'not_applicable' && Number.isInteger(copy.archive_count)
           ? `${D.count(copy, 'archive_count')} 份归档` : !cloud && copy?.count != null && `${D.count(copy, 'count')} 份`,
         !cloud && (copy?.count != null || earlier) && copy?.checked_at && (!lastCheck || Date.parse(confirmedAt) !== Date.parse(copy.checked_at)) && `${earlier ? '上次核对' : '清单核对'} ${stamp(copy.checked_at).trim()}`,
-        !cloud && !original && copy?.count == null && receiptField('份数', copy?.missing?.count),
+        !cloud && !original && copy?.count == null && (gaps.count || receiptField('份数', copy?.missing?.count)),
+        gaps.bytes,
         copy?.failed > 0 && `失败 ${D.transferCount(copy, 'failed', key)}`,
         lastCheck,
         original && D.sourceSubset(copy, stamp),
         copy?.content_at && `${content} ${stamp(copy.content_at).trim()}`,
-        !cloud && !original && copy?.content_at == null && (evReady ? '副本内容是哪天的，没记下' : receiptField('副本日期', copy?.missing?.content_at)),
+        !cloud && !original && copy?.content_at == null && (gaps.content_at || (evReady ? '副本内容是哪天的，没记下' : receiptField('副本日期', copy?.missing?.content_at))),
         !cloud && !original && copy?.content_at == null && usable?.basis === 'backup_completed' && `备份完成 ${stamp(usable.at).trim()}`,
         cloud && !(batchFailed && refresh === 'failed') && refreshLabels[refresh]];
       // 后台给了这份副本这一轮的状态（如“本轮大部分成功，有文件跳过”）就照它写、不再绿色“齐了”；没给照旧（M607）
@@ -375,7 +376,8 @@
       const note = d.read_error === true ? cutoffParts(state.note).join(' · ') : state.note;
       const why = note && (s.why && note === field(s.why, '状态说明') ? explain(s.why, '备份说明') : `<small>${note}</small>`);
       const sizeAt = s.bytes == null ? '' : D.sizeEvidence(s, stamp);
-      return `<tr data-set="${esc(s.id)}"><th scope="row"><span class="backup-name">${state.tone === 'green' ? '' : state.lamp}<a href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${textField(s.name, '备份资料')}&nbsp;›</a></span>${why}</th><td class="backup-location">${localPaths(s)}</td><td>${s.bytes == null ? textField(receiptField('大小', s.missing?.bytes) || (s.missing?.bytes ? reason(s.missing.bytes) : U.collectionText('大小', s, null, 'bytes')), '大小') : U.nowrap(D.count(s, 'bytes', U.gb))}${sizeAt ? `<small>${tableText(sizeAt)}</small>` : ''}</td>${Object.keys(names).map(key => copyCell(s, key)).join('')}<td class="backup-restore">${restore}${notes.map(note => `<small>${textField(D.backupRestoreNote(note), '恢复说明')}</small>`).join('')}</td><td>${actionHtml(s)}</td></tr>`;
+      const sizeGap = D.imageBackupGaps(s).size || receiptField('大小', s.missing?.bytes);
+      return `<tr data-set="${esc(s.id)}"><th scope="row"><span class="backup-name">${state.tone === 'green' ? '' : state.lamp}<a href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${textField(s.name, '备份资料')}&nbsp;›</a></span>${why}</th><td class="backup-location">${localPaths(s)}</td><td>${s.bytes == null ? textField(sizeGap || (s.missing?.bytes ? reason(s.missing.bytes) : U.collectionText('大小', s, null, 'bytes')), '大小') : U.nowrap(D.count(s, 'bytes', U.gb))}${sizeAt ? `<small>${tableText(sizeAt)}</small>` : ''}</td>${Object.keys(names).map(key => copyCell(s, key)).join('')}<td class="backup-restore">${restore}${notes.map(note => `<small>${textField(D.backupRestoreNote(note), '恢复说明')}</small>`).join('')}</td><td>${actionHtml(s)}</td></tr>`;
     });
     if (!rows.length) return U.html($('backup-matrix'), `<p class="pj-note">${esc(emptySets ? '没有备份资料' : missing('各类资料在各去处的副本'))}</p>`);
     // 按需更新快核（M1332）：PCConfig 的 Invoke-CoreRecoveryMaintenance.ps1:1296–1311 排除 _staging，PersonalReplica.Cold.ps1:206–213、246–252 应用到 H 冷备。

@@ -2236,13 +2236,15 @@
         if (!visibleAndLoaded || target !== lastTarget || Math.abs(top - lastTop) > 1 || Math.abs(rect.height - lastHeight) > 1)
           stableSince = now;
         const quiet = now - stableSince;
-        const loadingAbove = visibleAndLoaded && quiet >= 900 && now - start < 15000 &&
-          [...document.querySelectorAll('[aria-busy="true"]')].some(el => {
+        // 手机分组直达后，上方滑近才读的图会撑高页面。读完前保留落点，偏移时不再等首轮稳定时间。
+        const followGroup = landedTop != null && id.startsWith('grp-') && document.body.classList.contains('page--phone');
+        const loadingAbove = visibleAndLoaded && quiet >= 900 && (followGroup || now - start < 15000) &&
+          [...document.querySelectorAll(followGroup ? '.grp__chapter[aria-busy="true"]' : '[aria-busy="true"]')].some(el => {
             const r = el.getBoundingClientRect();
-            return r.height > 0 && r.top < rect.bottom && !el.closest('[inert]');
+            return r.height > 0 && r.top < (followGroup ? rect.top : rect.bottom) && !el.closest('[inert]');
           });
-        const ready = visibleAndLoaded && !loadingAbove;
-        if (ready && quiet >= 900 && (landedTop == null || Math.abs(rect.top - landedTop) > 12)) {
+        const ready = visibleAndLoaded && (followGroup || quiet >= 900 && !loadingAbove);
+        if (ready && (landedTop == null || Math.abs(rect.top - landedTop) > 12)) {
           deferNative.remove();
           anchor.stop();
           target.scrollIntoView({ block: 'start', behavior: 'instant' });

@@ -166,7 +166,7 @@
   function fallbackRecent(v) {
     const t = typeof v.recent?.value === 'string' ? v.recent.value : '', dates = t.match(/\d{4}-\d\d-\d\d/g) || [];
     const n = word => { const x = new RegExp(`${word}\\s*(\\d+)\\s*/\\s*(\\d+)`).exec(t); return x ? [+x[1], +x[2]] : null; };
-    const parts = { steps: n('步数'), activity: n('活动'), sleep: n('睡眠'), resting: n('静息心率') };
+    const parts = { steps: n('步数'), activity: n('活动'), sleep: n('睡眠'), resting: n('静息时有心率记录') ?? n('静息心率') };
     const days = Object.values(parts).find(Boolean)?.[1];
     return days ? { start: dates[0], through: dates[1], days, ...Object.fromEntries(Object.entries(parts).map(([k, x]) => [k, x?.[0] ?? null])) } : null;
   }

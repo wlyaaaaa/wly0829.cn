@@ -229,9 +229,16 @@
       const lastWord = shown === 'unread' ? missingTree('上次运行结果这次没读到', true) : shown === 'warn' ? lastState === 'warn' ? phoneWait ? '未连上手机，等待下次收取' : '部分完成' : shortStatus.warn
         : shown === 'failed' && !failed ? '上次没跑成'
         : lastState === 'unknown' ? ended(last) ? '已结束，结果未确认' : state === 'disabled' ? '停用前最后一次结果没记录' : unknownWhy(t) || missingTree() : shortStatus[lastState] || missingTree();
-      const lastTitle = shown === 'skipped' && typeof last?.reason === 'string' ? ` title="${esc(last.reason)}"` : shown === 'warn' ? ` title="${esc(warnWhy(t))}"` : '';
-      const showWhy = !!issue && !hidden, whyFull = showWhy ? failed ? t.problem_reason ?? last?.reason ?? t.why : warnWhy(t) : undefined, whyLine = firstSentence(whyFull);
-      const why = showWhy ? `<p class="lb-sub task-why"${whyLine !== whyFull ? ` title="${esc(U.fieldText(whyFull, viewer))}"` : ''}>${U.fieldHtml(whyLine, { name: '原因', place: 'body', kind: viewer })}</p>` : '';
+      const monitor = last?.result === 'unknown' && last.reason_code === 'cockpit_monitor_receipt';
+      const receipt = monitor && !hidden && shown !== 'unread' && typeof last.reason === 'string'
+        && !(viewer === 'public' && (t.hidden_block || t.content_locked || last.visibility === 'owner' || last.public === 'owner' || last.hidden))
+        && Date.parse(last.end) <= Date.parse(now) && (last.start == null || Date.parse(last.start) <= Date.parse(last.end))
+        && last.reason.trim();
+      const lastTitle = shown === 'skipped' && typeof last?.reason === 'string' ? ` title="${esc(last.reason)}"` : shown === 'warn' && !monitor ? ` title="${esc(warnWhy(t))}"` : '';
+      const showWhy = monitor ? !!receipt : !!issue && !hidden;
+      const whyFull = showWhy ? receipt || (failed ? t.problem_reason ?? last?.reason ?? t.why : warnWhy(t)) : undefined, whyLine = firstSentence(whyFull);
+      const whyTag = receipt ? U.visitorLabel(last, 'reason', '原因', viewer) : '';
+      const why = showWhy ? `<p class="lb-sub task-why"${whyLine !== whyFull ? ` title="${esc(U.fieldText(whyFull, viewer))}"` : ''}>${field(whyLine, '原因')}${whyTag}</p>` : '';
       const registeredPurpose = t.purpose ?? sentence;
       const purposeText = typeof registeredPurpose === 'string' ? registeredPurpose.split(/[。；，]/u, 1)[0].trim() : registeredPurpose;
       const purpose = !hidden && purposeText && (typeof purposeText !== 'string' || !/^(?:在跑|正在跑|到点没跑|已停用|停用|所需状态未读到)$/u.test(purposeText))

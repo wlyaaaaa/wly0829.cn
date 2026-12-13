@@ -48,6 +48,18 @@
     }
     return value;
   }
+  function imageBackupGaps(s) {
+    if (s.id !== 'system_images') return {};
+    const g = s.g, code = (o, k) => o?.[k] == null && (o?.missing?.[k]?.reason_code ?? o?.missing?.[k]);
+    const count = code(g, 'count'), pending = g?.receipt_error === 'receipt_unconfirmed' && g.refresh_state === 'not_recorded';
+    // 旧回包把这三项未确认都标作读失败。新回包已分开，按各项自己的原因显示。
+    const old = pending && g.state === 'failed' && ['count', 'bytes', 'content_at'].every(k => code(g, k) === 'read_failed');
+    const note = (reason, name) => reason === 'receipt_unconfirmed' || old && reason === 'read_failed' ? name + '未确认'
+      : reason === 'read_failed' ? name + '这次没读到' : '';
+    return { size: note(code(s, 'bytes'), '大小'), bytes: note(code(g, 'bytes'), '整条镜像链大小'),
+      content_at: note(code(g, 'content_at'), '内容时间'), count: old ? '回执没写份数'
+        : pending && count === 'not_applicable' ? g.missing.count.text : note(count, '份数') };
+  }
   // 同轮警告回执给出这次的恢复点，旧点不说明本次生成结果。
   function imageBackupResult(id, key, copy, stamp) {
     if (id !== 'system_images' || key !== 'g' || copy?.state !== 'failed') return null;
@@ -182,5 +194,5 @@
     const ahead = Math.min(v.days_to_full, 60), end = v.days_to_full > 0 && v.free != null && last[1] != null ? last[0] + ahead * 86400 : null;
     return { from: h.from, to: end ? new Date(end * 1000).toISOString() : h.to, series: [{ id: 'free', unit: 'GB', points }, { id: 'forecast', unit: 'GB', points: end ? [[last[0], v.free / 2 ** 30], [end, v.free / 2 ** 30 * (1 - ahead / v.days_to_full)]] : [] }] };
   }
-  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, photoQueue, photoReadFailure, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, imageBackupResult, backupFailureReason, backupRestoreNote };
+  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, photoQueue, photoReadFailure, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, imageBackupGaps, imageBackupResult, backupFailureReason, backupRestoreNote };
 })();

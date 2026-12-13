@@ -85,8 +85,15 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| page.js:230 | 「键鼠静止」图例“键鼠和手柄都停满 2 分钟，电脑也没在放声音才算”（时长随回包变，“手柄”“放声音”是手写） | 手柄有操作、电脑在放声音时，键鼠停再久也不算键鼠静止 | `TimeAudit.ahk` 的 `CaptureActiveWindowCore`：键鼠（`A_TimeIdlePhysical`）和 XInput 手柄（`SampleGamepadInput` 记的 `lastGamepadInput`）都满 `maxIdleTime` 才判暂离，`IsSystemAudioPlaying()`（默认输出设备有声音）为真时不判；TimeAudit `PERSONAL_ACTIVITY_READER.md` 同写 |
-| page.js:404 | “哪个程序在前台最久”旁“只算在用的时候，键鼠静止不算” | 前台程序排行不含键鼠静止的时段 | PCConfig `tools/remote-computer-mcp/computer_semantics.py` 的 `usage()` 排行和回包 `computer/usage` 的 `apps` 块：只加 TimeAudit 的前台使用记录，键鼠静止、别的系统状态和缺测时段不计入（顶层 `note` 有时是空的，别拿它核） |
+| usage/page.js:230、smooth/page.js:590、603 | 使用时间的关机图例和卡顿页的“什么时候不记” | 关机到开机算关机，睡眠到唤醒算睡眠。蓝屏要有同一次故障和重启的证据，只有重启时刻仍算缺记录 | 两页一起核 TimeAudit `live_usage.py` 的 `read_power`、`apply_power`，再核 PCConfig `tools/remote-computer-mcp/computer_semantics.py` 的 `usage` 和 `semantic`。卡顿页分读 `off_spans` 和 `sleep_spans`，没给睡眠时段时空白仍写“没记录” |
+| page.js:232 | 「键鼠静止」图例“键鼠和手柄都停满 2 分钟，电脑也没在放声音才算”（时长随回包变，“手柄”“放声音”是手写） | 手柄有操作、电脑在放声音时，键鼠停再久也不算键鼠静止 | `TimeAudit.ahk` 的 `CaptureActiveWindowCore`：键鼠（`A_TimeIdlePhysical`）和 XInput 手柄（`SampleGamepadInput` 记的 `lastGamepadInput`）都满 `maxIdleTime` 才判暂离，`IsSystemAudioPlaying()`（默认输出设备有声音）为真时不判；TimeAudit `PERSONAL_ACTIVITY_READER.md` 同写 |
+| page.js:406 | “哪个程序在前台最久”旁“只算在用的时候，键鼠静止不算” | 前台程序排行不含键鼠静止的时段 | PCConfig `tools/remote-computer-mcp/computer_semantics.py` 的 `usage()` 排行和回包 `computer/usage` 的 `apps` 块：只加 TimeAudit 的前台使用记录，键鼠静止、别的系统状态和缺测时段不计入（顶层 `note` 有时是空的，别拿它核） |
+
+## AI 对话（`site-v2/live/chats/`）
+
+| 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
+|---|---|---|---|
+| page.js:610 | “没有归档入口、状态不明的 Claude 侧边对话，放满 12 小时没动静才算做完，不算真归档” | 已回复的侧边对话直接算做完。12 小时只用于状态不明的 Claude 侧边对话，从最后一次活动算，排除帮手 | PCConfig `tools/remote-computer-mcp/live_chat_board.py` 的 `SIDE_CHAT_ARCHIVE_IDLE`、`status_fields` 里 `side_done` 的条件和计时起点 |
 
 ## 智能体（`site-v2/live/agents/`）
 

@@ -245,8 +245,12 @@
       const tag = r.replyTag || (same && replyMark(r.reply) === 'live-mark--reworded' && U.visitorRewrittenTag('交回', '', viewer));
       const keepTag = same && tag && replyMark(tag) === nowReplyMark ? '' : tag;
       const reply = r.reply ? [withTag(same ? '就是「最新回复」那段' : r.reply, keepTag), r.replyAt && U.nowrap(`（${r.replyAt}）`)].filter(Boolean).join('')
-        : r.replyAt ? U.nowrap(`${stamp(r.record.replied_at)} 交回`) : r.pending ? '这一轮还没交回。'
-          : r.record.field_gaps?.reply === 'host_reply_unavailable' ? '还没读到这一轮的交回内容。' : '这一轮回了什么没记下。';
+        : r.replyAt ? U.nowrap(`${stamp(r.record.replied_at)} 交回`)
+        : r.pending ? '这一轮还没交回。'
+        : r.record.field_gaps?.reply === 'host_turn_failed_without_reply' ? '这一轮执行失败，没有发出最终答复。'
+        : r.record.field_gaps?.reply === 'host_reply_unavailable'
+          ? chat.field_gaps?.turns === 'host_turns_updating' ? '这场对话还在补读，暂时没读到这一轮的答复。' : '还没读到这一轮的答复。'
+          : '这一轮回了什么没记下。';
       const work = roundWork(r, opened.has(r.key));
       // 没人问、被叫醒的一轮写是什么叫醒的；没有进展也没派帮手的不写“做了”（M1926）
       const privateQuestion = viewer === 'public' && r.record.field_gaps?.question === 'public_excerpt_unavailable';
