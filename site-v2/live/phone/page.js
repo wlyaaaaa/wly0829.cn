@@ -1094,7 +1094,9 @@
     }
     if (key === 'storage') return [!pcOffline() || val('storage_free') != null ? `还剩 ${reading('storage_free')}` : '', !pcOffline() || val('storage_total') != null ? `共 ${reading('storage_total')}` : ''].filter(Boolean).join(' · ');
     const text = phone?.apps?.text;
-    return text && atLeast(metric('changes7_count')) ? `${text}（只算有记录的时段）` : text || '';
+    if (!text || !atLeast(metric('changes7_count'))) return text || '';
+    const total = Number.isFinite(val('changes7_count')) ? reading('changes7_count') : '';
+    return `${text}（${total ? total + '，' : ''}只算有记录的时段）`;
   }
   const figures = { usage: [['screen_on', '亮屏'], ['longest_screen_on', '最长连续亮屏'], ['opens', '打开应用'], ['unlocks', '解锁']], network: [['sim_seconds', '今天走 SIM 卡'], ['network_switches', '今天切网'], ['sim1', 'SIM1'], ['sim2', 'SIM2']], collect: [['last_received', '最近收到'], ['night_gap', '昨夜 22–8 点缺口'], ['longest_not_run', '最长多久没采集'], ['runs24h', '近 24 小时采集了几次']], battery: [['battery', '现在'], ['battery_temp', '电池温度'], ['charges_today', '今天充电'], ['full_duration', '充满能用'], ['max_temp', '今天最高']], storage: [['storage_used', '存储已用'], ['storage_week_growth', '这周涨'], ['storage_days_to_full', '照这样约几天满'], ['memory_used', '内存已用']], apps: [['apps_count', '已装'], ['changes7_count', '近 7 天变化'], ['uptime', '开机'], ['security_patch', '安全补丁']] };
   function groupMetrics(key) {
