@@ -41,6 +41,7 @@
         <div class="grp__chapter" id="disks-box"><ul class="dk-rows" id="disks"></ul><p class="dk-foot" id="disks-foot"></p></div>
       </div></div>
     </section>
+<div class="st-overview">
 <article class="card grp resource-card storage-mini" id="categories-card" data-pic="right" data-mo-rise>
       <div class="card__glass glass"><span class="card__pic" aria-hidden="true"><img src="/live/img/backups.webp" loading="lazy" alt=""></span><div class="card__body">
         <div class="resource-head"><h2 class="grp__name">按用途 · 从大到小</h2><p class="pj-note" id="measured"></p></div>
@@ -50,7 +51,7 @@
 <article class="card grp resource-card storage-mini" id="ssd-card" data-pic="right" data-mo-rise>
       <div class="card__glass glass"><span class="card__pic" aria-hidden="true"><img src="/live/img/grp-memory.webp" loading="lazy" alt=""></span><div class="card__body">
         <div class="resource-head"><h2 class="grp__name">程序写入量排行</h2><p class="pj-note" id="ssd-period"></p></div>
-        <div class="grp__chapter resource-panel" id="ssd-panel"><div class="vz-rank--detail" id="ssd-rank"></div><p class="pj-note" id="ssd-private" hidden></p><div class="st-ssd-foot"><span class="pj-note" id="ssd-count"></span><button class="more" type="button" id="ssd-more" hidden>展开原表 ›</button></div><div class="fold" id="ssd-box"><div><div class="panel-table" id="ssd-table" tabindex="0" role="region" aria-label="程序写入量 · 原表"></div></div></div></div>
+        <div class="grp__chapter resource-panel" id="ssd-panel"><div class="vz-rank--detail" id="ssd-rank"></div><p class="pj-note" id="ssd-private" hidden></p><div class="st-ssd-foot"><span class="pj-note" id="ssd-count"></span><button class="more" type="button" id="ssd-more" aria-controls="ssd-box" hidden>展开原表 ›</button></div></div>
       </div></div>
     </article>
 <article class="card grp resource-card storage-mini" id="health-card" data-pic="right" data-mo-rise>
@@ -59,6 +60,11 @@
         <div class="grp__chapter"><div id="disk-health"></div></div>
       </div></div>
     </article>
+    <div class="fold" id="growth-box"><div><section class="st-report" id="growth-table" aria-labelledby="growth-title"></section></div></div>
+    <div class="fold" id="ssd-box"><div><section class="st-report" aria-labelledby="ssd-title">
+      <h3 id="ssd-title">程序写入量 · 原表</h3><div class="panel-table" id="ssd-table" tabindex="0" role="region" aria-label="程序写入量 · 原表"></div>
+    </section></div></div>
+</div>
 <article class="card grp resource-card storage-mini storage-new-card" id="storage-totals-card" data-mo-rise>
       <div class="card__glass glass"><div class="card__body">
         <div class="resource-head"><h2 class="grp__name">读写流量</h2><span class="seg" role="group" aria-label="存储流量期间"><button type="button" data-storage-period="24h" aria-pressed="true">近 24 小时</button><button type="button" data-storage-period="7d" aria-pressed="false">近 7 天</button></span></div>

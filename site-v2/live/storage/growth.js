@@ -31,28 +31,35 @@
       if (!notes.has(x.note)) notes.set(x.note, []);
       notes.get(x.note).push(x);
     }
-    const shared = [...notes].filter(([, volumes]) => volumes.length > 1).map(([note, volumes]) =>
-      `<p class="row__sub">${volumes.length === totals.length ? '' : `${volumes.map(volumeName).join('、')} · `}${U.esc(K.field(note, '增长说明', kind))}</p>`).join('');
-    const summary = totals.filter(x => x.total != null).map(x => `<p class="row__sub"><b>${volumeName(x)}</b> · ${signed(x.total)}</p>`).join('') +
-      (totals.some(x => x.total == null) ? '<p class="row__sub">七天记录未齐的盘只列每日净增。</p>' : '');
-    const detail = totals.map(x => {
-      const note = notes.get(x.note)?.length === 1 ? ` · ${U.esc(K.field(x.note, '增长说明', kind))}` : '';
-      const days = (x.days || []).map(d => {
-        const gap = d.missing?.length === 2 ? '两天都没有空闲读数' : d.gap;
-        const value = d.growth == null ? `${gap}${d.missing ? `（${d.missing.join('、')}）` : ''}` : size(d.growth);
-        return `<p class="row__sub">${U.esc(d.date)} · ${d.growth > 0 ? '+' : ''}${U.esc(value)}${d.at ? ` · 截至 ${U.esc(U.time(d.at))}` : ''}</p>`;
-      }).join('');
-      return `<section><p class="row__sub"><b>${volumeName(x)}</b>${note}</p>${days}</section>`;
+    const shared = [...notes].map(([note, volumes]) => {
+      const text = K.field(note, '增长说明', kind).replace(/^从(\d{4}-\d{2}-\d{2})开始记/, '按当前容量统计的用量记录始于 $1');
+      return `<p class="row__sub">${volumes.length === totals.length ? '' : `${volumes.map(volumeName).join('、')} · `}${U.esc(text)}</p>`;
     }).join('');
-    return `${summary}${withheld ? `<p class="pj-note">${U.esc(withheld)}</p>` : ''}${totals.some(x => x.days.some(day => day.fromFree)) ? '<p class="row__sub">缺每日净增的日期，用当天和前一天最后读到的空闲量相减。</p>' : ''}${shared}<div class="st-growth-days">${detail}</div>`;
+    const dates = [...new Set(totals.flatMap(x => x.days.map(day => day.date)))].sort();
+    const heading = totals.map(x => `<th scope="col"><i style="background:${K.hue(x)}"></i>${volumeName(x)}</th>`).join('');
+    const cell = (x, date) => {
+      const day = x.days.find(row => row.date === date);
+      if (!day) return '<td><small>当天没有记录</small></td>';
+      const gap = day.missing?.length === 2 ? '两天都没有空闲读数' : day.gap;
+      const value = day.growth == null ? `<small>${U.esc(gap)}${day.missing ? `（${U.esc(day.missing.join('、'))}）` : ''}</small>` : signed(day.growth);
+      return `<td>${day.fromFree ? '<small>推算</small>' : ''}${value}${day.at ? `<small class="st-time">截至 ${U.esc(U.time(day.at))}</small>` : ''}</td>`;
+    };
+    const rows = dates.map(date => `<tr><th scope="row">${U.esc(date)}</th>${totals.map(x => cell(x, date)).join('')}</tr>`).join('');
+    const summary = totals.map(x => `<td>${x.total == null ? '<small>七天记录未齐</small>' :
+      (x.days.some(day => day.fromFree) ? '<small>含推算</small>' : '') + signed(x.total)}</td>`).join('');
+    return `<h3 id="growth-title">近 7 天增长 · 各盘每日净增</h3>
+      <table class="st-growth-days" aria-labelledby="growth-title"><thead><tr><th scope="col">日期</th>${heading}</tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><th scope="row">七天合计</th>${summary}</tr></tfoot></table>
+      ${withheld ? `<p class="pj-note">${U.esc(withheld)}</p>` : ''}${totals.some(x => x.days.some(day => day.fromFree)) ? '<p class="row__sub">标有「推算」的净增，用前一天最后读到的空闲量减去当天的。空闲量也取自自动清理回执。</p>' : ''}${shared}`;
   }
   function render(categories, kind, growth7, categoryNote, readings) {
     const host = document.getElementById('category-growth');
     if (!host) return;
     const daily = dailyGrowth(growth7, kind, readings);
     const note = categoryNote ? `<p class="pj-note">${U.esc(K.field(categoryNote, '分类增长说明', kind))}</p>` : '';
+    K.put(document.getElementById('growth-table'), daily ? daily + note : '');
     if (daily) {
-      K.put(host, `<details class="st-detail" data-key="growth"><summary class="live-disclosure">近 7 天增长 · 查看各盘每日净增</summary>${daily}${note}</details>`);
+      K.put(host, '<details class="st-detail" data-key="growth"><summary class="live-disclosure" aria-controls="growth-box">近 7 天增长 · 查看各盘每日净增</summary></details>');
       return;
     }
     const measured = (categories || []).filter(c => typeof c.growth === 'number' && Number.isFinite(c.growth));
