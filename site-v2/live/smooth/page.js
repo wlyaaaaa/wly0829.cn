@@ -673,7 +673,8 @@
       U.html(title.lastChild, `<b>${U.esc(U.sp(g.game_name) || '游戏')}</b><span>${range(g)}</span><span>${lengthText(g)}</span>${step}`, false);
       const score = (label, v, unit, reason) => `<div><span>${label}</span>${finite(v) ? C.html(v, unit) :
         `<em>${reasonText[reason] || '这段没有这项记录'}</em>`}</div>`;
-      const sample = g.sample_count > 0 ? `<small>${g.sample_count.toLocaleString('zh-CN')} 个样本</small>` : '';
+      const sample = g.sample_count === 1 ? '<small>只测到 1 个点</small>' :
+        g.sample_count > 0 ? `<small>${g.sample_count.toLocaleString('zh-CN')} 个样本</small>` : '';
       const sharedGap = ![g.avg_fps, g.low_fps, g.game_events].some(finite) && g.fps_reason === g.low_fps_reason &&
         g.fps_reason === g.game_events_reason && reasonText[g.fps_reason];
       el.firstChild.hidden = Boolean(sharedGap);
