@@ -110,7 +110,7 @@
       phone: { 'details': 'details' },
       apps: { 'details': 'details' }, security: { '.vz-audit__head,.security-audit-group details': 'audit' }
     };
-    let current, pageSent = navigationType === 'reload';
+    let current, pageSent = navigationType === 'reload' || !!window.LiveView?.switched;
     const summaries = new WeakMap();
     const cardPrefix = 'card/' + page + '/';
     const cardKey = name => cardPrefix + name;
@@ -233,7 +233,7 @@
   }
   const FRESH_WAIT_MS = 10000, MISSES_TO_DISCONNECT = 3, RETRY_MS = 10000;
   // 一笔读数最多等 28 秒：公网转发层等家里电脑最多 22 秒，读不全再取云端备用包最多 5 秒，整笔落在 28 秒内。
-  // 还在传的正文不提前掐断。首份正文中途停住可串行换一次，两次共用这 28 秒。
+  // 还在传的正文不提前掐断。首份正文或手点重读停住时可串行换一次，两次共用这 28 秒。
   // 一笔等多久和下一笔何时读分开算，刷新间隔见 pollEvery。
   const READ_WAIT_MS = 28000;
   // 主数据的请求到第 15 秒还没回，记一次读不到（不掐断、不重发）；32、51 秒那两刻在 28 秒掐断后已撤掉，不会再记。
@@ -245,6 +245,7 @@
   // 连上那一刻：整页所有块马上重取；网站出了新版就整页重新载入，回到原来看的位置（本人 07:52“连上我看公网还不是新的页面”）。
   const RELOAD_Y = 'wly-live-reload-y';
   let loadedRelease = null, restoreY = (() => { try { const y = sessionStorage.getItem(RELOAD_Y); sessionStorage.removeItem(RELOAD_Y); return y == null ? null : Number(y); } catch { return null; } })();
+  let currentRelease = window.LiveView?.switched?.release;
   const releaseId = () => fetch('/release-identity.json' + '?at=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) })
     .then(r => r.ok ? r.json() : null).then(j => j?.release_id || null).catch(() => null);
   function reloadPage() {
@@ -282,14 +283,14 @@
   const projectId = liveRoute === '/live/project' && pageQuery.get('id'), activeProjects = 'projects?state=active';
   const projectKey = projectId && !timePair && projectId !== 'pcconfig' && 'projects/' + encodeURIComponent(projectId);
   const pairedGroup = projectKey || timePair && liveRoute === '/live/records';
-  const tableGroup = projectKey ? 'projects' : ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
+  const tableGroup = projectKey || liveRoute === '/live/projects' ? 'projects' : ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
   const smoothKey = liveRoute === '/live/smooth' && 'computer/smooth';
   const standaloneGroup = smoothKey ? 'smooth' : liveRoute === '/live/agents' ? 'agents' : tableGroup;
   const detailGroup = standaloneGroup || (liveRoute === '/live/security' ? 'security'
     : timePair || liveRoute === '/live/project' && pageQuery.get('id') === 'pcconfig' ? 'blackbox' : null);
   const directGroup = screenGroup ? 'screen' : detailGroup || /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
   const groupKeys = new Set(screenGroup ? ['screen']
-    : smoothKey ? [smoothKey] : projectKey ? [projectKey, activeProjects] : standaloneGroup ? [standaloneGroup]
+    : smoothKey ? [smoothKey] : projectKey ? [projectKey, activeProjects] : tableGroup === 'projects' ? [activeProjects] : standaloneGroup ? [standaloneGroup]
     : detailGroup === 'security' ? ['computer/security']
     : detailGroup === 'blackbox' ? ['projects/pcconfig', timeProject, week]
     : directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
@@ -477,9 +478,10 @@
   }
   const projectMetric = (d, id) => d.sections?.flatMap(s => s.metrics || []).find(m => m.id === id);
   function completeDetail(routes) {
-    if (projectKey) {
+    if (tableGroup === 'projects') {
       const roster = routes[activeProjects].data;
       if (!Array.isArray(roster.items) || roster.items.length !== roster.total || roster.next) return false;
+      if (!projectKey) return true;
       const listed = roster.items.some(row => row.id === projectId && row.href);
       return listed ? routes[projectKey]?.data.id === projectId : !Object.hasOwn(routes, projectKey);
     }
@@ -516,7 +518,7 @@
     if (!screenHistory && currentEntries().filter(e => group.keys.has(e.path) && e.pending && !e.stopped)
       .every(e => e.data !== null && e.etag === etag)) return { last: first, version: { id, etag } };
     const url = groupUrl(group, '-' + id);
-    // 游戏页的长正文仍按首开停传规则重读，状态和正文共用本轮截止时间。
+    // 游戏页的长正文按首开和手动刷新停传规则重读，状态和正文共用本轮截止时间。
     const packet = smoothKey && await fetchPacket(url, signal, null, null, null, true);
     if (packet && packet.response.status !== 200) throw Error('group-body');
     const value = packet ? packet.body : (await directJson(url, signal, 'group-body')).value;
@@ -1251,7 +1253,13 @@
     window.LiveLight?.offline(offline());
     window.LiveUI?.connection?.(state);
     // 右上角写正文现在是哪一版（本人 12-03 02:25，M1619）：只认本页主数据这一份，旁路读口回得再晚也不改
-    if (isMain(e) && e.listeners.size && e.token === device()) window.LiveView?.shown?.(shownVersion(e, state));
+    if (isMain(e) && e.listeners.size && e.token === device()) {
+      const version = shownVersion(e, state);
+      // 自启动各组与概要共用读口。分组的等候计时只更新组内提示，不能把已知版本改回“确认中”。
+      const waitingGroup = onlyPhase && version === null && /^\/live\/startup(?:\/|$)/.test(location.pathname) &&
+        new URLSearchParams(e.query).get('section') !== 'startup_summary';
+      if (!waitingGroup) window.LiveView?.shown?.(version);
+    }
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
       const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}:${state.meta.visitorAt || ''}` +
@@ -1615,6 +1623,7 @@
     }
     // 页眉手点重读（'manual'）：这一块已有一笔在路上、还没读失败、整页也没判连不上，就等它回来用它的结果，
     // 不擦标签另发一笔（M1944）。路上那笔已失败、要重连、版本已换时照旧另发；授权写完、换代后要新读的调用方传 true，照旧另发。
+    const manual = replace === 'manual' && livePage && fixture === null && e.resource !== ACCESS;
     // 首屏自动再读时 failure 还记着上一笔失败，手点应等眼下在传的这一笔。
     if (replace === 'manual') replace = !(e.pending && e.requestVersion === publicationVersion && (!e.failure || firstBody()) && !offline());
     if ((!replace || bounded) && e.pending && e.requestVersion === publicationVersion) return e.pending;
@@ -1656,10 +1665,12 @@
         directLan = Boolean(target.lan);
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
         const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
-        let doubled = false;
+        let doubled = false, manualRetried = false;
+        const canRetryManual = () => !manualRetried && e.listeners.size && !e.withdrawn && !e.publicationRevoked && !publicPaused && !backupAllowed();
         const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag, onHeaders, groupFile = false) => {
           if (!doubled && !groupFile) transportAt = firstBody(openingList) ? Date.now() : null;
-          const idle = !bounded && !openingList && transportAt != null && !e.restartedBody && typeof TransformStream === 'function' && new AbortController();
+          const idle = !bounded && !openingList && (manual ? canRetryManual() : transportAt != null && !e.restartedBody)
+            && typeof TransformStream === 'function' && new AbortController();
           const options = groupFile ? { credentials: 'omit', redirect: 'error' } : { credentials: target.credentials,
             headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}), ...(etag ? { 'If-None-Match': etag } : {}) } };
           const response = await fetch(requestUrl, { cache: 'no-store', ...options, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
@@ -1678,8 +1689,10 @@
               }));
               return { response, body: await new Response(stream).json() };
             } catch (error) {
-              if (doubled || !idle.signal.aborted || signal.aborted || obsolete() || e.stopped || document.hidden || !firstBody()) throw error;
-              e.restartedBody = true;
+              if (doubled || !idle.signal.aborted || signal.aborted || obsolete() || e.stopped || document.hidden ||
+                  !(manual ? canRetryManual() : firstBody())) throw error;
+              if (manual) manualRetried = true;
+              else e.restartedBody = true;
               return fetchPacket(requestUrl === url ? target.url : requestUrl, signal, pinned, etag, null, groupFile);
             } finally { clearTimeout(timer); }
           }
@@ -1875,7 +1888,14 @@
         if (waitingOnData) noteReadFailure(e);
         else noteReadSuccess(e);
         e.lagging = waitingOnData && e.data !== null && isMain(e);
-        if (!loadedRelease && fixture === null && isMain(e)) loadedRelease = releaseId();
+        if (!loadedRelease && fixture === null && isMain(e)) {
+          // 复用的是公共模板。沿用首份主读数后的核版，已换版就按重连的方式取新页。
+          loadedRelease = releaseId().then(now => {
+            if (now && currentRelease && now !== currentRelease) reloadPage();
+            currentRelease = now || currentRelease;
+            return currentRelease;
+          });
+        }
         let renewed = false;
         // 公网回来的是弱标签 W/"live-…"；弱标签也要认出后台实例，否则后台重载后旧标签页停在旧数上
         const instance = visitorGeneration || liveInstance(response);
@@ -2030,7 +2050,7 @@
     });
     const replace = online ? 'online' : fresh;
     // 独立读口报暂停，恢复时仍向它确认，不向电脑另取已分组的正文。
-    const probe = publicPaused && ((tableGroup === 'automation' || projectKey || smoothKey) && !device() && !readingGroup(pausedEntry).keys.has(pausedEntry.path)
+    const probe = publicPaused && ((tableGroup || smoothKey) && !device() && !readingGroup(pausedEntry).keys.has(pausedEntry.path)
       ? entry(pausedEntry.resource, pausedEntry.query) : active[0] || !path && entry(pausedEntry.resource, pausedEntry.query));
     const states = probe ? [await read(probe, false, undefined, replace)] : [];
     if (publicPaused) return { ok: false, at: null };
@@ -2311,7 +2331,7 @@
   }
   // 页面上调 Live.refresh(false, true) 的只有页眉重读按钮；重连按钮和授权写完走内部的 true。
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
-  window.Live = { reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
+  window.Live = { release: () => currentRelease, reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
     readProjectRosterTogether: () => projectKey && directOverride !== false && directVisitor({ token: device() }),
     screenHistory,

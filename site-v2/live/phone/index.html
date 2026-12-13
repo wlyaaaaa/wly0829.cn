@@ -172,6 +172,20 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone .phone-days__hl { fill:rgb(20 20 19 / .045); }
 .page--phone .phone-days__x { display:flex; margin-top:6px; }
 .phone-traffic-bars { container-type:inline-size; }
+.phone-daily { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr)); gap:12px clamp(24px,3vw,56px);
+  margin-top:8px; color:var(--ink); font-size:14px; line-height:20px; letter-spacing:0; font-variant-numeric:tabular-nums; }
+.phone-daily table { display:grid; grid-row:span var(--day-rows); grid-template-rows:subgrid; row-gap:0; }
+.phone-daily :is(thead,tbody) { display:table; width:100%; table-layout:fixed; border-spacing:0; border-bottom:1px solid var(--hair); }
+.phone-daily :is(th,td) { padding:5px 0; text-align:right; font-weight:500; }
+.phone-daily th:first-child { width:98px; text-align:left; }
+.phone-daily tbody th { color:var(--ink-soft); font-weight:400; }
+.phone-daily thead { background:rgb(0 166 80 / 5%); color:var(--ink-soft); }
+.phone-daily thead th { font-size:13px; }
+.phone-daily :is(th,td):first-child { padding-left:8px; }
+.phone-daily :is(th,td):last-child { padding-right:8px; }
+.phone-daily :is(small,span) { white-space:nowrap; }
+.phone-daily :is(small,td[colspan]) { color:var(--muted); font-size:13px; font-weight:400; }
+.phone-daily td[colspan] { text-align:left; padding-top:0; overflow-wrap:anywhere; }
 .phone-traffic-bars .chart__val:not(.vz-bars__when,:has(.chart__key)),
 .phone-traffic-bars .chart__val :is(b[style],small), .phone-traffic-note:empty { display:none; }
 .page--phone :is(.phone-days__note,.phone-traffic-note) { font-size:12.5px; letter-spacing:0; }

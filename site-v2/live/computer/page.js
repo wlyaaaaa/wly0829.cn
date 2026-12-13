@@ -882,9 +882,9 @@
     const counts = Object.keys(guardCountLabels).filter(k => Number.isInteger(action.counts?.[k]) && action.counts[k] > 0)
       .map(k => guardCountLabels[k](action.counts[k]));
     const delta = action.available_delta_bytes;
-    const memory = !Number.isFinite(delta) ? '' : delta === 0 ? '整机可用内存没有变化'
-      : `整机可用内存${delta > 0 ? '多了' : '少了'} ${U.gb.scaled(Math.abs(delta))}`;
-    return { stage, work: [stage, counts.join('，')].filter(Boolean).join('，'), status: guardResult(action.status), memory };
+    const change = !Number.isFinite(delta) ? '' : delta === 0 ? '没有变化'
+      : `${delta > 0 ? '多了' : '少了'} ${U.gb.scaled(Math.abs(delta))}`;
+    return { stage, work: [stage, counts.join('，')].filter(Boolean).join('，'), status: guardResult(action.status), change };
   }
   function memoryGuardDetail(card, details, guard, eventTime) {
     if (!details) {
@@ -898,7 +898,12 @@
       card.querySelector('.grp__head').append(details);
     }
     details.hidden = false;
-    const stamp = value => Number.isFinite(Date.parse(value)) ? eventTime(value) : '';
+    const stamp = ({ at, at_precision }) => {
+      if (!Number.isFinite(Date.parse(at))) return '';
+      if (at_precision === 'date' || /^\d{4}-\d{2}-\d{2}$/.test(at)) return U.date(at);
+      const seconds = at_precision !== 'minute' && /[T ]\d{2}:\d{2}(:\d{2})/.exec(at);
+      return eventTime(at) + (seconds ? seconds[1] : '');
+    };
     const reply = text => `<p class="row__sub">${U.nowrap(text)}</p>`;
     const latest = guard.last_trigger;
     let headline;
@@ -908,10 +913,10 @@
       const work = actions.map(a => a.work).join('；') || (latest.status === 'no_action' ? '没有执行回收' : '没有记下这次的动作');
       const status = guardResult(latest.status);
       const result = [status, ...actions.map(a => {
-        const text = [a.status === status ? '' : a.status, a.memory].filter(Boolean).join('，');
+        const text = [a.status === status ? '' : a.status, a.change && '整机可用内存' + a.change].filter(Boolean).join('，');
         return text && actions.length > 1 ? `${a.stage}，${text}` : text;
       })].filter(Boolean).join('；') || '没有记下这次的结果';
-      const at = stamp(latest.at);
+      const at = stamp(latest);
       headline = `<p class="row__sub"><b>最近一次触发</b>${at ? '　' + esc(at) : ''}</p>` +
         reply(`为什么触发 · ${reason}`) + reply(`做了什么 · ${work}`) + reply(`结果 · ${result}`);
     } else {
@@ -924,9 +929,13 @@
     if (Array.isArray(history?.actions)) {
       const rows = history.actions.map(action => {
         const a = guardAction(action);
-        return `<li>${U.dottedParts([stamp(action.at), a.work, a.status, a.memory].map(U.nowrap))}</li>`;
+        const done = ['released', 'suspended', 'resumed'].includes(action.status);
+        return `<tr${done ? ' data-done' : ''}><td>${U.nowrap(stamp(action) || '—')}</td><td>${U.nowrap(a.work)}</td>
+          <td>${esc(a.status || '—')}</td><td>${U.nowrap(a.change || '—')}</td></tr>`;
       });
-      entries = rows.length ? `<ul class="row__sub memory-guard-history">${rows.join('')}</ul>`
+      entries = rows.length ? `<table class="memory-guard-history"><thead><tr>
+        <th>时刻</th><th>动作</th><th>结果</th><th>整机可用内存变化</th>
+        </tr></thead><tbody>${rows.join('')}</tbody></table>`
         : reply(history.incomplete === false ? '没有历史动作记录' : '留存范围内没有历史动作记录');
       if (history.incomplete === true) entries = reply('这里只列保留下来的动作，更早或缺失的记录看不到。') + entries;
     }
