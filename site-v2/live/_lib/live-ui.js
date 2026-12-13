@@ -2016,11 +2016,12 @@
   const folds = new Map();
   const navigationType = window.performance?.getEntriesByType?.('navigation')[0]?.type;
   const savedPosition = window.history?.state?.liveUI;
-  const headerReload = navigationType === 'reload' && Date.now() - savedPosition?.headerReload < 20000;
+  const headerReload = (navigationType === 'reload' || !!window.LiveView?.switched) && Date.now() - savedPosition?.headerReload < 20000;
   const returned = navigationType === 'back_forward' || headerReload ? savedPosition : null;
   const carriedDisclosures = new Set(headerReload ? returned.disclosures : []);
   const homePath = /^\/live\/?$/.test(window.location?.pathname || '');
-  let departingCard, restoring = false, reloadAt = 0;
+  let departingCard, restoring = false, reloadAt = 0, switched;
+  let pendingPosition = headerReload ? returned : null;
   // 首页按卡片偏移恢复，避免浏览器稍后把位置覆写成离开时的绝对 Y。
   if (homePath || headerReload) history.scrollRestoration = 'manual';
   function homePosition() {
@@ -2035,12 +2036,18 @@
   function saveFolds() {
     try { history.replaceState({ ...history.state, liveUI: {
       folds: Object.fromEntries([...folds].map(([key, btn]) => [key, btn.getAttribute('aria-expanded') === 'true'])),
-      x: scrollX, y: scrollY, ...(homePath ? { homeCard: homePosition() } : {}),
-      ...(reloadAt ? { headerReload: reloadAt, disclosures: [...captureOpenDisclosures(carriedDisclosures)], batchCounts: window.LiveRoute?.batchCounts?.() } : {}),
+      // 确认中再次切版，页面还短，不能把尚未还原的阅读位置改记为页首。
+      ...(switched && pendingPosition
+        ? { x: pendingPosition.x, y: pendingPosition.y, homeCard: pendingPosition.homeCard }
+        : { x: scrollX, y: scrollY, ...(homePath ? { homeCard: homePosition() } : {}) }),
+      ...(reloadAt ? { headerReload: reloadAt, switched, disclosures: [...captureOpenDisclosures(carriedDisclosures)], batchCounts: window.LiveRoute?.batchCounts?.() } : {}),
     } }, ''); } catch { /* 不让存时仍可展开阅读。 */ }
     markLiveView();
   }
-  function rememberHeaderPosition() { reloadAt = Date.now(); saveFolds(); }
+  function rememberHeaderPosition(viewSwitch, waiting) {
+    if (!waiting) pendingPosition = null;
+    switched = viewSwitch; reloadAt = Date.now(); saveFolds();
+  }
   const readButtons = '[data-clip-for],main button[type=button][aria-expanded]:not([aria-haspopup],[data-route-act],.fin-asof)';
   const readDisclosures = 'details,' + readButtons;
   const disclosureKey = el => el.id ? `#${el.id}` : el.dataset.clipFor ? `clip:${el.dataset.clipFor}`
@@ -2164,6 +2171,7 @@
     for (const type of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel', 'keydown', 'hashchange']) {
       window.addEventListener(type, e => {
         if ((e.type === 'wheel' && e.ctrlKey) || (e.type === 'pointermove' && !e.buttons) || (e.type === 'keydown' && !/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| |Tab|Enter)$/.test(e.key))) return;
+        if (pendingPosition && (e.type === 'wheel' || !e.target.closest?.('#wly-preview-view'))) pendingPosition = null;
         cancel();
       }, { capture: true, passive: true });
     }
