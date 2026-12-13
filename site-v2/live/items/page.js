@@ -131,7 +131,7 @@
   function landItem(item, intent, receipt) {
     // 本人 11-26 00:13：先摆上的那条只写后台回执里有的，不拿浏览器的钟算。下去的时刻用回执的 created_at（后台收下这一笔的时刻）；
     // 晚点提醒几点再提醒用回执的 until，回执没给就写“提醒时间还没确认”，等清单读回来换成后台那条
-    const at = receipt?.created_at || null, base = { since: closeThreshold(receipt, writeStarted.get(item.id) ?? receipt?.at ?? Date.now()), saved: receipt?.at ?? Date.now(), version: item.item_version };
+    const at = receipt?.created_at || null, base = { intent, since: closeThreshold(receipt, writeStarted.get(item.id) ?? receipt?.at ?? Date.now()), saved: receipt?.at ?? Date.now(), version: item.item_version };
     // 先摆上的“你放着”和后台那条一个样子：只留问情况、不办了和网站链接，不再挂“晚点提醒”
     if (intent === 'later') landed.set(item.id, { ...base, key: 'later', row: { ...item, kind: 'later', act_from: receipt?.until || null, due: null, now: null, actions: (item.actions || []).filter(a => a.intent === 'ask' || a.intent === 'decline' || a.href), _landed: true } });
     else if (intent === 'close_report') {
@@ -151,6 +151,20 @@
     }
     return extra.length ? [...extra, ...rows] : rows;
   }
+  // 只查本页已订阅的相关读口。件数随清单更新，清单还没到时才需要页眉里的统计。
+  window.Live.refreshItemWrites = writes => {
+    if (!writes.length || document.hidden || viewer !== 'owner') return Promise.resolve();
+    const suffix = project ? '?' + new URLSearchParams({ project }) : '';
+    const paths = new Set(['items' + suffix]);
+    const header = states.get('home')?.readingPath;
+    if (!openRows?.items && header) paths.add(header);
+    for (const { item, intent } of writes) {
+      if (intent !== 'later') paths.add('items/closed' + suffix);
+      if (intent === 'close_report') paths.add('reports' + suffix);
+      paths.add('items/' + encodeURIComponent(intent === 'close_report' ? item.owner_item || item.item_id || item.item || item.id : item.id));
+    }
+    return Promise.all([...paths].map(path => window.Live.refreshPath(path)));
+  };
   let landedTimer = 0;
   function followLanded() {
     clearTimeout(landedTimer);
@@ -159,7 +173,10 @@
     if (landed.size !== before) { redrawItems(); drawClosed(); if (lastHome) renderHome(...lastHome); }
     if (!landed.size) return;
     const first = Math.min(...[...landed.values()].map(w => w.saved));
-    landedTimer = setTimeout(() => window.Live.refresh().finally(followLanded), now - first < 60000 ? 3000 : 15000);
+    landedTimer = setTimeout(() => {
+      const writes = [...landed.values()].map(w => ({ item: w.row, intent: w.intent }));
+      window.Live.refreshItemWrites(writes).finally(followLanded);
+    }, now - first < 60000 ? 3000 : 15000);
   }
   $('item-action-receipts').addEventListener('item-write', ({ detail: { items, saved, intent, at, receipts } }) => {
     if (intent === 'reopen') { if (saved?.length) drawClosed(); return; }

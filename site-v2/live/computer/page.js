@@ -2343,7 +2343,11 @@
   U.near(board.cards().find(card => card.dataset.key === 'network'), () => {
     probeExits(); document.querySelector('.live-at')?.addEventListener('click', probeExits);
     // 每行只在几十秒到三分钟内有效，停着不动也隔一会儿再读。
-    setInterval(() => { if (!document.hidden && !offline()) probeExits(); }, 15000);
+    let tick = 0;
+    setInterval(() => {
+      tick++;
+      if (!document.hidden && !offline() && (tick % 2 === 0 || window.Live.viewerKind() === 'owner')) probeExits();
+    }, 15000);
   });
   function finishExitAnchor(target) {
     if (exitJump !== 'waiting' || !target) return;
