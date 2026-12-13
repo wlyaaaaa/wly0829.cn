@@ -1474,7 +1474,7 @@
         if (c.homePublication && say.textContent !== c.say) {
           say.innerHTML = esc(c.say).replace(/访客版|补上。/g, '<span class="live-unit">$&</span>');
         } else if (['lost', 'off'].includes(c.stage) && say.textContent !== c.say) {
-          say.innerHTML = esc(c.say).replace(/这是 (?:\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的数据$/, '<span class="live-conn__data">$&</span>');
+          say.innerHTML = esc(c.say).replace(/这是 (?:\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的(?:公开备用)?数据$/, '<span class="live-conn__data">$&</span>');
         } else if (c.say === '加载中') {
           link.classList.add('is-reading-live');
           if (!say.firstElementChild?.matches('.wait')) say.innerHTML =

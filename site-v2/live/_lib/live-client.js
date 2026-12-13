@@ -350,14 +350,14 @@
       throw error;
     }
   }
-  function directOnline(packet) {
+  function directOnline(packet, last = false) {
     const proof = packet?.publication;
-    if (packet?.v !== 1 || packet.metadata_only !== true || packet.host_off_basis || packet.host_off_at ||
+    if (packet?.v !== 1 || packet.metadata_only !== true || !last && (packet.host_off_basis || packet.host_off_at) ||
         !Number.isInteger(packet.seq) || !stampOf(packet.at) || proof?.policy !== visitorPolicy ||
         !validAudience(proof.audience) || !validAudience(proof.rules)) throw Error('online-rules');
-    return proof;
+    return last ? { ...proof, off: packet.host_off_at } : proof;
   }
-  function directListed(index, proof, path, time) {
+  function directListed(index, proof, path, time, last = false) {
     if (index?.v !== 1 || index.policy !== visitorPolicy || index.rules !== proof.rules ||
         !Array.isArray(index.generations)) throw Error('public-rules');
     const row = index.generations[0];
@@ -365,7 +365,8 @@
     if (!/^[a-f0-9]{32}$/.test(row?.id || '') || !validAudience(file)) throw Error('route-not-listed');
     const now = performance.now(), published = Date.parse(row.published_at ?? row.at);
     const lower = time.lower + now, upper = time.upper + now;
-    if (!(Date.parse(row.at) <= lower && published <= lower && upper - published < directAge)) throw Error('publication-time');
+    if (!(Date.parse(row.at) <= lower && published <= lower &&
+        (last ? index.offline_generation === row.id : upper - published < directAge))) throw Error('publication-time');
     return { id: row.id, at: row.at, file, published };
   }
   async function readDirect(e, signal, allowed) {
@@ -377,13 +378,13 @@
     const before = directOnline((await directJson(directMeta, signal, 'metadata')).value);
     return readDirectListed(e, first, before, signal, allowed);
   }
-  async function confirmDirect(first, before, signal) {
-    const after = directOnline((await directJson(directMeta, signal, 'metadata')).value);
-    if (after.audience !== before.audience || after.rules !== before.rules) throw Error('publication-changed');
-    const last = await directDirectory(signal);
+  async function confirmDirect(first, before, signal, backup = false) {
+    const after = directOnline((await directJson(directMeta, signal, 'metadata')).value, backup);
+    if (after.audience !== before.audience || after.rules !== before.rules || backup && after.off !== before.off) throw Error('publication-changed');
+    const last = await (backup ? directJson(directDir, signal, 'directory') : directDirectory(signal));
     const time = { lower: Math.max(first.clock.lower, last.clock.lower), upper: Math.min(first.clock.upper, last.clock.upper) };
     if (time.lower >= time.upper) throw Error('directory-date-changed');
-    if (directOverride !== true && (directSwitch === false || last.value?.direct_read !== true)) throw Error('direct-disabled');
+    if (!backup && directOverride !== true && (directSwitch === false || last.value?.direct_read !== true)) throw Error('direct-disabled');
     return { last, time, after };
   }
   function directPacket(last, selected, etag, unchanged, body) {
@@ -432,6 +433,11 @@
       if (value?.v !== 1 || value.group !== group.name) throw Error('group-state');
       const hostOff = value.state === 'host_off' && value.host_off_basis === 'windows_poweroff' &&
         typeof value.host_off_at === 'string' && Date.parse(value.host_off_at) <= clock.upper + performance.now();
+      if (screenHistory === 'last') {
+        if (value.state !== 'ready' && !hostOff || !validAudience(value.rules) ||
+            !/^[a-f0-9]{32}$/.test(value.generation || '') || value.offline_generation !== value.generation) throw Error('group-closed');
+        return row;
+      }
       if (screenHistory) {
         const reading = value.last_today;
         if ((value.state !== 'ready' && !hostOff) || reading?.day !== screenDay.format(clock.upper + performance.now()) ||
@@ -512,16 +518,18 @@
       days.at && days.at === projectMetric(project, 'days')?.at && Array.isArray(days.items) && !days.next;
   }
   async function groupObject(signal, screenHistory = false, fetchPacket, group = mainGroup) {
-    const first = await (screenHistory ? groupState(signal, true, group) : startGroup(signal, group));
+    const first = await (screenHistory ? groupState(signal, screenHistory, group) : startGroup(signal, group));
     const { generation: id, rules } = first.reading || first.value, etag = groupTag + id + '-' + rules + '"';
     // Only the rendered route data is kept between polls. An unchanged lease needs no body.
     if (!screenHistory && currentEntries().filter(e => group.keys.has(e.path) && e.pending && !e.stopped)
       .every(e => e.data !== null && e.etag === etag)) return { last: first, version: { id, etag } };
     const url = groupUrl(group, '-' + id);
     // 游戏页的长正文按首开和手动刷新停传规则重读，状态和正文共用本轮截止时间。
-    const packet = smoothKey && await fetchPacket(url, signal, null, null, null, true);
+    const packet = smoothKey && fetchPacket && await fetchPacket(url, signal, null, null, null, true);
     if (packet && packet.response.status !== 200) throw Error('group-body');
-    const value = packet ? packet.body : (await directJson(url, signal, 'group-body')).value;
+    const previous = screenHistory === 'last' && fallbackFile?.groups?.get(group);
+    const value = previous?.generation === id && previous.rules === rules ? previous
+      : packet ? packet.body : (await directJson(url, signal, 'group-body')).value;
     const routes = value?.routes;
     if (value?.v !== 1 || value.state !== 'ready' || value.group !== group.name ||
         value.generation !== id || value.rules !== rules || !stampOf(value.prepared_at) ||
@@ -534,7 +542,7 @@
         first.reading && confirmed.at !== first.reading.at) throw Error('group-changed');
     if (screenGroup && (routes.screen.viewer.device !== 'none' ||
         !screenHistory && !completeScreen(routes.screen, last.clock.upper + performance.now()))) throw Error('screen-incomplete');
-    return { last, version: { id, etag, at: value.prepared_at }, routes };
+    return { last, version: { id, etag, at: value.prepared_at }, routes, value };
   }
   async function screenHistory() {
     if (!screenGroup || !visitorHost || fixture !== null || publicPaused || directOverride === false) return null;
@@ -755,14 +763,14 @@
     const answered = connectionEntries().filter(e => e.receivedAt != null && !hostOffline(e.validatedLink)), main = answered.filter(isMain);
     return (main.length ? main : answered).sort((a, b) => b.receivedAt - a.receivedAt)[0]?.validatedLink;
   };
-  const offline = () => !publicPaused && latestConnection()?.state === 'offline';
+  const offline = () => !publicPaused && (latestConnection()?.state === 'offline' || !!fallbackFile?.last && !fallbackFile.wait);
   // 实况和授权只认边缘确认的 Windows 关机或两路外探；根首页的副屏仍沿用自己的读法。
   const hostOffline = link => link?.reason === 'host-off';
   const BACKUP_WAIT_MS = 20 * 60_000;
-  const backupAllowed = () => backupPages && offline() &&
-    (hostOffline(latestConnection()) || pageFailSince && Date.now() - pageFailSince >= BACKUP_WAIT_MS);
+  const backupAllowed = () => backupPages && offline() && (cloudPage() ? !!fallbackFile?.last :
+    hostOffline(latestConnection()) || pageFailSince && Date.now() - pageFailSince >= BACKUP_WAIT_MS);
   const fallbackLoading = () => fallbackPanels && !!backupAllowed();
-  const offlineLoading = () => backupPages && offline() && (!backupAllowed() ||
+  const offlineLoading = () => backupPages && offline() && !fallbackFile?.last && (!backupAllowed() ||
     livePage && !connectionEntries().some(e => isMain(e) && e.listeners.size && !e.withdrawn && fallbackBlock(e.path)));
   const offlineCardText = (otherwise = '这块没存下来，连上后补上。') => offlineLoading() ? '加载中' : otherwise;
   const stampOf = value => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
@@ -967,7 +975,10 @@
       if (main.missCount && main !== e && main.token === e.token && !main.stopped && isMain(main)) main.missCount = 0;
     }
     clearTimeout(e.sectionTimer); e.sectionTimer = null;
-    if (backupPages && isMain(e)) pageFailSince = 0;
+    if (backupPages && isMain(e)) {
+      pageFailSince = 0;
+      if (lastReading || fallbackFile?.last) resetFallback();
+    }
   }
   const recordedNote = e => `这是 ${shortStamp(e.at)} 的数。`;
   function markOld(e) {
@@ -1196,7 +1207,7 @@
       const checked = missing && fallbackFile.metadata_only === false && main && !main.withdrawn && (fallbackFile.layout !== 'page-packs' ||
         fallbackKeys(main.path).every(path => !Object.hasOwn(fallbackFile.routes, path) || fallbackParts.get(fallbackFile.routes[path])?.file));
       const noCopy = livePage ? checked && '，备用数据里也没有这页' : missing && '，这页的数据没存下来';
-      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的数据` : noCopy || '';
+      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
       const title = livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off);
       return { stage: off ? 'off' : 'lost', say: title + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
     }
@@ -1336,7 +1347,10 @@
     const reachable = status >= 400 && status < 500 || /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || '');
     // 从几点起读不到：这一串失败里第一次的时刻，读到新的就清（M982）；撤回、无权照旧不记
     if (![403, 410].includes(status) && !(status === 404 && body?.error === 'live_missing')) noteReadFailure(e, !livePage || !reachable);
-    if (livePage && reachable && isMain(e)) pageFailSince = 0;
+    if (livePage && reachable && isMain(e)) {
+      pageFailSince = 0;
+      if (lastReading || fallbackFile?.last) resetFallback();
+    }
     if (status === 403 || status === 410 || status === 404 && body?.error === 'live_missing') {
       e.withdrawn = true;
       forgetData(e);
@@ -1353,6 +1367,7 @@
     const link = offlinePage && hostOffline(body?.link) ? null : body?.link;
     // 明确关机连翻页读口也可证实，普通翻页失败仍只管自己这一块。
     const off = offlinePage ? !!mark : via === 'host-off' || hostOffline(link);
+    if (!reachable && cloudPage() && (off || isMain(e)) && !e.withdrawn) readLast(e);
     if (paged(e) && !off) { markOld(e); return; }
     const reason = via || (body?.error === 'owner_read_failed' ? 'owner-read' :
       body?.error === 'preview_upstream_not_listening' || [500, 503].includes(status) && !body?.error?.startsWith('snapshot_') ? 'service' : 'unreachable');
@@ -1500,7 +1515,74 @@
       }
     }
   }
+  // 只在原站实况页断连后读上海。直连电脑的详情、授权页和副屏仍按原约定处理。
+  const cloudPage = () => livePage && visitorHost && fixture === null &&
+    !(pageQuery.has('project') && ['home', 'items', 'tasks', 'ledger'].includes(mainResource)) &&
+    (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/[^/]+\/artifacts$|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource));
+  async function lastPublic(signal) {
+    const active = connectionEntries().filter(e => (e.listeners.size || e.pending) && !paged(e) && !e.withdrawn && !itemDetail(e));
+    if (directGroup) {
+      const requested = [mainGroup], groups = new Map(), resources = Object.create(null);
+      if (smoothWeekKey && active.some(e => e.path === smoothWeekKey)) requested.push(smoothWeekGroup);
+      const ids = await Promise.all(requested.map(async group => {
+        const result = await groupObject(signal, 'last', null, group).catch(error => { if (group === mainGroup) throw error; });
+        if (!result) return '';
+        const { routes, version, value } = result;
+        groups.set(group, value);
+        for (const path of group.keys) if (Object.hasOwn(routes, path)) resources[path] = routes[path];
+        return version.etag;
+      }));
+      if (timePair && liveRoute === '/live/project') resources[timeProject].data.visitorDays = resources[week].data;
+      if (tableGroup === 'automation') resources['automation?view=summary'] = resources.automation;
+      return { last: ids.join(':'), resources, groups };
+    }
+    const first = await directJson(directDir, signal, 'directory'), before = directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
+    const paths = new Set(active.map(e => e.path)), resources = Object.create(null);
+    if (liveHome) { paths.add('computer'); paths.add('computer/traffic'); }
+    const selected = new Map();
+    for (const path of paths) {
+      if (!Object.hasOwn(first.value?.generations?.[0]?.routes || {}, path)) continue;
+      selected.set(path, directListed(first.value, before, path, first.clock, true));
+    }
+    await Promise.all([...selected].map(async ([path, { id, file }]) => {
+      if (fallbackFile?.last === id && fallbackFile.selected?.get(path)?.file === file) {
+        resources[path] = fallbackFile.resources[path];
+        return;
+      }
+      const url = new URL('generations/' + id + '/' + file + '.json.gz', directDir);
+      const body = (await directJson(url.href, signal, 'visitor-body')).value;
+      if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
+      resources[path] = body;
+    }));
+    const { last, time, after } = await confirmDirect(first, before, signal, true);
+    for (const [path, row] of selected) {
+      const current = directListed(last.value, after, path, time, true);
+      if (current.id !== row.id || current.at !== row.at || current.file !== row.file ||
+          current.published < row.published) throw Error('directory-changed');
+    }
+    return { last: last.value.offline_generation, resources, selected };
+  }
+  let lastReading;
+  function readLast(e) {
+    if (lastReading || publicPaused || document.hidden) return;
+    const request = lastReading = lastPublic(AbortSignal.timeout(15000)).catch(error =>
+      ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name) ? null : { last: 'missing', resources: {} });
+    request.then(file => {
+      if (request !== lastReading) return;
+      lastReading = null;
+      if (e.stopped || e.token !== device() || publicPaused || e.withdrawn) return;
+      // 先前已读到主数时仍按原有三次失败判定；首次进来没有正文才先给公开稿。
+      // 最新清单已经不准读时，绝不能把底下的旧正文重新显示出来。
+      if (!file && !offline()) return;
+      const keep = !offline() && e.data != null;
+      fallbackFile = file?.last ? file : { last: 'missing', resources: {} };
+      fallbackFile.wait = keep && !!fallbackFile.resources[e.path] &&
+        connectionEntries().every(item => !item.data || item.viewer.kind === 'owner' || fallbackFile.resources[item.path]);
+      for (const item of connectionEntries()) if (item.listeners.size) emit(item);
+    });
+  }
   function resetFallback() {
+    lastReading = null;
     fallback = fallbackFile = fallbackCopy = null;
     fallbackParts.clear();
   }
@@ -1515,7 +1597,7 @@
     }
   }
   function loadFallback() {
-    if (!backupPages || fallback) return fallback;
+    if (!backupPages || fallback || cloudPage()) return fallback;
     const signal = AbortSignal.timeout(15000);
     const request = readFallbackJson('/release-identity.json', signal).then(async identity => {
       const copy = identity?.live_fallback;
@@ -1564,6 +1646,10 @@
   function fallbackBlock(path, waiting, supplement = false) {
     const file = fallbackFile;
     if (!file) return null;
+    if (file.last) {
+      const block = Object.hasOwn(file.resources, path) && file.resources[path];
+      return block ? { block, at: stampOf(block.at) } : null;
+    }
     // 手机图表按组分读。随站包里的默认时段是一份合并读数，各组从这份里取。
     const phoneQuery = path.startsWith('phone/charts?') && new URLSearchParams(path.slice('phone/charts?'.length));
     let block;
@@ -1589,10 +1675,11 @@
     if (e.withdrawn || !backupAllowed()) return e;
     const saved = !itemDetail(e) && fallbackBlock(e.path);
     if (!livePage && !hostOffline(latestConnection()) && e.data !== null && (!saved || Date.parse(e.at) >= Date.parse(saved.at))) return e;
-    if (!saved) return { ...e, data: null, at: null, fallbackNote: '' };
+    if (!saved) return { ...e, data: null, at: null, fallbackNote: '', ...(fallbackFile?.last &&
+      { source: 'fallback', viewer: { kind: 'public', device: 'none' } }) };
     const { block, at } = saved, file = fallbackFile;
     // 备用正文始终按访客权限展示。称呼沿用已确认的版面身份。
-    return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.publication.audience}:${block.seq}`,
+    return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.last || file.publication.audience}:${block.seq}`,
       source: 'fallback', viewer: block.viewer, addressKind: livePage && !publicView ? e.viewer.kind : 'public', fallbackNote: '', visitorAt: null };
   }
   function variantBase(path) {
@@ -2041,6 +2128,7 @@
       && (onlyDue !== 'due' || healthy(e) || e.token !== device())
       && (e.listeners.size || e.receivedAt != null && e.validatedLink?.state === 'offline')).map(e => {
       if (e.token === device()) return e;
+      if (lastReading || fallbackFile?.last) resetFallback();
       const next = entry(e.resource, e.query);
       viewerKind = 'public'; viewerToken = '';
       e.stopped = true; e.readId = 0;
@@ -2053,6 +2141,7 @@
       return next;
     });
     const replace = online ? 'online' : fresh;
+    if (resume && fallbackFile?.last && active.some(isMain)) readLast(active.find(isMain));
     // 独立读口报暂停，恢复时仍向它确认，不向电脑另取已分组的正文。
     const probe = publicPaused && ((tableGroup || smoothKey) && !device() && !readingGroup(pausedEntry).keys.has(pausedEntry.path)
       ? entry(pausedEntry.resource, pausedEntry.query) : active[0] || !path && entry(pausedEntry.resource, pausedEntry.query));

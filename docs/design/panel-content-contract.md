@@ -303,7 +303,7 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
 
 ### 收紧公开以后，断线备用数据还是收紧前的（已知问题）
 
-- **看到什么：** 停公开（PCConfig `public_access.remote_visitor_paused`）或把某项改成不公开以后，电脑开着时访客马上看不到。电脑确认关机时马上、普通断线满 20 分钟后，实况访客页面改用随站备用数据。公网 `/release-identity.json` 的 `live_fallback` 指向 OSS 上的 `live/_fallback.json`。旧版单文件里就是正文，`layout: page-packs` 时它是索引，网页按 `routes` 找到本页用的包，从 `live_fallback.packs` 取各包的 `origin` 和实际对象键 `key`。正文反映导出时的公开范围，不会随收紧自动改变。旧对象在回收前仍能按原地址读取，缓存最长一年。另行发布的访客成品（`live/v1/visitor-content/`）收紧时先撤，不在此列，见[发布与扫描](../publish-and-scan.md#edgeone-live-函数单独发布)。
+- **看到什么：** 停公开（PCConfig `public_access.remote_visitor_paused`）或把某项改成不公开以后，电脑开着时访客马上看不到。本机预览和未接入上海的页面仍按原条件用随站备用数据。已接入上海的公网实况页按[访客直读](../publish-and-scan.md#访客直读)核准末份公开数据，未获准时不回落到随站稿。公网 `/release-identity.json` 的 `live_fallback` 指向 OSS 上的 `live/_fallback.json`。旧版单文件里就是正文，`layout: page-packs` 时它是索引，网页按 `routes` 找到本页用的包，从 `live_fallback.packs` 取各包的 `origin` 和实际对象键 `key`。正文反映导出时的公开范围，不会随收紧自动改变。旧对象在回收前仍能按原地址读取，缓存最长一年。另行发布的访客成品（`live/v1/visitor-content/`）收紧时先撤，不在此列，见[发布与扫描](../publish-and-scan.md#edgeone-live-函数单独发布)。
 - **前提：** 本人 2026-12-05 20:37 定不改（M1809，汇报页 OFFLINEPKG1205），原话：「不改，如果这个公开问题很大应该是收紧公开的那一刻AI问我要不要更新阿里云」。
 - **碰到怎么办：** 收紧公开时，做这件事的 AI 当场判断原内容继续露出影响大不大。大就当场问本人要不要更新阿里云那份，不大就等下次正常更新网页。本人同意更新时，发版线按[发布与扫描](../publish-and-scan.md)把 `WLY_LIVE_PCCONFIG_ROOT` 设为现役 `E:\PCConfig`，`WLY_LIVE_FALLBACK_CMD` 用它的 `export_public_fallback.py --strict --with-content --page-packs`，核过当前公开范围，重新组装并正式发布。重发原成品或发布失败都不会换掉旧内容。规则日更沿用原索引和各包，也跳过回收。
 - **发后确认：** 从公网 `/release-identity.json` 核对新 `release_id` 和 `live_fallback.key`，再读受影响的实际正文。单文件直接读，分包按索引逐包核对对象键、导出时刻 `at` 和内容，确认在收紧后导出且收回的内容确已去掉。导出器可能沿用仍符合当前公开范围的旧读数，各条采样时刻可早于导出时刻。
