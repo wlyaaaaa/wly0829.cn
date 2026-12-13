@@ -30,7 +30,7 @@
 .page--smooth #hero .hero__links .more { font-size: clamp(16px, 1.25vw, 19px); }
 .page--smooth .l2-nav--data > span { color: var(--ink-soft); font-size: 15px; }
 .page--smooth .l2-nav--data:not(:has(span:not(:empty))) { display: none; }
-.page--smooth .vz-board { gap: 24px; }
+.page--smooth .vz-board { gap: 16px; }
 .page--smooth .grp[data-pic] { --win: clamp(110px, 15vw, 230px); }
 .page--smooth .grp.is-open .card__body { padding-right: calc(var(--win) * .7); }
 .page--smooth .grp .grp__head { grid-template-columns: 0 minmax(0,1fr) 0 88px; padding: 28px 22px 8px 36px; column-gap: 0; }
@@ -63,11 +63,12 @@
 .page--smooth [data-key="fps"] { --frame-chart: calc((100% - 24px) * .74); }
 .page--smooth [data-key="fps"] .grp__main { grid-template-columns: minmax(0,var(--frame-chart)) minmax(0,1fr); gap: 8px 24px; }
 .page--smooth [data-key="fps"] .grp__lead { display: contents; }
-.page--smooth [data-key="fps"] .grp__say { grid-column: 1 / -1; margin-bottom: 6px; }
+.page--smooth [data-key="fps"] .grp__say { grid-column: 1 / -1; margin: 0; }
 .page--smooth [data-key="fps"] .grp__hero { grid-column: 1; }
 .page--smooth [data-key="fps"] .grp__hero.chart:not(.is-pointing) .chart__val:has(.chart__label) b { display: none; }
-.page--smooth [data-key="fps"] .grp__chips .vz-chips { grid-template-columns: minmax(0,1fr); gap: 10px; }
-.page--smooth [data-key="fps"] .grp__chips:not(:empty)::after { content: '点小图，换到左边大图'; display: block; margin: 8px 0 0 8px; color: var(--ink-soft); font-size: 13px; }
+.page--smooth [data-key="fps"] .grp__chips.vz-chips { grid-template-columns: minmax(0,1fr); gap: 10px; }
+.page--smooth [data-key="fps"] .grp__chips:not(:empty)::after { content: '点小图切换 · 默认显示最后一次实测'; margin-left: 8px; color: var(--ink-soft); font-size: 13px; }
+.page--smooth [data-key="fps"] .vz-chip-cell__v { flex-wrap: wrap; }
 .page--smooth [data-key="fps"] .grp__main:has(.grp__chips:empty), .page--smooth [data-key="fps"].fps-single .grp__main { grid-template-columns: minmax(0,1fr); }
 .page--smooth [data-key="fps"].fps-empty .grp__main { display: none; }
 .page--smooth [data-key="fps"].fps-single { --frame-chart: 100%; }
@@ -94,7 +95,52 @@
 .smooth-foreground-spans { position: absolute; inset: 1px 0; overflow: hidden; border-radius: 8px; pointer-events: none; background: #eae7ec; }
 .smooth-foreground-spans i { position: absolute; inset-block: 0; background: var(--fill); }
 .smooth-foreground-spans i[data-unknown] { background: repeating-linear-gradient(135deg, #ddd9e1 0 2px, #f1eef2 2px 6px); }
-.smooth-frame-notes { margin: 12px 0 0; color: #4a4944; font-size: 14px; line-height: 1.7; }
+.page--smooth .grp:is([data-key="fps"],[data-key="session"],[data-key="games"]) .grp__head { padding: 18px 22px 0 36px; }
+.page--smooth .grp:is([data-key="fps"],[data-key="session"],[data-key="games"]) .grp__chapter { padding: 12px 22px 18px 36px; }
+.page--smooth .grp:is([data-key="fps"],[data-key="session"],[data-key="games"]) .grp__title { flex-direction: row; align-items: baseline; gap: 2px 18px; }
+.page--smooth :is([data-key="fps"],[data-key="games"]) .grp__line { width: auto; }
+.page--smooth :is([data-key="session"],[data-key="games"]) .grp__head { grid-template-columns: 0 minmax(0,1fr) 0 0; }
+.page--smooth [data-key="fps"] .grp__hero { --chart-h: clamp(184px,12vw,210px); }
+.page--smooth [data-key="fps"] .grp__extra { margin-top: 6px; }
+.frame-sync .grp-split__k { margin: 0 0 4px; }
+.session-window { position: absolute; inset: 16px 0 28px 58px; pointer-events: none; }
+.session-window i { position: absolute; inset-block: 0; min-width: 3px; border-inline: 1px solid #00a65091; background: linear-gradient(#00a65021,#00a6500a); }
+.session-window span { position: absolute; top: 2px; left: clamp(145px,var(--middle),100% - 145px); translate: -50% 0; max-width: 290px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #008441; color: white; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 7px; }
+.chart.is-pointing .session-window span, .chart__plot:has(.chart__flag:not([hidden])) .session-window span { display: none; }
+.session-title { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.session-title b { border-left: 6px solid #00a650; padding-left: 12px; color: var(--ink); line-height: 1.2; font-size: clamp(19px,1.65vw,27px); overflow-wrap: anywhere; }
+.session-scores { display: grid; grid-template-columns: 1.25fr 1fr 1fr; padding: 10px 0; background: linear-gradient(105deg,#e0f4df96,#f9fffc82); border: 1px solid #fffc; border-radius: 16px; }
+.session-scores div { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; padding-inline: clamp(10px,1vw,18px); gap: 3px 5px; color: #00783d; font-size: 16px; }
+.session-scores div + div { border-left: 1px solid #12482525; }
+.session-scores span { padding-right: 12px; color: var(--ink); font-weight: 550; }
+.session-scores span small { display: inline-block; margin-left: 10px; font-size: 13px; color: var(--ink-soft); font-weight: 400; }
+.session-scores b { font-size: clamp(25px,2.1vw,36px); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.session-scores div > small { font-size: 15px; font-weight: 600; }
+.session-scores em { font-size: 14px; font-style: normal; color: var(--ink-soft); }
+.session-plot + .stat-gap { margin: 10px 0 0; font-size: 15px; color: var(--ink-soft); }
+.session-scores[hidden] ~ .stat-gap { margin-top: 0; }
+.page--smooth .grp[data-key="session"] .grp__body { container-type: inline-size; }
+@container (max-width: 900px) {
+  .session-scores span { flex-basis: 100%; text-align: center; padding-right: 0; }
+  .session-scores em { text-align: center; }
+}
+.session-plot { position: relative; --chart-h: clamp(124px,8vw,146px); }
+.session-plot .chart__area { opacity: .52; }
+.session-plot .chart__x, .session-plot .chart__grid .is-time, .session-plot .chart__gap text { display: none; }
+.session-plot .chart__tip { top: 0; bottom: auto; background: #008441; color: white; font-weight: 600; }
+.session-ticks { position: absolute; inset: auto 0 4px 58px; height: 14px; font-size: 12px; line-height: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; pointer-events: none; }
+.session-ticks span { position: absolute; translate: -50% 0; }
+.session-ticks span:last-child { translate: -100% 0; }
+.session-list { display: grid; gap: 5px; }
+.session-list:not(:empty) { padding-block: 2px; }
+.session-list button { display: grid; grid-template-columns: minmax(166px,25%) minmax(0,1fr) minmax(124px,29%) 94px; align-items: center; padding: 7px clamp(12px,1.3vw,24px); border: 1px solid #3331; border-radius: 12px; background: #ffffff69; color: var(--ink); font: inherit; font-size: 16px; font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; transition: background .2s, border-color .2s; }
+.session-list button:hover { background: #fff9; border-color: #00a65077; }
+.session-list button[aria-pressed="true"] { background: linear-gradient(105deg,#d9f5dfca,#ebfff0aa); border-color: #00a65085; }
+.session-list :is(b,b + span) { border-left: 1px solid #13312124; padding-inline: clamp(12px,2vw,36px); overflow-wrap: anywhere; }
+.session-list b { font-size: 17px; font-weight: 600; }
+.session-list strong { justify-self: end; border-radius: 8px; padding: 3px 12px; font-size: 15px; color: #007a3f; text-align: center; }
+.session-list [aria-pressed="true"] strong { color: white; background: #008441; }
+.page--smooth [data-key="games"] .more { margin: 5px 12px 0 0; }
 .page--smooth [data-key="apps"] .grp-split { grid-template-columns: minmax(0,1fr); gap: 22px; }
 .page--smooth [data-key="apps"] :is(.vz-rank__label,.vz-rank__name small) { overflow: visible; white-space: normal; }
 .page--smooth [data-key="apps"] .vz-rank__name { display: grid; gap: 1px; font-size: 17px; }
