@@ -88,7 +88,7 @@
       const n = v?.[h.id], later = start && starts[h.id] && starts[h.id] > start ? `${md(starts[h.id])} 起才有记录` : '';
       const notes = [known(n) && n === 0 && last[h.id] && lastText(last[h.id]), later].filter(Boolean).join(' · ');
       return `<li><button type="button" class="ag-fam${tone(h.id)}" data-pick="${h.id}" data-host="${h.id}" aria-pressed="${only === h.id}" style="--host:${h.color}">
-        <span class="ag-fam__name"><i class="tp-swatch"></i>${h.name}</span><span class="ag-fam__num">${known(n) ? `${lower[h.id] ? '至少 ' : ''}${int(n)} ${unit}` : esc(missingText())}${notes ? `<small>${esc(notes)}</small>` : ''}</span></button></li>`;
+        <span class="ag-fam__name"><i class="tp-swatch"></i>${h.name}</span><span class="ag-fam__num">${known(n) ? `${lower[h.id] ? n ? '至少 ' : '已记 ' : ''}${int(n)} ${unit}` : esc(missingText())}${notes ? `<small>${esc(notes)}</small>` : ''}</span></button></li>`;
     }).join('')}</ul>`;
   }
   function stackCols(key, days, all, unit) {
@@ -146,18 +146,22 @@
   // —— 一、你跟三家说了多少 ——
   function talkSection(t, summaryAt) {
     const key = 'talk', p = period[key], w = t.win[p], f = only, days = inWindow(t.days, w.start);
-    const value = f ? w.v[f] : sum(w.v, HOSTS), lower = f ? w.lower[f] || !known(w.v[f]) : partial(w.v, HOSTS, w.lower);
-    const todayN = f ? t.today.v[f] : sum(t.today.v, HOSTS), todayKnown = f ? known(t.today.v[f]) : HOSTS.some(h => known(t.today.v[h.id]));
+    const hosts = f ? [fam(f)] : HOSTS, value = sum(w.v, hosts), lower = partial(w.v, hosts, w.lower);
+    const incomplete = lower && !value && (hosts.some(h => known(w.v[h.id])) ? '已记 0 句，记录不全' : f ? `${fam(f).name} 的句数没读到` : '三家的句数没读到');
+    const todayN = sum(t.today.v, hosts), missing = hosts.filter(h => !known(t.today.v[h.id])).map(h => h.name);
+    const read = hosts.filter(h => known(t.today.v[h.id])).map(h => h.name);
     const lastAt = f ? t.last[f] : Object.values(t.last).filter(Boolean).sort().at(-1);
     const to = f ? `跟 ${fam(f).name} ` : '';
-    const todayText = !todayKnown ? '' : todayN > 0 ? `今天到 ${T.clock(t.at)} ${to}说了 ${int(todayN)} 句` : `今天到 ${T.clock(t.at)} 还没${to}说${lastAt ? ` · ${lastText(lastAt)}` : ''}`;
+    const todayText = `今天到 ${T.clock(t.at)} ` + (missing.length
+      ? `${read.length ? `${read.join('、')} ${read.length > 1 ? '共 ' : ''}${int(todayN)} 句，` : ''}${missing.join('、')} 的句数没读到`
+      : todayN > 0 ? `${to}说了 ${int(todayN)} 句` : `还没${to}说${lastAt ? ` · ${lastText(lastAt)}` : ''}`);
     return `<section class="tp-panel ag-moved" id="talk">${head(key, `${you()}跟三家说了多少`, t.win.all.start, asof(t.at, summaryAt))}
       <div class="tp-grid ag-mgrid"><div class="ag-mleft">
-        <p class="ag-mbig">${esc(lead(p, f ? w.starts[f] || w.start : w.start))}${you()}${esc(to)}<span class="ag-mbig__tail">说了 ${bigNum(key, value || 0, f, lower)} 句</span></p>
+        <p class="ag-mbig">${esc(lead(p, f ? w.starts[f] || w.start : w.start))}${incomplete ? ` ${esc(incomplete)}` : `${you()}${esc(to)}<span class="ag-mbig__tail">说了 ${bigNum(key, value, f, lower)} 句</span>`}</p>
         ${famRows(key, HOSTS, w.v, '句', { lower: w.lower, last: t.last, starts: t.starts, start: p === 'all' ? w.start : null })}
         ${todayText ? `<p class="tp-small ag-mtoday">${esc(todayText)}</p>` : ''}</div>
         <div>${days.length ? stackCols(key, days, HOSTS, '句') : '<p class="tp-empty">这段时间没有按天的记录。</p>'}${chips()}</div></div>
-      <p class="tp-small ag-mnote">按原话存档里${you()}发给每家的消息算，一条算一句，北京时间零点分天。${days.length && w.start && days[0].date > w.start ? `按天的柱子从 ${esc(md(days[0].date))} 起，更早的只算在合计里。` : ''}${t.gaps.length ? `${esc(t.gaps.join('、'))} 有几个月的档案缺了或读不了，这几家写的是至少。` : ''}</p></section>`;
+      <p class="tp-small ag-mnote">按原话存档里${you()}发给每家的消息算，一条算一句，北京时间零点分天。${days.length && w.start && days[0].date > w.start ? `按天的柱子从 ${esc(md(days[0].date))} 起，更早的只算在合计里。` : ''}${t.gaps.length ? `${esc(t.gaps.join('、'))} 有几个月的档案缺了或读不了，只算了读到的句数。` : ''}</p></section>`;
   }
   // —— 二、三家常用的技能 ——
   let missingText = () => U.waitMissing();
