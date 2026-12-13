@@ -732,7 +732,7 @@
     function draw(firstOpen) {
       const s = states.get('home'), meta = s?.meta;
       const hasHeader = s?.viewer?.kind === openRows.kind && s.data?.needs && !s.warming;
-      if (openRows.items || hasHeader) U.anchor(() => {
+      if (openRows.items || hasHeader || openRows.meta.withdrawn) U.anchor(() => {
         render(hasHeader ? s.data : { needs: {} }, {
           ...(hasHeader ? meta : openRows.meta), now: hasHeader ? s.now : openRows.at, firstOpen, headerMissing: !hasHeader,
         });
