@@ -29,6 +29,7 @@
 //                                     off_spans 是使用记录确认的关机区间，同样用 Unix 秒，只分类斜纹中相交的部分。
 //                                     sleep_spans 可省，是睡眠区间，格式同 off_spans，斜纹里相交的部分写“睡眠”。
 //                                     bucket_seconds 可省；点读只用所在桶的样本，首桶可从图窗起点截断。
+//                                     exact_buckets 为真时，大图逐格画原值；两端不足一个像素的格子仍能指读。
 //                                     series.chart_window 可单独给 from/to、bucket_seconds、bucket_offset_seconds、missing_intervals。
 //   c.show(ids, { title, unit, floor, ceil, stack })   换成另几条线（300 毫秒淡换，纵轴范围和单位跟着换）
 //   c.wait('还没读到')               没有数时图里写一句话（建好时自己写“正在读”）
@@ -424,6 +425,7 @@
       const bridge = tiny ? 0 : opts.bridge ?? 0, px = kind === 'spark' ? 12 : BUCKET;
       // 一段的折点：按像素分桶取平均；最后一桶钉到真的最后一个点上（不然线停在那一桶的平均时刻，离“现在”那颗点差半桶，像断了一截）
       const verts = (seg) => {
+        if (payload.exact_buckets && kind === 'hero') return seg.map(([t, v]) => [t, v, v, v]);
         const bk = buckets(seg, x, px), [t1, v1] = seg.at(-1), end = bk.at(-1);
         if (end && end[0] !== t1) {
           if (x(t1) - x(end[0]) < 2) bk[bk.length - 1] = [t1, v1, Math.min(end[2], v1), Math.max(end[3], v1)];
@@ -784,6 +786,8 @@
           local = (clientX - r.left) * W / r.width;
         }
         const px = Math.min(Math.max(local - pad.left, 0), W - pad.left);
+        if (payload.exact_buckets && px >= W - pad.left - 1) return data.t1;
+        if (payload.exact_buckets && px <= 1) return data.t0;
         const at = data.t0 + (px / (W - pad.left)) * (data.t1 - data.t0);
         return opts.intervalStarts ? at : Math.round(at);
       });
