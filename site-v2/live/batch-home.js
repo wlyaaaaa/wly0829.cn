@@ -566,7 +566,7 @@
     const next = categories.filter(row => Date.parse(row.next_at) > Date.parse(now) && !['off', 'paused'].includes(row.state))
       .sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at))[0];
     const repairPlan = (row, clock) => row.id === 'auto-repair' && clock
-      ? clock + ({ pickup: ' 预计接手', review: ' 再核', retry: ' 重试' }[row.next_kind] || '（没注明做什么）') : '';
+      ? ({ pickup: `最早 ${timeInDay(row.next_at, now)} 可接`, review: `${clock} 再核`, retry: `${clock} 重试` }[row.next_kind] || `${clock}（没注明做什么）`) : '';
     const planned = next && dayStart(next.next_at) === dayStart(now) ? next : null;
     const points = v.runs?.map(row => ({ at: row.at, kind: row.ok === false ? 'bad' : 'ok', href: automationHref(row),
       tip: [homeClock(row.at, options), row.ok === false ? '没做成' : '做成了', ui.text(row.title)].filter(Boolean).join(' · ') }));
