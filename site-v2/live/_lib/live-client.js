@@ -110,7 +110,7 @@
       phone: { 'details': 'details' },
       apps: { 'details': 'details' }, security: { '.vz-audit__head,.security-audit-group details': 'audit' }
     };
-    let current, pageSent = navigationType === 'reload';
+    let current, pageSent = navigationType === 'reload' || !!window.LiveView?.switched;
     const summaries = new WeakMap();
     const cardPrefix = 'card/' + page + '/';
     const cardKey = name => cardPrefix + name;
@@ -245,6 +245,7 @@
   // 连上那一刻：整页所有块马上重取；网站出了新版就整页重新载入，回到原来看的位置（本人 07:52“连上我看公网还不是新的页面”）。
   const RELOAD_Y = 'wly-live-reload-y';
   let loadedRelease = null, restoreY = (() => { try { const y = sessionStorage.getItem(RELOAD_Y); sessionStorage.removeItem(RELOAD_Y); return y == null ? null : Number(y); } catch { return null; } })();
+  let currentRelease = window.LiveView?.switched?.release;
   const releaseId = () => fetch('/release-identity.json' + '?at=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) })
     .then(r => r.ok ? r.json() : null).then(j => j?.release_id || null).catch(() => null);
   function reloadPage() {
@@ -1887,7 +1888,14 @@
         if (waitingOnData) noteReadFailure(e);
         else noteReadSuccess(e);
         e.lagging = waitingOnData && e.data !== null && isMain(e);
-        if (!loadedRelease && fixture === null && isMain(e)) loadedRelease = releaseId();
+        if (!loadedRelease && fixture === null && isMain(e)) {
+          // 复用的是公共模板。沿用首份主读数后的核版，已换版就按重连的方式取新页。
+          loadedRelease = releaseId().then(now => {
+            if (now && currentRelease && now !== currentRelease) reloadPage();
+            currentRelease = now || currentRelease;
+            return currentRelease;
+          });
+        }
         let renewed = false;
         // 公网回来的是弱标签 W/"live-…"；弱标签也要认出后台实例，否则后台重载后旧标签页停在旧数上
         const instance = visitorGeneration || liveInstance(response);
@@ -2323,7 +2331,7 @@
   }
   // 页面上调 Live.refresh(false, true) 的只有页眉重读按钮；重连按钮和授权写完走内部的 true。
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
-  window.Live = { reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
+  window.Live = { release: () => currentRelease, reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
     readProjectRosterTogether: () => projectKey && directOverride !== false && directVisitor({ token: device() }),
     screenHistory,

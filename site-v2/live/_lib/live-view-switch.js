@@ -73,7 +73,17 @@
         setTimeout(() => {
           // 两版各自在新文档取数，展开区只交接位置，不复用上一版正文。
           try { sessionStorage.setItem(RESUME, JSON.stringify({ at: spinning })); } catch { /* 记不下：新页面照常显示，只少接着转那一段 */ }
-          if (live) window.LiveUI?.rememberHeaderPosition();
+          // 同址替换让浏览器按原有效期取公共模板。带锚点（包括空 #）会留在旧文档，来源和配对也照原路。
+          const replace = live && !location.href.includes('#') && !new URLSearchParams(location.search).has('via') && !window.Live?.paired;
+          const switched = replace ? { release: window.Live?.release?.() } : null;
+          if (live) window.LiveUI?.rememberHeaderPosition(switched, !shown);
+          if (replace && history.state?.liveUI?.switched) {
+            // 原重载没有跨页快照，不能让新身份的页面透出上一版正文。
+            addEventListener('pageswap', e => {
+              if (e.activation?.navigationType === 'replace' && e.activation.entry?.url === location.href) e.viewTransition?.skipTransition();
+            }, { once: true });
+            return location.replace(location.href);
+          }
           location.reload();
         }, TURN / 2);
       };
@@ -96,6 +106,7 @@
     }
   }
   window.LiveView = {
+    switched: live && window.performance?.getEntriesByType?.('navigation')[0]?.type === 'navigate' && window.history?.state?.liveUI?.switched,
     isPublic: () => publicView,
     headers: token => ({ ...(!site ? { 'X-Wly-View': publicView ? 'public' : 'owner' } : {}),
       ...(!publicView && token ? { 'X-Cockpit-Device': token } : {}) }),
