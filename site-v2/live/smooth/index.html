@@ -137,10 +137,58 @@
 .session-plot + .stat-gap { margin: 10px 0 0; font-size: 15px; color: var(--ink-soft); }
 .session-scores[hidden] ~ .stat-gap { margin-top: 0; }
 .page--smooth .grp[data-key="session"] .grp__body { container-type: inline-size; }
+.session-title button { padding: 7px 15px; border: 1px solid #00a65077; border-radius: 60px; background: #fffb; color: #00753e; font: inherit; font-weight: 600; cursor: pointer; }
+.is-total .game-plots > div { cursor: pointer; }
+.game-plots [data-round]:is(:hover,:focus) rect { fill: #00a65050; }
+.play-rank:empty, .play-total:empty, .grp.is-total .grp__name, .page--smooth .grp.is-total .grp__head:not(:has(.grp__line > span:not(:empty))) { display: none; }
+.page--smooth .grp.is-total .grp__chapter { padding-top: 20px; }
+.is-total .grp__extra { display: grid; grid-template-columns: minmax(270px,24%) minmax(0,1fr); column-gap: clamp(20px,1.8vw,34px); }
+.is-total .game-plots, .is-total .stat-gap { grid-column: 2; }
+.play-rank { grid-area: 1 / 1 / 4 / 2; border-right: 1px solid #23312220; padding-right: 22px; display: flex; flex-direction: column; gap: 14px; }
+.play-rank strong, .play-total strong { font-size: clamp(23px,1.65vw,32px); font-weight: 720; line-height: 1.3; overflow-wrap: anywhere; }
+.play-rank small, .play-total small { display: block; font-size: 14px; color: #506156; font-weight: 550; }
+.play-rank > div > small { margin-top: 6px; }
+.play-rank > div + div { display: grid; gap: 9px; max-height: 346px; overflow: auto; }
+.play-rank button { border: 1px solid #23412b1a; border-radius: 16px; padding: 12px 16px; text-align: left; background: #ffffff6b; font: inherit; font-size: clamp(15px,.99vw,19px); line-height: 1.3; color: inherit; cursor: pointer; display: grid; gap: 9px; }
+.play-rank button[aria-pressed="true"], .play-rank button:hover { background: #00a65014; border-color: #00a650ad; color: #007b3c; }
+.play-rank b { display: flex; justify-content: space-between; gap: 6px; overflow-wrap: anywhere; font-size: clamp(15px,.93vw,19px); }
+.play-rank b::after { content: "›"; color: #627168; font-size: 20px; }
+.play-rank button span { display: flex; align-items: baseline; justify-content: space-between; font-weight: 650; font-size: 16px; }
+.play-rank i { display: block; height: 6px; border-radius: 4px; background: #15391d10; }
+.play-rank i i { background: linear-gradient(to right,#70c792,#298355); }
+.play-rank [aria-pressed="true"] i i { background: linear-gradient(to right,#00a650,#008940); }
+.play-total { grid-area: 1 / 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.play-total span { margin-left: auto; color: #007d40; font-size: 17px; font-weight: 650; }
+.play-total span small { display: inline; margin-right: 12px; }
+.play-total span b { font-size: clamp(30px,2.2vw,42px); line-height: 1; }
+@container (max-width: 1500px) {
+  .page--smooth .grp.is-total .grp__chapter { padding-right: 28px; }
+  .play-rank { padding-right: 15px; }
+}
+@container (max-width: 1170px) {
+  .is-total .grp__extra { display: flex; flex-direction: column; }
+  .play-total { order: -1; }
+  .play-rank { order: -2; border: 0; padding: 0; gap: 6px; margin-bottom: 14px; }
+  .play-rank > div:first-child { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  .play-rank > div + div { grid-template-columns: repeat(3,minmax(0,1fr)); max-height: 185px; }
+  .play-rank button { padding: 8px 10px; gap: 5px; grid-template-rows: 1fr auto auto; }
+}
 @container (max-width: 900px) {
   .session-scores div > span { flex-basis: 100%; text-align: center; padding-right: 0; }
-  .session-scores em { text-align: center; text-wrap: balance; }
+  .session-scores div { align-content: start; align-items: baseline; row-gap: 6px; }
+  .session-scores div > span { line-height: 22px; }
+  .session-scores :is(b, strong) { font-size: 20px; line-height: 26px; }
+  .session-scores div > em { flex-basis: 100%; margin: 0; line-height: 1.5; text-align: center; text-wrap: pretty; }
+  .game-plots > div :is(text[y="167"],circle[cy="162"]) { transform: translateY(-9px); }
 }
+.game-plots:not([hidden]) { display: grid; position: relative; grid-template-columns: minmax(0,74fr) minmax(0,26fr); gap: 10px 24px; margin-top: 14px; align-items: center; }
+.game-plots > div { grid-area: 1 / 1 / 3 / 2; position: relative; }
+.game-plots button { position: relative; grid-column: 2; padding: 12px 14px 6px; border-radius: 16px; border: 0; background: #ffffff80; cursor: pointer; box-shadow: inset 0 0 0 1px #fffb,0 1px 2px #1420130a; transition: background .2s, translate .2s; }
+.game-plots button:hover { background: #ffffffbe; translate: 0 -1px; }
+.game-plots svg { display: block; overflow: visible; font-family: 'Segoe UI','Microsoft YaHei UI',sans-serif; font-variant-numeric: tabular-nums; letter-spacing: 0; animation: live-swap var(--t-swap) ease both; }
+.game-plots i { position: absolute; inset-block: 34px 36px; border-left: 1px dashed #1c6644aa; pointer-events: none; }
+.game-plots span { position: absolute; top: -3px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 96%; padding: 5px 12px; background: #007b40; color: white; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; border-radius: 8px; pointer-events: none; z-index: 1; }
+
 .session-plot { position: relative; --chart-h: clamp(124px,8vw,146px); }
 .session-plot .chart__area { opacity: .52; }
 .session-plot .chart__line:has(.chart__dot) { clip-path: none; }
@@ -155,11 +203,9 @@
 .session-filter label:first-child { width: 24%; min-width: 0; }
 .session-filter label + label::before, .session-filter button::before { content: ""; position: absolute; left: clamp(-22px,-1.4vw,-8px); top: 50%; translate: 0 -50%; height: 22px; border-left: 1px solid #13312130; }
 .session-filter svg { position: absolute; left: 13px; width: 21px; stroke: #00A650; fill: none; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
-.session-filter :is(input,select,button) { font: inherit; color: inherit; }
-.session-filter :where([type="search"],select) { padding: 6px 10px 6px 44px; height: 40px; border: 1px solid #2c603623; border-radius: 10px; background: #ffffffb5; }
+.session-filter :is(input,button) { font: inherit; color: inherit; }
+.session-filter :where([type="search"]) { padding: 6px 10px 6px 44px; height: 40px; border: 1px solid #2c603623; border-radius: 10px; background: #ffffffb5; }
 .session-filter [type="search"] { width: 100%; min-width: 0; border-color: #00a65063; }
-.session-filter select { appearance: none; padding-right: 34px; cursor: pointer; box-shadow: 0 2px 7px #183b2210; }
-.session-filter label:has(select)::after { content: ""; position: absolute; right: 15px; top: 14px; width: 8px; height: 8px; border: solid #008441; border-width: 0 2px 2px 0; rotate: 45deg; pointer-events: none; }
 .session-filter [type="checkbox"] { width: 20px; height: 20px; margin: 0 10px 0 0; accent-color: #00A650; cursor: pointer; }
 .session-filter button { position: relative; cursor: pointer; background: none; border: 0; padding: 6px 0; white-space: nowrap; }
 .session-filter button:hover { text-decoration: underline; }

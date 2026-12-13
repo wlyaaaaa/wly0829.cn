@@ -24,7 +24,7 @@
   let viewer = 'public', task, now = Date.now(), offline = false, packetAt = null, selected = false;
   const RUN_BATCH = 50;
   let restShown = RUN_BATCH;
-  // 后台按页给运行记录（runs_page）时：更早的批次照游标取来放在这里，按开始的那一秒去重；首包刷新时已经摆出来的也留着，不出空档（M643）
+  // 后台按页给运行记录时，保留已经翻到的后页，按开始的那一秒去重。计划任务首包已给全明细就整份换（M643、M283）。
   let olderRuns = new Map(), olderViewer = null, deepCursor, pageLoading = false, pageFailed = false, pickedRun = null, pickAsked = false;
   const pageOf = d => d?.runs_page && typeof d.runs_page === 'object' && Array.isArray(d.runs) ? d.runs_page : null;
   let detailWatches = [];
@@ -337,7 +337,9 @@
   }
   function readNotice(d, coverage, runs, covered, kind) {
     const from = time(coverage?.from), to = time(coverage?.to);
-    const range = valid(from) && valid(to) && from <= to && to <= now ? `记录覆盖 ${stamp(from)} 至 ${stamp(to)}` : '';
+    const previous = kind === 'plan' && coverage?.gap_reason === 'history_read_failed';
+    const range = valid(from) && valid(to) && from <= to && to <= now
+      ? `${previous ? '上次读到的时段' : '记录覆盖'} ${stamp(from)} 至 ${stamp(to)}` : '';
     if (kind === 'schedule') {
       const history = d.schedule_readings?.history;
       const prefix = runs.length ? history?.state === 'partial' ? '近 7 天其余的运行查不全' : '其余运行记录' : '运行记录';
@@ -346,7 +348,8 @@
     }
     const gap = covered ? '' : miss(runs.length ? '其余运行记录' : '运行记录');
     const freshHistory = valid(to) && time(d.runs_at) === to && coverage.reliable !== false && !coverage.gap_reason;
-    const reason = range && (text(d.gap).startsWith('最近一次记录于') || freshHistory && U.isReadingCutoff(text(d.gap))) ? '' : field(d.gap, '缺数原因');
+    const reason = range && !previous && (text(d.gap).startsWith('最近一次记录于') || freshHistory && U.isReadingCutoff(text(d.gap)))
+      ? '' : field(d.gap, '缺数原因') || (previous ? '这次没读到最新的 Windows 运行日志' : '');
     return [...new Set([esc(range), reason, esc(gap)].filter(Boolean))].join(' · ');
   }
   function disabledStatus(d) {
@@ -430,7 +433,8 @@
       : kind === 'pickup' ? ['AI 自动接活', d.trigger_text, d.executor] : ['AI 定时任务', bjSchedule(d) ?? d.schedule];
     write($('task-meta'), info.filter(Boolean).map(v => field(v, '任务说明')).join(' · '));
     write($('task-purpose'), purpose(d, kind));
-    write($('task-week'), kind === 'plan' ? week(d.days7, runs, quiet) : quiet ? `<div class="task-week"><strong>${quiet}</strong></div>` : '');
+    const dayRuns = kind === 'plan' && pageOf(d) && d.days7?.length && olderRuns.size ? runsOf(d).runs : runs;
+    write($('task-week'), kind === 'plan' ? week(d.days7, dayRuns, quiet) : quiet ? `<div class="task-week"><strong>${quiet}</strong></div>` : '');
     // 后台给了这条任务能做的事（actions）就照它画，空的就不画；老包没有这个字段时照原来两个按钮，停用的不画“问停法”
     const off = d.state === 'disabled' || d.enabled === false;
     const acts = U.actions(d, Array.isArray(d.actions) ? d.actions
@@ -735,7 +739,9 @@
         const kind = meta.viewer?.kind || 'public';
         if (kind === viewer && task && task.q !== 'warming' && (!d || !Object.keys(d).length || d.q === 'warming') && !meta.withdrawn && !meta.publicationRevoked) return;
         viewer = kind; packetAt = meta.at; nextReadAt = meta.nextAt; changed = true;
-        if (olderViewer !== viewer || meta.publicationRevoked) { olderRuns = new Map(); deepCursor = undefined; pickedRun = null; pickAsked = pageFailed = false; olderViewer = viewer; }
+        const page = pageOf(d);
+        const allRuns = page && variantOf(d) === 'plan' && page.next_cursor == null && page.total === d.runs.length;
+        if (olderViewer !== viewer || meta.publicationRevoked || allRuns) { olderRuns = new Map(); deepCursor = undefined; pickedRun = null; pickAsked = pageLoading = pageFailed = false; olderViewer = viewer; }
         else if (pageOf(task)) keepRuns(task.runs);
         task = d;
       },
