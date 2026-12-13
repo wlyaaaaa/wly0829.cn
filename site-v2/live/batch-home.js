@@ -565,10 +565,15 @@
     const categories = [...byId.values()];
     const next = categories.filter(row => Date.parse(row.next_at) > Date.parse(now) && !['off', 'paused'].includes(row.state))
       .sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at))[0];
+    const repairPlan = (row, clock) => row.id === 'auto-repair' && clock
+      ? clock + ({ pickup: ' 预计接手', review: ' 再核', retry: ' 重试' }[row.next_kind] || '（没注明做什么）') : '';
     const planned = next && dayStart(next.next_at) === dayStart(now) ? next : null;
     const points = v.runs?.map(row => ({ at: row.at, kind: row.ok === false ? 'bad' : 'ok', href: automationHref(row),
       tip: [homeClock(row.at, options), row.ok === false ? '没做成' : '做成了', ui.text(row.title)].filter(Boolean).join(' · ') }));
-    if (points && planned && !oldRuns) points.push({ at: planned.next_at, kind: 'next', href: planned.href, tip: homeClock(planned.next_at, options) + ' ' + ui.name(planned) });
+    if (points && planned && !oldRuns) {
+      const clock = homeClock(planned.next_at, options);
+      points.push({ at: planned.next_at, kind: 'next', href: planned.href, tip: (repairPlan(planned, clock) || clock) + ' ' + ui.name(planned) });
+    }
     const stamp = offline || oldRuns ? R.timed(runsAt) && U.date(runsAt) : '今天';
     const queryDay = stamp && stamp !== '今天' ? homeDay.format(new Date(runsAt)) : 'today';
     const old = d.results_today?.retained_fields || {};
@@ -581,7 +586,8 @@
       bar = timebar(points, runsAt, route, `${stamp || ''}每一轮`, offline || oldRuns);
     } else if (points) {
       const when = offline || oldRuns || oldData(d) || oldData(d.results_today || {}) ? '当时' : '今天';
-      const upcoming = next && ui.link(next.href, `下一轮 ${esc(timeInDay(next.next_at, now))}${homeSafe(next.href) ? ' ›' : ''}`, 'b6-go');
+      const clock = next && timeInDay(next.next_at, now);
+      const upcoming = next && ui.link(next.href, esc(repairPlan(next, clock) || `下一轮 ${clock}`) + (homeSafe(next.href) ? ' ›' : ''), 'b6-go');
       bar = emptyTimebar(wrapPhrases([`${when}还没有一轮跑完`, upcoming]));
     }
     const lines = [], waiting = [], waitingNames = [];
@@ -607,10 +613,11 @@
           clock ? `${clock} 那${unit}没${verb}` : `有一${unit}没${verb}`;
       const counting = problem && (row.id === 'excerpt' ? '摘一句不计入上方轮数' :
         row.counts_as_round === false && '还没叫 AI，不算一轮');
+      const due = homeClock(row.next_at, options, ['weekly-rules', 'weekly-laptop', 'weekly-mcp', 'weekly-live'].includes(row.id));
       const fact = problem ? failure
         : active ? `${offline || oldStatus ? '当时在干' : '在干'}${activity ? `：${esc(activity)}` : ''}`
           : tone === 'closed' ? base.state === 'paused' ? '暂停' : '关着' : tone === 'ok' ? '照常'
-            : homeUnit(homeClock(row.next_at, options, ['weekly-rules', 'weekly-laptop', 'weekly-mcp', 'weekly-live'].includes(row.id))) || ui.field(row.waiting_for);
+            : homeUnit(repairPlan(row, due) || due) || ui.field(row.waiting_for);
       // 说明先写题名再写原因，合成一段，首页最多两行、超出用省略号（样式见首页 .hc-say）；
       // 后面的“修好了，等验收 ›”“下一轮…”另起一段照常露出，全文点进详情看（M1216、M1263）。
       const say = problem ? [esc(namedFailure ? '' : subject || ''), esc(ui.reason(row))].filter(Boolean).join('：') : '';
