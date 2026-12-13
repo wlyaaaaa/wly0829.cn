@@ -1522,7 +1522,7 @@
     (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/[^/]+\/artifacts$|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource));
   const cloudReadFailed = error => error.status >= 500 || [408, 429].includes(error.status) ||
     ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name);
-  async function lastPublic(signal) {
+  async function lastPublic(signal, restrict) {
     const active = connectionEntries().filter(e => (e.listeners.size || e.pending) && !paged(e) && !e.withdrawn && !itemDetail(e));
     if (directGroup) {
       const requested = [mainGroup], groups = new Map(), resources = Object.create(null);
@@ -1542,12 +1542,16 @@
       if (tableGroup === 'automation') resources['automation?view=summary'] = resources.automation;
       return { last: ids.join(':'), resources, groups };
     }
-    const first = await directJson(directDir, signal, 'directory'), before = directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
+    const first = await directJson(directDir, signal, 'directory'), index = first.value, row = index?.generations?.[0];
+    if (!row?.id || index.offline_generation !== row.id || index.v !== 1 || index.policy !== visitorPolicy) throw Error('public-rules');
+    restrict(row.routes, index.rules);
+    const before = directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
+    restrict(row.routes, before.rules, before.audience);
     const paths = new Set(active.map(e => e.path)), resources = Object.create(null);
     if (liveHome) { paths.add('computer'); paths.add('computer/traffic'); }
     const selected = new Map();
     for (const path of paths) {
-      if (!Object.hasOwn(first.value?.generations?.[0]?.routes || {}, path)) continue;
+      if (!Object.hasOwn(row.routes || {}, path)) continue;
       selected.set(path, directListed(first.value, before, path, first.clock, true));
     }
     await Promise.all([...selected].map(async ([path, { id, file }]) => {
@@ -1566,16 +1570,24 @@
       if (current.id !== row.id || current.at !== row.at || current.file !== row.file ||
           current.published < row.published) throw Error('directory-changed');
     }
-    return { last: last.value.offline_generation, resources, selected };
+    return { last: last.value.offline_generation, resources, selected, proof: after };
   }
   let lastReading;
   function readLast(e) {
     if (lastReading || publicPaused || document.hidden) return;
-    const request = lastReading = lastPublic(AbortSignal.timeout(15000)).catch(error =>
-      cloudReadFailed(error) ? null : { last: 'missing', resources: {} });
-    request.then(file => {
+    const request = lastReading = lastPublic(AbortSignal.timeout(15000), (routes, rules, audience) => {
+      // 先从旧稿撤掉已不准看的读数。别路读不到时保留其余原稿，新稿核齐后再整份换。
+      const old = fallbackFile;
+      if (!old?.selected) return;
+      const same = old.proof.rules === rules && (!audience || old.proof.audience === audience);
+      const selected = new Map([...old.selected].filter(([path]) => same && validAudience(routes?.[path])));
+      if (selected.size !== old.selected.size) apply({ ...old, selected,
+        resources: Object.fromEntries([...selected.keys()].map(path => [path, old.resources[path]])) }, true);
+    }).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {} });
+    request.then(apply);
+    function apply(file, interim = false) {
       if (request !== lastReading) return;
-      lastReading = null;
+      if (!interim) lastReading = null;
       if (e.stopped || e.token !== device() || publicPaused || e.withdrawn) return;
       // 先前已读到主数时仍按原有三次失败判定；首次进来没有正文才先给公开稿。
       // 最新清单已经不准读时，绝不能把底下的旧正文重新显示出来。
@@ -1588,7 +1600,7 @@
       fallbackFile.wait = keep && !!fallbackFile.resources[e.path] &&
         connectionEntries().every(item => !item.data || item.viewer.kind === 'owner' || fallbackFile.resources[item.path]);
       for (const item of connectionEntries()) if (item.listeners.size) emit(item);
-    });
+    }
   }
   function resetFallback() {
     lastReading = null;
