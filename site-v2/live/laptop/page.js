@@ -195,28 +195,27 @@
     const fresh = (stamp, limit, current = now) => !!at(stamp) && !(finite(limit) && ((Date.parse(state.meta?.visitorAt) || current) - Date.parse(stamp)) / 1000 > limit);
     const seen = at(x?.observed_at);
     const checked = x?.state === 'online';
-    const disconnected = state.offline || x?.state === 'offline';
+    const laptopOff = x?.state === 'offline', disconnected = state.offline || laptopOff;
+    const unconfirmed = !checked && !pending && !laptopOff;
     const readingsOld = !!last && (!!x.read_error || !fresh(x.at, x.stale_after));
     const note = x?.read_error_reason ?? x?.missing_reason ?? (typeof x?.read_error === 'string' ? x.read_error : null);
-    page.dataset.deviceState = checked ? 'online' : pending ? 'loading' : 'offline';
+    page.dataset.deviceState = checked ? 'online' : pending ? 'loading' : laptopOff ? 'offline' : 'unknown';
     // 缺这一轮连接回执时不说“笔记本连不上”。
-    const unconfirmed = seen || at(x?.last_online);
-    headline = checked ? '在线' : pending ? U.waitWord : x?.state === 'offline' ? '笔记本连不上'
-      : unconfirmed ? (last ? `笔记本在线状态未重新确认 · ${last} 的数` : '笔记本在线状态未重新确认')
-        : x ? '笔记本连接正在核对' : unavailable(note);
+    headline = checked ? '在线' : pending ? U.waitWord : laptopOff ? '笔记本连不上'
+      : x ? '这次没确认是否在线' : unavailable(note);
     // 笔记本确认离线时：写从几点起连不上（后台 offline_since，M918）；observed_at 这时是确认离线那次探测，
     // 不能当“最后确认在线”，改用 last_online，不然会出现“自 22:10 起连不上 · 最后确认在线 22:40”打架
-    const laptopOff = x?.state === 'offline' && !checked, offSince = laptopOff ? time(x.offline_since, now) : '';
+    const offSince = laptopOff ? time(x.offline_since, now) : '';
     const confirmed = time(checked ? seen : x?.last_online, now);
     const confirmation = checked ? '最近确认' : '<span class="laptop-state-unit">最后确认在线</span>';
     const stamp = (offSince ? ` · 自 ${U.esc(offSince)} 起` : '') + (confirmed ? ` · ${confirmation} ${U.esc(confirmed)}` : disconnected && !last ? ' · 没有留存读数' : '');
-    const readings = (checked || laptopOff || !unconfirmed) && (readingsOld || updating) && last && last !== confirmed ? ` · ${last} 的数` : '';
+    const readings = last && (unconfirmed || (readingsOld || updating) && last !== confirmed) ? ` · ${last} 的数` : '';
     // 怎么判在不在线（M928，数照后台回包里这台笔记本的 refresh_seconds、stale_after，不写死）：
-    // 每 1 分钟确认一次；超过 3 分钟没确认上写“这次没确认上”；远程连接（Tailscale 或笔记本的远程通道）报它离线才写“连不上”
+    // 笔记本状态未确认时只写上次的结果和时刻，远程连接确认离线才写“连不上”。
     const every = finite(x?.refresh_seconds) && x.refresh_seconds > 0 ? x.refresh_seconds : null, expire = finite(x?.stale_after) && x.stale_after > 0 ? x.stale_after : null;
     const span = s => s % 60 ? `${s} 秒` : `${s / 60} 分钟`;
     const keepWords = text => text.replace(/(?:这次)?没确认连上|(?:\d{2}-\d{2} )?\d{2}:\d{2} 时的|\d+ (?:分钟|秒)|连不上|离线|超过|确认/g, '<span class="laptop-state-unit">$&</span>');
-    const rule = every && expire ? keepWords(` · 每 ${span(every)}确认一次在线，超过 ${span(expire)}没确认连上就写“这次没确认连上”，远程连接报它离线才写“连不上”`) : '';
+    const rule = !unconfirmed && every && expire ? keepWords(` · 每 ${span(every)}确认一次在线，超过 ${span(expire)}没确认就保留上次结果，确认离线才写“连不上”`) : '';
     // 在线时“●”单独一格，后面整段折行后跟“在线”两个字对齐（不回到圆点底下）
     const rest = `${stamp}${U.esc(readings)}${note ? ` · ${field(note, '读取原因')}` : ''}${rule}`;
     $('laptop-state').classList.toggle('laptop-state--dot', checked);
@@ -243,13 +242,16 @@
     read('cpu', metric(sampled ? x.cpu_pct : null, 'CPU 占用', pct));
     read('memory', metric(memoryRatio, '内存占用', pct), memory ? `已用 ${metric(memory.used, '内存用量', gb)} / ${metric(memory.total, '总内存', gb)}` : '');
     read('disk', metric(diskFree, '系统盘余量', gb), x?.system_drive ? `系统盘 ${field(x.system_drive, '系统盘')}` : '');
+    const tsOld = unconfirmed && typeof x?.tailscale_online === 'boolean';
+    const tsAt = x?.connection_source === 'tailscale' && seen;
+    const pastNetwork = tsOld && tsAt ? `最后确认${x.tailscale_online ? '在线' : '离线'} ${U.esc(time(tsAt, now))}` : '当前未确认';
     read('network', x?.network_type == null ? missingMetric('联网方式')
       : display({ wifi: 'Wi-Fi', ethernet: '有线' }[x.network_type] ?? x.network_type, '联网方式'),
-      pending ? '' : `Tailscale ${truth(x?.tailscale_online, '在线', '离线', '状态', true)}`);
+      pending ? '' : `Tailscale ${tsOld ? pastNetwork : truth(x?.tailscale_online, '在线', '离线', '状态', true)}`);
     // 远程连接看 data.remote 里副机 MCP 自己那一行（state、at、authenticated_at），写法和电脑页一样
     const mcp = state.data?.remote?.find?.(row => row.id === 'secondary-mcp');
     const mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at, now);
-    const mcpOld = ['online', 'offline'].includes(mcp?.state) && (state.meta?.source === 'fallback' ||
+    const mcpOld = ['online', 'offline'].includes(mcp?.state) && (unconfirmed || state.meta?.source === 'fallback' ||
       mcp.q === 'stale' || mcp.stale === true || mcp.stale_after > 0 && !fresh(mcp.at, mcp.stale_after, Date.parse(window.Live.clock?.()) || now));
     // 缺读提示仍用远程连接的大字。末词比 900 宽下的格子内宽略长，给它借 4px 右留白。
     const mcpUnread = `MCP · ${U.esc(unavailable())}`;
@@ -257,12 +259,14 @@
     const missingEntries = ['10', '25', '27', '28', '29', '31', '41'].filter(id =>
       results?.[id]?.state === 'missing' && results[id].detail !== '暂停中').length;
     const missingNote = missingEntries ? `<span class="laptop-remote-count">${missingEntries} 个没回应</span>` : '';
-    const probe = mcpAt && `${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld ? '最后测得' : '测得'}`;
+    const probe = mcpAt && `${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld && !unconfirmed ? '最后测得' : '测得'}`;
     const online = mcp?.authenticated_at ? '通' : '入口通';
-    read('remote', pending ? missing : !mcp ? mcpUnread : mcpOld ? `MCP 上次${mcp.state === 'online' ? online + missingNote : '连不上'}`
+    const oldCount = mcpOld && mcp.state === 'online' && missingEntries ? `上次 ${missingEntries} 个没回应` : '';
+    const oldResult = mcp?.state === 'offline' ? '连不上' : mcp?.authenticated_at ? '能连' : '入口通';
+    read('remote', pending ? missing : !mcp ? mcpUnread : mcpOld ? `MCP 上次${oldResult}`
       : mcp.state === 'online' ? `MCP ${status(online, true)}${missingNote}`
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
-      U.esc([probe, mcpOld && '现在未确认'].filter(Boolean).join(' · ')));
+      U.esc([probe, oldCount, mcpOld && !unconfirmed && '现在未确认'].filter(Boolean).join(' · ')));
     remoteResults(results);
     procSample(pending ? null : x, sampled);
     if (pending || !x || proc.shown <= PROC_FIRST || !(proc.prev || proc.rows)) U.html($('laptop-apps'), pending ? '<tr><td colspan="3">' + U.waitCell() + '</td></tr>' : processes(x?.processes, sampled));

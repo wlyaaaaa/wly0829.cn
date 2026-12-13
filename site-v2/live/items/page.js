@@ -131,7 +131,7 @@
   function landItem(item, intent, receipt) {
     // 本人 11-26 00:13：先摆上的那条只写后台回执里有的，不拿浏览器的钟算。下去的时刻用回执的 created_at（后台收下这一笔的时刻）；
     // 晚点提醒几点再提醒用回执的 until，回执没给就写“提醒时间还没确认”，等清单读回来换成后台那条
-    const at = receipt?.created_at || null, base = { since: closeThreshold(receipt, writeStarted.get(item.id) ?? receipt?.at ?? Date.now()), saved: receipt?.at ?? Date.now(), version: item.item_version };
+    const at = receipt?.created_at || null, base = { intent, since: closeThreshold(receipt, writeStarted.get(item.id) ?? receipt?.at ?? Date.now()), saved: receipt?.at ?? Date.now(), version: item.item_version };
     // 先摆上的“你放着”和后台那条一个样子：只留问情况、不办了和网站链接，不再挂“晚点提醒”
     if (intent === 'later') landed.set(item.id, { ...base, key: 'later', row: { ...item, kind: 'later', act_from: receipt?.until || null, due: null, now: null, actions: (item.actions || []).filter(a => a.intent === 'ask' || a.intent === 'decline' || a.href), _landed: true } });
     else if (intent === 'close_report') {
@@ -151,6 +151,20 @@
     }
     return extra.length ? [...extra, ...rows] : rows;
   }
+  // 只查本页已订阅的相关读口。件数随清单更新，清单还没到时才需要页眉里的统计。
+  window.Live.refreshItemWrites = writes => {
+    if (!writes.length || document.hidden || viewer !== 'owner') return Promise.resolve();
+    const suffix = project ? '?' + new URLSearchParams({ project }) : '';
+    const paths = new Set(['items' + suffix]);
+    const header = states.get('home')?.readingPath;
+    if (!openRows?.items && header) paths.add(header);
+    for (const { item, intent } of writes) {
+      if (intent !== 'later') paths.add('items/closed' + suffix);
+      if (intent === 'close_report') paths.add('reports' + suffix);
+      paths.add('items/' + encodeURIComponent(intent === 'close_report' ? item.owner_item || item.item_id || item.item || item.id : item.id));
+    }
+    return Promise.all([...paths].map(path => window.Live.refreshPath(path)));
+  };
   let landedTimer = 0;
   function followLanded() {
     clearTimeout(landedTimer);
@@ -159,7 +173,10 @@
     if (landed.size !== before) { redrawItems(); drawClosed(); if (lastHome) renderHome(...lastHome); }
     if (!landed.size) return;
     const first = Math.min(...[...landed.values()].map(w => w.saved));
-    landedTimer = setTimeout(() => window.Live.refresh().finally(followLanded), now - first < 60000 ? 3000 : 15000);
+    landedTimer = setTimeout(() => {
+      const writes = [...landed.values()].map(w => ({ item: w.row, intent: w.intent }));
+      window.Live.refreshItemWrites(writes).finally(followLanded);
+    }, now - first < 60000 ? 3000 : 15000);
   }
   $('item-action-receipts').addEventListener('item-write', ({ detail: { items, saved, intent, at, receipts } }) => {
     if (intent === 'reopen') { if (saved?.length) drawClosed(); return; }
@@ -353,6 +370,7 @@
     'items/closed': [groupRead('closed', 4, '退出记录')], reports: [groupRead('reports', 3, '待答汇报')],
   };
   function showRead(r, s) {
+    if (r === readers.home[0] && s.offline && savedCounts(openRows)) return r.done();
     if (!s.meta.publicationRevoked && s.phase === 'none' && readGap(s.meta) !== U.againWord) r.done(false);
     else r.set(s);
   }
@@ -702,6 +720,10 @@
     details(ul); renderSelection();
   }
   let openRows = null, openReading = null, readOpen;
+  function savedCounts(page) {
+    return page?.kind === 'public' && page.meta.source === 'fallback' && page.items && !page.meta.withdrawn &&
+      !page.meta.publicationRevoked && Object.keys(KIND).some(key => Number.isFinite(page.counts?.[key]));
+  }
   function showOpenMore() {
     const picked = $('kind-pick').value;
     openMore.hidden = openRows?.cursor == null || !collections.get('do')?.partial || $('state-pick').value === 'closed' || !!picked && !Object.hasOwn(KIND, picked);
@@ -715,7 +737,12 @@
     function draw(firstOpen) {
       const s = states.get('home'), meta = s?.meta;
       const hasHeader = s?.viewer?.kind === openRows.kind && s.data?.needs && !s.warming;
-      if (openRows.items || hasHeader) U.anchor(() => {
+      if (openRows.items || hasHeader || openRows.meta.withdrawn || openRows.meta.publicationRevoked || openRows.meta.source === 'fallback') U.anchor(() => {
+        if (!hasHeader && !savedCounts(openRows) && (openRows.meta.source === 'fallback' || openRows.meta.withdrawn)) {
+          missingHome(readGap(openRows.meta), openRows.meta);
+          if (s && !s.data) showRead(readers.home[0], s);
+          return;
+        }
         render(hasHeader ? s.data : { needs: {} }, {
           ...(hasHeader ? meta : openRows.meta), now: hasHeader ? s.now : openRows.at, firstOpen, headerMissing: !hasHeader,
         });
@@ -819,7 +846,7 @@
     } });
   }
   const missingHome = (text, meta = {}) => {
-    const currentViewer = (meta.publicationRevoked && openRows?.items && openRows.meta.viewer) || meta.viewer;
+    const currentViewer = ((meta.publicationRevoked || savedCounts(openRows)) && openRows?.items && openRows.meta.viewer) || meta.viewer;
     viewer = currentViewer?.kind || viewer;
     const header = states.get('home');
     if (header?.meta.publicationRevoked) bar?.set({ ...header, viewer: currentViewer || header.viewer });
@@ -848,7 +875,8 @@
     at = meta.now || meta.at;
     const needs = d.needs; if (d.q === 'warming' || needs?.q === 'warming') { missingHome(U.waitWord, meta); return; } if (!needs) { missingHome(readGap(meta), meta); return; }
     const page = openRows?.kind === viewer || openRows?.meta.publicationRevoked ? openRows : null;
-    const embedded = !page?.items && Object.hasOwn(needs, 'items');
+    const withdrawn = page?.meta.withdrawn || page?.meta.publicationRevoked;
+    const embedded = !withdrawn && !page?.items && Object.hasOwn(needs, 'items');
     const rows = embedded ? needs.items : page?.items;
     // 刷新仍读到旧清单时，按同一份成功回执接回刚移走的那条。
     let restored = false;
@@ -864,10 +892,13 @@
     openTrend = needs.open_trend7; renderSide();
     pendingItems = new Set((rows || []).map(it => it.id)); if (reportsData) renderReports(reportsData);
     if (!project && meta.viewer?.kind === 'owner' && rows && !partial) U.pruneReceipts(rows);
-    let counts = needs.counts;
+    const fromList = meta.headerMissing && savedCounts(page);
+    const showSummary = !meta.headerMissing || fromList;
+    if (fromList) { readers.home[0].done(); L.tone($('hero'), 'off'); }
+    let counts = withdrawn ? null : needs.counts;
     if (page?.items) {
       counts = page.counts;
-      if (!counts) {
+      if (!counts && page.meta.source !== 'fallback') {
         counts = Object.fromEntries(Object.keys(KIND).map(key => {
           const count = rows.filter(it => it.kind === key).length;
           return [key, partial && !count ? null : count];
@@ -877,11 +908,11 @@
     }
     const moved = movedCounts(rows);
     if (counts && Object.values(moved).some(Boolean)) counts = { ...counts, ...Object.fromEntries(Object.keys(KIND).filter(key => Number.isFinite(counts[key])).map(key => [key, Math.max(0, counts[key] + moved[key])])) };
-    const lower = key =>counts?.q === 'partial' && (!Array.isArray(counts.partial) || counts.partial.includes(key));
+    const lower = key => counts?.q === 'partial' ? !Array.isArray(counts.partial) || counts.partial.includes(key) : fromList && page.incomplete;
     const waiting = (counts?.choose ?? 0) + (counts?.do ?? 0), waitingLower = ['choose', 'do'].some(lower);
     const total = waitingLower ? waiting || null : counts?.choose != null && counts?.do != null ? waiting : null;
     const head = addressed('等你', viewer) + (total == null ? '' : ` ${waitingLower ? '至少 ' : ''}${total} 件`);
-    if (!meta.headerMissing) U.html($('head'), U.status({ ...needs, level: needs.header_level ?? needs.level }).lamp + U.head(head?.replace(/(等你|等本人)\s*·\s*(\d+\s*件)/, '$1 $2'), { lamp: false }));
+    if (showSummary) U.html($('head'), U.status({ ...needs, level: needs.header_level ?? needs.level }).lamp + U.head(head?.replace(/(等你|等本人)\s*·\s*(\d+\s*件)/, '$1 $2'), { lamp: false }));
     const waits = (rows || []).filter(it => ['choose', 'do'].includes(it.kind) && !hiddenByWrite(it) && !U.justSaved(it)).map(waitingMs).filter(Number.isFinite);
     const phone = needs.phone;
     const status = U.status({ ...needs, level: needs.header_level ?? needs.level });
@@ -908,11 +939,11 @@
       const extra = sameNote || statedTime === when || statedTime === time ? '' : `（${note}）`;
       notes.push(`${partial ? '已读的事项中，' : '其中 '}${group.length} 件沿用 ${when} 的记录${extra}`);
     }
-    if (!meta.headerMissing) {
+    if (showSummary) {
       if (notes[1]) notes[1] = U.nowrap(notes[1]);
       U.html($('note'), notes.filter(Boolean).join(' · ').replace(/ {2,}/g, ' '));
     }
-    if (!meta.headerMissing) {
+    if (showSummary) {
       const itemStats = Object.entries(KIND).map(([key, label]) => {
         const value = counts?.[key], bounded = lower(key);
         const shown = value == null || bounded && value === 0 ? U.offline?.() ? '—' : U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(counts?.gap, viewer)) : `${bounded ? '至少 ' : ''}${esc(value)}`;
