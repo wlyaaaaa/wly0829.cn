@@ -651,7 +651,7 @@
     el.innerHTML = keepTerms(`<dl class="smooth-method">
       <div><dt>帧率怎么量</dt><dd><p>显卡统计工具 RTSS 读每一张画面隔了多久；RTSS 没有帧数据时，换 PresentMon 从 Windows 的显示记录里读。有画面在出帧就记，不管是游戏还是动态壁纸画的，大图里标着每一段是哪个程序画的。有曲线不等于在打游戏。</p><ul>
       <li>整机图包含所有程序。帧率按每两张画面隔多久算出，每分钟取平均。绿色区间标出所选游戏在前台的时间，区间里的其他程序也可能出帧。</li>
-      <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。时长只加在前台的时间，不算中途离开。只算能确认是这款游戏在前台画出的帧。“实测时段平均”用实测帧数除以测到的秒数，重叠的时间不重复算。曲线每格也按这格的实测帧数和时长算，缺的地方断开，不补零。</li>
+      <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。旧记录可能仍分段列出。时长只加在前台的时间，不算中途离开。只算能确认是这款游戏在前台画出的帧。“实测时段平均”用实测帧数除以测到的秒数，重叠的时间不重复算。曲线每格也按这格的实测帧数和时长算，缺的地方断开，不补零。</li>
       <li>只有瞬时帧率时，显示合格瞬时读数的平均值，曲线也只用这些读数。超出统计范围的读数不计。瞬时读数只反映画面之间的一次间隔，不代表整段游戏。</li>
       <li>整机图的平均帧率按一段时间里实际画了几张除以秒数。画面忽快忽慢时它会比帧率低，两条差得越多越不稳。</li>
       <li>最低 1%：整机图里是最慢那 1% 画面的帧率，每分钟取最低的。选中一段游戏时，用这段实际记下的逐帧耗时，按最慢 1% 的分界算帧率。<span data-method="low-since"></span></li>
@@ -868,16 +868,16 @@
       const query = normalize(search.value);
       const matches = entries.filter(e => (!day.value || e.date === day.value) && e.name.includes(query));
       const measured = matches.filter(e => e.hasFps);
-      filter.querySelector('span').textContent = `只看有帧率的 ${measured.length} 场`;
+      filter.querySelector('span').textContent = `只看有帧率的 ${measured.length} 条`;
       const rows = fps.checked ? measured : matches;
       const empty = entries.length ? '没有符合筛选条件的游戏时段' :
         Array.isArray(data?.game_status?.history?.sessions) ? '没查到可回看的游戏时段' : '这份记录里没有游戏时段明细';
       U.html(first, rows.slice(0, initial).map(row).join('') || `<span class="stat-gap">${empty}</span>`, false);
       U.html(rest, rows.slice(initial, limit).map(row).join(''), false);
       toggle.hidden = rows.length <= initial;
-      toggle.textContent = toggle.ariaExpanded === 'true' ? '收起' : `展开更早的 ${Math.min(batch, Math.max(0, rows.length - initial))} 场`;
+      toggle.textContent = toggle.ariaExpanded === 'true' ? '收起' : `展开更早的 ${Math.min(batch, Math.max(0, rows.length - initial))} 条`;
       more.hidden = rows.length <= limit;
-      more.textContent = `再看 ${Math.min(step, Math.max(0, rows.length - limit))} 场`;
+      more.textContent = `再看 ${Math.min(step, Math.max(0, rows.length - limit))} 条`;
     }
     function set() {
       entries = sessions.map((g, i) => ({
@@ -975,7 +975,7 @@
         line: fpsLine, say: () => ' ' },
       { ...use(), key: 'session', name: '选中的时段', pic: picture, build: sessionChapter, grafana: null },
       { ...use(), key: 'games', name: '以前玩过的游戏', pic: picture, build: historyChapter, grafana: null,
-        line: join(span, sessions.length > 0 && `${sessions.length} 场游戏`,
+        line: join(span, sessions.length > 0 && `${sessions.length} 条游戏记录`,
           h?.archive_state === 'budget' ? '这次时间不够，没来得及查更早的记录' :
             h?.archive_state === 'failed' && '这次查询更早的记录时出错了',
           '后台服务启动时和每小时 05 分、35 分更新，刷新网页不会提前重算') },
