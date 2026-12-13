@@ -300,7 +300,9 @@
     const subs = list(c.subcategories);
     if (subs.length) rows.push(['各小类', `<div class="ak-subs">${subs.map(sub => {
       const m = mode(sub), off = state?.offline || !m;
-      return `<span class="ak-sub" data-mode="${esc(m || '')}"><b>${F(sub.title, '小类')}${m ? ` · ${m === 'on' ? '开' : m === 'off' ? '关' : '暂停'}` : ''}</b>${off ? '' : `<button type="button" class="au-mini" data-toggle="${esc(sub.id)}" data-mode="${esc(m)}"${waitingOn(sub.id)}${ownerOnly('开关自动修理小类')}>${m === 'on' ? '关掉' : '打开'}</button>`}</span>`;
+      const reason = m === 'off' ? sub.setting.reason ?? list(d.types).find(t => t.id === sub.id && mode(t) === 'off')?.setting.reason : null;
+      const why = typeof reason === 'string' && reason.trim() ? F(reason.trim(), '关闭原因和接手情况') : '';
+      return `<span class="ak-sub" data-mode="${esc(m || '')}"><b>${F(sub.title, '小类')}${m ? ` · ${m === 'on' ? '开' : m === 'off' ? '关' : '暂停'}` : ''}</b>${off ? '' : `<button type="button" class="au-mini" data-toggle="${esc(sub.id)}" data-mode="${esc(m)}"${waitingOn(sub.id)}${ownerOnly('开关自动修理小类')}>${m === 'on' ? '关掉' : '打开'}</button>`}${why ? `<small>${why}</small>` : ''}</span>`;
     }).join('')}</div>`]);
     if (id === 'translator' && list(c.projects).length) rows.push(['各工程', `<ul class="ak-list">${list(c.projects).map(p => `<li>${F(p.name, '工程')}：${[
       p.version === 0 ? '还没有发过第一版' : known(p.version) ? `第 ${int(p.version)} 版` : '',
