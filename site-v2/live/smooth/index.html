@@ -84,7 +84,6 @@
 .smooth-frame-point { inset: 0 0 auto; }
 .smooth-term { white-space: nowrap; }
 .smooth-frame-sources span[data-game] { color: #00A650; font-weight: 700; }
-.page--smooth [data-key="fps"] .grp__hero .chart__gap:not(:has(text)) { display: none; }
 .page--smooth .grp__hero .chart__curves:has(:is([fill$="-current)"],[fill$="-average)"],[fill$="-low)"])) :is(.chart__band, .chart__area:not([fill$="-current)"])) { display: none; }
 .page--smooth .grp__hero .chart__curves:has([fill$="-current)"]) .chart__line:has(.chart__area:not([fill$="-current)"])) .chart__now { display: none; }
 .page--smooth .grp__hero .chart__area[fill$="-current)"] { opacity: .62; }
@@ -113,14 +112,14 @@
 .frame-note { margin: 0; }
 .grp[data-week].fps-empty .frame-note { min-height: 176px; display: grid; align-content: center; }
 .grp[data-week] .session-ticks span { white-space: nowrap; }
-.page--smooth .grp[data-week] :is(.grp__line,.grp__say,.frame-sync,.smooth-frame-sources,.session-window,.chart__gap,.chart__gap-link,.chart__mark,.chart__flag,.chart__x,.chart__grid .is-time) { display: none; }
+.page--smooth .grp[data-week] :is(.grp__line,.grp__say,.frame-sync,.smooth-frame-sources,.session-window,.chart__gap-link,.chart__mark,.chart__flag,.chart__x,.chart__grid .is-time) { display: none; }
 .page--smooth .grp[data-week] .grp__hero .chart__area, .page--smooth .grp[data-week] .grp__chips::after { display: none; }
 .page--smooth .grp[data-week] .grp__hero { align-self: center; }
 .page--smooth .grp[data-week] .session-ticks span::before { content: ''; position: absolute; bottom: 24px; left: 50%; height: calc(var(--chart-h) - 44px); border-left: 1px dashed #39322910; }
 .page--smooth .grp[data-week] .session-ticks span:last-child::before { left: 100%; }
 .frame-sync .grp-split__k { margin: 0 0 4px; }
 .session-window { position: absolute; inset: 16px 0 28px 58px; pointer-events: none; }
-.session-window i { position: absolute; inset-block: 0; min-width: 3px; border-inline: 1px solid #00a65091; background: linear-gradient(#00a65021,#00a6500a); }
+.session-window i { position: absolute; inset-block: 0; box-shadow: inset 0 0 0 1px #00a65091; background: linear-gradient(#00a65021,#00a6500a); }
 .session-window span { position: absolute; top: 2px; left: clamp(145px,var(--middle),100% - 145px); translate: -50% 0; max-width: 290px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #008441; color: white; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 7px; }
 .chart.is-pointing .session-window span, .chart__plot:has(.chart__flag:not([hidden])) .session-window span { display: none; }
 .session-title { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--ink-soft); }

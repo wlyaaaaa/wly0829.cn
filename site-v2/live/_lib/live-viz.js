@@ -105,46 +105,14 @@
     const points = chartPointSteps.find(step => step >= limit) ?? limit;
     return points == null ? { group, range } : { group, range, points };
   }
-  // 与后台 live_chart_points.downsample 一致：每个时间桶留最低、最高和第一个空点。
-  function chartBucketPoints(source, limit) {
-    if (source.length <= limit) return source;
-    const last = source.length - 1, start = source[0][0];
-    let latest = last;
-    while (latest >= 0 && source[latest][1] === null) latest--;
-    if (latest < 0) return [source[0], source[last]];
-    const keep = new Set([0, last, latest]), slots = limit - keep.size;
-    const buckets = Math.max(1, Math.floor(slots / 3)), stride = (source[last][0] - start) / buckets || 1;
-    let bucket = -1, low = -1, high = -1, gap = -1;
-    function finishBucket() {
-      if (low >= 0) keep.add(low);
-      if (high >= 0) keep.add(high);
-      if (gap >= 0 && slots >= 3) keep.add(gap);
-      low = high = gap = -1;
-    }
-    for (let i = 0; i < last; i++) {
-      const [time, value] = source[i], next = Math.min(buckets - 1, Math.trunc((time - start) / stride));
-      if (next !== bucket) { finishBucket(); bucket = next; }
-      if (value === null) {
-        if (gap < 0) gap = i;
-      } else {
-        if (low < 0 || value < source[low][1]) low = i;
-        if (high < 0 || value > source[high][1]) high = i;
-      }
-    }
-    finishBucket();
-    return [...keep].sort((a, b) => a - b).map(i => source[i]);
-  }
-  function fitChartPoints(data, limit) {
+  // 档位只控制取哪份包。已随包传来的实测点全部保留，避免二次裁剪丢掉空档、孤点和 0。
+  function sourcePoints(data) {
     if (!Array.isArray(data?.series)) return data;
     const series = data.series.map(s => {
-      if (s.kind === 'states' || !Array.isArray(s.points)) return s;
-      // 从同一份原始点重新分桶；只对档位已经裁过的点再裁，会丢掉原来时间桶里的细节。
       const raw = s.read_points;
-      const source = raw?.points ?? raw?.values?.map((v, i) => [raw.start + i * raw.step, v]) ??
-        (s.points.length > limit ? [...s.points].sort((a, b) => a[0] - b[0]) : s.points);
-      const points = chartBucketPoints(source, limit);
-      if (points === s.points) return s;
-      return { ...s, points, read_points: raw ?? { points: source } };
+      if (!raw || s.kind === 'states' || !Array.isArray(s.points)) return s;
+      const points = raw.points ?? raw.values?.map((v, i) => [raw.start + i * raw.step, v]);
+      return points?.length ? { ...s, points } : s;
     });
     return series.some((s, i) => s !== data.series[i]) ? { ...data, series } : data;
   }
@@ -162,10 +130,7 @@
     const measure = () => chartLimit(width());
     const needsFull = state => !state.publicPaused && !state.warming && state.data == null &&
       (state.offline || state.meta?.status === 0 || state.meta?.status >= 400);
-    let current, points, drawLimit, shown, resizeTimer, probeTimer, legacy = false, stopped = false;
-    function draw(data, meta) {
-      callbacks.data?.(points === drawLimit || meta?.source === 'fallback' ? data : fitChartPoints(data, drawLimit), meta);
-    }
+    let current, points, drawLimit, resizeTimer, probeTimer, legacy = false, stopped = false;
     function subscribe(limit, useFull = false) {
       clearTimeout(probeTimer);
       current?.stop();
@@ -173,14 +138,12 @@
       const query = chartQuery(group, range, limit);
       points = query.points;
       drawLimit = limit;
-      shown = null;
       let switching = false;
-      const next = window.Live.watch(resource, query, points == null ? callbacks : {
-        data(data, meta) { if (!switching) draw(data, meta); },
+      const next = window.Live.watch(resource, query, points == null ? { ...callbacks, data: (data, meta) => callbacks.data?.(sourcePoints(data), meta) } : {
+        data(data, meta) { if (!switching) callbacks.data?.(sourcePoints(data), meta); },
         phase(state) { if (!switching) callbacks.phase?.(state); },
         link(state) {
           if (switching) return;
-          shown = state.data != null && !state.publicPaused && !state.meta?.publicationRevoked ? state : null;
           if (!needsFull(state)) { callbacks.link?.(state); return; }
           switching = true;
           // 旧接口和公开离线副本使用原查询；等 watch 返回后撤掉采样订阅。
@@ -199,10 +162,7 @@
         const limit = measure();
         if (legacy || limit === drawLimit) return;
         if (chartQuery(group, range, limit).points !== points) subscribe(limit);
-        else {
-          drawLimit = limit;
-          if (shown) draw(shown.data, shown.meta);
-        }
+        else drawLimit = limit;
       }, 150);
     }
     subscribe(measure());
@@ -766,16 +726,16 @@
     const tip = tipper(host);
     waitBox(grid, '加载中');
     let days = [], current;
+    const covered = (d, h) => {
+      const start = d.t + h * 3600, end = start + 3600;
+      return (!current.from || start >= sec(current.from)) && (!current.to || end <= sec(current.to)) && end <= Date.now() / 1000;
+    };
     grid.addEventListener('pointerover', (e) => {
       const cell = e.target.closest('.vz-heat__cell');
       if (!cell) { tip.hide(); return; }
       const d = days[cell.dataset.d], h = Number(cell.dataset.h), v = d.minutes[h];
       const g = cell.getBoundingClientRect(), b = host.getBoundingClientRect();
-      if (v == null) {
-        const start = d.t + h * 3600, end = start + 3600;
-        const covered = (!current.from || start >= sec(current.from)) && end <= sec(current.to) && end <= Date.now() / 1000;
-        if (!covered) { tip.hide(); return; }
-      }
+      if (v == null && !covered(d, h)) { tip.hide(); return; }
       // 使用时间页只给末尾的读数 span 加“至少”，空档不算读数。
       const value = v == null ? esc(opts.missingText ?? '没记录') : v === 0 ? '<span>没用</span>' : `<span>${esc(what)}${v < 1 ? '不到 1' : ' ' + Math.round(v)} 分钟</span>`;
       tip.show(`<b>${esc(d.label)} ${esc(d.wd)}</b><time>${pad2(h)}:00–${pad2(h + 1)}:00</time>${value}`, g.left - b.left + g.width / 2, g.top - b.top - 34);
@@ -786,13 +746,13 @@
         tip.hide();
         current = payload;
         const list = payload?.days || [];
-        if (!list.length || isOffline() && !payload?.minutes?.some((d) => d.some((v) => v != null))) { grid.innerHTML = ''; waitBox(grid, payload ? '没有记录' : window.LiveUI.collectionText()); return; }
+        if (!list.length || !Array.isArray(payload.minutes)) { grid.innerHTML = ''; waitBox(grid, payload ? '没有记录' : window.LiveUI.collectionText()); return; }
         const today = dayStart(Date.now() / 1000);
         days = list.map((s, i) => { const { t, md, wd } = dayLabel(s); return { t, wd, label: opts.today && t === today ? '今天' : md, minutes: payload.minutes?.[i] || [] }; });
         const head = `<span></span>${Array.from({ length: 24 }, (_, h) => `<span class="vz-heat__h">${h % 3 ? '' : h}</span>`).join('')}`;
         const body = days.map((d, i) => `<span class="vz-heat__day${/周[六日]/.test(d.wd) ? ' is-weekend' : ''}">${esc(d.label)} <small>${esc(d.wd)}</small></span>${Array.from({ length: 24 }, (_, h) => {
           const v = d.minutes[h];
-          if (v == null) return `<i class="vz-heat__cell is-none" data-d="${i}" data-h="${h}"></i>`;
+          if (v == null) return `<i class="vz-heat__cell is-none" data-d="${i}" data-h="${h}"${covered(d, h) ? ' style="background:repeating-linear-gradient(135deg,#dfded8 0 1px,#eeede9 1px 5px)"' : ''}></i>`;
           if (v <= 0) return `<i class="vz-heat__cell is-zero" data-d="${i}" data-h="${h}"></i>`;
           const a = (isWarm ? .38 : .2) + (isWarm ? .62 : .8) * Math.min(v / max, 1) ** .85;
           return `<i class="vz-heat__cell" data-d="${i}" data-h="${h}" style="--a:${a.toFixed(3)};background:${fill(a)}"></i>`;
@@ -866,6 +826,10 @@
       const band = (W - PAD.left) / n;
       const defs = el('defs', {});
       defs.innerHTML = series.map((s) => `<linearGradient id="${id}-${esc(s.id)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity="${s.soft ? .42 : .92}"/><stop offset="1" stop-color="${s.color}" stop-opacity="${s.soft ? .16 : .38}"/></linearGradient>`).join('');
+      const hatch = el('pattern', { id: `${id}-gap`, width: 8, height: 8, patternUnits: 'userSpaceOnUse' });
+      hatch.append(el('rect', { width: 8, height: 8, fill: 'rgba(100,99,91,.08)' }),
+        el('path', { d: 'M-2 2L2-2M0 8L8 0M6 10L10 6', stroke: 'rgba(100,99,91,.18)' }));
+      defs.append(hatch);
       svg.append(defs);
       const grid = el('g', { class: 'chart__grid' }), ys = [];
       for (let v = 0; v <= max; v += step) {
@@ -881,17 +845,28 @@
       const bw = opts.stack ? Math.min(band * .52, 26) : Math.min(band * .3, 13), gap = opts.stack ? 0 : 3;
       data.labels.forEach((_, i) => {
         const cx = PAD.left + band * i + band / 2;
-        let acc = 0;
+        // 斜纹在实柱背后，叠柱已读到的分项照画。真实零沿基线标出，不占数值高度。
+        const first = cx - (opts.stack ? bw : series.length * (bw + gap) - gap) / 2;
+        let marked = false, zero = false, acc = 0;
         series.forEach((s, j) => {
           const v = data.values[s.id]?.[i];
-          if (v == null || v <= 0) return;
-          let x, y0, y1, d;
+          const x = first + (opts.stack ? 0 : j * (bw + gap));
+          if (v == null && (!opts.stack || !marked)) {
+            svg.append(el('rect', { class: 'chart__gap', x, y: PAD.top, width: bw, height: base - PAD.top, fill: `url(#${id}-gap)` }));
+            marked = true;
+          }
+          if (v === 0 && (!opts.stack || !zero && !totals[i])) {
+            svg.append(el('line', { x1: x, x2: x + bw, y1: base, y2: base, stroke: s.color, 'stroke-width': 2 }));
+            zero = true;
+          }
+          if (!(v > 0)) return;
+          let y1, d;
           if (opts.stack) {
-            x = cx - bw / 2; y0 = y(acc); y1 = y(acc + v); acc += v;
+            const y0 = y(acc); y1 = y(acc + v); acc += v;
             const last = series.slice(j + 1).every((t) => !(data.values[t.id]?.[i] > 0));
             d = last ? bar(x, y1, bw, y0 - y1, 6) : `M${x},${y0}V${y1}H${x + bw}V${y0}Z`;
           } else {
-            x = cx - series.length * (bw + gap) / 2 + j * (bw + gap) + gap / 2; y1 = y(v);
+            y1 = y(v);
             d = bar(x, y1, bw, base - y1, 6);
           }
           body.append(el('path', { d, fill: `url(#${id}-${s.id})` }));
@@ -923,7 +898,7 @@
     new ResizeObserver(measure).observe(plot);
     return {
       set(payload) {
-        data = payload?.labels?.length && (!isOffline() || series.some((s) => payload.values?.[s.id]?.some((v) => v != null))) ? payload : null;
+        data = payload?.labels?.length && payload.values ? payload : null;
         waitBox(plot, data ? '' : payload ? '没有记录' : window.LiveUI.collectionText());
         if (!data) { svg.replaceChildren(); axisEl.innerHTML = ''; xs.innerHTML = ''; vals.innerHTML = ''; return; }
         W = 0; measure();

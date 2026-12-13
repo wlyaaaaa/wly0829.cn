@@ -16,8 +16,10 @@
   let publicView = sessionStorage.getItem(key) === 'public', owner = false, invalid = false, shown = null, button, label;
   // 点下去先转半圈再重载。新页在固定位置接着转，角度从点下去那一刻算。
   const RESUME = 'wly-live-view-switch-at', TURN = 900;
-  const resume = (() => { try { const v = JSON.parse(sessionStorage.getItem(RESUME)); sessionStorage.removeItem(RESUME); return v && Date.now() - v.at < 20000 ? v : null; } catch { return null; } })();
-  let spinning = resume?.at || 0, stopping = 0, nextView;
+  const resume = (() => { try { const v = JSON.parse(sessionStorage.getItem(RESUME)); sessionStorage.removeItem(RESUME); return v && Date.now() - (v.clicked ?? v.at) < 20000 ? v : null; } catch { return null; } })();
+  const navigation = window.performance?.getEntriesByType?.('navigation')[0]?.type;
+  const switched = live && navigation === 'navigate' && window.history?.state?.liveUI?.switched;
+  let spinning = (switched || navigation === 'reload') && resume?.at || 0, stopping = 0, nextView, finished;
   const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-width="2.25" stroke-linecap="round">'
     + '<g stroke="currentColor" fill="currentColor"><path d="M4.95 14.57A7.5 7.5 0 0 1 16.4 5.9" fill="none"/><path d="M18.5 7.4 14.3 7.7 17.5 3.4Z" stroke-width=".8" stroke-linejoin="round"/></g>'
     + '<g stroke="#00a650" fill="#00a650" transform="rotate(180 12 12)"><path d="M4.95 14.57A7.5 7.5 0 0 1 16.4 5.9" fill="none"/><path d="M18.5 7.4 14.3 7.7 17.5 3.4Z" stroke-width=".8" stroke-linejoin="round"/></g></svg>';
@@ -66,13 +68,14 @@
         sessionStorage.setItem(key, nextView);
         if (reloadPending) return;
         clearTimeout(stopping);
+        const clicked = Date.now(); // 再点从本次算交接时限，原来的起转时刻只用来接上角度。
         if (!spinning) {
-          spinning = Date.now();
+          spinning = clicked;
           button.style.setProperty('--wly-view-at', '0ms'); button.classList.add('is-switching'); button.setAttribute('aria-busy', 'true');
         }
         setTimeout(() => {
           // 两版各自在新文档取数，展开区只交接位置，不复用上一版正文。
-          try { sessionStorage.setItem(RESUME, JSON.stringify({ at: spinning })); } catch { /* 记不下：新页面照常显示，只少接着转那一段 */ }
+          try { sessionStorage.setItem(RESUME, JSON.stringify({ at: spinning, clicked })); } catch { /* 记不下：新页面照常显示，只少接着转那一段 */ }
           // 同址替换让浏览器按原有效期取公共模板。带锚点（包括空 #）会留在旧文档，来源和配对也照原路。
           const replace = live && !location.href.includes('#') && !new URLSearchParams(location.search).has('via') && !window.Live?.paired;
           const switched = replace ? { release: window.Live?.release?.() } : null;
@@ -106,7 +109,7 @@
     }
   }
   window.LiveView = {
-    switched: live && window.performance?.getEntriesByType?.('navigation')[0]?.type === 'navigate' && window.history?.state?.liveUI?.switched,
+    switched,
     isPublic: () => publicView,
     headers: token => ({ ...(!site ? { 'X-Wly-View': publicView ? 'public' : 'owner' } : {}),
       ...(!publicView && token ? { 'X-Cockpit-Device': token } : {}) }),
@@ -117,11 +120,14 @@
       if (button) render();
     },
     // 正文画的是哪一版：'owner'／'public'；null 是还没有能显示的那一版
-    shown: kind => {
+    shown: (kind, done = !!kind) => {
+      // 版本文字和这次切换是否结束分开。重试中可仍是 null，明确失败也可能没有版本。
+      finished = done;
+      if (finished) settle();
       const next = kind === 'owner' || kind === 'public' ? kind : null;
       if (next === shown) return;
       shown = next;
-      if (button) { render(); if (shown) settle(); }
+      if (button) render();
     }
   };
   if (!bar) return;
@@ -132,9 +138,11 @@
     if (button) return;
     observer.disconnect();
     render();
-    // 规则页公开版没有回包，实况等正文第一份结果再停。
-    if (shown || !live && publicView) settle();
-    else if (spinning) setTimeout(settle, 8000);
+    // 规则页沿用原等候。实况没有发起读取时才用原兜底，主读进行中由它自己收尾。
+    if (finished || !live && publicView) settle();
+    else if (spinning) setTimeout(() => {
+      if (!live || finished == null && !window.Live?.readSequence?.()) settle();
+    }, 8000);
   }
   if (live && document.readyState === 'loading' && !ready()) {
     observer.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
