@@ -112,17 +112,19 @@
 .session-scores { display: grid; grid-template-columns: 1.25fr 1fr 1fr; padding: 10px 0; background: linear-gradient(105deg,#e0f4df96,#f9fffc82); border: 1px solid #fffc; border-radius: 16px; }
 .session-scores div { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; padding-inline: clamp(10px,1vw,18px); gap: 3px 5px; color: #00783d; font-size: 16px; }
 .session-scores div + div { border-left: 1px solid #12482525; }
-.session-scores span { padding-right: 12px; color: var(--ink); font-weight: 550; }
+.session-scores div > span { padding-right: 12px; color: var(--ink); font-weight: 550; }
 .session-scores small + em { margin-left: 12px; }
 .session-scores b { font-size: clamp(25px,2.1vw,36px); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .session-scores div > small { font-size: 15px; font-weight: 600; }
 .session-scores em { font-size: 14px; font-style: normal; color: var(--ink-soft); }
+.session-scores strong { color: #008441; font-size: 19px; line-height: 1.2; text-wrap: balance; text-align: center; }
+.session-scores strong + em { flex-basis: 100%; text-align: center; text-wrap: balance; }
 .session-plot + .stat-gap { margin: 10px 0 0; font-size: 15px; color: var(--ink-soft); }
 .session-scores[hidden] ~ .stat-gap { margin-top: 0; }
 .page--smooth .grp[data-key="session"] .grp__body { container-type: inline-size; }
 @container (max-width: 900px) {
-  .session-scores span { flex-basis: 100%; text-align: center; padding-right: 0; }
-  .session-scores em { text-align: center; }
+  .session-scores div > span { flex-basis: 100%; text-align: center; padding-right: 0; }
+  .session-scores em { text-align: center; text-wrap: balance; }
 }
 .session-plot { position: relative; --chart-h: clamp(124px,8vw,146px); }
 .session-plot .chart__area { opacity: .52; }

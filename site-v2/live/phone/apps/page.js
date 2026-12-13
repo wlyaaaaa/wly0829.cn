@@ -18,10 +18,10 @@
     ? (a, b) => Number(hasReading(b)) - Number(hasReading(a)) || (b.usage_seconds ?? -1) - (a.usage_seconds ?? -1)
     : (a, b) => Number(hasReading(b)) - Number(hasReading(a)) || (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0));
   const orderText = d => d?.items?.some(a => a.usage_seconds != null) ? d.usage_from && d.usage_to ? `按近 ${Math.max(1, Math.ceil((Date.parse(d.usage_to) - Date.parse(d.usage_from)) / 86400000))} 天用得多少排` : '按用得多少排' : '按最近更新排';
-  const used = a => {
+  const usageHtml = a => {
     if (a.usage_seconds == null) return '使用时长没读到';
-    const minutes = U.minutes(a.usage_seconds / 60);
-    if (a.usage_coverage_complete === false) return `${minutes} · 只统计有记录的部分`;
+    const minutes = esc(U.minutes(a.usage_seconds / 60));
+    if (a.usage_coverage_complete === false) return U.dottedParts([minutes, '只统计<span class="live-parts__keep">有记录的部分</span>']);
     return isPartial(a, 'usage_seconds') ? `至少 ${minutes}` : minutes;
   };
   const categoryName = (a, fallback = blank()) => {
@@ -64,7 +64,7 @@
     const outside = a.in_inventory === false;
     const category = publicCategory(a, viewer, hidden || outside ? '类别没读到' : blank('类别没读到'));
     return `<tr><td>${label ? `<b>${label}</b>` : ''}${mark ? ` <span class="phone-mark">${mark}</span>` : ''}${outside ? ' <span class="phone-mark">不在装机清单</span>' : ''}</td>
-      ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${data?.items?.some(a => a.usage_seconds != null) ? `<td>${esc(used(a))}</td>` : ''}${column('installed_at') ? `<td>${esc(a.installed_at ? stamp(a.installed_at) : '安装时间没读到')}</td>` : ''}${column('updated_at') ? `<td>${esc(a.updated_at ? stamp(a.updated_at) : '最近更新时间没读到')}</td>` : ''}</tr>`;
+      ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${data?.items?.some(a => a.usage_seconds != null) ? `<td>${usageHtml(a)}</td>` : ''}${column('installed_at') ? `<td>${esc(a.installed_at ? stamp(a.installed_at) : '安装时间没读到')}</td>` : ''}${column('updated_at') ? `<td>${esc(a.updated_at ? stamp(a.updated_at) : '最近更新时间没读到')}</td>` : ''}</tr>`;
   }
   // 使用时长没有值时，当前回包不能证明这个应用没打开过。
   function blanks(items, hasUsage) {
