@@ -464,11 +464,13 @@
   function longGaps(s, pack) {
     if (!pack.day_coverage?.length) return;
     const known = new Set(s.points.filter(([, v]) => Number.isFinite(v)).map(([t]) => beijingDay(t)));
+    const countOrDuration = /-(?:samples|seconds)-90d$/.test(s.id);
     const key = loadKey(s.id), panel = key === 'cpu_load' ? 'h20' : 'h19';
     const failures = (pack.unavailable_panels || []).filter(e => e.panel === panel);
     const gaps = [];
     for (const day of pack.day_coverage) {
       const from = day.day_start, to = from + DAY;
+      if (countOrDuration && known.has(from)) continue;
       let reason = day.state === 'read' && day[key] === false ? '当天没有持续至少 1 分钟的高负载' : '';
       if (day.state === 'not_read' && !known.has(from)) {
         const issue = failures.find(e => Date.parse(e.from) / 1000 < to && from < Date.parse(e.to) / 1000);

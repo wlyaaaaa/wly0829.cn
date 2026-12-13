@@ -480,26 +480,6 @@
       U.html(head, U.status(headStatus).lamp + words);
     });
   } });
-  // 紧挨着断开处的一个桶（断开前的最后一桶、接上后的第一桶、还没走完的最新一桶）多半没满一分钟，
-  // 比另一侧连着的 10 个桶的中位数的一半还低，就按没记录画，免得画成“掉到底再接上”。
-  function partialEdges(points) {
-    if (!Array.isArray(points)) return points;
-    const out = points.map(p => [...p]), last = points.length - 1;
-    const side = (i, step) => {
-      const values = [];
-      for (let j = i + step; j >= 0 && j <= last && values.length < 10 && Number.isFinite(points[j][1]); j += step) values.push(points[j][1]);
-      return values.sort((a, b) => a - b);
-    };
-    for (let i = 0; i <= last; i++) {
-      const v = points[i][1];
-      if (!Number.isFinite(v)) continue;
-      const cutAfter = i === last || points[i + 1][1] == null, cutBefore = i > 0 && points[i - 1][1] == null;
-      if (cutAfter === cutBefore) continue;
-      const ref = side(i, cutAfter ? -1 : 1), median = ref[Math.floor(ref.length / 2)];
-      if (ref.length >= 5 && v < median / 2) out[i][1] = null;
-    }
-    return out;
-  }
   function lifecycleData(d) {
     const merged = D.merge(d, ['lifecycle']), life = d?.lifecycle;
     if (!life) return merged;
@@ -509,7 +489,7 @@
     const covered = t => gaps.some(([a, b]) => a <= t && t < b && t + bucket <= b);
     const series = merged.series.map(s => !['start', 'exit'].includes(s.id) ? s : {
       ...s, from: s.from ?? life.from ?? merged.from, to: s.to ?? life.to ?? merged.to,
-      points: partialEdges(gaps?.length ? s.points.map(p => p[1] != null && covered(p[0]) ? [p[0], null] : p) : s.points),
+      points: gaps?.length ? s.points.map(p => p[1] != null && covered(p[0]) ? [p[0], null] : p) : s.points,
     });
     return { ...merged, series, missing_intervals: gaps, bucket_seconds: life.step };
   }
@@ -525,7 +505,7 @@
       for (const v of values) {
         const cell = el.querySelector(`.chart__val[data-line="${v.id}"] b`);
         if (t == null && v.at != null && sharedAt == null) cell.innerHTML = `${U.esc(v.text)}<small class="stat-gap">${recent(v.at)}</small>`;
-        if (t != null && v.value == null) cell.textContent = '没测到';
+        if (t != null && v.value == null) cell.textContent = v.reason || '没测到';
       }
     } });
     // 两种图的点怎么算（PCConfig dashboard-api-contract 420）：一天图按分钟计次数；七天图每小时一个点，只平均有启停事件的那几分钟，不是一小时的总数
