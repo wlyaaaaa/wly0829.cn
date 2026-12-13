@@ -574,11 +574,11 @@
       <li>同一款游戏连续在前台算一段。同一局切走再切回来，就分成两段。只算能确认是这款游戏在前台画出的帧。“实测时段平均”用实测帧数除以测到的秒数，重叠的时间不重复算。曲线每格也按这格的实测帧数和时长算，缺的地方断开，不补零。</li>
       <li>只有瞬时帧率时，显示合格瞬时读数的平均值，曲线也只用这些读数。超出统计范围的读数不计。瞬时读数只反映画面之间的一次间隔，不代表整段游戏。</li>
       <li>整机图的平均帧率按一段时间里实际画了几张除以秒数。画面忽快忽慢时它会比帧率低，两条差得越多越不稳。</li>
-      <li>最低 1%：最慢那 1% 画面的帧率，每分钟取最低的。<span data-method="low-since"></span></li>
+      <li>最低 1%：整机图里是最慢那 1% 画面的帧率，每分钟取最低的。选中一段游戏时，用这段实际记下的逐帧耗时，按最慢 1% 的分界算帧率。<span data-method="low-since"></span></li>
       <li>单帧耗时：每分钟最慢的那一张画了多久。</li>
       <li>帧时抖动：相邻两张画面用时差了多少，每分钟取最大的。</li>
       <li>帧率是每分钟的平均，单帧耗时是每分钟最慢的那一张，所以 120 帧的那一分钟里也可能有一张 40 毫秒的画面，两个数不矛盾。</li></ul></dd></div>
-      <div><dt>卡顿怎么量</dt><dd><ul><li data-method="game"></li><li data-method="hang"></li><li>平时（不在游戏里）很短的顿一下记不到，现在没有能直接拿来数的读数。</li><li>次数要整段每一格都真的查过、写进了记录，才报确切的数（包括 0）；有几格没查到，只报已经看到的“至少几次”或写没数据，并说原因。电脑忙、晚查了的，按实际查的时刻记，跳过的那几格不补。</li></ul></dd></div>
+      <div><dt>卡顿怎么量</dt><dd><ul><li data-method="game"></li><li>选中一段游戏时，只用能判断卡顿发生在哪一格的片段，时间可能比最低 1% 测得短。没记全时只说看到几组，补齐后有些组可能连成一组，也可能多出新的卡顿。</li><li data-method="hang"></li><li>平时（不在游戏里）很短的顿一下记不到，现在没有能直接拿来数的读数。</li><li>近 24 小时要每一格都真的查过、写进了记录，才报确切的次数（包括 0）；有几格没查到，只报已经看到的“至少几次”或写没数据，并说原因。电脑忙、晚查了的，按实际查的时刻记，跳过的那几格不补。</li></ul></dd></div>
       <div><dt>怎么算“在打游戏”</dt><dd data-method="playing"></dd></div>
       <div><dt>多久更新</dt><dd data-method="period"></dd></div>
       <div><dt>什么时候不记</dt><dd><ul><li>关机和睡眠时都不记。关机和开机记录能配成一对，时间轴上这段就写“关机”。蓝屏时，要有同一次的故障和重启记录，才把故障到重启这段算作关机。只有重启时刻，前面的空白仍写“没记录”。<span data-method="sleep">睡眠时段没读到，空白处写“没记录”</span>。</li><li>锁屏、关屏、睡眠，或游戏切到后台的时段不算卡顿；认定是游戏的窗口在前台时，键鼠和手柄暂时没动也照算。</li></ul></dd></div></dl>`);
@@ -597,8 +597,8 @@
       change('sleep', Array.isArray(data?.sleep_spans) ? '睡眠和唤醒记录能配成一对，这段就写“睡眠”' : '睡眠时段没读到，空白处写“没记录”');
       const since = lowFpsSince();
       if (since !== undefined) change('low-since', since
-        ? `每段游戏的最低 1% 从 ${since} 起算，之前的时段没有这一项。`
-        : '还没有一段游戏记到最低 1%，记到第一段才开始算。');
+        ? `整段游戏的最低 1% 从 ${since} 起算。`
+        : '还没有测出整段游戏的最低 1%，从首次测到的那天起算。');
       change('period', `${sampling ? sampling + '。' : ''}网页每 ${PAGE_REFRESH_MINUTES} 分钟自动读取一次。游戏记录在后台服务启动时和每小时 05 分、35 分更新，算完前显示上次的结果，刷新网页不会提前重算。哪一块超过 ${CLOSE_AFTER / 60} 分钟没取到新数，那一块会写“最后记录于几点”。`);
     } };
   }
@@ -679,15 +679,40 @@
       U.html(title.lastChild, `<b>${U.esc(U.sp(g.game_name) || '游戏')}</b><span>${range(g)}</span><span>${b > a ? '共 ' : ''}${lengthText(g)}</span>${step ? `<small>${step}</small>` : ''}`, false);
       const score = (label, v, unit, reason, detail) => `<div><span>${label}</span>${finite(v) ? C.html(v, unit) :
         `<em>${reasonText[reason] || '这段没有这项记录'}</em>`}${detail ? `<em>${detail}</em>` : ''}</div>`;
+      const sessionScore = (label, key, unit) => {
+        const full = g[key], part = g[`${key}_measured`], covered = g[`${key}_covered_seconds`];
+        const reason = g[`${key}_reason`], whole = finite(full);
+        const time = finite(covered) && covered > 0 ? durationText(covered) : '';
+        // 观测期内没新增帧，与有画面且没观察到卡顿分开。
+        if (g.frame_count === 0 || (time && !whole && part === null)) {
+          const why = key === 'low_fps' ? '算不出最低 1%' : '无法判断卡顿';
+          const measured = time ? `测了 ${time}，` : '';
+          return `<div><span>${label}</span><em>${U.nowrap(`${measured}没测到新帧，${why}`)}</em></div>`;
+        }
+        if (!time || (!whole && !finite(part))) {
+          if (!whole && key === 'game_events' && reason === 'frame_coverage_gap' && 'game_events_covered_seconds' in g) {
+            return `<div><span>${label}</span><em>没有可判断的片段</em></div>`;
+          }
+          return score(label, full, unit, reason);
+        }
+        let result = C.value(full, unit), note = `实测片段合计 ${time}`;
+        if (!whole && key === 'low_fps') {
+          result = part === 0 ? '0 FPS' : part < 1 ? '不到 1 FPS' : `约 ${C.value(part, unit)}`;
+        } else if (!whole) {
+          result = part === 0 ? '已测片段没观察到卡顿' : `已观察到 ${part} 组`;
+          note = `可判断的片段${covered < 1 ? '' : '共 '}${time}，整段总数未知`;
+        }
+        return `<div><span>${label}</span><strong>${result}</strong><em>${U.nowrap(note)}</em></div>`;
+      };
       const average = frames ? '实测时段平均' : !finite(g.avg_fps) ? '平均帧率' :
         g.sample_count === 1 ? '瞬时帧率' : '瞬时帧率平均';
       const detail = frames ? `测到 ${durationText(g.covered_seconds)}` : g.sample_count === 1 ? '只测到 1 个点' :
         g.sample_count > 0 ? `${g.sample_count.toLocaleString('zh-CN')} 个样本` : '';
-      const sharedGap = ![g.avg_fps, g.low_fps, g.game_events].some(finite) && g.fps_reason === g.low_fps_reason &&
+      const sharedGap = ![g.avg_fps, g.low_fps, g.game_events, g.low_fps_measured, g.game_events_measured].some(finite) && g.fps_reason === g.low_fps_reason &&
         g.fps_reason === g.game_events_reason && reasonText[g.fps_reason];
       el.firstChild.hidden = Boolean(sharedGap);
       U.html(el.firstChild, score(average, g.avg_fps, 'FPS', g.fps_reason, detail) +
-        score('最低 1%', g.low_fps, 'FPS', g.low_fps_reason) + score('卡顿', g.game_events, '次', g.game_events_reason));
+        sessionScore('最低 1%', 'low_fps', 'FPS') + sessionScore('卡顿', 'game_events', '次'));
       note.hidden = !stage.hidden;
       if (stage.hidden) {
         note.textContent = sharedGap ? `${sharedGap}，没有曲线，平均帧率、最低 1% 和卡顿次数也算不出` : '这份记录没有这一段的分时帧率';
