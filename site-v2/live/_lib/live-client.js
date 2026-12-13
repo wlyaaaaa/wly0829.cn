@@ -72,8 +72,11 @@
   const ACCESS = 'access';
   let readSequence = 0;
   // RF142：只把可枚举的页卡名写到请求上，与资源缓存键和筛选参数分开。
+  const navigationType = (() => { try { return performance.getEntriesByType('navigation')[0]?.type; } catch { return null; } })();
   const opened = (() => {
-    const pages = 'home apps automation backup backups chat chats computer environment issue item items ledger notifications phone phone/apps power project projects records security smooth storage task tasks traffic usage'.split(' ');
+    const pages = ('home agents agents/opening apps automation automation/category automation/how automation/run automation/work ' +
+      'backup backups chat chats computer environment issue item items laptop ledger notifications phone phone/apps power ' +
+      'project projects records security smooth startup storage task tasks traffic usage').split(' ');
     const pageOf = path => {
       const match = /^\/live(?:\/(.*))?$/.exec(path || '');
       const name = match?.[1]?.replace(/(?:^|\/)index\.html$/, '').replace(/\/$/, '') || 'home';
@@ -107,7 +110,7 @@
       phone: { 'details': 'details' },
       apps: { 'details': 'details' }, security: { '.vz-audit__head,.security-audit-group details': 'audit' }
     };
-    let current, pageSent = false;
+    let current, pageSent = navigationType === 'reload';
     const summaries = new WeakMap();
     const cardPrefix = 'card/' + page + '/';
     const cardKey = name => cardPrefix + name;
@@ -203,7 +206,12 @@
           current.sent = true;
           return add(url, current.key);
         }
-        if (isInitial && !pageSent) { pageSent = true; return add(url, 'page/' + page); }
+        if (isInitial && !pageSent) {
+          pageSent = true;
+          // 开场读口不接受查询参数，沿用卡片单独报数的请求。
+          if (e.resource === 'agents/startup') send('page/' + page);
+          else return add(url, 'page/' + page);
+        }
         return url;
       }
     };
@@ -853,7 +861,7 @@
     return at;
   }
   let connectionOffline = false, offlineSince = 0, pageAt = null, pageOffSince = null, pageUsingBackup = false;
-  const returning = (() => { try { return performance.getEntriesByType('navigation')[0]?.type === 'back_forward'; } catch { return false; } })();
+  const returning = navigationType === 'back_forward';
   const fromLive = document.referrer?.startsWith(location.origin + '/live/');
   const returningHome = liveHome && (returning || !!fromLive);
   let timer, fallback, fallbackFile, fallbackCopy, fallbackTurn = 0;
@@ -1547,7 +1555,7 @@
   }
   function read(e, isInitial = false, card, replace = false) {
     const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
-    const firstBody = () => livePage && fixture === null && !bounded && !card && e.listeners.size &&
+    const firstBody = () => livePage && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
       (isMain(e) || liveRoute === '/live/computer' && e.resource === 'computer/charts' && !paged(e)) &&
       e.data === null && !e.freshAt && !e.withdrawn && !e.publicationRevoked && !publicPaused && !backupAllowed();
     if (replace === 'online') {
@@ -1591,6 +1599,8 @@
       const retryDone = state => retriedGeneration && (state.data == null || state.meta.status < 200 || state.meta.status >= 400)
         ? { ...state, data: null, meta: { ...state.meta, generationRetryFailed: true } } : state;
       let transportAt;
+      const longFailure = error => transportAt != null && Date.now() - transportAt >= FRESH_WAIT_MS &&
+        ['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name) && isMain(e) && firstBody();
       if (demoSlow) await new Promise(resolve => later(resolve, demoSlow));
       try {
         const target = fixture === null ? readRequest(e.variantBase || e.path, e.token) : {
@@ -1602,7 +1612,7 @@
         const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
         const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag) => {
           transportAt = firstBody() ? Date.now() : null;
-          const idle = transportAt != null && !e.restartedBody && typeof TransformStream === 'function' && new AbortController();
+          const idle = !bounded && transportAt != null && !e.restartedBody && typeof TransformStream === 'function' && new AbortController();
           const response = await fetch(requestUrl, { cache: 'no-store', credentials: target.credentials,
             headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}),
               ...(etag ? { 'If-None-Match': etag } : {}) }, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
@@ -1664,8 +1674,9 @@
               itemRetry.finish({ meta: { status: error ? 0 : response.status }, readFailed: true });
               itemRetry.finish = itemRetry.result = null;
             }
-            const due = Date.now() + delay;
-            retrying(true, false, itemRetry && due < deadline ? new Date(due).toISOString() : null);
+            const immediate = itemRetry && longFailure(error);
+            const due = Date.now() + (immediate ? 0 : delay);
+            if (!immediate) retrying(true, false, itemRetry && due < deadline ? new Date(due).toISOString() : null);
             await new Promise(resolve => {
               const timer = later(resolve, Math.max(0, Math.min(due, deadline) - Date.now()));
               if (itemRetry) itemRetry.wake = () => { clearTimeout(timer); resolve(); };
@@ -1720,9 +1731,7 @@
         }
         if (obsolete() || publicPaused || e.stopped) return discarded();
         failed(e, 0, null, notListening ? 'service' : undefined);
-        const longFailure = transportAt != null && Date.now() - transportAt >= FRESH_WAIT_MS &&
-          ['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name) && !notListening && isMain(e) && firstBody();
-        await retryOrSettle(notListening, longFailure);
+        await retryOrSettle(notListening, !notListening && longFailure(error));
         if (obsolete()) return discarded();
         return retryDone(emit(e));
       }

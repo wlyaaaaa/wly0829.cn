@@ -1631,7 +1631,14 @@
     const cell = (label, n, unit, href, title, atLeast) => `<${href ? `a href="${esc(href)}"` : 'div'} class="pj-cell" title="${esc(title)}"><span class="pj-cell__k">${esc(label)}${href ? metricArrow : ''}</span><span class="pj-cell__v">${atLeast ? '<small class="pj-atleast">至少</small>' : ''}<b>${esc(n)}</b><small>${unit}</small></span></${href ? 'a' : 'div'}>`;
     const go = (n, label, unit, href, key) => { if (n || (n === 0 && partial(key))) out.push(cell(label, n, unit, href ? route(href) : '', `${label} ${partial(key) ? '至少 ' : ''}${n} ${unit}`, partial(key))); };
     go(c.tasks, '名下计划任务', '项', d.tasks_href || `/live/tasks/?project=${enc(d.id)}`, 'tasks');
-    go(c.skills, '名下技能', '个', d.skills_href || ((d.sections || []).some((s) => s.id === 'skills') ? '#skills' : ''), 'skills');
+    const supply = d.id === 'agents';
+    const skillsHref = d.skills_href || ((d.sections || []).some(s => s.id === 'skills') ? '#skills' : '');
+    const visible = supply && d.skills_href && new Set(new URL(d.skills_href, location.href).searchParams.getAll('skill').filter(Boolean)).size;
+    if (visible && (c.skills || c.skills === 0 && partial('skills'))) {
+      const label = `提供 ${partial('skills') ? '至少 ' : ''}${c.skills} 个技能`;
+      const title = esc(`${label}，本项目可看 ${visible} 个`);
+      out.push(`<a href="${esc(route(skillsHref))}" class="pj-cell" title="${title}" aria-label="${title}"><span class="pj-cell__k">${esc(label)}${metricArrow}</span><span class="pj-cell__v"><small class="pj-atleast">可看</small><b>${visible}</b><small>个</small></span></a>`);
+    } else go(c.skills, supply ? '提供' : '名下技能', supply ? '个技能' : '个', skillsHref, 'skills');
     go(c.ai, 'AI 手上', '件', d.ai_href || `/live/ledger/?project=${enc(d.id)}`, 'ai');
     go(c.need, `等${projectViewer === 'public' ? '本人的' : '你的'}`, '件', c.need > 0 ? `/live/items/?project=${enc(d.id)}` : (d.need_href || `/live/?project=${enc(d.id)}#needs`), 'need');
     const artifactLabel = custom?.artifactLabel || '成品';

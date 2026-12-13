@@ -103,8 +103,8 @@
     const readings = automaticRows(p.automatic, [['21', '时间记录数据库'], ['24', '断网后补记', '断网时先存本机、接通后补进去']]);
     if (!m && !days.length && !readings) return '';
     const sec = n(m, 'seconds'), val = v(m), parts = [];
-    if (finite(val.collection_gap_seconds)) parts.push(`采集断了 ${int(val.collection_gap_seconds)} 秒`);
-    if (finite(val.uncovered_seconds)) parts.push(`整段没采到 ${int(val.uncovered_seconds)} 秒`);
+    if (finite(val.collection_gap_seconds)) parts.push(`采集中断 ${int(val.collection_gap_seconds)} 秒`);
+    if (finite(val.uncovered_seconds)) parts.push(`没有测量记录 ${int(val.uncovered_seconds)} 秒`);
     const inner = !parts.length && typeof val.text === 'string' ? (/（(.+)）/.exec(val.text)?.[1] || '') : '';
     const head = hidden(m) ? big(DOTS, '') + ownerTag(m, '近 24 小时没记上多久') : finite(sec) ? big(esc(one(sec / 60)), '分钟') : m?.text ? `<p class="ta-line">${esc(m.text)}</p>` : '';
     const line = parts.length || inner ? `<p class="ta-line">近 24 小时没记上：${esc(parts.length ? parts.join(' + ') : inner)}</p>` : '';
