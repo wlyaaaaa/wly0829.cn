@@ -1252,7 +1252,13 @@
     window.LiveLight?.offline(offline());
     window.LiveUI?.connection?.(state);
     // 右上角写正文现在是哪一版（本人 12-03 02:25，M1619）：只认本页主数据这一份，旁路读口回得再晚也不改
-    if (isMain(e) && e.listeners.size && e.token === device()) window.LiveView?.shown?.(shownVersion(e, state));
+    if (isMain(e) && e.listeners.size && e.token === device()) {
+      const version = shownVersion(e, state);
+      // 自启动各组与概要共用读口。分组的等候计时只更新组内提示，不能把已知版本改回“确认中”。
+      const waitingGroup = onlyPhase && version === null && /^\/live\/startup(?:\/|$)/.test(location.pathname) &&
+        new URLSearchParams(e.query).get('section') !== 'startup_summary';
+      if (!waitingGroup) window.LiveView?.shown?.(version);
+    }
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
       const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}:${state.meta.visitorAt || ''}` +
