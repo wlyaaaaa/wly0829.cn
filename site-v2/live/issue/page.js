@@ -36,7 +36,11 @@
   }
   const put = (el, html) => U.html(el, publicHtml(html, viewer));
   const timed = R.timed, ms = x => Date.parse(x);
-  const when = x => R.when(x, at || new Date().toISOString(), { relative: true });
+  const year = x => new Date(ms(x) + 8 * 3600000).getUTCFullYear();
+  const when = x => {
+    const ref = at || new Date().toISOString(), text = R.when(x, ref, { relative: true });
+    return /^\d\d-/.test(text) && year(x) !== year(ref) ? `${year(x)}-${text}` : text;
+  };
   const cardStamp = x => `${U.date(x)} ${U.time(x)}`;
   const closeReason = kind => ({ done: `${you()}办完了`, declined: `${you()}点了“不办了”`,
     acknowledged: `${you()}点了“我知道了”`, ai_closed: 'AI 关的', merged: '并进了另一张卡' })[kind];
@@ -327,8 +331,8 @@
     const f = faults(d), windowDays = policy?.repeat_window_days;
     const newCount = Number.isInteger(d.faults_in_window) ? d.faults_in_window : null;
     const range = positive(windowDays) ? `近 ${esc(windowDays)} 天` : newCount != null ? '当前统计期内' : '近 30 天';
-    // 复发停修：同一原单修好又坏、隔天又出或两次确认恢复后又坏，仍坏着就停普通修理，由 AI 拟卡请本人选（PCConfig dashboard-api-contract 814–815）
-    const rule = esc(`${range === '当前统计期内' ? '统计期内' : range}修好又坏、隔天又出，或两次确认恢复以后又坏，现在还坏着、又没有人接手或定好处理的，就停下普通修理和例行复查，由 AI 拟一张卡请${you()}选：撤掉、换做法还是接受；一直失败、反复报同一份回执的不算复发。别的要${you()}定、亲手做或补只有${you()}知道的，照常转给${you()}。`);
+    // 这里只解释判定规则，已转交的按原单事实显示。
+    const rule = esc(`${range === '当前统计期内' ? '统计期内' : range}修好又坏、隔天又出，或两次确认恢复后又坏，仍有故障、没人接手也没定好处理办法时，先停下普通修理和例行复查。AI 先核对前后两次的原因。证据不足就等 AI 复核，${you()}不用答。原因不同就从第一轮重修，确认原因相同才发卡请${you()}选撤掉、换做法还是接受。一直失败或重复上报同一份回执不算复发。别的要${you()}定、亲手做或补只有${you()}知道的，照常转给${you()}。`);
     const reopen = Number.isInteger(d.reopen_count) ? d.reopen_count : f.reopen_count;
     const once = repeat === null && positive(windowDays) && !Number.isInteger(reopen);
     const n = newCount ?? (Number.isInteger(f.broken_30d) ? f.broken_30d : once ? 1 : null);

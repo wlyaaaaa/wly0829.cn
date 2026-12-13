@@ -2122,6 +2122,7 @@
     openingActivity = observeActivity('active');
     custom?.startDiary?.();
   }
+  if (!openingActivity && window.Live.readProjectRosterTogether?.()) openingActivity = observeActivity('active');
   await lookReady;
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

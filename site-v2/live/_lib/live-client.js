@@ -279,13 +279,16 @@
   const timePair = liveRoute === '/live/project' ? pageQuery.get('id') === 'timeaudit'
     : liveRoute === '/live/records' && (pageQuery.get('project') || pageQuery.get('id')) === 'timeaudit' &&
       pageQuery.get('section') === 'days' && !pageQuery.has('cursor');
-  const tableGroup = ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
-  const singleGroup = liveRoute === '/live/agents' ? 'agents' : tableGroup;
-  const detailGroup = singleGroup || (liveRoute === '/live/security' ? 'security'
+  const projectId = liveRoute === '/live/project' && pageQuery.get('id'), activeProjects = 'projects?state=active';
+  const projectKey = projectId && !timePair && projectId !== 'pcconfig' && 'projects/' + encodeURIComponent(projectId);
+  const pairedGroup = projectKey || timePair && liveRoute === '/live/records';
+  const tableGroup = projectKey ? 'projects' : ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
+  const standaloneGroup = liveRoute === '/live/agents' ? 'agents' : tableGroup;
+  const detailGroup = standaloneGroup || (liveRoute === '/live/security' ? 'security'
     : timePair || liveRoute === '/live/project' && pageQuery.get('id') === 'pcconfig' ? 'blackbox' : null);
   const directGroup = screenGroup ? 'screen' : detailGroup || /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
   const groupKeys = new Set(screenGroup ? ['screen']
-    : singleGroup ? [singleGroup]
+    : projectKey ? [projectKey, activeProjects] : standaloneGroup ? [standaloneGroup]
     : detailGroup === 'security' ? ['computer/security']
     : detailGroup === 'blackbox' ? ['projects/pcconfig', timeProject, week]
     : directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
@@ -447,7 +450,7 @@
     } catch (error) {
       // The same 404 is returned while a new public copy is being prepared.
       // Count from request start and leave one tick for the next scheduled refresh.
-      if (!screenHistory && !timePair && !singleGroup && !groupSeen && (error.status === 404 || error.message === 'group-closed'))
+      if (!screenHistory && !timePair && !standaloneGroup && !groupSeen && (error.status === 404 || error.message === 'group-closed'))
         groupRetryAt = started + (DEFAULT_POLL_SECONDS - TICK_SECONDS) * 1000;
       throw error;
     }
@@ -468,6 +471,12 @@
   }
   const projectMetric = (d, id) => d.sections?.flatMap(s => s.metrics || []).find(m => m.id === id);
   function completeDetail(routes) {
+    if (projectKey) {
+      const roster = routes[activeProjects].data;
+      if (!Array.isArray(roster.items) || roster.items.length !== roster.total || roster.next) return false;
+      const listed = roster.items.some(row => row.id === projectId && row.href);
+      return listed ? routes[projectKey]?.data.id === projectId : !Object.hasOwn(routes, projectKey);
+    }
     if (tableGroup) {
       const data = routes[tableGroup].data;
       return Object.keys(routes).length === 1 && Array.isArray(data.categories);
@@ -496,7 +505,7 @@
     const routes = value?.routes;
     if (value?.v !== 1 || value.state !== 'ready' || value.group !== directGroup ||
         value.generation !== id || value.rules !== rules || !stampOf(value.prepared_at) ||
-        ![...groupKeys].every(key => Object.hasOwn(routes || {}, key) &&
+        ![...groupKeys].every(key => !Object.hasOwn(routes || {}, key) ? key === projectKey :
           publicReading(routes[key]) && routes[key].link?.state === 'online' && (!detailGroup || routes[key].viewer.device === 'none')) ||
         detailGroup && !completeDetail(routes)) throw Error('group-body');
     const last = await groupState(signal, screenHistory);
@@ -561,7 +570,7 @@
     const signal = AbortSignal.timeout(directBudget);
     if (!groupKeys.has(e.path)) return readGroupShared(e, signal, allowed);
     // 明细页的两处订阅也共用一次重读，包括只催读其中一项的场合。
-    if (timePair && liveRoute === '/live/records' && !groupPending) queueMicrotask(() => {
+    if (pairedGroup && !groupPending) queueMicrotask(() => {
       const other = currentEntries().find(row => row !== e && row.listeners.size && groupKeys.has(row.path));
       if (other && !other.pending && allowed()) read(other);
     });
@@ -570,7 +579,7 @@
         groupReady = false;
         if (!allowed() || error.hostOff) throw error;
         const missing = error.status === 404 && error.message === 'group-state';
-        if (singleGroup && (missing || error.message === 'group-closed'))
+        if (standaloneGroup && (missing || error.message === 'group-closed'))
           return { failed: { response: new Response(null, { status: 503 }), body: { error: 'live_publication_revoked' } } };
         if (detailGroup && missing) clearChangedGroup();
         if (timePair) return originalWeek(fetchPacket, timeout);
@@ -582,12 +591,16 @@
       if (failed.response.status === 202) return { response: failed.response, body: { ...failed.body, data: null } };
       return failed;
     }
+    // 完整名册和正文前后都确认过，确实没有这个项目时才交原入口判断。
+    if (e.path === projectKey && routes && !Object.hasOwn(routes, projectKey)) {
+      if (e.detailRules) clearChangedGroup(); return fetchPacket(base + e.path, AbortSignal.timeout(timeout), null);
+    }
     if (timePair && liveRoute === '/live/project') {
       const project = original?.[timeProject].body || routes?.[timeProject];
       if (project) project.data.visitorDays = (original?.[week].body || routes[week]).data;
     }
     // 同一页不能让摘要先换了，明细却因为是旧数被单独挡下。
-    const pairOlder = timePair && liveRoute === '/live/records' && currentEntries().some(held => {
+    const pairOlder = pairedGroup && currentEntries().some(held => {
       if (!held.listeners.size || !held.data || !groupKeys.has(held.path)) return false;
       const packet = original?.[held.path], next = packet?.body || routes?.[held.path];
       const instance = version?.id || packet && (packet.response.headers.get(GENERATION) || liveInstance(packet.response));
@@ -1553,6 +1566,14 @@
     if (path === 'automation?view=summary') return 'automation';
     if (path === 'chats?limit=20&window=30d') return 'chats?window=30d';
   }
+  // 一次开页只盯首屏正文。两张列表的首页摘要、归档和翻页都不占这次机会。
+  let openingAvailable = !publicView && fixture === null &&
+    !(liveRoute === '/live/projects' && new URLSearchParams(location.search).get('state') === 'frozen');
+  const openingTarget = e => liveRoute === '/live/projects' ? e.path === 'projects?state=active'
+    : liveRoute === '/live/items' ? e.resource === 'items' && !paged(e)
+    : liveRoute === '/live/project' ? isMain(e) && /^projects\/[^/]+$/.test(e.resource)
+    : liveRoute === '/live/backup' ? e.path === 'backups'
+    : liveRoute === '/live/agents' && e.path === 'agents';
   function read(e, isInitial = false, card, replace = false) {
     const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
     const firstBody = () => livePage && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
@@ -1592,6 +1613,9 @@
     const discarded = () => ({ ...snapshot(e), data: null });
     // 手点、回前台或常规轮询先发了，就由这一笔接手，旧倒数不再触发。
     if (e.reading?.retry) { clearTimeout(e.reading.retry); e.reading.retryAt = null; }
+    const first = openingAvailable && isInitial && !replace && !card && !bounded && e.requestedAt == null
+      && e.listeners.size && openingTarget(e);
+    if (first) openingAvailable = false;
     begin(e); awaitFresh(e);
     e.requestedAt = Date.now();
     const request = (async () => {
@@ -1610,15 +1634,18 @@
         directLan = Boolean(target.lan);
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
         const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
-        const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag) => {
-          transportAt = firstBody() ? Date.now() : null;
+        let doubled = false;
+        const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag, onHeaders) => {
+          if (!doubled) transportAt = firstBody() ? Date.now() : null;
           const idle = !bounded && transportAt != null && !e.restartedBody && typeof TransformStream === 'function' && new AbortController();
           const response = await fetch(requestUrl, { cache: 'no-store', credentials: target.credentials,
             headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}),
               ...(etag ? { 'If-None-Match': etag } : {}) }, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
+          onHeaders?.();
           if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return { response, body: null };
-          if (response.status !== 200 || response.headers.get('X-Live-Source') === 'oss') transportAt = null;
-          if (idle && transportAt != null && response.body) {
+          const liveBody = response.status === 200 && response.headers.get('X-Live-Source') !== 'oss';
+          if (!liveBody && !doubled) transportAt = null;
+          if (idle && liveBody && response.body) {
             // 收完整份才交给页面。停住的那笔中止后从原地址重读，不重复计打开，两次沿用同一截止时间。
             let timer;
             const progress = () => { clearTimeout(timer); timer = later(() => { if (!document.hidden) idle.abort(); }, 5000); };
@@ -1629,7 +1656,7 @@
               }));
               return { response, body: await new Response(stream).json() };
             } catch (error) {
-              if (!idle.signal.aborted || signal.aborted || obsolete() || e.stopped || document.hidden || !firstBody()) throw error;
+              if (doubled || !idle.signal.aborted || signal.aborted || obsolete() || e.stopped || document.hidden || !firstBody()) throw error;
               e.restartedBody = true;
               return fetchPacket(requestUrl === url ? target.url : requestUrl, signal, pinned, etag);
             } finally { clearTimeout(timer); }
@@ -1638,17 +1665,46 @@
             : await response.json().catch(error => { if (response.ok) throw error; return null; });
           return { response, body };
         };
+        // 首次只读等不到头时补一笔，仍共用原截止时间。先收到有效正文就收手，撤回或身份失效立即照常处理。
+        const openingPacket = signal => new Promise((resolve, reject) => {
+          const cancel = new AbortController(), either = AbortSignal.any([signal, cancel.signal]);
+          let pending = 0;
+          const readOne = async address => {
+            pending++;
+            let result, error;
+            try { result = await fetchPacket(address, either, generation, e.etag, () => clearTimeout(timer)); }
+            catch (failure) { error = failure; }
+            clearTimeout(timer);
+            if (cancel.signal.aborted) return;
+            const { response: r, body: b } = result || {};
+            const stop = [401, 403, 404, 410].includes(r?.status) || b?.viewer?.device === 'invalid'
+              || ['live_public_paused', 'live_publication_revoked'].includes(b?.error);
+            const usable = r?.status === 200 && r.headers.get('X-Live-Source') !== 'oss' && b?.viewer?.kind === 'owner'
+              && !missedReading(b.data) && b.q !== 'warming' && b.seq >= e.seq && !b.error;
+            if (--pending && !stop && !usable) return;
+            cancel.abort();
+            if (error) reject(error); else resolve(result);
+          };
+          const timer = later(() => {
+            if (obsolete() || e.stopped || document.hidden || publicPaused || backupAllowed() || e.data != null
+                || e.withdrawn || e.publicationRevoked || signal.aborted || !e.listeners.size) return;
+            doubled = true;
+            readOne(target.url); // 只读，不带首笔的打开计数。
+          }, 5000);
+          readOne(url);
+        });
         const fetchOnce = async (requestUrl, timeout) => {
           const allowed = () => !obsolete() && !e.stopped && directVisitor(e);
           if (!target.headers['X-Cockpit-Device'] && groupRoute(e) && allowed() && directOverride !== false) {
             const packet = await readGroup(e, allowed, fetchPacket, timeout).catch(error => allowed() ? error.hostOff : null);
             if (packet) { ({ response, body, detailRules, pairOlder } = packet); return; }
             if (timePair) throw Error('week-read');
-            if (singleGroup) throw Error(singleGroup + '-read');
+            if (standaloneGroup) throw Error(standaloneGroup + '-read');
             if (obsolete() || e.stopped) throw Error('obsolete');
           }
           const signal = AbortSignal.timeout(timeout);
-          ({ response, body } = await fetchPacket(requestUrl, signal, generation));
+          ({ response, body } = first && target.headers['X-Cockpit-Device']
+            ? await openingPacket(signal) : await fetchPacket(requestUrl, signal, generation));
           // 整代已撤：原游标只再读一次，让边缘用当前一代或回电脑。
           if (!obsolete() && generation && generationExpired(response, body)) {
             retriedGeneration = true;
@@ -1928,8 +1984,8 @@
       return next;
     });
     const replace = online ? 'online' : fresh;
-    // 类别页的暂停来自独立轮次读口，恢复时仍向它确认，不向电脑另取整表。
-    const probe = publicPaused && (tableGroup === 'automation' && !device() && !groupKeys.has(pausedEntry.path)
+    // 独立读口报暂停，恢复时仍向它确认，不向电脑另取已分组的正文。
+    const probe = publicPaused && ((tableGroup === 'automation' || projectKey) && !device() && !groupKeys.has(pausedEntry.path)
       ? entry(pausedEntry.resource, pausedEntry.query) : active[0] || !path && entry(pausedEntry.resource, pausedEntry.query));
     const states = probe ? [await read(probe, false, undefined, replace)] : [];
     if (publicPaused) return { ok: false, at: null };
@@ -2212,6 +2268,7 @@
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
   window.Live = { reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
+    readProjectRosterTogether: () => projectKey && directOverride !== false && directVisitor({ token: device() }),
     screenHistory,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {

@@ -171,7 +171,7 @@
         extra?.text && !headline.includes(extra.text) && extra.text, ...available.filter(c => c !== primary && c.anomaly).map(c => c.text), ...cloudProblems].filter(Boolean).join(' · '),
       why: [reason ? `${primary?.name ? esc(primary.name) + '：' : ''}${reason}` : (!(modern ? headline : selected) && esc(missing('副本情况'))), state.note].filter(Boolean).join('。') };
   }
-  const STATE = { ready: '齐了', complete: '齐了', completed: '齐了', partial: '只核实了一部分', missing: '已确认没有副本', unknown: '尚未证实', queued: '在等', waiting: '在等', stable: '等文件稳定后再传', external_unreadable: '已停止重试', stale: '旧了', failed: '没传上云' };
+  const STATE = { ready: '齐了', complete: '齐了', completed: '齐了', partial: '只核实了一部分', missing: '已确认没有副本', unknown: '尚未证实', queued: '在等', waiting: '在等', stable: '等文件稳定后再传', external_unreadable: '已停止重试', stale: '旧了', failed: '上传失败' };
   const VERIFIED = { sha256_verified: '完好（校验码对得上）', current_closure_and_sources_verified: '完好，用到的来源也都在', sha256_full_g_scope: 'G 盘上的全都核过', ok: '完好', failed: '没通过：文件坏了或对不上', reused: '上次核过、没动过，沿用' };
   // 恢复材料的技术原名（后台给的英文或内部名）换成看得懂的说法；没列到的照原名，只把内部代号换掉
   const KIT_NAMES = {
@@ -416,9 +416,10 @@
     U.html($('copies'), table(['去处', '本地文件夹', '情况', '内容时间', '核对时间'], rows) + backupHistory(runs));
     const clouds = targets.filter(key => set[key]);
     $('cloud-section').hidden = !targets.length;
-    U.html($('cloud'), table(['去处', '位置', '已传 / 共', '在等', '没传上云'], clouds.map(key => {
+    const fullDate = at => at ? `${new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at))} ${U.time(at)}` : '';
+    U.html($('cloud'), table(['去处', '位置', '已传 / 共', '在等', '上传失败'], clouds.map(key => {
       const cloud = set[key], pending = waiting(cloud), blocked = D.photoReadFailure(cloud);
-      return [`${CLOUDS[key]}${cloud.scope ? `<small>${said(cloud.scope, '备份范围')}</small>` : ''}`, locationHtml(cloud, null, null, U.waitMissing(nextAt, cloud.location_gap)), `${offline() && cloud.sent == null && cloud.total == null ? '—' : esc(D.pair(cloud, key, nextAt))}${cloud.q === 'partial' ? '' : D.progress(cloud.sent, cloud.total)}${gap(cloud)}${blocked ? `<small>${blocked}</small>` : ''}`, `${esc(D.photoQueue(cloud, pending) || D.photoUploadWait(pending))}${cloud.eligible_at && pending.count > 0 ? `<small>${stamp(cloud.eligible_at)} 后再传</small>` : ''}`, cloud.failed == null && !offline() ? U.waitMissingHtml(nextAt, cloud.missing?.failed?.text) : D.transferCount(cloud, 'failed', key)];
+      return [`${CLOUDS[key]}${cloud.scope ? `<small>${said(cloud.scope, '备份范围')}</small>` : ''}`, locationHtml(cloud, null, null, U.waitMissing(nextAt, cloud.location_gap)), `${offline() && cloud.sent == null && cloud.total == null ? '—' : esc(D.pair(cloud, key, nextAt))}${cloud.q === 'partial' ? '' : D.progress(cloud.sent, cloud.total)}${gap(cloud)}${blocked ? `<small>${blocked}</small>` : ''}`, `${esc(D.photoQueue(cloud, pending) || D.photoUploadWait(pending))}${cloud.eligible_at && pending.count > 0 ? `<small>${fullDate(cloud.eligible_at)} 后再传</small>` : ''}`, cloud.failed == null && !offline() ? U.waitMissingHtml(nextAt, cloud.missing?.failed?.text) : D.transferCount(cloud, 'failed', key)];
     }), '云端这一轮'));
     if (!targets.includes(filesTarget) && targets.length) resetFiles(clouds[0] || targets[0]);
     const groups = bundle.restore?.filter(group => group.set === id);
@@ -440,7 +441,6 @@
         ? groups?.some(group => group.q === 'ok') ? '这条链接无法定位原恢复点，下面是当前清单。' : '这次没有读到可供定位的恢复点清单。' : '';
     if (pointsResult) { U.html(pointsResult, [pointMissing, restoreResult].filter(Boolean).join(' · ')); pointsResult.hidden = false; }
     const seen = new Set(), notes = (...parts) => parts.filter(text => text && !seen.has(text) && seen.add(text)).map(text => sp(D.backupRestoreNote(text))).join(' · ');
-    const fullDate = at => at ? `${new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at))} ${U.time(at)}` : '';
     const restored = U.mergePrivateRows(points || [], { value: p => p.scope || p, kind: viewer }).map(p => {
       if (p.private_count) return { key: p.key, cls: 'run', html: U.privateSummary(p.private_count) };
       const history = p.restored_at ? `恢复过 · ${stamp(p.restored_at)}` : p.history_from ? `从 ${U.date(p.history_from)} 起没有整机恢复过` : '', group = groups.find(group => group.points?.some(pt => pt.id === p.id));
