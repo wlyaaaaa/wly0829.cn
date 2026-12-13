@@ -328,6 +328,8 @@
     }).filter(Boolean));
     const email=channels?.find(r=>kind(r)==='email');
     const emailDetails=$('email-gaps');
+    // 首包明细和统计一起换，只有旧包翻页时才保留展开那一刻的窗口。
+    if(Array.isArray(d.email_gap_rows))emailOpenScope=null;
     emailScope=emailOpenScope??(full&&hasWindow(stats)&&validCount(email?.sent)&&validCount(email?.total)&&email.total>email.sent
       ?{count:email.total-email.sent,from:parse(stats.from),to:parse(stats.to)}:null);
     emailDetails.hidden=!emailScope;
@@ -335,6 +337,7 @@
     if(emailScope)U.html(emailDetails.querySelector('summary'),`<span class="disclosure-closed">看近 7 天发送时没确认到的 ${emailScope.count} 封邮件</span><span class="disclosure-open">收起这 ${emailScope.count} 封邮件</span><span class="disclosure-chev" aria-hidden="true">›</span>`);
     else emailDetails.open=false;
     if(emailDetails.open)drawEmailGaps();
+    else U.html(emailDetails.querySelector('[data-email-gaps]'),'');
     const notes=[interval(stats?.from,stats?.to),stats?.gap,...(channels||[]).map(r=>r.gap)].filter(Boolean);
     U.html($('rates-note'),[...new Set(notes)].map(v=>typeof v==='string'?esc(plainGap(v)):shown(v,'记录范围')).join(' · '));
     $('rates-note').hidden=!$('rates-note').innerHTML;
@@ -345,7 +348,8 @@
     return scope?(rows||[]).filter(r=>isMail(r)&&r.status!=='sent'&&parse(at(r))>=scope.from&&parse(at(r))<=scope.to):[];
   }
   function drawEmailGaps(){
-    let rows=emailGapRows(all,emailOpenScope??emailScope);
+    const direct=Array.isArray(page?.email_gap_rows);
+    let rows=direct?emailGapRows(page.email_gap_rows).sort((a,b)=>parse(at(b))-parse(at(a))):emailGapRows(all,emailOpenScope??emailScope);
     if(emailOpenScope){
       if(emailOpenScope.rows?.length>rows.length)rows=emailOpenScope.rows;
       else emailOpenScope.rows=rows;
@@ -355,14 +359,15 @@
       :`<li><b>${esc(U.date(at(r))+' '+U.time(at(r)))}</b> · ${what(r)} · ${mailRecovery(r)||esc(stateWord(r))}<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div></li>`);
     const missing=(emailOpenScope??emailScope)?.count>rows.length, shortfall=`还有 ${(emailOpenScope??emailScope)?.count-rows.length} 封邮件缺发送明细。`;
     U.html($('email-gaps').querySelector('[data-email-gaps]'),(cards.length?`<ul class="rows list">${cards.join('')}</ul>`:'')
-      +(missing?`<p class="delivery-note">${collecting?U.waitLine(U.waitWord,'这一周的邮件'):U.offline?.()?'其余几封没有存到这份离线数据里。':reading?.next||reading?.failed?U.waitMissingHtml(reading?.failedAt||readState?.nextAt,shortfall,reading?.failed):esc(shortfall)}</p>`:''));
+      +(missing?`<p class="delivery-note">${direct?esc(shortfall):collecting?U.waitLine(U.waitWord,'这一周的邮件'):U.offline?.()?'其余几封没有存到这份离线数据里。':reading?.next||reading?.failed?U.waitMissingHtml(reading?.failedAt||readState?.nextAt,shortfall,reading?.failed):esc(shortfall)}</p>`:''));
   }
   $('email-gaps').addEventListener('toggle',async e=>{
     if(!e.target.open){emailOpenScope=null;if(shown_)show(shown_);return;}
     if(!emailScope)return;
+    if(Array.isArray(page.email_gap_rows)){drawEmailGaps();return;}
     const scope=emailOpenScope={...emailScope};
     if(emailGapRows(all,scope).length<scope.count&&reading?.next){
-      const request=collect(Infinity,batch=>emailGapRows(batch.rows,scope).length>=scope.count);
+      const request=collect(Infinity,batch=>Array.isArray(batch.first.email_gap_rows)||emailGapRows(batch.rows,scope).length>=scope.count);
       drawEmailGaps();
       await request;
     }
@@ -500,6 +505,7 @@
   function clearDelivery(){
     page=all=payload=emailScope=emailOpenScope=null;headline=attentionScope=historyScope='';issues=[];
     $('email-gaps').hidden=true;$('email-gaps').open=false;
+    U.html($('email-gaps').querySelector('[data-email-gaps]'),'');
     U.html($('head'),U.head('通知发送回执',{lamp:false}));
     ['note','latest','attention-note','rates-note','coverage-note','all-sub'].forEach(id=>U.html($(id),''));
     $('attention-note').hidden=true;
