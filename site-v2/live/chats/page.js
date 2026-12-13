@@ -325,7 +325,7 @@
       const asOf = Date.parse(fullVisitorAt || (boardOf()?.as_of ?? home?.at)), old = dayClock(value?.at);
       const cutoff = old && (!current || state?.warming || state?.meta.failingSince || U.offline?.() || asOf - Date.parse(value.at) > 120000) ? `<small>（${esc(old)} 的数）</small>` : '';
       const short = value?.missing.length ? `<small>（${value.missing.join('和')}工时没读到）</small>` : '';
-      const timingGap = value?.gaps.length ? `<small>（有 ${esc(value.gaps.join('、'))}没记到工时）</small>` : '';
+      const timingGap = value?.gaps.length ? `<small>（有 ${esc(value.gaps.join('、'))}计时不全）</small>` : '';
       const missingHours = state?.publicPaused ? '' : U.offline?.() ? '对话和帮手工时没存下来'
         : !home && (!state || loadingPhase(state)) ? U.waitWord : U.againWord;
       const runs = home?.automation?.results_today?.finished_runs;
@@ -1129,7 +1129,8 @@
     }
   } });
   window.Live.watch('chats', { window: '72h' }, { data(d, meta) {
-    readViewer(meta);
+    // 退出公开备用时，统计可能还没回来。空回调携带的默认受众不能清掉刚画出的名单。
+    if (d || meta.viewer?.device === 'invalid') readViewer(meta);
     const before = idleLimitSeconds();
     recentSources = { data: d, viewer }; statsVisitorAt = meta.visitorAt; drawSources();
     if (idleLimitSeconds() !== before && (homeChats || activeChats || boardOf())) updateBoard(activeAt ?? homeAt);
