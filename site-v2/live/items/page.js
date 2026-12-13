@@ -674,11 +674,16 @@
     const pieces = key === 'closed' ? items.reduce((n, it) => n + (it.repeats || 1), 0) : items.length;
     const green = n => n > 0 ? '<b class="lb-count__n">' + n + '</b>' : n;   // 加绿（GREENIMG1126）：大于 0 的件数绿
     let count = partial ? '已读部分' + (items.length ? ' · ' + green(items.length) + ' 件' : '') : known ? green(pieces) + ' 件' : '';
+    const limit = key === 'closed' ? closedLimit() : null;
     if (key === 'closed' && known) {
       const filtered = !!closedKind || !!query;
-      const total = closedTotal == null ? (partial ? null : pieces) : Math.max(closedTotal, pieces);
-      count = total == null ? '已列出 ' + green(pieces) + ' 件' : '下去了 ' + green(total) + ' 件';
-      if (total != null && (partial || filtered || total !== pieces)) count += (filtered ? ' · 当前列出 ' : ' · 已列出 ') + green(pieces) + ' 件';
+      const total = closedTotal == null ? (partial || filtered ? null : pieces) : Math.max(closedTotal, pieces);
+      const tally = (label, n, unit = '件') => `<span class="live-unit">${label} ${green(n)} ${unit}</span>`;
+      const loaded = (filtered && partial ? '<span class="live-unit">已读部分</span><wbr>' : '') + tally(filtered ? '匹配' : '已读', pieces);
+      const parts = [total == null ? loaded : tally('下去了', total)];
+      if (total != null && (partial || filtered || total !== pieces)) parts.push(loaded);
+      if (items.length > limit || pieces !== items.length) parts.push(tally('已列出', Math.min(items.length, limit), '条'));
+      count = parts.join('&nbsp;· ');
     }
     U.html(cards.get(key).title, (addressed(labels[key], viewer)) + (count ? '<span class="lb-count">（' + count + '）</span>' : ''));
     // M1827（取代 M665、M852）：近 7 天下去的两版都不按类别分组，首批和续页合起来按下去的时间倒序。
@@ -687,7 +692,6 @@
     if (key === 'closed') {
       const when = it => Date.parse(it.closed?.at) || 0;
       items.sort((a, b) => when(b) - when(a));
-      const limit = closedLimit();
       closedBuffered = Math.max(0, items.length - limit);
       // 接口总数包含会合在同一行的重复记录。取齐后才知道还剩多少行。
       closedRemaining = partial ? null : closedBuffered;

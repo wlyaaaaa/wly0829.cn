@@ -92,5 +92,6 @@
   #laptop-state, #laptop-hardware, #laptop-system { word-break: keep-all; }
   .laptop-metrics > div { padding-inline: 14px; }
   .laptop-panel td, .laptop-panel th { padding-inline: 10px; }
+  .laptop-panels table { width: calc(100% - 40px); margin-inline: 20px; table-layout: auto; }
   .laptop-program { gap: 8px; }
 }

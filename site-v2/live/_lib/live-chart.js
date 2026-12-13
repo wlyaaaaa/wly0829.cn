@@ -19,6 +19,7 @@
 //     glow: true,                                    线本身发一层光（默认不发）
 //     bridge: 7200,                                  多少秒以内的缺测接着画（spark 默认整段的三分之一、至少 2 小时，ribbon 2 小时，别的默认 0：缺测就断开）
 //     head: false,                                   不要头上那行名字和数（spark 默认不要）
+//     intervalStarts: true,                          每点是这一格的真实起点，按小数秒读到下一格之前（游戏时段）
 //     onRead: (vals, t) => {},                       头上的数变了（指着、不指）：vals = [{ id, label, value, unit, text, at }]，at 是实际采样的秒或 null，t 是指着的秒或 null
 //     headValue: (id, val, t) => null,               卡头自带读数时直接写这一份；返回 null 沿用通用读数。
 //     sync,
@@ -219,11 +220,12 @@
   }
 
   // 默认找最近的点，按桶读时找当前桶内的第一个样本。
-  function sampleAt(points, t, bucketSeconds, offset = 0) {
+  function sampleAt(points, t, bucketSeconds, offset = 0, intervalStarts = false) {
     if (bucketSeconds) t = Math.floor((t - offset) / bucketSeconds) * bucketSeconds + offset;
     let lo = 0, hi = points.length - 1;
     if (hi < 0) return null;
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (points[mid][0] < t) lo = mid; else hi = mid; }
+    if (intervalStarts) return points[hi][0] <= t ? points[hi] : points[lo][0] <= t ? points[lo] : null;
     if (bucketSeconds) {
       const sample = points[lo][0] >= t ? points[lo] : points[hi];
       return sample[0] >= t && sample[0] < t + bucketSeconds ? sample : null;
@@ -659,7 +661,7 @@
         const at = raw.start + i * raw.step;
         return i < raw.values.length && (!bucketSeconds || at < bucket + bucketSeconds) ? [at, raw.values[i]] : null;
       }
-      return sampleAt(raw?.points || l.series.points, t, bucketSeconds, offset);
+      return sampleAt(raw?.points || l.series.points, t, bucketSeconds, offset, opts.intervalStarts);
     };
     // 头上的数：平时是最后一分钟，指着时是那一分钟
     function headHtml(node, next) {
@@ -782,7 +784,8 @@
           local = (clientX - r.left) * W / r.width;
         }
         const px = Math.min(Math.max(local - pad.left, 0), W - pad.left);
-        return Math.round(data.t0 + (px / (W - pad.left)) * (data.t1 - data.t0));
+        const at = data.t0 + (px / (W - pad.left)) * (data.t1 - data.t0);
+        return opts.intervalStarts ? at : Math.round(at);
       });
     };
     if (tiny) {

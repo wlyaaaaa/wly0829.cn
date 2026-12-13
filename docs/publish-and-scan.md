@@ -256,6 +256,8 @@ gh workflow enable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
 
 自动任务的类别页、怎么干页也按智能体页的办法启用、换批和撤回。这两页只从 `automation` 组取无参数 `automation` 整表。类别页认出这一类就从原读口取最近几轮，等轮次时先显示整表已有的内容。轮次提示暂停公开后，从该读口确认恢复，再取整表。单类备份、自动任务总览的 `automation?view=summary`、单轮、工作页和翻页照旧。
 
+项目单页 /live/project/?id=… 的未配对访客从 projects 组同批取 projects/<id> 和 projects?state=active。两份读数保留各自的采样时刻。电脑大本营和电脑心电图仍优先用黑匣子组。两次状态确认通过、完整活跃名册和本批正文都未列出该项目时，清下先前的分组数据，交原入口判断。未取得有效清单时继续重连，旧书签打开冻结项目也可能要等。项目总览、计划任务、冻结名册、成品、变更和单件明细沿用原路。
+
 发前量数用独立的匿名无头 Chrome。在导航前用 Playwright 注入 `context.add_init_script("window.__visitorDirectQA = { enabled: true, trace: [] };")` 强制打开前述三页的 `direct_read`，`enabled: false` 强制只走原路；测试正常开关时省略 `enabled`，只留 `trace: []`。用本机候选静态文件回应正式站来源的请求，实况读口仍访问公网，避免本机预览来源看不到 OSS 响应的 `Date`。`trace` 记录这三页的直读候选读口实际选的路、代号和回包时刻。这个入口只供浏览器测试，普通访问没有开关；强制开不用于测撤回。
 
 ## 成品恢复

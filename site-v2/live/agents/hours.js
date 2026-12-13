@@ -14,7 +14,7 @@
 
   const sum = values => values.reduce((total, value) => total + (value ?? 0), 0);
   const pad2 = n => String(n).padStart(2, '0');
-  const hrs = (n, raw) => n === 0 && raw === 0 ? '0' : (n / 10).toLocaleString('zh-CN', { minimumFractionDigits: n < 1000 ? 1 : 0, maximumFractionDigits: 1 });
+  const hrs = (n, raw) => n === 0 && raw === 0 ? '0' : n === 0 && raw > 0 ? '＜0.1' : (n / 10).toLocaleString('zh-CN', { minimumFractionDigits: n < 1000 ? 1 : 0, maximumFractionDigits: 1 });
   const minsText = m => `${T.dec(m, 2)} 分钟`;
   const fog = '<span class="tp-fog">没记录</span>', unread = '<span class="tp-fog">没读到</span>';
   const least = html => `<span class="ag-hleast"><small>至少</small> ${html}</span>`;
@@ -24,11 +24,12 @@
     const kinds = Object.fromEntries(KINDS.map(([k]) => { const v = x?.by_activity?.[k]?.actual_minutes; return [k, known(v) ? v : null]; }));
     const rawRest = !split ? total : known(x.unclassified_minutes) ? x.unclassified_minutes : null;
     const rest = rawRest ?? (total != null ? 0 : null);
-    const parts = Object.fromEntries(Object.entries({ ...kinds, rest }).map(([k, v]) =>
-      [k, v == null ? null : hosts.length && hosts.every(host => host.parts[k] != null) ? sum(hosts.map(host => host.parts[k])) : Math.round(v / 6)]));
+    const amounts = { ...kinds, rest };
+    const parts = Object.fromEntries(Object.entries(amounts).map(([k, v]) =>
+      [k, v == null ? null : hosts.length && Math.abs(sum(hosts.map(host => host.amounts[k])) - v) < .05 ? sum(hosts.map(host => host.parts[k])) : Math.round(v / 6)]));
     const reconciled = total != null && Math.abs(sum(Object.values(kinds)) + (rest || 0) - total) < .05;
     const display = total == null ? null : split && reconciled ? sum(Object.values(parts)) : Math.round(total / 6);
-    return { total, kinds, rest: rest || 0, rawRest, split, parts, display, running: known(x?.in_progress) ? x.in_progress : 0, missing: known(x?.missing_timing) ? x.missing_timing : 0, gaps: Array.isArray(x?.timing_gaps) ? x.timing_gaps : [] };
+    return { total, kinds, amounts, by: x?.by_activity, rest: rest || 0, rawRest, split, parts, display, running: known(x?.in_progress) ? x.in_progress : 0, missing: known(x?.missing_timing) ? x.missing_timing : 0, gaps: Array.isArray(x?.timing_gaps) ? x.timing_gaps : [] };
   }
   function model(d) {
     const a = d.work_stats?.today?.activity;
@@ -49,42 +50,51 @@
   function bars(rows, title, lack) {
     const { max, ticks } = axis(Math.max(...rows.map(r => r.s.total || 0)));
     const pct = m => `${Math.min(100, m / max * 100)}%`;
-    const [none, noneWord] = lack.size ? [unread, '没读到'] : [fog, '没记录'];
+    const partial = s => lack.size || s.missing;
     const line = r => {
       const parts = segs(r.s, r.h.color), pick = r.h.id === 'all' ? 'data-only="all"' : `data-pick="${r.h.id}"`;
-      const hours = r.s.total == null ? '' : hrs(r.s.display, r.s.total);
-      const value = r.s.total == null ? none : lack.size ? `<small>至少</small> <b>${esc(hours)}</b>` : `<b>${esc(hours)}</b>`;
-      return `<button type="button" class="ag-hbar${r.h.id === 'all' ? ' is-all' : ''}" ${pick} style="--host:${r.h.color}" aria-label="${esc(`${title(r.h)} ${r.s.total == null ? noneWord : `${lack.size ? '至少 ' : ''}${hours} 小时`}`)}">
+      const empty = r.s.total == null || (r.s.total === 0 && partial(r.s));
+      const hours = empty ? '' : hrs(r.s.display, r.s.total);
+      const [none, noneWord] = partial(r.s) ? [unread, '没读到'] : [fog, '没记录'];
+      const prefix = partial(r.s) ? r.s.display ? '至少' : '已计' : '';
+      const value = empty ? none : prefix ? `<small>${prefix}</small> <b>${esc(hours)}</b>` : `<b>${esc(hours)}</b>`;
+      return `<button type="button" class="ag-hbar${r.h.id === 'all' ? ' is-all' : ''}" ${pick} style="--host:${r.h.color}" aria-label="${esc(`${title(r.h)} ${empty ? noneWord : `${prefix && prefix + ' '}${hours} 小时`}`)}">
         <span class="ag-hbar__name">${esc(r.h.name)}</span>
         <span class="ag-hbar__track"><span class="ag-hbar__fill${grow ? ' is-grow' : ''}" style="width:${r.s.total ? pct(r.s.total) : '0%'}">${parts.map(x =>
           `<i class="ag-hseg" data-kind="${x.k}" style="flex:${x.v}" title="${esc(`${r.h.name} · ${x.label} ${hrs(r.s.parts[x.k], x.v)} 小时`)}"></i>`).join('')}</span>
           <span class="ag-hbar__num" style="left:${r.s.total ? pct(r.s.total) : '0%'}">${value}</span></span></button>`;
     };
     const grid = ticks.map(t => `<i class="ag-hgrid" style="left:${t / (max / 60) * 100}%"><span>${esc(T.dec(t))}</span></i>`).join('');
-    return `<div class="ag-hchart${lack.size ? ' is-least' : ''}"><div class="ag-hplot"><div class="ag-hgrids" aria-hidden="true">${grid}</div>${rows.map(line).join('')}</div>
+    return `<div class="ag-hchart${lack.size || rows.some(r => r.s.missing) ? ' is-least' : ''}"><div class="ag-hplot"><div class="ag-hgrids" aria-hidden="true">${grid}</div>${rows.map(line).join('')}</div>
       <p class="ag-hunit" aria-hidden="true">小时</p></div>`;
   }
   const ROW_HREF = { conversation: '/live/chats/', subagent: '/live/chats/', automatic: '/live/automation/' };
   function table(cols, rest, lack, hourly) {
-    // 已确认的数字（含 0）一律照显；仅真实为 null 时区分没读到、只记了合计或没记录
-    const value = (n, raw) => {
-      const small = (period === 'today' || period === 'yesterday') && raw > 0 && n === 0;
-      if (!small) return esc(hrs(n, raw));
+    // 空项的原因按本家、本类取。别家缺计时不影响这一格，只有来源确认的零才写 0。
+    const value = (n, raw, partial) => {
+      const small = raw > 0 && n === 0;
+      if (!small) return partial ? least(esc(hrs(n, raw))) : esc(hrs(n, raw));
       const minutes = minsText(raw);
+      if (partial) return `<span class="tp-fog">至少</span><br><small>${esc(minutes)}</small>`;
       return `<span role="math" aria-label="小于 0.1 小时" title="小于 0.1 小时，实际 ${minutes}">＜0.1</span><small>${minutes}</small>`;
     };
     const cell = ({ s, h }, k) => {
       if (k === 'total') {
-        const missing = lack.size || (h === ALL ? HOSTS : [h]).some(host => hourly?.cov[host.id] === 'missing');
-        if (s.total == null) return missing ? unread : fog;
-        const total = value(s.display, s.total);
-        return missing ? least(total) : total;
+        const missing = lack.size || s.missing || (h === ALL ? HOSTS : [h]).some(host => hourly?.cov[host.id] === 'missing');
+        if (s.total == null || (missing && s.total === 0)) return missing ? unread : fog;
+        return value(s.display, s.total, missing);
       }
       const raw = k === 'rest' ? s.rawRest : s.kinds[k];
-      if (raw != null && s.parts[k] != null) return value(s.parts[k], raw);
+      const part = s.by?.[k], missing = k === 'rest' ? 0 : part?.missing_timing;
+      if (raw != null && s.parts[k] != null && !(missing && raw === 0)) return value(s.parts[k], raw, missing);
+      if (missing > 0) {
+        const gaps = s.gaps.filter(g => g?.activity === k);
+        const why = gapNote({ missing, gaps });
+        return `<span class="tp-fog">${esc(why)}</span>`;
+      }
       if (lack.has(k)) return unread;
       if (s.total != null && Object.hasOwn(s.kinds, k) && Object.values(s.kinds).every(v => v == null)) return '<span class="tp-fog">只记了合计</span>';
-      return fog;
+      return part?.actual_minutes === null && part.missing_timing === 0 ? '<span class="tp-fog">缺工时明细</span>' : fog;
     };
     const head = cols.map(c => `<th scope="col" class="${c.h.id === 'all' ? 'is-all' : ''}" style="--host:${c.h.color}"><button type="button" class="ag-hpick" ${c.h.id === 'all' ? 'data-only="all"' : `data-pick="${c.h.id}"`} aria-pressed="${cols.length === 1 || c.h.id === 'all'}">${c.h.id === 'all' ? '' : '<i class="tp-swatch"></i>'}${esc(c.h.name)}</button></th>`).join('');
     const name = (k, label) => ROW_HREF[k] ? `<a class="ag-hrowlink" href="${ROW_HREF[k]}">${label}<span aria-hidden="true">›</span></a>` : label;
@@ -135,7 +145,7 @@
     const notes = [a.running && `统计时仍有 ${a.running} 件在进行`, host && a.missing && `缺 ${a.missing} 段`].filter(Boolean);
     const parts = host ? [...KINDS, ['unclassified', '没分出类']].flatMap(([id, label]) => {
       const v = a.cells[0].c.kinds[id];
-      return id === 'unclassified' && !v ? [] : [`${label} ${v == null ? '没记录' : minsText(v)}`];
+      return id === 'unclassified' && !v ? [] : [`${label} ${v == null ? '工时未确认' : minsText(v)}`];
     }) : a.cells.map(({ h, c }) => `${h.name} ${c.state === 'missing' ? (c.missing ? `缺 ${c.missing} 段` : '缺数') : c.state === 'partial' ? '记录不全'
       : `${minsText(c.mins)}${c.missing ? `（缺 ${c.missing} 段）` : c.partial ? '（部分）' : ''}`}`);
     return [[slot, head, ...notes].filter(Boolean).join(' · '), ...parts].join('\n');
@@ -201,6 +211,7 @@
   }
 
   function gapNote(mine, gapHrs) {
+    const verb = gapHrs ? '没记下' : '缺';
     if (!(mine.missing > 0)) return '';
     const by = { finished_at: 0, started_at: 0, both: 0, session: 0 };
     for (const g of mine.gaps) {
@@ -208,10 +219,10 @@
       const key = f.includes('started_at') && f.includes('finished_at') ? 'both' : f[0];
       if (n > 0 && Object.hasOwn(by, key)) by[key] += n;
     }
-    const parts = [['finished_at', '没记下结束时间'], ['started_at', '没记下开始时间'], ['both', '没记下起止时间'], ['session', '没记下属于哪场对话']]
-      .filter(([k]) => by[k] > 0).map(([k, lb]) => `${T.int(by[k])} 段${lb}`);
-    const hrsTag = gapHrs.length ? `（涉及 ${hourRanges(gapHrs)}）` : '';
-    return (parts.length && sum(Object.values(by)) === mine.missing ? '有 ' + parts.join('，') : `${T.int(mine.missing)} 段起止时间没记全`) + hrsTag;
+    const parts = [['finished_at', '结束时间'], ['started_at', '开始时间'], ['both', '起止时间'], ['session', '对话编号']]
+      .filter(([k]) => by[k] > 0).map(([k, lb]) => `${T.int(by[k])} 段${verb}${lb}`);
+    const hrsTag = gapHrs?.length ? `（涉及 ${hourRanges(gapHrs)}）` : '';
+    return (parts.length && sum(Object.values(by)) === mine.missing ? (gapHrs ? '有 ' : '') + parts.join('，') : `${T.int(mine.missing)} 段起止时间没记全`) + hrsTag;
   }
 
   function render(d, viewer, only) {
@@ -249,17 +260,17 @@
       const reason = isToday && m.todayGap, reasonNote = reason ? `没算全，因为 ${reason}${/[。.]\s*$/.test(reason) ? '' : '。'}` : '';
       const gapHrs = H ? H.agg.filter(a => a.missing > 0).map(a => a.i) : [];
       const runAt = period === 'yesterday' ? '昨日 24:00 统计时' : p.as_of ? `${T.when(p.as_of)} 统计时` : '统计时';
-      const avg = !lack.size && mine.total > 0 && span >= .25 ? `这 ${one(span)} 小时里，平均同时有 ${one(mine.total / 60 / span)} 个在干。` : '';
+      const avg = !lack.size && !mine.missing && mine.total > 0 && span >= .25 ? `这 ${one(span)} 小时里，平均同时有 ${one(mine.total / 60 / span)} 个在干。` : '';
       const running = mine.running > 0 ? `${runAt}还有 ${T.int(mine.running)} 件在进行。` : '';
       const how = (mine.total != null ? '只有确认还在做的才算到统计时刻，重启后没确认的只算到最后有记录的时刻。主对话等 Codex 这类帮手交回来的那段不算，帮手自己干的照算。没有对话编号的自动回执，只补同一家已经认出的时段以外的时间。' : '') + (mine.split ? '“自动任务”还包括各家定时和后台程序开的对话。自动任务页只算派活程序派出的轮次。'
         : mine.total != null ? '这一段只有合计，还没分出普通对话、子代理和自动任务。' : '');
-      const gaps = gapNote(mine, gapHrs);
+      const gapText = gapNote(mine, gapHrs), gaps = gapText && gapText + '，这些工时没计入合计。';
       const explain = lackNote + (lackNote && !lackNote.endsWith('。') ? '。' : '') + reasonNote;
       const note = (...parts) => parts.filter(Boolean).map(esc).join('<br>');
-      const general = note(avg + running, how), coverage = note(dayCoverage(H, host) + explain, gaps && gaps + '。');
+      const general = note(avg + running, how), coverage = note(dayCoverage(H, host) + explain, gaps);
       const split = isDay && general && coverage;
       const foot = isDay ? (split ? `<span>${general}</span><span>${coverage}</span>` : general || coverage)
-        : note(explain, avg + how + running + (gaps ? gaps + '。' : ''));
+        : note(explain, avg + how + running + gaps);
       const right = isDay ? day24h(p, H, host, isToday) : `${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}`;
       body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}${isDay ? ' is-day' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && s.rest > 0), lack, H)}</div><div>${right}</div></div>
         ${foot ? `<p class="tp-small ag-hnote${split ? ' has-sides' : ''}">${foot}</p>` : ''}`;
@@ -306,8 +317,8 @@
     today(d, hostId) {
       const m = model(d), p = m?.periods?.today;
       if (!m || !p) return { state: 'missing' };
-      const lack = lackKinds(m, p), s = scope(p.hosts?.[hostId]), cov = p.hourly?.host_coverage?.[hostId], miss = lack.size > 0 || cov === 'missing';
-      return s.total == null ? { state: miss ? 'unread' : 'empty' } : { state: 'ok', text: hrs(s.display, s.total), least: miss };
+      const lack = lackKinds(m, p), s = scope(p.hosts?.[hostId]), cov = p.hourly?.host_coverage?.[hostId], miss = s.missing > 0 || lack.size > 0 || cov === 'missing';
+      return s.total == null || (miss && s.total === 0) ? { state: miss ? 'unread' : 'empty' } : { state: 'ok', text: hrs(s.display, s.total), least: miss, tiny: !s.display && s.total > 0 };
     },
     setPeriod(next) {
       const target = PERIODS.some(([id]) => id === next) ? next : DEFAULT_PERIOD;

@@ -282,10 +282,10 @@
   }
   function summaryMetrics(d, s, kind, runs) {
     const plan = kind === 'plan', exact = s.exact === true, span = exact && s.covered !== true, from = time(s.from);
-    const n = v => Number.isInteger(v) && v >= 0 ? v : 0, total = n(s.total), ok = n(s.ok), failed = n(s.failed), running = n(s.running);
+    const n = v => Number.isInteger(v) && v >= 0 ? v : 0, total = n(s.total), ok = n(s.ok), failed = n(s.failed), running = n(s.running), skipped = n(s.skipped);
     const { warn, unread, mixed } = partialRuns(d, s, runs, n(s.unknown));
     const why = v => !v && plan && total ? '已读部分没有' : '';
-    const besides = plan && exact ? [warn && `${warn} 次部分完成`, unread && `${unread} 次没记到结果${mixed ? '或部分完成' : ''}`, running && `${running} 次还在跑`].filter(Boolean).join('，') : '';
+    const besides = plan && exact ? [warn && `${warn} 次部分完成`, skipped && `${skipped} 次跳过`, unread && `${unread} 次没记到结果${mixed ? '或部分完成' : ''}`, running && `${running} 次还在跑`].filter(Boolean).join('，') : plan && skipped ? `已读到 ${skipped} 次跳过` : '';
     const totalRow = ['total', `${span && valid(from) ? `${stamp(from)} 起` : '近 7 天'}${besides ? `<small class="task-stat__note">${besides}</small>` : ''}`, count(s.total, exact)];
     const success = ['success', kind === 'pickup' ? '处理完' : kind === 'schedule' ? '完成' : '成功', count(s.ok, s.success_exact === true), '', why(ok)];
     const failure = ['failure', kind === 'schedule' ? '没跑成' : '出错', count(s.failed, s.success_exact === true), '', why(failed)];
@@ -326,7 +326,7 @@
     const todayCount = readsToday ? count(d.today_runs, d.today_runs_q === 'ok')
       : count(recent.filter(r => r.start >= today).length, covered);
     const plan = kind === 'plan', why = n => !n && plan && counted.length ? '已读部分没有' : '';
-    const besides = plan && exact ? [warn && `${warn} 次部分完成`, skipped && `${skipped} 次跳过`, unread && `${unread} 次没记到结果`, running && `${running} 次还在跑`].filter(Boolean).join('，') : '';
+    const besides = plan && exact ? [warn && `${warn} 次部分完成`, skipped && `${skipped} 次跳过`, unread && `${unread} 次没记到结果`, running && `${running} 次还在跑`].filter(Boolean).join('，') : plan && skipped ? `已读到 ${skipped} 次跳过` : '';
     const total = ['total', `${span ? `${stamp(from)} 起` : '近 7 天'}${besides ? `<small class="task-stat__note">${besides}</small>` : ''}`, count(counted.length, exact)];
     const success = ['success', kind === 'pickup' ? '处理完' : kind === 'schedule' ? '完成' : '成功', count(good.length, exact && (span || knownOutcomes)), '', why(good.length)];
     const failure = ['failure', kind === 'schedule' ? '没跑成' : '出错', count(bad.length, exact && (span || knownOutcomes)), '', why(bad.length)];
@@ -520,7 +520,11 @@
     return d.result_kind === 'display_recovery' && runTime(r) === runTime(asRun(d.last || {})) ? 'computer/displays/recovery' : '';
   }
   function extra(d, r, output = false, open = false) {
-    const path = runPath(d, r), info = [times(r), marked(field(r.reason, '运行说明'), r, 'reason', '运行说明'), !output && marked(field(r.output, '运行成果'), r, 'output', '运行成果')].filter(Boolean);
+    const path = runPath(d, r);
+    const reason = marked(field(r.reason, '运行说明'), r, 'reason', '运行说明');
+    const outcome = !output && marked(field(r.output, '运行成果'), r, 'output', '运行成果');
+    const repeated = outcome && outcome === reason && text(r.output) === text(r.reason);
+    const info = [times(r), reason, !repeated && outcome].filter(Boolean);
     if (!open && !path && r.end == null && r.exit_code == null && !r.reason && !(!output && r.output)) return '';
     return `<details class="task-run-extra" data-fold-anchor${open ? ' open' : ''}${path ? ` data-results="${esc(path)}"` : ''}><summary>这次的记录</summary>${info.map(v => `<p>${v}</p>`).join('')}${path ? '<div data-result-content>' + U.waitLine() + '</div>' : ''}</details>`;
   }
@@ -669,7 +673,7 @@
     U.html($('runs'), history(d, runs.slice(0, first), kind, open, true, quiet), false);
     $('more-runs').hidden = total <= first && !cursor && !detached;
     const earlier = Math.max(0, total - first);
-    const countNote = earlier ? `（更早的 ${earlier} 次）` : '';
+    const countNote = earlier ? `更早的 ${earlier} 次（全部记录共 ${total} 次）` : '';
     const moreLabel = `<span class="disclosure-closed">展开${countNote}</span><span class="disclosure-open">收起${countNote}</span><span class="more__chev" aria-hidden="true">›</span>`;
     U.html(runsToggle, moreLabel, false);
     // 更早的一次只摆一批，底下“再看 50 次”接着摆；几千次一次全写进来会把页面卡死（M632）。要看的那一次在后面时摆到它为止。

@@ -129,7 +129,7 @@
     const todayVal = !today || today.state === 'missing' ? `<span class="tp-fog">${state?.offline ? '没存下来' : '没读到'}</span>`
       : today.state === 'unread' ? '<span class="tp-fog">没读到</span>'
       : today.state === 'empty' ? '<span class="tp-fog">没记录</span>'
-      : `${today.least ? '<small>至少</small>' : ''}<b>${esc(today.text)}</b><small>小时</small>`;
+      : `${today.least ? `<small>${today.tiny ? '已计' : '至少'}</small>` : ''}<b>${esc(today.text)}</b><small>小时</small>`;
     const todayHref = T.path(`/live/agents/?hours=today&family=${h.id}&only=1#hours`);
     return `<article class="ag-score tp-flashable${dim(h.id)}" data-host="${h.id}">
       <header><span>${h.name}</span><small>${ruleStatus(x.entry, undefined, true)} ${T.lineDot}${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ${T.lineDot}${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>

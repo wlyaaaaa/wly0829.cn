@@ -4,7 +4,12 @@
 (() => {
   'use strict';
   const T = window.LiveTape, U = window.LiveUI, Live = window.Live, { esc } = U;
-  const { list, known, int, dec, when, big, stamp, day } = T, R = window.LiveRuns;
+  const { list, known, int, dec, big, stamp, day } = T, R = window.LiveRuns;
+  const yearPrefix = at => {
+    const year = T.dayKey(at).slice(0, 4);
+    return year && year !== T.dayKey(new Date().toISOString()).slice(0, 4) ? year + '-' : '';
+  };
+  const when = at => yearPrefix(at) + T.when(at);
   const readings = new Map();
   const retry = st => U.waitMissingHtml(st?.nextAt, '', st?.readFailed ?? true) + ' · 点这里重试 ›';
   function previous(key, value, at) {
@@ -216,7 +221,7 @@
         : it.outcome === 'not_fixed' ? '<span class="tp-tag" data-tone="bad">没修好</span>' : it.outcome === 'wont_fix' ? `<span class="tp-tag" data-tone="soft">${you()}定了不修</span>` : '';
       const bar = acc ? `<i class="lg-bar" style="left:${px('start')}%;width:${Math.max(.6, x(now) - px('start'))}%"></i><i class="lg-start${acc < from ? ' is-cut' : ''}" style="left:${px('start')}%"></i>` : '';
       const dots = pts.filter(p => p.k === 'check').map(({ x: l, c }) => `<i class="lg-check" style="left:${l}%" title="${esc(when(c.at))} 看过${c.text ? '：' + esc(U.fieldText(c.text, viewer)) : ''}"></i>`).join('');
-      const next = nx ? `${nx > now ? `<i class="lg-link" style="left:${x(now)}%;width:${Math.max(0, px('next') - x(now))}%"></i>` : ''}<i class="lg-next${over ? ' is-over' : ''}${nx > to ? ' is-far' : ''}" style="left:${px('next')}%" title="${full(it) && over ? '原定' : nextLabel(it)} ${esc(when(nextOf(it)))}"></i>${nx > to ? `<span class="lg-farlabel">${esc(day(nextOf(it)))} ›</span>` : ''}` : '';
+      const next = nx ? `${nx > now ? `<i class="lg-link" style="left:${x(now)}%;width:${Math.max(0, px('next') - x(now))}%"></i>` : ''}<i class="lg-next${over ? ' is-over' : ''}${nx > to ? ' is-far' : ''}" style="left:${px('next')}%" title="${full(it) && over ? '原定' : nextLabel(it)} ${esc(when(nextOf(it)))}"></i>${nx > to ? `<span class="lg-farlabel">${esc(yearPrefix(nextOf(it)) + day(nextOf(it)))} ›</span>` : ''}` : '';
       return `<li class="lg-item${up.id === it.id ? ' is-picked' : ''}" data-pick="${esc(it.id)}"><div class="lg-item__text"><button type="button" class="lg-title" data-pick="${esc(it.id)}">${F(titleOf(it), '事项标题')}</button>${vtag(it, ['$', 'title', 'plain_title'], '这件事的说法')}${tag}<p>${itemMeta(it, group, now)}</p></div>
         <div class="lg-lane">${bar}${dots}${next}</div></li>`;
     };
@@ -713,8 +718,8 @@
     if (none) put(boxOf.empty, `<div class="tp-panel__head"><h2>反复出现</h2></div><p class="tp-empty">${none}</p>`);
     boxOf.empty.id = none ? 'repeat' : ''; boxOf.map.id = none ? '' : 'repeat';
     if (!repeatList.length) return;
-    // 反复坏不再按次数转本人（后台 14:00 起改了，跟本人 11-22 定的“转本人只限花钱、登录、拍板这类”一致）
-    put(boxOf.h2, `反复出现 · ${int(repeatList.length)} 件<small>同一个东西近 ${int(repeatDays(d))} 天坏了不止一次的；修好又坏、隔天又出，或两次确认恢复以后又坏，现在还坏着、又没有人接手或定好处理的，就停下普通修理和例行复查，由 AI 拟一张卡请${you()}选：撤掉、换做法还是接受；一直失败、反复报同一份回执的不算复发</small>`);
+    // 反复出现是次数统计，是否需要本人选择要等 AI 核对原因。
+    put(boxOf.h2, `反复出现 · ${int(repeatList.length)} 件<small>同一处近 ${int(repeatDays(d))} 天坏了不止一次。修好又坏、隔天又出，或两次确认恢复后又坏，仍有故障、没人接手也没定好处理办法时，先停下普通修理和例行复查。AI 先核对前后两次的原因。证据不足就等 AI 复核，${you()}不用答。原因不同就从第一轮重修，确认原因相同才发卡请${you()}选撤掉、换做法还是接受。一直失败或重复上报同一份回执不算复发。</small>`);
     host.dataset.size = repeatList.length <= 3 ? 'few' : repeatList.length <= 9 ? 'some' : '';
     // 没点过就开着坏得最多的那件；点开过的不因为名次变了换掉
     if (!low.id || !low.user && !params.get('rep') && !repeatList.some(x => x.id === low.id)) { low.id = repeatList[0].id; low.state = low.read = null; if (low.near) { pick(low.id, true, low); return; } }
@@ -749,7 +754,7 @@
       return `<li>${tag}<span>${link(it.href || (it.id ? `/live/issue/?id=${encodeURIComponent(it.id)}` : ''), F(titleOf(it), '事项标题'))}${vtag(it, ['$', 'title', 'plain_title'], '这件事的说法')}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
     };
     return `<section class="tp-panel lg-done lg-view" id="view"><div class="tp-panel__head"><h2>${VIEW[view]} ${int(total)} 件${view === 'due' ? '<small>过期的排最前</small>' : ''}</h2>
-        <span class="tp-asof">${since ? `新账从 ${esc(day(since))} ${esc(T.clock(since))} 起算` : U.waitCell(U.waitWord, '新账')} · ${link('/live/ledger/', '看全部账本 ›')}</span></div>
+        <span class="tp-asof">${since ? `新账从 ${esc(yearPrefix(since) + day(since))} ${esc(T.clock(since))} 起算` : U.waitCell(U.waitWord, '新账')} · ${link('/live/ledger/', '看全部账本 ›')}</span></div>
       <ul class="lg-settled">${rows.map(row).join('') || `<li class="tp-empty">${!since ? '新账算好了这里列出来。' : d.view === view ? '这一类现在一件都没有。' : U.waitMissingHtml(state?.nextAt, '清单待补读数', state?.readFailed)}</li>`}</ul>
       <div class="lg-done__foot">${next ? `<button type="button" class="lg-more" data-viewmore${viewBusy ? ' disabled' : ''}>${viewBusy ? U.busyHtml() : '再读 50 件 ›'}</button>` : ''}<span class="tp-small">已列出 ${int(rows.length)} 件，共 ${int(total)} 件</span></div></section>`;
   }
