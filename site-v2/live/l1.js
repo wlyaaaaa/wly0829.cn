@@ -1520,7 +1520,7 @@
         notes: [traffic?.hour_bytes != null && `${trafficHour} ${U.nowrap(quantity(traffic, 'hour_bytes', trafficBytes))}`, ...trafficNotes.map(note => U.fieldHtml(note, { name: '流量说明', kind: viewer }))] },
     ].filter(c => !offline || c.main).map(c => ({ ...c, main: c.main ? U.itemTextUnits(c.main) : unread(c.label, c.row) }));
     paintHTML(p.kv, readingCells(cells));
-    // 底下两行：设备，开机多久和现在重启会打断什么
+    // 底下两行：设备，开机多久和重启影响的判断时刻
     const deviceLine = devices.filter(x => x.id !== 'main').map(x => {
         if (x.id === 'phone') {
           const text = phone || '手机连接线路未记录';
@@ -1552,8 +1552,13 @@
         }
         return `<span class="kv-device-state">${esc(name + status)}</span>`;
       }).join('');
-    const it = d.interrupt, restart = offline || !it ? '' : it.text || (it.q === 'ok' && !it.chats && !it.tasks ? '现在重启不打断什么' : '');
-    const bootLine = wrapPhrases([boot && esc(boot.replace(/^(?:开机|台式机开了)\s*/, '')), restart && U.fieldHtml(restart, { name: '运行情况', kind: viewer })]);
+    const it = d.interrupt, restartAt = U.archiveStamp(it?.at);
+    const impact = offline ? '' : it?.text || (it?.q === 'ok' && it.chats === 0 && it.tasks === 0 ? '现在重启不会打断工作' : '');
+    const when = restartAt ? `按 ${keepWord(restartAt)} 的判断，` : '按记录（判断时间不详），';
+    const restart = impact && U.fieldHtml(impact, { name: '运行情况', kind: viewer })
+      .replace(/^现在重启不打断(?:正在做的工作|正在进行的工作|什么)/, '现在重启不会打断工作')
+      .replace(/^现在重启，?/, when + '重启').replace(/^暂时不能确认重启/, when + '未能确认重启');
+    const bootLine = wrapPhrases([boot && esc(boot.replace(/^(?:开机|台式机开了)\s*/, '')), restart]);
     const line = (label, html, at = '') => html ? `<div class="kv__row kv-line"><dt>${label}</dt><dd><span class="kv-line__v">${html}</span>${at}</dd></div>` : '';
     const lines = line(`<a href="${esc(route('/live/computer/'))}">设备 ›</a>`, deviceLine && U.itemTextUnits(deviceLine))
       + line('开机', bootLine, boot ? sampleMark([['', bootAt]], newest) : '');
