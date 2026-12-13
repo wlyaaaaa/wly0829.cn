@@ -45,9 +45,22 @@
     const text = card ? '' : U.fieldText(p.text, viewer).replace(/^停着[：:，,]\s*/, '');
     const since = p.started_at && !(text && text.includes(T.clock(p.started_at))) ? ` · ${esc(when(p.started_at))} 起` : '';
     // 只在确有登录命令、又是本人在看时才提复制命令；网站登录另说（PCConfig dashboard-api-contract 1021）
-    const how = viewer !== 'owner' ? `看等${you()}的事里那张卡` : p.login_command ? `登录命令在等${you()}的事那张卡上` : `登录办法看等${you()}的事那张卡`;
+    const how = viewer !== 'owner' || p.login_command ? `看等${you()}的事里那张卡` : `登录办法看等${you()}的事那张卡`;
     return (card ? link(p.href || '/live/items/', `登录过期，${how} ›`, 'tp-link au-warn') : esc(text || '额度用完')) + since + (known(p.check_count) && !text.includes('期间看了') ? ` · 期间看了 ${int(p.check_count)} 次` : ''); // 后台的字里已写就不再补（同总览 checks）
   }
+  // 停等期间本人版常驻“复制登录命令”，跟总览同一个按钮（board.js copyLogin）；命令点时才从读数里取，访客版不画
+  const copyLogin = p => viewer === 'owner' && p.login_command ? ` <button type="button" class="au-pause__copy au-nobr" data-copy-login="${esc(p.provider)}"`
+    + ` data-copy-reason="${esc(p.reason || '')}" data-label="复制登录命令">复制登录命令</button>` : '';
+  async function copyCommand(btn) {
+    if (viewer !== 'owner') { window.TrustModal?.show(); return; }
+    const p = list(state?.data?.provider_pauses).find(x => x.provider === btn.dataset.copyLogin && (x.reason || '') === btn.dataset.copyReason);
+    const ok = !!p?.login_command && await U.copy(p.login_command);
+    if (ok) U.flash(btn, '已复制');
+    window.SiteNotice?.(ok ? '已复制登录命令' : '没复制成')?.set(ok ? 'ok' : 'fail', ok ? '已复制登录命令，粘到电脑终端回车' : '没复制成，请再点一次');
+  }
+  // Claude 额度用完、新消息改由 GPT 代看时这一类不算停着，页顶照总览挂同一条停等条
+  const fallbackNote = d => id !== 'message-review' ? '' : list(d.provider_pauses).filter(p => p.provider === 'claude' && p.fallback_works && !list(p.categories).includes(id))
+    .map(p => `<p class="tp-note au-pause" data-tone="warn">${pauseText(p)}；当前由 GPT 代看新消息${copyLogin(p)}</p>`).join('');
 
   // —— 一轮的样子：灯、几个字的结局 ——
   function tag(r) {
@@ -154,7 +167,7 @@
   };
   function nowText(d, c, rows) {
     const p = pauseOf(d), pr = c.problem, st = c.state || {}, m = mode(c), live = rows.find(r => r.status === 'running');
-    if (p) return ['warn', `停着：${pauseText(p)}`];
+    if (p) return ['warn', `停着：${pauseText(p)}${copyLogin(p)}`];
     if (pr && (pr.headline || pr.title || pr.text)) {
       const handler = pr.repairing === true ? 'AI 在修' : F(pr.handler_text, '谁在处理');
       const problem = F(pr.headline || pr.title || pr.text, '哪里坏了');
@@ -418,7 +431,7 @@
     document.title = `${U.fieldText(cn(c.title), viewer)} · 自动任务 · 实况`;
     const info = allRuns(), old = P.staleAt(state);
     paint(page.root, `<nav class="ak-crumb" aria-label="当前位置"><a href="/live/">实况</a><a href="/live/automation/">自动任务</a><strong aria-current="page">${F(cn(c.title), '类别')}</strong></nav>
-      ${T.stateNote(state)}${when(old) ? `<p class="tp-note" data-tone="off">${esc(when(old))} 的数。</p>` : ''}${hero(d, c, info.rows)}${stats(c)}
+      ${T.stateNote(state)}${fallbackNote(d)}${when(old) ? `<p class="tp-note" data-tone="off">${esc(when(old))} 的数。</p>` : ''}${hero(d, c, info.rows)}${stats(c)}
       <div class="ak-grid">${recent(info.rows, info)}<div class="ak-side">${upcoming(d, c)}${about(d, c)}</div></div>`);
     const news = R.ticker(d, info.rows, viewer);
     page.tick.set(news, { off: state.offline, state });
@@ -473,7 +486,8 @@
   if (id === 'translator') queueMicrotask(() => Live.watch('automation/runs', { category: id, status: 'running' }, { phase(st) { runningRuns = st; schedule(); } }));
   const excerptText = R.watchDates(schedule, { excerpt: id === 'excerpt' });
   page.root.addEventListener('click', async e => {
-    const toggle = e.target.closest('[data-toggle]'), pause = e.target.closest('[data-pause]');
+    const toggle = e.target.closest('[data-toggle]'), pause = e.target.closest('[data-pause]'), login = e.target.closest('[data-copy-login]');
+    if (login) { copyCommand(login); return; }
     if (e.target.closest('[data-more]')) { T.keep(page.root, '[data-more]', () => {}); loadMore(); return; }
     if (toggle) {
       const x = toggle.dataset.toggle, next = toggle.dataset.mode === 'on' ? 'off' : 'on';
