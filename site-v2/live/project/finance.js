@@ -149,8 +149,8 @@
     if (sig === drawn) return;
     drawn = sig;
     const pal = palette(all), partial = new Set(provisional);
-    shown = { sp, all, cur, partial, viewer, pal };
-    if (!all.some(m => m.month === picked)) picked = (months.at(-1) || all.at(-1)).month;   // 默认选最近整月
+    shown = { sp, all, cur, partial, viewer, pal, defaultMonth: (months.at(-1) || all.at(-1)).month };
+    if (picked && !all.some(m => m.month === picked)) picked = null;
     const legend = pal.names.map(name => `<li><i class="fin-chip" style="--c:${pal.color[name]}"></i>${esc(name)}</li>`).join('');
     const currentSources = cur ? sourceLines(cur) : [];
     const foot = [sp.complete_through && `四处正式账单已齐至${dated(sp.complete_through, cur)}`,
@@ -193,8 +193,9 @@
   // 选中一根：描边、右边面板换成这个月
   function pick() {
     if (!wide || !shown) return;
-    for (const b of wide.querySelectorAll('.fin-bar')) b.setAttribute('aria-pressed', String(b.dataset.month === picked));
-    const m = shown.all.find(x => x.month === picked);
+    const month = picked ?? shown.defaultMonth;
+    for (const b of wide.querySelectorAll('.fin-bar')) b.setAttribute('aria-pressed', String(b.dataset.month === month));
+    const m = shown.all.find(x => x.month === month);
     const panel = wide.querySelector('.fin-panel');
     if (panel) panel.innerHTML = m ? panelHtml(m, shown) : '';
   }

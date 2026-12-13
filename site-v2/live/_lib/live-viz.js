@@ -37,7 +37,7 @@
 //   board.data({ from, to, series })    曲线的数（走势小线、大图都从这里按 id 取）
 //   board.phase(state)                  那一读的 phase：读前整组在雾里写“正在读…”，读完没数（none）才写“还没读到”。页面要把 phase 和 data 都交进来，
 //                                       不然组一直在雾里（没有曲线的页，data 交一个 { series: [] } 就行）
-//   board.open(key) / board.all(open) / board.allOpen()   章节默认展开；collapsible: true 启用开关和 onToggle(open, key)
+//   board.open(key) / board.all(open) / board.allOpen()   章节默认展开；collapsible: true 全页启用开关和 onToggle(open, key)，单组 startCollapsed: true 只给该组开关并从收起开始
 //   const c = LiveViz.chips(host, { onPick })   c.set([{ key, label, value, unit?, text?, lines?, on? }], payload)   数字小格
 //   const m = LiveViz.moments(host, { onPick }) m.set([{ key, time, day?, title, text?, hue? }])   竖的小时间线（最近卡过、最近在前台的）
 //   const a = LiveViz.audit(host)              a.set([{ key, name, count, level?, top: [{ name, count }], rows: [{ time, name, count? }] }])   审计清单
@@ -1436,7 +1436,8 @@
         </div>`;
       const it = { g, card, figs: new Map(), chart: null, chips: null, pick: null, extra: null, built: false, reads: [],
         head: card.querySelector('.grp__head'), fold: card.querySelector('.grp__fold') };
-      if (opts.collapsible === true && !g.private_count) {
+      if ((opts.collapsible === true || g.startCollapsed === true) && !g.private_count) {
+        if (g.startCollapsed === true) it.open = false;
         it.fold.id = `vz-card-body-${++uid}`;
         const acts = card.querySelector('.grp__acts');
         acts.insertAdjacentHTML('beforeend', `<button class="grp__chev" type="button" aria-controls="${it.fold.id}" style="border:0;background:none;cursor:pointer">›</button>`);
@@ -1450,6 +1451,10 @@
     }
 
     function setOpen(it, desired = it.open) {
+      if (it.toggle && it.g.startCollapsed) {
+        it.toggle.hidden = it.fold.hidden = !it.g.build;
+        if (!it.g.build) return false;
+      }
       const open = !it.g.private_count && (!it.toggle || desired !== false);
       const changed = it.open !== open;
       it.open = open;
