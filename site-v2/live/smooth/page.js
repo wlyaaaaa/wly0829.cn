@@ -319,7 +319,7 @@
         const y = Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')) / 2 + 3;
         const at = from + (x - 58) * span / railWidth;
         const within = spans => Array.isArray(spans) && spans.some(([start, end]) => start <= at && at < end);
-        const isSleep = within(framePack.sleep_spans), isOff = within(framePack.off_spans);
+        const isSleep = within(framePack.sleep_spans), isOff = within(framePack.confirmed_off_spans);
         const caption = svgTag('text');
         const font = width >= 32 ? 9 : 8;
         for (const [key, val] of Object.entries({ x, y, 'text-anchor': 'middle', 'font-size': font, fill: '#6b6a64' })) caption.setAttribute(key, val);
@@ -336,16 +336,6 @@
         gradient.setAttribute('y1', top);
         gradient.setAttribute('y2', top + Number(bounds.getAttribute('height')));
       }
-      // 补齐主曲线底色里狭窄的空缝，曲线本身仍按记录断开。
-      const outline = area.getAttribute('d');
-      const runs = [...outline.matchAll(/M([\d.]+),([\d.]+).*? ([\d.]+),([\d.]+)L[\d.]+,([\d.]+)L[\d.]+,[\d.]+Z/g)];
-      const bridges = runs.map(([, start, top], i) => {
-        const previous = runs[i - 1];
-        if (!previous || start - previous[3] >= 28) return '';
-        const [, , , end, last, bottom] = previous;
-        return `M${end},${last}L${start},${top}V${bottom}H${end}Z`;
-      }).join('');
-      if (bridges) area.setAttribute('d', outline + bridges);
       area.setAttribute('data-joined', '');
     }
     labelGaps();
@@ -426,7 +416,7 @@
         let run, peak;
         for (const [t, value] of points) {
           if (!finite(value) || t < from || t > from + span) { run = null; continue; }
-          if (!run || t - run.at(-1)[0] > framePack.bucket_seconds * 1.5) { run = []; runs.push(run); }
+          if (!run || t - run.at(-1)[0] > (current.chart_window?.bucket_seconds ?? framePack.bucket_seconds) * 1.5) { run = []; runs.push(run); }
           run.push([t, value]);
           if (value <= cap) continue;
           const x = toX(t);
@@ -453,7 +443,7 @@
       draw();
     }
   }
-  function hourlyFrames(raw) {
+  function weekFrames(raw) {
     const d = V.blockData(raw, U.offline?.()), missing = [];
     const series = chips.flatMap(({ key, label }) => {
       const block = d?.[key], { from, to } = block?.window || block || {};
@@ -463,14 +453,16 @@
         return [];
       }
       return (block.series || []).filter(s => frameIds.has(s.id) && measured(s)).map(s => {
-        // 首格从整点计数，图只画本周覆盖的部分；指读仍按原整点找值。
+        // 只裁第一格在图上的位置，指读保留原起点。
         const points = s.points.slice();
         if (points[0][0] < start) points[0] = [start, points[0][1]];
-        return { ...s, from, to, points, read_points: { points: s.points }, state: block.state };
+        const step = s.points[1][0] - s.points[0][0];
+        return { ...s, from, to, points, read_points: { points: s.points }, state: block.state, chart_window: { from, to, bucket_seconds: step } };
       });
     });
     const gap = raw && missing.length ? `这份读数缺少近 7 天的${missing.join('、')}` : '';
-    return { from: series[0]?.from, to: series[0]?.to, series, bucket_seconds: 3600, exact_buckets: true, gap };
+    return { from: series[0]?.from, to: series[0]?.to, series, exact_buckets: true, gap,
+      confirmed_off_spans: d?.confirmed_off_spans, sleep_spans: d?.sleep_spans };
   }
   function frameOptions() {
     const peak = Math.max(...framePack.series.filter(s => s.unit === 'FPS').map(s => C.sum(s)?.max ?? 0));
@@ -479,10 +471,10 @@
   }
   let preparedWeek;
   function watchWeek() {
-    const current = { pack: hourlyFrames(null), message: U.waitWord, failed: false };
+    const current = { pack: weekFrames(null), message: U.waitWord, failed: false };
     current.watch = window.Live.watch('computer/smooth', { range: '7d' }, {
       data(d) {
-        current.pack = hourlyFrames(d);
+        current.pack = weekFrames(d);
         current.message = d ? current.pack.gap || '这七天没有帧率记录' : U.waitWord;
         if (week === current) current.refresh();
       },
@@ -503,7 +495,7 @@
     const wrap = el.querySelector('.frame-sync'), host = wrap.lastElementChild, card = el.closest('.grp');
     card.querySelector('.grp__name').insertAdjacentHTML('afterend',
       '<span class="frame-range" role="group" aria-label="整台电脑的时间范围"><button type="button" data-range="24h" aria-pressed="true">近 24 小时</button>' +
-      '<button type="button" data-range="7d" aria-pressed="false" disabled>近 7 天</button></span><span class="frame-step" hidden>每小时一格</span>');
+      '<button type="button" data-range="7d" aria-pressed="false" disabled>近 7 天</button></span><span class="frame-step" hidden></span>');
     const picker = card.querySelector('.frame-range'), step = card.querySelector('.frame-step');
     const note = document.createElement('p'), dates = document.createElement('div');
     note.className = 'frame-note'; note.setAttribute('role', 'status'); el.append(note);
@@ -580,10 +572,11 @@
       if (week) {
         const start = seconds(active?.from), end = seconds(active?.to);
         const stale = active && (week.failed || active.state === 'stale' || seconds(window.Live.clock()) - end >= CLOSE_AFTER);
-        step.textContent = join('每小时一格', stale && `最后记录于 ${cutoff(end)}`, week.failed && U.againWord);
+        const interval = active?.chart_window.bucket_seconds;
+        step.textContent = join(interval && (interval === 3600 ? '每小时一格' : `每 ${interval / 60} 分钟一格`), stale && `最后记录于 ${cutoff(end)}`, week.failed && U.againWord);
         U.html(dates, active ? Array.from({ length: 8 }, (_, i) =>
           `<span style="left:${100 * i / 7}%">${C.date(iso(start + i * 86400))}</span>`).join('') : '', false);
-        U.html(note, active ? join('空白时段没有记录', framePack.gap) : U.waitText(week.message, { block: true, nextAt: week.nextAt }), false);
+        U.html(note, active ? join('斜线时段没有记录', framePack.gap) : U.waitText(week.message, { block: true, nextAt: week.nextAt }), false);
       } else if (mainPlot) { drawLabels ??= frameLabelRail(mainPlot); drawLabels(active); markSession(mainPlot); }
       shapeSparks(card);
       renderFpsContext(card.querySelector('.grp__say'));
@@ -942,7 +935,7 @@
     const minute = Math.floor(linkedAt / FRAME_MINUTE_SECONDS) * FRAME_MINUTE_SECONDS;
     const value = covered && !sourceGap && fps?.series?.find(s => s.id === 'current')?.points?.find(([at]) => at === minute)?.[1];
     const time = `${cutoff(linkedAt)}:${String(Math.floor(linkedAt % FRAME_MINUTE_SECONDS)).padStart(2, '0')}`;
-    const reading = covers(dayPack.sleep_spans) ? '睡眠' : covers(dayPack.off_spans) ? '关机' :
+    const reading = covers(dayPack.sleep_spans) ? '睡眠' : covers(dayPack.confirmed_off_spans) ? '关机' :
       finite(value) ? `这一分钟 ${C.value(value, 'FPS')}` : !covered && finite(from) && finite(to) ? '这份帧率数据不覆盖这个时刻' :
       sourceGap || value === null && state?.state === 'ok' ? '这时没有帧率记录' :
       U.offline?.() ? U.offlineCardText() : !state || ['warming', 'computing'].includes(state.state) ? `帧率${U.waitWord}` :
@@ -998,14 +991,12 @@
   }
   function plotFrameSeries(series, sparse) {
     if (series.unit !== 'FPS') return series;
-    // 晚到的零星出帧留给指读。后面整分钟无样本时，不把它接到前一段的每分钟曲线上。
-    const points = series.points.map((point, i, all) => {
-      const [t, value] = point, previous = all[i - 1], next = all[i + 1];
-      const gap = !finite(next?.[1]) || next[0] - t > FRAME_MINUTE_SECONDS;
-      return sparse.has(t) && finite(value) && finite(previous?.[1]) && t - previous[0] <= FRAME_MINUTE_SECONDS && gap ? [t, null] : point;
+    // 短暂恢复的零星出帧单独画点，包括 0；原时刻和指读都保留。
+    const ends = series.points.filter(([t, v], i, points) => {
+      const next = points[i + 1];
+      return sparse.has(t) && finite(v) && (!finite(next?.[1]) || next[0] - t > FRAME_MINUTE_SECONDS);
     });
-    return { ...series, points: points.slice(0, points.findLastIndex(([, value]) => finite(value)) + 1),
-      read_points: series.read_points ?? { points: series.points } };
+    return { ...series, break_before: ends.map(([t]) => t) };
   }
   LiveDetail.mount({ resource: 'computer/smooth', board: detailBoard, merge: () => framePack,
     statusData: d => ({ level: stutterLevel(d) }),
@@ -1018,6 +1009,8 @@
       if (!d && week && !(publicationRevoked && window.Live.viewerKind() === 'public')) { week.watch.stop(); week = null; }
       dayPack = LiveDetail.merge(d, ['fps', 'frametime', 'jitter']);
       dayPack.bucket_seconds = FRAME_MINUTE_SECONDS;
+      dayPack.exact_buckets = true;
+      dayPack.confirmed_off_spans = d?.confirmed_off_spans;
       dayPack.sleep_spans = d?.sleep_spans;
       const bounds = [d?.fps, d?.frametime, d?.jitter].find(p => p?.series?.some(measured));
       if (bounds) { dayPack.from = bounds.from; dayPack.to = bounds.to; }
