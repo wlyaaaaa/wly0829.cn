@@ -337,7 +337,7 @@
   }
   function readNotice(d, coverage, runs, covered, kind) {
     const from = time(coverage?.from), to = time(coverage?.to);
-    const previous = kind === 'plan' && coverage?.reliable === false && coverage.gap_reason === 'history_read_failed';
+    const previous = kind === 'plan' && coverage?.gap_reason === 'history_read_failed';
     const range = valid(from) && valid(to) && from <= to && to <= now
       ? `${previous ? '上次读到的时段' : '记录覆盖'} ${stamp(from)} 至 ${stamp(to)}` : '';
     if (kind === 'schedule') {
@@ -348,7 +348,8 @@
     }
     const gap = covered ? '' : miss(runs.length ? '其余运行记录' : '运行记录');
     const freshHistory = valid(to) && time(d.runs_at) === to && coverage.reliable !== false && !coverage.gap_reason;
-    const reason = range && !previous && (text(d.gap).startsWith('最近一次记录于') || freshHistory && U.isReadingCutoff(text(d.gap))) ? '' : field(d.gap, '缺数原因');
+    const reason = range && !previous && (text(d.gap).startsWith('最近一次记录于') || freshHistory && U.isReadingCutoff(text(d.gap)))
+      ? '' : field(d.gap, '缺数原因') || (previous ? '这次没读到最新的 Windows 运行日志' : '');
     return [...new Set([esc(range), reason, esc(gap)].filter(Boolean))].join(' · ');
   }
   function disabledStatus(d) {
