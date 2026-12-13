@@ -11,7 +11,7 @@
     PreToolUse: 'pre-tool', PermissionRequest: 'pre-tool', AutoReview: 'pre-tool', PostToolUse: 'post-tool', PreCompact: 'compact',
     SubagentStart: 'helper', SubagentStop: 'helper', Stop: 'stop', Notify: 'stop', Keepalive: 'idle', StopFailure: 'error', FailureRetry: 'error' };
   // 在用的钩子不在表格下面再列一遍：在用几条写进表格上方三家那一行，每条点表格格子看（M1620）
-  const HOOK_GROUPS = [['disabled', '停用'], ['unconfirmed', '改了还没确认生效']];
+  const HOOK_GROUPS = [['disabled', '停用'], ['unconfirmed', '还不能确认是否生效']];
   const REASONS = [['larger_orders', '单子比想的大'], ['rework', '返工'], ['missed_follow_up', '漏想的后续活'], ['long_tests', '长测试'], ['scope_added', '中途加需求']];
   const SIZES = [['small', '小单'], ['medium', '中单'], ['large', '大单']];
 
@@ -492,9 +492,11 @@
     const id = HOSTS.find(h => h.name === hook.host)?.id;
     const sample = withSample && list(d.latest_context).find(r => r.host === hook.host && r.hook === hook.key);
     const { install_state, metrics_state } = list(d.hooks).find(row => row.host === hook.host && row.key === hook.key) || {};
-    const state = hook.wait_for_host ? '下次运行时确认' : ['已生效', '已停用', '生效未确认'].includes(install_state) && install_state;
+    const noLog = hook.group === 'unconfirmed' && hook.no_run_log === true;
+    const state = noLog ? '没留运行记录，无法确认是否生效' : hook.wait_for_host ? '下次运行时确认' : ['已生效', '已停用', '生效未确认'].includes(install_state) && install_state;
     const notes = [state, hook.implementation?.description,
-      hook.implementation?.evidence, metrics_state === '后台实现，未写入统一计时' && metrics_state, hook.reason,
+      hook.implementation?.evidence, metrics_state === '后台实现，未写入统一计时' && metrics_state,
+      noLog && typeof hook.reason === 'string' ? hook.reason.replace(/。?跑的时候不留记录，没记次数$/, '') : hook.reason,
       hook.retry_receipts && `次数按重试回执来数，回执只留 ${int(hook.retry_receipts.days)} 天。`];
     const last = T.stamp(sample?.at) > T.stamp(hook.latest?.at) ? sample : hook.latest || sample;
     const count = last?.characters ?? (last?.at === sample?.at ? sample?.characters : null);
@@ -519,7 +521,11 @@
   const errorsOpen = new Set();
   function errorCard(d, station, h) {
     const hs = d.hook_stats || {}, cell = (hs.periods?.['7d'] || hs).cells?.[station]?.[h.id], runs = list(cell?.error_runs);
-    if (!runs.length) return '';
+    if (!runs.length) {
+      const selected = hs.periods?.[hookPeriod]?.cells?.[station]?.[h.id]?.errors;
+      return hookPeriod !== '7d' && known(selected) && selected > 0 && hs.periods?.['7d'] && cell?.errors === 0
+        ? '<p class="tp-small">这里只列近 7 天的明细，这段时间没有记录到报错。</p>' : '';
+    }
     const key = `${station}/${h.id}`, open = errorsOpen.has(key), rest = runs.slice(1), at = r => `${T.day(r.at)} ${T.clock(r.at)}`;
     const run = r => {
       const reasons = list(r.reasons), text = reasons.map(x => keepWords(F(x.text))).filter(Boolean).join(' ');
