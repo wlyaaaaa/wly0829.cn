@@ -3,6 +3,7 @@
   // 自启动页（本人 11-26 02:12 选的图 BOOT2）：页顶总数和这次开机、最要紧的几项、其余三组点开分批看、变化记录。
   // 数都读 projects/pcconfig/records 的 startup_* 几段；本人版和访客版同一个页面、同一套读口。
   const U = window.LiveUI, L = window.LiveLight, $ = id => document.getElementById(id), { esc, sp } = U;
+  document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   const params = new URLSearchParams(location.search), RESOURCE = 'projects/pcconfig/records';
   const sections = { summary: 'startup_summary', own: 'startup_own', windows: 'startup_windows', other: 'startup_other', changes: 'startup_changes' };
   const recordResource = (key, cursor) => params.has('fixture') ? `${RESOURCE}-${sections[key]}${cursor ? '-2' : ''}` : RESOURCE;
