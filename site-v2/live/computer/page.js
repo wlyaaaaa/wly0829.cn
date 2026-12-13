@@ -818,7 +818,7 @@
     return { set: draw };
   }
 
-  let exits = null, exitsVisitorAt, exitsRead, drawExits = () => {}, exitJump = "", exitsSettled = false, exitGuardOld = false;
+  let exits = null, exitsViewer, exitsVisitorAt, exitsRead, drawExits = () => {}, exitJump = "", exitsSettled = false, exitGuardOld = false;
   // 各测点怎么测、多少秒内有效都照回包的 probe_method、stale_after 写；没给的不写那一半（M1073）
   const EXIT_PROBES = { https_head: '从台式机发 HTTPS 请求测', residential_https: '从台式机经住宅线路发 HTTPS 请求测' };
   const exitLimit = x => Number.isFinite(x?.stale_after) && x.stale_after > 0 ? x.stale_after : null;
@@ -1028,17 +1028,26 @@
     const html = U.fieldHtml(value, { name });
     return typeof value === 'string' ? html.replace(/出口(?:是固定 IP ✓|不是固定 IP)|\d+ (?:秒|分钟)内有效/g, '<span class="exit-word">$&</span>') : html;
   }
+  // 独立探测还没返回时，先用同一版总览里的实测；每条仍由 exitRows 按自己的采时和有效期标旧。
+  function overviewExits() {
+    const meta = lastState?.meta;
+    if (!Array.isArray(computer?.exits) || meta?.viewer?.kind !== netViewer || mainRevoked ||
+        meta.withdrawn || lastState.publicPaused || netViewer !== window.Live.viewerKind()) return null;
+    return computer.exits.filter(x => Number.isFinite(Date.parse(x.at)) && exitLimit(x) &&
+      (U.isStale(x) || (!x.q || x.q === 'ok') && !x.read_error && !x.refresh_error && typeof x.ok === 'boolean'));
+  }
   function exitsChapter(el) {
     el.innerHTML = '<div data-host-readings></div><section class="vz-exits" id="exits"><div class="exit-head"><p class="grp-split__k">连得上吗</p><p class="exit-guard" hidden></p></div><div data-exits></div><div data-draw10-network></div></section>';
     const guard = el.querySelector('.exit-guard');
     drawExits = () => {
       const saved = window.Live.fallbackResource('computer/exits');
-      const reading = saved === undefined ? exits : saved;
+      const blocked = !offline() && (exitsRead?.publicPaused || exitsRead?.meta?.withdrawn ||
+        publicationRevoked(exitsRead?.meta) || exitsRead?.meta?.status === 403);
+      const reading = saved !== undefined ? saved : offline() || !blocked && exitsViewer === netViewer ? exits : null;
       guard.hidden = saved === undefined ? !exitsSettled && (!reading || reading.state === 'probing' && !reading.guard) : !reading?.guard;
       if (!guard.hidden) U.html(guard, exitGuard(reading?.guard, saved === undefined ? exitsVisitorAt : null), false);
       U.html(el.querySelector('[data-draw10-network]'), window.ComputerDraw10?.network(computer, netViewer, computerVisitorAt, lastState) || '');
-      // 这几行自己那份读到以前写等数，不拿总览里更旧的一份先顶着。
-      const rows = exitRows(reading?.items || (exitsSettled || offline() ? computer?.exits : null), reading?.state,
+      const rows = exitRows(reading?.items || (offline() ? computer?.exits : blocked ? null : overviewExits()), reading?.state,
         reading?.items ? saved === undefined ? exitsVisitorAt : null : computerVisitorAt).filter(r => !offline() || !['还没读到', '没有记录', U.offlineCardText()].includes(r.status));
       // 块已经说没存下来，下面不再列一串“没有记录”（r83 返修第二轮）。
       el.querySelector('.vz-exits').hidden = offline() && !rows.length;
@@ -2335,7 +2344,7 @@
       let r = await window.Live.get('computer/exits', query);
       if (r?.meta?.source === 'copy') r = await window.Live.get('computer/exits', query);
       return r;
-    }, (d, meta) => { exits = d; exitsVisitorAt = meta?.visitorAt; if (!computer) refresh(); drawExits(); }, active);
+    }, (d, meta) => { exits = d; exitsViewer = meta?.viewer?.kind; exitsVisitorAt = meta?.visitorAt; if (!computer) refresh(); drawExits(); }, active);
     if (!active()) return;
     exitsSettled = true;
     exitsRead = result;
