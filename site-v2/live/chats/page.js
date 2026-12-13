@@ -517,17 +517,28 @@
     }
     return temporary;
   }
+  let listShown = false;
+  function markList(shown) {
+    if (shown || listShown) window.LiveView?.shown?.(shown ? viewer : null);
+    listShown = shown;
+  }
   function render(d, at) {
     const selectedBoard = boardOf();
     if (quotaPick && quotaFor(selectedBoard, quotaPick)?.state !== 'denied') quotaPick = null;
     const list = currentList(d), temporary = renderHeading(list);
     if (listWithdrawal) return;
-    if (selectedBoard) { drawBoard(selectedBoard); U.land(); return; }
+    if (selectedBoard) {
+      drawBoard(selectedBoard);
+      markList(selectedBoard === baseBoard || U.chatFields.hasChatList(selectedBoard) ||
+        Object.values(selectedBoard.columns).some(col => col?.items?.length));
+      U.land(); return;
+    }
     if (!list) return;
     if (list.q === 'warming') U.list($('active-list'), wait('正在准备'));
     else if (!temporary || activeChats) {
       const none = list.active?.length || list.hidden ? null : list.active == null || list.q === 'unknown' ? listGap(list === activeChats ? activeListState : headerState, list) : U.offline?.() ? '断开前没有在干或等着的对话' : '没有在干或等着的对话';
       drawActive(list, listTime(list) ?? at, none);
+      markList(Array.isArray(list.active));
       U.land();
     }
   }
@@ -980,6 +991,7 @@
     } finally { button.disabled = false; if (U.isBusy(button)) U.waitBusy(button, false, '继续读 ›'); }
   }
   function clearBoards() {
+    markList(false);
     for (const list of document.querySelectorAll('.chat-board ul.rows')) list.replaceChildren();
     for (const head of document.querySelectorAll('.chat-board :is(.lb-card__sub, .lb-card__title)')) U.html(head, '', false);
   }
@@ -987,6 +999,7 @@
     if (boardOf()) return;
     const list = currentList(homeChats);
     if (!list || list.q === 'warming' || activeListState?.publicPaused) {
+      markList(false);
       for (const key of Object.keys(COLUMN)) if (key !== 'running' && board.get(key)) board.get(key).el.hidden = true;
       fillColumn(runningCard, 'working', null, {});
       fillColumn(waitingCard, 'waiting', null, {});
@@ -1108,6 +1121,11 @@
     if (!boardOf()) {
       if (!currentList(homeChats)) missing(s.data && !s.warming ? listGap(s, s.data) : s.say || s.text || U.waitWord);
       renderRecent();
+    }
+  }, phase(s) {
+    if (!listShown && s.listView) {
+      const { kind, done } = s.listView;
+      window.LiveView?.shown?.(listWithdrawal && kind === 'owner' ? null : kind, done);
     }
   } });
   window.Live.watch('chats', { window: '72h' }, { data(d, meta) {
