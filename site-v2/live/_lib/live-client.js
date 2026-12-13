@@ -1237,7 +1237,9 @@
     e = visibleEntry(e);
     const disconnected = offline(), detail = itemDetail(e);
     const observed = latestConnection();
-    const link = disconnected ? (observed?.state === 'offline' ? observed : { ...e.link, state: 'offline', basis: 'browser' }) : e.link;
+    // 主口已解除关机判断时，旁路还没重读，不能把上轮的关机标记再交给页面。
+    const local = hostOffline(e.link) && !confirmedHostOff ? { state: 'unknown', basis: 'browser' } : e.link;
+    const link = disconnected ? (observed?.state === 'offline' ? observed : { ...local, state: 'offline', basis: 'browser' }) : local;
     const state = snapshot(e, link);
     const note = publicPaused ? '' : e.fallbackNote || '';
     const say = state.offline && state.phase === 'gone' && detail ? '这一条现在看不了' : state.say;
@@ -1260,8 +1262,7 @@
     if (confirmed && e.listeners.size) state.refreshParts = [];
     if (!connectionOffline && state.offline) offlineSince = Date.now();
     if (connectionOffline && !state.offline && !publicPaused) reconnected();
-    const offSince = groupSeen ? confirmedHostOff && (confirmedHostOff.offSince || true)
-      : state.hostOff ? state.link.offSince || true : null;
+    const offSince = confirmedHostOff && (confirmedHostOff.offSince || true);
     const cutoff = shownUpTo();
     const changed = connectionOffline !== state.offline || state.offline && pageAt !== cutoff || pageOffSince !== offSince ||
       livePage && pageUsingBackup !== usingBackup;
