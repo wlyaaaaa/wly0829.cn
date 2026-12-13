@@ -1913,37 +1913,50 @@
       const failed = d.read_error || d.refresh_error || reasons.some(r => !/还在读|正在读|warming/.test(r));
       return failed || reasons.length ? U.waitCell(failed ? U.againWord : U.waitWord, 'AI 对话读数', false, lastState?.nextAt) : '';
     }
-    if (!gray.length && !missing.length && !d.read_error && !d.refresh_error && d.lamp_state !== 'refreshing') return '';
-    const items = new Map();
-    const reading = value => /还在读|正在读|还在更新|warming/.test(sp(U.fieldText(value, viewer)));
-    const sourceNames = { 对话采集: '对话名单', 对话详情: '对话正文', 帮手: '帮手名单' };
-    const remember = (name, item) => items.set(name, item?.source_at ?? item?.at ?? items.get(name));
-    const pastWindow = [d, d.last_counts].some(row => Number.isInteger(row?.done72) && timed(row.window?.to));
-    if (d.lamp_state === 'refreshing' && pastWindow) {
-      remember('近 72 小时统计');
+    // missing 也把分轮未完、部分记录缺失列为 read_failed，先合起同一来源的具体原因。
+    const sources = new Map(), updating = new Map(), failed = new Map(), partial = [];
+    const gaps = [...d.source_gaps || [], ...d.board?.source_gaps || []];
+    for (const [key, row, gap] of [...missing, ...gray.map(g => [g?.name, g]), ...gaps.map(g => [g?.source, g, true])]) {
+      const name = sp(U.fieldText(key, viewer)).trim();
+      if (!name || /^(AI 对话读数|readings)$/.test(name)) continue;
+      const source = sources.get(name) || { reasons: [] };
+      source.reasons.push(sp(U.fieldText(row?.reason ?? row, viewer)), row?.reason_code);
+      source.at = row?.source_at ?? row?.at ?? source.at;
+      source.listed ||= !gap;
+      sources.set(name, source);
     }
-    for (const [rawName, item] of [...missing, ...gray.map(g => [g?.name, g])]) {
-      const name = sp(U.fieldText(rawName, viewer)).trim();
-      if (!name || /^(AI 对话读数|readings)$/.test(name) || name === '对话采集' && !reading(item?.reason ?? item)) continue;
-      remember(sourceNames[name] ?? name, item);
-    }
-    for (const gap of [...d.source_gaps || [], ...d.board?.source_gaps || []]) {
-      const name = sp(U.fieldText(gap?.source, viewer)).trim();
-      if (name && reading(gap?.reason)) remember(sourceNames[name] ?? name, gap);
-    }
-    if (!items.size) return d.read_error || d.refresh_error ? 'AI 对话这次没读到' : '';
-    const names = [...items.keys()];
-    const note = d.read_error || d.refresh_error ? '这次没读到' : '还在读，读到就换';
-    if (names.length > 1) return esc(names.slice(0, 2).join('、') + (names.length > 2 ? '等' : '') + note);
-    const [name, sourceAt] = items.entries().next().value;
-    if (name === '近 72 小时统计' && d.lamp_state === 'refreshing') return esc(name + note);
     const { counts, observed } = chatSnapshot(d);
     const history = [counts, d.last_counts].find(row => row?.done72 != null && timed(row.window?.to));
     const sampleAt = d.board?.as_of ?? d.running_sample?.source_at ?? d.running_sample?.at ?? observed;
-    const previous = (name === '近 72 小时统计' ? history?.window.to : name === '在干名单' ? sampleAt : null) ?? sourceAt;
+    const roster = U.chatFields.hasChatList(d.board) && !['working', 'waiting'].some(key => d.board.columns[key].q === 'partial');
+    const stats = '近 72 小时统计', blockFailed = d.read_error || d.refresh_error;
+    const labels = { 对话采集: !roster ? '对话名单' : history ? stats : '对话采集', 对话详情: '对话正文', 帮手: '帮手名单' };
+    if (d.lamp_state === 'refreshing' && history) (blockFailed ? failed : updating).set(stats, history.window.to);
+    for (const [source, { reasons, at, listed }] of sources) {
+      const name = labels[source] ?? source;
+      const reading = reasons.some(s => /还在读|正在读|还在更新|warming/.test(s));
+      const records = reasons.includes('部分记录暂时读不到');
+      const uncertain = reasons.some(s => /部分对话没有可确认的本轮状态|部分对话当前状态未确认/.test(s));
+      if (records || uncertain) partial.push(name + ' ' + [records && '部分记录暂时读不到',
+        uncertain && '部分对话状态还不能确认'].filter(Boolean).join('，'));
+      if (reading && !blockFailed) updating.set(name, at);
+      else if (!records && !uncertain) {
+        if (blockFailed || reasons.some(s => /read_failed|读取失败|这次没读到/.test(s))) failed.set(name, at);
+        else if (listed && source !== '对话采集') updating.set(name, at);
+      }
+    }
+    if (blockFailed && !failed.size) failed.set('AI 对话', null);
     const latest = Math.max(...[observed, sampleAt, history?.window.to].filter(timed).map(Date.parse));
-    const cutoff = timed(previous) && Date.parse(previous) < latest && recordStamp(previous);
-    return esc(cutoff ? `${name}截至 ${cutoff}，${note}` : name + note);
+    const describe = (items, note) => {
+      if (!items.size) return '';
+      const names = [...items.keys()];
+      if (names.length > 1) return names.slice(0, 2).join('、') + (names.length > 2 ? '等' : '') + note;
+      const [name, sourceAt] = items.entries().next().value;
+      const previous = name === '在干名单' ? sampleAt : sourceAt;
+      const cutoff = name !== stats && timed(previous) && Date.parse(previous) < latest && recordStamp(previous);
+      return cutoff ? `${name}截至 ${cutoff}，${note}` : name + note;
+    };
+    return esc(sp([describe(updating, '还在读，读到就换'), describe(failed, '这次没读到'), ...partial].filter(Boolean).join('。')));
   }
   const stutterGroup = data => data?.groups?.find(g => g.key === 'stutter');
   const stutterUnread = data => data?.attention_summary?.unread?.find(g => g.key === 'stutter');
@@ -2168,7 +2181,8 @@
     if (id === 'backups' && data?.attention_count > 1 && U.fieldText(data.why, viewer).trim().endsWith(`等 ${data.attention_count} 项`)) {
       statusParts = statusParts.filter(part => part !== `${data.attention_count} 项要处理`);
     }
-    const chatGap = id === 'chats' && data && (state.tone === 'gray' || gray || data.missing || data.read_error || data.refresh_error || data.lamp_state === 'refreshing') &&
+    const chatGap = id === 'chats' && data && (state.tone === 'gray' || gray || data.missing || data.read_error || data.refresh_error ||
+      data.source_gaps?.length || data.board?.source_gaps?.length || data.lamp_state === 'refreshing') &&
       chatGapNote(data, chatStamps.length ? '' : chatReading);
     const alreadyDated = text => [...oldDetails].some(reason => sameNote(reason, text));
     const shownCutoffs = [];
