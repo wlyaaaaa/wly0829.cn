@@ -1,5 +1,5 @@
 // 实况自己画的曲线（第二、三层共用）。不引图表库：一张 SVG 画线和底，坐标字是叠在图上的 HTML（不跟着缩放变小）。
-// 先降噪再画：每 7 个像素一桶取平均画线（单调三次曲线，不冲过头）；大图另画一条很淡的“这一桶最高到最低”的带子，尖峰不丢。
+// 共用时序逐点平滑连接，淡带标出每 7 像素内的最高和最低。单场游戏原图仍按每 7 像素均值绘制。
 // 线不发光，线下一层很淡的同色渐变铺底；只有线头“最后一分钟”那颗点带一点光。颜色用彩虹光那几种（青、蓝紫、粉、蓝、杏），
 // 不用绿、黄、红——那三种是状态灯的颜色。缺测（null）就断开，不插值；指上去：一条细竖线、线上一颗同色小灯，头上的数换成那一分钟的。
 //
@@ -17,19 +17,18 @@
 //     stack: true,                                   几条叠起来画（功耗分项这类），头上每条写自己的数
 //     band: true,                                    最高到最低的淡带子（hero 默认开）
 //     glow: true,                                    线本身发一层光（默认不发）
-//     bridge: 7200,                                  多少秒以内的缺测接着画（spark 默认整段的三分之一、至少 2 小时，ribbon 2 小时，别的默认 0：缺测就断开）
+//     series.break_before: [t, ...]，时段在这些秒重新开始，保留当时的实测值，不与上一段相连。
 //     head: false,                                   不要头上那行名字和数（spark 默认不要）
 //     intervalStarts: true,                          每点是这一格的真实起点，按小数秒读到下一格之前（游戏时段）
 //     onRead: (vals, t) => {},                       头上的数变了（指着、不指）：vals = [{ id, label, value, unit, text, at }]，at 是实际采样的秒或 null，t 是指着的秒或 null
 //     headValue: (id, val, t) => null,               卡头自带读数时直接写这一份；返回 null 沿用通用读数。
 //     sync,
 //   });
-//   c.set({ from, to, series, missing_intervals, off_spans, bucket_seconds })   每分钟重读后再调一次。返回这张图有没有线。
+//   c.set({ from, to, series, missing_intervals, confirmed_off_spans, bucket_seconds })   每分钟重读后再调一次。
 //                                     missing_intervals 可省；[from, to, 原因文字?] 使用 Unix 秒，左闭右开；[] 表示没有缺测。
-//                                     off_spans 是使用记录确认的关机区间，同样用 Unix 秒，只分类斜纹中相交的部分。
-//                                     sleep_spans 可省，是睡眠区间，格式同 off_spans，斜纹里相交的部分写“睡眠”。
+//                                     confirmed_off_spans 是已证实关机区间，sleep_spans 是睡眠区间，均为 Unix 秒。
 //                                     bucket_seconds 可省；点读只用所在桶的样本，首桶可从图窗起点截断。
-//                                     exact_buckets 为真时，大图逐格画原值；两端不足一个像素的格子仍能指读。
+//                                     exact_buckets 为真时，两端不足一个像素的格子仍能指读。
 //                                     series.chart_window 可单独给 from/to、bucket_seconds、bucket_offset_seconds、missing_intervals。
 //   c.show(ids, { title, unit, floor, ceil, stack })   换成另几条线（300 毫秒淡换，纵轴范围和单位跟着换）
 //   c.wait('还没读到')               没有数时图里写一句话（建好时自己写“正在读”）
@@ -38,7 +37,7 @@
 //   LiveChart.value(v, unit)        数怎么写：%、℃、B、B/s、GB、秒、分钟、W、MHz、ms、µs、V、A、kWh（“度”也写成 kWh）、次、次/s、个、FPS
 //   LiveChart.html(v, unit)         同上，数字包 <b>、单位包 <small>，大字用
 //   LiveChart.sum(series)           { max, maxAt, min, avg, last, lastAt }：页面写“最忙是 14:20，CPU 到 41%”用
-//   LiveChart.buckets(点, toX, px)  分桶：[[平均时刻, 平均, 最低, 最高], ...]（画线前降噪用的那一步）
+//   LiveChart.buckets(点, toX, px)  分桶：[[平均时刻, 平均, 最低, 最高], ...]，供高低带使用。
 //   LiveChart.hues                  线的颜色，页面上和曲线对应的东西用同一种
 (() => {
   'use strict';
@@ -52,12 +51,11 @@
     spark: { top: 4, bottom: 4, left: 0, lines: 0, h: 32 },
     ribbon: { top: 3, bottom: 1, left: 0, lines: 0, h: 28 },   // 织锦里的一行丝带（LiveViz.weave）
   };
-  const BUCKET = 7;                     // 每 7 个像素一桶取平均：线是静的
   const GAP_LABEL = '没记录';
   let uid = 0;
 
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const shutdownText = ([from, to, kind]) => `${kind === 'sleep' ? '睡眠' : '关机'} ${clock.format(new Date(from * 1000))}–${clock.format(new Date(to * 1000))}`;
+  const shutdownText = ([from, to, , kind], step) => `${kind === 'sleep' ? '睡眠' : '关机'} ${gapRange(from, to, step)}`;
   const dayKey = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' });
   const spaced = (s) => (window.LiveUI?.fieldText?.(s) ?? (typeof s === 'object' ? '' : String(s ?? ''))).replace(/([一-鿿])([0-9A-Za-z])/g, '$1 $2').replace(/([0-9A-Za-z%℃])([一-鿿])/g, '$1 $2');
   const esc = (s) => (window.LiveUI?.fieldText?.(s) ?? (typeof s === 'object' ? '' : String(s ?? ''))).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -192,17 +190,49 @@
     return path;
   }
 
-  // 按 null 切成几段
-  // 按 null 切成几段；bridge 秒以内的缺测接着画（走势小线默认接 2 小时以内的，不断成一截一截）
-  function segments(points, bridge = 0, gaps = []) {
-    const out = [];
-    let cur = null, last = null, broken = false;
+  // 每条线单独保留左闭右开的空段。具体原因优先于空点，已确认的关机和睡眠再按实际起止切开。
+  function gapsFor(points, time, reason) {
+    const { t0, t1, missingIntervals, offSpans } = time;
+    const gaps = [];
+    let start;
     for (const [t, v] of points) {
-      if (v == null || !Number.isFinite(v) || gaps.some(([a, b]) => a <= t && t < b)) { broken = true; continue; }
-      if (!cur || (broken && t - last > bridge) || gaps.some(([a, b]) => last < b && a < t)) out.push(cur = []);
+      if (!Number.isFinite(v)) start ??= t;
+      else if (start != null) { gaps.push([start, t]); start = null; }
+    }
+    if (start != null) gaps.push([start, t1]);
+    if (!points.some(p => Number.isFinite(p[1]))) gaps.splice(0, gaps.length, [t0, t1, reason]);
+    for (const [a, b, why, kind] of [...missingIntervals, ...offSpans]) {
+      if (!(a < b && b > t0 && a < t1)) continue;
+      for (let i = gaps.length - 1; i >= 0; i--) {
+        const [left, right, ...detail] = gaps[i];
+        if (right <= a || b <= left) continue;
+        gaps.splice(i, 1);
+        if (left < a) gaps.push([left, a, ...detail]);
+        if (b < right) gaps.push([b, right, ...detail]);
+      }
+      gaps.push([a, b, why, kind]);
+    }
+    return gaps.filter(([a, b]) => b > t0 && a < t1 && a < b).sort(([a], [b]) => a - b);
+  }
+  function segments(points, l) {
+    const { missingIntervals, bucketSeconds, t0, t1 } = l.time;
+    const out = [], breaks = new Set(l.series.break_before);
+    let cur = null, index = 0;
+    for (const [at, v] of points) {
+      if (!Number.isFinite(v)) { cur = null; continue; }
+      let t = bucketSeconds ? Math.max(t0, at) : at;
+      if (breaks.has(at)) cur = null;
+      while (index < missingIntervals.length && missingIntervals[index][1] <= t) { cur = null; index++; }
+      let next = index;
+      while (next < missingIntervals.length && missingIntervals[next][0] <= t) {
+        cur = null;
+        t = missingIntervals[next++][1];
+      }
+      // 小时等汇总的起点可能落在缺段里。保留本格实际有数的部分，不把空段当成读数。
+      if (t > t1 || t > at && (!bucketSeconds || t >= at + bucketSeconds || t === t1)) continue;
+      index = next;
+      if (!cur) out.push(cur = []);
       cur.push([t, v]);
-      last = t;
-      broken = false;
     }
     return out;
   }
@@ -239,13 +269,18 @@
     for (const k in attrs) n.setAttribute(k, attrs[k]);
     return n;
   };
-  const date = at => { const format = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }); return at ? format.format(new Date(at)).replace(format.format(new Date()).slice(0, 5), '') : ''; };
+  const dateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const date = at => at ? dateFormat.format(new Date(at)).replace(dateFormat.format(new Date()).slice(0, 5), '') : '';
   const md = d => date(d);
   function gapRange(from, to, bucketSeconds) {
     const start = new Date(from * 1000), end = new Date(to * 1000);
     const startDay = md(start), endDay = md(end);
     const withSeconds = bucketSeconds > 0 && bucketSeconds < 60;
     const time = d => clock.format(d) + (withSeconds ? ':' + String(d.getUTCSeconds()).padStart(2, '0') : '');
+    if (!withSeconds && Math.floor(from / 60) === Math.floor(to / 60)) {
+      const length = to - from < 1 ? '不到 1 秒' : `约 ${Math.round(to - from)} 秒`;
+      return `${startDay} ${time(start)}（${length}）`;
+    }
     return `${startDay} ${time(start)}–${startDay === endDay ? '' : endDay + ' '}${time(end)}`;
   }
   function when(t, data) {
@@ -369,7 +404,7 @@
     plot.prepend(svg);
 
     let payload = null, data = null, on = [], vals = {}, headKey = null;
-    let gapNotes, drawnMode;
+    let gapNotes, drawnMode, gapHints = [];
     const modeAt = t => window.LiveUI?.offline?.() ? 0 : Math.abs(Date.now() / 1000 - t) < 90 ? 2 : 1;
     let W = 0, H = 0, sc = null, scaleOpts = null, unit = view.unit || '', hover = null, cursor = null, marked = null, markText = '', markEl = null;
     const x = (t) => pad.left + ((t - data.t0) / (data.t1 - data.t0)) * (W - pad.left);
@@ -408,6 +443,8 @@
       svg.replaceChildren();
       curves.replaceChildren();
       gapNotes?.replaceChildren();
+      gapHints = [];
+      plot.removeAttribute('title');
       cursor = null;
       if (!data || !W || !H) { axis.innerHTML = ''; return; }
       const noteIntervals = [];
@@ -420,117 +457,81 @@
       clip.append(el('rect', { x: pad.left, y: pad.top, width: W - pad.left, height: H - pad.bottom - pad.top })); defs.append(clip);
       svg.append(defs);
       const layers = view.stack ? stacked() : on.map((l) => ({ l, pts: l.series.points, base: null }));
-      // 缺测接着画的门槛：走势小线只看走势，缺口不到整段三分之一（24 小时里 8 小时）的接着画，不在末尾断出“一截线加一个点”；
-      // 采样间隔大的（2 小时一点）缺一两个点也连得上。织锦的细丝带接 2 小时以内的，大图照实断开
-      const bridge = tiny ? 0 : opts.bridge ?? 0, px = kind === 'spark' ? 12 : BUCKET;
-      // 一段的折点：按像素分桶取平均；最后一桶钉到真的最后一个点上（不然线停在那一桶的平均时刻，离“现在”那颗点差半桶，像断了一截）
-      const verts = (seg) => {
-        if (payload.exact_buckets && kind === 'hero') return seg.map(([t, v]) => [t, v, v, v]);
-        const bk = buckets(seg, x, px), [t1, v1] = seg.at(-1), end = bk.at(-1);
-        if (end && end[0] !== t1) {
-          if (x(t1) - x(end[0]) < 2) bk[bk.length - 1] = [t1, v1, Math.min(end[2], v1), Math.max(end[3], v1)];
-          else bk.push([t1, v1, v1, v1]);
+      const parts = layers.map(({ l, pts }) => segments(pts, l));
+      // 单场按小数秒起点读格，沿用这张图原来的均线、淡带和孤点留白。
+      const session = opts.intervalStarts;
+      if (session) for (const runs of parts) runs.forEach((seg, i) => {
+        const bk = buckets(seg, x, 7), [t, v] = seg.at(-1), end = bk.at(-1);
+        if (end[0] !== t) {
+          if (x(t) - x(end[0]) < 2) bk[bk.length - 1] = [t, v, Math.min(end[2], v), Math.max(end[3], v)];
+          else bk.push([t, v, v, v]);
         }
-        return bk;
-      };
-      const parts = layers.map(({ l, pts }) => segments(pts, bridge, l.series.chart_window ? l.time.missingIntervals ?? [] : []).map(verts).filter((bk) => bk.length > 0));
+        runs[i] = bk;
+      });
       const dotRadius = 3.5;
       const markerX = t => opts.insetEdgeDots ? Math.min(x(t), W - dotRadius - 1) : x(t);
-      if (!tiny) {
-        const pattern = el('pattern', { id: `${id}-gap`, patternUnits: 'userSpaceOnUse', width: 8, height: 8 });
-        pattern.append(el('path', { d: 'M-2 2L2-2M0 8L8 0M6 10L10 6', stroke: 'rgba(100,99,91,.14)', 'stroke-width': 1 })); defs.append(pattern);
-        const split = on.some(l => l.series.chart_window && l.time.missingIntervals);
-        const tracks = split ? layers.map(layer => ({ layers: [layer], time: layer.l.time, label: on.length > 1 ? layer.l.label : '', id: layer.l.id })) : [{ layers, time: data }];
-        const gaps = [], height = H - pad.bottom - pad.top;
-        let maskAttr = {};
-        if (!split && data.missingIntervals) {
-          // 保留后端区间边界，只从斜纹里挖出孤点的留白。
-          const dots = parts.flat().filter(run => run.length === 1);
-          if (data.missingIntervals.length && dots.length) {
-            const bounds = { x: pad.left, y: pad.top, width: W - pad.left, height };
-            const mask = el('mask', { ...bounds, id: `${id}-gap-mask`, maskUnits: 'userSpaceOnUse' });
-            mask.append(el('rect', { ...bounds, fill: 'white' }));
-            for (const [[t]] of dots) mask.append(el('rect', { ...bounds, x: x(t) - dotRadius, width: 2 * dotRadius, fill: 'black' }));
-            defs.append(mask);
-            maskAttr = { mask: `url(#${id}-gap-mask)` };
-          }
+      const pattern = el('pattern', { id: `${id}-gap`, patternUnits: 'userSpaceOnUse', width: 8, height: 8 });
+      pattern.append(el('rect', { width: 8, height: 8, fill: session ? 'none' : 'rgba(100,99,91,.08)' }),
+        el('path', { d: 'M-2 2L2-2M0 8L8 0M6 10L10 6', stroke: session ? 'rgba(100,99,91,.14)' : 'rgba(100,99,91,.18)', 'stroke-width': 1 }));
+      defs.append(pattern);
+      // 多线同一缺段共用斜纹和说明，单独缺数只占自己的行。
+      const spans = new Map(), height = H - pad.bottom - pad.top;
+      const maskAttr = {};
+      if (session) {
+        const dots = parts.flat().filter(run => run.length === 1);
+        if (dots.length) {
+          const bounds = { x: pad.left, y: pad.top, width: W - pad.left, height };
+          const mask = el('mask', { ...bounds, id: `${id}-gap-mask`, maskUnits: 'userSpaceOnUse' });
+          mask.append(el('rect', { ...bounds, fill: 'white' }));
+          for (const [[t]] of dots) mask.append(el('rect', { ...bounds, x: x(t) - dotRadius, width: 2 * dotRadius, fill: 'black' }));
+          defs.append(mask);
+          maskAttr.mask = `url(#${id}-gap-mask)`;
         }
-        tracks.forEach((track, i) => {
-          const { t0, t1, missingIntervals } = track.time;
-          const fromX = x(Math.max(t0, data.t0)), toX = x(Math.min(t1, data.t1));
-          if (missingIntervals) {
-            for (const [start, end, reason] of missingIntervals) {
-              const from = Math.max(start, t0, data.t0), to = Math.min(end, t1, data.t1);
-              if (to > from) gaps.push([x(from), x(to), typeof reason === 'string' ? reason.trim() : '', from, to, i, true]);
-            }
-            return;
-          }
-          // 旧包按原始实测范围合并，孤点只在画面上按半径留白。
-          const ranges = track.layers.flatMap(({ pts }) => segments(pts).map((s) => {
-            const radius = s.length === 1 ? dotRadius : 0;
-            return [Math.max(fromX, x(s[0][0]) - radius), Math.min(toX, x(s.at(-1)[0]) + radius)];
-          })).filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]);
-          let end = fromX;
-          for (const [a, b] of ranges) { if (a > end) gaps.push([end, a, '', null, null, i]); end = Math.max(end, b); }
-          if (end < toX) gaps.push([end, toX, '', null, null, i]);
-        });
-        const laneHeight = tracks.length > 1 ? Math.min(18, height / tracks.length) : height;
-        const together = split ? [] : [...new Set(on.map(l => l.time))].flatMap(t => t.offSpans).sort(([a], [b]) => a - b);
-        const classified = gaps.flatMap(([start, end, reason, from, to, i, explicit]) => {
-          if (!explicit && end - start < 2) return [];
-          const pieces = [];
-          let cursor = start;
-          for (const [offStart, offEnd, kind] of split ? tracks[i].time.offSpans : together) {
-            const a = Math.max(cursor, x(offStart)), b = Math.min(end, x(offEnd));
-            if (!(a < b)) continue;
-            if (cursor < a) pieces.push([cursor, a, reason, from, offStart, i, explicit]);
-            pieces.push([a, b, '', null, null, i, explicit, shutdownText([offStart, offEnd, kind]), kind]);
-            cursor = b; from = offEnd;
-          }
-          if (cursor < end) pieces.push([cursor, end, reason, from, to, i, explicit]);
-          return pieces;
-        });
-        for (const [a, b, reason, from, to, i, explicit, off, kind] of classified) {
-          const width = b - a;
-          const track = tracks[i], top = pad.top + i * laneHeight;
-          const gap = el('g', { class: 'chart__gap', ...(track.id ? { 'data-line': track.id } : {}) });
-          gap.append(el('rect', { x: a, y: top, width, height: laneHeight, fill: `url(#${id}-gap)`, ...maskAttr }));
-          svg.append(gap);
-          if (!reason && !off && width <= 54) continue;
-          const label = el('text', { x: (a + b) / 2, y: top + laneHeight / 2 + (tracks.length > 1 ? 4 : 0), fill: '#a8a69e', 'font-size': 12, 'text-anchor': 'middle' });
-          const explanation = off || (track.label && reason ? `${track.label}：${reason}` : reason);
-          label.textContent = explanation || GAP_LABEL;
-          gap.append(label);
-          if (!reason && !off) continue;
-          const fits = label.getComputedTextLength() + 12 <= width;
-          if (!fits) {
-            if (width > 54) label.textContent = off ? (kind === 'sleep' ? '睡眠' : '关机') : GAP_LABEL;
-            else label.remove();
-          }
-          // SVG 整体对读屏隐藏，图下的说明始终可读。
-          if (opts.onGapNotes && !off && reason && Number.isFinite(from) && Number.isFinite(to)) {
-            noteIntervals.push([from, to, reason]);
-            continue;
-          }
-          const note = document.createElement('p');
-          note.className = 'chart__gap-note';
-          note.style.cssText = fits ? 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'
-            : 'margin:4px 0 0;font-size:12px;color:#68665f;overflow-wrap:anywhere';
-          note.textContent = off ? `${off}，电脑${kind === 'sleep' ? '睡着' : '关着'}，这段${GAP_LABEL}`
-            : `${gapRange(from, to, track.time.bucketSeconds)} ${GAP_LABEL}，${explanation}`;
-          gapNotes ??= host.appendChild(document.createElement('div'));
-          gapNotes.append(note);
+      }
+      on.forEach((l, i) => {
+        for (const gap of l.time.missingIntervals) {
+          const key = JSON.stringify(gap);
+          if (!spans.has(key)) spans.set(key, { gap, rows: [] });
+          spans.get(key).rows.push(i);
         }
+      });
+      for (const { gap, rows } of spans.values()) {
+        const [start, end, why, kind] = gap, reason = typeof why === 'string' ? why.trim() : '';
+        const from = Math.max(start, data.t0), to = Math.min(end, data.t1);
+        if (!(from < to)) continue;
+        const a = x(from), b = x(to), width = b - a, common = rows.length === on.length;
+        const laneHeight = common ? height : Math.min(18, height / on.length);
+        const step = on[rows[0]].time.bucketSeconds;
+        const label = kind ? shutdownText(gap, step) : reason || GAP_LABEL;
+        const prefix = common ? '' : rows.map(i => on[i].label).join('、') + '：';
+        const detail = prefix + (kind ? label : `${gapRange(from, to, step)} ${label}`);
+        if (!session) gapHints.push({ a, b, detail });
+        let fits = false;
+        for (const i of common ? [0] : rows) {
+          const top = pad.top + i * laneHeight;
+          const group = el('g', { class: 'chart__gap', ...(!common ? { 'data-line': on[i].id } : {}) });
+          group.append(el('rect', { x: session ? a : Math.min(a, W - 1), y: top, width: session ? width : Math.max(width, 1), ...maskAttr, height: laneHeight,
+            fill: !session && width < 3 ? 'rgba(100,99,91,.44)' : `url(#${id}-gap)` }));
+          svg.append(group);
+          if (tiny || width <= 54) continue;
+          const text = el('text', { x: (a + b) / 2, y: top + laneHeight / 2 + (session ? 0 : 4), fill: '#a8a69e', 'font-size': 12, 'text-anchor': 'middle' });
+          text.textContent = prefix + label;
+          group.append(text);
+          fits = text.getComputedTextLength() + 12 <= width;
+          if (!fits && reason) text.remove();
+          else if (!fits) text.textContent = kind ? (kind === 'sleep' ? '睡眠' : '关机') : GAP_LABEL;
+        }
+        if (tiny || session) continue;
+        if (opts.onGapNotes && !kind && reason) { noteIntervals.push([from, to, reason]); continue; }
+        const note = document.createElement('p');
+        note.className = 'chart__gap-note';
+        note.style.cssText = fits || !kind && !reason ? 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'
+          : 'margin:4px 0 0;font-size:12px;color:#68665f;overflow-wrap:anywhere';
+        note.textContent = detail;
+        gapNotes ??= host.appendChild(document.createElement('div'));
+        gapNotes.append(note);
       }
       opts.onGapNotes?.(noteIntervals);
-      // 只画平均线（不画高低带）时，纵轴按画出来的线定，不按某一分钟的尖峰定（不然线只占下半截、上面空着）
-      // 自动批次轴保留原始峰值，分桶平均后纵轴也要盖住真实批数。
-      if (!band && !(unit === '批' && view.ceil == null)) {
-        let lo = Infinity, hi = -Infinity;
-        for (const list of parts) for (const bk of list) for (const [, v] of bk) { if (v < lo) lo = v; if (v > hi) hi = v; }
-        if (view.stack) lo = Math.min(lo, 0);
-        if (Number.isFinite(lo)) sc = scale(lo, hi, scaleOpts);
-      }
       if (opts.glow) {
         const blur = el('filter', { id: `${id}-blur`, x: '-5%', y: '-40%', width: '110%', height: '180%' });
         blur.append(el('feGaussianBlur', { stdDeviation: '5' }));
@@ -578,36 +579,26 @@
           ? `<stop offset="0" stop-color="${l.color}" stop-opacity=".32"/><stop offset="1" stop-color="${l.color}" stop-opacity=".14"/>`
           : `<stop offset="0" stop-color="${l.color}" stop-opacity="${kind === 'ribbon' ? .42 : kind === 'spark' ? .16 : .22}"/><stop offset="${kind === 'ribbon' ? 1 : .85}" stop-color="${l.color}" stop-opacity="${kind === 'ribbon' ? .06 : 0}"/>`;
         defs.append(grad);
-        let line = '', area = '', bandPath = '', gapPath = '';
-        // 小线保留铺底连贯；大图缺口留给斜线标记。
-        const runs = [];
+        let line = '', area = '', bandPath = '';
+        const dots = [];
         for (const bk of parts[li]) {
           const p = bk.map(([t, v]) => [x(t), y(v)]);
-          const prev = runs.at(-1);
-          if (tiny && prev) gapPath += `M${prev.p.at(-1).join(',')}L${p[0].join(',')}`;
-          runs.push({ p, bk });
-        }
-        if (tiny && runs.length) {
-          const first = runs[0].p[0], last = runs.at(-1).p.at(-1);
-          if (first[0] > pad.left + 1) gapPath += `M${pad.left},${first[1]}L${first.join(',')}`;
-          if (last[0] < W - 1) gapPath += `M${last.join(',')}L${W},${last[1]}`;
-        }
-        const dots = [];
-        for (const { p, bk } of runs) {
-          if (!tiny && p.length === 1) {
+          if (p.length === 1) {
             const [[, cy]] = p, cx = markerX(bk[0][0]);
-            dots.push(el('circle', { class: 'chart__dot', r: dotRadius, cx, cy, fill: l.color }));
+            dots.push(el('circle', { class: 'chart__dot', r: tiny ? 2 : dotRadius, cx, cy, fill: l.color }));
             continue;
           }
           const d = curve(p); line += d;
-          if (p.length < 2) continue;
           if (base) {
-            const under = bk.map(([t]) => [x(t), y(base.get(Math.round(t)) ?? nearestBase(base, t))]).reverse();
+            const under = bk.map(([t]) => [x(t), y(base.get(t) ?? nearestBase(base, t))]).reverse();
             area += `${d}${curve(under, false)}Z`;
           } else area += `${d}L${p.at(-1)[0].toFixed(1)},${bottom}L${p[0][0].toFixed(1)},${bottom}Z`;
-          if (band && !view.stack && bk.some(([, , lo, hi]) => hi - lo > 0)) {
-            const top = bk.map(([t, , , hi]) => [x(t), y(hi)]), low = bk.map(([t, , lo]) => [x(t), y(lo)]).reverse();
-            bandPath += `${curve(top)}${curve(low, false)}Z`;
+          if (band && !view.stack && !payload.exact_buckets) {
+            const envelope = session ? bk : buckets(bk, x, 7);
+            if (envelope.some(([, , lo, hi]) => hi > lo)) {
+              const top = envelope.map(([t, , , hi]) => [x(t), y(hi)]), low = envelope.map(([t, , lo]) => [x(t), y(lo)]).reverse();
+              bandPath += `${curve(top)}${curve(low, false)}Z`;
+            }
           }
         }
         let clipId = `${id}-plot`;
@@ -623,12 +614,11 @@
         if (bandPath) g.append(el('path', { d: bandPath, class: 'chart__band' }));
         if (opts.glow) g.append(el('path', { d: line, class: 'chart__halo', filter: `url(#${id}-blur)` }));
         g.append(el('path', { d: line, class: 'chart__stroke' }));
-        if (gapPath) g.append(el('path', { d: gapPath, class: 'chart__gap-link', fill: 'none', stroke: '#bcb9b1', 'stroke-width': 1.4, 'stroke-dasharray': '3 3' }));
         for (const dot of dots) g.append(dot);
         const last = pts.at(-1), lastRun = parts[li].at(-1);
         const edgeDot = (opts.showEdgeDot || opts.edgeDotLines?.includes(l.id)) && last && lastRun?.at(-1)?.[0] === last[0] &&
           last[0] >= l.time.t0 && last[0] <= l.time.t1 && Number.isFinite(last[1]);
-        const dot = last && Number.isFinite(last[1]) && (tiny || lastRun?.length !== 1 || edgeDot)
+        const dot = last && lastRun?.at(-1)?.[0] === last[0] && Number.isFinite(last[1]) && (tiny || lastRun.length !== 1 || edgeDot)
           ? el('circle', { class: 'chart__now', r: tiny ? 2.5 : dotRadius, cx: markerX(last[0]).toFixed(1), cy: y(last[1]).toFixed(1) }) : null;
         if (dot && !edgeDot) g.append(dot);
         curves.append(g);
@@ -684,10 +674,11 @@
           : samples ? samples[i] : sample(l, t);
         const v = p && p[1] != null && Number.isFinite(p[1]) ? p[1] : null;
         const unavailable = window.LiveUI.fieldText(l.series.gap || l.series.reason);
-        const off = t != null && v == null && l.time.offSpans.find(([a, b]) => a <= t && t < b);
-        const reason = t != null && v == null && (off ? shutdownText(off) : gapAt(l, t)?.[2] ||
+        const gap = t != null && v == null && gapAt(l, t);
+        const reason = t != null && v == null && (gap?.[3] ? shutdownText(gap, l.time.bucketSeconds) : gap?.[2] ||
+          (gap && l.time.bucketSeconds && Number.isFinite(sampleAt(l.series.points, t, l.time.bucketSeconds, l.time.offset)?.[1]) && '这段没记录') ||
           (unavailable && !l.series.points.some(([, value]) => Number.isFinite(value)) && unavailable));
-        const missing = l.time.bucketSeconds >= 86400 ? '这一天没采到' : l.time.bucketSeconds >= 3600 ? '这一小时没采到' : '这一分钟没采到';
+        const missing = l.time.bucketSeconds >= 86400 ? '这一天没采到' : l.time.bucketSeconds >= 3600 ? '这一小时没采到' : l.time.bucketSeconds === 180 ? '这 3 分钟没采到' : '这一分钟没采到';
         const text = formatValue(v, view.unit || l.series.unit) || (window.LiveUI?.offline?.() ? '' : reason || (t != null ? (l.time.bucketSeconds ? missing : '这一刻没记录') : knownGap(unavailable) ? unavailable : window.LiveUI.collectionText('', l.series)));
         const row = { id: l.id, label: l.label, value: v, unit: view.unit || l.series.unit, text, at: v == null ? null : p[0], ...(reason ? { reason } : {}) };
         out.push(row);
@@ -711,10 +702,15 @@
       if (tip.hidden !== (off || tiny)) tip.hidden = off || tiny;
       if (off) {
         cursor?.classList.remove('is-on');
+        plot.removeAttribute('title');
         if (data && t == null) readout(null); else noReadout(t);
         return;
       }
       const xx = Math.round(x(t)) + .5;
+      const pos = x(t);
+      const hint = gapHints.filter(g => g.a - 1 <= pos && pos <= g.b + 1)
+        .map(g => g.a <= pos && pos < g.b ? g.detail : '附近空档 · ' + g.detail).join('\n');
+      if (plot.title !== hint) plot.title = hint;
       const rule = cursor.firstElementChild;
       const translateRule = `translateX(${xx}px)`;
       if (rule.style.transform !== translateRule) rule.style.transform = translateRule;
@@ -726,7 +722,11 @@
         const display = ok ? '' : 'none';
         if (dot.style.display !== display) dot.style.display = display;
         if (ok) {
-          const at = l.time.bucketSeconds ? Math.max(p[0], data.t0, l.time.t0) : p[0];
+          let at = l.time.bucketSeconds ? Math.max(p[0], data.t0, l.time.t0) : p[0];
+          for (const [from, to] of l.time.missingIntervals) {
+            if (from > at) break;
+            if (at < to) at = to;
+          }
           const cx = x(at).toFixed(1), cy = y(p[1] + (view.stack ? below : 0)).toFixed(1);
           const translateDot = `translate(${Number(cx)}px, ${Number(cy)}px)`;
           if (dot.style.transform !== translateDot) dot.style.transform = translateDot;
@@ -828,6 +828,7 @@
       svg.replaceChildren();
       axis.innerHTML = '';
       gapNotes?.replaceChildren();
+      plot.removeAttribute('title');
       opts.onGapNotes?.([]);
       flag.hidden = true;
       cursor = null;
@@ -847,6 +848,10 @@
     function render(fade, afterDraw) {
       const byId = new Map((payload?.series || []).map((s) => [s.id, s]));
       const next = all.filter((l) => view.ids.includes(l.id) && byId.has(l.id)).map((l) => ({ ...l, series: byId.get(l.id) }));
+      if (!next.length && payload?.missing_intervals?.length && Date.parse(payload.from) < Date.parse(payload.to)) {
+        const line = all.find(l => view.ids.includes(l.id));
+        if (line) next.push({ ...line, series: { id: line.id, label: line.label, points: [] } });
+      }
       heading(next);
       if (!next.length) {
         const U = window.LiveUI, text = U.collectionText('', payload), reason = U.fieldText(payload?.gap || payload?.reason);
@@ -864,19 +869,26 @@
       wait.classList.toggle('fog__text', !window.LiveUI?.offline?.() && next.some((l) => l.series.state === 'computing'));
       const hasValues = Number.isFinite(lo);
       if (!hasValues) {
-        if (!tiny && next.some(l => l.series.chart_window?.missing_intervals?.some(g => g[2]))) { lo = 0; hi = 1; }
+        if (next.some(({ series: s }) =>
+          Date.parse(s.chart_window?.from ?? s.from ?? payload.from) < Date.parse(s.chart_window?.to ?? s.to ?? payload.to)
+          && (s.chart_window?.missing_intervals?.length || payload.missing_intervals?.length ||
+            !['warming', 'computing'].includes(s.state || s.q || payload.state || payload.q) &&
+            !/不适用|仅本人可见|只对本人开放/.test(s.reason)))) { lo = 0; hi = 1; }
         else { empty([...new Set(next.map((l) => l.series.reason).filter(Boolean))].join('；') || (next.some((l) => l.series.state === 'computing') ? window.LiveUI.waitWord : '这段时间没有读数'), payload?.nextAt); return true; }
       }
       unit = view.unit || next[0].series.unit;
       const span = next[0].series.from ? next[0].series : payload;
       const readWindow = (frame, timing) => ({ t0: Date.parse(frame.from) / 1000, t1: Date.parse(frame.to) / 1000,
         bucketSeconds: Number.isFinite(timing.bucket_seconds) && timing.bucket_seconds > 0 ? timing.bucket_seconds : 0,
-        offset: timing.bucket_offset_seconds ?? 0, missingIntervals: Array.isArray(timing.missing_intervals) ? timing.missing_intervals : null,
-        offSpans: [...(Array.isArray(timing.off_spans) ? timing.off_spans : []).map(s => [s?.[0], s?.[1]]),
-          ...(Array.isArray(timing.sleep_spans) ? timing.sleep_spans : []).map(s => [s?.[0], s?.[1], 'sleep'])]
-          .filter(s => Number.isFinite(s[0]) && Number.isFinite(s[1]) && s[0] < s[1]).sort(([a], [b]) => a - b) });
+        offset: timing.bucket_offset_seconds ?? 0, missingIntervals: Array.isArray(timing.missing_intervals) ? timing.missing_intervals : [],
+        offSpans: [...(timing.confirmed_off_spans ?? []).map(([a, b]) => [a, b, '', 'off']),
+          ...(timing.sleep_spans ?? []).map(([a, b]) => [a, b, '', 'sleep'])] });
       data = { ...readWindow(span, payload), hasValues };
-      on = next.map(l => ({ ...l, time: l.series.chart_window ? readWindow({ ...span, ...l.series.chart_window }, { ...payload, ...l.series.chart_window }) : data }));
+      on = next.map(l => {
+        const own = l.series.chart_window, time = own ? readWindow({ ...span, ...own }, { ...payload, ...own }) : { ...data };
+        time.missingIntervals = gapsFor(l.series.points, time, l.series.reason);
+        return { ...l, time };
+      });
       const durations = on.filter(l => l.series.from && l.series.chart_window).map(l => l.time);
       if (durations.length) { data.t0 = Math.min(...durations.map(t => t.t0)); data.t1 = Math.max(...durations.map(t => t.t1)); }
       const total = byId.get('total');
