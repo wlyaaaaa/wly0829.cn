@@ -1017,7 +1017,7 @@
       rows.forEach(item => itemWrites.delete(item.id));
       busy(false);
     }
-    if (refresh) void live.refresh();
+    if (refresh) void (live.refreshItemWrites ? live.refreshItemWrites(writes) : live.refresh());
   }
   // 回到同一页时恢复整次操作，包括不同办法。
   let resumeChecked = false;
