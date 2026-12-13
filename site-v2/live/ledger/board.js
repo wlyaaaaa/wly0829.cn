@@ -713,8 +713,8 @@
     if (none) put(boxOf.empty, `<div class="tp-panel__head"><h2>反复出现</h2></div><p class="tp-empty">${none}</p>`);
     boxOf.empty.id = none ? 'repeat' : ''; boxOf.map.id = none ? '' : 'repeat';
     if (!repeatList.length) return;
-    // 反复坏不再按次数转本人（后台 14:00 起改了，跟本人 11-22 定的“转本人只限花钱、登录、拍板这类”一致）
-    put(boxOf.h2, `反复出现 · ${int(repeatList.length)} 件<small>同一个东西近 ${int(repeatDays(d))} 天坏了不止一次的；修好又坏、隔天又出，或两次确认恢复以后又坏，现在还坏着、又没有人接手或定好处理的，就停下普通修理和例行复查，由 AI 拟一张卡请${you()}选：撤掉、换做法还是接受；一直失败、反复报同一份回执的不算复发</small>`);
+    // 反复出现是次数统计，是否需要本人选择要等 AI 核对原因。
+    put(boxOf.h2, `反复出现 · ${int(repeatList.length)} 件<small>同一处近 ${int(repeatDays(d))} 天坏了不止一次。修好又坏、隔天又出，或两次确认恢复后又坏，仍有故障、没人接手也没定好处理办法时，先停下普通修理和例行复查。AI 先核对前后两次的原因。证据不足就等 AI 复核，${you()}不用答。原因不同就从第一轮重修，确认原因相同才发卡请${you()}选撤掉、换做法还是接受。一直失败或重复上报同一份回执不算复发。</small>`);
     host.dataset.size = repeatList.length <= 3 ? 'few' : repeatList.length <= 9 ? 'some' : '';
     // 没点过就开着坏得最多的那件；点开过的不因为名次变了换掉
     if (!low.id || !low.user && !params.get('rep') && !repeatList.some(x => x.id === low.id)) { low.id = repeatList[0].id; low.state = low.read = null; if (low.near) { pick(low.id, true, low); return; } }
