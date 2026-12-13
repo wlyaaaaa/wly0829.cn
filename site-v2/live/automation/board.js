@@ -634,8 +634,11 @@
   const checks = (n, said = '') => known(n) && !said.includes('期间看了') ? ` · 期间看了 ${int(n)} 次` : '';
   function pauses(d) {
     const names = ids => list(d.categories).filter(c => list(ids).includes(c.id)).map(c => U.fieldText(cn(c.title, c.id), viewer)).join('、');
-    const now = list(d.provider_pauses).filter(p => list(p.categories).length).map(p =>
-      `<p class="tp-note au-pause" data-tone="warn">${esc(names(p.categories))}停着：${pauseText(p)}${checks(p.check_count, pauseText(p))}</p>`);
+    // Claude 额度用完、新消息改由 GPT 代看时后台把那一类从 categories 拿掉（fallback_works）：没有停着的类也照样出这一条，写明谁在代看
+    const now = list(d.provider_pauses).filter(p => list(p.categories).length || p.fallback_works).map(p => {
+      const body = pauseText(p), what = list(p.categories).length ? `${esc(names(p.categories))}停着：${body}` : body;
+      return `<p class="tp-note au-pause" data-tone="warn">${what}${checks(p.check_count, body)}${p.fallback_works ? '；当前由 GPT 代看新消息' : ''}${copyLogin(p)}</p>`;
+    });
     const waiting = new Set(list(d.provider_pauses).map(p => `${p.provider}|${p.started_at}`));
     const back = list(d.feed).filter(f => f.kind === 'resumed' && f.provider && T.stamp(f.started_at) && T.stamp(f.resumed_at || f.at) > Date.now() - 86400000
       && !waiting.has(`${f.provider}|${f.started_at}`)).map(f => {
@@ -653,9 +656,21 @@
     // 后台的 text 自己带了“停着：”开头、也写了几点起：外面已经写了“停着”，开头去掉；text 里有那个钟点就不再补“· 几点起”。没带的照旧
     const text = card ? '' : U.fieldText(p.text, viewer).replace(/^停着[：:，,]\s*/, '');
     const since = p.started_at && !(text && text.includes(T.clock(p.started_at))) ? ` · ${esc(when(p.started_at))} 起` : '';
-    // 照后台给的操作写去哪看登录办法：有登录命令（Claude、Codex）才说复制命令；网站登录是在卡上打开登录页；访客只看原因和原卡（PCConfig dashboard-api-contract 1021）
-    const how = viewer !== 'owner' ? `看等${you()}的事里那张卡` : p.login_command ? `登录命令在等${you()}的事那张卡上` : `登录办法看等${you()}的事那张卡`;
+    // 照后台给的操作写去哪看登录办法：网站登录是在卡上打开登录页；访客只看原因和原卡（PCConfig dashboard-api-contract 1021）
+    // 本人版有登录命令时旁边就有“复制登录命令”，链接只说去卡上看
+    const how = viewer !== 'owner' || p.login_command ? `看等${you()}的事里那张卡` : `登录办法看等${you()}的事那张卡`;
     return (card ? link(p.href || '/live/items/', `登录过期，${how} ›`, 'tp-link au-warn') : esc(text || why)) + since;
+  }
+  // 后台 Claude、Codex 因登录过期或额度用完停等期间，本人版停等条常驻“复制登录命令”；恢复后后台不再给命令，按钮跟着撤下。
+  // 命令不拼进页面，点的时候按 provider＋reason 从这份读数里取；访客版不画（后台也不给访客命令）
+  const copyLogin = p => viewer === 'owner' && p.login_command ? ` <button type="button" class="au-pause__copy au-nobr" data-copy-login="${esc(p.provider)}"`
+    + ` data-copy-reason="${esc(p.reason || '')}" data-label="复制登录命令">复制登录命令</button>` : '';
+  async function copyCommand(btn) {
+    if (viewer !== 'owner') { window.TrustModal?.show(); return; }
+    const p = list(state?.data?.provider_pauses).find(x => x.provider === btn.dataset.copyLogin && (x.reason || '') === btn.dataset.copyReason);
+    const ok = !!p?.login_command && await U.copy(p.login_command);
+    if (ok) U.flash(btn, '已复制');
+    window.SiteNotice?.(ok ? '已复制登录命令' : '没复制成')?.set(ok ? 'ok' : 'fail', ok ? '已复制登录命令，粘到电脑终端回车' : '没复制成，请再点一次');
   }
 
   // —— 八行总表 ——
@@ -1112,6 +1127,8 @@
       measureResults();   // 预览和全文哪个露出来、窄窗下面那一行显不显示，都由 board.css 照按钮的 aria-expanded 和页面宽定
       return;
     }
+    const login = e.target.closest('[data-copy-login]');
+    if (login) { copyCommand(login); return; }
     const toggle = e.target.closest('[data-toggle]'), pause = e.target.closest('[data-pause]');
     const pick = e.target.closest('[data-view]'), clear = e.target.closest('[data-clear]'), day = e.target.closest('[data-day]');
     // 四个按钮：换下面那块，按钮停在原处
