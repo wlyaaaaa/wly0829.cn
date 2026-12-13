@@ -906,10 +906,25 @@
     const ready = Number.isInteger(d?.total);
     p.issues.hidden = p['issue-fold'].hidden = !ready;
     if (!ready) return;
-    const at = recordStamp(d.queued.next_at);
+    // 逐件的 next_at 也可能是复查或等回执，不能据此推断何时接手。
+    const queue = d.queued, at = recordStamp(queue.pickup_at);
+    const valid = n => Number.isInteger(n) && n > 0 && n <= queue.count;
+    const n = queue.pickup_count, scheduled = queue.pickup_total;
+    const known = valid(scheduled) ? `${scheduled} 件有可派时间，` : '';
+    let pickup;
+    if (at) {
+      const first = valid(n) ? `有 ${n} 件可接` : '可接，没注明几件';
+      pickup = (scheduled === n ? '' : known) + `最早 ${at} ${first}，一轮最多接 1 件`;
+    } else if (known) pickup = known + '没注明最早几点可接';
+    else {
+      const reason = queue.items?.map(item => U.fieldText(item.text, viewer).trim())
+        .filter(text => text && !/\d[:：]\d/.test(text)).sort((a, b) => a.length - b.length)[0];
+      pickup = (scheduled === 0 ? '还没定几点能接' : '没注明几点能接')
+        + (!reason ? '，点开看每件' : queue.count > 1 ? `，如“${esc(reason)}”` : `，${esc(reason)}`);
+    }
     const button = (key, line, hidden = false) => `<button${hidden ? ' hidden' : ''} class="more" type="button" style="font:inherit;height:auto;margin:0;padding:0;translate:none;color:var(--ink-soft)" data-issues="${key}" aria-controls="needs-issues-${key}">${line}<span class="more__chev" aria-hidden="true">›</span></button>`;
     const total = ISSUE_SECTIONS.map(([key, label], i) => {
-      const count = d[key].count, line = `${label} ${count}${key === 'queued' && at ? `（${at} 接）` : ''}`;
+      const count = d[key].count, line = `${label} ${count}${key === 'queued' && count > 0 ? `（${pickup}）` : ''}`;
       const html = `<span${count > 0 ? ' hidden' : ''}>${line}</span>${button(key, line, !(count > 0))}`;
       return { html: (i ? '' : `还没修好的 ${d.total} 件：`) + html };
     });

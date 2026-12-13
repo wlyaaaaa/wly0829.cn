@@ -51,7 +51,7 @@
   const CLOSE_AFTER = 30 * 60, GAME_FRESH_FOR = 15;
   const FRAME_MINUTE_SECONDS = 60;
   const PAGE_REFRESH_MINUTES = 5; // computer/smooth 外层调度为 300 秒，data.refresh_seconds 是数据源的采样批次。
-  let data = null, framePack = {}, hardwareStatus = null;
+  let data = null, dayPack, framePack, week = null, hardwareStatus = null;
 
   const method = () => data?.stutters?.method || {};
   const classifiedWindow = () => data?.stutters?.classified_window;
@@ -308,6 +308,7 @@
     new ResizeObserver(draw).observe(plot);
     const svg = plot.querySelector('.chart__svg');
     function labelGaps() {
+      if (week) return;
       const from = seconds(framePack.from), span = seconds(framePack.to) - from;
       const railWidth = rail.clientWidth;
       for (const gap of svg.querySelectorAll('.chart__gap:not(:has(text))')) {
@@ -425,7 +426,7 @@
         let run, peak;
         for (const [t, value] of points) {
           if (!finite(value) || t < from || t > from + span) { run = null; continue; }
-          if (!run || t - run.at(-1)[0] > FRAME_MINUTE_SECONDS * 1.5) { run = []; runs.push(run); }
+          if (!run || t - run.at(-1)[0] > framePack.bucket_seconds * 1.5) { run = []; runs.push(run); }
           run.push([t, value]);
           if (value <= cap) continue;
           const x = toX(t);
@@ -452,9 +453,77 @@
       draw();
     }
   }
+  function hourlyFrames(raw) {
+    const d = V.blockData(raw, U.offline?.()), missing = [];
+    const series = chips.flatMap(({ key, label }) => {
+      const block = d?.[key], { from, to } = block?.window || block || {};
+      const start = seconds(from);
+      if (seconds(to) - start !== 7 * 86400 || !block.series?.length) {
+        missing.push(label);
+        return [];
+      }
+      return (block.series || []).filter(s => frameIds.has(s.id) && measured(s)).map(s => {
+        // 首格从整点计数，图只画本周覆盖的部分；指读仍按原整点找值。
+        const points = s.points.slice();
+        if (points[0][0] < start) points[0] = [start, points[0][1]];
+        return { ...s, from, to, points, read_points: { points: s.points }, state: block.state };
+      });
+    });
+    const gap = raw && missing.length ? `这份读数缺少近 7 天的${missing.join('、')}` : '';
+    return { from: series[0]?.from, to: series[0]?.to, series, bucket_seconds: 3600, exact_buckets: true, gap };
+  }
+  function frameOptions() {
+    const peak = Math.max(...framePack.series.filter(s => s.unit === 'FPS').map(s => C.sum(s)?.max ?? 0));
+    return chips.filter(c => !data || c.lines.some(l => framePack.series.some(s => s.id === l.id)))
+      .map(c => c.key === 'fps' && peak > 0 ? { ...c, ceil: Math.ceil(peak / 20) * 20 } : c);
+  }
   function foregroundChapter(el) {
     el.innerHTML = '<div class="frame-sync"><p class="grp-split__k">前台程序随时间变化</p><div></div></div>';
     const wrap = el.querySelector('.frame-sync'), host = wrap.lastElementChild, card = el.closest('.grp');
+    card.querySelector('.grp__name').insertAdjacentHTML('afterend',
+      '<span class="frame-range" role="group" aria-label="整台电脑的时间范围"><button type="button" data-range="24h" aria-pressed="true">近 24 小时</button>' +
+      '<button type="button" data-range="7d" aria-pressed="false" disabled>近 7 天</button></span><span class="frame-step" hidden>每小时一格</span>');
+    const picker = card.querySelector('.frame-range'), step = card.querySelector('.frame-step');
+    const note = document.createElement('p'), dates = document.createElement('div');
+    note.className = 'frame-note'; note.setAttribute('role', 'status'); el.append(note);
+    dates.className = 'session-ticks'; card.querySelector('.grp__hero .chart__plot').append(dates);
+    let group;
+    function refreshFrames() {
+      framePack = week?.pack ?? dayPack;
+      group.chips = frameOptions();
+      board.data(framePack, false);
+      board.open('fps', true); // 只重画这个已展开的组，游戏筛选和选择保留在原处。
+    }
+    picker.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button || button.ariaPressed === 'true' || !group) return;
+      sync.at(null);
+      const old = week;
+      week = null;
+      old?.watch.stop();
+      if (button.dataset.range === '7d') {
+        const current = week = { pack: hourlyFrames(null), message: U.waitWord, failed: false };
+        current.watch = window.Live.watch('computer/smooth', { range: '7d' }, {
+          data(d) {
+            if (week !== current) return;
+            current.pack = hourlyFrames(d);
+            current.message = d ? current.pack.gap || '这七天没有帧率记录' : U.waitWord;
+            refreshFrames();
+          },
+          phase(state) {
+            if (week !== current) return;
+            const failed = state.readFailed || state.phase === 'none';
+            if (!current.pack.series.length) {
+              current.message = state.say || (failed ? U.againWord : state.data ? current.message : U.waitWord);
+              current.nextAt = state.nextAt;
+              U.html(note, U.waitText(current.message, { block: true, nextAt: state.nextAt }), false);
+            }
+            else if (failed !== current.failed) { current.failed = failed; refreshFrames(); }
+          },
+        });
+      }
+      refreshFrames();
+    });
     const tl = V.timeline(host, { rows: [{ key: 'day', label: '前台程序' }], actualEnd: true });
     const plot = host.querySelector('.vz-tl__plot'), cursor = document.createElement('i');
     const paintForeground = foregroundPaint(plot);
@@ -472,8 +541,13 @@
       });
     }, () => sync.at(null));
     return { set(g) {
+      group = g;
+      card.toggleAttribute('data-week', !!week);
+      picker.lastElementChild.disabled = !data;
+      for (const button of picker.children) button.ariaPressed = String(button.dataset.range === (week ? '7d' : '24h'));
+      step.hidden = note.hidden = dates.hidden = !week;
       const measuredSeries = framePack.series?.filter(measured) || [];
-      const pack = data?.foreground;
+      const pack = !week && data?.foreground;
       const fg = gameStatus().foreground;
       const gameNames = [...new Set([fg?.classification === 'game' && fg.game_name, ...sessions.map(g => g.game_name)].filter(Boolean))];
       const palette = ['#a8d5f1', '#efb9dd', '#d4baf0', '#f7d0aa'];
@@ -493,11 +567,18 @@
       }));
       card.classList.toggle('fps-empty', Boolean(data) && !measuredSeries.length);
       card.classList.toggle('fps-single', g.chips.length <= 1);
-      el.hidden = wrap.hidden && !measuredSeries.length;
+      el.hidden = !week && wrap.hidden && !measuredSeries.length;
       const chart = card.querySelector('.grp__hero');
       const active = measuredSeries.find(s => s.id === chart.querySelector('[data-line]')?.dataset.line) || measuredSeries[0];
       const mainPlot = chart.querySelector('.chart__plot');
-      if (mainPlot) { drawLabels ??= frameLabelRail(mainPlot); drawLabels(active); markSession(mainPlot); }
+      if (week) {
+        const start = seconds(active?.from), end = seconds(active?.to);
+        const stale = active && (week.failed || active.state === 'stale' || seconds(window.Live.clock()) - end >= CLOSE_AFTER);
+        step.textContent = join('每小时一格', stale && `最后记录于 ${cutoff(end)}`, week.failed && U.againWord);
+        U.html(dates, active ? Array.from({ length: 8 }, (_, i) =>
+          `<span style="left:${100 * i / 7}%">${C.date(iso(start + i * 86400))}</span>`).join('') : '', false);
+        U.html(note, active ? join('空白时段没有记录', framePack.gap) : U.waitText(week.message, { block: true, nextAt: week.nextAt }), false);
+      } else if (mainPlot) { drawLabels ??= frameLabelRail(mainPlot); drawLabels(active); markSession(mainPlot); }
       shapeSparks(card);
       renderFpsContext(card.querySelector('.grp__say'));
     } };
@@ -534,7 +615,7 @@
         return row(r, `mode:${i}`, name, 'violet', metrics(r, [...fields, ['severe_pct', '严重卡顿帧占比', '%']]), icon);
       }) ?? null);
       el.querySelector('[data-mode-title]').textContent = '最大化窗口和普通窗口的差别';
-      const hasFrames = framePack.series?.some(measured);
+      const hasFrames = dayPack.series.some(measured);
       const icons = new Map((data?.apps || []).flatMap(app => {
         const { name, icon } = appLabel(app.app);
         const matched = U.sp(program(app.display_label || name)).toLowerCase();
@@ -813,7 +894,7 @@
     return join(h?.played === false && '近 24 小时没打游戏', gameHistoryGap(h), label);
   }
   function renderFpsContext(el) {
-    if (el) U.html(el, keepTerms(U.nowrap(fpsContext())), false);
+    if (el) U.html(el, week ? '' : keepTerms(U.nowrap(fpsContext())), false);
   }
   function linkedReading() {
     if (!finite(linkedAt) || !data) return '';
@@ -826,7 +907,7 @@
     const minute = Math.floor(linkedAt / FRAME_MINUTE_SECONDS) * FRAME_MINUTE_SECONDS;
     const value = covered && !sourceGap && fps?.series?.find(s => s.id === 'current')?.points?.find(([at]) => at === minute)?.[1];
     const time = `${cutoff(linkedAt)}:${String(Math.floor(linkedAt % FRAME_MINUTE_SECONDS)).padStart(2, '0')}`;
-    const reading = covers(framePack.sleep_spans) ? '睡眠' : covers(framePack.off_spans) ? '关机' :
+    const reading = covers(dayPack.sleep_spans) ? '睡眠' : covers(dayPack.off_spans) ? '关机' :
       finite(value) ? `这一分钟 ${C.value(value, 'FPS')}` : !covered && finite(from) && finite(to) ? '这份帧率数据不覆盖这个时刻' :
       sourceGap || value === null && state?.state === 'ok' ? '这时没有帧率记录' :
       U.offline?.() ? U.offlineCardText() : !state || ['warming', 'computing'].includes(state.state) ? `帧率${U.waitWord}` :
@@ -839,28 +920,27 @@
       level: key === 'stutters' ? stutterLevel(data) : 'none' });
     const end = cutoff(classifiedWindow()?.to), sourceAt = seconds(data?.fps?.sources_at);
     const stutterLine = end && `近 24 小时 · ${data.stutters.classified_read_error ? '这块最后统计到' : '截至'} ${end}`;
-    const frameSeries = framePack.series.filter(s => s.unit === 'FPS');
+    const frameSeries = dayPack.series.filter(s => s.unit === 'FPS');
     const latest = Math.max(...frameSeries.map(s => s.points.at(-1)?.[0] ?? -Infinity));
     const exactFrame = sourceAt >= latest && sourceAt < latest + FRAME_MINUTE_SECONDS;
     const lastTime = cutoff(exactFrame ? sourceAt : latest);
-    const fpsCutoff = readingLine('fps', framePack.series.length > 0);
+    const fpsCutoff = readingLine('fps', dayPack.series.length > 0);
     const fpsLine = join(linkedReading(), fpsCutoff, lastTime && !fpsCutoff.endsWith(` ${lastTime}`) && `${exactFrame ? '最后一帧于' : '帧率读到'} ${lastTime}`,
       !frameSeries.length && (U.fieldText(block('fps')?.gap || block('fps')?.reason) || '这份整机记录没有帧率曲线'));
     const h = data?.game_status?.history, since = seconds(h?.sessions_from), until = seconds(h?.at);
     const span = join(Array.isArray(h?.sessions) && finite(since) && `从 ${stamp(since)} 起`,
       finite(until) && `已查到 ${stamp(until)}`);
     const first = data?.apps?.[0], front = first && U.sp(program(first.display_label ?? first.app));
-    const peak = Math.max(...frameSeries.map(s => C.sum(s)?.max ?? 0));
-    const options = chips.filter(c => !data || c.lines.some(l => framePack.series.some(s => s.id === l.id && measured(s))))
-      .map(c => c.key === 'fps' && peak > 0 ? { ...c, ceil: Math.ceil(peak / 20) * 20 } : c);
     return [
       { ...use('stutters'), key: 'stutters', name: '卡顿明细', pic: picture, palette: ['pink', 'violet'], build: stutterChapter,
         line: stutterLine },
-      { ...use('fps'), key: 'fps', name: '整台电脑 · 近 24 小时', pic: picture, palette: ['teal', 'pink'], chips: options, hero: 'fps', build: foregroundChapter,
+      { ...use('fps'), key: 'fps', name: '整台电脑', pic: picture, palette: ['teal', 'pink'], chips: frameOptions(), hero: 'fps', build: foregroundChapter,
         line: fpsLine, say: () => ' ' },
       { ...use(), key: 'session', name: '选中的时段', pic: picture, build: sessionChapter, grafana: null },
       { ...use(), key: 'games', name: '以前玩过的游戏', pic: picture, build: historyChapter, grafana: null,
         line: join(span, sessions.length > 0 && `游戏在前台的 ${sessions.length} 段时间`,
+          h?.archive_state === 'budget' ? '这次时间不够，没来得及查更早的记录' :
+            h?.archive_state === 'failed' && '这次查询更早的记录时出错了',
           '后台服务启动时和每小时 05 分、35 分更新，刷新网页不会提前重算') },
       { ...use('apps'), key: 'apps', name: '各程序与窗口形态', palette: ['violet', 'pink'], build: appsChapter,
         line: join(front && `前台最久的是 ${front}`, readingLine('apps', Boolean(first)).replace('截至 ', '前台统计截至 ')) },
@@ -899,14 +979,17 @@
     render(d) {
       data = d;
       loadSessions(d?.game_status?.history ?? history());
-      framePack = LiveDetail.merge(d, ['fps', 'frametime', 'jitter']);
-      framePack.bucket_seconds = FRAME_MINUTE_SECONDS;
-      framePack.sleep_spans = d?.sleep_spans;
+      if (!d && week) { week.watch.stop(); week = null; }
+      dayPack = LiveDetail.merge(d, ['fps', 'frametime', 'jitter']);
+      dayPack.bucket_seconds = FRAME_MINUTE_SECONDS;
+      dayPack.sleep_spans = d?.sleep_spans;
       const bounds = [d?.fps, d?.frametime, d?.jitter].find(p => p?.series?.some(measured));
-      if (bounds) { framePack.from = bounds.from; framePack.to = bounds.to; }
+      if (bounds) { dayPack.from = bounds.from; dayPack.to = bounds.to; }
       const sparse = sparseFrameMinutes(data?.fps?.sources || []);
-      framePack.series = framePack.series.filter(s => frameIds.has(s.id) && measured(s))
-        .map(s => ({ ...plotFrameSeries(s, sparse), from: framePack.from, to: framePack.to }));
+      dayPack.series = dayPack.series.filter(s => frameIds.has(s.id) && measured(s))
+        .map(s => ({ ...plotFrameSeries(s, sparse), from: dayPack.from, to: dayPack.to }));
+      framePack = week?.pack ?? dayPack;
+      if (d) board.data(framePack, false);
       const { game_min_ms: micro, severe_min_ms: severe, hang_threshold_seconds: hang } = method();
       const game = [finite(micro) && `游戏里一帧 ${micro} 毫秒以上算卡`, finite(severe) && `${severe} 毫秒以上算严重`].filter(Boolean).join('，');
       const thresholds = join(game, finite(hang) && `程序窗口 ${hang} 秒没反应算卡住`);
