@@ -694,7 +694,7 @@
   // 整机图含所有出帧程序。所选时段只用本页同一份记录中的成绩和点，不从整机分钟线推算。
   let sessions = [], selected, chosenKey, showSession;
   const sessionKey = row => JSON.stringify([row.game_name, row.start ?? row.end]);
-  // 切版只用指纹比对新名单，不把上版游戏名、日期、场次正文或搜索框原文交给下一版。
+  // 切版只用指纹比对新名单，不把上版游戏名、场次正文或搜索框原文交给下一版。
   let carry = U.restoredHeaderPosition() && window.history.state?.smoothChoice;
   const tag = text => text && [...text].reduce((h, c) => BigInt.asUintN(64,
     (h ^ BigInt(c.codePointAt(0))) * 0x100000001b3n), 0xcbf29ce484222325n).toString(16);
@@ -856,8 +856,7 @@
             const off = s.label !== '不在前台';
             svg += rect(x, top, w, h, off ? '#dbe2e0' : '#f3f5f2');
             if (!off) svg += stroke(`M${mid - 2} ${bottom + 3}l3 -7` + (w > 6 ? 'm1 7l3 -7' : ''), '#819088', 1.1);
-            if (off && w >= 21) svg += text(mid, top + h / 2 - 7, s.label, Math.min(12, w / s.label.length), 'middle', '#52665c', 620);
-            if (off && w >= 53) for (const [j, t] of [s.a, s.b].entries()) svg += text(mid, top + h / 2 + 8 + j * 15, clockAt(t), 11.5, 'middle');
+            if (off && w >= 21) svg += text(mid, top + h / 2 + 4, s.label, Math.min(12, w / s.label.length), 'middle', '#52665c', 620);
             continue;
           }
           const runs = ids.map(() => '');
@@ -879,8 +878,7 @@
             if (hits < ids.length) {
               const width = X(s.position(until)) - xx;
               svg += rect(xx, top, width, hits ? 7 : h, hatch);
-              if (!hits && width > 45) svg += text(xx + width / 2, top + h / 2 - 4, '没记录', 12, 'middle') +
-                text(xx + width / 2, top + h / 2 + 12, until - row[0] < 1 ? '不到 1 秒' : `约 ${Math.round(until - row[0])} 秒`, 11.8, 'middle');
+              if (!hits && width > 45) svg += text(xx + width / 2, top + h / 2 + 4, '没记录', 12, 'middle');
             }
           }
         }
@@ -918,11 +916,13 @@
         const x = Math.max(0, Math.min(1, ((e.clientX - bounds.left) * W / bounds.width - L) / (R - L)));
         const s = parts.find(s => x < s.right) || parts.at(-1);
         const t = s.a + (s.b - s.a) * (x - s.left) / (s.right - s.left);
-        const row = e.target.matches('circle[stroke]') ? peak : s.rows?.findLast(p => p[0] <= t);
+        const i = s.rows?.findLastIndex(p => p[0] <= t);
+        const row = e.target.matches('circle[stroke]') ? peak : s.rows?.[i];
         const show = i => finite(row?.[i]) ? `${num(row[i])} ${i < 4 ? 'FPS' : 'ms'}` : '没记录';
+        const start = row?.[0] ?? s.a, end = s.rows?.[i + 1]?.[0] ?? s.b;
         const label = row?.slice(1).some(finite) ? join(clockAt(row[0]), ...names.slice(1).map((name, j) => name + ' ' + show(j + 1))) :
-          s.rows ? join(clockAt(t), '这一拍没记录') :
-          `${s.label}  ${clockAt(s.a)}–${clockAt(s.b)}`;
+          join(s.label || '没记录', `${clockAt(start)}–${clockAt(end)}`,
+            end - start < 1 ? '不到 1 秒' : `约 ${Math.round(end - start)} 秒`);
         tip.textContent = label;
         tip.hidden = false;
         for (const other of boxes) {
@@ -1050,24 +1050,21 @@
     el.innerHTML = `<div class="session-filter" role="search" aria-label="筛选游戏时段">
       <label><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
         <input type="search" placeholder="搜游戏名" aria-label="搜游戏名"></label>
-      <label><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4m-8 8 3 3 5-5"/></svg>
-        <select aria-label="游戏日期"></select></label>
       <label><input type="checkbox"><span></span></label>
       <button type="button">清除筛选</button></div>
       <div class="session-list"></div><div class="fold"><div><div class="session-list"></div><button type="button" class="more"></button></div></div><button type="button" class="more"></button>`;
-    const filter = el.firstElementChild, [search, day, fps] = filter.querySelectorAll('input,select');
+    const filter = el.firstElementChild, [search, fps] = filter.querySelectorAll('input');
     const [first, rest] = el.querySelectorAll('.session-list'), [more, toggle] = el.querySelectorAll('.more');
     const names = () => new Set(sessions.map(g => U.sp(g.game_name)).filter(Boolean));
     document.addEventListener('click', event => {
       if (!event.target.closest?.('#wly-preview-view.is-switching')) return;
-      const smoothChoice = !data ? carry : { week: !!week, fps: fps.checked, day: tag(day.value),
+      const smoothChoice = !data ? carry : { week: !!week, fps: fps.checked,
         game: names().has(search.value) && tag(search.value), session: selected && chosenKey === sessionKey(selected) &&
           (sessions.filter(g => sessionKey(g) === chosenKey).length === 1 ? tag(chosenKey) : 'ambiguous') };
       window.history.replaceState({ ...window.history.state, smoothChoice }, '');
     });
     const initial = 3, batch = 8, step = 30;
     const normalize = name => name.toLowerCase().replace(/\s+/g, '');
-    const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' });
     let limit = initial + batch, entries = [];
     U.fold(toggle, rest.closest('.fold'), null, true);
     function row({ g, i, hasFps }) {
@@ -1078,7 +1075,7 @@
     }
     function paint() {
       const query = normalize(search.value);
-      const matches = entries.filter(e => (!day.value || e.date === day.value) && e.name.includes(query));
+      const matches = entries.filter(e => e.name.includes(query));
       const measured = matches.filter(e => e.hasFps);
       filter.querySelector('span').textContent = `只看有帧率的 ${measured.length} 条`;
       const rows = fps.checked ? measured : matches;
@@ -1094,18 +1091,13 @@
     function set() {
       entries = sessions.map((g, i) => ({
         g, i, name: normalize(U.sp(g.game_name)),
-        date: calendar.format(1000 * (finite(seconds(g.start)) ? seconds(g.start) : seconds(g.end))),
         hasFps: finite(g.avg_fps) || g.frame_points?.some(row => row.slice(1, 4).some(finite)) || measured({ points: g.fps_points }),
       }));
       filter.hidden = !entries.length;
-      const chosen = day.value, dates = new Set(entries.map(e => e.date));
-      U.html(day, '<option value="">全部日期</option>' + [...dates].map(d => `<option>${d}</option>`).join(''), false);
-      day.value = dates.has(chosen) ? chosen : '';
       if (carry && data) {
         fps.checked = carry.fps;
-        day.value = unique(dates, carry.day);
         search.value = unique(names(), carry.game);
-        const missed = [carry.session && !chosenKey && '时段', carry.day && !day.value && '日期', carry.game && !search.value && '游戏名'].filter(Boolean);
+        const missed = [carry.session && !chosenKey && '时段', carry.game && !search.value && '游戏名'].filter(Boolean);
         if (missed.length) filter.insertAdjacentHTML('beforebegin', `<p role="status" class="stat-gap" data-choice-reset>切换前后的记录里找不到唯一对应的${missed.join('、')}，已改用默认选择。</p>`);
       }
       paint();
@@ -1114,7 +1106,7 @@
     function refilter() { clearNotice(); limit = initial + batch; paint(); }
     filter.addEventListener('input', refilter);
     filter.querySelector('button').addEventListener('click', () => {
-      search.value = day.value = '';
+      search.value = '';
       fps.checked = false;
       refilter();
     });
