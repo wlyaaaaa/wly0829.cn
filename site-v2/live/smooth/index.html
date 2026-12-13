@@ -126,6 +126,8 @@
 }
 .session-plot { position: relative; --chart-h: clamp(124px,8vw,146px); }
 .session-plot .chart__area { opacity: .52; }
+.session-plot .chart__line:has(.chart__dot) { clip-path: none; }
+.session-plot .chart__dot { r: 4.5px; stroke: white; stroke-width: 1.5px; }
 .session-plot .chart__x, .session-plot .chart__grid .is-time, .session-plot .chart__gap text { display: none; }
 .session-plot .chart__tip { top: 0; bottom: auto; background: #008441; color: white; font-weight: 600; }
 .session-ticks { position: absolute; inset: auto 0 4px 58px; height: 14px; font-size: 12px; line-height: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; pointer-events: none; }
