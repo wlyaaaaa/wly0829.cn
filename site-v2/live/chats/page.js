@@ -328,13 +328,13 @@
         const stats = d?.stats;
         return [count(stats?.today), count(stats?.week), stats?.days?.map(r => [r.at, r.claude, r.gpt, r.antigravity, r.q, r.gap])];
       }
-      const activity = d?.agents?.today?.activity;
+      const activity = d?.agents?.today?.activity, runs = d?.automation?.results_today?.finished_runs;
       return ['today', 'd7'].map(key => {
         const p = activity?.periods?.[key], by = p?.total?.by_activity;
         if ([d?.agents, activity, p, by?.conversation, by?.subagent].some(isPrivate)) return false;
         const parts = [by?.conversation, by?.subagent];
         return parts.some(Boolean) ? parts.map(v => [v?.actual_minutes, v?.missing_timing]) : null;
-      });
+      }).concat(Number.isInteger(runs) && runs >= 0 ? runs : false);
     };
     const next = rows(s.data), old = rows(previous?.meta.viewer?.kind === viewer ? previous.data : null);
     const changed = next.some((r, i) => r !== false && JSON.stringify(r) !== JSON.stringify(old[i]));
@@ -462,7 +462,7 @@
   function readViewer(meta) {
     const next = meta.viewer?.kind || 'public';
     if (next !== viewer) {
-      updates.cancel(); pinData = shownReading = null;
+      updates.cancel(); pinData = shownReading = priorList = null;
       helperBatches.clear();
       listWithdrawal = '';
       homeChats = activeChats = headerBoard = baseBoard = fullBoard = fullBoardStatus = null; resetArchive();
@@ -1064,7 +1064,7 @@
   }
   // M915 设计第 10 节：整页只有一个时刻。四栏在时，顶栏“HH:MM 读到”和页头“截至”都用四栏那一次读到的时刻（board.as_of）；
   // 断线、暂停公开时照旧由顶栏自己说“最后一份”
-  let headerState = null, activeListState = null, changedList;
+  let headerState = null, activeListState = null, priorList;
   const setBar = (s = headerState) => {
     if (!s) return;
     headerState = s;
@@ -1072,6 +1072,14 @@
   };
   const updates = U.chatFields.makeChatUpdates();
   const olderBoard = (next, previous) => !U.offline?.() && Date.parse(next?.as_of) < Date.parse(previous?.as_of);
+  function reportList(s, source) {
+    const prior = priorList, current = priorList = boardOf();
+    // 页头、首页全文和名单都能给出对话。只比较实际入选、同主时刻的补读。
+    if (s.refreshParts && s.data && !s.offline && !s.warming && !s.meta.withdrawn && !s.meta.publicationRevoked &&
+        s.meta.viewer?.kind === viewer && current === source && current !== prior &&
+        prior?.as_of && current?.as_of === prior.as_of && document.querySelector('.live-at[aria-busy="true"]') &&
+        visibleRows(current) !== visibleRows(prior)) s.refreshParts.push({ changed: true });
+  }
   function updateBoard(at, immediate = false) {
     updates.update(boardOf(), () => U.anchor(() => {
       const b = boardOf();
@@ -1094,6 +1102,7 @@
     updateBoard(meta.at, !d || meta.withdrawn || meta.publicationRevoked);
     L.lightUp([$('hero'), $('active'), $('recent'), $('notices')]);
   }, link(s) {
+    reportList(s, headerBoard);
     const minute = Math.floor(Date.parse(s.now) / 60000), offlineChanged = homeOffline !== !!s.offline; homeOffline = !!s.offline;
     if (homeChats && (offlineChanged || !s.offline && minute !== activityMinute)) { activityMinute = minute; updateBoard(s.now, offlineChanged); }
     setBar(s); L.offline(s.offline);
@@ -1115,6 +1124,7 @@
       updateBoard(meta.at, !d || meta.withdrawn || meta.publicationRevoked);
     }
   }, link(s) {
+    reportList(s, fullBoard);
     refreshCounts(s, hoursState, true);
     hoursState = s;
     if (s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked) { homeFull = null; lastHours.clear(); }
@@ -1125,20 +1135,16 @@
     readViewer(meta);
     if (olderBoard(d?.board, baseBoard) || meta.withdrawn || meta.publicationRevoked) return;
     if (d && d.q !== 'warming') activeIdleSeconds = idleSeconds(d);
-    const initial = !baseBoard, prior = boardOf();
+    const initial = !baseBoard;
     if (d) listWithdrawal = '';
     activeChats = Array.isArray(d?.active) ? d : null; activeAt = d?.at ?? meta.at;
     baseBoard = readBoard(d);
     baseVisitorAt = meta.visitorAt;
-    // 主时刻没动，已有名单里的进展和展开的帮手仍可能补齐。只认画到本页的这一笔。
-    if (prior?.as_of && baseBoard?.as_of === prior.as_of && boardOf() === baseBoard &&
-        document.querySelector('.live-at[aria-busy="true"]') && visibleRows(baseBoard) !== visibleRows(prior)) changedList = meta;
     pinData = d && d.q !== 'warming' ? d : null;
     setBar();
     if (homeChats || activeChats || baseBoard || fullBoard) updateBoard(activeAt, initial || !d);
     L.lightUp([$('active')]);
   }, link(s) {
-    if (changedList === s.meta) { s.refreshParts?.push({ changed: true }); changedList = null; }
     activeListState = s;
     const message = withdrawal(s, '对话列表') || ((s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked) && (s.say || U.waitWord));
     if (message && !listWithdrawal) {
@@ -1153,6 +1159,7 @@
       document.body.classList.remove('chats-board');
       render(homeChats, homeAt); renderRecent();
     }
+    reportList(s, baseBoard);
     if (listWithdrawal) { renderRecent(); return; }
     drawReadingStatus(headingReading);
     if (!s.data && (s.offline || s.meta?.status >= 400 || ['none', 'gone'].includes(s.phase))) drawPins(null, null, loadingPhase(s));
