@@ -312,24 +312,26 @@
       const parts = ['conversation', 'subagent'].map(k => by?.[k]), mins = parts.map(p => p?.actual_minutes).filter(Number.isFinite);
       const isPrivate = value => viewer === 'public' && (value?.hidden === true || value?.hidden_block || value?.visibility === 'owner' || value?.public === 'owner');
       const withheld = isPrivate(home?.agents) || isPrivate(activity) || isPrivate(period) || parts.some(isPrivate) || viewer === 'public' && state?.meta.status === 403;
-      const missing = parts.findIndex(p => !Number.isFinite(p?.actual_minutes) && !(p?.missing_timing === 0 && p?.in_progress === 0));
+      const missing = parts.flatMap((p, i) => Number.isFinite(p?.actual_minutes) || p?.missing_timing > 0 ? [] : [i ? '帮手' : '对话']);
       // 后台按有时间缺口的工作记录计数，一场对话可以有多条。
       const gaps = parts.map((p, i) => p?.missing_timing > 0 && `${p.missing_timing} 条${i === 0 ? '对话' : '帮手'}记录`).filter(Boolean);
       const at = period?.as_of ?? activity?.as_of;
-      const current = !withheld && (mins.length || missing === -1) ? {
-        minutes: mins.reduce((a, b) => a + b, 0), missing, partial: missing >= 0 || gaps.length > 0, gaps, at,
+      const current = !withheld && parts.some(Boolean) ? {
+        minutes: mins.reduce((a, b) => a + b, 0), missing, partial: missing.length > 0 || gaps.length > 0, gaps, at,
       } : null;
       if (withheld || state?.publicPaused || state?.meta.withdrawn || state?.meta.publicationRevoked) lastHours.delete(key);
       else if (current && dayClock(at)) lastHours.set(key, current);
       const value = !withheld && !state?.publicPaused && !state?.meta.withdrawn && !state?.meta.publicationRevoked ? current || lastHours.get(key) : null;
       const asOf = Date.parse(fullVisitorAt || (boardOf()?.as_of ?? home?.at)), old = dayClock(value?.at);
       const cutoff = old && (!current || state?.warming || state?.meta.failingSince || U.offline?.() || asOf - Date.parse(value.at) > 120000) ? `<small>（${esc(old)} 的数）</small>` : '';
-      const short = value?.missing >= 0 ? `<small>（${value.missing === 0 ? '对话' : '帮手'}工时没读到）</small>` : '';
+      const short = value?.missing.length ? `<small>（${value.missing.join('和')}工时没读到）</small>` : '';
       const timingGap = value?.gaps.length ? `<small>（有 ${esc(value.gaps.join('、'))}没记到工时）</small>` : '';
       const missingHours = state?.publicPaused ? '' : U.offline?.() ? '对话和帮手工时没存下来'
         : !home && (!state || loadingPhase(state)) ? U.waitWord : U.againWord;
       const runs = home?.automation?.results_today?.finished_runs;
-      const links = [value ? `<a class="chat-stat-link" href="${esc(route(`/live/agents/?hours=${key}#hours`))}">干了 ${value.partial ? '至少 ' : ''}<strong>${hoursText(value.minutes)}</strong><small>小时</small>${timingGap}${short}${cutoff} ›</a>` : withheld ? U.visitorPrivateTag('对话和帮手工时仅本人可见', viewer) : U.waitCell(missingHours, '工时', true),
+      const worked = value?.partial && value.minutes < 3 ? (value.minutes ? `至少 ${value.minutes.toFixed(2)} 分钟` : '计时不全')
+        : value && `干了 ${value.partial ? '至少 ' : ''}<strong>${hoursText(value.minutes)}</strong><small>小时</small>`;
+      const links = [value ? `<a class="chat-stat-link" href="${esc(route(`/live/agents/?hours=${key}#hours`))}">${worked}${timingGap}${short}${cutoff} ›</a>` : withheld ? U.visitorPrivateTag('对话和帮手工时仅本人可见', viewer) : U.waitCell(missingHours, '工时', true),
         key === 'today' && Number.isInteger(runs) && runs >= 0 && `<a class="chat-stat-link" href="${esc(route('/live/automation/?date=today'))}">自动任务另跑了 <strong>${runs}</strong><small>轮</small> ›</a>`].filter(Boolean);
       if (!host.firstChild) delete host._html;
       U.html(host, links.map(link => `<span class="chat-stat-piece">${link}</span>`).join(' '), false);

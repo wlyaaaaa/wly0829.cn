@@ -87,15 +87,16 @@
     const total = finite(x?.actual_minutes) ? x.actual_minutes : null, split = !!x?.by_activity && typeof x.by_activity === 'object';
     const kinds = Object.fromEntries(WORK_KINDS.map(([k]) => [k, finite(x?.by_activity?.[k]?.actual_minutes) ? x.by_activity[k].actual_minutes : null]));
     const rest = total == null ? 0 : !split ? total : finite(x.unclassified_minutes) ? x.unclassified_minutes : 0;
-    const parts = Object.fromEntries(Object.entries({ ...kinds, rest }).map(([k, v]) => [k, v == null ? null
-      : hosts.length && hosts.every(host => host.parts[k] != null) ? addUp(hosts.map(host => host.parts[k])) : Math.round(v / 6)]));
+    const amounts = { ...kinds, rest };
+    const parts = Object.fromEntries(Object.entries(amounts).map(([k, v]) => [k, v == null ? null
+      : hosts.length && Math.abs(addUp(hosts.map(host => host.amounts[k])) - v) < .05 ? addUp(hosts.map(host => host.parts[k])) : Math.round(v / 6)]));
     // 后台每个分钟数各舍到两位小数，分项相加跟总数会差 0.01 分钟这类零头；这种也算分全了，不然这家改用总数舍入，
     // 卡头合计（用各家分项相加）就跟这家写的差 0.1 小时（M1334：Claude 791.64 分钟、分项和 791.63，写 13.2，合计却按 13.1 算）
     const reconciled = Math.abs(addUp(Object.values(kinds)) + rest - total) < .05;
-    return { total, kinds, split, display: split && reconciled ? addUp(Object.values(parts)) : Math.round(total / 6), parts };
+    return { total, kinds, split, amounts, partial: x?.missing_timing > 0, display: split && reconciled ? addUp(Object.values(parts)) : Math.round(total / 6), parts };
   }
   // 写成几小时，照智能体页：后台确认的 0 写“0”，其余一位小数
-  const workHours = s => s.display === 0 && s.total === 0 ? '0'
+  const workHours = s => s.display === 0 && s.total === 0 ? '0' : s.display === 0 && s.total > 0 ? '＜0.1'
     : (s.display / 10).toLocaleString('zh-CN', { minimumFractionDigits: s.display < 1000 ? 1 : 0, maximumFractionDigits: 1 });
   // 每家今天的时间带（本人 12-03 AGENTCARD1203 选 B、AGENTBAND1203 选 A）：后台 activity.time_band.<家> = [[对话分钟, 自动任务分钟], …]，
   // 第 0 格是北京时间 0 点起的一刻钟，到 as_of 所在那格为止；几个同时在干的分钟叠加，对话含它派出去的子代理。
@@ -679,8 +680,11 @@
       // 几小时：跟智能体页选“今天”写的一样；后台没给（缺数）是 null
       const hours = s => s && s.total != null ? workHours(s) : null;
       // 后台明确给了 0、也没登记开工才是“还没开工”；后台没给的是缺数，写“工时统计暂缺”，不当没开工（M839）
-      const noWork = t => t.work.total === 0 && t.starts === 0;
+      const noWork = t => !t.work.partial && t.work.total === 0 && t.starts === 0;
       const totalHours = hours(v.work);
+      const lowerBound = v.lack.length || v.work.partial;
+      const sumText = lowerBound && !v.work.display ? (v.work.total ? `三家叠加干了 至少 ${v.work.total} 分钟` : '三家工时计时不全')
+        : `三家叠加干了 ${lowerBound ? '<small>至少</small> ' : ''}<em>${esc(totalHours)}</em> 小时`;
       // 有一类没读到时，大数前面标灰色“至少”，大字下面一句写明这个数只算了读到的、缺哪几类、什么时候补上，免得读成全天的数；
       // 说法跟智能体页“干了多少”那句一样，只是开头用“这个数”（卡上只有一个大数）。平均同时几个在干这句也照智能体页先不写（M728、M1340）
       const lack = v.lack.length > 0, what = `三家的${v.lack.join('、')}`;
@@ -707,7 +711,8 @@
         if (noWork(t)) return `<a class="b6-host__work" href="${esc(route(row.workHref))}">${wrapPhrases([`${v.historical ? '当时' : '今天'}还没开工${t.last ? '' : ' ›'}`, t.last && `上次 ${esc(U.date(t.last))} ›`])}</a>`;
         // “开工 N 件”是报了估时登记开工的件数，跟前面实际在干的小时数不是一回事（Codex 26 小时、开工 0 件），本人 11-26 04:27 选 A 去掉
         const shown = hours(t.work);
-        return `<span class="b6-host__work"><a href="${esc(route(row.workHref))}">${U.withChevron(shown == null ? miss(`${row.name}的工时没读到`) : `${esc(shown)} 小时`)}</a>&emsp;${saidText(t.said, '说')}</span>`;
+        const amount = t.work.partial && shown != null && !t.work.display ? (t.work.total ? `至少 ${t.work.total} 分钟` : '计时不全') : `${t.work.partial ? '至少 ' : ''}${shown} 小时`;
+        return `<span class="b6-host__work"><a href="${esc(route(row.workHref))}">${U.withChevron(shown == null ? miss(`${row.name}的工时没读到`) : esc(amount))}</a>&emsp;${saidText(t.said, '说')}</span>`;
       };
       const saidAll = saidText(v.said, '说了');
       // 平均同时几个在干：不到 10 写一位小数
@@ -748,7 +753,7 @@
           : v.noActivity ? `<div class="b6-big"><strong>${miss('工时统计没读到')}</strong><span class="b6-big__aside">${saidAll}</span></div>`
           // 这句点进智能体页“三家干了多少”那块（#hours），时间直接选“今天”和这里对得上（?hours=today），不预先选哪一家（M738）
           // 小时数是叠加的（同时在干的分别算），写明“叠加”，旁边小字“平均同时 N 个在干”，一天过 24 小时也看得懂（主控 11-26 03:50 点名）
-          : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${v.historical ? homeUnit(reading) + ' ' : '今天'}${totalHours == null ? U.withChevron(miss('三家工时统计没读到')) : `三家叠加干了 ${U.withChevron(`${lack ? '<small>至少</small> ' : ''}<em>${esc(totalHours)}</em> 小时`)}`}</a></strong><span class="b6-big__aside">${wrapPhrases([!lack && v.together && `平均同时 ${esc(together(v.together))} 个在干`, saidAll])}</span></div>${gapNote}`) + `
+          : `<div class="b6-big"><strong><a href="${esc(route(v.workHref))}">${v.historical ? homeUnit(reading) + ' ' : '今天'}${totalHours == null ? U.withChevron(miss('三家工时统计没读到')) : U.withChevron(sumText)}</a></strong><span class="b6-big__aside">${wrapPhrases([!lowerBound && v.together && `平均同时 ${esc(together(v.together))} 个在干`, saidAll])}</span></div>${gapNote}`) + `
         <ul class="b6-hosts${showBand ? ' b6-hosts--band' : ''}">${v.rows.map(row => `<li class="b6-host" style="--host:${row.color}"><a class="b6-host__name" href="${esc(route(row.workHref))}"><i aria-hidden="true"></i>${esc(row.name)}</a>${chip(row)}${work(row)}${band(row)}</li>`).join('')}</ul>${axis}
         <p class="b6-foot b6-foot--split"><span>${ruleSample}</span>${openingLink}<a class="b6-go" href="${esc(route(HOOKS))}">钩子 ›</a></p>` };
     }
