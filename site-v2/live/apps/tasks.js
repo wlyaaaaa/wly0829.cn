@@ -15,7 +15,15 @@
     return items.map(row => taskRow(row, true, viewer, read));
   }
   function taskRow(row, withResources, viewer, read) {
-    const reading = (key, unit, fallback = '') => Number.isFinite(row[key]) ? C.value(row[key], unit) : !withResources && !Object.hasOwn(row, key) ? '没有记录' : U.offline?.() ? U.offlineCardText() : U.waitMissing(read?.nextAt, row.gap || fallback, read?.readFailed);
+    const reading = (key, unit, fallback = '') => {
+      if (Number.isFinite(row[key])) return C.value(row[key], unit);
+      if (!withResources && !Object.hasOwn(row, key)) return '没有记录';
+      if (U.offline?.()) return U.offlineCardText();
+      const rate = ['cpu', 'read_bytes_per_second', 'write_bytes_per_second'].includes(key);
+      const reason = withResources && (!rate || row[key] !== null) ? '' : row.gap;
+      const nextAt = withResources && viewer === 'owner' && reason && !read?.readFailed ? null : read?.nextAt;
+      return U.waitMissing(nextAt, reason || fallback, read?.readFailed);
+    };
     const cpu = reading('cpu', '%', '这次没读到');
     const processIo = `进程读 / 写 ${reading('read_bytes_per_second', 'B/s', '这次没读到')} / ${reading('write_bytes_per_second', 'B/s', '这次没读到')}`;
     const network = ['receive_bytes_per_second', 'send_bytes_per_second'].some(key => Object.hasOwn(row, key))

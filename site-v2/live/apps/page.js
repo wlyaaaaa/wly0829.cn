@@ -19,15 +19,22 @@
     const block = data?.blocks?.[group], missing = r.missing?.[key];
     const code = missing?.reason_code ?? missing?.reason ?? missing ?? r.missing_reason ?? r.reason_code;
     const states = [block?.state, block?.q, r.state, r.q, code];
-    if (off() || appRead?.readFailed || block?.read_error || r.read_error || states.includes('read_failed')) return '';
-    if (states.includes('warming') || states.includes('computing')) return U.waitWord;
-    if (block?.state !== 'ok' || !(Date.parse(block.window?.to) <= Date.parse(data.at || window.Live?.clock?.()))) return '';
+    // 重连中的读失败不改变手上这份榜的结果。只按它自己的时刻判断统计是否已结束。
+    const saved = off() || appRead?.readFailed;
+    if (appRead?.publicationRevoked || block?.read_error || r.read_error || states.includes('read_failed')) return '';
+    if (saved && (r.private_count || !Object.hasOwn(r, key) && !missing)) return '';
+    if (states.includes('warming') || states.includes('computing')) return saved ? '' : U.waitWord;
+    const at = data?.at || (saved ? appRead?.at : window.Live?.clock?.());
+    if (block?.state !== 'ok' || !(Date.parse(block.window?.to) <= Date.parse(at))) return '';
     const reason = U.fieldText(missing?.text || r.gap || block.reason);
     if (reason) return reason;
     if (code === 'not_collected' || key === 'vram' && r.vram_recorded_samples === 0) return '这段没采到';
     return !code || code === 'partial' ? '这段没有可用读数' : '';
   }
-  const part = (label, r, key, unit, group) => off() && r?.[key] == null ? '' : `${label} ${group && pastReading(r, key, group) || read(r, key, unit)}`;
+  const part = (label, r, key, unit, group) => {
+    const past = group && pastReading(r, key, group);
+    return !past && off() && r?.[key] == null ? '' : `${label} ${past || read(r, key, unit)}`;
+  };
   const rankPart = (label, r, key, unit, group) => {
     const text = part(label, r, key, unit, group);
     return r?.[key] == null ? text : text.replaceAll(' ', '\u00a0');
@@ -36,7 +43,7 @@
   const backgroundScore = (r) => (r.cpu ?? 0) + (r.gpu ?? 0) + (r.memory ?? 0);
   const metrics = (r, memory, vram, group) => join([rankPart('CPU 均值', r, 'cpu', '%'), rankPart('GPU 均值', r, 'gpu', '%', group), rankPart(memory, r, 'memory', 'GB'), vram && rankPart('显存', r, 'vram', 'GB', group)]);
   function sampleText(r, k, unit, group) {
-    if (group === 'threads' && r[k] == null) return pastReading(r, k, group) || read(r, k, unit);
+    if (group === 'threads' && r[k] == null) return pastReading(r, k, group) || (off() ? '' : read(r, k, unit));
     const scale = unit === 'MB' ? 1024 : 1;
     const text = S.text(r, k, v => v > 0 && v * scale < .005 ? (v < 2 ** -30 ? '不到 1 B' : fmt(v, 'GB')) : `${Number((v * scale).toFixed(2))} ${unit}`);
     const block = data?.blocks?.[group], missing = r.missing?.[k];
@@ -46,7 +53,7 @@
   function memoryRange(r, key, group = 'threads') {
     const pair = key === 'shared_vram', fields = pair ? [key, key + '_peak'] : [key + '_start', key + '_end'];
     const unit = Math.max(...fields.map(k => r[k] ?? 0)) < 1 ? 'MB' : 'GB';
-    const [a, b] = fields.map(k => off() && r[k] == null ? '' : sampleText(r, k, unit, group));
+    const [a, b] = fields.map(k => sampleText(r, k, unit, group));
     if (fields.every(k => r[k] == null) && a === b) return a && (pair ? '共享显存 ' : '') + a;
     return pair ? join([a && `共享显存 ${a}`, b && `峰值 ${b}`], ' / ') : `${a} → ${b}`;
   }
@@ -308,7 +315,7 @@
       if (f.unit === 'GB' && (f.value == null || f.value > 0 && f.value < 2 ** -30)) f.text = sampleText(data[key][0], f.key, f.unit, key);
     }
     const all = merge(data)?.series || [];
-    if (off()) figures = figures.filter((f) => f.value != null || f.line && all.some((s) => s.id === f.line && s.points?.some((p) => p[1] != null)));
+    if (off()) figures = figures.filter((f) => f.value != null || (key === 'top' || key === 'threads') && f.text || f.line && all.some((s) => s.id === f.line && s.points?.some((p) => p[1] != null)));
     figures = figures.map((f) => { const s = all.find((s) => s.id === f.line); return s && S.partial(s, 'points') ? { ...f, text: seriesText(s, s.unit), label: f.label + (s.gap ? ` · ${window.LiveUI.sp(s.gap)}` : '') } : f; });
     return { ...given, key, name, pic: pictures[key] || pictures.top, line: present ? line : '', figures, build, palette: hues, reason: given?.reason, grafana: data?.grafana?.href };
   }
