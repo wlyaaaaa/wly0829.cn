@@ -1598,6 +1598,9 @@
         const full = active.find(item => item.path === 'home' && item.listeners.size), chats = full?.data?.chats;
         if (!ownerRead(full) || full.source !== 'net' || full.warming || !chats || chats !== fields?.shownHome ||
             missedReading(chats) || missedReading(chats.board) || !fields.hasChatList(chats.board)) return false;
+        // 部分采集时，空列的总数可能还没确认。两栏都没行时只保留明确的两个零。
+        const { working, waiting } = chats.board.columns;
+        if (!working.items.length && !waiting.items.length && (working.total !== 0 || waiting.total !== 0)) return false;
       }
     }
     return active.every(item => !item.data || item.viewer.kind === 'owner' || fallbackFile.resources[item.path]);
