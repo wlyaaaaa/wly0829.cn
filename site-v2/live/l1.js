@@ -1554,10 +1554,15 @@
       }).join('');
     const it = d.interrupt, restartAt = U.archiveStamp(it?.at);
     const impact = offline ? '' : it?.text || (it?.q === 'ok' && it.chats === 0 && it.tasks === 0 ? '现在重启不会打断工作' : '');
-    const when = restartAt ? `按 ${keepWord(restartAt)} 的判断，` : '按记录（判断时间不详），';
+    const incomplete = it?.q === 'partial' || it?.partial?.length || Object.values(it?.field_gaps || {}).some(Boolean);
+    const limited = !restartAt || U.isStale(it) || incomplete;
+    const when = restartAt ? `按 ${keepWord(restartAt)} 的${U.isStale(it) ? '旧' : ''}判断` : '判断时间不详';
+    const judgment = when + (incomplete ? '（名单不全），' : '，');
     const restart = impact && U.fieldHtml(impact, { name: '运行情况', kind: viewer })
       .replace(/^现在重启不打断(?:正在做的工作|正在进行的工作|什么)/, '现在重启不会打断工作')
-      .replace(/^现在重启，?/, when + '重启').replace(/^暂时不能确认重启/, when + '未能确认重启');
+      .replace(/^现在重启，?(?=(?:至少)?会打断)/, judgment + (limited ? '若名单上的工作都没结束，' : '') + keepWord('重启'))
+      .replace(/^现在重启不会打断工作/, judgment + (limited ? '当时重启不会打断工作，当前影响未确认' : '重启不会打断工作'))
+      .replace(/^现在重启，?/, judgment + '重启').replace(/^暂时不能确认重启/, judgment + '未能确认重启');
     const bootLine = wrapPhrases([boot && esc(boot.replace(/^(?:开机|台式机开了)\s*/, '')), restart]);
     const line = (label, html, at = '') => html ? `<div class="kv__row kv-line"><dt>${label}</dt><dd><span class="kv-line__v">${html}</span>${at}</dd></div>` : '';
     const lines = line(`<a href="${esc(route('/live/computer/'))}">设备 ›</a>`, deviceLine && U.itemTextUnits(deviceLine))

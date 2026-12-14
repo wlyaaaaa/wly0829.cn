@@ -1,6 +1,6 @@
 // 实况 · 自动任务：后台 AI 替本人干的各类活。照本人 01:04 批的“自动任务页第一屏-v1”（本人 11-24 13:00：图 8 融进图 9）：
-// 页头、停等条、四个按钮（全部、进行中、出毛病的、近 72 小时跑完的，带件数）；“全部”是现役类别表（任务和怎么干、现在、上次结果、近 30 天、用谁、开关），
-// 表下各家自带的定时、这周替你做成了、近 7 天用时；“进行中”“近 72 小时跑完的”是一轮一张卡（自动修理一件一张卡），“出毛病的”按天排一长列。
+// 页头、停等条、四个按钮（全部、进行中、当前问题、近 72 小时已结束，带各自的单位）；“全部”是现役类别表（任务和怎么干、现在、上次结果、近 30 天、用谁、开关），
+// 表下各家自带的定时、这周替你做成了、近 7 天用时；“进行中”“近 72 小时已结束”是一轮一张卡（自动修理一件一张卡），“当前问题”按天排一长列。
 // 一类点进去是这一类的页 /live/automation/category/?type=<类>，“怎么干 ›”是 /live/automation/how/?type=<类>（主控 01:29 定单做一页）。
 // 读 /computer-access/live/v1/automation 和每一轮的列表 automation/runs（取数和转换在 runs.js）。
 // 网址：?view=running|problems|done 按下哪个按钮；?family=claude|codex|antigravity 只看一家（旧链接的 ?host= 也认）；?date=today|yesterday|YYYY-MM-DD 只看那天；?status=running|completed|incomplete 只看一种结局。
@@ -434,7 +434,12 @@
     if (filter.status) out.push(['status', { running: '只看在跑的', completed: '只看跑完的', incomplete: '只看没做成的' }[filter.status]]);
     return out.map(([key, text]) => `<span class="au-chip">${text}<button type="button" data-clear="${key}" aria-label="不${text}">×</button></span>`).join('');
   }
-  // 四个按钮（照第一屏图）：全部＝七类表，进行中、出毛病的、近 72 小时跑完的换成下面的列表。
+  // 按天筛选后，按钮和列表都写这一天，不把当天的轮数说成近 72 小时。
+  const finishedTitle = () => {
+    const period = filter.date ? relativeTitle() || `${esc(shownDate.slice(5))} 那天` : '近 72 小时';
+    return period + (filter.status === 'incomplete' ? '没做成的' : filter.status === 'completed' ? '跑完的' : '已结束');
+  };
+  const problemCount = (d, v) => d.board_problems === null ? null : v.problems?.length;
   // 件数：两张总列表读到了，进行中、跑完的就是各自回包的 total（按轮数）；还没读到先用 automation 里的 board_counts；
   // 只看一家、一种结局、某一天时照下面实际列出的数。全部＝表里实际显示的类数。
   function buttons(d, v) {
@@ -442,9 +447,9 @@
     const count = key => v.counts[key] ?? (plain && known(bc[key]) ? bc[key] : null);
     const btn = (key, label, n, unit = '') => `<button type="button" class="au-view" data-view="${key}" aria-pressed="${(filter.view || 'all') === key}">${label}${n != null ? ` <b>${int(n)}</b>${unit}` : ''}</button>`;
     const all = shownCats(d).length || null;
-    return `<nav class="au-views" aria-label="看哪些">${btn('all', '全部', all, ' 类')}${btn('running', '进行中', count('running'))}${btn('problems', '出毛病的', v.problems?.length)}${btn('done', '近 72 小时跑完的', count('finished'))}${chips(d)}</nav>`;
+    return `<nav class="au-views" aria-label="看哪些">${btn('all', '全部', all, ' 类')}${btn('running', '进行中', count('running'), ' 轮')}${btn('problems', '当前问题', problemCount(d, v), ' 件')}${btn('done', finishedTitle(), count('finished'), ' 轮')}${chips(d)}</nav>`;
   }
-  const sec = (id, name, n, html, extra = '') => `<section class="au-sec" id="${id}"><h2 class="au-sec__head">${name}${n != null ? `<b> · ${int(n)}</b>` : ''}${extra}</h2>${html}</section>`;
+  const sec = (id, name, n, html, extra = '') => `<section class="au-sec" id="${id}"><h2 class="au-sec__head">${name}${n != null ? `<b> · ${int(n)} ${id === 'trouble' ? '件' : '轮'}</b>` : ''}${extra}</h2>${html}</section>`;
   // 北京日期写成“11 月 24 日 周二”，今天的前面加“今天 · ”
   const zhDay = key => { const x = new Date(key + 'T12:00:00Z'); return `${key === today() ? '今天 · ' : ''}${x.getUTCMonth() + 1} 月 ${x.getUTCDate()} 日 周${'日一二三四五六'[x.getUTCDay()]}`; };
   // 出毛病的：按天排一长列（本人 11-24 选的 03 那种）：几点、哪一类、坏了什么、谁在处理、看这一轮
@@ -469,7 +474,8 @@
   const problemHandler = (d, p) => p.handler || p.repairing
     ? F(p.handler_text, '谁在处理') || (p.handler ? `已交${catLabel(d, p.handler)}` : '') : '';
   function problemList(d, v) {
-    if (!v.problems.length) return '<p class="au-empty">现在没有挂着的毛病。</p>';
+    const partial = d.board_problems === null ? '<p class="tp-note" data-tone="off">这次没读到问题清单，只能看各类任务自己报出的问题。</p>' : '';
+    if (!v.problems.length) return partial || '<p class="au-empty">现在没有挂着的毛病。</p>';
     const days = new Map(), lastResults = new Map(list(d.categories).map(c => [c.id, c.last_result]));
     const problems = v.problems.map(p => {
       const last = lastResults.get(p.category), run = v.byId.get(`${p.category}:${p.run_id}`);
@@ -491,14 +497,14 @@
       return `<li class="au-prob"><span class="au-prob__dot" aria-hidden="true"></span><time>${esc(T.clock(p.at) || '')}</time><span class="au-prob__cat">${link(catPath(p.category), catLabel(d, p.category))}</span>
         <b class="au-prob__what">${F(title, '哪里坏了')}</b><span class="au-prob__who">${who}</span>${go}</li>`;
     };
-    return `${[...days.entries()].map(([key, ps]) => `<div class="au-probday"><h3>${key ? zhDay(key) : '时间没记下'}</h3><ul>${ps.map(row).join('')}</ul></div>`).join('')}
-      <p class="tp-small au-probnote">只列现在还挂着的；修好了的在“近 72 小时跑完的”里，按“全部”回到${kinds(d)}表。</p>`;
+    return `${partial}${[...days.entries()].map(([key, ps]) => `<div class="au-probday"><h3>${key ? zhDay(key) : '时间没记下'}</h3><ul>${ps.map(row).join('')}</ul></div>`).join('')}
+      <p class="tp-small au-probnote">同一类任务可以有多件问题，正在修或等验证的也算在内。按“全部”回到${kinds(d)}表。</p>`;
   }
   // 按下“全部”以外的按钮时，下面换成的那块
   function lists(d, v) {
     // 七份列表都读完了、一份也没读到（连不上、服务出错这类）才退回老读数：照实说这会儿读不到（M980）。
     // 列表没读到时页面上没有“从几点起读不到”的时刻（摘要的“截至”是别的读数的时刻），所以不写几点起
-    if (filter.view === 'problems') return sec('trouble', '出毛病的', v.problems.length, problemList(d, v));
+    if (filter.view === 'problems') return sec('trouble', '当前问题', problemCount(d, v), problemList(d, v));
     const running = filter.view === 'running', status = running ? 'running' : 'finished';
     const affected = set => v.board ? set.has(status) : set.size > 0;
     const cards = running ? v.live : v.done;
@@ -528,9 +534,6 @@
       const idle = `<p class="au-empty">这会儿没在跑${next ? ` · 下一个：${esc(when(next.next_at))} ${catLabel(d, next.id)}` : ''}</p>`;
       return datedRead + (legacy || incomplete) + sec('running', '进行中', v.counts.running, v.live.length ? v.live.map(c => card(d, v, c)).join('') : reading ? waiting : missing ? '' : idle);
     }
-    const day = filter.date ? relativeTitle() || `${esc(shownDate.slice(5))} 那天` : '';
-    // 这一节的名字和按钮同一个叫法“近 72 小时跑完的”（第一屏图上的叫法；复查 11-26：按钮和标题叫法要统一）。“跑完”指这一轮结束了，
-    // 下面卡片的点分颜色：绿点跑完、红点没做成、灰点暂时不修。只看没做成的时写“没做成的”
     const doneWhat = `${filter.status === 'incomplete' ? '没做成' : '跑完'}的`;
     // 下面实际有几种结局，标题下面一行用点的颜色说清是哪几类（“已经结束的轮次：绿点跑完，红点没做成。”），看得出不止“跑完”一类（r83 返修，主控 g4 第 2 条）。
     // 几类只说一遍，不在图例前再列一遍；标题仍和按钮同一个叫法，所以写在标题下面；只有一种、又正好是标题那种时不写
@@ -547,7 +550,7 @@
     const more = left > 0 ? `<button type="button" class="au-more-btn" data-more-done>再看 ${int(Math.min(STEP, left))} 张 <span aria-hidden="true">›</span><small>还有 ${int(left)} 张</small></button>` : '';
     const content = v.done.length ? kindsNote + rounds + v.done.slice(0, limit).map(c => card(d, v, c)).join('') + more : '';
     const empty = !missing && !content ? `<p class="au-empty">${filter.date ? '这天' : '这 72 小时'}没有${doneWhat}</p>` : '';
-    return datedRead + (legacy || incomplete) + sec('done', `${filter.date ? day : '近 72 小时'}${doneWhat}`, v.counts.finished, content + (reading && !content ? waiting : empty),
+    return datedRead + (legacy || incomplete) + sec('done', finishedTitle(), v.counts.finished, content + (reading && !content ? waiting : empty),
       filter.date ? `<button type="button" class="au-sec__back" data-clear="date">回到近 72 小时 ›</button>` : '') + (excerpt ? `<p class="tp-small au-capped">${excerpt}</p>` : '') + older(d);
   }
   // 更早的：近 30 天每天跑了几轮（总表里各类的 30 天成坏加起来，摘一句不算），点一天只看那天
@@ -849,7 +852,7 @@
           <td class="au-nowcell">${nowCell(d, c, v)}</td><td class="au-last">${last}</td><td>${trendCell(c)}</td><td class="au-model">${modelCell(c)}</td>
           <td class="au-switchcell">${switchCell(c, offline)}</td><td class="au-go"><a href="${esc(catPath(c.id))}" aria-label="进${esc(U.fieldText(cn(c.title, c.id), viewer))}这一类">›</a></td></tr>${full}`;
       }).join('')}</tbody></table>
-      <p class="tp-small au-foot">点一行看这一类；不叫 AI 的备份、同步、守护在 ${link('/live/tasks/', '计划任务 ›')}；一件件修了什么、约了什么在 ${link('/live/ledger/', 'AI 自动任务账本 ›')}。摘一句每答完一次就跑一下、单独记数，不算在上面“进行中”“近 72 小时跑完的”里。</p>${scheduled(d)}</section>`;
+      <p class="tp-small au-foot">点一行看这一类；不叫 AI 的备份、同步、守护在 ${link('/live/tasks/', '计划任务 ›')}；一件件修了什么、约了什么在 ${link('/live/ledger/', 'AI 自动任务账本 ›')}。摘一句每答完一次就跑一下、单独记数，不计入进行中和已结束的轮数。</p>${scheduled(d)}</section>`;
   }
 
   // —— 各家自带的定时（M183、M921）：三家都列，没有就写没有。各家原生定时也可能开一场新对话，所以不再说“只用来叫醒当前对话” ——

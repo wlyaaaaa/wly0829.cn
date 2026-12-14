@@ -463,7 +463,7 @@
   function readViewer(meta) {
     const next = meta.viewer?.kind || 'public';
     if (next !== viewer) {
-      if (returning && returning.viewer !== next) returning = null;
+      if (returning && returning.viewer !== next) stopReturn();
       updates.cancel(); pinData = shownReading = priorList = null;
       helperBatches.clear();
       listWithdrawal = '';
@@ -556,7 +556,8 @@
     return temporary;
   }
   let listShown = false;
-  function markList(shown) {
+  function markList(shown, home) {
+    U.chatFields.shownHome = shown && viewer === 'owner' ? home : null;
     if (shown || listShown) window.LiveView?.shown?.(shown ? viewer : null);
     listShown = shown;
   }
@@ -568,7 +569,7 @@
     if (selectedBoard) {
       drawBoard(selectedBoard);
       markList(selectedBoard === baseBoard || U.chatFields.hasChatList(selectedBoard) ||
-        Object.values(selectedBoard.columns).some(col => col?.items?.length));
+        Object.values(selectedBoard.columns).some(col => col?.items?.length), selectedBoard === fullBoard ? fullBoardStatus : null);
       U.land(); return;
     }
     if (!list) return;
@@ -969,11 +970,30 @@
   // 浏览器直接复用文档时保留原名单。重建时用当前这一版给的游标，逐批读回原来的深度。
   const saved = window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward' && window.history?.state?.chatReturn;
   let returning = saved && { ...saved };
-  if (returning) {
-    const stop = () => { returning = null; };
-    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'pagehide'])
-      window.addEventListener(type, stop, { capture: true, passive: true, once: true });
+  function stopReturn() { returning?.watch?.disconnect(); returning = null; }
+  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'pagehide', 'hashchange'])
+    window.addEventListener(type, stopReturn, { capture: true, passive: true });
+  // 顶栏装好按钮会主动派发 resize 排版，不能因此放弃恢复。
+  window.addEventListener('resize', e => { if (e.isTrusted) stopReturn(); }, { capture: true, passive: true });
+  const findRow = target => [...document.querySelectorAll(`.chat-board .row--chat[data-key="${CSS.escape(target.key)}"]`)]
+    .find(row => !row.closest('[hidden],[inert]'));
+  function alignReturn(target) {
+    if (returning !== target) return;
+    const row = findRow(target);
+    if (!row?.getClientRects().length) { stopReturn(); return; }
+    U.anchor.stop();
+    const dy = row.getBoundingClientRect().top - target.top;
+    if (Math.abs(dy) > .5) window.scrollBy({ top: dy, behavior: 'instant' });
   }
+  // 复用的文档已带着展开和翻页进度。上方各块后到的读数改变高度时，只校正这一行。
+  window.addEventListener('pageshow', e => {
+    const prior = e.persisted && window.history?.state?.chatReturn;
+    if (!prior || prior.viewer !== viewer || !listShown || listWithdrawal || typeof ResizeObserver !== 'function') return;
+    const target = returning = { ...prior };
+    target.watch = new ResizeObserver(() => alignReturn(target));
+    target.watch.observe(document.body);
+    for (const block of $('stage').children) target.watch.observe(block);
+  });
   async function resumeArchive() {
     const target = returning, held = archive, first = archivedOf();
     if (!target || target.started || (target.pages ? !first?.items || first.q === 'warming' : !listShown)) return;
@@ -981,9 +1001,7 @@
     // 摘要没有续页和帮手明细，不能用它结束相应的展开恢复。
     if ((target.pages || target.helpers) && !baseBoard) return;
     // 首批不用等归档；页眉的预览可能还没列到这一场，等完整名单再判。
-    const findRow = () => [...document.querySelectorAll(`.chat-board .row--chat[data-key="${CSS.escape(target.key)}"]`)]
-      .find(row => !row.closest('[hidden],[inert]'));
-    if (!target.pages && !findRow() && !baseBoard && !activeChats) return;
+    if (!target.pages && !findRow(target) && !baseBoard && !activeChats) return;
     target.started = true;
     const current = () => returning === target && held === archive && target.viewer === viewer;
     while (current() && held.cursors.size < target.pages && nextArchived(archivedOf()) != null) {
@@ -995,12 +1013,8 @@
     const end = performance.now() + 1500;
     function align() {
       if (!current()) { if (returning === target) returning = null; return; }
-      const row = findRow();
-      if (!row?.getClientRects().length) { returning = null; return; }
-      U.anchor.stop();
-      const dy = row.getBoundingClientRect().top - target.top;
-      if (Math.abs(dy) > .5) window.scrollBy({ top: dy, behavior: 'instant' });
-      if (performance.now() < end) requestAnimationFrame(align);
+      alignReturn(target);
+      if (returning && performance.now() < end) requestAnimationFrame(align);
       else returning = null;
     }
     requestAnimationFrame(align);
@@ -1079,7 +1093,7 @@
   const updates = U.chatFields.makeChatUpdates();
   const olderBoard = (next, previous) => !U.offline?.() && Date.parse(next?.as_of) < Date.parse(previous?.as_of);
   function clearList(message) {
-    listWithdrawal = message; returning = priorList = null;
+    listWithdrawal = message; priorList = null; stopReturn();
     updates.cancel(); helperBatches.clear(); resetArchive();
     shownReading = { at: null }; setBar();
     homeChats = activeChats = headerBoard = baseBoard = fullBoard = fullBoardStatus = pinData = null;
@@ -1115,7 +1129,7 @@
         visibleRows(current) !== visibleRows(prior)) s.refreshParts.push({ changed: true });
   }
   function updateBoard(at, immediate = false) {
-    updates.update(boardOf(), () => U.anchor(() => {
+    const paint = () => {
       const b = boardOf();
       shownReading = listWithdrawal ? { at: null } : b && dayClock(b.as_of) && (baseBoard || U.chatFields.hasChatList(b) || activeListState?.readFailed)
         ? { at: new Date(b.as_of).toISOString(), path: b === baseBoard ? 'chats' : b === fullBoard ? 'home' : 'home?view=header' } : undefined;
@@ -1123,8 +1137,10 @@
       if (pinData && !listWithdrawal) drawPins(Array.isArray(b?.pinned) ? b : baseBoard, pinData);
       const restore = rememberOpenRows();
       render(homeChats, at); renderRecent(); restore();
-      if (returning) resumeArchive();
-    }), immediate);
+      if (returning?.watch) alignReturn(returning);
+      else if (returning) resumeArchive();
+    };
+    updates.update(boardOf(), () => returning?.watch ? paint() : U.anchor(paint), immediate);
   }
   renderStats(null, U.waitWord); missing(U.waitWord); renderRecent();
   window.LiveHeader.watch(null, { data(d, meta) {
