@@ -288,6 +288,7 @@
       const next = { ...row, source_at: sampledAt(row) }, at = sampledAt(reading);
       if (!window.Live.mergeHardware([next], [{ ...reading, at }])) return row;
       const merged = { ...next, sampled_at: at, timestamp_basis: reading.timestamp_basis };
+      if (row.id === 'memory' || row.id === 'memory-total') merged.unit = reading.unit;
       hardwareReadAt.set(merged, hardware.meta.visitorAt);
       return merged;
     });
@@ -392,16 +393,20 @@
   }
   function snapshot(id, s) {
     const pressure = id === 'mem-pressure';
-    const direct = (pressure && metric('mem-pressure')) || metric(NOW[id] || id) || (pressure && metric('memory'));
+    const direct = metric(NOW[id] || id);
+    const used = pressure && metric('memory'), t = used && metric('memory-total');
+    // 同一时刻的已用和总量才能算占用率。直接实测同刻或更新时沿用实测。
+    const ratio = used && Number.isFinite(used.value) && used.value >= 0 && Number.isFinite(t?.value) && t.value > 0 && used.value <= t.value
+      && ['B', 'GB'].includes(used.unit) && t.unit === used.unit && Date.parse(used.at) === Date.parse(t.at)
+      && (direct?.value == null || Number.isFinite(direct.value) && Date.parse(used.at) > Date.parse(direct.at));
     const disk = id === 'disk-temp' && direct?.value == null && hottestReadDisk();
-    const m = disk || direct;
+    const m = disk || (ratio ? used : direct || used);
     if (!m) return null;
     if (m.value && typeof m.value === 'object') return { value: null, text: m.value };
     if (!Number.isFinite(m.value) || typeof m.unit !== 'string') return null;
-    if ((id === 'memory-capacity' || id === 'memory' && !pressure) && !['B', 'GB'].includes(m.unit)) return null;
-    const ratio = pressure && m.unit !== '%';
-    const t = ratio && metric('memory-total'), stamp = iso(m.at), unit = pressure ? '%' : ['B', 'GiB'].includes(m.unit) ? 'GB' : m.unit;
-    if (ratio && (!['B', 'GB'].includes(m.unit) || !stamp || Date.parse(stamp) !== Date.parse(t?.at) || t.unit !== m.unit || !Number.isFinite(t.value) || t.value <= 0)) return null;
+    if ((id === 'memory-capacity' || id === 'memory') && !['B', 'GB'].includes(m.unit)) return null;
+    if (pressure && !ratio && (!direct || m.unit !== '%')) return null;
+    const stamp = iso(m.at), unit = pressure ? '%' : ['B', 'GiB'].includes(m.unit) ? 'GB' : m.unit;
     const value = ratio ? m.value / t.value * 100 : m.unit === 'B' ? gb(m.value) : m.value;
     const text = id === 'threads' ? `${Math.round(value).toLocaleString('en-US')} ${unit || '个'}` : id === 'net-loss' && unit === '%' && !Stat.partial(m) ? lossText(value) : Stat.partial(m) ? Stat.text(value, unit, m) : undefined;
     const origin = m.timestamp_basis === 'provider_read' ? '传感器读回' : '实测';
