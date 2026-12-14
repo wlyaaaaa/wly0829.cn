@@ -4,6 +4,7 @@
   const V = window.LiveViz, C = window.LiveChart, D = window.LiveDetail, S = window.LiveStat, U = window.LiveUI, $ = (id) => document.getElementById(id);
   const sync = C.sync();
   let data = null, at = null, read = {}, powerViewer, gameSession = null, gameViewer, renderGame;
+  let foreground, renderActivity, peak, waitingForActivity = true;
   const off = () => !!window.LiveUI.offline?.();
   const unread = (source, nextAt = read.nextAt) => off() ? U.offlineCardText() : !data || source?.state === 'computing' || source?.q === 'warming' ? U.waitWord : U.waitMissing(nextAt, source?.gap || source?.reason, read.readFailed || failed(source));
   const energy = (v) => v == null ? unread() : `${v > 0 && v < 0.01 ? v : Number(v.toFixed(Math.abs(v) < 10 ? 2 : 1))} 度`;
@@ -56,19 +57,102 @@
     const date = dayOf(t);
     return date && `${date === day ? '' : date.slice(5) + ' '}${window.LiveUI.time(t)}`;
   }
-  function dayUse(d) {
+  function dayParts(d) {
     const s = blockMeta(d, 'summary'), end = s.window?.to || cutoff(s);
-    const fallback = `每日${kind(d, 'days')}用电从零点累计`;
-    if (!dayOf(end)) return fallback;
+    if (!dayOf(end)) return [];
+    const start = instant(`${dayOf(end)}T00:00:00+08:00`) / 1000, stop = instant(end) / 1000;
+    const morning = start + 8 * 3600, night = start + 22 * 3600;
     const time = beijing(instant(end)).slice(11, 19).replace(/:00$/, ''), hour = Number(time.slice(0, 2));
     const periods = [
-      ['today_valley_kwh', hour < 8 ? `00:00–${time}` : hour < 22 ? '00:00–08:00' : `00:00–08:00 和 22:00–${time} 合计`],
-      ['today_peak_kwh', hour < 22 ? `08:00–${time}` : '08:00–22:00'],
-    ].filter(([key]) => Number.isFinite(s[key]) && (hour >= 8 || key !== 'today_peak_kwh'));
-    if (!periods.length) return fallback;
+      ['today_valley_kwh', hour < 8 ? `00:00–${time}` : stop <= night ? '00:00–08:00' : `00:00–08:00 和 22:00–${time} 合计`,
+        [[start, Math.min(stop, morning)], ...(stop > night ? [[night, stop]] : [])]],
+      ['today_peak_kwh', hour < 22 ? `08:00–${time}` : '08:00–22:00', [[morning, Math.min(stop, night)]]],
+    ].filter(([key, , ranges]) => Number.isFinite(s[key]) && ranges[0][1] > ranges[0][0]);
     if (!periods.some(([key]) => S.partial(s, key))) periods.sort(([a], [b]) => s[b] - s[a]);
+    return periods;
+  }
+  function dayUse(d) {
+    const s = blockMeta(d, 'summary'), periods = dayParts(d);
+    if (!periods.length) return `每日${kind(d, 'days')}用电从零点累计`;
     const scope = basis(d, 'summary') === 'wall' ? '整机用电' : 'CPU 和显卡估算用电';
-    return `${powerDay(d)}${scope}，` + periods.map(([key, label]) => `${label} ${S.text(s, key, energy)}`).join('，');
+    return `${powerDay(d)}${scope}，` + periods.map(([key, label]) => `${key === 'today_peak_kwh' ? '峰时' : '谷时'} ${label} ${S.text(s, key, energy)}`).join('，');
+  }
+  // 只对照同一版已给出的前台时间带。空段可能是人离开、程序不在前 15 或记录缺失。
+  const currentDay = () => gameViewer && gameViewer === powerViewer && gameViewer === window.Live.viewerKind() ? foreground?.rows?.day : null;
+  function activePrograms(ranges) {
+    const day = currentDay();
+    if (!day?.spans?.length) return null;
+    const start = instant(day.from) / 1000, end = instant(day.to) / 1000;
+    if (!(end > start)) return null;
+    const seconds = new Map();
+    let blank = 0;
+    for (const [from, to] of ranges) {
+      blank += to - from;
+      const first = day.spans.findLastIndex(([t]) => t <= from);
+      for (let i = Math.max(0, first); i < day.spans.length; i++) {
+        const [t, id] = day.spans[i];
+        if (t >= to) break;
+        const duration = Math.min(to, end, day.spans[i + 1]?.[0] ?? end) - Math.max(t, start, from);
+        if (!(duration > 0) || id == null || !foreground.states?.[id]) continue;
+        seconds.set(id, (seconds.get(id) || 0) + duration);
+        blank -= duration;
+      }
+    }
+    const rows = [...seconds].map(([id, duration]) => {
+      const state = foreground.states[id], label = state.display_label ?? state.label;
+      const keys = ['$', state.display_label == null ? 'label' : 'display_label'];
+      const hidden = U.privateField(state) || U.visitorFieldKind(state, keys) === 'hidden';
+      const text = typeof label === 'string' ? U.sp(U.programName(label)) : label;
+      const name = U.fieldHtml(hidden ? { visibility: 'owner', value: text } : text, { kind: gameViewer, name: '前台程序' });
+      return { duration, name: name.includes('live-mark') ? name : name + U.visitorLabel(state, keys, '前台程序', gameViewer) };
+    });
+    return { rows, blank, start, end };
+  }
+  function dayActivity() {
+    const day = currentDay();
+    if (!day?.spans?.length || !data) return '';
+    const parts = dayParts(data).map(([key, , spans]) => {
+      const section = activePrograms(spans);
+      if (!section) return '';
+      const tag = key === 'today_peak_kwh' ? '峰时' : '谷时';
+      const [top, second] = section.rows.sort((a, b) => b.duration - a.duration);
+      if (!top) return `${tag}没标出前台程序`;
+      return `${tag}前台最久${top.duration === second?.duration ? '（并列）' : ''} · ${top.name} ${V.dur(top.duration)}` +
+        (section.blank > .001 ? `，另有 ${V.dur(section.blank)}没标程序` : '');
+    }).filter(Boolean);
+    const end = day.to;
+    const until = instant(end) < instant(summaryCutoff(data)) || U.isStale(foreground) ? `，截至 ${stamp(end)}` : '';
+    return ` 前台只列在用时长前 15 的程序，离开电脑时不计${until}。` + (parts.length ? parts.join('；') + '。' : '');
+  }
+  function minuteActivity(t) {
+    const minute = Math.floor(t / 60) * 60, section = activePrograms([[minute, minute + 60]]);
+    if (!section) return waitingForActivity && !off() ? '正在读前台记录' : '这份数据没有可对照的前台记录';
+    if (minute >= section.end) return `前台记录只到 ${stamp(foreground.rows.day.to)}`;
+    if (minute + 60 <= section.start) return `前台记录从 ${stamp(foreground.rows.day.from)} 开始`;
+    if (!section.rows.length) return '这分钟没标出前台程序';
+    return `前台 · ${section.rows.map(r => r.name).join('、')}` + (section.blank > .001 ? '（只覆盖部分时段）' : '');
+  }
+  function powerActivity(card) {
+    const intro = card.querySelector('.grp__said'), summary = card.querySelector('.grp__say');
+    const comparison = document.createElement('span');
+    let pointedAt = null;
+    const onCurve = t => t != null && t >= instant(data?.power?.from) / 1000 && t <= instant(data?.power?.to) / 1000;
+    function point(t) {
+      pointedAt = onCurve(t) ? t : null;
+      const time = pointedAt ?? peak?.maxAt;
+      if (!data?.power || !Number.isFinite(time)) return U.html(summary, '', false);
+      const title = pointedAt != null ? '' : `${peak.id === 'total' ? '' : peak.label + ' '}平均 ${V.fmt(peak.avg, 'W')}，最高 ${V.fmt(peak.max, 'W')} · `;
+      U.html(summary, `${U.esc(title)}${stamp(new Date(time * 1000).toISOString())} · ${minuteActivity(time)}`, false);
+    }
+    sync.add({ surface: card, point, mark() {} });
+    renderActivity = () => {
+      U.html(comparison, dayActivity(), false);
+      if (intro.textContent && !intro.contains(comparison)) intro.append(comparison);
+      V.cardLineTitle(intro.parentElement);
+      if (pointedAt != null && !onCurve(pointedAt)) sync.at(null);
+      point(pointedAt);
+    };
+    return () => queueMicrotask(renderActivity);
   }
   function interval(key) {
     const b = blockMeta(data, key), w = b?.window, to = w?.to || cutoff(b);
@@ -209,19 +293,22 @@
     const month = { ...fig('month', `${carbonMonth(d)}${kind(d, 'carbon')}累计`, carbon?.month_kwh, '度', carbon, 'month_kwh'), gap: carbonNote(d, carbon?.month_kwh != null) };
     const known = [
       group({ key: 'power', name: '功耗与能耗', pic: '/live/img/grp-power.webp', palette: ['teal', 'violet', 'pink'],
-        line: dayUse(d) + (basis(d, 'power') === 'components' ? '。曲线显示功率（瓦），合计另含主板和外设的估算值' : '。曲线显示功率（瓦）'),
+        line: dayUse(d) + '。电量含后台用电。' + (basis(d, 'power') === 'components' ? '曲线以瓦计，合计另含主板和外设估算值。' : '曲线以瓦计。'),
+        say: (_, [first]) => { peak = first; },
         figures: [fig('today', `${powerDay(d)}${kind(d, 'summary')}累计`, s?.today_kwh, '度', s, 'today_kwh'), month, { key: 'total', label: totalTitle(d), line: 'total' }, { key: 'cpu', label: 'CPU', line: 'cpu' }, { key: 'gpu', label: '显卡', line: 'gpu' }],
         chips: [
           { key: 'parts', label: '各部分功耗', lines: [L('cpu', 'CPU'), L('gpu', '显卡'), L('platform', '主板和外设估算')], unit: 'W', stack: true, floor: 0 },
           { key: 'total', label: totalTitle(d), lines: [L('total', totalTitle(d))], unit: 'W', floor: 0 },
         ],
         build(el) {
+          const updateActivity = powerActivity(el.closest('.grp'));
           const box = document.createElement('div'); el.append(box);
           const readings = V.figures(box);
           const daily = document.createElement('div'); el.append(daily);
           const bars = V.block(daily, V.bars(daily, { title: `近 30 天每天${kind(d, 'days')}用电`, unit: '度', formatValue: energy, series: [{ id: 'energy', label: '累计', hue: 'teal' }] }), () => data, 'days');
           const missing = note(el, '');
           return { set: () => {
+            updateActivity();
             const x = data?.summary, c = data?.carbon, days = energyDays(data), b = blockMeta(data, 'days'), original = cutoff(b) ?? data?.days?.at ?? data?.days?.to;
             const stats = [fig('today', `${powerDay(data)}${kind(data, 'summary')}累计`, x?.today_kwh, '度', x, 'today_kwh'), todayPeak(x), fig('valley', powerDay(data) + '谷时', x?.today_valley_kwh, '度', x, 'today_valley_kwh'), { ...fig('month', `${carbonMonth(data)}${kind(data, 'carbon')}累计`, c?.month_kwh, '度', c, 'month_kwh'), sub: carbonNote(data, c?.month_kwh != null) }];
             const shown = off() ? stats.filter((f) => f.value != null) : stats; box.hidden = off() && !shown.length; readings.set(shown);
@@ -311,7 +398,8 @@
   } },
     merge(d) { const pack = D.merge({ ...d, efficiency: gameRange(d?.efficiency) }, ['power', 'efficiency']); return { ...pack, series: pack.series.map((s) => ({
       ...s, label: ({ cpu: 'CPU', gpu: '显卡', platform: '主板和外设估算' })[s.id] || s.label,
-      ...(s.id === 'efficiency' ? { chart_window: { ...s.chart_window, off_spans: [] } } : {}),
+      ...(s.id === 'efficiency' ? { chart_window: { ...s.chart_window, off_spans: [] } }
+        : ['cpu', 'gpu', 'platform', 'total'].includes(s.id) ? { chart_window: { bucket_seconds: 60, ...s.chart_window } } : {}),
     })) }; },
     render(d, meta) {
       if (d !== data) powerViewer = window.Live.viewerKind();
@@ -325,6 +413,14 @@
     const history = d?.game_history ?? d?.game_status?.history;
     gameSession = history?.played === true ? history.latest_session : null;
     gameViewer = meta?.viewer?.kind;
+    waitingForActivity = false;
+    foreground = meta?.withdrawn || meta?.publicationRevoked ? null : V.blockData(d, off())?.foreground;
+    renderActivity?.();
     renderGame?.();
+  }, phase(s) {
+    if (waitingForActivity && (s.phase === 'none' || s.phase === 'gone')) {
+      waitingForActivity = false;
+      renderActivity?.();
+    }
   } });
 })();
