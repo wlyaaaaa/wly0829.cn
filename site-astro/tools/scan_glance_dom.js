@@ -80,6 +80,7 @@ window.scanGlance = config => {
       if ((x || y) && (escaped || (scrollExcess&&!scaled&&a===r.e))) { const key = sel(r.e) + '|' + sel(a); if (!clippedSeen.has(key)) { clippedSeen.add(key); clipped.push(pack(r.e, r.text, '文字越出画布、卡片或裁剪容器: ' + sel(a), { clipSelector: sel(a), clipRect: rect(b), scrollWidth:a.scrollWidth,clientWidth:a.clientWidth,scrollHeight:a.scrollHeight,clientHeight:a.clientHeight }, r.r)); } } }
     if (!exposed.has(r)) continue; const rx = /(?<![\p{L}\p{N}_])(?:TODO|undefined|NaN|null|lorem)(?![\p{L}\p{N}_])|\{\{|\uFFFD/giu; let match;
     while ((match = rx.exec(r.text))) placeholders.push(pack(r.e, r.text.slice(Math.max(0, match.index - 75), match.index + match[0].length + 90), '可见正文中的占位词或损坏字符', { match: match[0] }, r.r)); }
+  if (config.clipOnly) return clipped;
   const flat = [...exposed].flatMap(r => r.rs.map(q => paint(q, r.e)).filter(Boolean).map(q => ({ ...r, q }))).sort((a, b) => a.q.top - b.q.top), overlapSeen = new Set();
   for (let i = 0; i < flat.length; i++) for (let j = i + 1; j < flat.length && flat[j].q.top < flat[i].q.bottom - t.overlap_px; j++) { const a = flat[i], b = flat[j];
     if (a.e === b.e || a.block === b.block || a.e.contains(b.e) || b.e.contains(a.e) || allow(a.e) || allow(b.e)) continue; const width = Math.min(a.q.right, b.q.right) - Math.max(a.q.left, b.q.left), height = Math.min(a.q.bottom, b.q.bottom) - Math.max(a.q.top, b.q.top);

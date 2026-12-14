@@ -97,6 +97,7 @@ class Replay:
     def __init__(self, dist, objects, packets):
         self.dist, self.objects, self.packets = dist, objects, packets
         self.missing = set()
+        self.clipped = None
         self.pending = set()
         self.last = time.monotonic()
 
@@ -234,6 +235,13 @@ def frames(page, image, route, replay):
         page.add_style_tag(content=SNAPSHOT_STYLE)
         page.evaluate('visualCompare.freeze()')
         page.screenshot(path=image, full_page=True, caret='hide', scale='css', timeout=60000)
+        if route.startswith('/live/') and page.viewport_size['width'] == 900:
+            scanner = Path(__file__).resolve().parents[1] / 'site-astro/tools'
+            page.evaluate((scanner / 'scan_glance_dom.js').read_text('utf8') + '\n;void 0;')
+            layout, replay.clipped = page.evaluate(
+                'config => [visualCompare.measure(0, false), window.scanGlance(config)]',
+                dict(read(scanner / 'scan_glance.json'), clipOnly=True))
+            return layout, observations
         return page.evaluate('visualCompare.measure(0, false)'), observations
 
     # The site's existing camera preview pins the authored composition without
@@ -303,6 +311,8 @@ def scenario(ctx, dist, objects, packets, clock, row, image):
             page.wait_for_function("() => !document.querySelector('.wall .piece.mo-entering')", timeout=9000)
         row['actual'] = page.url.removeprefix(LOCAL)
         elements, animations = frames(page, image, urlsplit(row['actual']).path, replay)
+        if replay.clipped is not None:
+            row['clipped'] = replay.clipped
         row.update(elements=elements, animations=animations, image=image.name)
     except (BrowserError, RuntimeError) as error:
         row['error'] = str(error).splitlines()[0]
