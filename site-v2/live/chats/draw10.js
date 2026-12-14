@@ -251,7 +251,18 @@
   const isRunning = row => (statusKind(row) || row.state) === 'running';
   const helperUnits = html => html.replace(/(^|>)([^<]+)/g, (_, start, text) =>
     start + text.replace(/守根首页|守根|项目|施工|停下|设计|补块|加载|恢复|删除/g, '<span class="live-unit">$&</span>'));
-  U.chatFields = { peopleIn, totalOf, listedOf, earlierCount, bySortAt, isRunning, field, cell, appTag, contentLocked, contentLock, detailReply, stageLabel, originLabel, plain, states, rowState, quota, repeatsState, stepState, stepWord, planInfo, helperTotal, workingHelpers, helperActivity,
+  function duration(seconds) {
+    const hours = Math.floor(seconds / 3600), mins = Math.floor(seconds / 60) % 60, secs = seconds % 60;
+    return [hours && `${hours} 小时`, mins && `${mins} 分`, (secs || !seconds) && `${secs} 秒`].filter(Boolean).join(' ');
+  }
+  function turnTime(row, helper = false) {
+    if (!isRunning(row)) return '';
+    if (Object.hasOwn(row, 'turn_worked_seconds')) return Number.isFinite(row.turn_worked_seconds)
+      ? '本轮已运行 ' + duration(row.turn_worked_seconds) : '本轮运行时间未知';
+    if (Number.isFinite(row.turn_elapsed_seconds)) return '本轮历时 ' + duration(row.turn_elapsed_seconds);
+    return helper && Number.isFinite(row.elapsed_seconds) && row.elapsed_seconds >= 0 ? '帮手历时 ' + duration(row.elapsed_seconds) : '';
+  }
+  U.chatFields = { duration, turnTime, peopleIn, totalOf, listedOf, earlierCount, bySortAt, isRunning, field, cell, appTag, contentLocked, contentLock, detailReply, stageLabel, originLabel, plain, states, rowState, quota, repeatsState, stepState, stepWord, planInfo, helperTotal, workingHelpers, helperActivity,
     makeChatUpdates, latestBoard, hasChatList, KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, helperLive, pastHelperQuota, helperUnits, helperSoftware };
   const badge = c => c?.compaction?.count >= 1 ? `<span class="chat-pill">压缩过 ${esc(c.compaction.count)} 次</span>` : '';
   function compactionFacts(event) {

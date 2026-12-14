@@ -103,8 +103,8 @@
     // 后台的口径说明是术语（“前台窗口区间去重合计”等），这里换成人话；这页的前台时长含人离开的时间，和使用时间页、卡顿和游戏帧率页不是一个算法。
     return [to && (from ? `统计时段 ${from} 至 ${to}` : `截至 ${to}`),
       '前台时长：这个程序的窗口在最前面的时间，耗电按这段时间分摊；人离开电脑、窗口还开着也算，所以通常比“使用时间”页的同一程序长。确认是游戏时，键鼠暂时没动也算在玩，所以不一定比“卡顿和游戏帧率”页长',
-      '平均功率：它在前台时整台电脑 CPU＋显卡的平均功耗，不是它一个程序用的',
-      '计入电量：它在前台时有功率读数的那些时段，CPU＋显卡用的电记到它名下'].filter(Boolean).map(window.LiveUI.sp).join('。') + '。';
+      '平均功率和计入电量都按它在前台时 CPU 和显卡的读数算，包含同时运行的后台程序用电',
+      '缺前台记录时，无法把那段用电归到具体程序。缺功率读数时，那段用电量未知'].filter(Boolean).map(window.LiveUI.sp).join('。') + '。';
   }
   function supplyNote(x) {
     const state = typeof x.supply_state === 'string' ? x.supply_state.replace(/\s*·\s*估算$/, '') : '', { capacity_a: amps, warning_pct: warn, critical_pct: crit } = x.thresholds ?? {};
@@ -184,7 +184,7 @@
     const month = { ...fig('month', `${carbonMonth(d)}${kind(d, 'carbon')}累计`, carbon?.month_kwh, '度', carbon, 'month_kwh'), gap: carbonNote(d, carbon?.month_kwh != null) };
     const known = [
       group({ key: 'power', name: '功耗与能耗', pic: '/live/img/grp-power.webp', palette: ['teal', 'violet', 'pink'],
-        line: `每日${kind(d, 'days')}用电与功耗`,
+        line: `每日${kind(d, 'days')}用电从零点累计` + (basis(d, 'power') === 'components' ? '。曲线的功率合计还包含主板和外设的估算值' : ''),
         figures: [fig('today', `${powerDay(d)}${kind(d, 'summary')}累计`, s?.today_kwh, '度', s, 'today_kwh'), month, { key: 'total', label: totalTitle(d), line: 'total' }, { key: 'cpu', label: 'CPU', line: 'cpu' }, { key: 'gpu', label: '显卡', line: 'gpu' }],
         chips: [
           { key: 'parts', label: '各部分功耗', lines: [L('cpu', 'CPU'), L('gpu', '显卡'), L('platform', '主板和外设估算')], unit: 'W', stack: true, floor: 0 },
@@ -218,24 +218,27 @@
       group({ key: 'scenes', name: '用电场景与峰谷', pic: '/live/img/use-where.webp', palette: ['blue', 'apricot'],
         noReadings: scenesEmpty,
         line: scenesEmpty ? unread(blockMeta(d, 'scenes'))
-          : scene ? `近 24 小时${window.LiveUI.sp(scene.label)}耗电最多` : '近 24 小时按场景、峰谷分开看',
+          : scene ? `近 24 小时，${window.LiveUI.sp(scene.label)}在前台的时段累计用电最多` : '近 24 小时按前台场景、峰谷分开看',
         figures: [fig('scene', scene?.label || '最多的场景', scene?.kwh, 'kWh', scene, 'kwh'), ...['peak', 'valley'].map((key) => { const r = d?.periods?.find((r) => r.id === key); return fig(key, key === 'peak' ? '峰时' : '谷时', r?.kwh, '度', r, 'kwh'); })],
         build: (el) => ranks(el, [
-          { key: 'scenes', title: '近 24 小时，电用在哪类场景', rows: () => { const list = data?.scenes; const total = list?.length && list.every((r) => r.kwh != null && !S.partial(r, 'kwh')) ? list.reduce((a, r) => a + r.kwh, 0) : null; return list?.map((r) => ({ ...row(r.id, r.label, r.kwh, 'kWh', total > 0 && r.kwh != null ? `${Math.round(r.kwh / total * 100)}%` : '', r, 'kwh'), hue: V.categoryHues[r.id] || 'stone' })) ?? null; } },
+          { key: 'scenes', title: '近 24 小时用电，按前台程序分类', rows: () => { const list = data?.scenes; const total = list?.length && list.every((r) => r.kwh != null && !S.partial(r, 'kwh')) ? list.reduce((a, r) => a + r.kwh, 0) : null; return list?.map((r) => ({ ...row(r.id, r.label, r.kwh, 'kWh', total > 0 && r.kwh != null ? `${Math.round(r.kwh / total * 100)}%` : '', r, 'kwh'), hue: V.categoryHues[r.id] || 'stone' })) ?? null; } },
           { key: 'periods', title: '近 24 小时峰时和谷时', rows: () => data?.periods?.map((r) => ({ ...row(r.id, r.id === 'peak' ? '峰时' : r.id === 'valley' ? '谷时' : r.label, r.kwh, '度', '', r, 'kwh'), hue: r.id === 'peak' ? 'apricot' : 'violet' })) ?? null },
         ], () => {
           const sum = (list) => list?.length && list.every((r) => Number.isFinite(r.kwh) && !S.partial(r, 'kwh')) ? list.reduce((a, r) => a + r.kwh, 0) : null;
           const scenes = sum(data?.scenes), periods = sum(data?.periods), diff = scenes != null && periods != null ? periods - scenes : null;
-          return '峰时 08–22 点；谷时 22–08 点。' + (diff > 0.05 ? `场景按前台程序分类合计 ${scenes.toFixed(2)} 度，峰谷按整机合计 ${periods.toFixed(2)} 度，差的 ${diff.toFixed(2)} 度没归到哪类场景。` : '');
+          return '峰时 08–22 点，谷时 22–08 点。场景和峰谷都用 CPU 封装和显卡板卡的实测功率，按实际采样间隔估算用电。'
+            + '每段用电按当时的前台程序归类，包含后台程序用电。缺少前台记录时，无法判断这段用电属于哪类场景。'
+            + '各类场景的工作量没有统一标准，只比较用电量。'
+            + (diff > 0.05 ? `前台场景合计 ${scenes.toFixed(2)} 度，峰谷合计 ${periods.toFixed(2)} 度，相差 ${diff.toFixed(2)} 度。` : '');
         }),
       }, !!d),
       group({ key: 'apps', name: '耗电应用', pic: '/live/img/head-apps.webp', palette: ['violet', 'blue'],
         line: app ? typeof appName(app) === 'object' ? window.LiveUI.sp(appName(app)) : `${window.LiveUI.sp(appName(app))}排在最前` : '按程序前台时段分摊部件能耗',
         figures: [{ ...fig('energy', appName(app) || '最多的应用', app?.kwh, 'kWh', app, 'kwh'), label: appName(app) || '最多的应用', text: app?.kwh == null ? unread(app) : S.text(app, 'kwh', appEnergy), gap: S.has(app) && app.gap }, fig('avg', '它在前台时的平均功率', app?.avg_w, 'W', app, 'avg_w'), fig('time', '它的前台时长', app?.seconds == null ? null : app.seconds / 3600, '小时', app, 'seconds')],
-        build: (el) => ranks(el, [{ key: 'apps', title: '前台场景耗电最多的程序', mark: false, show: 5, rows: () => data?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1)).map(appRow) ?? null }], appsNote),
+        build: (el) => ranks(el, [{ key: 'apps', title: '按程序在前台时计入的电量排序', mark: false, show: 5, rows: () => data?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1)).map(appRow) ?? null }], appsNote),
       }, !!d?.apps),
       group({ key: 'efficiency', name: '游戏能效', pic: '/live/img/grp-cpu.webp', palette: ['violet', 'pink'],
-        line: '每千焦耳电产生的帧数，越高越省电；只算确认在前台的游戏，帧数除以同一段时间处理器和显卡用的电，缺同一段的数不拿别的时段补', figures: game?.last == null ? [] : [gameFigure('efficiency', '最近能效', game.last), gameFigure('game-average', '平均能效', game.avg), gameFigure('game-peak', '最高能效', game.max)],
+        line: '只算确认在前台的游戏。用同批帧数和 CPU、显卡用电量估算每千焦耳能画多少帧，越高越省电。缺一项就跳过这批。平均只算有读数的日子，每天权重相同。', figures: game?.last == null ? [] : [gameFigure('efficiency', '最近能效', game.last), gameFigure('game-average', '平均能效', game.avg), gameFigure('game-peak', '最高能效', game.max)],
         say: () => game?.maxAt == null ? '' : `最高 ${unit(game.max, '帧/千焦耳')}（${stamp(new Date(game.maxAt * 1000).toISOString(), '')}），平均 ${unit(game.avg, '帧/千焦耳')}`,
         chips: [{ key: 'efficiency', label: '游戏能效', lines: [L('efficiency', '游戏能效')], unit: '帧/千焦耳', axisUnit: '', floor: 0 }],
         build(el) {
@@ -266,7 +269,7 @@
           { key: 'ac', title: '此刻的墙上输入 · AC 220V 估算', bar: false, rows: () => { const x = data?.ac; return x ? [row('wall', '墙上输入', x.wall_w, 'W', '', x, 'wall_w'), row('current', '220V 输入电流', x.current_a, 'A', '', x, 'current_a'), row('load', '1000W 电源负载', x.load_pct, '%', '', x, 'load_pct')] : null; } },
           { key: 'rails', title: '电源各轨电流 · 估算', bar: false, rows: () => { const x = data?.rails; return x ? [row('12v', '+12V · CPU、显卡和风扇', x.v12_a, 'A', '', x, 'v12_a'), row('5v', '+5V · USB 和灯光', x.v5_a, 'A', '', x, 'v5_a'), row('3v3', '+3.3V · 主板和 M.2', x.v3_3_a, 'A', '', x, 'v3_3_a')] : null; } },
           { key: 'five_volt', title: '5V 供电余量 · 估算', bar: false, rows: () => { const x = data?.five_volt; return x ? [row('current', '电流', x.current_a, 'A', '', x, 'current_a'), row('load', '负载率', x.load_pct, '%', '', x, 'load_pct'), row('headroom', '余量', x.headroom_a, 'A', supplyNote(x), x, 'headroom_a')] : null; } },
-        ], '和功耗曲线是两种估法，数对不上正常。'),
+        ], '墙上输入估算的是插座供给整机的功率，包含电源自身的损耗。'),
       }, !!(ac || rails || five)),
       group({ key: 'carbon', name: `${carbonMonth(d)}碳排足迹`, pic: '/live/img/grp-long.webp', palette: ['teal', 'blue'],
         figures: [{ ...fig('co2', '碳排估算', carbon?.co2_kg, 'kg CO₂', carbon, 'co2_kg'), gap: carbonNote(d, carbon?.co2_kg != null) }, fig('tree', '树木折合', carbon?.co2_kg == null ? null : carbon?.trees, '棵', carbon, 'trees')],
