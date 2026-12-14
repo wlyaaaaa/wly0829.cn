@@ -156,8 +156,32 @@
   function trends(el) {
     el.innerHTML = '<div class="grp__main"><div class="grp__lead"><button type="button" class="pill-btn apps-trend-back">前台和后台</button><div class="grp__hero"></div></div><div class="grp__chips"></div></div>';
     let chart = null, signature = '', selected = 'contention';
-    const cells = V.chips(el.querySelector('.grp__chips'), { sync, palette: hues, onPick: (k) => { selected = k; draw(); } });
+    const cells = V.chips(el.querySelector('.grp__chips'), { sync, palette: hues, onPick: (k) => { release(); selected = k; draw(); } });
+    // 主图指读会撑高小格文字。保留两条小图原来的指读范围，仍由各自绘图区处理移动和点击。
+    const hits = [], follow = new ResizeObserver(() => {
+      const origin = el.getBoundingClientRect().top;
+      const top = hits.map(h => origin + h.offset - h.plot.getBoundingClientRect().top);
+      hits.forEach((h, i) => { h.area.style.top = top[i] + 'px'; });
+    });
+    function release() {
+      follow.disconnect();
+      for (const h of hits.splice(0)) h.area.remove();
+    }
+    el.addEventListener('pointerover', e => {
+      if (e.pointerType !== 'mouse' || hits.length || !e.target.closest('.chart__plot')) return;
+      const origin = el.getBoundingClientRect().top;
+      for (const plot of el.querySelectorAll('.grp__chips .chart:not(.is-empty) .chart__plot')) {
+        const { top, height } = plot.getBoundingClientRect(), area = document.createElement('span');
+        area.style.cssText = `position:absolute;inset:0 0 auto;height:${height}px`;
+        hits.push({ plot, area, offset: top - origin });
+        plot.append(area);
+        follow.observe(plot);
+        follow.observe(plot.closest('.vz-chip-cell').querySelector('.vz-chip-cell__v'));
+      }
+    });
+    el.addEventListener('pointerleave', release);
     const onRead = (values, t) => {
+      if (t == null && hits.length) release();
       if (t != null || selected === 'contention') return;
       const latest = lastBucket(data?.[selected]);
       // 最后一个钟点没数的线：写它最近一次有数的值和钟点，不再一半写“该时刻未记录”（M342）
@@ -167,10 +191,11 @@
         if (b) b.textContent = last ? `${C.value(last[1], unit)}（最近 ${window.LiveUI.time(new Date(last[0] * 1000).toISOString())}）` : '这段时间没有数';
       }
     };
-    el.querySelector('.apps-trend-back').addEventListener('click', () => { selected = 'contention'; draw(); });
+    el.querySelector('.apps-trend-back').addEventListener('click', () => { release(); selected = 'contention'; draw(); });
     function draw() {
       const payload = merge(data), all = payload?.series || [], next = JSON.stringify(all.map((s) => [s.id, s.label]));
       if (!chart || next !== signature) {
+        release();
         chart?.destroy(); el.querySelector('.grp__hero').replaceChildren(); el.querySelector('.grp__chips').dataset.keys = '';
         chart = C.create(el.querySelector('.grp__hero'), { size: 'hero', lines: all.map((s) => ({ id: s.id, label: lineLabel(s.label), hue: s.hue })), palette: hues, sync, floor: 0, onRead }); signature = next;
       }
