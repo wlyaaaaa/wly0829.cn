@@ -104,27 +104,35 @@
   const pages = new Map(), BOARD = ['running', 'finished'];
   // 已撤的类仍能按天看历史轮次（R44）。
   const runIdsFor = d => [...(R.hasRoster(d) ? shownCats(d).map(c => c.id) : IDS).filter(id => id !== 'excerpt'), R.RETIRED];
-  let ledger, subs = [], board = null, boardOff = false;
+  let ledger, subs = new Map(), board = null, boardOff = false, watchedDate;
   let runIds = [];
   function watchRuns(rollover = false) {
-    for (const s of subs) s.stop();
-    subs = []; board = null;
-    const date = dayOf(filter.date), active = subs;
+    const date = dayOf(filter.date), useBoard = !date && !boardOff;
     const switchDate = () => { shownDate = date; pages.clear(); backPages.clear(); };
-    if (!rollover || !pages.size) switchDate();
-    if (!date && !boardOff) {
+    // 直达某天时，先按已知类别读。总览的名单稍后到，不打断同日同类正在读的首页、续页和补读。
+    if (useBoard || board || date !== watchedDate) {
+      for (const s of subs.values()) s.stop();
+      subs = new Map(); board = null; watchedDate = date;
+      if (!rollover || !pages.size) switchDate();
+    }
+    if (useBoard) {
       board = {};
       const mine = board;
-      for (const status of BOARD) subs.push(Live.watch('automation/runs', { scope: 'board', status }, { phase(st) {
+      for (const status of BOARD) subs.set(status, Live.watch('automation/runs', { scope: 'board', status }, { phase(st) {
         if (board !== mine) return;
         if (!st.data && [400, 404].includes(st.meta?.status)) { boardOff = true; queueMicrotask(() => { if (board === mine) { watchRuns(); schedule(); } }); return; }
         board[status] = st; readBack(status, st, { scope: 'board', status }); schedule();
       } }));
     } else {
+      const active = subs;
       runIds = runIdsFor(state?.data);
+      for (const [id, s] of subs) if (!runIds.includes(id)) {
+        s.stop(); subs.delete(id); pages.delete(id); backPages.delete(id);
+      }
       for (const id of runIds) {
+        if (subs.has(id)) continue;
         const query = { category: id, date, exclude_check_only: 1 };
-        subs.push(Live.watch('automation/runs', query, { phase(st) {
+        subs.set(id, Live.watch('automation/runs', query, { phase(st) {
           if (active !== subs) return;
           // 新日期还没读到时，旧轮次连同原日期留在原处。换身份或撤回时不能沿用。
           if (shownDate !== date) {
@@ -160,15 +168,23 @@
     backPages.set(id, job);
     if (job.done) return;
     job.busy = true;
+    const current = () => backPages.get(id) === job && (!query.date || query.date === dayOf(filter.date));
     (async () => {
       const seen = new Set();
       try {
         while (job.next != null && !seen.has(String(job.next))) {
           seen.add(String(job.next));
           const s = await Live.get('automation/runs', { ...query, cursor: job.next }).catch(() => null);
-          if (query.date && query.date !== dayOf(filter.date)) break;
-          job.retrying = !Array.isArray(s?.data?.items) && P.retrying(s);
-          if (backPages.get(id) !== job || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience || s.meta.at !== st.meta.at) break;
+          if (!current()) break;
+          // 续页用完共用重读后，主读恢复时接着读原游标。换日、换批或先已补齐就让旧通知失效。
+          job.retrying = s?.again ? s : null;
+          if (job.retrying) {
+            s.again.then(() => {
+              if (current() && job.retrying === s) readBack(id, board ? board[id] : pages.get(id), query);
+            });
+            break;
+          }
+          if (s?.readFailed || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience || s.meta.at !== st.meta.at) break;
           job.rows.push(...s.data.items);
           job.next = s.data.next;
           if (job.next == null || past(s.data.items)) { job.done = true; break; }
@@ -191,15 +207,15 @@
   function collect(d) {
     const ids = board ? BOARD : runIds;
     const rows = [], keys = new Set(), totals = {}, waiting = new Set(), missing = new Set();
-    let supplied = 0, paging = false, pageFailed = false;
+    const paging = new Set(), pageFailed = new Set();
+    let supplied = 0;
     for (const id of ids) {
       const st = board ? board[id] : pages.get(id), data = st?.data;
       if (!Array.isArray(data?.items)) { (loaded(st) ? missing : waiting).add(id); continue; }
       supplied++;
       totals[id] = data.total;
       const extra = backPages.get(id);
-      paging ||= !!data.next && !!extra?.busy;
-      pageFailed ||= !!data.next && !extra?.done && !extra?.busy;
+      if (data.next && !extra?.done) (extra?.busy ? paging : pageFailed).add(id);
       const visible = !extra?.done && extra?.visible?.viewer === viewer ? extra.visible : null;
       for (const raw of [...(visible?.first || data.items), ...list((visible || extra)?.rows)]) {
         if (!board && !genuine(raw)) continue;
@@ -236,16 +252,17 @@
   }
   function view(d) {
     const got = collect(d);
-    const categories = runIdsFor(d);
+    // 总列表已由后台按类筛过。总览没到时，不能用旧名单挡住新增类别的轮次。
+    const categories = got.board && !R.hasRoster(d) ? null : runIdsFor(d);
     // 两张总列表后台已经截好 72 小时（照它发布的时刻），不再按这台的钟另截一次，免得和按钮上的数对不上
-    const rows = got.rows.filter(r => categories.includes(r.category) && (got.board || inWindow(r))
+    const rows = got.rows.filter(r => (!categories || categories.includes(r.category)) && (got.board || inWindow(r))
       // 暂缓的轮次照暂缓显示，不算“跑完的”也不算“没做成的”（没有单独的“暂时不修”筛选，主控 11-25）
       && (!filter.family || r.family === filter.family) && (!filter.status || r.status === filter.status && !r.deferred && !r.away));
     let live, done, counts, doneRounds = null;
     const counted = (status, actual) => {
       if (got.board && !filter.family && !filter.status && known(got.totals[status])) return got.totals[status];
-      const missing = got.board ? got.missing.has(status) || got.waiting.has(status) : got.missing.size || got.waiting.size;
-      return missing || got.paging || got.pageFailed || got.legacy ? null : actual;
+      const partial = [got.missing, got.waiting, got.paging, got.pageFailed].some(ids => got.board ? ids.has(status) : ids.size);
+      return partial || got.legacy ? null : actual;
     };
     if (got.board) {
       // 两张列表各排各的：自动修理一件在修、之前几轮已跑完的，在修那轮在“进行中”，跑完的几轮在“近 72 小时跑完的”，件数和后台一致（按轮数）
@@ -271,7 +288,8 @@
   }
 
   // —— 卡片 ——
-  const catLabel = (d, id) => F(cn(list(d.categories).find(c => c.id === id)?.title || R.catName(id, viewer), id), '类别');
+  const catTitle = (d, id) => cn(list(d.categories).find(c => c.id === id)?.title || R.catName(id, viewer), id);
+  const catLabel = (d, id) => F(catTitle(d, id), '类别');
   const range = r => {
     const a = r.startedAt || r.queuedAt, b = r.finishedAt;
     if (!T.stamp(a)) return b ? esc(when(b)) : '';
@@ -502,7 +520,7 @@
   }
   // 按下“全部”以外的按钮时，下面换成的那块
   function lists(d, v) {
-    // 七份列表都读完了、一份也没读到（连不上、服务出错这类）才退回老读数：照实说这会儿读不到（M980）。
+    // 各份列表都回了、一份也没读到（连不上、服务出错这类）才退回老读数：照实说这会儿读不到（M980）。
     // 列表没读到时页面上没有“从几点起读不到”的时刻（摘要的“截至”是别的读数的时刻），所以不写几点起
     if (filter.view === 'problems') return sec('trouble', '当前问题', problemCount(d, v), problemList(d, v));
     const running = filter.view === 'running', status = running ? 'running' : 'finished';
@@ -512,23 +530,23 @@
     const listName = running ? '进行中的轮次' : '跑完的轮次';
     const waiting = `<p class="au-empty">${waitBlock(sources.find(([, st]) => P.retrying(st))?.[1])}</p>`;
     const loading = sources.some(([, s]) => !Array.isArray(s?.data?.items) && P.retrying(s));
-    const reading = affected(v.waiting) || (!running && v.paging) || loading && !cards.length;
-    const missing = affected(v.missing) || (!running && v.pageFailed);
+    const reading = affected(v.waiting) || affected(v.paging) || loading && !cards.length;
+    const missing = affected(v.missing) || affected(v.pageFailed);
     const stamps = [...new Set(sources.filter(([, st]) => Array.isArray(st?.data?.items))
       .map(([key, st]) => P.staleAt(st) || (backPages.get(key)?.retrying ? st.meta?.at : '')).filter(T.stamp))];
     if (!stamps.length && loading && v.legacy && cards.length && T.stamp(state?.meta?.at || d.at)) stamps.push(state?.meta?.at || d.at);
     const datedRead = stamps.length ? `<p class="tp-note" data-tone="off">${stamps.length > 1 ? '其中有 ' : ''}${stamps.map(at => esc(when(at))).join('、')} 的数。</p>` : '';
     const hardMissing = sources.filter(([key, st]) => {
-      const job = backPages.get(key);
-      if (!Array.isArray(st?.data?.items)) return loaded(st) && !P.retrying(st);
-      return !running && st.data.next != null && !job?.done && !job?.busy && !job?.retrying;
+      if (!Array.isArray(st?.data?.items)) return P.retrying(st) ? cards.length && st.readFailed : loaded(st);
+      return v.pageFailed.has(key);
     });
     const legacy = v.legacy && cards.length && hardMissing.length
       ? `<p class="tp-note" data-tone="off">轮次列表暂不可用：下面先用${kinds(d)}各自最近几次拼出来，点不开经过。</p>` : '';
     const loadedRows = v.board ? hardMissing.reduce((n, [key, st]) => n + (st?.data?.items?.length || 0) + (backPages.get(key)?.rows.length || 0), 0) : 0;
     const gap = loadedRows && !filter.family && !filter.status ? `${listName}先读到 ${int(loadedRows)} 轮，后面的还没读到` : cards.length ? `${listName}还有一部分没读到` : `${listName}这次没读到`;
-    const again = hardMissing.map(([, st]) => st?.nextAt).filter(U.waitLeft).sort()[0];
-    const incomplete = hardMissing.length && !legacy ? `<p class="tp-note" data-tone="off">${U.waitMissingHtml(again, gap, true)}</p>` : '';
+    const absent = !board && hardMissing.map(([id]) => U.fieldText(catTitle(d, id), viewer)).join('、');
+    const again = hardMissing.map(([id, st]) => !backPages.get(id)?.retrying && st?.nextAt).filter(U.waitLeft).sort()[0];
+    const incomplete = hardMissing.length && !legacy ? `<p class="tp-note" data-tone="off">${U.waitMissingHtml(again, absent ? `${absent}的轮次还没读全` : gap, true)}</p>` : '';
     if (filter.view === 'running') {
       const next = shownCats(d).filter(c => c.next_at).sort((a, b) => T.stamp(a.next_at) - T.stamp(b.next_at))[0];
       const idle = `<p class="au-empty">这会儿没在跑${next ? ` · 下一个：${esc(when(next.next_at))} ${catLabel(d, next.id)}` : ''}</p>`;
@@ -922,11 +940,10 @@
   }
 
   // —— 快讯：只放开始、跑完、停了，不放摘一句（runs.js 里拼）——
-  const feed = d => { const got = collect(d); return R.ticker(d, got.legacy ? null : got.rows, viewer); };
   // 快讯一条都没摆出来、又有一份轮次读口这次没读到或还在读时，照共用的等数说法写（正在读快讯／快讯这次没读到 · N 秒后再读），
   // 不说成“最近没有新动静”；没读到的那份用它自己的下次再读时刻倒数（M1789）
-  function tickState(d) {
-    const got = collect(d), of = id => board ? board[id] : pages.get(id);
+  function tickState(got) {
+    const of = id => board ? board[id] : pages.get(id);
     const failed = [...got.missing].map(of).find(st => st?.readFailed);
     return failed ? { ...failed, data: null } : got.waiting.size ? { ...state, data: null, readFailed: false } : state;
   }
@@ -1003,8 +1020,9 @@
       ${all ? `${table(d, v)}<div class="tp-grid au-top">${results(d)}${usage(d)}</div>` : `<div class="au-list">${lists(d, v)}</div>`}`, viewer),
       all ? measureResults : null, '.tp-head p, .tp-note, .au-now p, .au-last-summary, .au-full p, .au-name > span, .au-foot, .au-win__tail, .au-sched .tp-sub > small');
     drawn = true;
-    const news = feed(d);
-    page.tick.set(news, { off: state.offline, state: news.length ? state : tickState(d) });
+    // 快讯用这次绘制已经整理好的全部轮次，不跟着下方列表的筛选走。
+    const news = R.ticker(d, v.legacy ? null : v.rows, viewer);
+    page.tick.set(news, { off: state.offline, state: news.length ? state : tickState(v) });
     // 只在进页那一次按地址里的 #… 滚过去
     if (!landed) { landed = true; if (location.hash) T.reveal(location.hash.slice(1)); }
   }
