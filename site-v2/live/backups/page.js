@@ -307,7 +307,7 @@
         !cloud && (copy?.count != null || earlier) && copy?.checked_at && (!lastCheck || Date.parse(confirmedAt) !== Date.parse(copy.checked_at)) && `${earlier ? '上次核对' : '清单核对'} ${stamp(copy.checked_at).trim()}`,
         !cloud && !original && copy?.count == null && (gaps.count || receiptField('份数', copy?.missing?.count)),
         gaps.bytes,
-        copy?.failed > 0 && `失败 ${D.transferCount(copy, 'failed', key)}`,
+        copy?.failed > 0 && `${cloud ? '上传失败' : '失败'} ${D.transferCount(copy, 'failed', key)}`,
         lastCheck,
         original && D.sourceSubset(copy, stamp),
         copy?.content_at && `${content} ${stamp(copy.content_at).trim()}`,
@@ -464,8 +464,8 @@
     if (!offline() || photos.sent != null || photos.total != null) {
       const pair = D.pair(photos), known = photos.sent != null && photos.total != null, items = (o, key) => D.count(o, key) + (o[key] == null ? '' : ' 项');
       const [wait, confirm] = Number.isFinite(photos.unconfirmed) ? photoWait(photos, pending) : [D.photoUploadWait(pending)];
-      const counts = [pending.count == null && offline() ? '' : wait, confirm, D.photoReadFailure(photos),
-        photos.failed == null && offline() ? '' : `失败 ${photos.failed === 0 ? '0 项' : items(photos, 'failed')}`];
+      const counts = [pending.count == null && offline() ? '' : wait, confirm,
+        photos.failed == null && offline() ? '' : `上传失败 ${photos.failed === 0 ? '0 项' : items(photos, 'failed')}`, D.photoReadFailure(photos)];
       const countText = counts.filter(Boolean).map((text, i, list) => {
         const parts = esc(text).split(/(?<=，)/);
         if (i < list.length - 1) parts[parts.length - 1] += '&nbsp;·';
