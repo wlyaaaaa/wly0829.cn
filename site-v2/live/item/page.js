@@ -118,7 +118,7 @@
     part('meta').hidden = !bits.length; U.html(part('meta'), bits.map(x => `<span>${U.fieldHtml(x)}</span>`).join(''));
     // 等你的事：多一行“来源：替你看新消息 · 11-23 22:30 那一轮 ›”，点了到那一轮；后台没写明哪一轮的老卡不写（本人 11-24 定的来回的路）
     const runs = !issue && !privateItem && window.LiveRuns ? window.LiveRuns.sources(d, viewer) : [];
-    if (part('source')) { part('source').hidden = !runs.length; U.html(part('source'), runs.length ? `来源：${runs.map(r => (r.href ? `<a href="${esc(route(r.href))}">${esc(r.label)} ›</a>` : esc(r.label)) + (runs.length > 1 && r.action ? `<small>${esc(r.action)}</small>` : '')).join('、')}` : ''); }
+    if (part('source')) { part('source').hidden = !runs.length; U.html(part('source'), runs.length ? `来源：${runs.map(r => (r.href ? `<a href="${esc(route(r.href))}" data-mo-open>${esc(r.label)} ›</a>` : esc(r.label)) + (runs.length > 1 && r.action ? `<small>${esc(r.action)}</small>` : '')).join('、')}` : ''); }
     const check = d.origin?.last_check;
     const oldStamp = [d.stale_text, d.why].map(v => U.fieldText(v, viewer)).join(' ').match(/最近一次记录于\s*((?:\d\d-\d\d\s+)?\d\d:\d\d)/u)?.[1];
     let readout = d.status_subject ? d.why || d.stale_text : oldStamp && `事项状态上次记录于 ${oldStamp}`;
