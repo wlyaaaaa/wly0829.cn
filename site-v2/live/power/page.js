@@ -6,7 +6,7 @@
   let data = null, at = null, read = {}, powerViewer, gameSession = null, gameViewer, renderGame;
   const off = () => !!window.LiveUI.offline?.();
   const unread = (source, nextAt = read.nextAt) => off() ? U.offlineCardText() : !data || source?.state === 'computing' || source?.q === 'warming' ? U.waitWord : U.waitMissing(nextAt, source?.gap || source?.reason, read.readFailed || failed(source));
-  const energy = (v) => v == null ? unread() : `${Number(v.toFixed(Math.abs(v) < 10 ? 2 : 1))} 度`;
+  const energy = (v) => v == null ? unread() : `${v > 0 && v < 0.01 ? v : Number(v.toFixed(Math.abs(v) < 10 ? 2 : 1))} 度`;
   const unit = (v, u) => u === '度' || u === 'kWh' ? energy(v) : C.value(v, u) ?? unread();
   const fig = (key, label, value, u, source, field = key) => S.figure({ key, label: U.sp(label), value, unit: u, text: value == null ? unread(source) : ['度', 'kWh'].includes(u) ? energy(value) : undefined }, source, field);
   const row = (key, name, value, u, sub = '', source, field = key) => S.row({ key, name: U.sp(name), value, text: value == null ? unread(source) : unit(value, u), sub }, source, field);
@@ -56,6 +56,25 @@
     const date = dayOf(t);
     return date && `${date === day ? '' : date.slice(5) + ' '}${window.LiveUI.time(t)}`;
   }
+  function dayUse(d) {
+    const s = blockMeta(d, 'summary'), end = s.window?.to || cutoff(s);
+    const fallback = `每日${kind(d, 'days')}用电从零点累计`;
+    if (!dayOf(end)) return fallback;
+    const time = beijing(instant(end)).slice(11, 19).replace(/:00$/, ''), hour = Number(time.slice(0, 2));
+    const periods = [
+      ['today_valley_kwh', hour < 8 ? `00:00–${time}` : hour < 22 ? '00:00–08:00' : `00:00–08:00 和 22:00–${time} 合计`],
+      ['today_peak_kwh', hour < 22 ? `08:00–${time}` : '08:00–22:00'],
+    ].filter(([key]) => Number.isFinite(s[key]) && (hour >= 8 || key !== 'today_peak_kwh'));
+    if (!periods.length) return fallback;
+    if (!periods.some(([key]) => S.partial(s, key))) periods.sort(([a], [b]) => s[b] - s[a]);
+    const scope = basis(d, 'summary') === 'wall' ? '整机用电' : 'CPU 和显卡估算用电';
+    return `${powerDay(d)}${scope}，` + periods.map(([key, label]) => `${label} ${S.text(s, key, energy)}`).join('，');
+  }
+  function interval(key) {
+    const b = blockMeta(data, key), w = b?.window, to = w?.to || cutoff(b);
+    if (dayOf(w?.from) && dayOf(to)) return `${stamp(w.from, '')} 至 ${stamp(to, dayOf(w.from))}`;
+    return dayOf(to) ? `截至 ${stamp(to)}` : '近 24 小时';
+  }
   function readingNote(b, label, has, t = cutoff(b), day) {
     const when = has && stamp(t, day);
     const state = failed(b) ? `${label}更新失败${when ? `，保留到 ${when}` : has ? '，保留上次读数' : ''}` : when && (off() || window.LiveUI.isStale?.(b)) ? `截至 ${when}` : '';
@@ -91,20 +110,23 @@
     return [range && `统计时段 ${from.slice(offset)} ${U.time(w.from)} 至 ${to.slice(offset)} ${U.time(w.to)}`, ...notes].filter(Boolean).join(' · ');
   }
   const appName = (a) => a?.display_label || a?.name || (a?.hidden || a?.hidden_block || a?.visibility === 'owner' ? a : undefined);
-  const appEnergy = (v) => `${v.toFixed(Math.abs(v) < 10 ? 2 : 1)} 度`;
+  const appEnergy = (v) => v < 0.01 ? energy(v) : `${v.toFixed(Math.abs(v) < 10 ? 2 : 1)} 度`;
   function appRow(r, index) {
     const name = appName(r), key = typeof name === 'string' && typeof r.name === 'string' ? r.name : `app-${index}`;
     const front = S.text(r, 'seconds', V.dur);
     const sub = [r.avg_w == null ? '' : `它在前台时 CPU＋显卡平均 ${S.text(r, 'avg_w', (v) => unit(v, 'W'))}`, r.seconds == null ? front : `窗口在前台共 ${front}`].filter(Boolean).join(' · ');
-    return { ...r, ...row(key, name, r.kwh, '度', sub, r, 'kwh'), name, text: r.kwh == null ? unread(r) : `计入电量 ${S.text(r, 'kwh', appEnergy)}`, hue: V.categoryHues[r.category] || 'stone' };
+    return { ...r, ...row(key, name, r.kwh, '度', sub, r, 'kwh'), name, text: r.kwh == null ? unread(r) : `同期用电 ${S.text(r, 'kwh', appEnergy)}`, hue: V.categoryHues[r.category] || 'stone' };
+  }
+  function share(kwh, total) {
+    if (!total || kwh == null) return '';
+    const pct = 100 * kwh / total;
+    return pct > 0 && pct < 1 ? '＜1%' : `${Math.round(pct)}%`;
   }
   function appsNote() {
-    const b = blockMeta(data, 'apps'), range = b?.kwh_label && b.window, from = stamp(range?.from, ''), to = stamp(range?.to ?? cutoff(b), from ? '' : undefined);
-    // 后台的口径说明是术语（“前台窗口区间去重合计”等），这里换成人话；这页的前台时长含人离开的时间，和使用时间页、卡顿和游戏帧率页不是一个算法。
-    return [to && (from ? `统计时段 ${from} 至 ${to}` : `截至 ${to}`),
-      '前台时长：这个程序的窗口在最前面的时间，耗电按这段时间分摊；人离开电脑、窗口还开着也算，所以通常比“使用时间”页的同一程序长。确认是游戏时，键鼠暂时没动也算在玩，所以不一定比“卡顿和游戏帧率”页长',
-      '平均功率和计入电量都按它在前台时 CPU 和显卡的读数算，包含同时运行的后台程序用电',
-      '缺前台记录时，无法把那段用电归到具体程序。缺功率读数时，那段用电量未知'].filter(Boolean).map(window.LiveUI.sp).join('。') + '。';
+    return [
+      '前台时长是这个程序的窗口在最前面的时间。人离开电脑、窗口还开着也算，所以通常比“使用时间”页的同一程序长。确认是游戏时，键鼠暂时没动也算在玩，所以不一定比“卡顿和游戏帧率”页长',
+      '平均功率和同期用电都按它在前台时 CPU 和显卡的读数算，包含后台程序用电，无法据此判断单个程序耗了多少电',
+      '缺前台记录时，无法判断当时哪个程序在前台。缺功率读数时，那段用电量未知'].filter(Boolean).map(window.LiveUI.sp).join('。') + '。';
   }
   function supplyNote(x) {
     const state = typeof x.supply_state === 'string' ? x.supply_state.replace(/\s*·\s*估算$/, '') : '', { capacity_a: amps, warning_pct: warn, critical_pct: crit } = x.thresholds ?? {};
@@ -137,7 +159,10 @@
         node.splitText(icon[0].length);
         node.replaceWith(mark);
       }
-      el.querySelectorAll('.grp-split__k').forEach((n, i) => { n.textContent = off() ? sections[i].title.replace(/^此刻的/, '') : sections[i].title; });
+      el.querySelectorAll('.grp-split__k').forEach((n, i) => {
+        const { title, key } = sections[i];
+        n.textContent = (off() ? title.replace(/^此刻的/, '') : title) + (['scenes', 'periods', 'apps'].includes(key) ? ` · ${interval(key)}` : '');
+      });
       missing.hidden = off() || !names.length; U.html(missing, missing.hidden ? '' : U.esc(`${[...new Set(names)].map(U.sp).join('、')}：${unread()}`));
       if (p) { p.textContent = typeof text === 'function' ? text() : text; p.hidden = !p.textContent || rows.every((r) => r == null); }
     } };
@@ -184,7 +209,7 @@
     const month = { ...fig('month', `${carbonMonth(d)}${kind(d, 'carbon')}累计`, carbon?.month_kwh, '度', carbon, 'month_kwh'), gap: carbonNote(d, carbon?.month_kwh != null) };
     const known = [
       group({ key: 'power', name: '功耗与能耗', pic: '/live/img/grp-power.webp', palette: ['teal', 'violet', 'pink'],
-        line: `每日${kind(d, 'days')}用电从零点累计` + (basis(d, 'power') === 'components' ? '。曲线的功率合计还包含主板和外设的估算值' : ''),
+        line: dayUse(d) + (basis(d, 'power') === 'components' ? '。曲线显示功率（瓦），合计另含主板和外设的估算值' : '。曲线显示功率（瓦）'),
         figures: [fig('today', `${powerDay(d)}${kind(d, 'summary')}累计`, s?.today_kwh, '度', s, 'today_kwh'), month, { key: 'total', label: totalTitle(d), line: 'total' }, { key: 'cpu', label: 'CPU', line: 'cpu' }, { key: 'gpu', label: '显卡', line: 'gpu' }],
         chips: [
           { key: 'parts', label: '各部分功耗', lines: [L('cpu', 'CPU'), L('gpu', '显卡'), L('platform', '主板和外设估算')], unit: 'W', stack: true, floor: 0 },
@@ -200,7 +225,6 @@
             const x = data?.summary, c = data?.carbon, days = energyDays(data), b = blockMeta(data, 'days'), original = cutoff(b) ?? data?.days?.at ?? data?.days?.to;
             const stats = [fig('today', `${powerDay(data)}${kind(data, 'summary')}累计`, x?.today_kwh, '度', x, 'today_kwh'), todayPeak(x), fig('valley', powerDay(data) + '谷时', x?.today_valley_kwh, '度', x, 'today_valley_kwh'), { ...fig('month', `${carbonMonth(data)}${kind(data, 'carbon')}累计`, c?.month_kwh, '度', c, 'month_kwh'), sub: carbonNote(data, c?.month_kwh != null) }];
             const shown = off() ? stats.filter((f) => f.value != null) : stats; box.hidden = off() && !shown.length; readings.set(shown);
-            box.querySelectorAll('.vz-fig__v').forEach((v) => { const m = /^(至少 )?([\d.]+) 度$/.exec(v.textContent); if (m) v.innerHTML = `${m[1] ? '<small>至少 </small>' : ''}<b>${m[2]}</b><small>度</small>`; });
             daily.hidden = days.length < 2;
             const absent = stats.filter((f) => f.value == null).map((f) => f.label); if (daily.hidden) absent.push(`每日${kind(data, 'days')}用电`); missing.hidden = off() || !absent.length; U.html(missing, missing.hidden ? '' : U.esc(`${absent.join('、')}：${unread()}`));
             if (!daily.hidden) bars.set({
@@ -215,27 +239,28 @@
           } };
         },
       }, !!(d?.power || d?.days || s)),
-      group({ key: 'scenes', name: '用电场景与峰谷', pic: '/live/img/use-where.webp', palette: ['blue', 'apricot'],
+      group({ key: 'scenes', name: '前台活动与峰谷用电', pic: '/live/img/use-where.webp', palette: ['blue', 'apricot'],
         noReadings: scenesEmpty,
         line: scenesEmpty ? unread(blockMeta(d, 'scenes'))
-          : scene ? `近 24 小时，${window.LiveUI.sp(scene.label)}在前台的时段累计用电最多` : '近 24 小时按前台场景、峰谷分开看',
-        figures: [fig('scene', scene?.label || '最多的场景', scene?.kwh, 'kWh', scene, 'kwh'), ...['peak', 'valley'].map((key) => { const r = d?.periods?.find((r) => r.id === key); return fig(key, key === 'peak' ? '峰时' : '谷时', r?.kwh, '度', r, 'kwh'); })],
+          : '近 24 小时按前台活动和峰谷分别统计。场景用电包含后台工作，合计数看不出每小时哪个程序在前台。',
+        figures: [fig('scene', scene?.label || '前台活动', scene?.kwh, 'kWh', scene, 'kwh'), ...['peak', 'valley'].map((key) => { const r = d?.periods?.find((r) => r.id === key); return fig(key, key === 'peak' ? '峰时' : '谷时', r?.kwh, '度', r, 'kwh'); })],
         build: (el) => ranks(el, [
-          { key: 'scenes', title: '近 24 小时用电，按前台程序分类', rows: () => { const list = data?.scenes; const total = list?.length && list.every((r) => r.kwh != null && !S.partial(r, 'kwh')) ? list.reduce((a, r) => a + r.kwh, 0) : null; return list?.map((r) => ({ ...row(r.id, r.label, r.kwh, 'kWh', total > 0 && r.kwh != null ? `${Math.round(r.kwh / total * 100)}%` : '', r, 'kwh'), hue: V.categoryHues[r.id] || 'stone' })) ?? null; } },
-          { key: 'periods', title: '近 24 小时峰时和谷时', rows: () => data?.periods?.map((r) => ({ ...row(r.id, r.id === 'peak' ? '峰时' : r.id === 'valley' ? '谷时' : r.label, r.kwh, '度', '', r, 'kwh'), hue: r.id === 'peak' ? 'apricot' : 'violet' })) ?? null },
+          { key: 'scenes', title: '按前台活动归类的同期用电', rows: () => { const list = data?.scenes; const total = list?.length && list.every((r) => r.kwh != null && !S.partial(r, 'kwh')) ? list.reduce((a, r) => a + r.kwh, 0) : null; return list?.map((r) => ({ ...row(r.id, r.label, r.kwh, 'kWh', share(r.kwh, total), r, 'kwh'), hue: V.categoryHues[r.id] || 'stone' })) ?? null; } },
+          { key: 'periods', title: '峰谷时段用电', rows: () => data?.periods?.map((r) => ({ ...row(r.id, r.id === 'peak' ? '峰时 08–22 点' : r.id === 'valley' ? '谷时 22–08 点' : r.label, r.kwh, '度', '', r, 'kwh'), hue: r.id === 'peak' ? 'apricot' : 'violet' })) ?? null },
         ], () => {
           const sum = (list) => list?.length && list.every((r) => Number.isFinite(r.kwh) && !S.partial(r, 'kwh')) ? list.reduce((a, r) => a + r.kwh, 0) : null;
-          const scenes = sum(data?.scenes), periods = sum(data?.periods), diff = scenes != null && periods != null ? periods - scenes : null;
-          return '峰时 08–22 点，谷时 22–08 点。场景和峰谷都用 CPU 封装和显卡板卡的实测功率，按实际采样间隔估算用电。'
+          const sameRange = ['from', 'to'].every(k => instant(data?.blocks?.scenes?.window?.[k]) === instant(data?.blocks?.periods?.window?.[k]));
+          const scenes = sum(data?.scenes), periods = sum(data?.periods), diff = sameRange && scenes != null && periods != null ? periods - scenes : null;
+          return '场景和峰谷都用 CPU 封装和显卡板卡的实测功率，按实际采样间隔估算用电。'
             + '每段用电按当时的前台程序归类，包含后台程序用电。缺少前台记录时，无法判断这段用电属于哪类场景。'
             + '各类场景的工作量没有统一标准，只比较用电量。'
-            + (diff > 0.05 ? `前台场景合计 ${scenes.toFixed(2)} 度，峰谷合计 ${periods.toFixed(2)} 度，相差 ${diff.toFixed(2)} 度。` : '');
+            + (diff > 0.05 ? `前台场景合计 ${energy(scenes)}，峰谷合计 ${energy(periods)}，相差 ${energy(diff)}。` : '');
         }),
       }, !!d),
-      group({ key: 'apps', name: '耗电应用', pic: '/live/img/head-apps.webp', palette: ['violet', 'blue'],
-        line: app ? typeof appName(app) === 'object' ? window.LiveUI.sp(appName(app)) : `${window.LiveUI.sp(appName(app))}排在最前` : '按程序前台时段分摊部件能耗',
-        figures: [{ ...fig('energy', appName(app) || '最多的应用', app?.kwh, 'kWh', app, 'kwh'), label: appName(app) || '最多的应用', text: app?.kwh == null ? unread(app) : S.text(app, 'kwh', appEnergy), gap: S.has(app) && app.gap }, fig('avg', '它在前台时的平均功率', app?.avg_w, 'W', app, 'avg_w'), fig('time', '它的前台时长', app?.seconds == null ? null : app.seconds / 3600, '小时', app, 'seconds')],
-        build: (el) => ranks(el, [{ key: 'apps', title: '按程序在前台时计入的电量排序', mark: false, show: 5, rows: () => data?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1)).map(appRow) ?? null }], appsNote),
+      group({ key: 'apps', name: '前台程序与同期用电', pic: '/live/img/head-apps.webp', palette: ['violet', 'blue'],
+        line: '程序在前台时，CPU 和显卡的用电也包含后台工作。这里看不出单个程序的耗电量。',
+        figures: [{ ...fig('energy', appName(app) || '前台程序', app?.kwh, 'kWh', app, 'kwh'), label: appName(app) || '前台程序', text: app?.kwh == null ? unread(app) : S.text(app, 'kwh', appEnergy), gap: S.has(app) && app.gap }, fig('avg', '它在前台时的平均功率', app?.avg_w, 'W', app, 'avg_w'), fig('time', '它的前台时长', app?.seconds == null ? null : app.seconds / 3600, '小时', app, 'seconds')],
+        build: (el) => ranks(el, [{ key: 'apps', title: '按程序在前台时的用电量排序', mark: false, show: 5, rows: () => data?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1)).map(appRow) ?? null }], appsNote),
       }, !!d?.apps),
       group({ key: 'efficiency', name: '游戏能效', pic: '/live/img/grp-cpu.webp', palette: ['violet', 'pink'],
         line: '只算确认在前台的游戏。用同批帧数和 CPU、显卡用电量估算每千焦耳能画多少帧，越高越省电。缺一项就跳过这批。平均只算有读数的日子，每天权重相同。', figures: game?.last == null ? [] : [gameFigure('efficiency', '最近能效', game.last), gameFigure('game-average', '平均能效', game.avg), gameFigure('game-peak', '最高能效', game.max)],
@@ -292,7 +317,6 @@
       if (d !== data) powerViewer = window.Live.viewerKind();
       data = d; read = meta; at = meta?.at || d?.window?.to || null; const list = groups(); board.set(list); window.LiveAdaptive?.tail($('board'), list);
       $('board').querySelector('[data-key="scenes"]')?.classList.toggle('power-scenes-empty', !!list.find(g => g.key === 'scenes')?.noReadings);
-      document.querySelectorAll('#board .grp__fv').forEach(v => { const m = /^(至少 )?([\d.]+) 度$/.exec(v.textContent); if (m) v.innerHTML = `${m[1] ? '<small>至少 </small>' : ''}<b>${m[2]}</b><small>度</small>`; });
       if (d?.note?.length) { const U = window.LiveUI; U.html($('hero').querySelector('[data-part="note"]'), [].concat(d.note).map((s) => `<span>${U.esc(U.sp(s).replace(/(\d+(?:\.\d+)?)\s*kWh/g, (_, n) => energy(Number(n))))}</span>`).join('')); }
       S.finish(d, { power: ['summary', 'power', 'days', 'carbon'], scenes: ['scenes', 'periods'], supply: ['ac', 'rails', 'five_volt'] });
     },
