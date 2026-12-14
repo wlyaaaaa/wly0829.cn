@@ -165,9 +165,21 @@
     const mark = k.col === 'archived' ? `${window.LiveBoard.icon('check', 'chat-status__ico')}` : '';
     return `<span class="chat-status" data-tone="${k.tone}"${kind === 'running' ? ' data-breathe' : ''}${kind === 'unknown' ? ` title="${esc(unknownRule())}"` : ''}>${mark}${esc(label)}</span>`;
   }
+  // 名单齐全才能从逐人状态核对在做人数。部分名单、合并行仍沿用回包的说明。
+  function listedRunning(c) {
+    const rows = Array.isArray(c.helpers) ? c.helpers : c.helpers?.items;
+    const total = c.helper_counts?.total ?? c.helpers?.total;
+    if (!Array.isArray(rows) || total != null && rows.length !== total ||
+        rows.some(h => h.private_count || !statusKind(h, true) && !h.state)) return null;
+    return rows.filter(U.chatFields.isRunning).length;
+  }
   // 状态原因由后台提供。拿到的是两分钟前的状态时，标它自己的观测时刻。
   function reasonParts(c, keep = false) {
-    const words = U.chatFields.statusReasonText(c, viewer);
+    let words = U.chatFields.statusReasonText(c, viewer);
+    if (/^帮手在做 \d+ 个$/.test(words)) {
+      const n = listedRunning(c);
+      if (n != null) words = n ? `帮手在做 ${n} 个` : '';
+    }
     const seen = Date.parse(c.status_observed_at), asOf = Date.parse(boardVisitorAt() || boardOf()?.as_of);
     const old = Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 ? esc(`${dayClock(c.status_observed_at)} 的状态`) : '';
     return [words && words !== rowState(c, viewer) && esc(words), keep ? old.replace(/的状态$/, '<span class="live-parts__keep">的状态</span>') : old].filter(Boolean);
@@ -222,7 +234,7 @@
     const e = c.estimate, actual = Object.hasOwn(c, 'worked_seconds') ? c.worked_seconds : Number.isFinite(e?.worked_min) ? Math.round(e.worked_min * 60) : null;
     // M915 四栏里（column 有值）：行首已经写了排序用的时刻和状态标签，停下、做完的行不再另写“已停止 · 11-25 14:57:03”
     const clock = Number.isFinite(Date.parse(c.at)) && !(column && (completed || /没动静/.test(rowState(c, viewer)))) && (completed ? `${c.state === 'ended_unknown' ? '最后活动 ' : ''}${U.date(c.at)} ${clockWithSeconds.format(new Date(c.at))}` : c.state === 'running' ? U.chatActivity(c, at) : `最后活动 ${stamp(c.at)}`);
-    const stillWorking = !column && c.state === 'done' && workingHelpers(c);
+    const stillWorking = !column && c.state === 'done' && (listedRunning(c) ?? workingHelpers(c));
     const activity = [stillWorking ? '对话已结束' : !column && completed && !U.chatFields.quota(c, viewer) && stateText(c), stillWorking && `后台帮手另在处理（${stillWorking} 个）`, clock].filter(Boolean).join(' · ');
     const timing = [Number.isFinite(c.elapsed_seconds) && `历时 ${duration(c.elapsed_seconds)}`, Number.isFinite(actual) && `上次登记工时 ${duration(actual)}`, turnTime(c),
       e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, Math.round(e?.over_min) > 0 && `超 ${Math.round(e.over_min)} 分钟`, startedAt && !compactStart && `${startLabel} ${stamp(startedAt)}`, activity].filter(Boolean).join(' · ');
@@ -280,7 +292,7 @@
       const recordedQuota = completed && U.chatFields.pastHelperQuota(h, viewer);
       if (h.private_count) return `<li class="helper helper--sum">${U.visibilityNote({ visibility: 'owner', hidden_what: `其中 ${h.private_count} 个${groupedPreview ? '在干的' : ''}帮手` }, viewer)}</li>`;
       if (h.q === 'warming') return '<li class="helper">正在准备</li>';
-      return `<li class="helper" data-helper-id="${esc(h.id ?? h.key ?? '')}"><div>${phrases([`<span class="helper__who" style="display:inline-flex;align-items:center;gap:8px">${lamp(h)}<span class="chat-tag">帮手</span>${who(h)}${U.visitorWholeHidden(c) ? '' : U.visitorHiddenMark(h, '这个帮手', viewer)}</span>`, helperTitle(h, c), helperTime(h, at, recordedQuota)])}${U.draw10?.helperDetailHtml?.(h, viewer) || ''}</div><span class="helper__at${U.chatFields.isRunning(h) ? ' is-now' : ''}">${esc(recordedQuota?.label || stateText(h))}</span></li>`;
+      return `<li class="helper" data-helper-id="${esc(h.id ?? h.key ?? '')}"><div>${phrases([`<span class="helper__who" style="display:inline-flex;align-items:center;gap:8px">${lamp(h)}<span class="chat-tag">帮手</span>${who(h)}${U.visitorWholeHidden(c) ? '' : U.visitorHiddenMark(h, '这个帮手', viewer)}</span>`, helperTitle(h, c), helperTime(h, at, recordedQuota)])}${U.draw10?.helperDetailHtml?.(h, viewer, c) || ''}</div><span class="helper__at${U.chatFields.isRunning(h) ? ' is-now' : ''}">${esc(recordedQuota?.label || stateText(h))}</span></li>`;
     }) : '';
     const waitBadge = waitLabel ? `<span class="chat-pill">${esc(waitLabel)}</span>` : '';
     const detailAction = href ? `<a class="btn btn--sm chat-detail-link" href="${href}" data-mo-press>${locked ? '看对话详情' : '看完整对话'} <span aria-hidden="true">›</span></a>` : '';
@@ -1183,7 +1195,9 @@
     homeChats = d?.chats || null; headerBoard = readBoard(homeChats);
     headerVisitorAt = meta.visitorAt; homeSources = { data: homeChats, viewer }; drawSources(); homeAt = meta.at;
     if (!homeChats && !activeChats && !boardOf() && d?.q !== 'warming' && d != null) missing(listGap(activeListState || meta, activeListState?.data || d));
-    updateBoard(meta.at, !d || meta.withdrawn || meta.publicationRevoked);
+    // 完整名单已经由专口接管。页眉只更新自己的数，不重排未变的名单和已展开的帮手。
+    const clear = !d || meta.withdrawn || meta.publicationRevoked;
+    if (clear || !U.chatFields.hasChatList(baseBoard)) updateBoard(meta.at, clear);
     L.lightUp([$('hero'), $('active'), $('recent'), $('notices')]);
   }, link(s) {
     reportList(s, headerBoard);
