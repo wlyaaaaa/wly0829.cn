@@ -286,7 +286,6 @@
       // 锁屏用自己的颜色：和“没记录”同为石灰色时，点图例“锁屏”带子上看不出哪段亮了。
       // SIM1 跟下面“近 30 天每天流量”同一个青色；橙在实况里表示出毛病（M1268）
       const hues = { wifi: 'blue', sim2: 'violet', none: 'stone', off: '#8f9bb3' };
-      if (s.id === 'collect-timeline') hues.waiting = 'blue';
       const usage = s.id === 'usage-timeline';
       const states = s.timeline.states.map((state, i) => ({
         ...state,
@@ -308,22 +307,12 @@
       const since = s.id === 'network-timeline' ? seconds(phone?.collect?.since) : NaN, day = data.rows?.day;
       const sinceStart = Number.isFinite(since) && day?.spans?.[0]?.[1] == null && seconds(day.from) < since && since < seconds(day.to)
         && Math.abs((day.spans[1]?.[0] ?? NaN) - since) <= 60 ? since : null;
-      const collecting = s.id === 'collect-timeline', waiting = collecting && states.find(state => state.id === 'waiting');
-      if (waiting && pcOffline()) waiting.label = ARCHIVED_PENDING;
-      const pendingLabel = pcOffline() ? ARCHIVED_PENDING : collecting ? '等下一轮记录' : USAGE_LABELS.pending;
+      const pendingLabel = pcOffline() ? ARCHIVED_PENDING : s.id === 'collect-timeline' ? '等下一轮采' : USAGE_LABELS.pending;
       const rows = Object.fromEntries(Object.entries(data.rows).map(([key, row]) => [key, { ...row, recorded_to: Number.isFinite(recordedTo(row)) ? iso(recordedTo(row)) : null, spans: markSpans(row, states.length, states.length + 1, since, omitted, s.id === 'collect-timeline' ? recordedTo(data.rows?.runs) : NaN) }]));
       const hasUnrecorded = key => rows[key]?.spans.some(([, state]) => state === states.length);
       const unrecordedLabel = usage ? unrecordedDevices(hasUnrecorded('phone'), hasUnrecorded('computer')) : s.id === 'network-timeline' ? '手机没记录到' : '电脑没记录到';
       // 窄版的 30 天图按日汇总，短缺口和留白几乎看不见。按原时段数缺口，不把末尾待采算进去。
       const runs = rows.runs, runsRaw = data.rows.runs, gap = states.findIndex(state => state.id === 'gap');
-      // 旧时间带没有单独的收件状态。只改同一项、起止吻合且还在采集时限内的末段。
-      if (collecting && !waiting && gap >= 0 && roundOnTime()) for (const g of phone.collect.gaps || []) {
-        if (!['usage', 'packages'].includes(g.source) || !g.waiting_for || !waitingGap(g)) continue;
-        const row = rows[g.source], start = seconds(g.from), end = seconds(g.to);
-        if (!row || start !== seconds(row.recorded_to) || Math.max(seconds(phone.at), seconds(row.to)) - start > pendingSeconds()) continue;
-        const i = row.spans.findIndex(([t, v]) => v === gap && Math.abs(t - start) < 0.001);
-        if (i >= 0 && Math.abs((row.spans[i + 1]?.[0] ?? seconds(row.to)) - end) < 0.001) row.spans[i][1] = states.length + 1;
-      }
       const runGaps = runs?.spans.reduce(([count, wasGap], [t, v], i) => {
         const inside = Math.min(runs.spans[i + 1]?.[0] ?? Infinity, seconds(runs.to)) > Math.max(t, seconds(runs.from));
         const missing = inside && (v === states.length || gap >= 0 && v === gap || omitted >= 0 && runsRaw.spans[i][1] === omitted);
