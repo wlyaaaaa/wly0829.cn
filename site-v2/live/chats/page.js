@@ -971,8 +971,10 @@
   const saved = window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward' && window.history?.state?.chatReturn;
   let returning = saved && { ...saved };
   function stopReturn() { returning?.watch?.disconnect(); returning = null; }
-  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'pagehide', 'hashchange', 'resize'])
+  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'pagehide', 'hashchange'])
     window.addEventListener(type, stopReturn, { capture: true, passive: true });
+  // 顶栏装好按钮会主动派发 resize 排版，不能因此放弃恢复。
+  window.addEventListener('resize', e => { if (e.isTrusted) stopReturn(); }, { capture: true, passive: true });
   const findRow = target => [...document.querySelectorAll(`.chat-board .row--chat[data-key="${CSS.escape(target.key)}"]`)]
     .find(row => !row.closest('[hidden],[inert]'));
   function alignReturn(target) {
