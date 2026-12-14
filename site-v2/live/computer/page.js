@@ -1143,6 +1143,7 @@
     });
     return [...known, ...extra];
   }
+  const waitingGuard = key => key === 'memory' && !computer && !stateDone;
   function groups() {
     const out = activeGroups().map((g0) => {
       const auto = g0.adaptive && generic(g0);
@@ -1196,7 +1197,10 @@
       const waiting = !savedChartsRead() && (b ? b.wait && !hasHistory : !pack && !chartDone.has(g.group));
       const loading = offline() && meta?.state !== 'unavailable' && !hasHistory && !hasReadings;
       const revoked = !offline() && publicationRevoked(chartStates.get(g.group)?.meta);
-      const wait = loading || waiting || revoked && !hasReadings || g.key === 'memory' && !computer && !stateDone;
+      const chartWait = loading || waiting || revoked && !hasReadings;
+      const wait = chartWait || waitingGuard(g.key);
+      if (wait && !g.adaptive) card.readName = !chartWait ? '内存守护状态' : g.key === 'machine' ? '系统运行曲线'
+        : g.key === 'cpu' ? ' CPU 和显卡曲线' : `${g.name}曲线`;
       const ids = card.chips.flatMap(c => c.lines.map(l => l.id));
       let chartNote = b?.gap || b?.reason || (b?.empty ? b.text : '');
       if (chartNote === '没有记录') {
@@ -1207,13 +1211,13 @@
       const why = card.why !== card.text && card.why !== card.stale_text ? card.why : '';
       const empty = b?.empty && !hasReadings;
       return { ...card, cutoffIds: { '': ids, [g.name]: ids }, wait, fallbackLoading: loading, readStartedAt: chartStartedAt(g.group), readHeight: card.readHeight || (wait ? chartReadingHeights[g.key] || 210 : undefined), empty: !loading && empty, line: empty && !ended ? b.text : '',
-        blocks: b && !ended && !loading ? [{ key: g.name, ...b, text: chartNote === why || chartNote === card.reason ? '' : chartNote }] : [] };
+        blocks: b && !ended && !loading && !(b.empty && hasReadings && !pack?.series?.length) ? [{ key: g.name, ...b, text: chartNote === why || chartNote === card.reason ? '' : chartNote }] : [] };
     });
     const st = stutterGroup(), j = judge('stutter');
     // 这两组只靠 /computer：它还在读时自己在雾里（不跟曲线那一读），读完了才说“还没读到”
     const loading = !computer && offline();
     const wait = loading || !computer && (!stateDone || mainRevoked);
-    if (!computer?.groups || j || computer.stutters != null) out.splice(1, 0, { ...st, ...j, partial: j?.missing_readings?.length ? j.missing_readings : j?.partial, missingNames: j?.missing_names, reason: j?.reason, wait, fallbackLoading: loading, readHeight: 108 });
+    if (!computer?.groups || j || computer.stutters != null) out.splice(1, 0, { ...st, ...j, partial: j?.missing_readings?.length ? j.missing_readings : j?.partial, missingNames: j?.missing_names, reason: j?.reason, wait, readName: '卡顿记录', fallbackLoading: loading, readHeight: 108 });
     out.push({ ...appsGroup(), ...judge('apps'), wait, fallbackLoading: loading });
     return [...out.filter(g => !g.adaptive), ...out.filter(g => g.adaptive)]
       .map(g => g.why && g.why === g.reason && g.why !== g.text && g.why !== g.stale_text ? { ...g, reason: '' } : g);
@@ -1409,7 +1413,7 @@
       const ended = noPack && (savedChartsRead() || ['gone', 'none'].includes(state?.phase) || pack?.state === 'unavailable' || !!pack && chartDone.has(g.group) && pack.state !== 'computing');
       const card = $('board').querySelector(`.grp[data-key="${CSS.escape(g.key)}"]`);
       if (!card) continue;
-      const lines = noPack && new Map([...g.chips.flatMap(c => c.lines.map(l => [l.id, l.label])), ...g.figures.map(f => [f.line, f.label])]);
+      const lines = (noPack || waitingGuard(g.key)) && new Map([...g.chips.flatMap(c => c.lines.map(l => [l.id, l.label])), ...g.figures.map(f => [f.line, f.label])]);
       const known = lines ? [...lines].flatMap(([id, label]) => {
         const r = snapshot(id, series(id));
         return r && (r.value != null || r.text) ? [`${U.fieldHtml(label, { name: '读数' })} ${U.fieldHtml(readingText(r), { name: label })}`] : [];
@@ -1421,8 +1425,8 @@
       const block = pack?.state ? pack : pack?.blocks?.[g.group];
       const failure = block?.state === 'unavailable' ? block.gap || block.reason || '' : '';
       const revoked = !offline() && publicationRevoked(state?.meta);
-      const chartGap = pack?.gap || `${g.name}曲线${state?.readFailed ? '这次' : ''}没读到`;
-      const status = offline() ? failure : revoked ? '' : ended ? unread(state, chartGap) : known.length && chartStarts.has(g.group) ? U.waitWord : '';
+      const chartGap = failure === '没有记录' ? '曲线没有记录' : failure || pack?.gap || `${g.name}曲线${state?.readFailed ? '这次' : ''}没读到`;
+      const status = offline() ? failure : revoked ? '' : ended ? unread(state, chartGap) : '';
       const reason = card.querySelector('.grp__line')?.textContent.includes(U.fieldText(status)) ? '' : status;
       if (revoked && groupHasReadings(g.key)) known.push(U.waitLine(U.againWord, '曲线', state.nextAt));
       note.hidden = !known.length && !reason;
