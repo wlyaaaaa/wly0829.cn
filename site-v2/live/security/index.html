@@ -33,8 +33,11 @@
 .page--security .grp[data-key="protection"] .grp__figs { grid-template-columns: minmax(0, 1fr); }
 .page--security .security-protection--summary { grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; gap: 14px; margin: 0; }
 .page--security .security-protection--summary > div { display: block; border: 0; padding: 0; }
-.page--security .security-protection--summary dd { margin-top: 4px; font-size: 21px; font-weight: 600; line-height: 30px; white-space: nowrap; }
+.page--security .security-protection--summary dd { margin-top: 4px; font-size: 21px; font-weight: 600; line-height: 30px; white-space: normal; overflow-wrap: anywhere; }
 .page--security .security-protection--summary dd small { display: block; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--muted); }
+.page--security .security-protection:not(.security-protection--summary) .security-device { display: block; }
+.page--security .security-protection:not(.security-protection--summary) .security-device dd { margin-top: 4px; font-weight: 600; }
+.page--security .security-protection:not(.security-protection--summary) dd small { display: block; margin-top: 4px; font-size: 14px; line-height: 22px; font-weight: 400; }
 .page--security .security-missing { font-size: 13px; font-weight: 400; color: var(--muted); }
 .page--security .vz-audit__head { grid-template-columns: 20px minmax(250px, 1fr) 168px minmax(0, 1.5fr) 20px; }
 .page--security :is([data-key="services"], [data-key="impersonation"]) .vz-audit__name > .stat-gap:first-child { display: block; margin-left: 0; overflow-wrap: normal; }
