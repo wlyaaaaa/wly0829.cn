@@ -70,6 +70,9 @@
   .page--power .grp[data-key="power"] .grp__main { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 }
 .page--power .grp[data-key="supply"] .grp-split > :last-child { grid-column: 1 / -1; }
+.page--power .grp[data-key="supply"] [data-rank="1"] :is(.vz-rank__name, .vz-rank__label) {
+  white-space: normal; text-wrap: balance; overflow-wrap: anywhere;
+}
 .page--power .grp[data-key="supply"] [data-rank="2"] > .vz-rank__list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
 .page--power .grp[data-key="apps"] .grp__fig { grid-template-rows: auto 30px 30px; }
 .page--power .grp[data-key="apps"] .grp__fk { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
