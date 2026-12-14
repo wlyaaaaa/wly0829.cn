@@ -1937,14 +1937,21 @@
     U.html(part('head'), U.status(d).lamp + U.head(headText(d), { lamp: false }));
     const it = d.interrupt, old = offline() || !!savedComputerAt;
     const summary = it?.text || (it?.q === 'ok' && it.chats === 0 && it.tasks === 0 ? '现在重启不打断什么' : '');
-    const at = U.archiveStamp(it?.at), when = at ? `按 ${at} 的判断，` : '按记录（判断时间不详），';
+    const at = U.archiveStamp(it?.at);
+    const incomplete = it?.q === 'partial' || it?.partial?.length || Object.values(it?.field_gaps || {}).some(Boolean);
+    const limited = !at || U.isStale(it) || incomplete;
+    const when = at ? `按 ${at} 的${U.isStale(it) ? '旧' : ''}判断` : '判断时间不详';
+    const judgment = when + (incomplete ? '（名单不全），' : '，');
     const impact = summary && U.fieldHtml(summary, { name: '重启影响' })
       .replace(/^现在重启不打断(?:正在做的工作|正在进行的工作|什么)/, '现在重启不会打断工作');
     const said = old ? impact.replace(/^现在重启不会打断工作/, '当时重启不会打断工作')
       .replace(/^暂时不能确认重启/, '当时没能确认重启').replace(/^现在重启可能打断正在进行的工作/, '当时重启可能会打断工作')
+      .replace(/^现在重启，?(?=(?:至少)?会打断)/, limited ? '当时若名单上的工作都没结束，重启' : '当时若重启，')
       .replace(/^现在重启/, '当时若重启').replace('正在进行的工作', '当时在进行的工作')
-      .replace(/^当时/, at ? `当时（${at}）` : '当时')
-      : impact.replace(/^现在重启，?/, when + '重启').replace(/^暂时不能确认重启/, when + '未能确认重启');
+      .replace(/^当时/, at ? `当时（${at}）` : '当时（判断时间不详）')
+      : impact.replace(/^现在重启，?(?=(?:至少)?会打断)/, judgment + (limited ? '若名单上的工作都没结束，重启' : '重启'))
+        .replace(/^现在重启不会打断工作/, judgment + (limited ? '当时重启不会打断工作，当前影响未确认' : '重启不会打断工作'))
+        .replace(/^现在重启，?/, judgment + '重启').replace(/^暂时不能确认重启/, judgment + '未能确认重启');
     const jobs = it?.items || [];
     const hasChats = jobs.some(x => x.open?.conversation || x.live === true);
     const chatLink = hasChats ? `<a class="hero__item" href="${esc(route('/live/chats/'))}">${old ? '看 AI 对话' : '看正在进行的 AI 对话'} <span class="more__chev">›</span></a>` : '';

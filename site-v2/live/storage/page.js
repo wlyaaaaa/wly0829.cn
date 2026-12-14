@@ -351,7 +351,7 @@
     const more = $('categories-more');
     if (more && !more.hidden && more.getAttribute('aria-expanded') !== 'true') more.click();
   });
-  function render(d) {
+  function render(d, meta) {
     const locked = viewer !== 'owner' && K.locked(d);
     if (locked) { d = null; lastDatabase.delete(viewer); lastNumbers.clear(); }
     const cleanupLocked = viewer !== 'owner' && K.locked(d?.cleanup);
@@ -362,7 +362,7 @@
       cleanup: !cleanupLocked && d.cleanup && { ...d.cleanup, runs: runs.visible } };
     const cleanupPrivate = cleanupLocked ? '自动清理结果仅本人可见' : K.hiddenRows(runs.hidden, '自动清理记录', '清理结果、腾出量和规则明细');
     renderDatabase(d?.database); renderTotals(d); window.StorageDraw10?.render(d, viewer, nextAt);
-    window.StorageCleanup?.render(visible, viewer, cleanupPrivate, nextAt); window.StorageDisks?.render(d, viewer, visible, nextAt);
+    window.StorageCleanup?.render(visible, viewer, cleanupPrivate, nextAt, meta); window.StorageDisks?.render(d, viewer, visible, nextAt);
     renderssd(d?.ssd_writers);
     renderHealth(d?.disks);
     const available = !!(d?.cleanup || d?.volumes?.length || d?.disks?.length || d?.categories?.length || d?.ssd_writers || d?.database || d?.totals?.metrics?.length || Object.values(d?.periods || {}).some(p => p.metrics?.length)), summary = storageSummary(visible);
@@ -438,7 +438,7 @@
       if (meta.source === 'net' && meta.status === 200) refreshCapacity({ data: d, meta });
       nextAt = scheduledAt(meta.nextAt); readFailed = meta.readFailed;
       if (meta.withdrawn || meta.publicationRevoked) { lastDatabase.clear(); lastNumbers.clear(); }
-      const shown = storage != null; storage = d; if (shown) U.anchor(() => render(d)); else render(d);
+      const shown = storage != null; storage = d; if (shown) U.anchor(() => render(d, meta)); else render(d, meta);
       if (d) { ssdRead.done(); storageReads.forEach(r => r.done()); }
     },
     link(s) {

@@ -109,8 +109,9 @@
     if (g.last?.result === 'error') return '<span class="cl-pill" data-tone="amber"><i></i>上一轮出错</span>';
     if (g.last?.result === 'warn') return '<span class="cl-pill" data-tone="amber"><i></i>部分完成</span>';
     if (g.overdue) return '<span class="cl-pill" data-tone="amber"><i></i>没按时跑</span>';
+    if (g.previous && g.running) return `<span class="cl-pill" data-tone="gray"><i></i>${esc(U.archiveStamp(g.running.progress_at) || U.archiveStamp(g.c.at) || '上次查看时')} 还在跑，现状未确认</span>`;
     if (g.running) return '<span class="cl-pill" data-tone="green"><i></i>正在跑</span>';
-    if (!g.hours) return `<span class="cl-pill" data-tone="gray"><i></i>上次 ${esc(hm(g.last.finished_at))} 跑完</span>`;
+    if (!g.hours || g.previous) return `<span class="cl-pill" data-tone="gray"><i></i>上次 ${esc(U.archiveStamp(g.last.finished_at))} 跑完</span>`;
     return '<span class="cl-pill" data-tone="green"><i></i>运行正常</span>';
   }
 
@@ -235,7 +236,7 @@
       p?.removed_logical_bytes != null && `文件大小 ${readAmount(p.removed_logical_bytes, '移除文件大小', viewer)}`].filter(Boolean).join(' · ');
     const name = ruleName(rule, g, viewer);
     const title = rule && !name ? `${step}（这条规则还没有中文名）` : [step, name].filter(Boolean).join(' ');
-    return [title, counts, at(run.progress_at) && `${hm(run.progress_at)} 读到`, gap].filter(Boolean).join(' · ');
+    return [title, counts, at(run.progress_at) && `${U.archiveStamp(run.progress_at)} 读到`, gap].filter(Boolean).join(' · ');
   }
 
   // 一轮里出错的项按件数从多到少：“规则中文名 · 原因 · N 项”；没有 failures 的旧回执返回 null，沿用回执说明（M328）
@@ -289,15 +290,16 @@
     const lastNote = g.last ? `上次 ${hm(g.last.finished_at)} ${g.last.result === 'ok' ? '跑完' : '结束'}${minutes != null ? ` · 用时 ${Math.max(1, Math.round(minutes / 60))} 分钟` : ''}` : '';
     const nextAt = g.next ? new Date(g.next).toISOString() : '';
     const nextText = g.next ? `下次${g.estimated ? '约 ' : ' '}${U.date(nextAt) === U.date(new Date().toISOString()) || g.next - Date.now() < 18 * 3600000 ? hm(nextAt) : when(nextAt)}` : '下次';
-    const runNote = g.running ? `<span class="task-result" data-state="running" data-result="running"><i class="task-dot" data-state="running" aria-hidden="true"></i>正在跑</span>${hm(g.running.started_at) ? ` <span class="live-unit">${esc(hm(g.running.started_at))} 开始</span>` : ''}` : U.nowrap(lastNote);
+    const runNote = g.running && g.previous ? esc(`${U.archiveStamp(g.running.started_at)} 开始，还没确认是否已结束`)
+      : g.running ? `<span class="task-result" data-state="running" data-result="running"><i class="task-dot" data-state="running" aria-hidden="true"></i>正在跑</span>${hm(g.running.started_at) ? ` <span class="live-unit">${esc(hm(g.running.started_at))} 开始</span>` : ''}` : U.nowrap(lastNote);
     const currentProgress = g.running && progress(g.running, viewer, g);
-    const progressLine = g.running && [U.visitorPrivateText(currentProgress, viewer) || cleanupWords(currentProgress), g.c.q === 'stale' && '旧读数'].filter(Boolean).join(' · ');
+    const progressLine = g.running && [g.previous && currentProgress && '上次进度', U.visitorPrivateText(currentProgress, viewer) || cleanupWords(currentProgress)].filter(Boolean).join(' · ');
     const nextNote = [runNote, progressLine, ...[
       g.estimated && `下次时间按上次结束加 ${g.hours} 小时估算`,
       !g.running && g.last && g.hours && `超过 ${lateHours(g.hours)} 小时没跑完一轮就标“没按时跑”`].filter(Boolean).map(cleanupWords)].filter(Boolean).join('<br>');
     const task = taskId ? `<span><a href="/live/task/?id=${encodeURIComponent(taskId)}#run-results"><span class="live-unit">计划任务里</span><wbr>${U.withChevron('每一轮的记录')}</a></span>` : '';
     const nextGap = g.running || g.next ? '' : g.hours ? K.waitMissing(readAt, g.c, 'next_run_at', viewer) : '未给定时安排';
-    const third = `<li${g.estimated || !g.next ? ' data-tone="gray"' : ''}>${ICON.clock}<div><b>${esc(nextText)}</b>${!g.next && nextGap ? `<span>${nextGap}</span>` : ''}${nextNote ? `<span>${nextNote}</span>` : ''}${task}</div></li>`;
+    const third = `<li${g.previous || g.estimated || !g.next ? ' data-tone="gray"' : ''}>${ICON.clock}<div><b>${esc(nextText)}</b>${!g.next && nextGap ? `<span>${nextGap}</span>` : ''}${nextNote ? `<span>${nextNote}</span>` : ''}${task}</div></li>`;
     // 按需更新快核（M928）核法：E:/PCConfig/tools/auto_cleanup_conversations.py 的 preserve_quotes，现 Codex、Claude 清前确认原话已存，缺时补存并回读，通过才继续；变了改下方提示
     const kept = num(g.last?.skipped_unsaved_conversations);
     const firstTile = g.last ? first : `<li data-tone="gray">${ICON.ok}<div><b>出错</b><span>${status}</span></div></li>`;
@@ -499,7 +501,7 @@
 
   let lastTrend = null, observer = null, lastCleanup, readingViewer;
   const volumeReadings = new Map();
-  function render(d, viewer = 'public', withheld = '', nextAt) {
+  function render(d, viewer = 'public', withheld = '', nextAt, meta) {
     const card = document.getElementById('cleanup-card');
     if (!card) return;
     if (viewer !== readingViewer || !d) { readingViewer = viewer; lastCleanup = null; volumeReadings.clear(); }
@@ -508,6 +510,11 @@
     if (Array.isArray(current?.c?.runs)) lastCleanup = current;
     const g = Array.isArray(current?.c?.runs) ? current : lastCleanup;
     const old = g && g !== current && (g.c.at || g.last?.finished_at);
+    if (g) {
+      const sample = at(g.c.at) || at(g.running?.progress_at);
+      g.previous = g !== current || U.offline() || meta?.source === 'fallback' || U.isStale(g.c) ||
+        (sample && g.c.stale_after > 0 && (at(meta?.visitorAt) || Date.now()) - sample > g.c.stale_after * 1000);
+    }
     const status = withheld ? esc(withheld) : Array.isArray(g?.c?.runs) ? '还没有已完成的清理记录' : K.waitMissing(nextAt, current?.c, 'runs', viewer);
     K.put(document.getElementById('cleanup-pill'), (g ? pill(g) : '') + (old ? `（${hm(old)} 的数） · ${K.waitMissing(nextAt, current?.c, 'runs', viewer)}`
       : !g && !withheld ? K.waitMissing(nextAt, d?.cleanup, 'runs', viewer) : ''));
