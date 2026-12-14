@@ -191,8 +191,10 @@
     // 部分读数的空名单可能是尚未确认（null）；只有计数的页眉没有名单。
     return n != null && (n === totalOf(col) || n === 0 && col.total === null && b.columns.working?.q === 'partial');
   });
-  function latestBoard(...boards) {
-    const choices = boards.filter(b => b?.columns);
+  function latestBoard(list, ...summaries) {
+    // 首页就算带齐在干、等待两栏，也会省掉帮手记录和部分停下、归档的明细。
+    if (hasChatList(list)) return list;
+    const choices = [list, ...summaries].filter(b => b?.columns);
     const latest = rows => rows.reduce((a, b) =>
       !a || (Date.parse(b.as_of) || 0) > (Date.parse(a.as_of) || 0) ? b : a, null);
     // 只有计数时不清掉正在读的行，停下和已归档也算。整份沿用原时刻，等新名单到了一起换。

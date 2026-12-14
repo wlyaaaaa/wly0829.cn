@@ -1372,7 +1372,7 @@
       if (!pend(it.g) || !window.LiveUI?.reading) return null;
       const chapter = ghost === CHAPTER_GHOST;
       const r = window.LiveUI.reading(el, { ghost: ghost || window.LiveUI.ghost.chart(), inline: el.tagName === 'SPAN', slow: first,
-        startedAt: it.g.readStartedAt, ...(chapter && { name: it.g.name || '', retry: true }) });
+        startedAt: it.g.readStartedAt, ...(chapter && { name: it.g.name || '', waitName: () => it.g.readName, retry: true }) });
       if (lastPhase && lastPhase !== 'idle') r.set({ phase: lastPhase });
       it.reads.push(r);
       return r;

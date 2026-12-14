@@ -492,11 +492,13 @@ def previous_objects(cloud):
     return {**managed, **{row['key']: row for row in cloud['objects'].values()}}
 
 
-def verified_old_asset(args, saved, rel, url, sha):
+def verified_old_asset(args, saved, rel, key, url, sha):
     if not sha:
         raise ValueError('缺少旧对象指纹')
-    for root in (getattr(args, 'previous_site_dist', None), saved.get('dist_root')):
-        path = Path(root)/rel if root else None
+    prior = getattr(args, 'previous_site_dist', None)
+    # Preserved pages can refer to different versions of the same relative path.
+    for root, name in ((prior, rel), (saved.get('dist_root'), rel), (prior, key)):
+        path = Path(root)/name if root else None
         if path and path.is_file():
             raw = path.read_bytes()
             if hashlib.sha256(raw).hexdigest() == sha:
@@ -532,7 +534,7 @@ def retained_resources(args, source, previous, saved, retained):
         rel = parts[2]
         url = base + '/' + oss.quote(key, safe='/~!$&()*+,;=:@-._')
         try:
-            raw = verified_old_asset(args, saved, rel, url, old.get(key, {}).get('sha256'))
+            raw = verified_old_asset(args, saved, rel, key, url, old.get(key, {}).get('sha256'))
             pending.extend((page, child) for child in oss.absolute_resource_keys(raw.decode('utf-8-sig'), base, known=known))
         except (OSError, IncompleteRead, ValueError) as error:
             gaps[key] = {'page': page, 'reason': str(error)}
@@ -558,7 +560,7 @@ def review_preserved_scripts(args, source, previous, saved, retained):
         key = unquote(urlsplit(url).path.lstrip('/'))
         sha = old.get(key, {}).get('sha256')
         try:
-            raw = verified_old_asset(args, saved, rel, url, sha)
+            raw = verified_old_asset(args, saved, rel, key, url, sha)
         except (OSError, IncompleteRead, ValueError) as error:
             raise ValueError(f'无法核验保留页的旧内容脚本：{page} 引用 {rel}') from error
         if word_policy.baseline_hits(raw.decode('utf-8-sig'), 'dist/'+rel):

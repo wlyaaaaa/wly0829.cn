@@ -201,6 +201,9 @@ def compare(old_dir: Path, new_dir: Path, out: Path) -> int:
         location = f"| {field(row['path'])} | {row['width']}×{row['height']}"
         files = [d / r['image'] if r and r.get('image') else None for d, r in ((old_dir, old), (new_dir, new))]
         links = ' · '.join(f"[{label}]({f.relative_to(out).as_posix()})" for label, f in zip(('旧版原图', '新版原图'), files) if f)
+        if new and 'clipped' in new:
+            prior = len(old['clipped']) if old and 'clipped' in old else '未取'
+            links += f" · 裁字待核 {prior} → [{len(new['clipped'])}]({(new_dir / 'capture.json').relative_to(out).as_posix()})"
         complete = all(r and r['ok'] and (r.get('absent') or f and f.is_file()) for r, f in zip((old, new), files))
         if not complete:
             message = ' · '.join(
