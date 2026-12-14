@@ -1065,6 +1065,21 @@
       const { L, R } = box.scale, m = box.firstChild.getScreenCTM();
       return ((e.clientX - m.e) / m.a - L) / (R - L);
     }
+    // 横拖只指读。松手产生的点击要在小图切换和整卡的场次跳转之前截住。
+    let press;
+    root.addEventListener('pointerdown', e => {
+      press = e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    });
+    root.addEventListener('pointermove', e => {
+      if (press?.id === e.pointerId && (e.buttons & 1)) {
+        press.dragged ||= Math.hypot(e.clientX - press.x, e.clientY - press.y) * (window.visualViewport?.scale || 1) > 6;
+      }
+    });
+    root.addEventListener('pointercancel', () => { press = null; });
+    root.addEventListener('click', e => {
+      if (e.detail && press?.dragged) { e.preventDefault(); e.stopPropagation(); }
+      press = null;
+    }, true);
     boxes.forEach((box, index) => {
       box.onclick = e => {
         if (index) { main = box.scale.kind; paint(); return; }
