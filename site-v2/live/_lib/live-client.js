@@ -1777,9 +1777,20 @@
   function read(e, isInitial = false, card, replace = false) {
     const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
     const openingWeek = e.path === smoothWeekKey && directOverride !== false && directVisitor(e);
+    // 核准的公开备用不算本人的首份正文。连续未响应也会记成断连，和设备断网、电脑关机分开。
+    const waitingForOwner = () => {
+      if (replace || bounded || !isMain(e) || publicView || !e.token || e.token === rejectedToken ||
+          e.viewer.device === 'invalid' || document.hidden || globalThis.navigator?.onLine === false) return false;
+      const link = latestConnection();
+      if (heartbeatStopped(e.validatedLink) || link?.state === 'offline' && !(link.basis === 'browser' && link.reason === 'unreachable')) return false;
+      // 分组备用可能只有本页名单，没有单独订阅的首页摘要。
+      if (fallbackFile?.groups) return fallbackFile.groups.get(mainGroup)?.last.value.state === 'ready' &&
+        (e.resource === 'home' || Object.hasOwn(fallbackFile.resources, e.path));
+      return fallbackFile?.selected?.has(e.path) && !fallbackFile.proof.off;
+    };
     const firstBody = (includeList = false) => livePage && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
       (includeList || openingWeek || isMain(e) || liveRoute === '/live/computer' && e.resource === 'computer/charts' && !paged(e)) &&
-      e.data === null && !e.freshAt && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList());
+      e.data === null && !e.freshAt && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList() || waitingForOwner());
     if (replace === 'online') {
       // 联网时接手原定补读。藏页期间过了两分钟，先让原轮退出，再由这次联网重开一轮。
       if (bounded && e.pending && e.requestVersion === publicationVersion) {
