@@ -556,7 +556,8 @@
     return temporary;
   }
   let listShown = false;
-  function markList(shown) {
+  function markList(shown, home) {
+    U.chatFields.shownHome = shown && viewer === 'owner' ? home : null;
     if (shown || listShown) window.LiveView?.shown?.(shown ? viewer : null);
     listShown = shown;
   }
@@ -568,7 +569,7 @@
     if (selectedBoard) {
       drawBoard(selectedBoard);
       markList(selectedBoard === baseBoard || U.chatFields.hasChatList(selectedBoard) ||
-        Object.values(selectedBoard.columns).some(col => col?.items?.length));
+        Object.values(selectedBoard.columns).some(col => col?.items?.length), selectedBoard === fullBoard ? fullBoardStatus : null);
       U.land(); return;
     }
     if (!list) return;

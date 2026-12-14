@@ -1586,13 +1586,19 @@
     const active = connectionEntries();
     if (!keepMain) {
       const list = active.find(item => item.path === 'chats' && item.listeners.size);
-      if (list?.answeredViewer !== 'owner' || list.viewer.kind !== 'owner' || list.viewer.device === 'invalid' ||
-          list.withdrawn || list.publicationRevoked || list.validatedLink.state !== 'online' || missedReading(list.data)) return false;
-      const board = list.data.board;
-      const hasList = board?.columns
-        ? window.LiveUI?.chatFields?.hasChatList(board) || Object.values(board.columns).some(col => col?.items?.length)
-        : Array.isArray(list.data.active);
-      if (!hasList) return false;
+      if (!list || list.answeredViewer === 'public' || list.viewer.device === 'invalid' || list.withdrawn || list.publicationRevoked) return false;
+      const ownerRead = item => item?.answeredViewer === 'owner' && item.viewer.kind === 'owner' && item.viewer.device !== 'invalid' &&
+        !item.withdrawn && !item.publicationRevoked && item.validatedLink?.state === 'online' && !missedReading(item.data);
+      const fields = window.LiveUI?.chatFields, board = list.data?.board;
+      const hasList = ownerRead(list) && (board?.columns
+        ? fields?.hasChatList(board) || Object.values(board.columns).some(col => col?.items?.length)
+        : Array.isArray(list.data.active));
+      if (!hasList) {
+        // 专口还没答时，只认页面已经画出的那份本人全文，页眉计数和旧回包都不算。
+        const full = active.find(item => item.path === 'home' && item.listeners.size), chats = full?.data?.chats;
+        if (!ownerRead(full) || full.source !== 'net' || full.warming || !chats || chats !== fields?.shownHome ||
+            missedReading(chats) || missedReading(chats.board) || !fields.hasChatList(chats.board)) return false;
+      }
     }
     return active.every(item => !item.data || item.viewer.kind === 'owner' || fallbackFile.resources[item.path]);
   }
