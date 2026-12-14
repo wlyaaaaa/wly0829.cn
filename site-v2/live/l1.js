@@ -1109,14 +1109,15 @@
     const helperRows = U.chatFields.helperList ? U.chatFields.helperList(c) : Array.isArray(c.helpers) ? c.helpers : c.helpers?.active || [];
     const helpers = U.chatFields.workingHelpers(c);
     const detail = helperRows.some(h => h.owner_detail != null) ? chatHelperDetails(helperRows, viewer, c.id) : '';
-    const e = c.estimate, work = [e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, e?.worked_min != null && `已干 ${Math.round(e.worked_min)} 分钟`, Math.round(e?.over_min) > 0 && `超 ${Math.round(e.over_min)} 分钟`].filter(Boolean);
+    const e = c.estimate, work = [e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, e?.worked_min != null && `上次登记工时 ${Math.round(e.worked_min)} 分钟`, Math.round(e?.over_min) > 0 && `超 ${Math.round(e.over_min)} 分钟`].filter(Boolean);
     const gap = (key, label) => {
       const g = Array.isArray(c.field_gaps) ? c.field_gaps.find(g => g.field === key) : c.field_gaps?.[key];
       return U.fieldText(typeof g === 'string' ? g : g?.reason || g?.gap, viewer).trim() || U.collectionText(label);
     };
     const modern = Object.hasOwn(c, 'worked_seconds');
     const span = U.chatFields.duration;
-    const timings = [Number.isFinite(c.elapsed_seconds) && `历时 ${span(c.elapsed_seconds)}`, Number.isFinite(c.worked_seconds) && `实际工时 ${span(c.worked_seconds)}`].filter(Boolean);
+    const timings = [Number.isFinite(c.elapsed_seconds) && `历时 ${span(c.elapsed_seconds)}`, Number.isFinite(c.worked_seconds) && `上次登记工时 ${span(c.worked_seconds)}`].filter(Boolean);
+    if (!modern && timings.length && Number.isFinite(e?.worked_min)) timings.push(`上次登记工时 ${Math.round(e.worked_min)} 分钟`);
     const workParts = timings.length ? timings : modern ? [] : !Object.hasOwn(c, 'elapsed_seconds') && work.length ? work : [gap('elapsed_seconds', '历时')];
     const turn = U.chatFields.turnTime(c);
     if (turn) workParts.push(turn);

@@ -199,7 +199,8 @@
     return contentLocked(c, viewer) || helpers.some(helperNow) ? 5 : 0;
   }
   function visibleRows(b) {
-    const brief = (c, helper = false) => c.private_count || [c.id ?? c.key, c.model, c.effort, rowState(c, viewer), c.sort_at, c.worked_seconds, turnTime(c, helper),
+    const brief = (c, helper = false) => c.private_count || [c.id ?? c.key, c.model, c.effort, rowState(c, viewer), c.sort_at,
+      !helper && (Object.hasOwn(c, 'worked_seconds') ? c.worked_seconds : c.estimate?.worked_min * 60), turnTime(c, helper),
       !contentLocked(c, viewer) && [c.title, c.text ?? c.doing, c.latest_reply, c.thinking, c.summary].map(v => U.fieldText(v, viewer))];
     const row = c => {
       const helpers = helperList(c);
@@ -223,7 +224,7 @@
     const clock = Number.isFinite(Date.parse(c.at)) && !(column && (completed || /没动静/.test(rowState(c, viewer)))) && (completed ? `${c.state === 'ended_unknown' ? '最后活动 ' : ''}${U.date(c.at)} ${clockWithSeconds.format(new Date(c.at))}` : c.state === 'running' ? U.chatActivity(c, at) : `最后活动 ${stamp(c.at)}`);
     const stillWorking = !column && c.state === 'done' && workingHelpers(c);
     const activity = [stillWorking ? '对话已结束' : !column && completed && !U.chatFields.quota(c, viewer) && stateText(c), stillWorking && `后台帮手另在处理（${stillWorking} 个）`, clock].filter(Boolean).join(' · ');
-    const timing = [Number.isFinite(c.elapsed_seconds) && `历时 ${duration(c.elapsed_seconds)}`, Number.isFinite(actual) && `实际工时 ${duration(actual)}`, turnTime(c),
+    const timing = [Number.isFinite(c.elapsed_seconds) && `历时 ${duration(c.elapsed_seconds)}`, Number.isFinite(actual) && `上次登记工时 ${duration(actual)}`, turnTime(c),
       e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, Math.round(e?.over_min) > 0 && `超 ${Math.round(e.over_min)} 分钟`, startedAt && !compactStart && `${startLabel} ${stamp(startedAt)}`, activity].filter(Boolean).join(' · ');
     // 这一行不在一段中间折（R14-05 同类：“2 小时前在动”的“2”和“小时”也会拆开）：“·”隔开的每一段整段排，放不下时整段挪到下一行，只在“·”处折，
     // 折开的地方行首、行尾都不留点（M1578）；在干、等你那格和停下、做完那行同一份；实况首页同一个办法
