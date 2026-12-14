@@ -970,7 +970,9 @@
   }, true);
   // 浏览器直接复用文档时保留原名单。重建时用当前这一版给的游标，逐批读回原来的深度。
   const saved = window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward' && window.history?.state?.chatReturn;
-  let returning = saved && { ...saved }, pendingReturn;
+  // 重建本人列表时，先来的公开备用也能画出同编号的行。只等本人名单确认后再交给展开和定位。
+  let returning = saved?.viewer === 'public' ? { ...saved } : null;
+  let pendingReturn = saved?.viewer === 'owner' && !window.LiveView?.isPublic?.() ? { ...saved, rebuilding: true } : null;
   function stopReturn() { returning?.watch?.disconnect(); returning = pendingReturn = null; }
   // 备用组没有可用的稿，照常清旧内容。只留原在线名单的浏览进度，不带观察器或旧游标。
   const missingBackup = meta => meta.source === 'fallback' && meta.publicationRevoked;
@@ -1124,6 +1126,7 @@
   function resumeList(s) {
     const { meta, data: d } = s;
     if (!pendingReturn || !d) return;
+    if (pendingReturn.rebuilding && meta.source === 'fallback') return;
     if (meta.source !== 'net' || viewer !== pendingReturn.viewer) return stopReturn();
     // 页眉先恢复也会重送上一份名单。等名单自己收到正文或确认未变，再按实际能显示的行恢复。
     if (!s.refreshParts || s.offline || s.readFailed || d.read_error || d.q === 'warming' ||
@@ -1238,7 +1241,8 @@
   }, link(s) {
     activeListState = s;
     const message = withdrawal(s, '对话列表') || ((s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked) && (s.say || U.waitWord));
-    if (message && pendingReturn && (s.publicPaused || !missingBackup(s.meta))) stopReturn();
+    // 名单还没到就已失权时，正文仍为空，只有状态通知。
+    if (pendingReturn && (s.meta?.viewer?.device === 'invalid' || message && (s.publicPaused || !missingBackup(s.meta)))) stopReturn();
     if (message && !listWithdrawal) clearList(message, missingBackup(s.meta));
     if (!message && !listWithdrawal && pendingReturn) resumeList(s);
     reportList(s, baseBoard);

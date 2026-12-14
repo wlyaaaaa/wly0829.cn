@@ -392,7 +392,13 @@
     return U.sp(`原定${stamp(due, true)}，截至${until}还没再次启动`);
   }
   function renderHero(d, kind, { due, overdue }, todayCount, runs, quiet) {
-    const name = d.display_name ?? d.name, last = runs[0];
+    // 软件周检后的空转仍列在历史里，首卡的暂缓说明和时刻一起取自实际维护回执。
+    const weekly = kind === 'plan' && d.id === 'task-0178e14375c388a4e0737b81' && d.state === 'success'
+      && d.last?.result === 'ok' && !protectedField(d.last) && d.last.reason && asRun(d.last);
+    const showWeekly = weekly && runs[0]?.result === 'ok' && runTime(weekly) != null
+      && (Math.floor(runTime(weekly) / 1000) === Math.floor(runTime(runs[0]) / 1000)
+        || (weekly.reason_code === 'operation_receipt' && runs[0].start != null && runs[0].start < time(d.windows_last_start) + 1000));
+    const name = d.display_name ?? d.name, last = showWeekly ? weekly : runs[0];
     U.html($('name'), (marked(field(name, '任务名'), d, ['display_name', 'name'], '任务名') || esc(miss('任务名称'))) + (kind === 'schedule' ? provider(d.scheduler) : ''), false);
     document.title = `${text(name) || '任务详情'} · 实况`;
     const showLast = last && runTime(last) != null && runTime(last) <= now;
@@ -400,7 +406,7 @@
     const partial = showLast && last.result === 'warn' && last.reason_code === 'time_limit' && field(last.reason, '运行说明');
     const skippedReason = state === 'skipped' && (marked(field(last.reason, '运行说明'), last, 'reason', '运行说明')
       || marked(field(d.status_text, '运行说明'), d, 'status_text', '运行说明'));
-    const receipt = kind === 'plan' && showLast && monitorReason(last);
+    const receipt = kind === 'plan' && showLast && (showWeekly ? last.reason : monitorReason(last));
     const reason = skippedReason || partial || (receipt && marked(field(receipt, '运行说明'), last, 'reason', '运行说明'));
     const stateHtml = result(state, kind, showLast ? last : null) + (reason ? ` · ${reason}` : '');
     const textLast = showLast ? `${state === 'not_started' ? '原定' : kind === 'pickup' ? '最近' : '上次'} ${esc(stamp(runTime(last), state !== 'skipped'))}${last.start == null && last.due == null ? ' 结束' : ''} ` : '';
