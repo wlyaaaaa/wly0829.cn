@@ -428,7 +428,7 @@
       U.fold(btn, box, target => new Promise(resolve => {
         U.html(target, '');
         const reading = U.reading(target, { ghost: U.ghost.rows(2) }); let detailWatch;
-        const stop = () => { detailReads.delete(btn); detailWatch?.stop(); box._loaded = false; resolve(false); };
+        const stop = () => { detailReads.delete(btn); detailWatch?.stop(); if (!btn.isConnected) box.remove(); box._loaded = false; resolve(false); };
         detailReads.set(btn, stop);
         detailWatch = window.Live.watch(`items/${encodeURIComponent(btn.dataset.detail)}`, null, {
             phase(s) { if (s.data == null && !s.meta.publicationRevoked && s.phase !== 'none') reading.set(s); },
@@ -442,20 +442,20 @@
             }
             U.blockNote(target, s);
           },
-          data(d) { if (!d) return;
+          data(d) { if (!d) { U.html(target, '', false); return; }
             // 展开里最后一行“看这件的详情 ›”，进这件事自己的详情页（和“近 7 天下去的”点标题进的是同一页；本人 SHIP10 选 A）。
             // 访客能看到这张卡就能进，那页里只给本人看的照那页原来的权限
             const href = closedHref({ ...d, id: btn.dataset.detail });
             const openLink = href ? `<a class="more item-open" href="${esc(href)}">看这件的详情 ›</a>` : '';
             const source = U.itemOrigin(d, viewer);
             const sourceLine = source.href ? U.itemOriginHtml({ ...source, title: source.title || '打开来源' }, title => `<a class="more" href="${esc(route(source.href))}">${title} ›</a>`) : U.itemOriginHtml(source);
-            U.html(target, (d.detail_text ? `<p class="row__line" style="white-space: pre-line">${U.fieldHtml(d.detail_text, { kind: viewer })}</p>` : '') + (Array.isArray(d.questions) ? d.questions : []).map(q => `<p class="row__line" style="white-space: pre-line">${U.fieldHtml(U.capText(q.text && typeof q.text === 'object' ? q.text : q, Infinity), { kind: viewer })} </p><div class="item-options">${optionActions(d, q)}</div>`).join('') + (Array.isArray(d.history) ? d.history : []).filter(h => !ledgerOnly(h)).map(h => `<p class="row__sub">${U.date(h.occurred_at || h.at)} ${U.time(h.occurred_at || h.at)} · ${U.fieldHtml(h.text, { kind: viewer })}</p>`).join(''));
+            let content = (d.detail_text ? `<p class="row__line" style="white-space: pre-line">${U.fieldHtml(d.detail_text, { kind: viewer })}</p>` : '') + (Array.isArray(d.questions) ? d.questions : []).map(q => `<p class="row__line" style="white-space: pre-line">${U.fieldHtml(U.capText(q.text && typeof q.text === 'object' ? q.text : q, Infinity), { kind: viewer })} </p><div class="item-options">${optionActions(d, q)}</div>`).join('') + (Array.isArray(d.history) ? d.history : []).filter(h => !ledgerOnly(h)).map(h => `<p class="row__sub">${U.date(h.occurred_at || h.at)} ${U.time(h.occurred_at || h.at)} · ${U.fieldHtml(h.text, { kind: viewer })}</p>`).join('');
+            if (d.rewrite === 'pending' && itemText(d) != null && itemText(d) !== '') content = `<p class="row__line">${U.fieldHtml(U.itemTitleField(d), { kind: viewer })}${d.at ? ` · ${U.date(d.at)} ${U.time(d.at)}` : ''}</p>` + content;
+            if (sourceLine) content += `<p class="row__sub">${source.href ? '' : '来源：'}${sourceLine}</p>`;
+            if (!row.querySelector('.item-source')) content += runSource(d);
+            if (d.closed) content += `<p class="row__sub">${U.fieldHtml(closedText(d), { kind: viewer })} · ${U.date(d.closed.at)} ${U.time(d.closed.at)}</p>${d.closed.to ? `<a class="more" href="${esc(route('/live/item/?id=' + encodeURIComponent(d.closed.to)))}">看并入的事 ›</a>` : ''}`;
+            U.html(target, content + openLink);
             reading.done(); resolve(true);
-            if (d.rewrite === 'pending' && itemText(d) != null && itemText(d) !== '') target.insertAdjacentHTML('afterbegin', `<p class="row__line">${U.fieldHtml(U.itemTitleField(d), { kind: viewer })}${d.at ? ` · ${U.date(d.at)} ${U.time(d.at)}` : ''}</p>`);
-            if (sourceLine) target.insertAdjacentHTML('beforeend', `<p class="row__sub">${source.href ? '' : '来源：'}${sourceLine}</p>`);
-            if (!row.querySelector('.item-source')) target.insertAdjacentHTML('beforeend', runSource(d));
-            if (d.closed) target.insertAdjacentHTML('beforeend', `<p class="row__sub">${U.fieldHtml(closedText(d), { kind: viewer })} · ${U.date(d.closed.at)} ${U.time(d.closed.at)}</p>${d.closed.to ? `<a class="more" href="${esc(route('/live/item/?id=' + encodeURIComponent(d.closed.to)))}">看并入的事 ›</a>` : ''}`);
-            target.insertAdjacentHTML('beforeend', openLink);
           },
         });
       }), true);
