@@ -31,7 +31,13 @@
     return stamp(b.episode_at || b.born) - stamp(a.episode_at || a.born);
   }
   const KIND = { do: '要你做', choose: '要你选', later: '你放着', know: '要你知道' }, CLOSED = { done: '你办完了', declined: '你说不办了', expired: '展示期已到', ai_closed: 'AI 已关闭这条事项', acknowledged: '本人已知', merged: '并进了别的条', unknown: '当时只记了关闭' };
-  const wait = text => [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.fieldHtml(U.offline?.() && (/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|正在准备/.test(text) || text.includes(U.waitWord) || text.includes(U.againWord)) ? '这块没存下来，连上后补上。' : text, { kind: typeof text === 'object' ? 'public' : viewer })}</p>` }];
+  const wait = text => {
+    const loading = typeof text === 'string' && (/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|正在准备/.test(text) ||
+      text.includes(U.waitWord) || text.includes(U.againWord));
+    const note = loading && U.offline?.() ? '这块没存下来，连上后补上。' : text;
+    const html = U.fieldHtml(note, { kind: typeof text === 'object' ? 'public' : viewer });
+    return [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${html}</p>` }];
+  };
   function readGap(meta = {}, name = '', warming = false) {
     if (meta.status === 403) return { visibility: 'owner', hidden_what: name };
     if (U.offline?.()) return '这块没存下来，连上后补上。';
