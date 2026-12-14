@@ -1335,7 +1335,8 @@
   }
   function forgetData(e) {
     Object.assign(e, { data: null, at: null, seq: -1, rev: null, etag: null, dataRead: null, lastCells: null,
-      fallbackNote: '', publicationRevoked: false, visitorAt: null, visitorGeneration: null, detailRules: null });
+      fallbackNote: '', publicationRevoked: false, visitorAt: null, visitorGeneration: null, detailRules: null,
+      descriptionHash: null, confirmedGroup: null });
   }
   function audience(e, viewer) {
     if (!viewer) return;
@@ -1628,6 +1629,41 @@
     }
     return active.every(item => !item.data || item.viewer.kind === 'owner' || fallbackFile.resources[item.path]);
   }
+  function listedDetail(e, file) {
+    const d = e.data, list = file?.resources?.items?.data;
+    if (!d?.id || !d.changed || d.closed || d.withdrawn || e.path !== 'items/' + encodeURIComponent(d.id) ||
+        e.viewer.kind !== 'public' || e.viewer.device === 'invalid' || e.withdrawn || e.publicationRevoked ||
+        !Array.isArray(list?.items) || list.withdrawn || window.LiveUI?.visitorWholeHidden?.(list)) return;
+    return list.items.find(row => row.id === d.id && row.changed === d.changed && row.detail === true &&
+      !row.withdrawn && row.visibility === d.visibility && row.visibility !== 'pending' &&
+      !window.LiveUI?.privateField?.(row) && !window.LiveUI?.visitorWholeHidden?.(row));
+  }
+  // 页眉、展开的单件、冻结名单和变化各有读口，不在清单备用组里。读到主清单后仍按连续三次失败判断断连。
+  function keepListReads(file) {
+    if (liveRoute !== '/live/items' && liveRoute !== '/live/projects' && liveRoute !== '/live/chats' ||
+        file?.groups?.get(mainGroup)?.last.value.state !== 'ready' ||
+        globalThis.navigator?.onLine === false || latestConnection()?.state === 'offline') return false;
+    const active = connectionEntries().filter(row => row.listeners.size);
+    const list = active.find(row => !row.withdrawn && !row.publicationRevoked && row.validatedLink?.state === 'online' &&
+      !missedReading(row.data) && !row.data.withdrawn && (row.path === 'chats'
+        ? row.viewer.kind === 'public' && !row.data.board?.withdrawn &&
+          (window.LiveUI?.chatFields?.hasChatList(row.data.board) || Array.isArray(row.data.active))
+        : (row.path === 'items' || row.path === activeProjects || row.path === 'projects?state=frozen') && Array.isArray(row.data.items)));
+    if (!list) return false;
+    return active.every(row => {
+      if (!row.data) return true;
+      if (row.viewer.kind !== list.viewer.kind || row.viewer.device === 'invalid') return false;
+      if (row.viewer.kind === 'public' && groupKeys.has(row.path)) {
+        const approved = file.resources[row.path]?.data, group = file.groups.get(mainGroup);
+        if (!approved || approved.withdrawn || approved.board?.withdrawn || window.LiveUI?.visitorWholeHidden?.(approved) ||
+            row.detailRules && row.detailRules !== group.last.value.rules ||
+            row.etag?.startsWith(groupTag) && row.etag !== group.version.etag) return false;
+      }
+      if (list.viewer.kind === 'owner' || !itemDetail(row)) return true;
+      const grant = listedDetail(row, file);
+      return grant && (!grant.detail_text_sha256 || grant.detail_text_sha256 === row.descriptionHash);
+    });
+  }
   function readLast(e) {
     if (lastReading || publicPaused || document.hidden) return;
     const request = lastReading = lastPublic(AbortSignal.timeout(15000), (routes, rules, audience) => {
@@ -1648,11 +1684,25 @@
       // 最新清单已经不准读时，绝不能把底下的旧正文重新显示出来。
       if (!file) return; // 暂时没连上云端，仍显示本页刚才核准过的正文和原时刻。
       const keep = !offline() && e.data != null;
+      const keepList = !offline() && keepListReads(file);
+      // 同一资源的另一时段或分组第一次失败，不代表已读的主表也断了。首开主表失败照旧用核准的备用。
+      const keepSection = !offline() && file.selected && (viewSection || liveRoute === '/live/traffic') &&
+        globalThis.navigator?.onLine !== false && connectionEntries().some(main => main !== e && main.listeners.size &&
+          main.resource === e.resource && (viewSection ? new URLSearchParams(main.query).get('section') === viewSection
+            : main.path === 'computer/traffic?days=1') && main.validatedLink?.state === 'online' &&
+          !main.withdrawn && !main.publicationRevoked && main.viewer.device !== 'invalid' && !missedReading(main.data) &&
+          !main.data.withdrawn && file.resources[main.path] && !file.resources[main.path].data.withdrawn);
+      if (directGroup === 'items') for (const item of currentEntries()) {
+        if (!itemDetail(item) || !item.data || item.viewer.kind !== 'public') continue;
+        const row = listedDetail(item, file);
+        if (!row || row.detail_text_sha256 && row.detail_text_sha256 !== item.descriptionHash ||
+            !row.detail_text_sha256 && listedDetail(item, fallbackFile)?.detail_text_sha256) forgetData(item);
+      }
       const removed = new Set(fallbackFile?.removed);
       for (const path of Object.keys(fallbackFile?.resources || {})) if (!Object.hasOwn(file.resources, path)) removed.add(path);
       fallbackFile = file?.last ? file : { last: 'missing', resources: {} };
       fallbackFile.removed = removed;
-      fallbackFile.wait = keepLiveReadings(keep && !!fallbackFile.resources[e.path]);
+      fallbackFile.wait = keepList || keepLiveReadings(keepSection || keep && !!fallbackFile.resources[e.path]);
       for (const item of connectionEntries()) if (item.listeners.size) emit(item);
     }
   }
@@ -1748,12 +1798,24 @@
   }
   function visibleEntry(e) {
     if (e.withdrawn || !backupAllowed()) return e;
+    if (directGroup === 'items' && itemDetail(e)) {
+      const row = listedDetail(e, fallbackFile), group = fallbackFile.groups?.get(mainGroup);
+      // 独立读口刚确认的公开说明，或末份清单逐条核准的同一串文字。选项、历史和本人稿均不随之带入。
+      const confirmed = group?.last.value.state === 'ready' && e.confirmedGroup === fallbackFile.last &&
+        e.freshAt >= offlineSince && !e.failSince && e.validatedLink?.state === 'online' &&
+        !confirmedHostOff && !heartbeatStopped(latestConnection()) && globalThis.navigator?.onLine !== false;
+      if (row && group && e.descriptionHash && (row.detail_text_sha256
+          ? row.detail_text_sha256 === e.descriptionHash : confirmed)) {
+        return { ...e, data: { detail_text: e.data.detail_text, detail: false }, source: 'fallback',
+          fallbackNote: '', visitorAt: null, rev: 'description-' + e.descriptionHash };
+      }
+    }
     const saved = !itemDetail(e) && fallbackBlock(e.path);
     if (!livePage && !hostOffline(latestConnection()) && e.data !== null && (!saved || Date.parse(e.at) >= Date.parse(saved.at))) return e;
     if (!saved) {
       // 把云端撤下的整组或单路交给各卡已有的撤回处理，不能从卡内留数重新画回来。
       const removed = fallbackFile?.last === 'missing' || fallbackFile?.removed?.has(e.path) ||
-        fallbackFile?.last && e.data && e.viewer.kind === 'public' && !paged(e);
+        fallbackFile?.last && e.data && e.viewer.kind === 'public' && !paged(e) && !(directGroup === 'items' && itemDetail(e));
       return { ...e, data: null, at: null, fallbackNote: '', ...(fallbackFile?.last && { source: 'fallback',
         viewer: { kind: 'public', device: 'none' } }), ...(removed && { status: 503, withdrawn: true, publicationRevoked: true }) };
     }
@@ -2021,6 +2083,15 @@
       const visitorGeneration = visitor && response.headers.get(GENERATION);
       // Only a legacy directory generation can pin a continuation to that directory.
       const pagingGeneration = response.headers.get('ETag')?.startsWith(groupTag) ? null : visitorGeneration;
+      const description = directGroup === 'items' && itemDetail(e);
+      let descriptionHash;
+      if (description && !oss && response.status === 200 && body?.viewer?.kind === 'public' && body.viewer.device !== 'invalid' &&
+          typeof body.data?.detail_text === 'string' && body.data.detail_text && globalThis.crypto?.subtle) {
+        const bytes = new TextEncoder().encode(body.data.detail_text);
+        const hash = await crypto.subtle.digest('SHA-256', bytes);
+        if (obsolete() || e.stopped) return discarded();
+        descriptionHash = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+      }
       if (!oss && body?.error === 'live_public_paused') return pausePublication(e);
       if (!oss && response.status === 503 && body?.error === 'live_publication_revoked') {
         revokePublication(e, body);
@@ -2057,6 +2128,9 @@
       e.status = response.status; e.error = ''; e.publicationRevoked = false; e.sectionUnavailable = false;
       let waitingOnData = false, homeChats;
       if (response.status === 304) {
+        if (description && e.etag && e.descriptionHash && e.viewer.kind === 'public' &&
+            (!response.headers.has('ETag') || response.headers.get('ETag') === e.etag))
+          e.confirmedGroup = backupAllowed() && fallbackFile?.last;
         e.warming = false;
         clearFailure(e); freshArrived(e); noteReadSuccess(e); e.missCount = 0; e.fallbackNote = ''; e.lagging = false;
         observedConnection(e, via === 'host-off' ? { state: 'offline', basis: 'response', reason: via, offSince }
@@ -2122,6 +2196,10 @@
                    (switched || body.seq >= e.seq)) {
           e.data = projectReadings(e, body.data); e.seq = body.seq; e.rev = body.rev; e.at = body.at; renewed = true;
           if (e.path === ACCESS) e.dataRead = id;
+          if (description) {
+            e.descriptionHash = descriptionHash;
+            e.confirmedGroup = descriptionHash && backupAllowed() && fallbackFile?.last;
+          }
           e.withdrawn = e.publicationRevoked = false;
           e.instance = instance;
           if (detailGroup) e.detailRules = detailRules;
