@@ -675,10 +675,10 @@
     el.innerHTML = keepTerms(`<dl class="smooth-method">
       <div><dt>帧率怎么量</dt><dd><p>显卡统计工具 RTSS 读每一张画面隔了多久；RTSS 没有帧数据时，换 PresentMon 从 Windows 的显示记录里读。有画面在出帧就记，不管是游戏还是动态壁纸画的，大图里标着每一段是哪个程序画的。有曲线不等于在打游戏。</p><ul>
       <li>整机图包含所有程序。帧率按每两张画面隔多久算出，每分钟取平均。绿色区间标出所选游戏在前台的时间，区间里的其他程序也可能出帧。</li>
-      <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。旧记录可能仍分段列出。时长只加在前台的时间，不算中途离开。只算能确认是这款游戏在前台画出的帧。“实测时段平均”用实测帧数除以测到的秒数，重叠的时间不重复算。选中一场时，瞬时帧率按一张画面的耗时换算，峰值不代表一秒内画了这么多帧。平均帧率按每批实测帧数和时长算。横轴只缩短中途离开的时间，指到灰纹可查缺哪项。耗时和抖动图的刻度不等距，能同时看清平时的波动和突然变慢的画面。</li>
+      <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。旧记录可能仍分段列出。时长只加在前台的时间，不算中途离开。只算能确认是这款游戏在前台画出的帧。“本场实测时段平均”用本场实测帧数除以测到的秒数，重叠的时间不重复算。单场和累计图按最后一帧的用时折算瞬时帧率，峰值不代表一秒内画了这么多帧。约 1 秒平均用这一次测到的帧数除以实际秒数。横轴只缩短中途离开的时间，指到灰纹可查缺哪项。耗时和抖动图的刻度不等距，能同时看清平时的波动和突然变慢的画面。</li>
       <li>只有瞬时帧率时，显示合格瞬时读数的平均值，曲线也只用这些读数。超出统计范围的读数不计。瞬时读数只反映画面之间的一次间隔，不代表整段游戏。</li>
       <li>整机图的平均帧率按一段时间里实际画了几张除以秒数。画面忽快忽慢时它会比帧率低，两条差得越多越不稳。</li>
-      <li>最低 1%：整机图里是最慢那 1% 画面的帧率，每分钟取最低的。选中一段游戏时，用这段实际记下的逐帧耗时，按最慢 1% 的分界算帧率。<span data-method="low-since"></span></li>
+      <li>最低 1%：整机图里是最慢那 1% 画面的帧率，每分钟取最低的。游戏图上每一点用最近最多 1024 帧算，和约 1 秒平均看的时段不同，数值有时会比它高。单场上方的汇总用这场实际记下的逐帧耗时，按最慢 1% 的分界算帧率。<span data-method="low-since"></span></li>
       <li>单帧耗时是画一张画面用了多久，整机日图每分钟取最慢的一张。</li>
       <li>帧时抖动：相邻两张画面用时差了多少，整机日图每分钟取最大的。</li>
       <li>整机日图的帧率是每分钟的平均，单帧耗时是每分钟最慢的那一张，所以 120 帧的那一分钟里也可能有一张 40 毫秒的画面，两个数不矛盾。</li></ul></dd></div>
@@ -855,7 +855,8 @@
       const sec = Math.round(t), min = Math.floor(sec/60);
       return (longAxis() ? Math.floor(min/60) + ':' + two(min%60) : min) + ':' + two(sec%60);
     }
-    const names = ['', '瞬时帧率', '平均帧率', '最低 1%', '单帧耗时', '帧时抖动'];
+    const names = ['', '单帧折算', '约 1 秒平均', '最低 1%', '单帧耗时', '帧时抖动'];
+    const lowWindow = '（最近最多 1024 帧）';
     const hues = ['', '#009cb6', '#00a650', '#e28218', '#287fee', '#8651df'];
     root.innerHTML = '<div></div><button type="button"></button><button type="button"></button>';
     const boxes = [...root.children], tip = document.createElement('span');
@@ -877,20 +878,21 @@
       const hatch = `url(#session-gap-${kind})`;
       let svg = `<defs><pattern id="session-gap-${kind}" width="6" height="6" patternUnits="userSpaceOnUse">
         <rect width="6" height="6" fill="#e6e9e8"/>${stroke('M0 6L6 0', '#b7bfbf', 1.2)}</pattern></defs>`;
-      const ys = [], narrow = W < 312;
+      const ys = [], narrow = W < 268;
       let cursor = '', marks = '';
       if (fps && !big) {
         const size = W < 160 ? 11 : 12;
         svg += legend(0, 16, 1, size) + reading(1, R, 16, 'FPS', size, 'end');
-        svg += legend(0, 84, 2, size) + reading(2, narrow ? R : 148, 84, 'FPS', size, 'end');
-        svg += legend(narrow ? 0 : 162, narrow ? 100 : 84, 3, size) + reading(3, R, narrow ? 100 : 84, 'FPS', size, 'end');
+        svg += legend(0, 75, 2, size) + reading(2, R, 75, 'FPS', size, 'end');
+        svg += legend(0, 91, 3, size) + reading(3, R, 91, 'FPS', size, 'end');
+        svg += text(narrow ? 9 : 61, narrow ? 104 : 91, lowWindow, 11);
       }
       if (!fps) {
         const raw = last[kind], suffix = raw ? `末次 ${num(raw[kind])} ms` : '没记录';
         svg += legend(1, 18, kind, W < 200 ? 12 : 15) + text(W < 290 ? 1 : 92, W < 290 ? 33 : 18, '非等距刻度', 11);
         svg += reading(kind, R, W < 210 ? 33 : 18, suffix, W < 240 ? 11 : 15, 'end');
       }
-      const lanes = fps ? (big ? [[1, 41, 125], [2, 188, 338]] : [[1, 25, 65], [2, narrow ? 108 : 94, 139]]) : [[kind, 43, big ? 338 : 139]];
+      const lanes = fps ? (big ? [[1, 41, 125], [2, 188, 338]] : [[1, 25, 57], [2, narrow ? 113 : 101, 139]]) : [[kind, 43, big ? 338 : 139]];
       for (const [i, top, bottom] of lanes) {
         const ids = i === 2 ? [2, 3] : [i], h = bottom - top;
         const high = Math.max(1, ...ids.map(j => max[j])), step = 10 ** Math.floor(Math.log10(high));
@@ -916,15 +918,18 @@
           svg += rect(x, top, X(s.position(Math.min(s.b,slow[1]))) - x, h, '#00a6501c');
         }
         if (fps && big) {
-          const first = i === 1, y = first ? 20 : W < 735 ? 154 : 167, mark = first ? peak : slow;
-          svg += legend(L, y, i) + reading(i, L + 84, y, first ? '单帧换算 · FPS' : 'FPS');
-          if (!first) svg += legend(L + 191, y, 3) + reading(3, L + 269, y, 'FPS');
+          const first = i === 1, y = first ? 20 : W < 860 ? 154 : 167, mark = first ? peak : slow;
+          svg += legend(L, y, i) + reading(i, L + (first ? 84 : 99), y, 'FPS');
+          if (!first) {
+            svg += legend(L + 198, y, 3) + reading(3, L + (W < 552 ? 276 : 395), y, 'FPS');
+            svg += text(L + (W < 552 ? 206 : 269), W < 552 ? y - 16 : y, lowWindow, 12);
+          }
           const s = mark && parts.find(s => s.rows && s.a <= mark[0] && mark[0] < s.b);
           if (s) {
             const x = X(s.position(mark[0])), color = first ? '#00788f' : '#007442';
-            const t = first ? `${game.rounds ? '' : clockAt(mark[0])}  峰值 ${mark[1] < 1 ? num(mark[1]) : Math.round(mark[1])} FPS` :
+            const t = first ? `${game.rounds ? '' : clockAt(mark[0])}  折算峰值 ${mark[1] < 1 ? num(mark[1]) : Math.round(mark[1])} FPS` :
               `${game.rounds ? '第 ' + (game.rounds.indexOf(s.round) + 1) + ' 场' : clockAt(mark[0])+'–'+clockAt(mark[1])}  最慢一帧 ${num(mark[2])} 毫秒`;
-            const pad = game.rounds ? (first ? 140 : 210) : first ? 196 : 293, edge = L + (first ? 200 : 376), near = x < edge || x > R - pad;
+            const pad = game.rounds ? (first ? 168 : 210) : first ? 224 : 293, edge = L + (first ? 200 : 490), near = x < edge || x > R - pad;
             const ty = near && edge + pad > R ? y + (first ? 16 : 20) : y, stem = near ? top - 3 : y - 4;
             const flip = near && x > edge + pad, tx = flip ? x - 18 : near ? R : x + 21;
             const jump = !first && game.rounds?.find(g => g.game_event_spans?.includes(mark));
@@ -1040,7 +1045,7 @@
         }
         for (const { i, value, rest, dot, y } of fields) {
           const v = hit?.row?.[i], ok = finite(v);
-          const next = !hit ? rest : ok ? `${num(v)} ${i < 4 ? 'FPS' : 'ms'}` : '没记录';
+          const next = !hit ? rest : !ok ? '没记录' : i < 4 ? `${num(v)} FPS` : `当时 ${num(v)} ms`;
           if (value.textContent !== next) value.textContent = next;
           dot.style.display = ok ? '' : 'none';
           if (ok) dot.setAttribute('cy', y(v));
@@ -1214,7 +1219,7 @@
         if (key === 'game_events' && worst) note += '。' + worst;
         return `<div><span>${label}</span><strong>${result}</strong><em>${U.nowrap(note)}</em></div>`;
       };
-      const average = frames ? '实测时段平均' : !finite(g.avg_fps) ? '平均帧率' :
+      const average = frames ? '本场实测时段平均' : !finite(g.avg_fps) ? '平均帧率' :
         g.sample_count === 1 ? '瞬时帧率' : '瞬时帧率平均';
       const detail = frames ? `测到 ${durationText(g.covered_seconds)}` : g.sample_count === 1 ? '只测到 1 个点' :
         g.sample_count > 0 ? `${g.sample_count.toLocaleString('zh-CN')} 个样本` : '';
