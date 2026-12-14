@@ -854,6 +854,16 @@
   }
   // 这些页的名单或读数可以比页眉先到。普通页由画正文的订阅直接提供时刻。
   const sharedPageReading = ['/live/items', '/live/chats', '/live/projects', '/live/records', '/live/traffic'].includes(liveRoute);
+  // 只认当前屏的第一批清单，不用另一组、翻页、变化记录或页眉猜身份。
+  const listPage = liveRoute === '/live/items' || liveRoute === '/live/projects';
+  const currentList = e => listPage && e.listeners.size && (liveRoute === '/live/items' ? e.resource === 'items' && !paged(e)
+      : e.path === (new URLSearchParams(location.search).get('state') === 'frozen' ? 'projects?state=frozen' : activeProjects));
+  const pairedList = e => currentList(e) && !publicView && e.token && e.token !== rejectedToken &&
+    !e.withdrawn && !e.publicationRevoked && e.viewer.device !== 'invalid';
+  const ownerList = e => pairedList(e) && e.answeredViewer === 'owner' && e.viewer.kind === 'owner' &&
+    e.validatedLink?.state === 'online' && !missedReading(e.data) && !e.data.withdrawn && Array.isArray(e.data.items);
+  const listBeforeHeader = (main, active) => listPage && main?.resource === 'home' && !main.data && !main.answeredViewer &&
+    !main.withdrawn && !main.publicationRevoked && !publicPaused && !offline() && active.find(ownerList);
   function pageReadingEntry(main, active, useBackup = false) {
     if (!main || !sharedPageReading) return main;
     const watched = active.filter(e => e.listeners.size && !paged(e));
@@ -1249,7 +1259,7 @@
     if (loadingBanner && visibleMain?.data === null && (!main.answered || main.lagging)) {
       return { stage: 'loading', emptyHome: compactHome, say: '加载中' };
     }
-    const selected = pageReadingEntry(main, active), shownAt = selected && readingAt(selected);
+    const selected = listBeforeHeader(main, active) || pageReadingEntry(main, active), shownAt = selected && readingAt(selected);
     const shownAtText = detailReadTime(selected?.resource, shownAt);
     const primary = sharedPageReading ? { primaryAt: shownAt, primaryPath: selected?.path, primaryPending: selected === null } : {};
     return main?.lagging && !(offlinePage && dataAt(main)) ? { stage: 'retrying', say: '加载中', shownAt, ...primary }
@@ -1299,7 +1309,9 @@
     const chatList = liveRoute === '/live/chats';
     if ((chatList ? e.path === 'chats' : isMain(e)) && e.listeners.size && e.token === device() &&
         (!viewSection || new URLSearchParams(e.query).get('section') === viewSection)) {
-      const kind = shownVersion(e, state), done = state.meta.withdrawn || ['ready', 'none', 'gone', 'paused'].includes(state.phase);
+      const list = listPage && listBeforeHeader(e, connectionEntries());
+      if (list) state.viewer = list.viewer; // 顶栏跟已显示的本人名单，不改页眉读口的回执或权限。
+      const kind = list ? 'owner' : shownVersion(e, state), done = !!list || state.meta.withdrawn || ['ready', 'none', 'gone', 'paused'].includes(state.phase);
       // 对话页可从三份数据选名单，由页面在画出后定版。没名单时仍用这个读口的结果。
       if (chatList) state.listView = { kind, done };
       else window.LiveView?.shown?.(kind, done);
@@ -1316,6 +1328,11 @@
       listener.callbacks.phase?.(state);
     }
     if (changed) for (const other of currentEntries()) if (other !== e && other.listeners.size) emit(other);
+    if (!changed && !usingBackup && currentList(e) && !publicView && e.token &&
+        (confirmed || e.withdrawn || e.publicationRevoked || e.viewer.device === 'invalid')) {
+      const header = connectionEntries().find(item => isMain(item) && item.listeners.size && item.resource === 'home');
+      if (header && !header.data && !header.answeredViewer) emit(header);
+    }
     if (restoreY != null && isMain(e) && e.data !== null) {
       const y = restoreY; restoreY = null;
       requestAnimationFrame(() => requestAnimationFrame(() => scrollTo(0, y)));
@@ -1839,9 +1856,12 @@
   function read(e, isInitial = false, card, replace = false) {
     const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
     const openingWeek = e.path === smoothWeekKey && directOverride !== false && directVisitor(e);
+    // 页眉先订阅，项目和事项的本人清单仍是首屏正文。补读不再占用首轮 5 秒的加发机会。
+    const openingList = !replace && !isMain(e) && pairedList(e) && openingTarget(e);
+    const openingScreen = !replace && screenGroup && e.path === 'screen';
     // 核准的公开备用不算本人的首份正文。连续未响应也会记成断连，和设备断网、电脑关机分开。
     const waitingForOwner = () => {
-      if (replace || bounded || !isMain(e) || publicView || !e.token || e.token === rejectedToken ||
+      if (replace || bounded || !(isMain(e) || openingList) || publicView || !e.token || e.token === rejectedToken ||
           e.viewer.device === 'invalid' || document.hidden || globalThis.navigator?.onLine === false) return false;
       const link = latestConnection();
       if (heartbeatStopped(e.validatedLink) || link?.state === 'offline' && !(link.basis === 'browser' && link.reason === 'unreachable')) return false;
@@ -1850,8 +1870,8 @@
         (e.resource === 'home' || Object.hasOwn(fallbackFile.resources, e.path));
       return fallbackFile?.selected?.has(e.path) && !fallbackFile.proof.off;
     };
-    const firstBody = (includeList = false) => livePage && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
-      (includeList || openingWeek || isMain(e) || liveRoute === '/live/computer' && e.resource === 'computer/charts' && !paged(e)) &&
+    const firstBody = () => (livePage || openingScreen) && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
+      (openingList || openingWeek || isMain(e) || liveRoute === '/live/computer' && e.resource === 'computer/charts' && !paged(e)) &&
       e.data === null && !e.freshAt && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList() || waitingForOwner());
     if (replace === 'online') {
       // 联网时接手原定补读。藏页期间过了两分钟，先让原轮退出，再由这次联网重开一轮。
@@ -1897,9 +1917,11 @@
       let response, body, detailRules, pairOlder, directLan = false, retriedGeneration = false, receivedReadingAt = null;
       const retryDone = state => retriedGeneration && (state.data == null || state.meta.status < 200 || state.meta.status >= 400)
         ? { ...state, data: null, meta: { ...state.meta, generationRetryFailed: true } } : state;
-      let transportAt, openingList = false;
+      let transportAt;
       const longFailure = error => transportAt != null && Date.now() - transportAt >= FRESH_WAIT_MS &&
-        ['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name) && (isMain(e) || openingWeek || openingList) && firstBody(openingList);
+        ['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name) && (isMain(e) || openingWeek || openingList) && firstBody() &&
+        (!(openingList || openingScreen) || globalThis.navigator?.onLine !== false && !confirmedHostOff &&
+          !heartbeatStopped(latestConnection()) && e.viewer.device !== 'invalid' && (!e.token || e.token !== rejectedToken));
       if (demoSlow) await new Promise(resolve => later(resolve, demoSlow));
       try {
         const target = fixture === null ? readRequest(e.variantBase || e.path, e.token) : {
@@ -1912,8 +1934,8 @@
         let doubled = false, manualRetried = false;
         const canRetryManual = () => !manualRetried && e.listeners.size && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList());
         const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag, onHeaders, groupFile = false) => {
-          if (!doubled && !groupFile) transportAt = firstBody(openingList) ? Date.now() : null;
-          const idle = !bounded && !openingList && (manual ? canRetryManual() : transportAt != null && !e.restartedBody)
+          if (!doubled && !groupFile) transportAt = firstBody() ? Date.now() : null;
+          const idle = !bounded && !openingList && !openingScreen && (manual ? canRetryManual() : transportAt != null && !e.restartedBody)
             && typeof TransformStream === 'function' && new AbortController();
           const options = groupFile ? { credentials: 'omit', redirect: 'error' } : { credentials: target.credentials,
             headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}), ...(etag ? { 'If-None-Match': etag } : {}) } };
@@ -1946,8 +1968,6 @@
         };
         // 首次只读等不到头时补一笔，仍共用原截止时间。先收到有效正文就收手，撤回或身份失效立即照常处理。
         const openingPacket = signal => new Promise((resolve, reject) => {
-          // 等你的事先订阅页眉。清单只在首轮慢失败时也按主正文重读，不改变断连和半途停传的判断。
-          openingList = liveRoute === '/live/items' && !isMain(e);
           const cancel = new AbortController(), either = AbortSignal.any([signal, cancel.signal]);
           let pending = 0;
           const readOne = async address => {
@@ -2217,6 +2237,8 @@
         if (waitingOnData) markOld(e, true);
         else if (!older && (e.path !== ACCESS || e.dataRead === id)) e.etag = e.status === 403 ? null : response.headers.get('ETag');
         if (renewed) rememberScreen(e);
+        // 页眉先失败、清单后成功，也按清单先到时的同一套规则判断。已判断连仍由主读口恢复。
+        if (renewed && fallbackFile?.last && !fallbackFile.wait && ownerList(e) && keepListReads(fallbackFile)) fallbackFile.wait = true;
         // 备用先到时，真名单随后读到也能接回。已确认的断连仍由主读口恢复。
         if (renewed && liveRoute === '/live/chats' && e.path === 'chats' && fallbackFile?.last && !fallbackFile.wait) {
           if (waitingForChatList() && (e.viewer.kind === 'public' || e.data?.withdrawn || e.data?.board?.withdrawn)) {
@@ -2384,7 +2406,12 @@
   }
   const refreshPath = (path, fresh = false) => refresh(false, fresh, path);
   function reconnectMain() {
-    const main = connectionEntries().find(e => isMain(e) && e.listeners.size);
+    const active = connectionEntries(), main = active.find(e => isMain(e) && e.listeners.size);
+    if (listPage && main?.resource === 'home' && !main.withdrawn && !main.publicationRevoked &&
+        !confirmedHostOff && !heartbeatStopped(latestConnection()) && globalThis.navigator?.onLine !== false) {
+      const list = active.find(pairedList);
+      if (list) return Promise.all([refreshPath(main.path, true), refreshPath(list.path, 'manual')]).then(([result]) => result);
+    }
     return main ? refreshPath(main.path, true) : refresh(false, true);
   }
   function watch(resource, query, callbacks) {
