@@ -399,32 +399,17 @@
     if (!lit) { lit = true; Light.lightUp([hero, $('cleanup-card'), $('disks'), $('categories'), $('notices')]); }
   }
   const resource = 'computer/storage';
-  let realtimeTimer, realtimeSeconds, realtimeNext;
-  const scheduledAt = at => {
-    const interval = realtimeNext > Date.now() && realtimeNext;
-    return interval && (interval < Date.parse(at) || !at) ? new Date(interval).toISOString() : at;
-  };
-  function refreshCapacity(state) {
-    const data = state.data;
-    const current = state.meta.source === 'net' && [200, 304].includes(state.meta.status);
-    const seconds = state.publicPaused ? 0 : current
-      ? (data?.refresh_mode === 'realtime' ? data.refresh_seconds : 0) : realtimeSeconds;
-    if (seconds === realtimeSeconds) return;
-    clearInterval(realtimeTimer);
-    realtimeSeconds = seconds; realtimeNext = null;
-    if (Number.isFinite(seconds) && seconds > 0) {
-      realtimeNext = Date.now() + seconds * 1000;
-      realtimeTimer = setInterval(() => {
-        realtimeNext = Date.now() + seconds * 1000;
-        // 页面藏起来时不读，跟共用计时一样；切回来由共用客户端马上补读一次，之后照这个间隔接着读（M1944）。
-        if (document.hidden) return;
-        if (storage && !refreshing && !U.offline?.()) {
-          refreshing = true;
-          renderDatabase(storage.database); renderTotals(storage);
-        }
-        window.Live.get(resource);
-      }, seconds * 1000);
-    }
+  // 容量由 Live.watch 统一重读。只在有缺数倒计时时，到点把提示换成等数样式。
+  let waitTimer;
+  function scheduleWait(s) {
+    clearTimeout(waitTimer);
+    if (!s.nextAt || s.readFailed || s.offline || s.meta.source !== 'net' || storage?.refresh_mode !== 'realtime' ||
+        !document.querySelector('#database-card [data-wait-at], #storage-totals-card [data-wait-at]')) return;
+    waitTimer = setTimeout(() => {
+      if (document.hidden || !storage || U.offline?.()) return;
+      refreshing = true;
+      renderDatabase(storage.database); renderTotals(storage);
+    }, Date.parse(s.nextAt) - Date.now());
   }
   U.connection({ conn: { stage: 'loading', say: U.waitWord } });
   window.Live.watch(resource, null, {
@@ -435,17 +420,15 @@
     data(d, meta) {
       viewer = meta.viewer.kind;
       refreshing = false;
-      if (meta.source === 'net' && meta.status === 200) refreshCapacity({ data: d, meta });
-      nextAt = scheduledAt(meta.nextAt); readFailed = meta.readFailed;
+      nextAt = meta.nextAt; readFailed = meta.readFailed;
       if (meta.withdrawn || meta.publicationRevoked) { lastDatabase.clear(); lastNumbers.clear(); }
       const shown = storage != null; storage = d; if (shown) U.anchor(() => render(d, meta)); else render(d, meta);
       if (d) { ssdRead.done(); storageReads.forEach(r => r.done()); }
     },
     link(s) {
       link(s);
-      refreshCapacity(s);
-      const scheduled = scheduledAt(s.nextAt), changed = refreshing || readFailed !== s.readFailed || nextAt !== scheduled;
-      refreshing = false; nextAt = scheduled; readFailed = s.readFailed;
+      const changed = refreshing || readFailed !== s.readFailed || nextAt !== s.nextAt;
+      refreshing = false; nextAt = s.nextAt; readFailed = s.readFailed;
       if (s.publicPaused || s.meta.withdrawn || s.meta.publicationRevoked) {
         storage = null; lastDatabase.clear(); lastNumbers.clear(); render(null);
         document.querySelector('.l2-board').hidden = !s.meta.publicationRevoked || s.offline;
@@ -453,6 +436,7 @@
       else if (!storage && s.phase === 'none' && !readFailed && s.meta.status === 200) {
         ssdRead.done(); storageReads.forEach(r => r.done()); renderDatabase(null); renderTotals(null);
       } else if (storage && changed) { renderDatabase(storage.database); renderTotals(storage); }
+      scheduleWait(s);
       const at = s.meta?.at;
       const copy = s.meta?.source === 'fallback' && (s.fallbackNote || s.meta.fallbackNote);
       U.blockNote(hero.querySelector('.card__body'), { fallbackNote: s.offline ? '' : copy || (at ? `页面数据快照 ${when(at)}` : '') });
