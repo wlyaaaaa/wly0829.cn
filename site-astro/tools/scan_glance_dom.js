@@ -57,19 +57,25 @@ window.scanGlance = config => {
     for (const a of new Set([r.block, r.block.parentElement].filter(Boolean))) { if (!groups.has(a)) groups.set(a, []); groups.get(a).push(r.text); } }
     // 走马灯（实况页顶上的实时快讯）靠位移让字从窗口里滚过，横向露半截是设计如此，只免横向；纵向裁字照查。
     const inMarquee = marquee(r.e);
-    let scrollLeft = -Infinity, scrollRight = Infinity;
+    let scrollLeft = -Infinity, scrollRight = Infinity, verticalPort;
     for (let a = r.e; a; a = a.parentElement) { const s = css(a), b = a.getBoundingClientRect(), left = b.left + parseFloat(s.borderLeftWidth || 0), right = b.right - parseFloat(s.borderRightWidth || 0), top = b.top + parseFloat(s.borderTopWidth || 0), bottom = b.bottom - parseFloat(s.borderBottomWidth || 0);
       // 文字必须在原生横滚的完整范围内可达；只裁当前窗口之外的横向部分，内部及纵向裁字照查。
       if (/^(auto|scroll)$/u.test(s.overflowX) && a.scrollWidth > a.clientWidth + t.clip_tolerance_px && r.rs.every(z => z.left >= left - a.scrollLeft - t.clip_tolerance_px && z.right <= right + a.scrollWidth - a.clientWidth - a.scrollLeft + t.clip_tolerance_px)) {
         scrollLeft = Math.max(scrollLeft, left); scrollRight = Math.min(scrollRight, right);
       }
+      // 内层纵向列表里的字能滚到，且滚动窗口完整落在当前边界内，才免报这一层的纵向裁字。
+      if (!verticalPort && /^(auto|scroll)$/u.test(s.overflowY) && a.scrollHeight > a.clientHeight &&
+          r.rs.every(z => z.height <= a.clientHeight && z.top >= top - a.scrollTop - t.clip_tolerance_px && z.bottom <= top - a.scrollTop + a.scrollHeight + t.clip_tolerance_px)) {
+        verticalPort = { top, bottom: top + a.clientHeight };
+      }
+      const reachableY = verticalPort && verticalPort.top >= top - t.clip_tolerance_px && verticalPort.bottom <= bottom + t.clip_tolerance_px;
       // 标签有意省略，所属按钮仍提供完整名称；只豁免横向省略，不放过纵向裁字。
       const buttonLabel = norm(a.closest('button[aria-label]')?.getAttribute('aria-label'));
       const taskRow = a.matches('.task-purpose[title]') && a.closest('.task-compact');
       const taskTooltip = taskRow && taskRow.querySelector('a.row__title[href]') ? norm(a.title) : '';
       const ellipsis = s.textOverflow === 'ellipsis' && (buttonLabel.includes(r.text) || taskTooltip.includes(r.text));
       const withinScroll = scrollLeft >= left - t.clip_tolerance_px && scrollRight <= right + t.clip_tolerance_px;
-      const bounded = a.matches(q.clip_bounds), x = !ellipsis && !inMarquee && (bounded || /^(hidden|clip)$/u.test(s.overflowX)), y = bounded || /^(hidden|clip)$/u.test(s.overflowY), out = z => { const l = withinScroll ? Math.max(z.left, scrollLeft) : z.left, r = withinScroll ? Math.min(z.right, scrollRight) : z.right; return (x && r > l && (l < left - t.clip_tolerance_px || r > right + t.clip_tolerance_px)) || (y && (z.top < top - t.clip_tolerance_px || z.bottom > bottom + t.clip_tolerance_px)); }, escaped = r.rs.some(out) && glyphs(r).some(out);
+      const bounded = a.matches(q.clip_bounds), x = !ellipsis && !inMarquee && (bounded || /^(hidden|clip)$/u.test(s.overflowX)), y = !reachableY && (bounded || /^(hidden|clip)$/u.test(s.overflowY)), out = z => { const l = withinScroll ? Math.max(z.left, scrollLeft) : z.left, r = withinScroll ? Math.min(z.right, scrollRight) : z.right; return (x && r > l && (l < left - t.clip_tolerance_px || r > right + t.clip_tolerance_px)) || (y && (z.top < top - t.clip_tolerance_px || z.bottom > bottom + t.clip_tolerance_px)); }, escaped = r.rs.some(out) && glyphs(r).some(out);
       const scrollExcess=(!ellipsis&&!inMarquee&&/^(hidden|clip)$/u.test(s.overflowX)&&a.scrollWidth>a.clientWidth+t.clip_tolerance_px)||(/^(hidden|clip)$/u.test(s.overflowY)&&a.scrollHeight>a.clientHeight+t.clip_tolerance_px), scaled=s.transform!=='none'||[...a.children].some(e=>css(e).transform!=='none');
       if ((x || y) && (escaped || (scrollExcess&&!scaled&&a===r.e))) { const key = sel(r.e) + '|' + sel(a); if (!clippedSeen.has(key)) { clippedSeen.add(key); clipped.push(pack(r.e, r.text, '文字越出画布、卡片或裁剪容器: ' + sel(a), { clipSelector: sel(a), clipRect: rect(b), scrollWidth:a.scrollWidth,clientWidth:a.clientWidth,scrollHeight:a.scrollHeight,clientHeight:a.clientHeight }, r.r)); } } }
     if (!exposed.has(r)) continue; const rx = /(?<![\p{L}\p{N}_])(?:TODO|undefined|NaN|null|lorem)(?![\p{L}\p{N}_])|\{\{|\uFFFD/giu; let match;
