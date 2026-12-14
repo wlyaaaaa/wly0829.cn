@@ -79,7 +79,7 @@
     if (h?.played !== true) return '';
     const title = playedTitle(h) || (h.games?.length > 1 ? `${h.games.length} 款游戏` : '游戏');
     return `近 24 小时玩过${title}` +
-      (h.seconds > 0 ? `，${h.complete ? '共' : '至少'} ${hours(h.seconds)}` : '');
+      (h.seconds > 0 ? `，${h.complete ? '共' : '已记录'} ${hours(h.seconds)}` : '');
   }
   function gameHistoryGap(h) {
     const summary = data?.summary;
@@ -98,44 +98,76 @@
       : `合计 ${duration(uncovered)}，${range ? '最长一段' : '最长'} ${range}${length}`;
     return `${lead ? `${lead}，另有` : '近 24 小时有'}${count}时间（${detail}）${summary.game_uncovered_reason || '没采到'}`;
   }
+  const gapReasons = new Map(Object.entries({
+    foreground_recording_missing: '前台程序和用机记录都没采到',
+    foreground_identity_unconfirmed: '有用机记录但无法确认是不是游戏',
+    foreground_evidence_discontinuous: '前台记录不连续',
+    foreground_recording_pending: '前台记录正在写入',
+    rtss_frame_timing_unavailable: '帧率工具（RTSS）没有这段的长帧时刻',
+    legacy_frame_timing_unavailable: '旧记录没留长帧时刻',
+    frame_coverage_missing: '缺连续帧记录',
+    game_count_boundary_unconfirmed: '缺开始前的帧记录，无法确认卡顿起点',
+    probe_not_committed: '缺少成功检测记录',
+    window_scan_failed: '窗口检测失败',
+    probe_expired: '检测超出了采样时段',
+    process_identity_unconfirmed: '找到无响应窗口但无法确认是当时的同一进程',
+    probe_read_failed: '读取检测记录失败',
+  }));
+  function gapReading(label, gaps) {
+    const { start, end, reason } = gaps.reduce((longest, row) =>
+      row.end - row.start > longest.end - longest.start ? row : longest);
+    const when = range({ start: iso(start), end: iso(end) });
+    const why = gapReasons.get(reason);
+    return `${label}有 ${gaps.length} 段计数不全（${gaps.length > 1 ? '最长一段 ' : ''}${when}${why ? '，' + why : ''}）`;
+  }
+  // 按分类窗算一次。硬件每次报来前台程序时，不再遍历两路历史缺段。
+  let countInfo;
+  function classifyCounts(summary) {
+    const values = eventCounts(summary), readings = {}, gaps = [];
+    const window = classifiedWindow(), sampledAt = seconds(summary?.program_sampled_at);
+    let full = true;
+    for (const { id, label } of eventKinds) {
+      const missing = summary?.[`${id}_event_gaps`], value = values[id];
+      const complete = summary?.[`${id}_complete`] === true && (missing === undefined || Array.isArray(missing) && !missing.length);
+      const sampled = id === 'hang' && Array.isArray(missing) && seconds(window?.from) <= sampledAt && sampledAt <= seconds(window?.to);
+      full &&= complete && finite(value);
+      if (finite(value) && (value > 0 || complete || sampled)) readings[id] = `${complete ? ' ' : '已记录 '}${value} 次`;
+      if (Array.isArray(missing) && missing.length) gaps.push(gapReading(label, missing));
+      else if (summary?.[`${id}_complete`] === false) gaps.push(label + '计数不全');
+    }
+    const total = full && finite(summary.classified_total) ? summary.classified_total : null;
+    return { values, readings, gaps, total };
+  }
   function renderHero() {
     if (!data) return;
     const status = gameStatus(), fg = status.foreground, h = status.history;
-    const summary = data.summary, counts = eventCounts(summary);
-    const observed = Object.values(counts).filter(finite).reduce((sum, value) => sum + value, 0);
-    const exact = summary?.game_complete === true && summary?.hang_complete === true && Object.values(counts).every(finite);
+    const { values: counts, readings, gaps, total } = countInfo;
     const playing = fg?.classification === 'game' && fg.active === true;
     const unknown = fg?.classification === 'unknown', name = U.sp(playedTitle(fg) || program(fg?.process_name));
-    const stopped = finite(counts.hang) ? `程序无响应 ${counts.hang} 次` : '';
+    const stopped = readings.hang && '程序无响应' + readings.hang;
     const played = gameHistory(h), noGame = h?.played === false;
-    const game = finite(counts.game) && (counts.game > 0 || summary?.game_complete === true && !noGame && !unknown) ?
-      `游戏画面卡 ${counts.game} 次` : '';
+    const game = readings.game && !(counts.game === 0 && (noGame || unknown)) && '游戏画面卡' + readings.game;
     const currentFPS = playing && status.frame && finite(status.game_fps) && status.game_fps > 0;
     const scope = U.offline?.() || !data.game_status && !hardwareStatus ? '' : !fg ? `当前游戏状态：${currentMissing()}` : playing
       ? `正在玩${name || '游戏'} · ${currentFPS ? `最近一帧折算 ${Math.round(status.game_fps)} FPS` : `当前帧率：${currentMissing()}`}`
       : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : '';
-    const counted = exact || observed > 0;
-    // 标题已写总次数：只有一种卡时写“都是…”，两种都有才分开写次数。
-    const only = counted && !(game && stopped) && (stopped && counts.hang === observed ? '程序无响应'
-      : game && counts.game === observed ? '游戏画面卡' : '');
+    const only = total > 0 && !(game && stopped) && (stopped && counts.hang === total ? '程序无响应'
+      : game && counts.game === total ? '游戏画面卡' : '');
     const breakdown = only ? `记到的都是${only}` : [game, stopped].filter(Boolean).join('，');
     // 标题后半句已说“认不出是不是游戏”“近 24 小时没打游戏”的，这里不再说一遍。
     const unknownSaid = scope.includes('认不出是不是游戏'), noGameSaid = scope === '近 24 小时没打游戏';
     const notMeasured = !playing && unknown ? (unknownSaid ? '这会儿不量游戏画面卡' : '认不出是游戏的程序，不量游戏画面卡')
       : !playing && noGame ? (noGameSaid ? '不量游戏画面卡' : `${fg ? '没打游戏' : '近 24 小时没打游戏'}，不量游戏画面卡`) : '';
     const frameWarn = playing && !currentFPS;
-    const short = [!frameWarn && summary?.game_complete === false && '游戏画面卡', summary?.hang_complete === false && '程序无响应'].filter(Boolean);
-    // 两种都可能少算时，标题的“至少”已经说了；只有一种时才点名是哪一种。
-    const undercount = short.length === 1 ? `${short[0]}可能少算` : '';
-    const detail = [played, breakdown, notMeasured, undercount].filter(Boolean).join('，');
+    const detail = [played, breakdown, notMeasured, ...gaps].filter(Boolean).join('，');
     const warnings = [];
     const powerGap = U.sp(data.cpu_power_gap?.text);
     if (powerGap) warnings.push('近 24 小时功耗记录：' + powerGap);
     if (!fg && (data.game_status || hardwareStatus) && !U.offline?.()) warnings.push('电脑记录工具这会儿没报上前台是哪个程序');
-    if (frameWarn) warnings.push('没读到帧率的这段时间量不了游戏画面卡，卡了几次可能少算');
+    if (frameWarn) warnings.push('当前没有这款游戏的帧率，无法判断这会儿画面卡不卡');
     const end = cutoff(classifiedWindow()?.to);
     const footer = join(end && `数据截至 ${end}`, `每 ${PAGE_REFRESH_MINUTES} 分钟自动更新`);
-    const head = exact || observed > 0 ? `近 24 小时${exact ? '' : '至少'}记到 ${observed} 次卡顿` : '卡顿和游戏帧率';
+    const head = total === null ? '卡顿和游戏帧率' : `近 24 小时记到 ${total} 次卡顿`;
     const lamp = part('head').querySelector('.lamp')?.outerHTML || '';
     const historyGap = !U.offline?.() && gameHistoryGap(h);
     const heading = keepTerms(U.head(join(head, scope, historyGap), { lamp: false }));
@@ -151,7 +183,7 @@
     return { game: summary?.game_events, hang: summary?.program_hangs };
   }
   function stutterLevel(d) {
-    const counts = Object.values(eventCounts(d?.summary)).filter(finite);
+    const counts = d ? Object.keys(countInfo.readings).map(id => countInfo.values[id]) : [];
     if (U.offline?.() || !counts.length) return 'gray';
     return counts.reduce((sum, value) => sum + value, 0) >= 24 ? 'yellow' : 'ok';
   }
@@ -180,7 +212,15 @@
     function mark() {
       plot.querySelectorAll('[data-event]').forEach(marker => { marker.style.opacity = picked == null || marker.dataset.event === picked ? '1' : '.45'; });
       const hit = list.find(e => e.key === picked);
-      sync.mark(hit?.start ?? (finite(linkedAt) ? linkedAt : null), hit ? eventTitle(hit) : '');
+      const at = hit?.start ?? (finite(linkedAt) ? linkedAt : null);
+      sync.mark(at, hit ? eventTitle(hit) : '');
+      // 从电脑页跳进来后再选另一条，分钟读数随标线走。取消选择回到原时刻。
+      if (finite(linkedAt) && markedAt !== at) {
+        markedAt = at;
+        const line = document.querySelector('[data-key="fps"] .grp__line');
+        U.html(line.querySelector('.grp__said'), U.nowrap(frameLine()), false);
+        line.title = [...line.children].map(child => child.textContent).filter(Boolean).join(' · ');
+      }
     }
     const batch = 5;
     let limit = 2 * batch;
@@ -223,15 +263,14 @@
     const daily = V.bars(dailyHost, { title: '近 7 天每天的卡顿记录', unit: '次', stack: true, series: eventKinds });
     return { set() {
       const st = data?.stutters, bounds = classifiedWindow();
-      const counts = eventCounts(data?.summary), days = (st?.classified_daily || []).slice(-7);
+      const days = (st?.classified_daily || []).slice(-7);
       const hasDays = days.some(d => Object.values(eventCounts(d)).some(finite));
       const from = seconds(bounds?.from), to = seconds(bounds?.to);
       list = (st?.classified_events || []).map((e, i) => ({ ...e, start: seconds(e.start),
         key: e.id == null ? JSON.stringify([e.kind, e.start, e.process_name, i]) : String(e.id) }))
         .filter(e => eventKinds.some(k => k.id === e.kind) && finite(e.start))
         .sort((a, b) => b.start - a.start);
-      const seen = list.length > 0 || Array.isArray(st?.classified_events) &&
-        data?.summary?.game_complete === true && data.summary.hang_complete === true;
+      const seen = list.length > 0 || Array.isArray(st?.classified_events) && countInfo.total === 0;
       const band = seen && to > from;
       if (picked && !list.some(e => e.key === picked)) picked = null;
       paintMoments();
@@ -246,11 +285,11 @@
         marker.style.cssText = `position:absolute;inset:0 auto 0 ${(e.start - from) / (to - from) * 100}%;width:3px;background:${eventKinds.find(k => k.id === e.kind).color};border-radius:3px;pointer-events:none`;
         plot.append(marker);
       }
-      const h = history(), noGame = h?.played === false;
+      const noGame = history()?.played === false;
       U.html(legends, eventKinds.map(({ id, label, color }) => {
-        const value = counts[id], absent = id === 'game' && noGame;
-        if (!absent && !finite(value)) return '';
-        const reading = absent ? '：没打游戏' : ` ${value} 次`;
+        const absent = id === 'game' && noGame && !(countInfo.values.game > 0);
+        const reading = absent ? '：没打游戏' : countInfo.readings[id];
+        if (!reading) return '';
         return `<li style="--swatch:${absent ? '#aaa9a5' : color}">${label}${reading}</li>`;
       }).join(''));
       dailyHost.hidden = !hasDays;
@@ -683,7 +722,7 @@
       <li>单帧耗时指记录中相邻两帧的时间间隔，整机日图每分钟取最长的间隔。</li>
       <li>帧时抖动看相邻两个帧间隔相差多久，整机日图每分钟取最大的差值。</li>
       <li>整机日图里，即使这一分钟的单帧折算均值是 120 FPS，也可能有两帧相隔 40 毫秒。</li></ul></dd></div>
-      <div><dt>卡顿怎么量</dt><dd><ul><li data-method="game"></li><li>选中一段游戏时，只用能判断卡顿发生在哪一格的片段，时间可能比最低 1% 测得短。没记全时只说看到几组，补齐后有些组可能连成一组，也可能多出新的卡顿。</li><li data-method="hang"></li><li>平时（不在游戏里）很短的顿一下记不到，现在没有能直接拿来数的读数。</li><li>近 24 小时要每一格都真的查过、写进了记录，才报确切的次数（包括 0）；有几格没查到，只报已经看到的“至少几次”或写没数据，并说原因。电脑忙、晚查了的，按实际查的时刻记，跳过的那几格不补。</li></ul></dd></div>
+      <div><dt>卡顿怎么量</dt><dd><ul><li data-method="game"></li><li>选中一段游戏时，只用能判断卡顿发生在哪一格的片段，时间可能比最低 1% 测得短。没记全时只说看到几组，补齐后有些组可能连成一组，也可能多出新的卡顿。</li><li data-method="hang"></li><li>平时（不在游戏里）很短的顿一下记不到，现在没有能直接拿来数的读数。</li><li>近 24 小时里，游戏画面和程序无响应两项都测全才报总次数，包括 0 次。没测全时分开列出已记录的次数和缺测时段。有多段缺测时，标出最长一段。检测晚了按实际检测时刻记，跳过的时段不补算。</li></ul></dd></div>
       <div><dt>怎么算“在打游戏”</dt><dd data-method="playing"></dd></div>
       <div><dt>多久更新</dt><dd data-method="period"></dd></div>
       <div><dt>什么时候不记</dt><dd><ul><li>关机和睡眠时都不记。关机和开机记录能配成一对，时间轴上这段就写“关机”。蓝屏时，要有同一次的故障和重启记录，才把故障到重启这段算作关机。只有重启时刻，前面的空白仍写“没记录”。<span data-method="sleep">睡眠时段没读到，空白处写“没记录”</span>。</li><li>锁屏、关屏、睡眠，或游戏切到后台的时段不算卡顿；认定是游戏的窗口在前台时，键鼠和手柄暂时没动也照算。</li></ul></dd></div></dl>`);
@@ -1116,8 +1155,10 @@
         }
       }
     }
+    let paintedWidth = 0;
     function paint() {
-      if (root.hidden || !root.clientWidth || !game) return;
+      paintedWidth = root.clientWidth;
+      if (root.hidden || !paintedWidth || !game) return;
       [main, ...[1, 4, 5].filter(i => i !== main)].forEach((kind, i) => draw(boxes[i], kind));
       read(focus);
     }
@@ -1177,7 +1218,8 @@
       const group = !game.rounds && s.rows && game.game_event_spans?.find(([a,b,ms]) => a <= start && start < b && finite(ms));
       read({ row, start, group, whole: mark === '2', x: measured || at != null ? s.position(start) : x, label });
     }
-    new ResizeObserver(paint).observe(root);
+    // 初次绘制、换场都会改变图高，只有宽度变了才需要重新排五条曲线。
+    new ResizeObserver(() => { if (root.clientWidth !== paintedWidth) paint(); }).observe(root);
     return (g, worst) => {
       if (g === game && packet === data) return;
       packet = data;
@@ -1441,7 +1483,8 @@
   function renderFpsContext(el) {
     if (el) U.html(el, week ? '' : keepTerms(U.nowrap(fpsContext())), false);
   }
-  function linkedReading() {
+  let markedAt = linkedAt;
+  function linkedReading(linkedAt) {
     if (!finite(linkedAt) || !data) return '';
     const within = (start, end) => seconds(start) <= linkedAt && linkedAt < seconds(end);
     const covers = spans => Array.isArray(spans) && spans.some(([start, end]) => within(start, end));
@@ -1454,24 +1497,27 @@
     const time = `${cutoff(linkedAt)}:${String(Math.floor(linkedAt % FRAME_MINUTE_SECONDS)).padStart(2, '0')}`;
     const reading = covers(dayPack.sleep_spans) ? '睡眠' : covers(dayPack.confirmed_off_spans) ? '关机' :
       finite(value) ? `这一分钟单帧折算均值 ${C.value(value, 'FPS')}` : !covered && finite(from) && finite(to) ? '这份帧率数据不覆盖这个时刻' :
-      sourceGap || value === null && state?.state === 'ok' ? '这时没有帧率记录' :
+      sourceGap || covered && value == null && state?.state === 'ok' ? '这时没有帧率记录' :
       U.offline?.() ? U.offlineCardText() : !state || ['warming', 'computing'].includes(state.state) ? `帧率${U.waitWord}` :
         U.waitMissing(state.nextAt, state.gap || state.reason || '这分钟的帧率没读到', Boolean(state.read_error || state.error));
     return join(`卡顿时刻 ${time}`, reading);
+  }
+  function frameLine() {
+    const sourceAt = seconds(data?.fps?.sources_at);
+    const frameSeries = dayPack.series.filter(s => s.unit === 'FPS');
+    const latest = Math.max(...frameSeries.map(s => s.points.findLast(([, value]) => finite(value))?.[0] ?? -Infinity));
+    const exactFrame = sourceAt >= latest && sourceAt < latest + FRAME_MINUTE_SECONDS;
+    const lastTime = cutoff(exactFrame ? sourceAt : latest);
+    const fpsCutoff = readingLine('fps', dayPack.series.length > 0);
+    return join(linkedReading(markedAt), fpsCutoff, lastTime && !fpsCutoff.endsWith(` ${lastTime}`) && `${exactFrame ? '最后一帧于' : '帧率读到'} ${lastTime}`,
+      !frameSeries.length && (U.fieldText(block('fps')?.gap || block('fps')?.reason) || '这份整机记录没有帧率曲线'));
   }
   function groups() {
     const grafana = data?.grafana?.href;
     const use = key => ({ sourceNotes: false, grafana, wait: data ? false : undefined,
       level: key === 'stutters' ? stutterLevel(data) : 'none' });
-    const end = cutoff(classifiedWindow()?.to), sourceAt = seconds(data?.fps?.sources_at);
+    const end = cutoff(classifiedWindow()?.to);
     const stutterLine = end && `近 24 小时 · ${data.stutters.classified_read_error ? '这块最后统计到' : '截至'} ${end}`;
-    const frameSeries = dayPack.series.filter(s => s.unit === 'FPS');
-    const latest = Math.max(...frameSeries.map(s => s.points.at(-1)?.[0] ?? -Infinity));
-    const exactFrame = sourceAt >= latest && sourceAt < latest + FRAME_MINUTE_SECONDS;
-    const lastTime = cutoff(exactFrame ? sourceAt : latest);
-    const fpsCutoff = readingLine('fps', dayPack.series.length > 0);
-    const fpsLine = join(linkedReading(), fpsCutoff, lastTime && !fpsCutoff.endsWith(` ${lastTime}`) && `${exactFrame ? '最后一帧于' : '帧率读到'} ${lastTime}`,
-      !frameSeries.length && (U.fieldText(block('fps')?.gap || block('fps')?.reason) || '这份整机记录没有帧率曲线'));
     const h = data?.game_status?.history, since = seconds(h?.sessions_from), until = seconds(h?.at);
     const span = join(Array.isArray(h?.sessions) && finite(since) && `从 ${stamp(since)} 起`,
       finite(until) && `已查到 ${stamp(until)}`);
@@ -1480,7 +1526,7 @@
       { ...use('stutters'), key: 'stutters', name: '卡顿明细', pic: picture, palette: ['pink', 'violet'], build: stutterChapter,
         line: stutterLine },
       { ...use('fps'), key: 'fps', name: '整台电脑', pic: picture, palette: ['teal', 'pink'], chips: frameOptions(), hero: 'fps', build: foregroundChapter,
-        line: fpsLine, say: () => ' ' },
+        line: frameLine(), say: () => ' ' },
       { ...use(), key: 'session', name: '选中的时段', pic: picture, build: sessionChapter, grafana: null },
       { ...use(), key: 'games', name: '以前玩过的游戏', pic: picture, build: historyChapter, grafana: null,
         line: join(span, sessions.length > 0 && `${sessions.length} 条游戏记录`,
@@ -1492,9 +1538,14 @@
       { ...use(), key: 'method', name: '这页怎么量的', palette: ['violet', 'pink'], build: methodChapter, wait: false },
     ].map(g => ({ ...g, line: data ? g.line : '' }));
   }
-  const detailBoard = { ...board, blocks(d, _map, offline) {
-    board.blocks(d, { stutters: [], fps: [], session: [], games: [], apps: [], method: [] }, offline);
-  } };
+  const detailBoard = {
+    ...board,
+    blocks(d, _map, offline) {
+      board.blocks(d, { stutters: [], fps: [], session: [], games: [], apps: [], method: [] }, offline);
+    },
+    // 取到正文时，render 先交曲线再用 board.set 画完各组。只在清空正文时由详情页收尾。
+    data(pack) { if (!data) board.data(pack); },
+  };
   function sparseFrameMinutes(spans) {
     const result = new Set(), half = FRAME_MINUTE_SECONDS / 2;
     for (const [i, span] of spans.entries()) {
@@ -1521,6 +1572,7 @@
     extraLinks: '<a class="more more--link" href="#how-measured">怎么量的 <span class="more__chev">↓</span></a>',
     render(d, { publicationRevoked }) {
       data = d;
+      countInfo = classifyCounts(d?.summary);
       loadSessions(publicationRevoked ? null : d?.game_status?.history ?? history());
       // 访客的日档单独撤下，不撤掉已选中的独立七天图。
       if (!d && week && !(publicationRevoked && window.Live.viewerKind() === 'public')) { week.watch.stop(); week = null; }
