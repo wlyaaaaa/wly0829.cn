@@ -21,7 +21,7 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/67b3385385872492ba36d27f10c9aa14584024504f246ba2b888591eb5fb7cb9/%E5%85%AC%E7%94%A8/fonts/ui-a631908d1b0ce1f7.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d584921d6b0ee436b0ce720965fd41f12e6ad8abad10fe045d65ca470e8e3110/%E5%85%AC%E7%94%A8/fonts/ui-5ef61c768a1b5a98.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f4ce0f064ab490d40d8d9f6331bd6add2a5ad40badceb920be9bd36adc1fb775/%E5%85%AC%E7%94%A8/fonts/article-1622c6061d9557bf.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E602" data-rule-page="topic-context-sources">
+<main class="rules-page" data-rule-release="E607" data-rule-page="topic-context-sources">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="事实来源与任务上下文">事实来源与任务上下文</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#事实找谁"><span class="toc-number">01</span><span class="toc-label">事实找谁</span></a></li>
@@ -182,7 +182,7 @@
 <p>第三方 CLI 长任务由 AICLI 和具体项目负责接续，不再交给个人技能；到自然边界保存检查点，恢复时先接当前产出和未结事项，再按下一步需要读取项目规则、Git 状态和源码。</p>
 <p>通过电脑 MCP 操作项目，以及个人项目中需要电脑智能体执行的后续事项，归入电脑端对应项目现有需求、待办或接续入口，由电脑 Codex／Claude 在相应操作时承接并提醒。无论本人从手机还是通过 MCP 发起，包括媒体库按需更新，都不在 ChatGPT 新增任务，也不另建 ChatGPT 定时提醒来代替项目接续；本人另行明确指定提醒方式时按新指示。记录后续条件不等于立即执行，也不等于获准向另一个现有会话发送任务。</p>
 <h3 id="项目说明">项目说明</h3>
-<p>项目说明乱不乱，看内容有没有用、轻重缓急分不分得清，不看字数。README 给 AI 和维护用，先把现行入口交代清楚，通常简短；有用的内容值得展开就写够，不另写一份给本人看的长文档。给本人看的说明和指南统一由网站 <code>wly0829.cn</code> 从各自唯一来源生成。急救步骤不上网站：网站不再单设急救页（本人 2026-11-13 定：他从没看过，不要了），急救步骤只留 PCConfig 的来源给 AI 读，加上 F 盘救急 U 盘和 G/H 备份盘根目录的短说明。本人日常只看实况，见<a href="topic-capabilities-runtime.html#%E6%B1%87%E6%8A%A5%E7%BD%91%E7%AB%99%E5%92%8C%E8%87%AA%E5%8A%A8%E8%BF%90%E8%A1%8C%E7%9A%84%E4%B8%9C%E8%A5%BF">能力与运行方式</a>“本人只看实况”。项目的 AGENTS 只写这个项目真正不同的地方；实现或入口变了、影响到它写的承诺时同步更新。项目自己另定、跟全局不一样的做法，写明不同于全局哪一处（链接加节名）和为什么，本人定的带日期；不写明的，读的人会按约法里“两句打架”那句当成旧抄本。为什么尽量写成让它不同的那个事实（例：写“这一步要用本人 Chrome 的登录态”，不写推出来的“这一步主持来做”），步骤写做什么、做到什么，谁动手照全局分工：全局改了，读的人拿新规则和这个事实重推；事实变了或被撤回，这条跟着作废。跟分工、型号有关的另定照模型清单 project_models 的写法。网站取材和去副本按<a href="#%E4%B8%80%E6%A0%B7%E4%B8%9C%E8%A5%BF%E5%8F%AA%E5%AD%98%E4%B8%80%E5%A4%84">一样东西只存一处</a>执行。</p>
+<p>先说现在怎么做，分清轻重，讲全必要条件和例外。同样清楚就用短的，常读的尤其要省。README 给 AI 和维护用，先把现行入口交代清楚，通常简短；有用的内容值得展开就写够，不另写一份给本人看的长文档。给本人看的说明和指南统一由网站 <code>wly0829.cn</code> 从各自唯一来源生成。急救步骤不上网站：网站不再单设急救页（本人 2026-11-13 定：他从没看过，不要了），急救步骤只留 PCConfig 的来源给 AI 读，加上 F 盘救急 U 盘和 G/H 备份盘根目录的短说明。本人日常只看实况，见<a href="topic-capabilities-runtime.html#%E6%B1%87%E6%8A%A5%E7%BD%91%E7%AB%99%E5%92%8C%E8%87%AA%E5%8A%A8%E8%BF%90%E8%A1%8C%E7%9A%84%E4%B8%9C%E8%A5%BF">能力与运行方式</a>“本人只看实况”。项目的 AGENTS 只写这个项目真正不同的地方；实现或入口变了、影响到它写的承诺时同步更新。项目自己另定、跟全局不一样的做法，写明不同于全局哪一处（链接加节名）和为什么，本人定的带日期；不写明的，读的人会按约法里“两句打架”那句当成旧抄本。为什么尽量写成让它不同的那个事实（例：写“这一步要用本人 Chrome 的登录态”，不写推出来的“这一步主持来做”），步骤写做什么、做到什么，谁动手照全局分工：全局改了，读的人拿新规则和这个事实重推；事实变了或被撤回，这条跟着作废。跟分工、型号有关的另定照模型清单 project_models 的写法。网站取材和去副本按<a href="#%E4%B8%80%E6%A0%B7%E4%B8%9C%E8%A5%BF%E5%8F%AA%E5%AD%98%E4%B8%80%E5%A4%84">一样东西只存一处</a>执行。</p>
 <ul>
 <li>按东西组织，不按时间和单号：一个接口、一页、一个命令的现行说法只在一处，改了就改那一处；标题用 AI 会搜的名字（接口路径、页面名、命令），不挂单号和日期。</li>
 <li>“已知问题”只留仍有用的结论，经过留原记录。每条一行，写清看到什么（数、错误码、时长）、在什么条件下、前提（先确认哪些环节正常）、长得像但不是、多久出一次、谁哪天定的、碰到怎么办、试过不管用的修法；前提没了、东西退役、修好后按原触发条件自然跑过一轮没再坏，就删这行。不建新账本，谁碰到谁当轮改。</li>
@@ -192,9 +192,9 @@
 <li>日用项目里，管全项目的现行说明超过三份的（不数只导入别的文件的、各目录的页内说明和历史稿），都要有项目规则开头“做什么之前先读哪份”那张短表（见<a href="#%E7%A2%B0%E5%88%B0%E9%A1%B9%E7%9B%AE%E5%92%8C%E5%8E%8B%E7%BC%A9%E5%90%8E%E5%85%88%E8%AF%BB%E5%93%AA%E4%BB%BD">碰到项目和压缩后先读哪份</a>），并把它当说明地图，写清哪件事以哪份为准；加、删、挪说明时同一轮改表。其余日用、偶用项目出过漏读问题再补，存档项目不补。</li>
 </ul>
 <h3 id="碰到项目和压缩后先读哪份">碰到项目和压缩后先读哪份</h3>
-<p>约法和导航在各家入口里，压缩后原样还在，不另行重灌、不要求重读（Antigravity 压缩后是否原样还在见<a href="topic-antigravity-adapter.html#%E5%85%A5%E5%8F%A3%E5%92%8C%E8%A7%84%E5%88%99%E5%8A%A0%E8%BD%BD">Antigravity 适配</a>）。对话中途读过的专题、项目规则和攻略，以及 Codex 的技能正文，压缩后不保证还在；漏读项目做法的根子多在没认出这次在做哪个项目，不在压缩本身。所以程序按 AI 实际碰到的东西认项目：读写了登记项目目录里的文件、用了登记给该项目的技能，以及本人消息里提到项目名。这几样对所有项目一样适用；不为单个项目写专门的认法（比如按某项目的联系人名单认），这些痕迹之外的由 AI 自己判断在做哪个项目。同一对话第一次碰到某项目时给 AI 一行：项目规则位置和该项目规则开头“做什么之前先读哪份”的短表；每次压缩后再给一行：这次对话碰过的项目（同样带短表）、用过的技能、读过的专题，有任务状态文件时再给它的位置；Claude、Codex 的根会话钩子在压缩后给这一行。Antigravity 根会话没有原生压缩事件，由 <code>PreInvocation</code> 在发现新压缩摘要时调用项目上下文入口给出「[项目接续]」（见<a href="topic-antigravity-adapter.html#%E9%92%A9%E5%AD%90">Antigravity 适配</a>）。只给位置不给全文，只提醒不拦，同一项目同一对话不逐条重复。AI 在下一步用到哪份时重读哪份。短表由各项目在自己规则开头维护（钩子认的那份规则入口，标题和两栏表照现有样子），只写位置，做法仍以所指文件为准。哪些项目要把这张短表当说明地图，见<a href="#%E9%A1%B9%E7%9B%AE%E8%AF%B4%E6%98%8E">项目说明</a>。</p>
+<p>约法和导航在各家入口里，压缩后原样还在，不另行重灌、不要求重读（Antigravity 压缩后是否原样还在见<a href="topic-antigravity-adapter.html#%E5%85%A5%E5%8F%A3%E5%92%8C%E8%A7%84%E5%88%99%E5%8A%A0%E8%BD%BD">Antigravity 适配</a>）。对话中途读过的专题、项目规则和攻略，以及 Codex 的技能正文，压缩后不保证还在；漏读项目做法的根子多在没认出这次在做哪个项目，不在压缩本身。所以程序按 AI 实际碰到的东西认项目：读写了登记项目目录里的文件、用了登记给该项目的技能，以及本人消息里提到项目名。这几样对所有项目一样适用；不为单个项目写专门的认法（比如按某项目的联系人名单认），这些痕迹之外的由 AI 自己判断在做哪个项目。每次压缩后，列出这场碰过的项目和规则入口、用过的技能、读过的专题及已有任务状态的位置。开场或压缩后，当前项目明确就随即给它的规则入口和先读短表，其他项目到首次碰到时再给，各给一次。Claude、Codex 的根会话钩子在压缩后给出这些接续提示。Antigravity 根会话没有原生压缩事件，由 <code>PreInvocation</code> 在发现新压缩摘要时调用项目上下文入口给出「[项目接续]」（见<a href="topic-antigravity-adapter.html#%E9%92%A9%E5%AD%90">Antigravity 适配</a>）。只给位置不给全文，只提醒不拦。AI 在下一步用到哪份时重读哪份。短表由各项目在自己规则开头维护（钩子认的那份规则入口，标题和两栏表照现有样子），只写位置，做法仍以所指文件为准。哪些项目要把这张短表当说明地图，见<a href="#%E9%A1%B9%E7%9B%AE%E8%AF%B4%E6%98%8E">项目说明</a>。</p>
 <h3 id="压缩前后">压缩前后</h3>
-<p>三家根会话开对话、恢复和压缩以后，上下文里没有时，钩子只递位置（普通消息不带）：这个对话在哪个登记过的工程、它的《他要什么》第几版在哪（翻译官只随大工程汇报页自动登记，收工时一并关闭；《他要什么》由翻译官照本人的话写，见模型清单“读懂人的话”一行）、工程卡和任务进度在哪；不再带本人话摘要和以前的原话，也不把原话当依据。压缩后、动手做这个工程的事之前先读《他要什么》，再照定稿、交接和任务进度接着做，工程卡里列了账的（毛病账、排查账这类）也照账接着做；之后本人新说的话优先。同轮连发几条时的本人消息清单（防漏答）照常。根会话压缩前更新已有的短任务状态，没有入口时用本任务的 work/task-state.md（这份给接手的人读；要钩子带回它的位置，用已绑定的入口或 task-state.json）。压缩后留下的内容里还有这几句就不再补：Claude 压缩前把它交给摘要；Antigravity 没有压缩事件，按对话里新出现的压缩摘要判断。</p>
+<p>三家根会话开对话、恢复和压缩以后，上下文里没有时，钩子只递位置（普通消息不带）：这个对话在哪个登记过的工程、它的《他要什么》第几版在哪（翻译官只随大工程汇报页自动登记，收工时一并关闭；《他要什么》由翻译官照本人的话写，见模型清单“读懂人的话”一行）、工程卡和任务进度在哪；不再带本人话摘要和以前的原话，也不把原话当依据。压缩后、动手做这个工程的事之前先读《他要什么》里全工程仍有效的要点和本次相关的要求、疑点，跳过只给程序用的记录，再照定稿、交接和任务进度接着做，工程卡里列了账的（毛病账、排查账这类）也照账接着做；之后本人新说的话优先。同轮连发几条时的本人消息清单（防漏答）照常。根会话压缩前更新已有的短任务状态，没有入口时用本任务的 work/task-state.md（这份给接手的人读；要钩子带回它的位置，用已绑定的入口或 task-state.json）。压缩后留下的内容里还有这几句就不再补：Claude 压缩前把它交给摘要；Antigravity 没有压缩事件，按对话里新出现的压缩摘要判断。</p>
 <p>资料锁不影响压缩后接着干（约法 L18）。</p>
 <p>重大动作仍按原把关规则。</p>
 <p>程序入口、暂停开关和各家实际支持的事件见上下文 Hook 运维，Antigravity 的见<a href="topic-antigravity-adapter.html#%E9%92%A9%E5%AD%90">Antigravity 适配</a>。纯模型主动换窗与原生压缩分别验收，不能从一种事件的成功推定另一种也已接通。</p>
@@ -276,8 +276,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E602</dd></div>
-        <div><dt>发布</dt><dd>2026-12-14 01:48 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E607</dd></div>
+        <div><dt>发布</dt><dd>2026-12-14 18:03 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -291,7 +291,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 18,305 字<br>事实来源与任务上下文 12,232 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 18,487 字<br>事实来源与任务上下文 12,251 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>

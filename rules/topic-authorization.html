@@ -21,7 +21,7 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/67b3385385872492ba36d27f10c9aa14584024504f246ba2b888591eb5fb7cb9/%E5%85%AC%E7%94%A8/fonts/ui-a631908d1b0ce1f7.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d584921d6b0ee436b0ce720965fd41f12e6ad8abad10fe045d65ca470e8e3110/%E5%85%AC%E7%94%A8/fonts/ui-5ef61c768a1b5a98.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f4ce0f064ab490d40d8d9f6331bd6add2a5ad40badceb920be9bd36adc1fb775/%E5%85%AC%E7%94%A8/fonts/article-1622c6061d9557bf.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E602" data-rule-page="topic-authorization">
+<main class="rules-page" data-rule-release="E607" data-rule-page="topic-authorization">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="用户授权">用户授权</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#直接做的和要本人同意的"><span class="toc-number">01</span><span class="toc-label">直接做的和要本人同意的</span></a></li>
@@ -70,7 +70,7 @@
 <li>没理由少做、缩小能力、反复要授权、把不属于本人的问题推回本人，和越界一样是错（约法 L10）。</li>
 </ul>
 <h2 id="长期授权">长期授权</h2>
-<p>本人明确说过、长期有效的同意，在原来的范围内跨轮次、跨上下文压缩、跨 Codex 和 Claude、跨子代理和新任务一直有效，直到本人撤回；不要求本人在当前消息里再说一遍。AI 的推断、习惯、模板、标题、历史行为和项目规则都不能产生长期授权，也不能把已有的长期授权说成没有。</p>
+<p>本人明确说过、长期有效的同意，在原来的适用范围内跨轮次、跨上下文压缩、跨各家主持、子代理和新任务一直有效，直到本人撤回，无须本人在当前消息里再说一遍。AI 的推断、习惯、模板、标题、历史行为和项目规则都不能产生长期授权，也不能把已有的长期授权说成没有。</p>
 <p>现有的长期授权：</p>
 <ul>
 <li>
@@ -87,6 +87,9 @@
 </li>
 <li>
 <p><strong>同意网站、平台和软件协议</strong>：本人长期授权 Claude、GPT 及它们派出的子代理，在替本人完成已授权的事情时，直接同意网站、平台、软件要求的用户协议、服务条款、使用规范、隐私政策，包括上传、发布、登录、安装页面上“继续即同意”等提示，不再为同意协议问本人（本人 2026-10-28 18:09，源 3577e088）。</p>
+</li>
+<li>
+<p><strong>任务内的电脑权限</strong>。本人长期授权 AI 在已交办的任务范围内，直接使用完成任务所需、平台允许的电脑操作和权限，包括管理员、SYSTEM、维护入口、经允许的沙盒外执行及按约法删除。主持、子代理、远程维护和自动任务各守自己的任务范围。审批只要求本人明确同意且接受事先授权时，直接用已有授权办理。改动重要电脑设置或拿不准取舍时先问本人，已有明确决定的按原决定办。须逐项点头或本人验证的照旧。平台禁止的动作不做，须本人亲手操作的不能代替。</p>
 </li>
 <li>
 <p><strong>申请管理员权限</strong>：已授权的核对、验收或操作要管理员才能看全、做完时，主持和子代理都直接静默提权执行，不把“权限不够、读不全”记成未知，不用推断补位，也不留给根会话。首选系统 sudo 内联模式：<code>sudo pwsh -NoProfile -NonInteractive -File &lt;脚本&gt; &lt;参数&gt;</code>（或 <code>-Command</code>），直接接回输出和退出码；sudo 不存在、被关或不是内联模式时，用 <code>Start-Process pwsh -Verb RunAs -Wait -PassThru -WindowStyle Hidden</code>，管理员进程先设 <code>[Console]::OutputEncoding</code> 为 UTF-8，输出写 UTF-8 文件再读回并传回退出码，结果写明是否已提权（如 <code>observer_elevated</code>）。两条路径真的失败才如实报告；UAC 需要本人在场时明确写“需要本人在场提权”，由根会话安排，不交半成品。各电脑的 UAC 和 sudo 设置以 PCConfig 登记为准，不因此修改系统设置。只有本人、上级规则或适用项目规则明确说不提权时才不用；需要密码中心受信任身份的操作不提权运行。提权不推迟已授权工作，不专门请本人决定普通提权步骤；权限/ACL 改动、撤回快照和重大动作等仍按各自专题办理。提权只给 Windows 权限，不产生、扩大或缩小动作授权（出处：决定文档“需要管理员视角才能核实时默认静默提权，不把读不全记成未知”）。</p>
@@ -120,7 +123,7 @@
 <p>以下是 <strong>AI 取法，可改</strong>：</p>
 <ul>
 <li>只替本人说“确认”“同意”，不扩大授权：要确认或同意的动作必须已在本人的长期授权或这次任务的授权里，例如同意协议、登录本人账号、往授权的网站填本人资料和验证码、装本人要过的东西时卡在审批上；只放行这一步实际授权的范围，不选“以后都允许”这类扩大权限的选项。约法 L15 那几类本人还没对这件具体事明确同意的，仍照原规则找本人；重大动作仍按现行规则把关，需要本人验证时请本人验证；工具规定必须本人亲手接手的步骤（改密码、绕过浏览器安全警告、付款交易这类）交本人办。</li>
-<li>子代理在要确认或卡在审批的那一步停下，把具体动作、实际对象（网站、账号、软件、路径或命令）、审批的原样状态和涉及资料的必要范围写进汇报交回，不写资料值。根会话核对在授权内后立即处理：宿主给了能用、允许代办的入口，就在原请求上同意，再看原调用是否接着跑；确认只是原宿主没有代办入口时，根会话在本人已授权的范围内用受支持的入口接手同一动作，动手前先确认原调用不会再执行、也没有已经生效，删除、安装、提交这类有实际影响的操作状态查不清时先停这一步。给子代理的续作消息据实写明已代确认、已接手完成还是仍受阻，以及它接下来做哪一步，并附这条授权的现行结论和源消息 UUID，不附原句。</li>
+<li>子代理遇到现有授权不能直接办完的确认或审批，只停受阻的那一步，把具体动作、实际对象（网站、账号、软件、路径或命令）、审批的原样状态和涉及资料的必要范围写进汇报交回，不写资料值。根会话核对在授权内后立即处理：宿主给了能用、允许代办的入口，就在原请求上同意，再看原调用是否接着跑；确认只是原宿主没有代办入口时，根会话在本人已授权的范围内用受支持的入口接手同一动作，动手前先确认原调用不会再执行、也没有已经生效，删除、安装、提交这类有实际影响的操作状态查不清时先停这一步。给子代理的续作消息据实写明已代确认、已接手完成还是仍受阻，以及它接下来做哪一步，并附这条授权的现行结论和源消息 UUID，不附原句。</li>
 <li>子代理的工具认不认根会话的代确认，由它按自己工具当前的确认文档判断；不认时只交回这个受阻步骤和具体限制，其余已授权工作继续。审批明确拒绝、禁止，或拒绝原因不明的，按<a href="topic-engineering-delivery.html">工程与交付</a>“清理受阻继续找办法”那条先查实际限制、找受支持的办法，不换工具、shell 或封装绕过；遇到 Claude 自身的硬限制，照<a href="topic-execution-coordination.html">分工与并行施工</a>里现有的接手办法。只有本人才能完成的那一步，根会话再请本人办，不让本人重复给授权。不修改工具安全说明、不关闭安全审查，也不声称已完成。</li>
 </ul>
 <h2 id="子代理和项目规则不扩大授权">子代理和项目规则不扩大授权</h2>
@@ -140,8 +143,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E602</dd></div>
-        <div><dt>发布</dt><dd>2026-12-14 01:48 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E607</dd></div>
+        <div><dt>发布</dt><dd>2026-12-14 18:03 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html" aria-current="page">用户授权</a></li>
@@ -155,7 +158,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 18,305 字<br>用户授权 7,290 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 18,487 字<br>用户授权 7,511 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
