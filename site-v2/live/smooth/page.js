@@ -675,7 +675,7 @@
     el.innerHTML = keepTerms(`<dl class="smooth-method">
       <div><dt>帧率怎么量</dt><dd><p>显卡统计工具 RTSS 读每一张画面隔了多久；RTSS 没有帧数据时，换 PresentMon 从 Windows 的显示记录里读。有画面在出帧就记，不管是游戏还是动态壁纸画的，大图里标着每一段是哪个程序画的。有曲线不等于在打游戏。</p><ul>
       <li>整机图包含所有程序。帧率按每两张画面隔多久算出，每分钟取平均。绿色区间标出所选游戏在前台的时间，区间里的其他程序也可能出帧。</li>
-      <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。旧记录可能仍分段列出。时长只加在前台的时间，不算中途离开。只算能确认是这款游戏在前台画出的帧。“本场实测时段平均”用本场实测帧数除以测到的秒数，重叠的时间不重复算。单场和累计图按最后一帧的用时折算瞬时帧率，峰值不代表一秒内画了这么多帧。约 1 秒平均用这一次测到的帧数除以实际秒数。横轴只缩短中途离开的时间，指到灰纹可查缺哪项。耗时和抖动图的刻度不等距，能同时看清平时的波动和突然变慢的画面。</li>
+      <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。旧记录可能仍分段列出。时长只加在前台的时间，不算中途离开。只算能确认是这款游戏在前台画出的帧。“本场实测时段平均”用本场实测帧数除以测到的秒数，重叠的时间不重复算。单场和累计图按最后一帧的用时折算瞬时帧率，峰值不代表一秒内画了这么多帧。约 1 秒平均用这一次测到的帧数除以实际秒数。单场图里，秒末一帧是这一拍最后一帧的耗时。指到卡顿组时标出这组的起止和组里最慢的一帧，不表示最慢帧就在所指的那一秒。移开后恢复本场已测到的最慢一组。横轴只缩短中途离开的时间，指到灰纹可查缺哪项。耗时和抖动图的刻度不等距，能同时看清平时的波动和突然变慢的画面。</li>
       <li>只有瞬时帧率时，显示合格瞬时读数的平均值，曲线也只用这些读数。超出统计范围的读数不计。瞬时读数只反映画面之间的一次间隔，不代表整段游戏。</li>
       <li>整机图的平均帧率按一段时间里实际画了几张除以秒数。画面忽快忽慢时它会比帧率低，两条差得越多越不稳。</li>
       <li>最低 1%：整机图里是最慢那 1% 画面的帧率，每分钟取最低的。游戏图上每一点用最近最多 1024 帧算，和约 1 秒平均看的时段不同，数值有时会比它高。单场上方的汇总用这场实际记下的逐帧耗时，按最慢 1% 的分界算帧率。<span data-method="low-since"></span></li>
@@ -866,9 +866,12 @@
     const stroke = (d, color, width = 1) => `<path d="${d}" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" fill="none"/>`;
     const rect = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
     const dot = (x, y, i) => `<circle cx="${x}" cy="${y}" r="4" fill="${hues[i]}"/>`;
-    const legend = (x, y, i, size = 15) => dot(x + 4, y - 5, i) + text(x + 15, y, names[i], size, 'start', '#254033', 640);
-    const reading = (i, x, y, rest, size = 15, anchor = 'start') =>
-      `<g data-reading="${i}">${text(x, y, rest, size, anchor, '#162f23', 650)}</g>`;
+    const legend = (x, y, i, size = 14) =>
+      `<radialGradient id="frame-key-${i}" cx=".34" cy=".3" r=".7"><stop stop-color="white"/><stop offset=".7" stop-color="${hues[i]}"/></radialGradient>
+      <circle cx="${x + 4}" cy="${y - 5}" r="4.6" style="filter:drop-shadow(0 0 3px ${hues[i]}90)" fill="url(#frame-key-${i})"/>` +
+      text(x + 15, y, names[i], size, 'start', '#52645a', 600);
+    const reading = (i, x, y, size = 15, anchor = 'start') =>
+      `<g data-reading="${i}">${text(x, y, '', size, anchor, '#162f23', 650)}</g>`;
     const num = v => v > 0 && v < .01 ? '<0.01' : +v.toFixed(2);
     let parts, peak, slow, last, max, game, packet, focus, main = 1;
     function draw(box, kind) {
@@ -882,17 +885,21 @@
       let cursor = '', marks = '';
       if (fps && !big) {
         const size = W < 160 ? 11 : 12;
-        svg += legend(0, 16, 1, size) + reading(1, R, 16, 'FPS', size, 'end');
-        svg += legend(0, 75, 2, size) + reading(2, R, 75, 'FPS', size, 'end');
-        svg += legend(0, 91, 3, size) + reading(3, R, 91, 'FPS', size, 'end');
+        svg += legend(0, 16, 1, size) + reading(1, R, 16, size, 'end');
+        svg += legend(0, 75, 2, size) + reading(2, R, 75, size, 'end');
+        svg += legend(0, 91, 3, size) + reading(3, R, 91, size, 'end');
         svg += text(narrow ? 9 : 61, narrow ? 104 : 91, lowWindow, 11);
       }
       if (!fps) {
-        const raw = last[kind], suffix = raw ? `末次 ${num(raw[kind])} ms` : '没记录';
-        svg += legend(1, 18, kind, W < 200 ? 12 : 15) + text(W < 290 ? 1 : 92, W < 290 ? 33 : 18, '非等距刻度', 11);
-        svg += reading(kind, R, W < 210 ? 33 : 18, suffix, W < 240 ? 11 : 15, 'end');
+        if (big) {
+          svg += legend(1, 20, kind, 15) + text(92, 20, '非等距刻度', 12) + reading(kind, R, 20, 18, 'end');
+        } else {
+          svg += legend(1, 13, kind, W < 175 ? 12 : 14) + text(R, 13, '非等距刻度', 11, 'end');
+          svg += reading(kind, 1, 41, W < 175 ? 19 : 23);
+        }
       }
-      const lanes = fps ? (big ? [[1, 41, 125], [2, 188, 338]] : [[1, 25, 57], [2, narrow ? 113 : 101, 139]]) : [[kind, 43, big ? 338 : 139]];
+      const lanes = fps ? (big ? [[1, 41, 125], [2, 188, 338]] : [[1, 25, 57], [2, narrow ? 113 : 101, 139]]) :
+        [[kind, !big ? 55 : game.rounds ? 43 : 66, big ? 338 : 139]];
       for (const [i, top, bottom] of lanes) {
         const ids = i === 2 ? [2, 3] : [i], h = bottom - top;
         const high = Math.max(1, ...ids.map(j => max[j])), step = 10 ** Math.floor(Math.log10(high));
@@ -913,16 +920,18 @@
           prev = Y(v);
           svg += stroke(`M${L} ${prev}H${R}`, v ? '#dbe3de' : '#b7c4bc', .8) + text(L - 9, prev + 4, v, big ? 12.5 : 11, 'end');
         }
-        if (big && slow) for (const s of parts) if (s.rows && s.a < slow[1] && s.b > slow[0]) {
+        if (big && game.rounds && slow) for (const s of parts) if (s.rows && s.a < slow[1] && s.b > slow[0]) {
           const x = X(s.position(Math.max(s.a,slow[0])));
           svg += rect(x, top, X(s.position(Math.min(s.b,slow[1]))) - x, h, '#00a6501c');
         }
         if (fps && big) {
-          const first = i === 1, y = first ? 20 : W < 860 ? 154 : 167, mark = first ? peak : slow;
-          const compact = !first && W < 552, size = compact ? 12 : 15;
-          svg += legend(L, y, i, size) + reading(i, L + (first ? 84 : compact ? 82 : 99), y, 'FPS', size);
+          const first = i === 1, y = first ? 20 : W < 920 ? 151 : 167, mark = first ? peak : game.rounds && slow;
+          const compact = !first && W < 552, size = compact ? 12 : 14;
+          svg += `<g class="game-last"><rect x="2" y="${y - 15}" width="38" height="20" rx="6" fill="#edf3f0"/>
+            ${text(21, y, '末次', 12, 'middle', '#445d50', 600)}</g>`;
+          svg += legend(L, y, i, size) + reading(i, L + (first ? 84 : compact ? 82 : 99), y, compact ? 12 : 16);
           if (!first) {
-            svg += legend(L + (compact ? 165 : 198), y, 3, size) + reading(3, L + (compact ? 330 : 395), y, 'FPS', size);
+            svg += legend(L + (compact ? 165 : 198), y, 3, size) + reading(3, L + (compact ? 330 : 395), y, compact ? 12 : 16);
             svg += text(L + (compact ? 224 : 269), y, lowWindow, compact ? 11 : 12);
           }
           const s = mark && parts.find(s => s.rows && s.a <= mark[0] && mark[0] < s.b);
@@ -976,7 +985,7 @@
             }
           }
         }
-        ids.forEach((j, n) => { svg += stroke(cuts[n].join(''), hues[j], j === 1 ? 2.15 : big ? 1.22 : .86); });
+        ids.forEach((j, n) => { svg += stroke(cuts[n].join(''), hues[j], j === 1 ? 2.65 : big ? 1.65 : 1.2); });
       }
       const base = big ? 338 : 139;
       let before = -Infinity;
@@ -1018,20 +1027,50 @@
       const end = clockAt(parts.at(-1).b);
       if (game.rounds) svg += text(R, big ? 387 : 160, elapsed(game.seconds), 12, 'end');
       else svg += text(R, base + 23, big ? end : end.slice(0, 5), big ? 12.5 : 11, 'end');
-      box.innerHTML = `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="${!(game.rounds && big)}">${svg}${marks}<g class="chart__cursor">${cursor}</g></svg>`;
+      box.innerHTML = `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="${!(game.rounds && big)}">${svg}${marks}<g class="game-band"></g><g class="chart__cursor">${cursor}</g></svg>`;
       if (big) box.append(tip);
       box.setAttribute('aria-label', big ? label : '查看' + label);
       const fields = [...box.querySelectorAll('[data-reading]')].map(g => {
         const i = +g.dataset.reading, value = g.firstChild;
-        return { i, value, rest: value.textContent, dot: box.querySelector(`[data-point="${i}"]`), y: ys[i] };
+        return { i, value, dot: box.querySelector(`[data-point="${i}"]`), y: ys[i] };
       });
-      box.scale = { L, R, W, X, kind, fields, guide: box.querySelector('.chart__cursor') };
+      box.scale = { L, R, W, X, kind, fields, guide: box.querySelector('.chart__cursor'),
+        band: box.querySelector('.game-band'), lanes, big };
+      if (big) box.scale.ticks = [...box.querySelectorAll(`svg > text[y="${game.rounds ? 387 : base + 23}"]`)]
+        .map(node => ({ node, bounds: node.getBBox() }));
       // 触摸锁定属于本次画出的图，不能让上一场的点按收起下一场的第一次指读。
       U.pointing(box.firstChild, e => point(box, e), () => read(null));
+    }
+    // 按指读所在的实测拍选组。组界用原起止，跨出前台的部分不能涂到压缩的空隙上。
+    function highlight(scale, group, whole) {
+      if (scale.group === group && scale.whole === whole) return;
+      scale.group = group; scale.whole = whole;
+      const { X, R, W, big, kind, lanes, band } = scale;
+      if (!group) { band.replaceChildren(); return; }
+      const [from, to, ms] = group;
+      let area = '';
+      for (const s of parts) if (s.rows && s.a < to && s.b > from) {
+        const x = X(s.position(Math.max(from, s.a))), right = X(s.position(Math.min(to, s.b)));
+        for (const [, top, end] of lanes) {
+          area += rect(x, top, right - x, end - top, '#00a65020');
+          area += stroke(`M${x} ${end}V${top}H${right}V${end}`, '#00854299', big ? 1.2 : .8);
+          if (big) area += stroke(`M${x} ${top}H${right}`, '#00a650', 3);
+        }
+      }
+      if (big && area) {
+        const y = kind === 1 ? W < 920 ? 173 : 162 : 44, x = R - 350;
+        area += `<g class="game-peak"${whole ? ' data-mark="2"' : ''} transform="translate(${x} ${y})">
+          <rect width="350" height="25" y="-12.5" rx="12.5" fill="#edfbf3" stroke="#00a65038"/>
+          ${text(12, 5, clockAt(from)+'–'+clockAt(to), 14, 'start', '#12653c', 600)}
+          ${text(150, 5, whole ? '已测最慢一帧' : '这组最慢一帧', 13, 'start', '#305743', 550)}
+          ${text(308, 5, num(ms), 16, 'end', '#006d38', 700)}${text(340, 5, '毫秒', 12, 'end', '#35624c', 550)}</g>`;
+      }
+      band.innerHTML = area;
     }
     const header = root.previousElementSibling, now = header.lastChild;
     const readings = now.querySelectorAll('time, b, strong');
     function read(hit) {
+      root.classList.toggle('is-pointing', !!hit);
       header.classList.toggle('at-point', !!hit && !game.rounds);
       if (hit && !game.rounds) {
         readings[0].textContent = clockAt(hit.start);
@@ -1046,6 +1085,7 @@
       for (const box of boxes) {
         if (!box.firstChild) continue;
         const { X, W, fields, guide } = box.scale;
+        if (!game.rounds) highlight(box.scale, hit ? hit.group : slow, !hit || hit.whole);
         guide.classList.toggle('is-on', !!hit);
         if (hit) {
           const x = X(hit.x);
@@ -1053,15 +1093,22 @@
           if (box === boxes[0]) {
             tip.style.cssText = `--x:${x}px;--room:${W - x - 2}px`;
             tip.textContent = hit.label;
+            const width = tip.offsetWidth, left = Math.max(2, Math.min(W - width - 2, x - width / 2));
+            for (const { node, bounds } of box.scale.ticks)
+              node.style.visibility = bounds.x < left + width + 4 && bounds.x + bounds.width > left - 4 ? 'hidden' : '';
           }
-        }
-        for (const { i, value, rest, dot, y } of fields) {
-          const v = hit?.row?.[i], ok = finite(v);
-          const next = !hit ? rest : !ok ? '没记录' : i < 4 ? `${num(v)} FPS` : `当时 ${num(v)} ms`;
-          if (value.textContent !== next) value.textContent = next;
-          dot.style.display = ok ? '' : 'none';
+        } else if (box === boxes[0]) for (const { node } of box.scale.ticks) node.style.visibility = '';
+        for (const { i, value, dot, y } of fields) {
+          const v = (hit ? hit.row : last)?.[i], ok = finite(v), tag = hit ? '当时' : '末次';
+          const next = !ok ? '没记录' : i < 4 ? `${num(v)} FPS` : `${tag} ${num(v)} ms`;
+          if (box !== boxes[0] && i > 3 && ok) {
+            const n = num(v);
+            if (!value.childElementCount || value.textContent !== next)
+              value.innerHTML = `<tspan class="game-unit">${tag}</tspan> ${U.esc(String(n))} <tspan class="game-unit">ms</tspan>`;
+          } else if (value.textContent !== next) value.textContent = next;
+          dot.style.display = hit && ok ? '' : 'none';
           if (ok) dot.setAttribute('cy', y(v));
-          if (i === 2 && ok) {
+          if (i === 2 && hit && ok) {
             const overlap = finite(hit.row[3]) && Math.abs(y(v) - y(hit.row[3])) < 5;
             dot.setAttribute('r', (box === boxes[0] ? 4.5 : 3) + (overlap ? 2.5 : 0));
           }
@@ -1105,7 +1152,7 @@
     });
     function point(box, e) {
       const target = e.pointerType === 'mouse' ? e.target : document.elementFromPoint(e.clientX, e.clientY);
-      const mark = !target?.matches('rect') && target?.closest('[data-mark]')?.dataset.mark;
+      const mark = (!target?.matches('rect') || target.closest('.game-peak')) && target?.closest('[data-mark]')?.dataset.mark;
       const at = mark === '1' ? peak[0] : mark === '2' ? slow[0] : null;
       const x = Math.max(0, Math.min(1, position(box, e)));
       const { X } = box.scale, px = X(x);
@@ -1126,7 +1173,8 @@
       const label = measured ? join(when, game.rounds ? stamp(start) : clockAt(start)) :
         join(when, s.label || '没记录', `${clockAt(start)}–${clockAt(end)}`,
           end - start < 1 ? '不到 1 秒' : `约 ${Math.round(end - start)} 秒`);
-      read({ row, start, x: measured || at != null ? s.position(start) : x, label });
+      const group = !game.rounds && s.rows && game.game_event_spans?.find(([a,b,ms]) => a <= start && start < b && finite(ms));
+      read({ row, start, group, whole: mark === '2', x: measured || at != null ? s.position(start) : x, label });
     }
     new ResizeObserver(paint).observe(root);
     return (g, worst) => {
@@ -1143,10 +1191,12 @@
       }
       parts = sessionAxis(g); slow = worst; peak = null;
       last = []; max = names.map(() => 0);
-      for (const s of parts) for (const row of s.rows || []) for (let i = 1; i <= 5; i++) if (finite(row[i])) {
-        if (i === 1 && (!peak || row[i] > peak[1])) peak = row;
-        last[i] = row;
-        max[i] = Math.max(max[i], row[i]);
+      for (const s of parts) for (const row of s.rows || []) {
+        if (row.length > 1) last = row; // 整张图用同一条末次样本，不拿上一次测到的数补空格。
+        for (let i = 1; i <= 5; i++) if (finite(row[i])) {
+          if (i === 1 && (!peak || row[i] > peak[1])) peak = row;
+          max[i] = Math.max(max[i], row[i]);
+        }
       }
       paint();
     };
@@ -1165,7 +1215,7 @@
     el.innerHTML = `<div class="score-header"><div class="session-scores"></div>
       <div class="session-scores score-now"><div><time></time><span>约 1 秒平均</span><b></b><small>FPS</small></div>
       <div><span>最低 1%</span><b></b><small>FPS</small><em>最近最多 1024 帧</em></div>
-      <div><span>单帧耗时</span><strong></strong><span>帧时抖动</span><strong></strong></div><aside><span></span><span></span></aside></div></div><div class="game-plots" hidden></div><div class="session-plot"></div><p class="stat-gap"></p>`;
+      <div><span>秒末一帧</span><strong></strong><span>帧时抖动</span><strong></strong></div><aside><span></span><span></span></aside></div></div><div class="game-plots" hidden></div><div class="session-plot"></div><p class="stat-gap"></p>`;
     const header = el.firstChild, scores = header.firstChild, now = header.lastChild;
     const showFrames = gameCharts(el.querySelector('.game-plots'));
     const stage = el.querySelector('.session-plot'), note = el.lastElementChild;
