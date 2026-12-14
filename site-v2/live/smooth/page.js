@@ -919,10 +919,11 @@
         }
         if (fps && big) {
           const first = i === 1, y = first ? 20 : W < 860 ? 154 : 167, mark = first ? peak : slow;
-          svg += legend(L, y, i) + reading(i, L + (first ? 84 : 99), y, 'FPS');
+          const compact = !first && W < 552, size = compact ? 12 : 15;
+          svg += legend(L, y, i, size) + reading(i, L + (first ? 84 : compact ? 82 : 99), y, 'FPS', size);
           if (!first) {
-            svg += legend(L + 198, y, 3) + reading(3, L + (W < 552 ? 276 : 395), y, 'FPS');
-            svg += text(L + (W < 552 ? 206 : 269), W < 552 ? y - 16 : y, lowWindow, 12);
+            svg += legend(L + (compact ? 165 : 198), y, 3, size) + reading(3, L + (compact ? 330 : 395), y, 'FPS', size);
+            svg += text(L + (compact ? 224 : 269), y, lowWindow, compact ? 11 : 12);
           }
           const s = mark && parts.find(s => s.rows && s.a <= mark[0] && mark[0] < s.b);
           if (s) {
@@ -1028,7 +1029,18 @@
       // 触摸锁定属于本次画出的图，不能让上一场的点按收起下一场的第一次指读。
       U.pointing(box.firstChild, e => point(box, e), () => read(null));
     }
+    const header = root.previousElementSibling, now = header.lastChild;
+    const readings = now.querySelectorAll('time, b, strong');
     function read(hit) {
+      header.classList.toggle('at-point', !!hit && !game.rounds);
+      if (hit && !game.rounds) {
+        readings[0].textContent = clockAt(hit.start);
+        for (let i = 1; i <= 4; i++) {
+          const v = hit.row?.[i + 1], ok = finite(v);
+          readings[i].textContent = ok ? num(v) + (i > 2 ? ' ms' : '') : '没记录';
+          if (i <= 2) readings[i].nextSibling.hidden = !ok;
+        }
+      }
       focus = hit;
       tip.hidden = !hit;
       for (const box of boxes) {
@@ -1114,7 +1126,7 @@
       const label = measured ? join(when, game.rounds ? stamp(start) : clockAt(start)) :
         join(when, s.label || '没记录', `${clockAt(start)}–${clockAt(end)}`,
           end - start < 1 ? '不到 1 秒' : `约 ${Math.round(end - start)} 秒`);
-      read({ row, x: measured || at != null ? s.position(start) : x, label });
+      read({ row, start, x: measured || at != null ? s.position(start) : x, label });
     }
     new ResizeObserver(paint).observe(root);
     return (g, worst) => {
@@ -1124,6 +1136,7 @@
       game = g; focus = null;
       root.hidden = !game;
       if (!game) {
+        header.classList.remove('at-point');
         parts = []; tip.textContent = '';
         boxes.forEach(box => box.replaceChildren());
         return;
@@ -1149,7 +1162,11 @@
       if (event.target.matches('g[data-round]') && ['Enter',' '].includes(event.key)) { event.preventDefault(); navigate(event); }
     });
     title.insertAdjacentHTML('beforeend', '<span class="session-title"></span>');
-    el.innerHTML = '<div class="session-scores"></div><div class="game-plots" hidden></div><div class="session-plot"></div><p class="stat-gap"></p>';
+    el.innerHTML = `<div class="score-header"><div class="session-scores"></div>
+      <div class="session-scores score-now"><div><time></time><span>约 1 秒平均</span><b></b><small>FPS</small></div>
+      <div><span>最低 1%</span><b></b><small>FPS</small><em>最近最多 1024 帧</em></div>
+      <div><span>单帧耗时</span><strong></strong><span>帧时抖动</span><strong></strong></div><aside><span></span><span></span></aside></div></div><div class="game-plots" hidden></div><div class="session-plot"></div><p class="stat-gap"></p>`;
+    const header = el.firstChild, scores = header.firstChild, now = header.lastChild;
     const showFrames = gameCharts(el.querySelector('.game-plots'));
     const stage = el.querySelector('.session-plot'), note = el.lastElementChild;
     el.insertAdjacentHTML('beforeend', '<aside class="play-rank"></aside><div class="play-total"></div>');
@@ -1201,7 +1218,7 @@
       const picker = totals.length ? `<button type="button" data-total="${Math.max(0,index)}">‹ 回到累计图</button>` : '';
       U.html(title.lastChild, g.rounds ? '' : `<b>${U.esc(U.sp(g.game_name) || '游戏')}</b><span>${range(g)}</span><span>${b > a ? '实际在前台 ' : ''}${lengthText(g)}</span>${step ? `<small>${step}</small>` : ''}${picker}`, false);
       if (g.rounds) {
-        el.firstChild.hidden = true;
+        header.hidden = true;
         note.hidden = five;
         note.textContent = five ? '' : '这些场次没有五项分时记录，在下方游戏历史里可查看单场已有数据';
         return;
@@ -1240,9 +1257,22 @@
         g.sample_count > 0 ? `${g.sample_count.toLocaleString('zh-CN')} 个样本` : '';
       const sharedGap = ![g.avg_fps, g.low_fps, g.game_events, g.low_fps_measured, g.game_events_measured].some(finite) && g.fps_reason === g.low_fps_reason &&
         g.fps_reason === g.game_events_reason && reasonText[g.fps_reason];
-      el.firstChild.hidden = Boolean(sharedGap);
-      U.html(el.firstChild, score(average, g.avg_fps, 'FPS', g.fps_reason, detail) +
-        sessionScore('最低 1%', 'low_fps', 'FPS') + sessionScore('卡顿', 'game_events', '次'));
+      header.hidden = Boolean(sharedGap);
+      now.hidden = !five;
+      // 切场时只淡换，不把滚动数字途中的旧成绩抄到指读栏。
+      U.html(scores, score(average, g.avg_fps, 'FPS', g.fps_reason, detail) +
+        sessionScore('最低 1%', 'low_fps', 'FPS') + sessionScore('卡顿', 'game_events', '次'), 'opacity');
+      if (five) {
+        const parts = [...scores.children].map((cell, i) => [...cell.children]
+          .filter(n => !(i === 1 && n.matches('strong + em')))
+          .map(n => n.textContent.split('。已测最慢')[0]).join(' '));
+        now.lastChild.firstChild.textContent = '本场　' + parts.join('　 · 　').replace('本场实测时段平均', '实测平均');
+        const span = sec => finite(sec) && sec > 0 ? '（' + durationText(sec).replace('分钟', '分').replaceAll(' ', '') + '）' : '';
+        if (frames && finite(g.avg_fps)) parts[0] = '实测 ' + C.value(g.avg_fps, 'FPS') + span(g.covered_seconds);
+        if (!finite(g.game_events) && finite(g.game_events_measured) && g.game_events_covered_seconds > 0 && g.frame_count !== 0)
+          parts[2] = '已见卡顿 ' + g.game_events_measured + ' 组' + span(g.game_events_covered_seconds);
+        now.lastChild.lastChild.textContent = '本场 ' + parts.join(' · ');
+      }
       note.hidden = five || !stage.hidden;
       if (five) return;
       if (stage.hidden) {
