@@ -1111,7 +1111,12 @@
   } });
   window.Live.watch('home', null, { data(d, meta) {
     homeFull = d; homeFullKind = meta.viewer?.kind; fullVisitorAt = meta.visitorAt;
-    if (homeFullKind !== viewer && (homeChats || activeChats || baseBoard)) return;
+    // 退出公开备用时，全文比名单专口先到。若它已经带齐本人名单，先清掉公开内容，再按原顺序挑选。
+    const resumeOwner = homeFullKind === 'owner' && meta.viewer.device !== 'invalid' && meta.source === 'net' && meta.status === 200 &&
+      activeListState?.meta?.source === 'fallback' && !listWithdrawal && !meta.withdrawn && !meta.publicationRevoked &&
+      !U.offline?.() && ![d, d?.chats, d?.chats?.board].some(row => row?.read_error || row?.q === 'warming') &&
+      U.chatFields.hasChatList(d?.chats?.board);
+    if (homeFullKind !== viewer && (homeChats || activeChats || baseBoard) && !resumeOwner) return;
     readViewer(meta);
     drawBackground(d?.automation); statLinks();
     const before = boardOf(), beforeArchived = archivedOf(before);
@@ -1131,6 +1136,9 @@
     if (s.meta?.viewer?.kind === viewer) statLinks();
   } });
   window.Live.watch('chats', null, { data(d, meta) {
+    // 退出备用后，尚未答复的名单口会先送一个空通知。它的默认版名不能冲掉刚接上的本人名单。
+    if (!d && activeListState?.meta?.source === 'fallback' && meta.viewer?.device === 'unavailable' &&
+        !meta.withdrawn && !meta.publicationRevoked && viewer === 'owner' && fullBoard) return;
     activeListState = meta;
     readViewer(meta);
     if (olderBoard(d?.board, baseBoard) || meta.withdrawn || meta.publicationRevoked) return;
