@@ -44,6 +44,7 @@
   }
   const LOGIN_TEXT = { authenticated: '已登录', expired: '登录已过期', timeout: '检查超时' };
   function loginText(x) {
+    if (x.status == null && !x.checked_at) return '';
     const text = typeof x.text === 'string' ? x.text.trim() : '';
     if (text && !/^(?:状态未知|未核实)[。.]?$/.test(text)) return text;
     // 一周才查一次，不写几秒后再读（M1841）
