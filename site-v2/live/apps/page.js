@@ -14,15 +14,29 @@
     : [label, U.waitMissing(appRead?.nextAt, block?.gap || block?.reason, block?.read_error || appRead?.readFailed)].filter(Boolean).join(' · ');
   const join = (parts, separator = ' · ') => parts.filter(Boolean).map(window.LiveUI.sp).join(separator);
   const stamp = (at) => Number.isFinite(Date.parse(at)) ? join([window.LiveUI.date(at), window.LiveUI.time(at)], ' ') : '';
-  const part = (label, r, key, unit) => off() && r?.[key] == null ? '' : `${label} ${read(r, key, unit)}`;
-  const rankPart = (label, r, key, unit) => {
-    const text = part(label, r, key, unit);
+  function pastReading(r, key, group) {
+    if (r[key] != null) return key === 'vram' && r[key] > 0 && r[key] < 2 ** -30 ? '不到 1 B' : '';
+    const block = data?.blocks?.[group], missing = r.missing?.[key];
+    const code = missing?.reason_code ?? missing?.reason ?? missing ?? r.missing_reason ?? r.reason_code;
+    const states = [block?.state, block?.q, r.state, r.q, code];
+    if (off() || appRead?.readFailed || block?.read_error || r.read_error || states.includes('read_failed')) return '';
+    if (states.includes('warming') || states.includes('computing')) return U.waitWord;
+    if (block?.state !== 'ok' || !(Date.parse(block.window?.to) <= Date.parse(data.at || window.Live?.clock?.()))) return '';
+    const reason = U.fieldText(missing?.text || r.gap || block.reason);
+    if (reason) return reason;
+    if (code === 'not_collected' || key === 'vram' && r.vram_recorded_samples === 0) return '这段没采到';
+    return !code || code === 'partial' ? '这段没有可用读数' : '';
+  }
+  const part = (label, r, key, unit, group) => off() && r?.[key] == null ? '' : `${label} ${group && pastReading(r, key, group) || read(r, key, unit)}`;
+  const rankPart = (label, r, key, unit, group) => {
+    const text = part(label, r, key, unit, group);
     return r?.[key] == null ? text : text.replaceAll(' ', '\u00a0');
   };
   const rankText = sub => sub.replace(/ · /g, '\u00a0· ').replace(/(\d) ([KMG]?B(?:\/s)?|%)/g, '$1\u00a0$2');
   const backgroundScore = (r) => (r.cpu ?? 0) + (r.gpu ?? 0) + (r.memory ?? 0);
-  const metrics = (r, memory, vram) => join([rankPart('CPU 均值', r, 'cpu', '%'), rankPart('GPU 均值', r, 'gpu', '%'), rankPart(memory, r, 'memory', 'GB'), vram && rankPart('显存', r, 'vram', 'GB')]);
+  const metrics = (r, memory, vram, group) => join([rankPart('CPU 均值', r, 'cpu', '%'), rankPart('GPU 均值', r, 'gpu', '%', group), rankPart(memory, r, 'memory', 'GB'), vram && rankPart('显存', r, 'vram', 'GB', group)]);
   function sampleText(r, k, unit, group) {
+    if (group === 'threads' && r[k] == null) return pastReading(r, k, group) || read(r, k, unit);
     const scale = unit === 'MB' ? 1024 : 1;
     const text = S.text(r, k, v => v > 0 && v * scale < .005 ? (v < 2 ** -30 ? '不到 1 B' : fmt(v, 'GB')) : `${Number((v * scale).toFixed(2))} ${unit}`);
     const block = data?.blocks?.[group], missing = r.missing?.[k];
@@ -39,7 +53,7 @@
   const base = (r) => ({ name: r.name, value: r.cpu, text: fmt(r.cpu, '%'), hue: V.categoryHues[r.category] || 'stone' });
   function topRow(r) {
     const single = (r.memory_basis ?? data?.blocks?.top?.memory_basis) === 'single_process_samples';
-    const mean = metrics(r, single ? '单进程平均内存' : '各路径单进程平均内存之和', true);
+    const mean = metrics(r, single ? '单进程平均内存' : '各路径单进程平均内存之和', true, 'top');
     const peak = rankPart(single ? '单进程内存峰值' : '单路径内的最高采样值', r, 'memory_peak', 'GB');
     return { ...base(r), sub: join([mean, rankPart('CPU 峰值', r, 'cpu_peak', '%'), peak]) };
   }
@@ -66,7 +80,7 @@
     top: topRow,
     io: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.write, text: off() && r.write == null ? '' : `写 ${fmt(r.write, 'GB')}`, hue: V.categoryHues[r.category] || 'stone', sub: join([part('读', r, 'read', 'GB'), join([part('读速', r, 'read_rate', 'B/s'), part('写速', r, 'write_rate', 'B/s')], ' / '), part('每秒读写', r, 'iops', '次')]) }),
     network: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.total, text: fmt(r.total, 'GB'), hue: V.categoryHues[r.category] || 'stone', sub: join([join([part('发送', r, 'send_rate', 'B/s'), part('接收', r, 'receive_rate', 'B/s')], ' / '), part('最大连接', r, 'connections', '个')]) }),
-    threads: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.threads, text: r.threads == null ? (off() ? '' : part('线程数', r, 'threads', '个')) : `${fmt(r.threads, '个')}线程`, hue: V.categoryHues[r.category] || 'stone', sub: join([part('峰值', r, 'threads_peak', '个'), r.affinity == null ? unread('CPU 亲和性', r) : /^全核/.test(window.LiveUI.sp(r.affinity)) ? '' : r.affinity, memoryRange(r, 'shared_vram'), part('专用', r, 'vram', 'GB')]) }),
+    threads: (r, i) => ({ key: r.key ?? r.name, name: r.name, value: r.threads, text: r.threads == null ? (off() ? '' : part('线程数', r, 'threads', '个')) : `${fmt(r.threads, '个')}线程`, hue: V.categoryHues[r.category] || 'stone', sub: join([part('峰值', r, 'threads_peak', '个'), r.affinity == null ? unread('CPU 亲和性', r) : /^全核/.test(window.LiveUI.sp(r.affinity)) ? '' : r.affinity, memoryRange(r, 'shared_vram'), part('专用', r, 'vram', 'GB', 'threads')]) }),
     leaks: r => growthRow(r, 'leaks', 'memory', '内存'),
     vram_leaks: r => growthRow(r, 'vram_leaks', 'vram', '专用显存'),
   };
@@ -287,6 +301,9 @@
   const pictures = { top: '/live/img/grp-cpu.webp', background: '/live/img/grp-machine.webp', resources: '/live/img/card-apps-res.webp', hangs: '/live/img/card-apps-hangs.webp', leaks: '/live/img/grp-memory.webp', vram_leaks: '/live/img/grp-memory.webp', io: '/live/img/grp-disk.webp', network: '/live/img/grp-network.webp', threads: '/live/img/card-apps-threads.webp' };   // 图址写全，构建才认得出、换成云端地址
   function group(key, name, line, figures, build, present) {
     const given = data?.groups?.find((g) => (g.key || g.id) === key);
+    if (key === 'top' && data?.top?.length) for (const f of figures) {
+      if (f.key === 'gpu' && f.value == null) f.text = pastReading(data.top[0], f.key, key) || f.text;
+    }
     if (data?.[key]?.length && ['leaks', 'vram_leaks', 'threads'].includes(key)) for (const f of figures) {
       if (f.unit === 'GB' && (f.value == null || f.value > 0 && f.value < 2 ** -30)) f.text = sampleText(data[key][0], f.key, f.unit, key);
     }
