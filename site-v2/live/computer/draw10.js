@@ -23,12 +23,12 @@
       const issue = ({ minor: '部分服务异常', major: '服务严重异常', critical: '重大故障' })[x.state];
       const at = stamp(x.at), known = x.state != null;
       const state = issue || ({ none: '运行正常', maintenance: '正在维护' })[x.state] || (known ? `官方标为 ${x.state}` : '还没取到过');
-      const stale = at && (U.isStale(x) || x.gap || x.refresh_error
+      const stale = known && (!at || U.offline() || U.isStale(x) || x.gap || x.refresh_error
         || (Number.isFinite(x.stale_after) && (Date.parse(visitorAt) || Date.now()) - Date.parse(x.at) > x.stale_after * 1000));
-      const attempt = stamp(x.refresh_attempted_at) && (U.offline() && U.archiveStamp(x.refresh_attempted_at) || U.time(x.refresh_attempted_at));
+      const attempt = U.archiveStamp(x.refresh_attempted_at);
       const reason = x.refresh_error && officialFailure(x.refresh_error);
-      const suffix = reason ? `：${reason}` : known ? '' : '，没取到';
-      const failure = x.refresh_error && `${[attempt, known ? '更新失败' : '试过'].filter(Boolean).join(' ')}${suffix}`;
+      const suffix = reason ? `，${reason}` : '';
+      const failure = x.refresh_error && `${[attempt, '查询失败'].filter(Boolean).join(' ')}${suffix}`;
       const fallback = issue ? `${issue}，官方已发通告` : '官方已发通告';
       const notices = (x.incidents || []).filter(i => allowed(i, viewer)).map(i => {
         const summary = [i.summary_zh, i.title].find(v => v && (!allowed(v, viewer) || chinese(fieldValue(v))));
@@ -38,7 +38,7 @@
         const announced = stamp(i.announced_at);
         return `<div class="row__sub">${dotted(summary ? field(summary, '通告摘要', viewer) : fallback, announced && `通告 ${E(announced)}`)}${details}</div>`;
       });
-      const line = dotted(`<b>${field(name, '服务名称', viewer)} 官方</b>`, E(state), stale ? cutoff(at) : E(at), E(failure || ''));
+      const line = dotted(`<b>${field(name, '服务名称', viewer)} 官方</b>`, E(stale ? `上次查到的状态是“${state}”` : state), stale ? cutoff(at || '查询时间不详') : E(at), E(failure || ''));
       return `<section class="computer-official"><p class="row__sub">${line}</p>${notices.join('')}</section>`;
     }).join('');
   }
