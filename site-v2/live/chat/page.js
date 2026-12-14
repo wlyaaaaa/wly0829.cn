@@ -27,7 +27,10 @@
   const { lockedFields, ACTIVE, marker, who, text, pending, field, replyBody, fieldTag, withTag, flatWords, chatCell, said, privateSaid, headerNote, chatTitle, when, actions,
     privatePlan, wholeOwner, chatState, stepWord, markOf, marks, visibleText, helperWords, stamp, workLine } = V;
   let viewer = 'public', chat = null, at = null, chatRead, first = true, changed = false, lit = false, lastOffline = false, leaving = false;
+  let renderDay, oldStatus, gapShown;
+  const stateIsOld = now => Date.parse(now ?? at) - Date.parse(chat.status_observed_at) > 120000;
   const detailGap = key => {
+    gapShown = true;
     const name = key === 'helpers' ? '帮手名单' : '过程记录', failed = chat?.read_error || chatRead?.readFailed;
     return U.offline?.() ? U.offlineCardText() : U.waitMissing(chatRead?.nextAt, chat?.missing?.[key]?.text || `${name}${failed ? '这次' : ''}没读到`, failed);
   };
@@ -116,14 +119,12 @@
   const once = html => { const words = flatWords(html); if (pageWords.has(words)) return false; if (words) pageWords.add(words); return true; };
 
   // —— 正在执行：当前这一步写大，下面是正式摘要、最新回复，各露一句、点开看全文 ——
-  function nowText(progress) {
+  function nowText(progress, stillWorking) {
     const { plan, current } = progress, p = plan[current];
-    const stillWorking = chat.state === 'done' && !U.chatFields.statusKind(chat) && U.chatFields.workingHelpers(chat);
     return stillWorking ? `后台帮手另在处理（${stillWorking} 个）` : p ? (privatePlan(p) ? U.fieldHtml({ text: null, visibility: 'owner', hidden_what: '这一步' }, { name: '这一步', kind: viewer }) : chatCell(field(p.text, p, chat), '这一步', chat, 0, true)) : esc(chatState(chat));
   }
-  function drawNow(progress, facts, currentText) {
+  function drawNow(progress, facts, currentText, stillWorking) {
     const { plan, current, label, count } = progress, active = U.chatFields.isRunning(chat), p = plan[current];
-    const stillWorking = chat.state === 'done' && !U.chatFields.statusKind(chat) && U.chatFields.workingHelpers(chat);
     U.html($('now-label'), stillWorking ? '对话已结束' : U.offline?.() && active ? '断开前在做' : active ? '正在执行' : '现在');
     const word = p ? stepWord(stepState(p)) : '';
     const step = p ? `${label} · ${esc(word)}` : count;
@@ -158,8 +159,8 @@
     const state = Object.hasOwn(CREW, kind) ? kind : h.state;
     return Object.hasOwn(CREW, state) ? state : '';
   }
-  function crewCounts() {
-    const F = U.chatFields, rows = F.helperList(chat), totals = chat.helper_counts?.by_state;
+  function crewCounts(rows) {
+    const F = U.chatFields, totals = chat.helper_counts?.by_state;
     if (totals && countHelpers(chat) > F.peopleIn(rows)) return totals;
     const counts = {};
     for (const state of ['done', 'running', 'failed']) if (Object.hasOwn(totals ?? {}, state)) counts[state] = 0;
@@ -170,8 +171,8 @@
     }
     return counts;
   }
-  function drawHelpers() {
-    const helpers = U.chatFields.helperList(chat), total = countHelpers(chat), note = $('helpers-note');
+  function drawHelpers(helpers = U.chatFields.helperList(chat), byState = crewCounts(helpers)) {
+    const total = countHelpers(chat), note = $('helpers-note');
     const box = $('helpers-box');
     box.hidden = total === 0 && !helpers?.length || total == null && (U.offline?.() || contentLocked(chat, viewer) && !helpers?.length);
     box.parentElement.hidden = box.hidden && $('think-box').hidden;
@@ -182,7 +183,6 @@
       return;
     }
     const { open, rest } = R.tally(helpers, crewState, CREW_FIRST), order = [...open, ...rest];
-    const byState = crewCounts();
     const b = R.batch('helpers', order.length, { first: Math.min(order.length, 50), step: 50, unit: '个', what: '帮手' }), shown = order.slice(0, b.shown);
     U.html($('helpers-part'), `共 ${total} 个${order.length < total ? ` · 已列 ${order.length} 个` : ''}`);
     const states = [...new Set([...Object.keys(CREW), ...Object.keys(byState)])];
@@ -315,6 +315,7 @@
   }
   function render(kind, now) {
     viewer = kind === 'owner' ? 'owner' : 'public';
+    renderDay = U.date(Date.now()); oldStatus = stateIsOld(now); gapShown = false;
     // 页头信息（型号档位、各项时刻、历时、登记工时、帮手几个、所属项目、App 标签）由共用模块出
     const { locked, name, hiddenName, title, missingReply, plan, progress, rawReply, hasReply, log, meta: rawMeta, project, app } = V.pageMeta();
     rec.toggleAttribute('data-chat-full', !locked);
@@ -342,15 +343,14 @@
     // 后台给了 status_kind 就只认那一套标签（同 AI 对话页）；旧回包才照“额度用完”的进展原文写
     const state = !locked && !sk && F.quota(chat, viewer) ? U.fieldText(U.chatProgressText(chat.text, chat, viewer), viewer) : chatState(chat);
     // 设计第 9 节：标签后面接“从几点起”（排序时刻＋这一类的动词，同 AI 对话页行首）和原因；状态旧了 2 分钟以上加“状态是几点读的”。后台没给的那一项不写
-    const reason = F.statusReasonText(chat, viewer), helpers = crewCounts();
+    const reason = F.statusReasonText(chat, viewer), rows = F.helperList(chat), helpers = crewCounts(rows);
     const delegated = /^帮手在做 \d+ 个$/.test(reason) || chat.state === 'done' && (!reason || reason === state);
     const crewReason = delegated && [helpers.running > 0 && `在做 ${helpers.running} 个`,
       helpers.reconnecting > 0 && `在重连 ${helpers.reconnecting} 个`].filter(Boolean).join('、');
-    const seen = Date.parse(chat.status_observed_at), asOf = Date.parse(now ?? at);
     const unit = text => `<span class="live-unit">${esc(text)}</span>`;
     const since = sk ? [Number.isFinite(Date.parse(chat.sort_at)) && unit(`${F.dayClock(chat.sort_at)} ${F.ownerWords(F.sortVerb(chat), viewer)}`),
       delegated ? crewReason && unit(`帮手${crewReason}`) : reason && reason !== state && esc(reason),
-      Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 && unit(`${F.dayClock(chat.status_observed_at)} 的状态`)].filter(Boolean).join(' · ') : '';
+      oldStatus && unit(`${F.dayClock(chat.status_observed_at)} 的状态`)].filter(Boolean).join(' · ') : '';
     // 整页登记（见 once）从页头开始：标题（连同“ · ”两边各一段）和状态标签先记下
     pageWords = new Set();
     for (const words of new Set([title, sp(title), ...sp(title).split(' · '), state])) once(esc(words));
@@ -377,12 +377,15 @@
       for (const id of ['plan', 'plan-note', 'facts', 'now-step', 'now-text', 'thinking', 'log', 'log-part', 'log-note', 'log-more']) U.html($(id), '');
       $('think-box').querySelector('[data-thinking-original]')?.replaceChildren();
       $('plan-box').hidden = $('think-box').hidden = true;
-      drawHelpers();
+      drawHelpers(rows, helpers);
       return;
     }
     fullText(true);   // 两版共用样式，只有过程记录的长段需要按行展开
     // 接着登记“现在”这张卡：这一步（没有计划时是状态，跟页头那颗一样就不再写大字）、正式摘要、最新回复、任务原文（后三行由共用模块出）
-    const current = nowText(plan), currentText = once(current) ? current : '';
+    // 名单已齐时，旧包的汇总可能还没跟上。页头、现在和帮手卡都认同一份逐人状态。
+    const stillWorking = chat.state === 'done' && !F.statusKind(chat) &&
+      (Array.isArray(chat.helpers) || Array.isArray(chat.helpers?.items) ? helpers.running : F.workingHelpers(chat));
+    const current = nowText(plan, stillWorking), currentText = once(current) ? current : '';
     const facts = V.facts(rawReply, hasReply, missingReply, once), blockTag = V.blockTag;
     const latestHtml = facts.find(([, , clip]) => clip === 'reply')?.[1] || '';
     nowReply = flatWords(latestHtml);
@@ -390,7 +393,7 @@
     $('words').hidden = !facts.length; $('rec').hidden = false;
     U.html($('plan-box').querySelector('.route-h__text'), '执行计划' + (plan.plan.length ? blockTag('plan', '执行计划') : ''));
     drawThought();
-    drawPlan(plan); drawNow(plan, facts, currentText); drawHelpers(); drawLog();
+    drawPlan(plan); drawNow(plan, facts, currentText, stillWorking); drawHelpers(rows, helpers); drawLog();
     fitHelperRows();
     R.reclip();
     if (first && location.hash === '#plan-box' && !$('plan-box').hidden) requestAnimationFrame(() => $('plan-box').scrollIntoView());
@@ -448,16 +451,21 @@
   }
   function mergeDetail(data, meta) {
     if (!chat || !data?.id || chat.id !== data.id || viewer !== meta.viewer?.kind || meta.withdrawn || meta.publicationRevoked ||
-        data.field_gaps?.turns !== 'host_turns_updating' || Date.parse(chat.turn_started_at) !== Date.parse(data.turn_started_at) ||
+        Date.parse(chat.turn_started_at) !== Date.parse(data.turn_started_at) ||
         chat.content_locked || data.content_locked || chat.session_started_at !== data.session_started_at) return data;
     const old = chat.turns?.at(-1), turn = data.turns?.at(-1);
     if (turn && old && (turn.id !== old.id || turn.number != null && old.number != null && turn.number !== old.number)) return data;
-    const result = latestStatus(data, chat), helpers = Array.isArray(data.helpers) ? data.helpers : data.helpers?.items;
+    const updating = data.field_gaps?.turns === 'host_turns_updating';
+    const result = updating ? latestStatus(data, chat) : { ...data };
+    const helpers = Array.isArray(data.helpers) ? data.helpers : data.helpers?.items;
     if (helpers?.length && ![data, chat].some(protectedText)) {
       const previous = new Map(U.chatFields.helperList(chat).map(h => [h.id, h]));
       const items = helpers.map(h => {
         const prev = h.id && previous.get(h.id);
         if (!prev || h.started_at !== prev.started_at || [h, prev].some(protectedText)) return h;
+        // 主对话正文已读齐，帮手也可能还是早一批状态。只认同一个帮手自己的观测，不沿用旧正文。
+        if (!updating) return h.started_at && Date.parse(h.status_observed_at) <= Date.parse(prev.status_observed_at)
+          ? latestStatus(h, prev) : h;
         const item = latestStatus(h, prev);
         const behind = (a, b) => earlier(a?.at, b?.at) && ![a, b].some(protectedText);
         for (const key of ['reply', 'latest_reply', 'summary']) if (behind(h[key], prev[key])) item[key] = prev[key];
@@ -467,6 +475,7 @@
       });
       result.helpers = Array.isArray(data.helpers) ? items : { ...data.helpers, items };
     }
+    if (!updating) return result;
     // 归档搬移期间可能只读到状态。场次、开轮时刻都吻合且正文尚无读数时，两栏沿用同一批记录。
     if (!turn && old?.id && data.source_at == null && !detailReply(data) && data.session_started_at &&
         Date.parse(old.started_at) === Date.parse(data.turn_started_at)) {
@@ -530,7 +539,7 @@
         const run = runOf(data);
         if (run && !contentLocked(data, meta.viewer?.kind)) { leaving = true; location.replace(runPage(run)); return; }
         if (data?.q === 'warming') return;
-        if (!data && chat) clearRendered();
+        if (chat && (!data || viewer !== meta.viewer?.kind || !contentLocked(chat, viewer) && contentLocked(data, viewer))) clearRendered();
         data = mergeDetail(data, meta);
         // 没有可沿用的本轮正文时，过程记录也不能从旧分页里取回原文。
         if (data && !data.turns?.length) turnPager.update(null);
@@ -562,7 +571,9 @@
               state.data && !state.data.read_error && !state.data.refresh_error && !state.data.query_error &&
               state.viewer?.kind === viewer && document.querySelector('.live-at[aria-busy="true"]');
             const before = manual && changed && detailValues();
-            render(state.viewer?.kind, state.now);
+            // 未变回执仍更新顶栏和重读结果。跨日、状态超过两分钟或有缺读倒数时，正文也要跟着变。
+            if (changed || offlineChanged || status !== 304 || gapShown || renderDay !== U.date(Date.now()) ||
+                oldStatus !== stateIsOld(state.now)) render(state.viewer?.kind, state.now);
             if (manual) {
               const missed = !contentLocked(chat, viewer) && countHelpers(chat) > 0 &&
                 !U.chatFields.helperList(chat).length && !U.privateField(chat.helpers);

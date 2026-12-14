@@ -32,6 +32,21 @@
   const id = params.get('id');
   const artifactResource = `projects/${encodeURIComponent(id)}/artifacts`;
   const opensWithArtifacts = id === 'localocr' || id === 'chineseasr';
+  // 先发原来的首读。专用脚本到了再交正文，正文确认项目后再交成品。
+  function startReading(resource) {
+    let callbacks, release;
+    const ready = new Promise(resolve => { release = resolve; });
+    const subscription = window.Live.watch(resource, null, window.Live.afterReady(ready, {
+      data: (data, meta) => callbacks.data(data, meta),
+      link: state => callbacks.link(state),
+    }));
+    return { subscription, show(handlers) { callbacks = handlers; release(); } };
+  }
+  const openingProject = id && startReading(`projects/${encodeURIComponent(id)}`);
+  let openingArtifacts = opensWithArtifacts && startReading(artifactResource);
+  if (openingArtifacts) openingArtifacts.read = window.Live.get(artifactResource);
+  const looks = window.LiveProjectLook.load();
+  const covers = fetch('/live/project/cover-links.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
   const readingProjects = new Set(['chineseasr', 'localocr', 'proxyclean', 'sunshine-remote-streaming']);
   const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
     : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
@@ -70,7 +85,6 @@
       else img.src = look?.hero || look?.img || '/live/img/projects.webp';
     }
   }
-  const looks = window.LiveProjectLook.load();
   // 这一页的底色：这个项目自己的两色（共用小件 LiveProjectLook：looks.json 的 glow，没登记的按项目固定分）；冻结的项目颜色收一点
   function paintTone(lookMap) {
     const look = window.LiveProjectLook?.of(id, lookMap || {});
@@ -112,16 +126,19 @@
 
   const hero = $('pj-hero');
   let coverSlug, applyLook;
-  const lookReady = Promise.all([looks, fetch('/live/project/cover-links.json').then(r => r.ok ? r.json() : {}).catch(() => ({}))])
-    .then(([lookMap, coverLinks]) => {
-      coverSlug = Object.keys(coverLinks).find(slug => coverLinks[slug] === id);
-      // 先等主读口认出项目，访客找不到时也用统一外观。
-      applyLook = () => {
-        applyProjectLook(hero, id, lookMap);
-        paintTone(lookMap);
-        applyLook = null;
-      };
-    });
+  // 画和链接各自补到当前项目，不能拖住已到的读数，也不为找不到的项目套上专用外观。
+  looks.then(lookMap => {
+    applyLook = () => {
+      applyProjectLook(hero, id, lookMap);
+      paintTone(lookMap);
+      applyLook = null;
+    };
+    if (proj) applyLook();
+  });
+  covers.then(coverLinks => {
+    coverSlug = Object.keys(coverLinks).find(slug => coverLinks[slug] === id);
+    if (coverSlug && proj && !first) renderHeroActs(proj);
+  });
   // 页头的几块在卡里；关键数字那一条在卡下面
   const part = (name) => hero.querySelector(`[data-part="${name}"]`) || document.querySelector(`[data-part="${name}"]`);
   U.fold(part('detail'), part('factsbox'));
@@ -1806,6 +1823,9 @@
     const c = d.counts || {};
     return { id: d.id, text: [d.name, c.need && `等你 ${c.need} 件`, c.ai && `AI 手上 ${c.ai} 件`].filter(Boolean).join(' · ') };
   }
+  function renderHeroActs(d) {
+    const acts = heroActs(d); part('acts').hidden = !acts; U.html(part('acts'), acts);
+  }
   function renderHero(d) {
     hero.hidden = false; emptyHero.hidden = true;
     // 两版都标项目主包的时刻；整页旧读数已有截至说明时只写一次。
@@ -1823,7 +1843,7 @@
     const visitorTag = privateTitle ? '' : U.visitorLabel(d, ['$', 'name'], '这个项目', projectViewer);
     U.html(part('head'), status.lamp + (privateTitle || U.head(heading, { lamp: false })) + tag + (visitorTag ? `<span class="head__rewrite">${visitorTag}</span>` : ''));
     document.title = `${heading} · 实况`;
-    const acts = heroActs(d); part('acts').hidden = !acts; U.html(part('acts'), acts);
+    renderHeroActs(d);
     // 一行：最近改动 ｜ 一句话说明（没有说明时用后端那句，例如冻结项目的“已冻结，保留已有资料”）
     // 冻结项目后台没给“有多大”时，用同一页“仓库”卡里同一次取的文档字数、代码行数，不在一页上一处说没有记录、一处给数
     const repo = !d.size && (d.sections || []).find(sec => sec?.id === 'repository')?.metrics || [], metric = key => repo.find(m => m?.id === key && Number.isFinite(m.value));
@@ -1950,7 +1970,6 @@
   if (stripBox && window.ResizeObserver) new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== stripWidth) { stripWidth = w; fitStrip(); } }).observe(stripBox);
 
   if (!id) {
-    await lookReady;
     renderEmptyHero('地址里没有说是哪个项目');
     renderBoard(false);
     bar?.set({ meta: {}, shownAt: null });
@@ -1981,14 +2000,14 @@
       showArtifactCutoff(blocks.get('artifacts'));
     },
   };
-  let artsWatch = null, openingArtifacts, projectLink, documents;
+  let artsWatch = null, projectLink, documents;
   let opening = [], openingReadings, revealTimer;
   const loading = setTimeout(() => {
     if (first && emptyHero.hidden && !document.documentElement.classList.contains('live-public-paused')) {
       renderEmptyHero(U.waitWord);
     }
   }, 400);  // 数据慢时先给读数留位。
-  window.Live.watch(`projects/${enc(id)}`, null, window.Live.afterReady(lookReady, {
+  openingProject.show({
     data(raw, meta) {
       setMainRead(meta);
       revealWithArtifacts = null;
@@ -2039,7 +2058,7 @@
         if (openingArtifacts) {
           artsWatch = openingArtifacts.subscription;
           if (first) reads.push(openingArtifacts.read);
-          openingArtifacts.show();
+          openingArtifacts.show(artifactCallbacks);
           openingArtifacts = null;
         } else artsWatch = watch(artifactResource, null, artifactCallbacks);
       }
@@ -2106,15 +2125,7 @@
       showRefreshCutoff(hero.querySelector('.card__body'), state);
       if (first) revealCompleteArtifacts();
     },
-  }));
-
-  if (opensWithArtifacts) {
-    // 和项目主包同时取数。主包确认项目和受众后，才接收清单和读数状态。
-    let show;
-    const ready = new Promise(resolve => { show = resolve; });
-    const subscription = window.Live.watch(artifactResource, null, window.Live.afterReady(ready, artifactCallbacks));
-    openingArtifacts = { subscription, read: window.Live.get(artifactResource), show };
-  }
+  });
 
   if (id === 'phone-collector' || id === 'personal-finance') {
     // 这两页目前都还在用。首开的独立读数一起取，收到主包后再按实际分类接入名册。
@@ -2123,6 +2134,5 @@
     custom?.startDiary?.();
   }
   if (!openingActivity && window.Live.readProjectRosterTogether?.()) openingActivity = observeActivity('active');
-  await lookReady;
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();
