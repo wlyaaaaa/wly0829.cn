@@ -201,13 +201,10 @@
       return { label, activity: U.chatFields.helperActivity(h, at) };
     }
 
-    const duration = seconds => {
-      const hours = Math.floor(seconds / 3600), mins = Math.floor(seconds / 60) % 60, secs = seconds % 60;
-      return [hours && `${hours} 小时`, mins && `${mins} 分`, (secs || !seconds) && `${secs} 秒`].filter(Boolean).join(' ');
-    };
+    const { duration, turnTime } = U.chatFields;
     const helperTime = (h, activity) => [
       validTime(h.started_at) ? `${stamp(h.started_at)} 开始` : activity,
-      Number.isFinite(h.elapsed_seconds) && h.elapsed_seconds >= 0 && duration(h.elapsed_seconds),
+      currentHeading && turnTime(h, true) || Number.isFinite(h.elapsed_seconds) && h.elapsed_seconds >= 0 && duration(h.elapsed_seconds),
     ].filter(Boolean).join(' · ');
 
     // 帮手一行的内容：状态、名字、宿主和型号、时间、帮手原名、帮手详情和能不能点开。两页摆法不同、内容同一份
@@ -404,7 +401,7 @@
       const missingReply = (typeof gapReason === 'string' ? gapReason.replace(/^最新回复[：: ]*/u, '').replace(/ · 没有最新回复[。.]?$/u, '') : gapReason) || '没有可显示的回复';
       const e = chat.estimate, actual = Object.hasOwn(chat, 'worked_seconds') ? chat.worked_seconds : Number.isFinite(e?.worked_min) ? Math.round(e.worked_min * 60) : null;
       const timing = [showElapsed && Number.isFinite(chat.elapsed_seconds) && `${automation ? 'AI 对话历时' : '历时'} ${duration(chat.elapsed_seconds)}`,
-        showElapsed && Number.isFinite(actual) && `实际工时 ${duration(actual)}`].filter(Boolean).join(' · ');
+        showElapsed && Number.isFinite(actual) && `实际工时 ${duration(actual)}`, showElapsed && !automation && turnTime(chat)].filter(Boolean).join(' · ');
       const plan = planInfo(chat), log = locked ? [] : events({ includeSteps: includeLogSteps }), end = recordEnd(log);
       const progress = locked ? plan.label || plan.count : plan.plan[plan.current] && plan.label;
       const rawReply = locked ? null : detailReply(chat);
