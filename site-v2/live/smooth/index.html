@@ -191,15 +191,15 @@
   .session-scores div > span { line-height: 22px; }
   .session-scores :is(b, strong) { font-size: 20px; line-height: 26px; }
   .session-scores div > em { flex-basis: 100%; margin: 0; line-height: 1.5; text-align: center; text-wrap: pretty; }
-  .game-plots > div :is(text[y="167"],circle[cy="162"]) { transform: translateY(-9px); }
 }
 .game-plots:not([hidden]) { display: grid; position: relative; grid-template-columns: minmax(0,74fr) minmax(0,26fr); gap: 10px 24px; margin-top: 14px; align-items: center; }
 .game-plots > div { grid-area: 1 / 1 / 3 / 2; position: relative; }
 .game-plots button { position: relative; grid-column: 2; padding: 12px 14px 6px; border-radius: 16px; border: 0; background: #ffffff80; cursor: pointer; box-shadow: inset 0 0 0 1px #fffb,0 1px 2px #1420130a; transition: background .2s, translate .2s; }
 .game-plots button:hover { background: #ffffffbe; translate: 0 -1px; }
 .game-plots svg { display: block; overflow: visible; font-family: 'Segoe UI','Microsoft YaHei UI',sans-serif; font-variant-numeric: tabular-nums; letter-spacing: 0; animation: live-swap var(--t-swap) ease both; }
-.game-plots i { position: absolute; inset-block: 34px 36px; border-left: 1px dashed #1c6644aa; pointer-events: none; }
-.game-plots span { position: absolute; top: -3px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 96%; padding: 5px 12px; background: #007b40; color: white; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; border-radius: 8px; pointer-events: none; z-index: 1; }
+.game-plots .chart__cursor line { shape-rendering: geometricPrecision; stroke: #132f2066; }
+.game-plots .chart__tip { left: var(--x); bottom: 11px; translate: clamp(calc(2px - var(--x)), -50%, calc(var(--room) - 100%)) 0; background: #fff; }
+.is-total .game-plots .chart__tip { bottom: 20px; }
 
 .session-plot { position: relative; --chart-h: clamp(124px,8vw,146px); }
 .session-plot .chart__area { opacity: .52; }
