@@ -2119,30 +2119,55 @@
       settle(e, waitingOnData);
       const shown = emit(e, false, response.status === 304 || response.status === 200 && body?.data != null, homeChats);
       if (response.status === 304 || response.ok) mainConfirmed(e);
-      return retryDone({ ...shown, receivedReadingAt, emptyReading: response.ok && body?.data == null });
+      // 首页丢弃倒退的回包后仍有旧正文，不能用旧正文替本次重读报成功。
+      return retryDone({ ...shown, receivedReadingAt, emptyReading: response.ok && (body?.data == null || liveHome && shown.data !== body.data) });
     })().finally(() => {
       if (e.pending === request) e.pending = null;
       if (itemRetry && e.itemRetry === itemRetry) e.itemRetry = null;
     });
     return e.pending = request;
   }
-  function missedBlocks(reads) {
+  function missedBlocks(reads, result) {
     const failed = s => ![403, 410].includes(s.meta.status) && !s.meta.withdrawn &&
       (s.emptyReading || s.readFailed || s.warming || s.meta.status < 200 || s.meta.status >= 400 || missedReading(s.data));
     const home = liveHome && reads.find(([e]) => overview(e));
-    const homeSources = { computer: 'computer', needs: 'items', ledger: 'ledger', tasks: 'tasks' };
-    let missing = 0;
     if (home) {
       const [, s] = home;
-      for (const key of ['computer', 'needs', 'ledger', 'tasks', 'chats', 'agents', 'automation', 'phone', 'backups', 'projects']) {
-        const early = reads.find(([e]) => e.resource === homeSources[key]);
-        const fromHome = key !== 'tasks' && !failed(s) && !missedReading(s.data?.[key]);
-        if (!fromHome && (!early || failed(early[1]))) missing++;
+      const hidden = row => row?.withdrawn || s.viewer?.kind === 'public' && window.LiveUI?.visitorWholeHidden?.(row);
+      const excluded = r => r && (r.meta.withdrawn || r.meta.publicationRevoked || [403, 410].includes(r.meta.status) || hidden(r.data));
+      if (excluded(s)) { result.homeWithdrawn = true; return 0; }
+      const sources = { computer: 'computer', needs: 'items', ledger: 'ledger', tasks: 'tasks' };
+      const names = { computer: '电脑', needs: s.viewer?.kind === 'public' ? '等本人的事' : '等你的事', ledger: 'AI 账本',
+        tasks: '计划任务', chats: 'AI 对话', agents: '智能体', automation: '自动任务', phone: '手机', backups: '备份', projects: '项目' };
+      const same = reads.filter(([, r]) => r.viewer?.kind === s.viewer?.kind);
+      const source = path => same.find(([e]) => e.resource === path)?.[1];
+      const missed = r => r && !excluded(r) && (failed(r) || r.data.retained_at);
+      const cards = [];
+      for (const [key, name] of Object.entries(names)) {
+        const row = s.data?.[key], early = source(sources[key]);
+        if (hidden(row) || excluded(early)) continue;
+        if (key === 'chats' && s.homeChats && (hidden(s.homeChats.data) || s.refreshParts?.some(p => p.changed))) continue;
+        const main = !missed(s) && !missedReading(row) && !row.retained_at && (key !== 'tasks' || !missedReading(row.card));
+        const alt = early && !missed(early) && (key !== 'tasks' || !missedReading(early.data.card) ||
+          Object.hasOwn(early.data, 'readable_total') && Object.hasOwn(early.data, 'unreadable_total'));
+        if (!main && !alt) cards.push(name);
+        else if (key === 'computer' && missed(source(HARDWARE)) &&
+            !['cpu', 'cpu-temp', 'memory', 'memory-total', 'memory-available'].every(id => (main ? row : early.data).metrics?.some(
+              m => m.id === id && Number.isFinite(m.value) && !missedReading(m) && !m.stale && m.q !== 'stale' &&
+                !['stale', 'unavailable'].includes(m.state)))) cards.push('电脑硬件');
+        else if (key === 'needs' && same.some(([e, r]) => itemDetail(e) && missed(r))) cards.push('事项详情');
       }
+      const notice = source('ai-messages');
+      const messages = notice && !excluded(notice) && (missed(notice) || !Array.isArray(notice.data?.items));
+      const all = cards.length === Object.keys(names).length && same.every(([, r]) => missed(r));
+      const kept = all && (s.readFailed || s.emptyReading) &&
+        Object.keys(names).some(key => !hidden(s.data?.[key]) && !missedReading(s.data?.[key]));
+      if (cards.length || messages) result.homeMiss = { cards, messages, all, kept };
+      return cards.length;
     }
+    let missing = 0;
     const failedRoutes = new Set();
     for (const [e, s] of reads) {
-      if (home && (e.resource === 'home' || Object.values(homeSources).includes(e.resource))) continue;
       if (failed(s)) {
         const query = new URLSearchParams(e.query);
         query.delete('cursor'); query.delete('before');
@@ -2221,7 +2246,7 @@
       const attempts = (probed ? [probe, ...requested] : requested).map((e, i) => [e, states[i]]);
       const reads = attempts.filter(([e]) => e.listeners.size && !e.stopped);
       // 单件详情确认缺失就停止自动重读，这次手点仍须报缺。
-      result.missed = missedBlocks(reads) + attempts.filter(([e, s]) => e.stopped && missingItem(e, s.meta.status, s.data)).length;
+      result.missed = missedBlocks(reads, result) + attempts.filter(([e, s]) => e.stopped && missingItem(e, s.meta.status, s.data)).length;
       // 只带回这次主读触发的分表结果，稍后轮询另有自己的那一份。
       result.parts = reads.flatMap(([, s]) => s.refreshParts || []);
       result.readings = reads.filter(([, s]) => s.receivedReadingAt)
