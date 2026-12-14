@@ -983,14 +983,18 @@
     const dy = row.getBoundingClientRect().top - target.top;
     if (Math.abs(dy) > .5) window.scrollBy({ top: dy, behavior: 'instant' });
   }
-  // 复用的文档已带着展开和翻页进度。上方各块后到的读数改变高度时，只校正这一行。
-  window.addEventListener('pageshow', e => {
-    const prior = e.persisted && window.history?.state?.chatReturn;
-    if (!prior || prior.viewer !== viewer || !listShown || listWithdrawal || typeof ResizeObserver !== 'function') return;
-    const target = returning = { ...prior };
+  // 上方各块后到的读数改变高度时，只校正这一行。重建名单排好后也沿用这一步。
+  function followReturn(target) {
+    if (typeof ResizeObserver !== 'function') { stopReturn(); return; }
     target.watch = new ResizeObserver(() => alignReturn(target));
     target.watch.observe(document.body);
     for (const block of $('stage').children) target.watch.observe(block);
+  }
+  window.addEventListener('pageshow', e => {
+    const prior = e.persisted && window.history?.state?.chatReturn;
+    if (!prior || prior.viewer !== viewer || !listShown || listWithdrawal) return;
+    returning = { ...prior };
+    followReturn(returning);
   });
   async function resumeArchive() {
     const target = returning, held = archive, first = archivedOf();
@@ -1012,8 +1016,9 @@
     function align() {
       if (!current()) { if (returning === target) returning = null; return; }
       alignReturn(target);
-      if (returning && performance.now() < end) requestAnimationFrame(align);
-      else returning = null;
+      if (!returning) return;
+      if (performance.now() < end) requestAnimationFrame(align);
+      else followReturn(target);
     }
     requestAnimationFrame(align);
   }

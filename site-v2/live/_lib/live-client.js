@@ -776,7 +776,7 @@
   const offlineCardText = (otherwise = '这块没存下来，连上后补上。') => offlineLoading() ? '加载中' : otherwise;
   const stampOf = value => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
   const heartbeatStopped = link => link?.basis === 'heartbeat' && link.heartbeat === 'stopped';
-  const connectionTitle = off => off ? '电脑关机了' : '连不上电脑，正在重连';
+  const connectionTitle = off => off ? '电脑关机了' : waitingForChatList() ? '正在重读本人名单' : '连不上电脑，正在重连';
   function linkReason(link) {
     if (offlinePage) return connectionTitle(hostOffline(link));
     const seen = link?.basis === 'heartbeat' && (link.seen || link.since);
@@ -969,7 +969,8 @@
     e.failSince ||= now;
     if (backupPages && isMain(e) && connectionFailure) pageFailSince ||= now;
   }
-  function noteReadSuccess(e) {
+  const waitingForChatList = () => fallbackFile?.waitingChats && backupAllowed() && latestConnection()?.state === 'online';
+  function noteReadSuccess(e, body) {
     e.freshAt = Date.now(); e.failSince = 0;
     // 别的读口成功只打断当时的连续失败，不解除主口已确认的断线，也不重算随站备用的起点。
     for (const main of entries.values()) {
@@ -978,6 +979,26 @@
     clearTimeout(e.sectionTimer); e.sectionTimer = null;
     if (backupPages && isMain(e)) {
       pageFailSince = 0;
+      // 对话页的页头也算主读。只回了本人件数时，继续显示原先核准的公开稿，名单到了再整页交接。
+      if (liveRoute === '/live/chats' && !publicView && e.token && backupAllowed() && fallbackFile?.resources?.chats) {
+        const viewer = body?.viewer ?? e.viewer, chats = (body ? body.data : e.data)?.chats;
+        const available = row => {
+          const cols = row?.board?.columns;
+          if (!cols) return Array.isArray(row?.active);
+          return Object.values(cols).some(col => col?.items?.length) ||
+            cols.working?.total === 0 && cols.waiting?.total === 0 && window.LiveUI?.chatFields?.hasChatList(row.board);
+        };
+        const list = connectionEntries().find(item => item.path === 'chats' && item.listeners.size);
+        // 首页全文只有在两栏齐全时才能接手，和对话页选进来的条件一致。
+        const ready = available(chats) && (e.path !== 'home' || window.LiveUI?.chatFields?.hasChatList(chats.board) &&
+          ![body?.data ?? e.data, chats, chats.board].some(missedReading));
+        if (viewer.kind === 'owner' && viewer.device !== 'invalid' && available(fallbackFile.resources.chats.data) &&
+            !chats?.withdrawn && !chats?.board?.withdrawn &&
+            list && !list.withdrawn && !list.publicationRevoked && !available(list.data) && !ready) {
+          fallbackFile.waitingChats = true;
+          return;
+        }
+      }
       if (lastReading || fallbackFile?.last) resetFallback();
     }
   }
@@ -1261,13 +1282,15 @@
     if (homeChats && !state.offline && !state.publicPaused && state.meta.source === 'net') state.homeChats = homeChats;
     // 只有本次真正收到正文或确认未变，才通知页面补读；连接状态改变也会触发 emit。
     if (confirmed && e.listeners.size) state.refreshParts = [];
-    if (!connectionOffline && state.offline) offlineSince = Date.now();
-    if (connectionOffline && !state.offline && !publicPaused) reconnected();
+    // 已重连就按原时机补读，不必等名单接手。
+    const disconnected = state.offline && !waitingForChatList();
+    if (!connectionOffline && disconnected) offlineSince = Date.now();
+    if (connectionOffline && !disconnected && !publicPaused) reconnected();
     const offSince = confirmedHostOff && (confirmedHostOff.offSince || true);
     const cutoff = shownUpTo();
-    const changed = connectionOffline !== state.offline || state.offline && pageAt !== cutoff || pageOffSince !== offSince ||
+    const changed = connectionOffline !== disconnected || state.offline && pageAt !== cutoff || pageOffSince !== offSince ||
       livePage && pageUsingBackup !== usingBackup;
-    connectionOffline = state.offline; pageAt = cutoff; pageOffSince = offSince;
+    connectionOffline = disconnected; pageAt = cutoff; pageOffSince = offSince;
     pageUsingBackup = usingBackup;
     document.documentElement?.classList?.toggle('live-offline', offline());
     window.LiveLight?.offline(offline());
@@ -1756,7 +1779,7 @@
     const openingWeek = e.path === smoothWeekKey && directOverride !== false && directVisitor(e);
     const firstBody = (includeList = false) => livePage && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
       (includeList || openingWeek || isMain(e) || liveRoute === '/live/computer' && e.resource === 'computer/charts' && !paged(e)) &&
-      e.data === null && !e.freshAt && !e.withdrawn && !e.publicationRevoked && !publicPaused && !backupAllowed();
+      e.data === null && !e.freshAt && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList());
     if (replace === 'online') {
       // 联网时接手原定补读。藏页期间过了两分钟，先让原轮退出，再由这次联网重开一轮。
       if (bounded && e.pending && e.requestVersion === publicationVersion) {
@@ -1773,7 +1796,7 @@
     // 不擦标签另发一笔（M1944）。路上那笔已失败、要重连、版本已换时照旧另发；授权写完、换代后要新读的调用方传 true，照旧另发。
     const manual = replace === 'manual' && livePage && fixture === null && e.resource !== ACCESS;
     // 首屏自动再读时 failure 还记着上一笔失败，手点应等眼下在传的这一笔。
-    if (replace === 'manual') replace = !(e.pending && e.requestVersion === publicationVersion && (!e.failure || firstBody()) && !offline());
+    if (replace === 'manual') replace = !(e.pending && e.requestVersion === publicationVersion && (!e.failure || firstBody()) && (!offline() || waitingForChatList()));
     if ((!replace || bounded) && e.pending && e.requestVersion === publicationVersion) return e.pending;
     if (bounded && e.retryExhausted && !replace && !(isInitial && paged(e))) return Promise.resolve(present(e));
     const itemRetry = bounded && itemPage(e) ? {} : null;
@@ -1814,7 +1837,7 @@
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
         const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
         let doubled = false, manualRetried = false;
-        const canRetryManual = () => !manualRetried && e.listeners.size && !e.withdrawn && !e.publicationRevoked && !publicPaused && !backupAllowed();
+        const canRetryManual = () => !manualRetried && e.listeners.size && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList());
         const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag, onHeaders, groupFile = false) => {
           if (!doubled && !groupFile) transportAt = firstBody(openingList) ? Date.now() : null;
           const idle = !bounded && !openingList && (manual ? canRetryManual() : transportAt != null && !e.restartedBody)
@@ -2034,7 +2057,7 @@
         e.warming = response.status === 202 || body?.q === 'warming';
         waitingOnData = e.warming && body?.data == null;
         if (waitingOnData) noteReadFailure(e);
-        else noteReadSuccess(e);
+        else noteReadSuccess(e, body);
         e.lagging = waitingOnData && e.data !== null && isMain(e);
         if (!loadedRelease && fixture === null && isMain(e)) {
           // 复用的是公共模板。沿用首份主读数后的核版，已换版就按重连的方式取新页。
@@ -2106,8 +2129,15 @@
         else if (!older && (e.path !== ACCESS || e.dataRead === id)) e.etag = e.status === 403 ? null : response.headers.get('ETag');
         if (renewed) rememberScreen(e);
         // 备用先到时，真名单随后读到也能接回。已确认的断连仍由主读口恢复。
-        if (renewed && liveRoute === '/live/chats' && e.path === 'chats' && fallbackFile?.last && !fallbackFile.wait)
-          fallbackFile.wait = keepLiveReadings();
+        if (renewed && liveRoute === '/live/chats' && e.path === 'chats' && fallbackFile?.last && !fallbackFile.wait) {
+          if (waitingForChatList() && (e.viewer.kind === 'public' || e.data?.withdrawn || e.data?.board?.withdrawn)) {
+            // 名单口实际给的是公开版，不能让先前收到的本人页头和统计混进来。
+            if (e.viewer.kind === 'public') for (const item of connectionEntries()) {
+              if (item.viewer.kind === 'owner') forgetData(item);
+            }
+            resetFallback();
+          } else fallbackFile.wait = keepLiveReadings();
+        }
       } else {
         if (bounded && response.status === 404 && itemDetail(e)) {
           if (body?.viewer) audience(e, body.viewer);
