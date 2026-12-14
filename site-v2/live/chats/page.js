@@ -459,7 +459,10 @@
     U.html($('chat-sources'), U.draw10.sourceHtml(record?.data, viewer), false);
   }
   function readViewer(meta) {
+    holdReturn(meta);
     const next = meta.viewer?.kind || 'public';
+    if (pendingReturn && !missingBackup(meta) && (meta.viewer?.device === 'invalid' ||
+        meta.source === 'net' && next !== pendingReturn.viewer)) stopReturn();
     if (next !== viewer) {
       if (returning && returning.viewer !== next) stopReturn();
       updates.cancel(); pinData = shownReading = priorList = null;
@@ -967,8 +970,16 @@
   }, true);
   // 浏览器直接复用文档时保留原名单。重建时用当前这一版给的游标，逐批读回原来的深度。
   const saved = window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward' && window.history?.state?.chatReturn;
-  let returning = saved && { ...saved };
-  function stopReturn() { returning?.watch?.disconnect(); returning = null; }
+  let returning = saved && { ...saved }, pendingReturn;
+  function stopReturn() { returning?.watch?.disconnect(); returning = pendingReturn = null; }
+  // 备用组没有可用的稿，照常清旧内容。只留原在线名单的浏览进度，不带观察器或旧游标。
+  const missingBackup = meta => meta.source === 'fallback' && meta.publicationRevoked;
+  function holdReturn(meta) {
+    if (!returning || !listShown || !missingBackup(meta) || activeListState?.meta?.source !== 'net') return;
+    const { viewer, key, pages, top, helpers, open } = returning;
+    stopReturn();
+    pendingReturn = { viewer, key, pages, top, helpers, open };
+  }
   for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'pagehide', 'hashchange'])
     window.addEventListener(type, stopReturn, { capture: true, passive: true });
   // 顶栏装好按钮会主动派发 resize 排版，不能因此放弃恢复。
@@ -1095,8 +1106,9 @@
   };
   const updates = U.chatFields.makeChatUpdates();
   const olderBoard = (next, previous) => !U.offline?.() && Date.parse(next?.as_of) < Date.parse(previous?.as_of);
-  function clearList(message) {
-    listWithdrawal = message; priorList = null; stopReturn();
+  function clearList(message, waiting = false) {
+    listWithdrawal = message; priorList = null;
+    if (!waiting || !pendingReturn) stopReturn();
     updates.cancel(); helperBatches.clear(); resetArchive();
     shownReading = { at: null }; setBar();
     homeChats = activeChats = headerBoard = baseBoard = fullBoard = fullBoardStatus = pinData = null;
@@ -1108,8 +1120,24 @@
     if (message) { render(homeChats, homeAt); renderRecent(); }
   }
   // 提示已收回或同一场改为仅本人可见时，连同已翻出的归档和待画的名单一起清掉。
+  const restricted = row => row?.withdrawn || isPrivate(row) || viewer === 'public' && U.visitorWholeHidden(row);
+  function resumeList(s) {
+    const { meta, data: d } = s;
+    if (!pendingReturn || !d) return;
+    if (meta.source !== 'net' || viewer !== pendingReturn.viewer) return stopReturn();
+    // 页眉先恢复也会重送上一份名单。等名单自己收到正文或确认未变，再按实际能显示的行恢复。
+    if (!s.refreshParts || s.offline || s.readFailed || d.read_error || d.q === 'warming' ||
+        !U.chatFields.hasChatList(baseBoard) || d.board?.as_of !== baseBoard.as_of) return;
+    const cols = baseBoard.columns;
+    const row = [...Object.values(cols), baseBoard.archived7].flatMap(col => col?.items || [])
+      .find(row => String(row.id) === pendingReturn.key);
+    if (row && restricted(row)) return stopReturn();
+    if (!row && (cols.working.total == null || cols.waiting.total == null)) return;
+    if (row || pendingReturn.pages && baseBoard.archived7?.next != null) returning = pendingReturn;
+    pendingReturn = null;
+    if (returning) updateBoard(activeAt, true);
+  }
   function acceptsList(d) {
-    const restricted = row => row?.withdrawn || isPrivate(row) || viewer === 'public' && U.visitorWholeHidden(row);
     if (restricted(d) || restricted(d?.board)) { clearList(U.waitWord); return false; }
     const current = boardOf(), next = d?.board;
     if (!current || !next?.columns || viewer !== 'public') return true;
@@ -1192,8 +1220,8 @@
     // 退出备用后，尚未答复的名单口会先送一个空通知。它的默认版名不能冲掉刚接上的本人名单。
     if (!d && activeListState?.meta?.source === 'fallback' && meta.viewer?.device === 'unavailable' &&
         !meta.withdrawn && !meta.publicationRevoked && viewer === 'owner' && fullBoard) return;
-    activeListState = meta;
     readViewer(meta);
+    activeListState = meta;
     if (meta.withdrawn || meta.publicationRevoked || !acceptsList(d) || olderBoard(d?.board, baseBoard)) return;
     if (d && !U.offline?.() && U.chatFields.hasChatList(baseBoard) &&
         (d.read_error || d.q === 'warming' || !U.chatFields.hasChatList(d.board))) return;
@@ -1210,7 +1238,9 @@
   }, link(s) {
     activeListState = s;
     const message = withdrawal(s, '对话列表') || ((s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked) && (s.say || U.waitWord));
-    if (message && !listWithdrawal) clearList(message);
+    if (message && pendingReturn && (s.publicPaused || !missingBackup(s.meta))) stopReturn();
+    if (message && !listWithdrawal) clearList(message, missingBackup(s.meta));
+    if (!message && !listWithdrawal && pendingReturn) resumeList(s);
     reportList(s, baseBoard);
     if (listWithdrawal) { renderRecent(); return; }
     drawReadingStatus(headingReading);
