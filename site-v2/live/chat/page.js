@@ -442,6 +442,7 @@
     if (observation < 0 && !earlier(prev.at, row.at) || observation === 0 && earlier(row.at, prev.at) && U.chatFields.isRunning(row)) {
       for (const key of ['state', 'status_kind', 'status_label', 'status_reason', 'status_observed_at', 'status_at',
         'sort_at', 'sort_at_source', 'archived', 'delivered_at', 'elapsed_seconds', 'level', 'header_level']) result[key] = prev[key];
+      for (const key of ['turn_elapsed_seconds', 'turn_worked_seconds']) if (Object.hasOwn(prev, key)) result[key] = prev[key];
     }
     return result;
   }

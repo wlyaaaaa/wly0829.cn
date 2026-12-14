@@ -1080,7 +1080,7 @@
     const rows = helpers.filter(h => U.fieldText(h.owner_detail, kind).trim()).map(h => {
       const label = U.fieldHtml(h.title ?? h.model_text ?? h.model, { name: '帮手名', kind });
       const detail = U.fieldHtml(h.owner_detail, { name: '帮手详情', kind });
-      return `<li>${wrapPhrases([label, detail])}</li>`;
+      return `<li>${wrapPhrases([label, esc(U.chatFields.turnTime(h, true)), detail])}</li>`;
     });
     return rows.length ? `<details id="${esc(key)}"${$(key)?.open ? ' open' : ''} class="row__sub" style="overflow-wrap:anywhere"><summary>帮手详情</summary><ul class="helpers" style="white-space:normal">${rows.join('')}</ul></details>` : '';
   }
@@ -1115,9 +1115,11 @@
       return U.fieldText(typeof g === 'string' ? g : g?.reason || g?.gap, viewer).trim() || U.collectionText(label);
     };
     const modern = Object.hasOwn(c, 'worked_seconds');
-    const span = sec => [Math.floor(sec / 3600) && `${Math.floor(sec / 3600)} 小时`, Math.floor(sec / 60) % 60 && `${Math.floor(sec / 60) % 60} 分`, (sec % 60 || sec === 0) && `${sec % 60} 秒`].filter(Boolean).join(' ');
+    const span = U.chatFields.duration;
     const timings = [Number.isFinite(c.elapsed_seconds) && `历时 ${span(c.elapsed_seconds)}`, Number.isFinite(c.worked_seconds) && `实际工时 ${span(c.worked_seconds)}`].filter(Boolean);
     const workParts = timings.length ? timings : modern ? [] : !Object.hasOwn(c, 'elapsed_seconds') && work.length ? work : [gap('elapsed_seconds', '历时')];
+    const turn = U.chatFields.turnTime(c);
+    if (turn) workParts.push(turn);
     const { plan, current, label } = U.chatFields.planInfo(c);
     const locked = viewer === 'public' && c.content_locked;
     const progress = locked ? esc(label) : c.detail && plan[current] && label ? `<a class="more" href="${esc(route(`/live/chat/?id=${encodeURIComponent(c.id)}`) + '#plan-box')}">${U.withChevron(esc(label))}</a>` : '';
