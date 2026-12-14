@@ -94,7 +94,7 @@
     })[copy?.outcome?.state];
     // 括号里的分界。按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现备上数大于等于没备上数算大部分成功；变了改这句
     const image = D.imageBackupResult(id, key, copy, stamp);
-    const problem = image?.label || tier || (copy?.failed > 0 ? (original ? problems.failed : `失败 ${D.transferCount(copy, 'failed', key)}`)
+    const problem = image?.label || tier || (copy?.failed > 0 ? (original ? problems.failed : `${key === 'photos' ? '上传失败' : '失败'} ${D.transferCount(copy, 'failed', key)}`)
       : problems[copy?.state] || problems[current] || (copy?.stale === true ? problems.stale : copy?.refresh_state === 'failed' ? '本次未刷新' : ''));
     const anomaly = cold && problem && problem !== '本次未刷新' ? '上次记录：' + problem : problem;
     const priorText = text => cold && typeof text === 'string' ? text.replace(/这轮|本轮/g, '上次') : text;
@@ -255,12 +255,12 @@
     const wait = D.photoQueue(cloud, pending) || (pending.count === 0 && !pending.lower_bound && !stale ? (photoCounts ? '没有在等上传的' : '没有在等的')
       : filesTarget === 'photos' ? (photoCounts && pending.count != null ? `${quantity(pending, 'count')} 项在等上传` : D.photoUploadWait(pending))
       : pending.count == null ? '待传份数：' + U.waitMissingHtml(nextAt) : `待传 ${quantity(pending, 'count')} ${D.transferUnit(filesTarget)}`);
-    const failure = cloud?.failed == null ? '失败份数：' + U.waitMissingHtml(nextAt) : `失败 ${quantity(cloud, 'failed')} ${D.transferUnit(filesTarget)}`;
+    const failure = cloud?.failed == null ? '上传失败项数：' + U.waitMissingHtml(nextAt) : `上传失败 ${quantity(cloud, 'failed')} ${D.transferUnit(filesTarget)}`;
     const since = pending.count > 0 && cloud?.pending_oldest_at ? ` · 最早一份从 <span class="backup-time">${esc(U.date(cloud.pending_oldest_at))}</span> 起在等` : '';
     const reason = (pending.lower_bound || cloud?.failed == null || stale) && (absentReason(cloud, pending.key) || absentReason(cloud, 'stable') || absentReason(cloud, 'failed') || cloud?.gap || transfer?.reason);
     const unconfirmed = photoCounts && cloud.unconfirmed > 0 ? ` · ${cloud.unconfirmed} 项已上传、等下次备份核对` : '';
     const blocked = filesTarget === 'photos' && D.photoReadFailure(Number.isFinite(cloud?.external_unreadable) ? cloud : transfer);
-    U.html(coverage, notApplicable(transfer) || notApplicable(cloud) ? '这类备份不往云端传' : `${CLOUDS[filesTarget]} · ${stale ? '上次记录 · ' : ''}${wait}${unconfirmed}${blocked ? ' · ' + blocked : ''} · ${failure}${since}${reason ? ` · ${said(reason, '云端传输说明')}` : ''}`);
+    U.html(coverage, notApplicable(transfer) || notApplicable(cloud) ? '这类备份不往云端传' : `${CLOUDS[filesTarget]} · ${stale ? '上次记录 · ' : ''}${wait}${since}${unconfirmed} · ${failure}${blocked ? ' · ' + blocked : ''}${reason ? ` · ${said(reason, '云端传输说明')}` : ''}`);
     coverage.hidden = false;
   }
 
