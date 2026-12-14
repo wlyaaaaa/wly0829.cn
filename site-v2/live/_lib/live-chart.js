@@ -761,7 +761,9 @@
       }
     }
 
-    const source = { plot, clear: () => send(() => null) };
+    const chip = tiny && host.closest('.vz-chip-cell');
+    const surface = chip || plot;
+    const source = { plot: surface, clear: () => send(() => null) };
     const send = read => opts.sync ? opts.sync.fromPointer(read) : queuePoint(source, read, t => { if (hover !== t) point(t); });
     if (!pointerEvents) {
       pointerEvents = true;
@@ -774,6 +776,7 @@
     const atPointer = (e) => {
       if (!data) return;
       if (pointerSource && pointerSource !== source) clearPointer();
+      if (chip && e.pointerType === 'mouse' && pointerSource !== source) source.hit = plot.getBoundingClientRect();
       pointerSource = e.pointerType === 'mouse' ? source : null;
       if (pointerSource) { source.clientX = e.clientX; source.clientY = e.clientY; }
       const clientX = e.clientX, offset = e.target === plot ? e.offsetX : null;
@@ -792,23 +795,33 @@
         return opts.intervalStarts ? at : Math.round(at);
       });
     };
-    if (tiny) {
+    window.LiveUI.pointing(plot, atPointer, () => {
+      if (pointerSource !== source) source.clear();
+      else if (!chip) clearPointer();
+    });
+    surface.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || (!plot.contains(e.target) && pointerSource !== source)) return;
+      plot.setPointerCapture(e.pointerId);
+      atPointer(e);
+    });
+    if (chip) {
       let press, dragged = false;
-      if (host.closest('.vz-chip-cell')) {
-        plot.addEventListener('pointerdown', e => { press = e.button === 0 ? [e.clientX, e.clientY] : null; dragged = false; });
-        plot.addEventListener('pointercancel', () => { press = null; dragged = false; });
-        plot.addEventListener('click', e => {
-          if (e.detail && dragged) { e.preventDefault(); e.stopPropagation(); }
-          press = null; dragged = false;
-        });
-      }
-      plot.addEventListener('pointermove', e => {
-        if (press && e.buttons & 1) dragged ||= Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 6;
-        atPointer(e);
+      chip.addEventListener('pointerdown', e => { press = e.button === 0 ? [e.clientX, e.clientY] : null; dragged = false; });
+      chip.addEventListener('pointercancel', () => { press = null; dragged = false; });
+      chip.addEventListener('pointermove', e => {
+        if (press && e.buttons & 1) dragged ||= Math.hypot(e.clientX - press[0], e.clientY - press[1]) * (window.visualViewport?.scale || 1) > 6;
+        // 指读文字换行时小图会下移，鼠标仍在原绘图区内就继续读。
+        if (e.pointerType !== 'mouse' || pointerSource !== source || plot.contains(e.target)) return;
+        const { left, top, right, bottom } = source.hit;
+        if (e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom) atPointer(e);
+        else clearPointer();
       });
-      plot.addEventListener('pointerleave', () => { if (pointerSource === source) clearPointer(); });
-    } else window.LiveUI.pointing(plot, atPointer, () => { if (pointerSource === source) clearPointer(); else source.clear(); });
-    plot.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') atPointer(e); });
+      chip.addEventListener('pointerleave', () => { if (pointerSource === source) clearPointer(); });
+      chip.addEventListener('click', e => {
+        if (e.detail && dragged) { e.preventDefault(); e.stopPropagation(); }
+        press = null; dragged = false;
+      });
+    }
     const me = { point, mark, time: () => hover, surface: host.closest('.grp__fig,.vz-chip-cell,.vz-weave__row') || host };
     opts.sync?.add(me);
 

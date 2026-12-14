@@ -266,7 +266,7 @@ a.more { text-decoration: none; }
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 14%, transparent), 0 0 7px color-mix(in srgb, var(--c) 40%, transparent);
 }
 
-.chart__plot { position: relative; height: var(--chart-h, 128px); margin-top: 6px; touch-action: none; }
+.chart__plot { position: relative; height: var(--chart-h, 128px); margin-top: 6px; }
 .chart--hero { --chart-h: 240px; }
 .chart--hero .chart__name { font-size: 15.5px; }
 .chart--spark { --chart-h: 32px; }
@@ -770,7 +770,7 @@ a.row__title:hover { color: #00813f; }
 .vz-chip-cell__v b { font-size: 22px; font-weight: 600; letter-spacing: .01em; }
 .vz-chip-cell__dot { margin: 0 7px; font-style: normal; color: #c3c0b8; }
 .vz-chip-cell__spark { min-width: 0; pointer-events: none; }
-.vz-chip-cell__spark .chart__plot { pointer-events: auto; touch-action: auto; }
+.vz-chip-cell__spark .chart__plot { pointer-events: auto; }
 
 .grp.is-gone .grp__figs, .grp.is-gone .grp__chapter { display: none; }
 .grp.is-gone .grp__line { color: #a8a69e; }
