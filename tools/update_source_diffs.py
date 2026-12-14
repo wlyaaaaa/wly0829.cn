@@ -255,33 +255,63 @@ def compare(groups, seen, previous):
 
 def no_data_receipt(path):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        receipt = db.execute("""SELECT cursor FROM sources JOIN settings ON settings.type_id=sources.id
+        receipt = db.execute("""SELECT cursor, sources.at FROM sources JOIN settings ON settings.type_id=sources.id
             WHERE sources.id='no-data-scan' AND (mode='on' OR mode='paused' AND until_at<=unixepoch())""").fetchone()
-    return json.loads(receipt[0]) if receipt and receipt[0] else {}
+    if not receipt or not receipt[0]:
+        return {}
+    check = json.loads(receipt[0])
+    if check and receipt[1]:
+        check["checked_at"] = datetime.fromtimestamp(receipt[1], timezone(timedelta(hours=8))).isoformat()
+    return check
 
 
 def freshness(owner, settings):
     policy = read_json(PC / "registries/live_refresh_policy.json")["blocks"]
     findings = []
     for resource in ("computer", "phone", "phone/apps", "automation", "tasks?scope=scheduled", "backups"):
-        data = owner.get(resource, {}).get("data", {})
+        data = owner.get(resource, {}).get("data") or {}
         rule = policy.get("tasks/roster" if resource.startswith("tasks?") else resource, {})
         at = data.get("roster_at") or data.get("source_at") or data.get("at")
         mode, limit = data.get("refresh_mode", rule.get("refresh_mode")), data.get("stale_after", rule.get("stale_after"))
-        if at and isinstance(limit, (int, float)) and mode in {"realtime", "async", "scheduled"}:
+        if not data:
+            findings.append(f"{resource} 完成包缺正文，请核读口")
+        elif mode in {"realtime", "async", "scheduled"}:
+            if not valid_time(at) or not isinstance(limit, (int, float)):
+                findings.append(f"{resource} 读数时刻或刷新周期不全，无法判新旧")
+                continue
             age = (datetime.now().astimezone() - datetime.fromisoformat(at)).total_seconds()
             if age > limit:
                 findings.append(f"{resource} 完成包读数截至 {at}，已超过登记的 {limit} 秒")
     if (check := optional(AUTO_DB, no_data_receipt)) is None:
         findings.append("没数据扫描回执读不到，请 AI 核对")
-    elif check:
-        stale = {key.split("?")[0] for key, reason in check.get("gaps", {}).items() if "超过登记刷新周期" in reason}
-        grouped = sorted({key.split("/")[0] for key in stale})
-        if grouped:
-            findings.append(f"没数据扫描 {check['day']} 已报 {len(stale)} 个超期读数，回查对应时刻：{'、'.join(grouped)}")
-    nightly = optional(Path(settings["nightly_project_checks"]["receipt_path"])) or {}
-    return findings + [f"{identity} 夜检刷新失败（{nightly.get('finished_at')}）"
-                       for identity, row in nightly.get("live_refresh", {}).items() if row.get("status") == "failed"]
+    elif not check:
+        findings.append("没数据扫描未启用或尚无回执，请核原任务")
+    else:
+        at = check.get("checked_at") or check.get("day") or "时刻不明"
+        gaps, unchecked = check.get("gaps"), check.get("unchecked")
+        if not check.get("day") or not isinstance(gaps, dict) or not isinstance(unchecked, list):
+            findings.append(f"没数据扫描 {at} 回执不完整，请核原任务")
+        # 原回执保留具体字段与查询参数。按原因合并线索，不能把历史缺口算成现存故障数。
+        reasons = {}
+        for key, reason in (gaps.items() if isinstance(gaps, dict) else ()):
+            reasons.setdefault(reason or "原因未记", set()).add(key.partition("?")[0])
+        for reason, routes in reasons.items():
+            findings.append(f"没数据扫描 {at} 待核｜{reason}｜{'、'.join(sorted(routes))}")
+        if isinstance(unchecked, list) and unchecked:
+            routes = sorted({key.partition("?")[0] for key in unchecked})
+            findings.append(f"没数据扫描 {at} 未查到｜{'、'.join(routes)}")
+    path = settings.get("nightly_project_checks", {}).get("receipt_path")
+    nightly = (optional(Path(path)) if path else None) or {}
+    rows = nightly.get("live_refresh") or {}
+    finished = nightly.get("finished_at")
+    if not rows or not valid_time(finished) or nightly.get("status") != "completed":
+        findings.append(f"项目夜检缺完整刷新回执，请核原任务（{nightly.get('started_at') or '未见开始时刻'}）")
+    for identity, row in rows.items():
+        status = row.get("status")
+        if status != "ok":
+            state = "刷新失败" if status == "failed" else f"本轮未确认刷新（{status or '状态缺失'}，按原周期核）"
+            findings.append(f"{identity} 夜检{state}（{row.get('at') or finished or '时刻不明'}）｜{row.get('reason') or '核原回执'}")
+    return findings
 
 
 def previous_run(path):
@@ -327,7 +357,7 @@ def run(path, root, common, start, inputs=None, *, batch=None):
             state["previous_opening_only"] = True
     result = {"proof": proof, "rows": compare(state["scope"], seen, state["previous_scope"]),
               "freshness": freshness(owner, settings)}
-    if count := owner.get("tasks?scope=scheduled", {}).get("data", {}).get("purpose_unregistered_count"):
+    if count := (owner.get("tasks?scope=scheduled", {}).get("data") or {}).get("purpose_unregistered_count"):
         result["rows"]["计划任务"]["review"].append(f"计划任务页有 {count} 条用途未登记，请回原登记核对")
     step = "opening" if start else "recheck"
     if not start or step not in state:
@@ -346,6 +376,6 @@ def run(path, root, common, start, inputs=None, *, batch=None):
                              ("changed", "请 AI 判断说明是否仍对"), ("review", "核对提示")):
             for item in row[field]:
                 print(f"  - {title}｜{item}")
-    print("\n### 该自动更新却停了、比该有的旧")
+    print("\n### 自动更新待核线索（按原时刻回查，未查到不等于正常）")
     for item in result["freshness"]:
         print(f"- {item}")
