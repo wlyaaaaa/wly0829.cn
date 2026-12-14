@@ -12,7 +12,7 @@
   const hero = document.getElementById('hero'), part = name => hero.querySelector(`[data-part="${name}"]`);
   const line = (id, label, hue) => ({ id, label, hue });
   const chips = [
-    { key: 'fps', label: '帧率', unit: 'FPS', lines: [line('current', '帧率', '#02b8d4'), line('average', '平均帧率', '#00A650'), line('low', '最低 1%', '#ee941e')] },
+    { key: 'fps', label: '帧率', unit: 'FPS', lines: [line('current', '单帧折算均值', '#02b8d4'), line('average', '平均帧率', '#00A650'), line('low', '最低 1%', '#ee941e')] },
     { key: 'frametime', label: '单帧耗时', unit: 'ms', lines: [line('frametime', '单帧耗时', '#258ff4')] },
     { key: 'jitter', label: '帧时抖动', unit: 'ms', lines: [line('jitter', '帧时抖动', '#8a37ef')] },
   ];
@@ -112,7 +112,7 @@
       `游戏画面卡 ${counts.game} 次` : '';
     const currentFPS = playing && status.frame && finite(status.game_fps) && status.game_fps > 0;
     const scope = U.offline?.() || !data.game_status && !hardwareStatus ? '' : !fg ? `当前游戏状态：${currentMissing()}` : playing
-      ? `正在玩${name || '游戏'} · ${currentFPS ? `现在 ${Math.round(status.game_fps)} 帧` : `当前帧率：${currentMissing()}`}`
+      ? `正在玩${name || '游戏'} · ${currentFPS ? `末帧折算 ${Math.round(status.game_fps)} FPS` : `当前帧率：${currentMissing()}`}`
       : unknown ? `${name ? `现在前台是 ${name}，` : ''}认不出是不是游戏` : played ? '现在没在打游戏' : noGame ? '近 24 小时没打游戏' : '';
     const counted = exact || observed > 0;
     // 标题已写总次数：只有一种卡时写“都是…”，两种都有才分开写次数。
@@ -673,15 +673,16 @@
     addAppPicture(el);
     el.closest('.grp').id = 'how-measured';
     el.innerHTML = keepTerms(`<dl class="smooth-method">
-      <div><dt>帧率怎么量</dt><dd><p>显卡统计工具 RTSS 记录程序相邻两次提交帧的时间间隔，据此折算每秒提交的帧数。游戏自己报告的帧率可能与这个数不同。同一秒里，游戏更新了几次模拟状态、实际渲染了几帧、屏幕显示了几张不同的画面，也都可能与提交次数不同，不能一律把读数除以二。RTSS 没有帧数据时，改用 PresentMon 读取 Windows 的显示记录。</p><ul>
-      <li>整机图包含所有程序，标出每段帧记录来自哪个程序。动态壁纸也会有曲线。帧率由相邻两帧的间隔折算，每分钟取平均。绿色区间标出所选游戏在前台的时间，区间里的其他程序也可能出帧。</li>
+      <div><dt>帧率怎么量</dt><dd><p>显卡统计工具 RTSS 记录程序相邻两次提交帧的时间间隔。RTSS 没有帧数据时，改用 PresentMon 读取 Windows 的显示记录。同一秒里，程序提交了几帧、游戏实际渲染了几帧、更新了几次模拟状态、屏幕显示了几张不同的画面，数字都可能不同。游戏自己报告的帧率也可能不同，不能一律把读数除以二。</p><ul>
+      <li>页顶的“末帧折算”只用游戏最近一次记录的帧间隔算出。它表示一直按这个间隔出帧时每秒能有多少帧，不能当作一秒内的实际提交帧数。</li>
+      <li>整机图标出每段帧记录来自哪个程序，动态壁纸也会有曲线。“单帧折算均值”先把每个采样点的帧间隔折算成帧率，再取平均。近 24 小时图每分钟取一个均值。绿色区间标出所选游戏在前台的时间，区间里的其他程序也可能出帧。</li>
       <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。旧记录可能仍分段列出。时长只加在前台的时间，不算中途离开。只统计能确认来自这款前台游戏的帧。“本场实测时段平均”用本场实测帧数除以测到的秒数，重叠的时间不重复算。单场和累计图用每次采样的最后一个帧间隔折算瞬时帧率。折算峰值不代表一秒内记到了这么多帧。约 1 秒平均用这一次测到的帧数除以实际秒数。单场图里的“秒末一帧”指这次采样的最后一个帧间隔。指到卡顿组时标出这组的起止和组里最慢的一帧，不表示最慢帧就在所指的那一秒。移开后恢复本场已测到的最慢一组。横轴只缩短中途离开的时间，指到灰纹可查缺哪项。耗时和抖动图的刻度不等距，能同时看清平时的波动和突然变慢的画面。</li>
       <li>只有瞬时帧率时，显示合格瞬时读数的平均值，曲线也只用这些读数。超出统计范围的读数不计。瞬时读数只反映一次帧间隔，不代表整段游戏。</li>
-      <li>整机图的平均帧率用这段时间记录到的帧数除以秒数。帧间隔长短不一时，这个数会低于瞬时帧率的平均值，两条线差得越多越不稳。</li>
+      <li>整机图的“平均帧率”用一段时间内记录到的帧数除以秒数。它和“单帧折算均值”的算法不同，不能用两条线的差值判断是否流畅。看帧间隔变化可以对照单帧耗时和帧时抖动。</li>
       <li>最低 1%：整机图里是最慢那 1% 的帧率，每分钟取最低的。游戏图上每一点用最近最多 1024 帧算，和约 1 秒平均看的时段不同，数值有时会比它高。单场上方的汇总用这场实际记下的逐帧耗时，按最慢 1% 的分界算帧率。<span data-method="low-since"></span></li>
       <li>单帧耗时指记录中相邻两帧的时间间隔，整机日图每分钟取最长的间隔。</li>
       <li>帧时抖动看相邻两个帧间隔相差多久，整机日图每分钟取最大的差值。</li>
-      <li>整机日图的帧率看每分钟的平均，单帧耗时看这一分钟最长的帧间隔。即使这一分钟平均每秒 120 帧，也可能有两帧相隔 40 毫秒。</li></ul></dd></div>
+      <li>整机日图里，即使这一分钟的单帧折算均值是 120 FPS，也可能有两帧相隔 40 毫秒。</li></ul></dd></div>
       <div><dt>卡顿怎么量</dt><dd><ul><li data-method="game"></li><li>选中一段游戏时，只用能判断卡顿发生在哪一格的片段，时间可能比最低 1% 测得短。没记全时只说看到几组，补齐后有些组可能连成一组，也可能多出新的卡顿。</li><li data-method="hang"></li><li>平时（不在游戏里）很短的顿一下记不到，现在没有能直接拿来数的读数。</li><li>近 24 小时要每一格都真的查过、写进了记录，才报确切的次数（包括 0）；有几格没查到，只报已经看到的“至少几次”或写没数据，并说原因。电脑忙、晚查了的，按实际查的时刻记，跳过的那几格不补。</li></ul></dd></div>
       <div><dt>怎么算“在打游戏”</dt><dd data-method="playing"></dd></div>
       <div><dt>多久更新</dt><dd data-method="period"></dd></div>
@@ -1452,7 +1453,7 @@
     const value = covered && !sourceGap && fps?.series?.find(s => s.id === 'current')?.points?.find(([at]) => at === minute)?.[1];
     const time = `${cutoff(linkedAt)}:${String(Math.floor(linkedAt % FRAME_MINUTE_SECONDS)).padStart(2, '0')}`;
     const reading = covers(dayPack.sleep_spans) ? '睡眠' : covers(dayPack.confirmed_off_spans) ? '关机' :
-      finite(value) ? `这一分钟 ${C.value(value, 'FPS')}` : !covered && finite(from) && finite(to) ? '这份帧率数据不覆盖这个时刻' :
+      finite(value) ? `这一分钟单帧折算均值 ${C.value(value, 'FPS')}` : !covered && finite(from) && finite(to) ? '这份帧率数据不覆盖这个时刻' :
       sourceGap || value === null && state?.state === 'ok' ? '这时没有帧率记录' :
       U.offline?.() ? U.offlineCardText() : !state || ['warming', 'computing'].includes(state.state) ? `帧率${U.waitWord}` :
         U.waitMissing(state.nextAt, state.gap || state.reason || '这分钟的帧率没读到', Boolean(state.read_error || state.error));
