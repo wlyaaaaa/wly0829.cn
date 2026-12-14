@@ -35,7 +35,7 @@
         const line = [countBasis(basis), !shared && period].filter(Boolean).join(' · ');
         return line && `${label}：${line}`;
       });
-      if (known.some(({ basis }) => basis?.mode === 'matching_activity_not_confirmed_incidents')) lines.push('命中活动不等于已确认入侵');
+      if (known.length) lines.push('这些活动计数不代表入侵');
       basisNode.textContent = lines.filter(Boolean).join('；'); basisNode.hidden = !basisNode.textContent;
     }
     const period = shared ? U.sp(common.label) || windowText(common) : '';
@@ -52,25 +52,68 @@
     const strong = Number.isInteger(src.strong) ? src.strong : null;
     const flagged = s ? !!row : strong > 0;
     const last = s?.last_review && (s.last_review.conclusion || s.last_review.text) ? s.last_review : null;
-    return { info: { programs: Number.isInteger(src.programs) ? src.programs : null, strong, at: src.at, last },
+    return { info: { programs: Number.isInteger(src.programs) ? src.programs : null, strong, at: src.at, q: src.q, last },
       review: flagged ? all : all.filter(x => !isScreening(x)), row: flagged ? row : null };
   }
   function conclusion(g, d) {
     const screen = screeningOf(d, g);
     const confirmed = g.confirmed?.length ?? 0, review = screen.review, unread = g.unread || [];
-    const strong = screen.row && screen.info.strong > 0 ? screen.info.strong : 0;
-    const firewall = d?.protection?.firewall?.enabled, block = d?.blocks?.protection;
-    const at = [d?.protection?.firewall?.source_at, block?.source_at, block?.at].find(at => Number.isFinite(Date.parse(at)));
-    const old = (U.isStale(block) || ['stale', 'unavailable'].includes(block?.state)) && at
-      ? `（${U.date(at)} ${U.time(at)} 的数）` : '';
-    const setting = firewall === false ? '有防火墙配置未启用' + old
-      : firewall == null && !unread.some(row => row.key === 'protection')
-        ? at ? `防火墙上次记录于 ${stamp(at)}` : block?.state === 'computing' ? '防火墙状态' + U.waitWord : '防火墙状态' + U.againWord : '';
-    return [confirmed ? `已确认异常 ${confirmed} 组` : !unread.length && !review.length && !setting && '没有要核实的程序', setting,
-      review.length && `${review.length} 组要核实${strong ? `（${strong} 个疑似冒充系统文件）` : ''}`,
+    const strong = screen.info?.strong || 0;
+    const setting = !unread.some(row => row.key === 'protection') && protectionSignal(d).text;
+    const stale = screen.info?.q && screen.info.q !== 'ok';
+    const clear = !unread.length && !review.length && !strong && !stale && !setting && !U.offline?.();
+    return [confirmed ? `已确认异常 ${confirmed} 组` : clear && '没有要核实的程序', setting,
+      stale && !unread.some(row => /impersonation/.test(row.key)) && '程序身份筛查待更新',
+      !screen.row && strong > 0 && !stale && `${strong} 组疑似冒充系统文件`,
+      review.length && (screen.row && review.length === 1 && strong && !stale
+        ? `${strong} 组疑似冒充系统文件要核实` : `${review.length} 项要核实`),
       unread.length && `${unread.length} 组待补读数`].filter(Boolean).join('，');
   }
-  const firewallDisabled = d => d?.protection?.firewall?.enabled === false;
+  const deviceNames = { primary: '台式机', secondary: '笔记本' };
+  const profiles = { Private: '专用', Public: '公用', Domain: '域' };
+  const switchText = v => v === true ? '开' : v === false ? '关' : '未知';
+  const deviceState = item => ({ stale: '读数已过期', offline: '离线', unknown: '本次没读到' })[item.q] ||
+    (!['ok', 'partial'].includes(item.q) || !U.archiveStamp(item.at) ? '缺读数' : '');
+  const devicesOf = p => Array.isArray(p?.devices) && Object.keys(deviceNames).map(id => p.devices.find(v => v.id === id) || { id });
+  const legacyNetworks = f => Object.keys(profiles).filter(k => typeof f?.[k.toLowerCase() + '_enabled'] === 'boolean')
+    .map(category => ({ category, enabled: f[category.toLowerCase() + '_enabled'] }));
+  function protectionSignal(d) {
+    const p = d?.protection, block = d?.blocks?.protection || p;
+    if (p?.visibility === 'owner' && viewer() !== 'owner') return { level: 'gray' };
+    const old = U.offline?.() || read?.readFailed || U.isStale(d) || U.isStale(block) || d?.read_error ||
+      block?.read_error || block?.error || ['unavailable', 'computing'].includes(block?.state);
+    if (old) return { level: 'gray', text: U.offline?.() ? '防护显示上次记录' : '防护读数待更新' };
+    const devices = devicesOf(p);
+    if (devices) {
+      const alerts = [], gaps = [];
+      for (const item of devices) {
+        const name = deviceNames[item.id], state = deviceState(item);
+        if (state) {
+          gaps.push(item.q === 'unknown' ? '本次没读到' + name + '的防护状态' : name + (item.q === 'offline' ? '' : '防护') + state);
+          continue;
+        }
+        if (item.realtime === false) alerts.push(name + '实时防护关着');
+        const off = item.networks?.find(n => n.enabled === false && !n.expected_off);
+        if (off) alerts.push(name + (profiles[off.category] || '') + '防火墙关着');
+        if (item.cloud_ok === false) alerts.push(name + (item.cloud_source === 'maps' ? '上次云端发送失败' : '上次云端更新失败'));
+        if (item.interrupted_count > 0) alerts.push(name + '快扫中断 ' + item.interrupted_count + ' 次');
+        if (item.q === 'partial' || item.realtime == null || !item.networks || item.networks.some(n => n.enabled == null)) {
+          const missing = item.missing?.map(k => k === '排除总数' ? '排除项总数' : k);
+          gaps.push(name + (missing?.length && missing.length <= 2 ? '缺少' + missing.join('、') : '有防护读数待补'));
+        }
+      }
+      if (alerts.length) return { level: 'yellow', text: alerts.join('，') };
+      if (gaps.length) return { level: 'gray', text: gaps.join('，') };
+    } else if (p?.firewall?.enabled === false || p?.firewall?.public_enabled === false || p?.antivirus?.realtime === false) {
+      return { level: 'yellow', text: p.antivirus?.realtime === false ? '实时防护关着' : '有防火墙配置未启用' };
+    } else if (typeof p?.firewall?.private_enabled !== 'boolean' || typeof p?.firewall?.public_enabled !== 'boolean' || p?.antivirus?.realtime == null) {
+      return { level: 'gray', text: '防护读数不全' };
+    }
+    return {};
+  }
+  function protectionLevel(level, signal) {
+    return ['red', 'blue', 'yellow', 'amber'].includes(level) ? level : signal.level || level;
+  }
   function serviceRows(rows) {
     const merged = new Map();
     for (const r of rows) {
@@ -255,6 +298,51 @@
       return { set };
     };
   }
+  function firewallText(networks, compact) {
+    if (!networks) return '防火墙未知';
+    if (!networks.length) return '无活动网络';
+    const groups = new Map();
+    for (const n of networks) {
+      const label = (profiles[n.category] || '其他') + (compact ? '' : '防火墙') + switchText(n.enabled);
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(n);
+    }
+    return [...groups].map(([label, rows]) => {
+      if (compact) return label;
+      const names = [...new Set(rows.map(n => ({ home: '家庭网', tailscale: 'Tailscale' })[n.kind]).filter(Boolean))].join('、');
+      const scope = names && rows.some(n => n.kind === 'other') ? '含 ' + names : names;
+      const expected = rows.every(n => n.enabled === false && n.expected_off);
+      const note = [scope, expected && '按设置'].filter(Boolean).join('，');
+      return label + (note ? `（${note}）` : '');
+    }).join(compact ? ' ' : '，');
+  }
+  const small = text => text ? `<small>${U.nowrap(text)}</small>` : '';
+  function deviceRow(item, compact) {
+    const name = deviceNames[item.id], state = deviceState(item), at = U.archiveStamp(item.at);
+    if (state) return [name, U.esc(state) + small(at && '上次 ' + at)];
+    const historical = U.offline?.() || U.isStale(data) || U.isStale(data?.blocks?.protection) || read?.readFailed;
+    const realtime = (historical ? '上次' : '') + (compact ? '实时' : '实时防护') + switchText(item.realtime);
+    const firewall = firewallText(item.networks, compact);
+    if (compact) return [name, U.esc(realtime) + small(firewall)];
+    const x = item.exclusions || {}, quick = U.archiveStamp(item.quick_scan_at), stopped = U.archiveStamp(item.interrupted_at);
+    const scan = [quick && `上次快扫 ${quick} 完成`,
+      item.interrupted_count > 0 && `${quick ? '随后' : ''}中断 ${item.interrupted_count} 次${stopped ? '，最近 ' + stopped : ''}`].filter(Boolean).join('，');
+    const cloud = U.archiveStamp(item.cloud_at), signatures = U.archiveStamp(item.signatures_at);
+    const cloudText = item.cloud_source === 'maps' ? (item.cloud_ok ? '云端响应' : '云端发送') : '云端更新';
+    const history = [signatures && '病毒库更新 ' + signatures,
+      cloud && `上次${cloudText}${item.cloud_ok === true ? '成功' : item.cloud_ok === false ? '失败' : '结果未知'} ${cloud}`].filter(Boolean).join(' · ');
+    const changed = U.archiveStamp(x.changed_at);
+    const exclusions = [x.count != null ? `排除项共 ${x.count} 条` : '排除项总数未知',
+      x.added != null && x.removed != null && `近 24 小时新增 ${x.added} 次、移除 ${x.removed} 次`,
+      changed && '最近变动 ' + changed].filter(Boolean).join(' · ');
+    const lack = item.missing?.filter(key => key !== '排除总数').join('、');
+    return [name, U.nowrap(`${realtime} · 截至 ${at}`) + small(firewall) + small(scan) + small(history) + small(exclusions) + small(lack && '缺少' + lack)];
+  }
+  function scanSummary(item) {
+    const scan = U.archiveStamp(item.quick_scan_at);
+    return small(`${deviceNames[item.id]} ${deviceState(item) || scan || '未知'}`) +
+      (!deviceState(item) && item.interrupted_count > 0 ? small(`随后中断 ${item.interrupted_count} 次`) : '');
+  }
   function protection(el, compact = false) {
     const state = (v) => v == null ? missing() : v ? '开着' : '没开';
     const when = (v) => v ? `${U.date(v) === U.date(new Date().toISOString()) ? '' : U.date(v) + ' '}${U.time(v)}` : missing();
@@ -263,6 +351,7 @@
       const p = data?.protection;
       if (!p) { U.html(el, `<p class="${U.offline?.() ? 'vz-note' : 'vz-wait'}">${missing()}</p>`); return; }
       const owner = document.documentElement.dataset.liveViewer === 'owner';
+      if (p.visibility === 'owner' && !owner) { U.html(el, U.visibilityNote(p, 'public', '防护状态')); return; }
       const cell = (v, format, quality, key) => {
         const obj = v && typeof v === 'object' ? v : null, marker = obj ? U.visibilityNote(obj, owner ? 'owner' : 'public') : '';
         if (obj?.visibility === 'owner' && !owner) return marker;
@@ -271,15 +360,30 @@
         const text = obj?.visibility === 'rewritten' ? value ?? missing() : format(value);
         return (value == null ? `<span class="security-missing">${U.esc(text)}</span>` : U.esc(text)) + (marker ? ` · ${marker}` : '') + (value != null && S.partial(quality, key) && quality.gap ? `<small class="stat-gap">${U.esc(quality.gap)}</small>` : '');
       };
-      const rows = [
-        ['杀毒实时保护', cell(p.antivirus?.realtime, state)], ['病毒库更新', cell(p.antivirus?.signatures_at, when)], ['上次扫描', cell(p.antivirus?.last_scan_at, when)],
-        ['防火墙', cell(p.firewall?.enabled, state)], ['系统更新装到', cell(p.updates?.installed_at, when)], [p.updates?.pending > 0 ? '有更新还没装' : '还没装的更新', cell(p.updates?.pending, (v) => S.text({ ...p.updates, pending: v }, 'pending', (x) => fmt(x, '个')), p.updates, 'pending')],
-        ['系统盘加密', cell(p.system_disk?.encrypted, (v) => v == null ? missing() : v ? '已加密' : '没加密')],
-      ];
-      const marker = p.visibility === 'owner' ? '' : U.visibilityNote(p, owner ? 'owner' : 'public');
-      const shown = (compact ? [rows[0], rows[1], rows[3], rows[5], rows[6]] : rows).filter(([, v]) => v || !U.offline?.()), older = !data?.blocks?.protection && U.olderNote?.(p.at, p);
-      const signature = p.antivirus?.signatures_at, knownSignature = signature && (typeof signature !== 'object' || signature.value && (signature.visibility !== 'owner' || owner));
-      U.html(el, `${marker ? `<p class="vz-note">${marker}</p>` : ''}${shown.length ? `<dl class="security-protection${compact ? ' security-protection--summary' : ''}">${shown.map(([k, v]) => `<div><dt>${U.esc(k)}</dt><dd>${compact && k === '病毒库更新' && knownSignature ? `已更新<small>${v}</small>` : v}</dd></div>`).join('')}</dl>` : `<p class="vz-note">${missing()}</p>`}${older ? `<p class="vz-note">${U.esc(older)}</p>` : ''}`);
+      const devices = devicesOf(p), updates = p.updates;
+      const rows = [];
+      if (devices) {
+        rows.push(...devices.map(item => deviceRow(item, compact)));
+        if (compact) rows.push(['上次完成快扫', devices.map(scanSummary).join('')]);
+      } else {
+        // 旧版汇总开关不代表每个网络配置都开着，也没有笔记本的读数。
+        const networks = legacyNetworks(p.firewall).filter(n => !compact || n.category !== 'Domain');
+        const signatures = cell(p.antivirus?.signatures_at, when);
+        rows.push(['台式机实时防护', cell(p.antivirus?.realtime, state)], ['病毒库更新', compact ? `<small>${signatures}</small>` : signatures],
+          ['防火墙', networks.length ? U.esc(firewallText(networks, compact)) : p.firewall?.enabled === false ? '未开启' : '只有汇总，未分网络']);
+        if (!compact) rows.push(['上次扫描', cell(p.antivirus?.last_scan_at, when)]);
+      }
+      const pending = cell(updates?.pending, v => S.text({ ...updates, pending: v }, 'pending', x => fmt(x, '个')), updates, 'pending');
+      const security = updates?.security_pending;
+      const overdue = updates?.security_overdue === true && updates.q === 'ok';
+      if (!compact) rows.push(['台式机上次安装更新', cell(updates?.installed_at, when)]);
+      rows.push([(compact ? '' : '台式机') + (updates?.pending > 0 ? '有更新还没装' : '还没装的更新'), pending +
+        (Number.isInteger(security) ? small(`安全更新 ${security} 个`) : '') + (overdue ? small('有安全更新已等满一个月') : '')],
+        [compact ? '系统盘加密' : '台式机系统盘加密', cell(p.system_disk?.encrypted, v => v == null ? missing() : v ? '已加密' : '没加密')]);
+      const marker = U.visibilityNote(p, owner ? 'owner' : 'public');
+      const shown = rows.filter(([, v]) => v || !U.offline?.()), older = !data?.blocks?.protection && U.olderNote?.(p.at, p);
+      const items = shown.map(([key, value], i) => `<div${devices && i < 2 ? ' class="security-device"' : ''}><dt>${U.esc(key)}</dt><dd>${value}</dd></div>`).join('');
+      U.html(el, `${marker ? `<p class="vz-note">${marker}</p>` : ''}${items ? `<dl class="security-protection${compact ? ' security-protection--summary' : ''}">${items}</dl>` : `<p class="vz-note">${missing()}</p>`}${older ? `<p class="vz-note">${U.esc(older)}</p>` : ''}`);
     }); } };
   }
   const blockCutoff = block => block?.window?.to ?? block?.to ?? block?.at;
@@ -290,15 +394,15 @@
     const sampledAt = key === 'lifecycle' ? (Object.hasOwn(block ?? {}, 'source_at') ? block.source_at : blockCutoff(block))
       : block?.window?.to ?? block?.source_at ?? block?.at;
     const reading = ['protection', 'lifecycle'].includes(key) && Date.parse(sampledAt) === Date.parse(given?.at) && V.blockState(block, U.offline?.(), raw)?.text;
-    const sectionReason = reading && lastRead({ ...given, key }, data).reason;
-    const shown = key === 'protection' && reading ? U.status(given).note.split(' · ') : [];
-    const cutoff = key === 'lifecycle' && reading ? reading.replace(/^上次记录 /, '数据截至 ') : reading;
+    const status = lastRead({ ...given, key }, data), sectionReason = reading && status.reason;
+    const shown = key === 'protection' && reading ? U.status(status).note.replace(/<[^>]+>/g, '').split(' · ') : [];
+    const cutoff = reading && reading.replace(key === 'protection' ? /^(?:上次记录|截至) / : /^上次记录 /, '数据截至 ');
     const readAt = blockCutoff(data?.blocks?.[key] || given) ?? given?.at;
     const sameRead = key !== 'lifecycle' || Date.parse(sampledAt) === Date.parse(readAt);
     const repeated = U.isCutoffNote(cutoff) && (shown.some(text => U.sameCutoffNote(text, cutoff)) ||
       sameRead && sectionReason?.startsWith(`数据截至 ${stamp(sampledAt)}`) && [U.time(sampledAt), stamp(sampledAt)].some(time => U.sameCutoffNote(cutoff, `数据截至 ${time}`)));
     const pictures = { protection: '/live/img/card-security-protect.webp', impersonation: '/live/img/grp-cpu.webp', lifecycle: '/live/img/grp-network.webp', audit: '/live/img/card-security-audit.webp' };   // 图址写全，构建才认得出、换成云端地址
-    return { ...lastRead({ ...given, key }, data), key, name, pic: pictures[key], line: present ? line : '', figures: figures.some((f) => f.value != null || f.line) ? figures : [], palette: ['teal', 'violet'], sourceNotes: !repeated, summarizeCutoffs: key === 'audit' || key === 'lifecycle', grafana: data?.grafana?.href, ...rest };
+    return { ...status, key, name, pic: pictures[key], line: present ? line : '', figures: figures.some((f) => f.value != null || f.line) ? figures : [], palette: ['teal', 'violet'], sourceNotes: !repeated, summarizeCutoffs: key === 'audit' || key === 'lifecycle', grafana: data?.grafana?.href, ...rest };
   }
   // 卡里还画着上一轮的读数时，卡头不写“没有记录”：写上次读到是几点、多久读一次，和图上的“最近实测”说同一个时刻（M451）
   function auditRead(d, key) {
@@ -307,10 +411,13 @@
       Number.isFinite(total?.returned_count) && total.totals_q !== 'unknown';
   }
   const auditHasData = d => audits.some(([key]) => auditRead(d, key));
-  const drawn = { protection: d => d?.protection?.firewall?.enabled != null || d?.protection?.antivirus?.realtime != null,
+  const drawn = { protection: d => d?.protection?.devices?.some(item => item.at) || d?.protection?.firewall?.enabled != null || d?.protection?.antivirus?.realtime != null,
     lifecycle: d => d?.lifecycle?.series?.length > 0, audit: auditHasData, audits: auditHasData, 'audits.impersonation': d => d?.audits?.impersonation != null };
   function lastRead(g, d) {
-    if (g.key === 'protection' && firewallDisabled(d) && !['red', 'blue'].includes(g.level)) g = { ...g, level: 'yellow' };
+    if (g.key === 'protection' && d) {
+      const signal = protectionSignal(d), level = protectionLevel(g.level, signal);
+      if (level !== g.level) g = { ...g, level, reason: signal.text };
+    }
     const missing = /^(?:没有记录|还没读到|暂时读不到)[。.]?$/;
     const reason = U.sp(g.reason || g.why);
     if (!(reason ? missing.test(reason) : g.level === 'gray')) return g;
@@ -349,10 +456,13 @@
   const summaryGroup = d => d?.groups?.find(g => (g.key ?? g.id) === 'summary');
   const sentences = items => items.flatMap(item => U.sp(item).split('；').map(s => s.trim()).filter(Boolean));
   function headerStatusData(d) {
-    if (d?.attention_summary) {
-      const level = firewallDisabled(d) && !['red', 'blue'].includes(d.level) ? 'yellow'
-        : d.attention_summary.unread?.length && ['green', 'ok'].includes(d.level) ? 'gray' : d.level;
-      d = { ...d, level, attention_count: undefined, gray_count: undefined, ai_fixing_count: undefined };
+    if (d) {
+      const screen = screeningOf(d, d.attention_summary).info;
+      let level = protectionLevel(d.level, protectionSignal(d));
+      if (['green', 'ok'].includes(level) && (d.attention_summary?.unread?.length ||
+          screen?.q && screen.q !== 'ok')) level = 'gray';
+      if (['green', 'ok'].includes(level) && screen?.strong > 0) level = 'yellow';
+      d = d.attention_summary ? { ...d, level, attention_count: undefined, gray_count: undefined, ai_fixing_count: undefined } : { ...d, level };
     }
     if (typeof d?.why !== 'string') return d;
     const visibleWarnings = (d.groups || []).filter(g => (g.key ?? g.id) !== 'summary' && ['red', 'yellow'].includes(g.level));
@@ -420,7 +530,7 @@
     queueMicrotask(() => {
       // 取数先画明细，再更新受众。用这一次更新后的身份写称呼。
       const report = (title, items, detail, start = ' · ', between = '；') => items.length
-        ? `<b>${title} ${items.length} 组</b>${start}${items.map(detail).join(between)}` : '';
+        ? `<b>${title} ${items.length} ${title === '需核实' ? '项' : '组'}</b>${start}${items.map(detail).join(between)}` : '';
       const who = g => U.issueHandling(g.handling, g.text).html;
       // 页顶这几行的时刻和电脑页页顶同一种写法：今天的只写钟点，别的天带日期（M1010）
       const day = t => Number.isFinite(Date.parse(t)) ? [U.date(t) === U.date(Date.now()) ? '' : U.date(t), U.time(t)].filter(Boolean).join(' ') : '';
@@ -437,8 +547,9 @@
         const screenLine = ({ info, row }) => {
           if (!info || row) return '';
           const last = info.last && [U.fieldText(info.last.conclusion ?? info.last.text).trim().replace(/[。.]$/, ''), day(info.last.at)];
-          const fields = [info.programs != null && `${info.programs} 个程序没签名或路径不常见，多是开发工具、桌面小工具和网络工具这类`,
-            info.strong != null && `疑似冒充系统文件 ${info.strong} 个`, day(info.at) && `${day(info.at)} 读到`,
+          const fields = [info.strong != null && `${info.q === 'stale' ? '上次' : ''}${info.strong} 组疑似冒充系统文件`,
+            info.programs != null && `${info.programs} 个程序没签名或路径不常见${info.programs ? '，多是开发工具、桌面小工具和网络工具这类' : ''}`,
+            day(info.at) && `${day(info.at)} 读到`, '这里只查程序身份，不查账号登录，也不涵盖全部远控记录',
             last?.[0] && `上次 AI 核过：${last[0]}${last[1] ? `（${last[1]}）` : ''}`].filter(Boolean);
           const note = fields.length ? `<small class="security-review-detail">${clueSegs(fields.join('；'), /([，；])/g)}</small>` : '';
           return `<a href="#grp-impersonation" data-goto="impersonation"><b><span class="security-seg">程序身份筛查</span><span class="security-seg security-review-link"><span class="security-review-dot">&nbsp;· </span>看是哪几个 ›</span></b></a>${note}`;
@@ -453,7 +564,8 @@
           report('需核实', screen.review, (g, i) => {
             const screening = /impersonation/.test(g.key || '');
             const info = screening ? screen.info : null;
-            const fields = screening ? [info.strong > 0 && `疑似冒充系统文件 ${info.strong} 个`,
+            const fields = screening ? [info.strong > 0 && `${info.strong} 组疑似冒充系统文件`,
+              '这里只查程序身份，不查账号登录，也不涵盖全部远控记录',
               `AI 只读看文件、签名和安装来历，真有问题才告诉${U.you(viewer())}`,
               info.programs != null && `从 ${info.programs} 个没签名或路径不常见的程序里挑出来的`, day(info.at) && `${day(info.at)} 读到`]
               : [Number.isInteger(g.programs) && `${g.programs} 个程序名`, day(g.at) && `${day(g.at)} 读到`];
@@ -475,7 +587,7 @@
       if (verdict && !figures) { figures = document.createElement('p'); figures.className = 'hero__count'; figures.dataset.part = 'figures'; head.after(figures); }
       if (figures) { figures.hidden = !verdict; U.html(figures, verdict ? `<span>${counted(U.nowrap(title))}</span>` : ''); }
       const words = verdict ? U.head(verdict, { lamp: false }).replace(/，(?!结果不全)/g, '，<br>')
-        .replace(/\d+ 个疑似冒充系统文件）/, '<span class="security-count">$&</span>')
+        .replace(/\d+ 组疑似冒充系统文件/, '<span class="security-count">$&</span>')
         : counted(U.head(title, { lamp: false })).replace(/(，)(?=提权)/, '$1<br>');
       U.html(head, U.status(headStatus).lamp + words);
     });
@@ -530,7 +642,8 @@
   });
   D.mount({ resource: 'computer/security', statusData: headerStatusData, board: { ...board, blocks(d, map, offline) {
     const legacy = summaryGroup(d);
-    board.blocks(d?.groups ? { ...d, groups: auditStamps(d.groups.filter(g => g !== legacy).map(g => lastRead(g, d))) } : d, map, offline);
+    // 防护卡等这轮读取结果和两台设备的状态都到齐再定灯，避免旧汇总覆盖。
+    board.blocks(d?.groups ? { ...d, groups: auditStamps(d.groups.filter(g => g !== legacy && g.key !== 'protection').map(g => lastRead(g, d))) } : d, map, offline);
   } }, merge: lifecycleData, render(d, meta) {
     const scope = `${viewer()}:${!!U.offline?.()}:${!!d?.audit_pages}`;
     if (!d || d.audit_pages || auditScope !== scope) {
