@@ -315,7 +315,7 @@
   }
   function render(kind, now) {
     viewer = kind === 'owner' ? 'owner' : 'public';
-    // 页头信息（型号档位、各项时刻、历时、实际工时、帮手几个、所属项目、App 标签）由共用模块出
+    // 页头信息（型号档位、各项时刻、历时、登记工时、帮手几个、所属项目、App 标签）由共用模块出
     const { locked, name, hiddenName, title, missingReply, plan, progress, rawReply, hasReply, log, meta: rawMeta, project, app } = V.pageMeta();
     rec.toggleAttribute('data-chat-full', !locked);
     // 旧回包的最近一条记录也会取主对话更新时刻；新回包单列的数据截止有自己的来源。
