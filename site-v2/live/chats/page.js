@@ -897,7 +897,11 @@
       const reason = U.fieldText(col?.gap, viewer);
       const state = activeListState || headerState;
       const text = listWithdrawal || reason || columnStatus(col, state);
-      U.list(card.main, [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.waitText(text, { name: colName(key), block: true, nextAt: state?.nextAt })}</p>` }]);
+      const name = {
+        waiting: `${colName(key)}回复的对话名单`, working: '进行中的对话名单',
+        stopped: '已停下但没归档的对话名单', archived: `近 ${ARCHIVED_DAYS} 天做完的对话名单`,
+      }[key];
+      U.list(card.main, [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.waitText(text, { name, block: true, nextAt: state?.nextAt })}</p>` }]);
       U.list(card.rest, []);
       card.more.hidden = true;
       if (card.next) card.next.hidden = true;
