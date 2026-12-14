@@ -727,7 +727,7 @@
   function appsChapter(el) {
     el.innerHTML = `<div class="grp-trio apps-ranks">${APPS.map(([k, name]) => `<div><span class="grp-trio__k">${name} <small data-sample="${k}"></small></span><div data-x="${k}"></div><small data-app-short="${k}" hidden></small></div>`).join('')}</div>
       <div class="apps-rank-actions"><div><button class="more" type="button" data-app-more hidden></button></div>
-      <p style="margin:8px 0 0"><a class="more more--link" href="${esc(route('/live/apps/'))}">谁在占 <span class="more__chev">›</span></a></p></div>`;
+      <p style="margin:8px 0 0"><a class="more more--link" href="${esc(route('/live/apps/'))}" data-mo-open>谁在占 <span class="more__chev">›</span></a></p></div>`;
     const end = document.createElement('p'); end.className = 'computer-chart-end'; el.prepend(end);
     const more = el.querySelector('[data-app-more]');
     const ranks = Object.fromEntries(APPS.map(([k]) => [k, V.rank(el.querySelector(`[data-x="${k}"]`), { show: Infinity, mark: true, missing: () => appGap(k), keepNameOnlyRows: true })]));
