@@ -37,14 +37,14 @@
       return { ...row, cls: `${row.cls} pj-card`, html: `${band(look, row.href, 'pj-band--card', true)}<div class="pj-card__body">${keepRosterUnits(row.html)}</div>` };
     });
   }
-  let changesReadEmpty = false;
+  let changesReadEmpty = false, visibleChanges = null;
   function updateCutoff(key, data) {
-    const section = $(key === 'changes' ? 'changes-footer' : key), at = stamp(data?.at);
+    const section = $(key === 'changes' ? 'changes-footer' : key), at = stamp(key === 'changes' ? data?.source_at || data?.at : data?.at);
     // 冻结名册的截至时刻跟着左侧入口；只看冻结的时候写在名册底下。
     const host = key === 'frozen' && !frozenOnly ? $('frozen-head') : section;
     const label = { active: '在用项目名册截止', frozen: '冻结项目名册截止', changes: '项目变化截止' }[key];
     const legacy = !at && isStale(data) && staleText(data);
-    const merged = key === 'active' && !hero.hidden && Date.parse(data?.at) === Date.parse(home?.at);
+    const merged = key === 'active' && homeViewer === viewer && !hero.hidden && Date.parse(data?.at) === Date.parse(home?.at);
     const time = at && !merged ? `${label.replace(/截止$/, '截至')} ${at}` : legacy ? `${label.replace(/截止$/, '')} · ${dateWords(legacy)}` : '';
     const text = key === 'changes' && changesReadEmpty ? [U.waitMissing(U.offline?.() ? null : states.get(key)?.nextAt), time].filter(Boolean).join(' · ') : time;
     let note = section.querySelector('[data-source-cutoff]');
@@ -82,7 +82,7 @@
   };
   const primed = new Set(), update = (key, paint) => { if (primed.has(key)) U.anchor(paint); else paint(); primed.add(key); };
   L.add(hero);
-  const bar = U.topbar({ ask: () => `请看实况项目：${home?.text ? U.fieldText(home.text) : '请说明现在的情况'}。` });
+  const bar = U.topbar({ ask: () => `请看实况项目：${homeViewer === viewer && home?.text ? U.fieldText(home.text) : '请说明现在的情况'}。` });
   document.querySelectorAll('.stage a[href^="/live/"]').forEach(a => a.href = route(a.getAttribute('href')));
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   for (const key of ['active', 'frozen']) { U.fold($(`${key}-more`), $(`${key}-box`), null, true); $(`${key}-more`).addEventListener('click', () => foldLabel(key)); }
@@ -183,13 +183,13 @@
     const roster = key => { const state = states.get(key); return state?.viewer?.kind === viewer ? state.data : null; };
     const activeRoster = roster('active'), frozenRoster = roster('frozen');
     const matchingHome = homeViewer === viewer ? home : null;
-    const source = frozenOnly ? frozenRoster : home || activeRoster || frozenRoster;
+    const source = frozenOnly ? frozenRoster : matchingHome || activeRoster || frozenRoster;
     L.tone(hero, source);
-    const active = home?.active ?? activeRoster?.total, frozen = home?.frozen ?? frozenRoster?.total;
-    const total = home?.total ?? activeRoster?.portfolio_total ?? frozenRoster?.portfolio_total
+    const active = matchingHome?.active ?? activeRoster?.total, frozen = matchingHome?.frozen ?? frozenRoster?.total;
+    const total = matchingHome?.total ?? activeRoster?.portfolio_total ?? frozenRoster?.portfolio_total
       ?? (Number.isFinite(active) && Number.isFinite(frozen) ? active + frozen : null);
-    const privateSummary = home?.text && typeof home.text === 'object';
-    const summary = privateSummary ? '' : sp(home?.text).split(' · ').filter(s => !/^数据截止\s/.test(s)).join(' · ');
+    const privateSummary = matchingHome?.text && typeof matchingHome.text === 'object';
+    const summary = privateSummary ? '' : sp(matchingHome?.text).split(' · ').filter(s => !/^数据截止\s/.test(s)).join(' · ');
     const size = activeRoster?.code_size || matchingHome?.code_size;
     const inUse = Number.isFinite(size?.active) ? size.active : active, cold = Number.isFinite(size?.frozen) ? size.frozen : frozen;
     renderSummary(activeRoster?.summary || matchingHome?.summary, size,
@@ -197,9 +197,9 @@
     const counts = [Number.isFinite(inUse) && `共 ${inUse} 个在用项目`, Number.isFinite(cold) && cold > 0 && `另有 ${cold} 个冻结，不算在内`].filter(Boolean).join(' · ');
     const text = frozenOnly ? Number.isFinite(frozenRoster?.total) ? `共 ${frozenRoster.total} 个冻结项目` : '冻结的项目'
       : Number.isFinite(inUse) ? counts : [Number.isFinite(total) && `共 ${total} 个项目`, summary].filter(Boolean).map(sp).join(' · ');
-    const sourceAt = frozenOnly ? frozenRoster?.source_at ?? frozenRoster?.at : home?.source_at ?? home?.at
+    const sourceAt = frozenOnly ? frozenRoster?.source_at ?? frozenRoster?.at : matchingHome?.source_at ?? matchingHome?.at
       ?? activeRoster?.at ?? frozenRoster?.at;
-    const at = sourceAt && stamp(sourceAt), sameRoster = at && Date.parse(home?.at) === Date.parse(states.get('active')?.data?.at);
+    const at = sourceAt && stamp(sourceAt), sameRoster = at && Date.parse(matchingHome?.at) === Date.parse(activeRoster?.at);
     const cutoff = at ? ` <span class="row__meta">${U.isStale(source) ? '上次项目汇总' : '项目汇总截至'} ${esc(at)}${sameRoster ? '（含在用名册）' : ''}</span>` : '';
     // 页头已写“项目汇总截至／上次项目汇总 …”时，状态说明里同一时刻的“最近一次记录于／数据截止 …”不再说第二遍（M746）
     const status = U.status(source, { cutoffShown: text => !!at && U.sameCutoffNote(U.fieldText(text), U.staleText({ stale: true }, sourceAt)) });
@@ -207,7 +207,7 @@
     const header = states.get('home'), revoked = headerUpdating(header);
     const title = text || (privateSummary || revoked ? '项目' : empty);
     const wait = revoked ? U.waitCell(U.againWord, '项目汇总', !!text, header.nextAt) : '';
-    U.html($('head'), status.lamp + U.head(title, { lamp: false }) + wait + cutoff + (status.note ? ` <span class="row__meta">${dateHtml(status.note)}</span>` : '') + (!frozenOnly && privateSummary ? ` <span class="row__meta">${dateHtml(U.fieldHtml(home.text, { name: '项目说明', kind: viewer }))}</span>` : ''));
+    U.html($('head'), status.lamp + U.head(title, { lamp: false }) + wait + cutoff + (status.note ? ` <span class="row__meta">${dateHtml(status.note)}</span>` : '') + (!frozenOnly && privateSummary ? ` <span class="row__meta">${dateHtml(U.fieldHtml(matchingHome.text, { name: '项目说明', kind: viewer }))}</span>` : ''));
   }
   let changesPack = null;
   let changesWidth;
@@ -481,8 +481,8 @@
         if (kind !== viewer || locate()[1] !== group) return false;
         const d = s?.data, valid = !s?.readFailed && s?.meta?.status < 400 && s.meta.viewer?.kind === kind && Array.isArray(d?.items) && (d.key ?? label) === label;
         if (valid && changeAt(data) !== changeAt(d) && !refreshed) {
-          if (range === '7d') await window.Live.get(resource, null, undefined, true);
-          else await loadRange(key, range, true);
+          await window.Live.get(resource, range === '7d' ? null : { range }, undefined, true);
+          if (range !== '7d') await rangeReads[key]?.paint;
           [data, group] = locate();
           if (pick[key] !== range || kind !== viewer || !group?.next) return !!group && kind === viewer;
           continue;
@@ -499,28 +499,37 @@
       }
     } finally { pending.busy = false; U.waitBusy(button, false); }
   }
-  async function loadRange(key, range, fresh = false) {
-    const kind = viewer, had = ranged[key][range]?.state, prev = had === 'ok' ? ranged[key][range] : ranged[key][range]?.prev;
-    if (had !== 'loading') ranged[key][range] = { state: 'loading', prev, kind };
-    drawRange(key);
-    if (had === 'loading') return;
-    let s = null;
-    try { s = await window.Live.get(key === 'changes' ? 'projects/changes' : 'projects/artifacts', { range }, undefined, fresh); } catch { /* 读不到按还没送来写 */ }
-    if (kind !== viewer || ranged[key][range]?.kind !== kind) return;
-    let d = s?.data, failed = !s || s.readFailed || s.meta?.status >= 400;
-    const restricted = restrictedRead(s), pending = ranged[key][range], scope = U.listAudience(s?.meta);
-    if (!failed && d?.range === range && prev?.scope === scope) d = await refillRange(key, range, { ...prev.data, items: prev.rows }, s, () => ranged[key][range] === pending);
-    if (ranged[key][range] !== pending) return;
-    ranged[key][range] = !failed && d?.range === range && (Array.isArray(d.groups) || Array.isArray(d.items)) ? { state: 'ok', data: groupPack(d), rows: d.items, next: d.next || null, kind, scope } :
-      { state: 'missing', prev: restricted ? null : prev, failed, offline: s?.offline || s?.hostOff, restricted, nextAt: s?.readFailed && !restricted ? s.nextAt : null, reason: U.fieldText(d?.gap, viewer), kind };
-    if (restricted && shown[key]?.range === range) shown[key] = null;
-    if (pick[key] === range) drawRange(key);
+  // 非默认档只有正在看的那一份跟随本页重读；离开该档或只看冻结时停止。
+  const rangeReads = {};
+  function watchRange(key) {
+    rangeReads[key]?.subscription.stop();
+    delete rangeReads[key];
+    const range = pick[key];
+    if (frozenOnly || range === '7d') return;
+    const reading = rangeReads[key] = {};
+    ranged[key][range] ||= { state: 'loading' };
+    reading.subscription = window.Live.watch(`projects/${key}`, { range }, { link(s) {
+      if (!s.refreshParts && !s.readFailed && !s.meta.withdrawn && !s.meta.publicationRevoked && !s.publicPaused && !restrictedRead(s)) return;
+      reading.paint = receiveRange(key, range, s, reading);
+    } });
   }
-  // 后台有了新的一份（近 7 天那份换了时刻）：近 30 天、全部存着的旧档作废，正看着的那档重读一次，读到前旧行照留（P5 那版拉过一次就一直用旧的）
-  function refreshRanges(key) {
-    for (const range of Object.keys(ranged[key])) if (range !== pick[key] && ranged[key][range]?.state !== 'loading') delete ranged[key][range];
-    const active = ranged[key][pick[key]];
-    if (pick[key] !== '7d' && (active?.state === 'ok' || active?.prev && active.state === 'missing')) loadRange(key, pick[key]);
+  async function receiveRange(key, range, s, reading) {
+    const prior = ranged[key][range], prev = prior?.state === 'ok' ? prior : prior?.prev;
+    const restricted = restrictedRead(s), scope = U.listAudience(s.meta);
+    const reset = restricted || s.meta.withdrawn || s.meta.publicationRevoked || s.publicPaused || s.viewer?.kind !== viewer;
+    const failed = reset || s.readFailed || s.meta.status >= 400;
+    let d = s.data;
+    if (!failed && prior?.state === 'ok' && prev.first === d && prev.scope === scope) return;
+    if (reset) shown[key] = null;
+    const current = () => rangeReads[key] === reading && reading.sample === s;
+    reading.sample = s;
+    if (!failed && d?.range === range && prev?.scope === scope) d = await refillRange(key, range, { ...prev.data, items: prev.rows }, s, current);
+    if (!current()) return;
+    const ok = !failed && d?.range === range && (Array.isArray(d.groups) || Array.isArray(d.items));
+    ranged[key][range] = ok ? { state: 'ok', first: s.data, data: groupPack(d), rows: d.items, next: d.next || null, scope } :
+      { state: 'missing', prev: reset ? null : prev, failed, offline: s.offline || s.hostOff, restricted, nextAt: s.readFailed && !restricted ? s.nextAt : null, reason: reset ? '' : U.fieldText(d?.gap, viewer) };
+    if (ok && prev && changeAt(prev.data) !== changeAt(d)) s.refreshParts?.push({ changed: true });
+    drawRange(key);
   }
   let lastOverview = null;
   let overviewRead;
@@ -539,7 +548,9 @@
     pick[key] = range;
     if (key === 'changes') { groupsShown = 0; reveals.changes.clear(); }   // 换了时间档，从头一批批露
     else { reveals.artifacts.clear(); reveals.artcards.clear(); }
-    if (range === '7d' || ranged[key][range]?.state === 'ok') drawRange(key); else loadRange(key, range);
+    ranged[key] = {};
+    watchRange(key);
+    drawRange(key);
   });
   function renderChanges() {
     const picked = pick.changes, mine = picked === '7d' ? changeViewer === viewer ? { data: changes, rows: changeRows, next } : { state: 'loading' } : ranged.changes[picked] || { state: 'loading' };
@@ -566,7 +577,8 @@
     if (['loading', 'missing'].includes(own.state)) fill('changes', [], rangeWord('changes', range, own), true);
     else if (changesReadEmpty) fill('changes', [], '');
     else fill('changes', rows?.filter(it => it.name).map(changeRow), hidden || gap ? '' : incomplete ? '项目变化' + U.againWord : quiet, false, groups);
-    updateCutoff('changes', changes);
+    visibleChanges = data;
+    updateCutoff('changes', visibleChanges);
     // 读到的项目组都露完了才出“更多变化 ›”接着读（和成品那块“更多成品 ›”一样）
     const groupsLeft = !$('changes-more').hidden && $('changes-more').getAttribute('aria-expanded') !== 'true';
     $('next').hidden = !!kept || !!groups || !own.next || groupsLeft;
@@ -585,7 +597,7 @@
     if (key === 'home') bar?.set({ ...s, cutoffAt: s.shownAt });
     if (s.data || ['none', 'gone'].includes(s.phase)) renderHead();
     if (key === 'home' || key === 'active') updateCutoff('active', states.get('active')?.data);
-    else updateCutoff(key, key === 'changes' ? changes : s.data);
+    else updateCutoff(key, key === 'changes' ? visibleChanges : s.data);
     if (rosterChanged && changeRows?.length) renderChanges();
     if (disconnected !== undefined && disconnected !== s.offline) for (const draw of repaints.values()) draw();
     disconnected = s.offline; L.offline([...states.values()].some(x => x.offline));
@@ -600,10 +612,15 @@
   }
   // 近 30 天项目活跃：左右两半所有项目一次列全，不折（本人 11-26 19:38 选“全列不折”：要不要展开是审美，这张图本来就好看）。
   // 热图本身是共用的 live-project-viz.js，不动它；时间轴、图例和点格子照旧。
+  let activityView;
   function renderActivity(data, roster) {
     // 项目行和上面画册卡同一个顺序：最近一次改动在前（主持 11-26 10:3x 定，照同页已有顺序）
     const changedAt = new Map((roster || []).map(it => [it.id, Date.parse(it.changed?.at) || 0]));
     const host = $('activity-chart'), rows = (data?.items || []).map((r, i) => [r, i]).sort(([a, i], [b, j]) => (changedAt.get(b.id) ?? -1) - (changedAt.get(a.id) ?? -1) || i - j).map(([r]) => r);
+    // 名册补画插画或只换汇总时刻时，图里每个读数都没变就保留原格和选择。
+    const view = data && JSON.stringify([viewer, U.offline?.(), data.days, rows, data.hidden, data.hidden_what]);
+    if (view && activityView === view) return;
+    activityView = view;
     if (!data || rows.length < 2 || U.offline?.() && !rows.some(r => r.commits?.some(Number.isFinite))) {
       window.LiveProjectViz.heatmap(host, data, viewer, route); labelActivityGap(host); return;
     }
@@ -626,12 +643,10 @@
   }
   function renderOverview(d) {
     if (frozenOnly) return;
-    const fresh = lastOverview && d?.recent_artifacts?.at !== lastOverview.recent_artifacts?.at;
     lastOverview = d; drawProjectExtras(d);
-    if (fresh) refreshRanges('artifacts');
     const activity = $('activity-chart'), offline = U.offline?.();
     $('activity').querySelector('.part').hidden = false;
-    if (!offline && !d?.activity) U.html(activity, `<p class="pj-note">近 30 天项目活跃统计 · ${U.waitMissingHtml(overviewRead?.nextAt, '', overviewRead?.readFailed)}</p>`);
+    if (!offline && !d?.activity) { activityView = null; U.html(activity, `<p class="pj-note">近 30 天项目活跃统计 · ${U.waitMissingHtml(overviewRead?.nextAt, '', overviewRead?.readFailed)}</p>`); }
     else { delete activity._html; renderActivity(d?.activity, d?.items); }
 
   }
@@ -852,8 +867,14 @@
   }
   const acceptViewer = meta => {
     const kind = meta.viewer?.kind || 'public';
-    if (kind !== viewer) { lastOverview = null; for (const key of Object.keys(ranged)) { ranged[key] = {}; shown[key] = null; pick[key] = '7d'; } }
+    if (kind === viewer) return;
     viewer = kind;
+    lastOverview = null;
+    for (const key of Object.keys(ranged)) {
+      ranged[key] = {}; shown[key] = null;
+      if (pick[key] !== '7d') { pick[key] = '7d'; watchRange(key); drawRange(key); }
+    }
+    for (const b of document.querySelectorAll('[data-range-of]')) b.setAttribute('aria-pressed', String(b.dataset.range === '7d'));
   };
   window.LiveHeader.watch(null, {
     phase: s => phase('home', s),
@@ -882,17 +903,16 @@
     if (changeInput === meta) { renderChanges(); return; }
     const prev = changeInput; changeInput = meta;
     if (!d) return;
-    const fresh = changes && changeAt(d) !== changeAt(changes), same = U.listAudience(meta) === U.listAudience(prev);
+    const fresh = changes && (changeAt(d) !== changeAt(changes) || prev?.rev !== meta.rev), same = U.listAudience(meta) === U.listAudience(prev);
     if (changes && same && fresh) d = await refillRange('changes', '7d', { ...changes, items: changeRows }, { data: d, meta }, () => changeInput === meta);
     if (!d || changeInput !== meta) return;
     update('changes', () => {
       const kind = meta.viewer?.kind || 'public';
-      if (d.items == null || !same || kind !== changeViewer || !changeAt(d) || changeAt(d) !== changeAt(changes) || changes?.next !== d.next) {
+      if (d.items == null || !same || kind !== changeViewer || !changeAt(d) || fresh || changes?.next !== d.next) {
         changeRows = d.items; next = d.next;
       }
       const groups = same && kind === changeViewer && !fresh && changeAt(d) && changes?.groups;
       changes = Array.isArray(d.groups) && groups ? { ...d, groups } : groupPack(d); changeViewer = kind; renderChanges();
-      if (fresh) refreshRanges('changes');
     });
     reads.changes.done();
   }), link: s => link('changes', s) };
@@ -910,6 +930,7 @@
     if (nextView === frozenOnly) return;
     frozenOnly = nextView;
     setRosterVisibility();
+    for (const key of Object.keys(ranged)) watchRange(key);
     updateCutoff('frozen', states.get('frozen')?.data);
     for (const id of ['unpushed', 'recent-artifacts']) if (frozenOnly && $(id)) $(id).hidden = true;
     const overview = p.has('fixture') ? home : states.get('active')?.data;

@@ -271,7 +271,7 @@ function paintCell(cell, view, href, sample, quiet) {
   return 0;
 }
 // 首次还没回话，或后端正在准备时先等。回了话没有数，再写哪一项没读到。
-const down = { offline: false, hostOff: false, paused: false };
+const down = { offline: false, hostOff: false, paused: false, readingToday: false };
 const lastReadings = new Map();
 let lastViewer, cloudScreen;
 const beijingDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' });
@@ -387,7 +387,8 @@ function renderScreen(data, meta, pending = false, now) {
     if (cached) {
       source = copy;
       at = aiCellAt(source);
-      view = copy ? read(copy, cellFacts(id, copy), { ...meta, source: 'copy' }) : cellView(id, { n: 0 }, owner, false, down);
+      view = copy ? read(copy, cellFacts(id, copy), { ...meta, source: 'copy' })
+        : cellView(id, { n: down.readingToday ? null : 0 }, owner, down.readingToday, down);
     } else if (copy) {
       at = cpuSampleAt(copy);
       view = cellView(id, { ...facts, cpu: cellFacts(id, copy).cpu }, owner, false, down);
@@ -904,7 +905,8 @@ function connectionTip(off, reason, at, sub, pair = '') {
   if (off || pair) {
     clearTimeout(tipHide);
     tipText({ pair: !off, say: off ? reason || '连不上实况服务' : pair,
-      at: !off ? '' : at ? `右边屏上是 ${at} 的数据` : '右边屏今天还没有数，先写 0', sub: off ? sub : '' });
+      at: !off ? '' : at ? `右边屏上是 ${at} 的数据`
+        : down.readingToday ? '正在读右边屏今天的数据' : '右边屏今天还没有数，先写 0', sub: off ? sub : '' });
     if (tip.hidden) { tip.hidden = false; void tip.offsetWidth; }
     tip.classList.add('is-shown');
   } else if (tip.classList.contains('is-shown')) {
@@ -929,18 +931,20 @@ function refreshScreenHistory() {
   const checkAt = performance.now();
   if (checkAt - historyChecked < 30000 || latestScreen.meta.withdrawn || latestScreen.meta.publicationRevoked) return;
   historyChecked = checkAt;
+  down.readingToday = latestScreen.offline;
   window.Live.screenHistory().then(copy => {
-    if (historyChecked === checkAt && (copy || cloudScreen)) {
-      cloudScreen = copy;
-      paintScreen(latestScreen);
-    }
+    if (historyChecked !== checkAt || !(down.readingToday || copy || cloudScreen)) return;
+    down.readingToday = false;
+    cloudScreen = copy;
+    if (latestScreen.offline) paintOfflineScreen(latestScreen);
+    else paintScreen(latestScreen);
   });
 }
 function paintScreen(state) {
   if (state.offline) {
     paintAfterTip = null;
-    paintOfflineScreen(state);
     refreshScreenHistory();
+    paintOfflineScreen(state);
     return;
   }
   const paint = () => {
@@ -953,11 +957,12 @@ function paintScreen(state) {
 }
 const watchScreen = () => window.Live?.watch('screen', {}, {
   link(state) {
-    if (latestScreen?.offline !== state.offline) historyChecked = -Infinity;
-    if (state.publicPaused || state.meta.withdrawn || state.meta.publicationRevoked) {
-      cloudScreen = null;
+    const cleared = state.publicPaused || state.meta.withdrawn || state.meta.publicationRevoked;
+    if (latestScreen?.offline !== state.offline || cleared) {
       historyChecked = -Infinity;
+      down.readingToday = false;
     }
+    if (cleared) cloudScreen = null;
     latestScreen = state;
     down.hostOff = state.hostOff;
     down.offline = state.offline;
