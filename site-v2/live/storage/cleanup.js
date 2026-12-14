@@ -1,4 +1,4 @@
-// 自动清理卡：近 7 天腾出多少、各盘这轮腾出和还剩、出错 / 保护名单 / 下次几点、按规则分、各盘空闲走势。
+// 自动清理卡：近 7 天删除多少、各盘这轮删除和还剩、出错 / 保护名单 / 下次几点、按规则分、各盘空闲走势。
 // 数据：computer/storage 的 cleanup（自动清理自动任务每轮写回执，后台转给页面），字段见交回里的数据约定；
 // 缺 cleanup 时仍画各盘容量和走势。
 (() => {
@@ -9,14 +9,19 @@
   const num = n => Number.isFinite(n) ? n : null;
   const hm = s => U.time(s) || '';
   const when = s => s ? `${U.date(s)} ${U.time(s)}` : '';
+  const interrupted = r => r?.recovered_on_start === true || r?.completed_at_basis === 'last_progress';
+  const lastProgress = r => '最后进度 ' + when(r.progress_at || r.finished_at);
   const removalBytes = row => num(row?.removed_logical_bytes);
   const diskRemoval = (run, volume) => run?.removed_by_volume?.[K.letter(volume)];
   const removalComplete = run => run?.removal_totals_complete === true;
   const emptyRemoval = (run, row = run) => removalComplete(run) && run.result === 'ok' && row?.removed_entries === 0;
   function removalText(run, row = run) {
-    const bytes = removalBytes(row);
-    if (bytes == null) return '';
-    return emptyRemoval(run, row) ? '没有到期的' : bytes === 0 ? '没腾出空间' : `${removalComplete(run) ? '' : '至少'}腾出 ${K.size(bytes)}`;
+    const bytes = removalBytes(row), entries = row === run ? num(row.removed_entries) : null;
+    if (emptyRemoval(run, row)) return '没有到期的';
+    if (bytes == null && entries == null) return row === run && interrupted(run) ? '删除量没有记录' : '';
+    const amount = [entries != null && `${entries} 项`, bytes != null && K.size(bytes)].filter(Boolean).join('，');
+    if (!removalComplete(run) && !entries && !bytes) return `已记录 ${amount}，总量不详`;
+    return `${removalComplete(run) ? '' : '至少'}删除 ${amount}`;
   }
   function receiptVolumes(run) {
     const known = Array.isArray(run?.volumes) ? run.volumes : [];
@@ -78,14 +83,15 @@
       day.partial ||= incomplete;
       day.runs++;
     }
+    const unknownProtected = week.filter(r => num(r.protected_deleted) == null).length;
     const errors = week.filter(r => r.result === 'error'), deleted = week.reduce((n, r) => n + (num(r.protected_deleted) || 0), 0);
     // 周期由回包的 cleanup.interval_hours 提供，卡头另用 interval_source、boot_trigger 和 boot_delay_seconds 写出排程。
     const hours = c.interval_hours > 0 ? num(c.interval_hours) : null;
     const running = runs[0]?.result === 'running' ? runs[0] : null;
     let next = at(c.next_run_at), estimated = false;
-    if (!next && last && hours && !running) { next = at(last.finished_at) + hours * 3600000; estimated = true; }
-    const overdue = !!(!running && hours && last && now - at(last.finished_at) > lateHours(hours) * 3600000);
-    return { c, runs, last, week, days, total, partial, errors, deleted, hours, next, estimated, overdue, running };
+    if (!next && last && !interrupted(last) && hours && !running) { next = at(last.finished_at) + hours * 3600000; estimated = true; }
+    const overdue = !!(!running && hours && last && !interrupted(last) && now - at(last.finished_at) > lateHours(hours) * 3600000);
+    return { c, runs, last, week, days, total, partial, errors, deleted, unknownProtected, hours, next, estimated, overdue, running };
   }
 
   // 按需更新快核（M928）核法：“没按时跑”由下面 lateHours 计算，现两轮间隔再加 1 小时（间隔取 cleanup.interval_hours，现 6 小时，合计 13 小时）；变了核对“下次”那格
@@ -95,7 +101,8 @@
   function alarm(d) {
     const g = digest(d);
     if (!g) return null;
-    if (g.deleted > 0) return { tone: 'red', text: `保护名单里有 ${g.deleted} 件被删了 · 自动清理近 7 天` };
+    if (g.deleted > 0) return { tone: 'red', text: `保护名单里${g.unknownProtected ? '至少' : ''}有 ${g.deleted} 件被删了 · 自动清理近 7 天` };
+    if (interrupted(g.last)) return { tone: 'amber', text: `自动清理上一轮中断 · ${lastProgress(g.last)}` };
     if (g.last?.result === 'error') return { tone: 'amber', text: `自动清理上一轮出错 · ${when(g.last.finished_at)}` };
     if (g.last?.result === 'warn') return { tone: 'amber', text: '部分完成' };
     if (g.overdue) return { tone: 'amber', text: `自动清理没按时跑 · 上次 ${when(g.last.finished_at)}` };
@@ -106,6 +113,7 @@
     if (!g?.last && !g?.running) return Array.isArray(g?.c?.runs) && !g.c.runs.length
       ? '<span class="cl-pill" data-tone="gray"><i></i>还没有清理记录</span>' : '';
     if (g.deleted > 0) return '<span class="cl-pill" data-tone="red"><i></i>保护名单被删</span>';
+    if (interrupted(g.last)) return '<span class="cl-pill" data-tone="amber"><i></i>上一轮中断</span>';
     if (g.last?.result === 'error') return '<span class="cl-pill" data-tone="amber"><i></i>上一轮出错</span>';
     if (g.last?.result === 'warn') return '<span class="cl-pill" data-tone="amber"><i></i>部分完成</span>';
     if (g.overdue) return '<span class="cl-pill" data-tone="amber"><i></i>没按时跑</span>';
@@ -126,10 +134,12 @@
     const amount = (value, label) => readAmount(value, label, viewer);
     const items = g.week.map(run => {
       const result = run.result === 'warn' ? '部分完成' : run.result === 'error' ? '出错' : '跑完';
-      const summary = [when(run.finished_at), result, removalText(run)].filter(Boolean).join(' · ');
+      const summary = [interrupted(run) ? `中断 · ${lastProgress(run)}` : `${when(run.finished_at)} · ${result}`, removalText(run)].filter(Boolean).join(' · ');
       const shownStart = when(run.started_at);
       const reason = run.result === 'error' || run.result === 'warn' ? K.field(run.error, '运行说明', viewer) : '';
-      const timing = [shownStart && `开始 ${shownStart}`, reason].filter(Boolean);
+      const timing = [shownStart && `开始 ${shownStart}`, reason,
+        interrupted(run) && run.recovered_at && `下轮补记 ${when(run.recovered_at)}`,
+        interrupted(run) && '这轮没记录净腾出多少空间'].filter(Boolean);
       const receiptNote = timing.length ? `<p class="cl-sub">${timing.map(esc).join('<br>')}</p>` : '';
       const disks = receiptRows(receiptVolumes(run), viewer, '清理磁盘记录', '磁盘名称及前后余量', v => {
         const free = v.free_before != null && v.free_after != null ? `空闲 ${amount(v.free_before, '清理前余量')} → ${amount(v.free_after, '清理后余量')}`
@@ -149,7 +159,7 @@
   function total(g, viewer, status) {
     if (!g?.last) return `<p class="cl-k">近 7 天</p><p class="cl-sub">${status}</p>`;
     const max = Math.max(...g.days.map(x => x.bytes), 1);
-    const daily = x => `${x.partial ? '至少' : ''}腾出 ${K.size(x.bytes)}`;
+    const daily = x => x.partial && !x.bytes ? '记录为 0 B，总量不详' : `${x.partial ? '至少' : ''}删除 ${K.size(x.bytes)}`;
     const missing = g.days.map((x, i) => x.bytes == null && (x.runs > 0 || i === 6));
     const missingLabels = new Set();
     for (let i = 0; i < missing.length; i++) {
@@ -160,11 +170,12 @@
     }
     const bars = g.days.map((x, i) => x.bytes == null
       ? `<li data-missing title="${esc(x.key)} 没记录"><span>${esc(x.key)}</span>${missingLabels.has(i) ? '<em>没记录</em>' : ''}</li>`
-      : `<li${i === 6 ? ' class="is-today"' : ''}><b style="--h:${x.bytes ? Math.max(4, Math.round(x.bytes / max * 66)) : 2}px" title="${esc(`${x.key} ${daily(x)} · ${x.runs} 轮`)}"></b><span>${esc(x.key)}</span>${i === 6 || x.bytes === max && x.bytes ? `<em>${esc(`${x.partial ? '至少 ' : ''}${K.size(x.bytes)}`)}</em>` : ''}</li>`).join('');
-    const last = [`最近一轮 ${when(g.last.finished_at)}`, removalText(g.last)].filter(Boolean).join(' · ');
+      : `<li${i === 6 ? ' class="is-today"' : ''}><b style="--h:${x.bytes ? Math.max(4, Math.round(x.bytes / max * 66)) : 2}px" title="${esc(`${x.key} ${daily(x)} · ${x.runs} 轮`)}"></b><span>${esc(x.key)}</span>${i === 6 || x.bytes === max && x.bytes ? `<em>${esc(`${x.partial ? x.bytes ? '至少 ' : '已记 ' : ''}${K.size(x.bytes)}`)}</em>` : ''}</li>`).join('');
+    const last = [`最近一轮${interrupted(g.last) ? '中断 · ' + lastProgress(g.last) : ' ' + when(g.last.finished_at)}`, removalText(g.last)].filter(Boolean).join(' · ');
     const measured = g.total != null;
-    const heading = measured ? `近 7 天${g.partial ? '至少' : '共'}腾出 · ${g.week.length} 轮` : '近 7 天';
-    return `<p class="cl-k">${heading}</p><p class="cl-big">${esc(measured ? K.size(g.total) : `${g.week.length} 轮`)}</p><p class="cl-sub">${esc(last)}</p>${measured ? `<ol class="cl-days" aria-label="近 7 天每天腾出">${bars}</ol>` : ''}${receipts(g, viewer)}`;
+    const label = !g.partial ? '共删除' : g.total ? '至少删除' : '删除记录不全';
+    const heading = measured ? `近 7 天${label} · ${g.week.length} 轮` : '近 7 天';
+    return `<p class="cl-k">${heading}</p><p class="cl-big">${esc(measured ? K.size(g.total) : `${g.week.length} 轮`)}</p><p class="cl-sub">${esc(last)}</p>${measured ? `<ol class="cl-days" aria-label="近 7 天每天删除">${bars}</ol>` : ''}${receipts(g, viewer)}`;
   }
 
   // 绿段来自删除回执，盘面前后的空闲变化不能当成删掉的字节。
@@ -202,7 +213,7 @@
         : '<span></span>';
       const unread = free != null ? '' : K.letter(v) === 'V' && !live.has('V') ? '尚未纳入容量统计' : K.waitMissing(nextAt, v, 'free', viewer);
       return `<li${free == null ? ' class="is-gray"' : ''}><span class="cl-vol">${esc(K.volName(v))}</span>${bar}<span class="cl-vol__t">${esc(text)}${free == null ? (text ? ' · ' : '') + unread : ''}</span></li>`;
-    }).join('')}</ul><p class="cl-key"><span><i class="is-used"></i>蓝＝占用</span>${anyRemoved ? '<span><i class="is-freed"></i>绿＝这轮腾出的</span>' : ''}<span><i class="is-free"></i>白＝${anyRemoved ? '其余' : ''}空闲</span>${rows.some(x => x.v.state === 'offline') ? '<span><i class="is-none"></i>斜线＝离线</span>' : ''}</p>`;
+    }).join('')}</ul><p class="cl-key"><span><i class="is-used"></i>蓝＝占用</span>${anyRemoved ? '<span><i class="is-freed"></i>绿＝这轮删除的文件大小</span>' : ''}<span><i class="is-free"></i>白＝${anyRemoved ? '其余' : ''}空闲</span>${rows.some(x => x.v.state === 'offline') ? '<span><i class="is-none"></i>斜线＝离线</span>' : ''}</p>`;
   }
 
   // 规则中文名：先用回执里 rules[] 的 label、failures[] 的 rule_name，再用上面的对照表；
@@ -276,18 +287,22 @@
     const failedItems = num(latestError?.error_count) ?? (fails.length ? fails.reduce((sum, f) => sum + f.n, 0) : null);
     const finished = latestError?.finished_at;
     const errorAt = U.date(finished) === U.date(new Date().toISOString()) ? hm(finished) : when(finished);
-    const errorSummary = `共 ${n} 轮 · 最近出错的一轮 ${errorAt}${failedItems == null ? '' : `，${failedItems} 项没办完`}`;
+    const errorSummary = `共 ${n} 轮 · ${interrupted(latestError) ? '最近一次中断 · ' + lastProgress(latestError) : '最近出错的一轮 ' + errorAt}${failedItems == null ? '' : `，${failedItems} 项没办完`}`;
     const failRow = f => `<span>${reasonWords(f.text)}</span>`;
     const failHtml = fails.slice(0, 3).map(failRow).join('') + (restFails.length ? `<details class="cl-fail-more" data-fold-count="${restFails.length}"><summary class="more live-disclosure"><span class="disclosure-closed">还有 ${restFails.reduce((n, f) => n + f.n, 0)} 项</span><span class="disclosure-open">收起</span> <span class="more__chev" aria-hidden="true">›</span></summary>${restFails.map(failRow).join('')}</details>` : '');
     const first = g.last?.result === 'warn' ? `<li data-tone="amber">${ICON.warn}<div><b>部分完成</b><span>${reasonWords(K.field(g.last.error, '运行说明', viewer))}</span></div></li>`
       : err ? `<li data-tone="amber">${ICON.warn}<div><b>${summaryWords(`近 7 天 ${err} 轮出错`)}</b><span>${summaryWords(errorSummary)}</span>${failHtml || `<span>${reasonWords(K.field(latestError.error, '清理出错原因', viewer) || '最近一次出错没有写原因')}</span>`}</div></li>`
       : `<li>${ICON.ok}<div><b>${reasonWords('近 7 天没出错')}</b>${g.week.some(r => r.result === 'warn') ? '' : `<span>${summaryWords(`${n} 轮都跑完`)}</span>`}</div></li>`;
     const hits = g.week.reduce((s, r) => s + (num(r.protected_hits) || 0), 0);
-    const deleted = `<span class="live-unit">保护名单</span><wbr><span class="live-unit">被删 ${g.deleted} 件</span>`;
+    const deleted = `<span class="live-unit">保护名单</span><wbr><span class="live-unit">${g.unknownProtected ? '至少' : ''}被删 ${g.deleted} 件</span>`;
     const second = g.deleted ? `<li data-tone="red">${ICON.shield}<div><b>${deleted}</b><span>近 7 天 · 要马上看</span></div></li>`
+      : g.unknownProtected ? `<li data-tone="gray">${ICON.shield}<div><b>保护名单</b><span>${g.unknownProtected} 轮没记录是否误删${g.unknownProtected < n ? '，其余轮次没有误删' : ''}</span></div></li>`
       : `<li>${ICON.shield}<div><b>${deleted}</b><span>${cleanupWords('近 7 天一直是 0' + (hits ? ` · 碰到保护名单 ${hits} 次，都跳过了` : ''))}</span></div></li>`;
-    const minutes = num(g.last?.duration_seconds) ?? (g.last && at(g.last.started_at) ? (at(g.last.finished_at) - at(g.last.started_at)) / 1000 : null);
-    const lastNote = g.last ? `上次 ${hm(g.last.finished_at)} ${g.last.result === 'ok' ? '跑完' : '结束'}${minutes != null ? ` · 用时 ${Math.max(1, Math.round(minutes / 60))} 分钟` : ''}` : '';
+    const seconds = interrupted(g.last) ? null : num(g.last?.duration_seconds) ??
+      (at(g.last?.started_at) ? (at(g.last.finished_at) - at(g.last.started_at)) / 1000 : null);
+    const duration = seconds == null ? '' : ` · 用时 ${seconds < 60 ? seconds + ' 秒' : Math.round(seconds / 60) + ' 分钟'}`;
+    const lastNote = interrupted(g.last) ? '上次中断，实际用时不详'
+      : g.last ? `上次 ${hm(g.last.finished_at)} ${g.last.result === 'ok' ? '跑完' : '结束'}${duration}` : '';
     const nextAt = g.next ? new Date(g.next).toISOString() : '';
     const nextText = g.next ? `下次${g.estimated ? '约 ' : ' '}${U.date(nextAt) === U.date(new Date().toISOString()) || g.next - Date.now() < 18 * 3600000 ? hm(nextAt) : when(nextAt)}` : '下次';
     const runNote = g.running && g.previous ? esc(`${U.archiveStamp(g.running.started_at)} 开始，还没确认是否已结束`)
@@ -296,9 +311,9 @@
     const progressLine = g.running && [g.previous && currentProgress && '上次进度', U.visitorPrivateText(currentProgress, viewer) || cleanupWords(currentProgress)].filter(Boolean).join(' · ');
     const nextNote = [runNote, progressLine, ...[
       g.estimated && `下次时间按上次结束加 ${g.hours} 小时估算`,
-      !g.running && g.last && g.hours && `超过 ${lateHours(g.hours)} 小时没跑完一轮就标“没按时跑”`].filter(Boolean).map(cleanupWords)].filter(Boolean).join('<br>');
+      !g.running && g.last && !interrupted(g.last) && g.hours && `超过 ${lateHours(g.hours)} 小时没跑完一轮就标“没按时跑”`].filter(Boolean).map(cleanupWords)].filter(Boolean).join('<br>');
     const task = taskId ? `<span><a href="/live/task/?id=${encodeURIComponent(taskId)}#run-results"><span class="live-unit">计划任务里</span><wbr>${U.withChevron('每一轮的记录')}</a></span>` : '';
-    const nextGap = g.running || g.next ? '' : g.hours ? K.waitMissing(readAt, g.c, 'next_run_at', viewer) : '未给定时安排';
+    const nextGap = g.running || g.next ? '' : interrupted(g.last) ? '计划任务没给下次时间' : g.hours ? K.waitMissing(readAt, g.c, 'next_run_at', viewer) : '未给定时安排';
     const third = `<li${g.previous || g.estimated || !g.next ? ' data-tone="gray"' : ''}>${ICON.clock}<div><b>${esc(nextText)}</b>${!g.next && nextGap ? `<span>${nextGap}</span>` : ''}${nextNote ? `<span>${nextNote}</span>` : ''}${task}</div></li>`;
     // 按需更新快核（M928）核法：E:/PCConfig/tools/auto_cleanup_conversations.py 的 preserve_quotes，现 Codex、Claude 清前确认原话已存，缺时补存并回读，通过才继续；变了改下方提示
     const kept = num(g.last?.skipped_unsaved_conversations);
@@ -523,7 +538,7 @@
     K.put(document.getElementById('cleanup-withheld'), withheld ? ` · ${esc(withheld)}` : '');
     K.put(document.getElementById('cleanup-total'), total(g, viewer, status));
     const hasDiskRemoval = Object.values(g?.last?.removed_by_volume || {}).some(row => removalBytes(row) != null);
-    K.put(document.getElementById('cleanup-vols-k'), hasDiskRemoval ? '各盘 · 最近一轮腾出 / 现在还剩' : '各盘 · 现在还剩');
+    K.put(document.getElementById('cleanup-vols-k'), hasDiskRemoval ? '各盘 · 最近一轮删除 / 现在还剩' : '各盘 · 现在还剩');
     K.put(document.getElementById('cleanup-vols'), volumes(d, g, viewer, nextAt));
     K.put(document.getElementById('cleanup-tiles'), tiles(g, viewer, d?.cleanup?.task_id, status, nextAt));
     K.put(document.getElementById('cleanup-rules'), rules(g, viewer, status));
