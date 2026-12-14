@@ -35,7 +35,8 @@
   const helperBatches = new Map();
   let pruneHelperBatches = false;
   function helperRows(key, first, rest, preview, render) {
-    const shown = Math.min(helperBatches.get(key)?.shown ?? 0, rest.length);
+    const resume = returning?.viewer === viewer && returning.key === key ? returning.helpers : 0;
+    const shown = Math.min(Math.max(helperBatches.get(key)?.shown || 0, resume || 0), rest.length);
     helperBatches.set(key, { rest, shown, render });
     if (!pruneHelperBatches) {
       pruneHelperBatches = true;
@@ -462,6 +463,7 @@
   function readViewer(meta) {
     const next = meta.viewer?.kind || 'public';
     if (next !== viewer) {
+      if (returning && returning.viewer !== next) returning = null;
       updates.cancel(); pinData = shownReading = priorList = null;
       helperBatches.clear();
       listWithdrawal = '';
@@ -579,19 +581,24 @@
     }
   }
   // 重画可能更换节点或换栏。展开状态跟对话和帮手编号走，重读期间最后一次手动选择优先。
-  function rememberOpenRows() {
-    const controls = '.chat-board .row--chat[data-key] :is(details,.chat-think__toggle)';
-    const key = el => {
-      const helper = el.closest('.helper');
-      return helper && !helper.dataset.helperId ? el : JSON.stringify([el.closest('.row--chat').dataset.key, el.className, helper?.dataset.helperId]);
-    };
+  const rowControls = '.chat-board .row--chat[data-key] :is(details,.chat-think__toggle)';
+  function rowControlKey(el) {
+    const helper = el.closest('.helper');
+    return helper && !helper.dataset.helperId ? el : JSON.stringify([el.closest('.row--chat').dataset.key, el.className, helper?.dataset.helperId]);
+  }
+  function openRows(root) {
     const shown = new Set();
-    for (const el of document.querySelectorAll(controls)) {
-      if (el.open || el.getAttribute('aria-expanded') === 'true') shown.add(key(el));
+    for (const el of root.querySelectorAll(rowControls)) {
+      if (el.open || el.getAttribute('aria-expanded') === 'true') shown.add(rowControlKey(el));
     }
+    return shown;
+  }
+  function rememberOpenRows() {
+    const shown = openRows(document);
+    if (returning?.viewer === viewer) for (const key of returning.open || []) shown.add(key);
     return () => {
       if (!shown.size) return;
-      for (const el of document.querySelectorAll(controls)) if (shown.has(key(el))) {
+      for (const el of document.querySelectorAll(rowControls)) if (shown.has(rowControlKey(el))) {
         if (el.tagName === 'DETAILS') el.open = true;
         else el.setAttribute('aria-expanded', 'true');
       }
@@ -601,6 +608,7 @@
   function placeRows(card, main, rest) {
     const rows = [...card.el.querySelectorAll('.row--chat[data-key]')], focused = document.activeElement;
     const keys = new Set(main.map(r => r.key)), tail = new Set(rest.map(r => r.key));
+    if (returning?.viewer === viewer && tail.has(returning.key) && card.box.inert) card.box._liveOpen();
     for (const row of rows) {
       const to = keys.has(row.dataset.key) ? card.main : tail.has(row.dataset.key) ? card.rest : null;
       if (!to || row.parentNode === to) continue;
@@ -962,9 +970,10 @@
     const link = e.target.closest('a[href]');
     if (!link || e.button || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const pages = archive.cursors.size;
-    const row = pages && link.pathname === '/live/chat/' && link.closest('.row--chat[data-key]');
+    const row = link.pathname === '/live/chat/' && link.closest('.row--chat[data-key]');
     if (!row && !history.state?.chatReturn) return;
-    const chatReturn = row ? { viewer, pages, key: row.dataset.key, top: row.getBoundingClientRect().top } : null;
+    const chatReturn = row ? { viewer, pages, key: row.dataset.key, top: row.getBoundingClientRect().top,
+      helpers: helperBatches.get(row.dataset.key)?.shown || 0, open: [...openRows(row)].filter(key => typeof key === 'string') } : null;
     try { history.replaceState({ ...history.state, chatReturn }, ''); } catch { /* 不影响正常跳转 */ }
   }, true);
   // 浏览器直接复用文档时保留原名单。重建时用当前这一版给的游标，逐批读回原来的深度。
@@ -977,8 +986,12 @@
   }
   async function resumeArchive() {
     const target = returning, held = archive, first = archivedOf();
-    if (!target || target.started || !first?.items || first.q === 'warming') return;
+    if (!target || target.started || (target.pages ? !first?.items || first.q === 'warming' : !listShown)) return;
     if (target.viewer !== viewer) { returning = null; return; }
+    // 首批不用等归档；页眉的预览可能还没列到这一场，等完整名单再判。
+    const findRow = () => [...document.querySelectorAll(`.chat-board .row--chat[data-key="${CSS.escape(target.key)}"]`)]
+      .find(row => !row.closest('[hidden],[inert]'));
+    if (!target.pages && !findRow() && !baseBoard && !activeChats) return;
     target.started = true;
     const current = () => returning === target && held === archive && target.viewer === viewer;
     while (current() && held.cursors.size < target.pages && nextArchived(archivedOf()) != null) {
@@ -989,13 +1002,14 @@
     // 等名单入场和上方各栏排好，跟着原卡定位。找不到时沿用浏览器的原位置。
     const end = performance.now() + 1500;
     function align() {
-      if (!current()) return;
-      const row = document.querySelector(`.chat-board .row--chat[data-key="${CSS.escape(target.key)}"]`);
-      if (!row?.getClientRects().length) return;
+      if (!current()) { if (returning === target) returning = null; return; }
+      const row = findRow();
+      if (!row?.getClientRects().length) { returning = null; return; }
       U.anchor.stop();
       const dy = row.getBoundingClientRect().top - target.top;
       if (Math.abs(dy) > .5) window.scrollBy({ top: dy, behavior: 'instant' });
       if (performance.now() < end) requestAnimationFrame(align);
+      else returning = null;
     }
     requestAnimationFrame(align);
   }
@@ -1111,7 +1125,12 @@
   } });
   window.Live.watch('home', null, { data(d, meta) {
     homeFull = d; homeFullKind = meta.viewer?.kind; fullVisitorAt = meta.visitorAt;
-    if (homeFullKind !== viewer && (homeChats || activeChats || baseBoard)) return;
+    // 退出公开备用时，全文比名单专口先到。若它已经带齐本人名单，先清掉公开内容，再按原顺序挑选。
+    const resumeOwner = homeFullKind === 'owner' && meta.viewer.device !== 'invalid' && meta.source === 'net' && meta.status === 200 &&
+      activeListState?.meta?.source === 'fallback' && !listWithdrawal && !meta.withdrawn && !meta.publicationRevoked &&
+      !U.offline?.() && ![d, d?.chats, d?.chats?.board].some(row => row?.read_error || row?.q === 'warming') &&
+      U.chatFields.hasChatList(d?.chats?.board);
+    if (homeFullKind !== viewer && (homeChats || activeChats || baseBoard) && !resumeOwner) return;
     readViewer(meta);
     drawBackground(d?.automation); statLinks();
     const before = boardOf(), beforeArchived = archivedOf(before);
@@ -1131,6 +1150,9 @@
     if (s.meta?.viewer?.kind === viewer) statLinks();
   } });
   window.Live.watch('chats', null, { data(d, meta) {
+    // 退出备用后，尚未答复的名单口会先送一个空通知。它的默认版名不能冲掉刚接上的本人名单。
+    if (!d && activeListState?.meta?.source === 'fallback' && meta.viewer?.device === 'unavailable' &&
+        !meta.withdrawn && !meta.publicationRevoked && viewer === 'owner' && fullBoard) return;
     activeListState = meta;
     readViewer(meta);
     if (olderBoard(d?.board, baseBoard) || meta.withdrawn || meta.publicationRevoked) return;

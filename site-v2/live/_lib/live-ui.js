@@ -1549,7 +1549,11 @@
     const pendingLabel = '正在读';
     let label = pendingLabel, readingLabel = '', busy = false, paused = false, disconnected = false, last = null, countdown;
     let readingAt = null, readingPath, result = '', resultLabel = '', resultTimer;
-    const clearResult = () => { clearTimeout(resultTimer); result = resultLabel = ''; };
+    let detail = '';
+    const clearResult = () => {
+      if (detail) at.title = '点一下重读';
+      clearTimeout(resultTimer); result = resultLabel = detail = '';
+    };
     function pendingText() {
       const emptyWait = !disconnected && !paused && !last?.data && /^(加载中|正在重试)$/.test(label);
       const left = (last?.readFailed || emptyWait) && !disconnected && !paused && last.meta?.source !== 'fixture' && waitLeft(last.nextAt);
@@ -1567,7 +1571,8 @@
     const show = (text, fade = true, result = '') => {
       at.classList.toggle('is-pending-read', !result && !paused && text === pendingLabel);
       at.classList.toggle('has-refresh-result', !!result);
-      const words = result ? [text, result].filter(Boolean).join(' · ') : text;
+      if (result && detail) at.title = detail;
+      const words = result ? [text, detail || result].filter(Boolean).join(' · ') : text;
       at.setAttribute('aria-label', words || at.title);
       const suffix = result ? `${text ? ' · ' : ''}<span class="live-refresh-result${result === '有新数' ? ' has-new-reading' : ''}">${esc(result)}</span>` : '';
       html(at, paused ? esc(text) : `<span class="live-refresh-icon" aria-hidden="true">${CONN_ICON}</span><span class="live-refresh-text">${esc(text)}${suffix}</span>`, fade);
@@ -1612,7 +1617,7 @@
         const wait = shrink + Math.max(1, Math.ceil((elapsed - shrink) / turn)) * turn - elapsed;
         if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
         busy = false;
-        if (manual && summary?.readings && !paused && !disconnected && !last?.meta?.publicationRevoked &&
+        if (manual && summary?.readings && !summary.homeWithdrawn && !paused && !disconnected && !last?.meta?.publicationRevoked &&
             (!readPrimary || readingAt) &&
             (!audience || audience === last?.viewer?.kind)) {
           const newer = (!Number.isFinite(before) || Date.parse(finishedAt) > before) &&
@@ -1621,6 +1626,14 @@
           const parts = summary.parts || [];
           const missed = summary.missed + parts.filter(p => p.missed).length;
           result = missed ? `${missed} 块没读到` : newer || parts.some(p => p.changed) ? '有新数' : '数没变';
+          if (summary.homeMiss) {
+            const { cards, messages, all, kept } = summary.homeMiss;
+            const first = cards.length > 1 ? `${cards[0]}等 ${cards.length} 张卡` : cards[0];
+            result = all ? (kept ? '这次没读到，保留上次内容' : '这次没读到')
+              : [first, messages && (first ? '留言' : 'AI 留言')].filter(Boolean).join('和') + '没读到';
+            if (cards.length > 1) detail = [cards.join('、'), messages && 'AI 留言'].filter(Boolean).join('、') +
+              (kept ? '这次没读到，保留上次内容' : '没读到');
+          }
           resultLabel = finishedLabel;
           resultTimer = setTimeout(() => { clearResult(); updatePending(); }, 5000);
         }
