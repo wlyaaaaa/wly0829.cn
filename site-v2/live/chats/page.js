@@ -521,7 +521,7 @@
     const temporary = !board && d?.q === 'unknown' && !U.offline?.() && [404, 503].includes(recentState?.meta?.status);
     if (temporary) missing(U.againWord, true);
     else if (board) {
-      const reading = (board === fullBoard ? fullBoardStatus : board === baseBoard ? activeChats : homeChats) ?? d;
+      const reading = (board === fullBoard ? fullBoardStatus : board === baseBoard ? pinData : homeChats) ?? d;
       const status = { ...reading, level: reading?.header_level ?? reading?.level };
       U.html($('head'), U.status(status).lamp + U.head('AI 对话', { lamp: false }));
       boardHeading(board, reading);
@@ -658,7 +658,7 @@
     layoutBoards();
   }
   // —— M915：四栏（在干｜等你，下面整行“停下了，没归档”“做完了 · 已归档”），数据是同一次读到的 board ——
-  // 三个看板回包的 archived7 都给归档的首批和总数。续读回 { items, total, next, as_of }。
+  // 名单专口的 archived7 给归档的首批和总数，首页可能只有总数。续读回 { items, total, next, as_of }。
   let baseBoard = null, headerBoard = null, fullBoard = null, fullBoardStatus = null, quotaPick = null, stoppedCard = null;
   let archive = { cursors: new Set(), items: [] };
   function resetArchive() { archive = { cursors: new Set(), items: [] }; }
@@ -685,20 +685,7 @@
     if (listWithdrawal) return null;
     return U.chatFields.latestBoard(baseBoard, fullBoard, headerBoard);
   }
-  function archivedOf(board = boardOf()) {
-    if (!board) return null;
-    return [board, baseBoard, fullBoard, homeChats?.board].reduce((a, b) => newerReading(a, b?.archived7, col => col.as_of), null);
-  }
-  // 首页只列停下的前几场。前段和总数都吻合才续上专页已读的其余记录，并写清原时刻。
-  function stoppedOf(board) {
-    const col = board.columns.stopped, old = baseBoard?.columns.stopped;
-    if (!col?.items?.length || !old?.items?.length || !(col.total > col.items.length)) return col;
-    const other = new Set([board.columns.working, board.columns.waiting, archivedOf(board)].flatMap(c => c?.items?.map(x => x.id ?? x.key) || []));
-    const prior = old.items.filter(c => !other.has(c.id ?? c.key));
-    const same = prior.length === col.total && col.items.every((c, i) => (c.id ?? c.key) === (prior[i].id ?? prior[i].key) && c.sort_at === prior[i].sort_at);
-    const at = dayClock(old.as_of ?? baseBoard.as_of);
-    return same && at ? { ...col, items: [...col.items, ...prior.slice(col.items.length)], prior: at } : col;
-  }
+  const archivedOf = (board = boardOf()) => board?.archived7;
   function archiveCount(col) {
     const total = totalOf(col);
     if (!col || col.q === 'warming') return U.waitCell(U.waitWord, '近 7 天做完数');
@@ -881,7 +868,7 @@
   // 已经挪到别的栏、或已经出了归档窗口的，从留着的几批里去掉
   function archivedRows(b, col) {
     if (archive.cursors.size && col.next == null && listedOf(col) === totalOf(col) && totalOf(col) != null) resetArchive();
-    const elsewhere = new Set([b.columns.working, b.columns.waiting, stoppedOf(b)].flatMap(c => c?.items?.map(x => x.id ?? x.key) || []));
+    const elsewhere = new Set([b.columns.working, b.columns.waiting, b.columns.stopped].flatMap(c => c?.items?.map(x => x.id ?? x.key) || []));
     const from = Date.parse(col.as_of ?? b.as_of) - ARCHIVED_DAYS * 24 * 3600000;
     // 把本次首批也留在已读名单里，下一次新归档挤走首批末条时仍接得上。
     const rows = columnRows(col, archive.items).filter(c => !elsewhere.has(c.id ?? c.key) && !(Date.parse(c.sort_at) < from));
@@ -897,7 +884,11 @@
       const reason = U.fieldText(col?.gap, viewer);
       const state = activeListState || headerState;
       const text = listWithdrawal || reason || columnStatus(col, state);
-      U.list(card.main, [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.waitText(text, { name: colName(key), block: true, nextAt: state?.nextAt })}</p>` }]);
+      const name = {
+        waiting: `${colName(key)}回复的对话名单`, working: '进行中的对话名单',
+        stopped: '已停下但没归档的对话名单', archived: `近 ${ARCHIVED_DAYS} 天做完的对话名单`,
+      }[key];
+      U.list(card.main, [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.waitText(text, { name, block: true, nextAt: state?.nextAt })}</p>` }]);
       U.list(card.rest, []);
       card.more.hidden = true;
       if (card.next) card.next.hidden = true;
@@ -916,7 +907,6 @@
     if (total != null && total > listed) extra.push(`共 ${total} 场，这次取到 ${listed} 场`);
     const gap = archived && (U.fieldText(col.gap, viewer) || U.staleText(col, col.as_of));
     if (gap && total != null) extra.push(gap);
-    if (col.prior) extra.push(`部分明细是 ${col.prior} 读到的记录`);
     if (moved) extra.push(`其中 ${moved} 场见置顶`);
     if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场${total == null ? `，总数：${U.offline?.() ? U.offlineCardText() : U.waitMissing(activeListState?.nextAt, col?.gap, activeListState?.readFailed)}` : `，汇总是 ${total} 场`}`);
     const about = key === 'waiting' && viewer === 'public' ? '要本人回答或选一下才能接着做' : BOARD[key].about;
@@ -960,7 +950,7 @@
     fillColumn(runningCard, 'working', cols.working, b);
     fillColumn(waitingCard, 'waiting', cols.waiting, b);
     const stopped = stoppedColumn(); stopped.el.hidden = false;
-    fillColumn(stopped, 'stopped', stoppedOf(b), b);
+    fillColumn(stopped, 'stopped', b.columns.stopped, b);
     fillColumn(doneCard, 'archived', archivedOf(b), b);
     drawBackground(lastAutomation);
     layoutBoards();
@@ -988,6 +978,8 @@
     const target = returning, held = archive, first = archivedOf();
     if (!target || target.started || (target.pages ? !first?.items || first.q === 'warming' : !listShown)) return;
     if (target.viewer !== viewer) { returning = null; return; }
+    // 摘要没有续页和帮手明细，不能用它结束相应的展开恢复。
+    if ((target.pages || target.helpers) && !baseBoard) return;
     // 首批不用等归档；页眉的预览可能还没列到这一场，等完整名单再判。
     const findRow = () => [...document.querySelectorAll(`.chat-board .row--chat[data-key="${CSS.escape(target.key)}"]`)]
       .find(row => !row.closest('[hidden],[inert]'));
@@ -1086,6 +1078,34 @@
   };
   const updates = U.chatFields.makeChatUpdates();
   const olderBoard = (next, previous) => !U.offline?.() && Date.parse(next?.as_of) < Date.parse(previous?.as_of);
+  function clearList(message) {
+    listWithdrawal = message; returning = priorList = null;
+    updates.cancel(); helperBatches.clear(); resetArchive();
+    shownReading = { at: null }; setBar();
+    homeChats = activeChats = headerBoard = baseBoard = fullBoard = fullBoardStatus = pinData = null;
+    activeIdleSeconds = null;
+    pinRows = []; quotaReadings.clear();
+    clearPins();
+    clearBoards();
+    document.body.classList.remove('chats-board');
+    if (message) { render(homeChats, homeAt); renderRecent(); }
+  }
+  // 提示已收回或同一场改为仅本人可见时，连同已翻出的归档和待画的名单一起清掉。
+  function acceptsList(d) {
+    const restricted = row => row?.withdrawn || isPrivate(row) || viewer === 'public' && U.visitorWholeHidden(row);
+    if (restricted(d) || restricted(d?.board)) { clearList(U.waitWord); return false; }
+    const current = boardOf(), next = d?.board;
+    if (!current || !next?.columns || viewer !== 'public') return true;
+    const rows = b => [...Object.values(b.columns), b.archived7, { items: b.pinned }].flatMap(c => c?.items || []);
+    const blocks = (source, previous) => {
+      const locked = new Set(rows(source).filter(restricted).map(c => c.id ?? c.key));
+      return locked.size && previous.some(c => locked.has(c.id ?? c.key) && !restricted(c));
+    };
+    const delta = Date.parse(next.as_of) - Date.parse(current.as_of);
+    if (!(delta > 0) && blocks(current, rows(next))) return false;
+    if (!(delta < 0) && blocks(next, [...rows(current), ...archive.items])) clearList('');
+    return true;
+  }
   function reportList(s, source) {
     const prior = priorList, current = priorList = boardOf();
     // 页头、首页全文和名单都能给出对话。只比较实际入选、同主时刻的补读。
@@ -1109,7 +1129,7 @@
   renderStats(null, U.waitWord); missing(U.waitWord); renderRecent();
   window.LiveHeader.watch(null, { data(d, meta) {
     readViewer(meta);
-    if (listWithdrawal || olderBoard(d?.chats?.board, homeChats?.board)) return;
+    if (listWithdrawal || !acceptsList(d?.chats) || olderBoard(d?.chats?.board, homeChats?.board)) return;
     homeChats = d?.chats || null; headerBoard = readBoard(homeChats);
     headerVisitorAt = meta.visitorAt; homeSources = { data: homeChats, viewer }; drawSources(); homeAt = meta.at;
     if (!homeChats && !activeChats && !boardOf() && d?.q !== 'warming' && d != null) missing(listGap(activeListState || meta, activeListState?.data || d));
@@ -1134,7 +1154,7 @@
     readViewer(meta);
     drawBackground(d?.automation); statLinks();
     const before = boardOf(), beforeArchived = archivedOf(before);
-    if (listWithdrawal || olderBoard(d?.chats?.board, fullBoard)) return;
+    if (listWithdrawal || !acceptsList(d?.chats) || olderBoard(d?.chats?.board, fullBoard)) return;
     fullBoardStatus = d?.chats ?? null;
     fullBoard = readBoard(fullBoardStatus);
 
@@ -1155,7 +1175,9 @@
         !meta.withdrawn && !meta.publicationRevoked && viewer === 'owner' && fullBoard) return;
     activeListState = meta;
     readViewer(meta);
-    if (olderBoard(d?.board, baseBoard) || meta.withdrawn || meta.publicationRevoked) return;
+    if (meta.withdrawn || meta.publicationRevoked || !acceptsList(d) || olderBoard(d?.board, baseBoard)) return;
+    if (d && !U.offline?.() && U.chatFields.hasChatList(baseBoard) &&
+        (d.read_error || d.q === 'warming' || !U.chatFields.hasChatList(d.board))) return;
     if (d && d.q !== 'warming') activeIdleSeconds = idleSeconds(d);
     const initial = !baseBoard;
     if (d) listWithdrawal = '';
@@ -1169,18 +1191,7 @@
   }, link(s) {
     activeListState = s;
     const message = withdrawal(s, '对话列表') || ((s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked) && (s.say || U.waitWord));
-    if (message && !listWithdrawal) {
-      listWithdrawal = message; returning = null;
-      updates.cancel(); helperBatches.clear(); resetArchive();
-      shownReading = { at: null }; setBar();
-      homeChats = activeChats = headerBoard = baseBoard = fullBoard = fullBoardStatus = pinData = null;
-      activeIdleSeconds = null;
-      pinRows = []; quotaReadings.clear();
-      clearPins();
-      clearBoards();
-      document.body.classList.remove('chats-board');
-      render(homeChats, homeAt); renderRecent();
-    }
+    if (message && !listWithdrawal) clearList(message);
     reportList(s, baseBoard);
     if (listWithdrawal) { renderRecent(); return; }
     drawReadingStatus(headingReading);

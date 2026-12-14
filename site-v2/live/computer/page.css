@@ -75,7 +75,7 @@
 .page--computer .display-recovery { margin-top: 3px; font-size: 13.5px; line-height: 20px; color: var(--muted); }
 .page--computer .display-recovery summary { font: inherit; }
 .page--computer .vz-chip-cell[data-key="loss"] .vz-reading__value:has(+ .vz-reading__caption time):not(:has(> b)) { font-size: 22px; font-weight: 600; letter-spacing: .01em; }
-.page--computer .computer-logins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 28px; margin: 0; padding: 0; list-style: none; }
+.page--computer .computer-logins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px clamp(28px, 4vw, 68px); width: fit-content; max-width: 100%; margin: 0; padding: 0; list-style: none; }
 .page--computer .computer-logins > li { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .page--computer #weave { --wn: 230px; --wv: 156px; }
 .page--computer #weave .vz-weave__hit { min-height: 42px; height: auto; }
@@ -361,6 +361,14 @@
 }
 .page--computer .grp__chapter { container: computer-chapter / inline-size; }
 .page--computer .grp.is-open:is([data-key="cpu"], [data-key="power"], [data-key="machine"]) .grp__head { min-height: 64px; padding-bottom: 12px; }
+/* 大图按组灯对齐，图前的实测摘要和等候文字按组名对齐。 */
+.page--computer #board .grp.is-open:has(.grp__chapter[data-read]) .grp__head { min-height: 0; padding-bottom: 2px; }
+.page--computer #board .grp.is-open:has(.grp__chapter[data-read]) .grp__title .grp__line[data-read],
+.page--computer #board .grp__chapter > .fog .fog__hold { display: none; }
+.page--computer #board .grp__chapter > .fog .fog__stage > .wait { position: relative; margin-left: -25px; padding-top: 0; }
+@media (min-width: 721px) {
+  .page--computer #board .grp[data-pic]:not([data-key="stutter"], [data-key="apps"]) .grp__chapter > :is(.computer-chart-end, .fog) { margin-left: 38px; }
+}
 .page--computer .grp[data-key="long"] .grp__hero .chart__vals { column-gap: 12px; }
 .page--computer .grp[data-key="long"] .grp__hero .chart__val:has(.vz-reading__caption) {
   display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; row-gap: 0;

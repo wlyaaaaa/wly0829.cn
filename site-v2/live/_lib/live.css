@@ -800,8 +800,18 @@ span[data-read] > .fog, [data-read] > span.fog { display: inline; }
 .fog__stage > .wait--quiet { align-content: center; }
 .fog__hold:empty + .wait { display: none; }
 .lb-card > .fog .fog__stage > .wait { padding-left: calc(var(--lb-pad, 26px) + 18px); }
-/* 等你的事的旧状态行仍拿来占位，两列卡片不随着换字挪位。 */
-.page--items .lb-card > .fog .fog__hold { padding-bottom: 36px; }
+/* 清单里的透明示意行不决定等待高度。保留一行，长提示连同尾句和细条一起撑高。 */
+:where(.page--l2,.page--l3):not(.page--computer,.page--phone) .fog__stage:has(.fog__row,.pj-grid-ghost),
+:where(.page--items,.page--tasks) :where(#hero) .fog__head + .fog__stage {
+  min-height: 48px;
+  & > .fog__hold { display: none; }
+  & > .wait { position: static; padding-left: 25px; }
+  & > .wait > .wait__lamp { margin-left: -25px; align-self: start; margin-top: 6px; }
+  & > .wait > .wait__words { max-width: 100%; text-wrap: balance; }
+}
+:is(.page--items,.page--tasks) #hero .fog__head + .fog__stage > .wait { padding-left: 28px; }
+.page--items .lb-card > .fog .fog__stage > .wait { padding: 16px 20px 20px 95px; min-height: 68px; }
+#active[data-read]:has(.pj-grid-ghost) { min-height: 0; }
 /* 等数的共用样子（细条、灯、整块一行、几秒后再读）在 live-wait.css，授权与状态页也用；这里只留实况各页的位置微调。 */
 .fog__text.grp__fog:has(.wait--cell) { filter: none; }
 /* 组卡展开着、正文那块已经在等时，标题下那根短条不显（留着位置不跳），一张卡只留正文那根在动。 */

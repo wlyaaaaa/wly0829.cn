@@ -2402,7 +2402,7 @@
   const retryingRead = state => (state?.phase === 'none' || state?.readFailed) && !state.publicPaused &&
     !state.meta?.publicationRevoked && !state.meta?.withdrawn &&
     (state.meta?.status === 0 && state.phase === 'none' && state.readFailed || state.meta?.status === 429 || state.meta?.status >= 500);
-  function reading(el, { ghost: inner = ghost.card(), name = '', publicName = '', inline = false, startedAt,
+  function reading(el, { ghost: inner = ghost.card(), name = '', publicName = '', waitName, inline = false, startedAt,
     retry = !!name && (typeof inner === 'function' || inner.includes('fog__head')) } = {}) {
     const fog = document.createElement(inline ? 'span' : 'div');
     fog.className = 'fog';
@@ -2435,7 +2435,7 @@
       if (say) {
         const title = (card || el.closest('.dossier-card'))?.querySelector('.lb-card__title,.grp__name,:scope > h2');
         const ownTitle = fog.querySelector(':scope > :is(.fog__head,.part)') || el.querySelector(':scope > [data-keep]') || title;
-        const namePart = shownName || ownTitle?.textContent.trim();
+        const namePart = waitName?.() || shownName || ownTitle?.textContent.trim();
         const message = lineSay(namePart, failed, left, age);
         const text = left ? message + ' · ' + againSay(state.nextAt) : message;
         if (say.textContent !== text) say.textContent = text;

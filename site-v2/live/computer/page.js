@@ -288,6 +288,7 @@
       const next = { ...row, source_at: sampledAt(row) }, at = sampledAt(reading);
       if (!window.Live.mergeHardware([next], [{ ...reading, at }])) return row;
       const merged = { ...next, sampled_at: at, timestamp_basis: reading.timestamp_basis };
+      if (row.id === 'memory' || row.id === 'memory-total') merged.unit = reading.unit;
       hardwareReadAt.set(merged, hardware.meta.visitorAt);
       return merged;
     });
@@ -392,16 +393,20 @@
   }
   function snapshot(id, s) {
     const pressure = id === 'mem-pressure';
-    const direct = (pressure && metric('mem-pressure')) || metric(NOW[id] || id) || (pressure && metric('memory'));
+    const direct = metric(NOW[id] || id);
+    const used = pressure && metric('memory'), t = used && metric('memory-total');
+    // 同一时刻的已用和总量才能算占用率。直接实测同刻或更新时沿用实测。
+    const ratio = used && Number.isFinite(used.value) && used.value >= 0 && Number.isFinite(t?.value) && t.value > 0 && used.value <= t.value
+      && ['B', 'GB'].includes(used.unit) && t.unit === used.unit && Date.parse(used.at) === Date.parse(t.at)
+      && (direct?.value == null || Number.isFinite(direct.value) && Date.parse(used.at) > Date.parse(direct.at));
     const disk = id === 'disk-temp' && direct?.value == null && hottestReadDisk();
-    const m = disk || direct;
+    const m = disk || (ratio ? used : direct || used);
     if (!m) return null;
     if (m.value && typeof m.value === 'object') return { value: null, text: m.value };
     if (!Number.isFinite(m.value) || typeof m.unit !== 'string') return null;
-    if ((id === 'memory-capacity' || id === 'memory' && !pressure) && !['B', 'GB'].includes(m.unit)) return null;
-    const ratio = pressure && m.unit !== '%';
-    const t = ratio && metric('memory-total'), stamp = iso(m.at), unit = pressure ? '%' : ['B', 'GiB'].includes(m.unit) ? 'GB' : m.unit;
-    if (ratio && (!['B', 'GB'].includes(m.unit) || !stamp || Date.parse(stamp) !== Date.parse(t?.at) || t.unit !== m.unit || !Number.isFinite(t.value) || t.value <= 0)) return null;
+    if ((id === 'memory-capacity' || id === 'memory') && !['B', 'GB'].includes(m.unit)) return null;
+    if (pressure && !ratio && (!direct || m.unit !== '%')) return null;
+    const stamp = iso(m.at), unit = pressure ? '%' : ['B', 'GiB'].includes(m.unit) ? 'GB' : m.unit;
     const value = ratio ? m.value / t.value * 100 : m.unit === 'B' ? gb(m.value) : m.value;
     const text = id === 'threads' ? `${Math.round(value).toLocaleString('en-US')} ${unit || '个'}` : id === 'net-loss' && unit === '%' && !Stat.partial(m) ? lossText(value) : Stat.partial(m) ? Stat.text(value, unit, m) : undefined;
     const origin = m.timestamp_basis === 'provider_read' ? '传感器读回' : '实测';
@@ -1143,6 +1148,7 @@
     });
     return [...known, ...extra];
   }
+  const waitingGuard = key => key === 'memory' && !computer && !stateDone;
   function groups() {
     const out = activeGroups().map((g0) => {
       const auto = g0.adaptive && generic(g0);
@@ -1196,7 +1202,10 @@
       const waiting = !savedChartsRead() && (b ? b.wait && !hasHistory : !pack && !chartDone.has(g.group));
       const loading = offline() && meta?.state !== 'unavailable' && !hasHistory && !hasReadings;
       const revoked = !offline() && publicationRevoked(chartStates.get(g.group)?.meta);
-      const wait = loading || waiting || revoked && !hasReadings || g.key === 'memory' && !computer && !stateDone;
+      const chartWait = loading || waiting || revoked && !hasReadings;
+      const wait = chartWait || waitingGuard(g.key);
+      if (wait && !g.adaptive) card.readName = !chartWait ? '内存守护状态' : g.key === 'machine' ? '系统运行曲线'
+        : g.key === 'cpu' ? ' CPU 和显卡曲线' : `${g.name}曲线`;
       const ids = card.chips.flatMap(c => c.lines.map(l => l.id));
       let chartNote = b?.gap || b?.reason || (b?.empty ? b.text : '');
       if (chartNote === '没有记录') {
@@ -1207,13 +1216,13 @@
       const why = card.why !== card.text && card.why !== card.stale_text ? card.why : '';
       const empty = b?.empty && !hasReadings;
       return { ...card, cutoffIds: { '': ids, [g.name]: ids }, wait, fallbackLoading: loading, readStartedAt: chartStartedAt(g.group), readHeight: card.readHeight || (wait ? chartReadingHeights[g.key] || 210 : undefined), empty: !loading && empty, line: empty && !ended ? b.text : '',
-        blocks: b && !ended && !loading ? [{ key: g.name, ...b, text: chartNote === why || chartNote === card.reason ? '' : chartNote }] : [] };
+        blocks: b && !ended && !loading && !(b.empty && hasReadings && !pack?.series?.length) ? [{ key: g.name, ...b, text: chartNote === why || chartNote === card.reason ? '' : chartNote }] : [] };
     });
     const st = stutterGroup(), j = judge('stutter');
     // 这两组只靠 /computer：它还在读时自己在雾里（不跟曲线那一读），读完了才说“还没读到”
     const loading = !computer && offline();
     const wait = loading || !computer && (!stateDone || mainRevoked);
-    if (!computer?.groups || j || computer.stutters != null) out.splice(1, 0, { ...st, ...j, partial: j?.missing_readings?.length ? j.missing_readings : j?.partial, missingNames: j?.missing_names, reason: j?.reason, wait, fallbackLoading: loading, readHeight: 108 });
+    if (!computer?.groups || j || computer.stutters != null) out.splice(1, 0, { ...st, ...j, partial: j?.missing_readings?.length ? j.missing_readings : j?.partial, missingNames: j?.missing_names, reason: j?.reason, wait, readName: '卡顿记录', fallbackLoading: loading, readHeight: 108 });
     out.push({ ...appsGroup(), ...judge('apps'), wait, fallbackLoading: loading });
     return [...out.filter(g => !g.adaptive), ...out.filter(g => g.adaptive)]
       .map(g => g.why && g.why === g.reason && g.why !== g.text && g.why !== g.stale_text ? { ...g, reason: '' } : g);
@@ -1409,7 +1418,7 @@
       const ended = noPack && (savedChartsRead() || ['gone', 'none'].includes(state?.phase) || pack?.state === 'unavailable' || !!pack && chartDone.has(g.group) && pack.state !== 'computing');
       const card = $('board').querySelector(`.grp[data-key="${CSS.escape(g.key)}"]`);
       if (!card) continue;
-      const lines = noPack && new Map([...g.chips.flatMap(c => c.lines.map(l => [l.id, l.label])), ...g.figures.map(f => [f.line, f.label])]);
+      const lines = (noPack || waitingGuard(g.key)) && new Map([...g.chips.flatMap(c => c.lines.map(l => [l.id, l.label])), ...g.figures.map(f => [f.line, f.label])]);
       const known = lines ? [...lines].flatMap(([id, label]) => {
         const r = snapshot(id, series(id));
         return r && (r.value != null || r.text) ? [`${U.fieldHtml(label, { name: '读数' })} ${U.fieldHtml(readingText(r), { name: label })}`] : [];
@@ -1421,8 +1430,8 @@
       const block = pack?.state ? pack : pack?.blocks?.[g.group];
       const failure = block?.state === 'unavailable' ? block.gap || block.reason || '' : '';
       const revoked = !offline() && publicationRevoked(state?.meta);
-      const chartGap = pack?.gap || `${g.name}曲线${state?.readFailed ? '这次' : ''}没读到`;
-      const status = offline() ? failure : revoked ? '' : ended ? unread(state, chartGap) : known.length && chartStarts.has(g.group) ? U.waitWord : '';
+      const chartGap = failure === '没有记录' ? '曲线没有记录' : failure || pack?.gap || `${g.name}曲线${state?.readFailed ? '这次' : ''}没读到`;
+      const status = offline() ? failure : revoked ? '' : ended ? unread(state, chartGap) : '';
       const reason = card.querySelector('.grp__line')?.textContent.includes(U.fieldText(status)) ? '' : status;
       if (revoked && groupHasReadings(g.key)) known.push(U.waitLine(U.againWord, '曲线', state.nextAt));
       note.hidden = !known.length && !reason;

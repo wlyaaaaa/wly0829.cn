@@ -8,6 +8,8 @@
   const $ = id => document.getElementById(id), hero = $('hero'), part = k => hero.querySelector(`[data-part="${k}"]`);
   const params = new URLSearchParams(location.search), route = href => href + (params.has('fixture') ? `${href.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
   const names = { usage: '今天怎么用的', network: '上网和流量', collect: '手机的数电脑收全了没有', battery: '电量和温度', storage: '存储和内存', apps: '装了什么、系统' };
+  const chartNames = { usage: '用机时间图和应用排行', network: '上网记录和流量图', collect: '采集记录时间带', battery: '电量和温度曲线', storage: '存储占用图', apps: '应用和系统明细' };
+  const readingNames = { usage: '手机和电脑的使用记录', collect: '采集和收件记录', apps: '应用和系统信息' };
   // 图址写全，构建才认得出、换成云端地址（页面里拼出来的地址构建认不出，图收不进产物）
   const groupPics = { usage: '/live/img/s1900-phone-corridor-v1.webp', network: '/live/img/s1900-phone-tower-v1.webp', collect: '/live/img/grp-phone-collect.webp', battery: '/live/img/grp-phone-battery.webp', storage: '/live/img/grp-phone-storage.webp', apps: '/live/img/grp-phone-apps.webp' };
   const palettes = [['violet', 'blue'], ['teal', 'blue'], ['blue', 'violet'], ['pink', 'apricot'], ['apricot', 'violet'], ['violet', 'teal']];
@@ -1257,6 +1259,7 @@
       const gaps = networkHead ? [] : [scope, ...partial.map(o => headerNote(o.gap))].filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
       return { ...g, key, name, pic: groupPics[key], palette: palettes[i], missingNames, reason: compact && typeof reason === 'string' && reason && !marked(reason) ? [...new Set([lineText, humanText(reason)].filter(Boolean))].join(' · ') : reason,
         // 还没滑近的图没有发起读取，不能让直达链接等着它回包。
+        readName: done && !b?.wait ? chartNames[key] : readingNames[key],
         readStartedAt: chartStarts[key] ?? null, line: lineText, wait: !done || b?.wait || !chartDone.has(key),
         empty: partial.length ? false : b?.empty, blocks: [...(blockText ? [{ key: names[key], ...b, text: blockText }] : []), ...gaps.map(text => ({ key: names[key], state: 'partial', text }))], figures: figs, build: buildChapter };
     }));
