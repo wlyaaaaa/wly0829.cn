@@ -2328,7 +2328,7 @@
   function pointing(plot, at, hide) {
     let pinned = false, touch = null;
     const clear = () => { pinned = false; touch = null; if (pinnedPlot?.plot === plot) pinnedPlot = null; hide(); };
-    plot.style.touchAction = 'pan-y';
+    plot.style.touchAction = 'pan-y pinch-zoom';
     plot.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse') return;
       e.preventDefault();
