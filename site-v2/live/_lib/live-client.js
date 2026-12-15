@@ -1230,6 +1230,9 @@
     const active = connectionEntries();
     const main = active.find(e => isMain(e) && e.listeners.size) || active.find(isMain);
     const visibleMain = main && visibleEntry(main);
+    const smoothMissing = smoothKey && main?.path === smoothKey && main.failure && !main.withdrawn &&
+      !main.publicationRevoked && globalThis.navigator?.onLine !== false && !heartbeatStopped(latestConnection())
+      ? (main.token ? '本人版' : '') + '卡顿和游戏帧率没读到，会自动重试' : '';
     const compactHome = liveHome && !!visibleMain && visibleMain.data === null && !fallbackLoading();
     if (offlinePage && offline()) {
       const link = latestConnection();
@@ -1250,9 +1253,10 @@
         fallbackKeys(main.path).every(path => !Object.hasOwn(fallbackFile.routes, path) || fallbackParts.get(fallbackFile.routes[path])?.file));
       const noCopy = livePage ? checked && '，备用数据里也没有这页' : missing && '，这页的数据没存下来';
       const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
-      const title = livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off);
+      const title = !off && smoothMissing || (livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off));
       return { stage: off ? 'off' : 'lost', say: title + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
     }
+    if (smoothMissing && !visibleMain.data) return { stage: 'retrying', say: smoothMissing, readMissing: true };
     if (compactHome && main.publicationRevoked) {
       return { stage: 'online', emptyHome: true, homeSummary: true, homePublication: true,
         say: '首页大部分读数正在更新访客版，稍后自动补上。' };

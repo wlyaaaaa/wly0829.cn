@@ -1433,7 +1433,7 @@
     }
     clearTimeout(connWaitTick);
     if (primary) { bannerRead = state; bannerName = primary === true ? '实况' : primary; }
-    const pending = bannerRead && bannerRead.data == null && !bannerRead.publicPaused && !c.homePublication &&
+    const pending = bannerRead && bannerRead.data == null && !bannerRead.publicPaused && !c.homePublication && !c.readMissing &&
       !bannerRead.meta?.publicationRevoked && !bannerRead.meta?.withdrawn &&
       !['lost', 'off', 'paused'].includes(c.stage) && (c.stage === 'loading' || c.stage === 'retrying' || bannerRead.readFailed);
     if (bannerRead?.data != null) connWaitBorn = undefined;
