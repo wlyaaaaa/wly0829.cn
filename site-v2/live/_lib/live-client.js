@@ -325,7 +325,17 @@
   function canReadDirect(e, card, replace) {
     return directVisitor(e) && !offline() && directSwitch !== false && directKeys.has(e.path) && !card && !replace;
   }
+  // 只补传输已断的读请求。原来的取消和截止时间仍有效；HTTP 错误交给各读口处理。
+  const disconnectedRead = (error, signal) => livePage && fixture === null && error?.name === 'TypeError' &&
+    !signal.aborted && !document.hidden && globalThis.navigator?.onLine !== false && !publicPaused;
   async function directJson(url, signal, reason, clocked = url === directDir) {
+    try { return await readDirectJson(url, signal, reason, clocked); }
+    catch (error) {
+      if (!disconnectedRead(error, signal)) throw error;
+      return readDirectJson(url, signal, reason, clocked);
+    }
+  }
+  async function readDirectJson(url, signal, reason, clocked) {
     const sent = performance.now();
     const response = await fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal });
     if (response.status !== 200) throw Object.assign(Error(reason), { status: response.status });
@@ -1543,7 +1553,7 @@
     if (publicPaused || paged(e)) return;
     const f = e.failure ||= { tries: 0 };
     clearTimeout(f.retry);
-    // 首份正文传输失败且这一笔已等足 10 秒就直接重读。短失败仍按 2、4、10 秒退避，隐藏时停。
+    // 短时断流已在同一次读取里补过一次。仍失败再退避，隐藏时停。
     const delays = notListening ? [2000, 2000, 2000, 2000, 6000] : [2000, 4000];
     const delay = immediate ? 0 : f.tries < delays.length ? delays[f.tries] : RETRY_MS;
     f.tries++;
@@ -1931,9 +1941,21 @@
         directLan = Boolean(target.lan);
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
         const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
-        let doubled = false, manualRetried = false;
+        let doubled = false, manualRetried = false, reconnected = false;
         const canRetryManual = () => !manualRetried && e.listeners.size && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList());
         const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag, onHeaders, groupFile = false) => {
+          try { return await receivePacket(requestUrl, signal, pinned, etag, onHeaders, groupFile); }
+          catch (error) {
+            if (!disconnectedRead(error, signal) || reconnected || doubled || manualRetried ||
+                e.failure || obsolete() || e.stopped || e.withdrawn || e.publicationRevoked || confirmedHostOff ||
+                heartbeatStopped(latestConnection()) || e.token && e.token === rejectedToken) throw error;
+            // 先串行重连，别让第一次断流就把本人页换成公开稿。补读不重复登记打开，也不再加发。
+            reconnected = true;
+            onHeaders?.();
+            return receivePacket(requestUrl === url ? target.url : requestUrl, signal, pinned, etag, null, groupFile);
+          }
+        };
+        const receivePacket = async (requestUrl, signal, pinned, etag, onHeaders, groupFile) => {
           if (!doubled && !groupFile) transportAt = firstBody() ? Date.now() : null;
           const idle = !bounded && !openingList && !openingScreen && (manual ? canRetryManual() : transportAt != null && !e.restartedBody)
             && typeof TransformStream === 'function' && new AbortController();
