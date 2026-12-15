@@ -59,11 +59,20 @@
     const pick = v => typeof v === 'string' ? v.trim() : typeof v?.text === 'string' ? v.text.trim() : '';
     if (t.last?.result === 'warn' && t.last.reason_code === 'time_limit' && pick(t.last.reason)) return pick(t.last.reason);
     if (t.last?.result === 'warn' && t.last.reason_code === 'phone_not_connected') return '未连上手机，等待下次收取';
-    const said = [pick(t.problem?.reason), t.last?.result === 'warn' && pick(t.last.output), pick(t.output), pick(t.status_note), pick(t.why)].find(v => v && !/^(?:任务有当前问题|运行有异常|有 \d+ 件事要留意)$/.test(v));
+    const said = [typeof t.problem_reason === 'string' && t.problem_reason.trim(), pick(t.problem?.reason), t.last?.result === 'warn' && pick(t.last.output), pick(t.output), pick(t.status_note), pick(t.why)].find(v => v && !/^(?:任务有当前问题|运行有异常|有 \d+ 件事要留意)$/.test(v));
     return said || '后台只标了要留意，没给具体原因，点进去看最近几次';
   }
   // 列表那一行的原因只放第一句；后台把好几项状态用“；”拼成一长串时整段留在详情页，悬停也看得到（M1633）
-  const cut = v => typeof v === 'string' ? v.match(/^(.+?)[；;。](?=\s*\S)/su)?.[1] ?? v : v;
+  function cut(v) {
+    if (typeof v !== 'string') return v;
+    const first = v.match(/^(.+?)[；;。](?=\s*\S)/su)?.[1] ?? v;
+    if (!first.endsWith('正常') || first === v) return first;
+    // 守护回执把多项检查拼在一起，前几项正常不代表后面的也正常。
+    const checks = v.split(/[；;。]/u).map(s => s.trim());
+    const issue = checks.find(s => /异常|出错|未能|失败/u.test(s))
+      || checks.find(s => /待确认|待完成|尚未验证/u.test(s));
+    return issue === '登录前TUN联网尚未验证' ? '登录 Windows 前能否联网还没确认' : issue || v;
+  }
   const firstSentence = v => typeof v?.text === 'string' && cut(v.text) !== v.text ? { ...v, text: cut(v.text) } : cut(v);
   const notRunningReason = t => ({ disabled: '停用', on_demand: '按需', never: '从没跑过' })[t.not_running_reason];
   // 看板：列名和列宽；每组的徽章、插画；不认识的组用通用齿轮和现成插画，按 id 固定分色

@@ -469,6 +469,8 @@
     const hasOrange = attention.some(row => kind(row) === 'bad');
     const old = card?.retained_fields, affected = priorNumber(old?.attention), roster = priorNumber(old?.rows);
     const other = shared ? wrapPhrases([
+      n > 0 && warnings > 0 && homeUnit(`另 ${warnings} 项有警告`),
+      named.length > 2 && homeUnit('下方先列 2 项'),
       count(total) && homeUnit(`在用 ${total} 项`) + (count(shared.registered)
         ? '（' + homeUnit(`登记 ${shared.registered} 项，`) + homeUnit(`停用的 ${shared.registered - total} 项不算`) + '）' : ''),
       count(running) && running > 0 && homeUnit(`${running} 项正在跑`),
