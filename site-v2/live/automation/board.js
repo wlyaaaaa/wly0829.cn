@@ -779,7 +779,8 @@
   }
   const keepDates = html => html.replace(/<[^>]*>|(?:\d{1,2}-\d{1,2}|\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
-  const dotNext = html => html.replace(/ · /g, ' ' + T.lineDot);
+  // 只处理正文里的分隔点，保留说明按钮的 title 等属性。
+  const dotNext = html => html.replace(/<[^>]*>| · /g, part => part.startsWith('<') ? part : ' ' + T.lineDot);
   const categoryReadings = new Map();
   const expandedResults = new Set();
   const resultSentences = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
