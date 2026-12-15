@@ -433,11 +433,11 @@
       });
     });
     const gap = raw && missing.length ? `这份读数缺少近 7 天的${missing.join('、')}` : '';
-    return { from: series[0]?.from, to: series[0]?.to, series, exact_buckets: true, gap,
+    return { from: series[0]?.from, to: series[0]?.to, series, framePlot: true, exact_buckets: true, gap,
       confirmed_off_spans: d?.confirmed_off_spans, sleep_spans: d?.sleep_spans };
   }
   function frameOptions() {
-    const peak = C.limits(framePack.series.filter(s => s.unit === 'FPS').map(s => s.points.map(p => p[1]).filter(finite)));
+    const peak = C.limits(framePack.series.filter(s => s.unit === 'FPS').map(s => s.points.map(p => p[1]).filter(finite)), { framePlot: true });
     return chips.filter(c => !data && !week || c.lines.some(l => framePack.series.some(s => s.id === l.id)))
       .map(c => c.key === 'fps' && !peak.upper && peak.max > 0 ? { ...c, ceil: Math.ceil(peak.max / 20) * 20 } : c);
   }
@@ -937,7 +937,7 @@
               run.push([row[0], row[j]]);
             }
             const color = hues[j];
-            const t = C.trace(runs, toX, Y, sc, { color, bins: bins[j], marks: peaks, straight: true });
+            const t = C.trace(runs, toX, Y, sc, { color, bins: bins[j], marks: peaks, framePlot: true, straight: true });
             if (t.band) bands += `<path d="${t.band}" fill="${color}" opacity=".15"/>`;
             if (t.line) lines += stroke(t.line, color, big ? 1.6 : 1.25);
             if (t.dots.length) lines += stroke(C.dotPath(t.dots), color, big ? 2.65 : 2);
@@ -1177,7 +1177,7 @@
         }
       }
       function scale(values) {
-        const range = C.limits([values]);
+        const range = C.limits([values], { framePlot: true });
         const high = Math.max(1, range.max), step = Math.max(1, 10 ** Math.floor(Math.log10(high)) / 2);
         const max = Math.ceil(high / step) * step;
         return { min: 0, max, upper: range.upper && values.some(v => v > max) };
@@ -1325,7 +1325,7 @@
         if (gaps.at(-1)?.[1] === at) gaps.at(-1)[1] = end;
         else gaps.push([at, end]);
       });
-      chart.set({ from: g.start, to: g.end, missing_intervals: gaps,
+      chart.set({ framePlot: true, from: g.start, to: g.end, missing_intervals: gaps,
         series: [{ id: 'session', unit: 'FPS', points }] });
       const n = Math.min(6, Math.max(1, Math.floor((b - a) / g.bucket_seconds)));
       U.html(ticks, Array.from({ length: n + 1 }, (_, i) => `<span style="left:${100 * i / n}%">${clockAt(a + (b - a) * i / n)}</span>`).join(''), false);
@@ -1523,6 +1523,7 @@
       if (!d && week && !(publicationRevoked && window.Live.viewerKind() === 'public')) { week.watch.stop(); week = null; }
       dayPack = LiveDetail.merge(d, ['fps', 'frametime', 'jitter']);
       dayPack.bucket_seconds = FRAME_MINUTE_SECONDS;
+      dayPack.framePlot = true;
       dayPack.exact_buckets = true;
       dayPack.confirmed_off_spans = d?.confirmed_off_spans;
       dayPack.sleep_spans = d?.sleep_spans;
