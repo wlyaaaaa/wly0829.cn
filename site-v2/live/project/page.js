@@ -1760,12 +1760,15 @@
     const cutoff = a.old && a.at ? note(`数据截至 ${esc(dayStamp(a.at))}`) : '';
     if (!total && (proj?.phase === 'archived' || proj?.state === 'frozen')) return '';
     const unknown = known.length < vals.length || a.partial === true || a.q === 'partial';
-    const W = 120, H = 22, max = Math.max(1, ...known), step = vals.length > 1 ? W / (vals.length - 1) : W;
-    const pts = vals.map((n, i) => (n == null ? null : `${(i * step).toFixed(1)},${(H - 2 - (n / max) * (H - 6)).toFixed(1)}`));
-    const runs = []; let run = [];
-    for (const p of pts) { if (p) run.push(p); else if (run.length) { runs.push(run); run = []; } }
-    if (run.length) runs.push(run);
-    const line = runs.map(r => r.length > 1 ? `<polyline points="${r.join(' ')}"/>` : `<circle r="1.6" cx="${r[0].split(',')[0]}" cy="${r[0].split(',')[1]}"/>`).join('');
+    const W = 120, H = 22, C = window.LiveChart, sc = C.limits([known]);
+    const max = Math.max(1, sc.max), top = sc.upper ? 11 : 4;
+    const x = i => i * W / Math.max(1, vals.length - 1);
+    const y = n => H - 2 - Math.min(1, n / max) * (H - 2 - top);
+    const trace = C.discrete(vals, x, y, { min: 0, max }, { color: 'var(--pj-spark)' });
+    const line = `<path class="pj-spark__line" d="${trace.line}"/>` +
+      trace.dots.map(([x,y]) => `<circle r="1.6" cx="${x}" cy="${y}"/>`).join('') +
+      C.extremes(trace.marks, 0, W, top, H-2, n => num(n) + ' 次') +
+      vals.map((v,i) => v == null ? '' : `<rect x="${x(i-.5)}" width="${x(1)}" height="${H}" fill="transparent"><title>${esc(a.days?.[i] || '')} ${esc(num(v))} 次</title></rect>`).join('');
     const from = a.days?.[0], to = a.days?.at?.(-1);
     const svg = `<svg class="pj-spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true" preserveAspectRatio="none">${line}</svg>`;
     const title = `近 30 天提交 ${unknown ? '至少 ' : ''}${num(total)} 次${from && to ? `（${shortDate(from)}～${shortDate(to)}）` : ''}`;

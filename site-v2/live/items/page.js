@@ -394,22 +394,23 @@
       return href ? `<a class="closed-peek" href="${esc(href)}">${contents}</a>` : `<div class="closed-peek">${contents}</div>`;
     }).join('') : '<p>近 7 天没有下去的事</p>';
     const days = trend.slice(-7), values = days.map(d => d.open).filter(Number.isFinite);
-    const min = values.length ? Math.min(...values) : 0, max = Math.max(min, ...values);
+    const C = window.LiveChart, bounds = C.limits([values]);
+    const min = bounds.min, max = bounds.max;
     const step = Math.max(max >= 10 ? 2 : 1, Math.ceil((max - min + 2) / 4));
     const bottom = Math.max(0, Math.floor((min - step) / step) * step);
     const top = Math.max(bottom + 3 * step, Math.ceil((max + step) / step) * step);
     const left = Math.max(30, String(top).length * 7 + 14);
-    const x = i => left + i * (284 - left) / Math.max(1, days.length - 1), y = n => 86 - (n - bottom) * 64 / (top - bottom);
+    const x = i => left + i * (284 - left) / Math.max(1, days.length - 1), y = n => 86 - (Math.min(top, n) - bottom) * 64 / (top - bottom);
     const scale = values.length ? Array.from({ length: (top - bottom) / step + 1 }, (_, i) => {
       const n = bottom + i * step;
       return `<line class="needs-trend__grid" x1="${left}" x2="284" y1="${y(n)}" y2="${y(n)}"/><text class="needs-trend__tick" x="${left - 8}" y="${y(n) + 3}" text-anchor="end">${n}</text>`;
     }).join('') : '';
-    let path = '', gap = true;
-    days.forEach((d,i) => { if (d.open == null) { gap = true; return; } path += `${gap ? 'M' : 'L'}${x(i)},${y(d.open)} `; gap = false; });
+    const line = C.discrete(days.map(d => d.open), x, y, { min: bottom, max: top }, { color: '#00A650' });
+    const marks = C.extremes(line.marks, left, 284, 22, 86, v => v + ' 件');
     const last = days[days.length-1];
     // M946：后台每天数的是那天结束时清单上还挂着的全部事项，四类都算（你放着、要你知道也在里面），不只是要你做、要你选；不叫“未办／待办”，免得和页头“等你 N 件”对不上
     const also = addressed('含你放着、要你知道', viewer);
-    return `<p class="trend-last">${project ? projectScope() : '全站'} · 最后一天清单上共 <b>${last?.open == null ? U.offline?.() ? '—' : U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(last?.gap, viewer)) : esc(last.open)}</b> 件<span style="white-space: nowrap">（${also}）</span></p><svg class="needs-trend" viewBox="0 0 300 118" role="img" aria-label="近 7 天每天清单上共几件（${also}），缺数的日期留空">${scale}<path class="needs-trend__line" d="${path.trim()}"/>${days.map((d,i) => `${d.open == null ? '' : `<circle cx="${x(i)}" cy="${y(d.open)}" r="3"/>`}<text x="${x(i)}" y="108" text-anchor="middle"><title>${esc(d.open == null ? d.gap || '待补读数' : `清单上共 ${d.open} 件`)}</title>${esc(d.date.slice(5))}</text>`).join('')}</svg>`;
+    return `<p class="trend-last">${project ? projectScope() : '全站'} · 最后一天清单上共 <b>${last?.open == null ? U.offline?.() ? '—' : U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(last?.gap, viewer)) : esc(last.open)}</b> 件<span style="white-space: nowrap">（${also}）</span></p><svg class="needs-trend" viewBox="0 0 300 118" role="img" aria-label="近 7 天每天清单上共几件（${also}），缺数的日期留空">${scale}<path class="needs-trend__line" d="${line.line}"/>${marks}${days.map((d,i) => `${d.open == null ? '' : `<circle cx="${x(i)}" cy="${y(d.open)}" r="3"><title>${esc(d.date)} · ${esc(d.open)} 件</title></circle>`}<text x="${x(i)}" y="108" text-anchor="middle"><title>${esc(d.open == null ? d.gap || '待补读数' : `清单上共 ${d.open} 件`)}</title>${esc(d.date.slice(5))}</text>`).join('')}</svg>`;
   }
   function renderSide() { U.html($('side-body'), sideHtml(openTrend, recentClosed)); }
   // 展开后的说明和问题整段照原文显示，不按字数截（M690，本人 11-24：字数上限是让写的人在这个字数内说清，不是显示时省略）。

@@ -1,5 +1,5 @@
 // 实况自己画的曲线（第二、三层共用）。不引图表库：一张 SVG 画线和底，坐标字是叠在图上的 HTML（不跟着缩放变小）。
-// 共用时序逐点平滑连接，淡带标出每 7 像素内的最高和最低。单场游戏原图仍按每 7 像素均值绘制。
+// 密集曲线分格画中位数和常见范围，尖峰在边缘标实数。原始值、缺段和指读时刻都保留。
 // 线不发光，线下一层很淡的同色渐变铺底；只有线头“最后一分钟”那颗点带一点光。颜色用彩虹光那几种（青、蓝紫、粉、蓝、杏），
 // 不用绿、黄、红——那三种是状态灯的颜色。缺测（null）就断开，不插值；指上去：一条细竖线、线上一颗同色小灯，头上的数换成那一分钟的。
 //
@@ -15,7 +15,7 @@
 //     unit: '%', floor: 0 | 'auto', ceil: 100,       不给 unit 就用 series 自己的；floor 'auto' 跟着数走（温度）
 //     formatValue: (value, unit) => text,          自定义轴和读数文字，字节轴随之用十进制步长
 //     stack: true,                                   几条叠起来画（功耗分项这类），头上每条写自己的数
-//     band: true,                                    最高到最低的淡带子（hero 默认开）
+//     band: true,                                    密集时的波动带（默认开）
 //     glow: true,                                    线本身发一层光（默认不发）
 //     series.break_before: [t, ...]，时段在这些秒重新开始，保留当时的实测值，不与上一段相连。
 //     head: false,                                   不要头上那行名字和数（spark 默认不要）
@@ -37,7 +37,7 @@
 //   LiveChart.value(v, unit)        数怎么写：%、℃、B、B/s、GB、秒、分钟、W、MHz、ms、µs、V、A、kWh（“度”也写成 kWh）、次、次/s、个、FPS
 //   LiveChart.html(v, unit)         同上，数字包 <b>、单位包 <small>，大字用
 //   LiveChart.sum(series)           { max, maxAt, min, avg, last, lastAt }：页面写“最忙是 14:20，CPU 到 41%”用
-//   LiveChart.buckets(点, toX, px)  分桶：[[平均时刻, 平均, 最低, 最高], ...]，供高低带使用。
+//   特殊时间轴沿用 limits、trace、extremes 和 rangeAt，传连续段，断点两边分开算。
 //   LiveChart.hues                  线的颜色，页面上和曲线对应的东西用同一种
 (() => {
   'use strict';
@@ -236,19 +236,157 @@
     }
     return out;
   }
-  // 分桶：一段里按像素每 px 宽一桶，取平均、最高、最低；返回 [[t, 平均, 最低, 最高], ...]（t 是桶里点的平均时刻）
+  // 各线分别取常用范围再合轴，稀疏的线不被另一条密线淹没。只有远离这段范围的孤峰才收轴。
+  function limits(series, opts = {}) {
+    const auto = opts.floor === 'auto';
+    let lo = Infinity, hi = -Infinity, low = Infinity, high = -Infinity, usual = -Infinity;
+    for (const values of series) {
+      if (!values.length) continue;
+      const sorted = Float64Array.from(values).sort(), n = sorted.length;
+      lo = Math.min(lo, sorted[0]); hi = Math.max(hi, sorted[n - 1]);
+      const trim = n < 6 ? 0 : Math.max(1, Math.floor(n * .01));
+      const a = sorted[trim];
+      let b = sorted[n - 1 - trim];
+      // 若连第 99 百分位也在急升，向内多看 1%。长时间为零的曲线仍要看清真正有活动的时段。
+      if (n >= 100) {
+        const edge = sorted[n - 1 - Math.floor(n * .02)];
+        if (edge > 0 && b > edge * 2) b = edge;
+      }
+      if (!b && sorted[n - 1] > 0) {
+        const first = sorted.findIndex(v => v > 0);
+        b = sorted[n - 1 - Math.floor((n - first) * .01)];
+      }
+      if (n < 50 && sorted[n - 1] <= 3 * b) b = sorted[n - 1];
+      const p90 = sorted[n - 1 - Math.floor(n / 10)];
+      usual = Math.max(usual, p90 > 0 ? p90 : b);
+      low = Math.min(low, a); high = Math.max(high, b);
+    }
+    if (!Number.isFinite(hi)) return { min: 0, max: 1 };
+    if (opts.ceil != null || opts.unit === '%') return { min: lo, max: hi };
+    // 若短时间的高平台仍把九成样本压进底部三分之一，给平常读数留足图高。
+    if (usual > 0 && high > 3 * usual) high = usual * 1.12;
+    const span = Math.max(high - (auto ? low : Math.min(0, low)), Math.abs(high) * .2, 1e-9);
+    const upper = hi - high > span * .65, lower = (auto || lo < 0) && low - lo > span * .65;
+    return { min: lower ? low - span * .06 : lo, max: upper ? high : hi, upper, lower };
+  }
+
+  // 连续段逐格保留：时刻、中位数、带子下沿和上沿、最低和最高、两极值时刻、首末样本时刻。
   function buckets(seg, toX, px) {
     const out = [];
-    let key = null, n = 0, st = 0, sv = 0, lo = Infinity, hi = -Infinity;
-    const flush = () => { if (n) out.push([st / n, sv / n, lo, hi]); };
-    for (const [t, v] of seg) {
-      const k = Math.floor(toX(t) / px);
-      if (k !== key) { flush(); key = k; n = 0; st = 0; sv = 0; lo = Infinity; hi = -Infinity; }
-      n++; st += t; sv += v; lo = Math.min(lo, v); hi = Math.max(hi, v);
+    for (let i = 0; i < seg.length;) {
+      const first = i, key = Math.floor(toX(seg[i][0]) / px);
+      const values = [];
+      let min = i, max = i;
+      do {
+        const v = seg[i][1];
+        if (v < seg[min][1]) min = i;
+        if (v > seg[max][1]) max = i;
+        values.push(v);
+        i++;
+      } while (i < seg.length && Math.floor(toX(seg[i][0]) / px) === key);
+      values.sort((a,b) => a - b);
+      const n = values.length, mid = n >> 1, tail = n < 5 ? 0 : Math.max(1, Math.floor(n * .1));
+      const median = n % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+      out.push([(seg[first][0] + seg[i-1][0]) / 2, median, values[tail], values[n-1-tail],
+        values[0], values[n-1], seg[min][0], seg[max][0], seg[first][0], seg[i-1][0]]);
     }
-    flush();
     return out;
   }
+
+  // 按实测时刻查格，即使同一像素有两段，也不会把断点两边混在一起。
+  function rangeAt(bins, t) {
+    let left = 0, right = bins.length;
+    while (left < right) {
+      const mid = (left + right) >>> 1;
+      if (bins[mid][9] < t) left = mid + 1; else right = mid;
+    }
+    const b = bins[left];
+    return b && b[8] <= t ? [b[4], b[5]] : null;
+  }
+
+  // 只柔化同一连续段里的带边，不改中位线、读数和缺口。
+  function ribbon(rows, x, y) {
+    const points = rows.map(b => [x(b[0]), y(b[1]), y(b[2]), y(b[3])]);
+    const edge = j => points.map(([at, median], i) => {
+      const get = k => points[Math.max(0, Math.min(points.length - 1, i + k))][j];
+      const v = (get(-2) + 4 * get(-1) + 6 * get(0) + 4 * get(1) + get(2)) / 16;
+      return [at, j === 2 ? Math.max(median, v) : Math.min(median, v)];
+    });
+    return curve(edge(3)) + curve(edge(2).reverse(), false) + 'Z';
+  }
+
+  // 图层只管实测线、波动带和极值。外层保留各页的时间轴、图例、点击和原始读数。
+  function trace(runs, x, y, sc, { px = 5, color, area, straight, keepDetail, bins = [], marks = [] } = {}) {
+    let line = '', band = '', fill = '', dense = false;
+    const dots = [];
+    for (const seg of runs) {
+      const tight = seg.length > 1 && seg.length - 1 > x(seg.at(-1)[0]) - x(seg[0][0]) + .01;
+      const grouped = tight && buckets(seg, x, px);
+      if (grouped) for (const b of grouped) bins.push(b);
+      const rows = grouped && !keepDetail ? grouped : seg;
+      const points = [];
+      for (const [t, v,,, min = v, max = v, atMin = t, atMax = t] of rows) {
+        if (max > sc.max) marks.push({ x: x(atMax), v: max, color, up: true });
+        if (min < sc.min) marks.push({ x: x(atMin), v: min, color, up: false });
+      }
+      if (rows !== seg) {
+        dense = true;
+        // 首尾一直画到真实采样点，避免相邻两段各空出半格。
+        const a = seg[0][0], b = seg.at(-1)[0];
+        if (a < rows[0][0]) rows.unshift([a, ...rows[0].slice(1)]);
+        if (b > rows.at(-1)[0]) rows.push([b, ...rows.at(-1).slice(1)]);
+        if (rows.some(r => r[2] < r[3])) band += ribbon(rows, x, y);
+      }
+      for (const [t, v] of rows) points.push([x(t), y(v)]);
+      if (points.length === 1) { dots.push(points[0]); continue; }
+      const d = straight && !tight ? points.map(([x,y],i) => (i ? 'L' : 'M') + x.toFixed(2) + ',' + y.toFixed(2)).join('') : curve(points);
+      line += d;
+      if (area) fill += d + area(rows, points) + 'Z';
+    }
+    return { line, fill, band, dots, dense, bins, marks };
+  }
+
+  // 按天或按周排的短图，仍由原图定位刻度、日期、末次读数和交互。
+  function discrete(values, x, y, sc, options) {
+    const runs = [];
+    let run;
+    values.forEach((v, i) => {
+      if (!Number.isFinite(v)) { run = null; return; }
+      if (!run) runs.push(run = []);
+      run.push([i, v]);
+    });
+    return trace(runs, x, y, sc, { straight: true, ...options });
+  }
+
+  const dotPath = dots => dots.map(([x,y]) => `M${x.toFixed(1)} ${y.toFixed(1)}h.01`).join('');
+  function extremes(marks, left, right, top, bottom, format, limit = right - left < 440 ? 3 : 5) {
+    let svg = '';
+    for (const up of [true, false]) {
+      // 每边先取最差的一次，邻近的合并，标签旁留白。其余极值仍能逐格指读。
+      const sorted = marks.filter(m => m.up === up).sort((a, b) => up ? b.v - a.v : a.v - b.v);
+      const peak = sorted[0];
+      if (!peak) continue;
+      const slots = up && marks.some(m => !m.up) ? Math.ceil(limit / 2) : limit;
+      const visible = [], separation = Math.max(18, (right - left) / 18);
+      for (const m of sorted) {
+        if (visible.some(p => Math.abs(m.x - p.x) < separation)) continue;
+        visible.push(m);
+        if (visible.length >= slots) break;
+      }
+      limit -= visible.length;
+      const y = up ? top : bottom, sign = up ? -1 : 1;
+      for (const m of visible) {
+        svg += `<path data-extreme="${m.v}" d="M${m.x.toFixed(1)} ${y + sign * 5}l-2.4 ${-sign * 3.6}h4.8Z" fill="${m.color}" opacity="${m === peak ? 1 : .72}"/>`;
+      }
+      if (format) {
+        const label = format(peak.v), end = peak.x > (left + right) / 2;
+        const x = peak.x + (end ? -6 : 6);
+        svg += `<text x="${x}" y="${y + sign * 10 + 4}" text-anchor="${end ? 'end' : 'start'}" font-size="11.5" font-weight="600" fill="${peak.color}" stroke="white" stroke-width="3" paint-order="stroke">${esc(label)}</text>`;
+      }
+    }
+    return svg;
+  }
+
 
   // 默认找最近的点，按桶读时找当前桶内的第一个样本。
   function sampleAt(points, t, bucketSeconds, offset = 0, intervalStarts = false) {
@@ -388,7 +526,7 @@
     const formatValue = opts.formatValue ?? value;
     const knownGap = reason => /^(?:不适用|没有记录|这段时间没有读数|[\s\S]*(?:仅本人可见|只对本人开放))$/.test(reason);
     let view = { ids: opts.show || all.map((l) => l.id), title: opts.title, unit: opts.unit, axisUnit: opts.axisUnit, floor: opts.floor, ceil: opts.ceil, stack: !!opts.stack };
-    const band = opts.band ?? kind === 'hero';
+    const band = opts.band !== false;
     host.classList.add('chart', `chart--${kind}`);
     host.innerHTML = `${hasHead ? '<div class="chart__head"><span class="chart__name"></span><span class="chart__vals"></span></div>' : ''}
       <div class="chart__plot"><div class="chart__axis" aria-hidden="true"></div><p class="chart__wait"></p><span class="chart__flag" hidden></span><span class="chart__tip" hidden></span></div>`;
@@ -404,12 +542,13 @@
     plot.prepend(svg);
 
     let payload = null, data = null, on = [], vals = {}, headKey = null;
-    let gapNotes, drawnMode, gapHints = [];
+    let gapNotes, drawnMode, gapHints = [], touching = false;
     const modeAt = t => window.LiveUI?.offline?.() ? 0 : Math.abs(Date.now() / 1000 - t) < 90 ? 2 : 1;
-    let W = 0, H = 0, sc = null, scaleOpts = null, unit = view.unit || '', hover = null, cursor = null, marked = null, markText = '', markEl = null;
+    let W = 0, H = 0, sc = null, unit = view.unit || '', hover = null, cursor = null, marked = null, markText = '', markEl = null;
     const x = (t) => pad.left + ((t - data.t0) / (data.t1 - data.t0)) * (W - pad.left);
     const y = (v) => {
-      const top = pad.top, bottom = H - pad.bottom;
+      const top = pad.top + (sc.upper ? (tiny ? 10 : 17) : 0);
+      const bottom = H - pad.bottom - (sc.lower ? (tiny ? 10 : 17) : 0);
       const c = Math.min(Math.max(v, sc.min), sc.max);
       return bottom - ((c - sc.min) / (sc.max - sc.min)) * (bottom - top);
     };
@@ -458,16 +597,7 @@
       svg.append(defs);
       const layers = view.stack ? stacked() : on.map((l) => ({ l, pts: l.series.points, base: null }));
       const parts = layers.map(({ l, pts }) => segments(pts, l));
-      // 单场按小数秒起点读格，沿用这张图原来的均线、淡带和孤点留白。
       const session = opts.intervalStarts;
-      if (session) for (const runs of parts) runs.forEach((seg, i) => {
-        const bk = buckets(seg, x, 7), [t, v] = seg.at(-1), end = bk.at(-1);
-        if (end[0] !== t) {
-          if (x(t) - x(end[0]) < 2) bk[bk.length - 1] = [t, v, Math.min(end[2], v), Math.max(end[3], v)];
-          else bk.push([t, v, v, v]);
-        }
-        runs[i] = bk;
-      });
       const dotRadius = 3.5;
       const markerX = t => opts.insetEdgeDots ? Math.min(x(t), W - dotRadius - 1) : x(t);
       const pattern = el('pattern', { id: `${id}-gap`, patternUnits: 'userSpaceOnUse', width: 8, height: 8 });
@@ -495,6 +625,7 @@
           spans.get(key).rows.push(i);
         }
       });
+      let namedGap = false;
       for (const { gap, rows } of spans.values()) {
         const [start, end, why, kind] = gap, reason = typeof why === 'string' ? why.trim() : '';
         const from = Math.max(start, data.t0), to = Math.min(end, data.t1);
@@ -513,19 +644,19 @@
           group.append(el('rect', { x: session ? a : Math.min(a, W - 1), y: top, width: session ? width : Math.max(width, 1), ...maskAttr, height: laneHeight,
             fill: !session && width < 3 ? 'rgba(100,99,91,.44)' : `url(#${id}-gap)` }));
           svg.append(group);
-          if (tiny || width <= 54) continue;
-          const text = el('text', { x: (a + b) / 2, y: top + laneHeight / 2 + (session ? 0 : 4), fill: '#a8a69e', 'font-size': 12, 'text-anchor': 'middle' });
-          text.textContent = prefix + label;
+          if (tiny || width <= 38 || !common || (namedGap && label.includes(GAP_LABEL))) continue;
+          const text = el('text', { x: (a + b) / 2, y: top + laneHeight / 2 + (session ? 0 : 4), fill: '#837f78', 'font-size': width < 50 ? 10 : 12, 'text-anchor': 'middle' });
+          text.textContent = kind ? (kind === 'sleep' ? '睡眠' : '关机') : label;
           group.append(text);
           fits = text.getComputedTextLength() + 12 <= width;
-          if (!fits && reason) text.remove();
-          else if (!fits) text.textContent = kind ? (kind === 'sleep' ? '睡眠' : '关机') : GAP_LABEL;
+          if (!fits) text.remove();
+          else if (text.textContent.includes(GAP_LABEL)) namedGap = true;
         }
         if (tiny || session) continue;
         if (opts.onGapNotes && !kind && reason) { noteIntervals.push([from, to, reason]); continue; }
         const note = document.createElement('p');
         note.className = 'chart__gap-note';
-        note.style.cssText = fits || !kind && !reason ? 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'
+        note.style.cssText = fits || !reason || namedGap && label === GAP_LABEL ? 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'
           : 'margin:4px 0 0;font-size:12px;color:#68665f;overflow-wrap:anywhere';
         note.textContent = detail;
         gapNotes ??= host.appendChild(document.createElement('div'));
@@ -573,34 +704,40 @@
       svg.append(curves);
 
       const bottom = H - pad.bottom;
+      const marks = [];
+      const primary = on.findIndex(l => l.primary);
+      // 轻微起伏并不会涂满图。保留这种线上的短时变化，分格只用于指读。
+      const width = W - pad.left;
+      const keepDetail = !sc.upper && !sc.lower && parts.every(runs => {
+        let motion = 0;
+        for (const run of runs) {
+          if (run.length > width * 3) return false;
+          for (let i = 1; i < run.length; i++) motion += Math.abs(run[i][1] - run[i-1][1]);
+        }
+        return motion < width * (sc.max - sc.min) * .075;
+      });
+      let previous = new Map();
       layers.forEach(({ l, pts, base }, li) => {
         const grad = el('linearGradient', { id: `${id}-${l.id}`, x1: 0, y1: 0, x2: 0, y2: 1 });
         grad.innerHTML = view.stack
           ? `<stop offset="0" stop-color="${l.color}" stop-opacity=".32"/><stop offset="1" stop-color="${l.color}" stop-opacity=".14"/>`
           : `<stop offset="0" stop-color="${l.color}" stop-opacity="${kind === 'ribbon' ? .42 : kind === 'spark' ? .16 : .22}"/><stop offset="${kind === 'ribbon' ? 1 : .85}" stop-color="${l.color}" stop-opacity="${kind === 'ribbon' ? .06 : 0}"/>`;
         defs.append(grad);
-        let line = '', area = '', bandPath = '';
-        const dots = [];
-        for (const bk of parts[li]) {
-          const p = bk.map(([t, v]) => [x(t), y(v)]);
-          if (p.length === 1) {
-            const [[, cy]] = p, cx = markerX(bk[0][0]);
-            dots.push(el('circle', { class: 'chart__dot', r: tiny ? 2 : dotRadius, cx, cy, fill: l.color }));
-            continue;
+        const outline = new Map(), muted = !view.stack && on.length > 2 && (primary >= 0 ? li !== primary : li >= 2);
+        const traceData = trace(parts[li], x, y, sc, { color: l.color, marks, keepDetail, px: tiny ? 6 : 5,
+          area(rows, p) {
+            if (!base) return `L${p.at(-1)[0].toFixed(1)},${bottom}L${p[0][0].toFixed(1)},${bottom}`;
+            const under = rows.map(([t, v,,,,,,,first = t]) => {
+              outline.set(t, v);
+              return [x(t), y(previous.get(t) ?? base.get(first) ?? 0)];
+            }).reverse();
+            return curve(under, false);
           }
-          const d = curve(p); line += d;
-          if (base) {
-            const under = bk.map(([t]) => [x(t), y(base.get(t) ?? nearestBase(base, t))]).reverse();
-            area += `${d}${curve(under, false)}Z`;
-          } else area += `${d}L${p.at(-1)[0].toFixed(1)},${bottom}L${p[0][0].toFixed(1)},${bottom}Z`;
-          if (band && !view.stack && !payload.exact_buckets) {
-            const envelope = session ? bk : buckets(bk, x, 7);
-            if (envelope.some(([, , lo, hi]) => hi > lo)) {
-              const top = envelope.map(([t, , , hi]) => [x(t), y(hi)]), low = envelope.map(([t, , lo]) => [x(t), y(lo)]).reverse();
-              bandPath += `${curve(top)}${curve(low, false)}Z`;
-            }
-          }
-        }
+        });
+        previous = outline;
+        const { line, fill: area, band: bandPath, dots, dense } = traceData;
+        // 叠图的轮廓用累计值，指读的高低仍是该分项自身的实测。
+        l.bins = base && traceData.bins.length ? segments(l.series.points, l).flatMap(run => buckets(run, x, tiny ? 6 : 5)) : traceData.bins;
         let clipId = `${id}-plot`;
         if (l.series.chart_window && (l.time.t0 > data.t0 || l.time.t1 < data.t1)) {
           clipId += `-${li}`;
@@ -611,10 +748,11 @@
         }
         const g = el('g', { class: 'chart__line', 'clip-path': `url(#${clipId})`, style: `--c:${l.color}` });
         g.append(el('path', { d: area, fill: `url(#${id}-${l.id})`, class: 'chart__area' }));
-        if (bandPath) g.append(el('path', { d: bandPath, class: 'chart__band' }));
+        if (band && bandPath && !view.stack) g.append(el('path', { d: bandPath, class: 'chart__band' }));
         if (opts.glow) g.append(el('path', { d: line, class: 'chart__halo', filter: `url(#${id}-blur)` }));
-        g.append(el('path', { d: line, class: 'chart__stroke' }));
-        for (const dot of dots) g.append(dot);
+        const style = muted ? 'stroke-width:1.15;opacity:.58' : dense ? 'stroke-width:1.65' : '';
+        g.append(el('path', { d: line, class: 'chart__stroke', style }));
+        for (const [cx,cy] of dots) g.append(el('circle', { class: 'chart__dot', r: tiny ? 2 : dense ? 1.8 : dotRadius, cx: opts.insetEdgeDots ? Math.min(cx, W - dotRadius - 1) : cx, cy, fill: l.color }));
         const last = pts.at(-1), lastRun = parts[li].at(-1);
         const edgeDot = (opts.showEdgeDot || opts.edgeDotLines?.includes(l.id)) && last && lastRun?.at(-1)?.[0] === last[0] &&
           last[0] >= l.time.t0 && last[0] <= l.time.t1 && Number.isFinite(last[1]);
@@ -628,6 +766,9 @@
         }
       });
 
+      if (marks.length) curves.insertAdjacentHTML('beforeend', extremes(marks, pad.left, W, y(sc.max), y(sc.min),
+        W - pad.left > 105 ? v => formatValue(v, unit) : null));
+
       // 指着的那一分钟：细竖线 + 每条线上一颗同色小灯
       cursor = el('g', { class: 'chart__cursor' });
       cursor.append(el('line', { y1: pad.top - 6, y2: H - pad.bottom }));
@@ -635,12 +776,6 @@
       svg.append(cursor);
       point(hover);
     }
-    function nearestBase(base, t) {
-      let best = null, d = Infinity;
-      for (const [k, v] of base) { const dd = Math.abs(k - t); if (dd < d) { d = dd; best = v; } }
-      return best ?? 0;
-    }
-
     const gapAt = (l, t) => l.time.missingIntervals?.find(([from, to]) => from <= t && t < to);
     const sample = (l, t) => {
       const { t0, t1, bucketSeconds, offset } = l.time;
@@ -699,7 +834,7 @@
       hover = t;
       const off = !cursor || !data || t == null || t < data.t0 || t > data.t1;
       host.classList.toggle('is-pointing', !off);
-      if (tip.hidden !== (off || tiny)) tip.hidden = off || tiny;
+      if (off) tip.hidden = true;
       if (off) {
         cursor?.classList.remove('is-on');
         plot.removeAttribute('title');
@@ -715,6 +850,12 @@
       const translateRule = `translateX(${xx}px)`;
       if (rule.style.transform !== translateRule) rule.style.transform = translateRule;
       const samples = on.map(l => sample(l, t));
+      const ranges = [];
+      if (pointerSource === source || touching) on.forEach((l,i) => {
+        const p = samples[i], range = Number.isFinite(p?.[1]) && rangeAt(l.bins, p[0]);
+        if (range && range[0] !== range[1]) ranges.push((on.length > 1 ? l.label + ' ' : '') +
+          range.map(v => formatValue(v, view.unit || l.series.unit)).join(' – '));
+      });
       let below = 0;
       for (const [i, l] of on.entries()) {
         const dot = cursor.children[i + 1], p = samples[i];
@@ -734,11 +875,18 @@
         below = ok ? below + p[1] : 0;
       }
       if (!cursor.classList.contains('is-on')) cursor.classList.add('is-on');
-      if (!tiny) {
-        const label = when(samples[0]?.[0] ?? t, data);
+      tip.hidden = tiny && !ranges.length;
+      if (!tip.hidden) {
+        const label = [when(samples[0]?.[0] ?? t, data), ...ranges].join(' · ');
         if (tip.textContent !== label) tip.textContent = label;
-        const translateTip = `translateX(${Math.min(Math.max(xx, pad.left + 30), W - 30)}px)`;
-        if (tip.style.transform !== translateTip) tip.style.transform = translateTip;
+        tip.style.maxWidth = Math.max(W - 16, 100) + 'px';
+        tip.style.whiteSpace = 'normal';
+        tip.style.height = 'auto';
+        tip.style.width = 'max-content';
+        tip.style.borderRadius = '5px';
+        tip.style.bottom = tiny ? '100%' : '';
+        tip.style.translate = `clamp(${-xx}px, -50%, calc(${W - xx}px - 100%)) 0`;
+        tip.style.transform = `translateX(${xx}px)`;
       }
       readout(t, samples);
     }
@@ -775,6 +923,7 @@
     }
     const atPointer = (e) => {
       if (!data) return;
+      touching = e.pointerType !== 'mouse';
       if (pointerSource && pointerSource !== source) clearPointer();
       if (chip && e.pointerType === 'mouse' && pointerSource !== source) source.hit = plot.getBoundingClientRect();
       pointerSource = e.pointerType === 'mouse' ? source : null;
@@ -796,6 +945,7 @@
       });
     };
     window.LiveUI.pointing(plot, atPointer, () => {
+      touching = false;
       if (pointerSource !== source) source.clear();
       else if (!chip) clearPointer();
     });
@@ -873,12 +1023,18 @@
         return false;
       }
       let lo = Infinity, hi = -Infinity;
+      const values = [];
       if (view.stack) {
         const tot = new Map();
         for (const l of next) for (const [t, v] of l.series.points) if (v != null && Number.isFinite(v)) tot.set(t, (tot.get(t) || 0) + v);
         for (const v of tot.values()) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
         if (tot.size) lo = Math.min(lo, 0);
-      } else for (const l of next) for (const [, v] of l.series.points) if (v != null && Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+        values.push([...tot.values()]);
+      } else for (const l of next) {
+        const row = [];
+        for (const [, v] of l.series.points) if (Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); row.push(v); }
+        values.push(row);
+      }
       wait.classList.toggle('fog__text', !window.LiveUI?.offline?.() && next.some((l) => l.series.state === 'computing'));
       const hasValues = Number.isFinite(lo);
       if (!hasValues) {
@@ -914,8 +1070,11 @@
           }
         }
       }
-      scaleOpts = { floor: view.floor, ceil: view.ceil, unit, labelled: !tiny, lines: pad.lines || 2 };
-      sc = scale(lo, hi, scaleOpts);
+      const scaleOpts = { floor: view.floor, ceil: view.ceil, unit, labelled: !tiny, lines: pad.lines || 2 };
+      const range = hasValues && view.ceil == null && unit !== '%' && unit !== '批' ? limits(values, scaleOpts) : {};
+      sc = scale(range.lower ? range.min : lo, range.upper ? range.max : hi, scaleOpts);
+      sc.upper = hi > sc.max;
+      sc.lower = lo < sc.min;
       wait.hidden = true;
       host.classList.remove('is-empty');
       const finish = (w, h, fade) => {
@@ -1031,5 +1190,5 @@
     });
   }
 
-  window.LiveChart = { date, create, sync, value, html, sum, buckets, finishReveals, batch, hues: HUE };
+  window.LiveChart = { date, create, sync, value, html, sum, buckets, limits, trace, discrete, extremes, dotPath, rangeAt, finishReveals, batch, hues: HUE };
 })();
