@@ -28,6 +28,25 @@ async function transformBytes(stream, bytes) {
 }
 const gunzip = bytes => transformBytes(new DecompressionStream('gzip'), bytes);
 
+// 回源响应可能超过 EdgeOne 的 arrayBuffer() 单次读取上限。收齐后才能决定是否要取备用包。
+async function originBytes(body) {
+  if (!body) return new Uint8Array();
+  const reader = body.getReader();
+  let bytes = new Uint8Array(), size = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) return bytes.subarray(0, size);
+    const part = ArrayBuffer.isView(value) ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : new Uint8Array(value);
+    if (size + part.length > bytes.length) {
+      const grown = new Uint8Array(Math.max(size + part.length, bytes.length * 2));
+      grown.set(bytes);
+      bytes = grown;
+    }
+    bytes.set(part, size);
+    size += part.length;
+  }
+}
+
 function acceptsGzip(header) {
   const weights = new Map();
   for (const item of (header || '').toLowerCase().split(',')) {
@@ -347,8 +366,7 @@ export default async function onRequest({request, env = {}}) {
         // 服务方 fetch 默认读超时 15 秒，新接口调到 22000 毫秒，跟上面的 22 秒一致；旧入口 6 秒先断，不加。
         ...(old ? {} : {eo: {timeoutSetting: {readTimeout: 22000}}})});
       empty = request.method === 'HEAD' || [101, 103, 204, 205, 304].includes(upstream.status);
-      // 新接口照旧读整包（22 秒内读不全才能改回云端备用包）。运行时通常已替我们解压；开头仍是 gzip 的 1f 8b 就原样转给浏览器并标上 gzip。
-      bytes = empty || old ? null : new Uint8Array(await upstream.arrayBuffer());
+      bytes = empty || old ? null : await originBytes(upstream.body);
     } finally {
       const elapsed = (old ? 'live_upstream_headers' : 'live_upstream') + ';dur=' + (Date.now() - began);
       // 保留引号占位，只让引号外的逗号参与计时项匹配。
@@ -357,8 +375,7 @@ export default async function onRequest({request, env = {}}) {
       headers.set('Server-Timing', [headers.get('Server-Timing'), elapsed, origin].filter(Boolean).join(', '));
     }
     if (empty) await upstream.body?.cancel();
-    const gzipBytes = bytes?.[0] === 0x1f && bytes[1] === 0x8b;
-    const packed = gzipBytes && /gzip/i.test(upstream.headers.get('Content-Encoding') || '');
+    const packed = bytes?.[0] === 0x1f && bytes[1] === 0x8b;
     if (!old && upstream.status >= 500) {
       const plain = async () => JSON.parse(new TextDecoder().decode(packed ? await gunzip(bytes) : bytes));
       // 源站答了、只是这一项读不到（live_source_unavailable、live_variant_unavailable）也原样转：浏览器按“在线、这一项暂时读不到”显示，不当整个服务掉线（M813）。
@@ -376,7 +393,9 @@ export default async function onRequest({request, env = {}}) {
     let codec = gzip ? 'not-encoded' : encoding === null ? 'no-accept-encoding' : 'identity-requested';
     if (packed && encoding !== null && !gzip) body = await gunzip(bytes);
     else if (packed) headers.set('Content-Encoding', 'gzip');
-    else if (!gzipBytes && bytes?.length && gzip && upstream.status === 200 &&
+    // 大包已经被运行时解压时，交给节点协商下发，不在函数里再压一次。
+    else if (bytes?.length > 1_000_000) codec = 'identity-large';
+    else if (bytes?.length && gzip && upstream.status === 200 &&
              /^application\/json(?:\s*;|$)/i.test(headers.get('Content-Type') || '')) {
       let phase = 'constructor';
       try {
