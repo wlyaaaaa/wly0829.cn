@@ -1193,7 +1193,7 @@
           host.innerHTML = list.map((c) => `<button class="vz-chip-cell" type="button" data-key="${esc(c.key)}"><span class="vz-chip-cell__k" title="${esc(sp(c.label))}">${field(c.label, '读数', 'label')}</span><span class="vz-chip-cell__v"></span><span class="vz-chip-cell__spark"></span></button>${field(c.label, '读数', 'label') !== esc(sp(c.label)) ? `<span class="vz-chip-cell__note">${field(c.label, '读数', 'body', true)}</span>` : ''}`).join('');
           for (const c of list) {
             const b = host.querySelector(`[data-key="${CSS.escape(c.key)}"]`);
-            const lines = (c.lines || []).map((l, i) => ({ id: l.id ?? l, label: l.label ?? '', hue: l.hue }));
+            const lines = (c.lines || []).map((l, i) => ({ id: l.id ?? l, label: l.label ?? '', hue: l.hue, primary: l.primary }));
             const cell = { b, v: b.querySelector('.vz-chip-cell__v'), chart: null, item: c };
             if (lines.length && window.LiveChart) cell.chart = window.LiveChart.create(b.querySelector('.vz-chip-cell__spark'), { size: 'spark', lines, palette: c.palette || opts.palette, sync: opts.sync, ceil: c.ceil, floor: c.floor ?? 'auto',
               onRead: (values, t) => {
@@ -1458,7 +1458,7 @@
         if (cl.length) {
           it.card.querySelector('.grp__main').hidden = false;
           const lines = [], seen = new Set();
-          for (const c of cl) for (const l of c.lines || []) { const id = l.id ?? l; if (!seen.has(id)) { seen.add(id); lines.push({ id, label: l.label ?? '', hue: l.hue }); } }
+          for (const c of cl) for (const l of c.lines || []) { const id = l.id ?? l; if (!seen.has(id)) { seen.add(id); lines.push({ id, label: l.label ?? '', hue: l.hue, primary: l.primary }); } }
           it.pick = (cl.find(c => c.key === g.hero && !c.liveOnly) || cl.find(c => !c.liveOnly) || cl[0]).key;
           const first = cl.find((c) => c.key === it.pick);
           const hero = it.card.querySelector('.grp__hero');

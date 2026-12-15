@@ -12,14 +12,13 @@
   const hero = document.getElementById('hero'), part = name => hero.querySelector(`[data-part="${name}"]`);
   const line = (id, label, hue) => ({ id, label, hue });
   const chips = [
-    { key: 'fps', label: '帧率', unit: 'FPS', lines: [line('current', '单帧折算均值', '#02b8d4'), line('average', '平均帧率', '#00A650'), line('low', '最低 1%', '#ee941e')] },
+    { key: 'fps', label: '帧率', unit: 'FPS', lines: [line('current', '单帧折算均值', '#02b8d4'), { ...line('average', '平均帧率', '#00A650'), primary: true }, line('low', '最低 1%', '#ee941e')] },
     { key: 'frametime', label: '单帧耗时', unit: 'ms', lines: [line('frametime', '单帧耗时', '#258ff4')] },
     { key: 'jitter', label: '帧时抖动', unit: 'ms', lines: [line('jitter', '帧时抖动', '#8a37ef')] },
   ];
   const frameIds = new Set(chips.flatMap(chip => chip.lines.map(l => l.id)));
   const picture = '/live/img/head-smooth.webp', appPicture = '/live/img/head-apps.webp';
   const finite = Number.isFinite, measured = s => s?.points?.some(([, v]) => finite(v));
-  const svgTag = tag => document.createElementNS('http://www.w3.org/2000/svg', tag);
   const seconds = at => typeof at === 'number' ? at : Date.parse(at) / 1000;
   const iso = at => new Date(at * 1000).toISOString();
   const cutoff = at => {
@@ -357,38 +356,7 @@
     }
     new ResizeObserver(draw).observe(plot);
     const svg = plot.querySelector('.chart__svg');
-    function labelGaps() {
-      // 整机图保留灰块和原来的指读，图下短名也能直接点开查看时段。
-      for (const label of plot.parentElement.querySelectorAll('.chart__gap text, .chart__gap-note')) {
-        if (label.style.position === 'absolute' || label.firstElementChild) continue;
-        const text = label.textContent, at = text.lastIndexOf('：') + 1, part = text.slice(at);
-        const name = part.startsWith('关机 ') ? '关机' : part.endsWith(' 没记录') ? '没记录' : '';
-        if (!name) continue;
-        const short = text.slice(0, at) + name;
-        if (label.matches('text')) label.textContent = short;
-        else {
-          const range = part.replace(name, '').trim();
-          label.innerHTML = `<button type="button" class="smooth-gap" aria-label="${U.esc(text)}">${U.esc(short)}<span> ${U.esc(range)}</span></button>`;
-        }
-      }
-      if (week) return;
-      const from = seconds(framePack.from), span = seconds(framePack.to) - from;
-      const railWidth = rail.clientWidth;
-      for (const gap of svg.querySelectorAll('.chart__gap:not(:has(text))')) {
-        const rect = gap.firstElementChild;
-        const width = Number(rect.getAttribute('width'));
-        if (width < 28) continue;
-        const x = Number(rect.getAttribute('x')) + width / 2;
-        const y = Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')) / 2 + 3;
-        const at = from + (x - 58) * span / railWidth;
-        const within = spans => Array.isArray(spans) && spans.some(([start, end]) => start <= at && at < end);
-        const isSleep = within(framePack.sleep_spans), isOff = within(framePack.confirmed_off_spans);
-        const caption = svgTag('text');
-        const font = width >= 32 ? 9 : 8;
-        for (const [key, val] of Object.entries({ x, y, 'text-anchor': 'middle', 'font-size': font, fill: '#6b6a64' })) caption.setAttribute(key, val);
-        caption.textContent = isSleep ? '睡眠' : isOff ? '关机' : '没记录';
-        gap.append(caption);
-      }
+    function alignFrameGradient() {
       const area = svg.querySelector('.chart__area[fill$="-current)"]');
       if (!area || area.hasAttribute('data-joined')) return;
       const gradient = svg.querySelector('linearGradient[id$="-current"]');
@@ -401,8 +369,8 @@
       }
       area.setAttribute('data-joined', '');
     }
-    labelGaps();
-    new MutationObserver(labelGaps).observe(svg, { childList: true });
+    alignFrameGradient();
+    new MutationObserver(alignFrameGradient).observe(svg, { childList: true });
     document.fonts.ready.then(draw);
     return active => {
       const fps = data?.fps, from = seconds(framePack.from), to = seconds(framePack.to);
@@ -447,65 +415,6 @@
     new ResizeObserver(draw).observe(plot);
     return (row, paints) => { day = row; colors = paints; draw(); };
   }
-  function sparkCurve(coords) {
-    const slopes = coords.slice(1).map(([x, y], i) => (y - coords[i][1]) / (x - coords[i][0]));
-    const tangent = i => {
-      const before = slopes[i - 1], after = slopes[i];
-      return before * after > 0 ? Math.sign(before) * Math.min(Math.abs(before), Math.abs(after)) : 0;
-    };
-    return coords.map(([x, y], i) => {
-      if (!i) return `M${x},${y}${coords.length === 1 ? 'h.01' : ''}`;
-      const [px, py] = coords[i - 1], dx = (x - px) / 3;
-      return `C${px + dx},${py + dx * tangent(i - 1)} ${x - dx},${y - dx * tangent(i)} ${x},${y}`;
-    }).join('');
-  }
-  function shapeSparks(card) {
-    for (const key of ['frametime', 'jitter']) {
-      const svg = card.querySelector(`.vz-chip-cell[data-key="${key}"] .chart__svg`);
-      if (!svg) continue;
-      const draw = () => {
-        const line = svg.querySelector('.chart__line'), width = Number(svg.getAttribute('width'));
-        if (!line || line.querySelector('.smooth-spark') || !(width > 0)) return;
-        const current = framePack.series.find(s => s.id === key);
-        const points = current?.points || [], values = points.map(([, v]) => v).filter(finite).sort((a, b) => a - b);
-        const from = seconds(current?.from), span = seconds(current?.to) - from;
-        const cap = values[Math.ceil(values.length * .95) - 1], floor = values[0];
-        if (!(span > 0 && finite(cap))) return;
-        const top = 4, bottom = Number(svg.getAttribute('height')) - 4;
-        const toX = t => Math.min(width - 3, Math.max(3, (t - from) / span * width));
-        const toY = v => bottom - (v - floor) / (cap - floor || 1) * (bottom - top) * .8;
-        const peakSpacing = Math.max(16, width / 10);
-        const runs = [], peaks = [], path = svgTag('path'), spark = svgTag('g');
-        let run, peak;
-        for (const [t, value] of points) {
-          if (!finite(value) || t < from || t > from + span) { run = null; continue; }
-          if (!run || t - run.at(-1)[0] > (current.chart_window?.bucket_seconds ?? framePack.bucket_seconds) * 1.5) { run = []; runs.push(run); }
-          run.push([t, value]);
-          if (value <= cap) continue;
-          const x = toX(t);
-          if (!peak || x - peak.last >= peakSpacing) { peak = { x, value, last: x }; peaks.push(peak); }
-          if (value > peak.value) { peak.x = x; peak.value = value; }
-          peak.last = x;
-        }
-        const d = runs.map(run => sparkCurve(C.buckets(run.filter(([, value]) => value <= cap), toX, 6)
-          .map(([time, value]) => [toX(time), toY(value)]))).join('');
-        spark.setAttribute('class', 'smooth-spark');
-        path.setAttribute('class', 'chart__stroke'); path.setAttribute('d', d); spark.append(path);
-        for (const { x } of peaks) {
-          const dot = svgTag('circle');
-          dot.setAttribute('cx', x); dot.setAttribute('cy', top + 2.8); dot.setAttribute('r', 2.2);
-          spark.append(dot);
-        }
-        line.append(spark);
-      };
-      if (!svg.hasAttribute('data-smooth-spark')) {
-        svg.setAttribute('data-smooth-spark', '');
-        // 小图压缩尖峰，读数、同步指读和切换到大图都继续使用原值。
-        new MutationObserver(draw).observe(svg, { childList: true });
-      }
-      draw();
-    }
-  }
   function weekFrames(raw) {
     const d = V.blockData(raw, U.offline?.()), missing = [];
     const series = chips.flatMap(({ key, label }) => {
@@ -528,9 +437,9 @@
       confirmed_off_spans: d?.confirmed_off_spans, sleep_spans: d?.sleep_spans };
   }
   function frameOptions() {
-    const peak = Math.max(...framePack.series.filter(s => s.unit === 'FPS').map(s => C.sum(s)?.max ?? 0));
+    const peak = C.limits(framePack.series.filter(s => s.unit === 'FPS').map(s => s.points.map(p => p[1]).filter(finite)));
     return chips.filter(c => !data && !week || c.lines.some(l => framePack.series.some(s => s.id === l.id)))
-      .map(c => c.key === 'fps' && peak > 0 ? { ...c, ceil: Math.ceil(peak / 20) * 20 } : c);
+      .map(c => c.key === 'fps' && !peak.upper && peak.max > 0 ? { ...c, ceil: Math.ceil(peak.max / 20) * 20 } : c);
   }
   let preparedWeek;
   function watchWeek() {
@@ -641,7 +550,6 @@
           `<span style="left:${100 * i / 7}%">${C.date(iso(start + i * 86400))}</span>`).join('') : '', false);
         U.html(note, active ? join('斜线时段没有记录', framePack.gap) : U.waitText(week.message, { block: true, nextAt: week.nextAt }), false);
       } else if (mainPlot) { drawLabels ??= frameLabelRail(mainPlot); drawLabels(active); markSession(mainPlot); }
-      shapeSparks(card);
       renderFpsContext(card.querySelector('.grp__say'));
     } };
   }
@@ -715,7 +623,7 @@
       <div><dt>帧率怎么量</dt><dd><p>显卡统计工具 RTSS 记录程序相邻两次提交帧的时间间隔。RTSS 没有帧数据时，改用 PresentMon 读取 Windows 的显示记录。同一秒里，程序提交了几帧、游戏实际渲染了几帧、更新了几次模拟状态、屏幕显示了几张不同的画面，数字都可能不同。游戏自己报告的帧率也可能不同，不能一律把读数除以二。</p><ul>
       <li>页顶的“最近一帧折算”只用最近 15 秒内前台游戏同一进程的最后一个帧间隔算出。它表示一直按这个间隔出帧时每秒能有多少帧，不能当作一秒内的实际提交帧数。</li>
       <li>整机图标出每段帧记录来自哪个程序，动态壁纸也会有曲线。“单帧折算均值”先把每个采样点的帧间隔折算成帧率，再取平均。近 24 小时图每分钟取一个均值。绿色区间标出所选游戏在前台的时间，区间里的其他程序也可能出帧。</li>
-      <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。旧记录可能仍分段列出。时长只加在前台的时间，不算中途离开。只统计能确认来自这款前台游戏的帧。“本场实测时段平均”用本场实测帧数除以测到的秒数，重叠的时间不重复算。单场和累计图用每次采样的最后一个帧间隔折算瞬时帧率。折算峰值不代表一秒内记到了这么多帧。约 1 秒平均用这一次测到的帧数除以实际秒数。单场图里的“秒末一帧”指这次采样的最后一个帧间隔。指到卡顿组时标出这组的起止和组里最慢的一帧，不表示最慢帧就在所指的那一秒。移开后恢复本场已测到的最慢一组。横轴只缩短中途离开的时间，指到灰纹可查缺哪项。耗时和抖动图的刻度不等距，能同时看清平时的波动和突然变慢的画面。</li>
+      <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。旧记录可能仍分段列出。时长只加在前台的时间，不算中途离开。只统计能确认来自这款前台游戏的帧。“本场实测时段平均”用本场实测帧数除以测到的秒数，重叠的时间不重复算。单场和累计图用每次采样的最后一个帧间隔折算瞬时帧率。折算峰值不代表一秒内记到了这么多帧。约 1 秒平均用这一次测到的帧数除以实际秒数。单场图里的“秒末一帧”指这次采样的最后一个帧间隔。指到卡顿组时标出这组的起止和组里最慢的一帧，不表示最慢帧就在所指的那一秒。移开后恢复本场已测到的最慢一组。横轴只缩短中途离开的时间，指到灰纹可查缺哪项。点太密时，每小格用细线画中位数，浅色带表示常见范围。边缘的小三角标出超出刻度的实测值。指上去看当时的读数和这格的最低、最高值。</li>
       <li>只有瞬时帧率时，显示合格瞬时读数的平均值，曲线也只用这些读数。超出统计范围的读数不计。瞬时读数只反映一次帧间隔，不代表整段游戏。</li>
       <li>整机图的“平均帧率”用一段时间内记录到的帧数除以秒数。它和“单帧折算均值”的算法不同，不能用两条线的差值判断是否流畅。看帧间隔变化可以对照单帧耗时和帧时抖动。</li>
       <li>最低 1%：整机图里是最慢那 1% 的帧率，每分钟取最低的。游戏图上每一点用最近最多 1024 帧算，和约 1 秒平均看的时段不同，数值有时会比它高。单场上方的汇总用这场实际记下的逐帧耗时，按最慢 1% 的分界算帧率。<span data-method="low-since"></span></li>
@@ -846,7 +754,7 @@
     raw_frame_times_unavailable: '没有逐帧记录', frame_histogram_coverage_gap: '逐帧记录有缺口',
     frame_history_read_failed: '这段的逐帧记录读取失败', frame_coverage_gap: '没记全，算不出总次数',
   };
-  // 一次游戏的三张图只压缩离开前台的空隙。刻度、画点和指读共用这一份分段坐标。
+  // 一次游戏的三张图只压缩离开前台的空隙。刻度、曲线和指读共用这一份分段坐标。
   function sessionAxis(g) {
     const breaks = [['关机', data?.confirmed_off_spans], ['睡眠', data?.sleep_spans], ['蓝屏停机', data?.crash_spans]]
       .flatMap(([label, list]) => (list || []).map(([a, b]) => ({ a, b, label }))).sort((x, y) => x.a - y.a);
@@ -913,7 +821,7 @@
     const reading = (i, x, y, size = 15, anchor = 'start') =>
       `<g data-reading="${i}">${text(x, y, '', size, anchor, '#162f23', 650)}</g>`;
     const num = v => v > 0 && v < .01 ? '<0.01' : +v.toFixed(2);
-    let parts, peak, slow, last, max, game, packet, focus, main = 1;
+    let parts, peak, slow, last, scales, opening, game, packet, focus, main = 1;
     function draw(box, kind) {
       const big = box === boxes[0], fps = kind === 1, H = big ? game.rounds ? 413 : 378 : 166;
       const W = box.clientWidth - (big ? 0 : 28), L = big ? 52 : 38, R = W - (big ? 10 : 5);
@@ -921,7 +829,8 @@
       const hatch = `url(#session-gap-${kind})`;
       let svg = `<defs><pattern id="session-gap-${kind}" width="6" height="6" patternUnits="userSpaceOnUse">
         <rect width="6" height="6" fill="#e6e9e8"/>${stroke('M0 6L6 0', '#b7bfbf', 1.2)}</pattern></defs>`;
-      const ys = [], narrow = W < 268;
+      const ys = [], bins = names.map(() => []), narrow = W < 268;
+      let namedGap = false;
       let cursor = '', marks = '';
       if (fps && !big) {
         const size = W < 160 ? 11 : 12;
@@ -932,9 +841,9 @@
       }
       if (!fps) {
         if (big) {
-          svg += legend(1, 20, kind, 15) + text(92, 20, '非等距刻度', 12) + reading(kind, R, 20, 18, 'end');
+          svg += legend(1, 20, kind, 15) + reading(kind, R, 20, 18, 'end');
         } else {
-          svg += legend(1, 13, kind, W < 175 ? 12 : 14) + text(R, 13, '非等距刻度', 11, 'end');
+          svg += legend(1, 13, kind, W < 175 ? 12 : 14);
           svg += reading(kind, 1, 41, W < 175 ? 19 : 23);
         }
       }
@@ -942,18 +851,16 @@
         [[kind, !big ? 55 : game.rounds ? 43 : 66, big ? 338 : 139]];
       for (const [i, top, bottom] of lanes) {
         const ids = i === 2 ? [2, 3] : [i], h = bottom - top;
-        const high = Math.max(1, ...ids.map(j => max[j])), step = 10 ** Math.floor(Math.log10(high));
-        const ceiling = fps ? Math.ceil(high / step) * step : Math.ceil(high / step * 2) * step / 2;
-        const ratio = v => fps ? v / ceiling : Math.log1p(v) / Math.log1p(ceiling);
-        const Y = v => +(bottom - ratio(v) * h).toFixed(2);
+        const sc = scales[i], ceiling = sc.max, plotTop = sc.upper ? top + (i === 1 ? (big && opening ? 9 : 5) : h > 55 ? 17 : 6) : top;
+        const Y = v => +(bottom - Math.min(1, v / ceiling) * (bottom - plotTop)).toFixed(2);
         cursor += `<line y1="${top - 3}" y2="${bottom}"/>`;
         for (const j of ids) {
           ys[j] = Y;
           cursor += `<circle data-point="${j}" style="--c:${hues[j]}" r="${big ? 4.5 : 3}"/>`;
         }
-        const unit = step / (ceiling < step * 4 ? 5 : 2), stride = Math.floor(ceiling / unit / 4) * unit;
-        const ticks = fps ? (i === 2 && big ? Array.from({ length: Math.floor(ceiling / stride) + 1 }, (_, j) => +(stride * j).toFixed(2)) : [0, ceiling / 2, ceiling])
-          : big ? [0, 1, 3, 10, 30, 100, 300, 1000, 3000, ceiling] : [0, 3, 30, 300, ceiling];
+        const divisions = h > 130 ? [4, 3, 2] : h > 52 ? [2, 3] : [];
+        const count = divisions.find(n => ceiling % n === 0) || 1;
+        const ticks = Array.from({ length: count + 1 }, (_, j) => ceiling * j / count);
         let prev = Infinity;
         for (const v of ticks) {
           if (v > ceiling || prev - Y(v) < 14 || (v !== ceiling && Y(v) - top < 14)) continue;
@@ -977,7 +884,7 @@
           const s = mark && parts.find(s => s.rows && s.a <= mark[0] && mark[0] < s.b);
           if (s) {
             const x = X(s.position(mark[0])), color = first ? '#00788f' : '#007442';
-            const t = first ? `${game.rounds ? '' : clockAt(mark[0])}  折算峰值 ${mark[1] < 1 ? num(mark[1]) : Math.round(mark[1])} FPS` :
+            const t = first ? `${game.rounds ? '' : clockAt(mark[0])}  折算峰值 ${num(mark[1])} FPS` :
               `${game.rounds ? '第 ' + (game.rounds.indexOf(s.round) + 1) + ' 场' : clockAt(mark[0])+'–'+clockAt(mark[1])}  最慢一帧 ${num(mark[2])} 毫秒`;
             const pad = game.rounds ? (first ? 168 : 210) : first ? 224 : 293, edge = L + (first ? 200 : 490), near = x < edge || x > R - pad;
             const ty = near && edge + pad > R ? y + (first ? 16 : 20) : y, stem = near ? top - 3 : y - 4;
@@ -991,7 +898,8 @@
             marks += text(tx, ty, t, 14, near ? 'end' : 'start', color, 620) + '</g>';
           }
         }
-        const cuts = ids.map(() => []);
+        const peaks = [];
+        let bands = '', lines = '';
         for (const s of parts) {
           const x = X(s.left), w = X(s.right) - x, mid = x + w / 2;
           if (!s.rows) {
@@ -1002,30 +910,44 @@
             if (off && w >= 21) svg += text(mid, top + h / 2 + 4, s.label, Math.min(12, w / s.label.length), 'middle', '#52665c', 620);
             continue;
           }
-          const runs = ids.map(() => '');
-          for (const [k, row] of s.rows.entries()) {
-            const xx = X(s.position(row[0])), until = s.rows[k + 1]?.[0] ?? s.b;
-            let hits = 0;
-            ids.forEach((j, n) => {
-              if (finite(row[j])) {
-                const p = `${xx} ${Y(row[j])}`;
-                if (j === 1) cuts[n].push('M' + p + 'h.01');
-                else runs[n] += (runs[n] ? 'L' : 'M') + p;
-                hits++;
+          const toX = t => X(s.position(t));
+          // 连着的缺拍只画一次灰纹。只有一项没记录时，只占图顶一条，不盖住另一条线。
+          let gapStart, gapHeight;
+          for (let k = 0; k <= s.rows.length; k++) {
+            const row = s.rows[k], hits = row ? ids.reduce((n,j) => n + finite(row[j]), 0) : ids.length;
+            const height = hits === ids.length ? 0 : hits ? 5 : h;
+            if (height === gapHeight) continue;
+            const xx = row ? toX(row[0]) : X(s.right);
+            if (gapHeight) {
+              const width = xx - gapStart;
+              if (width > 0) svg += rect(gapStart, top, width, gapHeight, hatch);
+              if (gapHeight === h && width > 48 && !namedGap) {
+                svg += text(gapStart + width / 2, top + h / 2 + 4, '没记录', 12, 'middle');
+                namedGap = true;
               }
-              if ((!finite(row[j]) || k === s.rows.length - 1) && runs[n]) {
-                cuts[n].push(runs[n] + (runs[n].includes('L') ? '' : 'h.01'));
-                runs[n] = '';
-              }
-            });
-            if (hits < ids.length) {
-              const width = X(s.position(until)) - xx;
-              if (!game.rounds || width > 2) svg += rect(xx, top, width, hits ? 7 : h, hatch);
-              if (!hits && width > 45) svg += text(xx + width / 2, top + h / 2 + 4, '没记录', 12, 'middle');
             }
+            gapStart = xx; gapHeight = height;
+          }
+          for (const j of ids) {
+            const runs = [];
+            let run;
+            for (const row of s.rows) {
+              if (!finite(row[j])) { run = null; continue; }
+              if (!run) runs.push(run = []);
+              run.push([row[0], row[j]]);
+            }
+            const color = hues[j];
+            const t = C.trace(runs, toX, Y, sc, { color, bins: bins[j], marks: peaks, straight: true });
+            if (t.band) bands += `<path d="${t.band}" fill="${color}" opacity=".15"/>`;
+            if (t.line) lines += stroke(t.line, color, big ? 1.6 : 1.25);
+            if (t.dots.length) lines += stroke(C.dotPath(t.dots), color, big ? 2.65 : 2);
           }
         }
-        ids.forEach((j, n) => { svg += stroke(cuts[n].join(''), hues[j], j === 1 ? 2.65 : big ? 1.65 : 1.2); });
+        const format = fps ? v => num(v) + ' FPS' : v => v >= 1000 ? num(v / 1000) + ' 秒' : Math.round(v) + ' ms';
+        svg += bands + lines + C.extremes(peaks, L, R, plotTop, bottom,
+          i === 1 || h < 55 ? null : format, fps ? (i === 1 ? 2 : 3) : big ? 5 : 3);
+        if (i === 1 && big && opening)
+          svg += text(L + 4, plotTop - 8, '开头约 ' + opening + ' FPS', 12, 'start', '#00788f', 600);
       }
       const base = big ? 338 : 139;
       let before = -Infinity;
@@ -1051,7 +973,7 @@
           if (left-before > 52 && R-left > 60) { svg += text(left,y,elapsed(start),12,left === L ? 'start' : 'middle'); before = left; }
           for (let t = Math.ceil(start/step)*step; t < end; t += step) {
             const x = left+w*(t-start)/(end-start);
-            if (x-before > 55 && right-x > 52) { svg += text(x,y,elapsed(t),12,'middle'); before = x; }
+            if (x-before > 55 && right-x > 52 && R-x > 78) { svg += text(x,y,elapsed(t),12,'middle'); before = x; }
           }
         }
       } else for (const s of parts) if (s.rows) {
@@ -1074,7 +996,7 @@
         const i = +g.dataset.reading, value = g.firstChild;
         return { i, value, dot: box.querySelector(`[data-point="${i}"]`), y: ys[i] };
       });
-      box.scale = { L, R, W, X, kind, fields, guide: box.querySelector('.chart__cursor'),
+      box.scale = { L, R, W, X, kind, bins, fields, guide: box.querySelector('.chart__cursor'),
         band: box.querySelector('.game-band'), lanes, big };
       if (big) box.scale.ticks = [...box.querySelectorAll(`svg > text[y="${game.rounds ? 387 : base + 23}"]`)]
         .map(node => ({ node, bounds: node.getBBox() }));
@@ -1216,7 +1138,14 @@
         join(when, s.label || '没记录', `${clockAt(start)}–${clockAt(end)}`,
           end - start < 1 ? '不到 1 秒' : `约 ${Math.round(end - start)} 秒`);
       const group = !game.rounds && s.rows && game.game_event_spans?.find(([a,b,ms]) => a <= start && start < b && finite(ms));
-      read({ row, start, group, whole: mark === '2', x: measured || at != null ? s.position(start) : x, label });
+      const py = (e.clientY - box.firstChild.getScreenCTM().f) / box.firstChild.getScreenCTM().d;
+      const lane = box.scale.lanes.find(([, , bottom]) => py <= bottom)?.[0] ?? box.scale.lanes.at(-1)[0];
+      const ranges = [];
+      for (const j of lane === 2 ? [2,3] : [lane]) {
+        const range = finite(row?.[j]) && C.rangeAt(box.scale.bins[j], start);
+        if (range && range[0] !== range[1]) ranges.push(`${names[j]} ${num(range[0])}–${num(range[1])} ${j > 3 ? 'ms' : 'FPS'}`);
+      }
+      read({ row, start, group, whole: mark === '2', x: measured || at != null ? s.position(start) : x, label: join(label, ...ranges) });
     }
     // 初次绘制、换场都会改变图高，只有宽度变了才需要重新排五条曲线。
     new ResizeObserver(() => { if (root.clientWidth !== paintedWidth) paint(); }).observe(root);
@@ -1233,14 +1162,30 @@
         return;
       }
       parts = sessionAxis(g); slow = worst; peak = null;
-      last = []; max = names.map(() => 0);
+      last = [];
+      const values = names.map(() => []), first = [];
+      // 帧率两图共用每一拍里有数的最高值。某场只测到最低 1% 时，也按实际时长计入。
+      const fps = [];
       for (const s of parts) for (const row of s.rows || []) {
+        if (s.round && s.round === g.rounds?.[0] && finite(row[1])) first.push(row[1]);
+        const level = Math.max(row[1] ?? -1, row[2] ?? -1, row[3] ?? -1);
+        if (level >= 0) fps.push(level);
         if (row.length > 1) last = row; // 整张图用同一条末次样本，不拿上一次测到的数补空格。
         for (let i = 1; i <= 5; i++) if (finite(row[i])) {
           if (i === 1 && (!peak || row[i] > peak[1])) peak = row;
-          max[i] = Math.max(max[i], row[i]);
+          values[i].push(row[i]);
         }
       }
+      function scale(values) {
+        const range = C.limits([values]);
+        const high = Math.max(1, range.max), step = Math.max(1, 10 ** Math.floor(Math.log10(high)) / 2);
+        const max = Math.ceil(high / step) * step;
+        return { min: 0, max, upper: range.upper && values.some(v => v > max) };
+      }
+      const frames = scale(fps);
+      scales = [null, frames, frames, null, scale(values[4]), scale(values[5])];
+      const median = first.sort((a,b) => a-b)[first.length >> 1];
+      opening = median > frames.max ? Math.round(median) : null;
       paint();
     };
   }
