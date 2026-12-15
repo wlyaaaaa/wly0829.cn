@@ -1585,7 +1585,8 @@
       const restoreDisclosures = rememberRefreshDisclosures();
       busy = true;
       at.setAttribute('aria-busy', 'true');
-      if (!paused && disconnected) {
+      const reconnect = manual && disconnected;
+      if (reconnect && !homePath) {
         at.classList.add('is-reconnecting');
         show(readingLabel || '正在重连');
         if (readingLabel) at.setAttribute('aria-label', `正在重连，${readingLabel}`);
@@ -1599,14 +1600,22 @@
         }
         return;
       }
-      if (!paused) at.setAttribute('aria-label', '正在重读');
+      let hint;
+      if (manual && homePath) {
+        show('', false);
+        hint = document.createElement('span');
+        hint.className = 'home-read';
+        hint.textContent = reconnect ? '重连中' : '重读中';
+        at.append(hint);
+      }
+      if (manual) at.setAttribute('aria-label', reconnect ? '正在重连' : '正在重读');
       at.querySelector('.live-refresh-text')?.classList.remove('is-swapped');
       at.classList.add('is-refreshing');
       const started = performance.now();
       const shrink = ms('--live-at-slide', '760ms') * speed(), turn = ms('--live-at-turn', '1100ms') * speed();
       let summary, finishedAt, finishedPath, finishedLabel;
       try {
-        summary = await window.Live.refresh(false, true);
+        summary = await (reconnect ? window.Live.reconnectMain() : window.Live.refresh(false, true));
         finishedAt = readingAt;
         finishedPath = readingPath;
         finishedLabel = readingLabel;
@@ -1616,8 +1625,14 @@
         const elapsed = performance.now() - started;
         const wait = shrink + Math.max(1, Math.ceil((elapsed - shrink) / turn)) * turn - elapsed;
         if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+        hint?.remove();
         busy = false;
-        if (manual && summary?.readings && !summary.homeWithdrawn && !paused && !disconnected && !last?.meta?.publicationRevoked &&
+        if (manual && homePath && (reconnect || disconnected || !summary) && !paused && !summary?.homeWithdrawn &&
+            !last?.meta?.publicationRevoked && !last?.meta?.withdrawn) {
+          resultLabel = disconnected ? label : readingLabel;
+          result = disconnected || !summary?.ok || !finishedAt || last?.readFailed || last?.warming ? '这次没读到'
+            : !Number.isFinite(before) || Date.parse(finishedAt) > before ? '有新数' : '数没变';
+        } else if (manual && summary?.readings && !summary.homeWithdrawn && !paused && !disconnected && !last?.meta?.publicationRevoked &&
             (!readPrimary || readingAt) &&
             (!audience || audience === last?.viewer?.kind)) {
           const newer = (!Number.isFinite(before) || Date.parse(finishedAt) > before) &&
@@ -1635,8 +1650,8 @@
               (kept ? '这次没读到，保留上次内容' : '没读到');
           }
           resultLabel = finishedLabel;
-          resultTimer = setTimeout(() => { clearResult(); updatePending(); }, 5000);
         }
+        if (result) resultTimer = setTimeout(() => { clearResult(); updatePending(); }, 5000);
         updatePending(); // 展开时只用按钮自己的淡入，让图标先让开。
         at.classList.remove('is-refreshing');
         at.removeAttribute('aria-busy');
@@ -1678,8 +1693,9 @@
           return;
         }
         const stage = state.conn?.stage;
+        const wasDisconnected = disconnected;
         disconnected = stage ? stage === 'lost' || stage === 'off' : !!state.offline;
-        if (disconnected || state.meta?.publicationRevoked || state.meta?.withdrawn) clearResult();
+        if (disconnected && !wasDisconnected || state.meta?.publicationRevoked || state.meta?.withdrawn) clearResult();
         at.title = disconnected ? '点一下重连' : '点一下重读';
         const primary = Object.hasOwn(state.conn || {}, 'primaryAt');
         // 对话页可能还在合并刷新，按已经画出的那份报时，撤回时也同步清空。
@@ -2032,7 +2048,7 @@
   const headerReload = (navigationType === 'reload' || !!window.LiveView?.switched) && Date.now() - savedPosition?.headerReload < 20000;
   const returned = navigationType === 'back_forward' || headerReload ? savedPosition : null;
   const carriedDisclosures = new Set(headerReload ? returned.disclosures : []);
-  const homePath = /^\/live\/?$/.test(window.location?.pathname || '');
+  const homePath = /^\/live(?:\/(?:index\.html)?)?$/.test(window.location?.pathname || '');
   let departingCard, restoring = false, reloadAt = 0, switched;
   let pendingPosition = headerReload ? returned : null;
   // 首页按卡片偏移恢复，避免浏览器稍后把位置覆写成离开时的绝对 Y。
