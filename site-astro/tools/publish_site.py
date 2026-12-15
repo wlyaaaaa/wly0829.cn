@@ -15,7 +15,7 @@ import time
 from http.client import IncompleteRead, RemoteDisconnected
 from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 from urllib.error import HTTPError, URLError
@@ -32,23 +32,39 @@ PUBLISH_RUNS = Path(r'E:\Cache\wly-site-build\publish-runs')
 UNPUBLISHED_PREFIXES = ('live/_fixtures/',)
 
 def prune_publish_runs(base=PUBLISH_RUNS, pointer=None):
-    """Keep the three newest runs and the evidence for current or pinned publications."""
+    """Keep the current publication, pinned runs and three previous full copies."""
     base = Path(base).resolve()
     if not base.is_dir():
         return {'kept': [], 'removed': []}
-    pointer = pointer or retention.shared()/'published.json'
-    current = retention.read(pointer).get('commit') if Path(pointer).is_file() else None
-    runs = sorted((p for p in base.glob('publish-*') if p.is_dir() and not p.is_symlink()
-                   and p.name.removeprefix('publish-').isdigit()),
-                  key=lambda p: int(p.name.removeprefix('publish-')), reverse=True)
-    keep = set(runs[:3])
+    pointer = Path(pointer) if pointer else retention.shared()/'published.json'
+    current = retention.read(pointer) if pointer.is_file() else {}
+    roots = (current.get('dist_root'), current.get('site_dist', {}).get('root'))
+    active = [Path(root).resolve() for root in roots if root]
+    now = datetime.fromisoformat(oss.stamp())
+    retention.write(base/'keep-until.json', {
+        'path': str(base), 'reason': '这一层由网站发布工具自己清，留线上这版、前三版和钉住的',
+        'until': (now + timedelta(days=365)).isoformat(), 'set_by': 'publish_site.py', 'set_at': now.isoformat()})
+    # Removing assets changes the directory mtime, even for very old runs.
+    created = {}
+    for path in base.iterdir():
+        if (not path.is_dir() or path.is_symlink() or path.is_junction()
+                or re.search('runtime|mirror', path.name, re.I)):
+            continue
+        info = path.stat()
+        created[path] = getattr(info, 'st_birthtime', info.st_ctime)
+    runs = sorted(created, key=lambda p: (created[p], p.name), reverse=True)
+    keep, recent = set(), []
     for path in runs:
         receipt = path/'publish-receipt.json'
-        if current and receipt.is_file() and retention.read(receipt).get('commit') == current:
-            keep.add(path)
         pin_id = hashlib.sha256(str(path.resolve()).encode('utf-8')).hexdigest()
-        if (Path(pointer).parent/'pins'/f'{pin_id}.json').is_file():
+        if (any(root.is_relative_to(path) for root in active) or (pointer.parent/'pins'/f'{pin_id}.json').is_file()
+                or (current.get('commit') and receipt.is_file() and retention.read(receipt).get('commit') == current['commit'])):
             keep.add(path)
+        elif any((p/'release-manifest.json').is_file() for p in (path, path/'dist', path/'site-dist')):
+            recent.append(path)
+        elif now.timestamp() - created[path] < 2 * 86400:
+            keep.add(path)
+    keep.update(recent[:3])
     removed = []
     def remove_readonly(function, target, error):
         target = Path(target)
@@ -995,6 +1011,11 @@ def publish(args):
                 receipt['oss_retention']['bucket_after'] = step('bucket_stat', lambda: retention.bucket_stat(CLI, 'website-images'))
             except Exception as error:
                 receipt['oss_retention'].update(bucket_stat_failed=True, bucket_after_error=str(error))
+        try:
+            receipt['local_runs'] = step('prune_publish_runs', prune_publish_runs)
+        except Exception as error:
+            receipt['local_runs'] = {'error': str(error)}
+            print('发布已成功，本机旧副本清理未完成：' + str(error), file=sys.stderr)
         return receipt
     except (Exception, KeyboardInterrupt) as error:
         receipt.update(status='failed', error=str(error) or type(error).__name__)

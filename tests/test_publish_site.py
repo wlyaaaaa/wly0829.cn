@@ -140,6 +140,7 @@ class PublishTests(unittest.TestCase):
             folder = Path(temporary)
             for number in range(1, 5):
                 (folder/f'publish-{number}').mkdir()
+                (folder/f'publish-{number}/release-manifest.json').write_text('{}')
             object_file = folder/'publish-1/site-dist/.git/objects/60/example'
             object_file.parent.mkdir(parents=True)
             object_file.write_bytes(b'fictional git object')
@@ -199,6 +200,7 @@ class PublishTests(unittest.TestCase):
                      unittest.mock.patch.object(publisher.retention, 'retired_predecessor_keys',
                         return_value={source['oss']['objects']['a.js']['key']} if revive else set()), \
                      unittest.mock.patch.object(publisher.retention, 'shared', return_value=shared), \
+                     unittest.mock.patch.object(publisher, 'prune_publish_runs', return_value={}), \
                      unittest.mock.patch.object(publisher.retention, 'bucket_stat', return_value=bucket_sample), \
                      unittest.mock.patch.object(publisher.retention, 'collect', side_effect=collect) as cleanup, \
                      unittest.mock.patch.object(publisher, 'head', side_effect=probe), \
