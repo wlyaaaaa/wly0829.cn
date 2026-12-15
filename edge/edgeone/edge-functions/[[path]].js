@@ -28,38 +28,6 @@ async function transformBytes(stream, bytes) {
 }
 const gunzip = bytes => transformBytes(new DecompressionStream('gzip'), bytes);
 
-// EdgeOne 的 response.arrayBuffer() 最多读 1M。先分块收齐，超时或断流时仍能改取备用数据。
-async function readOrigin(response, encoding) {
-  const reader = response.body?.getReader(), chunks = [];
-  let size = 0, first, second;
-  while (reader) {
-    const {done, value} = await reader.read();
-    if (done) break;
-    const part = ArrayBuffer.isView(value) ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : new Uint8Array(value);
-    if (!part.length) continue;
-    if (!size) first = part[0];
-    if (size < 2) second = part[1 - size];
-    chunks.push(part);
-    size += part.length;
-  }
-  const packed = first === 0x1f && second === 0x8b;
-  if (response.status === 200 && size > 1_000_000 && (!packed || encoding === null || acceptsGzip(encoding))) {
-    // 大包沿用收到的编码和分块，免掉拼包、再次压缩和整包复制。
-    const {readable, writable} = new TransformStream();
-    const writer = writable.getWriter();
-    const send = async () => {
-      for (const chunk of chunks) await writer.write(chunk);
-      await writer.close();
-    };
-    send().catch(() => writer.abort().catch(() => {}));
-    return {stream: readable, packed};
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-  return {bytes, packed};
-}
-
 function acceptsGzip(header) {
   const weights = new Map();
   for (const item of (header || '').toLowerCase().split(',')) {
@@ -372,15 +340,15 @@ export default async function onRequest({request, env = {}}) {
     // 新接口回源要 gzip：隧道里少传四五倍，回源那层也不再因替我们解压把 ETag 改成弱标签。
     // If-None-Match 按标准做弱比较，去掉 W/ 再交给源站（源站只认原样的标签）。
     const began = Date.now();
-    const encoding = request.headers.get('Accept-Encoding'), gzip = acceptsGzip(encoding);
-    let upstream, empty, bytes, stream, packed;
+    let upstream, empty, bytes;
     try {
       upstream = await fetch((env.LIVE_ORIGIN || 'https://mcp.wly0829.cn') + target + (String(query) ? '?' + query : ''), {
         method: old ? 'GET' : request.method, headers: {Accept: 'application/json', 'Accept-Encoding': old ? 'identity' : 'gzip', ...(validDevice ? {'X-Cockpit-Device': device} : {}), ...(match ? {'If-None-Match': old ? match : match.replace(/W\//g, '')} : {})}, signal: controller.signal, redirect: 'manual', cache: 'no-store',
         // 服务方 fetch 默认读超时 15 秒，新接口调到 22000 毫秒，跟上面的 22 秒一致；旧入口 6 秒先断，不加。
         ...(old ? {} : {eo: {timeoutSetting: {readTimeout: 22000}}})});
       empty = request.method === 'HEAD' || [101, 103, 204, 205, 304].includes(upstream.status);
-      if (!empty && !old) ({bytes, stream, packed} = await readOrigin(upstream, encoding));
+      // 新接口照旧读整包（22 秒内读不全才能改回云端备用包）。运行时通常已替我们解压；开头仍是 gzip 的 1f 8b 就原样转给浏览器并标上 gzip。
+      bytes = empty || old ? null : new Uint8Array(await upstream.arrayBuffer());
     } finally {
       const elapsed = (old ? 'live_upstream_headers' : 'live_upstream') + ';dur=' + (Date.now() - began);
       // 保留引号占位，只让引号外的逗号参与计时项匹配。
@@ -389,6 +357,8 @@ export default async function onRequest({request, env = {}}) {
       headers.set('Server-Timing', [headers.get('Server-Timing'), elapsed, origin].filter(Boolean).join(', '));
     }
     if (empty) await upstream.body?.cancel();
+    const gzipBytes = bytes?.[0] === 0x1f && bytes[1] === 0x8b;
+    const packed = gzipBytes && /gzip/i.test(upstream.headers.get('Content-Encoding') || '');
     if (!old && upstream.status >= 500) {
       const plain = async () => JSON.parse(new TextDecoder().decode(packed ? await gunzip(bytes) : bytes));
       // 源站答了、只是这一项读不到（live_source_unavailable、live_variant_unavailable）也原样转：浏览器按“在线、这一项暂时读不到”显示，不当整个服务掉线（M813）。
@@ -400,12 +370,13 @@ export default async function onRequest({request, env = {}}) {
         throw Error('origin');
       }
     }
-    let body = empty ? null : old ? upstream.body : stream || bytes;
+    let body = empty ? null : old ? upstream.body : bytes;
     for (const key of ['Content-Type', 'ETag', 'Date']) if (upstream.headers.has(key)) headers.set(key, upstream.headers.get(key));
-    let codec = stream ? 'identity-stream' : gzip ? 'not-encoded' : encoding === null ? 'no-accept-encoding' : 'identity-requested';
+    const encoding = request.headers.get('Accept-Encoding'), gzip = acceptsGzip(encoding);
+    let codec = gzip ? 'not-encoded' : encoding === null ? 'no-accept-encoding' : 'identity-requested';
     if (packed && encoding !== null && !gzip) body = await gunzip(bytes);
     else if (packed) headers.set('Content-Encoding', 'gzip');
-    else if (bytes?.length && gzip && upstream.status === 200 &&
+    else if (!gzipBytes && bytes?.length && gzip && upstream.status === 200 &&
              /^application\/json(?:\s*;|$)/i.test(headers.get('Content-Type') || '')) {
       let phase = 'constructor';
       try {
