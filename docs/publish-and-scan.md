@@ -209,7 +209,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 访客的电脑、手机分组历史曲线只在近 24 小时或近 7 天、按 240、480、960、1920、2560 点取整段、且当前目录确有这一路时用成品。需要裁点的正文保留原来的采样点和统计，浏览器按实际图宽重画；任意点数、增量、即时读数或未备好的分组沿原路读电脑。
 
-新读口回电脑最多等 22 秒，算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒），旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的边缘失败回包只带状态和时刻，浏览器另按[副屏说明](../site-v2/home-build/site/AGENTS.md)显示当天读数。`/computer-access/state` 回源失败时返回 504。
+新读口回电脑时分块读响应，避开 [EdgeOne 一次性读取正文的 1M 上限](https://cloud.tencent.com/document/product/1552/81917)。完整收到才送出。成功的正文超过 1,000,000 字节时按原分块转发，已解压的大包不再重压，仍是 gzip 的包只在浏览器明确不接受时解压。小包照常按浏览器支持的编码压缩。回电脑最多等 22 秒，算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒），旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Google Apps Script 的公开只读口通常每 10 分钟更新，查实况源站和 Tailscale 外网入口。两路持续 20 分钟都连不通，边缘用探测记录的失联起点标记关机。超过 30 分钟的外部探测记录不参与判断。两份依据都未能确认时，继续显示正在重连。根首页副屏的边缘失败回包只带状态和时刻，浏览器另按[副屏说明](../site-v2/home-build/site/AGENTS.md)显示当天读数。`/computer-access/state` 回源失败时返回 504。
 
 尝试读成品时发生异常，回电脑的响应带 `X-Live-Edge-Error`，给出步骤、错误类型和可公开的消息，不包含正文、目录地址或请求凭据。没有这一路、已经过期等正常回源情况不报执行异常。
 
