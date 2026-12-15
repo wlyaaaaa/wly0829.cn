@@ -170,7 +170,11 @@
     return { min, max, ticks };
   }
 
-  // —— 单调三次曲线（Fritsch–Carlson）：柔，但不会冲过真实的高低点 ——
+  function polyline(points, move = true) {
+    return points.map(([x,y],i) => (i || !move ? 'L' : 'M') + x.toFixed(2) + ',' + y.toFixed(2)).join('');
+  }
+
+  // 卡顿页和点距宽的原始曲线沿用单调三次曲线（Fritsch–Carlson）。
   function curve(p, move = true) {
     if (p.length === 1) return `${move ? 'M' : 'L'}${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}h.01`;
     const n = p.length, d = [], m = [];
@@ -263,15 +267,16 @@
     }
     if (!Number.isFinite(hi)) return { min: 0, max: 1 };
     if (opts.ceil != null || opts.unit === '%') return { min: lo, max: hi };
-    // 若短时间的高平台仍把九成样本压进底部三分之一，给平常读数留足图高。
+    // 连续尖峰能抬高第 99 百分位。普通图用实测最高判断九成读数是否挤在底部三分之一。
     if (usual > 0 && high > 3 * usual) high = usual * 1.12;
+    else if (!opts.framePlot && usual > 0 && hi > 3 * usual) high = Math.min(high, usual * 1.35);
     const span = Math.max(high - (auto ? low : Math.min(0, low)), Math.abs(high) * .2, 1e-9);
     const upper = hi - high > span * .65, lower = (auto || lo < 0) && low - lo > span * .65;
     return { min: lower ? low - span * .06 : lo, max: upper ? high : hi, upper, lower };
   }
 
   // 连续段逐格保留：时刻、中位数、带子下沿和上沿、最低和最高、两极值时刻、首末样本时刻。
-  function buckets(seg, toX, px) {
+  function buckets(seg, toX, px, peak, framePlot) {
     const out = [];
     for (let i = 0; i < seg.length;) {
       const first = i, key = Math.floor(toX(seg[i][0]) / px);
@@ -283,9 +288,9 @@
         if (v > seg[max][1]) max = i;
         values.push(v);
         i++;
-      } while (i < seg.length && Math.floor(toX(seg[i][0]) / px) === key);
+      } while (i < seg.length && seg[first] !== peak && seg[i] !== peak && Math.floor(toX(seg[i][0]) / px) === key);
       values.sort((a,b) => a - b);
-      const n = values.length, mid = n >> 1, tail = n < 5 ? 0 : Math.max(1, Math.floor(n * .1));
+      const n = values.length, mid = n >> 1, tail = !framePlot || n < 5 ? 0 : Math.max(1, Math.floor(n * .1));
       const median = n % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
       out.push([(seg[first][0] + seg[i-1][0]) / 2, median, values[tail], values[n-1-tail],
         values[0], values[n-1], seg[min][0], seg[max][0], seg[first][0], seg[i-1][0]]);
@@ -304,8 +309,10 @@
     return b && b[8] <= t ? [b[4], b[5]] : null;
   }
 
-  // 只柔化同一连续段里的带边，不改中位线、读数和缺口。
-  function ribbon(rows, x, y) {
+  // 普通图的带边直连格内实测高低，卡顿页保持原有带宽和过渡。
+  function ribbon(rows, x, y, framePlot) {
+    if (!framePlot) return polyline(rows.map(b => [x(b[0]), y(b[3])])) +
+      polyline(rows.map(b => [x(b[0]), y(b[2])]).reverse(), false) + 'Z';
     const points = rows.map(b => [x(b[0]), y(b[1]), y(b[2]), y(b[3])]);
     const edge = j => points.map(([at, median], i) => {
       const get = k => points[Math.max(0, Math.min(points.length - 1, i + k))][j];
@@ -315,13 +322,55 @@
     return curve(edge(3)) + curve(edge(2).reverse(), false) + 'Z';
   }
 
+  // 同图各线共用格宽，单独画时间轴的图也按这套判断。
+  function sampling(parts, width, sc, framePlot, tiny) {
+    const span = sc.max - sc.min;
+    const px = framePlot ? (tiny ? 6 : 5) : 1;
+    let keepDetail = !framePlot || !sc.upper && !sc.lower;
+    for (const runs of parts) {
+      let motion = 0, steps = 0, lo = Infinity, hi = -Infinity;
+      for (const run of runs) {
+        if (run.length > width * (framePlot ? 3 : 4.5)) {
+          if (framePlot || tiny) return { px, keepDetail: false };
+          keepDetail = false;
+        }
+        let last;
+        for (const [, value] of run) {
+          const v = framePlot || tiny ? value : Math.max(sc.min, Math.min(sc.max, value));
+          if (last != null) { motion += Math.abs(v - last); steps++; }
+          lo = Math.min(lo, v); hi = Math.max(hi, v);
+          last = v;
+        }
+      }
+      // 来回跳得又大又密才用三像素一格。断点两侧不相减，越界的部分靠标记显示，不计入图内路程。
+      // 平均一步超过实测起伏的九分之一，且每七像素累计跳过一个图高。
+      if (!framePlot && !tiny && motion > steps * (hi - lo) / 9 && motion > width * span / 7) {
+        return { px: 3, keepDetail: false };
+      }
+      if (motion >= width * span * (framePlot ? .075 : .32)) keepDetail = false;
+    }
+    return { px, keepDetail };
+  }
+
   // 图层只管实测线、波动带和极值。外层保留各页的时间轴、图例、点击和原始读数。
-  function trace(runs, x, y, sc, { px = 5, color, area, straight, keepDetail, bins = [], marks = [] } = {}) {
+  function trace(runs, x, y, sc, { framePlot, px, color, area, straight, keepDetail, bins = [], marks = [] } = {}) {
+    if (px == null && !framePlot && runs.length) {
+      const width = x(runs.at(-1).at(-1)[0]) - x(runs[0][0][0]);
+      ({ px, keepDetail } = sampling([runs], width, sc));
+    }
+    px ??= framePlot ? 5 : 1;
     let line = '', band = '', fill = '', dense = false;
     const dots = [];
+    // 轴内最高点独占一格，避免被邻点的中位数吞掉。越界峰值另在真实时刻标数。
+    let peak;
+    if (!framePlot && !keepDetail) {
+      for (const seg of runs) for (const p of seg) if (!peak || p[1] > peak[1]) peak = p;
+      if (peak?.[1] > sc.max) peak = null;
+    }
     for (const seg of runs) {
-      const tight = seg.length > 1 && seg.length - 1 > x(seg.at(-1)[0]) - x(seg[0][0]) + .01;
-      const grouped = tight && buckets(seg, x, px);
+      const width = x(seg.at(-1)[0]) - x(seg[0][0]);
+      const tight = seg.length > 1 && (seg.length - 1) * (framePlot ? 1 : px) > width + .01;
+      const grouped = tight && buckets(seg, x, px, peak, framePlot);
       if (grouped) for (const b of grouped) bins.push(b);
       const rows = grouped && !keepDetail ? grouped : seg;
       const points = [];
@@ -335,13 +384,16 @@
         const a = seg[0][0], b = seg.at(-1)[0];
         if (a < rows[0][0]) rows.unshift([a, ...rows[0].slice(1)]);
         if (b > rows.at(-1)[0]) rows.push([b, ...rows.at(-1).slice(1)]);
-        if (rows.some(r => r[2] < r[3])) band += ribbon(rows, x, y);
+        if (rows.some(r => r[2] < r[3])) band += ribbon(rows, x, y, framePlot);
       }
       for (const [t, v] of rows) points.push([x(t), y(v)]);
       if (points.length === 1) { dots.push(points[0]); continue; }
-      const d = straight && !tight ? points.map(([x,y],i) => (i ? 'L' : 'M') + x.toFixed(2) + ',' + y.toFixed(2)).join('') : curve(points);
+      // 分过格的常规曲线一律直连。小时流量等稀疏原始点保留原图线形。
+      const smooth = framePlot ? !straight || tight : !straight && width > 3 * (seg.length - 1);
+      const connect = smooth ? curve : polyline;
+      const d = connect(points);
       line += d;
-      if (area) fill += d + area(rows, points) + 'Z';
+      if (area) fill += d + area(rows, points, connect) + 'Z';
     }
     return { line, fill, band, dots, dense, bins, marks };
   }
@@ -355,7 +407,7 @@
       if (!run) runs.push(run = []);
       run.push([i, v]);
     });
-    return trace(runs, x, y, sc, { straight: true, ...options });
+    return trace(runs, x, y, sc, { straight: true, px: 1, ...options });
   }
 
   const dotPath = dots => dots.map(([x,y]) => `M${x.toFixed(1)} ${y.toFixed(1)}h.01`).join('');
@@ -706,16 +758,8 @@
       const bottom = H - pad.bottom;
       const marks = [];
       const primary = on.findIndex(l => l.primary);
-      // 轻微起伏并不会涂满图。保留这种线上的短时变化，分格只用于指读。
-      const width = W - pad.left;
-      const keepDetail = !sc.upper && !sc.lower && parts.every(runs => {
-        let motion = 0;
-        for (const run of runs) {
-          if (run.length > width * 3) return false;
-          for (let i = 1; i < run.length; i++) motion += Math.abs(run[i][1] - run[i-1][1]);
-        }
-        return motion < width * (sc.max - sc.min) * .075;
-      });
+      const { framePlot } = payload;
+      const { px, keepDetail } = sampling(parts, W - pad.left, sc, framePlot, tiny);
       let previous = new Map();
       layers.forEach(({ l, pts, base }, li) => {
         const grad = el('linearGradient', { id: `${id}-${l.id}`, x1: 0, y1: 0, x2: 0, y2: 1 });
@@ -724,20 +768,20 @@
           : `<stop offset="0" stop-color="${l.color}" stop-opacity="${kind === 'ribbon' ? .42 : kind === 'spark' ? .16 : .22}"/><stop offset="${kind === 'ribbon' ? 1 : .85}" stop-color="${l.color}" stop-opacity="${kind === 'ribbon' ? .06 : 0}"/>`;
         defs.append(grad);
         const outline = new Map(), muted = !view.stack && on.length > 2 && (primary >= 0 ? li !== primary : li >= 2);
-        const traceData = trace(parts[li], x, y, sc, { color: l.color, marks, keepDetail, px: tiny ? 6 : 5,
-          area(rows, p) {
+        const traceData = trace(parts[li], x, y, sc, { color: l.color, marks, keepDetail, px, framePlot, straight: tiny && !framePlot,
+          area(rows, p, connect) {
             if (!base) return `L${p.at(-1)[0].toFixed(1)},${bottom}L${p[0][0].toFixed(1)},${bottom}`;
             const under = rows.map(([t, v,,,,,,,first = t]) => {
               outline.set(t, v);
               return [x(t), y(previous.get(t) ?? base.get(first) ?? 0)];
             }).reverse();
-            return curve(under, false);
+            return connect(under, false);
           }
         });
         previous = outline;
         const { line, fill: area, band: bandPath, dots, dense } = traceData;
         // 叠图的轮廓用累计值，指读的高低仍是该分项自身的实测。
-        l.bins = base && traceData.bins.length ? segments(l.series.points, l).flatMap(run => buckets(run, x, tiny ? 6 : 5)) : traceData.bins;
+        l.bins = base && traceData.bins.length ? segments(l.series.points, l).flatMap(run => buckets(run, x, px)) : traceData.bins;
         let clipId = `${id}-plot`;
         if (l.series.chart_window && (l.time.t0 > data.t0 || l.time.t1 < data.t1)) {
           clipId += `-${li}`;
@@ -750,7 +794,8 @@
         g.append(el('path', { d: area, fill: `url(#${id}-${l.id})`, class: 'chart__area' }));
         if (band && bandPath && !view.stack) g.append(el('path', { d: bandPath, class: 'chart__band' }));
         if (opts.glow) g.append(el('path', { d: line, class: 'chart__halo', filter: `url(#${id}-blur)` }));
-        const style = muted ? 'stroke-width:1.15;opacity:.58' : dense ? 'stroke-width:1.65' : '';
+        const style = muted ? 'stroke-width:1.15;opacity:.58' : framePlot ? (dense ? 'stroke-width:1.65' : '') :
+          tiny ? 'stroke-width:1.15' : 'stroke-width:1.5';
         g.append(el('path', { d: line, class: 'chart__stroke', style }));
         for (const [cx,cy] of dots) g.append(el('circle', { class: 'chart__dot', r: tiny ? 2 : dense ? 1.8 : dotRadius, cx: opts.insetEdgeDots ? Math.min(cx, W - dotRadius - 1) : cx, cy, fill: l.color }));
         const last = pts.at(-1), lastRun = parts[li].at(-1);
@@ -767,7 +812,7 @@
       });
 
       if (marks.length) curves.insertAdjacentHTML('beforeend', extremes(marks, pad.left, W, y(sc.max), y(sc.min),
-        W - pad.left > 105 ? v => formatValue(v, unit) : null));
+        !framePlot || W - pad.left > 105 ? v => formatValue(v, unit) : null));
 
       // 指着的那一分钟：细竖线 + 每条线上一颗同色小灯
       cursor = el('g', { class: 'chart__cursor' });
@@ -1070,7 +1115,7 @@
           }
         }
       }
-      const scaleOpts = { floor: view.floor, ceil: view.ceil, unit, labelled: !tiny, lines: pad.lines || 2 };
+      const scaleOpts = { framePlot: payload.framePlot, floor: view.floor, ceil: view.ceil, unit, labelled: !tiny, lines: pad.lines || 2 };
       const range = hasValues && view.ceil == null && unit !== '%' && unit !== '批' ? limits(values, scaleOpts) : {};
       sc = scale(range.lower ? range.min : lo, range.upper ? range.max : hi, scaleOpts);
       sc.upper = hi > sc.max;
