@@ -21,7 +21,7 @@
     if (bytes == null && entries == null) return row === run && interrupted(run) ? '删除量没有记录' : '';
     const amount = [entries != null && `${entries} 项`, bytes != null && K.size(bytes)].filter(Boolean).join('，');
     if (!removalComplete(run) && !entries && !bytes) return `已记录 ${amount}，总量不详`;
-    return `${removalComplete(run) ? '' : '至少'}删除 ${amount}`;
+    return `${removalComplete(run) || run.removal_note ? '' : '至少'}删除 ${amount}`;
   }
   function receiptVolumes(run) {
     const known = Array.isArray(run?.volumes) ? run.volumes : [];
@@ -159,7 +159,7 @@
   function total(g, viewer, status) {
     if (!g?.last) return `<p class="cl-k">近 7 天</p><p class="cl-sub">${status}</p>`;
     const max = Math.max(...g.days.map(x => x.bytes), 1);
-    const daily = x => x.partial && !x.bytes ? '记录为 0 B，总量不详' : `${x.partial ? '至少' : ''}删除 ${K.size(x.bytes)}`;
+    const daily = x => x.partial && !x.bytes ? '记录为 0 B，总量不详' : `${x.partial && !g.c.removal_note ? '至少' : ''}删除 ${K.size(x.bytes)}`;
     const missing = g.days.map((x, i) => x.bytes == null && (x.runs > 0 || i === 6));
     const missingLabels = new Set();
     for (let i = 0; i < missing.length; i++) {
@@ -170,12 +170,14 @@
     }
     const bars = g.days.map((x, i) => x.bytes == null
       ? `<li data-missing title="${esc(x.key)} 没记录"><span>${esc(x.key)}</span>${missingLabels.has(i) ? '<em>没记录</em>' : ''}</li>`
-      : `<li${i === 6 ? ' class="is-today"' : ''}><b style="--h:${x.bytes ? Math.max(4, Math.round(x.bytes / max * 66)) : 2}px" title="${esc(`${x.key} ${daily(x)} · ${x.runs} 轮`)}"></b><span>${esc(x.key)}</span>${i === 6 || x.bytes === max && x.bytes ? `<em>${esc(`${x.partial ? x.bytes ? '至少 ' : '已记 ' : ''}${K.size(x.bytes)}`)}</em>` : ''}</li>`).join('');
-    const last = [`最近一轮${interrupted(g.last) ? '中断 · ' + lastProgress(g.last) : ' ' + when(g.last.finished_at)}`, removalText(g.last)].filter(Boolean).join(' · ');
+      : `<li${i === 6 ? ' class="is-today"' : ''}><b style="--h:${x.bytes ? Math.max(4, Math.round(x.bytes / max * 66)) : 2}px" title="${esc(`${x.key} ${daily(x)} · ${x.runs} 轮`)}"></b><span>${esc(x.key)}</span>${i === 6 || x.bytes === max && x.bytes ? `<em>${esc(`${x.partial && !g.c.removal_note ? x.bytes ? '至少 ' : '已记 ' : ''}${K.size(x.bytes)}`)}</em>` : ''}</li>`).join('');
+    const last = [`最近一轮${interrupted(g.last) ? '中断 · ' + lastProgress(g.last) : ' ' + when(g.last.finished_at)}`, removalText(g.last), g.last.removal_note].filter(Boolean).join(' · ');
     const measured = g.total != null;
-    const label = !g.partial ? '共删除' : g.total ? '至少删除' : '删除记录不全';
+    const note = g.c.removal_note || '';
+    const label = !g.partial || note ? '共删除' : g.total ? '至少删除' : '删除记录不全';
     const heading = measured ? `近 7 天${label} · ${g.week.length} 轮` : '近 7 天';
-    return `<p class="cl-k">${heading}</p><p class="cl-big">${esc(measured ? K.size(g.total) : `${g.week.length} 轮`)}</p><p class="cl-sub">${esc(last)}</p>${measured ? `<ol class="cl-days" aria-label="近 7 天每天删除">${bars}</ol>` : ''}${receipts(g, viewer)}`;
+    const other = g.last.removal_note ? note.replace(g.last.removal_note, '') : note;
+    return `<p class="cl-k">${heading}</p><p class="cl-big">${esc(measured ? K.size(g.total) : `${g.week.length} 轮`)}</p>${other ? `<p class="cl-sub">${esc(other)}</p>` : ''}<p class="cl-sub">${esc(last)}</p>${measured ? `<ol class="cl-days" aria-label="近 7 天每天删除">${bars}</ol>` : ''}${receipts(g, viewer)}`;
   }
 
   // 绿段来自删除回执，盘面前后的空闲变化不能当成删掉的字节。

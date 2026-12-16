@@ -308,8 +308,9 @@
       small(finite(v('ipc_errors').requests) && '同一个请求重复失败只算一次') +
       small(finite(health.total) && '按每路采集器自己的运行频率核对') +
       small(finite(signals.candidate_count) && '核对的是实况背后的数据来源');
+    const ipc = v('ipc_errors');
     const more = cleanup +
-      recap('近 7 天异常电脑工具请求', say('至少', number(v('ipc_errors').requests)), at('ipc_errors')) +
+      recap('近 7 天异常电脑工具请求', 'count_note' in ipc ? number(ipc.requests) : say('至少', number(ipc.requests)), join(ipc.count_note, at('ipc_errors'))) +
       recap('网页采集器', numbers(health, { confirmed: '近期运行', total: '共' }), at('collector_health')) +
       recap('实况来源核对', numbers(signals, { candidate_count: '核对', null_count: '缺数据' }), at('source_evidence')) +
       recap('本地 AI 显卡', gpuState, at('gpu_lease')) +

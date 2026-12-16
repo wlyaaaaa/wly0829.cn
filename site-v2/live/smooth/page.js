@@ -124,6 +124,7 @@
   function classifyCounts(summary) {
     const values = eventCounts(summary), readings = {}, gaps = [];
     const window = classifiedWindow(), sampledAt = seconds(summary?.program_sampled_at);
+    const notes = summary?.count_notes;
     let full = true;
     for (const { id, label } of eventKinds) {
       const missing = summary?.[`${id}_event_gaps`], value = values[id];
@@ -131,10 +132,12 @@
       const sampled = id === 'hang' && Array.isArray(missing) && seconds(window?.from) <= sampledAt && sampledAt <= seconds(window?.to);
       full &&= complete && finite(value);
       if (finite(value) && (value > 0 || complete || sampled)) readings[id] = `${complete ? ' ' : '已记录 '}${value} 次`;
+      if (Array.isArray(notes)) continue;
       if (Array.isArray(missing) && missing.length) gaps.push(gapReading(label, missing));
       else if (summary?.[`${id}_complete`] === false) gaps.push(label + '计数不全');
     }
     const total = full && finite(summary.classified_total) ? summary.classified_total : null;
+    if (Array.isArray(notes)) gaps.push(notes.join(''));
     return { values, readings, gaps, total };
   }
   function renderHero() {
@@ -160,8 +163,6 @@
     const frameWarn = playing && !currentFPS;
     const detail = [played, breakdown, notMeasured, ...gaps].filter(Boolean).join('，');
     const warnings = [];
-    const powerGap = U.sp(data.cpu_power_gap?.text);
-    if (powerGap) warnings.push('近 24 小时功耗记录：' + powerGap);
     if (!fg && (data.game_status || hardwareStatus) && !U.offline?.()) warnings.push('电脑记录工具这会儿没报上前台是哪个程序');
     if (frameWarn) warnings.push('当前没有这款游戏的帧率，无法判断这会儿画面卡不卡');
     const end = cutoff(classifiedWindow()?.to);

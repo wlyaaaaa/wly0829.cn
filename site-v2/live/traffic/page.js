@@ -152,12 +152,15 @@
   function renderMonth(month) {
     const hasUpload = Number.isFinite(month?.upload), hasDownload = Number.isFinite(month?.download);
     const onlyOne = hasUpload !== hasDownload;
-    const amount = hasUpload && hasDownload ? `本月累计 ${bytes(month.upload + month.download, partial(month, 'upload') || partial(month, 'download'))}`
+    const details = Array.isArray(month?.gap_details) ? month.gap_details : null;
+    const amount = hasUpload && hasDownload ? `本月累计 ${bytes(month.upload + month.download, !details && (partial(month, 'upload') || partial(month, 'download')))}`
       : onlyOne ? `本月累计 ${bytes(hasUpload ? month.upload : month.download, true)}` : U.offline?.() ? '' : `本月累计：${missing(traffic ? 'traffic' : 'today', month?.gap)}`;
-    const notes = [...new Set([month?.note, (partial(month, 'upload') || partial(month, 'download')) && month.gap].filter(Boolean))];
+    const notes = [...new Set([month?.note, (details || partial(month, 'upload') || partial(month, 'download')) && month.gap].filter(Boolean))];
     const incomplete = onlyOne && !U.offline?.() && `本月累计只含${hasUpload ? '上传' : '下载'}`;
     const older = U.olderNote?.(month?.at || month?.to, month);
-    U.html($('month-total'), `${amount ? `<span>${esc(amount)}</span>` : ''}<span>只算走代理的</span>${incomplete ? `<small>${incomplete}</small>` : ''}${notes.map(note => `<small>${esc(note)}</small>`).join('')}${older ? `<small>${esc(older)}</small>` : ''}`);
+    const open = $('month-total').querySelector('details')?.open;
+    const days = details?.length ? `<details${open ? ' open' : ''}><summary>查看部分时段漏记的小时</summary>${details.map(esc).join('<br>')}</details>` : '';
+    U.html($('month-total'), `${amount ? `<span>${esc(amount)}</span>` : ''}<span>只算走代理的</span>${incomplete ? `<small>${incomplete}</small>` : ''}${notes.map(note => `<small>${esc(note)}</small>`).join('')}${days}${older ? `<small>${esc(older)}</small>` : ''}`);
   }
   function render(d, revoked = false) {
     const absent = !d && !revoked; $('traffic-empty').hidden = !absent; U.html($('traffic-empty'), absent ? `<span class="lamp" aria-hidden="true"></span>${esc(missing())}` : ''); document.querySelector('.l2-board').hidden = absent; hero.hidden = absent && !today;

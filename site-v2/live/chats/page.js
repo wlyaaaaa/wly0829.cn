@@ -97,7 +97,7 @@
     if (task) return U.chatFields.helperUnits(chatCell(task.purpose, '帮手名', parent, task.limit, true));
     const name = field(h.title, h, parent);
     return viewer === 'public' && (name.hidden || name.hidden_block || name.visibility === 'owner')
-      ? chatCell(name, '帮手名', parent) : '还没读到任务说明或进展';
+      ? chatCell(name, '帮手名', parent) : '没有派单题目';
   }
   function helperTime(h, now, recorded) {
     const time = [recorded ? recorded.activity : helperAt(h, now), turnTime(h, true)].filter(Boolean).join(' · ');
