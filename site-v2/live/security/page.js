@@ -518,7 +518,7 @@
     queueMicrotask(() => V.cardLineTitle(status.parentElement));
   }
   const board = V.board(document.getElementById('board'), { key: 'security', sync, reading(id, point, t) {
-    if (id === 'start' || id === 'exit') return point?.value != null ? { ...point, caption: t == null ? '最近实测' : '' } : t != null ? { text: '没测到' } : null;
+    if (id === 'start' || id === 'exit') return point?.value != null ? { ...point, caption: t == null ? '最近实测' : '' } : t != null ? { text: point?.reason === '还没登录' ? point.reason : '没测到' } : null;
   }, onCount(c) {
     const seen = new Set();
     c = { ...c, warn: c.warn.flatMap(g => { const reason = U.sp(g.reason).split('；').filter(s => s && !seen.has(s) && seen.add(s)).join('；'); return reason || !g.reason ? [{ ...g, reason }] : []; }) };

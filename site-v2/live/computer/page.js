@@ -2149,7 +2149,10 @@
     const bucketSeconds = s.bucket_seconds ?? s.step_seconds ?? (daily ? DAY : pack.bucket_seconds ?? pack.step_seconds ?? 0);
     const gaps = s.group === '长期' && !s.id.endsWith('-eff-90d') ? longGaps(s, pack) : null;
     const chart_window = { from, to, bucket_seconds: bucketSeconds, bucket_offset_seconds: daily ? -BEIJING_OFFSET : 0,
-      missing_intervals: gaps?.length ? gaps : s.missing_intervals ?? pack.missing_intervals ?? gaps, off_spans: daily || bucketSeconds >= DAY ? [] : pack.off_spans };
+      missing_intervals: gaps?.length ? gaps : s.missing_intervals ?? pack.missing_intervals ?? gaps,
+      off_spans: daily || bucketSeconds >= DAY ? [] : pack.off_spans,
+      ...(!daily && bucketSeconds < DAY && pack.pre_login_spans?.length && {
+        pre_login_spans: pack.pre_login_spans, confirmed_off_spans: pack.confirmed_off_spans, sleep_spans: pack.sleep_spans }) };
     return { state: pack.state, reason: pack.reason, aggregation: pack.aggregation, ...s, from, to, chart_window,
       ...(!hasSamples(s) && s.gap ? { reason: s.gap } : {}) };
   }

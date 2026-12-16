@@ -398,7 +398,7 @@
   } },
     merge(d) { const pack = D.merge({ ...d, efficiency: gameRange(d?.efficiency) }, ['power', 'efficiency']); return { ...pack, series: pack.series.map((s) => ({
       ...s, label: ({ cpu: 'CPU', gpu: '显卡', platform: '主板和外设估算' })[s.id] || s.label,
-      ...(s.id === 'efficiency' ? { chart_window: { ...s.chart_window, off_spans: [] } }
+      ...(s.id === 'efficiency' ? { chart_window: { ...s.chart_window, off_spans: [], pre_login_spans: [], confirmed_off_spans: [], sleep_spans: [] } }
         : ['cpu', 'gpu', 'platform', 'total'].includes(s.id) ? { chart_window: { bucket_seconds: 60, ...s.chart_window } } : {}),
     })) }; },
     render(d, meta) {
