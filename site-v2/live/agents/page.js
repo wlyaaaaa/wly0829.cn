@@ -491,7 +491,7 @@
   function hookCard(d, hook, withSample = false) {
     const id = HOSTS.find(h => h.name === hook.host)?.id;
     const sample = withSample && list(d.latest_context).find(r => r.host === hook.host && r.hook === hook.key);
-    const { install_state, metrics_state } = list(d.hooks).find(row => row.host === hook.host && row.key === hook.key) || {};
+    const { install_state, metrics_state, metrics, metrics_by_period } = list(d.hooks).find(row => row.host === hook.host && row.key === hook.key) || {};
     const noLog = hook.group === 'unconfirmed' && hook.no_run_log === true;
     const state = noLog ? '没留运行记录，无法确认是否生效' : hook.wait_for_host ? '下次运行时确认' : ['已生效', '已停用', '生效未确认'].includes(install_state) && install_state;
     const notes = [state, hook.implementation?.description,
@@ -504,13 +504,15 @@
     const result = last?.at ? [esc(last.event || hook.key), esc(`${T.day(last.at)} ${T.clock(last.at)}`),
       last.error ? '出错' : '', known(count) ? `交给 AI ${int(count)} 字` : '字数查不到'].filter(Boolean).join(' · ')
       : hook.no_run_log ? '跑的时候不留记录，没记次数' : [F(hook.event), '没有留存的运行结果'].filter(Boolean).join(' · ');
+    const continued = (metrics_by_period?.['7d'] || metrics)?.continued;
     const details = HOOK_FIELDS.map(([label, key]) => {
       const value = key === 'result' ? result : key === 'rule' && rule
         ? link(`/rules/topic-${rule[1]}.html${hook.rule.match(/#.*$/)?.[0] || ''}`,
           rule[1].endsWith('-adapter') ? `《${esc(hook.host)} 适配》` : '查看对应规矩 ›')
         : F(hook[key]);
       const text = key === 'char_count' ? value.replace('最多1 万字', '最多 1 万字') : value;
-      return `<div><dt>${label}</dt><dd>${text || '说明暂缺'}</dd></div>`;
+      const extra = key === 'blocking' && known(continued) ? ` <b class="ag-keep">近 7 天让 AI 多跑了 ${int(continued)} 轮</b>` : '';
+      return `<div><dt>${label}</dt><dd>${text || '说明暂缺'}${extra}</dd></div>`;
     }).join('');
     return `<article class="ag-hook${dim(id)}" data-host="${esc(id || '')}"><h4><span class="ag-truncate" title="${esc(U.fieldText(hook.name, viewer))}">${F(hook.name, '钩子名称')}</span><small class="tp-hostname">${F(hook.host)}</small></h4>
       ${withSample && hook.when ? `<dl class="ag-hook-facts">${details}</dl>` : `<p class="tp-small">${keepWords(F(hook.summary, '钩子说明') || '钩子说明暂缺')}</p>
