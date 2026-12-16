@@ -588,7 +588,7 @@
     }).observe(boxOf.box);
     document.fonts?.ready.then(() => { planned = {}; drawTiles(true); });
     // 快滚到了才读右边那张卡的经过
-    new IntersectionObserver((seen, watch) => { if (seen.some(x => x.isIntersecting)) { watch.disconnect(); low.near = true; if (low.id && !low.read && state?.data) pick(low.id, true, low); } }, { rootMargin: '900px 0px' }).observe(boxOf.map);
+    U.near(boxOf.map, () => { low.near = true; if (low.id && !low.read && state?.data) pick(low.id, true, low); }, false, 900);
     // 滚到这一块时块一块块落下、柱子长出来，只演一次
     new IntersectionObserver((seen, watch) => { if (seen.some(x => x.isIntersecting)) { watch.disconnect(); enter([...tiles.values()].map(t => t.el)); } }, { rootMargin: '0px 0px -16% 0px' }).observe(boxOf.map);
     return repeatBox;

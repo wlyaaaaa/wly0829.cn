@@ -211,7 +211,7 @@
         read ||= window.LiveUI.reading(host, { ghost: window.LiveUI.ghost.chart(), name: BLOCK_NAME[key] || '', slow: false });
         const knownGap = unavailableText || b.settledGap;
         const phase = b.wait ? 'wait' : isOffline() ? 'gone' : knownGap ? 'unavailable' : 'none';
-        read.set({ phase, say: phase === 'unavailable' ? esc(knownGap) : b.text });
+        read.set({ phase, startedAt: meta?.readStartedAt, say: phase === 'unavailable' ? esc(knownGap) : b.text });
         return;
       }
       view.set(value); read?.done();

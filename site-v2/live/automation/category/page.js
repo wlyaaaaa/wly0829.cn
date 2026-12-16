@@ -197,10 +197,11 @@
   function excerptDelivery(d, c) {
     const date = T.dayKey(d.results_today?.from || d.at || state.shownAt);
     const day = date && date !== today() ? date.slice(5) + ' ' : '今天';
-    const failed = c.ai_usage?.today_fallbacks, delay = c.ai_usage?.average_phone_delay_seconds;
+    const calls = c.ai_usage?.today_calls, failed = c.ai_usage?.today_fallbacks, delay = c.ai_usage?.average_phone_delay_seconds;
+    const count = known(calls) && d.ai_usage?.q !== 'unknown' ? `叫了 AI ${int(calls)} 次，` : '';
     const result = known(failed) && d.ai_usage?.q !== 'unknown' ? `有 ${int(failed)} 次没写成摘要` : '没写成的次数没查全';
     const phone = known(delay) ? `手机通知平均晚 ${T.dec(delay)} 秒` : '还没记到手机通知的送达时间';
-    return `<p class="ak-hero__what">${wordsIn(`${day}${result}，${phone}。`)}</p>`;
+    return `<p class="ak-hero__what">${wordsIn(`${day}${count}${result}，${phone}。`)}</p>`;
   }
   function hero(d, c, rows) {
     const last = rows.find(r => r.status !== 'running'), lt = last && tag(last);

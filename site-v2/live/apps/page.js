@@ -7,7 +7,8 @@
   const pname = value => window.LiveUI.programName?.(value) ?? value;
   const lineLabel = label => typeof label === 'string' ? label.replace(/^(均值|峰值)\s*·\s*(.+)$/, (_, kind, name) => `${kind} · ${pname(name)}`) : label;
   const hues = ['teal', 'violet', 'pink', 'blue'], fmt = (v, u) => C.value(v, u) ?? unread();
-  const read = (r, key, unit) => { const text = S.text(r, key, (v) => fmt(v, unit)); return r?.[key] == null && U.isWait(text) ? unread('', r) : text; };
+  const sample = (r, key) => r?.[key] != null && r.missing?.[key]?.reason_code === 'partial' ? { ...r, lower_bound: true } : r;
+  const read = (r, key, unit) => { const text = S.text(sample(r, key), key, (v) => fmt(v, unit)); return r?.[key] == null && U.isWait(text) ? unread('', r) : text; };
   const seriesText = (s, unit) => { const value = s?.points?.at(-1)?.[1]; return value == null ? (off() ? '' : window.LiveUI.collectionText(s?.label || '', s)) : S.text(s, 'points', () => fmt(value, unit)); };
   let data = null, appRead;
   const unread = (label = '', block) => off() ? '' : !data || block?.state === 'computing' ? U.waitWord
@@ -45,7 +46,7 @@
   function sampleText(r, k, unit, group) {
     if (group === 'threads' && r[k] == null) return pastReading(r, k, group) || (off() ? '' : read(r, k, unit));
     const scale = unit === 'MB' ? 1024 : 1;
-    const text = S.text(r, k, v => v > 0 && v * scale < .005 ? (v < 2 ** -30 ? '不到 1 B' : fmt(v, 'GB')) : `${Number((v * scale).toFixed(2))} ${unit}`);
+    const text = S.text(sample(r, k), k, v => v > 0 && v * scale < .005 ? (v < 2 ** -30 ? '不到 1 B' : fmt(v, 'GB')) : `${Number((v * scale).toFixed(2))} ${unit}`);
     const block = data?.blocks?.[group], missing = r.missing?.[k];
     if (text !== U.waitWord || !data || [r.state, block?.state, missing?.reason_code ?? missing].some(s => s === 'computing' || s === 'warming')) return text;
     return U.fieldText(missing?.text || r.gap || block?.reason) || '没采到';
@@ -304,7 +305,7 @@
     return `<h3 class="use-two__k">${U.fieldHtml(title, { name: '程序' })}的无响应记录</h3>${range}${!row?.spans ? U.fieldHtml(unread('事件', row || d?.hangs)) : !spans.length ? '<p class="use-note">这段时间没有无响应记录</p>' : list(spans.slice(0,5)) + (spans.length > 5 ? `<details data-fold-count="${spans.length - 5}"><summary class="more">展开（还有 ${spans.length-5} 条）</summary>${list(spans.slice(5))}</details>` : '')}`;
   }
   const figure = (key, label, value, unit) => ({ key, label, value, unit });
-  const leader = (key, fields) => fields.map(([k, label, unit], i) => S.figure(figure(k, !i && ['top', 'io'].includes(key) && data?.[key]?.[0]?.name ? phrase(pname(data[key][0].name), value => `${value} · ${label}`) : label, data?.[key]?.[0]?.[k], unit), data?.[key]?.[0], k));
+  const leader = (key, fields) => fields.map(([k, label, unit], i) => S.figure(figure(k, !i && ['top', 'io'].includes(key) && data?.[key]?.[0]?.name ? phrase(pname(data[key][0].name), value => `${value} · ${label}`) : label, data?.[key]?.[0]?.[k], unit), sample(data?.[key]?.[0], k), k));
   const pictures = { top: '/live/img/grp-cpu.webp', background: '/live/img/grp-machine.webp', resources: '/live/img/card-apps-res.webp', hangs: '/live/img/card-apps-hangs.webp', leaks: '/live/img/grp-memory.webp', vram_leaks: '/live/img/grp-memory.webp', io: '/live/img/grp-disk.webp', network: '/live/img/grp-network.webp', threads: '/live/img/card-apps-threads.webp' };   // 图址写全，构建才认得出、换成云端地址
   function group(key, name, line, figures, build, present) {
     const given = data?.groups?.find((g) => (g.key || g.id) === key);

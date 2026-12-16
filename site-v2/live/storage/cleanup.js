@@ -137,7 +137,7 @@
       const summary = [interrupted(run) ? `中断 · ${lastProgress(run)}` : `${when(run.finished_at)} · ${result}`, removalText(run)].filter(Boolean).join(' · ');
       const shownStart = when(run.started_at);
       const reason = run.result === 'error' || run.result === 'warn' ? K.field(run.error, '运行说明', viewer) : '';
-      const timing = [shownStart && `开始 ${shownStart}`, reason,
+      const timing = [shownStart && `开始 ${shownStart}`, reason, run.removal_note && K.field(run.removal_note, '删除量说明', viewer),
         interrupted(run) && run.recovered_at && `下轮补记 ${when(run.recovered_at)}`,
         interrupted(run) && '这轮没记录净腾出多少空间'].filter(Boolean);
       const receiptNote = timing.length ? `<p class="cl-sub">${timing.map(esc).join('<br>')}</p>` : '';
