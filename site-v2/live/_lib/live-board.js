@@ -140,5 +140,18 @@
     ['schedule_pending', '等下一轮跑'],
   ]);
   const taskDayReason = day => taskDayReasons.get(day?.reason) || '';
-  window.LiveBoard = { create, icon, taskDayReason };
+  function taskDayRuns(day) {
+    const { runs, outcome } = day;
+    if (!Number.isInteger(runs) || runs <= 0) return '';
+    const total = `${day.coverage_complete === true ? '' : '至少'}跑了 ${runs} 次`;
+    const { ok = 0, failed = 0 } = outcome || {};
+    const known = ok + failed;
+    if (!known) {
+      if (day.state === 'skipped' || outcome?.state === 'skipped') return total + '，跳过';
+      if (day.state === 'warn' || outcome?.state === 'warn') return total + '，有部分完成';
+      return total + '，没记下成没成';
+    }
+    return `${total}，成功 ${ok} 次、出错 ${failed} 次` + (runs > known ? `，另 ${runs - known} 次没记下成没成` : '');
+  }
+  window.LiveBoard = { create, icon, taskDayReason, taskDayRuns };
 })();

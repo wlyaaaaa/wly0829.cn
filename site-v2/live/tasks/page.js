@@ -132,18 +132,19 @@
   const dayTier = day => TIER[day?.outcome?.state] || (day?.state === 'failed' ? 'observed-failed'
     : day?.state === 'ok' && day.partial ? 'observed-ok' : day?.state);
   const observedFailure = '有出错记录，全天结果未确认';
-  const dayTrouble = day => ['mostly', 'partial', 'failed', 'observed-failed'].includes(dayTier(day));
+  const showDay = day => day.runs > 0 || ['mostly', 'partial', 'failed', 'observed-failed'].includes(dayTier(day));
   const dayReason = window.LiveBoard.taskDayReason, dayMissing = '那天没有结果记录';
   const tierCounts = o => Number.isInteger(o?.ok) && Number.isInteger(o?.failed) && o.ok + o.failed > 0 && o.state !== 'none'
     ? `（${o.exact ? '' : '已读到'}成功 ${o.ok} 次、出错 ${o.failed} 次）` : '';
   function week(d) {
     if (U.offline?.() && !Array.isArray(d.days7)) return '';
     const labels = { ok: '跑成了', 'observed-ok': '至少一轮成功', mostly: '有出错，大部分成功', partial: '有出错，部分成功', failed: '全部出错', 'observed-failed': observedFailure, warn: '部分完成' }, days = d.days7;
-    if (!Array.isArray(days) || days.every(day => dayTier(day) == null || dayTier(day) === 'unknown')) return '';
     const marks = [...days].sort((a, b) => a.date.localeCompare(b.date)).map(day => {
-      const state = dayTier(day);
-      const label = `${U.date(day.date)} ${labels[state] || (day.started ? '跑过，结果未确认' : dayReason(day) || (state === 'none' && day.coverage_complete === true ? '这天没跑' : dayMissing))}${['mostly', 'partial'].includes(state) ? tierCounts(day.outcome) : ''}`;
-      return state == null || state === 'unknown' ? `<span class="rec-none" data-state="unknown" aria-label="${esc(label)}" title="${esc(label)}">—</span>` : `<button class="task-day" type="button" data-state="${esc(state)}" aria-label="${esc(label)}"><span class="task-day-tip">${esc(label)}</span></button>`;
+      const counts = window.LiveBoard.taskDayRuns(day);
+      const state = dayTier(day) ?? 'unknown';
+      const oldLabel = labels[state] || (day.started ? '跑过，结果未确认' : dayReason(day) || (state === 'none' && day.coverage_complete === true ? '这天没跑' : dayMissing));
+      const label = `${U.date(day.date)} ${counts || oldLabel + (['mostly', 'partial'].includes(state) ? tierCounts(day.outcome) : '')}`;
+      return !counts && state === 'unknown' ? `<span class="rec-none" data-state="unknown" aria-label="${esc(label)}" title="${esc(label)}">—</span>` : `<button class="task-day" type="button" data-state="${esc(state)}" aria-label="${esc(label)}"><span class="task-day-tip">${esc(label)}</span></button>`;
     });
     return `<div class="task-week"><div class="task-days" role="group" aria-label="近 7 天${d.days7_from ? `，记录从 ${U.date(d.days7_from)} ${U.time(d.days7_from)} 起` : ''}" data-from="${esc(d.days7_from || '')}">${marks.join('')}</div></div>`;
   }
@@ -206,11 +207,11 @@
     const projectCell = projectName && linkedProject(t.project) ? `<a class="lb-link" href="${esc(route(`/live/project/?id=${encodeURIComponent(t.project)}`))}">${projectName}</a>` : projectName;
     const reason = notRunningReason(t) || (t.state === 'disabled' ? '停用' : '');
     const plan = t.schedule ? U.fieldHtml(t.schedule, { name: '运行周期', place: 'body', kind: viewer }) : '';
-    // 近 7 天每天的小方块只给出过事的任务画；正常的只写时间和结果
-    const trouble = Array.isArray(t.days7) && t.days7.some(dayTrouble);
+    // 新包只要有运行就列七天，旧包沿用原来的出错条件。
+    const showWeek = Array.isArray(t.days7) && t.days7.some(showDay);
     const field = (value, name) => U.fieldHtml(value, { name, kind: viewer });
     const outcome = field(Object.hasOwn(t, 'status_text') ? t.status_text : result, '运行结果');
-    const lastCell = [lastAt && `<span aria-label="上次${last.start ? '运行' : '结束'} ${esc(stamp(lastAt))}">${stamp(lastAt)}</span>`, (outcome || trouble) && `<span class="lb-run"><span data-task-state data-result="${esc(resultKey)}">${outcome}</span>${trouble ? week(t) : ''}</span>`];
+    const lastCell = [lastAt && `<span aria-label="上次${last.start ? '运行' : '结束'} ${esc(stamp(lastAt))}">${stamp(lastAt)}</span>`, (outcome || showWeek) && `<span class="lb-run"><span data-task-state data-result="${esc(resultKey)}">${outcome}</span>${showWeek ? week(t) : ''}</span>`];
     const next = taskNext(t), nextField = Object.hasOwn(t, 'next_at') ? t.next_at : t.next;
     const name = taskName(t), title = U.fieldHtml(name || '自动任务', { name: '自动任务', place: 'title', kind: viewer });
     if (!maintenance) {
@@ -267,7 +268,7 @@
       const running = failed && state === 'running' ? `<span data-task-state>${stateDot('running')}${shortStatus.running}</span>` : '';
       return { key: t.id, cls: `row row--flat lb-row task-compact${issue ? ' is-attention' : ''}${fixing ? ' is-fixing' : ''}`, html:
         `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p>${taskTitle(title, detail)}</p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${keepTaskWords(purpose)}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>${retryNote}
-        <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${taskTimeText(outcomeWord)}</span>` : taskTimeText(missingTree(shown === 'unread' ? '上次运行结果这次没读到' : '', shown === 'unread'))}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${trouble ? week(t) : ''}</div>
+        <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${taskTimeText(outcomeWord)}</span>` : taskTimeText(missingTree(shown === 'unread' ? '上次运行结果这次没读到' : '', shown === 'unread'))}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${showWeek ? week(t) : ''}</div>
         <div class="lb-cell lb-cell--time"><span data-task-state${triggerTitle}>${taskTimeText(scheduled)}</span></div><div class="row__acts">${actions}</div>` };
     }
     const nameBody = U.fieldHtml(name, { name: '自动任务', kind: viewer, marker: true });
@@ -886,15 +887,17 @@
     U.html($('count-note'), keepTaskWords(esc(inUse))); $('count-note').hidden = !inUse;
     if (project) U.html($('project-label'), [linkedProject(project) && typeof page?.project_name === 'string' ? `<a href="${esc(route(`/live/project/?id=${encodeURIComponent(project)}`))}">${U.fieldHtml(page.project_name, { name: '项目筛选', kind: viewer })} ›</a>` : U.fieldHtml(page?.project_name || page?.project_name_gap || U.collectionText('项目名称', page), { name: '项目筛选', kind: viewer }), !maintenance && U.fieldHtml(total != null ? `${String(total).startsWith('至少') ? '' : '共 '}${total} 件` : U.collectionText('任务总数', page), { name: '项目筛选', kind: viewer })].filter(Boolean).join(' · '));
     // 小方块黄橙怎么分。按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现出错次数不超过成功次数画黄、超过画橙、全出错画红；变了改这句
-    const markedDays = rows.filter(t => Array.isArray(t.days7) && t.days7.some(dayTrouble)).flatMap(t => t.days7);
-    const emptyDays = markedDays.filter(day => dayTier(day) == null || ['none', 'unknown'].includes(dayTier(day)));
-    const grays = [...new Set([emptyDays.some(day => !day.started && !dayReason(day)) && '没记录', ...emptyDays.map(dayReason)].filter(Boolean))].map(label => ({ 这天不用跑: '不用跑', 等下一轮跑: '还没到运行时间' })[label] || label);
+    const markedDays = rows.filter(t => Array.isArray(t.days7) && t.days7.some(showDay)).flatMap(t => t.days7);
+    const emptyDays = markedDays.filter(day => !day.runs && (dayTier(day) == null || ['none', 'unknown'].includes(dayTier(day))));
+    const grays = [...new Set(emptyDays.map(day => dayReason(day) || (day.state === 'none' && day.coverage_complete ? '这天没跑' : day.started ? '' : '没记录')).filter(Boolean))].map(label => ({ 这天不用跑: '不用跑', 等下一轮跑: '还没到运行时间' })[label] || label);
     const tiers = new Set(markedDays.map(dayTier));
-    const legend = markedDays.length && '近 7 天出过事的带小方块：' + [
+    const counted = markedDays.some(day => day.runs > 0);
+    const legend = markedDays.length && (counted ? '近 7 天跑过的带小方块，点开看次数' : '近 7 天出过事的带小方块') + [
+      markedDays.some(day => day.runs > 0 && !day.outcome?.ok && !day.outcome?.failed && day.state == null) && '斜纹格没记下成没成',
       (tiers.has('mostly') || tiers.has('observed-failed')) && '黄格出过错',
       tiers.has('partial') && '橙格多半出错',
       grays.length && `灰格${grays.join('、').replace(/、(?=[^、]*$)/, '或')}`,
-    ].filter(Boolean).join('，');
+    ].filter(Boolean).map((s, i) => (i ? '，' : '：') + s).join('');
     const noteField = value => U.fieldHtml(value, { name: '任务说明', place: 'body', kind: viewer });
     const dueCount = counts ? counts.attention : page?.attention_count, dueNames = due.slice(0, 4).map(t => `<span class="task-phrase">${U.fieldHtml(taskName(t), { name: '自动任务', kind: viewer })}</span>`).join('、');
     const dueNote = dueNames && `要处理的：${dueNames}${dueCount > Math.min(due.length, 4) ? `等 ${dueCount} 项` : ''}`;

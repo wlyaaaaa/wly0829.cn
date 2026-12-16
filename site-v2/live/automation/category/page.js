@@ -332,7 +332,8 @@
     const rows = list(c.upcoming).filter(u => T.stamp(u.at) > Date.now());
     const next = c.state?.next_at || c.next_at;
     const schedule = F(c.schedule_text, '排期说明');
-    const queue = id === 'auto-repair' && known(d.counts?.queue) ? `<p class="ak-queue">现在排着等修的：<b>${int(d.counts.queue)} 件</b></p>` : '';
+    const queued = d.repair_days?.[0]?.waiting_by_reason?.queue ?? d.counts?.queue;
+    const queue = id === 'auto-repair' && known(queued) ? `<p class="ak-queue">现在排着等修的：<b>${int(queued)} 件</b></p>` : '';
     const body = mode(c) === 'off' ? '<p class="ak-up__none">关着，不用排时间。</p>'
       : mode(c) === 'paused' ? `<p class="ak-up__none">${esc(pausedText(c.setting?.until_at) || '暂停中')}</p>`
       : rows.length ? `${schedule ? `<p class="ak-up__how">${schedule}</p>` : ''}<ul class="ak-up">${rows.map((u, i) => `<li${i === 0 ? ' class="is-next"' : ''}><time>${esc(when(u.at))}</time><span>${P.keepDates(F(u.text, '要做什么'))}</span></li>`).join('')}</ul>`

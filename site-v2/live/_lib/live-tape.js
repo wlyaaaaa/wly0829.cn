@@ -80,6 +80,10 @@
     host.innerHTML = '<div class="tp-ticker" data-state="on" role="region" aria-label="实时快讯"><span class="tp-ticker__label"><span class="tp-ticker__dot" aria-hidden="true"></span>实时</span>' +
       '<div class="tp-ticker__window"><div class="tp-ticker__track"></div></div></div>';
     const bar = host.firstChild, track = bar.querySelector('.tp-ticker__track');
+    // 字一直在走，松开时仍让浏览器点击按下的那条链接。
+    track.addEventListener('pointerdown', e => {
+      if (e.button === 0) e.target.closest('a[href]')?.setPointerCapture(e.pointerId);
+    });
     let last = '', known = new Set(), retryAt;
     const retryLine = (at, missing = false) => U.waitMissingHtml(at, missing ? '快讯待补读数' : '快讯这次没读到');
     function item(row, fresh) {
