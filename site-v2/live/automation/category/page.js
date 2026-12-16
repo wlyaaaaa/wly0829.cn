@@ -447,7 +447,8 @@
   }
 
   // 再往后翻一页：第一页没摆完先摆，摆完了才去读下一页
-  const runPageKey = st => `${T.viewerOf(st)}|${st?.data?.items?.[0]?.run_id || ''}`;
+  // 访客的续页可能已换，即使首条仍是同一轮。
+  const runPageKey = st => T.viewerOf(st) === 'public' ? st?.data?.items : st?.data?.items?.[0]?.run_id;
   async function loadMore() {
     const info = allRuns();
     if (shown + STEP <= info.rows.length || !info.more) { shown += STEP; draw(); return; }
@@ -458,7 +459,7 @@
     const s = await Live.get('automation/runs', { category: id, cursor: next }).catch(() => null);
     paging = false;
     if (first !== runPageKey(runs)) { draw(); return; }
-    if (Array.isArray(s?.data?.items) && s.data.next !== next && U.listAudience(s.meta) === U.listAudience(runs?.meta) && s.meta.at === runs.meta.at) {
+    if (Array.isArray(s?.data?.items) && s.data.next !== next && U.listAudience(s.meta) === U.listAudience(runs?.meta) && (T.viewerOf(runs) === 'public' || s.meta.at === runs.meta.at)) {
       more.push(...s.data.items); cursor = s.data.next ?? null; shown += STEP;
     } else if (P.retrying(s) && s.again) {
       pageRetry = s;
@@ -468,7 +469,7 @@
   }
   async function refreshRuns(st) {
     const same = U.listAudience(st.meta) === U.listAudience(runs?.meta) && !st.publicPaused && !st.meta.withdrawn && !st.meta.publicationRevoked;
-    if (!same || runPageKey(st) !== runPageKey(runs)) {
+    if (!same || runPageKey(st) !== runPageKey(runs) || T.viewerOf(st) === 'public' && st.refreshParts) {
       if (same && more.length && st.data?.next) {
         if (pendingRuns === st.data) return;
         pendingRuns = st.data;
@@ -478,6 +479,7 @@
       } else { more = []; cursor = undefined; }
       pageFailed = false; pageRetry = null;
     }
+    if (pendingRuns && pendingRuns !== st.data && same && st.data === runs?.data) return;
     pendingRuns = null; runs = st; schedule();
   }
 
